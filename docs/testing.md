@@ -1,0 +1,16 @@
+# Testing
+
+All of these need the map to be built first. `godot` is the console build of Godot 4.8.
+
+| What | Command |
+|---|---|
+| Every script compiles | `godot --headless --path game --quit-after 3 res://scenes/check.tscn -- --test` |
+| Controller, monitor, coordination, every signal on every map | `godot --headless --path game -s res://scripts/tests/engine_test.gd -- rules` (then `fuzz0`, `fuzz1`, `fuzz2`, `map`) |
+| Every kind of fault shows, stays, and is mended by the right repair | `godot --headless --path game --quit-after 3 res://scenes/job_test.tscn -- --test --part=0 --parts=6` (parts 0 to 5) |
+| Played through with a real crosshair and real keys | `godot --path game -- --auto=ls` (also `input_`, `led`, `pole`, `reach`, `board`, `drive`, `night`, `title`) |
+| The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` |
+
+The play-throughs save pictures to `.tmp/a/`. They never touch a saved career.
+
+`map` includes a yellow-trap test: no signal may show yellow to drivers waiting to turn left on a plain
+green while the oncoming traffic stays green.

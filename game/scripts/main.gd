@@ -1,0 +1,55 @@
+extends Node3D
+## Opens the map, then hands over to the game, a test or a picture run.
+
+var world: World
+var sky: SkyDome
+var signals: Signals
+var traffic: Traffic
+var map: Dictionary
+
+
+## Moves the middle of everything that follows the player.
+func focus_on(p: Vector3, facing := Vector3.FORWARD) -> void:
+	world.focus = p
+	signals.focus = p
+	traffic.focus = p
+	traffic.facing = facing
+
+
+func _ready() -> void:
+	map = Maps.find(GameState.map_id)
+	if map.is_empty():
+		push_error("No maps found. Build one with: node tools/world/build.mjs")
+		get_tree().quit(1)
+		return
+	var loading := LoadingScreen.new()
+	add_child(loading)
+	loading.say("Opening " + map.name, 0.05)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	sky = SkyDome.new()
+	add_child(sky)
+	world = World.new()
+	add_child(world)
+	world.setup(map)
+	signals = Signals.new()
+	add_child(signals)
+	signals.setup(world.net, sky.hour * 3600.0)
+	traffic = Traffic.new()
+	add_child(traffic)
+	traffic.setup(world.net, signals)
+	if GameState.args.has("shot"):
+		loading.queue_free()
+		add_child(load("res://scripts/tests/shots.gd").new())
+		return
+	loading.say("Filling the streets", 0.6)
+	var game := Game.new()
+	add_child(game)
+	if GameState.args.has("auto"):
+		loading.queue_free()
+		var t: Node = load("res://scripts/tests/play_test.gd").new()
+		t.game = game
+		add_child(t)
+		return
+	await game.title()
+	loading.queue_free()

@@ -1,0 +1,288 @@
+class_name Truck
+extends CharacterBody3D
+## The company's bucket truck: driven, parked, stocked with parts and raised to a signal head.
+
+const SEAT := Vector3(-0.48, 1.98, -1.75)
+const BASE := 4.4
+const REACH := 13.0
+
+var speed := 0.0
+var steer := 0.0
+var driver: Player = null
+var cones := false
+var raised := false
+var traffic: Traffic
+var world: World
+var _view: MultiMesh
+var _boom: Node3D
+var _cones: Node3D
+var _engine := AudioStreamPlayer3D.new()
+var _beacon := OmniLight3D.new()
+var _heads: Array[SpotLight3D] = []
+var _y := 0.0
+var _basis_y := 0.0
+var _tilt := Basis.IDENTITY
+var _closed := -1
+
+
+func _ready() -> void:
+	GameState.truck = self
+	collision_layer = 2
+	collision_mask = 3
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	var mi := MultiMeshInstance3D.new()
+	_view = MultiMesh.new()
+	_view.transform_format = MultiMesh.TRANSFORM_3D
+	_view.use_colors = true
+	_view.use_custom_data = true
+	_view.mesh = Vehicles.mesh("bucket")
+	_view.instance_count = 1
+	_view.set_instance_transform(0, Transform3D.IDENTITY)
+	_view.set_instance_color(0, Color(0.84, 0.84, 0.82))
+	mi.multimesh = _view
+	add_child(mi)
+	var cs := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(2.15, 1.7, 7.2)
+	cs.shape = b
+	cs.position.y = 1.35
+	add_child(cs)
+	for s: float in [-1.0, 1.0]:
+		var l := SpotLight3D.new()
+		l.position = Vector3(s * 0.75, 0.95, -3.75)
+		l.rotation_degrees.x = -4.0
+		l.spot_range = 60.0
+		l.spot_angle = 32.0
+		l.light_energy = 12.0
+		l.light_color = Color(1.0, 0.95, 0.87)
+		l.visible = false
+		add_child(l)
+		_heads.append(l)
+	_beacon.position = Vector3(0, 2.9, -1.0)
+	_beacon.omni_range = 16.0
+	_beacon.light_color = Color(1.0, 0.55, 0.08)
+	_beacon.visible = false
+	add_child(_beacon)
+	_engine.stream = Sounds.motor()
+	_engine.unit_size = 5.0
+	_engine.max_distance = 60.0
+	add_child(_engine)
+	Usable.make(self, Vector3(-1.12, 1.35, -1.8), Vector3(0.12, 1.5, 1.2), "Driver's door", func() -> void: get_in(GameState.player), "Get in and drive")
+	Usable.make(self, Vector3(1.12, 1.35, -1.8), Vector3(0.12, 1.5, 1.2), "Passenger door", func() -> void: get_in(GameState.player), "Get in and drive")
+	for s: float in [-1.0, 1.0]:
+		Usable.make(self, Vector3(s * 1.12, 1.15, 1.2), Vector3(0.14, 1.3, 3.4), "Parts bins", func() -> void: GameState.open_bins.emit(), "Open the bins")
+	Usable.make(self, Vector3(0, 1.1, 3.75), Vector3(2.0, 1.2, 0.2), func() -> String: return "Cones and signs" + (" are out" if cones else ""), func() -> void: set_cones(not cones), func() -> String: return "Take them in" if cones else "Set out the work zone")
+
+
+func put(at: Vector3, heading: Vector3) -> void:
+	global_position = at
+	_basis_y = atan2(-heading.x, -heading.z)
+	speed = 0.0
+	_settle(1.0)
+
+
+func get_in(p: Player) -> void:
+	if raised:
+		GameState.toast.emit("The bucket is up.", "warn")
+		return
+	if cones:
+		set_cones(false)
+	driver = p
+	p.truck = self
+	p.face(0.0, -0.06)
+	p.collision_layer = 0
+	p.collision_mask = 0
+	_engine.play()
+
+
+func get_out() -> void:
+	if absf(speed) > 1.0:
+		GameState.toast.emit("Stop first.", "warn")
+		return
+	var p := driver
+	driver = null
+	speed = 0.0
+	p.truck = null
+	p.collision_layer = 4
+	p.collision_mask = 3
+	var side := -global_basis.x
+	var at := global_position + side * 1.65 - global_basis.z * 1.8
+	at.y = _g(at, global_position.y + 3.0) + 0.05
+	p.global_position = at
+	var look := -global_basis.z
+	p.face(atan2(-look.x, -look.z))
+	_engine.stop()
+
+
+func _physics_process(delta: float) -> void:
+	var gas := 0.0
+	var turn := 0.0
+	var brake := false
+	if driver and not driver.frozen:
+		gas = Input.get_axis("back", "forward")
+		turn = Input.get_axis("right", "left")
+		brake = Input.is_action_pressed("jump")
+	drive(delta, gas, turn, brake)
+
+
+func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
+	if driver == null and absf(speed) < 0.01:
+		return
+	if brake:
+		speed = move_toward(speed, 0.0, delta * 9.0)
+	elif gas != 0.0 and signf(gas) != signf(speed) and absf(speed) > 0.4:
+		speed = move_toward(speed, 0.0, delta * 7.0)
+	else:
+		var top := 25.0 if gas > 0.0 else 5.0
+		if gas != 0.0:
+			speed = move_toward(speed, gas * top, delta * 3.4 * (1.0 - 0.75 * clampf(absf(speed) / top, 0.0, 1.0)))
+		else:
+			speed = move_toward(speed, 0.0, delta * 1.1)
+	steer = move_toward(steer, turn * lerpf(0.58, 0.07, clampf(absf(speed) / 24.0, 0.0, 1.0)), delta * (1.1 if turn != 0.0 else 1.9))
+	_basis_y += speed / BASE * tan(steer) * delta
+	_settle(minf(1.0, delta * 9.0))
+	velocity = -global_basis.z * speed
+	velocity.y = 0.0
+	var was := global_position
+	move_and_slide()
+	global_position.y = _y
+	var went := Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001)
+	if went < absf(speed) * 0.6 and absf(speed) > 1.5:
+		if absf(speed) > 4.0:
+			GameState.toast.emit("You hit something.", "warn")
+			GameState.deed.emit("bump", null, speed)
+		speed *= 0.2
+	_engine.pitch_scale = 0.75 + absf(speed) / 17.0
+	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3)
+	_view.set_instance_custom_data(0, Color(1.0 if GameState.night > 0.1 else 0.0, 1.0 if brake or speed == 0.0 else 0.0, 1.0 if turn > 0.1 else 0.0, 1.0 if turn < -0.1 else 0.0))
+
+
+## Sits on the road by its four wheels.
+func _settle(k: float) -> void:
+	var yaw := Basis(Vector3.UP, _basis_y)
+	var p := global_position
+	var f := yaw * Vector3(0, 0, -2.2)
+	var s := yaw * Vector3(0.9, 0, 0)
+	var y0 := p.y + 1.6
+	var a := _g(p + f + s, y0)
+	var b := _g(p + f - s, y0)
+	var c := _g(p - f + s, y0)
+	var d := _g(p - f - s, y0)
+	_y = lerpf(p.y, (a + b + c + d) / 4.0, k)
+	var ahead := Vector3(0, (a + b - c - d) / 2.0, 0) + f * 2.0
+	var side := Vector3(0, (a - b + c - d) / 2.0, 0) + s * 2.0
+	var up := side.cross(ahead).normalized()
+	_tilt = Basis.looking_at(ahead.normalized(), up)
+	global_basis = global_basis.orthonormalized().slerp(_tilt, k) if k < 1.0 else _tilt
+	global_position.y = _y
+
+
+func _process(_delta: float) -> void:
+	var dark := GameState.night > 0.1
+	for l in _heads:
+		l.visible = dark and driver != null
+	_beacon.visible = cones or raised
+	_beacon.light_energy = 6.0 if fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.25 else 0.0
+
+
+# ---------------------------------------------------------------- the work zone and the bucket
+
+func set_cones(on: bool) -> void:
+	cones = on
+	if _cones:
+		_cones.queue_free()
+		_cones = null
+	if _closed >= 0:
+		traffic.closed.erase(_closed)
+		_closed = -1
+	if not on:
+		return
+	GameState.deed.emit("cones", null, true)
+	_cones = Node3D.new()
+	_cones.top_level = true
+	add_child(_cones)
+	_cones.global_transform = Transform3D(Basis(Vector3.UP, _basis_y), global_position)
+	var kit := {}
+	for i in 9:
+		var z := 5.0 + i * 3.0
+		var x := -1.5 + maxf(0.0, (z - 14.0)) * 0.2
+		_cone(kit, Vector3(x, 0, z))
+	for z: float in [2.0, -1.5, -5.0]:
+		_cone(kit, Vector3(-1.75, 0, z))
+	var mi := MeshInstance3D.new()
+	mi.mesh = Hardware.commit(kit)
+	_cones.add_child(mi)
+	# The lane under the truck closes, and traffic moves over for it.
+	var best := 2.4
+	for q: Array in traffic._near:
+		var l := traffic.lane(q[0])
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(global_position, l.pts[i], l.pts[i + 1])
+			var far := Vector2(p.x - global_position.x, p.z - global_position.z).length()
+			if far < best:
+				best = far
+				_closed = l.id
+				traffic.closed[l.id] = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - 24.0)
+
+
+func _cone(kit: Dictionary, p: Vector3) -> void:
+	p.y = _g(_cones.to_global(p), global_position.y + 2.0) - global_position.y
+	Hardware.box(kit, "dull", Transform3D(Basis.IDENTITY, p + Vector3(0, 0.02, 0)), Vector3(0.18, 0.02, 0.18))
+	Hardware.tube(kit, "w_orange", [p + Vector3(0, 0.03, 0), p + Vector3(0, 0.30, 0)], [0.13, 0.085], 14)
+	Hardware.tube(kit, "white", [p + Vector3(0, 0.30, 0), p + Vector3(0, 0.44, 0)], [0.086, 0.062], 14)
+	Hardware.tube(kit, "w_orange", [p + Vector3(0, 0.44, 0), p + Vector3(0, 0.71, 0)], [0.062, 0.025], 14)
+
+
+func can_reach(p: Vector3) -> bool:
+	return Vector2(p.x - global_position.x, p.z - global_position.z).length() < REACH
+
+
+## Takes the player up to a head. `out` is the way its lenses face.
+func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
+	if not cones:
+		GameState.deed.emit("no_cones", site, null)
+		GameState.toast.emit("You went up with no cones out. Traffic does not know you are there.", "danger")
+	raised = true
+	var p: Player = GameState.player
+	var at := head + out * 0.95 - Vector3(0, 1.30, 0)
+	p.perch = {"at": at, "site": site}
+	p.global_position = at
+	var look := -out
+	p.face(atan2(-look.x, -look.z), -0.08)
+	if _boom:
+		_boom.queue_free()
+	_boom = Node3D.new()
+	_boom.top_level = true
+	add_child(_boom)
+	var kit := {}
+	var foot := global_transform * Vector3(0, 2.2, 0.6)
+	var b := at + out * 0.55 + Vector3(0, 0.5, 0)
+	var knee := (foot + b) / 2.0 + Vector3(0, 2.2, 0) + out * 1.2
+	Hardware.tube(kit, "white", [foot, knee], [0.15, 0.13], 10)
+	Hardware.tube(kit, "white", [knee, b], [0.12, 0.09], 10)
+	Hardware.tube(kit, "dull", [knee - Vector3(0, 0, 0.14), knee + Vector3(0, 0, 0.14)], [0.19, 0.19], 14)
+	var f := Transform3D(Basis.looking_at(look, Vector3.UP), at)
+	for w: Array in [[0.0, -0.40, 0.42, 0.012], [0.0, 0.40, 0.42, 0.012], [-0.42, 0.0, 0.012, 0.40], [0.42, 0.0, 0.012, 0.40]]:
+		Hardware.box(kit, "white", f * Transform3D(Basis.IDENTITY, Vector3(w[0], 0.48, w[1])), Vector3(w[2], 0.50, w[3]))
+	Hardware.box(kit, "dull", f * Transform3D(Basis.IDENTITY, Vector3(0, -0.02, 0)), Vector3(0.42, 0.02, 0.40))
+	var mi := MeshInstance3D.new()
+	mi.mesh = Hardware.commit(kit)
+	_boom.add_child(mi)
+	GameState.deed.emit("raised", site, null)
+
+
+func lower() -> void:
+	var p: Player = GameState.player
+	raised = false
+	p.perch = {}
+	if _boom:
+		_boom.queue_free()
+		_boom = null
+	var at := global_transform * Vector3(-1.9, 0, 3.2)
+	at.y = _g(at, global_position.y + 3.0) + 0.05
+	p.global_position = at
+	p.velocity = Vector3.ZERO
+
+
+func _g(p: Vector3, top: float) -> float:
+	return world.ground(p, global_position.y, top)

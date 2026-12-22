@@ -1,0 +1,815 @@
+class_name Traffic
+extends Node3D
+## The cars around the player. Each follows its lane with the intelligent driver model, picks a way
+## at every junction, changes lanes for it, and does what the signal it can see tells it to:
+## a dark signal or a flashing red is an all-way stop, a flashing yellow arrow is a gap to look for.
+
+const RADIUS := 380.0
+const DROP := 470.0
+const STEP := 1.0 / 15.0
+const GAP := 2.2
+const LAWFUL := 60
+
+class Car:
+	var lane := 0
+	var link: Dictionary = {}       # the way across a junction it is on, or empty
+	var s := 0.0
+	var v := 0.0
+	var kind := "sedan"
+	var length := 4.7
+	var paint := Color.WHITE
+	var lat := 0.0
+	var want := 0                   # which of the lane's ways it means to take
+	var a_max := 1.8
+	var pace := 1.0
+	var acc := 0.0
+	var stopped := 0.0
+	var waited := 0.0               # at a stop line, since it stopped there
+	var may_go := false
+	var pos := Vector3.ZERO
+	var dir := Vector3.FORWARD
+	var old_pos := Vector3.ZERO
+	var old_dir := Vector3.FORWARD
+	var trouble := 0.0              # a crash, or a breakdown: it stays put
+
+class Lane:
+	var id := 0
+	var edge := 0
+	var pts := PackedVector3Array()
+	var cum := PackedFloat32Array()
+	var length := 0.0
+	var speed := 13.0
+	var to := 0
+	var mv := ""
+	var next: Array = []
+	var cars: Array = []            # nearest its end first
+	var left := -1
+	var right := -1
+	var starts := 0.0
+	var stops := false              # a stop sign at its end
+	var site: SignalSite = null
+	var ap: Dictionary = {}
+	var is_left := false
+	var dets: Array = []
+
+var net: Dictionary
+var signals: Signals
+var focus := Vector3.ZERO
+var facing := Vector3.FORWARD
+var cars: Array[Car] = []
+var hour := 10.0
+var obstacles: Array = []                   # [place, radius]: the player and the truck, which cars stop for
+var closed := {}                            # lane id -> s from which it is closed (cones)
+var _lanes := {}
+var _near: Array = []                       # [lane id, weight]
+var _near_sum := 0.0
+var _into := {}                             # node -> lanes that end there
+var _edges_at := {}                         # map square -> edges
+var _on_node := {}                          # node -> cars on a way across it
+var _acc := 0.0
+var _look := 0.0
+var _rng := RandomNumberGenerator.new()
+var _mm := {}
+var _conflicts := {}
+var _boxes: Array[AnimatableBody3D] = []
+var _beams: Array[SpotLight3D] = []
+
+const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015]]
+const DEMAND := [0.10, 0.06, 0.05, 0.05, 0.08, 0.22, 0.55, 0.95, 1.0, 0.75, 0.68, 0.72, 0.80, 0.78, 0.84, 0.98, 1.08, 1.10, 0.85, 0.62, 0.48, 0.38, 0.27, 0.17]
+
+
+func setup(n: Dictionary, s: Signals) -> void:
+	net = n
+	signals = s
+	_rng.seed = 99
+	for i in net.lanes.size():
+		var l: Dictionary = net.lanes[i]
+		var to := int(l.to)
+		if not _into.has(to):
+			_into[to] = []
+		_into[to].append(i)
+	for i in net.edges.size():
+		var e: Dictionary = net.edges[i]
+		var seen := {}
+		for k in e.pts.size() / 2:
+			var key := Vector2i(floori(e.pts[k * 2] / 200.0), floori(e.pts[k * 2 + 1] / 200.0))
+			if not seen.has(key):
+				seen[key] = true
+				if not _edges_at.has(key):
+					_edges_at[key] = []
+				_edges_at[key].append(i)
+	_edge_lanes()
+	for kind: Array in MIX:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = Vehicles.mesh(kind[0])
+		mm.instance_count = 260 if kind[1] > 0.1 else 60
+		mm.visible_instance_count = 0
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = mm
+		mi.custom_aabb = AABB(Vector3(-6000, -100, -6000), Vector3(12000, 400, 12000))
+		add_child(mi)
+		_mm[kind[0]] = mm
+	for i in 14:
+		var b := AnimatableBody3D.new()
+		b.sync_to_physics = false
+		b.collision_layer = 2
+		b.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		cs.shape = BoxShape3D.new()
+		b.add_child(cs)
+		b.position.y = -500.0 - i * 5.0
+		add_child(b)
+		_boxes.append(b)
+	for i in 10:
+		var l := SpotLight3D.new()
+		l.spot_range = 45.0
+		l.spot_angle = 34.0
+		l.spot_angle_attenuation = 1.6
+		l.light_energy = 11.0
+		l.light_color = Color(1.0, 0.95, 0.86)
+		l.visible = false
+		add_child(l)
+		_beams.append(l)
+
+
+var _of_edge := {}
+
+func _edge_lanes() -> void:
+	for i in net.lanes.size():
+		var l: Dictionary = net.lanes[i]
+		var key := int(l.e) * 2 + (1 if float(l.dir) > 0 else 0)
+		if not _of_edge.has(key):
+			_of_edge[key] = []
+		_of_edge[key].append(i)
+
+
+## A lane, unpacked the first time something needs it.
+func lane(id: int) -> Lane:
+	if _lanes.has(id):
+		return _lanes[id]
+	var d: Dictionary = net.lanes[id]
+	var l := Lane.new()
+	l.id = id
+	l.edge = int(d.e)
+	var n: int = d.p.size() / 3
+	l.pts.resize(n)
+	l.cum.resize(n)
+	for i in n:
+		l.pts[i] = Vector3(d.p[i * 3], d.p[i * 3 + 1], d.p[i * 3 + 2])
+		if i > 0:
+			l.length += l.pts[i].distance_to(l.pts[i - 1])
+		l.cum[i] = l.length
+	l.speed = float(net.edges[l.edge].mph) * 0.44704
+	l.to = int(d.to)
+	l.mv = d.mv
+	l.is_left = l.mv == "L"
+	l.starts = float(d.split) if d.turn else 0.0
+	for w: Dictionary in d.next:
+		# Into the through lane: a turn bay beyond opens from it later on.
+		var into := int(w.to[0])
+		for t in w.to:
+			if not net.lanes[int(t)].turn:
+				into = int(t)
+		var way := {"mv": w.mv, "to": into, "from": id, "node": l.to, "pts": PackedVector3Array(), "cum": PackedFloat32Array(), "length": 0.0, "id": "%d>%d" % [id, into], "cars": []}
+		var m: int = w.p.size() / 3
+		for i in m:
+			way.pts.append(Vector3(w.p[i * 3], w.p[i * 3 + 1], w.p[i * 3 + 2]))
+			if i > 0:
+				way.length += way.pts[i].distance_to(way.pts[i - 1])
+			way.cum.append(way.length)
+		l.next.append(way)
+	_lanes[id] = l
+	# Its neighbours on the same side of the street.
+	var here := _side(l)
+	var best_l := 1.0e9
+	var best_r := 1.0e9
+	for q: int in _of_edge[int(d.e) * 2 + (1 if float(d.dir) > 0 else 0)]:
+		if q == id:
+			continue
+		var o: Array = net.lanes[q].p
+		var at := l.pts[-1]
+		var v := Vector3(o[-3], at.y, o[-1]) - at
+		var across := v.dot(here)
+		if across > 0.5 and across < best_r:
+			best_r = across
+			l.right = q
+		elif across < -0.5 and -across < best_l:
+			best_l = -across
+			l.left = q
+	if best_r > 5.0:
+		l.right = -1
+	if best_l > 5.0:
+		l.left = -1
+	var node: Dictionary = net.nodes[l.to]
+	if signals.by_node.has(l.to):
+		l.site = signals.by_node[l.to]
+		for ap: Dictionary in l.site.approaches:
+			for x: Dictionary in ap.lanes:
+				if int(x.id) == id:
+					l.ap = ap
+		for q in l.site.ctl.detectors:
+			if q.lane == id:
+				l.dets.append(q)
+	else:
+		for leg: Dictionary in node.legs:
+			if int(leg.e) == l.edge and bool(leg.stops):
+				l.stops = true
+	return l
+
+
+func _side(l: Lane) -> Vector3:
+	var d := (l.pts[-1] - l.pts[-2]).normalized()
+	return Vector3(-d.z, 0, d.x)
+
+
+static func along(pts: PackedVector3Array, cum: PackedFloat32Array, s: float) -> Array:
+	var n := pts.size()
+	if s <= 0.0:
+		return [pts[0], (pts[1] - pts[0]).normalized()]
+	if s >= cum[n - 1]:
+		return [pts[n - 1], (pts[n - 1] - pts[n - 2]).normalized()]
+	var i := cum.bsearch(s)
+	i = clampi(i, 1, n - 1)
+	var a := pts[i - 1]
+	var b := pts[i]
+	var span := cum[i] - cum[i - 1]
+	return [a.lerp(b, (s - cum[i - 1]) / maxf(span, 0.001)), (b - a).normalized()]
+
+
+# ---------------------------------------------------------------- who is about
+
+func demand() -> float:
+	var h := int(hour) % 24
+	return lerpf(DEMAND[h], DEMAND[(h + 1) % 24], hour - floorf(hour)) * GameState.traffic_density
+
+
+func _find_near() -> void:
+	_near.clear()
+	_near_sum = 0.0
+	var k := Vector2i(floori(focus.x / 200.0), floori(focus.z / 200.0))
+	var seen := {}
+	for j in range(-2, 3):
+		for i in range(-2, 3):
+			for e: int in _edges_at.get(k + Vector2i(i, j), []):
+				seen[e] = true
+	for e: int in seen:
+		var ed: Dictionary = net.edges[e]
+		for side in 2:
+			var list: Array = _of_edge.get(e * 2 + side, [])
+			for id: int in list:
+				var d: Dictionary = net.lanes[id]
+				if d.turn:
+					continue
+				# Cars on this lane at once: flow over speed.
+				var w: float = float(ed.vol) * 0.085 * 0.5 / maxf(1.0, list.size()) / (float(ed.mph) * 1609.0) * float(ed.len)
+				w = minf(w, float(ed.len) / 14.0)
+				_near.append([id, w])
+				_near_sum += w
+
+
+func wanted() -> int:
+	return mini(roundi(_near_sum * demand() * 1.9), 240)
+
+
+## Fills the streets at once, for a start or a jump across the map.
+func populate() -> void:
+	clear()
+	_find_near()
+	for i in wanted() * 2:
+		if cars.size() >= wanted():
+			break
+		_spawn(0.0)
+	for i in 90:
+		_step()
+	_draw(1.0)
+
+
+func clear() -> void:
+	cars.clear()
+	for l: Lane in _lanes.values():
+		l.cars.clear()
+		for w: Dictionary in l.next:
+			w.cars.clear()
+	_on_node.clear()
+
+
+func _spawn(nearest_allowed: float) -> bool:
+	if _near.is_empty():
+		return false
+	var x := _rng.randf() * _near_sum
+	var id: int = _near[-1][0]
+	for q: Array in _near:
+		x -= q[1]
+		if x <= 0.0:
+			id = q[0]
+			break
+	var l := lane(id)
+	var s := _rng.randf_range(6.0, maxf(7.0, l.length - 12.0))
+	var at: Vector3 = along(l.pts, l.cum, s)[0]
+	var away := Vector2(at.x - focus.x, at.z - focus.z)
+	var d := away.length()
+	if d > RADIUS or d < nearest_allowed:
+		return false
+	if nearest_allowed > 0.0 and d < 260.0 and away.normalized().dot(Vector2(facing.x, facing.z)) > 0.35:
+		return false
+	for c: Car in l.cars:
+		if absf(c.s - s) < 14.0:
+			return false
+	if closed.has(id) and s > closed[id] - 30.0:
+		return false
+	var c := Car.new()
+	c.lane = id
+	c.s = s
+	c.v = l.speed * 0.8
+	var r := _rng.randf()
+	for m: Array in MIX:
+		r -= m[1]
+		if r <= 0.0:
+			c.kind = m[0]
+			break
+	c.length = Vehicles.LENGTH[c.kind]
+	c.paint = Vehicles.PAINT[_rng.randi() % Vehicles.PAINT.size()]
+	if c.kind in ["bus", "bucket", "police"]:
+		c.paint = Color(0.82, 0.82, 0.80)
+	c.a_max = _rng.randf_range(1.5, 2.3) * (0.6 if c.length > 7.0 else 1.0)
+	c.pace = _rng.randf_range(0.94, 1.14)
+	c.want = _choose(l)
+	_place(c)
+	c.old_pos = c.pos
+	c.old_dir = c.dir
+	cars.append(c)
+	_enter(l, c)
+	return true
+
+
+func _enter(l: Lane, c: Car) -> void:
+	var i := 0
+	while i < l.cars.size() and l.cars[i].s > c.s:
+		i += 1
+	l.cars.insert(i, c)
+
+
+func _choose(l: Lane) -> int:
+	if l.next.is_empty():
+		return -1
+	var sum := 0.0
+	var w: Array[float] = []
+	for q: Dictionary in l.next:
+		var x: float = {"T": 1.0, "L": 0.22, "R": 0.26}.get(q.mv, 0.02)
+		if closed.has(q.to):
+			x *= 0.02
+		w.append(x)
+		sum += x
+	var r := _rng.randf() * sum
+	for i in w.size():
+		r -= w[i]
+		if r <= 0.0:
+			return i
+	return 0
+
+
+# ---------------------------------------------------------------- time
+
+func _process(delta: float) -> void:
+	_look -= delta
+	if _look <= 0.0:
+		_look = 1.0
+		_find_near()
+	_acc = minf(_acc + delta, 0.25)
+	while _acc >= STEP:
+		_acc -= STEP
+		_step()
+	_draw(_acc / STEP)
+
+
+func _step() -> void:
+	for i in range(cars.size() - 1, -1, -1):
+		var c := cars[i]
+		if Vector2(c.pos.x - focus.x, c.pos.z - focus.z).length() > DROP:
+			_remove(i)
+	if cars.size() < wanted():
+		for i in 2:
+			_spawn(150.0)
+	for c in cars:
+		_think(c)
+	for i in range(cars.size() - 1, -1, -1):
+		_move(cars[i], i)
+	for s in signals.awake:
+		if s.catch_up <= 0:
+			_sense(s)
+
+
+func _remove(i: int) -> void:
+	var c := cars[i]
+	if c.link.is_empty():
+		lane(c.lane).cars.erase(c)
+	else:
+		c.link.cars.erase(c)
+		_on_node[c.link.node].erase(c)
+	cars.remove_at(i)
+
+
+## What a driver wants to do with the pedals.
+func _think(c: Car) -> void:
+	if c.trouble > 0.0:
+		c.acc = -8.0
+		return
+	var l := lane(c.lane)
+	var gap := 999.0
+	var lead_v := 99.0
+	var top := l.speed * c.pace
+	if c.link.is_empty():
+		var i := l.cars.find(c)
+		if i > 0:
+			var a: Car = l.cars[i - 1]
+			gap = a.s - a.length - c.s
+			lead_v = a.v
+		else:
+			# First in line: what the junction says, and whoever is just past it.
+			var left := l.length - c.s
+			if left < 90.0:
+				var stop := _must_stop(c, l, left)
+				if stop:
+					gap = left - 0.4 + GAP
+					lead_v = 0.0
+				elif c.want >= 0:
+					var w: Dictionary = l.next[c.want]
+					var g := left + _tail(w)
+					if g < gap:
+						gap = g
+						lead_v = _tail_v
+					if w.mv in ["L", "R"]:
+						top = minf(top, sqrt(pow(5.4 if w.mv == "L" else 4.2, 2.0) + 2.0 * 1.6 * left))
+				else:
+					gap = left + 2.0
+					lead_v = 0.0
+		if closed.has(c.lane):
+			var g: float = closed[c.lane] - c.s
+			if g > 0.0 and g < gap:
+				gap = g
+				lead_v = 0.0
+			if g < 90.0:
+				_change(c, l, l.left if l.left >= 0 and not closed.has(l.left) else l.right)
+	else:
+		var i: int = c.link.cars.find(c)
+		if i > 0:
+			var a: Car = c.link.cars[i - 1]
+			gap = a.s - a.length - c.s
+			lead_v = a.v
+		else:
+			var q := lane(c.link.to)
+			if not q.cars.is_empty():
+				var a: Car = q.cars[-1]
+				gap = c.link.length - c.s + a.s - a.length
+				lead_v = a.v
+		if c.link.mv in ["L", "R"]:
+			top = 6.2 if c.link.mv == "L" else 4.8
+	# The player, on foot or in the van.
+	for o: Array in obstacles:
+		var to: Vector3 = o[0] - c.pos
+		var obstacle_r: float = o[1]
+		if absf(to.y) < 3.0 and to.length_squared() < 1600.0:
+			var ahead := to.dot(c.dir)
+			var off := absf(to.dot(Vector3(-c.dir.z, 0, c.dir.x)))
+			if ahead > 0.0 and off < 1.1 + obstacle_r:
+				var g := ahead - obstacle_r
+				if g < gap:
+					gap = g
+					lead_v = 0.0
+	var free := 1.0 - pow(c.v / maxf(top, 0.1), 4.0)
+	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2)))
+	var hold := pow(want / maxf(gap, 0.3), 2.0) if gap < 200.0 else 0.0
+	c.acc = clampf(c.a_max * (free - hold), -7.5, c.a_max)
+
+
+var _tail_v := 0.0
+
+## Room from the start of a way across to whatever is last on it, or just beyond.
+func _tail(w: Dictionary) -> float:
+	_tail_v = 99.0
+	if not w.cars.is_empty():
+		var a: Car = w.cars[-1]
+		_tail_v = a.v
+		return a.s - a.length
+	var q := lane(w.to)
+	if not q.cars.is_empty():
+		var a: Car = q.cars[-1]
+		_tail_v = a.v
+		return w.length + a.s - a.length
+	return 999.0
+
+
+func _must_stop(c: Car, l: Lane, left: float) -> bool:
+	if c.want < 0:
+		return true
+	var w: Dictionary = l.next[c.want]
+	var brake := c.v * c.v / (2.0 * 3.0) + c.v * 0.2
+	if l.site != null and not l.ap.is_empty():
+		var see := l.site.aspect(l.ap, w.mv == "L" and l.is_left)
+		match see:
+			"G":
+				# Do not block the box; a left on a plain green waits for a gap.
+				if _full(w, c):
+					return true
+				if w.mv == "L":
+					return _yield(c, l, w, left)
+				if w.mv == "R" and left < 25.0:
+					return _blocked(c, w, true)
+				return left < 25.0 and _blocked(c, w, true)
+			"GA":
+				return _full(w, c) or (left < 25.0 and _blocked(c, w, true))
+			"FY":
+				return _full(w, c) or _yield(c, l, w, left)
+			"Y":
+				# Too late to stop, or already waiting to finish a turn.
+				if left < brake and c.v > 3.0:
+					return false
+				return true
+			"R":
+				# Right on red after a stop, through a gap.
+				if w.mv == "R" and left < 2.5 and l.site.ctl.prog.in_use[int(l.ap.phase)]:
+					if c.v < 0.3:
+						c.waited += STEP
+					return c.waited < 1.5 or _yield(c, l, w, left)
+				return true
+			"FYB":
+				if w.mv == "L":
+					return _yield(c, l, w, left)
+				return left < 25.0 and _blocked(c, w, true)
+		return _all_way(c, l, w, left)
+	if l.stops:
+		if left > 3.0 and c.waited == 0.0:
+			return true
+		if c.v < 0.3:
+			c.waited += STEP
+		return c.waited < 1.0 or _yield(c, l, w, left)
+	if w.mv == "L" and l.next.size() > 1:
+		return _yield(c, l, w, left)
+	return left < 20.0 and _blocked(c, w, false)
+
+
+func _full(w: Dictionary, c: Car) -> bool:
+	var q := lane(w.to)
+	return not q.cars.is_empty() and q.cars[-1].v < 2.0 and q.cars[-1].s - q.cars[-1].length < c.length + GAP + 1.0
+
+
+## Dark or flashing red: stop, then take turns in the order of arrival.
+func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
+	if left > 3.0 and c.waited == 0.0:
+		return true
+	if c.v < 0.3:
+		c.waited += STEP
+	if c.waited < 1.2 or _blocked(c, w, false):
+		return true
+	for id: int in _into[l.to]:
+		if not _lanes.has(id) or id == c.lane:
+			continue
+		var o: Lane = _lanes[id]
+		if o.cars.is_empty():
+			continue
+		var a: Car = o.cars[0]
+		if a.waited > c.waited and a.want >= 0 and _cross(w, o.next[a.want]):
+			return true
+		# One street may be flashing yellow and need not stop.
+		if o.site and o.site.aspect(o.ap, false) == "FYB" and o.length - a.s < a.v * 5.0 + 6.0 and a.want >= 0 and _cross(w, o.next[a.want]):
+			return true
+	return false
+
+
+## Waits for a gap in everything that has the right of way over this movement.
+func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
+	if left > 22.0:
+		return left < c.v * c.v / 5.0 + 6.0
+	if _blocked(c, w, false):
+		return true
+	for id: int in _into[l.to]:
+		if id == c.lane:
+			continue
+		var d: Dictionary = net.lanes[id]
+		var o := lane(id)
+		if o.cars.is_empty() or int(d.e) == l.edge:
+			continue
+		if o.site != null:
+			var see := o.site.aspect(o.ap, o.is_left)
+			if see in ["R", "", "FR"]:
+				continue
+		elif o.stops and l.stops:
+			if o.cars[0].waited <= c.waited:
+				continue
+		elif o.stops:
+			continue
+		for k in mini(o.cars.size(), 3):
+			var a: Car = o.cars[k]
+			if a.want < 0 or a.want >= o.next.size():
+				continue
+			var way: Dictionary = o.next[a.want]
+			if way.mv == "L" and w.mv == "L":
+				continue
+			var t := (o.length - a.s) / maxf(a.v, 1.5)
+			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way):
+				return true
+	return false
+
+
+## Somebody still on a way that crosses this one.
+func _blocked(c: Car, w: Dictionary, moving_only: bool) -> bool:
+	for a: Car in _on_node.get(w.node, []):
+		if a == c or a.link.from == c.lane:
+			continue
+		if moving_only and a.link.mv == "L" and w.mv == "T" and a.s < a.link.length * 0.35 and a.v < 1.0:
+			continue
+		if a.s - a.length < a.link.length * 0.8 and _cross(w, a.link):
+			return true
+	return false
+
+
+## Whether two ways across a junction come within a car's width of each other.
+func _cross(a: Dictionary, b: Dictionary) -> bool:
+	if a.to == b.to:
+		return true
+	var key: String = a.id + "|" + b.id
+	if _conflicts.has(key):
+		return _conflicts[key]
+	var hit := false
+	for i in a.pts.size() - 1:
+		for j in b.pts.size() - 1:
+			var p := Geometry2D.get_closest_points_between_segments(Vector2(a.pts[i].x, a.pts[i].z), Vector2(a.pts[i + 1].x, a.pts[i + 1].z), Vector2(b.pts[j].x, b.pts[j].z), Vector2(b.pts[j + 1].x, b.pts[j + 1].z))
+			if p[0].distance_to(p[1]) < 1.9:
+				hit = true
+				break
+		if hit:
+			break
+	_conflicts[key] = hit
+	_conflicts[b.id + "|" + a.id] = hit
+	return hit
+
+
+func _move(c: Car, index: int) -> void:
+	c.old_pos = c.pos
+	c.old_dir = c.dir
+	c.v = maxf(0.0, c.v + c.acc * STEP)
+	if c.v < 0.05 and c.acc <= 0.0:
+		c.v = 0.0
+		c.stopped += STEP
+	else:
+		c.stopped = 0.0
+	c.s += c.v * STEP
+	c.lat = move_toward(c.lat, 0.0, STEP * 1.25 * clampf(c.v / 6.0, 0.0, 1.0))
+	if c.link.is_empty():
+		var l := lane(c.lane)
+		if c.s >= l.length:
+			if c.want < 0 or c.want >= l.next.size():
+				_remove(index)
+				return
+			var w: Dictionary = l.next[c.want]
+			l.cars.erase(c)
+			c.link = w
+			c.s -= l.length
+			c.waited = 0.0
+			w.cars.append(c)
+			if not _on_node.has(w.node):
+				_on_node[w.node] = []
+			_on_node[w.node].append(c)
+		elif l.next.size() > 0 or l.left >= 0 or l.right >= 0:
+			_drift(c, l)
+	elif c.s >= c.link.length:
+		var w: Dictionary = c.link
+		w.cars.erase(c)
+		_on_node[w.node].erase(c)
+		c.link = {}
+		c.s -= w.length
+		c.lane = w.to
+		var l := lane(c.lane)
+		c.want = _choose(l)
+		_enter(l, c)
+	_place(c)
+
+
+## Moves over for a turn lane, or round a slow car.
+func _drift(c: Car, l: Lane) -> void:
+	if absf(c.lat) > 0.1 or c.v < 1.0 or int(c.s * 3.0) % 7 != 0:
+		return
+	var left := l.length - c.s
+	var mind := fposmod(c.pace * 1000.0 + c.length * 77.0 + c.lane * 0.37, 1.0)
+	for side: int in [l.left, l.right]:
+		if side < 0:
+			continue
+		var d: Dictionary = net.lanes[side]
+		if d.turn:
+			var starts: float = float(d.split)
+			if c.s > starts and c.s < starts + 60.0 and left > 14.0 and (mind < 0.24 if side == l.left else mind > 0.78):
+				if _change(c, l, side):
+					return
+		elif left > 70.0 and c.v > 5.0 and _rng.randf() < 0.004:
+			if _change(c, l, side):
+				return
+
+
+func _change(c: Car, l: Lane, side: int) -> bool:
+	if side < 0 or closed.has(side) and c.s > closed[side] - 40.0:
+		return false
+	var o := lane(side)
+	var s := clampf(c.s * o.length / maxf(l.length, 1.0), 0.0, o.length - 1.0)
+	for a: Car in o.cars:
+		if a.s - a.length - s < 3.0 + c.v * 0.3 and s - c.length - a.s < 3.0 + a.v * 0.5:
+			return false
+	var from: Vector3 = along(l.pts, l.cum, c.s)[0]
+	var there: Array = along(o.pts, o.cum, s)
+	l.cars.erase(c)
+	c.lane = side
+	c.s = s
+	var right := Vector3(-there[1].z, 0, there[1].x)
+	c.lat = (from - there[0]).dot(right)
+	c.want = _choose(o)
+	_enter(o, c)
+	return true
+
+
+func _place(c: Car) -> void:
+	var pts: PackedVector3Array
+	var cum: PackedFloat32Array
+	if c.link.is_empty():
+		var l := lane(c.lane)
+		pts = l.pts
+		cum = l.cum
+	else:
+		pts = c.link.pts
+		cum = c.link.cum
+	var front := along(pts, cum, c.s)
+	var mid := along(pts, cum, maxf(0.0, c.s - c.length * 0.5))
+	var back: Vector3 = along(pts, cum, c.s - c.length * 0.75)[0]
+	if c.s < c.length * 0.75:
+		back = c.pos - c.dir * c.length * 0.25 if c.pos != Vector3.ZERO else front[0] - front[1] * c.length * 0.75
+	var d: Vector3 = front[0] - back
+	if d.length() < 0.2:
+		d = front[1]
+	d = d.normalized()
+	c.dir = c.dir.lerp(d, 0.6).normalized() if c.pos != Vector3.ZERO else d
+	var side := Vector3(-c.dir.z, 0, c.dir.x)
+	c.pos = front[0] - c.dir * c.length * 0.5 + side * c.lat
+	if c.s > c.length:
+		c.pos = c.pos.lerp(mid[0] + side * c.lat, 0.5)
+
+
+## Loops in the road under the cars.
+func _sense(s: SignalSite) -> void:
+	for q in s.ctl.detectors:
+		var l := lane(q.lane)
+		var a: float = l.length + q.at
+		var on := false
+		for c: Car in l.cars:
+			if c.s > a and c.s - c.length < a + q.len:
+				on = true
+				break
+			if c.s < a:
+				break
+		q.on = on or q.get("stuck", false)
+
+
+func _draw(f: float) -> void:
+	var n := {}
+	for k: String in _mm:
+		n[k] = 0
+	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
+	var close: Array = []
+	for c in cars:
+		var mm: MultiMesh = _mm[c.kind]
+		var i: int = n[c.kind]
+		if i >= mm.instance_count:
+			continue
+		var p := c.old_pos.lerp(c.pos, f)
+		var d := c.old_dir.lerp(c.dir, f)
+		var b := Basis.looking_at(d, Vector3.UP)
+		mm.set_instance_transform(i, Transform3D(b, p))
+		mm.set_instance_color(i, c.paint)
+		var turn := ""
+		if not c.link.is_empty():
+			turn = c.link.mv
+		elif c.want >= 0 and lane(c.lane).length - c.s < 55.0 and c.want < lane(c.lane).next.size():
+			turn = lane(c.lane).next[c.want].mv
+		mm.set_instance_custom_data(i, Color(1.0 if dark else 0.0, 1.0 if c.acc < -0.6 or c.v < 0.2 else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
+		n[c.kind] = i + 1
+		var far := p.distance_squared_to(focus)
+		if far < 8100.0:
+			close.append([far, c, p, b])
+	for k: String in _mm:
+		_mm[k].visible_instance_count = n[k]
+	close.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	for i in _boxes.size():
+		var bx := _boxes[i]
+		if i < close.size() and close[i][0] < 2500.0:
+			var c: Car = close[i][1]
+			(bx.get_child(0) as CollisionShape3D).shape.size = Vector3(1.9 if c.length < 6.5 else 2.4, 1.5 if c.length < 6.5 else 2.8, c.length)
+			bx.transform = Transform3D(close[i][3], close[i][2] + Vector3(0, 0.95, 0))
+			bx.set_meta("car", c)
+		else:
+			bx.position = Vector3(0, -500.0 - i * 5.0, 0)
+	for i in _beams.size():
+		var l := _beams[i]
+		l.visible = dark and i < close.size()
+		if l.visible:
+			var c: Car = close[i][1]
+			l.transform = Transform3D(close[i][3] * Basis(Vector3.RIGHT, -0.05), close[i][2] + Vector3(0, 0.7, 0) + c.dir * (c.length * 0.5 + 0.1))

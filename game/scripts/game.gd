@@ -1,0 +1,212 @@
+class_name Game
+extends Node3D
+## Ties the player, the truck, the calls and the windows to the map.
+
+var main: Node3D
+var signals: Signals
+var player := Player.new()
+var truck := Truck.new()
+var jobs := Jobs.new()
+var hud := Hud.new()
+var windows := Windows.new()
+var peds := Pedestrians.new()
+var started := false
+var ready_ := false
+var _moving := false
+var _call_t := 60.0
+var _orbit := 0.0
+var _show: SignalSite
+var _weather_t := 900.0
+
+
+func _ready() -> void:
+	main = get_parent()
+	signals = main.signals
+	GameState.player = player
+	truck.traffic = main.traffic
+	truck.world = main.world
+	peds.signals = signals
+	peds.world = main.world
+	peds.traffic = main.traffic
+	hud.game = self
+	windows.game = self
+	add_child(player)
+	add_child(truck)
+	add_child(jobs)
+	add_child(peds)
+	add_child(hud)
+	add_child(windows)
+	add_child(PerfOverlay.new())
+	jobs.setup(signals)
+	Kit.reset()
+	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild.call_deferred(s))
+	player.frozen = true
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	hud.visible = false
+
+
+## The front page, over a slow turn about a downtown signal.
+func title() -> void:
+	var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "downtown" and s.d.style != "span")
+	_show = list[randi() % list.size()] if not list.is_empty() else signals.sites[0]
+	await settle(_show.at)
+	main.traffic.populate()
+	ready_ = true
+	windows.show_("title")
+
+
+## Waits until the map around a place is there to stand on.
+func settle(at: Vector3) -> void:
+	main.focus_on(at)
+	main.world.refresh()
+	var t := Time.get_ticks_msec()
+	while not main.world.settled(1) and Time.get_ticks_msec() - t < 20000:
+		await get_tree().process_frame
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for i in 40:
+		signals.refresh()
+	signals.finish()
+
+
+func begin(how: String) -> void:
+	windows.close()
+	windows.open_ = "wait"
+	jobs.practice = how == "practice"
+	if how == "continue":
+		jobs.restore()
+	elif how == "new":
+		jobs.money = 2500.0
+		jobs.done_count = 0
+		jobs.stars_sum = 0
+	var home := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized"] and s.cab.used[2])
+	if home.is_empty():
+		home = signals.sites
+	var s: SignalSite = home[0 if GameState.automated else randi() % home.size()]
+	await arrive(s, false)
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	started = true
+	jobs.fill(s.at)
+	windows._tab = "Calls"
+	windows.close()
+	if not GameState.automated:
+		windows.show_("tablet")
+
+
+## Where to park at a signal: at the kerb of the approach nearest the cabinet.
+func parking(s: SignalSite) -> Array:
+	var c := Vector2(s.d.cabinet.p[0], s.d.cabinet.p[2])
+	var best := []
+	var far := 1e9
+	for a: Dictionary in s.approaches:
+		var h := Vector2(a.heading[0], a.heading[1])
+		var r := Vector2(-h.y, h.x)
+		var hi := 0.0
+		for l: Dictionary in a.lanes:
+			hi = maxf(hi, l.o)
+		var p := Vector2(a.stop[0], a.stop[2]) + r * (hi + 0.75) - h * 13.0
+		if p.distance_to(c) < far:
+			far = p.distance_to(c)
+			best = [Vector3(p.x, a.stop[1], p.y), Vector3(h.x, 0, h.y)]
+	return best
+
+
+func arrive(s: SignalSite, driven: bool) -> void:
+	if _moving:
+		return
+	_moving = true
+	var cover := LoadingScreen.new()
+	add_child(cover)
+	cover.say(s.d.name, 0.4)
+	player.frozen = true
+	if player.truck:
+		truck.get_out()
+		truck.speed = 0.0
+	if truck.raised:
+		truck.lower()
+	truck.set_cones(false)
+	if driven:
+		var miles := player.global_position.distance_to(s.at) / 1609.0
+		pass_time(3.0 + miles * 2.6)
+		if not jobs.active.is_empty():
+			jobs.minutes += 2.0
+	await settle(s.at)
+	main.traffic.hour = signals.clock / 3600.0
+	main.traffic.obstacles = []
+	main.traffic.populate()
+	var at := parking(s)
+	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
+	truck.put(at[0], at[1])
+	var r: Vector3 = at[1].cross(Vector3.UP)
+	var p: Vector3 = at[0] + r * 2.4 + at[1] * 2.0
+	p.y = main.world.ground(p, at[0].y, at[0].y + 3.0) + 0.05
+	player.global_position = p
+	player.velocity = Vector3.ZERO
+	var look := s.at - p
+	player.face(atan2(-look.x, -look.z))
+	player.frozen = false
+	player.capture(true)
+	cover.queue_free()
+	_moving = false
+
+
+func unstick() -> void:
+	if truck.raised:
+		truck.lower()
+		return
+	var p := truck.global_transform * Vector3(2.2, 0, -1.0)
+	p.y = main.world.ground(p, truck.global_position.y, truck.global_position.y + 3.0) + 0.1
+	player.global_position = p
+	player.velocity = Vector3.ZERO
+
+
+## The clock goes on without the player watching.
+func pass_time(minutes: float) -> void:
+	signals.clock = fposmod(signals.clock + minutes * 60.0, 86400.0)
+	for s in signals.awake:
+		s.ctl.clock = fposmod(s.ctl.clock + minutes * 60.0, 86400.0)
+	if not jobs.active.is_empty():
+		jobs.minutes += minutes * 0.5
+	_weather_t -= minutes * 60.0
+
+
+func practise(kind: String) -> void:
+	var near := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
+	near.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(player.global_position) < b.at.distance_squared_to(player.global_position))
+	jobs.take(jobs.make(kind, near[randi() % mini(5, near.size())]))
+
+
+func _process(delta: float) -> void:
+	main.sky.hour = signals.clock / 3600.0
+	main.traffic.hour = main.sky.hour
+	peds.hour = main.sky.hour
+	if not started:
+		if ready_ and _show:
+			_orbit += delta * 0.035
+			var at := _show.at + Vector3(cos(_orbit) * 24.0, 5.2, sin(_orbit) * 24.0)
+			player.cam.global_transform = Transform3D(Basis.IDENTITY, at).looking_at(_show.at + Vector3(0, 3.6, 0))
+		return
+	if _moving:
+		return
+	var p := truck.global_position if player.truck else player.global_position
+	main.focus_on(p, -player.cam.global_basis.z)
+	var list: Array = peds.in_road()
+	if player.truck == null and player.perch.is_empty():
+		list.append([p, 0.5])
+	for z: float in [-2.4, 0.0, 2.4]:
+		list.append([truck.global_transform * Vector3(0, 0, z), 1.25])
+	main.traffic.obstacles = list
+	_weather_t -= delta
+	if _weather_t < 0.0:
+		_weather_t = randf_range(1500.0, 5000.0)
+		main.sky.weather = [0, 0, 0, 1, 1, 2, 2, 3][randi() % 8]
+	if not jobs.active.is_empty() and jobs.active.kind == "splice" and main.sky.weather < 2:
+		main.sky.weather = 2
+	_call_t -= delta
+	if _call_t < 0.0:
+		_call_t = randf_range(100.0, 260.0)
+		if jobs.open.size() < 6:
+			var n := jobs.open.size()
+			jobs.fill(p, n + 1)
+			if jobs.open.size() > n and jobs.active.is_empty():
+				GameState.toast.emit("New call: %s at %s." % [jobs.open[-1].title.to_lower(), jobs.open[-1].site.d.name], "info")

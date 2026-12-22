@@ -1,0 +1,349 @@
+class_name SignalSite
+extends RefCounted
+## One signalized intersection: its design from the map, its controller and cabinet, and which
+## lamps in the street are lit. Exists from the start for every signal on the map; ticked fully
+## near the player and caught up when they come back.
+
+const FT := 0.3048
+## Section layouts, top to bottom: [shape, colour], and the circuit each hangs on.
+const ARROW_CH := {1: 13, 3: 14, 5: 15, 7: 16}
+
+var d: Dictionary
+var id := 0
+var at := Vector3.ZERO
+var ctl := Controller.new()
+var cab: Cabinet
+var approaches: Array = []
+## Lamps: one entry per lamp in the street. {head, section, circuit, bad ("", "dead", "dim")}.
+var lamps: Array[Dictionary] = []
+var head_lamps: Array = []          # by head: indices into lamps
+var ped_lamps: Array = []           # by pedestrian head: [hand, walk]
+var fallen := {}                    # pole index -> true
+var turned := {}                    # head index -> radians it has been knocked round
+var stuck_button := {}              # pedestrian head index -> "dead" or "stuck"
+var bad_splice := -1                # a pole whose handhole holds a splice gone bad
+var cars_waiting := 0
+var visited := false
+var awake := false
+var catch_up := 0
+var notes: Array = []               # the log book in the door pouch
+
+
+func _init(design: Dictionary, now: float) -> void:
+	d = design
+	id = int(d.id)
+	at = Vector3(d.p[0], d.p[1], d.p[2])
+	approaches = d.approaches
+	cab = Cabinet.new(ctl)
+	cab.family = "332" if d.cabinet.kind == "rack_332" else "nema"
+	program()
+	_wire()
+	ctl.clock = now
+
+
+## The timing sheet on file, over whatever is in the unit.
+func reload_program() -> void:
+	ctl.prog = Controller.blank()
+	program()
+	ctl.clock_error = 0.0
+	ctl.flash_input = false
+
+
+## The database as an engineer would have set it for this place.
+func program() -> void:
+	var p := ctl.prog
+	p.name = d.name
+	var rng := RandomNumberGenerator.new()
+	rng.seed = id * 7919
+	for k: String in d.phases:
+		var q := int(k)
+		var ph: Dictionary = d.phases[k]
+		p.in_use[q] = true
+		p.min_green[q] = float(ph.minGreen)
+		p.passage[q] = float(ph.passage)
+		p.max1[q] = float(ph.max1)
+		p.max2[q] = float(ph.max1) + 10.0
+		p.speed[q] = float(ph.get("v85", ph.mph + 7))
+		p.width_ft[q] = float(ph.get("width", 0))
+		p.yellow[q] = maxf(float(ph.yellow), Controller.ite_yellow(p.speed[q]))
+		p.red[q] = maxf(float(ph.red), Controller.ite_red(p.speed[q], p.width_ft[q]) if p.width_ft[q] > 0 else 0.0)
+		p.recall[q] = ph.recall == "min"
+		p.lock[q] = false
+		if ph.get("mode", "") == "fya":
+			p.fya[q] = 1
+		if ph.has("walk"):
+			p.ped_use[q] = true
+			p.walk[q] = float(ph.walk)
+			p.ped_clear[q] = float(ph.fdw)
+	for c: Dictionary in d.crosswalks:
+		var q := int(c.phase)
+		p.crossing_ft[q] = maxf(p.crossing_ft[q], c.len / FT)
+	for q: int in Controller.PEDS:
+		if p.ped_use[q]:
+			p.ped_clear[q] = maxf(p.ped_clear[q], ceilf(p.crossing_ft[q] / 3.5))
+			if d.district in ["downtown"]:
+				p.ped_recall[q] = true
+			p.rest_walk[q] = q in [2, 6]
+	# Phases on one street change together or not at all when they share a barrier.
+	for pair: Array in [[2, 6], [4, 8]]:
+		if p.in_use[pair[0]] and p.in_use[pair[1]]:
+			for k: String in ["yellow", "red"]:
+				var v := maxf(p[k][pair[0]], p[k][pair[1]])
+				p[k][pair[0]] = v
+				p[k][pair[1]] = v
+	for a: Dictionary in approaches:
+		if a.get("stem", "") == "arrows":
+			p.fya[3] = 1     # the stem's flashing arrows, on the overlap of a left phase that is not used
+		if int(a.leftPhase) > 0 and a.left != "protected":
+			p.no_backup[int(a.leftPhase)] = true
+		if "L" in a.moves and a.left not in ["protected", "none"] and int(a.phase) in [2, 4, 6, 8]:
+			# Drivers turning left here on a plain green are trapped if their light goes yellow for the
+			# left turn that shares their ring while the other direction stays green.
+			p.no_backup[int(a.phase) - 1] = true
+	var all_red: bool = rng.randf() < 0.25 or d.style == "post"
+	for q in range(1, 9):
+		p.flash_color[q] = 2 if q in [2, 6] and not all_red else 1
+	if d.coordinated:
+		_plans(rng)
+	ctl.detectors.clear()
+	for a: Dictionary in approaches:
+		for det: Dictionary in a.detectors:
+			ctl.detectors.append({"phase": int(det.phase), "delay": float(det.delay), "extend": 0.0, "mode": det.mode, "on": false, "failed": false, "t_on": 0.0, "t_off": 9.0, "holding": false, "lane": int(det.lane), "at": float(det.at), "len": float(det.len)})
+
+
+## Morning, midday and evening plans: splits by volume over what each phase must have.
+func _plans(_rng: RandomNumberGenerator) -> void:
+	var p := ctl.prog
+	var along := 0.0
+	for a: Dictionary in approaches:
+		if int(a.phase) == 2:
+			along = at.x * a.heading[0] + at.z * a.heading[1]
+	p.patterns = []
+	for spec: Array in [[100.0, 1.0], [80.0, 0.0], [110.0, -1.0]]:
+		var sp := []
+		sp.resize(9)
+		sp.fill(0.0)
+		var need := [[0.0, 0.0], [0.0, 0.0]]
+		for q in range(1, 9):
+			if p.in_use[q]:
+				var ped: float = p.walk[q] + p.ped_clear[q] if p.ped_use[q] else 0.0
+				sp[q] = ceilf(maxf(p.min_green[q], ped) + p.yellow[q] + p.red[q] + 1.0)
+				need[Controller.RING[q]][Controller.GROUP[q]] += sp[q]
+		var g0: float = maxf(need[0][0], need[1][0])
+		var g1: float = maxf(need[0][1], need[1][1])
+		var cycle: float = maxf(spec[0], ceilf((g0 + g1) / 10.0) * 10.0)
+		var spare := cycle - g0 - g1
+		if g1 > 0.0:
+			g0 += roundf(spare * 0.62)
+		g1 = cycle - g0 if g1 > 0.0 else 0.0
+		if g1 == 0.0:
+			g0 = cycle
+		for r in 2:
+			for g in 2:
+				var want: float = g0 if g == 0 else g1
+				var main := 0
+				for q: int in Controller.SEQ[r]:
+					if Controller.GROUP[q] == g and p.in_use[q] and (q % 2 == 0 or main == 0):
+						main = q
+				if main > 0:
+					sp[main] += want - need[r][g]
+		var mps := 15.6
+		p.patterns.append({"cycle": cycle, "splits": sp, "offset": roundf(fposmod(along / mps * (spec[1] if spec[1] != 0.0 else 1.0), cycle))})
+	p.day_plan = [[0, 0], [360, 1], [570, 2], [900, 3], [1140, 0]]
+
+
+func _wire() -> void:
+	cab.used.fill(0)
+	for q in range(1, 9):
+		if ctl.prog.in_use[q]:
+			cab.used[q] = 1
+			cab.flash_prog[q] = ctl.prog.flash_color[q]
+		if ctl.prog.fya[q]:
+			cab.used[ARROW_CH[q]] = 1
+			cab.flash_prog[ARROW_CH[q]] = 1
+	for i in 4:
+		if ctl.prog.ped_use[Controller.PEDS[i]]:
+			cab.used[9 + i] = 1
+	cab.program_card()
+	for hi in d.heads.size():
+		var h: Dictionary = d.heads[hi]
+		var list := []
+		for c: int in circuits(h):
+			list.append(lamps.size())
+			lamps.append({"head": hi, "section": list.size() - 1, "circuit": c, "bad": ""})
+			cab.load_n[c] += 1
+		head_lamps.append(list)
+	for pi in d.peds.size():
+		var ch := 8 + int(d.peds[pi].phase) / 2
+		var list := []
+		for c: int in [ch * 3, ch * 3 + 2]:
+			list.append(lamps.size())
+			lamps.append({"head": -1 - pi, "section": list.size() - 1, "circuit": c, "bad": ""})
+			cab.load_n[c] += 1
+		ped_lamps.append(list)
+
+
+## The circuit of each section of a head, top to bottom.
+static func circuits(h: Dictionary) -> Array[int]:
+	var p := int(h.phase)
+	var t := int(h.thru)
+	match h.type:
+		"fya4": return [ARROW_CH[p] * 3, ARROW_CH[p] * 3 + 1, ARROW_CH[p] * 3 + 2, p * 3 + 2]
+		"fyaL", "fyaR": return [ARROW_CH[p] * 3, ARROW_CH[p] * 3 + 1, ARROW_CH[p] * 3 + 2]
+		"doghouse": return [t * 3, t * 3 + 1, t * 3 + 2, p * 3 + 1, p * 3 + 2]
+	return [p * 3, p * 3 + 1, p * 3 + 2]
+
+
+## Section shapes for drawing: [colour, arrow].
+static func sections(type: String) -> Array:
+	match type:
+		"arrow3": return [["R", true], ["Y", true], ["G", true]]
+		"fyaL", "fyaR": return [["R", true], ["Y", true], ["Y", true]]
+		"fya4": return [["R", true], ["Y", true], ["Y", true], ["G", true]]
+		"doghouse": return [["R", false], ["Y", false], ["G", false], ["Y", true], ["G", true]]
+	return [["R", false], ["Y", false], ["G", false]]
+
+
+func lit(i: int) -> bool:
+	var l := lamps[i]
+	return cab.lamp[l.circuit] == 1 and l.bad != "dead" and l.bad != "out"
+
+
+func pole_down(i: int) -> bool:
+	return fallen.has(i)
+
+
+## What a driver bound for one phase sees: "G", "Y", "R", "FY" (flashing arrow), "FR", "FYB"
+## (flashing yellow ball) or "" for dark. `left` is for the lane that turns left.
+func aspect(ap: Dictionary, left := false) -> String:
+	var ph := int(ap.phase)
+	var lp := int(ap.leftPhase) if left else 0
+	if cab.mode == Cabinet.DARK:
+		return ""
+	if cab.mode == Cabinet.FLASH or ctl.state == Controller.FLASHING:
+		var c := cab.flash_prog[lp if lp > 0 and ap.left != "doghouse" else ph]
+		if cab.flasher.bad.has("1") and cab.flasher.bad.has("2") or not cab.flasher.in:
+			return ""
+		return "FYB" if c == 2 else "FR"
+	if ap.get("stem", "") == "arrows":
+		return "FY" if cab.t - cab.last_lit[14 * 3 + 2] < 0.7 and _any_lamp_ok(14 * 3 + 2) else _shown(14, ap, true)
+	var seen := _shown(ph, ap, false)
+	if lp == 0:
+		return seen
+	var arrow := _shown(lp, ap, true)
+	if arrow == "G":
+		return "GA"
+	if ap.left == "doghouse":
+		return seen
+	if ctl.prog.fya[lp]:
+		var c: int = ARROW_CH[lp] * 3 + 2
+		if cab.t - cab.last_lit[c] < 0.7 and _any_lamp_ok(c):
+			return "FY"
+		return _shown(ARROW_CH[lp], ap, true)
+	return arrow
+
+
+func _shown(ph: int, _ap: Dictionary, _arrow: bool) -> String:
+	# Red wins if two are lit; nothing lit at all is dark.
+	for c: Array in [[0, "R"], [1, "Y"], [2, "G"]]:
+		if cab.volts[ph * 3 + c[0]] > 60.0 and _any_lamp(ph * 3 + c[0]):
+			return c[1]
+	return ""
+
+
+func _any_lamp(circuit: int) -> bool:
+	return cab.lamp[circuit] == 1 and _any_lamp_ok(circuit)
+
+
+func _any_lamp_ok(circuit: int) -> bool:
+	for l in lamps:
+		if l.circuit == circuit and l.bad != "dead" and l.bad != "out":
+			return true
+	return false
+
+
+func may_walk(phase: int) -> bool:
+	return cab.mode == Cabinet.NORMAL and cab.lamp[(8 + phase / 2) * 3 + 2] == 1
+
+
+func tick() -> void:
+	# A loop reaches the controller through its card: two to a card.
+	for i in mini(16, ctl.detectors.size()):
+		var card: Dictionary = cab.cards[i / 2 + 1]
+		if not card.in or card.bad.has("dead"):
+			ctl.detectors[i].on = false
+		elif card.bad.has("stuck") or ctl.detectors[i].get("open_loop", false):
+			ctl.detectors[i].on = true     # an open loop fails to a constant call
+	for pi: int in stuck_button:
+		if stuck_button[pi] == "stuck":
+			ctl.ped_button[int(d.peds[pi].phase)] = 1
+	cab.tick()
+
+
+func press_button(pi: int) -> void:
+	if not stuck_button.has(pi):
+		ctl.ped_button[int(d.peds[pi].phase)] = 1
+
+
+## True while there is something wrong a caller would notice or a technician should find.
+func faulty() -> bool:
+	return not cab.healthy() or not dead_lamps().is_empty() or not fallen.is_empty() or not stuck_button.is_empty()
+
+
+## A pole goes down: its lamps go out, and two of its torn wires touch.
+func knock_down(pi: int, way: float) -> void:
+	fallen[pi] = {"way": way, "stage": 1}
+	var hot: Array[int] = []
+	for i in lamps.size():
+		if pole_of(i) == pi:
+			lamps[i].bad = "dead"
+			if lamps[i].circuit not in hot:
+				hot.append(lamps[i].circuit)
+	hot.sort()
+	if hot.size() > 2:
+		cab.shorts.append([hot[0], hot[2]])
+
+
+func pole_of(i: int) -> int:
+	var h: int = lamps[i].head
+	if h < 0:
+		return int(d.peds[-1 - h].pole)
+	return int(d.heads[h].pole) if d.heads[h].mount != "span" else -1
+
+
+func stand_up(pi: int) -> void:
+	fallen.erase(pi)
+	for i in lamps.size():
+		if pole_of(i) == pi:
+			lamps[i].bad = ""
+	cab.shorts.clear()
+	cab.grounded.clear()
+	cab.open_wire.clear()
+
+
+## Any wire of a pole still live, as it lies there.
+func pole_live(pi: int) -> bool:
+	if cab.filtered_v() < 80.0 or not cab.sw.police_signals:
+		return false
+	for i in lamps.size():
+		var c: int = lamps[i].circuit
+		if pole_of(i) == pi and not cab.lifted.has(c / 3):
+			return true
+	return false
+
+
+## The part a lamp takes.
+func part_of(i: int) -> String:
+	var l := lamps[i]
+	if l.head < 0:
+		return "ped_module"
+	var s: Array = sections(d.heads[l.head].type)[l.section]
+	return "led_%s_%s" % [{"R": "red", "Y": "yellow", "G": "green"}[s[0]], "arrow" if s[1] else "ball"]
+
+
+func dead_lamps() -> Array[int]:
+	var out: Array[int] = []
+	for i in lamps.size():
+		if lamps[i].bad in ["dead", "out", "dim"]:
+			out.append(i)
+	return out

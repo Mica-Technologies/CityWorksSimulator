@@ -1,0 +1,64 @@
+class_name Guide
+extends RefCounted
+## The field guide on the tablet: short procedures, by what the technician finds.
+
+const PAGES := [
+	["Every call", """1. Look before you touch. Note what each approach shows.
+2. Park clear of the signal, set out cones if you will be in the road or in the bucket.
+3. Read the monitor first. It has stored what tripped it, and RESET wipes the screen.
+4. Read the controller: status, alarms, the log.
+5. Find the cause, then change the part.
+6. Watch it run for at least a full cycle. Return every switch to normal. Lock both doors.
+7. File the report from the tablet."""],
+	["All flash", """The monitor, the controller or a switch has put the cabinet in flash.
+- Police panel or test switch on FLASH: put it back to AUTO.
+- Monitor says CONFLICT: two greens or walks that must not be on together had voltage. Look for a load switch stuck on, or two field wires touching.
+- Monitor says RED FAIL: a channel had no lamp voltage at all. Suspect its load switch. The channel number is on the screen.
+- Monitor says DUAL IND: two colours at once on one channel.
+- Monitor says CVM: the controller is dead, off or not ready. Check its switch, its breaker, its screen.
+- Monitor says 24V: the cabinet supply has failed. Meter its terminals.
+- Monitor says PROGRAM CARD: the card is missing or loose.
+- Monitor screen blank: it has no power, or it is dead."""],
+	["Dark", """- Is anything else on the street dark? If not, the trouble is yours.
+- Meter MAIN, then each breaker. AC in and none out means it is open.
+- Police panel SIGNALS switch on OFF makes the heads dark with the controller running.
+- A breaker that trips again is feeding a short. Lift the field wires channel by channel until it holds. The last one lifted is the bad one. Then open the handholes on that circuit."""],
+	["Load switches", """One load switch drives one channel: red, yellow and green for a phase, or a hand and walk.
+- The lights on its face show what the controller asks for.
+- Meter the output, then the field terminal. About 120 V when on, under 2 V when off.
+- Asked for and no output: failed open. Output with nothing asked for: failed short.
+- Quick proof: swap it with a neighbour. If the fault moves with it, the switch is bad."""],
+	["Field wires", """- Put the signal in flash or open the SIGNAL breaker before you lift or land a wire.
+- Lift the whole channel, then reset. If the fault goes, it is in the field: the head, the splice or the cable.
+- Two circuits rubbed together in a wet handhole look just like a bad load switch from the monitor."""],
+	["Changing timing", """On the controller: MAIN, 2 for timing, then a page. Move with the arrows, type digits, ENTER keeps the value.
+- 2-1 phase times: MIN GRN, PASSAGE, MAX, YELLOW, RED CLR.
+- 2-2 pedestrian times: WALK, PED CLR. 2-3 recalls and options.
+- 3 coordination. 5 the clock and day plan. 6 detectors. 9-3 loads the program from the data key.
+- YES and NO change with any digit key.
+- Times are typed in tenths where the page shows a decimal: 4.1 is typed 41.
+Yellow (seconds) = 1 + 1.467 x speed / 20. Use the 85th percentile speed, posted + 7 if there is no study.
+All red = (width + 20 ft) / (1.467 x speed) - 1. Never less than 1.
+Pedestrian clearance = crossing in feet / 3.5.
+The timing sheet in the door pouch has the approved values."""],
+	["Detection", """- Press or drive over it and watch the detector lights and the call on the controller's status page.
+- A card with no lights is dead. Change the card.
+- A light that never goes out: a stuck card, or a loop that has gone open. If the light stays on with a good card, the loop is at fault.
+- Until a broken loop is cut in again: set that detector to FAILED on page 6-1, and give its phase MIN or SOFT recall on page 2-3 so that it is still served.
+- A push button that is stuck brings the walk every cycle. One that is dead never does."""],
+	["In the bucket", """- Put the truck within 40 feet of the head and set out cones first.
+- Aim at a lens and hold F to take a module out. Fit the new one the same way.
+- A head knocked round can be aimed again by hand: hold F on its body.
+- Red modules are the first to be reported, and the one that matters most."""],
+	["Pole down", """1. Open the SIGNAL breaker or lift that pole's field wires. The wires on the ground may be live, and two of them may be touching.
+2. Cut it clear with the bolt cutters. Hold F on the pole.
+3. Bring the truck within reach of the foundation, set out cones and set the new pole.
+4. Land the wires, close the breaker, reset the monitor.
+5. Watch every head on it through a full cycle."""],
+	["Signal heads", """What the plans follow (MUTCD, 11th edition):
+- Two faces at least for the main movement on every approach, 8 feet or more apart.
+- One over or near the centre of each through lane where the road is fast or wide.
+- Lenses 12 inches, within 20 degrees to each side of the line of sight, 40 to 180 feet from the stop line.
+- A turn lane with its own phase has its own face, in line with that lane.
+- A flashing yellow arrow is always its own face. It never shares one with a green ball."""],
+]

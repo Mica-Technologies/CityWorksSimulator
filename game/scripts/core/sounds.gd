@@ -1,0 +1,249 @@
+class_name Sounds
+extends RefCounted
+## Sounds made in code (no recordings): the fire department's siren, an extinguisher's
+## discharge and a hose stream. Each is built once and kept.
+
+const RATE := 22050
+static var _cache := {}
+
+
+## A fire engine's wail: up and down over eight seconds, a little rough at the top.
+static func siren() -> AudioStreamWAV:
+	if _cache.has("siren"):
+		return _cache.siren
+	var frames := RATE * 8
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var phase := 0.0
+	for i in frames:
+		var t := float(i) / RATE
+		var sweep := 0.5 - 0.5 * cos(TAU * t / 8.0)
+		var f := 620.0 + 760.0 * sweep
+		phase += TAU * f / RATE
+		# A horn's tone: a soft-clipped sine with some of its third harmonic.
+		var v := tanh(2.2 * (sin(phase) + 0.25 * sin(3.0 * phase))) * 0.45
+		data.encode_s16(i * 2, int(v * 32767.0))
+	_cache.siren = _wav(data, frames)
+	return _cache.siren
+
+
+## An engine turning over: a low note with its overtones and a little roughness.
+static func motor() -> AudioStreamWAV:
+	if _cache.has("motor"):
+		return _cache.motor
+	var n := RATE / 2
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var rough := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		rough += (rng.randf_range(-1.0, 1.0) - rough) * 0.08
+		var v := 0.0
+		for k: Array in [[1, 0.5], [2, 0.42], [3, 0.2], [4, 0.22], [6, 0.1]]:
+			v += sin(TAU * 44.0 * k[0] * t + k[0]) * k[1]
+		v = tanh(v * (1.0 + 0.25 * sin(TAU * 22.0 * t))) * 0.5 + rough * 0.35 * sin(PI * float(i) / n)
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 28000.0))
+	_cache.motor = _wav(data, n)
+	return _cache.motor
+
+
+## A horn, two notes together; `deep` below 1 for a lorry's.
+static func horn(deep: float) -> AudioStreamWAV:
+	var key := "horn%.2f" % deep
+	if _cache.has(key):
+		return _cache[key]
+	var data := PackedByteArray()
+	data.resize(RATE * 2)
+	var a := roundf(400.0 * deep)
+	var b := roundf(500.0 * deep)
+	for i in RATE:
+		var t := float(i) / RATE
+		var v := tanh(2.5 * (sin(TAU * a * t) + sin(TAU * b * t) + 0.3 * sin(TAU * 2.0 * a * t))) * 0.4
+		data.encode_s16(i * 2, int(v * 32767.0))
+	_cache[key] = _wav(data, RATE)
+	return _cache[key]
+
+
+## The rush of an extinguisher: broad noise with a low "whump" under it. `bright` (0-1) is how
+## hissy it is: CO2 hisses, dry chemical and water are duller.
+static func discharge(bright: float) -> AudioStreamWAV:
+	var key := "discharge%.1f" % bright
+	if _cache.has(key):
+		return _cache[key]
+	var frames := RATE
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var lp := 0.0
+	var low := 0.0
+	var k := lerpf(0.15, 0.7, bright)
+	for i in frames:
+		var n := rng.randf_range(-1.0, 1.0)
+		lp += (n - lp) * k
+		low += (n - low) * 0.02
+		var v := clampf(lp * 0.5 + low * 1.6, -1.0, 1.0)
+		data.encode_s16(i * 2, int(v * 32767.0))
+	_cache[key] = _wav(data, frames)
+	return _cache[key]
+
+
+## A home alarm's low-battery chirp: one short, high beep.
+static func chirp() -> AudioStreamWAV:
+	if _cache.has("chirp"):
+		return _cache.chirp
+	var frames := int(RATE * 0.09)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	for i in frames:
+		var t := float(i) / RATE
+		var env := minf(1.0, minf(t, 0.09 - t) / 0.006)
+		data.encode_s16(i * 2, int(sin(TAU * 3100.0 * t) * env * 0.4 * 32767.0))
+	_cache.chirp = _wav(data, frames)
+	_cache.chirp.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	return _cache.chirp
+
+
+## A phone ringing: two bursts of a two-tone warble, then a rest. Loops.
+static func ring() -> AudioStreamWAV:
+	if _cache.has("ring"):
+		return _cache.ring
+	var frames := int(RATE * 2.4)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	for i in frames:
+		var t := float(i) / RATE
+		var on := t < 0.4 or (t > 0.6 and t < 1.0)
+		var u := fmod(t, 0.6)
+		var env := minf(1.0, minf(u, 0.4 - u) / 0.01) if on else 0.0
+		var hz := 880.0 if fmod(t, 0.1) < 0.05 else 1108.0
+		data.encode_s16(i * 2, int((sin(TAU * hz * t) + 0.25 * sin(TAU * hz * 2.0 * t)) * env * 0.3 * 32767.0))
+	_cache.ring = _wav(data, frames)
+	return _cache.ring
+
+
+## A hose stream: deep, steady rush of water.
+static func hose() -> AudioStreamWAV:
+	return discharge(0.0)
+
+
+static func _wav(data: PackedByteArray, frames: int) -> AudioStreamWAV:
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.stereo = false
+	s.data = data
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_end = frames
+	return s
+
+
+## Rain on the ground and on a roof: a steady wash with a patter of drops in it. Loops.
+static func rain() -> AudioStreamWAV:
+	if _cache.has("rain"):
+		return _cache.rain
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var frames := RATE * 3
+	var x := PackedFloat32Array()
+	x.resize(frames)
+	var low := 0.0
+	var high := 0.0
+	for i in frames:
+		var n := rng.randf_range(-1.0, 1.0)
+		low += (n - low) * 0.35
+		high += (low - high) * 0.03
+		x[i] = (low - high) * 0.32
+	for k in 900:
+		var at := rng.randi_range(0, frames - 200)
+		var f := rng.randf_range(0.12, 0.4)
+		var a := rng.randf_range(0.02, 0.12)
+		for j in 160:
+			x[at + j] += sin(j * f) * a * exp(-j * 0.04)
+	return _finish_loop("rain", x, 2400)
+
+
+## A roll of thunder, far or near.
+static func thunder(near: bool) -> AudioStreamWAV:
+	var key := "thunder near" if near else "thunder"
+	if _cache.has(key):
+		return _cache[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5 if near else 9
+	var frames := RATE * 5
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var low := 0.0
+	var lower := 0.0
+	var swell := 0.0
+	for i in frames:
+		var t := float(i) / RATE
+		if i % 2200 == 0:
+			swell = rng.randf_range(0.35, 1.0)
+		var env := minf(t / (0.02 if near else 0.4), 1.0) * exp(-t * 0.75)
+		var n := rng.randf_range(-1.0, 1.0)
+		low += (n - low) * (0.06 if near else 0.025)
+		lower += (low * swell - lower) * 0.05
+		var crack := low * exp(-t * 7.0) * 1.6 if near else 0.0
+		data.encode_s16(i * 2, int(clampf((lower * 7.0 + crack) * env, -1.0, 1.0) * 30000.0))
+	_cache[key] = _wav(data, frames)
+	return _cache[key]
+
+
+## Joins a sound's end to its start and stores it as a loop.
+static func _finish_loop(key: String, x: PackedFloat32Array, fade: int) -> AudioStreamWAV:
+	var n := x.size() - fade
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		var v := x[i]
+		if i < fade:
+			v = lerpf(x[n + i], v, float(i) / fade)
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 30000.0))
+	var s := _wav(data, n)
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_begin = 0
+	s.loop_end = n
+	_cache[key] = s
+	return s
+
+
+static func _shot(key: String, seconds: float, f: Callable) -> AudioStreamWAV:
+	if not _cache.has(key):
+		var frames := int(RATE * seconds)
+		var data := PackedByteArray()
+		data.resize(frames * 2)
+		for i in frames:
+			data.encode_s16(i * 2, int(clampf(f.call(float(i) / RATE), -1.0, 1.0) * 32000.0))
+		_cache[key] = _wav(data, frames)
+		_cache[key].loop_mode = AudioStreamWAV.LOOP_DISABLED
+	return _cache[key]
+
+
+## The small noises of a cabinet: click, clunk, beep, door, rattle, relay, drill, zap.
+static func small(what: String) -> AudioStreamWAV:
+	match what:
+		"click": return _shot("s_click", 0.05, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-t * 190.0) * 0.6 + sin(TAU * 1900.0 * t) * exp(-t * 120.0) * 0.3)
+		"clunk": return _shot("s_clunk", 0.22, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-t * 90.0) * 0.5 + sin(TAU * 170.0 * t) * exp(-t * 26.0) * 0.7)
+		"relay": return _shot("s_relay", 0.16, func(t: float) -> float: return (randf() * 2.0 - 1.0) * (exp(-t * 130.0) + (exp(-(t - 0.045) * 150.0) if t > 0.045 else 0.0)) * 0.6 + sin(TAU * 420.0 * t) * exp(-t * 50.0) * 0.4)
+		"beep": return _shot("s_beep", 0.06, func(t: float) -> float: return sin(TAU * 2350.0 * t) * minf(1.0, minf(t, 0.06 - t) / 0.004) * 0.28)
+		"door": return _shot("s_door", 0.7, func(t: float) -> float: return (randf() * 2.0 - 1.0) * (exp(-t * 60.0) * 0.5 + (exp(-(t - 0.5) * 45.0) * 0.7 if t > 0.5 else 0.0)) + sin(TAU * 95.0 * t) * (exp(-(t - 0.5) * 14.0) * 0.6 if t > 0.5 else 0.0))
+		"rattle": return _shot("s_rattle", 0.3, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-fmod(t, 0.075) * 130.0) * 0.45)
+		"drill": return _shot("s_drill", 0.8, func(t: float) -> float: return (sin(TAU * 150.0 * t) * 0.3 + sin(TAU * 1130.0 * t) * 0.12 + (randf() * 2.0 - 1.0) * 0.10) * minf(1.0, minf(t, 0.8 - t) / 0.08))
+		"zap": return _shot("s_zap", 0.35, func(t: float) -> float: return (randf() * 2.0 - 1.0) * signf(sin(TAU * 120.0 * t)) * exp(-t * 9.0) * 0.8)
+		"tick": return _shot("s_tick", 0.03, func(t: float) -> float: return sin(TAU * 990.0 * t) * exp(-t * 180.0) * 0.5)
+	return chirp()
+
+
+static func step() -> AudioStreamWAV:
+	return _shot("s_step", 0.12, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-t * 55.0) * 0.35 + sin(TAU * 85.0 * t) * exp(-t * 40.0) * 0.5)
+
+
+## The hum of a live cabinet: 120 hertz and its overtones. Loops.
+static func hum() -> AudioStreamWAV:
+	if not _cache.has("hum"):
+		_shot("hum", 1.0, func(t: float) -> float: return sin(TAU * 120.0 * t) * 0.22 + sin(TAU * 240.0 * t) * 0.10 + sin(TAU * 360.0 * t) * 0.05 + sin(TAU * 60.0 * t) * 0.08)
+		_cache.hum.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	return _cache.hum

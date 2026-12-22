@@ -1,0 +1,28 @@
+shader_type spatial;
+render_mode cull_disabled, depth_prepass_alpha;
+// Leaf cards: a cluster of leaves cut from noise, swaying. uv2 = shade, green * 3 (negative: pine).
+#include "common.gdshaderinc"
+uniform sampler2D leaf_tex : source_color, filter_linear_mipmap;
+uniform sampler2D pine_tex : source_color, filter_linear_mipmap;
+varying vec4 tint;
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float s = sin(TIME * 1.3 + w.x * 0.35 + w.z * 0.27) + 0.5 * sin(TIME * 3.1 + w.x * 1.7 + w.y);
+	VERTEX.xz += s * 0.012 * max(VERTEX.y - 1.0, 0.0) * 0.35;
+	tint = COLOR;
+}
+void fragment() {
+	bool pine = UV2.y < 0.0;
+	vec4 t = pine ? texture(pine_tex, UV) : texture(leaf_tex, UV);
+	float g = abs(UV2.y) / 3.0;
+	vec3 col = pine ? vec3(0.030, 0.062, 0.028) : vec3(g * 0.55, g, g * 0.24);
+	col *= UV2.x * tint.rgb * (0.55 + 0.9 * t.r);
+	col *= 0.70;
+	ALBEDO = col;
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.42;
+	ROUGHNESS = 0.85;
+	SPECULAR = 0.15;
+	BACKLIGHT = col * 0.55;
+	NORMAL = normalize(NORMAL * (FRONT_FACING ? 1.0 : -1.0));
+}

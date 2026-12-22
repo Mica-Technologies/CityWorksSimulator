@@ -1,0 +1,307 @@
+class_name Player
+extends CharacterBody3D
+## The technician on foot, in the bucket, or at the wheel. Looks for a Usable under the crosshair (or
+## under the pointer when looking at something up close) and works it.
+
+const WALK := 2.4
+const RUN := 5.2
+const EYE := 1.68
+
+var cam := Camera3D.new()
+var truck: Truck = null             # when driving
+var perch := {}                     # when in the bucket: {at, site}
+var target: Usable = null
+var target_far: Usable = null
+var close_up: Usable = null
+var held := 0.0
+var reading := ""
+var frozen := false
+var _pitch := 0.0
+var _yaw := 0.0
+var _from := Transform3D.IDENTITY
+var _blend := 1.0
+var _bob := 0.0
+var _zoom := 1.0
+var _hold_done := false
+var _step_t := 0.0
+var _feet := AudioStreamPlayer.new()
+var _torch := SpotLight3D.new()
+var low := false                    # crouching
+var _eye := EYE
+
+
+func _ready() -> void:
+	var cs := CollisionShape3D.new()
+	var c := CapsuleShape3D.new()
+	c.radius = 0.26
+	c.height = 1.78
+	cs.shape = c
+	cs.position.y = 0.90
+	add_child(cs)
+	collision_layer = 4
+	collision_mask = 3
+	floor_max_angle = deg_to_rad(52.0)
+	floor_snap_length = 0.35
+	cam.position.y = EYE
+	cam.near = 0.03
+	cam.far = 6000.0
+	add_child(cam)
+	cam.current = true
+	add_child(_feet)
+	_torch.spot_range = 14.0
+	_torch.spot_angle = 32.0
+	_torch.light_energy = 3.0
+	_torch.visible = false
+	cam.add_child(_torch)
+	GameState.look_closer.connect(look_closer)
+
+
+func face(yaw: float, pitch := 0.0) -> void:
+	_yaw = yaw
+	_pitch = pitch
+	_turn()
+
+
+func _turn() -> void:
+	rotation = Vector3(0, _yaw, 0)
+	if truck == null:
+		cam.rotation = Vector3(_pitch, 0, 0)
+
+
+func capture(on: bool) -> void:
+	if GameState.automated:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+# ---------------------------------------------------------------- input
+
+func _unhandled_input(e: InputEvent) -> void:
+	if frozen:
+		return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var k := 0.0022 * GameState.mouse_sensitivity * _zoom
+		_yaw -= e.relative.x * k
+		_pitch = clampf(_pitch - e.relative.y * k * (-1.0 if GameState.invert_y else 1.0), -1.45, 1.45)
+		_turn()
+	elif e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_LEFT:
+			use()
+		elif e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_wheel(-1)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_wheel(1)
+		elif e.button_index == MOUSE_BUTTON_RIGHT and close_up:
+			step_back()
+	elif e is InputEventKey and e.pressed and not e.echo:
+		if close_up and close_up.info.get("keys", false) and _type(e):
+			return
+		match e.physical_keycode:
+			KEY_E:
+				if truck:
+					truck.get_out()
+				else:
+					use()
+			KEY_1: Kit.tool = "hands"
+			KEY_2: Kit.tool = "keys"
+			KEY_3: Kit.tool = "meter"
+			KEY_Q:
+				if Kit.tool == "keys":
+					Kit.key = (Kit.key + 1) % Kit.KEYS.size()
+				Kit.tool = "keys"
+			KEY_L: _torch.visible = not _torch.visible
+			KEY_C:
+				if not perch.is_empty():
+					GameState.truck.lower()
+
+
+## The keyboard works the controller's own keys while its panel is up close.
+func _type(e: InputEventKey) -> bool:
+	var k := ""
+	match e.physical_keycode:
+		KEY_UP: k = "UP"
+		KEY_DOWN: k = "DOWN"
+		KEY_LEFT: k = "LEFT"
+		KEY_RIGHT: k = "RIGHT"
+		KEY_ENTER, KEY_KP_ENTER: k = "ENTER"
+		KEY_BACKSPACE: k = "CLEAR"
+		KEY_PAGEDOWN: k = "PAGE"
+		KEY_HOME: k = "MAIN"
+		KEY_END: k = "BACK"
+	if e.physical_keycode >= KEY_0 and e.physical_keycode <= KEY_9:
+		k = str(e.physical_keycode - KEY_0)
+	elif e.physical_keycode >= KEY_KP_0 and e.physical_keycode <= KEY_KP_9:
+		k = str(e.physical_keycode - KEY_KP_0)
+	if k == "":
+		return false
+	var c := cabinet_of(close_up)
+	if c:
+		c.panel.key(k)
+		c.play("beep")
+	return true
+
+
+static func cabinet_of(u: Node) -> Cabinet3D:
+	while u:
+		if u is Cabinet3D:
+			return u
+		u = u.get_parent()
+	return null
+
+
+func _wheel(d: int) -> void:
+	if not Kit.carried.is_empty():
+		Kit.chosen = posmod(Kit.chosen + d, Kit.carried.size())
+
+
+func use() -> void:
+	if truck:
+		return
+	if target and target.act.is_valid():
+		target.act.call()
+
+
+func look_closer(u: Usable) -> void:
+	if u.view == Transform3D.IDENTITY:
+		return
+	_from = cam.global_transform
+	close_up = u
+	_blend = 0.0
+	GameState.deed.emit("looked", cabinet_of(u).site, u.part)
+	capture(false)
+
+
+func step_back() -> void:
+	_from = cam.global_transform
+	close_up = null
+	_blend = 0.0
+	capture(true)
+
+
+# ---------------------------------------------------------------- every frame
+
+func _physics_process(delta: float) -> void:
+	if truck or not perch.is_empty() or close_up or frozen:
+		if not perch.is_empty():
+			global_position = perch.at
+		velocity = Vector3.ZERO
+		return
+	var w := Vector2.ZERO
+	if not GameState.automated or GameState.args.has("auto"):
+		w = Vector2(Input.get_axis("left", "right"), Input.get_axis("forward", "back"))
+	if not GameState.automated:
+		low = Input.is_action_pressed("crouch")
+	var fast := Input.is_action_pressed("run") and not low
+	var want := (basis * Vector3(w.x, 0, w.y)).normalized() * (RUN if fast else (WALK * 0.5 if low else WALK)) * minf(1.0, w.length())
+	var k := minf(1.0, delta * (11.0 if is_on_floor() else 1.5))
+	velocity.x = lerpf(velocity.x, want.x, k)
+	velocity.z = lerpf(velocity.z, want.z, k)
+	if is_on_floor():
+		if Input.is_action_just_pressed("jump"):
+			velocity.y = 3.6
+	else:
+		velocity.y -= 9.8 * delta
+	_climb(want, delta)
+	move_and_slide()
+	var pace := Vector2(velocity.x, velocity.z).length()
+	_bob += pace * delta * 1.75
+	_step_t += pace * delta
+	if _step_t > (1.5 if not fast else 2.1) and is_on_floor():
+		_step_t = 0.0
+		_feet.stream = Sounds.step()
+		_feet.volume_db = -17.0
+		_feet.pitch_scale = randf_range(0.88, 1.12)
+		_feet.play()
+
+
+## Kerbs and pads: if something low is in the way and there is room above it, step up.
+func _climb(want: Vector3, delta: float) -> void:
+	if want.length() < 0.2 or not is_on_floor():
+		return
+	var ahead := want.normalized() * 0.12
+	if not test_move(global_transform, ahead):
+		return
+	var up := global_transform.translated(Vector3(0, 0.36, 0))
+	if not test_move(global_transform, Vector3(0, 0.36, 0)) and not test_move(up, ahead):
+		global_position.y += minf(0.36, delta * 3.2)
+		velocity.y = maxf(velocity.y, 0.0)
+
+
+func _process(delta: float) -> void:
+	_blend = minf(1.0, _blend + delta * 3.2)
+	var k := smoothstep(0.0, 1.0, _blend)
+	_zoom = lerpf(_zoom, 0.42 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and close_up == null and not frozen else 1.0, minf(1.0, delta * 9.0))
+	if truck:
+		_ride()
+	elif close_up and is_instance_valid(close_up):
+		var to := close_up.get_parent_node_3d().global_transform * close_up.view
+		cam.global_transform = _from.interpolate_with(to, k)
+	else:
+		if close_up:
+			step_back()
+		_eye = lerpf(_eye, 0.95 if low else EYE, minf(1.0, delta * 9.0))
+		var rest := global_transform * Transform3D(Basis(Vector3.RIGHT, _pitch), Vector3(sin(_bob) * 0.018, _eye + absf(cos(_bob)) * 0.022 - 0.02, 0))
+		cam.global_transform = _from.interpolate_with(rest, k) if _blend < 1.0 else rest
+	cam.fov = lerpf(cam.fov, (48.0 if close_up else GameState.fov) * _zoom, minf(1.0, delta * 9.0))
+	if not frozen:
+		_find()
+		_hold(delta)
+
+
+func _ride() -> void:
+	var b := truck.global_basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
+	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * Truck.SEAT)
+	global_position = truck.global_position
+
+
+func _find() -> void:
+	var was := target
+	target = null
+	target_far = null
+	reading = ""
+	if truck:
+		return
+	var a := cam.global_position
+	var d := -cam.global_basis.z
+	if close_up and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+		d = cam.project_ray_normal(get_viewport().get_mouse_position())
+	aim(a, d)
+	if target != was:
+		held = 0.0
+		_hold_done = false
+
+
+## Finds what a line of sight meets. Split out so that tests can aim too.
+func aim(a: Vector3, d: Vector3) -> void:
+	var q := PhysicsRayQueryParameters3D.create(a, a + d * 30.0, 3 | Usable.LAYER, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not hit.collider is Usable:
+		return
+	var u: Usable = hit.collider
+	var far: float = a.distance_to(hit.position)
+	if far > u.reach and u.fallback and far <= u.fallback.reach:
+		u = u.fallback
+	u.info.hit = u.to_local(hit.position)
+	if far > u.reach:
+		target_far = u
+		return
+	target = u
+	if Kit.tool == "meter" and u.info.has("probe"):
+		var c := cabinet_of(u)
+		if c:
+			var p: String = u.info.probe.call()
+			var v := c.site.cab.read(p)
+			reading = ("%.1f V DC" if p in ["24v", "cvm"] or p.begins_with("in:") else "%.0f V AC") % v
+
+
+func _hold(delta: float) -> void:
+	var down := Input.is_physical_key_pressed(KEY_F) and not GameState.automated
+	if target and target.second.is_valid() and down and not _hold_done:
+		held += delta
+		if held >= target.hold:
+			_hold_done = true
+			held = 0.0
+			target.second.call()
+	elif not down:
+		held = 0.0
+		_hold_done = false

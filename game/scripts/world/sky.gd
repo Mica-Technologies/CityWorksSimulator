@@ -1,0 +1,203 @@
+class_name SkyDome
+extends Node3D
+## The time of day and the weather: the sun's path, the clouds, rain and lightning, street light
+## after dark, and the light each lends the ground.
+
+enum { CLEAR, CLOUDY, RAIN, STORM }
+const NAMES := ["Clear", "Cloudy", "Rain", "Storm"]
+const SUN := [1.0, 0.16, 0.03, 0.0]
+const SKY := [1.0, 0.86, 0.58, 0.36]
+const COVER := [0.30, 0.80, 1.0, 1.15]
+
+var env := Environment.new()
+var hour := 10.0
+var weather := CLEAR
+var daylight := 1.0
+var wetness := 0.0
+var _sun := DirectionalLight3D.new()
+var _mat := ShaderMaterial.new()
+var _rain := GPUParticles3D.new()
+var _rain_sound := AudioStreamPlayer.new()
+var _thunder := AudioStreamPlayer.new()
+var _shown := Vector2(-9, -9)
+var _flash := 0.0
+var _next := 7.0
+var _boom := -1.0
+
+
+func _ready() -> void:
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	_mat.shader = load("res://shaders/sky.gdshader")
+	var sky := Sky.new()
+	sky.sky_material = _mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.25
+	env.adjustment_contrast = 1.10
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.02
+	env.glow_hdr_threshold = 1.1
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_sky_affect = 0.0
+	env.fog_aerial_perspective = 0.35
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_sun.directional_shadow_split_1 = 0.05
+	_sun.directional_shadow_split_2 = 0.15
+	_sun.directional_shadow_split_3 = 0.4
+	_sun.directional_shadow_blend_splits = true
+	_sun.light_angular_distance = 0.5
+	add_child(_sun)
+	add_child(_rain_sound)
+	add_child(_thunder)
+	_make_rain()
+	apply_settings()
+	GameState.changed.connect(apply_settings)
+
+
+func apply_settings() -> void:
+	var q := GameState.quality
+	env.ssao_enabled = q >= 1
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 2.2
+	env.ssil_enabled = q >= 3
+	env.adjustment_enabled = true
+	env.adjustment_brightness = GameState.brightness
+	env.adjustment_saturation = 1.08
+	_sun.directional_shadow_max_distance = [90.0, 160.0, 240.0, 340.0][q]
+	_shown.x = -9
+
+
+func _make_rain() -> void:
+	_rain.amount = 6000
+	_rain.lifetime = 1.1
+	_rain.preprocess = 1.0
+	_rain.local_coords = false
+	_rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rain.visibility_aabb = AABB(Vector3(-20, -16, -20), Vector3(40, 24, 40))
+	var p := ParticleProcessMaterial.new()
+	p.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(17, 0.6, 17)
+	p.direction = Vector3(0.06, -1, 0.03)
+	p.spread = 1.5
+	p.initial_velocity_min = 12.0
+	p.initial_velocity_max = 14.5
+	p.gravity = Vector3.ZERO
+	_rain.process_material = p
+	var q := QuadMesh.new()
+	q.size = Vector2(0.007, 0.42)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.75, 0.82, 0.9, 0.24)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.0
+	m.distance_fade_max_distance = 4.0
+	q.material = m
+	_rain.draw_pass_1 = q
+	_rain.emitting = false
+	add_child(_rain)
+
+
+static func sun_height(h: float) -> float:
+	const RISE := 6.0
+	const SET := 19.2
+	if h > RISE and h < SET:
+		return 58.0 * sin(PI * (h - RISE) / (SET - RISE))
+	return -40.0 * sin(PI * fposmod(h - SET, 24.0) / (24.0 - SET + RISE))
+
+
+func _process(delta: float) -> void:
+	var goal := 1.0 if weather >= RAIN else 0.0
+	wetness = move_toward(wetness, goal, delta * (0.05 if goal > wetness else 0.012))
+	RenderingServer.global_shader_parameter_set("wet", wetness)
+	if absf(hour - _shown.x) > 0.02 or _shown.y != weather:
+		refresh()
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		_rain.global_position = cam.global_position + Vector3(0, 7.5, 0)
+	_storm(delta)
+
+
+## Shows the hour and weather now, with the ground already wet or dry: for pictures and tests.
+func settle() -> void:
+	wetness = 1.0 if weather >= RAIN else 0.0
+	refresh()
+
+
+func refresh() -> void:
+	_shown = Vector2(hour, weather)
+	var up := sun_height(hour)
+	var day := smoothstep(-6.0, 14.0, up)
+	var dusk: float = (1.0 - smoothstep(3.0, 16.0, absf(up))) * [1.0, 0.4, 0.06, 0.0][weather]
+	daylight = day * SKY[weather]
+	var sunny := up > -1.0
+	_sun.rotation_degrees = Vector3(-maxf(absf(up), 4.0) if sunny else -48.0, 90.0 - (hour - 6.0) * 13.6 if sunny else 75.0, 0)
+	if sunny:
+		_sun.light_color = Color(1.0, 0.52, 0.27).lerp(Color(1.0, 0.95, 0.86), smoothstep(2.0, 26.0, up))
+		_sun.light_energy = 2.6 * smoothstep(-1.0, 12.0, up) * SUN[weather]
+	else:
+		_sun.light_color = Color(0.55, 0.68, 1.0)
+		_sun.light_energy = 0.16 * SUN[weather] * smoothstep(1.0, 8.0, -up)
+	_sun.visible = _sun.light_energy > 0.001
+	_mat.set_shader_parameter("sun_dir", _sun.basis.z if sunny else Vector3(0, -1, 0))
+	_mat.set_shader_parameter("day", day)
+	_mat.set_shader_parameter("dusk", dusk)
+	_mat.set_shader_parameter("cover", COVER[weather])
+	_mat.set_shader_parameter("gloom", [0.0, 0.12, 0.45, 0.85][weather])
+	_mat.set_shader_parameter("drift", hour * 1.7)
+	env.ambient_light_sky_contribution = lerpf(0.25, 0.75, day)
+	env.ambient_light_color = Color(0.30, 0.33, 0.44).lerp(Color(0.80, 0.86, 0.95), day)
+	env.ambient_light_energy = 0.40 + 0.32 * daylight
+	env.fog_density = [0.00030, 0.00040, 0.0011, 0.0019][weather]
+	env.fog_light_color = Color(0.030, 0.034, 0.048).lerp(Color(0.50, 0.62, 0.78), day).lerp(Color(0.95, 0.62, 0.44), dusk * 0.45) * (0.4 + 0.6 * SKY[weather])
+	env.fog_light_energy = 0.9
+	GameState.night = night()
+	RenderingServer.global_shader_parameter_set("night", GameState.night)
+	get_tree().call_group("street_light", "set_visible", GameState.night > 0.05)
+	RenderingServer.global_shader_parameter_set("wet", wetness)
+	_rain.emitting = weather >= RAIN
+	_rain.visible = weather >= RAIN
+	_rain.amount_ratio = 1.0 if weather == STORM else 0.5
+	if weather >= RAIN and not _rain_sound.playing:
+		_rain_sound.stream = Sounds.rain()
+		_rain_sound.volume_db = -16.0
+		_rain_sound.play()
+	elif weather < RAIN:
+		_rain_sound.stop()
+
+
+func night() -> float:
+	return 1.0 - smoothstep(0.14, 0.45, daylight)
+
+
+func _storm(delta: float) -> void:
+	if weather == STORM:
+		_next -= delta
+		if _next <= 0.0:
+			_next = randf_range(9.0, 28.0)
+			_boom = randf_range(0.4, 4.5)
+			_flash = 0.0 if GameState.reduce_flashing else (1.0 if _boom < 1.4 else 0.5)
+	if _flash > 0.0:
+		_flash = maxf(0.0, _flash - delta * 2.4)
+		_mat.set_shader_parameter("flash", _flash * _flash)
+	if _boom > 0.0:
+		_boom -= delta
+		if _boom <= 0.0:
+			_thunder.stream = Sounds.thunder(_flash > 0.3)
+			_thunder.stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+			_thunder.volume_db = -10.0
+			_thunder.play()
+
+
+static func clock(h: float) -> String:
+	var m := int(floorf(h * 60.0)) % 1440
+	return "%d:%02d %s" % [(m / 60 + 11) % 12 + 1, m % 60, "AM" if m < 720 else "PM"]

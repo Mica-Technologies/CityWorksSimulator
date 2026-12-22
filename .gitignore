@@ -1,0 +1,17 @@
+# Godot
+game/.godot/
+*.translation
+export/
+
+# Generated world (node tools/world/build.mjs)
+game/maps/
+
+# Scratch output
+.tmp/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Agent working plans (never committed)
+docs/agent-plans/

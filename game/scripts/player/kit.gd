@@ -1,0 +1,93 @@
+class_name Kit
+extends RefCounted
+## What the technician carries and what the truck has left. Parts keep what is wrong with them, so a
+## bad load switch moved to another socket takes its fault along.
+
+const CARRY := 6
+const PARTS := {
+	"load_switch": ["Load switch", 45, 6], "flasher": ["Flasher", 38, 2], "relay": ["Flash transfer relay", 24, 4],
+	"supply": ["Cabinet power supply", 420, 1], "controller": ["Controller unit", 2900, 1], "monitor": ["Malfunction monitor", 1150, 1],
+	"contactor": ["Signal contactor", 85, 1], "surge": ["Surge protector", 160, 1], "detector_card": ["Loop detector card", 180, 3],
+	"led_red_ball": ["Red ball LED module", 62, 3], "led_yellow_ball": ["Yellow ball LED module", 66, 2], "led_green_ball": ["Green ball LED module", 78, 3],
+	"led_red_arrow": ["Red arrow LED module", 64, 2], "led_yellow_arrow": ["Yellow arrow LED module", 66, 2], "led_green_arrow": ["Green arrow LED module", 72, 2],
+	"ped_module": ["Pedestrian LED module", 140, 2], "push_button": ["Pedestrian push button", 95, 2], "splice": ["Splice kit", 12, 6],
+}
+const KEYS := ["No. 2 cabinet key", "Police panel key", "P-17 padlock key"]
+const TOOLS := ["hands", "keys", "meter"]
+
+static var carried: Array[Dictionary] = []
+static var stock := {}
+static var chosen := 0
+static var tool := "hands"
+static var key := 0
+static var spent := 0.0
+
+
+static func reset() -> void:
+	carried.clear()
+	stock.clear()
+	for k: String in PARTS:
+		stock[k] = PARTS[k][2]
+	chosen = 0
+	tool = "hands"
+	spent = 0.0
+
+
+static func title(item: Dictionary) -> String:
+	return PARTS[item.type][0] + ("" if item.new else " (taken out)")
+
+
+static func load_up(type: String) -> bool:
+	if carried.size() >= CARRY or stock.get(type, 0) <= 0:
+		return false
+	stock[type] -= 1
+	carried.append({"type": type, "new": true, "bad": {}})
+	chosen = carried.size() - 1
+	return true
+
+
+static func put_back(i: int) -> void:
+	var item: Dictionary = carried[i]
+	if item.new:
+		stock[item.type] += 1
+	carried.remove_at(i)
+	chosen = clampi(chosen, 0, maxi(0, carried.size() - 1))
+
+
+static func has(type: String) -> bool:
+	for c in carried:
+		if c.type == type:
+			return true
+	return false
+
+
+## The part to fit: the one in the hand if it is the right sort, else a new one, else any.
+static func draw(type: String) -> Dictionary:
+	var i := -1
+	if chosen < carried.size() and carried[chosen].type == type:
+		i = chosen
+	else:
+		for k in carried.size():
+			if carried[k].type == type and (i < 0 or carried[k].new):
+				i = k
+	if i < 0:
+		return {}
+	var item: Dictionary = carried[i]
+	carried.remove_at(i)
+	chosen = clampi(chosen, 0, maxi(0, carried.size() - 1))
+	if item.new:
+		spent += PARTS[type][1]
+	return item
+
+
+static func take_out(type: String, bad: Dictionary) -> bool:
+	if carried.size() >= CARRY:
+		return false
+	carried.append({"type": type, "new": false, "bad": bad})
+	# A new one in the bag is what goes in next; with none, the one just pulled is in the hand.
+	chosen = carried.size() - 1
+	for i in carried.size():
+		if carried[i].type == type and carried[i].new:
+			chosen = i
+			break
+	return true

@@ -1,0 +1,639 @@
+// Turns the street plan into designed roads: cross-sections with turn lanes, intersection
+// geometry (kerb returns, crosswalks, stop lines), traffic control, lane paths and signal layouts.
+// An edge runs from node a to b. Direction 0 is a to b, on the right of the centre line; direction 1
+// is b to a, on its left. Lateral offsets are measured to the right of a->b.
+import { check } from './mutcd.mjs';
+import { Path, add, sub, mul, dist, lerp, clamp, norm, right, meet, smooth, hash2, dot } from './util.mjs';
+
+const FT = 0.3048;
+
+/**
+ * lanes each way, lane width, half the centre lane, outer strip (shoulder, bike lane or parking),
+ * grass verge, sidewalk, posted speed (mph) and daily traffic.
+ */
+export const SECTIONS = {
+	main: { n: 2, w: 3.3, c: 1.65, os: 2.4, strip: 'park', verge: 0, walk: 3.8, mph: 30, vol: 19000, r: 6 },
+	major: { n: 2, w: 3.5, c: 1.8, os: 0.6, strip: 'gutter', verge: 1.5, walk: 1.7, mph: 40, vol: 21000, r: 11 },
+	minor: { n: 1, w: 3.4, c: 0, os: 1.5, strip: 'bike', verge: 1.2, walk: 1.6, mph: 35, vol: 11500, r: 9 },
+	collector: { n: 1, w: 3.3, c: 0, os: 1.2, strip: 'shoulder', verge: 1.5, walk: 1.5, mph: 30, vol: 6000, r: 8 },
+	core: { n: 1, w: 3.3, c: 0, os: 2.4, strip: 'park', verge: 0, walk: 3.2, mph: 25, vol: 7000, r: 4.6 },
+	side: { n: 1, w: 3.1, c: 0, os: 2.2, strip: 'park', verge: 0, walk: 2.6, mph: 25, vol: 2800, r: 4.6 },
+	industrial: { n: 1, w: 3.7, c: 0, os: 1.0, strip: 'shoulder', verge: 2.0, walk: 0, mph: 30, vol: 4200, r: 12 },
+	local: { n: 1, w: 3.0, c: 0, os: 1.2, strip: 'none', verge: 1.4, walk: 1.5, mph: 25, vol: 700, r: 6 },
+	ramp: { n: 1, w: 4.2, c: 0, os: 2.0, strip: 'shoulder', verge: 0, walk: 0, mph: 35, vol: 7500, r: 12 },
+};
+const RANK = { main: 7, major: 7, ramp: 5, minor: 5, core: 4, collector: 4, industrial: 3, side: 2, local: 1 };
+/** Full-width turn lane and taper lengths by class. */
+const STORAGE = { main: [38, 16], major: [68, 32], minor: [48, 30], collector: [34, 26], core: [24, 12], industrial: [30, 26], ramp: [70, 40] };
+
+const angle = (d) => Math.atan2(d[1], d[0]);
+const turn = (from, to) => { let a = to - from; while (a <= -Math.PI) a += Math.PI * 2; while (a > Math.PI) a -= Math.PI * 2; return a; };
+
+export function buildNetwork(plan) {
+	const { nodes, edges, districtAt } = plan;
+	for (const e of edges) {
+		e.path = new Path(e.pts);
+		e.len = e.path.length;
+		const mid = e.path.at(e.len / 2);
+		e.district = districtAt(mid);
+		if (e.cls === 'main' && Math.abs(mid[1]) > 1200) e.cls = 'major';
+		e.sec = { ...SECTIONS[e.cls] };
+		const outer = ['rural'].includes(e.district);
+		if (outer) { e.sec.walk = 0; e.sec.verge = 0; e.rural = true; e.sec.os = Math.max(e.sec.os, 1.0); }
+		if (e.cls === 'major') e.sec.mph = outer ? 45 : ['urban', 'mill', 'downtown'].includes(e.district) ? 35 : 40;
+		if (e.cls === 'local' && e.district === 'suburb') e.oneWalk = true;
+		e.vol = e.sec.vol * lerp(0.75, 1.25, hash2(e.name.length * 31 + e.name.charCodeAt(0), e.name.charCodeAt(1), 7)) * (outer ? 0.45 : 1);
+		if (e.oneway) e.vol = e.sec.vol;
+		e.ends = [{ n: e.a }, { n: e.b }];
+	}
+
+	// ------------------------------------------------------------ legs in clockwise order
+	for (const n of nodes) {
+		n.legs = n.legs.map((id) => {
+			const e = edges[id], at0 = e.a === n.id;
+			const p = at0 ? e.path.at(Math.min(14, e.len / 2)) : e.path.at(e.len - Math.min(14, e.len / 2));
+			const d = norm(sub(p, n.p));
+			// dirIn: the direction of travel that arrives here; dirOut leaves.
+			return { e, end: at0 ? 0 : 1, d, a: angle(d), dirIn: at0 ? 1 : 0, dirOut: at0 ? 0 : 1, in: !e.oneway || !at0, out: !e.oneway || at0 };
+		}).sort((p, q) => p.a - q.a);
+		n.district = districtAt(n.p);
+	}
+
+	// ------------------------------------------------------------ traffic control
+	for (const n of nodes) {
+		if (n.gate) { n.ctl = 'gate'; continue; }
+		if (n.legs.length === 1) { n.ctl = 'bulb'; continue; }
+		if (n.legs.length === 2) { n.ctl = 'free'; continue; }
+		// Volumes entering on the bigger and the smaller street, as an engineer would for a warrant.
+		const v = n.legs.map((l) => (l.in ? l.e.vol * (l.e.oneway ? 1 : 0.5) : 0));
+		const byRank = n.legs.map((l, i) => [RANK[l.e.cls], v[i], i]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+		n.majorLegs = byRank.slice(0, 2).map((x) => x[2]);
+		// The major street is the straightest pair among its legs.
+		let best = -9;
+		for (let i = 0; i < n.legs.length; i++) for (let j = i + 1; j < n.legs.length; j++) {
+			const s = -dot(n.legs[i].d, n.legs[j].d) * 3 + Math.min(RANK[n.legs[i].e.cls], RANK[n.legs[j].e.cls]) * 1.5 + (n.legs[i].e.name === n.legs[j].e.name ? 0.6 : 0);
+			if (s > best) { best = s; n.majorLegs = [i, j]; }
+		}
+		const majorV = n.majorLegs.reduce((s, i) => s + v[i], 0);
+		const minorV = Math.max(...v.filter((_, i) => !n.majorLegs.includes(i)));
+		n.volumes = [Math.round(majorV), Math.round(minorV)];
+		// Warrant 1 in daily terms: about 8,000 to 11,000 a day on the major street and 2,400 on the
+		// larger minor approach; less in the core, where people on foot count too.
+		const core = ['downtown', 'mill'].includes(n.district);
+		const m = n.legs.filter((_, i) => !n.majorLegs.includes(i)).map((l) => l.e.cls);
+		n.signal = (majorV > 7000 && minorV > 1600) || (core && majorV > 5600 && minorV > 1200 && m.some((c) => c !== 'local')) || m.includes('ramp');
+		n.score = majorV + minorV * 2 + (m.includes('ramp') ? 1e6 : 0) + (n.major ? 1e5 : 0);
+		n.ctl = 'stop';
+	}
+	// Signals too close together make each other worse: the busier one stays.
+	const wants = nodes.filter((n) => n.signal).sort((a, b) => b.score - a.score);
+	const kept = [];
+	for (const n of wants) {
+		const gap = ['downtown', 'mill'].includes(n.district) ? 92 : n.legs.some((l) => l.e.cls === 'ramp') ? 110 : 136;
+		if (kept.some((k) => dist(k.p, n.p) < gap)) { n.signal = false; continue; }
+		n.ctl = 'signal';
+		kept.push(n);
+	}
+	for (const n of nodes) {
+		if (n.ctl !== 'stop') continue;
+		// All-way stops where two similar busy streets meet; otherwise the minor street stops.
+		const [a, b] = n.volumes;
+		n.allway = n.legs.length === 4 && b * 2 > a * 0.62 && a > 2500 && !n.legs.some((l) => l.e.sec.n > 1);
+		n.legs.forEach((l, i) => { l.stops = n.allway || !n.majorLegs.includes(i); });
+	}
+
+	// ------------------------------------------------------------ approach lanes
+	for (const n of nodes) for (const l of n.legs) {
+		const e = l.e, end = e.ends[l.end];
+		Object.assign(end, { c: e.sec.c, os: e.sec.os, rw: 0, L: 0, T: 1, lanes: [] });
+		l.moves = {};
+		if (!l.in) continue;
+		const heading = angle(mul(l.d, -1));
+		n.legs.forEach((o, i) => {
+			if (o === l || !o.out) return;
+			const t = turn(heading, o.a);
+			const mv = Math.abs(t) < 0.62 ? 'T' : t < 0 ? 'L' : 'R';   // clockwise is right
+			if (l.moves[mv] === undefined || (mv === 'T' && Math.abs(t) < Math.abs(turn(heading, n.legs[l.moves[mv]].a)))) l.moves[mv] = i;
+		});
+		const M = l.moves, has = (k) => M[k] !== undefined;
+		const all = ['L', 'T', 'R'].filter(has).join('');
+		const [store, taper] = STORAGE[e.cls] || [0, 1];
+		const wide = n.ctl === 'signal' && STORAGE[e.cls] !== undefined;
+		if (e.oneway && n.ctl === 'signal') {
+			end.lanes = [{ mv: has('T') ? 'LT' : 'L', o: -e.sec.w / 2, w: e.sec.w * 0.86 }, { mv: 'R', o: e.sec.w * 0.45, w: e.sec.w * 0.86 }];
+			end.rw = 2.4; end.L = store; end.T = taper; end.split = true;
+		} else if (wide && has('L') && (has('T') || has('R'))) {
+			end.c = e.sec.c > 0 ? e.sec.c : e.cls === 'core' ? 1.5 : 1.6;
+			end.os = e.sec.strip === 'park' ? 0.5 : e.sec.c > 0 ? e.sec.os : 0.6;
+			end.L = store; end.T = taper;
+			end.lanes.push({ mv: 'L', left: true });
+			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: has('T') ? 'T' : 'R' });
+			const big = e.sec.n > 1 && has('T') && has('R') && ['major', 'ramp'].includes(n.legs[M.R].e.cls);
+			if (big) { end.rw = 3.3; end.lanes.push({ mv: 'R', rightLane: true }); }
+			else if (has('T') && has('R')) end.lanes[end.lanes.length - 1].mv = 'TR';
+		} else {
+			if (wide && e.sec.strip === 'park') { end.os = 0.5; end.L = 14; end.T = 5; }
+			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: all || 'T' });
+			if (e.sec.n > 1) {
+				end.lanes[0].mv = e.sec.c > 0 && has('L') ? 'T' : all.replace('R', '') || 'T';
+				end.lanes[e.sec.n - 1].mv = all.replace('L', '') || 'T';
+				if (e.sec.c > 0 && has('L')) { end.lanes.unshift({ mv: 'L', left: true }); end.L = Math.min(store, 40); end.T = taper; }
+			}
+		}
+		// Turn lanes must fit the block.
+		const room = e.len * 0.42 - 14;
+		if (end.L + end.T > room) { const k = Math.max(0.12, room / (end.L + end.T)); end.L *= k; end.T *= k; }
+	}
+
+	// ------------------------------------------------------------ kerb returns
+	const half = (l, side) => {
+		// Half width at the node end, looking out from the node: side 1 is right (leaving), -1 left.
+		const e = l.e, s = l.end === 0 ? 0 : e.len;
+		return width(e, s, l.end === 0 ? side : -side);
+	};
+	for (const n of nodes) {
+		const k = n.legs.length;
+		for (const l of n.legs) l.cut = n.ctl === 'gate' ? 0 : n.ctl === 'bulb' ? 0.01 : 1.5;
+		n.corners = [];
+		if (k < 2) continue;
+		for (let i = 0; i < k; i++) {
+			const l = n.legs[i], m = n.legs[(i + 1) % k];
+			let th = m.a - l.a;
+			if (th <= 0) th += Math.PI * 2;
+			const p = add(n.p, mul(right(l.d), half(l, 1))), q = add(n.p, mul(right(m.d), -half(m, -1)));
+			const c = { i, j: (i + 1) % k, th };
+			if (th < 2.9) {
+				const t = meet(p, l.d, q, m.d), u = meet(q, m.d, p, l.d);
+				const r = Math.min(Math.max(SECTIONS[l.e.cls].r, 0), Math.max(SECTIONS[m.e.cls].r, 0), 14) + (Math.min(l.e.sec.n, m.e.sec.n) > 1 ? 2 : 0);
+				const T = r / Math.tan(th / 2);
+				Object.assign(c, { r, ti: t + T, tj: u + T, apex: add(p, mul(l.d, t)) });
+				c.centre = add(add(p, mul(l.d, c.ti)), mul(right(l.d), r));
+				l.cut = Math.max(l.cut, c.ti + 0.3);
+				m.cut = Math.max(m.cut, c.tj + 0.3);
+			}
+			n.corners.push(c);
+		}
+		for (const l of n.legs) l.cut = Math.min(l.cut, l.e.len * 0.45);
+		if (n.ctl === 'free') for (const l of n.legs) l.cut = Math.max(l.cut, 1.5);
+	}
+	for (const n of nodes) for (const l of n.legs) {
+		const end = l.e.ends[l.end];
+		end.cut = l.cut;
+		end.leg = l;
+		// Crosswalks where there are sidewalks to join: every leg at a signal, stopped legs in town.
+		const walk = l.e.sec.walk > 0 && n.legs.length > 2;
+		const urban = ['downtown', 'urban', 'mill'].includes(n.district);
+		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || (urban && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
+		const stops = l.in && (n.ctl === 'signal' || l.stops);
+		end.stop = stops ? (end.xw ? end.xw[1] + 1.2 : l.cut + 1.2) : 0;
+		if (end.xw && n.ctl === 'signal') end.style = ['downtown', 'mill'].includes(n.district) || l.e.sec.n > 1 ? 'continental' : 'lines';
+		else end.style = 'lines';
+	}
+
+	const lanes = buildLanes(nodes, edges);
+	const signals = nodes.filter((n) => n.ctl === 'signal');
+	signals.forEach((n, i) => { n.sig = i; });
+	return { nodes, edges, lanes, signals };
+}
+
+// ---------------------------------------------------------------- cross-section along an edge
+
+const blend = (e, end, s) => {
+	const from = end === 0 ? s : e.len - s;
+	const E = e.ends[end];
+	if (!E.L) return 0;
+	const start = (E.cut || 0) + E.L;
+	return 1 - clamp((from - start) / E.T, 0, 1);
+};
+
+/** Half of the space between the two directions' through lanes at s. */
+export function centre(e, s) {
+	const a = blend(e, 0, s), b = blend(e, 1, s);
+	return e.sec.c + ((e.ends[0].c ?? e.sec.c) - e.sec.c) * a + ((e.ends[1].c ?? e.sec.c) - e.sec.c) * b;
+}
+export function strip(e, s) {
+	const a = blend(e, 0, s), b = blend(e, 1, s);
+	return e.sec.os + ((e.ends[0].os ?? e.sec.os) - e.sec.os) * a + ((e.ends[1].os ?? e.sec.os) - e.sec.os) * b;
+}
+export const rightLane = (e, s, dir) => { const E = e.ends[dir === 0 ? 1 : 0]; return (E.rw || 0) * blend(e, dir === 0 ? 1 : 0, s); };
+
+/** Kerb distance from the centre line at s: side 1 is the right of a->b, -1 the left. */
+export function width(e, s, side) {
+	if (e.oneway) return side > 0 ? e.sec.w / 2 + e.sec.os + rightLane(e, s, 0) : e.sec.w / 2 + 1.1;
+	const dir = side > 0 ? 0 : 1;
+	return centre(e, s) + e.sec.n * e.sec.w + rightLane(e, s, dir) + strip(e, s);
+}
+
+/** Middle of an approach lane, measured to the right of its own direction of travel. */
+function laneOffset(e, dir, k, s) {
+	const E = e.ends[dir === 0 ? 1 : 0], L = E.lanes[k];
+	if (e.oneway) {
+		if (!E.split) return 0;
+		const t = blend(e, 1, s);
+		return (L.o + L.w / 2 + (L.mv === 'R' ? 0.6 : -0.2)) * t;
+	}
+	const c = centre(e, s), t = blend(e, dir === 0 ? 1 : 0, s);
+	const lefts = E.lanes[0].left ? 1 : 0;
+	if (L.left) {
+		// From the inner through lane across into the middle, once there is room for it.
+		return lerp(c + e.sec.w / 2, 0, smooth(0, 1, t));
+	}
+	if (L.rightLane) return lerp(c + (e.sec.n - 0.5) * e.sec.w, c + e.sec.n * e.sec.w + E.rw / 2, smooth(0, 1, t));
+	return c + (k - lefts + 0.5) * e.sec.w;
+}
+
+function buildLanes(nodes, edges) {
+	// One path for each approach lane, from the start of the edge to its stop line, then the paths
+	// across the intersections that join them.
+	const lanes = [];
+	for (const e of edges) {
+		e.lanes = [[], []];
+		for (const dir of e.oneway ? [0] : [0, 1]) {
+			const from = e.ends[dir === 0 ? 0 : 1], to = e.ends[dir === 0 ? 1 : 0];
+			const count = Math.max(1, to.lanes.length || e.sec.n);
+			if (!to.lanes.length) to.lanes = Array.from({ length: e.sec.n }, () => ({ mv: 'T' }));
+			for (let k = 0; k < count; k++) {
+				const a = from.cut, b = e.len - Math.max(to.stop || 0, to.cut);
+				const pts = [];
+				for (const s of e.path.stations(a, Math.max(a + 1, b), 6)) {
+					const s0 = dir === 0 ? s : e.len - s;
+					const off = laneOffset(e, dir, k, s0) * (dir === 0 ? 1 : -1);
+					pts.push([...e.path.offset(s0, off), s0]);
+				}
+				const base = to.lanes[k].left ? 0 : to.lanes[k].rightLane ? e.sec.n - 1 : k - (to.lanes[0].left ? 1 : 0);
+				const L = { id: lanes.length, edge: e.id, dir, k, base: clamp(base, 0, e.sec.n - 1), mv: to.lanes[k].mv, pts, to: dir === 0 ? e.b : e.a, split: b - a - to.L - to.T, turnLane: !!(to.lanes[k].left || to.lanes[k].rightLane), next: [] };
+				lanes.push(L);
+				e.lanes[dir].push(L);
+			}
+		}
+	}
+	for (const n of nodes) {
+		for (const l of n.legs) {
+			if (!l.in || !l.moves) continue;
+			for (const L of l.e.lanes[l.dirIn]) for (const mv of L.mv) {
+				const o = l.moves[mv];
+				if (o === undefined) continue;
+				const out = n.legs[o], outs = out.e.lanes[out.dirOut];
+				const N = out.e.sec.n;
+				const base = mv === 'L' ? 0 : mv === 'R' ? N - 1 : Math.min(L.base, N - 1);
+				// Every approach lane of the next edge that starts in that lane can be entered from here.
+				const targets = outs.filter((x) => x.base === base);
+				if (!targets.length) continue;
+				const p = L.pts[L.pts.length - 1], q = targets[0].pts[0];
+				const d0 = mul(l.d, -1), d1 = out.d;
+				const t = meet(p, d0, q, d1);
+				const D = dist(p, q);
+				let h0 = D * 0.4, h1 = D * 0.4;
+				if (mv !== 'T' && t !== null && t > 0) { h0 = clamp(t * 0.72, 1, D); h1 = clamp(-meet(q, d1, p, d0) * 0.72, 1, D); }
+				const c0 = add(p, mul(d0, h0)), c1 = sub(q, mul(d1, h1));
+				const m = Math.max(4, Math.ceil(D / 2.2));
+				const pts = Array.from({ length: m + 1 }, (_, i) => {
+					const u = i / m, v = 1 - u;
+					return [0, 1].map((k) => v * v * v * p[k] + 3 * v * v * u * c0[k] + 3 * v * u * u * c1[k] + u * u * u * q[k]);
+				});
+				L.next.push({ mv, node: n.id, leg: n.legs.indexOf(l), out: o, pts, to: targets.map((x) => x.id) });
+			}
+		}
+	}
+	return lanes;
+}
+
+// ---------------------------------------------------------------- signal design
+
+const NAMES = ['northbound', 'eastbound', 'southbound', 'westbound'];
+export const bound = (h) => NAMES[((Math.round(Math.atan2(h[0], -h[1]) / (Math.PI / 2)) % 4) + 4) % 4];
+
+/** ITE clearance times: yellow from the approach speed, red from the width to cross. */
+export function clearance(mph, grade, widthM) {
+	const v = mph * 1.46667;                            // ft/s; mph is the 85th percentile speed
+	const y = 1.0 + v / (2 * 10 + 64.4 * grade);
+	const r = (widthM / FT + 20) / v - 1.0;
+	return [clamp(Math.ceil(y * 10 - 0.01) / 10, 3.0, 6.0), clamp(Math.ceil(r * 10 - 0.01) / 10, 1.0, 6.0)];
+}
+
+/** Phases, heads, poles, detectors and the cabinet of one signal. `ground(p)` gives the height. */
+export function designSignal(n, net, ground, R, force = null) {
+	const legs = n.legs;
+	const [i0, j0] = n.majorLegs;
+	const heading = (l) => mul(l.d, -1);
+	// Phase 2 is the major approach heading north or east; 6 opposes it. 4 and 8 are the side street.
+	const first = ['northbound', 'eastbound'].includes(bound(heading(legs[i0]))) ? i0 : j0;
+	const second = first === i0 ? j0 : i0;
+	const rest = legs.map((_, i) => i).filter((i) => i !== first && i !== second);
+	const thruOf = {};
+	if (legs[first].in) thruOf[first] = 2;
+	if (legs[second].in) thruOf[second] = 6;
+	const minor = rest.filter((i) => legs[i].in).sort((a, b) => (['northbound', 'eastbound'].includes(bound(heading(legs[a]))) ? 0 : 1) - (['northbound', 'eastbound'].includes(bound(heading(legs[b]))) ? 0 : 1));
+	// A side street with one approach runs on 4; opposing ones on 4 and 8. Skewed extras share 8.
+	minor.forEach((i, k) => { thruOf[i] = k === 0 ? 4 : 8; });
+	const leftOf = { 2: 5, 6: 1, 4: 7, 8: 3 };
+	const district = n.district;
+	const era = R();
+	const major = legs.some((l) => l.e.cls === 'major' || l.e.cls === 'ramp');
+	let style;
+	if (district === 'downtown' || district === 'mill') style = legs.some((l) => l.e.cls === 'main') ? 'ornamental' : era < 0.45 ? 'post' : era < 0.7 ? 'black' : 'ornamental';
+	else if (major) style = era < 0.64 ? 'galvanized' : era < 0.92 ? 'black' : 'span';
+	else style = era < 0.45 ? 'galvanized' : era < 0.74 ? 'black' : 'span';
+	if (force) style = force;
+	const old = style === 'span' || style === 'post' || (style === 'galvanized' && era < 0.25);
+
+	const crossing = (p, d) => {
+		// Distance across the intersection from a stop line to clear the far kerb line.
+		let far = 0;
+		for (const l of legs) for (const s of [-1, 1]) {
+			const q = add(add(n.p, mul(l.d, l.cut)), mul(right(l.d), s * width(l.e, l.end === 0 ? l.cut : l.e.len - l.cut, l.end === 0 ? s : -s)));
+			far = Math.max(far, dot(sub(q, p), d));
+		}
+		return far;
+	};
+
+	const approaches = [], phases = {};
+	const P3 = (p, up = 0) => [round(p[0]), round(ground(p) + up), round(p[1])];
+	for (const i of Object.keys(thruOf).map(Number)) {
+		const l = legs[i], e = l.e, end = e.ends[l.end], h = heading(l), rgt = right(h);
+		const ph = thruOf[i], ls = e.lanes[l.dirIn];
+		const stop = add(n.p, mul(l.d, end.stop));
+		const mph = e.sec.mph;
+		const across = crossing(stop, h), v85 = mph + 7;
+		const [y, r] = clearance(v85, 0, across);
+		const leftLane = ls.find((L) => L.mv === 'L');
+		const hasT = l.moves.T !== undefined;
+		const opposed = legs.some((o, k) => k !== i && thruOf[k] !== undefined && Math.abs(turn(angle(h), o.a)) < 0.62);
+		// A left phase where the turn meets heavy or fast traffic; the rest turn through gaps.
+		let left = 'none';
+		if (leftLane && opposed && hasT) {
+			const opp = legs[l.moves.T];
+			const heavy = opp.e.sec.n > 1 && opp.in;
+			left = heavy ? (mph >= 45 || era > 0.8 ? 'protected' : old ? 'doghouse' : 'fya') : e.cls === 'minor' && RANK[e.cls] >= 5 ? (old ? 'doghouse' : 'fya') : 'permissive';
+		} else if (leftLane && !hasT) left = 'stem';
+		const lp = ['protected', 'fya', 'doghouse'].includes(left) ? leftOf[ph] : 0;
+		const lanes = ls.map((L) => {
+			const q = L.pts[L.pts.length - 1];
+			return { id: L.id, mv: L.mv, o: round(dot(sub([q[0], q[1]], stop), rgt)), phase: L.mv === 'L' && lp ? lp : ph };
+		});
+		phases[ph] = { kind: 'thru', leg: i, mph, v85, width: Math.round(across / FT), yellow: y, red: r, minGreen: e.sec.n > 1 ? 12 : e.cls === 'minor' ? 10 : 7, passage: 2.5, max1: e.sec.n > 1 ? 45 : e.cls === 'minor' ? 35 : 25, recall: ph === 2 || ph === 6 ? 'min' : 'none' };
+		if (lp) phases[lp] = { kind: 'left', leg: i, mph: 25, v85: 25, width: 0, yellow: 3.0, red: 1.5, minGreen: 5, passage: 2.0, max1: 18, recall: 'none', mode: left };
+		// Loops: long ones at the stop line for every lane, and advance ones on faster approaches.
+		const detectors = [];
+		for (const [k, L] of ls.entries()) {
+			const LEN = 1.83 * (e.sec.n > 1 || lanes[k].phase !== ph ? 6 : 5);
+			detectors.push({ lane: L.id, at: round(-LEN - 0.3), len: round(LEN), phase: lanes[k].phase, mode: 'presence', delay: L.mv === 'R' ? 8 : 0 });
+			if (lanes[k].phase === ph && mph >= 35 && L.mv !== 'R') detectors.push({ lane: L.id, at: round(-({ 35: 56, 40: 70, 45: 86 }[mph] || 56)), len: 1.83, phase: ph, mode: 'pulse', delay: 0 });
+		}
+		approaches.push({ leg: i, phase: ph, leftPhase: lp, left, heading: h.map(round4), stop: P3(stop), mph, street: e.name, bound: bound(h), lanes, detectors, moves: Object.keys(l.moves).join(''), thru: hasT, stem: hasT ? '' : mph >= 35 && ls.every((L) => L.mv === 'L' || L.mv === 'R') ? 'arrows' : 'balls' });
+	}
+
+	// -------------------------------------------------------- crosswalks and pedestrian phases
+	const crosswalks = [];
+	legs.forEach((l, i) => {
+		const end = l.e.ends[l.end];
+		if (!end.xw) return;
+		const at = (end.xw[0] + end.xw[1]) / 2, s = l.end === 0 ? at : l.e.len - at;
+		const R1 = width(l.e, s, l.end === 0 ? 1 : -1), L1 = width(l.e, s, l.end === 0 ? -1 : 1);
+		const a = add(add(n.p, mul(l.d, at)), mul(right(l.d), R1)), b = add(add(n.p, mul(l.d, at)), mul(right(l.d), -L1));
+		// People crossing this leg walk beside the street that crosses it: with the approach that has
+		// this leg on its right, or failing that on its left.
+		let ph = 0;
+		for (const ap of approaches) {
+			const m = legs[ap.leg].moves;
+			if (m.R === i) ph = ap.phase;
+		}
+		if (!ph) for (const ap of approaches) if (legs[ap.leg].moves.L === i) ph = ap.phase;
+		if (!ph) return;
+		const length = R1 + L1;
+		crosswalks.push({ leg: i, phase: ph, a: P3(a, 0.15), b: P3(b, 0.15), len: round(length), walk: 7, fdw: Math.ceil(length / FT / 3.5) });
+	});
+	for (const c of crosswalks) {
+		const p = phases[c.phase];
+		p.walk = Math.max(p.walk || 0, c.walk);
+		p.fdw = Math.max(p.fdw || 0, c.fdw);
+	}
+
+	// -------------------------------------------------------- poles, arms and heads
+	const poles = [], heads = [], spans = [];
+	const cornerPoint = (ci, back) => {
+		// The middle of a corner's kerb, set back onto the sidewalk.
+		const c = n.corners[ci];
+		if (!c || !c.centre) return null;
+		const inward = norm(sub(c.centre, c.apex));
+		return add(c.centre, mul(inward, -(c.r - back)));
+	};
+	
+	const armH = 6.0;                                   // 17 ft clear under a four-section face with its plate
+	const faces = (ap) => {
+		// MUTCD 11th Ed. 4D.05 to 4D.08 and 4F: two faces for the through movement at least 8 ft apart,
+		// one over each through lane; a turn lane's own face over that lane; a doghouse on the lane
+		// line in place of the leftmost through face; no circular green over a turn lane.
+		const out = [], EIGHT = 2.46, TWIN = 2.66;
+		const lefts = ap.lanes.filter((L) => L.mv === 'L');
+		if (!ap.thru) {
+			// The stem of a T: every lane turns. Posted 35 or more it may not show circular green, so
+			// flashing arrows, on the overlap of the unused left phase.
+			const arrows = ap.stem === 'arrows';
+			for (const L of ap.lanes) out.push({ o: L.o, type: arrows ? (L.mv === 'L' ? 'fyaL' : 'fyaR') : 'ball3', phase: arrows ? 3 : ap.phase });
+			const last = out[out.length - 1];
+			if (out.length === 1) { last.o -= EIGHT / 2; out.push({ ...last, o: last.o + EIGHT }); }
+			else if (arrows && ap.lanes.length === 2) out.push({ ...last, o: last.o + EIGHT });
+			return out;
+		}
+		const thru = ap.lanes.filter((L) => L.mv.includes('T'));
+		for (const L of lefts) {
+			if (ap.left === 'protected') out.push({ o: L.o, type: 'arrow3', phase: ap.leftPhase });
+			else if (ap.left === 'fya') out.push({ o: L.o, type: 'fya4', phase: ap.leftPhase });
+		}
+		let through = thru.map((L) => ({ o: L.o, type: 'ball3', phase: ap.phase }));
+		if (ap.left === 'doghouse') {
+			const lane = lefts[lefts.length - 1];
+			through[0] = { o: (lane.o + thru[0].o) / 2, type: 'doghouse', phase: ap.leftPhase };
+		}
+		if (through.length < 2) {
+			const twin = ap.left === 'doghouse' ? TWIN : EIGHT;
+			if (ap.left !== 'doghouse') through[0].o -= EIGHT / 2;
+			through.push({ o: through[0].o + twin, type: 'ball3', phase: ap.phase });
+		}
+		// Clear of the turn lane beside it, then clear of each other.
+		const turn = out.length ? Math.max(...out.map((f) => f.o)) + EIGHT : lefts.length ? Math.max(...lefts.map((L) => L.o)) + 1.7 : -1e9;
+		for (const f of through) {
+			const prev = through[through.indexOf(f) - 1];
+			if (f.type !== 'doghouse') f.o = Math.max(f.o, turn);
+			if (prev) f.o = Math.max(f.o, prev.o + (prev.type === 'doghouse' ? TWIN : EIGHT));
+		}
+		return [...out, ...through];
+	};
+	const used = new Map();
+	const sidePole = (ci) => {
+		if (used.has(ci)) return used.get(ci);
+		const p = cornerPoint(ci, 1.5);
+		if (!p) return null;
+		const pole = { p: P3(p, 0.15), kind: 'pedestal', corner: ci, arms: [], extras: [] };
+		poles.push(pole);
+		used.set(ci, pole);
+		return pole;
+	};
+	const farCorner = (ap) => {
+		// The corner on the right beyond the intersection, or past the top of a T.
+		const h = ap.heading, rgt = right(h);
+		let best = null, bd = -1e9;
+		n.corners.forEach((c, ci) => {
+			const p = cornerPoint(ci, 1.5);
+			if (!p) return;
+			const q = sub(p, [ap.stop[0], ap.stop[2]]);
+			const along = dot(q, h), across = dot(q, rgt);
+			if (along < 12 || across < 1) return;
+			const v = along - Math.max(0, across - 14) * 1.5;
+			if (v > bd) { bd = v; best = ci; }
+		});
+		return best;
+	};
+	if (style === 'span') {
+		// Strain poles on the corners and a box of wire between them; a T gets two poles past its top.
+		const pts = [];
+		n.corners.forEach((c, ci) => {
+			const p = cornerPoint(ci, 2.4);
+			if (p) pts.push({ ci, p });
+			else {
+				// Straight kerb across the top of a T: a pole facing each side of the stem.
+				const l = legs[c.i], m = legs[c.j];
+				const w1 = width(l.e, l.end === 0 ? l.cut : l.e.len - l.cut, l.end === 0 ? 1 : -1) + 2.4;
+				pts.push({ ci, p: add(add(n.p, mul(l.d, l.cut + 2)), mul(right(l.d), w1)) });
+				pts.push({ ci, p: add(add(n.p, mul(m.d, m.cut + 2)), mul(right(m.d), -w1)) });
+			}
+		});
+		const start = poles.length;
+		for (const q of pts) { const pole = { p: P3(q.p, 0.15), kind: 'strain', corner: q.ci, arms: [], extras: [], h: 9.1 }; poles.push(pole); if (!used.has(q.ci)) used.set(q.ci, pole); }
+		for (let k = 0; k < pts.length; k++) spans.push({ a: start + k, b: start + (k + 1) % pts.length, y: 7.6 });
+		for (const ap of approaches) {
+			const h = ap.heading, s2 = [ap.stop[0], ap.stop[2]];
+			// Hang from the wire that crosses in front, the far one of the two.
+			let best = null;
+			spans.forEach((w, wi) => {
+				const a = [poles[w.a].p[0], poles[w.a].p[2]], b = [poles[w.b].p[0], poles[w.b].p[2]];
+				const d = norm(sub(b, a));
+				if (Math.abs(dot(d, h)) > 0.6) return;
+				const t = meet(s2, h, a, d);
+				if (t !== null && t > 12 && (!best || t > best.t)) best = { t, wi, a, d, len: dist(a, b) };
+			});
+			if (!best) continue;
+			for (const f of faces(ap)) {
+				const from = add(s2, mul(right(h), f.o));
+				let u = meet(best.a, best.d, from, h);
+				if (u === null) continue;
+				u = Math.max(1, Math.min(best.len - 1, u));
+				heads.push({ ...f, thru: ap.phase, leg: ap.leg, h, mount: 'span', span: best.wi, u: round(u) });
+			}
+		}
+	} else {
+		for (const ap of approaches) {
+			const h = ap.heading, rgt = right(h), s2 = [ap.stop[0], ap.stop[2]];
+			let ci = farCorner(ap), pole = null;
+			let at = ci !== null ? cornerPoint(ci, 1.6) : null;
+			if (at === null) {
+				// Top of a T: straight across from the stem.
+				const far = crossing(s2, h) + 1.8;
+				at = add(add(s2, mul(h, far)), mul(rgt, Math.max(...ap.lanes.map((L) => L.o)) + 4.5));
+			}
+			// No nearer than 44 ft from the stop line, where a head this high can still be seen.
+			const short = 13.5 - dot(sub(at, s2), h);
+			if (short > 0) at = add(at, mul(h, short));
+			const q = sub(at, s2);
+			const f = faces(ap);
+			const reach = dot(q, rgt) - Math.min(...f.map((x) => x.o)) + 0.6;
+			const post = style === 'post';
+			pole = { p: P3(at, 0.15), kind: post ? 'post' : 'mast', corner: ci, arms: [], extras: [], h: 7.4 };
+			const shared = ci !== null && used.has(ci) ? used.get(ci) : null;
+			if (shared && !post && shared.kind === 'mast' && shared.arms.length < 2) pole = shared;
+			else if (shared && post) pole = shared;
+			else { poles.push(pole); if (ci !== null) used.set(ci, pole); }
+			const pi = poles.indexOf(pole);
+			const real = [pole.p[0], pole.p[2]];
+			const lat = dot(sub(real, s2), rgt);
+			if (post) {
+				// Old downtown signals: a head on a post at the far right, and one at the far left.
+				heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: pi, y: 3.6 });
+				let lb = null, ld = 1e9;
+				n.corners.forEach((c, k) => {
+					const p = cornerPoint(k, 1.5);
+					if (!p) return;
+					const w = sub(p, s2), al = dot(w, h), ac = dot(w, rgt);
+					if (al > 12 && ac < 0 && -ac < ld) { ld = -ac; lb = k; }
+				});
+				let other = lb !== null ? sidePole(lb) : null;
+				if (!other) {
+					// No corner on the left: a post of its own across from the approach.
+					const far = crossing(s2, h) + 1.8;
+					other = { p: P3(add(add(s2, mul(h, far)), mul(rgt, Math.min(...ap.lanes.map((L) => L.o)) - 3.4)), 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
+					poles.push(other);
+				}
+				if (other) heads.push({ type: ap.leftPhase ? 'doghouse' : 'ball3', phase: ap.leftPhase || ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.indexOf(other), y: 3.6 });
+				continue;
+			}
+			const arm = { dir: mul(rgt, -1).map(round4), len: round(Math.max(4.5, dot(q, rgt) === lat ? reach : lat - Math.min(...f.map((x) => x.o)) + 0.6)), y: armH, phase: ap.phase, street: '' };
+			// The street name on the arm is the street being crossed.
+			const crossLeg = legs.find((l, k) => k !== ap.leg && Math.abs(dot(l.d, h)) < 0.7);
+			arm.street = crossLeg ? crossLeg.e.name : ap.street;
+			pole.arms.push(arm);
+			const ai = pole.arms.length - 1;
+			for (const x of f) heads.push({ ...x, thru: ap.phase, leg: ap.leg, h, mount: 'arm', pole: pi, arm: ai, u: round(lat - x.o) });
+			// A supplemental head low on the pole for wide or fast approaches.
+			if (ap.thru && (ap.mph >= 40 || ap.lanes.length > 3)) heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: pi, y: 3.7, extra: true });
+			// Farther than 180 ft: another face on the near side, by the stop line.
+			if (dot(q, h) > 54) {
+				const near = { p: P3(add(add(s2, mul(h, 1.5)), mul(rgt, Math.max(...ap.lanes.map((L) => L.o)) + 4)), 0.15), kind: 'post', corner: null, arms: [], extras: [], h: 4.4 };
+				poles.push(near);
+				heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.length - 1, y: 3.6, extra: true });
+			}
+			if (!old) pole.extras.push('evp');
+			if (era > 0.55) arm.camera = true;
+		}
+		// Luminaires on the taller poles outside the core.
+		if (style === 'galvanized') for (const p of poles) if (p.kind === 'mast' && p.corner !== null) p.lum = true;
+	}
+
+	// Pedestrian heads and buttons at both ends of each crosswalk.
+	const peds = [];
+	for (const c of crosswalks) {
+		const a = [c.a[0], c.a[2]], b = [c.b[0], c.b[2]], d = norm(sub(b, a));
+		for (const [p, face] of [[a, d], [b, mul(d, -1)]]) {
+			// The nearest pole to this end, or a pedestal of its own.
+			let pole = null, bd = 6.5;
+			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p); if (D < bd) { bd = D; pole = q; } }
+			if (!pole) {
+				const at = add(p, mul(face, -1.3));
+				pole = { p: P3(at, 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
+				poles.push(pole);
+			}
+			// It faces across the street, to someone on the other side.
+			peds.push({ phase: c.phase, pole: poles.indexOf(pole), face: face.map(round4), leg: c.leg, button: !(district === 'downtown' && legs.every((l) => l.e.cls !== 'major')) });
+		}
+	}
+	for (const p of poles) if (p.kind === 'pedestal' && heads.some((h) => h.pole === poles.indexOf(p) && h.mount === 'post')) p.kind = 'post';
+
+	// -------------------------------------------------------- the cabinet
+	let cab = null, room = -1;
+	n.corners.forEach((c, ci) => {
+		if (!c.centre) return;
+		const l = legs[c.i], m = legs[c.j];
+		const walk = Math.max(l.e.sec.verge + l.e.sec.walk, m.e.sec.verge + m.e.sec.walk, 1.5);
+		// Behind the sidewalk, a few metres round from the corner, on the side street's side.
+		const minorSide = n.majorLegs.includes(c.i) ? m : l;
+		const s = minorSide === l ? 1 : -1;
+		const at = minorSide.cut + 6.5;
+		const st = minorSide.end === 0 ? at : minorSide.e.len - at;
+		const w = width(minorSide.e, st, minorSide.end === 0 ? s : -s);
+		const p = add(add(n.p, mul(minorSide.d, at)), mul(right(minorSide.d), s * (w + walk + 0.75)));
+		// The door opens away from the traffic: the technician sees the intersection over the cabinet.
+		const face = mul(right(minorSide.d), s);
+		const score = R() + (['downtown'].includes(district) ? 0 : 0.2);
+		if (score > room) { room = score; cab = { p: P3(p, 0.1), face: face.map(round4), corner: ci }; }
+	});
+	if (!cab) cab = { p: P3(add(n.p, mul(right(legs[0].d), width(legs[0].e, 0, 1) + 4)), 0.1), face: right(legs[0].d).map(round4), corner: 0 };
+	cab.kind = old ? (style === 'post' ? 'nema_m' : R() < 0.5 ? 'nema_m' : 'nema_p') : major ? (R() < 0.8 ? 'nema_p' : 'rack_332') : 'nema_p';
+	const names = [legs[first].e.name, (legs[rest[0]] || legs[second]).e.name];
+	const bad = check({ name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases });
+	// Where a box of wire cannot hold the heads properly, arms can.
+	if (style === 'span' && bad.some((b) => b.level === 'must')) return designSignal(n, net, ground, () => 0.5, 'galvanized');
+	return { id: n.sig, node: n.id, mutcd: bad, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, coordinated: major && district !== 'rural' };
+}
+
+const round = (v) => Math.round(v * 100) / 100;
+const round4 = (v) => Math.round(v * 10000) / 10000;

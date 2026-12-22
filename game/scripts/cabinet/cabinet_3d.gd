@@ -1,0 +1,1003 @@
+class_name Cabinet3D
+extends Node3D
+## A signal cabinet in the street. The shell is always there; what is inside is built when the door
+## is opened. Positions are in millimetres seen from the front: x from the left, y from the floor,
+## z from the back wall, as in docs/research/02. One set of parts serves every cabinet; a layout
+## says where each goes.
+
+const LAYOUT := {
+	"nema_p": {"w": 1118.0, "h": 1397.0, "d": 660.0, "key": 0, "shelves": [[734, 356], [1034, 356]], "ctl": [366, 767, 86], "mmu": [859, 767, 90], "supply": [851, 1067, 80],
+		"det": [53, 1067, 80], "ls": [[103, 353, 51, 16]], "fl": [914, 353, 53], "ftr": [252, 259, 62], "k1": [643, 259], "terms": [102, 147, 914], "jumpers": [229, 205, 686], "power": [1012, 356, 328], "panel": [94, 124, 925, 483], "pouch": [53, 950], "drawer": [254, 691]},
+	"nema_m": {"w": 762.0, "h": 1240.0, "d": 480.0, "key": 2, "shelves": [[700, 340], [945, 340]], "ctl": [40, 733, 60], "mmu": [470, 733, 90], "supply": [560, 978, 60],
+		"det": [40, 978, 60], "ls": [[60, 505, 51, 8], [60, 345, 51, 8]], "fl": [490, 505, 53], "ftr": [490, 412, 62], "k1": [614, 345], "terms": [55, 150, 560], "jumpers": [70, 200, 400], "power": [655, 300, 150], "panel": [50, 124, 590, 540], "pouch": [53, 850], "drawer": [0, 0]},
+	"rack_332": {"w": 610.0, "h": 1676.0, "d": 762.0, "key": 0, "shelves": [[1262, 560], [1068, 560], [838, 560]], "ctl": [90, 1296, 300], "mmu": [445, 871, 330], "supply": [280, 871, 330],
+		"det": [96, 1100, 330], "ls": [[96, 660, 53, 8], [96, 500, 53, 8]], "fl": [90, 875, 53], "ftr": [100, 400, 66], "k1": [500, 400], "terms": [70, 180, 470], "jumpers": [90, 330, 420], "power": [200, 871, 440], "panel": [64, 150, 483, 690], "pouch": [40, 1000], "drawer": [0, 0]},
+}
+const LED := {"flasher": 48, "supply": 52, "det": 56, "mmu": 72, "icons": 80, "ctl": 128, "surge": 132, "contactor": 134, "ftr": 135, "lamp": 141}
+
+var site: SignalSite
+var panel: FrontPanel
+var kind := "nema_p"
+var open := false
+var locked := true
+var police_open := false
+var police_locked := true
+var _l: Dictionary
+var _door: Node3D
+var _police: Node3D
+var _in: Node3D
+var _parts := {}
+var _screen: Label3D
+var _cursor: Label3D
+var _mm_text: Label3D
+var _lcd: StandardMaterial3D
+var _mm_lcd: StandardMaterial3D
+var _leds := ShaderMaterial.new()
+var _on := PackedFloat32Array()
+var _toggles: Array = []
+var _light: OmniLight3D
+var _t := 0.0
+var _speaker: AudioStreamPlayer3D
+var _hum: AudioStreamPlayer3D
+
+
+func _init(s: SignalSite) -> void:
+	site = s
+	kind = s.d.cabinet.kind if LAYOUT.has(s.d.cabinet.kind) else "nema_p"
+	_l = LAYOUT[kind]
+	panel = FrontPanel.new(s)
+	_leds.shader = load("res://shaders/led.gdshader")
+	_on.resize(160)
+	position = Vector3(s.d.cabinet.p[0], s.d.cabinet.p[1] + 0.12, s.d.cabinet.p[2])
+	var f := Vector3(s.d.cabinet.face[0], 0, s.d.cabinet.face[1])
+	basis = Basis.looking_at(f, Vector3.UP)
+	_shell()
+
+
+# ---------------------------------------------------------------- building blocks
+
+## Millimetres from the front view to this node's space.
+func _p(x: float, y: float, z: float) -> Vector3:
+	return Vector3(_l.w / 2.0 - x, y, _l.d / 2.0 - z) / 1000.0
+
+
+func _b(kit: Dictionary, key: String, x: float, y: float, z: float, w: float, h: float, d: float) -> void:
+	Hardware.box(kit, key, Transform3D(Basis.IDENTITY, _p(x + w / 2.0, y + h / 2.0, z + d / 2.0)), Vector3(w, h, d) / 2000.0)
+
+
+func _mesh(parent: Node3D, kit: Dictionary, reach := 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = Hardware.commit(kit)
+	if reach > 0.0:
+		mi.visibility_range_end = reach
+	parent.add_child(mi)
+	return mi
+
+
+## How far lettering stands off its face. Five kilometres from the middle of the map a position is only
+## good to half a millimetre, so anything closer sinks into the face behind it.
+const LIFT := 1.4
+
+
+## A label on a face toward the viewer.
+func _text(parent: Node3D, t: String, x: float, y: float, z: float, high: float, color := Color(0.06, 0.06, 0.06), max_w := 0.0) -> Label3D:
+	var l := SignArt.text(parent, t, high / 1000.0, color, _p(x, y, z + LIFT), max_w / 1000.0)
+	l.rotation.y = PI
+	l.visibility_range_end = 5.0
+	return l
+
+
+func _use(parent: Node3D, x: float, y: float, z: float, w: float, h: float, d: float, name_: Variant, act := Callable(), hint: Variant = "") -> Usable:
+	return Usable.make(parent, _p(x + w / 2.0, y + h / 2.0, z + d / 2.0), Vector3(w, h, d) / 1000.0, name_, act, hint)
+
+
+## Where on a part's face the player points, in millimetres from its top left corner.
+static func spot(u: Usable) -> Vector2:
+	var s: Vector3 = (u.get_child(0) as CollisionShape3D).shape.size
+	return Vector2(s.x / 2.0 - u.info.hit.x, s.y / 2.0 - u.info.hit.y) * 1000.0 if u.info.has("hit") else Vector2.ZERO
+
+
+func _led(st: SurfaceTool, x: float, y: float, z: float, r: float, col: Color, n: int) -> void:
+	for q: Array in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
+		st.set_color(col)
+		st.set_uv(Vector2(q[0], q[1]))
+		st.set_uv2(Vector2(n, 0))
+		st.set_normal(Vector3(0, 0, -1))
+		st.add_vertex(_p(x + q[0] * r, y + q[1] * r, z))
+
+
+func _led_mesh(parent: Node3D, st: SurfaceTool) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _leds
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+static func _new_leds() -> SurfaceTool:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	return st
+
+
+# ---------------------------------------------------------------- outside
+
+func _shell() -> void:
+	var w: float = _l.w
+	var h: float = _l.h
+	var d: float = _l.d
+	var kit := {}
+	var skin := "black" if site.d.style in ["black", "ornamental"] else "alu"
+	_b(kit, "concrete", -140, -420, -140, w + 280, 420, d + 280)
+	_b(kit, skin, 0, 0, 0, 3, h, d)
+	_b(kit, skin, w - 3, 0, 0, 3, h, d)
+	_b(kit, skin, 0, 0, 0, w, h, 3)
+	_b(kit, skin, -18, h - 4, -10, w + 36, 40, d + 52)
+	_b(kit, skin, 0, 0, d - 4, w, 145, 4)
+	_b(kit, skin, 0, h - 147, d - 4, w, 147, 4)
+	_b(kit, skin, 0, 145, d - 4, 25, h - 290, 4)
+	_b(kit, skin, w - 25, 145, d - 4, 25, h - 290, 4)
+	_mesh(self, kit, 400.0)
+	var body := StaticBody3D.new()
+	body.collision_layer = 2
+	for side: Array in [[0, 0, 0, w, h, 40], [0, 0, 0, 30, h, d], [w - 30, 0, 0, 30, h, d], [0, h - 40, 0, w, 60, d]]:
+		var cs := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = Vector3(side[3], side[4], side[5]) / 1000.0
+		cs.shape = b
+		cs.position = _p(side[0] + side[3] / 2.0, side[1] + side[4] / 2.0, side[2] + side[5] / 2.0)
+		body.add_child(cs)
+	add_child(body)
+	_door = Node3D.new()
+	_door.position = Vector3(-w / 2000.0, 0, -d / 2000.0)
+	add_child(_door)
+	_door_outside(skin)
+	_speaker = AudioStreamPlayer3D.new()
+	_speaker.unit_size = 2.0
+	_speaker.max_distance = 18.0
+	_speaker.position = _p(w / 2, h / 2, d / 2)
+	add_child(_speaker)
+
+
+## Things on the door sit in its own node: x from the left as before, `out` in front of its skin.
+func _d(x: float, y: float, out: float) -> Vector3:
+	return _p(x, y, _l.d + out) - _door.position
+
+
+func _db(kit: Dictionary, key: String, x: float, y: float, out: float, w: float, h: float, d: float) -> void:
+	Hardware.box(kit, key, Transform3D(Basis.IDENTITY, _d(x + w / 2.0, y + h / 2.0, out + d / 2.0)), Vector3(w, h, d) / 2000.0)
+
+
+func _door_text(t: String, x: float, y: float, out: float, high: float, color: Color, inside := false, max_w := 0.0) -> Label3D:
+	var l := SignArt.text(_door, t, high / 1000.0, color, _d(x, y, out - LIFT if inside else out + LIFT), max_w / 1000.0)
+	l.rotation.y = 0.0 if inside else PI
+	l.visibility_range_end = 6.0
+	return l
+
+
+func _door_use(x: float, y: float, out: float, w: float, h: float, d: float, name_: Variant, act: Callable, hint: Variant) -> Usable:
+	return Usable.make(_door, _d(x + w / 2.0, y + h / 2.0, out + d / 2.0), Vector3(w, h, d) / 1000.0, name_, act, hint)
+
+
+func _door_outside(skin: String) -> void:
+	var w: float = _l.w
+	var h: float = _l.h
+	var kit := {}
+	_db(kit, skin, 6, 148, 2, w - 12, h - 296, 4)
+	_db(kit, skin, 6, 148, 0, 12, h - 296, 30)
+	_db(kit, skin, 6, 148, 0, w - 12, 12, 30)
+	_db(kit, skin, 6, h - 160, 0, w - 12, 12, 30)
+	# Louvres low on the door.
+	var lx := w * 0.5 - 190.0
+	for i in 9:
+		_db(kit, "dull", lx, 250 + i * 30, 5, 380, 9, 2)
+		_db(kit, skin, lx, 259 + i * 30, 5, 380, 8, 12)
+	# Handle and lock on the left, hinge on the right.
+	_db(kit, "galv", 60, 640, 6, 26, 110, 34)
+	_db(kit, "galv", 60, 636, 30, 100, 24, 20)
+	_db(kit, "galv", 58, 778, 6, 34, 34, 10)
+	for y: float in [260.0, h * 0.5, h - 270.0]:
+		_db(kit, "galv", w - 16, y, 4, 14, 90, 10)
+	# The police panel's recess.
+	var px := w * 0.5 - 20.0
+	_db(kit, "dull", px, 892, 6, 165, 145, 1)
+	_mesh(_door, kit, 400.0)
+	_door_text(str(site.d.name), w * 0.5, h - 205, 7.5, 20, Color(0.1, 0.1, 0.1) if skin == "alu" else Color(0.7, 0.7, 0.7), false, w - 200)
+	_door_text("SIGNAL %04d" % (site.id + 1), w * 0.5, h - 240, 7.5, 24, Color(0.1, 0.1, 0.1) if skin == "alu" else Color(0.7, 0.7, 0.7))
+	var tag := Node3D.new()
+	tag.position = _d(w * 0.5 - 170, 1000, 8)
+	tag.rotation.y = PI
+	_door.add_child(tag)
+	SignArt.plate(tag, 0.15, 0.10, Color(0.88, 0.60, 0.05), Color(0.02, 0.02, 0.02))
+	SignArt.text(tag, "DANGER", 0.018, Color(0.02, 0.02, 0.02), Vector3(0, 0.02, 0.005))
+	SignArt.text(tag, "120 VOLTS", 0.014, Color(0.02, 0.02, 0.02), Vector3(0, -0.015, 0.005))
+	_door_use(30, 630, 6, 150, 200, 50, "Cabinet door", _try_door, _door_hint)
+	_police_panel(px)
+	# The police door over it.
+	_police = Node3D.new()
+	_police.position = _d(px + 165, 892, 8)
+	_door.add_child(_police)
+	var pk := {}
+	Hardware.box(pk, skin, Transform3D(Basis.IDENTITY, Vector3(0.0825, 0.0725, -0.012)), Vector3(0.085, 0.076, 0.003))
+	Hardware.box(pk, "galv", Transform3D(Basis.IDENTITY, Vector3(0.148, 0.0725, -0.018)), Vector3(0.009, 0.009, 0.004))
+	_mesh(_police, pk, 200.0)
+	var l := SignArt.text(_police, "POLICE", 0.016, Color(0.05, 0.05, 0.05) if skin == "alu" else Color(0.75, 0.75, 0.75), Vector3(0.0825, 0.10, -0.0155))
+	l.rotation.y = PI
+	l.visibility_range_end = 6.0
+	var u := Usable.make(_police, Vector3(0.0825, 0.0725, -0.015), Vector3(0.17, 0.15, 0.02), "Police panel door", _try_police, func() -> String:
+		if police_locked:
+			return "Unlock with %s" % Kit.KEYS[1] if GameState.help >= 1 else "Unlock"
+		return "Close and lock" if police_open else "Open")
+	u.reach = 2.0
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = false
+	body.collision_layer = 2
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(w, h - 296, 30) / 1000.0
+	cs.shape = bx
+	cs.position = _d(w / 2, h / 2, -10)
+	body.add_child(cs)
+	_door.add_child(body)
+
+
+func _police_panel(px: float) -> void:
+	var c := Color(0.85, 0.85, 0.85)
+	var y := 1010.0
+	for s: Array in [
+		["SIGNALS", "ON", "OFF", func() -> bool: return site.cab.sw.police_signals, func() -> void: site.cab.sw.police_signals = not site.cab.sw.police_signals],
+		["FLASH", "AUTO", "FLASH", func() -> bool: return not site.cab.sw.police_flash, func() -> void: site.cab.sw.police_flash = not site.cab.sw.police_flash],
+		["CONTROL", "AUTO", "MANUAL", func() -> bool: return not site.cab.sw.police_manual, func() -> void: site.cab.sw.police_manual = not site.cab.sw.police_manual]]:
+		_door_text(s[0], px + 42, y, 7.8, 9, c)
+		_door_text(s[1], px + 88, y, 7.8, 7, c)
+		_door_text(s[2], px + 146, y, 7.8, 7, c)
+		_toggle(_door, _d(px + 116, y, 7), s[3], true)
+		var getter: Callable = s[3]
+		var act: Callable = s[4]
+		_door_use(px + 60, y - 17, 7, 100, 34, 14, func() -> String: return "Police switch: %s is %s" % [s[0], s[1] if getter.call() else s[2]], func() -> void:
+			act.call()
+			_click()
+			GameState.deed.emit("police_switch", site, s[0]), "Throw the switch").reach = 1.7
+		y -= 42.0
+	_door_use(px + 4, 900, 7, 40, 100, 20, "Hand button", func() -> void:
+		site.ctl.advance_press = true
+		_click(), func() -> String: return "Advance to the next interval" if site.cab.sw.police_manual else "Works when CONTROL is on MANUAL").reach = 1.7
+
+
+func _toggle(parent: Node3D, at: Vector3, getter: Callable, sideways := false, mid := Callable()) -> void:
+	var n := Node3D.new()
+	n.position = at
+	var kit := {}
+	Hardware.tube(kit, "galv", [Vector3.ZERO, Vector3(0, 0, -0.005)], [0.008, 0.007], 12)
+	Hardware.tube(kit, "alu", [Vector3.ZERO, Vector3(0, 0, -0.018), Vector3(0, 0, -0.021)], [0.0025, 0.004, 0.0025], 10)
+	_mesh(n, kit, 12.0)
+	parent.add_child(n)
+	_toggles.append([n, getter, sideways, mid])
+
+
+# ---------------------------------------------------------------- doors
+
+func _door_hint() -> String:
+	if open:
+		return "Close the door"
+	if locked:
+		return "Unlock with %s" % Kit.KEYS[_l.key] if GameState.help >= 1 else "Unlock"
+	return "Open the door"
+
+
+## Tries the key in hand. With help on, the right one is found on the ring.
+func _key_fits(which: int) -> bool:
+	if GameState.help >= 2:
+		Kit.key = which
+	if Kit.key == which:
+		return true
+	GameState.toast.emit("The %s does not fit this lock. Q changes the key." % Kit.KEYS[Kit.key], "warn")
+	play("rattle")
+	return false
+
+
+func _try_door() -> void:
+	if not open and locked:
+		if not _key_fits(_l.key):
+			return
+		locked = false
+	set_open(not open)
+
+
+func set_open(on: bool, now := false) -> void:
+	open = on
+	if on:
+		_build_inside()
+		site.ctl._note("DOOR OPEN")
+		GameState.deed.emit("door_open", site, null)
+	else:
+		locked = true
+		site.ctl._note("DOOR CLOSED")
+		GameState.deed.emit("door_closed", site, null)
+	play("door")
+	var to := deg_to_rad(118.0) if on else 0.0
+	if now:
+		_door.rotation.y = to
+		return
+	var tw := create_tween()
+	tw.tween_property(_door, "rotation:y", to, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if not on:
+		tw.tween_callback(_clear_inside)
+
+
+func _try_police() -> void:
+	if police_locked:
+		if not _key_fits(1):
+			return
+		police_locked = false
+	police_open = not police_open
+	if not police_open:
+		police_locked = true
+	play("door")
+	create_tween().tween_property(_police, "rotation:y", deg_to_rad(125.0) if police_open else 0.0, 0.4)
+
+
+func _clear_inside() -> void:
+	if _in and not open:
+		_in.queue_free()
+		_in = null
+		_parts.clear()
+		_screen = null
+		_mm_text = null
+		for c in _door.get_children():
+			if c.has_meta("inside"):
+				c.queue_free()
+		_toggles = _toggles.filter(func(t: Array) -> bool: return not t[0].has_meta("inside"))
+
+
+# ---------------------------------------------------------------- inside
+
+func _build_inside() -> void:
+	if _in:
+		return
+	_in = Node3D.new()
+	add_child(_in)
+	var w: float = _l.w
+	var h: float = _l.h
+	var d: float = _l.d
+	var kit := {}
+	_b(kit, "inner", 4, 60, 4, w - 8, h - 70, 2)
+	_b(kit, "inner", 4, 4, 4, 2, h - 14, d - 12)
+	_b(kit, "inner", w - 6, 4, 4, 2, h - 14, d - 12)
+	_b(kit, "inner", 4, h - 60, 4, w - 8, 4, d - 60)
+	_b(kit, "concrete", 4, 0, 4, w - 8, 3, d - 12)
+	for s: Array in _l.shelves:
+		_b(kit, "alu", 6, s[0] + 26, 40, w - 12, 4, s[1])
+		_b(kit, "alu", 6, s[0] + 2, 38 + s[1], w - 12, 28, 3)
+	var pn: Array = _l.panel
+	_b(kit, "bare", pn[0], pn[1], 36, pn[2], pn[3], 5)
+	# Conduits through the floor, with the field cables coming up out of them.
+	var cols := ["w_red", "w_orange", "w_green", "w_white", "w_black"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = site.id + 4
+	var tm: Array = _l.terms
+	for i in 4:
+		var x: float = lerpf(w * 0.2, w * 0.72, i / 3.0)
+		Hardware.tube(kit, "conduit", [_p(x, 0, 200), _p(x, 62, 200)], [0.042, 0.042], 18)
+		Hardware.tube(kit, "dull", [_p(x, 62, 200), _p(x, 64, 200)], [0.038, 0.038], 14)
+	var ch_w: float = tm[2] / 16.0
+	for ch in range(1, 17):
+		if not site.cab.used[ch]:
+			continue
+		for c in 3:
+			if site.cab.load_n[ch * 3 + c] == 0:
+				continue
+			var x: float = tm[0] + (ch - 1) * ch_w + (c + 0.5) * ch_w / 3.0
+			var from: float = lerpf(w * 0.2, w * 0.72, ((ch - 1) / 4) / 3.0) + rng.randf_range(-22, 22)
+			Hardware.tube(kit, cols[c], [_p(x, tm[1] - 2, 86), _p(x, tm[1] - 26, 100), _p(lerpf(x, from, 0.6), 92, 150), _p(from, 60, 200 + rng.randf_range(-20, 20))], [0.0017, 0.0017, 0.0017, 0.0017], 5)
+	# Grey harnesses from the shelf down the walls to the panel.
+	for i in 5:
+		var x: float = w - 46.0 - i * 13.0
+		var y0: float = _l.ctl[1] + 30.0
+		Hardware.tube(kit, "w_grey", [_p(_l.ctl[0] + 330 - i * 8, y0 + 12, 60), _p(x, y0 - 30, 58), _p(x, pn[1] + pn[3] - 40, 60), _p(x - 70, pn[1] + pn[3] - 60 - i * 9, 58)], [0.008, 0.009, 0.009, 0.007], 8)
+	Hardware.tube(kit, "w_grey", [_p(24, h - 200, 70), _p(24, 560, 70), _p(80, 520, 60)], [0.013, 0.013, 0.010], 8)
+	# Terminal rows above the load switches.
+	if kind == "nema_p":
+		for row in 2:
+			var y := 533.0 - row * 63.0
+			_b(kit, "dull", 102, y, 41, 914, 46, 12)
+			for i in 60:
+				_b(kit, "alu", 106 + i * 15.1, y + 27, 53, 9, 10, 2)
+				_b(kit, "alu", 106 + i * 15.1, y + 8, 53, 9, 10, 2)
+	_b(kit, "copper", w - 32, 137, 368 if d > 500 else 250, 10, 170, 12)
+	_b(kit, "copper", w - 32, 137, 420 if d > 500 else 300, 10, 120, 12)
+	_mesh(_in, kit)
+	_light = OmniLight3D.new()
+	_light.position = _p(w / 2, h - 150, d - 60)
+	_light.omni_range = 1.7
+	_light.light_energy = 0.7
+	_light.light_color = Color(0.92, 0.96, 1.0)
+	_in.add_child(_light)
+	_load_bay()
+	_controller()
+	_monitor()
+	_shelf_units()
+	_power()
+	_terminals()
+	_door_inside()
+	_hum = AudioStreamPlayer3D.new()
+	_hum.stream = Sounds.hum()
+	_hum.unit_size = 0.7
+	_hum.max_distance = 6.0
+	_hum.volume_db = -14.0
+	_hum.position = _p(w / 2, h / 2, 100)
+	_in.add_child(_hum)
+	_hum.play()
+	_refresh(true)
+
+
+## A part in a socket: its own node, which goes when it is pulled.
+func _part(key: String, item: Dictionary, type: String, build: Callable, at: Array, name_: String, extra := Callable()) -> void:
+	var n := Node3D.new()
+	_in.add_child(n)
+	_parts[key] = [n, item]
+	var kit := {}
+	var st := _new_leds()
+	build.call(n, kit, st)
+	_mesh(n, kit)
+	var m := st.commit()
+	if m.get_surface_count() > 0:
+		_led_mesh(n, st)
+	n.visible = item.in
+	var u := _use(_in, at[0], at[1], at[2], at[3], at[4], at[5], func() -> String: return name_ if item.in else name_ + " socket, empty")
+	u.part = type
+	u.second = func() -> void: _swap(item, type, n, name_)
+	u.second_hint = func() -> String:
+		if item.in:
+			return "Pull it out"
+		return "Fit the %s" % Kit.PARTS[type][0].to_lower() if Kit.has(type) else "Needs a %s from the truck" % Kit.PARTS[type][0].to_lower()
+	u.hold = 0.8
+	if extra.is_valid():
+		extra.call(u)
+
+
+func _swap(item: Dictionary, type: String, n: Node3D, name_: String) -> void:
+	if item.in:
+		if not Kit.take_out(type, item.bad.duplicate()):
+			GameState.toast.emit("Your hands are full. Put something back in the truck.", "warn")
+			return
+		item.in = false
+		GameState.deed.emit("pulled", site, [type, name_, item.bad.duplicate()])
+		item.bad = {}
+	else:
+		var got := Kit.draw(type)
+		if got.is_empty():
+			GameState.toast.emit("You need a %s. The truck has them." % Kit.PARTS[type][0].to_lower(), "warn")
+			return
+		item.in = true
+		item.bad = got.bad
+		GameState.deed.emit("fitted", site, [type, name_, got])
+		if type == "controller" and got.new:
+			# A unit off the shelf has no program for this street.
+			site.ctl.prog = Controller.blank()
+			for q: int in [2, 4, 6, 8]:
+				site.ctl.prog.in_use[q] = true
+			site.ctl.power_up()
+	n.visible = item.in
+	play("clunk")
+
+
+func _load_bay() -> void:
+	var rows: Array = _l.ls
+	var ch := 1
+	for row: Array in rows:
+		for i in int(row[3]):
+			var x: float = row[0] + i * row[2]
+			var y: float = row[1]
+			var c := ch
+			var kit := {}
+			_b(kit, "dull", x - 2, y - 24, 41, 42, 132, 8)
+			for k in 3:
+				_b(kit, "alu", x + 5 + k * 11, y - 19, 49, 7, 9, 3)
+			_mesh(_in, kit)
+			_text(_in, str(c), x + 19, y - 33, 42, 9)
+			var what := Cabinet.channel_name(c) if site.cab.used[c] else "spare"
+			_part("ls%d" % c, site.cab.ls[c], "load_switch", func(_n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
+				_b(k2, "charcoal", x, y, 50, 38, 106, 196)
+				_b(k2, "alu", x + 1, y + 1, 246, 36, 104, 3)
+				_b(k2, "dull", x + 13, y + 22, 249, 12, 44, 14)
+				for e in 3:
+					_led(st, x + 19, y + 95 - e * 9.0, 249.6, 2.6, [Hardware.RED, Hardware.YELLOW, Hardware.GREEN][e], (c - 1) * 3 + e), [x, y, 50, 38, 106, 212], "Load switch %d, %s" % [c, what], func(u: Usable) -> void:
+				# The meter reads the output for the third of its face it is held to: red, yellow, green.
+				var plain: Callable = u.label
+				u.label = func() -> String:
+					return "Load switch %d output, %s" % [c, ["red", "yellow", "green"][clampi(int(spot(u).y / 35.4), 0, 2)]] if Kit.tool == "meter" and site.cab.ls[c].in else plain.call()
+				u.info.probe = func() -> String: return "out:%d:%d" % [c, clampi(int(spot(u).y / 35.4), 0, 2)])
+			ch += 1
+	for i in 2:
+		var x: float = _l.fl[0] + i * _l.fl[2]
+		var y: float = _l.fl[1]
+		var spare := i == 1
+		var item: Dictionary = site.cab.flasher if not spare else {"in": true, "bad": {}}
+		_part("fl%d" % i, item, "flasher", func(_n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
+			_b(k2, "bare", x, y, 50, 38, 106, 180)
+			_b(k2, "dull", x + 13, y + 22, 230, 12, 40, 14)
+			for e in 2:
+				_led(st, x + 12 + e * 14, y + 92, 230.6, 2.6, Hardware.RED, LED.flasher + i * 2 + e), [x, y, 50, 38, 106, 195], "Flasher" if not spare else "Spare flasher position")
+		_text(_in, "FL%d" % (i + 1), x + 19, y - 12, 42, 9)
+	for i in range(1, 7):
+		var x: float = _l.ftr[0] + ((i - 1) % (6 if kind != "nema_m" else 4)) * _l.ftr[2]
+		var y: float = _l.ftr[1] - (66.0 * int((i - 1) / 4) if kind == "nema_m" else 0.0)
+		if kind == "nema_m":
+			x = _l.ftr[0] + ((i - 1) % 2) * 60.0
+			y = _l.ftr[1] - ((i - 1) / 2) * 68.0 + 20.0
+		var n := i
+		_part("ftr%d" % i, site.cab.ftr[i], "relay", func(_n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
+			_b(k2, "clear", x, y, 50, 50, 56, 76)
+			_b(k2, "copper", x + 12, y + 10, 60, 24, 30, 40)
+			_b(k2, "alu", x + 8, y + 8, 56, 34, 40, 4)
+			_led(st, x + 25, y + 48, 126.6, 2.2, Hardware.GREEN, LED.ftr + n - 1), [x, y, 50, 50, 56, 80], "Flash transfer relay %d" % i)
+		_text(_in, "K%d" % i, x + 25, y - 6, 42, 7)
+	# Flash jumpers: a plug for each channel, red or yellow.
+	var j: Array = _l.jumpers
+	var jk := {}
+	_b(jk, "dull", j[0], j[1], 41, j[2], 26, 12)
+	for c in range(1, 17):
+		if site.cab.used[c] and site.cab.flash_prog[c] > 0:
+			_b(jk, "red" if site.cab.flash_prog[c] == 1 else "yellow", j[0] + (c - 0.75) * j[2] / 16.0, j[1] + 6, 53, j[2] / 34.0, 14, 9)
+	_mesh(_in, jk)
+	_use(_in, j[0], j[1], 41, j[2], 26, 24, "Flash colour jumpers, by channel")
+
+
+func _terminals() -> void:
+	var t: Array = _l.terms
+	var kit := {}
+	_b(kit, "dull", t[0] - 4, t[1], 41, t[2] + 8, 36, 40)
+	var cw: float = t[2] / 16.0
+	for ch in 16:
+		for c in 3:
+			var x: float = t[0] + ch * cw + (c + 0.5) * cw / 3.0
+			_b(kit, "alu", x - cw / 8.0, t[1] + 12, 81, cw / 4.0, 14, 3)
+			_b(kit, ["w_red", "w_orange", "w_green"][c], x - 2, t[1] + 1, 81, 4, 9, 3)
+	_mesh(_in, kit)
+	for ch in 16:
+		_text(_in, str(ch + 1), t[0] + (ch + 0.5) * cw, t[1] + 30.5, 81.5, 6, Color(0.9, 0.9, 0.9))
+	var u := _use(_in, t[0], t[1] - 4, 80, t[2], 44, 14, "", Callable())
+	var which := func() -> Vector2i:
+		var s := spot(u)
+		var ch := clampi(int(s.x / cw), 0, 15)
+		return Vector2i(ch + 1, clampi(int((s.x - ch * cw) / (cw / 3.0)), 0, 2))
+	u.label = func() -> String:
+		var q: Vector2i = which.call()
+		return "Field terminal %d %s, %s%s" % [q.x, ["red", "yellow", "green"][q.y], Cabinet.channel_name(q.x) if site.cab.used[q.x] else "spare", "  (wires lifted)" if site.cab.lifted.has(q.x) else ""]
+	u.info.probe = func() -> String:
+		var q: Vector2i = which.call()
+		return "field:%d:%d" % [q.x, q.y]
+	u.second_hint = func() -> String: return "Land the wires again" if site.cab.lifted.has(which.call().x) else "Lift the field wires"
+	u.hold = 0.8
+	u.second = func() -> void:
+		var ch: int = which.call().x
+		if site.cab.lifted.has(ch):
+			site.cab.lifted.erase(ch)
+			GameState.deed.emit("landed", site, ch)
+		else:
+			var hot := 0.0
+			for c in 3:
+				hot = maxf(hot, site.cab.volts[ch * 3 + c])
+			if hot > 60.0 and site.cab.mode == Cabinet.NORMAL:
+				GameState.deed.emit("live_wire", site, ch)
+				GameState.toast.emit("That terminal was live at 120 V. Go to flash or open the breaker first.", "danger")
+			site.cab.lifted[ch] = true
+			GameState.deed.emit("lifted", site, ch)
+		_click()
+
+
+# ---------------------------------------------------------------- the controller
+
+const KEYS := [["MAIN", "MAIN", 255, 110, 13, 8], ["SUB", "SUB", 275, 110, 13, 8], ["NEXT\nDATA", "DATA", 295, 110, 13, 8], ["NEXT\nPAGE", "PAGE", 315, 110, 13, 8],
+	["\u25b2", "UP", 285, 124, 24, 8], ["\u25c4", "LEFT", 260, 138, 9, 20], ["\u25ba", "RIGHT", 310, 138, 9, 20], ["\u25bc", "DOWN", 285, 152, 24, 8], ["ENTER", "ENTER", 285, 138, 25, 13],
+	["HELP", "HELP", 257, 166, 14, 8], ["STATUS", "STATUS", 285, 166, 25, 8], ["BACK", "BACK", 313, 166, 14, 8],
+	["1", "1", 346, 111, 17, 12], ["2", "2", 371, 111, 17, 12], ["3", "3", 396, 111, 17, 12], ["4", "4", 346, 130, 17, 12], ["5", "5", 371, 130, 17, 12], ["6", "6", 396, 130, 17, 12],
+	["7", "7", 346, 148, 17, 12], ["8", "8", 371, 148, 17, 12], ["9", "9", 396, 148, 17, 12], ["FUNC", "FUNC", 346, 166, 17, 12], ["0", "0", 371, 166, 17, 12], ["CLEAR", "CLEAR", 396, 166, 17, 12]]
+
+
+func _controller() -> void:
+	var o: Array = _l.ctl
+	var wide := 430.0 if kind != "rack_332" else 430.0
+	var high := 208.0 if kind != "rack_332" else 208.0
+	# The panel is drawn for a 260 mm face; the connectors below the keys are folded up a little.
+	var z: float = o[2] + 230.0
+	var fx := func(x: float) -> float: return o[0] + x
+	var fy := func(y: float) -> float: return o[1] + high - y * high / 240.0
+	_part("ctl", site.cab.unit, "controller", func(n: Node3D, kit: Dictionary, st: SurfaceTool) -> void:
+		_b(kit, "alu", o[0], o[1], o[2], wide, high, 226)
+		_b(kit, "charcoal", o[0], o[1], z - 4, 232, high, 4)
+		_b(kit, "blue", o[0] + 232, o[1] + 52, z - 4, wide - 232, high - 52, 4)
+		_b(kit, "charcoal", o[0] + 232, o[1], z - 4, wide - 232, 52, 4)
+		_b(kit, "white", fx.call(253), fy.call(86), z, 146, 66, 0.8)
+		for q: Array in [[6, 8], [424, 8], [6, 232], [424, 232]]:
+			Hardware.tube(kit, "galv", [_p(fx.call(q[0]), fy.call(q[1]), z), _p(fx.call(q[0]), fy.call(q[1]), z + 9)], [0.006, 0.006], 12)
+		for i in 4:
+			var c := _p(fx.call([83, 174, 266, 360][i]), fy.call(209), z)
+			Hardware.tube(kit, "dull", [c, c + Vector3(0, 0, -0.012)], [0.0205, 0.0205], 22)
+			Hardware.tube(kit, "alu", [c + Vector3(0, 0, -0.012), c + Vector3(0, 0, -0.030)], [0.022, 0.022], 22)
+			if i != 3 or site.cab.family == "nema":
+				Hardware.tube(kit, "w_grey", [c + Vector3(0, 0, -0.028), c + Vector3(0, -0.006, -0.055), c + Vector3(0.02, -0.045, -0.060), c + Vector3(0.06, -0.055, 0.02)], [0.012, 0.012, 0.011, 0.011], 10)
+			_text(n, ["D", "C", "B", "A"][i], fx.call([83, 174, 266, 360][i]) - 30, fy.call(196), z + 0.6, 7, Color(0.85, 0.85, 0.85))
+		for q: Array in [[97, 94, 31], [71, 128, 53], [98, 140, 39], [45, 133, 31]]:
+			_b(kit, "alu", fx.call(q[0]) - 5, fy.call(q[1]) - q[2] / 2.0, z, 10, q[2], 5)
+			_b(kit, "dull", fx.call(q[0]) - 3, fy.call(q[1]) - q[2] / 2.0 + 4, z + 5, 6, q[2] - 8, 1)
+		for q: Array in [[409, 198, "AC 1A"], [409, 222, "24V 3/4A"]]:
+			Hardware.tube(kit, "dull", [_p(fx.call(q[0]), fy.call(q[1]), z), _p(fx.call(q[0]), fy.call(q[1]), z + 12)], [0.007, 0.006], 14)
+			_text(n, q[2], fx.call(q[0]) - 2, fy.call(q[1] - 10), z + 0.6, 3.6, Color(0.85, 0.85, 0.85))
+		_text(n, "ARDMORE", fx.call(120), fy.call(28), z + 0.6, 15, Color(0.88, 0.90, 0.95))
+		_text(n, "S3-210", fx.call(120), fy.call(48), z + 0.6, 10, Color(0.62, 0.76, 0.98))
+		for k: Array in KEYS:
+			var x: float = fx.call(k[2])
+			var y: float = fy.call(k[3])
+			_b(kit, "ivory", x - k[4] / 2.0, y - k[5] / 2.0, z, k[4], k[5], 3.0)
+			_text(n, k[0], x, y, z + 3.3, 2.2 if "\n" in k[0] else (3.0 if str(k[0]).length() > 2 else 6.0), Color(0.05, 0.05, 0.06), k[4] - 1.5)
+		_led(st, fx.call(213), fy.call(56), z + 0.8, 2.4, Hardware.GREEN, LED.ctl)
+		for i in 3:
+			_led(st, fx.call(30), fy.call(126 + i * 6), z + 0.8, 1.6, Hardware.RED, LED.ctl + 1 + i)
+		_lcd = StandardMaterial3D.new()
+		_lcd.emission_enabled = true
+		_lcd.roughness = 0.2
+		var q := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.140, 0.0605, 0.0004)
+		q.mesh = bm
+		q.material_override = _lcd
+		q.position = _p(fx.call(326), fy.call(48), z + 1.2)
+		n.add_child(q)
+		_cursor = _lcd_label(n, fx.call(326), fy.call(48), z + 2.6, 137.0, 58.0, FrontPanel.W, FrontPanel.H, Color(0.10, 0.15, 0.03))
+		_screen = _lcd_label(n, fx.call(326), fy.call(48), z + 1.7, 137.0, 58.0, FrontPanel.W, FrontPanel.H, Color(0.06, 0.09, 0.02)), [o[0], o[1], o[2], wide, high, 246], "Controller", func(u: Usable) -> void:
+		u.hint = func() -> String: return "Press %s" % _key_at(u, high) if _key_at(u, high) != "" else "Look closer"
+		u.act = func() -> void:
+			var k := _key_at(u, high)
+			if k == "":
+				GameState.look_closer.emit(u)
+			else:
+				panel.key(k)
+				play("beep")
+		u.view = Transform3D(Basis.looking_at(Vector3(0, 0, 1), Vector3.UP), _p(fx.call(290), fy.call(105), z + 330.0))
+		u.info.keys = true)
+
+
+func _key_at(u: Usable, high: float) -> String:
+	var s := spot(u)
+	s.y = s.y * 240.0 / high
+	for k: Array in KEYS:
+		if absf(s.x - k[2]) <= k[4] / 2.0 + 1.0 and absf(s.y - k[3]) <= k[5] / 2.0 + 1.5:
+			return k[1]
+	return ""
+
+
+func _lcd_label(n: Node3D, x: float, y: float, z: float, w: float, h: float, cols: int, rows: int, color: Color) -> Label3D:
+	var l := Label3D.new()
+	l.font = UI.mono_font()
+	l.font_size = 40
+	l.outline_size = 0
+	l.modulate = color
+	l.shaded = false
+	l.double_sided = false
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var line := l.font.get_height(40) - 6.0
+	l.line_spacing = -6.0
+	l.pixel_size = h / 1000.0 / rows / line
+	l.scale.x = w / 1000.0 / cols / (l.font.get_string_size("0000000000", HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x / 10.0 * l.pixel_size)
+	l.position = _p(x - w / 2.0, y, z + LIFT)
+	l.rotation.y = PI
+	l.visibility_range_end = 5.0
+	n.add_child(l)
+	return l
+
+
+# ---------------------------------------------------------------- the monitor
+
+func _monitor() -> void:
+	var o: Array = _l.mmu
+	var h := 262.0 if kind == "nema_p" else 190.0
+	var z: float = o[2] + 200.0
+	var top: float = o[1] + h
+	var item: Dictionary = site.cab.mmu
+	_part("mmu", item, "monitor", func(n: Node3D, kit: Dictionary, st: SurfaceTool) -> void:
+		_b(kit, "charcoal", o[0], o[1], o[2], 114, h, 198)
+		_b(kit, "bare", o[0] + 1, o[1] + 1, z - 2, 112, h - 2, 2)
+		_text(n, "HALVERN MM-16", o[0] + 57, top - 9, z + 0.6, 7)
+		for i in 5:
+			var x: float = o[0] + 13.0 + i * 22.0
+			_led(st, x, top - 66, z + 0.8, 2.4, [Hardware.GREEN, Hardware.RED, Hardware.RED, Hardware.YELLOW, Hardware.YELLOW][i], LED.mmu + i)
+			_text(n, ["POWER", "FAULT", "DIAG", "RX", "TX"][i], x, top - 72, z + 0.6, 3)
+		for ch in 16:
+			for c in 3:
+				_led(st, o[0] + 9.5 + ch * 6.3, top - 82 - c * 7.0, z + 0.8, 2.0, [Hardware.RED, Hardware.YELLOW, Hardware.GREEN][c], LED.icons + ch * 3 + c)
+			if ch % 2 == 0:
+				_text(n, str(ch + 1), o[0] + 9.5 + ch * 6.3, top - 103, z + 0.6, 3)
+		_b(kit, "red", o[0] + 12, top - 124, z, 24, 12, 5)
+		_text(n, "RESET", o[0] + 24, top - 118, z + 5.5, 4, Color(0.95, 0.95, 0.95))
+		_b(kit, "ivory", o[0] + 46, top - 122, z, 14, 8, 3)
+		_text(n, "HELP", o[0] + 53, top - 118, z + 3.4, 3)
+		for i in 2:
+			Hardware.tube(kit, "alu", [_p(o[0] + 30 + i * 54, o[1] + 24, z), _p(o[0] + 30 + i * 54, o[1] + 24, z + 22)], [0.018, 0.018], 18)
+			Hardware.tube(kit, "w_grey", [_p(o[0] + 30 + i * 54, o[1] + 24, z + 20), _p(o[0] + 30 + i * 54, o[1] + 16, z + 44), _p(o[0] + 40 + i * 54, o[1] - 22, z + 46), _p(o[0] + 70 + i * 20, o[1] - 30, z - 60)], [0.012, 0.012, 0.011, 0.011], 10)
+		_mm_lcd = StandardMaterial3D.new()
+		_mm_lcd.emission_enabled = true
+		var q := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.098, 0.040, 0.0004)
+		q.mesh = bm
+		q.material_override = _mm_lcd
+		q.position = _p(o[0] + 57, top - 37, z + 0.6)
+		n.add_child(q)
+		_mm_text = _lcd_label(n, o[0] + 57, top - 37, z + 1.0, 94.0, 36.0, 20, 4, Color(0.75, 0.92, 1.0)), [o[0], o[1], o[2], 114, h, 214], "Malfunction monitor", func(u: Usable) -> void:
+		u.hint = func() -> String:
+			var s := spot(u)
+			if s.x > 10 and s.x < 38 and absf(s.y - 118) < 9: return "Press RESET"
+			if s.x > 44 and s.x < 62 and absf(s.y - 118) < 8: return "Press HELP"
+			return "Look closer"
+		u.act = func() -> void:
+			match u.hint.call():
+				"Press RESET":
+					GameState.deed.emit("reset", site, site.cab.fault)
+					site.cab.reset()
+					play("beep")
+				"Press HELP":
+					GameState.toast.emit(monitor_help(), "info")
+					GameState.deed.emit("monitor_help", site, null)
+					play("beep")
+				_:
+					GameState.look_closer.emit(u)
+		u.view = Transform3D(Basis.looking_at(Vector3(0, 0, 1), Vector3.UP), _p(o[0] + 57, top - 66, z + 300.0)))
+	# The program card stands in a slot in the monitor's face.
+	var ck := Node3D.new()
+	_in.add_child(ck)
+	var kit := {}
+	_b(kit, "pcb", o[0] + 70, top - 126, z - 30, 34, 12, 38)
+	_b(kit, "ivory", o[0] + 76, top - 124, z + 8, 22, 8, 5)
+	_mesh(ck, kit)
+	_parts["card"] = [ck, null]
+	ck.visible = item.card
+	var u := _use(_in, o[0] + 68, top - 128, z, 38, 16, 16, func() -> String: return "Program card" if item.card else "Program card, not seated")
+	u.second_hint = func() -> String: return "Pull the card" if item.card else "Seat the card"
+	u.second = func() -> void:
+		item.card = not item.card
+		ck.position = Vector3.ZERO if item.card else Vector3(0, 0, -0.022)
+		ck.visible = true
+		GameState.deed.emit("card", site, item.card)
+		play("clunk")
+	ck.visible = true
+	ck.position = Vector3.ZERO if item.card else Vector3(0, 0, -0.022)
+
+
+func monitor_help() -> String:
+	var b := site.cab
+	match b.fault:
+		"RED FAIL": return "RED FAIL: channel %s had no light on. Compare what the controller sent with what is at the terminals: the load switch comes first, then the flash relay, then the wires." % b.channels_text(b.fault_ch)
+		"CONFLICT": return "CONFLICT: channels %s were green or yellow together. Pull the load switch of the one that should have been red. If the voltage stays, look at the field wires." % b.channels_text(b.fault_ch)
+		"DUAL IND": return "DUAL INDICATION: two colours at once on channel %s. A shorted load switch, or two field wires touching." % b.channels_text(b.fault_ch)
+		"SHORT YELLOW": return "CLEARANCE: channel %s had a yellow under 2.7 seconds. Check the controller's timing." % b.channels_text(b.fault_ch)
+		"CVM": return "CONTROLLER VOLTAGE MONITOR: the controller is not running or not healthy. Check its power and its switch."
+		"24V-1": return "24 VOLTS LOW: check the cabinet power supply."
+		"PROGRAM CARD": return "The program card is not seated."
+	return "No fault is stored." if b.m_state == Cabinet.M_MONITOR else "Wait for the start-up to finish."
+
+
+# ---------------------------------------------------------------- shelves and power
+
+func _shelf_units() -> void:
+	var o: Array = _l.supply
+	_part("supply", site.cab.supply, "supply", func(n: Node3D, kit: Dictionary, st: SurfaceTool) -> void:
+		_b(kit, "bare", o[0], o[1], o[2], 147, 147, 180)
+		_b(kit, "charcoal", o[0] + 4, o[1] + 4, o[2] + 180, 139, 139, 2)
+		_text(n, "CABINET POWER SUPPLY", o[0] + 73, o[1] + 132, o[2] + 182.6, 6, Color(0.9, 0.9, 0.9))
+		for i in 4:
+			_led(st, o[0] + 30 + i * 28, o[1] + 104, o[2] + 182.8, 2.6, Hardware.GREEN, LED.supply + i)
+			_text(n, ["24V DC", "12V DC", "12V AC", "LINE"][i], o[0] + 30 + i * 28, o[1] + 94, o[2] + 182.6, 4.2, Color(0.9, 0.9, 0.9))
+			Hardware.tube(kit, "dull", [_p(o[0] + 30 + i * 28, o[1] + 66, o[2] + 182), _p(o[0] + 30 + i * 28, o[1] + 66, o[2] + 192)], [0.007, 0.006], 12)
+		Hardware.tube(kit, "red", [_p(o[0] + 44, o[1] + 26, o[2] + 182), _p(o[0] + 44, o[1] + 26, o[2] + 194)], [0.005, 0.005], 10)
+		Hardware.tube(kit, "dull", [_p(o[0] + 100, o[1] + 26, o[2] + 182), _p(o[0] + 100, o[1] + 26, o[2] + 194)], [0.005, 0.005], 10), [o[0], o[1], o[2], 147, 147, 194], "Cabinet power supply")
+	var tp := _use(_in, o[0] + 26, o[1] + 12, o[2] + 190, 92, 30, 10, "24 V test point")
+	tp.info.probe = func() -> String: return "24v"
+	var d: Array = _l.det
+	var kit := {}
+	var slots := 8 if kind != "rack_332" else 9
+	_b(kit, "bare", d[0], d[1], d[2], 401, 6, 210)
+	_b(kit, "bare", d[0], d[1] + 136, d[2], 401, 6, 210)
+	_b(kit, "bare", d[0], d[1], d[2], 3, 142, 210)
+	_b(kit, "bare", d[0] + 398, d[1], d[2], 3, 142, 210)
+	_b(kit, "blue", d[0] + 6, d[1] + 8, d[2] + 10, 30, 125, 198)
+	_mesh(_in, kit)
+	_text(_in, "BIU", d[0] + 21, d[1] + 120, d[2] + 209, 7, Color(0.9, 0.9, 0.95))
+	var dets := site.ctl.detectors
+	for i in 8:
+		if i * 2 >= dets.size():
+			continue
+		var x: float = d[0] + 44 + i * 40.0
+		var names := "loops %d and %d" % [i * 2 + 1, i * 2 + 2]
+		_part("det%d" % (i + 1), site.cab.cards[i + 1], "detector_card", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
+			_b(k2, "pcb", x + 12, d[1] + 10, d[2] + 10, 3, 118, 180)
+			_b(k2, "alu", x, d[1] + 8, d[2] + 190, 30, 125, 3)
+			for c in 2:
+				_led(st, x + 15, d[1] + 112 - c * 50, d[2] + 193.6, 2.6, Hardware.RED, LED.det + i * 2 + c)
+				_text(n, str(i * 2 + 1 + c), x + 15, d[1] + 103 - c * 50, d[2] + 193.4, 6)
+				_b(k2, "dull", x + 10, d[1] + 78 - c * 50, d[2] + 193, 10, 16, 3), [x, d[1] + 8, d[2] + 10, 30, 125, 190], "Detector card %d, %s" % [i + 1, names])
+	if slots == 9 or kind == "nema_p":
+		pass
+
+
+func _power() -> void:
+	var o: Array = _l.power
+	var side := kind == "nema_p" or kind == "nema_m"
+	var kit := {}
+	_b(kit, "white", o[0], o[1], o[2], 90, 290 if side else 160, 30)
+	_mesh(_in, kit)
+	var rows := [["MAIN", "main", "40A"], ["SIGNAL", "signal", "30A"], ["AUX", "aux", "15A"]]
+	for i in 3:
+		var y: float = o[1] + (232 if side else 118) - i * (52 if side else 44)
+		var k: String = rows[i][1]
+		_text(_in, "%s %s" % [rows[i][0], rows[i][2]], o[0] + 45, y + 33, o[2] + 30.6, 7)
+		var bk := {}
+		_b(bk, "dull", o[0] + 16, y, o[2] + 30, 58, 26, 22)
+		_mesh(_in, bk)
+		_toggle(_in, _p(o[0] + 45, y + 13, o[2] + 52), func() -> bool: return site.cab.breaker[k], true)
+		var u := _use(_in, o[0] + 12, y - 4, o[2] + 30, 66, 34, 40, func() -> String: return "%s breaker is %s" % [rows[i][0].capitalize(), "on" if site.cab.breaker[k] else "off"], func() -> void:
+			site.cab.breaker[k] = not site.cab.breaker[k]
+			GameState.deed.emit("breaker", site, [k, site.cab.breaker[k]])
+			play("clunk"), "Throw the breaker")
+		u.info.probe = func() -> String: return "main" if k == "main" else "filtered"
+	if not side:
+		return
+	var lug := _use(_in, o[0] + 20, o[1] + 270, o[2] + 26, 50, 18, 16, "Line in from the meter")
+	lug.info.probe = func() -> String: return "line"
+	_part("contactor", site.cab.contactor, "contactor", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
+		_b(k2, "charcoal", o[0] + 6, o[1] + 58, o[2] + 30, 78, 44, 50)
+		_led(st, o[0] + 45, o[1] + 92, o[2] + 80.6, 2.6, Hardware.GREEN, LED.contactor)
+		_text(n, "SIGNAL BUS", o[0] + 45, o[1] + 78, o[2] + 80.4, 6, Color(0.9, 0.9, 0.9)), [o[0] + 6, o[1] + 58, o[2] + 30, 78, 44, 52], "Signal bus contactor", func(u: Usable) -> void: u.info.probe = func() -> String: return "bus")
+	_part("surge", site.cab.surge, "surge", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
+		_b(k2, "dull", o[0] + 6, o[1] + 6, o[2] + 30, 78, 46, 60)
+		_led(st, o[0] + 30, o[1] + 42, o[2] + 90.6, 2.6, Hardware.GREEN, LED.surge)
+		_led(st, o[0] + 60, o[1] + 42, o[2] + 90.6, 2.6, Hardware.RED, LED.surge + 1)
+		_text(n, "SURGE", o[0] + 45, o[1] + 24, o[2] + 90.4, 7, Color(0.9, 0.9, 0.9)), [o[0] + 6, o[1] + 6, o[2] + 30, 78, 46, 62], "Surge protector")
+
+
+func _door_inside() -> void:
+	var w: float = _l.w
+	var before := _door.get_child_count()
+	var toggles_before := _toggles.size()
+	var kit := {}
+	var sx := w * 0.5 - 200.0
+	_db(kit, "alu", sx, 892, -70, 170, 145, 68)
+	_db(kit, "alu", w * 0.5 - 20, 892, -70, 165, 145, 68)
+	_db(kit, "alu", 60, 653, -26, w - 200, 90, 24)
+	_db(kit, "filter", w * 0.5 - 200, 239, -40, 400, 290, 38)
+	_db(kit, "white", _l.pouch[0], _l.pouch[1], -10, 200 if w < 1000 else 260, 216, 6)
+	_mesh(_door, kit)
+	var c := Color(0.07, 0.07, 0.07)
+	var y := 1012.0
+	var stops := ["AUTO", "STOP", "RUN"]
+	for s: Array in [
+		["CONTROLLER", "ON", "OFF", func() -> bool: return site.cab.sw.controller, func() -> void: site.cab.sw.controller = not site.cab.sw.controller],
+		["STOP TIME", "AUTO", "STOP", func() -> bool: return site.cab.sw.stop_time == "AUTO", func() -> void: site.cab.sw.stop_time = stops[(stops.find(site.cab.sw.stop_time) + 1) % 2]],
+		["SIGNALS", "AUTO", "FLASH", func() -> bool: return not site.cab.sw.flash, func() -> void: site.cab.sw.flash = not site.cab.sw.flash]]:
+		# Seen from inside, left and right are the other way round.
+		_door_text(s[0], sx + 128, y, -70.6, 8, c, true)
+		_door_text(s[1], sx + 72, y, -70.6, 7, c, true)
+		_door_text(s[2], sx + 20, y, -70.6, 7, c, true)
+		var getter: Callable = s[3]
+		var act: Callable = s[4]
+		var n := Node3D.new()
+		n.position = _d(sx + 46, y, -70)
+		n.rotation.y = PI
+		_door.add_child(n)
+		_toggle(n, Vector3.ZERO, getter, true)
+		_door_use(sx + 6, y - 18, -90, 100, 36, 22, func() -> String: return "%s switch: %s" % [str(s[0]).capitalize(), s[1] if getter.call() else s[2]], func() -> void:
+			act.call()
+			_click()
+			GameState.deed.emit("switch", site, [s[0], getter.call()]), "Throw the switch")
+		y -= 44.0
+	_door_text("SIGNAL PLAN", _l.pouch[0] + 110, _l.pouch[1] + 180, -11, 12, c, true)
+	_door_text("+ TIMING SHEET", _l.pouch[0] + 110, _l.pouch[1] + 158, -11, 9, c, true)
+	_door_text("+ LOG BOOK", _l.pouch[0] + 110, _l.pouch[1] + 140, -11, 9, c, true)
+	_door_use(_l.pouch[0], _l.pouch[1], -62, 220, 216, 50, "Papers: signal plan, timing sheet, log book", func() -> void: GameState.paper.emit(site), "Read")
+	for i in range(before, _door.get_child_count()):
+		_door.get_child(i).set_meta("inside", true)
+	for i in range(toggles_before, _toggles.size()):
+		_toggles[i][0].set_meta("inside", true)
+
+
+# ---------------------------------------------------------------- every frame
+
+func play(what: String) -> void:
+	_speaker.stream = Sounds.small(what)
+	_speaker.play()
+
+
+func _click() -> void:
+	play("click")
+
+
+func _process(delta: float) -> void:
+	for t: Array in _toggles:
+		if not is_instance_valid(t[0]):
+			continue
+		var to: float = 0.42 if t[1].call() else -0.42
+		t[0].rotation = Vector3(0, lerp_angle(t[0].rotation.y, to, minf(1.0, delta * 22.0)), 0)
+	if _in == null:
+		return
+	_t -= delta
+	panel.tick(delta)
+	if _t <= 0.0:
+		_t = 0.05
+		_refresh()
+
+
+func _refresh(all := false) -> void:
+	var b := site.cab
+	var ctl_on := b.controller_on()
+	var dc := b.dc_v() > 18.0
+	for ch in range(1, 17):
+		for c in 3:
+			_on[(ch - 1) * 3 + c] = 1.0 if ctl_on and dc and b.used[ch] and b.ls[ch].in and site.ctl.out[ch] & (1 << c) else 0.0
+	var live: bool = b.filtered_v() > 80.0
+	var flash := b._flash_t < 0.5
+	_on[LED.flasher] = 1.0 if live and flash and not b.flasher.bad.has("1") else 0.0
+	_on[LED.flasher + 1] = 1.0 if live and not flash and not b.flasher.bad.has("2") else 0.0
+	for i in 4:
+		_on[LED.supply + i] = 1.0 if live and (i == 3 or dc) else (0.25 if live and b.dc_v() > 4.0 else 0.0)
+	for i in mini(16, site.ctl.detectors.size()):
+		_on[LED.det + i] = 1.0 if live and site.ctl.detectors[i].on and not b.cards[i / 2 + 1].bad.has("dead") else 0.0
+	var mon: bool = live and not b.mmu.bad.has("dead")
+	_on[LED.mmu] = 1.0 if mon else 0.0
+	_on[LED.mmu + 1] = 1.0 if mon and b.m_state == Cabinet.M_FAULT else 0.0
+	_on[LED.mmu + 2] = 1.0 if live and b.mmu.bad.has("dead") else 0.0
+	_on[LED.mmu + 3] = 1.0 if mon and ctl_on and int(b.t * 10.0) % 2 == 0 else 0.0
+	_on[LED.mmu + 4] = 1.0 if mon and ctl_on and int(b.t * 10.0) % 2 == 1 else 0.0
+	var v := b.fault_volts if b.m_state == Cabinet.M_FAULT else b.volts
+	for ch in range(1, 17):
+		for c in 3:
+			var x := 1.0 if mon and v[ch * 3 + c] > 60.0 else 0.0
+			if mon and b.m_state == Cabinet.M_FAULT and ch in b.fault_ch and int(Time.get_ticks_msec() / 250) % 2 == 0:
+				x = 0.35 if x == 0.0 else 0.3
+			_on[LED.icons + (ch - 1) * 3 + c] = x
+	_on[LED.ctl] = 1.0 if ctl_on else 0.0
+	for i in 3:
+		_on[LED.ctl + 1 + i] = 1.0 if ctl_on and hash(int(b.t * 8.0) + i * 17) % 3 == 0 else 0.0
+	_on[LED.surge] = 1.0 if live and not b.surge.bad.has("dead") else 0.0
+	_on[LED.surge + 1] = 1.0 if live and b.surge.bad.has("dead") else 0.0
+	_on[LED.contactor] = 1.0 if b.bus_v() > 60.0 else 0.0
+	for i in 6:
+		_on[LED.ftr + i] = 1.0 if b.mode == Cabinet.NORMAL else 0.0
+	_leds.set_shader_parameter("on", _on)
+	_light.visible = b.main_v() > 80.0 and b.breaker.aux
+	_hum.volume_db = -14.0 if live else -60.0
+	for k: String in _parts:
+		if _parts[k][1] != null:
+			_parts[k][0].visible = _parts[k][1].in
+	if _screen:
+		_lcd.albedo_color = Color(0.36, 0.46, 0.05) if ctl_on else Color(0.17, 0.20, 0.10)
+		_lcd.emission = Color(0.42, 0.55, 0.02)
+		_lcd.emission_energy_multiplier = 0.9 if ctl_on else 0.0
+		if ctl_on and not b.unit.bad.has("screen"):
+			var rows := panel.lines()
+			var cur := panel.cursor_at()
+			var blink := int(Time.get_ticks_msec() / 350) % 3 != 0
+			if cur.z > 0 and blink:
+				# The field under the cursor is shown reversed, as a real unit's is.
+				var under := PackedStringArray()
+				for i in FrontPanel.H:
+					under.append(" ".repeat(FrontPanel.W))
+				under[cur.y] = (" ".repeat(cur.x) + "\u2588".repeat(cur.z)).rpad(FrontPanel.W)
+				_cursor.text = "\n".join(under)
+				_cursor.modulate = Color(0.10, 0.15, 0.03, 0.35)
+			else:
+				_cursor.text = ""
+			_screen.text = "\n".join(rows)
+		else:
+			_screen.text = ""
+			_cursor.text = ""
+	if _mm_text:
+		_mm_lcd.albedo_color = Color(0.03, 0.06, 0.16)
+		_mm_lcd.emission = Color(0.03, 0.09, 0.32)
+		_mm_lcd.emission_energy_multiplier = 1.0 if mon else 0.0
+		var rows := PackedStringArray()
+		for s in b.screen():
+			rows.append(s.left(20).rpad(20))
+		_mm_text.text = "\n".join(rows) if mon else ""

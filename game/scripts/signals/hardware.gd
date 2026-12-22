@@ -1,0 +1,333 @@
+class_name Hardware
+extends RefCounted
+## Signal poles, arms, wires and heads as meshes, sized from real parts (docs/research/03). Built
+## with a kit of surfaces like the vehicles, in the pole's own space: y up, metres.
+
+const INCH := 0.0254
+const SECTION := 13.5 * INCH
+const LENS := 0.149
+const RED := Color(1.0, 0.045, 0.02)
+const YELLOW := Color(1.0, 0.50, 0.0)
+const GREEN := Color(0.0, 1.0, 0.42)
+const HAND := Color(1.0, 0.27, 0.03)
+const MAN := Color(0.86, 0.93, 1.0)
+
+static var _mats := {}
+
+
+static func mat(key: String) -> Material:
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.roughness = 0.5
+	match key:
+		"galv":
+			m.albedo_color = Color(0.50, 0.52, 0.53)
+			m.metallic = 0.35
+			m.roughness = 0.58
+			m.roughness_texture = Mats.grain()
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(1.4, 1.4, 1.4)
+		"alu": m.albedo_color = Color(0.62, 0.63, 0.63); m.metallic = 0.55; m.roughness = 0.42
+		"black": m.albedo_color = Color(0.020, 0.020, 0.022); m.roughness = 0.38
+		"green": m.albedo_color = Color(0.025, 0.055, 0.04); m.roughness = 0.45
+		"dull": m.albedo_color = Color(0.012, 0.012, 0.013); m.roughness = 0.95; m.metallic_specular = 0.2; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"yellow": m.albedo_color = Color(0.90, 0.47, 0.02); m.roughness = 0.45
+		"border":
+			m.albedo_color = Color(0.95, 0.72, 0.02)
+			m.roughness = 0.5
+			m.emission_enabled = true
+			m.emission = Color(0.95, 0.72, 0.02)
+			m.emission_energy_multiplier = 0.10
+		"concrete": m.albedo_color = Color(0.36, 0.355, 0.34); m.roughness = 0.95
+		"wood": m.albedo_color = Color(0.155, 0.115, 0.08); m.roughness = 0.95
+		"cable": m.albedo_color = Color(0.018, 0.018, 0.019); m.roughness = 0.75
+		"white": m.albedo_color = Color(0.80, 0.80, 0.78); m.roughness = 0.4
+		"dark": m.albedo_color = Color(0.03, 0.03, 0.033); m.roughness = 0.25
+		"inner": m.albedo_color = Color(0.66, 0.67, 0.67); m.metallic = 0.3; m.roughness = 0.5
+		"bare": m.albedo_color = Color(0.72, 0.73, 0.73); m.metallic = 0.4; m.roughness = 0.38
+		"charcoal": m.albedo_color = Color(0.075, 0.077, 0.085); m.roughness = 0.55
+		"blue": m.albedo_color = Color(0.02, 0.16, 0.55); m.roughness = 0.4
+		"ivory": m.albedo_color = Color(0.82, 0.77, 0.62); m.roughness = 0.6
+		"red": m.albedo_color = Color(0.60, 0.02, 0.02); m.roughness = 0.4
+		"pcb": m.albedo_color = Color(0.02, 0.17, 0.07); m.roughness = 0.4
+		"copper": m.albedo_color = Color(0.72, 0.38, 0.20); m.metallic = 0.7; m.roughness = 0.35
+		"conduit": m.albedo_color = Color(0.45, 0.46, 0.47); m.roughness = 0.6
+		"filter": m.albedo_color = Color(0.60, 0.60, 0.56); m.roughness = 1.0
+		"clear":
+			m.albedo_color = Color(0.85, 0.92, 0.95, 0.22)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.roughness = 0.08
+		"w_red": m.albedo_color = Color(0.62, 0.02, 0.02); m.roughness = 0.5
+		"w_orange": m.albedo_color = Color(0.85, 0.27, 0.01); m.roughness = 0.5
+		"w_green": m.albedo_color = Color(0.01, 0.32, 0.08); m.roughness = 0.5
+		"w_white": m.albedo_color = Color(0.8, 0.8, 0.78); m.roughness = 0.5
+		"w_black": m.albedo_color = Color(0.02, 0.02, 0.02); m.roughness = 0.5
+		"w_grey": m.albedo_color = Color(0.27, 0.28, 0.29); m.roughness = 0.65
+		"globe":
+			return Mats.of("lamp")
+	_mats[key] = m
+	return m
+
+
+static func commit(kit: Dictionary) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	for key: String in kit:
+		var st: SurfaceTool = kit[key]
+		st.generate_normals()
+		st.commit(m)
+		m.surface_set_material(m.get_surface_count() - 1, mat(key))
+	return m
+
+
+# ---------------------------------------------------------------- shapes
+
+## A round tube through points with a radius at each, capped.
+static func tube(kit: Dictionary, key: String, pts: Array, rs: Array, sides := 14) -> void:
+	var rings: Array = []
+	for i in pts.size():
+		var d: Vector3 = ((pts[mini(i + 1, pts.size() - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
+		var side := d.cross(Vector3.UP)
+		if side.length() < 0.05:
+			side = Vector3.RIGHT
+		side = side.normalized()
+		var up := side.cross(d).normalized()
+		var ring: Array[Vector3] = []
+		for k in sides:
+			var a := TAU * k / sides
+			ring.append(pts[i] + (side * cos(a) + up * sin(a)) * float(rs[i]))
+		rings.append(ring)
+	for i in rings.size() - 1:
+		for k in sides:
+			var n := (k + 1) % sides
+			Vehicles.quad(kit, key, rings[i][k], rings[i][n], rings[i + 1][n], rings[i + 1][k], 1)
+	for e: Array in [[0, false], [rings.size() - 1, true]]:
+		var st := Vehicles._st(kit, key)
+		for k in sides:
+			var a: Vector3 = rings[e[0]][k]
+			var b: Vector3 = rings[e[0]][(k + 1) % sides]
+			for v: Vector3 in ([pts[e[0]], a, b] if e[1] else [pts[e[0]], b, a]):
+				st.set_smooth_group(-1)
+				st.set_color(Color.WHITE)
+				st.add_vertex(v)
+
+
+## A box in a frame: centre, half size.
+static func box(kit: Dictionary, key: String, at: Transform3D, half: Vector3) -> void:
+	var c: Array[Vector3] = []
+	for i in 8:
+		c.append(at * Vector3(half.x * (1 if i & 1 else -1), half.y * (1 if i & 2 else -1), half.z * (1 if i & 4 else -1)))
+	for f: Array in [[0, 1, 3, 2], [5, 4, 6, 7], [4, 0, 2, 6], [1, 5, 7, 3], [2, 3, 7, 6], [4, 5, 1, 0]]:
+		Vehicles.quad(kit, key, c[f[0]], c[f[1]], c[f[2]], c[f[3]])
+
+
+# ---------------------------------------------------------------- heads
+
+## The offset of each section's middle from the middle of the face.
+static func layout(type: String) -> Array[Vector2]:
+	var s := SECTION
+	match type:
+		"fya4": return [Vector2(0, 1.5 * s), Vector2(0, 0.5 * s), Vector2(0, -0.5 * s), Vector2(0, -1.5 * s)]
+		"doghouse": return [Vector2(0, s), Vector2(0.5 * s, 0), Vector2(0.5 * s, -s), Vector2(-0.5 * s, 0), Vector2(-0.5 * s, -s)]
+	return [Vector2(0, s), Vector2(0, 0), Vector2(0, -s)]
+
+
+## One signal face in the frame `at`: -Z toward the driver, X to the driver's left.
+## `look`: {body: "black"|"yellow", plate: "border"|"plain"|"none", visor: "tunnel"|"cut"}.
+static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: String, look: Dictionary, first: int, dots: float) -> void:
+	var spots := layout(type)
+	var body: String = look.body
+	var shapes := SignalSite.sections(type)
+	var arrow := 2.0 if type == "fyaR" else 1.0
+	for i in spots.size():
+		# Drivers see the frame's X reversed.
+		var c := at * Transform3D(Basis.IDENTITY, Vector3(-spots[i].x, spots[i].y, 0))
+		var h := SECTION / 2.0 - 0.002
+		box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.075)), Vector3(h, h, 0.075))
+		box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.008)), Vector3(h - 0.007, h - 0.007, 0.010))
+		_ring(kit, c, body)
+		_visor(kit, c, look.visor, body)
+		for s: float in [-1.0, 1.0]:
+			box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(h + 0.006, s * 0.10, 0.0)), Vector3(0.008, 0.018, 0.013))
+		var col: Color = {"R": RED, "Y": YELLOW, "G": GREEN}[shapes[i][0]]
+		_lens(lenses, c, LENS, col, arrow if shapes[i][1] else 0.0, first + i, dots)
+	if look.plate != "none":
+		_plate(kit, at, type, look.plate == "border")
+	# Plugs top and bottom where the mounting goes.
+	tube(kit, body, [at * Vector3(0, spots[0].y + SECTION * 0.5, 0.075), at * Vector3(0, spots[0].y + SECTION * 0.5 + 0.03, 0.075)], [0.04, 0.035], 10)
+
+
+static func _lens(st: SurfaceTool, at: Transform3D, r: float, col: Color, shape: float, n: int, dots: float, square := Vector2.ONE) -> void:
+	var c := Color(shape, n, dots, 0)
+	for q: Array in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
+		st.set_color(col)
+		st.set_custom(0, c)
+		st.set_uv(Vector2(-q[0], q[1]))
+		st.set_normal((at.basis * Vector3(0, 0, -1)).normalized())
+		st.add_vertex(at * Vector3(q[0] * r * square.x, q[1] * r * square.y, -0.0215))
+
+
+static func _ring(kit: Dictionary, at: Transform3D, _body: String) -> void:
+	var n := 24
+	for i in n:
+		var a := TAU * i / n
+		var b := TAU * (i + 1) / n
+		var p := func(t: float, r: float, z: float) -> Vector3: return at * Vector3(cos(t) * r, sin(t) * r, z)
+		Vehicles.quad(kit, "dull", p.call(a, LENS, -0.021), p.call(b, LENS, -0.021), p.call(b, LENS + 0.012, -0.028), p.call(a, LENS + 0.012, -0.028), 1)
+
+
+## A visor of thin sheet: a tunnel open at the bottom, or cut back in a curve.
+static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String) -> void:
+	var n := 22
+	var span := deg_to_rad(300.0 if kind == "tunnel" else 250.0)
+	var tilt := tan(deg_to_rad(7.0))
+	for i in n:
+		var ps: Array[Vector3] = []
+		var qs: Array[Vector3] = []
+		for k: int in [i, i + 1]:
+			var f := float(k) / n
+			var a := PI / 2.0 + span * (f - 0.5)
+			var high := clampf(sin(a) * 0.5 + 0.5, 0.0, 1.0)
+			var l := 0.25 if kind == "tunnel" else 0.07 + 0.17 * smoothstep(0.15, 0.85, high)
+			var r := LENS + 0.011
+			ps.append(at * Vector3(cos(a) * r, sin(a) * r, -0.022))
+			ps.append(at * Vector3(cos(a) * r, sin(a) * r - l * tilt, -0.022 - l))
+			qs.append(at * Vector3(cos(a) * (r + 0.003), sin(a) * (r + 0.003), -0.022))
+			qs.append(at * Vector3(cos(a) * (r + 0.003), sin(a) * (r + 0.003) - l * tilt, -0.022 - l))
+		Vehicles.quad(kit, "dull", ps[0], ps[1], ps[3], ps[2], 1)
+		Vehicles.quad(kit, body, qs[2], qs[3], qs[1], qs[0], 1)
+		Vehicles.quad(kit, body, ps[1], qs[1], qs[3], ps[3])
+
+
+## The backplate: a rectangle (or the stepped outline of a doghouse) with rounded corners.
+static func _plate(kit: Dictionary, at: Transform3D, type: String, border: bool) -> void:
+	var s := SECTION
+	var b := 5.0 * INCH
+	var rects: Array
+	if type == "doghouse":
+		rects = [[-s * 0.5 - b, 0.0, s * 0.5 + b, 1.5 * s + b], [-s - b, -1.5 * s - b, s + b, 0.5 * s + b]]
+	else:
+		var h := (2.0 if type == "fya4" else 1.5) * s
+		rects = [[-s * 0.5 - b, -h - b, s * 0.5 + b, h + b]]
+	for r: Array in rects:
+		var c := at * Transform3D(Basis.IDENTITY, Vector3((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0, 0.022))
+		var hx: float = (r[2] - r[0]) / 2.0
+		var hy: float = (r[3] - r[1]) / 2.0
+		box(kit, "dull", c, Vector3(hx, hy, 0.0016))
+		if border:
+			var t := 1.0 * INCH
+			var z := -0.0026
+			for e: Array in [[0, hy - t, hx, t], [0, -hy + t, hx, t], [hx - t, 0, t, hy - 2 * t], [-hx + t, 0, t, hy - 2 * t]]:
+				if type == "doghouse" and ((r == rects[0] and e[1] < 0.0) or (r == rects[1] and e[1] > 0.0 and e[0] == 0)):
+					continue
+				box(kit, "border", c * Transform3D(Basis.IDENTITY, Vector3(e[0], e[1], z)), Vector3(e[2], e[3], 0.0008))
+	# Louvres: rows of slots, as lighter lips on the back.
+	for side: float in [-1.0, 1.0]:
+		for i in 9:
+			var y := -1.2 * s + i * 0.3 * s
+			box(kit, "dull", at * Transform3D(Basis(Vector3.UP, 0.5 * side), Vector3(side * (s * 0.5 + b * 0.42), y, 0.030)), Vector3(0.030, 0.004, 0.004))
+
+
+## A pedestrian head: the hand and the walking person on one face, with the countdown beside.
+static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body: String, first: int, count: int) -> void:
+	box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.09)), Vector3(0.235, 0.24, 0.09))
+	box(kit, "dull", at * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.004)), Vector3(0.222, 0.227, 0.006))
+	# Seen from the front: symbols on the left, numbers on the right.
+	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0.112, 0, 0.010)), 0.135, HAND, 3.0, first, 1.0, Vector2(0.80, 1.3))
+	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0.112, 0, 0.0095)), 0.135, MAN, 4.0, first + 1, 1.0, Vector2(0.80, 1.3))
+	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(-0.105, 0, 0.010)), 0.13, HAND, 5.0, count, 1.0, Vector2(0.80, 1.25))
+	for e: Array in [[0.0, 0.234, 0.235, 0.005], [0.232, 0.0, 0.005, 0.235], [-0.232, 0.0, 0.005, 0.235]]:
+		box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(e[0], e[1], -0.075)), Vector3(e[2], e[3], 0.075))
+
+
+# ---------------------------------------------------------------- supports
+
+static func pole(kit: Dictionary, key: String, h: float, r0: float, r1: float, plate := true) -> void:
+	tube(kit, key, [Vector3(0, 0.05, 0), Vector3(0, h * 0.5, 0), Vector3(0, h, 0), Vector3(0, h + 0.04, 0)], [r0, (r0 + r1) / 2.0, r1, r1 * 0.6], 18)
+	if plate:
+		tube(kit, "concrete", [Vector3(0, -0.5, 0), Vector3(0, 0.035, 0)], [0.47, 0.47], 20)
+		box(kit, key, Transform3D(Basis.IDENTITY, Vector3(0, 0.075, 0)), Vector3(r0 + 0.12, 0.022, r0 + 0.12))
+		for s: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var p := Vector3(s.x * (r0 + 0.07), 0.0, s.y * (r0 + 0.07))
+			tube(kit, "galv", [p, p + Vector3(0, 0.17, 0)], [0.018, 0.018], 6)
+			tube(kit, "galv", [p + Vector3(0, 0.097, 0), p + Vector3(0, 0.13, 0)], [0.032, 0.032], 6)
+		# The handhole cover.
+		box(kit, key, Transform3D(Basis.IDENTITY, Vector3(0, 0.62, -r0 * 0.985)), Vector3(0.055, 0.085, 0.012))
+
+
+## A cast pedestal with a pipe standing in it.
+static func pedestal(kit: Dictionary, key: String, h: float) -> void:
+	box(kit, "concrete", Transform3D(Basis.IDENTITY, Vector3(0, -0.10, 0)), Vector3(0.26, 0.11, 0.26))
+	var st := {}
+	Vehicles.block(st, key, Vector3(-0.185, 0.01, -0.185), Vector3(0.185, 0.36, 0.185), 0.10, 0.10, 0.10)
+	Vehicles._move(kit, st, Vector3.ZERO)
+	box(kit, key, Transform3D(Basis.IDENTITY.rotated(Vector3.RIGHT, 0.0), Vector3(0, 0.15, -0.148)), Vector3(0.085, 0.09, 0.02))
+	tube(kit, key, [Vector3(0, 0.3, 0), Vector3(0, h, 0), Vector3(0, h + 0.03, 0)], [0.057, 0.057, 0.03], 14)
+
+
+## A straight arm with its clamp. Returns nothing: points on it come from `arm_y`.
+static func arm(kit: Dictionary, key: String, dir: Vector3, length: float, y: float, pole_r: float, clamp_box: bool) -> void:
+	var a := Vector3(0, y, 0) + dir * (pole_r * 0.7)
+	var b := dir * length + Vector3(0, y, 0)
+	var r0 := clampf(0.055 + length * 0.0062, 0.08, 0.15)
+	tube(kit, key, [a, (a + b) / 2.0, b, b + dir * 0.02], [r0, (r0 + 0.055) / 2.0, 0.055, 0.03], 16)
+	var frame := Transform3D(Basis.looking_at(dir, Vector3.UP), Vector3(0, y, 0))
+	if clamp_box:
+		for z: float in [-pole_r - 0.035, pole_r + 0.035]:
+			box(kit, key, frame * Transform3D(Basis.IDENTITY, Vector3(0, 0, z)), Vector3(0.20, 0.25, 0.016))
+		for s: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var p := frame * Vector3(s.x * 0.165, s.y * 0.20, -pole_r - 0.09)
+			var q := frame * Vector3(s.x * 0.165, s.y * 0.20, pole_r + 0.09)
+			tube(kit, "galv", [p, q], [0.013, 0.013], 6)
+		for s: float in [-1.0, 1.0]:
+			box(kit, key, frame * Transform3D(Basis.IDENTITY, Vector3(s * 0.12, 0, 0)), Vector3(0.012, 0.22, pole_r + 0.03))
+	else:
+		box(kit, key, frame * Transform3D(Basis.IDENTITY, Vector3(0, 0, -pole_r - 0.05)), Vector3(0.21, 0.21, 0.02))
+		box(kit, key, frame * Transform3D(Basis.IDENTITY, Vector3(0, 0, -pole_r * 0.55)), Vector3(0.15, 0.17, pole_r * 0.55))
+		for s: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			tube(kit, "galv", [frame * Vector3(s.x * 0.16, s.y * 0.16, -pole_r - 0.01), frame * Vector3(s.x * 0.16, s.y * 0.16, -pole_r - 0.10)], [0.02, 0.02], 6)
+
+
+## The curved arm of a town-centre signal: up at forty-odd degrees, then nearly level at `y`.
+static func swept_arm(kit: Dictionary, key: String, dir: Vector3, length: float, y: float, pole_r: float) -> void:
+	var pts: Array = []
+	var rs: Array = []
+	for i in 15:
+		var f := i / 14.0
+		pts.append(dir * lerpf(pole_r * 0.8, length, f) + Vector3(0, swept_y(f * length, length, y), 0))
+		rs.append(lerpf(0.09, 0.05, f))
+	tube(kit, key, pts, rs, 14)
+	var foot := swept_y(0.0, length, y)
+	var frame := Transform3D(Basis.looking_at(dir, Vector3.UP), Vector3(0, foot, 0))
+	box(kit, key, frame * Transform3D(Basis.IDENTITY, Vector3(0, 0.02, -pole_r)), Vector3(0.15, 0.19, 0.02))
+	tube(kit, key, [Vector3(0, foot - 0.22, 0), Vector3(0, foot + 0.26, 0)], [pole_r + 0.03, pole_r + 0.03], 16)
+
+
+static func swept_y(u: float, length: float, y: float) -> float:
+	var f := clampf(u / minf(length, 3.2), 0.0, 1.0)
+	return y - 1.35 * (1.0 - f) * (1.0 - f) - 0.10 * (1.0 - u / length)
+
+
+static func ornamental_base(kit: Dictionary, key: String) -> void:
+	tube(kit, "concrete", [Vector3(0, -0.4, 0), Vector3(0, 0.02, 0)], [0.42, 0.42], 20)
+	tube(kit, key, [Vector3(0, 0.0, 0), Vector3(0, 0.10, 0), Vector3(0, 0.13, 0), Vector3(0, 0.55, 0), Vector3(0, 0.62, 0), Vector3(0, 0.70, 0), Vector3(0, 0.98, 0), Vector3(0, 1.05, 0)], [0.36, 0.36, 0.31, 0.24, 0.27, 0.22, 0.155, 0.17], 16)
+
+
+static func camera(kit: Dictionary, at: Transform3D, key: String) -> void:
+	tube(kit, key, [at.origin, at.origin + Vector3(0, 1.35, 0)], [0.024, 0.024], 8)
+	var c := at * Transform3D(Basis(Vector3.RIGHT, -0.10), Vector3(0, 1.45, 0))
+	tube(kit, "white", [c * Vector3(0, 0, 0.18), c * Vector3(0, 0, -0.20)], [0.055, 0.055], 12)
+	box(kit, "white", c * Transform3D(Basis.IDENTITY, Vector3(0, 0.062, -0.05)), Vector3(0.066, 0.004, 0.21))
+	tube(kit, "dark", [c * Vector3(0, 0, -0.199), c * Vector3(0, 0, -0.203)], [0.043, 0.043], 12)
+
+
+static func evp(kit: Dictionary, at: Transform3D) -> void:
+	tube(kit, "dark", [at.origin, at.origin + Vector3(0, 0.10, 0)], [0.018, 0.018], 6)
+	var c := at * Transform3D(Basis.IDENTITY, Vector3(0, 0.14, 0))
+	tube(kit, "dark", [c * Vector3(0, 0, 0.06), c * Vector3(0, 0, -0.09)], [0.045, 0.04], 10)
+
+
+## A push button: housing, big round button and the sign over it.
+static func button(kit: Dictionary, at: Transform3D) -> void:
+	box(kit, "yellow", at * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.03)), Vector3(0.062, 0.115, 0.03))
+	tube(kit, "alu", [at * Vector3(0, -0.02, -0.055), at * Vector3(0, -0.02, -0.075)], [0.028, 0.026], 14)

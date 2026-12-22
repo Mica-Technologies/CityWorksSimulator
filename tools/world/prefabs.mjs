@@ -1,0 +1,259 @@
+// Things that stand in the world many times over: houses, trees, poles, lamps and street furniture.
+// Each is modelled about its foot with its front to -Z. A colour of null takes the instance's own.
+import { Kit } from './mesh.mjs';
+import { rng } from './util.mjs';
+
+const OWN = null;
+const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
+const WOOD = [0.235, 0.185, 0.14], GALV = [0.56, 0.58, 0.59], BLACK = [0.022, 0.022, 0.024];
+
+class P extends Kit {
+	b(x0, y0, z0, x1, y1, z1, c, rough = 0.8, skip = 'u') { this.box([x0, y0, z0], [x1, y1, z1], c || [1, 1, 1], c ? rough : 2 + rough, skip); }
+	/** A wall face with lap siding lines comes from the shader; here just its window. */
+	window(x, y, z, w, h, side = 'f', shutters = null) {
+		const t = 0.05;
+		const put = (a, b, c, d, e, f, col, r) => {
+			if (side === 'f') this.b(x + a, y + b, z - f, x + d, y + e, z - c, col, r);
+			else if (side === 'b') this.b(x - d, y + b, z + c, x - a, y + e, z + f, col, r);
+			else if (side === 'l') this.b(z - f, y + b, x + a, z - c, y + e, x + d, col, r);
+			else this.b(z + c, y + b, x + a, z + f, y + e, x + d, col, r);
+		};
+		put(-w / 2 - 0.1, -0.1, 0, w / 2 + 0.1, h + 0.12, t, WHITE, 0.6);
+		put(-w / 2, 0, t, w / 2, h, t + 0.012, GLASS, 0.06);
+		put(-w / 2, h / 2 - 0.025, t, w / 2, h / 2 + 0.025, t + 0.03, WHITE, 0.6);
+		if (shutters) for (const s of [-1, 1]) put(s * (w / 2 + 0.29) - 0.17, -0.06, 0, s * (w / 2 + 0.29) + 0.17, h + 0.06, 0.04, shutters, 0.7);
+	}
+	gable(x0, x1, y, z0, z1, rise, over = 0.35, roof = ROOF, wall = OWN) {
+		// Ridge along x; gable ends at x0 and x1.
+		const s = this.get('flat'), zm = (z0 + z1) / 2, k = rise / ((z1 - z0) / 2);
+		const uv = (c) => [[c[0], c[1]], [c[0], c[1]], [c[0], c[1]], [c[0], c[1]]];
+		const X0 = x0 - over, X1 = x1 + over, e0 = z0 - over, e1 = z1 + over, ye = y - over * k, th = 0.16;
+		const top = y + rise + th, l = Math.hypot(1, k);
+		s.quad([X0, top, zm], [X1, top, zm], [X1, ye + th, e0], [X0, ye + th, e0], uv(roof), [roof[2], 0.95], [0, 1 / l, -k / l]);
+		s.quad([X1, top, zm], [X0, top, zm], [X0, ye + th, e1], [X1, ye + th, e1], uv(roof), [roof[2], 0.95], [0, 1 / l, k / l]);
+		s.quad([X0, ye + th, e0], [X1, ye + th, e0], [X1, ye, e0], [X0, ye, e0], uv(WHITE), [WHITE[2], 0.6], [0, 0, -1]);
+		s.quad([X1, ye + th, e1], [X0, ye + th, e1], [X0, ye, e1], [X1, ye, e1], uv(WHITE), [WHITE[2], 0.6], [0, 0, 1]);
+		s.quad([X0, ye, e0], [X1, ye, e0], [X1, y + rise, zm], [X0, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
+		s.quad([X1, ye, e1], [X0, ye, e1], [X0, y + rise, zm], [X1, y + rise, zm], uv(WHITE), [WHITE[2], 0.7], [0, -1, 0]);
+		const w = wall || [1, 1, 1], wr = wall ? 0.85 : 2.85;
+		for (const [x, n] of [[x0, -1], [x1, 1]]) {
+			const a = s.vert([x, y, z0], [n, 0, 0], [w[0], w[1]], [w[2], wr]), b = s.vert([x, y, z1], [n, 0, 0], [w[0], w[1]], [w[2], wr]), c = s.vert([x, y + rise, zm], [n, 0, 0], [w[0], w[1]], [w[2], wr]);
+			if (n < 0) s.tri(a, c, b); else s.tri(b, c, a);
+			// Barge boards along the rake.
+			const xx = n < 0 ? X0 : X1;
+			for (const [za, zb] of [[e0, zm], [zm, e1]]) {
+				const ya = za === zm ? y + rise : ye, yb = zb === zm ? y + rise : ye;
+				const q = [[xx, ya + th, za], [xx, yb + th, zb], [xx, yb, zb], [xx, ya, za]];
+				if (n > 0) q.reverse();
+				s.quad(q[0], q[1], q[2], q[3], uv(WHITE), [WHITE[2], 0.6], [n, 0, 0]);
+			}
+		}
+	}
+	door(x, y, z, c, w = 0.95) {
+		this.b(x - w / 2 - 0.12, y, z - 0.05, x + w / 2 + 0.12, y + 2.2, z, WHITE, 0.6);
+		this.b(x - w / 2, y, z - 0.09, x + w / 2, y + 2.08, z - 0.05, c, 0.5);
+	}
+}
+
+const DOORS = [[0.32, 0.05, 0.05], [0.05, 0.11, 0.2], [0.06, 0.16, 0.1], [0.05, 0.05, 0.05], [0.4, 0.3, 0.12]];
+
+/** A Cape: one and a half storeys under a steep roof, with a chimney. */
+function cape(kit, k) {
+	const w = 5.4, d = 4.1, y = 0.5, h = 2.75, sh = k ? [0.05, 0.1, 0.16] : [0.06, 0.06, 0.06];
+	kit.b(-w, -1.6, -d, w, y, d, CONC, 0.95);
+	kit.b(-w, y, -d, w, y + h, d, OWN, 0.85, 'ut');
+	kit.gable(-w, w, y + h, -d, d, 3.5);
+	for (const x of [-3.6, -1.75, 1.75, 3.6]) kit.window(x, y + 0.85, -d, 0.9, 1.35, 'f', sh);
+	kit.door(0, y, -d, DOORS[k * 2]);
+	kit.b(-1, -0.6, -d - 1.3, 1, y - 0.12, -d, CONC, 0.95);
+	for (const s of ['l', 'r']) { for (const z of [-2, 1.6]) kit.window(z, y + 0.85, s === 'l' ? -w : w, 0.9, 1.35, s); kit.window(0, y + h + 0.7, s === 'l' ? -w : w, 0.85, 1.2, s); }
+	for (const x of [-3.2, 0, 3.2]) kit.window(x, y + 0.9, d, 1.0, 1.2, 'b');
+	kit.b(-0.5, y + h + 2, 0.2, 0.4, y + h + 4.5, 0.95, [0.33, 0.13, 0.09], 0.95);
+	if (k) { kit.b(w, -1.6, -d + 1.2, w + 4.3, y + 2.4, d - 0.6, OWN, 0.85, 'ut'); kit.gable(w, w + 4.3, y + 2.4, -d + 1.2, d - 0.6, 1.9); kit.b(w + 0.7, -0.4, -d + 1.14, w + 3.6, y + 1.8, -d + 1.2, WHITE, 0.5); }
+}
+/** A colonial: two full storeys, five windows across. */
+function colonial(kit, k) {
+	const w = 5.8, d = 4.2, y = 0.5, h = 5.3;
+	const sh = [[0.06, 0.09, 0.07], [0.05, 0.05, 0.06], null][k];
+	kit.b(-w, -1.6, -d, w, y, d, CONC, 0.95);
+	kit.b(-w, y, -d, w, y + h, d, OWN, 0.85, 'ut');
+	kit.gable(-w, w, y + h, -d, d, 2.5);
+	for (const x of [-4.4, -2.3, 2.3, 4.4]) { kit.window(x, y + 0.85, -d, 0.92, 1.45, 'f', sh); kit.window(x, y + 3.6, -d, 0.92, 1.35, 'f', sh); kit.window(x, y + 0.85, d, 0.92, 1.4, 'b'); kit.window(x, y + 3.6, d, 0.92, 1.3, 'b'); }
+	kit.window(0, y + 3.6, -d, 0.92, 1.35, 'f', sh);
+	kit.door(0, y, -d, DOORS[k + 1], 1.0);
+	kit.b(-1.15, -0.6, -d - 1.4, 1.15, y - 0.1, -d, CONC, 0.95);
+	kit.b(-1.2, y + 2.4, -d - 1.1, 1.2, y + 2.6, -d, WHITE, 0.6);
+	for (const x of [-1.05, 1.05]) kit.b(x - 0.09, y - 0.1, -d - 1.05, x + 0.09, y + 2.4, -d - 0.87, WHITE, 0.6);
+	for (const s of ['l', 'r']) for (const z of [-2.2, 1.8]) { kit.window(z, y + 0.85, s === 'l' ? -w : w, 0.9, 1.4, s); kit.window(z, y + 3.6, s === 'l' ? -w : w, 0.9, 1.3, s); }
+	kit.b(w - 0.2, -0.5, 0.2, w + 0.55, y + h + 3.3, 1.3, [0.33, 0.13, 0.09], 0.95);
+	if (k !== 1) {
+		kit.b(-w - 6.2, -1.6, -d + 0.7, -w, y + 2.5, d - 0.4, OWN, 0.85, 'ut');
+		kit.gable(-w - 6.2, -w, y + 2.5, -d + 0.7, d - 0.4, 1.7);
+		for (const x of [-w - 4.6, -w - 1.6]) kit.b(x - 1.2, -0.3, -d + 0.62, x + 1.2, y + 1.75, -d + 0.7, WHITE, 0.5);
+	}
+}
+/** A ranch: long, low, with a picture window and a garage. */
+function ranch(kit, k) {
+	const w = 7.6, d = 3.9, y = 0.45, h = 2.55;
+	kit.b(-w, -1.6, -d, w, y, d, CONC, 0.95);
+	kit.b(-w, y, -d, w, y + h, d, OWN, 0.85, 'ut');
+	kit.gable(-w, w, y + h, -d, d, 1.35, 0.55);
+	kit.window(-1.4, y + 0.6, -d, 2.3, 1.45);
+	for (const x of [-6, -4]) kit.window(x, y + 1.0, -d, 1.1, 1.0, 'f', k ? [0.2, 0.06, 0.05] : null);
+	kit.door(1.1, y, -d, DOORS[k + 2]);
+	kit.b(3.4, -0.3, -d - 0.05, 6.9, y + 1.75, -d, WHITE, 0.5);
+	kit.b(0.2, -0.5, -d - 1.2, 2, y - 0.1, -d, CONC, 0.95);
+	kit.b(1.9, y + 1.5, -0.6, 2.9, y + h + 1.9, 0.3, [0.36, 0.17, 0.12], 0.95);
+	for (const x of [-5.5, -2.5, 1, 4.5]) kit.window(x, y + 0.9, d, 1.2, 1.1, 'b');
+}
+/** A triple-decker: three flats, three porches across the front. */
+function triple(kit, k) {
+	const w = 4.3, d = 7.5, y = 0.75, f = 2.95, h = f * 3;
+	kit.b(-w, -1.6, -d, w, y, d, [0.3, 0.29, 0.28], 0.95);
+	kit.b(-w, y, -d, w, y + h, d, OWN, 0.85, 'ut');
+	kit.b(-w - 0.3, y + h, -d - 0.35, w + 0.3, y + h + 0.45, d + 0.2, WHITE, 0.6, '');
+	kit.b(-w, y + h + 0.45, -d, w, y + h + 0.5, d, ROOF, 0.95);
+	for (let i = 0; i < 3; i++) {
+		const Y = y + i * f;
+		kit.b(-w + 0.1, Y - 0.22, -d - 2, w - 0.1, Y, -d, WHITE, 0.7, '');
+		for (const x of [-w + 0.25, 0.2, w - 0.25]) kit.b(x - 0.08, Y, -d - 1.92, x + 0.08, Y + f - 0.22, -d - 1.76, WHITE, 0.6);
+		kit.b(-w + 0.2, Y + 0.85, -d - 1.9, w - 0.2, Y + 0.95, -d - 1.8, WHITE, 0.6, '');
+		for (let x = -w + 0.45; x < w - 0.3; x += 0.32) kit.b(x, Y, -d - 1.87, x + 0.045, Y + 0.86, -d - 1.83, WHITE, 0.6);
+		kit.door(-1.9, Y, -d, DOORS[(k + i) % 5]);
+		kit.window(1.4, Y + 0.7, -d, 1.6, 1.5);
+		for (const s of ['l', 'r']) for (const z of [-5.2, -1.8, 1.6, 5]) kit.window(z, Y + 0.8, s === 'l' ? -w : w, 0.85, 1.45, s);
+		for (const x of [-2.4, 2.4]) kit.window(x, Y + 0.8, d, 0.9, 1.4, 'b');
+	}
+	kit.b(-w + 0.1, y + h - 0.2, -d - 2, w - 0.1, y + h, -d, WHITE, 0.7, '');
+	kit.b(-2.6, -0.5, -d - 3, -1.2, y - 0.3, -d - 2, WOOD, 0.9);
+}
+
+const LEAF = { maple: [0.13, 0.235, 0.055], oak: [0.115, 0.195, 0.05], birch: [0.2, 0.29, 0.085], bush: [0.075, 0.15, 0.045] };
+/** A broadleaf tree: a forked trunk under a cloud of leaf cards whose light falls as on a ball. */
+function tree(kit, kind, seed) {
+	const r = rng(seed), bark = kind === 'birch' ? [0.62, 0.6, 0.56] : [0.16, 0.125, 0.095];
+	const H = { maple: 10.5, oak: 13, birch: 9.5 }[kind], R = { maple: 3.6, oak: 5, birch: 2.5 }[kind], t = { maple: 0.2, oak: 0.3, birch: 0.12 }[kind];
+	const fork = H * 0.3;
+	kit.tube([[0, -0.4, 0], [0.05, fork * 0.5, 0], [0, fork, 0.05]], [t * 1.35, t, t * 0.85], bark, 0.95, 7, false);
+	for (let i = 0; i < 5; i++) {
+		const a = (i / 5) * Math.PI * 2 + r(), l = R * r.range(0.45, 0.7);
+		kit.tube([[0, fork - 0.1, 0.05], [Math.cos(a) * l * 0.45, fork + H * 0.18, Math.sin(a) * l * 0.45], [Math.cos(a) * l, H * r.range(0.62, 0.8), Math.sin(a) * l]], [t * 0.62, t * 0.36, 0.03], bark, 0.95, 5, false);
+	}
+	leaves(kit, r, [0, H * 0.66, 0], [R, H * 0.37, R], kind === 'oak' ? 62 : 48, R * 0.52, LEAF[kind]);
+}
+function leaves(kit, r, c, e, n, size, col) {
+	const s = kit.get('leaf');
+	for (let i = 0; i < n; i++) {
+		// Even points on a ball, pulled in at random so the crown has depth and gaps.
+		const y = 1 - (2 * (i + 0.5)) / n, q = Math.sqrt(1 - y * y), a = i * 2.39996 + r() * 0.5, k = r.range(0.62, 1);
+		const o = [Math.cos(a) * q, y, Math.sin(a) * q];
+		const p = [0, 1, 2].map((j) => c[j] + o[j] * e[j] * k * (j === 1 && y < 0 ? 0.72 : 1));
+		const sz = size * r.range(0.8, 1.25), t = r() * Math.PI, tilt = r.range(-0.5, 0.5);
+		const u = [Math.cos(t), tilt * 0.4, Math.sin(t)], v = [-Math.sin(t) * tilt, 1, Math.cos(t) * tilt];
+		const shade = 0.72 + 0.28 * k + r.range(-0.07, 0.07);
+		const at = (x, z) => [0, 1, 2].map((j) => p[j] + u[j] * x * sz + v[j] * z * sz);
+		const nl = (x, z) => { const w = at(x, z), d = [0, 1, 2].map((j) => (w[j] - c[j]) / e[j]), l = Math.hypot(...d) || 1; return d.map((g) => g / l); };
+		const ks = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, z]) => s.vert(at(x, z), nl(x, z), [(x + 1) / 2, (1 - z) / 2], [shade, col[0] * 3]));
+		s.tri(ks[0], ks[1], ks[2]);
+		s.tri(ks[0], ks[2], ks[3]);
+	}
+}
+function pine(kit, seed) {
+	const r = rng(seed), H = 13.5;
+	kit.tube([[0, -0.4, 0], [0, H * 0.96, 0]], [0.24, 0.03], [0.17, 0.12, 0.09], 0.95, 7, false);
+	const s = kit.get('leaf');
+	for (let y = 2; y < H - 0.3; y += 0.72) {
+		const R = 3.1 * Math.pow(1 - (y - 1.4) / H, 0.85) + 0.15, n = 5;
+		for (let i = 0; i < n; i++) {
+			const a = (i / n) * Math.PI * 2 + y * 2.1 + r() * 0.5, d = [Math.cos(a), Math.sin(a)], w = R * 0.62, sh = r.range(0.75, 1.0);
+			const q = [[0.08 * d[0] - d[1] * 0.2, y + 0.25, 0.08 * d[1] + d[0] * 0.2], [R * d[0] - d[1] * w, y - R * 0.32, R * d[1] + d[0] * w], [R * d[0] + d[1] * w, y - R * 0.32, R * d[1] - d[0] * w], [0.08 * d[0] + d[1] * 0.2, y + 0.25, 0.08 * d[1] - d[0] * 0.2]];
+			const uv = [[0.35, 0.05], [0, 1], [1, 1], [0.65, 0.05]];
+			const ks = q.map((p, k) => s.vert(p, [d[0] * 0.55, 0.83, d[1] * 0.55], uv[k], [sh, -0.13]));
+			s.tri(ks[0], ks[1], ks[2]);
+			s.tri(ks[0], ks[2], ks[3]);
+		}
+	}
+}
+
+function utilityPole(kit, light) {
+	kit.tube([[0, -1, 0], [0, 11.6, 0]], [0.165, 0.11], WOOD, 0.95, 8);
+	kit.b(-1.2, 10.75, -0.13, 1.2, 10.87, -0.02, WOOD, 0.95, '');
+	for (const x of [-1.1, -0.45, 1.1]) kit.tube([[x, 10.87, -0.075], [x, 11.02, -0.075]], [0.03, 0.045], [0.34, 0.36, 0.37], 0.3, 6);
+	kit.tube([[0.32, 8.5, 0], [0.32, 9.35, 0]], 0.2, [0.45, 0.47, 0.48], 0.5, 10);
+	kit.b(-0.05, 7.05, -0.22, 0.05, 7.2, -0.14, [0.1, 0.1, 0.1], 0.6, '');
+	if (light) cobra(kit, 8.2, 2.4, [0, 0]);
+}
+function cobra(kit, y, reach) {
+	kit.tube([[0, y, -0.1], [0, y + 0.45, -reach * 0.4], [0, y + 0.62, -reach * 0.8], [0, y + 0.62, -reach]], [0.035, 0.032, 0.03, 0.03], GALV, 0.45, 6);
+	kit.b(-0.13, y + 0.56, -reach - 0.62, 0.13, y + 0.7, -reach + 0.05, [0.5, 0.52, 0.53], 0.4, '');
+	lamp(kit, [-0.1, y + 0.545, -reach - 0.58], [0.1, y + 0.56, -reach - 0.12]);
+}
+/** A lit face: the "lamp" material glows after dark. */
+function lamp(kit, lo, hi) {
+	const k = new P();
+	k.box(lo, hi, [1, 0.86, 0.66], 0.4);
+	const s = kit.get('lamp'), f = k.s.flat, base = s.count;
+	s.v.push(...f.v);
+	for (const i of f.i) s.i.push(i + base);
+}
+
+const G = {
+	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
+	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
+	house_ranch_a: (k) => ranch(k, 0), house_ranch_b: (k) => ranch(k, 1),
+	house_triple_a: (k) => triple(k, 0), house_triple_b: (k) => triple(k, 2),
+	tree_maple_a: (k) => tree(k, 'maple', 3), tree_maple_b: (k) => tree(k, 'maple', 8), tree_oak: (k) => tree(k, 'oak', 5), tree_birch: (k) => tree(k, 'birch', 9), tree_pine: (k) => pine(k, 4),
+	bush: (k) => leaves(k, rng(12), [0, 0.55, 0], [0.75, 0.62, 0.75], 14, 0.55, LEAF.bush),
+	pole_utility: (k) => utilityPole(k, false), pole_utility_light: (k) => utilityPole(k, true),
+	light_cobra: (k) => {
+		k.tube([[0, 0, 0], [0, 0.5, 0]], 0.17, CONC, 0.9, 10);
+		k.tube([[0, 0.3, 0], [0, 9.1, 0]], [0.1, 0.055], GALV, 0.4, 8);
+		cobra(k, 8.7, 2.5);
+	},
+	light_acorn: (k) => {
+		k.tube([[0, 0, 0], [0, 0.32, 0], [0, 0.45, 0], [0, 0.8, 0], [0, 0.95, 0], [0, 3.3, 0], [0, 3.42, 0], [0, 3.5, 0]], [0.23, 0.22, 0.15, 0.13, 0.085, 0.055, 0.12, 0.12], BLACK, 0.45, 10);
+		const s = new P();
+		s.tube([[0, 3.5, 0], [0, 3.68, 0], [0, 3.95, 0], [0, 4.14, 0]], [0.12, 0.21, 0.19, 0.07], [1, 0.86, 0.66], 0.4, 10);
+		const t = k.get('lamp');
+		t.v.push(...s.s.flat.v); t.i.push(...s.s.flat.i);
+		k.tube([[0, 4.14, 0], [0, 4.2, 0], [0, 4.34, 0]], [0.09, 0.05, 0.012], BLACK, 0.45, 8);
+	},
+	hydrant: (k) => {
+		const c = [0.62, 0.05, 0.035];
+		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 10);
+		k.tube([[-0.2, 0.44, 0], [0.2, 0.44, 0]], 0.055, [0.75, 0.74, 0.7], 0.5, 8);
+		k.tube([[0, 0.4, 0], [0, 0.4, -0.2]], 0.075, [0.75, 0.74, 0.7], 0.5, 8);
+	},
+	sign_stop: (k) => {
+		k.b(-0.03, -0.3, 0, 0.03, 2.95, 0.03, GALV, 0.5);
+		const s = k.get('sign'), n = 8, R = 0.41;
+		const m = s.vert([0, 2.5, -0.012], [0, 0, -1], [0.5, 0.5], [0, 0]);
+		const ring = Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return s.vert([x * R, 2.5 + y * R, -0.012], [0, 0, -1], [0.5 - x * 0.5, 0.5 - y * 0.5], [0, 0]); });
+		for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
+		k.tube([[0, 2.5, -0.008], [0, 2.5, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
+	},
+	sign_post: (k) => k.b(-0.03, -0.3, -0.015, 0.03, 3.0, 0.015, GALV, 0.5),
+	basin: (k) => { k.b(-0.55, -0.05, -0.32, 0.55, 0.018, 0.32, [0.1, 0.095, 0.09], 0.7); for (let i = 0; i < 9; i++) k.b(-0.47 + i * 0.105, 0, -0.26, -0.41 + i * 0.105, 0.026, 0.26, [0.17, 0.16, 0.15], 0.5); },
+	manhole: (k) => { k.tube([[0, -0.05, 0], [0, 0.014, 0]], 0.47, [0.16, 0.155, 0.15], 0.75, 20); k.tube([[0, 0.0, 0], [0, 0.02, 0]], 0.33, [0.105, 0.1, 0.095], 0.45, 20); },
+	mailbox: (k) => { k.b(-0.05, -0.2, -0.05, 0.05, 1.0, 0.05, WOOD, 0.9); k.b(-0.09, 1.0, -0.3, 0.09, 1.22, 0.24, [0.07, 0.07, 0.075], 0.4, ''); k.b(0.09, 1.1, 0.0, 0.1, 1.3, 0.05, [0.6, 0.05, 0.04], 0.5, ''); },
+	bench: (k) => { for (const x of [-0.7, 0.7]) k.b(x - 0.03, 0, -0.25, x + 0.03, 0.42, 0.25, BLACK, 0.5); for (const z of [-0.2, -0.06, 0.08]) k.b(-0.9, 0.42, z - 0.05, 0.9, 0.46, z + 0.05, [0.3, 0.19, 0.1], 0.8, ''); for (const y of [0.6, 0.76]) k.b(-0.9, y, 0.2, 0.9, y + 0.11, 0.24, [0.3, 0.19, 0.1], 0.8, ''); },
+	bin: (k) => k.tube([[0, 0, 0], [0, 0.9, 0], [0, 0.92, 0], [0, 1.02, 0]], [0.25, 0.29, 0.31, 0.16], [0.04, 0.09, 0.07], 0.5, 12),
+	/** The wood strain pole's cousin: a bus stop with its shelter. */
+	shelter: (k) => {
+		for (const x of [-1.8, 1.8]) for (const z of [-0.6, 0.6]) k.b(x - 0.04, 0, z - 0.04, x + 0.04, 2.45, z + 0.04, BLACK, 0.5);
+		k.b(-2, 2.45, -0.85, 2, 2.55, 0.75, [0.08, 0.08, 0.085], 0.4, '');
+		k.b(-1.4, 0.44, 0.25, 1.4, 0.5, 0.58, [0.35, 0.36, 0.37], 0.4, '');
+		k.b(-1.76, 0.25, 0.59, 1.76, 2.3, 0.61, [0.2, 0.25, 0.27], 0.08, '');
+	},
+};
+
+export function prefabs() {
+	const out = {};
+	for (const [name, f] of Object.entries(G)) { const k = new P(); f(k); out[name] = k.s; }
+	return out;
+}
+/** Footprints of the houses, for placing them: half width and half depth in metres, and centre shift. */
+export const HOUSES = {
+	house_cape_a: [6.2, 5.6, 0], house_cape_b: [8.2, 5.6, 2], house_colonial_a: [9.6, 5.8, -3.1], house_colonial_b: [6.6, 5.8, 0], house_colonial_c: [9.6, 5.8, -3.1],
+	house_ranch_a: [8.4, 5.2, 0], house_ranch_b: [8.4, 5.2, 0], house_triple_a: [4.8, 9.6, 0], house_triple_b: [4.8, 9.6, 0],
+};

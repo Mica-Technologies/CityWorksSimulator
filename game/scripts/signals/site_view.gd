@@ -1,0 +1,541 @@
+class_name SiteView
+extends Node3D
+## One intersection's hardware in the scene. Each pole is its own node, so it can be knocked down.
+## Lamps are drawn by one material for the site, which takes what is lit as a list.
+
+const MAX := 160
+
+var site: SignalSite
+var poles: Array[Node3D] = []
+var head_at: Array[Vector3] = []        # the middle of each head, for reaching it
+var button_at: Array[Vector3] = []
+var _mat := ShaderMaterial.new()
+var _lit := PackedFloat32Array()
+var _digits := PackedFloat32Array()
+var _count_of := []                     # [lamp slot, phase]
+var _key := "galv"
+var _look := {}
+var _rng := RandomNumberGenerator.new()
+var _t := 0.0
+var _sway: Array = []
+
+
+func _init(s: SignalSite) -> void:
+	site = s
+	_rng.seed = s.id * 31 + 5
+	_mat.shader = load("res://shaders/lens.gdshader")
+	_lit.resize(MAX)
+	_digits.resize(MAX)
+	_digits.fill(-1.0)
+	build()
+
+
+func build() -> void:
+	for c in get_children():
+		c.queue_free()
+	poles.clear()
+	head_at.clear()
+	button_at.clear()
+	_count_of.clear()
+	_sway.clear()
+	head_at.resize(site.d.heads.size())
+	button_at.resize(site.d.peds.size())
+	var d := site.d
+	var old: bool = d.era < 0.3
+	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv"}[d.style]
+	_look = {
+		"body": "black" if d.style in ["black", "ornamental"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
+		"plate": "none" if d.style == "post" else ("plain" if old else "border"),
+		"visor": "cut" if old or d.style == "post" else "tunnel"}
+	var dots := 1.0 if d.era < 0.5 else 0.4
+	for pi in d.poles.size():
+		_pole(pi, dots)
+	if d.style == "span":
+		_spans(dots)
+	update()
+
+
+func _pole(pi: int, dots: float) -> void:
+	var d := site.d
+	var p: Dictionary = d.poles[pi]
+	var root := Node3D.new()
+	root.position = Vector3(p.p[0], p.p[1], p.p[2])
+	add_child(root)
+	poles.append(root)
+	if site.fallen.has(pi) and site.fallen[pi].stage == 2:
+		_stump(root, pi)
+		return
+	var kit := {}
+	var lens := SurfaceTool.new()
+	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
+	lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	var lenses := 0
+	var h: float = p.get("h", 3.2)
+	var r := 0.16
+	match p.kind:
+		"mast":
+			var longest := 0.0
+			for a: Dictionary in p.arms:
+				longest = maxf(longest, a.len)
+			r = clampf(0.13 + longest * 0.0045, 0.15, 0.21)
+			if d.style == "ornamental":
+				Hardware.pole(kit, _key, 6.6, 0.125, 0.10, false)
+				Hardware.ornamental_base(kit, _key)
+				Hardware.tube(kit, _key, [Vector3(0, 6.6, 0), Vector3(0, 6.75, 0)], [0.06, 0.13], 12)
+				Hardware.tube(kit, "globe", [Vector3(0, 6.75, 0), Vector3(0, 6.95, 0), Vector3(0, 7.25, 0), Vector3(0, 7.45, 0)], [0.12, 0.2, 0.19, 0.08], 12)
+				Hardware.tube(kit, _key, [Vector3(0, 7.45, 0), Vector3(0, 7.55, 0), Vector3(0, 7.72, 0)], [0.10, 0.06, 0.012], 10)
+				_lamp(root, Vector3(0, 7.1, 0), 30.0, 11.0)
+				r = 0.115
+			elif p.get("lum", false):
+				Hardware.pole(kit, _key, 9.6, r, 0.09)
+				var dir := _inward(p)
+				Hardware.tube(kit, _key, [Vector3(0, 9.3, 0), dir * 1.2 + Vector3(0, 9.9, 0), dir * 2.8 + Vector3(0, 10.1, 0)], [0.045, 0.04, 0.03], 8)
+				var f := Transform3D(Basis.looking_at(dir, Vector3.UP), dir * 3.1 + Vector3(0, 10.09, 0))
+				Hardware.box(kit, "galv", f, Vector3(0.13, 0.045, 0.32))
+				Hardware.box(kit, "globe", f * Transform3D(Basis.IDENTITY, Vector3(0, -0.048, -0.06)), Vector3(0.10, 0.006, 0.20))
+				_lamp(root, dir * 3.1 + Vector3(0, 9.7, 0), 34.0, 14.0)
+			else:
+				Hardware.pole(kit, _key, h, r, r * 0.72)
+		"strain":
+			if _rng.randf() < 0.35:
+				Hardware.tube(kit, "wood", [Vector3(0, -0.5, 0), Vector3(0, 10.6, 0)], [0.17, 0.115], 14)
+			else:
+				Hardware.pole(kit, "galv", 9.1, 0.17, 0.11)
+		"post", "pedestal":
+			var has_head := false
+			for q: Dictionary in d.heads:
+				has_head = has_head or (q.get("pole", -1) == pi and q.mount == "post")
+			h = 4.35 if has_head else 3.1
+			r = 0.057
+			Hardware.pedestal(kit, "alu" if _key == "galv" else _key, h)
+	for ai in p.arms.size():
+		_arm(root, kit, p, p.arms[ai], r)
+	for hi in d.heads.size():
+		var q: Dictionary = d.heads[hi]
+		if q.mount == "span" or int(q.pole) != pi:
+			continue
+		var fwd := Vector3(q.h[0], 0, q.h[1])
+		var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3.ZERO)
+		if q.mount == "post":
+			# Beside the pole, on the side away from the traffic, held by two short pipes.
+			var side: Vector3 = frame.basis.x * (-1.0 if q.get("extra", false) or q.type == "ball3" else 1.0)
+			frame.origin = Vector3(0, q.y, 0) + side * (r + 0.27) - fwd * 0.02
+			for y: float in [0.56, -0.56]:
+				Hardware.tube(kit, _look.body, [Vector3(0, q.y + y, 0), Vector3(0, q.y + y, 0) + side * (r + 0.27) + fwd * 0.075], [0.021, 0.021], 8)
+		else:
+			var a: Dictionary = p.arms[int(q.arm)]
+			var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
+			var on := Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0)
+			frame.origin = on - fwd * 0.30
+			_bracket(kit, on, frame, Hardware.layout(q.type), fwd)
+		var turn: float = site.turned.get(hi, 0.0)
+		frame.basis = frame.basis.rotated(Vector3.UP, turn + _rng.randf_range(-0.02, 0.02))
+		var look := _look.duplicate()
+		if q.mount == "post":
+			look.plate = "none"
+		Hardware.head(kit, lens, frame, q.type, look, site.head_lamps[hi][0], dots)
+		lenses += 1
+		head_at[hi] = root.position + frame.origin
+		_head_use(root, hi, frame, fwd)
+	for pj in d.peds.size():
+		var q: Dictionary = d.peds[pj]
+		if int(q.pole) != pi:
+			continue
+		var fwd := Vector3(q.face[0], 0, q.face[1])
+		var frame := Transform3D(Basis.looking_at(fwd, Vector3.UP), Vector3(0, 2.72, 0) + fwd * (r + 0.24))
+		var slot: int = site.lamps.size() + pj
+		Hardware.ped_head(kit, lens, frame, _look.body, site.ped_lamps[pj][0], slot)
+		_count_of.append([slot, int(q.phase), pj])
+		for y: float in [0.16, -0.16]:
+			Hardware.tube(kit, _look.body, [Vector3(0, 2.72 + y, 0), Vector3(0, 2.72 + y, 0) + fwd * (r + 0.08)], [0.02, 0.02], 8)
+		lenses += 1
+		_ped_use(root, pj, frame)
+		if q.get("button", false):
+			# The button faces back along the crosswalk, to someone standing at the kerb.
+			var b := Transform3D(Basis.looking_at(fwd.rotated(Vector3.UP, 0.5), Vector3.UP), Vector3(0, 1.07, 0) + fwd.rotated(Vector3.UP, 0.5) * r)
+			Hardware.button(kit, b)
+			var plate := Node3D.new()
+			plate.transform = b * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.28, -0.015))
+			SignArt.plate(plate, 0.23, 0.38, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
+			SignArt.text(plate, "PUSH", 0.036, Color(0.03, 0.03, 0.03), Vector3(0, 0.11, 0.004))
+			SignArt.text(plate, "BUTTON", 0.036, Color(0.03, 0.03, 0.03), Vector3(0, 0.055, 0.004))
+			SignArt.text(plate, "TO CROSS", 0.030, Color(0.03, 0.03, 0.03), Vector3(0, 0.0, 0.004))
+			SignArt.text(plate, "\u2192", 0.085, Color(0.03, 0.03, 0.03), Vector3(0, -0.10, 0.004))
+			root.add_child(plate)
+			button_at[pj] = root.position + b.origin
+			_button_use(root, pj, b)
+	var mi := MeshInstance3D.new()
+	mi.mesh = Hardware.commit(kit)
+	mi.visibility_range_end = 900.0
+	root.add_child(mi)
+	if lenses > 0:
+		_add_lenses(root, lens)
+	if site.fallen.has(pi):
+		var a: float = site.fallen[pi].way
+		root.basis = Basis(Vector3(cos(a), 0, sin(a)), 1.50)
+		root.position.y += 0.22
+		_fallen_use(root, pi)
+	else:
+		_handhole(root, pi, r)
+		var body := StaticBody3D.new()
+		body.collision_layer = 2
+		var cs := CollisionShape3D.new()
+		var cy := CylinderShape3D.new()
+		cy.radius = maxf(r, 0.1)
+		cy.height = 5.0
+		cs.shape = cy
+		cs.position.y = 2.5
+		body.add_child(cs)
+		body.set_meta("pole", pi)
+		root.add_child(body)
+
+
+func _add_lenses(root: Node3D, lens: SurfaceTool) -> void:
+	var li := MeshInstance3D.new()
+	li.mesh = lens.commit()
+	li.material_override = _mat
+	li.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	li.visibility_range_end = 1100.0
+	root.add_child(li)
+
+
+func _inward(p: Dictionary) -> Vector3:
+	return (site.at - Vector3(p.p[0], site.at.y, p.p[2])).normalized()
+
+
+func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
+	var holder := Node3D.new()
+	holder.add_to_group("street_light")
+	holder.visible = GameState.night > 0.05
+	var l := OmniLight3D.new()
+	l.position = at
+	l.omni_range = reach
+	l.light_energy = energy
+	l.light_color = Color(1.0, 0.86, 0.68)
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 170.0
+	l.distance_fade_length = 60.0
+	holder.add_child(l)
+	root.add_child(holder)
+
+
+func _arm(root: Node3D, kit: Dictionary, p: Dictionary, a: Dictionary, r: float) -> void:
+	var d := site.d
+	var dir := Vector3(a.dir[0], 0, a.dir[1])
+	if d.style == "ornamental":
+		Hardware.swept_arm(kit, _key, dir, a.len, a.y, r)
+	else:
+		Hardware.arm(kit, _key, dir, a.len, a.y, r * 0.85, d.style == "black")
+	# Toward the traffic it faces.
+	var fwd := Vector3.ZERO
+	for ap: Dictionary in d.approaches:
+		if int(ap.phase) == int(a.phase):
+			fwd = Vector3(ap.heading[0], 0, ap.heading[1])
+	if fwd == Vector3.ZERO:
+		return
+	var top := func(u: float) -> Transform3D:
+		var y: float = Hardware.swept_y(u, a.len, a.y) if d.style == "ornamental" else a.y
+		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), dir * u + Vector3(0, y + 0.07, 0))
+	if a.get("camera", false):
+		Hardware.camera(kit, top.call(a.len * 0.62), "galv" if _key == "galv" else "black")
+	if "evp" in p.extras:
+		Hardware.evp(kit, top.call(a.len * 0.8))
+	# The street name, between the pole and the first head.
+	if a.get("street", "") != "":
+		var nearest := 99.0
+		for q: Dictionary in d.heads:
+			if q.mount == "arm" and int(q.pole) == d.poles.find(p) and p.arms.find(a) == int(q.arm):
+				nearest = minf(nearest, q.u)
+		var room := nearest - 0.55
+		if room > 1.4:
+			var s := Node3D.new()
+			var w := SignArt.blade(s, a.street, 0.40, 0.20)
+			var k := minf(1.0, (room - 0.5) / w)
+			var u := 0.45 + w * k / 2.0
+			var y: float = Hardware.swept_y(u, a.len, a.y) if d.style == "ornamental" else a.y
+			s.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP).scaled(Vector3.ONE * k), dir * u + Vector3(0, y - 0.02, 0) - fwd * 0.17)
+			root.add_child(s)
+
+
+## A vertical pipe behind the head with an elbow at each end, saddled to the arm.
+func _bracket(kit: Dictionary, on: Vector3, frame: Transform3D, spots: Array[Vector2], _fwd: Vector3) -> void:
+	var key := "galv" if _key == "galv" else "black"
+	var top := spots[0].y + 0.20
+	var bottom := spots[-1].y - 0.20
+	var back := frame * Vector3(0, 0, 0.22)
+	Hardware.tube(kit, key, [back + Vector3(0, top, 0), back + Vector3(0, bottom, 0)], [0.024, 0.024], 8)
+	for y: float in [top, bottom]:
+		Hardware.tube(kit, key, [back + Vector3(0, y, 0), frame * Vector3(0, y, 0.075), frame * Vector3(0, y - signf(y) * 0.04, 0.075)], [0.024, 0.024, 0.03], 8)
+	Hardware.box(kit, key, Transform3D(frame.basis, on), Vector3(0.06, 0.10, 0.10))
+	# The cable loops from the arm to the top of the head.
+	var s := frame.basis.x * 0.16
+	Hardware.tube(kit, "cable", [on + s, on + s - Vector3(0, 0.22, 0) + frame.basis.z * -0.02, back + s * 0.6 + Vector3(0, top * 0.55, 0), back + Vector3(0, top - 0.05, 0)], [0.009, 0.009, 0.009, 0.009], 6)
+
+
+func _spans(dots: float) -> void:
+	var d := site.d
+	for wi in d.spans.size():
+		var w: Dictionary = d.spans[wi]
+		var pa: Dictionary = d.poles[int(w.a)]
+		var pb: Dictionary = d.poles[int(w.b)]
+		var a := Vector3(pa.p[0], site.at.y + 8.7, pa.p[2])
+		var b := Vector3(pb.p[0], site.at.y + 8.7, pb.p[2])
+		var length := a.distance_to(b)
+		var sag := 0.05 * length
+		var wire := func(u: float) -> Vector3:
+			var f := u / length
+			return a.lerp(b, f) - Vector3(0, 4.0 * sag * f * (1.0 - f), 0)
+		var kit := {}
+		var lens := SurfaceTool.new()
+		lens.begin(Mesh.PRIMITIVE_TRIANGLES)
+		lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+		var pts: Array = []
+		var rs: Array = []
+		for i in 17:
+			pts.append(wire.call(length * i / 16.0))
+			rs.append(0.011)
+		Hardware.tube(kit, "cable", pts, rs, 6)
+		var n := 0
+		for hi in d.heads.size():
+			var q: Dictionary = d.heads[hi]
+			if q.mount != "span" or int(q.span) != wi:
+				continue
+			var on: Vector3 = wire.call(float(q.u))
+			var fwd := Vector3(q.h[0], 0, q.h[1])
+			var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
+			frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hi, 0.0)) + _rng.randf_range(-0.05, 0.05))
+			var spots := Hardware.layout(q.type)
+			Hardware.head(kit, lens, frame, q.type, _look, site.head_lamps[hi][0], dots)
+			Hardware.tube(kit, _look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8)
+			Hardware.box(kit, "galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06))
+			head_at[hi] = frame.origin
+			_head_use(self, hi, frame, fwd)
+			n += 1
+		# A light tether keeps the heads from swinging.
+		if n > 0:
+			var t0 := Vector3(a.x, site.at.y + 5.25, a.z)
+			var t1 := Vector3(b.x, site.at.y + 5.25, b.z)
+			Hardware.tube(kit, "cable", [t0, (t0 + t1) / 2.0 - Vector3(0, 0.12, 0), t1], [0.004, 0.004, 0.004], 5)
+		var root := Node3D.new()
+		add_child(root)
+		var mi := MeshInstance3D.new()
+		mi.mesh = Hardware.commit(kit)
+		root.add_child(mi)
+		if n > 0:
+			_add_lenses(root, lens)
+
+
+## Shows what is lit now. Call after the site has ticked.
+func update() -> void:
+	var changed := false
+	for i in mini(site.lamps.size(), MAX):
+		var v := 1.0 if site.lit(i) else 0.0
+		if site.lamps[i].bad == "dim":
+			v *= 0.3
+		if _lit[i] != v:
+			_lit[i] = v
+			changed = true
+	for c: Array in _count_of:
+		var v := -1.0
+		if site.cab.mode == Cabinet.NORMAL:
+			v = float(site.ctl.countdown(c[1]))
+		if c[0] < MAX and _digits[c[0]] != v:
+			_digits[c[0]] = v
+			changed = true
+	if changed:
+		_mat.set_shader_parameter("lit", _lit)
+		_mat.set_shader_parameter("digits", _digits)
+
+
+# ---------------------------------------------------------------- what the technician can do out here
+
+func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
+	var q: Dictionary = site.d.heads[hi]
+	var name_ := "Signal head, %s" % _bound(q)
+	var tall := 0.62 if q.type != "fya4" else 0.80
+	var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.36 if q.type != "doghouse" else 0.72, tall * 2.0, 0.17), name_)
+	u.basis = frame.basis
+	u.reach = 22.0
+	u.hint = func() -> String:
+		if not GameState.player.perch.is_empty():
+			return ""
+		return "Go up in the bucket" if GameState.truck.can_reach(head_at[hi]) else "Bring the truck closer to go up"
+	u.act = func() -> void:
+		if GameState.player.perch.is_empty():
+			if GameState.truck.can_reach(head_at[hi]):
+				GameState.truck.raise(head_at[hi], -fwd, site)
+			else:
+				GameState.toast.emit("The boom reaches 40 feet. Bring the truck closer.", "warn")
+	if absf(site.turned.get(hi, 0.0)) > 0.01:
+		u.label = name_ + ", turned out of line"
+		u.second_hint = func() -> String: return "Aim it again" if not GameState.player.perch.is_empty() else ""
+		u.hold = 1.5
+		u.second = func() -> void:
+			if GameState.player.perch.is_empty():
+				return
+			site.turned.erase(hi)
+			GameState.deed.emit("aimed", site, hi)
+			GameState.toast.emit("Head aimed down the approach and tightened.", "good")
+			GameState.remake.emit(site)
+	var spots := Hardware.layout(q.type)
+	for s in spots.size():
+		var i: int = site.head_lamps[hi][s]
+		var m := Usable.make(root, frame * Vector3(-spots[s].x, spots[s].y, -0.03), Vector3(0.31, 0.31, 0.09), "")
+		m.basis = frame.basis
+		m.reach = 2.2
+		m.fallback = u
+		_module(m, i)
+
+
+func _bound(q: Dictionary) -> String:
+	for a: Dictionary in site.approaches:
+		if int(a.leg) == int(q.leg):
+			return "%s %s" % [a.street, a.bound]
+	return ""
+
+
+## An LED module: pulled and fitted like a part in the cabinet.
+func _module(m: Usable, i: int) -> void:
+	var type := site.part_of(i)
+	var name_: String = Kit.PARTS[type][0]
+	m.part = type
+	m.hold = 1.2
+	m.label = func() -> String: return name_ + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, ""))
+	m.second_hint = func() -> String:
+		if site.lamps[i].bad == "out":
+			return "Fit the %s" % name_.to_lower() if Kit.has(type) else "Needs a %s from the truck" % name_.to_lower()
+		return "Take the module out"
+	m.second = func() -> void:
+		var l := site.lamps[i]
+		if l.bad == "out":
+			var got := Kit.draw(type)
+			if got.is_empty():
+				GameState.toast.emit("You need a %s." % name_.to_lower(), "warn")
+				return
+			l.bad = str(got.bad.get("lamp", ""))
+			GameState.deed.emit("fitted", site, [type, name_, got])
+		else:
+			var bad := {} if l.bad == "" else {"lamp": l.bad}
+			if not Kit.take_out(type, bad):
+				GameState.toast.emit("Your hands are full.", "warn")
+				return
+			l.bad = "out"
+			GameState.deed.emit("pulled", site, [type, name_, bad])
+		var twin: int = i + 1 if l.head < 0 else -1
+		if twin >= 0:
+			site.lamps[twin].bad = l.bad
+		_noise("drill", m.global_position)
+		update()
+
+
+func _ped_use(root: Node3D, pj: int, frame: Transform3D) -> void:
+	var m := Usable.make(root, frame * Vector3(0, 0, 0.06), Vector3(0.47, 0.48, 0.22), "")
+	m.basis = frame.basis
+	m.reach = 3.0
+	_module(m, site.ped_lamps[pj][0])
+
+
+func _button_use(root: Node3D, pj: int, b: Transform3D) -> void:
+	var u := Usable.make(root, b * Vector3(0, 0, -0.03), Vector3(0.15, 0.26, 0.10), "Pedestrian push button", func() -> void:
+		site.press_button(pj)
+		_noise("click", button_at[pj]), "Press")
+	u.basis = b.basis
+	u.reach = 1.9
+	u.hold = 1.5
+	u.second_hint = func() -> String: return "Replace the button" if Kit.has("push_button") else ("Needs a push button from the truck" if site.stuck_button.has(pj) and GameState.help >= 2 else "")
+	u.second = func() -> void:
+		var got := Kit.draw("push_button")
+		if got.is_empty():
+			GameState.toast.emit("You need a push button from the truck.", "warn")
+			return
+		GameState.deed.emit("pulled", site, ["push_button", "Push button", {"button": site.stuck_button[pj]} if site.stuck_button.has(pj) else {}])
+		site.stuck_button.erase(pj)
+		GameState.deed.emit("fitted", site, ["push_button", "Push button", got])
+		GameState.toast.emit("New button fitted. Press it and look for the call at the controller.", "good")
+		_noise("drill", button_at[pj])
+
+
+func _handhole(root: Node3D, pi: int, r: float) -> void:
+	if site.d.poles[pi].kind != "mast":
+		return
+	var u := Usable.make(root, Vector3(0, 0.62, -r - 0.02), Vector3(0.20, 0.26, 0.09), "Handhole")
+	u.reach = 1.9
+	u.hint = "Look inside"
+	u.act = func() -> void:
+		if site.bad_splice == pi:
+			GameState.toast.emit("The splice is wet and green. Two conductors have rubbed through to each other.", "warn")
+			GameState.deed.emit("found", site, "splice")
+		else:
+			GameState.toast.emit("The splices are dry and tight.", "info")
+	u.hold = 2.0
+	u.second_hint = func() -> String:
+		if site.bad_splice != pi or GameState.help < 1 and not Kit.has("splice"):
+			return ""
+		return "Remake the splice" if Kit.has("splice") else "Needs a splice kit from the truck"
+	u.second = func() -> void:
+		if site.bad_splice != pi:
+			return
+		if Kit.draw("splice").is_empty():
+			GameState.toast.emit("You need a splice kit.", "warn")
+			return
+		if site.pole_live(pi):
+			GameState.deed.emit("live_wire", site, pi)
+			GameState.toast.emit("Those conductors were live. Kill the circuit before you open a splice.", "danger")
+			_noise("zap", u.global_position)
+		site.bad_splice = -1
+		site.cab.shorts.clear()
+		site.cab.grounded.clear()
+		GameState.deed.emit("spliced", site, pi)
+		GameState.toast.emit("Splice remade and sealed.", "good")
+
+
+func _fallen_use(root: Node3D, pi: int) -> void:
+	var u := Usable.make(root, Vector3(0, 2.2, 0), Vector3(0.7, 4.4, 0.7), "Knocked-down pole")
+	u.reach = 3.2
+	u.hold = 4.0
+	u.hint = "Its wires may be live"
+	u.second_hint = "Cut the wires and clear it away"
+	u.second = func() -> void:
+		if site.pole_live(pi):
+			GameState.deed.emit("live_wire", site, pi)
+			GameState.toast.emit("You cut into live wires. The signal breaker should have been off, or its field wires lifted.", "danger")
+			_noise("zap", root.global_position)
+		site.fallen[pi].stage = 2
+		site.cab.shorts.clear()
+		GameState.deed.emit("cleared", site, pi)
+		GameState.remake.emit(site)
+
+
+func _stump(root: Node3D, pi: int) -> void:
+	var kit := {}
+	Hardware.tube(kit, "concrete", [Vector3(0, -0.5, 0), Vector3(0, 0.035, 0)], [0.47, 0.47], 20)
+	for s: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		Hardware.tube(kit, "galv", [Vector3(s.x * 0.23, 0, s.y * 0.23), Vector3(s.x * 0.23, 0.18, s.y * 0.23)], [0.018, 0.018], 6)
+	Hardware.tube(kit, "conduit", [Vector3(0, 0, 0), Vector3(0, 0.12, 0)], [0.05, 0.05], 14)
+	var mi := MeshInstance3D.new()
+	mi.mesh = Hardware.commit(kit)
+	root.add_child(mi)
+	var u := Usable.make(root, Vector3(0, 0.4, 0), Vector3(0.95, 0.9, 0.95), "Pole foundation, bolts good")
+	u.reach = 3.2
+	u.hold = 5.0
+	u.second_hint = func() -> String: return "Set the new pole with the boom" if GameState.truck.can_reach(root.global_position) else "Bring the truck closer"
+	u.second = func() -> void:
+		if not GameState.truck.can_reach(root.global_position):
+			return
+		if site.cab.mode != Cabinet.DARK and site.cab.breaker.signal and not GameState.truck.cones:
+			GameState.deed.emit("no_cones", site, null)
+		site.stand_up(pi)
+		Kit.spent += 3800.0
+		GameState.deed.emit("pole_set", site, pi)
+		GameState.toast.emit("Pole set, plumbed and wired. Land any field wires you lifted.", "good")
+		GameState.remake.emit(site)
+
+
+func _noise(what: String, at: Vector3) -> void:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = Sounds.small(what)
+	a.unit_size = 4.0
+	a.finished.connect(a.queue_free)
+	add_child(a)
+	a.global_position = at
+	a.play()

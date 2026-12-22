@@ -1,0 +1,306 @@
+class_name World
+extends Node3D
+## The ground, streets and buildings, loaded in squares around the player. Near squares have
+## everything; beyond them each has a light version, out to the haze. Files are read and turned into
+## meshes on worker threads; the main thread only adds the finished nodes, a few each frame.
+
+const FAR_KEEP := 1.12
+
+var info: Dictionary
+## The street network: nodes, edges, lanes and signals, as the builder wrote it.
+var net: Dictionary
+var chunk := 200.0
+var half := 5000.0
+var focus := Vector3.ZERO
+var far_distance := 3200.0
+
+var _near := {}        # key -> Node3D, or true while loading
+var _far := {}
+var _done: Array = []  # finished on a thread, waiting to be added
+var _lock := Mutex.new()
+var _far_index: Dictionary
+var _far_file: FileAccess
+var _far_lock := Mutex.new()
+var _prefabs := {}     # name -> [Mesh, reach]
+var _look := 0.0
+var _busy := 0
+var _alive := true
+
+## How far each kind of thing is drawn, where it is less than the near squares.
+const REACH := {"basin": 90.0, "manhole": 90.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "light_acorn": 420.0}
+
+
+func setup(map: Dictionary) -> void:
+	info = map
+	chunk = map.chunk
+	half = map.half
+	Mats.setup()
+	UI.warm()
+	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	_far_index = net.far
+	_far_file = FileAccess.open(map.dir.path_join("far.bin"), FileAccess.READ)
+	var pf := FileAccess.open(map.dir.path_join("prefabs.bin"), FileAccess.READ)
+	for name: String in net.prefabs:
+		var at: Array = net.prefabs[name]
+		pf.seek(int(at[0]))
+		var m := PackFile.open(pf.get_buffer(int(at[1]))).mesh([], {"flat": "house"} if name.begins_with("house") else {})
+		_prefabs[name] = m
+	for kind: String in ["sedan", "suv", "pickup", "van"]:
+		_prefabs["car_" + kind] = Vehicles.mesh(kind)
+
+
+func _exit_tree() -> void:
+	_alive = false
+	while _busy > 0:
+		OS.delay_msec(2)
+		_lock.lock()
+		var n := _done.size()
+		_done.clear()
+		_lock.unlock()
+		_busy -= n
+
+
+func key_at(p: Vector3) -> Vector2i:
+	return Vector2i(floori((p.x + half) / chunk), floori((p.z + half) / chunk))
+
+
+## Whether everything close to the focus is in place.
+func settled(ring := 1) -> bool:
+	var k := key_at(focus)
+	for j in range(-ring, ring + 1):
+		for i in range(-ring, ring + 1):
+			var q := k + Vector2i(i, j)
+			if _far_index.has("%d_%d" % [q.x, q.y]) and not (_near.get(q) is Node3D):
+				return false
+	return true
+
+
+func idle() -> bool:
+	return _busy == 0
+
+
+func _process(delta: float) -> void:
+	_add_some(3)
+	_look -= delta
+	if _look <= 0.0:
+		_look = 0.2
+		refresh()
+
+
+func refresh() -> void:
+	var at := key_at(focus)
+	var r := GameState.view_chunks
+	var want: Array = []
+	for j in range(-r - 1, r + 2):
+		for i in range(-r - 1, r + 2):
+			var k := at + Vector2i(i, j)
+			var d := _distance(k)
+			if d < r * chunk and not _near.has(k) and _far_index.has("%d_%d" % [k.x, k.y]):
+				want.append([d, k, true])
+	for k: Vector2i in _near.keys():
+		if _near[k] is Node3D and _distance(k) > (r + 0.6) * chunk:
+			_near[k].queue_free()
+			_near.erase(k)
+			if _far.get(k) is Node3D:
+				_far[k].visible = true
+	var fr := ceili(far_distance / chunk)
+	for j in range(-fr, fr + 1):
+		for i in range(-fr, fr + 1):
+			var k := at + Vector2i(i, j)
+			var d := _distance(k)
+			if d < far_distance and not _far.has(k) and _far_index.has("%d_%d" % [k.x, k.y]):
+				want.append([d + 300.0, k, false])
+	for k: Vector2i in _far.keys():
+		if _far[k] is Node3D and _distance(k) > far_distance * FAR_KEEP:
+			_far[k].queue_free()
+			_far.erase(k)
+	want.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for w in want:
+		if _busy >= 12:
+			break
+		_busy += 1
+		(_near if w[2] else _far)[w[1]] = true
+		WorkerThreadPool.add_task(_load.bind(w[1], w[2]), w[0] < chunk)
+
+
+## From the focus to the nearest side of a square.
+func _distance(k: Vector2i) -> float:
+	var x := k.x * chunk - half
+	var z := k.y * chunk - half
+	return Vector2(maxf(maxf(x - focus.x, focus.x - x - chunk), 0.0), maxf(maxf(z - focus.z, focus.z - z - chunk), 0.0)).length()
+
+
+func _add_some(n: int) -> void:
+	_lock.lock()
+	var some := _done.slice(0, n)
+	_done = _done.slice(n)
+	_lock.unlock()
+	for d: Array in some:
+		_busy -= 1
+		var k: Vector2i = d[0]
+		add_child(d[2])
+		if d[1]:
+			_near[k] = d[2]
+			# Lettering is laid out on the main thread: fonts are not safe on the others.
+			for l: Dictionary in d[2].get_meta("labels"):
+				d[2].add_child(_label(l))
+			if _far.get(k) is Node3D:
+				_far[k].visible = false
+		else:
+			_far[k] = d[2]
+			d[2].visible = not (_near.get(k) is Node3D)
+
+
+# ---------------------------------------------------------------- on worker threads
+
+func _load(k: Vector2i, near: bool) -> void:
+	var node: Node3D = null
+	if _alive:
+		node = _near_node(k) if near else _far_node(k)
+	_lock.lock()
+	_done.append([k, near, node])
+	_lock.unlock()
+
+
+func _far_node(k: Vector2i) -> Node3D:
+	var at: Array = _far_index["%d_%d" % [k.x, k.y]]
+	_far_lock.lock()
+	_far_file.seek(int(at[0]))
+	var bytes := _far_file.get_buffer(int(at[1]))
+	_far_lock.unlock()
+	var mi := MeshInstance3D.new()
+	mi.mesh = PackFile.open(bytes).mesh()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func _near_node(k: Vector2i) -> Node3D:
+	var f := PackFile.open(FileAccess.get_file_as_bytes(info.dir.path_join("chunks/%d_%d.bin" % [k.x, k.y])))
+	var root := Node3D.new()
+	# What lies flat takes shadows but need not cast them.
+	var flat := MeshInstance3D.new()
+	flat.mesh = f.mesh(["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "wire"])
+	flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(flat)
+	var built := MeshInstance3D.new()
+	built.mesh = f.mesh(["facade", "flat"])
+	if built.mesh.get_surface_count() > 0:
+		root.add_child(built)
+	else:
+		built.free()
+	var inst := f.instances()
+	for name: String in inst:
+		if not _prefabs.has(name):
+			continue
+		var data: PackedFloat32Array = inst[name]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _prefabs[name]
+		mm.instance_count = data.size() / 16
+		mm.buffer = data
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		if REACH.has(name):
+			mmi.visibility_range_end = REACH[name] + 140.0
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if REACH[name] < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root.add_child(mmi)
+	root.set_meta("labels", f.head.get("labels", []))
+	var lamps := Node3D.new()
+	lamps.add_to_group("street_light")
+	lamps.visible = GameState.night > 0.05
+	for spec: Array in [["light_cobra", 2.9, 8.9, 32.0, 13.0], ["pole_utility_light", 2.8, 8.5, 30.0, 10.0], ["light_acorn", 0.0, 3.9, 22.0, 9.0]]:
+		var data: PackedFloat32Array = inst.get(spec[0], PackedFloat32Array())
+		for i in data.size() / 16:
+			var o := i * 16
+			var l := OmniLight3D.new()
+			l.position = Vector3(data[o + 3] - data[o + 2] * spec[1], data[o + 7] + spec[2] - 0.25, data[o + 11] - data[o + 10] * spec[1])
+			l.omni_range = spec[3]
+			l.omni_attenuation = 1.1
+			l.light_energy = spec[4]
+			l.light_color = Color(1.0, 0.80, 0.56)
+			l.light_specular = 0.6
+			l.distance_fade_enabled = true
+			l.distance_fade_begin = 170.0
+			l.distance_fade_length = 60.0
+			lamps.add_child(l)
+	root.add_child(lamps)
+	var body := StaticBody3D.new()
+	var tri := f.faces()
+	if tri.size() > 0:
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(tri)
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		body.add_child(cs)
+	var b := f.boxes()
+	for i in b.size() / 7:
+		var o := i * 7
+		_solid(body, Vector3(b[o], b[o + 1], b[o + 2]), Vector3(b[o + 3], b[o + 4], b[o + 5]) * 2.0, b[o + 6])
+	for name in ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "tree_maple_a", "tree_maple_b", "tree_oak", "tree_birch", "tree_pine", "shelter"]:
+		if not inst.has(name):
+			continue
+		var data: PackedFloat32Array = inst[name]
+		var parked: bool = name.begins_with("car_")
+		for i in data.size() / 16:
+			var o := i * 16
+			var at := Vector3(data[o + 3], data[o + 7], data[o + 11])
+			if parked:
+				var size := Vector3(1.86, 1.5, Vehicles.LENGTH[name.substr(4)])
+				_solid(body, at + Vector3(0, 0.78, 0), size, atan2(data[o + 2], data[o + 10]))
+			else:
+				_solid(body, at + Vector3(0, 1.5, 0), Vector3(0.36, 3.0, 0.36), 0.0)
+	root.add_child(body)
+	return root
+
+
+func _solid(body: StaticBody3D, at: Vector3, size: Vector3, yaw: float) -> void:
+	var box := BoxShape3D.new()
+	box.size = size
+	var cs := CollisionShape3D.new()
+	cs.shape = box
+	cs.position = at
+	cs.rotation.y = yaw
+	body.add_child(cs)
+
+
+## Lettering: shop signs, street-name blades and speed limits.
+func _label(l: Dictionary) -> Node3D:
+	var at := Vector3(l.p[0], l.p[1], l.p[2])
+	var f := Vector3(l.f[0], 0, l.f[1])
+	var root := Node3D.new()
+	root.transform = Transform3D(Basis.looking_at(-f, Vector3.UP), at)
+	match l.k:
+		"shop":
+			var t := _text(l.t, 0.46 if float(l.w) > 6.0 else 0.36, [Color(0.93, 0.9, 0.82), Color(0.95, 0.78, 0.3), Color(0.9, 0.9, 0.9)][int(l.c) % 3], 190.0)
+			t.font = UI.sign_font(int(l.c) % 3)
+			var width := UI.sign_font(int(l.c) % 3).get_string_size(l.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x * t.pixel_size
+			if width > float(l.w):
+				t.pixel_size *= float(l.w) / width
+			root.add_child(t)
+		"street":
+			SignArt.blade(root, l.t)
+		"speed":
+			SignArt.speed(root, l.t)
+	return root
+
+
+func _text(text: String, height: float, color: Color, reach: float) -> Label3D:
+	var t := Label3D.new()
+	t.text = text
+	t.font_size = 64
+	t.pixel_size = height / 46.0
+	t.modulate = color
+	t.outline_size = 0
+	t.shaded = true
+	t.double_sided = false
+	t.visibility_range_end = reach
+	return t
+
+
+## The height of the ground (or a road, or a bridge) under a point, by a ray; `y` where there is none.
+func ground(p: Vector3, y := 0.0, top := 300.0) -> float:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z), Vector3(p.x, 0, p.z), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.position.y if not hit.is_empty() else y
