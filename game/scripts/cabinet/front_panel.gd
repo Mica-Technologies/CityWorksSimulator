@@ -3,8 +3,6 @@ extends RefCounted
 ## The controller's screen and keys: 40 columns by 16 lines, menus and data entry as on a shelf-mount
 ## NEMA unit. It edits the database the signal is running on, so a change shows in the street.
 
-const W := 40
-const H := 16
 const MENUS := {
 	"": ["MAIN MENU", ["1. SETUP", "2. TIMING", "3. COORDINATION", "4. PREEMPT", "5. TIME BASE", "6. DETECTORS", "7. STATUS", "8. LOGS", "9. DIAGNOSTICS"]],
 	"1": ["SETUP", ["1. SEQUENCE + RINGS", "2. PHASES IN USE", "3. OUTPUT CHANNELS"]],
@@ -19,6 +17,10 @@ const MENUS := {
 }
 
 var site: SignalSite
+var w := 40
+var rows := 16                      # lines on the screen
+var deep := 16                      # lines a page may have
+var clears := ["83", "82"]         # the item that clears the alarms, and the page it goes back to
 var path := ""
 var page := 0
 var cursor := 0
@@ -34,6 +36,25 @@ var _f: Array[Dictionary] = []      # fields on this screen: r, c, w, kind, get,
 
 func _init(s: SignalSite) -> void:
 	site = s
+
+
+## The panel for the controller this cabinet has.
+static func make(s: SignalSite) -> FrontPanel:
+	return RackPanel.new(s) if s.cab.unit_kind == "rack" else FrontPanel.new(s)
+
+
+func menus() -> Dictionary:
+	return MENUS
+
+
+## Where the usual pages are, by name.
+func places() -> Dictionary:
+	return {"timing": "21", "peds": "22", "options": "23", "clock": "51", "load": "93", "status": "71", "detectors": "61"}
+
+
+## Whether it has a key of this name beyond the digits and arrows.
+func takes(_k: String) -> bool:
+	return false
 
 
 func on() -> bool:
@@ -104,13 +125,13 @@ func say(t: String) -> void:
 
 func _digit(k: String) -> void:
 	if path.length() < 2:
-		var list: Array = MENUS[path][1]
+		var list: Array = menus()[path][1]
 		var n := int(k)
 		if n >= 1 and n <= list.size():
 			_go(path + k)
-			if path == "83":
+			if path == clears[0]:
 				site.ctl.alarms.clear()
-				_go("82")
+				_go(clears[1])
 		return
 	if _f.is_empty():
 		return
@@ -202,7 +223,7 @@ func _help() -> void:
 
 func _put(r: int, c: int, t: String) -> void:
 	for i in t.length():
-		if r >= 0 and r < H and c + i >= 0 and c + i < W:
+		if r >= 0 and r < deep and c + i >= 0 and c + i < w:
 			_g[r][c + i] = t[i]
 
 
@@ -215,12 +236,12 @@ func _show(f: Dictionary, v: Variant) -> String:
 	return str(v)
 
 
-func _field(r: int, c: int, w: int, kind: String, name: String, getter: Callable, setter: Callable, lo := 0.0, hi := 0.0, hint := "", of := []) -> void:
-	var f := {"r": r, "c": c, "w": w, "kind": kind, "name": name, "get": getter, "set": setter, "lo": lo, "hi": hi, "hint": hint, "of": of}
+func _field(r: int, c: int, wide: int, kind: String, name: String, getter: Callable, setter: Callable, lo := 0.0, hi := 0.0, hint := "", of := []) -> void:
+	var f := {"r": r, "c": c, "w": wide, "kind": kind, "name": name, "get": getter, "set": setter, "lo": lo, "hi": hi, "hint": hint, "of": of}
 	var t := str(name) if kind == "act" else _show(f, getter.call())
 	if _f.size() == cursor and typed != "":
 		t = typed + "_"
-	_put(r, c, t.lpad(w) if kind.begins_with("num") else t.rpad(w))
+	_put(r, c, t.lpad(wide) if kind.begins_with("num") else t.rpad(wide))
 	_f.append(f)
 
 
@@ -239,14 +260,18 @@ func _hms(s: float) -> String:
 	return "%02d:%02d:%02d" % [int(s / 3600.0), int(s / 60.0) % 60, int(s) % 60]
 
 
-func _paint() -> void:
+func _blank() -> void:
 	_g.clear()
 	_f.clear()
-	for i in H:
+	for i in deep:
 		var row := PackedStringArray()
-		row.resize(W)
+		row.resize(w)
 		row.fill(" ")
 		_g.append(row)
+
+
+func _paint() -> void:
+	_blank()
 	if not on():
 		return
 	var c := site.ctl
@@ -284,7 +309,7 @@ func _paint() -> void:
 			"92": _check()
 			"93": _standard()
 	if message != "":
-		_put(15, 0, " ".repeat(W))
+		_put(15, 0, " ".repeat(w))
 		_put(15, 1, message.left(38))
 
 
@@ -313,27 +338,31 @@ func _menu() -> void:
 
 func _sequence() -> void:
 	_head("SEQUENCE + RINGS")
+	_sequence_rows(3)
+
+
+func _sequence_rows(at: int) -> void:
 	var p := site.ctl.prog
 	var n := func(q: int) -> String: return str(q) if p.in_use[q] else "-"
-	_put(3, 1, "BARRIER      A          B")
-	_put(4, 1, "RING 1    %s   %s   |  %s   %s   |" % [n.call(1), n.call(2), n.call(3), n.call(4)])
-	_put(5, 1, "RING 2    %s   %s   |  %s   %s   |" % [n.call(5), n.call(6), n.call(7), n.call(8)])
-	_put(7, 1, "PHASE       1  3  5  7")
-	_put(8, 1, "NO BACKUP")
+	_put(at, 1, "BARRIER      A          B")
+	_put(at + 1, 1, "RING 1    %s   %s   |  %s   %s   |" % [n.call(1), n.call(2), n.call(3), n.call(4)])
+	_put(at + 2, 1, "RING 2    %s   %s   |  %s   %s   |" % [n.call(5), n.call(6), n.call(7), n.call(8)])
+	_put(at + 4, 1, "PHASE       1  3  5  7")
+	_put(at + 5, 1, "NO BACKUP")
 	for i in 4:
 		var q: int = [1, 3, 5, 7][i]
 		if p.in_use[q]:
-			_field(8, 13 + i * 3, 1, "flag", "NO BACKUP %d" % q, func() -> bool: return p.no_backup[q], func(v: bool) -> void: p.no_backup[q] = v, 0, 0, "STOPS THE YELLOW TRAP")
+			_field(at + 5, 13 + i * 3, 1, "flag", "NO BACKUP %d" % q, func() -> bool: return p.no_backup[q], func(v: bool) -> void: p.no_backup[q] = v, 0, 0, "STOPS THE YELLOW TRAP")
 		else:
-			_put(8, 13 + i * 3, "-")
+			_put(at + 5, 13 + i * 3, "-")
 	var trap := false
 	for a: Dictionary in site.approaches:
 		if int(a.leftPhase) > 0 and a.left != "protected" and not p.no_backup[int(a.leftPhase)]:
 			trap = true
-	_put(10, 1, "YELLOW TRAP CHECK    %s" % ("FAIL" if trap else "PASS"))
+	_put(at + 7, 1, "YELLOW TRAP CHECK    %s" % ("FAIL" if trap else "PASS"))
 	for i in site.approaches.size():
 		var a: Dictionary = site.approaches[i]
-		_put(12 + i % 2, 1 + 20 * (i / 2), "PH %d %s" % [int(a.phase), str(a.bound).to_upper().left(11)])
+		_put(at + 9 + i % 2, 1 + 20 * (i / 2), "PH %d %s" % [int(a.phase), str(a.bound).to_upper().left(11)])
 
 
 func _phases() -> void:
@@ -360,15 +389,19 @@ func _channels() -> void:
 	_head("OUTPUT CHANNELS")
 	_put(2, 0, "CH SOURCE    FLASH")
 	_put(2, 20, "CH SOURCE    FLASH")
+	_channel_rows(3)
+	_put(13, 1, "FLASH COLOUR IS SET BY THE JUMPERS")
+	_put(14, 1, "UNDER THE LOAD SWITCHES")
+
+
+func _channel_rows(at: int) -> void:
 	for ch in range(1, 17):
 		var x := 20 * ((ch - 1) / 8)
-		var y := 3 + (ch - 1) % 8
+		var y := at + (ch - 1) % 8
 		var s := "-"
 		if site.cab.used[ch]:
 			s = ("PHASE %d" if ch <= 8 else ("PED %d" if ch <= 12 else "ARROW %d")) % Cabinet.phase_of(ch)
 		_put(y, x, "%2d %-9s %s" % [ch, s, ["DARK", "RED", "YELLOW"][site.cab.flash_prog[ch]] if s != "-" else ""])
-	_put(13, 1, "FLASH COLOUR IS SET BY THE JUMPERS")
-	_put(14, 1, "UNDER THE LOAD SWITCHES")
 
 
 func _timing() -> void:
@@ -395,7 +428,7 @@ func _timing() -> void:
 			var need := 3.0
 			if p.speed[q] > 0:
 				need = Controller.ite_yellow(p.speed[q]) if f.r == 6 else (Controller.ite_red(p.speed[q], p.width_ft[q]) if p.width_ft[q] > 0 else 1.0)
-			_put(15, 0, (" %d MPH, %d FT: NEEDS %.1f" % [roundi(p.speed[q]), roundi(p.width_ft[q]), need]).rpad(W))
+			_put(15, 0, (" %d MPH, %d FT: NEEDS %.1f" % [roundi(p.speed[q]), roundi(p.width_ft[q]), need]).rpad(w))
 
 
 func _need(what: String) -> String:
@@ -404,197 +437,245 @@ func _need(what: String) -> String:
 
 func _peds() -> void:
 	_head("PEDESTRIAN TIMING")
-	var p := site.ctl.prog
-	var at := [2, 4, 6, 8]
 	_put(2, 0, "PHASE          2     4     6     8")
+	_ped_rows(3)
+	if GameState.help >= 2:
+		_ped_help(10)
+
+
+func _ped_rows(at: int) -> void:
+	var p := site.ctl.prog
 	for i in 4:
-		var q: int = at[i]
+		var q: int = Controller.PEDS[i]
 		var x := 13 + i * 6
 		if not p.ped_use[q]:
-			for r in range(3, 9):
-				_put(r, x, "  -")
+			for r in 5:
+				_put(at + r, x, "  -")
 			continue
-		_field(3, x, 3, "num0", "WALK %d" % q, func() -> float: return p.walk[q], func(v: float) -> void: p.walk[q] = v, 4, 60, "7 S OR MORE")
-		_field(4, x, 3, "num0", "PED CLR %d" % q, func() -> float: return p.ped_clear[q], func(v: float) -> void: p.ped_clear[q] = v, 3, 99, "CROSSING FEET / 3.5, ROUNDED UP")
-		_field(5, x, 3, "num0", "ADV WALK %d" % q, func() -> float: return p.adv_walk[q], func(v: float) -> void: p.adv_walk[q] = v, 0, 10, "WALK STARTS THIS LONG BEFORE GREEN")
-		_field(6, x + 2, 1, "flag", "REST WALK %d" % q, func() -> bool: return p.rest_walk[q], func(v: bool) -> void: p.rest_walk[q] = v, 0, 0, "STAY IN WALK WITH NO OTHER CALL")
-		_field(7, x + 2, 1, "flag", "RECALL %d" % q, func() -> bool: return p.ped_recall[q], func(v: bool) -> void: p.ped_recall[q] = v, 0, 0, "WALK EVERY CYCLE, NO BUTTON NEEDED")
-		if GameState.help >= 2:
+		_field(at, x, 3, "num0", "WALK %d" % q, func() -> float: return p.walk[q], func(v: float) -> void: p.walk[q] = v, 4, 60, "7 S OR MORE")
+		_field(at + 1, x, 3, "num0", "PED CLR %d" % q, func() -> float: return p.ped_clear[q], func(v: float) -> void: p.ped_clear[q] = v, 3, 99, "CROSSING FEET / 3.5, ROUNDED UP")
+		_field(at + 2, x, 3, "num0", "ADV WALK %d" % q, func() -> float: return p.adv_walk[q], func(v: float) -> void: p.adv_walk[q] = v, 0, 10, "WALK STARTS THIS LONG BEFORE GREEN")
+		_field(at + 3, x + 2, 1, "flag", "REST WALK %d" % q, func() -> bool: return p.rest_walk[q], func(v: bool) -> void: p.rest_walk[q] = v, 0, 0, "STAY IN WALK WITH NO OTHER CALL")
+		_field(at + 4, x + 2, 1, "flag", "RECALL %d" % q, func() -> bool: return p.ped_recall[q], func(v: bool) -> void: p.ped_recall[q] = v, 0, 0, "WALK EVERY CYCLE, NO BUTTON NEEDED")
+	for i in 5:
+		_put(at + i, 0, ["WALK", "PED CLR", "ADV WALK", "REST WALK", "RECALL"][i])
+
+
+func _ped_help(at: int) -> void:
+	var p := site.ctl.prog
+	_put(at, 0, "CROSSING FT")
+	_put(at + 1, 0, "CLR AT 3.5")
+	_put(at + 2, 0, "CHECK")
+	for i in 4:
+		var q: int = Controller.PEDS[i]
+		if p.ped_use[q]:
 			var need := ceili(p.crossing_ft[q] / 3.5)
-			_put(10, x, "%3d" % roundi(p.crossing_ft[q]))
-			_put(11, x, "%3d" % need)
-			_put(12, x, " OK" if p.ped_clear[q] >= need and p.walk[q] >= 7.0 else "LOW")
-	_put(3, 0, "WALK")
-	_put(4, 0, "PED CLR")
-	_put(5, 0, "ADV WALK")
-	_put(6, 0, "REST WALK")
-	_put(7, 0, "RECALL")
-	if GameState.help >= 2:
-		_put(10, 0, "CROSSING FT")
-		_put(11, 0, "CLR AT 3.5")
-		_put(12, 0, "CHECK")
+			_put(at, 13 + i * 6, "%3d" % roundi(p.crossing_ft[q]))
+			_put(at + 1, 13 + i * 6, "%3d" % need)
+			_put(at + 2, 13 + i * 6, " OK" if p.ped_clear[q] >= need and p.walk[q] >= 7.0 else "LOW")
 
 
 func _options() -> void:
 	_head("PHASE OPTIONS")
 	var p := site.ctl.prog
 	_put(2, 0, "PHASE         1  2  3  4  5  6  7  8")
-	var rows := [["MIN RECALL", "recall", "SERVED EVERY CYCLE FOR ITS MINIMUM"], ["MAX RECALL", "max_recall", "SERVED EVERY CYCLE TO ITS MAXIMUM"], ["SOFT RECALL", "soft_recall", "SERVED WHEN NOTHING ELSE CALLS"], ["LOCK CALLS", "lock", "REMEMBERS A CAR THAT HAS LEFT"], ["DUAL ENTRY", "dual_entry", "RUNS WITH THE OTHER RING"], ["SIMULT GAP", "simult_gap", "BOTH RINGS GAP OUT TOGETHER"], ["OMIT", "omit", "NEVER SERVED"]]
-	for i in rows.size():
-		_put(3 + i, 0, rows[i][0])
-		for q in range(1, 9):
-			if not p.in_use[q]:
-				_put(3 + i, 11 + q * 3, "-")
-				continue
-			var store: Array = p[rows[i][1]]
-			_field(3 + i, 11 + q * 3, 1, "flag", "%s %d" % [rows[i][0], q], func() -> bool: return store[q], func(v: bool) -> void: store[q] = v, 0, 0, rows[i][2])
+	_option_rows(3)
 	_put(12, 0, "TIMING PLAN")
 	_field(12, 14, 1, "pick", "TIMING PLAN", func() -> int: return p.plan, func(v: int) -> void: p.plan = v, 0, 0, "2 USES MAX 2", [1, 2])
 	_put(15, 1, "ANY DIGIT CHANGES A MARK   X = ON")
 
 
+func _option_rows(at: int) -> void:
+	var p := site.ctl.prog
+	var list := [["MIN RECALL", "recall", "SERVED EVERY CYCLE FOR ITS MINIMUM"], ["MAX RECALL", "max_recall", "SERVED EVERY CYCLE TO ITS MAXIMUM"], ["SOFT RECALL", "soft_recall", "SERVED WHEN NOTHING ELSE CALLS"], ["LOCK CALLS", "lock", "REMEMBERS A CAR THAT HAS LEFT"], ["DUAL ENTRY", "dual_entry", "RUNS WITH THE OTHER RING"], ["SIMULT GAP", "simult_gap", "BOTH RINGS GAP OUT TOGETHER"], ["OMIT", "omit", "NEVER SERVED"]]
+	for i in list.size():
+		_put(at + i, 0, list[i][0])
+		for q in range(1, 9):
+			if not p.in_use[q]:
+				_put(at + i, 11 + q * 3, "-")
+				continue
+			var store: Array = p[list[i][1]]
+			_field(at + i, 11 + q * 3, 1, "flag", "%s %d" % [list[i][0], q], func() -> bool: return store[q], func(v: bool) -> void: store[q] = v, 0, 0, list[i][2])
+
+
 func _arrows() -> void:
 	_head("FLASHING YELLOW ARROWS")
-	var p := site.ctl.prog
-	_put(2, 0, "LEFT PHASE   1   3   5   7")
-	_put(3, 0, "OPPOSED BY   2   4   6   8")
-	_put(4, 0, "CHANNEL     13  14  15  16")
-	_put(5, 0, "IN USE")
-	_put(6, 0, "STATE NOW")
-	for i in 4:
-		var q: int = [1, 3, 5, 7][i]
-		_put(5, 13 + i * 4, "X" if p.fya[q] else ".")
-		if p.fya[q]:
-			_put(6, 12 + i * 4, {0: " - ", 1: "RED", 2: "YEL", 4: "FLA"}.get(site.ctl.out[13 + i], ""))
+	_arrow_rows(2)
 	_put(8, 0, "THE ARROW FLASHES WITH THE GREEN THAT")
 	_put(9, 0, "FACES IT, AND CLEARS WITH THAT YELLOW")
 
 
+func _arrow_rows(at: int) -> void:
+	var p := site.ctl.prog
+	_put(at, 0, "LEFT PHASE   1   3   5   7")
+	_put(at + 1, 0, "OPPOSED BY   2   4   6   8")
+	_put(at + 2, 0, "CHANNEL     13  14  15  16")
+	_put(at + 3, 0, "IN USE")
+	_put(at + 4, 0, "STATE NOW")
+	for i in 4:
+		var q: int = [1, 3, 5, 7][i]
+		_put(at + 3, 13 + i * 4, "X" if p.fya[q] else ".")
+		if p.fya[q]:
+			_put(at + 4, 12 + i * 4, {0: " - ", 1: "RED", 2: "YEL", 4: "FLA"}.get(site.ctl.out[13 + i], ""))
+
+
 func _startup() -> void:
 	_head("START-UP + FLASH")
+	_startup_rows(3)
+
+
+func _startup_rows(at: int) -> void:
 	var p := site.ctl.prog
-	_put(3, 0, "START FLASH      S")
-	_field(3, 13, 3, "num0", "START FLASH", func() -> float: return p.start_flash, func(v: float) -> void: p.start_flash = v, 4, 60, "FLASH TIME AFTER POWER COMES ON")
-	_put(4, 0, "START ALL RED    S")
-	_field(4, 13, 4, "num1", "ALL RED", func() -> float: return p.start_red, func(v: float) -> void: p.start_red = v, 6.0, 15.0, "6 S OR MORE")
-	_put(6, 0, "PROGRAM FLASH")
-	_field(6, 16, 1, "flag", "PROGRAM FLASH", func() -> bool: return site.ctl.flash_input, func(v: bool) -> void: site.ctl.flash_input = v, 0, 0, "THE CONTROLLER ITSELF FLASHES")
-	_put(8, 0, "PHASE        1  2  3  4  5  6  7  8")
-	_put(9, 0, "FLASH COLOUR")
+	_put(at, 0, "START FLASH      S")
+	_field(at, 13, 3, "num0", "START FLASH", func() -> float: return p.start_flash, func(v: float) -> void: p.start_flash = v, 4, 60, "FLASH TIME AFTER POWER COMES ON")
+	_put(at + 1, 0, "START ALL RED    S")
+	_field(at + 1, 13, 4, "num1", "ALL RED", func() -> float: return p.start_red, func(v: float) -> void: p.start_red = v, 6.0, 15.0, "6 S OR MORE")
+	_put(at + 3, 0, "PROGRAM FLASH")
+	_field(at + 3, 16, 1, "flag", "PROGRAM FLASH", func() -> bool: return site.ctl.flash_input, func(v: bool) -> void: site.ctl.flash_input = v, 0, 0, "THE CONTROLLER ITSELF FLASHES")
+	_put(at + 5, 0, "PHASE        1  2  3  4  5  6  7  8")
+	_put(at + 6, 0, "FLASH COLOUR")
 	for q in range(1, 9):
-		_put(9, 10 + q * 3, [".", "R", "Y"][p.flash_color[q]] if p.in_use[q] else "-")
+		_put(at + 6, 10 + q * 3, [".", "R", "Y"][p.flash_color[q]] if p.in_use[q] else "-")
 
 
 func _coord_options() -> void:
 	_head("COORDINATION OPTIONS")
+	_coord_rows(3)
+
+
+func _coord_rows(at: int) -> void:
 	var p := site.ctl.prog
-	_put(3, 0, "MODE")
-	_field(3, 14, 8, "pick", "MODE", func() -> String: return p.mode, func(v: String) -> void: p.mode = v, 0, 0, "TOD FOLLOWS THE DAY PLAN", ["TOD", "FREE", "MANUAL"])
-	_put(4, 0, "MANUAL PATT")
-	_field(4, 14, 3, "num0", "MANUAL PATTERN", func() -> int: return p.manual_pattern, func(v: float) -> void: p.manual_pattern = int(v), 0, 255, "0 FREE   255 FLASH")
-	_put(6, 0, "PATTERN NOW   %s" % ("FREE" if site.ctl.pattern == 0 else str(site.ctl.pattern)))
-	_put(7, 0, "COORD PHASES  2 6")
-	_put(8, 0, "TRANSITION    SHORTEST WAY")
+	_put(at, 0, "MODE")
+	_field(at, 14, 8, "pick", "MODE", func() -> String: return p.mode, func(v: String) -> void: p.mode = v, 0, 0, "TOD FOLLOWS THE DAY PLAN", ["TOD", "FREE", "MANUAL"])
+	_put(at + 1, 0, "MANUAL PATT")
+	_field(at + 1, 14, 3, "num0", "MANUAL PATTERN", func() -> int: return p.manual_pattern, func(v: float) -> void: p.manual_pattern = int(v), 0, 255, "0 FREE   255 FLASH")
+	_put(at + 3, 0, "PATTERN NOW   %s" % ("FREE" if site.ctl.pattern == 0 else str(site.ctl.pattern)))
+	_put(at + 4, 0, "COORD PHASES  2 6")
+	_put(at + 5, 0, "TRANSITION    SHORTEST WAY")
 
 
 func _pattern() -> void:
+	_pattern_rows(2)
+	_put(15, 1, "NEXT PAGE SHOWS THE OTHER PATTERNS")
+
+
+func _pattern_rows(at: int) -> void:
 	var p := site.ctl.prog
 	_head("PATTERN")
 	if p.patterns.is_empty():
-		_put(5, 2, "NONE PROGRAMMED - RUNS FREE")
+		_put(at + 2, 2, "NONE PROGRAMMED - RUNS FREE")
 		return
 	var n: int = page % p.patterns.size()
 	var pl: Dictionary = p.patterns[n]
-	_put(0, 14, "%d" % (n + 1))
-	_put(2, 0, "CYCLE        S      OFFSET       S")
-	_field(2, 8, 3, "num0", "CYCLE %d" % (n + 1), func() -> float: return pl.cycle, func(v: float) -> void: pl.cycle = v, 30, 255, "ALL SIGNALS ON THE ROAD SHARE ONE")
-	_field(2, 27, 3, "num0", "OFFSET %d" % (n + 1), func() -> float: return pl.offset, func(v: float) -> void: pl.offset = v, 0, 254, "SECONDS BEHIND THE MASTER CLOCK")
-	_put(4, 0, "PHASE     1   2   3   4   5   6   7   8")
-	_row(5, "SPLIT", pl.splits, "num0", 0, 255, "GREEN + YELLOW + RED OF THE PHASE")
-	_put(6, 0, "MINIMUM")
+	_head("PATTERN %d OF %d" % [n + 1, p.patterns.size()])
+	_put(at, 0, "CYCLE        S      OFFSET       S")
+	_field(at, 8, 3, "num0", "CYCLE %d" % (n + 1), func() -> float: return pl.cycle, func(v: float) -> void: pl.cycle = v, 30, 255, "ALL SIGNALS ON THE ROAD SHARE ONE")
+	_field(at, 27, 3, "num0", "OFFSET %d" % (n + 1), func() -> float: return pl.offset, func(v: float) -> void: pl.offset = v, 0, 254, "SECONDS BEHIND THE MASTER CLOCK")
+	_put(at + 1, 0, "PHASE     1   2   3   4   5   6   7   8")
+	_row(at + 2, "SPLIT", pl.splits, "num0", 0, 255, "GREEN + YELLOW + RED OF THE PHASE")
+	_put(at + 3, 0, "MINIMUM")
 	for q in range(1, 9):
 		if p.in_use[q]:
 			var ped: float = p.walk[q] + p.ped_clear[q] if p.ped_use[q] else 0.0
-			_put(6, 8 + (q - 1) * 4, "%3d" % ceili(maxf(site.ctl._initial(q), ped) + p.yellow[q] + p.red[q]))
+			_put(at + 3, 8 + (q - 1) * 4, "%3d" % ceili(maxf(site.ctl._initial(q), ped) + p.yellow[q] + p.red[q]))
 	var a: Array = site.ctl._group_sums(pl, 0)
 	var b: Array = site.ctl._group_sums(pl, 1)
-	_put(8, 0, "RING 1 SUM  %3d     RING 2 SUM  %3d" % [roundi(a[0] + b[0]), roundi(a[1] + b[1])])
-	_put(9, 0, "BARRIER A %d/%d   B %d/%d" % [roundi(a[0]), roundi(a[1]), roundi(b[0]), roundi(b[1])])
+	_put(at + 5, 0, "RING 1 SUM  %3d     RING 2 SUM  %3d" % [roundi(a[0] + b[0]), roundi(a[1] + b[1])])
+	_put(at + 6, 0, "BARRIER A %d/%d   B %d/%d" % [roundi(a[0]), roundi(a[1]), roundi(b[0]), roundi(b[1])])
 	var why := site.ctl.check_plan(n + 1)
-	_put(11, 0, "CHECK   %s" % ("OK" if why == "" else why))
-	_put(12, 0, "STATUS  %s" % ("RUNNING" if site.ctl.pattern == n + 1 else "NOT RUNNING"))
-	_put(15, 1, "NEXT PAGE SHOWS THE OTHER PATTERNS")
+	_put(at + 7, 0, "CHECK   %s" % ("OK" if why == "" else why))
+	_put(at + 8, 0, "STATUS  %s" % ("RUNNING" if site.ctl.pattern == n + 1 else "NOT RUNNING"))
 
 
 func _plan_check() -> void:
 	_head("PLAN CHECK")
+	_plan_rows(2)
+
+
+func _plan_rows(at: int) -> void:
 	var p := site.ctl.prog
 	for n in p.patterns.size():
 		var why := site.ctl.check_plan(n + 1)
-		_put(2 + n, 1, "PATTERN %d  CYCLE %3d  %s" % [n + 1, roundi(p.patterns[n].cycle), "OK" if why == "" else why])
+		_put(at + n, 1, "PATTERN %d  CYCLE %3d  %s" % [n + 1, roundi(p.patterns[n].cycle), "OK" if why == "" else why])
 	if p.patterns.is_empty():
-		_put(3, 1, "NO PATTERNS")
+		_put(at + 1, 1, "NO PATTERNS")
 
 
 func _preempt() -> void:
 	_head("PREEMPT")
-	_put(3, 1, "ACTIVE NOW   %s" % ("NONE" if site.ctl.preempt == 0 else "PHASE %d" % site.ctl.preempt))
-	_put(5, 1, "TEST CALL")
+	_preempt_rows(3)
+	_put(15, 1, "ENTER STARTS AND ENDS A TEST CALL")
+
+
+func _preempt_rows(at: int) -> void:
+	_put(at, 1, "ACTIVE NOW   %s" % ("NONE" if site.ctl.preempt == 0 else "PHASE %d" % site.ctl.preempt))
+	_put(at + 2, 1, "TEST CALL")
 	for i in 4:
 		var q: int = [2, 4, 6, 8][i]
 		if site.ctl.prog.in_use[q]:
-			_field(5, 13 + i * 6, 4, "act", "PH %d" % q, func() -> void: pass, func() -> void: site.ctl.preempt = 0 if site.ctl.preempt == q else q, 0, 0, "ENTER STARTS AND ENDS THE CALL")
-	_put(15, 1, "ENTER STARTS AND ENDS A TEST CALL")
+			_field(at + 2, 13 + i * 6, 4, "act", "PH %d" % q, func() -> void: pass, func() -> void: site.ctl.preempt = 0 if site.ctl.preempt == q else q, 0, 0, "ENTER STARTS AND ENDS THE CALL")
 
 
 func _clock() -> void:
 	_head("CLOCK")
+	_clock_rows(3)
+	_put(15, 1, "TYPE HHMM THEN ENTER")
+
+
+func _clock_rows(at: int) -> void:
 	var c := site.ctl
-	_put(3, 1, "TIME NOW   %s" % _hms(c.now()))
-	_put(5, 1, "SET TO")
-	_field(5, 12, 5, "time", "CLOCK", func() -> float: return floorf(c.now() / 60.0), func(v: float) -> void: c.clock_error = v * 60.0 - c.clock, 0, 1439, "HHMM, 24 HOUR")
-	_put(7, 1, "FROM NETWORK")
-	_field(7, 15, 8, "act", "SYNC NOW", func() -> void: pass, func() -> void:
+	_put(at, 1, "TIME NOW   %s" % _hms(c.now()))
+	_put(at + 2, 1, "SET TO")
+	_field(at + 2, 12, 5, "time", "CLOCK", func() -> float: return floorf(c.now() / 60.0), func(v: float) -> void: c.clock_error = v * 60.0 - c.clock, 0, 1439, "HHMM, 24 HOUR")
+	_put(at + 4, 1, "FROM NETWORK")
+	_field(at + 4, 15, 8, "act", "SYNC NOW", func() -> void: pass, func() -> void:
 		changed["51 CLOCK"] = [c.clock_error, 0.0]
 		c.clock_error = 0.0
 		c._note("CLOCK SET")
 		say("CLOCK SET"), 0, 0, "TAKES THE TIME FROM THE NETWORK")
-	_put(15, 1, "TYPE HHMM THEN ENTER")
 
 
 func _day_plan() -> void:
 	_head("DAY PLAN 1")
-	var p := site.ctl.prog
 	_put(2, 0, "EVENT  TIME    PATTERN")
+	_day_rows(3)
+	_put(15, 1, "0 = FREE   255 = FLASH")
+
+
+func _day_rows(at: int) -> void:
+	var p := site.ctl.prog
 	if p.day_plan.is_empty():
-		_put(4, 2, "EMPTY - RUNS FREE ALL DAY")
+		_put(at + 1, 2, "EMPTY - RUNS FREE ALL DAY")
 	var now := site.ctl.now() / 60.0
 	for i in p.day_plan.size():
 		var e: Array = p.day_plan[i]
-		_put(3 + i, 2, str(i + 1))
-		_field(3 + i, 7, 5, "time", "EVENT %d TIME" % (i + 1), func() -> float: return e[0], func(v: float) -> void: e[0] = int(v), 0, 1439, "HHMM, 24 HOUR")
-		_field(3 + i, 16, 3, "num0", "EVENT %d PATTERN" % (i + 1), func() -> float: return e[1], func(v: float) -> void: e[1] = int(v), 0, 255, "0 FREE   255 FLASH")
+		_put(at + i, 2, str(i + 1))
+		_field(at + i, 7, 5, "time", "EVENT %d TIME" % (i + 1), func() -> float: return e[0], func(v: float) -> void: e[0] = int(v), 0, 1439, "HHMM, 24 HOUR")
+		_field(at + i, 16, 3, "num0", "EVENT %d PATTERN" % (i + 1), func() -> float: return e[1], func(v: float) -> void: e[1] = int(v), 0, 255, "0 FREE   255 FLASH")
 		if now >= e[0] and (i == p.day_plan.size() - 1 or now < p.day_plan[i + 1][0]):
-			_put(3 + i, 22, "< NOW")
-	_put(15, 1, "0 = FREE   255 = FLASH")
+			_put(at + i, 22, "< NOW")
 
 
 func _detectors() -> void:
 	_head("DETECTOR SETUP")
-	var d := site.ctl.detectors
-	var n := maxi(1, ceili(d.size() / 11.0))
 	_put(2, 0, "DET PHASE MODE    DELAY EXTEND  FAILED")
-	for i in 11:
-		var k := (page % n) * 11 + i
+	_detector_rows(3, 11)
+
+
+func _detector_rows(at: int, each: int) -> void:
+	var d := site.ctl.detectors
+	var n := maxi(1, ceili(d.size() / float(each)))
+	for i in each:
+		var k := (page % n) * each + i
 		if k >= d.size():
 			break
 		var q: Dictionary = d[k]
-		_put(3 + i, 0, "%3d" % (k + 1))
-		_field(3 + i, 5, 1, "num0", "DET %d PHASE" % (k + 1), func() -> int: return q.phase, func(v: float) -> void: q.phase = int(v), 1, 8, "PHASE THIS DETECTOR CALLS")
-		_put(3 + i, 10, str(q.mode).to_upper().left(7))
-		_field(3 + i, 18, 5, "num1", "DET %d DELAY" % (k + 1), func() -> float: return q.delay, func(v: float) -> void: q.delay = v, 0, 30, "WAITS BEFORE IT CALLS")
-		_field(3 + i, 24, 5, "num1", "DET %d EXTEND" % (k + 1), func() -> float: return q.extend, func(v: float) -> void: q.extend = v, 0, 15, "HOLDS THE CALL ON AFTER THE CAR")
-		_field(3 + i, 34, 1, "flag", "DET %d OFF" % (k + 1), func() -> bool: return q.failed, func(v: bool) -> void: q.failed = v, 0, 0, "X IGNORES THIS DETECTOR")
+		_put(at + i, 0, "%3d" % (k + 1))
+		_field(at + i, 5, 1, "num0", "DET %d PHASE" % (k + 1), func() -> int: return q.phase, func(v: float) -> void: q.phase = int(v), 1, 8, "PHASE THIS DETECTOR CALLS")
+		_put(at + i, 10, str(q.mode).to_upper().left(7))
+		_field(at + i, 18, 5, "num1", "DET %d DELAY" % (k + 1), func() -> float: return q.delay, func(v: float) -> void: q.delay = v, 0, 30, "WAITS BEFORE IT CALLS")
+		_field(at + i, 24, 5, "num1", "DET %d EXTEND" % (k + 1), func() -> float: return q.extend, func(v: float) -> void: q.extend = v, 0, 15, "HOLDS THE CALL ON AFTER THE CAR")
+		_field(at + i, 34, 1, "flag", "DET %d OFF" % (k + 1), func() -> bool: return q.failed, func(v: bool) -> void: q.failed = v, 0, 0, "X IGNORES THIS DETECTOR")
 
 
 func _detector_status() -> void:
@@ -651,20 +732,24 @@ func _status() -> void:
 	_put(13, 0, "PED STAT")
 	for q in range(1, 9):
 		if p.in_use[q]:
-			var s := "."
-			for d in c.detectors:
-				if d.phase == q and d.on and not d.failed:
-					s = "D"
-			if p.max_recall[q]: s = "M"
-			elif s == "." and p.recall[q]: s = "R"
-			elif s == "." and c.call[q]: s = "L"
-			_field(11, 8 + q * 2, 1, "act", s, func() -> void: pass, func() -> void: c.place_call(q), 0, 0, "ENTER PLACES A CALL")
+			_field(11, 8 + q * 2, 1, "act", _call_mark(q), func() -> void: pass, func() -> void: c.place_call(q), 0, 0, "ENTER PLACES A CALL")
 	for q: int in Controller.PEDS:
 		if p.ped_use[q]:
 			_field(12, 8 + q * 2, 1, "act", "P" if c.ped_call[q] else ".", func() -> void: pass, func() -> void: c.place_call(q, true), 0, 0, "ENTER PLACES A WALK CALL")
 			_put(13, 8 + q * 2, ["D", "W", "C"][c.ped[q]])
 	_put(14, 0, "PREEMPT %s   MONITOR %s" % ["NONE" if c.preempt == 0 else str(c.preempt), "OK" if site.cab.m_state == Cabinet.M_MONITOR else ("FAULT" if site.cab.m_state == Cabinet.M_FAULT else "--")])
 	_put(15, 1, "ENTER ON A CALL ROW PLACES A CALL")
+
+
+## D a car is there, M max recall, R recall, L a remembered call.
+func _call_mark(q: int) -> String:
+	var c := site.ctl
+	if c.prog.max_recall[q]:
+		return "M"
+	for d in c.detectors:
+		if d.phase == q and d.on and not d.failed:
+			return "D"
+	return "R" if c.prog.recall[q] else ("L" if c.call[q] else ".")
 
 
 func _max_left(r: int) -> int:
@@ -698,7 +783,17 @@ func _monitor() -> void:
 	_put(1, 0, "STATE  %s" % ["OFF", "START-UP", "OK", "FAULT  " + b.fault][b.m_state])
 	if b.m_state == Cabinet.M_FAULT:
 		_put(2, 0, "CHANNEL %s   AT %s" % [b.channels_text(b.fault_ch), _hms(b.fault_time)])
-	_put(4, 0, "CHANNEL    1234567890123456")
+	_put(4, 0, "CHANNEL     1234567890123456")
+	_field_rows(5)
+	_put(12, 0, "+24V %s   CONTROLLER VOLTAGE %s" % ["OK" if b.dc_v() > 20.0 else "LOW", "OK" if site.ctl.cvm else "OFF"])
+	if GameState.help >= 2 and b.m_state == Cabinet.M_FAULT:
+		_put(14, 0, "SENT BUT NOT IN THE FIELD: LOOK AT THE")
+		_put(15, 0, "LOAD SWITCH, THEN THE WIRES")
+
+
+## What the controller sends beside what the monitor sees in the field.
+func _field_rows(at: int) -> void:
+	var b := site.cab
 	var v := b.fault_volts if b.m_state == Cabinet.M_FAULT else b.volts
 	var miss := ""
 	for c in 3:
@@ -708,15 +803,11 @@ func _monitor() -> void:
 			var sent: bool = b.controller_on() and site.ctl.out[ch] & (1 << c)
 			a += "-" if not b.used[ch] else ("X" if sent else ".")
 			m += "-" if not b.used[ch] else ("X" if v[ch * 3 + c] > 60.0 else ".")
-		_put(5 + c * 2, 0, "SENT  %s  %s" % [["RED", "YEL", "GRN"][c], a])
-		_put(6 + c * 2, 0, "FIELD %s  %s" % [["RED", "YEL", "GRN"][c], m])
+		_put(at + c * 2, 0, "SENT  %s  %s" % [["RED", "YEL", "GRN"][c], a])
+		_put(at + 1 + c * 2, 0, "FIELD %s  %s" % [["RED", "YEL", "GRN"][c], m])
 	for ch in range(1, 17):
 		miss += "*" if ch in b.fault_ch and b.m_state == Cabinet.M_FAULT else " "
-	_put(11, 11, miss)
-	_put(12, 0, "+24V %s   CONTROLLER VOLTAGE %s" % ["OK" if b.dc_v() > 20.0 else "LOW", "OK" if site.ctl.cvm else "OFF"])
-	if GameState.help >= 2 and b.m_state == Cabinet.M_FAULT:
-		_put(14, 0, "SENT BUT NOT IN THE FIELD: LOOK AT THE")
-		_put(15, 0, "LOAD SWITCH, THEN THE WIRES")
+	_put(at + 6, 12, miss)
 
 
 func _outputs() -> void:
@@ -757,27 +848,35 @@ func _unit() -> void:
 
 func _check() -> void:
 	_head("DATABASE CHECK")
+	_check_rows(2)
+
+
+func _check_rows(at: int) -> void:
 	var bad := site.ctl.audit()
-	var r := 2
+	var r := at
 	for e: Array in bad:
-		if r > 13:
+		if r > deep - 3:
 			break
 		_put(r, 1, "PH %d %-9s %5.1f  NEEDS %5.1f" % [e[0], str(e[1]).to_upper().replace("_", " "), e[2], e[3]])
 		r += 1
 	for n in site.ctl.prog.patterns.size():
 		var why := site.ctl.check_plan(n + 1)
-		if why != "" and r < 14:
+		if why != "" and r < deep - 2:
 			_put(r, 1, "PATTERN %d  %s" % [n + 1, why])
 			r += 1
-	if r == 2:
-		_put(4, 1, "NO PROBLEMS FOUND")
+	if r == at:
+		_put(at + 2, 1, "NO PROBLEMS FOUND")
 
 
 func _standard() -> void:
 	_head("STANDARD TIMING")
 	_put(3, 1, "LOADS THE FILED TIMING SHEET FOR THIS")
 	_put(4, 1, "SIGNAL OVER WHAT IS IN THE UNIT.")
-	_field(7, 1, 8, "act", "LOAD NOW", func() -> void: pass, func() -> void:
+	_load_field(7)
+
+
+func _load_field(at: int) -> void:
+	_field(at, 1, 8, "act", "LOAD NOW", func() -> void: pass, func() -> void:
 		site.reload_program()
 		changed["93 LOAD"] = [0, 1]
 		say("LOADED"), 0, 0, "ENTER LOADS IT")

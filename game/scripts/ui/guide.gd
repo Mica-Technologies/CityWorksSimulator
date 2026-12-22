@@ -31,7 +31,7 @@ const PAGES := [
 	["Field wires", """- Put the signal in flash or open the SIGNAL breaker before you lift or land a wire.
 - Lift the whole channel, then reset. If the fault goes, it is in the field: the head, the splice or the cable.
 - Two circuits rubbed together in a wet handhole look just like a bad load switch from the monitor."""],
-	["Changing timing", """On the controller: MAIN, 2 for timing, then a page. Move with the arrows, type digits, ENTER keeps the value.
+	["Changing timing", """On the shelf controller (blue panel): MAIN, 2 for timing, then a page. Move with the arrows, type digits, ENTER keeps the value.
 - 2-1 phase times: MIN GRN, PASSAGE, MAX, YELLOW, RED CLR.
 - 2-2 pedestrian times: WALK, PED CLR. 2-3 recalls and options.
 - 3 coordination. 5 the clock and day plan. 6 detectors. 9-3 loads the program from the data key.
@@ -41,10 +41,17 @@ Yellow (seconds) = 1 + 1.467 x speed / 20. Use the 85th percentile speed, posted
 All red = (width + 20 ft) / (1.467 x speed) - 1. Never less than 1.
 Pedestrian clearance = crossing in feet / 3.5.
 The timing sheet in the door pouch has the approved values."""],
+	["The rack controller", """Rack cabinets, and some shelf cabinets that have been changed over, hold a 2070: eight lines of text and two keypads.
+- MENU goes to the main menu. ESC clears what is half typed, then goes back a level.
+- Pages are longer than the screen. An arrow in the right-hand column means there is more: keep moving down, or press NEXT.
+- MENU 1-1 phase times, 1-3 pedestrian times, 1-2 recalls and options. 4-1 the clock. 5-1 detectors. 8-3 loads the program from the data key.
+- YES and NO set a mark. Digits and ENT enter a number, in tenths where the page shows a decimal.
+- A is live status, B phase times, C coordination, D detectors, E the monitor, F the alarms.
+- It will not take a shelf controller's place, nor the other way round. Take the right one from the truck."""],
 	["Detection", """- Press or drive over it and watch the detector lights and the call on the controller's status page.
 - A card with no lights is dead. Change the card.
 - A light that never goes out: a stuck card, or a loop that has gone open. If the light stays on with a good card, the loop is at fault.
-- Until a broken loop is cut in again: set that detector to FAILED on page 6-1, and give its phase MIN or SOFT recall on page 2-3 so that it is still served.
+- Until a broken loop is cut in again: set that detector to FAILED (shelf 6-1, rack 5-1), and give its phase MIN or SOFT recall (shelf 2-3, rack 1-2) so that it is still served.
 - A push button that is stuck brings the walk every cycle. One that is dead never does."""],
 	["In the bucket", """- Put the truck within 40 feet of the head and set out cones first.
 - Aim at a lens and hold F to take a module out. Fit the new one the same way.

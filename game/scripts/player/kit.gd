@@ -6,7 +6,7 @@ extends RefCounted
 const CARRY := 6
 const PARTS := {
 	"load_switch": ["Load switch", 45, 6], "flasher": ["Flasher", 38, 2], "relay": ["Flash transfer relay", 24, 4],
-	"supply": ["Cabinet power supply", 420, 1], "controller": ["Controller unit", 2900, 1], "monitor": ["Malfunction monitor", 1150, 1],
+	"supply": ["Cabinet power supply", 420, 1], "controller": ["Shelf controller", 2900, 1], "controller_rack": ["Rack controller, 2070", 3300, 1], "monitor": ["Malfunction monitor", 1150, 1],
 	"contactor": ["Signal contactor", 85, 1], "surge": ["Surge protector", 160, 1], "detector_card": ["Loop detector card", 180, 3],
 	"led_red_ball": ["Red ball LED module", 62, 3], "led_yellow_ball": ["Yellow ball LED module", 66, 2], "led_green_ball": ["Green ball LED module", 78, 3],
 	"led_red_arrow": ["Red arrow LED module", 64, 2], "led_yellow_arrow": ["Yellow arrow LED module", 66, 2], "led_green_arrow": ["Green arrow LED module", 72, 2],

@@ -30,6 +30,7 @@ var ls: Array[Dictionary] = []      # load switches, 1-16: bad = {"R": "open"|"s
 var ftr: Array[Dictionary] = []     # flash transfer relays, 1-6; relay n moves channels 2n-1 and 2n, or their equals
 var flasher := {"in": true, "bad": {}}      # bad = {"1": true, "2": true}
 var supply := {"in": true, "bad": {}}
+var unit_kind := "shelf"               # which controller it takes: a shelf unit, or one that slides in a rack
 var unit := {"in": true, "bad": {}}         # the controller: bad = {"dead": true} or {"screen": true}
 var contactor := {"in": true, "bad": {}}
 var surge := {"in": true, "bad": {}}

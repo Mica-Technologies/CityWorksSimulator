@@ -31,6 +31,9 @@ var _screen: Label3D
 var _cursor: Label3D
 var _mm_text: Label3D
 var _lcd: StandardMaterial3D
+var _lcd_on: Array = []             # the screen's colour when lit, and its glow
+var _keys: Array = []               # where this controller's keys are on its face
+var _key_scale := 1.0
 var _mm_lcd: StandardMaterial3D
 var _leds := ShaderMaterial.new()
 var _on := PackedFloat32Array()
@@ -45,7 +48,7 @@ func _init(s: SignalSite) -> void:
 	site = s
 	kind = s.d.cabinet.kind if LAYOUT.has(s.d.cabinet.kind) else "nema_p"
 	_l = LAYOUT[kind]
-	panel = FrontPanel.new(s)
+	panel = FrontPanel.make(s)
 	_leds.shader = load("res://shaders/led.gdshader")
 	_on.resize(160)
 	position = Vector3(s.d.cabinet.p[0], s.d.cabinet.p[1] + 0.12, s.d.cabinet.p[2])
@@ -472,7 +475,7 @@ func _swap(item: Dictionary, type: String, n: Node3D, name_: String) -> void:
 		item.in = true
 		item.bad = got.bad
 		GameState.deed.emit("fitted", site, [type, name_, got])
-		if type == "controller" and got.new:
+		if type.begins_with("controller") and got.new:
 			# A unit off the shelf has no program for this street.
 			site.ctl.prog = Controller.blank()
 			for q: int in [2, 4, 6, 8]:
@@ -595,11 +598,123 @@ const KEYS := [["MAIN", "MAIN", 255, 110, 13, 8], ["SUB", "SUB", 275, 110, 13, 8
 	["1", "1", 346, 111, 17, 12], ["2", "2", 371, 111, 17, 12], ["3", "3", 396, 111, 17, 12], ["4", "4", 346, 130, 17, 12], ["5", "5", 371, 130, 17, 12], ["6", "6", 396, 130, 17, 12],
 	["7", "7", 346, 148, 17, 12], ["8", "8", 371, 148, 17, 12], ["9", "9", 396, 148, 17, 12], ["FUNC", "FUNC", 346, 166, 17, 12], ["0", "0", 371, 166, 17, 12], ["CLEAR", "CLEAR", 396, 166, 17, 12]]
 
+## The rack unit's two keypads, in millimetres from the top left of its 483 x 178 face.
+const RACK_KEYS := [["MENU", "MAIN", 272, 26, 20, 15], ["\u25b2", "UP", 296, 26, 20, 15], ["YES", "YES", 320, 26, 20, 15],
+	["\u25c4", "LEFT", 272, 46, 20, 15], ["?", "HELP", 296, 46, 20, 15], ["\u25ba", "RIGHT", 320, 46, 20, 15],
+	["NEXT", "PAGE", 272, 66, 20, 15], ["\u25bc", "DOWN", 296, 66, 20, 15], ["NO", "NO", 320, 66, 20, 15],
+	["ESC", "CLEAR", 272, 86, 20, 15], ["ENT", "ENTER", 308, 86, 44, 15],
+	["1", "1", 360, 26, 20, 15], ["2", "2", 384, 26, 20, 15], ["3", "3", 408, 26, 20, 15], ["A", "A", 432, 26, 20, 15],
+	["4", "4", 360, 46, 20, 15], ["5", "5", 384, 46, 20, 15], ["6", "6", 408, 46, 20, 15], ["B", "B", 432, 46, 20, 15],
+	["7", "7", 360, 66, 20, 15], ["8", "8", 384, 66, 20, 15], ["9", "9", 408, 66, 20, 15], ["C", "C", 432, 66, 20, 15],
+	["D", "D", 360, 86, 20, 15], ["0", "0", 384, 86, 20, 15], ["E", "E", 408, 86, 20, 15], ["F", "F", 432, 86, 20, 15]]
+
 
 func _controller() -> void:
+	if site.cab.unit_kind == "rack":
+		_rack_controller()
+	else:
+		_shelf_controller()
+
+
+## A slide-in rack unit: bare aluminium face with ears and handles, a wide short screen, black keypads.
+func _rack_controller() -> void:
 	var o: Array = _l.ctl
-	var wide := 430.0 if kind != "rack_332" else 430.0
-	var high := 208.0 if kind != "rack_332" else 208.0
+	var wide := 483.0
+	var high := 178.0
+	var x0: float = _l.w / 2.0 - wide / 2.0 if kind == "rack_332" else o[0]
+	var z: float = o[2] + 230.0
+	var fx := func(x: float) -> float: return x0 + x
+	var fy := func(y: float) -> float: return o[1] + high - y
+	_keys = RACK_KEYS
+	_key_scale = 1.0
+	_lcd_on = [Color(0.50, 0.58, 0.62), Color(0.30, 0.42, 0.52)]
+	_part("ctl", site.cab.unit, "controller_rack", func(n: Node3D, kit: Dictionary, st: SurfaceTool) -> void:
+		var ink := Color(0.05, 0.06, 0.08)
+		var pale := Color(0.92, 0.93, 0.94)
+		_b(kit, "alu", x0 + 20, o[1] + 2, o[2], wide - 40, high - 4, 226)
+		_b(kit, "face", x0, o[1], z - 4, wide, high, 4)
+		# Handles, and the screws that hold it in the rack.
+		for hx: float in [30.0, 453.0]:
+			Hardware.tube(kit, "galv", [_p(fx.call(hx), fy.call(38), z), _p(fx.call(hx), fy.call(38), z + 34), _p(fx.call(hx), fy.call(140), z + 34), _p(fx.call(hx), fy.call(140), z)], [0.0045, 0.0045, 0.0045, 0.0045], 10)
+		for q: Array in [[8, 14], [8, 164], [475, 14], [475, 164]]:
+			Hardware.tube(kit, "galv", [_p(fx.call(q[0]), fy.call(q[1]), z), _p(fx.call(q[0]), fy.call(q[1]), z + 4)], [0.0052, 0.0048], 12)
+		_b(kit, "charcoal", fx.call(46), fy.call(92), z, 206, 78, 1.0)
+		_b(kit, "charcoal", fx.call(258), fy.call(98), z, 188, 86, 1.0)
+		for k: Array in RACK_KEYS:
+			var x: float = fx.call(k[2])
+			var y: float = fy.call(k[3])
+			_b(kit, "inner" if str(k[0]).length() == 1 and str(k[0]) in "0123456789" else "alu", x - k[4] / 2.0, y - k[5] / 2.0, z + 1.0, k[4], k[5], 3.0)
+			_text(n, k[0], x, y, z + 4.2, 4.2 if str(k[0]).length() > 1 else 7.5, ink, k[4] - 3.0)
+		_text(n, "KESTREL", fx.call(92), fy.call(112), z, 11, Color(0.10, 0.22, 0.16))
+		_text(n, "2070-L", fx.call(152), fy.call(112.5), z, 8, ink)
+		_text(n, "TRAVERSE 6.2", fx.call(216), fy.call(113), z, 4.5, ink)
+		# Below: status lights, the auxiliary switch, ports and fuses.
+		_led(st, fx.call(60), fy.call(136), z + 0.9, 2.4, Hardware.GREEN, LED.ctl)
+		_text(n, "ACTIVE", fx.call(60), fy.call(143), z, 3.2, ink)
+		for i in 3:
+			_led(st, fx.call(82 + i * 16), fy.call(136), z + 0.9, 2.0, [Hardware.YELLOW, Hardware.YELLOW, Hardware.GREEN][i], LED.ctl + 1 + i)
+			_text(n, ["TX", "RX", "CPU"][i], fx.call(82 + i * 16), fy.call(143), z, 3.2, ink)
+		_b(kit, "dull", fx.call(152), fy.call(144), z, 12, 18, 2)
+		_b(kit, "ivory", fx.call(155), fy.call(134), z + 2, 6, 7, 3)
+		_text(n, "AUX", fx.call(158), fy.call(149), z, 3.2, ink)
+		_b(kit, "alu", fx.call(186), fy.call(144), z, 22, 17, 1.5)
+		_b(kit, "dull", fx.call(189), fy.call(142), z + 1.5, 16, 13, 0.6)
+		_text(n, "ETHERNET", fx.call(197), fy.call(149), z, 3.2, ink)
+		_b(kit, "alu", fx.call(222), fy.call(142), z, 16, 8, 1.5)
+		_b(kit, "dull", fx.call(224), fy.call(140), z + 1.5, 12, 4, 0.6)
+		_text(n, "DATA KEY", fx.call(230), fy.call(149), z, 3.2, ink)
+		_b(kit, "blue", fx.call(225), fy.call(139), z + 2, 10, 3, 14)
+		for i in 3:
+			var px: float = 262.0 + i * 62.0
+			_b(kit, "alu", fx.call(px), fy.call(148), z, 54, 16, 3)
+			_b(kit, "dull", fx.call(px + 6), fy.call(145), z + 3, 42, 10, 0.8)
+			for s: float in [3.0, 51.0]:
+				Hardware.tube(kit, "galv", [_p(fx.call(px + s), fy.call(140), z + 3), _p(fx.call(px + s), fy.call(140), z + 6)], [0.002, 0.002], 8)
+			_text(n, ["C50S", "SP1", "SP2"][i], fx.call(px + 27), fy.call(153), z, 3.2, ink)
+		_text(n, "DISCONNECT POWER BEFORE REMOVAL", fx.call(241), fy.call(168), z, 3.4, ink)
+		for i in 9:
+			_b(kit, "dull", fx.call(60 + i * 8), fy.call(170), z, 4.5, 8, 0.4)
+		_screen_glass(n, fx.call(149), fy.call(53), z + 1.0, 188.0, 62.0)
+		_cursor = _lcd_label(n, fx.call(149), fy.call(53), z + 2.4, 182.0, 56.0, panel.w, panel.rows, Color(0.05, 0.10, 0.22))
+		_screen = _lcd_label(n, fx.call(149), fy.call(53), z + 1.6, 182.0, 56.0, panel.w, panel.rows, Color(0.02, 0.04, 0.12)), [x0, o[1], o[2], wide, high, 240], "Controller", func(u: Usable) -> void:
+		_key_act(u, _p(fx.call(246), fy.call(86), z + 345.0)))
+
+
+## The lit glass behind a screen's letters.
+func _screen_glass(n: Node3D, x: float, y: float, z: float, w: float, h: float) -> void:
+	_lcd = StandardMaterial3D.new()
+	_lcd.emission_enabled = true
+	_lcd.roughness = 0.2
+	var q := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(w / 1000.0, h / 1000.0, 0.0004)
+	q.mesh = bm
+	q.material_override = _lcd
+	q.position = _p(x, y, z + 1.0)
+	n.add_child(q)
+
+
+## Aim at a key and use it, or look closer from `eye`.
+func _key_act(u: Usable, eye: Vector3) -> void:
+	u.hint = func() -> String: return "Press %s" % _key_at(u) if _key_at(u) != "" else "Look closer"
+	u.act = func() -> void:
+		var k := _key_at(u)
+		if k == "":
+			GameState.look_closer.emit(u)
+		else:
+			panel.key(k)
+			play("beep")
+	u.view = Transform3D(Basis.looking_at(Vector3(0, 0, 1), Vector3.UP), eye)
+	u.info.keys = true
+
+
+func _shelf_controller() -> void:
+	var o: Array = _l.ctl
+	var wide := 430.0
+	var high := 208.0
+	_keys = KEYS
+	_key_scale = 240.0 / high
+	_lcd_on = [Color(0.36, 0.46, 0.05), Color(0.42, 0.55, 0.02)]
 	# The panel is drawn for a 260 mm face; the connectors below the keys are folded up a little.
 	var z: float = o[2] + 230.0
 	var fx := func(x: float) -> float: return o[0] + x
@@ -635,34 +750,16 @@ func _controller() -> void:
 		_led(st, fx.call(213), fy.call(56), z + 0.8, 2.4, Hardware.GREEN, LED.ctl)
 		for i in 3:
 			_led(st, fx.call(30), fy.call(126 + i * 6), z + 0.8, 1.6, Hardware.RED, LED.ctl + 1 + i)
-		_lcd = StandardMaterial3D.new()
-		_lcd.emission_enabled = true
-		_lcd.roughness = 0.2
-		var q := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.140, 0.0605, 0.0004)
-		q.mesh = bm
-		q.material_override = _lcd
-		q.position = _p(fx.call(326), fy.call(48), z + 1.2)
-		n.add_child(q)
-		_cursor = _lcd_label(n, fx.call(326), fy.call(48), z + 2.6, 137.0, 58.0, FrontPanel.W, FrontPanel.H, Color(0.10, 0.15, 0.03))
-		_screen = _lcd_label(n, fx.call(326), fy.call(48), z + 1.7, 137.0, 58.0, FrontPanel.W, FrontPanel.H, Color(0.06, 0.09, 0.02)), [o[0], o[1], o[2], wide, high, 246], "Controller", func(u: Usable) -> void:
-		u.hint = func() -> String: return "Press %s" % _key_at(u, high) if _key_at(u, high) != "" else "Look closer"
-		u.act = func() -> void:
-			var k := _key_at(u, high)
-			if k == "":
-				GameState.look_closer.emit(u)
-			else:
-				panel.key(k)
-				play("beep")
-		u.view = Transform3D(Basis.looking_at(Vector3(0, 0, 1), Vector3.UP), _p(fx.call(290), fy.call(105), z + 330.0))
-		u.info.keys = true)
+		_screen_glass(n, fx.call(326), fy.call(48), z + 0.2, 140.0, 60.5)
+		_cursor = _lcd_label(n, fx.call(326), fy.call(48), z + 2.6, 137.0, 58.0, panel.w, panel.rows, Color(0.10, 0.15, 0.03))
+		_screen = _lcd_label(n, fx.call(326), fy.call(48), z + 1.7, 137.0, 58.0, panel.w, panel.rows, Color(0.06, 0.09, 0.02)), [o[0], o[1], o[2], wide, high, 246], "Controller", func(u: Usable) -> void:
+		_key_act(u, _p(fx.call(290), fy.call(105), z + 330.0)))
 
 
-func _key_at(u: Usable, high: float) -> String:
+func _key_at(u: Usable) -> String:
 	var s := spot(u)
-	s.y = s.y * 240.0 / high
-	for k: Array in KEYS:
+	s.y *= _key_scale
+	for k: Array in _keys:
 		if absf(s.x - k[2]) <= k[4] / 2.0 + 1.0 and absf(s.y - k[3]) <= k[5] / 2.0 + 1.5:
 			return k[1]
 	return ""
@@ -972,8 +1069,8 @@ func _refresh(all := false) -> void:
 		if _parts[k][1] != null:
 			_parts[k][0].visible = _parts[k][1].in
 	if _screen:
-		_lcd.albedo_color = Color(0.36, 0.46, 0.05) if ctl_on else Color(0.17, 0.20, 0.10)
-		_lcd.emission = Color(0.42, 0.55, 0.02)
+		_lcd.albedo_color = _lcd_on[0] if ctl_on else Color(0.17, 0.20, 0.10)
+		_lcd.emission = _lcd_on[1]
 		_lcd.emission_energy_multiplier = 0.9 if ctl_on else 0.0
 		if ctl_on and not b.unit.bad.has("screen"):
 			var rows := panel.lines()
@@ -982,11 +1079,11 @@ func _refresh(all := false) -> void:
 			if cur.z > 0 and blink:
 				# The field under the cursor is shown reversed, as a real unit's is.
 				var under := PackedStringArray()
-				for i in FrontPanel.H:
-					under.append(" ".repeat(FrontPanel.W))
-				under[cur.y] = (" ".repeat(cur.x) + "\u2588".repeat(cur.z)).rpad(FrontPanel.W)
+				for i in panel.rows:
+					under.append(" ".repeat(panel.w))
+				under[cur.y] = (" ".repeat(cur.x) + "\u2588".repeat(cur.z)).rpad(panel.w)
 				_cursor.text = "\n".join(under)
-				_cursor.modulate = Color(0.10, 0.15, 0.03, 0.35)
+				_cursor.modulate = Color(0.10, 0.15, 0.03, 0.35) if site.cab.unit_kind == "shelf" else Color(0.05, 0.10, 0.22, 0.35)
 			else:
 				_cursor.text = ""
 			_screen.text = "\n".join(rows)

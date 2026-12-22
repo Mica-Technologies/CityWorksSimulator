@@ -46,6 +46,7 @@ static func mat(key: String) -> Material:
 		"dark": m.albedo_color = Color(0.03, 0.03, 0.033); m.roughness = 0.25
 		"inner": m.albedo_color = Color(0.66, 0.67, 0.67); m.metallic = 0.3; m.roughness = 0.5
 		"bare": m.albedo_color = Color(0.72, 0.73, 0.73); m.metallic = 0.4; m.roughness = 0.38
+		"face": m.albedo_color = Color(0.56, 0.57, 0.56); m.metallic = 0.1; m.roughness = 0.62
 		"charcoal": m.albedo_color = Color(0.075, 0.077, 0.085); m.roughness = 0.55
 		"blue": m.albedo_color = Color(0.02, 0.16, 0.55); m.roughness = 0.4
 		"ivory": m.albedo_color = Color(0.82, 0.77, 0.62); m.roughness = 0.6

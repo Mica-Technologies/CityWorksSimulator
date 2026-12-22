@@ -36,6 +36,8 @@ func _init(design: Dictionary, now: float) -> void:
 	approaches = d.approaches
 	cab = Cabinet.new(ctl)
 	cab.family = "332" if d.cabinet.kind == "rack_332" else "nema"
+	# Every rack cabinet takes the rack unit, and so do some large shelf cabinets that have been changed over.
+	cab.unit_kind = "rack" if cab.family == "332" or (d.cabinet.kind == "nema_p" and id % 5 == 2) else "shelf"
 	program()
 	_wire()
 	ctl.clock = now

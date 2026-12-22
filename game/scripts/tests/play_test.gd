@@ -446,6 +446,85 @@ func _input_() -> void:
 	GameState.automated = true
 
 
+## The rack controller: retimed with its own keys, then changed for a new one that needs the data key.
+func _rack() -> void:
+	var s := await call_out("yellow", "rack_332")
+	await stand(s)
+	var c := cab(s)
+	c.set_open(true, true)
+	await frames(6)
+	var u := part(c, "controller_rack")
+	await look(u, "rack controller")
+	await pic("rack_door")
+	# Pressed one by one with the crosshair, as from a step away.
+	for k: String in ["MAIN", "1", "1"]:
+		for q: Array in Cabinet3D.RACK_KEYS:
+			if q[1] == k:
+				await press(u, q[2], q[3], "Press " + k)
+				break
+	ok(c.panel.path == "11", "the drawn keys reach PHASE TIMES: at %s" % c.panel.path)
+	GameState.look_closer.emit(u)
+	await frames(40)
+	GameState.automated = false
+	await pic("rack_timing")
+	for f: Array in [["YELLOW", "yellow"], ["RED CLR", "red"]]:
+		for q in range(1, 9):
+			var need: float = SignalSite.new(s.d, 0.0).ctl.prog[f[1]][q]
+			if not s.ctl.prog.in_use[q] or s.ctl.prog[f[1]][q] >= need - 0.01:
+				continue
+			# The arrows really move there.
+			await key(KEY_HOME)
+			await key(KEY_1)
+			await key(KEY_1)
+			for i in 200:
+				c.panel.lines()
+				if c.panel._f[c.panel.cursor].name == "%s %d" % [f[0], q]:
+					break
+				await key(KEY_RIGHT if c.panel._f[c.panel.cursor].name.begins_with(f[0]) else KEY_DOWN)
+			for d in str(roundi(need * 10.0)):
+				await key((KEY_0 + int(d)) as Key)
+			await key(KEY_ENTER)
+			ok(absf(s.ctl.prog[f[1]][q] - need) < 0.01, "%s %d typed in: %.1f for %.1f" % [f[0], q, s.ctl.prog[f[1]][q], need])
+	await pic("rack_yellow")
+	ok(s.ctl.audit().is_empty(), "the timing passes: %s" % [s.ctl.audit()])
+	await key(KEY_A)
+	ok(c.panel.path == "71", "A jumps to the status page: at %s" % c.panel.path)
+	await fast(20)
+	await pic("rack_status")
+	for k: Key in [KEY_HOME, KEY_1, KEY_2, KEY_Y]:
+		await key(k)
+	c.panel.lines()
+	ok(c.panel._f[c.panel.cursor].get.call() == true, "YES sets a mark")
+	await key(KEY_N)
+	ok(c.panel._f[c.panel.cursor].get.call() == false, "NO clears it")
+	await key(KEY_HOME)
+	await pic("rack_main")
+	await key(KEY_ESCAPE)
+	await frames(40)
+	GameState.automated = true
+	# A shelf unit will not go in; the right one will, and it comes with nothing in it.
+	ok(Kit.load_up("controller"), "a shelf unit from the truck")
+	await look(u, "rack controller")
+	u.second.call()
+	ok(not s.cab.unit.in, "the old unit slides out")
+	await fast(3)
+	ok(s.cab.mode == Cabinet.FLASH, "the signal flashes without it")
+	Kit.carried = Kit.carried.filter(func(q: Dictionary) -> bool: return q.type == "controller")
+	u.second.call()
+	ok(not s.cab.unit.in, "a shelf unit does not fit a rack")
+	ok(Kit.load_up("controller_rack"), "a rack unit from the truck")
+	u.second.call()
+	ok(s.cab.unit.in, "the new unit slides in")
+	await fast(8)
+	for k in ["MAIN", "8", "3", "ENTER"]:
+		c.panel.key(k)
+	s.cab.reset()
+	await fast(40)
+	ok(s.ctl.audit().is_empty() and s.cab.healthy(), "the data key brings it back: %s %s" % [s.cab.fault, s.ctl.audit()])
+	await shut(s)
+	await finish("yellow")
+
+
 func _night() -> void:
 	game.pass_time(11.5 * 60.0)
 	await frames(30)

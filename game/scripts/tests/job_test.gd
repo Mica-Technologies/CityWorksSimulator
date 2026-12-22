@@ -32,7 +32,10 @@ func _ready() -> void:
 		var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
 		ok(list.size() > 5, "%s suits %d signals" % [kind, list.size()])
 		for i in 5:
-			var s: SignalSite = list[(i * 37 + ki * 11) % list.size()]
+			var from := list if i < 3 else list.filter(func(q: SignalSite) -> bool: return q.cab.unit_kind == "rack")
+			if from.is_empty():
+				continue
+			var s: SignalSite = from[(i * 37 + ki * 11) % from.size()]
 			_run(s, 900)
 			ok(s.cab.healthy(), "%s: %s healthy before" % [kind, s.d.name])
 			Kit.reset()
@@ -50,8 +53,34 @@ func _ready() -> void:
 			jobs.heal(s)
 			_run(s, 900)
 			ok(s.cab.healthy(), "%s healed at %s" % [kind, s.d.name])
+	if part == 0:
+		_pages(signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
+
+
+## Every page of both controllers draws whole lines, and every field on it can be reached and shown.
+func _pages(signals: Signals) -> void:
+	for kind: String in ["shelf", "rack"]:
+		var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return q.cab.unit_kind == kind and q.d.coordinated and q.ctl.detectors.size() > 12)[0]
+		_run(s, 600)
+		var p := FrontPanel.make(s)
+		var m := p.menus()
+		for a: String in m:
+			if a == "":
+				continue
+			for i in m[a][1].size():
+				p.key("MAIN")
+				p.key(a)
+				p.key(str(i + 1))
+				var at := p.path
+				ok(at == a + str(i + 1) or at == p.clears[1], "%s: %s%d opens" % [kind, a, i + 1])
+				for k in maxi(1, p._f.size()):
+					p.cursor = k
+					var l := p.lines()
+					var c := p.cursor_at()
+					ok(l.size() == p.rows and l.all(func(x: String) -> bool: return x.length() == p.w), "%s page %s keeps its shape" % [kind, at])
+					ok(c.y >= 0 and c.y < p.rows and (p._f.is_empty() or c.z > 0), "%s page %s shows field %d" % [kind, at, k])
 
 
 func _run(s: SignalSite, ticks: int) -> void:
@@ -85,7 +114,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 
 func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 	var c := s.cab
-	var p := FrontPanel.new(s)
+	var p := FrontPanel.make(s)
 	match kind:
 		"stop_time": c.sw.stop_time = "AUTO"
 		"police_flash": c.sw.police_flash = false
@@ -97,9 +126,8 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			c.unit.bad = {}
 			s.ctl.prog = Controller.blank()
 			_run(s, 60)
-			for k in ["MAIN", "9", "3"]:
-				p.key(k)
-			p.key("ENTER")
+			_page(p, "load")
+			_type(p, "LOAD NOW", "")
 			s.ctl.power_up()
 		"supply": c.supply.bad = {}
 		"contactor": c.contactor.bad = {}
@@ -108,23 +136,23 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 		"turned": s.turned.clear()
 		"button_dead", "button_stuck": s.stuck_button.clear()
 		"clock":
-			for k in ["MAIN", "5", "1", "DATA", "ENTER"]:
-				p.key(k)
+			_page(p, "clock")
+			_type(p, "SYNC NOW", "")
 		"yellow":
 			# Typed in at the panel, phase by phase.
-			p.key("MAIN"); p.key("2"); p.key("1")
+			_page(p, "timing")
 			for f: Array in [["YELLOW", "yellow"], ["RED CLR", "red"]]:
 				for q in range(1, 9):
 					if s.ctl.prog.in_use[q] and s.ctl.prog.speed[q] > 0:
 						var v: float = Controller.ite_yellow(s.ctl.prog.speed[q]) if f[1] == "yellow" else (Controller.ite_red(s.ctl.prog.speed[q], s.ctl.prog.width_ft[q]) if s.ctl.prog.width_ft[q] > 0 else s.ctl.prog.red[q])
 						_type(p, "%s %d" % [f[0], q], str(roundi(v * 10.0)))
 		"ped":
-			p.key("MAIN"); p.key("2"); p.key("2")
+			_page(p, "peds")
 			for q: int in Controller.PEDS:
 				if s.ctl.prog.ped_use[q]:
 					_type(p, "PED CLR %d" % q, str(ceili(s.ctl.prog.crossing_ft[q] / 3.5)))
 		"split":
-			p.key("MAIN"); p.key("2"); p.key("1")
+			_page(p, "timing")
 			for q: int in [1, 5]:
 				if s.ctl.prog.in_use[q]:
 					_type(p, "MAX 1 %d" % q, "18")
@@ -132,14 +160,22 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 		"loop":
 			var d: Dictionary = s.ctl.detectors[j.info.det]
 			d.failed = true
-			p.key("MAIN"); p.key("2"); p.key("3")
-			_type(p, "MIN RECALL %d" % d.phase, "0")
+			_page(p, "options")
+			_type(p, "MIN RECALL %d" % d.phase, "1")
 		"splice", "ground":
 			s.bad_splice = -1
 			c.shorts.clear()
 			c.grounded.clear()
 			c.breaker.signal = true
 		"pole": s.stand_up(j.info.pole)
+
+
+## Gets to a page by the keys, from wherever it is.
+func _page(p: FrontPanel, name_: String) -> void:
+	p.key("MAIN")
+	for k in p.places()[name_]:
+		p.key(k)
+	ok(p.path == p.places()[name_], "the keys reach the %s page" % name_)
 
 
 func _type(p: FrontPanel, field: String, digits: String) -> void:

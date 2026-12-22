@@ -132,9 +132,16 @@ func _type(e: InputEventKey) -> bool:
 		k = str(e.physical_keycode - KEY_0)
 	elif e.physical_keycode >= KEY_KP_0 and e.physical_keycode <= KEY_KP_9:
 		k = str(e.physical_keycode - KEY_KP_0)
+	var c := cabinet_of(close_up)
+	if k == "" and c:
+		var letter := OS.get_keycode_string(e.physical_keycode)
+		if e.physical_keycode in [KEY_EQUAL, KEY_KP_ADD, KEY_Y]:
+			letter = "YES"
+		elif e.physical_keycode in [KEY_MINUS, KEY_KP_SUBTRACT, KEY_N]:
+			letter = "NO"
+		k = letter if c.panel.takes(letter) else ""
 	if k == "":
 		return false
-	var c := cabinet_of(close_up)
 	if c:
 		c.panel.key(k)
 		c.play("beep")
