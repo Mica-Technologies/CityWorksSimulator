@@ -9,6 +9,7 @@ const PAINT := [Color(0.62, 0.64, 0.66), Color(0.05, 0.05, 0.06), Color(0.80, 0.
 
 static var _meshes := {}
 static var _mats := {}
+static var _surfaces := {}
 
 
 static func mat(key: String) -> Material:
@@ -65,6 +66,59 @@ static func commit(kit: Dictionary) -> ArrayMesh:
 		st.generate_normals()
 		st.commit(m)
 		m.surface_set_material(m.get_surface_count() - 1, mat(key))
+	return m
+
+
+## A copy of a car bent in at `at`, pushed the way `d` by up to `deep` metres.
+## Works on lists of surfaces, not meshes, so that it can run beside the game.
+static func crumpled(from: Array, at: Vector3, d: Vector3, deep: float, seed_: int) -> Array:
+	var out := []
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_
+	noise.frequency = 2.4
+	var reach := 0.75 + deep * 1.5
+	for q: Array in from:
+		var arr: Array = q[1].duplicate()
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		# Tyres and wheels are pushed, not bent.
+		var soft: bool = q[0] not in ["rubber", "rim"]
+		for k in v.size():
+			var p := v[k]
+			var far := Vector3(p.x - at.x, (p.y - at.y) * 0.75, p.z - at.z).length()
+			if far > reach:
+				continue
+			var w := 1.0 - far / reach
+			w = w * w * (3.0 - 2.0 * w)
+			if not soft:
+				v[k] = p + d * deep * w * 0.35
+				continue
+			var a := noise.get_noise_3d(p.x * 1.3, p.y * 1.3, p.z * 1.3)
+			var b := noise.get_noise_3d(p.z * 1.7 + 9.0, p.x * 1.7, p.y * 1.7)
+			v[k] = p + d * deep * w * (1.0 + a * 0.5) + Vector3(b * 0.4, a * 0.55, b * 0.3) * deep * w
+			n[k] = (n[k] + Vector3(b, a * 0.6, -b) * w * 2.2).normalized()
+		arr[Mesh.ARRAY_VERTEX] = v
+		arr[Mesh.ARRAY_NORMAL] = n
+		out.append([q[0], arr])
+	return out
+
+
+## The surfaces of a kind of car: [material, arrays].
+static func surfaces(kind: String) -> Array:
+	if not _surfaces.has(kind):
+		var m := mesh(kind)
+		var out := []
+		for i in m.get_surface_count():
+			out.append([_mats.find_key(m.surface_get_material(i)), m.surface_get_arrays(i)])
+		_surfaces[kind] = out
+	return _surfaces[kind]
+
+
+static func from_surfaces(list: Array) -> ArrayMesh:
+	var m := ArrayMesh.new()
+	for q: Array in list:
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1])
+		m.surface_set_material(m.get_surface_count() - 1, mat(q[0]))
 	return m
 
 

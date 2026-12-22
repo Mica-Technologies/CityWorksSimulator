@@ -531,6 +531,7 @@ func _settings() -> void:
 	(v.get_child(0).get_child(1) as Button).pressed.connect(func() -> void: show_(_was))
 	var b := _scroll(v)
 	_pick(b, "Help", "help", ["None: no names, no hints", "Names and keys", "Names, hints and faults pointed out"])
+	_pick(b, "Crashes", "crashes", ["None", "Rare", "Now and then", "Often"])
 	_pick(b, "Picture quality", "quality", ["Low", "Medium", "High", "Ultra"])
 	_slide(b, "Distance with full detail", "view_chunks", 2, 5, 1)
 	_slide(b, "Traffic", "traffic_density", 0.3, 1.6, 0.1)

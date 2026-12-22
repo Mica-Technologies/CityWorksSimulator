@@ -20,6 +20,15 @@ downtown corners. Lefts are protected, flashing-arrow or doghouse by the road an
 **Cabinets.** Three kinds: a large and a small NEMA cabinet and a 332 rack. One set of parts serves all;
 a table says where each goes. Makers' names are invented.
 
+**Controllers.** `FrontPanel` is the shelf unit; `RackPanel` extends it and shares its fields, so both edit the
+same program. A new model needs a menu table, `places()`, its pages, and a face in `cabinet_3d.gd`. Its spare is
+a part of its own in `kit.gd`.
+
+**Crashes.** `crashes.gd` finds two cars, or a car and a pole, that are already placed to meet, and has the
+driver not react. At the moment of contact each becomes a `Wreck`, a rigid body, so what follows is physics: a car
+pushed into a third takes it along, and a pole falls because it was hit. The chance goes up sixfold where a signal
+is not in normal operation and threefold where its clearances are too short.
+
 **World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.

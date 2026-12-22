@@ -10,6 +10,7 @@ var jobs := Jobs.new()
 var hud := Hud.new()
 var windows := Windows.new()
 var peds := Pedestrians.new()
+var crashes := Crashes.new()
 var started := false
 var ready_ := false
 var _moving := false
@@ -28,12 +29,18 @@ func _ready() -> void:
 	peds.signals = signals
 	peds.world = main.world
 	peds.traffic = main.traffic
+	crashes.traffic = main.traffic
+	crashes.signals = signals
+	crashes.world = main.world
+	crashes.jobs = jobs
+	crashes.peds = peds
 	hud.game = self
 	windows.game = self
 	add_child(player)
 	add_child(truck)
 	add_child(jobs)
 	add_child(peds)
+	add_child(crashes)
 	add_child(hud)
 	add_child(windows)
 	add_child(PerfOverlay.new())
@@ -130,6 +137,7 @@ func arrive(s: SignalSite, driven: bool) -> void:
 		pass_time(3.0 + miles * 2.6)
 		if not jobs.active.is_empty():
 			jobs.minutes += 2.0
+	crashes.clear()
 	await settle(s.at)
 	main.traffic.hour = signals.clock / 3600.0
 	main.traffic.obstacles = []
@@ -195,6 +203,7 @@ func _process(delta: float) -> void:
 		list.append([p, 0.5])
 	for z: float in [-2.4, 0.0, 2.4]:
 		list.append([truck.global_transform * Vector3(0, 0, z), 1.25])
+	list.append_array(crashes.obstacles())
 	main.traffic.obstacles = list
 	_weather_t -= delta
 	if _weather_t < 0.0:

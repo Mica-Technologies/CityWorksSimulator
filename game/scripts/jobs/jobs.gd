@@ -136,6 +136,16 @@ func make(kind: String, s: SignalSite) -> Dictionary:
 	return {"kind": kind, "site": s, "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
 
 
+## Something has really happened at a signal, and there is a call about it. The damage is already done.
+func happened(kind: String, s: SignalSite, info: Dictionary, text: String) -> void:
+	var j := make(kind, s)
+	j.info = info
+	j.text = text
+	j.live = true
+	open.push_front(j)
+	changed.emit()
+
+
 # ---------------------------------------------------------------- the trouble itself
 
 func take(j: Dictionary) -> void:
@@ -152,6 +162,8 @@ func take(j: Dictionary) -> void:
 
 
 func inject(j: Dictionary) -> void:
+	if j.get("live", false):
+		return
 	var s: SignalSite = j.site
 	var c := s.cab
 	var p := s.ctl.prog

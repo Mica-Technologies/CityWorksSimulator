@@ -211,6 +211,11 @@ func lit(i: int) -> bool:
 	return cab.lamp[l.circuit] == 1 and l.bad != "dead" and l.bad != "out"
 
 
+## How many through lanes its widest approach has.
+func phases_main() -> int:
+	return approaches.reduce(func(n: int, a: Dictionary) -> int: return maxi(n, a.lanes.size()), 0)
+
+
 func pole_down(i: int) -> bool:
 	return fallen.has(i)
 

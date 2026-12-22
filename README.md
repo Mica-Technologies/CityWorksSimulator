@@ -39,6 +39,7 @@ node tools/export.mjs
 
 Up close to a controller the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR,
 Home for MAIN, End for BACK, Page Down for PAGE.
+On the rack unit A to F, Y and N work too.
 
 ## How real it is
 
@@ -49,6 +50,10 @@ Home for MAIN, End for BACK, Page Down for PAGE.
 - The heads are laid out by the MUTCD, 11th Edition. Every build of the map checks each approach and
   fails on any Standard that is not met.
 - Yellow and red times come from the kinematic formula, and pedestrian times from the crossing length.
+- There are two controllers, each with its own menus and keys: a shelf unit with a 16-line screen, and a
+  2070-style rack unit with 8 lines and a hex keypad.
+- Cars can crash in front of you, more often where a signal is dark, flashing or badly timed. A pole that
+  is hit really comes down, and the call for it is yours. Settings can make crashes rarer or turn them off.
 - Traffic obeys what the signals show, and treats a dark or red-flashing signal as an all-way stop.
 
 Help can be turned down to nothing in the settings.

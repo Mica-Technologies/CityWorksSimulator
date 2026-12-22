@@ -31,6 +31,11 @@ class Car:
 	var old_pos := Vector3.ZERO
 	var old_dir := Vector3.FORWARD
 	var trouble := 0.0              # a crash, or a breakdown: it stays put
+	var run := -1.0                 # a driver who sees nothing: holds this speed, whatever is ahead
+	var dodge := 0.0                # how far to the right of its lane it means to be, to get round something
+	var lat_v := 0.0
+	var beacon := false             # on its way to a crash: everyone makes room
+	var goal := Vector3.ZERO
 
 class Lane:
 	var id := 0
@@ -59,6 +64,8 @@ var facing := Vector3.FORWARD
 var cars: Array[Car] = []
 var hour := 10.0
 var obstacles: Array = []                   # [place, radius]: the player and the truck, which cars stop for
+var after_step := Callable()                # told after each step
+var beacons: Array[Car] = []
 var closed := {}                            # lane id -> s from which it is closed (cones)
 var _lanes := {}
 var _near: Array = []                       # [lane id, weight]
@@ -289,6 +296,7 @@ func populate() -> void:
 
 func clear() -> void:
 	cars.clear()
+	beacons.clear()
 	for l: Lane in _lanes.values():
 		l.cars.clear()
 		for w: Dictionary in l.next:
@@ -400,6 +408,8 @@ func _step() -> void:
 	for s in signals.awake:
 		if s.catch_up <= 0:
 			_sense(s)
+	if after_step.is_valid():
+		after_step.call()
 
 
 func _remove(i: int) -> void:
@@ -410,6 +420,46 @@ func _remove(i: int) -> void:
 		c.link.cars.erase(c)
 		_on_node[c.link.node].erase(c)
 	cars.remove_at(i)
+	beacons.erase(c)
+
+
+## Takes a car out of the traffic, to become something else.
+func pull(c: Car) -> void:
+	_remove(cars.find(c))
+	for i in _boxes.size():
+		if _boxes[i].has_meta("car") and _boxes[i].get_meta("car") == c:
+			# Off at once: a box moved away is swept there, and would take the wreck with it.
+			_boxes[i].collision_layer = 0
+
+
+## A police car on its way along a lane to `to`, or null when there is no room to put one in yet.
+func beacon_car(id: int, to: Vector3, from: float) -> Car:
+	var l := lane(id)
+	var best := maxf(6.0, from)
+	for c: Car in l.cars:
+		if absf(c.s - best) < 9.0:
+			return null
+	var c := Car.new()
+	c.lane = id
+	c.s = best
+	c.v = l.speed * 0.7
+	c.kind = "police"
+	c.length = Vehicles.LENGTH.police
+	c.paint = Color(0.82, 0.82, 0.80)
+	c.a_max = 2.6
+	c.beacon = true
+	c.goal = to
+	c.want = _choose(l)
+	for i in l.next.size():
+		if l.next[i].mv == "T":
+			c.want = i
+	_place(c)
+	c.old_pos = c.pos
+	c.old_dir = c.dir
+	cars.append(c)
+	beacons.append(c)
+	_enter(l, c)
+	return c
 
 
 ## What a driver wants to do with the pedals.
@@ -417,12 +467,21 @@ func _think(c: Car) -> void:
 	if c.trouble > 0.0:
 		c.acc = -8.0
 		return
+	if c.run >= 0.0:
+		c.acc = clampf((c.run - c.v) * 3.0, -5.0, 5.0)
+		return
 	var l := lane(c.lane)
 	var gap := 999.0
 	var lead_v := 99.0
 	var top := l.speed * c.pace
+	if c.beacon:
+		top = maxf(l.speed * 1.25, 16.0)
 	if c.link.is_empty():
 		var i := l.cars.find(c)
+		if c.beacon:
+			# Past those that have pulled over.
+			while i > 0 and l.cars[i - 1].lat > 1.2:
+				i -= 1
 		if i > 0:
 			var a: Car = l.cars[i - 1]
 			gap = a.s - a.length - c.s
@@ -431,7 +490,7 @@ func _think(c: Car) -> void:
 			# First in line: what the junction says, and whoever is just past it.
 			var left := l.length - c.s
 			if left < 90.0:
-				var stop := _must_stop(c, l, left)
+				var stop := _must_stop(c, l, left) if not c.beacon else c.want < 0 or left < 12.0 and _blocked(c, l.next[c.want], false)
 				if stop:
 					gap = left - 0.4 + GAP
 					lead_v = 0.0
@@ -446,7 +505,7 @@ func _think(c: Car) -> void:
 				else:
 					gap = left + 2.0
 					lead_v = 0.0
-		if closed.has(c.lane):
+		if closed.has(c.lane) and not c.beacon:
 			var g: float = closed[c.lane] - c.s
 			if g > 0.0 and g < gap:
 				gap = g
@@ -467,22 +526,66 @@ func _think(c: Car) -> void:
 				lead_v = a.v
 		if c.link.mv in ["L", "R"]:
 			top = 6.2 if c.link.mv == "L" else 4.8
-	# The player, on foot or in the van.
+	# The player, on foot or in the van; and wrecks, which drivers find a way round.
+	var room_l := 0.0
+	var room_r := 0.0
+	var wreck := false
 	for o: Array in obstacles:
 		var to: Vector3 = o[0] - c.pos
 		var obstacle_r: float = o[1]
 		if absf(to.y) < 3.0 and to.length_squared() < 1600.0:
 			var ahead := to.dot(c.dir)
-			var off := absf(to.dot(Vector3(-c.dir.z, 0, c.dir.x)))
+			var across := to.dot(Vector3(-c.dir.z, 0, c.dir.x))
+			var off := absf(across)
+			if o.size() > 2 and ahead > -c.length and ahead < 22.0 and off < 5.5:
+				wreck = true
+				room_l = minf(room_l, across - obstacle_r - 1.35)
+				room_r = maxf(room_r, across + obstacle_r + 1.35)
 			if ahead > 0.0 and off < 1.1 + obstacle_r:
-				var g := ahead - obstacle_r
+				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + (GAP - 1.0 if o.size() > 2 else 0.0)
 				if g < gap:
 					gap = g
 					lead_v = 0.0
+	if c.beacon and c.pos.distance_to(c.goal) < 45.0:
+		var g := (c.goal - c.pos).dot(c.dir) - 9.0
+		if g > -25.0 and g < gap:
+			gap = maxf(g, 0.4)
+			lead_v = 0.0
+	if not c.beacon:
+		_make_way(c, wreck, room_l, room_r)
+		if c.dodge != 0.0:
+			top = minf(top, 3.6)
 	var free := 1.0 - pow(c.v / maxf(top, 0.1), 4.0)
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2)))
 	var hold := pow(want / maxf(gap, 0.3), 2.0) if gap < 200.0 else 0.0
 	c.acc = clampf(c.a_max * (free - hold), -7.5, c.a_max)
+
+
+## Moves over within the road: round a wreck, or out of the way of a siren.
+func _make_way(c: Car, wreck: bool, room_l: float, room_r: float) -> void:
+	for b in beacons:
+		if b.trouble == 0.0 and b != c and b.lane == c.lane and c.link.is_empty() and b.link.is_empty() and b.s < c.s and c.s - b.s < 60.0:
+			c.dodge = 1.7
+			return
+	if not wreck:
+		c.dodge = 0.0
+		return
+	if c.v > 5.0 or c.dodge != 0.0 and c.stopped < 3.0:
+		return
+	# The shorter way round, if it stays on the road and nobody is coming.
+	var go := room_l if -room_l < room_r else room_r
+	if absf(c.lat + go) > 4.3:
+		go = room_r if go == room_l else room_l
+	if absf(c.lat + go) > 4.3:
+		c.dodge = 0.0
+		return
+	var side := Vector3(-c.dir.z, 0, c.dir.x)
+	for a in cars:
+		var to := a.pos - c.pos
+		var ahead := to.dot(c.dir)
+		if a != c and ahead > 0.0 and ahead < 30.0 and a.v > 0.5 and a.dir.dot(c.dir) < -0.5 and absf(to.dot(side) - go) < 2.3:
+			return
+	c.dodge = c.lat + go
 
 
 var _tail_v := 0.0
@@ -657,7 +760,9 @@ func _move(c: Car, index: int) -> void:
 	else:
 		c.stopped = 0.0
 	c.s += c.v * STEP
-	c.lat = move_toward(c.lat, 0.0, STEP * 1.25 * clampf(c.v / 6.0, 0.0, 1.0))
+	var was := c.lat
+	c.lat = move_toward(c.lat, c.dodge, STEP * (1.25 * clampf(c.v / 6.0, 0.0, 1.0) if c.dodge == 0.0 else clampf(c.v * 0.6, 0.25, 1.6)))
+	c.lat_v = (c.lat - was) / STEP
 	if c.link.is_empty():
 		var l := lane(c.lane)
 		if c.s >= l.length:
@@ -673,6 +778,12 @@ func _move(c: Car, index: int) -> void:
 			if not _on_node.has(w.node):
 				_on_node[w.node] = []
 			_on_node[w.node].append(c)
+		elif c.beacon:
+			var i := l.cars.find(c)
+			while i > 0 and l.cars[i - 1].s < c.s:
+				l.cars[i] = l.cars[i - 1]
+				l.cars[i - 1] = c
+				i -= 1
 		elif l.next.size() > 0 or l.left >= 0 or l.right >= 0:
 			_drift(c, l)
 	elif c.s >= c.link.length:
@@ -746,7 +857,7 @@ func _place(c: Car) -> void:
 	var d: Vector3 = front[0] - back
 	if d.length() < 0.2:
 		d = front[1]
-	d = d.normalized()
+	d = (d.normalized() + Vector3(-d.z, 0, d.x).normalized() * clampf(c.lat_v / maxf(c.v, 1.5), -0.4, 0.4)).normalized()
 	c.dir = c.dir.lerp(d, 0.6).normalized() if c.pos != Vector3.ZERO else d
 	var side := Vector3(-c.dir.z, 0, c.dir.x)
 	c.pos = front[0] - c.dir * c.length * 0.5 + side * c.lat
@@ -804,8 +915,12 @@ func _draw(f: float) -> void:
 			var c: Car = close[i][1]
 			(bx.get_child(0) as CollisionShape3D).shape.size = Vector3(1.9 if c.length < 6.5 else 2.4, 1.5 if c.length < 6.5 else 2.8, c.length)
 			bx.transform = Transform3D(close[i][3], close[i][2] + Vector3(0, 0.95, 0))
+			# One that has just come from another car waits a moment, for the same reason.
+			bx.collision_layer = 2 if bx.has_meta("car") and bx.get_meta("car") == c else 0
 			bx.set_meta("car", c)
 		else:
+			bx.collision_layer = 0
+			bx.set_meta("car", null)
 			bx.position = Vector3(0, -500.0 - i * 5.0, 0)
 	for i in _beams.size():
 		var l := _beams[i]

@@ -117,6 +117,16 @@ func _go(w: Walker, delta: float) -> bool:
 	return true
 
 
+## Somebody standing about, on the telephone.
+func stander(at: Vector3, look: Vector3) -> Node3D:
+	var w := Walker.new()
+	_body(w)
+	look.y = 0.0
+	w.node.transform = Transform3D(Basis.looking_at(look.normalized().rotated(Vector3.UP, _rng.randf_range(-0.5, 0.5)), Vector3.UP), at)
+	w.limbs[3].rotation = Vector3(_rng.randf_range(0.0, 1.1), 0.0, 0.0)
+	return w.node
+
+
 func _swing(w: Walker, a: float) -> void:
 	w.limbs[0].rotation.x = a
 	w.limbs[1].rotation.x = -a

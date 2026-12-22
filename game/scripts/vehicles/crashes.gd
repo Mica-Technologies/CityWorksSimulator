@@ -1,0 +1,619 @@
+class_name Crashes
+extends Node3D
+## Crashes that happen where the player can see them: a driver runs the red, drifts off into a pole, or
+## does not see that the queue has stopped. The cars become physics bodies, what they hit is really hit,
+## and the street deals with it: traffic goes round, the police come, and there may be work in it.
+
+const FAR := 120.0
+## Seconds between crashes, on the average, by the setting: off, rare, normal, often.
+const EVERY := [0.0, 2700.0, 1100.0, 350.0]
+
+var traffic: Traffic
+var signals: Signals
+var world: World
+var jobs: Jobs
+var peds: Pedestrians
+var events: Array[Dictionary] = []
+var _pair := {}                     # two cars about to meet: {a, b, site, t}
+var _t := 0.0
+var _rng := RandomNumberGenerator.new()
+static var _soft: Texture2D
+
+
+func _ready() -> void:
+	_rng.randomize()
+	# Made now, while the map loads: each takes long enough to be seen as a hitch.
+	Sounds.siren()
+	for k: String in ["crash", "skid", "fall", "zap"]:
+		Sounds.small(k)
+	soft()
+	traffic.after_step = _watch
+
+
+## A soft round blot, for steam and puddles.
+static func soft() -> Texture2D:
+	if _soft == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.45, Color(1, 1, 1, 0.55))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(0.5, 0.0)
+		t.width = 96
+		t.height = 96
+		_soft = t
+	return _soft
+
+
+## Forgets everything, when the player goes elsewhere.
+func clear() -> void:
+	_let_off()
+	while not events.is_empty():
+		_close(events[0])
+
+
+# ---------------------------------------------------------------- when
+
+func _process(delta: float) -> void:
+	_t -= delta
+	if _t <= 0.0:
+		_t = 0.5
+		var every: float = EVERY[GameState.crashes]
+		if not GameState.automated and every > 0.0 and events.is_empty() and _pair.is_empty():
+			for s in _close_by():
+				# A dark or flashing signal is a dangerous one, and so is a yellow that is too short.
+				var risk := 6.0 if s.cab.mode != Cabinet.NORMAL else (3.0 if not s.ctl.audit().is_empty() else 1.0)
+				if _rng.randf() < 0.5 * risk / every:
+					happen(s)
+					break
+	for e in events.duplicate():
+		_live(e, delta)
+
+
+func _close_by() -> Array:
+	return signals.awake.filter(func(s: SignalSite) -> bool: return s.catch_up <= 0 and s.at.distance_to(traffic.focus) < FAR)
+
+
+## Tries to set one off at a signal. False when no two cars are placed for it just now.
+func happen(s: SignalSite, how := "") -> bool:
+	var ways := ["angle", "pole", "rear"] if how == "" else [how]
+	if how == "":
+		ways.shuffle()
+	for w: String in ways:
+		match w:
+			"angle":
+				if _angle(s): return true
+			"pole":
+				if _pole(s): return true
+			"rear":
+				if _rear(s): return true
+	return false
+
+
+# ---------------------------------------------------------------- how
+
+const LIGHT := ["sedan", "suv", "pickup", "van"]
+
+## One driver does not stop for the red, and meets another who has the green.
+func _angle(s: SignalSite) -> bool:
+	var into: Array[Traffic.Car] = []
+	for a: Dictionary in s.approaches:
+		for x: Dictionary in a.lanes:
+			var l := traffic.lane(int(x.id))
+			if not l.cars.is_empty() and l.cars[0].want >= 0 and l.next[l.cars[0].want].mv == "T" and l.cars[0].trouble == 0.0 and not l.cars[0].beacon:
+				into.append(l.cars[0])
+	var best := {}
+	var least := 6.0
+	for r in into:
+		var lr := traffic.lane(r.lane)
+		if r.kind not in LIGHT or s.aspect(lr.ap) in ["G", "GA"] or r.v < 5.0:
+			continue
+		for x in into:
+			var lx := traffic.lane(x.lane)
+			if x == r or s.aspect(lx.ap) in ["R", "Y"] or x.v < 5.0:
+				continue
+			var m := _meet(lr.next[r.want], lx.next[x.want])
+			if m.is_empty():
+				continue
+			var t: float = (lx.length - x.s + m[1]) / x.v
+			var v: float = (lr.length - r.s + m[0]) / maxf(t, 0.1)
+			if t > 0.7 and t < 5.0 and v > 8.0 and v < 20.0 and absf(v - r.v) < least:
+				least = absf(v - r.v)
+				best = {"a": r, "b": x, "site": s, "t": t + 1.2, "v": v}
+	if best.is_empty():
+		return false
+	best.a.run = best.v
+	best.b.run = best.b.v
+	_pair = best
+	return true
+
+
+## How far along each of two ways across a junction they cross, or empty.
+func _meet(a: Dictionary, b: Dictionary) -> Array:
+	for i in a.pts.size() - 1:
+		for j in b.pts.size() - 1:
+			var p: Variant = Geometry2D.segment_intersects_segment(Vector2(a.pts[i].x, a.pts[i].z), Vector2(a.pts[i + 1].x, a.pts[i + 1].z), Vector2(b.pts[j].x, b.pts[j].z), Vector2(b.pts[j + 1].x, b.pts[j + 1].z))
+			if p != null:
+				return [a.cum[i] + Vector2(a.pts[i].x, a.pts[i].z).distance_to(p), b.cum[j] + Vector2(b.pts[j].x, b.pts[j].z).distance_to(p)]
+	return []
+
+
+## Somebody looking at something else drives into the back of the queue.
+func _rear(s: SignalSite) -> bool:
+	for a: Dictionary in s.approaches:
+		for x: Dictionary in a.lanes:
+			var l := traffic.lane(int(x.id))
+			for i in range(1, l.cars.size()):
+				var c: Traffic.Car = l.cars[i]
+				var q: Traffic.Car = l.cars[i - 1]
+				var gap := q.s - q.length - c.s
+				if c.v > 7.0 and q.v < 1.0 and gap > 5.0 and gap < 45.0 and c.kind in LIGHT and q.trouble == 0.0 and not q.beacon and not c.beacon:
+					c.run = c.v
+					q.run = q.v
+					_pair = {"a": c, "b": q, "site": s, "t": gap / c.v + 1.5}
+					return true
+	return false
+
+
+## A car leaves the road and heads for a signal pole.
+func _pole(s: SignalSite) -> bool:
+	if jobs and jobs.active.get("site") == s or not s.fallen.is_empty() or not _pole_free(s):
+		return false
+	var space := get_world_3d().direct_space_state
+	for pi in s.d.poles.size():
+		var p: Dictionary = s.d.poles[pi]
+		if p.kind not in ["mast", "post", "pedestal"]:
+			continue
+		var at := Vector3(p.p[0], p.p[1], p.p[2])
+		for c in traffic.cars:
+			var to := at - c.pos
+			to.y = 0.0
+			var far := to.length()
+			if c.kind not in LIGHT or c.beacon or c.v < 7.0 or far < 9.0 or far > 40.0 or absf(c.dir.signed_angle_to(to, Vector3.UP)) > 0.42:
+				continue
+			# Nothing between them but the pole.
+			var from := c.pos + c.dir * (c.length * 0.5 + 0.4) + Vector3(0, 0.7, 0)
+			var q := PhysicsRayQueryParameters3D.create(from, Vector3(at.x, at.y + 0.7, at.z), 3)
+			var hit := space.intersect_ray(q)
+			if hit.is_empty() or not hit.collider.has_meta("pole") or int(hit.collider.get_meta("pole")) != pi:
+				continue
+			var e := _open(s, "pole")
+			var w := _throw(e, c)
+			w.heading_for = at
+			w.pace = maxf(c.v, 10.5)
+			_noise(e, "skid", c.pos)
+			return true
+	return false
+
+
+func _pole_free(s: SignalSite) -> bool:
+	return jobs == null or not jobs.open.any(func(j: Dictionary) -> bool: return j.site == s)
+
+
+## After every step of the traffic: have the two met?
+func _watch() -> void:
+	if _pair.is_empty():
+		return
+	_pair.t -= Traffic.STEP
+	var a: Traffic.Car = _pair.a
+	var b: Traffic.Car = _pair.b
+	if a not in traffic.cars or b not in traffic.cars or _pair.t < 0.0:
+		_let_off()
+		return
+	if not _touch(a, b):
+		return
+	var e := _open(_pair.site, "angle" if absf(a.dir.dot(b.dir)) < 0.7 else "rear")
+	_pair = {}
+	_throw(e, a).let_go()
+	_throw(e, b).let_go()
+
+
+func _let_off() -> void:
+	if not _pair.is_empty():
+		_pair.a.run = -1.0
+		_pair.b.run = -1.0
+	_pair = {}
+
+
+## Whether two cars' outlines will overlap a step from now.
+static func _touch(a: Traffic.Car, b: Traffic.Car) -> bool:
+	var d := (b.pos + b.dir * b.v * Traffic.STEP) - (a.pos + a.dir * a.v * Traffic.STEP)
+	d.y = 0.0
+	if d.length() > (a.length + b.length) * 0.5 + 1.5:
+		return false
+	var ax := Vector3(-a.dir.z, 0, a.dir.x)
+	var bx := Vector3(-b.dir.z, 0, b.dir.x)
+	for n: Vector3 in [a.dir, ax, b.dir, bx]:
+		var ra := absf(a.dir.dot(n)) * a.length * 0.5 + absf(ax.dot(n)) * 0.92
+		var rb := absf(b.dir.dot(n)) * b.length * 0.5 + absf(bx.dot(n)) * 0.92
+		if absf(d.dot(n)) > ra + rb:
+			return false
+	return true
+
+
+# ---------------------------------------------------------------- the crash itself
+
+func _open(s: SignalSite, how: String) -> Dictionary:
+	var e := {"site": s, "how": how, "t": 0.0, "wrecks": [], "people": [], "bits": [], "police": null, "came": -1.0, "closed": [], "settled": false, "told": false, "pole": -1, "flashed": false, "stay": _rng.randf_range(90.0, 160.0)}
+	events.append(e)
+	return e
+
+
+func _throw(e: Dictionary, c: Traffic.Car) -> Wreck:
+	traffic.pull(c)
+	var w := Wreck.of(c)
+	w.struck.connect(_struck.bind(e))
+	add_child(w)
+	e.wrecks.append(w)
+	return w
+
+
+func _struck(w: Wreck, at: Vector3, push: Vector3, hard: float, what: Object, e: Dictionary) -> void:
+	if not is_instance_valid(w):
+		return
+	var first := w.damage == 0.0
+	var was := -push * hard
+	if w.heading_for != Vector3.INF:
+		w.let_go()
+	w.dent(at, push, hard)
+	if hard > 3.0:
+		_noise(e, "crash", at, clampf(hard * 1.1 - 12.0, -8.0, 4.0))
+		_burst(e, at, was, hard)
+	if is_instance_valid(what) and what.has_meta("car") and e.wrecks.size() < 5:
+		# Into somebody else's car: that one is in it now too.
+		var other: Traffic.Car = what.get_meta("car")
+		if other in traffic.cars and not other.beacon:
+			var o := _throw(e, other)
+			o.let_go()
+			o.linear_velocity += was * 0.45
+			o.dent(at, -push, hard * 0.8)
+	if is_instance_valid(what) and what.has_meta("pole") and hard > 5.0 and e.pole < 0:
+		_fell(e, what as Node3D, w, was)
+	if first and not e.told:
+		e.told = true
+		if e.how != "pole":
+			GameState.toast.emit("A crash at %s." % e.site.d.name, "warn")
+
+
+## The pole's base lets go, as it is made to, and the car keeps some of its way.
+func _fell(e: Dictionary, body: Node3D, w: Wreck, was: Vector3) -> void:
+	var pi := int(body.get_meta("pole"))
+	var v: Node = body
+	while v and not v is SiteView:
+		v = v.get_parent()
+	if v == null:
+		return
+	var s: SignalSite = (v as SiteView).site
+	if s.fallen.has(pi) or s.d.poles[pi].kind not in ["mast", "post", "pedestal"] or (jobs and jobs.active.get("site") == s) or not _pole_free(s):
+		return
+	e.pole = pi
+	var d := Vector3(was.x, 0, was.z).normalized()
+	var way := atan2(-d.x, d.z)
+	s.knock_down(pi, way)
+	(v as SiteView).topple(pi)
+	w.linear_velocity += Vector3(was.x, 0, was.z) * 0.35
+	e.site = s
+	if jobs:
+		jobs.happened("pole", s, {"pole": pi, "phase": 2}, "Police dispatch: a car has just taken down a signal pole. There are wires on the ground.")
+	GameState.toast.emit("A car has knocked down a signal pole at %s. The call is on your tablet." % s.d.name, "warn")
+
+
+# ---------------------------------------------------------------- afterwards
+
+func _live(e: Dictionary, delta: float) -> void:
+	e.t += delta
+	var s: SignalSite = e.site
+	var rest := true
+	for w: Wreck in e.wrecks:
+		w._lamps()
+		w.scrub(func(p: Vector3) -> float: return world.ground(p, p.y, p.y + 0.8))
+		rest = rest and w.at_rest()
+	if not e.settled and (rest and e.t > 1.0 or e.t > 9.0):
+		e.settled = true
+		_settle(e)
+	if e.t > 9.0 and e.people.is_empty():
+		for w: Wreck in e.wrecks:
+			_driver(e, w)
+	if e.t > 22.0 and e.police == null and int(e.t * 2.0) != int((e.t - delta) * 2.0):
+		_send_police(e)
+	var c: Traffic.Car = e.police
+	if c != null and e.came < 0.0 and c.stopped > 2.0 and c.pos.distance_to(e.wrecks[0].global_position) < 45.0:
+		e.came = e.t
+		c.trouble = 1.0
+		# With cars in the junction, the officer puts the signal in flash and directs what is left.
+		if not (jobs and jobs.active.get("site") == s) and s.cab.mode == Cabinet.NORMAL and _pole_free(s) and e.wrecks.any(func(w: Wreck) -> bool: return w.global_position.distance_to(s.at) < 22.0):
+			s.cab.sw.police_flash = true
+			e.flashed = true
+	_beacons(e)
+	var far: float = e.wrecks[0].global_position.distance_to(traffic.focus)
+	var over: bool = e.came > 0.0 and e.t > e.came + e.stay or e.t > 330.0
+	if far > 320.0 or over and _unseen(e):
+		_close(e)
+
+
+## Whether nobody would see the wrecks go.
+func _unseen(e: Dictionary) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return true
+	for w: Wreck in e.wrecks:
+		var to := w.global_position - cam.global_position
+		if to.length() < 110.0 and to.normalized().dot(-cam.global_basis.z) > 0.25:
+			return false
+	return true
+
+
+func _close(e: Dictionary) -> void:
+	events.erase(e)
+	for id: int in e.closed:
+		traffic.closed.erase(id)
+	for n: Node in e.wrecks + e.people + e.bits:
+		if is_instance_valid(n):
+			n.queue_free()
+	if e.police != null:
+		# Back to work.
+		e.police.trouble = 0.0
+		e.police.beacon = false
+	if e.flashed:
+		var s: SignalSite = e.site
+		if jobs and not GameState.automated and _rng.randf() < 0.4 and _pole_free(s):
+			jobs.happened("police_flash", s, {"phase": 2}, "We cleared a crash there a while ago. It has been flashing ever since.")
+		else:
+			s.cab.sw.police_flash = false
+
+
+## Everything has stopped: lanes close, and what ran and broke stays on the road.
+func _settle(e: Dictionary) -> void:
+	for w: Wreck in e.wrecks:
+		w.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+		w.freeze = true
+		_marks(e, w)
+		if w.damage > 6.0:
+			_puddle(e, w.to_global(Vector3(0.1, 0.0, -w.length * 0.38)))
+		for q: Array in traffic._near:
+			var l := traffic.lane(q[0])
+			if traffic.closed.has(l.id):
+				continue
+			for i in l.pts.size() - 1:
+				var p := Geometry3D.get_closest_point_to_segment(w.global_position, l.pts[i], l.pts[i + 1])
+				# Only where there is a lane beside it to move over to; elsewhere drivers squeeze round.
+				if Vector2(p.x - w.global_position.x, p.z - w.global_position.z).length() < 1.5 and (l.left >= 0 or l.right >= 0):
+					traffic.closed[l.id] = maxf(2.0, l.cum[i] + l.pts[i].distance_to(p) - w.length * 0.5 - 8.0)
+					e.closed.append(l.id)
+					break
+
+
+func _driver(e: Dictionary, w: Wreck) -> void:
+	# At the nearest corner if there is one close, else beside the car.
+	var side := w.global_basis.x
+	var away: Vector3 = w.global_position - e.site.at
+	if side.dot(away) < 0.0:
+		side = -side
+	var p := w.global_position + side * 2.2 + w.global_basis.z * _rng.randf_range(-1.2, 1.2)
+	var near := 26.0
+	for c: Dictionary in e.site.d.crosswalks:
+		for q: Array in [[c.a, c.b], [c.b, c.a]]:
+			var k := Vector3(q[0][0], q[0][1], q[0][2])
+			var out := (k - Vector3(q[1][0], q[1][1], q[1][2])).normalized()
+			k += out * 1.6 + Vector3(out.z, 0, -out.x) * _rng.randf_range(-1.6, 1.6)
+			var d := k.distance_to(w.global_position)
+			if d < near and d > 2.6:
+				near = d
+				p = k
+	p.y = world.ground(p, p.y, p.y + 1.2)
+	var n := peds.stander(p, w.global_position - p)
+	add_child(n)
+	e.people.append(n)
+
+
+func _send_police(e: Dictionary) -> void:
+	var w: Wreck = e.wrecks[0]
+	var best := -1
+	var near := 40.0
+	var from := 0.0
+	for q: Array in traffic._near:
+		var l := traffic.lane(q[0])
+		# Where along the lane it passes closest. The car has to come up to that point, not start beyond it.
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(w.global_position, l.pts[i], l.pts[i + 1])
+			var d := Vector2(p.x - w.global_position.x, p.z - w.global_position.z).length()
+			var s: float = l.cum[i] + l.pts[i].distance_to(p)
+			if d < near and s > 55.0:
+				near = d
+				best = l.id
+				from = s - 120.0
+	if best >= 0:
+		e.police = traffic.beacon_car(best, w.global_position, from)
+		if e.police != null:
+			_noise(e, "siren", e.police.pos, -4.0)
+
+
+func _beacons(e: Dictionary) -> void:
+	var c: Traffic.Car = e.police
+	if c == null:
+		return
+	if c not in traffic.cars:
+		e.police = null
+		return
+	if not e.has("lights"):
+		var n := Node3D.new()
+		add_child(n)
+		e.bits.append(n)
+		e.lights = []
+		for i in 2:
+			var col := Color(1.0, 0.03, 0.02) if i == 0 else Color(0.03, 0.12, 1.0)
+			var l := OmniLight3D.new()
+			l.position = Vector3(-0.35 if i == 0 else 0.35, 1.75, -0.15)
+			l.omni_range = 15.0
+			l.light_color = col
+			n.add_child(l)
+			var mi := MeshInstance3D.new()
+			var b := BoxMesh.new()
+			b.size = Vector3(0.5, 0.10, 0.24)
+			var m := StandardMaterial3D.new()
+			m.albedo_color = col * 0.3
+			m.emission_enabled = true
+			m.emission = col
+			b.material = m
+			mi.mesh = b
+			mi.position = Vector3(-0.28 if i == 0 else 0.28, 1.54, -0.15)
+			n.add_child(mi)
+			e.lights.append([l, m])
+		e.car = n
+	e.car.global_transform = Transform3D(Basis.looking_at(c.dir, Vector3.UP), c.pos)
+	var t: float = Time.get_ticks_msec() / 1000.0
+	for i in 2:
+		var on: bool = fmod(t * 1.7 + i * 0.5, 1.0) < 0.5 and (GameState.reduce_flashing or fmod(t * 9.0, 1.0) < 0.6)
+		e.lights[i][0].light_energy = (6.0 if on else 0.0) * (1.0 if GameState.night > 0.2 else 0.35)
+		e.lights[i][1].emission_energy_multiplier = 9.0 if on else 0.05
+	if e.has("siren") and is_instance_valid(e.siren):
+		e.siren.global_position = c.pos
+		if e.came > 0.0:
+			e.siren.stop()
+
+
+## What cars should keep clear of: the wrecks, and poles lying in the road.
+func obstacles() -> Array:
+	var out := []
+	for e in events:
+		for w: Wreck in e.wrecks:
+			out.append_array(w.circles())
+	for s in signals.awake:
+		for pi: int in s.fallen:
+			if s.fallen[pi].stage != 1:
+				continue
+			var p: Dictionary = s.d.poles[pi]
+			var b := SiteView.lying(p, s.fallen[pi].way)
+			var at := Vector3(p.p[0], p.p[1], p.p[2])
+			var h: float = p.get("h", 3.2)
+			var line := [[Vector3.ZERO, Vector3(0, h, 0)]]
+			for a: Dictionary in p.arms:
+				line.append([Vector3(0, a.y, 0), Vector3(a.dir[0] * a.len, a.y, a.dir[1] * a.len)])
+			for q: Array in line:
+				var n := ceili(q[0].distance_to(q[1]) / 1.4)
+				for i in n + 1:
+					var x: Vector3 = at + b * q[0].lerp(q[1], float(i) / n)
+					if x.y < at.y + 1.8:
+						out.append([x, 0.5, true])
+	return out
+
+
+# ---------------------------------------------------------------- what is left on the road
+
+func _noise(e: Dictionary, what: String, at: Vector3, db := 0.0) -> void:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = Sounds.siren() if what == "siren" else Sounds.small(what)
+	a.unit_size = 14.0
+	a.max_distance = 420.0
+	a.volume_db = db
+	add_child(a)
+	a.global_position = at
+	a.play()
+	if what == "siren":
+		e.siren = a
+		e.bits.append(a)
+	else:
+		a.finished.connect(a.queue_free)
+
+
+## Glass and plastic: thrown up, then lying about.
+func _burst(e: Dictionary, at: Vector3, way: Vector3, hard: float) -> void:
+	if e.bits.size() > 14:
+		return
+	var p := GPUParticles3D.new()
+	p.amount = int(clampf(hard * 9.0, 30.0, 130.0))
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.lifetime = 1.1
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3(way.x, 3.0, way.z).normalized()
+	m.spread = 65.0
+	m.initial_velocity_min = 1.5
+	m.initial_velocity_max = 3.0 + hard * 0.45
+	m.angular_velocity_min = -500.0
+	m.angular_velocity_max = 500.0
+	m.scale_min = 0.4
+	m.scale_max = 1.6
+	p.process_material = m
+	p.draw_pass_1 = _bit(Color(0.62, 0.70, 0.72))
+	add_child(p)
+	p.global_position = at
+	p.emitting = true
+	e.bits.append(p)
+	# The same pieces where they come to rest.
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _bit(Color.WHITE)
+	mm.instance_count = int(clampf(hard * 8.0, 20.0, 110.0))
+	for i in mm.instance_count:
+		var r := _rng.randf() * _rng.randf() * (2.0 + hard * 0.28)
+		var a := _rng.randf() * TAU
+		var q := at + Vector3(cos(a) * r, 0, sin(a) * r) + Vector3(way.x, 0, way.z) * 0.09 * _rng.randf()
+		q.y = world.ground(q, at.y - 0.6, at.y + 0.5) + 0.012
+		var big := 1.0 if _rng.randf() < 0.86 else 5.0
+		mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf() * TAU, _rng.randf_range(-0.3, 0.3))).scaled(Vector3(_rng.randf_range(0.6, 1.8) * big, 0.7, _rng.randf_range(0.6, 1.8) * big)), q))
+		mm.set_instance_color(i, [Color(0.55, 0.64, 0.66), Color(0.03, 0.03, 0.035), Color(0.30, 0.02, 0.02), Color(0.75, 0.32, 0.03)][0 if big == 1.0 and _rng.randf() < 0.75 else 1 + _rng.randi() % 3])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	add_child(mi)
+	mi.visible = false
+	e.bits.append(mi)
+	get_tree().create_timer(0.7).timeout.connect(func() -> void:
+		if is_instance_valid(mi):
+			mi.visible = true)
+
+
+func _bit(c: Color) -> Mesh:
+	var b := BoxMesh.new()
+	b.size = Vector3(0.022, 0.012, 0.022)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.25
+	b.material = m
+	return b
+
+
+func _puddle(e: Dictionary, at: Vector3) -> void:
+	var d := Decal.new()
+	d.texture_albedo = soft()
+	d.modulate = Color(0.012, 0.016, 0.013, 1.0)
+	d.size = Vector3(0.3, 1.0, 0.3)
+	d.cull_mask = 1
+	add_child(d)
+	d.global_position = at
+	d.rotation.y = _rng.randf() * TAU
+	e.bits.append(d)
+	var t := d.create_tween()
+	t.tween_property(d, "size", Vector3(_rng.randf_range(1.6, 2.4), 1.0, _rng.randf_range(1.2, 1.7)), 25.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+
+
+func _marks(e: Dictionary, w: Wreck) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	for line in w.marks:
+		for i in range(1, line.size()):
+			var f := (line[i] - line[i - 1]).normalized()
+			var s := Vector3(-f.z, 0, f.x) * 0.10
+			any = true
+			for v: Vector3 in [line[i - 1] - s, line[i - 1] + s, line[i] + s, line[i - 1] - s, line[i] + s, line[i] - s]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v - w.global_position)
+	if not any:
+		return
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.012, 0.012, 0.013, 0.62)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.roughness = 0.9
+	st.set_material(m)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	add_child(mi)
+	mi.global_position = w.global_position
+	e.bits.append(mi)

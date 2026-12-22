@@ -57,6 +57,10 @@ The timing sheet in the door pouch has the approved values."""],
 - Aim at a lens and hold F to take a module out. Fit the new one the same way.
 - A head knocked round can be aimed again by hand: hold F on its body.
 - Red modules are the first to be reported, and the one that matters most."""],
+	["Crashes", """You may see one happen. A signal that is dark or flashing has far more of them, and so does one whose yellow is too short.
+- Stay out of the road. The police come in a minute or two and the wrecks are towed after that.
+- If a pole came down, the call for it is on the tablet at once.
+- The officer may switch the signal to flash at the police panel. Sometimes nobody switches it back."""],
 	["Pole down", """1. Open the SIGNAL breaker or lift that pole's field wires. The wires on the ground may be live, and two of them may be touching.
 2. Cut it clear with the bolt cutters. Hold F on the pole.
 3. Bring the truck within reach of the foundation, set out cones and set the new pole.

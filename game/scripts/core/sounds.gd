@@ -233,6 +233,9 @@ static func small(what: String) -> AudioStreamWAV:
 		"rattle": return _shot("s_rattle", 0.3, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-fmod(t, 0.075) * 130.0) * 0.45)
 		"drill": return _shot("s_drill", 0.8, func(t: float) -> float: return (sin(TAU * 150.0 * t) * 0.3 + sin(TAU * 1130.0 * t) * 0.12 + (randf() * 2.0 - 1.0) * 0.10) * minf(1.0, minf(t, 0.8 - t) / 0.08))
 		"zap": return _shot("s_zap", 0.35, func(t: float) -> float: return (randf() * 2.0 - 1.0) * signf(sin(TAU * 120.0 * t)) * exp(-t * 9.0) * 0.8)
+		"crash": return _shot("s_crash", 1.5, func(t: float) -> float: return (randf() * 2.0 - 1.0) * (exp(-t * 14.0) * 0.9 + exp(-t * 4.0) * 0.16) + sin(TAU * (70.0 - 25.0 * t) * t) * exp(-t * 11.0) * 0.9 + sin(TAU * 410.0 * t) * sin(TAU * 233.0 * t) * exp(-t * 9.0) * 0.35 + (sin(TAU * (3100.0 + 900.0 * sin(t * 90.0)) * t) * 0.12 * exp(-fmod(t * 11.0, 1.0) * 5.0) * exp(-t * 2.6) if t > 0.09 else 0.0))
+		"fall": return _shot("s_fall", 1.2, func(t: float) -> float: return sin(TAU * 62.0 * t) * exp(-t * 9.0) * 0.8 + (sin(TAU * 247.0 * t) + sin(TAU * 391.0 * t) * 0.7 + sin(TAU * 683.0 * t) * 0.4) * exp(-t * 4.5) * 0.28 + (randf() * 2.0 - 1.0) * exp(-t * 28.0) * 0.7)
+		"skid": return _shot("s_skid", 1.3, func(t: float) -> float: return tanh(3.0 * (sin(TAU * (760.0 - 120.0 * t) * t + 2.0 * sin(TAU * 31.0 * t)) + 0.5 * sin(TAU * 1190.0 * t + 3.0 * sin(TAU * 23.0 * t)) + (randf() - 0.5) * 0.9)) * 0.28 * minf(1.0, minf(t / 0.05, (1.3 - t) / 0.35)))
 		"tick": return _shot("s_tick", 0.03, func(t: float) -> float: return sin(TAU * 990.0 * t) * exp(-t * 180.0) * 0.5)
 	return chirp()
 

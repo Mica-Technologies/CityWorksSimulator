@@ -171,8 +171,7 @@ func _pole(pi: int, dots: float) -> void:
 	if lenses > 0:
 		_add_lenses(root, lens)
 	if site.fallen.has(pi):
-		var a: float = site.fallen[pi].way
-		root.basis = Basis(Vector3(cos(a), 0, sin(a)), 1.50)
+		root.basis = lying(p, site.fallen[pi].way)
 		root.position.y += 0.22
 		_fallen_use(root, pi)
 	else:
@@ -188,6 +187,41 @@ func _pole(pi: int, dots: float) -> void:
 		body.add_child(cs)
 		body.set_meta("pole", pi)
 		root.add_child(body)
+
+
+## How a pole lies after it has fallen toward `way`, or part of the way down for `f` below 1. It rolls
+## as it goes, so that its arms end flat on the road or in the air and not under it.
+static func lying(p: Dictionary, way: float, f := 1.0) -> Basis:
+	var fall := Vector3(-sin(way), 0, cos(way))
+	var roll := 0.0
+	var least := 99.0
+	for i in 72:
+		var t := (i - 36) * TAU / 72.0
+		if absf(t) < least and p.arms.all(func(a: Dictionary) -> bool: return Vector3(a.dir[0], 0, a.dir[1]).rotated(Vector3.UP, t).dot(fall) < 0.03):
+			least = absf(t)
+			roll = t
+	return Basis(Vector3(cos(way), 0, sin(way)), 1.50 * f) * Basis(Vector3.UP, roll * f)
+
+
+## Knocks a pole over while you watch. What is left is drawn when it is down.
+func topple(pi: int) -> void:
+	var root := poles[pi]
+	for c in root.get_children():
+		if c is StaticBody3D:
+			c.queue_free()
+	var p: Dictionary = site.d.poles[pi]
+	var way: float = site.fallen[pi].way
+	var y := root.position.y
+	var t := create_tween()
+	t.tween_method(func(f: float) -> void:
+		root.basis = lying(p, way, f)
+		root.position.y = y + 0.22 * f, 0.0, 1.0, 1.5 if p.kind == "mast" else 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_callback(func() -> void:
+		_noise("fall", root.global_position)
+		_noise("zap", root.global_position))
+	for b: Array in [[0.965, 0.10], [1.0, 0.09]]:
+		t.tween_method(func(f: float) -> void: root.basis = lying(p, way, f), 1.0 if b[0] < 1.0 else 0.965, b[0], b[1])
+	t.tween_callback(func() -> void: _fallen_use(root, pi))
 
 
 func _add_lenses(root: Node3D, lens: SurfaceTool) -> void:

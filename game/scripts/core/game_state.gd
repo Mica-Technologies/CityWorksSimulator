@@ -14,6 +14,7 @@ signal remake(site: SignalSite)
 
 const FILE := "user://settings.cfg"
 const QUALITY := ["Low", "Medium", "High", "Ultra"]
+const CRASHES := ["Off", "Rare", "Normal", "Often"]
 const HELP := ["Off", "Labels", "Full"]
 
 # --- settings
@@ -29,6 +30,7 @@ var invert_y := false
 var reduce_flashing := false
 var master_db := 0.0
 var traffic_density := 1.0
+var crashes := 2              # how often traffic crashes: off, rare, normal, often
 ## Help: 0 none, 1 names on parts, 2 names, hints and worked-out values.
 var help := 2
 var map_id := "merrimack"
@@ -39,7 +41,7 @@ var player: Player
 var truck: Truck
 var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 
-const KEPT := ["quality", "view_chunks", "overlay", "fullscreen", "vsync", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "traffic_density", "help", "map_id"]
+const KEPT := ["quality", "view_chunks", "overlay", "fullscreen", "vsync", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "traffic_density", "crashes", "help", "map_id"]
 
 
 func _ready() -> void:

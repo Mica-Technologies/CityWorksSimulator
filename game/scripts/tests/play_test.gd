@@ -525,6 +525,129 @@ func _rack() -> void:
 	await finish("yellow")
 
 
+## Crashes of each sort, watched from the corner: the cars must meet, stop, and be dealt with.
+func _crash_a() -> void: await _crash(["angle"])
+func _crash_r() -> void: await _crash(["rear"])
+func _crash_p() -> void: await _crash(["pole"])
+
+
+func _crash(sorts: Array) -> void:
+	GameState.traffic_density = 1.6
+	for how: String in sorts:
+		var c := game.crashes
+		var s: SignalSite = null
+		var tries := 0
+		for q in game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x)):
+			tries += 1
+			if tries > 6:
+				break
+			await game.arrive(q, true)
+			var t0 := Time.get_ticks_msec()
+			while Time.get_ticks_msec() - t0 < 6000 and c.events.is_empty():
+				if c._pair.is_empty():
+					c.happen(q, how)
+				for i in 3:
+					if c.events.is_empty():
+						game.main.traffic._step()
+						game.signals.step()
+				await get_tree().process_frame
+			if not c.events.is_empty():
+				s = q
+				break
+		ok(s != null, "a crash of the %s sort comes about" % how)
+		if s == null:
+			continue
+		var e: Dictionary = c.events[0]
+		var w: Wreck = e.wrecks[0]
+		# From a few steps away, like a bystander.
+		var cam := Camera3D.new()
+		add_child(cam)
+		var from := w.global_position + w.global_basis.x * 11.0 - w.global_basis.z * 9.0
+		from.y = game.main.world.ground(from, w.global_position.y, w.global_position.y + 3.0) + 2.4
+		cam.look_at_from_position(from, w.global_position + Vector3(0, 0.6, 0))
+		cam.fov = 70.0
+		cam.current = true
+		var t1 := Time.get_ticks_msec()
+		var worst := 0.0
+		var shots := [0.25, 1.0, 2.2, 12.0]
+		while Time.get_ticks_msec() - t1 < 13000:
+			await get_tree().process_frame
+			if get_process_delta_time() > maxf(worst, 0.05):
+				print("  a frame of %.0f ms, %.2f s in" % [get_process_delta_time() * 1000.0, e.t])
+			worst = maxf(worst, get_process_delta_time())
+			if e.wrecks[0].global_position.distance_to(cam.global_position) > 5.0:
+				cam.look_at(e.wrecks[0].global_position + Vector3(0, 0.6, 0))
+			if not shots.is_empty() and (Time.get_ticks_msec() - t1) / 1000.0 > shots[0]:
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s_%d.jpg" % [how, 5 - shots.size()], 0.9)
+				shots.pop_front()
+		print("heights ", e.wrecks.map(func(x: Wreck) -> Array: return [snappedf(x.global_position.y - game.main.world.ground(x.global_position, x.global_position.y, x.global_position.y + 0.3), 0.01), x.global_basis.y.snappedf(0.01)]))
+		print("%s: %d wrecks, damage %s, longest frame %.0f ms" % [how, e.wrecks.size(), e.wrecks.map(func(x: Wreck) -> int: return int(x.damage)), worst * 1000.0])
+		ok(e.wrecks.all(func(x: Wreck) -> bool: return x.freeze), "%s: they come to rest" % how)
+		ok(e.wrecks.any(func(x: Wreck) -> bool: return x.damage > 2.0), "%s: they are damaged" % how)
+		ok(e.wrecks.all(func(x: Wreck) -> bool: return absf(x.global_position.y - game.main.world.ground(x.global_position, x.global_position.y, x.global_position.y + 1.0)) < 0.5), "%s: they are on the ground" % how)
+		ok(not e.people.is_empty(), "%s: the drivers are out" % how)
+		if how == "pole":
+			ok(e.pole >= 0 and not s.fallen.is_empty(), "the pole is down")
+			ok(game.jobs.open.any(func(j: Dictionary) -> bool: return j.site == e.site and j.kind == "pole"), "and there is a call for it")
+			ok(s.cab.mode != Cabinet.NORMAL or s.dead_lamps().size() > 0, "the signal shows it: %s %s" % [s.cab.fault, s.cab.mode])
+		var d := w.global_basis * Vector3(w.worst_at.x, 0, w.worst_at.z).normalized()
+		if how == "pole":
+			var at: Array = e.site.d.poles[e.pole].p if e.pole >= 0 else [w.global_position.x, w.global_position.y, w.global_position.z]
+			var mid := Vector3(at[0], at[1], at[2])
+			from = mid + (mid - e.site.at).normalized().rotated(Vector3.UP, 0.9) * 13.0 + Vector3(0, 4.5, 0)
+			cam.look_at_from_position(from, mid.lerp(e.site.at, 0.2))
+			await pic("pole_7")
+		from = w.to_global(w.worst_at) + d * 3.6 + d.cross(Vector3.UP) * 2.2
+		from.y = game.main.world.ground(from, w.global_position.y, w.global_position.y + 3.0) + 1.7
+		cam.look_at_from_position(from, w.to_global(w.worst_at * 0.7))
+		await pic("%s_6" % how)
+		# On to the police.
+		t1 = Time.get_ticks_msec()
+		e.t = maxf(e.t, 22.0)
+		while e.came < 0.0 and Time.get_ticks_msec() - t1 < 20000:
+			game.main.traffic._step()
+			game.main.traffic._step()
+			await get_tree().process_frame
+		if e.came < 0.0:
+			print("police: ", e.police, " ", [e.police.v, e.police.pos.distance_to(w.global_position), e.police.stopped] if e.police else [])
+		ok(e.came > 0.0, "%s: the police come" % how)
+		if e.police:
+			from = e.police.pos + e.police.dir * 9.0 + Vector3(-e.police.dir.z, 0, e.police.dir.x) * 6.0
+			from.y = game.main.world.ground(from, e.police.pos.y, e.police.pos.y + 3.0) + 2.6
+			cam.look_at_from_position(from, e.police.pos.lerp(w.global_position, 0.3) + Vector3(0, 0.8, 0))
+			await pic("%s_5" % how)
+		# Traffic must find its way past: two minutes of it, counting who gets through.
+		var through := {}
+		for i in 1800:
+			game.main.traffic.obstacles = c.obstacles()
+			game.main.traffic._step()
+			if i % 3 < 2:
+				game.signals.step()
+			for q: Traffic.Car in game.main.traffic.cars:
+				if not q.link.is_empty() and game.signals.by_node.get(q.link.node) == s:
+					through[q] = true
+			if i % 60 == 0:
+				await get_tree().process_frame
+		var stuck: Array = game.main.traffic.cars.filter(func(q: Traffic.Car) -> bool: return q.stopped > 90.0 and q.trouble == 0.0 and q.pos.distance_to(s.at) < 150.0)
+		print("%s: %d cars got through in two minutes, %d stuck" % [how, through.size(), stuck.size()])
+		ok(through.size() > 12, "%s: traffic gets past (%d)" % [how, through.size()])
+		cam.queue_free()
+		p.cam.current = true
+		c.clear()
+		if how == "pole" and e.pole >= 0:
+			# The call that came of it is a real one, mended like any other.
+			var j: Dictionary = game.jobs.open.filter(func(x: Dictionary) -> bool: return x.get("live", false))[0]
+			game.jobs.take(j)
+			ok(not game.jobs.mended(j), "the call finds the pole still down")
+			s.stand_up(e.pole)
+			GameState.remake.emit(s)
+			s.cab.reset()
+			await fast(60)
+			ok(game.jobs.mended(j) and s.cab.healthy() and s.dead_lamps().is_empty(), "a new pole puts it right: %s" % s.cab.fault)
+		ok(c.events.is_empty() and game.main.traffic.closed.is_empty(), "%s: the street is given back" % how)
+
+
 func _night() -> void:
 	game.pass_time(11.5 * 60.0)
 	await frames(30)
