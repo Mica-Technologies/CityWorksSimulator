@@ -100,7 +100,7 @@ func begin(how: String) -> void:
 		windows.show_("tablet")
 
 
-## Where to park at a signal: at the kerb of the approach nearest the cabinet.
+## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass.
 func parking(s: SignalSite) -> Array:
 	var c := Vector2(s.d.cabinet.p[0], s.d.cabinet.p[2])
 	var best := []
@@ -111,7 +111,7 @@ func parking(s: SignalSite) -> Array:
 		var hi := 0.0
 		for l: Dictionary in a.lanes:
 			hi = maxf(hi, l.o)
-		var p := Vector2(a.stop[0], a.stop[2]) + r * (hi + 0.75) - h * 13.0
+		var p := Vector2(a.stop[0], a.stop[2]) + r * (hi + 1.4) - h * 13.0
 		if p.distance_to(c) < far:
 			far = p.distance_to(c)
 			best = [Vector3(p.x, a.stop[1], p.y), Vector3(h.x, 0, h.y)]
@@ -202,7 +202,7 @@ func _process(delta: float) -> void:
 	if player.truck == null and player.perch.is_empty():
 		list.append([p, 0.5])
 	for z: float in [-2.4, 0.0, 2.4]:
-		list.append([truck.global_transform * Vector3(0, 0, z), 1.25])
+		list.append([truck.global_transform * Vector3(0, 0, z), 1.25, absf(truck.speed) < 0.3])
 	list.append_array(crashes.obstacles())
 	main.traffic.obstacles = list
 	_weather_t -= delta

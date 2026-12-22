@@ -7,7 +7,8 @@ All of these need the map to be built first. `godot` is the console build of God
 | Every script compiles | `godot --headless --path game --quit-after 3 res://scenes/check.tscn -- --test` |
 | Controller, monitor, coordination, every signal on every map | `godot --headless --path game -s res://scripts/tests/engine_test.gd -- rules` (then `fuzz0`, `fuzz1`, `fuzz2`, `map`) |
 | Every kind of fault shows, stays, and is mended by the right repair | `godot --headless --path game --quit-after 3 res://scenes/job_test.tscn -- --test --part=0 --parts=6` (parts 0 to 5) |
-| Played through with a real crosshair and real keys | `godot --path game -- --auto=ls` (also `input_`, `rack`, `led`, `pole`, `reach`, `board`, `drive`, `night`, `title`, and the crashes: `crash_a` at a red light, `crash_r` from behind, `crash_p` into a pole) |
+| Played through with a real crosshair and real keys | `godot --path game -- --auto=ls` (also `input_`, `rack`, `led`, `pole`, `reach`, `board`, `drive`, `night`, `title`, and the crashes: `crash_a` at a red light, `crash_r` from behind, `crash_p` into a pole,
+`crash_auto` by chance, `pole_a`, `pole_b` and `pole_c` at 27 signals with `--from=0`, `9` and `18`; `flow_a`, `flow_b` and `flow_c` run fifteen minutes of traffic and fail if it seizes up) |
 | The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` |
 
 The play-throughs save pictures to `.tmp/a/`. They never touch a saved career.

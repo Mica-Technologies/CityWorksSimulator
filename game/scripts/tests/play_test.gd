@@ -526,7 +526,132 @@ func _rack() -> void:
 
 
 ## Crashes of each sort, watched from the corner: the cars must meet, stop, and be dealt with.
+## A quarter of an hour of traffic at three signals: it must still be moving at the end.
+func _flow_a() -> void: await _flow(0)
+func _flow_b() -> void: await _flow(3)
+func _flow_c() -> void: await _flow(6)
+
+
+func _flow(n: int) -> void:
+	game.crashes.set_process(false)
+	var list: Array = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
+	var q: SignalSite = list[n]
+	await game.arrive(q, true)
+	var tr: Traffic = game.main.traffic
+	var parts := [{}, {}, {}]
+	for i in 15 * 900:
+		tr._step()
+		if i % 3 < 2:
+			game.signals.step()
+		for x: Traffic.Car in tr.cars:
+			if not x.link.is_empty() and game.signals.by_node.get(x.link.node) == q:
+				parts[i / 4500][x] = true
+		if i % 200 == 0:
+			await get_tree().process_frame
+	var stuck: Array = tr.cars.filter(func(x: Traffic.Car) -> bool: return x.stopped > 180.0)
+	print("%s: cars through in each five minutes %s, stuck %s" % [q.d.name, parts.map(func(x: Dictionary) -> int: return x.size()), stuck.map(func(x: Traffic.Car) -> Array: return [x.kind, int(x.stopped), x.pos.snappedf(1.0), x.link.get("mv", "-"), tr.lane(x.lane).mv])])
+	ok(stuck.is_empty(), "nobody is stuck for good")
+	ok(parts[2].size() > parts[0].size() * 0.6, "traffic does not dry up")
+
+
+## Nothing forced: how long until one comes by itself, and does it get cleared away?
+func _crash_auto() -> void:
+	var c := game.crashes
+	GameState.crashes = 3
+	c.by_chance = true
+	c.set_process(false)
+	var q: SignalSite = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)[0]
+	await game.arrive(q, true)
+	var waits := []
+	var t0 := Time.get_ticks_msec()
+	var sim := 0.0
+	var ran := func(secs: float) -> void:
+		for i in int(secs * 15.0):
+			game.main.traffic.obstacles = c.obstacles()
+			game.main.traffic._step()
+			if i % 3 < 2:
+				game.signals.step()
+	while waits.size() < 4 and Time.get_ticks_msec() - t0 < 40000:
+		ran.call(0.5)
+		c._process(0.5)
+		sim += 0.5
+		if int(sim * 2.0) % 10 == 0:
+			await get_tree().process_frame
+		if not c.events.is_empty():
+			waits.append(sim)
+			sim = 0.0
+			if waits.size() < 4:
+				c.clear()
+	print("crashes by chance after %s s, then %.0f s without" % [waits, sim])
+	ok(not waits.is_empty(), "a crash comes by itself")
+	if waits.is_empty():
+		return
+	for i in 400:
+		if not c.events.is_empty():
+			break
+		if c._pair.is_empty():
+			c.happen(q)
+		ran.call(0.2)
+		await get_tree().process_frame
+	var e: Dictionary = c.events[0] if not c.events.is_empty() else {}
+	ok(not e.is_empty(), "one to follow to its end")
+	if e.is_empty():
+		return
+	c.set_process(true)
+	for i in 600:
+		await get_tree().process_frame
+	c.set_process(false)
+	# Look away, and let the time pass.
+	var at: Vector3 = e.wrecks[0].global_position
+	p.cam.look_at(p.cam.global_position * 2.0 - at)
+	t0 = Time.get_ticks_msec()
+	while not c.events.is_empty() and Time.get_ticks_msec() - t0 < 25000:
+		ran.call(0.5)
+		c._process(0.5)
+		p.cam.look_at(p.cam.global_position * 2.0 - at)
+		if int(e.t * 2.0) % 10 == 0:
+			await get_tree().process_frame
+	print("%d wrecks, pole hit: %d" % [e.wrecks.size(), e.pole])
+	print("%s cleared after %.0f s, police at %.0f s, flash %s, open calls there: %s" % [e.how, e.t, e.came, e.flashed, game.jobs.open.filter(func(j: Dictionary) -> bool: return j.site == e.site).map(func(j: Dictionary) -> String: return j.kind)])
+	ok(c.events.is_empty() and game.main.traffic.closed.is_empty(), "the wrecks are towed")
+	ok(not e.flashed or not e.site.cab.sw.police_flash or not c._pole_free(e.site), "a flash left on has a call for it")
+
+
 func _crash_a() -> void: await _crash(["angle"])
+func _crash_a2() -> void: await _crash(["angle"])
+func _crash_a3() -> void: await _crash(["angle"])
+func _pp() -> void:
+	var hit := 0
+	var n := 0
+	var list: Array = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1 and Jobs.suits("pole", x))
+	var from: int = int(GameState.args.get("from", "0"))
+	for q: SignalSite in list.slice(from, from + 9):
+		await game.arrive(q, true)
+		var t0 := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 2500 and game.crashes.events.is_empty():
+			game.crashes.happen(q, "pole")
+			for i in 2:
+				game.main.traffic._step()
+				game.signals.step()
+			await get_tree().process_frame
+		if game.crashes.events.is_empty():
+			continue
+		n += 1
+		var e: Dictionary = game.crashes.events[0]
+		t0 = Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 5000 and e.pole < 0:
+			await get_tree().process_frame
+		hit += 1 if e.pole >= 0 else 0
+		print("-- ", q.d.name, " hit ", e.pole)
+	print("poles hit %d of %d" % [hit, n])
+	ok(n > 0 and hit >= n * 0.6, "most of the cars that leave the road find the pole")
+
+
+func _pole_a() -> void: await _pp()
+func _pole_b() -> void: await _pp()
+func _pole_c() -> void: await _pp()
+
+
 func _crash_r() -> void: await _crash(["rear"])
 func _crash_p() -> void: await _crash(["pole"])
 

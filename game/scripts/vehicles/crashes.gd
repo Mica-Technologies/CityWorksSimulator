@@ -14,6 +14,7 @@ var world: World
 var jobs: Jobs
 var peds: Pedestrians
 var events: Array[Dictionary] = []
+var by_chance: bool = not GameState.automated    # tests set crashes off themselves
 var _pair := {}                     # two cars about to meet: {a, b, site, t}
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -62,7 +63,7 @@ func _process(delta: float) -> void:
 	if _t <= 0.0:
 		_t = 0.5
 		var every: float = EVERY[GameState.crashes]
-		if not GameState.automated and every > 0.0 and events.is_empty() and _pair.is_empty():
+		if by_chance and every > 0.0 and events.is_empty() and _pair.is_empty():
 			for s in _close_by():
 				# A dark or flashing signal is a dangerous one, and so is a yellow that is too short.
 				var risk := 6.0 if s.cab.mode != Cabinet.NORMAL else (3.0 if not s.ctl.audit().is_empty() else 1.0)
@@ -182,8 +183,7 @@ func _pole(s: SignalSite) -> bool:
 				continue
 			var e := _open(s, "pole")
 			var w := _throw(e, c)
-			w.heading_for = at
-			w.pace = maxf(c.v, 10.5)
+			w.head_for(at, maxf(c.v, 10.5))
 			_noise(e, "skid", c.pos)
 			return true
 	return false
@@ -307,6 +307,14 @@ func _live(e: Dictionary, delta: float) -> void:
 	e.t += delta
 	var s: SignalSite = e.site
 	var rest := true
+	if e.how != "pole" and e.t > 0.4 and not e.has("grazed"):
+		# A glancing touch leaves its mark too.
+		e.grazed = true
+		var mid: Vector3 = (e.wrecks[0].global_position + e.wrecks[1].global_position) * 0.5 + Vector3(0, 0.6, 0)
+		for i in 2:
+			var w: Wreck = e.wrecks[i]
+			if w.damage < 2.5:
+				_struck(w, mid, (w.global_position - mid).normalized(), 3.2, null, e)
 	for w: Wreck in e.wrecks:
 		w._lamps()
 		w.scrub(func(p: Vector3) -> float: return world.ground(p, p.y, p.y + 0.8))
@@ -320,7 +328,7 @@ func _live(e: Dictionary, delta: float) -> void:
 	if e.t > 22.0 and e.police == null and int(e.t * 2.0) != int((e.t - delta) * 2.0):
 		_send_police(e)
 	var c: Traffic.Car = e.police
-	if c != null and e.came < 0.0 and c.stopped > 2.0 and c.pos.distance_to(e.wrecks[0].global_position) < 45.0:
+	if c != null and e.came < 0.0 and c.stopped > 2.0 and c.pos.distance_to(e.wrecks[0].global_position) < 80.0:    # or on foot from there
 		e.came = e.t
 		c.trouble = 1.0
 		# With cars in the junction, the officer puts the signal in flash and directs what is left.
@@ -359,7 +367,9 @@ func _close(e: Dictionary) -> void:
 		e.police.beacon = false
 	if e.flashed:
 		var s: SignalSite = e.site
-		if jobs and not GameState.automated and _rng.randf() < 0.4 and _pole_free(s):
+		if jobs and (jobs.active.get("site") == s or not _pole_free(s)):
+			pass    # there is a call here now, and the switch is part of what its technician finds
+		elif jobs and by_chance and _rng.randf() < 0.4:
 			jobs.happened("police_flash", s, {"phase": 2}, "We cleared a crash there a while ago. It has been flashing ever since.")
 		else:
 			s.cab.sw.police_flash = false
@@ -481,6 +491,12 @@ func obstacles() -> Array:
 	for e in events:
 		for w: Wreck in e.wrecks:
 			out.append_array(w.circles())
+	if not events.is_empty():
+		# The police car, and anybody caught in the junction behind it all.
+		for c in traffic.cars:
+			if c.trouble > 0.0 or not c.link.is_empty() and c.stopped > 15.0:
+				for k: float in [-0.3, 0.0, 0.3]:
+					out.append([c.pos + c.dir * c.length * k, 0.95, true, c])
 	for s in signals.awake:
 		for pi: int in s.fallen:
 			if s.fallen[pi].stage != 1:
@@ -562,9 +578,7 @@ func _burst(e: Dictionary, at: Vector3, way: Vector3, hard: float) -> void:
 	add_child(mi)
 	mi.visible = false
 	e.bits.append(mi)
-	get_tree().create_timer(0.7).timeout.connect(func() -> void:
-		if is_instance_valid(mi):
-			mi.visible = true)
+	mi.create_tween().tween_callback(mi.show).set_delay(0.7)
 
 
 func _bit(c: Color) -> Mesh:

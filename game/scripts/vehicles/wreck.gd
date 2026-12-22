@@ -82,18 +82,24 @@ func _ready() -> void:
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	age += state.step
+	# What the last step did to it comes first: steering below would hide a blow.
+	var v := state.linear_velocity
+	var dv := v - _last
+	if dv.length() >= 2.0:
+		var best := -1
+		var most := 0.0
+		for i in state.get_contact_count():
+			if absf(state.get_contact_local_normal(i).y) < 0.7:
+				var p := state.get_contact_impulse(i).length() + 0.01
+				if p > most:
+					most = p
+					best = i
+		if best >= 0:
+			if heading_for != Vector3.INF:
+				let_go()
+			struck.emit.call_deferred(self, state.get_contact_local_position(best), dv.normalized(), dv.length(), state.get_contact_collider_object(best))
 	if heading_for != Vector3.INF:
-		var to := heading_for - state.transform.origin
-		to.y = 0.0
-		var f := -state.transform.basis.z
-		f.y = 0.0
-		f = f.normalized()
-		# It turns as a car turns: no faster than its speed allows.
-		var turn := clampf(f.signed_angle_to(to.normalized(), Vector3.UP), -1.0, 1.0)
-		state.angular_velocity.y = clampf(turn * 3.0, -0.9, 0.9)
-		state.linear_velocity = Vector3(f.x * pace, state.linear_velocity.y, f.z * pace)
-		if age > 5.0:
-			let_go()
+		_steer(state)
 	# A real car is far lower and softer than this hull: it spins, but seldom goes over.
 	state.angular_velocity.x = clampf(state.angular_velocity.x, -0.7, 0.7)
 	state.angular_velocity.z = clampf(state.angular_velocity.z, -0.7, 0.7)
@@ -101,28 +107,45 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	if up.y < 0.92:
 		var back := up.cross(Vector3.UP) * state.step * 14.0
 		state.angular_velocity += Vector3(back.x, 0.0, back.z)
-	var v := state.linear_velocity
-	var dv := v - _last
-	_last = v
-	if GameState.args.has("trace") and state.get_contact_count() > 0 and age < 1.0:
-		print("%s %.3f v %.1f dv %.1f " % [name, age, v.length(), dv.length()], range(state.get_contact_count()).map(func(i: int) -> String: return "%s %.0f" % [state.get_contact_local_normal(i).snappedf(0.1), state.get_contact_impulse(i).length()]))
-	if dv.length() < 2.0:
-		return
-	var best := -1
-	var most := 0.0
-	for i in state.get_contact_count():
-		if absf(state.get_contact_local_normal(i).y) < 0.7:
-			var p := state.get_contact_impulse(i).length() + 0.01
-			if p > most:
-				most = p
-				best = i
-	if best >= 0:
-		struck.emit.call_deferred(self, state.get_contact_local_position(best), dv.normalized(), dv.length(), state.get_contact_collider_object(best))
+	_last = state.linear_velocity
+
+
+func _steer(state: PhysicsDirectBodyState3D) -> void:
+	var here := state.transform.origin
+	var to := heading_for - here
+	to.y = 0.0
+	var f := -state.transform.basis.z
+	f.y = 0.0
+	f = f.normalized()
+	# It turns as a car turns: no faster than its speed allows.
+	var turn := clampf(f.signed_angle_to(to.normalized(), Vector3.UP), -1.0, 1.0)
+	state.angular_velocity = Vector3(0, clampf(turn * 3.0, -0.9, 0.9), 0)
+	# On its wheels, which roll over a kerb that the body would catch on.
+	var top := -1.0e9
+	for z: float in [-0.4, 0.0, 0.4]:
+		var p := here - state.transform.basis.z * z * length
+		var hit := state.get_space_state().intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.9, 0), p - Vector3(0, 1.5, 0), 1))
+		if not hit.is_empty():
+			top = maxf(top, hit.position.y)
+	var climb := clampf((top + 0.04 - here.y) * 12.0, -4.0, 4.0) if top > -1.0e8 else -1.0
+	state.linear_velocity = Vector3(f.x * pace, climb, f.z * pace)
+	if age > 5.0:
+		let_go()
+
+
+## Leaves the road for `at`, at a steady speed.
+func head_for(at: Vector3, speed: float) -> void:
+	heading_for = at
+	pace = speed
+	collision_mask = 2
+	gravity_scale = 0.0
 
 
 ## The driver has lost it: brakes and tyres from here on.
 func let_go() -> void:
 	heading_for = Vector3.INF
+	collision_mask = 3
+	gravity_scale = 1.0
 	_slick.friction = 0.62
 
 

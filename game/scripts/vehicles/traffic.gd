@@ -25,7 +25,7 @@ class Car:
 	var acc := 0.0
 	var stopped := 0.0
 	var waited := 0.0               # at a stop line, since it stopped there
-	var may_go := false
+	var owed := 0.0                 # seconds left in which a left turn that has waited may still finish
 	var pos := Vector3.ZERO
 	var dir := Vector3.FORWARD
 	var old_pos := Vector3.ZERO
@@ -34,6 +34,7 @@ class Car:
 	var run := -1.0                 # a driver who sees nothing: holds this speed, whatever is ahead
 	var dodge := 0.0                # how far to the right of its lane it means to be, to get round something
 	var lat_v := 0.0
+	var course := Vector3.FORWARD    # the way its road goes, whichever way it is steering
 	var beacon := false             # on its way to a crash: everyone makes room
 	var goal := Vector3.ZERO
 
@@ -63,7 +64,7 @@ var focus := Vector3.ZERO
 var facing := Vector3.FORWARD
 var cars: Array[Car] = []
 var hour := 10.0
-var obstacles: Array = []                   # [place, radius]: the player and the truck, which cars stop for
+var obstacles: Array = []                   # [place, radius, stays there]: people and the truck, which cars stop for or go round
 var after_step := Callable()                # told after each step
 var beacons: Array[Car] = []
 var closed := {}                            # lane id -> s from which it is closed (cones)
@@ -482,6 +483,8 @@ func _think(c: Car) -> void:
 			# Past those that have pulled over.
 			while i > 0 and l.cars[i - 1].lat > 1.2:
 				i -= 1
+		while i > 0 and l.cars[i - 1].trouble > 0.0:
+			i -= 1    # not a queue, but something to go round
 		if i > 0:
 			var a: Car = l.cars[i - 1]
 			gap = a.s - a.length - c.s
@@ -514,6 +517,8 @@ func _think(c: Car) -> void:
 				_change(c, l, l.left if l.left >= 0 and not closed.has(l.left) else l.right)
 	else:
 		var i: int = c.link.cars.find(c)
+		while i > 0 and c.link.cars[i - 1].trouble > 0.0:
+			i -= 1
 		if i > 0:
 			var a: Car = c.link.cars[i - 1]
 			gap = a.s - a.length - c.s
@@ -527,22 +532,21 @@ func _think(c: Car) -> void:
 		if c.link.mv in ["L", "R"]:
 			top = 6.2 if c.link.mv == "L" else 4.8
 	# The player, on foot or in the van; and wrecks, which drivers find a way round.
-	var room_l := 0.0
-	var room_r := 0.0
-	var wreck := false
+	var stays := PackedVector2Array()    # how far to the side each is, and its radius
 	for o: Array in obstacles:
 		var to: Vector3 = o[0] - c.pos
 		var obstacle_r: float = o[1]
+		if o.size() > 3 and o[3] == c:
+			continue
 		if absf(to.y) < 3.0 and to.length_squared() < 1600.0:
-			var ahead := to.dot(c.dir)
-			var across := to.dot(Vector3(-c.dir.z, 0, c.dir.x))
+			var ahead := to.dot(c.course)
+			var across := to.dot(Vector3(-c.course.z, 0, c.course.x))
 			var off := absf(across)
-			if o.size() > 2 and ahead > -c.length and ahead < 22.0 and off < 5.5:
-				wreck = true
-				room_l = minf(room_l, across - obstacle_r - 1.35)
-				room_r = maxf(room_r, across + obstacle_r + 1.35)
+			var still: bool = o.size() > 2 and o[2]
+			if still and ahead > -c.length and ahead < (22.0 if c.link.is_empty() else 15.0) and off < 12.0:
+				stays.append(Vector2(across, obstacle_r))
 			if ahead > 0.0 and off < 1.1 + obstacle_r:
-				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + (GAP - 1.0 if o.size() > 2 else 0.0)
+				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + (GAP - 1.0 if still else 0.0)
 				if g < gap:
 					gap = g
 					lead_v = 0.0
@@ -552,7 +556,7 @@ func _think(c: Car) -> void:
 			gap = maxf(g, 0.4)
 			lead_v = 0.0
 	if not c.beacon:
-		_make_way(c, wreck, room_l, room_r)
+		_make_way(c, stays)
 		if c.dodge != 0.0:
 			top = minf(top, 3.6)
 	var free := 1.0 - pow(c.v / maxf(top, 0.1), 4.0)
@@ -562,27 +566,50 @@ func _think(c: Car) -> void:
 
 
 ## Moves over within the road: round a wreck, or out of the way of a siren.
-func _make_way(c: Car, wreck: bool, room_l: float, room_r: float) -> void:
+func _make_way(c: Car, stays: PackedVector2Array) -> void:
 	for b in beacons:
 		if b.trouble == 0.0 and b != c and b.lane == c.lane and c.link.is_empty() and b.link.is_empty() and b.s < c.s and c.s - b.s < 60.0:
 			c.dodge = 1.7
 			return
-	if not wreck:
+	if stays.is_empty():
 		c.dodge = 0.0
 		return
 	if c.v > 5.0 or c.dodge != 0.0 and c.stopped < 3.0:
 		return
-	# The shorter way round, if it stays on the road and nobody is coming.
-	var go := room_l if -room_l < room_r else room_r
-	if absf(c.lat + go) > 4.3:
-		go = room_r if go == room_l else room_l
-	if absf(c.lat + go) > 4.3:
+	# The nearest clear path, if it stays on the road and nobody is coming.
+	# Not over the kerb; in the middle of a junction there is more room.
+	var most := 9.0 if not c.link.is_empty() else (4.3 if lane(c.lane).right >= 0 else 1.1)
+	var least := -9.0 if not c.link.is_empty() else -4.6
+	var go := 99.0
+	for k in 91:
+		var x := (k + 1) / 2 * (0.4 if k % 2 == 0 else -0.4)
+		if k > 0 and (c.lat + x < least or c.lat + x > most):
+			continue
+		var clear_ := true
+		for q in stays:
+			if absf(q.x - x) < q.y + 1.25:
+				clear_ = false
+				break
+		if clear_:
+			go = x
+			break
+	if go > 90.0:
 		c.dodge = 0.0
 		return
-	var side := Vector3(-c.dir.z, 0, c.dir.x)
+	if go == 0.0:
+		return
+	# A lane on that side is the better way, when there is room in it.
+	var l := lane(c.lane)
+	var beside := l.right if go > 0.0 else l.left
+	if c.link.is_empty() and beside >= 0 and not net.lanes[beside].turn and _change(c, l, beside):
+		c.dodge = 0.0
+		return
+	var side := Vector3(-c.course.z, 0, c.course.x)
 	for a in cars:
 		var to := a.pos - c.pos
-		var ahead := to.dot(c.dir)
+		var ahead := to.dot(c.course)
+		if a != c and a.dir.dot(c.dir) > 0.5 and ahead > -7.0 - a.v * 1.5 and ahead < 5.0 and absf(to.dot(side) - go) < 1.9 and absf(to.dot(side)) > 1.5:
+			return
 		if a != c and ahead > 0.0 and ahead < 30.0 and a.v > 0.5 and a.dir.dot(c.dir) < -0.5 and absf(to.dot(side) - go) < 2.3:
 			return
 	c.dodge = c.lat + go
@@ -593,7 +620,7 @@ var _tail_v := 0.0
 ## Room from the start of a way across to whatever is last on it, or just beyond.
 func _tail(w: Dictionary) -> float:
 	_tail_v = 99.0
-	if not w.cars.is_empty():
+	if not w.cars.is_empty() and w.cars[-1].trouble == 0.0:
 		var a: Car = w.cars[-1]
 		_tail_v = a.v
 		return a.s - a.length
@@ -612,6 +639,8 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 	var brake := c.v * c.v / (2.0 * 3.0) + c.v * 0.2
 	if l.site != null and not l.ap.is_empty():
 		var see := l.site.aspect(l.ap, w.mv == "L" and l.is_left)
+		if see in ["G", "FY", "Y"] and w.mv == "L" and left < 3.0 and c.stopped > 2.0:
+			c.owed = 2.0
 		match see:
 			"G":
 				# Do not block the box; a left on a plain green waits for a gap.
@@ -630,8 +659,11 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 				# Too late to stop, or already waiting to finish a turn.
 				if left < brake and c.v > 3.0:
 					return false
-				return true
+				return not (w.mv == "L" and left < 3.0 and c.stopped > 2.0) or _coming(c, l, w)
 			"R":
+				if c.owed > 0.0:
+					c.owed -= STEP
+					return _coming(c, l, w)
 				# Right on red after a stop, through a gap.
 				if w.mv == "R" and left < 2.5 and l.site.ctl.prog.in_use[int(l.ap.phase)]:
 					if c.v < 0.3:
@@ -652,6 +684,21 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 	if w.mv == "L" and l.next.size() > 1:
 		return _yield(c, l, w, left)
 	return left < 20.0 and _blocked(c, w, false)
+
+
+## On the yellow, for the left turn that has waited at the line all through the green: anybody still in its
+## way, or too close to stop. Those who can stop will.
+func _coming(c: Car, l: Lane, w: Dictionary) -> bool:
+	if _full(w, c) or _blocked(c, w, false):
+		return true
+	for id: int in _into[l.to]:
+		var o := lane(id)
+		if o.edge == l.edge or o.cars.is_empty():
+			continue
+		var a: Car = o.cars[0]
+		if a.want >= 0 and a.v > 3.0 and (a.run >= 0.0 or o.length - a.s < a.v * a.v / 6.0 + a.v * 0.2) and _cross(w, o.next[a.want]):
+			return true
+	return false
 
 
 func _full(w: Dictionary, c: Car) -> bool:
@@ -720,7 +767,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 ## Somebody still on a way that crosses this one.
 func _blocked(c: Car, w: Dictionary, moving_only: bool) -> bool:
 	for a: Car in _on_node.get(w.node, []):
-		if a == c or a.link.from == c.lane:
+		if a == c or a.link.from == c.lane or a.trouble > 0.0 or a.stopped > 15.0:
 			continue
 		if moving_only and a.link.mv == "L" and w.mv == "T" and a.s < a.link.length * 0.35 and a.v < 1.0:
 			continue
@@ -778,6 +825,9 @@ func _move(c: Car, index: int) -> void:
 			if not _on_node.has(w.node):
 				_on_node[w.node] = []
 			_on_node[w.node].append(c)
+		elif l.next.is_empty() and c.s > l.length - 4.0 and _gone_home(c):
+			_remove(index)
+			return
 		elif c.beacon:
 			var i := l.cars.find(c)
 			while i > 0 and l.cars[i - 1].s < c.s:
@@ -797,6 +847,13 @@ func _move(c: Car, index: int) -> void:
 		c.want = _choose(l)
 		_enter(l, c)
 	_place(c)
+
+
+## At the end of a dead-end street, or of the map: the car is home, once nobody is looking or it has stood
+## a while. If it stayed, the street behind it would fill up for good.
+func _gone_home(c: Car) -> bool:
+	var to := Vector2(c.pos.x - focus.x, c.pos.z - focus.z)
+	return to.length() > 160.0 or to.normalized().dot(Vector2(facing.x, facing.z)) < 0.3 or c.v < 0.3 and _rng.randf() < STEP / 12.0
 
 
 ## Moves over for a turn lane, or round a slow car.
@@ -857,7 +914,9 @@ func _place(c: Car) -> void:
 	var d: Vector3 = front[0] - back
 	if d.length() < 0.2:
 		d = front[1]
-	d = (d.normalized() + Vector3(-d.z, 0, d.x).normalized() * clampf(c.lat_v / maxf(c.v, 1.5), -0.4, 0.4)).normalized()
+	d = d.normalized()
+	c.course = d
+	d = (d + Vector3(-d.z, 0, d.x).normalized() * clampf(c.lat_v / maxf(c.v, 1.5), -0.4, 0.4)).normalized()
 	c.dir = c.dir.lerp(d, 0.6).normalized() if c.pos != Vector3.ZERO else d
 	var side := Vector3(-c.dir.z, 0, c.dir.x)
 	c.pos = front[0] - c.dir * c.length * 0.5 + side * c.lat
