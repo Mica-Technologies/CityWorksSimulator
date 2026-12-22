@@ -256,7 +256,7 @@ func _police_panel(px: float) -> void:
 		_door_text(s[0], px + 42, y, 7.8, 9, c)
 		_door_text(s[1], px + 88, y, 7.8, 7, c)
 		_door_text(s[2], px + 146, y, 7.8, 7, c)
-		_toggle(_door, _d(px + 116, y, 7), s[3], true)
+		_toggle(_door, _d(px + 116, y, 7), s[3])
 		var getter: Callable = s[3]
 		var act: Callable = s[4]
 		var u := _door_use(px + 60, y - 17, 7, 100, 34, 14, func() -> String: return "Police switch: %s is %s" % [s[0], s[1] if getter.call() else s[2]], func() -> void:
@@ -271,7 +271,8 @@ func _police_panel(px: float) -> void:
 		_click(), func() -> String: return "Advance to the next interval" if site.cab.sw.police_manual else "Works when CONTROL is on MANUAL").reach = 1.7
 
 
-func _toggle(parent: Node3D, at: Vector3, getter: Callable, sideways := false, mid := Callable()) -> void:
+## A lever that leans to the left, seen from its front, while `getter` is true. `right` turns that round.
+func _toggle(parent: Node3D, at: Vector3, getter: Callable, right := false) -> void:
 	var n := Node3D.new()
 	n.position = at
 	var kit := {}
@@ -279,7 +280,7 @@ func _toggle(parent: Node3D, at: Vector3, getter: Callable, sideways := false, m
 	Hardware.tube(kit, "alu", [Vector3.ZERO, Vector3(0, 0, -0.018), Vector3(0, 0, -0.021)], [0.0025, 0.004, 0.0025], 10)
 	_mesh(n, kit, 12.0)
 	parent.add_child(n)
-	_toggles.append([n, getter, sideways, mid])
+	_toggles.append([n, getter, -1.0 if right else 1.0])
 
 
 # ---------------------------------------------------------------- doors
@@ -953,6 +954,8 @@ func _power() -> void:
 		var bk := {}
 		_b(bk, "dull", o[0] + 16, y, o[2] + 30, 58, 26, 22)
 		_mesh(_in, bk)
+		_text(_in, "OFF", o[0] + 26, y + 13, o[2] + 52.4, 6, Color(0.9, 0.9, 0.9))
+		_text(_in, "ON", o[0] + 65, y + 13, o[2] + 52.4, 6, Color(0.9, 0.9, 0.9))
 		_toggle(_in, _p(o[0] + 45, y + 13, o[2] + 52), func() -> bool: return site.cab.breaker[k], true)
 		var u := _use(_in, o[0] + 12, y - 4, o[2] + 30, 66, 34, 40, func() -> String: return "%s breaker is %s" % [rows[i][0].capitalize(), "on" if site.cab.breaker[k] else "off"], func() -> void:
 			site.cab.breaker[k] = not site.cab.breaker[k]
@@ -1007,7 +1010,7 @@ func _door_inside() -> void:
 		n.position = _d(sx + 46, y, -70)
 		n.rotation.y = PI
 		_door.add_child(n)
-		_toggle(n, Vector3.ZERO, getter, true)
+		_toggle(n, Vector3.ZERO, getter)
 		uses["sw:" + s[0]] = _door_use(sx + 6, y - 18, -90, 100, 36, 22, func() -> String: return "%s switch: %s" % [str(s[0]).capitalize(), s[1] if getter.call() else s[2]], func() -> void:
 			act.call()
 			_click()
@@ -1038,7 +1041,7 @@ func _process(delta: float) -> void:
 	for t: Array in _toggles:
 		if not is_instance_valid(t[0]):
 			continue
-		var to: float = 0.42 if t[1].call() else -0.42
+		var to: float = (-0.6 if t[1].call() else 0.6) * t[2]
 		t[0].rotation = Vector3(0, lerp_angle(t[0].rotation.y, to, minf(1.0, delta * 22.0)), 0)
 	if _in == null:
 		return

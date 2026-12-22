@@ -499,14 +499,54 @@ func _reach() -> void:
 		var police := cab(s)._police.get_parent().find_children("*", "StaticBody3D", true, false).filter(func(n: Node) -> bool: return n is Usable and ("Police switch" in Usable.say(n.label) or "Hand button" in Usable.say(n.label)))
 		ok(police.size() == 4, "%s: the police panel has its switches" % kind)
 		await _reach_all(s, kind, police, seen)
+		await _levers(s, kind, "police:")
 		cab(s)._try_police()
 		cab(s).set_open(true, true)
 		await frames(30)
 		await pic("open_" + kind)
+		await _levers(s, kind, "sw:")
+		await _levers(s, kind, "breaker:")
 		await _reach_all(s, kind, cab(s).find_children("*", "StaticBody3D", true, false).filter(func(n: Node) -> bool: return n is Usable and n not in police), seen)
 		print(kind, ": ", seen.size(), " things: ", ", ".join(seen.keys()).left(900))
 		cab(s).set_open(false, true)
 		game.jobs.give_up()
+
+
+## Every lever leans toward the word for the setting it is on, in both of its settings.
+func _levers(s: SignalSite, kind: String, which: String) -> void:
+	var c := cab(s)
+	var words: Array[Node] = c.find_children("*", "Label3D", true, false)
+	var eye := Camera3D.new()
+	game.main.add_child(eye)
+	for id: String in c.uses:
+		if not id.begins_with(which):
+			continue
+		var u: Usable = c.uses[id]
+		var lever: Node3D = null
+		for t: Array in c._toggles:
+			if is_instance_valid(t[0]) and (lever == null or t[0].global_position.distance_to(u.global_position) < lever.global_position.distance_to(u.global_position)):
+				lever = t[0]
+		for turn in 2:
+			u.act.call()
+			await frames(30)
+			var tip := lever.to_global(Vector3(0, 0, -0.021))
+			var best := ""
+			var near := 9.0
+			for w: Label3D in words:
+				if is_instance_valid(w) and w.text != "" and absf(w.global_position.y - tip.y) < 0.012 and w.global_position.distance_to(tip) < near:
+					near = w.global_position.distance_to(tip)
+					best = w.text
+			var on := Usable.say(u.label).replace(":", "").get_slice(" ", Usable.say(u.label).get_slice_count(" ") - 1).to_upper()
+			ok(best == on, "%s: %s and its lever points at %s" % [kind, Usable.say(u.label), best])
+		if id in ["police:FLASH", "sw:STOP TIME", "breaker:signal"]:
+			var out := (lever.global_basis * Vector3(0, 0, -1)).rotated(Vector3.UP, -lever.rotation.y)
+			eye.look_at_from_position(u.global_position + out * 0.30 + Vector3(0, 0.03, 0), u.global_position)
+			eye.fov = 50.0
+			eye.near = 0.02
+			eye.make_current()
+			await pic("levers_%s_%s" % [which.trim_suffix(":"), kind])
+			p.cam.make_current()
+	eye.queue_free()
 
 
 func _reach_all(s: SignalSite, kind: String, list: Array, seen: Dictionary) -> void:
