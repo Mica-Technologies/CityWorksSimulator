@@ -58,6 +58,9 @@ On the rack unit A to F, Y and N work too.
 
 Help can be turned down to nothing in the settings.
 
+New to it, or stuck? The front page has ten guided lessons, and on any call H walks you through it:
+the next thing to do, why, and a ring round the place. Nobody has to use either.
+
 ## Where things are
 
 | | |

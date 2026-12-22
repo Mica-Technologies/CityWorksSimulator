@@ -296,9 +296,7 @@ func aim(a: Vector3, d: Vector3) -> void:
 	if Kit.tool == "meter" and u.info.has("probe"):
 		var c := cabinet_of(u)
 		if c:
-			var p: String = u.info.probe.call()
-			var v := c.site.cab.read(p)
-			reading = ("%.1f V DC" if p in ["24v", "cvm"] or p.begins_with("in:") else "%.0f V AC") % v
+			reading = c.site.cab.reading(u.info.probe.call())
 
 
 func _hold(delta: float) -> void:

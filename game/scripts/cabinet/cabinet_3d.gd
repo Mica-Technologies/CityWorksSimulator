@@ -27,6 +27,7 @@ var _door: Node3D
 var _police: Node3D
 var _in: Node3D
 var _parts := {}
+var uses := {}                       # the things to point at, by name, for the walk-through
 var _screen: Label3D
 var _cursor: Label3D
 var _mm_text: Label3D
@@ -214,7 +215,7 @@ func _door_outside(skin: String) -> void:
 	SignArt.plate(tag, 0.15, 0.10, Color(0.88, 0.60, 0.05), Color(0.02, 0.02, 0.02))
 	SignArt.text(tag, "DANGER", 0.018, Color(0.02, 0.02, 0.02), Vector3(0, 0.02, 0.005))
 	SignArt.text(tag, "120 VOLTS", 0.014, Color(0.02, 0.02, 0.02), Vector3(0, -0.015, 0.005))
-	_door_use(30, 630, 6, 150, 200, 50, "Cabinet door", _try_door, _door_hint)
+	uses.door = _door_use(30, 630, 6, 150, 200, 50, "Cabinet door", _try_door, _door_hint)
 	_police_panel(px)
 	# The police door over it.
 	_police = Node3D.new()
@@ -232,6 +233,7 @@ func _door_outside(skin: String) -> void:
 			return "Unlock with %s" % Kit.KEYS[1] if GameState.help >= 1 else "Unlock"
 		return "Close and lock" if police_open else "Open")
 	u.reach = 2.0
+	uses.police = u
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
 	body.collision_layer = 2
@@ -257,10 +259,12 @@ func _police_panel(px: float) -> void:
 		_toggle(_door, _d(px + 116, y, 7), s[3], true)
 		var getter: Callable = s[3]
 		var act: Callable = s[4]
-		_door_use(px + 60, y - 17, 7, 100, 34, 14, func() -> String: return "Police switch: %s is %s" % [s[0], s[1] if getter.call() else s[2]], func() -> void:
+		var u := _door_use(px + 60, y - 17, 7, 100, 34, 14, func() -> String: return "Police switch: %s is %s" % [s[0], s[1] if getter.call() else s[2]], func() -> void:
 			act.call()
 			_click()
-			GameState.deed.emit("police_switch", site, s[0]), "Throw the switch").reach = 1.7
+			GameState.deed.emit("police_switch", site, s[0]), "Throw the switch")
+		u.reach = 1.7
+		uses["police:" + s[0]] = u
 		y -= 42.0
 	_door_use(px + 4, 900, 7, 40, 100, 20, "Hand button", func() -> void:
 		site.ctl.advance_press = true
@@ -375,30 +379,13 @@ func _build_inside() -> void:
 	var pn: Array = _l.panel
 	_b(kit, "bare", pn[0], pn[1], 36, pn[2], pn[3], 5)
 	# Conduits through the floor, with the field cables coming up out of them.
-	var cols := ["w_red", "w_orange", "w_green", "w_white", "w_black"]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = site.id + 4
-	var tm: Array = _l.terms
 	for i in 4:
-		var x: float = lerpf(w * 0.2, w * 0.72, i / 3.0)
+		var x := Wiring.conduit_x(_l, i)
 		Hardware.tube(kit, "conduit", [_p(x, 0, 200), _p(x, 62, 200)], [0.042, 0.042], 18)
 		Hardware.tube(kit, "dull", [_p(x, 62, 200), _p(x, 64, 200)], [0.038, 0.038], 14)
-	var ch_w: float = tm[2] / 16.0
-	for ch in range(1, 17):
-		if not site.cab.used[ch]:
-			continue
-		for c in 3:
-			if site.cab.load_n[ch * 3 + c] == 0:
-				continue
-			var x: float = tm[0] + (ch - 1) * ch_w + (c + 0.5) * ch_w / 3.0
-			var from: float = lerpf(w * 0.2, w * 0.72, ((ch - 1) / 4) / 3.0) + rng.randf_range(-22, 22)
-			Hardware.tube(kit, cols[c], [_p(x, tm[1] - 2, 86), _p(x, tm[1] - 26, 100), _p(lerpf(x, from, 0.6), 92, 150), _p(from, 60, 200 + rng.randf_range(-20, 20))], [0.0017, 0.0017, 0.0017, 0.0017], 5)
-	# Grey harnesses from the shelf down the walls to the panel.
-	for i in 5:
-		var x: float = w - 46.0 - i * 13.0
-		var y0: float = _l.ctl[1] + 30.0
-		Hardware.tube(kit, "w_grey", [_p(_l.ctl[0] + 330 - i * 8, y0 + 12, 60), _p(x, y0 - 30, 58), _p(x, pn[1] + pn[3] - 40, 60), _p(x - 70, pn[1] + pn[3] - 60 - i * 9, 58)], [0.008, 0.009, 0.009, 0.007], 8)
-	Hardware.tube(kit, "w_grey", [_p(24, h - 200, 70), _p(24, 560, 70), _p(80, 520, 60)], [0.013, 0.013, 0.010], 8)
+	var wires := MeshInstance3D.new()
+	wires.mesh = Wiring.build(self)
+	_in.add_child(wires)
 	# Terminal rows above the load switches.
 	if kind == "nema_p":
 		for row in 2:
@@ -449,11 +436,12 @@ func _part(key: String, item: Dictionary, type: String, build: Callable, at: Arr
 	n.visible = item.in
 	var u := _use(_in, at[0], at[1], at[2], at[3], at[4], at[5], func() -> String: return name_ if item.in else name_ + " socket, empty")
 	u.part = type
+	uses[key] = u
 	u.second = func() -> void: _swap(item, type, n, name_)
 	u.second_hint = func() -> String:
 		if item.in:
 			return "Pull it out"
-		return "Fit the %s" % Kit.PARTS[type][0].to_lower() if Kit.has(type) else "Needs a %s from the truck" % Kit.PARTS[type][0].to_lower()
+		return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs a %s from the truck" % Kit.low(type)
 	u.hold = 0.8
 	if extra.is_valid():
 		extra.call(u)
@@ -470,7 +458,7 @@ func _swap(item: Dictionary, type: String, n: Node3D, name_: String) -> void:
 	else:
 		var got := Kit.draw(type)
 		if got.is_empty():
-			GameState.toast.emit("You need a %s. The truck has them." % Kit.PARTS[type][0].to_lower(), "warn")
+			GameState.toast.emit("You need a %s. The truck has them." % Kit.low(type), "warn")
 			return
 		item.in = true
 		item.bad = got.bad
@@ -561,6 +549,7 @@ func _terminals() -> void:
 	for ch in 16:
 		_text(_in, str(ch + 1), t[0] + (ch + 0.5) * cw, t[1] + 30.5, 81.5, 6, Color(0.9, 0.9, 0.9))
 	var u := _use(_in, t[0], t[1] - 4, 80, t[2], 44, 14, "", Callable())
+	uses.terms = u
 	var which := func() -> Vector2i:
 		var s := spot(u)
 		var ch := clampi(int(s.x / cw), 0, 15)
@@ -694,6 +683,36 @@ func _screen_glass(n: Node3D, x: float, y: float, z: float, w: float, h: float) 
 	n.add_child(q)
 
 
+## What is printed on a key.
+func key_name(k: String) -> String:
+	for q: Array in _keys:
+		if q[1] == k:
+			return {"UP": "up arrow", "DOWN": "down arrow", "LEFT": "left arrow", "RIGHT": "right arrow"}.get(k, str(q[0]).replace("\n", " "))
+	return k
+
+
+## Where something is, for the walk-through: a name from `uses`, and after a slash a key of the
+## controller, "reset", or a field terminal's channel and colour. Null when it is not there now.
+func point(id: String) -> Variant:
+	var b := id.split("/")
+	var u: Variant = uses.get(b[0])
+	if u == null or not is_instance_valid(u) or not (u as Usable).is_inside_tree():
+		return null
+	var s: Vector3 = ((u as Usable).get_child(0) as CollisionShape3D).shape.size
+	var at := Vector2(s.x, s.y) * 500.0
+	if b.size() > 1:
+		if b[1] == "reset":
+			at = Vector2(24, 118)
+		elif b[0] == "terms":
+			var cw: float = _l.terms[2] / 16.0
+			at = Vector2((int(b[1]) - 1) * cw + ((int(b[2]) + 0.5) * cw / 3.0 if b.size() > 2 else cw / 2.0), 22)
+		else:
+			for k: Array in _keys:
+				if k[1] == b[1]:
+					at = Vector2(k[2], k[3] / _key_scale)
+	return (u as Usable).to_global(Vector3(s.x / 2.0 - at.x / 1000.0, s.y / 2.0 - at.y / 1000.0, -s.z / 2.0))
+
+
 ## Aim at a key and use it, or look closer from `eye`.
 func _key_act(u: Usable, eye: Vector3) -> void:
 	u.hint = func() -> String: return "Press %s" % _key_at(u) if _key_at(u) != "" else "Look closer"
@@ -731,8 +750,6 @@ func _shelf_controller() -> void:
 			var c := _p(fx.call([83, 174, 266, 360][i]), fy.call(209), z)
 			Hardware.tube(kit, "dull", [c, c + Vector3(0, 0, -0.012)], [0.0205, 0.0205], 22)
 			Hardware.tube(kit, "alu", [c + Vector3(0, 0, -0.012), c + Vector3(0, 0, -0.030)], [0.022, 0.022], 22)
-			if i != 3 or site.cab.family == "nema":
-				Hardware.tube(kit, "w_grey", [c + Vector3(0, 0, -0.028), c + Vector3(0, -0.006, -0.055), c + Vector3(0.02, -0.045, -0.060), c + Vector3(0.06, -0.055, 0.02)], [0.012, 0.012, 0.011, 0.011], 10)
 			_text(n, ["D", "C", "B", "A"][i], fx.call([83, 174, 266, 360][i]) - 30, fy.call(196), z + 0.6, 7, Color(0.85, 0.85, 0.85))
 		for q: Array in [[97, 94, 31], [71, 128, 53], [98, 140, 39], [45, 133, 31]]:
 			_b(kit, "alu", fx.call(q[0]) - 5, fy.call(q[1]) - q[2] / 2.0, z, 10, q[2], 5)
@@ -775,6 +792,7 @@ func _lcd_label(n: Node3D, x: float, y: float, z: float, w: float, h: float, col
 	l.double_sided = false
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.autowrap_trim_flags = 0       # or it drops blank lines and the spaces a line starts with
 	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var line := l.font.get_height(40) - 6.0
 	l.line_spacing = -6.0
@@ -814,7 +832,6 @@ func _monitor() -> void:
 		_text(n, "HELP", o[0] + 53, top - 118, z + 3.4, 3)
 		for i in 2:
 			Hardware.tube(kit, "alu", [_p(o[0] + 30 + i * 54, o[1] + 24, z), _p(o[0] + 30 + i * 54, o[1] + 24, z + 22)], [0.018, 0.018], 18)
-			Hardware.tube(kit, "w_grey", [_p(o[0] + 30 + i * 54, o[1] + 24, z + 20), _p(o[0] + 30 + i * 54, o[1] + 16, z + 44), _p(o[0] + 40 + i * 54, o[1] - 22, z + 46), _p(o[0] + 70 + i * 20, o[1] - 30, z - 60)], [0.012, 0.012, 0.011, 0.011], 10)
 		_mm_lcd = StandardMaterial3D.new()
 		_mm_lcd.emission_enabled = true
 		var q := MeshInstance3D.new()
@@ -853,6 +870,7 @@ func _monitor() -> void:
 	_parts["card"] = [ck, null]
 	ck.visible = item.card
 	var u := _use(_in, o[0] + 68, top - 128, z, 38, 16, 16, func() -> String: return "Program card" if item.card else "Program card, not seated")
+	uses.card = u
 	u.second_hint = func() -> String: return "Pull the card" if item.card else "Seat the card"
 	u.second = func() -> void:
 		item.card = not item.card
@@ -893,6 +911,7 @@ func _shelf_units() -> void:
 		Hardware.tube(kit, "dull", [_p(o[0] + 100, o[1] + 26, o[2] + 182), _p(o[0] + 100, o[1] + 26, o[2] + 194)], [0.005, 0.005], 10), [o[0], o[1], o[2], 147, 147, 194], "Cabinet power supply")
 	var tp := _use(_in, o[0] + 26, o[1] + 12, o[2] + 190, 92, 30, 10, "24 V test point")
 	tp.info.probe = func() -> String: return "24v"
+	uses.tp24 = tp
 	var d: Array = _l.det
 	var kit := {}
 	var slots := 8 if kind != "rack_332" else 9
@@ -940,6 +959,7 @@ func _power() -> void:
 			GameState.deed.emit("breaker", site, [k, site.cab.breaker[k]])
 			play("clunk"), "Throw the breaker")
 		u.info.probe = func() -> String: return "main" if k == "main" else "filtered"
+		uses["breaker:" + k] = u
 	if not side:
 		return
 	var lug := _use(_in, o[0] + 20, o[1] + 270, o[2] + 26, 50, 18, 16, "Line in from the meter")
@@ -967,6 +987,9 @@ func _door_inside() -> void:
 	_db(kit, "filter", w * 0.5 - 200, 239, -40, 400, 290, 38)
 	_db(kit, "white", _l.pouch[0], _l.pouch[1], -10, 200 if w < 1000 else 260, 216, 6)
 	_mesh(_door, kit)
+	var loom := MeshInstance3D.new()
+	loom.mesh = Wiring.door(self)
+	_door.add_child(loom)
 	var c := Color(0.07, 0.07, 0.07)
 	var y := 1012.0
 	var stops := ["AUTO", "STOP", "RUN"]
@@ -985,7 +1008,7 @@ func _door_inside() -> void:
 		n.rotation.y = PI
 		_door.add_child(n)
 		_toggle(n, Vector3.ZERO, getter, true)
-		_door_use(sx + 6, y - 18, -90, 100, 36, 22, func() -> String: return "%s switch: %s" % [str(s[0]).capitalize(), s[1] if getter.call() else s[2]], func() -> void:
+		uses["sw:" + s[0]] = _door_use(sx + 6, y - 18, -90, 100, 36, 22, func() -> String: return "%s switch: %s" % [str(s[0]).capitalize(), s[1] if getter.call() else s[2]], func() -> void:
 			act.call()
 			_click()
 			GameState.deed.emit("switch", site, [s[0], getter.call()]), "Throw the switch")
@@ -993,7 +1016,7 @@ func _door_inside() -> void:
 	_door_text("SIGNAL PLAN", _l.pouch[0] + 110, _l.pouch[1] + 180, -11, 12, c, true)
 	_door_text("+ TIMING SHEET", _l.pouch[0] + 110, _l.pouch[1] + 158, -11, 9, c, true)
 	_door_text("+ LOG BOOK", _l.pouch[0] + 110, _l.pouch[1] + 140, -11, 9, c, true)
-	_door_use(_l.pouch[0], _l.pouch[1], -62, 220, 216, 50, "Papers: signal plan, timing sheet, log book", func() -> void: GameState.paper.emit(site), "Read")
+	uses.papers = _door_use(_l.pouch[0], _l.pouch[1], -62, 220, 216, 50, "Papers: signal plan, timing sheet, log book", func() -> void: GameState.paper.emit(site), "Read")
 	for i in range(before, _door.get_child_count()):
 		_door.get_child(i).set_meta("inside", true)
 	for i in range(toggles_before, _toggles.size()):

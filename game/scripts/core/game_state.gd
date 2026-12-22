@@ -34,6 +34,8 @@ var crashes := 2              # how often traffic crashes: off, rare, normal, of
 ## Help: 0 none, 1 names on parts, 2 names, hints and worked-out values.
 var help := 2
 var map_id := "merrimack"
+var walk := false             # the walk-through is on for every call
+var learned: Array = []       # lessons finished
 
 var automated := false        # a test or screenshot run: no saves, no mouse capture
 var args := {}
@@ -41,7 +43,7 @@ var player: Player
 var truck: Truck
 var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 
-const KEPT := ["quality", "view_chunks", "overlay", "fullscreen", "vsync", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "traffic_density", "crashes", "help", "map_id"]
+const KEPT := ["quality", "view_chunks", "overlay", "fullscreen", "vsync", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:

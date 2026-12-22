@@ -9,6 +9,7 @@ var site: SignalSite
 var poles: Array[Node3D] = []
 var head_at: Array[Vector3] = []        # the middle of each head, for reaching it
 var button_at: Array[Vector3] = []
+var uses := {}                          # the things to point at, by name, for the walk-through
 var _mat := ShaderMaterial.new()
 var _lit := PackedFloat32Array()
 var _digits := PackedFloat32Array()
@@ -390,6 +391,7 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 	var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.36 if q.type != "doghouse" else 0.72, tall * 2.0, 0.17), name_)
 	u.basis = frame.basis
 	u.reach = 22.0
+	uses["head:%d" % hi] = u
 	u.hint = func() -> String:
 		if not GameState.player.perch.is_empty():
 			return ""
@@ -411,6 +413,8 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 			GameState.deed.emit("aimed", site, hi)
 			GameState.toast.emit("Head aimed down the approach and tightened.", "good")
 			GameState.remake.emit(site)
+		# The whole face is the head until it is straight. Its lenses would be in the way.
+		return
 	var spots := Hardware.layout(q.type)
 	for s in spots.size():
 		var i: int = site.head_lamps[hi][s]
@@ -419,6 +423,25 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 		m.reach = 2.2
 		m.fallback = u
 		_module(m, i)
+
+
+## Where something is, for the walk-through: a name from `uses`, "pole:<n>", or "near" for the nearest head.
+func point(id: String) -> Variant:
+	if id.begins_with("pole:"):
+		return poles[int(id)].global_position + Vector3(0, 1.0, 0)
+	if id == "near":
+		var from := GameState.player.global_position
+		var best := head_at[0]
+		for h in head_at:
+			if h.distance_to(from) < best.distance_to(from):
+				best = h
+		return best
+	var u: Variant = uses.get(id)
+	if u != null and is_instance_valid(u) and id.begins_with("head:"):
+		# The rim above the lenses: the lenses themselves are things of their own.
+		var s: Vector3 = ((u as Usable).get_child(0) as CollisionShape3D).shape.size
+		return (u as Usable).to_global(Vector3(0, s.y / 2.0 - 0.06, 0))
+	return (u as Usable).global_position if u != null and is_instance_valid(u) and (u as Usable).is_inside_tree() else null
 
 
 func _bound(q: Dictionary) -> String:
@@ -434,17 +457,20 @@ func _module(m: Usable, i: int) -> void:
 	var name_: String = Kit.PARTS[type][0]
 	m.part = type
 	m.hold = 1.2
+	uses["mod:%d" % i] = m
+	if site.lamps[i].head < 0:
+		uses["mod:%d" % (i + 1)] = m
 	m.label = func() -> String: return name_ + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, ""))
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
-			return "Fit the %s" % name_.to_lower() if Kit.has(type) else "Needs a %s from the truck" % name_.to_lower()
+			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs a %s from the truck" % Kit.low(type)
 		return "Take the module out"
 	m.second = func() -> void:
 		var l := site.lamps[i]
 		if l.bad == "out":
 			var got := Kit.draw(type)
 			if got.is_empty():
-				GameState.toast.emit("You need a %s." % name_.to_lower(), "warn")
+				GameState.toast.emit("You need a %s." % Kit.low(type), "warn")
 				return
 			l.bad = str(got.bad.get("lamp", ""))
 			GameState.deed.emit("fitted", site, [type, name_, got])
@@ -472,7 +498,9 @@ func _ped_use(root: Node3D, pj: int, frame: Transform3D) -> void:
 func _button_use(root: Node3D, pj: int, b: Transform3D) -> void:
 	var u := Usable.make(root, b * Vector3(0, 0, -0.03), Vector3(0.15, 0.26, 0.10), "Pedestrian push button", func() -> void:
 		site.press_button(pj)
+		GameState.deed.emit("pressed", site, pj)
 		_noise("click", button_at[pj]), "Press")
+	uses["button:%d" % pj] = u
 	u.basis = b.basis
 	u.reach = 1.9
 	u.hold = 1.5
@@ -493,6 +521,7 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 	if site.d.poles[pi].kind != "mast":
 		return
 	var u := Usable.make(root, Vector3(0, 0.62, -r - 0.02), Vector3(0.20, 0.26, 0.09), "Handhole")
+	uses["handhole:%d" % pi] = u
 	u.reach = 1.9
 	u.hint = "Look inside"
 	u.act = func() -> void:
@@ -525,6 +554,7 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 
 func _fallen_use(root: Node3D, pi: int) -> void:
 	var u := Usable.make(root, Vector3(0, 2.2, 0), Vector3(0.7, 4.4, 0.7), "Knocked-down pole")
+	uses["fallen:%d" % pi] = u
 	u.reach = 3.2
 	u.hold = 4.0
 	u.hint = "Its wires may be live"
@@ -550,6 +580,7 @@ func _stump(root: Node3D, pi: int) -> void:
 	mi.mesh = Hardware.commit(kit)
 	root.add_child(mi)
 	var u := Usable.make(root, Vector3(0, 0.4, 0), Vector3(0.95, 0.9, 0.95), "Pole foundation, bolts good")
+	uses["stump:%d" % pi] = u
 	u.reach = 3.2
 	u.hold = 5.0
 	u.second_hint = func() -> String: return "Set the new pole with the boom" if GameState.truck.can_reach(root.global_position) else "Bring the truck closer"

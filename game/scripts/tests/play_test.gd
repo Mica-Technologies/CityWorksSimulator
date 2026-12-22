@@ -26,6 +26,17 @@ func _go() -> void:
 	if part == "title":
 		await game.title()
 		await pic("title")
+		game.windows.show_("lessons")
+		await frames(4)
+		var back := game.windows.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Back")
+		ok(back.size() == 1, "the lessons page opened from the title has a way back")
+		if back.size() == 1:
+			back[0].pressed.emit()
+			await frames(4)
+			ok(game.windows.open_ == "title" and game.windows.visible, "and it goes to the title")
+		game.windows.show_("lessons")
+		await key(KEY_ESCAPE)
+		ok(game.windows.open_ == "title", "Escape does the same")
 	else:
 		await game.begin("practice")
 		await call("_" + part)
@@ -161,11 +172,263 @@ func finish(kind: String) -> void:
 	game.windows.show_("tablet")
 	await pic(kind + "_report")
 	var r := game.jobs.close(kind)
+	r.kind = kind
+	r.lesson = ""
 	game.windows._result(r)
 	await pic(kind + "_result")
 	print(kind, " scored ", r.total, " ", r.notes)
 	ok(r.total >= 95, "%s done well scores %d" % [kind, r.total])
 	game.windows.close()
+
+
+# ---------------------------------------------------------------- the walk-through
+
+func _walk_0() -> void: await _walk(0)
+func _walk_1() -> void: await _walk(1)
+func _walk_2() -> void: await _walk(2)
+func _walk_3() -> void: await _walk(3)
+func _walk_4() -> void: await _walk(4)
+func _walk_5() -> void: await _walk(5)
+
+
+## Does what the walk-through says, and nothing else, for every kind of call and both controllers.
+func _walk(n: int) -> void:
+	var kinds := Jobs.KINDS.keys()
+	for i in kinds.size():
+		if i % 6 != n or (GameState.args.has("only") and GameState.args.only != kinds[i]):
+			continue
+		for want: String in (["nema_p", "rack_332"] if i % 4 == 0 else (["nema_p"] if i % 4 != 2 else ["nema_m"])):
+			if Jobs.suits(kinds[i], game.signals.sites.filter(func(q: SignalSite) -> bool: return q.d.cabinet.kind == want)[0]) or kinds[i] != "contactor":
+				await _follow(kinds[i], want)
+
+
+## The lessons page, and the start of every lesson, with pictures of the steps that matter.
+func _lesson() -> void:
+	await game.title()
+	game.windows.show_("lessons")
+	await pic("lessons")
+	for id: String in Coach.LESSONS:
+		await game.lesson(id)
+		await frames(20)
+		ok(game.coach.lesson == id and not game.coach.step.is_empty() and game.jobs.active.kind == Coach.LESSONS[id][2], "lesson %s starts" % id)
+		if id == "cabinet":
+			await pic("lesson_start")
+			await key(KEY_G)
+			await frames(12)
+			ok(game.coach.step.id == "see", "G goes on to the next step")
+			await key(KEY_H)
+			await frames(12)
+			ok(not game.coach.on and game.coach.step.is_empty() and not game.hud._coach.visible, "H puts the walk-through away")
+			await key(KEY_H)
+			await frames(12)
+			ok(game.coach.on and game.coach.step.id == "see" and game.hud._coach.visible, "H brings it back where it was")
+			for want: String in ["t_ls", "t_term", "mmu", "inside"]:
+				await _until(want)
+				await _see()
+				await pic("lesson_" + want)
+		elif id == "cvm":
+			await _until("means")
+			await pic("lesson_cvm")
+			await _until("load")
+			await _obey(game.coach.step)
+			await frames(40)
+			await pic("lesson_load")
+		elif id == "bucket":
+			await _until("pull")
+			await _see()
+			await pic("lesson_bucket")
+			game.truck.lower()
+
+
+## From the bucket every head on an arm can be pointed at where the ring is, turned either way.
+func _heads() -> void:
+	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits("turned", s))
+	for n in 8:
+		var s: SignalSite = list[n * (list.size() - 1) / 7]
+		await game.arrive(s, false)
+		game.truck.cones = true
+		for hi in s.d.heads.size():
+			if s.d.heads[hi].mount != "arm":
+				continue
+			for turn: float in [-0.75, 0.75]:
+				s.turned.clear()
+				s.turned[hi] = turn
+				GameState.remake.emit(s)
+				await frames(3)
+				var v: SiteView = game.signals.views[s.id]
+				v.uses["head:%d" % hi].act.call()
+				if p.perch.is_empty():
+					game.truck.put(v.head_at[hi] * Vector3(1, 0, 1) + Vector3(0, s.at.y + 0.2, 0), Vector3(0, 0, 1))
+					v.uses["head:%d" % hi].act.call()
+				await get_tree().physics_frame
+				await get_tree().physics_frame
+				var eye := p.global_position + Vector3(0, Player.EYE, 0)
+				p.target = null
+				p.aim(eye, (v.point("head:%d" % hi) - eye).normalized())
+				ok(p.target == v.uses["head:%d" % hi], "head %d (%s) of %s turned %.2f can be pointed at" % [hi, s.d.heads[hi].type, s.d.name, turn])
+				game.truck.lower()
+		s.turned.clear()
+		GameState.remake.emit(s)
+
+
+func _until(id: String) -> void:
+	for i in 80:
+		game.coach.refresh()
+		if game.coach.step.is_empty() or game.coach.step.id == id:
+			break
+		await _obey(game.coach.step)
+		await frames(2)
+	ok(not game.coach.step.is_empty() and game.coach.step.id == id, "reaches step " + id)
+
+
+## Faces what the step is about from where a person would stand.
+func _see() -> void:
+	if p.close_up:
+		p.step_back()
+	if game.coach.step.act[1].begins_with("cab:"):
+		await stand(game.jobs.active.site, 0.9)
+	await frames(40)
+	var d: Vector3 = game.coach.where() - p.cam.global_position
+	p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+	await frames(6)
+
+
+func _follow(kind: String, want: String) -> void:
+	var c := game.coach
+	Kit.reset()
+	game.truck.set_cones(false)
+	c.turn(true)
+	var s := await call_out(kind, want)
+	await frames(3)
+	var was := ""
+	var same := 0
+	var n := 0
+	var path := []
+	while n < 260:
+		n += 1
+		c.refresh()
+		if c.step.is_empty():
+			ok(false, "%s: the walk-through has nothing to say after %s" % [kind, was])
+			break
+		var st := c.step
+		var line: String = str(st.do) + str(st.act)
+		same = same + 1 if line == was else 0
+		if line != was and (path.is_empty() or path[-1] != st.do):
+			path.append(st.do)
+		was = line
+		if same > (60 if st.act[0] == "wait" else 6):
+			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
+			break
+		if st.act[0] == "report":
+			break
+		if st.act.size() > 1:
+			ok(c.where() != null, "%s: no place for %s" % [kind, st.act])
+		if GameState.args.has("pics"):
+			await pic("walk_%s_%02d" % [kind, n])
+		await _obey(st)
+		await frames(2)
+	if GameState.args.has("only"):
+		print("\n".join(path))
+	var done := game.jobs.ready_to_close()
+	ok(done, "%s: the walk-through ends with the job ready: %s" % [kind, game.jobs.checks()])
+	if done:
+		var r := game.jobs.close(kind)
+		ok(r.total >= 95, "%s by the walk-through scores %d %s" % [kind, r.total, r.notes])
+		print("%s (%s): %d steps, %d points" % [kind, want, n, r.total])
+	else:
+		game.jobs.give_up()
+	await frames(3)
+
+
+func _obey(st: Dictionary) -> void:
+	var c := game.coach
+	var verb: String = st.act[0]
+	var id: String = st.act[1] if st.act.size() > 1 else ""
+	if p.close_up and verb != "key" and not (verb == "read" and id == "cab:ctl"):
+		p.step_back()
+	Kit.tool = "meter" if verb == "meter" else "hands"
+	match verb:
+		"read": c.go_on()
+		"key": game.signals.cabs[game.jobs.active.site.id].panel.key(id.get_slice("/", 1))
+		"fetch":
+			if st.act.size() > 2:
+				ok(Kit.load_up(st.act[2]), "takes a %s" % st.act[2])
+			else:
+				Kit.put_back(0)
+		"cones": game.truck.set_cones(not game.truck.cones)
+		"lower": game.truck.lower()
+		"wait": await fast(2)
+		"drive":
+			var j := game.jobs.active
+			var v: SiteView = game.signals.views[j.site.id]
+			var at: Vector3
+			var h := Vector3(0, 0, 1)
+			if j.kind == "pole":
+				at = v.poles[j.info.pole].global_position + Vector3(4.5, 0, 4.5)
+			else:
+				var hi: int = j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[j.site.dead_lamps()[0]].head
+				var q: Array = j.site.d.heads[hi].h
+				h = Vector3(q[0], 0, q[1])
+				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0
+			at.y = j.site.at.y + 0.2
+			game.truck.put(at, h)
+		"use", "look", "hold", "meter":
+			var u := await _aim_at(id)
+			if u == null:
+				return
+			match verb:
+				"hold": u.second.call()
+				"meter": await frames(3)
+				_: p.use()
+			if id in ["cab:door", "cab:police"]:
+				await frames(60)
+
+
+## Stands somewhere a person could, and points at the place the ring is round.
+func _aim_at(id: String) -> Usable:
+	var c := game.coach
+	var s: SignalSite = game.jobs.active.site
+	var in_cab := id.begins_with("cab:")
+	var key := id.trim_prefix("cab:").trim_prefix("view:").get_slice("/", 0)
+	var box: Cabinet3D = game.signals.cabs[s.id]
+	var u: Usable = (box.uses if in_cab else game.signals.views[s.id].uses).get(key)
+	if u == null:
+		ok(false, "nothing called " + id)
+		return null
+	var at: Vector3 = c.where()
+	var stands: Array = []
+	if in_cab:
+		for q: Array in [[0.72, 0.0], [0.72, -0.35], [0.72, 0.35], [1.0, 0.9], [0.95, -0.9], [1.3, -1.4], [1.7, -0.9], [0.9, 1.4], [1.7, 0.9], [-1.9, 0.0], [0.1, 1.2], [0.1, -1.2]]:
+			stands.append(box.global_position - box.global_basis.z * (q[0] + box._l.d / 2000.0) + box.global_basis.x * q[1])
+	elif p.perch.is_empty():
+		for r: float in ([6.0, 9.0, 13.0] if key.begins_with("head") else [1.1, 1.8, 2.6]):
+			for i in 12:
+				stands.append(at + Vector3(cos(i * TAU / 12.0) * r, 0, sin(i * TAU / 12.0) * r))
+	else:
+		stands.append(p.global_position)
+	for q: Vector3 in stands:
+		if p.perch.is_empty():
+			q.y = game.main.world.ground(q, s.at.y, s.at.y + 3.0) + 0.03
+			p.global_position = q
+			p.velocity = Vector3.ZERO
+		for low: bool in [false, true]:
+			p.low = low
+			p._eye = 0.95 if low else Player.EYE
+			p._blend = 1.0
+			var eye := p.global_position + Vector3(0, p._eye, 0)
+			p.target = null
+			p.aim(eye, (at - eye).normalized())
+			if p.target != u:
+				continue
+			await frames(2)
+			var d := at - p.cam.global_position
+			p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+			await frames(2)
+			p._find()
+			if p.target == u:
+				return u
+	print("could not point at %s this time" % id)
+	return null
 
 
 func _board() -> void:
@@ -728,11 +991,13 @@ func _crash(sorts: Array) -> void:
 		cam.look_at_from_position(from, w.to_global(w.worst_at * 0.7))
 		await pic("%s_6" % how)
 		# On to the police.
-		t1 = Time.get_ticks_msec()
 		e.t = maxf(e.t, 22.0)
-		while e.came < 0.0 and Time.get_ticks_msec() - t1 < 20000:
-			game.main.traffic._step()
-			game.main.traffic._step()
+		# Counted in simulated time, so that a busy computer gives the same answer: two minutes at most.
+		for i in 450:
+			if e.came > 0.0:
+				break
+			for k in 4:
+				game.main.traffic._step()
 			await get_tree().process_frame
 		if e.came < 0.0:
 			print("police: ", e.police, " ", [e.police.v, e.police.pos.distance_to(w.global_position), e.police.stopped] if e.police else [])

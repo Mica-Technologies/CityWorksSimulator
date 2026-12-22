@@ -52,10 +52,18 @@ func _unhandled_input(e: InputEvent) -> void:
 				game.player.step_back()
 			else:
 				show_("pause")
+		elif k == KEY_H and not game.jobs.active.is_empty():
+			game.coach.turn(not game.coach.on)
+		elif k == KEY_G and game.coach.on:
+			game.coach.go_on()
 		else:
 			return
 	elif open_ == "title":
 		return
+	elif open_ == "wait" or (open_ == "lessons" and not game.started):
+		if k != KEY_ESCAPE or open_ == "wait":
+			return
+		show_("title")
 	elif k == KEY_ESCAPE or (k == KEY_TAB and open_ == "tablet") or (k == KEY_E and open_ in ["bins", "paper"]):
 		if open_ == "settings":
 			show_(_was)
@@ -84,6 +92,7 @@ func show_(what: String) -> void:
 	if not GameState.automated:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_back.visible = what != "title"
+	get_viewport().gui_release_focus()
 	get_tree().paused = what in ["pause", "settings"] and game.started
 	match what:
 		"tablet": _tablet()
@@ -92,6 +101,7 @@ func show_(what: String) -> void:
 		"pause": _pause()
 		"settings": _settings()
 		"title": _title()
+		"lessons": _lessons()
 
 
 func _clear() -> void:
@@ -198,6 +208,12 @@ func _calls(v: VBoxContainer) -> void:
 			row.add_child(_button("Skip the drive", func() -> void:
 				close()
 				game.arrive(j.site, true)))
+		row.add_child(_button("Stop the walk-through" if game.coach.on else "Walk me through it", func() -> void:
+			game.coach.turn(not game.coach.on)
+			if game.coach.on:
+				close()
+			else:
+				show_("tablet"), not game.coach.on))
 		row.add_child(_button("Give up this call", func() -> void:
 			jobs.give_up()
 			show_("tablet")))
@@ -263,6 +279,10 @@ func _calls(v: VBoxContainer) -> void:
 	b.add_child(foot)
 	if jobs.practice:
 		b.add_child(UI.label("Practice a fault", 20, UI.TEXT, true))
+		b.add_child(_words("Pick one, and press H at any time to be walked through it step by step. The guided lessons start from the beginning.", 16, UI.MUTED))
+		var learn := _button("Guided lessons", func() -> void: show_("lessons"))
+		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		b.add_child(learn)
 		var grid := HFlowContainer.new()
 		for k: String in Jobs.KINDS:
 			grid.add_child(_button(Jobs.CAUSES[k], func() -> void:
@@ -277,11 +297,15 @@ func _far(s: SignalSite) -> float:
 
 
 func _file() -> void:
+	var lesson := game.coach.lesson
+	var kind: String = game.jobs.active.get("kind", "")
 	if _cause == "":
 		GameState.toast.emit("Pick the cause first.", "warn")
 		return
 	var r := game.jobs.close(_cause)
 	_choices = []
+	r.kind = kind
+	r.lesson = lesson
 	_result(r)
 
 
@@ -294,13 +318,51 @@ func _result(r: Dictionary) -> void:
 	v.add_child(UI.label("★".repeat(r.stars) + "☆".repeat(5 - r.stars) + "    %d out of 100" % r.total, 30, UI.AMBER))
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
+	v.add_child(_words("What gave it away: " + Coach.TELLS[r.kind], 17))
 	v.add_child(UI.label("Invoice $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. New kinds of call will come in." % Jobs.LEVELS[r.level], 19, UI.GREEN))
-	v.add_child(_button("Carry on", func() -> void:
+	if r.lesson != "":
+		if r.lesson not in GameState.learned:
+			GameState.learned.append(r.lesson)
+			GameState.save_settings()
+		v.add_child(_button("On to the next lesson", func() -> void: show_("lessons"), true))
+	v.add_child(_button("Carry on" if r.lesson == "" else "Practise on my own", func() -> void:
 		game.jobs.fill(game.player.global_position)
 		_tab = "Calls"
-		show_("tablet"), true))
+		show_("tablet"), r.lesson == ""))
+
+
+## The guided lessons, in order. The first one not done yet is the one to press.
+func _lessons() -> void:
+	var v := _panel("Guided lessons", 820, 760)
+	var back := game.started
+	if not back:
+		var b := v.get_child(0).get_child(1) as Button
+		b.text = "Back"
+		b.pressed.disconnect(close)
+		b.pressed.connect(func() -> void: show_("title"))
+	v.add_child(_words("Each one is a real call with somebody beside you. They say what to do next and why. Do them in any order, or none.", 17, UI.MUTED))
+	var list := _scroll(v)
+	var next := true
+	for id: String in Coach.LESSONS:
+		var l: Array = Coach.LESSONS[id]
+		var done: bool = id in GameState.learned
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 8, 12))
+		var row := HBoxContainer.new()
+		p.add_child(row)
+		var c := VBoxContainer.new()
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(c)
+		c.add_child(UI.label(("✓  " if done else "") + l[0], 20, UI.GREEN if done else UI.TEXT, true))
+		c.add_child(_words(l[1], 16, UI.MUTED))
+		var go := _button("Again" if done else "Start", func() -> void: game.lesson(id), next and not done)
+		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(go)
+		if not done:
+			next = false
+		list.add_child(p)
 
 
 func _map_page(v: VBoxContainer) -> void:
@@ -503,11 +565,16 @@ func _title() -> void:
 			GameState.save_settings()
 			get_tree().reload_current_scene())
 		v.add_child(o)
+	var fresh := GameState.learned.is_empty() and not FileAccess.file_exists(Jobs.FILE)
+	if fresh:
+		v.add_child(_button("New here? Start with the guided lessons", func() -> void: show_("lessons"), true))
 	if FileAccess.file_exists(Jobs.FILE):
 		v.add_child(_button("Continue", func() -> void: game.begin("continue"), true))
 		v.add_child(_button("New career", func() -> void: _confirm_new()))
 	else:
-		v.add_child(_button("Start work", func() -> void: game.begin("new"), true))
+		v.add_child(_button("Start work", func() -> void: game.begin("new"), not fresh))
+	if not fresh:
+		v.add_child(_button("Guided lessons", func() -> void: show_("lessons")))
 	v.add_child(_button("Practice: pick any fault, any signal", func() -> void: game.begin("practice")))
 	v.add_child(_button("Settings", func() -> void:
 		_was = "title"
@@ -531,6 +598,7 @@ func _settings() -> void:
 	(v.get_child(0).get_child(1) as Button).pressed.connect(func() -> void: show_(_was))
 	var b := _scroll(v)
 	_pick(b, "Help", "help", ["None: no names, no hints", "Names and keys", "Names, hints and faults pointed out"])
+	_tick(b, "Walk me through every call (H turns it on and off)", "walk")
 	_pick(b, "Crashes", "crashes", ["None", "Rare", "Now and then", "Often"])
 	_pick(b, "Picture quality", "quality", ["Low", "Medium", "High", "Ultra"])
 	_slide(b, "Distance with full detail", "view_chunks", 2, 5, 1)

@@ -9,6 +9,7 @@ All of these need the map to be built first. `godot` is the console build of God
 | Every kind of fault shows, stays, and is mended by the right repair | `godot --headless --path game --quit-after 3 res://scenes/job_test.tscn -- --test --part=0 --parts=6` (parts 0 to 5) |
 | Played through with a real crosshair and real keys | `godot --path game -- --auto=ls` (also `input_`, `rack`, `led`, `pole`, `reach`, `board`, `drive`, `night`, `title`, and the crashes: `crash_a` at a red light, `crash_r` from behind, `crash_p` into a pole,
 `crash_auto` by chance, `pole_a`, `pole_b` and `pole_c` at 27 signals with `--from=0`, `9` and `18`; `flow_a`, `flow_b` and `flow_c` run fifteen minutes of traffic and fail if it seizes up) |
+| The walk-through leads to a finished job | `--auto=walk_0` to `walk_5`: does only what it says, for every fault, in all three cabinets, and wants 95 marks or more. `--only=<fault>` runs one and prints its steps, `--pics` takes a picture of each. `--auto=lesson` starts every lesson, `--auto=heads` points at every arm head knocked out of line |
 | The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` |
 
 The play-throughs save pictures to `.tmp/a/`. They never touch a saved career.

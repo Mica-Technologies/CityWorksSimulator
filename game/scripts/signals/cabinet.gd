@@ -184,6 +184,14 @@ func read(name: String) -> float:
 	return 0.0
 
 
+## The meter's face for a test point. On a field wire with the power off it reads ohms to ground.
+func reading(name: String) -> String:
+	if name.begins_with("field:") and filtered_v() < 80.0:
+		var b := name.split(":")
+		return "0 V  %s" % ("0.4 \u03a9" if grounded.has(int(b[1]) * 3 + int(b[2])) else "OL")
+	return ("%.1f V DC" if name in ["24v", "cvm"] or name.begins_with("in:") else "%.0f V AC") % read(name)
+
+
 # ---------------------------------------------------------------- one tenth of a second
 
 func tick() -> void:

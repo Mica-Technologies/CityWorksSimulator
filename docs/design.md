@@ -29,9 +29,18 @@ driver not react. At the moment of contact each becomes a `Wreck`, a rigid body,
 pushed into a third takes it along, and a pole falls because it was hit. The chance goes up sixfold where a signal
 is not in normal operation and threefold where its clearances are too short.
 
+**Walk-through.** `coach.gd` holds, for each fault, the steps of the diagnosis in order. Each step tests the real
+state of the signal and what the player has done, and the first one not done is shown. So it can be switched on in
+the middle of a call, and it follows a player who goes their own way. It says what a reading means before it says
+what to do about it. The lessons are practice calls with it switched on.
+
+**Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
+bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
+
 **World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.
 
 **Adding a job.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
-`mended`. In `job_test.gd`: how it shows and how it is mended.
+`mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
+function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.

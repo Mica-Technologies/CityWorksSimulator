@@ -26,6 +26,15 @@ var _checks: Array[Label] = []
 var _keys: Label
 var _speed: Label
 var _toasts := VBoxContainer.new()
+var _coach := PanelContainer.new()
+var _coach_top: Label
+var _coach_do: Label
+var _coach_why: Label
+var _coach_how: Label
+var _coach_known: Label
+var _coach_foot: Label
+var _mark := Control.new()
+var _mark_at := Vector3.INF
 var _t := 0.0
 
 
@@ -107,6 +116,7 @@ func _ready() -> void:
 	_job_time = UI.label("", 15, UI.MUTED)
 	for l: Label in [_job_title, _job_place, _job_way, _job_time]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 302
 		_job_box.add_child(l)
 	for i in 4:
 		var l := UI.label("", 15, UI.MUTED)
@@ -132,6 +142,83 @@ func _ready() -> void:
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_toasts)
 	GameState.toast.connect(toast)
+	_coach_card()
+
+
+## The walk-through: a card at the top right, and a ring round the thing it talks about.
+func _coach_card() -> void:
+	_coach.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.93), 8, 16, UI.ACCENT.darkened(0.3), 1))
+	_coach.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_coach.custom_minimum_size.x = 400
+	_coach.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_coach.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_coach.offset_right = -24
+	_coach.offset_top = 20
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 7)
+	_coach.add_child(v)
+	_coach_top = UI.label("", 14, UI.ACCENT, true)
+	_coach_do = UI.label("", 21, UI.TEXT, true)
+	_coach_why = UI.label("", 17, UI.TEXT)
+	_coach_how = UI.label("", 17, UI.AMBER)
+	_coach_known = UI.label("", 15, UI.GREEN)
+	_coach_foot = UI.label("H  hide the walk-through", 14, UI.MUTED)
+	for l: Label in [_coach_top, _coach_do, _coach_why, _coach_how, _coach_known, _coach_foot]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 368
+		v.add_child(l)
+	_root.add_child(_coach)
+	_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mark.draw.connect(_draw_mark)
+	_root.add_child(_mark)
+	_root.move_child(_mark, 0)
+
+
+func _show_coach() -> void:
+	var c := game.coach
+	var s := c.step
+	_coach.visible = not s.is_empty()
+	_mark.visible = _coach.visible
+	if s.is_empty():
+		return
+	_coach_top.text = "LESSON: " + str(Coach.LESSONS[c.lesson][0]).to_upper() if c.lesson != "" else "WALK-THROUGH"
+	_coach_do.text = s.do
+	_coach_why.text = s.why
+	_coach_why.visible = s.why != ""
+	_coach_how.text = c.how()
+	_coach_how.visible = _coach_how.text != ""
+	_coach_known.text = "\n".join(c.known.slice(-4).map(func(t: String) -> String: return "✓  " + t))
+	_coach_known.visible = not c.known.is_empty()
+	_coach.reset_size()
+
+
+func _draw_mark() -> void:
+	if _mark_at == Vector3.INF:
+		return
+	var cam := game.player.cam
+	var room := _root.size
+	var far := cam.global_position.distance_to(_mark_at)
+	var p := cam.unproject_position(_mark_at) * room / Vector2(get_viewport().get_visible_rect().size)
+	var behind := cam.is_position_behind(_mark_at)
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0)
+	var edge := Rect2(Vector2(40, 40), room - Vector2(80, 80))
+	if not behind and edge.has_point(p):
+		var r := lerpf(17.0, 22.0, beat) if game.player.close_up else lerpf(20.0, 27.0, beat)
+		_mark.draw_arc(p, r, 0, TAU, 40, Color(0, 0, 0, 0.55), 6.0, true)
+		_mark.draw_arc(p, r, 0, TAU, 40, UI.ACCENT, 3.0, true)
+		if far > 7.0:
+			var t := Hud.distance(far) if far > 15.0 else "%d ft" % roundi(far * 3.281)
+			_mark.draw_string_outline(UI.display_font(), p + Vector2(32, 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 5, Color(0, 0, 0, 0.75))
+			_mark.draw_string(UI.display_font(), p + Vector2(32, 6), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UI.TEXT)
+		return
+	# Out of sight: an arrow at the edge, on the side to turn to.
+	var l := cam.global_transform.affine_inverse() * _mark_at
+	var d := Vector2(l.x, -l.y * 0.4 if not behind else 0.0)
+	d = Vector2(1, 0) if d.length() < 0.01 else d.normalized()
+	var q := room / 2.0 + d * Vector2(room.x * 0.36, room.y * 0.36)
+	var n := Vector2(-d.y, d.x)
+	_mark.draw_colored_polygon(PackedVector2Array([q + d * (22.0 + beat * 6.0), q + n * 14.0, q - n * 14.0]), UI.ACCENT)
 
 
 func _line(size: int, color: Color, heading := false) -> Label:
@@ -210,10 +297,14 @@ func _process(delta: float) -> void:
 	_speed.visible = pl.truck != null
 	if pl.truck:
 		_speed.text = "%d mph" % roundi(absf(pl.truck.speed) * 2.237)
+	var w: Variant = game.coach.where()
+	_mark_at = w if w != null else Vector3.INF
+	_mark.queue_redraw()
 	_t -= delta
 	if _t <= 0.0:
 		_t = 0.2
 		_slow()
+		_show_coach()
 
 
 func _slow() -> void:
@@ -249,6 +340,8 @@ func _slow() -> void:
 			s = "C  come down    1 2 3  tools    Wheel  choose a part"
 		else:
 			s = "Tab  tablet    Q  next key    L  light    Ctrl  crouch    Right mouse  look closely"
+		if not j.is_empty() and not game.coach.on:
+			s = "H  walk me through it    " + s
 	_keys.text = s
 	_job.reset_size()
 

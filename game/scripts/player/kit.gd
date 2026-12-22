@@ -33,6 +33,11 @@ static func reset() -> void:
 	spent = 0.0
 
 
+## A part's name inside a sentence.
+static func low(type: String) -> String:
+	return str(PARTS[type][0]).to_lower().replace("led ", "LED ")
+
+
 static func title(item: Dictionary) -> String:
 	return PARTS[item.type][0] + ("" if item.new else " (taken out)")
 

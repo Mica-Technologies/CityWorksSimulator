@@ -1,0 +1,739 @@
+class_name Coach
+extends Node
+## The walk-through: an experienced hand at your shoulder. For the call in hand it works out the one
+## next thing to do and why, from the state of the signal and what has been done so far, in the order a
+## good technician would go. It can be turned on and off at any time. The lessons are practice calls
+## with it switched on.
+##
+## A step is {id, done, do, why, act, know}. `act` is [verb, place, more]: what the hands do, and where.
+## `know` is what is learned by it. Places are "cab:<part>", "view:<thing>" and "truck:<thing>".
+
+## id: [title, what it teaches, kind of call]
+const LESSONS := {
+	"cabinet": ["The cabinet", "What everything in it is for. A signal left in flash after a crash.", "police_flash"],
+	"red_fail": ["All flash: a channel with no light", "Reading the monitor, and changing a load switch.", "ls_open"],
+	"cvm": ["All flash: the controller is down", "Power, or the controller? Change it and load its program.", "controller_dead"],
+	"volts": ["All flash: 24 volts", "Following the power with a meter.", "supply"],
+	"wires": ["All flash: load switch or field wire", "They look the same from the monitor. How to tell them apart.", "splice"],
+	"dark": ["Dark: a breaker that trips", "Finding a wire on ground.", "ground"],
+	"bucket": ["A light out", "Truck, cones and bucket.", "led"],
+	"timing": ["Yellow too short", "Checking the timing and changing it at the panel.", "yellow"],
+	"detection": ["Never get a green", "Loops and detector cards.", "det_card"],
+	"pole": ["Pole down", "Making it safe, clearing it and setting a new one.", "pole"],
+}
+
+## What gave each fault away, in a sentence or two.
+const TELLS := {
+	"stop_time": "The monitor was content and the signal was not in flash, but the controller's status page said STOP TIME: its timers were being held. The switch on the door does that.",
+	"police_flash": "The monitor said LOCAL FLASH. That means no fault at all: a switch was asking for flash. The one on the door was normal, which left the police panel.",
+	"police_off": "The monitor and the controller were both running, so there was power. Only the lamps had none, and the police SIGNALS switch is what cuts the lamps alone.",
+	"controller_off": "CVM FAULT means the controller is not reporting healthy. Its screen was dark with 120 volts in the cabinet, and its switch was off.",
+	"controller_dead": "CVM FAULT means the controller is not reporting healthy. The cabinet had 120 volts and the controller's switch was on, so the controller itself was dead.",
+	"card": "The monitor said so in words: PROGRAM CARD. Without the card it does not know which greens may be on together, so it will not let the signal run.",
+	"ls_open": "RED FAIL named a channel with no light on it. The controller had asked for a colour and nothing reached the terminals. The load switch is the part between the two.",
+	"ls_short": "The monitor saw a green nobody had asked for. With the field wires lifted it still tripped, so the voltage came from inside the cabinet: the load switch.",
+	"supply": "24V in the monitor's message is the cabinet power supply. 120 volts went in and nothing came out.",
+	"monitor": "A dead monitor puts the signal in flash and stores nothing. Its screen was blank while the controller beside it was running, so it had power and did not use it.",
+	"contactor": "RED FAIL on every channel at once. Load switches do not all fail together, so it was the one thing that feeds them all: the signal bus contactor.",
+	"splice": "The monitor saw two colours joined. With that channel's field wires lifted the signal ran, so the trouble was out in the street: a wet splice in the handhole.",
+	"ground": "The breaker held in flash and tripped as soon as the load switches took over. With it open, the meter found one field wire at almost no ohms to ground.",
+	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
+	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
+	"button_dead": "Pressing the button never put a call on the controller's PED CALL row.",
+	"button_stuck": "The PED CALL row had a call on it all the time, with nobody at the button.",
+	"clock": "The plan for each time of day was right. The controller's clock was wrong, so it ran them at the wrong hours.",
+	"yellow": "The controller's own database check showed yellow and red under what the speed and the width of the crossing need.",
+	"ped": "The database check showed less clearance than the crossing's length divided by 3.5 feet a second.",
+	"split": "The arrow always ended by MAX, at a maximum far below the timing sheet in the door.",
+	"det_card": "Cars stood on the loop and the card's light never came on.",
+	"loop": "One detector light never went out with the lane empty, while the other light on the same card worked. That is a broken loop. The controller now ignores it and serves the phase every cycle until the road can be cut.",
+	"pole": "The pole was on the ground, with its wires perhaps still live. The breaker comes first, then the saw.",
+}
+
+var game: Game
+var on := false
+var lesson := ""
+var step := {}                      # the step to do now; empty when there is nothing to say
+var known: Array[String] = []       # what has been worked out so far
+var _seen := {}
+var _job := {}
+var _n := 0                         # deeds looked at
+var _t := 0.0
+var _fault := ""
+var _fault_ch: Array = []
+var _was_on := false                # the signal breaker has been seen on
+var _held := -1.0                   # since when it has run with field wires lifted
+var _sheet: Dictionary = {}         # the approved timing
+var _plan: Array = []
+
+
+func _ready() -> void:
+	GameState.paper.connect(func(_s: SignalSite) -> void: _seen.paper = true)
+	on = GameState.walk
+
+
+func turn(yes: bool) -> void:
+	on = yes
+	if lesson == "":
+		GameState.walk = yes
+		GameState.save_settings()
+	refresh()
+	game.hud._t = 0.0
+
+
+## Marks a step that only had to be read.
+func go_on() -> void:
+	if on and not step.is_empty() and step.act[0] == "read":
+		_seen[step.id] = true
+		refresh()
+		game.hud._t = 0.0
+
+
+func _process(delta: float) -> void:
+	var j := game.jobs.active
+	if not is_same(j, _job):
+		_job = j
+		_seen = {}
+		_n = 0
+		_fault = ""
+		_fault_ch = []
+		_was_on = false
+		_held = -1.0
+		_sheet = {}
+		known = []
+		step = {}
+		if j.is_empty():
+			lesson = ""
+			on = GameState.walk
+	if j.is_empty() or not game.started:
+		return
+	_watch()
+	_t -= delta
+	if _t <= 0.0:
+		_t = 0.15
+		refresh()
+
+
+## Notes what the player has seen and done, whether or not the walk-through is on.
+func _watch() -> void:
+	var s: SignalSite = _job.site
+	var c := s.cab
+	var pl := game.player
+	for i in range(_n, _job.deeds.size()):
+		var d: Array = _job.deeds[i]
+		match d[0]:
+			"looked": _seen["look:" + str(d[1]).trim_suffix("_rack")] = true
+			"monitor_help": _seen["look:monitor"] = true
+			"found", "pressed": _seen[d[0]] = true
+			"reset":
+				if not c.lifted.is_empty():
+					_seen.tried = true
+					_held = -1.0
+			"breaker":
+				if d[1][0] == "signal" and not d[1][1]:
+					_was_on = false
+	_n = _job.deeds.size()
+	if c.fault != "":
+		_fault = c.fault
+		_fault_ch = c.fault_ch.duplicate()
+	if c.breaker.signal:
+		_was_on = true
+	elif _was_on:
+		_was_on = false
+		_seen.tripped = true
+	if _seen.has("tried"):
+		if c.m_state == Cabinet.M_FAULT:
+			_seen.still = true
+		if not c.healthy() or c.lifted.is_empty():
+			_held = -1.0
+		elif _held < 0.0:
+			_held = c.t
+		elif c.t - _held > 8.0:
+			_seen.held = true
+	if pl.reading != "" and pl.target and pl.target.info.has("probe"):
+		var p: String = pl.target.info.probe.call()
+		_seen["v:" + p] = true
+		if p.begins_with("field:") and c.filtered_v() < 80.0:
+			_seen["ohm:" + p] = true
+	var cab := _cab()
+	if cab and _near_ctl():
+		_seen["page:" + cab.panel.path] = true
+
+
+func _cab() -> Cabinet3D:
+	return game.signals.cabs.get(_job.site.id)
+
+
+func _view() -> SiteView:
+	return game.signals.views.get(_job.site.id)
+
+
+func _near_ctl() -> bool:
+	var u := game.player.close_up
+	return u != null and is_instance_valid(u) and u.part.begins_with("controller")
+
+
+func refresh() -> void:
+	step = {}
+	known = []
+	if not on or _job.is_empty() or game.jobs.active.is_empty():
+		return
+	_plan = []
+	_make()
+	for q: Dictionary in _plan:
+		if not q.done:
+			step = q
+			return
+		if q.know != "":
+			known.append(q.know)
+
+
+## Where the step's place is in the world, or null.
+func where() -> Variant:
+	return place(step.act[1]) if not step.is_empty() and step.act.size() > 1 else null
+
+
+func place(id: String) -> Variant:
+	var kind := id.get_slice(":", 0)
+	var rest := id.trim_prefix(kind + ":")
+	if kind == "cab":
+		return _cab().point(rest) if _cab() else null
+	if kind == "view":
+		return _view().point(rest) if _view() else null
+	if rest == "bins":
+		var tr := game.truck
+		var near: Variant = null
+		for x: float in [-1.12, 1.12]:
+			var at := tr.global_transform * Vector3(x, 1.25, 1.2)
+			if near == null or at.distance_to(game.player.global_position) < (near as Vector3).distance_to(game.player.global_position):
+				near = at
+		return near
+	return game.truck.global_transform * Vector3(0, 1.2, 3.75)
+
+
+## The line that says which key does it.
+func how() -> String:
+	if step.is_empty():
+		return ""
+	var pl := game.player
+	var verb: String = step.act[0]
+	var id: String = step.act[1] if step.act.size() > 1 else ""
+	if verb == "read":
+		return "G  go on"
+	if pl.close_up and is_instance_valid(pl.close_up):
+		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor"
+		if not mine and verb != "wait":
+			return "Right click to step back first"
+	if not pl.perch.is_empty() and verb in ["fetch", "cones", "drive"]:
+		return "C to come down first"
+	match verb:
+		"use": return "Point at it, E" if pl.close_up == null else "Click it"
+		"look": return "Point at it, E to look closely"
+		"hold": return "Point at it, hold F"
+		"meter": return "3 for the meter, then point at it"
+		"key": return "Click the key, or use the keyboard"
+		"fetch", "drive", "cones": return "" if pl.truck else "Point at it, E"
+		"lower": return "C"
+		"report": return "Tab"
+	return ""
+
+
+# ---------------------------------------------------------------- building the list
+
+func _add(id: String, done: bool, act: Array, do: String, why := "", know := "") -> void:
+	_plan.append({"id": id, "done": done, "act": act, "do": do, "why": why, "know": know})
+
+
+## Something to read and think about.
+func _read(id: String, at: String, do: String, why: String, know := "") -> void:
+	_add(id, _seen.has(id), ["read", at] if at != "" else ["read"], do, why, know)
+
+
+func _make() -> void:
+	var s: SignalSite = _job.site
+	var pl := game.player
+	var far := Vector2(s.at.x - pl.global_position.x, s.at.z - pl.global_position.z).length()
+	if far > 90.0 or _cab() == null:
+		_add("go", false, ["go"], "Go to %s." % s.d.name, "The box at the top left says how far and which way. The tablet (Tab) can skip the drive.")
+		return
+	if game.jobs.mended(_job) and s.dead_lamps().is_empty() and s.fallen.is_empty() and Jobs._parts_in(s.cab):
+		_finish(s, s.cab)
+		return
+	if lesson == "cabinet":
+		_read("walk", "", "Walk with W A S D, look with the mouse, Shift to run.", "The orange ring shows where to go or what to touch. H hides and shows this help. The checklist on the left is what every call needs before it can be closed.")
+	call("_" + _job.kind, s, s.cab)
+	_put_back(s.cab)
+
+
+func _street(ph: int) -> String:
+	for a: Dictionary in _job.site.approaches:
+		if int(a.phase) == ph:
+			return "%s %s" % [a.street, a.bound]
+	return "phase %d" % ph
+
+
+func _open() -> void:
+	var cab := _cab()
+	_add("open", cab.open, ["use", "cab:door"], "Open the cabinet.", "It takes the %s. If another key is in your hand, Q changes it." % Kit.KEYS[cab._l.key].to_lower())
+	if lesson == "cabinet" and _job.kind == "police_flash":
+		_tour()
+
+
+func _tour() -> void:
+	_read("t_ctl", "cab:ctl", "This is the controller.", "The brain. It counts out green, yellow and red, listens for cars and buttons, and asks for lights. It never touches the 120 volts that feed the lamps.")
+	_read("t_ls", "cab:ls2", "These are the load switches.", "The muscle. Each one is a channel: it takes the controller's small signal and switches 120 volts to the red, yellow and green of one movement. When one fails, one movement goes wrong.")
+	_read("t_mmu", "cab:mmu", "This is the malfunction monitor.", "The watchdog. It reads the voltage on every lamp circuit. Two greens that cross, or a movement with no light at all, and it takes control away from the controller and puts the signal in flash. It remembers why. Always read it first.")
+	_read("t_fl", "cab:fl0", "This is the flasher. The clear boxes below are the flash transfer relays.", "In flash the relays drop out and connect the lamps to the flasher instead of the load switches. So flash still works with the controller dead.")
+	_read("t_sup", "cab:supply", "This is the cabinet power supply.", "It makes the 24 volts that the controller, the load switches and the detectors talk with. No 24 volts, no signal: only flash.")
+	_read("t_brk", "cab:breaker:signal", "These are the breakers.", "MAIN feeds everything. SIGNAL feeds the lamps, the controller and the monitor. Power runs from here through the contactor to the load switches, and from them to the street.")
+	_read("t_term", "cab:terms", "These are the field terminals.", "Every wire to the street lands here, three to a channel. It is the border: if the voltage is right here and the light is wrong, the trouble is outside.")
+	_read("t_det", "cab:det1", "These are the detector cards.", "Each looks after two loops of wire in the road. A light comes on when a car is over the loop.")
+	_read("t_door", "cab:sw:SIGNALS", "And the switches on the door.", "CONTROLLER turns it on and off. STOP TIME freezes it. SIGNALS puts it in flash by hand. The papers below are the signal plan, the approved timing and the log book.")
+
+
+func _look_mmu(do := "Read the monitor before you touch anything.", why := "It stored what tripped it. RESET would wipe that away, and the reason with it.") -> void:
+	_add("mmu", _seen.has("look:monitor"), ["look", "cab:mmu"], do, why)
+
+
+func _power(know := "120 volts at the SIGNAL breaker, so the cabinet has power.") -> void:
+	_add("power", _seen.has("v:filtered"), ["meter", "cab:breaker:signal"], "Meter the SIGNAL breaker.", "Before you blame a part, make sure it is being fed. About 120 volts means the power reaches this far.", know)
+
+
+func _item(id: String) -> Dictionary:
+	var c: Cabinet = _job.site.cab
+	if id.begins_with("ls"): return c.ls[int(id)]
+	if id.begins_with("ftr"): return c.ftr[int(id)]
+	if id.begins_with("det"): return c.cards[int(id)]
+	return {"fl0": c.flasher, "supply": c.supply, "ctl": c.unit, "mmu": c.mmu, "contactor": c.contactor, "surge": c.surge}[id]
+
+
+func _fetch(type: String, done: bool, many := "") -> void:
+	var have := Kit.carried.any(func(k: Dictionary) -> bool: return k.type == type and k.new)
+	var name_: String = Kit.low(type)
+	if not have and not done and Kit.carried.size() >= Kit.CARRY - 1:
+		_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "Your hands are full, and you need room for a %s and the old one." % name_)
+	_add("fetch", have or done, ["fetch", "truck:bins", type], "Get a new %s from the parts bins on the truck." % name_, many)
+
+
+func _change(id: String, type: String, why: String) -> void:
+	var item := _item(id)
+	var good: bool = item.in and item.bad.is_empty()
+	var name_: String = Kit.low(type)
+	_fetch(type, good, why)
+	_add("pull", not item.in or good, ["hold", "cab:" + id], "Pull the old %s out." % name_, "The signal is in flash, so nothing on the street changes.")
+	_add("fit", good, ["hold", "cab:" + id], "Fit the new one in the empty socket.")
+
+
+## Anything else that was pulled and left out.
+func _put_back(c: Cabinet) -> void:
+	for i in range(1, 17):
+		if c.used[i] and not c.ls[i].in:
+			_missing("ls%d" % i, "load_switch")
+	for i in range(1, 7):
+		if not c.ftr[i].in:
+			_missing("ftr%d" % i, "relay")
+	for i in range(1, 9):
+		if not c.cards[i].in:
+			_missing("det%d" % i, "detector_card")
+	for q: Array in [["fl0", "flasher"], ["supply", "supply"], ["ctl", "controller_rack" if c.unit_kind == "rack" else "controller"], ["mmu", "monitor"], ["contactor", "contactor"], ["surge", "surge"]]:
+		if not _item(q[0]).in:
+			_missing(q[0], q[1])
+	if not c.mmu.card:
+		_add("card_in", false, ["hold", "cab:card"], "Seat the monitor's program card again.")
+
+
+func _missing(id: String, type: String) -> void:
+	var name_: String = Kit.low(type)
+	if not Kit.has(type):
+		_add("fetch", false, ["fetch", "truck:bins", type], "Get a %s from the truck." % name_, "One of them was pulled and its socket is still empty.")
+	_add("back", false, ["hold", "cab:" + id], "Put the %s back in its socket." % name_)
+
+
+# ---------------------------------------------------------------- the controller's keys
+
+## Looks at the controller from close up, then the way to a page, key by key.
+func _page(id: String, name_: String, do: String, why: String, know := "") -> void:
+	var p := _cab().panel
+	var page: String = p.places()[name_]
+	var done := _seen.has("page:" + page)
+	var act := _key(page, "", "")
+	_add(id, done, act, do, _booting(act, why), know)
+
+
+## The next key toward a page, a field on it and a value in it.
+func _key(page: String, field: String, want: String) -> Array:
+	var cab := _cab()
+	var p := cab.panel
+	if not _near_ctl():
+		return ["look", "cab:ctl"]
+	if _job.site.ctl.state == Controller.BOOT:
+		return ["wait", "cab:ctl"]
+	var k := ""
+	if p.path != page:
+		k = page[p.path.length()] if p.path.length() < 2 and page.begins_with(p.path) else "MAIN"
+	elif field != "":
+		var at := -1
+		for i in p._f.size():
+			if p._f[i].name == field:
+				at = i
+		if at < 0:
+			k = "PAGE"
+		else:
+			var f := p._f[clampi(p.cursor, 0, p._f.size() - 1)]
+			var g := p._f[at]
+			if f.r != g.r:
+				k = "DOWN" if g.r > f.r else "UP"
+			elif p.cursor != at:
+				k = "RIGHT" if at > p.cursor else "LEFT"
+			elif g.kind in ["act", "flag"] or p.typed == want:
+				k = "ENTER"
+			elif want.begins_with(p.typed):
+				k = want[p.typed.length()]
+			else:
+				k = "CLEAR"
+	return ["key", "cab:ctl/" + k] if k != "" else ["read", "cab:ctl"]
+
+
+func _enter(id: String, page: String, field: String, want: String, done: bool, do: String, why: String, know := "") -> void:
+	var act := _key(_cab().panel.places()[page], field, want)
+	if not done and act[0] == "key":
+		why = "Next key: %s.  %s" % [_cab().key_name(act[1].get_slice("/", 1)), why]
+	_add(id, done, act, do, _booting(act, why), know)
+
+
+func _booting(act: Array, why: String) -> String:
+	return "It is doing its self test. Give it a few seconds, then the keys work.  " + why if act[0] == "wait" else why
+
+
+# ---------------------------------------------------------------- truck and bucket
+
+func _reach(at: Vector3, what: String) -> void:
+	var tr := game.truck
+	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in by the cab door. W and S drive and brake, Space stops. The boom has to reach it.")
+	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck. Going up over traffic with none out is how people get hurt, and it costs you marks.")
+
+
+func _up(hi: int) -> void:
+	var up: bool = not game.player.perch.is_empty() and game.player.perch.at.distance_to(_view().head_at[hi]) < 3.0
+	_add("up", up, ["use", "view:head:%d" % hi], "Go up in the bucket.", "Point at the signal head from the ground and press E.")
+
+
+# ---------------------------------------------------------------- the faults that flash
+
+func _police_flash(_s: SignalSite, c: Cabinet) -> void:
+	var cab := _cab()
+	_read("see", "view:near", "Look at the signal.", "Every light flashes, yellow for one street and red for the other, or red all round. That is flash: something took the signal away from the controller. The question on every flash call is what.")
+	_open()
+	_look_mmu()
+	_read("means", "cab:mmu", "It says LOCAL FLASH, and no fault.", "If the monitor had tripped it would name the reason. LOCAL FLASH means a switch is asking for flash. Somebody left one on.", "LOCAL FLASH: no fault. A switch is asking for it.")
+	_read("inside", "cab:sw:SIGNALS", "This switch on the door says AUTO.", "SIGNALS is the technician's own flash switch. It is normal, so it is not this one. There is one more: the police have a small panel of their own, on the outside of this door.", "The technician's flash switch is normal.")
+	_add("pol", cab.police_open or not c.sw.police_flash, ["use", "cab:police"], "Open the little police door on the outside.", "It has a key of its own, the police panel key.")
+	_add("fix", not c.sw.police_flash, ["use", "cab:police:FLASH"], "Throw FLASH back to AUTO.", "An officer put it in flash to work a crash and nobody put it back.")
+
+
+func _controller_off(_s: SignalSite, c: Cabinet) -> void:
+	_cvm()
+	_add("fix", c.sw.controller, ["use", "cab:sw:CONTROLLER"], "The CONTROLLER switch on the door is OFF. Turn it on.", "Power is there and the controller is not using it. The switch is the only thing between them, and somebody left it off.")
+
+
+func _cvm() -> void:
+	_read("see", "view:near", "Look at the signal.", "All flash. The monitor, a switch or a dead controller could do this, and they all look the same from the street.")
+	_open()
+	_look_mmu()
+	_read("means", "cab:mmu", "It says CVM FAULT.", "CVM is the controller voltage monitor: a line the controller holds steady while it is healthy. It has let go. So the lamps, the load switches and the wires are not the problem. The controller is off, has no power, or has failed. Three things to tell apart.", "CVM FAULT: the controller is not reporting healthy.")
+	_add("ctl", _seen.has("look:controller"), ["look", "cab:ctl"], "Look at the controller.", "Is its screen lit?", "The controller's screen is dark.")
+	_power()
+
+
+func _controller_dead(s: SignalSite, c: Cabinet) -> void:
+	_cvm()
+	_read("switch", "cab:sw:CONTROLLER", "Its switch on the door is ON.", "It has power and it is switched on, and it still does nothing. That leaves the controller itself. This is the one time you change it: not before the other two are ruled out.", "Its switch is on. So the controller itself is dead.")
+	_change("ctl", "controller_rack" if c.unit_kind == "rack" else "controller", "Take the kind this cabinet has. A shelf unit and a rack unit do not swap.")
+	_enter("load", "load", "LOAD NOW", "", s.ctl.loaded(), "Load this signal's program from the data key.", "A controller off the shelf knows nothing about this street: no phases, no timing.", "New controller, with this signal's own timing in it.")
+
+
+func _card(_s: SignalSite, c: Cabinet) -> void:
+	_read("see", "view:near", "Look at the signal.", "All flash. It started when somebody finished work in the cabinet. That is worth remembering.")
+	_open()
+	_look_mmu()
+	_read("means", "cab:mmu", "It says PROGRAM CARD, NOT SEATED.", "The card tells the monitor which greens may be on together at this junction. With no card it cannot know what is safe, so it allows nothing but flash.", "PROGRAM CARD: the monitor cannot read its card.")
+	_add("fix", c.mmu.card, ["hold", "cab:card"], "Push the card home. It is on the monitor's face, low on the right.", "It is standing out of its slot.")
+
+
+func _supply(_s: SignalSite, _c: Cabinet) -> void:
+	_read("see", "view:near", "Look at the signal.", "All flash, the same from every side.")
+	_open()
+	_look_mmu()
+	_read("means", "cab:mmu", "It says +24V MONITOR, and how many volts there are.", "The controller, the load switches and the detectors talk to each other with 24 volts. That comes from one box, the cabinet power supply. Without it the load switches cannot be told anything.", "+24V: the low voltage is missing.")
+	_add("dc", _seen.has("v:24v"), ["meter", "cab:tp24"], "Meter the test point on the power supply.", "Never take one instrument's word for it. It should show about 24 volts DC.", "No 24 volts at the supply's own terminals.")
+	_power("120 volts goes in and no 24 volts comes out: the supply is dead.")
+	_change("supply", "supply", "Power in and none out means the box itself has failed.")
+
+
+func _monitor(_s: SignalSite, _c: Cabinet) -> void:
+	_read("see", "view:near", "Look at the signal.", "All flash, and the last man's reset did not last.")
+	_open()
+	_look_mmu("Read the monitor.", "It should say what tripped it.")
+	_read("means", "cab:mmu", "It says nothing. The screen is blank.", "A monitor with no power and a monitor that has died both look like this, and either one drops the signal to flash. The DIAG light beside the screen is red, which points at the second. Prove it.", "The monitor's screen is blank.")
+	_add("ctl", _seen.has("look:controller"), ["look", "cab:ctl"], "Look at the controller.", "It is fed from the same breaker as the monitor. Is it running?", "The controller, on the same feed, is running.")
+	_power("120 volts here too. The monitor is fed and does not work.")
+	_change("mmu", "monitor", "The monitor itself has failed. Its program card goes over to the new one.")
+
+
+func _ls_open(s: SignalSite, c: Cabinet) -> void:
+	var ph: int = _job.info.phase
+	if not _job.info.has("green"):
+		_job.info.green = c.ls[ph].bad.has("G")
+	var g: bool = _job.info.green
+	_read("see", "view:near", "Look at the signal.", "All flash. One bad part in one movement is enough to do this to the whole junction.")
+	_open()
+	_look_mmu()
+	_read("means", "cab:mmu", "It says RED FAIL on channel %s." % _chs(ph), "At least one light must be lit for every movement, always. Channel %d (%s) had none: no red, no yellow, no green. The monitor will not let drivers face a dark signal, so it went to flash." % [ph, _street(ph)], "RED FAIL on channel %d: it had no light at all." % ph)
+	_page("sent", "monitor", "Compare what was asked for with what arrived. Open the controller's MONITOR page.", "SENT is what the controller asked for. FIELD is what the monitor measured.")
+	_read("cmp", "cab:ctl", "Channel %d has an X in SENT %s and none in FIELD." % [ph, "GRN" if g else "RED"], "The controller did its part: it asked for %s. Nothing came out. The part between the asking and the wire is load switch %d." % ["green" if g else "red", ph], "The controller asked for %s on %d and no voltage came out." % ["green" if g else "red", ph])
+	_change("ls%d" % ph, "load_switch", "Load switches wear out: they switch lamps all day and all night.")
+
+
+func _chs(ph: int) -> String:
+	return _job.site.cab.channels_text(_fault_ch) if not _fault_ch.is_empty() else str(ph)
+
+
+## Lifting the wires tells a bad load switch from bad field wires.
+func _joined(ph: int, c: Cabinet) -> void:
+	_read("see", "view:near", "Look at the signal.", "All flash. The caller may have seen the moment it happened: too many lights at once.")
+	_open()
+	_look_mmu()
+	var two := _fault == "DUAL IND"
+	_read("means", "cab:mmu", "It says %s on channel %s." % [_fault if _fault != "" else "CONFLICT", _chs(ph)], ("Two colours were lit at once on one signal. " if two else "Two movements that cross each other had a green or a yellow at the same time. The monitor stopped it in under half a second. ") + "A green had voltage that nobody asked for. Two things do that: a load switch stuck on, or two field wires touching. The monitor cannot tell you which.", "%s: voltage on a light nobody asked for." % (_fault if _fault != "" else "CONFLICT"))
+	_page("sent", "monitor", "Open the controller's MONITOR page.", "Look for a channel with an X in FIELD and none in SENT.", "Channel %d is the one: FIELD has a light that SENT does not." % ph)
+	var told := _seen.has("held") or _seen.has("still")
+	_add("lift", told or c.lifted.has(ph), ["hold", "cab:terms/%d" % ph], "Lift the field wires of channel %d." % ph, "This is how you tell them apart. With its wires off, the street cannot be to blame. Lift them only while the signal is in flash or dead.")
+	_add("try", told or _seen.has("tried"), ["use", "cab:mmu/reset"], "Press RESET on the monitor and watch.", "If it trips again with the wires off, the fault is in the cabinet. If it runs, the fault is out in the street.")
+	_add("wait", told, ["wait", "cab:mmu"], "Give it a few seconds.", "It waits out its start-up, then tries to run.")
+
+
+func _ls_short(_s: SignalSite, c: Cabinet) -> void:
+	var ph: int = _job.info.phase
+	_joined(ph, c)
+	_read("so", "cab:ls%d" % ph, "It tripped again with the wires off.", "The street had nothing to do with it. The voltage comes from load switch %d: it is stuck on, whatever the controller asks." % ph, "It tripped with the field wires off, so the voltage comes from load switch %d." % ph)
+	_change("ls%d" % ph, "load_switch", "A load switch that has shorted cannot be mended.")
+
+
+func _splice(s: SignalSite, c: Cabinet) -> void:
+	var ph: int = _job.info.phase
+	_joined(ph, c)
+	_read("so", "cab:terms/%d" % ph, "It runs with the wires off.", "So the cabinet is good and the load switch is good. Somewhere between here and the heads on %s two wires are touching. It is raining, and the splices are in a handhole at the foot of the pole." % _street(ph), "It runs with channel %d's wires off: the fault is in the street." % ph)
+	_handhole(s)
+
+
+func _handhole(s: SignalSite) -> void:
+	var pi := s.bad_splice
+	_add("dead", not s.pole_live(pi), ["use", "cab:breaker:signal"], "Open the SIGNAL breaker.", "You are about to put your hands in a wet splice with 120 volts on it. The junction goes dark for a few minutes: drivers treat it as a stop.")
+	_fetch("splice", false)
+	_add("hole", _seen.has("found"), ["use", "view:handhole:%d" % pi], "Look in the handhole at the foot of the pole that carries those heads.", "Every wire up the pole is joined here.", "The splice in the handhole is wet, and its wires have rubbed through.")
+	_add("fix", false, ["hold", "view:handhole:%d" % pi], "Remake the splice.")
+
+
+func _contactor(_s: SignalSite, _c: Cabinet) -> void:
+	_read("see", "view:near", "Look at the signal.", "All flash. The caller saw it try to start, go dark for a blink, and drop back to flash.")
+	_open()
+	_look_mmu()
+	_read("means", "cab:mmu", "It says RED FAIL, on every channel.", "RED FAIL on one channel is a load switch. All of them at once is not twelve bad load switches. Ask what they share. Power reaches all of them through one part: the signal bus contactor.", "RED FAIL on every channel at once: something they all share.")
+	_power("120 volts reaches the breaker, just before the contactor.")
+	_read("bus", "cab:contactor", "The contactor's light is out.", "It pulls in to feed the load switches and drops out for flash, so in flash it is out anyway. But when the monitor let the signal try, no channel got any voltage. Power goes in here and does not come out.", "The contactor has power on one side and never passes it on.")
+	_change("contactor", "contactor", "One cheap part that takes the whole junction down.")
+
+
+# ---------------------------------------------------------------- dark or stuck
+
+func _stop_time(_s: SignalSite, c: Cabinet) -> void:
+	_read("see", "view:near", "Watch the signal.", "It is not flashing and it is not dark. One movement has its green and nothing ever moves on.")
+	_open()
+	_look_mmu("Read the monitor.", "Always first, even when it is not flashing.")
+	_read("means", "cab:mmu", "It says MONITOR OK.", "No conflict, no missing light, good voltages. What is shown on the street is safe, it just does not change. Changing is the controller's job, so look there.", "The monitor is content.")
+	_page("status", "status", "Open the controller's status page.", "It shows what each ring is doing this second.")
+	_read("stop", "cab:ctl", "It says STOP TIME, and the timers stand still.", "The controller is healthy but something is telling it to hold. A technician uses STOP TIME to freeze the signal while he works.", "STOP TIME: the controller is being told to hold.")
+	_add("fix", c.sw.stop_time == "AUTO", ["use", "cab:sw:STOP TIME"], "Put the STOP TIME switch on the door back to AUTO.", "Somebody left it on.")
+
+
+func _police_off(_s: SignalSite, c: Cabinet) -> void:
+	_read("see", "view:near", "Look at the signal, then at the street.", "Every light is out. The street lights and the shops are not, so it is not a power cut. The trouble is in this cabinet.")
+	_open()
+	_look_mmu("Read the monitor.", "Is anything in here alive?")
+	_read("means", "cab:mmu", "It is running, and so is the controller.", "So the cabinet has power: the breakers are on and the supply works. Only the lamps have none. What can switch off the lamps and nothing else?", "The monitor and controller have power. Only the lamps are off.")
+	_add("pol", _cab().police_open or c.sw.police_signals, ["use", "cab:police"], "Open the little police door on the outside of the big one.", "The police can turn the whole signal off to direct traffic by hand. That switch cuts the lamps alone.")
+	_add("fix", c.sw.police_signals, ["use", "cab:police:SIGNALS"], "Throw SIGNALS back to ON.")
+
+
+func _ground(s: SignalSite, c: Cabinet) -> void:
+	var ph: int = _job.info.phase
+	_read("see", "view:near", "Look at the signal, then at the street.", "Every light is out, and the shop on the corner has power. The trouble is ours.")
+	_open()
+	_look_mmu("Look at the monitor.", "Is anything in here alive?")
+	_read("means", "cab:mmu", "Everything is dead: monitor, controller, all of it.", "Follow the power from where it comes in until it stops.", "Nothing in the cabinet has power.")
+	_add("main", _seen.has("v:main"), ["meter", "cab:breaker:main"], "Meter the MAIN breaker.", "This is where the power comes in.", "120 volts at MAIN, so the power reaches the cabinet.")
+	var trip := _seen.has("tripped") or _seen.has("ohm:field:%d:0" % ph)
+	_add("on", trip or c.breaker.signal, ["use", "cab:breaker:signal"], "The SIGNAL breaker is off. Turn it on once, and watch.", "A breaker trips for a reason. Once is a test. Again and again is how wires burn.", "")
+	_add("watch", trip, ["wait", "cab:breaker:signal"], "Watch it.", "In flash it holds. See what happens when the load switches take over.", "The SIGNAL breaker trips when the load switches take over: a short out in the field.")
+	_add("ohm", _seen.has("ohm:field:%d:0" % ph), ["meter", "cab:terms/%d/0" % ph], "With the breaker open, run the meter along the red field terminals.", "The wires are dead now, so the meter reads ohms to ground. A good wire reads OL: no path. One of them reads almost nothing.", "Channel %d red reads almost no ohms to ground." % ph)
+	_read("so", "cab:terms/%d/0" % ph, "Channel %d red is touching ground." % ph, "It feeds the heads on %s. The place where such a wire is most often bare is the splice at the foot of the pole." % _street(ph))
+	_handhole(s)
+
+
+# ---------------------------------------------------------------- out in the street
+
+func _led(s: SignalSite, _c: Cabinet) -> void:
+	var i := s.dead_lamps()[0] if not s.dead_lamps().is_empty() else 0
+	var l := s.lamps[i]
+	var type := s.part_of(i)
+	var name_: String = Kit.low(type)
+	if l.head < 0:
+		_read("see", "view:mod:%d" % i, "Find the dark pedestrian signal.", "The others on the same circuit work, so the wires are good and one module is dead.")
+		_fetch(type, false)
+		_add("pull", l.bad == "out", ["hold", "view:mod:%d" % i], "Take the dead module out.")
+		_add("fit", false, ["hold", "view:mod:%d" % i], "Fit the new one.")
+		return
+	_read("see", "view:mod:%d" % i, "Find the dark one.", "Watch a full cycle. One light never comes on, while the others of its colour on the same approach do. They share one circuit, so the load switch and the wires are good. It is the module: a %s." % name_.trim_suffix(" module"), "One %s is dead. The rest of its circuit works." % name_)
+	_fetch(type, false, "Read the label: colour, and ball or arrow, have to match.")
+	_reach(_view().head_at[l.head], "head")
+	_up(l.head)
+	_add("pull", l.bad == "out", ["hold", "view:mod:%d" % i], "Take the dead module out.", "The signal can go on running. Point at the lens itself.")
+	_add("fit", false, ["hold", "view:mod:%d" % i], "Fit the new module.")
+
+
+func _turned(s: SignalSite, _c: Cabinet) -> void:
+	var hi: int = s.turned.keys()[0]
+	_read("see", "view:head:%d" % hi, "Find the head that points the wrong way.", "The lights and the timing are right. This one has been knocked round, so its own drivers cannot see it, and another street's drivers might obey it. That is worse than dark.", "One head is out of line.")
+	_reach(_view().head_at[hi], "head")
+	_up(hi)
+	_add("fix", false, ["hold", "view:head:%d" % hi], "Turn it back to face its own approach, and tighten it.", "Point at the top edge of its housing, above the lenses.")
+
+
+func _button_dead(s: SignalSite, _c: Cabinet) -> void:
+	var pj: int = s.stuck_button.keys()[0]
+	var ph := int(s.d.peds[pj].phase)
+	_add("press", _seen.has("pressed"), ["use", "view:button:%d" % pj], "Press the button the caller means.", "The controller should get a call for the walk on phase %d." % ph)
+	_open()
+	_page("status", "status", "Open the controller's status page.", "Pedestrian calls show here as they come in.")
+	_read("none", "cab:ctl", "There is no P under phase %d." % ph, "A good button leaves a call here until the walk is served. This one left nothing: the press never arrived.", "Pressing the button brings no call for phase %d." % ph)
+	_fetch("push_button", false)
+	_add("fix", false, ["hold", "view:button:%d" % pj], "Change the button.")
+
+
+func _button_stuck(s: SignalSite, _c: Cabinet) -> void:
+	var pj: int = s.stuck_button.keys()[0]
+	var ph := int(s.d.peds[pj].phase)
+	_open()
+	_page("status", "status", "Open the controller's status page.", "Somebody, or something, is asking for the walk. See which.")
+	_read("p", "cab:ctl", "There is always a P under phase %d." % ph, "It comes straight back after every walk, with nobody at the kerb. A button on that crossing is stuck in.", "Phase %d has a walk call that never clears." % ph)
+	_fetch("push_button", false)
+	_add("fix", false, ["hold", "view:button:%d" % pj], "Change the button that is stuck.")
+
+
+func _pole(s: SignalSite, _c: Cabinet) -> void:
+	var pi: int = s.fallen.keys()[0] if not s.fallen.is_empty() else int(_job.info.get("pole", 0))
+	var down: bool = s.fallen.has(pi) and s.fallen[pi].stage == 1
+	var at := _view().poles[pi].global_position
+	_read("see", "view:pole:%d" % pi, "Stay clear of the pole.", "Its wires are torn and may still be live. Look, do not touch. The first job is in the cabinet, not here.")
+	if down:
+		_open()
+	_add("dead", not s.pole_live(pi) or not down, ["use", "cab:breaker:signal"], "Open the SIGNAL breaker.", "Now the wires on the ground are dead. The junction is dark, which is better than a live wire on the pavement.", "The field wires are dead.")
+	_add("cut", not down, ["hold", "view:fallen:%d" % pi], "Cut the wires and clear the pole away.")
+	_reach(at, "foundation")
+	_add("fix", false, ["hold", "view:stump:%d" % pi], "Set the new pole on the old foundation.", "The bolts are good. The poles are made to break away and leave them.")
+
+
+# ---------------------------------------------------------------- timing and detection
+
+func _clock(_s: SignalSite, _c: Cabinet) -> void:
+	_read("see", "view:near", "Watch the signal.", "It runs, and it changes. It is just out of step with its neighbours. Signals on a street keep together by the clock: each knows the time and starts its green at its own moment.")
+	_open()
+	_page("time", "clock", "Open the controller's clock page.", "Compare it with the time at the top left of the screen.")
+	_read("wrong", "cab:ctl", "The controller's clock is hours out.", "So it is running the plan for another time of day.", "The controller's clock is hours wrong.")
+	_enter("fix", "clock", "SYNC NOW", "", false, "Set the clock from the network.", "")
+
+
+func _yellow(s: SignalSite, _c: Cabinet) -> void:
+	_timing_check(s, "The yellow has to give a driver time to stop, or to get in. It comes from the speed: 1 second to react, then the time to brake.")
+
+
+func _ped(s: SignalSite, _c: Cabinet) -> void:
+	_timing_check(s, "The hand has to flash long enough for someone to finish crossing at 3.5 feet a second.")
+
+
+func _timing_check(s: SignalSite, why: String) -> void:
+	_open()
+	_page("check", "check", "Open the controller's DATABASE CHECK.", why)
+	_read("bad", "cab:ctl", "It lists the values that are too short.", "Each line is a phase, what it has and what it needs. The timing sheet in the door says the same. A wrong number here hurts people and nothing trips, so nobody finds it until somebody complains.", "The timing in the controller is shorter than the street needs.")
+	var bad := s.ctl.audit()
+	if bad.is_empty():
+		return
+	var e: Array = bad[0]
+	var field: String = {"yellow": "YELLOW", "red": "RED CLR", "ped_clear": "PED CLR", "walk": "WALK"}[e[1]]
+	var tenths: bool = e[1] in ["yellow", "red"]
+	_enter("fix", "timing" if tenths else "peds", "%s %d" % [field, e[0]], str(roundi(e[3] * 10.0)) if tenths else str(ceili(e[3])), false, "Set %s of phase %d to %s." % [field, e[0], ("%.1f" % e[3]) if tenths else str(ceili(e[3]))], "%d value%s to go.%s" % [bad.size(), "" if bad.size() == 1 else "s", " Tenths: 4.1 is typed 41." if tenths else ""])
+
+
+func _split(s: SignalSite, _c: Cabinet) -> void:
+	if _sheet.is_empty():
+		_sheet = SignalSite.new(s.d, game.signals.clock).ctl.prog
+	var p := s.ctl.prog
+	_read("see", "view:near", "Watch the left turn.", "Its arrow ends with cars still coming. An arrow may end because the cars stopped coming (GAP) or because it ran out of its longest time (MAX).")
+	_open()
+	_add("sheet", _seen.has("paper"), ["use", "cab:papers"], "Read the timing sheet in the door pouch.", "The approved values. Look at Max 1 for phases 1 and 5.", "The timing sheet has the approved maximum.")
+	_page("times", "timing", "Open the controller's phase times.", "Compare MAX 1 with the sheet.", "MAX 1 for the left turns is far below the sheet.")
+	for q: int in [1, 5]:
+		if p.in_use[q] and (p.max1[q] < 12.0 or p.max1[q] > 40.0):
+			var v := int(clampf(_sheet.max1[q], 12.0, 40.0))
+			_enter("fix", "timing", "MAX 1 %d" % q, str(v), false, "Set MAX 1 of phase %d to %d." % [q, v], "Somebody typed it wrong, or was trying something and forgot.")
+
+
+func _det_card(_s: SignalSite, _c: Cabinet) -> void:
+	var n: int = _job.info.card
+	_read("see", "view:near", "Watch the side street or the left turn.", "Cars wait and wait. The controller only gives a green to a movement that asks. The loop in the road does the asking, through a card in the cabinet.")
+	_open()
+	_read("card", "cab:det%d" % n, "Watch the lights on detector card %d." % n, "A light should come on each time a car stands on its loop. The other cards wink as cars pass. This one stays dark with cars waiting.", "Detector card %d sees nothing." % n)
+	_change("det%d" % n, "detector_card", "The card failed quietly. Nothing trips for this, so people sit at a red until one of them calls.")
+
+
+func _loop(s: SignalSite, _c: Cabinet) -> void:
+	var i: int = _job.info.det
+	var d: Dictionary = s.ctl.detectors[i]
+	var ph := int(d.phase)
+	_read("see", "view:near", "Watch the side street.", "It gets a green with nobody there, every time. The controller thinks a car is waiting.")
+	_open()
+	_read("card", "cab:det%d" % (i / 2 + 1), "Light %d on this card never goes out." % (i + 1), "The lane is empty and it still says car. A broken loop does that: the card fails toward a call, so that nobody is ever forgotten. The other light on the same card comes and goes, so the card is good.", "Detector %d calls all the time, and its card works: the loop is broken." % (i + 1))
+	_enter("off", "detectors", "DET %d OFF" % (i + 1), "", d.failed, "Mark detector %d as FAILED in the controller." % (i + 1), "The road has to be cut for a new loop, and that is another day. Until then the controller must not listen to this one.", "The broken loop is ignored.")
+	_enter("rec", "options", "MIN RECALL %d" % ph, "", s.ctl.prog.recall[ph] or s.ctl.prog.soft_recall[ph], "Put phase %d on MIN RECALL." % ph, "With no detector it could never ask. Recall serves it for a short green every cycle.")
+
+
+# ---------------------------------------------------------------- the end of every call
+
+func _finish(s: SignalSite, c: Cabinet) -> void:
+	var cab := _cab()
+	var j := game.jobs
+	known = []
+	if not game.player.perch.is_empty():
+		_add("down", false, ["lower"], "Come down.")
+	var inside: bool = not c.lifted.is_empty() or not (c.breaker.main and c.breaker.signal and c.breaker.aux) or not c.sw.controller or c.sw.stop_time != "AUTO" or c.sw.flash or (c.m_state == Cabinet.M_FAULT and c.fault in Cabinet.LATCHED)
+	if inside:
+		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
+	for ch: int in c.lifted:
+		_add("land", false, ["hold", "cab:terms/%d" % ch], "Land the field wires of channel %d again." % ch, "Lifted wires left behind are the next man's fault call.")
+	for k: String in ["main", "signal", "aux"]:
+		_add("brk", c.breaker[k], ["use", "cab:breaker:" + k], "Turn the %s breaker on." % k.to_upper())
+	_add("sw", c.sw.controller, ["use", "cab:sw:CONTROLLER"], "Turn the CONTROLLER switch on.")
+	_add("sw", c.sw.stop_time == "AUTO", ["use", "cab:sw:STOP TIME"], "Put STOP TIME on AUTO.")
+	_add("sw", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on AUTO.")
+	var pol: Array = [["SIGNALS", c.sw.police_signals], ["FLASH", not c.sw.police_flash], ["CONTROL", not c.sw.police_manual]].filter(func(q: Array) -> bool: return not q[1])
+	for q: Array in pol:
+		_add("pol", cab.police_open, ["use", "cab:police"], "Open the police door.")
+		_add("sw", false, ["use", "cab:police:" + q[0]], "Put the police %s switch back to normal." % q[0])
+	_add("reset", not (c.m_state == Cabinet.M_FAULT and c.fault in Cabinet.LATCHED), ["use", "cab:mmu/reset"], "Press RESET on the monitor.", "You have found the reason and put it right. Now it may be cleared. If the fault is still there it comes straight back, and that tells you something too.")
+	var left := ceili(45.0 - j._ok_t)
+	_add("watch", left <= 0, ["wait"], "Watch it run.%s" % ("  %d seconds to go." % left if left < 45 else ""), "Never drive away from a signal you have only just reset. It flashes a few seconds as it starts, then goes through its movements." if c.healthy() else "It is starting up: a few seconds of flash, then all red, then the first green.")
+	if game.truck.cones:
+		_add("cones_in", false, ["cones", "truck:cones"], "Take the cones in.")
+	_add("shut", not cab.open and cab.locked, ["use", "cab:door"], "Close and lock the cabinet.")
+	_add("shut_p", not cab.police_open, ["use", "cab:police"], "Close the police door.")
+	_add("report", false, ["report"], "File the report on the tablet.", "What gave it away: " + TELLS[_job.kind])

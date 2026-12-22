@@ -107,6 +107,11 @@ static func blank() -> Dictionary:
 	return p
 
 
+## Whether it holds a program made for a signal. A unit off the shelf does not.
+func loaded() -> bool:
+	return prog.name != ""
+
+
 func _init() -> void:
 	prog = blank()
 	out.resize(17)

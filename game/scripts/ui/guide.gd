@@ -3,6 +3,9 @@ extends RefCounted
 ## The field guide on the tablet: short procedures, by what the technician finds.
 
 const PAGES := [
+	["Stuck?", """Press H on any call and somebody walks you through it: the next thing to do, why, and an orange ring round the place. Press H again to go on alone. G moves on from a step that only had to be read.
+The guided lessons on the front page start from the beginning: what is in the cabinet, then one kind of trouble at a time.
+All flash is not one fault. It is what every serious fault looks like from the street. The monitor's screen says which one it is."""],
 	["Every call", """1. Look before you touch. Note what each approach shows.
 2. Park clear of the signal, set out cones if you will be in the road or in the bucket.
 3. Read the monitor first. It has stored what tripped it, and RESET wipes the screen.
@@ -22,7 +25,8 @@ const PAGES := [
 	["Dark", """- Is anything else on the street dark? If not, the trouble is yours.
 - Meter MAIN, then each breaker. AC in and none out means it is open.
 - Police panel SIGNALS switch on OFF makes the heads dark with the controller running.
-- A breaker that trips again is feeding a short. Lift the field wires channel by channel until it holds. The last one lifted is the bad one. Then open the handholes on that circuit."""],
+- A breaker that trips again is feeding a short. Lift the field wires channel by channel until it holds. The last one lifted is the bad one. Then open the handholes on that circuit.
+- Quicker: with the breaker open, the meter on a field terminal reads ohms to ground. OL is good. Near 0 is the bad wire."""],
 	["Load switches", """One load switch drives one channel: red, yellow and green for a phase, or a hand and walk.
 - The lights on its face show what the controller asks for.
 - Meter the output, then the field terminal. About 120 V when on, under 2 V when off.

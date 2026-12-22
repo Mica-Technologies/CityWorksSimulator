@@ -11,6 +11,7 @@ var hud := Hud.new()
 var windows := Windows.new()
 var peds := Pedestrians.new()
 var crashes := Crashes.new()
+var coach := Coach.new()
 var started := false
 var ready_ := false
 var _moving := false
@@ -41,6 +42,8 @@ func _ready() -> void:
 	add_child(jobs)
 	add_child(peds)
 	add_child(crashes)
+	coach.game = self
+	add_child(coach)
 	add_child(hud)
 	add_child(windows)
 	add_child(PerfOverlay.new())
@@ -76,7 +79,29 @@ func settle(at: Vector3) -> void:
 	signals.finish()
 
 
-func begin(how: String) -> void:
+## A guided lesson: a practice call of the right kind at a signal that suits it.
+func lesson(id: String) -> void:
+	var kind: String = Coach.LESSONS[id][2]
+	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
+	if list.is_empty():
+		list = signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
+	var s: SignalSite = list[0 if GameState.automated else randi() % list.size()]
+	if not started:
+		await begin("practice", s)
+	else:
+		windows.close()
+		jobs.practice = true
+		jobs.give_up()
+		await arrive(s, false)
+	Kit.reset()
+	jobs.take(jobs.make(kind, s))
+	await get_tree().process_frame
+	coach.lesson = id
+	coach.turn(true)
+	windows.close()
+
+
+func begin(how: String, at: SignalSite = null) -> void:
 	windows.close()
 	windows.open_ = "wait"
 	jobs.practice = how == "practice"
@@ -90,6 +115,8 @@ func begin(how: String) -> void:
 	if home.is_empty():
 		home = signals.sites
 	var s: SignalSite = home[0 if GameState.automated else randi() % home.size()]
+	if at:
+		s = at
 	await arrive(s, false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true

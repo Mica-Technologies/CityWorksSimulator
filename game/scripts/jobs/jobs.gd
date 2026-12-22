@@ -126,6 +126,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
 		"clock": return s.d.coordinated
+		"contactor": return s.d.cabinet.kind != "rack_332"     # the rack cabinet has no contactor on its panel
 		"split": return s.ctl.prog.in_use[5] or s.ctl.prog.in_use[1]
 		"det_card", "loop": return not s.ctl.detectors.is_empty() and s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.phase in [4, 8, 3, 7])
 	return true
@@ -222,7 +223,19 @@ func inject(j: Dictionary) -> void:
 					break
 		"splice", "ground":
 			var m := range(s.d.poles.size()).filter(func(i: int) -> bool: return s.d.poles[i].kind == "mast")
-			s.bad_splice = m[_rng.randi() % m.size()]
+			# The wires are joined at the foot of a pole that carries heads of that phase.
+			var carry := []
+			for i in s.lamps.size():
+				var on := s.pole_of(i)
+				if on in m and s.lamps[i].head >= 0 and s.lamps[i].circuit / 3 in thru and s.lamps[i].circuit % 3 == 0:
+					carry.append([on, int(s.lamps[i].circuit / 3)])
+			if carry.is_empty():
+				s.bad_splice = m[_rng.randi() % m.size()]
+			else:
+				var one: Array = carry[_rng.randi() % carry.size()]
+				s.bad_splice = one[0]
+				ph = one[1]
+				j.info.phase = ph
 			if j.kind == "splice":
 				c.shorts.append([ph * 3, ph * 3 + 2])
 			else:
@@ -251,7 +264,7 @@ func mended(j: Dictionary) -> bool:
 	var s: SignalSite = j.site
 	var c := s.cab
 	var p := s.ctl.prog
-	if not _parts_good(c) or not c.shorts.is_empty() or not c.grounded.is_empty():
+	if not _parts_good(c) or not s.ctl.loaded() or not c.shorts.is_empty() or not c.grounded.is_empty():
 		return false
 	match j.kind:
 		"stop_time": return c.sw.stop_time == "AUTO"
