@@ -98,3 +98,39 @@ func tap(text: String) -> void:
 		e.global_position = p
 		game.devices._input(e)
 		await t.frames(2)
+
+
+## The city on the air: a crash, a storm and an alarm are read out, with what they were told.
+func air() -> void:
+	var a := game.air
+	GameState.automated = false
+	game.crashes.by_chance = false
+	var heard := []
+	a.desk.said.connect(func(c: String, who: String, text: String) -> void:
+		heard.append([c, who, text])
+		print("  %s | %s: %s" % [c, who, text]))
+	var near: Array = game.signals.awake.filter(func(s: SignalSite) -> bool: return s.at.distance_to(game.player.global_position) < 300.0)
+	var ok := false
+	for i in 200:
+		for s: SignalSite in near:
+			ok = game.crashes.happen(s)
+			if ok:
+				break
+		if ok:
+			break
+		await t.frames(20)
+	t.ok(ok, "two cars meet")
+	Engine.time_scale = 4.0
+	var end := Time.get_ticks_msec() + 22000
+	while Time.get_ticks_msec() < end and not heard.any(func(h: Array) -> bool: return h[0] == "Police" and h[1].begins_with("Unit") and "scene" in h[2].to_lower()):
+		await t.get_tree().process_frame
+	await t.pic("air_caption")
+	t.ok(heard.any(func(h: Array) -> bool: return h[0] == "Police"), "the police hear of the crash")
+	t.ok(heard.any(func(h: Array) -> bool: return h[1].begins_with("Unit")), "and a unit answers")
+	t.ok(game.storms.start(game.player.global_position), "a storm")
+	end = Time.get_ticks_msec() + 14000
+	while Time.get_ticks_msec() < end:
+		await t.get_tree().process_frame
+	t.ok(heard.any(func(h: Array) -> bool: return h[0] == "City works" and h[1].begins_with("Line")), "a line crew goes to the feeder")
+	Engine.time_scale = 1.0
+	GameState.automated = true

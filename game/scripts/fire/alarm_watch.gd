@@ -133,8 +133,8 @@ func _watch(p: Premises.Place, dt: float) -> void:
 				p.fire.fd_arrive()
 				arrived.emit(p, hot)
 				if not hot:
-					_note("Engine 4 is at %s." % p.d.name)
-					GameState.toast.emit("Engine 4 is at the door. There is no fire. The captain wants a word with whoever set it off.", "danger")
+					_note("The engine is at %s." % p.d.name)
+					GameState.toast.emit("The engine is at the door. There is no fire. The captain wants a word with whoever set it off.", "danger")
 		"there":
 			if not p.fire.fd_on_site:
 				game.fire.leave()
@@ -142,8 +142,9 @@ func _watch(p: Premises.Place, dt: float) -> void:
 
 
 func _send(p: Premises.Place) -> void:
-	_note("Engine 4 sent to %s." % p.d.address)
-	GameState.toast.emit("Dispatch: Engine 4, fire alarm, %s." % p.d.address, "danger")
+	_note("Fire department sent to %s." % p.d.address)
+	if GameState.radio == 0 or GameState.captions == 0 or GameState.automated:
+		GameState.toast.emit("Dispatch: fire alarm, %s." % p.d.address, "danger")
 	var far: float = p.gap(game.main.premises.focus)
 	_calls[p.id] = {"st": "coming", "t": 0.0, "engine": far < 220.0 and game.fire.to_address(p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] + 3.0))}
 	sent.emit(p)

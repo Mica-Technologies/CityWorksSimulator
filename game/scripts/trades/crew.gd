@@ -18,6 +18,7 @@ var icon := "wrench"
 var company := ""
 var blurb := ""                     # one line on the front page
 var pitch := ""                     # what the work is, on the trade's own page
+var channel := "City works"          # the talkgroup its people work on
 var home := ""                      # the premises the crew works out of
 var levels: Array = ["Trainee", "Technician I", "Technician II", "Senior technician", "Specialist"]
 var steps: Array = [0, 4, 10, 18, 30]

@@ -237,7 +237,7 @@ static func _touch(a: Traffic.Car, b: Traffic.Car) -> bool:
 # ---------------------------------------------------------------- the crash itself
 
 func _open(s: SignalSite, how: String) -> Dictionary:
-	var e := {"site": s, "how": how, "t": 0.0, "wrecks": [], "people": [], "bits": [], "police": null, "came": -1.0, "closed": [], "settled": false, "told": false, "pole": -1, "flashed": false, "stay": _rng.randf_range(90.0, 160.0)}
+	var e := {"site": s, "how": how, "t": 0.0, "born": Time.get_ticks_msec() % 1000, "wrecks": [], "people": [], "bits": [], "police": null, "came": -1.0, "closed": [], "settled": false, "told": false, "pole": -1, "flashed": false, "stay": _rng.randf_range(90.0, 160.0)}
 	events.append(e)
 	return e
 

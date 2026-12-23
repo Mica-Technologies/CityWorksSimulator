@@ -15,6 +15,7 @@ var _lights: Array = []
 var _siren: AudioStreamPlayer3D
 var _due := 150.0
 var _next: SignalSite
+var goal: SignalSite                # the signal a passing engine is sent through
 var _door := Vector3.INF           # where the engine is going, when it has an address
 var _rng := RandomNumberGenerator.new()
 
@@ -83,6 +84,7 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 				var c := traffic.beacon_car(l.id, Vector3(0, -9999, 0), maxf(6.0, l.length - from + more), "engine")
 				if c != null:
 					engine = c
+					goal = s
 					passed.clear()
 					_next = null
 					return true
@@ -179,6 +181,7 @@ func _before(l: Traffic.Lane) -> Traffic.Lane:
 
 func clear() -> void:
 	engine = null
+	goal = null
 	_door = Vector3.INF
 	_node.visible = false
 	_siren.stop()

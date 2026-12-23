@@ -18,6 +18,7 @@ var storms := Storms.new()
 var career := Career.new()
 var fire := FireRuns.new()
 var watch := AlarmWatch.new()
+var air := Air.new()
 var alarm := FireTrade.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
@@ -98,6 +99,8 @@ func _ready() -> void:
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+	air.game = self
+	add_child(air)
 	if signal_parts.is_empty():
 		signal_parts = Kit.PARTS
 	Kit.PARTS = signal_parts
