@@ -196,6 +196,10 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 		var l: Array = game.main.premises.places.filter(func(p: Premises.Place) -> bool: return p.id != home)
 		var p: Premises.Place = l[_rng.randi() % l.size()]
 		var c := _new(kind, _door(p), _address(p), true)
+		# What a player on the engine finds there.
+		var run := game.engine.make_at("room_fire" if kind == "fire" or c.facts.has("smoke") else "false_alarm", p)
+		if not run.is_empty():
+			c.jobs.Engine = run
 		if kind == "alarm" and not c.facts.has("smoke") and _rng.randf() < 0.4:
 			# No fire: somebody has to make the panel stop.
 			var j := job("fire", ["pull_latched", "detector_dusty"], Vector3.INF, p)
@@ -422,6 +426,9 @@ func send(c: Dictionary, type: String, who: Array, prio := 0) -> void:
 	for u: Unit in gone:
 		if u.channel == "":
 			_write("City works", "Dispatch", "%s, %s, %s." % [u.name, c.jobs.get(u.kind, {}).get("title", c.title if type == "assist" else Incidents.title(type)).to_lower(), c.place.trim_suffix(".")])
+	# An ambulance is seen in the street too: on its own calls, and wherever somebody is hurt or there is a fire.
+	if type == "fire" or c.facts.has("hurt") or gone.any(func(u: Unit) -> bool: return u.kind == "Medic"):
+		game.medic.request_ambulance(c.at, "fire" if type == "fire" else "crash")
 	helper.saw("send")
 
 
