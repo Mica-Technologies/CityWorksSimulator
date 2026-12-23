@@ -137,6 +137,7 @@ func _run(id: String, k: String, leave: int) -> void:
 		"metro":
 			var a := MetroHalf.new(t)
 			a.half = self
+			a.speed = 1.0
 			await a.job(k, true)
 		"zone":
 			var a := ZoneHalf.new(t)
