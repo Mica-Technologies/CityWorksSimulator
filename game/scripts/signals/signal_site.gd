@@ -25,7 +25,10 @@ var bad_splice := -1                # a pole whose handhole holds a splice gone 
 var evp := {}                       # through phase -> the pole whose arm carries its emergency vehicle detector
 var evp_seen := {}                  # through phase -> seconds a detector goes on seeing an emitter
 var evp_bad := {}                   # through phase -> "stuck" or "out"
+var sees := "loop"                  # how it sees traffic: see Sensors
+var sensors: Array[Dictionary] = [] # the devices that do it, where it is not wire in the road
 var rail := {}                      # the level crossing it is tied to: {call, down, ...}
+var card_lights: Array = []         # the detectors behind each light of the detector rack
 var cars_waiting := 0
 var visited := false
 var awake := false
@@ -58,6 +61,7 @@ func _init(design: Dictionary, now: float) -> void:
 		# A signal tied to a railroad has to go on through a power cut.
 		var cap := 60.0 * (150 + id % 90)
 		cab.battery = {"cap": cap, "left": cap}
+	Sensors.fit(self)
 	program()
 	_wire()
 	ctl.clock = now
@@ -135,7 +139,40 @@ func program() -> void:
 	ctl.detectors.clear()
 	for a: Dictionary in approaches:
 		for det: Dictionary in a.detectors:
-			ctl.detectors.append({"phase": int(det.phase), "delay": float(det.delay), "extend": 0.0, "mode": det.mode, "on": false, "failed": false, "t_on": 0.0, "t_off": 9.0, "holding": false, "lane": int(det.lane), "at": float(det.at), "len": float(det.len)})
+			ctl.detectors.append({"phase": int(det.phase), "delay": float(det.delay), "extend": 0.0, "mode": det.mode, "on": false, "failed": false, "t_on": 0.0, "t_off": 9.0, "holding": false, "lane": int(det.lane), "at": float(det.at), "len": float(det.len), "approach": approaches.find(a)})
+			ctl.detectors[-1].sensor = Sensors.of(self, ctl.detectors[-1])
+	_sort_cards()
+
+
+## The detectors behind each light of the detector rack, two lights to a card. One card that serves the whole
+## junction has a light for each phase instead.
+func _sort_cards() -> void:
+	card_lights = []
+	for i in 16:
+		card_lights.append([])
+	for i in ctl.detectors.size():
+		var q: Dictionary = ctl.detectors[i]
+		if sees == "loop":
+			if i < 16:
+				card_lights[i].append(i)
+		elif sees in ["fisheye", "puck"]:
+			card_lights[q.phase - 1].append(i)
+		else:
+			card_lights[(sensors[q.sensor].card - 1) * 2 + (0 if q.phase == sensors[q.sensor].phase else 1)].append(i)
+
+
+## The card a detector comes in through.
+func card_of(i: int) -> int:
+	var q: Dictionary = ctl.detectors[i]
+	return mini(8, i / 2 + 1) if q.sensor < 0 else int(sensors[q.sensor].card)
+
+
+func cards_n() -> int:
+	return clampi(ceili(ctl.detectors.size() / 2.0), 0, 8) if sees == "loop" else mini(8, sensors.size())
+
+
+func card_part() -> String:
+	return "detector_card" if sensors.is_empty() else Sensors.TYPES[sensors[0].type][2]
 
 
 ## Morning, midday and evening plans: splits by volume over what each phase must have.
@@ -319,13 +356,7 @@ func may_walk(phase: int) -> bool:
 
 
 func tick() -> void:
-	# A loop reaches the controller through its card: two to a card.
-	for i in mini(16, ctl.detectors.size()):
-		var card: Dictionary = cab.cards[i / 2 + 1]
-		if not card.in or card.bad.has("dead"):
-			ctl.detectors[i].on = false
-		elif card.bad.has("stuck") or ctl.detectors[i].get("open_loop", false):
-			ctl.detectors[i].on = true     # an open loop fails to a constant call
+	Sensors.filter(self)
 	ctl.evp_in = 0
 	for q: int in evp:
 		evp_seen[q] = maxf(0.0, evp_seen.get(q, 0.0) - 0.1)
@@ -354,7 +385,12 @@ func press_button(pi: int) -> void:
 
 ## True while there is something wrong a caller would notice or a technician should find.
 func faulty() -> bool:
-	return not cab.healthy() or not dead_lamps().is_empty() or not fallen.is_empty() or not stuck_button.is_empty() or not evp_bad.is_empty()
+	return not cab.healthy() or not dead_lamps().is_empty() or not fallen.is_empty() or not stuck_button.is_empty() or not evp_bad.is_empty() or blind()
+
+
+## Whether something that watches the traffic is broken, dirty or looking the wrong way.
+func blind() -> bool:
+	return sensors.any(func(q: Dictionary) -> bool: return q.bad != "") or ctl.detectors.any(func(q: Dictionary) -> bool: return q.get("flat", false))
 
 
 ## A pole goes down: its lamps go out, and two of its torn wires touch.
