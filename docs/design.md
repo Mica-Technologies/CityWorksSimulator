@@ -169,6 +169,8 @@ disconnects whoever goes on), `wire.gd` checks each message, and `fit.gd` what w
 the same thing. A table in `shared()` can end with a function that says which keys and values belong in it; without one,
 anything plain and small is let in, so a trade whose tables are looked up by number should have one. Only the host's
 computer writes the company's careers: whoever keeps a trade's books sends them there (`till.gd`).
+One player's computer runs the cars for everybody nearby. An officer who directs traffic on another one is told of there
+by `police_share.gd`: a second officer says the same words to those cars, and the count of who waited and who met comes back.
 
 **Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
 them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is
