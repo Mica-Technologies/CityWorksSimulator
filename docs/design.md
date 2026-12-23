@@ -87,6 +87,14 @@ shows later and never stops a job or costs marks. A break moves the clock but no
 the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
 computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
 
+**Fuel.** `fuel.gd` holds one tank as plain numbers: what a mile, an idle hour and running machinery take, the wrong
+fuel, prices and help. `fueling.gd` looks at the truck twice a second and works every frame only while a nozzle is out.
+It works out the kind of tank from the truck's class; a new kind of truck names its line of `Fuel.TANKS` in
+`Truck.burns`. `Truck.dry` takes the gas pedal away and nothing else, so the truck still rolls, steers and brakes.
+Machinery never takes the last 4%, so nobody is left up in a bucket. `fuel_station.gd` draws the forecourt, and the
+pump in each yard, as one mesh. Levels are kept per trade in `fuel_<trade>_career.json`, with the host's in a shared
+company. Practice and test runs have none of it unless a test sets `Fueling.forced`.
+
 **An officer's hand.** `Officer` holds one word for each approach of a junction (stop, go, or go with the lefts held)
 and stands in `Traffic.officers` while somebody directs. Drivers, cyclists and walkers ask it before the signal, out to
 as far as the officer can be made out: 230 feet with a vest by day, 46 in the dark without a light. Nothing keeps two

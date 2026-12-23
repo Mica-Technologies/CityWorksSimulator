@@ -320,7 +320,7 @@ func _process(delta: float) -> void:
 		clear()
 		return
 	_node.visible = true
-	_node.global_transform = Transform3D(Basis.looking_at(engine.dir, Vector3.UP), engine.pos)
+	_node.global_transform = traffic.shown_at(engine)
 	if at_door():
 		_siren.stop()
 	elif not _siren.playing:

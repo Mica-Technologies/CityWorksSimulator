@@ -36,6 +36,8 @@ for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-
 jobs.push(['trash', ['res://scenes/trash_test.tscn', '--', '--test']]);
 jobs.push(['bus', ['res://scenes/bus_test.tscn', '--', '--test']]);
 jobs.push(['needs', ['res://scenes/needs_test.tscn', '--', '--test']]);
+jobs.push(['fuel', ['res://scenes/fuel_test.tscn', '--', '--test']]);
+jobs.push(['fuel-city', ['res://scenes/fuel_test.tscn', '--', '--test', '--city']]);
 jobs.push(['dispatch', ['res://scenes/dispatch_test.tscn', '--', '--test']]);
 jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);
 jobs.push(['net-wire', ['res://scenes/net_wire_test.tscn', '--', '--test']]);
@@ -53,6 +55,7 @@ for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'p
 jobs.push(['world', ['res://scenes/world_test.tscn', '--', '--test']]);
 jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--test']]);
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
+jobs.push(['smooth', ['res://scenes/smooth_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
 jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);

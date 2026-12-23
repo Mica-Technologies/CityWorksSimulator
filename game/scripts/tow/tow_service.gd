@@ -146,22 +146,23 @@ func _drop(r: Dictionary) -> void:
 ## The load and the amber light go where the truck goes.
 func _follow(r: Dictionary, _delta: float) -> void:
 	var c: Traffic.Car = r.truck
-	var b := Basis.looking_at(c.dir, Vector3.UP)
+	var at: Transform3D = game.main.traffic.shown_at(c)
+	var b := at.basis
 	if not is_instance_valid(r.lamp):
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.55, 0.05)
 		l.omni_range = 14.0
 		add_child(l)
 		r.lamp = l
-	r.lamp.global_position = c.pos + Vector3(0, 2.7, 0) - b.z * 3.4
+	r.lamp.global_position = at.origin + Vector3(0, 2.7, 0) - b.z * 3.4
 	r.lamp.light_energy = 2.4 if not r.done and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.3 else 0.0
 	for i in r.cargo.size():
 		var v: Node3D = r.cargo[i][0]
 		var l: float = r.cargo[i][1]
 		if i == 0:
-			v.global_transform = Transform3D(b, c.pos + b.y * 1.07 + b.z * (-Vehicles.LENGTH.tow / 2.0 + 2.6 + l / 2.0))
+			v.global_transform = Transform3D(b, at.origin + b.y * 1.07 + b.z * (-Vehicles.LENGTH.tow / 2.0 + 2.6 + l / 2.0))
 		else:
-			v.global_transform = Transform3D(b * Basis(Vector3.RIGHT, 0.10), c.pos + b.y * 0.22 + b.z * (Vehicles.LENGTH.tow / 2.0 + 0.6 + l / 2.0))
+			v.global_transform = Transform3D(b * Basis(Vector3.RIGHT, 0.10), at.origin + b.y * 0.22 + b.z * (Vehicles.LENGTH.tow / 2.0 + 0.6 + l / 2.0))
 
 
 func _send(to: Vector3) -> Traffic.Car:

@@ -40,6 +40,7 @@ var push := Vector3.ZERO             # how hard the truck speeds up or turns, in
 var tilt_top := 0.0                  # the steepest the car has hung while it was dragged
 var dragged := 0.0                   # metres a locked tire was dragged over the road
 var low_end := 1.0                   # +1 when its front is the end that is lifted, or -1
+var _smooth: Smooth
 var _still := 0.0
 var _tail := Vector3.INF
 var _r := 0.335
@@ -214,6 +215,11 @@ func drive(s: PhysicsDirectBodyState3D) -> void:
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(car):
 		return
+	# On the truck it is shown between the steps as the truck is, or it would tremble on the bed.
+	if where == "road" and is_instance_valid(_smooth):
+		_smooth.free()
+	elif where != "road" and not is_instance_valid(_smooth):
+		_smooth = Smooth.make(car)
 	match where:
 		"road": _road(delta)
 		"bed": _bed(delta)
