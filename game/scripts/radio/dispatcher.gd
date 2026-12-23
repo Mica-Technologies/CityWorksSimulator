@@ -370,7 +370,8 @@ func _channel(c: String) -> void:
 	e.begun = true
 	if incidents.has(e.incident):
 		incidents[e.incident].announced = true
-	_heard[e.incident] = true
+	if e.incident != 0:
+		_heard[e.incident] = true       # 0 is all the talk that belongs to no call
 	var secs := _speak(e, l)
 	n.until = _clock + secs
 	if e.lines.is_empty():

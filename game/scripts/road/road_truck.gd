@@ -213,7 +213,7 @@ func _lights() -> void:
 		mi.position = Vector3(q[0].x, 2.32 + float(q[0].y), 3.0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-		_bulbs.append([bulb, q[1]])
+		_bulbs.append([bulb, q[1], absf(q[0].y - 0.53) > 0.3])
 	var pl := TrashModels.places(P)
 	_cab_light.position = Vector3(0, 2.55, float(pl.front) + 0.9)
 	_cab_light.omni_range = 2.4
@@ -500,7 +500,7 @@ func _process(delta: float) -> void:
 		match mode:
 			"left": lit = "left" in u
 			"right": lit = "right" in u
-			"caution": lit = i >= 7 and absf(RoadModels.lamps()[i][0].y - 0.53) > 0.3
+			"caution": lit = _bulbs[i][2]
 		(_bulbs[i][0] as StandardMaterial3D).emission_energy_multiplier = (7.0 if dark else 11.0) if lit and _blink < 0.6 else 0.0
 	if live and not _engine.playing:
 		_engine.play()
