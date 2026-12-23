@@ -32,6 +32,12 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
 - **Signal technician:** start the day at the signal shop. Guide pages for the detector types.
 - **Bicycles to ride:** a technician can take a bicycle to a job close by. It carries a small bag of supplies,
   not what the truck does.
+- **A new name:** the game becomes City Works Simulator, since it is no longer only about technicians. Change
+  the project name, the packages, the README and the docs in one commit, after the four branches are merged and
+  before the first release: the installers' ids cannot change after that. Saves come along from the old folder.
+- **More roles, later:** bus driver first (routes, stops, passengers, a timetable, priority at signals), then
+  snow plow and salt, tow truck, fire engine crew, train engineer, street sweeper, tree crew and police traffic
+  detail. Each uses something the city already has.
 - **Wording:** go over everything the player reads, in every trade, and say it the way a person would. "The
   fault is put right" is the kind of line to replace: "Fault fixed" or "You fixed the fault" is friendlier.
 - **Speed:** big buildings draw about 1,500 separate wall meshes; joining them is the main saving.
