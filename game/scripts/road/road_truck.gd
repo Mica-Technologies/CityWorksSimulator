@@ -26,6 +26,9 @@ const RACK := {
 	"cone": [Vector3(-0.90, 1.09, 1.55), 0.0, Vector3(0.44, 1.10, 0.44), "Cones"],
 	"ahead": [Vector3(0.74, 1.34, 3.17), 0.0, Vector3(0.34, 0.90, 0.20), "ROAD WORK AHEAD signs"],
 	"right": [Vector3(-0.74, 1.34, 3.17), 0.0, Vector3(0.34, 0.90, 0.20), "RIGHT LANE CLOSED sign"],
+	"onelane": [Vector3(1.03, 1.50, 2.12), PI / 2.0, Vector3(0.24, 0.92, 0.29), "ONE LANE ROAD AHEAD signs"],
+	"flagger": [Vector3(1.03, 1.50, 2.45), PI / 2.0, Vector3(0.24, 0.92, 0.29), "Flagger signs"],
+	"merge": [Vector3(1.03, 1.50, 2.78), PI / 2.0, Vector3(0.24, 0.92, 0.29), "Lane ends sign"],
 }
 
 ## Where a tool is taken hold of, on the truck.
@@ -41,7 +44,7 @@ static func grip(k: String) -> AABB:
 	return AABB(mid - size / 2.0, size)
 
 
-const HOLDS := {"cone": 18, "ahead": 2, "right": 1}
+const HOLDS := {"cone": 24, "ahead": 2, "right": 1, "onelane": 2, "flagger": 2, "merge": 1}
 
 var mode := "off"
 var hot := false                     # there is asphalt in the box
@@ -288,7 +291,7 @@ func _fill(k: String) -> void:
 				var c := WorkZone.cone()
 				c.position = Vector3(0, i * 0.055, 0)
 				n.add_child(c)
-		"ahead", "right":
+		"ahead", "right", "onelane", "flagger", "merge":
 			for i in int(stock[k]):
 				var s := Solid.new()
 				s.tube([Vector3(-0.09 + i * 0.17, -0.42, 0), Vector3(-0.09 + i * 0.17, 0.42, 0)], 0.055, "#ef6a0c:0.5", 12)

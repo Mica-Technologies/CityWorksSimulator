@@ -10,6 +10,11 @@ var g := {}                          # the closure, as ZonePlan.shape gives it
 var ends := []                       # for a sidewalk: where the corners are, as `u`
 var exact := true                    # things go to their marks
 var index := -1                      # of the street
+var street: ZoneStreet               # it, and the blocks its signs may stand on
+var staffed := false                 # two flaggers come along by themselves
+var men: Array[ZoneFlagger] = []
+var _mind := 0.0
+var reach := Vector2.ZERO            # the first and the last of its marks, as `u`
 var flags: FlagZone                  # what the cars do about it
 var ordered := []                    # what went out or came in at the wrong time: [text]
 var _said := {}
@@ -29,6 +34,7 @@ static func lay(parent: Node3D, world_: Node3D, traffic_: Traffic, i: int, side_
 	z.traffic = traffic_
 	z.index = i
 	z.edge = world_.net.edges[i]
+	z.street = ZoneStreet.of(world_.net, i)
 	z.side = side_
 	z.many = shape.many
 	z.g = shape
@@ -44,22 +50,29 @@ static func lay(parent: Node3D, world_: Node3D, traffic_: Traffic, i: int, side_
 
 ## A place by the plan's own numbers.
 func at_(u: float, x: float) -> Vector3:
-	return WorkZone.spot(world, edge, from + side * u, side * x)
+	var p: Vector2 = street.place(from + side * u, side * x)[0]
+	return Vector3(p.x, world.ground(Vector3(p.x, 0, p.y)), p.y)
 
 
 func ahead_(u := 0.0) -> Vector3:
-	return WorkZone.heading(edge, from + side * u) * side
+	var d: Vector2 = street.place(from + side * u, 0.0)[1]
+	return Vector3(d.x, 0, d.y) * side
 
 
 ## [u, x] of a place.
 func measure(p: Vector3) -> Array:
-	var q := TrashRoute.beside(edge, Vector2(p.x, p.z))
+	var q := street.measure(p)
 	return [(float(q[0]) - from) * side, float(q[1]) * side]
 
 
 func _plan() -> void:
-	for q: Dictionary in ZonePlan.lay(g, ends):
+	for q: Dictionary in ZonePlan.lay(g, ends, func(u: float, way: int) -> float: return (street.clear(from + side * u, -way * side) - from) * side):
+		var s := from + side * float(q.u)
+		if q.kind == "end" and (s < street.from() + 3.0 or s > street.to() - 3.0):
+			g.past_end = g.get("past_end", []) + [q.way]             # they are around the next bend by then
+			continue
 		marks.append({"kind": q.kind, "u": q.u, "x": q.x, "way": q.way, "at": at_(q.u, q.x), "face": -ahead_(q.u) * float(q.way), "node": null})
+		reach = Vector2(minf(reach.x, q.u), maxf(reach.y, q.u))
 
 
 ## Puts everything out at once, as another crew has left it.
@@ -182,11 +195,43 @@ func _shut() -> void:
 				flags = FlagZone.make(traffic, self)
 				if flags:
 					FlagZone.join(traffic, "%s%d" % [KEY, index], flags)
+					if staffed:
+						empty_lane()
 	elif not is_closed and lane >= 0:
 		_open()
 
 
+## Nobody is among the cones of a lane that has just been closed.
+func empty_lane(both := false) -> void:
+	if flags == null or traffic.led:
+		return
+	for r in flags.rules if both else [flags.rules[0]]:
+		for c: Traffic.Car in traffic.lane(r.lane).cars.duplicate():
+			if c.s > r.hold and c.s - c.length < r.out:
+				traffic._remove(traffic.cars.find(c))
+
+
+## Runs the flaggers, ten times a second, where nobody plays one of them.
+func mind(dt: float) -> void:
+	_mind += dt
+	if flags == null or _mind < 0.1:
+		return
+	if staffed and men.is_empty() and flags.rules[0].flagged:
+		for i in 2:
+			var p := ZonePlan.station(g, i)
+			var at := at_(p.x, p.y)
+			men.append(ZoneFlagger.make(self, at, -ahead_(p.x) * (1.0 if i == 0 else -1.0), index + 31 + i, flags.rules[i]))
+	if traffic.led:
+		for r in flags.rules:
+			r.look(traffic.lane(r.lane), _mind)
+	flags.think(_mind)
+	_mind = 0.0
+
+
 func _open() -> void:
+	for m in men:
+		m.queue_free()
+	men.clear()
 	if lane >= 0 and g.app == "lane":
 		traffic.closed.erase(lane)
 	lane = -1
@@ -204,7 +249,7 @@ func obstacles() -> Array:
 func _in_the_way() -> Array:
 	var out := _all().filter(func(n: Node3D) -> bool: return n.get_meta("kind") in ["cone", "drum"]).map(func(n: Node3D) -> Array: return [n.global_position, 0.32, true])
 	# Where the lane is closed outright, between the cones too.
-	if lane >= 0 and g.app == "lane":
+	if lane >= 0 and g.app in ["lane", "yield"]:
 		if _fill.is_empty():
 			var r := (kerb - middle) / 2.0 - 0.15
 			for i in int(float(g.long) / 3.0) + 2:
@@ -228,6 +273,8 @@ func things() -> Array:
 		var way := 1
 		if n.get_meta("kind") in ZonePlan.FACED or n.get_meta("kind") == "walk":
 			way = 1 if float(q[0]) < float(g.long) / 2.0 else -1
+			if n.get_meta("kind") == "end":
+				way = -way           # it is for those who have come past
 		var f := -n.global_basis.z
 		out.append({"kind": n.get_meta("kind"), "u": q[0], "x": q[1], "way": way, "off": absf(Vector2(f.x, f.z).angle_to(Vector2(-ahead_(q[0]).x, -ahead_(q[0]).z) * way)), "down": n.has_meta("down"), "node": n})
 	return out

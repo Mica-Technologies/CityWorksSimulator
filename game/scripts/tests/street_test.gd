@@ -69,30 +69,25 @@ func _paving_zones() -> void:
 		game.truck.set_cones(true)
 		await wait(0.2)
 		var name_ := "%s on %s" % [k, j.spot]
-		var z := game.truck._cones as WorkZone
+		var z := game.truck._cones as ZoneSite
 		ok(z != null and z.complete(), "%s: a whole work zone" % name_)
 		if z == null:
 			c.give_up()
 			continue
-		if z is ZoneSite:
-			var s: ZoneSite = z
-			ok(s.judged().ok, "%s: as the manual has it %s" % [name_, s.judged().notes])
-			ok(s.flags != null and s.flags.rules[0].flagged and s.g.buffer > 14.0, "%s: flaggers at both ends, a buffer of %.0f m" % [name_, s.g.buffer])
-			var q := s.measure(game.truck.global_position)
-			ok(q[0] > 4.0 and q[0] < 24.0 and q[1] > 0.0, "%s: the truck stands behind the cones, at %.0f" % [name_, q[0]])
+		ok(z.judged().ok, "%s: as the manual has it %s" % [name_, z.judged().notes])
+		var q := z.measure(game.truck.global_position)
+		ok(q[0] > 0.0 and q[0] < float(z.g.long) and q[1] > 0.0, "%s: the truck stands behind the cones, at %.0f of %.0f" % [name_, q[0], z.g.long])
+		if z.g.app == "flag":
+			var large := k in ["overlay", "mill_fill"]
+			ok(z.flags != null and z.flags.rules[0].flagged and (not large or z.g.buffer > 14.0), "%s: flaggers at both ends, a buffer of %.0f m" % [name_, z.g.buffer])
 			Engine.time_scale = 3.0
-			for r in s.flags.rules:
+			for r in z.flags.rules:
 				r.rate = 6.0             # some come both ways, whatever street it is
 			await wait(90.0)
 			Engine.time_scale = 1.0
-			ok(s.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1), "%s: the paddles turn" % name_)
+			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1), "%s: the paddles turn" % name_)
 		else:
-			var signs := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "ahead")
-			var cones := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "cone")
-			var far: float = signs[0].at.distance_to(cones[0].at)
-			ok(signs.size() == 2 and far > 29.0 and signs[1].at.distance_to(cones[-1].at) > 26.0, "%s: a sign each way, %.0f m before the cones" % [name_, far])
-			var by: Array = TrashRoute.beside(z.edge, Vector2(game.truck.global_position.x, game.truck.global_position.z))
-			ok(float(by[0]) > minf(z.from, z.to) and float(by[0]) < maxf(z.from, z.to), "%s: the cones go past the truck" % name_)
+			ok(int(z.edge.mph) <= 25 and int(z.edge.vol) <= ZonePlan.QUIET, "%s: taking turns, on a quiet street" % name_)
 		game.truck.set_cones(false)
 		ok(t.flags.is_empty() and t.rules.is_empty(), "%s: picked up again" % name_)
 		c.give_up()
@@ -130,6 +125,7 @@ func _zones(kind: String, times: int) -> void:
 	var c := game.road
 	var found := 0
 	var streets := {}
+	var apps := {}
 	for i in times:
 		var j := c.make(kind)
 		if not j.has("edge"):
@@ -138,24 +134,26 @@ func _zones(kind: String, times: int) -> void:
 		streets[j.edge] = true
 		c.take(j)
 		var z := c._lay_out(game.main)
-		var far := func(q: Dictionary) -> float: return Vector2(q.at.x - j.at.x, q.at.z - j.at.z).length()
-		var ahead := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "ahead")
-		var cones := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "cone")
-		var long: float = far.call(cones[0])
-		var need := WorkZone.taper(z.edge, z.many)
-		var good: bool = long > need * 0.97 and far.call(ahead[0]) > long + 29.0 * (2.0 if z.many else 1.0) and cones.size() <= RoadTruck.HOLDS.cone
-		if z.many:
-			var right := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "right")
-			good = good and far.call(right[0]) > long + 29.0 and far.call(ahead[0]) > far.call(right[0]) + 29.0
-			good = good and need >= (74.0 if int(z.edge.mph) == 35 else 97.0)
-		else:
-			good = good and need > 15.24 and need < 30.5 and ahead.size() == 2 and far.call(ahead[1]) > float(RoadCrew.LONG[kind]) + 13.0 + 29.0
-		if not good:
-			ok(false, "%s on %s: taper %.0f of %.0f m, signs %s, %d cones" % [kind, j.spot, long, need, ahead.map(far), cones.size()])
+		z.fill()
+		var name_ := "%s on %s, %d mph" % [kind, j.spot, z.g.mph]
+		var q := z.judged()
+		if not q.ok:
+			ok(false, "%s: as the manual has it %s" % [name_, q.notes])
+		var bad := z.marks.filter(func(m: Dictionary) -> bool: return m.kind != "cone" and z.street.gaps.any(func(w: Array) -> bool: return z.from + z.side * m.u > w[0] + 0.1 and z.from + z.side * m.u < w[1] - 0.1))
+		if not bad.is_empty():
+			ok(false, "%s: a sign in a crossing" % name_)
+		for k: String in ["cone", "ahead", "right", "onelane", "flagger", "merge", "drum", "end"]:
+			var n := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == k).size()
+			if n > int(RoadTruck.HOLDS.get(k, 0)):
+				ok(false, "%s: %d of %s, more than the truck has" % [name_, n, k])
+		var way: String = "lane" if int(z.edge.n) > 1 else ("flag" if int(z.edge.mph) > 25 or int(z.edge.vol) > ZonePlan.QUIET else "")
+		if way != "" and z.g.app != way:
+			ok(false, "%s: closed as %s" % [name_, z.g.app])
+		apps[z.g.app] = apps.get(z.g.app, 0) + 1
 		z.clear()
 		c.give_up()
 		await get_tree().process_frame
-	ok(found == times and streets.size() > 3, "%s: %d of %d places found, on %d streets" % [kind, found, times, streets.size()])
+	ok(found == times and streets.size() > 3, "%s: %d of %d places found, on %d streets, as %s" % [kind, found, times, streets.size(), apps])
 
 
 func _road() -> void:

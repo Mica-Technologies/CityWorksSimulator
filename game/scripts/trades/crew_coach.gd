@@ -96,6 +96,20 @@ func _add(id: String, done: bool, act: Array, do: String, why := "", know := "",
 
 
 ## Drives up, if they are not there yet.
+## Whether the player is anywhere along a work zone: its signs stand a long way out, and that is not driving off.
+func by_zone(z: ZoneSite) -> bool:
+	if not is_instance_valid(z) or z.marks.is_empty():
+		return false
+	var q := z.measure(game.player.global_position)
+	return absf(q[1]) < 40.0 and float(q[0]) > float(z.reach.x) - 60.0 and float(q[0]) < float(z.reach.y) + 60.0
+
+
+## A word about a mark that is a long walk away.
+func far_off(at: Vector3) -> String:
+	var d := game.player.global_position.distance_to(at)
+	return " It's about %d ft from here, so you can take the truck." % (roundi(d / 0.3048 / 50.0) * 50) if d > 70.0 and game.player.truck == null else ""
+
+
 func _drive(near := 45.0) -> void:
 	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the job page takes you straight there." % game.bikes.skip(), "", crew.spot(_job).at)
 

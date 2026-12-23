@@ -22,6 +22,7 @@ func _ready() -> void:
 	_walks()
 	_posts()
 	_street()
+	_blocks()
 	_shifted()
 	_told()
 	_tables()
@@ -35,7 +36,7 @@ func _near(a: float, b: float, by := 1.0) -> bool:
 
 func _numbers() -> void:
 	var ft := ZonePlan.FT
-	for q: Array in [[25, false, 100], [40, false, 100], [45, false, 350], [30, true, 500], [45, true, 500]]:
+	for q: Array in [[25, false, 100], [30, false, 100], [35, false, 350], [40, false, 350], [45, false, 350], [30, true, 500], [45, true, 500]]:
 		check(_near(ZonePlan.apart(q[0], q[1]) / ft, q[2]), "signs at %d mph" % q[0])
 	for q: Array in [[25, 125], [30, 180], [35, 245], [40, 320], [45, 540], [55, 660]]:
 		check(_near(ZonePlan.taper(12.0 * ft, q[0]) / ft, q[1]), "a taper for twelve feet at %d mph: %.0f" % [q[0], ZonePlan.taper(12.0 * ft, q[0]) / ft])
@@ -185,12 +186,12 @@ class Ground:
 		return 0.0 if p.x < 1e9 else 1.0
 
 
-func _site(t: Traffic, app: String, cls := "collector") -> ZoneSite:
+func _site(t: Traffic, app: String, cls := "collector", s0 := 180.0) -> ZoneSite:
 	var w := Ground.new()
 	w.net = t.net
 	add_child(w)
 	var g := ZonePlan.shape(app, cls, int(t.net.edges[0].mph), false, ZoneCrew.LONG[app])
-	var z := ZoneSite.lay(self, w, t, 0, 1.0, 180.0, g)
+	var z := ZoneSite.lay(self, w, t, 0, 1.0, s0, g)
 	z.fill()
 	return z
 
@@ -281,14 +282,50 @@ func _street() -> void:
 	t.queue_free()
 
 
+## Three short blocks in a row, the middle one drawn the other way: signs go on the next block, and never in a crossing.
+func _blocks() -> void:
+	var e := func(a: int, b: int, x0: float, x1: float) -> Dictionary:
+		return {"a": a, "b": b, "cls": "collector", "name": "Test Street", "mph": 30, "vol": 5000, "len": absf(x1 - x0), "n": 1, "d": "suburb", "pts": [x0, 0.0, x1, 0.0]}
+	var side := {"a": 1, "b": 4, "cls": "local", "name": "Side Street", "mph": 25, "len": 90.0, "n": 1, "d": "suburb", "pts": [100.0, 0.0, 100.0, 90.0]}
+	var leg := func(q: int, end: int, x: float, z := 0.0) -> Dictionary: return {"e": q, "end": end, "d": [x, z], "cut": 8.0}
+	var net := {"edges": [e.call(0, 1, 0.0, 100.0), e.call(2, 1, 300.0, 100.0), e.call(2, 3, 300.0, 440.0), side], "nodes": [
+		{"legs": [leg.call(0, 0, 1.0)]}, {"legs": [leg.call(0, 1, -1.0), leg.call(1, 1, 1.0), leg.call(3, 0, 0.0, 1.0)]},
+		{"legs": [leg.call(1, 0, -1.0), leg.call(2, 0, 1.0)]}, {"legs": [leg.call(2, 1, -1.0)]}, {"legs": [leg.call(3, 1, 0.0, -1.0)]}]}
+	var z := ZoneStreet.of(net, 1)
+	check(_near(z.from(), -140.0) and _near(z.to(), 300.0), "a street goes on past its corners: %.0f to %.0f" % [z.from(), z.to()])
+	for s: float in [-100.0, 40.0, 250.0]:
+		var p: Array = z.place(s, 3.0)
+		check(_near(p[0].x, 300.0 - s) and _near(p[0].y, -3.0) and p[1].x < -0.99, "a place at %.0f: %s" % [s, p])
+		var q := z.measure(Vector3(p[0].x, 0, p[0].y))
+		check(_near(q[0], s) and _near(q[1], 3.0), "and back again: %s" % [q])
+	check(_near(z.clear(200.0, 1.0), 212.01) and _near(z.clear(200.0, -1.0), 187.99), "no sign in a crossing: %.1f, %.1f" % [z.clear(200.0, 1.0), z.clear(200.0, -1.0)])
+	var g := ZonePlan.shape("flag", "collector", 30, false, 20.0, 0.0)
+	check(z.refuses(g, 90.0, 1.0, []) == "", "a short block will do, with its signs on the next: %s" % z.refuses(g, 90.0, 1.0, []))
+	check(z.refuses(g, 20.0, 1.0, []) == "too short", "not so near the corner: %s" % z.refuses(g, 20.0, 1.0, []))
+	check(z.refuses(g, 90.0, 1.0, [Vector3(190, 0, -6)]) == "bus stop", "not over a bus stop")
+	net.edges[1].bike = {"kind": "lane"}
+	check(z.refuses(g, 90.0, 1.0, []) == "bike lane", "nor over a bike lane")
+	net.edges[1].erase("bike")
+	net.edges[1].mph = 40
+	net.edges[2].len = 60.0
+	check(ZoneStreet.of(net, 1).refuses(ZonePlan.shape("flag", "collector", 40, false, 20.0, 0.0), 90.0, 1.0, []) == "no room for the signs", "nor where its signs have nowhere to go")
+
+
 func _shifted() -> void:
 	var t := _city()
 	t.net.edges[0].cls = "minor"
 	t.net.edges[0].mph = 35
+	# Its signs need more street than the others.
+	t.net.edges[0].len = 800.0
+	t.net.edges[0].pts = [0.0, 0.0, 800.0, 0.0]
+	t.net.lanes[0].p[3] = 800.0
+	t.net.lanes[1].p[0] = 800.0
+	t._edge_lanes()
+	t.focus = Vector3(400, 0, 0)
 	for i in 2:
 		t.net.lanes[i].p[2] = 1.7 if i == 0 else -1.7
 		t.net.lanes[i].p[5] = t.net.lanes[i].p[2]
-	var z := _site(t, "shift", "minor")
+	var z := _site(t, "shift", "minor", 380.0)
 	check(z.flags != null and z.judged().ok, "both lanes shifted: %s" % [z.judged().notes])
 	for r in z.flags.rules:
 		r.rate = 9.0

@@ -1,18 +1,13 @@
 class_name WorkZone
 extends Node3D
-## The signs and cones round a piece of work in the street, as the manual lays them out for a short job on a quiet
-## street: ROAD WORK AHEAD for both ways, a taper of cones that takes the lane away, cones along the work, and one where
-## the lane opens again. On a street with two lanes each way the near lane closes with a longer taper and a sign that
-## says so. Each thing has its mark; what stands on its mark counts. Cones that stand close the lane to cars.
+## The things a work zone in the street is made of, and what has been put where: orange signs on folding stands and cones,
+## each with a mark it belongs on. ZoneSite lays the marks out by the manual, for every crew that works in the street.
 
 signal placed(kind: String, left: int)
 signal reached(node: Node3D)         # somebody takes one up
 
 const FACES := {"ahead": ["ROAD", "WORK", "AHEAD"], "right": ["RIGHT LANE", "CLOSED", "AHEAD"], "end": ["END", "ROAD WORK"], "shoulder": ["SHOULDER", "WORK"], "onelane": ["ONE LANE", "ROAD", "AHEAD"]}
 const SNAP := 1.6
-const APART := 30.5                  # between signs, and from the last to the taper: 100 ft on a slow city street
-const TWO_WAY := 16.5                # the taper where both ways share what is left: 50 to 100 ft
-const ENDS := 7.0                    # no sign nearer than this to where the street ends
 
 var world: Node3D
 var traffic: Traffic
@@ -31,22 +26,6 @@ var _t := 0.0
 static var _meshes := {}
 var _from := 0.0
 var _fill := []
-
-
-static func make(parent: Node3D, world_: Node3D, traffic_: Traffic, e: Dictionary, side_: float, a: float, b: float, wide := false, across := NAN) -> WorkZone:
-	var z := WorkZone.new()
-	z.world = world_
-	z.traffic = traffic_
-	z.edge = e
-	z.side = side_
-	z.many = wide
-	z.middle = across
-	# `from` is met first by whoever drives in the closed lane.
-	z.from = minf(a, b) if side_ > 0.0 else maxf(a, b)
-	z.to = maxf(a, b) if side_ > 0.0 else minf(a, b)
-	parent.add_child(z)
-	z._plan()
-	return z
 
 
 ## A place on the street: `s` along it, `x` across, to the right of the way it runs.
@@ -75,53 +54,6 @@ static func find_kerb(world_: Node3D, e: Dictionary, s: float, side_: float) -> 
 	return about
 
 
-## How long the cones slant. Where a lane must merge it is the lane's width times the square of the speed over 60,
-## in feet.
-static func taper(e: Dictionary, wide: bool) -> float:
-	var v := float(e.get("mph", 35))
-	return 12.0 * v * v / 60.0 * 0.3048 if wide else TWO_WAY
-
-
-## The street a zone needs before the work, and after the last of its cones.
-static func before(e: Dictionary, wide: bool) -> float:
-	return taper(e, wide) + 3.0 + APART * (2.0 if wide else 1.0) + ENDS
-
-
-static func after(wide: bool) -> float:
-	return 4.0 if wide else APART + ENDS
-
-
-func _plan() -> void:
-	var d := side
-	kerb = find_kerb(world, edge, (from + to) / 2.0, side)
-	if is_nan(middle):
-		middle = 0.2 if not many else kerb - 3.9
-	var long_ := taper(edge, many)
-	# Cones in a taper stand no farther apart in feet than the speed in miles an hour; half that where both ways share.
-	var n := ceili(long_ / (float(edge.get("mph", 35)) * 0.3048)) + 1 if many else 5
-	var start := long_ + 3.0
-	var room := func(s: float) -> float: return clampf(s, ENDS, float(edge.len) - ENDS)
-	_mark("ahead", room.call(from - d * (start + APART * (2.0 if many else 1.0))), side * (kerb + 0.75), d)
-	if many:
-		_mark("right", room.call(from - d * (start + APART)), side * (kerb + 0.75), d)
-	else:
-		_mark("ahead", room.call(to + d * APART), -side * (find_kerb(world, edge, to, -side) + 0.75), -d)
-	for i in n:
-		var k := i / float(n - 1)
-		_mark("cone", from - d * lerpf(start, 3.0, k), side * lerpf(kerb - 0.45, middle, k), d)
-	var long := absf(to - from)
-	var m := maxi(1, ceili(long / 7.0))
-	for i in m + 1:
-		_mark("cone", lerpf(from, to, i / float(m)), side * middle, d)
-	_mark("cone", to + d * 3.0, side * lerpf(middle, kerb, 0.5), d)
-
-
-func _mark(kind: String, s: float, x: float, d: float) -> void:
-	s = clampf(s, 1.0, float(edge.len) - 1.0)
-	var at := spot(world, edge, s, x)
-	marks.append({"kind": kind, "at": at, "face": -heading(edge, s) * d, "node": null})
-
-
 # ---------------------------------------------------------------- the things
 
 static func cone_mesh() -> ArrayMesh:
@@ -144,7 +76,7 @@ static func cone() -> Node3D:
 	return n
 
 
-## A warning sign on its folding stand: orange, on its point, black words.
+## A warning sign on its folding stand: orange, on its point, black words, 36 in on a side.
 static func sign_(kind: String) -> Node3D:
 	var root := Node3D.new()
 	if not _meshes.has("stand"):
@@ -154,10 +86,10 @@ static func sign_(kind: String) -> Node3D:
 			s.box(Vector3(cos(a) * 0.62, 0.015, sin(a) * 0.62), Vector3(0.03, 0.015, 0.03), "rubber", 0.006)
 		s.rod(Vector3(0, 0.26, 0), Vector3(0, 0.95, 0), 0.019, "steel", 10)
 		s.box(Vector3(0, 0.30, 0), Vector3(0.05, 0.05, 0.05), "orange", 0.01)
-		s.rod(Vector3(0, 0.40, 0), Vector3(0, 2.18, 0), 0.010, "steel", 6)
+		s.rod(Vector3(0, 0.40, 0), Vector3(0, 1.90, 0), 0.010, "steel", 6)
 		_meshes.stand = s.mesh()
 		s = Solid.new()
-		var h := 0.86
+		var h := 0.646
 		s.at = Transform3D(Basis(Vector3.BACK, PI / 4.0), Vector3(0, 1.30, -0.02))
 		var e := h / sqrt(2.0)
 		s.box(Vector3.ZERO, Vector3(e, e, 0.004), "#ef6a0c:0.42:0:0.4", 0.004)
@@ -176,12 +108,12 @@ static func sign_(kind: String) -> Node3D:
 		l.text = words[i]
 		l.font = UI.road_font()
 		l.font_size = 128
-		l.pixel_size = (0.18 if words[i].length() < 8 else 0.13) / 92.0
+		l.pixel_size = (0.135 if words[i].length() < 8 else 0.098) / 92.0
 		l.modulate = Color(0.02, 0.02, 0.02)
 		l.outline_size = 0
 		l.shaded = true
 		l.double_sided = false
-		l.position = Vector3(0, 1.30 + ((words.size() - 1) / 2.0 - i) * 0.23, -0.030)
+		l.position = Vector3(0, 1.30 + ((words.size() - 1) / 2.0 - i) * 0.17, -0.030)
 		l.rotation.y = PI
 		l.visibility_range_end = 120.0
 		root.add_child(l)
@@ -202,11 +134,6 @@ func complete() -> bool:
 	return missing().is_empty()
 
 
-## The lane is safe to work in.
-func closed() -> bool:
-	return missing("cone").size() <= 1
-
-
 func out() -> int:
 	return marks.filter(func(m: Dictionary) -> bool: return m.node != null).size() + loose.size()
 
@@ -220,35 +147,6 @@ func nearest(kind: String, at: Vector3, far := SNAP) -> Dictionary:
 			far = d
 			best = m
 	return best
-
-
-## Puts a thing down. On its mark when one is near.
-func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
-	var n := cone() if kind == "cone" else sign_(kind)
-	add_child(n)
-	var m := nearest(kind, at)
-	if not m.is_empty():
-		# The far marks were set out before the ground there was.
-		m.at.y = world.ground(m.at, m.at.y)
-		at = m.at
-		face = m.face
-		m.node = n
-	else:
-		loose.append(n)
-	n.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), at)
-	n.set_meta("kind", kind)
-	var tall := kind != "cone"
-	Usable.make(n, Vector3(0, 1.0 if tall else 0.38, 0), Vector3(1.0, 1.9, 0.3) if tall else Vector3(0.40, 0.78, 0.40), word(kind), func() -> void: reached.emit(n), "Pick it up").reach = 3.0
-	_shut()
-	placed.emit(kind, missing().size())
-	return n
-
-
-## Puts everything out at once, for a crew that does not do it by hand.
-func fill() -> void:
-	for m in marks:
-		if m.node == null:
-			put(m.kind, m.at, m.face)
 
 
 ## Nothing in it is to be picked up one by one.
@@ -280,44 +178,17 @@ func _all() -> Array:
 	return marks.filter(func(m: Dictionary) -> bool: return m.node != null).map(func(m: Dictionary) -> Node3D: return m.node) + loose
 
 
-## The lane closes when the cones stand, and opens when they go.
+## Something has been put down or taken up.
 func _shut() -> void:
-	if closed() and lane < 0:
-		var mid := spot(world, edge, from, side * (kerb - 2.0))
-		var best := 2.6
-		for q: Array in traffic._near:
-			var l := traffic.lane(q[0])
-			for i in l.pts.size() - 1:
-				var p := Geometry3D.get_closest_point_to_segment(mid, l.pts[i], l.pts[i + 1])
-				var d := Vector2(p.x - mid.x, p.z - mid.z).length()
-				if d < best and (l.pts[i + 1] - l.pts[i]).dot(heading(edge, from) * side) > 0.0:
-					best = d
-					lane = l.id
-					_from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - taper(edge, many) - 5.0)
-		# With one lane each way nobody is held: they go round when nothing comes.
-		if lane >= 0 and many:
-			traffic.closed[lane] = _from
-	elif not closed() and lane >= 0:
-		traffic.closed.erase(lane)
-		lane = -1
+	pass
 
 
-## What cars must keep clear of: the cones, and between them the lane they close.
+## What cars must keep clear of.
 func obstacles() -> Array:
-	var out := _all().map(func(n: Node3D) -> Array: return [n.global_position, 0.35, true])
-	if lane >= 0:
-		if _fill.is_empty():
-			var inner := minf(middle, kerb - 1.0)
-			var r := (kerb - inner) / 2.0 - 0.15
-			for i in int(absf(to - from) / 3.0) + 4:
-				_fill.append([spot(world, edge, from + side * (i * 3.0 - 2.0), side * (kerb + inner) / 2.0), r, true])
-		out.append_array(_fill)
-	return out
+	return []
 
 
 func clear() -> void:
-	if lane >= 0:
-		traffic.closed.erase(lane)
 	queue_free()
 
 

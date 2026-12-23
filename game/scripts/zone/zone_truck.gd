@@ -14,12 +14,13 @@ const BEDS := {
 	"shiftr": [Vector3(0.82, 1.55, 1.64), 0.0, Vector3(0.40, 0.95, 0.34), "Right curve signs"],
 	"shoulder": [Vector3(0.82, 1.55, 2.03), 0.0, Vector3(0.40, 0.95, 0.34), "SHOULDER WORK signs"],
 	"cross": [Vector3(0.82, 1.55, 2.42), 0.0, Vector3(0.40, 0.95, 0.34), "Sidewalk detour signs"],
+	"end": [Vector3(0.82, 1.55, 2.81), 0.0, Vector3(0.40, 0.95, 0.34), "END ROAD WORK signs"],
 	"cone": [Vector3(-0.80, 1.09, 0.0), 0.0, Vector3(0.54, 1.10, 1.10), "Cones"],
 	"drum": [Vector3(-0.80, 1.09, 1.35), 0.0, Vector3(0.60, 1.30, 1.20), "Drums"],
 	"walk": [Vector3(-0.72, 1.09, 2.45), PI / 2.0, Vector3(0.70, 1.20, 0.60), "Sidewalk barricades"],
 	"paddle": [Vector3(0.80, 1.98, -0.90), 0.0, Vector3(0.50, 0.55, 0.16), "STOP/SLOW paddle"],
 }
-const CARRIES := {"ahead": 2, "onelane": 2, "flagger": 2, "right": 1, "merge": 1, "shiftl": 1, "shiftr": 1, "shoulder": 1, "cross": 2, "cone": 30, "drum": 12, "walk": 2}
+const CARRIES := {"ahead": 2, "onelane": 2, "flagger": 2, "right": 1, "merge": 1, "shiftl": 1, "shiftr": 1, "shoulder": 1, "cross": 2, "end": 2, "cone": 30, "drum": 12, "walk": 2}
 const DOWN := 1.4                    # seconds the attenuator takes, by the quarter turn
 
 var tma := false                     # it is down

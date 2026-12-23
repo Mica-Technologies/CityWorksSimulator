@@ -33,7 +33,7 @@ func how() -> String:
 
 
 static func a(k: String) -> String:
-	return {"cone": "the cones", "drum": "the drums", "walk": "a barricade", "paddle": "the paddle", "cross": "the CROSS HERE signs", "flagger": "the flagger signs", "merge": "the lane ends sign", "shiftl": "the left curve sign", "shiftr": "the right curve sign", "right": "the RIGHT LANE CLOSED sign", "shoulder": "the SHOULDER WORK sign", "onelane": "the ONE LANE ROAD signs", "ahead": "the ROAD WORK AHEAD signs"}.get(k, k)
+	return {"cone": "the cones", "drum": "the drums", "walk": "a barricade", "end": "the END ROAD WORK signs", "paddle": "the paddle", "cross": "the CROSS HERE signs", "flagger": "the flagger signs", "merge": "the lane ends sign", "shiftl": "the left curve sign", "shiftr": "the right curve sign", "right": "the RIGHT LANE CLOSED sign", "shoulder": "the SHOULDER WORK sign", "onelane": "the ONE LANE ROAD signs", "ahead": "the ROAD WORK AHEAD signs"}.get(k, k)
 
 
 func _place(k: String) -> Vector3:
@@ -62,11 +62,11 @@ func _make() -> void:
 	if c.active.app == "mobile":
 		_mobile()
 		return
-	if not is_instance_valid(c._scene) or t.driver == null and crew.far(_job) > 420.0:
+	if not is_instance_valid(c._scene) or t.driver == null and crew.far(_job) > 60.0 and not by_zone(c.zone):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
 		return
 	if t.driver != null:
-		_add("out", crew.far(_job) > 260.0, ["press", "{use}  get out"], "Stop out of the way of traffic and get out.")
+		_add("out", crew.far(_job) > 60.0 and not by_zone(c.zone), ["press", "{use}  get out"], "Stop out of the way of traffic and get out.")
 		_add("drive", false, ["drive"], "Drive up to the work.", "", "", crew.spot(_job).at)
 		return
 	match c.active.kind:
@@ -119,13 +119,14 @@ func _mark(m: Dictionary) -> void:
 	var why := ""
 	if sign_:
 		do = "Stand the %s sign on its mark." % ZoneModels.short(m.kind)
-		why = "%s apart at %d mph%s. It faces the cars." % [ZonePlan.feet(ZonePlan.apart(z.g.mph, z.g.rural)), z.g.mph, " out here" if z.g.rural else ""]
+		why = "%s apart at %d mph%s. It faces the cars." % [ZonePlan.feet(ZonePlan.apart(z.g.mph, z.g.rural)), z.g.mph, " out here" if z.g.rural else ""] + far_off(m.at)
 		match m.kind:
 			"walk":
 				do = "Set the barricade across the sidewalk."
 				why = "All the way across, so nobody walks around it, and with a rail low enough for a cane."
 			"cross": why = "At the corner, where people can still cross. Beside the walk, not on it."
 			"flagger": why = "The last sign before the flagger."
+			"end": why = "Past everything, for the people who are driving away from it."
 	elif float(m.u) < ZonePlan.start(z.g) + float(z.g.slant) + 0.1:
 		why = "The taper has to be %s long here. At most %s between them." % [ZonePlan.feet(ZonePlan.slant(z.g)[0]), ZonePlan.feet(ZonePlan.gaps(z.g)[0])]
 	elif float(m.u) < 0.0:

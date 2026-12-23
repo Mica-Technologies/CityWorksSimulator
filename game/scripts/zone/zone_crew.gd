@@ -155,7 +155,7 @@ func _fits(i: int, app: String) -> bool:
 		return false
 	if app == "walk":
 		var nodes: Array = game.main.world.net.nodes
-		if nodes[int(e.a)].legs.size() < 3 or nodes[int(e.b)].legs.size() < 3:
+		if nodes[int(e.a)].legs.size() < 3 or nodes[int(e.b)].legs.size() < 3 or e.get("bike", {}).get("kind", "") == "path":
 			return false
 	return not room(app, e).is_empty()
 
@@ -175,7 +175,7 @@ func _find_place(j: Dictionary) -> void:
 					var p: Array = TrashRoute.on(net.edges[i], float(net.edges[i].len) / 2.0)
 					if Vector2(p[0].x - from.x, p[0].y - from.z).length() < reach:
 						list.append(i)
-			for t in 14 if not list.is_empty() else 0:
+			for t in 40 if not list.is_empty() else 0:
 				var i: int = list[_rng.randi() % list.size()]
 				if _settle_on(j, i, app):
 					return
@@ -189,9 +189,12 @@ func _settle_on(j: Dictionary, i: int, app: String) -> bool:
 	var s := u if side > 0.0 else float(e.len) - u
 	# Drivers have to see it, and a truck has to fit: no bends.
 	var f := WorkZone.heading(e, s)
-	for q: float in [-70.0, -35.0, 35.0, 60.0] if app != "walk" else [0.0]:
+	var see := maxf(70.0, ZonePlan.sight(int(e.mph)))
+	for q: float in [-see, -35.0, 35.0, see] if app != "walk" else [0.0]:
 		if f.dot(WorkZone.heading(e, clampf(s + side * q, 2.0, float(e.len) - 2.0))) < 0.97:
 			return false
+	if app not in ["walk", "mobile"] and ZoneStreet.of(game.main.world.net, i).refuses(ZonePlan.shape(app, e.cls, int(e.mph), e.d == "rural", LONG[app]), s, side, ZoneStreet.stops(game.main.world.info.dir)) != "":
+		return false
 	j.app = app
 	j.edge = i
 	j.side = side
@@ -373,7 +376,7 @@ func _flow() -> void:
 
 ## What the night crew left behind: three or four things wrong, no two of a kind.
 func _spoil(rng: RandomNumberGenerator) -> void:
-	var signs := zone.marks.filter(func(m: Dictionary) -> bool: return m.kind in ZonePlan.FACED)
+	var signs := zone.marks.filter(func(m: Dictionary) -> bool: return m.kind in ZonePlan.FACED and m.kind != "end")
 	var row := zone.marks.filter(func(m: Dictionary) -> bool: return m.kind in ["cone", "drum"] and float(m.u) > ZonePlan.start(zone.g) + 1.0 and float(m.u) < float(zone.g.long))
 	var ways := ["down", "turned", "gone", "close", "gap"]
 	if (ZonePlan.SIGNS[zone.g.app] as Array).size() > 1:

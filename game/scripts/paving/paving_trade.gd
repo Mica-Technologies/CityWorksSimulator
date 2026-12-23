@@ -19,10 +19,9 @@ var _dump: MeshInstance3D
 var _dump_s := 0.0
 var _dump_to := 0.0
 const BEHIND := 25.0                          # the closed lane begins this far before the strip: the truck stands there
-const ROOM := [68.0, 52.0]                    # before a small job and after it, for its signs and cones
+const ROOM := [60.0, 60.0]                    # before a small job and after it, for its cones
 const AWAY := 24.0                            # how far past the strip the machines and the trucks turn off
 var _ways := []                               # the cones that stand, for the cars
-var _tick := 0.0
 var _leaving := []
 
 
@@ -147,6 +146,8 @@ func _find_place(j: Dictionary) -> void:
 		var p: Vector3 = a[0]
 		if n < 300 and (p.distance_to(from) > 3400.0 or p.distance_to(from) < 60.0) or open.any(func(o: Dictionary) -> bool: return o.at.distance_to(p) < 150.0):
 			continue
+		if not large and not _has_room(l, s, 10.0 if j.kind == "crack" else 5.0):
+			continue
 		if large and covers.any(func(c: Array) -> bool: return absf(c[0] - p.x) < 70.0 and absf(c[2] - p.z) < 70.0 and _on_strip(l, Vector3(c[0], c[1], c[2]), s)):
 			continue
 		j.at = p
@@ -172,7 +173,20 @@ func _strip_at(l: Traffic.Lane, buffer: bool) -> float:
 	var side := 1.0 if float(t.net.lanes[l.id].dir) <= 0.0 else -1.0
 	var u := _rng.randf_range(lo, hi)
 	var p: Array = TrashRoute.on(e, u if side > 0.0 else float(e.len) - u)
+	g = _closure(e, 1.0, u)
+	if ZoneStreet.of(t.net, l.edge).refuses(g, u if side > 0.0 else float(e.len) - u, side, ZoneStreet.stops(game.main.world.info.dir)) != "":
+		return -1.0
 	return FlagZone.along(l, Vector3(p[0].x, 0, p[0].y)) + BEHIND
+
+
+## Whether the signs and cones of a small job fit there, with the truck on either side of it.
+func _has_room(l: Traffic.Lane, s: float, half: float) -> bool:
+	var t: Traffic = game.main.traffic
+	var e: Dictionary = t.net.edges[l.edge]
+	var side := 1.0 if float(t.net.lanes[l.id].dir) <= 0.0 else -1.0
+	var p: Vector3 = Traffic.along(l.pts, l.cum, s - half - 9.0)[0]
+	var g := _small(e, half * 2.0 + 18.0)
+	return ZoneStreet.of(t.net, l.edge).refuses(g, float(TrashRoute.beside(e, Vector2(p.x, p.z))[0]), side, ZoneStreet.stops(game.main.world.info.dir)) == ""
 
 
 func _lanes_of(edge: int) -> Array:
@@ -285,20 +299,9 @@ func _signs() -> Node3D:
 	if big():
 		var g := _closure(e, side, here.call(s0 - BEHIND))
 		var z := ZoneSite.lay(game.main, game.main.world, t, l.edge, side, here.call(s0 - BEHIND), g)
+		z.staffed = true
 		z.fill()
 		z.leave_be()
-		if z.flags:
-			if not t.led:
-				# Nobody is left among the cones.
-				var r := z.flags.rules[0]
-				for c: Traffic.Car in t.lane(r.lane).cars.duplicate():
-					if c.s > r.hold and c.s - c.length < r.b:
-						t._remove(t.cars.find(c))
-			for i in 2:
-				var p := ZonePlan.station(z.g, i)
-				var at := z.at_(p.x, p.y)
-				at.y = game.main.world.ground(at, at.y)
-				ZoneFlagger.make(z, at, -z.ahead_(p.x) * (1.0 if i == 0 else -1.0), l.edge + 31 + i, z.flags.rules[i])
 		_ways = z.obstacles()
 		return z
 	var a := s0 - (10.0 if active.kind == "crack" else 5.0)
@@ -307,7 +310,11 @@ func _signs() -> Node3D:
 	if by[1] < 3.5 and absf(by[0] - s0) < 26.0:
 		a = minf(a, by[0] - 5.5)
 		b = maxf(b, by[0] + 5.5)
-	var z := WorkZone.make(game.main, game.main.world, t, e, side, here.call(a), here.call(b))
+	var g := _small(e, b - a)
+	var from: float = here.call(a)
+	ZonePlan.buffered(g, from if side > 0.0 else float(e.len) - from)
+	var z := ZoneSite.lay(game.main, game.main.world, t, l.edge, side, from, g)
+	z.staffed = true
 	z.fill()
 	z.leave_be()
 	_ways = z.obstacles()
@@ -317,8 +324,13 @@ func _signs() -> Node3D:
 ## The closure for a strip, with as much of a buffer as the street has room for.
 static func _closure(e: Dictionary, side: float, from: float) -> Dictionary:
 	var g := ZonePlan.shape("flag", e.cls, int(e.mph), e.d == "rural", BEHIND + Lay.LONG + AWAY + 5.0, 0.0)
-	var free := (from if side > 0.0 else float(e.len) - from) - ZonePlan.before(g)
-	g.buffer = clampf(free, 0.0, ZonePlan.sight(int(e.mph)))
+	return ZonePlan.buffered(g, from if side > 0.0 else float(e.len) - from)
+
+
+## And for a small job. It is over in an hour, so nobody is told where it ends.
+static func _small(e: Dictionary, long: float) -> Dictionary:
+	var g := ZonePlan.shape(ZonePlan.two_way(e, long), e.cls, int(e.mph), e.d == "rural", long, 0.0)
+	g.over = false
 	return g
 
 
@@ -341,15 +353,9 @@ func _flag(delta: float) -> void:
 	if not game.truck.cones:
 		return
 	(game.main.traffic.obstacles as Array).append_array(_ways)
-	_tick += delta
 	var z := game.truck._cones as ZoneSite
-	if z == null or z.flags == null or _tick < 0.1:
-		return
-	if game.main.traffic.led:
-		for r in z.flags.rules:
-			r.look(game.main.traffic.lane(r.lane), _tick)
-	z.flags.think(_tick)
-	_tick = 0.0
+	if z:
+		z.mind(delta)
 
 
 # --- the big machines

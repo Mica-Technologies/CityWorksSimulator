@@ -150,6 +150,7 @@ static func make(traffic: Traffic, z: ZoneSite) -> FlagZone:
 	var from := ZonePlan.start(g)
 	var to := ZonePlan.finish(g)
 	var flagged: bool = g.app == "flag"
+	var shove := maxf(0.0, 0.2 - float(g.line))      # cones past the middle: everybody keeps farther over
 	for i in 2:
 		var way := 1.0 if i == 0 else -1.0
 		var r := f.rules[i]
@@ -166,7 +167,11 @@ static func make(traffic: Traffic, z: ZoneSite) -> FlagZone:
 			if i == 0:
 				r.a = r.hold + 1.0
 				r.b = here.call(to - 9.0)
-				r.lat = -2.0 * half
+				r.lat = -2.0 * half - shove
+			elif shove > 0.0:
+				r.a = r.hold + 1.0
+				r.b = here.call(from + 2.0)
+				r.lat = shove
 		else:
 			r.a = here.call(from - 10.0 if i == 0 else to + 10.0)
 			r.b = here.call(to - 6.0 if i == 0 else from + 6.0)

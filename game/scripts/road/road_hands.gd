@@ -12,7 +12,7 @@ signal clicked(tool: String, at: Vector3)
 const PUSHED := {"striper": Vector3(0.38, 0, 0.02), "saw": Vector3(0.27, 0, -0.02), "plate": Vector3(0, 0, -0.03)}
 const AHEAD := 1.08                  # how far in front of the player a machine runs
 const WORKS := ["striper", "saw", "plate", "shovel", "blower", "tack", "sealer", "gun", "wire", "driver"]
-const FULL := {"cone": 6, "ahead": 2, "right": 1, "drum": 3, "walk": 1, "shoulder": 2, "onelane": 2, "flagger": 2, "merge": 2, "shiftl": 2, "shiftr": 2, "cross": 2}
+const FULL := {"cone": 6, "ahead": 2, "right": 1, "drum": 3, "walk": 1, "shoulder": 2, "onelane": 2, "flagger": 2, "merge": 2, "shiftl": 2, "shiftr": 2, "cross": 2, "end": 2}
 const LONG := {"shovel": [-0.52, 0.92], "blower": [-0.40, 0.18], "tack": [-0.48, 0.26], "sealer": [-0.52, 0.34], "gun": [-0.36, 0.30], "wire": [-0.62, 0.50], "driver": [-0.30, 0.60], "template": [-0.60, 0.55], "post": [-0.35, 0.45], "face": [-0.50, 0.55], "scrap": [-0.60, 0.60], "cone": [-0.78, 0.55], "ahead": [-0.50, 0.50], "right": [-0.50, 0.50]}
 const SHARE := {"striper": [0.62, 0.46], "saw": [0.55, 0.175], "plate": [0.50, 0.22]}
 const NOISE := {"striper": "spray", "saw": "saw", "plate": "plate", "blower": "blower", "tack": "spray", "gun": "spray", "sealer": "pour"}
@@ -122,7 +122,7 @@ static func thing(parent: Node3D, k: String, n := 1, full := false) -> void:
 				d.set_meta("thing", true)
 				d.position.y = i * 0.22
 				parent.add_child(d)
-		"ahead", "right", "shoulder", "onelane", "flagger", "merge", "shiftl", "shiftr", "cross":
+		"ahead", "right", "shoulder", "onelane", "flagger", "merge", "shiftl", "shiftr", "cross", "end":
 			for i in n:
 				var s := Solid.new()
 				s.tube([Vector3(0.12 * i, 0, 0.5), Vector3(0.12 * i, 0, -0.5)], 0.055, "#ef6a0c:0.5", 12)

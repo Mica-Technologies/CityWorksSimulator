@@ -5,7 +5,7 @@ extends RefCounted
 
 ## What each is called: [in full, in a word].
 const WORDS := {
-	"ahead": ["ROAD WORK AHEAD", "ROAD WORK AHEAD"], "right": ["RIGHT LANE CLOSED AHEAD", "RIGHT LANE CLOSED"], "shoulder": ["SHOULDER WORK", "SHOULDER WORK"],
+	"end": ["END ROAD WORK", "END ROAD WORK"], "ahead": ["ROAD WORK AHEAD", "ROAD WORK AHEAD"], "right": ["RIGHT LANE CLOSED AHEAD", "RIGHT LANE CLOSED"], "shoulder": ["SHOULDER WORK", "SHOULDER WORK"],
 	"onelane": ["ONE LANE ROAD AHEAD", "ONE LANE ROAD"], "flagger": ["Flagger symbol", "Flagger"], "merge": ["Lane ends symbol", "Lane ends"],
 	"shiftl": ["Curve arrow, left", "Curve left"], "shiftr": ["Curve arrow, right", "Curve right"], "cross": ["SIDEWALK CLOSED AHEAD, CROSS HERE", "CROSS HERE"],
 	"walk": ["SIDEWALK CLOSED barricade", "Barricade"], "cone": ["Cone", "Cone"], "drum": ["Drum", "Drum"], "paddle": ["STOP/SLOW paddle", "Paddle"],
@@ -30,7 +30,10 @@ static func thing(k: String) -> Node3D:
 		"cross": return _notice()
 		"flagger", "merge", "shiftl", "shiftr":
 			var n := WorkZone.sign_("")
-			n.add_child(_node("face_" + k, 0.2))
+			var f := _node("face_" + k, 0.2)
+			f.scale = Vector3(0.75, 0.75, 1.0)       # drawn for a 48 in sign, shown on a 36 in one
+			f.position.y = 1.30 * 0.25
+			n.add_child(f)
 			return n
 	return WorkZone.sign_(k)
 

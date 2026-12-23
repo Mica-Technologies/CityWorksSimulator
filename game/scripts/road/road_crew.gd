@@ -23,7 +23,7 @@ const WET := 0.5
 
 var truck: RoadTruck
 var hands: RoadHands
-var zone: WorkZone
+var zone: ZoneSite
 var patches: Array[RoadPatch] = []
 var strips: Array[RoadStrip] = []
 var slots: Array[RoadSlot] = []
@@ -126,31 +126,27 @@ func _find_place(j: Dictionary) -> void:
 		_find_sign(j)
 		return
 	var many: bool = j.kind == "lanes"
-	var on: Array = {"centre": ["collector", "minor"], "loopcut": ["collector", "minor"], "potholes": ["collector", "minor", "local"], "stencil": ["local", "collector"], "lanes": ["major"], "pothole": ["local", "collector"]}.get(j.kind, ["local"])
+	var on: Array = {"centre": ["collector"], "loopcut": ["collector"], "potholes": ["collector", "local"], "stencil": ["local", "collector"], "lanes": ["major"], "pothole": ["local", "collector"]}.get(j.kind, ["local"])
 	var long: float = LONG[j.kind]
-	var tail := long + 13.0 + WorkZone.after(many)      # the zone runs on past the work, for the truck
 	var clear_ := 95.0 if j.kind in ["centre", "lanes"] else 24.0      # away from where the lines open for a turn lane
 	var list := _edges(on, clear_ * 2.0 + long + 6.0)
-	list = list.filter(func(q: int) -> bool:
-		var d: Dictionary = game.main.world.net.edges[q]
-		return float(d.len) > maxf(WorkZone.before(d, many) + 1.5, clear_) + maxf(tail, clear_ + long))
+	list = list.filter(func(q: int) -> bool: return _span(j.kind, game.main.world.net.edges[q], clear_)[1] > 0.0)
 	if list.is_empty():
 		return
-	for t in 12:
+	for t in 60:
 		var i: int = list[_rng.randi() % list.size()]
 		var e: Dictionary = game.main.world.net.edges[i]
 		var side := 1.0 if _rng.randf() < 0.5 else -1.0
 		var l := float(e.len)
 		# `s` is where a car in the closed lane comes upon the work.
-		var lo := maxf(WorkZone.before(e, many) + 1.5, clear_)
-		var hi := l - maxf(tail, clear_ + long)
-		if hi < lo:
-			continue
-		var u := _rng.randf_range(lo, hi)
+		var in_ := _span(j.kind, e, clear_)
+		var u := _rng.randf_range(in_[0], in_[0] + in_[1])
 		var s := u if side > 0.0 else l - u
 		# On a bend the lines and the truck fit badly.
 		var a := WorkZone.heading(e, s - 12.0)
 		if a.dot(WorkZone.heading(e, s + 24.0 * side)) < 0.985:
+			continue
+		if ZoneStreet.of(game.main.world.net, i).refuses(closure(j.kind, e, u - 1.5), s - side * 1.5, side, ZoneStreet.stops(game.main.world.info.dir)) != "":
 			continue
 		j.edge = i
 		j.side = side
@@ -159,6 +155,24 @@ func _find_place(j: Dictionary) -> void:
 		j.at = Vector3(p[0].x, 0, p[0].y)
 		j.spot = e.name
 		return
+
+
+## Where the work can begin on a street, as its lane runs: [from, how much farther].
+static func _span(kind: String, e: Dictionary, clear_: float) -> Array:
+	var g := closure(kind, e, 0.0)
+	var lo := maxf(ZonePlan.before(g) + 1.5, clear_)
+	return [lo, float(e.len) - maxf(ZonePlan.after(g), clear_ + float(LONG[kind])) - lo]
+
+
+## The work zone of a job, in numbers. It reaches on past the work, for the truck. `begins` is how far from the corner.
+static func closure(kind: String, e: Dictionary, begins: float) -> Dictionary:
+	var long := float(LONG[kind]) + 14.5
+	var g := ZonePlan.shape("lane" if int(e.n) > 1 else ZonePlan.two_way(e, long), e.cls, int(e.mph), e.d == "rural", long, 0.0)
+	if kind == "centre":
+		g.line = -0.55           # the lines in the middle are inside it
+		g.across = float(g.kerb) + 0.55
+	g.over = false               # it is gone again in an hour
+	return ZonePlan.buffered(g, begins)
 
 
 func _find_sign(j: Dictionary) -> void:
@@ -253,13 +267,13 @@ func _spend(part: String, n := 1) -> void:
 
 
 ## The signs and cones that belong round the work, for the truck as well.
-func _lay_out(parent: Node3D) -> WorkZone:
+func _lay_out(parent: Node3D) -> ZoneSite:
 	var e := edge()
-	var many: bool = int(e.n) > 1
-	var line := (5.3 if e.cls == "major" else 4.95) if many else 0.0
-	var s0: float = active.s
 	var d: float = active.side
-	return WorkZone.make(parent, game.main.world, game.main.traffic, e, d, s0 - d * 1.5, s0 + d * (float(LONG[active.kind]) + 13.0), many, line - 0.6 if many else (-0.55 if active.kind == "centre" else NAN))
+	var from := float(active.s) - d * 1.5
+	var z := ZoneSite.lay(parent, game.main.world, game.main.traffic, active.edge, d, from, closure(active.kind, e, from if d > 0.0 else float(e.len) - from))
+	z.staffed = true
+	return z
 
 
 ## The road is there to be worked on once the ground is.
@@ -668,11 +682,12 @@ func _clicked(tool: String, at: Vector3) -> void:
 				GameState.toast.emit("The post isn't down to its mark yet.", "warn")
 
 
-func _work(_delta: float) -> void:
+func _work(delta: float) -> void:
 	if active.is_empty():
 		return
 	if zone and is_instance_valid(zone):
 		(game.main.traffic.obstacles as Array).append_array(zone.obstacles())
+		zone.mind(delta)
 		zone.show_marks(hands.held if RoadTruck.HOLDS.has(hands.held) else "")
 
 
@@ -843,9 +858,10 @@ const GUIDE := [
 	["The work zone", """1. Drive up and stop just past the work, so the hot box is beside it. "Skip the drive" parks you there.
 2. Turn on the arrow board: caution on a street with one lane each way, an arrow on a wide road. Never an arrow that sends people into the other direction.
 3. Signs before cones. Drivers need to know before they get there. When you're holding a sign, its mark lights up on the ground.
-4. Then the cones: the slanted row that closes the lane, the row beside the work, and the last one.
-5. Do the work.
-6. Pick up in reverse order: cones first, signs last. Wait until the paint is dry."""],
+4. On a street with one lane each way you need ONE LANE ROAD signs too. Where many people drive, two flaggers join you and take turns letting cars by, and their own signs go up last.
+5. Then the cones: the slanted row that closes the lane, the row beside the work, and the row that gives the lane back.
+6. Do the work.
+7. Pick up in reverse order: cones first, signs last. Wait until the paint is dry."""],
 	["Hands and tools", """- Everything hangs on the truck and goes back in its own spot. {use} takes it and puts it back.
 - Hold {work} to work a tool. {next_key} lays it on the ground.
 - Cones: six at a time. {use} sets one down or picks one up.
