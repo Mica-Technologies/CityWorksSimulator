@@ -39,6 +39,8 @@ func _go() -> void:
 		game.windows.show_("lessons")
 		await key(KEY_ESCAPE)
 		ok(game.windows.open_ == "title", "Escape does the same")
+	elif part == "saving":
+		await SavePlay.new(self).call_()
 	elif part.begins_with("radio"):
 		GameState.trade = "radio"
 		await game.begin("practice")
@@ -1181,16 +1183,13 @@ func _input_() -> void:
 	# Saving and restoring a career.
 	GameState.automated = false
 	game.jobs.practice = false
-	var had := FileAccess.file_exists(Jobs.FILE)
-	if had:
-		print("a career is saved here already: left alone")
-	else:
-		game.jobs.money = 4321.0
-		game.jobs.done_count = 5
-		game.jobs.save()
-		game.jobs.money = 0.0
-		ok(game.jobs.restore() and game.jobs.money == 4321.0 and game.jobs.done_count == 5, "a career comes back")
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Jobs.FILE))
+	SavePlay.aside()
+	game.jobs.money = 4321.0
+	game.jobs.done_count = 5
+	game.jobs.save()
+	game.jobs.money = 0.0
+	ok(game.jobs.restore() and game.jobs.money == 4321.0 and game.jobs.done_count == 5, "a career comes back")
+	SavePlay.done()
 	GameState.automated = true
 
 

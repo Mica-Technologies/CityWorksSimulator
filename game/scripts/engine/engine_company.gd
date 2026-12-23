@@ -140,6 +140,17 @@ func inside() -> bool:
 
 # ---------------------------------------------------------------- the station
 
+## The water and the air that are left. A run that is not over starts again, with both full.
+func _more() -> Dictionary:
+	return {"tank": truck.pump.tank, "air": pack.psi} if truck and active.is_empty() else {}
+
+
+func _bring_back(d: Dictionary) -> void:
+	if truck:
+		truck.pump.tank = clampf(float(d.get("tank", EnginePump.TANK)), 0.0, EnginePump.TANK)
+	pack.psi = clampf(float(d.get("air", AirPack.FULL)), 0.0, AirPack.FULL)
+
+
 func berth() -> Array:
 	var p := base()
 	if p == null:
