@@ -86,13 +86,22 @@ const LIST := [
 	["arms_down", "Arms down", "Garbage truck, front arms", KEY_KP_2, 0],
 	["forks_back", "Forks back", "Garbage truck, front arms", KEY_KP_6, 0],
 	["forks_forward", "Forks forward", "Garbage truck, front arms", KEY_KP_4, 0],
+	["train_power", "Handle: more power", "Metro train", KEY_W, KEY_UP],
+	["train_brake", "Handle: more brake", "Metro train", KEY_S, KEY_DOWN],
+	["train_left", "Left doors (hold)", "Metro train", KEY_A, KEY_LEFT],
+	["train_right", "Right doors (hold)", "Metro train", KEY_D, KEY_RIGHT],
+	["train_stop", "Emergency brake", "Metro train", KEY_SPACE, 0],
+	["train_horn", "Horn", "Metro train", KEY_R, 0],
+	["train_stand", "Stand up", "Metro train", KEY_C, 0],
 ]
 ## Groups that are only for one vehicle. The same key may do something else in another one.
-const VEHICLES := ["Ambulance", "Patrol car", "Fire engine", "Snow plow", "Tow truck", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
+const VEHICLES := ["Ambulance", "Patrol car", "Fire engine", "Snow plow", "Tow truck", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms", "Metro train"]
 ## Those whose keys also work from beside the vehicle.
 const BESIDE := ["Ambulance", "Tow truck"]
 ## What does nothing at the wheel, so a key of the plow or the garbage truck may be the same.
 const ON_FOOT := ["run", "crouch", "work", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
+## What does nothing in the seat of a train either: it is on rails.
+const SEATED := ["forward", "back", "left", "right", "jump"]
 
 ## What an officer who directs traffic does by hand. The keys that pick a tool wait until they are done.
 const BY_HAND := "Directing traffic"
@@ -169,4 +178,6 @@ static func _meet(a: Array, b: Array) -> bool:
 		return true
 	if g in VEHICLES and h in VEHICLES:
 		return "Garbage truck" in [g, h] and g.begins_with("Garbage") and h.begins_with("Garbage")
+	if "Metro train" in [g, h] and (a[0] in SEATED or b[0] in SEATED):
+		return false
 	return g in BESIDE or h in BESIDE or not (a[0] in ON_FOOT or b[0] in ON_FOOT)
