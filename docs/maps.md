@@ -9,7 +9,8 @@ choice. It looks beside the project, beside the program, and in the player's own
 2. Change the plan: size, river and freeway (leave either out if there is none), arterials, the grid of
    districts, street names, and the list of settings it exports by default.
 3. Build it: `node --max-old-space-size=12000 tools/world/build.mjs <id>`. It writes `game/maps/<id>/`.
-4. The build checks every signal against the MUTCD and stops on any Standard that is broken.
+4. The build checks every signal, sign and pavement marking against the MUTCD and stops, before it
+   writes anything, on any Standard that is broken. Guidance that is not met is listed.
 5. Run the `map` part of the engine test. It covers every map it finds.
 
 Nothing in the game names a map or a place, so no game code changes. A saved career belongs to the

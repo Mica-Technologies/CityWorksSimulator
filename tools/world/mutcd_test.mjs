@@ -1,0 +1,105 @@
+// Runs the MUTCD checks on one good intersection and one good street, then breaks each rule on purpose:
+//   node tools/world/mutcd_test.mjs
+// A broken Standard has to come back as `must`, broken Guidance as `should`, and the good ones as nothing.
+import { check, kinematic } from './mutcd.mjs';
+import * as signs from './signs.mjs';
+import { Path } from './util.mjs';
+
+let bad = 0, n = 0;
+const FT = 0.3048;
+const expect = (what, found, level, rule) => {
+	n++;
+	const ok = rule ? found.some((f) => f.level === level && f.rule === rule) && (level === 'must' || !found.some((f) => f.level === 'must')) : !found.length;
+	if (!ok) { bad++; console.log(`FAIL  ${what}: ${found.map((f) => `${f.level} ${f.rule} ${f.text}`).join(' | ') || 'nothing found'}`); }
+};
+
+/** A two-lane street northbound at a signal: two faces on an arm 60 ft on, a crosswalk, its two walkers' heads. */
+const signal = () => {
+	const [y, r] = kinematic(37, 80), up = (v) => Math.ceil(v * 10) / 10;
+	const end = { stop: 11.3, xw: [7, 10], lanes: [{ mv: 'TR' }] };
+	return {
+		name: 'Test Street at Trial Avenue', bikes: [], stages: [], spans: [],
+		legs: [{ d: [0, 1], cut: 6.3, end: 0, e: { ends: [end], sec: { n: 1 } } }],
+		approaches: [{ leg: 0, bound: 'northbound', heading: [0, -1], stop: [0, 0, 11.3], mph: 30, thru: true, left: 'none', leftPhase: 0, phase: 2, ntor: false, lanes: [{ o: 1.7, mv: 'LTR' }] }],
+		poles: [
+			{ kind: 'mast', p: [7, 0, -7], arms: [{ dir: [-1, 0], y: 6 }] },
+			{ kind: 'pedestal', p: [6.6, 0, 10.6], arms: [] }, { kind: 'pedestal', p: [-6.6, 0, 10.6], arms: [] },
+			{ kind: 'post', p: [-6.5, 0, -7], arms: [] }, { kind: 'post', p: [6.5, 0, -7], arms: [] },
+		],
+		heads: [0.4, 3.0].map((o) => ({ leg: 0, type: 'ball3', phase: 2, mount: 'arm', pole: 0, arm: 0, u: 7 - o })),
+		crosswalks: [{ leg: 0, phase: 4, a: [5, 0, 8.5], b: [-5, 0, 8.5], w: 3, len: 10 }],
+		peds: [{ leg: 0, phase: 4, pole: 1, face: [-1, 0], button: true }, { leg: 0, phase: 4, pole: 2, face: [1, 0], button: true }],
+		phases: { 2: { mph: 30, v85: 37, width: 80, yellow: up(y), red: up(Math.max(1, r)) }, 4: { v85: 37, width: 80, yellow: up(y), red: up(Math.max(1, r)), walk: 7, fdw: 10 } },
+	};
+};
+const on = (what, level, rule, change) => { const s = signal(); change(s); expect(what, check(s), level, rule); };
+const post = (s, ...poles) => { s.heads = poles.map((pole) => ({ leg: 0, type: 'ball3', phase: 2, mount: 'post', pole, y: 3.6 })); };
+expect('a good signal', check(signal()));
+on('one primary face', 'must', '4D.05', (s) => s.heads.pop());
+on('both faces out of the cone', 'must', '4D.07/08', (s) => { s.poles[0].p[0] = 24; s.heads.forEach((h) => { h.u -= 2; }); });
+on('both faces too near', 'must', '4D.07/08', (s) => { s.poles[0].p[2] = 1; });
+on('faces 5 ft apart', 'must', '4D.07', (s) => { s.heads[1].u = s.heads[0].u - 5 * FT; });
+on('both posts on one side', 'must', '4D.07', (s) => { post(s, 0, 4); s.poles[0].p[0] = 9.5; });
+on('the same on the stem of a T', 'must', '4D.07', (s) => { post(s, 0, 4); s.poles[0].p[0] = 9.5; s.approaches[0].thru = false; });
+on('an arm 14 ft up', 'must', '4D.09', (s) => { s.poles[0].arms[0].y = 14 * FT + 0.66; });
+on('an arm too high for its distance', 'should', '4D.09', (s) => { s.poles[0].arms[0].y = 7.6; });
+on('a post face 7 ft up', 'must', '4D.09', (s) => { post(s, 3, 4); s.heads[0].y = 7 * FT + 0.52; });
+on('a post face 20 ft up', 'should', '4D.09', (s) => { post(s, 3, 4); s.heads[0].y = 20 * FT + 0.52; });
+on('a left face without a left lane', 'must', '4F.04', (s) => s.heads.push({ leg: 0, type: 'arrow3', phase: 5, mount: 'arm', pole: 0, arm: 0, u: 10 }));
+on('a green ball on a fast stem', 'must', '4F.16', (s) => { s.approaches[0].thru = false; s.approaches[0].mph = 35; });
+on('yellow short of the equation', 'must', '4F.17', (s) => { s.phases[2].yellow = 3.2; });
+on('no red clearance', 'must', '4F.17', (s) => { s.phases[2].width = 120; s.phases[2].red = 0; });
+on('yellow over 6 s', 'should', '4F.17', (s) => { s.phases[2].yellow = 6.4; });
+on('a walk of 4 s', 'should', '4I.06', (s) => { s.phases[4].walk = 5; s.phases[4].fdw = 12; });
+on('no time to clear the crossing', 'must', '4I.06', (s) => { s.phases[4].fdw = 1; });
+on('a crossing at 3.8 ft/s', 'should', '4I.06', (s) => { s.crosswalks[0].len = 3.8 * FT * (10 + s.phases[4].yellow + s.phases[4].red); });
+on('a pedestrian head 6 ft up', 'must', '4I.03', (s) => { s.peds[0].y = 6 * FT + 0.24; });
+on('a button out of reach', 'should', '4I.05', (s) => { s.poles[1].p[2] = 13; });
+on('a pole in front of the ramp', 'should', '4A.07', (s) => { s.poles[1].p[2] = 8.5; });
+on('a stop line 2 ft from the crosswalk', 'should', '3B.19', (s) => { s.legs[0].e.ends[0].stop = 10.6; });
+on('a crosswalk 5 ft wide', 'must', '3C.03', (s) => { s.legs[0].e.ends[0].xw = [8.5, 10]; });
+
+/** Two streets of 400 m that meet at an all-way stop, one of them over a railroad, with the plan the builder makes. */
+const town = () => {
+	const node = (p, ctl) => ({ p, ctl, legs: [] }), nodes = [node([0, 0], 'stop'), node([400, 0], 'gate'), node([0, 400], 'gate'), node([-400, 0], 'gate'), node([0, -400], 'gate')];
+	const edges = [1, 2, 3, 4].map((b, id) => {
+		const path = new Path([nodes[0].p, nodes[b].p]);
+		return { id, a: 0, b, name: id % 2 ? 'Trial Avenue' : 'Test Street', cls: 'minor', path, len: 400, vol: 8000, sec: { n: 1, w: 3.4, c: 0, os: 1.5, verge: 1.2, walk: 1.6, mph: 35 }, ends: [{ cut: 6, stop: 7.25, lanes: [{}] }, { cut: 0, stop: 0, lanes: [] }] };
+	});
+	for (const e of edges) for (const end of [0, 1]) {
+		const n = nodes[end ? e.b : e.a], d = e.path.dir(0).map((v) => v * (end ? -1 : 1));
+		n.legs.push({ e, end, d, cut: e.ends[end].cut, in: true, out: true, stops: n.ctl === 'stop' });
+	}
+	const net = { nodes, edges }, crossings = [{ e: edges[0], s: 200 }];
+	edges[0].rail = crossings[0];
+	const taken = [];
+	const plan = signs.plan({ net, crossings, roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) });
+	return { net, crossings, signs: plan, line: { ...signs.LINE }, words: [{ where: 'Test Street', text: ['BUS', 'ONLY'], at: [0, 12] }], busLanes: [{ e: edges[0], sign: true, word: true, last: true, ends: true }], unmarked: [] };
+};
+const street = (what, level, rule, change) => { const t = town(); change(t); expect(what, signs.check(t), level, rule); };
+const drop = (t, code) => { t.signs.splice(t.signs.findIndex((q) => q.code === code), 1); };
+expect('good streets', signs.check(town()));
+street('a corner without its STOP sign', 'must', '2B.18', (t) => drop(t, 'R1-1'));
+street('an all-way stop that does not say so', 'must', '2B.04', (t) => drop(t, 'R1-3P'));
+street('a STOP sign on the left', 'must', '2B.18', (t) => { t.signs[0].side *= -1; });
+street('a small STOP sign before two lanes', 'must', '2B.03', (t) => { t.signs[0].leg.e.ends[0].lanes.push({}); });
+street('a sign 6 ft up', 'must', '2A.15', (t) => { t.signs[0].up -= 0.3; });
+street('a sign over the curb', 'should', '2A.16', (t) => { t.signs[0].off = 0.45; });
+street('a rural sign 8 ft from the lane', 'should', '2A.16', (t) => { t.net.edges[1].rural = true; });
+street('a limit that changes unannounced', 'must', '2B.21', (t) => { t.net.edges[2].sec.mph = 30; for (const q of t.signs) if (q.e === t.net.edges[2]) q.text = '30'; });
+street('a limit of 33', 'must', '2B.21', (t) => { for (const e of t.net.edges) e.sec.mph = 33; for (const q of t.signs) if (q.text) q.text = '33'; });
+street('no warning of the track', 'must', '8B.06', (t) => { t.crossings[0].signs.pop(); });
+street('a warning 30 m from the track', 'must', '8B.06', (t) => { const q = t.crossings[0].signs[0]; q.s = 200 - 30 * q.side; });
+street('no X on the pavement', 'must', '8C.02', (t) => { t.crossings[0].marks.pop(); });
+street('an X away from its sign', 'should', '8C.02', (t) => { t.crossings[0].marks[0].s += 15; });
+street('lines 3 in wide', 'must', '3A.04', (t) => { t.line.normal = 0.076; t.line.wide = 0.2; });
+street('wide lines that are not', 'must', '3A.04', (t) => { t.line.wide = 0.2; });
+street('stop lines 8 in wide', 'should', '3B.19', (t) => { t.line.stop = 0.2; });
+street('ONLY before BUS', 'should', '3B.21', (t) => { t.words[0].at = [5, 0]; });
+street('words too close', 'should', '3B.20', (t) => { t.words[0].at = [0, 5]; });
+street('a busy street without a center line', 'must', '3B.02', (t) => { t.unmarked.push(t.net.edges[0]); });
+street('a bus lane without its sign', 'must', '2G.03', (t) => { t.busLanes[0].sign = false; });
+street('a bus lane without its words', 'must', '3E.03', (t) => { t.busLanes[0].word = false; });
+street('a bus lane that just stops', 'must', '2G.07', (t) => { t.busLanes[0].ends = false; });
+console.log(`mutcd ${n} checks, ${bad} failed`);
+process.exit(bad ? 1 : 0);

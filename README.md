@@ -152,8 +152,8 @@ outside it are refused. If others cannot find the host, let the game through the
   coordination, time of day plans, preemption, flashing yellow arrows and detector logic.
 - The cabinet is a circuit. Every part passes voltage or does not, and the monitor trips on what it
   measures. A fault is something broken in that circuit, never a scripted answer.
-- The heads are laid out by the MUTCD, 11th Edition. Every build of the map checks each approach and
-  fails on any Standard that is not met.
+- The signals, signs and pavement markings are laid out by the MUTCD, 11th Edition. Every build of the
+  map checks each approach, street and grade crossing and fails on any Standard that is not met.
 - Yellow and red times come from the kinematic formula, and pedestrian times from the crossing length.
 - There are two controllers, each with its own menus and keys: a shelf unit with a 16-line screen, and a
   2070-style rack unit with 8 lines and a hex keypad.

@@ -447,12 +447,18 @@ func _label(l: Dictionary) -> Node3D:
 			SignArt.blade(root, l.t)
 		"speed":
 			SignArt.speed(root, l.t)
+			if l.has("big"):
+				root.scale = Vector3(1.25, 1.2, 1.0)
+		"allway":
+			SignArt.all_way(root)
 		"bike":
 			SignArt.bike(root, l.t)
 		"stop":
 			StopArt.stop(root, l)
 		"buslane":
 			StopArt.lane(root)
+		"busend":
+			StopArt.lane_ends(root)
 	return root
 
 

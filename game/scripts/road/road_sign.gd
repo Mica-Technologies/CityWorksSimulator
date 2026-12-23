@@ -203,7 +203,7 @@ func hang(from: Vector3) -> void:
 		turned = 0.0
 	plate = face()
 	add_child(plate)
-	plate.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), global_position + Vector3(0, TOP - 0.45, 0) + d * 0.012)
+	plate.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), global_position + Vector3(0, TOP - 0.39, 0) + d * 0.012)
 	for e: float in [-1.0, 1.0]:
 		var at := Vector3(0, 0.28 * e, -0.012)
 		var s := Solid.new()
