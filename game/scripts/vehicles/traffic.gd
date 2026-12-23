@@ -318,7 +318,7 @@ func wanted() -> int:
 func populate() -> void:
 	clear()
 	_find_near()
-	for i in wanted() * 2:
+	for i in wanted() * 5:
 		if cars.size() >= wanted():
 			break
 		_spawn(0.0)
