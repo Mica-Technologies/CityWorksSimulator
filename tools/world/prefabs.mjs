@@ -135,10 +135,10 @@ function tree(kit, kind, seed) {
 	const r = rng(seed), bark = kind === 'birch' ? [0.62, 0.6, 0.56] : [0.16, 0.125, 0.095];
 	const H = { maple: 10.5, oak: 13, birch: 9.5 }[kind], R = { maple: 3.6, oak: 5, birch: 2.5 }[kind], t = { maple: 0.2, oak: 0.3, birch: 0.12 }[kind];
 	const fork = H * 0.3;
-	kit.tube([[0, -0.4, 0], [0.05, fork * 0.5, 0], [0, fork, 0.05]], [t * 1.35, t, t * 0.85], bark, 0.95, 7, false);
+	kit.tube([[0, -0.4, 0], [0.05, fork * 0.5, 0], [0, fork, 0.05]], [t * 1.35, t, t * 0.85], bark, 0.95, 10, false, 'bark');
 	for (let i = 0; i < 5; i++) {
 		const a = (i / 5) * Math.PI * 2 + r(), l = R * r.range(0.45, 0.7);
-		kit.tube([[0, fork - 0.1, 0.05], [Math.cos(a) * l * 0.45, fork + H * 0.18, Math.sin(a) * l * 0.45], [Math.cos(a) * l, H * r.range(0.62, 0.8), Math.sin(a) * l]], [t * 0.62, t * 0.36, 0.03], bark, 0.95, 5, false);
+		kit.tube([[0, fork - 0.1, 0.05], [Math.cos(a) * l * 0.45, fork + H * 0.18, Math.sin(a) * l * 0.45], [Math.cos(a) * l, H * r.range(0.62, 0.8), Math.sin(a) * l]], [t * 0.62, t * 0.36, 0.03], bark, 0.95, 6, false, 'bark');
 	}
 	leaves(kit, r, [0, H * 0.66, 0], [R, H * 0.37, R], kind === 'oak' ? 62 : 48, R * 0.52, LEAF[kind]);
 }
@@ -161,7 +161,7 @@ function leaves(kit, r, c, e, n, size, col) {
 }
 function pine(kit, seed) {
 	const r = rng(seed), H = 13.5;
-	kit.tube([[0, -0.4, 0], [0, H * 0.96, 0]], [0.24, 0.03], [0.17, 0.12, 0.09], 0.95, 7, false);
+	kit.tube([[0, -0.4, 0], [0, H * 0.96, 0]], [0.24, 0.03], [0.17, 0.12, 0.09], 0.95, 9, false, 'bark');
 	const s = kit.get('leaf');
 	for (let y = 2; y < H - 0.3; y += 0.72) {
 		const R = 3.1 * Math.pow(1 - (y - 1.4) / H, 0.85) + 0.15, n = 5;
