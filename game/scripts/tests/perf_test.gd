@@ -5,7 +5,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "room_fire"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "room_fire", "crush", "work_zone", "metro_desk"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -127,6 +127,17 @@ func _trade(id: String) -> void:
 	for c: Crew in game.crews.values():
 		c.give_up()
 	game.truck.set_cones(false)
+	if game.truck.get_script() != Truck:
+		# Nobody changes trades in the middle of a game, so a crew only ever expects the plain truck there.
+		var old := game.truck
+		game.truck = Truck.new()
+		GameState.truck = game.truck
+		game.truck.traffic = game.main.traffic
+		game.truck.world = game.main.world
+		game.add_child(game.truck)
+		game.truck.global_transform = old.global_transform
+		game.truck._basis_y = old.global_rotation.y
+		old.queue_free()
 	if id == "signal":
 		GameState.trade = "signal"
 		p.life = null
@@ -444,6 +455,74 @@ func _metro_ride() -> bool:
 		play._let_go()
 		c.turn(false)
 	return w.seated() and w.train().v > 9.0
+
+
+## Behind the rear loader in its yard, with a full hopper that is packed over and over.
+func _crush() -> bool:
+	await _trade("sanitation")
+	_set_time(10.0)
+	var play := TrashPlay.new(t)
+	var tr: TrashTruck = game.sanitation.truck
+	var k := tr.packer
+	if k.type != "rear":
+		return false
+	if not k.pto:
+		k.press("pto")
+	k.throttle = true
+	k.kg = 1500.0
+	k.m3 = 3.2
+	await play.stand_by(tr.to_global(Vector3(0.4, 1.0, 5.0)), tr.to_global(Vector3(1.4, 0.0, 6.6)))
+	var n := 0
+	for kind: String in ["bag", "bag_white", "carton", "bag", "bottles", "chair", "bag_white", "bag", "bin", "bag"]:
+		var i := TrashItem.make(kind, n * 7 + 2)
+		tr._loose().add_child(i)
+		i.global_position = tr.to_global(Vector3(-0.55 + 0.36 * (n % 4), 1.4, 5.4))
+		tr.toss(i)
+		n += 1
+		for q in 40:
+			await t.get_tree().physics_frame
+	k.press("pack")
+	return k.hopper.size() > 5
+
+
+## Beside a street with a whole flagging zone on it, and both flaggers at work.
+func _work_zone() -> bool:
+	await _trade("zone")
+	_set_time(10.0)
+	var c := game.zone
+	Kit.reset()
+	var j := c.make("flag")
+	if not j.has("edge"):
+		return false
+	c.take(j)
+	await c.go_to(j)
+	if not await _until(func() -> bool: return c.zone != null and c.zone.flags != null, 20.0):
+		return false
+	var from := c.at_(-14.0, float(c.zone.g.kerb) + 1.6)
+	var to := c.at_(20.0, 0.0) - from
+	from.y = game.main.world.ground(from) + 0.1
+	_stand(from, atan2(-to.x, -to.z), -0.03)
+	return true
+
+
+## At the desk of a train that stands in a station, where the platform cameras draw their pictures.
+func _metro_desk() -> bool:
+	if not await _metro_ride():
+		return false
+	var w := game.metro
+	var c := w.helper as MetroCoach
+	var play := MetroPlay.new(t)
+	Engine.time_scale = 4.0
+	var end := Time.get_ticks_msec() + 90000
+	while Time.get_ticks_msec() < end and not (w.train().v == 0.0 and not w.train().at_stop().is_empty()):
+		await t.frames(1)
+		c.refresh()
+		if not c.step.is_empty():
+			play.same_ += 1
+			await play._do(c)
+	Engine.time_scale = 1.0
+	_each = Callable()
+	return w.train().v == 0.0
 
 
 ## Behind the plow with snow coming down: along the street the job begins in.
@@ -987,14 +1066,22 @@ func _draws() -> void:
 	for k: Vector2i in w.grass._tiles:
 		if w.grass._tiles[k] is Node:
 			add.call("grass", w.grass._tiles[k])
+	if game.truck is TrashTruck and game.truck.rig:
+		for n: Node in game.truck.rig.things.get_children():
+			if n is Node3D:
+				add.call("things in the hopper", n)
+		for q in game.truck.rig.crush.pieces:
+			if is_instance_valid(q.node):
+				add.call("pieces in the hopper", q.node)
 	add.call("the sun", game.main.sky._sun)
 	var base := await _count()
 	var rows := []
 	for k: String in parts:
 		if parts[k].is_empty():
 			continue
-		for n: Node3D in parts[k]:
-			n.visible = false
+		for n: Variant in parts[k]:
+			if is_instance_valid(n):
+				n.visible = false
 		var now := await _count()
 		for n: Variant in parts[k]:
 			if is_instance_valid(n):
