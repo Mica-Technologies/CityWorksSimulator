@@ -163,6 +163,7 @@ static func plant(p: Premises.Place, w: FireWiring, kind: String, rng: RandomNum
 			p.fire._bind()
 			var i := p.fire._sprinkler_devs.find(f.dev)
 			p.fire.sim.sprinklers[i].fused = true
+			p.fire.sim.heads_idle = false
 			f.dev.fused = true
 		"ground":
 			f.dev = pick.call(sounders(p).filter(func(d: Device) -> bool: return d.kind() in ["hornstrobe", "speakerstrobe"]) + of_kind(p, ["pull"]))

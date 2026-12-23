@@ -138,6 +138,7 @@ func _find_exits(map: Dictionary) -> void:
 ## with a sign over or beside them).
 func bind_devices(devices: Array) -> void:
 	pulls = devices.filter(func(d): return d.kind() == "pull")
+	_sounders = devices.filter(func(d): return Catalogue.is_notifier(d.device_id) or d.kind() == "residential")
 	mounts = devices.filter(func(d): return Hands.is_extinguisher_mount(d))
 	mark_signed_exits(devices)
 
@@ -405,8 +406,11 @@ func _main_exit() -> int:
 
 ## A seat someone can get to: the navigation mesh reaches it (not squeezed against a wall).
 func _seat_ok(s: Dictionary) -> bool:
+	if s.has("ok"):
+		return s.ok
 	var q := NavigationServer3D.map_get_closest_point(nav_map, s.pos)
-	return Vector2(q.x, q.z).distance_to(Vector2(s.pos.x, s.pos.z)) < 0.25 and absf(q.y - s.pos.y) < 0.3
+	s.ok = Vector2(q.x, q.z).distance_to(Vector2(s.pos.x, s.pos.z)) < 0.25 and absf(q.y - s.pos.y) < 0.3
+	return s.ok
 
 
 func _give_desk(p: Dictionary, ri: int) -> void:
@@ -478,7 +482,7 @@ func _plan_ahead() -> void:
 var _planned := 0
 
 
-func step(alarm: bool, fd_on_site: bool, devices: Array) -> void:
+func step(alarm: bool, fd_on_site: bool) -> void:
 	if not started:
 		return
 	var before := clock
@@ -492,7 +496,7 @@ func step(alarm: bool, fd_on_site: bool, devices: Array) -> void:
 	_signal_timer -= STEP
 	if _signal_timer <= 0.0:
 		_signal_timer = 1.0
-		_read_signals(devices)
+		_read_signals()
 		if alarm_time < 0.0:
 			_plan_ahead()
 	if enabled and not occupancy.is_empty() and not exits.is_empty() and alarm_time < 0.0:
@@ -556,10 +560,10 @@ func _all_clear() -> void:
 		p.dose = 0.0
 		match p.act:
 			Act.OUT, Act.LEAVING_ALARM:
-				if p.role == "staff" and clock < p.leave:
-					_go(p, p.home, "work")
-				else:
-					_go(p, exits[p.entry].outside, "leave")
+				var in_: bool = p.role == "staff" and clock < float(p.leave)
+				if not _go(p, p.home if in_ else exits[p.entry].outside, "work" if in_ else "leave"):
+					p.act = Act.AWAY
+					p.gone = p.role == "visitor"
 			Act.RESCUED, Act.OVERCOME:
 				p.act = Act.AWAY
 				p.gone = p.role == "visitor"
@@ -574,7 +578,8 @@ func _arrivals() -> void:
 			_enter(p)
 			_go(p, p.home, "work")
 		elif p.act == Act.STAYING and clock >= p.leave:
-			_go(p, exits[p.entry].outside, "leave")
+			if not _go(p, exits[p.entry].outside, "leave"):
+				p.act = Act.AWAY
 	if open_now():
 		var rate := float(occupancy.get("visitors_per_hour", 4.0)) / 3600.0
 		if rng.randf() < rate * STEP:
@@ -629,7 +634,8 @@ func _next(p: Dictionary) -> void:
 			_evacuate(p)
 		"exit":
 			if not _go(p, assembly + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-3, 3)), "assemble", Act.LEAVING_ALARM):
-				_go(p, assembly, "assemble", Act.LEAVING_ALARM)
+				if not _go(p, assembly, "assemble", Act.LEAVING_ALARM):
+					p.door_wait = 2.0     # no way out: look again, but not four times a second
 		"assemble":
 			p.act = Act.OUT
 			p.out_at = sim.time
@@ -644,7 +650,8 @@ func _stay(p: Dictionary) -> void:
 		if p.seat != null:
 			p.seat.taken = false
 			p.seat = null
-		_go(p, exits[p.entry].outside, "leave")
+		if not _go(p, exits[p.entry].outside, "leave"):
+			p.gone = true      # shut in where no way leads out: rather gone than stuck for good
 		return
 	if p.then == "trip":
 		_go(p, p.home, "back")
@@ -761,22 +768,18 @@ func _anyone_near(at: Vector3, r: float) -> bool:
 
 ## Which rooms hear horns clearly (in the room or the next one through any doorway) and which
 ## have a strobe flashing; and whether anything sounds at all.
-var _sounders := {}   # device id: whether people can hear or see it
+var _sounders := []   # the devices people can hear or see
 
 
-func _read_signals(devices: Array) -> void:
+func _read_signals() -> void:
 	_signals.clear()
 	_any_audible = false
 	_heard.clear()
 	var loud := {}
 	var spread := []
-	for d in devices:
-		if not is_instance_valid(d):
-			continue
-		if not _sounders.has(d.device_id):
-			_sounders[d.device_id] = Catalogue.is_notifier(d.device_id) or d.kind() == "residential"
-		if not _sounders[d.device_id]:
-			continue
+	for d in _sounders:
+		if not is_instance_valid(d) or (d.system != null and not d.system.in_alarm):
+			continue   # its panel is quiet
 		var ri := sim.room_at(d.global_position - d.global_transform.basis.z * 0.2)
 		if ri < 0:
 			continue

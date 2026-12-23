@@ -802,7 +802,7 @@ func _settle(k: float) -> void:
 func _process(delta: float) -> void:
 	if _held_u:
 		var stick: Node3D = _held_u.info.stick
-		var down := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_action_pressed("use")
+		var down := (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_action_pressed("use")) and not GameState.player.frozen
 		if GameState.automated:
 			down = _held_u.info.get("keep", false)
 		if not down or GameState.player.global_position.distance_to(stick.global_position) > 3.4:
