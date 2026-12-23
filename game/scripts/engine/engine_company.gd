@@ -7,6 +7,8 @@ extends StreetCrew
 const UNIT := 4
 const CARRY := 2.0                   # seconds to pick somebody up
 const NEAR := 75.0
+const SLIM := Vector3(3.4, 1.5, 11.0)  # the least room it needs, where there is no better
+const NEAR_CAR := 42.0                # the crosslay has to get there, and round to the far side
 const WIRE_SAFE := 9.0               # metres from a wire on the ground
 
 var truck: EngineTruck
@@ -139,6 +141,17 @@ func inside() -> bool:
 
 
 # ---------------------------------------------------------------- the station
+
+## The water and the air that are left. A run that is not over starts again, with both full.
+func _more() -> Dictionary:
+	return {"tank": truck.pump.tank, "air": pack.psi} if truck and active.is_empty() else {}
+
+
+func _bring_back(d: Dictionary) -> void:
+	if truck:
+		truck.pump.tank = clampf(float(d.get("tank", EnginePump.TANK)), 0.0, EnginePump.TANK)
+	pack.psi = clampf(float(d.get("air", AirPack.FULL)), 0.0, AirPack.FULL)
+
 
 func berth() -> Array:
 	var p := base()
@@ -559,16 +572,43 @@ func go_to(j: Dictionary) -> void:
 	else:
 		await game.reach(spot(j).name, spot(j).at, true)
 		# Short of it, with the engine between the traffic and the work.
-		_at_the_kerb(j.at, 22.0)
+		if j.info.has("lane"):
+			_behind(j)
+		else:
+			_at_the_kerb(j.at, 22.0)
 	j.info.scene = true
 	_scene()
 	_crew_out()
 
 
+## In the lane of a burning car, behind it and well within the length of the hose. Traffic that waits there is let go.
+func _behind(j: Dictionary) -> void:
+	var t: Traffic = game.main.traffic
+	var l := t.lane(int(j.info.lane))
+	for c: Traffic.Car in t.cars.duplicate():
+		if c.pos.distance_to(j.at) < NEAR_CAR:
+			t.pull(c)
+	for size: Vector3 in [EngineTruck.ROOM, SLIM]:
+		for back: float in [22.0, 25.0, 28.0, 31.0, 34.0]:
+			var a := Traffic.along(l.pts, l.cum, float(j.info.s) - back)
+			if _room_at(_drop(a[0]), a[1], size):
+				_stand_at(_drop(a[0]), a[1])
+				return
+	# Nothing but the road itself: a lane is always wide enough to stop in.
+	var last := Traffic.along(l.pts, l.cum, float(j.info.s) - 24.0)
+	_stand_at(_drop(last[0]), last[1])
+
+
+func _stand_at(at: Vector3, d: Vector3) -> void:
+	truck.put(at, d)
+	game.player.global_position = _drop(at + d.cross(Vector3.UP) * 3.0) + Vector3(0, 0.05, 0)
+	game.player.velocity = Vector3.ZERO
+
+
 ## Whether the engine can stand there with room to work round it.
-func _room_at(at: Vector3, d: Vector3) -> bool:
+func _room_at(at: Vector3, d: Vector3, size := EngineTruck.ROOM) -> bool:
 	var b := BoxShape3D.new()
-	b.size = EngineTruck.ROOM
+	b.size = size
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = b
 	q.collision_mask = 3
@@ -599,9 +639,7 @@ func _at_the_kerb(door: Vector3, least := 0.0) -> void:
 	for q: Array in spots:
 		var at := _drop(q[1])
 		if _room_at(at, q[2]):
-			truck.put(at, q[2])
-			game.player.global_position = _drop(at + (q[2] as Vector3).cross(Vector3.UP) * 3.0) + Vector3(0, 0.05, 0)
-			game.player.velocity = Vector3.ZERO
+			_stand_at(at, q[2])
 			return
 
 
@@ -1158,6 +1196,7 @@ func _burn_car() -> void:
 		_hood_up(c)
 		# Out of the way of what is under it.
 		(things.hood as Usable).collision_layer = 0
+		(things.under as Usable).collision_layer = Usable.LAYER
 		_noise(hood, "crash"), func() -> String: return "Force the hood" if Kit.tool == "keys" and not car.hood else "", 2.0)
 	_use("bystander", _drop(active.at - (i.dir as Vector3) * 11.0 + side * 3.2) + Vector3(0, 1.1, 0), Vector3(0.7, 1.7, 0.7), "The driver", func() -> void:
 		deed("asked")
@@ -1165,9 +1204,13 @@ func _burn_car() -> void:
 	var h := Human.make(hash(active.spot))
 	_stand("driver", h, _drop(active.at - (i.dir as Vector3) * 11.0 + side * 3.2))
 	h.rotation.y = atan2(-(i.dir as Vector3).x, -(i.dir as Vector3).z)
-	things.cause_use = _use("under", hood - Vector3(0, 0.1, 0) - (i.dir as Vector3) * 0.4, Vector3(1.5, 0.8, 0.8), func() -> String: return "Under the hood" if car.out and car.hood else "", Callable(), "", func() -> void:
+	things.cause_use = _use("under", hood + Vector3(0, 0.15, 0), Vector3(2.05, 1.2, 1.6), func() -> String: return "Under the hood" if car.out and car.hood else "", Callable(), "", func() -> void:
 		if car.out and car.hood:
 			_look_into(), func() -> String: return "Look for the cause" if car.out and car.hood and did("clue") == 0 else "", 1.0)
+	# It stands out of the bodywork on every side, however tall the car is, and is no use before the hood is up.
+	(things.under as Usable).collision_layer = 0
+	for u: Usable in [things.hood, things.under]:
+		u.rotation.y = atan2((i.dir as Vector3).x, (i.dir as Vector3).z)
 
 
 ## The hood stands open on its hinges, with what is left of the engine under it.
@@ -1458,7 +1501,7 @@ func _pulled_out() -> void:
 
 func _look() -> void:
 	var i := info()
-	if not i.get("scene", false) and truck.driver == null and truck.global_position.distance_to(active.at) < NEAR + (active.place.d.size[0] / 2.0 if active.has("place") else 0.0):
+	if not i.get("scene", false) and truck.driver == null and truck.global_position.distance_to(active.at) < (NEAR_CAR if active.kind == "car_fire" else NEAR) + (active.place.d.size[0] / 2.0 if active.has("place") else 0.0):
 		i.scene = true
 		_scene()
 		_crew_out()

@@ -258,6 +258,10 @@ func obey(st: Dictionary) -> void:
 				push_to(hole.to_global(Vector3(0.18 * (u % 2), 0, -u * 0.08)), c.ahead_())
 				for i in 9:
 					await t.get_tree().physics_frame
+			# A wide hole reaches farther than that: then where the walk-through points.
+			push_to(at, c.ahead_())
+			for i in 30:
+				await t.get_tree().physics_frame
 			fast(false)
 			await once(id)
 			h.force = false

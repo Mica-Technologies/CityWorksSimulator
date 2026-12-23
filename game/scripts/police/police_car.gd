@@ -39,6 +39,7 @@ static func make() -> PoliceCar:
 func _ready() -> void:
 	GameState.truck = self
 	kind = "police"
+	burns = "cruiser"
 	eyes = Vector3(-0.38, 1.36, -0.10)
 	collision_layer = 2
 	collision_mask = 3

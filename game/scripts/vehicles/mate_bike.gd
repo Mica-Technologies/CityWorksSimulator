@@ -4,7 +4,7 @@ extends Node3D
 
 var riding := false
 var pace := 0.0
-var _to := Transform3D.IDENTITY
+var _way := Glide.make(Transform3D.IDENTITY, 1.2)
 var _bars := 0.0
 var _lean := 0.0
 var _up: Bicycle                    # with them on it
@@ -25,13 +25,14 @@ func pose(p: Array) -> void:
 		riding = false
 		visible = false
 		return
-	_to = p[0]
+	_way.aim(p[0])
 	riding = p[1]
 	pace = p[2]
 	_bars = p[3]
 	_lean = p[4]
-	if not visible or _to.origin.distance_to(global_position) > 12.0:
-		global_transform = _to
+	if not visible or _way.goal.origin.distance_to(global_position) > 12.0:
+		_way.jump(p[0])
+		global_transform = _way.at
 	visible = true
 	if riding and _up == null:
 		var h := Human.make(_seed, "worker")
@@ -54,6 +55,6 @@ func pose(p: Array) -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
-	global_transform = global_transform.interpolate_with(_to, 1.0 - exp(-delta * 14.0))
+	global_transform = _way.step(delta)
 	if riding and _up:
 		_up.ride(delta, pace, pace > 1.0, _lean, _bars, GameState.night > 0.05, absf(pace) < 0.15)
