@@ -79,7 +79,7 @@ static func _side(two: HBoxContainer, share: float) -> VBoxContainer:
 
 static func _may(b: Button, type: String) -> void:
 	b.disabled = not BikeBag.fits(type)
-	b.tooltip_text = "Too big for the bag." if BikeBag.size(type) == 0 else ("There is no room left." if b.disabled else "")
+	b.tooltip_text = "Too big for the bag." if BikeBag.size(type) == 0 else ("There's no room left." if b.disabled else "")
 
 
 ## The line on a call that says whether the bicycle will do.

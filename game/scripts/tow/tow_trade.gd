@@ -47,7 +47,7 @@ var _again := false                  # the job comes back from a save: its cars 
 func _init() -> void:
 	id = "tow"
 	group = "Public works"
-	title = "Recovery Operator"
+	title = "Recovery operator"
 	icon = "hook"
 	company = "Hookstone Recovery"
 	blurb = "Clear crashes, help stranded drivers and run the impound lot."
@@ -152,7 +152,7 @@ func swap() -> void:
 	if game.player.truck:
 		truck.get_out()
 	if hands.held != "":
-		GameState.toast.emit("Put away what you are holding first.", "warn")
+		GameState.toast.emit("Put away what you're holding first.", "warn")
 		return
 	_take_truck("wrecker" if truck.sort == "flatbed" else "flatbed")
 	for c in cases:
@@ -1546,7 +1546,7 @@ func _bring_back(d: Dictionary) -> void:
 
 
 const GUIDE := [
-	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring around the place. Press {coach} again to go it alone."""],
+	["Stuck?", """Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone."""],
 	["Before you touch it", """1. Pull up past the car, with your tail to its nose. For a flat or a lockout, park behind it so the truck shields you. "Skip the drive" parks you well.
 2. Light bar on, vest on. Both are behind the cab.
 3. Three triangles up the road, then four cones that slant across the lane. Marks light up on the ground.

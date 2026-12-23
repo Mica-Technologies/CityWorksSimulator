@@ -247,15 +247,15 @@ func how() -> String:
 	if not pl.perch.is_empty() and verb in ["fetch", "cones", "drive"]:
 		return "{down} to come down first"
 	match verb:
-		"use": return "Point at it, E" if pl.close_up == null else "Click it"
-		"look": return "Point at it, E to look closely"
-		"hold": return "Point at it, hold F"
-		"meter": return "3 for the meter, then point at it"
+		"use": return "Point at it, {use}" if pl.close_up == null else "Click it"
+		"look": return "Point at it, {use} to look closely"
+		"hold": return "Point at it, hold {work}"
+		"meter": return "{meter} for the meter, then point at it"
 		"key": return "Click the key, or use the keyboard"
 		"fetch" when id == "truck:bag": return "Point at the bike, hold {work}"
-		"fetch", "drive", "cones": return "" if pl.truck else "Point at it, E"
-		"lower": return "C"
-		"zones": return "Point at the card, E"
+		"fetch", "drive", "cones": return "" if pl.truck else "Point at it, {use}"
+		"lower": return "{down}"
+		"zones": return "Point at the card, {use}"
 		"report": return "{tablet}"
 	return ""
 
@@ -287,7 +287,7 @@ func _make() -> void:
 		_finish(s, s.cab)
 		return
 	if lesson == "cabinet":
-		_read("walk", "", "Walk with W A S D, look with the mouse, Shift to run.", "The orange ring shows where to go or what to touch. H hides and shows this help. The checklist on the left shows what's needed before you can close the call.")
+		_read("walk", "", "Walk with {forward} {left} {back} {right}, look with the mouse, {run} to run.", "The orange ring shows where to go or what to touch. {coach} hides and shows this help. The checklist on the left shows what's needed before you can close the call.")
 	call("_" + _job.kind, s, s.cab)
 	_put_back(s.cab)
 
@@ -301,7 +301,7 @@ func _street(ph: int) -> String:
 
 func _open() -> void:
 	var cab := _cab()
-	_add("open", cab.open, ["use", "cab:door"], "Open the cabinet.", "It takes the %s. If you're holding a different key, press Q to switch." % Kit.KEYS[cab._l.key].to_lower())
+	_add("open", cab.open, ["use", "cab:door"], "Open the cabinet.", "It takes the %s. If you're holding a different key, press {next_key} to switch." % Kit.KEYS[cab._l.key].to_lower())
 	if lesson == "cabinet" and _job.kind == "police_flash":
 		_tour()
 
@@ -338,7 +338,7 @@ func _fetch(type: String, done: bool, many := "") -> void:
 	var have := Kit.carried.any(func(k: Dictionary) -> bool: return k.type == type and k.new)
 	var name_: String = Kit.low(type)
 	if not have and not done and Kit.carried.size() >= Kit.CARRY - 1:
-		_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You're carrying too much. You need room for a %s and the old one." % name_)
+		_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You're carrying too much. You need room for %s and the old one." % Kit.an(name_))
 	if BikeBag.has(type) and not have:
 		_add("fetch", done, ["fetch", "truck:bag", type], "Take the new %s out of the bike's supply bag." % name_, many)
 		return

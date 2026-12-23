@@ -16,6 +16,7 @@ var sweep := Node3D.new()
 var blade := Node3D.new()
 var tipper := Node3D.new()
 var ram := Node3D.new()
+var cover := Node3D.new()           # what closes the way behind the ram
 var mast := Node3D.new()
 var lift := Node3D.new()
 var grab_a := Node3D.new()
@@ -44,6 +45,13 @@ static func make(kind_: String, packer_: Packer = null, dirt := 0.35) -> TrashRi
 	return r
 
 
+## The packing plate with its face at `z`, and its cover from the hopper's wall to it.
+func _push(z: float) -> void:
+	ram.position = Vector3(0, float(p.floor) + 0.02, z)
+	cover.position = ram.position + Vector3(0, 0, -0.05)
+	cover.scale.z = maxf(0.005, cover.position.z - TrashModels.hopper_front(p) - 0.04)
+
+
 static func parts(kind_: String) -> Dictionary:
 	if _cache.has(kind_):
 		return _cache[kind_]
@@ -61,6 +69,7 @@ static func parts(kind_: String) -> Dictionary:
 		"side":
 			m.gate = TrashModels.back_door(s)
 			m.ram = TrashModels.ram(s)
+			m.cover = TrashModels.cover(s)
 			m.window = TrashModels.window(s)
 			m.mast = TrashModels.mast(s)
 			m.lift = TrashModels.carriage()
@@ -69,6 +78,7 @@ static func parts(kind_: String) -> Dictionary:
 		"front":
 			m.gate = TrashModels.back_door(s)
 			m.ram = TrashModels.ram(s)
+			m.cover = TrashModels.cover(s)
 			m.window = TrashModels.window(s)
 			m.arms = TrashModels.arms(s)
 			m.forks = TrashModels.forks()
@@ -142,6 +152,8 @@ func _build() -> void:
 			gate.position = Vector3(0, float(p.top) - 0.08, p.body[1])
 			_show(ram, m.ram)
 			add_child(ram)
+			_show(cover, m.cover)
+			add_child(cover)
 			add_child(mast)
 			_show(mast, m.mast)
 			mast.add_child(lift)
@@ -158,6 +170,8 @@ func _build() -> void:
 			gate.position = Vector3(0, float(p.top) - 0.08, p.body[1])
 			_show(ram, m.ram)
 			add_child(ram)
+			_show(cover, m.cover)
+			add_child(cover)
 			var c := TrashModels.fork_pivot(p)
 			var f := TrashModels.fork_shaft(p)
 			arms.position = Vector3(0, c.y, c.x)
@@ -233,7 +247,7 @@ func pose() -> void:
 			tipper.rotation.x = -t * deg_to_rad(148.0)
 		"side":
 			gate.rotation.x = -k.gate * deg_to_rad(105.0)
-			ram.position = Vector3(0, float(p.floor) + 0.02, k.ram_face())
+			_push(k.ram_face())
 			mast.position = Vector3(1.20 + k.out * 2.4, 0, -1.65)
 			var line := TrashModels.rail(float(p.top) + 0.12)
 			var f := clampf(k.up, 0.0, 1.0) * (line.size() - 1)
@@ -251,7 +265,7 @@ func pose() -> void:
 			grab_b.rotation.y = -g
 		"front":
 			gate.rotation.x = -k.gate * deg_to_rad(105.0)
-			ram.position = Vector3(0, float(p.floor) + 0.02, k.ram_face())
+			_push(k.ram_face())
 			var turn := smoothstep(0.0, 1.0, k.arms) * deg_to_rad(112.0)
 			arms.rotation.x = turn
 			forks.rotation.x = -turn * (1.0 - 0.0) + k.forks * deg_to_rad(150.0) * smoothstep(0.55, 1.0, k.arms) + minf(k.forks, 0.25) * 0.5 * (1.0 - smoothstep(0.55, 1.0, k.arms))

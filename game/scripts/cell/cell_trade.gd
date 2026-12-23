@@ -1,5 +1,5 @@
 class_name CellTrade
-extends Crew
+extends SiteTrade
 ## The cell technician's work: the phone carrier's towers and small cells. A job breaks one thing at one site,
 ## and everything seen, measured and shown on every phone near it follows from that.
 
@@ -43,9 +43,6 @@ const ALOFT := ["radio", "vswr", "pim", "tilt"]
 const ROUND := {"dc": "48 V", "block11": "string 1", "block21": "string 2", "light": "light", "fan": "air", "gps": "clock antenna", "gen_battery": "starting battery"}
 
 var world := CellWorld.new()
-var seen := {}                      # what was measured before the repair, and after: probe -> reading
-var after := {}
-var _lens: Usable
 
 
 func _init() -> void:
@@ -61,6 +58,7 @@ func _init() -> void:
 	parts = CellKit.PARTS
 	tools = CellKit.TOOLS
 	vehicle = "van"
+	works_within = [16.0, 25.0]
 	opinion = "What the customers think"
 	grant = "From the carrier for next week"
 	remembers = "the network desk remembers"
@@ -70,27 +68,26 @@ func _init() -> void:
 
 
 func _wire() -> void:
-	game.add_child(world)
-	world.setup(game)
-	_lens = Usable.new()
-	_lens.collision_layer = 0
-	add_child(_lens)
+	_open_sites()
 	for k: String in world.sites:
 		var a: CellArt = world.sites[k]
 		a.allow = _allow.bind(k)
 		a.asked = _gear_words.bind(k)
 		a.worked.connect(_worked)
 		a.climb.connect(_ladder)
-		(a.uses.log as Usable).act = _sign
+		(a.uses.log as Usable).act = func() -> void: _sign()
 	for k: String in world.cells:
 		var c: SmallCell = world.cells[k]
 		c.allow = _allow.bind(k)
 		c.worked.connect(_worked)
 
 
-func outfit() -> void:
-	super()
-	world.wake(true)
+func sites() -> RadioWorld:
+	return world
+
+
+func _has_log() -> bool:
+	return art() != null
 
 
 func kinds() -> Dictionary:
@@ -123,10 +120,6 @@ func marks() -> Array:
 
 func card_line(j: Dictionary) -> String:
 	return "Network desk: %s" % ("knows you're done" if j.info.get("back", false) else "knows you're working there" if j.info.get("told", false) else "hasn't been told")
-
-
-func hints() -> Array:
-	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 
 
 # ---------------------------------------------------------------- where the work is
@@ -220,17 +213,6 @@ func _clear_the_scene() -> void:
 	Party.works.put_back("cell")
 
 
-## What was measured so far goes along: it is what the work is proved with.
-func pack_job() -> Dictionary:
-	return _as_it_stands().merged({"seen": seen, "after": after})
-
-
-func unpack_job(d: Dictionary) -> bool:
-	seen = d.seen.duplicate()
-	after = d.after.duplicate()
-	return super(d)
-
-
 func shared() -> Array:
 	return world.shared("cell")
 
@@ -311,7 +293,7 @@ func _allow(part: String, action: String, where: String) -> String:
 			return ""
 		"climb":
 			if not here:
-				return "There is no work for you up there."
+				return "There's no work for you up there."
 			if not active.info.get("harness", false):
 				return "Nobody climbs without a harness. Put yours on first."
 		"turn":
@@ -336,8 +318,7 @@ func _allow(part: String, action: String, where: String) -> String:
 	if need == "" or action == "sign" and world.sites[where].site.rec.yard.sign:
 		return ""
 	if Kit.draw(need).is_empty():
-		var n := Kit.low(need)
-		return "You need %s from the van." % (("an " if n.left(1) in ["a", "e", "i", "o", "u"] else "a ") + n)
+		return "You need %s from the van." % Kit.a(need)
 	if here:
 		if seen.is_empty() and active.kind != "audit":
 			deed("blind")
@@ -352,35 +333,13 @@ func _with_sector(s: String) -> String:
 
 
 func _worked(part: String, action: String, text: String) -> void:
-	if text != "":
-		GameState.toast.emit(text, "warn" if text.begins_with("You need") or " first" in text or text.begins_with("Nobody") or text.begins_with("There is no") else "info")
-	deed("did", [part, action])
-
-
-func _sign() -> void:
-	if active.is_empty():
-		return
-	if not fixed():
-		GameState.toast.emit("There is nothing to write yet.", "info")
-		return
-	active.info.signed = true
-	GameState.toast.emit("The site log is written up.", "good")
+	_did_part(part, action, text)
 
 
 # ---------------------------------------------------------------- up the tower
 
 func _ladder(a: SiteArt) -> void:
-	game.windows.show_("ladder")
-	var v := game.windows._panel("Which sector?", 560, 0)
-	v.add_child(game.windows._words("Two lanyards, and always keep one clipped on.", 18, UI.MUTED))
-	for k: String in CellSite.SECTORS:
-		var stop := "sector_" + k
-		var b := game.windows._button("Sector %s, %d ft up" % [k.to_upper(), roundi(float(a.stops[stop].y) * 3.281)], func() -> void:
-			game.windows.close()
-			climb_to(a, stop))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.set_meta("id", stop)
-		v.add_child(b)
+	_ask_height("Which sector?", CellSite.SECTORS.map(func(k: String) -> Array: return ["sector_" + k, "Sector %s, %d ft up" % [k.to_upper(), _feet(a.stops["sector_" + k].y)]]), func(stop: String) -> void: climb_to(a, stop))
 
 
 ## Up beside a sector's antenna. The RF monitor says no while that sector sends; without one, nobody does.
@@ -395,33 +354,15 @@ func climb_to(a: CellArt, stop: String) -> bool:
 		GameState.toast.emit("Halfway up, your RF monitor screams: sector %s is sending. You climb back down. Lock it first." % k.to_upper(), "danger")
 		return false
 	game.pass_time(3.0 + float(a.stops[stop].y) / 12.0)
-	var eye: Vector3 = a.eyes[k]
-	var at: Vector3 = a.uses["jumper_" + k].global_position + Vector3(0, 0.45, 0)
-	var p := game.player
-	p.perch = {"at": a.to_global(eye - Vector3(0, Player.EYE, 0)), "site": null, "stop": stop, "lower": _down.bind(a)}
-	p.global_position = p.perch.at
-	p.velocity = Vector3.ZERO
-	var look := at - a.to_global(eye)
-	p.face(atan2(-look.x, -look.z), atan2(look.y, Vector2(look.x, look.z).length()))
-	deed("climbed", stop)
+	_clip_on(stop, a.to_global(a.eyes[k]), a.uses["jumper_" + k].global_position + Vector3(0, 0.45, 0), _down.bind(a))
 	return true
 
 
 func _down(a: CellArt) -> void:
-	var p := game.player
-	p.perch = {}
 	var u: Usable = a.uses.ladder
 	var foot := u.global_position + a.global_basis * Vector3(0.1, 0, 1.0 if a.site.kind == "lattice" else -1.4)
 	foot.y = game.main.world.ground(foot, a.site.pos.y - 0.5, a.site.pos.y + 2.0) + 0.05 if a.site.kind != "roof" else a.site.pos.y + 0.6
-	p.global_position = foot
-	p.velocity = Vector3.ZERO
-	game.pass_time(3.0)
-
-
-## The network runs on while time is skipped: batteries drain, a cabinet cools.
-func pass_(m: float) -> void:
-	super(m)
-	world.go_on(m)
+	_back_down(foot)
 
 
 func tell(what: String) -> void:
@@ -497,21 +438,6 @@ func checks() -> Array:
 	list.append([("Cabinets shut" if art()._bare() else "Cabinets and gate shut") if art() else "Box shut", ok and shut()])
 	list.append(["Network desk told you're done", ok and active.info.get("back", false)])
 	return list
-
-
-func _craft(notes: Array) -> int:
-	var n := 40
-	if did("blind") > 0:
-		n -= 12
-		notes.append([-8, "Changed parts before measuring anything"])
-	var waste := did("waste")
-	if waste > 0:
-		n -= mini(18, waste * 6)
-		notes.append([-roundi(mini(18, waste * 6) * 0.625), "%d good part%s replaced for no reason" % [waste, "" if waste == 1 else "s"]])
-	if art() and not active.info.get("signed", false):
-		n -= 12
-		notes.append([-8, "Left no notes for the next technician"])
-	return n
 
 
 # ---------------------------------------------------------------- the field guide

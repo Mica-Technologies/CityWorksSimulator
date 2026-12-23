@@ -225,7 +225,7 @@ func today(w: Windows, v: VBoxContainer) -> void:
 	b.add_child(UI.check("Truck keys taken" if signed else "Take the truck keys from the board, by the shop door", signed))
 	b.add_child(UI.label("Calls", 20, UI.TEXT, true))
 	if not game.jobs.active.is_empty():
-		b.add_child(w._words("You are on a call: %s, %s." % [game.jobs.active.title.to_lower(), game.jobs.active.site.d.name], 17, UI.AMBER))
+		b.add_child(w._words("You're on a call: %s, %s." % [game.jobs.active.title.to_lower(), game.jobs.active.site.d.name], 17, UI.AMBER))
 	elif game.jobs.open.is_empty():
 		b.add_child(w._words("No calls are waiting.", 17, UI.MUTED))
 	for j: Dictionary in game.jobs.open:
@@ -267,7 +267,7 @@ func shelves(w: Windows) -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 14)
 	v.add_child(top)
-	top.add_child(w._words("Fill up the truck before you leave. What you use on a call comes off the truck." if here_ else "The truck is not at the shop. Bring it back to load it.", 17, UI.MUTED))
+	top.add_child(w._words("Fill up the truck before you leave. What you use on a call comes off the truck." if here_ else "The truck isn't at the shop. Bring it back to load it.", 17, UI.MUTED))
 	var all := w._button("Load everything it needs", func() -> void:
 		var n := load_truck()
 		GameState.toast.emit("Loaded %d parts on the truck." % n, "good")
