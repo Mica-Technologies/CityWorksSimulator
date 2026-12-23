@@ -109,6 +109,7 @@ const NEVER := {
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie"],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
 	"medic": ["rig", "crash", "standby"],
+	"zone": ["walk", "shoulder", "flag", "inspect", "onelane", "shift", "lane", "takedown", "flag_busy", "mobile"],
 }
 ## Types that are as good as each other for a call: what it is can only be told on the spot.
 const ALIKE := [["dark_feeder", "feeder"], ["dark_feeder", "dark"], ["wires", "pole_power"], ["cell_down", "cell_weak"], ["false_alarm", "panel"], ["sick", "injury"]]

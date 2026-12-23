@@ -32,6 +32,7 @@ var engine := EngineCompany.new()
 var cell := CellTrade.new()
 var medic := MedicTrade.new()
 var snow := SnowCrew.new()
+var zone := ZoneCrew.new()
 var winter := Winter.new()
 var shop_day := ShopDay.new()
 var fire_coach: FireCoach:
@@ -117,7 +118,7 @@ func _ready() -> void:
 	add_child(winter)
 	winter.setup(self)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, radio, cell, dispatch, engine, medic]:
+	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, radio, cell, dispatch, engine, medic, zone]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)

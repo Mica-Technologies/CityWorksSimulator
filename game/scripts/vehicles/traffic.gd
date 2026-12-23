@@ -84,6 +84,8 @@ var beacons: Array[Car] = []
 var riders := Cyclists.new()
 var rails := {}                             # edge -> the level crossing on it
 var closed := {}                            # lane id -> s from which it is closed (cones)
+var flags := {}                             # name -> FlagZone: where people share a lane, or move over, past some work
+var rules := {}                             # lane id -> the FlagZone.Rule for it
 var _lanes := {}
 var _near: Array = []                       # [lane id, weight]
 var _near_sum := 0.0
@@ -360,6 +362,15 @@ func _spawn(nearest_allowed: float) -> bool:
 			return false
 	if closed.has(id) and s > closed[id] - 30.0 or riders.at(at, 12.0):
 		return false
+	if rules.has(id) and s > rules[id].hold - 25.0 and s < rules[id].out + 12.0:
+		return false
+	add_car(id, s)
+	return true
+
+
+## One more car in a lane, `s` along it. `want` is which of the lane's ways it takes; below zero it chooses.
+func add_car(id: int, s: float, want := -1) -> Car:
+	var l := lane(id)
 	var c := Car.new()
 	c.lane = id
 	c.s = s
@@ -376,13 +387,13 @@ func _spawn(nearest_allowed: float) -> bool:
 		c.paint = Color(0.82, 0.82, 0.80)
 	c.a_max = _rng.randf_range(1.5, 2.3) * (0.6 if c.length > 7.0 else 1.0)
 	c.pace = _rng.randf_range(0.94, 1.14)
-	c.want = _choose(l)
+	c.want = _choose(l) if want < 0 else want
 	_place(c)
 	c.old_pos = c.pos
 	c.old_dir = c.dir
 	cars.append(c)
 	_enter(l, c)
-	return true
+	return c
 
 
 func _enter(l: Lane, c: Car) -> void:
@@ -488,6 +499,8 @@ func _step() -> void:
 	for s in signals.awake:
 		if s.catch_up <= 0:
 			_sense(s)
+	for f: FlagZone in flags.values():
+		f.step(self, STEP)
 	if after_step.is_valid():
 		after_step.call()
 
@@ -579,6 +592,11 @@ func _think(c: Car) -> void:
 	var l := lane(c.lane)
 	var gap := 999.0
 	var lead_v := 99.0
+	var rule: FlagZone.Rule = null if rules.is_empty() or not c.link.is_empty() else rules.get(c.lane)
+	var aim := 0.0                       # what lies ahead is seen from where it is going to be
+	if rule and rule.over(c.s):
+		# A long one is still on its way over when its nose is there.
+		aim = rule.lat - c.lat - (c.pos - c.steer - c.dir * c.length * 0.18).dot(Vector3(-c.course.z, 0, c.course.x))
 	var top := l.speed * c.pace
 	if c.beacon:
 		top = maxf(l.speed * 1.25, 16.0)
@@ -637,6 +655,11 @@ func _think(c: Car) -> void:
 				lead_v = 0.0
 			if g < 90.0:
 				_change(c, l, l.left if l.left >= 0 and not closed.has(l.left) else l.right)
+		if rule:
+			var g := rule.gap(c)
+			if g < 900.0 and g + GAP - 0.4 < gap:
+				gap = g + GAP - 0.4
+				lead_v = 0.0
 	else:
 		var i: int = c.link.cars.find(c)
 		while i > 0 and c.link.cars[i - 1].trouble > 0.0:
@@ -694,8 +717,10 @@ func _think(c: Car) -> void:
 		if absf(to.y) < 3.0 and to.length_squared() < 1600.0:
 			var ahead := to.dot(c.course)
 			var across := to.dot(Vector3(-c.course.z, 0, c.course.x))
-			var off := absf(across)
+			var off := absf(across - aim)
 			var still: bool = o.size() > 2 and o[2]
+			if still and rule and c.s <= rule.a and ahead > rule.a - c.s:
+				continue    # cones past where it swings out
 			if still and ahead > -c.length and ahead < (22.0 if c.link.is_empty() else 15.0) and off < 12.0:
 				stays.append(Vector2(across, obstacle_r))
 			if ahead > 0.0 and off < 1.1 + obstacle_r:
@@ -709,7 +734,12 @@ func _think(c: Car) -> void:
 		if g > -25.0 and g < gap:
 			gap = maxf(g, 0.4)
 			lead_v = 0.0
-	if not c.beacon:
+	if rule and rule.over(c.s):
+		c.dodge = rule.lat
+		top = minf(top, FlagZone.CRAWL)
+	elif rule and rule.beside(c.s):
+		c.dodge = 0.0
+	elif not c.beacon:
 		_make_way(c, stays)
 		if c.dodge != 0.0:
 			top = minf(top, 3.6)

@@ -1,0 +1,349 @@
+class_name ZonePlan
+extends RefCounted
+## What the manual asks of a work zone, as numbers: where each sign and each cone goes for a kind of closure, and how what
+## has been set out measures up. Places are `u`, along the street the way the closed lane runs, from where the work begins,
+## and `x`, across it from the middle toward the curb of the work, both in meters. It knows nothing of the city.
+
+const FT := 0.3048
+## Stopping sight distance in feet, by the speed limit. It is the length of the buffer, too.
+const SIGHT := {20: 115, 25: 155, 30: 200, 35: 250, 40: 305, 45: 360, 50: 425, 55: 495}
+## Streets by their class: half the median, width of a lane, shoulder, verge and sidewalk. As the map is built.
+const STREETS := {
+	"main": [1.65, 3.3, 2.4, 0.0, 3.8], "major": [1.8, 3.5, 0.6, 1.5, 1.7], "minor": [0.0, 3.4, 1.5, 1.2, 1.6],
+	"collector": [0.0, 3.3, 1.2, 1.5, 1.5], "core": [0.0, 3.3, 2.4, 0.0, 3.2], "side": [0.0, 3.1, 2.2, 0.0, 2.6],
+	"industrial": [0.0, 3.7, 1.0, 1.2, 1.5], "local": [0.0, 3.0, 1.2, 1.4, 1.5],
+}
+const NAMES := {"shoulder": "Work on the shoulder", "edge": "Shoulder work close to the lane", "walk": "Sidewalk closed, walkers cross over", "flag": "One lane, two-way, with flaggers", "shift": "Both lanes shifted over", "lane": "Right lane closed on a wide street"}
+const TA := {"shoulder": "TA-3", "edge": "TA-6", "walk": "TA-28", "flag": "TA-10"}
+## In the order drivers meet them.
+const SIGNS := {"shoulder": ["shoulder"], "edge": ["ahead"], "walk": [], "flag": ["ahead", "onelane", "flagger"], "shift": ["ahead", "shiftl"], "lane": ["ahead", "right", "merge"]}
+const TWO_WAY := 16.5                # the taper where both ways share a lane: 50 to 100 ft
+const STATION := 6.0                 # from the first cone back to the flagger
+const LINE := 11.0                   # and to where the first car stops
+const ROOM := 7.0                    # kept free at the ends of the street
+
+
+static func feet(m: float) -> String:
+	return "%d ft" % roundi(m / FT)
+
+
+## Between signs, and from the last one to where things begin.
+static func apart(mph: int, rural: bool) -> float:
+	return (500.0 if rural else (350.0 if mph >= 45 else 100.0)) * FT
+
+
+static func sight(mph: int) -> float:
+	return float(SIGHT.get(clampi(int(round(mph / 5.0)) * 5, 20, 55), 200)) * FT
+
+
+## The full merging taper for an offset of so many meters.
+static func taper(across: float, mph: int) -> float:
+	var w := across / FT
+	return (w * mph * mph / 60.0 if mph <= 40 else w * mph) * FT
+
+
+## How long the slant has to be: [least, most].
+static func slant(g: Dictionary) -> Array:
+	var full := taper(float(g.across), int(g.mph))
+	match g.app:
+		"flag": return [50.0 * FT, 100.0 * FT]
+		"shift": return [full * 0.5, full * 1.2]
+		"shoulder", "edge": return [full / 3.0, maxf(full, 20.0)]
+	return [full, full * 1.5]
+
+
+## The most between two cones: in the slant, and beside the work.
+static func gaps(g: Dictionary) -> Array:
+	var v := float(g.mph) * FT
+	return [20.0 * FT if g.app == "flag" else v, v * 2.0]
+
+
+static func device(mph: int) -> String:
+	return "drum" if mph >= 45 else "cone"
+
+
+## The numbers of a closure on a street of this class. `buffer` below zero asks for the full one.
+static func shape(app: String, cls: String, mph: int, rural: bool, long: float, buffer := -1.0) -> Dictionary:
+	var c: Array = STREETS.get(cls, STREETS.local)
+	var many: bool = cls in ["main", "major"]
+	var shoulder: float = maxf(c[2], 1.0) if rural else float(c[2])
+	var kerb: float = c[0] + c[1] * (2.0 if many else 1.0) + shoulder
+	var g := {"app": app, "mph": mph, "rural": rural, "long": long, "kerb": kerb, "far": kerb, "many": many, "buffer": 0.0, "lane": float(c[1]), "middle": float(c[0])}
+	match app:
+		"flag": g.line = 0.2
+		"shift": g.line = kerb - 2.7
+		"lane": g.line = float(c[0]) + float(c[1]) - 0.6
+		"walk": g.line = kerb
+		_: g.line = kerb - shoulder + (0.1 if rural else 0.0)
+	g.across = 12.0 * FT if app == "lane" else kerb - float(g.line)
+	if app == "shift":
+		# Two lanes of ten feet and a row of cones between them have to fit past the work.
+		g.across = 1.35
+		g.mid = g.line - 3.55
+	if app in ["flag", "lane"]:
+		g.buffer = sight(mph) if buffer < 0.0 else buffer
+	g.slant = TWO_WAY if app == "flag" else snappedf(float(slant(g)[0]) + 0.3, 0.1)
+	g.walk = kerb + 0.15 + float(c[3]) + float(c[4]) / 2.0
+	g.wide = float(c[4])
+	return g
+
+
+## Where the slant begins.
+static func start(g: Dictionary) -> float:
+	return -(float(g.buffer) + float(g.slant) + 3.0)
+
+
+## Where the cones end.
+static func finish(g: Dictionary) -> float:
+	return float(g.long) + 3.0 + (float(g.slant) if g.app in ["flag", "shift"] else (0.0 if g.app == "walk" else 3.0))
+
+
+## From where the signs of each way are measured: the first thing that way meets.
+static func first(g: Dictionary, way: int) -> float:
+	var s := start(g) if way > 0 else finish(g)
+	return s - way * STATION if g.app == "flag" else s
+
+
+## The signs one way meets. Where the lanes shift, those who come the other way shift to their right.
+static func signs(g: Dictionary, way: int) -> Array:
+	var l: Array = SIGNS[g.app]
+	return l if way > 0 else l.map(func(k: String) -> String: return "shiftr" if k == "shiftl" else k)
+
+
+static func both(g: Dictionary) -> bool:
+	return g.app in ["flag", "shift", "edge"]
+
+
+## The street it takes before the work and after where it begins.
+static func before(g: Dictionary) -> float:
+	return -first(g, 1) + apart(g.mph, g.rural) * (SIGNS[g.app] as Array).size() + ROOM
+
+
+static func after(g: Dictionary) -> float:
+	return (first(g, -1) + apart(g.mph, g.rural) * (SIGNS[g.app] as Array).size() if both(g) else finish(g)) + ROOM
+
+
+## Every sign, cone and barricade in its place: [{kind, u, x, way}]. `way` 1 is for those who drive in the closed lane and
+## -1 for those who come the other way; walkers likewise. `ends` are the corners, for a sidewalk.
+static func lay(g: Dictionary, ends := []) -> Array:
+	var out := []
+	var put := func(kind: String, u: float, x: float, way: int) -> void: out.append({"kind": kind, "u": u, "x": x, "way": way})
+	var long: float = g.long
+	if g.app == "walk":
+		for way: int in [1, -1]:
+			put.call("cross", ends[0 if way > 0 else 1], float(g.walk) - float(g.wide) / 2.0 - 0.15, way)
+		for way: int in [1, -1]:
+			put.call("walk", 0.0 if way > 0 else long, g.walk, way)
+		return out
+	var a := apart(g.mph, g.rural)
+	for way: int in [1, -1] if both(g) else [1]:
+		var l := signs(g, way)
+		for i in l.size():
+			put.call(l[i], first(g, way) - way * a * (l.size() - i), (float(g.kerb) if way > 0 else -float(g.far)) + 0.75 * way, way)
+	var dev := device(g.mph)
+	var gap := gaps(g)
+	var x0: float = float(g.kerb) - minf(0.45, float(g.across) * 0.15) if g.app != "shift" else minf(float(g.line) + float(g.across), float(g.kerb) - 0.3)
+	var from := start(g)
+	var full := from + float(g.slant)
+	var n := maxi(1, ceili(float(g.slant) / (float(gap[0]) * 0.98)))
+	for i in n + 1:
+		var k := i / float(n)
+		put.call(dev, lerpf(from, full, k), lerpf(x0, g.line, k), 1)
+	# Beside the buffer and the work, up to the end of it.
+	var to := long + 3.0
+	var m := maxi(1, ceili((to - full) / minf(float(gap[1]) * 0.98, 12.0 if g.app in ["edge", "shoulder"] else 99.0)))
+	for i in range(1, m + 1):
+		put.call(dev, lerpf(full, to, i / float(m)), g.line, 1)
+	if g.app in ["flag", "shift"]:
+		for i in range(1, n + 1):
+			var k := i / float(n)
+			put.call(dev, lerpf(to, finish(g), k), lerpf(g.line, x0, k), 1)
+	else:
+		put.call(dev, to + 3.0, lerpf(g.line, g.kerb, 0.5), 1)
+	if g.app == "shift":
+		var c := maxi(1, ceili((to - full) / (float(gap[1]) * 0.98)))
+		for i in c + 1:
+			put.call(dev, lerpf(full, to, i / float(c)), g.mid, 1)
+	return out
+
+
+## Where a flagger stands: `end` 0 is before the closed lane, 1 the far end. On the shoulder, beside those they stop.
+static func station(g: Dictionary, end: int) -> Vector2:
+	return Vector2(first(g, 1), float(g.kerb) + 0.7) if end == 0 else Vector2(first(g, -1), -float(g.far) - 0.7)
+
+
+## What is wrong with standing there to flag: "" when nothing is, else "lane", "across" or "away".
+static func post(g: Dictionary, end: int, u: float, x: float) -> String:
+	var way := 1.0 if end == 0 else -1.0
+	var up := (u - first(g, int(way))) * way
+	if up < -20.0 or up > 28.0:
+		return "away"
+	if x * way < 0.0:
+		return "across"
+	# Behind the first cones the lane is closed, on the side where there are any.
+	if x * way < float(g.kerb) - 0.35 and not (end == 0 and up > STATION + 1.0):
+		return "lane"
+	return ""
+
+
+# ---------------------------------------------------------------- how it measures up
+
+## Looks over what stands: [{kind, u, x, way, off}], where `off` is how far it is turned from those it is for, in radians,
+## and `down` a cone that lies on its side. Gives {ok, notes: [[points, text]], rows: [[what, measured, wanted, right]]}.
+static func judge(g: Dictionary, things: Array, ends := []) -> Dictionary:
+	var notes := []
+	var rows := []
+	var off := func(points: int, text: String) -> void:
+		if not notes.any(func(q: Array) -> bool: return q[1] == text):
+			notes.append([points, text])
+	if things.any(func(t: Dictionary) -> bool: return t.get("down", false)):
+		off.call(6, "A cone is lying on its side")
+	if g.app == "walk":
+		_walkers(g, things, ends, off, rows)
+	else:
+		for way: int in [1, -1] if both(g) else [1]:
+			_signs(g, things, way, off, rows)
+		_cones(g, things, off, rows)
+	return {"ok": notes.is_empty(), "notes": notes, "rows": rows}
+
+
+static func _signs(g: Dictionary, things: Array, way: int, off: Callable, rows: Array) -> void:
+	var want := signs(g, way)
+	var a := apart(g.mph, g.rural)
+	var mid := float(g.long) / 2.0
+	var base := first(g, way)
+	var side := "" if not both(g) else (", your side" if way > 0 else ", far side")
+	# From the one that is met first.
+	var here := things.filter(func(t: Dictionary) -> bool: return t.kind in FACED and (t.u < mid) == (way > 0))
+	here.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.u * way < q.u * way)
+	var order := here.map(func(t: Dictionary) -> String: return t.kind)
+	for k: String in want:
+		if order.count(k) == 0:
+			off.call(12, "Missing sign: %s" % ZoneModels.word(k))
+	for k: String in order:
+		if k not in want:
+			off.call(6, "A sign that doesn't belong here: %s" % ZoneModels.word(k))
+	var seen := order.filter(func(k: String) -> bool: return k in want)
+	if seen != want.filter(func(k: String) -> bool: return k in seen):
+		off.call(12, "Signs in the wrong order")
+	for i in here.size():
+		var t: Dictionary = here[i]
+		var next: float = here[i + 1].u if i + 1 < here.size() else base
+		var gap := (next - float(t.u)) * way
+		var right := gap > a * 0.85 and gap < a * 2.5
+		rows.append(["%s to %s%s" % [ZoneModels.short(t.kind), ZoneModels.short(here[i + 1].kind) if i + 1 < here.size() else ("the flagger" if g.app == "flag" else "the first cone"), side], feet(gap), feet(a), right])
+		if gap <= a * 0.85:
+			off.call(6, "Signs too close together: %s where it should be %s" % [feet(gap), feet(a)])
+		elif gap >= a * 2.5:
+			off.call(4, "A sign too far out: %s where %s would do" % [feet(gap), feet(a)])
+		if float(t.off) > 0.6:
+			off.call(8, "A sign facing the wrong way")
+		var out := absf(t.x) - float(g.kerb if way > 0 else g.far)
+		if out < -0.35 and not (float(t.x) * way < 0.0):
+			off.call(6, "A sign standing in the road")
+		elif float(t.x) * way < 0.0:
+			off.call(6, "A sign on the wrong side of the street")
+		elif out > 4.0:
+			off.call(4, "A sign too far off the road to be read")
+
+
+## What has a face that has to be turned to somebody.
+const FACED := ["ahead", "onelane", "flagger", "shiftl", "shiftr", "shoulder", "right", "merge", "cross"]
+
+
+static func _cones(g: Dictionary, things: Array, off: Callable, rows: Array) -> void:
+	var dev := device(g.mph)
+	var row := things.filter(func(t: Dictionary) -> bool: return t.kind in ["cone", "drum"] and not t.get("down", false))
+	var mid := row.filter(func(t: Dictionary) -> bool: return g.has("mid") and float(t.x) < float(g.line) - 1.6)
+	row = row.filter(func(t: Dictionary) -> bool: return not t in mid)
+	row.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.u < q.u)
+	if row.size() < 3:
+		off.call(20, "No row of %ss to close it" % dev)
+		return
+	if dev == "drum" and row.any(func(t: Dictionary) -> bool: return t.kind == "cone"):
+		off.call(4, "Cones on a fast road, where drums belong")
+	var from := float(row[0].u)
+	var full := NAN
+	for t: Dictionary in row:
+		if float(t.x) < float(g.line) + minf(0.4, float(g.across) * 0.3):
+			full = t.u
+			break
+	if is_nan(full) or full > 1.0:
+		off.call(14, "The %ss never reach the line they should close" % dev)
+		full = minf(0.0, float(row[row.size() / 2].u)) if is_nan(full) else full
+	var l := full - from
+	var s := slant(g)
+	var most := float(s[1]) * 1.1
+	rows.append(["Length of the taper", feet(l), "%s to %s" % [feet(s[0]), feet(s[1])] if g.app == "flag" else "at least %s" % feet(s[0]), l >= float(s[0]) * 0.93 and l <= most])
+	if l < float(s[0]) * 0.93:
+		off.call(12, "Taper too short: %s where it should be %s" % [feet(l), feet(s[0])])
+	elif l > most:
+		off.call(4, "Taper longer than it should be: %s" % feet(l))
+	var gap := gaps(g)
+	var wide := 0.0
+	var loose := 0.0
+	for i in row.size() - 1:
+		var d := float(row[i + 1].u) - float(row[i].u)
+		if float(row[i].u) < full - 0.1:
+			wide = maxf(wide, d)
+		elif float(row[i].u) < float(g.long):
+			loose = maxf(loose, d)
+	rows.append(["Widest gap in the taper", feet(wide), "at most %s" % feet(gap[0]), wide <= float(gap[0]) * 1.12])
+	rows.append(["Widest gap beside the work", feet(loose), "at most %s" % feet(gap[1]), loose <= float(gap[1]) * 1.12])
+	if wide > float(gap[0]) * 1.12:
+		off.call(8, "A gap of %s in the taper, where %s is the most" % [feet(wide), feet(gap[0])])
+	if loose > float(gap[1]) * 1.12:
+		off.call(8, "A gap of %s beside the work, where %s is the most" % [feet(loose), feet(gap[1])])
+	if float(g.buffer) > 0.0:
+		var b := -full
+		rows.append(["Buffer before the work", feet(b), feet(g.buffer), b >= float(g.buffer) * 0.9])
+		if b < float(g.buffer) * 0.9:
+			off.call(8, "Buffer too short: %s where it should be %s" % [feet(b), feet(g.buffer)])
+	if float(row[-1].u) < float(g.long) - 0.5:
+		off.call(8, "The %ss stop before the work does" % dev)
+	elif g.app == "flag":
+		var d := float(row[-1].u) - float(g.long)
+		rows.append(["Taper past the work", feet(d), "%s to %s" % [feet(s[0]), feet(s[1])], d >= 50.0 * FT * 0.9 and d <= 100.0 * FT * 1.2])
+		if d < 50.0 * FT * 0.9:
+			off.call(5, "No proper taper past the work")
+	if g.has("mid"):
+		mid.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.u < q.u)
+		var open := 999.0 if mid.is_empty() else maxf(float(mid[0].u) - full, float(g.long) - float(mid[-1].u))
+		for i in mid.size() - 1:
+			open = maxf(open, float(mid[i + 1].u) - float(mid[i].u))
+		rows.append(["Row between the two lanes", "missing" if mid.is_empty() else "gaps up to %s" % feet(open), "at most %s" % feet(gap[1]), open <= float(gap[1]) * 1.12])
+		if open > float(gap[1]) * 1.12:
+			off.call(10, "Nothing keeps the two directions apart" if mid.is_empty() else "A gap in the row between the two lanes")
+
+
+static func _walkers(g: Dictionary, things: Array, ends: Array, off: Callable, rows: Array) -> void:
+	for way: int in [1, -1]:
+		var side := "near end" if way > 0 else "far end"
+		var at := 0.0 if way > 0 else float(g.long)
+		var gate := things.filter(func(t: Dictionary) -> bool: return t.kind == "walk" and absf(float(t.u) - at) < 7.0)
+		if gate.is_empty():
+			off.call(15, "The sidewalk is open at the %s" % side)
+		else:
+			var t: Dictionary = gate[0]
+			var across := absf(float(t.x) - float(g.walk))
+			rows.append(["Barricade across the sidewalk, %s" % side, "in place" if across < 0.5 else "%s off" % feet(across), "all the way across", across < 0.5])
+			if across >= 0.5:
+				off.call(8, "A barricade that people can walk around")
+			if float(t.off) > 0.6:
+				off.call(6, "A sign facing the wrong way")
+		var end: float = ends[0 if way > 0 else 1]
+		var sign_ := things.filter(func(t: Dictionary) -> bool: return t.kind == "cross" and (float(t.u) - float(g.long) / 2.0) * way < 0.0)
+		if sign_.is_empty():
+			off.call(12, "No sign at the corner, %s" % side)
+			continue
+		var c: Dictionary = sign_[0]
+		var far := absf(float(c.u) - end)
+		rows.append(["Sign at the corner, %s" % side, "at the corner" if far < 6.0 else "%s from it" % feet(far), "where people can still cross", far < 6.0])
+		if far >= 6.0:
+			off.call(10, "People find out too far from the corner")
+		if float(c.off) > 0.6:
+			off.call(6, "A sign facing the wrong way")
+		if absf(float(c.x) - float(g.walk)) < float(g.wide) / 2.0 - 0.45:
+			off.call(5, "A sign standing in the way of walkers")
+		elif float(c.x) < float(g.kerb) - 0.2:
+			off.call(6, "A sign standing in the road")
