@@ -65,6 +65,8 @@ const CANDELA_CHOICES := [15, 30, 75, 110, 135, 185]
 ## Smoke detectors with alarm verification: smoke seen once, confirming before the alarm.
 var _verifying := false
 const ALARM_VERIFY_SECONDS := 6.0
+## A technician's test smoke is in the chamber: it stays there long enough to be confirmed.
+var _test_smoke := false
 ## The name plate under the device, if it has one: {text, at, normal} (where it was mounted).
 var plate := {}
 ## Detectors: the fire's smoke or heat is on the sensor right now (a panel reset cannot clear
@@ -865,6 +867,7 @@ func interact(_player: Node) -> void:
 				system.changed.emit()
 			elif _smoke_timer <= 0.0:
 				_smoke_timer = 2.5
+				_test_smoke = true
 		"residential":
 			if _audio.playing:
 				_audio.stop()
@@ -1010,13 +1013,17 @@ func fire_sense(on: bool) -> void:
 func _detect() -> void:
 	if system == null:
 		return
-	if system.program.alarm_verification and not _verifying:
+	if system.program.alarm_verification and not _verifying and Catalogue.sensing(device_id) == "smoke":
 		# Alarm verification: the panel resets the detector and waits to see the smoke again.
 		_verifying = true
 		_smoke_timer = ALARM_VERIFY_SECONDS
 		system.log_event("VERIFY  %s  %s  smoke seen, confirming" % [zone_label(), label()])
 		return
+	var gone := _verifying and not in_smoke and not _test_smoke
 	_verifying = false
+	_test_smoke = false
+	if gone:
+		return      # a passing puff: this is what verification is for
 	latched = true
 	system.initiate(self, alarm_text())
 
