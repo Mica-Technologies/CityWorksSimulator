@@ -107,6 +107,8 @@ func half(work: Node) -> Dictionary:
 		d = {"own": work.pack_job(), "done": _done(work)}
 		if d.own.is_empty():
 			return {}
+		if work is Crew and not work.built():
+			d.own.job.bare = true
 	else:
 		# Nothing could be done at it yet.
 		d = {"own": _half.own, "done": _half.done}

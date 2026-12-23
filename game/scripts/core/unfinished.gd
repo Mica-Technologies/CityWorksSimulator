@@ -21,18 +21,19 @@ static func slim(j: Dictionary) -> Dictionary:
 	return out
 
 
-## Lays what was saved over the job as it has just been set up. What the scene made for itself stays.
+## Lays what was saved over the job as it has just been set up. What the scene made for itself stays. `bare`: there was no
+## scene yet when it was saved, so what is missing from it has not been taken away.
 static func lay_over(j: Dictionary, saved: Dictionary) -> void:
 	var s: Dictionary = Party._unwrap(saved)
 	for k: Variant in s:
 		if k is String and k == "info" and j.get(k) is Dictionary:
 			var now: Dictionary = j[k]
-			for q: Variant in now.keys():
+			for q: Variant in now.keys() if not s.has("bare") else []:
 				if not s.info.has(q) and Share.plain(Party._wrap(now[q])):
 					now.erase(q)
 			for q: Variant in s.info:
 				now[q] = _own(s.info[q])
-		else:
+		elif not (k is String and k == "bare"):
 			j[k] = _own(s[k])
 
 
