@@ -281,6 +281,7 @@ func _scroll(v: VBoxContainer) -> VBoxContainer:
 	var s := ScrollContainer.new()
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s.follow_focus = true
 	v.add_child(s)
 	var m := MarginContainer.new()
 	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1041,6 +1042,10 @@ func _pause() -> void:
 const SIGNAL := ["Traffic signals", "signal", "Cabinets, timing and the heads over the road, at %d intersections.", "Open cabinets with the right key, read the monitor, trace the fault and fix it. Retime a street. Head out in the storm."]
 
 
+## The headings of the front page, in order. A crew says which is its own; one that is not here comes after.
+const GROUPS := ["Streets and signals", "Utilities", "Public works", "Emergency services", "Transit"]
+
+
 ## Every trade: id -> [name, icon, one line, what the work is].
 func _trades() -> Dictionary:
 	var out := {"signal": SIGNAL}
@@ -1058,7 +1063,9 @@ func _title() -> void:
 	var g := GradientTexture2D.new()
 	g.gradient = Gradient.new()
 	g.gradient.colors = PackedColorArray([Color(UI.BG, 0.95), Color(UI.BG, 0.93), Color(UI.BG, 0.0)])
-	g.gradient.offsets = PackedFloat32Array([0.0, 0.44, 0.68])
+	# Dark as far as the words go, however large they are.
+	var edge := 704.0 / get_viewport().get_visible_rect().size.x
+	g.gradient.offsets = PackedFloat32Array([0.0, minf(edge, 0.98), minf(edge * 1.55, 1.0)])
 	g.width = 512
 	shade.texture = g
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1072,6 +1079,9 @@ func _title() -> void:
 	v.offset_bottom = -40
 	v.add_theme_constant_override("separation", 14)
 	_root.add_child(v)
+	if _short():
+		v.offset_top = 24
+		v.offset_bottom = -20
 	v.add_child(UI.wordmark())
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 14
@@ -1083,10 +1093,6 @@ func _title() -> void:
 		var page := _scroll(v)
 		page.add_theme_constant_override("separation", 14)
 		_trade_page(page, _asked)
-	var push := Control.new()
-	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	push.visible = _asked == ""
-	v.add_child(push)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)
 	v.add_child(foot)
@@ -1120,7 +1126,17 @@ func _story(trade: String) -> Array:
 	return [(c.levels if c else Jobs.LEVELS)[n], "%s, week %d. %d calls closed." % [Career.DAYS[int(now / 1440.0) % 7], int(now / 1440.0) / 7 + 1, int(d.get("done", 0))]]
 
 
+## A small window or large words: there is little height beside the name and the foot.
+func _short() -> bool:
+	return get_viewport().get_visible_rect().size.y < 600.0
+
+
+## The way back to work, and every trade under the heading of its kind. There are more than fit: they scroll,
+## and the foot stays. With little height all of it scrolls.
 func _front(v: VBoxContainer) -> void:
+	var list: VBoxContainer = _scroll(v) if _short() else null
+	if list:
+		v = list
 	var last := _story(GameState.trade)
 	if not last.is_empty():
 		var b := _button("Continue", func() -> void: game.begin("continue"), true, "play")
@@ -1133,15 +1149,33 @@ func _front(v: VBoxContainer) -> void:
 	else:
 		v.add_child(_words("Choose your trade. They all work in the same city, and each has its own career.", 20))
 	var trades := _trades()
-	var row := GridContainer.new()
-	row.columns = 2 if trades.size() < 5 else 3
-	row.add_theme_constant_override("h_separation", 12)
-	row.add_theme_constant_override("v_separation", 12)
-	v.add_child(row)
 	if Party.on:
 		v.add_child(_words(game.together.line(), 18, UI.GREEN))
+	if list == null:
+		list = _scroll(v)
+	var view := list.get_parent().get_parent() as ScrollContainer
 	var small := trades.size() > 3
+	var groups := {}
+	for g: String in GROUPS:
+		groups[g] = []
 	for t: String in trades:
+		groups.get_or_add(game.crews[t].group if game.crews.has(t) else GROUPS[0], []).append(t)
+	for g: String in groups:
+		if not groups[g].is_empty():
+			var title := UI.label(g, 19, UI.MUTED, true)
+			list.add_child(title)
+			_cards(list, view, title, groups[g], small, last.is_empty())
+
+
+## The cards of one kind of trade.
+func _cards(list: VBoxContainer, view: ScrollContainer, title: Label, of: Array, small: bool, fresh: bool) -> void:
+	var trades := _trades()
+	var row := GridContainer.new()
+	row.columns = 3 if small else 2
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 12)
+	list.add_child(row)
+	for t: String in of:
 		var p := PanelContainer.new()
 		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p.add_theme_stylebox_override("panel", UI.box(UI.SURFACE, 10, 12 if small else 18, UI.BORDER, 1))
@@ -1160,9 +1194,22 @@ func _front(v: VBoxContainer) -> void:
 		c.add_child(text)
 		var story := _story(t)
 		c.add_child(UI.label(story[0] if not story.is_empty() else "Not started", 18))
-		c.add_child(_button("Open", func() -> void:
+		var open := _button("Open", func() -> void:
 			_asked = t
-			show_("title"), last.is_empty() and t == "signal"))
+			show_("title"), fresh and t == "signal")
+		c.add_child(open)
+		# The keyboard brings the whole card into view, name and all, once the page has its size.
+		open.focus_entered.connect(func() -> void:
+			await get_tree().process_frame
+			if is_instance_valid(p) and p.is_inside_tree():
+				if p.get_index() < row.columns:
+					view.ensure_control_visible(title)
+				view.ensure_control_visible(p))
+	# A kind with one or two trades keeps its cards as wide as the rest.
+	for i in maxi(0, row.columns - of.size()):
+		var room := Control.new()
+		room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(room)
 
 
 func _blurb(t: String) -> String:

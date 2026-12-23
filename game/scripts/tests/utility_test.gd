@@ -187,6 +187,14 @@ func _power() -> void:
 		for k: String in ["tree", "wire_down", "pole_hit"]:
 			var pole: int = w.make(k).pole
 			ok(not w.jobs._span_of(w.jobs.sec_at(pole)).is_empty(), "%s: a span to break after pole %d" % [k, pole])
+	# From where the truck is sent, the bucket gets to everything that is done up there.
+	for i in 3:
+		w.take(w.make("tree"))
+		await game.reach("", w.active.where.limb, true)
+		w._look()
+		for k: String in ["limb", "wire"]:
+			ok(w.things.has(k) and game.truck.can_reach(w.things[k].global_position), "tree on span %s: the bucket reaches the %s" % [w.active.span, k])
+		w.give_up()
 
 
 	# The truck is up the hill from the work: whoever closes the job stays where they are.

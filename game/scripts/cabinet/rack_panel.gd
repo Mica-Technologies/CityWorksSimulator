@@ -49,11 +49,20 @@ func key(k: String) -> void:
 	match k:
 		"PAGE":
 			# NEXT turns the page where there is one to turn, and otherwise moves a screen down.
+			var was := cursor
 			super(k)
-			if path not in ["22", "51", "52"]:
+			if path == "22" or path == "51" and site.ctl.detectors.size() > 44:
+				_top = 0
+			elif _f.is_empty():
 				_scroll(rows - _fixed)
 			else:
-				_top = 0
+				# The screen follows the cursor, so that is what has to go down.
+				var to: int = _f[clampi(was, 0, _f.size() - 1)].r + rows - _fixed
+				cursor = _f.size() - 1
+				for i in _f.size():
+					if _f[i].r >= to:
+						cursor = i
+						break
 		"UP", "DOWN":
 			super(k)
 			if _f.is_empty():

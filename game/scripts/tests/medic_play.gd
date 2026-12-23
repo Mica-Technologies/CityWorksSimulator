@@ -69,6 +69,14 @@ func follow(kind: String) -> void:
 		if st.id in ["walk", "cot_move", "cpr", "cot_out2", "handover", "gloves"] and not _shot.has(kind + st.id):
 			_shot[kind + st.id] = true
 			await t.pic("md_%s_%s" % [kind, st.id])
+			if st.id == "walk":
+				await view("md_%s_side" % kind, w.body.global_transform * Vector3(1.9, 1.6, -1.6), w.body.global_position + Vector3(0, 0.5, 0))
+			elif st.id == "cot_move":
+				await view("md_%s_cot" % kind, w.cot.global_transform * Vector3(1.6, 1.3, -0.3), w.cot.global_transform * Vector3(0, 0.5, 0.2))
+		if st.id.begins_with("team_") and kind in ["chest", "crash"] and not _shot.has(kind + "in"):
+			_shot[kind + "in"] = true
+			await view("md_%s_inside" % kind, game.truck.global_transform * Vector3(0.75, 2.3, 0.0), game.truck.global_transform * Vector3(-0.3, 1.1, 2.4))
+			await view("md_%s_bay" % kind, game.truck.global_transform * Vector3(5.0, 3.0, 8.0), game.truck.global_transform * Vector3(0, 1.2, 0))
 	if game.windows.busy():
 		game.windows.close()
 	if not p.perch.is_empty():
@@ -89,6 +97,23 @@ func follow(kind: String) -> void:
 	await t.pic("md_%s_result" % kind)
 	game.windows.close()
 	await fast(0.5)
+
+
+## What can be seen from somewhere else than the player's eyes.
+func view(name_: String, from: Vector3, to: Vector3) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var cam := Camera3D.new()
+	cam.attributes = p.cam.attributes
+	cam.near = 0.05
+	cam.far = p.cam.far
+	game.add_child(cam)
+	cam.fov = 60.0
+	cam.look_at_from_position(from, to)
+	cam.current = true
+	await t.pic(name_)
+	p.cam.current = true
+	cam.queue_free()
 
 
 func press(id: String, text := "") -> bool:
@@ -230,7 +255,8 @@ func aim(st: Dictionary, what: Variant) -> Usable:
 			return p.target
 		t.ok(false, "from inside, cannot point at it: %s (%s)" % [st.do, Usable.say(p.target.label) if p.target else "nothing"])
 		return null
-	for r: float in [1.3, 1.7, 1.0, 2.1, 2.6, 3.0]:
+	# The scene is looked at on the way in, everything else from beside it.
+	for r: float in ([5.0, 6.5, 4.0, 3.0, 2.6, 2.2, 8.0] if st.id == "scene" else [1.3, 1.7, 1.0, 2.1, 2.6, 3.0]):
 		for i in 16:
 			var q := at + Vector3(cos(i * TAU / 16.0) * r, 0, sin(i * TAU / 16.0) * r)
 			q.y = game.main.world.ground(q, at.y - 0.5, at.y + 1.0)

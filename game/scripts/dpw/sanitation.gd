@@ -50,6 +50,7 @@ func _init() -> void:
 	id = "sanitation"
 	title = "Sanitation"
 	icon = "cart"
+	group = "Public works"
 	company = "City Sanitation"
 	blurb = "Garbage trucks, carts, sofas, and a packer that crushes it all."
 	pitch = "You drive a garbage truck for the city. Pick one of four at the yard, work your route, load what can go in and tag what can't, run the packer, and tip the load at the transfer station. It breaks down like any machine, and then you fix it."
