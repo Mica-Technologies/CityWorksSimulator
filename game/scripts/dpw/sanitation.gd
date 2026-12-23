@@ -1,0 +1,776 @@
+class_name Sanitation
+extends Crew
+## The city's sanitation crew: a truck is chosen at the Public Works Yard, a round of real houses is worked with it,
+## and the load is weighed and tipped at the transfer station. Trucks break down and have to be mended.
+
+const YARD := ["packmule", "rearhog", "sidekick", "overlord"]
+const NUMBER := {"packmule": 209, "rearhog": 314, "sidekick": 327, "overlord": 341}
+const FROM := {"packmule": 0, "rearhog": 0, "sidekick": 1, "overlord": 2}      # the level each is given at
+const ROUNDS := ["trash", "recycling", "bulky", "dumpsters", "hot"]
+const REPAIRS := ["jam", "latch", "slow", "hose", "stow", "air"]
+const FIT := {"trash": ["rear", "side"], "recycling": ["rear", "side"], "bulky": ["rear"], "dumpsters": ["front"], "hot": ["rear"], "stow": ["side"]}
+## What a round starts with in the truck, how many stops, and which truck a lesson is given with.
+const SHAPE := {"trash": [0.45, 9, "rearhog"], "recycling": [0.35, 9, "sidekick"], "bulky": [0.30, 6, "rearhog"], "dumpsters": [0.40, 5, "overlord"], "hot": [0.35, 6, "rearhog"], "haul": [0.88, 0, "rearhog"]}
+const KINDS := {
+	"trash": ["Trash round", ["Nine houses are left on this round. The first half is in the truck already.", "The early truck went home sick. Finish its street and bring the load in."], 24, 290, 0, "Trash round"],
+	"haul": ["Full truck to the transfer station", ["This one was left full overnight. Weigh it in, tip it, and bring it back empty.", "The body is full and tomorrow's crew needs it. Take it to West School Street."], 14, 170, 0, "Tip a full load"],
+	"jam": ["The packer has stopped", ["It groaned, the needle went up, and now the plate stays where it is.", "Night crew says the packer will not finish its cycle."], 14, 210, 0, "Something wedged behind the plate"],
+	"recycling": ["Recycling round", ["Blue carts only. The last load came back with bags in it, so look under the lids."], 24, 300, 1, "Recycling round"],
+	"bulky": ["Bulky pickup", ["Six addresses called in for bulky waste. No sticker, no pickup.", "Moving day. There are sofas along the kerb."], 26, 330, 1, "Bulky pickup"],
+	"latch": ["Tailgate will not lock", ["The light on the dash says the tailgate is not locked, and it is down as far as it goes."], 14, 220, 1, "A bag caught in the tailgate hook"],
+	"slow": ["The packer is slow", ["A cycle takes half a minute now, and it has no strength left."], 14, 220, 1, "A blocked oil filter"],
+	"dumpsters": ["Dumpster round", ["Five dumpsters are out at the kerb. Mind the wires, and set each one down where it stood."], 24, 360, 2, "Dumpster round"],
+	"hose": ["Oil under the truck", ["There is a black puddle under it and it was not there last night."], 16, 260, 2, "A burst hose"],
+	"stow": ["The truck thinks its arm is out", ["The buzzer never stops and it will not go faster than a walk. The arm is right in."], 12, 220, 2, "Dirt on the arm's switch"],
+	"air": ["No air, no brakes", ["The brakes are locked on and the air needle keeps falling."], 14, 240, 2, "A leaking air fitting"],
+	"hot": ["Hot ashes on the round", ["A short round. Somebody on it has been emptying a wood stove."], 26, 380, 3, "Fire in the hopper"],
+}
+const COST := {"near": [15, "Reached in while the plates were moving"], "under": [15, "Stood under the open tailgate"], "gate_drive": [8, "Drove with the tailgate up"], "wires": [10, "Raised the arms under wires"],
+	"propane": [15, "A gas cylinder went through the packer"], "battery": [10, "A car battery went through the packer"], "paint": [8, "Paint went through the packer and onto the street"], "over": [5, "Drove over weight"], "burnt": [10, "The body burned out"], "spill": [0, ""], "jam": [0, ""], "fire": [0, ""]}
+const PARTS := {"hose": ["Packer hose", 145, 1], "oil": ["Can of hydraulic oil", 62, 2], "oil_filter": ["Oil filter", 48, 1], "absorbent": ["Bag of absorbent", 14, 2], "air_fitting": ["Air fitting", 11, 3]}
+
+var driving := "rearhog"             # the truck in use
+var picked := false                  # by the player, for practice
+var state := {}                      # kind: {"km", "wear", "loads", "rounds"}
+var carts := 0                       # emptied since the first day
+var tons := 0.0
+var rounds := 0
+var truck: TrashTruck
+var repair: TruckRepair
+var route: TrashRoute
+var station: TransferStation
+var panel: CabHelp
+var _rigs := {}
+var _last_at := Vector3.ZERO
+var _station_tries := false
+var _sink := 0.0
+
+
+func _init() -> void:
+	id = "sanitation"
+	title = "Sanitation"
+	icon = "cart"
+	company = "City Sanitation"
+	blurb = "Garbage trucks, carts, sofas, and a packer that crushes the lot."
+	pitch = "You drive a garbage truck for the city. Pick one of four at the yard, work a round of streets, load what may go in and tag what may not, run the packer, and tip the load at the transfer station. It breaks down like any machine, and then you mend it."
+	home = "dpw"
+	levels = ["Helper", "Loader", "Driver", "Senior driver", "Route foreman"]
+	parts = PARTS
+	tools = ["Hands", "Soap bottle", "Gauge"]
+	vehicle = "truck"
+	opinion = "What the streets think of you"
+	grant = "From the city for next week"
+	guide = GUIDE
+	pages = SanitationPages.new()
+	helper = SanitationCoach.new()
+
+
+func _wire() -> void:
+	panel = CabHelp.new()
+	panel.crew = self
+	add_child(panel)
+	game.main.premises.opened.connect(func(p: Premises.Place) -> void:
+		if p.id == home and mine():
+			_fill_yard())
+	var hands := TrashHands.of(game.player)
+	hands.tagged.connect(func(n: Node) -> void:
+		if route:
+			route.tagged(n)
+			deed("tag"))
+	GameState.deed.connect(func(what: String, _s: Variant, info: Variant) -> void:
+		if not mine() or active.is_empty():
+			return
+		if what == "bump":
+			blame(4 if float(info) < 6.0 else 8, "Hit something with the truck")
+		elif what == "jam_cleared":
+			deed("mended", "jam"))
+
+
+func kinds() -> Dictionary:
+	return KINDS
+
+
+## A fire is not on the list of work. It comes by itself on somebody's round.
+func planned() -> Array:
+	return ["hot"]
+
+
+func alike(kind: String) -> Array:
+	return REPAIRS.filter(func(k: String) -> bool: return not FIT.has(k) or truck.p.type in FIT[k]) if kind in REPAIRS else []
+
+
+func tabs() -> Array:
+	return ["Jobs", "Map", "Trucks", "Guide"] if practice else ["Jobs", "Map", "Trucks", "Parts", "Office", "Guide"]
+
+
+# ---------------------------------------------------------------- the trucks
+
+func may(kind: String) -> bool:
+	return practice or level() >= int(FROM[kind])
+
+
+func fits(kind: String, truck_kind: String) -> bool:
+	return not FIT.has(kind) or TrashModels.SPEC[truck_kind].type in FIT[kind]
+
+
+## Whether the truck in use can do the job in hand.
+func suited() -> bool:
+	return active.is_empty() or fits(active.kind, driving)
+
+
+func outfit() -> void:
+	if state.is_empty() or practice:
+		for k: String in YARD:
+			state[k] = {"km": 21000.0 + 9000.0 * YARD.find(k), "wear": [0.42, 0.18, 0.12, 0.10][YARD.find(k)], "loads": 0}
+	if station == null:
+		var lot := TransferStation.lot(GameState.map_id)
+		if not lot.is_empty():
+			station = TransferStation.build(game.main, lot)
+			game.main.world.grass.bare.append(station.rect())
+			station.ticket.connect(_ticket)
+			station.weighed.connect(func(which: String, kg: float) -> void:
+				if which == "in":
+					GameState.toast.emit("Weighed in at %s kg. Go to a door, back in and tip." % Hud.money(kg), "good")
+					deed("weighed"))
+			station.spilled.connect(func(kg: float) -> void:
+				if not active.is_empty() and kg > 0.0 and not active.info.get("burning", false):
+					blame(8, "Tipped outside the building"))
+	drive_(driving)
+
+
+## Changes the truck: the one in use goes and the other stands where it is put.
+func drive_(kind: String, at: Array = []) -> void:
+	var old := game.truck
+	if old is TrashTruck and at.is_empty():
+		at = [old.global_position, -old.global_basis.z]
+	driving = kind
+	truck = TrashTruck.make(kind, NUMBER[kind])
+	truck.traffic = game.main.traffic
+	truck.world = game.main.world
+	game.add_child(truck)
+	if not at.is_empty():
+		truck.put(at[0], at[1])
+	game.truck = truck
+	GameState.truck = truck
+	if is_instance_valid(old) and old != truck:
+		old.set_cones(false)
+		old.queue_free()
+	truck.wear = float(state[kind].wear)
+	repair = TruckRepair.on(truck)
+	repair.mended.connect(func(what: String) -> void:
+		deed("mended", what)
+		GameState.toast.emit({"slow": "New filter in. Run it once.", "hose": "New hose on. Open the valve and fill the tank.", "oil": "The tank is full.", "absorbent": "It soaks up the oil.", "latch": "The hook is clear. Bar away, tailgate down.", "stow": "The switch is clean.", "air": "The hiss has stopped. The needle climbs."}.get(what, "Mended."), "good"))
+	repair.careless.connect(func(n: int, text: String) -> void: blame(n, text))
+	truck.trouble.connect(_trouble)
+	truck.loaded.connect(_loaded)
+	truck.carted.connect(func(c: TrashCart) -> void:
+		carts += 1
+		if route:
+			route.took(c)
+		deed("cart"))
+	truck.tipped.connect(func(d: TrashDumpster) -> void:
+		if route:
+			route.took(d)
+		deed("cart"))
+	truck.dumped.connect(_dumped)
+	# The box behind the cab, with what is needed on the road.
+	var p := truck.p
+	var side := -1.0 if p.type != "side" else 1.0
+	var z := lerpf(float(p.axles[0]), float(p.axles[1]), 0.5) + (0.2 if p.type != "side" else 1.4)
+	var s := Solid.new()
+	s.box(Vector3(side * (float(p.w) - 0.22), 0.82, z), Vector3(0.22, 0.24, 0.48), "steel", 0.02)
+	s.box(Vector3(side * (float(p.w) + 0.003), 0.90, z), Vector3(0.006, 0.02, 0.06), "black", 0.004)
+	s.node(truck, 0.4)
+	truck.bins.append(Usable.make(truck, Vector3(side * float(p.w), 0.85, z), Vector3(0.20, 0.62, 1.0), "Tool box", func() -> void: GameState.open_bins.emit(), "Open it"))
+	if station:
+		station.attach(truck)
+	_last_at = Vector3.ZERO
+	_fill_yard()
+
+
+## Where a truck of the yard stands, and which way it faces.
+func slot(kind: String) -> Array:
+	var b := base()
+	var at := b.at(37.5, 0.0, 4.0 + 4.9 * YARD.find(kind))
+	return [at, Vector3.RIGHT]
+
+
+func berth() -> Array:
+	return slot(driving)
+
+
+## Stands the trucks that are not in use in the yard.
+func _fill_yard() -> void:
+	var b := base()
+	if b == null or not b.ready:
+		return
+	for k: String in YARD:
+		if k == driving:
+			if _rigs.has(k):
+				_rigs[k].queue_free()
+				_rigs.erase(k)
+		elif not _rigs.has(k):
+			_rigs[k] = _stand(k)
+
+
+func _stand(kind: String) -> Node3D:
+	var root := Node3D.new()
+	b_add(root)
+	var at := slot(kind)
+	var y: float = game.main.world.ground(at[0], at[0].y, at[0].y + 3.0)
+	root.global_transform = Transform3D(Basis.looking_at(at[1], Vector3.UP), Vector3(at[0].x, y, at[0].z))
+	var rig := TrashRig.make(kind, Packer.new(kind), 0.72 if kind == "packmule" else 0.34)
+	root.add_child(rig)
+	var p: Dictionary = TrashModels.SPEC[kind]
+	var body := StaticBody3D.new()
+	body.collision_layer = 2
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(float(p.w) * 2.0, 2.6, float(p.l) * 2.0)
+	cs.shape = box
+	cs.position.y = 1.75
+	body.add_child(cs)
+	root.add_child(body)
+	var pl := TrashModels.places(p)
+	Usable.make(root, Vector3(float(pl.side) * (float(pl.w) + 0.10), 1.55, float(pl.front) + 0.56), Vector3(0.14, 1.5, 0.95), "%s, truck %d" % [p.name, NUMBER[kind]], func() -> void: choose(kind), func() -> String: return "Take this truck" if may(kind) else "For a %s" % str(levels[FROM[kind]]).to_lower())
+	return root
+
+
+func b_add(n: Node3D) -> void:
+	game.main.add_child(n)
+
+
+## Takes another truck, at the yard. What is wrong comes back in words.
+func choose(kind: String) -> String:
+	var no := ""
+	if kind == driving:
+		no = "You have that one."
+	elif not may(kind):
+		no = "That one is given to a %s." % str(levels[FROM[kind]]).to_lower()
+	elif base() == null or base().gap(truck.global_position) > 15.0 or base().gap(game.player.global_position) > 15.0:
+		no = "Trucks are changed at the yard. Bring this one back first."
+	elif not active.is_empty() and active.kind in REPAIRS:
+		no = "Mend this one first."
+	elif TrashHands.of(game.player).busy():
+		no = "Your hands are full."
+	if no != "":
+		GameState.toast.emit(no, "warn")
+		return no
+	keep()
+	var old := driving
+	if _rigs.has(kind):
+		_rigs[kind].queue_free()
+		_rigs.erase(kind)
+	driving = kind
+	picked = true
+	drive_(kind, slot(kind))
+	if not active.is_empty() and active.kind in ROUNDS + ["haul"]:
+		_part_load()
+	GameState.toast.emit("%s, truck %d. The %s stays in the yard." % [truck.p.name, NUMBER[kind], str(TrashModels.SPEC[old].name).get_slice(" ", 1)], "good")
+	changed.emit()
+	return ""
+
+
+## Writes down what the truck in use has been through.
+func keep() -> void:
+	if truck and is_instance_valid(truck):
+		state[driving].wear = truck.wear
+
+
+# ---------------------------------------------------------------- finding work
+
+func _find_place(j: Dictionary) -> void:
+	if j.kind in REPAIRS or j.kind == "haul":
+		var b := base()
+		if b:
+			j.at = b.at(31.0, 0.0, 60.0)
+			j.spot = b.d.name
+		return
+	j.seed = _rng.randi()
+	var r := TrashRoute.new()
+	var type: String = TrashModels.SPEC[driving].type if fits(j.kind, driving) else TrashModels.SPEC[SHAPE[j.kind][2]].type
+	j.type = type
+	if r.plan(game.main.world, base().at(27.0, 0.0, 60.0), j.kind, SHAPE[j.kind][1], j.seed, type):
+		j.at = r.start.at
+		j.heading = r.start.heading
+		var n := r.streets.size() - 1
+		j.spot = r.streets[0] + ("" if n < 1 else " and %s more" % (["one", "two", "three", "four"][mini(n, 4) - 1]))
+	r.free()
+
+
+## What the crew is after now: the truck, the next stop, or the station.
+func spot(j: Dictionary) -> Dictionary:
+	if is_same(j, active) and not j.has("closing"):
+		if not suited() and base():
+			return {"name": "the yard, for another truck", "at": base().at(37.0, 0.0, 12.0)}
+		match phase():
+			"route":
+				var s := route.next()
+				if not s.is_empty():
+					return {"name": s.address, "at": s.at}
+			"station":
+				if station:
+					return {"name": TransferStation.NAME + ", " + station.street, "at": station.place("gate").origin}
+			"fire":
+				return {"name": "a clear place, away from houses", "at": truck.global_position}
+	return super(j)
+
+
+## "yard", "route", "fire", "station" or "end".
+func phase() -> String:
+	if active.is_empty():
+		return ""
+	if active.kind in REPAIRS:
+		return "yard"
+	if active.info.has("fire") and not active.info.has("fire_out"):
+		return "fire"
+	if route and not route.finished() and not active.info.has("fire"):
+		return "route"
+	if active.info.has("ticket") or active.info.has("fire"):
+		return "end"
+	return "station"
+
+
+func go_to(j: Dictionary) -> void:
+	if not suited():
+		await game.visit(base(), true)
+		return
+	match phase():
+		"route":
+			var s := route.next()
+			await game._travel(s.address, s.at, true, func() -> Array: return at_stop(s))
+		"station":
+			await game._travel(TransferStation.NAME, station.global_position, true, func() -> Array:
+				var q := station.place("gate")
+				return [q.origin, -q.basis.z])
+		"yard", "end": await game.visit(base(), true)
+
+
+func at_stop(s: Dictionary) -> Array:
+	if not s.up:
+		route._raise(s)
+	var q := route.stand(s, truck)
+	q.at.y = game.main.world.ground(q.at, 0.0)
+	return [q.at, q.heading]
+
+
+func _set_the_scene() -> void:
+	active.info = {}
+	if practice and (not suited() or (not picked and SHAPE.has(active.kind) and SHAPE[active.kind][2] != driving)):
+		var k: String = SHAPE[active.kind][2] if SHAPE.has(active.kind) else "sidekick"
+		drive_(k, slot(k) if base() and base().gap(truck.global_position) < 15.0 else [])
+		if active.has("type"):
+			active.type = truck.p.type
+	repair.bar = false
+	if active.kind in REPAIRS:
+		repair.break_(active.kind, _rng.randi() % 50)
+		active.info.cycles = truck.packer.cycles
+		return
+	_part_load()
+	if active.kind == "haul":
+		return
+	route = TrashRoute.new()
+	route.truck = truck
+	game.main.add_child(route)
+	truck.route_node = route
+	if not route.plan(game.main.world, base().at(27.0, 0.0, 60.0), active.kind, SHAPE[active.kind][1], active.seed, active.type):
+		route.clear()
+		route = null
+		return
+	route.stop_done.connect(func(s: Dictionary) -> void:
+		var left := route.stops.size() - route.count("done") - route.count("missed")
+		GameState.toast.emit("%s is done. %s" % [s.address, "%d to go." % left if left > 0 else "That was the last. On to the transfer station."], "good"))
+	if active.kind == "hot":
+		active.info.hot = 2
+	elif not practice:
+		# A worn truck lets you down on the road now and then.
+		if _rng.randf() < 0.10 + truck.wear * 0.5:
+			active.info.breaks = [_rng.randi_range(2, 6), (["stow", "slow"] if truck.p.type == "side" else ["slow", "slow", "hose"])[_rng.randi() % (2 if truck.p.type == "side" else 3)]]
+		if level() > 1 and active.kind == "trash" and truck.p.type == "rear" and _rng.randf() < 0.12:
+			active.info.hot = _rng.randi_range(2, 5)
+
+
+## What the round before has left in the body.
+func _part_load() -> void:
+	var k := truck.packer
+	var f: float = SHAPE[active.kind][0]
+	if k.full() < f:
+		k.kg = float(k.spec.payload) * f * 0.97
+		k.m3 = k.room() * f
+	active.info.first = k.load_kg()
+
+
+func _clear_the_scene() -> void:
+	keep()
+	if route:
+		route.clear()
+		route = null
+	truck.route_node = null
+	var k := truck.packer
+	for f: String in k.faults.keys():
+		if practice or active.kind in REPAIRS:
+			k.faults.erase(f)
+	k.oil = maxf(k.oil, 0.9)
+	k.heat = 0.0
+	repair.shut = false
+	repair.bar = false
+	repair._puddle.visible = false
+	k.stop = false
+	if active.kind in ROUNDS and active.info.has("ticket"):
+		rounds += 1
+	for n in get_tree().get_nodes_in_group("trash_piles"):
+		if station == null or not station.over_floor(n.global_position):
+			n.queue_free()
+	truck.leave_pile()
+
+
+# ---------------------------------------------------------------- what happens on the round
+
+func _trouble(what: String) -> void:
+	if active.is_empty():
+		return
+	var c: Array = COST.get(what, [0, ""])
+	if c[1] != "":
+		blame(c[0], c[1])
+	if what == "spill":
+		deed("spill")
+	if what == "fire" and not active.info.has("fire"):
+		active.info.fire = minutes
+		active.info.burning = true
+		GameState.toast.emit("Stop packing. Drive to an open place, raise the tailgate and push the load out. Then call 911 from the tablet.", "danger")
+
+
+func _loaded(_kind: String, _kg: float, from: Node) -> void:
+	if route == null:
+		return
+	route.took(from)
+	deed("load")
+	if active.info.has("hot") and not active.info.has("lit") and route.count("done") >= int(active.info.hot) - 1:
+		active.info.lit = true
+		truck.packer.heat = 0.03
+
+
+func _dumped(kg: float, at: Vector3) -> void:
+	if active.is_empty() or not active.info.get("burning", false):
+		if not active.is_empty() and kg > 0.0 and (station == null or not station.over_floor(at)) and station and station.to_local(at).length() > 90.0:
+			blame(20, "Dumped the load in the street")
+		return
+	if active.info.has("dump"):
+		return
+	active.info.dump = at
+	if not clear_place(at):
+		blame(10, "Dumped a burning load too near a house, a tree or wires")
+
+
+## Nothing within reach of the flames: no house, no tree, nothing overhead.
+func clear_place(at: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := CylinderShape3D.new()
+	s.radius = 6.5
+	s.height = 5.0
+	q.shape = s
+	q.collision_mask = 1
+	q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 4.4, 0))
+	for hit: Dictionary in truck.get_world_3d().direct_space_state.intersect_shape(q, 4):
+		if hit.collider is StaticBody3D:
+			return false
+	return true
+
+
+func call_911() -> void:
+	if not active.info.has("dump"):
+		blame(5, "Called for an engine with the fire still in the truck")
+	active.info.called = minutes
+	var at: Vector3 = active.info.get("dump", truck.global_position)
+	active.info.sent = game.fire.to_address(at)
+	GameState.toast.emit("Engine 4 is on its way. Take the truck well clear of the heap.", "good")
+
+
+func _ticket(t: Dictionary) -> void:
+	tons += t.ton
+	state[driving].loads += 1
+	GameState.toast.emit("Ticket: %.1f tons. The city pays the station $%s." % [t.ton, Hud.money(t.ton * TransferStation.PER_TON)], "good")
+	if not active.is_empty() and active.kind in ROUNDS + ["haul"] and (route == null or route.finished()):
+		active.info.ticket = t
+
+
+func _work(delta: float) -> void:
+	if truck == null or not is_instance_valid(truck):
+		return
+	# The whole length of the truck, and a dumpster standing in the lane, are in the way of cars.
+	var list: Array = game.main.traffic.obstacles
+	for z: float in [-float(truck.p.l) + 0.6, float(truck.p.l) + 0.4]:
+		list.append([truck.global_transform * Vector3(0, 0, z), 1.25, absf(truck.speed) < 0.3])
+	if route:
+		for s in route.stops:
+			if s.up:
+				for e: Dictionary in s.elems:
+					if e.what == "dumpster" and is_instance_valid(e.node) and not e.node.ridden:
+						list.append([e.node.global_position, 1.0, true])
+	if _last_at != Vector3.ZERO:
+		var went := truck.global_position.distance_to(_last_at)
+		if went < 30.0:
+			state[driving].km += went / 1000.0
+			truck.wear = minf(1.0, truck.wear + went * 0.0000012)
+	_last_at = truck.global_position
+	if active.is_empty():
+		return
+	if active.info.has("breaks") and route and route.count("done") >= int(active.info.breaks[0]):
+		var f: String = active.info.breaks[1]
+		active.info.erase("breaks")
+		active.info.broke = f
+		repair.break_(f, _rng.randi() % 50)
+		GameState.toast.emit({"slow": "The packer has gone slow and weak.", "hose": "Something let go under the truck. There is oil on the road.", "stow": "The dash says the arm is out. It is not."}[f], "warn")
+	if active.info.get("burning", false) and active.info.has("dump"):
+		_burn(delta)
+
+
+## The heap burns until there is water on it.
+func _burn(delta: float) -> void:
+	var at: Vector3 = active.info.dump
+	if not active.info.has("called"):
+		return
+	var there: bool = game.fire.at_door() if active.info.get("sent", false) else minutes - float(active.info.called) > 0.8
+	if not there and minutes - float(active.info.called) > 3.0:
+		there = true
+	if not there:
+		return
+	_sink += delta
+	if fmod(_sink, 1.0) < delta:
+		TrashFx.burst(game.main, at + Vector3(0, 0.8, 0), "dust", 12, 1.2, Vector3(1.4, 0.4, 1.4), 3.0)
+	for n in get_tree().get_nodes_in_group("trash_piles"):
+		if n.global_position.distance_to(at) < 6.0:
+			n.set_instance_shader_parameter("burn", clampf(1.0 - _sink / 14.0, 0.0, 1.0))
+	if _sink > 14.0:
+		_sink = 0.0
+		active.info.fire_out = true
+		active.info.burning = false
+		game.fire.leave()
+		GameState.toast.emit("It is out. A loader comes for what is left; the night crew takes the rest of the round.", "good")
+
+
+func _look() -> void:
+	if route == null:
+		return
+	# Loose rubbish that the truck has driven away from.
+	for i: TrashItem in route.get_children().filter(func(n: Node) -> bool: return n is TrashItem and not n.has_meta("elem") and not n.has_meta("left")):
+		if i.global_position.distance_to(truck.global_position) > 45.0 and i.global_position.distance_to(game.player.global_position) > 45.0:
+			i.set_meta("left", true)
+			deed("left", i.kind)
+
+
+## Gives up on the stop the crew is at.
+func skip() -> void:
+	var s := route.next()
+	if s.is_empty():
+		return
+	s.missed = true
+	GameState.toast.emit("%s is down as missed." % s.address, "warn")
+
+
+# ---------------------------------------------------------------- the job page and the card
+
+func actions(_j: Dictionary) -> Array:
+	var out := []
+	if active.info.get("burning", false) and not active.info.has("called"):
+		out.append(["Call 911: load on fire", func() -> void:
+			call_911()
+			pages.again(), true])
+	if phase() == "route" and suited():
+		out.append(["Leave this stop out", func() -> void:
+			skip()
+			pages.again()])
+	return out
+
+
+func closed_up() -> bool:
+	var k := truck.packer
+	return k.gate <= 0.01 and k.locked and not repair.bar
+
+
+func checks() -> Array:
+	var k := truck.packer
+	var i: Dictionary = active.info
+	if active.kind in REPAIRS:
+		var out := [["The fault is put right", not k.faults.has(active.kind)]]
+		match active.kind:
+			"jam", "slow": out.append(["Run once: one whole cycle", k.cycles > int(i.cycles) and not k.faults.has(active.kind)])
+			"hose":
+				out.append(["Oil in the tank, valve open", k.oil > 0.8 and not repair.shut])
+				out.append(["Oil on the ground soaked up", repair.soaked])
+				out.append(["Run once: one whole cycle", k.cycles > int(i.cycles) and not k.faults.has("hose")])
+			"air": out.append(["Air above 100 psi", k.air > 100.0])
+		out.append(["Tailgate down and locked", closed_up()])
+		out.append(["Pump off", not k.pto])
+		return out
+	if i.has("fire"):
+		return [["Load pushed out in a clear place", i.has("dump")], ["911 called", i.has("called")], ["Fire out", i.has("fire_out")], ["Tailgate down and locked", closed_up()]]
+	var out := []
+	if not suited():
+		out.append(["A truck that can do this: %s" % " or ".join(YARD.filter(func(q: String) -> bool: return fits(active.kind, q)).map(func(q: String) -> String: return str(TrashModels.SPEC[q].name).get_slice(" ", 1))), false])
+	if route:
+		out.append(["Stops worked: %d of %d" % [route.count("done") + route.count("missed"), route.stops.size()], route.finished()])
+	out.append(["Load weighed and tipped", i.has("ticket")])
+	out.append(["Tailgate down and locked", closed_up()])
+	return out
+
+
+func card_line(_j: Dictionary) -> String:
+	var k := truck.packer
+	return "Truck %d: %d%% full, %.1f t on board%s" % [NUMBER[driving], int(minf(1.0, k.full()) * 100.0), k.load_kg() / 1000.0, ", OVER WEIGHT" if k.overweight() else ""]
+
+
+func hints() -> Array:
+	var h := TrashHands.of(game.player)
+	if h.cart:
+		return [[Keys.title("use"), "let go"], [Keys.title("mop"), "tip it by hand"]]
+	if h.item:
+		return [[Keys.title("use"), "throw"], [Keys.title("next_key"), "put down"]]
+	if h.aimed() is TrashCart:
+		return [[Keys.title("mop"), "lid"], [Keys.title("work"), "hold: tag it"]]
+	if h.aimed() is TrashItem:
+		return [[Keys.title("work"), "hold: tag it"]]
+	return [[Keys.title("tablet"), "tablet"], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
+
+
+func marks() -> Array:
+	var out := []
+	if base():
+		out.append([base().at(27.0, 0.0, 32.0), "Public Works Yard", Color("3a7a4a")])
+	if station:
+		out.append([station.global_position, TransferStation.NAME, Color("3a7a4a")])
+	if route:
+		for s in route.stops:
+			out.append([s.at, "", Color("5a6a60") if s.done else (Color("c04030") if s.missed else Color("e0a020"))])
+	return out
+
+
+# ---------------------------------------------------------------- the marks
+
+func _craft(notes: Array) -> int:
+	var n := 40
+	if active.kind in REPAIRS or route == null:
+		return n
+	var missed := 0
+	var wrong := 0
+	var good := 0
+	var other := 0
+	var late := 0
+	for s in route.stops:
+		if active.info.has("fire") and not s.done:
+			continue
+		if s.missed:
+			missed += 1
+		for e: Dictionary in s.elems:
+			if e.want == "tag" and e.got == "take":
+				if e.get("late", false):
+					late += 1
+				else:
+					wrong += 1
+			elif e.want == "take" and e.got == "tag":
+				good += 1
+			elif e.want == "leave" and e.got == "take":
+				other += 1
+	for q: Array in [[missed, 5, "%d stop%s missed"], [wrong, 6, "%d thing%s went in that should have been tagged"], [late, 2, "%d cart%s tagged only after it was tipped"], [good, 4, "%d good cart%s or item tagged and left"], [other, 5, "%d cart%s of the other truck emptied"], [did("left"), 2, "%d thing%s left lying in the street"], [did("spill"), 1, "%d spill%s beside the truck"]]:
+		if q[0] > 0:
+			var off := mini(20, int(q[0]) * int(q[1]))
+			n -= off
+			notes.append([-off, q[2] % [q[0], "" if q[0] == 1 else "s"]])
+	var h := TrashHands.of(game.player)
+	if h.strain > 3 and active.kind != "bulky":
+		n -= 4
+		notes.append([-4, "Lifted too much alone. Drag it, or use the tipper"])
+	h.strain = 0
+	if active.info.has("ticket"):
+		notes.append([0, "%.1f tons weighed in, %d carts and things loaded" % [active.info.ticket.ton, did("cart") + did("load")]])
+	if active.info.has("broke") and did("mended") > 0:
+		notes.append([0, "Mended the truck on the road"])
+	return maxi(0, n)
+
+
+func close(said: String) -> Dictionary:
+	active.closing = true
+	var bill := 350.0 if active.info.has("fire") else 0.0
+	if bill > 0.0 and not practice:
+		money -= bill
+		today.money -= bill
+	return super(said)
+
+
+func save() -> void:
+	keep()
+	super()
+
+
+func _more() -> Dictionary:
+	return {"driving": driving, "trucks": state, "carts": carts, "tons": tons, "rounds": rounds}
+
+
+func _bring_back(d: Dictionary) -> void:
+	carts = int(d.get("carts", 0))
+	tons = float(d.get("tons", 0.0))
+	rounds = int(d.get("rounds", 0))
+	var was: Dictionary = d.get("trucks", {})
+	for k: String in was:
+		if state.has(k):
+			state[k] = {"km": float(was[k].km), "wear": float(was[k].wear), "loads": int(was[k].get("loads", 0))}
+	var want: String = d.get("driving", "rearhog" if not d.is_empty() else driving)
+	if want in YARD and truck and want != driving:
+		drive_(want)
+	elif truck:
+		truck.wear = float(state[driving].wear)
+
+
+## A night in the workshop: washed, greased, filled up.
+func morning() -> void:
+	super()
+	for k: String in state:
+		state[k].wear = maxf(0.05, float(state[k].wear) - 0.06)
+	truck.wear = float(state[driving].wear)
+	truck.fuel = 1.0
+	if active.is_empty():
+		truck.packer.kg = 0.0
+		truck.packer.m3 = 0.0
+
+
+const GUIDE := [
+	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone."""],
+	["The round", """1. Take a job, and a truck that can do it. The trucks stand behind the shop.
+2. Drive to the first stop. {map} shows them all. Stop with the hopper just past the cart.
+3. Load what may go in. Put the cart back on the verge, on its wheels, out of the drive.
+4. Pack before the hopper heaps up.
+5. After the last stop: transfer station. Weigh in, tip inside, close up, weigh out.
+6. File the report."""],
+	["Carts and hands", """- {use} takes a cart by its handle. {use} again lets go.
+- {mop} opens the lid. Look before you tip.
+- Point at the tipper with the cart in your hands and press {use}: it hooks on, goes up, and comes back down by itself. Take the cart back to the verge.
+- Bags and boxes: {use} picks up, {use} again throws. {next_key} puts down. Over 26 kg you drag it.
+- Hold {work} on a cart or a thing to tie a tag on it."""],
+	["What may not go in", """- Propane tanks burst when they are crushed. Car batteries burn. Wet paint runs out over the street. Screens go to the city's electronics day.
+- Bags in a recycling cart spoil the load.
+- Furniture, mattresses, fridges and washers need the orange sticker.
+Tag it, leave it, go on. A blue cart on a trash day belongs to the next truck."""],
+	["The packer", """- Pump on (T in the cab, the blue button at the back), then PACK. The lower plate swings out, the upper one comes down, the lower one sweeps in, and both lift the lot into the body.
+- Never reach in while the plates move. The red button stops everything.
+- Sofas, fridges and tires spring back. Give them a second cycle.
+- The needle at the top and nothing moving: something is wedged. REVERSE, then STOP, then clear it with your hands from the sill."""],
+	["Arm and forks", """- The arm works on the kerb side. Stop with the cart level with it, a good metre off. Out, close the belts, in a little, up. Down again, open, in. The truck will not drive with the arm out.
+- Front loader: forks level at the pockets, creep in straight, arms up. Look for wires first. Shake nothing: at the top tip the forks back, and it empties."""],
+	["Transfer station", """- Stop on the scale, all wheels on it, until it beeps and the light is green.
+- Drive round and back in at a free door. The spotter waves you in.
+- Tailgate key, tailgate up, blade out until the body is empty. Pull forward a little as it falls.
+- Blade in, tailgate down, wait for the lock. Then over the scale again, facing out."""],
+	["Smoke from the hopper", """Hot ashes and batteries start fires, and the packer fans them.
+1. Stop packing.
+2. Drive to an open place: no houses, no trees, no wires.
+3. Tailgate up, push the load out.
+4. Call 911 from the tablet, and pull the truck well away.
+A burning heap on the road is a bad day. A burning truck is a worse one."""],
+	["When it breaks", """- Pump off and key out before you put a hand on it.
+- Tailgate up: safety bar under it, always.
+- Burst hose: pump off, valve at the tank shut, absorbent on the oil, new hose, valve open, fill up, try it.
+- Slow and weak: look at the needle on the oil filter.
+- Air falls: spray the fittings with soap. The one that bubbles leaks.
+- ARM OUT with the arm in: wipe its switch."""],
+]

@@ -28,6 +28,15 @@ the water tower, and two dozen small cells on street lights: read the site on th
 the harness and the RF monitor, climb, and mend a wet jumper, a rusty connector or an antenna the storm turned.
 While a site is down, your own phone shows it.
 
+**Sanitation.** Four garbage trucks stand in the Public Works Yard: a rear loader, a small old one for tight
+streets, a side loader with an arm and a front loader with forks. Drive a round of real houses, look under the
+lids, throw bags and sofas into the hopper and work the levers while it crushes them, then weigh in and push
+the load out at the transfer station. The hoses, the air and the latches of the trucks are yours to mend.
+
+**Road crew.** Close a lane with signs and cones, then fill a pothole with hot asphalt and press it flat, seal
+cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
+a stop sign back up. The lane opens again when the paint is dry.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
@@ -133,6 +142,9 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/power` | the power company: the grid, the street lights and the trade |
 | `game/scripts/radio_net`, `game/scripts/radio` | the radio trade with its system and sites, and the dispatcher |
 | `game/scripts/cell` | the cell trade: its network, sites and small cells |
+
+| `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
+| `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |

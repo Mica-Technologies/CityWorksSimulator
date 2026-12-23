@@ -1,0 +1,467 @@
+class_name TrashPlay
+extends RefCounted
+## The sanitation trade, played through in the city by its own walk-through: `trash` is a round with a rear loader and
+## the station, `trash_arm` one with the side loader, `trash_front` the dumpsters, `trash_bulky` the sofas,
+## `trash_fire` hot ashes, `trash_fix` every repair, and `trash_day` the yard, the trucks, saving, the working day and
+## the pages. Only what the walk-through says is done. --steps prints every step.
+
+const SPEED := 8.0
+
+var t: Node
+var game: Game
+var p: Player
+var c: Sanitation
+var shots := 0
+var pics := true
+
+
+func _init(test: Node) -> void:
+	t = test
+	game = t.game
+	p = t.p
+	c = game.sanitation
+
+
+func wait(seconds: float) -> void:
+	Engine.time_scale = SPEED
+	Engine.physics_ticks_per_second = int(60 * SPEED)
+	Engine.max_physics_steps_per_frame = 32
+	for i in int(seconds * 60.0):
+		await t.get_tree().physics_frame
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
+	Engine.max_physics_steps_per_frame = 8
+
+
+func trash() -> void:
+	t.ok(game.truck is TrashTruck and c.base().gap(game.truck.global_position) < 1.0, "the truck stands in the yard")
+	await wait(1.0)
+	await view("sa_yard", c.base().at(50.5, 5.0, 25.0), c.base().at(35.0, 1.2, 9.0), 62.0)
+	await job("trash")
+
+
+func trash_arm() -> void:
+	await job("recycling")
+
+
+func trash_front() -> void:
+	await job("dumpsters")
+
+
+func trash_bulky() -> void:
+	await job("bulky")
+
+
+func trash_fire() -> void:
+	await job("hot")
+
+
+func trash_fix() -> void:
+	for k: String in Sanitation.REPAIRS:
+		if not GameState.args.has("only") or GameState.args.only == k:
+			await job(k)
+
+
+## A picture from beside the truck or anywhere: the player's own view is put back after it.
+func view(name_: String, from: Vector3, to: Vector3, fov := 55.0) -> void:
+	var cam := Camera3D.new()
+	cam.attributes = p.cam.attributes
+	cam.near = 0.05
+	cam.far = p.cam.far
+	game.add_child(cam)
+	cam.fov = fov
+	cam.look_at_from_position(from, to)
+	cam.current = true
+	var was := game.hud.visible
+	game.hud.process_mode = Node.PROCESS_MODE_DISABLED
+	game.hud.visible = false
+	await t.pic(name_)
+	game.hud.process_mode = Node.PROCESS_MODE_INHERIT
+	game.hud.visible = was
+	p.cam.current = true
+	cam.queue_free()
+
+
+func at_truck(v: Vector3) -> Vector3:
+	return c.truck.to_global(v)
+
+
+func job(kind: String) -> void:
+	var from := Time.get_ticks_msec()
+	if GameState.args.has("seed"):
+		c._rng.seed = int(GameState.args.seed)
+	var j := c.make(kind)
+	t.ok(c.spot(j).name != "", "%s: there is a place for it" % kind)
+	print("  %s: %s, planned in %d ms" % [kind, c.spot(j).name, Time.get_ticks_msec() - from])
+	c.take(j)
+	t.ok(c.suited(), "%s: a truck that can do it" % kind)
+	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % kind)
+	if c.route:
+		print("  %d stops on %s: %s" % [c.route.stops.size(), ", ".join(c.route.streets), " ".join(c.route.stops.map(func(s: Dictionary) -> String: return "/".join(s.elems.map(func(e: Dictionary) -> String: return "%s:%s" % [e.what, e.want])) + (" (car)" if s.blocked != "" else "")))])
+	c.helper.turn(true)
+	await t.frames(4)
+	var last := ""
+	var same := 0
+	for n in 900:
+		c.helper.refresh()
+		var st: Dictionary = c.helper.step
+		if st.is_empty() or st.id == "report":
+			break
+		var key: String = st.id + str(st.do)
+		if GameState.args.has("steps") and key != last:
+			print("    %s: %s | %s" % [st.id, Keys.fill(st.do), Keys.fill(c.helper.how())])
+		same = same + 1 if key == last else 0
+		last = key
+		if same > (70 if st.id == "creep" or st.act[0] in ["key", "wait"] else 24):
+			var k := c.truck.packer
+			t.ok(false, "%s: stuck at %s: %s (gate %.2f eject %.2f kg %.0f out %.2f up %.2f grip %.2f arms %.2f forks %.2f stop %s pto %s faults %s)" % [kind, st.id, st.do, k.gate, k.eject, k.kg, k.out, k.up, k.grip, k.arms, k.forks, k.stop, k.pto, k.faults])
+			if c.truck.p.type == "side" and c.route and c.route.next():
+				print("    the belts at ", c.truck.to_local(c.truck.rig.lift.global_transform * Vector3(0.45, -0.1, 0)), ", carts at ", c.route.next().elems.map(func(e: Dictionary) -> Vector3: return c.truck.to_local(e.node.global_position) if is_instance_valid(e.node) else Vector3.ZERO))
+			await t.pic("sa_stuck_%s" % kind)
+			break
+		await obey(st, kind)
+		if st.id == "grip" and c.truck.cart == null and c.truck.packer.grip > 0.75:
+			print("    the belts at ", c.truck.to_local(c.truck.rig.lift.global_transform * Vector3(0.45, -0.1, 0)), " ", c.route.next().elems.map(func(e: Dictionary) -> Vector3: return c.truck.to_local(e.node.global_position) if is_instance_valid(e.node) else Vector3.ZERO))
+	await wait(0.6)
+	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [kind, c.checks()])
+	if not c.ready_to_close():
+		c.give_up()
+		return
+	if c.route:
+		t.ok(c.route.count("done") == c.route.stops.size() or kind == "hot", "%s: %d of %d stops done" % [kind, c.route.count("done"), c.route.stops.size()])
+	var said := kind if kind in Sanitation.REPAIRS else ""
+	var r := c.close(said)
+	print("  %s: %d of 100, %d stars, %.1f minutes %s" % [kind, r.total, r.stars, r.minutes, r.notes])
+	t.ok(r.total >= 80, "%s: by the walk-through it is good work (%d)" % [kind, r.total])
+	t.ok(c.active.is_empty() and c.route == null, "%s: it is filed" % kind)
+
+
+func hold(what: String, way: float) -> void:
+	var k := c.truck.packer
+	var no := k.hold(what, way)
+	if no != "":
+		print("    ", what, ": ", no)
+	await wait({"out": 0.12, "grip": 0.12, "forks": 0.12, "arms": 0.35 if way < 0.0 else 0.7}.get(what, 0.4))
+	k.held.erase(what)
+
+
+## Puts the player beside a place, facing it.
+func stand_by(at: Vector3, from: Vector3) -> void:
+	from.y = game.main.world.ground(from, at.y - 1.0, at.y + 2.0) + 0.05
+	p.global_position = from
+	p.velocity = Vector3.ZERO
+	var d := at - from - Vector3(0, 1.6, 0)
+	p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+	await t.get_tree().physics_frame
+
+
+func obey(st: Dictionary, kind: String) -> void:
+	var truck := c.truck
+	var k := truck.packer
+	var hands := TrashHands.of(p)
+	var verb: String = st.act[0]
+	var s := c.route.next() if c.route else {}
+	Kit.tool = "keys" if verb == "second" else "hands"
+	match st.id if not (st.id == "clear" and truck.p.type != "front" or st.id == "look" and verb != "read") else "":
+		"in":
+			truck.get_in(p)
+			await t.frames(2)
+			return
+		"out", "out2":
+			truck.speed = 0.0
+			truck.get_out()
+			await wait(0.2)
+			return
+		"near", "line":
+			await t.frames(2)
+			var first: bool = not s.up
+			if Vector2(s.at.x - truck.global_position.x, s.at.z - truck.global_position.z).length() > 90.0:
+				await c.go_to(c.active)
+			var q := c.at_stop(s)
+			truck.put(q[0], q[1])
+			await wait(0.3)
+			if st.id == "near" and truck.p.type == "front":
+				truck.get_in(p)
+			elif st.id == "line" and truck.driver == null:
+				truck.get_in(p)
+			if pics and s.n in [1, 2] and (first or s.n == 1) and not s.has("pic"):
+				s.pic = true
+				await view("sa_%s_stop%d" % [kind, s.n], at_truck(Vector3(6.5, 2.6, float(truck.p.l) + 5.5)), at_truck(Vector3(0.6, 1.2, 1.0)), 58.0)
+				if truck.driver:
+					p.face(0.0, -0.12)
+					await t.pic("sa_%s_cab%d" % [kind, s.n])
+			return
+		"creep":
+			var d: Node3D = s.elems[0].node
+			if truck.global_position.distance_to(d.global_position) > 20.0:
+				await c.go_to(c.active)
+				truck.get_in(p)
+				return
+			truck.speed = 0.0
+			var ahead := -truck.global_basis.z
+			var side := truck.global_basis.x
+			var off := (d.global_position - truck.global_position).dot(side)
+			truck.put(truck.global_position + ahead * 0.16 + side * clampf(off, -0.2, 0.2), Vector3(-d.global_basis.z.x, 0, -d.global_basis.z.z) * -1.0)
+			await t.get_tree().physics_frame
+			return
+		"clear":
+			truck.put(truck.global_position + truck.global_basis.z * 2.0, -truck.global_basis.z)
+			await wait(0.3)
+			return
+		"hook":
+			await stand_by(at_truck(Vector3(0, 0.8, truck.rig.q.sill.x)), at_truck(Vector3(0, 0, float(truck.rig.q.sill.x) + 1.7)))
+			await wait(0.4)
+			p._find()
+			# Somebody may be driving by just there.
+			for i in 3:
+				if p.target == null:
+					print("    in the way: ", c.truck.to_local(p.global_position), " ", p._ahead() if p.has_method("_ahead") else "")
+					await wait(2.0)
+					await stand_by(at_truck(Vector3(0, 0.8, truck.rig.q.sill.x)), at_truck(Vector3(0, 0, float(truck.rig.q.sill.x) + 1.7)))
+					await wait(0.2)
+					p._find()
+			if not s.has("tried"):
+				s.tried = true
+				t.ok(p.target != null and Usable.say(p.target.label) == "Cart tipper", "the tipper can be pointed at with the cart in hand: %s" % (Usable.say(p.target.label) if p.target else "nothing"))
+			truck._tip()
+			if s.n == 1:
+				await wait(2.2)
+				await view("sa_tip", at_truck(Vector3(4.6, 2.2, float(truck.p.l) + 3.6)), at_truck(Vector3(0, 1.4, float(truck.rig.q.sill.x))), 50.0)
+			await wait(1.0)
+			return
+		"back", "set":
+			var at: Vector3 = s.at + s.t * float(s.slid)
+			await stand_by(at + s.r * 0.1, at - s.r * 0.75)
+			if st.id == "set":
+				await stand_by(at - s.t * 4.2, at - s.t * 4.2 + s.r * 0.9)
+				s.slid = float(s.slid) - 4.2
+			await wait(0.6)
+			hands.park()
+			await wait(0.2)
+			return
+		"take", "return", "car":
+			await stand_by(st.at.global_position + Vector3(0, 0.9, 0), st.at.global_position + s.r * 0.95)
+			p._find()
+			if not s.has("seen"):
+				s.seen = true
+				var on := hands.aimed()
+				for i in 3:
+					if on == null:
+						await wait(2.0)
+						await stand_by(st.at.global_position + Vector3(0, 0.9, 0), st.at.global_position + s.r * 0.95)
+						p._find()
+						on = hands.aimed()
+				t.ok(on == st.at, "the cart can be pointed at: %s" % on)
+			hands.take_cart(st.at)
+			await t.frames(2)
+			return
+		"lid":
+			await stand_by(st.at.global_position + Vector3(0, 0.9, 0), st.at.global_position + s.r * 0.95)
+			st.at.open(true)
+			await wait(0.8)
+			if shots < 2:
+				shots += 1
+				await t.pic("sa_%s_lid%d" % [kind, shots])
+			return
+		"tag":
+			await stand_by(st.at.global_position + Vector3(0, 0.9, 0), st.at.global_position + s.r * 0.95)
+			hands.tag_it(st.at)
+			await t.frames(2)
+			if not c.active.info.has("tagpic"):
+				c.active.info.tagpic = true
+				await t.pic("sa_%s_tag" % kind)
+			return
+		"pick", "spill":
+			await stand_by(st.at.global_position, st.at.global_position - s.r * 0.9)
+			hands.grab(st.at)
+			await t.frames(2)
+			return
+		"throw":
+			if truck.p.type == "side":
+				var over := Vector3(float(truck.p.w) + 0.02, 1.9, k.ram_from() + 0.4)
+				await stand_by(at_truck(over), at_truck(Vector3(over.x + 1.3, 0, over.z)))
+				await wait(0.4)
+				p._find()
+				t.ok(p.target != null and p.target.act.is_valid() and Usable.say(p.target.label) == "Hopper", "the hopper can be reached over the side: %s" % (Usable.say(p.target.label) if p.target else "nothing"))
+				truck._put_in()
+				await wait(0.8)
+				return
+			if hands.item and hands.dragging:
+				hands.item.global_position = at_truck(Vector3(0, 0.8, float(truck.rig.q.sill.x) + 0.4 + hands.item.half()))
+			await stand_by(at_truck(truck.hopper_mid()), at_truck(Vector3(0, 0, float(truck.rig.q.sill.x) + 1.3 + (hands.item.half() if hands.item and hands.dragging else 0.0))))
+			if hands.item and hands.dragging:
+				hands.item.global_position = p.global_position - p.global_basis.z * 0.9 + Vector3(0, 0.8, 0)
+			await wait(0.3)
+			t.ok(hands.item != null, "it is still in hand at the hopper")
+			var it := hands.item
+			truck._put_in()
+			await wait(0.8)
+			if is_instance_valid(it) and not it.is_queued_for_deletion():
+				print("    not in: ", it.kind, " ", it.kg, " at ", truck.to_local(it.global_position), " still ", it.still, " in hand ", hands.item == it, " full ", k.hopper_full(), " moving ", truck.moving_plates())
+			return
+		"packing", "running", "tip":
+			if pics and k.step == 2 and k.sweep < 0.6 and not c.active.info.has("crush"):
+				c.active.info.crush = true
+				await view("sa_%s_crush" % kind, at_truck(Vector3(0.7, 2.35, float(truck.p.l) + 1.9)), at_truck(truck.hopper_mid() - Vector3(0, 0.4, 0.3)), 62.0)
+			await wait(0.5)
+			return
+		"full", "look":
+			c.helper.go_on()
+			if st.id == "full":
+				k.kg *= 0.3
+				k.m3 *= 0.3
+			return
+		"scale", "leave":
+			if truck.global_position.distance_to(c.station.global_position) > 90.0:
+				await c.go_to(c.active)
+				truck.get_in(p)
+			var q := c.station.place("scale" if st.id == "scale" else "leave")
+			truck.put(q.origin, -q.basis.z)
+			await wait(0.3)
+			await view("sa_%s_%s" % [kind, st.id], c.station.to_global(Vector3(-5.5, 3.0, 4.5) if st.id == "scale" else Vector3(-20.5, 2.6, -2.0)), c.station.to_global(Vector3(-14.0, 1.8, -14.0)), 62.0)
+			return
+		"bay":
+			var q := c.station.place("bay")
+			truck.put(q.origin, -q.basis.z)
+			await wait(0.3)
+			return
+		"eject", "rest":
+			var had := k.kg
+			await hold("eject", 1.0)
+			await wait(0.6 if k.kg == had else 0.0)
+			k.hold("eject", 1.0)
+			await wait(2.0)
+			k.held.erase("eject")
+			if k.kg < had * 0.5 and not c.active.info.has("tippic") and k.kg > 0.0:
+				c.active.info.tippic = true
+				if c.phase() == "fire":
+					await view("sa_burn", at_truck(Vector3(7.0, 2.6, float(truck.p.l) + 7.0)), at_truck(Vector3(0, 1.4, float(truck.p.l) + 0.6)), 58.0)
+				else:
+					await view("sa_%s_floor" % kind, c.station.to_global(Vector3(-3.0, 3.2, -44.5)), c.station.to_global(Vector3(9.0, 1.5, -41.0)), 70.0)
+			return
+		"open":
+			# Goes along the streets until there is room.
+			for l: Array in game.main.traffic._near:
+				var lane: Traffic.Lane = game.main.traffic.lane(l[0])
+				if lane.right >= 0 or lane.length < 60.0 or lane.pts[0].distance_to(truck.global_position) > 260.0:
+					continue
+				for along in range(20, int(lane.length) - 20, 6):
+					var q: Array = Traffic.along(lane.pts, lane.cum, along)
+					truck.put(q[0] + (q[1] as Vector3).cross(Vector3.UP) * 1.2, q[1])
+					await t.get_tree().physics_frame
+					if c.clear_place(at_truck(Vector3(0, 0, float(truck.p.l) + 1.5))):
+						return
+			t.ok(false, "there is an open place within reach")
+			return
+		"call":
+			c.call_911()
+			t.ok(c.active.info.sent, "an engine sets out")
+			return
+		"away":
+			truck.put(truck.global_position - truck.global_basis.z * 14.0, -truck.global_basis.z)
+			await wait(0.5)
+			return
+		"engine":
+			await wait(4.0)
+			if game.fire.at_door() and not c.active.info.has("enginepic"):
+				c.active.info.enginepic = true
+				var at: Vector3 = c.active.info.dump
+				await view("sa_engine", at + truck.global_basis.x * 9.0 + truck.global_basis.z * 9.0 + Vector3(0, 3.5, 0), at + Vector3(0, 1.0, 0), 62.0)
+			return
+		"soap":
+			pass
+	match verb:
+		"key":
+			var what: String = st.act[1]
+			if st.act.size() > 2 and st.act[2] != 0:
+				await hold(what, st.act[2])
+				if what == "arms" and k.arms > 0.55 and k.arms < 0.75 and not c.active.info.has("armpic"):
+					c.active.info.armpic = true
+					await view("sa_arms", at_truck(Vector3(8.0, 3.2, -11.0)), at_truck(Vector3(0, 2.8, -3.0)), 60.0)
+				if what == "up" and k.up > 0.5 and not c.active.info.has("armpic"):
+					c.active.info.armpic = true
+					await view("sa_arm", at_truck(Vector3(5.6, 2.5, -7.0)), at_truck(Vector3(1.2, 1.8, -1.3)), 56.0)
+			else:
+				truck._push(what)
+				await wait(0.4)
+		"wait": await wait(1.0)
+		"fetch":
+			var part: String = st.id.trim_prefix("get_")
+			t.ok(Kit.load_up(part), "there is a %s in the tool box" % part)
+			await t.frames(1)
+		"use", "second":
+			if st.at is Usable:
+				var u: Usable = st.at
+				var out := Vector3(signf(truck.to_local(u.global_position).x), 0, 0) * 1.35
+				if u == truck._hopper_u:
+					out = Vector3(0, 0, 1.4) if truck.p.type == "rear" else Vector3(1.4, 0, 0)
+				await stand_by(u.global_position, u.global_position + truck.global_basis * out)
+				await wait(0.15)
+				if not c.active.info.has("fixpic") and st.id in ["fit", "valve", "clear", "wipe"]:
+					c.active.info.fixpic = true
+					await t.pic("sa_fix_%s" % kind)
+				await t.act(u, Usable.say(u.label))
+			else:
+				t.ok(false, "%s: do not know how to %s" % [kind, st.id])
+		"read": c.helper.go_on()
+		_: t.ok(false, "%s: do not know %s (%s)" % [kind, st.id, verb])
+	await t.frames(2)
+
+
+# ---------------------------------------------------------------- the yard and the days
+
+func trash_day() -> void:
+	for k: String in Sanitation.YARD:
+		if k == c.driving:
+			continue
+		var u: Usable = c._rigs[k].find_children("*", "StaticBody3D", true, false).filter(func(n: Node) -> bool: return n is Usable)[0]
+		var out := c._rigs[k].global_basis.x.normalized() * signf((u.global_position - c._rigs[k].global_position).dot(c._rigs[k].global_basis.x)) as Vector3
+		await stand_by(u.global_position, u.global_position + out * 1.3)
+		await wait(0.1)
+		await t.act(u, "the %s's door" % k)
+		await t.frames(4)
+		t.ok(c.driving == k and game.truck.kind == k and game.truck == c.truck, "the %s is taken" % k)
+		t.ok(c._rigs.size() == 3 and not c._rigs.has(k), "and the others stand there")
+	c.choose("rearhog")
+	await t.frames(4)
+	# Out of the yard by itself: the wheel and the pedals.
+	c.truck.get_in(p)
+	await t.frames(4)
+	await t.pic("sa_cab")
+	var from := c.truck.global_position
+	Input.action_press("forward")
+	await wait(3.0)
+	Input.action_release("forward")
+	t.ok(c.truck.global_position.distance_to(from) > 3.0, "it drives off: %.1f m" % c.truck.global_position.distance_to(from))
+	c.truck.speed = 0.0
+	c.truck.get_out()
+	# The pages.
+	for page: String in ["Jobs", "Map", "Trucks", "Guide"]:
+		game.windows._tab = page
+		game.windows.show_("tablet")
+		await t.frames(4)
+		await t.pic("sa_page_%s" % page.to_lower())
+	game.windows.close()
+	# A career: kept, and brought back.
+	await game._begin_crew(c, "new")
+	t.ok(c.open.size() == 3 and c.open.all(func(j: Dictionary) -> bool: return c.KINDS[j.kind][4] == 0 and c.spot(j).name != ""), "three jobs for a beginner: %s" % [c.open.map(func(j: Dictionary) -> String: return j.kind)])
+	t.ok(c.choose("overlord") != "", "the front loader is not for a beginner")
+	c.done_count = 12
+	c.fill()
+	c.choose("sidekick")
+	c.tons = 41.5
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(c._more()))
+	c.done_count = 0
+	c.tons = 0.0
+	c.choose("rearhog")
+	c._bring_back(kept)
+	c.done_count = 12
+	t.ok(c.tons == 41.5 and c.driving == "sidekick" and c.truck.kind == "sidekick", "and is as it was")
+	c.pass_(200.0)
+	await game.next_day()
+	t.ok(c.day() == 1 and c.base().gap(c.truck.global_position) < 1.0, "the next morning the truck stands in the yard")
+	for page: String in ["Office", "Parts"]:
+		game.windows._tab = page
+		game.windows.show_("tablet")
+		await t.pic("sa_page_%s" % page.to_lower())
+	game.windows.close()

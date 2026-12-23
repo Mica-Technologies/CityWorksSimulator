@@ -21,6 +21,8 @@ var watch := AlarmWatch.new()
 var air := Air.new()
 var alarm := FireTrade.new()
 var power := PowerTrade.new()
+var sanitation := Sanitation.new()
+var road := RoadCrew.new()
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
 var radio := RadioTrade.new()
@@ -103,7 +105,7 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, radio, cell, dispatch]:
+	for c: Crew in [alarm, power, water, paving, sanitation, road, radio, cell, dispatch]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -310,6 +312,8 @@ func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
 
 ## A place to leave the van at a building: on its lot, clear of parked cars.
 func _lot(p: Premises.Place) -> Array:
+	if crew and p.id == crew.home and not crew.berth().is_empty():
+		return crew.berth()
 	# Nose out, toward the street the lot opens on. The paved part in front of the building, middle first.
 	var south: bool = p.map.get("front", "s") != "n"
 	var ahead := Vector3(0, 0, 1 if south else -1)

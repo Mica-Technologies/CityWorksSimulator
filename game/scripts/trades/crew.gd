@@ -134,6 +134,11 @@ func outfit() -> void:
 	game.truck.be_van()
 
 
+## Where its vehicle stands at the shop: [place, the way it faces]. Empty: anywhere on the lot.
+func berth() -> Array:
+	return []
+
+
 ## What this trade can do with a thing in a building, beyond what anybody can.
 func offer(_c: Node, _u: Usable) -> void:
 	pass
