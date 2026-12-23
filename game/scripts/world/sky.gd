@@ -65,11 +65,6 @@ func _ready() -> void:
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.35
 	_sun.shadow_enabled = true
-	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	_sun.directional_shadow_split_1 = 0.05
-	_sun.directional_shadow_split_2 = 0.15
-	_sun.directional_shadow_split_3 = 0.4
-	_sun.directional_shadow_blend_splits = true
 	_sun.light_angular_distance = 0.5
 	add_child(_sun)
 	add_child(_rain_sound)
@@ -119,7 +114,14 @@ func apply_settings() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_brightness = GameState.brightness
 	env.adjustment_saturation = 1.06
-	_sun.directional_shadow_max_distance = [90.0, 160.0, 220.0, 320.0][g.g_shadows]
+	_sun.directional_shadow_max_distance = SHADED[g.g_shadows]
+	# Everything in the shade of the sun is drawn again for each split, and twice where two of them blend.
+	var few: bool = g.g_shadows == 0
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if few else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_sun.directional_shadow_split_1 = 0.2 if few else 0.05
+	_sun.directional_shadow_split_2 = 0.15
+	_sun.directional_shadow_split_3 = 0.4
+	_sun.directional_shadow_blend_splits = g.g_shadows >= 2
 	_shown.x = -9
 
 
