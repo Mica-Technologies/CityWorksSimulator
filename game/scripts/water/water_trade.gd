@@ -25,7 +25,7 @@ func _init() -> void:
 	company = "City Water Works"
 	home = "water"
 	blurb = "Water mains, hydrants, meters and sewers under %d km of streets."
-	pitch = "Everything you look after is under the street. Shut the right valves with a key as tall as you are, dig, clamp the pipe, bring the water back slowly, and flush it clear. Find leaks by ear, test hydrants, and clear sewers."
+	pitch = "Everything you take care of is under the street. Shut the right valves with a key as tall as you are, dig, clamp the pipe, bring the water back slowly, and flush it clear. Find leaks by ear, test hydrants, and clear sewers."
 	channel = "City works"
 	levels = ["Helper", "Operator, grade 1", "Operator, grade 2", "Foreman", "Superintendent"]
 	tools = ["Hands", "Valve key", "Gauge"]
@@ -35,18 +35,18 @@ func _init() -> void:
 		"chlorine": ["Chlorine and swabs", 18, 6], "patch": ["Cold patch", 24, 6], "flange_kit": ["Hydrant breakaway kit", 210, 2], "hydrant_valve": ["Hydrant main valve", 165, 2], "water_meter": ["Water meter", 135, 3],
 	}
 	guide = [
-		["Shutting off a main", "A main has a gate valve near each end of its block. Close those two and nobody else loses water. A valve takes three turns for each inch of pipe, and two or three more. Turn slowly, above all at the end: water that is stopped at once hits the pipe like a hammer, and old mains break somewhere else."],
-		["Before you dig", "Call 811 first. Gas, power and telephone lines run in the same street. For an emergency they come at once, and you may start when they have marked."],
-		["Mending a break", "Shut it off, pump the hole dry, clean the pipe and swab the clamp with chlorine. Tighten the clamp from the middle out. Open one valve a little and let the air out at a hydrant, then open both fully and flush until the water runs clear."],
-		["Pressure", "A gauge on a closed hydrant reads the static pressure: 0.433 psi for each foot of water above it. With a hydrant running next door it reads the residual. It must not fall below 20 psi, or dirty water can be drawn in through every small leak."],
-		["Hydrants", "A dry-barrel hydrant keeps its valve below the frost, and the barrel drains when it is shut. That is why a car that knocks one over does not always bring water up. Open it all the way or not at all: half open, it washes out the ground through the drain. Put a diffuser on before you flush, and close it slowly."],
-		["Hydrant colours", "The tops say what a hydrant gives at 20 psi. Light blue: 1,500 gallons a minute or more. Green: 1,000 or more. Orange: 500 or more. Red: less."],
-		["Finding a leak", "Water that gets out under pressure hisses, and the pipe carries the sound. Listen at the hydrants and valves first, then along the pavement between the two loudest. Where it is loudest, dig."],
-		["No water in one house", "Look at the street first: a hydrant with no pressure means the main is off, and it is not the house at all. Then the meter pit. Pressure before the meter and none after it is the meter. None before it is the curb valve."],
-		["Sewers", "A sewer runs by gravity and is never quite full. When it backs up, open the manholes one after another downhill. The blockage is between the last full one and the first dry one. Work from the dry one, up the pipe. Test the air before you lean over: sewer gas kills."],
+		["Shutting off a main", "A main has a gate valve near each end of its block. Close those two and nobody else loses water. A valve takes three turns for each inch of pipe, plus two or three more. Turn slowly, especially at the end: water that stops all at once hits the pipe like a hammer, and old mains break somewhere else."],
+		["Before you dig", "Call 811 first. Gas, power and telephone lines run in the same street. In an emergency they come right away, and you can start once they've marked the lines."],
+		["Fixing a break", "Shut it off, pump the hole dry, clean the pipe and swab the clamp with chlorine. Tighten the clamp from the middle out. Open one valve a little and let the air out at a hydrant, then open both fully and flush until the water runs clear."],
+		["Pressure", "A gauge on a closed hydrant reads the static pressure: 0.433 psi for each foot of water above it. With a hydrant running next door it reads the residual. Don't let it fall below 20 psi, or dirty water can get pulled in through every small leak."],
+		["Hydrants", "A dry-barrel hydrant keeps its valve below the frost line, and the barrel drains when it's shut. That's why knocking one over with a car doesn't always bring up water. Open it all the way or not at all: half open, it washes out the ground through the drain. Put a diffuser on before you flush, and close it slowly."],
+		["Hydrant colors", "The color of the top tells you what a hydrant gives at 20 psi. Light blue: 1,500 gallons a minute or more. Green: 1,000 or more. Orange: 500 or more. Red: less."],
+		["Finding a leak", "Water escaping under pressure hisses, and the pipe carries the sound. Listen at the hydrants and valves first, then along the pavement between the two loudest. Dig where it's loudest."],
+		["No water in one house", "Check the street first: a hydrant with no pressure means the main is off, and it isn't the house at all. Then check the meter pit. Pressure before the meter but none after it means the meter. None before it means the curb valve."],
+		["Sewers", "A sewer runs by gravity and is never quite full. When it backs up, open the manholes one by one going downhill. The blockage is between the last full one and the first dry one. Work from the dry one, up the pipe. Test the air before you lean over: sewer gas kills."],
 	]
 	idle_reading = "0 psi"
-	remembers = "the neighbours remember"
+	remembers = "the neighbors remember"
 	helper = WaterCoach.new()
 
 
@@ -64,17 +64,17 @@ func outfit() -> void:
 
 func kinds() -> Dictionary:
 	return {
-		"hydrant_hit": ["Hydrant knocked over", ["A car took out the hydrant. There is water going higher than the houses.", "Police dispatch: car against a hydrant, water in the street, nobody hurt."], 60, 1350, 0, "A vehicle broke the hydrant at its breakaway flange"],
-		"curb_shut": ["No water in a house", ["Nothing comes out of any tap. The neighbours have water.", "We just moved in and there is no water at all."], 35, 170, 0, "The curb valve was closed"],
+		"hydrant_hit": ["Hydrant knocked over", ["A car took out the hydrant. There's water shooting higher than the houses.", "Police dispatch: car against a hydrant, water in the street, nobody hurt."], 60, 1350, 0, "A vehicle broke the hydrant at its breakaway flange"],
+		"curb_shut": ["No water in a house", ["Nothing comes out of any faucet. The neighbors have water.", "We just moved in and there's no water at all."], 35, 170, 0, "The curb valve was closed"],
 		"meter_stuck": ["No water in a house", ["The water stopped overnight. Nothing in the kitchen, nothing upstairs.", "It went to a trickle and then it stopped."], 45, 260, 0, "The meter had seized"],
-		"rusty": ["Brown water", ["It came out like tea. My whole wash is ruined.", "The water has been brown since the fire trucks were here."], 45, 240, 0, "Rust stirred up in the main"],
+		"rusty": ["Brown water", ["It came out like tea. My whole load of laundry is ruined.", "The water has been brown since the fire trucks were here."], 45, 240, 0, "Rust stirred up in the main"],
 		"flow_test": ["Hydrant flow test", ["The fire department wants to know what this hydrant gives before the new building opens."], 45, 280, 0, "Routine test"],
-		"valve_shut": ["No water on the block", ["Nobody on the street has any water. There were men here digging yesterday."], 45, 330, 1, "Both valves of the main had been left closed"],
-		"valve_part": ["Low pressure", ["The shower is a dribble when anybody else runs a tap.", "The restaurant cannot fill its kettles since the work on the main."], 55, 420, 1, "The main's valves had not been opened again after work"],
-		"hydrant_seat": ["Hydrant will not shut", ["The hydrant on our corner runs all the time. In winter it will be an ice rink."], 60, 520, 1, "The hydrant's main valve was worn"],
-		"break": ["Water main break", ["The street is coming up! There is water pouring out of the road.", "There is a river running down our street and it is not raining."], 120, 3400, 1, "The main had cracked round"],
-		"sewer": ["Sewer backing up", ["It is coming up through the floor drain. Please hurry.", "The manhole in front of us is bubbling."], 60, 880, 1, "Grease and rags blocked the sewer"],
-		"leak": ["Water going missing", ["The night flow in this district is up by ninety gallons a minute, and nobody has reported water.", "The meter reader hears hissing in this street, and it is dry as a bone."], 90, 2900, 2, "A joint in the main was leaking below the frost"],
+		"valve_shut": ["No water on the block", ["Nobody on the street has any water. There was a crew here digging yesterday."], 45, 330, 1, "Both valves of the main had been left closed"],
+		"valve_part": ["Low pressure", ["The shower's just a dribble when anybody else runs a faucet.", "The restaurant can't fill its pots since the work on the main."], 55, 420, 1, "The main's valves had not been reopened after work"],
+		"hydrant_seat": ["Hydrant won't shut", ["The hydrant on our corner runs all the time. Come winter it'll be an ice rink."], 60, 520, 1, "The hydrant's main valve was worn"],
+		"break": ["Water main break", ["The street is coming up! There's water pouring out of the road.", "There's a river running down our street and it isn't raining."], 120, 3400, 1, "The main had cracked all the way around"],
+		"sewer": ["Sewer backing up", ["It's coming up through the floor drain. Please hurry.", "The manhole in front of us is bubbling."], 60, 880, 1, "Grease and rags blocked the sewer"],
+		"leak": ["Missing water", ["The night flow in this district is up by ninety gallons a minute, and nobody has reported water.", "The meter reader hears hissing in this street, and it's dry as a bone."], 90, 2900, 2, "A joint in the main was leaking below the frost"],
 	}
 
 
@@ -89,7 +89,7 @@ func urgent() -> Array:
 
 
 func people() -> Array:
-	return [["811", "Marks what is buried, before you dig", _call_811], ["Water works", "%d psi at the foot of the tower" % roundi((float(net.tower.get("top", 120)) - 3.0 - float(net.tower.get("p", [0, 80, 0])[1])) * WaterNet.PSI) if not net.tower.is_empty() else "The pumps are running", Callable()]]
+	return [["811", "Marks what's buried, before you dig", _call_811], ["Water works", "%d psi at the foot of the tower" % roundi((float(net.tower.get("top", 120)) - 3.0 - float(net.tower.get("p", [0, 80, 0])[1])) * WaterNet.PSI) if not net.tower.is_empty() else "The pumps are running", Callable()]]
 
 
 func _call_811() -> void:
@@ -98,7 +98,7 @@ func _call_811() -> void:
 		return
 	if did("marked") == 0:
 		deed("marked")
-		GameState.toast.emit("811: gas and telephone are marked in paint. You may dig.", "good")
+		GameState.toast.emit("811: gas and telephone are marked in paint. You can dig.", "good")
 		_flags()
 	pages.again()
 
@@ -227,7 +227,7 @@ func _build() -> void:
 			down.mesh = game.main.world._prefabs.hydrant
 			_stand("fallen", down, i.at + Vector3(net.hydrants[h][3], 0.12, net.hydrants[h][4]) * -0.9)
 			down.rotation = Vector3(0.2, 0.7, PI / 2 - 0.1)
-			_use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return "Fit the breakaway kit and stand it up" if Kit.has("flange_kit") else "Needs a hydrant breakaway kit from the truck", 2.5)
+			_use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return "Install the breakaway kit and stand it up" if Kit.has("flange_kit") else "Needs a hydrant breakaway kit from the truck", 2.5)
 		"curb_shut", "meter_stuck": _service()
 		"sewer": _sewer()
 		"flow_test":
@@ -259,9 +259,9 @@ func _dig_label() -> String:
 	if s.has("filled"):
 		return "New patch"
 	if s.has("clamped"):
-		return "Mended main"
+		return "Repaired main"
 	if s.has("dug"):
-		return "%d inch %s main, cracked round" % [int(net.pipes[_pipe()].d), net.pipes[_pipe()].m] if active.kind == "break" else "%d inch %s main, leaking at a joint" % [int(net.pipes[_pipe()].d), net.pipes[_pipe()].m]
+		return "%d inch %s main, cracked all around" % [int(net.pipes[_pipe()].d), net.pipes[_pipe()].m] if active.kind == "break" else "%d inch %s main, leaking at a joint" % [int(net.pipes[_pipe()].d), net.pipes[_pipe()].m]
 	return "Pavement, lifted by the water" if active.kind == "break" else "Your mark"
 
 
@@ -293,14 +293,14 @@ func _dig() -> void:
 			blame(8, "You dug in the street with no cones out")
 		if active.kind == "leak" and Vector2(i.mark.x - i.at.x, i.mark.z - i.at.z).length() > 2.2:
 			deed("dry_hole")
-			GameState.toast.emit("Dry earth, and a sound pipe. The leak is not here.", "warn")
+			GameState.toast.emit("Dry dirt, and the pipe is fine. The leak isn't here.", "warn")
 			things.dig.queue_free()
 			things.erase("dig")
 			i.erase("mark")
 			return
 		s.dug = true
 		_pit(i.at)
-		game.hud.toast("You are down to the main.", "good")
+		game.hud.toast("You're down to the main.", "good")
 	elif not s.has("clean"):
 		if _flooded():
 			blame(5, "You worked on a main with water in the hole")
@@ -322,7 +322,7 @@ func _dig() -> void:
 	else:
 		if net.psi(p, y) < 20.0 and did("early_fill") == 0:
 			deed("early_fill")
-			GameState.toast.emit("Look at the clamp under pressure before you bury it.", "warn")
+			GameState.toast.emit("Check the clamp under pressure before you bury it.", "warn")
 			return
 		if Kit.draw("patch").is_empty():
 			return
@@ -437,7 +437,7 @@ func _meter_label() -> String:
 		return "Meter pit"
 	if Kit.tool == "meter":
 		return "Before the meter %d psi, after it %d psi" % [roundi(_in()), roundi(_in() if i.meter == "good" else 0.0)]
-	return "Water meter" + (", the dial does not move" if i.meter == "stuck" or _in() <= 0.0 else ", the dial turns")
+	return "Water meter" + (", the dial doesn't move" if i.meter == "stuck" or _in() <= 0.0 else ", the dial turns")
 
 
 func _meter_hint() -> String:
@@ -567,7 +567,7 @@ func _cover_label(k: int) -> String:
 		return name_ + (", water at the lid" if _full(k) else "")
 	if Kit.tool == "meter" and i.step.has("gas%d" % k):
 		return name_ + ". Oxygen 20.8%, gas 0%, hydrogen sulfide 2 ppm"
-	return name_ + (": full, and standing still" if _full(k) else (": running well" if i.step.has("clear") else ": almost dry"))
+	return name_ + (": full, and not moving" if _full(k) else (": running well" if i.step.has("clear") else ": almost dry"))
 
 
 func _cover_hint(k: int) -> String:
@@ -618,14 +618,14 @@ func _jet(k: int) -> void:
 		blame(10, "You leaned over a manhole without testing the air")
 	if _full(k):
 		deed("wrong_hole")
-		GameState.toast.emit("The nozzle sinks into the pool and will not climb. Work from the dry side.", "warn")
+		GameState.toast.emit("The nozzle sinks into the pool and won't climb. Work from the dry side.", "warn")
 		return
 	if k != int(i.block):
 		deed("wrong_hole")
-		GameState.toast.emit("The hose runs out before it meets anything. The blockage is nearer the full one.", "warn")
+		GameState.toast.emit("The hose runs out before it hits anything. The blockage is closer to the full one.", "warn")
 		return
 	i.step.clear = true
-	GameState.toast.emit("Grease and rags. The line lets go with a roar.", "good")
+	GameState.toast.emit("Grease and rags. The line clears with a roar.", "good")
 	var g := _gush("roar", i.covers[k] - Vector3(0, 1.0, 0))
 	g.power = 0.12
 	g.brown = 0.8
@@ -702,7 +702,7 @@ func _hyd_label(h: int) -> String:
 	var text := "Hydrant, %d inch main" % int(net.pipes[p].d)
 	if net.flow(h) > 50.0:
 		var b: float = net.dirt.get(p, 0.0)
-		text += ", running " + ("brown" if b > 0.55 else ("the colour of straw" if b > 0.15 else "clear"))
+		text += ", running " + ("brown" if b > 0.55 else ("the color of straw" if b > 0.15 else "clear"))
 	return text
 
 
@@ -803,7 +803,7 @@ func _work(delta: float) -> void:
 		"v":
 			net.turn(n, to)
 			if not active.is_empty() and way < 0.0 and active.has("info") and n not in active.info.get("shut", []) and to <= 0.0:
-				blame(5, "You shut off a block that did not need it")
+				blame(5, "You shut off a block that didn't need it")
 			if to <= 0.0 or to >= 1.0:
 				game.hud.toast("%s, %d turns." % ["Closed" if to <= 0.0 else "Open", turns], "info")
 		"h":
@@ -986,17 +986,17 @@ func checks() -> Array:
 	var s: Dictionary = i.get("step", {})
 	match active.kind:
 		"break", "leak":
-			var l := [["811 has marked what is buried", did("marked") > 0], ["The main is dug up", s.has("dug")], ["Clamped and disinfected", s.has("clamped")], ["Every valve is fully open again", s.has("clamped") and net.open.is_empty()], ["Flushed until it ran clear", s.has("clamped") and _clean()], ["Hydrants are shut", _all_shut()], ["The street is patched", s.has("filled")]]
+			var l := [["811 has marked the lines", did("marked") > 0], ["Main dug up", s.has("dug")], ["Clamped and disinfected", s.has("clamped")], ["Every valve fully open again", s.has("clamped") and net.open.is_empty()], ["Flushed until it ran clear", s.has("clamped") and _clean()], ["Hydrants shut", _all_shut()], ["Street patched", s.has("filled")]]
 			if active.kind == "leak":
-				l.push_front(["The leak is marked", i.has("mark") or s.has("dug")])
+				l.push_front(["Leak marked", i.has("mark") or s.has("dug")])
 			return l
-		"hydrant_hit": return [["The water is off", s.has("up") or net.hyd_shut.has(i.hyd[0])], ["The hydrant stands again", s.has("up")], ["Its valve is open", s.has("up") and _all_open()], ["Pressure checked", s.has("up") and not _last_gauge().is_empty() and _last_gauge()[0] == i.hyd[0] and _last_gauge()[1] > 20.0]]
-		"hydrant_seat": return [["A new main valve is in", s.has("seat")], ["The hydrant's own valve is open", s.has("seat") and _all_open()], ["It is dry when shut", s.has("seat") and net.hyd_open.is_empty()]]
-		"curb_shut", "meter_stuck": return [["Water after the meter", s.has("good") and i.meter == "good" and i.curb > 0.98], ["The lid is back on", s.has("shut") and not s.has("lid")]]
-		"valve_shut", "valve_part": return [["Every valve is fully open", _all_open()], ["Pressure checked after", _all_open() and not _last_gauge().is_empty() and _last_gauge()[1] > 20.0], ["Hydrants are shut", _all_shut()]]
-		"rusty": return [["It runs clear", _clean()], ["Hydrants are shut", _all_shut()]]
-		"flow_test": return [["Static pressure", _gauged(i.hyd[0], false)], ["Residual, with the next one running", _gauged(i.hyd[0], true)], ["The flow of the next one", active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and d[1][2] > 300.0)], ["Hydrants are shut", _all_shut()], ["Its top has the right colour", i.has("class")]]
-		"sewer": return [["The line runs", s.has("clear")], ["Every cover is back", s.has("clear") and not s.has("open0") and not s.has("open1") and not s.has("open2")]]
+		"hydrant_hit": return [["Water off", s.has("up") or net.hyd_shut.has(i.hyd[0])], ["Hydrant standing again", s.has("up")], ["Its valve open", s.has("up") and _all_open()], ["Pressure checked", s.has("up") and not _last_gauge().is_empty() and _last_gauge()[0] == i.hyd[0] and _last_gauge()[1] > 20.0]]
+		"hydrant_seat": return [["New main valve in", s.has("seat")], ["Hydrant's own valve open", s.has("seat") and _all_open()], ["Dry when shut", s.has("seat") and net.hyd_open.is_empty()]]
+		"curb_shut", "meter_stuck": return [["Water after the meter", s.has("good") and i.meter == "good" and i.curb > 0.98], ["Lid back on", s.has("shut") and not s.has("lid")]]
+		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and not _last_gauge().is_empty() and _last_gauge()[1] > 20.0], ["Hydrants shut", _all_shut()]]
+		"rusty": return [["Water running clear", _clean()], ["Hydrants shut", _all_shut()]]
+		"flow_test": return [["Static pressure", _gauged(i.hyd[0], false)], ["Residual, with the next one running", _gauged(i.hyd[0], true)], ["The flow of the next one", active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and d[1][2] > 300.0)], ["Hydrants shut", _all_shut()], ["Top painted the right color", i.has("class")]]
+		"sewer": return [["Line running", s.has("clear")], ["Every cover back on", s.has("clear") and not s.has("open0") and not s.has("open1") and not s.has("open2")]]
 	return []
 
 
@@ -1073,7 +1073,7 @@ func hints() -> Array:
 func _craft(notes: Array) -> int:
 	var mark := 40
 	var i: Dictionary = active.info
-	for q: Array in [["dry_hole", 12, "You dug where there was no leak"], ["wrong_hole", 8, "You sent the jet in at the wrong manhole"], ["needless", 10, "You changed a good meter"], ["early_fill", 3, "You meant to bury the clamp before it had been under pressure"]]:
+	for q: Array in [["dry_hole", 12, "You dug where there was no leak"], ["wrong_hole", 8, "You sent the jet in at the wrong manhole"], ["needless", 10, "You replaced a good meter"], ["early_fill", 3, "You tried to bury the clamp before testing it under pressure"]]:
 		if did(q[0]):
 			mark -= q[1] * mini(2, did(q[0]))
 			notes.append([-q[1], q[2]])
@@ -1082,5 +1082,5 @@ func _craft(notes: Array) -> int:
 		notes.append([-20, "At 20 psi it gives about %d gallons a minute: that is %s" % [roundi(rated() / 10.0) * 10, CLASSES[right_class()][0].to_lower()]])
 	if active.kind == "sewer" and not (i.step.has("seen%d" % (int(i.block) - 1))):
 		mark -= 5
-		notes.append([-5, "You did not look at the full manhole above the blockage"])
+		notes.append([-5, "You didn't check the full manhole above the blockage"])
 	return mark

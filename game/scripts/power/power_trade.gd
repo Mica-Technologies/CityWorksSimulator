@@ -34,7 +34,7 @@ func _init() -> void:
 	icon = "bolt"
 	company = "Millrace Power"
 	blurb = "Lines, transformers and street lights, overhead and under the street."
-	pitch = "You are a line technician at Millrace Power. Work out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too."
+	pitch = "You're a line technician at Millrace Power. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too."
 	home = "power"
 	levels = ["Groundhand", "Apprentice", "Line technician", "Lead technician", "Troubleshooter"]
 	steps = [0, 4, 10, 18, 30]
@@ -83,7 +83,7 @@ func outfit() -> void:
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), "tablet"], [Keys.title("torch"), "light"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], ["Right mouse", "look closely"]]
 
 
 # ---------------------------------------------------------------- places
@@ -162,7 +162,7 @@ func in_hand() -> String:
 func do(a: Dictionary) -> void:
 	for n: String in a.get("needs", []):
 		if not did_act(n):
-			GameState.toast.emit("Not yet. First: %s" % _low(act_of(n).get("do", "")), "warn")
+			GameState.toast.emit("Not yet. First, %s" % _low(act_of(n).get("do", "")), "warn")
 			return
 	for n: String in a.get("safe", []):
 		if not did_act(n):
@@ -175,7 +175,7 @@ func do(a: Dictionary) -> void:
 	var part: String = a.get("part", "")
 	if part != "":
 		if not Kit.has(part):
-			GameState.toast.emit("You need %s. It is in the truck's bins." % _a(Kit.low(part)), "warn")
+			GameState.toast.emit("You need %s. It's in the truck's bins." % _a(Kit.low(part)), "warn")
 			return
 		Kit.draw(part)
 	active.info.get_or_add("did", {})[a.id] = true

@@ -459,9 +459,9 @@ func close(said: String) -> Dictionary:
 		total = care + roundi(work_ * 25.0 / 40.0)
 		if said == active.kind:
 			total += 15
-			notes.append([15, "Named the true cause: %s" % cause(said).to_lower()])
+			notes.append([15, "Found the real cause: %s" % cause(said).to_lower()])
 		else:
-			notes.append([0, "The true cause was: %s" % cause(active.kind).to_lower()])
+			notes.append([0, "The real cause was: %s" % cause(active.kind).to_lower()])
 	var time := maxi(0, 20 - int(maxf(0.0, minutes / float(active.limit) - 1.0) * 25.0))
 	if time < 20:
 		notes.append([time - 20, "Took %d minutes; the target was %d" % [int(minutes), active.limit]])
@@ -534,7 +534,7 @@ func _day(m: float) -> void:
 			changed.emit()
 	if not night and _told < 1 and minute() >= Career.END:
 		_told = 1
-		GameState.toast.emit("End of the shift. Clock out when you are done.", "info")
+		GameState.toast.emit("End of the shift. Clock out when you're done.", "info")
 
 
 func pass_(m: float) -> void:
@@ -549,7 +549,7 @@ func shift_over() -> bool:
 
 
 func can_leave() -> String:
-	return "" if active.is_empty() else "Finish the call in hand first."
+	return "" if active.is_empty() else "Finish the call you're on first."
 
 
 func order(type: String, rush: bool) -> void:

@@ -12,18 +12,18 @@ const FIT := {"trash": ["rear", "side"], "recycling": ["rear", "side"], "bulky":
 ## What a round starts with in the truck, how many stops, and which truck a lesson is given with.
 const SHAPE := {"trash": [0.45, 9, "rearhog"], "recycling": [0.35, 9, "sidekick"], "bulky": [0.30, 6, "rearhog"], "dumpsters": [0.40, 5, "overlord"], "hot": [0.35, 6, "rearhog"], "haul": [0.88, 0, "rearhog"]}
 const KINDS := {
-	"trash": ["Trash round", ["Nine houses are left on this round. The first half is in the truck already.", "The early truck went home sick. Finish its street and bring the load in."], 24, 290, 0, "Trash round"],
-	"haul": ["Full truck to the transfer station", ["This one was left full overnight. Weigh it in, tip it, and bring it back empty.", "The body is full and tomorrow's crew needs it. Take it to West School Street."], 14, 170, 0, "Tip a full load"],
-	"jam": ["The packer has stopped", ["It groaned, the needle went up, and now the plate stays where it is.", "Night crew says the packer will not finish its cycle."], 14, 210, 0, "Something wedged behind the plate"],
-	"recycling": ["Recycling round", ["Blue carts only. The last load came back with bags in it, so look under the lids."], 24, 300, 1, "Recycling round"],
-	"bulky": ["Bulky pickup", ["Six addresses called in for bulky waste. No sticker, no pickup.", "Moving day. There are sofas along the kerb."], 26, 330, 1, "Bulky pickup"],
-	"latch": ["Tailgate will not lock", ["The light on the dash says the tailgate is not locked, and it is down as far as it goes."], 14, 220, 1, "A bag caught in the tailgate hook"],
-	"slow": ["The packer is slow", ["A cycle takes half a minute now, and it has no strength left."], 14, 220, 1, "A blocked oil filter"],
-	"dumpsters": ["Dumpster round", ["Five dumpsters are out at the kerb. Mind the wires, and set each one down where it stood."], 24, 360, 2, "Dumpster round"],
-	"hose": ["Oil under the truck", ["There is a black puddle under it and it was not there last night."], 16, 260, 2, "A burst hose"],
-	"stow": ["The truck thinks its arm is out", ["The buzzer never stops and it will not go faster than a walk. The arm is right in."], 12, 220, 2, "Dirt on the arm's switch"],
+	"trash": ["Trash route", ["There are nine houses left on this route. The first half is already in the truck.", "The early truck went home sick. Finish its street and bring the load in."], 24, 290, 0, "Trash route"],
+	"haul": ["Full truck to the transfer station", ["This one got left full overnight. Weigh it in, tip it, and bring it back empty.", "The body is full and tomorrow's crew needs it. Take it to West School Street."], 14, 170, 0, "Tip a full load"],
+	"jam": ["The packer has stopped", ["It groaned, the needle went up, and now the plate won't move.", "Night crew says the packer won't finish its cycle."], 14, 210, 0, "Something wedged behind the plate"],
+	"recycling": ["Recycling route", ["Blue carts only. The last load came back with bags in it, so look under the lids."], 24, 300, 1, "Recycling route"],
+	"bulky": ["Bulky pickup", ["Six addresses called in for bulky waste. No sticker, no pickup.", "Moving day. There are sofas all along the curb."], 26, 330, 1, "Bulky pickup"],
+	"latch": ["Tailgate won't lock", ["The light on the dash says the tailgate isn't locked, but it's down as far as it goes."], 14, 220, 1, "A bag caught in the tailgate hook"],
+	"slow": ["The packer is slow", ["A cycle takes half a minute now, and it has no power left."], 14, 220, 1, "A blocked oil filter"],
+	"dumpsters": ["Dumpster route", ["Five dumpsters are out at the curb. Watch the wires, and set each one down where you found it."], 24, 360, 2, "Dumpster route"],
+	"hose": ["Oil under the truck", ["There's a black puddle under it that wasn't there last night."], 16, 260, 2, "A burst hose"],
+	"stow": ["The truck thinks its arm is out", ["The buzzer won't stop and it won't go faster than a walk. The arm is all the way in."], 12, 220, 2, "Dirt on the arm's switch"],
 	"air": ["No air, no brakes", ["The brakes are locked on and the air needle keeps falling."], 14, 240, 2, "A leaking air fitting"],
-	"hot": ["Hot ashes on the round", ["A short round. Somebody on it has been emptying a wood stove."], 26, 380, 3, "Fire in the hopper"],
+	"hot": ["Hot ashes on the route", ["It's a short route. Somebody on it has been emptying a wood stove."], 26, 380, 3, "Fire in the hopper"],
 }
 const COST := {"near": [15, "Reached in while the plates were moving"], "under": [15, "Stood under the open tailgate"], "gate_drive": [8, "Drove with the tailgate up"], "wires": [10, "Raised the arms under wires"],
 	"propane": [15, "A gas cylinder went through the packer"], "battery": [10, "A car battery went through the packer"], "paint": [8, "Paint went through the packer and onto the street"], "over": [5, "Drove over weight"], "burnt": [10, "The body burned out"], "spill": [0, ""], "jam": [0, ""], "fire": [0, ""]}
@@ -51,8 +51,8 @@ func _init() -> void:
 	title = "Sanitation"
 	icon = "cart"
 	company = "City Sanitation"
-	blurb = "Garbage trucks, carts, sofas, and a packer that crushes the lot."
-	pitch = "You drive a garbage truck for the city. Pick one of four at the yard, work a round of streets, load what may go in and tag what may not, run the packer, and tip the load at the transfer station. It breaks down like any machine, and then you mend it."
+	blurb = "Garbage trucks, carts, sofas, and a packer that crushes it all."
+	pitch = "You drive a garbage truck for the city. Pick one of four at the yard, work your route, load what can go in and tag what can't, run the packer, and tip the load at the transfer station. It breaks down like any machine, and then you fix it."
 	home = "dpw"
 	levels = ["Helper", "Loader", "Driver", "Senior driver", "Route foreman"]
 	parts = PARTS
@@ -152,7 +152,7 @@ func drive_(kind: String, at: Array = []) -> void:
 	repair = TruckRepair.on(truck)
 	repair.mended.connect(func(what: String) -> void:
 		deed("mended", what)
-		GameState.toast.emit({"slow": "New filter in. Run it once.", "hose": "New hose on. Open the valve and fill the tank.", "oil": "The tank is full.", "absorbent": "It soaks up the oil.", "latch": "The hook is clear. Bar away, tailgate down.", "stow": "The switch is clean.", "air": "The hiss has stopped. The needle climbs."}.get(what, "Mended."), "good"))
+		GameState.toast.emit({"slow": "New filter in. Run it once.", "hose": "New hose on. Open the valve and fill the tank.", "oil": "The tank is full.", "absorbent": "It soaks up the oil.", "latch": "The hook is clear. Bar away, tailgate down.", "stow": "The switch is clean.", "air": "The hiss has stopped. The needle climbs."}.get(what, "Fixed."), "good"))
 	repair.careless.connect(func(n: int, text: String) -> void: blame(n, text))
 	truck.trouble.connect(_trouble)
 	truck.loaded.connect(_loaded)
@@ -238,13 +238,13 @@ func b_add(n: Node3D) -> void:
 func choose(kind: String) -> String:
 	var no := ""
 	if kind == driving:
-		no = "You have that one."
+		no = "You already have that one."
 	elif not may(kind):
-		no = "That one is given to a %s." % str(levels[FROM[kind]]).to_lower()
+		no = "You need to be a %s for that one." % str(levels[FROM[kind]]).to_lower()
 	elif base() == null or base().gap(truck.global_position) > 15.0 or base().gap(game.player.global_position) > 15.0:
-		no = "Trucks are changed at the yard. Bring this one back first."
+		no = "You swap trucks at the yard. Bring this one back first."
 	elif not active.is_empty() and active.kind in REPAIRS:
-		no = "Mend this one first."
+		no = "Fix this one first."
 	elif TrashHands.of(game.player).busy():
 		no = "Your hands are full."
 	if no != "":
@@ -373,7 +373,7 @@ func _set_the_scene() -> void:
 		return
 	route.stop_done.connect(func(s: Dictionary) -> void:
 		var left := route.stops.size() - route.count("done") - route.count("missed")
-		GameState.toast.emit("%s is done. %s" % [s.address, "%d to go." % left if left > 0 else "That was the last. On to the transfer station."], "good"))
+		GameState.toast.emit("%s is done. %s" % [s.address, "%d to go." % left if left > 0 else "That was the last one. On to the transfer station."], "good"))
 	if active.kind == "hot":
 		active.info.hot = 2
 	elif not practice:
@@ -478,7 +478,7 @@ func _dumped(kg: float, at: Vector3) -> void:
 		return
 	active.info.dump = at
 	if not clear_place(at):
-		blame(10, "Dumped a burning load too near a house, a tree or wires")
+		blame(10, "Dumped a burning load too close to a house, a tree or wires")
 
 
 ## Nothing within reach of the flames: no house, no tree, nothing overhead.
@@ -502,7 +502,7 @@ func call_911() -> void:
 	active.info.called = minutes
 	var at: Vector3 = active.info.get("dump", truck.global_position)
 	active.info.sent = game.fire.to_address(at)
-	GameState.toast.emit("Engine 4 is on its way. Take the truck well clear of the heap.", "good")
+	GameState.toast.emit("Engine 4 is on its way. Get the truck well clear of the pile.", "good")
 
 
 func _ticket(t: Dictionary) -> void:
@@ -539,7 +539,7 @@ func _work(delta: float) -> void:
 		active.info.erase("breaks")
 		active.info.broke = f
 		repair.break_(f, _rng.randi() % 50)
-		GameState.toast.emit({"slow": "The packer has gone slow and weak.", "hose": "Something let go under the truck. There is oil on the road.", "stow": "The dash says the arm is out. It is not."}[f], "warn")
+		GameState.toast.emit({"slow": "The packer has gone slow and weak.", "hose": "Something let go under the truck. There's oil on the road.", "stow": "The dash says the arm is out. It isn't."}[f], "warn")
 	if active.info.get("burning", false) and active.info.has("dump"):
 		_burn(delta)
 
@@ -565,7 +565,7 @@ func _burn(delta: float) -> void:
 		active.info.fire_out = true
 		active.info.burning = false
 		game.fire.leave()
-		GameState.toast.emit("It is out. A loader comes for what is left; the night crew takes the rest of the round.", "good")
+		GameState.toast.emit("It's out. A loader is coming for what's left, and the night crew will finish the route.", "good")
 
 
 func _look() -> void:
@@ -584,7 +584,7 @@ func skip() -> void:
 	if s.is_empty():
 		return
 	s.missed = true
-	GameState.toast.emit("%s is down as missed." % s.address, "warn")
+	GameState.toast.emit("%s is marked as missed." % s.address, "warn")
 
 
 # ---------------------------------------------------------------- the job page and the card
@@ -611,7 +611,7 @@ func checks() -> Array:
 	var k := truck.packer
 	var i: Dictionary = active.info
 	if active.kind in REPAIRS:
-		var out := [["The fault is put right", not k.faults.has(active.kind)]]
+		var out := [["Fault fixed", not k.faults.has(active.kind)]]
 		match active.kind:
 			"jam", "slow": out.append(["Run once: one whole cycle", k.cycles > int(i.cycles) and not k.faults.has(active.kind)])
 			"hose":
@@ -649,7 +649,7 @@ func hints() -> Array:
 		return [[Keys.title("mop"), "lid"], [Keys.title("work"), "hold: tag it"]]
 	if h.aimed() is TrashItem:
 		return [[Keys.title("work"), "hold: tag it"]]
-	return [[Keys.title("tablet"), "tablet"], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
 
 
 func marks() -> Array:
@@ -690,7 +690,7 @@ func _craft(notes: Array) -> int:
 				good += 1
 			elif e.want == "leave" and e.got == "take":
 				other += 1
-	for q: Array in [[missed, 5, "%d stop%s missed"], [wrong, 6, "%d thing%s went in that should have been tagged"], [late, 2, "%d cart%s tagged only after it was tipped"], [good, 4, "%d good cart%s or item tagged and left"], [other, 5, "%d cart%s of the other truck emptied"], [did("left"), 2, "%d thing%s left lying in the street"], [did("spill"), 1, "%d spill%s beside the truck"]]:
+	for q: Array in [[missed, 5, "%d stop%s missed"], [wrong, 6, "%d item%s went in that should have been tagged"], [late, 2, "%d cart%s tagged only after it was tipped"], [good, 4, "%d good cart%s or item tagged and left"], [other, 5, "%d cart%s emptied for the wrong truck"], [did("left"), 2, "%d item%s left lying in the street"], [did("spill"), 1, "%d spill%s beside the truck"]]:
 		if q[0] > 0:
 			var off := mini(20, int(q[0]) * int(q[1]))
 			n -= off
@@ -701,9 +701,9 @@ func _craft(notes: Array) -> int:
 		notes.append([-4, "Lifted too much alone. Drag it, or use the tipper"])
 	h.strain = 0
 	if active.info.has("ticket"):
-		notes.append([0, "%.1f tons weighed in, %d carts and things loaded" % [active.info.ticket.ton, did("cart") + did("load")]])
+		notes.append([0, "%.1f tons weighed in, %d carts and items loaded" % [active.info.ticket.ton, did("cart") + did("load")]])
 	if active.info.has("broke") and did("mended") > 0:
-		notes.append([0, "Mended the truck on the road"])
+		notes.append([0, "Fixed the truck on the road"])
 	return maxi(0, n)
 
 
@@ -753,42 +753,42 @@ func morning() -> void:
 
 
 const GUIDE := [
-	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone."""],
-	["The round", """1. Take a job, and a truck that can do it. The trucks stand behind the shop.
+	["Stuck?", """Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone."""],
+	["The route", """1. Take a job, and a truck that can do it. The trucks are parked behind the shop.
 2. Drive to the first stop. {map} shows them all. Stop with the hopper just past the cart.
-3. Load what may go in. Put the cart back on the verge, on its wheels, out of the drive.
-4. Pack before the hopper heaps up.
+3. Load what can go in. Put the cart back by the curb, on its wheels, clear of the driveway.
+4. Pack before the hopper overflows.
 5. After the last stop: transfer station. Weigh in, tip inside, close up, weigh out.
 6. File the report."""],
 	["Carts and hands", """- {use} takes a cart by its handle. {use} again lets go.
 - {mop} opens the lid. Look before you tip.
-- Point at the tipper with the cart in your hands and press {use}: it hooks on, goes up, and comes back down by itself. Take the cart back to the verge.
+- Point at the tipper with the cart in your hands and press {use}: it hooks on, goes up, and comes back down on its own. Take the cart back to the curb.
 - Bags and boxes: {use} picks up, {use} again throws. {next_key} puts down. Over 26 kg you drag it.
-- Hold {work} on a cart or a thing to tie a tag on it."""],
-	["What may not go in", """- Propane tanks burst when they are crushed. Car batteries burn. Wet paint runs out over the street. Screens go to the city's electronics day.
+- Hold {work} on a cart or an item to tie a tag on it."""],
+	["What can't go in", """- Propane tanks burst when they're crushed. Car batteries burn. Wet paint runs out all over the street. Screens go to the city's electronics day.
 - Bags in a recycling cart spoil the load.
 - Furniture, mattresses, fridges and washers need the orange sticker.
 Tag it, leave it, go on. A blue cart on a trash day belongs to the next truck."""],
-	["The packer", """- Pump on (T in the cab, the blue button at the back), then PACK. The lower plate swings out, the upper one comes down, the lower one sweeps in, and both lift the lot into the body.
+	["The packer", """- Pump on (T in the cab, the blue button at the back), then PACK. The lower plate swings out, the upper one comes down, the lower one sweeps in, and together they lift it all into the body.
 - Never reach in while the plates move. The red button stops everything.
 - Sofas, fridges and tires spring back. Give them a second cycle.
-- The needle at the top and nothing moving: something is wedged. REVERSE, then STOP, then clear it with your hands from the sill."""],
-	["Arm and forks", """- The arm works on the kerb side. Stop with the cart level with it, a good metre off. Out, close the belts, in a little, up. Down again, open, in. The truck will not drive with the arm out.
-- Front loader: forks level at the pockets, creep in straight, arms up. Look for wires first. Shake nothing: at the top tip the forks back, and it empties."""],
+- If the needle is at the top and nothing moves, something is wedged. REVERSE, then STOP, then clear it with your hands from the sill."""],
+	["Arm and forks", """- The arm works on the curb side. Stop with the cart level with it, a good meter away. Out, close the belts, in a little, up. Down again, open, in. The truck won't drive with the arm out.
+- Front loader: forks level at the pockets, creep in straight, arms up. Look for wires first. Don't shake it: at the top, tip the forks back and it empties."""],
 	["Transfer station", """- Stop on the scale, all wheels on it, until it beeps and the light is green.
-- Drive round and back in at a free door. The spotter waves you in.
+- Drive around and back in at a free door. The spotter waves you in.
 - Tailgate key, tailgate up, blade out until the body is empty. Pull forward a little as it falls.
-- Blade in, tailgate down, wait for the lock. Then over the scale again, facing out."""],
+- Blade in, tailgate down, wait for the lock. Then go over the scale again, facing out."""],
 	["Smoke from the hopper", """Hot ashes and batteries start fires, and the packer fans them.
 1. Stop packing.
 2. Drive to an open place: no houses, no trees, no wires.
 3. Tailgate up, push the load out.
 4. Call 911 from the tablet, and pull the truck well away.
-A burning heap on the road is a bad day. A burning truck is a worse one."""],
-	["When it breaks", """- Pump off and key out before you put a hand on it.
+A burning pile on the road is a bad day. A burning truck is a worse one."""],
+	["When it breaks", """- Pump off and key out before you lay a hand on it.
 - Tailgate up: safety bar under it, always.
 - Burst hose: pump off, valve at the tank shut, absorbent on the oil, new hose, valve open, fill up, try it.
 - Slow and weak: look at the needle on the oil filter.
-- Air falls: spray the fittings with soap. The one that bubbles leaks.
+- Air falls: spray the fittings with soap. The one that bubbles is leaking.
 - ARM OUT with the arm in: wipe its switch."""],
 ]

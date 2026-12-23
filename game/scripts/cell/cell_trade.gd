@@ -5,23 +5,23 @@ extends Crew
 
 ## kind: [title, what the desk says, minutes, pay, level, the cause as the report puts it]
 const KINDS := {
-	"small_breaker": ["Small cell dead", ["One of the street light cells has dropped off. The shops around it are calling in.", "A small cell stopped answering at lunch time."], 35, 140, 0, "Tripped breaker in the box"],
-	"small_modem": ["Small cell starts over and over", ["This small cell comes up, drops, comes up again. Forty times since midnight."], 35, 190, 0, "Failed modem"],
-	"breaker": ["Sector down", ["One sector does not answer. People on that side have one bar, or none.", "RADIO DOES NOT ANSWER, one sector. The other two are fine."], 60, 300, 0, "Tripped sector breaker"],
+	"small_breaker": ["Small cell dead", ["One of the street light cells dropped off. The shops around it are calling in.", "A small cell stopped answering at lunch time."], 35, 140, 0, "Tripped breaker in the box"],
+	"small_modem": ["Small cell keeps restarting", ["This small cell comes up, drops, and comes up again. Forty times since midnight."], 35, 190, 0, "Failed modem"],
+	"breaker": ["Sector down", ["One sector isn't answering. People on that side have one bar, or none.", "RADIO DOES NOT ANSWER, one sector. The other two are fine."], 60, 300, 0, "Tripped sector breaker"],
 	"filter": ["Hot cabinet", ["CABINET OVER TEMPERATURE. It has been creeping up for weeks."], 60, 280, 0, "Clogged air filter"],
 	"fan": ["Hot cabinet", ["CABINET OVER TEMPERATURE, and it came on all at once."], 60, 320, 0, "Failed fan tray"],
 	"gen_fuel": ["Generator failed its test", ["GENERATOR FAILED TO START. It was test day.", "The generator cranked for its test and never caught."], 60, 340, 0, "Fuel valve left shut"],
-	"gen_battery": ["Generator failed its test", ["GENERATOR FAILED TO START. It did not even turn over."], 60, 360, 1, "Flat starting battery"],
-	"audit": ["Planned site visit", ["This site is due for its yearly visit. Take the readings and look round with your eyes open."], 75, 420, 1, "Planned visit"],
-	"rectifier": ["Site runs on its batteries", ["BATTERY VOLTAGE LOW and falling, and the street power is on.", "RECTIFIER FAIL. It has an hour or two before it goes dark."], 60, 460, 1, "Failed rectifiers"],
+	"gen_battery": ["Generator failed its test", ["GENERATOR FAILED TO START. It didn't even turn over."], 60, 360, 1, "Dead starting battery"],
+	"audit": ["Planned site visit", ["This site is due for its yearly visit. Take the readings and keep your eyes open while you're there."], 75, 420, 1, "Planned visit"],
+	"rectifier": ["Site running on batteries", ["BATTERY VOLTAGE LOW and falling, and the street power is on.", "RECTIFIER FAIL. It has an hour or two before it goes dark."], 60, 460, 1, "Failed rectifiers"],
 	"battery": ["Battery string fault", ["BATTERY STRING FAULT. If the street power goes tonight, so does the site."], 60, 480, 1, "Dead battery block"],
-	"gps": ["Site has lost its timing", ["NO SATELLITES at this site. It drifts, and soon its neighbors will not take calls from it."], 60, 380, 1, "Failed clock antenna"],
-	"fibre_dirty": ["Whole site down", ["LIGHT TOO LOW on the fiber, and the whole site went with it. Somebody was in the cabinet yesterday."], 60, 440, 1, "Dirty fiber connector"],
-	"fibre_cut": ["Whole site down", ["NO LIGHT. The whole site is gone, and the phones are ringing here.", "The site went dark all at once. Somebody was digging by the fence."], 60, 620, 2, "Cut fiber"],
-	"vswr": ["Sector weak when it is wet", ["HIGH VSWR on one sector. It is worst after rain."], 80, 780, 2, "Water in a jumper"],
-	"pim": ["Sector deaf when it is busy", ["UPLINK NOISE on one sector whenever it is busy. Calls drop, and the bars look fine."], 80, 820, 2, "Corroded, loose connector"],
-	"radio": ["Sector down", ["One sector does not answer, and starting it again from here does nothing."], 80, 980, 3, "Failed radio head"],
-	"tilt": ["Wrong places have the bars", ["COVERAGE OFF PLAN since the storm. One neighborhood has nothing and the woods have five bars."], 80, 860, 3, "Antenna moved by the storm"],
+	"gps": ["Site lost its timing", ["NO SATELLITES at this site. It's drifting, and soon its neighbors won't take calls from it."], 60, 380, 1, "Failed clock antenna"],
+	"fibre_dirty": ["Whole site down", ["LIGHT TOO LOW on the fiber, and it took the whole site with it. Somebody was in the cabinet yesterday."], 60, 440, 1, "Dirty fiber connector"],
+	"fibre_cut": ["Whole site down", ["NO LIGHT. The whole site is down, and our phones are ringing.", "The site went dark all at once. Somebody was digging by the fence."], 60, 620, 2, "Cut fiber"],
+	"vswr": ["Sector weak when it's wet", ["HIGH VSWR on one sector. It's worst after rain."], 80, 780, 2, "Water in a jumper"],
+	"pim": ["Sector deaf when it's busy", ["UPLINK NOISE on one sector whenever it's busy. Calls drop, but the bars look fine."], 80, 820, 2, "Corroded, loose connector"],
+	"radio": ["Sector down", ["One sector isn't answering, and restarting it from here does nothing."], 80, 980, 3, "Failed radio head"],
+	"tilt": ["Coverage in the wrong places", ["COVERAGE OFF PLAN since the storm. One neighborhood has nothing and the woods have five bars."], 80, 860, 3, "Antenna moved by the storm"],
 }
 const GROUPS := [["small_breaker", "small_modem"], ["breaker", "radio", "vswr", "pim", "tilt"], ["filter", "fan"], ["gen_fuel", "gen_battery"], ["rectifier", "battery"], ["fibre_dirty", "fibre_cut", "gps"], ["audit"]]
 ## What has to be measured after the repair: [words on the card, the probe, the part it is on]. %s is the sector.
@@ -54,7 +54,7 @@ func _init() -> void:
 	icon = "cell"
 	company = CellWorld.CARRIER
 	blurb = "Towers, small cells, fiber and batteries: the bars on every phone in the city."
-	pitch = "You keep the phone network of %s on the air. Eight big sites and two dozen small cells on street lights, each with radios, fiber, batteries and a story. When one goes down, the bars go with it, on your own phone too. Tell the network desk, read the site on the laptop, lock the sector, wear your harness and your RF monitor, climb, mend it, and prove it with a reading." % CellWorld.CARRIER
+	pitch = "You keep the phone network of %s on the air. Eight big sites and two dozen small cells on street lights, each with radios, fiber, batteries and a story. When one goes down, the bars go with it, on your own phone too. Tell the network desk, read the site on the laptop, lock the sector, wear your harness and your RF monitor, climb, fix it, and prove it with a reading." % CellWorld.CARRIER
 	home = "cell"
 	levels = ["Trainee", "Field technician I", "Field technician II", "Tower technician", "Lead technician"]
 	parts = CellKit.PARTS
@@ -121,11 +121,11 @@ func marks() -> Array:
 
 
 func card_line(j: Dictionary) -> String:
-	return "Network desk: %s" % ("knows you are done" if j.info.get("back", false) else "knows you are working there" if j.info.get("told", false) else "has not been told")
+	return "Network desk: %s" % ("knows you're done" if j.info.get("back", false) else "knows you're working there" if j.info.get("told", false) else "hasn't been told")
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), "tablet and phone"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 
 
 # ---------------------------------------------------------------- where the work is
@@ -267,7 +267,7 @@ func looked(a: CellArt) -> void:
 func lock(a: CellArt, k: String) -> void:
 	var s: Dictionary = a.site.rec.sectors[k]
 	if not s.locked and not _knows(a.site.id):
-		blame(12, "Took a sector off the air and told nobody")
+		blame(12, "Took a sector off the air without telling anyone")
 	s.locked = not s.locked
 	deed("did", ["sector_" + k, "lock" if s.locked else "unlock"])
 	a.refresh()
@@ -294,28 +294,28 @@ func _allow(part: String, action: String, where: String) -> String:
 			if here:
 				var what := "monitor" if active.info.get("harness", false) else "harness"
 				active.info[what] = true
-				GameState.toast.emit("Harness on, buckles checked. Two lanyards." if what == "harness" else "RF monitor on your chest, and it is quiet.", "info")
+				GameState.toast.emit("Harness on, buckles checked. Two lanyards." if what == "harness" else "RF monitor on your chest, and it's quiet.", "info")
 			return ""
 		"climb":
 			if not here:
 				return "There is no work for you up there."
 			if not active.info.get("harness", false):
-				return "Nobody climbs without a harness. Put it on first."
+				return "Nobody climbs without a harness. Put yours on first."
 		"turn":
 			if part.begins_with("breaker") and world.sites[where].cell.sending(k) and not _knows(where):
-				blame(12, "Took a sector off the air and told nobody")
+				blame(12, "Took a sector off the air without telling anyone")
 		"replace":
 			if part.begins_with("radio") and not world.sites[where].site.rec.sectors[k].locked:
-				return "It would start to send in your hands. Lock the sector first."
+				return "It would start sending in your hands. Lock the sector first."
 			if part.begins_with("jumper") and world.sites[where].cell.sending(k):
-				return "There is power in it. Lock the sector first."
+				return "It has power on it. Lock the sector first."
 			if part == "sc_modem" and not world.cells[where].rec.breaker:
-				return "Push the breaker in first, or you will not know whether it works."
+				return "Push the breaker in first, or you won't know if it works."
 		"clean":
 			if part == "panel" and float(world.sites[where].site.rec.link.dirt) <= 0.5:
 				return ""
 			if part.begins_with("conn") and world.sites[where].site.rec.sectors[k].tight:
-				return "The nut holds it together. Back that off first."
+				return "The nut is holding it together. Back that off first."
 		"splice":
 			if float(world.sites[where].site.rec.link.break_m) <= 0.0:
 				return ""
@@ -359,7 +359,7 @@ func _sign() -> void:
 func _ladder(a: SiteArt) -> void:
 	game.windows.show_("ladder")
 	var v := game.windows._panel("Which sector?", 560, 0)
-	v.add_child(game.windows._words("Two lanyards, and one of them always clipped on.", 18, UI.MUTED))
+	v.add_child(game.windows._words("Two lanyards, and always keep one clipped on.", 18, UI.MUTED))
 	for k: String in CellSite.SECTORS:
 		var stop := "sector_" + k
 		var b := game.windows._button("Sector %s, %d ft up" % [k.to_upper(), roundi(float(a.stops[stop].y) * 3.281)], func() -> void:
@@ -379,7 +379,7 @@ func climb_to(a: CellArt, stop: String) -> bool:
 			blame(16, "Stood in front of a live antenna")
 	elif a.cell.sending(k):
 		game.pass_time(4.0)
-		GameState.toast.emit("Halfway up your RF monitor screams: sector %s is sending. You climb down again. Lock it first." % k.to_upper(), "danger")
+		GameState.toast.emit("Halfway up, your RF monitor screams: sector %s is sending. You climb back down. Lock it first." % k.to_upper(), "danger")
 		return false
 	game.pass_time(3.0 + float(a.stops[stop].y) / 12.0)
 	var eye: Vector3 = a.eyes[k]
@@ -478,13 +478,13 @@ func checks() -> Array:
 		list.append(["Generator run, 240 V measured", str(seen.get("generator", "")) == "240 V"])
 		list.append(["Every warning sign in its place", art().site.rec.yard.sign])
 	else:
-		list.append(["The fault is put right", ok])
+		list.append(["Fault fixed", ok])
 		list.append([PROOF[active.kind][0], ok and proved()])
 	if art():
 		list.append(["All three sectors sending, no alarms", ok and clean()])
 		list.append(["Site log written", active.info.get("signed", false), true])
 	list.append([("Cabinets shut" if art()._bare() else "Cabinets and gate shut") if art() else "Box shut", ok and shut()])
-	list.append(["Network desk told you are done", ok and active.info.get("back", false)])
+	list.append(["Network desk told you're done", ok and active.info.get("back", false)])
 	return list
 
 
@@ -496,39 +496,39 @@ func _craft(notes: Array) -> int:
 	var waste := did("waste")
 	if waste > 0:
 		n -= mini(18, waste * 6)
-		notes.append([-roundi(mini(18, waste * 6) * 0.625), "%d good part%s changed without need" % [waste, "" if waste == 1 else "s"]])
+		notes.append([-roundi(mini(18, waste * 6) * 0.625), "%d good part%s replaced for no reason" % [waste, "" if waste == 1 else "s"]])
 	if art() and not active.info.get("signed", false):
 		n -= 12
-		notes.append([-8, "Nothing written down for the next one"])
+		notes.append([-8, "Left no notes for the next technician"])
 	return n
 
 
 # ---------------------------------------------------------------- the field guide
 
 const GUIDE := [
-	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone."""],
-	["The network", """Each big site has three sectors, A, B and C, and each looks a different way. A sector is an antenna, a radio head behind it and a jumper between them. Everything in the cabinets below keeps those alive.
+	["Stuck?", """Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone."""],
+	["The network", """Each big site has three sectors, A, B and C, and each points a different way. A sector is an antenna, a radio head behind it and a jumper between them. Everything in the cabinets below keeps those alive.
 Small cells on street lights fill in the busy streets. They reach about a block or two.
-Watch the bars on your own phone near a site that is down: they are what the customers have."""],
+Watch the bars on your own phone near a site that's down: that's what the customers are getting."""],
 	["At a site", """1. Tell the network desk before you touch anything. Phone is on the tablet.
 2. {keys} is the laptop. Plug it into the baseband, in the radio cabinet, and read the alarms.
 3. {meter} is for the meters. Measure before you change anything.
-4. Mend it, and measure again at the same place.
+4. Fix it, and measure again at the same spot.
 5. Unlock what you locked. Write the log. Shut the cabinets and the gate. Tell the desk."""],
-	["In front of antennas", """An antenna at arm's length can burn you, and you feel nothing at first. So:
+	["In front of antennas", """An antenna at arm's length can burn you, and you won't feel it at first. So:
 - Lock the sector on the laptop. A locked sector sends nothing.
 - At the foot of the ladder hold {work}: once for the harness, once for the RF monitor.
 - Two lanyards, one always clipped on, up, down and while you work.
-- If the monitor sounds, go down and find out why.
+- If the monitor goes off, climb down and find out why.
 {down} brings you down."""],
 	["What the numbers mean", """- VSWR: 1.2 is a good jumper. Over 1.5 something is wrong. 3.0 is water.
 - PIM: rust or a loose joint mixes strong signals into noise. Under -97 dBm is good.
-- Connectors are tightened with a torque wrench to 8 newton metres. Not by feel.
+- Tighten connectors to 8 newton meters with a torque wrench, not by feel.
 - Light in the fiber: -8 dBm is good. Under -18 the site drops off.
-- 54.0 V with the rectifiers working. Under 50 the batteries carry the site.
+- 54.0 V with the rectifiers working. Under 50 means the site is running on batteries.
 - A battery block: 13.5 V. One at 10 V means a new string.
 - The clock antenna draws 40 mA. Nothing means water in it."""],
-	["Fiber", """Never plug in a connector you have not looked at. One speck on glass thinner than a hair takes most of the light. The meter has a scope: it tells you whether the glass is clean, dirty or cut.
+	["Fiber", """Never plug in a connector you haven't inspected. One speck on glass thinner than a hair blocks most of the light. The meter has a scope: it tells you if the glass is clean, dirty or cut.
 Never look into a fiber."""],
-	["After a storm", """An antenna that was turned by the wind still sends, just to the wrong place. Loosen the bolts, swing it a little at a time, watch the heading and the tilt, stop at the plan, tighten."""],
+	["After a storm", """An antenna turned by the wind still sends, just to the wrong place. Loosen the bolts, swing it a little at a time, watch the heading and the tilt, stop at the plan, tighten."""],
 ]

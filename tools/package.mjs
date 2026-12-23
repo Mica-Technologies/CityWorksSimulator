@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 const [target, version] = process.argv.slice(2);
 if (!/^(windows|linux|macos)-(x64|arm64)$/.test(target || '') || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version || '')) { console.error('node tools/package.mjs <target> <version>'); process.exit(1); }
-const NAME = 'InfrastructureTechnicianSimulator', TITLE = 'Infrastructure Technician Simulator', ID = 'infrastructure-technician-simulator';
-const ABOUT = 'Keep a city\'s traffic signals and fire alarms running', HOME = 'https://github.com/Mica-Technologies/InfrastructureTechnicianSimulator';
+const NAME = 'CityWorksSimulator', TITLE = 'City Works Simulator', ID = 'city-works-simulator';
+const ABOUT = 'Pick a trade and keep a whole city working', HOME = 'https://github.com/Mica-Technologies/InfrastructureTechnicianSimulator';
 const root = path.resolve(import.meta.dirname, '..'), from = path.join(root, 'export', target), out = path.join(root, 'export', 'packages'), here = path.join(root, 'tools', 'package');
 const [system, arch] = target.split('-'), base = `${NAME}-${version}-${target}`, numeric = version.replace(/-.*/, '');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'package-'));
@@ -42,7 +42,7 @@ if (system === 'macos') {
 	// Not relocatable: an upgrade goes to Applications, never to some other copy of the app that macOS remembers.
 	sh('pkgbuild', ['--analyze', '--root', tree, plist]);
 	sh('plutil', ['-replace', '0.BundleIsRelocatable', '-bool', 'NO', plist]);
-	sh('pkgbuild', ['--root', tree, '--component-plist', plist, '--install-location', '/Applications', '--identifier', 'com.micatechnologies.infrastructuretechnician', '--version', numeric, path.join(out, base + '.pkg')]);
+	sh('pkgbuild', ['--root', tree, '--component-plist', plist, '--install-location', '/Applications', '--identifier', 'com.micatechnologies.cityworks', '--version', numeric, path.join(out, base + '.pkg')]);
 }
 
 if (system === 'linux') {
@@ -60,7 +60,7 @@ if (system === 'linux') {
 
 	const deb = path.join(work, 'deb');
 	fs.cpSync(tree, deb, { recursive: true, verbatimSymlinks: true });
-	write(path.join(deb, 'DEBIAN/control'), `Package: ${ID}\nVersion: ${v}\nArchitecture: ${arch === 'x64' ? 'amd64' : 'arm64'}\nMaintainer: Mica Technologies <${HOME}>\nInstalled-Size: ${size}\nSection: games\nPriority: optional\nHomepage: ${HOME}\nRecommends: libvulkan1, libx11-6, libxcursor1, libxinerama1, libxrandr2, libxi6, libxkbcommon0, libfontconfig1, libpulse0\nDescription: ${ABOUT}\n A realistic open-world technician game set in a New England metro.\n`);
+	write(path.join(deb, 'DEBIAN/control'), `Package: ${ID}\nVersion: ${v}\nArchitecture: ${arch === 'x64' ? 'amd64' : 'arm64'}\nMaintainer: Mica Technologies <${HOME}>\nInstalled-Size: ${size}\nSection: games\nPriority: optional\nHomepage: ${HOME}\nRecommends: libvulkan1, libx11-6, libxcursor1, libxinerama1, libxrandr2, libxi6, libxkbcommon0, libfontconfig1, libpulse0\nDescription: ${ABOUT}\n A realistic open-world game about the trades that keep a New England metro running.\n`);
 	sh('dpkg-deb', ['--root-owner-group', '-Zxz', '--build', deb, path.join(out, base + '.deb')]);
 
 	const spec = path.join(work, 'game.spec'), machine = arch === 'x64' ? 'x86_64' : 'aarch64';
@@ -76,7 +76,7 @@ License: GPL-3.0-only
 URL: ${HOME}
 AutoReqProv: no
 %description
-A realistic open-world technician game set in a New England metro.
+A realistic open-world game about the trades that keep a New England metro running.
 %install
 cp -a ${tree}/. %{buildroot}/
 %files

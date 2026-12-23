@@ -53,7 +53,7 @@ func test(p: Premises.Place, for_minutes: float) -> void:
 
 func restore(p: Premises.Place) -> void:
 	_until.erase(p.id)
-	_note("%s back in service. Any signal now goes to the fire department." % p.d.name)
+	_note("%s back in service. Any alarm now goes to the fire department." % p.d.name)
 
 
 ## The alarm that sounds now has been dealt with: nobody is called for it.
@@ -97,8 +97,8 @@ func _process(delta: float) -> void:
 	for id: String in _until.keys():
 		if _until[id] <= minutes:
 			_until.erase(id)
-			_note("The test time is over. The account is back in service.")
-			GameState.toast.emit("Monitoring station: the test time is over. Any signal now goes to the fire department.", "warn")
+			_note("Your test time is up. The account is back in service.")
+			GameState.toast.emit("Monitoring station: your test time is up. Any alarm now goes to the fire department.", "warn")
 	for p in game.main.premises.places:
 		if p.ready and wiring.has(p.id):
 			wiring[p.id].step(dt)
@@ -128,7 +128,7 @@ func _watch(p: Premises.Place, dt: float) -> void:
 				c.st = "known" if yes else "calling"
 				c.t = 0.0
 				_note("Fire alarm from %s.%s" % [p.d.name, " On test: logged, nobody called." if yes else ""])
-				GameState.toast.emit("Monitoring station: alarm received from %s. %s" % [p.d.name, "You are on test, so nobody is called." if yes else "Calling the fire department."], "good" if yes else "danger")
+				GameState.toast.emit("Monitoring station: alarm received from %s. %s" % [p.d.name, "You're on test, so nobody gets called." if yes else "Calling the fire department."], "good" if yes else "danger")
 				received.emit(p, yes)
 		"known":
 			if not alarm:
@@ -157,7 +157,7 @@ func _watch(p: Premises.Place, dt: float) -> void:
 				arrived.emit(p, hot)
 				if not hot:
 					_note("The engine is at %s." % p.d.name)
-					GameState.toast.emit("The engine is at the door. There is no fire. The captain wants a word with whoever set it off.", "danger")
+					GameState.toast.emit("The engine is at the door. There's no fire. The captain wants a word with whoever set it off.", "danger")
 		"there":
 			var party: Variant = c.get("party")
 			if not p.fire.fd_on_site and (not is_instance_valid(party) or party.done or c.t > 240.0):

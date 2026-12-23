@@ -78,10 +78,10 @@ func _ready() -> void:
 	add_child(keys)
 	keys.add_child(_key("ACK", func() -> void:
 		sys.acknowledge()
-		_tell("Buzzer off. The lamp stays on until the cause is gone.")))
+		_tell("Buzzer off. The lamp stays on until the problem is fixed.")))
 	keys.add_child(_key("SILENCE", func() -> void:
 		var no := sys.silence()
-		_tell(no if no != "" else ("Horns off. The strobes go on until the reset." if sys.in_alarm else "Nothing is sounding."))))
+		_tell(no if no != "" else ("Horns off. The strobes keep flashing until the reset." if sys.in_alarm else "Nothing is sounding."))))
 	if game.alarm.mine():
 		keys.add_child(_key("RESET", func() -> void:
 			var no := sys.reset()
@@ -89,7 +89,7 @@ func _ready() -> void:
 			_tell(no if no != "" else ("Reset. " + ("Everything is normal." if not sys.has_off_normal() else "Something is still wrong: see the screen.")))))
 		keys.add_child(_key("DRILL", func() -> void:
 			sys.start_drill()
-			_tell("Every horn and strobe is on. A drill is not reported to the station.")))
+			_tell("Every horn and strobe is on. The station doesn't get drills.")))
 		var log := _key("Sign the log book", func() -> void:
 			if not game.alarm.active.is_empty():
 				game.alarm.active.info.signed = true
@@ -100,7 +100,7 @@ func _ready() -> void:
 	_say.add_theme_color_override("font_color", UI.ACCENT)
 	_say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_say.custom_minimum_size.y = 26
-	_say.text = "The door is open." if game.alarm.mine() else "The rest is locked. It takes a life safety technician's key."
+	_say.text = "The door is open." if game.alarm.mine() else "The rest is locked. You need a life safety technician's key."
 	add_child(_say)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
@@ -211,7 +211,7 @@ func _draw_page() -> void:
 				if n == 0 and not sys.zone_option(z, "disabled"):
 					continue
 				var off := sys.zone_option(z, "disabled")
-				_act(_row(z.capitalize(), "Disabled: an alarm here rings nothing" if off else "On, %d device%s" % [n, "" if n == 1 else "s"], UI.AMBER if off else UI.MUTED), "ENABLE" if off else "DISABLE", func() -> void:
+				_act(_row(z.capitalize(), "Disabled: an alarm here won't sound" if off else "On, %d device%s" % [n, "" if n == 1 else "s"], UI.AMBER if off else UI.MUTED), "ENABLE" if off else "DISABLE", func() -> void:
 					sys.set_zone_option(z, "disabled", not off)
 					game.alarm.deed("zone", z)
 					_tell("%s is %s." % [z.capitalize(), "on again" if off else "disabled. Put it back before you go"]), "zone_" + z)
@@ -224,7 +224,7 @@ func _draw_page() -> void:
 					else:
 						w.lift(c)
 					game.alarm.deed("lift", c)
-					_tell("%s is %s" % [c, "back on its terminals." if off else ("off its terminals." + (" The ground fault is still there." if sys.troubles.has("ground") else (" The ground fault has cleared." if w.ground else "")))]), "circuit_" + c)
+					_tell("%s is %s" % [c, "reconnected." if off else ("disconnected." + (" The ground fault is still there." if sys.troubles.has("ground") else (" The ground fault has cleared." if w.ground else "")))]), "circuit_" + c)
 		"Power":
 			_row("120 volt supply", "%.1f V AC%s" % [w.ac_volts(), "" if w.ac_volts() > 0.0 else ". Its breaker is in the electrical panel in this room"], UI.TEXT if w.ac_volts() > 0.0 else UI.AMBER)
 			_row("Charger", "27.3 V DC" if w.ac_volts() > 0.0 else "0.0 V DC")
@@ -233,10 +233,10 @@ func _draw_page() -> void:
 			_act(v, "Load test", func() -> void:
 				w.loaded = ""
 				w.load_t = 0.0
-				_tell("Five seconds on the full alarm current."), "load").disabled = w.load_t >= 0.0
+				_tell("Five seconds at full alarm current."), "load").disabled = w.load_t >= 0.0
 			if w.loaded != "":
 				_row("Load test", "Held above 24 volts: good" if w.loaded == "good" else "Fell below 20 volts: worn out", UI.GREEN if w.loaded == "good" else UI.RED)
-			_act(_row("", "They are changed as a pair, about every five years.", UI.MUTED), "Fit new batteries", func() -> void: _tell(game.alarm.fit_batteries(w)), "fit").disabled = not Kit.has("panel_battery")
+			_act(_row("", "Replace them as a pair, about every five years.", UI.MUTED), "Install new batteries", func() -> void: _tell(game.alarm.fit_batteries(w)), "fit").disabled = not Kit.has("panel_battery")
 		"Events":
 			if sys.events.is_empty():
 				_row("", "Nothing has happened since the panel was started.", UI.MUTED)

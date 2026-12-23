@@ -7,50 +7,25 @@ extends Crew
 ## Calls come from all over the city. Those that the city really plays out near the console (crashes, building
 ## alarms) are the same ones a technician in the street would see.
 
-## kind: [title, what callers say, [talkgroup, phrase], what it needs, minutes it takes on the spot, level]
-## Needs: "Police", "Engine", "Ladder", "Signal", "Line", each with how many.
-const KINDS := {
-	"crash_rear": ["Crash, rear end", ["Somebody just ran into the back of me at the light.", "There's been a fender bender. They're out of their cars, arguing."], ["Police", "crash_rear"], {"Police": 1}, 9.0, 0],
-	"crash_angle": ["Crash in an intersection", ["Two cars just hit each other, right in the middle of the intersection!", "One went through the red. It's a bad one, there's glass everywhere."], ["Police", "crash_angle"], {"Police": 1}, 12.0, 0],
-	"flash": ["Signal in flash", ["The lights here are just flashing red. Nobody knows whose turn it is.", "Your traffic light has been blinking all morning."], ["City works", "flash"], {"Signal": 1}, 18.0, 0],
-	"button": ["Walk button dead", ["I've pushed the walk button ten times. It does nothing.", "The button at the crossing is dead. I'm in a wheelchair and I can't get over."], ["City works", "button"], {"Signal": 1}, 14.0, 0],
-	"alarm": ["Fire alarm", ["This is the monitoring station. We have a fire alarm signal from the building.", "The horns are going in here and everybody is walking out."], ["Fire", "alarm"], {"Engine": 1, "Ladder": 1}, 14.0, 0],
-	"dark": ["Signal dark", ["The traffic light is completely out. People are flying through.", "No lights at all at this corner. Somebody is going to get killed."], ["City works", "dark"], {"Signal": 1, "Police": 1}, 20.0, 1],
-	"crash_pole": ["Car into a signal pole", ["A car took the light pole down. There are wires all over the road!", "He hit the pole and it came down on the hood."], ["Police", "crash_pole"], {"Police": 1, "Engine": 1, "Signal": 1}, 22.0, 1],
-	"wires": ["Wires down", ["There's a power line on the road and it's sparking.", "A branch came down and took the wires with it. They're across the sidewalk."], ["Fire", "wires"], {"Engine": 1, "Line": 1}, 24.0, 1],
-	"feeder": ["Power out", ["The power's gone on the whole street.", "Everything went dark here a minute ago. The signals too."], ["City works", "feeder"], {"Line": 1}, 26.0, 1],
-	"fire": ["Building fire", ["There's smoke pouring out of a window! Hurry!", "It's on fire! I can see the flames from across the road!"], ["Fire", "fire"], {"Engine": 2, "Ladder": 1, "Police": 1}, 30.0, 2],
-	"crash_train": ["Train and car", ["The train just hit a car at the crossing! Oh my God.", "A car was stuck on the tracks. The train couldn't stop."], ["Police", "crash_train"], {"Police": 2, "Engine": 1}, 30.0, 2],
-	"none": ["No emergency", ["Hello? Hello? Oh. I think my phone dialed by itself. Sorry.", "What time do the fireworks start?", "My neighbor's leaves are blowing on my lawn. I want an officer.", "Is this the pizza place?"], [], {}, 0.0, 0],
-}
-## Questions that can be asked, and what each may bring out.
-const ASKS := {
-	"hurt": ["Is anybody hurt?", {"crash": ["Yes! She's holding her neck. She can't get out.", "No, they're all walking about."], "alarm": ["No. We're all outside."], "fire": ["I think somebody is still up there!", "Everybody's out, I think."], "wires": ["No, nobody has touched it.", "A man went near it. He's on the ground!"]}],
-	"road": ["Is the road blocked?", {"crash": ["Completely. Nothing is getting through.", "They've pulled over to the side."], "dark": ["People are treating it like a free for all."], "wires": ["Yes, it's right across."]}],
-	"wires": ["Are there wires down?", {"crash": ["Wires? No, I don't see any.", "Yes, there are wires hanging!"], "alarm": ["No."], "fire": ["No, nothing like that."]}],
-	"smoke": ["Do you see smoke or flames?", {"alarm": ["I can smell something burning on the second floor.", "No. Only the noise."], "fire": ["Yes! Black smoke, a lot of it!"], "wires": ["Only sparks."], "crash": ["No, just steam."]}],
-}
+## Every trade in the city gets its work here as well: what is behind a call is a real job of that trade (see
+## Incidents), which its own crews simulate and another player really does (see DispatchLink). The calls and the
+## units themselves are kept by DispatchBoard.
+
+const KINDS := Incidents.CALLS
+const ASKS := Incidents.ASKS
+const Unit := DispatchBoard.Unit
 const PACE := [95.0, 75.0, 60.0, 48.0, 38.0]      # seconds between calls, by grade
-const ANSWER := 12.0                # seconds a call may ring
-const SEND := 60.0                  # and until somebody is on the way
-const SPEED := 19.0                 # metres a second through the streets, with the lights on
+const CLOSE := 450.0                # metres: a job farther from a call than this is not part of it
 
-class Unit:
-	var name := ""
-	var kind := ""                  # Police, Engine, Ladder, Signal, Line
-	var channel := ""
-	var home := Vector3.ZERO
-	var at := Vector3.ZERO
-	var state := "free"             # free, going, there, back
-	var call: Dictionary = {}
-	var left := 0.0                 # seconds of driving
-
-var units: Array[Unit] = []
-var calls: Array[Dictionary] = []   # every call not closed yet, the oldest first
+var board := DispatchBoard.new()
+var link: DispatchLink
+var units: Array:
+	get: return board.units
+var calls: Array:                    # every call not closed yet, the oldest first
+	get: return board.calls
 var chosen: Dictionary = {}
-var shift := {}                     # how today goes: calls, marks
+var shift := {"calls": 0, "stars": 0, "late": 0}      # how today goes: calls, marks
 var _next := 20.0
-var _number := 0
 var _bell := AudioStreamPlayer.new()
 var _near := {}                     # the city's own events that are calls here
 
@@ -60,8 +35,8 @@ func _init() -> void:
 	title = "Dispatcher"
 	icon = "sound"
 	company = "City Dispatch"
-	blurb = "Take the city's calls and send police, fire and city works."
-	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what has happened and where, and put the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
+	blurb = "Take the city's calls and send the right crew, from police to paving."
+	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what happened and where, and get the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
 	home = "headquarters"
 	levels = ["Trainee", "Dispatcher I", "Dispatcher II", "Senior dispatcher", "Shift supervisor"]
 	steps = [0, 10, 25, 50, 90]
@@ -70,17 +45,30 @@ func _init() -> void:
 	pages = DispatchPages.new()
 	helper = DispatchCoach.new()
 	guide = [
-		["The first minute", "A call may ring for %d seconds. Pick up, listen, and find the place: without it nobody can be sent. One or two questions change what you send. Do not ask them all while somebody waits. Aim to have a unit moving within a minute." % int(ANSWER)],
-		["Who goes to what", "Crash: one police unit. Somebody hurt: an engine as well, for the medics on it. Pole down: police, an engine for the wires, and a signal crew. Fire alarm: an engine and a ladder. Building fire: two engines, a ladder, and police for the road. Wires down or a street without power: a line crew. A dark signal: a signal crew, and police to direct traffic. A signal in flash: a signal crew alone."],
-		["Two calls, one crash", "A crash in a busy place brings several calls. If the place and the story match one you have, join it to that call. Sending a second crew to the same crash leaves another street without one."],
-		["When a unit asks", "The first unit on the spot tells you what it sees. If it asks for more help, the call turns amber until that help is on the way."],
-		["The nearest unit", "The list shows how far each unit is. The nearest free one gets there first, but do not strip one side of the city of every engine."],
+		["The first minute", "A call can ring for %d seconds. Pick up, listen, and find out where it is: without that you can't send anybody. One or two questions change what you send. Don't ask them all while somebody waits. Aim to have a unit moving within a minute." % int(Incidents.ANSWER)],
+		["How urgent is it?", "Emergency: somebody is hurt or about to be. Fires, bad crashes, live wires. Aim for a unit on the road in 60 seconds. Urgent: it's dangerous or getting worse, but nobody is hurt. Dark signals, water in the street, no power, a stop sign down. 90 seconds. Routine: it can wait its turn. A street light, a pothole, missed trash. 150 seconds. Crews drive faster to an emergency, but don't call everything one."],
+		["Police and fire", "Crash: one police unit. Somebody hurt: an engine as well, for the medics on it. Fire alarm: an engine and a ladder. Building fire: two engines, a ladder, and police for the road. Wires down: an engine to keep people away, and a line crew."],
+		["Signals and power", "Flashing, stuck or badly timed signals are for a signal crew. A dark signal also needs police to direct traffic. Ask if the houses are dark too. If they are, the power is out and the line crew goes first. The signal crew can't do anything until the power is back. Street lights belong to the power company."],
+		["Poles", "A car that takes down a signal pole needs four crews: police, an engine, a signal crew for the pole, and a line crew for the wires. If it's a power pole, the signal crew can stay home."],
+		["Water and streets", "Breaks, hydrants, taps and sewers are for the water works. A main break needs police for the road, and a paving crew to close the hole after the water crew is done. Potholes, signs and paint are for the road crew. Sunken patches and manholes are for the paving company. Trash is for sanitation, even when it blocks the road."],
+		["Radio, phones and buildings", "A radio site or a broken radio is for the radio technician. Bars on the phone are for the cell carrier. A fire alarm that won't reset, beeping panels, sprinklers and exit lights are for life safety, once the fire department has made sure there's no fire."],
+		["One after another", "Some calls have a second step. The call turns amber when the first crew is done and the next is needed. Send the second crew too early and it just stands around when it could be helping somebody else."],
+		["Two calls, one crash", "A crash in a busy place brings several calls. If the place and the story match one you have, add it to that call. Sending a second crew to the same crash leaves another street without one."],
+		["When a unit asks", "The first unit on scene tells you what it sees. If it asks for more help, the call turns amber until that help is on the way. Crews and other players can also ask for another trade."],
+		["The closest unit", "The list shows how far each unit is. The closest free one gets there first, but don't pull every engine out of one side of the city. Call a unit back if something worse comes in."],
+		["Other players", "In a shared city the other players are on your list under their own names. A job you give them shows up on their phone and tablet. They can say no, so keep an eye on the list. Don't give a second job to somebody who's busy."],
 	]
 
 
 func _wire() -> void:
 	_bell.stream = Tones.get_tone("telephone")
 	add_child(_bell)
+	board.rng = _rng
+	board.changed.connect(changed.emit)
+	board.news.connect(_news)
+	board.closed.connect(_closed)
+	link = DispatchLink.new(self)
+	add_child(link)
 	game.crashes.held = func(e: Dictionary) -> bool: return manning() and not e.get("sent", false)
 	game.watch.held = func(p: Premises.Place) -> bool: return manning() and not _near.get("p" + p.id, {}).get("sent", false)
 
@@ -106,8 +94,18 @@ func hints() -> Array:
 	return [[Keys.title("use"), "sit down at the console"], [Keys.title("tablet"), "console, from anywhere"], [Keys.title("coach"), "walk-through"]]
 
 
+## A lesson starts with one call that rings, not with a job in the street.
+func make(kind: String) -> Dictionary:
+	return {"kind": kind}
+
+
+func take(j: Dictionary) -> void:
+	_next = maxf(_next, 90.0)
+	ring_in(j.kind)
+
+
 func begin(how: String) -> void:
-	calls.clear()
+	board.clear()
 	chosen = {}
 	_near = {}
 	_next = 12.0
@@ -117,9 +115,8 @@ func begin(how: String) -> void:
 	game.air.manned = true
 
 
-## Every unit the radio knows, each at its own station.
+## Every unit the radio knows and every crew that is only on the screen, each at its own station.
 func _muster() -> void:
-	units.clear()
 	var at := func(id_: String) -> Vector3:
 		var p: Premises.Place = game.main.premises.find(id_)
 		return p.at(p.d.size[0] / 2.0, 0, p.d.size[1]) if p else Vector3.ZERO
@@ -127,82 +124,224 @@ func _muster() -> void:
 	var beat := 0
 	for c: String in Air.CHANNELS:
 		for n: String in game.air.desk.units(c):
-			var u := Unit.new()
-			u.name = n
-			u.channel = c
-			u.kind = "Police" if c == "Police" else n.get_slice(" ", 0)
+			var kind: String = "Police" if c == "Police" else n.get_slice(" ", 0)
 			if c == "Police":
 				# Each patrols a part of the city.
 				var s: SignalSite = game.signals.sites[(beat * 23 + 7) % game.signals.sites.size()]
 				beat += 1
-				u.home = s.at
+				board.add_unit(n, kind, c, s.at)
 			else:
-				u.home = at.call(homes.get(n, homes.get(u.kind, "headquarters")))
-			u.at = u.home
-			units.append(u)
+				board.add_unit(n, kind, c, at.call(homes.get(n, homes.get(kind, "headquarters"))))
+	for n: String in Incidents.CREWS:
+		board.add_unit(n, Incidents.CREWS[n][0], "", at.call(Incidents.CREWS[n][1]))
 
 
 # ---------------------------------------------------------------- calls come in
 
 func _work(delta: float) -> void:
-	_drive_units(delta)
-	for c: Dictionary in calls.duplicate():
-		_step(c, delta)
-	_next -= delta
-	if _next <= 0.0 and calls.size() < 7:
-		_next = float(PACE[level()]) * _rng.randf_range(0.6, 1.5) * (0.5 if not game.storms.active.is_empty() else 1.0)
-		if practice and helper.lesson != "" and not calls.is_empty():
-			return
-		ring_in()
-	_city()
+	if link.follows():
+		_follow(delta)
+	else:
+		board.step(delta)
+		_next -= delta
+		if _next <= 0.0 and calls.size() < DispatchBoard.MOST:
+			_next = float(PACE[level()]) * _rng.randf_range(0.6, 1.5) * (0.5 if not game.storms.active.is_empty() else 1.0)
+			if practice and helper.lesson != "" and not calls.is_empty():
+				return
+			ring_in()
+		_city()
 	var ringing := calls.any(func(c: Dictionary) -> bool: return c.state == "ringing")
 	if _bell.stream and ringing != _bell.playing and not GameState.automated:
 		_bell.playing = ringing
 
 
+## Another dispatcher keeps the board: here only the clocks run on until the next word of it.
+func _follow(delta: float) -> void:
+	for c: Dictionary in calls:
+		c.since += delta
+		if c.state == "ringing":
+			c.rang += delta
+	for u: Unit in units:
+		if u.state in ["going", "back"] and not u.player:
+			u.at = u.at.lerp(u.call.at if u.state == "going" else u.home, delta / maxf(u.left, delta))
+			u.left = maxf(0.0, u.left - delta)
+
+
+## Kinds of call that may come in now: one group of trades is as likely as another.
+func _pick() -> String:
+	if not game.storms.active.is_empty() and _rng.randf() < 0.5:
+		return ["wires", "feeder", "dark", "dark_feeder"][_rng.randi() % 4]
+	if _rng.randf() < 0.07:
+		return "none"
+	var groups := {}
+	for g: String in Incidents.GROUPS:
+		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4)
+		if not can.is_empty():
+			groups[g] = can
+	var l: Array = groups.values()[_rng.randi() % groups.size()]
+	return l[_rng.randi() % l.size()]
+
+
 ## A new call, or a second one about something already known.
-func ring_in(kind := "") -> Dictionary:
+func ring_in(kind := "", tries := 0) -> Dictionary:
 	if kind == "":
-		var open_ := calls.filter(func(c: Dictionary) -> bool: return c.kind.begins_with("crash") or c.kind == "fire")
+		var open_ := calls.filter(func(c: Dictionary) -> bool: return c.kind.begins_with("crash") or c.kind in ["fire", "water_main", "hydrant"])
 		if not open_.is_empty() and _rng.randf() < 0.18:
 			var o: Dictionary = open_[_rng.randi() % open_.size()]
 			var d := _new(o.kind, o.at, o.place, o.building)
 			d.twin = o
 			return d
-		var can := KINDS.keys().filter(func(k: String) -> bool: return int(KINDS[k][5]) <= level() or practice and _rng.randf() < 0.4)
-		kind = can[_rng.randi() % can.size()]
-		if not game.storms.active.is_empty() and _rng.randf() < 0.5:
-			kind = ["wires", "feeder", "dark"][_rng.randi() % 3]
+		kind = _pick()
 	if kind in ["alarm", "fire"]:
 		var l: Array = game.main.premises.places.filter(func(p: Premises.Place) -> bool: return p.id != home)
 		var p: Premises.Place = l[_rng.randi() % l.size()]
-		return _new(kind, p.at(p.d.size[0] / 2.0, 0, p.d.size[1]), "%s, %s." % [p.d.address, p.d.name], true)
-	var sites: Array = game.signals.sites
-	if kind == "crash_train":
-		sites = game.signals.sites.filter(func(s: SignalSite) -> bool: return not s.rail.is_empty())
-	var s: SignalSite = sites[_rng.randi() % sites.size()]
-	return _new(kind, s.at, s.d.name, false)
+		var c := _new(kind, _door(p), _address(p), true)
+		if kind == "alarm" and not c.facts.has("smoke") and _rng.randf() < 0.4:
+			# No fire: somebody has to make the panel stop.
+			var j := job("fire", ["pull_latched", "detector_dusty"], Vector3.INF, p)
+			if not j.is_empty():
+				board.add_step(c, {"Safety": 1}, 12.0, {"Safety": j})
+		return c
+	if kind in ["none", "crash_rear", "crash_angle", "crash_train"]:
+		var sites: Array = game.signals.sites
+		if kind == "crash_train":
+			sites = sites.filter(func(s: SignalSite) -> bool: return not s.rail.is_empty())
+		var s: SignalSite = sites[_rng.randi() % sites.size()]
+		return _new(kind, s.at, s.d.name, false)
+	# The first crew's own job says where it is. What the others do there is found close by.
+	var want: Dictionary = KINDS[kind].jobs
+	var kinds_ := want.keys()
+	var first: String = kinds_[0]
+	var j := job(want[first][0], want[first][1])
+	if j.is_empty():
+		return ring_in("flash") if kind != "flash" else {}
+	var at := place_of(want[first][0], j)
+	var jobs := {first: j}
+	for u: String in kinds_.slice(1):
+		var o := job(want[u][0], want[u][1], at.at)
+		if not o.is_empty():
+			jobs[u] = o
+	if kind in ["dark_feeder", "crash_pole"]:
+		if not jobs.has("Signal"):
+			return ring_in(kind, tries + 1) if tries < 12 else ring_in("flash")
+		at = place_of("signal", jobs.Signal)
+	return _new(kind, at.at, at.name, want[first][0] == "fire", jobs)
 
 
-func _new(kind: String, at: Vector3, place: String, building: bool) -> Dictionary:
-	_number += 1
-	var k: Array = KINDS[kind]
-	var c := {"n": _number, "kind": kind, "at": at, "place": place, "building": building, "text": k[1][_rng.randi() % k[1].size()], "state": "ringing",
-		"rang": 0.0, "since": 0.0, "answered": -1.0, "sent": false, "sent_at": -1.0, "type": "", "asked": {}, "need": k[3].duplicate(), "units": [], "notes": [], "more": "", "work": 0.0, "twin": null, "facts": {}, "real": null}
-	# Some are worse than they sound.
+func _door(p: Premises.Place) -> Vector3:
+	return p.at(p.d.size[0] / 2.0, 0, p.d.size[1])
+
+
+func _address(p: Premises.Place) -> String:
+	return "%s, %s." % [p.d.address, p.d.name]
+
+
+## A real job of a trade, of one of these kinds: anywhere, or near a place, or in one building. Empty when there is none.
+func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null) -> Dictionary:
+	var table: Dictionary = Jobs.KINDS if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
+	of = of.filter(func(k: String) -> bool: return table.has(k))
+	of.shuffle()
+	for kind: String in of:
+		if trade == "signal":
+			var l: Array = game.signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and s.fallen.is_empty() and (near == Vector3.INF or s.at.distance_to(near) < CLOSE))
+			if l.is_empty():
+				continue
+			if near != Vector3.INF:
+				l.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(near) < b.at.distance_squared_to(near))
+			return game.jobs.make(kind, l[_rng.randi() % l.size()] if near == Vector3.INF else l[0])
+		var crew: Crew = game.crews[trade]
+		if trade == "fire":
+			var l: Array = [p] if p else game.alarm.places(kind)
+			l = l.filter(func(q: Premises.Place) -> bool: return FireFaults.can(q, kind))
+			if not l.is_empty():
+				return game.alarm.make(kind, l[_rng.randi() % l.size()])
+			continue
+		if trade == "paving" and near != Vector3.INF:
+			return _patch(near, kind)
+		if trade == "power":
+			# Poles and lights are looked for near a place: here, or anywhere in the city.
+			game.power.jobs.about = near if near != Vector3.INF else game.signals.sites[_rng.randi() % game.signals.sites.size()].at
+			var j := crew.make(kind)
+			game.power.jobs.about = Vector3.INF
+			if crew.spot(j).name != "" and (near == Vector3.INF or crew.spot(j).at.distance_to(near) < CLOSE):
+				return j
+			continue
+		var best := {}
+		for i in 6 if near == Vector3.INF else 40:
+			var j := crew.make(kind)
+			if crew.spot(j).name == "":
+				continue
+			if near == Vector3.INF:
+				return j
+			if crew.spot(j).at.distance_to(near) < (CLOSE if best.is_empty() else crew.spot(best).at.distance_to(near)):
+				best = j
+		if not best.is_empty():
+			return best
+	return {}
+
+
+## A patch to pave right where a crew has dug.
+func _patch(at: Vector3, kind: String) -> Dictionary:
+	var t: Traffic = game.main.traffic
+	var best := -1
+	var least := 45.0
+	var s := 0.0
+	for i: int in t.net.lanes.size():
+		var q: Dictionary = t.net.lanes[i]
+		if q.turn or t.net.edges[int(q.e)].cls not in PavingTrade.LOCAL:
+			continue
+		var l := t.lane(i)
+		if l.right >= 0 or l.length < 60.0 or not l.rail.is_empty() or l.pts[0].distance_to(at) > l.length + 60.0:
+			continue
+		var n: Array = game.paving._near_on(l, at)
+		if n[1] < least:
+			least = n[1]
+			best = i
+			s = clampf(n[0], 30.0, l.length - 20.0)
+	if best < 0:
+		return {}
+	var j := game.paving.make(kind)
+	var l := t.lane(best)
+	j.at = Traffic.along(l.pts, l.cum, s)[0]
+	j.spot = str(t.net.edges[l.edge].name)
+	j.info = {"step": {}, "lane": best, "s": s}
+	return j
+
+
+## Where a job is, as a caller would put it: {name, at}.
+func place_of(trade: String, j: Dictionary) -> Dictionary:
+	if trade == "signal":
+		return {"name": j.site.d.name, "at": j.site.at}
+	if trade == "fire":
+		return {"name": _address(j.place), "at": _door(j.place)}
+	var q: Dictionary = game.crews[trade].spot(j)
+	var n: String = q.name
+	if trade == "water":
+		n = n.get_slice(", ", 0)
+	elif trade == "power" and j.kind not in ["station_fan", "neutral"]:
+		n = n.get_slice(", ", n.get_slice_count(", ") - 1)
+	return {"name": n, "at": q.at}
+
+
+func _new(kind: String, at: Vector3, place: String, building: bool, jobs := {}) -> Dictionary:
+	var c := board.open(kind, at, place, jobs, building)
 	if kind.begins_with("crash") and _rng.randf() < 0.35:
-		c.facts.hurt = true
-		c.need.Engine = int(c.need.get("Engine", 0)) + (0 if c.need.has("Engine") else 1)
+		board.worsen(c, "hurt")
 	if kind == "alarm" and _rng.randf() < 0.25:
-		c.facts.smoke = true
-		c.need.Engine = 2
+		board.worsen(c, "smoke")
 	if kind == "wires" and _rng.randf() < 0.3:
-		c.facts.hurt = true
-	calls.append(c)
+		board.worsen(c, "hurt")
 	if not GameState.automated:
-		GameState.toast.emit("The phone is ringing.", "info")
+		GameState.toast.emit({"phone": "The phone is ringing.", "alarm": "An alarm just came in.", "radio": "A crew is calling on the radio."}[c.from], "info")
 	changed.emit()
 	return c
+
+
+## Another player asks for a trade: it rings like any other call.
+func asked(who: String, kind: String, at: Vector3, place: String, from: int) -> void:
+	board.request(who, kind, at, place, from)
+	if not GameState.automated:
+		GameState.toast.emit("%s asks for %s." % [who, Incidents.UNITS[kind][1]], "info")
 
 
 ## The real crashes and alarms round the console.
@@ -211,12 +350,22 @@ func _city() -> void:
 		if not e.told or e.has("call"):
 			continue
 		e.call = true
-		var c := _new("crash_angle" if e.how == "angle" else ("crash_rear" if e.how == "rear" else ("crash_pole" if e.how == "pole" else "crash_train")), e.site.at, e.site.d.name, false)
+		var s: SignalSite = e.site
+		var jobs := {}
+		if e.how == "pole":
+			# The pole is really down, so the job is that very one.
+			var j := game.jobs.make("pole", s)
+			j.live = true
+			j.info = {"pole": e.pole, "phase": 2}
+			jobs.Signal = j
+			var line := job("power", ["wire_down"], s.at)
+			if not line.is_empty():
+				jobs.Line = line
+		var c := _new("crash_angle" if e.how == "angle" else ("crash_rear" if e.how == "rear" else ("crash_pole" if e.how == "pole" else "crash_train")), s.at, s.d.name, false, jobs)
 		c.real = e
 	for p: Premises.Place in game.main.premises.places:
 		if p.ready and game.watch.state(p.id) == "asked" and not _near.has("p" + p.id):
-			var hot := p.fire.sim.burning()
-			var c := _new("fire" if hot else "alarm", p.at(p.d.size[0] / 2.0, 0, p.d.size[1]), "%s, %s." % [p.d.address, p.d.name], true)
+			var c := _new("fire" if p.fire.sim.burning() else "alarm", _door(p), _address(p), true)
 			c.real = p
 			_near["p" + p.id] = c
 
@@ -226,118 +375,96 @@ func _city() -> void:
 func answer(c: Dictionary) -> void:
 	if c.state != "ringing":
 		return
-	c.state = "open"
-	c.answered = c.rang
-	c.since = 0.0
 	chosen = c
-	c.said = ["\"%s\"" % c.text, "\"I'm at %s.\"" % c.place.trim_suffix(".")]
 	helper.saw("answer")
-	changed.emit()
+	if not link.passed("answer", c.n):
+		board.answer(c)
 
 
 func ask(c: Dictionary, what: String) -> void:
-	if c.asked.has(what):
-		return
-	var group: String = c.kind.get_slice("_", 0)
-	var l: Array = ASKS[what][1].get(group, [])
-	var said := "I don't know. I'm just telling you what I see."
-	if not l.is_empty():
-		var bad: bool = c.facts.get(what, c.kind == "crash_pole" and what == "wires")
-		if group == "crash" and what == "wires":
-			said = l[1] if bad else l[0]
-		else:
-			said = l[0] if (bad or l.size() == 1) else l[1]
-	c.asked[what] = said
-	c.said.append("\"%s\"" % said)
 	helper.saw("ask")
-	changed.emit()
+	if not link.passed("ask", c.n, [what]):
+		board.ask(c, what)
 
 
 ## The caller's story is one we have: it goes with that one.
 func join(c: Dictionary, to: Dictionary) -> void:
-	calls.erase(c)
 	chosen = to
-	var right: bool = is_same(c.twin, to)
-	if right:
-		_mark(c, 5, "Joined to call %d." % to.n)
-	else:
-		c.notes.append([-40, "That was another %s, and nobody went" % KINDS[c.kind][0].to_lower()])
-		_mark(c, 1, "Joined to the wrong call.")
-	changed.emit()
+	if not link.passed("join", c.n, [to.n]):
+		if c.real:
+			_let_go(c)
+		board.join(c, to)
 
 
 ## Nobody is needed.
 func hang_up(c: Dictionary) -> void:
-	calls.erase(c)
-	if c.kind == "none":
-		_mark(c, 5, "No emergency.")
-	else:
-		c.notes.append([-60, "Nobody was sent to a %s" % KINDS[c.kind][0].to_lower()])
-		_mark(c, 1, "Closed with nobody sent.")
-		if c.real:
-			_let_go(c)
 	chosen = {}
-	changed.emit()
-
-
-## Sends units: says it on the air, one message to each channel.
-func send(c: Dictionary, type: String, who: Array) -> void:
-	if who.is_empty() or type == "":
+	if link.passed("hang_up", c.n):
 		return
-	c.type = type
-	if not c.sent:
-		c.sent = true
-		c.sent_at = c.answered + c.since
-		c.state = "sent"
+	if c.real:
+		_let_go(c)
+	board.hang_up(c)
+
+
+## Sends units: says it on the air, one message to each channel. `prio` 1, 2 or 3; 0 is the usual one.
+func send(c: Dictionary, type: String, who: Array, prio := 0) -> void:
+	if link.passed("send", c.n, [type, who.map(func(u: Unit) -> String: return u.name), prio]):
+		helper.saw("send")
+		return
+	if not board.send(c, type, who, prio):
+		return
 	_let_go(c)
+	var gone: Array = who.filter(func(u: Unit) -> bool: return u.call.get("n", 0) == c.n)
 	for ch: String in Air.CHANNELS:
-		var l: Array = who.filter(func(u: Unit) -> bool: return u.channel == ch)
-		if l.is_empty():
-			continue
-		_speak(c, ch, l, type)
-		for u: Unit in l:
-			u.state = "going"
-			u.call = c
-			u.left = 8.0 + _far(u, c.at) / SPEED
-			c.units.append(u)
-	c.more = _lacks(c)
+		var l: Array = gone.filter(func(u: Unit) -> bool: return u.channel == ch)
+		if not l.is_empty():
+			_speak(c, ch, l, type)
+	for u: Unit in gone:
+		if u.channel == "":
+			_write("City works", "Dispatch", "%s, %s, %s." % [u.name, c.jobs.get(u.kind, {}).get("title", c.title if type == "assist" else Incidents.title(type)).to_lower(), c.place.trim_suffix(".")])
 	helper.saw("send")
-	changed.emit()
 
 
-## What goes on the air for some units on a channel.
+## What goes to a screen and not on the air: only into the log.
+func _write(channel_: String, who: String, text: String) -> void:
+	game.air.desk.said.emit(channel_, who, text)
+
+
+## What goes on the air for some units on a channel. Only what has been recorded is spoken; the rest is written.
 func _speak(c: Dictionary, ch: String, l: Array, type: String) -> void:
 	var d := game.air.desk
 	var names: Array = l.map(func(u: Unit) -> String: return u.name)
-	var key := type
-	match ch:
-		"Police":
-			key = type if type.begins_with("crash") else ("dark" if type == "dark" else "assist")
-		"Fire":
-			key = {"alarm": "alarm", "fire": "fire", "wires": "wires", "crash_pole": "wires", "crash_train": "train"}.get(type, "assist" if type.begins_with("crash") else "run")
-		"City works":
-			key = {"crash_pole": "pole", "wires": "feeder", "feeder": "feeder", "dark": "dark", "flash": "flash", "button": "button"}.get(type, "service")
 	var said := false
+	var key := _phrase(c, l[0], type)
 	if ch == "Fire" and names.size() == 2:
 		said = d.say({"talkgroup": ch, "unit": ", ".join(names), "kind": key, "place": c.place, "reply": true, "priority": Dispatcher.URGENT, "alert": true})
-	if not said:
-		for n: String in names:
-			var ok := d.say({"talkgroup": ch, "unit": n, "kind": key, "place": c.place, "reply": true, "priority": Dispatcher.URGENT, "alert": ch == "Fire"})
-			if not ok:
-				ok = d.say({"talkgroup": ch, "unit": n, "kind": "run", "place": c.place, "reply": true, "priority": Dispatcher.URGENT})
-			if not ok:
-				d.said.emit(ch, "Dispatch", "%s, respond to %s, %s." % [n, KINDS[type][0].to_lower(), c.place.trim_suffix(".")])
+	if said:
+		return
+	for u: Unit in l:
+		key = _phrase(c, u, type)
+		var ok := key != "" and d.say({"talkgroup": ch, "unit": u.name, "kind": key, "place": c.place, "reply": true, "priority": Dispatcher.URGENT, "alert": ch == "Fire"})
+		if not ok and ch == "Fire":
+			ok = d.say({"talkgroup": ch, "unit": u.name, "kind": "run", "place": c.place, "reply": true, "priority": Dispatcher.URGENT})
+		if not ok:
+			_write(ch, "Dispatch", "%s, respond to %s, %s." % [u.name, (c.title if type == "assist" else Incidents.title(type)).to_lower(), c.place.trim_suffix(".")])
+
+
+## The recorded phrase that fits a unit's part of a call, or "" when none says it truly.
+func _phrase(c: Dictionary, u: Unit, type: String) -> String:
+	match u.channel:
+		"Police":
+			return type if type.begins_with("crash") else ""
+		"Fire":
+			return {"alarm": "alarm", "fire": "fire", "wires": "wires", "crash_pole": "wires", "pole_power": "wires", "crash_train": "train"}.get(type, "assist" if type.begins_with("crash") else "run")
+	if u.kind == "Line":
+		return "feeder" if type in ["wires", "feeder", "dark_feeder", "crash_pole", "pole_power"] else ""
+	return {"crash_pole": "pole", "dark": "dark", "dark_feeder": "dark", "flash": "flash"}.get(type, Dispatcher.SIGNAL_CALLS.get(c.jobs.get("Signal", {}).get("kind", ""), "service"))
 
 
 ## Calls a unit back: it is needed more elsewhere.
 func recall(u: Unit) -> void:
-	if u.state in ["going", "there"]:
-		u.call.units.erase(u)
-		u.call.more = _lacks(u.call)
-		u.call = {}
-		u.state = "back"
-		u.left = _far(u, u.home) / SPEED
-		changed.emit()
+	if not link.passed("recall", u.call.get("n", 0), [u.name]):
+		board.recall(u)
 
 
 ## The city's own police car or engine may start now.
@@ -348,120 +475,69 @@ func _let_go(c: Dictionary) -> void:
 		game.watch._send(c.real)
 
 
-# ---------------------------------------------------------------- on the road
+# ---------------------------------------------------------------- what comes back
 
 func _far(u: Unit, to: Vector3) -> float:
-	return (absf(u.at.x - to.x) + absf(u.at.z - to.z))
+	return board.far(u, to)
 
 
-func _drive_units(delta: float) -> void:
-	for u: Unit in units:
-		if u.state in ["going", "back"]:
-			var to: Vector3 = u.call.at if u.state == "going" else u.home
-			var step := delta / maxf(u.left, delta)
-			u.at = u.at.lerp(to, step)
-			u.left -= delta
-			if u.left <= 0.0:
-				u.at = to
-				if u.state == "going":
-					u.state = "there"
-					_arrived(u)
-				else:
-					u.state = "free"
-				changed.emit()
-
-
-func _arrived(u: Unit) -> void:
-	var c: Dictionary = u.call
-	var first: bool = c.units.filter(func(o: Unit) -> bool: return o.state == "there").size() == 1
-	var d := game.air.desk
-	var key := ""
-	if first:
-		if u.channel == "Police":
-			key = {"crash_angle": "scene_two", "crash_rear": "scene_two", "crash_pole": "scene_pole", "crash_train": "scene_train"}.get(c.kind, "scene")
-		elif u.channel == "Fire":
-			key = {"fire": "fire", "alarm": "smoke" if c.facts.has("smoke") else "nothing"}.get(c.kind, "scene")
-		else:
-			key = "scene"
-	if key != "":
-		d.say({"talkgroup": u.channel, "from": u.name, "kind": key})
-	if first and _lacks(c) != "":
-		c.more = _lacks(c)
-		if not GameState.automated:
-			GameState.toast.emit("%s, at %s: we need %s here." % [u.name, c.place.get_slice(",", 0).trim_suffix("."), c.more], "warn")
-
-
-## What a call still needs, in words, or "".
 func _lacks(c: Dictionary) -> String:
-	var out := []
-	for k: String in c.need:
-		var have: int = c.units.filter(func(u: Unit) -> bool: return u.kind == k).size()
-		var n: int = int(c.need[k]) - have
-		if n > 0:
-			out.append(("%s %s" % ["another" if have > 0 else ("an" if k == "Engine" else "a"), {"Police": "police unit", "Engine": "engine", "Ladder": "ladder", "Signal": "signal crew", "Line": "line crew"}[k]]) + (" and one more" if n > 1 else ""))
-	return " and ".join(out)
+	return board.lacks(c)
 
 
-func _step(c: Dictionary, delta: float) -> void:
-	c.since += delta
-	match c.state:
-		"ringing":
-			c.rang += delta
-			if c.rang > 60.0:
-				calls.erase(c)
-				c.notes.append([-60, "The phone rang for a minute and nobody picked up"])
-				_mark(c, 1, "Nobody answered.")
-		"sent":
-			var there: Array = c.units.filter(func(u: Unit) -> bool: return u.state == "there")
-			if _lacks(c) == "" and there.size() == c.units.size() and not there.is_empty():
-				c.work += delta / 60.0 * 6.0       # the work goes by six times as fast as the clock
-				if c.work >= float(KINDS[c.kind][4]):
-					_done(c)
+func _news(what: String, c: Dictionary, u: Unit) -> void:
+	var where: String = c.place.get_slice(",", 0).trim_suffix(".")
+	var text := ""
+	var from := u.name if u else "City works"
+	match what:
+		"arrived":
+			if u.channel != "":
+				_on_scene(c, u)
+			else:
+				_write("City works", u.name, "%s, on scene." % u.name)
+			return
+		"short": text = "%s, at %s: we need %s here." % [from, where, c.more]
+		"not_ours": text = "%s, at %s: this isn't a job for us. We're heading back." % [from, where]
+		"waits": text = "%s, at %s: we can't start until %s done." % [from, where, _before(c)]
+		"next": text = "%s, at %s: our part is done. Now it needs %s." % [from, where, c.more] if c.more != "" else ""
+		"refused": text = "%s can't take the job at %s." % [from, where]
+	if text == "":
+		return
+	if u == null or u.channel == "" or what != "short":
+		_write(u.channel if u and u.channel != "" else "City works", from, text)
+	if not GameState.automated:
+		GameState.toast.emit(text, "info" if what == "next" else "warn")
 
 
-func _done(c: Dictionary) -> void:
-	calls.erase(c)
+## Who the others are waiting for: "the line crew is".
+func _before(c: Dictionary) -> String:
+	var l: Array = c.need.keys().filter(func(k: String) -> bool: return k != "Police").map(func(k: String) -> String: return "the " + str(Incidents.UNITS[k][1]).split(" ", true, 1)[1])
+	return " and ".join(l) + (" is" if l.size() == 1 else " are")
+
+
+func _on_scene(c: Dictionary, u: Unit) -> void:
+	var first: bool = c.units.filter(func(o: Unit) -> bool: return o.state == "there").size() == 1
+	if not first:
+		return
+	var key := "scene"
+	if u.channel == "Police":
+		key = {"crash_angle": "scene_two", "crash_rear": "scene_two", "crash_pole": "scene_pole", "crash_train": "scene_train"}.get(c.kind, "scene")
+	elif u.channel == "Fire":
+		key = {"fire": "fire", "alarm": "smoke" if c.facts.has("smoke") else "nothing"}.get(c.kind, "scene")
+	game.air.desk.say({"talkgroup": u.channel, "from": u.name, "kind": key})
+
+
+## A call is over: it is marked, and it goes in the books.
+func _closed(c: Dictionary, why: String) -> void:
 	if is_same(chosen, c):
 		chosen = {}
-	for u: Unit in c.units:
-		u.call = {}
-		u.state = "back"
-		u.left = _far(u, u.home) / SPEED
-	game.air.desk.say({"talkgroup": c.units[0].channel, "from": c.units[0].name, "kind": "clear"})
-	_grade(c)
-
-
-## Marks: how fast it was answered and sent, whether the right crews went, and whether it was called what it was.
-func _grade(c: Dictionary) -> void:
-	var total := 100
-	if c.answered > ANSWER:
-		var n := mini(20, int((c.answered - ANSWER) * 0.8) + 4)
-		total -= n
-		c.notes.append([-n, "Rang for %d seconds" % int(c.answered)])
-	var wait: float = c.sent_at - c.answered
-	if wait > SEND:
-		var n := mini(30, int((wait - SEND) * 0.4) + 5)
-		total -= n
-		c.notes.append([-n, "%d seconds from the call to a unit on the road" % int(wait)])
-	if c.type != c.kind:
-		total -= 10
-		c.notes.append([-10, "It went out as a %s, and was a %s" % [KINDS[c.type][0].to_lower(), KINDS[c.kind][0].to_lower()]])
-	var extra := 0
-	for k: String in ["Police", "Engine", "Ladder", "Signal", "Line"]:
-		extra += maxi(0, c.units.filter(func(u: Unit) -> bool: return u.kind == k).size() - int(c.need.get(k, 0)))
-	if extra > 0:
-		total -= mini(24, extra * 8)
-		c.notes.append([-mini(24, extra * 8), "%d more unit%s than it needed" % [extra, "" if extra == 1 else "s"]])
-	var stars := 5 if total >= 95 else (4 if total >= 85 else (3 if total >= 70 else (2 if total >= 55 else 1)))
-	_mark(c, stars, "")
-
-
-func _mark(c: Dictionary, stars: int, why: String) -> void:
+	var last := board.unit(str(c.get("last", "")))
+	if last and last.channel != "":
+		game.air.desk.say({"talkgroup": last.channel, "from": last.name, "kind": "clear"})
+	var stars: int = c.stars
 	shift.calls += 1
 	shift.stars += stars
-	var worst: Array = c.notes[0] if not c.notes.is_empty() else [0, why if why != "" else "Right crews, right away"]
-	c.stars = stars
-	log_.push_front({"n": c.n, "title": KINDS[c.kind][0], "place": c.place, "stars": stars, "why": worst[1]})
+	log_.push_front({"n": c.n, "title": c.title, "place": c.place, "stars": stars, "why": why})
 	log_.resize(mini(log_.size(), 25))
 	if not practice:
 		done_count += 1
@@ -474,17 +550,21 @@ func _mark(c: Dictionary, stars: int, why: String) -> void:
 		standing = clampf(standing + (stars - 2.8) * 0.5, 0.0, 100.0)
 		save()
 	if not GameState.automated:
-		GameState.toast.emit("Call %d closed: %d of 5 stars. %s." % [c.n, stars, str(worst[1]).trim_suffix(".")], "good" if stars >= 4 else ("info" if stars == 3 else "warn"))
-	finished.emit({"kind": c.kind, "stars": stars, "notes": c.notes, "title": KINDS[c.kind][0], "spot": c.place})
-	changed.emit()
+		GameState.toast.emit("Call %d closed: %d of 5 stars. %s." % [c.n, stars, why.trim_suffix(".")], "good" if stars >= 4 else ("info" if stars == 3 else "warn"))
+	finished.emit({"kind": c.kind, "stars": stars, "notes": c.notes, "title": c.title, "spot": c.place})
 
 var log_: Array = []
+
+
 
 
 func marks() -> Array:
 	var out := []
 	for u: Unit in units:
-		out.append([u.at, u.name, {"Police": UI.DARK.ACCENT, "Fire": UI.DARK.RED, "City works": UI.DARK.AMBER}[u.channel]])
+		out.append([u.at, u.name, {"Police": Air.COLOURS.Police, "Fire": UI.DARK.RED}.get(u.channel, UI.DARK.GREEN if u.player else UI.DARK.AMBER)])
+	for c: Dictionary in calls:
+		if c.state != "ringing":
+			out.append([c.at, "Call %d" % c.n, UI.DARK.TEXT])
 	return out
 
 

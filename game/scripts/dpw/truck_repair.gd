@@ -91,8 +91,8 @@ func _ready() -> void:
 	s.node(_torn, 0.6)
 	tank = _use(at + Vector3(0, 0.30, -0.22), Vector3(0.24, 0.20, 0.24), func() -> String: return "Oil tank, %d%%" % int(truck.packer.oil * 100.0), _fill, func() -> String: return "Pour in the oil" if Kit.has("oil") else ("Full" if truck.packer.oil > 0.8 else "Needs a can of oil from the tool box"))
 	valve = _use(at + Vector3(e * 0.05, -0.15, -0.58), Vector3(0.26, 0.18, 0.22), func() -> String: return "Tank valve, %s" % ("shut" if shut else "open"), _turn, func() -> String: return "Open it" if shut else "Shut it")
-	filter = _use(f + Vector3(e * 0.02, 0, 0), Vector3(0.22, 0.42, 0.22), func() -> String: return "Oil filter, its needle in the %s" % ("red" if truck.packer.faults.has("slow") else "green"), _change_filter, func() -> String: return "Change it" if Kit.has("oil_filter") else "A new one is in the tool box")
-	hose = _use(h1.lerp(h0, 0.35) + Vector3(e * 0.08, 0.0, 0), Vector3(0.22, 0.34, 0.75), func() -> String: return "Burst hose" if truck.packer.faults.has("hose") else "Packer hose", _fit_hose, func() -> String: return ("Fit the new hose" if Kit.has("hose") else "Needs a hose from the tool box") if truck.packer.faults.has("hose") else "Sound")
+	filter = _use(f + Vector3(e * 0.02, 0, 0), Vector3(0.22, 0.42, 0.22), func() -> String: return "Oil filter, its needle in the %s" % ("red" if truck.packer.faults.has("slow") else "green"), _change_filter, func() -> String: return "Change it" if Kit.has("oil_filter") else "There's a new one in the tool box")
+	hose = _use(h1.lerp(h0, 0.35) + Vector3(e * 0.08, 0.0, 0), Vector3(0.22, 0.34, 0.75), func() -> String: return "Burst hose" if truck.packer.faults.has("hose") else "Packer hose", _fit_hose, func() -> String: return ("Put on the new hose" if Kit.has("hose") else "Needs a hose from the tool box") if truck.packer.faults.has("hose") else "Good")
 	for i in FITTINGS:
 		var q := at + Vector3(e * 0.10, -0.36, -0.30 + 0.34 * i)
 		s = Solid.new()
@@ -242,9 +242,9 @@ func _fill() -> void:
 	if truck.packer.oil > 0.8:
 		return
 	if truck.packer.faults.has("hose"):
-		_say("It would only run out again. Fit the hose first.")
+		_say("It would just run out again. Put the hose on first.")
 	elif Kit.draw("oil").is_empty():
-		_say("A can of oil is in the tool box.")
+		_say("There's a can of oil in the tool box.")
 	else:
 		truck.packer.oil = 1.0
 		mended.emit("oil")
@@ -262,11 +262,11 @@ func _turn() -> void:
 
 func _change_filter() -> void:
 	if not Kit.has("oil_filter"):
-		_say("A new filter is in the tool box.")
+		_say("There's a new filter in the tool box.")
 		return
 	if truck.packer.pto:
 		careless.emit(10, "Opened the oil filter with the pump running")
-		_say("Hot oil at pressure. Switch the pump off first.", "danger")
+		_say("That's hot oil under pressure. Switch the pump off first.", "danger")
 		return
 	Kit.draw("oil_filter")
 	truck.packer.faults.erase("slow")
@@ -279,14 +279,14 @@ func _fit_hose() -> void:
 	if not k.faults.has("hose"):
 		return
 	if not Kit.has("hose"):
-		_say("A new hose is in the tool box.")
+		_say("There's a new hose in the tool box.")
 		return
 	if k.pto:
 		careless.emit(12, "Took hold of a hose with the pump running")
-		_say("Oil at 2500 psi goes through skin. Switch the pump off.", "danger")
+		_say("Oil at 2500 psi goes right through skin. Switch the pump off.", "danger")
 		return
 	if not shut:
-		_say("Shut the valve at the tank, or the rest runs out on you.")
+		_say("Shut the valve at the tank, or the rest will run out on you.")
 		return
 	Kit.draw("hose")
 	k.faults.erase("hose")
@@ -298,7 +298,7 @@ func _soak() -> void:
 	if soaked:
 		return
 	if Kit.draw("absorbent").is_empty():
-		_say("A bag of absorbent is in the tool box.")
+		_say("There's a bag of absorbent in the tool box.")
 		return
 	soaked = true
 	mended.emit("absorbent")
@@ -308,7 +308,7 @@ func _air(i: int) -> void:
 	if Kit.tool == "keys":
 		soaped[i] = true
 		var leaks: bool = truck.packer.faults.has("air") and i == bad
-		_say("Bubbles, growing fast. It leaks." if leaks else "The soap lies still. This one is tight.", "good" if leaks else "info")
+		_say("Bubbles, growing fast. It leaks." if leaks else "No bubbles. This one is tight.", "good" if leaks else "info")
 		return
 	if not Kit.has("air_fitting"):
 		_say("Find the leak first: %s for the soap bottle. New fittings are in the tool box." % Keys.title("keys"))
@@ -319,8 +319,8 @@ func _air(i: int) -> void:
 		soaped.erase(i)
 		mended.emit("air")
 	else:
-		careless.emit(4, "Changed an air fitting that did not leak")
-		_say("That one was sound. The air still falls.")
+		careless.emit(4, "Changed an air fitting that wasn't leaking")
+		_say("That one was fine. The air is still dropping.")
 
 
 func _clear_hook() -> void:
@@ -328,11 +328,11 @@ func _clear_hook() -> void:
 	if not k.faults.has("latch"):
 		return
 	if k.gate < 0.35:
-		_say("The tailgate is on it. Raise it first.")
+		_say("The tailgate is resting on it. Raise it first.")
 		return
 	if not bar:
 		careless.emit(15, "Reached under the open tailgate without the safety bar")
-		_say("Two tonnes hang over your arm. The safety bar first.", "danger")
+		_say("There are two tons over your arm. Safety bar in first.", "danger")
 		return
 	k.faults.erase("latch")
 	mended.emit("latch")
@@ -340,7 +340,7 @@ func _clear_hook() -> void:
 
 func _swing() -> void:
 	if not bar and truck.packer.gate < 0.85:
-		_say("The tailgate has to be right up.")
+		_say("The tailgate has to be all the way up.")
 		return
 	bar = not bar
 	truck.play("click", 0.0, 0.7)
@@ -366,7 +366,7 @@ func _process(delta: float) -> void:
 		k.gate = 0.86
 		if k.held.has("gate"):
 			k.held.erase("gate")
-			_say("The safety bar holds it. Fold the bar away first.")
+			_say("The safety bar is holding it. Fold the bar away first.")
 	_rag.visible = k.faults.has("latch")
 	if _mud:
 		_mud.visible = k.faults.has("stow")

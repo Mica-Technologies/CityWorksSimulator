@@ -90,7 +90,7 @@ func _process(delta: float) -> void:
 
 func interaction_text() -> String:
 	if home.shell:
-		return "Locked: this building is not part of the game you started"
+		return "Locked: this building isn't part of the game you started"
 	return "[E] %s the bay door" % ("Close" if want else "Open")
 
 
