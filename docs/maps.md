@@ -23,7 +23,13 @@ crosses, levels them, and marks them; the game adds the gates and ties in the ne
 
 Buildings the player can go into are optional too: `premises`, a list of `{ id, plan, name, near, districts, size,
 door, number }`. The build finds each a level lot beside a street that runs east and west, levels it, keeps other
-buildings and trees off it and makes the drive. `plan` is a file in `game/data/life/sites`.
+buildings and trees off it and makes the drives. `plan` is a file in `game/data/life/sites`, which also says how
+large the lot is, which side faces the street (`front`) and where the drives meet it (`drives`). An `optional` one
+is left out if no lot fits. `trade` names the crew that works out of it.
+
+The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
+`node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs
+and emergency lights come out.
 
 ## What the folder holds
 

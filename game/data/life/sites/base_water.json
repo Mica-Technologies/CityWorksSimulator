@@ -1,0 +1,1886 @@
+{
+ "name": "City Water Works",
+ "description": "Pipe, valves and hydrants, and the crew that keeps the water on.",
+ "site": [
+  0,
+  0,
+  42.4,
+  56
+ ],
+ "sun_yaw": 35,
+ "systems": [
+  {
+   "id": "main",
+   "name": "City Water Works Alarm"
+  }
+ ],
+ "spawn": {
+  "pos": [
+   9,
+   0.1,
+   37
+  ],
+  "yaw": 0
+ },
+ "hotspots": [
+  {
+   "name": "Break room microwave",
+   "pos": [
+    5,
+    1.05,
+    22.55
+   ]
+  },
+  {
+   "name": "Shop waste oil can",
+   "pos": [
+    32.6,
+    0.5,
+    34.5
+   ],
+   "class": "B"
+  },
+  {
+   "name": "Electrical room panelboard",
+   "pos": [
+    13,
+    1.2,
+    22.5
+   ],
+   "class": "C"
+  }
+ ],
+ "occupancy": {
+  "open": 6,
+  "close": 18,
+  "staff": 5,
+  "work_rooms": [
+   "Office",
+   "Shop",
+   "Parts Room"
+  ],
+  "visit_rooms": [
+   "Office"
+  ],
+  "visitors_per_hour": 0.5,
+  "visit_minutes": 12,
+  "assembly": [
+   7,
+   53
+  ]
+ },
+ "paving": [
+  {
+   "rect": [
+    0,
+    40,
+    42.4,
+    55.6
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "rect": [
+    33.4,
+    0,
+    42.4,
+    40
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "rect": [
+    0,
+    0,
+    33.4,
+    22
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "rect": [
+    5.6,
+    40,
+    8.4,
+    55.6
+   ],
+   "surface": "concrete",
+   "y": 0.02
+  },
+  {
+   "rect": [
+    16,
+    40,
+    33.4,
+    43
+   ],
+   "surface": "concrete",
+   "y": 0
+  }
+ ],
+ "floors": [
+  {
+   "y": 0,
+   "height": 4,
+   "rooms": [
+    {
+     "name": "Office",
+     "rect": [
+      4,
+      31,
+      16,
+      40
+     ],
+     "floor": "carpet",
+     "ceiling_height": 3
+    },
+    {
+     "name": "Hall",
+     "rect": [
+      4,
+      29,
+      16,
+      31
+     ],
+     "floor": "vct",
+     "ceiling_height": 2.75,
+     "circulation": true
+    },
+    {
+     "name": "Break Room",
+     "rect": [
+      4,
+      22,
+      9,
+      29
+     ],
+     "floor": "vct",
+     "ceiling_height": 3
+    },
+    {
+     "name": "Restroom",
+     "rect": [
+      9,
+      22,
+      11.6,
+      29
+     ],
+     "floor": "tile",
+     "ceiling_height": 3
+    },
+    {
+     "name": "Parts Room",
+     "rect": [
+      11.6,
+      24.6,
+      16,
+      29
+     ],
+     "floor": "concrete",
+     "ceiling_height": 3,
+     "ceiling": "none",
+     "light_spacing": 4
+    },
+    {
+     "name": "Electrical",
+     "rect": [
+      11.6,
+      22,
+      16,
+      24.6
+     ],
+     "floor": "concrete",
+     "ceiling_height": 3,
+     "ceiling": "none",
+     "light_spacing": 3
+    },
+    {
+     "name": "Shop",
+     "rect": [
+      16,
+      22,
+      33.4,
+      40
+     ],
+     "floor": "concrete",
+     "ceiling_height": 6.8,
+     "ceiling": "none",
+     "light_spacing": 5
+    }
+   ],
+   "walls": [
+    {
+     "a": [
+      4,
+      22
+     ],
+     "b": [
+      4,
+      40
+     ],
+     "exterior": true,
+     "outside": "brick_brown",
+     "openings": [
+      {
+       "at": 8,
+       "w": 1,
+       "type": "door"
+      },
+      {
+       "at": 4.8,
+       "w": 1.8,
+       "type": "window",
+       "sill": 0.9,
+       "h": 2.3
+      },
+      {
+       "at": 11.25,
+       "w": 1.8,
+       "type": "window",
+       "sill": 0.9,
+       "h": 2.3
+      },
+      {
+       "at": 15.75,
+       "w": 1.8,
+       "type": "window",
+       "sill": 0.9,
+       "h": 2.3
+      }
+     ]
+    },
+    {
+     "a": [
+      16,
+      22
+     ],
+     "b": [
+      16,
+      40
+     ],
+     "height": 6.8,
+     "surface": "block",
+     "openings": [
+      {
+       "at": 8,
+       "w": 1,
+       "type": "door"
+      },
+      {
+       "at": 1.3,
+       "w": 0.95,
+       "type": "door",
+       "open": false
+      },
+      {
+       "at": 5.4,
+       "w": 1.4,
+       "type": "opening"
+      }
+     ]
+    },
+    {
+     "a": [
+      9,
+      22
+     ],
+     "b": [
+      9,
+      29
+     ]
+    },
+    {
+     "a": [
+      11.6,
+      22
+     ],
+     "b": [
+      11.6,
+      29
+     ],
+     "surface": "block"
+    },
+    {
+     "a": [
+      33.4,
+      22
+     ],
+     "b": [
+      33.4,
+      40
+     ],
+     "exterior": true,
+     "outside": "brick_brown",
+     "height": 6.8,
+     "surface": "block",
+     "openings": [
+      {
+       "at": 15.8,
+       "w": 1,
+       "type": "door"
+      }
+     ]
+    },
+    {
+     "a": [
+      4,
+      31
+     ],
+     "b": [
+      16,
+      31
+     ],
+     "openings": [
+      {
+       "at": 9.5,
+       "w": 0.95,
+       "type": "door"
+      }
+     ]
+    },
+    {
+     "a": [
+      4,
+      40
+     ],
+     "b": [
+      16,
+      40
+     ],
+     "exterior": true,
+     "outside": "brick_brown",
+     "openings": [
+      {
+       "at": 3,
+       "w": 1.8,
+       "type": "glassdoor",
+       "h": 2.3
+      },
+      {
+       "at": 9.8,
+       "w": 1.8,
+       "type": "window",
+       "sill": 0.9,
+       "h": 2.3
+      }
+     ]
+    },
+    {
+     "a": [
+      16,
+      40
+     ],
+     "b": [
+      33.4,
+      40
+     ],
+     "exterior": true,
+     "outside": "brick_brown",
+     "height": 6.8,
+     "surface": "block",
+     "openings": [
+      {
+       "at": 2.9,
+       "w": 4.5,
+       "type": "bay",
+       "h": 5.4,
+       "color": "blue"
+      },
+      {
+       "at": 8.7,
+       "w": 4.5,
+       "type": "bay",
+       "h": 5.4,
+       "color": "blue"
+      },
+      {
+       "at": 14.5,
+       "w": 4.5,
+       "type": "bay",
+       "h": 5.4,
+       "color": "blue"
+      }
+     ]
+    },
+    {
+     "a": [
+      4,
+      29
+     ],
+     "b": [
+      11.6,
+      29
+     ],
+     "openings": [
+      {
+       "at": 2.5,
+       "w": 0.95,
+       "type": "door"
+      },
+      {
+       "at": 6.3,
+       "w": 0.95,
+       "type": "door"
+      }
+     ]
+    },
+    {
+     "a": [
+      11.6,
+      29
+     ],
+     "b": [
+      16,
+      29
+     ],
+     "surface": "block",
+     "openings": [
+      {
+       "at": 2.4,
+       "w": 0.95,
+       "type": "door"
+      }
+     ]
+    },
+    {
+     "a": [
+      4,
+      22
+     ],
+     "b": [
+      11.6,
+      22
+     ],
+     "exterior": true,
+     "outside": "brick_brown",
+     "openings": [
+      {
+       "at": 2.5,
+       "w": 1.8,
+       "type": "window",
+       "sill": 0.9,
+       "h": 2.3
+      }
+     ]
+    },
+    {
+     "a": [
+      11.6,
+      22
+     ],
+     "b": [
+      16,
+      22
+     ],
+     "exterior": true,
+     "outside": "brick_brown",
+     "surface": "block"
+    },
+    {
+     "a": [
+      16,
+      22
+     ],
+     "b": [
+      33.4,
+      22
+     ],
+     "exterior": true,
+     "outside": "brick_brown",
+     "height": 6.8,
+     "surface": "block",
+     "openings": [
+      {
+       "at": 14.5,
+       "w": 4.5,
+       "type": "bay",
+       "h": 5.4,
+       "color": "blue"
+      },
+      {
+       "at": 1.4,
+       "w": 1,
+       "type": "door"
+      }
+     ]
+    },
+    {
+     "a": [
+      11.6,
+      24.6
+     ],
+     "b": [
+      16,
+      24.6
+     ],
+     "surface": "block"
+    }
+   ]
+  }
+ ],
+ "roofs": [
+  {
+   "rect": [
+    4,
+    22,
+    15.7,
+    40
+   ],
+   "y": 4,
+   "parapet": 0.6,
+   "edge": "brick_brown"
+  },
+  {
+   "rect": [
+    16,
+    22,
+    33.4,
+    40
+   ],
+   "y": 6.8,
+   "parapet": 0.5,
+   "edge": "brick_brown"
+  }
+ ],
+ "stairs": [],
+ "props": [
+  {
+   "box": [
+    12.3,
+    0,
+    35.95,
+    14.1,
+    0.76,
+    36.85
+   ],
+   "surface": "metal",
+   "model": "desk",
+   "face": "s"
+  },
+  {
+   "box": [
+    12.3,
+    0,
+    38.65,
+    14.1,
+    0.76,
+    39.55
+   ],
+   "surface": "wood",
+   "model": "desk",
+   "face": "n"
+  },
+  {
+   "box": [
+    15.25,
+    0,
+    37.4,
+    15.87,
+    1.32,
+    37.88
+   ],
+   "surface": "metal",
+   "model": "file_cabinet",
+   "face": "w"
+  },
+  {
+   "box": [
+    15.25,
+    0,
+    37.9,
+    15.87,
+    1.32,
+    38.38
+   ],
+   "surface": "metal",
+   "model": "file_cabinet",
+   "face": "w"
+  },
+  {
+   "box": [
+    4.15,
+    0,
+    32.4,
+    5.05,
+    0.84,
+    34.4
+   ],
+   "surface": "metal",
+   "model": "sofa",
+   "face": "e",
+   "opts": {
+    "cloth": "fabric_grey"
+   }
+  },
+  {
+   "box": [
+    5.6,
+    0,
+    32.8,
+    6.2,
+    0.42,
+    34
+   ],
+   "surface": "metal",
+   "model": "coffee_table",
+   "face": "e"
+  },
+  {
+   "box": [
+    4.25,
+    0,
+    31.3,
+    4.95,
+    1.7,
+    32
+   ],
+   "surface": "metal",
+   "model": "plant",
+   "face": "n",
+   "opts": {
+    "kind": "snake"
+   }
+  },
+  {
+   "box": [
+    8.6,
+    1.15,
+    31.1,
+    10.6,
+    2.1,
+    31.13
+   ],
+   "surface": "metal",
+   "collide": false,
+   "model": "notice_board",
+   "face": "s"
+  },
+  {
+   "box": [
+    15.86,
+    0.95,
+    32.2,
+    15.9,
+    2.15,
+    34.6
+   ],
+   "surface": "metal",
+   "collide": false,
+   "model": "whiteboard",
+   "face": "w"
+  },
+  {
+   "box": [
+    11.3,
+    0,
+    31.15,
+    11.7,
+    1.25,
+    31.5
+   ],
+   "surface": "metal",
+   "model": "water_cooler",
+   "face": "s"
+  },
+  {
+   "box": [
+    6.1,
+    0,
+    38.5,
+    7.9,
+    0.02,
+    39.7
+   ],
+   "surface": "metal",
+   "collide": false,
+   "model": "mat",
+   "face": "n"
+  },
+  {
+   "box": [
+    4.6,
+    0,
+    22.17,
+    7.4,
+    0.95,
+    22.85
+   ],
+   "surface": "metal",
+   "model": "kitchenette",
+   "face": "s"
+  },
+  {
+   "box": [
+    7.6,
+    0,
+    22.17,
+    8.45,
+    1.9,
+    22.95
+   ],
+   "surface": "metal",
+   "model": "fridge",
+   "face": "s"
+  },
+  {
+   "box": [
+    5.3,
+    0,
+    25,
+    7.4,
+    0.76,
+    26
+   ],
+   "surface": "wood",
+   "model": "meeting_table",
+   "face": "n"
+  },
+  {
+   "box": [
+    4.15,
+    0,
+    27.6,
+    4.95,
+    1.85,
+    28.6
+   ],
+   "surface": "metal",
+   "model": "vending",
+   "face": "e"
+  },
+  {
+   "box": [
+    9.9,
+    0,
+    22.17,
+    11.4,
+    1.8,
+    23.8
+   ],
+   "surface": "metal",
+   "model": "toilet_stall",
+   "face": "s",
+   "opts": {
+    "both": false,
+    "wall_side": -1
+   }
+  },
+  {
+   "box": [
+    9.1,
+    0,
+    25,
+    9.62,
+    1.95,
+    26.6
+   ],
+   "surface": "metal",
+   "model": "vanity",
+   "face": "e"
+  },
+  {
+   "box": [
+    12.2,
+    0,
+    22.15,
+    13.8,
+    2,
+    22.45
+   ],
+   "surface": "metal",
+   "model": "panelboard",
+   "face": "s"
+  },
+  {
+   "box": [
+    11.8,
+    0,
+    24.85,
+    15.8,
+    2,
+    25.4
+   ],
+   "surface": "metal",
+   "model": "wire_rack",
+   "face": "s"
+  },
+  {
+   "box": [
+    11.8,
+    0,
+    28.25,
+    13.3,
+    2,
+    28.8
+   ],
+   "surface": "metal",
+   "model": "wire_rack",
+   "face": "n"
+  },
+  {
+   "box": [
+    18.4,
+    0,
+    22.2,
+    21,
+    1.95,
+    22.9
+   ],
+   "surface": "metal",
+   "model": "workbench",
+   "face": "s"
+  },
+  {
+   "box": [
+    16.18,
+    0,
+    31.4,
+    16.75,
+    1.1,
+    32.4
+   ],
+   "surface": "metal",
+   "model": "tool_chest",
+   "face": "e"
+  },
+  {
+   "box": [
+    16.17,
+    0,
+    35,
+    16.65,
+    1.95,
+    37.6
+   ],
+   "surface": "metal",
+   "model": "lockers",
+   "face": "e",
+   "opts": {
+    "color": "grey",
+    "tiers": 1
+   }
+  },
+  {
+   "box": [
+    32.3,
+    0,
+    30.6,
+    33.2,
+    1.5,
+    32.4
+   ],
+   "surface": "metal",
+   "model": "compressor",
+   "face": "w"
+  },
+  {
+   "box": [
+    32.15,
+    0,
+    23.2,
+    33.2,
+    4.2,
+    28.6
+   ],
+   "surface": "metal",
+   "model": "pallet_rack",
+   "face": "w"
+  },
+  {
+   "box": [
+    8.9,
+    2.95,
+    40.18,
+    15.6,
+    3.72,
+    40.26
+   ],
+   "surface": "metal",
+   "collide": false,
+   "model": "shop_sign",
+   "face": "s",
+   "opts": {
+    "text": "WATER WORKS"
+   }
+  },
+  {
+   "box": [
+    16.8,
+    5.7,
+    40.18,
+    25,
+    6.5,
+    40.26
+   ],
+   "surface": "metal",
+   "collide": false,
+   "model": "shop_sign",
+   "face": "s",
+   "opts": {
+    "text": "DISTRIBUTION"
+   }
+  }
+ ],
+ "devices": [
+  {
+   "id": "smoke_trivant",
+   "at": [
+    7,
+    2.95,
+    33.25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    13,
+    2.95,
+    33.25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    7,
+    2.95,
+    37.75
+   ],
+   "face": "down"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    13,
+    2.95,
+    37.75
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    5.5,
+    2.95,
+    32.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    8.5,
+    2.95,
+    32.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    11.5,
+    2.95,
+    32.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    14.5,
+    2.95,
+    32.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    5.5,
+    2.95,
+    35.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    8.5,
+    2.95,
+    35.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    11.5,
+    2.95,
+    35.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    14.5,
+    2.95,
+    35.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    5.5,
+    2.95,
+    38.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    8.5,
+    2.95,
+    38.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    11.5,
+    2.95,
+    38.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    14.5,
+    2.95,
+    38.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_red",
+   "at": [
+    9.04,
+    2.2,
+    31.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    11.8,
+    2.5,
+    39.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    7,
+    2.7,
+    30
+   ],
+   "face": "down"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    13,
+    2.7,
+    30
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    5.5,
+    2.7,
+    30
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    8.5,
+    2.7,
+    30
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    11.5,
+    2.7,
+    30
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    14.5,
+    2.7,
+    30
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_red",
+   "at": [
+    9.04,
+    2.2,
+    29.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    7.6,
+    2.25,
+    30.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    6.5,
+    2.95,
+    25.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    5.25,
+    2.95,
+    23.75
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    7.75,
+    2.95,
+    23.75
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    5.25,
+    2.95,
+    27.25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    7.75,
+    2.95,
+    27.25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_white",
+   "at": [
+    8.7,
+    2.2,
+    24.94
+   ],
+   "face": "w"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    4.3,
+    2.5,
+    24.1
+   ],
+   "face": "e"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    10.3,
+    2.95,
+    25.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    10.3,
+    2.95,
+    23.75
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    10.3,
+    2.95,
+    27.25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_white",
+   "at": [
+    11.3,
+    2.2,
+    24.94
+   ],
+   "face": "w"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    13.8,
+    2.95,
+    26.8
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    12.7,
+    2.95,
+    25.7
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    14.9,
+    2.95,
+    25.7
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    12.7,
+    2.95,
+    27.9
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    14.9,
+    2.95,
+    27.9
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_white",
+   "at": [
+    13.45,
+    2.2,
+    24.9
+   ],
+   "face": "s"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    13.8,
+    2.95,
+    23.3
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_white",
+   "at": [
+    13.45,
+    2.2,
+    22.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    18.9,
+    6.75,
+    25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    24.7,
+    6.75,
+    25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    30.5,
+    6.75,
+    25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    18.9,
+    6.75,
+    31
+   ],
+   "face": "down"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    24.7,
+    6.75,
+    31
+   ],
+   "face": "down"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    30.5,
+    6.75,
+    31
+   ],
+   "face": "down"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    18.9,
+    6.75,
+    37
+   ],
+   "face": "down"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    24.7,
+    6.75,
+    37
+   ],
+   "face": "down"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    30.5,
+    6.75,
+    37
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    17.74,
+    6.75,
+    23.8
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    21.22,
+    6.75,
+    23.8
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    24.7,
+    6.75,
+    23.8
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    28.18,
+    6.75,
+    23.8
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    31.66,
+    6.75,
+    23.8
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    17.74,
+    6.75,
+    27.4
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    21.22,
+    6.75,
+    27.4
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    24.7,
+    6.75,
+    27.4
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    28.18,
+    6.75,
+    27.4
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    31.66,
+    6.75,
+    27.4
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    17.74,
+    6.75,
+    31
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    21.22,
+    6.75,
+    31
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    24.7,
+    6.75,
+    31
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    28.18,
+    6.75,
+    31
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    31.66,
+    6.75,
+    31
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    17.74,
+    6.75,
+    34.6
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    21.22,
+    6.75,
+    34.6
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    24.7,
+    6.75,
+    34.6
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    28.18,
+    6.75,
+    34.6
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    31.66,
+    6.75,
+    34.6
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    17.74,
+    6.75,
+    38.2
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    21.22,
+    6.75,
+    38.2
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    24.7,
+    6.75,
+    38.2
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    28.18,
+    6.75,
+    38.2
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    31.66,
+    6.75,
+    38.2
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_red",
+   "at": [
+    33.1,
+    2.2,
+    29.56
+   ],
+   "face": "w"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    16.3,
+    3.6,
+    33.7
+   ],
+   "face": "e"
+  },
+  {
+   "id": "exit_edge",
+   "at": [
+    4.3,
+    2.6,
+    30
+   ],
+   "face": "e"
+  },
+  {
+   "id": "exit_edge",
+   "at": [
+    33.1,
+    2.6,
+    37.8
+   ],
+   "face": "w"
+  },
+  {
+   "id": "pull_crossbar",
+   "at": [
+    33.1,
+    1.1,
+    39.05
+   ],
+   "face": "w"
+  },
+  {
+   "id": "exit_edge",
+   "at": [
+    7,
+    2.6,
+    39.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "pull_crossbar",
+   "at": [
+    8.25,
+    1.1,
+    39.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "exit_edge",
+   "at": [
+    17.4,
+    2.6,
+    22.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "pull_crossbar",
+   "at": [
+    18.65,
+    1.1,
+    22.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "panel_vx",
+   "at": [
+    15.7,
+    1.5,
+    24.2
+   ],
+   "face": "w"
+  },
+  {
+   "id": "remote_annunciator",
+   "at": [
+    5.4,
+    1.5,
+    39.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "sprinkler_alarm_valve",
+   "at": [
+    15.5,
+    0,
+    22.6
+   ],
+   "face": "up"
+  },
+  {
+   "id": "osy_gate_valve",
+   "at": [
+    15.5,
+    0,
+    23.4
+   ],
+   "face": "up"
+  },
+  {
+   "id": "fdc_brass",
+   "at": [
+    4.9,
+    0.8,
+    40.45
+   ],
+   "face": "s"
+  },
+  {
+   "id": "fdc_sign",
+   "at": [
+    4.9,
+    1.7,
+    40.45
+   ],
+   "face": "s"
+  },
+  {
+   "id": "water_motor_gong",
+   "at": [
+    5.9,
+    2.8,
+    40.45
+   ],
+   "face": "s"
+  },
+  {
+   "id": "c49_outdoor_red",
+   "at": [
+    4.5,
+    2.8,
+    40.45
+   ],
+   "face": "s"
+  },
+  {
+   "id": "fire_extinguisher_abc",
+   "at": [
+    33.1,
+    1.1,
+    34
+   ],
+   "face": "w"
+  },
+  {
+   "id": "fire_extinguisher_abc",
+   "at": [
+    16.3,
+    1.1,
+    25.6
+   ],
+   "face": "e"
+  },
+  {
+   "id": "fire_extinguisher_abc",
+   "at": [
+    12.6,
+    1.1,
+    29.3
+   ],
+   "face": "s"
+  }
+ ],
+ "drives": [
+  [
+   24.7,
+   6.499999999999999
+  ],
+  [
+   38.6,
+   2.8
+  ]
+ ],
+ "base": {
+  "trade": "water",
+  "desk": [
+   13.2,
+   0.76,
+   36.4
+  ],
+  "face": "s",
+  "building": [
+   4,
+   22,
+   33.4,
+   40
+  ],
+  "shop": [
+   16,
+   22,
+   33.4,
+   40
+  ],
+  "office": [
+   4,
+   31,
+   16,
+   40
+  ],
+  "parts": [
+   11.6,
+   24.6,
+   16,
+   29
+  ],
+  "yard": [
+   0,
+   0,
+   42.4,
+   22
+  ],
+  "lane": [
+   33.4,
+   42.4
+  ],
+  "bays": [
+   [
+    18.9,
+    33.5
+   ],
+   [
+    24.7,
+    33.5
+   ],
+   [
+    30.5,
+    33.5
+   ]
+  ],
+  "front": 56,
+  "tall": 6.8
+ }
+}

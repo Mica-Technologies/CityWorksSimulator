@@ -482,9 +482,32 @@ export default {
 	// Buildings that can be gone into. Each finds a level lot on a street running east and west, close to `near`,
 	// in one of these districts. `size` is its plan's, and `door` where its drive meets the street.
 	premises: [
-		{ id: 'office', plan: 'small_office', name: 'Harwell Associates', near: [900, 500], districts: ['urban', 'office', 'suburb'], size: [40, 44], door: 20, number: 140 },
+		{ id: 'office', plan: 'small_office', name: 'Harwell Associates', near: [900, 500], districts: ['urban', 'office', 'suburb'], number: 140 },
+		// Where each trade works from.
+		{ id: 'headquarters', plan: 'public_safety', name: 'Public Safety Building', near: [350, 250], districts: ['urban', 'downtown', 'mill'], number: 200 },
+		{ id: 'signals', plan: 'base_signals', name: 'City Traffic Signal Shop', near: [700, 1400], districts: ['urban', 'industrial', 'mill'], number: 75 },
+		{ id: 'dpw', plan: 'base_dpw', name: 'Public Works Yard', near: [-1700, 2700], districts: ['industrial', 'urban'], number: 500 },
+		{ id: 'power', plan: 'base_power', name: 'Millrace Power Service Center', near: [500, 2800], districts: ['industrial', 'urban'], number: 310 },
+		{ id: 'water', plan: 'base_water', name: 'City Water Works', near: [-1700, 1500], districts: ['urban', 'industrial', 'suburb'], number: 88 },
+		{ id: 'paving', plan: 'base_paving', name: 'Stonewick Paving', near: [600, 3000], districts: ['industrial'], number: 640 },
+		{ id: 'cell', plan: 'base_cell', name: 'Greywether Field Office', near: [2700, 600], districts: ['office', 'urban', 'suburb'], number: 45 },
+		{ id: 'life', plan: 'life_shop', name: 'Lanternfield Life Safety', near: [1300, -600], districts: ['urban', 'office', 'suburb'], number: 62 },
+		{ id: 'station_2', plan: 'fire_station', name: 'Fire Station 2', near: [-2300, -900], districts: ['urban', 'suburb'], number: 210, apart: 1500 },
+		{ id: 'station_3', plan: 'fire_station', name: 'Fire Station 3', near: [1900, -2500], districts: ['urban', 'suburb'], number: 415, apart: 1500 },
+		{ id: 'station_4', plan: 'fire_station', name: 'Fire Station 4', near: [2100, 2600], districts: ['urban', 'suburb'], number: 128, apart: 1500 },
+		// And where people live, shop, learn and stay.
+		{ id: 'restaurant', plan: 'restaurant', name: 'Corner Restaurant', near: [600, -700], districts: ['urban', 'retail', 'office', 'suburb'], number: 18 },
+		{ id: 'retail', plan: 'retail', name: 'Millyard Home Goods', near: [2700, -1600], districts: ['retail', 'suburb', 'urban'], number: 900 },
+		{ id: 'midrise', plan: 'midrise', name: '200 Main', near: [500, 700], districts: ['downtown', 'urban', 'office'], number: 201 },
+		{ id: 'hotel', plan: 'hotel', name: 'Two Rivers Inn', near: [2600, 300], districts: ['office', 'urban', 'retail', 'suburb'], number: 33 },
+		{ id: 'apartments', plan: 'apartments', name: 'Mariner House', near: [1200, 1200], districts: ['urban', 'suburb'], number: 57 },
+		{ id: 'city_school', plan: 'city_school', name: 'Millyard Street School', near: [-2600, 300], districts: ['urban', 'suburb'], number: 121, optional: true },
+		{ id: 'factory', plan: 'factory', name: 'Millyard Components', near: [300, 2700], districts: ['industrial'], number: 700, optional: true },
+		{ id: 'hospital', plan: 'hospital', name: 'Millyard General', near: [1500, 300], districts: ['urban', 'office', 'suburb'], number: 1, optional: true },
+		{ id: 'mall', plan: 'mall', name: 'Millyard Galleria', near: [2800, 1700], districts: ['retail', 'suburb', 'urban'], number: 1000, optional: true },
+		{ id: 'school', plan: 'school', name: 'Millbrook School', near: [-3700, -700], districts: ['suburb', 'urban'], number: 400, optional: true },
 	],
 	// What the game reads: driving side, clearance practice, and what a dark signal means here.
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
-	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Granite State Electric' },
+	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Millrace Power' },
 };
