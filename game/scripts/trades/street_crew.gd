@@ -5,7 +5,7 @@ extends Crew
 var things := {}                     # what stands at the job, by name
 var at_job := false                  # it has been built
 var _ground := Node3D.new()
-var _hidden := []                    # props of the map taken away for the job
+var _hidden := []                    # props of the map taken away for the job: [prefab, where]
 
 
 func _enter_tree() -> void:
@@ -25,8 +25,7 @@ func _tidy() -> void:
 
 func _unhide() -> void:
 	for q: Array in _hidden:
-		if is_instance_valid(q[0]):
-			(q[0] as MultiMesh).set_instance_transform(q[1], q[2])
+		game.main.world.set_shown(q[0], q[1], true)
 	_hidden.clear()
 
 
@@ -54,17 +53,11 @@ func _use(name_: String, at: Vector3, size: Vector3, label: Variant, act := Call
 	return u
 
 
-## A thing the map put there goes out of sight for the length of the job.
+## A thing the map put there goes out of sight for the length of the job. The world has to know its prefab by
+## name (World.POSTS), and leaves it out when it builds that square again.
 func _hide(prefab: String, at: Vector3) -> void:
-	var mesh: Mesh = game.main.world._prefabs[prefab]
-	for n: MultiMeshInstance3D in game.main.world.find_children("*", "MultiMeshInstance3D", true, false):
-		if n.multimesh == null or n.multimesh.mesh != mesh:
-			continue
-		for k in n.multimesh.instance_count:
-			var t := n.multimesh.get_instance_transform(k)
-			if Vector2(t.origin.x - at.x, t.origin.z - at.z).length() < 0.5:
-				_hidden.append([n.multimesh, k, t])
-				n.multimesh.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin - Vector3(0, 3, 0)))
+	_hidden.append([prefab, at])
+	game.main.world.set_shown(prefab, at, false)
 
 
 func _noise(at: Vector3, what: String) -> void:

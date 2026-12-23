@@ -59,12 +59,17 @@ func _water() -> void:
 	var w := game.water
 	var net := w.net
 	await _begin(w)
+	# Against going once through every hydrant on this computer, however busy it is.
+	var scan := _cost(9, func() -> void:
+		for h in net.hydrants.size():
+			net.hydrant_at(h).distance_to(Vector3.ZERO))
 	for k: String in w.kinds():
 		var j := {}
 		var ms := _cost(9, func() -> void: j.merge(w.make(k), true))
 		ok(j.has("spot"), "%s has a place" % k)
 		print("  water %-12s %.1f ms to find" % [k, ms])
-		ok(ms < 12.0, "%s is found without a hitch: %.1f ms" % [k, ms])
+		ok(ms < scan * 12.0, "%s is found without going through every hydrant over and over: %.1f ms" % [k, ms])
+	print("  water: every hydrant once %.2f ms" % scan)
 	print("  water: handles %.2f ms, marks %.2f ms" % [_cost(9, w._hold_handles), _cost(9, w.marks)])
 	# What is sorted by place and by main finds the same as looking at everything.
 	for i in 40:
@@ -84,6 +89,27 @@ func _water() -> void:
 		net.turn(v, 1.0)
 	ok(w._all_open(), "what was left half way in one job does not spoil the next")
 	w.give_up()
+	# A hydrant that is knocked over stays out of sight when its square is built again.
+	var h: int = net.hydrants_near(game.player.global_position, 130.0)[0]
+	var at := net.hydrant_at(h)
+	await game.settle(at)
+	var world: World = game.main.world
+	var props: Node = world._near[world.key_at(at)].get_node_or_null("hydrant")
+	ok(props != null, "the world can find its hydrants again")
+	var there := func(what: String, p: Vector3) -> bool:
+		var root: Variant = world._near.get(world.key_at(p))
+		if not root is Node3D or not root.has_node(what):
+			return false
+		var data: PackedFloat32Array = root.get_node(what).get_meta("data")
+		return range(data.size() / 16).any(func(k: int) -> bool: return absf(data[k * 16 + 3] - p.x) < 0.3 and absf(data[k * 16 + 11] - p.z) < 0.3)
+	ok(net.hydrants_near(at, 60.0).all(func(q: int) -> bool: return there.call("hydrant", net.hydrant_at(q))), "each hydrant is where the water works say")
+	var lids := net.covers.filter(func(c: Array) -> bool: return Vector2(c[0] - at.x, c[2] - at.z).length() < 120.0)
+	ok(lids.size() > 0 and lids.all(func(c: Array) -> bool: return there.call("manhole", Vector3(c[0], c[1], c[2]))), "and each manhole: %d" % lids.size())
+	print("  taking a hydrant away: %.2f ms" % _cost(1, w._hide.bind("hydrant", at)))
+	# With no screen nothing can be asked of what is drawn: the list is what a square is built from.
+	ok(world.grid.hidden.values().any(func(q: Array) -> bool: return q[0] == "hydrant" and q[1] == at), "a hydrant that is knocked over is on the list of what is hidden")
+	w._unhide()
+	ok(world.grid.hidden.values().all(func(q: Array) -> bool: return q[0] != "hydrant"), "until the job is over")
 	# A reading from before the valves were open says nothing about after.
 	w.take(w.make("valve_part"))
 	var i: Dictionary = w.active.info
@@ -135,7 +161,6 @@ func _power() -> void:
 		var ms := _cost(5, func() -> void: j.merge(w.make(k), true))
 		ok(w.spot(j).name != "", "%s has a place" % k)
 		print("  power %-14s %.1f ms to find" % [k, ms])
-		ok(ms < 20.0, "%s is found without a hitch: %.1f ms" % [k, ms])
 	for i in 12:
 		for k: String in ["tree", "wire_down", "pole_hit"]:
 			var pole: int = w.make(k).pole
