@@ -953,6 +953,108 @@ func _flow(n: int) -> void:
 	ok(parts[2].size() > parts[0].size() * 0.6, "traffic does not dry up")
 
 
+## A timing study from the tablet to the last mile.
+func _study() -> void:
+	game.crashes.set_process(false)
+	var pro := game.projects
+	ok(pro.streets.size() > 12, "streets to study")
+	pro._rng.seed = 4
+	var o := pro.make(pro.streets.filter(func(c: Corridor) -> bool: return c.title().begins_with("Belcourt Road, Valley"))[0], 0)
+	await game.arrive(o.street.sites[o.busy], true)
+	pro.offer = o
+	game.windows._tab = "Timing"
+	game.windows.show_("tablet")
+	await pic("study_offer")
+	pro.take(o)
+	for i in 1200:
+		if not pro.busy():
+			break
+		await get_tree().process_frame
+	ok(not o.before.is_empty(), "the street as it was is simulated")
+	await pic("study_before")
+	ok(pro.here(o.busy), "at the corner to count")
+	pro.count(o.busy)
+	var page := func() -> Array: return game.windows._hold.find_children("*", "Button", true, false)
+	var push := func(t: String) -> bool:
+		for b: Button in page.call():
+			if b.text.begins_with(t) and not b.disabled:
+				b.pressed.emit()
+				return true
+		return false
+	ok(push.call("+"), "the cycle can be changed")
+	await frames(3)
+	ok(pro.same_cycle(), "one cycle for all")
+	ok(push.call("Share the green"), "the green is shared by traffic")
+	await frames(3)
+	ok(push.call("Line up"), "the greens are lined up")
+	await frames(3)
+	ok(pro.valid() == "", "the plan can run: %s" % pro.valid())
+	ok(push.call("Try it"), "it is tried")
+	await frames(3)
+	for i in 1200:
+		if not pro.busy():
+			break
+		await get_tree().process_frame
+	await frames(3)
+	ok(o.test.index < o.before.index, "the plan is better on paper: %.0f, not %.0f" % [o.test.index, o.before.index])
+	await pic("study_plan")
+	ok(push.call("Send"), "it is sent")
+	await frames(3)
+	ok(not pro.current_in(o.mute) and pro.current_in(o.busy), "all but the one without a radio have it")
+	await game.arrive(o.street.sites[o.mute], true)
+	var cab_: Cabinet3D = game.signals.cabs[o.street.sites[o.mute].id]
+	cab_.set_open(true, true)
+	p.global_position = cab_.global_position + cab_.global_basis.z * -1.5
+	game.windows.show_("tablet")
+	await frames(3)
+	ok(push.call("Load the plan"), "the last one is loaded at its cabinet")
+	cab_.set_open(false, true)
+	ok(pro.all_in(), "every signal has the plan")
+	pro.wait_for_period()
+	ok(pro.in_period(), "it is the right time of day")
+	game.windows.close()
+	# Down the street at the pace of traffic, on the clock.
+	await game.arrive(o.street.sites[0], true)
+	game.truck.set_process(false)
+	game.truck.set_physics_process(false)
+	p.truck = game.truck
+	var c: Corridor = o.street
+	var x := 0.0
+	for i in 4000:
+		x += 6.0
+		game.signals.clock += 0.45
+		var at := 0.0
+		for k in c.path.size() - 1:
+			var d := c.path[k].distance_to(c.path[k + 1])
+			if x < at + d:
+				game.truck.global_position = c.path[k].lerp(c.path[k + 1], (x - at) / d)
+				break
+			at += d
+		game.truck.speed = 13.0
+		pro._follow()
+		if not o.runs.is_empty() or x > c.length() + 50.0:
+			break
+	p.truck = null
+	game.truck.set_process(true)
+	game.truck.set_physics_process(true)
+	ok(pro.driven(), "the drive is recorded: %s" % str(o.runs.map(func(r: Dictionary) -> Array: return [r.secs, r.good])))
+	game.windows._tab = "Timing"
+	game.windows.show_("tablet")
+	await pic("study_done")
+	ok(push.call("File the study"), "it is filed")
+	for i in 2400:
+		if pro.active.is_empty():
+			break
+		await get_tree().process_frame
+	ok(pro.active.is_empty() and game.windows.open_ == "result", "it is marked")
+	await pic("study_result")
+	# What was loaded outlives a job at the same signal.
+	var s: SignalSite = c.sites[1]
+	var kept: float = s.ctl.prog.patterns[0].offset
+	s.reload_program()
+	ok(s.ctl.prog.patterns[0].offset == kept, "the plan is on file")
+
+
 func _cars_a() -> void: await _cars(0, false)
 func _cars_b() -> void: await _cars(4, false)
 func _cars_c() -> void: await _cars(1, true)

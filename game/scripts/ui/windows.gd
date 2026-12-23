@@ -178,17 +178,49 @@ func _words(text: String, size := 17, color := UI.TEXT) -> Label:
 
 func _tablet() -> void:
 	var v := _panel("Tablet", 1120, 760)
-	v.add_child(_tabs(["Calls", "Map", "Field guide"], _tab, func(t: String) -> void:
+	v.add_child(_tabs(["Calls", "Timing", "Map", "Field guide"], _tab, func(t: String) -> void:
 		_tab = t
 		show_("tablet")))
 	match _tab:
 		"Calls": _calls(v)
+		"Timing": v.add_child(TimingPage.new(game, self))
 		"Map": _map_page(v)
 		"Field guide":
 			var b := _scroll(v)
 			for p: Array in Guide.PAGES:
 				b.add_child(UI.label(p[0], 22, UI.ACCENT, true))
 				b.add_child(_words(p[1]))
+
+
+## A study has moved on: draw its page again where it was scrolled to, or show how it went.
+func studied() -> void:
+	if game.projects.ready_to_mark():
+		_studied(game.projects.mark())
+		return
+	if open_ != "tablet" or _tab != "Timing":
+		return
+	var was := 0
+	for s: ScrollContainer in _hold.find_children("*", "ScrollContainer", true, false):
+		was = s.scroll_vertical
+	show_("tablet")
+	await get_tree().process_frame
+	for s: ScrollContainer in _hold.find_children("*", "ScrollContainer", true, false):
+		s.scroll_vertical = was
+
+
+func _studied(r: Dictionary) -> void:
+	show_("result")
+	var v := _panel("", 760, 0)
+	v.add_child(UI.label("Study filed", 30, UI.TEXT, true))
+	v.add_child(UI.label(r.street.title(), 17, UI.MUTED))
+	v.add_child(UI.label("★".repeat(r.stars) + "☆".repeat(5 - r.stars) + "    %d out of 100" % r.total, 30, UI.AMBER))
+	for n: Array in r.notes:
+		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else UI.MUTED))
+	v.add_child(_words("A driver on the street stops %.1f times where it was %.1f, and loses %d seconds where it was %d." % [r.after.stops, r.before.stops, roundi(r.after.street), roundi(r.before.street)], 17))
+	v.add_child(UI.label("Invoice $%s" % Hud.money(r.pay), 18))
+	v.add_child(_button("Carry on", func() -> void:
+		_tab = "Calls"
+		show_("tablet"), true))
 
 
 func _calls(v: VBoxContainer) -> void:

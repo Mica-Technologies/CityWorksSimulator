@@ -290,6 +290,27 @@ func _trappable(s: SignalSite) -> Dictionary:
 	return out
 
 
+## In step with its neighbours and with somebody waiting on every side: each phase is served in every cycle.
+func _every_cycle(s: SignalSite) -> void:
+	var c := s.ctl
+	c.prog.day_plan = [[0, 2]]
+	c.warm_start(43000.0)
+	var served := {}
+	var was := [0, 0]
+	var secs: float = c.prog.patterns[1].cycle * 6.0
+	for i in int(secs * 10.0):
+		for q in c.detectors:
+			q.on = true
+		c.tick()
+		for r in 2:
+			if c.phase[r] != was[r]:
+				was[r] = c.phase[r]
+				served[was[r]] = served.get(was[r], 0) + 1
+	for p in [3, 4, 7, 8]:
+		if c.prog.in_use[p] and c.detectors.any(func(q: Dictionary) -> bool: return q.phase == p):
+			check(served.get(p, 0) >= 5, "%s: phase %d is served in every cycle, not %d of 6" % [s.d.name, p, served.get(p, 0)])
+
+
 func _map() -> void:
 	for m: Dictionary in Maps.all():
 		var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.dir + "/world.json"))
@@ -304,6 +325,8 @@ func _map() -> void:
 			for i in range(1, s.ctl.prog.patterns.size() + 1):
 				check(s.ctl.check_plan(i) == "", "%s plan %d: %s" % [d.name, i, s.ctl.check_plan(i)])
 			check(s.ctl.audit().is_empty(), "%s timing: %s" % [d.name, s.ctl.audit()])
+			if s.d.coordinated and k % 2 == 0:
+				_every_cycle(SignalSite.new(d, 43000.0))
 			if k % 3:
 				continue
 			var trap := _trappable(s)

@@ -1,0 +1,70 @@
+extends SceneTree
+## Tests of the timing studies with no scene: every street that can be retimed, its plans and its simulation.
+##   godot --headless --path game -s res://scripts/tests/timing_test.gd -- <part> of 4
+
+var fails := 0
+var checks := 0
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		fails += 1
+		print("FAIL  ", what)
+
+
+func _init() -> void:
+	var a := OS.get_cmdline_user_args()
+	var part := int(a[0]) if not a.is_empty() else 0
+	var map: Dictionary = Maps.all()[0]
+	var net: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	var signals := Signals.new()
+	signals.setup(net, 36000.0)
+	var all := Corridor.find(net, signals)
+	if part == 0:
+		print(all.size(), " streets: ", ", ".join(all.map(func(c: Corridor) -> String: return "%s (%d)" % [c.title(), c.sites.size()])))
+	check(all.size() >= 12, "there are streets to time (%d)" % all.size())
+	var better := 0
+	var tried := 0
+	for n in all.size():
+		if n % 4 != part:
+			continue
+		var c := all[n]
+		check(c.up.size() == c.sites.size() and c.down.size() == c.sites.size(), "%s: a phase each way" % c.title())
+		var period := n % 3
+		var vols := range(c.sites.size()).map(func(i: int) -> Dictionary: return c.demand(i, period))
+		var rng := RandomNumberGenerator.new()
+		rng.seed = n
+		var was := c.current(period)
+		c.spoil(was, vols, rng)
+		var t0 := Time.get_ticks_msec()
+		var least := c.least_cycle()
+		var now := c.suggest(maxf(least, was[0].cycle), vols)
+		var t1 := Time.get_ticks_msec()
+		for i in now.size():
+			var k := Controller.new()
+			k.prog = c.sites[i].ctl.prog.duplicate(true)
+			k.prog.patterns = [now[i]]
+			check(k.check_plan(1) == "", "%s: the plan for %s runs: %s" % [c.title(), c.sites[i].d.name, k.check_plan(1)])
+		var bad := CorridorSim.new(c, period, was, vols)
+		bad.run()
+		var good := CorridorSim.new(c, period, now, vols)
+		good.run()
+		var t2 := Time.get_ticks_msec()
+		tried += 1
+		if good.result.index < bad.result.index:
+			better += 1
+		var line := func(r: Dictionary) -> String: return "index %.1f delay %.0f street %.0f side %.0f stops %.1f (%d + %d + %d cars)" % [r.index, r.delay, r.street, r.side.delay, r.stops, r.up.n, r.down.n, r.side.n]
+		print("%s, %s: least cycle %d, bands %s, %s -> %s, %d + %d ms" % [c.title(), Corridor.PERIODS[period][0], least, c.bands(now), line.call(bad.result), line.call(good.result), t1 - t0, t2 - t1])
+		for i in c.sites.size():
+			for q: int in good.result.phases[i]:
+				var b: Dictionary = good.result.phases[i][q]
+				if b.n > 5 and b.delay / b.n > 65.0:
+					var p: Dictionary = c.sites[i].ctl.prog
+					var g: float = now[i].splits[q] - p.yellow[q] - p.red[q]
+					print("    slow: %s ph %d%s, %d/h in %d lanes, split %d of %s, full %.2f, waits %d, longest queue %d" % [c._cross(i), q, " fya" if p.fya[q] else "", vols[i][q], c.lanes(i, q), now[i].splits[q], now[i].splits.slice(1), vols[i][q] / (1750.0 * c.lanes(i, q) * g / now[i].cycle), b.delay / b.n, b.most])
+		check(good.result.up.n > 40 and good.result.down.n > 40, "%s: traffic flows" % c.title())
+	check(better >= tried * 0.8, "a good plan beats a poor one (%d of %d)" % [better, tried])
+	print("timing %d: %d checks, %d failed" % [part, checks, fails])
+	signals.free()
+	quit(1 if fails else 0)

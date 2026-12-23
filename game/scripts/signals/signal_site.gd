@@ -26,6 +26,7 @@ var cars_waiting := 0
 var visited := false
 var awake := false
 var catch_up := 0
+var filed := {}                     # pattern number -> the plan a timing study put on file
 var notes: Array = []               # the log book in the door pouch
 
 
@@ -122,36 +123,56 @@ func _plans(_rng: RandomNumberGenerator) -> void:
 			along = at.x * a.heading[0] + at.z * a.heading[1]
 	p.patterns = []
 	for spec: Array in [[100.0, 1.0], [80.0, 0.0], [110.0, -1.0]]:
-		var sp := []
-		sp.resize(9)
-		sp.fill(0.0)
-		var need := [[0.0, 0.0], [0.0, 0.0]]
-		for q in range(1, 9):
-			if p.in_use[q]:
-				var ped: float = p.walk[q] + p.ped_clear[q] if p.ped_use[q] else 0.0
-				sp[q] = ceilf(maxf(p.min_green[q], ped) + p.yellow[q] + p.red[q] + 1.0)
-				need[Controller.RING[q]][Controller.GROUP[q]] += sp[q]
-		var g0: float = maxf(need[0][0], need[1][0])
-		var g1: float = maxf(need[0][1], need[1][1])
-		var cycle: float = maxf(spec[0], ceilf((g0 + g1) / 10.0) * 10.0)
-		var spare := cycle - g0 - g1
-		if g1 > 0.0:
-			g0 += roundf(spare * 0.62)
-		g1 = cycle - g0 if g1 > 0.0 else 0.0
-		if g1 == 0.0:
-			g0 = cycle
-		for r in 2:
-			for g in 2:
-				var want: float = g0 if g == 0 else g1
-				var main := 0
-				for q: int in Controller.SEQ[r]:
-					if Controller.GROUP[q] == g and p.in_use[q] and (q % 2 == 0 or main == 0):
-						main = q
-				if main > 0:
-					sp[main] += want - need[r][g]
+		var n := needs(p)
+		var cycle: float = maxf(spec[0], ceilf((n[1] + n[2]) / 10.0) * 10.0)
+		var g0: float = n[1] + (roundf((cycle - n[1] - n[2]) * 0.62) if n[2] > 0.0 else cycle - n[1])
+		var sp := lay_out(p, cycle, g0)
 		var mps := 15.6
 		p.patterns.append({"cycle": cycle, "splits": sp, "offset": roundf(fposmod(along / mps * (spec[1] if spec[1] != 0.0 else 1.0), cycle))})
 	p.day_plan = [[0, 0], [360, 1], [570, 2], [900, 3], [1140, 0]]
+	# What a timing study has put on file since.
+	for n: int in filed:
+		if n <= p.patterns.size():
+			p.patterns[n - 1] = filed[n].duplicate(true)
+
+
+## What each phase must have, and what that comes to for the main street and for the side: [splits, main, side].
+static func needs(p: Dictionary) -> Array:
+	var sp := []
+	sp.resize(9)
+	sp.fill(0.0)
+	var need := [[0.0, 0.0], [0.0, 0.0]]
+	for q in range(1, 9):
+		if p.in_use[q]:
+			var ped: float = p.walk[q] + p.ped_clear[q] if p.ped_use[q] else 0.0
+			sp[q] = ceilf(maxf(p.min_green[q], ped) + p.yellow[q] + p.red[q] + 1.0)
+			need[Controller.RING[q]][Controller.GROUP[q]] += sp[q]
+	return [sp, maxf(need[0][0], need[1][0]), maxf(need[0][1], need[1][1])]
+
+
+## Splits that fill a cycle, with `main` seconds for the main street. Left turns get what their traffic
+## (`want`, vehicles an hour by phase) needs where there is room; the through phases have the rest.
+static func lay_out(p: Dictionary, cycle: float, main: float, want := {}) -> Array:
+	var sp: Array = needs(p)[0]
+	for g in 2:
+		var total := main if g == 0 else cycle - main
+		for r in 2:
+			var used := 0.0
+			var thru := 0
+			for q: int in Controller.SEQ[r]:
+				if Controller.GROUP[q] == g and p.in_use[q]:
+					used += sp[q]
+					if q % 2 == 0 or thru == 0:
+						thru = q
+			if thru == 0:
+				continue
+			for q: int in Controller.SEQ[r]:
+				if Controller.GROUP[q] == g and p.in_use[q] and q != thru and want.has(q):
+					var more := clampf(ceilf(want[q] / 1750.0 * cycle / 0.9 + p.yellow[q] + p.red[q] + 1.0) - sp[q], 0.0, maxf(0.0, (total - used) * 0.6))
+					sp[q] += floorf(more)
+					used += floorf(more)
+			sp[thru] += total - used
+	return sp
 
 
 func _wire() -> void:

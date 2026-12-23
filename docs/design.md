@@ -37,6 +37,11 @@ state of the signal and what the player has done, and the first one not done is 
 the middle of a call, and it follows a player who goes their own way. It says what a reading means before it says
 what to do about it. The lessons are practice calls with it switched on.
 
+**Timing studies.** `corridor.gd` finds each street of coordinated signals and does the arithmetic of plans: windows,
+bands, fair splits. `corridor_sim.gd` runs a street on a worker thread with the real `Controller` and the real
+programs, so a plan that works on paper works in the road. `projects.gd` is the study itself. A plan that is loaded
+goes on file in `SignalSite.filed`, so it outlives a repair.
+
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
 

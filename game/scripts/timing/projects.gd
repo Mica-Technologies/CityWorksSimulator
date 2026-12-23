@@ -1,0 +1,380 @@
+class_name Projects
+extends Node
+## Timing studies: a street runs badly at one time of day. Count its traffic, make a plan, try it on paper,
+## load it into the signals, and drive it. A study runs beside the repair calls and may take days.
+
+signal changed
+
+const FILE := "user://studies.json"
+const NEAR := 75.0             # metres from a signal at which it can be counted or loaded
+const MARKS := {"delay": 45, "count": 15, "load": 15, "drive": 15, "side": 10}
+
+var game: Game
+var streets: Array[Corridor] = []
+var offer := {}
+var active := {}
+var _rng := RandomNumberGenerator.new()
+var _run := {}
+var _sims: Array = []           # [CorridorSim, what it is for, task id]
+
+
+func setup(g: Game) -> void:
+	game = g
+	streets = Corridor.find(g.main.world.net, g.signals)
+	_rng.randomize()
+
+
+func find_one() -> void:
+	if streets.is_empty() or not offer.is_empty() or not active.is_empty():
+		return
+	offer = make(streets[_rng.randi() % streets.size()], [0, 2, 1][_rng.randi() % 3])
+	changed.emit()
+
+
+func make(c: Corridor, period: int) -> Dictionary:
+	# The busiest signal is the one worth counting by hand; another has lost its radio.
+	var busy := 0
+	var most := 0.0
+	for i in c.sites.size():
+		var n := 0.0
+		for v: float in c.demand(i, period).values():
+			n += v
+		if n > most:
+			most = n
+			busy = i
+	var mute := (busy + 1 + _rng.randi() % (c.sites.size() - 1)) % c.sites.size()
+	return {"street": c, "period": period, "busy": busy, "mute": mute, "counted": {}, "plans": [], "was": [], "sent": {}, "before": {}, "test": {}, "after": {}, "par": {}, "runs": [], "pay": 1200 + 450 * c.sites.size()}
+
+
+func take(o: Dictionary) -> void:
+	offer = {}
+	active = o
+	var c: Corridor = o.street
+	var plans := c.current(o.period)
+	c.spoil(plans, truth(), _rng)
+	for i in plans.size():
+		_store(i, plans[i])
+	o.was = plans.duplicate(true)
+	o.plans = plans.duplicate(true)
+	_simulate("before", o.was, truth())
+	changed.emit()
+
+
+func give_up() -> void:
+	if active.is_empty():
+		return
+	# The street goes back to the plans it had on file.
+	for s: SignalSite in active.street.sites:
+		s.filed.erase(Corridor.PERIODS[active.period][1])
+		s.reload_program()
+	active = {}
+	changed.emit()
+
+
+## Puts a plan into a signal and on file.
+func _store(i: int, pl: Dictionary) -> void:
+	var s: SignalSite = active.street.sites[i]
+	var n: int = Corridor.PERIODS[active.period][1]
+	s.filed[n] = pl.duplicate(true)
+	if s.ctl.prog.patterns.size() >= n:
+		s.ctl.prog.patterns[n - 1] = pl.duplicate(true)
+
+
+# ---------------------------------------------------------------- numbers
+
+## Today's traffic, which only a count or a simulation of the real street sees.
+func truth() -> Array:
+	return range(active.street.sites.size()).map(func(i: int) -> Dictionary: return active.street.demand(i, active.period))
+
+
+## What is known: today's figures where it has been counted, last year's elsewhere.
+func known() -> Array:
+	return range(active.street.sites.size()).map(func(i: int) -> Dictionary: return active.street.demand(i, active.period, not active.counted.has(i)))
+
+
+func here(i: int) -> bool:
+	return active.street.sites[i].at.distance_to(game.player.global_position) < NEAR
+
+
+## An hour at the corner with the counter.
+func count(i: int) -> void:
+	active.counted[i] = true
+	game.pass_time(60.0)
+	changed.emit()
+
+
+## How full each phase would be, 1.0 being all it can take.
+func fullness(i: int) -> Dictionary:
+	var c: Corridor = active.street
+	var p: Dictionary = c.sites[i].ctl.prog
+	var pl: Dictionary = active.plans[i]
+	var out := {}
+	var vol: Dictionary = known()[i]
+	for q: int in vol:
+		if p.in_use[q]:
+			var green: float = pl.splits[q] - p.yellow[q] - p.red[q]
+			var most := 1750.0 * c.lanes(i, q) * maxf(green, 0.0) / maxf(pl.cycle, 1.0)
+			if p.fya[q]:
+				most += 220.0
+			out[q] = vol[q] / maxf(most, 1.0)
+	return out
+
+
+func suggest(cycle: float) -> Array:
+	var lean: float = [0.5, 0.5, 0.5][active.period]
+	return active.street.suggest(cycle, known(), lean)
+
+
+func best_offsets() -> void:
+	active.plans = active.street.best_offsets(active.plans)
+	active.test = {}
+	changed.emit()
+
+
+func same_cycle() -> bool:
+	return active.plans.all(func(p: Dictionary) -> bool: return absf(p.cycle - active.plans[0].cycle) < 0.1)
+
+
+# ---------------------------------------------------------------- the simulation, out of the way
+
+func busy() -> bool:
+	return not _sims.is_empty()
+
+
+func try_out() -> void:
+	active.test = {}
+	_simulate("test", active.plans, known())
+	changed.emit()
+
+
+func _simulate(what: String, plans: Array, vols: Array) -> void:
+	var sim := CorridorSim.new(active.street, active.period, plans.duplicate(true), vols)
+	_sims.append([sim, what, WorkerThreadPool.add_task(sim.run)])
+
+
+func _exit_tree() -> void:
+	for q: Array in _sims:
+		WorkerThreadPool.wait_for_task_completion(q[2])
+
+
+func _process(_d: float) -> void:
+	for q: Array in _sims.duplicate():
+		if WorkerThreadPool.is_task_completed(q[2]):
+			WorkerThreadPool.wait_for_task_completion(q[2])
+			_sims.erase(q)
+			if not active.is_empty() and q[0].c == active.street:
+				active[q[1]] = q[0].result
+				changed.emit()
+	if not active.is_empty():
+		_follow()
+
+
+# ---------------------------------------------------------------- into the signals
+
+func current_in(i: int) -> bool:
+	var pl: Dictionary = active.street.current(active.period)[i]
+	var want: Dictionary = active.plans[i]
+	if absf(pl.cycle - want.cycle) > 0.1 or absf(fposmod(pl.offset - want.offset + 5.0, want.cycle) - 5.0) > 1.1:
+		return false
+	for q in range(1, 9):
+		if absf(float(pl.splits[q]) - float(want.splits[q])) > 1.1:
+			return false
+	return true
+
+
+func valid() -> String:
+	for i in active.plans.size():
+		var k := Controller.new()
+		k.prog = active.street.sites[i].ctl.prog.duplicate(true)
+		k.prog.patterns = [active.plans[i]]
+		var why := k.check_plan(1)
+		if why != "":
+			return "%s: %s" % [active.street._cross(i), why.to_lower()]
+	return "" if same_cycle() else "The signals must share one cycle, or they drift apart."
+
+
+## Over the city's network, to every signal that answers.
+func send() -> void:
+	for i in active.plans.size():
+		if i != active.mute:
+			_store(i, active.plans[i])
+	changed.emit()
+
+
+## From the laptop, at the open cabinet.
+func load_here(i: int) -> void:
+	_store(i, active.plans[i])
+	changed.emit()
+
+
+func all_in() -> bool:
+	return range(active.plans.size()).all(func(i: int) -> bool: return current_in(i))
+
+
+# ---------------------------------------------------------------- the drive
+
+func in_period() -> bool:
+	var m := game.signals.clock / 60.0
+	return m >= [360.0, 570.0, 900.0][active.period] and m < [540.0, 870.0, 1110.0][active.period]
+
+
+func wait_for_period() -> void:
+	game.pass_time(fposmod(Corridor.PERIODS[active.period][2] - game.signals.clock / 60.0, 1440.0))
+	changed.emit()
+
+
+## Follows the truck along the street, and keeps a run that goes from one end to the other.
+func _follow() -> void:
+	var c: Corridor = active.street
+	var x := c.along(game.truck.global_position) if game.player.truck else -1.0
+	if x < 0.0:
+		if not _run.is_empty() and game.signals.clock - _run.last > 25.0:
+			_run = {}
+		return
+	var now := game.signals.clock
+	if _run.is_empty():
+		_run = {"from": x, "t0": now, "last": now, "stops": 0, "still": false, "trace": PackedVector2Array(), "ready": all_in() and in_period()}
+	if now - _run.last < 0.5 and not _run.trace.is_empty():
+		return
+	_run.last = now
+	_run.trace.append(Vector2(now, x))
+	var v := absf(game.truck.speed)
+	if v < 0.9 and not _run.still and _run.trace.size() > 8:
+		_run.still = true
+		_run.stops += 1
+	elif v > 4.0:
+		_run.still = false
+	if absf(x - _run.from) > c.length() * 0.86:
+		# Timed from where it was up to speed near one end to the other.
+		active.runs.append({"up": x > _run.from, "secs": now - _run.t0, "metres": absf(x - _run.from), "stops": _run.stops, "trace": _run.trace, "good": _run.ready and all_in() and in_period()})
+		GameState.toast.emit("Run recorded: %d:%02d with %d stop%s." % [int(now - _run.t0) / 60, int(now - _run.t0) % 60, _run.stops, "" if _run.stops == 1 else "s"], "good")
+		_run = {}
+		changed.emit()
+
+
+func driven() -> bool:
+	return active.runs.any(func(r: Dictionary) -> bool: return r.good)
+
+
+# ---------------------------------------------------------------- the end of it
+
+## [what, done, why]
+func steps() -> Array:
+	var o := active
+	var c: Corridor = o.street
+	return [
+		["Count the traffic at %s" % c._cross(o.busy), o.counted.has(o.busy), "Last year's figures are on file, but traffic has moved. Go to the corner and set up the counter for an hour."],
+		["Make a plan", o.plans != o.was and valid() == "", "Give every signal the same cycle, share the green by the traffic, then line up the greens with the offsets."],
+		["Try it on paper", not o.test.is_empty(), "The simulation runs the real controllers for fifteen minutes. Compare it with the street as it was."],
+		["Send it to the signals", range(o.plans.size()).all(func(i: int) -> bool: return i == o.mute or current_in(i)) and o.plans != o.was, "It goes out over the city's network. A signal takes a cycle or two to come into step."],
+		["Load %s by hand" % c._cross(o.mute), current_in(o.mute) and o.plans != o.was, "Its radio is dead. Open its cabinet and load the plan from the laptop, or key it in at the panel."],
+		["Drive it in the %s" % Corridor.PERIODS[o.period][0].to_lower(), driven(), "From one end to the other in the truck. The run is drawn on the diagram."],
+	]
+
+
+## Closes the study. The street as it now runs is simulated first; `after` and `par` have to be in.
+func finish() -> void:
+	active.after = {}
+	active.par = {}
+	var c: Corridor = active.street
+	_simulate("after", c.current(active.period), truth())
+	var cycle := clampf(ceilf(_webster() / 5.0) * 5.0, c.least_cycle(), 130.0)
+	_simulate("par", c.suggest(cycle, truth()), truth())
+	active.closing = true
+	changed.emit()
+
+
+## The cycle with the least delay at the busiest signal, by the usual formula.
+func _webster() -> float:
+	var c: Corridor = active.street
+	var most := 60.0
+	var vols := truth()
+	for i in c.sites.size():
+		var p: Dictionary = c.sites[i].ctl.prog
+		var y := 0.0
+		var lost := 0.0
+		for g in 2:
+			var a := 0.0
+			var l := 0.0
+			for r in 2:
+				var b := 0.0
+				var k := 0.0
+				for q: int in Controller.SEQ[r]:
+					if Controller.GROUP[q] == g and p.in_use[q]:
+						b += vols[i].get(q, 0.0) / (1750.0 * c.lanes(i, q))
+						k += 4.0
+				a = maxf(a, b)
+				l = maxf(l, k)
+			y += a
+			lost += l
+		most = maxf(most, (1.5 * lost + 5.0) / maxf(1.0 - y, 0.15))
+	return most
+
+
+func ready_to_mark() -> bool:
+	return not active.is_empty() and active.get("closing", false) and not active.after.is_empty() and not active.par.is_empty()
+
+
+func mark() -> Dictionary:
+	var o := active
+	var notes := []
+	var gain: float = o.before.index - o.after.index
+	var most := maxf(o.before.index - o.par.index, 2.0)
+	var delay := roundi(MARKS.delay * clampf(gain / (most * 0.9), 0.0, 1.0))
+	notes.append([delay, "The trip cost, delay and stops together, is %d where it was %d" % [roundi(o.after.index), roundi(o.before.index)] if gain > 0.5 else "The street runs no better than before"])
+	var counted: int = MARKS.count if o.counted.has(o.busy) else 0
+	notes.append([counted, "Counted the busiest signal" if counted else "Used last year's figures at the busiest signal"])
+	var loaded: int = MARKS.load if all_in() else 0
+	notes.append([loaded, "Every signal has the plan" if loaded else "Not every signal has the plan"])
+	var drove: int = MARKS.drive if driven() else 0
+	notes.append([drove, "Drove the street to check it" if drove else "Never drove the street to check it"])
+	# Nobody on a side street should pay for it with more than a cycle and a half.
+	var worst := 0.0
+	for s: Dictionary in o.after.phases:
+		for q: int in s:
+			if s[q].n > 5.0:
+				worst = maxf(worst, s[q].delay / s[q].n)
+	var side: int = MARKS.side if worst < o.plans[0].cycle * 1.5 else 0
+	notes.append([side, "No side street waits too long" if side else "One movement waits %d seconds on average" % roundi(worst)])
+	var total := delay + counted + loaded + drove + side
+	var stars := 5 if total >= 92 else (4 if total >= 80 else (3 if total >= 65 else (2 if total >= 45 else 1)))
+	var r := {"title": "Timing study: %s" % o.street.street, "total": total, "stars": stars, "notes": notes, "pay": o.pay * [0.5, 0.75, 0.9, 1.0, 1.1][stars - 1], "before": o.before, "after": o.after, "street": o.street}
+	if not game.jobs.practice:
+		game.jobs.money += r.pay
+		game.jobs.done_count += 1
+		game.jobs.stars_sum += stars
+		game.jobs.save()
+	for s: SignalSite in o.street.sites:
+		s.notes.append("%s. Retimed for the %s." % [game.jobs._date(), Corridor.PERIODS[o.period][0].to_lower()])
+	active = {}
+	save()
+	changed.emit()
+	return r
+
+
+# ---------------------------------------------------------------- between sessions
+
+## The plans on file at every signal that has been retimed.
+func save() -> void:
+	if GameState.automated or game.jobs.practice:
+		return
+	var out := {}
+	for s in game.signals.sites:
+		if not s.filed.is_empty():
+			out[str(s.id)] = s.filed
+	var f := FileAccess.open(FILE, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"map": GameState.map_id, "plans": out}))
+
+
+func restore() -> void:
+	if not FileAccess.file_exists(FILE):
+		return
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+	if not d is Dictionary or d.get("map", "") != GameState.map_id:
+		return
+	for s in game.signals.sites:
+		var got: Dictionary = d.plans.get(str(s.id), {})
+		for n: String in got:
+			s.filed[int(n)] = got[n]
+		if not got.is_empty():
+			s.reload_program()

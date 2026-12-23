@@ -551,13 +551,16 @@ func _time_ped(r: int, p: int) -> void:
 		if ped_call[p] and prog.ped_use[p] and preempt == 0:
 			var need: float = prog.walk[p] + prog.ped_clear[p]
 			var free_ok := (pattern == 0 or not _coord_ok) and not _conflicting_call(p)
-			var coord_ok: bool = pattern > 0 and _coord_ok and p in prog.coordinated and cycle - lc > need + 1.0
+			var coord_ok: bool = pattern > 0 and _coord_ok and p in prog.coordinated and cycle - lc > need + 1.0 and not _conflicting_call(p)
 			if free_ok or coord_ok:
 				_walk(p)
 		return
 	ped_t[p] += TICK
 	if ped[p] == WALK and ped_t[p] >= prog.walk[p] - 0.01:
 		var rest: bool = prog.rest_walk[p] and not _conflicting_call(p) and not manual
+		# In step with its neighbours, the walk has to be over and cleared by the time the side street may go.
+		if pattern > 0 and _coord_ok and p in prog.coordinated and cycle - lc <= prog.ped_clear[p] + 0.5:
+			rest = false
 		if not rest and not (manual and not advance_press):
 			ped[p] = CLEAR
 			ped_t[p] = 0.0

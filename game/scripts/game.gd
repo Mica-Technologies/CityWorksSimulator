@@ -12,6 +12,7 @@ var windows := Windows.new()
 var peds := Pedestrians.new()
 var crashes := Crashes.new()
 var coach := Coach.new()
+var projects := Projects.new()
 var started := false
 var ready_ := false
 var _moving := false
@@ -48,6 +49,9 @@ func _ready() -> void:
 	add_child(windows)
 	add_child(PerfOverlay.new())
 	jobs.setup(signals)
+	add_child(projects)
+	projects.setup(self)
+	projects.changed.connect(windows.studied)
 	Kit.reset()
 	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild.call_deferred(s))
 	player.frozen = true
@@ -107,6 +111,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 	jobs.practice = how == "practice"
 	if how == "continue":
 		jobs.restore()
+		projects.restore()
 	elif how == "new":
 		jobs.money = 2500.0
 		jobs.done_count = 0

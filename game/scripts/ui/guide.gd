@@ -27,6 +27,13 @@ All flash is not one fault. It is what every serious fault looks like from the s
 - Police panel SIGNALS switch on OFF makes the heads dark with the controller running.
 - A breaker that trips again is feeding a short. Lift the field wires channel by channel until it holds. The last one lifted is the bad one. Then open the handholes on that circuit.
 - Quicker: with the breaker open, the meter on a field terminal reads ohms to ground. OL is good. Near 0 is the bad wire."""],
+	["Timing a street", """A driver who leaves one green should find the next one green. Three numbers in every signal's plan do that.
+- Cycle: how long until everything has had its turn. All signals on the street need the same one, or they drift apart.
+- Split: each phase's part of the cycle, with its yellow and red. Share it by traffic. Nobody may get less than the least it takes to cross or to clear.
+- Offset: when this signal's cycle starts, by the master clock. It moves the greens sideways in the diagram until a slanted band fits through all of them.
+A wide band one way often costs the other. In the morning most go into town, in the evening out.
+A longer cycle carries more cars but makes everybody wait longer. Use the shortest that is not full.
+Count first, try it on paper, load it, then drive it at the hour it is for."""],
 	["Load switches", """One load switch drives one channel: red, yellow and green for a phase, or a hand and walk.
 - The lights on its face show what the controller asks for.
 - Meter the output, then the field terminal. About 120 V when on, under 2 V when off.
