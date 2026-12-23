@@ -19,8 +19,8 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
 |---|---|---|
 | `fire-work` | Emergency lights and exit signs, calls in all 22 buildings, firefighters who walk in | Rerun `alarm` to `alarm_d`, `menus`, `title`, `ls`, `input_`, `lesson`, `shift`, `fire`. Merge first: `main` can crash while walking through a very large building (more than 64 reflection probes), and this branch fixes it |
 | `power-work` | The power company and street lighting, 23 kinds of job | `power_c`: the tree job parked the truck out of reach; the fix is in but has never run. Also never run: storm outages for a second player, and hydrants kept off the new poles. It fixes the reflection probes in its own way: keep one of the two fixes |
-| `cell-work` | The cell carrier, 17 kinds of job | `cell_e` passes. Rerun `radio_a` to `radio_e`, whose files it shares. |
-| `trash-work` | Sanitation and the road crew | `trash` and `trash_arm` pass, also with `--seed=1`, `3` and `7`. Rerun the other `trash` parts and every `road` part; `road_day` has never run. Look at new pictures of cracks, saw cuts and sealant |
+| `cell-work` | The cell carrier, 17 kinds of job | `cell_e`, `radio_a` and `radio_b` pass. Rerun `radio_c` to `radio_e`, whose files it shares. |
+| `trash-work` | Sanitation and the road crew | `trash`, `road` and `trash_arm` pass, the last also with `--seed=1`, `2`, `3`, `7` and `11`. One `road` run in about twenty put 338 minutes on a ten-minute job, cause unknown: look at the minutes in its log. Rerun the other `trash` and `road` parts; `road_day` has never run. Look at new pictures of cracks, saw cuts and sealant |
 
 ## Still to build
 
