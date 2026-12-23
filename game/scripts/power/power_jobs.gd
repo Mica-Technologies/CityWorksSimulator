@@ -827,14 +827,14 @@ func _begin_wire_down(j: Dictionary) -> void:
 	j.where = {"cutout": g.pole_at(j.pole), "wire": top, "end": g.pole_at(a), "people": g.pole_at(a), "down": g.pole_at(a)}
 	j.at = g.pole_at(a)
 	j.spot = "%s, %s" % [by, g.street(int(g.poles[a * PowerGrid.POLE + 5]))]
-	g.cut[key] = "0"
+	g.set_cut(key, "0")
 	t.game.main.world.relight(g.key(g.pole_at(a)), true)
 	t.undo(func() -> void:
-		g.cut.erase(key)
+		g.set_cut(key, "")
 		t.game.main.world.relight(g.key(g.pole_at(a)), true))
 	var down_wire := func() -> void:
 		t.gone("fallen")
-		g.cut.erase(key)
+		g.set_cut(key, "")
 		t.game.main.world.relight(g.key(g.pole_at(a)), true)
 	j.acts = [GEAR,
 		_a("see", "down", "look", "Look, and keep away", "Look at the wire from here. Don't go near it.", {"why": "The houses still have lights, so this line never tripped. The wire on the road is live, 7,970 volts, and so is the ground around it.", "say": "The wire hums on the asphalt. It's LIVE.", "know": "The wire is live: the houses still have light"}),
@@ -975,7 +975,7 @@ func _stand(j: Dictionary, on: bool) -> void:
 
 func _rehang(j: Dictionary) -> void:
 	for q: String in _spans_at(j.pole):
-		g.cut.erase(q)
+		g.set_cut(q, "")
 	var w: World = t.game.main.world
 	for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		w.relight(g.key(g.pole_at(j.pole)) + d, true)
@@ -990,7 +990,7 @@ func _build_pole_hit(j: Dictionary) -> void:
 		_stand(j, true)
 		_rehang(j))
 	for q: String in _spans_at(j.pole):
-		g.cut[q] = "all"
+		g.set_cut(q, "all")
 	var w: World = t.game.main.world
 	for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		w.relight(g.key(f.origin) + d, true)

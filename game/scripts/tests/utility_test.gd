@@ -202,6 +202,58 @@ func _power() -> void:
 	p.global_position = w.active.room * Vector3(-1.7, 0.1, -0.6)
 	w.give_up()
 	ok(p.global_position.y > top.y - 1.0, "nobody is left in a vault that is gone")
+	await _while_loading(w.grid())
+
+
+## Squares are made on other threads while the main one changes lights, arms and wires.
+func _while_loading(g: PowerGrid) -> void:
+	var world: World = game.main.world
+	var i := range(g.n_lights).filter(func(q: int) -> bool: return g.fault[q] == PowerGrid.OK)[0] as int
+	game.player.global_position = g.light_foot(i) + Vector3(1.5, 0.3, 0)
+	await game.settle(g.light_foot(i))
+	var k := g.key(g.light_at(i))
+	var stop := [false]
+	var made := [0, 0]
+	var tasks := []
+	for n in 2:
+		tasks.append(WorkerThreadPool.add_task(func() -> void:
+			while not stop[0]:
+				g.heads(k, world._prefabs).free()
+				g.wires(k)
+				g.hidden_things()
+				made[n] += 1))
+	var end := Time.get_ticks_msec() + 1500
+	var turns := 0
+	while Time.get_ticks_msec() < end:
+		turns += 1
+		g._lock.lock()
+		g.fault[i] = turns % 6
+		g._lock.unlock()
+		g.put_up("line_arm", Transform3D(Basis.IDENTITY, g.light_at(i)))
+		g.set_cut("test%d" % (turns % 50), "0" if turns % 2 else "")
+		g.set_hidden("test%d" % (turns % 50), ["nothing", Vector3.ZERO] if turns % 2 else [])
+		if turns % 20 == 0:
+			g.extra.erase(k)
+			await get_tree().process_frame
+	stop[0] = true
+	for id: int in tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	g.extra.erase(k)
+	for n in 50:
+		g.set_cut("test%d" % n, "")
+		g.set_hidden("test%d" % n, [])
+	g.fault[i] = PowerGrid.OK
+	ok(made[0] > 0 and made[1] > 0, "squares are made while the lights change: %s, %d changes" % [made, turns])
+	# A light that changes while its square is on the way in is right when the square is there.
+	var root: Node3D = world._near[k]
+	world.relight(k)
+	world._near[k] = true
+	g.set_fault(i, PowerGrid.GONE)
+	world._near[k] = root
+	ok(g.head_node(i) != null, "a square that was read too early still has the light")
+	world._catch_up(k)
+	ok(g.head_node(i) == null and world._late.is_empty(), "and is made again once it is here")
+	g.set_fault(i, PowerGrid.OK)
 
 
 func _cell() -> void:

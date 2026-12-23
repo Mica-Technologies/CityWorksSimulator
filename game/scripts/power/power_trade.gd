@@ -492,8 +492,7 @@ func move_light(i: int, pole: int) -> void:
 	if was.distance_to(g.pole_at(pole)) < 1.0:
 		return
 	game.main.world.set_shown("line_arm", was, false)
-	var k := g.key(g.pole_at(pole))
-	g.extra.get_or_add(k, []).append(["line_arm", Transform3D(Basis.looking_at(g.pole_front(pole), Vector3.UP), g.pole_at(pole))])
+	g.put_up("line_arm", Transform3D(Basis.looking_at(g.pole_front(pole), Vector3.UP), g.pole_at(pole)))
 	g.move_light(i, pole)
 
 
