@@ -143,12 +143,14 @@ func _process(delta: float) -> void:
 		if t[1] <= 0.0:
 			net.key_down(t[0])
 			_talking.erase(t)
-	_t -= delta
-	if _t > 0.0:
+	# Twice a second, by all the time that has gone by: a slow computer must not slow the network down.
+	_t += delta
+	if _t < 0.5:
 		return
-	_t = 0.5
+	var dt := _t
+	_t = 0.0
 	if _awake:
-		net.tick(0.5, game.signals.clock / 3600.0)
+		net.tick(dt, game.signals.clock / 3600.0)
 		var p := game.player.global_position
 		net.move(MINE, p, "shop" if game.player.fire_world and game.player.fire_world.here else "")
 	for id: String in sites:

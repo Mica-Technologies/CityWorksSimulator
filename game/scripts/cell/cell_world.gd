@@ -59,12 +59,14 @@ func phone(at: Vector3) -> Dictionary:
 func _process(delta: float) -> void:
 	if not ready_ or not game.started:
 		return
-	_t -= delta
-	if _t > 0.0:
+	# Twice a second, by all the time that has gone by: a slow computer must not slow the network down.
+	_t += delta
+	if _t < 0.5:
 		return
-	_t = 0.5
+	var dt := _t
+	_t = 0.0
 	if _awake:
-		net.tick(0.5, game.signals.clock / 3600.0)
+		net.tick(dt, game.signals.clock / 3600.0)
 	for id: String in sites:
 		ground_work(id)
 
