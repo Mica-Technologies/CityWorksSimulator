@@ -293,7 +293,7 @@ func _allow(part: String, action: String, where: String) -> String:
 			return ""
 		"climb":
 			if not here:
-				return "There is no work for you up there."
+				return "There's no work for you up there."
 			if not active.info.get("harness", false):
 				return "Nobody climbs without a harness. Put yours on first."
 		"turn":

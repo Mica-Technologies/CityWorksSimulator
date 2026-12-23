@@ -15,45 +15,46 @@ const KINDS := {
 const CAUSES := {
 	"room_fire": {
 		"heater": ["A space heater stood too close to paper", "The deepest char is behind a space heater. Its switch is still on HIGH."],
-		"battery": ["A battery pack failed on its charger", "The deepest char is round a charger. The battery on it has burst open, cell by cell."],
+		"battery": ["A battery pack failed on its charger", "The deepest char is around a charger. The battery on it has burst open, cell by cell."],
 		"smoking": ["Smoking materials in a waste bin", "The char goes down into a waste bin. There are cigarette ends at the bottom."],
 		"cord": ["An overloaded extension cord", "The char starts under a rug, along an extension cord. Its copper has melted into beads."],
 	},
 	"false_alarm": {
-		"pull": ["A pull station was pulled with no fire", "The handle is down. Nobody saw who did it, and there is no smoke or heat anywhere near it."],
+		"pull": ["A pull station was pulled with no fire", "The handle is down. Nobody saw who did it, and there's no smoke or heat anywhere near it."],
 		"dust": ["Dust in a smoke detector", "The detector is gray with dust, and somebody sanded a wall right under it today."],
-		"toast": ["Burnt toast", "It smells of toast in here. There is a toaster with two black slices in it."],
-		"steam": ["Steam from a shower or a kettle", "The ceiling is wet round the detector. It was steam."],
+		"toast": ["Burnt toast", "It smells of toast in here. There's a toaster with two black slices in it."],
+		"steam": ["Steam from a shower or a kettle", "The ceiling is wet around the detector. It was steam."],
 	},
 	"pipe": {
-		"ladder": ["A ladder broke a sprinkler", "The sprinkler's frame is bent sideways, and there is a ladder on the floor under it."],
+		"ladder": ["A ladder broke a sprinkler", "The sprinkler's frame is bent sideways, and there's a ladder on the floor under it."],
 		"frozen": ["A frozen pipe split a sprinkler", "The head has burst at the seat, and the pipe above it is ice cold. The window was left open."],
 		"rust": ["An old sprinkler gave way", "The head is green with corrosion. Nothing touched it. It just let go."],
 	},
 	"car_fire": {
-		"fuel": ["A fuel leak onto a hot engine", "The burn is deepest round the fuel line, right above the exhaust."],
+		"fuel": ["A fuel leak onto a hot engine", "The burn is deepest around the fuel line, right above the exhaust."],
 		"electric": ["A short in the wiring under the hood", "The main cable has rubbed through on a bracket. The copper is beaded there."],
 		"brake": ["A brake that never let go", "One wheel burned long before the rest. Its brake is stuck on."],
 	},
 	"wires": {
-		"branch": ["A branch brought the wire down", "There is a fresh branch on the sidewalk, right under the break."],
+		"branch": ["A branch brought the wire down", "There's a fresh branch on the sidewalk, right under the break."],
 		"clamp": ["A connector on the pole failed", "The end of the wire is clean, with half of a burnt clamp still on it."],
 	},
 	"medical": {},
 }
 
 const GUIDE := [
+	["Stuck?", "Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\nTurnout gear is on the rack at the station, and air packs, hose and tools are on the engine. {down} puts your mask on and takes it off, {keys} is the irons, and {gauge} is the thermal camera.\nYour partner and the pump operator are under Calls on your phone ({phone}) once you're at the scene. One stays with you or waits, the other can take the hydrant.\nIf you can't get out of a spot, press Esc and choose \"Put me back by the engine\"."],
 	["The first two minutes", "Read the run sheet: where it is, and what was reported. Turnout gear and an air pack go on before you leave the floor. Then lights and siren. The emitter on the roof asks the signals ahead for a green, but look before you go through."],
-	["Most alarms are not fires", "Go in as if this one is. Read the panel: it names the zone and the device. Walk there with the camera, look at the device, and find out what set it off. Then tell the building what you found."],
+	["Most alarms aren't fires", "Go in as if this one is. Read the panel: it names the zone and the device. Walk there with the camera, look at the device, and find out what set it off. Then tell the building what you found."],
 	["Your air", "A 45 minute bottle gives about 20 minutes of hard work. Mask on before the smoke, never after. When the bell rings you have a third left, and that third is for the way out."],
-	["Stay with your partner", "Nobody works alone in smoke. If your partner is not beside you, wait or go back."],
-	["Doors", "A closed door holds a fire back for a long time. Keep it shut until you have water. Every open door gives the fire air and the smoke a way."],
-	["Smoke and heat", "Smoke fills a room from the ceiling down. Under it you can see and breathe easier, so crouch. Fog from the nozzle takes the heat out of the smoke; a straight stream reaches what is burning."],
+	["Stay with your partner", "Nobody works alone in smoke. If your partner isn't beside you, wait or go back."],
+	["Doors", "A closed door holds a fire back for a long time. Keep it shut until you have water. Every open door gives the fire air and the smoke a way out."],
+	["Smoke and heat", "Smoke fills a room from the ceiling down. Under it you can see and breathe easier, so crouch. Fog from the nozzle takes the heat out of the smoke; a straight stream reaches what's burning."],
 	["The pump", "Shift to PUMP. Open TANK TO PUMP. Open the crosslay. Bring the throttle up to about 120 psi. The hose keeps about 70 of that for itself, and 50 are left at the nozzle: 150 gallons a minute. Your tank is empty in five minutes, so get a hydrant."],
-	["Hydrants", "Take the supply line to the nearest one, screw it on, and open it all the way. If nothing comes it is dead: take the line off and go to the next one. Then open the main intake at the panel."],
-	["Sprinklers", "A sprinkler system that works will hold most fires. Feed it through the fire department connection at 125 psi or more. If its valve is shut it will do nothing: opening the valve, or feeding the connection, puts water on the fire."],
-	["After the fire", "Set the fan at the door and clear the smoke, but not before the fire is knocked down. Open up where it started, check the walls with the camera, and find the cause. Never reset an alarm system that has worked: write it down and hand it over to the life safety company."],
-	["Wires down", "Every wire is live until the power company says it is dead. Stay thirty feet away and keep everybody else there too. Cones, tape, one phone call, and wait."],
+	["Hydrants", "Take the supply line to the nearest one, screw it on, and open it all the way. If nothing comes out, it's dead: take the line off and go to the next one. Then open the main intake at the panel."],
+	["Sprinklers", "A sprinkler system that works will hold most fires. Feed it through the fire department connection at 125 psi or more. If its valve is shut, it won't do anything: opening the valve, or feeding the connection, puts water on the fire."],
+	["After the fire", "Set the fan at the door and clear the smoke, but not until the fire is knocked down. Open up where it started, check the walls with the camera, and find the cause. Never reset an alarm system that has worked: write it down and hand it over to the life safety company."],
+	["Wires down", "Every wire is live until the power company says it's dead. Stay thirty feet away and keep everybody else there too. Cones, tape, one phone call, and wait."],
 	["Car fires", "Come from the side, in full gear and on air. Fire under a shut hood hides from your stream: force it. Soak it, then check it with the camera before you leave."],
 ]
 

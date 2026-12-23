@@ -335,7 +335,7 @@ func _allow(part: String, action: String, where: String) -> String:
 	match [RadioKit.plain(part), action]:
 		["ladder", "climb"]:
 			if active.is_empty() or active.get("where", "") != where:
-				return "There is no work for you up there."
+				return "There's no work for you up there."
 			if s.powered() and active.kind != "dish":
 				return "The antennas up there send 500 watts. Turn the site off at its breaker first."
 		["breaker", "turn"]:

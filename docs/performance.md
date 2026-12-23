@@ -10,9 +10,10 @@ much there is to spend, what is spent now, and how to find out.
 | Least | integrated graphics of about 2020 (Iris Xe, Vega 8, M1), four cores, 8 GB of memory | 1080p, Low, 60 frames a second |
 | Good | a middling graphics card with 6 GB of its own (RTX 2060, RX 5600 XT, M1 Pro), six cores, 16 GB | 1440p, High, 60 frames a second |
 
-Nobody has run it on the first of these yet. The budgets below are estimates of what such a computer can do, reasoned
-from its share of the work: about a tenth of the graphics power and half the speed on one core of the computer the
-numbers were taken on. Correct them when somebody has measured.
+These are targets, not findings. Nobody has run it on either of them yet, and as things stand 8 GB of memory is probably
+too little: see [Memory](#memory-as-buildings-are-visited). The budgets below are estimates of what the first computer can
+do, reasoned from its share of the work: about a tenth of the graphics power and half the speed on one core of the computer
+the numbers were taken on. Correct them when somebody has measured.
 
 For comparison, and from memory, so only about right: Euro Truck Simulator 2 asks for a GTX 1050 class card and 8 GB,
 Farming Simulator 22 for a GTX 660 class card and 8 GB, PowerWash Simulator for a GTX 760 class card and 8 GB, and
@@ -29,8 +30,8 @@ A frame at 60 a second is 16.7 ms. On the least computer, at Low:
 | Triangles | 1.5 M | 1.5 M | |
 | Nodes in the scene | 25,000 | 30,000 | memory, and the time to come and go |
 | Scripts, on the test computer | 2 ms | 2 ms | twice that on the least one |
-| Memory | 1.2 GB | 1.2 GB | |
-| Video memory | 1.5 GB | 1.5 GB | integrated graphics take it from the same 8 GB |
+| Memory, the game's own (`static_mb`) | 1.2 GB | 1.2 GB | |
+| Video memory | 900 MB | 900 MB | integrated graphics take it from the same 8 GB. More for the other presets: see below |
 | Reflection probes | 0 | 48 | the renderer stops for good above the 48 it is set up for |
 | Lights with shadows, the sun apart | 0 | 4 | each draws its surroundings again |
 | Worst frame while moving | 33 ms | 33 ms | |
@@ -39,6 +40,12 @@ At High, half as much again of draws and four times the triangles are fine. A ne
 about 100 draws and 0.2 ms of script where it is at work, and nothing at all where it is not.
 
 ## What it costs now
+
+Measured on an Apple M5 Pro that was doing other work as well: read the times as a hint, and the counts as the truth. Both
+tables were taken before buildings were taken down behind the player, one place after another in a single run, so their
+video memory climbs from line to line. The figures under [Memory](#memory-as-buildings-are-visited) are the ones to go by.
+Six places have joined the benchmark since and aren't in the tables: `downtown_drive`, `bus_cab`, `metro_station`,
+`metro_ride`, `snow_storm` and `room_fire`.
 
 At Low and 1080p:
 
@@ -78,11 +85,9 @@ At Medium and High:
 | `console` | 2,075 | 3.9 M | 2,332 | 5.4 M | 2,224 |
 | `yard` | 1,754 | 2.6 M | 2,064 | 3.5 M | 2,256 |
 
-Over the budget still: triangles inside the hospital, the mall and the school, and some outdoors; video memory where
-several buildings have been visited; shadow draws in the hospital. The first sight of a new kind of material can stop
+Over the budget still: triangles inside the hospital, the mall and the school, and in many places outdoors; video memory
+on Low and High; shadow draws in the hospital. The first sight of a new kind of material can stop
 the picture for a third of a second or more while its shader is made.
-
-Times are from an Apple M5 Pro that was doing other work as well: read them as a hint, and the counts as the truth.
 
 ## Memory as buildings are visited
 
@@ -107,11 +112,10 @@ presses it to give any back:
 | Medium | 2,319 | not measured | 3,554 |
 | High | 3,241 | 5,176 | 4,283 |
 
-So the game does not need 12 GB, but this is too much still for a computer with 8 GB, and it goes on rising slowly: some
+So about 3.3 GB on Low and 4.3 GB on High. That is too much still for a computer with 8 GB, and it goes on rising slowly: some
 200 MB of the engine's own memory over the twenty visits has not been found yet. Nobody has tried it on 8 GB.
 
 ## Measuring
-
 
 ```
 godot --path game -- --auto=perf --quality=0

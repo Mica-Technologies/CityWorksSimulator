@@ -59,7 +59,7 @@ func pass_(m: float) -> void:
 
 func _did_part(part: String, action: String, text: String) -> void:
 	if text != "":
-		var no := " first" in text or ["You need", "Nobody", "There is no"].any(func(s: String) -> bool: return text.begins_with(s))
+		var no := " first" in text or ["You need", "Nobody", "There's no"].any(func(s: String) -> bool: return text.begins_with(s))
 		GameState.toast.emit(text, "warn" if no else "info")
 	deed("did", [part, action])
 
