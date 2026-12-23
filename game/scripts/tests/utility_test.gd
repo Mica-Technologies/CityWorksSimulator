@@ -111,6 +111,18 @@ func _water() -> void:
 		net.turn(v, 1.0)
 	ok(w._all_open(), "what was left half way in one job does not spoil the next")
 	w.give_up()
+	# 811 marks where the digging will be, and does not know where the leak is.
+	w.take(w.make("leak"))
+	var paint := func() -> Array: return w.things.keys().filter(func(k: String) -> bool: return k.begins_with("paint"))
+	w.at_job = true
+	w.active.info.at = w._on(w._pipe(), w.active.info.s)
+	w._call_811()
+	ok(w.did("marked") == 0 and paint.call().is_empty() and w.actions(w.active).is_empty(), "811 has nothing to mark before the leak is found")
+	w.active.info.mark = w.active.info.at + Vector3(12, 0, 0)
+	w._call_811()
+	ok(w.did("marked") == 1 and paint.call().size() == 10, "with a mark on the pavement they come")
+	ok(paint.call().all(func(k: String) -> bool: return (w.things[k] as Node3D).position.distance_to(w.active.info.mark) < 6.0), "and paint where the mark is, right or wrong")
+	w.give_up()
 	# A hydrant that is knocked over takes water from its main until its own valve is shut.
 	w.take(w.make("hydrant_hit"))
 	var hit: int = w.active.info.hyd[0]
