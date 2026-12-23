@@ -7,7 +7,7 @@ extends Crew
 ##
 ## An act: {id, on, tool, do, hint, why, know, needs, safe, harm, read, part, check, skip, fx, say}. `tool` is
 ## look, hands, hold, stick, meter or call. `needs` must be done first or nothing happens. `safe` must be done
-## first or it hurts, and `harm` says how.
+## first or it hurts, and `harm` says how; `bare` says it for the gloves alone, which then come last in `safe`.
 
 const GRAB := 2.7                   # how far the hands reach
 const POKE := 3.6                   # and the hot stick
@@ -172,6 +172,9 @@ func do(a: Dictionary) -> void:
 	for n: String in a.get("safe", []):
 		if not did_act(n):
 			var h: Array = a.get("harm", [SHOCK, "Touched a live line"])
+			# Without the gloves is one mistake, and before it was proven dead another.
+			if n == "ppe":
+				h = a.get("bare", h)
 			blame(h[0], h[1])
 			if int(h[0]) >= 25:
 				game.player.stun(1.6)

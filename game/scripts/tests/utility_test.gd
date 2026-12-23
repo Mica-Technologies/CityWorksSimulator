@@ -209,7 +209,54 @@ func _power() -> void:
 		w.undo(func() -> void: order.append(n))
 	w.give_up()
 	ok(order == [2, 1, 0], "the newest change is put back first: %s" % [order])
+	for k: String in w.kinds():
+		await _in_order(w, k)
+	_gloves(w)
 	await _while_loading(w.grid())
+
+
+## The acts of a job in the order the walk-through gives them: nothing is refused, nothing hurts, a hundred marks.
+func _in_order(w: PowerTrade, k: String) -> void:
+	Kit.reset()
+	w.take(w.make(k))
+	game.player.global_position = w.active.at + Vector3(2.0, 0.3, 0)
+	await game.settle(w.active.at)
+	w._look()
+	ok(not w.things.is_empty(), "%s: the scene is there" % k)
+	for a: Dictionary in w.acts().duplicate():
+		if a.get("part", "") != "":
+			Kit.reset()
+			Kit.load_up(a.part)
+		w.do(a)
+		ok(w.did_act(a.id), "%s: %s can be done in its turn" % [k, a.id])
+	ok(not w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "%s: nothing in the right order hurts: %s" % [k, w.active.deeds])
+	ok(w.ready_to_close(), "%s: then it is done: %s" % [k, w.checks()])
+	var ids := w.acts().map(func(a: Dictionary) -> String: return a.id)
+	if k in ["squirrel", "tx_dead", "tx_over"]:
+		var want := ["take", "tester", "test", "ground"]
+		ok(want.all(func(q: String) -> bool: return q in ids) and range(3).all(func(n: int) -> bool: return ids.find(want[n]) < ids.find(want[n + 1])), "%s: open and tagged, a tried tester, dead, grounded: %s" % [k, ids])
+	w.give_up()
+
+
+## What is measured or touched up high before its turn, and with bare hands.
+func _gloves(w: PowerTrade) -> void:
+	w.take(w.make("tx_dead"))
+	w.do(w.act_of("see"))
+	w.do(w.act_of("ohms"))
+	ok(not w.did_act("ohms"), "nobody measures a winding with the fuse in")
+	w.do(w.act_of("take"))
+	w.do(w.act_of("test"))
+	ok(not w.did_act("test"), "nor trusts a tester that was not tried")
+	var before: int = w.active.deeds.size()
+	w.do(w.act_of("tester"))
+	ok(w.active.deeds.size() > before, "bare hands on the high side count")
+	w.give_up()
+	w.take(w.make("squirrel"))
+	for a: String in ["ppe", "see", "take", "guard"]:
+		w.do(w.act_of(a))
+	ok(not w.did_act("guard"), "no guard goes on a can that is not tested and grounded")
+	game.player._stun = 0.0
+	w.give_up()
 
 
 ## Squares are made on other threads while the main one changes lights, arms and wires.

@@ -260,7 +260,7 @@ func wrong_order() -> void:
 	t.ok(w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame" and d[1][0] == PowerTrade.SHOCK), "and it is on the record")
 	await t.pic("pw_shock")
 	await fast(3.0)
-	var ids := ["ppe", "apart", "test", "ground", "down", "up"]
+	var ids := ["ppe", "tester", "apart", "test", "ground", "down", "up"]
 	for a: String in ids:
 		w.do(w.act_of(a))
 	Kit.load_up("link_10")

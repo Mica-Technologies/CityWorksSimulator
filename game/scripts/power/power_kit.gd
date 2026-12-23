@@ -48,7 +48,7 @@ const ALIKE := [
 const LESSONS := {
 	"pw_lamp": ["A street light that's out", "The bucket, the light's door, the lamp", "light_lamp"],
 	"pw_fuse": ["Lights that quit for no reason", "The fuse in the pole, and a splice", "light_fuse"],
-	"pw_squirrel": ["Six houses dark", "Reading an outage, the cutout, the hot stick", "squirrel"],
+	"pw_squirrel": ["Six houses dark", "Reading an outage, the cutout, and proving it dead", "squirrel"],
 	"pw_transformer": ["A new transformer", "Dead, tested and grounded before you touch it", "tx_dead"],
 	"pw_wire": ["Wire down", "Making the street safe, then the line", "wire_down"],
 	"pw_cable": ["Lines you can't see", "Fault indicators, switching, and finding the spot", "cable"],
@@ -79,7 +79,7 @@ const TELLS := {
 const GUIDE := [
 	["Stuck?", """Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone. {go_on} moves on from a step you only need to read.
 The guided lessons on the front page cover one kind of problem at a time."""],
-	["Every call", """1. Cones out behind the truck. Gloves, hard hat and suit from the gear locker.
+	["Every call", """1. Cones out behind the truck. Gloves, sleeves, hard hat and suit from the gear locker.
 2. Figure out how much is dark before you look for why.
 3. If you have to touch a line: open it, tag it, test it, ground it. In that order.
 4. Fix it. Parts are in the truck's bins.
@@ -96,7 +96,7 @@ The last arm is fiberglass and doesn't carry current to the ground. Your own bod
 Look at the map before you look at the pole."""],
 	["Dead, tested, grounded", """A line that's off isn't necessarily dead. Somebody else can close it, a generator in a basement can feed it backwards, and a line beside it can charge it.
 - OPEN every way in, and hang a tag with your name on each. Only the person on the tag can close a tagged switch.
-- TEST with a tester you just saw work on something live.
+- TEST with a tester you just saw work on something live, and keep the gloves and sleeves on: until this says so, it's live.
 - GROUND: the clamp to the neutral or the ground rod goes on first, then the one on the line, with the stick.
 - Take the grounds off in the opposite order: the line first, the ground end last."""],
 	["Wire on the ground", """It's live. It stays live until you've opened it, tested it and grounded it yourself. A recloser can switch a downed line back on two or three times.
