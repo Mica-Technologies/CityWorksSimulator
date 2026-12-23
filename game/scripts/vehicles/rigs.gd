@@ -15,6 +15,14 @@ static func _b(kit: Dictionary, key: String, lo: Vector3, hi: Vector3, front := 
 	Vehicles.block(kit, key, lo.min(hi), lo.max(hi), front, back, side)
 
 
+## A flat pane on the side of the cab. It has no back, so whoever sits inside looks out through it. It leans in with the body.
+static func _pane(kit: Dictionary, key: String, s: float, x: float, y0: float, y1: float, z0: float, z1: float) -> void:
+	var near := z1 if s < 0.0 else z0
+	var far := z0 if s < 0.0 else z1
+	var lean := func(y: float) -> float: return s * (x - 0.04 * (y - 1.55) / 1.19)
+	Vehicles.quad(kit, key, v3(lean.call(y0), y0, near), v3(lean.call(y0), y0, far), v3(lean.call(y1), y1, far), v3(lean.call(y1), y1, near))
+
+
 static func _bar(kit: Dictionary, key: String, a: Vector3, b: Vector3, r: float, sides := 8) -> void:
 	Hardware.tube(kit, key, [a, b], [r, r], sides)
 
@@ -58,12 +66,12 @@ static func _cab(kit: Dictionary, f: float) -> void:
 		var p := [v3(x0, 1.66, slope.call(1.66)), v3(x1, 1.66, slope.call(1.66)), v3(x1 - s * 0.03, 2.60, slope.call(2.60)), v3(x0, 2.60, slope.call(2.60))]
 		if s < 0.0:
 			p.reverse()
-		Vehicles.quad(kit, "glass", p[3], p[2], p[1], p[0])
+		Vehicles.quad(kit, "glass", p[0], p[1], p[2], p[3])
 		_bar(kit, "trim", v3(s * 0.30, 1.62, slope.call(1.62) - 0.02), v3(s * 0.86, 2.18, slope.call(2.18) - 0.02), 0.010, 5)
 		# Side windows: the front door, over the wheel, the crew's door.
 		for q: Array in [[0.40, 1.28, 1.62], [1.52, 2.42, 1.80], [2.66, 3.46, 1.62]]:
-			_b(kit, "trim", v3(s * (W - 0.05), q[2] - 0.03, f + q[0] - 0.03), v3(s * (W + 0.004), 2.60, f + q[1] + 0.03), 0.0, 0.0, 0.0)
-			_b(kit, "glass", v3(s * (W - 0.05), q[2], f + q[0]), v3(s * (W + 0.009), 2.57, f + q[1]))
+			_pane(kit, "trim", s, W + 0.004, q[2] - 0.03, 2.60, f + q[0] - 0.03, f + q[1] + 0.03)
+			_pane(kit, "glass", s, W + 0.009, q[2], 2.57, f + q[0], f + q[1])
 		for z: float in [0.30, 1.40, 2.56, 3.58]:
 			_b(kit, "trim", v3(s * (W - 0.01), 0.60, f + z), v3(s * (W + 0.0025), 2.68, f + z + 0.012))
 		for z: float in [1.14, 3.32]:

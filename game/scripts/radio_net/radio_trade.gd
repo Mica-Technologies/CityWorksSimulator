@@ -87,6 +87,7 @@ func _init() -> void:
 	id = "radio"
 	title = "Radio technician"
 	icon = "antenna"
+	group = "Utilities"
 	company = "Merrimack radio shop"
 	blurb = "Towers, repeaters and radios: how the police, the fire department and the works crews talk."
 	pitch = "You keep the city's radio system on the air, from a shop beside the dispatch floor. Five sites send every call at once. When one goes deaf, somebody out there calls for help and nobody hears. Measure first, tell dispatch before a site goes off, climb only with the transmitters down, and leave a reading that proves it's fixed."

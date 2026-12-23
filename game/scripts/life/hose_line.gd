@@ -184,7 +184,7 @@ func status_text() -> String:
 	if valve_open:
 		var p := _player()
 		state = "CHARGED: hold LMB to open the nozzle" if p == null or p.hands.has_water() else "NO WATER: a sprinkler/standpipe control valve is shut"
-	return "Hose nozzle  %.0f of %.0f m laid\n%s   Q put down" % [laid_length(), length, state]
+	return "Hose nozzle  %d of %d ft laid\n%s   Q put down" % [roundi(laid_length() * 3.281), roundi(length * 3.281), state]
 
 
 func laid_length() -> float:
@@ -249,7 +249,7 @@ func follow(p: Player) -> void:
 		_stretched_msg -= get_physics_process_delta_time()
 		if _stretched_msg <= 0.0:
 			_stretched_msg = 3.0
-			_toast("The hose is fully stretched (%.0f m)" % length)
+			_toast("That is all the hose there is: %d ft." % roundi(length * 3.281))
 	_last_foot = foot
 	_redraw(foot)
 
