@@ -108,7 +108,7 @@ static func _seat(s: Solid, x: float, y: float, z: float) -> void:
 	s.box(Vector3(x, y, z), Vector3(0.25, 0.075, 0.25), "seat", 0.06, 3)
 	s.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(x, y + 0.42, z + 0.27)), Vector3(0.24, 0.37, 0.06), "seat", 0.055, 3)
 	s.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(x, y + 0.85, z + 0.335)), Vector3(0.13, 0.08, 0.045), "seat", 0.04, 2)
-	s.box(Vector3(x - 0.02, y + 0.42, z + 0.19), Vector3(0.022, 0.40, 0.006), "#8a1a16:0.8", 0.0)
+	s.box(Vector3(x - 0.02, y + 0.42, z + 0.19), Vector3(0.022, 0.40, 0.006), "#2b2c2f:0.8", 0.0)
 
 
 ## The cabs. Returns the paint of the outside, the glass and the inside.
@@ -220,19 +220,20 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 	i.box(Vector3(0, belt - 0.30, f + 0.26), Vector3(w - 0.07, 0.17, 0.20), "dash", 0.06, 2)
 	i.box(Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(sx, belt - 0.11, f + 0.40)), Vector3(0.24, 0.10, 0.05), "dash", 0.03)
 	i.box(Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(sx, belt - 0.079, f + 0.454)), Vector3(0.205, 0.072, 0.004), "screen", 0.0)
-	i.tube([Vector3(sx, fl + 0.05, f + 0.30), Vector3(sx, belt - 0.16, f + 0.60)], 0.035, "trim", 10)
+	i.tube([Vector3(sx, fl + 0.05, f + 0.30), Vector3(sx, belt - 0.085, f + 0.595)], 0.035, "trim", 10)
 	_seat(i, sx, fl + 0.40, f + 1.12)
 	_seat(i, -sx, fl + 0.40, f + 1.12)
 	for k: float in [-1.0, 1.0]:
-		i.box(Vector3(k * (w - 0.075), (fl + belt) / 2.0 + 0.02, (f + b) / 2.0 - 0.45), Vector3(0.022, (belt - fl) / 2.0 - 0.06, 0.42), "dash", 0.015)
+		i.box(Vector3(k * (w - 0.075), (fl + belt) / 2.0 + 0.02, (f + b) / 2.0), Vector3(0.022, (belt - fl) / 2.0 - 0.01, (b - f) / 2.0 - 0.07), "dash", 0.015)
 		i.box(Vector3(k * (w - 0.12), fl + 0.36, (f + b) / 2.0 - 0.40), Vector3(0.035, 0.03, 0.24), "seat", 0.02)
 		i.tube([Vector3(k * (w - 0.075), belt + 0.02, f + 0.08), Vector3(k * (w - 0.14), roof - 0.14, f + 0.08 + lean)], 0.05, "liner", 8)
 		i.span(Vector3(k * (w - 0.12), belt, f + 0.96), Vector3(k * (w - 0.07), roof - 0.14, f + 1.20), "liner", 0.01)
 	i.span(Vector3(-w + 0.10, roof - 0.15, f + lean), Vector3(w - 0.10, roof - 0.115, b - 0.05), "liner", 0.01)
-	i.span(Vector3(-w + 0.06, fl, b - 0.075), Vector3(w - 0.06, belt + 0.16, b - 0.06), "liner", 0.0)
+	i.span(Vector3(-w + 0.06, fl, b - 0.075), Vector3(w - 0.06, belt + 0.205, b - 0.06), "liner", 0.0)
+	i.span(Vector3(-0.45, belt + 0.615, b - 0.075), Vector3(0.45, roof - 0.12, b - 0.062), "liner", 0.0)
 	for k: float in [-1.0, 1.0]:
-		i.span(Vector3(k * 0.45, belt + 0.16, b - 0.075), Vector3(k * (w - 0.08), roof - 0.12, b - 0.062), "liner", 0.0)
-	i.box(Vector3(sx + 0.02, roof - 0.20, f + lean + 0.10), Vector3(0.27, 0.055, 0.008), "seat", 0.006)
+		i.span(Vector3(k * 0.45, belt + 0.20, b - 0.075), Vector3(k * (w - 0.08), roof - 0.12, b - 0.062), "liner", 0.0)
+	i.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(sx + 0.02, roof - 0.168, f + lean + 0.15)), Vector3(0.27, 0.008, 0.075), "seat", 0.006)
 	# The machine's box beside the driver.
 	var cx := sx - side * 0.42
 	i.box(Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(cx, belt - 0.22, f + 0.66)), Vector3(0.135, 0.075, 0.20), "trim", 0.03)
@@ -248,7 +249,7 @@ static func places(p: Dictionary) -> Dictionary:
 	var side := 1.0 if p.type == "side" else -1.0
 	var sx := side * (0.58 if low else 0.50)
 	var belt := 1.78 if low else 1.72
-	return {"eye": Vector3(sx, (2.30 if low else 2.27), f + 1.05), "rim": Vector3(sx, belt - 0.17, f + 0.66), "box": Vector3(sx - side * 0.42, belt - 0.14, f + 0.66), "screen": Vector3(sx - side * 0.40, belt + 0.10, f + 0.36), "side": side, "front": f, "belt": belt, "w": 1.16 if low else 1.02, "dash": Vector3(sx, belt - 0.077, f + 0.4565)}
+	return {"eye": Vector3(sx, (2.30 if low else 2.13), f + 1.05), "rim": Vector3(sx, belt - 0.075, f + 0.61), "box": Vector3(sx - side * 0.42, belt - 0.14, f + 0.66), "screen": Vector3(sx - side * 0.40, belt + 0.10, f + 0.36), "side": side, "front": f, "belt": belt, "w": 1.16 if low else 1.02, "dash": Vector3(sx, belt - 0.077, f + 0.4565)}
 
 
 static func steering() -> ArrayMesh:

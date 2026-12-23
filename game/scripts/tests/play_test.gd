@@ -146,6 +146,9 @@ func _go() -> void:
 		if DisplayServer.get_name() != "headless":
 			await _drive()
 		await DriveTest.new(self).call_()
+	elif part == "cabs":
+		await game.begin("practice")
+		await CabsPlay.new(self).call_()
 	elif part == "shop":
 		await ShopPlay.new(self).call_()
 	elif part == "bases":

@@ -40,7 +40,7 @@ static func make(n: int) -> EngineTruck:
 func _ready() -> void:
 	GameState.truck = self
 	kind = "engine"
-	eyes = Vector3(-0.62, 2.28, NOSE + 1.15)
+	eyes = CabKit.eye(kind)
 	collision_layer = 2
 	collision_mask = 3
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
@@ -93,7 +93,6 @@ func _ready() -> void:
 	add_child(_click)
 	_lamps()
 	_words()
-	_cab()
 	_doors()
 	_panel()
 
@@ -143,32 +142,6 @@ func _words() -> void:
 
 
 ## What the driver sees of the cab: the dash, the wheel, and the radio between the seats.
-func _cab() -> void:
-	var s := Solid.new()
-	s.span(Vector3(-1.14, 1.30, NOSE + 0.10), Vector3(1.14, 1.58, NOSE + 0.52), "dash", 0.04)
-	s.span(Vector3(-0.22, 1.10, NOSE + 0.52), Vector3(0.22, 1.62, NOSE + 0.86), "trim", 0.03)
-	s.span(Vector3(-0.17, 1.40, NOSE + 0.855), Vector3(0.17, 1.58, NOSE + 0.872), "screen", 0.004)
-	for e: float in [-0.62, 0.62]:
-		s.span(Vector3(e - 0.26, 0.98, NOSE + 0.98), Vector3(e + 0.26, 1.16, NOSE + 1.48), "seat", 0.05)
-		s.span(Vector3(e - 0.26, 1.10, NOSE + 1.44), Vector3(e + 0.26, 1.90, NOSE + 1.60), "seat", 0.05)
-	# The doors under their windows, and the posts that hold the roof.
-	for e: float in [-1.0, 1.0]:
-		s.span(Vector3(e * 1.13, 0.60, NOSE + 0.14), Vector3(e * 1.19, 1.60, NOSE + 1.40), "liner", 0.02)
-		s.span(Vector3(e * 1.09, 1.10, NOSE + 0.62), Vector3(e * 1.14, 1.17, NOSE + 1.10), "trim", 0.015)
-		s.span(Vector3(e * 1.10, 1.56, NOSE + 0.23), Vector3(e * 1.16, 2.74, NOSE + 0.36), "liner", 0.02)
-		s.span(Vector3(e * 1.10, 1.56, NOSE + 1.30), Vector3(e * 1.16, 2.74, NOSE + 1.50), "liner", 0.02)
-		s.span(Vector3(e * 1.10, 2.58, NOSE + 0.30), Vector3(e * 1.16, 2.76, NOSE + 1.40), "liner", 0.02)
-	s.span(Vector3(-1.14, 2.60, NOSE + 0.24), Vector3(1.14, 2.74, NOSE + 0.40), "liner", 0.02)
-	var mi := s.node(self, 0.1)
-	mi.layers = OWN_LAYER
-	var rim := MeshInstance3D.new()
-	rim.layers = OWN_LAYER
-	rim.mesh = TrashModels.steering()
-	rim.position = Vector3(-0.62, 1.62, NOSE + 0.66)
-	rim.rotation.x = -0.75
-	add_child(rim)
-
-
 func _put(key: String, at: Vector3, size: Vector3, name_: Variant, act: Callable, hint: Variant, second := Callable(), second_hint: Variant = "", hold := 0.0) -> Usable:
 	var u := Usable.make(self, at, size, name_, act, hint)
 	u.second = second

@@ -23,10 +23,7 @@ static func build(kit: Dictionary, shut := true) -> void:
 	var ax := [-L + 1.1, L - 1.45]
 	# The cab is the one the bucket truck has.
 	kit[Vehicles.SHIFT] = Vector3(0, 0, -L + 1.45)
-	Vehicles.body(kit, {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.10, "solid": true, "cab": true,
-		"belt": [[-1.45, 1.06], [-1.32, 1.17], [-0.50, 1.32], [1.45, 1.36]],
-		"roof": [[-0.52, 1.31], [-0.22, 1.70], [0.10, 2.04], [0.42, 2.115], [1.20, 2.11], [1.45, 2.05]],
-		"screen": [-0.52, 0.06], "back": [1.41, 1.45], "glass": [-0.18, 1.22], "posts": [0.12], "seams": [[0.13, 0.0], [1.27, -0.14]]})
+	Vehicles.body(kit, Vehicles.shape("truck_cab"))
 	kit.erase(Vehicles.SHIFT)
 	Vehicles.block(kit, "steel", Vector3(-1.02, 0.44, -L - 0.05), Vector3(1.02, 0.70, -L + 0.14), 0.08, 0.0, 0.03)
 	Vehicles.block(kit, "white", Vector3(-0.152, 0.50, -L - 0.058), Vector3(0.152, 0.652, -L - 0.048))

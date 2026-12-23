@@ -53,7 +53,11 @@ static func _shutter(kit: Dictionary, s: float, y0: float, y1: float, z0: float,
 static func _cab(kit: Dictionary, f: float) -> void:
 	var back := f + 3.70
 	_b(kit, "trim", v3(-0.6, 0.42, f + 0.3), v3(0.6, 0.95, back))
-	_b(kit, RED, v3(-W, 0.55, f), v3(W, 1.55, back), 0.03, 0.0, 0.0)
+	# With no lid: whoever sits in it looks down into the footwell.
+	var lo := [v3(-W, 0.55, f), v3(W, 0.55, f), v3(W, 0.55, back), v3(-W, 0.55, back)]
+	var hi := [v3(-W, 1.55, f + 0.03), v3(W, 1.55, f + 0.03), v3(W, 1.55, back), v3(-W, 1.55, back)]
+	for i in 4:
+		Vehicles.quad(kit, RED, lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i])
 	# The upper half leans back at the front. The roof is raised over the crew.
 	_b(kit, RED, v3(-W, 1.55, f + 0.03), v3(W, 2.74, back), 0.20, 0.0, 0.04)
 	_b(kit, "white", v3(-W + 0.05, 2.74, f + 0.24), v3(W - 0.05, 2.90, back), 0.10, 0.0, 0.06)

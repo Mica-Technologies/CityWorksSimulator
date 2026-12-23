@@ -5,6 +5,7 @@ instance uniform vec3 crush_dir = vec3(0.0, 1.0, 0.0);
 instance uniform float crush_seed = 0.0;
 instance uniform float dirt : hint_range(0.0, 1.0) = 0.35;
 instance uniform float soot : hint_range(0.0, 1.0) = 0.0;
+instance uniform float indoors : hint_range(0.0, 1.0) = 0.0;     // the inside of a cab: dark after dark, whatever the sky gives
 instance uniform float glow : hint_range(0.0, 1.0) = 0.0;
 #ifdef HOPPER
 // In the hopper nothing goes through the steel: every corner that would end up behind a plate, under the floor or in
@@ -164,9 +165,9 @@ void fragment() {
 	}
 	float r2 = rough;
 	wetten(p, col, r2, 0.35);
-	ALBEDO = col;
+	ALBEDO = col * (1.0 - 0.74 * indoors * night);
 	ROUGHNESS = clamp(r2, 0.03, 1.0);
 	METALLIC = metal * (1.0 - g) * (1.0 - chip);
-	SPECULAR = 0.5;
+	SPECULAR = 0.5 * (1.0 - 0.8 * indoors * night);
 	EMISSION = vec3(1.0, 0.28, 0.03) * glow * smoothstep(0.35, 0.7, fine + broad * 0.4) * 6.0;
 }

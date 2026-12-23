@@ -27,6 +27,7 @@ static func fit(t: Truck) -> AmbulanceRig:
 	var a := AmbulanceRig.new()
 	a.truck = t
 	t.kind = "ambulance"
+	t.eyes = CabKit.eye(t.kind)
 	var kit := {}
 	Ambulance.build(kit, false)
 	Ambulance.inside(kit)

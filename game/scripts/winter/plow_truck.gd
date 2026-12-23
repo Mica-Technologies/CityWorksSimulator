@@ -67,7 +67,9 @@ func _ready() -> void:
 	var c := RoadModels.cab()
 	_mesh(self, c[0], 0.45)
 	_mesh(self, c[1], -1.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mesh(self, c[2], 0.12).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var room := _mesh(self, c[2], 0.12)
+	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	room.set_instance_shader_parameter("indoors", 1.0)
 	_mesh(self, PlowModels.bed(), 0.55)
 	var pl := TrashModels.places(P)
 	_rim.position = pl.rim
