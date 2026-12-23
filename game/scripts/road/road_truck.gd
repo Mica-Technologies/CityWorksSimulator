@@ -536,9 +536,10 @@ func _process(delta: float) -> void:
 
 func _sit() -> void:
 	var pl := driver
+	# The eyes last: they go along when the player is moved.
+	pl.global_position = global_position
 	var b := global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
 	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(TrashModels.places(P).eye) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
-	pl.global_position = global_position
 	pl.target = null
 	_rim.rotation = Vector3(-0.75, 0, 0)
-	_rim.rotate_object_local(Vector3.BACK, steer * 6.5)
+	_rim.rotate_object_local(Vector3.BACK, smooth.steer * 6.5)

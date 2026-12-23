@@ -21,6 +21,8 @@ func call_(part: String) -> void:
 	var list: Array = {"engine": ["room_fire"], "engine_b": ["false_alarm", "car_fire", "pipe"], "engine_c": ["wires", "medical"]}.get(part, ["room_fire"])
 	if GameState.args.has("only"):
 		list = [GameState.args.only]
+	if GameState.args.has("seed"):
+		e._rng.seed = int(GameState.args.seed)
 	if part == "engine":
 		await _emitter()
 	for k: String in list:
@@ -86,6 +88,7 @@ func _job(kind: String) -> void:
 	var end := Time.get_ticks_msec() + MOST
 	var last := ""
 	var same := 0
+	var since := 0
 	var n := 0
 	while Time.get_ticks_msec() < end:
 		await t.frames(3)
@@ -97,15 +100,19 @@ func _job(kind: String) -> void:
 		if c.step.id != last:
 			last = c.step.id
 			same = 0
+			since = Time.get_ticks_msec()
 			n += 1
 			if GameState.args.has("steps"):
 				print("  %s: %s" % [last, c.step.do])
 		same += 1
-		if same > (400 if c.step.act[0] in ["spray", "wait"] else 24):
+		# Tries and seconds: on a fast machine many frames pass before the game has had time for anything.
+		if same > (400 if c.step.act[0] in ["spray", "wait"] else 24) and Time.get_ticks_msec() - since > 12000:
 			break
 		await _do(c, same)
 		if same == 1 and last in ["sheet", "coat", "drive", "panel", "spray", "throttle", "find0", "fan_set", "overhaul", "hood", "clue", "dead", "care", "desk", "couple"]:
 			await t.pic("engine_%s_%d_%s" % [kind, n, last])
+	if c.step.get("id", "") != "report":
+		print(_where(c))
 	t.ok(c.step.get("id", "") == "report", "%s: the walk-through leads to the report (stopped at %s: %s)" % [kind, c.step.get("id", "nothing"), c.step.get("do", "")])
 	var left: Array = e.checks().filter(func(x: Array) -> bool: return not x[1]).map(func(x: Array) -> String: return x[0])
 	t.ok(left.is_empty(), "%s: everything is done %s" % [kind, left])
@@ -118,6 +125,25 @@ func _job(kind: String) -> void:
 	var r := e.close(j.info.get("cause", ""))
 	t.ok(r.total >= 85, "%s: %d marks in %d minutes %s" % [kind, r.total, r.minutes, r.notes])
 	await t.frames(20)
+
+
+## All that says why a step cannot be done: who stands where, what is in the line of sight, and what holds the hose.
+func _where(c: EngineCoach) -> String:
+	var p := g.player
+	var to: Variant = c.where()
+	var l := ["STUCK at %s after %s" % [c.step.get("id", "nothing"), c.step.get("act", [])], "at %s" % e.spot(e.active).name,
+		"player %s, pointing at %s" % [p.global_position.snappedf(0.01), p.target.name_ if p.target and p.target.name_ is String else p.target],
+		"engine %s, %.1f m off" % [e.truck.global_position.snappedf(0.01), e.truck.global_position.distance_to(p.global_position)]]
+	if to is Vector3:
+		var eye := p.cam.global_position
+		l.append("goes to %s, %.1f m from the player, %.1f m from the engine" % [(to as Vector3).snappedf(0.01), eye.distance_to(to), e.truck.global_position.distance_to(to)])
+		var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + (to - eye) * 1.02, 3 | Usable.LAYER, [p.get_rid()]))
+		l.append("in the line of sight: %s" % ("nothing" if hit.is_empty() else "%s under %s at %s" % [hit.collider, hit.collider.get_parent().name, (hit.position as Vector3).snappedf(0.01)]))
+	for k: String in e.lines:
+		var h: EngineLine = e.lines[k]
+		if is_instance_valid(h) and h.out:
+			l.append("%s line: %.0f of %.0f m out, in hand %s, charged %s, bends %s" % [k, h.laid_length(), h.length, h.nozzle_held, h.charged(), h.points])
+	return "\n  ".join(l)
 
 
 func _do(c: EngineCoach, same: int) -> void:
@@ -142,6 +168,9 @@ func _do(c: EngineCoach, same: int) -> void:
 			return
 		"mask":
 			e._mask()
+			return
+		"drop":
+			p.hands.drop()
 			return
 		"page":
 			if s.id == "called":

@@ -231,7 +231,11 @@ func arrive() -> void:
 	var n: Node3D = _cart.get_parent()
 	n.global_position = _floor(t * Vector3(3.6, 0.5, 0.6))
 	n.rotation.y = game.truck.rotation.y + PI / 2.0
-	if not practice:
+	# Once a day: not again when a day goes on in which it has been done.
+	var left := open.filter(func(j: Dictionary) -> bool: return j.kind == "rig")
+	if not practice and (not _carried_on or not left.is_empty()):
+		for j: Dictionary in left:
+			open.erase(j)
 		_run_short()
 		open.push_front(make("rig"))
 		changed.emit()
@@ -274,6 +278,7 @@ func self_test() -> void:
 func restock() -> void:
 	for k: String in MedicKit.PARTS:
 		Kit.stock[k] = maxi(Kit.stock.get(k, 0), MedicKit.PARTS[k][2])
+	Kit.used.clear()
 	short_ = []
 	if not active.is_empty():
 		active.info.stocked = true
@@ -956,6 +961,7 @@ func _use_up(part: String) -> bool:
 		return false
 	Kit.stock[part] -= 1
 	Kit.spent += float(MedicKit.PARTS[part][1])
+	Kit.use_up(part)
 	return true
 
 

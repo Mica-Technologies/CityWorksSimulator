@@ -112,6 +112,7 @@ func _draw() -> void:
 			draw_string_outline(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.WHITE)
 			draw_string(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
 	game.upkeep.mark(self)
+	game.fueling.mark(self)
 	if game.crew:
 		for m: Array in game.crew.marks():
 			draw_circle(_to(m[0]), 5.5, Color(0.1, 0.1, 0.12))
