@@ -42,14 +42,15 @@ func _begin(c: Crew) -> void:
 	c.open.clear()
 
 
-## How long something takes, the worst of some tries, in milliseconds.
-func _worst(times: int, what: Callable) -> float:
-	var worst := 0
+## How long something takes, in milliseconds: the middle one of some tries, so that a busy computer does not count.
+func _cost(times: int, what: Callable) -> float:
+	var all := []
 	for i in times:
 		var t := Time.get_ticks_usec()
 		what.call()
-		worst = maxi(worst, Time.get_ticks_usec() - t)
-	return worst / 1000.0
+		all.append(Time.get_ticks_usec() - t)
+	all.sort()
+	return all[times / 2] / 1000.0
 
 
 # ---------------------------------------------------------------- water
@@ -60,11 +61,20 @@ func _water() -> void:
 	await _begin(w)
 	for k: String in w.kinds():
 		var j := {}
-		var ms := _worst(5, func() -> void: j.merge(w.make(k), true))
+		var ms := _cost(9, func() -> void: j.merge(w.make(k), true))
 		ok(j.has("spot"), "%s has a place" % k)
-		print("  water %-12s %.1f ms at worst to find" % [k, ms])
-		ok(ms < 25.0, "%s is found without a hitch: %.1f ms" % [k, ms])
-	print("  water: handles %.2f ms, marks %.2f ms" % [_worst(5, w._hold_handles), _worst(5, w.marks)])
+		print("  water %-12s %.1f ms to find" % [k, ms])
+		ok(ms < 12.0, "%s is found without a hitch: %.1f ms" % [k, ms])
+	print("  water: handles %.2f ms, marks %.2f ms" % [_cost(9, w._hold_handles), _cost(9, w.marks)])
+	# What is sorted by place and by main finds the same as looking at everything.
+	for i in 40:
+		var p := i * 71 % net.pipes.size()
+		var all := range(net.hydrants.size()).filter(func(h: int) -> bool: return int(net.hydrants[h][5]) == p)
+		var some := net.nearest_hydrants(p, Vector3.ZERO, maxi(all.size(), 1))
+		ok(all.is_empty() or some.size() == all.size() and all.all(func(h: int) -> bool: return h in some), "the hydrants of main %d" % p)
+		var at := net.valve_at(i * 137 % net.valves.size())
+		var near := net.valves_near(at, 34.0)
+		ok(range(net.valves.size()).all(func(v: int) -> bool: return net.valve_at(v).distance_to(at) > 34.0 or v in near), "the valves around %s" % at)
 	# A hydrant's own valve left half way, and the job given up.
 	w.take(w.make("hydrant_hit"))
 	w._part[w.active.info.hyd[0]] = 0.5
@@ -122,15 +132,15 @@ func _power() -> void:
 	await _begin(w)
 	for k: String in w.kinds():
 		var j := {}
-		var ms := _worst(2, func() -> void: j.merge(w.make(k), true))
+		var ms := _cost(5, func() -> void: j.merge(w.make(k), true))
 		ok(w.spot(j).name != "", "%s has a place" % k)
-		print("  power %-14s %.1f ms at worst to find" % [k, ms])
+		print("  power %-14s %.1f ms to find" % [k, ms])
 
 
 func _cell() -> void:
 	await _begin(game.cell)
 	var p := game.player.global_position
-	print("  phone bars: %.2f ms" % _worst(10, func() -> void: (game.cell.world.net as CellNet).phone(p)))
+	print("  phone bars: %.2f ms" % _cost(10, func() -> void: (game.cell.world.net as CellNet).phone(p)))
 
 
 func _radio() -> void:

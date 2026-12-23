@@ -146,7 +146,7 @@ func _find_place(j: Dictionary) -> void:
 		if hy.is_empty() or kind in ["flow_test", "valve_part"] and (hy.size() < 2 or int(net.hydrants[hy[1]][5]) != p) or int(net.hydrants[hy[0]][5]) != p:
 			continue
 		if kind == "sewer":
-			var c := net.covers.filter(func(x: Array) -> bool: return int(x[3]) == p and float(x[4]) > float(q.lo) + 45.0 and float(x[4]) < float(q.hi) - 45.0)
+			var c := net.covers_of(p).filter(func(x: Array) -> bool: return float(x[4]) > float(q.lo) + 45.0 and float(x[4]) < float(q.hi) - 45.0)
 			if c.is_empty():
 				continue
 			s = c[0][4]
@@ -645,10 +645,10 @@ func _turn_hint(key: Variant, now: float, turns: int) -> String:
 func _hold_handles() -> void:
 	var at := game.player.global_position
 	var want := {}
-	for v in net.valves.size():
+	for v: int in net.valves_near(at, NEAR):
 		if absf(net.valves[v][0] - at.x) < NEAR and absf(net.valves[v][2] - at.z) < NEAR:
 			want["v%d" % v] = [net.valve_at(v), 0, v]
-	for h in net.hydrants.size():
+	for h: int in net.hydrants_near(at, NEAR):
 		if absf(net.hydrants[h][0] - at.x) < NEAR and absf(net.hydrants[h][2] - at.z) < NEAR:
 			if not things.has("hydrant") or h != active.info.hyd[0]:
 				want["h%d" % h] = [net.hydrant_at(h), 1, h]
@@ -1037,11 +1037,11 @@ func right_class() -> int:
 func marks() -> Array:
 	var out := []
 	var at := game.player.global_position
-	for v in net.valves.size():
+	for v: int in net.valves_near(at, 260.0):
 		var q := net.valve_at(v)
 		if Vector2(q.x - at.x, q.z - at.z).length() < 260.0:
 			out.append([q, "valve", Color(0.85, 0.15, 0.1) if net.opening(v) <= 0.0 else (Color(0.95, 0.65, 0.1) if net.opening(v) < 1.0 else Color(0.2, 0.55, 0.9))])
-	for h in net.hydrants.size():
+	for h: int in net.hydrants_near(at, 260.0):
 		var q := net.hydrant_at(h)
 		if Vector2(q.x - at.x, q.z - at.z).length() < 260.0:
 			out.append([q, "hydrant", Color(0.9, 0.2, 0.15)])
