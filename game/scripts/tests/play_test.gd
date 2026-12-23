@@ -608,7 +608,7 @@ func _reach() -> void:
 			ok(cab(s)._in == null or cab(s).open, "%s: shut, the inside is put away" % kind)
 			cab(s).set_open(true, true)
 			await frames(8)
-		ok(cab(s)._toggles.size() == 9, "%s: nine levers after all that, not %d" % [kind, cab(s)._toggles.size()])
+		ok(cab(s)._toggles.size() == 10, "%s: ten levers after all that, not %d" % [kind, cab(s)._toggles.size()])
 		cab(s).set_open(false, true)
 		game.jobs.give_up()
 

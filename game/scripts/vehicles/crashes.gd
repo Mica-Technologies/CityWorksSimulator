@@ -344,7 +344,7 @@ func _live(e: Dictionary, delta: float) -> void:
 	if e.t > 22.0 and e.police == null and int(e.t * 2.0) != int((e.t - delta) * 2.0):
 		_send_police(e)
 	var c: Traffic.Car = e.police
-	if c != null and e.came < 0.0 and c.stopped > 2.0 and c.pos.distance_to(e.wrecks[0].global_position) < 80.0:    # or on foot from there
+	if c != null and e.came < 0.0 and c.stopped > 2.0 and c.pos.distance_to(e.wrecks[0].global_position) < (80.0 if c.stopped < 15.0 else 200.0):    # or on foot from there, sooner or later
 		e.came = e.t
 		c.trouble = 1.0
 		# With cars in the junction, the officer puts the signal in flash and directs what is left.

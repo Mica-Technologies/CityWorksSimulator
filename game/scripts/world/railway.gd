@@ -477,7 +477,7 @@ func _signs(x: Dictionary, d: Dictionary, net: Dictionary) -> void:
 		var o := 0.0
 		for l: Dictionary in a.lanes:
 			o = maxf(o, l.o)
-		var n := _post(Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * 62.0 + right * (o + float(d.w) * 0.5 + 1.2), h)
+		var n := _post(Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * 62.0 + right * (o + float(d.w) * 0.5 + 0.9), h)
 		var p := Node3D.new()
 		p.position = Vector3(0, 2.7, 0.05)
 		n.add_child(p)
