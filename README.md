@@ -43,6 +43,11 @@ closed street means a detour, and a bus that will not go on means the parking br
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
 
+**Recovery operator.** Drive a flatbed or a wrecker for Hookstone Recovery, on the police rotation. Warn traffic,
+write down the damage, then winch the wreck up the tilted bed and strap it down: wheels roll, drag or slide as
+they really would. Jump batteries, change tires, open locked cars, pull one out of the mud, tow the one on the
+hydrant, and decide at the impound window who gets a car back.
+
 **Police traffic detail.** When a signal goes dark, stand in the middle and run it with your hands and a whistle:
 stop this street, let that one go, hold the left turns, wave people across. Drivers go by your hand before any
 light, so waving on two streets at once really makes them meet. Cover crash scenes, hear both drivers, measure the
@@ -79,6 +84,11 @@ Millyard General and who can stay home. The patient gets better or worse by what
 Pack a lunch at the shop, fill your water bottle and your thermos, or stop at one of eight corner stores for a coffee
 and a sandwich out of your own pocket. Take your break in the truck. Running low slows you down a little and never
 stops you. Settings, Game, Food, drink and rest makes it stricter or turns it off.
+
+**Fuel.** Every truck has a tank and a gauge. Fill it for free at the pump in your own yard, or at one of seven stations,
+where the company card pays. Park with the filler toward the pump, get out, and take the right nozzle: gasoline or
+diesel. The Fuel page on the phone finds the nearest one. If you do run dry, you coast to the curb and have some
+brought out. Settings, Game, Fuel makes it stricter or turns it off.
 
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
@@ -204,6 +214,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/police` | the traffic detail: hand signals, the patrol car, crash scenes and road details |
 | `game/scripts/engine` | the firefighter: the engine and its pump, hose lines, air packs, the crew and the calls |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
+| `game/scripts/tow` | the tow truck: its bed, winch, straps and wheel-lift, the calls, the impound lot, and the one that comes by itself |
 | `game/scripts/medic` | the paramedic: patients, treatment, the ambulance and the standing orders |
 | `game/scripts/winter` | snow and ice: the snow on every street, the plow truck, route sheets and the trade |
 | `game/scripts/metro` | the metro: tracks, trains, signals and timetable, stations, riding, and the operator's trade |

@@ -36,6 +36,8 @@ for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-
 jobs.push(['trash', ['res://scenes/trash_test.tscn', '--', '--test']]);
 jobs.push(['bus', ['res://scenes/bus_test.tscn', '--', '--test']]);
 jobs.push(['needs', ['res://scenes/needs_test.tscn', '--', '--test']]);
+jobs.push(['fuel', ['res://scenes/fuel_test.tscn', '--', '--test']]);
+jobs.push(['fuel-city', ['res://scenes/fuel_test.tscn', '--', '--test', '--city']]);
 jobs.push(['dispatch', ['res://scenes/dispatch_test.tscn', '--', '--test']]);
 jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);
 jobs.push(['net-wire', ['res://scenes/net_wire_test.tscn', '--', '--test']]);
@@ -45,6 +47,9 @@ for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,med
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
+jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
+jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);
+for (const k of ['crash', 'battery', 'illegal', 'stuck']) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
 jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);
 for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'power', 'weft', 'turn', 'red', 'ride', 'ways']) jobs.push(['metro-' + p, ['--fixed-fps', '10', 'res://scenes/metro_city_test.tscn', '--', '--test', `--part=metro_${p}`]]);
 jobs.push(['world', ['res://scenes/world_test.tscn', '--', '--test']]);

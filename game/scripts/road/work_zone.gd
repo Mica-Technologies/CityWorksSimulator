@@ -192,6 +192,15 @@ static func word(kind: String) -> String:
 	return "cone" if kind == "cone" else "%s sign" % " ".join(FACES[kind])
 
 
+## The thing itself, and its name. A zone of another trade has other things.
+func _thing(kind: String) -> Node3D:
+	return cone() if kind == "cone" else sign_(kind)
+
+
+func _called(kind: String) -> String:
+	return word(kind)
+
+
 # ---------------------------------------------------------------- setting it out
 
 func missing(kind := "") -> Array:
@@ -224,7 +233,7 @@ func nearest(kind: String, at: Vector3, far := SNAP) -> Dictionary:
 
 ## Puts a thing down. On its mark when one is near.
 func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
-	var n := cone() if kind == "cone" else sign_(kind)
+	var n := _thing(kind)
 	add_child(n)
 	var m := nearest(kind, at)
 	if not m.is_empty():
@@ -237,8 +246,8 @@ func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 		loose.append(n)
 	n.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), at)
 	n.set_meta("kind", kind)
-	var tall := kind != "cone"
-	Usable.make(n, Vector3(0, 1.0 if tall else 0.38, 0), Vector3(1.0, 1.9, 0.3) if tall else Vector3(0.40, 0.78, 0.40), word(kind), func() -> void: reached.emit(n), "Pick it up").reach = 3.0
+	var tall := FACES.has(kind)
+	Usable.make(n, Vector3(0, 1.0 if tall else 0.38, 0), Vector3(1.0, 1.9, 0.3) if tall else Vector3(0.40, 0.78, 0.40), _called(kind), func() -> void: reached.emit(n), "Pick it up").reach = 3.0
 	_shut()
 	placed.emit(kind, missing().size())
 	return n

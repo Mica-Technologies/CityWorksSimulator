@@ -35,7 +35,9 @@ knows its transformer. With no list there is one substation.
 The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
 `node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs
 and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store in the same way. Every premises
-with the plan `corner_store` gets its own name over the door, awning and brick from the game.
+with the plan `corner_store` gets its own name over the door, awning and brick from the game. It also writes
+`fuel_station`: the same store at the back of a deeper lot with two driveways. The game adds the canopy, pumps and price
+sign. The first word of its name picks the colors: Nightjar, Quillgate or Fernhollow, all made up.
 
 ## Bicycles
 

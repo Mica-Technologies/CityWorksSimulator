@@ -161,7 +161,7 @@ func job(k: String) -> void:
 			print("    %s: %s | %s" % [st.id, Keys.fill(st.do), Keys.fill(c.helper.how())])
 		same = same + 1 if key == last else 0
 		last = key
-		if same > (90 if st.act[0] == "wait" else 12):
+		if same > (int(PoliceTrade.TOW_WAIT + PoliceTrade.TOW) + 10 if st.act[0] == "wait" else 12):
 			t.ok(false, "%s: stuck at %s: %s (in hand %s, %s)" % [k, st.id, st.do, c.hands.held, c.checks()])
 			await pic("po_stuck_%s" % k)
 			break
