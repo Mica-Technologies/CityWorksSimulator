@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildNetwork, designSignal, width, centre, strip, rightLane } from './network.mjs';
+import { drawLoops } from './loops.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, HOUSES } from './prefabs.mjs';
@@ -834,7 +835,7 @@ function word(e, s, o, dir) {
 	bar(x(2), x(2) + T, 0, 1); bar(x(2), x(2) + W, 0, 0.1);
 	bar(x(3) + W / 2 - T / 2, x(3) + W / 2 + T / 2, 0, 0.55); for (let k = 0; k < 5; k++) for (const m of [1, -1]) bar(x(3) + W / 2 + m * (0.02 + k * 0.034) - 0.04, x(3) + W / 2 + m * (0.02 + k * 0.034) + 0.04, 0.5 + k * 0.1, 0.62 + k * 0.1);
 }
-log('markings');
+log(`markings, and ${drawLoops(signals, net, { onRoad, chunkAt })} saw cuts over loops`);
 
 // ================================================================ street furniture
 const clear = (p, r = 1.1) => { for (const s of chunkAt(p).sigs || []) if (dist(s, p) < r) return false; return true; };

@@ -11,6 +11,7 @@ var _hold := CenterContainer.new()
 var _map: StreetMap
 var _cause := ""
 var _choices: Array = []
+var _slot := 1
 var _site: SignalSite
 var _tab := "Jobs"
 var _paper_tab := "Signal plan"
@@ -30,6 +31,10 @@ func _ready() -> void:
 	GameState.paper.connect(func(s: SignalSite) -> void:
 		_site = s
 		show_("paper"))
+	GameState.detector.connect(func(s: SignalSite, card: int) -> void:
+		_site = s
+		_slot = card
+		show_("detector"))
 	GameState.open_bins.connect(func() -> void: show_("bins"))
 	GameState.dressed.connect(func() -> void:
 		_dress()
@@ -82,7 +87,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not esc or open_ == "wait":
 			return
 		show_("title")
-	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "paper"]):
+	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "paper", "detector"]):
 		if open_ == "settings":
 			show_(_was)
 		else:
@@ -116,6 +121,7 @@ func show_(what: String) -> void:
 		"tablet": _tablet()
 		"bins": _bins()
 		"paper": _paper()
+		"detector": _panel("%s, card %d" % [Sensors.TYPES[_site.sensors[0].type][3] if not _site.sensors.is_empty() else "Detector card", _slot], 1180, 860).add_child(DetectorPage.open(game, _site, _slot))
 		"pause": _pause()
 		"settings": _settings()
 		"title": _title()

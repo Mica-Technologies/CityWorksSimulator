@@ -9,6 +9,8 @@ signal touched(what: Node)           # a door or a device of a building
 signal deed(what: String, site: SignalSite, info: Variant)
 signal look_closer(u: Usable)
 signal paper(site: SignalSite)
+## A laptop or a small monitor is plugged into a detector card.
+signal detector(site: SignalSite, card: int)
 signal open_bins
 ## A portable stop sign is wanted, or wanted back, at an approach; and the generator at a cabinet.
 signal stop_sign(site: SignalSite, approach: int, at: Vector3)

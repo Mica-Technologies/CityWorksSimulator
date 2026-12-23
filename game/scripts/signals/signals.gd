@@ -102,6 +102,7 @@ func run_ahead(s: SignalSite, ticks: int) -> void:
 		if i % 7 == 0:
 			for q in s.ctl.detectors:
 				q.on = randf() < 0.25
+				q.erase("seen")
 		s.tick()
 		s.catch_up -= 1
 	s.cab.events.clear()

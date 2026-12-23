@@ -310,14 +310,6 @@ static func ornamental_base(kit: Dictionary, key: String) -> void:
 	tube(kit, key, [Vector3(0, 0.0, 0), Vector3(0, 0.10, 0), Vector3(0, 0.13, 0), Vector3(0, 0.55, 0), Vector3(0, 0.62, 0), Vector3(0, 0.70, 0), Vector3(0, 0.98, 0), Vector3(0, 1.05, 0)], [0.36, 0.36, 0.31, 0.24, 0.27, 0.22, 0.155, 0.17], 16)
 
 
-static func camera(kit: Dictionary, at: Transform3D, key: String) -> void:
-	tube(kit, key, [at.origin, at.origin + Vector3(0, 1.35, 0)], [0.024, 0.024], 8)
-	var c := at * Transform3D(Basis(Vector3.RIGHT, -0.10), Vector3(0, 1.45, 0))
-	tube(kit, "white", [c * Vector3(0, 0, 0.18), c * Vector3(0, 0, -0.20)], [0.055, 0.055], 12)
-	box(kit, "white", c * Transform3D(Basis.IDENTITY, Vector3(0, 0.062, -0.05)), Vector3(0.066, 0.004, 0.21))
-	tube(kit, "dark", [c * Vector3(0, 0, -0.199), c * Vector3(0, 0, -0.203)], [0.043, 0.043], 12)
-
-
 ## A damper: a flat plate held level over the arm on a short post, its length along the arm. The air it has to
 ## push stops a long arm galloping up and down in a steady wind.
 static func damper(kit: Dictionary, on: Vector3, dir: Vector3, r: float) -> void:

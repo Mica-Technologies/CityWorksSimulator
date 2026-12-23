@@ -62,6 +62,9 @@ On the rack unit A to F, Y and N work too.
   2070-style rack unit with 8 lines and a hex keypad.
 - Cars can crash in front of you, more often where a signal is dark, flashing or badly timed. A pole that
   is hit really comes down, and the call for it is yours. Settings can make crashes rarer or turn them off.
+- Signals find cars in different ways: saw-cut loops of four shapes, magnetic sensors in the pavement, video,
+  thermal and fisheye cameras, radar, and older microwave units. Each fails in its own way, and the camera and
+  radar cards show a live picture with zones you can move.
 - Traffic obeys what the signals show, and treats a dark or red-flashing signal as an all-way stop.
 
 Help can be turned down to nothing in the settings.
