@@ -182,6 +182,11 @@ func card_line(_j: Dictionary) -> String:
 	return ""
 
 
+## How heavy what they wear is: over 1 is hotter and more tiring than ordinary work clothes.
+func burden() -> float:
+	return 1.0
+
+
 ## Rows of help at the foot of the view while on foot: [key, what it does].
 func hints() -> Array:
 	return []
