@@ -23,6 +23,11 @@ turn the transmitters off, climb, mend it, and measure it again.
 a wire on the road, a cable under it. Open the line, tag it, test it and ground it before you touch it. The
 street lights are yours too, all ten thousand of them, up in the bucket or down in the pole.
 
+**Cell technician.** You keep the bars on every phone in the city. Eight cell sites on towers, on a roof and on
+the water tower, and two dozen small cells on street lights: read the site on the laptop, lock the sector, put on
+the harness and the RF monitor, climb, and mend a wet jumper, a rusty connector or an antenna the storm turned.
+While a site is down, your own phone shows it.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
@@ -127,6 +132,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/fire`, `game/scripts/life` | the life safety trade, and the buildings with their fire alarm systems |
 | `game/scripts/power` | the power company: the grid, the street lights and the trade |
 | `game/scripts/radio_net`, `game/scripts/radio` | the radio trade with its system and sites, and the dispatcher |
+| `game/scripts/cell` | the cell trade: its network, sites and small cells |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |

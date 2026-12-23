@@ -16,9 +16,11 @@ const WANT = [
 	{ id: 'southeast', name: 'Southeast', kind: 'lattice', at: [3400, 2450], height: 45 },
 ];
 
-export function writeRadio(dir, districtAt) {
+/** A finished map, looked over for places to put a mast: `place(want)` finds one, `block` keeps others off a place. */
+export function survey(dir) {
 	const W = JSON.parse(fs.readFileSync(path.join(dir, 'world.json'))), half = W.half, chunk = W.chunk;
-	const n = Math.round(half * 2 / CELL) + 1, high = new Float32Array(n * n).fill(NaN), roofs = [], blocked = new Uint8Array(n * n), walls = new Uint8Array(n * n), trees = [];
+	const n = Math.round(half * 2 / CELL) + 1, high = new Float32Array(n * n).fill(NaN), roofs = [], blocked = new Uint8Array(n * n), walls = new Uint8Array(n * n), trees = [], lamps = [];
+	let tower = null;
 	const cell = (x, z) => Math.round((z + half) / CELL) * n + Math.round((x + half) / CELL);
 	const block = (x, z, r) => { for (let a = -r; a <= r; a += CELL * 0.8) for (let b = -r; b <= r; b += CELL * 0.8) if (a * a + b * b <= r * r + 1 && Math.abs(x + a) < half && Math.abs(z + b) < half) blocked[cell(x + a, z + b)] = 1; };
 	for (const f of fs.readdirSync(path.join(dir, 'chunks'))) {
@@ -26,6 +28,10 @@ export function writeRadio(dir, districtAt) {
 		const take = (at, count) => { const b = Buffer.from(raw.subarray(base + at, base + at + count * 4)); return new Float32Array(b.buffer, b.byteOffset, count); };
 		for (const s of head.surfaces) if (s.mat === 'ground') { const v = take(s.at[0], s.n * 3); for (let i = 0; i < s.n; i++) high[cell(v[i * 3], v[i * 3 + 2])] = v[i * 3 + 1]; }
 		for (const i of head.instances) if (/^tree/.test(i.name)) { const v = take(i.at, i.n * 16); for (let k = 0; k < i.n; k++) trees.push([v[k * 16 + 3], v[k * 16 + 11]]); }
+		for (const i of head.instances) if (/^light_/.test(i.name) || i.name === 'water_tower') {
+			const v = take(i.at, i.n * 16);
+			for (let k = 0; k < i.n; k++) { const o = k * 16, q = { name: i.name, p: [v[o + 3], v[o + 7], v[o + 11]], f: [-v[o + 2], -v[o + 10]] }; if (i.name === 'water_tower') tower = q; else lamps.push(q); }
+		}
 		if (head.boxes) {
 			const v = take(head.boxes.at, head.boxes.n * 7);
 			for (let k = 0; k < head.boxes.n; k++) {
@@ -51,10 +57,10 @@ export function writeRadio(dir, districtAt) {
 		for (let k = 0; k < m; k++) { const t = k / m, x = l.p[i] + (l.p[i + 3] - l.p[i]) * t, z = l.p[i + 2] + (l.p[i + 5] - l.p[i + 2]) * t, b = box(x, z); if (!lanes.has(b)) lanes.set(b, []); lanes.get(b).push([x, z]); }
 	}
 	const driven = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const p of lanes.get(box(x + a * 20, z + b * 20)) || []) if (Math.hypot(p[0] - x, p[1] - z) < 3.6) return true; return false; };
-	const sites = WANT.map((w) => {
+	const place = (w) => {
 		if (w.kind === 'roof') {
 			// The tallest roof near by with room for a hut and a mast.
-			const r = roofs.filter((q) => Math.hypot(q.x - w.at[0], q.z - w.at[1]) < 700 && q.a > 6 && q.c > 6).sort((p, q) => q.top - p.top)[0];
+			const r = roofs.filter((q) => Math.hypot(q.x - w.at[0], q.z - w.at[1]) < 700 && q.a > 6 && q.c > 6 && !(w.not || []).some((o) => Math.hypot(q.x - o[0], q.z - o[1]) < 60)).sort((p, q) => q.top - p.top)[0];
 			return { id: w.id, name: w.name, kind: w.kind, p: [r.x, r.top, r.z], ground: ground(r.x, r.z), height: Math.max(8, w.height - (r.top - ground(r.x, r.z)), 8), turn: r.turn, half: [r.a, r.c] };
 		}
 		const may = [];
@@ -87,10 +93,15 @@ export function writeRadio(dir, districtAt) {
 			// The van stands between the gate and the sidewalk.
 			if (edge >= 34) best = { ...c, score, way: [u[0] * edge, u[1] * edge] };
 		}
-		if (!best) throw new Error(`no room for the ${w.name} radio site`);
+		if (!best) throw new Error(`no room for the ${w.name} site`);
 		// The gate looks toward the street.
 		return { id: w.id, name: w.name, kind: w.kind, p: [best.x, best.hi, best.z], ground: best.lo, height: w.height, turn: Math.atan2(-best.way[0], -best.way[1]), road: [best.x + best.way[0], best.z + best.way[1]] };
-	});
+	};
+	return { W, half, ground, place, block, lamps, tower };
+}
+
+export function writeRadio(dir, districtAt, map = survey(dir)) {
+	const { half, ground, place } = map, sites = WANT.map(place);
 	const m = Math.round(half * 2 / STEP) + 1, h = Buffer.alloc(m * m * 2);
 	let cover = '';
 	const letter = { downtown: 'D', urban: 'U', mill: 'M', industrial: 'I', office: 'O', retail: 'T', suburb: 'S', rural: 'R' };

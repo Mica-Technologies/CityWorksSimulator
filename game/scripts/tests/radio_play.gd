@@ -8,6 +8,7 @@ var t: Node
 var game: Game
 var p: Player
 var trade: RadioTrade
+var lens: Usable                    # what stands for a part while an instrument is in the hand
 var _step := {}
 var _shots := {}
 
@@ -17,6 +18,7 @@ func _init(test: Node) -> void:
 	game = t.game
 	p = t.p
 	trade = game.radio
+	lens = trade._lens
 	game.set_process(true)
 
 
@@ -247,7 +249,7 @@ func shot(k: String) -> bool:
 
 func right(u: Usable) -> bool:
 	var at: Usable = _step.at
-	return u == at or u == trade._lens and u.part == at.part and u.info.get("of") == at.info.get("of")
+	return u == at or u == lens and u.part == at.part and u.info.get("of") == at.info.get("of")
 
 
 ## Stands somewhere a person could, and points at it.

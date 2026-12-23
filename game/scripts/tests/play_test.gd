@@ -43,6 +43,10 @@ func _go() -> void:
 		GameState.trade = "radio"
 		await game.begin("practice")
 		await RadioPlay.new(self).call(part)
+	elif part.begins_with("cell"):
+		GameState.trade = "cell"
+		await game.begin("practice")
+		await CellPlay.new(self).call_part(part)
 	elif part.begins_with("alarm"):
 		GameState.trade = "fire"
 		await game.begin("practice")

@@ -21,6 +21,8 @@ var app := ""
 var _page: VBoxContainer
 var _bar: HBoxContainer
 var _clock: Label
+var _bars: Bars
+var _net: Label
 var _picked := ""
 var _t := 0.0
 var _buzz := AudioStreamPlayer3D.new()
@@ -131,6 +133,7 @@ func _process(delta: float) -> void:
 		_t = 0.5
 		if is_instance_valid(_clock):
 			_clock.text = Hud.clock(game.signals.clock)
+		_signal()
 	if _lens:
 		_lens.global_transform = (get_parent() as Node3D).global_transform
 
@@ -187,8 +190,34 @@ func _status(v: VBoxContainer) -> void:
 	_clock = UI.label(Hud.clock(game.signals.clock), 17, UI.TEXT, true)
 	_clock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bar.add_child(_clock)
-	_bar.add_child(UI.icon_rect("signal_bars", 18, UI.TEXT))
-	_bar.add_child(UI.label(" 5G  %d%%" % (100 - int(fmod(game.signals.clock / 3600.0, 24.0) * 2.6)), 15, UI.TEXT))
+	# What the network gives here: a carrier's site that is down takes the bars away.
+	_bars = Bars.new()
+	_bars.custom_minimum_size = Vector2(20, 18)
+	_bar.add_child(_bars)
+	_net = UI.label("", 15, UI.TEXT)
+	_bar.add_child(_net)
+	_signal()
+	_bar.add_child(UI.label("  %d%%" % (100 - int(fmod(game.signals.clock / 3600.0, 24.0) * 2.6)), 15, UI.TEXT))
+
+
+## Four bars, as many of them bright as there is signal.
+class Bars extends Control:
+	var n := 4
+
+	func _draw() -> void:
+		for i in 4:
+			var h := 4.0 + i * 3.6
+			draw_rect(Rect2(i * 5.0, size.y / 2.0 + 8.0 - h, 3.4, h), UI.TEXT if i < n else Color(UI.TEXT, 0.25))
+
+
+func _signal() -> void:
+	if not is_instance_valid(_bars):
+		return
+	var got: Dictionary = game.cell.world.phone(game.player.global_position)
+	_net.text = " 5G" if got.bars > 0 else " No service"
+	if _bars.n != int(got.bars):
+		_bars.n = got.bars
+		_bars.queue_redraw()
 
 
 func _title(v: VBoxContainer, text: String) -> void:
