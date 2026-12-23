@@ -197,7 +197,8 @@ func _ready() -> void:
 
 
 ## The floor plan people walk on: a navigation mesh baked from the walls, floors and furniture
-## (door leaves left out, so doorways stay open), over the site.
+## (door leaves left out, so doorways stay open), over the site. A large building's takes most of a
+## second, so it is worked out on another thread, and nobody is about until it is done (`nav_ready`).
 func _bake_navigation() -> void:
 	var nm := NavigationMesh.new()
 	nm.cell_size = 0.125
@@ -221,7 +222,6 @@ func _bake_navigation() -> void:
 	NavigationServer3D.parse_source_geometry_data(nm, src, builder.root)
 	for n in parts:
 		n.remove_from_group("floor_plan")
-	NavigationServer3D.bake_from_source_geometry_data(nm, src)
 	# Each building has its own walking map, so a town of them is no slower to search than one.
 	nav_map = NavigationServer3D.map_create()
 	NavigationServer3D.map_set_active(nav_map, true)
@@ -234,6 +234,11 @@ func _bake_navigation() -> void:
 	add_child(region)
 	region.set_navigation_map(nav_map)
 	_nav_region = region.get_rid()
+	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _baked.bind(region, nm))
+
+
+func _baked(region: NavigationRegion3D, nm: NavigationMesh) -> void:
+	region.navigation_mesh = nm
 
 
 ## Fills the building for the chosen time of day when Sim starts (and again when the time of
