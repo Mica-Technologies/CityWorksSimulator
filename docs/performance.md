@@ -31,7 +31,7 @@ A frame at 60 a second is 16.7 ms. On the least computer, at Low:
 | Scripts, on the test computer | 2 ms | 2 ms | twice that on the least one |
 | Memory | 1.2 GB | 1.2 GB | |
 | Video memory | 1.5 GB | 1.5 GB | integrated graphics take it from the same 8 GB |
-| Reflection probes | 0 | 48 | the renderer stops for good above 64 |
+| Reflection probes | 0 | 48 | the renderer stops for good above the 48 it is set up for |
 | Lights with shadows, the sun apart | 0 | 4 | each draws its surroundings again |
 | Worst frame while moving | 33 ms | 33 ms | |
 
