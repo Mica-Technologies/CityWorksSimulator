@@ -57,7 +57,7 @@ the game or in itself, and a second try would hide it. When a runner breaks down
 ### When a job fails
 
 - **A test:** open the run and read the table. The whole log of each part is in the `test-logs-` files below it.
-- **Not enough memory for the map:** building it takes about 5 GB. The runners of a public repository have 16 GB,
+- **Not enough memory for the map:** building it takes about 1.5 GB. The runners of a public repository have 16 GB,
   those of a private one 7 or 8.
 - **An old map in the game:** the cache is named after what the map is made of. If `tools/world` has begun to read
   another folder, add it to the key in `.github/actions/build-map/action.yml`.
@@ -80,7 +80,7 @@ Godot 4.8 and Node 24 are needed, and for `export` the export templates of Godot
 Export Templates. Any of the three systems can export for all of them. Installers are made on their own system.
 
 ```
-node --max-old-space-size=12000 tools/world/build.mjs merrimack
+node tools/world/build.mjs merrimack
 node tools/test.mjs
 node tools/export.mjs <target>
 node tools/smoke.mjs export/<target>

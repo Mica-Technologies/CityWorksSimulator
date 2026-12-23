@@ -28,7 +28,7 @@ func _street(field: SnowField, world: World, piece: int) -> bool:
 	var id := field.lane_of(t.e, 0, 0)
 	if id < 0:
 		return false
-	var lp: Array = field.net.lanes[id].p
+	var lp := Streets.lane(field.net, id)
 	var parts := field.parts(t.e)
 	var rows := maxi(1, ceili((t.s1 - t.s0) / parts / ROW))
 	var st := SurfaceTool.new()
@@ -39,8 +39,8 @@ func _street(field: SnowField, world: World, piece: int) -> bool:
 		var p: Array = TrashRoute.on(e, clampf(lerpf(t.s0, t.s1, u), 0.01, float(e.len) - 0.01))
 		var mid := Vector3(p[0].x, 0, p[0].y)
 		var right := Vector3(-p[1].y, 0, p[1].x)
-		var j := clampi(int(u * (lp.size() / 3 - 1)), 0, lp.size() / 3 - 1)
-		var y: float = lp[j * 3 + 1]
+		var j := clampi(int(u * (lp.size() - 1)), 0, lp.size() - 1)
+		var y: float = lp[j].y
 		var kerb := [_kerb(world, mid, right, -1.0, y), _kerb(world, mid, right, 1.0, y)]
 		var cols := _columns(kerb, clampi(int(u * t.n), 0, t.n - 1))
 		across = cols.size()

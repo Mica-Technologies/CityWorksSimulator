@@ -79,7 +79,8 @@ signal, against the number who would have with nobody there.
 
 ## Traffic and the city
 
-**World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player.
+**World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player. How the lanes run
+is stored by the square kilometer (`streets.gd`): ask `Streets.lane` and `Streets.way`, which wait for the file if they must.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.
 
@@ -225,6 +226,11 @@ trade's books sends them there (`till.gd`). The others in the trade never say "a
 (`earned.gd`), so nothing is lost or counted twice when the keeper leaves.
 One player's computer runs the cars for everybody nearby. An officer who directs traffic on another one is told of there
 by `police_share.gd`: a second officer says the same words to those cars, and the count of who waited and who met comes back.
+
+The host runs the streets for everybody, wherever they are: `foci.gd` lists where the others stand, and the world, the
+signals and the traffic keep the city going round each of them. Round another player the host loads only what is solid,
+and draws nothing. Streets that two players share are run once, and the others have 240 cars between them. Police,
+paramedics and bus drivers stop or direct cars themselves, so far from the host their own computer runs their streets.
 
 ## Adding to it
 

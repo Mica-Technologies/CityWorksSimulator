@@ -525,8 +525,9 @@ func _lie() -> void:
 			for q in spots:
 				tr.watch.go(q)
 				await t.pic("cr_pile_%s_%d_%d" % [kind, part * 100, q])
+			await _calls("%s %d%%" % [kind, part * 100])
 			t.ok(tr.rig.crush.pile.worst() < 0.06, "%s at %d%%: %d things, nothing inside another: %.3f m" % [kind, part * 100, n, tr.rig.crush.pile.worst()])
-		if kind in ["packmule", "overlord"]:
+		if kind != "rearhog":
 			var no := k.press("pack")
 			for q in 4000:
 				if k.cycle == "" or (k.step >= 2 if k.type == "rear" else k.ram > 0.3):
@@ -539,6 +540,24 @@ func _lie() -> void:
 				await t.pic("cr_pile_%s_sweep_%d" % [kind, m])
 		tr.watch.end()
 	await _pour()
+
+
+## What each watching spot asks of the graphics card: all of it, without the trash, and without the truck.
+func _calls(name_: String) -> void:
+	var tr := c.truck
+	var line := ""
+	for q in tr.watch.spots().size():
+		tr.watch.go(q)
+		var got := []
+		for hide: Array in [[], [tr.rig.crush], [tr]]:
+			for n: Node3D in hide:
+				n.visible = false
+			await t.frames(4)
+			got.append(int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+			for n: Node3D in hide:
+				n.visible = true
+		line += "  %s: %d, %d, %d" % [tr.watch.spots()[q][0], got[0], got[1], got[2]]
+	print("  calls %s (all, no trash, no truck)%s" % [name_, line])
 
 
 ## A cart opened and tipped, and a dumpster over the front loader.
@@ -566,6 +585,23 @@ func _pour() -> void:
 	for n in 5:
 		await wait(0.30)
 		await view("cr_pour_front_%d" % n, at_truck(Vector3(3.4, 4.6, -3.6)), at_truck(tr.hopper_mid() + Vector3(0, 0.6, 0)), 62.0)
+	c.choose("sidekick")
+	await t.frames(4)
+	tr = c.truck
+	k = tr.packer
+	k.pto = true
+	k.throttle = true
+	var bin := TrashCart.make("96", "trash", [["bag", 9.0], ["bag_white", 6.0], ["carton", 3.0], ["bag", 8.0], ["bag_white", 5.0], ["bag_leaf", 7.0]], 77)
+	tr._loose().add_child(bin)
+	tr.hook(bin)
+	k.grip = 1.0
+	k.out = 0.4
+	for n in 8:
+		for q in 24:
+			k.up = minf(1.0, k.up + 1.0 / 90.0)
+			await t.get_tree().physics_frame
+		await view("cr_pour_side_%d" % n, at_truck(Vector3(2.6, 4.9, -4.6)), at_truck(tr.hopper_mid() + Vector3(0.3, 0.9, 0)), 60.0)
+	t.ok(tr._falling.is_empty() and not k.hopper.is_empty(), "the arm has emptied the cart into the hopper: %d things" % k.hopper.size())
 	c.choose("rearhog")
 	await t.frames(4)
 	tr = c.truck
