@@ -142,6 +142,11 @@ func missing(kind := "") -> Array:
 	return marks.filter(func(m: Dictionary) -> bool: return m.node == null and (kind == "" or m.kind == kind or kind == "sign" and not m.kind in ["cone", "drum"]))
 
 
+## Whether something that belongs elsewhere stands there.
+func taken(at: Vector3) -> bool:
+	return loose.any(func(n: Node3D) -> bool: return Vector2(n.global_position.x - at.x, n.global_position.z - at.z).length() < SNAP)
+
+
 func _wrong(text: String) -> void:
 	if not _said.has(text):
 		_said[text] = true

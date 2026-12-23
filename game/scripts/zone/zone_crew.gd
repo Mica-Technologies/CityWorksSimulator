@@ -767,8 +767,8 @@ func _craft(notes: Array) -> int:
 			var w: float = q[0].worst
 			if w > FlagZone.LONGEST:
 				bad.append([mini(16, 4 + int((w - FlagZone.LONGEST) / 8.0)), "Somebody waited %d:%02d at %s" % [int(w) / 60, int(w) % 60, q[1]]])
-		if i.siren > 20.0:
-			bad.append([mini(16, int(float(i.siren) - 20.0) / 2 + 4), "The ambulance was held up for %d seconds" % int(i.siren)])
+		if i.siren > 40.0:           # clearing the lane and the cars in front of it takes most of that
+			bad.append([mini(16, int(float(i.siren) - 40.0) / 2 + 4), "The ambulance was held up for %d seconds" % int(i.siren)])
 		if i.palms == 0:
 			bad.append([4, "Never raised a hand to stop anybody. Drivers look for the palm"])
 		notes.append([0, "%d cars through" % int(i.through)])

@@ -146,9 +146,14 @@ func _inspect() -> void:
 		if float(q.off) > 0.6 and n not in z.loose:
 			_add("face", false, ["turn"], "Turn this sign to face the drivers.", "A sign nobody can read isn't there.", "", n.global_position + Vector3(0, 1.2, 0))
 			return
-	if not z.missing(c.hands.held).is_empty() and c.hands.held != "":
-		_mark(z.missing(c.hands.held)[0])
-		return
+	if c.hands.held != "":
+		var free := z.missing(c.hands.held).filter(func(m: Dictionary) -> bool: return not z.taken(m.at))
+		if not free.is_empty():
+			_mark(free[0])
+			return
+		if not z.missing(c.hands.held).is_empty():
+			_back()              # another sign still stands where this one goes
+			return
 	if not z.loose.is_empty():
 		if c.hands.held != "" and c.hands.held != z.loose[0].get_meta("kind"):
 			_back()
@@ -220,17 +225,22 @@ func _flag() -> void:
 			_add("palm", false, ["palm"], "Hold up your palm to the first car.", "Arm out with STOP, the other hand up. Look the driver in the eye.", "", ahead)
 			return
 		if c.watch.empty(end) and not c.watch.granted:
-			if r.queue + r.near > 0 or o.queue == 0:
+			# Whoever stopped last has had their turn.
+			var ours := o.t < r.t or o.queue == 0 or r.siren
+			if ours and (r.queue + r.near > 0 or o.queue == 0):
 				_add("slow", false, ["flip"], "The lane is empty. Turn to SLOW and send yours.", "Only when the far end shows STOP and their last car is past you.", "", ahead)
 			else:
-				_add("give", false, ["radio"], "Nobody on your side. Give the far end the road.", "", "", ahead)
+				_add("give", false, ["radio"], "Nobody on your side. Give the far end the road." if ours else "Their turn. Give the far end the road.", "", "", ahead)
+			return
+		if not o.stop and not c.watch.asked and r.siren:
+			_add("ask", false, ["radio"], "There's an ambulance on your side. Ask for the road now.", "It goes first, as soon as the lane is empty.", "", ahead)
 			return
 		if not o.stop and not c.watch.asked and r.wait > 35.0:
 			_add("ask", false, ["radio"], "Yours have waited a while. Ask the far end to stop theirs.", "", "", ahead)
 			return
 		_add("hold", false, ["wait", "Keep STOP up"], "Wait for the last car from the far end.", "%d still in the lane." % (r.inside + o.inside), "", ahead)
 		return
-	if (o.queue > 0 and (r.queue + r.near == 0 or r.t > 35.0)):
+	if o.queue > 0 and not r.siren and (r.queue + r.near == 0 or r.t > 35.0):
 		_add("stop", false, ["flip"], "Turn to STOP. The far end has %d waiting." % o.queue, "Pick a gap, so nobody has to brake hard.", "", ahead)
 		return
 	if not r.waved and r.queue > 0:

@@ -26,6 +26,7 @@ class Rule:
 	var queue := 0
 	var near := 0                    # rolling up to it
 	var inside := 0
+	var past := 0                    # through, and waiting at the next corner: no more are sent than get away there
 	var wait := 0.0                  # of the one in front
 	var worst := 0.0
 	var through := 0
@@ -64,6 +65,7 @@ class Rule:
 		queue = 0
 		near = 0
 		inside = 0
+		past = 0
 		siren = false
 		var newest: Traffic.Car = null
 		for c: Traffic.Car in l.cars:
@@ -71,6 +73,8 @@ class Rule:
 				if c.s - c.length < out:
 					inside += 1
 					newest = c
+				elif c.v < 3.0:
+					past += 1
 			elif c.v < 1.2 and hold - c.s < 8.0 + queue * 9.5:
 				queue += 1
 			elif hold - c.s < 90.0:
@@ -213,7 +217,7 @@ func step(traffic: Traffic, dt: float) -> void:
 			r.next -= dt
 			if r.next <= 0.0:
 				r.next = 60.0 / r.rate * _rng.randf_range(0.35, 1.65)
-				if r.queue < 14:
+				if r.queue < 10 and r.past < 5:
 					_send(traffic, i)
 	if sirens > _sent and _amb == null:
 		var r := rules[siren_way]

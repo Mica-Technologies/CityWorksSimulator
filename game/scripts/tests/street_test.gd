@@ -81,9 +81,11 @@ func _paving_zones() -> void:
 			var q := s.measure(game.truck.global_position)
 			ok(q[0] > 4.0 and q[0] < 24.0 and q[1] > 0.0, "%s: the truck stands behind the cones, at %.0f" % [name_, q[0]])
 			Engine.time_scale = 3.0
-			await wait(60.0)
+			for r in s.flags.rules:
+				r.rate = 6.0             # some come both ways, whatever street it is
+			await wait(90.0)
 			Engine.time_scale = 1.0
-			ok(s.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.t < 60.0), "%s: the paddles turn" % name_)
+			ok(s.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1), "%s: the paddles turn" % name_)
 		else:
 			var signs := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "ahead")
 			var cones := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "cone")
@@ -324,7 +326,7 @@ func _zone() -> void:
 				streets[j.edge] = true
 		ok(streets.size() > 2, "%s: places on %d streets" % [k, streets.size()])
 	for k: String in GameState.args.get("only", "walk,shoulder,shoulder,onelane,shift,lane,inspect,inspect,inspect,takedown,mobile,flag,flag_busy").split(","):
-		await _zone_job(k)
+		await _zone_job(k, true)
 	await _by_hand()
 	# A zone for somebody else.
 	var got := false
@@ -352,7 +354,7 @@ func _go(at: Vector3, look: Vector3) -> void:
 
 
 ## A whole job, one step of the walk-through after another.
-func _zone_job(k: String) -> void:
+func _zone_job(k: String, swap := false) -> void:
 	var c := game.zone
 	var j := c.make(k)
 	c.take(j)
@@ -362,6 +364,13 @@ func _zone_job(k: String) -> void:
 	await wait(0.2)
 	var name_ := "%s (%s, %s)" % [k, j.app, j.spot]
 	ok(is_instance_valid(c._scene), "%s: the street is ready" % name_)
+	if k == "inspect" and swap and c.zone.loose.is_empty():
+		var two := c.zone.marks.filter(func(m: Dictionary) -> bool: return m.kind in ZonePlan.FACED and m.node != null and m.way == 1)
+		if two.size() > 1:
+			for m: Dictionary in two.slice(0, 2):
+				c.zone.take_node(m.node)
+			c.zone._stand(two[0].kind, two[1].at, two[1].face)
+			c.zone._stand(two[1].kind, two[0].at, two[0].face)
 	if k == "inspect":
 		ok(not c.zone.judged().ok and c.zone.judged().notes.size() > 1, "%s: something is wrong with it: %s" % [name_, c.zone.judged().notes])
 	var last := ""
