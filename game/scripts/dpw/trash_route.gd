@@ -478,4 +478,13 @@ func stand(s: Dictionary, t: TrashTruck) -> Dictionary:
 	if t.p.type == "side" and not waiting(s).is_empty():
 		along += float(waiting(s)[0].along)
 	var a: float = s.along + (s.get("slid", 0.0) + along) * (1.0 if s.ahead else -1.0)
-	return spot(s.edge, s.ahead, clampf(a, 3.0, float(net.edges[s.edge].len) - 3.0), 2.72 if t.p.type != "front" else 3.18)
+	var hold := func(x: float) -> float: return clampf(x, 3.0, float(net.edges[s.edge].len) - 3.0)
+	var off := 2.72 if t.p.type != "front" else 3.18
+	var q := spot(s.edge, s.ahead, hold.call(a), off)
+	if t.p.type == "side" and not waiting(s).is_empty() and is_instance_valid(waiting(s)[0].get("node")):
+		# In a bend the verge is longer or shorter than the street: the arm has to stand level with the cart itself.
+		var to: Vector3 = waiting(s)[0].node.global_position
+		for i in 3:
+			a += ((to - q.at).dot(q.heading) - 1.65) * (1.0 if s.ahead else -1.0)
+			q = spot(s.edge, s.ahead, hold.call(a), off)
+	return q

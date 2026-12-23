@@ -182,8 +182,11 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 			_add("lift", false, ["key", "up", 1], "Lift until it empties.", "Watch the screen for anything that should not be there.")
 		else:
 			_add("lower", k.up < 0.06, ["key", "up", -1], "Lower it.")
-			_add("reach", k.out > 0.18, ["key", "out", 1], "Reach out to where it stood.")
+			_add("reach", k.out > maxf(0.18, t.reached_at - 0.04), ["key", "out", 1], "Reach out to where it stood.")
 			_add("let", false, ["key", "grip", -1], "Open the belts.", "It should stand on the verge, not in the road.")
+		return
+	if h.cart and (h.cart.empty or h.cart.get_meta("elem", {}).get("want", "") != "take"):
+		_add("back", false, ["press", "Walk it there, {use}  let go"], "Put the cart back on the verge.", "On its wheels, clear of the drive and the road.", "", s.at + s.t * float(s.get("slid", 0.0)) + Vector3(0, 0.6, 0))
 		return
 	var next_ := {}
 	for e: Dictionary in s.elems:
@@ -193,6 +196,7 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 			_add("tag", false, ["hold"], "This cart has something wrong in it. Get out and tag it.", str(TrashItem.KINDS[e.node.wrong()].get("no", "It spoils the load.")) if e.node.wrong() != "" else "", "", e.node)
 			return
 		elif e.what == "cart" and e.got == "take" and is_instance_valid(e.node) and not c.route.put_back(s, e.node):
+			_add("out", t.driver == null, ["press", "{use}  get out"], "Get out.")
 			_add("return", false, ["use"], "The cart is in the road or on its side. Get out and set it on the verge.", "", "", e.node)
 			return
 	if next_.is_empty() and not c.route.waiting(s).is_empty():

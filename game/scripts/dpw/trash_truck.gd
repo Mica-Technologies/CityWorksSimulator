@@ -31,6 +31,7 @@ var fuel := 1.0
 var beacon_on := false
 var backing := false
 var route_node: Node3D              # where loose things are put; the truck's parent when not set
+var reached_at := 0.0                 # how far out the arm was when it took the cart
 var cart: TrashCart                  # on the tipper or in the arm
 var dumpster: TrashDumpster          # on the forks
 var helper_seen := true
@@ -500,6 +501,7 @@ func _tip() -> void:
 
 func hook(c: TrashCart) -> void:
 	cart = c
+	reached_at = packer.out
 	c.hang(true)
 	packer.on_forks = c.weight()
 
@@ -915,7 +917,12 @@ func _physics_process(delta: float) -> void:
 ## Loose things that have come to rest in the hopper.
 func _gather() -> void:
 	for b in _catch.get_overlapping_bodies():
-		if b is TrashItem and (b.still > 0.18 or moving_plates()) and not b.freeze:
+		if not b is TrashItem or b.freeze:
+			continue
+		# Some never lie quite still, on the edge of a plate or on each other.
+		var been: float = b.get_meta("been", 0.0) + get_physics_process_delta_time()
+		b.set_meta("been", been)
+		if b.still > 0.18 or been > 0.7 or moving_plates():
 			var at := to_local(b.global_position)
 			if p.type == "rear":
 				var d: Vector2 = rig.q.down

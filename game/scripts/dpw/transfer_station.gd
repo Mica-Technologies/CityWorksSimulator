@@ -614,10 +614,11 @@ func _shove(delta: float) -> void:
 			_push = {"node": n, "t": 0.0, "home": _loader.transform, "from": to_local(n.global_position), "m3": float(n.get_meta("m3", 1.0))}
 			_hum.play()
 		return
-	var n: Node3D = _push.node
-	if not is_instance_valid(n):
+	if not is_instance_valid(_push.node):
+		_loader.transform = _push.home
 		_push = {}
 		return
+	var n: Node3D = _push.node
 	_push.t += delta
 	var t: float = _push.t
 	var from: Vector3 = _push.from

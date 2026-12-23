@@ -88,6 +88,8 @@ func at_truck(v: Vector3) -> Vector3:
 
 func job(kind: String) -> void:
 	var from := Time.get_ticks_msec()
+	if GameState.args.has("seed"):
+		c._rng.seed = int(GameState.args.seed)
 	var j := c.make(kind)
 	t.ok(c.spot(j).name != "", "%s: there is a place for it" % kind)
 	print("  %s: %s, planned in %d ms" % [kind, c.spot(j).name, Time.get_ticks_msec() - from])
@@ -262,14 +264,17 @@ func obey(st: Dictionary, kind: String) -> void:
 			return
 		"throw":
 			if hands.item and hands.dragging:
-				hands.item.global_position = at_truck(Vector3(0, 0.8, float(truck.rig.q.sill.x) + 0.7))
-			await stand_by(at_truck(truck.hopper_mid()), at_truck(Vector3(0, 0, float(truck.rig.q.sill.x) + 1.3)))
+				hands.item.global_position = at_truck(Vector3(0, 0.8, float(truck.rig.q.sill.x) + 0.4 + hands.item.half()))
+			await stand_by(at_truck(truck.hopper_mid()), at_truck(Vector3(0, 0, float(truck.rig.q.sill.x) + 1.3 + (hands.item.half() if hands.item and hands.dragging else 0.0))))
 			if hands.item and hands.dragging:
 				hands.item.global_position = p.global_position - p.global_basis.z * 0.9 + Vector3(0, 0.8, 0)
 			await wait(0.3)
 			t.ok(hands.item != null, "it is still in hand at the hopper")
+			var it := hands.item
 			truck._put_in()
 			await wait(0.8)
+			if is_instance_valid(it) and not it.is_queued_for_deletion():
+				print("    not in: ", it.kind, " ", it.kg, " at ", truck.to_local(it.global_position), " still ", it.still, " in hand ", hands.item == it, " full ", k.hopper_full(), " moving ", truck.moving_plates())
 			return
 		"packing", "running", "tip":
 			if pics and k.step == 2 and k.sweep < 0.6 and not c.active.info.has("crush"):
