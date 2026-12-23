@@ -31,11 +31,19 @@ func _ready() -> void:
 	_queues()
 	_long_day()
 	_quiet()
+	_crashes()
 	await _radio()
 	if "--render" in OS.get_cmdline_user_args():
 		await _render()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## Two crashes at the same place in the same moment are still two on the air.
+func _crashes() -> void:
+	var c := Crashes.new()
+	check(c._open(null, "angle").nr != c._open(null, "angle").nr, "every crash has its own number")
+	c.free()
 
 
 func make(facts := Callable()) -> Dispatcher:

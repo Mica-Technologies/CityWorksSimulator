@@ -20,6 +20,7 @@ var held := Callable()               # whether a crash still waits for a dispatc
 var kept := Callable()               # whether somebody is still at work at a crash: it stays until they are done
 var _pair := {}                     # two cars about to meet: {a, b, site, t}
 var _t := 0.0
+var _made := 0                       # crashes so far: each has its number
 var _rng := RandomNumberGenerator.new()
 static var _soft: Texture2D
 
@@ -242,7 +243,8 @@ static func _touch(a: Traffic.Car, b: Traffic.Car) -> bool:
 # ---------------------------------------------------------------- the crash itself
 
 func _open(s: SignalSite, how: String) -> Dictionary:
-	var e := {"site": s, "how": how, "t": 0.0, "born": Time.get_ticks_msec() % 1000, "wrecks": [], "people": [], "bits": [], "police": null, "came": -1.0, "closed": [], "settled": false, "told": false, "pole": -1, "flashed": false, "stay": _rng.randf_range(90.0, 160.0)}
+	_made += 1
+	var e := {"site": s, "how": how, "t": 0.0, "nr": _made, "wrecks": [], "people": [], "bits": [], "police": null, "came": -1.0, "closed": [], "settled": false, "told": false, "pole": -1, "flashed": false, "stay": _rng.randf_range(90.0, 160.0)}
 	events.append(e)
 	return e
 
