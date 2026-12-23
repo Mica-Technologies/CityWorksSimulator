@@ -71,6 +71,7 @@ func _ready() -> void:
 	coach.game = self
 	add_child(coach)
 	add_child(hud)
+	main.dress.game = self
 	devices.game = self
 	add_child(devices)
 	add_child(windows)

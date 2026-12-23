@@ -1,0 +1,183 @@
+class_name Stage
+extends RefCounted
+## One building being fitted out. Everything is put down in the plan's own coordinates. A zone is one mesh; what
+## stands in the way of people and vehicles is added with `solid`.
+
+var place: Premises.Place
+var root: Node3D
+var k: StockKit                     # what is being drawn into
+var mat: ShaderMaterial
+var body: StaticBody3D
+var draws := 0
+var points := 0
+var live := true
+var _zones := []                    # [name, kit, indoors, reach]
+var _fence := []
+var _since := 0
+
+
+func _init(p: Premises.Place) -> void:
+	place = p
+	root = p.root
+	mat = ShaderMaterial.new()
+	mat.shader = load("res://shaders/stock.gdshader")
+	mat.set_shader_parameter("live", 1.0)
+	body = StaticBody3D.new()
+	body.name = "Stock"
+	body.position = p.at(0, 0, 0)
+	body.collision_layer = 2
+	# People's floor plan is baked from this group.
+	body.add_to_group("mountable")
+	root.add_child(body)
+	_since = Time.get_ticks_usec()
+
+
+## What follows is drawn into this mesh, seen from up to `reach` metres.
+func zone(name: String, indoors: bool, reach: float) -> StockKit:
+	for z: Array in _zones:
+		if z[0] == name:
+			k = z[1]
+			return k
+	k = StockKit.new()
+	k.rng.seed = hash(name)
+	_zones.append([name, k, indoors, reach])
+	return k
+
+
+## Shapes that follow stand at (x, y, z), turned by yaw degrees. At 0 their front looks to -z.
+func put(x: float, z: float, yaw := 0.0, y := 0.0) -> StockKit:
+	k.at = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(x, y, z))
+	return k
+
+
+func stamp(name: String, x: float, z: float, yaw := 0.0, y := 0.0) -> void:
+	put(x, z, yaw, y)
+	k.stamp(Stock.piece(name))
+
+
+## A piece with its own collision: half its width and depth, and its height.
+func stand(name: String, x: float, z: float, yaw: float, size: Vector3, y := 0.0) -> void:
+	stamp(name, x, z, yaw, y)
+	block(x, z, yaw, size, y)
+
+
+func block(x: float, z: float, yaw: float, size: Vector3, y := 0.0) -> void:
+	var s := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = size
+	s.shape = b
+	s.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(x, y + size.y / 2.0, z))
+	body.add_child(s)
+
+
+func solid(x0: float, z0: float, x1: float, z1: float, h: float, y := 0.0) -> void:
+	block((x0 + x1) / 2.0, (z0 + z1) / 2.0, 0.0, Vector3(absf(x1 - x0), h, absf(z1 - z0)), y)
+
+
+## Chain link between posts, along points of the plan.
+func fence(pts: Array, h := 2.1, gate := false) -> void:
+	for i in pts.size() - 1:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var far := a.distance_to(b)
+		var n := maxi(1, roundi(far / 3.0))
+		k.at = Transform3D.IDENTITY
+		for j in n + 1:
+			var p := a.lerp(b, float(j) / n)
+			var r := 0.036 if j in [0, n] else 0.026
+			k.cyl("galv", Vector3(p.x, 0, p.y), r, h + 0.06, 8)
+			k.ball("galv", Vector3(p.x, h + 0.06, p.y), r * 1.15, 0.8, 8)
+		k.rod("galv", Vector3(a.x, h, a.y), Vector3(b.x, h, b.y), 0.02, 6)
+		if gate:
+			k.rod("galv", Vector3(a.x, 0.12, a.y), Vector3(b.x, 0.12, b.y), 0.024, 6)
+			k.rod("galv", Vector3(a.x, 0.12, a.y), Vector3(b.x, h, b.y), 0.012, 6)
+		_fence.append([a, b, h])
+		var mid := (a + b) / 2.0
+		block(mid.x, mid.y, rad_to_deg(-(b - a).angle()), Vector3(far, h, 0.08))
+
+
+## A lamp on an outside wall at (x, z), lit at night. It looks the way yaw says.
+func lamp(x: float, z: float, y: float, yaw: float) -> void:
+	put(x, z, yaw, y)
+	k.box("dark", Vector3(-0.17, -0.10, -0.32), Vector3(0.17, 0.12, -0.10), 0.02)
+	k.box("collar", Vector3(-0.14, -0.105, -0.30), Vector3(0.14, -0.098, -0.14), 0.0)
+	var holder := Node3D.new()
+	holder.add_to_group("street_light")
+	holder.visible = GameState.night > 0.05
+	var l := SpotLight3D.new()
+	l.position = place.at(0, 0, 0) + k.at * Vector3(0, -0.12, -0.35)
+	l.rotation = Vector3(deg_to_rad(-52.0), deg_to_rad(yaw), 0)
+	l.spot_range = 22.0
+	l.spot_angle = 68.0
+	l.spot_angle_attenuation = 0.6
+	l.light_energy = 14.0
+	l.light_color = Color(1.0, 0.90, 0.76)
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 120.0
+	l.distance_fade_length = 40.0
+	holder.add_child(l)
+	root.add_child(holder)
+	k.at = Transform3D.IDENTITY
+
+
+## Gives the picture its share while a building goes up beside the player. False: the building is gone.
+func breathe() -> bool:
+	if place.builder.patient and Time.get_ticks_usec() - _since > 3500:
+		await root.get_tree().process_frame
+		_since = Time.get_ticks_usec()
+	return is_instance_valid(root) and not root.is_queued_for_deletion()
+
+
+func finish() -> void:
+	for z: Array in _zones:
+		var kit: StockKit = z[1]
+		if kit.v.is_empty():
+			continue
+		points += kit.v.size()
+		add(kit.whole(), z[2], z[3], z[0])
+		await breathe()
+		if not is_instance_valid(root):
+			return
+	if not _fence.is_empty():
+		_wire()
+
+
+func add(m: Mesh, indoors: bool, reach: float, name := "Stock", with: Material = null) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = name
+	mi.mesh = m
+	mi.material_override = with if with else mat
+	mi.position = place.at(0, 0, 0)
+	mi.visibility_range_end = reach
+	mi.visibility_range_end_margin = reach * 0.06
+	(place.builder.indoors if indoors else root).add_child(mi)
+	draws += 1
+	return mi
+
+
+func _wire() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var u := 0.0
+	for f: Array in _fence:
+		var a: Vector2 = f[0]
+		var b: Vector2 = f[1]
+		var far := a.distance_to(b)
+		var out := (b - a).orthogonal().normalized()
+		for q: Array in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
+			var p := a.lerp(b, q[0])
+			st.set_normal(Vector3(out.x, 0, out.y))
+			st.set_uv(Vector2(u + far * q[0], 0.04 + (f[2] - 0.04) * q[1]))
+			st.add_vertex(Vector3(p.x, 0.04 + (float(f[2]) - 0.04) * q[1], p.y))
+		u += far
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/chainlink.gdshader")
+	var mi := add(st.commit(), false, 140.0, "Fence", m)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Seats for people at a desk: the crowd finds them by the plan's furniture. Its box is x0, z0, x1, z1.
+func desk_seats(x0: float, z0: float, x1: float, z1: float, y: float, face: String) -> void:
+	var lo := place.at(x0, y, z0)
+	var hi := place.at(x1, y + 0.75, z1)
+	place.map.props.append({"box": [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z], "face": face, "opts": {"seats": "front"}, "model": "bench_desk"})
