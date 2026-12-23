@@ -136,6 +136,14 @@ Count first, try it on paper, load it, then drive it at the hour it is for."""],
 - After any work on it run RAIL TEST and watch it through.
 - These cabinets have a battery: the signal must work in a power cut, because the trains do.
 - The gates, lights and bells are the railroad's. Report them by the number on the blue sign."""],
+	["The shop", """A working day starts and ends at the signal shop.
+- The computer on your desk has the day's calls, the inspections that are due and the parts on order.
+- The parts room has the shop's stock. Fill up the truck before you leave. Morning deliveries go on the shelf here; a courier finds you at the truck.
+- The keys to Truck 1 hang on the board by the door to the office.
+- The test bench is a whole cabinet with no street behind it. Hold {work} on a socket to put a part you took out on test, and let it run for thirty seconds. The head on the wall shows what phase 2 is doing.
+- The console beside it changes the wiring, for the other controller or other detector cards. It also plays the cars, and tests LED modules.
+- Not every part that comes back is bad. A good one goes back on the shelf. A bad one goes back to its maker, for a quarter of its price.
+- At the end of the shift, bring the truck back and clock out."""],
 	["Load switches", """One load switch drives one channel: red, yellow and green for a phase, or a hand and walk.
 - The lights on its face show what the controller asks for.
 - Meter the output, then the field terminal. About 120 V when on, under 2 V when off.

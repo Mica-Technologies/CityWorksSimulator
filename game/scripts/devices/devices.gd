@@ -76,6 +76,8 @@ func show_slate() -> void:
 
 
 func sit(at: DeskPc) -> void:
+	if game.shop_day.on():
+		game.windows._tab = "Today"
 	if not on():
 		game.windows.show_("tablet")
 		return

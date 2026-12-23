@@ -45,7 +45,7 @@ func _ready() -> void:
 	GameState.dressed.connect(func() -> void:
 		_dress()
 		# What is open is drawn again in its new colours. A result or a question keeps the old ones until it closes.
-		if open_ in ["tablet", "bins", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
+		if open_ in ["tablet", "bins", "shelf", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
 			show_.call_deferred(open_))
 
 
@@ -107,7 +107,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not esc or open_ == "wait":
 			return
 		show_("title")
-	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "paper", "panel", "detector"]):
+	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "shelf", "paper", "panel", "detector"]):
 		if open_ == "settings":
 			show_(_was)
 		else:
@@ -144,6 +144,7 @@ func show_(what: String) -> void:
 	match what:
 		"tablet": _tablet()
 		"bins": _bins()
+		"shelf": game.shop_day.shelves(self)
 		"paper": _paper()
 		"panel": _fire_panel()
 		"detector": _panel("%s, card %d" % [Sensors.TYPES[_site.sensors[0].type][3] if not _site.sensors.is_empty() else "Detector card", _slot], 1180, 860).add_child(DetectorPage.open(game, _site, _slot))
@@ -297,7 +298,7 @@ func _words(text: String, size := 17, color := UI.TEXT) -> Label:
 
 # ---------------------------------------------------------------- the tablet
 
-const TAB_ICONS := {"Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound", "Sites": "antenna", "Network": "cell"}
+const TAB_ICONS := {"Today": "clock", "Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound", "Sites": "antenna", "Network": "cell"}
 
 
 func _tablet() -> void:
@@ -316,6 +317,8 @@ func _tablet() -> void:
 	var list := ["Jobs", "Map", "Timing", "Guide"] if game.jobs.practice else ["Jobs", "Map", "Parts", "Timing", "Office", "Guide"]
 	if game.crew:
 		list = game.crew.tabs()
+	elif game.shop_day.at_desk():
+		list.push_front("Today")
 	if _tab not in list:
 		_tab = list[0]
 	v.add_child(_tabs(list, _tab, func(t: String) -> void:
@@ -329,13 +332,14 @@ func _tablet() -> void:
 				_calls(v)
 			else:
 				_storm(v)
+		"Today": game.shop_day.today(self, v)
 		"Parts": _parts(v)
 		"Office": _shop(v)
 		"Timing": v.add_child(TimingPage.new(game, self))
 		"Map": _map_page(v)
 		"Guide":
 			var b := _scroll(v)
-			for p: Array in game.crew.guide if game.crew else Guide.PAGES:
+			for p: Array in game.crew.guide if game.crew else GuideDetectors.with(Guide.PAGES):
 				b.add_child(UI.label(p[0], 24, UI.TEXT, true))
 				b.add_child(_words(Keys.fill(p[1])))
 
@@ -356,6 +360,8 @@ func _parts(v: VBoxContainer) -> void:
 		left.custom_minimum_size.x = 80
 		left.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(left)
+		if game.shop_day.on():
+			row.add_child(UI.label("%d at the shop" % game.shop_day.have(k), 18, UI.MUTED))
 		_order(row, k, "tablet")
 		b.add_child(row)
 
@@ -378,6 +384,10 @@ func _shop(v: VBoxContainer) -> void:
 			game.next_day()
 		else:
 			_day_done(c.clock_out()), c.shift_over())
+	if game.shop_day.on() and not c.night and not (game.shop_day.at_shop() and game.shop_day.truck_in()):
+		# The day ends where it began, with the truck in its bay.
+		out.free()
+		out = _button("Go back to the shop", game.shop_day.come_back, c.shift_over())
 	out.disabled = why != ""
 	out.tooltip_text = why
 	out.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -439,7 +449,7 @@ func _order(row: HBoxContainer, k: String, from := "bins") -> void:
 	var due: Dictionary = game.desk.coming(k)
 	if not due.is_empty():
 		row.add_child(UI.label("%d %s" % [due.n, game.desk.when(due.due)], 17, UI.AMBER))
-	elif Kit.stock[k] < Kit.PARTS[k][2]:
+	elif Kit.stock[k] + game.shop_day.have(k) < Kit.PARTS[k][2]:
 		row.add_child(_button("Order", func() -> void:
 			game.desk.order(k, false)
 			show_(from)))

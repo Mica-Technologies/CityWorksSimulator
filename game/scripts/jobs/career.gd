@@ -68,6 +68,8 @@ func begin(fresh: bool) -> void:
 		on_call = false
 		week = _blank()
 		last_week = {}
+		game.shop_day.fresh()
+		_relight({})
 	if today.is_empty() or fresh:
 		today = _blank()
 	if week.is_empty():
@@ -126,8 +128,7 @@ func pass_(minutes: float) -> void:
 	for o: Dictionary in orders.duplicate():
 		if o.due <= now:
 			orders.erase(o)
-			Kit.stock[o.type] = Kit.stock.get(o.type, 0) + o.n
-			GameState.toast.emit("Delivered to the truck: %d x %s." % [o.n, Kit.low(o.type)], "good")
+			game.shop_day.deliver(o.type, o.n, o.get("rush", false))
 			changed.emit()
 
 
@@ -155,7 +156,7 @@ func shift_over() -> bool:
 
 func order(type: String, rush: bool) -> void:
 	var due := now + 90.0 if rush else (day() + (3 if day() % 7 == 4 else 1)) * 1440.0 + START
-	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": due})
+	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": due, "rush": rush})
 	if rush:
 		game.jobs.money -= RUSH
 	changed.emit()
@@ -323,7 +324,7 @@ func _to(at: float) -> void:
 # ---------------------------------------------------------------- between sessions
 
 func pack() -> Dictionary:
-	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week}
+	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit()}
 
 
 func unpack(d: Dictionary) -> void:
@@ -336,8 +337,30 @@ func unpack(d: Dictionary) -> void:
 	orders = []
 	for o: Dictionary in d.get("orders", []):
 		if Kit.PARTS.has(o.type):
-			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due)})
+			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due), "rush": bool(o.get("rush", false))})
 	on_call = d.get("on_call", false)
 	today = _blank().merged(d.get("today", {}), true)
 	week = _blank().merged(d.get("week", {}), true)
 	last_week = d.get("last", {})
+	game.shop_day.unpack(d.get("shelf", {}))
+	_relight(d.get("leds", {}))
+
+
+## The lights that have been changed from bulbs to LEDs: signal id -> which of its lights.
+func lit() -> Dictionary:
+	var out := {}
+	for s in game.signals.sites:
+		if not s.leds.is_empty():
+			out[str(s.id)] = s.leds.keys()
+	return out
+
+
+func _relight(d: Dictionary) -> void:
+	for s in game.signals.sites:
+		var was := s.leds.size()
+		s.leds.clear()
+		for i: Variant in d.get(str(s.id), []):
+			if int(i) >= 0 and int(i) < s.lamps.size():
+				s.leds[int(i)] = true
+		if was != s.leds.size():
+			GameState.remake.emit(s)
