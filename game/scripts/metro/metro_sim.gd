@@ -436,6 +436,8 @@ func _duty(t: MetroTrain) -> void:
 						happened.emit(t, "arrived", s.id)
 		"stop":
 			t.want = -0.6
+			if t.trip.get("hold", false):
+				return
 			var go := maxf(due(t, t.trip.i), float(t.trip.get("came", 0.0)) + 14.0)
 			if time > go - 4.0:
 				t.open = [false, false]
@@ -446,6 +448,8 @@ func _duty(t: MetroTrain) -> void:
 				happened.emit(t, "left", null)
 		"end":
 			t.want = -0.6
+			if t.trip.get("hold", false):
+				return
 			if time > t.rest - 45.0:
 				turn(t)
 				t.state = "stop"
@@ -479,28 +483,34 @@ func claim(line: String, way: int, start: float) -> void:
 	trains.assign(trains.filter(func(t: MetroTrain) -> bool: return not (t.ai and t.line == line and t.chain == c)))
 
 
-## A train in the yard, cold, for the run that leaves at `start`.
-func in_yard(yard: String, line: String, start: float) -> MetroTrain:
-	claim(line, -1, start)
+## A train in the yard, cold. It goes nowhere until control has given it a run: see `book`.
+func in_yard(yard: String, line: String) -> MetroTrain:
 	var t := MetroTrain.new()
 	_ids += 1
 	t.id = _ids
 	t.line = line
 	t.way = -1
 	t.ai = false
-	t.chain = chain(line, -1, start)
 	t.path = net.from_yard(yard, line)
 	if not slow.is_empty():
 		t.path.slow = slow
 		t.path.limits()
 	t.x = t.path.legs[0][0].length - 157.0
-	t.trip = {"start": start, "i": 0}
+	t.trip = {"start": INF, "i": 0, "fixed": true}
 	t.state = "yard"
 	t.notch = -4
 	t.load = 0
 	trains.append(t)
 	_occupy()
 	return t
+
+
+## Gives a train from the yard the run that leaves the end of the line at `start`.
+func book(t: MetroTrain, start: float) -> void:
+	claim(t.line, t.way, start)
+	t.chain = chain(t.line, t.way, start)
+	t.trip.start = start
+	t.state = "run"
 
 
 func remove(t: MetroTrain) -> void:

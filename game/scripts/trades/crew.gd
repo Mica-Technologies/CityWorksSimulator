@@ -134,6 +134,11 @@ func outfit() -> void:
 	game.truck.be_van()
 
 
+## Goes to where its day starts, when that is not a building with a lot. False: it has a shop like the others.
+func turn_up(_driven: bool) -> bool:
+	return false
+
+
 ## Where its vehicle stands at the shop: [place, the way it faces]. Empty: anywhere on the lot.
 func berth() -> Array:
 	return []

@@ -125,6 +125,8 @@ func _read(d: Dictionary) -> void:
 		s.r = Vector3(-s.d.z, 0, s.d.x)
 		for w: Array in q.steps:
 			s.steps.append([v3(w[0]), v3(w[1])])
+		for g: Array in q.get("gates", []):
+			s.gates.append(v3(g))
 		stations[s.id] = s
 	blocks = d.blocks
 	for i in blocks.size():

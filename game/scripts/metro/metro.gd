@@ -1,0 +1,531 @@
+class_name Metro
+extends Node3D
+## The metro in the city: keeps MetroSim going by the game's clock, shows the trains near the player and the people about them, loads
+## what is below when somebody goes down there, and carries whoever steps aboard. Nothing here is the train operator's alone:
+## anybody can ride. What is done in a cab goes to the operator's trade (MetroTrade).
+
+const SHOW := 280.0
+const STEP := 0.1
+const ISLAND := 6.0                 # from the middle to the track, where the platform lies between the tracks
+
+var net: MetroNet
+var sim: MetroSim
+var squares := MetroSquares.new()
+var life := MetroLife.new()
+var game: Game
+var main: Node3D
+var shown := {}                     # train: MetroCars
+var ride := {}                      # {cars, c, x, z, seat}: aboard, in which car, where in it
+var under := false                  # below ground, and nothing of the street can be seen
+var driver: MetroTrade              # whoever is at the handle
+var _acc := 0.0
+var _t := 0.0
+var _lamps: Array = []              # [signal, node, lens, aspect]
+var _boards: Array[Node3D] = []     # speed boards for work on the track
+var _look := {}
+var _hidden := false
+var _told_climb := false
+var _yaw := 0.0
+
+
+func setup(map: Dictionary, main_: Node3D) -> void:
+	main = main_
+	net = MetroNet.open(map.dir)
+	if net == null:
+		set_process(false)
+		return
+	sim = MetroSim.make(net)
+	sim.happened.connect(_happened)
+	add_child(squares)
+	squares.setup(map, net.data.index)
+	life.metro = self
+	add_child(life)
+	for c: Color in [Color(1.0, 0.06, 0.04), Color(1.0, 0.62, 0.05), Color(0.1, 1.0, 0.45)]:
+		_look[_look.size()] = MetroKit.glow(c, 3.0)
+	_gear()
+
+
+# ---------------------------------------------------------------- every frame
+
+func _process(delta: float) -> void:
+	if game == null:
+		return
+	if game._moving and not ride.is_empty():
+		ride = {}
+		game.player.perch = {}
+	driver = game.metro if game.metro.mine() and game.started else null
+	_clock()
+	_acc = minf(_acc + delta, 1.0)
+	while _acc >= STEP:
+		_acc -= STEP
+		sim.step(STEP)
+	var p := game.player
+	var at := p.global_position if game.started else main.world.focus as Vector3
+	_trains(at, delta)
+	if game.started and not game._moving:
+		if ride.is_empty():
+			_board(p)
+			_tracks(p)
+		else:
+			_carry(p, delta)
+	_t -= delta
+	if _t <= 0.0:
+		_t = 0.25
+		_below(at)
+		_show_signals(at)
+
+
+## The trains go by the game's clock. When that has jumped, they are where the timetable has them then.
+func _clock() -> void:
+	var now: float = game.signals.clock
+	var gap := fposmod(now - sim.time + 43200.0, 86400.0) - 43200.0
+	if absf(gap) > 3.0 or sim.trains.is_empty():
+		if not ride.is_empty() and ride.cars.train.ai:
+			get_off()
+		sim.populate(now)
+	sim.wet = main.sky.wetness > 0.4
+	for t in sim.trains:
+		t.brown = not GameState.outages.is_empty() and t.path != null and _browned(t)
+
+
+## A feeder that is down leaves the trains over it with half their power: the next substation along the line helps out.
+func _browned(t: MetroTrain) -> bool:
+	var p := t.path.at(t.x)
+	return GameState.outages.any(func(o: Vector4) -> bool: return Vector2(p.x - o.x, p.z - o.y).length() < o.z)
+
+
+func _trains(at: Vector3, delta: float) -> void:
+	for t: MetroTrain in shown.keys():
+		var c: MetroCars = shown[t]
+		if t not in sim.trains or c.global_position.distance_to(at) > 1e9 or _far(t, at) > SHOW + 60.0:
+			if ride.get("cars") == c:
+				get_off()
+			c.queue_free()
+			shown.erase(t)
+	for t in sim.trains:
+		if not shown.has(t) and _far(t, at) < SHOW and shown.size() < 5:
+			var c := MetroCars.make(t, Color(str(net.lines[t.line].color)).srgb_to_linear(), self)
+			add_child(c)
+			shown[t] = c
+	for t: MetroTrain in shown:
+		shown[t].show_(_acc, delta)
+		# Out in the open they are seen from the street; below only from below.
+		shown[t].visible = squares.under or squares.near_way or not t.path.roofed(t.x) or not t.path.roofed(maxf(0.0, t.tail()))
+
+
+func _far(t: MetroTrain, at: Vector3) -> float:
+	var h := t.path.at(minf(t.x, t.path.length))
+	var b := t.path.at(maxf(0.0, t.tail()))
+	return Geometry3D.get_closest_point_to_segment(at, h, b).distance_to(at)
+
+
+## Whether the player is where the street cannot be seen, and what to load for that.
+func _below(at: Vector3) -> void:
+	squares.focus = at
+	squares.ahead.clear()
+	var deep := false
+	var keep := true                # the city's own squares can stay few
+	var near := false
+	if not ride.is_empty():
+		var t: MetroTrain = ride.cars.train
+		deep = t.path.roofed(clampf(t.x + 260.0, 0.0, t.path.length)) and t.path.roofed(t.x) and t.path.roofed(maxf(0.0, t.x - 200.0))
+		keep = deep and t.path.roofed(clampf(t.x + 900.0, 0.0, t.path.length))
+		var x := t.tail() - 60.0
+		while x < t.x + 180.0 + t.v * 26.0:
+			squares.ahead.append(t.path.at(clampf(x, 0.0, t.path.length)))
+			x += 60.0
+		near = true
+	else:
+		for s: MetroNet.Station in net.stations.values():
+			if s.open or Vector2(s.c.x - at.x, s.c.z - at.z).length() > 170.0:
+				continue
+			var top := INF
+			for w: Dictionary in s.ways:
+				top = minf(top, float(w.stair[1]))
+				if MetroNet.v3(w.stair).distance_to(at) < 85.0:
+					near = true
+			if s.below != "":
+				top = s.c.y + 12.0
+			if at.y < top - 4.2 and at.y > s.c.y - 3.0:
+				deep = true
+		keep = deep
+	squares.near_way = near
+	squares.under = deep
+	main.world.deep = keep
+	main.sky.under = 1.0 if deep else 0.0
+	under = deep
+	if deep != _hidden:
+		_hidden = deep
+		for n: Variant in [main.world, main.signals, main.traffic, main.railway, main.premises, main.dress, game.peds, game.truck, game.bikes, game.crashes]:
+			if n is Node3D:
+				n.visible = not deep
+
+
+# ---------------------------------------------------------------- aboard
+
+func _board(p: Player) -> void:
+	if p.truck or p.bike or not p.perch.is_empty() or p.frozen:
+		return
+	for t: MetroTrain in shown:
+		if t.v > 0.05:
+			continue
+		var c: MetroCars = shown[t]
+		for i in c.cars.size():
+			var l := c.cars[i].global_transform.affine_inverse() * p.global_position
+			if absf(l.z) > 9.0 or absf(l.x) > MetroCars.WIDE + 0.62 or absf(l.y - MetroCars.FLOOR) > 0.5:
+				continue
+			var side := 1 if l.x > 0.0 else -1
+			var d := _door(t, i, side, l.z)
+			if d < 0 or t.doors[0 if side < 0 else 1] < 0.7:
+				continue
+			var v := c.cars[i].global_basis.inverse() * p.velocity
+			if v.x * side < -0.2:
+				get_on(c, i, side * 1.12, l.z)
+				return
+
+
+## Which door of a car is here, or -1. One that is locked out does not count.
+func _door(t: MetroTrain, i: int, side: int, z: float) -> int:
+	for d in 3:
+		if absf(z - MetroTrain.DOORS[d]) < MetroCars.DOOR - 0.12 and not t.cut.any(func(q: Array) -> bool: return q[0] == i and q[1] == side and q[2] == d):
+			return d
+	return -1
+
+
+func get_on(c: MetroCars, i: int, x: float, z: float) -> void:
+	ride = {"cars": c, "c": i, "x": x, "z": z, "seat": -1}
+	_yaw = c.cars[i].global_rotation.y
+	game.player.perch = {"at": _at(), "site": null, "lower": stand_up, "metro": true}
+	game.player.velocity = Vector3.ZERO
+	if driver == null and not c.train.ai:
+		return
+	if driver == null:
+		GameState.toast.emit("%s to %s." % [net.lines[c.train.line].name, net.last(c.train.line, c.train.way).name], "info")
+
+
+func _at() -> Vector3:
+	var car: Node3D = ride.cars.cars[ride.c]
+	return car.global_transform * Vector3(ride.x, MetroCars.FLOOR - (0.43 if ride.seat >= 0 else 0.0), ride.z)
+
+
+## Aboard: the train carries them, and they can walk about in it.
+func _carry(p: Player, delta: float) -> void:
+	if not is_instance_valid(ride.cars) or not p.perch.has("metro"):
+		ride = {}
+		return
+	var c: MetroCars = ride.cars
+	if ride.seat < 0 and not p.frozen and p.close_up == null:
+		var w := Vector2.ZERO
+		if not GameState.automated or GameState.args.has("auto"):
+			w = Vector2(Input.get_axis("left", "right"), Input.get_axis("forward", "back"))
+		if w.length() > 0.05:
+			var fast := Input.is_action_pressed("run")
+			var go := c.cars[ride.c].global_basis.inverse() * (p.global_basis * Vector3(w.x, 0, w.y)).normalized() * (Player.RUN * 0.7 if fast else Player.WALK) * delta
+			step_(go)
+			p._bob += go.length() * 1.75
+			if ride.is_empty():
+				return
+	var yaw: float = c.cars[ride.c].global_rotation.y
+	if absf(angle_difference(_yaw, yaw)) < 0.5:
+		p.face(p._yaw + angle_difference(_yaw, yaw), p._pitch)
+	_yaw = yaw
+	p.perch.at = _at()
+	p.global_position = p.perch.at
+
+
+## A step inside the train, kept to the aisle, the doorways and, for the crew, the cabs.
+func step_(go: Vector3) -> void:
+	var c: MetroCars = ride.cars
+	if _fits(ride.c, ride.x + go.x, ride.z):
+		ride.x += go.x
+	elif absf(ride.x + go.x) > 1.1 and _way_out(go):
+		return
+	if _fits(ride.c, ride.x, ride.z + go.z):
+		ride.z += go.z
+	elif absf(ride.x) > 0.3 and absf(go.z) > absf(go.x):
+		# Walls and seats turn them toward the aisle.
+		var to := move_toward(ride.x, 0.0, absf(go.z))
+		if _fits(ride.c, to, ride.z):
+			ride.x = to
+	if absf(ride.z) > MetroTrain.CAR / 2.0:
+		var n: int = ride.c + (1 if ride.z > 0.0 else -1)
+		if n >= 0 and n < c.cars.size():
+			ride.z -= signf(ride.z) * MetroTrain.CAR
+			ride.c = n
+
+
+func _fits(c: int, x: float, z: float) -> bool:
+	var end := (c == 0 and z < 0.0) or (c == MetroTrain.CARS - 1 and z > 0.0)
+	var a := absf(z)
+	if end and a > 6.75:
+		if driver == null:
+			return false
+		var m := x if c == 0 else -x          # the cab at the tail is turned round
+		if a < 7.25:
+			return m > 0.42 and m < 0.92
+		return a < 8.05 and absf(m) < 1.12 and not (m < -0.1 and a > 7.3 and a < 7.9 and m > -0.8)
+	if a > 8.4:
+		return absf(x) < 0.32
+	for d: float in MetroTrain.DOORS:
+		if absf(z - d) < 0.62:
+			return absf(x) < 1.18
+	return absf(x) < 0.66
+
+
+## Out through an open door, if there is a platform there.
+func _way_out(go: Vector3) -> bool:
+	var c: MetroCars = ride.cars
+	var t := c.train
+	var side := 1 if ride.x > 0.0 else -1
+	if go.x * side <= 0.0 or t.v > 0.05 or t.doors[0 if side < 0 else 1] < 0.7 or _door(t, ride.c, side, ride.z) < 0:
+		return false
+	var out := c.cars[ride.c].global_transform * Vector3(side * (MetroCars.WIDE + 0.62), 1.07, ride.z)
+	if not platform_at(out):
+		return false
+	get_off(out)
+	return true
+
+
+## Whether there is a platform to step onto here.
+func platform_at(p: Vector3) -> bool:
+	for s: MetroNet.Station in net.stations.values():
+		var l := s.to_local(p)
+		if absf(l.x) < 47.8 and absf(l.y - 1.05) < 0.6 and (absf(l.z) < ISLAND - 1.4 if s.kind == "island" else absf(l.z) > 3.5 and absf(l.z) < 7.2):
+			return true
+	for b: Dictionary in net.data.depot.board if net.data.get("depot") else []:
+		if MetroNet.v3(b.p).distance_to(p) < 5.5:
+			return true
+	return false
+
+
+## Puts them down beside the train, or at the nearest platform.
+func get_off(at := Vector3.INF) -> void:
+	var p := game.player
+	if at == Vector3.INF:
+		var s := net.near_station(p.global_position, 1e9)
+		at = s.place(clampf(s.to_local(p.global_position).x, -44.0, 44.0), 1.07, 0.0 if s.kind == "island" else 5.4)
+	ride = {}
+	p.perch = {}
+	p.global_position = at + Vector3(0, 0.03, 0)
+	p.velocity = Vector3.ZERO
+
+
+func sit(e: int) -> void:
+	ride.seat = e
+	ride.c = 0 if e == 0 else MetroTrain.CARS - 1
+	var m := 1.0 if e == 0 else -1.0
+	ride.x = -0.46 * m
+	ride.z = -7.62 * m
+	var c: MetroCars = ride.cars
+	_yaw = c.cars[ride.c].global_rotation.y
+	game.player.face(_yaw + (0.0 if e == 0 else PI), -0.12)
+
+
+## Out of the seat. Whoever is standing already has nothing to come down from.
+func stand_up() -> void:
+	if ride.is_empty() or ride.seat < 0:
+		return
+	var m := 1.0 if ride.seat == 0 else -1.0
+	ride.x = 0.55 * m
+	ride.z = -7.55 * m
+	ride.seat = -1
+
+
+# ---------------------------------------------------------------- on the tracks
+
+## Nobody belongs down there: a way back up, and what happens if a train comes.
+func _tracks(p: Player) -> void:
+	if p.truck or p.bike or not p.perch.is_empty():
+		return
+	for t: MetroTrain in shown:
+		if t.v < 0.6 or not shown[t].visible:
+			continue
+		for n: Node3D in shown[t].cars:
+			var l := n.global_transform.affine_inverse() * p.global_position
+			if absf(l.x) < 1.5 and absf(l.z) < 9.2 and l.y > -1.0 and l.y < 0.95:
+				_struck(p)
+				return
+	var s := net.near_station(p.global_position, 6.0)
+	if s == null:
+		return
+	var l := s.to_local(p.global_position)
+	if l.y > 0.5 or l.y < -1.2 or absf(l.x) > 47.0:
+		_told_climb = false
+		return
+	if not _told_climb:
+		_told_climb = true
+		GameState.toast.emit(Keys.fill("Get off the tracks! {jump} climbs back up."), "danger")
+	if Input.is_action_just_pressed("jump"):
+		_up(p, s, l)
+
+
+func _up(p: Player, s: MetroNet.Station, l: Vector3) -> void:
+	p.global_position = s.place(l.x, 1.1, signf(l.z) * (ISLAND - 2.6 if s.kind == "island" else 4.9))
+	p.velocity = Vector3.ZERO
+
+
+func _struck(p: Player) -> void:
+	var s := net.near_station(p.global_position, 1e9)
+	var l := s.to_local(p.global_position)
+	_up(p, s, Vector3(clampf(l.x, -44.0, 44.0), 0.0, l.z if l.z != 0.0 else 1.0))
+	p.stun(3.0)
+	get_tree().call_group("hud", "flash_screen", Color(0.8, 0.0, 0.0, 0.6))
+	if driver:
+		driver.blame(35, "You were on the tracks in front of a train")
+	else:
+		GameState.toast.emit("A train nearly killed you. Stay off the tracks.", "danger")
+
+
+# ---------------------------------------------------------------- signals and boards along the track
+
+func _gear() -> void:
+	var k := MetroKit.new()
+	k.box(Vector3(-0.16, -0.48, -0.10), Vector3(0.16, 0.48, 0.0), Color(0.04, 0.04, 0.045), MetroKit.PAINT, 0.06)
+	k.box(Vector3(-0.03, -2.6, -0.09), Vector3(0.03, -0.48, -0.03), Color(0.3, 0.3, 0.3), MetroKit.METAL, 0.05)
+	var body := k.mesh()
+	var q := MetroKit.new()
+	q.bar(Vector3(0, 0, 0), Vector3(0, 0, 0.03), 0.085, Color.WHITE, MetroKit.PAINT, 0.0, 12)
+	q.quad(Vector3(-0.07, -0.07, 0.031), Vector3(0.07, -0.07, 0.031), Vector3(0.07, 0.07, 0.031), Vector3(-0.07, 0.07, 0.031), Color.WHITE, 0, 0.0, Vector3.BACK)
+	var lens := q.mesh()
+	for s: Dictionary in net.signals:
+		var t: MetroNet.Track = net.tracks[s.t]
+		var n := _beside(t, s.s, s.way, 1.95, 2.55)
+		MetroKit.node(n, body)
+		var l := MetroKit.node(n, lens, Vector3.ZERO, _look[0])
+		_lamps.append([s, n, l, -1])
+	# A mark for the head of the train at the end of each platform.
+	var b := MetroKit.new()
+	b.box(Vector3(-0.17, -0.17, -0.02), Vector3(0.17, 0.17, 0.0), Color(0.95, 0.70, 0.05), MetroKit.PAINT, 0.5)
+	var board := b.mesh()
+	for st: MetroNet.Station in net.stations.values():
+		for i in 2:
+			var t: MetroNet.Track = net.tracks[st.line + str(i)]
+			for way: int in ([1, -1] if st.end != "" else [1 if i == 0 else -1]):
+				var n := _beside(t, (st.at[i][1] if way > 0 else st.at[i][0]) - MetroNet.STOP * way + 1.2 * way, way, 1.72, 2.25, int(st.at[i][2]) * -1 * way)
+				MetroKit.node(n, board)
+				MetroKit.words(n, "S5", Vector3(0, 0, 0.012), 0.19, Color.BLACK)
+
+
+## A thing beside the track, turned to whoever comes along it. `side` is 1 on their right.
+func _beside(t: MetroNet.Track, s: float, way: int, out: float, up: float, side := 0) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	var d := t.dir(s) * way
+	d.y = 0.0
+	d = d.normalized()
+	var r := d.cross(Vector3.UP)
+	if side == 0:
+		# On the outer side: away from the other track.
+		side = (1 if t.k == 0 else -1) * way
+	n.position = t.at(s) + r * side * out + Vector3(0, up, 0)
+	n.basis = Basis.looking_at(d, Vector3.UP)
+	return n
+
+
+func _show_signals(at: Vector3) -> void:
+	for q: Array in _lamps:
+		var n: Node3D = q[1]
+		n.visible = n.global_position.distance_to(at) < 420.0 and (squares.under or squares.near_way or not net.tracks[q[0].t].roofed(q[0].s))
+		if not n.visible:
+			continue
+		var a := sim.aspect(q[0])
+		if a != q[3]:
+			q[3] = a
+			q[2].material_override = _look[a]
+			q[2].position.y = [0.30, 0.0, -0.30][a] * -1.0
+
+
+## Speed boards at both ends of a stretch where people work on the track.
+func boards(list: Array) -> void:
+	for n in _boards:
+		n.queue_free()
+	_boards.clear()
+	sim.set_slow(list)
+	for q: Array in list:
+		var t: MetroNet.Track = net.tracks[q[0]]
+		var way := 1 if t.k == 0 else -1
+		for e: Array in [[(q[1] if way > 0 else q[2]), str(q[3]), Color(0.95, 0.65, 0.05)], [(q[2] if way > 0 else q[1]), "END", Color(0.2, 0.75, 0.3)]]:
+			var n := _beside(t, e[0], way, 1.85, 1.9)
+			var k := MetroKit.new()
+			k.box(Vector3(-0.24, -0.24, -0.02), Vector3(0.24, 0.24, 0.0), e[2], MetroKit.PAINT, 0.6)
+			MetroKit.node(n, k.mesh())
+			MetroKit.words(n, e[1], Vector3(0, 0, 0.012), 0.22, Color.BLACK)
+			_boards.append(n)
+
+
+# ---------------------------------------------------------------- the cab
+
+func key_in(t: MetroTrain) -> bool:
+	return t.ai or driver != null and driver.train() == t and driver.cab.key
+
+
+func lights_on(t: MetroTrain) -> bool:
+	return t.ai or driver != null and driver.train() == t and driver.cab.lights
+
+
+const NAMES := {"seat": "Operator's seat", "handle": "Power and brake handle", "key": "Reverser key", "lights": "Headlights", "test": "Brake test", "left": "Left doors", "right": "Right doors", "monitor": "Platform cameras", "radio": "Radio to control", "speaker": "Announcements", "sheet": "Run sheet"}
+
+
+func says(_c: MetroCars, _e: int, what: String) -> String:
+	return NAMES[what]
+
+
+func does(c: MetroCars, e: int, what: String) -> String:
+	return driver.cab_hint(c, e, what) if driver else ""
+
+
+func uses(c: MetroCars, e: int, what: String) -> void:
+	if driver:
+		driver.cab_use(c, e, what)
+
+
+# ---------------------------------------------------------------- what the trains tell
+
+func _happened(t: MetroTrain, what: String, info: Variant) -> void:
+	if what == "turned" and shown.has(t):
+		# What was the last car is the first one now, and everybody in it faces the other way.
+		if ride.get("cars") == shown[t]:
+			ride.c = MetroTrain.CARS - 1 - ride.c
+			ride.x = -ride.x
+			ride.z = -ride.z
+			if ride.seat >= 0:
+				ride.seat = 1 - ride.seat
+			shown[t].show_(0.0, 0.0)
+			_yaw = shown[t].cars[ride.c].global_rotation.y
+		life.turned(shown[t])
+	if what in ["arrived", "left"]:
+		life.train_at(t, what)
+	if not ride.is_empty() and ride.cars.train == t and driver == null and what == "left":
+		var s := t.next_stop()
+		if not s.is_empty():
+			GameState.toast.emit("Next stop: %s." % net.stations[s.id].name, "info")
+	if driver:
+		driver.heard(t, what, info)
+
+
+# ---------------------------------------------------------------- getting there without the walk
+
+## Loads what is around a place below ground, and stands the player there.
+func put(at: Vector3, yaw: float) -> void:
+	if not ride.is_empty():
+		get_off(at)
+	var p := game.player
+	p.frozen = true
+	p.global_position = at
+	p.perch = {"at": at, "site": null}
+	main.focus_on(at)
+	_below(at)
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < 15000:
+		squares.focus = at
+		squares.refresh()
+		if squares.settled(at):
+			break
+		await get_tree().process_frame
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	p.perch = {}
+	p.global_position = at + Vector3(0, 0.04, 0)
+	p.velocity = Vector3.ZERO
+	p.face(yaw)
+	p.frozen = false

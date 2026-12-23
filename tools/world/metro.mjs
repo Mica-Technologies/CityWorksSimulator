@@ -424,6 +424,7 @@ async function finish(ctx, OUT, chunks, size) {
 			c: [r2(S.c[0]), r2(S.y), r2(S.c[1])], d: S.d.map(r3),
 			at: [0, 1].map((k) => { const t = l.tracks[k]; return [r2(t.of(S.s - HALF_STATION)), r2(t.of(S.s + HALF_STATION)), (S.kind === 'island' ? -1 : 1) * (k ? -1 : 1)]; }),
 			ways: S.ways.map((w) => ({ street: w.street, p: S.F.P(w.top + w.q * 1.4, w.E, w.yard - S.y).map(r2), stair: S.F.P(w.top, w.E, w.yard - S.y).map(r2), foot: S.F.P(w.foot, w.E, (S.open ? BRIDGE : MEZZ)).map(r2), hall: S.F.P(w.mouth, Math.sign(w.E) * 4, (S.open ? BRIDGE : MEZZ)).map(r2) })),
+			gates: (S.gates || []).map((q) => q[0]), across: [r3(S.F.N(0, 1, 0)[0]), r3(S.F.N(0, 1, 0)[2])],
 			steps: S.steps.map((q) => q.map((v) => v.map(r2))),
 		}))),
 		depot,

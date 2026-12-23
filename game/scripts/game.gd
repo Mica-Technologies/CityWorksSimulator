@@ -29,6 +29,7 @@ var water := WaterTrade.new()
 var radio := RadioTrade.new()
 var paving := PavingTrade.new()
 var cell := CellTrade.new()
+var metro := MetroTrade.new()
 var shop_day := ShopDay.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
@@ -111,7 +112,10 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, sanitation, road, radio, cell, dispatch]:
+	main.metro.game = self
+	for c: Crew in [alarm, power, water, paving, sanitation, road, radio, cell, dispatch, metro]:
+		if c == metro and main.metro.net == null:
+			continue                 # this map has no trains under it
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -382,6 +386,8 @@ func _lot(p: Premises.Place) -> Array:
 
 ## Where the crew works from.
 func go_to_base(driven := false) -> void:
+	if crew and await crew.turn_up(driven):
+		return
 	var p: Premises.Place = crew.base() if crew else main.premises.find("signals")
 	if p == null and not main.premises.places.is_empty():
 		p = main.premises.places[0]

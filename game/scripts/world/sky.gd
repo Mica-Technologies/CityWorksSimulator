@@ -15,6 +15,12 @@ var hour := 10.0
 var weather := CLEAR
 var daylight := 1.0
 var wetness := 0.0
+## Under the ground, where no sky reaches: 0 or 1.
+var under := 0.0:
+	set(v):
+		if v != under:
+			under = v
+			refresh()
 var _sun := DirectionalLight3D.new()
 var _mat := ShaderMaterial.new()
 var _rain := GPUParticles3D.new()
@@ -63,6 +69,7 @@ func _ready() -> void:
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.35
 	_sun.shadow_enabled = true
+	_sun.light_cull_mask = 0xFFFFF & ~MetroSquares.LAYER
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	_sun.directional_shadow_split_1 = 0.05
 	_sun.directional_shadow_split_2 = 0.15
@@ -224,6 +231,17 @@ func refresh() -> void:
 		_rain_sound.play()
 	elif weather < RAIN:
 		_rain_sound.stop()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if under > 0.5 else Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if under > 0.5 else Environment.REFLECTION_SOURCE_BG
+	if under > 0.5:
+		_sun.visible = false
+		_rain.visible = false
+		_rain_sound.stop()
+		env.ambient_light_color = Color(0.92, 0.90, 0.84)
+		env.ambient_light_energy = 0.10
+		env.fog_density = 0.0008
+		env.fog_light_color = Color(0.02, 0.02, 0.022)
+		lens.auto_exposure_max_sensitivity = 130.0
 
 
 func night() -> float:

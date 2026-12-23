@@ -215,8 +215,8 @@ func _signals() -> void:
 	var sim := MetroSim.make(net)
 	sim.populate(10.0 * 3600.0)
 	var start := sim.departure("warp", -1, sim.time + 600.0)
-	var t := sim.in_yard("yard3", "warp", start)
-	t.state = "run"
+	var t := sim.in_yard("yard3", "warp")
+	sim.book(t, start)
 	check(not sim.trains.any(func(o: MetroTrain) -> bool: return o.ai and o.line == "warp" and o.chain == t.chain), "the player's run is nobody else's")
 	var drove := func(seconds: float, by: Callable) -> void:
 		for i in int(seconds * 10.0):

@@ -32,6 +32,7 @@ var stuck := []                     # a door that will not close: [car, side, do
 var cut := []                       # doors taken out of use: [car, side, door]
 var weak := -1                      # the car whose brakes drag
 var alarm := -1                     # the car where a passenger has pulled the handle
+var brown := false                  # half power: a feeder is down
 var dead := false                   # no power on the third rail here
 var slip := false
 var load := 40
@@ -93,6 +94,8 @@ func step(dt: float, wet := false) -> void:
 		target = minf(1.05, 10.5 / maxf(v, 0.1)) * notch / 4.0
 	else:
 		target = -BRAKES[-notch]
+	if target > 0.0 and brown:
+		target *= 0.5
 	if target > 0.0 and (dead or not shut()):
 		target = 0.0
 	if penalty:
