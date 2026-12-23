@@ -528,6 +528,7 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 			at[0] -= at[1] * 9.0
 	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
 	if not by_bike:
+		main.traffic.make_room(at[0], at[1])
 		truck.put(at[0], at[1])
 	var r: Vector3 = at[1].cross(Vector3.UP)
 	var p: Vector3 = at[0] + r * 2.4 + at[1] * 2.0
