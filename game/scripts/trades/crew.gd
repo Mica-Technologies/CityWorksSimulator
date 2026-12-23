@@ -295,7 +295,7 @@ func begin(how: String) -> void:
 	night = false
 	_told = 0
 	if not practice:
-		game.signals.clock = minute() * 60.0
+		game.signals.set_clock(minute() * 60.0)
 	fill()
 
 

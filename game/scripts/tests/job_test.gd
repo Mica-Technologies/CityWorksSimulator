@@ -58,6 +58,8 @@ func _ready() -> void:
 	if part == 0:
 		_pages(signals)
 		_two_faults(signals)
+		_near_by(jobs, signals)
+		_every_signal(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -108,6 +110,35 @@ func _two_faults(signals: Signals) -> void:
 			ok(c.shorts.is_empty(), "nor is anything left when it is cleared away")
 			s.stand_up(mast)
 		ok(c.shorts.is_empty() and s.fallen.is_empty() and s.dead_lamps().is_empty(), "and then both are mended")
+
+
+## A call at a signal that is running in sight does not move its clock.
+func _near_by(jobs: Jobs, signals: Signals) -> void:
+	var s := signals.sites[0]
+	s.awake = true
+	_run(s, 600)
+	var was := s.ctl.clock
+	jobs.inject(jobs.make("ls_open", s))
+	ok(absf(s.ctl.clock - was) < 0.2, "a fault leaves the clock alone: %.1f s off" % (s.ctl.clock - was))
+	s.awake = false
+	jobs.heal(s)
+
+
+## Every fault at every signal it is said to suit: there is something there to break, and to look for.
+func _every_signal(jobs: Jobs, signals: Signals) -> void:
+	var wrong := {}
+	for kind: String in Jobs.KINDS:
+		for s in signals.sites:
+			if not Jobs.suits(kind, s):
+				continue
+			var j := jobs.make(kind, s)
+			jobs.inject(j)
+			if {"det_card": "card", "loop": "det", "puck_flat": "det", "pole": "pole"}.has(kind) and not j.info.has({"det_card": "card", "loop": "det", "puck_flat": "det", "pole": "pole"}[kind]):
+				wrong["%s at %s" % [kind, s.d.name]] = true
+			elif jobs.mended(j) and s.dead_lamps().is_empty():
+				wrong["%s at %s is no fault" % [kind, s.d.name]] = true
+			jobs.heal(s)
+	ok(wrong.is_empty(), "%d faults that are none: %s" % [wrong.size(), wrong.keys().slice(0, 12)])
 
 
 func _run(s: SignalSite, ticks: int) -> void:

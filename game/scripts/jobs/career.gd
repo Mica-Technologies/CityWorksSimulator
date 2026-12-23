@@ -80,7 +80,7 @@ func begin(fresh: bool) -> void:
 			_grow(s, rng.randf() < 0.6)
 	night = false
 	_told = 0
-	game.signals.clock = minute() * 60.0
+	game.signals.set_clock(minute() * 60.0)
 
 
 static func _blank() -> Dictionary:

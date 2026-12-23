@@ -342,11 +342,11 @@ func inject(j: Dictionary) -> void:
 			j.info.pole = pi
 	# What it has been doing since: run on until it shows.
 	if s.awake:
+		# That time is behind it: its clock ends up where it was.
+		s.ctl.clock = fposmod(s.ctl.clock - 150.0, 86400.0)
 		for i in 1500:
 			s.tick()
 		s.cab.events.clear()
-	else:
-		s.visited = s.visited
 	GameState.remake.emit(s)
 
 
