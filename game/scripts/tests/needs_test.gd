@@ -211,10 +211,11 @@ func _words() -> void:
 		var other := Keys.taken(Keys.of(a[0]), a[0])
 		check(other == "", "%s has a key of its own, and not that of %s" % [a[0], other])
 	check(Keys.taken(KEY_T, "siren") == "" and Keys.taken(KEY_T, "plow_wing") == "plow_press" and Keys.taken(KEY_X, "trash_stop") == "snack", "two vehicles can share a key, but not with what works in the cab")
+	check(Keys.taken(KEY_R, "tow_winch_in") == "mop" and Keys.taken(KEY_T, "tow_winch_in") == "tow_lights" and Keys.taken(KEY_T, "tow_lights") == "", "the levers of the tow truck are worked on foot, so its keys keep clear of what hands do")
 	check(Keys.taken(KEY_R, "plow_blade") == "" and Keys.taken(KEY_KP_8, "arms_up") == "" and Keys.taken(KEY_T, "arm_up") == "trash_pto", "nor with the rest of the same truck")
 	check(Keys.taken(KEY_W, "train_power") == "" and Keys.taken(KEY_W, "forward") == "" and Keys.taken(KEY_S, "train_power") == "train_brake" and Keys.taken(KEY_E, "train_horn") == "use", "a train is driven with the keys for walking, but not with what works in its cab")
 	var named := {}
-	for q: Array in PlowTruck.KEYS + TrashTruck.KEYS + TrashTruck.KEYS_SIDE + TrashTruck.KEYS_FRONT:
+	for q: Array in PlowTruck.KEYS + TowTruck.KEYS + TrashTruck.KEYS + TrashTruck.KEYS_SIDE + TrashTruck.KEYS_FRONT:
 		check(InputMap.has_action(q[0]) and not named.has(q[0]), "%s can be changed in the settings" % q[0])
 		named[q[0]] = true
 	var own := GameState.binds

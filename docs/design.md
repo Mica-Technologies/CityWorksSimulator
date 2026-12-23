@@ -29,6 +29,11 @@ driver not react. At the moment of contact each becomes a `Wreck`, a rigid body,
 pushed into a third takes it along, and a pole falls because it was hit. The chance goes up sixfold where a signal
 is not in normal operation and threefold where its clearances are too short.
 
+**Towing.** The wrecks are the crash's own rigid bodies. `Casualty` gives each four wheels that roll, are locked, are
+flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it takes to move a car follows from the
+wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
+truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
+
 **Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
 turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
 
@@ -81,6 +86,14 @@ they move, and sets two numbers on the player, how fast they run and how long ha
 shows later and never stops a job or costs marks. A break moves the clock but not the time on the call. The wallet is
 the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
 computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
+
+**Fuel.** `fuel.gd` holds one tank as plain numbers: what a mile, an idle hour and running machinery take, the wrong
+fuel, prices and help. `fueling.gd` looks at the truck twice a second and works every frame only while a nozzle is out.
+It works out the kind of tank from the truck's class; a new kind of truck names its line of `Fuel.TANKS` in
+`Truck.burns`. `Truck.dry` takes the gas pedal away and nothing else, so the truck still rolls, steers and brakes.
+Machinery never takes the last 4%, so nobody is left up in a bucket. `fuel_station.gd` draws the forecourt, and the
+pump in each yard, as one mesh. Levels are kept per trade in `fuel_<trade>_career.json`, with the host's in a shared
+company. Practice and test runs have none of it unless a test sets `Fueling.forced`.
 
 **An officer's hand.** `Officer` holds one word for each approach of a junction (stop, go, or go with the lefts held)
 and stands in `Traffic.officers` while somebody directs. Drivers, cyclists and walkers ask it before the signal, out to

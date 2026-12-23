@@ -45,6 +45,17 @@ const LIST := [
 	["plow_wide", "One lane, two", "Snow plow", KEY_N, 0],
 	["plow_sand", "Salt, sand mix", "Snow plow", KEY_J, 0],
 	["plow_brine", "Brine", "Snow plow", KEY_I, 0],
+	["tow_slide_out", "Bed back, boom out", "Tow truck", KEY_I, 0],
+	["tow_slide_in", "Bed forward, boom in", "Tow truck", KEY_K, 0],
+	["tow_tilt_up", "Bed or boom up", "Tow truck", KEY_U, 0],
+	["tow_tilt_down", "Bed or boom down", "Tow truck", KEY_J, 0],
+	["tow_winch_in", "Winch in", "Tow truck", KEY_Y, 0],
+	["tow_winch_out", "Winch out", "Tow truck", KEY_N, 0],
+	["tow_reach_out", "Wheel-lift out", "Tow truck", KEY_O, 0],
+	["tow_reach_in", "Wheel-lift in", "Tow truck", KEY_PERIOD, 0],
+	["tow_lift_up", "Wheel-lift up", "Tow truck", KEY_PAGEUP, 0],
+	["tow_lift_down", "Wheel-lift down", "Tow truck", KEY_PAGEDOWN, 0],
+	["tow_lights", "Light bar", "Tow truck", KEY_T, 0],
 	["trash_pto", "Pump", "Garbage truck", KEY_T, 0],
 	["trash_pack", "Pack", "Garbage truck", KEY_U, 0],
 	["trash_reverse", "Reverse the packer", "Garbage truck", KEY_O, 0],
@@ -76,7 +87,9 @@ const LIST := [
 	["train_stand", "Stand up", "Metro train", KEY_C, 0],
 ]
 ## Groups that are only for one vehicle. The same key may do something else in another one.
-const VEHICLES := ["Ambulance", "Fire engine", "Snow plow", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms", "Metro train"]
+const VEHICLES := ["Ambulance", "Fire engine", "Snow plow", "Tow truck", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms", "Metro train"]
+## Those whose keys also work from beside the vehicle.
+const BESIDE := ["Ambulance", "Tow truck"]
 ## What does nothing at the wheel, so a key of the plow or the garbage truck may be the same.
 const ON_FOOT := ["run", "crouch", "work", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
 ## What does nothing in the seat of a train either: it is on rails.
@@ -153,5 +166,4 @@ static func _meet(a: Array, b: Array) -> bool:
 		return "Garbage truck" in [g, h] and g.begins_with("Garbage") and h.begins_with("Garbage")
 	if "Metro train" in [g, h] and (a[0] in SEATED or b[0] in SEATED):
 		return false
-	# The siren also works from beside the ambulance.
-	return "Ambulance" in [g, h] or not (a[0] in ON_FOOT or b[0] in ON_FOOT)
+	return g in BESIDE or h in BESIDE or not (a[0] in ON_FOOT or b[0] in ON_FOOT)

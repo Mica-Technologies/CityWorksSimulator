@@ -25,6 +25,8 @@ var power := PowerTrade.new()
 var sanitation := Sanitation.new()
 var bus := BusTrade.new()
 var road := RoadCrew.new()
+var tow := TowTrade.new()
+var tow_service := TowService.new()  # the tow truck that comes by itself
 var police := PoliceTrade.new()
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
@@ -55,6 +57,7 @@ var ready_ := false
 var together := Together.new()
 var asked_at := Vector3.INF         # where another player has asked this one to go
 var upkeep := Upkeep.new()
+var fueling := Fueling.new()
 var keeper := Keeper.new()
 var _moving := false
 var _call_t := 60.0
@@ -122,13 +125,15 @@ func _ready() -> void:
 	winter.setup(self)
 	watch.setup(self)
 	main.metro.game = self
-	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, radio, cell, dispatch, engine, medic, police, metro]:
+	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, tow, radio, cell, dispatch, engine, medic, police, metro]:
 		if c == metro and main.metro.net == null:
 			continue                 # this map has no trains under it
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+	add_child(tow_service)
+	tow_service.setup(self)
 	add_child(bikes)
 	bikes.setup(self)
 	air.game = self
@@ -137,6 +142,8 @@ func _ready() -> void:
 	add_child(together)
 	upkeep.game = self
 	add_child(upkeep)
+	fueling.game = self
+	add_child(fueling)
 	keeper.game = self
 	jobs.keeper = keeper
 	add_child(keeper)
@@ -364,6 +371,9 @@ func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
 
 ## A place to leave the van at a building: on its lot, clear of parked cars.
 func _lot(p: Premises.Place) -> Array:
+	var pump := fueling.bay(p)
+	if not pump.is_empty():
+		return pump
 	if crew and p.id == crew.home and not crew.berth().is_empty():
 		return crew.berth()
 	if crew == null and shop_day.from_shop and p.id == ShopDay.HOME:
@@ -602,6 +612,7 @@ func next_day() -> void:
 	desk.morning()
 	bikes.bring_home()
 	upkeep.morning()
+	fueling.morning()
 	if crew:
 		await go_to_base()
 	elif shop_day.from_shop:
