@@ -21,7 +21,7 @@ var on := false
 var host := false
 var game: Game
 var name_ := ""
-var who := {}                        # id -> {name, trade}, everyone, me as well
+var who := {}                        # id -> {name, trade, since}, everyone, me as well
 var mates := {}                      # id -> Mate
 var doing := {}                      # id -> [what they are on, where]
 var list := {}                       # address -> {name, people, version, map, heard}
@@ -38,6 +38,7 @@ var _sent := {}
 var _was_led := 0
 var _cars_at := -10.0
 var _t := {}
+var _order := 0                      # counts who took up a trade before whom: the host does the counting
 var _applying := -1                  # the frame in which something of theirs is being put in
 var _utility := {}
 var _late := {}                      # place id -> state that came before the place was built
@@ -130,7 +131,10 @@ func open(port := PORT) -> bool:
 	on = true
 	host = true
 	joined = true
-	who = {1: {"name": name_, "trade": game.trade if game and game.started else ""}}
+	who = {1: {"name": name_, "trade": ""}}
+	_order = 0
+	if game and game.started:
+		_takes_up(1, game.trade)
 	_door = PacketPeerUDP.new()
 	if _door.bind(ASK) != OK:
 		_door = null
@@ -333,7 +337,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 				changed.emit()
 		"trade":
 			if who.has(from):
-				who[from].trade = str(data)
+				_takes_up(from, data)
 				if host:
 					_tell(0, "who", who)
 				changed.emit()
@@ -570,7 +574,7 @@ func _say_doing() -> void:
 func began() -> void:
 	if on:
 		if who.has(me()):
-			who[me()].trade = game.trade
+			_takes_up(me(), game.trade)
 		_tell(0, "trade", game.trade)
 		if host:
 			_tell(0, "who", who)
@@ -965,11 +969,37 @@ func obstacles() -> Array:
 
 # ---------------------------------------------------------------- one company's books
 
-## Who keeps the calls and the money of a trade: the first in line of those who work in it.
+## Somebody works in a trade from now on. The host numbers them, so that everybody agrees who was first.
+func _takes_up(id: int, trade: String) -> void:
+	if who[id].trade == trade and who[id].has("since"):
+		return
+	who[id].trade = trade
+	who[id].erase("since")
+	if host:
+		_order += 1
+		who[id].since = _order
+
+
+## Who has been in a trade the longest, or 0 when nobody is in it. Not the lowest number: those are drawn at
+## random, and somebody who comes in later must not take the calls and the money over from an older save.
+func first(trade: String) -> int:
+	var best := 0
+	for id: int in who:
+		if who[id].trade == trade and (best == 0 or _before(id, best)):
+			best = id
+	return best
+
+
+func _before(a: int, b: int) -> bool:
+	var x := int(who[a].get("since", 1 << 40))
+	var y := int(who[b].get("since", 1 << 40))
+	return x < y if x != y else a < b
+
+
+## Who keeps the calls and the money of a trade.
 func _keeper(trade: String) -> int:
-	var ids := who.keys().filter(func(id: int) -> bool: return who[id].trade == trade)
-	ids.sort()
-	return ids[0] if not ids.is_empty() else me()
+	var id := first(trade)
+	return id if id != 0 else me()
 
 
 ## Somebody else keeps the call list of my trade.

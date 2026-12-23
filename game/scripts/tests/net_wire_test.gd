@@ -19,6 +19,7 @@ func _ready() -> void:
 	_cars()
 	_packed()
 	_home()
+	_first()
 	print("net wire: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -95,6 +96,27 @@ func _packed() -> void:
 	ok(Party._unpack(PackedByteArray([1, 2, 3])) == null, "rubbish unpacks to nothing")
 	ok(not Wire.site_state(null) and not Wire.site_state({"site": {}}) and Wire.site_state({"site": {}, "cab": {}, "ctl": {}}), "a signal's state is whole or not at all")
 	ok(not Wire.place_state({"sys": {}, "devs": [[1]], "doors": []}), "and a building's")
+
+
+## Whoever was in a trade first keeps its books, whatever number the network gave to those who came later.
+func _first() -> void:
+	Party.host = true
+	Party.who = {1: {"name": "Host", "trade": ""}, 900: {"name": "Alma", "trade": ""}}
+	Party._takes_up(900, "road")
+	ok(Party._keeper("road") == 900, "the only one keeps the books")
+	Party.who[20] = {"name": "Bo", "trade": ""}
+	Party._takes_up(20, "road")
+	ok(Party._keeper("road") == 900, "one who comes later does not take them over")
+	Party._takes_up(1, "road")
+	Party._takes_up(900, "road")
+	ok(Party._keeper("road") == 900, "not even the host, and beginning again changes nothing")
+	Party._takes_up(900, "water")
+	ok(Party._keeper("road") == 20 and Party._keeper("water") == 900, "the next one has them once the first does something else")
+	Party._takes_up(900, "road")
+	ok(Party._keeper("road") == 20, "and coming back is coming last")
+	ok(Party.first("power") == 0, "nobody in a trade is nobody")
+	Party.host = false
+	Party.who = {}
 
 
 ## Only computers on this network, and only the files that hold a career.

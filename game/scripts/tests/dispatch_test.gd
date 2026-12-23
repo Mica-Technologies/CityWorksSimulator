@@ -402,10 +402,10 @@ func _party(game: Game) -> void:
 	link._people()
 	ok(t.board.unit("Alma") == null and "line crew" in c.more, "a player who leaves leaves the job too")
 	# A second dispatcher does nothing by themselves.
-	Party.who = {1: {"name": "Me", "trade": "dispatch"}, -5: {"name": "First", "trade": "dispatch"}}
+	Party.who = {1: {"name": "Me", "trade": "dispatch", "since": 4}, 95: {"name": "First", "trade": "dispatch", "since": 3}}
 	ok(link.follows(), "the first of two dispatchers keeps the board")
 	t.recall(t.board.units[0])
-	Party.who.erase(-5)
+	Party.who.erase(95)
 	# The other side: a line technician gets the job.
 	t.board.clear()
 	Party.who = {1: {"name": "Me", "trade": "power"}, 2: {"name": "Alma", "trade": "dispatch"}}

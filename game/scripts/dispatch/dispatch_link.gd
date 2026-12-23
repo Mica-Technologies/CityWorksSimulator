@@ -41,10 +41,7 @@ func _ready() -> void:
 
 ## The player who keeps the board, or 0 when nobody dispatches.
 static func desk() -> int:
-	if not Party.ready_():
-		return 0
-	var ids := Party.who.keys().filter(func(id: int) -> bool: return Party.who[id].trade == "dispatch")
-	return ids.min() if not ids.is_empty() else 0
+	return Party.first("dispatch") if Party.ready_() else 0
 
 
 ## Another dispatcher keeps the board that is on my screen.
