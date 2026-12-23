@@ -350,7 +350,13 @@ func _by_signal(s: SignalSite) -> Array:
 				best = d
 				a = q
 		var h := Vector3(a.heading[0], 0, a.heading[1])
-		return [Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * (34.0 if active.truth == "too_close" else 15.0), h]
+		var at := Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * (34.0 if active.truth == "too_close" else 15.0)
+		# Nobody is left standing where the car goes, nor right behind it.
+		var t: Traffic = game.main.traffic
+		for i in range(t.cars.size() - 1, -1, -1):
+			if t.cars[i].trouble == 0.0 and t.cars[i].run < 0.0 and t.cars[i].pos.distance_to(at - h * 4.0) < 13.0:
+				t._remove(i)
+		return [at, h]
 	return game.parking(s)
 
 
