@@ -331,14 +331,28 @@ func build(j: Dictionary) -> void:
 # ---------------------------------------------------------------- street lights
 
 func _open() -> Array:
-	return [GEAR,
+	return [
 		_a("open", "door", "hands", "Open its door", "Open the door under the light.", {"why": "There's one latch. The door hangs on its hinge while you look inside.", "fx": func() -> void: t.piece("door", PowerModels.open_head.bind(g.amber(t.active.light)), _at_light(t.active.light))}),
 		_a("supply", "wires", "meter", "Measure the supply", "Measure where the wires come in.", {"needs": ["open"], "safe": ["ppe"], "harm": [12, "Reached into a live light without gloves"], "why": "If there's no voltage here, the light isn't the problem.", "read": "121 V at the terminals. The supply is good", "know": "121 volts come in", "skip": [6, "Never measured the supply"]})]
 
 
+## By day the photocell keeps the light off, and there is nothing inside to measure until it is covered.
+func _cover() -> Array:
+	if GameState.night > 0.5:
+		return []
+	return [_a("cover", "cell", "hands", "Cover it with your glove", "Put your glove over the photocell, so the light thinks it's night.", {"why": "In daylight the photocell holds the light off, and you'd measure nothing at all. Covered, it lets the power through.", "fx": func() -> void:
+		var i: int = t.active.light
+		t.piece("glove", PowerModels.glove, _by(_at_light(i), _eye_at(i)))
+		if g.fault[i] == PowerGrid.CYCLING:
+			g.set_fault(i, PowerGrid.DAY)})]
+
+
 ## Takes the photocell off first: it is the switch, so the light is dead while hands are inside.
 func _dead_cell(needs: Array) -> Dictionary:
-	return _a("cell_off", "cell", "hands", "Twist the photocell off", "Twist the photocell off the top.", {"needs": needs, "why": "It's also the switch. With it off, nothing inside the light is live.", "fx": func() -> void: t.gone("cell")})
+	return _a("cell_off", "cell", "hands", "Twist the photocell off", "Twist the photocell off the top.", {"needs": needs, "why": "It's also the switch. With it off, nothing inside the light is live.", "fx": func() -> void:
+		t.gone("glove")
+		t.gone("cell")
+		g.set_fault(t.active.light, PowerGrid.DEAD)})
 
 
 func _prove(needs: Array, do := "Cover the photocell with your glove and watch it light.") -> Array:
@@ -379,22 +393,24 @@ func _begin_light(j: Dictionary) -> void:
 	var fault := {"light_day": PowerGrid.DAY, "light_cycle": PowerGrid.CYCLING, "light_violet": PowerGrid.VIOLET, "light_led": PowerGrid.OK, "light_move": PowerGrid.OK}
 	g.set_fault(i, fault.get(j.kind, PowerGrid.DEAD))
 	t.undo(func() -> void: g.set_fault(i, PowerGrid.OK))
+	var cover := _cover()
+	var lit := ["open"] + cover.map(func(a: Dictionary) -> String: return a.id)
 	match j.kind:
 		"light_lamp":
-			j.acts = _open() + [
-				_a("pulses", "insides", "meter", "Measure the ballast", "Measure what the ballast sends to the lamp.", {"needs": ["open"], "why": "It should put out 195 volts and a sharp pulse every half cycle, to start an arc.", "read": "195 V and starter pulses of 2,500 V. The ballast is trying", "know": "The ballast is good, so the lamp is bad"}),
+			j.acts = [GEAR] + cover + _open() + [
+				_a("pulses", "insides", "meter", "Measure the ballast", "Measure what the ballast sends to the lamp.", {"needs": lit, "why": "It should put out 195 volts and a sharp pulse every half cycle, to start an arc.", "read": "195 V and starter pulses of 2,500 V. The ballast is trying", "know": "The ballast is good, so the lamp is bad"}),
 				_dead_cell(["pulses"]), _mend("fix", "insides", "Change the lamp", "Unscrew the old lamp and put in a new one.", "lamp_hps", "The old one is black at the ends: worn out after 24,000 hours of nights.", "New lamp in")] + _shut(["fix"]) + _prove(["cell_on", "shut"])
 		"light_cycle":
-			j.acts = _open() + [
-				_a("volts", "insides", "meter", "Measure across the lamp", "Measure across the lamp while it burns.", {"needs": ["open"], "why": "A lamp needs more voltage every year. When it needs more than the ballast can give, it goes out, cools down, and tries again.", "read": "148 V across the lamp. A new one runs at 100", "know": "The lamp needs more than the ballast can give"}),
+			j.acts = [GEAR] + cover + _open() + [
+				_a("volts", "insides", "meter", "Measure across the lamp", "Measure across the lamp while it burns.", {"needs": lit, "why": "A lamp needs more voltage every year. When it needs more than the ballast can give, it goes out, cools down, and tries again.", "read": "148 V across the lamp. A new one runs at 100", "know": "The lamp needs more than the ballast can give"}),
 				_dead_cell(["volts"]), _mend("fix", "insides", "Change the lamp", "Unscrew the old lamp and put in a new one.", "lamp_hps", "", "New lamp in")] + _shut(["fix"]) + _prove(["cell_on", "shut"])
 		"light_ballast":
-			j.acts = _open() + [
-				_a("pulses", "insides", "meter", "Measure the ballast", "Measure what the ballast sends to the lamp.", {"needs": ["open"], "why": "It should offer 195 volts and a sharp pulse every half cycle.", "read": "0 V, and no pulses. Nothing comes out of the ballast", "know": "121 volts in and nothing out: the ballast"}),
+			j.acts = [GEAR] + cover + _open() + [
+				_a("pulses", "insides", "meter", "Measure the ballast", "Measure what the ballast sends to the lamp.", {"needs": lit, "why": "It should offer 195 volts and a sharp pulse every half cycle.", "read": "0 V, and no pulses. Nothing comes out of the ballast", "know": "121 volts in and nothing out: the ballast"}),
 				_dead_cell(["pulses"]), _mend("fix", "insides", "Change the ballast", "Take out the ballast and its starter and put in new ones.", "ballast", "It smells of burned varnish.", "New ballast in")] + _shut(["fix"]) + _prove(["cell_on", "shut"])
 		"light_driver":
-			j.acts = _open() + [
-				_a("pulses", "insides", "meter", "Measure the driver", "Measure what the driver gives the LEDs.", {"needs": ["open"], "why": "A driver turns 120 volts from the line into a steady current for the LEDs. It wears out long before they do.", "read": "0 V DC to the LEDs. The driver is dead", "know": "121 volts in and nothing out: the driver"}),
+			j.acts = [GEAR] + cover + _open() + [
+				_a("pulses", "insides", "meter", "Measure the driver", "Measure what the driver gives the LEDs.", {"needs": lit, "why": "A driver turns 120 volts from the line into a steady current for the LEDs. It wears out long before they do.", "read": "0 V DC to the LEDs. The driver is dead", "know": "121 volts in and nothing out: the driver"}),
 				_dead_cell(["pulses"]), _mend("fix", "insides", "Change the driver", "Unplug the driver and plug in a new one.", "led_driver", "Two plugs and two screws.", "New driver in")] + _shut(["fix"]) + _prove(["cell_on", "shut"])
 		"light_day":
 			j.acts = [GEAR,

@@ -212,6 +212,20 @@ func _power() -> void:
 	for k: String in w.kinds():
 		await _in_order(w, k)
 	_gloves(w)
+	# By day a ballast has nothing to give until its photocell is covered; after dark it has.
+	var night := GameState.night
+	for dark: bool in [false, true]:
+		GameState.night = 1.0 if dark else 0.0
+		w.take(w.make("light_ballast"))
+		for a: String in ["ppe", "open", "supply", "pulses"]:
+			w.do(w.act_of(a))
+		ok(w.did_act("pulses") == dark, "the ballast sends pulses %s" % ("at night" if dark else "by day with the photocell in the light"))
+		if not dark:
+			w.do(w.act_of("cover"))
+			w.do(w.act_of("pulses"))
+			ok(w.did_act("pulses"), "and under a glove")
+		w.give_up()
+	GameState.night = night
 	await _while_loading(w.grid())
 
 

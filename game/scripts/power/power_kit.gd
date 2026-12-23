@@ -117,7 +117,7 @@ Open and close it with the hot stick, in one go, and don't look at it as it clos
 - On in the daytime: the photocell. It's designed to fail that way, so a street never goes dark because of one.
 - Violet: the LEDs lost their coating. The maker replaces them.
 - A whole row: the contactor or its photocell, in the cabinet at the end.
-To see one work in the daytime, put your glove over the photocell."""],
+In the daytime the photocell holds the light off. Put your glove over it before you measure the ballast or the driver, or to see the light work."""],
 	["Buried lines", """Green cabinets are transformers fed from both ends of a loop. One point in the loop is always left open.
 Each cable has a fault indicator. A fault passes current through every indicator on the way to it and none beyond it, so the problem is between the last tripped one and the first untripped one.
 Open both ends of the bad piece, then close the open point: everybody is back on, and you can take your time digging.
