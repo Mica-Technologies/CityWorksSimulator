@@ -1,6 +1,6 @@
 class_name FireKit
 extends RefCounted
-## What the fire alarm technician's van carries, and which part goes where.
+## What the life safety technician's van carries, and which part goes where.
 
 ## type: [name, price, how many the van holds]
 const PARTS := {

@@ -245,7 +245,7 @@ func _tablet() -> void:
 	bar.add_theme_constant_override("separation", 22)
 	v.add_child(bar)
 	bar.add_child(UI.label(Hud.clock(game.signals.clock), 22, UI.TEXT, true))
-	var day := UI.label(("Practice" if game.work.practice else "%s, week %d" % [game.desk.weekday(), game.desk.day() / 7 + 1]) + "    " + TRADES[game.trade][0], 18, UI.MUTED)
+	var day := UI.label(("Practice" if game.work.practice else "%s, week %d" % [game.desk.weekday(), game.desk.day() / 7 + 1]) + "    " + (TRADES[game.trade][0] if game.trade == "signal" else FireTrade.COMPANY), 18, UI.MUTED)
 	day.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(day)
 	if not game.work.practice:
@@ -926,7 +926,7 @@ func _pause() -> void:
 
 const TRADES := {
 	"signal": ["Traffic signals", "signal", "Cabinets, timing and the heads over the road, at %d intersections.", "Open cabinets with the right key, read the monitor, trace the fault and put it right. Retime a street. Go out in the storm."],
-	"fire": ["Fire alarms", "alarm", "Panels, detectors, horns and sprinklers in the buildings of the city.", "Read the panel, find what is wrong in the rooms, mend it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 comes through the lights for nothing."],
+	"fire": ["Life safety", "alarm", "Fire alarms, sprinklers and emergency lights in the buildings of the city.", "You are a life safety technician at Lanternfield Life Safety. Read the panel, find what is wrong in the rooms, mend it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 comes through the lights for nothing."],
 }
 
 

@@ -89,8 +89,8 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 	return false
 
 
-## An engine to a building: along the street in front of it, from as far back as there is street, and it
-## stops at the drive. The signals it passes on the way see its emitter.
+## An engine to a building, from as far off as there are streets in use. Of the ways there it takes the one
+## with the most signals that can see its emitter, and it stops at the drive.
 func to_address(door: Vector3) -> bool:
 	if engine != null:
 		if engine in traffic.cars:
@@ -110,24 +110,42 @@ func to_address(door: Vector3) -> bool:
 		if from > 20.0:
 			ways.append([near, l, from])
 	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	for way: Array in ways:
-		for far: float in [330.0, 280.0, 230.0, 180.0, 130.0, 80.0]:
-			var l: Traffic.Lane = way[1]
-			var at: float = way[2] - far
-			while at < 6.0:
-				var up := _before(l)
-				if up == null:
-					break
-				l = up
-				at += l.length
-			if at < 6.0:
+	if ways.is_empty():
+		return false
+	var into := {}                     # lane -> what leads into it: [lane, which of its ways]
+	for q: Array in traffic._near:
+		var o := traffic.lane(q[0])
+		for i in o.next.size():
+			into.get_or_add(o.next[i].to, []).append([o, i])
+	for way: Array in ways.slice(0, 3):
+		var goal: Vector3 = Traffic.along(way[1].pts, way[1].cum, way[2])[0]
+		# Every way back from the door: [lane, metres from its start to the door, the route, signals that see it].
+		var open := [[way[1], way[2], {}, 0]]
+		var starts := []
+		var n := 0
+		while n < open.size() and n < 1500:
+			var q: Array = open[n]
+			n += 1
+			for back: float in [6.0, 60.0, 120.0]:
+				var there: Vector3 = Traffic.along(q[0].pts, q[0].cum, back)[0]
+				if back < q[0].length - 20.0 and q[1] - back > 70.0 and there.distance_to(traffic.focus) < Traffic.DROP - 25.0:
+					starts.append([q[3] * 1000.0 - absf(q[1] - back - 420.0), q, back])
+			if q[1] > 700.0:
 				continue
-			var there: Vector3 = Traffic.along(l.pts, l.cum, at)[0]
-			if there.distance_to(traffic.focus) > Traffic.DROP - 25.0:
-				continue
-			var goal: Vector3 = Traffic.along(way[1].pts, way[1].cum, way[2])[0]
-			var c := traffic.beacon_car(l.id, goal, at, "engine")
+			for w: Array in into.get(q[0].id, []):
+				var o: Traffic.Lane = w[0]
+				if q[2].has(o.id) or o.id == way[1].id:
+					continue
+				var route: Dictionary = q[2].duplicate()
+				route[o.id] = w[1]
+				var sees: bool = o.site != null and o.site.evp.has(int(o.ap.get("phase", 0)))
+				open.append([o, q[1] + o.length, route, q[3] + int(sees)])
+		starts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		for s: Array in starts.slice(0, 12):
+			var c := traffic.beacon_car(s[1][0].id, goal, s[2], "engine")
 			if c != null:
+				c.route = s[1][2]
+				c.want = int(c.route.get(c.lane, c.want))
 				engine = c
 				_door = goal
 				passed.clear()

@@ -1,6 +1,6 @@
 class_name FirePages
 extends RefCounted
-## The fire alarm technician's pages: the calls, the telephone, the building, the office. The windows
+## The life safety technician's pages: the calls, the telephone, the building, the office. The windows
 ## round them are those of the signal trade.
 
 const TABS := ["Jobs", "Phone", "Map", "Parts", "Office", "Guide"]

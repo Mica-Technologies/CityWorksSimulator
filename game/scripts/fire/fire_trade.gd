@@ -1,14 +1,15 @@
 class_name FireTrade
 extends Node
-## The fire alarm technician's work: the calls, what the hands do at each device, the marks, and the
+## The life safety technician's work: the calls, what the hands do at each device, the marks, and the
 ## working days round it. It answers to the same names as Jobs and Career do for the signal trade, so the
 ## tablet and the job card can show either.
 
 signal changed
 signal finished(result: Dictionary)
 
+const COMPANY := "Lanternfield Life Safety"
 const FILE := "user://fire_career.json"
-const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Fire alarm engineer"]
+const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Life safety specialist"]
 const STEPS := [0, 4, 10, 18, 30]
 const NEAR := 7.5                   # metres from which a horn can be told from the next one
 

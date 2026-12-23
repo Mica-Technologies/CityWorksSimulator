@@ -1,6 +1,6 @@
 class_name AlarmTest
 extends RefCounted
-## The fire alarm trade, played through: `alarm` is every kind of call by its walk-through, `alarm_b` the
+## The life safety trade, played through: `alarm` is every kind of call by its walk-through, `alarm_b` the
 ## rest of them with the inspection, and `alarm_c` a false alarm with the engine, saving, the working day
 ## and every page in the dark and the light. Only what the walk-through says is done, with the crosshair
 ## and the windows' own buttons.
@@ -324,6 +324,7 @@ func false_alarm() -> void:
 	for q: Array in game.fire.passed:
 		print("  signal %s, preemption on %s, green %s, %.1f m/s" % [q[0].d.name, q[0].evp.keys(), q[1], q[2]])
 	print("  signals with preemption near: %s" % [game.signals.awake.filter(func(q: SignalSite) -> bool: return not q.evp.is_empty()).map(func(q: SignalSite) -> String: return "%s %s %d m" % [q.d.name, q.evp.keys(), at_().gap(q.at)])])
+	t.ok(game.fire.passed.any(func(q: Array) -> bool: return not q[0].evp.is_empty() and q[1]), "a signal turned green for it on the way")
 	print("  the engine came %d m, past %d signals, %d of them green" % [int(from.distance_to(game.fire.engine.pos)) if game.fire.engine else 0, game.fire.passed.size(), game.fire.passed.filter(func(q: Array) -> bool: return q[1]).size()])
 	if game.fire.engine:
 		var cam := Camera3D.new()

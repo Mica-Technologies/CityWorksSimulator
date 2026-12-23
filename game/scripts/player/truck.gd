@@ -79,7 +79,7 @@ func _ready() -> void:
 	_rear = Usable.make(self, Vector3(0, 1.1, 3.75), Vector3(2.0, 1.2, 0.2), func() -> String: return "Cones and signs" + (" are out" if cones else ""), func() -> void: set_cones(not cones), func() -> String: return "Take them in" if cones else "Set out the work zone")
 
 
-## The fire alarm technician drives a van: no bucket, no cones, its shelves behind the side and rear doors.
+## The life safety technician drives a van: no bucket, no cones, its shelves behind the side and rear doors.
 func be_van() -> void:
 	kind = "service"
 	_view.mesh = Vehicles.mesh("service")

@@ -12,7 +12,7 @@ const CREDITS := [
 	["Not for real work", "What you learn here is how the trade thinks, not how to work on live equipment. Real cabinets and panels can kill, and people's lives depend on them. Leave them to those who are trained and allowed."],
 ]
 
-## The field guide of the fire alarm trade.
+## The field guide of the life safety trade.
 const FIRE := [
 	["Stuck?", """Press {coach} on any call and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone. {go_on} moves on from a step that only had to be read.
 The guided lessons on the front page take one kind of trouble at a time."""],

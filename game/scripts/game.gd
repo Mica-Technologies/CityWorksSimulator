@@ -167,7 +167,7 @@ func _fire_lesson(id: String) -> void:
 	windows.close()
 
 
-## The fire alarm trade: its own van, parts and career, in the same city. The signal trade's shop is shut
+## The life safety trade: its own van, parts and career, in the same city. The signal trade's shop is shut
 ## meanwhile, and its signals run on.
 func _begin_fire(how: String) -> void:
 	windows.close()

@@ -1,6 +1,6 @@
 class_name FireCoach
 extends Node
-## The walk-through for the fire alarm trade: works out the one next thing to do and why, from the state
+## The walk-through for the life safety trade: works out the one next thing to do and why, from the state
 ## of the building and what has been done, the way Coach does for a signal. A step is {id, done, act, do,
 ## why, know}. `act` is [verb, place or word, more]. Places are "panel", "breaker", "bins", "base" and
 ## "dev"; the last goes with a device in `at`.

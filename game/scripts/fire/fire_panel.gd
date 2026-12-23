@@ -1,7 +1,7 @@
 class_name FirePanel
 extends VBoxContainer
 ## The fire alarm control panel with its door open: what the screen says, the keys, the zones, the field
-## circuits, the power, and the list of events. Anybody may look. Only the fire alarm technician has the
+## circuits, the power, and the list of events. Anybody may look. Only the life safety technician has the
 ## key to more than ACK and SILENCE.
 
 const PAGES := ["Zones", "Circuits", "Power", "Events"]
@@ -100,7 +100,7 @@ func _ready() -> void:
 	_say.add_theme_color_override("font_color", UI.ACCENT)
 	_say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_say.custom_minimum_size.y = 26
-	_say.text = "The door is open." if game.alarm.mine() else "The rest is locked. It takes a fire alarm technician's key."
+	_say.text = "The door is open." if game.alarm.mine() else "The rest is locked. It takes a life safety technician's key."
 	add_child(_say)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)

@@ -40,6 +40,7 @@ class Car:
 	var course := Vector3.FORWARD    # the way its road goes, whichever way it is steering
 	var beacon := false             # on its way to a crash: everyone makes room
 	var goal := Vector3.ZERO
+	var route := {}                 # lane -> which of its ways, for one that has been told how to go
 	var looked := false            # a bus that has stopped, looked and listened
 
 class Lane:
@@ -948,7 +949,7 @@ func _move(c: Car, index: int) -> void:
 		c.lane = w.to
 		_hold(c, nose)
 		var l := lane(c.lane)
-		c.want = _choose(l) if not c.beacon else _straight(l)
+		c.want = _choose(l) if not c.beacon else int(c.route.get(l.id, _straight(l)))
 		c.looked = false
 		_enter(l, c)
 	_place(c)
