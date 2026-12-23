@@ -321,6 +321,7 @@ func _city() -> void:
 	print("calls with no job for one of their crews, of 3: ", far.keys().filter(func(q: String) -> bool: return far[q] > 0).map(func(q: String) -> String: return "%s %d" % [q, far[q]]))
 	print("on the air: ", game.air.log.slice(0, 6).map(func(x: Dictionary) -> String: return "%s: %s" % [x.who, x.text]))
 	await _console(t)
+	await _messages(game)
 	await _party(game)
 
 
@@ -334,6 +335,25 @@ func _press(page: Node, id: String) -> void:
 				b.pressed.emit()
 			return
 	ok(false, "a button for %s" % id)
+
+
+## A message never covers the page that is open, whatever that page is.
+func _messages(game: Game) -> void:
+	var hud := game.hud
+	for what: String in ["food", "bag", "pause"]:
+		game.windows.show_(what)
+		for text: String in ["You're really thirsty, and it's starting to slow you down. There's water in the truck.", "You're getting hungry.", "Your hands are full."]:
+			GameState.toast.emit(text, "warn")
+		for i in 4:
+			await get_tree().process_frame
+		var page := game.windows.page()
+		var box := hud._toasts.get_global_rect()
+		ok(page.has_area() and hud._toasts.get_child_count() == 3 and not page.intersects(box) and hud._root.get_global_rect().encloses(box), "%s: messages are beside the page: %s and %s" % [what, page, box])
+		game.windows.close()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok(hud._toasts.get_global_rect().position.y < 60.0 and absf(hud._toasts.get_global_rect().get_center().x - hud._root.size.x / 2.0) < 2.0, "and at the top again once it is closed: %s" % hud._toasts.get_global_rect())
+	ok(Hud.beside(Rect2(20, 20, 1560, 860), Vector2(1600, 900)) == 0.0, "a page as wide as the window leaves no room beside it")
 
 
 func _on_page(page: Control, when: String) -> void:
