@@ -111,7 +111,7 @@ func check(number: int, at: Vector3, indoors := "") -> Dictionary:
 	if plain:
 		var o := net.open_repeater("works", r.plug.plain[0], at, indoors)
 		if o.result != "open":
-			return {"ok": false, "say": "You talk, and the repeater takes no notice."}
+			return {"ok": false, "say": "You talk, but the repeater ignores you."}
 	var k := net.key_up(number)
 	play({"granted": "permit", "busy": "busy", "denied": "denied"}.get(k.result, "out_of_range"))
 	if k.result != "granted":

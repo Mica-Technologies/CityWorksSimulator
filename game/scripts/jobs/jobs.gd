@@ -10,57 +10,57 @@ const FILE := "user://career.json"
 ## Causes offered in the report, by key.
 const CAUSES := {
 	"ls_open": "A load switch output had failed open", "ls_short": "A load switch output was stuck on", "controller_dead": "The controller had failed",
-	"controller_off": "The controller's switch had been left off", "supply": "The 24 volt supply had failed", "contactor": "The signal contactor would not close",
+	"controller_off": "The controller's switch had been left off", "supply": "The 24 volt supply had failed", "contactor": "The signal contactor wouldn't close",
 	"monitor": "The monitor itself had failed", "card": "The monitor's program card was not seated", "splice": "A bad splice in a handhole joined two wires",
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
-	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "turned": "A signal head had been knocked round",
+	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "turned": "A signal head had been knocked out of line",
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
-	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "surge": "Lightning had burnt out the surge protector",
+	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "surge": "Lightning had burned out the surge protector",
 	"evp_dead": "The preemption card had failed", "evp_stuck": "A preemption detector was calling with no engine there",
 	"cam_dead": "A detection camera had failed", "cam_dirty": "A detection camera's glass was dirty", "cam_aim": "A detection camera had been knocked out of aim", "zones": "The camera's zones were not on the lanes",
-	"fish_dead": "The overhead camera had failed", "radar_aim": "A radar had been knocked out of aim", "radar_dead": "A radar had failed", "puck_flat": "A wireless road sensor had a flat battery", "puck_hub": "The radio hub had failed",
+	"fish_dead": "The overhead camera had failed", "radar_aim": "A radar had been knocked out of aim", "radar_dead": "A radar had failed", "puck_flat": "A wireless road sensor had a dead battery", "puck_hub": "The radio hub had failed",
 	"rail_stuck": "The railroad interconnect relay had failed open", "rail_short": "The track clearance green was too short",
 	"bike_min": "The minimum green was too short for bicycles",
 }
 ## id: [title, what the caller says, minutes allowed, invoice, level]
 const KINDS := {
 	"stop_time": ["Signal stuck", ["It has been green for the main road for ten minutes. Nobody else gets a turn.", "The light never changes."], 30, 240, 0],
-	"police_flash": ["Left in flash after a crash", ["We cleared a crash there this morning. It has been flashing ever since.", "Flashing red and yellow, and nothing is wrong that I can see."], 25, 220, 0],
-	"controller_off": ["All flash", ["Flashing red, all four ways.", "Lights are flashing. It started after somebody was at the box."], 30, 260, 0],
-	"card": ["Flash after maintenance", ["It has been flashing since the contractor packed up."], 30, 260, 0],
-	"ls_open": ["All flash", ["Flashing red all ways. People are being polite, for now.", "The light is flashing. It was fine at breakfast."], 45, 420, 0],
-	"led": ["Light out", ["One of the lights is out. The others on that side still work.", "There is a dark signal over my lane."], 50, 380, 0],
+	"police_flash": ["Left in flash after a crash", ["We cleared a crash there this morning. It has been flashing ever since.", "It's flashing red and yellow, but I can't see anything wrong."], 25, 220, 0],
+	"controller_off": ["All flash", ["Flashing red, all four ways.", "The lights are flashing. It started after somebody was working at the box."], 30, 260, 0],
+	"card": ["Flash after maintenance", ["It's been flashing ever since the contractor packed up."], 30, 260, 0],
+	"ls_open": ["All flash", ["It's flashing red all ways. People are being polite, for now.", "The light is flashing. It was fine at breakfast."], 45, 420, 0],
+	"led": ["Light out", ["One of the lights is out. The others on that side still work.", "There's a dark signal over my lane."], 50, 380, 0],
 	"button_dead": ["Walk button does nothing", ["I pushed it. I pushed it again. It never gives me the walk sign."], 40, 260, 0],
 	"police_off": ["Signals dark", ["The whole intersection is dark. The street lights and shops are fine."], 25, 240, 1],
 	"ls_short": ["All flash", ["It was green both ways for a second, then it all went to flashing red."], 50, 450, 1],
 	"controller_dead": ["All flash", ["Flashing red in every direction since the thunderstorm."], 60, 3400, 1],
 	"supply": ["All flash", ["Flashing red. It looks the same from every side."], 50, 880, 1],
 	"button_stuck": ["Walk comes on every time", ["The walk sign comes up every cycle with nobody there. We all sit and wait for a ghost."], 40, 260, 1],
-	"clock": ["Wrong pattern", ["The green wave is gone. I stop at every light now.", "The rush-hour timing is running at the wrong time of day."], 40, 240, 1],
-	"yellow": ["Yellow too short", ["That yellow is over before you can touch the brake. I got a ticket.", "Two rear-end crashes this month, and everyone says the yellow is quick."], 45, 320, 1],
-	"ped": ["Not enough time to cross", ["My mother cannot get across before the hand stops flashing."], 45, 320, 1],
+	"clock": ["Wrong pattern", ["The green wave is gone. I hit every red now.", "The rush-hour timing is running at the wrong time of day."], 40, 240, 1],
+	"yellow": ["Yellow too short", ["That yellow is over before you can hit the brake. I got a ticket.", "Two rear-end crashes this month, and everyone says the yellow is quick."], 45, 320, 1],
+	"ped": ["Not enough time to cross", ["My mother can't get across before the hand stops flashing."], 45, 320, 1],
 	"turned": ["Signal facing the wrong way", ["A truck clipped it. Now it faces the side street."], 50, 480, 1],
 	"det_card": ["Never get a green", ["I sat there for five minutes at eleven at night. It never saw me."], 45, 460, 2],
 	"loop": ["Green for nobody", ["The side street gets a long green every time with no cars on it."], 40, 300, 2],
-	"cam_dirty": ["Green for nobody", ["That side street gets a long green every single time, cars or no cars.", "It has been wasting time on an empty street since the snow and salt."], 45, 340, 1],
+	"cam_dirty": ["Green for nobody", ["That side street gets a long green every single time, cars or no cars.", "It's been wasting time on an empty street ever since the snow and salt."], 45, 340, 1],
 	"cam_dead": ["Green for nobody", ["The main road stops every cycle for a street with nobody on it."], 50, 1320, 1],
-	"cam_aim": ["Never get a green", ["It does not see my car any more. I had to turn right and come back.", "Since the wind on Sunday the side street never gets its turn."], 50, 460, 1],
+	"cam_aim": ["Never get a green", ["It doesn't see my car anymore. I had to turn right and come back.", "Ever since the wind on Sunday, the side street never gets a turn."], 50, 460, 1],
 	"zones": ["Never get a green", ["They moved the lane lines last week. Now it never sees us.", "We wait and wait. If I creep a car length forward it changes."], 40, 320, 2],
-	"fish_dead": ["Every street gets a full green", ["Every side gets the longest green there is, with nobody there. At midnight!"], 60, 4300, 2],
-	"radar_aim": ["Never get a green", ["A tall truck clipped something on the arm. Our street has not had a green since."], 50, 480, 1],
-	"radar_dead": ["Green for nobody", ["It sits on green for an empty street, every time round."], 55, 3600, 2],
-	"puck_flat": ["One lane never gets a green", ["If you are first in line in that lane you sit there for good. The lane beside it works."], 60, 780, 2],
-	"puck_hub": ["Every street gets a full green", ["Everybody gets a long green, wanted or not. It started all at once."], 60, 2200, 2],
-	"split": ["Left arrow too short", ["Three cars get through on the arrow, then it is red. The queue is out into the road."], 45, 320, 2],
-	"surge": ["Signals dark", ["Lightning hit close by. The street has power again and the signal does not.", "The lights came back on after the storm. The traffic signal did not."], 45, 520, 1],
-	"evp_dead": ["Engine 4 got no green", ["Fire department: we came through there last night with everything on and sat at a red. It used to change for us.", "Our driver says that signal does not see us any more."], 40, 780, 1],
+	"fish_dead": ["Every street gets a full green", ["Every side gets the longest green there is, and nobody's there. At midnight!"], 60, 4300, 2],
+	"radar_aim": ["Never get a green", ["A tall truck clipped something on the arm. Our street hasn't had a green since."], 50, 480, 1],
+	"radar_dead": ["Green for nobody", ["It sits on green for an empty street, every single time."], 55, 3600, 2],
+	"puck_flat": ["One lane never gets a green", ["If you're first in line in that lane, you sit there forever. The lane beside it works."], 60, 780, 2],
+	"puck_hub": ["Every street gets a full green", ["Everybody gets a long green, whether they need it or not. It started all at once."], 60, 2200, 2],
+	"split": ["Left arrow too short", ["Three cars get through on the arrow, then it's red. The queue is out into the road."], 45, 320, 2],
+	"surge": ["Signals dark", ["Lightning hit close by. The street has power again, but the signal doesn't.", "The lights came back on after the storm. The traffic signal didn't."], 45, 520, 1],
+	"evp_dead": ["Engine 4 got no green", ["Fire department: we came through there last night with everything on and sat at a red. It used to change for us.", "Our driver says that signal doesn't see us anymore."], 40, 780, 1],
 	"evp_stuck": ["One street gets all the green", ["It goes green for one street and stays there for two minutes, over and over, with nobody on it."], 50, 620, 2],
-	"rail_stuck": ["Side street never gets a green", ["No green on the street that crosses the track. Not once. And there is no train.", "We are stuck behind the crossing. The main road just goes and goes."], 45, 420, 2],
+	"rail_stuck": ["Side street never gets a green", ["No green on the street that crosses the track. Not once. And there's no train.", "We're stuck behind the crossing. The main road just goes and goes."], 45, 420, 2],
 	"rail_short": ["Cars left on the track", ["The gates came down behind a car and in front of another. It was sitting on the rails with nowhere to go.", "The railroad reports a near miss: a car stopped on the crossing at a red light with a train due."], 40, 520, 2],
-	"bike_min": ["Bicycles caught in the middle", ["I ride to work. I push off on the green and it is red before I am halfway over. The cars are already coming.", "It was fine for years. Since they changed the timing, nobody on a bicycle gets across at that light when the street is quiet."], 45, 320, 1],
-	"monitor": ["All flash", ["Flashing red. Your other man reset it yesterday and it came back."], 60, 1600, 2],
+	"bike_min": ["Bicycles caught in the middle", ["I ride to work. I push off on the green and it's red before I'm halfway across. The cars are already coming.", "It was fine for years. Since they changed the timing, nobody on a bicycle gets across at that light when the street is quiet."], 45, 320, 1],
+	"monitor": ["All flash", ["Flashing red. Your other tech reset it yesterday and it came right back."], 60, 1600, 2],
 	"contactor": ["All flash", ["It goes red, then dark for a blink, then flashes. Over and over."], 60, 560, 2],
-	"splice": ["Flash in wet weather", ["It flashes when it rains. It is raining."], 70, 620, 2],
+	"splice": ["Flash in wet weather", ["It flashes when it rains. It's raining now."], 70, 620, 2],
 	"ground": ["Signals dark", ["Dark. No flash, nothing. The shop on the corner has power."], 70, 660, 2],
 	"pole": ["Pole down", ["Police dispatch: a car has taken down a signal pole. The road is open but there are wires on the ground."], 120, 9200, 3],
 }
@@ -105,7 +105,7 @@ func level() -> int:
 func save() -> void:
 	if GameState.automated or practice:
 		return
-	Saves.write(FILE, JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
+	Saves.write(FILE, JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": BikeBag.kept(), "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
 
 
 func restore() -> bool:
@@ -403,16 +403,16 @@ func checks() -> Array:
 		var n := reds.filter(func(ch: int) -> bool: return seen.has(ch)).size()
 		list.append(["Monitor read", _did("monitor_help") > 0 or active.deeds.any(func(d: Array) -> bool: return d[0] == "looked" and d[1] == "monitor"), true])
 		list.append(["Supply voltage metered at a breaker", seen.has("volts"), true])
-		list.append(["A lit output metered on each phase, %d of %d" % [n, reds.size()], n >= reds.size(), true])
+		list.append(["Lit output metered on each phase, %d of %d" % [n, reds.size()], n >= reds.size(), true])
 		list.append(["Controller clock checked", seen.has("clock"), true])
 		list.append(["Air filter changed", not s.dusty, true])
-		list.append(["All parts in, switches normal, no wire lifted", c.lifted.is_empty() and _parts_in(c) and c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and s.cab.healthy() and not s.lamps.any(func(l: Dictionary) -> bool: return l.bad == "out")])
+		list.append(["All parts in, switches normal, no wires lifted", c.lifted.is_empty() and _parts_in(c) and c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and s.cab.healthy() and not s.lamps.any(func(l: Dictionary) -> bool: return l.bad == "out")])
 		list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open)])
 		return list
-	list.append(["The fault is put right", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
+	list.append(["Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	if active.kind.begins_with("evp") or active.kind.begins_with("rail"):
-		list.append(["Preemption tested, or seen to work", active.info.has("tested")])
+		list.append(["Preemption tested or seen working", active.info.has("tested")])
 	list.append(["Signal runs normally for 45 seconds", _ok_t >= 45.0])
 	list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open)])
 	return list
@@ -531,15 +531,15 @@ func _close_inspection(said: String) -> Dictionary:
 	var fixed := mended(active)
 	if said == flaw and fixed:
 		total += 25
-		notes.append([25, "Found it early: %s" % FOUND[flaw].to_lower() if flaw != "none" else "A sound signal, and you said so"])
+		notes.append([25, "Found it early: %s" % FOUND[flaw].to_lower() if flaw != "none" else "Nothing wrong with the signal, and you said so"])
 	elif fixed:
 		total += 15
-		notes.append([15, "All is right now, but the report should say: %s" % FOUND[flaw].to_lower()])
+		notes.append([15, "All fixed now, but the report should say: %s" % FOUND[flaw].to_lower()])
 	elif said == flaw:
 		total += 8
-		notes.append([8, "Found, but not put right: %s" % FOUND[flaw].to_lower()])
+		notes.append([8, "Found but not fixed: %s" % FOUND[flaw].to_lower()])
 	else:
-		notes.append([0, "Missed: %s. It will be a call before long" % FOUND[flaw].to_lower()])
+		notes.append([0, "Missed: %s. Expect a call about it soon" % FOUND[flaw].to_lower()])
 	if not fixed:
 		_settle(active.site)
 	return {"total": total, "notes": notes, "fixed": fixed}
@@ -576,7 +576,7 @@ func close(cause: String) -> Dictionary:
 		notes.append([-12, "Worked over traffic with no cones out"])
 	if _did("track") > 0:
 		safety -= 10
-		notes.append([-10, "Was on the track with a train coming"])
+		notes.append([-10, "On the track with a train coming"])
 	if _did("bump") > 0:
 		safety -= 5
 		notes.append([-5, "Hit something with the truck"])
@@ -591,10 +591,10 @@ func close(cause: String) -> Dictionary:
 			first_look = i
 	if first_reset >= 0 and (first_look < 0 or first_look > first_reset):
 		right -= 8
-		notes.append([-8, "Reset the monitor before reading what it had stored"])
+		notes.append([-8, "Reset the monitor before reading what it stored"])
 	if _did("reset") > 3:
 		right -= 4
-		notes.append([-4, "Reset again and again instead of finding the fault"])
+		notes.append([-4, "Kept resetting instead of finding the fault"])
 	# New parts that replaced good ones.
 	var waste := 0
 	for d: Array in active.deeds:
@@ -605,13 +605,13 @@ func close(cause: String) -> Dictionary:
 	waste = maxi(0, waste)
 	if waste > 0:
 		right -= mini(12, waste * 3)
-		notes.append([-mini(12, waste * 3), "%d good part%s changed without need" % [waste, "" if waste == 1 else "s"]])
+		notes.append([-mini(12, waste * 3), "%d good part%s replaced for no reason" % [waste, "" if waste == 1 else "s"]])
 	var known := 0
 	if cause == active.kind:
 		known = 20
-		notes.append([20, "Named the true cause: %s" % CAUSES[active.kind].to_lower()])
+		notes.append([20, "Found the real cause: %s" % CAUSES[active.kind].to_lower()])
 	else:
-		notes.append([0, "The true cause was: %s" % CAUSES[active.kind].to_lower()])
+		notes.append([0, "The real cause was: %s" % CAUSES[active.kind].to_lower()])
 	var late := maxf(0.0, minutes / active.limit - 1.0)
 	var time := maxi(0, 15 - int(late * 20.0))
 	if time < 15:

@@ -1,6 +1,13 @@
+class_name ShopSignals
 extends RefCounted
-## The signal shop: heads on their racks, a cabinet standing open on the bench supply, and a yard of mast arms,
-## cabinets, reels and barrels.
+## The signal shop: heads on their racks, the test bench with its open cabinet, spare modules in the parts room, the
+## board with the truck keys, and a yard of mast arms, cabinets, reels and barrels.
+
+const CABINET := Vector3(26.32, 0.0, 18.58)
+const CONSOLE := Vector3(24.9, 0.97, 18.745)
+const KEYS := Vector3(16.17, 1.35, 26.95)
+
+var _heads: BenchSignal
 
 
 func fit(s: Stage) -> void:
@@ -8,6 +15,8 @@ func fit(s: Stage) -> void:
 	if not await s.breathe():
 		return
 	_benches(s)
+	_keys(s)
+	_spares(s)
 	if not await s.breathe():
 		return
 	_yard(s)
@@ -35,6 +44,7 @@ func _shop(s: Stage) -> void:
 	for i in 6:
 		s.stamp(upper[i], 21.85 + i * 0.70, 18.37, 180.0, 3.30)
 	var run := BenchSignal.new().setup(s, Transform3D(Basis(Vector3.UP, PI), Vector3(21.75 + 2 * 0.51, 2.03, 18.37)), Transform3D(Basis(Vector3.UP, PI), Vector3(21.75 + 3 * 0.51, 1.94, 18.40)))
+	_heads = run
 	run.position = s.place.at(0, 0, 0)
 	s.place.builder.indoors.add_child(run)
 	# West wall: small parts, then the signs.
@@ -58,8 +68,16 @@ func _shop(s: Stage) -> void:
 
 func _benches(s: Stage) -> void:
 	s.zone("shop", true, 95.0)
-	s.stand("cabinet_open", 26.32, 18.58, 180.0, Vector3(1.14, 1.55, 0.74))
-	s.block(27.05, 19.35, 22.0, Vector3(0.06, 1.45, 1.05))
+	# The bench's cabinet is a real one, so its parts have to be within reach of a hand: only people walking go
+	# round these two boxes.
+	s.detour(CABINET.x, CABINET.z, 180.0, Vector3(1.14, 1.55, 0.74))
+	s.detour(27.05, 19.35, 22.0, Vector3(0.06, 1.45, 1.05))
+	var list: Signals = s.main().signals if s.main() and "signals" in s.main() else null
+	if list:
+		var bench := TestBench.make(s.place.builder.indoors, list, s.place.at(CABINET.x, CABINET.y, CABINET.z))
+		bench.console(s.place.at(CONSOLE.x, CONSOLE.y, CONSOLE.z))
+		_heads.bench = bench
+	_console(s)
 	s.stand("bench:2.7:0.78", 22.95, 18.60, 180.0, Vector3(2.7, 0.9, 0.78))
 	s.zone("bench", true, 34.0)
 	var y := 0.90
@@ -80,6 +98,68 @@ func _benches(s: Stage) -> void:
 	s.put(23.2, 18.55, 200.0, y + 0.004)
 	s.k.box("w_shell", Vector3(-0.17, 0, -0.17), Vector3(0.17, 0.03, 0.17), 0.01)
 	s.k.lathe("#0a3a26", Vector3(0, 0.03, 0), Vector3(0, 1, 0), [[0.149, 0.0], [0.11, 0.022], [0.0, 0.03]], 22)
+
+
+## The stand beside the cabinet, with the bench's readout and its three controls.
+func _console(s: Stage) -> void:
+	s.zone("bench", true, 34.0)
+	s.put(CONSOLE.x, CONSOLE.z - 0.005)
+	for x: float in [-0.27, 0.23]:
+		s.k.box("yard_grey", Vector3(x, 0.0, -0.36), Vector3(x + 0.04, 0.95, -0.02), 0.003)
+	s.k.box("yard_grey", Vector3(-0.27, 0.40, -0.36), Vector3(0.27, 0.42, -0.02), 0.003)
+	s.k.box("charcoal", Vector3(-0.30, 0.95, -0.34), Vector3(0.30, 1.28, 0.0), 0.006)
+	s.k.box("#0b2016", Vector3(-0.26, 1.065, 0.0), Vector3(0.26, 1.215, 0.002), 0.0)
+	for x: float in [-0.19, 0.0, 0.19]:
+		s.k.box("dark", Vector3(x - 0.075, 0.975, 0.0), Vector3(x + 0.075, 1.055, 0.003), 0.0)
+	for x: float in [-0.19, 0.0]:
+		s.k.lathe("worn", Vector3(x, 1.015, 0.0), Vector3(x, 1.015, 1.0), [[0.022, 0.0], [0.019, 0.022], [0.0, 0.022]], 16)
+	for i in 3:
+		s.k.lathe(["sheet_red", "sheet_white", "ink"][i], Vector3(0.15 + i * 0.04, 1.015, 0.0), Vector3(0.15 + i * 0.04, 1.015, 1.0), [[0.011, 0.0], [0.009, 0.020], [0.0, 0.020]], 10)
+	s.block(CONSOLE.x, CONSOLE.z - 0.185, 0.0, Vector3(0.60, 1.28, 0.34))
+	# Its leads run along the wall to the cabinet.
+	for i in 3:
+		s.k.pipe("jacket", [Vector3(0.18 - i * 0.05, 1.1, -0.34), Vector3(0.18 - i * 0.05, 0.9 - i * 0.03, -0.45), Vector3(0.72, 0.55 - i * 0.04, -0.47)], 0.009, 6)
+
+
+## The board by the door from the hall: a hook for each truck, and the cabinet keys.
+func _keys(s: Stage) -> void:
+	s.zone("bench", true, 34.0)
+	s.put(KEYS.x, KEYS.z, -90.0, KEYS.y)
+	s.k.box("ply", Vector3(-0.26, -0.20, -0.018), Vector3(0.26, 0.20, 0.0), 0.003)
+	s.k.box("sheet_white", Vector3(-0.24, 0.13, -0.020), Vector3(0.24, 0.18, -0.018), 0.0)
+	s.k.text("ink", "TRUCK KEYS", 0.032, Vector3(0, 0.155, -0.0215))
+	for i in 8:
+		var x := -0.20 + (i % 4) * 0.133
+		var y := 0.075 - (i / 4) * 0.145
+		s.k.rod("worn", Vector3(x, y, -0.018), Vector3(x, y, -0.045), 0.003, 6)
+		if i in [2, 7]:
+			continue
+		s.k.box("sheet_orange" if i < 3 else "ivory", Vector3(x - 0.014, y - 0.050, -0.042), Vector3(x + 0.014, y - 0.006, -0.038), 0.002)
+		for j in 2:
+			s.k.box("bronze", Vector3(x - 0.010 + j * 0.012, y - 0.100, -0.040 + j * 0.003), Vector3(x - 0.003 + j * 0.012, y - 0.046, -0.038 + j * 0.003), 0.0)
+
+
+## Along the parts room's west wall: LED modules of each color, and cards in their boxes.
+func _spares(s: Stage) -> void:
+	s.zone("spares", true, 26.0)
+	s.put(0, 0)
+	var x := 11.72
+	for z: float in [21.66, 23.72]:
+		s.k.box("galv", Vector3(x, 0, z), Vector3(x + 0.40, 2.05, z + 0.03), 0.002)
+	for i in 4:
+		var y := 0.12 + i * 0.47
+		s.k.box("galv", Vector3(x, y - 0.02, 21.66), Vector3(x + 0.40, y, 23.75), 0.002)
+		for j in 6:
+			var z := 21.87 + j * 0.33
+			if i > 0:
+				if (i * 6 + j) % 11 == 7:
+					continue
+				var c: String = ["", "#0a3a26", "#7a5a0c", "#6a0f10"][i]
+				s.k.lathe("w_shell", Vector3(x + 0.10, y + 0.155, z), Vector3(30, y + 0.155, z), [[0.0, 0.0], [0.06, 0.0], [0.152, 0.07], [0.152, 0.09]], 20)
+				s.k.lathe(c, Vector3(x + 0.19, y + 0.155, z), Vector3(30, y + 0.155, z), [[0.149, 0.0], [0.11, 0.022], [0.0, 0.03]], 22)
+			else:
+				s.k.box("card" if j % 2 else "ivory", Vector3(x + 0.05, y, z - 0.13), Vector3(x + 0.36, y + 0.16 + 0.05 * (j % 3), z + 0.13), 0.003)
+	s.block(x + 0.20, 22.70, 0.0, Vector3(0.40, 2.05, 2.1))
 
 
 func _yard(s: Stage) -> void:

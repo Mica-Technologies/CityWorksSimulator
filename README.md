@@ -1,10 +1,11 @@
-# Infrastructure Technician Simulator
+# City Works Simulator
 
-Pick a trade and look after the working parts of a New England city, on a map 10 km across. Two trades are
-in the game so far, and more are on the way. Each has its own career, and both work in one city.
+Pick a trade and keep a New England city working, on a map 10 km across: its signals, alarms, power, water,
+radios, phones, streets and trash. Each trade has its own career, and all of them share one city.
 
 **Signal technician.** You are the technician and the engineer for a company that looks after the metro's
-traffic signals, all 255 of them. Calls come in. You drive out, open the cabinet with the
+traffic signals, all 255 of them. The day starts at the signal shop, where you load the truck and can put
+suspect parts on the test bench. Calls come in. You drive out, open the cabinet with the
 right key, read the monitor, meter the circuits, change the bad part or the bad timing, watch it run,
 lock up and file the report.
 
@@ -36,6 +37,11 @@ the load out at the transfer station. The hoses, the air and the latches of the 
 **Road crew.** Close a lane with signs and cones, then fill a pothole with hot asphalt and press it flat, seal
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
+
+**Dispatcher.** Sit at the console and take the city's calls. Find out what happened and how bad it is, then send
+the right crew, from police and fire to the power company, the water works, paving and trash. A dark signal may need
+the power back first, and a broken main needs a paving crew once the water crew is done. In a shared city the jobs
+go to the other players. You choose, the desk does the talking.
 
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
@@ -77,6 +83,9 @@ These are the keys to begin with. Settings, Controls changes any of them.
 | P | phone |
 | Enter, V, B | with others: write, talk to those near you, talk on the radio |
 | Esc | step back, or pause |
+
+On the work bicycle the walking keys pedal, brake and steer, Shift pedals hard, Space brakes hard, F rings the bell
+and E gets off. Hold F at a parked one to open its supply bag.
 
 Up close to a controller the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR,
 Home for MAIN, End for BACK, Page Down for PAGE.
