@@ -16,6 +16,7 @@ var peds: Pedestrians
 var events: Array[Dictionary] = []
 var by_chance: bool = not GameState.automated    # tests set crashes off themselves
 var held := Callable()               # whether a crash still waits for a dispatcher to send somebody
+var towing := Callable()             # whether a tow truck is on its way to a crash, or at work there
 var _pair := {}                     # two cars about to meet: {a, b, site, t}
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -53,8 +54,9 @@ static func soft() -> Texture2D:
 ## Forgets everything, when the player goes elsewhere.
 func clear() -> void:
 	_let_off()
-	while not events.is_empty():
-		_close(events[0])
+	for e in events.duplicate():
+		if not e.get("keep", false):
+			_close(e)
 
 
 # ---------------------------------------------------------------- when
@@ -318,13 +320,54 @@ func _fell(e: Dictionary, body: Node3D, w: Wreck, was: Vector3) -> void:
 	GameState.toast.emit("A car has knocked down a signal pole at %s. The call is on your tablet." % s.d.name, "warn")
 
 
+## Sets one off where it is wanted: a car that has stopped at `at`, facing `way`, and another that runs into the back of
+## it. The event is kept until whoever asked for it closes it.
+func stage(s: SignalSite, at: Vector3, way: Vector3, kinds: Array, speed := 13.0) -> Dictionary:
+	var e := _open(s, "rear")
+	e.keep = true
+	e.told = true
+	e.at = at
+	var back := 0.0
+	for i in 2:
+		var c := Traffic.Car.new()
+		c.kind = kinds[i]
+		c.length = Vehicles.LENGTH[c.kind]
+		c.paint = Vehicles.PAINT[_rng.randi() % Vehicles.PAINT.size()]
+		c.dir = way
+		c.v = 0.0 if i == 0 else speed
+		c.pos = at - way * (back + (c.length / 2.0 if i > 0 else 0.0))
+		c.pos.y = world.ground(c.pos, at.y, at.y + 2.0)
+		back = c.length / 2.0 + 1.6
+		var w := Wreck.of(c)
+		w.struck.connect(_struck.bind(e))
+		add_child(w)
+		e.wrecks.append(w)
+		w.let_go()
+	return e
+
+
+## A wreck has been taken off the road. The lanes that only it blocked open again.
+func haul(e: Dictionary, w: Wreck) -> void:
+	e.wrecks.erase(w)
+	for id: int in e.closed:
+		traffic.closed.erase(id)
+	e.closed.clear()
+	for o: Wreck in e.wrecks:
+		_shut(e, o)
+
+
+## Where it happened.
+func middle(e: Dictionary) -> Vector3:
+	return e.wrecks[0].global_position if not e.wrecks.is_empty() else e.get("at", e.site.at)
+
+
 # ---------------------------------------------------------------- afterwards
 
 func _live(e: Dictionary, delta: float) -> void:
 	e.t += delta
 	var s: SignalSite = e.site
 	var rest := true
-	if e.how != "pole" and e.t > 0.4 and not e.has("grazed"):
+	if e.how != "pole" and e.t > 0.4 and not e.has("grazed") and e.wrecks.size() > 1:
 		# A glancing touch leaves its mark too.
 		e.grazed = true
 		var mid: Vector3 = (e.wrecks[0].global_position + e.wrecks[1].global_position) * 0.5 + Vector3(0, 0.6, 0)
@@ -342,10 +385,10 @@ func _live(e: Dictionary, delta: float) -> void:
 	if e.t > 9.0 and e.people.is_empty():
 		for w: Wreck in e.wrecks:
 			_driver(e, w)
-	if e.t > 22.0 and e.police == null and not (held.is_valid() and held.call(e)) and int(e.t * 2.0) != int((e.t - delta) * 2.0):
+	if e.t > 22.0 and e.police == null and not e.get("keep", false) and not (held.is_valid() and held.call(e)) and int(e.t * 2.0) != int((e.t - delta) * 2.0):
 		_send_police(e)
 	var c: Traffic.Car = e.police
-	if c != null and e.came < 0.0 and c.stopped > 2.0 and c.pos.distance_to(e.wrecks[0].global_position) < (80.0 if c.stopped < 15.0 else 200.0):    # or on foot from there, sooner or later
+	if c != null and e.came < 0.0 and c.stopped > 2.0 and c.pos.distance_to(middle(e)) < (80.0 if c.stopped < 15.0 else 200.0):    # or on foot from there, sooner or later
 		e.came = e.t
 		c.trouble = 1.0
 		# With cars in the junction, the officer puts the signal in flash and directs what is left.
@@ -353,8 +396,11 @@ func _live(e: Dictionary, delta: float) -> void:
 			s.cab.sw.police_flash = true
 			e.flashed = true
 	_beacons(e)
-	var far: float = e.wrecks[0].global_position.distance_to(traffic.focus)
-	var over: bool = e.came > 0.0 and e.t > e.came + e.stay or e.t > 330.0
+	if e.get("keep", false):
+		return
+	var far: float = middle(e).distance_to(traffic.focus)
+	var tow: bool = towing.is_valid() and towing.call(e)
+	var over: bool = (e.came > 0.0 and e.t > e.came + e.stay or e.t > 330.0) and not tow
 	if far > 320.0 or over and _unseen(e):
 		_close(e)
 
@@ -394,23 +440,28 @@ func _close(e: Dictionary) -> void:
 
 ## Everything has stopped: lanes close, and what ran and broke stays on the road.
 func _settle(e: Dictionary) -> void:
+	e.at = middle(e)
 	for w: Wreck in e.wrecks:
 		w.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 		w.freeze = true
 		_marks(e, w)
 		if w.damage > 6.0:
 			_puddle(e, w.to_global(Vector3(0.1, 0.0, -w.length * 0.38)))
-		for q: Array in traffic._near:
-			var l := traffic.lane(q[0])
-			if traffic.closed.has(l.id):
-				continue
-			for i in l.pts.size() - 1:
-				var p := Geometry3D.get_closest_point_to_segment(w.global_position, l.pts[i], l.pts[i + 1])
-				# Only where there is a lane beside it to move over to; elsewhere drivers squeeze round.
-				if Vector2(p.x - w.global_position.x, p.z - w.global_position.z).length() < 1.5 and (l.left >= 0 or l.right >= 0):
-					traffic.closed[l.id] = maxf(2.0, l.cum[i] + l.pts[i].distance_to(p) - w.length * 0.5 - 8.0)
-					e.closed.append(l.id)
-					break
+		_shut(e, w)
+
+
+func _shut(e: Dictionary, w: Wreck) -> void:
+	for q: Array in traffic._near:
+		var l := traffic.lane(q[0])
+		if traffic.closed.has(l.id):
+			continue
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(w.global_position, l.pts[i], l.pts[i + 1])
+			# Only where there is a lane beside it to move over to; elsewhere drivers squeeze round.
+			if Vector2(p.x - w.global_position.x, p.z - w.global_position.z).length() < 1.5 and (l.left >= 0 or l.right >= 0):
+				traffic.closed[l.id] = maxf(2.0, l.cum[i] + l.pts[i].distance_to(p) - w.length * 0.5 - 8.0)
+				e.closed.append(l.id)
+				break
 
 
 func _driver(e: Dictionary, w: Wreck) -> void:
@@ -437,7 +488,7 @@ func _driver(e: Dictionary, w: Wreck) -> void:
 
 
 func _send_police(e: Dictionary) -> void:
-	var w: Wreck = e.wrecks[0]
+	var to := middle(e)
 	var ways := []
 	for q: Array in traffic._near:
 		var l := traffic.lane(q[0])
@@ -445,8 +496,8 @@ func _send_police(e: Dictionary) -> void:
 		var from := -1.0
 		# Where along the lane it passes closest. The car has to come up to that point, not start beyond it.
 		for i in l.pts.size() - 1:
-			var p := Geometry3D.get_closest_point_to_segment(w.global_position, l.pts[i], l.pts[i + 1])
-			var d := Vector2(p.x - w.global_position.x, p.z - w.global_position.z).length()
+			var p := Geometry3D.get_closest_point_to_segment(to, l.pts[i], l.pts[i + 1])
+			var d := Vector2(p.x - to.x, p.z - to.z).length()
 			var s: float = l.cum[i] + l.pts[i].distance_to(p)
 			if d < near and s > 55.0:
 				near = d
@@ -459,7 +510,7 @@ func _send_police(e: Dictionary) -> void:
 		for back: float in [120.0, 145.0, 170.0, 100.0, 80.0, 60.0]:
 			if way[2] - back < 6.0 and back != 60.0 and back != 120.0:
 				continue
-			e.police = traffic.beacon_car(way[1], w.global_position, way[2] - back)
+			e.police = traffic.beacon_car(way[1], to, way[2] - back)
 			if e.police != null:
 				_noise(e, "siren", e.police.pos, -4.0)
 				return

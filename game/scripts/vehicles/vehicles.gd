@@ -4,7 +4,7 @@ extends RefCounted
 ## wheel arches cut into it and a glasshouse on top. Nose along -Z, wheels on y = 0. The paint takes
 ## the colour of the instance it is drawn as; everything else has its own.
 
-const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2}
+const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2, "tow": 9.4}
 ## Whites, blacks and greys are most of what is on the road.
 const PAINT := [Color(0.72, 0.72, 0.7), Color(0.78, 0.78, 0.76), Color(0.7, 0.7, 0.69), Color(0.018, 0.018, 0.021), Color(0.022, 0.023, 0.026), Color(0.014, 0.014, 0.016), Color(0.12, 0.125, 0.13), Color(0.07, 0.075, 0.08), Color(0.17, 0.175, 0.18), Color(0.4, 0.41, 0.42), Color(0.46, 0.47, 0.48), Color(0.2, 0.012, 0.014), Color(0.13, 0.01, 0.012), Color(0.018, 0.04, 0.115), Color(0.03, 0.075, 0.17), Color(0.014, 0.034, 0.024), Color(0.25, 0.21, 0.155), Color(0.1, 0.045, 0.022)]
 
@@ -58,6 +58,7 @@ static func mesh(kind: String) -> ArrayMesh:
 			"service": _service(kit)
 			"bus": _bus(kit)
 			"truck": _truck(kit)
+			"tow": _tow(kit)
 			"engine": Rigs.engine(kit)
 			"ladder": Rigs.ladder(kit)
 			_: _car(kit, kind)
@@ -637,3 +638,21 @@ static func _truck(kit: Dictionary) -> void:
 	block(kit, "white", Vector3(-1.22, 1.02, -l + 2.25), Vector3(1.22, 3.35, l))
 	_ends(kit, l, 1.05, 0.9, 0.86, 0.58)
 	_wheels(kit, 0.98, 0.46, ax, 0.28)
+
+
+## A towing company's flatbed, as traffic: the cab of a light truck, a long low bed and an amber bar.
+static func _tow(kit: Dictionary) -> void:
+	var l: float = LENGTH.tow / 2.0
+	var ax := [-l + 1.15, l - 2.6]
+	block(kit, "trim", Vector3(-0.5, 0.5, -l + 0.4), Vector3(0.5, 0.95, l - 0.6))
+	block(kit, "white", Vector3(-1.1, 0.55, -l), Vector3(1.1, 1.45, -l + 2.1), 0.10, 0.0, 0.03)
+	block(kit, "glass", Vector3(-1.06, 1.45, -l + 0.12), Vector3(1.06, 2.25, -l + 2.05), 0.35, 0.0, 0.10)
+	block(kit, "white", Vector3(-0.98, 2.2, -l + 0.42), Vector3(0.98, 2.38, -l + 2.05), 0.15, 0.0, 0.08)
+	block(kit, "amber", Vector3(-0.7, 2.38, -l + 1.0), Vector3(0.7, 2.50, -l + 1.25), 0.03, 0.03, 0.03)
+	block(kit, "steel", Vector3(-1.18, 0.96, -l + 2.3), Vector3(1.18, 1.06, l))
+	for s: float in [-1.0, 1.0]:
+		block(kit, "engine_red", Vector3(s * 1.2 - 0.04, 0.90, -l + 2.3), Vector3(s * 1.2 + 0.04, 1.12, l - 0.1))
+		block(kit, "head", Vector3(s * 0.85 - 0.14, 0.75, -l - 0.02), Vector3(s * 0.85 + 0.14, 0.95, -l + 0.05))
+		block(kit, "tail", Vector3(s * 0.9 - 0.12, 0.70, l - 0.65), Vector3(s * 0.9 + 0.12, 0.84, l - 0.58))
+	block(kit, "engine_red", Vector3(-1.18, 1.06, -l + 2.3), Vector3(1.18, 1.95, -l + 2.36))
+	_wheels(kit, 1.0, 0.46, ax, 0.28)
