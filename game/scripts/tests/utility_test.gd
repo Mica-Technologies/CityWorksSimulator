@@ -89,8 +89,14 @@ func _water() -> void:
 		var j := {}
 		var ms := _cost(9, func() -> void: j.merge(w.make(k), true))
 		ok(j.has("spot"), "%s has a place" % k)
+		ok(k == "sewer" or range(20).all(func(_n: int) -> bool:
+			var o := w.make(k)
+			return net.static_psi(o.info.pipe, o.at.y) >= WaterNet.MIN_PSI and net.serves(o.info.pipe, o.at.y)), "%s comes where there is water enough" % k)
 		print("  water %-12s %.1f ms to find" % [k, ms])
 		ok(ms < scan * 12.0, "%s is found without going through every hydrant over and over: %.1f ms" % [k, ms])
+	var weak := range(net.pipes.size()).filter(func(p: int) -> bool: return not net.serves(p, w._on(p, 0.5 * (float(net.pipes[p].lo) + float(net.pipes[p].hi))).y)).size()
+	print("  water: %d of %d mains are too weak for a job" % [weak, net.pipes.size()])
+	ok(weak < net.pipes.size() * 0.5, "most mains have pressure and flow enough for a job: %d do not" % weak)
 	print("  water: every hydrant once %.2f ms" % scan)
 	print("  water: handles %.2f ms, marks %.2f ms" % [_cost(9, w._hold_handles), _cost(9, w.marks)])
 	# What is sorted by place and by main finds the same as looking at everything.

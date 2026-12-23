@@ -162,6 +162,8 @@ func _find_place(j: Dictionary) -> void:
 		if kind.begins_with("hydrant") or kind == "flow_test" or kind == "rusty":
 			s = net.hydrants[hy[0]][9]
 		var at := _on(p, s)
+		if kind != "sewer" and not net.serves(p, at.y):
+			continue
 		if t < 250 and (at.distance_to(from) > 3200.0 or at.distance_to(from) < 60.0) or open.any(func(o: Dictionary) -> bool: return o.at.distance_to(at) < 120.0):
 			continue
 		j.at = at
