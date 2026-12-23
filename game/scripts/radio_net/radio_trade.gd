@@ -453,6 +453,9 @@ func climb_to(a: SiteArt, stop: String) -> void:
 	var at: Vector3 = a.stops[stop]
 	var out := Vector3(at.x - SiteArt.FOOT.x, 0, at.z - SiteArt.FOOT.z)
 	out = out.normalized() if out.length() > 0.35 else Vector3(-1, 0, 0)
+	# The lamp is worked on from the side the antenna is not on.
+	if stop == "beacon":
+		out = Vector3(1, 0, 0)
 	var eye := at + out * 1.2 + Vector3(0, 0.25, 0)
 	var p := game.player
 	p.perch = {"at": a.to_global(eye - Vector3(0, Player.EYE, 0)), "site": null, "stop": stop, "lower": _down.bind(a)}
@@ -469,6 +472,14 @@ func _down(a: SiteArt) -> void:
 	p.global_position = a.to_global(Vector3(-1.6, 0.1, -1.4))
 	p.velocity = Vector3.ZERO
 	game.pass_time(3.0)
+
+
+## The system runs on while time is skipped: batteries drain, a shelter cools.
+func pass_(m: float) -> void:
+	super(m)
+	if world.ready_:
+		for i in clampi(int(m * 2.0), 1, 60):
+			world.net.tick(30.0, game.signals.clock / 3600.0)
 
 
 # ---------------------------------------------------------------- the telephone

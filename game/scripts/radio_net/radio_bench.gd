@@ -64,7 +64,8 @@ static func for_site(net_: RadioNet, site_: String, page_ := "watts") -> RadioBe
 
 func _ready() -> void:
 	theme = UI.theme()
-	custom_minimum_size = Vector2(1080, 700)
+	var room := get_viewport().get_visible_rect().size
+	custom_minimum_size = Vector2(minf(1080, room.x - 40.0), minf(700, room.y - 40.0))
 	add_theme_stylebox_override("panel", UI.box(UI.SURFACE, 10, 20, UI.LINE, 1))
 	var all := VBoxContainer.new()
 	all.add_theme_constant_override("separation", 14)

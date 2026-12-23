@@ -167,7 +167,7 @@ func _yard() -> void:
 	Hardware.tube(kit, "galv", [Vector3(g.x + 0.85, 1.54, g.z), Vector3(g.x + 0.85, 1.78, g.z), Vector3(g.x + 0.90, 1.86, g.z), Vector3(g.x + 1.02, 1.88, g.z)], [0.035, 0.035, 0.035, 0.035], 12)
 	RadioArt.slab(kit, "unit", _at(g.x - 0.70, 1.02, g.z - 0.502), Vector3(0.22, 0.17, 0.012), 0.01, 0.004)
 	RadioArt.slab(kit, "rack", _at(g.x - 0.70, 0.52, g.z - 0.502), Vector3(0.22, 0.14, 0.008), 0.01, 0.003)
-	_solid(self, g + Vector3(0, 0.85, 0), Vector3(2.7, 1.7, 1.2))
+	_solid(self, g + Vector3(0, 0.85, 0), Vector3(2.4, 1.7, 0.98))
 	_text(self, "LUNDMARCH", 0.075, Color(0.05, 0.05, 0.06), g + Vector3(0.0, 1.38, -0.508), 0.0, 40.0)
 	_text(self, "LG-25", 0.05, Color(0.05, 0.05, 0.06), g + Vector3(-0.62, 1.30, -0.508), 0.0, 25.0)
 	_lamp(self, "gen_run", g + Vector3(-0.60, 1.10, -0.516), 0.006)
@@ -439,7 +439,9 @@ func _rack(i: int, title: String) -> Array:
 			Hardware.tube(kit, ["cable", "w_grey", "blue", "cable"][w], [Vector3(x, 2.35, 0.03 + w * 0.009), Vector3(x, 1.7, 0.052 + w * 0.009), Vector3(x + s * 0.004, 1.1, 0.050 + w * 0.009), Vector3(x, 0.25 + w * 0.1, 0.054 + w * 0.009)], [0.0052, 0.0052, 0.0052, 0.0052], 6)
 		for y in 9:
 			Hardware.box(kit, "rubber", _at(s * 0.267, 0.45 + y * 0.18, 0.064), Vector3(0.014, 0.005, 0.024))
-	_solid(r, Vector3(0, 1.05, 0.10), Vector3(0.56, 2.1, 0.50))
+	# The second one is open over its lowest shelf, where a duplexer stands: its rods are turned from both sides.
+	for y: Array in ([[0.0, 0.68], [0.86, 2.1]] if i == 1 else [[0.0, 2.1]]):
+		_solid(r, Vector3(0, (y[0] + y[1]) / 2.0, 0.165), Vector3(0.56, y[1] - y[0], 0.37))
 	return [r, kit]
 
 
@@ -557,7 +559,7 @@ func _racks() -> void:
 			Hardware.tube(k, "brass", [Vector3.ZERO, Vector3(0, 0.085, 0)], [0.0035, 0.0035], 8)
 			Hardware.tube(k, "brass", [Vector3(0, 0.004, 0), Vector3(0, 0.013, 0)], [0.011, 0.011], 6)
 			RadioArt.put(n, k, 12.0)
-			_use(n, "notch%d" % (i + 1), Vector3(0, 0.045, 0), Vector3(0.10, 0.12, 0.10), func() -> String: return "Duplexer rod %d%s" % [i + 1, "" if net.repeaters[plain].nuts[i] else ": the nut is loose"], "Turn the rod", "turn", func() -> String: return "Loosen the nut" if net.repeaters[plain].nuts[i] else "Tighten the nut", "nut", "duplexer")
+			_use(n, "notch%d" % (i + 1), Vector3(0, 0.045, 0), Vector3(0.09, 0.09, 0.07), func() -> String: return "Duplexer rod %d%s" % [i + 1, "" if net.repeaters[plain].nuts[i] else ": the nut is loose"], "Turn the rod", "turn", func() -> String: return "Loosen the nut" if net.repeaters[plain].nuts[i] else "Tighten the nut", "nut", "duplexer")
 		for i in 2:
 			Hardware.tube(r[1], "cable", RadioArt.bend([Vector3(0.158, 0.66 - i * 0.06, -0.078), Vector3(0.12, 0.65 - i * 0.06, -0.105), Vector3(0.04, 0.65 - i * 0.06, -0.105), Vector3(0.0, 0.66 - i * 0.06, -0.078), Vector3(-0.04, 0.65 - i * 0.06, -0.105), Vector3(-0.12, 0.65 - i * 0.06, -0.105), Vector3(-0.158, 0.66 - i * 0.06, -0.078)]), RadioArt.even(0.0055, 37), 7)
 		_text(r[0], "QUILLMERE QD-6", 0.012, Color(0.05, 0.05, 0.06), Vector3(0, 0.50, -0.0765), 0.0, 5.0)
@@ -776,7 +778,7 @@ func _battery_stand() -> void:
 		Hardware.tube(k, "w_red", [Vector3(0.51, 0.275, -0.17), Vector3(0.60, 0.31, -0.15), Vector3(0.64, 0.42, 0.05), Vector3(0.66, 1.0 - s * 0.4, 0.28)], [0.009, 0.009, 0.009, 0.009], 8)
 		Hardware.tube(k, "cable", [Vector3(-0.51, 0.275, -0.17), Vector3(-0.60, 0.31, -0.15), Vector3(-0.64, 0.42, 0.05), Vector3(-0.66, 1.0 - s * 0.4, 0.28)], [0.009, 0.009, 0.009, 0.009], 8)
 		RadioArt.put(n, k, 20.0)
-	_solid(_inside, o + Vector3(0, 0.5, 0), Vector3(1.26, 1.0, 0.62))
+	_solid(_inside, o + Vector3(0, 0.5, 0.055), Vector3(1.26, 1.0, 0.51))
 	# The two grilles of the air conditioners above.
 	for i in 2:
 		var x := MID.x + (i - 0.5) * 1.42

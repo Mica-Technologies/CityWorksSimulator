@@ -44,7 +44,7 @@ func _third(n: int) -> void:
 func kinds(which: Callable) -> void:
 	for k: String in trade.kinds():
 		if GameState.args.has("only"):
-			if GameState.args.only != k:
+			if k not in String(GameState.args.only).split("+"):
 				continue
 		elif not which.call(k):
 			continue

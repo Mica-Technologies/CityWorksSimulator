@@ -300,7 +300,7 @@ func _site() -> void:
 		"duplexer":
 			_measure("in", "notch2", "Meter the repeater, quiet and sending.", "It sends and hears on one antenna. The duplexer keeps the two apart.", "20 dB worse while it sends")
 			var q: Dictionary = trade.world.net.repeaters[_job.target]
-			for n: int in [1, 4]:
+			for n: int in [1, 2]:
 				_at("in", "turn%d" % n, absf(float(q.rods[n])) <= 0.06, "use", "notch%d" % (n + 1), "Turn rod %d until the two numbers meet." % (n + 1), "Its nut is loose: it has crept.", "Rod %d is back" % (n + 1))
 				_at("in", "nut%d" % n, q.nuts[n], "hold", "notch%d" % (n + 1), "Tighten its nut.", "", "Nut %d tight" % (n + 1))
 		"amp":
@@ -310,6 +310,8 @@ func _site() -> void:
 	_at("in", "on", r.power.breaker, "use", "breaker", "Turn the site back on.", "", "On the air")
 	if RadioTrade.PROOF.has(k) and not k.begins_with("generator"):
 		_at("in", "after", ok and trade.proved(), "meter", RadioTrade.PROOF[k][2], "Meter it again.", "The same place as before. A repair without a reading is a hope.", "The reading is good")
+	if k == "air":
+		_step("", "cool", trade.clean(), ["wait", "It takes some minutes. The site log can wait"], "Wait while the shelter cools and the channels come back.", "They turned themselves off in the heat, and come back one at a time.", "All six channels are on")
 	_at("in", "log", i.get("signed", false), "use", "log", "Write the site log.", "What you found, what you did, what it reads now. It hangs by the switch.", "Log written")
 	_at("in", "arm", ok and r.door.armed, "use", "keypad", "Turn the door alarm on.", "", "Door alarm on")
 	_at("gone", "shut_door", ok and not r.door.open, "use", "door", "Shut the shelter door.", "", "Door shut")
