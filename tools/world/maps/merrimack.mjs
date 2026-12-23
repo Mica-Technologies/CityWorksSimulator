@@ -485,6 +485,9 @@ export default {
 		{ id: 'office', plan: 'small_office', name: 'Harwell Associates', near: [900, 500], districts: ['urban', 'office', 'suburb'], size: [40, 44], door: 20, number: 140 },
 	],
 	// What the game reads: driving side, clearance practice, and what a dark signal means here.
+	// Optional: streets with a bicycle facility chosen by hand: a two-way path on the river side, and a
+	// downtown street with lanes behind its parked cars. The rest is chosen by class, speed and volume.
+	bikes: { path: 'Canal Street', towards: riverX, protected: ['South Fern Avenue'] },
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
 	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Granite State Electric' },
 };

@@ -79,6 +79,42 @@ export function check(sig) {
 		if (['protected', 'fya'].includes(ap.left) && ap.lanes.filter((l) => l.mv === 'L').length > f.filter((q) => ['arrow3', 'fya4'].includes(q.type)).length) say('should', '4D.05', ap, 'a left lane without its face');
 		void has;
 	}
+	// Chapter 4H, Massachusetts 4H.01 and Part 9: bicycle faces, boxes and separated lanes.
+	const ride = (level, rule, text) => out.push({ level, rule, text: `${sig.name}: ${text}` }), legs = sig.legs || [];
+	for (const b of sig.bikes || []) {
+		const q = sig.poles[b.pole], low = (b.y - (b.size === 20 ? 0.4 : 0.22)) / FT, main = b.size !== 10;
+		if (legs[b.leg] && !['path', 'protected'].includes(legs[b.leg].e.bike?.kind)) ride('must', '4H.01', 'bicycle face for a lane shared with cars');
+		if (main && b.sign === '') ride('must', '4H.03', 'bicycle face without its sign');
+		if (main && b.dist / FT > 120 && !sig.bikes.some((o) => o.leg === b.leg && o.size === 10)) ride('must', '4H.08', `bicycle face ${b.dist} m away and none on the near side`);
+		else if (main && b.dist / FT > 80 && !sig.bikes.some((o) => o.leg === b.leg && o.size === 10)) ride('should', '4H.08', 'bicycle face far away and none on the near side');
+		if (!main && !sig.bikes.some((o) => o.leg === b.leg && o.size !== 10)) ride('must', '4H.07', 'only a small bicycle face');
+		if (main ? low < 7 : low < 4 || low > 8) ride('must', '4H.09', `bicycle face ${low.toFixed(1)} ft up`);
+		for (const c of sig.heads) { const [x, z] = headAt(sig, c), [cx, cz, cy] = [q.p[0], q.p[2], headAt(sig, c)[2]]; if (Math.hypot(x - cx, z - cz, cy - b.y) < 0.9) ride('should', '4H.08', 'bicycle face within 3 ft of a car face'); }
+	}
+	if (sig.bike) {
+		const p = sig.bike.parents, w = sig.bike.water;
+		if (!p.every((k) => sig.phases[k])) ride('must', '4H.01', 'bicycle overlap of a phase that is not there');
+		// No street may leave across the path while it is green, and nobody may be walking over it.
+		if (legs.some((l) => l.e.bike?.kind !== 'path' && l.d[0] * w[0] + l.d[1] * w[1] > 0.35)) ride('must', '4H.01', 'turning cars cross the bicycle green');
+		if (sig.bike.walks.some((k) => p.includes(k))) ride('must', 'MA 4H.01', 'people walk across the bicycle green');
+		const y = Math.max(...p.map((k) => sig.phases[k].yellow)), r = Math.max(...p.map((k) => sig.phases[k].red));
+		if (y < 3) ride('must', '4H.11', `bicycle yellow ${y}`);
+		if (sig.bike.min + y + r < 6 + (sig.bike.width + 1.83) / 4.47 - 0.01) ride('should', '4H.11', 'bicycle minimum too short');
+	}
+	for (const ap of sig.approaches) {
+		const l = legs[ap.leg], e = l?.e, end = e?.ends[l.end];
+		if (!e?.bike) continue;
+		if (['lane', 'buffered', 'protected'].includes(e.bike.kind) && end.lanes.some((q) => q.rightLane)) say('must', '9E.02', ap, 'bicycle lane to the right of a right-turn lane');
+		if (e.bike.kind === 'shared' && (ap.mph >= 40 || e.sec.w / 2 + e.sec.os < 3.65)) say('must', '9E.09', ap, 'shared lane mark too near the kerb, or on a fast street');
+		if (end.box && !ap.ntor) say('must', '9E.12', ap, 'bicycle box where cars may turn on red');
+		if (end.box && end.stop - end.xw[1] - 0.6 < 3.05) say('must', '9E.12', ap, 'bicycle box less than 10 ft deep');
+		if (e.bike.kind === 'protected') for (const o of sig.approaches) if (!o.ntor) say('must', '9E.07', o, 'turn on red across a separated lane');
+		if (sig.phases[ap.phase].bikeMin === undefined && e.bike.kind !== 'shared') say('should', '4H.11', ap, 'no bicycle minimum green');
+	}
+	for (const s of sig.stages || []) {
+		if (sig.phases[s.phase].recall === 'none') ride('must', '9E.11', 'two-stage box on a phase that has to be called');
+		if (!sig.approaches.find((a) => a.phase === s.phase && a.leg === s.leg)?.ntor) ride('must', '9E.11', 'two-stage box where cars may turn on red');
+	}
 	// 4I.03: pedestrian heads 7 to 10 ft up; 4I.06: walk 7 s, and clearance at 3.5 ft/s with a 2 s buffer.
 	for (const c of sig.crosswalks) {
 		const p = sig.phases[c.phase];

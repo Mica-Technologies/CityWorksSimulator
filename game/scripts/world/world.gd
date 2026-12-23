@@ -38,7 +38,7 @@ var _tasks: Array[int] = []
 var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
-const REACH := {"basin": 90.0, "manhole": 90.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "light_acorn": 420.0}
+const REACH := {"basin": 90.0, "manhole": 90.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0}
 
 
 func setup(map: Dictionary) -> void:
@@ -223,7 +223,7 @@ func _near_node(k: Vector2i) -> Node3D:
 	var root := Node3D.new()
 	# What lies flat takes shadows but need not cast them.
 	var flat := MeshInstance3D.new()
-	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "wire"]
+	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "paint_green", "wire"]
 	flat.mesh = f.mesh(FLAT)
 	root.set_meta("lawns", Grass.lawns(flat.mesh, f.head.surfaces.map(func(s: Dictionary) -> String: return s.mat).filter(func(m: String) -> bool: return m in FLAT)))
 	flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -337,6 +337,8 @@ func _label(l: Dictionary) -> Node3D:
 			SignArt.blade(root, l.t)
 		"speed":
 			SignArt.speed(root, l.t)
+		"bike":
+			SignArt.bike(root, l.t)
 	return root
 
 

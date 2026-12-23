@@ -19,6 +19,10 @@ static func setup() -> void:
 	_m.paint_white = _shader("paint")
 	_m.paint_yellow = _shader("paint")
 	_m.paint_yellow.set_shader_parameter("color", Color(0.90, 0.56, 0.05))
+	# Under the white lines, whatever order they are drawn in.
+	_m.paint_green = _shader("paint")
+	_m.paint_green.set_shader_parameter("color", Color("469655"))
+	_m.paint_green.render_priority = -1
 	for k in ["facade", "water", "lamp", "canopy", "flat", "leaf"]:
 		_m[k] = _shader(k)
 	_m.house = _shader("flat")

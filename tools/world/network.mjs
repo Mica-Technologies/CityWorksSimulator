@@ -3,6 +3,7 @@
 // An edge runs from node a to b. Direction 0 is a to b, on the right of the centre line; direction 1
 // is b to a, on its left. Lateral offsets are measured to the right of a->b.
 import { check } from './mutcd.mjs';
+import * as bikes from './bikes.mjs';
 import { Path, add, sub, mul, dist, lerp, clamp, norm, right, meet, smooth, hash2, dot } from './util.mjs';
 
 const FT = 0.3048;
@@ -44,6 +45,7 @@ export function buildNetwork(plan) {
 		if (e.cls === 'local' && e.district === 'suburb') e.oneWalk = true;
 		e.vol = e.sec.vol * lerp(0.75, 1.25, hash2(e.name.length * 31 + e.name.charCodeAt(0), e.name.charCodeAt(1), 7)) * (outer ? 0.45 : 1);
 		if (e.oneway) e.vol = e.sec.vol;
+		bikes.facility(e, plan.bikes);
 		e.ends = [{ n: e.a }, { n: e.b }];
 	}
 
@@ -58,6 +60,8 @@ export function buildNetwork(plan) {
 		}).sort((p, q) => p.a - q.a);
 		n.district = districtAt(n.p);
 	}
+
+	bikes.pathEnds(nodes);
 
 	// ------------------------------------------------------------ traffic control
 	for (const n of nodes) {
@@ -131,6 +135,7 @@ export function buildNetwork(plan) {
 		} else if (wide && has('L') && (has('T') || has('R'))) {
 			end.c = e.sec.c > 0 ? e.sec.c : e.cls === 'core' ? 1.5 : 1.6;
 			end.os = e.sec.strip === 'park' ? 0.5 : e.sec.c > 0 ? e.sec.os : 0.6;
+			end.os = bikes.endStrip(e) ?? end.os;
 			end.L = store; end.T = taper;
 			end.lanes.push({ mv: 'L', left: true });
 			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: has('T') ? 'T' : 'R' });
@@ -138,7 +143,7 @@ export function buildNetwork(plan) {
 			if (big) { end.rw = 3.3; end.lanes.push({ mv: 'R', rightLane: true }); }
 			else if (has('T') && has('R')) end.lanes[end.lanes.length - 1].mv = 'TR';
 		} else {
-			if (wide && e.sec.strip === 'park') { end.os = 0.5; end.L = 14; end.T = 5; }
+			if (wide && e.sec.strip === 'park') { end.os = bikes.endStrip(e) ?? 0.5; end.L = 14; end.T = 5; }
 			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: all || 'T' });
 			if (e.sec.n > 1) {
 				end.lanes[0].mv = e.sec.c > 0 && has('L') ? 'T' : all.replace('R', '') || 'T';
@@ -192,6 +197,7 @@ export function buildNetwork(plan) {
 		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || (urban && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
 		const stops = l.in && (n.ctl === 'signal' || l.stops);
 		end.stop = stops ? (end.xw ? end.xw[1] + (l.e.cls === 'industrial' ? 1.7 : 1.2) : l.cut + 1.2) : 0;
+		if (bikes.box(l.e, end, n, l)) { end.box = true; end.stop += bikes.SETBACK; }
 		if (end.xw && n.ctl === 'signal') end.style = ['downtown', 'mill'].includes(n.district) || l.e.sec.n > 1 ? 'continental' : 'lines';
 		else end.style = 'lines';
 	}
@@ -227,7 +233,7 @@ export const rightLane = (e, s, dir) => { const E = e.ends[dir === 0 ? 1 : 0]; r
 export function width(e, s, side) {
 	if (e.oneway) return side > 0 ? e.sec.w / 2 + e.sec.os + rightLane(e, s, 0) : e.sec.w / 2 + 1.1;
 	const dir = side > 0 ? 0 : 1;
-	return centre(e, s) + e.sec.n * e.sec.w + rightLane(e, s, dir) + strip(e, s);
+	return centre(e, s) + e.sec.n * e.sec.w + rightLane(e, s, dir) + strip(e, s) + bikes.extra(e, s, side);
 }
 
 /** Middle of an approach lane, measured to the right of its own direction of travel. */
@@ -630,6 +636,7 @@ export function designSignal(n, net, ground, R, force = null) {
 			peds.push({ phase: c.phase, pole: poles.indexOf(pole), face: face.map(round4), leg: c.leg, button: !(district === 'downtown' && legs.every((l) => l.e.cls !== 'major')) });
 		}
 	}
+	const ride = bikes.signal(n, { legs, approaches, crosswalks, phases, poles, P3, crossing, width });
 	for (const p of poles) if (p.kind === 'pedestal' && heads.some((h) => h.pole === poles.indexOf(p) && h.mount === 'post')) p.kind = 'post';
 
 	// -------------------------------------------------------- the cabinet
@@ -653,10 +660,10 @@ export function designSignal(n, net, ground, R, force = null) {
 	if (!cab) cab = { p: P3(add(n.p, mul(right(legs[0].d), width(legs[0].e, 0, 1) + 4)), 0.1), face: right(legs[0].d).map(round4), corner: 0 };
 	cab.kind = old ? (style === 'post' ? 'nema_m' : R() < 0.5 ? 'nema_m' : 'nema_p') : major ? (R() < 0.8 ? 'nema_p' : 'rack_332') : 'nema_p';
 	const names = [legs[first].e.name, (legs[rest[0]] || legs[second]).e.name];
-	const bad = check({ name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases });
+	const bad = check({ ...ride, legs, name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases });
 	// Where a box of wire cannot hold the heads properly, arms can.
 	if (style === 'span' && bad.some((b) => b.level === 'must')) return designSignal(n, net, ground, () => 0.5, 'galvanized');
-	return { id: n.sig, node: n.id, mutcd: bad, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, coordinated: major && district !== 'rural' };
+	return { id: n.sig, node: n.id, mutcd: bad, ...ride, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, coordinated: major && district !== 'rural' };
 }
 
 const round = (v) => Math.round(v * 100) / 100;
