@@ -86,6 +86,18 @@ func _make(st: Array) -> Node3D:
 		"omni": return OmniLight3D.new()
 		"spot": return SpotLight3D.new()
 		"own": return _own(st)
+		"hose":
+			var m := MeshInstance3D.new()
+			m.mesh = ImmediateMesh.new()
+			m.material_override = HoseLine.paint(st[2])
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			return m
+		"fx":
+			var by := Node3D.new()
+			var p := TrashFx.stream(by, Vector3.ZERO, str(st[1][0]), st[1][1])
+			by.remove_child(p)
+			by.free()
+			return p
 	return Node3D.new()
 
 
@@ -155,6 +167,11 @@ func _dress(n: Node3D, st: Array) -> bool:
 			for k: String in Show.LIGHT:
 				if st[1].has(k):
 					n.set(k, st[1][k])
+		"hose":
+			HoseLine.draw((n as MeshInstance3D).mesh as ImmediateMesh, st[1])
+		"fx":
+			(n as GPUParticles3D).amount_ratio = clampf(st[3], 0.0, 1.0)
+			(n as GPUParticles3D).emitting = st[2]
 		"own":
 			for k: String in st[2]:
 				if k in Show.OWN[st[1]][1] or k in Show.OWN[st[1]][2]:

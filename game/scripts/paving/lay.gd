@@ -200,13 +200,14 @@ func fill(l: PackedFloat32Array, v: float) -> void:
 func _process(delta: float) -> void:
 	cured = minf(1.0, cured + delta / 14.0) if share(tack, 0.5) > 0.5 else 0.0
 	_mat.set_shader_parameter("cured", smoothstep(0.2, 1.0, cured))
-	_wait -= delta
-	if _wait > 0.0:
+	_wait += delta
+	if _wait < 0.12:
 		return
-	_wait = 0.12
+	var gone := _wait                # a little more than that, and the more the slower the frames come
+	_wait = 0.0
 	for c in heat.size():
 		if laid[c] > 0.5:
-			heat[c] = air + (heat[c] - air) * exp(-COOL * 0.12)
+			heat[c] = air + (heat[c] - air) * exp(-COOL * gone)
 	if _dirty:
 		_paint()
 

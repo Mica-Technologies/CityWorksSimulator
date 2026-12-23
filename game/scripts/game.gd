@@ -480,11 +480,11 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	cover.say(name_, 0.4)
 	player.frozen = true
 	if player.truck:
-		# Stopped first: nobody gets out of a truck that rolls.
-		truck.speed = 0.0
+		truck.speed = 0.0            # nobody gets out of a moving one
 		truck.get_out()
 	if truck.raised:
 		truck.lower()
+	_step_down()
 	truck.set_cones(false)
 	if driven:
 		var miles := player.global_position.distance_to(to) / 1609.0
@@ -521,12 +521,19 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	_moving = false
 
 
+## Off a machine or down from a tower: whatever the player is on holds them where it is.
+func _step_down() -> void:
+	if player.perch.has("lower"):
+		player.perch.lower.call()
+
+
 func unstick() -> void:
 	if player.bike:
 		player.bike.get_off(true)
 	if truck.raised:
 		truck.lower()
 		return
+	_step_down()
 	var p := truck.global_transform * Vector3(2.2, 0, -1.0)
 	p.y = main.world.ground(p, truck.global_position.y, truck.global_position.y + 3.0) + 0.1
 	player.global_position = p
