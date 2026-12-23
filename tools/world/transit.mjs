@@ -8,6 +8,7 @@ import { add, mul, dist, right } from './util.mjs';
 
 /** Metres: the kerb kept free for a 40 ft bus on the far side of a junction, and where the parts of it go. */
 export const ZONE = 27, FRONT = 2.5;
+const SWING = 16;                                  // more of it after a left turn, which comes out in the inner lane
 const APART = 290, FAR = 640, KEEP = 12;          // from stop to stop, the most there should be, and from a stop line
 const COST = { main: 1, major: 1, minor: 1.05, collector: 1.15, core: 1.9, side: 2.6, industrial: 2.4, local: 9 };
 const SHORT = { Street: 'St', Avenue: 'Ave', Road: 'Rd', Drive: 'Dr', Lane: 'Ln', Court: 'Ct', Place: 'Pl', Boulevard: 'Blvd' };
@@ -58,11 +59,11 @@ export function plan(ctx) {
 
 	// ---------------------------------------------------------------- where a bus can stop
 	/** The free kerb on the far side of the junction a bus has just crossed: [from, to] along the edge, or null. */
-	const kerb = (e, dir, middle) => {
+	const kerb = (e, dir, middle, more) => {
 		if (e.rural || e.cls === 'ramp' || !(e.sec.walk > 0) || e.oneway || (e.oneWalk && dir === 1)) return null;
 		if (e.bike && (e.bike.kind === 'protected' || (e.bike.kind === 'path' && e.bike.side === (dir === 0 ? 1 : -1)))) return null;
 		const side = dir === 0 ? 1 : -1, F = e.ends[dir === 0 ? 0 : 1], Z = e.ends[dir === 0 ? 1 : 0], S = (d) => (dir === 0 ? d : e.len - d);
-		const first = (F.xw ? F.xw[1] : F.cut || 0) + 5, last = e.len - Math.max(Z.stop || 0, Z.xw ? Z.xw[1] : 0, Z.cut || 0) - KEEP;
+		const first = (F.xw ? F.xw[1] : F.cut || 0) + 5 + more, last = e.len - Math.max(Z.stop || 0, Z.xw ? Z.xw[1] : 0, Z.cut || 0) - KEEP;
 		const full = (d) => e.sec.strip !== 'park' || strip(e, S(d)) > e.sec.os - 0.15;
 		for (let d = first; d + ZONE <= last && (middle || d < first + 40); d += 1) {
 			if (!full(d) || !full(d + ZONE)) continue;
@@ -83,9 +84,9 @@ export function plan(ctx) {
 		}
 		return 'the Turnpike';
 	};
-	const stop = (k, middle = false) => {
+	const stop = (k, middle = false, left = false) => {
 		if (at.has(k)) return at.get(k);
-		const e = net.edges[k >> 1], dir = k & 1, z = kerb(e, dir, middle);
+		const e = net.edges[k >> 1], dir = k & 1, z = kerb(e, dir, middle, left && e.sec.n > 1 ? SWING : 0);
 		if (!z) return null;
 		const side = dir === 0 ? 1 : -1, g = side, s = g > 0 ? z[1] - FRONT : z[0] + FRONT;
 		const p = add(e.path.at(s), mul(right(e.path.dir(s)), side * width(e, s, side)));
@@ -111,8 +112,9 @@ export function plan(ctx) {
 			let run = APART, total = 0;
 			for (const [j, k] of half.entries()) {
 				const e = net.edges[k >> 1], have = at.get(k), lastBit = j === half.length - 1;
+				const was = j ? half[j - 1] : i ? halves[0][split - 1] : -1, left = was >= 0 && after.get(was).get(k) === 'L';
 				let q = null;
-				if (run + 15 >= APART || (have && run > 180) || (lastBit && run > 200)) q = stop(k, run > FAR - 200 || j === 0 || lastBit);
+				if (run + 15 >= APART || (have && run > 180) || (lastBit && run > 200)) q = stop(k, run > FAR - 200 || j === 0 || lastBit, left);
 				if (q) {
 					const d = q.dir === 0 ? q.s : e.len - q.s;
 					if (list.length && total + d - list[list.length - 1].d < 180) q = null;

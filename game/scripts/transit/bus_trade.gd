@@ -243,6 +243,8 @@ func _close_street(j: Dictionary, q: Dictionary) -> bool:
 		order = order.slice(order.size() / 2) + order.slice(0, order.size() / 2)
 	for i: int in order:
 		var k := TransitNet.key(legs[i])
+		var shut := net.narrow.duplicate()
+		shut[k] = true
 		if net.edge_length(legs[i][0]) < 60.0:
 			continue
 		var hit := []
@@ -254,7 +256,7 @@ func _close_street(j: Dictionary, q: Dictionary) -> bool:
 			continue
 		# Back on to the route as soon as it can be.
 		for m in range(i + 1, mini(i + 4, legs.size())):
-			var round_ := net.way(legs[i - 1], legs[m], {k: true})
+			var round_ := net.way(legs[i - 1], legs[m], shut)
 			var far := 0.0
 			for g: Array in round_:
 				far += net.edge_length(g[0])
