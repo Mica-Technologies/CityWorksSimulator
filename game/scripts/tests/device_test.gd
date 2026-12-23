@@ -134,3 +134,60 @@ func air() -> void:
 	t.ok(heard.any(func(h: Array) -> bool: return h[0] == "City works" and h[1].begins_with("Line")), "a line crew goes to the feeder")
 	Engine.time_scale = 1.0
 	GameState.automated = true
+
+
+## A stretch at the dispatcher's console: calls answered, asked about and sent, to the end.
+func console() -> void:
+	var c := game.crew as DispatchTrade
+	await t.frames(60)
+	t.ok(c != null and c.units.size() >= 14, "units: %d" % c.units.size())
+	await t.pic("disp_room")
+	if not game.devices.on():
+		game.windows._tab = "Console"
+		game.windows.show_("tablet")
+	else:
+		t.ok(game.player.target != null and game.player.target.info.has("computer"), "stands before the console: %s" % [game.player.target])
+		game.player.use()
+		await t.frames(60)
+	c._next = 1e9
+	for kind: String in DispatchTrade.KINDS:
+		var call_ := c.ring_in(kind)
+		await t.frames(8)
+		c.answer(call_)
+		await t.frames(20)
+		if kind == "crash_pole":
+			await t.pic("disp_call")
+		if kind == "none":
+			c.hang_up(call_)
+			continue
+		c.ask(call_, "hurt")
+		var who := []
+		for k: String in call_.need:
+			var l := c.units.filter(func(u: DispatchTrade.Unit) -> bool: return u.kind == k and u.state in ["free", "back"])
+			who.append_array(l.slice(0, int(call_.need[k])))
+		c.send(call_, kind, who)
+		t.ok(call_.more == "" or who.size() < 4, "%s has what it needs: %s" % [kind, call_.more])
+		await t.frames(10)
+		if kind == "wires":
+			await t.pic("disp_sent")
+		Engine.time_scale = 60.0
+		var end := Time.get_ticks_msec() + 14000
+		while call_ in c.calls and Time.get_ticks_msec() < end:
+			await t.get_tree().process_frame
+		Engine.time_scale = 1.0
+		t.ok(call_ not in c.calls, "%s ends: %s" % [kind, call_.units.map(func(u: DispatchTrade.Unit) -> String: return u.name + " " + u.state)])
+		if call_ not in c.calls:
+			t.ok(int(call_.get("stars", 0)) >= 4, "%s is marked %s: %s" % [kind, call_.get("stars"), call_.notes])
+	print("on the air: ", game.air.log.slice(0, 12).map(func(x: Dictionary) -> String: return "%s: %s" % [x.who, x.text]))
+	# A second caller about the same crash.
+	var a := c.ring_in("crash_rear")
+	c.answer(a)
+	var b := c._new("crash_rear", a.at, a.place, false)
+	b.twin = a
+	c.answer(b)
+	c.join(b, a)
+	t.ok(b.stars == 5 and is_same(c.chosen, a), "a second call is joined to the first")
+	c.hang_up(a)
+	t.ok(a.stars == 1, "and sending nobody to a crash is marked down")
+	await t.frames(20)
+	await t.pic("disp_end")

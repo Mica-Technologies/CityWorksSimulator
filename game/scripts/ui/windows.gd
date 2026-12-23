@@ -292,7 +292,7 @@ func _words(text: String, size := 17, color := UI.TEXT) -> Label:
 
 # ---------------------------------------------------------------- the tablet
 
-const TAB_ICONS := {"Jobs": "report", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound"}
+const TAB_ICONS := {"Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound"}
 
 
 func _tablet() -> void:
@@ -312,7 +312,7 @@ func _tablet() -> void:
 	if game.crew:
 		list = game.crew.tabs()
 	if _tab not in list:
-		_tab = "Jobs"
+		_tab = list[0]
 	v.add_child(_tabs(list, _tab, func(t: String) -> void:
 		_tab = t
 		show_("tablet"), TAB_ICONS))

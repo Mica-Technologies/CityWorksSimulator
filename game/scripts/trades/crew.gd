@@ -185,6 +185,11 @@ func _bring_back(_d: Dictionary) -> void:
 	pass
 
 
+## They are at the shop: the first thing of the day.
+func arrive() -> void:
+	pass
+
+
 # ---------------------------------------------------------------- common to all
 
 func file() -> String:

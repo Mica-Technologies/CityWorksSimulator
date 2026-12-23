@@ -41,6 +41,8 @@ func _ready() -> void:
 		if log.size() > 40:
 			log.pop_back())
 	game.watch.sent.connect(func(p: Premises.Place) -> void:
+		if manned:
+			return
 		var hot := p.fire.needs_help()
 		_alarm[p.id] = desk.fire_alarm(p.d.address, p.d.name, "caller" if hot else _why(p), hot))
 	game.watch.arrived.connect(func(p: Premises.Place, burning: bool) -> void:

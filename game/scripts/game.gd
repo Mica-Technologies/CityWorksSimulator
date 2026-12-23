@@ -20,6 +20,7 @@ var fire := FireRuns.new()
 var watch := AlarmWatch.new()
 var air := Air.new()
 var alarm := FireTrade.new()
+var dispatch := DispatchTrade.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
 var trade := "signal"               # the work of this game: "signal", or the id of a crew
@@ -94,7 +95,7 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	for c: Crew in [alarm]:
+	for c: Crew in [alarm, dispatch]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -194,11 +195,12 @@ func _begin_crew(c: Crew, how: String) -> void:
 	player.life = c
 	c.begin(how)
 	await go_to_base()
+	c.arrive()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	windows._tab = "Jobs"
 	windows.close()
-	if not GameState.automated:
+	if not GameState.automated and c.tabs()[0] == "Jobs":
 		windows.show_("tablet")
 
 

@@ -116,6 +116,7 @@ for (const x of [23.3, 24.9]) up('toilet_stall', x, 12.17, x + 1.45, 13.8, 1.8, 
 up('vanity', 27, 12.17, 28.8, 12.7, 1.95, 's');
 for (const x of [29.8, 31.4, 33.0]) up('treadmill', x, 12.6, x + 0.9, 14.6, 1.4, 's');
 up('kitchenette', 23.2, 25.1, 25.6, 25.83, 0.95, 'n'); up('fridge', 25.8, 25.0, 26.7, 25.83, 1.9, 'n'); up('meeting_table', 25, 21.8, 27, 22.8, 0.76, 'n', { surface: 'wood' });
+up('desk', 35.1, 28.6, 36.9, 29.5, 0.76, 'n', { surface: 'metal' });
 up('server_rack', 27.4, 26.4, 28.4, 27.1, 2.1, 'e'); up('server_rack', 27.4, 27.2, 28.4, 27.9, 2.1, 'e');
 for (const [x, z] of [[23.9, 37.6], [28.3, 37.6], [35.4, 37.6], [39.8, 37.6]]) up('desk', x, z, x + 1.8, z + 0.9, 0.76, 'n', { surface: 'wood' });
 for (const x of [23.12, 27.62, 34.12]) up('bookcase', x, 35.4, x + 0.33, 37.0, 1.9, 'e', { wood: 'walnut' });
@@ -137,6 +138,6 @@ b.hot('Locker room towel bin', 32.6, 0.4, 26.6);
 b.hot('Front desk waste bin', 35.2, 0.2, 45.3);
 b.m.drives = [[15, 7], [3.2, 2.7], [35, 0.01]].slice(0, 2);
 b.m.base = { trade: 'radio', desk: [14.3, 0.76, 19.15], face: 'n', building: B, shop: [7, 12, 17, 20], office: [7, 12, 17, 20], parts: [17, 18, 21, 20], yard: [7, 0, 45, 12], lane: [0, 7], bays: [[12, 16]], front: 60, tall: 4.2,
-	rigs: [{ kind: 'engine', at: [9.67, 37] }, { kind: 'ladder', at: [15, 36.4] }, { kind: 'engine', at: [20.33, 37] }], dispatch: [29, 20, 43, 32], tower: [41, 2.8] };
+	rigs: [{ kind: 'engine', at: [9.67, 37] }, { kind: 'ladder', at: [15, 36.4] }, { kind: 'engine', at: [20.33, 37] }], dispatch: [29, 20, 43, 32], console: [36, Y + 0.76, 29.05], console_face: 'n', tower: [41, 2.8] };
 b.write(`${OUT}public_safety.json`);
 console.log('public_safety', b.m.devices.length, 'devices');
