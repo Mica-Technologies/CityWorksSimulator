@@ -193,6 +193,8 @@ func leave(why := "") -> void:
 	_let_go()
 	led = 0
 	followers = []
+	if is_instance_valid(game):
+		game.main.foci.keep([])
 	Saves.away = null
 	works.left(was_in)
 	changed.emit()

@@ -410,5 +410,16 @@ func _others() -> void:
 	_once("two half over each other")
 	foci.keep([])
 	_run(2.0)
+	# Now somebody else runs the streets: what they tell of is shown, and forgotten when they stop.
+	var told := traffic.riders.say(at[0], 300.0)
+	check(not told.is_empty() and Wire.sane("riders", told), "%d riders can be told of" % told.size())
+	traffic.led = true
+	traffic.riders.hear(told)
+	traffic._process(0.05)
+	check(traffic.riders.list.size() == told.size() and traffic.riders.list[0].pos.distance_to(told[0][3]) < 0.01, "and are shown to another")
+	traffic.led = false
+	traffic.settle_in()
+	_run(1.0)
+	check(traffic.riders.list.all(func(r: Cyclists.Rider) -> bool: return r.track != null), "and are gone when these streets are run here again")
 	check(traffic.cars.all(func(c: Traffic.Car) -> bool: return Vector2(c.pos.x - at[0].x, c.pos.z - at[0].z).length() < Traffic.DROP + 40.0), "those of players who left are gone")
 	print("  signals and traffic, ms a frame at 30 a second: alone %.2f, with one other %.2f, with three %.2f, all together %.2f" % cost)

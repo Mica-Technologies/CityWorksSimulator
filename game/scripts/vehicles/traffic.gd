@@ -555,7 +555,9 @@ func empty_lanes() -> void:
 
 ## The cars are ours to drive again: those in a lane drive on, those half way across a junction are let go.
 func settle_in() -> void:
+	# Theirs follow no way of ours.
 	riders.hear([])
+	riders.clear()
 	_acc = 0.0
 	_planned = false
 	_on_node.clear()

@@ -394,7 +394,8 @@ func _far() -> void:
 	var before := _sent_cars().keys()
 	traffic.populate()
 	await get_tree().create_timer(0.4).timeout
-	ok(before.any(func(c: int) -> bool: return _sent_cars().has(c)), "filling the host's streets leaves theirs alone")
+	# They come in parts, and only the last one is kept here.
+	ok(await until(func() -> bool: return before.any(func(c: int) -> bool: return _sent_cars().has(c)), 2.0), "filling the host's streets leaves theirs alone")
 	# Those who stop cars themselves run their own.
 	guest.say("trade", "police")
 	ok(await until(func() -> bool: return Party.followers.is_empty() and main.foci.list.is_empty()), "a police officer far away runs their own streets")
