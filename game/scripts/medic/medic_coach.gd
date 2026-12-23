@@ -80,8 +80,8 @@ func _rig() -> void:
 func _reach(i: Dictionary) -> void:
 	var c: Dictionary = t.patient.c
 	if not i.has("t_there"):
-		_add("lights_on", t.ambulance.mode > 0 or int(c.pri) > 1 or crew.far(_job) < 45.0, ["press", "{siren}, in the cab or next to it"], "Turn on the lights and siren.", "Minutes count on this one. Signals with a detector give you the green.", "", game.truck)
-		_drive()
+		_add("lights_on", t.ambulance.mode > 0 or int(c.pri) > 1 or crew.far(_job) < t.close_by(_job), ["press", "{siren}, in the cab or next to it"], "Turn on the lights and siren.", "Minutes count on this one. Signals with a detector give you the green.", "", game.truck)
+		_drive(t.close_by(_job))
 	_add("gloves", i.get("gloves", false), ["use"], "Put gloves on.", "Always, before you touch anybody. They are in the box on the ambulance's side.", "", _near(["gloves", "gloves_l"]))
 	for g: String in c.gear:
 		_add("take_" + g, i.gear.has(g), ["use"], "Take the %s." % MedicKit.GEAR[g], "", "", _near([g, g + "_l"]))

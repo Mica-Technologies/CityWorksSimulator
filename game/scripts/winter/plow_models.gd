@@ -116,6 +116,10 @@ static func bed() -> ArrayMesh:
 	# Tanks of brine on both sides, under the hopper.
 	for e: float in [-1.0, 1.0]:
 		s.rod(Vector3(e * 0.86, 1.36, 0.05), Vector3(e * 0.86, 1.36, 1.75), 0.20, "decal", 18)
+	# The fuel tank it is filled at. The wing, folded back, hangs before the one on the right.
+	s.rod(Vector3(-0.86, 0.74, -1.12), Vector3(-0.86, 0.74, 0.03), 0.29, "worn", 28)
+	for z: float in [-0.95, -0.14]:
+		s.turned(Vector3(-0.86, 0.74, z), Vector3.BACK, [Vector2(0.293, -0.03), Vector2(0.297, -0.03), Vector2(0.297, 0.03), Vector2(0.293, 0.03)], "frame", 28)
 	# The bar with the brine nozzles, bumper and plates.
 	s.rod(Vector3(-1.10, 0.52, 2.62), Vector3(1.10, 0.52, 2.62), 0.028, "steel", 8)
 	s.span(Vector3(-1.16, 0.62, 3.04), Vector3(1.16, 0.86, 3.10), "black", 0.015)

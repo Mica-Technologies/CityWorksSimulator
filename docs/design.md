@@ -146,8 +146,37 @@ fuel, prices and help. `fueling.gd` looks at the truck twice a second and works 
 It works out the kind of tank from the truck's class; a new kind of truck names its line of `Fuel.TANKS` in
 `Truck.burns`. `Truck.dry` takes the gas pedal away and nothing else, so the truck still rolls, steers and brakes.
 Machinery never takes the last 4%, so nobody is left up in a bucket. `fuel_station.gd` draws the forecourt, and the
-pump in each yard, as one mesh. Levels are kept per trade in `fuel_<trade>_career.json`, with the host's in a shared
-company. Practice and test runs have none of it unless a test sets `Fueling.forced`.
+pump in each yard, as one mesh, with the nozzles apart so that they can be taken. Levels are kept per trade in
+`fuel_<trade>_career.json`, with the host's in a shared company. Practice and test runs have none of it unless a test
+sets `Fueling.forced`.
+
+The figures are what such vehicles commonly take, for a city that is a few miles across. Relaxed counts each mile and
+hour three times, Realistic six times: a full bucket truck goes 107 miles or 53. An electric one is in kilowatt hours.
+
+| Vehicle | Takes | Tank, gal | Miles a gallon | Gal an hour, idling | With its machinery | Filler |
+|---|---|---|---|---|---|---|
+| Van | gas | 26 | 13 | 0.5 | 0.5 | right |
+| Electric van | electric | 105 | 1.9 | 1.5 | 1.5 | right |
+| Cruiser | gas | 19 | 15 | 0.5 | 0.5 | left |
+| Ambulance | diesel | 40 | 9 | 0.8 | 0.8 | left |
+| Bucket truck | diesel | 40 | 8 | 0.8 | 1.8 | left |
+| Tow truck | diesel | 50 | 8 | 0.8 | 1.6 | right |
+| Patch truck | diesel | 50 | 7 | 0.9 | 1.4 | right |
+| Traffic control truck | diesel | 50 | 8 | 0.9 | 1.2 | right |
+| Plow | diesel | 70 | 5 | 1 | 1.6 | left |
+| Garbage truck | diesel | 70 | 3.8 | 1 | 2.6 | right |
+| Fire engine | diesel | 65 | 4.5 | 1.2 | 7 | left |
+| Bus | diesel | 120 | 4.5 | 1.1 | 1.1 | right |
+
+A gallon of gasoline is about $3.29 and of diesel $3.89, up to 18 cents either way by station, and a kilowatt hour is
+$0.44. Relaxed pays 60% of that. Fuel brought out costs $95 more than what is in it, a tank drained before the engine was
+started $160, and after $320. The metro operator and the dispatcher don't drive for a living: their van needs none.
+
+**Cars at the pumps.** `fuel_guests.gd` stands in each station that is built, so only near a player, and looks round four
+times a second. Up to three of the traffic's own cars turn in there. Each stays one of the traffic's cars, on a way across
+the lot made like a way across a junction, so braking, drawing and what other players see need nothing new. The hooks in
+`traffic.gd` are the way's `hold` (where along it to wait), `enter` (where in the lane it comes back) and `off` (parked, so
+its lights are out). While one is turning in or out, `game.gd` gives the street its outline as something in the way.
 
 **The work bicycle.** `work_bike.gd` is power on the pedals against drag, rolling and the slope; the bars turn only as
 far as a rider would lean. It feels for the ground under each wheel and just ahead, so a curb is ridden up and stairs

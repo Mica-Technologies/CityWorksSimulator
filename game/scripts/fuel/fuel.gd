@@ -15,7 +15,7 @@ const START := 0.62                 # on the first morning
 const FOUL := 0.02                  # this much of the wrong fuel and the engine will not run for long
 const FAR := 0.25                   # miles it still goes on the wrong fuel
 const CANS := 0.35                  # what a delivery brings, as a share of the tank
-const CALL := {"empty": 95.0, "drain": 240.0, "early": 120.0}      # and what each kind of help costs
+const CALL := {"empty": 95.0, "drain": 320.0, "early": 160.0}      # and what each kind of help costs
 const MINUTES := {"empty": 35.0, "drain": 60.0, "early": 30.0}
 const NAMES := {"gas": "gasoline", "diesel": "diesel", "electric": "electricity"}
 const PRICES := {"gas": 3.29, "diesel": 3.89, "electric": 0.44}
@@ -26,16 +26,16 @@ const TANKS := {
 	"van": ["van", "gas", 26.0, 13.0, 0.5, 0.5, 1],
 	"electric": ["electric van", "electric", 105.0, 1.9, 1.5, 1.5, 1],
 	"pickup": ["pickup", "gas", 28.0, 15.0, 0.5, 0.5, -1],
-	"cruiser": ["cruiser", "gas", 19.0, 16.0, 0.5, 0.5, -1],
+	"cruiser": ["cruiser", "gas", 19.0, 15.0, 0.5, 0.5, -1],
 	"ambulance": ["ambulance", "diesel", 40.0, 9.0, 0.8, 0.8, -1],
 	"bucket": ["bucket truck", "diesel", 40.0, 8.0, 0.8, 1.8, -1],
-	"tow": ["tow truck", "diesel", 50.0, 8.0, 0.8, 1.6, -1],
+	"tow": ["tow truck", "diesel", 50.0, 8.0, 0.8, 1.6, 1],
 	"road": ["patch truck", "diesel", 50.0, 7.0, 0.9, 1.4, 1],
 	"zone": ["traffic control truck", "diesel", 50.0, 8.0, 0.9, 1.2, 1],
-	"plow": ["plow", "diesel", 70.0, 5.0, 1.0, 1.6, 1],
+	"plow": ["plow", "diesel", 70.0, 5.0, 1.0, 1.6, -1],
 	"trash": ["garbage truck", "diesel", 70.0, 3.8, 1.0, 2.6, 1],
-	"engine": ["fire engine", "diesel", 65.0, 4.5, 1.2, 4.5, -1],
-	"bus": ["bus", "diesel", 120.0, 5.0, 1.0, 1.0, 1],
+	"engine": ["fire engine", "diesel", 65.0, 4.5, 1.2, 7.0, -1],
+	"bus": ["bus", "diesel", 120.0, 4.5, 1.1, 1.1, 1],
 }
 
 var setting := RELAXED

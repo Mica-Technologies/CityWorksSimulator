@@ -216,6 +216,9 @@ func go(n: int) -> void:
 	turn = Vector2.ZERO
 	cam.fov = list[spot][3]
 	cam.near = list[spot][4] if list[spot].size() > 4 else 0.04
+	# From behind the truck the street is in the picture. The others look into a steel box: what little shows past it
+	# is close by, and the city behind it would be drawn for nothing.
+	cam.far = 1200.0 if list[spot][0] in ["Beside the tailgate", "Straight behind"] else 90.0
 	_place.text = list[spot][0]
 	_aim()
 
