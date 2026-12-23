@@ -46,6 +46,8 @@ class Body:
 	var deep := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 	var size := 1.0                  # it is shown this large
 	var press := 0.0
+	var lo := Vector2(INF, INF)      # how far to each side of its middle something holds it up
+	var hi := Vector2(-INF, -INF)
 	var touched := false             # it has landed on something
 
 	func reach(n: Vector3) -> float:
@@ -132,6 +134,8 @@ func step(dt: float) -> void:
 		q.deep.fill(0.0)
 		q.press = 0.0
 		q.lean = Vector3.ZERO
+		q.lo = Vector2(INF, INF)
+		q.hi = Vector2(-INF, -INF)
 		if not q.held:
 			q.v.y -= G * dt
 			q.p += q.v * dt
@@ -252,9 +256,11 @@ func _meet(a: Body, c: Body, d: Vector3) -> void:
 	if n.y > 0.35:
 		c.press += (a.m + a.load_) * n.y
 		a.lean += n
+		_prop(a, c)
 	elif n.y < -0.35:
 		a.press -= (c.m + c.load_) * n.y
 		c.lean -= n
+		_prop(c, a)
 	var out := over - give
 	if out <= 0.0:
 		return
@@ -278,6 +284,14 @@ func _meet(a: Body, c: Body, d: Vector3) -> void:
 		a.p += n * out * wa
 	if not c.asleep:
 		c.p -= n * out * (1.0 - wa)
+
+
+## `under` holds `q` up: remembers on which side of its middle.
+static func _prop(q: Body, under: Body) -> void:
+	var x := under.reach(Vector3.RIGHT)
+	var z := under.reach(Vector3.BACK)
+	q.lo = q.lo.min(Vector2(under.p.x - x - q.p.x, under.p.z - z - q.p.z))
+	q.hi = q.hi.max(Vector2(under.p.x + x - q.p.x, under.p.z + z - q.p.z))
 
 
 ## One of the four deepest faces of a thing, kept in its own space.
@@ -317,6 +331,8 @@ func _walls(q: Body) -> void:
 		q.p.y = q.p.y + minf(stand + ey - q.p.y, 0.12) * 0.8
 		var slope := (y1 - y0) / (2.0 * e)
 		q.lean += Vector3(0, 1, -slope).normalized() * 2.0
+		q.lo = Vector2(-1, -1)
+		q.hi = Vector2(1, 1)
 		if not q.held:
 			q.p.z -= slope * 0.0022
 
@@ -325,6 +341,13 @@ func _walls(q: Body) -> void:
 func _turn(q: Body, dt: float) -> void:
 	q.turned = false
 	if q.lean == Vector3.ZERO or q.held:
+		return
+	# With nothing under its middle it tips over that way.
+	var over := Vector3(1.0 if q.hi.x < -0.02 else (-1.0 if q.lo.x > 0.02 else 0.0), 0, 1.0 if q.hi.y < -0.02 else (-1.0 if q.lo.y > 0.02 else 0.0))
+	if over != Vector3.ZERO and not q.soft:
+		q.turned = true
+		q.b = (Basis(Vector3.UP.cross(over).normalized(), dt * 1.8) * q.b).orthonormalized()
+		q.v += over * dt * 2.5
 		return
 	var up := q.lean.normalized()
 	var axis := 0
