@@ -19,9 +19,12 @@ const FIELDS := ["money", "done_count", "stars_sum"]
 
 var on := false
 var host := false
-var game: Game
+var game: Game:
+	set(v):
+		game = v
+		_dirty.clear()           # a new city, as it was built
 var name_ := ""
-var who := {}                        # id -> {name, trade}, everyone, me as well
+var who := {}                        # id -> {name, trade, since}, everyone, me as well
 var mates := {}                      # id -> Mate
 var doing := {}                      # id -> [what they are on, where]
 var list := {}                       # address -> {name, people, version, map, heard}
@@ -39,7 +42,8 @@ var _sent := {}
 var _was_led := 0
 var _cars_at := -10.0
 var _t := {}
-var _applying := false
+var _order := 0                      # counts who took up a trade before whom: the host does the counting
+var _applying := -1                  # the frame in which something of theirs is being put in
 var _utility := {}
 var _late := {}                      # place id -> state that came before the place was built
 var _cars := {}                      # uid -> Traffic.Car, those shown for somebody else
@@ -75,7 +79,7 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(func() -> void: leave("Nobody answered at that address."))
 	multiplayer.server_disconnected.connect(func() -> void: leave("The host closed the company."))
 	GameState.remake.connect(func(s: SignalSite) -> void:
-		if not _applying:
+		if _applying != Engine.get_process_frames():
 			touch(s))
 
 
@@ -98,6 +102,9 @@ static func home_only(address: String) -> bool:
 	var a := address.trim_prefix("::ffff:").trim_prefix("::FFFF:")
 	if a in ["127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "localhost"]:
 		return true
+	# A name could lead anywhere, however it begins.
+	if not a.get_slice("%", 0).is_valid_ip_address():
+		return false
 	if a.begins_with("fe80") or a.begins_with("FE80") or a.begins_with("fd") or a.begins_with("FD"):
 		return true
 	var p := a.split(".")
@@ -129,7 +136,10 @@ func open(port := PORT) -> bool:
 	on = true
 	host = true
 	joined = true
-	who = {1: {"name": name_, "trade": game.trade if game and game.started else ""}}
+	who = {1: {"name": name_, "trade": ""}}
+	_order = 0
+	if game and game.started:
+		_takes_up(1, game.trade)
 	_door = PacketPeerUDP.new()
 	if _door.bind(ASK) != OK:
 		_door = null
@@ -171,6 +181,12 @@ func leave(why := "") -> void:
 			m.queue_free()
 	mates.clear()
 	talk.open(false)
+	talk.on = false
+	for d: Dictionary in [_mine, _sent, _utility, _late, _parts, _t]:
+		d.clear()
+	_books = {}
+	_got_round = -1
+	_radio_held.clear()
 	if _door:
 		_door.close()
 		_door = null
@@ -318,6 +334,8 @@ func _take(from: int, kind: String, data: Variant) -> void:
 	# A stranger may say hello and nothing else.
 	if host and not who.has(from) and kind != "hello":
 		return
+	if not Wire.sane(kind, data):
+		return
 	match kind:
 		"hello": _hello(from, data)
 		"no":
@@ -332,7 +350,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 				changed.emit()
 		"trade":
 			if who.has(from):
-				who[from].trade = str(data)
+				_takes_up(from, data)
 				if host:
 					_tell(0, "who", who)
 				changed.emit()
@@ -354,7 +372,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			if from == led:
 				_see_wrecks(data)
 		"train":
-			if from == led:
+			if from == led and int(data[0]) >= 0 and int(data[0]) < game.main.railway.crossings.size():
 				game.main.railway.send(int(data[0]), data[1], data[2], int(data[3]), int(data[4]))
 		"site": _see_site(data)
 		"place": _see_place(data)
@@ -369,7 +387,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 					game.work.open.erase(j)
 					game.work.changed.emit()
 		"save":
-			if host and str(data[0]).get_extension() == "json" and str(data[0]) == str(data[0]).get_file():
+			if host and JSON.parse_string(str(data[1])) is Dictionary:
 				Saves.write("user://" + str(data[0]), str(data[1]))
 		"task": game.sent_task(_name(from), data)
 		"desk": game.dispatch.link.heard(from, data)
@@ -381,7 +399,8 @@ func _name(id: int) -> String:
 
 
 func _hello(from: int, d: Dictionary) -> void:
-	if not host:
+	# Once is enough: every welcome reads and sends all the careers.
+	if not host or who.has(from):
 		return
 	if d.version != _version():
 		_tell(from, "no", "The host is on version %s and you have %s. You both need the same one." % [_version(), d.version])
@@ -400,7 +419,7 @@ func _hello(from: int, d: Dictionary) -> void:
 	who[from] = {"name": n, "trade": ""}
 	var saves := {}
 	for f in DirAccess.get_files_at("user://"):
-		if f.ends_with("career.json") or f == "studies.json":
+		if Wire.is_save(f):
 			saves[f] = FileAccess.get_file_as_string("user://" + f)
 	var sites := {}
 	for id: Variant in _dirty:
@@ -419,9 +438,10 @@ func _welcome(d: Dictionary) -> void:
 	Saves.sent = func(f: String, text: String) -> void:
 		if _keeper(game.trade) == me():
 			_tell(1, "save", [f, text])
-	var sites: Dictionary = _unpack(d.sites)
-	for id: Variant in sites:
-		_see_site([id, sites[id], null])
+	var sites: Variant = _unpack(d.sites)
+	if sites is Dictionary:
+		for id: Variant in sites:
+			_see_site([id, sites[id], null])
 	_clock(d.clock)
 	works.welcome(d.get("facts"))
 	changed.emit()
@@ -432,7 +452,8 @@ static func _pack(v: Variant) -> PackedByteArray:
 
 
 static func _unpack(b: PackedByteArray) -> Variant:
-	return bytes_to_var(b.decompress_dynamic(1 << 25, FileAccess.COMPRESSION_DEFLATE))
+	var raw := b.decompress_dynamic(1 << 25, FileAccess.COMPRESSION_DEFLATE)
+	return bytes_to_var(raw) if not raw.is_empty() else null
 
 
 # ---------------------------------------------------------------- every frame
@@ -449,7 +470,7 @@ func _process(delta: float) -> void:
 	_radio_feed(delta)
 	if not ready_():
 		return
-	if Input.is_action_just_pressed("talk") or Input.is_action_just_pressed("talk_radio"):
+	if (Input.is_action_just_pressed("talk") or Input.is_action_just_pressed("talk_radio")) and not game.typing():
 		talk.open(GameState.voice > 0 and not GameState.automated)
 		_t.mic = now() + 20.0
 	talk.on = (Input.is_action_pressed("talk") or Input.is_action_pressed("talk_radio")) and not game.typing()
@@ -483,17 +504,8 @@ func _leaders() -> void:
 	var at := {me(): game.where()}
 	for id: int in mates:
 		at[id] = mates[id].place()
-	var ids := at.keys()
-	ids.sort()
-	var of := {}
-	for id: int in ids:
-		of[id] = 0
-		for q: int in ids:
-			if q >= id:
-				break
-			if of[q] == 0 and at[q].distance_to(at[id]) < (FAR if id == me() and led == q else NEAR):
-				of[id] = q
-				break
+	var of := _lines(at)
+	var ids := of.keys()
 	var was := followers
 	followers = ids.filter(func(id: int) -> bool: return of[id] == me())
 	for id: int in followers:
@@ -518,6 +530,25 @@ func _leaders() -> void:
 		peds.clear()
 	peds.set_process(led == 0)
 	game.crashes.set_process(led == 0)
+
+
+## Who runs the streets for each, or 0, from where everybody is. Whoever is led already stays led a little
+## farther than it takes to begin with. Both sides hold to that, or the one who leads stops sending while the
+## other still waits, and the traffic there stands still.
+func _lines(at: Dictionary) -> Dictionary:
+	var ids := at.keys()
+	ids.sort()
+	var of := {}
+	for id: int in ids:
+		of[id] = 0
+		for q: int in ids:
+			if q >= id:
+				break
+			var held := id == me() and led == q or q == me() and id in followers
+			if of[q] == 0 and at[q].distance_to(at[id]) < (FAR if held else NEAR):
+				of[id] = q
+				break
+	return of
 
 
 func _let_go() -> void:
@@ -572,7 +603,7 @@ func _say_doing() -> void:
 func began() -> void:
 	if on:
 		if who.has(me()):
-			who[me()].trade = game.trade
+			_takes_up(me(), game.trade)
 		_tell(0, "trade", game.trade)
 		if host:
 			_tell(0, "who", who)
@@ -626,9 +657,12 @@ func _clock(d: Array) -> void:
 
 ## I have changed something at this signal: for a moment I am right about it, and everybody is told.
 func touch(s: SignalSite) -> void:
-	if on and s and s.id >= 0:
+	if s == null or s.id < 0:
+		return
+	# Kept while alone as well: whoever joins later has to be told.
+	_dirty[s.id] = true
+	if on:
 		_mine[s.id] = now() + 1.6
-		_dirty[s.id] = true
 
 
 func _site(id: Variant) -> SignalSite:
@@ -712,8 +746,10 @@ func _see_site(d: Array) -> void:
 	var s := _site(d[0])
 	if s == null:
 		return
-	var st: Dictionary = _unpack(d[1]) if d[1] is PackedByteArray else d[1]
-	_applying = true
+	var st: Variant = _unpack(d[1]) if d[1] is PackedByteArray else d[1]
+	if not Wire.site_state(st):
+		return
+	_applying = Engine.get_process_frames()
 	s.visited = true
 	_dirty[s.id] = true
 	var other := Share.into_site(s, st)
@@ -721,7 +757,7 @@ func _see_site(d: Array) -> void:
 		GameState.remake.emit(s)
 	if game.signals.cabs.has(s.id):
 		game.signals.cabs[s.id].follow(d[2])
-	_applying = false
+	_applying = -1
 
 
 func _buildings() -> void:
@@ -754,7 +790,9 @@ func _see_place(d: Array) -> void:
 	var p: Premises.Place = game.main.premises.find(d[0])
 	if p == null:
 		return
-	var st: Dictionary = _unpack(d[1])
+	var st: Variant = _unpack(d[1])
+	if not Wire.place_state(st):
+		return
 	if not p.ready:
 		_late[p.id] = st
 		return
@@ -805,8 +843,6 @@ func _put_cars(b: StreamPeerBuffer, l: Array) -> void:
 
 
 func _see_cars(data: PackedByteArray) -> void:
-	if data.size() < 6:
-		return
 	if data.decode_u16(0) != _got_round:
 		_got_round = data.decode_u16(0)
 		_parts.clear()
@@ -830,7 +866,7 @@ func _see_cars(data: PackedByteArray) -> void:
 
 
 func _get_cars(b: StreamPeerBuffer, t: Traffic, kinds: Array, here_: Dictionary) -> void:
-	for i in b.get_u16():
+	for i in mini(b.get_u16(), (b.get_size() - b.get_position()) / Wire.CAR):
 		var id := b.get_u32()
 		var kind: String = kinds[clampi(b.get_u8(), 0, kinds.size() - 1)]
 		var c: Traffic.Car = _cars.get(id)
@@ -852,6 +888,13 @@ func _get_cars(b: StreamPeerBuffer, t: Traffic, kinds: Array, here_: Dictionary)
 		c.s = b.get_half()
 		var f := b.get_u8()
 		c.want = b.get_16()
+		if not (at.is_finite() and dir.is_finite() and is_finite(c.v + c.acc + c.length + c.s)):
+			here_.erase(id)
+			continue
+		if c.lane >= t.net.lanes.size():
+			c.lane = -1
+		if c.want >= t.net.lanes.size():
+			c.want = -1
 		c.trouble = 1.0 if f & 2 else 0.0
 		c.beacon = f & 4 != 0
 		c.link = {} if not f & 1 else {"mv": "L" if f & 8 else ("R" if f & 16 else "T"), "node": -1, "cars": []}
@@ -860,7 +903,7 @@ func _get_cars(b: StreamPeerBuffer, t: Traffic, kinds: Array, here_: Dictionary)
 		c.pos = at
 		c.dir = dir.normalized()
 		t.cars.append(c)
-		if c.link.is_empty():
+		if c.link.is_empty() and c.lane >= 0:
 			t._enter(t.lane(c.lane), c)
 		if c.beacon:
 			t.beacons.append(c)
@@ -961,11 +1004,37 @@ func obstacles() -> Array:
 
 # ---------------------------------------------------------------- one company's books
 
-## Who keeps the calls and the money of a trade: the first in line of those who work in it.
+## Somebody works in a trade from now on. The host numbers them, so that everybody agrees who was first.
+func _takes_up(id: int, trade: String) -> void:
+	if who[id].trade == trade and who[id].has("since"):
+		return
+	who[id].trade = trade
+	who[id].erase("since")
+	if host:
+		_order += 1
+		who[id].since = _order
+
+
+## Who has been in a trade the longest, or 0 when nobody is in it. Not the lowest number: those are drawn at
+## random, and somebody who comes in later must not take the calls and the money over from an older save.
+func first(trade: String) -> int:
+	var best := 0
+	for id: int in who:
+		if who[id].trade == trade and (best == 0 or _before(id, best)):
+			best = id
+	return best
+
+
+func _before(a: int, b: int) -> bool:
+	var x := int(who[a].get("since", 1 << 40))
+	var y := int(who[b].get("since", 1 << 40))
+	return x < y if x != y else a < b
+
+
+## Who keeps the calls and the money of a trade.
 func _keeper(trade: String) -> int:
-	var ids := who.keys().filter(func(id: int) -> bool: return who[id].trade == trade)
-	ids.sort()
-	return ids[0] if not ids.is_empty() else me()
+	var id := first(trade)
+	return id if id != 0 else me()
 
 
 ## Somebody else keeps the call list of my trade.
@@ -1107,6 +1176,9 @@ func _hear(from: int, near: bool, b: PackedByteArray) -> void:
 	if r < 0.15 or r < 0.7 and randf() > r + 0.25:
 		s.fill(0.0)
 	_radio_held.append_array(s)
+	# Two talking at once bring twice what can be played: rather a gap than words that come later and later.
+	if _radio_held.size() > Talk.RATE:
+		_radio_held = _radio_held.slice(_radio_held.size() - Talk.RATE / 4)
 	if not _radio.playing:
 		RadioSound.make_bus()
 		_radio.bus = &"Radio"
