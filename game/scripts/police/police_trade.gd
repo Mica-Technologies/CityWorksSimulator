@@ -28,6 +28,7 @@ const TURNS := 4                     # times each end of the road work gets the 
 const TRAINS := 3
 const SPEEDS := 12
 const TOW := 25.0
+const TOW_WAIT := 180.0              # for the truck that really comes, before the cars go anyway
 const AMBULANCE := 30.0
 const FLARES := 3
 const TOOLS := ["Hands", "Keys", "Radar"]
@@ -421,7 +422,7 @@ func _by_signal(s: SignalSite) -> Array:
 		var a: Dictionary = s.approaches[0]
 		var best := 1e9
 		for q: Dictionary in s.approaches:
-			var d: float = Vector3(q.stop[0], q.stop[1], q.stop[2]).distance_to(event.wrecks[0].global_position)
+			var d: float = Vector3(q.stop[0], q.stop[1], q.stop[2]).distance_to(game.crashes.middle(event))
 			if d < best:
 				best = d
 				a = q
@@ -1154,7 +1155,7 @@ func label(k: int) -> String:
 
 
 func _scene() -> void:
-	if not event.settled or active.info.hauled:
+	if not event.settled or active.info.hauled or event.lifted:
 		return
 	for k in mini(2, event.wrecks.size()):
 		var w: Wreck = event.wrecks[k]
@@ -1279,7 +1280,7 @@ func photo(k: int) -> void:
 
 ## A picture taken with the phone counts for whatever is in it.
 func _photo(from: Variant) -> void:
-	if event.is_empty() or not from is Transform3D:
+	if event.is_empty() or event.lifted or not from is Transform3D:
 		return
 	for k in mini(2, event.wrecks.size()):
 		var to: Vector3 = event.wrecks[k].global_position - from.origin
@@ -1332,9 +1333,8 @@ func request_tow(at: Vector3) -> void:
 	if active.kind == "crash" and (active.info.measured.size() < 2 or active.info.photos.size() < 2):
 		blame(4, "Had the cars towed before the scene was measured and photographed")
 	active.info.tow = 0.0
-	var service: Variant = game.get("tow_service")
-	if service is Object and is_instance_valid(service) and service.has_method("request_tow"):
-		service.request_tow(at)
+	if active.kind == "crash" and not game.main.traffic.led:
+		game.tow_service.request_tow(at)
 	GameState.toast.emit("Harborside Towing: we're on the way.", "info")
 
 
@@ -1351,17 +1351,19 @@ func _timers(delta: float) -> void:
 			if not event.is_empty() and i.hurt >= 0 and event.people.size() > i.hurt and is_instance_valid(event.people[i.hurt]):
 				event.people[i.hurt].visible = false
 	if i.tow >= 0.0 and i.tow < TOW:
-		i.tow += delta
+		# A truck that is on its way is waited for, but not for ever.
+		i.towing = float(i.get("towing", 0.0)) + delta
+		if not event.is_empty() and event.settled and not i.has("why"):
+			if event.wrecks.size() > 1:
+				i.sketch = sketch()
+			if event.lifted:
+				_let_go_of_the_cars()
+		if i.towing > TOW_WAIT or game.main.traffic.led or event.is_empty() or event.wrecks.is_empty() or not game.tow_service.coming(event):
+			i.tow = TOW if not event.is_empty() and event.wrecks.is_empty() else i.tow + delta
 		if i.tow >= TOW:
 			i.hauled = true
-			for k: String in things.keys():
-				if k.begins_with("car") or k.begins_with("who") or k.begins_with("chalk") or k.begins_with("start") or k in ["talk", "driver"]:
-					if is_instance_valid(things[k]):
-						things[k].queue_free()
-					things.erase(k)
+			_let_go_of_the_cars()
 			if not event.is_empty():
-				i.why = event.why
-				i.sketch = sketch()
 				game.crashes.haul(event)
 				event = {}
 			if _broken:
@@ -1371,9 +1373,21 @@ func _timers(delta: float) -> void:
 			GameState.toast.emit("The tow truck has hauled everything away. Pick up your gear and open the road.", "good")
 
 
+## The first car is on its way up: what there was to measure and ask is over.
+func _let_go_of_the_cars() -> void:
+	if not event.is_empty():
+		active.info.why = event.why
+		active.info.sketch = sketch()
+	for k: String in things.keys():
+		if k.begins_with("car") or k.begins_with("who") or k.begins_with("chalk") or k.begins_with("start") or k in ["talk", "driver"]:
+			if is_instance_valid(things[k]):
+				things[k].queue_free()
+			things.erase(k)
+
+
 ## The scene from above, for the diagram: [{at, turn, length, from, name}] in metres from the middle of the junction.
 func sketch() -> Array:
-	if event.is_empty():
+	if event.is_empty() or event.lifted:
 		return active.info.get("sketch", [])
 	var out := []
 	for k in mini(2, event.wrecks.size()):

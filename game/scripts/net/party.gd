@@ -518,7 +518,7 @@ func _leaders() -> void:
 		_cars_at = now()
 		if led:
 			var needed := game.fire.address()
-			game.crashes.clear(false)
+			game.crashes.clear()
 			game.main.railway.clear()
 			game.fire.clear()
 			game.main.dress.turnout.drop()
