@@ -302,8 +302,17 @@ func _process(delta: float) -> void:
 		_hear_timer = 0.25
 		update_hearing()
 		_hold_doors()
-	if crowd == null:
-		return
+	if crowd:
+		_draw_people(delta)
+
+
+## So many people at most come into view in one frame: a school has a hundred and fifty of them.
+const NEW_FIGURES := 4
+## Nearer than this a person moves with every frame; the others a few times a second.
+const CLOSE := 14.0
+
+
+func _draw_people(delta: float) -> void:
 	var show := running and crowd.started
 	var seen := {}
 	if show:
@@ -313,14 +322,30 @@ func _process(delta: float) -> void:
 			seen[p.id] = true
 			var n: Npc = _npcs.get(p.id)
 			if n == null or n.person != p:
+				if made >= NEW_FIGURES:
+					continue
+				made += 1
 				if n:
 					n.queue_free()
 				n = Npc.new().setup(p)
 				builder.root.add_child(n)
 				_npcs[p.id] = n
-			n.sync(delta)
-	for id in _npcs.keys():
-		if not seen.has(id):
+			n.round_ = _round
+			live += 1
+			# Far off, a floor away or behind the eye, nobody sees whether the legs swing smoothly.
+			var to: Vector3 = p.pos - eye
+			var far := to.length_squared()
+			var wait := 0.0
+			if cam and (far > CLOSE * CLOSE or absf(to.y + 1.6) > 2.5):
+				wait = 0.25 if to.dot(ahead) < 0.0 else (0.1 if far > 1600.0 else 0.066)
+			n.late += delta
+			if n.late >= wait:
+				n.sync(n.late)
+				n.late = 0.0
+	if live == _npcs.size():
+		return
+	for id: int in _npcs.keys():
+		if _npcs[id].round_ != _round:
 			_npcs[id].queue_free()
 			_npcs.erase(id)
 
