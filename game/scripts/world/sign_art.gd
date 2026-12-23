@@ -78,3 +78,117 @@ static func speed(root: Node3D, mph: String) -> void:
 	text(root, "SPEED", 0.095, Color(0.03, 0.03, 0.03), Vector3(0, 0.27, 0.005))
 	text(root, "LIMIT", 0.095, Color(0.03, 0.03, 0.03), Vector3(0, 0.14, 0.005))
 	text(root, mph, 0.27, Color(0.03, 0.03, 0.03), Vector3(0, -0.12, 0.005))
+
+
+# ---------------------------------------------------------------- bicycles
+
+const INK := Color(0.03, 0.03, 0.03)
+const WHITE := Color(0.93, 0.93, 0.91)
+static var _cycle: ArrayMesh
+
+
+## A bicycle seen from the side, front wheel to the left: 1 wide, 0.6 high, standing on y = 0.
+static func cycle() -> ArrayMesh:
+	if _cycle:
+		return _cycle
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var quad := func(a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> void:
+		for v: Vector2 in ([a, b, c, a, c, d] if (b - a).cross(c - a) < 0.0 else [a, c, b, a, d, c]):
+			st.set_normal(Vector3(0, 0, 1))
+			st.add_vertex(Vector3(v.x, v.y, 0))
+	var bar := func(a: Vector2, b: Vector2, w: float) -> void:
+		var n := (b - a).orthogonal().normalized() * w / 2.0
+		quad.call(a + n, a - n, b - n, b + n)
+	for x: float in [-0.29, 0.29]:
+		for i in 20:
+			var p := Vector2.from_angle(TAU * i / 20.0)
+			var q := Vector2.from_angle(TAU * (i + 1) / 20.0)
+			var m := Vector2(x, 0.21)
+			quad.call(m + p * 0.21, m + p * 0.165, m + q * 0.165, m + q * 0.21)
+	for l: Array in [[0.29, 0.21, 0.02, 0.21], [0.02, 0.21, 0.13, 0.48], [0.29, 0.21, 0.13, 0.48], [0.13, 0.46, -0.2, 0.46], [0.02, 0.21, -0.19, 0.46], [-0.29, 0.21, -0.17, 0.57], [0.05, 0.54, 0.22, 0.54], [0.13, 0.46, 0.14, 0.55], [-0.15, 0.57, -0.3, 0.57], [-0.3, 0.58, -0.33, 0.5]]:
+		bar.call(Vector2(l[0], l[1]), Vector2(l[2], l[3]), 0.05)
+	_cycle = st.commit()
+	return _cycle
+
+
+static func bicycle(root: Node3D, w: float, color: Color, at: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = cycle()
+	mi.scale = Vector3(w, w, 1)
+	mi.position = at
+	mi.material_override = paint(color)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 140.0
+	root.add_child(mi)
+
+
+static func _bar(root: Node3D, at: Vector3, size: Vector2, color := INK, turn := 0.0) -> void:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(size.x, size.y, 0.001)
+	mi.mesh = b
+	mi.position = at
+	mi.rotation.z = turn
+	mi.material_override = paint(color)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 140.0
+	root.add_child(mi)
+
+
+static func _arrow(root: Node3D, at: Vector3, length: float, turn := 0.0) -> void:
+	var a := Node3D.new()
+	a.position = at
+	a.rotation.z = turn
+	root.add_child(a)
+	_bar(a, Vector3(0, -length * 0.1, 0), Vector2(length * 0.15, length * 0.8))
+	for s: float in [-1.0, 1.0]:
+		_bar(a, Vector3(s * length * 0.15, length * 0.3, 0), Vector2(length * 0.14, length * 0.46), INK, s * 0.72)
+
+
+## The signs a street with bicycles has, by their numbers in the manual.
+static func bike(root: Node3D, kind: String) -> void:
+	var z := 0.005
+	match kind:
+		"R3-17":
+			plate(root, 0.61, 0.46, WHITE, INK)
+			_bar(root, Vector3(0, 0.085, 0.0035), Vector2(0.56, 0.25))
+			bicycle(root, 0.33, WHITE, Vector3(0, -0.015, z))
+			text(root, "BIKE LANE", 0.085, INK, Vector3(0, -0.13, z), 0.54)
+		"R10-22":
+			plate(root, 0.305, 0.457, WHITE, INK)
+			for l: Array in [["TO REQUEST", 0.185], ["GREEN", 0.14], ["WAIT ON", 0.095]]:
+				text(root, l[0], 0.036, INK, Vector3(0, l[1], z), 0.26)
+			bicycle(root, 0.19, INK, Vector3(0, -0.115, z))
+			_bar(root, Vector3(0, 0.043, z), Vector2(0.012, 0.045))
+			_bar(root, Vector3(0, -0.165, z), Vector2(0.012, 0.045))
+		"R10-6a":
+			plate(root, 0.61, 0.76, WHITE, INK)
+			for l: Array in [["STOP", 0.27], ["HERE ON", 0.15], ["RED", 0.03]]:
+				text(root, l[0], 0.095, INK, Vector3(0, l[1], z), 0.52)
+			_arrow(root, Vector3(-0.05, -0.2, z), 0.28, 2.5)
+		"XBIKE":
+			plate(root, 0.61, 0.3, WHITE, INK)
+			text(root, "EXCEPT", 0.085, INK, Vector3(0, 0.065, z), 0.5)
+			text(root, "BICYCLES", 0.085, INK, Vector3(0, -0.065, z), 0.54)
+		"NTOR":
+			plate(root, 0.61, 0.76, WHITE, INK)
+			for l: Array in [["NO", 0.27], ["TURN", 0.14], ["ON", -0.15], ["RED", -0.28]]:
+				text(root, l[0], 0.095, INK, Vector3(0, l[1], z), 0.52)
+			var disc := MeshInstance3D.new()
+			var c := CylinderMesh.new()
+			c.top_radius = 0.075
+			c.bottom_radius = 0.075
+			c.height = 0.001
+			disc.mesh = c
+			disc.rotation.x = PI / 2.0
+			disc.position = Vector3(0, 0.0, z)
+			disc.material_override = paint(Color(0.75, 0.02, 0.02))
+			disc.visibility_range_end = 140.0
+			root.add_child(disc)
+		"R10-40a":
+			plate(root, 0.305, 0.533, WHITE, INK)
+			bicycle(root, 0.23, INK, Vector3(0, 0.1, z))
+			text(root, "SIGNAL", 0.05, INK, Vector3(0, 0.045, z), 0.26)
+			_arrow(root, Vector3(0, -0.075, z), 0.13)
+			text(root, "ONLY", 0.05, INK, Vector3(0, -0.195, z), 0.24)

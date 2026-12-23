@@ -58,7 +58,8 @@ func build() -> void:
 		"visor": "cut" if old or d.style == "post" else "tunnel"}
 	var dots := 1.0 if made < 2 else 0.25
 	for i in site.lamps.size():
-		_bulb[i] = 1.0 if old and not site.leds.has(i) else 0.0
+		var rides: bool = site.lamps[i].head >= 0 and SignalSite.is_bike(d.heads[site.lamps[i].head])
+		_bulb[i] = 1.0 if old and not rides and not site.leds.has(i) else 0.0
 	_mat.set_shader_parameter("bulb", _bulb)
 	for pi in d.poles.size():
 		_pole(pi, dots)
@@ -116,6 +117,11 @@ func _pole(pi: int, dots: float) -> void:
 				Hardware.tube(kit, "wood", [Vector3(0, -0.5, 0), Vector3(0, 10.6, 0)], [0.17, 0.115], 14)
 			else:
 				Hardware.pole(kit, "galv", 9.1, 0.17, 0.11)
+		"bike":
+			# A pipe set in the walk beside the path.
+			r = 0.045
+			Hardware.tube(kit, "galv", [Vector3(0, -0.4, 0), Vector3(0, h, 0), Vector3(0, h + 0.02, 0)], [r, r, 0.02], 12)
+			Hardware.tube(kit, "galv", [Vector3(0, -0.05, 0), Vector3(0, 0.05, 0), Vector3(0, 0.07, 0)], [0.075, 0.075, 0.05], 12)
 		"post", "pedestal":
 			var has_head := false
 			for q: Dictionary in d.heads:
@@ -134,6 +140,10 @@ func _pole(pi: int, dots: float) -> void:
 			continue
 		var fwd := Vector3(q.h[0], 0, q.h[1])
 		var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3.ZERO)
+		if SignalSite.is_bike(q):
+			_bike_head(root, kit, lens, hi, frame, fwd, r)
+			lenses += 1
+			continue
 		if q.mount == "post":
 			# Beside the pole, on the side away from the traffic, held by two short pipes.
 			var side: Vector3 = frame.basis.x * (-1.0 if q.get("extra", false) or q.type == "ball3" else 1.0)
@@ -205,6 +215,24 @@ func _pole(pi: int, dots: float) -> void:
 		body.add_child(cs)
 		body.set_meta("pole", pi)
 		root.add_child(body)
+
+
+## A bicycle face strapped to the front of its pipe, with the sign that says whose it is.
+func _bike_head(root: Node3D, kit: Dictionary, lens: SurfaceTool, hi: int, frame: Transform3D, fwd: Vector3, r: float) -> void:
+	var q: Dictionary = site.d.heads[hi]
+	var big: bool = q.type == "bike20"
+	frame.origin = Vector3(0, q.y, 0) - fwd * (r + (0.135 if big else 0.10))
+	for y: float in ([0.3, -0.3] if big else [0.15, -0.15]):
+		Hardware.box(kit, "galv", Transform3D(frame.basis, Vector3(0, float(q.y) + y, 0) - fwd * 0.02), Vector3(0.05, 0.012, r + 0.015))
+	Hardware.bike_head(kit, lens, frame, q.type, "black" if _look.body == "black" else "yellow", site.head_lamps[hi][0])
+	if big:
+		var s := Node3D.new()
+		SignArt.bike(s, "R10-40a")
+		s.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), Vector3(0, float(q.y), 0) - frame.basis.x * 0.34 - fwd * 0.06)
+		root.add_child(s)
+		Hardware.box(kit, "galv", Transform3D(frame.basis, Vector3(0, float(q.y), 0) - frame.basis.x * 0.2 - fwd * 0.05), Vector3(0.2, 0.012, 0.004))
+	head_at[hi] = root.position + frame.origin
+	_head_use(root, hi, frame, fwd)
 
 
 ## How a pole lies after it has fallen toward `way`, or part of the way down for `f` below 1. It rolls
@@ -503,18 +531,23 @@ func update() -> void:
 
 func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 	var q: Dictionary = site.d.heads[hi]
-	var name_ := "Signal head, %s" % _bound(q)
+	var rides := SignalSite.is_bike(q)
+	var name_ := ("Bicycle signal, %s" if rides else "Signal head, %s") % _bound(q)
 	var tall := 0.62 if q.type != "fya4" else 0.80
 	var u := Usable.make(root, frame * Vector3(0, 0, 0.09), Vector3(0.36 if q.type != "doghouse" else 0.72, tall * 2.0, 0.17), name_)
 	u.basis = frame.basis
 	u.reach = 22.0
 	uses["head:%d" % hi] = u
+	if rides:
+		# Low enough to work on from the walk.
+		u.reach = 4.0
+		(u.get_child(0) as CollisionShape3D).shape.size = Vector3(0.27, 0.84, 0.15) if q.type == "bike20" else Vector3(0.15, 0.46, 0.1)
 	u.hint = func() -> String:
-		if not GameState.player.perch.is_empty():
+		if rides or not GameState.player.perch.is_empty():
 			return ""
 		return "Go up in the bucket" if GameState.truck.can_reach(head_at[hi]) else "Bring the truck closer to go up"
 	u.act = func() -> void:
-		if GameState.player.perch.is_empty():
+		if GameState.player.perch.is_empty() and not rides:
 			if GameState.truck.can_reach(head_at[hi]):
 				GameState.truck.raise(head_at[hi], -fwd, site)
 			else:
@@ -535,9 +568,9 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 	var spots := Hardware.layout(q.type)
 	for s in spots.size():
 		var i: int = site.head_lamps[hi][s]
-		var m := Usable.make(root, frame * Vector3(-spots[s].x, spots[s].y, -0.03), Vector3(0.31, 0.31, 0.09), "")
+		var m := Usable.make(root, frame * Vector3(-spots[s].x, spots[s].y, -0.03), Vector3(0.31, 0.31, 0.09) if not rides else Vector3(0.24, spots[0].y * 0.94, 0.09), "")
 		m.basis = frame.basis
-		m.reach = 2.2
+		m.reach = 2.2 if not rides else 2.8
 		m.fallback = u
 		_module(m, i)
 

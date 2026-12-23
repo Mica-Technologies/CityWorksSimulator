@@ -190,7 +190,7 @@ func _find_seats(map: Dictionary) -> void:
 				var yaw := atan2(centre.x - pos.x, centre.y - pos.z)
 				if not seats.has(ri):
 					seats[ri] = []
-				seats[ri].append({"pos": pos, "yaw": yaw, "taken": false, "bench": p.get("model", "") in ["booth_table", "lunch_table"]})
+				seats[ri].append({"pos": pos, "yaw": yaw, "taken": false, "bench": p.get("model", "") in ["booth_table", "lunch_table"], "own": p.get("opts", {}).get("own", false)})
 
 
 func room_named(names: Array) -> Array:

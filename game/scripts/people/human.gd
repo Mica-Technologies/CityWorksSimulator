@@ -657,6 +657,15 @@ static func _hat(s: Skin_, k: Look, mid: Vector3) -> void:
 			var c := Color(0.80, 0.80, 0.78) if k.age < 0.6 else Color(0.85, 0.52, 0.02)
 			_dome(s, k, mid, 0.040, 0.026, c, 5.0, 1.12)
 			_brim(s, mid, 0.044, 1.9, 0.050, 0.010, c, 5.0)
+		"cycle":
+			# A bicycle helmet: a shell that stands off the head, with a darker rim and dark slots along it.
+			var c := k.cap.srgb_to_linear()
+			_dome(s, k, mid, 0.050, 0.030, c, 5.0, 1.10)
+			_dome(s, k, mid, 0.040, 0.024, Color(0.012, 0.012, 0.014), 6.0, 1.0)
+			for x: float in [-0.045, 0.0, 0.045]:
+				for z: float in [-0.055, 0.035]:
+					var up := sqrt(maxf(0.0, 1.0 - pow(x / 0.112, 2.0) - pow(z / 0.135, 2.0)))
+					_ball(s, mid + Vector3(x, 0.030 + 0.112 * up, z), Vector3(0.010, 0.012, 0.030), Color(0.012, 0.012, 0.014), 6.0, HEAD, 8, 6)
 		"officer":
 			var c := Color.html("141a2b").srgb_to_linear()
 			_dome(s, k, mid, 0.044, 0.010, c, 6.0, 0.98)
@@ -835,6 +844,42 @@ func sit(delta: float, seat := 0.47) -> void:
 		_to(th + 2, 0.0, -sg * 0.08, 0.0, k)
 		_to([ARM_L, ARM_R][side], 0.62 + 0.02 * sin(_t * 2.2 + side * 2.0), 0.0, sg * 0.10, k)
 		_to([FORE_L, FORE_R][side], 1.05 + 0.04 * sin(_t * 3.1 + side), sg * 0.30, 0.0, k)
+
+
+## On a bicycle: the hips, both hands and both feet at places given beside the machine; `back` is how far they lean.
+func ride(delta: float, hip: Vector3, back: float, grips: Array[Vector3], feet: Array[Vector3], down: float) -> void:
+	var k := 1.0 - exp(-delta * 10.0)
+	var s := look.tall
+	_hips(hip / s, 1.0)
+	var pel := back * 0.45
+	_to(HIPS, -pel, 0.0, 0.0, k)
+	_to(SPINE, -back * 0.33, 0.0, 0.0, k)
+	_to(CHEST, -back * 0.22 + 0.008 * sin(_t * 2.0), 0.0, 0.0, k)
+	_to(HEAD, back * 0.80, 0.30 * sin(_t * 0.5 + s * 40.0) * (0.25 + 0.75 * down), 0.0, k * 0.5)
+	for side in 2:
+		var th: int = [THIGH_L, THIGH_R][side]
+		var out := -1.0 if side == 0 else 1.0
+		var leg := _bend(th, 0.415, 0.40, feet[side] / s, Vector3(out * 0.10, 0.0, -1.0))
+		skel.set_bone_pose_rotation(th + 2, (leg.inverse() * Basis.from_euler(Vector3(-0.22 * (1.0 - down), -out * 0.10, 0.0))).get_rotation_quaternion())
+		_bend([ARM_L, ARM_R][side], 0.281, 0.335, grips[side] / s, Vector3(out * 0.8, -1.0, 0.25))
+
+
+## Bends a limb of two bones so that its end is at a place (in the skeleton's space), its joint toward `pole`.
+func _bend(bone: int, a: float, b: float, to: Vector3, pole: Vector3) -> Basis:
+	var on := skel.get_bone_global_pose(PARENT[bone])
+	var from := on * skel.get_bone_pose_position(bone)
+	var way := to - from
+	var d := clampf(way.length(), 0.12, a + b - 0.004)
+	var n := way.normalized()
+	var axis := n.cross(pole).normalized()
+	var up := n.rotated(axis, acos(clampf((a * a + d * d - b * b) / (2.0 * a * d), -1.0, 1.0)))
+	var low := (n * d - up * a).normalized()
+	var x := axis if axis.x > 0.0 else -axis
+	var u := Basis(x, -up, x.cross(-up))
+	var l := Basis(x, -low, x.cross(-low))
+	skel.set_bone_pose_rotation(bone, (on.basis.inverse() * u).get_rotation_quaternion())
+	skel.set_bone_pose_rotation(bone + 1, (u.inverse() * l).get_rotation_quaternion())
+	return l
 
 
 ## Both arms out in front, aiming low: with an extinguisher.

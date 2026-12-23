@@ -157,4 +157,5 @@ func _send(p: Premises.Place) -> void:
 		GameState.toast.emit("Dispatch: fire alarm, %s." % p.d.address, "danger")
 	var far: float = p.gap(game.main.premises.focus)
 	_calls[p.id] = {"st": "coming", "t": 0.0, "engine": far < 220.0 and game.fire.to_address(p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] + 3.0))}
+	game.fire.answer(p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] + 3.0))
 	sent.emit(p)

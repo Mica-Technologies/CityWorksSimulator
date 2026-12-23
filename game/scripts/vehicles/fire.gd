@@ -17,6 +17,9 @@ var _due := 150.0
 var _next: SignalSite
 var goal: SignalSite                # the signal a passing engine is sent through
 var _door := Vector3.INF           # where the engine is going, when it has an address
+var turnout: Turnout                # what plays an engine leaving its station
+var rolling: Node3D                 # an engine that is not in the traffic yet: it has the lights
+var wail := false                   # and whether its siren is on
 var _rng := RandomNumberGenerator.new()
 
 
@@ -59,7 +62,7 @@ func setup(t: Traffic, s: Signals) -> void:
 
 ## An engine that will come through a signal on one of its approaches, from as far back as the streets allow.
 func send(s: SignalSite, phase: int, far := 385.0) -> bool:
-	if engine != null:
+	if engine != null or rolling != null:
 		return false
 	for a: Dictionary in s.approaches:
 		if int(a.phase) != phase:
@@ -94,6 +97,9 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 ## An engine to a building, from as far off as there are streets in use. Of the ways there it takes the one
 ## with the most signals that can see its emitter, and it stops at the drive.
 func to_address(door: Vector3) -> bool:
+	if rolling != null:
+		return false
+	var station: Stage = turnout.house(door) if turnout else null
 	if engine != null:
 		if engine in traffic.cars:
 			traffic.pull(engine)
@@ -119,6 +125,8 @@ func to_address(door: Vector3) -> bool:
 		var o := traffic.lane(q[0])
 		for i in o.next.size():
 			into.get_or_add(o.next[i].to, []).append([o, i])
+	if station != null and _from_station(station, ways, into):
+		return true
 	for way: Array in ways.slice(0, 3):
 		var goal: Vector3 = Traffic.along(way[1].pts, way[1].cum, way[2])[0]
 		# Every way back from the door: [lane, metres from its start to the door, the route, signals that see it].
@@ -156,6 +164,83 @@ func to_address(door: Vector3) -> bool:
 	return false
 
 
+## Places to join the streets in front of a station: [lane, how far along it], the nearest first.
+func _gates(station: Stage) -> Array:
+	var p := station.place
+	var front := p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1])
+	var out := []
+	for q: Array in traffic._near:
+		var l := traffic.lane(q[0])
+		for i in l.pts.size() - 1:
+			var c := Geometry3D.get_closest_point_to_segment(front, l.pts[i], l.pts[i + 1])
+			var d := Vector2(c.x - front.x, c.z - front.z).length()
+			# Far enough down its lane to have turned into it by then.
+			if d < 22.0 and c.distance_to(l.pts[i]) > 0.01 and l.cum[i] + l.pts[i].distance_to(c) + 40.0 < l.length:
+				out.append([l, l.cum[i] + l.pts[i].distance_to(c) + 12.0, d])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[2] < b[2])
+	return out
+
+
+## An engine from a station the player is near, by the shortest way.
+func _from_station(station: Stage, ways: Array, into: Dictionary) -> bool:
+	var gates := {}
+	for g: Array in _gates(station):
+		if not gates.has(g[0].id):
+			gates[g[0].id] = g[1]
+	for way: Array in ways.slice(0, 3):
+		var to: Vector3 = Traffic.along(way[1].pts, way[1].cum, way[2])[0]
+		var open := [[way[1], way[2], {}]]
+		var seen := {}
+		while not open.is_empty() and seen.size() < 1500:
+			var best := 0
+			for i in open.size():
+				if open[i][1] < open[best][1]:
+					best = i
+			var q: Array = open.pop_at(best)
+			var id: int = q[0].id
+			if seen.has(id):
+				continue
+			seen[id] = true
+			if gates.has(id) and q[1] - gates[id] > 40.0:
+				return turnout.go(station, [id, gates[id], q[2], to])
+			if q[1] > 1500.0:
+				break
+			for w: Array in into.get(id, []):
+				if not seen.has(w[0].id):
+					var route: Dictionary = q[2].duplicate()
+					route[w[0].id] = w[1]
+					open.append([w[0], q[1] + w[0].length, route])
+	return false
+
+
+## A call too far away to be followed: an engine leaves all the same, and is lost sight of.
+func answer(door: Vector3) -> void:
+	if engine != null or rolling != null or turnout == null:
+		return
+	var station := turnout.house(door)
+	if station == null:
+		return
+	var gates := _gates(station)
+	if not gates.is_empty():
+		turnout.go(station, [gates[0][0].id, gates[0][1], {}, Vector3.INF])
+
+
+## The engine has pulled out into its lane: from here on it is one of the cars. False while there is no room.
+func take(start: Array, v: float) -> bool:
+	var there: bool = start[3] != Vector3.INF
+	var c := traffic.beacon_car(start[0], start[3] if there else Vector3(0, -9999, 0), start[1], "engine")
+	if c == null:
+		return false
+	c.v = v
+	c.route = start[2]
+	c.want = int(c.route.get(c.lane, c.want))
+	engine = c
+	_door = start[3]
+	passed.clear()
+	_next = null
+	return true
+
+
 ## The engine sent to an address stands in front of it.
 func at_door() -> bool:
 	return engine != null and _door != Vector3.INF and engine.v < 0.4 and engine.pos.distance_to(_door) < 24.0
@@ -185,10 +270,19 @@ func clear() -> void:
 	_door = Vector3.INF
 	_node.visible = false
 	_siren.stop()
+	if turnout and turnout.state in ["muster", "out"]:
+		turnout.drop()
 
 
 func _process(delta: float) -> void:
 	_due -= delta
+	if rolling != null:
+		_node.visible = true
+		_node.global_transform = rolling.global_transform
+		if wail and not _siren.playing:
+			_siren.play()
+		_blink()
+		return
 	if engine == null:
 		if _due < 0.0 and not traffic.led and game != null and game.started and not GameState.automated:
 			_due = _rng.randf_range(50.0, 90.0) if str(game.jobs.active.get("kind", "")).begins_with("evp") else _rng.randf_range(300.0, 700.0)
@@ -207,13 +301,17 @@ func _process(delta: float) -> void:
 		_siren.stop()
 	elif not _siren.playing:
 		_siren.play()
+	_blink()
+	_flash()
+
+
+func _blink() -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	for q: Array in _lights:
 		var on: bool = fmod(t * 1.8 + q[1] * 0.5, 1.0) < 0.5 and (GameState.reduce_flashing or fmod(t * 8.0, 1.0) < 0.6)
 		q[0].emission_energy_multiplier = 8.0 if on else 0.05
 		if q[2] != null:
 			q[2].light_energy = (7.0 if on else 0.0) * (1.0 if GameState.night > 0.2 else 0.3)
-	_flash()
 
 
 ## The emitter, seen by every detector ahead that it points at.

@@ -66,6 +66,14 @@ static func mat(key: String) -> Material:
 		"w_grey": m.albedo_color = Color(0.27, 0.28, 0.29); m.roughness = 0.65
 		"globe":
 			return Mats.of("lamp")
+		"far_top": m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.9
+		"far_leg": m.albedo_color = Color(0.055, 0.065, 0.10); m.roughness = 0.9
+		"far_skin": m.albedo_color = Color(0.42, 0.27, 0.19); m.roughness = 0.8
+		"bike_white", "bike_red":
+			m.albedo_color = Color(1, 1, 1) if key == "bike_white" else Color(0.8, 0.02, 0.02)
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.97, 0.9) if key == "bike_white" else Color(1.0, 0.03, 0.02)
+			m.emission_energy_multiplier = 6.0
 	_mats[key] = m
 	return m
 
@@ -127,6 +135,8 @@ static func box(kit: Dictionary, key: String, at: Transform3D, half: Vector3) ->
 static func layout(type: String) -> Array[Vector2]:
 	var s := SECTION
 	match type:
+		"bike20", "bike10":
+			s = 0.262 if type == "bike20" else 0.142
 		"fya4": return [Vector2(0, 1.5 * s), Vector2(0, 0.5 * s), Vector2(0, -0.5 * s), Vector2(0, -1.5 * s)]
 		"doghouse": return [Vector2(0, s), Vector2(0.5 * s, 0), Vector2(0.5 * s, -s), Vector2(-0.5 * s, 0), Vector2(-0.5 * s, -s)]
 	return [Vector2(0, s), Vector2(0, 0), Vector2(0, -s)]
@@ -167,17 +177,35 @@ static func _lens(st: SurfaceTool, at: Transform3D, r: float, col: Color, shape:
 		st.add_vertex(at * Vector3(q[0] * r * square.x, q[1] * r * square.y, -0.0215))
 
 
-static func _ring(kit: Dictionary, at: Transform3D, _body: String) -> void:
+## A bicycle face: 8 inch sections, or the small one on the near side for whoever waits at the line.
+static func bike_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: String, body: String, first: int) -> void:
+	var spots := layout(type)
+	var big := type == "bike20"
+	var s := spots[0].y
+	var r := 0.101 if big else 0.050
+	var h := s / 2.0 - 0.002
+	var deep := 0.062 if big else 0.045
+	for i in spots.size():
+		var c := at * Transform3D(Basis.IDENTITY, Vector3(0, spots[i].y, 0))
+		box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, deep)), Vector3(h, h, deep))
+		box(kit, body, c * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.008)), Vector3(h - 0.006, h - 0.006, 0.010))
+		_ring(kit, c, body, r)
+		if big:
+			_visor(kit, c, "tunnel", body, r)
+		_lens(lenses, c, r, [RED, YELLOW, GREEN][i], 4.0, first + i, 1.0)
+
+
+static func _ring(kit: Dictionary, at: Transform3D, _body: String, lens := LENS) -> void:
 	var n := 24
 	for i in n:
 		var a := TAU * i / n
 		var b := TAU * (i + 1) / n
 		var p := func(t: float, r: float, z: float) -> Vector3: return at * Vector3(cos(t) * r, sin(t) * r, z)
-		Vehicles.quad(kit, "dull", p.call(a, LENS, -0.021), p.call(b, LENS, -0.021), p.call(b, LENS + 0.012, -0.028), p.call(a, LENS + 0.012, -0.028), 1)
+		Vehicles.quad(kit, "dull", p.call(a, lens, -0.021), p.call(b, lens, -0.021), p.call(b, lens + 0.012, -0.028), p.call(a, lens + 0.012, -0.028), 1)
 
 
 ## A visor of thin sheet: a tunnel open at the bottom, or cut back in a curve.
-static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String) -> void:
+static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String, lens := LENS) -> void:
 	var n := 22
 	var span := deg_to_rad(300.0 if kind == "tunnel" else 250.0)
 	var tilt := tan(deg_to_rad(7.0))
@@ -188,8 +216,8 @@ static func _visor(kit: Dictionary, at: Transform3D, kind: String, body: String)
 			var f := float(k) / n
 			var a := PI / 2.0 + span * (f - 0.5)
 			var high := clampf(sin(a) * 0.5 + 0.5, 0.0, 1.0)
-			var l := 0.25 if kind == "tunnel" else 0.07 + 0.17 * smoothstep(0.15, 0.85, high)
-			var r := LENS + 0.011
+			var l := (0.25 if kind == "tunnel" else 0.07 + 0.17 * smoothstep(0.15, 0.85, high)) * lens / LENS
+			var r := lens + 0.011
 			ps.append(at * Vector3(cos(a) * r, sin(a) * r, -0.022))
 			ps.append(at * Vector3(cos(a) * r, sin(a) * r - l * tilt, -0.022 - l))
 			qs.append(at * Vector3(cos(a) * (r + 0.003), sin(a) * (r + 0.003), -0.022))
