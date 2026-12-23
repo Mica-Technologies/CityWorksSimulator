@@ -5,35 +5,35 @@ extends RefCounted
 
 ## id: [title, what the customer says, minutes, invoice, level]
 const KINDS := {
-	"pull_latched": ["Alarm will not reset", ["Somebody's kid pulled a handle. The fire engine has been and gone, and we can't make it stop.", "The alarm keeps coming back whenever we press RESET. There is no fire. The firefighters looked."], 25, 190, 0],
-	"ac_power": ["Panel beeping", ["The red box in the electrical room has been beeping since the electrician left.", "There is a yellow light on the alarm box and it chirps at us all day."], 30, 220, 0],
-	"ext_used": ["Extinguisher used", ["Someone let off an extinguisher at the summer party. They put it back. I don't know which one it was.", "We had a small fire in a bin and put it out ourselves. The extinguisher went back on its hook."], 30, 240, 0],
+	"pull_latched": ["Alarm won't reset", ["Somebody's kid pulled a handle. The fire engine came and went, and we can't make it stop.", "The alarm keeps coming back whenever we press RESET. There's no fire. The firefighters checked."], 25, 190, 0],
+	"ac_power": ["Panel beeping", ["The red box in the electrical room has been beeping since the electrician left.", "There's a yellow light on the alarm box and it chirps at us all day."], 30, 220, 0],
+	"ext_used": ["Extinguisher used", ["Someone let off an extinguisher at the summer party. They put it back. I don't know which one it was.", "We had a small fire in a trash can and put it out ourselves. The extinguisher went back on its hook."], 30, 240, 0],
 	"elight_battery": ["Emergency light went out", ["The power was off for ten minutes last night and one of the emergency lights never came on."], 30, 210, 0],
-	"valve_closed": ["Supervisory signal", ["Monitoring station: a supervisory signal since this morning, and nobody answers there.", "A plumber was in yesterday. Now the alarm box has an orange light."], 30, 240, 0],
-	"batteries": ["Panel beeping", ["The alarm box started beeping in the night. The lights are all on, so it isn't the power.", "It beeps. We press the button, it stops, and next morning it beeps again."], 40, 330, 1],
-	"device_missing": ["Panel beeping after building work", ["The painters finished on Friday. The alarm box has been beeping ever since."], 40, 330, 1],
-	"zone_disabled": ["Yellow light left on", ["The last company turned something off so they could work, and I don't think they turned it on again."], 35, 260, 1],
-	"head_fused": ["Sprinkler head broken", ["A ladder caught a sprinkler. There was water everywhere until the firefighters shut it off.", "We had a burst sprinkler head. The water is off. We need it back on tonight, or the insurers close us."], 50, 460, 1],
-	"nac_dead": ["One horn stayed quiet", ["At the fire drill one of the horns did not go off. Nobody can agree which one."], 50, 380, 1],
-	"nac_open": ["Panel beeping", ["Beeping again. A man was here hanging pictures yesterday, if that matters.", "The alarm box says something about a circuit."], 50, 360, 2],
-	"detector_dusty": ["False alarms", ["Third false alarm this week. The fire department says the next one comes with a bill.", "It goes off for no reason. We are all sick of standing in the car park."], 50, 380, 2],
-	"ground": ["Panel beeping, on and off", ["It beeps when it rains, or when someone slams a door. The last technician could not find anything."], 70, 520, 2],
-	"el_breaker": ["All the exit signs are dark", ["None of our exit signs are lit, and it is not the power. The lights are on.", "The EXIT signs went out on Tuesday. All of them."], 35, 230, 0],
-	"ex_blocked": ["Fire inspector's letter", ["We got a letter from the fire inspector. One of our exit signs cannot be seen, it says."], 25, 170, 0],
+	"valve_closed": ["Supervisory signal", ["Monitoring station: a supervisory signal since this morning, and nobody's picking up over there.", "A plumber was in yesterday. Now the alarm box has an orange light."], 30, 240, 0],
+	"batteries": ["Panel beeping", ["The alarm box started beeping in the night. The lights are all on, so it isn't the power.", "It beeps. We press the button, it stops, and the next morning it beeps again."], 40, 330, 1],
+	"device_missing": ["Panel beeping after renovations", ["The painters finished on Friday. The alarm box has been beeping ever since."], 40, 330, 1],
+	"zone_disabled": ["Yellow light left on", ["The last company turned something off so they could work, and I don't think they turned it back on."], 35, 260, 1],
+	"head_fused": ["Sprinkler head broken", ["A ladder hit a sprinkler. There was water everywhere until the firefighters shut it off.", "We had a burst sprinkler head. The water is off. We need it back on tonight, or the insurance company shuts us down."], 50, 460, 1],
+	"nac_dead": ["One horn stayed quiet", ["At the fire drill one of the horns didn't go off. Nobody can agree which one."], 50, 380, 1],
+	"nac_open": ["Panel beeping", ["It's beeping again. Somebody was here hanging pictures yesterday, if that matters.", "The alarm box says something about a circuit."], 50, 360, 2],
+	"detector_dusty": ["False alarms", ["Third false alarm this week. The fire department says the next one comes with a bill.", "It goes off for no reason. We're all sick of standing in the parking lot."], 50, 380, 2],
+	"ground": ["Panel beeping, on and off", ["It beeps when it rains, or when someone slams a door. The last technician couldn't find anything."], 70, 520, 2],
+	"el_breaker": ["All the exit signs are dark", ["None of our exit signs are lit, and it's not the power. The lights are on.", "The EXIT signs went out on Tuesday. All of them."], 35, 230, 0],
+	"ex_blocked": ["Fire inspector's letter", ["We got a letter from the fire inspector. It says one of our exit signs is blocked."], 25, 170, 0],
 	"el_lamp": ["Emergency light half dark", ["During the storm one of the emergency lights only worked on one side."], 35, 230, 0],
 	"ex_dark": ["Exit sign not lit", ["One of the EXIT signs is dark. The one beside it is fine.", "You can't read one of our exit signs in the evening."], 35, 230, 1],
-	"ex_missing": ["Exit sign gone", ["Somebody took an exit sign down, for a dormitory wall I suppose. There are wires hanging out."], 35, 280, 1],
-	"el_charger": ["Emergency light keeps dying", ["You people changed the battery in the spring. It is dead again."], 45, 310, 1],
-	"el_aim": ["Dark spot in the power cut", ["When the power went, one stretch of floor was pitch dark, though the lamp was on. I nearly fell."], 40, 250, 1],
+	"ex_missing": ["Exit sign gone", ["Somebody took an exit sign, probably for a dorm room wall. There are wires hanging out."], 35, 280, 1],
+	"el_charger": ["Emergency light keeps dying", ["You guys changed the battery in the spring. It's dead again."], 45, 310, 1],
+	"el_aim": ["Dark spot in the power outage", ["When the power went out, one stretch of floor was pitch dark, even though the lamp was on. I almost fell."], 40, 250, 1],
 	"ex_arrow": ["Exit sign points the wrong way", ["The architect walked through and says one of the signs sends people the wrong way."], 35, 230, 1],
-	"el_90": ["Failed the ninety minute test", ["Our own people did the yearly test. One light gave up before the end. They wrote down which."], 45, 290, 2],
-	"el_switched": ["Emergency light comes on every night", ["When we lock up and turn the lights off, one of the emergency lights comes on. By morning it is dead."], 60, 420, 2],
+	"el_90": ["Failed the ninety minute test", ["Our own people did the yearly test. One light died before the end. They wrote down which."], 45, 290, 2],
+	"el_switched": ["Emergency light comes on every night", ["When we lock up and turn the lights off, one of the emergency lights comes on. By morning it's dead."], 60, 420, 2],
 }
 const CAUSES := {
 	"el_breaker": "The breaker of the exit and emergency lights was off", "ex_blocked": "Something hung in front of an exit sign",
 	"el_lamp": "A lamp head had failed", "ex_dark": "An exit sign's light strip had failed", "ex_missing": "An exit sign had been taken down",
 	"el_charger": "A charger board had failed", "el_aim": "A lamp head had been knocked out of aim", "ex_arrow": "An exit sign's arrow pointed the wrong way",
-	"el_90": "A battery did not last ninety minutes", "el_switched": "An emergency light was wired to the light switch",
+	"el_90": "A battery didn't last ninety minutes", "el_switched": "An emergency light was wired to the light switch",
 	"pull_latched": "A pull station had been left pulled", "ac_power": "The panel's breaker was off", "ext_used": "An extinguisher had been used",
 	"elight_battery": "An emergency light's battery was worn out", "valve_closed": "The sprinkler valve had been shut", "batteries": "The panel's standby batteries were worn out",
 	"device_missing": "A detector had been taken down", "zone_disabled": "A zone had been left disabled", "head_fused": "A sprinkler head had opened",
@@ -42,8 +42,8 @@ const CAUSES := {
 }
 ## What a yearly inspection may turn up.
 const FOUND := {
-	"none": "Nothing was wrong", "batteries": "The panel's standby batteries were worn out", "nac_dead": "A horn strobe did not sound",
-	"ext_used": "An extinguisher was empty", "detector_dead": "A smoke detector did not answer to smoke",
+	"none": "Nothing was wrong", "batteries": "The panel's standby batteries were worn out", "nac_dead": "A horn strobe didn't sound",
+	"ext_used": "An extinguisher was empty", "detector_dead": "A smoke detector didn't respond to smoke",
 }
 
 
