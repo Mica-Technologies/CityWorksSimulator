@@ -13,13 +13,13 @@ const WIDE := 128                   # transformers to a row of the state picture
 
 ## Street lights by their head: [maker and model, old amber lamp, watts, light, reach, energy, color].
 const HEADS := [
-	["Halvard Roadstar 250", true, 250, 0.0, 32.0, 12.0, Color(1.0, 0.66, 0.28)],
-	["Wexmoor Prisma 150", true, 150, 0.0, 30.0, 10.0, Color(1.0, 0.70, 0.33)],
+	["Halvard Roadglow 250", true, 250, 0.0, 32.0, 12.0, Color(1.0, 0.66, 0.28)],
+	["Wexmoor Facet 150", true, 150, 0.0, 30.0, 10.0, Color(1.0, 0.70, 0.33)],
 	["Wexmoor W-LED 70", false, 70, 0.0, 33.0, 12.0, Color(1.0, 0.87, 0.70)],
 	["Lumenaut Flatfish 54", false, 54, 0.0, 31.0, 11.0, Color(0.92, 0.96, 1.0)],
 	["Old Mill Globe 100", true, 100, 0.0, 22.0, 9.0, Color(1.0, 0.71, 0.36)],
 	["Old Mill Globe LED", false, 42, 0.0, 22.0, 9.0, Color(1.0, 0.88, 0.72)],
-	["Brandvik Yardmaster 400", true, 400, 0.0, 38.0, 14.0, Color(1.0, 0.68, 0.30)],
+	["Brandvik Yardkeeper 400", true, 400, 0.0, 38.0, 14.0, Color(1.0, 0.68, 0.30)],
 ]
 
 var world: World
@@ -46,11 +46,11 @@ var _poles_in := {}
 var _lights_in := {}
 var _spans_in := {}
 var _drops_in := {}
+var _lock := Mutex.new()            # held for whatever the main thread changes and the loading of a square reads
 var _image: Image
 var _state: ImageTexture
 var chunk := 200.0
 var half := 5000.0
-var _still: PowerGrid               # as it is now, for the threads; none once something has changed
 
 
 static func open(dir: String, w: World) -> PowerGrid:
@@ -98,37 +98,6 @@ static func open(dir: String, w: World) -> PowerGrid:
 	if ids:
 		RenderingServer.global_shader_parameter_set("grid_ids", ImageTexture.create_from_image(ids))
 	return g
-
-
-## The grid as it is at this moment, which nothing changes any more: squares are built from it on threads while
-## the crews go on working. The same one is given out until `changed` is called.
-func still() -> PowerGrid:
-	if _still == null:
-		var g := PowerGrid.new()
-		g.chunk = chunk
-		g.half = half
-		# Laid once, so shared.
-		g.poles = poles
-		g.tx = tx
-		g.spans = spans
-		g.drops = drops
-		g.secs = secs
-		g._poles_in = _poles_in
-		g._spans_in = _spans_in
-		g._drops_in = _drops_in
-		g.lights = lights.duplicate()
-		g.fault = fault.duplicate()
-		g.live = live.duplicate()
-		g.cut = cut.duplicate()
-		g.extra = extra.duplicate(true)
-		g._lights_in = _lights_in.duplicate()
-		_still = g
-	return _still
-
-
-## Something that is drawn has changed.
-func changed() -> void:
-	_still = null
 
 
 func _file(into: Dictionary, x: float, z: float, i: int) -> void:
@@ -189,17 +158,17 @@ func move_light(i: int, pole: int) -> void:
 	var foot := pole_at(pole)
 	var f := pole_front(pole)
 	var at := foot + f * 2.4 + Vector3(0, 8.82, 0)
+	_lock.lock()
 	for n: int in 3:
 		lights[i * LIGHT + n] = at[n]
 	lights[i * LIGHT + 3] = f.x
 	lights[i * LIGHT + 4] = f.z
 	lights[i * LIGHT + 9] = foot.y
-	# New lists: a thread may be reading the old ones.
-	var list: PackedInt32Array = _lights_in[was].duplicate()
+	var list: PackedInt32Array = _lights_in[was]
 	list.remove_at(list.find(i))
 	_lights_in[was] = list
-	_lights_in[key(at)] = _lights_in.get(key(at), PackedInt32Array()).duplicate()
 	_file(_lights_in, at.x, at.z, i)
+	_lock.unlock()
 	world.relight(was)
 	world.relight(key(at))
 
@@ -351,18 +320,20 @@ func _work_out() -> void:
 		for t: int in o.tx:
 			gone[t] = true
 	var redo := {}
+	_lock.lock()
 	for i in n_tx:
 		var on := 0 if gone.has(i) or dark.has(tx_sec(i)) else 1
 		if live[i] != on:
 			live[i] = on
 			_image.set_pixel(i % WIDE, i / WIDE, Color.WHITE if on else Color.BLACK)
 			redo[i] = true
+	_lock.unlock()
 	if redo.is_empty():
 		return
-	changed()
 	_state.update(_image)
 	var squares := {}
-	for k: Vector2i in world.near_squares():
+	# Those that are still on their way as well: they are put right when they are here.
+	for k: Vector2i in world._near:
 		for i: int in _lights_in.get(k, PackedInt32Array()):
 			if redo.has(light_tx(i)):
 				squares[k] = true
@@ -375,13 +346,51 @@ func _work_out() -> void:
 
 func set_fault(i: int, what: int) -> void:
 	if fault[i] != what:
+		_lock.lock()
 		fault[i] = what
+		_lock.unlock()
 		world.relight(key(light_at(i)))
 
 
 func set_head(i: int, h: int) -> void:
+	_lock.lock()
 	lights[i * LIGHT + 6] = h
+	_lock.unlock()
 	world.relight(key(light_at(i)))
+
+
+## Something put up since the map was built.
+func put_up(prefab: String, at: Transform3D) -> void:
+	_lock.lock()
+	extra.get_or_add(key(at.origin), []).append([prefab, at])
+	_lock.unlock()
+
+
+## A span or a house wire that is down, or up again with "".
+func set_cut(wire: String, what: String) -> void:
+	_lock.lock()
+	if what == "":
+		cut.erase(wire)
+	else:
+		cut[wire] = what
+	_lock.unlock()
+
+
+## A thing of the builder's that is gone, or back with an empty list.
+func set_hidden(id: String, what: Array) -> void:
+	_lock.lock()
+	if what.is_empty():
+		hidden.erase(id)
+	else:
+		hidden[id] = what
+	_lock.unlock()
+
+
+func hidden_things() -> Array:
+	_lock.lock()
+	var out := hidden.values()
+	_lock.unlock()
+	return out
 
 
 ## Its color, and how it burns: 0 dark, 1 at night, 2 always, 3 going off and coming back.
@@ -397,7 +406,7 @@ func glow(i: int) -> Color:
 	return Color(c, 1.0)
 
 
-## The heads in a square and the light they give. On a thread, only from what `still` gives.
+## The heads in a square and the light they give. Runs on any thread.
 func heads(k: Vector2i, prefabs: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	var lamps := Node3D.new()
@@ -406,24 +415,32 @@ func heads(k: Vector2i, prefabs: Dictionary) -> Node3D:
 	lamps.visible = GameState.night > 0.05
 	root.add_child(lamps)
 	var by := {}
+	var at := {}
+	var lit := {}
+	# What it needs is copied first: the main thread may change a light while the rest is made.
+	_lock.lock()
 	for i: int in _lights_in.get(k, PackedInt32Array()):
 		if fault[i] != GONE:
 			by.get_or_add("head_%d" % head(i), []).append(i)
+			at[i] = Transform3D(Basis.looking_at(light_front(i), Vector3.UP), light_at(i))
+			lit[i] = [glow(i), head(i), mount(i), fault[i]]
+	var put: Array = extra.get(k, []).duplicate()
+	_lock.unlock()
 	for name: String in by:
 		var mm := _many(prefabs.get(name), by[name].size())
 		for n: int in by[name].size():
 			var i: int = by[name][n]
-			var g := glow(i)
-			mm.set_instance_transform(n, Transform3D(Basis.looking_at(light_front(i), Vector3.UP), light_at(i)))
+			var g: Color = lit[i][0]
+			mm.set_instance_transform(n, at[i])
 			mm.set_instance_color(n, g)
 			if g.a > 0.0:
-				lamps.add_child(_lamp(i, g))
+				lamps.add_child(_lamp(i, at[i], lit[i]))
 		var plain := _shown(mm, true)
 		plain.name = name
 		plain.set_meta("lights", by[name])
 		root.add_child(plain)
 	var more := {}
-	for e: Array in extra.get(k, []):
+	for e: Array in put:
 		more.get_or_add(e[0], []).append(e[1])
 	for name: String in more:
 		var mm := _many(prefabs.get(name), more[name].size())
@@ -478,15 +495,17 @@ func _shown(mm: MultiMesh, small: bool) -> MultiMeshInstance3D:
 	return mmi
 
 
-func _lamp(i: int, g: Color) -> OmniLight3D:
-	var h: Array = HEADS[head(i)]
+## `q` is its color, head, mount and fault.
+func _lamp(i: int, at: Transform3D, q: Array) -> OmniLight3D:
+	var g: Color = q[0]
+	var h: Array = HEADS[q[1]]
 	var l := OmniLight3D.new()
-	l.position = light_at(i) + (light_front(i) * 0.4 + Vector3(0, -0.45, 0) if mount(i) < 2 else Vector3(0, 0.4, 0))
+	l.position = at.origin + (at.basis.z * -0.4 + Vector3(0, -0.45, 0) if int(q[2]) < 2 else Vector3(0, 0.4, 0))
 	l.omni_range = h[4]
 	l.omni_attenuation = 1.1
 	var full: Color = h[6]
-	l.light_energy = h[5] * (0.22 if fault[i] == DIM else 1.0)
-	l.light_color = Color(0.45, 0.30, 1.0) if fault[i] == VIOLET else Color(full.r, full.g * 1.07, full.b * 1.25).clamp()
+	l.light_energy = h[5] * (0.22 if q[3] == DIM else 1.0)
+	l.light_color = Color(0.45, 0.30, 1.0) if q[3] == VIOLET else Color(full.r, full.g * 1.07, full.b * 1.25).clamp()
 	l.light_specular = 0.6
 	# A lamp does not stand in its own light.
 	l.shadow_caster_mask = 0xFFFFF & ~World.LAMP_LAYER
@@ -510,21 +529,24 @@ static func cycle(at: Vector3, t: float) -> float:
 
 # ---------------------------------------------------------------- wires
 
-## All the wire over a square, one mesh. On a thread, only from what `still` gives.
+## All the wire over a square, one mesh. Runs on any thread.
 func wires(k: Vector2i) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var uv := PackedVector2Array()
+	_lock.lock()
+	var down := cut.duplicate()
+	_lock.unlock()
 	for i: int in _poles_in.get(k, PackedInt32Array()):
 		var n := int(poles[i * POLE + 9])
 		if n >= 0:
-			_span(v, uv, i, n, three(i) and three(n))
+			_span(v, uv, i, n, three(i) and three(n), down)
 	for s: int in _spans_in.get(k, PackedInt32Array()):
 		var a := spans[s * 2]
 		var b := spans[s * 2 + 1]
-		_span(v, uv, a, b, three(a) and three(b))
+		_span(v, uv, a, b, three(a) and three(b), down)
 	for d: int in _drops_in.get(k, PackedInt32Array()):
 		var i := int(drops[d * 4])
-		if not cut.has("drop%d" % d):
+		if not down.has("drop%d" % d):
 			_wire(v, uv, pole_at(i) + Vector3(0, 8.7, 0) + pole_front(i) * 0.16, Vector3(drops[d * 4 + 1], drops[d * 4 + 2], drops[d * 4 + 3]), 0.035, 0.022, 5)
 	if v.is_empty():
 		return null
@@ -555,8 +577,8 @@ func hooks(i: int, all_three: bool) -> Array:
 	return out
 
 
-func _span(v: PackedVector3Array, uv: PackedVector2Array, a: int, b: int, all_three: bool) -> void:
-	var down: Variant = cut.get("%d-%d" % [a, b])
+func _span(v: PackedVector3Array, uv: PackedVector2Array, a: int, b: int, all_three: bool, cuts: Dictionary) -> void:
+	var down: Variant = cuts.get("%d-%d" % [a, b])
 	if down != "all":
 		var p := hooks(a, all_three)
 		var q := hooks(b, all_three)

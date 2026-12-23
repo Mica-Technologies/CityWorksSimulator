@@ -85,7 +85,7 @@ func _squares() -> void:
 	check(world._near.get(k) is bool, "the square is being made")
 	await _threads()
 	world.set_shown(name_, at, false)
-	g.cut[span] = "all"
+	g.set_cut(span, "all")
 	world.relight(k, true)
 	g.set_fault(lamp, PowerGrid.GONE)
 	GameState.night = 1.0
@@ -95,17 +95,23 @@ func _squares() -> void:
 	var less: int = root.get_node("Lines").mesh.surface_get_array_len(0)
 	check(root.get_node("Lights").get_child(0).visible, "night fell while it was loading, and the lamps are lit")
 	world.set_shown(name_, at, true)
-	g.cut.erase(span)
+	g.set_cut(span, "")
 	world.relight(k, true)
 	g.set_fault(lamp, PowerGrid.OK)
 	check(root.get_node("Lines").mesh.surface_get_array_len(0) > less, "the wires are put back")
 	check(_lamps_at(root, g.light_at(lamp)) == 1, "and its lamp")
-	check(g.still() == g.still(), "squares that load together share one copy of the grid")
 	# Gone and come back to: nothing is left behind.
 	world.focus = at + Vector3(1600, 0, 0)
 	await _settle()
 	world.focus = at
+	world.refresh()
+	check(world._near.get(k) is bool, "the square is made again")
+	await _threads()
+	g.set_out("test", [], [g.light_tx(lamp)])
 	await _settle()
+	check(_lamps_at(world._near[k], g.light_at(lamp)) == 0, "the power failed while it was loading, and its lamp is dark")
+	g.set_out("test")
+	check(_lamps_at(world._near[k], g.light_at(lamp)) == 1, "and is lit when the power is back")
 	await get_tree().process_frame
 	var known := (world._near.values() + world._far.values()).filter(func(n: Variant) -> bool: return n is Node).size()
 	check(world.get_child_count() == others + known, "squares left behind are let go: %d known, %d there" % [known, world.get_child_count() - others])

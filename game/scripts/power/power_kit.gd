@@ -40,7 +40,6 @@ const KINDS := {
 	"vault": ["Network protector open", ["Operations: a network protector in a vault downtown hasn't closed since Sunday. The others are carrying its load."], 70, 1100, 3, "The protector's relay had failed"],
 	"tie": ["Move load to another feeder", ["Work order: operations wants a section moved to the neighboring feeder before tomorrow's work at the station."], 60, 820, 3, "Planned work"],
 }
-const PLANNED := ["light_led", "light_move", "tie"]
 const ALIKE := [
 	["light_lamp", "light_day", "light_fuse", "light_cycle", "light_ballast", "light_driver", "light_violet", "light_block"],
 	["squirrel", "tree", "neutral", "tx_dead", "tx_over", "recloser"],
@@ -49,7 +48,7 @@ const ALIKE := [
 const LESSONS := {
 	"pw_lamp": ["A street light that's out", "The bucket, the light's door, the lamp", "light_lamp"],
 	"pw_fuse": ["Lights that quit for no reason", "The fuse in the pole, and a splice", "light_fuse"],
-	"pw_squirrel": ["Six houses dark", "Reading an outage, the cutout, the hot stick", "squirrel"],
+	"pw_squirrel": ["Six houses dark", "Reading an outage, the cutout, and proving it dead", "squirrel"],
 	"pw_transformer": ["A new transformer", "Dead, tested and grounded before you touch it", "tx_dead"],
 	"pw_wire": ["Wire down", "Making the street safe, then the line", "wire_down"],
 	"pw_cable": ["Lines you can't see", "Fault indicators, switching, and finding the spot", "cable"],
@@ -80,7 +79,7 @@ const TELLS := {
 const GUIDE := [
 	["Stuck?", """Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone. {go_on} moves on from a step you only need to read.
 The guided lessons on the front page cover one kind of problem at a time."""],
-	["Every call", """1. Cones out behind the truck. Gloves, hard hat and suit from the gear locker.
+	["Every call", """1. Cones out behind the truck. Gloves, sleeves, hard hat and suit from the gear locker.
 2. Figure out how much is dark before you look for why.
 3. If you have to touch a line: open it, tag it, test it, ground it. In that order.
 4. Fix it. Parts are in the truck's bins.
@@ -97,7 +96,7 @@ The last arm is fiberglass and doesn't carry current to the ground. Your own bod
 Look at the map before you look at the pole."""],
 	["Dead, tested, grounded", """A line that's off isn't necessarily dead. Somebody else can close it, a generator in a basement can feed it backwards, and a line beside it can charge it.
 - OPEN every way in, and hang a tag with your name on each. Only the person on the tag can close a tagged switch.
-- TEST with a tester you just saw work on something live.
+- TEST with a tester you just saw work on something live, and keep the gloves and sleeves on: until this says so, it's live.
 - GROUND: the clamp to the neutral or the ground rod goes on first, then the one on the line, with the stick.
 - Take the grounds off in the opposite order: the line first, the ground end last."""],
 	["Wire on the ground", """It's live. It stays live until you've opened it, tested it and grounded it yourself. A recloser can switch a downed line back on two or three times.
@@ -118,7 +117,7 @@ Open and close it with the hot stick, in one go, and don't look at it as it clos
 - On in the daytime: the photocell. It's designed to fail that way, so a street never goes dark because of one.
 - Violet: the LEDs lost their coating. The maker replaces them.
 - A whole row: the contactor or its photocell, in the cabinet at the end.
-To see one work in the daytime, put your glove over the photocell."""],
+In the daytime the photocell holds the light off. Put your glove over it before you measure the ballast or the driver, or to see the light work."""],
 	["Buried lines", """Green cabinets are transformers fed from both ends of a loop. One point in the loop is always left open.
 Each cable has a fault indicator. A fault passes current through every indicator on the way to it and none beyond it, so the problem is between the last tripped one and the first untripped one.
 Open both ends of the bad piece, then close the open point: everybody is back on, and you can take your time digging.

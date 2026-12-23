@@ -2,6 +2,8 @@ class_name Hud
 extends CanvasLayer
 ## What is on the screen while working: what is under the crosshair, the tool in hand, the job.
 
+const GAP := 16.0                    # from a message to the page beside it and to the edge
+
 var game: Game
 var _root := Control.new()
 var _dot := Control.new()
@@ -28,6 +30,7 @@ var _keys := HBoxContainer.new()
 var _speed: Label
 var _toasts := VBoxContainer.new()
 var _low := false
+var _wide := 0.0                     # the room beside an open page that the messages have, or 0 for the whole width
 var _coach := PanelContainer.new()
 var _coach_top: Label
 var _coach_do: Label
@@ -332,7 +335,8 @@ func toast(text: String, kind := "info") -> void:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := UI.label(text, 18, UI.DARK.TEXT)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.x = minf(620.0, 12.0 + UI.theme().default_font_size + text.length() * 9.4)
+	l.set_meta("wide", minf(620.0, 12.0 + UI.theme().default_font_size + text.length() * 9.4))
+	_fit(l)
 	p.add_child(l)
 	_toasts.add_child(p)
 	if _toasts.get_child_count() > 3:
@@ -343,6 +347,37 @@ func toast(text: String, kind := "info") -> void:
 	tw.tween_callback(p.queue_free)
 
 
+func _fit(l: Label) -> void:
+	l.custom_minimum_size.x = l.get_meta("wide") if _wide <= 0.0 else minf(l.get_meta("wide"), _wide - 28.0)
+
+
+## How wide the strip to the right of an open page is, for messages to stand in. 0 when it is too narrow for words.
+static func beside(page: Rect2, view: Vector2) -> float:
+	var free_ := view.x - page.end.x - 2.0 * GAP
+	return free_ if page.has_area() and free_ >= 170.0 else 0.0
+
+
+## Messages come in at the top. With a page open they stand beside it, so that they never cover its buttons, or at the
+## bottom, clear of its tabs, when it leaves no room.
+func _place_toasts() -> void:
+	var low := not visible
+	var wide := beside(game.windows.page(), _root.size) if low and _toasts.get_child_count() > 0 else (_wide if low else 0.0)
+	if low == _low and is_equal_approx(wide, _wide):
+		return
+	_low = low
+	_wide = wide
+	_toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN if low else Control.GROW_DIRECTION_END
+	_toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN if wide > 0.0 else Control.GROW_DIRECTION_BOTH
+	_toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT if wide > 0.0 else (Control.PRESET_CENTER_BOTTOM if low else Control.PRESET_CENTER_TOP))
+	for p in _toasts.get_children():
+		_fit(p.get_child(0))
+	_toasts.offset_top = -14.0 if low else 22.0
+	_toasts.offset_bottom = _toasts.offset_top
+	if wide > 0.0:
+		_toasts.offset_right = -GAP
+		_toasts.offset_left = -GAP - wide
+
+
 func _say(row: HBoxContainer, key: String, text: String) -> void:
 	(row.get_child(0).get_child(0) as Label).text = key
 	(row.get_child(1) as Label).text = text
@@ -351,13 +386,7 @@ func _say(row: HBoxContainer, key: String, text: String) -> void:
 func _process(delta: float) -> void:
 	var pl := game.player
 	visible = not game.windows.busy()
-	if visible == _low:
-		# With a window open they come in below, clear of its tabs.
-		_low = not visible
-		_toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN if _low else Control.GROW_DIRECTION_END
-		_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM if _low else Control.PRESET_CENTER_TOP)
-		_toasts.offset_top = -14.0 if _low else 22.0
-		_toasts.offset_bottom = _toasts.offset_top
+	_place_toasts()
 	_toasts.visible = game.windows.open_ != "title"
 	if not visible:
 		return

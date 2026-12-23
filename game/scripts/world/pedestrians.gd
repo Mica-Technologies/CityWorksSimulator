@@ -110,6 +110,29 @@ func _more() -> void:
 	list.append(w)
 
 
+## People who come to one crosswalk together and mean to cross it: a school letting out.
+func group(s: SignalSite, k: int, n: int, end: int) -> int:
+	var way: Dictionary = s.d.crosswalks[k]
+	var a := _v(way.b if end else way.a)
+	var b := _v(way.a if end else way.b)
+	var f := (b - a).normalized()
+	for i in n:
+		var w := Walker.new()
+		w.site = s
+		w.way = way
+		w.cross = 1
+		var line: Array[Vector3] = [a - f * (4.0 + i * 0.7), a - f * 1.1, b + f * 1.1, b + f * (9.0 + i * 0.5)]
+		w.pace = _rng.randf_range(1.2, 1.5)
+		_place(w, line)
+		w.seed_ = _rng.randi() % 1000000
+		w.node = Human.make(w.seed_)
+		w.node.position = w.pts[0]
+		add_child(w.node)
+		w.node.position.y = world.ground(w.pts[0], w.pts[0].y - 0.5, w.pts[0].y + 1.6)
+		list.append(w)
+	return n
+
+
 func _v(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
 
@@ -211,6 +234,15 @@ func _go(w: Walker, delta: float) -> bool:
 	var goal := w.pts[w.k]
 	if w.stage == 1:
 		w.t += delta
+		var off: Officer = traffic.officers.get(int(w.site.d.node)) if traffic else null
+		if off != null:
+			# An officer stands there: they go when they are waved over, whatever the signal says.
+			if w.t > 0.6 and off.lets(w.way):
+				w.stage = 2
+				w.k = w.cross + 1
+				off.walked += 1
+			w.node.stand(delta)
+			return true
 		var p := int(w.way.phase)
 		var c := w.site.ctl
 		var normal := w.site.cab.mode == Cabinet.NORMAL
