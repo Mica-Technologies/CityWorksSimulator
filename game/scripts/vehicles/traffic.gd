@@ -566,14 +566,16 @@ func pull(c: Car) -> void:
 			_boxes[i].collision_layer = 0
 
 
-## A truck is about to stand at `at`: cars that are just there are gone, or the two would push each other away.
+## A truck is about to stand at `at`: cars that are just there are gone, or the two would push each other away. So are
+## those that come up behind it too fast to stop.
 func make_room(at: Vector3, heading: Vector3, half := 5.5) -> void:
 	if led:
 		return
 	var side := heading.cross(Vector3.UP)
 	for c: Car in cars.duplicate():
 		var d := c.pos - at
-		if absf(d.dot(heading)) < half + c.length / 2.0 + 0.5 and absf(d.dot(side)) < 2.7 and absf(d.y) < 4.0:
+		var stop := 3.0 + c.v * 0.6 + c.v * c.v / 5.0 if c.dir.dot(heading) > 0.5 and d.dot(heading) < 0.0 else 0.0
+		if absf(d.dot(heading)) < half + c.length / 2.0 + 0.5 + stop and absf(d.dot(side)) < 2.7 and absf(d.y) < 4.0:
 			pull(c)
 
 
@@ -1162,7 +1164,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 
 
 ## Whether somebody a player drives comes through where this way goes, and need not wait for this car: from ahead, for
-## a left turn, and from everywhere for a car with a stop sign. One that slows down to stop does not count for long.
+## a left turn, and from everywhere for a car with a stop sign or one that turns on red. One that slows down to stop does not count for long.
 func _player_comes(c: Car, l: Lane, w: Dictionary) -> bool:
 	for i in range(0, driven.size(), 3):
 		var at := driven[i]
@@ -1170,7 +1172,7 @@ func _player_comes(c: Car, l: Lane, w: Dictionary) -> bool:
 		if absf(at.y - c.pos.y) > 4.0 or at.distance_squared_to(c.pos) > 10000.0:
 			continue
 		var same := v.normalized().dot(c.dir)
-		if same > 0.7 or same > -0.5 and not (l.stops and l.site == null):
+		if same > 0.7 or same > -0.5 and w.mv != "R" and not (l.stops and l.site == null):
 			continue
 		var a := Vector2(at.x, at.z) - Vector2(driven[i + 2].x, driven[i + 2].z)
 		var b := Vector2(at.x, at.z) + Vector2(driven[i + 2].x, driven[i + 2].z) + Vector2(v.x, v.z) * (5.0 if w.mv == "L" else 4.2)
