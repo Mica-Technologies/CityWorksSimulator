@@ -446,6 +446,8 @@ func pack_job() -> Dictionary:
 ## What was carried is on the truck. Somebody has held the paddle meanwhile, and hands it over again.
 func unpack_job(d: Dictionary) -> bool:
 	super(d)
+	if zone:
+		zone.stay()
 	var i: Dictionary = active.info
 	truck.stock = d.stock.duplicate()
 	for k: String in truck.stock:
