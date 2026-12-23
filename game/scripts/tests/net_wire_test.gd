@@ -18,6 +18,7 @@ func _ready() -> void:
 	_shapes()
 	_cars()
 	_packed()
+	_home()
 	print("net wire: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -94,3 +95,15 @@ func _packed() -> void:
 	ok(Party._unpack(PackedByteArray([1, 2, 3])) == null, "rubbish unpacks to nothing")
 	ok(not Wire.site_state(null) and not Wire.site_state({"site": {}}) and Wire.site_state({"site": {}, "cab": {}, "ctl": {}}), "a signal's state is whole or not at all")
 	ok(not Wire.place_state({"sys": {}, "devs": [[1]], "doors": []}), "and a building's")
+
+
+## Only computers on this network, and only the files that hold a career.
+func _home() -> void:
+	for a: String in ["192.168.1.20", "10.0.0.7", "172.16.4.1", "127.0.0.1", "localhost", "fe80::1", "fd12:3456::1", "::ffff:192.168.1.20", "169.254.3.4"]:
+		ok(Party.home_only(a), "%s is on the local network" % a)
+	for a: String in ["8.8.8.8", "172.32.0.1", "2001:db8::1", "fdic.example", "fe80.example.com", "10.1.example.com", "10.1.2.example", "", "192.168.1"]:
+		ok(not Party.home_only(a), "%s is not" % a)
+	for f: String in ["career.json", "road_career.json", "studies.json"]:
+		ok(Wire.is_save(f), "%s is a career" % f)
+	for f: String in ["other.json", "settings.cfg", "../career.json", "maps/career.json", "..\\career.json"]:
+		ok(not Wire.is_save(f) and not Wire.sane("save", [f, "{}"]), "%s is not written for anybody" % f)

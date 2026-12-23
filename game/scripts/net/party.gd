@@ -96,6 +96,9 @@ static func home_only(address: String) -> bool:
 	var a := address.trim_prefix("::ffff:").trim_prefix("::FFFF:")
 	if a in ["127.0.0.1", "::1", "0:0:0:0:0:0:0:1", "localhost"]:
 		return true
+	# A name could lead anywhere, however it begins.
+	if not a.get_slice("%", 0).is_valid_ip_address():
+		return false
 	if a.begins_with("fe80") or a.begins_with("FE80") or a.begins_with("fd") or a.begins_with("FD"):
 		return true
 	var p := a.split(".")
@@ -367,7 +370,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 					game.work.open.erase(j)
 					game.work.changed.emit()
 		"save":
-			if host and str(data[0]).get_extension() == "json" and str(data[0]) == str(data[0]).get_file():
+			if host and JSON.parse_string(str(data[1])) is Dictionary:
 				Saves.write("user://" + str(data[0]), str(data[1]))
 		"task": game.sent_task(_name(from), data)
 		"desk": game.dispatch.link.heard(from, data)
@@ -397,7 +400,7 @@ func _hello(from: int, d: Dictionary) -> void:
 	who[from] = {"name": n, "trade": ""}
 	var saves := {}
 	for f in DirAccess.get_files_at("user://"):
-		if f.ends_with("career.json") or f == "studies.json":
+		if Wire.is_save(f):
 			saves[f] = FileAccess.get_file_as_string("user://" + f)
 	var sites := {}
 	for id: Variant in _dirty:
