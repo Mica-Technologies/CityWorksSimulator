@@ -46,6 +46,38 @@ func mesh(only := PackedStringArray(), swap := {}) -> ArrayMesh:
 	return m
 
 
+## Many files' surfaces as one mesh, one surface for each material.
+static func joined(files: Array[PackFile]) -> ArrayMesh:
+	var all := {}
+	for f in files:
+		for s: Dictionary in f.head.surfaces:
+			var n := int(s.n)
+			if not all.has(s.mat):
+				all[s.mat] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()]
+			var to: Array = all[s.mat]
+			var from: int = to[0].size()
+			to[0].append_array(f._part(s.at[0], n * 12).to_vector3_array())
+			to[1].append_array(f._part(s.at[1], n * 12).to_vector3_array())
+			to[2].append_array(f._part(s.at[2], n * 8).to_vector2_array())
+			to[3].append_array(f._part(s.at[3], n * 8).to_vector2_array())
+			var ix := f._part(s.at[4], int(s.i) * 4).to_int32_array()
+			for i in ix.size():
+				ix[i] += from
+			to[4].append_array(ix)
+	var m := ArrayMesh.new()
+	for mat: String in all:
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = all[mat][0]
+		a[Mesh.ARRAY_NORMAL] = all[mat][1]
+		a[Mesh.ARRAY_TEX_UV] = all[mat][2]
+		a[Mesh.ARRAY_TEX_UV2] = all[mat][3]
+		a[Mesh.ARRAY_INDEX] = all[mat][4]
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		m.surface_set_material(m.get_surface_count() - 1, Mats.of(mat))
+	return m
+
+
 ## Prefab name -> its instances, 12 numbers of placing and 4 of colour each.
 func instances() -> Dictionary:
 	var out := {}

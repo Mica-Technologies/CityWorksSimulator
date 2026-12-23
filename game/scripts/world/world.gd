@@ -5,6 +5,9 @@ extends Node3D
 ## meshes on worker threads; the main thread only adds the finished nodes, a few each frame.
 
 const FAR_KEEP := 1.12
+## The light versions come this many squares wide, joined into one: hundreds of small meshes cost more to call for
+## than to draw. Only near the detailed squares are they apart, so that each can make way for its detailed one.
+const BLOCK := 4
 
 var info: Dictionary
 ## The street network: nodes, edges, lanes and signals, as the builder wrote it.
@@ -26,7 +29,8 @@ static func black_out(lamps: Node) -> void:
 
 
 var _near := {}        # key -> Node3D, or true while loading
-var _far := {}
+var _far := {}         # block -> Node3D, its squares apart or joined, or true while loading
+var _apart := {}       # square -> its light version, where the block's squares are apart
 var _done: Array = []  # finished on a thread, waiting to be added
 var _lock := Mutex.new()
 var _far_index: Dictionary
@@ -240,33 +244,61 @@ func refresh() -> void:
 			_near[k].queue_free()
 			_near.erase(k)
 			grass.drop(k)
-			if _far.get(k) is Node3D:
-				_far[k].visible = true
-	var fr := ceili(far_distance / chunk)
+			if _apart.has(k):
+				_apart[k].visible = true
+	var fr := ceili(far_distance / chunk / BLOCK)
+	var mid := Vector2i((Vector2(at) / BLOCK).floor())
 	for j in range(-fr, fr + 1):
 		for i in range(-fr, fr + 1):
-			var k := at + Vector2i(i, j)
-			var d := _distance(k)
-			if d < far_distance and not _far.has(k) and _far_index.has("%d_%d" % [k.x, k.y]):
+			var k := mid + Vector2i(i, j)
+			var d := _distance(k * BLOCK, BLOCK)
+			if d >= far_distance or _far.has(k) and not _far[k] is Node3D:
+				continue
+			var joined: bool = _far.has(k) and _far[k] is MeshInstance3D
+			if not _far.has(k) and _any(k) or joined and d < (r + 1.0) * chunk or _far.has(k) and not joined and d > (r + 2.0) * chunk:
 				want.append([d + 300.0, k, false])
 	for k: Vector2i in _far.keys():
-		if _far[k] is Node3D and _distance(k) > far_distance * FAR_KEEP:
-			_far[k].queue_free()
+		if _far[k] is Node3D and _distance(k * BLOCK, BLOCK) > far_distance * FAR_KEEP:
+			_drop_block(k)
 			_far.erase(k)
 	want.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for w in want:
 		if _busy >= 12:
 			break
 		_busy += 1
-		(_near if w[2] else _far)[w[1]] = true
-		_tasks.append(WorkerThreadPool.add_task(_load.bind(w[1], w[2]), w[0] < chunk))
+		if w[2]:
+			_near[w[1]] = true
+		elif _far.has(w[1]):
+			_changing[w[1]] = _far[w[1]]     # the old one stays until the new one is there
+			_far[w[1]] = true
+		else:
+			_far[w[1]] = true
+		_tasks.append(WorkerThreadPool.add_task(_load.bind(w[1], w[2], not w[2] and w[0] - 300.0 > (r + 1.5) * chunk), w[0] < chunk))
 
 
-## From the focus to the nearest side of a square.
-func _distance(k: Vector2i) -> float:
+var _changing := {}    # block -> what is shown of it while it is made anew
+
+func _drop_block(k: Vector2i) -> void:
+	var old: Node3D = _changing.get(k) if _changing.has(k) else _far[k]
+	_changing.erase(k)
+	for i in BLOCK * BLOCK:
+		_apart.erase(k * BLOCK + Vector2i(i % BLOCK, i / BLOCK))
+	old.queue_free()
+
+
+func _any(k: Vector2i) -> bool:
+	for i in BLOCK * BLOCK:
+		if _far_index.has("%d_%d" % [k.x * BLOCK + i % BLOCK, k.y * BLOCK + i / BLOCK]):
+			return true
+	return false
+
+
+## From the focus to the nearest side of a square, or of several.
+func _distance(k: Vector2i, wide := 1) -> float:
 	var x := k.x * chunk - half
 	var z := k.y * chunk - half
-	return Vector2(maxf(maxf(x - focus.x, focus.x - x - chunk), 0.0), maxf(maxf(z - focus.z, focus.z - z - chunk), 0.0)).length()
+	var w := chunk * wide
+	return Vector2(maxf(maxf(x - focus.x, focus.x - x - w), 0.0), maxf(maxf(z - focus.z, focus.z - z - w), 0.0)).length()
 
 
 func _add_some(n: int) -> void:
@@ -290,32 +322,52 @@ func _add_some(n: int) -> void:
 			# Lettering is laid out on the main thread: fonts are not safe on the others.
 			for l: Dictionary in d[2].get_meta("labels"):
 				d[2].add_child(_label(l))
-			if _far.get(k) is Node3D:
-				_far[k].visible = false
+			if _apart.has(k):
+				_apart[k].visible = false
 		else:
+			if _changing.has(k):
+				_drop_block(k)
 			_far[k] = d[2]
-			d[2].visible = not (_near.get(k) is Node3D)
+			for c: Node3D in d[2].get_children():
+				var q: Vector2i = c.get_meta("square")
+				_apart[q] = c
+				c.visible = not (_near.get(q) is Node3D)
 
 
 # ---------------------------------------------------------------- on worker threads
 
-func _load(k: Vector2i, near: bool) -> void:
+func _load(k: Vector2i, near: bool, joined: bool) -> void:
 	var node: Node3D = null
 	if _alive:
-		node = _near_node(k) if near else _far_node(k)
+		node = _near_node(k) if near else _far_node(k, joined)
 	_lock.lock()
 	_done.append([k, near, node])
 	_lock.unlock()
 
 
-func _far_node(k: Vector2i) -> Node3D:
-	var at: Array = _far_index["%d_%d" % [k.x, k.y]]
-	_far_lock.lock()
-	_far_file.seek(int(at[0]))
-	var bytes := _far_file.get_buffer(int(at[1]))
-	_far_lock.unlock()
+func _far_node(k: Vector2i, joined: bool) -> Node3D:
+	var root: Node3D = null if joined else Node3D.new()
+	var files: Array[PackFile] = []
+	for i in BLOCK * BLOCK:
+		var q := k * BLOCK + Vector2i(i % BLOCK, i / BLOCK)
+		var at: Array = _far_index.get("%d_%d" % [q.x, q.y], [])
+		if at.is_empty():
+			continue
+		_far_lock.lock()
+		_far_file.seek(int(at[0]))
+		var bytes := _far_file.get_buffer(int(at[1]))
+		_far_lock.unlock()
+		files.append(PackFile.open(bytes))
+		if not joined:
+			var one := _light_mesh(files[-1].mesh())
+			one.set_meta("square", q)
+			root.add_child(one)
+	return _light_mesh(PackFile.joined(files)) if joined else root
+
+
+static func _light_mesh(m: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = PackFile.open(bytes).mesh()
+	mi.mesh = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
