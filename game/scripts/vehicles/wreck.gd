@@ -21,6 +21,7 @@ var _form: Array = []               # its surfaces as they now are
 var _todo: Array = []               # dents still to be worked in
 var _task := -1
 var worst_at := Vector3.ZERO        # the middle of the damage, in its own space
+var care: Object                    # somebody is hauling it: a Casualty, which says how it rolls and drags
 var _slick := PhysicsMaterial.new()
 
 
@@ -82,6 +83,9 @@ func _ready() -> void:
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	age += state.step
+	if care != null:
+		care.drive(state)
+		return
 	# What the last step did to it comes first: steering below would hide a blow.
 	var v := state.linear_velocity
 	var dv := v - _last

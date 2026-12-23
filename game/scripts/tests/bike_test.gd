@@ -384,7 +384,7 @@ func _racks() -> void:
 	add_child(places)
 	places.setup(world.net.get("premises", []))
 	var homes := ["signals"]
-	for c: Crew in [FireTrade.new(), PowerTrade.new(), WaterTrade.new(), PavingTrade.new(), Sanitation.new(), RoadCrew.new(), RadioTrade.new(), CellTrade.new(), SnowCrew.new(), EngineCompany.new()]:
+	for c: Crew in [FireTrade.new(), PowerTrade.new(), WaterTrade.new(), PavingTrade.new(), Sanitation.new(), RoadCrew.new(), RadioTrade.new(), CellTrade.new(), SnowCrew.new(), EngineCompany.new(), TowTrade.new()]:
 		if c.home not in homes:
 			homes.append(c.home)
 		c.free()
