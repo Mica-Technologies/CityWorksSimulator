@@ -754,6 +754,7 @@ func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
 	var side := Vector3(-c.course.z, 0, c.course.x)
 	var pass_ := 0.0
 	var first := 999.0
+	var long := 0.0            # how far on one is by
 	var level := false          # beside one of them already: no way back in yet
 	for r: Rider in about:
 		var to := r.pos - c.pos
@@ -779,12 +780,27 @@ func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
 			level = level or off > 0.2 and over < 0.0 and ahead < c.length * 0.5 + LONG + 2.0
 			if off > 0.2 and over < -0.12 and ahead < first:
 				first = ahead
+				# It rides on meanwhile.
+				var top := minf(11.0, l.speed * c.pace)
+				long = (first + c.length + 5.0 + pow(maxf(top - c.v, 0.0), 2.0) / 4.0) * top / maxf(top - r.v, 2.5)
 				pass_ = maxf(over, -2.0)
-	if pass_ != 0.0 and (c.dodge == pass_ or l.length - c.s > 45.0 or first < c.length * 0.6) and (absf(c.lat - pass_) < 0.5 or _open(c, l, side)):
+	if pass_ != 0.0 and (c.dodge == pass_ or l.length - c.s > 45.0 or first < c.length * 0.6) and (absf(c.lat - pass_) < 0.5 or _open(c, l, side) and _beyond(c, l, long)) and traffic.take(c, l, pass_, long, false):
 		out.z = pass_
 	elif level and c.lat < -0.2:
 		out.z = c.lat
 	return out
+
+
+## Whether there is a place to go back into past somebody on a bicycle, and not a line that stands there.
+func _beyond(c: Traffic.Car, l: Traffic.Lane, long: float) -> bool:
+	var need := long + c.length + 6.0
+	if l.length - c.s < need + c.length * 0.5 + 15.0:
+		return false
+	var i := l.cars.find(c)
+	if i < 1:
+		return true
+	var a: Traffic.Car = l.cars[i - 1]
+	return a.s - a.length - c.s > need or a.v > maxf(c.v, 5.0)
 
 
 ## Nobody coming the other way, or beside.

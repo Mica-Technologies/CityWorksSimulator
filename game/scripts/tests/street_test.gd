@@ -30,6 +30,12 @@ func _ready() -> void:
 	if game and game.ready_:
 		await game.begin("practice")
 		game.player.frozen = false
+		var seed_ := int(GameState.args.get("seed", 1))
+		seed(seed_)
+		game.main.traffic._rng.seed = seed_
+		FlagZone.dice = seed_
+		if game.crews.has(trade):
+			game.crews[trade]._rng.seed = seed_
 		var watch := LaneWatch.on(game.main.traffic)
 		await call("_" + trade)
 		await _skip()
@@ -414,11 +420,12 @@ func _zone_job(k: String, swap := false) -> void:
 		ok(not c.zone.judged().ok and c.zone.judged().notes.size() > 1, "%s: something is wrong with it: %s" % [name_, c.zone.judged().notes])
 	var last := ""
 	var same := 0
-	var end := Time.get_ticks_msec() + 100000
+	var gone := 0.0                  # by the clock of the game: a slow computer takes longer, and that is all
 	# Faster than the traffic can be stepped, it would fall behind the clock.
 	Engine.time_scale = 3.0 if k.begins_with("flag") else 5.0
-	while Time.get_ticks_msec() < end:
+	while gone < 900.0:
 		await get_tree().process_frame
+		gone += get_process_delta_time()
 		c.helper.refresh()
 		var s: Dictionary = c.helper.step
 		if s.is_empty():

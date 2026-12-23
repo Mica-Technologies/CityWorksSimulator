@@ -241,8 +241,8 @@ func _flag() -> void:
 			return
 		_add("hold", false, ["wait", "Keep STOP up"], "Wait for the last car from the far end.", "%d still in the lane." % (r.inside + o.inside), "", ahead)
 		return
-	if o.queue > 0 and not r.siren and (r.queue + r.near == 0 or r.t > 35.0):
-		_add("stop", false, ["flip"], "Turn to STOP. The far end has %d waiting." % o.queue, "Pick a gap, so nobody has to brake hard.", "", ahead)
+	if o.queue > 0 and (r.full or not r.siren) and (r.queue + r.near == 0 or r.full and r.t > 8.0 or r.t > 35.0):
+		_add("stop", false, ["flip"], "Turn to STOP. The far end has %d waiting." % o.queue, "There's no more room at the corner past the work, so don't send any more." if r.full else "Pick a gap, so nobody has to brake hard.", "", ahead)
 		return
 	if not r.waved and r.queue > 0:
 		_add("wave", false, ["palm"], "Wave them on.", "", "", ahead)
