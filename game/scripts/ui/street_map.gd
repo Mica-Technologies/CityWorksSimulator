@@ -68,6 +68,12 @@ func _draw() -> void:
 	draw_texture_rect(_img, Rect2(_to(Vector3(-h, 0, -h)), Vector2(h, h) * 2.0 * scale_), false)
 	for o: Vector4 in GameState.outages:
 		draw_circle(_to(Vector3(o.x, 0, o.y)), o.z * scale_, Color(0.06, 0.07, 0.16, 0.45))
+	for q: Array in game.crew.ribbons() if game.crew else []:
+		var line := PackedVector2Array()
+		for v: Vector3 in q[0]:
+			line.append(_to(v))
+		draw_polyline(line, Color(0.1, 0.1, 0.12), clampf(scale_ * 16.0, 6.0, 14.0))
+		draw_polyline(line, q[1], clampf(scale_ * 11.0, 3.5, 10.0))
 	var hit := {}
 	for r: Dictionary in game.storms.active.get("sites", []):
 		hit[r.site] = Storms.state(r.site)
@@ -99,6 +105,7 @@ func _draw() -> void:
 		if scale_ > 0.28 or q.d.get("trade", "") == game.trade or game.trade == "fire":
 			draw_string_outline(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.WHITE)
 			draw_string(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
+	game.upkeep.mark(self)
 	if game.crew:
 		for m: Array in game.crew.marks():
 			draw_circle(_to(m[0]), 5.5, Color(0.1, 0.1, 0.12))

@@ -216,6 +216,11 @@ func _clear_the_scene() -> void:
 		art().restore()
 	else:
 		small().restore()
+	Party.works.put_back("cell")
+
+
+func shared() -> Array:
+	return world.shared("cell")
 
 
 # ---------------------------------------------------------------- hands, laptop, meters
@@ -245,7 +250,8 @@ func through(u: Usable) -> Usable:
 func _saw(what: String, says: String) -> void:
 	if active.is_empty():
 		return
-	if not fixed() or active.kind == "audit":
+	# A generator that was seen to work has passed, and reads 0 V again once it is stopped.
+	if (not fixed() or active.kind == "audit") and (what != "generator" or seen.get(what, "") != "240 V"):
 		seen[what] = says
 	if fixed() and (what != "generator" or says == "240 V"):
 		after[what] = says
@@ -403,9 +409,7 @@ func _down(a: CellArt) -> void:
 ## The network runs on while time is skipped: batteries drain, a cabinet cools.
 func pass_(m: float) -> void:
 	super(m)
-	if world.ready_:
-		for i in clampi(int(m * 2.0), 1, 60):
-			world.net.tick(30.0, game.signals.clock / 3600.0)
+	world.go_on(m)
 
 
 func tell(what: String) -> void:

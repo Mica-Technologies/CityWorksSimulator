@@ -15,6 +15,7 @@ var jobs: Jobs
 var peds: Pedestrians
 var events: Array[Dictionary] = []
 var by_chance: bool = not GameState.automated    # tests set crashes off themselves
+var slick := Callable()              # how much likelier a crash is at a place, in winter
 var held := Callable()               # whether a crash still waits for a dispatcher to send somebody
 var _pair := {}                     # two cars about to meet: {a, b, site, t}
 var _t := 0.0
@@ -68,6 +69,8 @@ func _process(delta: float) -> void:
 			for s in _close_by():
 				# A dark or flashing signal is a dangerous one, and so is a yellow that is too short.
 				var risk := 9.0 if s.cab.mode == Cabinet.DARK and not s.approaches[0].get("signed", false) else 6.0 if s.cab.mode != Cabinet.NORMAL else (3.0 if not s.ctl.audit().is_empty() else 1.0)
+				if slick.is_valid():
+					risk *= float(slick.call(s.at))
 				if _rng.randf() < 0.5 * risk / every:
 					happen(s)
 					break

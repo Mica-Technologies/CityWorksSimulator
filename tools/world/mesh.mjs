@@ -47,8 +47,8 @@ export class Kit {
 		if (!skip.includes('u')) s.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], uv, u2, [0, -1, 0]);
 	}
 	/** A tapered tube along a line of points, radius at each. */
-	tube(pts, radii, c, rough = 0.5, sides = 8, cap = true) {
-		const s = this.get('flat');
+	tube(pts, radii, c, rough = 0.5, sides = 8, cap = true, mat = 'flat') {
+		const s = this.get(mat);
 		let prev = null;
 		for (let k = 0; k < pts.length; k++) {
 			const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
@@ -68,13 +68,16 @@ export class Kit {
 			}
 			if (prev) for (let j = 0; j < sides; j++) {
 				const j2 = (j + 1) % sides;
-				s.tri(prev[j], ring[j2], ring[j]);
-				s.tri(prev[j], prev[j2], ring[j2]);
+				s.tri(prev[j], ring[j], ring[j2]);
+				s.tri(prev[j], ring[j2], prev[j2]);
 			}
 			prev = ring;
-			if (cap && k === pts.length - 1) {
-				const m = s.vert(pts[k], d, [c[0], c[1]], [c[2], rough]);
-				for (let j = 0; j < sides; j++) s.tri(m, ring[j], ring[(j + 1) % sides]);
+			if (cap && (k === 0 || k === pts.length - 1)) {
+				// Both ends: from below, a tube open at its foot is looked straight through. Their points are their
+				// own, for the light falls on an end as on something flat.
+				const e = k ? 1 : -1, q = [c[0], c[1]], v = [c[2], rough], n = d.map((x) => x * e), m = s.vert(pts[k], n, q, v);
+				const rim = ring.map((o) => s.vert(s.v.slice(o * 10, o * 10 + 3), n, q, v));
+				for (let j = 0; j < sides; j++) { const a = rim[j], b = rim[(j + 1) % sides]; s.tri(m, e > 0 ? b : a, e > 0 ? a : b); }
 			}
 		}
 	}

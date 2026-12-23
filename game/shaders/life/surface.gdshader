@@ -12,8 +12,8 @@ uniform float base_roughness = 0.8;
 uniform float wet = 0.0;
 // The site's corner: the patterns start there.
 uniform vec3 origin = vec3(0.0);
-// Where two tees of a drop ceiling cross: each room's grid is centred on it.
-instance uniform vec2 grid_origin = vec2(0.0);
+// Where two tees of a drop ceiling cross, from UV2: each room's grid is centred on it.
+varying flat vec2 grid_origin;
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -21,6 +21,7 @@ varying vec3 own_pos;
 varying vec3 own_normal;
 
 void vertex() {
+	grid_origin = UV2;
 	own_pos = VERTEX;
 	own_normal = NORMAL;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - origin;
