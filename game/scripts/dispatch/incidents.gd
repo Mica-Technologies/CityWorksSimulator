@@ -108,6 +108,7 @@ const NEVER := {
 	"signal": [], "fire": [], "water": ["flow_test"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie"],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
+	"metro": ["first", "relief", "trip", "door", "held", "round", "weft", "alarm", "slow", "brake", "power"],
 	"medic": ["rig", "crash", "standby"],
 	"bus": ["inspect", "short", "run", "late", "detour", "breakdown", "full"],
 	"police": ["dark", "school", "disabled", "radar", "crash", "flagger", "letout", "gates"],
