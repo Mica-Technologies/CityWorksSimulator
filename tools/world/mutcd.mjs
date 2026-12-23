@@ -1,6 +1,11 @@
 // Checks every designed signal against the MUTCD, 11th Edition, Part 4 (and what Massachusetts adds).
 // `must` is a Standard; `should` is Guidance. The build prints what fails; nothing marked `must` may.
+// Rules that begin with MA are the state's own and have not been read in its text: they are marked so.
 const FT = 0.3048;
+/** Middle of a pedestrian head above the sidewalk and half its height, as the game hangs it (site_view.gd). */
+const PED = [2.72, 0.24];
+/** Seconds a driver needs: one to react, then 10 ft/s2 to stop; and to clear the width with a 20 ft car. */
+export const kinematic = (mph, widthFt) => { const v = mph * 1.46667; return [1 + v / 20, (widthFt + 20) / v - 1]; };
 
 /** Where a head really hangs: [x, z], and the height of its middle above the road. */
 export function headAt(sig, h) {
@@ -17,6 +22,13 @@ export function headAt(sig, h) {
 /** Height and width of a face with its backplate, metres. */
 export const SIZE = { ball3: [1.32, 0.61], arrow3: [1.32, 0.61], fyaL: [1.32, 0.61], fyaR: [1.32, 0.61], fya4: [1.66, 0.61], doghouse: [1.32, 0.97] };
 const CIRCULAR = new Set(['ball3', 'doghouse']);
+
+/** Where a post stands from the end of the crosswalk that a head on it faces across: behind the kerb, and to the side. */
+export const buttonAt = (p, c, q) => {
+	const [e] = q.face[0] * (c.b[0] - c.a[0]) + q.face[1] * (c.b[2] - c.a[2]) > 0 ? [c.a] : [c.b], x = p[0] - e[0], z = p[2] - e[2];
+	return [-(x * q.face[0] + z * q.face[1]), Math.abs(x * q.face[1] - z * q.face[0])];
+};
+export const buttonOk = (s, o, c) => s > 0.45 && s < 3.06 && o < c.w / 2 + 1.53;
 
 export function check(sig) {
 	const out = [];
@@ -45,24 +57,27 @@ export function check(sig) {
 		const near = f.some((q) => q.along < 30);          // then farther than 180 ft is allowed
 		const good = main.filter((q) => q.along >= 40 && (q.along <= 180 || near) && Math.abs(q.o - mid) / FT <= (q.along + 10) * Math.tan(20 * Math.PI / 180));
 		if (!good.length) say('must', '4D.07/08', ap, `no face in the cone: ${main.map((q) => `${q.along.toFixed(0)} ft on, ${((q.o - mid) / FT).toFixed(0)} ft over`).join('; ')}`);
-		else if (good.length < 2 && ap.lanes.length > 1) say('should', '4D.07', ap, 'only one face in the cone');
+		else if (good.length < 2) say('should', '4D.07', ap, 'only one face in the cone');
 		// Massachusetts: overhead faces for three lanes or two through lanes (4D.05, 06A), and no through face
 		// left of the left-turn face on the same support (4D.07, 13A).
-		if ((ap.lanes.length >= 3 || n >= 2) && !f.some((q) => q.mount !== 'post')) say('should', 'MA 4D.05', ap, 'no overhead faces');
-		for (const q of f) if (q.phase === ap.leftPhase && q.phase > 0 && !CIRCULAR.has(q.type) && q.mount !== 'post') for (const t of f) if (CIRCULAR.has(t.type) && t.mount === q.mount && t.pole === q.pole && t.arm === q.arm && t.span === q.span && t.o < q.o - 0.1) say('must', 'MA 4D.07', ap, 'through face left of the left-turn face');
+		if ((ap.lanes.length >= 3 || n >= 2) && !f.some((q) => q.mount !== 'post')) say('should', 'MA 4D.05 (unverified)', ap, 'no overhead faces');
+		for (const q of f) if (q.phase === ap.leftPhase && q.phase > 0 && !CIRCULAR.has(q.type) && q.mount !== 'post') for (const t of f) if (CIRCULAR.has(t.type) && t.mount === q.mount && t.pole === q.pole && t.arm === q.arm && t.span === q.span && t.o < q.o - 0.1) say('must', 'MA 4D.07 (unverified)', ap, 'through face left of the left-turn face');
 		// 8 ft between faces; a cluster is measured from its nearest column.
 		const s = [...f].filter((q) => !q.extra).sort((a, b) => a.o - b.o);
 		for (let i = 1; i < s.length; i++) {
 			const gap = (s[i].o - s[i - 1].o - (s[i - 1].type === 'doghouse' ? 0.18 : 0) - (s[i].type === 'doghouse' ? 0.18 : 0)) / FT;
-			if (gap < 7.995) say(CIRCULAR.has(s[i].type) && CIRCULAR.has(s[i - 1].type) ? 'must' : 'should', '4D.07', ap, `faces ${gap.toFixed(1)} ft apart (${s[i - 1].type}, ${s[i].type})`);
+			// A Standard between two faces for the through movement, and between two of one turn's own faces
+			// with one of them over the road; Guidance between the faces of two movements.
+			const both = CIRCULAR.has(s[i].type) && CIRCULAR.has(s[i - 1].type), turn = !CIRCULAR.has(s[i].type) && s[i].type === s[i - 1].type && s[i].phase === s[i - 1].phase && (s[i].mount !== 'post' || s[i - 1].mount !== 'post');
+			if (gap < 7.995) say(both || turn ? 'must' : 'should', '4D.07', ap, `faces ${gap.toFixed(1)} ft apart (${s[i - 1].type}, ${s[i].type})`);
 		}
 		const posts = main.filter((q) => q.mount === 'post');
-		if (ap.thru && main.length === posts.length && !(posts.some((q) => q.o > Math.max(...os)) && posts.some((q) => q.o < Math.min(...os)))) say('must', '4D.07', ap, 'post faces not one each side');
+		if (main.length && main.length === posts.length && !(posts.some((q) => q.o > Math.max(...os)) && posts.some((q) => q.o < Math.min(...os)))) say('must', '4D.07', ap, 'post faces not one each side');
 		for (const q of f) {
 			const half = SIZE[q.type][0] / 2;
 			if (q.mount !== 'post' && (q.cy - half) / FT < 15) say('must', '4D.09', ap, `${q.type} ${((q.cy - half) / FT).toFixed(1)} ft over the road`);
 			if (q.mount === 'post' && (q.cy - 0.52) / FT < 8) say('must', '4D.09', ap, 'post face under 8 ft');
-			if (q.mount === 'post' && (q.cy + 0.52) / FT > 19) say('must', '4D.09', ap, 'post face over 19 ft');
+			if (q.mount === 'post' && (q.cy - 0.52) / FT > 19) say('should', '4D.09', ap, 'bottom of a post face over 19 ft');
 			const top = (q.cy + half) / FT, lim = q.along >= 53 ? 25.6 : 21 + (q.along - 40) * 4.6 / 13;
 			if (q.mount !== 'post' && q.along >= 40 && top > lim + 0.05) say('should', '4D.09', ap, `top at ${top.toFixed(1)} ft, ${q.along.toFixed(0)} ft away`);
 			if (q.along > 180 && !near) say('must', '4D.08', ap, `face ${q.along.toFixed(0)} ft away and none on the near side`);
@@ -73,7 +88,7 @@ export function check(sig) {
 				else if (q.mount !== 'post' && !lanes.some((l) => Math.abs(l.o - q.o) < 1.7)) say('should', '4D.07', ap, 'left face not over its lane');
 			}
 			if (q.type === 'ball3' && q.mount !== 'post' && ap.thru && ap.lanes.some((l) => l.mv === 'L' && Math.abs(l.o - q.o) < 1.55)) say('should', '4D.07', ap, 'circular green over the left-turn lane');
-			if (q.type === 'ball3' && ap.thru && q.mount !== 'post' && ap.lanes.some((l) => l.mv === 'R' && Math.abs(l.o - q.o) < 1.2)) say('should', '4F.11', ap, 'circular face centred on the right-turn lane');
+			if (q.type === 'ball3' && ap.thru && q.mount !== 'post' && ap.lanes.some((l) => l.mv === 'R' && Math.abs(l.o - q.o) < 1.2)) say('should', 'right-turn lane (unverified)', ap, 'circular face centred on the right-turn lane');
 		}
 		// 4F.16: no circular green to a stem posted 35 or more.
 		if (!ap.thru && ap.mph >= 35 && f.some((q) => CIRCULAR.has(q.type))) say('must', '4F.16', ap, `circular green on a ${ap.mph} mph stem`);
@@ -84,7 +99,7 @@ export function check(sig) {
 	const ride = (level, rule, text) => out.push({ level, rule, text: `${sig.name}: ${text}` }), legs = sig.legs || [];
 	for (const b of sig.bikes || []) {
 		const q = sig.poles[b.pole], low = (b.y - (b.size === 20 ? 0.4 : 0.22)) / FT, main = b.size !== 10;
-		if (legs[b.leg] && !['path', 'protected'].includes(legs[b.leg].e.bike?.kind)) ride('must', '4H.01', 'bicycle face for a lane shared with cars');
+		if (legs[b.leg] && !['path', 'protected'].includes(legs[b.leg].e.bike?.kind)) ride('must', '4H.02', 'bicycle face for a lane shared with cars');
 		if (main && b.sign === '') ride('must', '4H.03', 'bicycle face without its sign');
 		if (main && b.dist / FT > 120 && !sig.bikes.some((o) => o.leg === b.leg && o.size === 10)) ride('must', '4H.08', `bicycle face ${b.dist} m away and none on the near side`);
 		else if (main && b.dist / FT > 80 && !sig.bikes.some((o) => o.leg === b.leg && o.size === 10)) ride('should', '4H.08', 'bicycle face far away and none on the near side');
@@ -97,9 +112,9 @@ export function check(sig) {
 		if (!p.every((k) => sig.phases[k])) ride('must', '4H.01', 'bicycle overlap of a phase that is not there');
 		// No street may leave across the path while it is green, and nobody may be walking over it.
 		if (legs.some((l) => l.e.bike?.kind !== 'path' && l.d[0] * w[0] + l.d[1] * w[1] > 0.35)) ride('must', '4H.01', 'turning cars cross the bicycle green');
-		if (sig.bike.walks.some((k) => p.includes(k))) ride('must', 'MA 4H.01', 'people walk across the bicycle green');
+		if (sig.bike.walks.some((k) => p.includes(k))) ride('must', 'MA 4H.01 (unverified)', 'people walk across the bicycle green');
 		const y = Math.max(...p.map((k) => sig.phases[k].yellow)), r = Math.max(...p.map((k) => sig.phases[k].red));
-		if (y < 3) ride('must', '4H.11', `bicycle yellow ${y}`);
+		if (y < 3) ride('should', '4H.11', `bicycle yellow ${y}`);
 		if (sig.bike.min + y + r < 6 + (sig.bike.width + 1.83) / 4.47 - 0.01) ride('should', '4H.11', 'bicycle minimum too short');
 	}
 	for (const ap of sig.approaches) {
@@ -116,17 +131,44 @@ export function check(sig) {
 		if (sig.phases[s.phase].recall === 'none') ride('must', '9E.11', 'two-stage box on a phase that has to be called');
 		if (!sig.approaches.find((a) => a.phase === s.phase && a.leg === s.leg)?.ntor) ride('must', '9E.11', 'two-stage box where cars may turn on red');
 	}
-	// 4I.03: pedestrian heads 7 to 10 ft up; 4I.06: walk 7 s, and clearance at 3.5 ft/s with a 2 s buffer.
+	// 4I.03: pedestrian heads 7 to 10 ft up. 4I.06: the change interval and what follows it cover the crossing
+	// at the speed it was worked out for, with 2 s of buffer (Standards); 3.5 ft/s, 7 s of walk and 3 ft/s for
+	// the whole crossing from the button, 6 ft back, are Guidance.
+	const one = (level, rule, text) => out.push({ level, rule, text: `${sig.name}: ${text}` });
 	for (const c of sig.crosswalks) {
-		const p = sig.phases[c.phase];
-		if (p.walk < 7 || p.fdw + p.yellow + p.red < c.len / FT / 3.5 || p.yellow + p.red < 2) out.push({ level: 'must', rule: '4I.06', text: `${sig.name}: pedestrian timing on ${c.phase}` });
-		if (sig.peds.filter((q) => q.leg === c.leg).length !== 2) out.push({ level: 'must', rule: '4I.03', text: `${sig.name}: crosswalk without two heads` });
+		const p = sig.phases[c.phase], ft = c.len / FT, end = p.fdw + p.yellow + p.red;
+		if (p.yellow + p.red < 2) one('must', '4I.06', `no 2 s buffer after the walk on ${c.phase}`);
+		if (end < ft / 4) one('must', '4I.06', `${end.toFixed(1)} s to clear ${ft.toFixed(0)} ft on ${c.phase}`);
+		else if (end < ft / 3.5) one('should', '4I.06', `${end.toFixed(1)} s is under 3.5 ft/s for ${ft.toFixed(0)} ft on ${c.phase}`);
+		if (p.walk < 7) one('should', '4I.06', `walk ${p.walk} s on ${c.phase}`);
+		if (p.walk + end < (ft + 6) / 3) one('should', '4I.06', `walk and clearance ${(p.walk + end).toFixed(1)} s for ${ft.toFixed(0)} ft on ${c.phase}`);
+		const mine = sig.peds.filter((q) => q.leg === c.leg);
+		if (mine.length !== 2) one('must', '4I (unverified)', 'crosswalk without two heads');
+		for (const q of mine) { const low = ((q.y ?? PED[0]) - PED[1]) / FT; if (low < 7 || low > 10) one('must', '4I.03', `pedestrian head ${low.toFixed(1)} ft up`); }
+		// 4I.05: the button within 5 ft of the outside of the crosswalk and 1.5 to 10 ft from the kerb.
+		for (const q of mine) if (q.button) { const [s, o] = buttonAt(sig.poles[q.pole].p, c, q); if (!buttonOk(s, o, c)) one('should', '4I.05', `button ${(o / FT).toFixed(0)} ft from the middle of the crosswalk and ${(s / FT).toFixed(0)} ft from the curb`); }
 	}
-	// 4I.05: posts stand outside the lines of the crosswalk, not in the way of those who use it.
+	// 4A.07: posts stand outside the lines of the crosswalk, not in the way of those who use it.
 	for (const c of sig.crosswalks) for (const [e, o] of [[c.a, c.b], [c.b, c.a]]) for (const q of sig.poles) {
 		const L = Math.hypot(e[0] - o[0], e[2] - o[2]), f = [(e[0] - o[0]) / L, (e[2] - o[2]) / L], x = q.p[0] - e[0], z = q.p[2] - e[2];
-		if (Math.abs(x * f[0] + z * f[1]) < 3 && Math.abs(x * f[1] - z * f[0]) < c.w / 2) out.push({ level: 'should', rule: '4I.05', text: `${sig.name}: ${q.kind} in the path of a crosswalk` });
+		if (Math.abs(x * f[0] + z * f[1]) < 3 && Math.abs(x * f[1] - z * f[0]) < c.w / 2) one('should', '4A.07', `${q.kind} in the path of a crosswalk`);
 	}
-	for (const p of Object.values(sig.phases)) if (p.yellow < 3 || p.yellow > 6 || p.red > 6) out.push({ level: 'must', rule: '4F.17', text: `${sig.name}: clearance ${p.yellow}/${p.red}` });
+	// 4F.17: how long yellow and red last must come from engineering practice: here the kinematic equation.
+	// The 3 to 6 s range of yellow and the 6 s limit of red are Guidance.
+	for (const [k, p] of Object.entries(sig.phases)) {
+		const [y, r] = kinematic(p.v85, p.width || 0);
+		if (!(p.yellow > 0) || p.yellow < y - 0.05) one('must', '4F.17', `yellow ${p.yellow} s on ${k}, ${y.toFixed(1)} s needed at ${p.v85} mph`);
+		if (p.width && !(p.red >= Math.min(r, 6) - 0.05)) one('must', '4F.17', `red ${p.red} s on ${k}, ${r.toFixed(1)} s needed for ${p.width} ft`);
+		if (p.yellow < 3 || p.yellow > 6 || p.red > 6) one('should', '4F.17', `clearance ${p.yellow}/${p.red} on ${k}`);
+	}
+	// 3B.19 and 3C.03: the stop line 4 ft before the crosswalk, or 4 to 30 ft from the street it stops for.
+	for (const ap of sig.approaches) {
+		const l = legs[ap.leg], end = l?.e.ends[l.end];
+		if (!end) continue;
+		const to = (end.stop - (end.xw ? end.xw[1] : l.cut)) / FT;
+		if (!(end.stop > 0)) say('should', '3B.19', ap, 'no stop line');
+		else if (to < 3.999 || (!end.xw && to > 30)) say('should', '3B.19', ap, `stop line ${to.toFixed(2)} ft before the ${end.xw ? 'crosswalk' : 'street'}`);
+		if (end.xw && (end.xw[1] - end.xw[0]) / FT < 6) say('must', '3C.03', ap, 'crosswalk under 6 ft wide');
+	}
 	return out;
 }

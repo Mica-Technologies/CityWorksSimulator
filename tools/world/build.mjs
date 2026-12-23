@@ -323,7 +323,8 @@ bikes.ramps(net, drops);
 	const count = {};
 	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
 	log(`MUTCD: ${signals.reduce((a, s) => a + s.approaches.length, 0)} approaches checked ${JSON.stringify(count)}`);
-	for (const f of found.filter((x, i) => x.level === 'must' || i < 12)) console.log('   ', f.level, f.rule, f.text);
+	const shown = {};
+	for (const f of found) if (f.level === 'must' || (shown[f.rule] = (shown[f.rule] || 0) + 1) <= 6 || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
 	// Before anything is written: the map that is there stays as it was.
 	if (found.some((f) => f.level === 'must')) process.exit(2);
 	if (process.argv.includes('--check')) process.exit();
