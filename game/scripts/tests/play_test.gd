@@ -6,6 +6,7 @@ var game: Game
 var fails := 0
 var checks := 0
 var p: Player
+var between := Callable()           # asked before each step of a signal's walk-through
 
 
 func ok(c: bool, what: String) -> void:
@@ -42,6 +43,8 @@ func _go() -> void:
 		ok(game.windows.open_ == "title", "Escape does the same")
 	elif part == "saving":
 		await SavePlay.new(self).call_()
+	elif part == "resume":
+		await ResumePlay.new(self).call_()
 	elif part.begins_with("radio"):
 		GameState.trade = "radio"
 		await game.begin("practice")
@@ -130,6 +133,11 @@ func _go() -> void:
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
+	elif part == "perf":
+		var perf := PerfTest.new(self)
+		await perf.title()
+		await game.begin("practice")
+		await perf.call_()
 	elif part == "ride":
 		await game.begin("practice")
 		await RidePlay.new(self).call_()
@@ -761,7 +769,8 @@ func _follow(kind: String, want: String) -> void:
 			ok(c.where() != null, "%s: no place for %s" % [kind, st.act])
 		if GameState.args.has("pics"):
 			await pic("walk_%s_%02d" % [kind, n])
-		await _obey(st)
+		if not between.is_valid() or not await between.call(str(st.do)):
+			await _obey(st)
 		await frames(2)
 	if GameState.args.has("only"):
 		print("\n".join(path))

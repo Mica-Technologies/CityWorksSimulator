@@ -28,6 +28,16 @@ const run = (name, args, minutes = 12) => new Promise((done) => {
 		done(ok);
 	});
 });
+// The parts that are plain Node, with nothing of the game's: quick, so they go first.
+const plain = (name, file) => new Promise((done) => {
+	const p = spawn(process.execPath, [path.join(root, file)], { stdio: ['ignore', 'pipe', 'pipe'] });
+	let text = '';
+	for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text += d; });
+	p.on('error', (e) => { text += e; });
+	p.on('close', (code) => { console.log(`${code === 0 ? 'ok  ' : 'FAIL'}  ${name}`); if (code !== 0) console.log(text); done(code === 0); });
+});
+let bad = 0;
+if (!(await plain('mutcd', 'tools/world/mutcd_test.mjs'))) bad++;
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) process.exit(1);
@@ -43,7 +53,7 @@ jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);
 jobs.push(['net-wire', ['res://scenes/net_wire_test.tscn', '--', '--test']]);
 jobs.push(['paving-mat', ['res://scenes/paving_mat_test.tscn', '--', '--test']]);
 for (const t of ['paving', 'road', 'sanitation', 'police']) jobs.push(['street-' + t, ['res://scenes/street_test.tscn', '--', '--test', '--trade=' + t]]);
-for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,medic,road,snow,sanitation,engine,police,bus,zone,metro']) jobs.push(['saving-' + p.split(',')[0], ['res://scenes/save_test.tscn', '--', '--test', `--only=${p}`]]);
+for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,medic,road,snow,sanitation,engine,police,bus,zone,metro,tow']) jobs.push(['saving-' + p.split(',')[0], ['res://scenes/save_test.tscn', '--', '--test', `--only=${p}`]]);
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
@@ -64,13 +74,13 @@ jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
+jobs.push(['kept', ['res://scenes/kept_test.tscn', '--', '--test']]);
 jobs.push(['looks', ['res://scenes/looks_test.tscn', '--', '--test']]);
 jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--city']]);
 jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
 jobs.push(['radio-system', ['res://scenes/radio_net_test.tscn', '--', '--test']]);
 jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
 for (const p of ['radio,cell,paving,water', 'power,sanitation,road', 'snow,engine', 'zone']) jobs.push(['share-city-' + p.split(',')[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
-let bad = 0;
 await Promise.all(Array.from({ length: wide }, async () => { while (jobs.length) if (!(await run(...jobs.shift()))) bad++; }));
 console.log(bad ? `${bad} failed` : 'all passed');
 process.exit(bad ? 1 : 0);

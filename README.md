@@ -97,6 +97,10 @@ brought out. Settings, Game, Fuel makes it stricter or turns it off.
 
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
+**What it needs** (estimates, until it has been run on such computers): a graphics chip of about 2020 such as Iris Xe,
+Vega 8 or M1, four cores and 8 GB of memory for 1080p on Low; an RTX 2060, RX 5600 XT or M1 Pro, six cores and 16 GB
+for 1440p on High. [docs/performance.md](docs/performance.md) has the budget behind it and how to measure it.
+
 Built with Godot 4.8.
 
 Makers, models and places in the game are invented. It is a game, not training: never open a real cabinet
@@ -167,8 +171,8 @@ outside it are refused. If others cannot find the host, let the game through the
   coordination, time of day plans, preemption, flashing yellow arrows and detector logic.
 - The cabinet is a circuit. Every part passes voltage or does not, and the monitor trips on what it
   measures. A fault is something broken in that circuit, never a scripted answer.
-- The heads are laid out by the MUTCD, 11th Edition. Every build of the map checks each approach and
-  fails on any Standard that is not met.
+- The signals, signs and pavement markings are laid out by the MUTCD, 11th Edition. Every build of the
+  map checks each approach, street and grade crossing and fails on any Standard that is not met.
 - Yellow and red times come from the kinematic formula, and pedestrian times from the crossing length.
 - There are two controllers, each with its own menus and keys: a shelf unit with a 16-line screen, and a
   2070-style rack unit with 8 lines and a hex keypad.

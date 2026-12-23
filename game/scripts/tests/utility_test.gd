@@ -27,7 +27,9 @@ func _ready() -> void:
 			if c is Game:
 				game = c
 	ok(game != null and game.ready_, "the city opens")
-	if game and game.ready_:
+	if game and game.ready_ and GameState.args.has("places"):
+		await _places()
+	elif game and game.ready_:
 		await _water()
 		await _power()
 		await _cell()
@@ -211,6 +213,58 @@ func _turn(w: WaterTrade, valves: Array) -> void:
 	Kit.tool = "meter"
 
 
+# ---------------------------------------------------------------- where a bucket truck stands
+
+## Everything a job of the power company can send a bucket up to: [what, where].
+func _high_places(w: PowerTrade) -> Array:
+	var g := w.grid()
+	var out := []
+	for i in g.n_lights:
+		if g.head(i) != 6 and w.jobs.can_light(i):
+			out.append(["light %d" % i, g.light_foot(i), g.light_at(i)])
+	for i in g.n_poles:
+		if w.jobs._calm(int(g.poles[i * PowerGrid.POLE + 5])) and w.jobs._pole_curb(i):
+			out.append(["pole %d" % i, g.pole_at(i), g.pole_at(i)])
+	for s: Dictionary in g.secs:
+		if s.kind == "recloser" and int(s.pole) >= 0:
+			out.append(["recloser %d" % int(s.pole), g.pole_at(int(s.pole)), g.pole_at(int(s.pole))])
+	return out
+
+
+## Every one of them, square by square: the truck finds a place from which the bucket gets there. Too long for
+## each time: `--places` does it all, `--places=2 --parts=8` one part. To be done when the map has changed.
+func _places() -> void:
+	var w := game.power
+	await _begin(w)
+	var squares := {}
+	for q: Array in _high_places(w):
+		squares.get_or_add(Vector2i(floori(q[1].x / 200.0), floori(q[1].z / 200.0)), []).append(q)
+	var keys: Array = squares.keys()
+	keys.sort()
+	var parts := int(GameState.args.get("parts", "1"))
+	var part := int(GameState.args.places) if parts > 1 else 0
+	var seen := 0
+	game._moving = true
+	for k in range(keys.size() * part / parts, keys.size() * (part + 1) / parts):
+		var list: Array = squares[keys[k]]
+		await game.settle(Vector3((keys[k].x + 0.5) * 200.0, list[0][1].y, (keys[k].y + 0.5) * 200.0))
+		game.main.traffic.clear()
+		game.main.traffic._find_near()
+		for q: Array in list:
+			seen += 1
+			ok(_stands(q[1], q[2]), "the bucket gets to %s at %s" % [q[0], q[1]])
+	game._moving = false
+	print("  %d places in %d squares" % [seen, keys.size()])
+
+
+func _stands(to: Vector3, it: Vector3) -> bool:
+	# With no place at all it answers with one beside the thing itself: that does not count.
+	if game.kerbside(to, Truck.REACH - 0.5).is_empty():
+		return false
+	var at: Vector3 = game.kerbside(to)[0]
+	return Vector2(at.x - it.x, at.z - it.z).length() < Truck.REACH
+
+
 # ---------------------------------------------------------------- power
 
 func _power() -> void:
@@ -226,12 +280,17 @@ func _power() -> void:
 			var pole: int = w.make(k).pole
 			ok(not w.jobs._span_of(w.jobs.sec_at(pole)).is_empty(), "%s: a span to break after pole %d" % [k, pole])
 	# From where the truck is sent, the bucket gets to everything that is done up there.
-	for i in 3:
-		w.take(w.make("tree"))
-		await game.reach("", w.active.where.limb, true)
-		w._look()
-		for k: String in ["limb", "wire"]:
-			ok(w.things.has(k) and game.truck.can_reach(w.things[k].global_position), "tree on span %s: the bucket reaches the %s" % [w.active.span, k])
+	for k: String in w.kinds():
+		w.take(w.make(k))
+		var stops := {}
+		for on: String in w.active.where:
+			stops.get_or_add(w.active.where[on], []).append(on)
+		for to: Vector3 in stops:
+			await game.reach("", to, true)
+			w._look()
+			for on: String in stops[to]:
+				if w.things.has(on) and w.things[on].info.high:
+					ok(game.truck.can_reach(w.things[on].global_position), "%s at %s: the bucket reaches the %s" % [k, w.active.spot, on])
 		w.give_up()
 
 

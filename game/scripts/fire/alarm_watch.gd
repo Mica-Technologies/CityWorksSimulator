@@ -29,7 +29,8 @@ func setup(g: Game) -> void:
 
 
 func _opened(p: Premises.Place) -> void:
-	wiring[p.id] = FireWiring.new(p)
+	p.wiring = FireWiring.new(p)
+	wiring[p.id] = p.wiring
 	p.fire.city_sends = true
 	p.lamps_off = false
 	var e := Egress.new().setup(p)

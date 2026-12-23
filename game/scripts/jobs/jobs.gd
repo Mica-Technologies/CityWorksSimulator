@@ -210,6 +210,37 @@ func take(j: Dictionary) -> void:
 	changed.emit()
 
 
+## A call from a save: what is wrong at the signal comes with it.
+func take_up(j: Dictionary) -> void:
+	open.erase(j)
+	active = j
+	j.started = true
+	Kit.begin_job()
+	Party.touch(j.site)
+
+
+## The call in hand as it stands: all there is to know about the signal, and what has been done.
+func pack_job() -> Dictionary:
+	return {"job": Unfinished.slim(active), "site": Share.site(active.site), "ok": _ok_t}
+
+
+## The cabinet comes back shut and locked, as everything does that has a door.
+func unpack_job(d: Dictionary) -> bool:
+	var s: SignalSite = active.site
+	Unfinished.lay_over(active, d.job)
+	s.visited = true
+	Share.into_site(s, d.site)
+	_ok_t = float(d.ok)
+	if _did("door_open") > 0 and _did("door_closed") == 0:
+		active.deeds.append(["door_closed", null])
+	GameState.remake.emit(s)
+	return true
+
+
+func built() -> bool:
+	return true
+
+
 func inject(j: Dictionary) -> void:
 	if j.get("live", false):
 		return

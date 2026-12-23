@@ -49,11 +49,18 @@ func call_() -> void:
 	# The file is cut short, as if the power had gone.
 	var text := FileAccess.get_file_as_string(Saves.at(FILE))
 	_put(text.left(text.length() / 2))
+	# Closing the game loads everything anew: nothing is in hand and no call is on the list.
+	game.keeper.forced = false
+	c.give_up()
+	c.open.clear()
+	Kit.reset()
 	game.started = false
 	await game.begin("continue")
 	await t.frames(60)
+	game.keeper.forced = true
 	t.ok(game.truck.global_position.distance_to(at) < 3.0, "the truck is where it was left")
-	t.ok(c.active.is_empty() and not c.open.is_empty() and c.open[0].title == title, "the call is on top of the list again")
+	t.ok(c.active.get("title", "") == title, "the call is in hand again")
+	t.ok(not c.open.any(func(j: Dictionary) -> bool: return j == c.active), "and no longer on the list")
 	await t.pic("saving_back")
 	game.windows.show_("tablet")
 	await t.frames(20)

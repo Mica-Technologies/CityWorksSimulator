@@ -12,6 +12,7 @@ const VERSION := 2
 
 static var away: Variant = null           # {file name: text} while in another's company, else null
 static var sent := Callable()             # tells them: (file name, text)
+static var ours := Callable()             # while others are in our company: (file name, text), false when it is not ours to write
 static var folder := HOME                 # a test puts its own here
 static var fell := {}                     # files that were damaged, and came from the copy before
 static var cost := 0.0                    # milliseconds the last save took of a frame
@@ -149,6 +150,8 @@ static func write(path: String, text: String, here := false) -> void:
 		away[path.get_file()] = text
 		if sent.is_valid():
 			sent.call(path.get_file(), text)
+		return
+	if not here and ours.is_valid() and not ours.call(path.get_file(), text):
 		return
 	if not _disk() or newer(path, true):
 		return

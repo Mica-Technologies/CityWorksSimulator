@@ -173,7 +173,9 @@ func save_settings() -> void:
 	var c := ConfigFile.new()
 	for k in KEPT:
 		c.set_value("settings", k, get(k))
-	c.save(FILE)
+	# Beside the old one first: a game that dies while it writes leaves the settings as they were.
+	if c.save(FILE + ".new") == OK:
+		DirAccess.rename_absolute(FILE + ".new", FILE)
 
 
 func apply() -> void:

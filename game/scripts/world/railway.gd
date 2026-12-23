@@ -47,7 +47,7 @@ func setup(net: Dictionary, t: Traffic, s: Signals) -> void:
 		crossings.append(x)
 		traffic.rails[int(d.e)] = x
 		_gear(x, d)
-		_signs(x, d, net)
+		_signs(d)
 
 
 func _s_of(at: Vector3) -> float:
@@ -411,8 +411,9 @@ func _gear(x: Dictionary, d: Dictionary) -> void:
 		n.add_child(mi)
 		_crossbuck(n, Vector3(0, 3.55, 0.09))
 		var no := Node3D.new()
-		no.position = Vector3(0, 1.95, 0.09)
-		n.add_child(no)
+		# On a post of its own past the track, with its bottom 7 ft up: under the lights it would hang too low.
+		no.position = Vector3(0, 2.53, 0.05)
+		_post(x.at + h * 6.6 + right * (half + 1.0) + Vector3(0, 0.13, 0), h).add_child(no)
 		SignArt.plate(no, 0.61, 0.76, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
 		for i in 4:
 			SignArt.text(no, ["DO NOT", "STOP", "ON", "TRACKS"][i], 0.105, Color(0.03, 0.03, 0.03), Vector3(0, 0.25 - i * 0.165, 0.005), 0.5)
@@ -473,57 +474,41 @@ func _crossbuck(n: Node3D, at: Vector3) -> void:
 		SignArt.text(b, q[2], 0.13, Color(0.03, 0.03, 0.03), Vector3(0, 0, 0.005), 1.08)
 
 
-## Warnings ahead: the round one on the street itself, and on the street beside the track one that
-## says the track is just round the corner.
-func _signs(x: Dictionary, d: Dictionary, net: Dictionary) -> void:
+## Warnings ahead, where the map's builder planned them: the round one on the street itself, and on a street
+## close beside the track one that says the track is just round the corner.
+func _signs(d: Dictionary) -> void:
 	var ink := Color(0.03, 0.03, 0.03)
 	var amber := Color(0.98, 0.74, 0.02)
-	for id in net.lanes.size():
-		var l: Dictionary = net.lanes[id]
-		if int(l.e) != int(d.e) or l.turn:
+	for q: Dictionary in d.get("signs", []):
+		var h := Vector3(q.h[0], 0, q.h[1])
+		var n := _post(Vector3(q.p[0], q.p[1], q.p[2]), h)
+		var up := float(q.up)
+		if q.k == "W10-1":
+			_lens(n, SignArt.paint(ink), Vector3(0, up, 0.05), 0.457, 0.006)
+			_lens(n, SignArt.paint(amber), Vector3(0, up, 0.053), 0.443, 0.006)
+			for a: float in [PI / 4.0, -PI / 4.0]:
+				var b := Node3D.new()
+				b.position = Vector3(0, up, 0.058)
+				b.rotation.z = a
+				n.add_child(b)
+				SignArt.plate(b, 0.86, 0.085, ink)
+			for s: float in [-1.0, 1.0]:
+				SignArt.text(n, "R", 0.20, ink, Vector3(s * 0.27, up, 0.064))
 			continue
-		var q := traffic.lane(id)
-		if q.right >= 0 and not net.lanes[q.right].turn or q.rail.is_empty() or q.rail.at < 130.0:
-			continue
-		var at := Traffic.along(q.pts, q.cum, q.rail.at - 110.0)
-		var h := Vector3(at[1].x, 0, at[1].z).normalized()
-		var n := _post(at[0] + Vector3(-h.z, 0, h.x) * (float(d.w) * 0.5 + 0.3 + 0.9), h)
-		_lens(n, SignArt.paint(ink), Vector3(0, 2.6, 0.05), 0.457, 0.006)
-		_lens(n, SignArt.paint(amber), Vector3(0, 2.6, 0.053), 0.443, 0.006)
-		for a: float in [PI / 4.0, -PI / 4.0]:
-			var b := Node3D.new()
-			b.position = Vector3(0, 2.6, 0.058)
-			b.rotation.z = a
-			n.add_child(b)
-			SignArt.plate(b, 0.86, 0.085, ink)
-		for s: float in [-1.0, 1.0]:
-			SignArt.text(n, "R", 0.20, ink, Vector3(s * 0.27, 2.6, 0.064))
-	if x.site == null:
-		return
-	var s: SignalSite = x.site
-	for a: Dictionary in s.approaches:
-		var h := Vector3(a.heading[0], 0, a.heading[1])
-		if absf(h.dot(x.dir)) > 0.5:
-			continue
-		var right := Vector3(-h.z, 0, h.x)
-		var o := 0.0
-		for l: Dictionary in a.lanes:
-			o = maxf(o, l.o)
-		var n := _post(Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * 62.0 + right * (o + float(d.w) * 0.5 + 0.9), h)
 		var p := Node3D.new()
-		p.position = Vector3(0, 2.7, 0.05)
+		p.position = Vector3(0, up, 0.05)
 		n.add_child(p)
 		var dia := Node3D.new()
 		dia.rotation.z = PI / 4.0
 		p.add_child(dia)
-		SignArt.plate(dia, 0.76, 0.76, amber, ink)
-		var to: float = signf((x.at - s.at).dot(right))
-		_bar(p, 0.0, 0.0, 0.075, 0.66, ink)
-		_bar(p, to * 0.16, 0.0, 0.30, 0.06, ink)
-		_bar(p, to * 0.17, 0.0, 0.022, 0.34, ink)
-		_bar(p, to * 0.235, 0.0, 0.022, 0.34, ink)
+		SignArt.plate(dia, 0.914, 0.914, amber, ink)
+		var to := float(q.to)
+		_bar(p, 0.0, 0.0, 0.09, 0.79, ink)
+		_bar(p, to * 0.19, 0.0, 0.36, 0.07, ink)
+		_bar(p, to * 0.20, 0.0, 0.026, 0.41, ink)
+		_bar(p, to * 0.28, 0.0, 0.026, 0.41, ink)
 		for i in 4:
-			_bar(p, to * 0.2025, -0.13 + i * 0.087, 0.12, 0.018, ink)
+			_bar(p, to * 0.24, -0.156 + i * 0.104, 0.144, 0.022, ink)
 
 
 func _bar(p: Node3D, x: float, y: float, w: float, h: float, c: Color) -> void:
@@ -535,10 +520,10 @@ func _bar(p: Node3D, x: float, y: float, w: float, h: float, c: Color) -> void:
 
 func _post(at: Vector3, h: Vector3) -> Node3D:
 	var n := Node3D.new()
-	n.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 0.12, 0))
+	n.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at)
 	add_child(n)
 	var kit := {}
-	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, 1.4, 0)), Vector3(0.025, 1.6, 0.025))
+	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, 1.5, 0)), Vector3(0.025, 1.7, 0.025))
 	var mi := MeshInstance3D.new()
 	mi.mesh = Hardware.commit(kit)
 	mi.visibility_range_end = 260.0

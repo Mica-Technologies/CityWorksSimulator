@@ -98,6 +98,7 @@ func _ready() -> void:
 	add_child(coach)
 	add_child(hud)
 	main.dress.game = self
+	main.premises.wanted = _in_use
 	devices.game = self
 	add_child(devices)
 	add_child(windows)
@@ -441,8 +442,16 @@ func reach(name_: String, to: Vector3, driven: bool) -> void:
 	await _travel(name_, to, driven, func() -> Array: return kerbside(to))
 
 
-## The kerb nearest a place where the truck has room: [where, which way it faces].
-func kerbside(to: Vector3, tight := false) -> Array:
+## The kerb nearest a place where the truck has room: [where, which way it faces]. With `within`, only what is no
+## farther than that over the ground, in the lane beside the parked cars too, or nothing at all.
+func kerbside(to: Vector3, within := 0.0) -> Array:
+	# A bucket has to get there. Some of the work hangs a little beside the place that is asked for, so closer first.
+	if trade == "power" and within <= 0.0:
+		for r: float in [Truck.REACH - 2.5, Truck.REACH - 0.5]:
+			var near := kerbside(to, r)
+			if not near.is_empty():
+				return near
+	var tight := within > 0.0
 	var t: Traffic = main.traffic
 	var best := []
 	var least := 1e9
@@ -451,7 +460,12 @@ func kerbside(to: Vector3, tight := false) -> Array:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = b
 	q.collision_mask = 3
-	q.exclude = [truck.get_rid()]
+	var out: Array[RID] = [truck.get_rid()]
+	if tight:
+		# Cars that only drive by make room (see `_travel`).
+		for c in t._boxes:
+			out.append(c.get_rid())
+	q.exclude = out
 	for e: Array in t._near:
 		var l := t.lane(e[0])
 		if l.right >= 0 or l.length < 30.0:
@@ -472,22 +486,25 @@ func kerbside(to: Vector3, tight := false) -> Array:
 				for over: float in [1.5, -0.6] if tight else [1.5]:
 					var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * over
 					var cost := d + absf(along) * 0.8 + (8.0 if absf(along) < 7.0 else 0.0) + (12.0 if over < 0.0 else 0.0)
-					if cost >= least:
+					if cost >= least or tight and Vector2(at.x - to.x, at.z - to.z).length() > within:
 						continue
 					at.y = main.world.ground(at, at.y, at.y + 2.0)
 					q.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 1.3, 0))
 					if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
 						least = cost
 						best = [at, h]
-	# A bucket has to get there: closer to a corner than anybody else would stand.
-	if trade == "power" and not tight and (best.is_empty() or Vector2(best[0].x - to.x, best[0].z - to.z).length() > Truck.REACH - 0.5):
-		var near := kerbside(to, true)
-		if best.is_empty() or Vector2(near[0].x - to.x, near[0].z - to.z).length() < Vector2(best[0].x - to.x, best[0].z - to.z).length():
-			return near
-	return best if not best.is_empty() else [to + Vector3(4, 0, 4), Vector3.FORWARD]
+	return best if tight or not best.is_empty() else [to + Vector3(4, 0, 4), Vector3.FORWARD]
 
 
 ## Parks at a building and gets out, facing its door.
+## A job is in this building, or somebody of the crew is at it: it is not taken down, however far away this player is.
+func _in_use(p: Premises.Place) -> bool:
+	for c: Crew in crews.values():
+		if p in c.active.values() or c.active.get("place") is String and c.active.place == p.id:
+			return true
+	return Party.mates.values().any(func(m: Node) -> bool: return p.gap(m.place()) < Premises.BUILD)
+
+
 func visit(p: Premises.Place, driven: bool) -> void:
 	await _travel(p.d.address, p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), driven, func() -> Array:
 		var t := Time.get_ticks_msec()

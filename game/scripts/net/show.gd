@@ -288,4 +288,4 @@ func _open(r: Resource) -> Variant:
 
 
 static func allowed(c: String) -> bool:
-	return ClassDB.can_instantiate(c) and KINDS.any(func(k: String) -> bool: return c == k or ClassDB.is_parent_class(c, k))
+	return ClassDB.class_exists(c) and ClassDB.can_instantiate(c) and KINDS.any(func(k: String) -> bool: return c == k or ClassDB.is_parent_class(c, k))

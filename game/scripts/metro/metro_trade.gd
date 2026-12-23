@@ -52,7 +52,7 @@ func _init() -> void:
 	remembers = "riders remember"
 	helper = MetroCoach.new()
 	guide = [
-		["The handle", "One handle does it all. Forward gives power, 1 to 4. The middle is coast. Back gives brakes, 1 to 4. Brake 2 is a comfortable stop from any speed; Brake 4 is as hard as a normal stop gets. {jump} is the emergency brake: people fall over, so save it for emergencies."],
+		["The handle", "One handle does it all. Forward gives power, 1 to 4. The middle is coast. Back gives brakes, 1 to 4. Brake 2 is a comfortable stop from any speed; Brake 4 is as hard as a normal stop gets. {train_stop} is the emergency brake: people fall over, so save it for emergencies."],
 		["Signals and the cab limit", "The line is cut into blocks, and only one train may be in each. Green: at least two blocks are clear. Yellow: the next signal is red. Red: stop. The LIMIT in the cab counts all that for you and never goes above what the curve allows. Stay over it for more than a few seconds and the train brakes by itself. Pass a red signal and it trips: the emergency brake comes on and you have to call control."],
 		["Stopping at the mark", "Stop with the cab at the yellow S5 board, within 3 feet. Begin with Brake 2 when the display says so, ease to Brake 1 near the end, and let it roll the last few feet."],
 		["Doors", "Look which side the platform is on before you touch a door button. Opening the side over the tracks is the worst mistake an operator can make. Before you close, look at the platform cameras. The train will not take power until every door is shut."],
@@ -250,7 +250,7 @@ func _clear_the_scene() -> void:
 				metro.get_off(MetroNet.v3(depot().board[int(active.yard)].p))
 			metro.sim.remove(t)
 		else:
-			_hand_over(t)
+			metro.sim.give_back(t)
 	if seated():
 		metro.stand_up()
 	_done_with_fix()
@@ -260,40 +260,6 @@ func _clear_the_scene() -> void:
 	_gauges_.clear()
 	_buzz.stop()
 	_horn.stop()
-
-
-## Another operator takes it from here.
-func _hand_over(t: MetroTrain) -> void:
-	t.ai = true
-	metro.sim.skip.erase(t.line + str(t.chain))
-	t.emergency = false
-	t.penalty = false
-	t.tripped = ""
-	t.stuck.clear()
-	t.weak = -1
-	t.alarm = -1
-	t.notch = 0
-	t.trip.erase("hold")
-	t.trip.erase("fixed")
-	var s := t.at_stop()
-	if t.v == 0.0 and not s.is_empty() and s.get("done", false):
-		var i := t.path.stops.find(s)
-		t.trip.i = i
-		t.trip.came = metro.sim.time
-		if i == t.path.stops.size() - 1:
-			t.state = "end"
-			t.rest = maxf(metro.sim.time + 90.0, sim_rest(t))
-		else:
-			t.state = "stop"
-	else:
-		t.state = "run"
-		t.open = [false, false]
-
-
-## When a train that has come to the end of the line leaves again.
-func sim_rest(t: MetroTrain) -> float:
-	var p: Dictionary = metro.sim.plans[t.line]
-	return float(t.trip.start) + p[t.way].time + p.rest
 
 
 func _done_with_fix() -> void:
@@ -325,26 +291,23 @@ func _work(delta: float) -> void:
 	if not t.ai:
 		_watch_train(t)
 		_trouble(t, delta)
-	for c: Dictionary in ([metro.shown[t].cabs[0]] if metro.shown.has(t) else []):
-		c.monitor.text = _cameras(t)
-		(c.lever as Node3D).position.z = -0.02 * t.notch
 
 
 func _keys(t: MetroTrain, delta: float) -> void:
 	_repeat -= delta
 	var to := 0
-	if Input.is_action_pressed("forward"):
+	if Input.is_action_pressed("train_power"):
 		to = 1
-	elif Input.is_action_pressed("back"):
+	elif Input.is_action_pressed("train_brake"):
 		to = -1
 	if to == 0:
 		_repeat = 0.0
 	elif _repeat <= 0.0:
-		_repeat = 0.28 if Input.is_action_just_pressed("forward") or Input.is_action_just_pressed("back") else 0.15
+		_repeat = 0.28 if Input.is_action_just_pressed("train_power") or Input.is_action_just_pressed("train_brake") else 0.15
 		notch(t.notch + to)
-	if Input.is_action_just_pressed("jump"):
+	if Input.is_action_just_pressed("train_stop"):
 		_emergency(t)
-	var side := "left" if Input.is_action_pressed("left") else ("right" if Input.is_action_pressed("right") else "")
+	var side := "left" if Input.is_action_pressed("train_left") else ("right" if Input.is_action_pressed("train_right") else "")
 	if side != _held:
 		_held = side
 		_hold = 0.0
@@ -353,7 +316,7 @@ func _keys(t: MetroTrain, delta: float) -> void:
 		if _hold > 0.45:
 			_hold = -1.0
 			press_doors(side)
-	if Input.is_action_pressed("mop") != _horn.playing:
+	if Input.is_action_pressed("train_horn") != _horn.playing:
 		if _horn.playing:
 			_horn.stop()
 		else:
@@ -546,7 +509,7 @@ func _key(t: MetroTrain, e: int) -> void:
 		if not turning():
 			GameState.toast.emit("That's the back of the train. The front cab is at the other end.", "info")
 			return
-		t.rest = sim_rest(t)
+		t.rest = metro.sim.rest_of(t)
 		metro.sim.turn(t)
 		active.info.legs = 1
 		active.owed = maxf(0.0, metro.sim.time + 40.0 - t.trip.start)
@@ -637,16 +600,25 @@ func _close(t: MetroTrain, i: int) -> void:
 		_door_fix(t)
 
 
-func _cameras(t: MetroTrain) -> String:
-	var s := t.at_stop()
-	if t.v > 0.0 or s.is_empty():
-		return "PLATFORM CAMERAS\nno platform"
-	var out := "%s\n" % metro.net.stations[s.id].name.to_upper()
-	if t.shut():
-		return out + "doors closed, all clear"
+## What stands under the picture of the platform cameras, and whether it is something to wait for.
+func camera_words(t: MetroTrain) -> Array:
+	if active.is_empty() or t != train() or t.v > 0.0 or t.at_stop().is_empty():
+		return ["NO PLATFORM", false]
 	if not t.stuck.is_empty():
-		return out + "car %d: door not closed" % (t.stuck[0][0] + 1)
-	return out + ("people getting on" if metro.sim.time < active.get("busy_until", 0.0) else "all clear")
+		return ["CAR %d: DOOR OPEN" % (t.stuck[0][0] + 1), true]
+	if t.shut():
+		return ["ALL DOORS CLOSED", false]
+	return ["PEOPLE GETTING ON", true] if metro.sim.time < active.get("busy_until", 0.0) else ["PLATFORM CLEAR", false]
+
+
+## The run sheet on its clip: when to leave each of the next stations.
+func sheet_words(t: MetroTrain) -> String:
+	if active.is_empty() or t != train() or float(t.trip.get("start", INF)) > 1e9:
+		return "Checks first.\nControl gives you\nyour time."
+	var out := []
+	for k in range(t.trip.i, mini(int(t.trip.i) + 9, t.path.stops.size())):
+		out.append("%s  %s" % [_exact(metro.sim.due(t, k)), metro.net.stations[t.path.stops[k].id].name])
+	return "\n".join(out)
 
 
 func _look_at_platform(t: MetroTrain) -> void:
@@ -1003,19 +975,35 @@ static func _exact(at: float) -> String:
 	return "%d:%02d:%02d" % [(s / 3600 + 11) % 12 + 1, s / 60 % 60, s % 60]
 
 
-## The number at the foot of the view while they drive.
+## The number at the foot of the view while they drive and look away from the panel, which shows it better.
 func dial() -> String:
-	return "%d / %d mph" % [roundi(train().v / MetroNet.MPH), int(train().code)] if mine() and seated() and cab.get("key", false) and not train().ai else ""
+	return "" if metro.facing(0.72) else "%d / %d mph" % [roundi(train().v / MetroNet.MPH), int(train().code)] if mine() and seated() and cab.get("key", false) and not train().ai else ""
 
 
 func hints() -> Array:
 	if metro == null or metro.ride.is_empty():
 		return []
 	if seated() and cab.get("key", false) and not train().ai:
-		return [["%s %s" % [Keys.title("forward"), Keys.title("back")], "power, brake"], ["%s %s" % [Keys.title("left"), Keys.title("right")], "doors (hold)"], [Keys.title("jump"), "emergency brake"], [Keys.title("mop"), "horn"], [Keys.title("down"), "stand up"]]
+		return [["%s %s" % [Keys.title("train_power"), Keys.title("train_brake")], "power, brake"], ["%s %s" % [Keys.title("train_left"), Keys.title("train_right")], "doors (hold)"], [Keys.title("train_stop"), "emergency brake"], [Keys.title("train_horn"), "horn"], [Keys.title("train_stand"), "stand up"]]
 	if metro.ride.seat >= 0:
-		return [[Keys.title("use"), "use"], [Keys.title("down"), "stand up"]]
+		return [[Keys.title("use"), "use"], [Keys.title("train_stand"), "stand up"]]
 	return [[Keys.title("tablet"), "phone"], [Keys.title("run"), "walk faster"]]
+
+
+# ---------------------------------------------------------------- what the others in the company see of it
+
+## The train somebody drives runs as they drive it, for everybody: with its doors, and with whoever rides along.
+func shared() -> Array:
+	var m: Metro = game.main.metro
+	return [["metro.trains", _trains_now, m.hear, false, MetroSim.gist]] if m.net else []
+
+
+func _trains_now() -> Dictionary:
+	var out: Dictionary = game.main.metro.heard_.duplicate()
+	var t := train() if mine() and not active.is_empty() else null
+	if t != null and not t.ai:
+		out[Party.works.facts.me] = metro.sim.wire(t, cab.key)
+	return out
 
 
 func marks() -> Array:

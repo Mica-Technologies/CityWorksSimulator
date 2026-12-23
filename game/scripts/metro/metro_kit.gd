@@ -52,6 +52,15 @@ func bar(a: Vector3, b: Vector3, r: float, col: Color, what := METAL, lit := 0.0
 		quad(a + p, b + p, b + q, a + q, col, what, lit, p + q)
 
 
+## A flat round face.
+func disc(c: Vector3, out: Vector3, r: float, col: Color, what := PAINT, lit := 0.0, sides := 12) -> void:
+	var x := out.cross(Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).normalized()
+	var y := out.cross(x).normalized()
+	var p := func(i: int) -> Vector3: return c + (x * cos(TAU * i / sides) + y * sin(TAU * i / sides)) * r
+	for i in range(0, sides, 2):
+		quad(c, p.call(i), p.call(i + 1), p.call(i + 2), col, what, lit, out)
+
+
 func mesh(glass := false) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	if v.is_empty():

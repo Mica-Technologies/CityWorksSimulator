@@ -37,7 +37,7 @@ func setup(map: Dictionary, index: Dictionary) -> void:
 		l.light_energy = 1.5
 		l.light_color = Color(1.0, 0.95, 0.86)
 		l.light_cull_mask = 0xFFFFF & ~LAYER
-		l.light_specular = 0.3
+		l.light_specular = 0.0          # or they stand in every pane of a train as white balls
 		l.visible = false
 		add_child(l)
 		_lamps.append(l)
@@ -135,6 +135,7 @@ func _load(id: String) -> void:
 		mi.mesh = f.mesh()
 		var below := id.begins_with("d")
 		if below:
+			mi.set_instance_shader_parameter("below", 1.0)
 			mi.layers = LAYER
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(mi)
@@ -190,8 +191,18 @@ static func sign_(l: Dictionary) -> Node3D:
 	t.shaded = false
 	t.double_sided = false
 	t.modulate = Color(str(l.c)).darkened(0.12)
-	t.visibility_range_end = 40.0 + float(l.h) * 260.0
+	# Small print is only drawn where it can be read.
+	t.visibility_range_end = minf(40.0 + float(l.h) * 260.0, float(l.h) * 420.0)
 	root.add_child(t)
+	if l.k == "next":
+		t.set_meta("s", l.s)
+		t.set_meta("way", int(l.way))
+		t.add_to_group("metro_next")
+		return root
+	if l.has("v"):
+		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		t.line_spacing = float(l.v) / t.pixel_size - t.font.get_height(64)
+		return root
 	var wide := UI.display_font().get_string_size(l.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x * t.pixel_size
 	if l.k == "logo":
 		# A spindle: thread wound thick in the middle and thin at the ends.
