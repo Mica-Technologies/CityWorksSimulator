@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { add, mul, dist, right } from './util.mjs';
+import { LINE, SIGNS } from './signs.mjs';
 
 /** Metres: the kerb kept free for a 40 ft bus on the far side of a junction, and where the parts of it go. */
 export const ZONE = 27, FRONT = 2.5;
@@ -162,7 +163,7 @@ export function plan(ctx) {
 	const lanes = new Set();
 	if (cfg.lane) for (const e of net.edges) if (e.name === cfg.lane.street && e.sec.n >= 2 && !e.oneway && dist(e.path.at(e.len / 2), cfg.lane.near) < cfg.lane.reach) lanes.add(e.id);
 	return {
-		stops: stops.filter((s) => s.used), routes, lanes,
+		stops: stops.filter((s) => s.used), routes, lanes, words: [], laneSigns: [],
 		/** Whether the kerb from s0 to s1 is kept free for buses going in `dir`. */
 		zone: (e, s0, s1, dir) => { const q = at.get(e.id * 2 + dir); return !!q && q.used && q.zone[0] < s1 && q.zone[1] > s0; },
 		lane: (e, k) => lanes.has(e.id) && k === e.sec.n - 1,
@@ -181,6 +182,13 @@ const W = 0.42, T = 0.11, GLYPH = {
 	N: [[0, T, 0, 1], [W - T, W, 0, 1], ...Array.from({ length: 6 }, (_, k) => [T + k * 0.034, T + k * 0.034 + 0.06, 0.82 - k * 0.14, 1 - k * 0.14])],
 	L: [[0, T, 0, 1], [0, W, 0, 0.1]],
 	Y: [[W / 2 - T / 2, W / 2 + T / 2, 0, 0.55], ...[0, 1, 2, 3, 4].flatMap((k) => [1, -1].map((m) => [W / 2 + m * (0.02 + k * 0.034) - 0.04, W / 2 + m * (0.02 + k * 0.034) + 0.04, 0.5 + k * 0.1, 0.62 + k * 0.1]))],
+};
+
+/** What the bus lane of one block, one way, has been given: for the check of the signs. */
+const laneSign = (transit, e, dir) => {
+	let q = transit.laneSigns.find((v) => v.e === e && v.dir === dir);
+	if (!q) transit.laneSigns.push(q = { e, dir, sign: false, word: false, last: false, ends: false });
+	return q;
 };
 
 export function paint(ctx, transit) {
@@ -203,7 +211,8 @@ export function paint(ctx, transit) {
 			for (const s of [a, b - 0.15]) span(s, s + 0.15, I, O);
 			for (let s = a + 0.8; s < b - 0.6; s += 1.8) span(s, s + 0.6, (v) => I(v) - 0.05, (v) => I(v) + 0.1);
 			const mid = (s) => K(s) - strip(e, s) / 2, m = (a + b) / 2;
-			word(e, m - g * 3.2, mid(m), q.dir, 'BUS'); word(e, m + g * 1.2, mid(m), q.dir, 'STOP');
+			word(e, m - g * 7.2, mid(m), q.dir, 'BUS'); word(e, m + g * 4.8, mid(m), q.dir, 'STOP');
+			transit.words.push({ where: q.name, text: ['BUS', 'STOP'], at: [0, 12] });
 		}
 		count.zones++;
 	}
@@ -213,13 +222,19 @@ export function paint(ctx, transit) {
 		count['lane km'] += e.len * 2 / 1000;
 		for (const dir of [0, 1]) {
 			const g = dir === 0 ? 1 : -1, F = e.ends[dir === 0 ? 0 : 1], Z = e.ends[dir === 0 ? 1 : 0], S = (d) => (dir === 0 ? d : e.len - d);
-			const o = (s) => g * (centre(e, s) + (e.sec.n - 1) * e.sec.w), line = (d0, d1) => { const a = Math.min(S(d0), S(d1)), b = Math.max(S(d0), S(d1)); band(e, a, b, (s) => o(s) - 0.1, (s) => o(s) + 0.1); };
+			const o = (s) => g * (centre(e, s) + (e.sec.n - 1) * e.sec.w), line = (d0, d1) => { const a = Math.min(S(d0), S(d1)), b = Math.max(S(d0), S(d1)); band(e, a, b, (s) => o(s) - LINE.wide / 2, (s) => o(s) + LINE.wide / 2); };
 			const from = F.stop || (F.xw ? F.xw[1] + 0.4 : (F.cut || 0) + 0.6), to = e.len - (Z.stop || (Z.xw ? Z.xw[1] + 0.4 : (Z.cut || 0) + 0.6));
 			const open = Z.leg?.moves?.R !== undefined ? Math.max(from + 8, to - 34) : to;
 			line(from, open);
-			for (let d = open + 1.8; d < to - 1; d += 3.66) line(d, Math.min(to, d + 0.91));
+			for (let d = open + 1.8; d < to - 1; d += LINE.dots[1]) line(d, Math.min(to, d + LINE.dots[0]));
 			const c = (s) => centre(e, s) + (e.sec.n - 0.5) * e.sec.w;
-			for (let d = from + 12; d < open - 8; d += 90) { word(e, S(d), c(S(d)), dir, 'ONLY'); word(e, S(d + 5), c(S(d + 5)), dir, 'BUS'); }
+			// BUS, then ONLY: the first word is the one a driver comes to first.
+			const mine = laneSign(transit, e, dir);
+			for (let d = Math.min(from + 12, Math.max(from + 1, open - 15)); d + 14.4 <= open; d += 90) {
+				word(e, S(d), c(S(d)), dir, 'BUS'); word(e, S(d + 12), c(S(d + 12)), dir, 'ONLY');
+				transit.words.push({ where: e.name, text: ['BUS', 'ONLY'], at: [d, d + 12] });
+				mine.word = true;
+			}
 		}
 	}
 	return count;
@@ -240,7 +255,7 @@ export function furnish(ctx, transit) {
 		put('sign_post', p, topY(p), f);
 		keep(p);
 		q.sign = p;
-		chunkAt(p).labels.push({ k: 'stop', t: q.name, n: q.id, r: q.routes, p: R([p[0], topY(p) + 2.45, p[1]]), f: F(f) });
+		chunkAt(p).labels.push({ k: 'stop', t: q.name, n: q.id, r: q.routes, p: R([p[0], topY(p) + SIGNS.bus.up, p[1]]), f: F(f) });
 		// Somewhere firm to step down to, where there is grass behind the kerb.
 		if (e.sec.verge > 0.3) {
 			const lo = Math.min(q.s + back * 10.5, q.s + side * 0.8), hi = Math.max(q.s + back * 10.5, q.s + side * 0.8), cuts = [lo, ...e.st.map((v) => v.s).filter((v) => v > lo + 0.1 && v < hi - 0.1), hi];
@@ -269,18 +284,25 @@ export function furnish(ctx, transit) {
 			if (wide || lot(spot(m, o + 2.6), face(m), 0.9, 0.3)) { put('bench', c, topY(c), face(m)); keep(c); } else q.bench = false;
 		}
 	}
-	// The sign that says whose lane it is, at the start of every block of it.
+	// The sign that says whose lane it is, at the start of every block of it; and one where it ends.
 	for (const id of transit.lanes) for (const dir of [0, 1]) {
-		const e = net.edges[id], side = dir === 0 ? 1 : -1, F0 = e.ends[dir === 0 ? 0 : 1], d = (F0.xw ? F0.xw[1] : F0.cut || 0) + 3.2;
-		if (e.len < 60) continue;
-		for (const t of [0, 1.2, 2.4, 3.6]) {
-			const s = dir === 0 ? d + t : e.len - d - t, p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (width(e, s, side) + 0.6)));
-			if (taken(p, 1)) continue;
-			put('sign_post', p, roadY(p) + KERB, mul(e.path.dir(s), -side));
-			keep(p);
-			chunkAt(p).labels.push({ k: 'buslane', t: '', p: R([p[0], roadY(p) + KERB + 2.5, p[1]]), f: F(mul(e.path.dir(s), -side)) });
-			break;
-		}
+		const e = net.edges[id], side = dir === 0 ? 1 : -1, F0 = e.ends[dir === 0 ? 0 : 1], Z = e.ends[dir === 0 ? 1 : 0], mine = laneSign(transit, e, dir);
+		const raise = (k, code, d) => {
+			for (const t of [0, 1.2, 2.4, 3.6, 4.8]) {
+				const s = dir === 0 ? d + t : e.len - d - t, p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (width(e, s, side) + 0.72)));
+				if (taken(p, 0.9)) continue;
+				put('sign_post', p, roadY(p) + KERB, mul(e.path.dir(s), -side));
+				keep(p);
+				chunkAt(p).labels.push({ k, t: '', p: R([p[0], roadY(p) + KERB + SIGNS[code].up, p[1]]), f: F(mul(e.path.dir(s), -side)) });
+				return true;
+			}
+			return false;
+		};
+		mine.sign = raise('buslane', 'R3-11', (F0.xw ? F0.xw[1] : F0.cut || 0) + 3.2);
+		// The lane goes on past the junction when the street straight ahead has one too.
+		const n = net.nodes[dir === 0 ? e.b : e.a], on = n.legs[Z.leg?.moves?.T]?.e;
+		mine.last = !on || !transit.lanes.has(on.id);
+		if (mine.last) mine.ends = raise('busend', 'R3-12c', e.len - (Z.stop || Z.cut || 0) - 8);
 	}
 	return { stops: transit.stops.length, shelters };
 }
