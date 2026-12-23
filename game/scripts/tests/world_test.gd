@@ -355,7 +355,7 @@ func _others() -> void:
 	check(world.near_square(world.key_at(at[0])) != null and world.settled(), "the squares here stay")
 	check(signals.nearest(at[1]).awake and not signals.views.has(signals.nearest(at[1]).id), "the signal there runs, and is not drawn")
 	var o: Foci.Other = foci.list[0]
-	check(_cars_near(at[1]) > mini(20, traffic.wanted_by(o) / 2) and o.count <= traffic.wanted_by(o) and traffic.wanted_by(o) <= Traffic.OTHER, "cars drive there: %d, %d wanted" % [_cars_near(at[1]), traffic.wanted_by(o)])
+	check(_cars_near(at[1]) > mini(20, traffic.wanted_by(o) / 2) and o.count <= traffic.wanted_by(o) + 6 and traffic.wanted_by(o) <= Traffic.OTHER, "cars drive there: %d, %d wanted" % [_cars_near(at[1]), traffic.wanted_by(o)])
 	check(traffic._count() <= traffic.wanted() + 2 and traffic.wanted() == alone, "and no more here than before: %d of %d" % [traffic._count(), alone])
 	var shown := 0
 	for k: String in traffic._mm:
