@@ -517,6 +517,14 @@ export default {
 		{ id: 'store_6', plan: 'corner_store', name: 'Ostrander Market', near: [3400, 900], districts: STORES, number: 515, apart: 900, optional: true },
 		{ id: 'store_7', plan: 'corner_store', name: 'Dovetail Corner Store', near: [-3500, 900], districts: STORES, number: 78, apart: 900, optional: true },
 		{ id: 'store_8', plan: 'corner_store', name: 'Pennywhistle Market', near: [1300, -2700], districts: STORES, number: 164, apart: 900, optional: true },
+		// Fuel stations, for the trucks: gasoline, diesel and a charger, with a store behind the pumps.
+		{ id: 'fuel_1', plan: 'fuel_station', name: 'Nightjar Fuel', near: [-1500, 700], districts: STORES, number: 305, apart: 1500, optional: true },
+		{ id: 'fuel_2', plan: 'fuel_station', name: 'Quillgate Fuel Stop', near: [900, -1700], districts: STORES, number: 260, apart: 1500, optional: true },
+		{ id: 'fuel_3', plan: 'fuel_station', name: 'Fernhollow Fuel', near: [2500, 100], districts: STORES, number: 1210, apart: 1500, optional: true },
+		{ id: 'fuel_4', plan: 'fuel_station', name: 'Nightjar Fuel South', near: [1100, 2500], districts: STORES, number: 72, apart: 1500, optional: true },
+		{ id: 'fuel_5', plan: 'fuel_station', name: 'Fernhollow Fuel West', near: [-3300, -1500], districts: STORES, number: 540, apart: 1500, optional: true },
+		{ id: 'fuel_6', plan: 'fuel_station', name: 'Quillgate Truck Stop', near: [-1500, 3300], districts: STORES, number: 815, apart: 1500, optional: true },
+		{ id: 'fuel_7', plan: 'fuel_station', name: 'Nightjar Fuel East', near: [3300, 2600], districts: STORES, number: 390, apart: 1500, optional: true },
 	],
 	// Where the power company takes its power from the transmission lines. Each finds a free lot near its place.
 	substations: [
