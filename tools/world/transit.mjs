@@ -66,8 +66,6 @@ export function plan(ctx) {
 		const full = (d) => e.sec.strip !== 'park' || strip(e, S(d)) > e.sec.os - 0.15;
 		for (let d = first; d + ZONE <= last && (middle || d < first + 40); d += 1) {
 			if (!full(d) || !full(d + ZONE)) continue;
-			// Not where the street widens or narrows: a bus that lines up with one end would be over the curb at the other.
-			if (Math.abs(width(e, S(d), side) - width(e, S(d + ZONE), side)) > 0.3) continue;
 			const a = Math.min(S(d), S(d + ZONE)), b = a + ZONE;
 			if ((e.drives || []).some((q) => q.side === side && q.s + q.hw + 1.2 > a && q.s - q.hw - 1.2 < b)) continue;
 			if (e.rail && e.rail.s > a - 25 && e.rail.s < b + 25) continue;
