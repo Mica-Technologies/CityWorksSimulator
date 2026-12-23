@@ -84,16 +84,43 @@ the picture for a third of a second or more while its shader is made.
 
 Times are from an Apple M5 Pro that was doing other work as well: read them as a hint, and the counts as the truth.
 
+## Memory as buildings are visited
+
+`--auto=perf --only=visit` goes to twenty buildings all over the city, waits at each and notes what is held. It fails
+when video memory passes the budget. A building is taken down 560 metres from its lot, unless there is a job, a fire,
+an alarm or another player at it; how it was left is kept as plain values (`life/kept.gd`) and put back.
+
+| Preset | Budget, MB | In the street at first | After the first building | The most of all | Before: the last building |
+|---|---:|---:|---:|---:|---:|
+| Low | 900 | 671 | 928 | **960** | 2,029 and rising |
+| Medium | 1,200 | 806 | 1,063 | 1,127 | not measured |
+| High | 1,500 | 1,449 | 1,706 | **1,770** | 2,704 and rising |
+
+It levels off now, but Low and High are over their budgets still, and the run fails on them.
+
+All that the system says the game holds, graphics memory with it (`held` in the log), on a Mac where nothing
+presses it to give any back:
+
+| Preset | In the street | The most of all, before | The most of all, now |
+|---|---:|---:|---:|
+| Low | 1,953 | 4,474 | 3,287 |
+| Medium | 2,319 | not measured | 3,554 |
+| High | 3,241 | 5,176 | 4,283 |
+
+So the game does not need 12 GB, but this is too much still for a computer with 8 GB, and it goes on rising slowly: some
+200 MB of the engine's own memory over the twenty visits has not been found yet. Nobody has tried it on 8 GB.
+
 ## Measuring
+
 
 ```
 godot --path game -- --auto=perf --quality=0
 node tools/perf.mjs low
 ```
 
-It visits fourteen places, each with its own hour, weather and seed, waits for everything to be there and watches for
+It visits twenty places, each with its own hour, weather and seed, waits for everything to be there and watches for
 ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `medium` and `high` are the labels unless
-`--label=` says otherwise. A run takes five minutes. `--quick=1` does three places in about one.
+`--label=` says otherwise. A run takes about eight minutes. `--quick=1` does three places in about one.
 
 | Option | |
 |---|---|
@@ -102,6 +129,8 @@ ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `
 | `--seconds=30` | how long to watch |
 | `--who=1` | which scripts take the time |
 | `--draws=1` | which parts of the scene the draws and triangles belong to, by hiding them one after another |
+| `--only=visit` | twenty buildings in turn, and what is held after each; `--held=1` says whose shapes they are |
+| `--only=chunks` | how long the pieces of a map square and of a signal take |
 | `--pics=1` | a picture of each place in `.tmp/a/` |
 
 Before and after a change:
