@@ -7,6 +7,7 @@ const LIVE := [PowerTrade.SHOCK, "Touched a line that wasn't proven dead"]
 const GEAR := {"id": "ppe", "on": "locker", "tool": "hands", "hint": "Put on the gear", "do": "Put on the hard hat, glasses, rubber gloves and arc suit from the gear locker.",
 	"why": "It's the tall locker at the back corner of the truck. The gloves are tested for 17,000 volts. Your hands aren't.", "skip": [12, "Worked without the protective gear"]}
 
+var about := Vector3.INF             # find the next place near here, not near the player: for dispatch
 var t: PowerTrade
 var g: PowerGrid:
 	get: return t.grid()
@@ -19,13 +20,14 @@ func _pick(n: int, ok: Callable, at: Callable) -> int:
 	var best := -1
 	var least := 1e12
 	var found := 0
-	var here := t.game.player.global_position
+	var here := t.game.player.global_position if about == Vector3.INF else about
+	var off := 500.0 if about == Vector3.INF else 0.0
 	for i in 6000:
 		var q := t._rng.randi() % n
 		if not ok.call(q):
 			continue
 		var p: Vector3 = at.call(q)
-		var d := absf(Vector2(p.x - here.x, p.z - here.z).length() - 500.0)
+		var d := absf(Vector2(p.x - here.x, p.z - here.z).length() - off)
 		if absf(p.x) > g.half - 260.0 or absf(p.z) > g.half - 260.0:
 			continue
 		if d < least:
@@ -177,6 +179,9 @@ func _tap_pole() -> int:
 func _near(list: Array) -> int:
 	if list.is_empty():
 		return -1
+	if about != Vector3.INF:
+		list.sort_custom(func(a: int, b: int) -> bool: return g.pole_at(a).distance_squared_to(about) < g.pole_at(b).distance_squared_to(about))
+		return list[0]
 	var some := []
 	for n in 8:
 		some.append(list[t._rng.randi() % list.size()])

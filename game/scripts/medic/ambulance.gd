@@ -36,13 +36,20 @@ var _lane := -1
 
 ## The mesh: with its rear doors for the traffic, without them for the player's, whose doors move.
 static func build(kit: Dictionary, shut := true) -> void:
-	var ax := [-L + 1.05, L - 1.45]
-	Vehicles.block(kit, "trim", Vector3(-0.5, 0.45, -L + 0.4), Vector3(0.5, 0.78, L - 0.1))
-	var cab := {}
-	Vehicles.shell(cab, 1.45, 1.05, [[-1.45, 0.95], [-1.3, 1.18], [-0.35, 1.36], [1.45, 1.40]], 0.42, [-0.40], 0.42, 0.06)
-	Vehicles.cabin(cab, 1.05, 1.36, 2.15, [-0.45, 0.10, 1.25, 1.40], 0.13)
-	Vehicles._ends(cab, 1.45, 1.0, 1.0, 1.0, 0.62)
-	Vehicles._move(kit, cab, Vector3(0, 0, -L + 1.45))
+	var ax := [-L + 1.1, L - 1.45]
+	# The cab is the one the bucket truck has.
+	kit[Vehicles.SHIFT] = Vector3(0, 0, -L + 1.45)
+	Vehicles.body(kit, {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.10, "solid": true, "cab": true,
+		"belt": [[-1.45, 1.06], [-1.32, 1.17], [-0.50, 1.32], [1.45, 1.36]],
+		"roof": [[-0.52, 1.31], [-0.22, 1.70], [0.10, 2.04], [0.42, 2.115], [1.20, 2.11], [1.45, 2.05]],
+		"screen": [-0.52, 0.06], "back": [1.41, 1.45], "glass": [-0.18, 1.22], "posts": [0.12], "seams": [[0.13, 0.0], [1.27, -0.14]]})
+	kit.erase(Vehicles.SHIFT)
+	Vehicles.block(kit, "steel", Vector3(-1.02, 0.44, -L - 0.05), Vector3(1.02, 0.70, -L + 0.14), 0.08, 0.0, 0.03)
+	Vehicles.block(kit, "white", Vector3(-0.152, 0.50, -L - 0.058), Vector3(0.152, 0.652, -L - 0.048))
+	for s: float in [-1.0, 1.0]:
+		Coachwork.truck_mirror(kit, s, 1.02, 1.66, -L + 1.34)
+		Vehicles.block(kit, "trim", Vector3(s * 0.42 - 0.05, 0.50, -L + 0.4), Vector3(s * 0.42 + 0.05, FLOOR - 0.12, L - 0.1))
+		Vehicles.block(kit, "steel", Vector3(s * 1.0 - 0.10, 0.40, -L + 1.66), Vector3(s * 1.0 + 0.10, 0.47, FRONT))
 	# The box, hollow: floor, roof, two sides, and the wall behind the cab.
 	Vehicles.block(kit, "steel", Vector3(-W, FLOOR - 0.12, FRONT), Vector3(W, FLOOR, L - 0.05))
 	Vehicles.block(kit, "white", Vector3(-W, TOP - 0.06, FRONT), Vector3(W, TOP, L - 0.05), 0.05, 0.0, 0.05)
@@ -77,7 +84,7 @@ static func build(kit: Dictionary, shut := true) -> void:
 	Vehicles.block(kit, "steel", Vector3(-0.5, 0.40, L - 0.06), Vector3(0.5, 0.52, L + 0.16))
 	Vehicles.block(kit, "white", Vector3(-W, 2.72, L - 0.10), Vector3(W, TOP, L - 0.03))
 	# The bar on the cab and the emitter on the box.
-	Vehicles.block(kit, "trim", Vector3(-0.62, 2.15, -L + 1.75), Vector3(0.62, 2.21, -L + 2.05))
+	Vehicles.block(kit, "trim", Vector3(-0.62, 2.10, -L + 1.86), Vector3(0.62, 2.18, -L + 2.16))
 	Vehicles.block(kit, "trim", Vector3(-0.12, TOP, FRONT - 0.2), Vector3(0.12, TOP + 0.12, FRONT - 0.02))
 	Vehicles._wheels(kit, 0.93, 0.42, ax, 0.28)
 	if shut:
@@ -180,16 +187,16 @@ func _ready() -> void:
 
 ## Where its lamps are: [where, which of the three flashes].
 static func lamps() -> Array:
-	var out := [[Vector3(-0.42, 2.27, -L + 1.9), 0], [Vector3(0.42, 2.27, -L + 1.9), 1], [Vector3(0, 2.27, -L + 1.9), 2]]
+	var out := [[Vector3(-0.42, 2.24, -L + 2.01), 0], [Vector3(0.42, 2.24, -L + 2.01), 1], [Vector3(0, 2.24, -L + 2.01), 2]]
 	for s: float in [-1.0, 1.0]:
-		out += [[Vector3(s * 0.95, 2.86, L + 0.0), int(s > 0.0)], [Vector3(s * 0.95, 2.80, FRONT - 0.33), int(s < 0.0)], [Vector3(s * 0.55, 1.02, -L - 0.03), int(s < 0.0)]]
+		out += [[Vector3(s * 0.95, 2.86, L + 0.0), int(s > 0.0)], [Vector3(s * 0.95, 2.80, FRONT - 0.33), int(s < 0.0)], [Vector3(s * 0.45, 0.80, -L - 0.02), int(s < 0.0)]]
 	return out
 
 
 static func lamp(on: Node3D, q: Array) -> Array:
 	var mi := MeshInstance3D.new()
 	var b := BoxMesh.new()
-	var bar: bool = absf(q[0].y - 2.27) < 0.01
+	var bar: bool = absf(q[0].y - 2.24) < 0.01
 	b.size = Vector3(0.38, 0.11, 0.24) if bar else Vector3(0.22, 0.10, 0.05)
 	var m := StandardMaterial3D.new()
 	var col := Color(1.0, 0.03, 0.02) if q[1] < 2 else Color(0.9, 0.95, 1.0)
