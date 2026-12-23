@@ -47,6 +47,7 @@ static func fit(t: Truck) -> CabKit:
 	mi.name = "Inside"
 	mi.mesh = made.mesh
 	mi.set_instance_shader_parameter("dirt", 0.08)
+	mi.set_instance_shader_parameter("indoors", 1.0)
 	c.add_child(mi)
 	if _wheel == null:
 		_wheel = TrashModels.steering()
@@ -60,6 +61,7 @@ static func fit(t: Truck) -> CabKit:
 	var w := MeshInstance3D.new()
 	w.name = "Wheel"
 	w.mesh = _wheel
+	w.set_instance_shader_parameter("indoors", 1.0)
 	c._rim.add_child(w)
 	c.add_child(c._rim)
 	c._dial.name = "Gauges"
@@ -184,11 +186,11 @@ static func _engine() -> Dictionary:
 	s.span(Vector3(-1.14, 1.30, f + 0.10), Vector3(1.14, 1.60, f + 0.52), "dash", 0.04)
 	s.span(Vector3(-1.12, 1.596, f + 0.10), Vector3(1.12, 1.604, f + 0.46), "#141517:0.98", 0.0)
 	# Gauges under their hood, and the column.
-	s.span(Vector3(e.x - 0.205, 1.56, f + 0.30), Vector3(e.x + 0.205, 1.735, f + 0.455), "trim", 0.03)
-	s.box(Vector3(e.x, 1.735, f + 0.45), Vector3(0.205, 0.010, 0.07), "trim", 0.009)
+	s.span(Vector3(e.x - 0.205, 1.56, f + 0.30), Vector3(e.x + 0.205, 1.835, f + 0.455), "trim", 0.03)
+	s.box(Vector3(e.x, 1.835, f + 0.45), Vector3(0.205, 0.010, 0.07), "trim", 0.009)
 	for m: float in [-1.0, 1.0]:
-		s.span(Vector3(e.x + m * 0.180, 1.58, f + 0.40), Vector3(e.x + m * 0.205, 1.735, f + 0.495), "trim", 0.008)
-	s.tube([Vector3(e.x, 1.42, f + 0.45), Vector3(e.x, 1.64, f + 0.64)], 0.036, "trim", 10)
+		s.span(Vector3(e.x + m * 0.180, 1.58, f + 0.40), Vector3(e.x + m * 0.205, 1.835, f + 0.495), "trim", 0.008)
+	s.tube([Vector3(e.x, 1.42, f + 0.45), Vector3(e.x, 1.75, f + 0.645)], 0.036, "trim", 10)
 	# The middle, with the screen and the switches of the lights.
 	s.span(Vector3(-0.22, 1.10, f + 0.50), Vector3(0.22, 1.64, f + 0.74), "trim", 0.03)
 	s.span(Vector3(-0.17, 1.40, f + 0.735), Vector3(0.17, 1.58, f + 0.748), "screen", 0.004)
@@ -208,12 +210,13 @@ static func _engine() -> Dictionary:
 		s.span(Vector3(k * 1.06, 2.58, f + 0.26), Vector3(k * 1.17, 2.72, back), "liner", 0.02)
 		s.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(e.x * k, 2.655, f + 0.47)), Vector3(0.27, 0.010, 0.08), "seat", 0.008)
 		# Bright faces on the mirrors outside.
-		s.span(Vector3(k * 1.41 - 0.085, 1.84, f + 0.061), Vector3(k * 1.41 + 0.085, 2.30, f + 0.064), "chrome", 0.0)
-	s.span(Vector3(-1.12, 2.63, f + 0.22), Vector3(1.12, 2.73, f + 0.34), "liner", 0.02)
+		s.span(Vector3(k * (Rigs.W + 0.27) - 0.085, 1.84, f + 0.061), Vector3(k * (Rigs.W + 0.27) + 0.085, 2.32, f + 0.064), "chrome", 0.0)
+	s.span(Vector3(-1.12, 2.59, f + 0.235), Vector3(1.12, 2.73, f + 0.34), "liner", 0.02)
+	s.span(Vector3(-1.14, 1.30, f + 0.055), Vector3(1.14, 1.655, f + 0.11), "trim", 0.0)
 	s.span(Vector3(-1.12, 2.68, f + 0.26), Vector3(1.12, 2.73, back), "liner", 0.0)
 	s.span(Vector3(-1.14, 0.98, back - 0.03), Vector3(1.14, 2.70, back), "liner", 0.0)
 	s.box(Vector3(0, 2.67, e.z), Vector3(0.12, 0.014, 0.06), "lens", 0.01)
-	return {"mesh": s.mesh(), "rim": Vector3(e.x, 1.66, f + 0.655), "dial": Vector3(e.x, 1.668, f + 0.482), "light": Vector3(0, 2.45, f + 0.95)}
+	return {"mesh": s.mesh(), "rim": Vector3(e.x, 1.765, f + 0.66), "dial": Vector3(e.x, 1.768, f + 0.482), "light": Vector3(0, 2.45, f + 0.95)}
 
 
 ## Where a point of the outline comes to on the inside.
@@ -250,7 +253,7 @@ static func _liner(s: Solid, p: Dictionary, zs: Array[float], rings: Array, from
 				s.quad(a * f, b * f, c * f, d * f, o * f)
 				for w: Array in [[i - 1, k, rings[i][k], rings[i][k + 1], a, d, Vector3.FORWARD], [i + 1, k, rings[i + 1][k], rings[i + 1][k + 1], b, c, Vector3.BACK], [i, k - 1, rings[i][k], rings[i + 1][k], a, b, Vector3.DOWN], [i, k + 1, rings[i][k + 1], rings[i + 1][k + 1], d, c, Vector3(-0.8, 0.6, 0)]]:
 					if clear.call(w[0], w[1]):
-						s.quad((w[2] as Vector3) * f, (w[3] as Vector3) * f, (w[5] as Vector3) * f, (w[4] as Vector3) * f, (w[6] as Vector3) * f)
+						s.quad((w[2] as Vector3).lerp(w[4], 0.12) * f, (w[3] as Vector3).lerp(w[5], 0.12) * f, (w[5] as Vector3) * f, (w[4] as Vector3) * f, (w[6] as Vector3) * f)
 	# The pillars beside the windshield are rounded.
 	var line := []
 	for i in range(from, to):

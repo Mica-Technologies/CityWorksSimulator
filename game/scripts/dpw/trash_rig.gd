@@ -88,6 +88,7 @@ func _build() -> void:
 	var g := _show(self, m.glass)
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	inside = _show(self, m.inside, 0.12)
+	inside.set_instance_shader_parameter("indoors", 1.0)
 	inside.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var pl := TrashModels.places(p)
 	rim.position = pl.rim
