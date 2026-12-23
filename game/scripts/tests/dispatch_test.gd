@@ -336,15 +336,26 @@ func _press(page: Node, id: String) -> void:
 	ok(false, "a button for %s" % id)
 
 
+func _on_page(page: Control, when: String) -> void:
+	var air := page.find_child("Air", true, false) as Control
+	ok(air != null and air.size.y >= 100.0 and air.get_global_rect().end.y <= page.get_global_rect().end.y + 1.0, "%s: the list of what was said is all on the page: %s of %s" % [when, air.get_global_rect() if air else null, page.get_global_rect()])
+
+
 ## The console, worked by its buttons alone.
 func _console(t: DispatchTrade) -> void:
 	var page := DispatchPages.Console.new()
 	page.pages = t.pages as DispatchPages
 	add_child(page)
+	# In a window of 1600 by 900 what is said on the air can be read without going down the page.
+	page.size = Vector2(1500, 700)
+	for i in 3:
+		await get_tree().process_frame
+	_on_page(page, "with no call open")
 	for k: String in ["water_main", "crash_pole", "truck_down", "cell_down"]:
 		var c := t.ring_in(k)
 		await _press(page, "answer %d" % c.n)
 		ok(c.state == "open" and is_same(t.chosen, c), "%s: answered" % k)
+		_on_page(page, k)
 		await _press(page, Incidents.group_of(k))
 		await _press(page, Incidents.title(k))
 		await _press(page, "Send")
