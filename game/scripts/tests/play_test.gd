@@ -39,6 +39,10 @@ func _go() -> void:
 		game.windows.show_("lessons")
 		await key(KEY_ESCAPE)
 		ok(game.windows.open_ == "title", "Escape does the same")
+	elif part.begins_with("alarm"):
+		GameState.trade = "fire"
+		await game.begin("practice")
+		await AlarmTest.new(self).call(part)
 	else:
 		await game.begin("practice")
 		await call("_" + part)
@@ -293,7 +297,58 @@ func _walk(n: int) -> void:
 			continue
 		for want: String in (["nema_p", "rack_332"] if i % 4 == 0 else (["nema_p"] if i % 4 != 2 else ["nema_m"])):
 			if Jobs.suits(kinds[i], game.signals.sites.filter(func(q: SignalSite) -> bool: return q.d.cabinet.kind == want)[0]) or kinds[i] != "contactor":
+				if not game.signals.sites.any(func(q: SignalSite) -> bool: return Jobs.suits(kinds[i], q) and q.d.cabinet.kind == want and q.d.style != "post"):
+					want = ""
 				await _follow(kinds[i], "nema_p" if kinds[i].begins_with("rail") else want)
+
+
+## Every way of seeing traffic: the device in the street, its card, and what the card shows, right and wrong.
+func _detect() -> void:
+	var cam := Camera3D.new()
+	add_child(cam)
+	for kind: String in ["loop", "bullet", "thermal", "hybrid", "fisheye", "radar", "puck", "motion"]:
+		if GameState.args.has("only") and GameState.args.only != kind:
+			continue
+		var list := game.signals.sites.filter(func(q: SignalSite) -> bool: return q.sees == kind)
+		ok(list.size() >= 5, "%d signals see by %s" % [list.size(), kind])
+		var s: SignalSite = list[list.size() / 2]
+		await game.arrive(s, true)
+		var v: SiteView = game.signals.views[s.id]
+		await fast(30)
+		if not s.sensors.is_empty():
+			var q: Dictionary = s.sensors[0]
+			ok(v.uses.has("sensor:0"), "%s can be pointed at" % q.name)
+			cam.fov = 30.0
+			cam.look_at_from_position(q.at + q.out * 3.0 + q.out.cross(Vector3.UP) * 2.0 + Vector3(0, 0.3, 0), q.at - Vector3(0, 0.3, 0))
+			cam.make_current()
+			await pic("dev_" + kind)
+			p.cam.make_current()
+		var bads: Array = {"bullet": ["", "dirty", "aim", "zones", "dead"], "radar": ["", "aim"]}.get(kind, [""])
+		for bad: String in bads:
+			if not s.sensors.is_empty():
+				s.sensors[0].bad = bad
+				s.sensors[0].shift = Vector2(5, 2.5) if bad == "zones" else Vector2.ZERO
+			GameState.detector.emit(s, 1)
+			for i in 200:
+				game.main.traffic._step()
+				if i % 3 < 2:
+					game.signals.step()
+			await frames(30)
+			ok(game.windows.open_ == "detector", "the %s card shows its page" % kind)
+			await pic("see_%s%s" % [kind, "_" + bad if bad != "" else ""])
+			game.windows.close()
+			await frames(2)
+		if not s.sensors.is_empty():
+			s.sensors[0].bad = ""
+			s.sensors[0].shift = Vector2.ZERO
+		await stand(s, 0.9)
+		cab(s).set_open(true, true)
+		await frames(10)
+		var u: Usable = cab(s).uses.det1
+		cam.fov = 45.0
+		cam.look_at_from_position(u.global_position - cab(s).global_basis.z * 0.62 + Vector3(0.0, 0.12, 0.0), u.global_position - cab(s).global_basis.x * -0.12)
+		cam.make_current()
+		await pic("card_" + kind)
 
 
 ## The lessons page, and the start of every lesson, with pictures of the steps that matter.
@@ -543,15 +598,35 @@ func _obey(st: Dictionary) -> void:
 				ok(Kit.load_up(st.act[2]), "takes a %s" % st.act[2])
 			else:
 				Kit.put_back(0)
-		"cones": game.truck.set_cones(not game.truck.cones)
+		"cones":
+			game.truck.set_cones(not game.truck.cones)
+			if game.truck.cones:
+				for i in 900:
+					game.main.traffic._step()
 		"lower": game.truck.lower()
+		"zones":
+			var i: int = game.jobs.active.info.sensor
+			GameState.detector.emit(game.jobs.active.site, int(id.trim_prefix("cab:det")))
+			await frames(20)
+			game.windows.close()
+			game.jobs.active.site.sensors[i].shift = Vector2.ZERO
+			ok(Sensors.save_zones(game.jobs.active.site, i), "the zones are on the lanes")
+			GameState.deed.emit("zones_set", game.jobs.active.site, i)
 		"wait": await fast(2)
 		"drive":
 			var j := game.jobs.active
 			var v: SiteView = game.signals.views[j.site.id]
 			var at: Vector3
 			var h := Vector3(0, 0, 1)
-			if j.kind == "pole":
+			if j.info.has("sensor"):
+				var q: Dictionary = j.site.sensors[j.info.sensor]
+				h = -q.out
+				at = q.at * Vector3(1, 0, 1) + h * -5.0
+			elif j.kind == "puck_flat":
+				var ap: Dictionary = j.site.approaches[j.site.ctl.detectors[j.info.det].approach]
+				h = Vector3(ap.heading[0], 0, ap.heading[1])
+				at = v.puck_at[j.info.det] * Vector3(1, 0, 1) + h * -7.0
+			elif j.kind == "pole":
 				at = v.poles[j.info.pole].global_position + Vector3(4.5, 0, 4.5)
 			else:
 				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[j.site.dead_lamps()[0]].head)
@@ -570,6 +645,9 @@ func _obey(st: Dictionary) -> void:
 				_: p.use()
 			if id in ["cab:door", "cab:police"]:
 				await frames(60)
+			if game.windows.open_ == "detector":
+				await frames(20)
+				game.windows.close()
 
 
 ## Stands somewhere a person could, and points at the place the ring is round.

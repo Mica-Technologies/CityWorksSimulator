@@ -3,6 +3,7 @@
 // An edge runs from node a to b. Direction 0 is a to b, on the right of the centre line; direction 1
 // is b to a, on its left. Lateral offsets are measured to the right of a->b.
 import { check } from './mutcd.mjs';
+import { detection } from './loops.mjs';
 import { Path, add, sub, mul, dist, lerp, clamp, norm, right, meet, smooth, hash2, dot } from './util.mjs';
 
 const FT = 0.3048;
@@ -606,7 +607,6 @@ export function designSignal(n, net, ground, R, force = null) {
 				heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.length - 1, y: 3.6, extra: true });
 			}
 			if (!old) pole.extras.push('evp');
-			if (era > 0.55) arm.camera = true;
 		}
 		// Luminaires on the taller poles outside the core.
 		if (style === 'galvanized') for (const p of poles) if (p.kind === 'mast' && p.corner !== null) p.lum = true;
@@ -656,7 +656,7 @@ export function designSignal(n, net, ground, R, force = null) {
 	const bad = check({ name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases });
 	// Where a box of wire cannot hold the heads properly, arms can.
 	if (style === 'span' && bad.some((b) => b.level === 'must')) return designSignal(n, net, ground, () => 0.5, 'galvanized');
-	return { id: n.sig, node: n.id, mutcd: bad, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, coordinated: major && district !== 'rural' };
+	return { id: n.sig, node: n.id, mutcd: bad, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, detection: detection(n, style, era, Math.max(...approaches.map((a) => a.mph)), district), coordinated: major && district !== 'rural' };
 }
 
 const round = (v) => Math.round(v * 100) / 100;

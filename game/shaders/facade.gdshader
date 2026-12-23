@@ -77,10 +77,14 @@ void fragment() {
 		vec2 t = uv / vec2(0.215, 0.072);
 		t.x += 0.5 * mod(floor(t.y), 2.0);
 		vec2 q = abs(fract(t) - 0.5);
-		float m = max(step(0.465, q.x), step(0.43, q.y));
-		col *= mix(1.0, 0.72 + 0.5 * hash(floor(t)), fine);
-		col = mix(col, vec3(0.42, 0.39, 0.35), m * 0.55 * fine);
-		joint = sign(fract(t) - 0.5) * vec2(smoothstep(0.38, 0.47, q.x), smoothstep(0.28, 0.45, q.y)) * fine;
+		// Mortar thinner than a pixel melts into the wall: drawn sharp, the courses would swim.
+		vec2 gap = vec2(0.0075, 0.0050);
+		vec2 mj = clamp((gap - (0.5 - q) * vec2(0.215, 0.072)) / px + 0.5, 0.0, 1.0) * min(vec2(1.0), 2.0 * gap / px);
+		float sharp = smoothstep(0.050, 0.014, max(px.x, px.y));
+		float m = mix(0.16, max(mj.x, mj.y), sharp);
+		col *= mix(0.97, 0.72 + 0.5 * hash(floor(t)), sharp);
+		col = mix(col, vec3(0.42, 0.39, 0.35), m * 0.55);
+		joint = sign(fract(t) - 0.5) * vec2(smoothstep(0.38, 0.47, q.x), smoothstep(0.28, 0.45, q.y)) * sharp;
 	} else if (style == 5) {
 		col *= 0.90 + 0.16 * abs(sin(uv.x * 10.0)) * fine;   // ribbed metal
 		rough = 0.5; metal = 0.2;

@@ -112,6 +112,14 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"evp_stuck": return s.ctl.pre > 0 or s.ctl.log.any(func(e: Variant) -> bool: return "PREEMPT" in str(e))
 		"rail_stuck": return s.ctl.rail_st == Controller.TRAIN_DWELL
 		"yellow", "ped", "rail_short": return not s.ctl.audit().is_empty()
+		"cam_dead", "cam_dirty", "radar_dead", "fish_dead", "puck_hub", "cam_aim", "radar_aim", "zones", "puck_flat":
+			# A device that has failed calls all the time. One that looks at the wrong place never does.
+			var held: bool = kind in ["cam_dead", "cam_dirty", "radar_dead", "fish_dead", "puck_hub"]
+			var mine := s.ctl.detectors.filter(func(q: Dictionary) -> bool: return q.get("flat", false) if kind == "puck_flat" else s.sensors[q.sensor].bad != "")
+			for q in s.ctl.detectors:
+				q.on = not held
+			s.tick()
+			return s.blind() and not mine.is_empty() and mine.all(func(q: Dictionary) -> bool: return q.on == held)
 		"pole": return not s.fallen.is_empty()
 	return true
 
@@ -172,6 +180,12 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 		"rail_short":
 			_page(p, "preempt")
 			_type(p, "TRACK GRN", str(roundi(s.ctl.prog.rail_need)))
+		"cam_dead", "cam_dirty", "cam_aim", "radar_aim", "radar_dead", "fish_dead", "puck_hub": s.sensors[j.info.sensor].bad = ""
+		"zones":
+			ok(not Sensors.save_zones(s, j.info.sensor), "zones off the lanes are not good")
+			s.sensors[j.info.sensor].shift = Vector2(0.5, -0.5)
+			ok(Sensors.save_zones(s, j.info.sensor), "zones on the lanes are good")
+		"puck_flat": s.ctl.detectors[j.info.det].flat = false
 		"det_card": c.cards[j.info.card].bad = {}
 		"loop":
 			var d: Dictionary = s.ctl.detectors[j.info.det]

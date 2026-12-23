@@ -306,7 +306,7 @@ func _harness(cab: Cabinet3D) -> void:
 ## Loop cables: up from the left conduit, up the back left corner in two flat rows, into the card rack.
 func _loops(cab: Cabinet3D) -> void:
 	var l := cab._l
-	var n := clampi(ceili(cab.site.ctl.detectors.size() / 2.0), 0, 8)
+	var n := cab.site.cards_n()
 	var cx := conduit_x(l, 0)
 	var top: float = l.det[1] + 26.0
 	for i in n:

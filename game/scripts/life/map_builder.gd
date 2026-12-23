@@ -142,6 +142,8 @@ func devices() -> Array:
 func surface(name: String) -> Material:
 	if _materials.has(name):
 		return _materials[name]
+	if name.begins_with("lot_"):
+		return Mats.of(name)
 	var s: Array = SURFACES.get(name, SURFACES.paint)
 	var m := ShaderMaterial.new()
 	m.shader = SURFACE_SHADER
@@ -192,7 +194,7 @@ func build(map_data: Dictionary) -> void:
 		var over := Rect2(p.rect[0], p.rect[1], p.rect[2] - p.rect[0], p.rect[3] - p.rect[1])
 		var under := laid.filter(func(q): return q.intersects(over)).size()
 		laid.append(over)
-		_slab(Vector3(p.rect[0], base - 0.03, p.rect[1]), Vector3(p.rect[2], base - 0.012 + 0.006 * under + p.get("y", 0.0), p.rect[3]), p.get("surface", "concrete"))
+		_slab(Vector3(p.rect[0], base - 0.03, p.rect[1]), Vector3(p.rect[2], base - 0.012 + 0.006 * under + p.get("y", 0.0), p.rect[3]), ("lot_" if in_town and p.get("surface", "concrete") in ["asphalt", "concrete"] else "") + p.get("surface", "concrete"))
 	for f in map.get("floors", []):
 		await _floor(f)
 	for r in map.get("roofs", []):
@@ -259,7 +261,7 @@ func _well_inside(p: Vector3) -> bool:
 
 func _ground(site: Array) -> void:
 	if in_town:
-		_slab(Vector3(site[0], base - 0.4, site[1]), Vector3(site[2], base - 0.02, site[3]), "grass")
+		_slab(Vector3(site[0], base - 0.4, site[1]), Vector3(site[2], base - 0.02, site[3]), "lot_grass")
 		return
 	_slab(Vector3(site[0] - 40, -0.5, site[1] - 40), Vector3(site[2] + 40, -0.02, site[3] + 40), "grass")
 

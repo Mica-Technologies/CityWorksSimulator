@@ -32,6 +32,7 @@ var _eye := EYE
 var map_builder: MapBuilder
 var fire_world: FireWorld
 var hands: Hands
+var life: FireTrade                 # the trade that has more to do with a building's devices than look
 var _thing: Usable                  # stands for a door or a device while it is under the crosshair
 var _thing_of: Node
 var _stun := 0.0
@@ -130,6 +131,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			if Kit.tool == "keys":
 				Kit.key = (Kit.key + 1) % Kit.KEYS.size()
 			Kit.tool = "keys"
+		elif e.is_action("mop") and _target() is Device:
+			(_target() as Device).cycle_sound()
 		elif e.is_action("torch"):
 			_torch.visible = not _torch.visible
 		elif e.is_action("down") and not perch.is_empty():
@@ -343,7 +346,17 @@ func _point_at(c: Node, far: float) -> void:
 	_thing.hint = says.trim_prefix("[E] ") if can else (says if name_ != "" else "")
 	_thing.act = _touch.bind(c)
 	_thing.info = {"of": c}
+	_thing.second = Callable()
+	_thing.second_hint = ""
+	_thing.hold = 0.0
+	if says.begins_with("[R] "):
+		_thing.hint = ""
+		_thing.label = "%s\n%s" % [name_, Keys.title("mop") + "   " + says.trim_prefix("[R] ")]
 	target = _thing
+	if life:
+		life.offer(c, _thing)
+		if Kit.tool == "meter":
+			reading = life.reading(c)
 
 
 func _touch(c: Node) -> void:
