@@ -30,6 +30,11 @@ func _ready() -> void:
 	cs.position.y = -1.0
 	ground.add_child(cs)
 	add_child(ground)
+	if GameState.args.has("city"):
+		await _city(GameState.args.city)
+		print("%d checks, %d failed" % [checks, fails])
+		get_tree().quit(1 if fails > 0 else 0)
+		return
 	var only: String = GameState.args.get("only", "")
 	for q: Array in [["load", _loading], ["drag", _dragging], ["slide", _sliding], ["lift", _lifting], ["roll", _rolling], ["mud", _mud], ["tables", _tables]]:
 		if only in ["", q[0]]:
@@ -288,4 +293,272 @@ func _mud() -> void:
 
 
 func _tables() -> void:
-	pass
+	var t := TowTrade.new()
+	t.practice = true
+	for k: String in TowTrade.KINDS:
+		var q: Array = TowTrade.KINDS[k]
+		check(q.size() == 6 and q[1].size() == 2 and int(q[4]) < t.levels.size(), "%s is complete" % k)
+		check(k in TowTrade.FIX or k == "stuck" or TowTrade.OPEN_BY.has(k) or k == "rollover", "%s has a time for the lane" % k)
+	for l: String in TowCoach.LESSONS:
+		check(TowTrade.KINDS.has(TowCoach.LESSONS[l][2]), "lesson %s is a job there is" % l)
+	check(t.alike("fuel").size() == 3 and t.alike("crash").is_empty(), "only a car that won't start needs a cause")
+	for i in 20:
+		check(t._vin().length() == 17 and t._plate().length() == 7, "papers have the right shape")
+	check(TowTrade.COLOURS.size() == Vehicles.PAINT.size(), "every paint has a name")
+	# The window: who may have a car, and who may not.
+	var right := 0
+	for i in 200:
+		t.lot = [{"plate": "BR 1234", "vin": "V", "kind": "sedan", "colour": "red", "why": "Crash", "day": 0, "notes": {}, "open": false, "hold": i % 5 == 0, "owner": TowTrade.NAMES[i % 12], "visit": {}, "paint": "ffffff"}]
+		t.visitor()
+		var q: Dictionary = t.lot[0]
+		var v: Dictionary = q.visit
+		var fine: bool = v.name == q.owner and v.plate == q.plate and v.insured and not q.hold
+		check(v.right == fine, "the papers say what is true")
+		right += 1 if fine else 0
+		var was := t.standing
+		if i % 2 == 0:
+			t.release(q, fine)
+			check(t.standing >= was and t.lot.is_empty() == fine, "the right answer costs nothing")
+		else:
+			t.release(q, not fine)
+			check(t.standing < was or was == 0.0, "the wrong one does")
+			t.standing = 60.0
+	check(right > 60 and right < 160, "most who come may have it, and many may not (%d)" % right)
+	t.free()
+
+
+# ---------------------------------------------------------------- in the city: --city=<kind, or all>
+
+func _city(which: String) -> void:
+	Engine.time_scale = 1.0
+	Engine.physics_ticks_per_second = 60
+	ground.queue_free()
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	var game: Game = null
+	for i in 3000:
+		await get_tree().process_frame
+		for n in main.get_children():
+			if n is Game:
+				game = n
+		if game and game.ready_:
+			break
+	check(game != null and game.ready_, "the city is open")
+	if game == null:
+		return
+	GameState.trade = "tow"
+	await game.begin("practice")
+	var c := game.tow
+	check(game.truck is TowTruck and c.at_yard(game.truck.global_position), "the truck stands in the yard, %s" % game.truck.global_position)
+	check(c.lot.size() == 3, "there are cars in the lot")
+	if which in ["all", "service"]:
+		await _service(game)
+	for k: String in TowTrade.KINDS:
+		if which not in ["all", k]:
+			continue
+		c._rng.seed = 5
+		var got := 0
+		for i in 6:
+			if c.spot(c.make(k)).name != "":
+				got += 1
+		check(got >= 5, "%s: %d of 6 places" % [k, got])
+		var j := c.make(k)
+		if c.spot(j).name == "":
+			continue
+		c.take(j)
+		c.helper.turn(true)
+		await c.go_to(j)
+		await steps(60)
+		check(c.ready_(), "%s: it is set up at %s" % [k, c.spot(j).name])
+		if not c.ready_():
+			c.give_up()
+			continue
+		var want := {"crash": 1, "crash2": 2}.get(k, 1) as int
+		check(c.cases.size() == want, "%s: %d cars" % [k, c.cases.size()])
+		check(c.zone.marks.size() == 7, "%s: seven marks" % k)
+		for q in c.cases:
+			var at := q.car.global_position
+			var g: float = main.world.ground(at, at.y - 1.0, at.y + 2.0)
+			check(absf(at.y - g) < (0.3 if k != "rollover" else 1.4), "%s: a %s stands on the ground, %.2f off, tilt %.2f" % [k, q.car.kind, at.y - g, q.car.global_basis.y.y])
+			check(q.over() == (k == "rollover"), "%s: the right way up" % k)
+			check(c.place_of(at).y < c.zone.kerb + 3.0, "%s: %s from the middle, curb at %.1f" % [k, c.place_of(at), c.zone.kerb])
+		var tr := c.truck
+		var f: Casualty = c.first()
+		print("  %s: truck %s, cars %s" % [k, c.place_of(tr.global_position), c.cases.map(func(q: Casualty) -> Vector2: return c.place_of(q.car.global_position))])
+		if k not in ["flat", "lockout"]:
+			var d := f.car.global_position.distance_to(tr.global_position)
+			var rel := tr.to_local(f.car.global_position)
+			check(rel.z > 9.0 and rel.z < 20.0 and absf(rel.x) < 5.0, "%s: the car is behind the tail, %s, %.1f m" % [k, rel, d])
+		check(not c.ready_to_close(), "%s: not done before it is begun" % k)
+		c.helper.refresh()
+		if GameState.args.has("work"):
+			await _by_steps(game, k)
+			continue
+		if game.player.truck == null:
+			check(c.helper.step.get("id", "") == "bar", "%s: first the light bar, not %s" % [k, c.helper.step.get("id", "")])
+		c.card_line(j)
+		c.give_up()
+		await steps(5)
+		check(c.cases.is_empty() and c.zone == null and game.crashes.events.is_empty(), "%s: given up, and it is gone" % k)
+
+
+
+
+## The job done by the steps of the walk-through, each through the same call the player's hands make. (Whether every
+## thing can be pointed at is for the play-through in a window.)
+func _by_steps(game: Game, k: String) -> void:
+	var c := game.tow
+	var last := ""
+	var same := 0
+	for n in 400:
+		c.helper.refresh()
+		var st: Dictionary = c.helper.step
+		if st.is_empty() or st.id == "report":
+			break
+		var key: String = st.id + str(st.do)
+		if key != last and GameState.args.has("steps"):
+			print("    %s: %s" % [st.id, Keys.fill(st.do)])
+		same = same + 1 if key == last else 0
+		last = key
+		if same > (90 if st.id.begins_with("mess") else 12):
+			check(false, "%s: stuck at %s: %s. %s, in hand %s" % [k, st.id, st.do, c.card_line(c.active), c.hands.held])
+			for q in c.cases:
+				if is_instance_valid(q) and is_instance_valid(q.car):
+					print("      car %s %s tilt %.2f bog %.2f u %.2f drag %d" % [q.where, c.place_of(q.car.global_position), q.car.global_basis.y.y, q.bog, q.u, q.dragging()])
+			break
+		await _step(game, st)
+	await steps(20)
+	check(c.ready_to_close(), "%s: ready for the report: %s" % [k, c.checks()])
+	if not c.ready_to_close():
+		c.give_up()
+		return
+	var r := c.close(k)
+	print("  %s: %d of 100, %.1f minutes %s" % [k, r.total, r.minutes, r.notes])
+	check(r.total >= 80, "%s: by the walk-through it is good work" % k)
+	check(c.active.is_empty() and c.zone == null and c.cases.is_empty() and game.crashes.events.all(func(e: Dictionary) -> bool: return not e.get("keep", false)), "%s: filed, and nothing is left" % k)
+
+
+func _step(game: Game, st: Dictionary) -> void:
+	var c := game.tow
+	var p := game.player
+	var id: String = st.id
+	var at := Vector3.ZERO
+	if st.at is Vector3:
+		at = st.at
+	elif st.at is Node3D:
+		at = st.at.global_position
+	if at != Vector3.ZERO:
+		var out := (at - c.truck.global_position) * Vector3(1, 0, 1)
+		if id.begins_with("lever"):
+			out = c.truck.global_basis.x
+		p.global_position = at + out.normalized() * 1.5 - Vector3(0, 0.8, 0)
+		p.global_position.y = game.main.world.ground(p.global_position, at.y - 2.0, at.y + 2.0) + 0.05
+		p.velocity = Vector3.ZERO
+		await steps(2)
+	if id == "yard":
+		await c.to_yard()
+	elif id == "out":
+		c.truck.get_out()
+	elif id == "ring":
+		c.call_signals()
+	elif id in ["clear", "rolls"]:
+		await steps(180)
+	elif id == "back":
+		var q: Casualty = st.at
+		var f := -q.car.global_basis.z
+		var to: Vector3 = q.car.to_global(Vector3(0, 0, q.wheels[0].at.z)) + f * (c.truck.to_local(c.truck.bar().origin).z - 0.1)
+		to.y = game.main.world.ground(to, to.y - 1.0, to.y + 2.0)
+		c.truck.put(to, f)
+		await steps(60)
+	elif id.begins_with("set_"):
+		c._clicked(id.trim_prefix("set_"), at - Vector3(0, 0.3, 0))
+	elif id.begins_with("get_") or id.begins_with("put_"):
+		c.grab(id.substr(4))
+	elif id == "bar":
+		c.truck.switch("bar")
+	elif id == "vest":
+		c.grab("vest")
+	elif id == "arms":
+		c.grab("arms")
+	elif id == "form":
+		c.check_in()
+	elif id == "ask":
+		(c.person.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Usable)[0] as Usable).act.call()
+	elif id.begins_with("mess_"):
+		for i in 40:
+			c._worked(id.trim_prefix("mess_"), at, 1.0 / 60.0)
+	elif id.begins_with("in_"):
+		var best: Node3D = null
+		for n: Node3D in c.zone._all():
+			if best == null or n.global_position.distance_to(at) < best.global_position.distance_to(at):
+				best = n
+		c._reach(best)
+	elif id.begins_with("lever"):
+		var l: Usable = st.at
+		c._lever(l.info.lever)
+		c.truck.pull(l.info.lever, l.info.way)
+		Engine.time_scale = 6.0
+		Engine.physics_ticks_per_second = 360
+		Engine.max_physics_steps_per_frame = 32
+		for i in 60 * 40:
+			await get_tree().physics_frame
+			if i % 600 == 599 and GameState.args.has("steps") and l.info.lever == "winch" and c.truck.winch.on:
+				var q := c.truck.winch.on
+				print("      %.0f N, %.1f m out, car %s %s yaw %.2f, tilt %.2f, wheels %s" % [c.truck.winch.tension, c.truck.winch.out, q.where, c.place_of(q.car.global_position), (-q.car.global_basis.z).signed_angle_to(c.ahead_(), Vector3.UP), q.car.global_basis.y.y, q.wheels.map(func(w: Dictionary) -> Variant: return (w.on as Node).name if w.on else "-")])
+				print("      hits ", q.car.get_colliding_bodies())
+			if i % 15 == 0:
+				c.helper.refresh()
+				if c.helper.step.get("id", "") != id:
+					break
+		c.truck.pull(l.info.lever, 0.0)
+		Engine.time_scale = 1.0
+		Engine.physics_ticks_per_second = 60
+		Engine.max_physics_steps_per_frame = 8
+	elif st.at is Usable:
+		var u: Usable = st.at
+		if st.act[0] == "hold":
+			u.second.call()
+		elif st.act[0] == "meter":
+			u.info.reading.call()
+		else:
+			u.act.call()
+	await steps(3)
+
+
+## The truck that comes by itself: it takes both wrecks and the lanes open again.
+func _service(game: Game) -> void:
+	var t: Traffic = game.main.traffic
+	check(not game.tow_service.request_tow(game.player.global_position), "with nothing to fetch, no truck comes")
+	var c := game.tow
+	var j := c.make("crash")
+	await game.reach(c.spot(j).name, c.spot(j).at, true)
+	await steps(30)
+	var e: Dictionary = game.main.world.net.edges[j.edge]
+	var site: SignalSite = null
+	for s in game.signals.sites:
+		if s.id == j.site:
+			site = s
+	var f: Vector3 = WorkZone.heading(e, j.s) * float(j.side)
+	var ev := game.crashes.stage(site, WorkZone.spot(game.main.world, e, j.s, float(j.side) * float(j.lane_x)), f, ["sedan", "suv"])
+	ev.keep = false
+	Engine.time_scale = 4.0
+	for i in 900:
+		await get_tree().physics_frame
+		if ev.settled:
+			break
+	check(ev.settled and ev.wrecks.size() == 2, "a crash has happened")
+	check(game.tow_service.request_tow(site.at), "a truck is asked for")
+	var came := false
+	var one := false
+	for i in 60 * 90:
+		await get_tree().physics_frame
+		for r: Dictionary in game.tow_service._runs.values():
+			came = came or r.truck != null and r.truck.kind == "tow"
+			one = one or r.cargo.size() == 1 and ev.wrecks.size() == 1
+		if ev not in game.crashes.events:
+			break
+	Engine.time_scale = 1.0
+	check(came, "it comes")
+	check(one, "it takes one car and then the other")
+	check(ev not in game.crashes.events and ev.closed.is_empty(), "the wrecks are gone and the lanes are open (%d left, %.0f s)" % [ev.wrecks.size(), ev.t])
+	check(t.closed.is_empty(), "no lane is left closed: %s" % t.closed)

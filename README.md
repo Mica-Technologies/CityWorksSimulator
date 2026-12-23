@@ -37,6 +37,11 @@ the load out at the transfer station. The hoses, the air and the latches of the 
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
 
+**Recovery operator.** Drive a flatbed or a wrecker for Hookstone Recovery, on the police rotation. Warn traffic,
+write down the damage, then winch the wreck up the tilted bed and strap it down: wheels roll, drag or slide as
+they really would. Jump batteries, change tires, open locked cars, pull one out of the mud, tow the one on the
+hydrant, and decide at the impound window who gets a car back.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
@@ -145,6 +150,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 
 | `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
+| `game/scripts/tow` | the tow truck: its bed, winch, straps and wheel-lift, the calls, the impound lot, and the one that comes by itself |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |
