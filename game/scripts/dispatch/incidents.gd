@@ -11,7 +11,7 @@ const AGENCIES := {
 }
 ## kind of unit: [the trade that is, a one, with "a", what it is called on the console]
 const UNITS := {
-	"Police": ["", "a police unit"], "Engine": ["", "an engine"], "Ladder": ["", "a ladder"], "Signal": ["signal", "a signal crew"], "Line": ["power", "a line crew"],
+	"Police": ["", "a police unit"], "Engine": ["engine", "an engine"], "Ladder": ["", "a ladder"], "Signal": ["signal", "a signal crew"], "Line": ["power", "a line crew"],
 	"Water": ["water", "a water crew"], "Road": ["road", "a road crew"], "Paving": ["paving", "a paving crew"], "Sanitation": ["sanitation", "a sanitation crew"],
 	"Radio": ["radio", "a radio technician"], "Cell": ["cell", "a cell technician"], "Safety": ["fire", "a life safety technician"],
 }
@@ -29,7 +29,7 @@ const IDLE := 60.0                  # and a crew may stand about for its turn
 ## The types on the console, in groups.
 const GROUPS := {
 	"Crashes": ["crash_rear", "crash_angle", "crash_pole", "crash_train", "pole_power", "light_down"],
-	"Fire": ["alarm", "fire", "wires"],
+	"Fire": ["alarm", "fire", "wires", "car_fire", "lift"],
 	"Signals": ["dark", "flash", "button", "timing", "rail", "dark_feeder"],
 	"Power": ["feeder", "voltage", "street_light", "station"],
 	"Water": ["water_main", "hydrant", "tap", "sewer"],
@@ -49,9 +49,11 @@ const CALLS := {
 	"pole_power": {"title": "Car into a power pole", "says": ["A car hit the pole with the wires on it. The driver's still in there, and there are wires on the roof!", "He took out the power pole. All the lights went off."], "steps": [{"Police": 1, "Engine": 1, "Line": 1}], "minutes": [26.0], "urgent": 1, "level": 2, "jobs": {"Line": ["power", ["pole_hit"]]}},
 	"light_down": {"title": "Street light knocked down", "says": ["There's a street light lying across the sidewalk, and a van with a big dent next to it."], "steps": [{"Police": 1, "Line": 1}], "minutes": [18.0], "urgent": 2, "level": 1, "jobs": {"Line": ["power", ["light_down"]]}},
 
-	"alarm": {"title": "Fire alarm", "says": ["This is the monitoring station. We have a fire alarm signal from the building.", "The horns are going in here and everybody is walking out."], "steps": [{"Engine": 1, "Ladder": 1}], "minutes": [14.0], "urgent": 1, "level": 0},
-	"fire": {"title": "Building fire", "says": ["There's smoke pouring out of a window! Hurry!", "It's on fire! I can see the flames from across the street!"], "steps": [{"Engine": 2, "Ladder": 1, "Police": 1}], "minutes": [30.0], "urgent": 1, "level": 2},
+	"alarm": {"title": "Fire alarm", "says": ["This is the monitoring station. We have a fire alarm signal from the building.", "The horns are going in here and everybody is walking out."], "steps": [{"Engine": 1, "Ladder": 1}], "minutes": [14.0], "urgent": 1, "level": 0, "jobs": {"Engine": ["engine", ["false_alarm", "pipe"]]}},
+	"fire": {"title": "Building fire", "says": ["There's smoke pouring out of a window! Hurry!", "It's on fire! I can see the flames from across the street!"], "steps": [{"Engine": 2, "Ladder": 1, "Police": 1}], "minutes": [30.0], "urgent": 1, "level": 2, "jobs": {"Engine": ["engine", ["room_fire"]]}},
 	"wires": {"title": "Wires down", "says": ["There's a power line on the road and it's sparking.", "A branch came down and took the wires with it. They're across the sidewalk."], "steps": [{"Engine": 1, "Line": 1}], "minutes": [24.0], "urgent": 1, "level": 1, "jobs": {"Line": ["power", ["wire_down"]]}},
+	"car_fire": {"title": "Car fire", "says": ["There's a car on fire! The driver got out, but it's really going!", "Smoke is pouring out of a car's hood. Now I can see flames."], "steps": [{"Engine": 1, "Police": 1}], "minutes": [20.0], "urgent": 1, "level": 1, "jobs": {"Engine": ["engine", ["car_fire"]]}},
+	"lift": {"title": "Lift assist", "says": ["My coworker slid off a chair and can't get up. He says he isn't hurt."], "steps": [{"Engine": 1}], "minutes": [12.0], "urgent": 2, "level": 0, "jobs": {"Engine": ["engine", ["medical"]]}},
 
 	"dark": {"title": "Signal dark", "says": ["The traffic light is completely out. People are flying through.", "No lights at all at this corner. Somebody is going to get killed."], "steps": [{"Signal": 1, "Police": 1}], "minutes": [20.0], "urgent": 2, "level": 1, "jobs": {"Signal": ["signal", ["police_off", "surge", "ground"]]}},
 	"flash": {"title": "Signal in flash", "says": ["The lights here are just flashing red. Nobody knows whose turn it is.", "Your traffic light has been blinking all morning."], "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 0,
@@ -99,7 +101,8 @@ const CALLS := {
 ## Work that nobody telephones about: planned, or part of something else. {trade: kinds}
 const NEVER := {
 	"signal": [], "fire": [], "water": ["flow_test"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
-	"radio": [], "cell": ["audit"], "power": ["light_led", "light_move", "tie"],
+	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie"],
+	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
 }
 ## Types that are as good as each other for a call: what it is can only be told on the spot.
 const ALIKE := [["dark_feeder", "feeder"], ["dark_feeder", "dark"], ["wires", "pole_power"], ["cell_down", "cell_weak"], ["false_alarm", "panel"]]

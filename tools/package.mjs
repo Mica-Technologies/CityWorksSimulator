@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 const [target, version] = process.argv.slice(2);
 if (!/^(windows|linux|macos)-(x64|arm64)$/.test(target || '') || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version || '')) { console.error('node tools/package.mjs <target> <version>'); process.exit(1); }
 const NAME = 'CityWorksSimulator', TITLE = 'City Works Simulator', ID = 'city-works-simulator';
-const ABOUT = 'Pick a trade and keep a whole city working', HOME = 'https://github.com/Mica-Technologies/InfrastructureTechnicianSimulator';
+const ABOUT = 'Pick a trade and keep a whole city working', HOME = 'https://github.com/Mica-Technologies/CityWorksSimulator';
 const root = path.resolve(import.meta.dirname, '..'), from = path.join(root, 'export', target), out = path.join(root, 'export', 'packages'), here = path.join(root, 'tools', 'package');
 const [system, arch] = target.split('-'), base = `${NAME}-${version}-${target}`, numeric = version.replace(/-.*/, '');
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'package-'));
