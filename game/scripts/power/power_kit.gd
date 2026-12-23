@@ -40,7 +40,6 @@ const KINDS := {
 	"vault": ["Network protector open", ["Operations: a network protector in a vault downtown hasn't closed since Sunday. The others are carrying its load."], 70, 1100, 3, "The protector's relay had failed"],
 	"tie": ["Move load to another feeder", ["Work order: operations wants a section moved to the neighboring feeder before tomorrow's work at the station."], 60, 820, 3, "Planned work"],
 }
-const PLANNED := ["light_led", "light_move", "tie"]
 const ALIKE := [
 	["light_lamp", "light_day", "light_fuse", "light_cycle", "light_ballast", "light_driver", "light_violet", "light_block"],
 	["squirrel", "tree", "neutral", "tx_dead", "tx_over", "recloser"],
