@@ -93,8 +93,11 @@ func _bench() -> void:
 	b.lamps()
 	ok(not Kit.carried[0].tested and Kit.carried[1].tested, "the leads tell a dead LED module from a good one")
 	ok(Kit.title(Kit.carried[0]).ends_with("(tested, bad)") and Kit.title(Kit.carried[1]).ends_with("(tested, good)"), "and it is marked")
-	Kit.reset()
+	Kit.carried.assign([{"type": "load_switch", "new": false, "bad": {}}])
+	b.put_on("ls2")
 	b.free()
+	ok(Kit.carried.size() == 1 and Kit.carried[0].type == "load_switch", "a part left on the bench is not lost when the shop is put away")
+	Kit.reset()
 
 
 func _game() -> Game:
