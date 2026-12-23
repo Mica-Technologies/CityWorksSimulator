@@ -33,6 +33,7 @@ const CHUNK = 200, NC = (HALF * 2) / CHUNK, KERB = 0.15, WATER = MAP.river?.wate
 
 const plan = MAP.makePlan(seed);
 const net = buildNetwork({ ...plan, bikes: MAP.bikes });
+log('room for buses: ' + net.swept.moved + ' stop lines set back, at most ' + net.swept.most.toFixed(1) + ' m; ' + net.swept.tight.size + ' turns too tight');
 log(`${net.nodes.length} nodes, ${net.edges.length} streets, ${net.signals.length} signals`);
 
 // ================================================================ the lie of the land

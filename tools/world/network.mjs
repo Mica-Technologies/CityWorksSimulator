@@ -203,10 +203,74 @@ export function buildNetwork(plan) {
 		else end.style = 'lines';
 	}
 
-	const lanes = buildLanes(nodes, edges);
+	let lanes = buildLanes(nodes, edges);
+	const swept = roomForBuses(nodes);
+	if (swept.moved) lanes = buildLanes(nodes, edges);
 	const signals = nodes.filter((n) => n.ctl === 'signal');
 	signals.forEach((n, i) => { n.sig = i; });
-	return { nodes, edges, lanes, signals };
+	return { nodes, edges, lanes, signals, swept };
+}
+
+// ---------------------------------------------------------------- room for a bus to turn
+
+/** A 40 ft bus: from its middle to the nose, the front axle and the rear one, half its width, and how far the wheels turn. */
+const BUS = { nose: 6.1, front: 3.35, rear: 3.72, half: 1.28, lock: 0.78, rate: 0.8 };
+
+/** Drives a bus along a line, wheels pointed a little ahead of the front axle and to the inside of a left turn, and gives its corners and sides at every step. */
+function drive(line, step) {
+	const cum = [0];
+	for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + dist(line[i - 1], line[i]));
+	const at = (s) => { let i = 1; while (i < line.length - 1 && cum[i] < s) i++; return [0, 1].map((k) => lerp(line[i - 1][k], line[i][k], (s - cum[i - 1]) / Math.max(cum[i] - cum[i - 1], 1e-6))); };
+	const base = BUS.front + BUS.rear, v = 1.8, dt = 0.06;
+	let h = norm(sub(at(4), at(0))), rear = at(0), wheel = 0, s = base;
+	for (let t = 0; t < 40 && s < cum[cum.length - 1] - 5; t += dt) {
+		const nose = add(rear, mul(h, base));
+		for (let k = 0; k < 8 && dist(at(s + 0.1), nose) < dist(at(s), nose); k++) s += 0.1;
+		const way = (q) => angle(sub(at(q + 1), at(q))), side = right(norm(sub(at(s + 1), at(s))));
+		const to = sub(add(at(s + 3.4), mul(side, 3 * clamp(turn(way(s), way(s + 7)), -1, 0))), rear), far = len(to), want = clamp(Math.atan(2 * base * dot(to, right(h)) / (far * far)), -BUS.lock, BUS.lock);
+		wheel += clamp(want - wheel, -BUS.rate * dt, BUS.rate * dt);
+		const a = angle(h) + v * Math.tan(wheel) / base * dt;
+		h = [Math.cos(a), Math.sin(a)];
+		rear = add(rear, mul(h, v * dt));
+		const mid = add(rear, mul(h, BUS.rear));
+		for (const x of [-BUS.nose, -3, 0, 3, BUS.nose]) for (const y of [-BUS.half, BUS.half]) step(add(add(mid, mul(h, x)), mul(right(h), y)));
+	}
+}
+
+/**
+ * A long bus swings over the middle of the street it turns into. Where that would take it through whoever waits there,
+ * the stop line is set back until it has room: on the streets that carry buses, by 30 ft at most, and not at a bicycle
+ * box. Any other turn like that is called tight, and so is one where the nose passes over the far curb: buses are sent
+ * another way. So they are where they would meet traffic that does not stop.
+ */
+function roomForBuses(nodes) {
+	const big = (l) => !['local', 'ramp'].includes(l.e.cls), busy = (l) => ['main', 'major', 'minor', 'collector', 'industrial'].includes(l.e.cls), out = { moved: 0, most: 0, tight: new Set() };
+	for (const n of nodes) {
+		if (n.legs.length < 3) continue;
+		const need = new Map();
+		for (const l of n.legs) for (const L of l.in && big(l) ? l.e.lanes[l.dirIn] : []) for (const w of L.next) {
+			const m = n.legs[w.out], end = m.e.ends[m.end];
+			if (w.mv === 'T' || !big(m)) continue;
+			const exit = m.e.lanes[m.dirOut].find((x) => x.id === w.to[0]), left = end.lanes[0]?.left;
+			const key = `${l.e.id * 2 + L.dir}>${m.e.id * 2 + m.dirOut}`;
+			let reach = 0, curb = 0;
+			drive([...L.pts.slice(-5), ...w.pts.slice(1), ...exit.pts.slice(1, 8)], (p) => {
+				const q = sub(p, n.p), a = dot(q, m.d);
+				if (a > 45) return;
+				const s = m.end === 0 ? a : m.e.len - a, c = centre(m.e, s);
+				if (a > m.cut) curb = Math.max(curb, dot(q, right(m.d)) - width(m.e, s, m.end === 0 ? 1 : -1));
+				if (a > reach && dot(q, right(m.d)) < (left && a < end.L + end.T ? c - m.e.sec.w + 0.6 : -c - 0.6)) reach = a;
+			});
+			if (curb > 0.9) out.tight.add(key);
+			const back = reach + 0.6;
+			if (!end.stop && back - end.cut > 9.1) out.tight.add(key);
+			if (!end.stop || back <= end.stop) continue;
+			if (end.box || !busy(l) || !busy(m) || back - Math.max(end.xw?.[1] ?? 0, end.cut) > 9.1) out.tight.add(key);
+			else need.set(end, Math.max(need.get(end) || 0, back));
+		}
+		for (const [end, back] of need) { out.most = Math.max(out.most, back - end.stop); end.stop = back; out.moved++; }
+	}
+	return out;
 }
 
 // ---------------------------------------------------------------- cross-section along an edge

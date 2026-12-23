@@ -33,6 +33,7 @@ export function plan(ctx) {
 		if (!after.has(k)) after.set(k, new Map());
 		after.get(k).set(q, x.mv);
 	}
+	const TIGHT = 500;                                // metres a bus goes round to be spared a corner it cannot make in its own lane
 	const cost = (k) => { const e = net.edges[k >> 1]; return e.cls === 'ramp' ? Infinity : e.len * (COST[e.cls] || 6); };
 	const near = (p) => {
 		let best = null, b = 1e9;
@@ -54,7 +55,7 @@ export function plan(ctx) {
 			const [c, k] = open.splice(m, 1)[0];
 			if (c > D.get(k)) continue;
 			if (last >= 0 ? k === last : nodeTo(k) === node) { const out = []; for (let q = k; q >= 0; q = P.get(q)) out.unshift(q); return out; }
-			for (const [q, mv] of after.get(k) || []) push(q, c + cost(q) + (mv === 'L' ? 90 : mv === 'R' ? 60 : 0), k);
+			for (const [q, mv] of after.get(k) || []) push(q, c + cost(q) + (mv === 'L' ? 90 : mv === 'R' ? 60 : 0) + (net.swept.tight.has(`${k}>${q}`) ? TIGHT : 0), k);
 		}
 		throw new Error(`no way for a bus to node ${node}`);
 	};
@@ -316,7 +317,7 @@ export function write(dir, ctx, transit) {
 	const { cfg, roadY, KERB } = ctx, P = (p, up = 0) => [r2(p[0]), r2(roadY(p) + up), r2(p[1])], pair = (k) => [k >> 1, k & 1];
 	const ids = new Map(transit.stops.map((s, i) => [s.id, i]));
 	const data = {
-		format: 1, agency: cfg.agency, short: cfg.short, garage: cfg.garage, lane: { street: cfg.lane?.street || '', edges: [...transit.lanes] },
+		format: 1, agency: cfg.agency, short: cfg.short, garage: cfg.garage, lane: { street: cfg.lane?.street || '', edges: [...transit.lanes] }, tight: [...ctx.net.swept.tight].map((t) => t.split('>').map(Number)),
 		stops: transit.stops.map((s, i) => ({ id: i, name: s.name, e: s.e, dir: s.dir, s: r2(s.s), p: P(s.p, KERB), h: s.h.map(r4), zone: s.zone.map(r2), kerb: r2(s.kerb), wait: P(s.wait, KERB), sign: P(s.sign, KERB), shelter: s.shelter, bench: s.bench, timepoint: s.timepoint, district: s.district, routes: s.routes })),
 		routes: transit.routes.map((r) => ({ ...r, dirs: r.dirs.map((d) => ({ to: d.to, length: d.length, legs: d.legs.map(pair), turn: d.turn.map(pair), stops: d.stops.map((x) => ({ ...x, stop: ids.get(x.stop) })) })) })),
 	};

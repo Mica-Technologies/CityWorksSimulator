@@ -132,7 +132,7 @@ func _plans() -> void:
 			var keys: Array = j.legs.map(func(g: Array) -> int: return TransitNet.key(g))
 			if j.has("shut"):
 				check(TransitNet.key(j.shut) not in keys, "the detour leaves out the closed street")
-				check(not keys.any(func(k: int) -> bool: return net.narrow.has(k)), "and keeps to streets a bus can turn in")
+				check(not keys.any(func(k: int) -> bool: return net.narrow.has(k)) and net.roomy(j.round), "and keeps to streets and corners a bus can turn in")
 				round_ = maxf(round_, c._cost(j.round))
 				for n: int in j.skips:
 					sheet.skip(n, n)
