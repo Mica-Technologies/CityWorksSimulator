@@ -142,8 +142,8 @@ func _finish(reset := true) -> void:
 	for d: Device in FireFaults.of_kind(p, ["valve"]):
 		if not d.valve_open:
 			_add("valve", false, ["use", "dev"], "Open the sprinkler valve.", "There is no water in the building until you do.", "", d)
-	if FireFaults.of_kind(p, ["riser"]).any(func(d: Device) -> bool: return d.test_valve_open):
-		_add("shut_test", false, ["use", "dev"], "Close the inspector's test valve.", "The water has to stop before the panel can be reset.", "", FireFaults.of_kind(p, ["riser"])[0])
+	for d: Device in FireFaults.of_kind(p, ["riser"]):
+		_shut_test(d)
 	for c: String in game.watch.wiring[p.id].lifted:
 		_add("land_" + c, false, ["panel", "panel", "Circuits, LAND"], "Land %s again." % c, "A lifted circuit protects nobody.")
 	if reset:
@@ -262,11 +262,24 @@ func _elight_battery(_p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 	_finish(false)
 
 
-func _water_test(p: Premises.Place) -> void:
-	var r: Device = FireFaults.of_kind(p, ["riser"])[0]
-	_add("flow", _proved(r) or r.test_valve_open, ["use", "dev"], "Open the inspector's test valve on the riser.", "It lets out as much water as one head does. If the switch is good the panel goes into alarm after about ten seconds.", "Water flows to the heads", r)
+func _shut_test(d: Device) -> void:
+	if d.test_valve_open:
+		_add("shut_test", false, ["use", "dev"], "Close the inspector's test valve.", "The water has to stop before the panel can be reset.", "", d)
+
+
+## A big building has more than one riser. After a repair one is enough; an inspection wants them all.
+func _water_test(p: Premises.Place, all := false) -> void:
+	var risers := FireFaults.of_kind(p, ["riser"])
+	for i in risers.size() if all else 1:
+		_flow(risers[i], "" if i == 0 else "_%d" % i)
+		if all and _proved(risers[i]):
+			_shut_test(risers[i])
+
+
+func _flow(r: Device, n: String) -> void:
+	_add("flow" + n, _proved(r) or r.test_valve_open, ["use", "dev"], "Open the inspector's test valve on the riser.", "It lets out as much water as one head does. If the switch is good the panel goes into alarm after about ten seconds.", "Water flows to the heads", r)
 	if not _proved(r):
-		_add("flow_wait", false, ["wait"], "Wait for the waterflow switch.", "The delay is there so that a surge in the street main does not empty the building.")
+		_add("flow_wait" + n, false, ["wait"], "Wait for the waterflow switch.", "The delay is there so that a surge in the street main does not empty the building.")
 
 
 func _valve_closed(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
@@ -401,7 +414,7 @@ func _inspect(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 	if not pull.is_empty():
 		_add("pull_%d" % pull.size(), false, ["use", "dev"], "Pull the %s." % _place_of(pull[0]), "%d left. They are reset with the key afterwards." % pull.size(), "", pull[0])
 		return
-	_water_test(p)
+	_water_test(p, true)
 	_finish()
 
 
