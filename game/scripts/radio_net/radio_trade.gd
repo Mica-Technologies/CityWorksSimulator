@@ -86,7 +86,7 @@ var _bench: RadioBench
 func _init() -> void:
 	id = "radio"
 	title = "Radio technician"
-	icon = "sound"
+	icon = "antenna"
 	company = "Merrimack radio shop"
 	blurb = "Towers, repeaters and radios: the voices of the police, the fire department and the works crews."
 	pitch = "You keep the city's radio system on the air, from a shop beside the dispatch floor. Five sites send every call at once. When one goes deaf, somebody out there calls for help and is not heard. Measure first, tell dispatch before a site goes off, climb only with the transmitters down, and leave a reading behind that proves it."
@@ -186,6 +186,9 @@ func _find_place(j: Dictionary) -> void:
 		var r: Dictionary = world.net.radios[j.target]
 		j.spot = "Radio shop, %s" % (("the portable of %s" % r.alias.trim_suffix(" P").capitalize()) if not f.has("car") else r.alias.capitalize())
 		return
+	# Nobody digs up a roof, and it has no gate to break.
+	if j.kind in ["fibre_cut", "door_lock"]:
+		all = all.filter(func(k: String) -> bool: return world.net.site(k).kind != "roof")
 	if all.is_empty():
 		return
 	j.target = all[_rng.randi() % all.size()]
@@ -440,7 +443,7 @@ func _ladder(a: SiteArt) -> void:
 	v.add_child(game.windows._words("Two lanyards, and one of them always clipped on.", 18, UI.MUTED))
 	for k: String in CLIMBS:
 		if a.stops.has(k):
-			var b := game.windows._button("%s, %d ft up" % [CLIMBS[k], roundi(float(a.stops[k].y) * 3.281)], func() -> void:
+			var b := game.windows._button(CLIMBS[k] + (", %d ft up" % roundi(float(a.stops[k].y) * 3.281) if a.stops[k].y > 1.0 else ", at the foot of the mast"), func() -> void:
 				game.windows.close()
 				climb_to(a, k))
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -541,7 +544,7 @@ func checks() -> Array:
 	if active.has("where"):
 		list.append(["Site on the air, no alarms", ok and clean()])
 		list.append(["Site log written", active.info.get("signed", false), true])
-		list.append(["Door alarm on, door and gate shut", ok and shut()])
+		list.append(["Door alarm on, door and gate shut" if art().site.kind != "roof" else "Door alarm on, door shut", ok and shut()])
 		list.append(["Dispatch told you are done", ok and active.info.get("back", false)])
 	else:
 		list.append(["Tried on the air with dispatch", ok and active.info.get("tried", false)])

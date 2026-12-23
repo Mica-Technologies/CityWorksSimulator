@@ -461,3 +461,46 @@ func pages() -> void:
 	GameState.save_settings()
 	w.close()
 	trade.give_up()
+
+
+# ---------------------------------------------------------------- pictures
+
+## `radio_look`: the shop, the yard and the five sites, for looking at.
+func radio_look() -> void:
+	var cam := Camera3D.new()
+	cam.fov = 62.0
+	t.add_child(cam)
+	game.hud.visible = false
+	var view := func(from: Vector3, to: Vector3, name_: String) -> void:
+		cam.current = true
+		cam.look_at_from_position(from, to)
+		await t.frames(20)
+		await t.pic("ra_look_" + name_)
+	for k: String in ["plug_order", "car_whip", "car_fuse"]:
+		var j := trade.make(k)
+		trade.take(j)
+		await trade.go_to(j)
+		await t.frames(20)
+		if is_instance_valid(trade.shop):
+			var s := trade.shop
+			if k == "plug_order":
+				await view.call(s.to_global(Vector3(0.9, 0.75, -1.5)), s.to_global(Vector3(-0.1, 0.05, 0.3)), "bench")
+			else:
+				await view.call(s.to_global(Vector3(1.3, 1.6, s.length / 2.0 + 1.6)), s.to_global(Vector3(0, 0.9, s.length / 2.0)), k)
+				await view.call(s.to_global(Vector3(4.5, 1.9, s.length / 2.0 + 5.0)), s.to_global(Vector3(0, 0.9, 0)), k + "_far")
+		trade.give_up()
+	for s in trade.world.net.sites:
+		var a: SiteArt = trade.world.sites[s.id]
+		await game._travel(s.title, trade.world.entrance(s.id), true, trade.world.parking.bind(s.id))
+		await fast(3.0)
+		if s.kind == "roof":
+			var d := trade.world.stairs
+			await view.call(d.street + d.face * 6.0 + Vector3(2.5, 1.7, 1.5), d.street + Vector3(0, 1.5, 0), "street_door")
+			await view.call(d.street + d.face * 38.0 + Vector3(12, 3.0, 8), s.pos, "street_far")
+			await view.call(a.to_global(Vector3(-2.0, 2.4, -6.5)), a.to_global(Vector3(-7.5, 1.4, 0)), "stairhead")
+			await view.call(a.to_global(Vector3(-12.0, 5.0, -9.0)), a.to_global(Vector3(0, 2.0, 0)), "roof")
+			continue
+		await view.call(a.to_global(Vector3(6.0, 2.2, -SiteArt.LOT - 24.0)), a.to_global(Vector3(0, 3.5, 0)), s.id)
+		await view.call(a.to_global(Vector3(-2.0, 1.7, -SiteArt.LOT - 3.0)), a.to_global(Vector3(0.6, 0.0, -SiteArt.LOT - 18.0)), s.id + "_way")
+	cam.queue_free()
+	t.ok(true, "looked")

@@ -110,6 +110,15 @@ func _need(part: String, fitted: bool, why := "") -> void:
 	_plan[-1].zone = "van"
 
 
+## As many of one part as are still to be fitted, in one walk.
+func _two(part: String, left: int) -> void:
+	var have := Kit.carried.filter(func(c: Dictionary) -> bool: return c.type == part and c.new).size()
+	_need(part, have >= left)
+	_plan[-1].done = have >= left
+	if left == 2:
+		_plan[-1].do = "Take two from the van: %s." % Kit.low(part) if have == 0 else "And the second one."
+
+
 ## A reading before the repair.
 func _measure(zone: String, part: String, do: String, why: String, know: String) -> void:
 	_at(zone, "find_" + part, trade.fixed() or trade.seen.has(_part(part).probe), "meter", part, do, why, know)
@@ -258,8 +267,8 @@ func _site() -> void:
 			_at("yard", "fit", ok, "use", "air1", "Fit the new capacitor.", "", "The compressor starts")
 		"rectifier":
 			_measure("in", "breaker", "Meter the direct current.", "54 V with the rectifiers working.", "Under 50 V: the batteries carry it")
+			_two("r_rectifier", int(not r.power.rectifiers["2"].ok) + int(not r.power.rectifiers["3"].ok))
 			for q: String in ["2", "3"]:
-				_need("r_rectifier", r.power.rectifiers[q].ok)
 				_at("in", "fit" + q, r.power.rectifiers[q].ok, "use", "rect" + q, "Pull the dark rectifier %s and push in a new one." % q, "They come out live. The site stays on.", "Rectifier %s works" % q)
 		"battery":
 			_measure("in", "block23", "Meter the third block of string 2.", "It has bulged. Its neighbours are at 13 V.", "10.4 V: one dead block")
@@ -284,9 +293,8 @@ func _site() -> void:
 			_need("r_wire", ok)
 			_at("in", "fit", ok, "hold", "keypad", "Run a new wire, with mesh over the hole.", "", "New wire")
 		"door_lock":
-			_need("r_lock", r.yard.gate)
+			_two("r_lock", int(not r.yard.gate) + int(not r.door.lock))
 			_at("gate", "lock_gate", r.yard.gate, "hold", "gate", "Fit a new lock on the gate.", "", "Gate has a lock")
-			_need("r_lock", r.door.lock)
 			_at("yard", "lock_door", r.door.lock, "hold", "door", "Fit a new lock on the shelter door.", "", "Door has a lock")
 		"tower_light":
 			_need("r_beacon", r.light.lamp)

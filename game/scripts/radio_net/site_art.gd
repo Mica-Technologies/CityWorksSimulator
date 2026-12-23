@@ -189,7 +189,7 @@ func _yard() -> void:
 		Hardware.tube(kit, "white", pts, rs, 26)
 		Hardware.tube(kit, "white", [t + Vector3(0, 1.28, 0), t + Vector3(0, 1.44, 0), t + Vector3(0, 1.48, 0)], [0.15, 0.15, 0.10], 18)
 		Hardware.tube(kit, "copper", [t + Vector3(0, 1.36, 0.14), t + Vector3(0.1, 1.36, 0.5), t + Vector3(0.52, 0.9, 0.7), t + Vector3(0.56, 0.05, 0.75)], [0.010, 0.010, 0.010, 0.010], 8)
-		_solid(self, t + Vector3(0, 0.75, 0), Vector3(1.0, 1.5, 3.0))
+		_solid(self, t + Vector3(0, 0.62, 0), Vector3(1.0, 1.24, 3.0))
 		_text(self, "PROPANE", 0.14, Color(0.55, 0.03, 0.02), Vector3.ZERO, 0.0, 60.0).transform = Transform3D(Basis(Vector3.UP, PI / 2.0), t + Vector3(0.503, 0.86, 0))
 		_valve(t + Vector3(0.17, 1.36, 0))
 	else:
