@@ -9,7 +9,7 @@ extends Node
 const SIZES := {
 	"sedan": [Vector3(2.13, 1.49, 4.78), 6000], "suv": [Vector3(2.17, 1.77, 4.73), 6000], "pickup": [Vector3(2.23, 1.88, 5.63), 6000], "van": [Vector3(2.25, 2.16, 5.63), 6000],
 	"service": [Vector3(2.30, 2.74, 6.12), 6000], "police": [Vector3(2.13, 1.59, 4.88), 6000],
-	"bucket": [Vector3(2.36, 2.30, 7.67), 15000], "bus": [Vector3(2.76, 3.02, 11.83), 12000], "truck": [Vector3(2.44, 3.35, 8.43), 10000]}
+	"bucket": [Vector3(2.36, 2.30, 7.67), 15000], "bus": [Vector3(2.76, 3.02, 11.83), 12000], "truck": [Vector3(2.44, 3.35, 8.43), 10000], "ambulance": [Vector3(2.45, 3.08, 7.35), 12000]}
 
 var fails := 0
 var checks := 0

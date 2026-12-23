@@ -80,6 +80,10 @@ wet={
 "type": "float",
 "value": 0.0
 }
+snow={
+"type": "float",
+"value": 0.0
+}
 noise_n={
 "type": "sampler2D",
 "value": ""

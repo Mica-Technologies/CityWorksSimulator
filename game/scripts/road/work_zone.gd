@@ -291,6 +291,7 @@ func show_marks(what: String) -> void:
 		var on: bool = marks[i].node == null and what != "" and (what == marks[i].kind)
 		if on and not _ghosts.has(i):
 			var mi := MeshInstance3D.new()
+			mi.set_meta("unseen", true)
 			var t := TorusMesh.new()
 			t.inner_radius = 0.24
 			t.outer_radius = 0.29
