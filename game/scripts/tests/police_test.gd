@@ -22,7 +22,7 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	var map: Dictionary = Maps.find(GameState.map_id)
-	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	net = Streets.read(map.dir)
 	signals = Signals.new()
 	add_child(signals)
 	signals.setup(net, 36000.0)

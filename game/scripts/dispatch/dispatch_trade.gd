@@ -295,8 +295,9 @@ func _patch(at: Vector3, kind: String) -> Dictionary:
 		var q: Dictionary = t.net.lanes[i]
 		if q.turn or t.net.edges[int(q.e)].cls not in PavingTrade.LOCAL:
 			continue
-		# Far off by its first point alone: a lane is unpacked for good, and there are thousands in a city.
-		if Vector2(q.p[0] - at.x, q.p[2] - at.z).length() > float(t.net.edges[int(q.e)].len) + 90.0:
+		# Far off by where its street begins alone: a lane is unpacked for good, and there are thousands in a city.
+		var e: Dictionary = t.net.edges[int(q.e)]
+		if Vector2(e.pts[0] - at.x, e.pts[1] - at.z).length() > float(e.len) + 110.0:
 			continue
 		var l := t.lane(i)
 		if l.right >= 0 or l.length < 60.0 or not l.rail.is_empty() or l.pts[0].distance_to(at) > l.length + 60.0:

@@ -67,6 +67,7 @@ func _more() -> void:
 		return
 	var w := Walker.new()
 	w.site = s
+	Streets.walks(world.net, s.d)
 	var ways: Array = s.d.crosswalks.filter(func(c: Dictionary) -> bool: return not c.on[0].is_empty() and not c.on[1].is_empty())
 	if ways.is_empty():
 		return

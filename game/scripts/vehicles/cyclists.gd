@@ -128,9 +128,7 @@ func track(id: int) -> Track:
 	t.node = int(e.a if back else e.b)
 	if e.get("bike") != null:
 		t.kind = e.bike.k
-		var p: Array = e.bike.t[back]
-		for i in p.size() / 3:
-			t.pts.append(Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]))
+		t.pts = Streets.bike(traffic.net, t.edge, back).duplicate()
 		t.cross = int(e.bike.cross[back])
 	elif _plain(e) > 0.0:
 		# To the right in the last lane.

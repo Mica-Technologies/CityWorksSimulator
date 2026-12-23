@@ -57,7 +57,7 @@ func setup(map: Dictionary) -> void:
 	Mats.setup()
 	add_child(grass)
 	UI.warm()
-	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	net = Streets.read(map.dir)
 	grid = PowerGrid.open(map.dir, self)
 	if grid:
 		var close := LightCloseup.new()
@@ -214,6 +214,8 @@ func _lamp_shadows() -> void:
 
 
 func refresh() -> void:
+	if net.has("lines"):
+		net.lines.near(focus)
 	var at := key_at(focus)
 	var r := 1 if deep else GameState.view_chunks
 	var want: Array = []

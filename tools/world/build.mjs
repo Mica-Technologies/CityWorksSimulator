@@ -5,6 +5,7 @@
 //   far.bin             a light version of every square, for the distance
 //   prefabs.bin         houses, trees and street furniture
 //   world.json          the road network and every signal's design
+//   regions.bin         how the lanes run, by the kilometer
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,7 @@ import { writeCell } from './cell_map.mjs';
 import { planMetro } from './metro.mjs';
 import * as buses from './transit.mjs';
 import { Spill } from './spill.mjs';
+import { writeRegions } from './regions.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -1150,6 +1152,7 @@ const world = {
 		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.p[1])), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk })),
 	} : null,
 };
+const regionBytes = writeRegions(OUT, world);
 fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify(world));
 if (grid) { fs.writeFileSync(path.join(OUT, 'grid.json'), JSON.stringify(grid.data)); png(path.join(OUT, 'grid.png'), grid.size, grid.size, grid.img); }
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({ format: 1, id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, seed, half: HALF, chunk: CHUNK, signals: signals.length, rules: MAP.rules, agency: MAP.agency, freeway: MAP.freeway?.name || '' }, null, '\t'));
@@ -1174,4 +1177,4 @@ for (const e of net.edges.slice().sort((a, b) => MW[a.cls] - MW[b.cls])) for (le
 if (railX) for (let z = -HALF; z < HALF; z += 2) stroke([railX(z), z], 5, [70, 66, 64]);
 if (railX) for (let z = -HALF; z < HALF; z += 45) for (let o = -14; o <= 14; o += 2) stroke([railX(z) + o, z], 5, [70, 66, 64]);
 png(path.join(OUT, 'map.png'), M, M, img);
-log(`done: ${chunks.size} squares, ${(bytes / 1e6).toFixed(0)} MB near, ${(farOff / 1e6).toFixed(0)} MB far, ${(fs.statSync(path.join(OUT, 'world.json')).size / 1e6).toFixed(1)} MB network, ${(tris / 1e6).toFixed(1)} M triangles, most in a square ${worst}`);
+log(`done: ${chunks.size} squares, ${(bytes / 1e6).toFixed(0)} MB near, ${(farOff / 1e6).toFixed(0)} MB far, ${(fs.statSync(path.join(OUT, 'world.json')).size / 1e6).toFixed(1)} MB network and ${(regionBytes / 1e6).toFixed(1)} MB of lanes, ${(tris / 1e6).toFixed(1)} M triangles, most in a square ${worst}`);

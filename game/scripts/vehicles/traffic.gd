@@ -190,11 +190,10 @@ func lane(id: int) -> Lane:
 	var l := Lane.new()
 	l.id = id
 	l.edge = int(d.e)
-	var n: int = d.p.size() / 3
-	l.pts.resize(n)
+	l.pts = Streets.lane(net, id)
+	var n := l.pts.size()
 	l.cum.resize(n)
 	for i in n:
-		l.pts[i] = Vector3(d.p[i * 3], d.p[i * 3 + 1], d.p[i * 3 + 2])
 		if i > 0:
 			l.length += l.pts[i].distance_to(l.pts[i - 1])
 		l.cum[i] = l.length
@@ -203,17 +202,16 @@ func lane(id: int) -> Lane:
 	l.mv = d.mv
 	l.is_left = l.mv == "L"
 	l.starts = float(d.split) if d.turn else 0.0
-	for w: Dictionary in d.next:
+	for k: int in d.next.size():
+		var w: Dictionary = d.next[k]
 		# Into the through lane: a turn bay beyond opens from it later on.
 		var into := int(w.to[0])
 		for t in w.to:
 			if not net.lanes[int(t)].turn:
 				into = int(t)
-		var way := {"mv": w.mv, "to": into, "from": id, "node": l.to, "pts": PackedVector3Array(), "cum": PackedFloat32Array(), "length": 0.0, "id": "%d>%d" % [id, into], "n": _ways, "cars": []}
+		var way := {"mv": w.mv, "to": into, "from": id, "node": l.to, "pts": Streets.way(net, id, k), "cum": PackedFloat32Array(), "length": 0.0, "id": "%d>%d" % [id, into], "n": _ways, "cars": []}
 		_ways += 1
-		var m: int = w.p.size() / 3
-		for i in m:
-			way.pts.append(Vector3(w.p[i * 3], w.p[i * 3 + 1], w.p[i * 3 + 2]))
+		for i: int in way.pts.size():
 			if i > 0:
 				way.length += way.pts[i].distance_to(way.pts[i - 1])
 			way.cum.append(way.length)
@@ -226,9 +224,9 @@ func lane(id: int) -> Lane:
 	for q: int in _of_edge[int(d.e) * 2 + (1 if float(d.dir) > 0 else 0)]:
 		if q == id:
 			continue
-		var o: Array = net.lanes[q].p
+		var o := Streets.lane(net, q)[-1]
 		var at := l.pts[-1]
-		var v := Vector3(o[-3], at.y, o[-1]) - at
+		var v := Vector3(o.x, at.y, o.z) - at
 		var across := v.dot(here)
 		if across > 0.5 and across < best_r:
 			best_r = across
