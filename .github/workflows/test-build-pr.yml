@@ -2,8 +2,12 @@
 # build to prove that it still exports. The release workflow runs these same jobs before it
 # publishes anything.
 #
-# The job name is what branch protection matches on; renaming it makes every PR wait forever for a
-# check that no longer reports, so update the protection rule in the same change.
+# The tests are dealt out to several runners, which all take the same map from the cache. To add a
+# runner, add a number to `shard`: nothing else counts them.
+#
+# "Build & Test", the last job, passes only when all the others did, and its page has the table of
+# every test. Its name is what branch protection matches on; renaming it makes every PR wait forever
+# for a check that no longer reports, so update the protection rule in the same change.
 name: Test Build (Pull Request)
 
 on:
@@ -20,16 +24,72 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Build & Test
+  map:
+    name: Map
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Make sure there is a map
+        uses: ./.github/actions/build-map
+        with:
+          needed: 'false'
+
+  tests:
+    name: Tests ${{ matrix.shard }}
+    needs: map
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      - name: Set up Godot
+        uses: ./.github/actions/setup-godot
+
+      - name: Get the map
+        uses: ./.github/actions/build-map
+
+      - name: Run this share of the tests
+        run: node tools/test.mjs godot --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+      - name: Hand over the logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-logs-${{ matrix.shard }}
+          path: export/test-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+  export:
+    name: Export and start the Linux game
+    needs: map
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -38,12 +98,8 @@ jobs:
         with:
           templates: 'true'
 
-      # Fails when a signal, a sign or a marking breaks a Standard of the MUTCD, or a house rule.
-      - name: Build the map
-        run: node --max-old-space-size=12000 tools/world/build.mjs merrimack
-
-      - name: Run the tests
-        run: node tools/test.mjs godot
+      - name: Get the map
+        uses: ./.github/actions/build-map
 
       - name: Export the Linux game
         run: node tools/export.mjs linux-x64 godot
@@ -51,11 +107,37 @@ jobs:
       - name: Start the exported game
         run: node tools/smoke.mjs export/linux-x64
 
-      - name: Upload the test logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
+  test:
+    name: Build & Test
+    needs: [map, tests, export]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
         with:
-          name: test-logs
-          path: export/test-logs/
-          if-no-files-found: ignore
-          retention-days: 7
+          node-version: '24'
+
+      - name: Take the logs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: test-logs-*
+          path: test-logs
+
+      - name: Write the table of every test
+        if: ${{ needs.tests.result != 'skipped' }}
+        run: node tools/test.mjs --report=test-logs
+
+      - name: Check that every job passed
+        if: always()
+        env:
+          MAP: ${{ needs.map.result }}
+          TESTS: ${{ needs.tests.result }}
+          EXPORT: ${{ needs.export.result }}
+        run: |
+          echo "Map: $MAP. Tests: $TESTS. Export: $EXPORT." | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$MAP $TESTS $EXPORT" = "success success success" ]
