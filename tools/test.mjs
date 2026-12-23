@@ -33,6 +33,7 @@ if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scene
 const jobs = [];
 for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['-s', 'res://scripts/tests/engine_test.gd', '--', p]]);
 jobs.push(['trash', ['res://scenes/trash_test.tscn', '--', '--test']]);
+jobs.push(['bus', ['res://scenes/bus_test.tscn', '--', '--test']]);
 jobs.push(['needs', ['res://scenes/needs_test.tscn', '--', '--test']]);
 jobs.push(['dispatch', ['res://scenes/dispatch_test.tscn', '--', '--test']]);
 jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);

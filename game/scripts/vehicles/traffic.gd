@@ -43,6 +43,7 @@ class Car:
 	var beacon := false             # on its way to a crash: everyone makes room
 	var goal := Vector3.ZERO
 	var route := {}                 # lane -> which of its ways, for one that has been told how to go
+	var calls: Array = []           # stops of a bus on a route: [lane, metres along], the next one first
 	var grip := 1.0                 # of its tyres: less on snow and ice
 	var looked := false            # a bus that has stopped, looked and listened
 
@@ -83,6 +84,7 @@ var after_step := Callable()                # told after each step
 var beacons: Array[Car] = []
 var riders := Cyclists.new()
 var rails := {}                             # edge -> the level crossing on it
+var bus_lanes := {}                         # lanes for buses, and for whoever turns right out of them
 var closed := {}                            # lane id -> s from which it is closed (cones)
 var officers := {}                          # node -> the Officer who directs traffic there by hand
 var paddles := {}                           # lane id -> s where somebody holds a STOP paddle or a hand up
@@ -304,7 +306,7 @@ func _find_near() -> void:
 					continue
 				# Cars on this lane at once: flow over speed.
 				var w: float = float(ed.vol) * 0.085 * 0.5 / maxf(1.0, list.size()) / (float(ed.mph) * 1609.0) * float(ed.len)
-				w = minf(w, float(ed.len) / 14.0)
+				w = minf(w, float(ed.len) / 14.0) * (0.12 if bus_lanes.has(id) else 1.0)
 				_near.append([id, w])
 				_near_sum += w
 
@@ -543,6 +545,32 @@ func beacon_car(id: int, to: Vector3, from: float, kind := "police") -> Car:
 	return c
 
 
+## Puts a bus on a route: which way it takes out of each lane, and where it stops for people.
+func put_bus(id: int, s: float, route: Dictionary, calls: Array) -> Car:
+	var l := lane(id)
+	for c: Car in l.cars:
+		if absf(c.s - s) < 18.0:
+			return null
+	var c := Car.new()
+	c.lane = id
+	c.s = s
+	c.v = l.speed * 0.6
+	c.kind = "bus"
+	c.length = Vehicles.LENGTH.bus
+	c.paint = Color(0.82, 0.82, 0.80)
+	c.a_max = 1.1
+	c.pace = 0.95
+	c.route = route
+	c.calls = calls
+	c.want = _way(c, l)
+	_place(c)
+	c.old_pos = c.pos
+	c.old_dir = c.dir
+	cars.append(c)
+	_enter(l, c)
+	return c
+
+
 ## One more car at the start of a lane, for a crowd that all leaves at once. False when there is no room yet.
 ## `there` puts it in a gap the caller has made, with others behind it.
 func pour(id: int, from := 6.0, there := false) -> Car:
@@ -564,6 +592,24 @@ func pour(id: int, from := 6.0, there := false) -> Car:
 	cars.append(c)
 	_enter(l, c)
 	return c
+
+
+## Which way somebody takes out of a lane: their route's, where they have one.
+func _way(c: Car, l: Lane) -> int:
+	return int(c.route[l.id]) if c.route.has(l.id) else _choose(l)
+
+
+## The stop ahead of a bus, or a great many metres. It stands there a while and goes on.
+func _call(c: Car, l: Lane) -> float:
+	while not c.calls.is_empty() and c.calls[0][0] == l.id and c.s > float(c.calls[0][1]) + 4.0:
+		c.calls.pop_front()
+	if c.calls.is_empty() or c.calls[0][0] != l.id:
+		return 999.0
+	var to := float(c.calls[0][1]) - c.s
+	if to < 2.5 and c.stopped > 9.0 + fmod(c.calls[0][1], 7.0):
+		c.calls.pop_front()
+		return 999.0
+	return to
 
 
 func _straight(l: Lane) -> int:
@@ -658,6 +704,11 @@ func _think(c: Car) -> void:
 		if c.beacon and l.site != null and l.length - c.s < 60.0 and l.site.aspect(l.ap) not in ["G", "GA"]:
 			# Through a red with care: slow enough to stop for whoever has not heard.
 			top = minf(top, sqrt(16.0 + 2.0 * 1.6 * (l.length - c.s)))
+		if not c.calls.is_empty():
+			var g := _call(c, l)
+			if g + GAP - 0.4 < gap:
+				gap = maxf(0.3, g + GAP - 0.4)
+				lead_v = 0.0
 		if paddles.has(c.lane) and not c.beacon:
 			var g: float = paddles[c.lane] - c.s
 			if g > maxf(-1.0, c.v * c.v / 9.0 - 1.0) and g + GAP - 0.4 < gap:
@@ -749,6 +800,8 @@ func _think(c: Car) -> void:
 		elif by.z != 0.0:
 			c.dodge = by.z
 			top = minf(top, 11.0)
+		elif not c.calls.is_empty() and c.link.is_empty() and c.calls[0][0] == c.lane and float(c.calls[0][1]) - c.s < 22.0:
+			c.dodge = 0.7       # in to the kerb
 	var free := 1.0 - pow(c.v / maxf(top, 0.1), 4.0)
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2 * c.grip)))
 	var hold := pow(want / maxf(gap, 0.3), 2.0) if gap < 200.0 else 0.0
@@ -1106,7 +1159,7 @@ func _move(c: Car, index: int) -> void:
 		c.lane = w.to
 		_hold(c, nose)
 		var l := lane(c.lane)
-		c.want = _choose(l) if not c.beacon else int(c.route.get(l.id, _straight(l)))
+		c.want = _way(c, l) if not c.beacon else int(c.route.get(l.id, _straight(l)))
 		c.looked = false
 		_enter(l, c)
 	_place(c)
@@ -1124,6 +1177,15 @@ func _drift(c: Car, l: Lane) -> void:
 	if absf(c.lat) > 0.1 or c.v < 1.0 or int(c.s * 3.0) % 7 != 0:
 		return
 	var left := l.length - c.s
+	if not c.route.is_empty():
+		# A bus on a route moves over only when its lane does not go its way.
+		if not c.route.has(l.id):
+			for side: int in [l.right, l.left]:
+				if side >= 0 and c.route.has(side) and c.s > lane(side).starts and _change(c, l, side):
+					return
+		return
+	if bus_lanes.has(l.id) and left > 60.0 and l.left >= 0 and _change(c, l, l.left):
+		return
 	var mind := fposmod(c.pace * 1000.0 + c.length * 77.0 + c.lane * 0.37, 1.0)
 	for side: int in [l.left, l.right]:
 		if side < 0:
@@ -1134,7 +1196,7 @@ func _drift(c: Car, l: Lane) -> void:
 			if c.s > starts and c.s < starts + 60.0 and left > 14.0 and (mind < 0.24 if side == l.left else mind > 0.78):
 				if _change(c, l, side):
 					return
-		elif left > 70.0 and c.v > 5.0 and _rng.randf() < 0.004:
+		elif left > 70.0 and c.v > 5.0 and not bus_lanes.has(side) and _rng.randf() < 0.004:
 			if _change(c, l, side):
 				return
 
@@ -1159,7 +1221,7 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	c.lane = side
 	c.s = s
 	_hold(c, nose)
-	c.want = _choose(o)
+	c.want = _way(c, o)
 	_enter(o, c)
 	return true
 

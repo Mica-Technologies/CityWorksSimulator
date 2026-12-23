@@ -6,6 +6,7 @@ extends Node
 
 const LATE := [60.0, 120.0]          # seconds after the police have come
 const EACH := 25.0                   # and to load one car
+const EACH_ASKED := 15.0             # while somebody who sent for it stands and waits
 const PATIENCE := 480.0              # after that the wrecks go the way they used to
 
 var game: Game
@@ -102,7 +103,7 @@ func _go(r: Dictionary, delta: float) -> void:
 	if not kept and c.stopped > 2.0 and c.pos.distance_to(game.crashes.middle(e)) < (60.0 if c.stopped < 15.0 else 160.0):
 		c.trouble = 1.0
 		r.work += delta
-		if r.work > EACH:
+		if r.work > (EACH_ASKED if r.asked else EACH):
 			r.work = 0.0
 			_load(r)
 

@@ -64,7 +64,7 @@ static func mesh(kind: String) -> ArrayMesh:
 			"tow": _tow(kit)
 			"engine": Rigs.engine(kit)
 			"ladder": Rigs.ladder(kit)
-			"ambulance": Ambulance.build(kit)
+			"ambulance": load("res://scripts/medic/ambulance.gd").build(kit)       # by its path: a test without the game running has no GameState
 			_: _car(kit, kind)
 		_meshes[kind] = commit(kit)
 	return _meshes[kind]
