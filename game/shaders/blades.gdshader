@@ -18,7 +18,7 @@ void vertex() {
 	col *= 0.85 + 0.5 * hash(o.xz * 97.0) ;
 	// They sink away at the edge of where they are drawn, not vanish.
 	float far = distance(CAMERA_POSITION_WORLD.xz, o.xz);
-	VERTEX.y *= 1.0 - smoothstep(reach * 0.6, reach, far);
+	VERTEX.y *= (1.0 - smoothstep(reach * 0.6, reach, far)) * (1.0 - smoothstep(0.15, 0.7, snow));
 	float s = sin(TIME * 1.7 + p.x * 0.8 + p.y * 0.6) + 0.5 * sin(TIME * 4.3 + p.x * 3.0);
 	VERTEX.xz += vec2(0.012, 0.007) * s * UV.y * UV.y;
 	NORMAL = normalize(mix(NORMAL, vec3(0.0, 1.0, 0.0), 0.72));
