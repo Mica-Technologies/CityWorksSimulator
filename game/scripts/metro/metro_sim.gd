@@ -7,7 +7,7 @@ signal happened(train: MetroTrain, what: String, info: Variant)
 
 const DWELL := 26.0
 const LONG_DWELL := 40.0
-const REST := 165.0                 # the least a train stands at the end of the line
+const REST := 150.0                 # the least a train stands at the end of the line
 
 var net: MetroNet
 var time := 0.0                     # seconds since midnight, and on past it
