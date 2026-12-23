@@ -10,6 +10,8 @@ const FACE := 1.612        # the height between the eyes
 static var _mat: ShaderMaterial
 
 var look: Look
+var seed_ := 0                       # what the look was made from
+var role := ""
 var skel := Skeleton3D.new()
 var ready_ := false
 var _task := -1
@@ -27,6 +29,8 @@ var _phone: MeshInstance3D
 
 static func make(seed_: int, role := "") -> Human:
 	var h := Human.new()
+	h.seed_ = seed_
+	h.role = role
 	h.look = Look.of(seed_, role)
 	return h
 

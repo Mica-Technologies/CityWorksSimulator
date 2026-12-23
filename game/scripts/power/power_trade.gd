@@ -82,6 +82,11 @@ func outfit() -> void:
 	_lay_changes()
 
 
+## The hood, the gloves and the arc suit are hot to work in.
+func burden() -> float:
+	return 1.35 if not active.is_empty() and did_act("ppe") else 1.0
+
+
 func hints() -> Array:
 	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], ["Right mouse", "look closely"]]
 
@@ -444,6 +449,11 @@ func hide_(prefab: String, at: Vector3) -> void:
 func ground(p: Vector3) -> Vector3:
 	p.y = game.main.world.ground(p, p.y, p.y + 2.5)
 	return p
+
+
+## The hot stick is in the hand, and not part of it.
+func scenery() -> Array:
+	return [root] if is_instance_valid(root) else []
 
 
 # ---------------------------------------------------------------- lights changed for good

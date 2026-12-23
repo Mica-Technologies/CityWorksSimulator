@@ -43,6 +43,11 @@ the right crew, from police and fire to the power company, the water works, pavi
 the power back first, and a broken main needs a paving crew once the water crew is done. In a shared city the jobs
 go to the other players. You choose, the desk does the talking.
 
+**Looking after yourself.** Hot afternoons make you thirsty, hard work makes you hungry, and night calls wear you out.
+Pack a lunch at the shop, fill your water bottle and your thermos, or stop at one of eight corner stores for a coffee
+and a sandwich out of your own pocket. Take your break in the truck. Running low slows you down a little and never
+stops you. Settings, Game, Food, drink and rest makes it stricter or turns it off.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
@@ -81,6 +86,7 @@ These are the keys to begin with. Settings, Controls changes any of them.
 | L | light |
 | C | come down in the bucket |
 | P | phone |
+| X | eat or drink what helps the most |
 | Enter, V, B | with others: write, talk to those near you, talk on the radio |
 | Esc | step back, or pause |
 
@@ -98,7 +104,8 @@ the front page or in the pause menu opens your company to the network, and finds
 computer keeps the careers, the clock and the weather.
 
 You see each other, each other's trucks and work, and the same traffic. Doors you open, switches you throw and
-parts you pull are so for everybody. Hold V to talk to people near you, or B for the radio. The microphone is open
+parts you pull are so for everybody. So are shut valves, dark streets, closed lanes and broken radio sites, whatever
+trade you work in, and you see each other's cones, machines and holes in the road. Hold V to talk to people near you, or B for the radio. The microphone is open
 only while you use it, and Settings, Sound turns voices off. Nothing leaves the local network, and addresses
 outside it are refused. If others cannot find the host, let the game through the host's firewall on private networks
 (UDP ports 24850 and 24851).

@@ -24,6 +24,8 @@ func _ready() -> void:
 
 ## A fire station's sign carries its own number.
 func before(p: Premises.Place) -> void:
+	if p.d.plan == "corner_store":
+		Upkeep.paint(p)
 	if p.d.plan == "fire_station":
 		for q: Dictionary in p.map.props:
 			if str(q.get("opts", {}).get("text", "")).begins_with("STATION "):
@@ -44,6 +46,8 @@ func fit(p: Premises.Place) -> void:
 	await load(how).new().fit(s)
 	if not is_instance_valid(root) or root != p.root:
 		return
+	if p.map.has("base"):
+		HighWalls.fit(s)
 	await s.finish()
 	if not is_instance_valid(root) or root != p.root:
 		return

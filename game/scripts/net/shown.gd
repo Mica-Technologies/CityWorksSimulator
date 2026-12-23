@@ -1,0 +1,286 @@
+class_name Shown
+extends Node3D
+## Another player's work, as `Show` has listed it on their computer: put up here, moved as it moves there, and taken
+## away with it. `wants` are the shapes and materials it still has to be sent.
+
+var world: World
+var wants := {}                      # key -> true
+var asked := {}
+var nodes := {}                      # their id -> the node here
+var _to := {}                        # their id -> where it is going
+var _states := {}                    # their id -> its state, for those that wait for something
+var _res := {}                       # key -> the resource
+
+
+func put(list: Array) -> void:
+	for q: Variant in list:
+		if q is Array and q.size() == 4 and q[0] is int and q[1] is int and q[2] is Transform3D and q[3] is Array:
+			_put(q[0], q[1], q[2], q[3])
+
+
+func drop(ids: Array) -> void:
+	for id: Variant in ids:
+		if nodes.has(id) and is_instance_valid(nodes[id]):
+			nodes[id].queue_free()
+		nodes.erase(id)
+		_to.erase(id)
+		_states.erase(id)
+
+
+func move(list: Array, now := false) -> void:
+	for q: Variant in list:
+		if q is Array and q.size() == 2 and q[1] is Transform3D and nodes.has(q[0]):
+			_to[q[0]] = q[1]
+			if now or _of(q[0]).origin.distance_to(q[1].origin) > 8.0:
+				_settle(q[0], q[1])
+
+
+func clear() -> void:
+	drop(nodes.keys())
+	wants.clear()
+	asked.clear()
+
+
+func _of(id: int) -> Transform3D:
+	return nodes[id].transform
+
+
+func _settle(id: int, t: Transform3D) -> void:
+	nodes[id].transform = t
+
+
+func _put(id: int, parent: int, at: Transform3D, st: Array) -> void:
+	var kind: String = st[0] if not st.is_empty() else ""
+	var n: Node3D = nodes.get(id) if is_instance_valid(nodes.get(id)) else null
+	var up: Node3D = nodes.get(parent) if is_instance_valid(nodes.get(parent)) else self
+	if n != null and n.get_meta("kind") != kind:
+		# What hangs on it is sent for itself, and stays.
+		var m := _make(st)
+		m.transform = n.transform
+		n.get_parent().add_child(m)
+		for c in n.get_children():
+			if c.has_meta("kind"):
+				c.reparent(m, false)
+		n.queue_free()
+		n = m
+	if n == null:
+		n = _make(st)
+		n.transform = at
+		up.add_child(n)
+	elif n.get_parent() != up:
+		n.reparent(up, false)
+	n.set_meta("kind", kind)
+	nodes[id] = n
+	_to.erase(id)
+	n.transform = at
+	_states[id] = st
+	if _dress(n, st):
+		_states.erase(id)
+
+
+func _make(st: Array) -> Node3D:
+	match st[0] if not st.is_empty() else "":
+		"mesh": return MeshInstance3D.new()
+		"many": return MultiMeshInstance3D.new()
+		"label": return Label3D.new()
+		"omni": return OmniLight3D.new()
+		"spot": return SpotLight3D.new()
+		"own": return _own(st)
+	return Node3D.new()
+
+
+func _own(st: Array) -> Node3D:
+	if st.size() < 4 or not Show.OWN.has(st[1]):
+		return Node3D.new()
+	var made: Dictionary = st[3]
+	var n: Node3D
+	match st[1]:
+		"Human":
+			return Human.make(int(made.seed_), str(made.role))
+		"RoadPatch": n = RoadPatch.new()
+		"RoadPanel": n = RoadPanel.new()
+		"RoadSlot": n = RoadSlot.new()
+		"RoadStrip": n = RoadStrip.new()
+		"Gush": n = Gush.new()
+		"Lay":
+			n = Lay.new()
+			(n as Lay).setup(made._pts, made._cum, made._s0, world)
+			return n
+	for k: String in Show.OWN[st[1]][0]:
+		n.set(k, made[k])
+	for k: String in st[2]:
+		n.set(k, st[2][k])
+	return n
+
+
+## Makes the node look as it should. False while something of it has not come yet.
+func _dress(n: Node3D, st: Array) -> bool:
+	if st.is_empty():
+		return true
+	match st[0]:
+		"mesh":
+			var m: MeshInstance3D = n
+			var mesh := _find(st[1])
+			m.mesh = mesh as Mesh
+			m.material_override = _find(st[2]) as Material
+			for i: int in st[3]:
+				if m.mesh and i < m.mesh.get_surface_count():
+					m.set_surface_override_material(i, _find(st[3][i]) as Material)
+			for p: String in st[4]:
+				if p in Show.PAINT:
+					m.set_instance_shader_parameter(p, st[4][p])
+			m.cast_shadow = st[5]
+			m.visibility_range_end = st[6]
+			return _here([st[1], st[2]] + st[3].values())
+		"many":
+			var mm := MultiMesh.new()
+			mm.transform_format = st[3]
+			mm.use_colors = st[4]
+			mm.use_custom_data = st[5]
+			mm.mesh = _find(st[1]) as Mesh
+			mm.instance_count = clampi(st[6], 0, 5000)
+			mm.visible_instance_count = st[7]
+			if not st[8].is_empty() and st[8].size() == mm.instance_count * ((12 if mm.transform_format == MultiMesh.TRANSFORM_3D else 8) + (4 if mm.use_colors else 0) + (4 if mm.use_custom_data else 0)):
+				mm.buffer = st[8]
+			(n as MultiMeshInstance3D).multimesh = mm
+			n.material_override = _find(st[2]) as Material
+			n.cast_shadow = st[9]
+			return _here([st[1], st[2]])
+		"label":
+			for k: String in Show.LABEL:
+				if st[1].has(k):
+					n.set(k, st[1][k])
+			(n as Label3D).font = Show._fonts()[st[2]] if int(st[2]) >= 0 and int(st[2]) < 9 else null
+		"omni", "spot":
+			for k: String in Show.LIGHT:
+				if st[1].has(k):
+					n.set(k, st[1][k])
+		"own":
+			for k: String in st[2]:
+				if k in Show.OWN[st[1]][1] or k in Show.OWN[st[1]][2]:
+					n.set(k, st[2][k])
+			if n is RoadPanel and n.is_node_ready():
+				n.lay(st[2].laid)
+			var again: String = Show.OWN[st[1]][3]
+			if again != "":
+				n.set(again, true)
+	return true
+
+
+func _here(keys: Array) -> bool:
+	return keys.all(func(k: String) -> bool: return k == "" or not wants.has(k))
+
+
+func _find(k: Variant) -> Resource:
+	if not k is String or k == "":
+		return null
+	if _res.has(k):
+		return _res[k]
+	var r: Resource = null
+	if k.begins_with("@"):
+		r = Show.by_name(k)
+	elif k.begins_with("res://"):
+		if not k.contains("..") and k.get_extension() in ["png", "svg", "jpg", "webp", "tres", "ttf"] and ResourceLoader.exists(k):
+			r = load(k)
+	else:
+		wants[k] = true
+		return null
+	_res[k] = r
+	return r
+
+
+## What to ask for now: each is asked for once.
+func ask() -> Array:
+	var out := wants.keys().filter(func(k: String) -> bool: return not asked.has(k))
+	for k: String in out:
+		asked[k] = true
+	return out
+
+
+## A shape or a material has come.
+func got(k: String, d: Variant) -> void:
+	if not wants.has(k):
+		return
+	var r := _build(d) if d is Dictionary else null
+	# It may itself need something that has not come: then it is built again when that has.
+	for q: String in _needs(d):
+		if _find(q) == null and wants.has(q):
+			_waits[k] = d
+			return
+	_waits.erase(k)
+	wants.erase(k)
+	_res[k] = r
+	for w: String in _waits.keys():
+		if k in _needs(_waits[w]):
+			got(w, _waits[w])
+	for id: int in _states.keys():
+		if is_instance_valid(nodes.get(id)) and _dress(nodes[id], _states[id]):
+			_states.erase(id)
+
+
+var _waits := {}
+
+
+static func _needs(d: Variant) -> Array:
+	var out := []
+	if d is Dictionary:
+		for v: Variant in (d.get("params", {}) as Dictionary).values() + (d.get("props", {}) as Dictionary).values():
+			if v is Array and v.size() == 2 and v[0] is String and v[0] == "@k":
+				out.append(v[1])
+		for s: Array in d.get("surfaces", []):
+			if s[2] != "":
+				out.append(s[2])
+	return out
+
+
+func _value(v: Variant) -> Variant:
+	return _find(v[1]) if v is Array and v.size() == 2 and v[0] is String and v[0] == "@k" else v
+
+
+func _build(d: Dictionary) -> Resource:
+	if d.has("shader"):
+		var m := ShaderMaterial.new()
+		var f: String = d.shader
+		if f.begins_with("res://shaders/") and not f.contains("..") and ResourceLoader.exists(f):
+			m.shader = load(f)
+		for k: String in d.params:
+			m.set_shader_parameter(k, _value(d.params[k]))
+		return m
+	if d.has("surfaces"):
+		var m := ArrayMesh.new()
+		for s: Array in d.surfaces:
+			if s[1] is Array and s[1].size() == Mesh.ARRAY_MAX and s[1][Mesh.ARRAY_VERTEX] is PackedVector3Array and not s[1][Mesh.ARRAY_VERTEX].is_empty():
+				m.add_surface_from_arrays(s[0], s[1])
+				m.surface_set_material(m.get_surface_count() - 1, _find(s[2]) as Material)
+		return m
+	if d.has("image"):
+		var q: Array = d.image
+		if maxi(q[0], q[1]) > Show.BIGGEST:
+			return null
+		var im := Image.create_from_data(q[0], q[1], q[2], q[3], q[4])
+		return ImageTexture.create_from_image(im) if im and not im.is_empty() else null
+	if not d.has("class") or not Show.allowed(d["class"]):
+		return null
+	var r: Resource = ClassDB.instantiate(d["class"])
+	var has := r.get_property_list().map(func(p: Dictionary) -> String: return p.name)
+	for k: String in d.props:
+		if k in has and k not in ["script", "resource_path"]:
+			r.set(k, _value(d.props[k]))
+	return r
+
+
+func _process(delta: float) -> void:
+	var k := 1.0 - exp(-delta * 12.0)
+	for id: int in _to.keys():
+		if not is_instance_valid(nodes.get(id)):
+			_to.erase(id)
+			continue
+		var n: Node3D = nodes[id]
+		var was := n.position
+		if n is Human:
+			n.transform = Transform3D(_to[id].basis, n.position.lerp(_to[id].origin, k))
+			(n as Human).walk(Vector2(n.position.x - was.x, n.position.z - was.z).length() / maxf(delta, 0.001), delta)
+		else:
+			n.transform = n.transform.interpolate_with(_to[id], k)
+		if n.transform.is_equal_approx(_to[id]):
+			_to.erase(id)

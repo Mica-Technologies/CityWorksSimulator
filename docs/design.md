@@ -54,6 +54,13 @@ start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own,
 `SignalSite` and `Cabinet3D` copied from one in the street, with made-up traffic. A part keeps its fault when it is put
 in a socket, so the bench shows what the street did.
 
+**Needs.** `needs.gd` holds water, food and energy as plain numbers, stepped by the minute from how hard the technician
+works, the heat and the hour. `upkeep.gd` ties it to the player without knowing the trade: it reads the clock and how
+they move, and sets two numbers on the player, how fast they run and how long handwork takes. Being low is told first,
+shows later and never stops a job or costs marks. A break moves the clock but not the time on the call. The wallet is
+the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
+computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
+
 **Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
 cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead
@@ -84,6 +91,12 @@ goes on file in `SignalSite.filed`, so it outlives a repair.
 
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
+
+**Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
+transformers, broken parts. `ledger.gd` finds what has changed in them and sends only that, by way of the host, whose
+order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
+lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
+nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
 
 **Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
 them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is

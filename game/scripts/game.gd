@@ -47,10 +47,12 @@ var started := false
 var ready_ := false
 var together := Together.new()
 var asked_at := Vector3.INF         # where another player has asked this one to go
+var upkeep := Upkeep.new()
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
 var _show: SignalSite
+var _view: TitleView
 var _weather_t := 900.0
 static var signal_parts := {}
 
@@ -120,6 +122,8 @@ func _ready() -> void:
 	add_child(air)
 	together.game = self
 	add_child(together)
+	upkeep.game = self
+	add_child(upkeep)
 	Party.game = self
 	if signal_parts.is_empty():
 		signal_parts = Kit.PARTS
@@ -132,12 +136,13 @@ func _ready() -> void:
 	hud.visible = false
 
 
-## The front page, over a slow turn about a downtown signal.
+## The front page, over the truck at the curb near a downtown signal.
 func title() -> void:
 	var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "downtown" and s.d.style != "span")
 	_show = list[randi() % list.size()] if not list.is_empty() else signals.sites[0]
 	await settle(_show.at)
 	main.traffic.populate()
+	_view = TitleView.new(self, _show)
 	ready_ = true
 	windows.show_("title")
 
@@ -557,6 +562,7 @@ func next_day() -> void:
 	windows.close()
 	desk.morning()
 	bikes.bring_home()
+	upkeep.morning()
 	if crew:
 		await go_to_base()
 	elif shop_day.from_shop:
@@ -615,10 +621,9 @@ func _process(delta: float) -> void:
 	main.traffic.riders.raining = peds.raining
 	main.traffic.riders.walkers = peds
 	if not started:
-		if ready_ and _show:
+		if ready_ and _view:
 			_orbit += delta * 0.035
-			var at := _show.at + Vector3(cos(_orbit) * 24.0, 5.2, sin(_orbit) * 24.0)
-			player.cam.global_transform = Transform3D(Basis.IDENTITY, at).looking_at(_show.at + Vector3(0, 3.6, 0))
+			player.cam.global_transform = _view.at(_orbit)
 		return
 	if _moving:
 		return

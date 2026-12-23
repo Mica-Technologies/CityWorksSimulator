@@ -182,6 +182,11 @@ func card_line(_j: Dictionary) -> String:
 	return ""
 
 
+## How heavy what they wear is: over 1 is hotter and more tiring than ordinary work clothes.
+func burden() -> float:
+	return 1.0
+
+
 ## Rows of help at the foot of the view while on foot: [key, what it does].
 func hints() -> Array:
 	return []
@@ -198,6 +203,28 @@ func _bring_back(_d: Dictionary) -> void:
 
 ## They are at the shop: the first thing of the day.
 func arrive() -> void:
+	pass
+
+
+# ---------------------------------------------------------------- what the others in the company see of it
+
+## Tables of what this trade has changed in the city: [name, read, write, stays, gist], as Ledger.table takes them.
+func shared() -> Array:
+	return []
+
+
+## What stands in the city because of the job in hand. Others near it are shown the same.
+func scenery() -> Array:
+	return get_children().filter(func(n: Node) -> bool: return n is Node3D)
+
+
+## What cars keep clear of there: [place, radius, stays there].
+func in_the_way() -> Array:
+	return []
+
+
+## Every frame while somebody else is at this trade and this player is not.
+func look_on(_delta: float) -> void:
 	pass
 
 

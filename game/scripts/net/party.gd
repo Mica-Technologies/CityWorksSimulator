@@ -33,6 +33,7 @@ var followers: Array = []            # those I run them for
 var trouble := ""                    # why it did not work, for the page
 var joined := false                  # the host has let us in
 var talk := Talk.new()
+var works := Works.new()             # what the trades do to the city
 var radio_from := ""                 # who is on the radio now
 var _radio_t := 0.0
 var _mine := {}                      # site or place id -> until when I am right about it
@@ -65,6 +66,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	name_ = GameState.net_name if GameState.net_name != "" else "Technician"
 	add_child(talk)
+	add_child(works)
 	talk.spoke.connect(_speak)
 	var g := AudioStreamGenerator.new()
 	g.mix_rate = Talk.RATE
@@ -192,6 +194,7 @@ func leave(why := "") -> void:
 	led = 0
 	followers = []
 	Saves.away = null
+	works.left(was_in)
 	changed.emit()
 	if was_in and is_instance_valid(game):
 		if why != "":
@@ -278,6 +281,7 @@ func _went(id: int) -> void:
 	if mates.has(id):
 		mates[id].queue_free()
 		mates.erase(id)
+	works.went(id)
 	if host:
 		_tell(0, "who", who)
 	changed.emit()
@@ -387,6 +391,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 				Saves.write("user://" + str(data[0]), str(data[1]))
 		"task": game.sent_task(_name(from), data)
 		"desk": game.dispatch.link.heard(from, data)
+		_: works.take(from, kind, data)
 
 
 func _name(id: int) -> String:
@@ -418,7 +423,7 @@ func _hello(from: int, d: Dictionary) -> void:
 	var sites := {}
 	for id: Variant in _dirty:
 		sites[id] = Share.site(_site(id))
-	_tell(from, "welcome", {"who": who, "saves": saves, "sites": _pack(sites), "clock": _clock_now()})
+	_tell(from, "welcome", {"who": who, "saves": saves, "sites": _pack(sites), "clock": _clock_now(), "facts": works.snapshot()})
 	_tell(0, "who", who)
 	said.emit("", "%s joined." % n, "good")
 	changed.emit()
@@ -437,6 +442,7 @@ func _welcome(d: Dictionary) -> void:
 		for id: Variant in sites:
 			_see_site([id, sites[id], null])
 	_clock(d.clock)
+	works.welcome(d.get("facts"))
 	changed.emit()
 
 
@@ -487,6 +493,7 @@ func _process(delta: float) -> void:
 	_authored()
 	_streets()
 	_buildings()
+	works.tick(delta)
 
 
 ## Who runs the streets where: the first in line of those near each other.
@@ -512,6 +519,7 @@ func _leaders() -> void:
 			game.crashes.clear()
 			game.main.railway.clear()
 			game.fire.clear()
+			game.main.dress.turnout.drop()
 	if led and now() - _cars_at > 3.0:
 		# Nothing comes from them: the streets are ours until something does.
 		_let_go()
@@ -548,6 +556,7 @@ func _let_go() -> void:
 		game.main.traffic.settle_in()
 		game.peds.set_process(true)
 		game.crashes.set_process(true)
+		game.main.dress.turnout.follow([])
 	led = 0
 	_cars.clear()
 	for h: Variant in _walkers.values():
@@ -986,6 +995,7 @@ func obstacles() -> Array:
 			out.append([m.global_position, 0.5])
 		for z: float in [-2.4, 0.0, 2.4]:
 			out.append([m.ride.global_transform * Vector3(0, 0, z), 1.25, not m.driving or m.speed < 0.3])
+	out.append_array(works.obstacles())
 	return out
 
 
