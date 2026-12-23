@@ -42,6 +42,12 @@ with how worn each is, orders, overtime and nights on call. A worn signal grows 
 reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
 It is saved with the rest in `career.json`, and does nothing in practice.
 
+**The signal shop.** A working day of the signal trade starts and ends there (`shop_day.gd`); practice, lessons and tests
+start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own, `shelf`, apart from the truck's
+`Kit.stock`: morning deliveries go there and a courier's go to the truck. The test bench (`test_bench.gd`) is a real
+`SignalSite` and `Cabinet3D` copied from one in the street, with made-up traffic. A part keeps its fault when it is put
+in a socket, so the bench shows what the street did.
+
 **Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
 cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead

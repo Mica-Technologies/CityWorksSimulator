@@ -615,7 +615,7 @@ func _clock(d: Array) -> void:
 
 ## I have changed something at this signal: for a moment I am right about it, and everybody is told.
 func touch(s: SignalSite) -> void:
-	if on and s:
+	if on and s and s.id >= 0:
 		_mine[s.id] = now() + 1.6
 		_dirty[s.id] = true
 

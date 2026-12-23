@@ -43,6 +43,11 @@ func big() -> TouchScreen:
 	return slate.screen if by_truck() else null
 
 
+## What the tablet key brings out here, for the row of hints.
+func at_hand() -> String:
+	return "phone" if on() and pc == null and not by_truck() else "tablet"
+
+
 func by_truck() -> bool:
 	return game.player.truck != null or game.player.global_position.distance_to(game.truck.global_position) < TRUCK_REACH
 
@@ -71,6 +76,8 @@ func show_slate() -> void:
 
 
 func sit(at: DeskPc) -> void:
+	if game.shop_day.on():
+		game.windows._tab = "Today"
 	if not on():
 		game.windows.show_("tablet")
 		return
