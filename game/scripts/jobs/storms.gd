@@ -20,6 +20,7 @@ var active := {}                  # empty when all is quiet
 var _rng := RandomNumberGenerator.new()
 var _gens := {}                   # site id -> the generator standing there
 var _slow := 0.0
+var _since := 0.0               # seconds not reckoned yet: batteries and drivers need no finer step
 
 
 func setup(g: Game) -> void:
@@ -74,7 +75,7 @@ func start(near: Vector3) -> bool:
 	if a.is_empty():
 		active = {}
 		return false
-	say("Storm: the utility has lost a feeder. %d signals are without power. %s for the list." % [a.sites.size(), Keys.title("tablet")], "danger")
+	say("Storm: the power company lost a feeder. %d signals have no power. %s for the list." % [a.sites.size(), Keys.title("tablet")], "danger")
 	changed.emit()
 	return true
 
@@ -128,7 +129,7 @@ func _step(d: float) -> void:
 			r.late += d
 		if now != r.was:
 			if r.was in ["normal", "flash"] and now == "dark" and not r.area.on:
-				say("%s has gone dark. Its battery is flat." % s.d.name, "danger")
+				say("%s went dark. Its battery ran out." % s.d.name, "danger")
 			elif r.was == "normal" and now == "flash" and s.cab.source() == "battery":
 				say("%s is in flash to save its battery." % s.d.name, "warn")
 			r.was = now
@@ -144,7 +145,7 @@ func _step(d: float) -> void:
 		if active.second <= 0.0:
 			var b := _feeder(game.player.global_position, _rng.randf_range(700.0, 1700.0), 3, _rng.randf_range(1500.0, 2400.0))
 			if not b.is_empty():
-				say("Another feeder is down, near %s. %d more signals." % [b.sites[0].d.name, b.sites.size()], "danger")
+				say("Another feeder is down near %s. %d more signals are out." % [b.sites[0].d.name, b.sites.size()], "danger")
 			changed.emit()
 	if active.damage > 0.0:
 		active.damage -= d
@@ -157,7 +158,7 @@ func _restore(a: Dictionary) -> void:
 	for s: SignalSite in a.sites:
 		s.cab.utility = true
 	_blackout()
-	say("Power is back near %s. The signals start up in flash, then run. Take your signs in once they do." % a.sites[0].d.name, "good")
+	say("Power is back near %s. The signals start in flash, then run. Pick up your signs once they do." % a.sites[0].d.name, "good")
 	if not active.burnt:
 		# The surge as the line comes back finds the weakest one.
 		var list: Array = a.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits("surge", s) and s.cab.inlet == "LINE")
@@ -167,7 +168,7 @@ func _restore(a: Dictionary) -> void:
 			var j := game.jobs.make("surge", s)
 			game.jobs.inject(j)
 			game.jobs.happened("surge", s, j.info, j.text)
-			say("%s has not come back with the others." % s.d.name, "warn")
+			say("%s didn't come back with the others." % s.d.name, "warn")
 	changed.emit()
 
 
@@ -181,7 +182,7 @@ func _damage(kind: String, _why: String) -> void:
 	var j := game.jobs.make(kind, s)
 	game.jobs.inject(j)
 	game.jobs.happened(kind, s, j.info, j.text)
-	say("The storm has done damage at %s. It is on the call list." % s.d.name, "warn")
+	say("The storm did damage at %s. It's on the call list." % s.d.name, "warn")
 
 
 func say(text: String, kind: String) -> void:
@@ -191,6 +192,14 @@ func say(text: String, kind: String) -> void:
 ## Street lights and windows go out with the feeder.
 func _blackout() -> void:
 	GameState.outages = active.get("areas", []).filter(func(a: Dictionary) -> bool: return not a.on).map(func(a: Dictionary) -> Vector4: return Vector4(a.at.x, a.at.z, a.r, 1.0))
+	dark()
+
+
+## Puts out what GameState.outages says is out.
+func dark() -> void:
+	# Where there is a grid the storm takes its transformers off, and what they feed goes dark by itself.
+	if game.main.world.grid:
+		game.main.world.grid.set_out("storm", [], game.main.world.grid.within(GameState.outages))
 	for i in 2:
 		RenderingServer.global_shader_parameter_set("outage_%s" % ["a", "b"][i], GameState.outages[i] if i < GameState.outages.size() else Vector4.ZERO)
 	for n: Node in get_tree().get_nodes_in_group("street_light"):
@@ -200,7 +209,10 @@ func _blackout() -> void:
 func _process(delta: float) -> void:
 	if not game.started or active.is_empty():
 		return
-	pass_(delta)
+	_since += delta
+	if _since >= 0.25:
+		pass_(_since)
+		_since = 0.0
 	_slow -= delta
 	if _slow <= 0.0:
 		_slow = 1.0
@@ -225,7 +237,7 @@ func steps(r: Dictionary) -> Array:
 		if s.cab.generator:
 			return [["Generator running", true], ["Transfer switch on GEN", s.cab.inlet == "GEN"]]
 		return [["Stop signs, %d of %d approaches" % [n, s.approaches.size()], n >= s.approaches.size()], ["or a generator at the cabinet", false]]
-	return [["Signal running again", state(s) == "normal"], ["Stop signs taken in", n == 0], ["Transfer switch back on LINE", s.cab.inlet == "LINE"], ["Generator back on the truck", not s.cab.generator]]
+	return [["Signal running again", state(s) == "normal"], ["Stop signs picked up", n == 0], ["Transfer switch back on LINE", s.cab.inlet == "LINE"], ["Generator back on the truck", not s.cab.generator]]
 
 
 ## The one in most need: the most drivers with nothing to go by.
@@ -243,7 +255,7 @@ func finish() -> Dictionary:
 	var notes := []
 	var saved: float = 1.0 - active.bad / maxf(active.nothing, 1.0)
 	var safe := clampi(roundi(saved / 0.45 * 60.0), 0, 60)
-	notes.append([safe, "%d of %d drivers who would have met a dead signal did not" % [roundi(maxf(0.0, active.nothing - active.bad)), roundi(active.nothing)]])
+	notes.append([safe, "%d of %d drivers were spared a dead signal" % [roundi(maxf(0.0, active.nothing - active.bad)), roundi(active.nothing)]])
 	var left := 0
 	var late := 0
 	for r: Dictionary in active.sites:
@@ -253,15 +265,15 @@ func finish() -> Dictionary:
 			late += 1
 	var tidy := maxi(0, 25 - late * 8 - left * 10)
 	if tidy == 25:
-		notes.append([25, "Every sign was in soon after its signal came back"])
+		notes.append([25, "Every sign was picked up soon after its signal came back"])
 	else:
 		if late > 0:
-			notes.append([0, "Stop signs stood beside a green light at %d signal%s" % [late, "" if late == 1 else "s"]])
+			notes.append([0, "Stop signs left up beside a green light at %d signal%s" % [late, "" if late == 1 else "s"]])
 		if left > 0:
 			notes.append([0, "%d signal%s left for the morning crew" % [left, "" if left == 1 else "s"]])
-		notes.append([tidy, "Clearing up"])
+		notes.append([tidy, "Cleaning up"])
 	var back: int = 15 if left == 0 and active.sites.all(func(r: Dictionary) -> bool: return state(r.site) == "normal") else 5
-	notes.append([back, "Every signal seen running again" if back == 15 else "Not every signal was seen running again"])
+	notes.append([back, "You saw every signal running again" if back == 15 else "You didn't check that every signal was running again"])
 	var total := safe + tidy + back
 	var stars := 5 if total >= 90 else (4 if total >= 75 else (3 if total >= 55 else (2 if total >= 35 else 1)))
 	var pay := 420.0 + 14.0 * total
@@ -303,7 +315,7 @@ func clear() -> void:
 func _truck_near(at: Vector3) -> bool:
 	if game.truck.global_position.distance_to(at) < REACH:
 		return true
-	say("It is on the truck. Bring the truck to this signal.", "warn")
+	say("It's on the truck. Bring the truck to this signal.", "warn")
 	return false
 
 
@@ -314,7 +326,7 @@ func sign_(s: SignalSite, i: int, at: Vector3) -> void:
 		GameState.deed.emit("sign_in", s, i)
 	else:
 		if signs_left() <= 0:
-			say("All %d stop signs are out. Take some in where the power is back." % SIGNS, "warn")
+			say("All %d stop signs are in use. Pick some up where the power is back." % SIGNS, "warn")
 			return
 		if not _truck_near(at):
 			return
@@ -327,7 +339,7 @@ func plug(cab: Cabinet3D) -> void:
 	var c := cab.site.cab
 	if c.generator:
 		if c.inlet == "GEN" and c.utility:
-			say("Put the transfer switch back on LINE first.", "warn")
+			say("Switch the transfer switch back to LINE first.", "warn")
 			return
 		c.generator = false
 		if _gens.has(cab.site.id):

@@ -4,19 +4,19 @@ extends RefCounted
 ## root given `UI.theme()` pick it up; the helpers here build the pieces the default controls lack.
 ##
 ## The menus are dark or light, as the player or their computer likes. What is drawn over the city
-## is always dark: it has a night street behind it as often as not. No menu borrows red, yellow or
-## green as decoration, because on this equipment they mean something.
+## is always dark: it has a night street behind it as often as not. Safety orange on asphalt gray, like a work
+## zone. No menu borrows red, yellow or green as decoration, because on this equipment they mean something.
 
 ## Every colour of a scheme: text and its marks are readable on all three surfaces.
 const DARK := {
-	"BG": Color("0b1420"), "SURFACE": Color("132132"), "RAISED": Color("1d3045"), "TEXT": Color("eef4f9"), "MUTED": Color("afc0d1"),
-	"ACCENT": Color("4fc4f2"), "ON_ACCENT": Color("06202e"), "RED": Color("ff7468"), "AMBER": Color("ffc55c"), "GREEN": Color("8debb5"),
-	"BORDER": Color("7e9bb8"), "LINE": Color(0.494, 0.608, 0.722, 0.38),
+	"BG": Color("16191d"), "SURFACE": Color("1e2227"), "RAISED": Color("2a2f36"), "TEXT": Color("f2f4f6"), "MUTED": Color("b6bcc3"),
+	"ACCENT": Color("ff8a2a"), "ON_ACCENT": Color("16191d"), "RED": Color("ff7580"), "AMBER": Color("ffdc4a"), "GREEN": Color("8debb5"),
+	"BORDER": Color("8b949e"), "LINE": Color(0.545, 0.580, 0.620, 0.38),
 }
 const LIGHT := {
-	"BG": Color("e6e9ec"), "SURFACE": Color("f7f8f6"), "RAISED": Color("ffffff"), "TEXT": Color("14212d"), "MUTED": Color("435463"),
-	"ACCENT": Color("17558f"), "ON_ACCENT": Color("ffffff"), "RED": Color("a8221b"), "AMBER": Color("7a4b00"), "GREEN": Color("17633d"),
-	"BORDER": Color("5f7181"), "LINE": Color(0.373, 0.443, 0.506, 0.45),
+	"BG": Color("e8e6e2"), "SURFACE": Color("f7f6f3"), "RAISED": Color("ffffff"), "TEXT": Color("1c1f23"), "MUTED": Color("4c5156"),
+	"ACCENT": Color("a04400"), "ON_ACCENT": Color("ffffff"), "RED": Color("b01030"), "AMBER": Color("695700"), "GREEN": Color("17633d"),
+	"BORDER": Color("6c7278"), "LINE": Color(0.424, 0.447, 0.471, 0.45),
 }
 
 static var light := false
@@ -61,9 +61,12 @@ const ICONS := {
 	"building": '<path d="M5 20.500v-17h9v17M14 9h5v11.500M3 20.500h18M8 7.500h3M8 11.500h3M8 15.500h3"/>',
 	"quit": '<path d="M14 4H5.500v16H14M10 12h10.500M17 8.500l3.500 3.500-3.500 3.500"/>',
 	"person": '<circle cx="12" cy="7.500" r="3.500"/><path d="M5 20c.5-4.500 3.500-6.500 7-6.500s6.500 2 7 6.500"/>',
+	"fuel": '<path d="M4.500 20.500v-15a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15M3 20.500h12M7 7h4v3.500H7zM13.500 12.500h1.500a1.500 1.500 0 0 1 1.500 1.500v2.500a1.500 1.500 0 0 0 3 0V9L16.500 6"/>',
 	"bolt": '<path d="M13 3L5.500 13.500H11L10 21l8-11h-5.500z"/>',
 	"road": '<path d="M8 4 4 20M16 4l4 16M12 4.500v3M12 10.500v3M12 16.500v3"/>',
 	"drop": '<path d="M12 3.500c3.500 4.200 6 7.200 6 10.500a6 6 0 0 1-12 0c0-3.300 2.500-6.300 6-10.500z"/><path d="M9 14.500a3 3 0 0 0 3 3"/>',
+	"apple": '<path d="M12 8c-1.500-1.500-6.500-1.500-6.500 4 0 4 2.500 8 4.500 8 .8 0 1.200-.4 2-.4s1.200.4 2 .4c2 0 4.500-4 4.500-8 0-5.500-5-5.500-6.500-4zM12 8c0-2 .8-3.500 2.500-4.500"/>',
+	"cup": '<path d="M5 9h11v6.500a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8.500 3.500v2.500M12.500 3.500v2.500"/>',
 	"flame": '<path d="M12 3c1 3.500 5.500 5.500 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.200-4 2.500-5.500.3 1.500 1 2.300 2 2.500C10.500 8 10.500 5.500 12 3z"/>',
 	"report": '<rect x="5" y="4.500" width="14" height="16" rx="1.500"/><path d="M9 3h6v3H9zM8.500 11h7M8.500 15h5"/>',
 	"shield": '<path d="M12 3l7.500 2.800V12c0 4.500-3 7.500-7.500 9-4.500-1.500-7.500-4.500-7.500-9V5.800z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>',
@@ -89,6 +92,13 @@ const ICONS := {
 	"monitor": '<rect x="3" y="4.500" width="18" height="12" rx="1.500"/><path d="M9 20h6M12 16.500V20"/>',
 	"eye": '<path d="M2.500 12c2.500-4.500 5.700-6.500 9.500-6.500s7 2 9.500 6.500c-2.500 4.500-5.700 6.500-9.500 6.500S5 16.500 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',
 	"warn": '<path d="M12 4l9 15.500H3zM12 10v4.500M12 17v.01"/>',
+	"bus": '<path d="M4.500 5.500h15v11.500h-15zM4.500 12h15M12 5.500V12M7.500 17v2M16.500 17v2M7.500 14.500h1.500M15 14.500h1.500"/>',
+	"cart": '<path d="M6 8l1.500 12h9L18 8M4.500 8h15M9 8V5.500h6V8M10.500 11.500v5M13.500 11.500v5"/>',
+	"hook": '<path d="M12 3v5M9.500 3h5M12 8a1.800 1.800 0 1 1 0 3.600V13a4 4 0 1 1-4 4M8 17l-2 1.500M8 17l1.800 1.600"/>',
+	"train": '<rect x="5.500" y="3" width="13" height="14" rx="3"/><path d="M5.500 10.500h13M12 3v7.500M9 13.800h.01M15 13.800h.01M8 17l-2.500 4M16 17l2.500 4M7 19.500h10"/>',
+	"snow": '<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500"/>',
+	"cone": '<path d="M3.500 20h17M6.500 20l4-15.500h3L17.500 20M9.300 9.500h5.400M7.900 15h8.200"/>',
+	"paddle": '<path d="M9.300 3h5.400L18.500 6.800v5.400L14.700 16H9.300l-3.800-3.800V6.800zM12 16v5.500M9 9.500h6"/>',
 	"wrench": '<path d="M14.500 9.500a4.500 4.500 0 0 1 5.800-5.500l-2.900 2.900.4 2 2 .4 0.700-2.900a4.500 4.500 0 0 1-6.500 4.800L7 18.500a1.900 1.900 0 0 1-2.700-2.700z"/>',
 	"message": '<path d="M4 5h16v11H11l-4.500 4v-4H4zM8 9h8M8 12.500h5"/>',
 	"phone": '<path d="M7 3.500l3 4.500-2 2.200c1.200 2.600 3.200 4.600 5.800 5.800l2.200-2 4.500 3-.8 3.200c-.2.6-.7.900-1.300.8C10.500 19.800 4.200 13.500 3 5.600c-.1-.6.200-1.100.8-1.300z"/>',
@@ -96,7 +106,9 @@ const ICONS := {
 	"wallet": '<path d="M4 7.500h14.500a1.500 1.500 0 0 1 1.500 1.500v9a1.500 1.500 0 0 1-1.500 1.500H5.500A1.500 1.500 0 0 1 4 18zM4 7.500l11-3v3M15.500 13.500h4.500"/>',
 	"camera": '<path d="M4 8h3.500l1.500-2.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.300"/>',
 	"lightbulb": '<path d="M8.500 15.500a6 6 0 1 1 7 0v2h-7zM9.500 20.500h5"/>',
+	"cell": '<path d="M12 9v12M8.500 21h7M9.500 9h5M9.500 4.500v6M14.500 4.500v6M12 4v5M6 5a5.500 5.500 0 0 0 0 5.500M18 5a5.500 5.500 0 0 1 0 5.500M3.300 3.500a9 9 0 0 0 0 8.500M20.700 3.500a9 9 0 0 1 0 8.500"/>',
 	"signal_bars": '<path d="M4 19v-3M9.300 19v-6.500M14.600 19V9M20 19V5"/>',
+	"medic": '<path d="M2.500 12.500h4.500l2-5 3.500 10 2.500-7.500 1.200 2.500h5.300"/>',
 	"undo": '<path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9"/>',
 }
 
@@ -353,7 +365,7 @@ static func stars(n: int, total: int) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	for i in 5:
-		row.add_child(icon_rect("star" if i < n else "star_off", 34, AMBER if i < n else MUTED))
+		row.add_child(icon_rect("star" if i < n else "star_off", 34, ACCENT if i < n else MUTED))
 	var l := label("   %d out of 100" % total, 28, TEXT, true)
 	row.add_child(l)
 	return row
@@ -386,9 +398,8 @@ static func wordmark(k := 1.0) -> HBoxContainer:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", roundi(4 * k))
 	row.add_child(v)
-	var l := label("INFRASTRUCTURE\nTECHNICIAN", roundi(46 * k), TEXT, true)
+	var l := label("CITY WORKS", roundi(66 * k), TEXT, true)
 	l.add_theme_font_override("font", _own("BarlowSemiCondensed-Bold"))
-	l.add_theme_constant_override("line_spacing", roundi(-10 * k))
 	v.add_child(l)
 	var under := HBoxContainer.new()
 	under.add_theme_constant_override("separation", roundi(12 * k))

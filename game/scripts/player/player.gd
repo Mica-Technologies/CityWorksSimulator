@@ -8,13 +8,17 @@ const RUN := 5.2
 const EYE := 1.68
 
 var cam := Camera3D.new()
+var smooth := Smooth.make(self, false)
 var truck: Truck = null             # when driving
+var bike: WorkBike = null           # when riding
 var perch := {}                     # when in the bucket: {at, site}
 var target: Usable = null
 var target_far: Usable = null
 var close_up: Usable = null
 var held := 0.0
 var reading := ""
+var pep := 1.0                      # how fast they can run, and how long work takes: see Needs
+var toil := 1.0
 var frozen := false
 var viewing := false                # a phone or a tablet is held up
 var _pitch := 0.0
@@ -83,7 +87,7 @@ func face(yaw: float, pitch := 0.0) -> void:
 
 func _turn() -> void:
 	rotation = Vector3(0, _yaw, 0)
-	if truck == null:
+	if truck == null and bike == null:
 		cam.rotation = Vector3(_pitch, 0, 0)
 
 
@@ -105,7 +109,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		_turn()
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT:
-			use()
+			# With a charged line in the hands the button is the nozzle's.
+			if not hands.can_spray():
+				use()
 		elif e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_wheel(-1)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -118,14 +124,20 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.is_action("use"):
 			if truck:
 				truck.get_out()
+			elif bike:
+				bike.get_off()
 			else:
 				use()
+		elif e.is_action("work") and bike:
+			bike.ring()
 		elif e.is_action("hands"):
 			Kit.tool = "hands"
 		elif e.is_action("keys"):
 			Kit.tool = "keys"
 		elif e.is_action("meter"):
 			Kit.tool = "meter"
+		elif e.is_action("gauge") and life:
+			Kit.tool = "light"
 		elif e.is_action("next_key"):
 			if hands.held != Hands.Held.NONE:
 				hands.drop()
@@ -191,6 +203,9 @@ func _wheel(d: int) -> void:
 
 
 func use() -> void:
+	if bike:
+		bike.ring()
+		return
 	if truck or _stun > 0.0:
 		return
 	if target and target.act.is_valid():
@@ -230,7 +245,7 @@ func step_back() -> void:
 # ---------------------------------------------------------------- every frame
 
 func _physics_process(delta: float) -> void:
-	if truck or not perch.is_empty() or close_up or frozen or _stun > 0.0:
+	if truck or bike or not perch.is_empty() or close_up or frozen or _stun > 0.0:
 		if not perch.is_empty():
 			global_position = perch.at
 		velocity = Vector3.ZERO
@@ -241,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	if not GameState.automated:
 		low = Input.is_action_pressed("crouch")
 	var fast := Input.is_action_pressed("run") and not low
-	var want := (basis * Vector3(w.x, 0, w.y)).normalized() * (RUN if fast else (WALK * 0.5 if low else WALK)) * minf(1.0, w.length())
+	var want := (basis * Vector3(w.x, 0, w.y)).normalized() * (RUN * pep if fast else (WALK * 0.5 if low else WALK)) * minf(1.0, w.length())
 	var k := minf(1.0, delta * (11.0 if is_on_floor() else 1.5))
 	velocity.x = lerpf(velocity.x, want.x, k)
 	velocity.z = lerpf(velocity.z, want.z, k)
@@ -253,7 +268,6 @@ func _physics_process(delta: float) -> void:
 	_climb(want, delta)
 	move_and_slide()
 	var pace := Vector2(velocity.x, velocity.z).length()
-	_bob += pace * delta * 1.75
 	_step_t += pace * delta
 	if _step_t > (1.5 if not fast else 2.1) and is_on_floor():
 		_step_t = 0.0
@@ -284,12 +298,18 @@ func _process(delta: float) -> void:
 	_zoom = lerpf(_zoom, 0.42 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and close_up == null and not frozen else 1.0, minf(1.0, delta * 9.0))
 	if truck:
 		_ride()
+	elif bike:
+		bike.carry()
+		cam.global_transform = bike.eyes(_yaw, _pitch)
 	elif close_up and is_instance_valid(close_up):
 		var to := close_up.get_parent_node_3d().global_transform * close_up.view
 		cam.global_transform = _from.interpolate_with(to, k)
 	else:
 		if close_up:
 			step_back()
+		if not perch.is_empty():
+			global_position = perch.at    # the bucket moves in every picture
+		_bob += Vector2(velocity.x, velocity.z).length() * delta * 1.75
 		_eye = lerpf(_eye, 0.95 if low else EYE, minf(1.0, delta * 9.0))
 		var rest := global_transform * Transform3D(Basis(Vector3.RIGHT, _pitch), Vector3(sin(_bob) * 0.018, _eye + absf(cos(_bob)) * 0.022 - 0.02, 0))
 		cam.global_transform = _from.interpolate_with(rest, k) if _blend < 1.0 else rest
@@ -302,9 +322,10 @@ func _process(delta: float) -> void:
 
 
 func _ride() -> void:
-	var b := truck.global_basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
-	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * Truck.SEAT)
+	# The eyes last: they go along when the player is moved.
 	global_position = truck.global_position
+	var b := truck.global_basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
+	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * truck.eyes)
 
 
 func _find() -> void:
@@ -312,13 +333,15 @@ func _find() -> void:
 	target = null
 	target_far = null
 	reading = ""
-	if truck:
+	if truck or bike:
 		return
 	var a := cam.global_position
 	var d := -cam.global_basis.z
 	if close_up and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		d = cam.project_ray_normal(get_viewport().get_mouse_position())
 	aim(a, d)
+	if life and Kit.tool == "light":
+		reading = life.lux(a, d)
 	if target != was:
 		held = 0.0
 		_hold_done = false
@@ -347,12 +370,14 @@ func aim(a: Vector3, d: Vector3) -> void:
 		var c := cabinet_of(u)
 		if c:
 			reading = c.site.cab.reading(u.info.probe.call())
+	elif Kit.tool == "meter" and u.info.has("reading"):
+		reading = u.info.reading.call()
 
 
 ## A door, a device or an extinguisher says what it is and does in its own way: this puts it in the
 ## words everything else uses.
 func _point_at(c: Node, far: float) -> void:
-	if far > 2.6 and not c.is_in_group("doors"):
+	if far > 2.6 and not c.is_in_group("doors") and not (life and _overhead(c)):
 		return
 	var says: String = c.interaction_text()
 	if says == "":
@@ -377,6 +402,14 @@ func _point_at(c: Node, far: float) -> void:
 		life.offer(c, _thing)
 		if Kit.tool == "meter":
 			reading = life.reading(c)
+
+
+## High on a ceiling or a wall, and nearly straight up: the life safety trade has a long pole for that.
+func _overhead(c: Node) -> bool:
+	if not c is Device:
+		return false
+	var to: Vector3 = c.global_position - cam.global_position
+	return to.y > 1.2 and to.y < 8.6 and Vector2(to.x, to.z).length() < 2.6
 
 
 func _touch(c: Node) -> void:
@@ -414,7 +447,7 @@ func stun(seconds: float) -> void:
 func mop_feedback(left_mm: float) -> void:
 	if _mop_t <= 0.0:
 		_mop_t = 1.5
-		get_tree().call_group("hud", "toast", "Mopping: %.0f mm of water left here" % left_mm if left_mm > 0.5 else "That is dry")
+		get_tree().call_group("hud", "toast", "Mopping: %.0f mm of water left here" % left_mm if left_mm > 0.5 else "That's dry")
 
 
 var _goes_on := false
@@ -432,7 +465,7 @@ func _hold(delta: float) -> void:
 		_on_what = target
 		down = _goes_on and not GameState.automated
 	if target and target.second.is_valid() and down and not _hold_done:
-		held += delta
+		held += delta / toil
 		if held >= target.hold:
 			_hold_done = true
 			held = 0.0

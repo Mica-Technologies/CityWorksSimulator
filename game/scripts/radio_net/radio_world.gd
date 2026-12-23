@@ -10,6 +10,7 @@ const CHANNEL := {"Police": 1001, "Fire": 2001, "City works": 4001}
 const TRACK := 1.9                  # half the width of the way up
 
 var game: Game
+var trade_id := "radio"             # whose hands open the doors to the roof
 var net := RadioNet.new()
 var ready_ := false                 # the map has radio sites
 var sites := {}                     # id -> SiteArt
@@ -22,6 +23,8 @@ var _tracks := {}
 var _awake := false
 var _t := 0.0
 var _talking: Array = []            # [number, seconds left]
+var _sets := {}                     # how each radio and repeater was when all was well
+var _plain := {}
 
 
 func setup(g: Game) -> void:
@@ -41,6 +44,7 @@ func setup(g: Game) -> void:
 	net.enroll(CONSOLE, "DISPATCH", "all")
 	net.enroll(MINE, "RADIO SHOP", "shop")
 	_crews()
+	remember()
 	game.air.reach = reach
 	game.air.desk.sent.connect(_carry)
 	wake(false)
@@ -70,6 +74,131 @@ func wake(on: bool) -> void:
 	for a: SiteArt in sites.values():
 		for u: Usable in a.uses.values():
 			u.collision_layer = Usable.LAYER if on else 0
+
+
+# ---------------------------------------------------------------- with others in the city
+
+## What is not as it was built: "site.part" -> that part of the site's record, and the radios and repeaters.
+func shared(name_: String) -> Array:
+	return [[name_ + ".sites", _parts, _part, false, like, _part_fits],
+		[name_ + ".radios", _odd_sets, _set_to, false, Callable(), func(k: Variant, v: Variant) -> bool: return _sets.has(k) and (v == null or Fit.like(v, _sets[k]))],
+		[name_ + ".repeaters", _odd_plain, _plain_to, false, Callable(), func(k: Variant, v: Variant) -> bool: return _plain.has(k) and (v == null or Fit.like(v, _plain[k]))]]
+
+
+## A part that a site has, made as it is when all is well there.
+func _part_fits(key: Variant, v: Variant) -> bool:
+	if not key is String:
+		return false
+	if key == "net.control":
+		return v == null or Fit.whole(v, 1, 32)
+	if key == "net.core":
+		return v == null or v is bool
+	var s := net.site(key.get_slice(".", 0)) if ready_ else null
+	var k: String = key.get_slice(".", 1)
+	if s == null or key.get_slice_count(".") != 2:
+		return false
+	if k == "locked":
+		return v == null or v is Dictionary and v.size() <= 40 and v.keys().all(func(i: Variant) -> bool: return i is int and v[i] is bool)
+	return s.good.has(k) and (v == null or Fit.like(v, s.good[k], k))
+
+
+## A part of a site's record without what creeps by itself: batteries drain and rooms warm up all the time.
+static func like(_k: Variant, v: Variant) -> Variant:
+	if not v is Dictionary:
+		return v
+	var out: Dictionary = v
+	for q: Array in [["dc", 1.0], ["charge", 0.1], ["temp", 5.0], ["hours", 1.0], ["delay", 3.0], ["fuel", 0.1], ["cranked", 1e6]]:
+		if v.has(q[0]):
+			if is_same(out, v):
+				out = v.duplicate()
+			out[q[0]] = snappedf(float(v[q[0]]), q[1])
+	return out
+
+
+func _parts() -> Dictionary:
+	var out := {}
+	if not ready_:
+		return out
+	for s in net.sites:
+		for k: String in s.rec:
+			if hash(like(k, s.rec[k])) != hash(like(k, s.good.get(k))):
+				out["%s.%s" % [s.id, k]] = s.rec[k]
+		if not s.locked.is_empty():
+			out[s.id + ".locked"] = s.locked
+	if net.control != 1:
+		out["net.control"] = net.control
+	if not net.core:
+		out["net.core"] = false
+	return out
+
+
+func _part(key: String, v: Variant) -> void:
+	var id := key.get_slice(".", 0)
+	var k := key.get_slice(".", 1)
+	var s := net.site(id)
+	if id == "net":
+		if k == "control":
+			net.control = 1 if v == null else int(v)
+		else:
+			net.core = v == null
+	elif s == null:
+		return
+	elif k == "locked":
+		s.locked.clear()
+		if v != null:
+			s.locked.merge(v)
+	elif v == null:
+		s.renew(k)
+	else:
+		s.rec[k] = v
+	net.refresh()
+	for a: SiteArt in sites.values():
+		if a.site == s or s == null:
+			a.stand_as()
+
+
+## How the radios and repeaters are when all is well. The console and the shop's own radio are each player's own.
+func remember() -> void:
+	for n: int in net.radios:
+		if n not in [CONSOLE, MINE]:
+			_sets[n] = _set_of(n)
+	for k: String in net.repeaters:
+		_plain[k] = net.repeaters[k].duplicate(true)
+
+
+func _set_of(n: int) -> Dictionary:
+	var out := {}
+	for k: String in ["plug", "dead", "stuck", "known", "allowed", "freq_err", "car"]:
+		if net.radios[n].has(k):
+			out[k] = net.radios[n][k]
+	return out.duplicate(true)
+
+
+func _odd_sets() -> Dictionary:
+	var out := {}
+	for n: int in _sets:
+		var now := _set_of(n)
+		if hash(now) != hash(_sets[n]):
+			out[n] = now
+	return out
+
+
+func _set_to(n: int, v: Variant) -> void:
+	if _sets.has(n):
+		net.radios[n].merge(_sets[n].duplicate(true) if v == null else v, true)
+
+
+func _odd_plain() -> Dictionary:
+	var out := {}
+	for k: String in _plain:
+		if hash(net.repeaters[k]) != hash(_plain[k]):
+			out[k] = net.repeaters[k]
+	return out
+
+
+func _plain_to(k: String, v: Variant) -> void:
+	if _plain.has(k):
+		net.repeaters[k] = _plain[k].duplicate(true) if v == null else v
 
 
 # ---------------------------------------------------------------- on the air
@@ -110,7 +239,7 @@ func check(number: int, at: Vector3, indoors := "") -> Dictionary:
 	if plain:
 		var o := net.open_repeater("works", r.plug.plain[0], at, indoors)
 		if o.result != "open":
-			return {"ok": false, "say": "You talk, and the repeater takes no notice."}
+			return {"ok": false, "say": "You talk, but the repeater ignores you."}
 	var k := net.key_up(number)
 	play({"granted": "permit", "busy": "busy", "denied": "denied"}.get(k.result, "out_of_range"))
 	if k.result != "granted":
@@ -142,16 +271,27 @@ func _process(delta: float) -> void:
 		if t[1] <= 0.0:
 			net.key_down(t[0])
 			_talking.erase(t)
-	_t -= delta
-	if _t > 0.0:
+	# Twice a second, by all the time that has gone by: a slow computer must not slow the network down.
+	_t += delta
+	if _t < 0.5:
 		return
-	_t = 0.5
+	var dt := _t
+	_t = 0.0
 	if _awake:
-		net.tick(0.5, game.signals.clock / 3600.0)
+		net.tick(dt, game.signals.clock / 3600.0)
 		var p := game.player.global_position
 		net.move(MINE, p, "shop" if game.player.fire_world and game.player.fire_world.here else "")
 	for id: String in sites:
 		ground_work(id)
+
+
+## Minutes that go by without the player watching: in steps of half a minute, or longer ones for a long wait.
+func go_on(minutes: float) -> void:
+	if not ready_:
+		return
+	var n := clampi(ceili(minutes * 2.0), 1, 60)
+	for i in n:
+		net.tick(minutes * 60.0 / n, game.signals.clock / 3600.0)
 
 
 # ---------------------------------------------------------------- how to get there
@@ -305,7 +445,7 @@ func _steel_door(n: Node3D, says: String) -> void:
 
 func _use(n: Node3D, name_: String, hint: String, act: Callable) -> Usable:
 	var u := Usable.make(n, Vector3(0, 1.1, -0.06), Vector3(1.0, 2.1, 0.14), name_, func() -> void:
-		if game.trade == "radio":
+		if game.trade == trade_id:
 			act.call(), hint)
 	u.reach = 3.0
 	return u

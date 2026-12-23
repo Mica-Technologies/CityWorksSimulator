@@ -1150,42 +1150,6 @@
    "face": "e"
   },
   {
-   "id": "exit_edge",
-   "at": [
-    13.5,
-    2.65,
-    23.7
-   ],
-   "face": "n"
-  },
-  {
-   "id": "exit_edge",
-   "at": [
-    29.7,
-    2.55,
-    17
-   ],
-   "face": "w"
-  },
-  {
-   "id": "exit_edge",
-   "at": [
-    28,
-    2.55,
-    10.3
-   ],
-   "face": "s"
-  },
-  {
-   "id": "emergency_light_twin_head_white",
-   "at": [
-    21.5,
-    2.45,
-    16.3
-   ],
-   "face": "s"
-  },
-  {
    "id": "sprinkler_pendant_white",
    "at": [
     18.5,
@@ -1382,8 +1346,155 @@
     16.3
    ],
    "face": "s"
+  },
+  {
+   "id": "exit_edge",
+   "at": [
+    13.5,
+    2.65,
+    23.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "exit_combo_red",
+   "at": [
+    29.7,
+    2.55,
+    17
+   ],
+   "face": "w"
+  },
+  {
+   "id": "exit_box_red",
+   "at": [
+    28,
+    2.55,
+    10.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "exit_box_red",
+   "at": [
+    20.6,
+    2.5,
+    16.3
+   ],
+   "face": "s",
+   "arrow": "both"
+  },
+  {
+   "id": "exit_box_red",
+   "at": [
+    26.5,
+    2.5,
+    16.3
+   ],
+   "face": "s",
+   "arrow": "right"
+  },
+  {
+   "id": "exit_flag_red",
+   "at": [
+    24.2,
+    2.6,
+    17.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    22.6,
+    2.45,
+    16.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    27.6,
+    2.45,
+    17.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    16.7,
+    2.5,
+    22.4
+   ],
+   "face": "w"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    10.3,
+    2.5,
+    15
+   ],
+   "face": "e"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    17.3,
+    2.4,
+    14.6
+   ],
+   "face": "e"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    22.3,
+    2.4,
+    12.4
+   ],
+   "face": "e"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    29.7,
+    2.4,
+    11.6
+   ],
+   "face": "w"
+  },
+  {
+   "id": "emergency_remote_head",
+   "at": [
+    15,
+    2.75,
+    24.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "emergency_remote_head",
+   "at": [
+    30.3,
+    2.6,
+    18
+   ],
+   "face": "e"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    10.3,
+    2.5,
+    18
+   ],
+   "face": "e"
   }
  ],
+ "signs": "own",
  "front": "s",
  "drives": [
   [

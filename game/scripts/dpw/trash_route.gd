@@ -1,0 +1,549 @@
+class_name TrashRoute
+extends Node3D
+## One round of streets: which houses are on it, what stands at their kerbs, and what has become of each thing. Houses
+## come from the map itself, so every stop is a real door on a real street. Stops are only put up near the truck and
+## taken down behind it. A thing at the kerb is wanted "take", "tag" (it must not go in the truck) or "leave" (it is
+## another truck's); `got` says what was done with it.
+
+signal stop_done(stop: Dictionary)
+signal littered(kg: float)
+
+const KERB := 4.2                    # from the middle of a neighbourhood street to its kerb
+const NEAR := 120.0
+const FAR := 190.0
+const LITTER := 30.0                 # how far from its stop loose trash still belongs there
+const WRONG := ["propane", "battery", "paint", "tv"]
+
+var world: Node3D
+var net: Dictionary
+var kind := "trash"
+var truck: TrashTruck
+var stops: Array[Dictionary] = []     # in the order they are met
+var start := {}                       # {at, heading}
+var streets: Array[String] = []
+var rng := RandomNumberGenerator.new()
+var _t := 0.0
+static var _houses := {}              # map square -> [[at, edge, along, side]]
+static var _edges_at := {}
+static var _nodes := {}
+static var _of := ""
+
+
+# ---------------------------------------------------------------- finding the houses
+
+static func _index(net_: Dictionary, map: String) -> void:
+	if _of == map:
+		return
+	_of = map
+	_houses = {}
+	_edges_at = {}
+	_nodes = {}
+	for i in net_.edges.size():
+		var e: Dictionary = net_.edges[i]
+		for q: Variant in [e.a, e.b]:
+			_nodes.get_or_add(int(q), []).append(i)
+		var seen := {}
+		for k in e.pts.size() / 2:
+			var key := Vector2i(floori(float(e.pts[k * 2]) / 100.0), floori(float(e.pts[k * 2 + 1]) / 100.0))
+			if not seen.has(key):
+				seen[key] = true
+				_edges_at.get_or_add(key, []).append(i)
+
+
+## Where a point is beside a street: [distance along, distance across; right of a to b is more than 0].
+static func beside(e: Dictionary, p: Vector2) -> Array:
+	var best := [0.0, 1e9]
+	var s := 0.0
+	for i in e.pts.size() / 2 - 1:
+		var a := Vector2(e.pts[i * 2], e.pts[i * 2 + 1])
+		var b := Vector2(e.pts[i * 2 + 2], e.pts[i * 2 + 3])
+		var q := Geometry2D.get_closest_point_to_segment(p, a, b)
+		var d := q.distance_to(p)
+		if d < absf(best[1]):
+			var t := (b - a).normalized()
+			best = [s + a.distance_to(q), d * (1.0 if Vector2(-t.y, t.x).dot(p - q) > 0.0 else -1.0)]
+		s += a.distance_to(b)
+	return best
+
+
+## A place on a street: [where, which way it runs].
+static func on(e: Dictionary, along: float) -> Array:
+	var left := along
+	var n: int = e.pts.size() / 2
+	for i in n - 1:
+		var a := Vector2(e.pts[i * 2], e.pts[i * 2 + 1])
+		var b := Vector2(e.pts[i * 2 + 2], e.pts[i * 2 + 3])
+		var l := a.distance_to(b)
+		if left <= l or i == n - 2:
+			return [a.lerp(b, clampf(left / maxf(l, 0.01), 0.0, 1.0)), (b - a).normalized()]
+		left -= l
+	return [Vector2(e.pts[0], e.pts[1]), Vector2.UP]
+
+
+static func houses(world_: Node3D, key: Vector2i) -> Array:
+	if _houses.has(key):
+		return _houses[key]
+	var out := []
+	_houses[key] = out
+	var path: String = world_.info.dir.path_join("chunks/%d_%d.bin" % [key.x, key.y])
+	if not FileAccess.file_exists(path):
+		return out
+	var inst := PackFile.open(FileAccess.get_file_as_bytes(path)).instances()
+	for name_: String in inst:
+		if not name_.begins_with("house_"):
+			continue
+		var d: PackedFloat32Array = inst[name_]
+		for i in d.size() / 16:
+			var o := i * 16
+			var p := Vector2(d[o + 3], d[o + 11])
+			var best := 34.0
+			var hit := []
+			var k := Vector2i(floori(p.x / 100.0), floori(p.y / 100.0))
+			for x in range(-1, 2):
+				for z in range(-1, 2):
+					for e: int in _edges_at.get(k + Vector2i(x, z), []):
+						var q := beside(world_.net.edges[e], p)
+						if absf(q[1]) < best:
+							best = absf(q[1])
+							hit = [Vector3(p.x, d[o + 7], p.y), e, q[0], signf(q[1])]
+			if not hit.is_empty():
+				out.append(hit)
+	return out
+
+
+func _on_edge(e: int, side: float) -> Array:
+	var ed: Dictionary = net.edges[e]
+	var keys := {}
+	for k in ed.pts.size() / 2:
+		var p := Vector2(ed.pts[k * 2], ed.pts[k * 2 + 1])
+		for q: Vector2 in [Vector2.ZERO, Vector2(24, 0), Vector2(-24, 0), Vector2(0, 24), Vector2(0, -24)]:
+			keys[world.key_at(Vector3(p.x + q.x, 0, p.y + q.y))] = true
+	var out := []
+	for key: Vector2i in keys:
+		for h: Array in houses(world, key):
+			if h[1] == e and h[3] == side and h[2] > 13.0 and h[2] < float(ed.len) - 13.0:
+				out.append(h)
+	return out
+
+
+## Lays out a round of about `count` stops within reach of `home`. False when there are no streets for it.
+func plan(world_: Node3D, home: Vector3, kind_: String, count: int, seed_: int, truck_type := "rear") -> bool:
+	world = world_
+	net = world.net
+	kind = kind_
+	rng.seed = seed_
+	_index(net, world.info.get("id", world.info.dir))
+	var from := []
+	for i in net.edges.size():
+		var e: Dictionary = net.edges[i]
+		if e.cls != "local" or int(e.n) != 1 or float(e.len) < 90.0 or not e.d in ["suburb", "urban"]:
+			continue
+		var d := Vector2(float(e.pts[0]) - home.x, float(e.pts[1]) - home.z).length()
+		if d > 350.0 and d < 1900.0:
+			from.append(i)
+	for attempt in 14:
+		if from.is_empty():
+			return false
+		var way := [[from[rng.randi() % from.size()], rng.randf() < 0.5]]
+		stops.clear()
+		streets.clear()
+		if _walk(way, count, truck_type) >= count:
+			return true
+	return stops.size() >= maxi(3, count - 3)
+
+
+func _walk(way: Array, count: int, truck_type: String) -> int:
+	var used := {}
+	var first := true
+	for step in 14:
+		var e: int = way[-1][0]
+		var ahead: bool = way[-1][1]
+		used["%d%s" % [e, ahead]] = true
+		used[e] = int(used.get(e, 0)) + 1
+		var ed: Dictionary = net.edges[e]
+		var list := _on_edge(e, 1.0 if ahead else -1.0)
+		if first and list.size() < 3:
+			return 0
+		list.sort_custom(func(a: Array, b: Array) -> bool: return a[2] < b[2] if ahead else a[2] > b[2])
+		if first:
+			var s := clampf(float(list[0][2]) - (26.0 if ahead else -26.0), 9.0, float(ed.len) - 9.0)
+			start = spot(e, ahead, s)
+			first = false
+		var last := -1e9
+		for h: Array in list:
+			if stops.size() >= count:
+				return stops.size()
+			if absf(float(h[2]) - last) < (26.0 if kind == "dumpsters" else 13.0) or rng.randf() < (0.5 if kind in ["bulky", "dumpsters"] else 0.15):
+				continue
+			last = h[2]
+			stops.append(_stop(e, ahead, h, truck_type))
+			if not ed.name in streets:
+				streets.append(ed.name)
+		# On to the next street: not back the way it came, best where it has not been.
+		var node := int(ed.b if ahead else ed.a)
+		var next := []
+		for o: int in _nodes.get(node, []):
+			var oe: Dictionary = net.edges[o]
+			if o == e or oe.cls != "local" or int(oe.n) != 1:
+				continue
+			var on_ := int(oe.a) == node
+			next.append([rng.randf() + 2.0 * int(used.get(o, 0)) + (8.0 if used.has("%d%s" % [o, on_]) else 0.0) - minf(1.0, _on_edge(o, 1.0 if on_ else -1.0).size() / 4.0), o, on_])
+		if next.is_empty():
+			return stops.size()
+		next.sort()
+		way.append([next[0][1], next[0][2]])
+	return stops.size()
+
+
+## Where a truck stands at the kerb: {at, heading}.
+func spot(e: int, ahead: bool, along: float, across := 2.72) -> Dictionary:
+	var q := on(net.edges[e], along)
+	var h: Vector2 = q[1] if ahead else -q[1]
+	var r := Vector2(-h.y, h.x)
+	var p: Vector2 = q[0] + r * across
+	return {"at": Vector3(p.x, 0, p.y), "heading": Vector3(h.x, 0, h.y)}
+
+
+func _stop(e: int, ahead: bool, h: Array, truck_type: String) -> Dictionary:
+	var ed: Dictionary = net.edges[e]
+	var line := on(ed, h[2])
+	var t: Vector2 = line[1] if ahead else -line[1]
+	var r := Vector2(-t.y, t.x)
+	var number := 10 + int(float(h[2]) / 4.0) * 2 + (1 if h[3] > 0.0 else 0) + (100 * (e % 7))
+	var s := {"n": stops.size() + 1, "edge": e, "ahead": ahead, "along": h[2], "house": h[0], "street": ed.name, "address": "%d %s" % [number, ed.name], "at": Vector3(line[0].x + r.x * (KERB + 0.6), 0, line[0].y + r.y * (KERB + 0.6)), "t": Vector3(t.x, 0, t.y), "r": Vector3(r.x, 0, r.y),
+		"elems": [], "up": false, "done": false, "missed": false, "blocked": "", "number": number}
+	_fill(s, truck_type)
+	return s
+
+
+# ---------------------------------------------------------------- what is put out
+
+func _bags(n: int, stream := "trash") -> Array:
+	var out := []
+	for i in n:
+		var k: String = (["bag", "bag", "bag_white", "bag_white", "carton"] if stream == "trash" else ["carton", "bottles", "flats", "cans"])[rng.randi() % (5 if stream == "trash" else 4)]
+		# Every fourth house has an old pumpkin in with the bags.
+		if i == 2 and stream == "trash" and stops.size() % 4 == 1:
+			k = "pumpkin"
+		out.append([k, snappedf(rng.randf_range(TrashItem.KINDS[k].kg[0], TrashItem.KINDS[k].kg[1]) * 0.8, 0.1)])
+	return out
+
+
+## Adds a thing: `along` and `across` are from the stop's place at the kerb.
+func _put(s: Dictionary, what: String, want: String, along: float, across: float, d := {}) -> void:
+	s.elems.append({"what": what, "want": want, "got": "", "along": along, "across": across, "node": null, "seed": rng.randi() % 100000}.merged(d))
+
+
+func _fill(s: Dictionary, truck_type: String) -> void:
+	var by_hand := truck_type == "rear"
+	match kind:
+		"trash", "hot", "recycling":
+			var mine := "recycling" if kind == "recycling" else "trash"
+			var load_ := _bags(rng.randi_range(2, 4), mine)
+			var want := "take"
+			var bad := rng.randf() < (0.16 if s.n > 1 else 0.0)
+			if bad:
+				# On top, where it is seen as soon as the lid is up.
+				var w: String = WRONG[rng.randi() % 3] if mine == "trash" else (["bag", "propane", "bag"][rng.randi() % 3])
+				load_.append([w, TrashItem.KINDS[w].kg[0]])
+				want = "tag"
+			elif rng.randf() < 0.18:
+				load_ += _bags(3, mine)
+			_put(s, "cart", want, 0.0, 0.0, {"stream": mine, "things": load_, "size": "96"})
+			if by_hand and rng.randf() < 0.42 and mine == "trash":
+				for i in rng.randi_range(1, 2):
+					var b: Array = _bags(1)[0]
+					_put(s, b[0], "take", -1.1 - 0.55 * i, rng.randf_range(-0.05, 0.15), {"kg": b[1]})
+			if rng.randf() < 0.28:
+				_put(s, "cart", "leave", 1.6, 0.1, {"stream": "trash" if mine == "recycling" else "recycling", "things": _bags(2, "trash" if mine == "recycling" else "recycling"), "size": "64"})
+			if by_hand and rng.randf() < 0.10:
+				_put(s, WRONG[rng.randi() % 4], "tag", 2.6, 0.1)
+			if rng.randf() < (0.10 if s.n > 1 else 0.0):
+				s.blocked = ["sedan", "suv", "pickup"][rng.randi() % 3]
+		"bulky":
+			var n := rng.randi_range(1, 3)
+			var x := -1.2
+			for i in n:
+				var k: String = ["sofa", "armchair", "mattress", "fridge", "washer", "dresser", "chair", "wood", "tyre", "flats", "table", "bookcase", "bicycle", "pallet", "bin"][rng.randi() % 15]
+				var paid: bool = not TrashItem.KINDS[k].has("bulky") or rng.randf() < 0.8
+				_put(s, k, "take" if paid else "tag", x, 0.35, {"sticker": paid and TrashItem.KINDS[k].has("bulky")})
+				x += maxf(TrashItem.KINDS[k].size.x, 0.7) + 0.5
+			if rng.randf() < 0.3:
+				_put(s, WRONG[rng.randi() % 4], "tag", x, 0.2)
+		"dumpsters":
+			var list := _bags(rng.randi_range(6, 10))
+			list.append(["wood", 18.0])
+			_put(s, "dumpster", "take", 0.0, -1.62, {"things": list, "yards": [4, 6, 6][rng.randi() % 3]})
+
+
+# ---------------------------------------------------------------- putting it up and taking it down
+
+func _process(delta: float) -> void:
+	_t -= delta
+	if _t > 0.0 or truck == null or not is_instance_valid(truck):
+		return
+	_t = 0.2
+	var me := GameState.player.global_position
+	for s in stops:
+		var d := Vector2(s.at.x - me.x, s.at.z - me.z).length()
+		if not s.up and d < NEAR and world.settled(1):
+			_raise(s)
+		elif s.up and d > FAR and not _in_hand(s):
+			_lower(s)
+		if s.up and not s.done:
+			_judge(s)
+
+
+## A cart of this stop is still on the truck or in somebody's hands: put up again, there would be two of it.
+func _in_hand(s: Dictionary) -> bool:
+	return s.elems.any(func(e: Dictionary) -> bool: return is_instance_valid(e.node) and (e.node is TrashCart and e.node.hung or e.node is TrashDumpster and e.node.ridden))
+
+
+## Takes the round down.
+func clear() -> void:
+	for s in stops:
+		if s.up:
+			_lower(s)
+	queue_free()
+
+
+## Moves a stop along its street, round the bend if there is one.
+func _along(s: Dictionary, by: float) -> void:
+	if by == 0.0:
+		return
+	var ed: Dictionary = net.edges[s.edge]
+	s.along = clampf(float(s.along) + by * (1.0 if s.ahead else -1.0), 7.0, float(ed.len) - 7.0)
+	var line := on(ed, s.along)
+	var t: Vector2 = line[1] if s.ahead else -line[1]
+	s.t = Vector3(t.x, 0, t.y)
+	s.r = Vector3(-t.y, 0, t.x)
+	s.at = Vector3(line[0].x, s.at.y, line[0].y) + s.r * (KERB + 0.6)
+
+
+func _raise(s: Dictionary) -> void:
+	s.up = true
+	s.at.y = world.ground(s.at, 0.0)
+	_hold(s, false)
+	var space := get_world_3d().direct_space_state
+	# Moved along the kerb until nothing stands in the way: a tree, a post, a drive with a car in it.
+	if not s.has("slid"):
+		s.slid = 0.0
+		var q := PhysicsShapeQueryParameters3D.new()
+		var b := BoxShape3D.new()
+		b.size = Vector3(3.4 if kind != "bulky" else 5.0, 1.0, 1.3)
+		q.shape = b
+		q.collision_mask = 1 | 2
+		for slide: float in [0.0, 2.0, -2.0, 4.0, -4.0, 6.0, -6.0, 8.0]:
+			var to := s.duplicate()
+			_along(to, slide)
+			var at: Vector3 = to.at
+			at.y = world.ground(at, s.at.y)
+			q.transform = Transform3D(Basis(Vector3.UP, atan2(to.r.x, to.r.z)), at + Vector3(0, 0.95, 0))
+			if space.intersect_shape(q, 1).is_empty():
+				_along(s, slide)
+				break
+	var yaw := atan2(s.r.x, s.r.z)            # local -Z faces the street
+	for e: Dictionary in s.elems:
+		if e.has("gone"):
+			continue
+		var at: Vector3 = s.at + s.t * e.along + s.r * e.across
+		at.y = world.ground(at, s.at.y)
+		var n: Node3D
+		match e.what:
+			"cart":
+				n = TrashCart.make(e.size, e.stream, e.things, 1000 + int(e.seed) % 8999)
+				n.empty = e.get("empty", false)
+				n.tagged = e.got == "tag"
+			"dumpster":
+				n = TrashDumpster.make(e.yards, e.things, e.seed)
+			_:
+				n = TrashItem.make(e.what, e.seed, e.get("kg", -1.0))
+				n.sticker = e.get("sticker", false)
+				at.y += TrashItem.KINDS[e.what].size.y / 2.0 + 0.03
+		n.stop = s
+		n.set_meta("elem", e)
+		e.node = n
+		add_child(n)
+		if n is TrashItem and e.got == "tag":
+			n.tag()
+		n.global_transform = e.get("place", Transform3D(Basis(Vector3.UP, yaw + (0.0 if e.what in ["cart", "dumpster"] else sin(float(e.seed)) * 0.5)), at))
+		if e.what == "dumpster":
+			n.global_rotation.y = atan2(s.t.x, s.t.z)
+		if n is RigidBody3D and not e.what == "dumpster":
+			n.reset_physics_interpolation()
+	if s.blocked != "":
+		_park_in_front(s)
+
+
+## Somebody has parked right against the cart.
+func _park_in_front(s: Dictionary) -> void:
+	var b := StaticBody3D.new()
+	b.collision_layer = 2
+	b.collision_mask = 0
+	var mi := MultiMeshInstance3D.new()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = Vehicles.mesh(s.blocked)
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D.IDENTITY)
+	mm.set_instance_color(0, [Color(0.55, 0.57, 0.60), Color(0.06, 0.09, 0.20), Color(0.35, 0.03, 0.03), Color(0.75, 0.75, 0.73)][int(s.along) % 4])
+	mm.set_instance_custom_data(0, Color(0, 0, 0, 0))
+	mi.multimesh = mm
+	b.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.86, 1.5, Vehicles.LENGTH[s.blocked])
+	cs.shape = box
+	cs.position.y = 0.85
+	b.add_child(cs)
+	add_child(b)
+	var at: Vector3 = s.at + s.t * (s.slid + 0.4) - s.r * 1.62
+	at.y = world.ground(at, s.at.y)
+	b.global_transform = Transform3D(Basis.looking_at(s.t, Vector3.UP), at)
+	s.car = b
+
+
+## Is a cart still shut in by the car parked at its stop, where no arm gets to it?
+func shut_in(s: Dictionary, n: Node3D) -> bool:
+	if not is_instance_valid(s.get("car")):
+		return false
+	return absf((n.global_position - (s.car as Node3D).global_position).dot(s.t)) < float(Vehicles.LENGTH[s.blocked]) / 2.0 + 0.6
+
+
+## Where to roll a cart that is shut in: back along the curb, far enough for the truck to stand behind the car, or only
+## just clear of the car where the street begins too soon for that.
+func clear_of_car(s: Dictionary, t: TrashTruck) -> Vector3:
+	var back: float = Vehicles.LENGTH[s.blocked] / 2.0 - 0.4 + float(t.p.l) - 1.65 + 0.6
+	var from_start: float = s.along if s.ahead else float(net.edges[s.edge].len) - float(s.along)
+	if from_start - back - 1.65 < 1.0:
+		back = Vehicles.LENGTH[s.blocked] / 2.0 + 1.2
+	var at: Vector3 = s.at - s.t * back
+	at.y = world.ground(at, s.at.y)
+	return at
+
+
+## What fell out at a stop lies still while nobody is near: the ground under it may go, and it would fall for ever.
+func _hold(s: Dictionary, still: bool) -> void:
+	for n in get_children():
+		if n is TrashItem and is_same(n.stop, s) and not n.has_meta("elem") and n.global_position.distance_to(s.at) < LITTER:
+			n.freeze = still
+
+
+func _lower(s: Dictionary) -> void:
+	s.up = false
+	_hold(s, true)
+	for e: Dictionary in s.elems:
+		var n: Variant = e.node
+		e.node = null
+		if not is_instance_valid(n) or not n.is_inside_tree():
+			continue
+		if n is TrashCart:
+			if n.hung:
+				continue
+			e.empty = n.empty
+		if n is TrashCart or n is TrashDumpster:
+			e.things = n.things
+		e.place = n.global_transform
+		n.queue_free()
+	if s.has("car"):
+		if is_instance_valid(s.car):
+			s.car.queue_free()
+		s.erase("car")
+
+
+# ---------------------------------------------------------------- what has been done
+
+## Something went into the truck, or was tagged.
+func took(n: Node) -> void:
+	if n.has_meta("elem"):
+		var e: Dictionary = n.get_meta("elem")
+		if e.got == "" or e.got == "tag":
+			e.got = "take"
+		if n is TrashItem:
+			e.gone = true
+	_t = 0.0
+
+
+func tagged(n: Node) -> void:
+	if n.has_meta("elem"):
+		var e: Dictionary = n.get_meta("elem")
+		if e.got == "":
+			e.got = "tag"
+		else:
+			e.late = true
+	_t = 0.0
+
+
+## Back on the verge, on its wheels, near where it was.
+func put_back(s: Dictionary, n: Node3D) -> bool:
+	if n is TrashCart and (n.hung or n.global_basis.y.y < 0.8):
+		return false
+	var d: Vector3 = n.global_position - (s.at + s.t * float(s.get("slid", 0.0)))
+	# One that was behind a parked car is left clear of it.
+	return d.dot(s.r) > -0.45 and absf(d.dot(s.t)) < (8.0 if s.blocked != "" else 5.0) and d.dot(s.r) < 4.0
+
+
+func waiting(s: Dictionary) -> Array:
+	return s.elems.filter(func(e: Dictionary) -> bool: return e.want != "leave" and e.got == "")
+
+
+func _judge(s: Dictionary) -> void:
+	if not waiting(s).is_empty():
+		return
+	for e: Dictionary in s.elems:
+		if e.what == "cart" and is_instance_valid(e.node) and e.got == "take" and not put_back(s, e.node):
+			return
+		if e.what == "dumpster" and is_instance_valid(e.node) and e.node.ridden:
+			return
+	if litter(s.at + s.t * float(s.get("slid", 0.0)), 9.0).any(func(i: TrashItem) -> bool: return i.stop == s):
+		return
+	s.done = true
+	stop_done.emit(s)
+
+
+## Loose things from carts lying near a place, that nobody has picked up.
+func litter(at: Vector3, far: float) -> Array:
+	return get_children().filter(func(n: Node) -> bool: return n is TrashItem and not n.has_meta("elem") and n.global_position.distance_to(at) < far and not n.is_queued_for_deletion())
+
+
+## The next stop to work, in the order of the round.
+func next() -> Dictionary:
+	for s in stops:
+		if not s.done and not s.missed:
+			return s
+	return {}
+
+
+func finished() -> bool:
+	return next().is_empty()
+
+
+func count(what: String) -> int:
+	return stops.filter(func(s: Dictionary) -> bool: return s[what]).size()
+
+
+## Where the truck should stand for a stop: a rear loader just past it, a side loader with its arm at the cart, a front
+## loader back from it.
+func stand(s: Dictionary, t: TrashTruck) -> Dictionary:
+	var along := {"rear": float(t.p.l) + 2.4, "side": -1.65, "front": -float(t.p.l) - 5.5}[t.p.type] as float
+	if t.p.type == "side" and not waiting(s).is_empty():
+		along += float(waiting(s)[0].along)
+	var a: float = s.along + (s.get("slid", 0.0) + along) * (1.0 if s.ahead else -1.0)
+	var hold := func(x: float) -> float: return clampf(x, 0.5, float(net.edges[s.edge].len) - 0.5)
+	var off := 2.72 if t.p.type != "front" else 3.18
+	var q := spot(s.edge, s.ahead, hold.call(a), off)
+	for go in 2:
+		if t.p.type == "side" and not waiting(s).is_empty() and is_instance_valid(waiting(s)[0].get("node")):
+			# In a bend the verge is longer or shorter than the street: the arm has to stand level with the cart itself.
+			var to: Vector3 = waiting(s)[0].node.global_position
+			for i in 3:
+				a += ((to - q.at).dot(q.heading) - 1.65) * (1.0 if s.ahead else -1.0)
+				q = spot(s.edge, s.ahead, hold.call(a), off)
+		# Out in the lane where a parked car is in the way.
+		if not is_instance_valid(s.get("car")) or absf(((s.car as Node3D).global_position - q.at).dot(s.t)) > float(t.p.l) + float(Vehicles.LENGTH[s.blocked]) / 2.0 + 0.2:
+			break
+		off = KERB + 0.6 - 1.62 - 0.93 - float(t.p.w) - 0.25
+		q = spot(s.edge, s.ahead, hold.call(a), off)
+	return q

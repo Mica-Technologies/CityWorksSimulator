@@ -1,0 +1,594 @@
+extends Node
+## Playing together in the real city, with no window: this program is the host, and a second player who is only a
+## connection joins it over the computer's own network. What the host does in each trade has to reach them, and what
+## they do has to reach the host.
+##   godot --headless --path game res://scenes/share_city_test.tscn -- --test
+## `--only=power,road` runs those trades, and `--only=fire` none of them: it leaves the joining and the fire engine.
+## `--every` does every kind of job of the trades in `--only`.
+## `--seed=5 --many=20000` spoils more messages than it does otherwise, and others.
+
+## Several of these run side by side: each has a port of its own, or they would join each other.
+var port := 25100 + OS.get_process_id() % 4000
+
+
+## The other player: Party's own calls, and nothing behind them but what they keep.
+class Guest:
+	extends Node
+	var got := {}                    # kind -> the last of it
+	var shown: Shown
+	var facts := {}                  # table -> {key: value}
+	var bytes := 0
+
+	func say(kind: String, data: Variant) -> void:
+		_got.rpc_id(1, kind, data)
+
+	func hear(l: Array) -> void:
+		for c: Array in l:
+			var t: Dictionary = facts.get_or_add(c[0], {})
+			if c[2] == null:
+				t.erase(c[1])
+			else:
+				t[c[1]] = c[2]
+
+	func _ask() -> void:
+		var ask := shown.ask()
+		if not ask.is_empty():
+			say("want", ask)
+
+	func _take(kind: String, data: Variant) -> void:
+		got[kind] = data
+		match kind:
+			"welcome":
+				var all: Dictionary = Party._unpack(data.facts, 1 << 24)
+				for k: String in all:
+					facts[k] = {}
+					for q: Variant in all[k]:
+						facts[k][q] = all[k][q][0]
+			"facts": hear(Party._unpack(data, 1 << 24))
+			"scene":
+				bytes += data.size()
+				var d: Dictionary = Party._unpack(data, 1 << 24)
+				if d.has("all"):
+					shown.clear()
+					shown.put(d.all)
+				else:
+					shown.drop(d.gone)
+					shown.put(d.new)
+					shown.move(d.rest, true)
+				_ask()
+			"moves":
+				bytes += data.size()
+				shown.move(Party._unpack(data, 1 << 24), true)
+			"shape":
+				bytes += data.size()
+				var q: Array = Party._unpack(data, 1 << 24)
+				shown.got(q[0], q[1])
+				_ask()
+
+	@rpc("any_peer", "call_remote", "reliable", 1)
+	func _got(kind: String, data: Variant) -> void:
+		_take(kind, data)
+
+	@rpc("any_peer", "call_remote", "unreliable_ordered", 2)
+	func _quick(kind: String, data: Variant) -> void:
+		_take(kind, data)
+
+	@rpc("any_peer", "call_remote", "unreliable_ordered", 3)
+	func _voice(_near: bool, _b: PackedByteArray) -> void:
+		pass
+
+
+var checks := 0
+var fails := 0
+var g: Game
+var guest := Guest.new()
+var id := 0
+var _pose_t := 0.0
+var house: Premises.Place = null     # where something was done before anybody came
+var thrown: SignalSite = null
+
+
+func ok(c: bool, what: String) -> void:
+	checks += 1
+	if not c:
+		fails += 1
+		print("FAIL  ", what)
+
+
+func until(what: Callable, secs := 40.0) -> bool:
+	var end := Time.get_ticks_msec() + int(secs * 1000.0)
+	while Time.get_ticks_msec() < end:
+		if what.call():
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func _ready() -> void:
+	_go.call_deferred()
+
+
+func _go() -> void:
+	var main: Node3D = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	await until(func() -> bool: return is_instance_valid(Party.game) and Party.game.ready_, 60.0)
+	g = Party.game
+	GameState.trade = str(GameState.args.get("only", "radio")).get_slice(",", 0).replace("fire", "radio")
+	await g.begin("practice")
+	# Something was done before anybody came.
+	g.water.net.turn(33, 0.0)
+	# A switch thrown at a cabinet, with nothing replaced: first, for going there may take down the building.
+	thrown = g.signals.awake[0] if not g.signals.awake.is_empty() else null
+	if thrown:
+		var stood := g.player.global_transform
+		g.player.global_position = Vector3(thrown.d.cabinet.p[0], g.player.global_position.y, thrown.d.cabinet.p[2])
+		thrown.cab.shorts.append([2, 3])
+		Input.action_press("work")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		Input.action_release("work")
+		g.player.global_transform = stood
+	await until(func() -> bool: return g.main.premises.places.any(func(q: Premises.Place) -> bool: return q.ready and not Share.building(q).doors.is_empty()))
+	for q in g.main.premises.places:
+		# The nearest: one far off may be taken down again before anybody comes.
+		if q.ready and not Share.building(q).doors.is_empty() and (house == null or q.gap(g.where()) < house.gap(g.where())):
+			house = q
+	house.system.silenced = true
+	for i in 20:
+		if Party.open(port):
+			break
+		port += 1
+	ok(Party.on and Party.host, "a company opens")
+	if not Party.on or not await _joins():
+		_end()
+		return
+	# The two with a truck of their own come last: nobody goes back to the van from one of those.
+	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["snow", ["priority"]], ["engine", ["car_fire", "wires"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]], ["zone", ["inspect", "flag"]], ["police", ["dark", "disabled"]]]:
+		if not GameState.args.has("only") or t[0] in str(GameState.args.only).split(","):
+			await _trade(t[0], t[1])
+		if id == 0:
+			_end()               # they were dropped, and nothing after this would say why
+			return
+	await _sends()
+	await _back()
+	await _turnout()
+	_real()
+	_books()
+	await _hostile()
+	await _flood()
+	_end()
+
+
+func _end() -> void:
+	print("share city: %d checks, %d failed" % [checks, fails])
+	Party.leave()
+	get_tree().quit(1 if fails else 0)
+
+
+## The network says that the connection is gone, though nobody has left.
+func _dropped() -> void:
+	if id != 0:
+		id = 0
+		ok(false, "the other stays connected")
+
+
+func _joins() -> bool:
+	var root := Node.new()
+	root.name = "Elsewhere"
+	get_tree().root.add_child(root)
+	var api := SceneMultiplayer.new()
+	get_tree().set_multiplayer(api, root.get_path())
+	guest.name = "Party"
+	guest.shown = Shown.new()
+	guest.shown.world = g.main.world
+	root.add_child(guest)
+	guest.add_child(guest.shown)
+	var p := ENetMultiplayerPeer.new()
+	p.create_client("127.0.0.1", port, 4)
+	api.multiplayer_peer = p
+	ok(await until(func() -> bool: return p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED), "somebody connects")
+	if p.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return false
+	id = api.get_unique_id()
+	api.server_disconnected.connect(_dropped)
+	Party.multiplayer.peer_disconnected.connect(func(_i: int) -> void: _dropped())
+	guest.say("hello", {"version": Party._version(), "map": Party._map_mark(), "name": "Bo", "trade": ""})
+	ok(await until(func() -> bool: return guest.got.has("welcome")), "and is let in: %s" % guest.got.get("no", ""))
+	ok(guest.facts.get("water.valves", {}).get(33) == 0.0, "a valve that was shut before they came is shut for them")
+	var places: Variant = Party._unpack(guest.got.welcome.places)
+	ok(house != null and places is Dictionary and places.has(house.id) and places[house.id].sys.silenced and Fit.building(house, places[house.id]), "so is what was done in a building: %s, standing %s, %s" % [house.id if house else "none", house != null and house.ready, places[house.id].sys if places is Dictionary and house and places.has(house.id) else "not told"])
+	var sites: Variant = Party._unpack(guest.got.welcome.sites)
+	ok(thrown != null and sites is Dictionary and sites.has(thrown.id) and sites[thrown.id].cab.shorts == [[2, 3]], "and what was done at a cabinet")
+	guest.got.erase("welcome")
+	guest.say("hello", {"version": Party._version(), "map": Party._map_mark(), "name": "Mallory", "trade": ""})
+	await get_tree().create_timer(0.5).timeout
+	ok(Party.who[id].name == "Bo" and not guest.got.has("welcome"), "and once in, they are not let in again")
+	return id != 0
+
+
+func _process(delta: float) -> void:
+	_pose_t -= delta
+	if id == 0 or _pose_t > 0.0 or not g.started:
+		return
+	_pose_t = 0.1
+	# They stand a little way from the host, wherever that is.
+	var at := g.player.global_position + Vector3(6, 0, 6)
+	guest._quick.rpc_id(1, "pose", [at, 0.0, 0.0, false, false, Transform3D(Basis.IDENTITY, at + Vector3(4, 0, 0)), "service", 0.0, false])
+
+
+## The host works in a trade; its jobs are seen by the other.
+func _trade(trade: String, which: Array) -> void:
+	if g.trade != trade:
+		GameState.trade = trade
+		await g.begin("practice")
+	var c: Crew = g.crews[trade]
+	if GameState.args.has("every"):
+		which = c.kinds().keys().filter(func(k: String) -> bool: return k not in c.planned())
+	elif which.is_empty():
+		which = c.kinds().keys().filter(func(k: String) -> bool: return k not in c.planned()).slice(0, 2)
+	for kind: String in which:
+		var j := c.make(kind)
+		if not j.has("spot"):
+			ok(false, "%s: %s has a place" % [trade, kind])
+			continue
+		c.take(j)
+		await c.go_to(j)
+		await get_tree().create_timer(3.0).timeout
+		var name_ := "%s, %s" % [trade, kind]
+		ok(id in Party.works._viewers or Party.works.roots().is_empty(), "%s: the other is shown it" % name_)
+		var there := await until(_same)
+		ok(there, "%s: they have all %d nodes, %d still to come %s" % [name_, Party.works._show._was.size(), guest.shown.wants.size(), _first()])
+		var us := Time.get_ticks_usec()
+		for i in 5:
+			Party.works._show.gather(Party.works.roots())
+		print("  %s: %d nodes, %.0f KB so far, %.1f ms to look through, facts: %s" % [name_, guest.shown.nodes.size(), guest.bytes / 1024.0, (Time.get_ticks_usec() - us) / 5000.0, _facts()])
+		ok(_told(), "%s: what is changed in the city is known to them" % name_)
+		if trade == "snow":
+			await _plows()
+		var odd := _refused()
+		ok(odd.is_empty(), "%s: another player's game takes all of it: %s" % [name_, odd])
+		if trade == "police" and kind == "dark":
+			await _by_hand(j.site)
+		c.give_up()
+		await get_tree().create_timer(0.8).timeout
+		ok(_told(), "%s: and that it is over" % name_)
+
+
+## The snow lies the same for both, and either may plow it.
+func _plows() -> void:
+	var f := g.winter.field
+	var e := int(g.snow.route.jobs[0].e)
+	var t := f.street(e)
+	f.plow(t, 0, -4.0, 4.0, 1)
+	ok(await until(func() -> bool: return guest.facts.get("snow.streets", {}).has(Vector2i(e, 0))), "the other sees what was plowed")
+	ok(guest.facts.get("snow.storm", {}).has(1), "and knows of the winter")
+	var d := f.cells_of(t, 0)
+	d.fill(0.125)
+	guest.say("facts", Party._pack([["snow.streets", Vector2i(e, 0), [7, d]]]))
+	ok(await until(func() -> bool: return t.work[0] == 7), "what they plow is plowed here")
+	ok(absf(t.loose[0] - 0.125) < 0.1 and absf(t.bank[0][0] - 0.125) < 0.01, "and as deep as they left it: %.2f" % t.loose[0])
+
+
+## The other directs traffic at the next signal, where the host runs the cars.
+func _by_hand(but: SignalSite) -> void:
+	var s: SignalSite = null
+	for q in g.signals.awake:
+		if q != but and q.approaches.size() == 4 and (s == null or q.at.distance_to(g.where()) < s.at.distance_to(g.where())):
+			s = q
+	ok(s != null, "there is another signal near by")
+	if s == null:
+		return
+	var node := int(s.d.node)
+	var row := {"by": id, "post": ["node", node], "on": true, "counts": false, "says": s.approaches.map(func(_a: Dictionary) -> String: return Officer.STOP), "sees": [true, true, false], "at": s.at, "waves": {}, "pour": [], "kids": [], "train": [], "car": [], "scene": [], "gates": -1, "dark": -1}
+	guest.say("facts", Party._pack([["police.posts", str(id), row]]))
+	ok(await until(func() -> bool: return g.main.traffic.officers.has(node)), "the host's cars go by the other's hand")
+	ok(await until(func() -> bool: return guest.facts.get("police.tally", {}).has(str(id))), "and the other hears what came of it")
+	guest.say("facts", Party._pack([["police.posts", str(id), null]]))
+	ok(await until(func() -> bool: return not g.main.traffic.officers.has(node)), "and they are free again when the other goes")
+
+
+func _same() -> bool:
+	var was: Dictionary = Party.works._show._was
+	return guest.shown.wants.is_empty() and guest.shown.nodes.size() == was.size() and was.keys().all(func(q: int) -> bool: return is_instance_valid(guest.shown.nodes.get(q)))
+
+
+## What stands in the city now that another player would turn away.
+func _refused() -> Array:
+	var out := []
+	var l := Party.works.facts
+	for k: String in l.tables:
+		var now: Dictionary = l.tables[k].read.call()
+		for q: Variant in now:
+			if not l._sound(bytes_to_var(var_to_bytes([k, q, now[q]]))):
+				out.append([k, q, now[q]])
+	for q: Array in Party.works._show.all():
+		if not Fit.node(bytes_to_var(var_to_bytes(q))):
+			out.append(q)
+	for k: String in Party.works._show.res:
+		if not Fit.shape(bytes_to_var(var_to_bytes(Party.works._show.pack(k)))):
+			out.append(k)
+	return out
+
+
+## Every kind of job there is, and every fault of a signal, as another player gets them: none may be turned away.
+func _real() -> void:
+	var made := 0
+	for t: String in g.crews:
+		var c: Crew = g.crews[t]
+		if t == "dispatch":
+			continue
+		for kind: String in c.kinds():
+			for i in 3:
+				var j: Dictionary = c.make(kind)
+				if j.has("no_place"):
+					continue
+				var got: Variant = Party._unwrap(Party._unpack(Party._pack(Party._wrap(j))))
+				made += 1
+				ok(Fit.job(got, t, g), "%s, %s is taken over: %s" % [t, kind, str(got).left(400)])
+	var i := 0
+	for kind: String in Jobs.KINDS:
+		var l := g.signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
+		for k in mini(3, l.size()):
+			i += 1
+			var d: Dictionary = l[(i * 37) % l.size()].d
+			var s := SignalSite.new(d, 36000.0)
+			var other := SignalSite.new(d, 36000.0)
+			var j: Dictionary = g.jobs.make(kind, s)
+			g.jobs.inject(j)
+			for q in 1200:
+				s.tick()
+			ok(Fit.site(other, bytes_to_var(var_to_bytes(Share.site(s)))), "%s at a signal is taken over" % kind)
+			ok(Fit.job(Party._unwrap(Party._unpack(Party._pack(Party._wrap(j)))), "signal", g), "and the call for it")
+	var stood := 0
+	for p in g.main.premises.places:
+		if p.ready:
+			stood += 1
+			ok(Fit.building(p, bytes_to_var(var_to_bytes(Share.building(p)))), "the state of %s is taken over" % p.id)
+	# Every trade's career as it is saved, sent to the host instead of to a file.
+	var ours := Saves.ours
+	Saves.ours = Callable()
+	Saves.away = {}
+	GameState.args["saves"] = "1"
+	for c: Variant in [g.jobs] + g.crews.values():
+		if c is DispatchTrade:
+			continue
+		var was: bool = c.practice
+		c.practice = false
+		c.save()
+		c.practice = was
+	var many := 0
+	for f: String in Saves.away:
+		many += 1
+		ok(Wire.is_save(f) and Fit.career(f, Saves.away[f]), "the career in %s is taken over: %s" % [f, str(Saves.away[f]).left(300)])
+	ok(many >= g.crews.size() - 1, "every trade has one: %s" % [Saves.away.keys()])
+	GameState.args.erase("saves")
+	Saves.away = null
+	Saves.ours = ours
+	print("  %d jobs, %d signals and %d buildings, as another player gets them" % [made, i, stood])
+
+
+## What is missing, for the message.
+func _first() -> String:
+	for q: String in guest.shown.wants:
+		return "%s is %s" % [q, Party.works._show.res.get(q)]
+	return ""
+
+
+func _facts() -> String:
+	var out := []
+	for k: String in guest.facts:
+		if not guest.facts[k].is_empty():
+			out.append("%s %d" % [k, guest.facts[k].size()])
+	return ", ".join(out)
+
+
+## Every table of the host, as the other has it.
+func _told() -> bool:
+	var l := Party.works.facts
+	for k: String in l.tables:
+		var now: Dictionary = l.tables[k].read.call()
+		var has: Dictionary = guest.facts.get(k, {})
+		for q: Variant in now:
+			if not has.has(q) or l._like(l.tables[k], q, has[q]) != l._like(l.tables[k], q, now[q]):
+				print("      ", k, " ", q, " is ", now[q], ", they have ", has.get(q))
+				return false
+		if has.size() != now.size():
+			print("      ", k, ": they have ", has.keys(), ", it is ", now.keys())
+			return false
+	return true
+
+
+## The other asks for an engine where the host runs the streets.
+func _sends() -> void:
+	var t: Turnout = g.main.dress.turnout
+	var p: Premises.Place = null
+	for q in g.main.premises.places:
+		if p == null and q.d.plan == "fire_station":
+			p = q
+	t.tested = true
+	await g.visit(p, false)
+	# They know who runs the streets a little before the host does: what they ask for then must not be lost.
+	Party._t["lead"] = Party.now() + 1.5
+	Party.followers = []
+	guest.say("engine", ["to", p.gate(-3.0) + Vector3(0, 0, 250)])
+	await get_tree().create_timer(0.5).timeout
+	ok(t.state == "", "nobody is sent before the host knows whose streets they are")
+	ok(await until(func() -> bool: return t.state == "muster"), "then an engine is sent for the other")
+	ok(await until(func() -> bool: return guest.got.get("station", []).size() > 2), "and they are told of it")
+	guest.say("engine", ["leave", p.gate(-3.0) + Vector3(0, 0, 250)])
+	ok(await until(func() -> bool: return t.state == ""), "and it stays when they have done with it")
+	g.fire.clear()
+	t.drop()
+	t.tested = false
+
+
+## What the other does.
+func _back() -> void:
+	var r: RadioSite = g.radio.world.net.sites[0]
+	var broken: Dictionary = r.rec.tx.duplicate(true)
+	broken.coax.state = "crushed"
+	guest.say("facts", Party._pack([["water.valves", 33, null], ["water.hydrants", 3, 1.0], ["streets.closed", 9, 20.0], ["power.out", "job@%d" % id, {"secs": [2], "tx": []}], ["radio.sites", r.id + ".tx", broken]]))
+	ok(await until(func() -> bool: return g.water.net.opening(33) == 1.0 and g.water.net.hyd_open.get(3) == 1.0), "the other opens the valve again and a hydrant")
+	ok(g.main.traffic.closed.get(9) == 20.0, "and closes a lane")
+	ok(g.main.world.grid.live.count(0) > 0, "and has the power off")
+	ok(r.rec.tx.coax.state == "crushed", "and a radio site is broken")
+	guest.say("facts", Party._pack([["radio.sites", r.id + ".tx", null]]))
+	ok(await until(func() -> bool: return r.rec.tx.coax.state == r.good.tx.coax.state), "and mended")
+	id = 0
+	Party._part(guest.multiplayer)
+	var since := Time.get_ticks_msec()
+	ok(await until(func() -> bool: return Party.who.size() == 1, 5.0), "they leave, and the host knows it at once")
+	print("  gone after %.1f s" % ((Time.get_ticks_msec() - since) / 1000.0))
+	ok(not g.main.traffic.closed.has(9) and g.main.world.grid.live.count(0) == 0 and g.water.net.hyd_open.is_empty(), "their lane opens, the lights come on and the hydrant is shut")
+	ok(Party.works._viewers.is_empty(), "and nobody is shown anything")
+
+
+## An engine that somebody else plays out.
+func _turnout() -> void:
+	var t: Turnout = g.main.dress.turnout
+	ok(t.seen().is_empty(), "no engine is out")
+	for p in g.main.premises.places:
+		if p.d.plan == "fire_station":
+			await g.visit(p, false)
+			break
+	await until(func() -> bool: return g.main.dress.stages.values().any(func(s: Stage) -> bool: return not s.rigs.is_empty()))
+	for k: String in g.main.dress.stages:
+		var s: Stage = g.main.dress.stages[k]
+		if s.rigs.is_empty():
+			continue
+		var home: Transform3D = s.rigs[0].node.global_transform
+		var out := home.translated(Vector3(0, 0, 6))
+		t.follow([k, 0, "out", out, true, true])
+		ok(t.state == "out" and g.fire.rolling == s.rigs[0].node, "an engine rolls out as it does for the other")
+		await get_tree().create_timer(0.8).timeout
+		ok(s.rigs[0].node.global_position.distance_to(out.origin) < 0.2, "over the apron")
+		t.follow([k, 0, "away", out, true, false])
+		ok(not s.rigs[0].node.visible and g.fire.rolling == null, "and is gone")
+		t.follow([])
+		ok(s.rigs[0].node.visible and s.rigs[0].node.global_transform.is_equal_approx(home) and t.state == "", "and stands in its house again")
+		return
+	ok(false, "a fire station stands, with an engine in it")
+
+
+## As a helper of somebody else who keeps the books: what dispatch gave to me stays on my list, and what I earned is
+## told again when they go before they have confirmed it.
+func _books() -> void:
+	var who_ := Party.who
+	var practice: bool = g.work.practice
+	var open: Array = g.work.open.duplicate()
+	Party.host = false
+	Party.who = {1: {"name": "Host", "trade": g.trade, "since": 5}, 999: {"name": "Alma", "trade": g.trade, "since": 1}, 998: {"name": "Bo", "trade": g.trade, "since": 3}}
+	g.work.practice = false
+	Party._books = {}
+	var b := {"open": [], "money": 100.0, "done_count": 1, "stars_sum": 3, "standing": 50.0}
+	var mine := {"kind": "x", "title": "Mine", "uid": 71, "desk": 4}
+	g.work.open.assign([mine, {"kind": "x", "title": "Old", "uid": 72}])
+	Party._see_books(999, b)
+	ok(g.work.open.size() == 1 and is_same(g.work.open[0], mine) and Party._books.calls.is_empty(), "a call that is only mine stays, and is not said to be taken")
+	g.work.money += 40.0
+	Party._say_books()
+	ok(Party._unsure.get("money") == 40.0, "what I earned is not sure yet")
+	Party.who.erase(999)
+	Party._say_books()
+	ok(Party._books.keeper == 998 and Party._unsure.get("money") == 40.0, "and is told to the next who keeps the books")
+	Party._see_books(998, b.merged({"money": 140.0}, true))
+	ok(Party._unsure.is_empty() and g.work.money == 140.0, "who confirms it")
+	g.work.open.assign(open)
+	g.work.practice = practice
+	Party.who = who_
+	Party._books = {}
+	Party.host = true
+
+
+## Every kind of message, spoiled, both ways: to the host from a player, and to a player from the host. The city goes on
+## through all of it.
+func _hostile() -> void:
+	var at := g.player.global_position
+	var j: Dictionary = g.crews.road.make("pothole")
+	j.uid = 4242
+	for q in g.main.premises.places:
+		if q.ready:
+			house = q
+	var good := {
+		"pose": [at, 0.0, 0.0, false, false, Transform3D(Basis.IDENTITY, at), "service", 0.0, false, [Transform3D(Basis.IDENTITY, at), true, 3.0, 0.1, 0.0]],
+		"trade": ["road", false], "doing": ["Pothole", "Elm Street"], "chat": "Hello", "took": 5, "task": ["pothole", "Elm Street", at], "add": ["road", {"money": 5.0}],
+		"books": {"open": [Party._wrap(j)], "money": 5.0, "done_count": 1, "stars_sum": 3, "standing": 50.0},
+		"save": ["road_career.json", JSON.stringify({"money": 5})], "way": [[at, 3.0, false]], "want": ["1"], "shape": Party._pack(["1", {"class": "BoxMesh", "props": {"size": Vector3.ONE}}]),
+		"clock": Party._clock_now(), "engine": ["to", at], "station": [house.id, 0, "out", Transform3D(Basis.IDENTITY, at), true, true], "train": [0, "freight", 10.0, 1, 60],
+		"site": [thrown.id, Party._pack(Share.site(thrown)), null], "place": [house.id, Party._pack(Share.building(house))],
+		"facts": Party._pack([["water.valves", 33, 0.5], ["streets.closed", 9, 20.0]]), "scene": Party._pack({"all": [[5, 0, Transform3D(Basis.IDENTITY, at), ["omni", {"light_energy": 1.0}]]]}), "moves": Party._pack([[5, Transform3D(Basis.IDENTITY, at)]]),
+		"folk": [[5, 5, at, 0.0, false]], "wrecks": [[5, "sedan", 4.5, Color.RED, Transform3D(Basis.IDENTITY, at)]], "who": Party.who.duplicate(true), "cars": Party._cars_now()[0],
+		"desk": ["job", 4, Party._wrap(j), "Pothole", "Elm Street", at, 2],
+	}
+	var watch := Spite.watch()
+	var r := RandomNumberGenerator.new()
+	r.seed = int(str(GameState.args.get("seed", "77")))
+	for kind: String in good:
+		ok(Wire.sane(kind, good[kind]), "a real %s passes" % kind)
+	var from := 7777
+	var many := int(str(GameState.args.get("many", "2600")))
+	var worst := 0
+	var slow := ""
+	var where_ := g.player.global_position
+	for as_host: bool in [true, false]:
+		Party.host = as_host
+		if not as_host:
+			from = 1
+			Party.led = 1
+		for i in many:
+			var kind: String = good.keys()[r.randi() % good.size()]
+			var d: Variant = good[kind]
+			# In a packed one it is the inside that is spoiled, as often as not.
+			if d is PackedByteArray and kind != "cars" and r.randf() < 0.8:
+				d = Party._pack(Spite.twist(Party._unpack(d), r))
+			elif kind in ["site", "place"] and r.randf() < 0.8:
+				d = d.duplicate()
+				d[1] = Party._pack(Spite.twist(Party._unpack(d[1]), r))
+			elif i % 9 != 0:
+				d = Spite.twist(d, r)
+			if as_host and not Party.who.has(from):
+				Party.who[from] = {"name": "Mallory", "trade": "road"}
+			if not as_host:
+				Party.who[1] = {"name": "Host", "trade": "road"}
+			Party.rates.clear()
+			var t := Time.get_ticks_usec()
+			Party._take(from, kind, d)
+			t = Time.get_ticks_usec() - t
+			if t > worst:
+				worst = t
+				slow = kind
+			if i % 25 == 0:
+				await get_tree().process_frame
+		await get_tree().create_timer(1.0).timeout
+		var l := watch.since()
+		for e: String in l.slice(0, 12):
+			print("      ", e)
+		ok(l.is_empty(), "%d spoiled messages do %s no harm (%d kinds of error)" % [many, "the host" if as_host else "a player", l.size()])
+	print("  the slowest took %.1f ms, a %s" % [worst / 1000.0, slow])
+	ok(is_instance_valid(g) and Party.on and g.started and g.player.global_position.distance_to(where_) < 20.0, "and the game goes on")
+	ok(Party._kept.keys().all(func(f: String) -> bool: return Till.trade_of(f) == "signal" or g.crews.has(Till.trade_of(f))), "nothing is written that is no career: %s" % [Party._kept.keys()])
+	Party.host = true
+	Party._went(7777)
+	OS.remove_logger(watch)
+
+
+## Whoever will not stop sending is put out, with a word why, and may come again.
+func _flood() -> void:
+	Party.who = {1: {"name": "Host", "trade": g.trade}}
+	guest.got.clear()
+	var p := ENetMultiplayerPeer.new()
+	p.create_client("127.0.0.1", port, 4)
+	var api: SceneMultiplayer = guest.multiplayer
+	api.multiplayer_peer = p
+	ok(await until(func() -> bool: return p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED), "somebody comes again")
+	guest.say("hello", {"version": Party._version(), "map": Party._map_mark(), "name": "Mallory", "trade": ""})
+	ok(await until(func() -> bool: return guest.got.has("welcome")), "and is let in")
+	var since := Time.get_ticks_msec()
+	while not guest.got.has("no") and Time.get_ticks_msec() < since + 40000 and p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		for i in 60:
+			guest.say("chat", "Hello")
+		await get_tree().create_timer(0.1).timeout
+	ok(str(guest.got.get("no", "")).contains("sending too much"), "one who sends without end is told so: %s" % guest.got.get("no"))
+	print("  put out after %.0f s" % ((Time.get_ticks_msec() - since) / 1000.0))
+	ok(await until(func() -> bool: return Party.who.size() == 1, 10.0), "and is gone")
+	ok(Party.on and Party.host, "and the company is still open")

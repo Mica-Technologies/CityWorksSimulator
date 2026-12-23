@@ -2,10 +2,13 @@
 // The street plan of the metro: hand-placed arterials, river and freeway, with the streets between
 // them filled in by district. The result is a graph of nodes and edges, before any geometry.
 import { rng, noise, Path, add, sub, mul, dist, mix, lerp, clamp, spline, norm, right, smooth, meet } from '../util.mjs';
+import { metro } from './merrimack_metro.mjs';
 
 export const HALF = 5000;
 export const RIVER_HALF = 58;
 export const FWY_HALF = 19;
+/** Where a corner store may stand. */
+const STORES = ['downtown', 'urban', 'mill', 'suburb', 'retail', 'office', 'industrial'];
 
 const wave = (t, amp, length, phase) => amp * Math.sin((t / length) * Math.PI * 2 + phase);
 
@@ -479,6 +482,8 @@ export default {
 	// Optional: a north-south railroad, a line x(z). It crosses every street it meets on the level.
 	rail: { x: railX, name: 'Boston & Merrimack' },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
+	// Optional: underground lines. See merrimack_metro.mjs.
+	metro: metro({ NS, EW, nsX, ewZ, railX }),
 	// Buildings that can be gone into. Each finds a level lot on a street running east and west, close to `near`,
 	// in one of these districts. `size` is its plan's, and `door` where its drive meets the street.
 	premises: [
@@ -506,11 +511,50 @@ export default {
 		{ id: 'hospital', plan: 'hospital', name: 'Millyard General', near: [1500, 300], districts: ['urban', 'office', 'suburb'], number: 1, optional: true },
 		{ id: 'mall', plan: 'mall', name: 'Millyard Galleria', near: [2800, 1700], districts: ['retail', 'suburb', 'urban'], number: 1000, optional: true },
 		{ id: 'school', plan: 'school', name: 'Millbrook School', near: [-3700, -700], districts: ['suburb', 'urban'], number: 400, optional: true },
+		{ id: 'bus', plan: 'base_bus', name: 'Loomline Bus Garage', near: [700, 2300], districts: ['industrial', 'urban'], number: 820 },
+		// Corner stores, for a coffee or something to eat on the way.
+		{ id: 'store_1', plan: 'corner_store', name: 'Halfpenny Market', near: [150, 300], districts: STORES, number: 12, apart: 900, optional: true },
+		{ id: 'store_2', plan: 'corner_store', name: 'Brambleby Corner Store', near: [-2500, -1700], districts: STORES, number: 96, apart: 900, optional: true },
+		{ id: 'store_3', plan: 'corner_store', name: 'Lamplight Bodega', near: [700, 1900], districts: STORES, number: 230, apart: 900, optional: true },
+		{ id: 'store_4', plan: 'corner_store', name: 'Kettle and Crumb Deli', near: [1700, -400], districts: STORES, number: 41, apart: 900, optional: true },
+		{ id: 'store_5', plan: 'corner_store', name: 'Wrenfield Variety', near: [-2600, 2100], districts: STORES, number: 350, apart: 900, optional: true },
+		{ id: 'store_6', plan: 'corner_store', name: 'Ostrander Market', near: [3400, 900], districts: STORES, number: 515, apart: 900, optional: true },
+		{ id: 'store_7', plan: 'corner_store', name: 'Dovetail Corner Store', near: [-3500, 900], districts: STORES, number: 78, apart: 900, optional: true },
+		{ id: 'store_8', plan: 'corner_store', name: 'Pennywhistle Market', near: [1300, -2700], districts: STORES, number: 164, apart: 900, optional: true },
+		{ id: 'tow', plan: 'base_tow', name: 'Hookstone Recovery', near: [-900, 2700], districts: ['industrial', 'urban'], number: 415, optional: true },
+		// Fuel stations, for the trucks: gasoline, diesel and a charger, with a store behind the pumps.
+		{ id: 'fuel_1', plan: 'fuel_station', name: 'Nightjar Fuel', near: [-1500, 700], districts: STORES, number: 305, apart: 1500, optional: true },
+		{ id: 'fuel_2', plan: 'fuel_station', name: 'Quillgate Fuel Stop', near: [900, -1700], districts: STORES, number: 260, apart: 1500, optional: true },
+		{ id: 'fuel_3', plan: 'fuel_station', name: 'Fernhollow Fuel', near: [2500, 100], districts: STORES, number: 1210, apart: 1500, optional: true },
+		{ id: 'fuel_4', plan: 'fuel_station', name: 'Nightjar Fuel South', near: [1100, 2500], districts: STORES, number: 72, apart: 1500, optional: true },
+		{ id: 'fuel_5', plan: 'fuel_station', name: 'Fernhollow Fuel West', near: [-3300, -1500], districts: STORES, number: 540, apart: 1500, optional: true },
+		{ id: 'fuel_6', plan: 'fuel_station', name: 'Quillgate Truck Stop', near: [-1500, 3300], districts: STORES, number: 815, apart: 1500, optional: true },
+		{ id: 'fuel_7', plan: 'fuel_station', name: 'Nightjar Fuel East', near: [3300, 2600], districts: STORES, number: 390, apart: 1500, optional: true },
+	],
+	// Where the power company takes its power from the transmission lines. Each finds a free lot near its place.
+	substations: [
+		{ id: 'N', name: 'North Quarry Substation', near: [500, -2900] },
+		{ id: 'C', name: 'Canal Substation', near: [1700, 900] },
+		{ id: 'S', name: 'South Yard Substation', near: [400, 3000] },
+		{ id: 'W', name: 'West Ridge Substation', near: [-2700, 500] },
 	],
 	// What the game reads: driving side, clearance practice, and what a dark signal means here.
 	// Optional: streets with a bicycle facility chosen by hand: a two-way path on the river side, and a
 	// downtown street with lanes behind its parked cars. The rest is chosen by class, speed and volume.
 	bikes: { path: 'Canal Street', towards: riverX, protected: ['South Fern Avenue'] },
+	// Optional: the bus network. Each route passes the big junctions nearest these places and comes back the same
+	// way; the streets between, the stops and the timetable are worked out. `lane` is the street with a bus lane.
+	transit: {
+		agency: 'Loomline Transit', short: 'LOOMLINE', garage: 'bus',
+		lane: { street: 'Elm Street', near: [0, 0], reach: 700 },
+		routes: [
+			{ number: '1', name: 'Elm Street', color: '#e8762c', ends: ['North End', 'South End'], via: [[0, -2200], [0, 0], [0, 2200]] },
+			{ number: '4', name: 'Crosstown', color: '#2f6db5', ends: ['Second Street', 'Millyard Galleria'], via: [[-2150, 2200], [0, 2200], [1960, 2200], [3480, 2200]] },
+			{ number: '7', name: 'West Side', color: '#3c8d5a', ends: ['Downtown', 'Mast Road'], via: [[0, 0], [-2150, 0], [-2150, -1130], [-3250, -1130]] },
+			{ number: '9', name: 'Lake Shore', color: '#8a4f9e', ends: ['Downtown', 'Lake Shore'], via: [[0, 0], [1960, 0], [3480, 0], [4480, 0]] },
+			{ number: '12', name: 'Union Loop', color: '#c2912b', bus: 'thirty', ends: ['Lowell Street', 'Valley Street'], via: [[0, -1130], [960, -1130], [960, 1090], [1960, 1090]] },
+		],
+	},
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
-	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Millrace Power' },
+	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Millrace Power', transit: 'Loomline Transit' },
 };

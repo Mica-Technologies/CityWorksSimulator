@@ -88,7 +88,7 @@ func refresh() -> void:
 
 ## Lists the steps of the job in hand.
 func _make() -> void:
-	_add("report", false, ["report"], "Everything is done. File the report.")
+	_add("report", false, ["report"], "All done. File the report.")
 
 
 func _add(id: String, done: bool, act: Array, do: String, why := "", know := "", at: Variant = null) -> void:
@@ -96,18 +96,35 @@ func _add(id: String, done: bool, act: Array, do: String, why := "", know := "",
 
 
 ## Drives up, if they are not there yet.
+## Whether the player is anywhere along a work zone: its signs stand a long way out, and that is not driving off.
+func by_zone(z: ZoneSite) -> bool:
+	if not is_instance_valid(z) or z.marks.is_empty():
+		return false
+	var q := z.measure(game.player.global_position)
+	return absf(q[1]) < 40.0 and float(q[0]) > float(z.reach.x) - 60.0 and float(q[0]) < float(z.reach.y) + 60.0
+
+
+## A word about a mark that is a long walk away.
+func far_off(at: Vector3) -> String:
+	var d := game.player.global_position.distance_to(at)
+	return " It's about %d ft from here, so you can take the truck." % (roundi(d / 0.3048 / 50.0) * 50) if d > 70.0 and game.player.truck == null else ""
+
+
 func _drive(near := 45.0) -> void:
-	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there.", "", crew.spot(_job).at)
+	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the job page takes you straight there." % game.bikes.skip(), "", crew.spot(_job).at)
 
 
 ## Takes a part from the vehicle, unless it is in the bag or already fitted.
 func _fetch(part: String, fitted := false, why := "") -> void:
 	var n := Kit.low(part)
+	if BikeBag.has(part) and not Kit.has(part):
+		_add("get_" + part, fitted, ["bag"], "Take the %s out of the bike's supply bag." % n, why, "", game.bikes.bike)
+		return
 	_add("get_" + part, fitted or Kit.has(part), ["fetch"], "Take %s from the %s." % [("an " if n.left(1) in ["a", "e", "i", "o", "u"] else "a ") + n, crew.vehicle], why, "", _bins())
 
 
 func _report(why := "") -> void:
-	_add("report", false, ["report"], "Everything is done. File the report.", why)
+	_add("report", false, ["report"], "All done. File the report.", why)
 
 
 ## The nearest place on the truck where parts are.
@@ -134,12 +151,13 @@ func how() -> String:
 	if step.is_empty():
 		return ""
 	match step.act[0]:
-		"read": return "{go_on}  go on"
+		"read": return "{go_on}  continue"
 		"use": return "Point at it, {use}"
 		"hold": return "Point at it, hold {work}"
 		"meter": return "{meter} for the %s, then point at it" % str(crew.tools[2]).to_lower()
 		"second": return "{keys} for the %s, point at it, {use}" % str(crew.tools[1]).to_lower()
 		"fetch": return "Point at the %s's doors, {use}" % crew.vehicle
+		"bag": return "Point at the bike, hold {work}"
 		"drive": return "{use} at the driver's door"
 		"report": return "{tablet}"
 	return str(step.act[1]) if step.act.size() > 1 else ""

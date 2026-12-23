@@ -12,6 +12,7 @@ var windows := Windows.new()
 var peds := Pedestrians.new()
 var crashes := Crashes.new()
 var devices := Devices.new()
+var bikes := Bikes.new()
 var coach := Coach.new()
 var projects := Projects.new()
 var storms := Storms.new()
@@ -20,10 +21,25 @@ var fire := FireRuns.new()
 var watch := AlarmWatch.new()
 var air := Air.new()
 var alarm := FireTrade.new()
+var power := PowerTrade.new()
+var sanitation := Sanitation.new()
+var bus := BusTrade.new()
+var road := RoadCrew.new()
+var tow := TowTrade.new()
+var tow_service := TowService.new()  # the tow truck that comes by itself
+var police := PoliceTrade.new()
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
 var radio := RadioTrade.new()
 var paving := PavingTrade.new()
+var engine := EngineCompany.new()
+var cell := CellTrade.new()
+var metro := MetroTrade.new()
+var medic := MedicTrade.new()
+var snow := SnowCrew.new()
+var zone := ZoneCrew.new()
+var winter := Winter.new()
+var shop_day := ShopDay.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
 var trade := "signal"               # the work of this game: "signal", or the id of a crew
@@ -41,10 +57,14 @@ var started := false
 var ready_ := false
 var together := Together.new()
 var asked_at := Vector3.INF         # where another player has asked this one to go
+var upkeep := Upkeep.new()
+var fueling := Fueling.new()
+var keeper := Keeper.new()
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
 var _show: SignalSite
+var _view: TitleView
 var _weather_t := 900.0
 static var signal_parts := {}
 
@@ -78,6 +98,7 @@ func _ready() -> void:
 	add_child(coach)
 	add_child(hud)
 	main.dress.game = self
+	main.premises.wanted = _in_use
 	devices.game = self
 	add_child(devices)
 	add_child(windows)
@@ -93,6 +114,8 @@ func _ready() -> void:
 	add_child(career)
 	career.setup(self)
 	jobs.shop = career.pack
+	add_child(shop_day)
+	shop_day.setup(self)
 	add_child(storms)
 	storms.setup(self)
 	storms.changed.connect(windows.stormed)
@@ -100,16 +123,32 @@ func _ready() -> void:
 	GameState.stop_sign.connect(storms.sign_)
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
+	add_child(winter)
+	winter.setup(self)
 	watch.setup(self)
-	for c: Crew in [alarm, water, paving, radio, dispatch]:
+	main.metro.game = self
+	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, tow, radio, cell, dispatch, engine, medic, police, zone, metro]:
+		if c == metro and main.metro.net == null:
+			continue                 # this map has no trains under it
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+	add_child(tow_service)
+	tow_service.setup(self)
+	add_child(bikes)
+	bikes.setup(self)
 	air.game = self
 	add_child(air)
 	together.game = self
 	add_child(together)
+	upkeep.game = self
+	add_child(upkeep)
+	fueling.game = self
+	add_child(fueling)
+	keeper.game = self
+	jobs.keeper = keeper
+	add_child(keeper)
 	Party.game = self
 	if signal_parts.is_empty():
 		signal_parts = Kit.PARTS
@@ -122,12 +161,13 @@ func _ready() -> void:
 	hud.visible = false
 
 
-## The front page, over a slow turn about a downtown signal.
+## The front page, over the truck at the curb near a downtown signal.
 func title() -> void:
 	var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "downtown" and s.d.style != "span")
 	_show = list[randi() % list.size()] if not list.is_empty() else signals.sites[0]
 	await settle(_show.at)
 	main.traffic.populate()
+	_view = TitleView.new(self, _show)
 	ready_ = true
 	windows.show_("title")
 
@@ -205,13 +245,18 @@ func _begin_crew(c: Crew, how: String) -> void:
 	c.begin(how)
 	await go_to_base()
 	c.arrive()
+	if how == "continue":
+		await keeper.go_back()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
+	bikes.bring_home()
+	keeper.bike_back()
 	Party.began()
 	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated and c.tabs()[0] == "Jobs":
 		windows.show_("tablet")
+	keeper.began(how)
 
 
 ## Where a call is, for the tablet and the card: {name, at}.
@@ -222,6 +267,8 @@ func spot(j: Dictionary) -> Dictionary:
 
 
 func begin(how: String, at: SignalSite = null) -> void:
+	if how != "practice" and Saves.newer(keeper.file()):
+		return                      # a newer game saved it: the front page says so
 	if crews.has(GameState.trade) and at == null:
 		await _begin_crew(crews[GameState.trade], how)
 		return
@@ -243,22 +290,40 @@ func begin(how: String, at: SignalSite = null) -> void:
 		if how == "continue":
 			career.unpack(jobs.kept)
 		career.begin(how == "new")
+		if how == "new":
+			# The old career is over now, not only once something has been earned in the new one.
+			projects.forget()
+			jobs.save()
 		s = career.district[0]
 		jobs.weigh = career.wear
 	else:
 		jobs.weigh = Callable()
 	if at:
 		s = at
-	await arrive(s, false)
+	var home_first := shop_day.from_shop and at == null and how in ["new", "continue"]
+	if home_first:
+		await shop_day.start()
+		if how == "continue" and await keeper.go_back():
+			home_first = false
+	else:
+		await arrive(s, false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	trade = "signal"
+	bikes.bring_home()
+	keeper.bike_back()
 	Party.began()
 	jobs.fill(s.at)
+	if home_first:
+		windows.close()
+		shop_day.greet()
+		keeper.began(how)
+		return
 	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated:
 		windows.show_("tablet")
+	keeper.began(how)
 
 
 ## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass,
@@ -308,6 +373,15 @@ func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
 
 ## A place to leave the van at a building: on its lot, clear of parked cars.
 func _lot(p: Premises.Place) -> Array:
+	var pump := fueling.bay(p)
+	if not pump.is_empty():
+		return pump
+	if crew and p.id == crew.home and not crew.berth().is_empty():
+		return crew.berth()
+	if crew == null and shop_day.from_shop and p.id == ShopDay.HOME:
+		var bay := shop_day.berth(p)
+		if not bay.is_empty():
+			return bay
 	# Nose out, toward the street the lot opens on. The paved part in front of the building, middle first.
 	var south: bool = p.map.get("front", "s") != "n"
 	var ahead := Vector3(0, 0, 1 if south else -1)
@@ -316,7 +390,7 @@ func _lot(p: Premises.Place) -> Array:
 	var best := 1e9
 	var door: float = (p.map.spawn.pos[0] if p.map.has("spawn") else p.at(p.d.size[0] / 2.0, 0, 0).x)
 	var b := BoxShape3D.new()
-	b.size = Vector3(2.9, 1.5, 8.4)
+	b.size = EngineTruck.ROOM if truck is EngineTruck else Vector3(2.9, 1.5, 8.4)
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = b
 	q.collision_mask = 3
@@ -338,6 +412,9 @@ func _lot(p: Premises.Place) -> Array:
 				# Clear of the drives, so that others can get in and out.
 				if p.map.get("drives", []).any(func(d: Array) -> bool: return absf(d[0] - x) < 2.6):
 					cost += 12.0
+				# And not across the way out of the bicycle rack.
+				if bikes.racks.has(p.id) and absf(at.x - bikes.racks[p.id][0].x) < Bikes.SLOTS * Bikes.WIDE / 2.0 + 1.7:
+					cost += 12.0
 				if cost < best:
 					at.y = main.world.ground(at, at.y, at.y + 3.0)
 					q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.25, 0))
@@ -351,6 +428,8 @@ func _lot(p: Premises.Place) -> Array:
 
 ## Where the crew works from.
 func go_to_base(driven := false) -> void:
+	if crew and await crew.turn_up(driven):
+		return
 	var p: Premises.Place = crew.base() if crew else main.premises.find("signals")
 	if p == null and not main.premises.places.is_empty():
 		p = main.premises.places[0]
@@ -363,8 +442,16 @@ func reach(name_: String, to: Vector3, driven: bool) -> void:
 	await _travel(name_, to, driven, func() -> Array: return kerbside(to))
 
 
-## The kerb nearest a place where the truck has room: [where, which way it faces].
-func kerbside(to: Vector3) -> Array:
+## The kerb nearest a place where the truck has room: [where, which way it faces]. With `within`, only what is no
+## farther than that over the ground, in the lane beside the parked cars too, or nothing at all.
+func kerbside(to: Vector3, within := 0.0) -> Array:
+	# A bucket has to get there. Some of the work hangs a little beside the place that is asked for, so closer first.
+	if trade == "power" and within <= 0.0:
+		for r: float in [Truck.REACH - 2.5, Truck.REACH - 0.5]:
+			var near := kerbside(to, r)
+			if not near.is_empty():
+				return near
+	var tight := within > 0.0
 	var t: Traffic = main.traffic
 	var best := []
 	var least := 1e9
@@ -373,7 +460,12 @@ func kerbside(to: Vector3) -> Array:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = b
 	q.collision_mask = 3
-	q.exclude = [truck.get_rid()]
+	var out: Array[RID] = [truck.get_rid()]
+	if tight:
+		# Cars that only drive by make room (see `_travel`).
+		for c in t._boxes:
+			out.append(c.get_rid())
+	q.exclude = out
 	for e: Array in t._near:
 		var l := t.lane(e[0])
 		if l.right >= 0 or l.length < 30.0:
@@ -386,29 +478,41 @@ func kerbside(to: Vector3) -> Array:
 			var h := (l.pts[i + 1] - l.pts[i])
 			h.y = 0.0
 			h = h.normalized()
-			for along: float in [9.0, -9.0, 14.0, -14.0, 0.0, 22.0, -22.0]:
+			for along: float in [9.0, -9.0, 11.0, -11.0, 7.0, -7.0, 5.0, -5.0, 3.0, -3.0, 1.0, -1.0] if tight else [9.0, -9.0, 11.5, -11.5, 14.0, -14.0, 6.0, -6.0, 0.0, 22.0, -22.0]:
 				var s: float = l.cum[i] + l.pts[i].distance_to(p) + along
-				if s < 12.0 or s > l.length - 12.0:
+				if s < (5.0 if tight else 12.0) or s > l.length - (5.0 if tight else 12.0):
 					continue
-				var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * 1.5
-				var cost := d + absf(along) * 0.8 + (8.0 if along == 0.0 else 0.0)
-				if cost >= least:
-					continue
-				at.y = main.world.ground(at, at.y, at.y + 2.0)
-				q.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 1.3, 0))
-				if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-					least = cost
-					best = [at, h]
-	return best if not best.is_empty() else [to + Vector3(4, 0, 4), Vector3.FORWARD]
+				# At the curb, or in the lane beside a parked car if a bucket cannot reach otherwise.
+				for over: float in [1.5, -0.6] if tight else [1.5]:
+					var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * over
+					var cost := d + absf(along) * 0.8 + (8.0 if absf(along) < 7.0 else 0.0) + (12.0 if over < 0.0 else 0.0)
+					if cost >= least or tight and Vector2(at.x - to.x, at.z - to.z).length() > within:
+						continue
+					at.y = main.world.ground(at, at.y, at.y + 2.0)
+					q.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 1.3, 0))
+					if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+						least = cost
+						best = [at, h]
+	return best if tight or not best.is_empty() else [to + Vector3(4, 0, 4), Vector3.FORWARD]
 
 
 ## Parks at a building and gets out, facing its door.
+## A job is in this building, or somebody of the crew is at it: it is not taken down, however far away this player is.
+func _in_use(p: Premises.Place) -> bool:
+	for c: Crew in crews.values():
+		if p in c.active.values() or c.active.get("place") is String and c.active.place == p.id:
+			return true
+	return Party.mates.values().any(func(m: Node) -> bool: return p.gap(m.place()) < Premises.BUILD)
+
+
 func visit(p: Premises.Place, driven: bool) -> void:
 	await _travel(p.d.address, p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), driven, func() -> Array:
 		var t := Time.get_ticks_msec()
 		while not main.premises.settled() and Time.get_ticks_msec() - t < 30000:
 			await get_tree().process_frame
 		return _lot(p))
+	var to := p.door() - player.global_position
+	player.face(atan2(-to.x, -to.z))
 
 
 func arrive(s: SignalSite, driven: bool) -> void:
@@ -419,19 +523,23 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	if _moving:
 		return
 	_moving = true
+	var by_bike := driven and bikes.by_bike()
+	if player.bike:
+		player.bike.get_off(true)
 	var cover := LoadingScreen.new()
 	add_child(cover)
 	cover.say(name_, 0.4)
 	player.frozen = true
 	if player.truck:
+		truck.speed = 0.0            # nobody gets out of a moving one
 		truck.get_out()
-		truck.speed = 0.0
 	if truck.raised:
 		truck.lower()
+	_step_down()
 	truck.set_cones(false)
 	if driven:
 		var miles := player.global_position.distance_to(to) / 1609.0
-		pass_time(3.0 + miles * 2.6)
+		pass_time(2.0 + miles * 5.0 if by_bike else 3.0 + miles * 2.6)
 		if not jobs.active.is_empty():
 			jobs.minutes += 2.0
 	crashes.clear()
@@ -447,13 +555,17 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 		if Party.mates.values().any(func(m: Mate) -> bool: return m.truck_at.origin.distance_to(at[0]) < 8.5):
 			at[0] -= at[1] * 9.0
 	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
-	truck.put(at[0], at[1])
+	if not by_bike:
+		main.traffic.make_room(at[0], at[1])
+		truck.put(at[0], at[1])
 	var r: Vector3 = at[1].cross(Vector3.UP)
 	var p: Vector3 = at[0] + r * 2.4 + at[1] * 2.0
 	p.y = main.world.ground(p, at[0].y, at[0].y + 3.0) + 0.05
 	player.global_position = p
 	player.velocity = Vector3.ZERO
-	var look := to - p
+	if by_bike:
+		bikes.leave_at(p + at[1] * 1.6, at[1])
+	var look := to - player.global_position
 	player.face(atan2(-look.x, -look.z))
 	player.frozen = false
 	player.capture(true)
@@ -461,10 +573,19 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	_moving = false
 
 
+## Off a machine or down from a tower: whatever the player is on holds them where it is.
+func _step_down() -> void:
+	if player.perch.has("lower"):
+		player.perch.lower.call()
+
+
 func unstick() -> void:
+	if player.bike:
+		player.bike.get_off(true)
 	if truck.raised:
 		truck.lower()
 		return
+	_step_down()
 	var p := truck.global_transform * Vector3(2.2, 0, -1.0)
 	p.y = main.world.ground(p, truck.global_position.y, truck.global_position.y + 3.0) + 0.1
 	player.global_position = p
@@ -486,6 +607,7 @@ func pass_time(minutes: float) -> void:
 	storms.pass_(minutes * 60.0)
 	career.pass_(minutes)
 	watch.pass_(minutes)
+	winter.pass_(minutes * 60.0)
 	if crew:
 		crew.pass_(minutes)
 
@@ -493,7 +615,7 @@ func pass_time(minutes: float) -> void:
 ## Home for the night, and back at seven or when the phone rings.
 func go_home() -> void:
 	if Party.on and not Party.host:
-		GameState.toast.emit("The day ends for everybody when %s clocks out." % Party.who.get(1, {"name": "the host"}).name, "info")
+		GameState.toast.emit("The day ends for everyone when %s clocks out." % Party.who.get(1, {"name": "the host"}).name, "info")
 		return
 	var j: Dictionary = desk.sleep()
 	if j.is_empty():
@@ -504,14 +626,31 @@ func go_home() -> void:
 
 func next_day() -> void:
 	windows.close()
+	keeper.rest(true)
 	desk.morning()
+	bikes.bring_home()
+	upkeep.morning()
+	fueling.morning()
 	if crew:
 		await go_to_base()
+	elif shop_day.from_shop:
+		await shop_day.start()
+		windows.close()
+		shop_day.greet()
+		keeper.rest(false)
+		return
 	else:
 		await arrive(career.district[0], false)
+	keeper.rest(false)
 	windows._tab = "Office"
 	if not GameState.automated:
 		windows.show_("tablet")
+
+
+## Saves the career, what the player has eaten and the timing studies: whatever is new, now. The disk is another
+## thread's work. False when there is nothing to save. With others in the city this is this player's own trade only.
+func save_now() -> bool:
+	return keeper.save_now()
 
 
 ## Where this player is, for the others.
@@ -541,7 +680,7 @@ func join_mate(id: int) -> void:
 ## Another player asks this one to go somewhere: [what, place, where].
 func sent_task(from: String, d: Array) -> void:
 	asked_at = d[2]
-	GameState.toast.emit("%s asks for you: %s, %s. It is on your map." % [from, str(d[0]).left(80), str(d[1]).left(60)], "info")
+	GameState.toast.emit("%s is asking for you: %s, %s. It's on your map." % [from, str(d[0]).left(80), str(d[1]).left(60)], "info")
 
 
 func practise(kind: String) -> void:
@@ -558,24 +697,28 @@ func _process(delta: float) -> void:
 	main.traffic.riders.raining = peds.raining
 	main.traffic.riders.walkers = peds
 	if not started:
-		if ready_ and _show:
+		if ready_ and _view:
 			_orbit += delta * 0.035
-			var at := _show.at + Vector3(cos(_orbit) * 24.0, 5.2, sin(_orbit) * 24.0)
-			player.cam.global_transform = Transform3D(Basis.IDENTITY, at).looking_at(_show.at + Vector3(0, 3.6, 0))
+			player.cam.global_transform = _view.at(_orbit)
 		return
 	if _moving:
 		return
 	var p := truck.global_position if player.truck else player.global_position
 	main.focus_on(p, -player.cam.global_basis.z)
 	var list: Array = peds.in_road()
-	if player.truck == null and player.perch.is_empty():
+	if player.truck == null and player.bike == null and player.perch.is_empty() and not main.metro.under:
 		list.append([p, 0.5])
+	list.append_array(bikes.obstacles())
 	for z: float in [-2.4, 0.0, 2.4]:
 		list.append([truck.global_transform * Vector3(0, 0, z), 1.25, absf(truck.speed) < 0.3])
 	list.append_array(crashes.obstacles())
 	list.append_array(Party.obstacles())
 	list.append_array(main.dress.turnout.obstacles())
 	main.traffic.obstacles = list
+	main.traffic.driven.clear()
+	if player.truck and absf(truck.speed) > 1.5:
+		var ahead := -truck.global_basis.z
+		main.traffic.driven.append_array([truck.global_position, ahead * truck.speed, ahead * (truck.half() if truck is CityBus else 3.6)])
 	if asked_at != Vector3.INF and Vector2(asked_at.x - p.x, asked_at.z - p.z).length() < 25.0:
 		asked_at = Vector3.INF
 	_weather_t -= delta

@@ -31,7 +31,7 @@ func of(d: Device) -> String:
 		"pull": return "IDC 2"
 		"riser", "valve": return "IDC 3"
 	if Catalogue.is_notifier(d.device_id) and d.device_id != "water_motor_gong":
-		return "NAC 1" if d.global_position.x - place.d.origin[0] < 20.0 else "NAC 2"
+		return "NAC 1" if d.global_position.x - place.d.origin[0] < place.d.size[0] / 2.0 else "NAC 2"
 	return ""
 
 
@@ -133,5 +133,6 @@ func reading(d: Device) -> String:
 	if open.has(d):
 		return "0.0 V DC"
 	if c.begins_with("NAC"):
-		return "24.2 V DC" if sys.in_alarm and not sys.silenced else "-9.6 V DC"
+		# Silencing stops the horns by a signal on the same wires: the strobes still want their 24 volts.
+		return "24.2 V DC" if sys.in_alarm and not (sys.silenced and sys.program.strobes_silence) else "-9.6 V DC"
 	return "6.1 V DC" if d.latched else "21.8 V DC"

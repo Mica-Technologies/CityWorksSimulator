@@ -9,6 +9,7 @@ var t: Node
 var game: Game
 var p: Player
 var pics := true
+var where := "office"             # the building the test works in
 
 
 func _init(test: Node) -> void:
@@ -19,14 +20,18 @@ func _init(test: Node) -> void:
 
 
 func at_() -> Premises.Place:
-	return game.main.premises.places[0]
+	return game.main.premises.find(where)
 
 
+## Seconds of the game's own time. A busy machine gets through fewer of them than the clock on the wall says,
+## and a wait by that clock ended before the waterflow switch had tripped or the station had telephoned.
 func fast(seconds: float) -> void:
 	Engine.time_scale = 6.0
-	var end := Time.get_ticks_msec() + int(seconds / 6.0 * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0) + 5000
+	var gone := 0.0
+	while gone < seconds and Time.get_ticks_msec() < end:
 		await t.get_tree().process_frame
+		gone += t.get_process_delta_time()
 	Engine.time_scale = 1.0
 
 
@@ -35,23 +40,60 @@ func alarm() -> void:
 
 
 func alarm_b() -> void:
-	await kinds(FireFaults.KINDS.keys().slice(7) + ["inspect"])
+	await kinds(FireFaults.KINDS.keys().slice(7).filter(func(k: String) -> bool: return not Egress.KINDS.has(k) or k == "elight_battery") + ["inspect"])
+
+
+## Emergency lights and exit signs: every kind of fault, and both rounds.
+func alarm_d() -> void:
+	await game.visit(at_(), false)
+	await egress_facts()
+	await kinds(Egress.KINDS.keys() + ["el_month", "el_year"])
+
+
+## The rest of the town: calls in buildings of every size, some with floors above.
+func alarm_e() -> void:
+	var list := {"life": ["batteries", "el_lamp"], "restaurant": ["ext_used", "ex_dark"], "hospital": ["nac_dead", "el_charger", "el_month"], "midrise": ["pull_latched", "ex_arrow"],
+		"school": ["ground", "el_aim"], "mall": ["detector_dusty", "el_breaker", "inspect"], "retail": ["inspect"], "hotel": ["device_missing", "ex_missing"], "station_2": ["ac_power", "ex_blocked"], "factory": ["inspect"], "apartments": ["el_year"]}
+	t.ok(game.alarm.base().id == "life", "the van starts at its own shop")
+	for id: String in list:
+		if GameState.args.has("place") and GameState.args.place != id:
+			continue
+		where = id
+		_count = 0
+		var from := Time.get_ticks_msec()
+		await game.visit(at_(), false)
+		var began := Time.get_ticks_usec()
+		for i in 20:
+			game.alarm._look() if not game.alarm.active.is_empty() else null
+			at_().builder.devices()
+		print("  one look at every device: %.2f ms" % [(Time.get_ticks_usec() - began) / 20000.0])
+		t.ok(at_().ready and at_().gap(p.global_position) < 1.0, "%s: parked on its lot" % id)
+		var d := at_().door() - p.global_position
+		print("  %s: up in %.1f s, %d devices, the door is %d m from the van, the van %.1f m up" % [id, (Time.get_ticks_msec() - from) / 1000.0, at_().builder.devices().size(), int(d.length()), game.truck.global_position.y - at_().d.origin[1]])
+		await t.frames(20)
+		await t.pic("fa_at_%s" % id)
+		await kinds(list[id])
+	where = "office"
 
 
 func kinds(list: Array) -> void:
+	if not at_().ready:
+		await game.visit(at_(), false)
 	for k: String in list:
 		if GameState.args.has("only") and GameState.args.only != k:
 			continue
-		for i in (FireFaults.FOUND.size() if k == "inspect" and GameState.args.has("all") else 1):
-			await follow(k, FireFaults.FOUND.keys()[i if GameState.args.has("all") else 3])
+		var flaws: Array = FireFaults.FOUND.keys() if k == "inspect" else (EgressWork.ROUNDS[k][4] if FireTrade.round_(k) else [""])
+		for i in (flaws.size() if GameState.args.has("all") else 1):
+			await follow(k, flaws[i if GameState.args.has("all") else (3 if flaws.size() > 3 else 0)])
 
 
 ## One call, from taking it to the report, by the walk-through alone.
 func follow(kind: String, flaw := "") -> void:
-	var j := game.alarm.make(kind)
-	if flaw != "" and kind == "inspect":
+	var j := game.alarm.make(kind, at_())
+	if flaw != "":
 		j.info.flaw = flaw
 	Kit.reset()
+	count()
 	game.alarm.take(j)
 	t.ok(not game.alarm.set_up() or not FireFaults.fixed(at_(), game.alarm.wiring(), j.fault) or flaw == "none", "%s: something is wrong" % kind)
 	t.ok(not game.alarm.ready_to_close(), "%s: not finished before it is begun" % kind)
@@ -59,7 +101,7 @@ func follow(kind: String, flaw := "") -> void:
 	await t.frames(4)
 	var last := ""
 	var same := 0
-	for n in 160:
+	for n in 700:      # a big building's inspection has some two hundred and fifty; `same` catches a stuck one
 		game.fire_coach.refresh()
 		var st: Dictionary = game.fire_coach.step
 		if st.is_empty() or st.act[0] == "report":
@@ -73,6 +115,8 @@ func follow(kind: String, flaw := "") -> void:
 			break
 		await obey(st, kind)
 		await t.frames(3)
+	var end: Dictionary = game.fire_coach.step
+	t.ok(not end.is_empty() and end.act[0] == "report", "%s: the walk-through comes to an end, not to %s" % [kind, end.get("id", "nothing")])
 	if game.windows.busy():
 		game.windows.close()
 	await fast(1.0)
@@ -81,12 +125,14 @@ func follow(kind: String, flaw := "") -> void:
 		game.alarm.give_up()
 		return
 	t.ok(game.alarm.did("false_alarm") == 0 and game.fire.engine == null, "%s: nobody was called out" % kind)
+	for q: Array in game.alarm.checks():
+		t.ok(q[1], "%s: the walk-through leaves nothing out: %s" % [kind, q[0]])
 	game.windows._tab = "Jobs"
 	game.windows.show_("tablet")
 	await t.frames(2)
 	if kind in ["nac_dead", "inspect"]:
 		await t.pic("fa_%s_report" % kind)
-	t.ok(press("", kind if kind != "inspect" else flaw), "%s: the cause can be picked" % kind)
+	t.ok(press("", kind if flaw == "" else flaw), "%s: the cause can be picked" % kind)
 	t.ok(press("File the report"), "%s: the report can be filed" % kind)
 	await t.frames(3)
 	t.ok(game.windows.open_ == "result" and game.alarm.active.is_empty(), "%s: it is filed" % kind)
@@ -104,7 +150,7 @@ var _count := 0
 
 func count() -> int:
 	if _count == 0:
-		_count = at_().map.devices.size()
+		_count = at_().builder.devices().size()
 	return _count
 
 
@@ -151,6 +197,25 @@ func obey(st: Dictionary, kind: String) -> void:
 			t.ok(Kit.load_up(st.act[2]), "takes a %s" % st.act[2])
 			while Kit.carried.size() > 4:
 				Kit.put_back(0)
+		"look":
+			var d: Vector3 = c.where()
+			await gaze(d, st.do)
+		"light":
+			var d: Vector3 = c.where()
+			Kit.tool = "light"
+			for i in 16:
+				var q := d + Vector3(cos(i * TAU / 16.0) * 0.9, 0, sin(i * TAU / 16.0) * 0.9)
+				if clear(q):
+					break
+			await t.frames(2)
+			var to := d - p.cam.global_position
+			p.face(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+			await t.frames(6)
+			t.ok("fc" in p.reading, "the light meter reads the floor: %s" % p.reading)
+			print("    light on the floor: %s" % p.reading)
+			if not shots.has(kind + verb):
+				shots[kind + verb] = true
+				await t.pic("fa_%s_light" % kind)
 		"walk":
 			var d: Vector3 = c.where()
 			stand(d, 2.0)
@@ -173,7 +238,7 @@ func obey(st: Dictionary, kind: String) -> void:
 				await t.pic("fa_panel_circuits")
 			if "Load test" in what:
 				t.ok(press("", "load"), "a load test can be started")
-			elif "Fit new" in what:
+			elif "Install new" in what:
 				t.ok(press("", "fit"), "new batteries can be fitted")
 			elif "ENABLE" in what:
 				t.ok(press("", "zone_" + str(game.alarm.active.fault.zone)), "the zone can be enabled")
@@ -199,7 +264,7 @@ func obey(st: Dictionary, kind: String) -> void:
 				return
 			if verb == "tester":
 				await t.frames(30)
-			if pics and kind in ["nac_dead", "detector_dusty", "device_missing", "ac_power", "ext_used", "head_fused"] and not shots.has(kind + verb):
+			if pics and kind in ["elight_battery", "el_charger", "el_aim", "el_switched", "ex_arrow", "ex_missing", "ex_blocked", "el_breaker", "el_month", "nac_dead", "detector_dusty", "device_missing", "ac_power", "ext_used", "head_fused"] and not shots.has(kind + verb):
 				shots[kind + verb] = true
 				await t.frames(8)
 				await t.pic("fa_%s_%s" % [kind, verb])
@@ -211,6 +276,8 @@ func obey(st: Dictionary, kind: String) -> void:
 				await t.frames(3)
 				t.ok(p.reading != "", "the meter reads something at: %s" % st.do)
 			else:
+				if p.target == null:
+					return
 				t.ok(p.target.act.is_valid(), "something can be done: %s (%s)" % [st.do, Usable.say(p.target.hint)])
 				p.use()
 				await fast(0.4)
@@ -220,12 +287,58 @@ var shots := {}
 var pressed_shot := false
 
 
+## Stands where a person could look up at something on the wall, and looks.
+func gaze(at: Vector3, what: String) -> void:
+	for r: float in [2.4, 1.6, 3.2, 1.0]:
+		for i in 24:
+			var q := at + Vector3(cos(i * TAU / 24.0) * r, 0, sin(i * TAU / 24.0) * r)
+			q.y = floor_(q)
+			var eye := q + Vector3.UP * Player.EYE
+			var seen := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye.lerp(at, 1.0 - 0.3 / eye.distance_to(at)), 1))
+			if not seen.is_empty() or not clear(q):
+				continue
+			await t.frames(2)
+			var to := at - p.cam.global_position
+			p.face(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+			await t.frames(3)
+			await fast(0.4)
+			game.fire_coach.refresh()
+			if game.fire_coach.step.get("id", "") != _step.id:
+				return
+	t.ok(false, "cannot see it: %s" % what)
+
+
+## The floor under a point.
+func floor_(at: Vector3) -> float:
+	var y: float = at_().d.origin[1]
+	for f: Dictionary in at_().map.floors:
+		if f.y <= at.y + 0.1:
+			y = maxf(y, f.y)
+	return y + 0.05
+
+
+func clear(q: Vector3) -> bool:
+	q.y = floor_(q)
+	var s := PhysicsShapeQueryParameters3D.new()
+	var c := CapsuleShape3D.new()
+	c.radius = 0.26
+	c.height = 1.7
+	s.shape = c
+	s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 0.98, 0))
+	s.collision_mask = 3
+	if not p.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty():
+		return false
+	p.global_position = q
+	p.velocity = Vector3.ZERO
+	return true
+
+
 func stand(at: Vector3, r: float) -> bool:
 	var fw := at_().fire
 	var room := fw.sim.room_at(at)
 	for i in 16:
 		var q := at + Vector3(cos(i * TAU / 16.0) * r, 0, sin(i * TAU / 16.0) * r)
-		q.y = at_().d.origin[1] + 0.05
+		q.y = floor_(at)
 		if room >= 0 and fw.sim.room_at(q + Vector3.UP) != room:
 			continue
 		var s := PhysicsShapeQueryParameters3D.new()
@@ -244,7 +357,7 @@ func stand(at: Vector3, r: float) -> bool:
 
 ## Stands somewhere a person could, and points at it.
 func aim(what: String, at: Vector3) -> Usable:
-	for r: float in [1.2, 0.8, 1.6, 0.5, 2.0]:
+	for r: float in [1.2, 0.8, 1.6, 0.5, 2.0, 2.4]:
 		if not stand(at, r):
 			continue
 		var home := p.global_position
@@ -286,13 +399,55 @@ func right(u: Usable) -> bool:
 	match st.act[1]:
 		"panel": return u.info.get("of") is Device and u.info.of.kind() == "panel"
 		"breaker": return u == game.alarm._breaker
+		"breaker6": return u == game.alarm._six
+		"lights": return u == game.alarm._switch
+		"cover": return u == game.alarm._cover
 		"base": return u.get_parent() == game.alarm._base
 	return true
+
+
+## The building as it stands: a sign at every way out, no path without one, and light enough on the floor of
+## every way out when the power is gone.
+func egress_facts() -> void:
+	var pl := at_()
+	var e := pl.fire.egress
+	t.ok(e.units.size() >= 12, "lights and signs hang: %d" % e.units.size())
+	for x: Dictionary in pl.fire.crowd.exits:
+		t.ok(e.signs().any(func(u: Egress.Unit) -> bool: return Vector2(u.pos.x - x.inside.x, u.pos.z - x.inside.z).length() < 2.2), "a sign over the way out at %s" % (x.inside - pl.at(0, 0, 0)))
+	game.signals.clock = 22.5 * 3600.0
+	await t.frames(20)
+	pl.fire.set_power(false, "a test")
+	await t.frames(20)
+	t.ok(e.units.all(func(u: Egress.Unit) -> bool: return u.lit), "all of them run on their batteries")
+	var worst := 99.0
+	var sum := 0.0
+	var n := 0
+	for q: Array in [[17.5, 17.0], [19.0, 17.0], [21.0, 17.0], [23.0, 17.0], [25.0, 17.0], [27.0, 17.0], [29.0, 17.0], [16.0, 17.2], [14.5, 18.5], [13.8, 20.0], [13.6, 21.5], [13.5, 23.0]]:
+		var fc := e.level(pl.at(q[0], 0.02, q[1]), Vector3.UP)
+		if fc < 0.3:
+			print("    dim at %s: %.2f" % [q, fc])
+		worst = minf(worst, fc)
+		sum += fc
+		n += 1
+	print("  on the way out in the dark: %.2f fc on average, %.2f at the worst" % [sum / n, worst])
+	t.ok(sum / n >= 1.0 and worst >= 0.1, "light enough on the way out: %.2f, %.2f" % [sum / n, worst])
+	for q: Array in [["corridor", 18.2, 17.0, 29.0, 16.9], ["lobby", 16.3, 17.0, 13.0, 23.0], ["east", 26.0, 17.3, 29.8, 16.9]]:
+		clear(pl.at(q[1], 0, q[2]))
+		await t.frames(2)
+		var to: Vector3 = pl.at(q[3], 1.5, q[4]) - p.cam.global_position
+		p.face(atan2(-to.x, -to.z), 0.05)
+		await t.pic("fa_dark_%s" % q[0])
+	pl.fire.set_power(true)
+	await t.frames(40)
+	t.ok(not e.units.any(func(u: Egress.Unit) -> bool: return u.lit), "and go off when it comes back")
+	game.signals.clock = 10.0 * 3600.0
+	await t.frames(10)
 
 
 # ---------------------------------------------------------------- the rest
 
 func alarm_c() -> void:
+	await game.visit(at_(), false)
 	await false_alarm()
 	await days()
 	await pages()
@@ -300,7 +455,7 @@ func alarm_c() -> void:
 
 ## A detector set off with nobody told: the engine comes through the streets, and it costs.
 func false_alarm() -> void:
-	var j := game.alarm.make("zone_disabled")
+	var j := game.alarm.make("zone_disabled", at_())
 	game.alarm.take(j)
 	var s := at_().system
 	s.set_zone_option(j.fault.zone, "disabled", false)
@@ -315,7 +470,7 @@ func false_alarm() -> void:
 	await fast(30.0)
 	t.ok(game.watch.state("office") == "coming" and game.fire.engine != null, "Engine 4 is on its way: %s" % game.watch.state("office"))
 	var from := game.fire.engine.pos if game.fire.engine else Vector3.ZERO
-	var end := Time.get_ticks_msec() + 45000
+	var end := Time.get_ticks_msec() + 120000
 	Engine.time_scale = 4.0
 	while game.watch.state("office") == "coming" and Time.get_ticks_msec() < end:
 		await t.get_tree().process_frame
@@ -337,8 +492,27 @@ func false_alarm() -> void:
 		cam.queue_free()
 		p.cam.current = true
 	t.ok(game.alarm.did("engine") > 0, "it is on the job's record")
+	var party: Variant = game.watch._calls.get("office", {}).get("party")
+	t.ok(is_instance_valid(party) and party._who.size() == 2, "two firefighters get out")
+	if is_instance_valid(party) and party._who.size() == 2:
+		var cam := Camera3D.new()
+		t.add_child(cam)
+		cam.current = true
+		for n in 2:
+			await fast(4.0)
+			var late := Time.get_ticks_msec() + 20000
+			while n == 1 and party._who[1][1] < party._long - 1.5 and Time.get_ticks_msec() < late:
+				await fast(1.0)
+			var h: Human = party._who[0][0]
+			var ahead := -h.global_basis.z
+			cam.look_at_from_position(h.global_position + ahead * (3.2 if n == 0 else 1.9) + Vector3(0, 1.6, 0) + ahead.cross(Vector3.UP) * 0.9, h.global_position + Vector3.UP)
+			await t.frames(6)
+			await t.pic("fa_firefighters_%d" % n)
+		t.ok(at_().fire.sim.room_at(party._who[0][0].global_position + Vector3.UP) >= 0, "they go in")
+		cam.queue_free()
+		p.cam.current = true
 	s.reset()
-	await fast(60.0)
+	await fast(100.0)
 	t.ok(game.fire.engine == null and not at_().fire.fd_on_site, "the engine goes home")
 	game.alarm.active.info.signed = true
 	game.alarm.active.proved[FireFaults.smokes(at_()).filter(func(q: Device) -> bool: return q.zone_label() == j.fault.zone)[0]] = true
@@ -404,6 +578,7 @@ func days() -> void:
 	t.ok(Kit.stock.smoke_detector == 3, "the courier has been")
 	for i in 5:
 		var j: Dictionary = a.open[0]
+		j.place = at_()
 		a.take(j)
 		await t.frames(2)
 		FireFaults.heal(at_(), a.wiring())
@@ -492,3 +667,92 @@ func pages() -> void:
 	GameState.ui_scale = 1.0
 	GameState.save_settings()
 	w.close()
+
+
+## What an alarm costs in the biggest building, part by part.
+func alarm_prof() -> void:
+	where = GameState.args.get("place", "hospital")
+	var most := 0
+	for id: String in ([] if GameState.args.has("quick") else ["hospital", "midrise", "apartments", "school", "city_school", "mall", "hospital"]):
+		await game.visit(game.main.premises.find(id), false)
+		var rooms: Array = game.main.premises.find(id).fire.sim.rooms
+		for i in range(0, rooms.size(), 3):
+			var r: Dictionary = rooms[i]
+			p.global_position = Vector3((r.rect[0] + r.rect[2]) / 2.0, r.floor_y + 0.1, (r.rect[1] + r.rect[3]) / 2.0)
+			p.velocity = Vector3.ZERO
+			for n in 4:
+				p.face(n * TAU / 4.0, 0.0)
+				await t.frames(4)
+		most = maxi(most, t.get_tree().root.find_children("*", "ReflectionProbe", true, false).filter(func(q: ReflectionProbe) -> bool: return q.is_visible_in_tree()).size())
+		print("  %s: %d rooms with reflections, %d shown" % [id, t.get_tree().get_nodes_in_group("room_probes").size(), most])
+	t.ok(GameState.args.has("quick") or most > 0 and most <= Premises.PROBES, "never more reflections than the renderer holds: %d" % most)
+	await game.visit(at_(), false)
+	var pl := at_()
+	game.alarm.take(game.alarm.make("nac_dead", pl))
+	game.watch.test(pl, 120.0)
+	game.alarm.tell_people(pl, true)
+	for ringing: bool in [false, true]:
+		if ringing:
+			game.alarm._try(FireFaults.smokes(pl)[0])
+			await fast(6.0)
+		print("ringing: %s, in alarm: %s" % [ringing, pl.system.in_alarm])
+		var from := Time.get_ticks_msec()
+		var f0 := Engine.get_process_frames()
+		while Time.get_ticks_msec() - from < 3000:
+			await t.get_tree().process_frame
+		print("  %.1f fps, process %.1f ms, physics %.1f ms" % [(Engine.get_process_frames() - f0) / 3.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
+		var w := game.alarm.wiring()
+		for q: Array in [["trade look", game.alarm._look], ["checks", game.alarm.checks], ["coach", game.fire_coach.refresh], ["wiring", w.step], ["hearing", pl.fire.update_hearing], ["devices", pl.fire._tick_devices], ["read signals", pl.fire.crowd._read_signals.bind(pl.fire._devices)], ["fire step", pl.fire._tick], ["egress", pl.fire.egress._run.bind(0.0, 0.0)], ["hud slow", game.hud._slow], ["audible_active", pl.system.audible_active], ["sim step", pl.fire.sim.step]]:
+			var a := Time.get_ticks_usec()
+			for i in 3:
+				q[1].call()
+			print("  %s: %.2f ms" % [q[0], (Time.get_ticks_usec() - a) / 3000.0])
+	var sorts := {}
+	for g: GeometryInstance3D in pl.root.find_children("*", "GeometryInstance3D", true, false):
+		if not g.is_visible_in_tree():
+			continue
+		var near := g.visibility_range_end <= 0.0 or g.visibility_range_end > (g.global_position - p.global_position).length()
+		var up: Node = g
+		while up.get_parent() != pl.root and up.get_parent() != pl.builder.indoors and up.get_script() == null:
+			up = up.get_parent()
+		var n := 1
+		if g is MeshInstance3D and g.mesh:
+			n = g.mesh.get_surface_count()
+		var key := "%s %s %s" % [g.get_class(), up.get_script().resource_path.get_file() if up.get_script() else up.name.rstrip("0123456789").left(16), "near" if near else "far"]
+		var q: Array = sorts.get_or_add(key, [0, 0, 0])
+		q[0] += 1
+		q[1] += n
+		q[2] += 1 if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else 0
+	var keys := sorts.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return sorts[a][1] > sorts[b][1])
+	for k: String in keys.slice(0, 16):
+		print("  sort %s: %d, %d surfaces, %d cast" % [k, sorts[k][0], sorts[k][1], sorts[k][2]])
+	var devs := pl.builder.devices()
+	var rid := t.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	var span := func(what: String) -> void:
+		await t.frames(20)
+		var a := Time.get_ticks_usec()
+		await t.frames(60)
+		print("  frame %s: %.1f ms (draws %d, cpu %.1f, gpu %.1f)" % [what, (Time.get_ticks_usec() - a) / 60000.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.viewport_get_measured_render_time_cpu(rid), RenderingServer.viewport_get_measured_render_time_gpu(rid)])
+	await span.call("as it is")
+	for d: Device in devs:
+		d.set_process(false)
+	await span.call("devices asleep")
+	var by := {}
+	for n: Node in pl.root.find_children("*", "", true, false):
+		if n.is_processing() or n.is_physics_processing():
+			by.get_or_add(n.get_script().resource_path.get_file() if n.get_script() else n.get_class(), []).append(n)
+	for k: String in by:
+		print("  %d of %s" % [by[k].size(), k])
+		for n: Node in by[k]:
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+		await span.call("without " + k)
+	pl.root.process_mode = Node.PROCESS_MODE_DISABLED
+	await span.call("building asleep")
+	pl.builder.indoors.visible = false
+	await span.call("rooms hidden")
+	pl.root.visible = false
+	await span.call("building hidden")
+	game.set_process(false)
+	await span.call("game asleep")

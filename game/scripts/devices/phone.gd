@@ -11,7 +11,7 @@ extends Handheld
 
 const SCREEN := Vector2(0.0665, 0.144)
 const PIXELS := Vector2i(430, 932)
-const APPS := [["Jobs", "report"], ["Map", "map"], ["Messages", "message"], ["Calls", "phone"], ["Weather", "cloud"], ["Money", "wallet"], ["Camera", "camera"], ["Light", "lightbulb"]]
+const APPS := [["Jobs", "report"], ["Map", "map"], ["Messages", "message"], ["Calls", "phone"], ["Weather", "cloud"], ["Money", "wallet"], ["You", "person"], ["Fuel", "fuel"], ["Camera", "camera"], ["Light", "lightbulb"]]
 
 ## Newest first: {from, text, at, unread}.
 static var inbox: Array[Dictionary] = []
@@ -21,6 +21,8 @@ var app := ""
 var _page: VBoxContainer
 var _bar: HBoxContainer
 var _clock: Label
+var _bars: Bars
+var _net: Label
 var _picked := ""
 var _t := 0.0
 var _buzz := AudioStreamPlayer3D.new()
@@ -131,6 +133,7 @@ func _process(delta: float) -> void:
 		_t = 0.5
 		if is_instance_valid(_clock):
 			_clock.text = Hud.clock(game.signals.clock)
+		_signal()
 	if _lens:
 		_lens.global_transform = (get_parent() as Node3D).global_transform
 
@@ -167,6 +170,8 @@ func show_app(name_: String) -> void:
 		"Phone": _own(v)
 		"Weather": _weather(v)
 		"Money": _money(v)
+		"You": _you(v)
+		"Fuel": _fuel(v)
 		"Camera": _camera(v)
 	# The bar at the foot: a long press-free way home, as on a real one.
 	var foot := Button.new()
@@ -187,8 +192,34 @@ func _status(v: VBoxContainer) -> void:
 	_clock = UI.label(Hud.clock(game.signals.clock), 17, UI.TEXT, true)
 	_clock.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bar.add_child(_clock)
-	_bar.add_child(UI.icon_rect("signal_bars", 18, UI.TEXT))
-	_bar.add_child(UI.label(" 5G  %d%%" % (100 - int(fmod(game.signals.clock / 3600.0, 24.0) * 2.6)), 15, UI.TEXT))
+	# What the network gives here: a carrier's site that is down takes the bars away.
+	_bars = Bars.new()
+	_bars.custom_minimum_size = Vector2(20, 18)
+	_bar.add_child(_bars)
+	_net = UI.label("", 15, UI.TEXT)
+	_bar.add_child(_net)
+	_signal()
+	_bar.add_child(UI.label("  %d%%" % (100 - int(fmod(game.signals.clock / 3600.0, 24.0) * 2.6)), 15, UI.TEXT))
+
+
+## Four bars, as many of them bright as there is signal.
+class Bars extends Control:
+	var n := 4
+
+	func _draw() -> void:
+		for i in 4:
+			var h := 4.0 + i * 3.6
+			draw_rect(Rect2(i * 5.0, size.y / 2.0 + 8.0 - h, 3.4, h), UI.TEXT if i < n else Color(UI.TEXT, 0.25))
+
+
+func _signal() -> void:
+	if not is_instance_valid(_bars):
+		return
+	var got: Dictionary = game.cell.world.phone(game.player.global_position)
+	_net.text = " 5G" if got.bars > 0 else " No service"
+	if _bars.n != int(got.bars):
+		_bars.n = got.bars
+		_bars.queue_redraw()
 
 
 func _title(v: VBoxContainer, text: String) -> void:
@@ -271,6 +302,8 @@ func _home(v: VBoxContainer) -> void:
 	g.add_theme_constant_override("v_separation", 18)
 	v.add_child(g)
 	for q: Array in APPS:
+		if q[0] == "You" and not game.upkeep.on() or q[0] == "Fuel" and not game.fueling.on():
+			continue
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 5)
@@ -309,6 +342,8 @@ func _jobs(v: VBoxContainer) -> void:
 			c.add_child(UI.label(j.title, 21, UI.TEXT, true))
 			_say(c, "%s\n%s away, pays $%s" % [j.place, j.far, j.pay], 16, UI.MUTED)
 			_say(c, "“%s”" % j.text, 17)
+			if j.get("bike", "") != "":
+				_say(c, j.bike, 16, UI.GREEN if j.bike.begins_with("Fine") else UI.AMBER)
 			_button(c, "Take it", func() -> void:
 				j.take.call()
 				show_app("Jobs"), true)
@@ -316,6 +351,8 @@ func _jobs(v: VBoxContainer) -> void:
 	b.add_child(UI.label(a.title, 24, UI.TEXT, true))
 	_say(b, a.place, 17, UI.MUTED)
 	_say(b, "“%s”" % a.text, 18)
+	if a.get("bike", "") != "":
+		_say(b, a.bike, 17, UI.GREEN if a.bike.begins_with("Fine") else UI.AMBER)
 	_button(b, "Show on the map", func() -> void: show_app("Map"))
 	for q: Array in a.get("actions", []):
 		_button(b, q[0], q[1], q.size() > 2 and q[2])
@@ -352,7 +389,7 @@ func _jobs(v: VBoxContainer) -> void:
 		a.file.call(said), true)
 	send.disabled = not a.get("ready", false)
 	if send.disabled:
-		_say(b, "It can be filed when the list above is done.", 16, UI.MUTED)
+		_say(b, "You can file it once the list above is done.", 16, UI.MUTED)
 
 
 func _map(v: VBoxContainer) -> void:
@@ -404,9 +441,9 @@ func _weather(v: VBoxContainer) -> void:
 	_title(v, "Weather")
 	var sky: SkyDome = game.main.sky
 	var c := _card(v)
-	c.add_child(UI.label(["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
+	c.add_child(UI.label("Snow" if sky.snowing > 0.0 else ["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
 	_say(c, "%s, now" % game.main.map.name, 17, UI.MUTED)
-	_say(v, "Sunrise and sunset change what drivers see. Low sun blinds cameras that look along it.", 16, UI.MUTED)
+	_say(v, "Sunrise and sunset change what drivers see. Low sun blinds cameras that face it.", 16, UI.MUTED)
 
 
 func _money(v: VBoxContainer) -> void:
@@ -416,10 +453,23 @@ func _money(v: VBoxContainer) -> void:
 		var c := _card(b)
 		_say(c, q[0], 16, UI.MUTED)
 		c.add_child(UI.label(q[1], 26, UI.TEXT, true))
-	_say(b, "Orders and the books are on the computer at the shop.", 16, UI.MUTED)
+	_say(b, "Orders and the accounts are on the computer at the shop.", 16, UI.MUTED)
 
 
 # ---------------------------------------------------------------- the camera
+
+## Food, drink and rest.
+func _you(v: VBoxContainer) -> void:
+	_title(v, "You")
+	if game.upkeep.on():
+		NeedsPage.you(game.upkeep, _scroll(v), show_app.bind("You"), put_away, true)
+
+
+func _fuel(v: VBoxContainer) -> void:
+	_title(v, "Fuel")
+	if game.fueling.on():
+		FuelPage.show(game.fueling, _scroll(v), put_away)
+
 
 func _camera(v: VBoxContainer) -> void:
 	_lens_port = SubViewport.new()
@@ -447,6 +497,7 @@ func _camera(v: VBoxContainer) -> void:
 		DirAccess.make_dir_recursive_absolute("user://photos")
 		var to := "user://photos/%s.jpg" % Time.get_datetime_string_from_system().replace(":", "-")
 		_lens_port.get_texture().get_image().save_jpg(to, 0.92)
+		GameState.deed.emit("photo", null, _lens.global_transform)
 		GameState.toast.emit("Saved to your photos.", "good"), true)
 
 

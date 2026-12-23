@@ -1,0 +1,408 @@
+class_name FlagZone
+extends RefCounted
+## Two directions that share one lane past some work, or move over beside it. For each way it holds where cars stop, where
+## they swing out and where they are through; the traffic asks it about every car in those two lanes. The paddles are
+## turned by people: one of them may be the player, and whoever else flags is run from here, with a radio between them.
+## `tell` and `hear` carry it to whoever drives the cars, when that is another computer.
+
+signal said(text: String)
+
+const CRAWL := 9.0                   # 20 mph past the work
+const LONGEST := 90.0                # more than this in a line is too long to wait
+const COLOURS := {"white": Color(0.9, 0.9, 0.9), "black": Color(0.05, 0.05, 0.06), "gray": Color(0.40, 0.41, 0.43), "silver": Color(0.65, 0.66, 0.68), "red": Color(0.55, 0.06, 0.05), "blue": Color(0.08, 0.17, 0.42), "green": Color(0.10, 0.28, 0.16), "tan": Color(0.60, 0.50, 0.36)}
+
+class Rule:
+	var lane := -1
+	var hold := 0.0                  # the nose of the first car stops here
+	var out := 0.0                   # its tail is clear of the others here
+	var a := 0.0                     # between these it keeps `lat` to the right of its lane
+	var b := 0.0
+	var lat := 0.0
+	var flagged := false
+	var stop := true                 # what the paddle shows
+	var turns := false               # nobody flags: drivers take turns by themselves
+	var own := false                 # this way has the shared lane. Never both, whatever the paddles say.
+	var held_ := 0.0                 # for how long
+	var rate := 0.0                  # extra cars a minute
+	var other: Rule
+	# What is seen of the cars.
+	var queue := 0
+	var near := 0                    # rolling up to it
+	var inside := 0
+	var past := 0                    # through, and waiting at the next corner: no more are sent than get away there
+	var wait := 0.0                  # of the one in front
+	var worst := 0.0
+	var through := 0
+	var last := 0
+	var last_name := ""
+	var t := 0.0                     # since the paddle was turned
+	var waved := false
+	var next := 0.0
+	var siren := false               # one with its siren on is held up here
+
+	func over(s: float) -> bool:
+		return s > a and s < b
+
+	## Just before it swings out, and just after: straight in its lane, whatever stands there.
+	func beside(s: float) -> bool:
+		if a == b:
+			return flagged and s > hold - 20.0 and s < out
+		return s > a - 30.0 and s <= a or s >= b and s < b + 25.0
+
+	## How far ahead a driver has to stop, or a great many.
+	func gap(c: Traffic.Car) -> float:
+		if not flagged:
+			return 999.0
+		var left := hold - c.s
+		if left < -0.5 or left > 120.0:
+			return 999.0
+		if stop:
+			# Too late for them: the one behind stops.
+			return 999.0 if late(c) and not other.own and other.inside == 0 else maxf(left, 0.0)
+		# One lane, one way at a time. Who comes to it when it is empty takes it, and the others wait for the last of them.
+		if own and other.queue > 0 and held_ > 25.0 and (turns or not other.stop) and not late(c):
+			return maxf(left, 0.0)
+		if other.own or other.inside > 0:
+			return maxf(left, 0.0)
+		if not own and left < 45.0:
+			own = true
+			held_ = 0.0
+		if c.v < 0.5 and not turns and t < (0.5 if waved else 2.0):
+			return maxf(left, 0.0)
+		return 999.0
+
+	## Too close and too fast to stop any more: as good as inside.
+	func late(c: Traffic.Car) -> bool:
+		var left := hold - c.s
+		return c.v > 4.0 and left > -0.6 and left < c.v * c.v / 8.0 - 1.0
+
+	func look(l: Traffic.Lane, dt: float) -> void:
+		t += dt
+		held_ += dt
+		queue = 0
+		near = 0
+		inside = 0
+		past = 0
+		siren = false
+		var newest: Traffic.Car = null
+		for c: Traffic.Car in l.cars:
+			if c.s > hold + 0.6:
+				if c.s - c.length < out:
+					inside += 1
+					newest = c
+				elif c.v < 3.0:
+					past += 1
+			elif late(c) and (own or stop and not other.own):
+				inside += 1
+			elif c.v < 1.2 and hold - c.s < 8.0 + queue * 9.5:
+				queue += 1
+			elif hold - c.s < 90.0:
+				near += 1
+			if c.beacon and c.s < hold + 0.6 and hold - c.s < 70.0:
+				siren = true
+		if inside > 0 and not other.own:
+			own = true
+		elif own and inside == 0 and (stop or queue + near == 0 or held_ > 30.0 and other.queue > 0):       # those on their way have had time to brake
+			own = false
+		if newest and newest.uid != last and newest.s - hold < 30.0:
+			last = newest.uid
+			last_name = FlagZone.describe(newest)
+			through += 1
+			wait = 0.0
+		if queue == 0:
+			wait = 0.0
+		else:
+			wait += dt
+			worst = maxf(worst, wait)
+
+
+var rules: Array[Rule] = [Rule.new(), Rule.new()]      # [the way whose lane is closed, the other]
+var sirens := 0                      # how many ambulances are to come, and by which way
+var siren_way := 0
+var turn := 0
+var clearing := true
+var granted := false                 # the far flagger has been given the road
+var asked := false                   # and has been asked to stop
+var _sent := 0
+var _amb: Traffic.Car
+var _nagged := 0.0
+var _rng := RandomNumberGenerator.new()
+
+
+func _init() -> void:
+	rules[0].other = rules[1]
+	rules[1].other = rules[0]
+
+
+## The through lane of a street nearest a place, for those who drive the way of `side`.
+static func lane_on(traffic: Traffic, edge: int, side: float, at: Vector3) -> int:
+	var best := 9.0
+	var out := -1
+	for id: int in traffic._of_edge.get(edge * 2 + (0 if side > 0.0 else 1), []):
+		if traffic.net.lanes[id].turn:
+			continue
+		var l := traffic.lane(id)
+		var p: Vector3 = Traffic.along(l.pts, l.cum, along(l, at))[0]
+		var d := Vector2(p.x - at.x, p.z - at.z).length()
+		if d < best:
+			best = d
+			out = id
+	return out
+
+
+## How far along a lane a place is.
+static func along(l: Traffic.Lane, p: Vector3) -> float:
+	var best := INF
+	var out := 0.0
+	for i in l.pts.size() - 1:
+		var a := Vector2(l.pts[i].x, l.pts[i].z)
+		var b := Vector2(l.pts[i + 1].x, l.pts[i + 1].z)
+		var q := Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), a, b)
+		var d := q.distance_to(Vector2(p.x, p.z))
+		if d < best:
+			best = d
+			out = lerpf(l.cum[i], l.cum[i + 1], q.distance_to(a) / maxf(a.distance_to(b), 0.001))
+	return out
+
+
+## For a zone that stands: which lanes, and where in them things happen. Null when the street has no such lanes.
+static func make(traffic: Traffic, z: ZoneSite) -> FlagZone:
+	var f := FlagZone.new()
+	var g := z.g
+	var half := float(g.middle) + float(g.lane) / 2.0
+	var from := ZonePlan.start(g)
+	var to := ZonePlan.finish(g)
+	var flagged: bool = g.app in ["flag", "yield"]
+	var shove := maxf(0.0, 0.2 - float(g.line))      # cones past the middle: everybody keeps farther over
+	for i in 2:
+		var way := 1.0 if i == 0 else -1.0
+		var r := f.rules[i]
+		r.lane = lane_on(traffic, z.index, z.side * way, z.at_(0.0, half * way))
+		if r.lane < 0:
+			return null
+		var l := traffic.lane(r.lane)
+		var here := func(u: float) -> float: return along(l, z.at_(u, half * way))
+		r.flagged = flagged
+		r.turns = g.app == "yield"
+		r.stop = g.app == "flag"
+		if flagged:
+			r.hold = here.call(from - ZonePlan.LINE if i == 0 else to + ZonePlan.LINE)
+			r.out = here.call(to + 4.0 if i == 0 else from - ZonePlan.LINE - 1.0)
+			if i == 0:
+				r.a = r.hold + 1.0
+				r.b = here.call(to - 9.0)
+				r.lat = -2.0 * half - shove
+			elif shove > 0.0:
+				r.a = r.hold + 1.0
+				r.b = here.call(from + 2.0)
+				r.lat = shove
+		else:
+			r.a = here.call(from - 10.0 if i == 0 else to + 10.0)
+			r.b = here.call(to - 6.0 if i == 0 else from + 6.0)
+			r.hold = r.a
+			r.out = r.b
+			r.lat = (float(g.line) + float(g.mid)) / 2.0 - half if i == 0 else (float(g.far) - float(g.mid)) / 2.0 - half
+	return f
+
+
+static func join(traffic: Traffic, key: String, f: FlagZone) -> void:
+	part(traffic, key)
+	traffic.flags[key] = f
+	for r in f.rules:
+		traffic.rules[r.lane] = r
+
+
+static func part(traffic: Traffic, key: String) -> void:
+	var f: FlagZone = traffic.flags.get(key)
+	if f == null:
+		return
+	traffic.flags.erase(key)
+	for r in f.rules:
+		if traffic.rules.get(r.lane) == r:
+			traffic.rules.erase(r.lane)
+
+
+static func describe(c: Traffic.Car) -> String:
+	var best := 9.0
+	var name_ := "white"
+	for k: String in COLOURS:
+		var q: Color = COLOURS[k]
+		var d := absf(q.r - c.paint.r) + absf(q.g - c.paint.g) + absf(q.b - c.paint.b)
+		if d < best:
+			best = d
+			name_ = k
+	var what: String = {"suv": "SUV", "police": "police car", "bucket": "bucket truck"}.get(c.kind, c.kind)
+	return what if c.kind in ["bus", "police", "ambulance", "engine"] else "%s %s" % [name_, what]
+
+
+# ---------------------------------------------------------------- with the cars
+
+## After each step of the traffic, on the computer that drives it.
+func step(traffic: Traffic, dt: float) -> void:
+	for i in 2:
+		var r := rules[i]
+		r.look(traffic.lane(r.lane), dt)
+		if r.rate > 0.0:
+			r.next -= dt
+			if r.next <= 0.0:
+				r.next = 60.0 / r.rate * _rng.randf_range(0.35, 1.65)
+				if r.queue < 10 and r.past < 5:
+					_send(traffic, i)
+	if sirens > _sent and _amb == null:
+		var r := rules[siren_way]
+		_amb = traffic.beacon_car(r.lane, Vector3(1e6, 0, 1e6), 6.0, "ambulance")
+		if _amb:
+			_sent += 1
+	elif _amb:
+		var r := rules[siren_way]
+		if _amb.lane != r.lane or _amb.s > r.out + 12.0 or _amb not in traffic.cars:
+			_amb.beacon = false
+			traffic.beacons.erase(_amb)
+			_amb = null
+
+
+## One more car, from around the corner where that can be.
+func _send(traffic: Traffic, i: int) -> void:
+	var r := rules[i]
+	var d: Dictionary = traffic.net.lanes[r.lane]
+	var e: Dictionary = traffic.net.edges[int(d.e)]
+	var from: int = int(e.a) if float(d.dir) <= 0.0 else int(e.b)
+	var ways := []
+	for id: int in traffic._into.get(from, []):
+		var l := traffic.lane(id)
+		for k in l.next.size():
+			if int(l.next[k].to) == r.lane and l.length > 40.0:
+				ways.append([id, k, l.length - 34.0])
+	ways.shuffle()
+	ways.append([r.lane, -1, 6.0])
+	for q: Array in ways:
+		if float(q[2]) > r.hold and q[1] < 0:
+			continue
+		var l := traffic.lane(q[0])
+		var at: Vector3 = Traffic.along(l.pts, l.cum, q[2])[0]
+		if at.distance_to(traffic.focus) < 95.0 or l.cars.any(func(c: Traffic.Car) -> bool: return c.s > float(q[2]) - 14.0 and c.s - c.length < float(q[2]) + 14.0):
+			continue
+		traffic.add_car(q[0], q[2], q[1])
+		return
+
+
+# ---------------------------------------------------------------- the paddles
+
+func show_(i: int, stop: bool, waved := false) -> void:
+	var r := rules[i]
+	if r.stop != stop:
+		r.stop = stop
+		r.t = 0.0
+		r.waved = false
+	r.waved = r.waved or waved
+
+
+## Whether that way can be sent without meeting anybody.
+func empty(i: int) -> bool:
+	var o := rules[1 - i]
+	return o.stop and o.inside == 0
+
+
+## The flaggers who are not the player: both of them, or the one at the far end from `mine`.
+func think(dt: float, mine := -1) -> void:
+	if rules[0].turns:
+		return
+	if mine < 0:
+		var r := rules[turn]
+		var o := rules[1 - turn]
+		if clearing:
+			if r.inside == 0 and o.inside == 0 and r.t > 1.5:
+				if r.queue + r.near == 0 or o.queue > 0:
+					turn = 1 - turn
+				show_(turn, false, true)
+				clearing = false
+		elif o.queue > 0 and (r.t > 10.0 and r.queue + r.near == 0 or r.t > 40.0):
+			show_(turn, true)
+			clearing = true
+		return
+	var far := rules[1 - mine]
+	var me := rules[mine]
+	_nagged -= dt
+	if not far.stop:
+		if asked or far.t > 12.0 and far.queue + far.near == 0 or far.t > 50.0 and me.queue > 0:
+			show_(1 - mine, true)
+			asked = false
+			granted = false
+			_nagged = 30.0
+			said.emit("Mine are stopped. Last one is the %s, then it's yours." % far.last_name if far.inside > 0 else "Mine are stopped. It's yours.")
+	elif granted:
+		if me.stop and me.inside == 0:
+			show_(1 - mine, false, true)
+			_nagged = 30.0
+	elif far.queue > 0 and far.wait > 40.0 and _nagged <= 0.0:
+		_nagged = 35.0
+		said.emit("I've got %d waiting down here. Can I have the road?" % far.queue)
+
+
+## The player keys the radio: gives the far end the road, or asks for it back.
+func radio(mine: int) -> void:
+	var far := rules[1 - mine]
+	var me := rules[mine]
+	if not far.stop:
+		asked = true
+	elif not me.stop:
+		said.emit("You're still showing SLOW. Stop yours first.")
+	elif granted:
+		said.emit("Copy, just waiting on your last car.")
+	else:
+		granted = true
+		said.emit("Copy. Your last one is the %s, then I'll send mine." % me.last_name if me.inside > 0 else "Copy, sending mine.")
+
+
+# ---------------------------------------------------------------- to another computer
+
+func tell() -> Array:
+	var out := [sirens, siren_way]
+	for r in rules:
+		out.append([r.lane, r.hold, r.out, r.a, r.b, r.lat, r.flagged, r.stop, r.waved, r.rate, r.turns])
+	return out
+
+
+## False when what came makes no sense here.
+func hear(d: Variant, lanes: int) -> bool:
+	if not d is Array or d.size() != 4:
+		return false
+	for i in 2:
+		var q: Variant = d[i + 2]
+		if not q is Array or q.size() != 11 or int(q[0]) < 0 or int(q[0]) >= lanes:
+			return false
+		var r := rules[i]
+		if r.stop != q[7]:
+			r.t = 0.0
+		r.lane = q[0]
+		r.hold = q[1]
+		r.out = q[2]
+		r.a = q[3]
+		r.b = q[4]
+		r.lat = q[5]
+		r.flagged = q[6]
+		r.stop = q[7]
+		r.waved = q[8]
+		r.rate = clampf(q[9], 0.0, 30.0)
+		r.turns = q[10]
+	sirens = int(d[0])
+	siren_way = clampi(int(d[1]), 0, 1)
+	return true
+
+
+## The table of them, for `Crew.shared`.
+static func table(traffic: Traffic) -> Array:
+	return ["zone.flags", func() -> Dictionary:
+		var out := {}
+		for k: String in traffic.flags:
+			out[k] = traffic.flags[k].tell()
+		return out,
+		func(k: String, v: Variant) -> void:
+			if v == null:
+				part(traffic, k)
+			elif traffic.flags.has(k):
+				traffic.flags[k].hear(v, traffic.net.lanes.size())
+			else:
+				var f := FlagZone.new()
+				if f.hear(v, traffic.net.lanes.size()):
+					join(traffic, k, f)]

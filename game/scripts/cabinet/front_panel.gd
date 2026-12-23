@@ -277,7 +277,7 @@ func _paint() -> void:
 	var c := site.ctl
 	if c.state == Controller.BOOT:
 		_put(6, 12, "SELF TEST  %d%%" % mini(99, int(c.state_t * 50.0)))
-		_put(8, 9, "ARDMORE S3-210  V4.10")
+		_put(8, 9, "ARDMORE T6-140  V4.10")
 		return
 	if path.length() < 2:
 		_menu()
@@ -390,7 +390,7 @@ func _channels() -> void:
 	_put(2, 0, "CH SOURCE    FLASH")
 	_put(2, 20, "CH SOURCE    FLASH")
 	_channel_rows(3)
-	_put(13, 1, "FLASH COLOUR IS SET BY THE JUMPERS")
+	_put(13, 1, "FLASH COLOR IS SET BY THE JUMPERS")
 	_put(14, 1, "UNDER THE LOAD SWITCHES")
 
 
@@ -540,7 +540,7 @@ func _startup_rows(at: int) -> void:
 	_put(at + 3, 0, "PROGRAM FLASH")
 	_field(at + 3, 16, 1, "flag", "PROGRAM FLASH", func() -> bool: return site.ctl.flash_input, func(v: bool) -> void: site.ctl.flash_input = v, 0, 0, "THE CONTROLLER ITSELF FLASHES")
 	_put(at + 5, 0, "PHASE        1  2  3  4  5  6  7  8")
-	_put(at + 6, 0, "FLASH COLOUR")
+	_put(at + 6, 0, "FLASH COLOR")
 	for q in range(1, 9):
 		_put(at + 6, 10 + q * 3, [".", "R", "Y"][p.flash_color[q]] if p.in_use[q] else "-")
 
@@ -855,7 +855,7 @@ func _log(list: Array, title: String) -> void:
 
 func _unit() -> void:
 	_head("UNIT INFORMATION")
-	_put(3, 1, "ARDMORE S3-210")
+	_put(3, 1, "ARDMORE T6-140")
 	_put(4, 1, "SOFTWARE    4.10")
 	_put(5, 1, "SERIAL      %06d" % (110200 + site.id * 37))
 	_put(6, 1, "SIGNAL      %04d" % (site.id + 1))

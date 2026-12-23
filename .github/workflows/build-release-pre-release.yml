@@ -108,6 +108,9 @@ jobs:
           sed -i "s|^config/version=.*|config/version=\"$VERSION\"|" game/project.godot
           grep '^config/version' game/project.godot
 
+      - name: Test the checks of the MUTCD
+        run: node tools/world/mutcd_test.mjs
+
       - name: Build the map
         run: node --max-old-space-size=12000 tools/world/build.mjs merrimack
 
@@ -180,7 +183,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          app="export/$TARGET/Infrastructure Technician Simulator.app"
+          app="export/$TARGET/City Works Simulator.app"
           codesign --force --deep --sign - "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
 
@@ -203,10 +206,10 @@ jobs:
       - name: Install it and start the installed game
         run: |
           set -euo pipefail
-          made="export/packages/InfrastructureTechnicianSimulator-$VERSION-$TARGET"
+          made="export/packages/CityWorksSimulator-$VERSION-$TARGET"
           for n in 1 2; do
             case "$RUNNER_OS" in
-              Linux) sudo dpkg -i "$made.deb"; at=/opt/infrastructure-technician-simulator ;;
+              Linux) sudo dpkg -i "$made.deb"; at=/opt/city-works-simulator ;;
               macOS) sudo installer -pkg "$made.pkg" -target /; at=/Applications ;;
               Windows)
                 at="$RUNNER_TEMP\\game"
@@ -254,7 +257,7 @@ jobs:
       - name: Write the checksums and the notes
         run: |
           set -euo pipefail
-          (cd out && sha256sum Infrastructure* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (cd out && sha256sum CityWorksSimulator* > SHA256SUMS.txt && cat SHA256SUMS.txt)
           cat > notes.md <<NOTES
           ## Which file do I download?
 

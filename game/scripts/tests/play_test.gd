@@ -6,6 +6,7 @@ var game: Game
 var fails := 0
 var checks := 0
 var p: Player
+var between := Callable()           # asked before each step of a signal's walk-through
 
 
 func ok(c: bool, what: String) -> void:
@@ -23,6 +24,7 @@ func _ready() -> void:
 
 func _go() -> void:
 	var part: String = GameState.args.auto
+	var watch := LaneWatch.on(game.main.traffic)
 	if part == "menus":
 		await _menus()
 	elif part == "title":
@@ -39,16 +41,72 @@ func _go() -> void:
 		game.windows.show_("lessons")
 		await key(KEY_ESCAPE)
 		ok(game.windows.open_ == "title", "Escape does the same")
+	elif part == "saving":
+		await SavePlay.new(self).call_()
+	elif part == "resume":
+		await ResumePlay.new(self).call_()
 	elif part.begins_with("radio"):
 		GameState.trade = "radio"
 		await game.begin("practice")
 		await RadioPlay.new(self).call(part)
+	elif part.begins_with("cell"):
+		GameState.trade = "cell"
+		await game.begin("practice")
+		await CellPlay.new(self).call_part(part)
 	elif part.begins_with("alarm"):
 		GameState.trade = "fire"
 		await game.begin("practice")
 		await AlarmTest.new(self).call(part)
+	elif part.begins_with("power"):
+		GameState.trade = "power"
+		await game.begin("practice")
+		await PowerTest.new(self).run(part)
+	elif part.begins_with("trash"):
+		GameState.trade = "sanitation"
+		await game.begin("practice")
+		await TrashPlay.new(self).call(part)
+	elif part.begins_with("bus"):
+		GameState.trade = "bus"
+		await game.begin("practice")
+		await BusPlay.new(self).call(part)
+	elif part.begins_with("road"):
+		GameState.trade = "road"
+		await game.begin("practice")
+		await RoadPlay.new(self).call(part)
+	elif part.begins_with("zone"):
+		GameState.trade = "zone"
+		await game.begin("practice")
+		await ZonePlay.new(self).call(part)
+	elif part.begins_with("tow"):
+		GameState.trade = "tow"
+		await game.begin("practice")
+		await TowPlay.new(self).call(part)
+	elif part.begins_with("police"):
+		GameState.trade = "police"
+		await game.begin("practice")
+		await PolicePlay.new(self).call(part)
+	elif part.begins_with("plow"):
+		GameState.trade = "snow"
+		await game.begin("practice")
+		await PlowPlay.new(self).call(part)
+	elif part.begins_with("metro"):
+		GameState.trade = "signal" if part == "metro_ride" else "metro"
+		await game.begin("practice")
+		await MetroPlay.new(self).call_(part)
 	elif part in ["net_host", "net_join"]:
 		await NetTest.new(self).call(part.trim_prefix("net_"))
+	elif part.begins_with("engine"):
+		GameState.trade = "engine"
+		await game.begin("practice")
+		await EnginePlay.new(self).call_(part)
+	elif part == "needs":
+		GameState.trade = GameState.args.get("trade", GameState.trade)
+		await game.begin("practice")
+		await NeedsPlay.new(self).call_()
+	elif part == "fuel":
+		GameState.trade = GameState.args.get("trade", GameState.trade)
+		await game.begin("practice")
+		await FuelPlay.new(self).call_()
 	elif part.begins_with("paving"):
 		GameState.trade = "paving"
 		await game.begin("practice")
@@ -57,22 +115,47 @@ func _go() -> void:
 		GameState.trade = "water"
 		await game.begin("practice")
 		await WaterTest.new(self).call_(part)
+	elif part.begins_with("medic"):
+		GameState.trade = "medic"
+		await game.begin("practice")
+		await MedicPlay.new(self).call_(part)
 	elif part == "dispatch":
 		GameState.trade = "dispatch"
 		await game.begin("practice")
 		await DeviceTest.new(self).console()
+	elif part == "dispatch_b":
+		GameState.trade = "dispatch"
+		await game.begin("practice")
+		await DispatchPlay.new(self).trades()
 	elif part == "air":
 		await game.begin("practice")
 		await DeviceTest.new(self).air()
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
+	elif part == "perf":
+		var perf := PerfTest.new(self)
+		await perf.title()
+		await game.begin("practice")
+		await perf.call_()
+	elif part == "ride":
+		await game.begin("practice")
+		await RidePlay.new(self).call_()
+	elif part == "drive":
+		await game.begin("practice")
+		if DisplayServer.get_name() != "headless":
+			await _drive()
+		await DriveTest.new(self).call_()
+	elif part == "shop":
+		await ShopPlay.new(self).call_()
 	elif part == "bases":
 		await game.begin("practice")
 		await BaseTest.new(self).call_()
 	else:
 		await game.begin("practice")
 		await call("_" + part)
+	if is_instance_valid(watch):
+		ok(watch.bad.is_empty(), "nobody meets anybody in a shared lane: %d times %s" % [watch.bad.size(), watch.bad.slice(0, 6)])
 	print("play %s: %d checks, %d failed, fps %d" % [part, checks, fails, Engine.get_frames_per_second()])
 	get_tree().quit(1 if fails else 0)
 
@@ -164,6 +247,76 @@ func _menus() -> void:
 	for t: String in ["settings", "tablet", "pause"]:
 		w.show_(t)
 		await show.call("m_large_" + t)
+	# The front page has the most on it: in both looks, in a small window, and at the largest size the settings
+	# allow. Trades that are not there yet stand in for the ones to come.
+	w._was = "title"
+	var more: Array[Crew] = []
+	for i in maxi(0, 18 - game.crews.size()):
+		var c := Crew.new()
+		c.id = "more_%d" % i
+		c.title = "Another trade"
+		c.group = Windows.GROUPS[i % Windows.GROUPS.size()]
+		game.crews[c.id] = c
+		more.append(c)
+	for size: Array in [[1600, 900, 1.0], [1600, 900, 1.4], [1600, 900, 1.6], [1280, 720, 1.0], [1280, 720, 1.4]]:
+		get_window().size = Vector2i(size[0], size[1])
+		GameState.ui_scale = size[2]
+		for mode: String in ["dark", "light"]:
+			GameState.colours = 1 if mode == "dark" else 2
+			GameState.save_settings()
+			await frames(4)
+			var name_ := "m_title_%d_%d_%s" % [size[1], roundi(size[2] * 100.0), mode]
+			w._asked = ""
+			w.show_("title")
+			await show.call(name_)
+			await _every_trade(w)
+			await pic(name_ + "_end")
+			w._asked = "fire"
+			w.show_("title")
+			await show.call(name_ + "_trade")
+			w._asked = ""
+	get_window().size = Vector2i(1600, 900)
+	GameState.ui_scale = 1.0
+	GameState.save_settings()
+	for c in more:
+		game.crews.erase(c.id)
+		c.free()
+	w.show_("title")
+
+
+## Every trade on the front page can be brought into view with the keyboard, the whole card of it, and a
+## gamepad gets from the first to the last and on to the foot.
+func _every_trade(w: Windows) -> void:
+	var opens := w._root.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Open")
+	ok(opens.size() == game.crews.size() + 1, "the front page has every trade: %d" % opens.size())
+	for b: Button in opens:
+		b.grab_focus()
+		await frames(4)
+		var card: Control = b.get_parent().get_parent()
+		var c: Node = b
+		while c and not c is ScrollContainer:
+			c = c.get_parent()
+		ok(c != null and (c as Control).get_global_rect().grow(1.0).encloses(card.get_global_rect()), "a trade comes into view: %s in %s" % [card.get_global_rect(), (c as Control).get_global_rect()])
+	opens[0].grab_focus()
+	await frames(4)
+	var been := {}
+	for i in 30:
+		been[get_viewport().gui_get_focus_owner()] = true
+		for down: bool in [true, false]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = JOY_BUTTON_DPAD_DOWN
+			e.pressed = down
+			Input.parse_input_event(e)
+			await frames(2)
+	var at := get_viewport().gui_get_focus_owner() as Button
+	ok(at != null and at.text in ["Settings", "Play together", "Credits", "Quit"], "a gamepad gets down to the foot: %s" % (at.text if at else "nowhere"))
+	var grids := {}
+	for b: Button in opens:
+		if been.has(b):
+			grids[b.get_parent().get_parent().get_parent()] = true
+	ok(grids.size() == Windows.GROUPS.size(), "through every kind of trade: %d" % grids.size())
+	opens[-1].grab_focus()
+	await frames(4)
 
 
 func _scrolled(c: Node) -> bool:
@@ -175,8 +328,16 @@ func _scrolled(c: Node) -> bool:
 
 
 func pic(name_: String) -> void:
-	await frames(12)
-	await RenderingServer.frame_post_draw
+	if DisplayServer.get_name() == "headless":
+		await frames(12)
+		return      # nothing is drawn
+	# A system may leave a window that is behind others undrawn, and then no drawing would ever be done to
+	# wait for: ask for it.
+	for i in 12:
+		await get_tree().process_frame
+		if not DisplayServer.window_can_draw():
+			RenderingServer.force_draw()
+	RenderingServer.force_draw()
 	get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s.jpg" % name_, 0.9)
 
 
@@ -541,7 +702,7 @@ func _walkers() -> void:
 			var man := s.lit(s.ped_lamps[pj][1])
 			ok(man == (want[1] == "walk") and hand == (want[1] != "walk"), "crosswalk %s: hand %s, walk %s" % [want[1], hand, man])
 			ok((s.ctl.countdown(ph) >= 0) == (want[1] == "clear"), "crosswalk %s: countdown %d" % [want[1], s.ctl.countdown(ph)])
-			await RenderingServer.frame_post_draw
+			RenderingServer.force_draw()
 			get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_ped_%s.jpg" % want[1], 0.92)
 		eye.look_at_from_position(mid + f * 16.0 - Vector3(0, 1.1, 0), mid - Vector3(0, 0.6, 0))
 		await pic("ped_far")
@@ -608,7 +769,8 @@ func _follow(kind: String, want: String) -> void:
 			ok(c.where() != null, "%s: no place for %s" % [kind, st.act])
 		if GameState.args.has("pics"):
 			await pic("walk_%s_%02d" % [kind, n])
-		await _obey(st)
+		if not between.is_valid() or not await between.call(str(st.do)):
+			await _obey(st)
 		await frames(2)
 	if GameState.args.has("only"):
 		print("\n".join(path))
@@ -1050,16 +1212,13 @@ func _input_() -> void:
 	# Saving and restoring a career.
 	GameState.automated = false
 	game.jobs.practice = false
-	var had := FileAccess.file_exists(Jobs.FILE)
-	if had:
-		print("a career is saved here already: left alone")
-	else:
-		game.jobs.money = 4321.0
-		game.jobs.done_count = 5
-		game.jobs.save()
-		game.jobs.money = 0.0
-		ok(game.jobs.restore() and game.jobs.money == 4321.0 and game.jobs.done_count == 5, "a career comes back")
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Jobs.FILE))
+	SavePlay.aside()
+	game.jobs.money = 4321.0
+	game.jobs.done_count = 5
+	game.jobs.save()
+	game.jobs.money = 0.0
+	ok(game.jobs.restore() and game.jobs.money == 4321.0 and game.jobs.done_count == 5, "a career comes back")
+	SavePlay.done()
 	GameState.automated = true
 
 
@@ -1769,7 +1928,7 @@ func _crash(sorts: Array) -> void:
 			if e.wrecks[0].global_position.distance_to(cam.global_position) > 5.0:
 				cam.look_at(e.wrecks[0].global_position + Vector3(0, 0.6, 0))
 			if not shots.is_empty() and (Time.get_ticks_msec() - t1) / 1000.0 > shots[0]:
-				await RenderingServer.frame_post_draw
+				RenderingServer.force_draw()
 				get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s_%d.jpg" % [how, 5 - shots.size()], 0.9)
 				shots.pop_front()
 		print("heights ", e.wrecks.map(func(x: Wreck) -> Array: return [snappedf(x.global_position.y - game.main.world.ground(x.global_position, x.global_position.y, x.global_position.y + 0.3), 0.01), x.global_basis.y.snappedf(0.01)]))
@@ -1885,13 +2044,15 @@ func _drive() -> void:
 	p.global_position = game.truck.global_position + game.truck.global_basis.x * -2.0
 	game.truck.get_in(p)
 	var from := game.truck.global_position
-	var low := 999.0
+	# Through any car in the way, which is none of its fault.
+	game.truck.collision_mask = 1
+	Input.action_press("forward")
 	for i in 240:
-		game.truck.drive(1.0 / 60.0, 1.0, 0.0, false)
 		await get_tree().physics_frame
-		low = minf(low, Engine.get_frames_per_second())
 		if i == 150:
 			await pic("drive")
+	Input.action_release("forward")
+	game.truck.collision_mask = 3
 	print("drove %.0f m, %.0f mph" % [from.distance_to(game.truck.global_position), game.truck.speed * 2.237])
 	ok(from.distance_to(game.truck.global_position) > 15.0, "the truck drives")
 	game.truck.speed = 0.0

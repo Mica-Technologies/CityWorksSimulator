@@ -1,0 +1,919 @@
+{
+ "name": "Corner Store",
+ "description": "A small corner store with cold drinks, hot coffee, sandwiches and a few shelves of everything else.",
+ "site": [
+  0,
+  0,
+  28,
+  27
+ ],
+ "sun_yaw": 35,
+ "systems": [
+  {
+   "id": "main",
+   "name": "Corner Store Alarm"
+  }
+ ],
+ "spawn": {
+  "pos": [
+   14,
+   0.1,
+   17
+  ],
+  "yaw": 0
+ },
+ "hotspots": [
+  {
+   "name": "Coffee counter",
+   "pos": [
+    12.4,
+    1.05,
+    6.5
+   ]
+  },
+  {
+   "name": "Stock room boxes",
+   "pos": [
+    8.7,
+    0.5,
+    5.1
+   ]
+  },
+  {
+   "name": "Electrical room panelboard",
+   "pos": [
+    18.1,
+    1.2,
+    3.5
+   ],
+   "class": "C"
+  }
+ ],
+ "occupancy": {
+  "open": 0,
+  "close": 24,
+  "staff": 2,
+  "work_rooms": [
+   "Sales Floor"
+  ],
+  "visit_rooms": [
+   "Sales Floor"
+  ],
+  "visitors_per_hour": 12,
+  "visit_minutes": 5,
+  "assembly": [
+   4,
+   23
+  ]
+ },
+ "paving": [
+  {
+   "rect": [
+    8,
+    13,
+    20,
+    14.6
+   ],
+   "surface": "concrete",
+   "y": 0
+  },
+  {
+   "rect": [
+    1,
+    14.6,
+    27,
+    26.6
+   ],
+   "surface": "asphalt"
+  },
+  {
+   "rect": [
+    20.4,
+    3,
+    24,
+    7
+   ],
+   "surface": "concrete",
+   "y": 0
+  }
+ ],
+ "floors": [
+  {
+   "y": 0,
+   "height": 4,
+   "rooms": [
+    {
+     "name": "Sales Floor",
+     "rect": [
+      8,
+      6,
+      20,
+      13
+     ],
+     "floor": "vct",
+     "ceiling_height": 3.1
+    },
+    {
+     "name": "Stock Room",
+     "rect": [
+      8,
+      3,
+      14,
+      6
+     ],
+     "floor": "concrete",
+     "ceiling_height": 3,
+     "ceiling": "none",
+     "light_spacing": 3
+    },
+    {
+     "name": "Restroom",
+     "rect": [
+      14,
+      3,
+      16.5,
+      6
+     ],
+     "floor": "tile",
+     "ceiling_height": 3
+    },
+    {
+     "name": "Electrical",
+     "rect": [
+      16.5,
+      3,
+      20,
+      6
+     ],
+     "floor": "concrete",
+     "ceiling_height": 3,
+     "ceiling": "none",
+     "light_spacing": 3
+    }
+   ],
+   "walls": [
+    {
+     "a": [
+      8,
+      3
+     ],
+     "b": [
+      8,
+      6
+     ],
+     "exterior": true,
+     "outside": "brick",
+     "surface": "block"
+    },
+    {
+     "a": [
+      8,
+      6
+     ],
+     "b": [
+      8,
+      13
+     ],
+     "exterior": true,
+     "outside": "brick"
+    },
+    {
+     "a": [
+      20,
+      3
+     ],
+     "b": [
+      20,
+      6
+     ],
+     "exterior": true,
+     "outside": "brick",
+     "surface": "block"
+    },
+    {
+     "a": [
+      20,
+      6
+     ],
+     "b": [
+      20,
+      13
+     ],
+     "exterior": true,
+     "outside": "brick"
+    },
+    {
+     "a": [
+      14,
+      3
+     ],
+     "b": [
+      14,
+      6
+     ],
+     "surface": "block"
+    },
+    {
+     "a": [
+      16.5,
+      3
+     ],
+     "b": [
+      16.5,
+      6
+     ],
+     "surface": "block"
+    },
+    {
+     "a": [
+      8,
+      6
+     ],
+     "b": [
+      14,
+      6
+     ],
+     "surface": "block",
+     "openings": [
+      {
+       "at": 2.6,
+       "w": 0.95,
+       "type": "door"
+      }
+     ]
+    },
+    {
+     "a": [
+      14,
+      6
+     ],
+     "b": [
+      16.5,
+      6
+     ],
+     "openings": [
+      {
+       "at": 1.2,
+       "w": 0.95,
+       "type": "door"
+      }
+     ]
+    },
+    {
+     "a": [
+      16.5,
+      6
+     ],
+     "b": [
+      20,
+      6
+     ],
+     "surface": "block",
+     "openings": [
+      {
+       "at": 1.9,
+       "w": 0.95,
+       "type": "door"
+      }
+     ]
+    },
+    {
+     "a": [
+      8,
+      13
+     ],
+     "b": [
+      20,
+      13
+     ],
+     "exterior": true,
+     "outside": "brick",
+     "openings": [
+      {
+       "at": 6,
+       "w": 1.8,
+       "type": "glassdoor",
+       "h": 2.3
+      },
+      {
+       "at": 2.6,
+       "w": 2.6,
+       "type": "window",
+       "sill": 0.5,
+       "h": 2.3
+      },
+      {
+       "at": 9.4,
+       "w": 2.6,
+       "type": "window",
+       "sill": 0.5,
+       "h": 2.3
+      }
+     ]
+    },
+    {
+     "a": [
+      8,
+      3
+     ],
+     "b": [
+      14,
+      3
+     ],
+     "exterior": true,
+     "outside": "brick",
+     "surface": "block",
+     "openings": [
+      {
+       "at": 1.5,
+       "w": 1,
+       "type": "door"
+      }
+     ]
+    },
+    {
+     "a": [
+      14,
+      3
+     ],
+     "b": [
+      16.5,
+      3
+     ],
+     "exterior": true,
+     "outside": "brick"
+    },
+    {
+     "a": [
+      16.5,
+      3
+     ],
+     "b": [
+      20,
+      3
+     ],
+     "exterior": true,
+     "outside": "brick",
+     "surface": "block"
+    }
+   ]
+  }
+ ],
+ "roofs": [
+  {
+   "rect": [
+    8,
+    3,
+    20,
+    13
+   ],
+   "y": 4,
+   "parapet": 0.6,
+   "edge": "brick"
+  }
+ ],
+ "stairs": [],
+ "props": [
+  {
+   "box": [
+    9.2,
+    2.38,
+    13.15,
+    18.8,
+    3.02,
+    14.15
+   ],
+   "surface": "metal",
+   "collide": false,
+   "model": "awning",
+   "face": "s"
+  },
+  {
+   "box": [
+    10.2,
+    3.15,
+    13.15,
+    17.8,
+    3.75,
+    13.29
+   ],
+   "surface": "metal",
+   "collide": false,
+   "model": "shop_sign",
+   "face": "s",
+   "opts": {
+    "text": "CORNER STORE"
+   }
+  },
+  {
+   "box": [
+    13.1,
+    0,
+    11.6,
+    14.9,
+    0.02,
+    12.7
+   ],
+   "surface": "metal",
+   "collide": false,
+   "model": "mat",
+   "face": "n"
+  },
+  {
+   "box": [
+    8.15,
+    0,
+    7.4,
+    8.95,
+    2.1,
+    11.6
+   ],
+   "surface": "metal",
+   "model": "cooler",
+   "face": "e"
+  },
+  {
+   "box": [
+    10.7,
+    0,
+    8.1,
+    11.7,
+    1.4,
+    11.3
+   ],
+   "surface": "metal",
+   "model": "gondola",
+   "face": "e"
+  },
+  {
+   "box": [
+    13.1,
+    0,
+    8.1,
+    14.1,
+    1.4,
+    11
+   ],
+   "surface": "metal",
+   "model": "gondola",
+   "face": "e",
+   "opts": {
+    "seed": 3
+   }
+  },
+  {
+   "box": [
+    11.9,
+    0,
+    6.17,
+    14.3,
+    0.95,
+    6.85
+   ],
+   "surface": "metal",
+   "model": "kitchenette",
+   "face": "s"
+  },
+  {
+   "box": [
+    16.4,
+    0,
+    9.4,
+    17.1,
+    0.95,
+    12
+   ],
+   "surface": "metal",
+   "model": "checkout",
+   "face": "w"
+  },
+  {
+   "box": [
+    19.3,
+    0,
+    8.8,
+    19.83,
+    1.9,
+    12.4
+   ],
+   "surface": "metal",
+   "model": "gondola",
+   "face": "w",
+   "opts": {
+    "both": false,
+    "seed": 5
+   }
+  },
+  {
+   "box": [
+    16,
+    1.2,
+    6.07,
+    17.2,
+    2,
+    6.1
+   ],
+   "surface": "metal",
+   "collide": false,
+   "model": "notice_board",
+   "face": "s"
+  },
+  {
+   "box": [
+    11.6,
+    0,
+    3.17,
+    13.8,
+    2,
+    3.72
+   ],
+   "surface": "metal",
+   "model": "wire_rack",
+   "face": "s"
+  },
+  {
+   "box": [
+    8.2,
+    0,
+    4.6,
+    9.2,
+    0.95,
+    5.6
+   ],
+   "surface": "metal",
+   "model": "cartons",
+   "face": "e"
+  },
+  {
+   "box": [
+    14.2,
+    0,
+    3.17,
+    15.7,
+    1.8,
+    4.8
+   ],
+   "surface": "metal",
+   "model": "toilet_stall",
+   "face": "s",
+   "opts": {
+    "both": false,
+    "wall_side": -1
+   }
+  },
+  {
+   "box": [
+    15.83,
+    0,
+    4.3,
+    16.35,
+    1.95,
+    5.5
+   ],
+   "surface": "metal",
+   "model": "vanity",
+   "face": "w"
+  },
+  {
+   "box": [
+    17.4,
+    0,
+    3.15,
+    18.8,
+    2,
+    3.45
+   ],
+   "surface": "metal",
+   "model": "panelboard",
+   "face": "s"
+  },
+  {
+   "box": [
+    21.2,
+    0,
+    3.8,
+    22.8,
+    1.5,
+    6
+   ],
+   "surface": "metal",
+   "model": "dumpster",
+   "face": "s"
+  }
+ ],
+ "devices": [
+  {
+   "id": "smoke_trivant",
+   "at": [
+    11,
+    3.05,
+    9.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    17,
+    3.05,
+    9.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    9.5,
+    3.05,
+    7.75
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    12.5,
+    3.05,
+    7.75
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    15.5,
+    3.05,
+    7.75
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    18.5,
+    3.05,
+    7.75
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    9.5,
+    3.05,
+    11.25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    12.5,
+    3.05,
+    11.25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    15.5,
+    3.05,
+    11.25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    18.5,
+    3.05,
+    11.25
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_red",
+   "at": [
+    13.04,
+    2.2,
+    6.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    11.6,
+    2.6,
+    6.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    11,
+    2.95,
+    4.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    9.5,
+    2.95,
+    4.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    12.5,
+    2.95,
+    4.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_white",
+   "at": [
+    10.52,
+    2.2,
+    3.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "smoke_trivant",
+   "at": [
+    15.25,
+    2.95,
+    5.1
+   ],
+   "face": "down"
+  },
+  {
+   "id": "sprinkler_pendant_white",
+   "at": [
+    15.25,
+    2.95,
+    4.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "heat_ts56",
+   "at": [
+    18.25,
+    2.95,
+    4.5
+   ],
+   "face": "down"
+  },
+  {
+   "id": "c49_hornstrobe_white",
+   "at": [
+    17.97,
+    2.2,
+    3.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "exit_edge",
+   "at": [
+    14,
+    2.6,
+    12.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "pull_crossbar",
+   "at": [
+    15.25,
+    1.1,
+    12.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "exit_edge",
+   "at": [
+    9.5,
+    2.6,
+    3.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "pull_crossbar",
+   "at": [
+    10.75,
+    1.1,
+    3.3
+   ],
+   "face": "s"
+  },
+  {
+   "id": "panel_vx",
+   "at": [
+    19.7,
+    1.5,
+    4.8
+   ],
+   "face": "w"
+  },
+  {
+   "id": "remote_annunciator",
+   "at": [
+    12.5,
+    1.5,
+    12.7
+   ],
+   "face": "n"
+  },
+  {
+   "id": "sprinkler_alarm_valve",
+   "at": [
+    19.5,
+    0,
+    3.5
+   ],
+   "face": "up"
+  },
+  {
+   "id": "osy_gate_valve",
+   "at": [
+    19.5,
+    0,
+    4.3
+   ],
+   "face": "up"
+  },
+  {
+   "id": "fdc_brass",
+   "at": [
+    8.7,
+    0.8,
+    13.45
+   ],
+   "face": "s"
+  },
+  {
+   "id": "fdc_sign",
+   "at": [
+    8.7,
+    1.7,
+    13.45
+   ],
+   "face": "s"
+  },
+  {
+   "id": "water_motor_gong",
+   "at": [
+    9.7,
+    2.8,
+    13.45
+   ],
+   "face": "s"
+  },
+  {
+   "id": "c49_outdoor_red",
+   "at": [
+    19.4,
+    2.8,
+    13.45
+   ],
+   "face": "s"
+  },
+  {
+   "id": "fire_extinguisher_abc",
+   "at": [
+    8.3,
+    1.1,
+    12.3
+   ],
+   "face": "e"
+  },
+  {
+   "id": "fire_extinguisher_abc",
+   "at": [
+    13.7,
+    1.1,
+    5.2
+   ],
+   "face": "w"
+  }
+ ],
+ "front": "s",
+ "drives": [
+  [
+   22.6,
+   3.2
+  ]
+ ]
+}

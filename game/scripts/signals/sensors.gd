@@ -9,16 +9,17 @@ extends RefCounted
 
 ## type: [name, the part, its card, name of the card, what the eye of it is called]
 const TYPES := {
-	"bullet": ["Kestrel detection camera", "det_camera", "video_card", "Video card"],
+	"bullet": ["Nightjar detection camera", "det_camera", "video_card", "Video card"],
 	"thermal": ["Ember thermal camera", "det_thermal", "video_card", "Video card"],
 	"hybrid": ["Tandem camera and radar", "det_hybrid", "video_card", "Video card"],
-	"fisheye": ["Owlet overhead camera", "det_fisheye", "video_card", "Video card"],
+	"fisheye": ["Skyperch overhead camera", "det_fisheye", "video_card", "Video card"],
 	"radar": ["Quarry stop bar radar", "det_radar", "radar_card", "Radar card"],
 	"advance": ["Longsight advance radar", "det_radar", "radar_card", "Radar card"],
 	"puck": ["Cairn radio hub", "det_hub", "hub_card", "Radio hub card"],
 	"motion": ["Buzzard motion unit", "det_motion", "detector_card", "Detector card"],
 }
-const SEES := {"loop": "loop in the road", "bullet": "camera on the arm", "thermal": "thermal camera on the arm", "hybrid": "camera and radar on the arm", "fisheye": "camera over the junction", "radar": "radar on the arm", "puck": "wireless sensor in the lane", "motion": "motion unit"}
+const SEES := {"loop": "loop in the road", "bullet": "camera on the arm", "thermal": "thermal camera on the arm", "hybrid": "camera and radar on the arm", "fisheye": "camera over the intersection", "radar": "radar on the arm", "puck": "wireless sensor in the lane", "motion": "motion unit"}
+static var snowed := 0.0            # the share of cameras with snow on the glass: see Winter
 const PICTURE := ["bullet", "thermal", "hybrid", "fisheye"]
 
 
@@ -129,6 +130,8 @@ static func filter(s: SignalSite) -> void:
 			continue
 		if d.sensor < 0:
 			continue
+		if snowed > 0.0 and s.sees in PICTURE and fposmod(s.id * 0.618, 1.0) < snowed:
+			d.on = true                # snow on the glass
 		match s.sensors[d.sensor].bad:
 			"dead", "dirty": d.on = true
 			"aim", "zones": d.on = false

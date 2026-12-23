@@ -15,6 +15,7 @@ var game: Game
 var id := ""
 var title := ""                     # on the front page
 var icon := "wrench"
+var group := "Public works"         # the heading it stands under on the front page
 var company := ""
 var blurb := ""                     # one line on the front page
 var pitch := ""                     # what the work is, on the trade's own page
@@ -35,6 +36,7 @@ var pages: CrewPages
 
 var open: Array[Dictionary] = []
 var active := {}
+var as_taken := {}                  # the job in hand as it was on the list, for when it has to start over
 var money := 2500.0
 var done_count := 0
 var stars_sum := 0
@@ -46,6 +48,7 @@ var standing := 60.0
 var orders: Array = []
 var on_call := false
 var night := false
+var turned_in := false              # clocked out, and the next day has not begun
 var today := {}
 var week := {}
 var record := []                    # what was done where: the newest first
@@ -54,6 +57,7 @@ var _t := 0.0
 var _call_t := 60.0
 var _told := 0
 var _last := ""
+var _carried_on := false            # the day goes on with the calls there were
 
 
 func setup(g: Game) -> void:
@@ -134,6 +138,16 @@ func outfit() -> void:
 	game.truck.be_van()
 
 
+## Goes to where its day starts, when that is not a building with a lot. False: it has a shop like the others.
+func turn_up(_driven: bool) -> bool:
+	return false
+
+
+## Where its vehicle stands at the shop: [place, the way it faces]. Empty: anywhere on the lot.
+func berth() -> Array:
+	return []
+
+
 ## What this trade can do with a thing in a building, beyond what anybody can.
 func offer(_c: Node, _u: Usable) -> void:
 	pass
@@ -172,9 +186,19 @@ func marks() -> Array:
 	return []
 
 
+## Streets to color on the map: [PackedVector3Array, color].
+func ribbons() -> Array:
+	return []
+
+
 ## What is written under the time on the job card.
 func card_line(_j: Dictionary) -> String:
 	return ""
+
+
+## How heavy what they wear is: over 1 is hotter and more tiring than ordinary work clothes.
+func burden() -> float:
+	return 1.0
 
 
 ## Rows of help at the foot of the view while on foot: [key, what it does].
@@ -193,6 +217,69 @@ func _bring_back(_d: Dictionary) -> void:
 
 ## They are at the shop: the first thing of the day.
 func arrive() -> void:
+	pass
+
+
+# ---------------------------------------------------------------- a job that is half done when the game is closed
+
+## The job in hand as it stands, for the save. {} when it can only start over, as it does until a trade knows how to put
+## everything of its own back. Such a trade begins with `_as_it_stands` and adds to it. What moves, or is in the hands,
+## is left out: it comes back at rest.
+func pack_job() -> Dictionary:
+	return {}
+
+
+func _as_it_stands() -> Dictionary:
+	return {"job": Unfinished.slim(active), "city": Unfinished.tables(shared())}
+
+
+## Puts it back over the scene as it has just been set, once `built` says that it stands. False when it cannot be done.
+func unpack_job(d: Dictionary) -> bool:
+	Unfinished.lay_over(active, d.job)
+	Unfinished.set_tables(shared(), d.city)
+	return true
+
+
+## The same while the player is still far from it: only what is known without the scene. The rest comes when it stands.
+func unpack_far(d: Dictionary) -> bool:
+	Unfinished.lay_over(active, d.job)
+	Unfinished.set_tables(shared(), d.city)
+	return true
+
+
+## Whether all of the job's scene stands, for a trade that builds some of it only when the player gets near.
+func built() -> bool:
+	return true
+
+
+## Before anything about a job is left to chance: when it comes back from a save, the dice fall the same way again.
+func same_dice(what: String) -> void:
+	var d: Dictionary = active.get_or_add("dice", {})
+	if d.has(what):
+		_rng.state = d[what]
+	else:
+		d[what] = _rng.state
+
+
+# ---------------------------------------------------------------- what the others in the company see of it
+
+## Tables of what this trade has changed in the city: [name, read, write, stays, gist], as Ledger.table takes them.
+func shared() -> Array:
+	return []
+
+
+## What stands in the city because of the job in hand. Others near it are shown the same.
+func scenery() -> Array:
+	return get_children().filter(func(n: Node) -> bool: return n is Node3D)
+
+
+## What cars keep clear of there: [place, radius, stays there].
+func in_the_way() -> Array:
+	return []
+
+
+## Every frame while somebody else is at this trade and this player is not.
+func look_on(_delta: float) -> void:
 	pass
 
 
@@ -249,6 +336,11 @@ func base() -> Premises.Place:
 	return game.main.premises.find(home)
 
 
+## Whether a call from a save is one of this trade's.
+func knows(j: Dictionary) -> bool:
+	return kinds().has(j.get("kind", ""))
+
+
 ## Where a call is, for the tablet and the card.
 func spot(j: Dictionary) -> Dictionary:
 	return {"name": j.get("spot", ""), "at": j.get("at", Vector3.ZERO)}
@@ -269,6 +361,9 @@ func go_to(j: Dictionary) -> void:
 func begin(how: String) -> void:
 	practice = how == "practice"
 	open.clear()
+	night = false
+	turned_in = false
+	_carried_on = false
 	if how == "continue":
 		restore()
 	elif how == "new":
@@ -287,44 +382,46 @@ func begin(how: String) -> void:
 		today = Career._blank()
 	if week.is_empty():
 		week = Career._blank()
-	night = false
 	_told = 0
 	if not practice:
-		game.signals.clock = minute() * 60.0
+		game.signals.set_clock(minute() * 60.0)
 	fill()
+	if turned_in:
+		game.keeper.at_home()
+		morning()
 
 
 func save() -> void:
-	if GameState.automated and not GameState.args.has("saves") or practice:
+	if not Saves.on() or practice:
 		return
-	Saves.write(file(), JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "map": GameState.map_id,
-		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record}.merged(_more())}))
+	Saves.save(file(), {"money": money, "done": done_count, "stars": stars_sum,
+		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record, "night": night, "turned_in": turned_in}.merged(_more())}.merged(game.keeper.common(self)))
 
 
 func restore() -> bool:
-	if not Saves.has(file()):
-		return false
-	var d: Variant = JSON.parse_string(Saves.read(file()))
-	if not d is Dictionary:
+	var d := Saves.open(file())
+	if d.is_empty():
 		return false
 	money = float(d.get("money", money))
 	done_count = int(d.get("done", 0))
 	stars_sum = int(d.get("stars", 0))
-	for k: String in d.get("stock", {}):
-		if Kit.stock.has(k):
-			Kit.stock[k] = int(d.stock[k])
+	_carried_on = d.has("calls")
 	var s: Dictionary = d.get("shop", {})
 	now = float(s.get("now", Career.START))
 	standing = float(s.get("standing", 60.0))
 	orders = []
 	for o: Dictionary in s.get("orders", []):
 		if Kit.PARTS.has(o.type):
-			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due)})
+			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due), "rush": bool(o.get("rush", false))})
 	on_call = s.get("on_call", false)
 	today = Career._blank().merged(s.get("today", {}), true)
 	week = Career._blank().merged(s.get("week", {}), true)
 	record = s.get("record", [])
+	night = bool(s.get("night", false))
+	turned_in = bool(s.get("turned_in", false))
 	_bring_back(s)
+	open.clear()
+	game.keeper.bring_back(self, d)
 	return true
 
 
@@ -356,9 +453,13 @@ func take(j: Dictionary) -> void:
 	if not active.is_empty():
 		return
 	open.erase(j)
+	as_taken = Keeper.pack_job(j)
 	active = j
+	turned_in = false
 	minutes = 0.0
-	Kit.spent = 0.0
+	Kit.begin_job()
+	game.keeper.soon()
+	same_dice("scene")
 	_set_the_scene()
 	changed.emit()
 
@@ -432,9 +533,9 @@ func close(said: String) -> Dictionary:
 		total = care + roundi(work_ * 25.0 / 40.0)
 		if said == active.kind:
 			total += 15
-			notes.append([15, "Named the true cause: %s" % cause(said).to_lower()])
+			notes.append([15, "Found the real cause: %s" % cause(said).to_lower()])
 		else:
-			notes.append([0, "The true cause was: %s" % cause(active.kind).to_lower()])
+			notes.append([0, "The real cause was: %s" % cause(active.kind).to_lower()])
 	var time := maxi(0, 20 - int(maxf(0.0, minutes / float(active.limit) - 1.0) * 25.0))
 	if time < 20:
 		notes.append([time - 20, "Took %d minutes; the target was %d" % [int(minutes), active.limit]])
@@ -475,6 +576,7 @@ func give_up() -> void:
 	if not practice:
 		money -= 150.0
 		standing = clampf(standing - 3.0, 0.0, 100.0)
+	game.keeper.soon()
 	changed.emit()
 
 
@@ -507,7 +609,7 @@ func _day(m: float) -> void:
 			changed.emit()
 	if not night and _told < 1 and minute() >= Career.END:
 		_told = 1
-		GameState.toast.emit("End of the shift. Clock out when you are done.", "info")
+		GameState.toast.emit("End of the shift. Clock out when you're done.", "info")
 
 
 func pass_(m: float) -> void:
@@ -522,13 +624,14 @@ func shift_over() -> bool:
 
 
 func can_leave() -> String:
-	return "" if active.is_empty() else "Finish the call in hand first."
+	return "" if active.is_empty() else "Finish the call you're on first."
 
 
 func order(type: String, rush: bool) -> void:
-	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": now + 90.0 if rush else (day() + (3 if day() % 7 == 4 else 1)) * 1440.0 + Career.START})
+	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": now + 90.0 if rush else (day() + (3 if day() % 7 == 4 else 1)) * 1440.0 + Career.START, "rush": rush})
 	if rush:
 		money -= Career.RUSH
+	game.keeper.soon()
 	changed.emit()
 
 
@@ -560,6 +663,8 @@ func clock_out() -> Dictionary:
 		money += sum
 		week = Career._blank()
 	today = Career._blank()
+	turned_in = true
+	game.keeper.soon()
 	return r
 
 
@@ -581,6 +686,7 @@ func sleep() -> Dictionary:
 
 func answer(j: Dictionary) -> void:
 	night = true
+	turned_in = false
 	on_call = false
 	_to(j.when)
 	j.pay *= 1.5
@@ -599,6 +705,8 @@ func morning() -> void:
 	while d % 7 > 4:
 		d += 1
 	night = false
+	turned_in = false
+	_carried_on = false
 	_to(d * 1440.0 + Career.START)
 	_told = 0
 	on_call = level() > 0 and not urgent().is_empty() and _rng.randf() < 0.4
@@ -610,6 +718,4 @@ func morning() -> void:
 
 func _to(at: float) -> void:
 	now = at
-	game.signals.clock = minute() * 60.0
-	for s in game.signals.awake:
-		s.ctl.clock = game.signals.clock
+	game.signals.set_clock(minute() * 60.0)

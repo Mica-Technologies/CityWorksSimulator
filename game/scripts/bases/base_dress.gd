@@ -4,7 +4,7 @@ extends Node
 ## shop of that trade has on its shelves and floors, and what stands in its yard.
 
 const TRADES := {
-	"signals": "res://scripts/bases/shop_signals.gd", "power": "res://scripts/bases/shop_power.gd", "dpw": "res://scripts/bases/shop_dpw.gd", "water": "res://scripts/bases/shop_water.gd", "paving": "res://scripts/bases/shop_paving.gd", "cell": "res://scripts/bases/shop_cell.gd",
+	"signals": "res://scripts/bases/shop_signals.gd", "power": "res://scripts/bases/shop_power.gd", "dpw": "res://scripts/bases/shop_dpw.gd", "bus": "res://scripts/bases/shop_bus.gd", "water": "res://scripts/bases/shop_water.gd", "paving": "res://scripts/bases/shop_paving.gd", "cell": "res://scripts/bases/shop_cell.gd", "tow": "res://scripts/bases/shop_tow.gd",
 	"radio": "res://scripts/bases/public_safety.gd", "station": "res://scripts/bases/station.gd"}
 
 var game: Game:
@@ -24,6 +24,8 @@ func _ready() -> void:
 
 ## A fire station's sign carries its own number.
 func before(p: Premises.Place) -> void:
+	if p.d.plan in Upkeep.STORES:
+		Upkeep.paint(p)
 	if p.d.plan == "fire_station":
 		for q: Dictionary in p.map.props:
 			if str(q.get("opts", {}).get("text", "")).begins_with("STATION "):
@@ -37,6 +39,8 @@ func fit(p: Premises.Place) -> void:
 		how = TRADES.get(p.map.base.trade, "")
 	elif p.map.has("rigs"):
 		how = TRADES.get("station", "")
+	elif FuelStation.at_plan(p):
+		how = "res://scripts/fuel/fuel_station.gd"
 	if how == "":
 		return
 	var root := p.root
@@ -44,6 +48,9 @@ func fit(p: Premises.Place) -> void:
 	await load(how).new().fit(s)
 	if not is_instance_valid(root) or root != p.root:
 		return
+	FuelStation.yard(s)
+	if p.map.has("base"):
+		HighWalls.fit(s)
 	await s.finish()
 	if not is_instance_valid(root) or root != p.root:
 		return

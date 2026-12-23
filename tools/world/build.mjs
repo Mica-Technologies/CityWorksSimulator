@@ -11,11 +11,16 @@ import { fileURLToPath } from 'node:url';
 import { buildNetwork, designSignal, width, centre, strip, rightLane } from './network.mjs';
 import * as bikes from './bikes.mjs';
 import { drawLoops } from './loops.mjs';
+import { findYards, buildGrid, YARD } from './grid.mjs';
 import { buildWater } from './water.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, HOUSES } from './prefabs.mjs';
-import { writeRadio } from './radio_map.mjs';
+import { survey, writeRadio } from './radio_map.mjs';
+import { writeCell } from './cell_map.mjs';
+import { planMetro } from './metro.mjs';
+import * as buses from './transit.mjs';
+import * as signing from './signs.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -311,6 +316,13 @@ const lot = (m, f, hw, hd, take = false, v = 2) => {
 	return true;
 };
 for (const p of premises) lot([p.origin[0] + p.size[0] / 2, p.origin[2] + p.size[1] / 2], [0, 1], p.size[0] / 2 + 1.5, p.size[1] / 2 + 1.5, true);
+// The transfer station is built by the game on a lot found by tools/dpw/lots.mjs: nothing else may stand there.
+const DPW = path.join(PLANS, '../../dpw', `${path.basename(OUT)}.json`);
+if (fs.existsSync(DPW)) {
+	const { at, out } = JSON.parse(fs.readFileSync(DPW, 'utf8')).transfer, m = add([at[0], at[2]], mul(out, 8.5 + 32)), f = mul(out, -1);
+	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
+	lot(m, f, 24, 32, true);
+}
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R));
 bikes.ramps(net, drops);
 {
@@ -319,14 +331,31 @@ bikes.ramps(net, drops);
 	const count = {};
 	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
 	log(`MUTCD: ${signals.reduce((a, s) => a + s.approaches.length, 0)} approaches checked ${JSON.stringify(count)}`);
-	for (const f of found.filter((x, i) => x.level === 'must' || i < 12)) console.log('   ', f.level, f.rule, f.text);
-	if (found.some((f) => f.level === 'must')) process.exitCode = 2;
-	if (process.argv.includes('--check')) process.exit();
+	const shown = {};
+	for (const f of found) if (f.level === 'must' || (shown[f.rule] = (shown[f.rule] || 0) + 1) <= 6 || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
+	// Before anything is written: the map that is there stays as it was.
+	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
 for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
+const metro = MAP.metro ? planMetro({ M: MAP.metro, net, roadY, landY, HT, NG, HALF, lot, mark, width, railY, KERB, log }) : null;
 
 const SIDING = [[0.8, 0.8, 0.77], [0.78, 0.74, 0.62], [0.42, 0.5, 0.56], [0.32, 0.38, 0.34], [0.55, 0.52, 0.46], [0.62, 0.57, 0.36], [0.3, 0.34, 0.4], [0.5, 0.18, 0.13], [0.7, 0.72, 0.72], [0.45, 0.4, 0.33]];
 const buildings = [];
+/**
+ * The middle of a tall roof, and the way to it from the stairs at the front, is where a radio or phone site may stand
+ * (site_art.gd, cell_art.gd). Moves a piece of plant to the side of it or behind it. False when there is no room.
+ */
+const beside = (at, w, hw, hd, others) => {
+	const d = w * 0.7, hit = ([a, b]) => (a + w > -4.8 && a - w < 6 && b + d > -7.2 && b - d < 4.5) || (a + w > -4.8 && a - w < -2 && b + d > 0);
+	if (!hit(at)) return true;
+	const left = [-5 - w, at[1]], right_ = [6.2 + w, at[1]], back = [at[0], -7.4 - d];
+	for (const q of at[0] < 0.6 ? [left, right_, back] : [right_, left, back]) {
+		if (Math.abs(q[0]) + w > hw - 0.6 || Math.abs(q[1]) + d > hd - 0.6 || hit(q) || others.some(([a, b, v]) => Math.abs(a - q[0]) < v + w && Math.abs(b - q[1]) < (v + w) * 0.7)) continue;
+		[at[0], at[1]] = q;
+		return true;
+	}
+	return false;
+};
 /**
  * A building as walls for the facade shader. Wall uv: metres along and up; uv2: style and height.
  * Styles: 0 brick downtown, 1 stone, 2 glass office, 3 mill, 4 shop strip, 5 warehouse, 6 big store.
@@ -353,14 +382,17 @@ const building = (m, f, hw, hd, h, style, opts = {}) => {
 		}
 	}
 	// Plant on the roof.
+	const plant = [];
 	if (h > 8 || style >= 4) for (let k = 0; k < clamp((hw * hd) / 60, 1, 6); k++) {
-		const q = corner(R.range(-0.7, 0.7) * hw, R.range(-0.7, 0.7) * hd), w = R.range(0.8, 1.7), y = top + h - 0.5;
-		const kit = new Kit();
-		kit.box([-w, 0, -w * 0.7], [w, R.range(0.9, 1.7), w * 0.7], [0.45, 0.46, 0.46], 0.6, 'u');
+		const at = [R.range(-0.7, 0.7) * hw, R.range(-0.7, 0.7) * hd], w = R.range(0.8, 1.7), high = R.range(0.9, 1.7), y = top + h - 0.5;
+		if (h > 30 && hw > 6 && hd > 6 && !beside(at, w, hw, hd, plant)) continue;
+		plant.push([...at, w]);
+		const q = corner(...at), kit = new Kit();
+		kit.box([-w, 0, -w * 0.7], [w, high, w * 0.7], [0.45, 0.46, 0.46], 0.6, 'u');
 		stamp(c.kit, kit, q, y, f);
 	}
 	c.boxes.push(m[0], (top + h + low) / 2, m[1], hw, (top + h - low) / 2, hd, Math.atan2(-f[0], -f[1]));
-	buildings.push({ p: m, h, style, name: opts.name });
+	buildings.push({ p: m, h, style, name: opts.name, f, hw, hd, d: districtAt(m) });
 	if (opts.name) {
 		const q = corner(0, hd + 0.12);
 		c.labels.push({ k: 'shop', t: opts.name, p: [q[0], top + (opts.sign || 3.7), q[1]].map(r2), f: f.map(r3), w: r2(hw * 1.5), c: R.int(0, 7) });
@@ -408,10 +440,11 @@ const carPark = (m, f, hw, hd) => {
 };
 
 const SHOPS = ['Granite State Pizza', 'Elm City Bakery', 'Riverbend Books', 'Mill Yard Cafe', 'Nutfield Pharmacy', 'Beacon Hardware', 'Northway Tire', 'Lucky Noodle', 'Harbor Fish Fry', 'Corner Laundromat', 'Bright Dental', 'Summit Insurance', 'Tandoor House', 'Olde Town Barber', 'Quick Lube', 'Union Credit', 'Maple Donuts', 'Pine Tree Realty', 'Stone Arch Tavern', 'Stitch & Sew', 'Vista Eye Care', 'Bay State Vapor', 'Paws & Claws', 'Seven Stars Market', 'Cedar Florist', 'Copper Kettle', 'City Music', 'Falcon Gym', 'Pho Palace', 'Vinyl Revival'];
-const BIG = ['HomeRight', 'ValueBarn', 'Shop Fair', 'Craft Depot', 'Big Lake Sports', 'Market Square', 'Furniture Loft', 'TechPoint'];
+const BIG = ['HomeNook', 'ValueBarn', 'Fair Basket', 'Craft Depot', 'Big Lake Sports', 'Market Square', 'Furniture Loft', 'Wirewell'];
 const trees = { street: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_maple_a'], wood: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_pine', 'tree_birch', 'tree_pine', 'tree_oak'] };
 const tree = (p, kinds, y = landY(p[0], p[1])) => { const s = R.range(0.72, 1.18), g = R.range(0.8, 1.15), a = R() * 6.28; put(R.pick(kinds), p, y - 0.05, [Math.cos(a), Math.sin(a)], [s, s * R.range(0.9, 1.12), s], [g * R.range(0.9, 1.15), g, g * 0.9]); (chunkAt(p).far.trees ||= []).push([...p, y, s]); };
 
+const houses = [];
 const order = { main: 0, core: 1, major: 2, minor: 3, side: 4, industrial: 5, collector: 6, local: 7, ramp: 9 };
 for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 	if (e.cls === 'ramp') continue;
@@ -462,6 +495,7 @@ for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 					lot(m, f, hw + 0.4, hd, true);
 					const c = add(m, mul(right(f), -shift)), y = Math.max(...[[-1, -1], [1, 1], [1, -1], [-1, 1]].map(([a, b]) => roadY(add(add(m, mul(right(f), a * hw)), mul(f, b * hd))))) + 0.02;
 					put(kind, c, y, f, 1, R.pick(SIDING));
+					houses.push({ p: c, a: add(add(m, mul(f, hd - (kind.includes('triple') ? 0.2 : 0.4))), mul(right(f), hw * 0.55)), y: y + (kind.includes('triple') ? 8.6 : kind.includes('colonial') ? 5.3 : 3.0) });
 					const ch = chunkAt(m);
 					ch.boxes.push(m[0], y + 3, m[1], hw - 0.4, 4.6, hd - 1.2, Math.atan2(-f[0], -f[1]));
 					houseFar(ch.far, m, f, hw - 0.8, hd - 1.4, y, kind);
@@ -523,6 +557,30 @@ for (const q of premises) {
 	const [x0, z0, x1, z1, h] = q.box, m = [q.origin[0] + (x0 + x1) / 2, q.origin[2] + (z0 + z1) / 2];
 	houseBox(chunkAt(m).far, m, (x1 - x0) / 2 + 0.15, (z1 - z0) / 2 + 0.15, q.origin[1], h + 0.7);
 }
+// The power company's substations, on lots that are still free.
+const yards = findYards({ net, want: MAP.substations || [{ id: 'A', name: 'Substation', near: [0, 1500] }], lot, width, roadY, HT, HR, NG, STEP, HALF, log });
+for (const q of yards) {
+	const { e, s, side, m, f, y } = q, L = q.back + 5, c = chunkAt(m), r = right(f), at = (a, b, u = 0) => V3(add(add(m, mul(r, a)), mul(f, b)), y + u);
+	driveway(e, s, side, 3.4, q.back, 'asphalt');
+	// The way in climbs from the back of the sidewalk to the gate.
+	const p = e.path.at(s), foot = add(p, mul(f, -(q.back - 0.3))), low = roadY(foot) + KERB + 0.05, S = c.kit.get('asphalt'), w = 3.4;
+	const k = [add(foot, mul(r, w)), add(foot, mul(r, -w))].map((v) => V3(v, low)), g = [at(-w, YARD[1] - 0.5, 0.02), at(w, YARD[1] - 0.5, 0.02)];
+	const way = [k[1], k[0], g[1], g[0]];
+	S.quad(way[0], way[1], way[2], way[3], way.map((v) => [v[0], v[2]]), [0.6, 0], UPN);
+	solid(c, way[0], way[1], way[2]); solid(c, way[0], way[2], way[3]);
+	// Crushed stone, level, with a low curb of earth round it.
+	const T = c.kit.get('flat'), stone = [0.19, 0.187, 0.18], a = YARD[0], b = YARD[1];
+	for (let i = -a; i < a; i += a / 4) for (let j = -b; j < b; j += b / 6) { const t = 0.94 + 0.12 * hash2(Math.round(i * 7), Math.round(j * 7), 5), n = [at(i, j + b / 6), at(i + a / 4, j + b / 6), at(i + a / 4, j), at(i, j)]; T.quad(n[0], n[1], n[2], n[3], Array(4).fill([stone[0] * t, stone[1] * t]), [stone[2] * t, 0.97], UPN); }
+	solid(c, at(-a, b), at(a, b), at(a, -b)); solid(c, at(-a, b), at(a, -b), at(-a, -b));
+	for (const [o, u, v, z] of [[[-a, b], [a, b], [0, 1], 0], [[a, b], [a, -b], [1, 0], 1], [[a, -b], [-a, -b], [0, -1], 2], [[-a, -b], [-a, b], [-1, 0], 3]]) { void z; const n = [r[0] * v[0] + f[0] * v[1], 0, r[1] * v[0] + f[1] * v[1]]; T.quad(at(...o), at(...u), at(...u, -1.6), at(...o, -1.6), Array(4).fill([0.3, 0.29]), [0.27, 0.95], n); T.quad(at(...u), at(...o), at(...o, -1.6), at(...u, -1.6), Array(4).fill([0.3, 0.29]), [0.27, 0.95], n); }
+	put('substation', m, y, f);
+	const box = (x, z, u, hx, hy, hz) => { const v = at(x, z, u); c.boxes.push(v[0], v[1], v[2], hx, hy, hz, Math.atan2(-f[0], -f[1])); };
+	for (const [x, z, hx, hz] of [[-a, 0, 0.06, b], [a, 0, 0.06, b], [0, -b, a, 0.06], [-(a + 3.2) / 2, b, (a - 3.2) / 2, 0.06], [(a + 3.2) / 2, b, (a - 3.2) / 2, 0.06]]) box(x, z, 1.2, hx, 1.2, hz);
+	for (const x of [-9, 9]) box(x, -6, 2, 2.1, 2, 1.9);
+	box(13, 17, 1.8, 7.5, 1.8, 2.6);
+	houseBox(c.far, add(add(m, mul(r, 13)), mul(f, 17)), 5, 5, y, 3.6);
+	void L;
+}
 function houseBox(kit, m, hw, hd, y, h) {
 	const S = kit.get('flat'), uv = Array(4).fill([0.45, 0.25]), rf = Array(4).fill([0.17, 0.165]), q = (a, b, u) => V3([m[0] + a * hw, m[1] + b * hd], y + u);
 	for (const [a, b, n] of [[[1, 1], [-1, 1], [0, 0, 1]], [[-1, -1], [1, -1], [0, 0, -1]], [[1, -1], [1, 1], [1, 0, 0]], [[-1, 1], [-1, -1], [-1, 0, 0]]]) S.quad(q(...b, h), q(...a, h), q(...a, -1), q(...b, -1), uv, [0.18, 0.9], n);
@@ -545,6 +603,15 @@ function houseFar(kit, m, f, hw, hd, y, kind) {
 }
 function norm3(v) { const l = Math.hypot(...v); return v.map((x) => x / l); }
 log(`${buildings.length} buildings, ${Object.keys(HOUSES).reduce((n, k) => n + [...chunks.values()].reduce((a, c) => a + (c.inst[k] || []).length / 16, 0), 0)} houses`);
+
+// The bus stops come before the paint: nobody parks in them.
+const transitCtx = { net, cfg: MAP.transit, width, strip, centre, band, put, chunkAt, lot, roadY, stAt, isBridge, KERB, V3, solid, UPN };
+const transit = MAP.transit ? buses.plan(transitCtx) : null;
+
+// So do the signs, on ground the signals have left free; what is put up later keeps clear of them.
+const clear = (p, r = 1.1) => { for (const s of chunkAt(p).sigs || []) if (dist(s, p) < r) return false; return true; };
+for (const s of signals) for (const q of [...s.poles.map((p) => p.p), s.cabinet.p]) (chunkAt([q[0], q[2]]).sigs ||= []).push([q[0], q[2]]);
+const signs = signing.plan({ net, crossings, roadY, isBridge, KERB, log, taken: (p, r) => !clear(p, r), keep: (p) => { (chunkAt(p).sigs ||= []).push(p); mark(p, 1); } });
 
 // -------------------------------------------------------------- pavement, kerbs and sidewalks
 const tone = (e) => [e.age, 0];
@@ -591,7 +658,15 @@ function sideStrips(e, a, b, side, c, kerbed) {
 		face(c.kit.get('kerb'), P.g, P.k0, Q.k0, Q.g, [0, 0], [r[0], 0.05, r[1]]);
 		face(c.kit.get('kerb'), P.k0, P.k1, Q.k1, Q.k0, [1, 0], UPN);
 	}
-	if (e.sec.verge > 0) face(c.kit.get(paved && walk ? 'concrete' : 'grass'), kerbed ? P.k1 : P.g, P.v, Q.v, Q.k1, [0, 0]);
+	if (e.sec.verge > 0) {
+		// Grass, but not under the pad at a bus stop, where it would grow through.
+		const pad = transit?.pad(e, side), t = (s) => Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s || 1))), cut = pad ? [...new Set([0, t(pad[0]), t(pad[1]), 1])].sort((x, y) => x - y) : [0, 1];
+		const p0 = kerbed ? P.k1 : P.g, q0 = Q.k1, along = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
+		for (let i = 0; i < cut.length - 1; i++) {
+			const s = a.s + (b.s - a.s) * (cut[i] + cut[i + 1]) / 2, firm = pad && s > pad[0] && s < pad[1];
+			face(c.kit.get((paved && walk) || firm ? 'concrete' : 'grass'), along(p0, q0, cut[i]), along(P.v, Q.v, cut[i]), along(P.v, Q.v, cut[i + 1]), along(p0, q0, cut[i + 1]), [0, 0]);
+		}
+	}
 	if (e.sec.walk > 0) face(c.kit.get(walk ? 'concrete' : 'grass'), P.v, P.x, Q.x, Q.v, [0, 0]);
 	// Downtown the paving carries on to the building line.
 	const town = e.district === 'downtown' || e.district === 'mill';
@@ -719,9 +794,9 @@ for (const n of net.nodes) {
 log('pavement');
 
 // ================================================================ markings
-const LW = 0.1;
+const LW = signing.LINE.normal, unmarked = [];
 for (const e of net.edges) {
-	if (e.cls === 'local' || (e.cls === 'side' && hash2(e.id, 3, 2) < 0.5) || (e.cls === 'industrial' && false)) { stopBars(e); continue; }
+	if (!signing.marked(e, hash2(e.id, 3, 2))) { unmarked.push(e); stopBars(e); if (e.rail) railMarks(e); continue; }
 	const s0 = e.st[0].s + 0.6, s1 = e.st[e.st.length - 1].s - 0.6;
 	const lineFrom = e.ends[0].stop ? e.ends[0].stop : e.ends[0].xw ? e.ends[0].xw[1] + 0.4 : s0, lineTo = e.len - (e.ends[1].stop ? e.ends[1].stop : e.ends[1].xw ? e.ends[1].xw[1] + 0.4 : e.len - s1);
 	if (e.oneway) {
@@ -766,6 +841,7 @@ for (const e of net.edges) {
 			// Lane lines: 10 ft dashes and 30 ft gaps, solid close to the stop line.
 			const o = (s) => sgn * (c(s) + k * e.sec.w), solidTo = E.stop ? E.stop + 24 : 0;
 			const a = dir === 0 ? lineFrom : lineFrom + solidTo - (E.stop || 0), b = dir === 0 ? lineTo - solidTo + (E.stop || 0) : lineTo;
+			if (transit?.lane(e, k)) continue;
 			dashes(e, a, b, o, LW);
 			if (solidTo) band(e, dir === 0 ? b : lineFrom, dir === 0 ? lineTo : a, (s) => o(s) - LW / 2, (s) => o(s) + LW / 2);
 		}
@@ -781,6 +857,7 @@ for (const e of net.edges) {
 			const a = (e.ends[0].cut || 0) + (e.ends[0].L || 6) + (e.ends[0].T || 0) + 4, b = e.len - (e.ends[1].cut || 0) - (e.ends[1].L || 6) - (e.ends[1].T || 0) - 4;
 			for (let s = a; s + 6.7 < b; s += 6.7) {
 				if ((e.drives || []).some((d) => (d.side > 0) === (dir === 0) && Math.abs(d.s - s - 3.3) < d.hw + 4)) continue;
+				if (transit?.zone(e, s - 0.5, s + 7.2, dir)) continue;
 				const o = c(s) + e.sec.n * e.sec.w, w = e.bike?.kind === 'protected' ? bikes.PARK : e.sec.os;
 				for (const q of [s, s + 6.7]) band(e, q - 0.05, q + 0.05, sgn > 0 ? o + 0.3 : -o - w + 0.1, sgn > 0 ? o + w - 0.1 : -o - 0.3);
 				if (R() < (e.district === 'downtown' ? 0.62 : 0.35)) { const p = e.path.offset(s + 3.35, sgn * (o + w / 2)); const q = onRoad(e, s + 3.35, sgn * (o + w / 2)); put('car_' + R.pick(CARS), p, q[1], mul(e.path.dir(s), sgn), 1, R.pick(PAINT)); }
@@ -797,7 +874,7 @@ function stopBars(e) {
 		if (E.stop) {
 			const s = at(E.stop), lefts = E.lanes[0] && E.lanes[0].left, c = centre(e, s);
 			const a = e.oneway ? -e.sec.w / 2 : lefts ? -c + 0.12 : Math.max(c, 0.1) + 0.08, b = width(e, s, sgn) - bikes.extra(e, s, sgn) - (E.box || !['lane', 'buffered', 'protected'].includes(e.bike?.kind) ? strip(e, s) + 0.05 : 0.12);
-			const t = E.leg.e.ends[end].leg && net.nodes[dir === 0 ? e.b : e.a].ctl === 'signal' ? 0.6 : 0.4;
+			const t = E.leg.e.ends[end].leg && net.nodes[dir === 0 ? e.b : e.a].ctl === 'signal' ? signing.LINE.stop : signing.LINE.stopSign;
 			band(e, Math.min(s, at(E.stop + t)), Math.max(s, at(E.stop + t)), sgn > 0 ? a : -b, sgn > 0 ? b : -a);
 		}
 		if (E.xw) {
@@ -816,19 +893,19 @@ function stopBars(e) {
 		}
 	}
 }
-/** At a level crossing: stop lines, and the X with two Rs where there is room to give warning. */
+/** At a level crossing: stop lines, and the X with two Rs beside the sign that gives warning. */
 function railMarks(e) {
 	const at = e.rail.s;
 	for (const dir of [0, 1]) {
-		const sgn = dir === 0 ? 1 : -1, stop = at - sgn * 7.7, a = Math.max(centre(e, stop), 0.1) + 0.08, b = width(e, stop, sgn) - (e.bike ? 0.12 : strip(e, stop) + 0.05);
+		const sgn = dir === 0 ? 1 : -1, stop = at - sgn * signing.TRACK.stop, a = Math.max(centre(e, stop), 0.1) + 0.08, b = width(e, stop, sgn) - (e.bike ? 0.12 : strip(e, stop) + 0.05);
 		const c0 = dir === 1 && blendHere(e, stop) ? 0.1 : a;
 		band(e, Math.min(stop, stop - sgn * 0.6), Math.max(stop, stop - sgn * 0.6), sgn > 0 ? c0 : -b, sgn > 0 ? b : -c0);
-		const far = stop - sgn * 50;
-		if (far < 40 || far > e.len - 40) continue;
+		const { s: far, half } = e.rail.marks.find((m) => m.dir === sgn) || {};
+		if (far === undefined) continue;
 		for (let k = 0; k < e.sec.n; k++) {
 			const o = centre(e, far) + (k + 0.5) * e.sec.w, w = e.sec.w * 0.4;
 			const bar = (x0, x1, y0, y1) => { const s0 = far + sgn * y0, s1 = far + sgn * y1; band(e, Math.min(s0, s1), Math.max(s0, s1), Math.min(sgn * (o + x0), sgn * (o + x1)), Math.max(sgn * (o + x0), sgn * (o + x1))); };
-			for (const y of [-7.5, 7.0]) bar(-e.sec.w / 2 + 0.15, e.sec.w / 2 - 0.15, y, y + 0.6);
+			for (const y of [-half, half - 0.6]) bar(-e.sec.w / 2 + 0.15, e.sec.w / 2 - 0.15, y, y + 0.6);
 			for (let i = 0; i < 14; i++) { const t = i / 14, x = lerp(-w, w, t + 0.036); for (const m of [1, -1]) bar(m * x - 0.2, m * x + 0.2, -3 + t * 6, -3 + (t + 1 / 14) * 6); }
 			for (const m of [-1, 1]) {
 				const x = m * w * 0.72 - 0.21;
@@ -862,11 +939,25 @@ log(`markings, and ${drawLoops(signals, net, { onRoad, chunkAt })} saw cuts over
 
 // ================================================================ street furniture
 const hydrants = [], manholes = [];
-const clear = (p, r = 1.1) => { for (const s of chunkAt(p).sigs || []) if (dist(s, p) < r) return false; return true; };
-for (const s of signals) for (const q of [...s.poles.map((p) => p.p), s.cabinet.p]) (chunkAt([q[0], q[2]]).sigs ||= []).push([q[0], q[2]]);
+if (transit) log('buses: ' + Object.entries({ ...buses.paint(transitCtx, transit), ...buses.furnish(transitCtx, transit) }).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
 const WIRE = [0.02, 0.02, 0.022];
 const bikeCtx = { net, signals, chunkAt, onRoad, band, centre, strip, width, put, roadY, V3, solid, stAt, R2: r2, R3: r3 };
 log('bicycles: ' + Object.entries(bikes.build(bikeCtx)).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
+{
+	// The signs, the lines and the lettering beside and on the streets, held to the MUTCD like the signals.
+	const hung = [], KIND = { stop: 'bus', buslane: 'R3-11', busend: 'R3-12c' }, SIGN = { NTOR: 'R10-11', XBIKE: 'R3-7bP' };
+	for (const c of chunks.values()) for (const l of c.labels) {
+		const code = l.k === 'bike' ? SIGN[l.t] || l.t : KIND[l.k], z = signing.SIGNS[code];
+		if (z) hung.push({ code, up: l.p[1] - roadY([l.p[0], l.p[2]]) - KERB, w: z.w, h: z.h, under: code === 'R3-7bP', where: `${code} at ${Math.round(l.p[0])}, ${Math.round(l.p[2])}` });
+	}
+	const found = signing.check({ net, crossings, signs, unmarked, hung, words: transit?.words, busLanes: transit?.laneSigns }), count = {}, shown = {};
+	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
+	log(`MUTCD: ${signs.length + hung.length} signs and the lines checked ${JSON.stringify(count)}`);
+	for (const f of found) if (f.level === 'must' || (shown[f.rule] = (shown[f.rule] || 0) + 1) <= 6 || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
+	if (found.some((f) => f.level === 'must')) process.exit(2);
+	if (process.argv.includes('--check')) process.exit();
+}
+const chains = [], lamps = [];
 for (const e of net.edges) {
 	if (e.cls === 'ramp') continue;
 	const D = e.district, town = D === 'downtown' || D === 'mill', a = (e.ends[0].xw ? e.ends[0].xw[1] : e.ends[0].cut || 0) + 3.5, b = e.len - (e.ends[1].xw ? e.ends[1].xw[1] : e.ends[1].cut || 0) - 3.5;
@@ -875,12 +966,12 @@ for (const e of net.edges) {
 	const free = (s, side, r) => !(e.rail && Math.abs(s - e.rail.s) < 9 + r) && !(e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + r) && !isBridge(e.path.at(s));
 	const topY = (p) => roadY(p) + (e.rural ? 0 : KERB);
 	if (town) {
-		for (const side of [1, -1]) for (let s = a + (side > 0 ? 2 : 14); s < b; s += 26) if (clear(spot(s, side, 0.6), 2.5)) { put('light_acorn', spot(s, side, 0.6), topY(spot(s, side, 0.6)), facing(s, side)); }
+		for (const side of [1, -1]) for (let s = a + (side > 0 ? 2 : 14); s < b; s += 26) if (clear(spot(s, side, 0.6), 2.5)) { put('light_acorn', spot(s, side, 0.6), topY(spot(s, side, 0.6)), facing(s, side)); lamps.push({ t: 'acorn', p: spot(s, side, 0.6), y: topY(spot(s, side, 0.6)), f: facing(s, side), e: e.id, reach: 0, up: 3.5 }); }
 		for (const side of [1, -1]) for (let s = a + 9; s < b; s += 21) if (e.sec.walk >= 3 && R() < 0.6 && clear(spot(s, side, 0.8), 3)) tree(spot(s, side, 0.85), ['tree_maple_a', 'tree_maple_b'], topY(spot(s, side, 0.8)));
 		if (R() < 0.5 && b > a + 8) put('bin', spot(a + 3, 1, 0.7), topY(spot(a + 3, 1, 0.7)), facing(a, 1));
 		if (R() < 0.4 && b > a + 16) put('bench', spot(a + 12, -1, 1.4), topY(spot(a + 12, -1, 1.4)), mul(facing(a, -1), 1));
 	} else if (e.cls === 'major' && !e.rural) {
-		for (let s = a, side = 1; s < b; s += 34, side = -side) if (free(s, side, 1) && clear(spot(s, side, 0.7), 4)) put('light_cobra', spot(s, side, 0.7), topY(spot(s, side, 0.7)), facing(s, side));
+		for (let s = a, side = 1; s < b; s += 34, side = -side) if (free(s, side, 1) && clear(spot(s, side, 0.7), 4)) { put('light_cobra', spot(s, side, 0.7), topY(spot(s, side, 0.7)), facing(s, side)); lamps.push({ t: 'cobra', p: spot(s, side, 0.7), y: topY(spot(s, side, 0.7)), f: facing(s, side), e: e.id, reach: 2.5, up: 9.32 }); }
 	} else {
 		// Wooden poles down one side, wired from one to the next; every third carries a lamp.
 		const side = hash2(e.name.charCodeAt(0), e.name.length, 4) < 0.5 ? 1 : -1, ps = [];
@@ -890,55 +981,45 @@ for (const e of net.edges) {
 			for (const t of [0, 4, -4, 7, -7]) if (free(clamp(s + t, a, b), side, 0.5) && clear(spot(clamp(s + t, a, b), side, foot(s, side)), 1.6)) { s = clamp(s + t, a, b); break; }
 			if (b < a || !free(s, side, 0.4)) continue;
 			const p = spot(s, side, foot(s, side)), y = topY(p);
-			put(k % 3 === 0 && !e.rural ? 'pole_utility_light' : 'pole_utility', p, y, facing(s, side));
+			const lit = k % (['urban', 'industrial', 'office', 'retail'].includes(D) ? 2 : 3) === 0 && !e.rural;
+			if (lit) lamps.push({ t: 'wood', p, y, f: facing(s, side), e: e.id, reach: 2.4, up: 8.82 });
+			(chunkAt(p).poles ||= []).push(p);
 			chunkAt(p).boxes.push(p[0], y + 3, p[1], 0.14, 3, 0.14, 0);
-			ps.push([p, y, facing(s, side)]);
+			ps.push([p, y, facing(s, side), lit]);
 		}
-		for (let k = 0; k < ps.length - 1; k++) wires(ps[k], ps[k + 1]);
+		if (ps.length) chains.push({ e, ps });
 	}
-	if (!e.rural && !town && e.sec.verge > 0.9) for (const side of [1, -1]) for (let s = a + 12; s < b - 4; s += R.range(16, 34)) if (free(s, side, 2.5) && R() < (D === 'suburb' ? 0.4 : 0.3)) { const p = spot(s, side, e.sec.verge / 2 + 0.15); if (clear(p, 6) && !(chunkAt(p).inst.pole_utility || []).some((_, i, l) => i % 16 === 3 && Math.hypot(l[i] - p[0], l[i + 8] - p[1]) < 5)) tree(p, trees.street, topY(p)); }
-	if (!e.rural && R() < 0.35 && b > a) { const s = lerp(a, b, 0.5), side = R() < 0.5 ? 1 : -1; if (free(s, side, 1)) { put('hydrant', spot(s, side, 0.75), topY(spot(s, side, 0.75)), facing(s, side)); hydrants.push({ e, s, side, p: spot(s, side, 0.75), y: topY(spot(s, side, 0.75)), f: facing(s, side) }); } }
+	if (!e.rural && !town && e.sec.verge > 0.9) for (const side of [1, -1]) for (let s = a + 12; s < b - 4; s += R.range(16, 34)) if (free(s, side, 2.5) && R() < (D === 'suburb' ? 0.4 : 0.3)) { const p = spot(s, side, e.sec.verge / 2 + 0.15); if (clear(p, 6) && !(chunkAt(p).poles || []).some((q) => dist(q, p) < 5)) tree(p, trees.street, topY(p)); }
+	if (!e.rural && R() < 0.35 && b > a) { const s = lerp(a, b, 0.5), side = R() < 0.5 ? 1 : -1; if (free(s, side, 1) && !transit?.zone(e, s - 1, s + 1, side > 0 ? 0 : 1)) { put('hydrant', spot(s, side, 0.75), topY(spot(s, side, 0.75)), facing(s, side)); hydrants.push({ e, s, side, p: spot(s, side, 0.75), y: topY(spot(s, side, 0.75)), f: facing(s, side) }); } }
 	if (!e.rural) for (const [s, side] of [[a - 0.5, 1], [b + 0.5, -1]]) if (s > e.st[0].s && s < e.st[e.st.length - 1].s) { const o = side * (width(e, s, side) - 0.36), q = onRoad(e, s, o); put('basin', [q[0], q[2]], q[1], facing(s, side)); }
 	if (R() < 0.55 && e.len > 50) { const s = lerp(a, b, R()), q = onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), R.range(-0.4, 0.4) * e.sec.w + e.sec.w / 2); put('manhole', [q[0], q[2]], q[1], [1, 0]); manholes.push({ e, s: clamp(s, e.st[0].s, e.st[e.st.length - 1].s), q }); }
-	if (['major', 'main'].includes(e.cls) && R() < 0.16 && b - a > 30 && !e.rural) { const s = b - 12, w = e.sec.verge + e.sec.walk + 1.3; if (free(s, 1, 3) && lot(spot(s, 1, w), facing(s, 1), 1.8, 0.8)) { put('shelter', spot(s, 1, w), topY(spot(s, 1, w)), facing(s, 1)); } }
-	// Speed limits after each big intersection.
-	if (e.arterial && e.len > 90) for (const [s, side] of [[a + 22, 1], [b - 22, -1]]) if (net.nodes[side > 0 ? e.a : e.b].ctl === 'signal' && free(s, side, 1)) {
-		const p = spot(s, side, 0.75), f = mul(e.path.dir(s), -side);
-		put('sign_post', p, topY(p), f);
-		chunkAt(p).labels.push({ k: 'speed', t: String(e.sec.mph), p: [p[0], topY(p) + 2.45, p[1]].map(r2), f: f.map(r3) });
-	}
+	if (['major', 'main'].includes(e.cls) && R() < 0.16 && b - a > 30 && !e.rural && !transit) { const s = b - 12, w = e.sec.verge + e.sec.walk + 1.3; if (free(s, 1, 3) && lot(spot(s, 1, w), facing(s, 1), 1.8, 0.8)) { put('shelter', spot(s, 1, w), topY(spot(s, 1, w)), facing(s, 1)); } }
 }
-function wires(a, b) {
-	const c = chunkAt(a[0]), L = dist(a[0], b[0]);
-	if (L > 75) return;
-	const S = c.kit.get('wire');
-	for (const [x, y, sag, w] of [[-1.1, 11.03, 0.5, 0.02], [-0.45, 11.03, 0.5, 0.02], [1.1, 11.03, 0.5, 0.02], [0, 8.7, 0.7, 0.045], [0, 7.2, 0.8, 0.06], [0, 6.8, 0.75, 0.035]]) {
-		const p = add(a[0], mul(right(a[2]), -x)), q = add(b[0], mul(right(b[2]), -x)), N = 6;
-		let prev = null;
-		for (let k = 0; k <= N; k++) {
-			const t = k / N, m = mix(p, q, t), h = lerp(a[1], b[1], t) + y - 4 * sag * t * (1 - t);
-			const row = [S.vert([m[0], h + w / 2, m[1]], [0, 1, 0]), S.vert([m[0], h - w / 2, m[1]], [0, 1, 0])];
-			if (prev) { S.tri(prev[0], row[0], row[1]); S.tri(prev[0], row[1], prev[1]); }
-			prev = row;
-		}
+// ================================================================ the power grid
+const grid = yards.length ? buildGrid({
+	net, yards, chains, lamps, houses, buildings, signals, HALF, log, put,
+	premises: premises.map((q) => ({ p: [q.origin[0] + (q.box[0] + q.box[2]) / 2, q.origin[2] + (q.box[1] + q.box[3]) / 2], f: [0, q.north ? -1 : 1], hw: (q.box[2] - q.box[0]) / 2, hd: (q.box[3] - q.box[1]) / 2, h: q.box[4] + 1, d: 'site', id: q.id })),
+	// A free spot in the sidewalk of a street, or a free one behind the buildings, taken at once.
+	spot: (e, s, side, o) => {
+		if (!e) { const p = s, f = side; if (!lot(p, f, 1.1, 1.0)) return null; lot(p, f, 1.1, 1.0, true); return { p, y: roadY(p) + 0.02, f }; }
+		if (isBridge(e.path.at(s)) || e.sec.walk < 2) return null;
+		const p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (width(e, s, side) + o)));
+		return { p, y: roadY(p) + KERB, f: mul(right(e.path.dir(s)), -side) };
+	},
+}) : null;
+// Street signs, and street names over the first STOP sign of each corner.
+for (const q of signs) {
+	const label = (k, up, f, t = '', more = {}) => chunkAt(q.p).labels.push({ k, t, p: [q.p[0], q.y + up, q.p[1]].map(r2), f: f.map(r3), ...more });
+	if (q.code.startsWith('R2-1')) { put('sign_post', q.p, q.y, q.f); label('speed', q.up, q.f, q.text, q.code === 'R2-1' ? {} : { big: 1 }); }
+	else if (q.code === 'R1-3P') label('allway', q.up, q.f);
+	else if (q.code.startsWith('R1-1')) {
+		put(q.code === 'R1-1' ? 'sign_stop' : 'sign_stop_wide', q.p, q.y + q.up - signing.SIGNS[q.code].up, q.f);
+		const n = q.node, i = n.legs.indexOf(q.leg), top = q.up + q.h / 2 + 0.12;
+		if (n.named) continue;
+		n.named = true;
+		const o = n.legs.find((l) => l.e.name !== q.e.name) || n.legs[(i + 1) % n.legs.length];
+		label('street', top, right(q.leg.d), q.e.name); label('street', top + 0.25, right(o.d), o.e.name);
 	}
-}
-void WIRE;
-// Stop signs and street names.
-for (const n of net.nodes) {
-	if (n.ctl === 'gate' || n.legs.length < 3) continue;
-	n.legs.forEach((l, i) => {
-		if (n.ctl === 'stop' && l.stops && l.in) {
-			const E = l.e.ends[l.end], s = l.end === 0 ? E.stop + 0.2 : l.e.len - E.stop - 0.2, side = l.end === 0 ? -1 : 1;
-			const p = add(l.e.path.at(s), mul(right(l.e.path.dir(s)), side * (width(l.e, s, side) + 0.75)));
-			put('sign_stop', p, roadY(p) + (l.e.rural ? 0 : KERB), l.d);
-			if (!n.named) {
-				n.named = true;
-				const o = n.legs.find((q) => q.e.name !== l.e.name) || n.legs[(i + 1) % n.legs.length];
-				chunkAt(p).labels.push({ k: 'street', t: l.e.name, p: [p[0], roadY(p) + KERB + 3.05, p[1]].map(r2), f: right(l.d).map(r3) }, { k: 'street', t: o.e.name, p: [p[0], roadY(p) + KERB + 3.3, p[1]].map(r2), f: right(o.d).map(r3) });
-			}
-		}
-	});
 }
 
 // ================================================================ the freeway
@@ -1051,6 +1132,7 @@ const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, ch
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'chunks'), { recursive: true });
 fs.writeFileSync(path.join(OUT, '.gdignore'), '');
+if (metro) await metro.finish(OUT, chunks, CHUNK);
 let bytes = 0, tris = 0, worst = 0;
 const farParts = [], farIndex = {};
 let farOff = 0;
@@ -1083,13 +1165,18 @@ const world = {
 	rail: railX ? {
 		name: MAP.rail.name,
 		pts: Array.from({ length: HALF / 5 + 1 }, (_, k) => -HALF + k * 10).flatMap((z) => [r2(railX(z)), r2(railY(z)), z]),
-		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.p[1])), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk })),
+		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.p[1])), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk, signs: x.signs.map((q) => ({ k: q.code, p: [r2(q.p[0]), r2(q.y), r2(q.p[1])], h: mul(q.f, -1).map(r3), up: q.up, to: q.to || 0 })) })),
 	} : null,
 };
 fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify(world));
+if (grid) { fs.writeFileSync(path.join(OUT, 'grid.json'), JSON.stringify(grid.data)); png(path.join(OUT, 'grid.png'), grid.size, grid.size, grid.img); }
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({ format: 1, id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, seed, half: HALF, chunk: CHUNK, signals: signals.length, rules: MAP.rules, agency: MAP.agency, freeway: MAP.freeway?.name || '' }, null, '\t'));
 // Where the radio sites stand, and the ground that shades them.
-writeRadio(OUT, districtAt);
+const seen = survey(OUT);
+writeRadio(OUT, districtAt, seen);
+// And the phone carrier's.
+writeCell(OUT, districtAt, seen);
+if (transit) buses.write(OUT, transitCtx, transit);
 // The map the phone shows.
 const M = 2048, img = new Uint8Array(M * M * 3), mk = M / (HALF * 2);
 for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {

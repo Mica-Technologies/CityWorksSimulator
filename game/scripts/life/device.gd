@@ -13,9 +13,15 @@ var _k := 1.0
 ## Render layer of exit sign faces, which their own glow light leaves out.
 const SIGN_LAYER := 1 << 10
 
+## Goes up whenever a device comes or goes anywhere, so lists of them know when they are out of date.
+static var changes := 0
+
 var device_id := ""
 var sound_index := 0
-var latched := false             # initiating device in alarm (pulled, smoke detected)
+var latched := false:            # initiating device in alarm (pulled, smoke detected)
+	set(v):
+		latched = v
+		_show_state()
 var system: FireSystem
 var data := {}
 
@@ -26,18 +32,33 @@ var _light: OmniLight3D
 ## Emergency lights: lamps on (the building's power is off and the battery still holds).
 var emergency_lit := false
 var _elight: OmniLight3D
+var _glow_light: OmniLight3D
+## The building's emergency lights and exit signs as one system, once it runs them: this device does as it says.
+var egress: Egress
 ## Home alarms and emergency lights: the battery is worn out, and a TEST has shown it.
-var battery_low := false
+var battery_low := false:
+	set(v):
+		battery_low = v
+		set_process(true)
 var battery_failed_test := false
 var _chirp_timer := 0.0
-var _test_timer := 0.0
+var _test_timer := 0.0:
+	set(v):
+		_test_timer = v
+		set_process(true)
 const CHIRP_EVERY := 40.0
 var _audio: AudioStreamPlayer3D
 var _panel_audio: AudioStreamPlayer3D
 var _strobe_color := STROBE_WHITE
 var _slow := false
-var _smoke_timer := 0.0
-var _residential_timer := 0.0
+var _smoke_timer := 0.0:
+	set(v):
+		_smoke_timer = v
+		set_process(true)
+var _residential_timer := 0.0:
+	set(v):
+		_residential_timer = v
+		set_process(true)
 var _flash_was := false
 ## A remodelled device's status LED: green blink every 5 s in standby, red while in alarm.
 var _led: MeshInstance3D
@@ -50,11 +71,17 @@ var _mount_offset := Vector3.ZERO
 ## The zone (usually the room) the panel reports this device in.
 var zone := ""
 ## Valves: open is normal; closed is a supervisory condition.
-var valve_open := true
+var valve_open := true:
+	set(v):
+		valve_open = v
+		_show_state()
 ## Riser: the inspector's test valve is open and water flows; the waterflow switch trips after
 ## its retard delay.
 var test_valve_open := false
-var _flow_timer := 0.0
+var _flow_timer := 0.0:
+	set(v):
+		_flow_timer = v
+		set_process(true)
 const WATERFLOW_RETARD := 10.0
 ## Strobe candela setting (the light's brightness and reach scale with it).
 var candela := 75
@@ -62,12 +89,18 @@ const CANDELA_CHOICES := [15, 30, 75, 110, 135, 185]
 ## Smoke detectors with alarm verification: smoke seen once, confirming before the alarm.
 var _verifying := false
 const ALARM_VERIFY_SECONDS := 6.0
+## A technician's test smoke is in the chamber: it stays there long enough to be confirmed.
+var _test_smoke := false
 ## The name plate under the device, if it has one: {text, at, normal} (where it was mounted).
 var plate := {}
 ## Detectors: the fire's smoke or heat is on the sensor right now (a panel reset cannot clear
 ## it until it goes). Sprinklers: the link has fused, and water is flowing from the head.
 var in_smoke := false
-var fused := false
+var fused := false:
+	set(v):
+		if v != fused:
+			fused = v
+			_show_state()
 var flowing := false
 ## Riser: water is flowing to fused sprinkler heads.
 var sprinkler_flow := false
@@ -105,6 +138,7 @@ func _build_exit_glow(aabb: AABB) -> void:
 	light.shadow_enabled = false
 	light.position = aabb.get_center() + Vector3(0, 0, -0.15)
 	add_child(light)
+	_glow_light = light
 
 
 ## An emergency light, or an exit sign with emergency heads built in (a combo unit).
@@ -124,11 +158,16 @@ func set_battery_low(on: bool) -> void:
 		return
 	battery_low = on
 	battery_failed_test = false
+	if egress:
+		egress.worn(self, on)
 	_chirp_timer = 2.0
 
 
 ## The TEST button: the lamps come on for a few seconds, or die at once on a worn-out battery.
 func test_emergency() -> void:
+	if egress:
+		egress.press(self)
+		return
 	if emergency_lit:
 		return
 	set_emergency(true)
@@ -137,7 +176,7 @@ func test_emergency() -> void:
 
 ## Emergency lights come on when the building's power goes off, until their battery runs down.
 func set_emergency(on: bool) -> void:
-	if not is_emergency_light():
+	if egress or not is_emergency_light():
 		return
 	_test_timer = 0.0   # the building's power takes over from a button test
 	if emergency_lit == on:
@@ -171,6 +210,7 @@ func setup(id: String, fire_system: FireSystem, sound := 0) -> Device:
 
 func _ready() -> void:
 	add_to_group("devices")
+	changes += 1
 	_build()
 	if not is_system_device():
 		system = null
@@ -178,7 +218,12 @@ func _ready() -> void:
 		system.register(self)
 
 
+func _enter_tree() -> void:
+	changes += 1
+
+
 func _exit_tree() -> void:
+	changes += 1
 	if system:
 		system.unregister(self)
 
@@ -277,6 +322,7 @@ func to_dict() -> Dictionary:
 
 ## Taken down in build mode: the panel it was wired to sees the open circuit.
 func remove_from_world() -> void:
+	changes += 1
 	if system:
 		system.report_removed(self)
 	if hose_line and is_instance_valid(hose_line):
@@ -315,6 +361,7 @@ func _build() -> void:
 	if Remodel.led(device_id) != null:
 		_build_led(Remodel.led(device_id) * Catalogue.boost(device_id))
 	_states = Remodel.has(device_id) and kind() in Remodel.STATES
+	_show_state()
 	if Gear.SCREENS.has(device_id):
 		_build_screen()
 	if kind() in ["horn", "hornstrobe", "speaker", "speakerstrobe", "residential"]:
@@ -526,7 +573,7 @@ func _build_lens_geometry(lo: Vector3, hi: Vector3) -> ArrayMesh:
 				st.add_vertex(verts[i] + norms[i] * 0.0015 * _k)
 		if not any:
 			continue
-		var base: BaseMaterial3D = src.surface_get_material(si)
+		var base := src.surface_get_material(si) as BaseMaterial3D
 		var m := StandardMaterial3D.new()
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.albedo_color = Color.BLACK
@@ -622,11 +669,6 @@ func _process(delta: float) -> void:
 			_read_out()
 	if _led:
 		_process_led()
-	if _states:
-		var look := ("pulled" if latched else "") if kind() == "pull" else (("" if valve_open else "closed") if kind() == "valve" else ("fused" if fused else ""))
-		if look != _look:
-			_look = look
-			_mesh.mesh = Catalogue.mesh(device_id, look)
 	if _lens:
 		var on := system != null and system.strobe_on(self, _slow)
 		# The steady glow is a soft one: no flare, the lens at a third of a flash.
@@ -674,6 +716,26 @@ func _process(delta: float) -> void:
 		_residential_timer -= delta
 		if _residential_timer <= 0.0 and _audio:
 			_audio.stop()
+	if _idle():
+		set_process(false)
+
+
+## Nothing here changes from frame to frame. A hospital has eleven hundred devices, and most of them only
+## hang there until something happens to them.
+func _idle() -> bool:
+	return _screen == null and _led == null and not battery_low and not _flash_was \
+			and _test_timer <= 0.0 and _smoke_timer <= 0.0 and _flow_timer <= 0.0 and _residential_timer <= 0.0 \
+			and not (_lens != null and system != null and system.in_alarm)
+
+
+## The model of a pulled station, a shut valve or a fused head.
+func _show_state() -> void:
+	if not _states:
+		return
+	var look := ("pulled" if latched else "") if kind() == "pull" else (("" if valve_open else "closed") if kind() == "valve" else ("fused" if fused else ""))
+	if look != _look:
+		_look = look
+		_mesh.mesh = Catalogue.mesh(device_id, look)
 
 
 ## The sound this appliance plays in alarm ("" for none).
@@ -689,6 +751,8 @@ func current_sound() -> String:
 func apply_system_state() -> void:
 	if system == null:
 		return
+	if _lens:
+		set_process(true)
 	if _audio and kind() != "residential":
 		var want := ""
 		if device_id == "water_motor_gong":
@@ -749,6 +813,8 @@ func play_panel_sound(which: String) -> void:
 # ---------------------------------------------------------------- interaction
 
 func interaction_text() -> String:
+	if egress and (kind() == "exitsign" or device_id == "emergency_remote_head"):
+		return label()
 	if is_emergency_light():
 		if _test_timer > 0.0:
 			return "Testing..."
@@ -803,6 +869,8 @@ func interaction_text() -> String:
 	var names := Catalogue.sound_names(device_id)
 	if names.size() > 1:
 		return "[R] Change tone: %s" % names[sound_index]
+	if Catalogue.is_notifier(device_id):
+		return label()
 	return ""
 
 
@@ -852,6 +920,7 @@ func interact(_player: Node) -> void:
 				system.changed.emit()
 			elif _smoke_timer <= 0.0:
 				_smoke_timer = 2.5
+				_test_smoke = true
 		"residential":
 			if _audio.playing:
 				_audio.stop()
@@ -997,13 +1066,17 @@ func fire_sense(on: bool) -> void:
 func _detect() -> void:
 	if system == null:
 		return
-	if system.program.alarm_verification and not _verifying:
+	if system.program.alarm_verification and not _verifying and Catalogue.sensing(device_id) == "smoke":
 		# Alarm verification: the panel resets the detector and waits to see the smoke again.
 		_verifying = true
 		_smoke_timer = ALARM_VERIFY_SECONDS
 		system.log_event("VERIFY  %s  %s  smoke seen, confirming" % [zone_label(), label()])
 		return
+	var gone := _verifying and not in_smoke and not _test_smoke
 	_verifying = false
+	_test_smoke = false
+	if gone:
+		return      # a passing puff: this is what verification is for
 	latched = true
 	system.initiate(self, alarm_text())
 

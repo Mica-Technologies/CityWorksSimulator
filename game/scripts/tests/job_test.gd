@@ -57,6 +57,10 @@ func _ready() -> void:
 			ok(s.cab.healthy(), "%s healed at %s" % [kind, s.d.name])
 	if part == 0:
 		_pages(signals)
+		_two_faults(signals)
+		_near_by(jobs, signals)
+		_pockets()
+		_every_signal(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -83,6 +87,76 @@ func _pages(signals: Signals) -> void:
 					var c := p.cursor_at()
 					ok(l.size() == p.rows and l.all(func(x: String) -> bool: return x.length() == p.w), "%s page %s keeps its shape" % [kind, at])
 					ok(c.y >= 0 and c.y < p.rows and (p._f.is_empty() or c.z > 0), "%s page %s shows field %d" % [kind, at, k])
+				if kind == "rack" and at in [p.places().timing, "51", "52"] and (p as RackPanel)._used > p.rows:
+					# NEXT goes on down a page that is longer than the screen.
+					p._go(at)
+					var first := p.lines()
+					p.key("PAGE")
+					ok(p.lines() != first and p.path == at, "NEXT turns page %s" % at)
+
+
+## A pole down at a signal that has a bad splice as well: mending one leaves the other.
+func _two_faults(signals: Signals) -> void:
+	var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("splice", q) and Jobs.suits("pole", q))[0]
+	var c := s.cab
+	var mast: int = range(s.d.poles.size()).filter(func(i: int) -> bool: return s.d.poles[i].kind == "mast")[0]
+	for first: String in ["pole", "splice"]:
+		s.bad_splice = mast
+		c.grounded[6] = true
+		c.shorts.append([12, 14])
+		s.knock_down(mast, 0.0)
+		ok(c.shorts.size() == 2, "the torn wires of a pole touch")
+		if first == "pole":
+			s.stand_up(mast)
+			ok(s.bad_splice == mast and c.grounded.has(6) and c.shorts == [[12, 14]], "a new pole does not mend a splice elsewhere")
+			s.splice()
+		else:
+			s.splice()
+			ok(c.shorts.size() == 1 and c.grounded.is_empty(), "a new splice does not mend a pole that is down")
+			s.cut_loose(mast)
+			ok(c.shorts.is_empty(), "nor is anything left when it is cleared away")
+			s.stand_up(mast)
+		ok(c.shorts.is_empty() and s.fallen.is_empty() and s.dead_lamps().is_empty(), "and then both are mended")
+
+
+## A call at a signal that is running in sight does not move its clock.
+func _near_by(jobs: Jobs, signals: Signals) -> void:
+	var s := signals.sites[0]
+	s.awake = true
+	_run(s, 600)
+	var was := s.ctl.clock
+	jobs.inject(jobs.make("ls_open", s))
+	ok(absf(s.ctl.clock - was) < 0.2, "a fault leaves the clock alone: %.1f s off" % (s.ctl.clock - was))
+	s.awake = false
+	jobs.heal(s)
+
+
+## New parts carried when the game is left are back on the truck the next time.
+func _pockets() -> void:
+	Kit.reset()
+	var was := Kit.stock.duplicate()
+	Kit.load_up("relay")
+	Kit.load_up("splice")
+	Kit.take_out("relay", {"weld": true})
+	ok(Kit.stock != was and Kit.all_told() == was, "parts in the hand are kept with the rest")
+	Kit.reset()
+
+
+## Every fault at every signal it is said to suit: there is something there to break, and to look for.
+func _every_signal(jobs: Jobs, signals: Signals) -> void:
+	var wrong := {}
+	for kind: String in Jobs.KINDS:
+		for s in signals.sites:
+			if not Jobs.suits(kind, s):
+				continue
+			var j := jobs.make(kind, s)
+			jobs.inject(j)
+			if {"det_card": "card", "loop": "det", "puck_flat": "det", "pole": "pole"}.has(kind) and not j.info.has({"det_card": "card", "loop": "det", "puck_flat": "det", "pole": "pole"}[kind]):
+				wrong["%s at %s" % [kind, s.d.name]] = true
+			elif jobs.mended(j) and s.dead_lamps().is_empty():
+				wrong["%s at %s is no fault" % [kind, s.d.name]] = true
+			jobs.heal(s)
+	ok(wrong.is_empty(), "%d faults that are none: %s" % [wrong.size(), wrong.keys().slice(0, 12)])
 
 
 func _run(s: SignalSite, ticks: int) -> void:
@@ -198,9 +272,7 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			_page(p, "options")
 			_type(p, "MIN RECALL %d" % d.phase, "1")
 		"splice", "ground":
-			s.bad_splice = -1
-			c.shorts.clear()
-			c.grounded.clear()
+			s.splice()
 			c.breaker.signal = true
 		"pole": s.stand_up(j.info.pole)
 

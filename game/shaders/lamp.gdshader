@@ -1,10 +1,18 @@
 shader_type spatial;
-// Street-lamp lenses: dull by day, lit after dark.
+// Street-lamp lenses: dull by day, lit after dark. The instance's color is the light's own, and its alpha
+// how it burns: 0 dark, 1 at night, 2 by day as well, 3 going out and coming back.
 #include "common.gdshaderinc"
-varying float on;
-void vertex() { on = powered((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz); }
+global uniform float grid_time;
+varying flat vec4 burn;
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz;
+	float u = fract(grid_time / 21.0 + fract(abs(o.x * 0.37 + o.z * 0.61)));
+	float a = COLOR.a;
+	burn.rgb = COLOR.rgb;
+	burn.a = a < 0.5 ? 0.0 : (a < 1.5 ? night : (a < 2.5 ? max(night, 0.8) : night * smoothstep(0.30, 0.62, u) * (1.0 - smoothstep(0.93, 0.95, u))));
+}
 void fragment() {
 	ALBEDO = vec3(0.70, 0.69, 0.64);
 	ROUGHNESS = 0.4;
-	EMISSION = clamp(vec3(UV, UV2.x), 0.0, 1.0) * vec3(1.0, 0.92, 0.80) * night * on * 9.0;
+	EMISSION = burn.rgb * burn.a * 9.0;
 }

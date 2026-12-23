@@ -40,14 +40,14 @@ func setup(net: Dictionary, t: Traffic, s: Signals) -> void:
 	for i in net.rail.crossings.size():
 		var d: Dictionary = net.rail.crossings[i]
 		var at := Vector3(d.p[0], d.p[1], d.p[2])
-		var x := {"i": i, "at": at, "dir": Vector3(d.d[0], 0, d.d[1]), "street": d.street, "s": _s_of(at), "on": false, "closed": false, "called": false, "t": 0.0, "up": 1.0, "arms": [], "a": _lamp(), "b": _lamp(), "steady": _lamp(), "site": null}
+		var x := {"i": i, "at": at, "dir": Vector3(d.d[0], 0, d.d[1]), "street": d.street, "s": _s_of(at), "on": false, "closed": false, "called": false, "idle": false, "t": 0.0, "up": 1.0, "arms": [], "a": _lamp(), "b": _lamp(), "steady": _lamp(), "site": null}
 		for q in signals.sites:
 			if not q.rail.is_empty() and q.rail.x == i:
 				x.site = q
 		crossings.append(x)
 		traffic.rails[int(d.e)] = x
 		_gear(x, d)
-		_signs(x, d, net)
+		_signs(d)
 
 
 func _s_of(at: Vector3) -> float:
@@ -93,10 +93,13 @@ func send(i: int, kind := "", secs := 44.0, way := 0, made := 0) -> Dictionary:
 		made = _rng.randi() % 1000000 + 1
 	var after := _rng.randi()
 	_rng.seed = made
+	# Drawn even where they are given, or the cars that follow would be others.
+	var some := "freight" if _rng.randf() < 0.55 else "passenger"
+	var either := 1 if _rng.randf() < 0.5 else -1
 	if kind == "":
-		kind = "freight" if _rng.randf() < 0.55 else "passenger"
+		kind = some
 	if way == 0:
-		way = 1 if _rng.randf() < 0.5 else -1
+		way = either
 	var cars := []
 	if kind == "freight":
 		cars = ["engine", "engine"]
@@ -176,7 +179,12 @@ func _place(t: Dictionary) -> void:
 		var mid: float = t.s - t.way * c[1]
 		var a: Vector3 = Traffic.along(pts, cum, mid + t.way * c[2] * 0.34)[0]
 		var b: Vector3 = Traffic.along(pts, cum, mid - t.way * c[2] * 0.34)[0]
-		if a.distance_to(b) > 0.1:
+		# A car that has yet to come on to the line, or has left it, waits out of sight.
+		var here := mid >= 0.0 and mid <= cum[-1]
+		if c[0].visible != here:
+			c[0].visible = here
+			c[0].position = Vector3(0, -600.0, 0)
+		if here and a.distance_to(b) > 0.1:
 			c[0].global_transform = Transform3D(Basis.looking_at(a - b, Vector3.UP), (a + b) * 0.5)
 
 
@@ -184,7 +192,8 @@ func _run(delta: float) -> void:
 	for t: Dictionary in trains.duplicate():
 		t.s += t.way * t.v * delta
 		var tail: float = t.s - t.way * t.length
-		var end: bool = tail > cum[-1] or tail < 0.0 or (t.s < 0.0 and t.way < 0) or (t.s > cum[-1] and t.way > 0)
+		# Off the end of the line. One that has yet to come on at the other end is not.
+		var end: bool = t.s < 0.0 if t.way < 0 else t.s > cum[-1]
 		var there: Vector3 = Traffic.along(pts, cum, tail)[0]
 		var here: Vector3 = Traffic.along(pts, cum, t.s)[0]
 		if end or there.distance_to(traffic.focus) > REACH and (there - traffic.focus).dot(here - there) > 0.0:
@@ -193,7 +202,9 @@ func _run(delta: float) -> void:
 			continue
 		_place(t)
 		if not traffic.led:
-			_strike(t, delta)
+			_strike(t)
+		# Every player's own computer looks after them and their truck.
+		_out_of_the_way(t)
 	for x in crossings:
 		_crossing(x, delta)
 	for t in trains:
@@ -220,11 +231,17 @@ func due(x: Dictionary) -> float:
 
 
 func _crossing(x: Dictionary, delta: float) -> void:
+	# Nothing coming, and it has been put to rest already.
+	if trains.is_empty() and x.idle:
+		return
 	var left := due(x)
 	x.called = left <= WARN + ADVANCE
 	x.on = left <= WARN
 	if x.site != null:
 		x.site.rail.call = x.called
+	if x.get("failed", false):
+		# No current at the crossing: the train comes, and neither the lights nor the gates know it.
+		x.on = false
 	x.t = x.t + delta if x.on else 0.0
 	x.up = move_toward(x.up, 0.0 if x.on and x.t > GATE_WAIT else 1.0, delta / 8.0)
 	x.closed = x.on or x.up < 0.98
@@ -234,6 +251,7 @@ func _crossing(x: Dictionary, delta: float) -> void:
 	for q: Array in [[x.a, x.closed and beat], [x.b, x.closed and not beat], [x.steady, x.closed]]:
 		q[0].emission_energy_multiplier = 7.0 if q[1] else 0.0
 		q[0].albedo_color = Color(1.0, 0.08, 0.04) if q[1] else Color(0.16, 0.012, 0.01)
+	x.idle = not x.closed and x.up == 1.0
 	if x.closed != x.bell.playing:
 		if x.closed:
 			x.bell.play()
@@ -243,7 +261,7 @@ func _crossing(x: Dictionary, delta: float) -> void:
 
 # ---------------------------------------------------------------- what is in the way
 
-func _strike(t: Dictionary, delta: float) -> void:
+func _strike(t: Dictionary) -> void:
 	for x in crossings:
 		var far: float = (x.s - t.s) * t.way
 		if far > 0.5 or far + t.length < 0.0:
@@ -261,9 +279,12 @@ func _strike(t: Dictionary, delta: float) -> void:
 				else:
 					print("    struck: %s lane %d dir %s s %.1f track %.1f of %.1f, v %.1f, stopped %.0f s, want %s, queue ahead %s" % [c.kind, c.lane, traffic.net.lanes[c.lane].dir, c.s, l.rail.at, l.length, c.v, c.stopped, l.next[c.want].mv if c.want >= 0 else "-", l.cars.slice(0, l.cars.find(c)).map(func(q: Traffic.Car) -> String: return "%s %.0f v%.0f st%.0f %s" % [q.kind, q.s, q.v, q.stopped, l.next[q.want].mv])])
 					traffic.pull(c)
+
+
+## The person and the truck are got out of the way: nobody dies in this game.
+func _out_of_the_way(t: Dictionary) -> void:
 	if game == null or not game.started:
 		return
-	# The person and the truck are got out of the way: nobody dies in this game.
 	var pl := game.player
 	for c: Array in t.cars.slice(0, 2):
 		var n: Node3D = c[0]
@@ -271,8 +292,11 @@ func _strike(t: Dictionary, delta: float) -> void:
 			var q := n.to_local(pl.global_position)
 			if absf(q.x) < 2.0 and q.z < 0.0 and q.z > -c[2] * 0.5 - t.v * 0.35 - 1.0 and absf(q.y) < 4.0:
 				var side := n.global_basis.x * (3.6 if q.x >= 0.0 else -3.6)
+				if pl.bike:
+					pl.bike.global_position += side - n.global_basis.x * q.x
+					pl.bike.speed = 0.0
 				pl.global_position += side - n.global_basis.x * q.x
-				GameState.toast.emit("You jumped clear of a train. Keep off the track.", "danger")
+				GameState.toast.emit("You jumped clear of a train. Stay off the track.", "danger")
 				GameState.deed.emit("track", null, null)
 		var k := n.to_local(game.truck.global_position)
 		if absf(k.x) < 3.6 and k.z < 0.0 and k.z > -c[2] * 0.5 - t.v * 0.5 - 3.0 and absf(k.y) < 4.0:
@@ -387,8 +411,9 @@ func _gear(x: Dictionary, d: Dictionary) -> void:
 		n.add_child(mi)
 		_crossbuck(n, Vector3(0, 3.55, 0.09))
 		var no := Node3D.new()
-		no.position = Vector3(0, 1.95, 0.09)
-		n.add_child(no)
+		# On a post of its own past the track, with its bottom 7 ft up: under the lights it would hang too low.
+		no.position = Vector3(0, 2.53, 0.05)
+		_post(x.at + h * 6.6 + right * (half + 1.0) + Vector3(0, 0.13, 0), h).add_child(no)
 		SignArt.plate(no, 0.61, 0.76, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
 		for i in 4:
 			SignArt.text(no, ["DO NOT", "STOP", "ON", "TRACKS"][i], 0.105, Color(0.03, 0.03, 0.03), Vector3(0, 0.25 - i * 0.165, 0.005), 0.5)
@@ -449,57 +474,41 @@ func _crossbuck(n: Node3D, at: Vector3) -> void:
 		SignArt.text(b, q[2], 0.13, Color(0.03, 0.03, 0.03), Vector3(0, 0, 0.005), 1.08)
 
 
-## Warnings ahead: the round one on the street itself, and on the street beside the track one that
-## says the track is just round the corner.
-func _signs(x: Dictionary, d: Dictionary, net: Dictionary) -> void:
+## Warnings ahead, where the map's builder planned them: the round one on the street itself, and on a street
+## close beside the track one that says the track is just round the corner.
+func _signs(d: Dictionary) -> void:
 	var ink := Color(0.03, 0.03, 0.03)
 	var amber := Color(0.98, 0.74, 0.02)
-	for id in net.lanes.size():
-		var l: Dictionary = net.lanes[id]
-		if int(l.e) != int(d.e) or l.turn:
+	for q: Dictionary in d.get("signs", []):
+		var h := Vector3(q.h[0], 0, q.h[1])
+		var n := _post(Vector3(q.p[0], q.p[1], q.p[2]), h)
+		var up := float(q.up)
+		if q.k == "W10-1":
+			_lens(n, SignArt.paint(ink), Vector3(0, up, 0.05), 0.457, 0.006)
+			_lens(n, SignArt.paint(amber), Vector3(0, up, 0.053), 0.443, 0.006)
+			for a: float in [PI / 4.0, -PI / 4.0]:
+				var b := Node3D.new()
+				b.position = Vector3(0, up, 0.058)
+				b.rotation.z = a
+				n.add_child(b)
+				SignArt.plate(b, 0.86, 0.085, ink)
+			for s: float in [-1.0, 1.0]:
+				SignArt.text(n, "R", 0.20, ink, Vector3(s * 0.27, up, 0.064))
 			continue
-		var q := traffic.lane(id)
-		if q.right >= 0 and not net.lanes[q.right].turn or q.rail.is_empty() or q.rail.at < 130.0:
-			continue
-		var at := Traffic.along(q.pts, q.cum, q.rail.at - 110.0)
-		var h := Vector3(at[1].x, 0, at[1].z).normalized()
-		var n := _post(at[0] + Vector3(-h.z, 0, h.x) * (float(d.w) * 0.5 + 0.3 + 0.9), h)
-		_lens(n, SignArt.paint(ink), Vector3(0, 2.6, 0.05), 0.457, 0.006)
-		_lens(n, SignArt.paint(amber), Vector3(0, 2.6, 0.053), 0.443, 0.006)
-		for a: float in [PI / 4.0, -PI / 4.0]:
-			var b := Node3D.new()
-			b.position = Vector3(0, 2.6, 0.058)
-			b.rotation.z = a
-			n.add_child(b)
-			SignArt.plate(b, 0.86, 0.085, ink)
-		for s: float in [-1.0, 1.0]:
-			SignArt.text(n, "R", 0.20, ink, Vector3(s * 0.27, 2.6, 0.064))
-	if x.site == null:
-		return
-	var s: SignalSite = x.site
-	for a: Dictionary in s.approaches:
-		var h := Vector3(a.heading[0], 0, a.heading[1])
-		if absf(h.dot(x.dir)) > 0.5:
-			continue
-		var right := Vector3(-h.z, 0, h.x)
-		var o := 0.0
-		for l: Dictionary in a.lanes:
-			o = maxf(o, l.o)
-		var n := _post(Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * 62.0 + right * (o + float(d.w) * 0.5 + 0.9), h)
 		var p := Node3D.new()
-		p.position = Vector3(0, 2.7, 0.05)
+		p.position = Vector3(0, up, 0.05)
 		n.add_child(p)
 		var dia := Node3D.new()
 		dia.rotation.z = PI / 4.0
 		p.add_child(dia)
-		SignArt.plate(dia, 0.76, 0.76, amber, ink)
-		var to: float = signf((x.at - s.at).dot(right))
-		_bar(p, 0.0, 0.0, 0.075, 0.66, ink)
-		_bar(p, to * 0.16, 0.0, 0.30, 0.06, ink)
-		_bar(p, to * 0.17, 0.0, 0.022, 0.34, ink)
-		_bar(p, to * 0.235, 0.0, 0.022, 0.34, ink)
+		SignArt.plate(dia, 0.914, 0.914, amber, ink)
+		var to := float(q.to)
+		_bar(p, 0.0, 0.0, 0.09, 0.79, ink)
+		_bar(p, to * 0.19, 0.0, 0.36, 0.07, ink)
+		_bar(p, to * 0.20, 0.0, 0.026, 0.41, ink)
+		_bar(p, to * 0.28, 0.0, 0.026, 0.41, ink)
 		for i in 4:
-			_bar(p, to * 0.2025, -0.13 + i * 0.087, 0.12, 0.018, ink)
+			_bar(p, to * 0.24, -0.156 + i * 0.104, 0.144, 0.022, ink)
 
 
 func _bar(p: Node3D, x: float, y: float, w: float, h: float, c: Color) -> void:
@@ -511,10 +520,10 @@ func _bar(p: Node3D, x: float, y: float, w: float, h: float, c: Color) -> void:
 
 func _post(at: Vector3, h: Vector3) -> Node3D:
 	var n := Node3D.new()
-	n.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 0.12, 0))
+	n.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at)
 	add_child(n)
 	var kit := {}
-	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, 1.4, 0)), Vector3(0.025, 1.6, 0.025))
+	Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(0, 1.5, 0)), Vector3(0.025, 1.7, 0.025))
 	var mi := MeshInstance3D.new()
 	mi.mesh = Hardware.commit(kit)
 	mi.visibility_range_end = 260.0

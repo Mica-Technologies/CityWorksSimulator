@@ -21,7 +21,7 @@ static func bench(w: RadioWorld, n: int) -> RadioShop:
 	s.world = w
 	s.number = n
 	var r: Dictionary = w.net.radios[n]
-	s._radio = RadioArt.handheld("TH-80" if r.use == "fire" else ("QT-5" if r.use == "works" else "TH-100"))
+	s._radio = RadioArt.handheld("TB-38" if r.use == "fire" else ("QT-5" if r.use == "works" else "TB-41"))
 	s._radio.position = Vector3(0.05, 0.085, 0.30)
 	s._radio.rotation.x = 0.22
 	s.add_child(s._radio)
@@ -146,9 +146,9 @@ static func vehicle(w: RadioWorld, n: int) -> RadioShop:
 	Hardware.box(k3, "silver", RadioArt.at(0.365, y + 0.03, z + 0.20), Vector3(0.006, 0.004, 0.022))
 	s._nodes.dent = RadioArt.put(s, k3)
 	s._use("head", Vector3(-0.02, y + 0.05, z + 0.26), Vector3(0.22, 0.09, 0.12), func() -> String: return "%s's radio" % r.alias.capitalize(), "Call dispatch", "talk", "car_watts")
-	s._use("fuse", Vector3(-0.31, y + 0.03, z + 0.20), Vector3(0.12, 0.07, 0.10), "Fuse", "Fit a new one", "replace", "car_dc")
+	s._use("fuse", Vector3(-0.31, y + 0.03, z + 0.20), Vector3(0.12, 0.07, 0.10), "Fuse", "Put in a new one", "replace", "car_dc")
 	s._use("cable", Vector3(0.29, y + 0.03, z + 0.20), Vector3(0.18, 0.07, 0.18), "Antenna cable", "Run a new one", "replace", "car_watts")
-	s._use("whip", up + Vector3(0, 0.05, 0), Vector3(0.14, 0.18, 0.14), func() -> String: return "Antenna mount" + (": rust under its rim" if float(r.car.whip) > 2.0 else ""), "Fit a new mount and antenna", "replace", "car_load").reach = 3.0
+	s._use("whip", up + Vector3(0, 0.05, 0), Vector3(0.14, 0.18, 0.14), func() -> String: return "Antenna mount" + (": rust under its rim" if float(r.car.whip) > 2.0 else ""), "Put on a new mount and antenna", "replace", "car_load").reach = 3.0
 	s._use("tag", Vector3(0.02, y + 0.02, z + 0.37), Vector3(0.15, 0.05, 0.09), "Work order", "Write it up", "sign")
 	return s
 

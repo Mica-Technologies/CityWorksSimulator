@@ -78,12 +78,12 @@ func _draw_page(at := 0) -> void:
 	for l: Label in [_name, _note]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sv.add_child(l)
-	_tell(page, {"Display": "The window, and how many pictures a second it shows.", "Graphics": "What the picture is made of. Start with a quality and change what you like.", "Game": "How much help you want and how busy the city is.",
-		"Controls": "Every key can be changed. Click one, then press the new key.", "Sound": "How loud things are.", "Comfort": "Make the game easier to read and to play."}[page])
+	_tell(page, {"Display": "Window, resolution and frame rate.", "Graphics": "How the game looks. Start with a preset and change what you like.", "Game": "How much help you get and how busy the city is.",
+		"Controls": "You can change any key. Click one, then press the new key.", "Sound": "How loud things are.", "Comfort": "Make the game easier to read and play."}[page])
 	call("_" + page.to_lower())
 	var foot := HBoxContainer.new()
 	v.add_child(foot)
-	foot.add_child(_button("Put this page back as it was", _reset))
+	foot.add_child(_button("Reset this page", _reset))
 	if at > 0:
 		await get_tree().process_frame
 		s.scroll_vertical = at
@@ -97,18 +97,18 @@ func _again() -> void:
 # ---------------------------------------------------------------- the pages
 
 func _display() -> void:
-	_pick("Window", "Borderless full screen lets you change to other programs at once. Exclusive can be a little faster and is needed for some variable refresh screens.", "window_mode", Graphics.WINDOW)
+	_pick("Window", "Borderless full screen lets you switch to other programs instantly. Exclusive can be a little faster, and some variable refresh screens need it.", "window_mode", Graphics.WINDOW)
 	if DisplayServer.get_screen_count() > 1:
-		var names := ["The one it is on"]
+		var names := ["Current screen"]
 		for i in DisplayServer.get_screen_count():
 			var z := DisplayServer.screen_get_size(i)
 			names.append("Screen %d, %d x %d" % [i + 1, z.x, z.y])
 		_pick("Screen", "Which screen the game is on.", "monitor", names, -1)
-	_pick("V-Sync", "Keeps the picture whole. On waits for the screen. Adaptive waits only while the computer keeps up. Fast draws as many as it can and shows the newest. Off has the least delay, but the picture can tear.", "vsync_mode", Graphics.VSYNC)
-	_pick("Frame limit", "The most pictures a second. A limit a little under what your screen can show keeps the computer cool and quiet, and works with a variable refresh screen.", "fps_cap", Graphics.CAPS.map(func(n: int) -> String: return "None" if n == 0 else str(n)))
-	_tick("Rest in the background", "Thirty pictures a second while another window is in front.", "rest_behind")
+	_pick("V-Sync", "Prevents screen tearing. On waits for the screen. Adaptive only waits while the computer keeps up. Fast draws as many frames as it can and shows the newest. Off has the least delay, but the picture can tear.", "vsync_mode", Graphics.VSYNC)
+	_pick("Frame limit", "The most frames per second. A limit just under your screen's refresh rate keeps the computer cool and quiet, and works well with a variable refresh screen.", "fps_cap", Graphics.CAPS.map(func(n: int) -> String: return "None" if n == 0 else str(n)))
+	_tick("Slow down in the background", "Runs at 30 frames per second while another window is in front.", "rest_behind")
 	_head("Resolution")
-	_pick("Method", "How a smaller picture is made to fill the screen. Plain stretches it. FSR 1 sharpens the edges. FSR 2 builds a full picture out of several, and looks best, but costs more. It smooths edges by itself.", "upscaler", Graphics.upscalers(), 0, _again)
+	_pick("Method", "How a smaller picture is scaled up to fill the screen. Plain stretches it. FSR 1 sharpens the edges. FSR 2 combines several frames and looks best, but costs more. It also smooths edges on its own.", "upscaler", Graphics.upscalers(), 0, _again)
 	var o := OptionButton.new()
 	var at := 4
 	for i in Graphics.SCALES.size():
@@ -122,14 +122,14 @@ func _display() -> void:
 			GameState.render_scale = Graphics.SCALES[i][1]
 			GameState.save_settings()
 			_again())
-	_row("Drawn at", "How large the city is drawn before it fills the screen. Smaller is faster. Words and menus are always at full size.", o)
-	_slide("Exactly", "The same, by your own number. Above 100% the picture is drawn larger than the screen and made smaller: very smooth, and very heavy.", "render_scale", 0.4, 1.0 if GameState.upscaler > 0 else 1.5, 0.01, "%")
+	_row("Render scale", "How large the city is drawn before it fills the screen. Smaller is faster. Text and menus are always full size.", o)
+	_slide("Exactly", "The same setting, as an exact number. Above 100% the picture is drawn larger than the screen and scaled down: very smooth, but very demanding.", "render_scale", 0.4, 1.0 if GameState.upscaler > 0 else 1.5, 0.01, "%")
 	if GameState.upscaler in [1, 2]:
-		_slide("Sharpness", "How much FSR sharpens the finished picture.", "sharpness", 0.0, 1.0, 0.05, "%")
+		_slide("Sharpness", "How much FSR sharpens the final picture.", "sharpness", 0.0, 1.0, 0.05, "%")
 	_head("View")
-	_slide("Field of view", "How much you see to the left and the right. More can help against motion sickness.", "fov", 60, 100, 1, "°")
+	_slide("Field of view", "How much you see to the left and right. A wider view can help with motion sickness.", "fov", 60, 100, 1, "°")
 	_slide("Brightness", "Turn it up until you can just see into the shadows at night.", "brightness", 0.8, 1.5, 0.05, "%")
-	_pick("Frame rate readout", "In the corner of the screen. The full one also tells whether the graphics card or the rest of the computer is what holds it up.", "overlay", ["Off", "Frames a second", "Everything"])
+	_pick("Frame rate readout", "Shown in the corner of the screen. The full one also tells you whether the graphics card or the rest of the computer is the bottleneck.", "overlay", ["Off", "Frames per second", "Everything"])
 
 
 func _graphics() -> void:
@@ -142,37 +142,39 @@ func _graphics() -> void:
 		Graphics.choose(i)
 		GameState.save_settings()
 		_again())
-	_row("Quality", "Sets everything on this page. Low is for older computers and for graphics built into the processor. Medium suits most. High adds light thrown back by walls, shadows from street lamps and wet reflections. Ultra is for the strongest cards.", _presets)
+	_row("Quality", "Sets everything on this page. Low is for older computers and integrated graphics. Medium suits most. High adds bounced light, shadows from street lamps and wet reflections. Ultra is for the most powerful graphics cards.", _presets)
 	_head("Light")
-	_level("Sun shadows", "How fine the shadows of the sun and the moon are, and how far they reach.", "g_shadows", ["Low", "Medium", "High", "Ultra"])
-	_level("Street lamp shadows", "Cars, people and poles throw shadows under the lamps nearest to you at night.", "g_lamp_shadows", ["Off", "Nearest", "More"])
-	_level("Contact shadows", "The dark in corners and where things touch the ground.", "g_ao", ["Off", "On", "Fine"])
-	_level("Light thrown back", "A sunlit wall lights the ground before it, in its own colour.", "g_bounce", ["Off", "On", "Fine"])
-	_level("Reflections", "What stands on wet roads and in glass.", "g_reflections", ["Off", "On", "Fine"])
+	_level("Sun shadows", "How sharp sun and moon shadows are, and how far away they show.", "g_shadows", ["Low", "Medium", "High", "Ultra"])
+	_level("Street lamp shadows", "Cars, people and poles cast shadows under the street lamps nearest you at night.", "g_lamp_shadows", ["Off", "Nearest", "More"])
+	_level("Contact shadows", "The soft dark in corners and where things touch the ground.", "g_ao", ["Off", "On", "Fine"])
+	_level("Bounced light", "A sunlit wall lights the ground in front of it with its own color.", "g_bounce", ["Off", "On", "Fine"])
+	_level("Reflections", "Reflections on wet roads and in glass.", "g_reflections", ["Off", "On", "Fine"])
 	_level("Haze", "Beams of light in fog and rain.", "g_haze", ["Off", "On"])
-	_level("Glow", "A shine round the brightest lights.", "g_bloom", ["Off", "On"])
-	_level("Eyes adjust", "The view takes a moment to get used to dark and bright, as eyes do.", "g_eye", ["Off", "On"])
+	_level("Glow", "A soft glow around the brightest lights.", "g_bloom", ["Off", "On"])
+	_level("Eyes adjust", "The view takes a moment to adjust to dark and bright, like your eyes do.", "g_eye", ["Off", "On"])
 	_head("The city")
 	_level("Surface detail", "Grain, cracks and wear on roads, walls and ground.", "g_detail", ["Low", "Medium", "High"])
-	_level("Grass", "How thick it grows, and how far from you.", "g_grass", ["Off", "Some", "Thick", "Meadow"])
-	_level("Clouds", "How finely the clouds are drawn.", "g_clouds", ["Low", "Medium", "High", "Ultra"])
-	_slide("Distance with full detail", "In squares of the map. Farther off, buildings and trees are simpler.", "view_chunks", 2, 5, 1, "", true)
+	_level("Grass", "How thick the grass is, and how far away it shows.", "g_grass", ["Off", "Some", "Thick", "Meadow"])
+	_level("Clouds", "How detailed the clouds are.", "g_clouds", ["Low", "Medium", "High", "Ultra"])
+	_slide("Full detail distance", "In map squares. Farther away, buildings and trees are simpler.", "view_chunks", 2, 5, 1, "", true)
 	_head("Edges")
-	_level("Smooth edges", "FXAA is fastest and a little soft. SMAA is sharper. MSAA is best for thin wires and poles, and heavier. TAA is steady but can smear. FSR 2 does this by itself, and then this is not used.", "g_aa", Graphics.AA)
+	_level("Smooth edges", "FXAA is fastest and a little soft. SMAA is sharper. MSAA is best for thin wires and poles, but more demanding. TAA is steady but can smear. FSR 2 does this on its own, so this isn't used with it.", "g_aa", Graphics.AA)
 
 
 func _game() -> void:
-	_pick("Help", "Names on parts, the keys that work them, and hints. Without it you work from the drawings, as on the job.", "help", ["None", "Names and keys", "Names, hints and faults"])
-	_tick("Walk me through every call", "Somebody tells you what to do next and why. {coach} turns it on or off during a call.", "walk")
-	_slide("Traffic", "How many cars are on the roads. Fewer is also easier on the processor.", "traffic_density", 0.3, 1.6, 0.1, "%")
-	_pick("Crashes", "How often drivers make a mistake.", "crashes", ["None", "Rare", "Now and then", "Often"])
+	_pick("Help", "Shows part names, the keys that work them, and hints. With it off, you work from the drawings, like on the real job.", "help", ["None", "Names and keys", "Names, hints and faults"])
+	_tick("Walk me through every call", "Tells you what to do next and why. {coach} turns it on or off during a call.", "walk")
+	_slide("Traffic", "How many cars are on the roads. Fewer cars are easier on the processor.", "traffic_density", 0.3, 1.6, 0.1, "%")
+	_pick("Crashes", "How often drivers make mistakes.", "crashes", ["None", "Rare", "Now and then", "Often"])
+	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. It slows you down a little and never stops you.", "needs", ["Off", "Relaxed", "Realistic"])
+	_pick("Fuel", "Your truck uses fuel, and you fill it up at a station or in your own yard. If it runs out, you can have some brought to you.", "fuel", ["Off", "Relaxed", "Realistic"])
 
 
 func _controls() -> void:
 	_slide("Mouse speed", "How fast the view turns.", "mouse_sensitivity", 0.2, 3.0, 0.1, "x")
-	_tick("Mouse up looks down", "Turns the view the other way up and down.", "invert_y")
-	_tick("Hold the phone and the tablet", "The phone, the truck's tablet and the desk computer are things in your hands and on the desk. Turn it off to have their pages fill the view, with larger words.", "held_devices")
-	_pick("Longer work", "Taking a part out or fitting one takes a moment. Hold the key, or press it once and let it go.", "press_once", ["Hold the key", "Press once"])
+	_tick("Mouse up looks down", "Inverts the view up and down.", "invert_y")
+	_tick("Hold the phone and tablet", "The phone, truck tablet and desk computer appear as real objects in your hands and on the desk. Turn this off to have their pages fill the screen, with larger text.", "held_devices")
+	_pick("Longer tasks", "Taking a part out or putting one in takes a moment. Hold the key, or press it once and let go.", "press_once", ["Hold the key", "Press once"])
 	var group := ""
 	for a: Array in Keys.LIST:
 		if a[2] != group:
@@ -185,7 +187,7 @@ func _controls() -> void:
 			UI.lead(b, 10)
 			b.grab_focus.call_deferred()
 		var other := Keys.taken(Keys.of(a[0]), a[0])
-		_row(a[1], "Click, then press the new key. Esc leaves it as it is.%s" % ("\n\nThe same key is also set for: %s." % _what(other).to_lower() if other != "" else ""), b, other != "")
+		_row(a[1], "Click, then press the new key. Esc cancels.%s" % ("\n\nThis key is also used for: %s." % _what(other).to_lower() if other != "" else ""), b, other != "")
 
 
 func _what(action: String) -> String:
@@ -198,22 +200,23 @@ func _what(action: String) -> String:
 func _sound() -> void:
 	_slide("Everything", "All sound.", "master_db", -40, 6, 1, "dB")
 	_slide("City", "Traffic, engines, sirens, trains and weather.", "city_db", -40, 6, 1, "dB")
-	_slide("Alarms", "Horns, bells and voices of the fire alarm systems. Real ones are painful up close. These need not be.", "alarm_db", -40, 6, 1, "dB")
-	_pick("Radio", "What the radio on your shoulder is set to. It carries police, fire and city works.", "radio", ["Off", "My own channel", "Every channel"])
+	_slide("Alarms", "Horns, bells and voices of the fire alarm systems. Real ones are painful up close. These don't have to be.", "alarm_db", -40, 6, 1, "dB")
+	_pick("Radio", "What you hear on your shoulder radio. It carries police, fire and city works.", "radio", ["Off", "My own channel", "Every channel"])
 	_slide("Radio volume", "Dispatchers and crews on the air.", "radio_db", -40, 6, 1, "dB")
-	_pick("Voices of other players", "When you play together. Hold %s to talk to those near you, or %s for the radio. The microphone is open only around that." % [Keys.title("talk"), Keys.title("talk_radio")], "voice", ["Off", "On"])
+	_pick("Voices of other players", "For playing together. Hold %s to talk to people near you, or %s for the radio. The microphone is only on while you do." % [Keys.title("talk"), Keys.title("talk_radio")], "voice", ["Off", "On"])
 	_slide("Their volume", "How loud other players are.", "voice_db", -20, 12, 1, "dB")
-	_pick("Radio in words", "What is said on the air is written at the bottom of the screen too.", "captions", ["Off", "On"])
-	_tick("Quiet in the background", "No sound while another window is in front.", "hush_behind")
+	_pick("Radio captions", "Shows what's said on the radio at the bottom of the screen.", "captions", ["Off", "On"])
+	_tick("Mute in the background", "No sound while another window is in front.", "hush_behind")
 
 
 func _comfort() -> void:
-	_pick("Menu colours", "The same as your computer uses, or the ones you choose. What you see while you work stays dark, with the night street behind it.", "colours", ["As the computer", "Dark", "Light"])
-	_slide("Size of words and menus", "Makes everything that is not the city larger or smaller.", "ui_scale", 0.8, 1.6, 0.05, "%", false, true)
-	_tick("Less flashing", "No lightning, and strobes and beacons that glow in place of flashing. Turn this on if flashing light can harm you.", "reduce_flashing")
-	_pick("Longer work", "Hold the key while you take a part out or fit one, or press it once and let it go.", "press_once", ["Hold the key", "Press once"])
-	_slide("Messages stay for", "How long a message stays at the top of the screen.", "toast_time", 0.5, 4.0, 0.25, "x")
-	_pick("Pointer", "The mark in the middle of the screen.", "dot", ["Small", "Large", "Cross"])
+	_pick("Menu colors", "Match your computer, or pick your own. The display you see while you work stays dark, so it reads well at night.", "colours", ["Match computer", "Dark", "Light"])
+	_slide("Text and menu size", "Makes all text and menus larger or smaller.", "ui_scale", 0.8, 1.6, 0.05, "%", false, true)
+	_tick("Less flashing", "No lightning, and strobes and beacons glow instead of flashing. Turn this on if you're sensitive to flashing lights.", "reduce_flashing")
+	_pick("Longer tasks", "Hold the key while you take a part out or put one in, or press it once and let go.", "press_once", ["Hold the key", "Press once"])
+	_slide("Message time", "How long a message stays at the top of the screen.", "toast_time", 0.5, 4.0, 0.25, "x")
+	_tick("Hopper camera in the corner", "While you pack in a garbage truck's cab, shows the hopper on the right of the screen. The low graphics preset leaves it out.", "hopper_cam")
+	_pick("Pointer", "The dot in the middle of the screen.", "dot", ["Small", "Large", "Cross"])
 
 
 # ---------------------------------------------------------------- pieces
@@ -340,8 +343,8 @@ func _tick(name_: String, note: String, key: String) -> void:
 func _reset() -> void:
 	if page == "Graphics":
 		Graphics.choose(1)
-	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes"],
-			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind", "radio", "radio_db", "captions", "voice", "voice_db"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot", "held_devices"]}.get(page, []):
+	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes", "needs", "fuel"],
+			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind", "radio", "radio_db", "captions", "voice", "voice_db"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot", "held_devices", "hopper_cam"]}.get(page, []):
 		GameState.set(k, GameState.fresh[k].duplicate() if GameState.fresh[k] is Dictionary else GameState.fresh[k])
 	GameState.save_settings()
 	_again()

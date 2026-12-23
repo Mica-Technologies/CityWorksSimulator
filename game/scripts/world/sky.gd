@@ -8,6 +8,8 @@ const NAMES := ["Clear", "Cloudy", "Rain", "Storm"]
 const SUN := [1.0, 0.16, 0.03, 0.0]
 const SKY := [1.0, 0.86, 0.58, 0.36]
 const COVER := [0.42, 0.80, 1.0, 1.15]
+## How far off things still throw a shadow in the sun, by the setting.
+const SHADED := [90.0, 160.0, 220.0, 320.0]
 
 var env := Environment.new()
 var lens := CameraAttributesPractical.new()
@@ -15,6 +17,15 @@ var hour := 10.0
 var weather := CLEAR
 var daylight := 1.0
 var wetness := 0.0
+## Under the ground, where no sky reaches: 0 or 1.
+var under := 0.0:
+	set(v):
+		if v != under:
+			under = v
+			refresh()
+var snowing := 0.0                  # how hard: 0 is not at all. The snow itself is Winter's
+var slush := 0.0                    # how wet melting snow keeps the ground
+var _snow_shown := 0.0
 var _sun := DirectionalLight3D.new()
 var _mat := ShaderMaterial.new()
 var _rain := GPUParticles3D.new()
@@ -24,6 +35,7 @@ var _shown := Vector2(-9, -9)
 var _flash := 0.0
 var _next := 7.0
 var _boom := -1.0
+var _close := false          # the last strike was a near one
 
 
 func _ready() -> void:
@@ -63,11 +75,7 @@ func _ready() -> void:
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.35
 	_sun.shadow_enabled = true
-	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	_sun.directional_shadow_split_1 = 0.05
-	_sun.directional_shadow_split_2 = 0.15
-	_sun.directional_shadow_split_3 = 0.4
-	_sun.directional_shadow_blend_splits = true
+	_sun.light_cull_mask = 0xFFFFF & ~MetroSquares.LAYER & ~MetroCars.BELOW
 	_sun.light_angular_distance = 0.5
 	add_child(_sun)
 	add_child(_rain_sound)
@@ -117,7 +125,14 @@ func apply_settings() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_brightness = GameState.brightness
 	env.adjustment_saturation = 1.06
-	_sun.directional_shadow_max_distance = [90.0, 160.0, 220.0, 320.0][g.g_shadows]
+	_sun.directional_shadow_max_distance = SHADED[g.g_shadows]
+	# Everything in the shade of the sun is drawn again for each split, and twice where two of them blend.
+	var few: bool = g.g_shadows == 0
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if few else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_sun.directional_shadow_split_1 = 0.2 if few else 0.05
+	_sun.directional_shadow_split_2 = 0.15
+	_sun.directional_shadow_split_3 = 0.4
+	_sun.directional_shadow_blend_splits = g.g_shadows >= 2
 	_shown.x = -9
 
 
@@ -162,10 +177,10 @@ static func sun_height(h: float) -> float:
 
 
 func _process(delta: float) -> void:
-	var goal := 1.0 if weather >= RAIN else 0.0
+	var goal := 1.0 if weather >= RAIN else slush
 	wetness = move_toward(wetness, goal, delta * (0.05 if goal > wetness else 0.012))
 	RenderingServer.global_shader_parameter_set("wet", wetness)
-	if absf(hour - _shown.x) > 0.02 or _shown.y != weather:
+	if absf(hour - _shown.x) > 0.02 or _shown.y != weather or absf(snowing - _snow_shown) > 0.05:
 		refresh()
 	var cam := get_viewport().get_camera_3d()
 	if cam:
@@ -181,6 +196,7 @@ func settle() -> void:
 
 func refresh() -> void:
 	_shown = Vector2(hour, weather)
+	_snow_shown = snowing
 	var up := sun_height(hour)
 	var day := smoothstep(-6.0, 14.0, up)
 	var dusk: float = (1.0 - smoothstep(3.0, 16.0, absf(up))) * [1.0, 0.4, 0.06, 0.0][weather]
@@ -203,7 +219,7 @@ func refresh() -> void:
 	env.ambient_light_sky_contribution = lerpf(0.25, 0.55, day)
 	env.ambient_light_color = Color(0.30, 0.33, 0.44).lerp(Color(0.88, 0.89, 0.92), day)
 	env.ambient_light_energy = 0.40 + 0.32 * daylight
-	env.fog_density = [0.00030, 0.00040, 0.0011, 0.0019][weather]
+	env.fog_density = [0.00030, 0.00040, 0.0011, 0.0019][weather] + 0.0062 * snowing
 	env.fog_light_color = Color(0.030, 0.034, 0.048).lerp(Color(0.50, 0.62, 0.78), day).lerp(Color(0.95, 0.62, 0.44), dusk * 0.45) * (0.4 + 0.6 * SKY[weather])
 	env.fog_light_energy = 0.9
 	env.volumetric_fog_density = [0.0010, 0.0014, 0.0030, 0.0045][weather] * (1.0 + 1.5 * dusk)
@@ -224,6 +240,17 @@ func refresh() -> void:
 		_rain_sound.play()
 	elif weather < RAIN:
 		_rain_sound.stop()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if under > 0.5 else Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if under > 0.5 else Environment.REFLECTION_SOURCE_BG
+	if under > 0.5:
+		_sun.visible = false
+		_rain.visible = false
+		_rain_sound.stop()
+		env.ambient_light_color = Color(0.92, 0.90, 0.84)
+		env.ambient_light_energy = 0.50      # for people and things: the metro's own walls take little of it (metro.gdshader)
+		env.fog_density = 0.0008
+		env.fog_light_color = Color(0.02, 0.02, 0.022)
+		lens.auto_exposure_max_sensitivity = 130.0
 
 
 func night() -> float:
@@ -236,14 +263,15 @@ func _storm(delta: float) -> void:
 		if _next <= 0.0:
 			_next = randf_range(9.0, 28.0)
 			_boom = randf_range(0.4, 4.5)
-			_flash = 0.0 if GameState.reduce_flashing else (1.0 if _boom < 1.4 else 0.5)
+			_close = _boom < 1.4
+			_flash = 0.0 if GameState.reduce_flashing else (1.0 if _close else 0.5)
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 2.4)
 		_mat.set_shader_parameter("flash", _flash * _flash)
 	if _boom > 0.0:
 		_boom -= delta
 		if _boom <= 0.0:
-			_thunder.stream = Sounds.thunder(_flash > 0.3)
+			_thunder.stream = Sounds.thunder(_close)
 			_thunder.stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
 			_thunder.volume_db = -10.0
 			_thunder.play()

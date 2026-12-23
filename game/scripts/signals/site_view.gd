@@ -22,10 +22,20 @@ var _look := {}
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _sway: Array = []
+var _todo := 0                           # poles still to put up, when they go up a piece at a time
+var _waits := false                      # in the middle of one, until the next frame
+var _hurry := false
+var _from := 0
+
+signal _go_on
+
+const PIECE := 700                       # microseconds, and then the piece in hand is finished
+var _dots := 0.25
 var _boards: Array = []                  # a portable stop sign for each approach: [node, what to point at, ghost]
 
 
-func _init(s: SignalSite) -> void:
+## Far away it goes up a pole at a time, by `more`: a whole intersection at once is a frame everybody notices.
+func _init(s: SignalSite, slowly := false) -> void:
 	site = s
 	_rng.seed = s.id * 31 + 5
 	_mat.shader = load("res://shaders/lens.gdshader")
@@ -34,9 +44,13 @@ func _init(s: SignalSite) -> void:
 	_digits.resize(MAX)
 	_digits.fill(-1.0)
 	build()
+	if not slowly:
+		complete()
 
 
 func build() -> void:
+	if _waits:
+		complete()
 	for c in get_children():
 		c.queue_free()
 	poles.clear()
@@ -56,19 +70,55 @@ func build() -> void:
 		"body": "black" if d.style in ["black", "ornamental"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
 		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
 		"visor": "cut" if old or d.style == "post" else "tunnel"}
-	var dots := 1.0 if made < 2 else 0.25
+	_dots = 1.0 if made < 2 else 0.25
 	for i in site.lamps.size():
 		var rides: bool = site.lamps[i].head >= 0 and SignalSite.is_bike(d.heads[site.lamps[i].head])
 		_bulb[i] = 1.0 if old and not rides and not site.leds.has(i) else 0.0
 	_mat.set_shader_parameter("bulb", _bulb)
-	for pi in d.poles.size():
-		_pole(pi, dots)
-	if d.style == "span":
-		_spans(dots)
+	_todo = d.poles.size()
+
+
+## Goes on putting it up for a millisecond or so. True when there is nothing left to put up.
+func more() -> bool:
+	_from = Time.get_ticks_usec()
+	if _waits:
+		_waits = false
+		_go_on.emit()
+	elif _todo > 0:
+		_next()
+	return _todo == 0 and not _waits
+
+
+## A pole with all that hangs on it, and after the last one what belongs to all of them.
+func _next() -> void:
+	await _pole(site.d.poles.size() - _todo, _dots)
+	if _todo > 1:
+		_todo -= 1
+		return
+	if site.d.style == "span":
+		await _spans(_dots)
+	_todo = 0
 	if site.sees == "puck":
 		# The road can be felt for only once this is in the world.
-		ready.connect(_pucks, CONNECT_ONE_SHOT)
+		if is_node_ready():
+			_pucks()
+		else:
+			ready.connect(_pucks, CONNECT_ONE_SHOT)
 	update()
+
+
+func complete() -> void:
+	_hurry = true
+	while not more():
+		pass
+	_hurry = false
+
+
+## Between two pieces of a pole: a big mast arm takes far more than one frame can spare.
+func _breath() -> void:
+	if not _hurry and Time.get_ticks_usec() - _from > PIECE:
+		_waits = true
+		await _go_on
 
 
 func _pole(pi: int, dots: float) -> void:
@@ -130,6 +180,7 @@ func _pole(pi: int, dots: float) -> void:
 			r = 0.057
 			Hardware.pedestal(kit, "alu" if _key == "galv" else _key, h)
 	for ai in p.arms.size():
+		await _breath()
 		_arm(root, kit, p, p.arms[ai], r)
 	for i in site.sensors.size():
 		if site.sensors[i].pole == pi:
@@ -138,6 +189,7 @@ func _pole(pi: int, dots: float) -> void:
 		var q: Dictionary = d.heads[hi]
 		if q.mount == "span" or int(q.pole) != pi:
 			continue
+		await _breath()
 		var fwd := Vector3(q.h[0], 0, q.h[1])
 		var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3.ZERO)
 		if SignalSite.is_bike(q):
@@ -169,6 +221,7 @@ func _pole(pi: int, dots: float) -> void:
 		var q: Dictionary = d.peds[pj]
 		if int(q.pole) != pi:
 			continue
+		await _breath()
 		var fwd := Vector3(q.face[0], 0, q.face[1])
 		var frame := Transform3D(Basis.looking_at(fwd, Vector3.UP), Vector3(0, 2.72, 0) + fwd * (r + 0.24))
 		var slot: int = site.lamps.size() + pj
@@ -192,10 +245,12 @@ func _pole(pi: int, dots: float) -> void:
 			root.add_child(plate)
 			button_at[pj] = root.position + b.origin
 			_button_use(root, pj, b)
+	await _breath()
 	var mi := MeshInstance3D.new()
 	mi.mesh = Hardware.commit(kit)
 	mi.visibility_range_end = 900.0
 	root.add_child(mi)
+	await _breath()
 	if lenses > 0:
 		_add_lenses(root, lens)
 	if site.fallen.has(pi):
@@ -409,6 +464,7 @@ func _spans(dots: float) -> void:
 			var q: Dictionary = d.heads[hi]
 			if q.mount != "span" or int(q.span) != wi:
 				continue
+			await _breath()
 			var on: Vector3 = wire.call(float(q.u))
 			var fwd := Vector3(q.h[0], 0, q.h[1])
 			var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
@@ -425,11 +481,13 @@ func _spans(dots: float) -> void:
 			var t0 := Vector3(a.x, site.at.y + 5.25, a.z)
 			var t1 := Vector3(b.x, site.at.y + 5.25, b.z)
 			Hardware.tube(kit, "cable", [t0, (t0 + t1) / 2.0 - Vector3(0, 0.12, 0), t1], [0.004, 0.004, 0.004], 5)
+		await _breath()
 		var root := Node3D.new()
 		add_child(root)
 		var mi := MeshInstance3D.new()
 		mi.mesh = Hardware.commit(kit)
 		root.add_child(mi)
+		await _breath()
 		if n > 0:
 			_add_lenses(root, lens)
 
@@ -487,7 +545,7 @@ func _stop_boards() -> void:
 		ghost.visibility_range_end = 60.0
 		n.add_child(ghost)
 		var where := "%s %s" % [a.street, a.bound]
-		var u := Usable.make(n, Vector3(0, 0.85, 0), Vector3(0.9, 1.7, 0.5), func() -> String: return "Stop sign, %s" % where if a.get("signed", false) else "%s has no stop sign" % where, func() -> void: GameState.stop_sign.emit(site, i, at), func() -> String: return "Take the sign in" if a.get("signed", false) else "Set out a stop sign")
+		var u := Usable.make(n, Vector3(0, 0.85, 0), Vector3(0.9, 1.7, 0.5), func() -> String: return "Stop sign, %s" % where if a.get("signed", false) else "%s has no stop sign" % where, func() -> void: GameState.stop_sign.emit(site, i, at), func() -> String: return "Pick up the sign" if a.get("signed", false) else "Set out a stop sign")
 		u.reach = 3.2
 		uses["stop:%d" % i] = u
 		_boards.append([board, u, ghost])
@@ -689,13 +747,13 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 		if GameState.player.perch.is_empty():
 			return ""
 		if Kit.has(part):
-			return "Fit the new %s" % Kit.low(part)
+			return "Put in the new %s" % Kit.low(part)
 		return "Clean the glass and set the aim" if glass else "Set the aim and tighten it"
 	u.second = func() -> void:
 		if GameState.player.perch.is_empty():
 			return
 		if GameState.player.perch.at.distance_to(q.at) > 4.0:
-			GameState.toast.emit("It is out of reach from here.", "warn")
+			GameState.toast.emit("You can't reach it from here.", "warn")
 			return
 		if Kit.has(part):
 			var got := Kit.draw(part)
@@ -703,7 +761,7 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 			if q.bad in ["dead", "dirty", "aim"]:
 				q.bad = ""
 			GameState.deed.emit("fitted", site, [part, q.name, got])
-			GameState.toast.emit("New one fitted, aimed and plugged in.", "good")
+			GameState.toast.emit("New one mounted, aimed and plugged in.", "good")
 		else:
 			var was: String = q.bad
 			if q.bad in ["dirty", "aim"]:
@@ -737,7 +795,7 @@ func _pucks() -> void:
 			GameState.deed.emit("pulled", site, ["det_puck", "Wireless sensor", {"flat": true} if det.get("flat", false) else {}])
 			det.flat = false
 			GameState.deed.emit("fitted", site, ["det_puck", "Wireless sensor", got])
-			GameState.toast.emit("New sensor set in epoxy. It has found the hub.", "good")
+			GameState.toast.emit("New sensor set in epoxy. It's connected to the hub.", "good")
 			_noise("drill", u.global_position)
 
 
@@ -766,10 +824,10 @@ func _evp_use(root: Node3D, q: int, at: Transform3D) -> void:
 	u.second_hint = func() -> String:
 		if GameState.player.perch.is_empty():
 			return "Needs the bucket"
-		return "Fit a new detector" if Kit.has("evp_detector") else "Needs a %s from the truck" % Kit.low("evp_detector")
+		return "Put in a new detector" if Kit.has("evp_detector") else "Needs a %s from the truck" % Kit.low("evp_detector")
 	u.second = func() -> void:
 		if GameState.player.perch.is_empty():
-			GameState.toast.emit("That is twenty feet up. Go up in the bucket.", "warn")
+			GameState.toast.emit("That's twenty feet up. Go up in the bucket.", "warn")
 			return
 		var got := Kit.draw("evp_detector")
 		if got.is_empty():
@@ -822,7 +880,7 @@ func _button_use(root: Node3D, pj: int, b: Transform3D) -> void:
 		GameState.deed.emit("pulled", site, ["push_button", "Push button", {"button": site.stuck_button[pj]} if site.stuck_button.has(pj) else {}])
 		site.stuck_button.erase(pj)
 		GameState.deed.emit("fitted", site, ["push_button", "Push button", got])
-		GameState.toast.emit("New button fitted. Press it and look for the call at the controller.", "good")
+		GameState.toast.emit("New button installed. Press it and look for the call at the controller.", "good")
 		_noise("drill", button_at[pj])
 
 
@@ -835,7 +893,7 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 	u.hint = "Look inside"
 	u.act = func() -> void:
 		if site.bad_splice == pi:
-			GameState.toast.emit("The splice is wet and green. Two conductors have rubbed through to each other.", "warn")
+			GameState.toast.emit("The splice is wet and green. Two conductors have rubbed through and are touching.", "warn")
 			GameState.deed.emit("found", site, "splice")
 		else:
 			GameState.toast.emit("The splices are dry and tight.", "info")
@@ -843,7 +901,7 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 	u.second_hint = func() -> String:
 		if site.bad_splice != pi or GameState.help < 1 and not Kit.has("splice"):
 			return ""
-		return "Remake the splice" if Kit.has("splice") else "Needs a splice kit from the truck"
+		return "Redo the splice" if Kit.has("splice") else "Needs a splice kit from the truck"
 	u.second = func() -> void:
 		if site.bad_splice != pi:
 			return
@@ -852,13 +910,11 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 			return
 		if site.pole_live(pi):
 			GameState.deed.emit("live_wire", site, pi)
-			GameState.toast.emit("Those conductors were live. Kill the circuit before you open a splice.", "danger")
+			GameState.toast.emit("Those conductors were live. Shut off the circuit before you open a splice.", "danger")
 			_noise("zap", u.global_position)
-		site.bad_splice = -1
-		site.cab.shorts.clear()
-		site.cab.grounded.clear()
+		site.splice()
 		GameState.deed.emit("spliced", site, pi)
-		GameState.toast.emit("Splice remade and sealed.", "good")
+		GameState.toast.emit("Splice redone and sealed.", "good")
 
 
 func _fallen_use(root: Node3D, pi: int) -> void:
@@ -871,10 +927,10 @@ func _fallen_use(root: Node3D, pi: int) -> void:
 	u.second = func() -> void:
 		if site.pole_live(pi):
 			GameState.deed.emit("live_wire", site, pi)
-			GameState.toast.emit("You cut into live wires. The signal breaker should have been off, or its field wires lifted.", "danger")
+			GameState.toast.emit("You cut into live wires. Turn the signal breaker off first, or lift its field wires.", "danger")
 			_noise("zap", root.global_position)
+		site.cut_loose(pi)
 		site.fallen[pi].stage = 2
-		site.cab.shorts.clear()
 		GameState.deed.emit("cleared", site, pi)
 		GameState.remake.emit(site)
 
@@ -901,7 +957,7 @@ func _stump(root: Node3D, pi: int) -> void:
 		site.stand_up(pi)
 		Kit.spent += 3800.0
 		GameState.deed.emit("pole_set", site, pi)
-		GameState.toast.emit("Pole set, plumbed and wired. Land any field wires you lifted.", "good")
+		GameState.toast.emit("Pole set, plumbed and wired. Reconnect any field wires you lifted.", "good")
 		GameState.remake.emit(site)
 
 

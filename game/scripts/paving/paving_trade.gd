@@ -6,8 +6,8 @@ extends StreetCrew
 
 const LOCAL := ["local", "collector", "side", "minor", "industrial"]
 const HOLES := {
-	"pothole": {"size": Vector2(1.1, 1.3), "deep": 0.11, "lifts": 1, "clean": "Blow it out until it is dry", "cut": "Saw the edges square"},
-	"trench": {"size": Vector2(1.7, 2.4), "deep": 0.17, "lifts": 2, "clean": "Dig out the cold patch and tamp the gravel", "cut": "Saw a foot back into sound pavement"},
+	"pothole": {"size": Vector2(1.1, 1.3), "deep": 0.11, "lifts": 1, "clean": "Blow it out until it's dry", "cut": "Saw the edges square"},
+	"trench": {"size": Vector2(1.7, 2.4), "deep": 0.17, "lifts": 2, "clean": "Dig out the cold patch and tamp the gravel", "cut": "Saw a foot back into solid pavement"},
 }
 const RISERS := {"riser_10": 1.0, "riser_15": 1.5, "riser_20": 2.0}
 
@@ -18,7 +18,10 @@ var lane := -1
 var _dump: MeshInstance3D
 var _dump_s := 0.0
 var _dump_to := 0.0
-var _cone_row: MeshInstance3D
+const BEHIND := 25.0                          # the closed lane begins this far before the strip: the truck stands there
+const ROOM := [60.0, 60.0]                    # before a small job and after it, for its cones
+const AWAY := 24.0                            # how far past the strip the machines and the trucks turn off
+var _ways := []                               # the cones that stand, for the cars
 var _leaving := []
 
 
@@ -26,10 +29,11 @@ func _init() -> void:
 	id = "paving"
 	title = "Paving"
 	icon = "road"
+	group = "Streets and signals"
 	company = "Stonewick Paving"
 	home = "paving"
 	blurb = "Milling, paving and rolling, and every pothole in between."
-	pitch = "Drive the milling machine, the sweeper, the tack truck, the paver and the roller, one after the other, down a lane you have closed. Check the mix when it comes, and roll it while it is hot. Between the big jobs there are potholes, trenches, cracks and manholes."
+	pitch = "Drive the milling machine, the sweeper, the tack truck, the paver and the roller, one after the other, down a lane you have closed. Check the mix when it arrives, and roll it while it's hot. Between the big jobs there are potholes, trenches, cracks and manholes."
 	channel = "City works"
 	levels = ["Laborer", "Rake hand", "Roller operator", "Screed operator", "Foreman"]
 	tools = ["Hands", "", "Thermometer and gauge"]
@@ -40,16 +44,16 @@ func _init() -> void:
 		"screed_fuse": ["Fuse, 30 amp", 3, 6], "igniter": ["Screed burner igniter", 58, 2],
 	}
 	guide = [
-		["Mill and fill", "The order never changes. Mill off the worn surface. Sweep it until no dust is left. Spray tack coat and let it break, which means that it goes from brown to black. Lay the mat. Roll it."],
-		["Tack coat", "Tack is the glue between the old pavement and the new. On dust it sticks to the dust. Paved over while it is still brown, it lets the mat slide. It breaks in a few minutes on a warm day."],
-		["The mix", "It leaves the plant at about 325°F and should reach the paver between 285 and 325. Put the thermometer into every load. Below about 250 it will not get tight, however long you roll it: send it back."],
-		["The paver", "Heat the screed before you start, or it drags the mat and tears it. Then keep moving, slowly and steadily. Speed tears the mat, and a stop leaves a bump."],
-		["Rolling", "Fresh behind the screed the mat has about 80 percent of the weight it would have with no air in it. Rolling brings it to between 92 and 97. Every pass over 220°F counts double. Below 175°F it does nothing but break stones. Keep the drums wet, or they pick the mat up."],
-		["The gauge", "Test in three places at least, well apart. Under 92 percent, water gets in. Over 97 there is no room left for the binder on a hot day, and the wheels make ruts."],
-		["Potholes", "Throw-and-roll lasts a month. Cut square edges into sound pavement, dry it, tack the sides, fill in lifts of three inches or less, compact, and seal the joint."],
-		["Cracks", "Blow the crack out until it is dry and clean. The sealer has to be at 380 to 400°F. Colder, it lies on top and peels off with the first plow."],
-		["Manholes", "After an overlay a manhole sits low, and every wheel drops into it. Lay a straightedge across and measure. The riser has to match to a quarter of an inch."],
-		["The screed burners", "No heat with gas in the bottle is electrical. Follow the 12 volts: the battery, the fuse, the igniter. Voltage before the fuse and none after it is the fuse. Voltage at the igniter and no spark is the igniter."],
+		["Mill and fill", "The order never changes. Mill off the worn surface. Sweep it until no dust is left. Spray tack coat and let it break, which means it turns from brown to black. Lay the mat. Roll it."],
+		["Tack coat", "Tack is the glue between the old pavement and the new. On dust it sticks to the dust. If you pave over it while it's still brown, the mat slides. It breaks in a few minutes on a warm day."],
+		["The mix", "It leaves the plant at about 325°F and should reach the paver between 285 and 325. Put the thermometer into every load. Below about 250 it won't get tight no matter how long you roll it, so send it back."],
+		["The paver", "Heat the screed before you start, or it drags and tears the mat. Then keep moving, slowly and steadily. Speed tears the mat, and a stop leaves a bump."],
+		["Rolling", "Right behind the screed, the mat has about 80 percent of the weight it would have with no air in it. Rolling brings it to between 92 and 97. Every pass over 220°F counts double. Below 175°F all it does is break stones. Keep the drums wet, or they pick up the mat."],
+		["The gauge", "Test in at least three places, well apart. Under 92 percent, water gets in. Over 97 there's no room left for the binder on a hot day, and tires leave ruts."],
+		["Potholes", "Throw-and-roll lasts a month. Cut square edges into solid pavement, dry it, tack the sides, fill in lifts of three inches or less, compact, and seal the joint."],
+		["Cracks", "Blow the crack out until it's dry and clean. The sealer has to be at 380 to 400°F. Any colder and it sits on top and peels off with the first plow."],
+		["Manholes", "After an overlay a manhole sits low, and every wheel drops into it. Lay a straightedge across and measure. The riser has to match to within a quarter inch."],
+		["The screed burners", "No heat with gas in the tank means it's electrical. Follow the 12 volts: the battery, the fuse, the igniter. Voltage before the fuse but none after it means the fuse. Voltage at the igniter but no spark means the igniter."],
 	]
 	remembers = "the engineer remembers"
 	idle_reading = "-- °F"
@@ -62,12 +66,12 @@ func outfit() -> void:
 
 func kinds() -> Dictionary:
 	return {
-		"pothole": ["Pothole", ["It took my wheel off. It was full of water, you could not see it.", "The bus hits it every ten minutes and the whole house shakes."], 40, 240, 0, "Water under the surface, and a winter"],
+		"pothole": ["Pothole", ["It took my wheel off. It was full of water, so you couldn't see it.", "The bus hits it every ten minutes and the whole house shakes."], 40, 240, 0, "Water under the surface, plus a winter"],
 		"crack": ["Cracks to seal", ["The city wants the cracks on this block closed before the frost gets into them."], 45, 310, 0, "The surface has shrunk with age"],
 		"trench": ["Trench patch", ["The water department dug here in the spring and left a cold patch. It has sunk two inches."], 70, 680, 0, "The backfill settled under a temporary patch"],
-		"manhole": ["Low manhole", ["They paved the street and left the manhole in a hole. Every car goes bang."], 55, 460, 1, "The frame was not raised when the street was paved"],
-		"screed_fuse": ["The screed will not heat", ["The burner on number two paver is dead, and we pave at one o'clock."], 40, 260, 1, "The burner's fuse had blown"],
-		"screed_igniter": ["The screed will not heat", ["We have gas and no flame on number two paver."], 40, 280, 1, "The igniter gave no spark"],
+		"manhole": ["Low manhole", ["They paved the street and left the manhole down in a hole. Every car goes bang."], 55, 460, 1, "The frame was not raised when the street was paved"],
+		"screed_fuse": ["The screed won't heat", ["The burner on number two paver is dead, and we pave at one o'clock."], 40, 260, 1, "The burner's fuse had blown"],
+		"screed_igniter": ["The screed won't heat", ["We have gas but no flame on number two paver."], 40, 280, 1, "The igniter gave no spark"],
 		"overlay": ["Pave a lane", ["This one gets an inch and a half on top. Sweep it, tack it, lay it, roll it."], 110, 4200, 0, "The surface was worn out"],
 		"mill_fill": ["Mill and pave a lane", ["Take off two inches and put two inches back. The city inspector will be there with a gauge."], 150, 6400, 1, "The surface was worn out"],
 	}
@@ -104,7 +108,7 @@ func _find_place(j: Dictionary) -> void:
 	var large: bool = j.kind in ["overlay", "mill_fill"]
 	var covers: Array = game.main.world.net.get("water", {}).get("manholes", [])
 	var pipes: Array = game.main.world.net.get("water", {}).get("pipes", [])
-	for n in 500:
+	for n in 2000:
 		var id: int
 		var s: float
 		var info := {"step": {}}
@@ -117,7 +121,7 @@ func _find_place(j: Dictionary) -> void:
 			for q in _lanes_of(int(pipes[int(c[3])].e)):
 				var l := t.lane(q)
 				var near := _near_on(l, at)
-				if near[1] < 1.7 and near[0] > 30.0 and near[0] < l.length - 16.0 and l.right < 0:
+				if near[1] < 1.7 and near[0] > ROOM[0] and near[0] < l.length - ROOM[1] and l.right < 0:
 					id = q
 					s = near[0]
 					info.cover = at
@@ -130,13 +134,19 @@ func _find_place(j: Dictionary) -> void:
 			if t.net.lanes[id].turn or t.net.edges[int(t.net.lanes[id].e)].cls not in LOCAL:
 				continue
 			var l := t.lane(id)
-			if l.right >= 0 or l.length < (110.0 if large else 60.0) or not l.rail.is_empty():
+			if l.right >= 0 or l.length < ROOM[0] + ROOM[1] or not l.rail.is_empty():
 				continue
-			s = 38.0 if large else _rng.randf_range(30.0, l.length - 20.0)
+			s = _rng.randf_range(ROOM[0], l.length - ROOM[1])
+			if large:
+				s = _strip_at(l, n < 1200)
+				if s < 0.0:
+					continue
 		var l := t.lane(id)
-		var a := Traffic.along(l.pts, l.cum, s - (30.0 if large else 0.0))
+		var a := Traffic.along(l.pts, l.cum, s - (BEHIND - 5.0 if large else 0.0))
 		var p: Vector3 = a[0]
 		if n < 300 and (p.distance_to(from) > 3400.0 or p.distance_to(from) < 60.0) or open.any(func(o: Dictionary) -> bool: return o.at.distance_to(p) < 150.0):
+			continue
+		if not large and not _has_room(l, s, 10.0 if j.kind == "crack" else 5.0):
 			continue
 		if large and covers.any(func(c: Array) -> bool: return absf(c[0] - p.x) < 70.0 and absf(c[2] - p.z) < 70.0 and _on_strip(l, Vector3(c[0], c[1], c[2]), s)):
 			continue
@@ -147,12 +157,46 @@ func _find_place(j: Dictionary) -> void:
 		return
 
 
+## Where on a lane a strip can begin, with the signs, the tapers and the two flaggers on the same street; or -1.
+func _strip_at(l: Traffic.Lane, buffer: bool) -> float:
+	var t: Traffic = game.main.traffic
+	var e: Dictionary = t.net.edges[l.edge]
+	if e.get("oneway", false) or l.left >= 0 or t.lane(l.id).right >= 0:
+		return -1.0
+	var g := _closure(e, 1.0, INF if buffer else 0.0)
+	if not buffer:
+		g.buffer = 15.0
+	var lo := ZonePlan.before(g)
+	var hi := float(e.len) - ZonePlan.after(g)
+	if hi < lo:
+		return -1.0
+	var side := 1.0 if float(t.net.lanes[l.id].dir) <= 0.0 else -1.0
+	var u := _rng.randf_range(lo, hi)
+	var p: Array = TrashRoute.on(e, u if side > 0.0 else float(e.len) - u)
+	g = _closure(e, 1.0, u)
+	if ZoneStreet.of(t.net, l.edge).refuses(g, u if side > 0.0 else float(e.len) - u, side, ZoneStreet.stops(game.main.world.info.dir)) != "":
+		return -1.0
+	return FlagZone.along(l, Vector3(p[0].x, 0, p[0].y)) + BEHIND
+
+
+## Whether the signs and cones of a small job fit there, with the truck on either side of it.
+func _has_room(l: Traffic.Lane, s: float, half: float) -> bool:
+	var t: Traffic = game.main.traffic
+	var e: Dictionary = t.net.edges[l.edge]
+	var side := 1.0 if float(t.net.lanes[l.id].dir) <= 0.0 else -1.0
+	var p: Vector3 = Traffic.along(l.pts, l.cum, s - half - 9.0)[0]
+	var g := _small(e, half * 2.0 + 18.0)
+	return ZoneStreet.of(t.net, l.edge).refuses(g, float(TrashRoute.beside(e, Vector2(p.x, p.z))[0]), side, ZoneStreet.stops(game.main.world.info.dir)) == ""
+
+
 func _lanes_of(edge: int) -> Array:
 	var out := []
-	var l: Array = game.main.traffic.net.lanes
-	for i in l.size():
-		if int(l[i].e) == edge and not l[i].turn:
-			out.append(i)
+	var t: Traffic = game.main.traffic
+	for side in 2:
+		for i: int in t._of_edge.get(edge * 2 + side, []):
+			if not t.net.lanes[i].turn:
+				out.append(i)
+	out.sort()
 	return out
 
 
@@ -187,16 +231,17 @@ func _clear_the_scene() -> void:
 		r.queue_free()
 	rigs.clear()
 	_leaving.clear()
-	for n: Node in [lay, _dump, _cone_row]:
+	for n: Node in [lay, _dump]:
 		if n:
 			n.queue_free()
 	lay = null
 	_dump = null
-	_cone_row = null
 	_tidy()
-	if lane >= 0:
-		game.main.traffic.closed.erase(lane)
-		lane = -1
+	lane = -1
+	if game.truck.zone_maker.is_valid():
+		game.truck.zone_maker = Callable()
+		if game.truck.cones:
+			game.truck.set_cones(false)
 
 
 func _build() -> void:
@@ -218,7 +263,7 @@ func _build() -> void:
 			lay.setup(l.pts, l.cum, i.s, game.main.world)
 			active.at = lay.spot(Lay.LONG / 2.0, 0.0)
 			if active.kind == "overlay":
-				lay.dust.fill(1.0)
+				lay.fill(lay.dust, 1.0)
 		"pothole", "trench":
 			_hole()
 			_keep_clear()
@@ -226,12 +271,91 @@ func _build() -> void:
 		"manhole":
 			_cover()
 			_keep_clear()
+	game.truck.zone_maker = _signs
+	if game.truck.cones:
+		game.truck.set_cones(true)
 
 
 func _keep_clear() -> void:
 	game.truck.hole = active.info.at
-	if game.truck.cones:
-		game.truck.set_cones(true)
+
+
+# --- the signs and cones
+
+## The work zone, as the manual has it for this street: signs for both ways, a taper, and cones past the work and the
+## truck. A lane that is paved is closed for hours, so two flaggers let the cars by one way at a time.
+func _signs() -> Node3D:
+	_ways = []
+	if active.is_empty() or not at_job or lane < 0:
+		return null
+	var t: Traffic = game.main.traffic
+	var l := t.lane(lane)
+	var e: Dictionary = t.net.edges[l.edge]
+	var side := 1.0 if float(t.net.lanes[lane].dir) <= 0.0 else -1.0
+	var here := func(s: float) -> float:
+		var p: Vector3 = Traffic.along(l.pts, l.cum, s)[0]
+		return float(TrashRoute.beside(e, Vector2(p.x, p.z))[0])
+	var s0 := float(active.info.s)
+	if big():
+		var g := _closure(e, side, here.call(s0 - BEHIND))
+		var z := ZoneSite.lay(game.main, game.main.world, t, l.edge, side, here.call(s0 - BEHIND), g)
+		z.staffed = true
+		z.fill()
+		z.leave_be()
+		_ways = z.obstacles()
+		return z
+	var a := s0 - (10.0 if active.kind == "crack" else 5.0)
+	var b := s0 + (10.0 if active.kind == "crack" else 5.0)
+	var by := _near_on(l, game.truck.global_position)
+	if by[1] < 3.5 and absf(by[0] - s0) < 26.0:
+		a = minf(a, by[0] - 5.5)
+		b = maxf(b, by[0] + 5.5)
+	var g := _small(e, b - a)
+	var from: float = here.call(a)
+	ZonePlan.buffered(g, from if side > 0.0 else float(e.len) - from)
+	var z := ZoneSite.lay(game.main, game.main.world, t, l.edge, side, from, g)
+	z.staffed = true
+	z.fill()
+	z.leave_be()
+	_ways = z.obstacles()
+	return z
+
+
+## The closure for a strip, with as much of a buffer as the street has room for.
+static func _closure(e: Dictionary, side: float, from: float) -> Dictionary:
+	var g := ZonePlan.shape("flag", e.cls, int(e.mph), e.d == "rural", BEHIND + Lay.LONG + AWAY + 5.0, 0.0)
+	return ZonePlan.buffered(g, from if side > 0.0 else float(e.len) - from)
+
+
+## And for a small job. It is over in an hour, so nobody is told where it ends.
+static func _small(e: Dictionary, long: float) -> Dictionary:
+	var g := ZonePlan.shape(ZonePlan.two_way(e, long), e.cls, int(e.mph), e.d == "rural", long, 0.0)
+	g.over = false
+	return g
+
+
+func in_the_way() -> Array:
+	return _ways if game.truck.cones else []
+
+
+func go_to(j: Dictionary) -> void:
+	if not j.kind in ["overlay", "mill_fill"] or not j.info.has("lane"):
+		await super(j)
+		return
+	# In the closed lane, behind the machines.
+	var l: Traffic.Lane = game.main.traffic.lane(j.info.lane)
+	var a := Traffic.along(l.pts, l.cum, float(j.info.s) - BEHIND + 5.0)
+	var h := Vector3(a[1].x, 0, a[1].z).normalized()
+	await game._travel(spot(j).name, j.at, true, func() -> Array: return [a[0] + h.cross(Vector3.UP) * 1.5, h])
+
+
+func _flag(delta: float) -> void:
+	if not game.truck.cones:
+		return
+	(game.main.traffic.obstacles as Array).append_array(_ways)
+	var z := game.truck._cones as ZoneSite
+	if z:
+		z.mind(delta)
 
 
 # --- the big machines
@@ -286,34 +410,17 @@ func _train(delta: float) -> void:
 		if r.usable:
 			r.usable.queue_free()
 			r.usable = null
-		if r.s > Lay.LONG + 32.0:
+		if r.s > Lay.LONG + AWAY:
 			_leaving.erase(r)
 			r.queue_free()
 	_feed(delta)
-	# The lane stays closed for as long as the cones are out.
-	var closed: Dictionary = game.main.traffic.closed
-	if game.truck.cones:
-		closed[lane] = minf(float(closed.get(lane, INF)), float(active.info.s) - 26.0)
-	else:
-		closed.erase(lane)
-	if game.truck.cones != (_cone_row != null):
-		if _cone_row:
-			_cone_row.queue_free()
-			_cone_row = null
-		else:
-			var kit := {}
-			for i in 10:
-				game.truck._cone(kit, lay.spot(-10.0 + i * 6.0, -Lay.WIDE / 2.0 - 0.1) + Vector3(0, 0.02, 0))
-			_cone_row = MeshInstance3D.new()
-			_cone_row.mesh = Hardware.commit(kit)
-			add_child(_cone_row)
 
 
 func get_on(r: Rig) -> void:
 	if riding or game.player.truck:
 		return
 	if not game.truck.cones:
-		blame(12, "You took a machine into a street with no cones out")
+		blame(12, "You took a machine into a street with no signs or cones out")
 	riding = r
 	r.ridden = true
 	r.usable.process_mode = Node.PROCESS_MODE_DISABLED
@@ -328,14 +435,19 @@ func get_off() -> void:
 	riding = null
 	if r == null:
 		return
-	r.ridden = false
-	if r.usable:
-		r.usable.process_mode = Node.PROCESS_MODE_INHERIT
-		(r.usable as CollisionObject3D).collision_layer = Usable.LAYER
+	_leave_be(r)
 	game.player.perch = {}
 	var p := lay.spot(r.s, r.x + 2.1)
 	game.player.global_position = _drop(p) + Vector3(0, 0.05, 0)
 	game.player.velocity = Vector3.ZERO
+
+
+## Nobody is on it any more: it can be climbed on again.
+func _leave_be(r: Rig) -> void:
+	r.ridden = false
+	if r.usable:
+		r.usable.process_mode = Node.PROCESS_MODE_INHERIT
+		(r.usable as CollisionObject3D).collision_layer = Usable.LAYER
 
 
 func call_load() -> void:
@@ -351,7 +463,7 @@ func call_load() -> void:
 	_dump = MeshInstance3D.new()
 	_dump.mesh = RigModels.mesh("dump")
 	add_child(_dump)
-	_dump_s = Lay.LONG + 26.0
+	_dump_s = Lay.LONG + AWAY - 6.0
 	_dump_to = rigs.paver.s + 10.0
 	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), "Dump truck, 16 tons", func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
 	u.second = _send_back
@@ -366,7 +478,7 @@ func _take_load() -> void:
 	if absf(_dump_s - _dump_to) > 0.1 or not i.has("load_heat"):
 		return
 	if not i.has("read_load"):
-		blame(6, "You took a load without putting the thermometer into it")
+		blame(6, "You took a load without checking it with the thermometer")
 	var r: Rig = rigs.paver
 	r.mix_heat = i.load_heat
 	i.laid_heat = i.load_heat
@@ -384,7 +496,7 @@ func _send_back() -> void:
 	if float(i.load_heat) > 270.0:
 		deed("good_load_back")
 	i.erase("load_heat")
-	_dump_to = Lay.LONG + 32.0
+	_dump_to = Lay.LONG + AWAY
 
 
 func _feed(delta: float) -> void:
@@ -395,12 +507,12 @@ func _feed(delta: float) -> void:
 		_dump_to = r.s + 7.4
 		if r.mix < 4.5:
 			_dump.mesh = RigModels.mesh("dump")
-			_dump_to = Lay.LONG + 32.0
+			_dump_to = Lay.LONG + AWAY
 	elif r == null:
-		_dump_to = Lay.LONG + 32.0
+		_dump_to = Lay.LONG + AWAY
 	_dump_s = move_toward(_dump_s, _dump_to, delta * 3.4)
 	_dump.global_transform = Transform3D(Basis.looking_at(lay.heading(_dump_s), Vector3.UP), lay.spot(_dump_s, 0.0) + Vector3(0, 0.02, 0))
-	if _dump_s > Lay.LONG + 31.0 and _dump_to > Lay.LONG + 31.0:
+	if _dump_s > Lay.LONG + AWAY - 1.0 and _dump_to > Lay.LONG + AWAY - 1.0:
 		_dump.queue_free()
 		_dump = null
 
@@ -480,7 +592,7 @@ func _hole_hint() -> String:
 		"tack": return "Brush tack on the bottom and the sides" if Kit.has("tack_can") else "Needs a can of tack coat from the truck"
 		"fill": return ("Shovel in hot mix" if int(h.lifts) == 1 else "Shovel in lift %d of %d" % [int(active.info.lift) + 1, h.lifts]) if Kit.has("hot_mix") else "Needs hot mix from the truck"
 		"tamp": return "Go over it with the plate"
-		"seal": return "Seal the joint all round" if Kit.has("joint_seal") else "Needs joint sealer from the truck"
+		"seal": return "Seal the joint all around" if Kit.has("joint_seal") else "Needs joint sealer from the truck"
 	return ""
 
 
@@ -489,7 +601,7 @@ func _hole_work() -> void:
 	var s: Dictionary = i.step
 	var h: Dictionary = HOLES[active.kind]
 	if not game.truck.cones:
-		blame(8, "You worked in the street with no cones out")
+		blame(8, "You worked in the street with no signs or cones out")
 	match _hole_next():
 		"cut":
 			s.cut = true
@@ -618,14 +730,14 @@ func _crack_work(k: int, pts: Array) -> void:
 	if c.sealed:
 		return
 	if not game.truck.cones:
-		blame(8, "You worked in the street with no cones out")
+		blame(8, "You worked in the street with no signs or cones out")
 	if not c.blown:
 		c.blown = true
 		_ribbon(k, pts, 0.026, Color(0.004, 0.004, 0.004), 1.0, 0.014)
 		_noise(c.at, "rattle")
 		return
 	if float(i.kettle) < 370.0:
-		GameState.toast.emit("At %d°F it only drags in strings. It wants 380." % roundi(i.kettle), "warn")
+		GameState.toast.emit("At %d°F it just drags in strings. It needs 380." % roundi(i.kettle), "warn")
 		deed("cold_seal")
 		return
 	if Kit.draw("crack_seal").is_empty():
@@ -685,13 +797,13 @@ func _riser() -> String:
 func _cover_hint() -> String:
 	var s: Dictionary = active.info.step
 	if not s.has("free"):
-		return "Saw round the frame and dig it free"
+		return "Saw around the frame and dig it free"
 	if not s.has("raised"):
 		return "Set the %s" % Kit.low(_riser()) if _riser() != "" else "Needs a manhole riser from the truck"
 	if absf(float(active.info.gap)) > 0.26 and not s.has("packed"):
-		return "Take the riser out again"
+		return "Take the riser back out"
 	if not s.has("packed"):
-		return "Pack hot mix round it" if Kit.has("hot_mix") else "Needs hot mix from the truck"
+		return "Pack hot mix around it" if Kit.has("hot_mix") else "Needs hot mix from the truck"
 	return ""
 
 
@@ -699,7 +811,7 @@ func _cover_work() -> void:
 	var i: Dictionary = active.info
 	var s: Dictionary = i.step
 	if not game.truck.cones:
-		blame(8, "You worked in the street with no cones out")
+		blame(8, "You worked in the street with no signs or cones out")
 	if not s.has("free"):
 		s.free = true
 		var k := {}
@@ -773,7 +885,7 @@ func _yard() -> void:
 func _swap(part: String, name_: String, right: bool) -> void:
 	var i: Dictionary = active.info
 	if i.lit:
-		blame(6, "You changed a part of the burner with it switched on")
+		blame(6, "You changed a burner part with it switched on")
 		i.lit = false
 	if i.step.has(name_) or Kit.draw(part).is_empty():
 		return
@@ -796,6 +908,7 @@ func _work(delta: float) -> void:
 	if active.is_empty() or not at_job:
 		return
 	var i: Dictionary = active.info
+	_flag(delta)
 	if big():
 		_train(delta)
 		_ride(delta)
@@ -814,6 +927,8 @@ func _ride(delta: float) -> void:
 	if riding == null:
 		return
 	if not is_instance_valid(riding) or game.player.perch.is_empty():
+		if is_instance_valid(riding):
+			_leave_be(riding)
 		riding = null
 		return
 	var typing: bool = game.player.frozen
@@ -872,7 +987,7 @@ func _gauge() -> void:
 func test(q: Vector2, c: int) -> void:
 	var l: Array = active.info.tests
 	if l.any(func(o: Array) -> bool: return Vector2(o[0], o[1]).distance_to(q) < 5.0):
-		GameState.toast.emit("Too near the last one. Take the next at least 15 feet away.", "info")
+		GameState.toast.emit("Too close to the last one. Take the next at least 15 feet away.", "info")
 		return
 	l.append([q.x, q.y, lay.dens[c]])
 	game.hud.toast("Test %d: %.1f percent" % [l.size(), lay.dens[c] * 100.0], "good" if lay.dens[c] >= 0.92 and lay.dens[c] <= 0.97 else "warn")
@@ -916,23 +1031,23 @@ func checks() -> Array:
 	var s: Dictionary = i.get("step", {})
 	match active.kind:
 		"overlay", "mill_fill":
-			var l := [["Swept clean", done("broom") or done("paver")], ["Tacked all over", done("tack")], ["The new mat is down", done("paver")], ["Rolled, every part of it", done("roller")], ["Three density tests", (i.get("tests", []) as Array).size() >= 3]]
+			var l := [["Swept clean", done("broom") or done("paver")], ["Tacked all over", done("tack")], ["New mat down", done("paver")], ["Every part of it rolled", done("roller")], ["Three density tests", (i.get("tests", []) as Array).size() >= 3]]
 			if active.kind == "mill_fill":
 				l.push_front(["Milled", done("mill")])
 			return l
-		"pothole", "trench": return [["Cut back to sound pavement", s.has("cut")], ["Clean, dry and tacked", s.has("tack")], ["Filled and tight", s.has("tight")], ["The joint is sealed", s.has("seal")]]
+		"pothole", "trench": return [["Cut back to solid pavement", s.has("cut")], ["Clean, dry and tacked", s.has("tack")], ["Filled and tight", s.has("tight")], ["Joint sealed", s.has("seal")]]
 		"crack":
 			var n: int = (i.get("cracks", []) as Array).filter(func(c: Dictionary) -> bool: return c.sealed).size()
-			return [["Every crack is sealed, %d of 5" % n, n == 5], ["The burner is off", at_job and not i.lit]]
-		"manhole": return [["The frame is raised", s.has("raised") and absf(float(i.gap)) < 0.26], ["Packed with hot mix", s.has("packed")], ["Checked with the straightedge", s.has("checked")]]
-		"screed_fuse", "screed_igniter": return [["The screed gets hot", at_job and float(i.heat) > 150.0], ["The burner is off again", at_job and not i.lit and s.has("new_fuse" if active.kind == "screed_fuse" else "new_igniter")]]
+			return [["Cracks sealed, %d of 5" % n, n == 5], ["Burner off", at_job and not i.lit]]
+		"manhole": return [["Frame raised", s.has("raised") and absf(float(i.gap)) < 0.26], ["Packed with hot mix", s.has("packed")], ["Checked with the straightedge", s.has("checked")]]
+		"screed_fuse", "screed_igniter": return [["Screed gets hot", at_job and float(i.heat) > 150.0], ["Burner back off", at_job and not i.lit and s.has("new_fuse" if active.kind == "screed_fuse" else "new_igniter")]]
 	return []
 
 
 func _craft(notes: Array) -> int:
 	var mark := 40
 	var i: Dictionary = active.info
-	for q: Array in [["cold_seal", 4, "You tried the sealer before it was hot"], ["wrong_riser", 8, "The first riser did not fit"], ["needless", 10, "You changed a good part"], ["good_load_back", 6, "You sent a good load back"]]:
+	for q: Array in [["cold_seal", 4, "You tried the sealer before it was hot"], ["wrong_riser", 8, "The first riser didn't fit"], ["needless", 10, "You replaced a good part"], ["good_load_back", 6, "You sent a good load back"]]:
 		if did(q[0]):
 			mark -= q[1] * mini(2, did(q[0]))
 			notes.append([-q[1], q[2]])

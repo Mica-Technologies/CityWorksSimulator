@@ -171,7 +171,7 @@ func _crashes(dt: float) -> void:
 	for e: Dictionary in now:
 		if not e.told:
 			continue
-		var key: int = e.site.id * 1000 + int(e.born)
+		var key: int = e.nr
 		if not _crash.has(key):
 			_crash[key] = {"id": 0, "wait": _rng.randf_range(NOTICED[0], NOTICED[1]), "e": e, "came": false, "flash": false, "fire": 0}
 		var c: Dictionary = _crash[key]

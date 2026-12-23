@@ -9,7 +9,7 @@ const THICK := [0.0, 9.0, 14.0, 18.0]      # tufts to a square metre
 
 var focus := Vector3.ZERO
 var _lawns := {}                # map square -> {tile -> PackedVector3Array of triangles}
-var _tiles := {}                # tile -> MultiMeshInstance3D, or true while it is planted
+var _tiles := {}                # tile -> MultiMeshInstance3D, or the number of its task while it is planted
 var _done: Array = []
 var _lock := Mutex.new()
 var _tasks: Array[int] = []
@@ -17,6 +17,7 @@ var _tuft: ArrayMesh
 var _mat := ShaderMaterial.new()
 var _t := 0.0
 var _level := -1
+var _made := 0
 var _short := true              # some tiles in reach are not planted yet
 ## Places kept bare: the ground under buildings that can be gone into.
 var bare: Array[Rect2] = []
@@ -70,12 +71,12 @@ static func tile_at(p: Vector3) -> Vector2i:
 
 
 ## The lawns among the surfaces of a map square, by tile. Runs on a worker thread.
-static func lawns(mesh: Mesh, names: Array) -> Dictionary:
+static func lawns(f: PackFile) -> Dictionary:
 	var out := {}
-	for s in mesh.get_surface_count():
-		if not names[s] in ["ground", "grass"]:
+	for s: Dictionary in f.head.surfaces:
+		if not s.mat in ["ground", "grass"]:
 			continue
-		var a := mesh.surface_get_arrays(s)
+		var a := f.arrays(s)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
 		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
@@ -83,7 +84,7 @@ static func lawns(mesh: Mesh, names: Array) -> Dictionary:
 			var p := v[ix[i]]
 			var q := v[ix[i + 1]]
 			var r := v[ix[i + 2]]
-			if names[s] == "ground":
+			if s.mat == "ground":
 				# Not the woods' floor, nor the yards that are paved or gravel.
 				var k := uv[ix[i]] + uv[ix[i + 1]] + uv[ix[i + 2]]
 				if k.x > 1.0 or k.y > 0.6:
@@ -125,7 +126,8 @@ func _process(delta: float) -> void:
 	for d: Array in some:
 		if d[1] == null:
 			continue
-		if _tiles.has(d[0]):
+		# A tile that was dug up and asked for again meanwhile has another task: that one's grass counts.
+		if _tiles.get(d[0]) is int and _tiles[d[0]] == d[2]:
 			_tiles[d[0]] = d[1]
 			add_child(d[1])
 		else:
@@ -167,8 +169,9 @@ func _process(delta: float) -> void:
 			if _tasks.size() > 12:
 				_short = true
 				return
-			_tiles[k] = true
-			_tasks.append(WorkerThreadPool.add_task(_plant.bind(k, tri, THICK[level])))
+			_made += 1
+			_tiles[k] = _made
+			_tasks.append(WorkerThreadPool.add_task(_plant.bind(k, tri, THICK[level], _bare_in(k), _made)))
 
 
 ## The tiles `r` away from one, nearest things first.
@@ -181,7 +184,17 @@ static func _ring(c: Vector2i, r: int) -> Array[Vector2i]:
 	return out
 
 
-func _plant(k: Vector2i, tri: PackedVector3Array, thick: float) -> void:
+## The bare places in a tile. The thread gets a list of its own: more are added to `bare` as places open.
+func _bare_in(k: Vector2i) -> Array[Rect2]:
+	var tile := Rect2(Vector2(k) * TILE, Vector2(TILE, TILE))
+	var out: Array[Rect2] = []
+	for b in bare:
+		if b.intersects(tile):
+			out.append(b)
+	return out
+
+
+func _plant(k: Vector2i, tri: PackedVector3Array, thick: float, none: Array[Rect2], made: int) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(k)
 	var buf := PackedFloat32Array()
@@ -201,7 +214,7 @@ func _plant(k: Vector2i, tri: PackedVector3Array, thick: float) -> void:
 				var u := (p.x * ac.z - p.y * ac.x) / d
 				var w := (ab.x * p.y - ab.z * p.x) / d
 				if u >= 0.0 and w >= 0.0 and u + w <= 1.0:
-					_tuft_at(buf, a + ab * u + ac * w, r)
+					_tuft_at(buf, a + ab * u + ac * w, r, none)
 			continue
 		var n := area * thick
 		for j in int(n) + (1 if r.randf() < n - int(n) else 0):
@@ -212,7 +225,7 @@ func _plant(k: Vector2i, tri: PackedVector3Array, thick: float) -> void:
 				w = 1.0 - w
 			var p := a + ab * u + ac * w
 			if tile.has_point(Vector2(p.x, p.z)):
-				_tuft_at(buf, p, r)
+				_tuft_at(buf, p, r, none)
 	var mi: MultiMeshInstance3D = null
 	if buf.size() > 0:
 		var mm := MultiMesh.new()
@@ -225,12 +238,12 @@ func _plant(k: Vector2i, tri: PackedVector3Array, thick: float) -> void:
 		mi.material_override = _mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_lock.lock()
-	_done.append([k, mi])
+	_done.append([k, mi, made])
 	_lock.unlock()
 
 
-func _tuft_at(buf: PackedFloat32Array, p: Vector3, r: RandomNumberGenerator) -> void:
-	for b in bare:
+func _tuft_at(buf: PackedFloat32Array, p: Vector3, r: RandomNumberGenerator, none: Array[Rect2]) -> void:
+	for b in none:
 		if b.has_point(Vector2(p.x, p.z)):
 			return
 	var a := r.randf() * TAU

@@ -8,7 +8,7 @@ const REAL_SIZE := {
 	"pull": 0.13, "sprinkler": 0.07, "detector": 0.16, "residential": 0.15, "detectorstrobe": 0.17,
 }
 const REAL_SIZE_NAMED := [["Bell", 0.254], ["Gong", 0.25], ["Varihorn", 0.2], ["Beam", 0.25],
-	["Duct", 0.36], ["Fire Box", 0.3], [["Tessmark", "Ceiling"], 0.173], ["Halvex HA", AS_REAL]]
+	["Duct", 0.36], ["Fire Box", 0.3], [["Tessmark", "Ceiling"], 0.173]]
 const AS_REAL := 0.1175
 const AS_SHOWN := 0.186
 const READ_BOOST := AS_SHOWN / AS_REAL
@@ -87,21 +87,20 @@ func boost(id: String) -> float:
 	return READ_BOOST if real_size(id) > 0.0 else 1.0
 
 
-## The mesh scaled by k about its origin, materials kept.
+## The mesh scaled by k about its origin, its plain finishes joined in one surface.
 static func _scaled(m: ArrayMesh, k: float) -> ArrayMesh:
-	if m == null or is_equal_approx(k, 1.0):
+	if m == null:
 		return m
-	var out := ArrayMesh.new()
+	var parts := []
 	for i in m.get_surface_count():
 		var arrays := m.surface_get_arrays(i)
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for j in verts.size():
-			verts[j] *= k
-		arrays[Mesh.ARRAY_VERTEX] = verts
-		out.add_surface_from_arrays(m.surface_get_primitive_type(i), arrays)
-		out.surface_set_material(i, m.surface_get_material(i))
-		out.surface_set_name(i, m.surface_get_name(i))
-	return out
+		if not is_equal_approx(k, 1.0):
+			for j in verts.size():
+				verts[j] *= k
+			arrays[Mesh.ARRAY_VERTEX] = verts
+		parts.append([arrays, m.surface_get_material(i), m.surface_get_name(i)])
+	return Plain.mesh(parts)
 
 
 func _mount_basis(id: String) -> Basis:

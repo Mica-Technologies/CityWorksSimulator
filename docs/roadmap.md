@@ -19,31 +19,23 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
 |---|---|---|
 | `fire-work` | Emergency lights and exit signs, calls in all 22 buildings, firefighters who walk in | Rerun `alarm` to `alarm_d`, `menus`, `title`, `ls`, `input_`, `lesson`, `shift`, `fire`. Merge first: `main` can crash while walking through a very large building (more than 64 reflection probes), and this branch fixes it |
 | `power-work` | The power company and street lighting, 23 kinds of job | `power_c`: the tree job parked the truck out of reach; the fix is in but has never run. Also never run: storm outages for a second player, and hydrants kept off the new poles. It fixes the reflection probes in its own way: keep one of the two fixes |
-| `cell-work` | The cell carrier, 17 kinds of job | `cell_e`: coverage was too weak in one check; the fix has not run. Rerun `radio_a` to `radio_e`, whose files it shares. A roof box cuts into the cable bridge at the roof site |
-| `trash-work` | Sanitation and the road crew | `trash_arm` failed on `--seed=3` and `--seed=7`: the side loader got stuck. The fix loads but has not been played. Rerun every `trash` and `road` part; `road_day` has never run. Look at new pictures of cracks, saw cuts and sealant |
+| `cell-work` | The cell carrier, 17 kinds of job | `cell_e`, `radio_a` and `radio_b` pass. Rerun `radio_c` to `radio_e`, whose files it shares. |
+| `trash-work` | Sanitation and the road crew | `trash`, `road` and `trash_arm` pass, the last also with `--seed=1`, `2`, `3`, `7` and `11`. One `road` run in about twenty put 338 minutes on a ten-minute job, cause unknown: look at the minutes in its log. Rerun the other `trash` and `road` parts; `road_day` has never run. Look at new pictures of cracks, saw cuts and sealant |
 
 ## Still to build
 
-- **Dispatcher:** hand jobs to every trade and to other players, such as a downed pole to the power company.
-- **Recordings:** 21 "Fire desk" lines are missing for newer buildings, so the `radio` test fails. Run
-  `tools/voice/build.mjs` once, after every trade is merged. It needs Piper and its four voices.
-- **Playing together:** radio repairs, water, paving, power outages and turnouts are not shared yet. Nobody has
-  tried two real computers or a real microphone.
-- **Signal technician:** start the day at the signal shop. Guide pages for the detector types.
-- **Bicycles to ride:** a technician can take a bicycle to a job close by. It carries a small bag of supplies,
-  not what the truck does.
-- **A new name:** the game becomes City Works Simulator, since it is no longer only about technicians. Change
-  the project name, the packages, the README and the docs in one commit, after the four branches are merged and
-  before the first release: the installers' ids cannot change after that. Saves come along from the old folder.
-- **More roles, later:** bus driver first (routes, stops, passengers, a timetable, priority at signals), then
-  snow plow and salt, tow truck, fire engine crew, train engineer, street sweeper, tree crew and police traffic
-  detail. Each uses something the city already has.
-- **Wording:** go over everything the player reads, in every trade, and say it the way a person would. "The
-  fault is put right" is the kind of line to replace: "Fault fixed" or "You fixed the fault" is friendlier.
-- **Speed:** big buildings draw about 1,500 separate wall meshes; joining them is the main saving.
-- **Looks:** older vehicle shapes, bare upper walls in some shops, the title camera close to the van, blocky
-  close-ups of the street light head and fallen limbs, and speckled shadows on bark.
-- **Small things:** the hint row says "tablet" when Tab brings out the phone. A repaired LED is not saved.
+- **Work zones:** `zone` and `zone_b` have not been played with a window yet, nor `paving` to `paving_c` since they got signs
+  and flaggers. There is no pilot car, and people on foot do not take the detour round a closed sidewalk. Other trades can
+  ask for a zone (`ZoneCrew.request`), but none does yet.
+- **Dispatcher:** crews sent by the computer drive and work on the console only: nobody sees them in the street,
+  and what they mend was never broken there. Handing jobs to a real second player has not been tried.
+- **Recordings:** every line has a recording again (38 were said for the newer buildings). Run
+  `tools/voice/build.mjs` again whenever a trade adds lines or the map gains buildings: it says only what is missing.
+- **Fuel:** `--auto=fuel` has never been played with a window, so nobody has seen the stations yet. Traffic drives past the stations and never stops at one.
+- **Playing together:** nobody has tried two real computers or a real microphone. Another player's work is shown but
+  not shared step by step: you can mend their valve or their radio site, not roll their asphalt.
+- **Speed:** a big building's walls and fixtures are joined now. What is left is its lights: the hospital has 837,
+  and all of them count while the player is near it. Room signs and smoke detectors have far more triangles than show.
 - **Release:** bring the README up to date, run `node tools/test.mjs` and every play-through, build the
   packages, and run the GitHub workflows for the first time.
 

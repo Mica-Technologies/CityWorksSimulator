@@ -9,7 +9,9 @@ choice. It looks beside the project, beside the program, and in the player's own
 2. Change the plan: size, river and freeway (leave either out if there is none), arterials, the grid of
    districts, street names, and the list of settings it exports by default.
 3. Build it: `node --max-old-space-size=12000 tools/world/build.mjs <id>`. It writes `game/maps/<id>/`.
-4. The build checks every signal against the MUTCD and stops on any Standard that is broken.
+4. The build checks every signal, sign and pavement marking against the MUTCD and stops, before it
+   writes anything, on any Standard that is broken. Guidance that is not met is listed. See
+   [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
 5. Run the `map` part of the engine test. It covers every map it finds.
 
 Nothing in the game names a map or a place, so no game code changes. A saved career belongs to the
@@ -27,9 +29,17 @@ buildings and trees off it and makes the drives. `plan` is a file in `game/data/
 large the lot is, which side faces the street (`front`) and where the drives meet it (`drives`). An `optional` one
 is left out if no lot fits. `trade` names the crew that works out of it.
 
+`substations`, a list of `{ id, name, near }`, says where the power company takes its power. The build finds a lot
+for each and lays the grid from there: feeders along the main streets on poles, or under them in the center, a fuse
+where each street leaves the line, transformers, and a wire to each house. Every window, signal and street light
+knows its transformer. With no list there is one substation.
+
 The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
 `node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs
-and emergency lights come out.
+and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store in the same way. Every premises
+with the plan `corner_store` gets its own name over the door, awning and brick from the game. It also writes
+`fuel_station`: the same store at the back of a deeper lot with two driveways. The game adds the canopy, pumps and price
+sign. The first word of its name picks the colors: Nightjar, Quillgate or Fernhollow, all made up.
 
 ## Bicycles
 
@@ -53,14 +63,70 @@ Each edge of `world.json` that has a facility carries `bike`: its kind, its side
 and the crosswalk to use where it stops short. A signal may carry `bikes` (faces), `bike` (their parent phases and
 least green) and `stages` (two-stage boxes).
 
+## Metro
+
+`metro` in the map's settings names the agency, the headway in seconds and the lines. Merrimack's are in
+`tools/world/maps/merrimack_metro.mjs`. A line has an id, a name, a letter, a color, the points its track goes through and its
+stations from one end to the other. A station says where it is and whether its platform is an island or at the sides. It can
+be `open` (above ground), or `below` another one, where two lines cross. `tight` allows a station with one way in where the
+street has little room, and `yard` puts the yard and the crew room behind the last station of a line.
+
+`tools/world/metro.mjs` does the rest. It rounds the curves, finds a depth with grades of 4% at most, and digs. For each
+station it looks for ways in that keep clear of the road, driveways, hydrants and crosswalks, and cuts the stairs out of the
+ground. It stops the build if a station has no way in. It runs after the streets and signals are finished and changes none of
+them. A map that leaves `metro` out has no trains and no operator's trade.
+
+## Buses
+
+A map may have a bus network: `transit` in its settings gives the agency, the street with the bus lane and the routes,
+each with the places it goes by. `tools/world/transit.mjs` finds the way over real lanes, there and back, and puts a stop
+every few hundred meters. A stop is on the far side of its junction where it can be, with 27 m of curb kept clear, off
+driveways, hydrants, crosswalks and tracks. It gets a flag with its routes, and a bench or a shelter where there is room
+and enough people. Timepoints and running times come from the speed limits, the turns and the stops on the way.
+
+The network is written to `transit.json` beside `world.json`: `stops` (street, direction, where the front door goes, where
+people wait) and `routes` (the way as streets and directions, and the stops with meters and seconds from the start).
+`TransitNet` reads it and knows nothing of buses, so rail could use the same file. The garage is a building in `premises`
+named by the agency. A map without `transit` has no bus work.
+
 ## What the folder holds
 
 | File | |
 |---|---|
 | `map.json` | name, region, size, number of signals, local rules and agency names |
 | `world.json` | street network, lanes and the full design of each signal |
+| `transit.json` | bus stops, routes and running times. A map without it has no bus work |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |
+| `cell.json` | where the phone carrier's sites and small cells stand. It needs `radio.json`. `node tools/world/cell_map.mjs <map>` writes it alone. A map without it has no cell trade |
+| `metro.json` | the metro: tracks, blocks, signals, stations and the yard |
+| `metro/` | what is drawn and walked on: `u_` squares are seen from the street, `d_` squares only from below |
 | `chunks/` | each 200 m square in full detail |
 | `far.bin` | the light version of every square |
 | `prefabs.bin` | houses, trees and street furniture |
+| `grid.json`, `grid.png` | the power grid: poles, transformers and street lights, and which transformer feeds each spot |
 | `map.png` | the drawn map for the tablet |
+
+## What the MUTCD check rests on
+
+The checks are in `tools/world/mutcd.mjs` (signals) and `tools/world/signs.mjs` (signs and markings). A `must`
+stops the build; a `should` is listed. The federal text could not be reached when they were checked. They were
+read in two states' adoptions of the 11th Edition, Indiana's (December 2025) and Minnesota's (June 2026); what
+the two have in common is taken for the federal text.
+
+| Rules | How far they are verified |
+| --- | --- |
+| 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2C.04, 2G.03, 2G.07, 3A.04, 3B.02, 3B.19 to 3B.21, 3C.03, 3E.03, 4A.07, 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
+| MA 4D.05, MA 4D.07, MA 4H.01 (what Massachusetts adds) | Unverified: the state's text was not read |
+| No through face centered on a right-turn lane; two pedestrian heads at every crosswalk | Unverified: no section was found that says it |
+| 4F.17, how long yellow and red must be | The manual leaves it to engineering practice; the kinematic equation is this project's choice |
+
+Guidance in the 11th Edition, held as a must here. The build stops on these too, and says which they are:
+
+| Section | Rule |
+| --- | --- |
+| 4D.09 | The bottom of a face on a post no more than 19 ft up |
+| 4F.17 | Yellow from 3 to 6 s, red clearance no more than 6 s |
+| 4H.11 | Bicycle yellow of at least 3 s |
+| 4I.06 | Time to clear a crosswalk at 3.5 ft/s |
+| 4I.06 | A walk of at least 7 s |
+| 9E.09 | A shared-lane mark well clear of the curb, and none at 40 mph or more |

@@ -30,17 +30,13 @@ static func setup() -> void:
 	_m.paint_green.render_priority = -1
 	_m.sealant = _shader("paint")
 	_m.sealant.set_shader_parameter("color", Color(0.022, 0.022, 0.024))
-	for k in ["facade", "water", "lamp", "canopy", "flat", "leaf"]:
+	for k in ["facade", "water", "metro", "lamp", "canopy", "flat", "leaf", "bark"]:
 		_m[k] = _shader(k)
 	_m.house = _shader("flat")
 	_m.house.set_shader_parameter("siding", true)
 	_m.leaf.set_shader_parameter("leaf_tex", _leaves(false))
 	_m.leaf.set_shader_parameter("pine_tex", _leaves(true))
-	var w := StandardMaterial3D.new()
-	w.albedo_color = Color(0.03, 0.03, 0.033)
-	w.cull_mode = BaseMaterial3D.CULL_DISABLED
-	w.roughness = 0.8
-	_m.wire = w
+	_m.wire = _shader("wire")
 	var s := StandardMaterial3D.new()
 	s.albedo_texture = _stop_sign()
 	s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC

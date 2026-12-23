@@ -15,6 +15,7 @@ const LONGEST := 240.0              # an engine that is stuck somewhere gets the
 var game: Game
 var held := Callable()               # whether a dispatcher decides about this building
 var minutes := 0.0
+var egress := {}                    # place id: Egress
 var wiring := {}                    # place id: FireWiring
 var log := []                       # [time of day in seconds, text], the newest first
 var _until := {}                    # place id: on test until this minute
@@ -28,8 +29,13 @@ func setup(g: Game) -> void:
 
 
 func _opened(p: Premises.Place) -> void:
-	wiring[p.id] = FireWiring.new(p)
+	p.wiring = FireWiring.new(p)
+	wiring[p.id] = p.wiring
 	p.fire.city_sends = true
+	p.lamps_off = false
+	var e := Egress.new().setup(p)
+	p.root.add_child(e)
+	egress[p.id] = e
 	_calls.erase(p.id)
 
 
@@ -48,7 +54,7 @@ func test(p: Premises.Place, for_minutes: float) -> void:
 
 func restore(p: Premises.Place) -> void:
 	_until.erase(p.id)
-	_note("%s back in service. Any signal now goes to the fire department." % p.d.name)
+	_note("%s back in service. Any alarm now goes to the fire department." % p.d.name)
 
 
 ## The alarm that sounds now has been dealt with: nobody is called for it.
@@ -70,6 +76,9 @@ func state(id: String) -> String:
 
 
 func pass_(m: float) -> void:
+	for e: Variant in egress.values():
+		if is_instance_valid(e):
+			e.pass_(m)
 	minutes += m
 
 
@@ -89,8 +98,8 @@ func _process(delta: float) -> void:
 	for id: String in _until.keys():
 		if _until[id] <= minutes:
 			_until.erase(id)
-			_note("The test time is over. The account is back in service.")
-			GameState.toast.emit("Monitoring station: the test time is over. Any signal now goes to the fire department.", "warn")
+			_note("Your test time is up. The account is back in service.")
+			GameState.toast.emit("Monitoring station: your test time is up. Any alarm now goes to the fire department.", "warn")
 	for p in game.main.premises.places:
 		if p.ready and wiring.has(p.id):
 			wiring[p.id].step(dt)
@@ -120,7 +129,7 @@ func _watch(p: Premises.Place, dt: float) -> void:
 				c.st = "known" if yes else "calling"
 				c.t = 0.0
 				_note("Fire alarm from %s.%s" % [p.d.name, " On test: logged, nobody called." if yes else ""])
-				GameState.toast.emit("Monitoring station: alarm received from %s. %s" % [p.d.name, "You are on test, so nobody is called." if yes else "Calling the fire department."], "good" if yes else "danger")
+				GameState.toast.emit("Monitoring station: alarm received from %s. %s" % [p.d.name, "You're on test, so nobody gets called." if yes else "Calling the fire department."], "good" if yes else "danger")
 				received.emit(p, yes)
 		"known":
 			if not alarm:
@@ -141,12 +150,20 @@ func _watch(p: Premises.Place, dt: float) -> void:
 				c.t = 0.0
 				var hot: bool = p.fire.sim.burning() or not p.fire.incident.is_empty() and not p.fire.incident.restored
 				p.fire.fd_arrive()
+				if there:
+					var e: Vector3 = game.fire.engine.pos
+					c.party = FireParty.new()
+					p.root.add_child(c.party)
+					c.party.setup(p, game.main.world, e + (p.gate(3.0) - e).limit_length(2.4))
 				arrived.emit(p, hot)
 				if not hot:
 					_note("The engine is at %s." % p.d.name)
-					GameState.toast.emit("The engine is at the door. There is no fire. The captain wants a word with whoever set it off.", "danger")
+					GameState.toast.emit("The engine is at the door. There's no fire. The captain wants a word with whoever set it off.", "danger")
 		"there":
-			if not p.fire.fd_on_site:
+			var party: Variant = c.get("party")
+			if not p.fire.fd_on_site and (not is_instance_valid(party) or party.done or c.t > 240.0):
+				if is_instance_valid(party):
+					party.queue_free()
 				game.fire.leave()
 				c.st = "known"
 
@@ -156,6 +173,6 @@ func _send(p: Premises.Place) -> void:
 	if GameState.radio == 0 or GameState.captions == 0 or GameState.automated:
 		GameState.toast.emit("Dispatch: fire alarm, %s." % p.d.address, "danger")
 	var far: float = p.gap(game.main.premises.focus)
-	_calls[p.id] = {"st": "coming", "t": 0.0, "engine": far < 220.0 and game.fire.to_address(p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] + 3.0))}
-	game.fire.answer(p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] + 3.0))
+	_calls[p.id] = {"st": "coming", "t": 0.0, "engine": far < 220.0 and game.fire.to_address(p.gate(-3.0))}
+	game.fire.answer(p.gate(-3.0))
 	sent.emit(p)

@@ -2,6 +2,7 @@
 // Each is modelled about its foot with its front to -Z. A colour of null takes the instance's own.
 import { Kit } from './mesh.mjs';
 import { rng } from './util.mjs';
+import { LINE } from './line_prefabs.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
@@ -134,10 +135,10 @@ function tree(kit, kind, seed) {
 	const r = rng(seed), bark = kind === 'birch' ? [0.62, 0.6, 0.56] : [0.16, 0.125, 0.095];
 	const H = { maple: 10.5, oak: 13, birch: 9.5 }[kind], R = { maple: 3.6, oak: 5, birch: 2.5 }[kind], t = { maple: 0.2, oak: 0.3, birch: 0.12 }[kind];
 	const fork = H * 0.3;
-	kit.tube([[0, -0.4, 0], [0.05, fork * 0.5, 0], [0, fork, 0.05]], [t * 1.35, t, t * 0.85], bark, 0.95, 7, false);
+	kit.tube([[0, -0.4, 0], [0.05, fork * 0.5, 0], [0, fork, 0.05]], [t * 1.35, t, t * 0.85], bark, 0.95, 10, false, 'bark');
 	for (let i = 0; i < 5; i++) {
 		const a = (i / 5) * Math.PI * 2 + r(), l = R * r.range(0.45, 0.7);
-		kit.tube([[0, fork - 0.1, 0.05], [Math.cos(a) * l * 0.45, fork + H * 0.18, Math.sin(a) * l * 0.45], [Math.cos(a) * l, H * r.range(0.62, 0.8), Math.sin(a) * l]], [t * 0.62, t * 0.36, 0.03], bark, 0.95, 5, false);
+		kit.tube([[0, fork - 0.1, 0.05], [Math.cos(a) * l * 0.45, fork + H * 0.18, Math.sin(a) * l * 0.45], [Math.cos(a) * l, H * r.range(0.62, 0.8), Math.sin(a) * l]], [t * 0.62, t * 0.36, 0.03], bark, 0.95, 6, false, 'bark');
 	}
 	leaves(kit, r, [0, H * 0.66, 0], [R, H * 0.37, R], kind === 'oak' ? 62 : 48, R * 0.52, LEAF[kind]);
 }
@@ -160,7 +161,7 @@ function leaves(kit, r, c, e, n, size, col) {
 }
 function pine(kit, seed) {
 	const r = rng(seed), H = 13.5;
-	kit.tube([[0, -0.4, 0], [0, H * 0.96, 0]], [0.24, 0.03], [0.17, 0.12, 0.09], 0.95, 7, false);
+	kit.tube([[0, -0.4, 0], [0, H * 0.96, 0]], [0.24, 0.03], [0.17, 0.12, 0.09], 0.95, 9, false, 'bark');
 	const s = kit.get('leaf');
 	for (let y = 2; y < H - 0.3; y += 0.72) {
 		const R = 3.1 * Math.pow(1 - (y - 1.4) / H, 0.85) + 0.15, n = 5;
@@ -175,28 +176,15 @@ function pine(kit, seed) {
 	}
 }
 
-function utilityPole(kit, light) {
-	kit.tube([[0, -1, 0], [0, 11.6, 0]], [0.165, 0.11], WOOD, 0.95, 8);
-	kit.b(-1.2, 10.75, -0.13, 1.2, 10.87, -0.02, WOOD, 0.95, '');
-	for (const x of [-1.1, -0.45, 1.1]) kit.tube([[x, 10.87, -0.075], [x, 11.02, -0.075]], [0.03, 0.045], [0.34, 0.36, 0.37], 0.3, 6);
-	kit.tube([[0.32, 8.5, 0], [0.32, 9.35, 0]], 0.2, [0.45, 0.47, 0.48], 0.5, 10);
-	kit.b(-0.05, 7.05, -0.22, 0.05, 7.2, -0.14, [0.1, 0.1, 0.1], 0.6, '');
-	if (light) cobra(kit, 8.2, 2.4, [0, 0]);
+/** A STOP sign on its post: R from the middle of the face to a corner, its middle `up` metres from the ground. */
+function stopSign(k, R, up) {
+	k.b(-0.03, -0.3, 0, 0.03, up + 0.45, 0.03, GALV, 0.5);
+	const s = k.get('sign'), n = 8;
+	const m = s.vert([0, up, -0.012], [0, 0, -1], [0.5, 0.5], [0, 0]);
+	const ring = Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return s.vert([x * R, up + y * R, -0.012], [0, 0, -1], [0.5 - x * 0.5, 0.5 - y * 0.5], [0, 0]); });
+	for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
+	k.tube([[0, up, -0.008], [0, up, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
 }
-function cobra(kit, y, reach) {
-	kit.tube([[0, y, -0.1], [0, y + 0.45, -reach * 0.4], [0, y + 0.62, -reach * 0.8], [0, y + 0.62, -reach]], [0.035, 0.032, 0.03, 0.03], GALV, 0.45, 6);
-	kit.b(-0.13, y + 0.56, -reach - 0.62, 0.13, y + 0.7, -reach + 0.05, [0.5, 0.52, 0.53], 0.4, '');
-	lamp(kit, [-0.1, y + 0.545, -reach - 0.58], [0.1, y + 0.56, -reach - 0.12]);
-}
-/** A lit face: the "lamp" material glows after dark. */
-function lamp(kit, lo, hi) {
-	const k = new P();
-	k.box(lo, hi, [1, 0.86, 0.66], 0.4);
-	const s = kit.get('lamp'), f = k.s.flat, base = s.count;
-	s.v.push(...f.v);
-	for (const i of f.i) s.i.push(i + base);
-}
-
 const G = {
 	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
 	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
@@ -204,20 +192,7 @@ const G = {
 	house_triple_a: (k) => triple(k, 0), house_triple_b: (k) => triple(k, 2),
 	tree_maple_a: (k) => tree(k, 'maple', 3), tree_maple_b: (k) => tree(k, 'maple', 8), tree_oak: (k) => tree(k, 'oak', 5), tree_birch: (k) => tree(k, 'birch', 9), tree_pine: (k) => pine(k, 4),
 	bush: (k) => leaves(k, rng(12), [0, 0.55, 0], [0.75, 0.62, 0.75], 14, 0.55, LEAF.bush),
-	pole_utility: (k) => utilityPole(k, false), pole_utility_light: (k) => utilityPole(k, true),
-	light_cobra: (k) => {
-		k.tube([[0, 0, 0], [0, 0.5, 0]], 0.17, CONC, 0.9, 10);
-		k.tube([[0, 0.3, 0], [0, 9.1, 0]], [0.1, 0.055], GALV, 0.4, 8);
-		cobra(k, 8.7, 2.5);
-	},
-	light_acorn: (k) => {
-		k.tube([[0, 0, 0], [0, 0.32, 0], [0, 0.45, 0], [0, 0.8, 0], [0, 0.95, 0], [0, 3.3, 0], [0, 3.42, 0], [0, 3.5, 0]], [0.23, 0.22, 0.15, 0.13, 0.085, 0.055, 0.12, 0.12], BLACK, 0.45, 10);
-		const s = new P();
-		s.tube([[0, 3.5, 0], [0, 3.68, 0], [0, 3.95, 0], [0, 4.14, 0]], [0.12, 0.21, 0.19, 0.07], [1, 0.86, 0.66], 0.4, 10);
-		const t = k.get('lamp');
-		t.v.push(...s.s.flat.v); t.i.push(...s.s.flat.i);
-		k.tube([[0, 4.14, 0], [0, 4.2, 0], [0, 4.34, 0]], [0.09, 0.05, 0.012], BLACK, 0.45, 8);
-	},
+	...LINE,
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
 		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 10);
@@ -236,14 +211,9 @@ const G = {
 		for (let y = 8.2; y < 25; y += 0.45) k.b(-0.2, y, 1.52, 0.2, y + 0.03, 1.56, GALV, 0.4, '');
 		for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, b = ((i + 1) / 24) * Math.PI * 2; for (const y of [35.4, 35.9]) k.tube([[Math.cos(a) * 5.6, y, Math.sin(a) * 5.6], [Math.cos(b) * 5.6, y, Math.sin(b) * 5.6]], 0.025, GALV, 0.4, 5); k.tube([[Math.cos(a) * 5.6, 34.7, Math.sin(a) * 5.6], [Math.cos(a) * 5.6, 35.9, Math.sin(a) * 5.6]], 0.025, GALV, 0.4, 5); }
 	},
-	sign_stop: (k) => {
-		k.b(-0.03, -0.3, 0, 0.03, 2.95, 0.03, GALV, 0.5);
-		const s = k.get('sign'), n = 8, R = 0.41;
-		const m = s.vert([0, 2.5, -0.012], [0, 0, -1], [0.5, 0.5], [0, 0]);
-		const ring = Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return s.vert([x * R, 2.5 + y * R, -0.012], [0, 0, -1], [0.5 - x * 0.5, 0.5 - y * 0.5], [0, 0]); });
-		for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
-		k.tube([[0, 2.5, -0.008], [0, 2.5, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
-	},
+	// 30 in across on most streets, 36 in where an approach has more lanes; the bottom 7 ft up.
+	sign_stop: (k) => stopSign(k, 0.4125, 2.56),
+	sign_stop_wide: (k) => stopSign(k, 0.495, 2.62),
 	sign_post: (k) => k.b(-0.03, -0.3, -0.015, 0.03, 3.0, 0.015, GALV, 0.5),
 	/** A flexible post between bicycles and cars. */
 	bike_post: (k) => { k.tube([[0, 0, 0], [0, 0.03, 0]], 0.11, [0.03, 0.03, 0.03], 0.8, 8); k.tube([[0, 0.03, 0], [0, 0.88, 0], [0, 0.91, 0]], [0.042, 0.042, 0.028], [0.78, 0.79, 0.77], 0.45, 8); for (const y of [0.6, 0.74]) k.tube([[0, y, 0], [0, y + 0.08, 0]], 0.045, [0.95, 0.95, 0.96], 0.2, 8, false); },

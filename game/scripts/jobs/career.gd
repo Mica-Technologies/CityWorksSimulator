@@ -24,6 +24,7 @@ var care := {}                    # site id -> {wear, flaw, fails}
 var orders: Array = []            # {type, n, due}
 var on_call := false              # tonight
 var night := false                # out of bed for a call
+var turned_in := false            # clocked out, and the next day has not begun
 var today := {}
 var week := {}
 var last_week := {}
@@ -61,6 +62,8 @@ func begin(fresh: bool) -> void:
 	list.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(home) < b.at.distance_squared_to(home))
 	district.assign(list.slice(0, DISTRICT))
 	if fresh:
+		night = false
+		turned_in = false
 		now = START
 		standing = 60.0
 		care = {}
@@ -68,6 +71,8 @@ func begin(fresh: bool) -> void:
 		on_call = false
 		week = _blank()
 		last_week = {}
+		game.shop_day.fresh()
+		_relight({})
 	if today.is_empty() or fresh:
 		today = _blank()
 	if week.is_empty():
@@ -78,9 +83,12 @@ func begin(fresh: bool) -> void:
 		if not care.has(s.id):
 			care[s.id] = {"wear": rng.randf_range(0.1, 1.25), "flaw": "", "fails": -1}
 			_grow(s, rng.randf() < 0.6)
-	night = false
 	_told = 0
-	game.signals.clock = minute() * 60.0
+	game.signals.set_clock(minute() * 60.0)
+	if turned_in:
+		game.keeper.at_home()
+		sleep()
+		morning()
 
 
 static func _blank() -> Dictionary:
@@ -126,8 +134,7 @@ func pass_(minutes: float) -> void:
 	for o: Dictionary in orders.duplicate():
 		if o.due <= now:
 			orders.erase(o)
-			Kit.stock[o.type] = Kit.stock.get(o.type, 0) + o.n
-			GameState.toast.emit("Delivered to the truck: %d x %s." % [o.n, Kit.low(o.type)], "good")
+			game.shop_day.deliver(o.type, o.n, o.get("rush", false))
 			changed.emit()
 
 
@@ -144,7 +151,7 @@ func _process(delta: float) -> void:
 		GameState.toast.emit("The shift ends at 3:30. Overtime comes out of the shop's money.", "info")
 	elif not night and _told < 2 and minute() >= END:
 		_told = 2
-		GameState.toast.emit("End of the shift. Clock out from the tablet when you are done.", "info")
+		GameState.toast.emit("End of the shift. Clock out from the tablet when you're done.", "info")
 
 
 func shift_over() -> bool:
@@ -155,9 +162,10 @@ func shift_over() -> bool:
 
 func order(type: String, rush: bool) -> void:
 	var due := now + 90.0 if rush else (day() + (3 if day() % 7 == 4 else 1)) * 1440.0 + START
-	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": due})
+	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": due, "rush": rush})
 	if rush:
 		game.jobs.money -= RUSH
+	game.keeper.soon()
 	changed.emit()
 
 
@@ -176,7 +184,7 @@ func when(at: float) -> String:
 # ---------------------------------------------------------------- inspections
 
 func inspection(s: SignalSite) -> Dictionary:
-	return {"kind": "inspect", "site": s, "title": "Inspection", "text": "Routine inspection. The last was %d days ago." % roundi(wear(s) * EVERY), "limit": 40, "pay": 190.0, "deeds": [], "started": false, "info": {"seen": {}, "flaw": care[s.id].flaw if care.has(s.id) else ""}}
+	return {"kind": "inspect", "site": s, "title": "Inspection", "text": "Routine inspection. The last one was %d days ago." % roundi(wear(s) * EVERY), "limit": 40, "pay": 190.0, "deeds": [], "started": false, "info": {"seen": {}, "flaw": care[s.id].flaw if care.has(s.id) else ""}}
 
 
 func _done(r: Dictionary) -> void:
@@ -210,9 +218,9 @@ func _done(r: Dictionary) -> void:
 
 func can_leave() -> String:
 	if not game.jobs.active.is_empty():
-		return "Finish the call in hand first."
+		return "Finish the call you're on first."
 	if not game.storms.active.is_empty():
-		return "Not in a storm."
+		return "Not during a storm."
 	return ""
 
 
@@ -236,6 +244,8 @@ func clock_out() -> Dictionary:
 		last_week = r.week
 		week = _blank()
 	today = _blank()
+	turned_in = true
+	game.keeper.soon()
 	return r
 
 
@@ -251,13 +261,15 @@ func sleep() -> Dictionary:
 			if game.jobs._busy(s) or game.jobs.open.size() >= 7:
 				continue
 			if c.flaw != "" and c.fails >= 0 and c.fails <= day() + k + 1:
-				broke.append([FLAWS[c.flaw], s])
-				c.flaw = ""
+				broke.append([FLAWS[c.flaw], s, c])
 			elif _rng.randf() < 0.002 + 0.012 * c.wear * c.wear:
-				broke.append([_any(s), s])
+				broke.append([_any(s), s, {}])
 	for b: Array in broke:
 		if game.jobs.open.size() < 7 and Jobs.suits(b[0], b[1]) and not game.jobs._busy(b[1]):
 			game.jobs.open.append(game.jobs.make(b[0], b[1]))
+			# Only now is the small fault a big one. With no room on the board it waits for another night.
+			if b[2].has("flaw"):
+				b[2].flaw = ""
 	var ring := on_call and _rng.randf() < 0.6
 	if not ring:
 		return {}
@@ -283,6 +295,7 @@ func _any(s: SignalSite) -> String:
 ## Up and out in the dark. The city pays half as much again.
 func answer(j: Dictionary) -> void:
 	night = true
+	turned_in = false
 	on_call = false
 	_to(j.at)
 	j.pay *= 1.5
@@ -304,6 +317,7 @@ func morning() -> void:
 	while d % 7 > 4:
 		d += 1
 	night = false
+	turned_in = false
 	_to(d * 1440.0 + START)
 	_told = 0
 	on_call = game.jobs.level() > 0 and _rng.randf() < 0.4
@@ -315,15 +329,13 @@ func morning() -> void:
 
 func _to(at: float) -> void:
 	now = at
-	game.signals.clock = minute() * 60.0
-	for s in game.signals.awake:
-		s.ctl.clock = game.signals.clock
+	game.signals.set_clock(minute() * 60.0)
 
 
 # ---------------------------------------------------------------- between sessions
 
 func pack() -> Dictionary:
-	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week}
+	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit(), "night": night, "turned_in": turned_in}
 
 
 func unpack(d: Dictionary) -> void:
@@ -336,8 +348,32 @@ func unpack(d: Dictionary) -> void:
 	orders = []
 	for o: Dictionary in d.get("orders", []):
 		if Kit.PARTS.has(o.type):
-			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due)})
+			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due), "rush": bool(o.get("rush", false))})
 	on_call = d.get("on_call", false)
 	today = _blank().merged(d.get("today", {}), true)
 	week = _blank().merged(d.get("week", {}), true)
 	last_week = d.get("last", {})
+	night = bool(d.get("night", false))
+	turned_in = bool(d.get("turned_in", false))
+	game.shop_day.unpack(d.get("shelf", {}))
+	_relight(d.get("leds", {}))
+
+
+## The lights that have been changed from bulbs to LEDs: signal id -> which of its lights.
+func lit() -> Dictionary:
+	var out := {}
+	for s in game.signals.sites:
+		if not s.leds.is_empty():
+			out[str(s.id)] = s.leds.keys()
+	return out
+
+
+func _relight(d: Dictionary) -> void:
+	for s in game.signals.sites:
+		var was := s.leds.size()
+		s.leds.clear()
+		for i: Variant in d.get(str(s.id), []):
+			if int(i) >= 0 and int(i) < s.lamps.size():
+				s.leds[int(i)] = true
+		if was != s.leds.size():
+			GameState.remake.emit(s)

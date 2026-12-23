@@ -8,6 +8,7 @@ const RANGE := 460.0                # how far off a detector picks the emitter u
 var traffic: Traffic
 var signals: Signals
 var game: Game
+var kind := "engine"                # the sort of vehicle: EmsRuns sends another
 var engine: Traffic.Car
 var passed: Array = []              # signals the engine has come by: [site, had the green, its speed]
 var _node: Node3D
@@ -17,6 +18,7 @@ var _due := 150.0
 var _next: SignalSite
 var goal: SignalSite                # the signal a passing engine is sent through
 var _door := Vector3.INF           # where the engine is going, when it has an address
+var _called := Vector3.INF         # and the address as it was given
 var turnout: Turnout                # what plays an engine leaving its station
 var rolling: Node3D                 # an engine that is not in the traffic yet: it has the lights
 var wail := false                   # and whether its siren is on
@@ -30,6 +32,16 @@ func setup(t: Traffic, s: Signals) -> void:
 	_node = Node3D.new()
 	_node.visible = false
 	add_child(_node)
+	_dress()
+	_siren = AudioStreamPlayer3D.new()
+	_siren.stream = Sounds.siren()
+	_siren.unit_size = 14.0
+	_siren.max_distance = 600.0
+	_siren.pitch_scale = 0.82
+	_node.add_child(_siren)
+
+
+func _dress() -> void:
 	var l: float = Vehicles.LENGTH.engine * 0.5
 	for q: Array in [[Vector3(-0.72, 3.22, -l + 1.2), 0], [Vector3(0.72, 3.22, -l + 1.2), 1], [Vector3(0, 3.22, -l + 1.2), 2], [Vector3(-0.8, 1.35, -l - 0.05), 1], [Vector3(0.8, 1.35, -l - 0.05), 0], [Vector3(-0.95, 3.0, l + 0.02), 0], [Vector3(0.95, 3.0, l + 0.02), 1]]:
 		var mi := MeshInstance3D.new()
@@ -52,16 +64,12 @@ func setup(t: Traffic, s: Signals) -> void:
 			o.light_color = col
 			_node.add_child(o)
 		_lights.append([m, q[1], o])
-	_siren = AudioStreamPlayer3D.new()
-	_siren.stream = Sounds.siren()
-	_siren.unit_size = 14.0
-	_siren.max_distance = 600.0
-	_siren.pitch_scale = 0.82
-	_node.add_child(_siren)
 
 
 ## An engine that will come through a signal on one of its approaches, from as far back as the streets allow.
 func send(s: SignalSite, phase: int, far := 385.0) -> bool:
+	if Party.works.ask_engine(["pass", s.id, phase]):
+		return true
 	if engine != null or rolling != null:
 		return false
 	for a: Dictionary in s.approaches:
@@ -84,7 +92,7 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 				var there: Vector3 = Traffic.along(l.pts, l.cum, maxf(6.0, l.length - from + more))[0]
 				if there.distance_to(traffic.focus) > Traffic.DROP - 25.0:
 					continue
-				var c := traffic.beacon_car(l.id, Vector3(0, -9999, 0), maxf(6.0, l.length - from + more), "engine")
+				var c := traffic.beacon_car(l.id, Vector3(0, -9999, 0), maxf(6.0, l.length - from + more), kind)
 				if c != null:
 					engine = c
 					goal = s
@@ -97,6 +105,10 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 ## An engine to a building, from as far off as there are streets in use. Of the ways there it takes the one
 ## with the most signals that can see its emitter, and it stops at the drive.
 func to_address(door: Vector3) -> bool:
+	_called = door
+	if Party.works.ask_engine(["to", door]):
+		_door = door
+		return true
 	if rolling != null:
 		return false
 	var station: Stage = turnout.house(door) if turnout else null
@@ -152,7 +164,7 @@ func to_address(door: Vector3) -> bool:
 				open.append([o, q[1] + o.length, route, q[3] + int(sees)])
 		starts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 		for s: Array in starts.slice(0, 12):
-			var c := traffic.beacon_car(s[1][0].id, goal, s[2], "engine")
+			var c := traffic.beacon_car(s[1][0].id, goal, s[2], kind)
 			if c != null:
 				c.route = s[1][2]
 				c.want = int(c.route.get(c.lane, c.want))
@@ -215,6 +227,8 @@ func _from_station(station: Stage, ways: Array, into: Dictionary) -> bool:
 
 ## A call too far away to be followed: an engine leaves all the same, and is lost sight of.
 func answer(door: Vector3) -> void:
+	if Party.on and Party.led != 0:
+		return
 	if engine != null or rolling != null or turnout == null:
 		return
 	var station := turnout.house(door)
@@ -228,7 +242,7 @@ func answer(door: Vector3) -> void:
 ## The engine has pulled out into its lane: from here on it is one of the cars. False while there is no room.
 func take(start: Array, v: float) -> bool:
 	var there: bool = start[3] != Vector3.INF
-	var c := traffic.beacon_car(start[0], start[3] if there else Vector3(0, -9999, 0), start[1], "engine")
+	var c := traffic.beacon_car(start[0], start[3] if there else Vector3(0, -9999, 0), start[1], kind)
 	if c == null:
 		return false
 	c.v = v
@@ -243,11 +257,21 @@ func take(start: Array, v: float) -> bool:
 
 ## The engine sent to an address stands in front of it.
 func at_door() -> bool:
-	return engine != null and _door != Vector3.INF and engine.v < 0.4 and engine.pos.distance_to(_door) < 24.0
+	return engine != null and _door != Vector3.INF and engine.v < 0.4 and engine.pos.distance_to(_door) < (34.0 if traffic.led else 24.0)
+
+
+## Where an engine is wanted just now, or INF.
+func address() -> Vector3:
+	if turnout and turnout.state in ["muster", "out"] and not turnout._shown:
+		return _called if turnout._start[3] != Vector3.INF else Vector3.INF
+	return _called if engine != null and _door != Vector3.INF else Vector3.INF
 
 
 ## It goes home, with its lights off, as any other vehicle.
 func leave() -> void:
+	if Party.works.ask_engine(["leave", _called]):
+		_door = Vector3.INF
+		return
 	if engine != null and engine in traffic.cars:
 		engine.beacon = false
 		traffic.beacons.erase(engine)
@@ -296,7 +320,7 @@ func _process(delta: float) -> void:
 		clear()
 		return
 	_node.visible = true
-	_node.global_transform = Transform3D(Basis.looking_at(engine.dir, Vector3.UP), engine.pos)
+	_node.global_transform = traffic.shown_at(engine)
 	if at_door():
 		_siren.stop()
 	elif not _siren.playing:
@@ -316,17 +340,26 @@ func _blink() -> void:
 
 ## The emitter, seen by every detector ahead that it points at.
 func _flash() -> void:
-	var c := engine
+	for q: Array in shine(engine.pos, engine.dir):
+		if q[0] != _next:
+			_next = q[0]
+			passed.append([q[0], q[1], engine.v])
+
+
+## An emitter at a place, pointing one way: lights every detector that sees it. Gives the signals it stands at now
+## and whether each shows it a green: the player's ambulance has one too.
+func shine(pos: Vector3, dir: Vector3) -> Array:
+	var at := []
 	for s in signals.awake:
 		for a: Dictionary in s.approaches:
 			var q := int(a.phase)
 			var h := Vector3(a.heading[0], 0, a.heading[1])
-			var to := Vector3(a.stop[0] - c.pos.x, 0, a.stop[2] - c.pos.z)
+			var to := Vector3(a.stop[0] - pos.x, 0, a.stop[2] - pos.z)
 			var ahead := to.dot(h)
-			if c.dir.dot(h) < 0.9 or ahead > RANGE or ahead < -6.0 or absf(to.dot(Vector3(-h.z, 0, h.x))) > 16.0 + ahead * 0.06:
+			if dir.dot(h) < 0.9 or ahead > RANGE or ahead < -6.0 or absf(to.dot(Vector3(-h.z, 0, h.x))) > 16.0 + ahead * 0.06:
 				continue
 			if s.evp.has(q):
 				s.evp_seen[q] = 1.5
-			if ahead < 1.0 and s != _next:
-				_next = s
-				passed.append([s, s.aspect(a) in ["G", "GA"], c.v])
+			if ahead < 1.0:
+				at.append([s, s.aspect(a) in ["G", "GA"]])
+	return at

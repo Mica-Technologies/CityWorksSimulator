@@ -336,9 +336,12 @@ func _air(dt: float) -> void:
 	var a: Dictionary = rec.air
 	var lead := int(a.lead)
 	var to := 48.0
-	if cooling(lead):
+	var slow := 900.0
+	if powered() and cooling(lead):
+		# Five tons of cooling in one small room: the heat is out of it much sooner than it came.
 		to = 22.0
-	a.temp = lerpf(a.temp, to if powered() else air_temp, 1.0 - exp(-dt / 900.0))
+		slow = 300.0
+	a.temp = lerpf(a.temp, to if powered() else air_temp, 1.0 - exp(-dt / slow))
 
 
 ## What the alarm unit shows now, by the keys of POINTS.

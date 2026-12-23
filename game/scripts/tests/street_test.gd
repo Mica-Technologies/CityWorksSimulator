@@ -1,0 +1,506 @@
+extends Node
+## The street trades in the real city, with no screen: the things that go wrong between the parts, and what a job
+## leaves behind. One trade at a time:
+##   godot --headless --path game res://scenes/street_test.tscn -- --test --trade=paving   (or road, sanitation, zone)
+
+var bad := 0
+var n := 0
+var game: Game
+
+
+func ok(c: bool, what: String) -> void:
+	n += 1
+	if not c:
+		bad += 1
+		print("FAIL ", what)
+
+
+func _ready() -> void:
+	var trade: String = GameState.args.get("trade", "paving")
+	GameState.trade = trade
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child.call_deferred(main)
+	var end := Time.get_ticks_msec() + 80000
+	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+		await get_tree().process_frame
+		for c in main.get_children():
+			if c is Game:
+				game = c
+	ok(game != null and game.ready_, "the city opens")
+	if game and game.ready_:
+		await game.begin("practice")
+		game.player.frozen = false
+		var watch := LaneWatch.on(game.main.traffic)
+		await call("_" + trade)
+		await _skip()
+		ok(watch.bad.is_empty(), "nobody meets anybody in a shared lane: %d times %s" % [watch.bad.size(), watch.bad.slice(0, 6)])
+	print("street %s: %d checks, %d bad" % [trade, n, bad])
+	get_tree().quit(1 if bad else 0)
+
+
+func wait(secs: float) -> void:
+	# What is to be freed goes at the end of a frame, and a long one can use up the whole wait.
+	for i in 3:
+		await get_tree().process_frame
+	await get_tree().create_timer(secs).timeout
+
+
+## Skipping the drive while the truck is still rolling leaves nobody at the wheel.
+func _skip() -> void:
+	var t := game.truck
+	t.get_in(game.player)
+	ok(game.player.truck == t, "at the wheel")
+	t.speed = 9.0
+	await game.reach("Somewhere", t.global_position + Vector3(150, 0, 0), true)
+	ok(game.player.truck == null and t.driver == null and t.speed == 0.0, "out of the truck, and the truck stands")
+	ok(game.player.global_position.distance_to(t.global_position) < 8.0, "beside it: %.0f m" % game.player.global_position.distance_to(t.global_position))
+
+
+## Signs before cones before the hole, and as far apart as the manual has them.
+func _paving_zones() -> void:
+	var c := game.paving
+	var t: Traffic = game.main.traffic
+	for k: String in ["pothole", "pothole", "trench", "crack", "crack", "manhole", "manhole", "overlay", "mill_fill"]:
+		var j := c.make(k)
+		ok(j.has("spot"), "%s has a place" % k)
+		if not j.has("spot"):
+			continue
+		c.take(j)
+		await c.go_to(j)
+		await wait(0.5)
+		game.truck.set_cones(true)
+		await wait(0.2)
+		var name_ := "%s on %s" % [k, j.spot]
+		var z := game.truck._cones as ZoneSite
+		ok(z != null and z.complete(), "%s: a whole work zone" % name_)
+		if z == null:
+			c.give_up()
+			continue
+		ok(z.judged().ok, "%s: as the manual has it %s" % [name_, z.judged().notes])
+		var q := z.measure(game.truck.global_position)
+		ok(q[0] > 0.0 and q[0] < float(z.g.long) and q[1] > 0.0, "%s: the truck stands behind the cones, at %.0f of %.0f" % [name_, q[0], z.g.long])
+		if z.g.app == "flag":
+			var large := k in ["overlay", "mill_fill"]
+			ok(z.flags != null and z.flags.rules[0].flagged and (not large or z.g.buffer > 14.0), "%s: flaggers at both ends, a buffer of %.0f m" % [name_, z.g.buffer])
+			Engine.time_scale = 3.0
+			for r in z.flags.rules:
+				r.rate = 6.0             # some come both ways, whatever street it is
+			await wait(90.0)
+			Engine.time_scale = 1.0
+			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1), "%s: the paddles turn" % name_)
+		else:
+			ok(int(z.edge.mph) <= 25 and int(z.edge.vol) <= ZonePlan.QUIET, "%s: taking turns, on a quiet street" % name_)
+		game.truck.set_cones(false)
+		ok(t.flags.is_empty() and t.rules.is_empty(), "%s: picked up again" % name_)
+		c.give_up()
+		await wait(0.1)
+
+
+func _paving() -> void:
+	var c := game.paving
+	await _paving_zones()
+	c.take(c.make("overlay"))
+	await c.go_to(c.active)
+	await wait(0.5)
+	ok(c.lay != null and not c.rigs.is_empty(), "the machines are there")
+	if c.rigs.is_empty():
+		return
+	game.truck.set_cones(true)
+	var r: Rig = c.rigs.values()[0]
+	c.get_on(r)
+	await wait(0.2)
+	ok(c.riding == r and not game.player.perch.is_empty(), "on the %s" % r.kind)
+	game.unstick()
+	await wait(0.2)
+	ok(c.riding == null and game.player.perch.is_empty() and game.player.global_position.distance_to(game.truck.global_position) < 6.0, "put back by the truck, and not held on the machine")
+	ok(not r.ridden and r.usable.process_mode == Node.PROCESS_MODE_INHERIT, "which can be climbed on again")
+	c.get_on(r)
+	await wait(0.1)
+	var at := game.truck.global_position + Vector3(120, 0, 0)
+	await game.reach("Somewhere", at, true)
+	await wait(0.2)
+	ok(game.player.perch.is_empty() and game.player.global_position.distance_to(game.truck.global_position) < 8.0, "a drive skipped from the seat of it ends by the truck")
+
+
+## Signs and cones as far apart as the manual has them, wherever the work is.
+func _zones(kind: String, times: int) -> void:
+	var c := game.road
+	var found := 0
+	var streets := {}
+	var apps := {}
+	for i in times:
+		var j := c.make(kind)
+		if not j.has("edge"):
+			continue
+		found += 1
+		streets[j.edge] = true
+		c.take(j)
+		var z := c._lay_out(game.main)
+		z.fill()
+		var name_ := "%s on %s, %d mph" % [kind, j.spot, z.g.mph]
+		var q := z.judged()
+		if not q.ok:
+			ok(false, "%s: as the manual has it %s" % [name_, q.notes])
+		var bad := z.marks.filter(func(m: Dictionary) -> bool: return m.kind != "cone" and z.street.gaps.any(func(w: Array) -> bool: return z.from + z.side * m.u > w[0] + 0.1 and z.from + z.side * m.u < w[1] - 0.1))
+		if not bad.is_empty():
+			ok(false, "%s: a sign in a crossing" % name_)
+		for k: String in ["cone", "ahead", "right", "onelane", "flagger", "merge", "drum", "end"]:
+			var n := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == k).size()
+			if n > int(RoadTruck.HOLDS.get(k, 0)):
+				ok(false, "%s: %d of %s, more than the truck has" % [name_, n, k])
+		var way: String = "lane" if int(z.edge.n) > 1 else ("flag" if int(z.edge.mph) > 25 or int(z.edge.vol) > ZonePlan.QUIET else "")
+		if way != "" and z.g.app != way:
+			ok(false, "%s: closed as %s" % [name_, z.g.app])
+		apps[z.g.app] = apps.get(z.g.app, 0) + 1
+		z.clear()
+		c.give_up()
+		await get_tree().process_frame
+	ok(found == times and streets.size() > 3, "%s: %d of %d places found, on %d streets, as %s" % [kind, found, times, streets.size(), apps])
+
+
+## The road work detail of the police, with cars from both ends for minutes: first with nobody at the near end yet, then
+## with somebody who turns the paddle, and once at the wrong moment.
+func _police() -> void:
+	var c := game.police
+	for n_ in int(GameState.args.get("times", 1)):
+		var j := c.make("flagger")
+		ok(j.has("edge"), "there is a street for a road work detail")
+		if not j.has("edge"):
+			continue
+		c.take(j)
+		await c.go_to(j)
+		await wait(0.5)
+		var name_ := "road work detail on %s" % j.spot
+		ok(c._zone != null and c._zone.flags != null, "%s: the lane is shared" % name_)
+		if c._zone == null or c._zone.flags == null:
+			c.give_up()
+			continue
+		var f := c._zone.flags
+		ok(c._zone.judged().ok, "%s: as the manual has it %s" % [name_, c._zone.judged().notes])
+		for i in 2:
+			ok(is_equal_approx(c.post.ways[i].lanes.values()[0], f.rules[i].hold), "%s: they stop where the paddle is, end %d" % [name_, i])
+			f.rules[i].rate = 7.0
+		Engine.time_scale = 3.0
+		await wait(60.0)
+		c.post.start()
+		for turn in 4:
+			c.post.tell(0, Officer.STOP)
+			await wait(30.0)
+			if c._zone == null:
+				break
+			c.post.tell(0, Officer.GO)
+			await wait(20.0)
+		Engine.time_scale = 1.0
+		ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 2), "%s: both ways get through: %d and %d" % [name_, f.rules[0].through, f.rules[1].through])
+		c.give_up()
+		await wait(0.1)
+		ok(game.main.traffic.flags.is_empty() and game.main.traffic.rules.is_empty(), "%s: the street is as it was" % name_)
+
+
+func _road() -> void:
+	var c := game.road
+	for k: String in ["lanes", "centre", "pothole", "potholes", "cracks", "crosswalk", "stencil", "loopcut"]:
+		await _zones(k, 12)
+	# Every cone on its mark shuts the lane, from where the taper starts.
+	c.take(c.make("lanes"))
+	await c.go_to(c.active)
+	var z := c.zone
+	for m in z.marks:
+		z.put(m.kind, m.at, m.face)
+	ok(z.complete() and z.lane >= 0, "all set out: the lane is shut")
+	if z.lane >= 0:
+		var l: Traffic.Lane = game.main.traffic.lane(z.lane)
+		var first: Dictionary = z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "cone")[0]
+		var best := 1e9
+		var s := 0.0
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(first.at, l.pts[i], l.pts[i + 1])
+			if p.distance_to(first.at) < best:
+				best = p.distance_to(first.at)
+				s = l.cum[i] + l.pts[i].distance_to(p)
+		var shut: float = game.main.traffic.closed[z.lane]
+		ok(shut < s and shut > s - 16.0 or shut <= 4.0, "from just before the first cone: %.0f, the cone at %.0f" % [shut, s])
+	c.give_up()
+	await wait(0.1)
+	ok(game.main.traffic.closed.is_empty(), "and open again")
+	# Wire that lies in the slot has been used.
+	c.take(c.make("loopcut"))
+	await c.go_to(c.active)
+	c.grab("wire")
+	ok(c.hands.held == "wire", "the wire in hand")
+	var had := int(Kit.stock.get("loop_wire", 0))
+	c.grab("wire")
+	ok(int(Kit.stock.get("loop_wire", 0)) == had + 1, "put back unused, it is not paid for")
+	c.grab("wire")
+	had = int(Kit.stock.get("loop_wire", 0))
+	c.slots[0].stage[0] = 3
+	c.grab("wire")
+	ok(int(Kit.stock.get("loop_wire", 0)) == had, "but it is once some of it is in the road")
+	c.give_up()
+	await wait(0.1)
+
+
+func key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+## A lever held by its key: the key can come up where the truck never hears of it.
+func _levers() -> void:
+	var t := game.sanitation.truck
+	var k := t.packer
+	t.get_in(game.player)
+	k.pto = true
+	k.key = true
+	key(KEY_PAGEUP, true)
+	await wait(0.4)
+	ok(k.held.has("gate") and k.gate > 0.0, "the tailgate goes up while the key is down")
+	game.player.frozen = true
+	await wait(0.1)
+	ok(not k.held.has("gate"), "and stops when the tablet is opened")
+	key(KEY_PAGEUP, false)
+	game.player.frozen = false
+	key(KEY_PAGEUP, true)
+	await wait(0.2)
+	ok(k.held.has("gate"), "again")
+	t.speed = 0.0
+	t.get_out()
+	await wait(0.1)
+	ok(not k.held.has("gate"), "and stops when the driver gets out")
+	key(KEY_PAGEUP, false)
+	await wait(0.1)
+	t.get_in(game.player)
+	key(KEY_PAGEDOWN, true)
+	await wait(0.1)
+	key(KEY_PAGEDOWN, false)
+	await wait(0.1)
+	ok(k.held.is_empty(), "or the key comes up")
+	t.get_out()
+	k.gate = 0.0
+	k.pto = false
+	# What was said about a truck once is said again in the next job.
+	var said := []
+	var hear := func(what: String) -> void: said.append(what)
+	t.trouble.connect(hear)
+	for i in 2:
+		t.start_over()
+		t._once("over")
+		t._once("over")
+	t.trouble.disconnect(hear)
+	ok(said == ["over", "over"], "once in every job: %s" % [said])
+
+
+## Driving off with a cart still on the truck: its stop is not taken down, or a second cart would stand there later.
+func _carts() -> void:
+	var c := game.sanitation
+	c.take(c.make("trash"))
+	var r := c.route
+	ok(r != null and r.stops.size() > 3, "a round of stops")
+	var s: Dictionary = r.stops[0]
+	await game._travel(s.address, s.at, true, func() -> Array: return c.at_stop(s))
+	await wait(0.3)
+	ok(s.up, "the first is put up")
+	var cart: TrashCart = s.elems[0].node
+	cart.hang(true)
+	var from := game.player.global_position
+	game.player.global_position = from + Vector3(400, 0, 0)
+	r._t = 0.0
+	r._process(0.1)
+	ok(s.up and is_instance_valid(s.elems[0].node), "it stays while its cart is on the truck")
+	cart.hang(false)
+	r._t = 0.0
+	r._process(0.1)
+	ok(not s.up, "and goes once the cart is down")
+	game.player.global_position = from
+	c.give_up()
+	await wait(0.1)
+	ok(c.route == null, "the round is over")
+
+
+func _sanitation() -> void:
+	await _levers()
+	await _carts()
+	var c := game.sanitation
+	var s := c.station
+	ok(s != null, "the transfer station stands")
+	# What is tipped is pushed back once the truck has gone: a career of loads leaves no heaps on the floor.
+	var bay := s.place("bay")
+	for load_ in 2:
+		c.truck.put(bay.origin, -bay.basis.z)
+		s.attach(c.truck)
+		var k := c.truck.packer
+		k.kg = 3000.0
+		k.m3 = 5.0
+		k.pto = true
+		k.key = true
+		k.gate = 1.0
+		k.eject = 0.0
+		k.locked = false
+		ok(k.hold("eject", 1.0) == "", "the blade goes out")
+		for i in 60 * 40:
+			k.tick(1.0 / 60.0)
+		k.hold("eject", 0.0)
+		ok(k.kg == 0.0 and s.on_floor > 2900.0, "the load is on the floor: %.0f kg" % s.on_floor)
+	ok(get_tree().get_nodes_in_group("trash_piles").size() == 2, "in two heaps")
+	c.truck.put(s.place("leave").origin, Vector3.FORWARD)
+	for i in 400:
+		s._process(0.1)
+	await wait(0.1)
+	ok(get_tree().get_nodes_in_group("trash_piles").is_empty(), "the loader has pushed both back: %d left" % get_tree().get_nodes_in_group("trash_piles").size())
+	ok(is_instance_valid(s._loader) and s._push.is_empty(), "and stands where it did")
+
+
+# ---------------------------------------------------------------- the work zone crew
+
+func _zone() -> void:
+	var c := game.zone
+	for k: String in ZoneCrew.KINDS:
+		var streets := {}
+		for i in 8:
+			var j := c.make(k)
+			if j.has("edge"):
+				streets[j.edge] = true
+		ok(streets.size() > 2, "%s: places on %d streets" % [k, streets.size()])
+	for k: String in GameState.args.get("only", "walk,shoulder,shoulder,onelane,shift,lane,inspect,inspect,inspect,takedown,mobile,flag,flag_busy").split(","):
+		await _zone_job(k, true)
+	await _by_hand()
+	# A zone for somebody else.
+	var got := false
+	for i in 40:
+		var e: Dictionary = game.main.world.net.edges[(i * 97) % game.main.world.net.edges.size()]
+		var j := c.request(Vector3(e.pts[0], 0, e.pts[1]), "The tree crew")
+		got = got or not j.is_empty()
+	ok(got, "another crew can ask for one")
+	c.open.clear()
+
+
+func _node_at(c: ZoneCrew, at: Vector3) -> Node3D:
+	var best: Node3D = null
+	for n: Node3D in c.zone._all():
+		if best == null or n.global_position.distance_to(at) < best.global_position.distance_to(at):
+			best = n
+	return best
+
+
+func _go(at: Vector3, look: Vector3) -> void:
+	at.y = game.main.world.ground(at, at.y, at.y + 2.0) + 0.05
+	game.player.global_position = at
+	game.player.velocity = Vector3.ZERO
+	game.player.face(atan2(-look.x, -look.z))
+
+
+## A whole job, one step of the walk-through after another.
+func _zone_job(k: String, swap := false) -> void:
+	var c := game.zone
+	var j := c.make(k)
+	c.take(j)
+	await get_tree().process_frame
+	c.helper.on = true
+	await c.go_to(j)
+	await wait(0.2)
+	var name_ := "%s (%s, %s)" % [k, j.app, j.spot]
+	ok(is_instance_valid(c._scene), "%s: the street is ready" % name_)
+	if k == "inspect" and swap and c.zone.loose.is_empty():
+		var two := c.zone.marks.filter(func(m: Dictionary) -> bool: return m.kind in ZonePlan.FACED and m.node != null and m.way == 1)
+		if two.size() > 1:
+			for m: Dictionary in two.slice(0, 2):
+				c.zone.take_node(m.node)
+			c.zone._stand(two[0].kind, two[1].at, two[1].face)
+			c.zone._stand(two[1].kind, two[0].at, two[0].face)
+	if k == "inspect":
+		ok(not c.zone.judged().ok and c.zone.judged().notes.size() > 1, "%s: something is wrong with it: %s" % [name_, c.zone.judged().notes])
+	var last := ""
+	var same := 0
+	var end := Time.get_ticks_msec() + 100000
+	# Faster than the traffic can be stepped, it would fall behind the clock.
+	Engine.time_scale = 3.0 if k.begins_with("flag") else 5.0
+	while Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+		c.helper.refresh()
+		var s: Dictionary = c.helper.step
+		if s.is_empty():
+			continue
+		if s.id == "report":
+			break
+		var waits: bool = s.act[0] == "wait"
+		same = same + 1 if s.id == last and not waits and not s.id.begins_with("set_") and not s.id.begins_with("in_") else 0
+		last = s.id
+		if same > 12:
+			break
+		_zone_step(c, s)
+	Engine.time_scale = 1.0
+	await wait(0.1)
+	c.helper.refresh()
+	ok(c.helper.step.get("id", "") == "report", "%s: the walk-through leads to the report, and not to %s: %s" % [name_, c.helper.step.get("id", "nothing"), c.helper.step.get("do", "")])
+	var open: Array = c.checks().filter(func(x: Array) -> bool: return not x[1])
+	ok(open.is_empty(), "%s: everything is done %s" % [name_, open])
+	if not open.is_empty():
+		c.give_up()
+		return
+	var r := c.close(k)
+	ok(r.total >= 90, "%s: %d marks %s" % [name_, r.total, r.notes])
+	await wait(0.1)
+	var t: Traffic = game.main.traffic
+	ok(t.flags.is_empty() and t.rules.is_empty() and t.closed.is_empty() and c.hands.held == "", "%s: the street is as it was" % name_)
+
+
+func _zone_step(c: ZoneCrew, s: Dictionary) -> void:
+	var id: String = s.id
+	var at: Vector3 = s.at if s.at is Vector3 else Vector3.ZERO
+	if id.begins_with("get_") or id.begins_with("put_"):
+		c._grab(id.substr(4))
+	elif id.begins_with("set_"):
+		c._clicked(id.substr(4), at)
+	elif id.begins_with("in_") or id in ["wrong", "loose"]:
+		c._reach(_node_at(c, at))
+	match id:
+		"board", "off": c.truck.turn_board()
+		"down", "up", "fold": c.truck.fold()
+		"stand": c.zone._pointed(_node_at(c, at))
+		"face":
+			var n := _node_at(c, at)
+			var m: Dictionary = c.zone.marks.filter(func(q: Dictionary) -> bool: return q.node == n)[0]
+			_go(n.global_position + m.face * 2.0, -m.face)
+			c.zone.turn(n)
+		"post":
+			var way := 1.0 if int(c.active.end) == 0 else -1.0
+			_go(at, -c.zone.ahead_() * way)
+		"palm", "wave": c.signal_()
+		"slow", "stop": c.flip()
+		"give", "ask": c.radio()
+		"in": c.truck.put(c.at_(float(ZoneCrew.SPOTS[c.active.info.spot]) - 30.0, 7.1), c.ahead_())
+		"park": c.truck.put(at, c.ahead_())
+		"out", "step":
+			if c.truck.driver:
+				c.truck.get_out()
+
+
+## With nobody to tell where things go, they stay where they are put, and are measured there.
+func _by_hand() -> void:
+	var c := game.zone
+	c.take(c.make("onelane"))
+	await get_tree().process_frame
+	c.helper.on = false
+	await c.go_to(c.active)
+	await wait(0.4)
+	ok(not c.zone.exact, "nothing snaps")
+	for m in c.zone.marks:
+		_go(m.at + m.face * 1.4, -m.face)
+		c._clicked(m.kind, m.at + Vector3(0.3, 0, 0.2))
+	ok(c.zone.complete() and c.zone.judged().ok, "set out by eye, it passes: %s" % [c.zone.judged().notes])
+	var n: Node3D = c.zone.marks[0].node
+	ok(n.global_position.distance_to(c.zone.marks[0].at) > 0.2, "and stands where it was put")
+	c.zone.take_node(n)
+	c.zone.put("ahead", c.zone.marks[1].at + c.zone.marks[1].face * 8.0, c.zone.marks[1].face)
+	ok(not c.zone.judged().ok, "a sign too close is seen")
+	c.give_up()
+	await wait(0.1)
+	c.take(c.make("onelane"))
+	await c.go_to(c.active)
+	c._clicked("cone", c.zone.marks[8].at)
+	ok(c.did("blame") == 1, "cones before signs are blamed")
+	c.give_up()
+	await wait(0.1)

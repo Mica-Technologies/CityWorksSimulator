@@ -7,6 +7,7 @@ const LONG := 34.0
 const WIDE := 3.3
 const N := 68
 const M := 6
+const FADE := 5.0                    # so many degrees colder, and it is drawn again
 const COOL := 0.0030                # how fast a mat gives up its heat, a second
 const LOOSE := 0.80
 
@@ -29,6 +30,7 @@ var _cum := PackedFloat32Array()
 var _s0 := 0.0
 var _wait := 0.0
 var _dirty := true
+var _faded := 0.0                    # degrees the hottest of it has cooled since it was last drawn
 var _y := PackedFloat32Array()
 
 
@@ -200,19 +202,26 @@ func fill(l: PackedFloat32Array, v: float) -> void:
 func _process(delta: float) -> void:
 	cured = minf(1.0, cured + delta / 14.0) if share(tack, 0.5) > 0.5 else 0.0
 	_mat.set_shader_parameter("cured", smoothstep(0.2, 1.0, cured))
-	_wait -= delta
-	if _wait > 0.0:
+	_wait += delta
+	if _wait < 0.12:
 		return
-	_wait = 0.12
+	var gone := _wait                # a little more than that, and the more the slower the frames come
+	_wait = 0.0
+	var keep := exp(-COOL * gone)
+	var most := 0.0
 	for c in heat.size():
 		if laid[c] > 0.5:
-			heat[c] = air + (heat[c] - air) * exp(-COOL * 0.12)
-	if _dirty:
+			var over_ := heat[c] - air
+			most = maxf(most, over_)
+			heat[c] = air + over_ * keep
+	_faded += most * (1.0 - keep)
+	if _dirty or _faded > FADE:
 		_paint()
 
 
 func _paint() -> void:
 	_dirty = false
+	_faded = 0.0
 	var a := PackedByteArray()
 	var b := PackedByteArray()
 	a.resize(N * M * 4)

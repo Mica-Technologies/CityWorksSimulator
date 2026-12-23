@@ -58,10 +58,11 @@ func report(fps: float) -> String:
 	var size := get_tree().root.get_visible_rect().size
 	var px := get_tree().root.size
 	size = Vector2(px) * get_tree().root.scaling_3d_scale
-	return "%d FPS     slowest 1%%: %.1f ms\nGraphics card %.1f ms   Drawing %.1f ms\nGame %.1f ms   Physics %.1f ms\n%d draws   %s triangles\nVideo memory %d MB   3D at %d x %d" % [
+	return "%d FPS     slowest 1%%: %.1f ms\nGraphics card %.1f ms   Drawing %.1f ms\nGame %.1f ms   Physics %.1f ms\n%d draws   %s triangles\n%d nodes   Memory %d MB\nVideo memory %d MB   3D at %d x %d" % [
 		fps, worst, gpu, cpu,
 		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), _short(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+		Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
 		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, size.x, size.y]
 
 
