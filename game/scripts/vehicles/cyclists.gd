@@ -597,6 +597,15 @@ func _may(r: Rider, left: float) -> bool:
 			see = t.site.bike_aspect()
 		elif not t.ap.is_empty():
 			see = t.site.aspect(t.ap, false)
+		var off: Officer = traffic.officers.get(int(t.site.d.node))
+		if off != null:
+			# By the officer's hand, as everybody else.
+			if t.cross >= 0:
+				see = "G" if off.lets(t.site.d.crosswalks[t.cross]) else "R"
+			elif not t.ap.is_empty():
+				var said := off.says[t.site.approaches.find(t.ap)]
+				if said != "":
+					see = "R" if said == Officer.STOP or said == Officer.HOLD and w.mv == "L" else "G"
 		match see:
 			"G", "GA":
 				return left > 12.0 or _clear(r, _part(r))
@@ -654,7 +663,7 @@ func _gap(r: Rider, w: Dictionary) -> bool:
 		var o := traffic.lane(id)
 		if o.edge == r.track.edge or o.cars.is_empty() or o.stops and (r.track.stops or w.mv != "L"):
 			continue
-		if o.site != null and o.site.aspect(o.ap, o.is_left) in ["R", "FR", ""] and o.cars[0].v < 2.0:
+		if o.site != null and traffic._shown(o) in ["R", "FR", ""] and o.cars[0].v < 2.0:
 			continue
 		for k in mini(3, o.cars.size()):
 			var c: Traffic.Car = o.cars[k]

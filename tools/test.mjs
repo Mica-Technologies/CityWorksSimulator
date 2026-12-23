@@ -48,6 +48,7 @@ jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--te
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
+jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);

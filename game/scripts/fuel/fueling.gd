@@ -121,6 +121,8 @@ static func filler_at(t: Truck, sort: String) -> Vector3:
 		return Vector3(side * 1.20, 0.95, float(RoadTruck.P.axles[0]) + 1.0)
 	if t is EngineTruck:
 		return Vector3(side * 1.31, 0.80, 3.3)
+	if sort == "cruiser":
+		return Vector3(side * 0.98, 0.90, 1.50)
 	return Vector3(side * {"service": 1.05, "ambulance": 1.20}.get(t.kind, 1.13), 0.74, -0.85)
 
 

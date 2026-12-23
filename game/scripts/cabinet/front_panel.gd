@@ -277,7 +277,7 @@ func _paint() -> void:
 	var c := site.ctl
 	if c.state == Controller.BOOT:
 		_put(6, 12, "SELF TEST  %d%%" % mini(99, int(c.state_t * 50.0)))
-		_put(8, 9, "ARDMORE S3-210  V4.10")
+		_put(8, 9, "ARDMORE T6-140  V4.10")
 		return
 	if path.length() < 2:
 		_menu()
@@ -855,7 +855,7 @@ func _log(list: Array, title: String) -> void:
 
 func _unit() -> void:
 	_head("UNIT INFORMATION")
-	_put(3, 1, "ARDMORE S3-210")
+	_put(3, 1, "ARDMORE T6-140")
 	_put(4, 1, "SOFTWARE    4.10")
 	_put(5, 1, "SERIAL      %06d" % (110200 + site.id * 37))
 	_put(6, 1, "SIGNAL      %04d" % (site.id + 1))

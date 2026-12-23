@@ -5,6 +5,9 @@ extends RefCounted
 
 const PSI := 1.422                  # pounds per square inch for each metre of water above
 const SQUARE := 64.0                 # metres: how the valves and hydrants are sorted by place
+const NOZZLE := 29.83 * 0.9 * 6.25    # gallons a minute from a hydrant, by the root of the pressure behind it
+const MIN_PSI := 35.0
+const MIN_FLOW := 500.0
 const STATIC := 0
 const FULL := 1.0
 const THROTTLE := 0.22               # a valve open less than this holds the flow back
@@ -19,6 +22,7 @@ var open := {}                       # valve -> how far open, 0 to 1, where it i
 var hyd_open := {}                   # hydrant -> how far open
 var hyd_shut := {}                   # hydrants whose own valve is closed
 var losses := {}                     # pipe -> gallons a minute that a break lets go
+var broken := {}                     # hydrants knocked over -> gallons a minute, until their own valve is shut
 var dirt := {}                       # pipe -> how brown its water is, 0 to 1
 var _at := {}                        # node -> pipes there
 var _hyds := {}                      # pipe -> hydrants on it
@@ -173,6 +177,9 @@ func drawn(p: int) -> float:
 	for h: int in hyd_open:
 		if int(hydrants[h][5]) == p and not hyd_shut.has(h):
 			sum += 1100.0 * float(hyd_open[h])
+	for h: int in broken:
+		if int(hydrants[h][5]) == p and not hyd_shut.has(h):
+			sum += float(broken[h])
 	return sum
 
 
@@ -209,7 +216,16 @@ func flow(h: int) -> float:
 	var x: float = hyd_open.get(h, 0.0)
 	if x <= 0.0 or hyd_shut.has(h):
 		return 0.0
-	return 29.83 * 0.9 * 6.25 * sqrt(maxf(psi(p, hydrants[h][1]) * 0.6, 0.0)) * x
+	return NOZZLE * sqrt(maxf(psi(p, hydrants[h][1]) * 0.6, 0.0)) * x
+
+
+## Whether a job can be worked there: enough pressure at rest, and enough water from an open hydrant to test or flush.
+func serves(p: int, y: float) -> bool:
+	var st := static_psi(p, y)
+	if st < MIN_PSI:
+		return false
+	var left := st * (1.0 - minf(0.96, pow(1100.0 / maxf(supply(p), 25.0), 1.85) * 0.5))
+	return NOZZLE * sqrt(left * 0.6) >= MIN_FLOW
 
 
 ## Every valve that has to close to cut a main off: those at its own two ends, and where it has none, the
@@ -258,5 +274,6 @@ func reset() -> void:
 	hyd_open.clear()
 	hyd_shut.clear()
 	losses.clear()
+	broken.clear()
 	dirt.clear()
 	_stale = true
