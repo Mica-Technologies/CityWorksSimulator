@@ -79,8 +79,80 @@ func _paving() -> void:
 	ok(game.player.perch.is_empty() and game.player.global_position.distance_to(game.truck.global_position) < 8.0, "a drive skipped from the seat of it ends by the truck")
 
 
+## Signs and cones as far apart as the manual has them, wherever the work is.
+func _zones(kind: String, times: int) -> void:
+	var c := game.road
+	var found := 0
+	var streets := {}
+	for i in times:
+		var j := c.make(kind)
+		if not j.has("edge"):
+			continue
+		found += 1
+		streets[j.edge] = true
+		c.take(j)
+		var z := c._lay_out(game.main)
+		var far := func(q: Dictionary) -> float: return Vector2(q.at.x - j.at.x, q.at.z - j.at.z).length()
+		var ahead := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "ahead")
+		var cones := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "cone")
+		var long: float = far.call(cones[0])
+		var need := WorkZone.taper(z.edge, z.many)
+		var good: bool = long > need * 0.97 and far.call(ahead[0]) > long + 29.0 * (2.0 if z.many else 1.0) and cones.size() <= RoadTruck.HOLDS.cone
+		if z.many:
+			var right := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "right")
+			good = good and far.call(right[0]) > long + 29.0 and far.call(ahead[0]) > far.call(right[0]) + 29.0
+			good = good and need >= (74.0 if int(z.edge.mph) == 35 else 97.0)
+		else:
+			good = good and need > 15.24 and need < 30.5 and ahead.size() == 2 and far.call(ahead[1]) > float(RoadCrew.LONG[kind]) + 13.0 + 29.0
+		if not good:
+			ok(false, "%s on %s: taper %.0f of %.0f m, signs %s, %d cones" % [kind, j.spot, long, need, ahead.map(far), cones.size()])
+		z.clear()
+		c.give_up()
+		await get_tree().process_frame
+	ok(found == times and streets.size() > 3, "%s: %d of %d places found, on %d streets" % [kind, found, times, streets.size()])
+
+
 func _road() -> void:
-	pass
+	var c := game.road
+	for k: String in ["lanes", "centre", "pothole", "potholes", "cracks", "crosswalk", "stencil", "loopcut"]:
+		await _zones(k, 12)
+	# Every cone on its mark shuts the lane, from where the taper starts.
+	c.take(c.make("lanes"))
+	await c.go_to(c.active)
+	var z := c.zone
+	for m in z.marks:
+		z.put(m.kind, m.at, m.face)
+	ok(z.complete() and z.lane >= 0, "all set out: the lane is shut")
+	if z.lane >= 0:
+		var l: Traffic.Lane = game.main.traffic.lane(z.lane)
+		var first: Dictionary = z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "cone")[0]
+		var best := 1e9
+		var s := 0.0
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(first.at, l.pts[i], l.pts[i + 1])
+			if p.distance_to(first.at) < best:
+				best = p.distance_to(first.at)
+				s = l.cum[i] + l.pts[i].distance_to(p)
+		var shut: float = game.main.traffic.closed[z.lane]
+		ok(shut < s and shut > s - 16.0 or shut <= 4.0, "from just before the first cone: %.0f, the cone at %.0f" % [shut, s])
+	c.give_up()
+	await wait(0.1)
+	ok(game.main.traffic.closed.is_empty(), "and open again")
+	# Wire that lies in the slot has been used.
+	c.take(c.make("loopcut"))
+	await c.go_to(c.active)
+	c.grab("wire")
+	ok(c.hands.held == "wire", "the wire in hand")
+	var had := int(Kit.stock.get("loop_wire", 0))
+	c.grab("wire")
+	ok(int(Kit.stock.get("loop_wire", 0)) == had + 1, "put back unused, it is not paid for")
+	c.grab("wire")
+	had = int(Kit.stock.get("loop_wire", 0))
+	c.slots[0].stage[0] = 3
+	c.grab("wire")
+	ok(int(Kit.stock.get("loop_wire", 0)) == had, "but it is once some of it is in the road")
+	c.give_up()
+	await wait(0.1)
 
 
 func key(code: Key, down: bool) -> void:
