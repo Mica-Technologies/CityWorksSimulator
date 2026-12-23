@@ -1,5 +1,5 @@
 class_name FireCoach
-extends Node
+extends CrewCoach
 ## The walk-through for the life safety trade: works out the one next thing to do and why, from the state
 ## of the building and what has been done, the way Coach does for a signal. A step is {id, done, act, do,
 ## why, know}. `act` is [verb, place or word, more]. Places are "panel", "breaker", "bins", "base" and
@@ -34,77 +34,17 @@ const TELLS := {
 	"ground": "The trouble cleared when one circuit was lifted, and on that circuit the ohms were lowest at one device.",
 }
 
-var game: Game
-var on := false
-var lesson := ""
-var step := {}
-var known: Array[String] = []
-var _seen := {}
-var _job := {}
-var _plan: Array = []
-var _t := 0.0
+
+func _init() -> void:
+	lessons = LESSONS
+	tells = TELLS
 
 
-func _ready() -> void:
-	on = GameState.walk
-
-
-func turn(yes: bool) -> void:
-	on = yes
-	if lesson == "":
-		GameState.walk = yes
-		GameState.save_settings()
-	refresh()
-	game.hud._t = 0.0
-
-
-func go_on() -> void:
-	if on and not step.is_empty() and step.act[0] == "read":
-		_seen[step.id] = true
-		refresh()
-		game.hud._t = 0.0
-
-
-## The panel's window tells what was pressed and seen.
-func saw(what: String) -> void:
-	_seen[what] = true
-
-
-func _process(delta: float) -> void:
-	var j := game.alarm.active
-	if not is_same(j, _job):
-		_job = j
-		_seen = {}
-		known = []
-		step = {}
-		if j.is_empty():
-			lesson = ""
-			on = GameState.walk
-	if j.is_empty() or not game.started:
-		return
-	# What the meter has shown at the place that matters.
+## What the meter has shown at the place that matters.
+func _watch() -> void:
 	var pl := game.player
-	if pl.reading != "" and j.has("fault") and j.fault.has("dev") and is_instance_valid(j.fault.dev) and pl.target and pl.target.info.get("of") == j.fault.dev:
+	if pl.reading != "" and _job.has("fault") and _job.fault.has("dev") and is_instance_valid(_job.fault.dev) and pl.target and pl.target.info.get("of") == _job.fault.dev:
 		_seen["ohms" if "ground" in pl.reading else "volts"] = true
-	_t -= delta
-	if _t <= 0.0:
-		_t = 0.15
-		refresh()
-
-
-func refresh() -> void:
-	step = {}
-	known = []
-	if not on or _job.is_empty() or game.alarm.active.is_empty():
-		return
-	_plan = []
-	_make()
-	for q: Dictionary in _plan:
-		if not q.done:
-			step = q
-			return
-		if q.know != "":
-			known.append(q.know)
 
 
 ## Where the step's place is in the world, or null.
@@ -150,17 +90,11 @@ func _panel() -> Device:
 	return l[0] if not l.is_empty() else null
 
 
-# ---------------------------------------------------------------- building the list
-
-func _add(id: String, done: bool, act: Array, do: String, why := "", know := "", at: Variant = null) -> void:
-	_plan.append({"id": id, "done": done, "act": act, "do": do, "why": why, "know": know, "at": at})
-
-
 func _place_of(d: Device) -> String:
 	return FireKit.spot(d)
 
 
-func _fetch(part: String, why := "") -> void:
+func _van(part: String, why := "") -> void:
 	_add("get_" + part, Kit.has(part), ["fetch", "bins", part], "Take %s from the van." % FireKit.an(Kit.low(part)) if part != "panel_battery" else "Take a pair of panel batteries from the van.", why)
 
 
@@ -266,7 +200,7 @@ func _batteries(_p: Premises.Place, w: FireWiring, _f: Dictionary) -> void:
 		_add("prove", w.loaded != "" or w.load_t >= 0.0, ["panel", "panel", "Power, Load test"], "Load-test the batteries.", "At rest they show 26 volts and look healthy. Make them work for five seconds.", "Under load they fall below 20 volts")
 		if w.load_t >= 0.0:
 			_add("prove_wait", false, ["wait"], "Watch the voltage.")
-		_fetch("panel_battery", "They last four or five years. Both are changed together, never one.")
+		_van("panel_battery", "They last four or five years. Both are changed together, never one.")
 	_add("fit", not w.worn, ["panel", "panel", "Power, Fit new batteries"], "Fit the new batteries.", "The panel stays on its 120 volts meanwhile, so nobody loses protection.", "New batteries")
 	_load(w, "New is not the same as good.")
 	_finish(false)
@@ -281,7 +215,7 @@ func _ext_used(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 		if not _job.tried.has(f.dev):
 			_add("check_%d" % left.size(), false, ["use", "dev"], "Check the %s." % _place_of(left[0]), "Nobody knows which one it was, so look at them all: needle in the green, pin in, seal unbroken.", "", left[0])
 			return
-		_fetch(FireKit.part_for(f.dev), "The same kind goes back in the same place. Water on a grease fire, or on something live, makes it worse.")
+		_van(FireKit.part_for(f.dev), "The same kind goes back in the same place. Water on a grease fire, or on something live, makes it worse.")
 	_add("swap", fixed, ["use", "dev"], "Hang the full one in its place.", "Even a second's use lets the pressure leak away. It is changed, always.", "A full extinguisher hangs there", f.dev)
 	_finish(false)
 
@@ -293,7 +227,7 @@ func _elight_battery(_p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 		_add("press", d.battery_failed_test or d._test_timer > 0.0, ["use", "dev"], "Press TEST on the emergency light.", "With power on you cannot see that a battery is worn out. TEST takes the power away.", "The lamps died at once", d)
 		if not d.battery_failed_test and d._test_timer > 0.0:
 			_add("press_wait", false, ["wait"], "Watch the lamps.")
-		_fetch("elight_battery")
+		_van("elight_battery")
 	_add("fit", not d.battery_low, ["use", "dev"], "Fit the new battery.", "", "New battery", d)
 	_add("again", _proved(d), ["use", "dev"], "Press TEST again.", "In a real power cut it has to last an hour and a half.", "The lamps hold", d)
 	_finish(false)
@@ -317,7 +251,7 @@ func _valve_closed(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 func _head_fused(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 	_read_panel("SUPERVISORY: the sprinkler valve is closed")
 	if f.dev.fused:
-		_fetch("sprinkler_head", "The same temperature and the same thread as the one that opened.")
+		_van("sprinkler_head", "The same temperature and the same thread as the one that opened.")
 	_add("head", not f.dev.fused, ["use", "dev"], "Fit the new head in %s." % FireKit.room(f.dev.zone_label()), "Before the valve, not after. An open head is an open tap.", "The head is whole", f.dev)
 	_on_test()
 	_add("open", f.valve.valve_open, ["use", "dev"], "Open the sprinkler control valve.", "Slowly, in life: water hammer breaks pipes. The supervisory signal clears by itself.", "The valve is open", f.valve)
@@ -330,7 +264,7 @@ func _device_missing(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 	var n := FireFaults.there(p, f)
 	if n == null:
 		_add("see", _seen.has("see"), ["read", "base"], "Look for the empty base on the ceiling.", "Painters take detectors down so that they stay clean, and leave them on a shelf.", "")
-		_fetch("smoke_detector")
+		_van("smoke_detector")
 	_add("fit", n != null, ["use", "base"], "Twist the new detector on to the base.", "", "The detector is back")
 	_on_test()
 	_add("learn", _proved(n) or n != null and not p.system.troubles.keys().any(func(k: String) -> bool: return k.begins_with("missing")), ["panel", "panel", "RESET"], "Reset the panel so that it takes the new one in.", "It only counts its devices at a reset.")
@@ -356,7 +290,7 @@ func _nac_dead(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 		_ring(p, false)
 		_add("walk", _job.tried.has(d), ["walk", "dev"], "Walk through the rooms and look for the one that is quiet.", "Every strobe should flash and every horn should sound. The ring takes you to it.", "The %s stays quiet" % _place_of(d), d)
 		_add("volts", _seen.has("volts"), ["meter", "dev"], "Meter it while the alarm runs.", "24 volts there and still quiet: the horn is dead. No volts: the wire is. Two different repairs that look the same.", "24 volts reach it, so the horn itself has failed", d)
-		_fetch("horn_strobe")
+		_van("horn_strobe")
 	_add("swap", _fixed(), ["use", "dev"], "Change it.", "", "A new horn strobe", d)
 	_hear(p, d, "Hear it and see it. A test nobody watched is not a test.")
 	_finish()
@@ -392,7 +326,7 @@ func _ground(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 	if not _fixed():
 		_add("halve", w.lifted.has(c), ["panel", "panel", "Circuits, LIFT"], "Lift the circuits one at a time until the ground fault clears.", "The panel cannot say where it is. Take the wires off, one circuit after another, and watch the trouble. It is %s." % c, "It clears with %s lifted, so the fault is out there" % c)
 		_add("ohms", _seen.has("ohms"), ["meter", "dev"], "Meter the devices of %s. Look for the lowest ohms." % c, "Every point reads low, and the wire between adds a little. The lowest reading is the nearest to the fault.", "Lowest at the %s" % _place_of(f.dev), f.dev)
-		_fetch("wire_kit")
+		_van("wire_kit")
 	_add("wire", _fixed(), ["hold", "dev"], "Take it off the box and free the pinched wire.", "", "Nothing touches ground", f.dev)
 	if w.lifted.has(c):
 		_add("land", false, ["panel", "panel", "Circuits, LAND"], "Land %s again." % c, "And see that the ground fault stays away.")
@@ -449,22 +383,22 @@ func _mend_flaw(w: FireWiring, f: Dictionary) -> void:
 	var d: Variant = f.get("dev")
 	match f.type:
 		"batteries":
-			_fetch("panel_battery", "They fell away under load.")
+			_van("panel_battery", "They fell away under load.")
 			_add("fit", false, ["panel", "panel", "Power, Fit new batteries"], "Fit the new batteries.")
 		"ext_used":
-			_fetch(FireKit.part_for(d), "The %s was empty." % _place_of(d))
+			_van(FireKit.part_for(d), "The %s was empty." % _place_of(d))
 			_add("swap", false, ["use", "dev"], "Hang the full one in its place.", "", "", d)
 		"elight_battery":
 			if not d.battery_failed_test:
 				_add("wait_l", false, ["wait"], "Watch the lamps.")
 				return
-			_fetch("elight_battery", "The lamps died at once.")
+			_van("elight_battery", "The lamps died at once.")
 			_add("fit", false, ["use", "dev"], "Fit the new battery.", "", "", d)
 		"nac_dead":
 			if _job.tried.has(d):
-				_fetch("horn_strobe", "The %s stayed quiet." % _place_of(d))
+				_van("horn_strobe", "The %s stayed quiet." % _place_of(d))
 				_add("swap", false, ["use", "dev"], "Change it.", "", "", d)
 		"detector_dead":
 			if _job.tried.has(d):
-				_fetch("smoke_detector", "The %s did not answer to smoke." % _place_of(d))
+				_van("smoke_detector", "The %s did not answer to smoke." % _place_of(d))
 				_add("swap", false, ["use", "dev"], "Change it.", "", "", d)

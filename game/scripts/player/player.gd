@@ -32,7 +32,7 @@ var _eye := EYE
 var map_builder: MapBuilder
 var fire_world: FireWorld
 var hands: Hands
-var life: FireTrade                 # the trade that has more to do with a building's devices than look
+var life: Crew                      # the trade in hand, which may have more to do with a thing than look
 var _thing: Usable                  # stands for a door or a device while it is under the crosshair
 var _thing_of: Node
 var _stun := 0.0
