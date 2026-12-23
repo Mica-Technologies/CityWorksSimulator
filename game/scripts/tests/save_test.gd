@@ -216,11 +216,14 @@ func _signal() -> void:
 	game.career.order("relay", false)
 	Kit.load_up("load_switch")
 	BikeBag.pack("relay")
-	var stock := BikeBag.kept()
+	var whole := BikeBag.kept()
 	var waiting: Array = jobs.open.map(_plain)
 	var id: int = jobs.open[0].site.id
 	jobs.take(jobs.open[0])
 	Kit.draw("load_switch")
+	var stock := BikeBag.kept()
+	jobs.active.deeds.append(["looked", "monitor"])
+	jobs.minutes = 11.0
 	game.truck.put(game.truck.global_position + Vector3(400, 0, 0), Vector3.FORWARD)
 	var at := game.truck.global_position
 	_cost("signal")
@@ -233,10 +236,25 @@ func _signal() -> void:
 	game.started = false
 	await game.begin("continue")
 	ok(jobs.money == 4261.0 and jobs.done_count == 12 and jobs.stars_sum == 50, "signal: money and record: %s" % jobs.money)
-	ok(jobs.active.is_empty() and jobs.open.slice(0, waiting.size()).map(_plain) == waiting and jobs.open[0].site.id == id, "signal: the call in hand is back on top of the list, and the others are there")
+	ok(not jobs.active.is_empty() and jobs.active.site.id == id and jobs._did("looked") == 1 and absf(jobs.minutes - 11.0) < 0.1, "signal: the call in hand goes on where it was")
+	ok(jobs.open.slice(0, waiting.size() - 1).map(_plain) == waiting.slice(1), "signal: and the others are on the list")
 	ok(game.career.orders.size() == 2 and game.career.orders[0].rush, "signal: what is on order")
 	ok(absf(game.career.now - now) < 1.0, "signal: the time of day")
-	ok(BikeBag.has("relay") and BikeBag.kept() == stock, "signal: every part is somewhere, and one of them in the bag")
+	ok(BikeBag.has("relay") and BikeBag.kept() == stock and Kit.used == {"load_switch": 1} and is_equal_approx(Kit.spent, 45.0), "signal: every part is somewhere, one of them in the bag and one in the signal")
+	# Something about it cannot be put back: then it starts over, with every part.
+	jobs.give_up()
+	jobs.open.clear()
+	Kit.reset()
+	var broken: Dictionary = JSON.parse_string(_text("career.json"))
+	var half: Dictionary = JSON.to_native(broken.half)
+	half.done = half.done.map(func(_q: bool) -> bool: return true)
+	broken.half = JSON.from_native(half)
+	_put("career.json", JSON.stringify(broken))
+	game.started = false
+	await game.begin("continue")
+	ok(jobs.active.is_empty() and jobs.open.slice(0, waiting.size()).map(_plain) == waiting and jobs.open[0].site.id == id, "signal: a call that cannot be put back as it was is on top of the list again")
+	ok(BikeBag.kept() == whole and Kit.used.is_empty() and Kit.spent == 0.0, "signal: with the parts that went into it")
+	ok(Jobs._parts_good(jobs.open[0].site.cab), "signal: and nothing is left broken by it")
 	# With no working day at the shop, as in a test, the start is at a signal: the way back is asked for here.
 	game.keeper._where = {"truck": [at.x, at.y, at.z, 0.0]}
 	ok(await game.keeper.go_back() and Vector2(game.truck.global_position.x - at.x, game.truck.global_position.z - at.z).length() < 1.0, "signal: the truck is where it was left")

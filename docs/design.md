@@ -58,8 +58,11 @@ place, and the one before stays as `.old`. `Saves.open` finds the newest copy th
 up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
-calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand is not
-saved half done. It goes back on top of the list as it was, with the parts it used back in the truck, and starts over.
+calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
+is saved as far as it has got where its trade can put all of it back: signals, water, power, roads, radio and cell. The
+trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
+was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
+`pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
 A trade adds its own with `_more` and `_bring_back`. What a sanitation truck has in it stays in that truck when another
 is taken, until the night shift empties it. A test writes to memory (`Saves.away`) or to a folder of its own
 (`Saves.folder`); `Saves` itself refuses to write a player's folder in one.
