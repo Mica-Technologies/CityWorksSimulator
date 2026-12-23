@@ -19,6 +19,7 @@ var _cover: Usable
 var _pole: Node3D                   # the detector tester: a pole with a cup on its end
 var _cup_mat: StandardMaterial3D
 var _tip := Vector3.ZERO
+var _fresh := {}                    # the building as it was when the fault had just gone in: see FireKept
 
 
 func _init() -> void:
@@ -275,6 +276,7 @@ func _plant() -> void:
 	var kind: String = active.kind if not round_(active.kind) else active.info.flaw
 	p.fire.held = true
 	wiring().loaded = ""
+	same_dice("fault")
 	active.fault = FireFaults.plant(p, wiring(), kind, _rng)
 	if kind == "pull_latched":
 		game.watch.excuse(p)
@@ -290,6 +292,40 @@ func _plant() -> void:
 			deed("uncovered")
 			GameState.toast.emit("The banner is down. The front desk will hang it somewhere else.", "good"), "Take it down. It's blocking an exit sign")
 	active.was = p.system.troubles.size() + p.system.supervisories.size()
+	_fresh = Kept.take(p)
+
+
+func clear_base() -> void:
+	if is_instance_valid(_base):
+		_base.queue_free()
+	_base = null
+
+
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return set_up()
+
+
+func pack_job() -> Dictionary:
+	var j := Unfinished.slim(active)
+	for k: String in ["fault"] + FireKept.LISTS:
+		j.erase(k)
+	var d := {"job": j, "city": {}}
+	if set_up():
+		d.house = FireKept.pack(self, _fresh)
+		d.house.fitted = {"device_missing": not is_instance_valid(_base), "ex_missing": not is_instance_valid(_base), "ex_blocked": not is_instance_valid(_cover)}.get(active.kind, false)
+	return d
+
+
+func unpack_job(d: Dictionary) -> bool:
+	# Left before the building stood: there is only the call.
+	if d.has("house"):
+		FireKept.unpack(self, d.house)
+	var was: int = active.was
+	super(d)
+	active.was = d.job.get("was", was)
+	return true
 
 
 func _hang_base(p: Premises.Place, f: Dictionary) -> void:
