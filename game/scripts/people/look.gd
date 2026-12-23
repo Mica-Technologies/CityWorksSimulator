@@ -87,6 +87,7 @@ func _draw(role: String) -> void:
 		"office": _office()
 		"worker": _worker()
 		"police": _police()
+		"traffic": _traffic()
 		"firefighter": _firefighter()
 		_: _street()
 	glasses = r.randf() < 0.14 + 0.35 * age
@@ -210,6 +211,14 @@ func _firefighter() -> void:
 	hat = "fire"
 	cap = Color.html("d2b11c" if r.randf() < 0.6 else "17181a")
 	hair_style = "bun" if woman else "none"
+
+
+## An officer who directs traffic wears the vest over the uniform.
+func _traffic() -> void:
+	_police()
+	cut = VEST
+	under = top
+	top = Color.html("a8c81e")
 
 
 func _police() -> void:
