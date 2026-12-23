@@ -21,6 +21,8 @@ func _ready() -> void:
 	signals.setup(net, 36000.0)
 	var all := Corridor.find(net, signals)
 	if part == 0:
+		_clocks(signals)
+	if part == 0:
 		print(all.size(), " streets: ", ", ".join(all.map(func(c: Corridor) -> String: return "%s (%d)" % [c.title(), c.sites.size()])))
 	if part == 0:
 		var arms := 0
@@ -86,3 +88,26 @@ func _ready() -> void:
 	print("timing %d: %d checks, %d failed" % [part, checks, fails])
 	signals.free()
 	get_tree().quit(1 if fails else 0)
+
+
+## Signals that come awake together are run forward one after another, and all come out on the same second.
+func _clocks(signals: Signals) -> void:
+	signals.awake.clear()
+	for s in signals.sites.slice(0, 6):
+		s.awake = true
+		s.catch_up = 300
+		s.ctl.clock = fposmod(signals.clock - 30.0, 86400.0)
+		signals.awake.append(s)
+	for s in signals.awake.duplicate():
+		while s.catch_up > 0:
+			signals.run_ahead(s, 60)
+			signals.step()
+	var off := signals.awake.map(func(s: SignalSite) -> float: return absf(s.ctl.clock - signals.clock))
+	check(off.max() < 0.15, "every signal keeps the city's time after catching up: %s" % [off])
+	signals.awake[0].catch_up = 100
+	signals.set_clock(50000.0)
+	check(absf(signals.awake[0].ctl.clock - 49990.0) < 0.1 and absf(signals.awake[1].ctl.clock - 50000.0) < 0.1, "and after the clock is moved")
+	for s in signals.awake:
+		s.awake = false
+		s.catch_up = 0
+	signals.awake.clear()
