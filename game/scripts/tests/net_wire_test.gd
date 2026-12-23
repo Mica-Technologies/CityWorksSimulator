@@ -22,6 +22,7 @@ func _ready() -> void:
 	_first()
 	_lines()
 	_leave()
+	_voice()
 	print("net wire: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -151,6 +152,29 @@ func _leave() -> void:
 	ok(Party._dirty.has(s.id) and Party._mine.is_empty(), "a signal changed before anybody joined is not forgotten")
 	Party.game = null
 	ok(Party._dirty.is_empty(), "until the city is built again")
+
+
+## Speech keeps its length whatever the frame rate, and a held tone has no gaps in it.
+func _voice() -> void:
+	for rate: float in [44100.0, 48000.0]:
+		for piece: int in [331, 735, 1470]:
+			var t := Talk.new()
+			var got := PackedByteArray()
+			t.spoke.connect(func(b: PackedByteArray) -> void: got.append_array(b))
+			var i := 0
+			while i < int(rate) * 2:
+				var f := PackedVector2Array()
+				for k in piece:
+					f.append(Vector2.ONE * 0.5 * sin(TAU * 200.0 * (i + k) / rate))
+				t.take(f, rate)
+				i += piece
+			ok(absi(got.size() - Talk.RATE * 2) <= Talk.PACKET + 40, "two seconds stay two seconds at %d in pieces of %d: %d" % [int(rate), piece, got.size()])
+			var s := Talk.open_up(got)
+			var jump := 0.0
+			for k in range(1, s.size()):
+				jump = maxf(jump, absf(s[k] - s[k - 1]))
+			ok(jump < 0.075, "with no click in them: %.3f" % jump)
+			t.free()
 
 
 ## Only computers on this network, and only the files that hold a career.

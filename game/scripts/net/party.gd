@@ -463,7 +463,7 @@ func _process(delta: float) -> void:
 	_radio_feed(delta)
 	if not ready_():
 		return
-	if Input.is_action_just_pressed("talk") or Input.is_action_just_pressed("talk_radio"):
+	if (Input.is_action_just_pressed("talk") or Input.is_action_just_pressed("talk_radio")) and not game.typing():
 		talk.open(GameState.voice > 0 and not GameState.automated)
 		_t.mic = now() + 20.0
 	talk.on = (Input.is_action_pressed("talk") or Input.is_action_pressed("talk_radio")) and not game.typing()
@@ -1163,6 +1163,9 @@ func _hear(from: int, near: bool, b: PackedByteArray) -> void:
 	if r < 0.15 or r < 0.7 and randf() > r + 0.25:
 		s.fill(0.0)
 	_radio_held.append_array(s)
+	# Two talking at once bring twice what can be played: rather a gap than words that come later and later.
+	if _radio_held.size() > Talk.RATE:
+		_radio_held = _radio_held.slice(_radio_held.size() - Talk.RATE / 4)
 	if not _radio.playing:
 		RadioSound.make_bus()
 		_radio.bus = &"Radio"
