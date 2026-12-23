@@ -364,8 +364,31 @@ func _console(t: DispatchTrade) -> void:
 			t.send(first, "water_main", _crew(t.board, first))
 		t.board.step(0.5)
 	ok(first.state == "closed" and first.stars >= 4 and t.log_.any(func(r: Dictionary) -> bool: return r.n == first.n), "and it goes to the list of those closed: %s, step %d, needs %s, %s" % [first.get("notes"), first.step, first.more, first.units.map(func(u: DispatchBoard.Unit) -> String: return u.name + " " + u.state)])
+	# The keys, as fast as they come: the page has not been drawn again between answering and the priority.
+	var q := t.ring_in("street_light")
+	await get_tree().create_timer(0.3).timeout
+	t.calls.filter(func(o: Dictionary) -> bool: return o.state == "ringing" and o.n != q.n).map(t.hang_up)
+	_key(KEY_A)
+	_key(KEY_3)
+	ok(q.state == "open" and is_same(t.chosen, q), "A answers")
+	await _press(page, Incidents.group_of("street_light"))
+	ok((t.pages as DispatchPages)._prio == 3, "3 makes it routine, and it stays so")
+	await _press(page, Incidents.title("street_light"))
+	for u: DispatchBoard.Unit in _crew(t.board, q):
+		await _press(page, "unit " + u.name)
+	_key(KEY_S)
+	ok(q.sent and q.prio == 3 and q.type == "street_light", "and S sends")
 	await get_tree().create_timer(0.3).timeout
 	page.queue_free()
+
+
+func _key(k: Key) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		e.keycode = k
+		e.pressed = down
+		get_viewport().push_input(e)
 
 
 ## Two players' sides of a job, one after the other in this one game. Nothing is really sent.
