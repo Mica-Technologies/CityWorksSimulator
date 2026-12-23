@@ -245,7 +245,8 @@ func _places() -> void:
 	var part := int(GameState.args.places) if parts > 1 else 0
 	var seen := 0
 	game._moving = true
-	for k in range(keys.size() * part / parts, keys.size() * (part + 1) / parts):
+	# `--sample=40`: one square in forty, spread over the whole city. That is what the suite does each time.
+	for k in range(keys.size() * part / parts, keys.size() * (part + 1) / parts, int(GameState.args.get("sample", "1"))):
 		var list: Array = squares[keys[k]]
 		await game.settle(Vector3((keys[k].x + 0.5) * 200.0, list[0][1].y, (keys[k].y + 0.5) * 200.0))
 		game.main.traffic.clear()
@@ -254,7 +255,8 @@ func _places() -> void:
 			seen += 1
 			ok(_stands(q[1], q[2]), "the bucket gets to %s at %s" % [q[0], q[1]])
 	game._moving = false
-	print("  %d places in %d squares" % [seen, keys.size()])
+	ok(seen > 0, "there were places to look at")
+	print("  %d places of %d squares" % [seen, keys.size()])
 
 
 func _stands(to: Vector3, it: Vector3) -> bool:
@@ -270,6 +272,10 @@ func _stands(to: Vector3, it: Vector3) -> bool:
 func _power() -> void:
 	var w := game.power
 	await _begin(w)
+	for q: Array in [["LED driver", "an LED driver"], ["RF warning sign", "an RF warning sign"], ["relay", "a relay"], ["overhead camera", "an overhead camera"], ["25 kVA transformer", "a 25 kVA transformer"]]:
+		ok(Kit.an(q[0]) == q[1], "%s, not %s" % [q[1], Kit.an(q[0])])
+	for type: String in w.parts:
+		ok(not Kit.low(type).contains("led ") and not Kit.low(type).contains("kva"), "short names keep their capitals: " + Kit.low(type))
 	for k: String in w.kinds():
 		var j := {}
 		var ms := _cost(5, func() -> void: j.merge(w.make(k), true))
@@ -387,17 +393,20 @@ func _while_loading(g: PowerGrid) -> void:
 	var k := g.key(g.light_at(i))
 	var stop := [false]
 	var made := [0, 0]
-	var tasks := []
+	# Threads of their own: on a small computer the pool may have no two to spare, and the second would never begin.
+	var tasks: Array[Thread] = []
 	for n in 2:
-		tasks.append(WorkerThreadPool.add_task(func() -> void:
+		tasks.append(Thread.new())
+		tasks[n].start(func() -> void:
 			while not stop[0]:
 				g.heads(k, world._prefabs).free()
 				g.wires(k)
 				g.hidden_things()
-				made[n] += 1))
-	var end := Time.get_ticks_msec() + 1500
+				made[n] += 1)
+	# Until each has made enough squares amid enough changes, however long that takes here.
+	var end := Time.get_ticks_msec() + 60000
 	var turns := 0
-	while Time.get_ticks_msec() < end:
+	while Time.get_ticks_msec() < end and (turns < 2000 or mini(made[0], made[1]) < 100):
 		turns += 1
 		g._lock.lock()
 		g.fault[i] = turns % 6
@@ -409,14 +418,14 @@ func _while_loading(g: PowerGrid) -> void:
 			g.extra.erase(k)
 			await get_tree().process_frame
 	stop[0] = true
-	for id: int in tasks:
-		WorkerThreadPool.wait_for_task_completion(id)
+	for one in tasks:
+		one.wait_to_finish()
 	g.extra.erase(k)
 	for n in 50:
 		g.set_cut("test%d" % n, "")
 		g.set_hidden("test%d" % n, [])
 	g.fault[i] = PowerGrid.OK
-	ok(made[0] > 0 and made[1] > 0, "squares are made while the lights change: %s, %d changes" % [made, turns])
+	ok(mini(made[0], made[1]) >= 100 and turns >= 2000, "squares are made while the lights change: %s, %d changes" % [made, turns])
 	# A light that changes while its square is on the way in is right when the square is there.
 	var root: Node3D = world._near[k]
 	world.relight(k)
@@ -441,7 +450,11 @@ func _cell() -> void:
 	w._saw("dc", "54.0 V")
 	w._saw("dc", "53.8 V")
 	ok(w.seen.dc == "53.8 V", "any other reading is the newest one")
-	w.give_up()
+	w.active.info.monitor = true
+	var site: CellArt = w.art()
+	for k: String in CellSite.SECTORS:
+		site.cell.rec.sectors[k].locked = true
+	await _up_and_down(w, site, "sector_a")
 	var p := game.player.global_position
 	print("  phone bars: %.2f ms" % _cost(10, func() -> void: (game.cell.world.net as CellNet).phone(p)))
 
@@ -449,6 +462,24 @@ func _cell() -> void:
 func _radio() -> void:
 	await _begin(game.radio)
 	_hour(game.radio, game.radio.world)
+	var w := game.radio
+	w.take(w.make("dish"))
+	await _up_and_down(w, w.world.sites[w.active.where], "dish")
+
+
+## The mast asks how far up, the ladder brings the player there, and back down to the ground.
+func _up_and_down(w: SiteTrade, a: SiteArt, stop: String) -> void:
+	await w.go_to(w.active)
+	w._ladder(a)
+	ok(game.windows.open_ == "ladder", "%s: the ladder asks how far up" % w.id)
+	game.windows.close()
+	w.climb_to(a, stop)
+	var p := game.player
+	ok(p.perch.get("stop", "") == stop and w.did("climbed") == 1, "%s: up at the %s" % [w.id, stop])
+	if p.perch.has("lower"):
+		p.perch.lower.call()
+	ok(p.perch.is_empty() and p.global_position.distance_to(a.global_position) < 40.0, "%s: down again beside the mast" % w.id)
+	w.give_up()
 
 
 ## An hour that is waited out is an hour for the sites as well, and a minute is a minute.

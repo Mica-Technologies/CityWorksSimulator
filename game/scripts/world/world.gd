@@ -15,6 +15,7 @@ var net: Dictionary
 var chunk := 200.0
 var half := 5000.0
 var focus := Vector3.ZERO
+var foci := Foci.new()              # others, for whom only what is solid is kept
 var far_distance := 3200.0
 var grass := Grass.new()
 var grid: PowerGrid                 # the power company's, where the map has one
@@ -36,7 +37,10 @@ var _apart := {}       # square -> its light version, where the block's squares 
 var _late := {}        # key -> what changed there meanwhile
 var _done: Array = []  # finished on a thread, waiting to be added
 var _lock := Mutex.new()
-var _far_index: Dictionary
+var _plain := {}       # key -> the same for a square that is only solid, round the others
+var _far_index := {}   # key -> where its light version is in the file
+var _seen_from := Vector3.INF       # where the focus was when the squares were last gone through
+var _seen_with := Vector3i.ZERO
 var _far_file: FileAccess
 var _far_lock := Mutex.new()
 var _prefabs := {}     # name -> [Mesh, reach]
@@ -62,13 +66,15 @@ func setup(map: Dictionary) -> void:
 	Mats.setup()
 	add_child(grass)
 	UI.warm()
-	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	net = Streets.read(map.dir)
 	grid = PowerGrid.open(map.dir, self)
 	if grid:
 		var close := LightCloseup.new()
 		close.grid = grid
 		add_child(close)
-	_far_index = net.far
+	for name: String in net.far:
+		var at := name.split("_")
+		_far_index[Vector2i(int(at[0]), int(at[1]))] = net.far[name]
 	_far_file = FileAccess.open(map.dir.path_join("far.bin"), FileAccess.READ)
 	var pf := FileAccess.open(map.dir.path_join("prefabs.bin"), FileAccess.READ)
 	for name: String in net.prefabs:
@@ -95,7 +101,7 @@ func _exit_tree() -> void:
 	for q: Array in _rising:
 		for b: Node in q[2]:
 			b.free()
-		for part: Array in q[4]:
+		for part: Array in q[5]:
 			part[1].free()
 	_rising.clear()
 	_done.clear()
@@ -120,7 +126,7 @@ func _all_there(ring: int) -> bool:
 	for j in range(-ring, ring + 1):
 		for i in range(-ring, ring + 1):
 			var q := k + Vector2i(i, j)
-			if _far_index.has("%d_%d" % [q.x, q.y]) and not (_near.get(q) is Node3D):
+			if _far_index.has(q) and not (_near.get(q) is Node3D):
 				return false
 	return true
 
@@ -308,23 +314,36 @@ func _lamp_shadows() -> void:
 
 
 func refresh() -> void:
-	var at := key_at(focus)
+	if net.has("lines"):
+		net.lines.near(focus)
+		for o in foci.list:
+			net.lines.near(o.at)
+	if not foci.list.is_empty() or not _plain.is_empty():
+		_refresh_plain()
 	var r := 1 if deep else GameState.view_chunks
+	var fr := 0 if deep else ceili(far_distance / chunk / BLOCK)
+	# Standing about, there is nothing new: every square within reach is there or on its way.
+	if _seen_from.distance_squared_to(focus) < 64.0 and _seen_with == Vector3i(r, fr, foci.list.size()):
+		return
+	# Nor can more be sent for while so many are on their way.
+	if _busy >= 12:
+		return
+	_seen_from = focus
+	_seen_with = Vector3i(r, fr, foci.list.size())
+	var at := key_at(focus)
 	var want: Array = []
 	for j in range(-r - 1, r + 2):
 		for i in range(-r - 1, r + 2):
 			var k := at + Vector2i(i, j)
-			var d := _distance(k)
-			if d < r * chunk and not _near.has(k) and _far_index.has("%d_%d" % [k.x, k.y]):
-				want.append([d, k, true])
+			if not _near.has(k) and _far_index.has(k):
+				var d := _distance(k)
+				if d < r * chunk:
+					want.append([d, k, true])
 	for k: Vector2i in _near.keys():
 		if _near[k] is Node3D and _distance(k) > (r + 0.6) * chunk:
-			_near[k].queue_free()
-			_near.erase(k)
-			grass.drop(k)
+			_leave(k)
 			if _apart.has(k):
 				_apart[k].visible = true
-	var fr := 0 if deep else ceili(far_distance / chunk / BLOCK)
 	var mid := Vector2i((Vector2(at) / BLOCK).floor())
 	for j in range(-fr, fr + 1):
 		for i in range(-fr, fr + 1):
@@ -342,6 +361,7 @@ func refresh() -> void:
 	want.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for w in want:
 		if _busy >= 12:
+			_seen_from = Vector3.INF
 			break
 		_busy += 1
 		if w[2]:
@@ -366,17 +386,78 @@ func _drop_block(k: Vector2i) -> void:
 
 func _any(k: Vector2i) -> bool:
 	for i in BLOCK * BLOCK:
-		if _far_index.has("%d_%d" % [k.x * BLOCK + i % BLOCK, k.y * BLOCK + i / BLOCK]):
+		if _far_index.has(k * BLOCK + Vector2i(i % BLOCK, i / BLOCK)):
 			return true
 	return false
 
 
 ## From the focus to the nearest side of a square, or of several.
 func _distance(k: Vector2i, wide := 1) -> float:
+	return _from(k, focus, wide)
+
+
+func _from(k: Vector2i, p: Vector3, wide := 1) -> float:
 	var x := k.x * chunk - half
 	var z := k.y * chunk - half
 	var w := chunk * wide
-	return Vector2(maxf(maxf(x - focus.x, focus.x - x - w), 0.0), maxf(maxf(z - focus.z, focus.z - z - w), 0.0)).length()
+	return Vector2(maxf(maxf(x - p.x, p.x - x - w), 0.0), maxf(maxf(z - p.z, p.z - z - w), 0.0)).length()
+
+
+## A square the player has left. Where somebody else is near, what is solid in it stays.
+func _leave(k: Vector2i) -> void:
+	var node: Node3D = _near[k]
+	_near.erase(k)
+	grass.drop(k)
+	if not _plain.has(k) and _gap(k) < PLAIN_KEEP:
+		_plain[k] = node
+		for c in node.get_children():
+			if not c is StaticBody3D:
+				c.queue_free()
+	else:
+		node.queue_free()
+
+
+# ---------------------------------------------------------------- round the others
+
+const PLAIN := 200.0
+const PLAIN_KEEP := 300.0
+
+## Nobody looks at those squares here. People and wrecks in them need something to stand on, and no more is loaded.
+func _refresh_plain() -> void:
+	for o in foci.list:
+		var at := key_at(o.at)
+		for j in range(-2, 3):
+			for i in range(-2, 3):
+				var k := at + Vector2i(i, j)
+				if _busy < 12 and not _plain.has(k) and not _near.has(k) and _far_index.has(k) and _from(k, o.at) < PLAIN:
+					_busy += 1
+					_plain[k] = true
+					_tasks.append(WorkerThreadPool.add_task(_load_plain.bind(k)))
+	for k: Vector2i in _plain.keys():
+		# Once the whole square is here there is no need of this one.
+		if _plain[k] is Node3D and (_near.get(k) is Node3D or _gap(k) > PLAIN_KEEP):
+			_plain[k].queue_free()
+			_plain.erase(k)
+
+
+func _load_plain(k: Vector2i) -> void:
+	var node: Node3D = null
+	if _alive:
+		var f := _file(k)
+		node = Node3D.new()
+		node.set_meta("solids", _solids(k, f, f.instances()))
+		node.set_meta("labels", [])
+	_lock.lock()
+	_done.append([k, true, node, true])
+	_lock.unlock()
+
+
+## From the nearest of the others to a square.
+func _gap(k: Vector2i) -> float:
+	var best := INF
+	for o in foci.list:
+		best = minf(best, _from(k, o.at))
+	return best
 
 
 func _add_some(n: int) -> void:
@@ -397,11 +478,13 @@ func _add_some(n: int) -> void:
 			_tasks.remove_at(i)
 	for d: Array in some:
 		_busy -= 1
+		# Whether it is still wanted is for the next look round.
+		_seen_from = Vector3.INF
 		var k: Vector2i = d[0]
 		if d[1]:
 			d[2].visible = false
 			add_child(d[2])
-			_rising.append([k, d[2], d[2].get_meta("solids"), d[2].get_meta("labels").duplicate(), []])
+			_rising.append([k, d[2], d[2].get_meta("solids"), d[2].get_meta("labels").duplicate(), d.size() > 3, []])
 		else:
 			add_child(d[2])
 			if _changing.has(k):
@@ -429,9 +512,9 @@ func _rise() -> void:
 		var q: Array = _rising[0]
 		if not q[2].is_empty():
 			q[1].add_child(q[2].pop_back())
-		elif not q[4].is_empty():
+		elif not q[5].is_empty():
 			# A sign goes in a part at a time: a line of letters takes up to a millisecond to lay out.
-			var part: Array = q[4].pop_back()
+			var part: Array = q[5].pop_back()
 			part[0].add_child(part[1])
 		elif not q[3].is_empty():
 			# Lettering is laid out on the main thread: fonts are not safe on the others.
@@ -440,15 +523,18 @@ func _rise() -> void:
 			sign_.visible = not _bare.any(func(p: Vector3) -> bool: return _over(sign_.position, p))
 			for c in sign_.get_children():
 				sign_.remove_child(c)
-				q[4].append([sign_, c])
+				q[5].append([sign_, c])
 			q[1].add_child(sign_)
 		else:
 			_rising.pop_front()
-			_in_place(q[0], q[1])
+			_in_place(q[0], q[1], q[4])
 
 
-func _in_place(k: Vector2i, node: Node3D) -> void:
+func _in_place(k: Vector2i, node: Node3D, plain: bool) -> void:
 	node.remove_meta("solids")
+	if plain:
+		_plain[k] = node
+		return
 	node.visible = true
 	_near[k] = node
 	_catch_up(k)
@@ -474,7 +560,7 @@ func _far_node(k: Vector2i, joined: bool) -> Node3D:
 	var files: Array[PackFile] = []
 	for i in BLOCK * BLOCK:
 		var q := k * BLOCK + Vector2i(i % BLOCK, i / BLOCK)
-		var at: Array = _far_index.get("%d_%d" % [q.x, q.y], [])
+		var at: Array = _far_index.get(q, [])
 		if at.is_empty():
 			continue
 		_far_lock.lock()
@@ -496,8 +582,12 @@ static func _light_mesh(m: Mesh) -> MeshInstance3D:
 	return mi
 
 
+func _file(k: Vector2i) -> PackFile:
+	return PackFile.open(FileAccess.get_file_as_bytes(info.dir.path_join("chunks/%d_%d.bin" % [k.x, k.y])))
+
+
 func _near_node(k: Vector2i) -> Node3D:
-	var f := PackFile.open(FileAccess.get_file_as_bytes(info.dir.path_join("chunks/%d_%d.bin" % [k.x, k.y])))
+	var f := _file(k)
 	var root := Node3D.new()
 	# What lies flat takes shadows but need not cast them.
 	var flat := MeshInstance3D.new()
@@ -574,6 +664,12 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.distance_fade_length = 60.0
 			lamps.add_child(l)
 	root.add_child(lamps)
+	root.set_meta("solids", _solids(k, f, inst))
+	return root
+
+
+## All of a square that can be walked on or run into.
+func _solids(k: Vector2i, f: PackFile, inst: Dictionary) -> Array[StaticBody3D]:
 	var solids: Array[StaticBody3D] = _ground(f.faces(), Vector2(k) * chunk - Vector2(half, half))
 	var b := f.boxes()
 	for i in b.size() / 7:
@@ -592,8 +688,7 @@ func _near_node(k: Vector2i) -> Node3D:
 				_solid(solids, at + Vector3(0, 0.78, 0), size, atan2(data[o + 2], data[o + 10]))
 			else:
 				_solid(solids, at + Vector3(0, 1.5, 0), Vector3(0.36, 3.0, 0.36), 0.0)
-	root.set_meta("solids", solids)
-	return root
+	return solids
 
 
 ## What is solid of the ground and the walls, in several bodies by where it is, so that they can be put in one by one.

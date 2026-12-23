@@ -207,7 +207,7 @@ func _signals() -> void:
 	var map := Maps.find(GameState.map_id)
 	if map.is_empty():
 		return
-	var net: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	var net: Dictionary = Streets.read(map.dir)
 	var s := Signals.new()
 	s.set_process(false)
 	add_child(s)
