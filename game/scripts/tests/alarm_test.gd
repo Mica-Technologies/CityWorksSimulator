@@ -234,7 +234,7 @@ func obey(st: Dictionary, kind: String) -> void:
 				await t.pic("fa_panel_circuits")
 			if "Load test" in what:
 				t.ok(press("", "load"), "a load test can be started")
-			elif "Fit new" in what:
+			elif "Install new" in what:
 				t.ok(press("", "fit"), "new batteries can be fitted")
 			elif "ENABLE" in what:
 				t.ok(press("", "zone_" + str(game.alarm.active.fault.zone)), "the zone can be enabled")

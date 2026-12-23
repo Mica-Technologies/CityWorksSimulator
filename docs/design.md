@@ -73,6 +73,12 @@ goes on file in `SignalSite.filed`, so it outlives a repair.
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
 
+**Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
+them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is
+chosen, the walk-through and the ring round the next thing to touch. Amber is a clear yellow and is kept for warnings,
+red for danger and green for what is right, so none of the three is ever decoration. Real things keep their real
+colors: signs, lamps and vehicles, and blue for the police.
+
 **World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.

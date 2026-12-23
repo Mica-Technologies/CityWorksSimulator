@@ -12,7 +12,7 @@ const RIGHT := 14.0
 const TOP := 14.0
 const FOOT := 26.0
 var UP := UI.ACCENT
-var DOWN := UI.AMBER
+var DOWN := Color("1f5f99") if UI.light else Color("7cc4f2")        # blue: far from the orange, for every eye
 
 var street: Corridor
 var plans: Array

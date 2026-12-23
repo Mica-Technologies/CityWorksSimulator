@@ -140,7 +140,7 @@ func _ready() -> void:
 	_root.add_child(_job)
 	_job_title = UI.label("", 23, UI.DARK.TEXT, true)
 	_job_place = UI.label("", 18, UI.DARK.TEXT)
-	_job_way = UI.label("", 18, UI.DARK.AMBER)
+	_job_way = UI.label("", 18, UI.DARK.ACCENT)
 	_job_time = UI.label("", 17, UI.DARK.MUTED)
 	for l: Label in [_job_title, _job_place, _job_way, _job_time]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -266,15 +266,15 @@ static func cap(key: String, text: String, size := 17) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var p := PanelContainer.new()
-	var sb := UI.box(Color(0.93, 0.95, 0.97, 0.95), 4, 0)
+	var sb := UI.box(Color(0.95, 0.95, 0.94, 0.95), 4, 0)
 	sb.content_margin_left = 7
 	sb.content_margin_right = 7
 	sb.border_width_bottom = 3
-	sb.border_color = Color(0.62, 0.69, 0.76)
+	sb.border_color = Color(0.68, 0.69, 0.70)
 	p.add_theme_stylebox_override("panel", sb)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	p.add_child(UI.label(key, size - 1, Color(0.05, 0.09, 0.14), true))
+	p.add_child(UI.label(key, size - 1, Color(0.09, 0.10, 0.11), true))
 	row.add_child(p)
 	var l := UI.label(text, size, UI.DARK.TEXT)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))

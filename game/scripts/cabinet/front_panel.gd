@@ -390,7 +390,7 @@ func _channels() -> void:
 	_put(2, 0, "CH SOURCE    FLASH")
 	_put(2, 20, "CH SOURCE    FLASH")
 	_channel_rows(3)
-	_put(13, 1, "FLASH COLOUR IS SET BY THE JUMPERS")
+	_put(13, 1, "FLASH COLOR IS SET BY THE JUMPERS")
 	_put(14, 1, "UNDER THE LOAD SWITCHES")
 
 
@@ -540,7 +540,7 @@ func _startup_rows(at: int) -> void:
 	_put(at + 3, 0, "PROGRAM FLASH")
 	_field(at + 3, 16, 1, "flag", "PROGRAM FLASH", func() -> bool: return site.ctl.flash_input, func(v: bool) -> void: site.ctl.flash_input = v, 0, 0, "THE CONTROLLER ITSELF FLASHES")
 	_put(at + 5, 0, "PHASE        1  2  3  4  5  6  7  8")
-	_put(at + 6, 0, "FLASH COLOUR")
+	_put(at + 6, 0, "FLASH COLOR")
 	for q in range(1, 9):
 		_put(at + 6, 10 + q * 3, [".", "R", "Y"][p.flash_color[q]] if p.in_use[q] else "-")
 

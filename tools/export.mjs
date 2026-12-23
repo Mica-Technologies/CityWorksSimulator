@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-const NAME = 'InfrastructureTechnicianSimulator';
+const NAME = 'CityWorksSimulator';
 const TARGETS = {
 	'windows-x64': ['Windows x64', NAME + '.exe'], 'windows-arm64': ['Windows arm64', NAME + '.exe'],
 	'linux-x64': ['Linux x64', NAME], 'linux-arm64': ['Linux arm64', NAME], 'macos-arm64': ['macOS arm64', NAME + '.zip'],
