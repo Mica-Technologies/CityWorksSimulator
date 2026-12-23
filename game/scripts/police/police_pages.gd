@@ -33,6 +33,7 @@ func _report(v: VBoxContainer) -> void:
 		var d := Diagram.new()
 		d.c = c
 		d.custom_minimum_size = Vector2(0, 300)
+		d.clip_contents = true
 		b.add_child(d)
 		for k in 2:
 			if i.measured.has(k):
@@ -45,7 +46,7 @@ func _report(v: VBoxContainer) -> void:
 		s.sort()
 		b.add_child(w._words("%d cars. Slowest %d mph, fastest %d mph. 85 of 100 drive %d mph or less." % [s.size(), s[0], s[-1], s[int((s.size() - 1) * 0.85)]]))
 	if c.post and c.post.passed > 0:
-		w._facts(b, [["Cars through", str(c.post.passed)], ["Average wait", "%d seconds" % roundi(c.post.average())], ["Longest line", "%d cars" % c.post.longest]])
+		w._facts(b, [["Cars through", str(c.post.passed)], ["Average wait", "%d seconds" % roundi(c.post.average())], ["Longest line", PoliceTrade.cars(c.post.longest)]])
 	if i.log:
 		b.add_child(w._words("The report is written. Say what happened and file it on the Jobs page." if c.active.kind == "crash" else "The report is written. File it on the Jobs page.", 17, UI.GREEN))
 		b.add_child(w._button("Go to the Jobs page", func() -> void: go("Jobs"), true))
