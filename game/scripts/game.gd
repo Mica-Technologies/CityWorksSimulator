@@ -11,6 +11,7 @@ var hud := Hud.new()
 var windows := Windows.new()
 var peds := Pedestrians.new()
 var crashes := Crashes.new()
+var devices := Devices.new()
 var coach := Coach.new()
 var projects := Projects.new()
 var storms := Storms.new()
@@ -18,15 +19,19 @@ var career := Career.new()
 var fire := FireRuns.new()
 var watch := AlarmWatch.new()
 var alarm := FireTrade.new()
-var fire_coach := FireCoach.new()
-var trade := "signal"               # the work of this game: "signal" or "fire"
+var fire_coach: FireCoach:
+	get: return alarm.helper as FireCoach
+var trade := "signal"               # the work of this game: "signal", or the id of a crew
+var crews := {}                     # the other trades, by id
+var crew: Crew:
+	get: return crews.get(trade)
 ## What the tablet and the job card show: the calls, the days and the walk-through of the trade in hand.
 var work: Node:
-	get: return alarm if trade == "fire" else jobs
+	get: return crew if crew else jobs
 var desk: Node:
-	get: return alarm if trade == "fire" else career
+	get: return crew if crew else career
 var helper: Node:
-	get: return fire_coach if trade == "fire" else coach
+	get: return crew.helper if crew else coach
 var started := false
 var ready_ := false
 var _moving := false
@@ -65,6 +70,8 @@ func _ready() -> void:
 	coach.game = self
 	add_child(coach)
 	add_child(hud)
+	devices.game = self
+	add_child(devices)
 	add_child(windows)
 	# Over everything, the menus as well, so that a change of settings shows at once.
 	var over := CanvasLayer.new()
@@ -86,11 +93,11 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	alarm.game = self
-	add_child(alarm)
-	alarm.setup(self)
-	fire_coach.game = self
-	add_child(fire_coach)
+	for c: Crew in [alarm]:
+		crews[c.id] = c
+		c.name = c.id.to_pascal_case()
+		add_child(c)
+		c.setup(self)
 	if signal_parts.is_empty():
 		signal_parts = Kit.PARTS
 	Kit.PARTS = signal_parts
@@ -128,9 +135,10 @@ func settle(at: Vector3) -> void:
 
 ## A guided lesson: a practice call of the right kind at a signal that suits it.
 func lesson(id: String) -> void:
-	if FireCoach.LESSONS.has(id):
-		await _fire_lesson(id)
-		return
+	for c: Crew in crews.values():
+		if c.lessons().has(id):
+			await _crew_lesson(c, id)
+			return
 	var kind: String = Coach.LESSONS[id][2]
 	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
 	if list.is_empty():
@@ -151,38 +159,38 @@ func lesson(id: String) -> void:
 	windows.close()
 
 
-func _fire_lesson(id: String) -> void:
+func _crew_lesson(c: Crew, id: String) -> void:
 	if not started:
-		await _begin_fire("practice")
+		await _begin_crew(c, "practice")
 	else:
 		windows.close()
-		alarm.practice = true
-		alarm.give_up()
-		await visit(main.premises.places[0], false)
+		c.practice = true
+		c.give_up()
+		await go_to_base()
 	Kit.reset()
-	alarm.take(alarm.make(FireCoach.LESSONS[id][2]))
+	c.take(c.make(c.lessons()[id][2]))
 	await get_tree().process_frame
-	fire_coach.lesson = id
-	fire_coach.turn(true)
+	c.helper.lesson = id
+	c.helper.turn(true)
 	windows.close()
 
 
-## The life safety trade: its own van, parts and career, in the same city. The signal trade's shop is shut
-## meanwhile, and its signals run on.
-func _begin_fire(how: String) -> void:
+## Another trade: its own vehicle, parts and career, in the same city. The signal shop is shut meanwhile,
+## and its signals run on.
+func _begin_crew(c: Crew, how: String) -> void:
 	windows.close()
 	windows.open_ = "wait"
-	trade = "fire"
+	trade = c.id
 	jobs.practice = true
 	jobs.open.clear()
 	# The signals out in the street still look up the names of their own parts.
-	Kit.PARTS = signal_parts.merged(FireKit.PARTS)
-	Kit.sorts = FireKit.PARTS.keys()
+	Kit.PARTS = signal_parts.merged(c.parts)
+	Kit.sorts = c.parts.keys()
 	Kit.reset()
-	truck.be_van()
-	player.life = alarm
-	alarm.begin(how)
-	await visit(main.premises.places[0], false)
+	c.outfit()
+	player.life = c
+	c.begin(how)
+	await go_to_base()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	windows._tab = "Jobs"
@@ -193,14 +201,14 @@ func _begin_fire(how: String) -> void:
 
 ## Where a call is, for the tablet and the card: {name, at}.
 func spot(j: Dictionary) -> Dictionary:
-	if j.has("place"):
-		return {"name": "%s, %s" % [j.place.d.name, j.place.d.address], "at": j.place.at(j.place.d.size[0] / 2.0, 0.0, j.place.d.size[1] / 2.0)}
+	if crew:
+		return crew.spot(j)
 	return {"name": j.site.d.name, "at": j.site.at}
 
 
 func begin(how: String, at: SignalSite = null) -> void:
-	if GameState.trade == "fire" and at == null and not main.premises.places.is_empty():
-		await _begin_fire(how)
+	if crews.has(GameState.trade) and at == null:
+		await _begin_crew(crews[GameState.trade], how)
 		return
 	windows.close()
 	windows.open_ = "wait"
@@ -283,25 +291,103 @@ func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
 
 ## A place to leave the van at a building: on its lot, clear of parked cars.
 func _lot(p: Premises.Place) -> Array:
-	var ahead := Vector3(0, 0, -1)
-	for x: float in [22.5, 25.5, 28.5, 19.5, 31.5, 10.5, 7.5]:
-		for z: float in [31.0, 32.5, 34.0]:
-			var at := p.at(x, 0.0, z)
-			at.y = main.world.ground(at, at.y, at.y + 3.0)
-			var q := PhysicsShapeQueryParameters3D.new()
-			var b := BoxShape3D.new()
-			b.size = Vector3(2.4, 1.2, 6.4)
-			q.shape = b
-			q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.0, 0))
-			q.collision_mask = 1
-			if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-				return [at, ahead]
-	return [p.at(20.0, 0.0, 33.0), ahead]
+	# Nose out, toward the street the lot opens on. The paved part in front of the building, middle first.
+	var south: bool = p.map.get("front", "s") != "n"
+	var ahead := Vector3(0, 0, 1 if south else -1)
+	var deep: float = p.d.size[1]
+	var out := [p.at(p.d.size[0] / 2.0, 0.0, deep - 5.0 if south else 5.0), ahead]
+	var best := 1e9
+	var door: float = (p.map.spawn.pos[0] if p.map.has("spawn") else p.at(p.d.size[0] / 2.0, 0, 0).x)
+	var b := BoxShape3D.new()
+	b.size = Vector3(2.9, 1.5, 8.4)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = b
+	q.collision_mask = 3
+	q.exclude = [truck.get_rid()]
+	for r: Dictionary in p.map.get("paving", []):
+		if r.surface != "asphalt" and not p.map.has("rigs"):
+			continue
+		var a := p.at(0, 0, 0)
+		var lo := Vector2(r.rect[0] - a.x, r.rect[1] - a.z)
+		var hi := Vector2(r.rect[2] - a.x, r.rect[3] - a.z)
+		if (hi.y < deep - 8.0) if south else (lo.y > 8.0):
+			continue
+		var x := lo.x + 2.0
+		while x <= hi.x - 2.0:
+			var z := lo.y + 5.0
+			while z <= hi.y - 3.6:
+				var at := p.at(x, 0.0, z)
+				var cost := absf(at.x - door - 4.0) + 0.7 * (deep - z if south else z)
+				# Clear of the drives, so that others can get in and out.
+				if p.map.get("drives", []).any(func(d: Array) -> bool: return absf(d[0] - x) < 2.6):
+					cost += 12.0
+				if cost < best:
+					at.y = main.world.ground(at, at.y, at.y + 3.0)
+					q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.25, 0))
+					if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+						best = cost
+						out = [at, ahead]
+				z += 1.5
+			x += 1.5
+	return out
+
+
+## Where the crew works from.
+func go_to_base(driven := false) -> void:
+	var p: Premises.Place = crew.base() if crew else main.premises.find("signals")
+	if p == null and not main.premises.places.is_empty():
+		p = main.premises.places[0]
+	if p:
+		await visit(p, driven)
+
+
+## Goes to a place in the street and parks at the kerb beside it.
+func reach(name_: String, to: Vector3, driven: bool) -> void:
+	await _travel(name_, to, driven, func() -> Array: return kerbside(to))
+
+
+## The kerb nearest a place where the truck has room: [where, which way it faces].
+func kerbside(to: Vector3) -> Array:
+	var t: Traffic = main.traffic
+	var best := []
+	var least := 1e9
+	var b := BoxShape3D.new()
+	b.size = Vector3(2.5, 1.4, 8.6)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = b
+	q.collision_mask = 3
+	q.exclude = [truck.get_rid()]
+	for e: Array in t._near:
+		var l := t.lane(e[0])
+		if l.right >= 0 or l.length < 30.0:
+			continue
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(to, l.pts[i], l.pts[i + 1])
+			var d := Vector2(p.x - to.x, p.z - to.z).length()
+			if d > least + 14.0 or d > 90.0:
+				continue
+			var h := (l.pts[i + 1] - l.pts[i])
+			h.y = 0.0
+			h = h.normalized()
+			for along: float in [9.0, -9.0, 14.0, -14.0, 0.0, 22.0, -22.0]:
+				var s: float = l.cum[i] + l.pts[i].distance_to(p) + along
+				if s < 12.0 or s > l.length - 12.0:
+					continue
+				var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * 1.5
+				var cost := d + absf(along) * 0.8 + (8.0 if along == 0.0 else 0.0)
+				if cost >= least:
+					continue
+				at.y = main.world.ground(at, at.y, at.y + 2.0)
+				q.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 1.3, 0))
+				if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+					least = cost
+					best = [at, h]
+	return best if not best.is_empty() else [to + Vector3(4, 0, 4), Vector3.FORWARD]
 
 
 ## Parks at a building and gets out, facing its door.
 func visit(p: Premises.Place, driven: bool) -> void:
-	await _travel(p.d.address, p.at(p.d.size[0] / 2.0, 0.0, 24.0), driven, func() -> Array:
+	await _travel(p.d.address, p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), driven, func() -> Array:
 		var t := Time.get_ticks_msec()
 		while not main.premises.settled() and Time.get_ticks_msec() - t < 30000:
 			await get_tree().process_frame
@@ -375,8 +461,8 @@ func pass_time(minutes: float) -> void:
 	storms.pass_(minutes * 60.0)
 	career.pass_(minutes)
 	watch.pass_(minutes)
-	if trade == "fire":
-		alarm.pass_(minutes)
+	if crew:
+		crew.pass_(minutes)
 
 
 ## Home for the night, and back at seven or when the phone rings.
@@ -391,8 +477,8 @@ func go_home() -> void:
 func next_day() -> void:
 	windows.close()
 	desk.morning()
-	if trade == "fire":
-		await visit(main.premises.places[0], false)
+	if crew:
+		await go_to_base()
 	else:
 		await arrive(career.district[0], false)
 	windows._tab = "Office"

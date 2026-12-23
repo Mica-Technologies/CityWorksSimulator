@@ -1,0 +1,145 @@
+class_name CrewCoach
+extends Node
+## The walk-through of a trade: works out the one next thing to do and why, from the state of things and
+## what has been done. A trade extends it and lists the steps of the job in hand in `_make`, with `_add`.
+## A step is {id, done, act, do, why, know, at}. `act` is [verb, what, more]: see `how`. `at` is a node or a
+## place in the world for the mark.
+
+var crew: Crew
+var game: Game
+## id: [title, what it teaches, kind of call]
+var lessons := {}
+## What gave each kind away, for the report.
+var tells := {}
+var on := false
+var lesson := ""
+var step := {}
+var known: Array[String] = []
+var _seen := {}
+var _job := {}
+var _plan: Array = []
+var _t := 0.0
+
+
+func _ready() -> void:
+	on = GameState.walk
+
+
+func turn(yes: bool) -> void:
+	on = yes
+	if lesson == "":
+		GameState.walk = yes
+		GameState.save_settings()
+	refresh()
+	game.hud._t = 0.0
+
+
+func go_on() -> void:
+	if on and not step.is_empty() and step.act[0] == "read":
+		_seen[step.id] = true
+		refresh()
+		game.hud._t = 0.0
+
+
+func saw(what: String) -> void:
+	_seen[what] = true
+
+
+func _process(delta: float) -> void:
+	if not crew.mine():
+		return
+	var j := crew.active
+	if not is_same(j, _job):
+		_job = j
+		_seen = {}
+		known = []
+		step = {}
+		if j.is_empty():
+			lesson = ""
+			on = GameState.walk
+	if j.is_empty() or not game.started:
+		return
+	_watch()
+	_t -= delta
+	if _t <= 0.0:
+		_t = 0.15
+		refresh()
+
+
+## Every frame of a job: what has been seen or measured.
+func _watch() -> void:
+	pass
+
+
+func refresh() -> void:
+	step = {}
+	known = []
+	if not on or _job.is_empty() or crew.active.is_empty():
+		return
+	_plan = []
+	_make()
+	for q: Dictionary in _plan:
+		if not q.done:
+			step = q
+			return
+		if q.know != "":
+			known.append(q.know)
+
+
+## Lists the steps of the job in hand.
+func _make() -> void:
+	_add("report", false, ["report"], "Everything is done. File the report.")
+
+
+func _add(id: String, done: bool, act: Array, do: String, why := "", know := "", at: Variant = null) -> void:
+	_plan.append({"id": id, "done": done, "act": act, "do": do, "why": why, "know": know, "at": at})
+
+
+## Drives up, if they are not there yet.
+func _drive(near := 45.0) -> void:
+	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there.", "", crew.spot(_job).at)
+
+
+## Takes a part from the vehicle, unless it is in the bag or already fitted.
+func _fetch(part: String, fitted := false, why := "") -> void:
+	var n := Kit.low(part)
+	_add("get_" + part, fitted or Kit.has(part), ["fetch"], "Take %s from the %s." % [("an " if n.left(1) in ["a", "e", "i", "o", "u"] else "a ") + n, crew.vehicle], why, "", _bins())
+
+
+func _report(why := "") -> void:
+	_add("report", false, ["report"], "Everything is done. File the report.", why)
+
+
+## The nearest place on the truck where parts are.
+func _bins() -> Vector3:
+	var near := Vector3.INF
+	for q: Usable in game.truck.bins:
+		if near == Vector3.INF or q.global_position.distance_to(game.player.global_position) < near.distance_to(game.player.global_position):
+			near = q.global_position
+	return near
+
+
+## Where the step is in the world, or null.
+func where() -> Variant:
+	if step.is_empty():
+		return null
+	var at: Variant = step.get("at")
+	if at is Vector3:
+		return null if at == Vector3.INF else at
+	return (at as Node3D).global_position if is_instance_valid(at) and at is Node3D and at.is_inside_tree() else null
+
+
+## How it is done, in keys.
+func how() -> String:
+	if step.is_empty():
+		return ""
+	match step.act[0]:
+		"read": return "{go_on}  go on"
+		"use": return "Point at it, {use}"
+		"hold": return "Point at it, hold {work}"
+		"meter": return "{meter} for the %s, then point at it" % str(crew.tools[2]).to_lower()
+		"second": return "{keys} for the %s, point at it, {use}" % str(crew.tools[1]).to_lower()
+		"fetch": return "Point at the %s's doors, {use}" % crew.vehicle
+		"drive": return "{use} at the driver's door"
+		"report": return "{tablet}"
+	return str(step.act[1]) if step.act.size() > 1 else ""

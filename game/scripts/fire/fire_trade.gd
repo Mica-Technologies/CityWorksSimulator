@@ -1,11 +1,8 @@
 class_name FireTrade
-extends Node
+extends Crew
 ## The life safety technician's work: the calls, what the hands do at each device, the marks, and the
 ## working days round it. It answers to the same names as Jobs and Career do for the signal trade, so the
 ## tablet and the job card can show either.
-
-signal changed
-signal finished(result: Dictionary)
 
 const COMPANY := "Lanternfield Life Safety"
 const FILE := "user://fire_career.json"
@@ -13,61 +10,42 @@ const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician"
 const STEPS := [0, 4, 10, 18, 30]
 const NEAR := 7.5                   # metres from which a horn can be told from the next one
 
-var game: Game
-var open: Array[Dictionary] = []
-var active := {}
-var money := 2500.0
-var done_count := 0
-var stars_sum := 0
-var minutes := 0.0
-var practice := false
-# The working days.
-var now := Career.START
-var standing := 60.0
-var orders: Array = []
-var on_call := false
-var night := false
-var today := {}
-var week := {}
-var record := []                    # what was done where: the newest first
 var inspected := -300.0             # the day of the last yearly inspection
-var _rng := RandomNumberGenerator.new()
-var _t := 0.0
-var _call_t := 60.0
-var _told := 0
 var _base: Node3D                   # the empty base of a detector that is gone
 var _breaker: Usable
-var _last := ""
 var _pole: Node3D                   # the detector tester: a pole with a cup on its end
 var _cup_mat: StandardMaterial3D
 var _tip := Vector3.ZERO
 
 
-func setup(g: Game) -> void:
-	game = g
-	_rng.randomize()
+func _init() -> void:
+	id = "fire"
+	title = "Life safety"
+	icon = "alarm"
+	company = COMPANY
+	blurb = "Fire alarms, sprinklers and emergency lights in the buildings of the city."
+	pitch = "You are a life safety technician at Lanternfield Life Safety. Read the panel, find what is wrong in the rooms, mend it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 comes through the lights for nothing."
+	home = "office"
+	levels = LEVELS
+	steps = STEPS
+	parts = FireKit.PARTS
+	tools = FireKit.TOOLS
+	vehicle = "van"
+	opinion = "What customers think"
+	grant = "Service contracts, for next week"
+	remembers = "the customer remembers"
+	guide = Guide.FIRE
+	pages = FirePages.new()
+	helper = FireCoach.new()
+
+
+func _wire() -> void:
 	game.main.premises.opened.connect(_opened)
 	game.watch.received.connect(_received)
 	game.watch.arrived.connect(func(_p: Premises.Place, burning: bool) -> void:
 		if not active.is_empty() and not burning:
 			deed("engine"))
 	GameState.touched.connect(_touched)
-
-
-func mine() -> bool:
-	return game.trade == "fire"
-
-
-func on() -> bool:
-	return mine() and game.started and not practice
-
-
-func level() -> int:
-	var n := 0
-	for i in STEPS.size():
-		if done_count >= STEPS[i]:
-			n = i
-	return n
 
 
 func place() -> Premises.Place:
@@ -83,81 +61,48 @@ func set_up() -> bool:
 	return not active.is_empty() and active.place.ready and active.has("fault")
 
 
-func deed(what: String, info: Variant = null) -> void:
-	if not active.is_empty():
-		active.deeds.append([what, info])
-
-
-func did(what: String) -> int:
-	return active.deeds.filter(func(d: Array) -> bool: return d[0] == what).size()
-
-
-# ---------------------------------------------------------------- between sessions
-
-func begin(how: String) -> void:
-	practice = how == "practice"
-	open.clear()
-	if how == "continue":
-		restore()
-	elif how == "new":
-		money = 2500.0
-		done_count = 0
-		stars_sum = 0
-		now = Career.START
-		standing = 60.0
-		orders = []
-		on_call = false
-		record = []
-		inspected = -300.0
-		today = Career._blank()
-		week = Career._blank()
-	if today.is_empty():
-		today = Career._blank()
-	if week.is_empty():
-		week = Career._blank()
-	night = false
-	_told = 0
-	if not practice:
-		game.signals.clock = minute() * 60.0
-	fill()
-
-
-func save() -> void:
-	if GameState.automated and not GameState.args.has("saves") or practice:
-		return
-	var f := FileAccess.open(FILE, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "map": GameState.map_id,
-		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record, "inspected": inspected}}))
-
-
-func restore() -> bool:
-	if not FileAccess.file_exists(FILE):
-		return false
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE))
-	if not d is Dictionary:
-		return false
-	money = float(d.get("money", money))
-	done_count = int(d.get("done", 0))
-	stars_sum = int(d.get("stars", 0))
-	for k: String in d.get("stock", {}):
-		if Kit.stock.has(k):
-			Kit.stock[k] = int(d.stock[k])
-	var s: Dictionary = d.get("shop", {})
-	now = float(s.get("now", Career.START))
-	standing = float(s.get("standing", 60.0))
-	orders = []
-	for o: Dictionary in s.get("orders", []):
-		if Kit.PARTS.has(o.type):
-			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due)})
-	on_call = s.get("on_call", false)
-	today = Career._blank().merged(s.get("today", {}), true)
-	week = Career._blank().merged(s.get("week", {}), true)
-	record = s.get("record", [])
-	inspected = float(s.get("inspected", -300.0))
-	return true
-
-
 # ---------------------------------------------------------------- finding work
+
+func spot(j: Dictionary) -> Dictionary:
+	return {"name": "%s, %s" % [j.place.d.name, j.place.d.address], "at": j.place.at(j.place.d.size[0] / 2.0, 0.0, j.place.d.size[1] / 2.0)}
+
+
+func go_to(j: Dictionary) -> void:
+	await game.visit(j.place, true)
+
+
+func tabs() -> Array:
+	return FirePages.PRACTICE if practice else FirePages.TABS
+
+
+func card_line(j: Dictionary) -> String:
+	return "Station: %s" % ("on test until " + Hud.clock(game.watch.until(j.place.id)) if game.watch.on_test(j.place.id) else "in service, alarms are real")
+
+
+func hints() -> Array:
+	return [[Keys.title("tablet"), "tablet and phone"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+
+
+func marks() -> Array:
+	return game.main.premises.places.map(func(p: Premises.Place) -> Array: return [p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), p.d.name, Color("b23a30")])
+
+
+func urgent() -> Array:
+	return ["pull_latched", "head_fused", "detector_dusty"]
+
+
+func _more() -> Dictionary:
+	return {"inspected": inspected}
+
+
+func _bring_back(d: Dictionary) -> void:
+	inspected = float(d.get("inspected", -300.0))
+
+
+func _set_the_scene() -> void:
+	if active.place.ready:
+		_plant()
+
 
 func fill(_near := Vector3.ZERO, count := 3) -> void:
 	var tries := 0
@@ -188,18 +133,6 @@ func inspection(p: Premises.Place = null) -> Dictionary:
 	var flaws: Array = FireFaults.FOUND.keys()
 	j.info.flaw = flaws[_rng.randi() % flaws.size()]
 	return j
-
-
-func take(j: Dictionary) -> void:
-	if not active.is_empty():
-		return
-	open.erase(j)
-	active = j
-	minutes = 0.0
-	Kit.spent = 0.0
-	if j.place.ready:
-		_plant()
-	changed.emit()
 
 
 ## The building has been put up: what is wrong with it goes in, and the breaker gets its handle.
@@ -516,6 +449,8 @@ func tell_people(p: Premises.Place, yes: bool) -> void:
 
 ## Finds out what has been proved to work: seen in alarm, heard, or tested.
 func _look() -> void:
+	if active.kind == "detector_dusty":
+		_dust(0.15)
 	var p: Premises.Place = active.place
 	var s := p.system
 	var me := game.player.global_position
@@ -613,30 +548,8 @@ func _make_pole() -> Node3D:
 	return n
 
 
-func _process(delta: float) -> void:
-	if not mine() or not game.started or game._moving:
-		return
+func _work(delta: float) -> void:
 	_hold(delta)
-	if not practice:
-		_day(delta / 60.0)
-	if active.is_empty():
-		_call_t -= delta
-		if _call_t < 0.0:
-			_call_t = _rng.randf_range(180.0, 420.0)
-			if open.size() < 4:
-				var n := open.size()
-				fill(Vector3.ZERO, n + 1)
-				if open.size() > n:
-					GameState.toast.emit("New call: %s at %s." % [open[-1].title.to_lower(), open[-1].place.d.address], "info")
-		return
-	minutes += delta / 60.0
-	_t -= delta
-	if _t > 0.0 or not set_up():
-		return
-	_t = 0.15
-	_look()
-	if active.kind == "detector_dusty":
-		_dust(0.15)
 
 
 ## Dust drifts in a dirty chamber until it looks like smoke.
@@ -738,7 +651,7 @@ func choices() -> Array:
 	return out
 
 
-static func cause(k: String) -> String:
+func cause(k: String) -> String:
 	return FireFaults.FOUND[k] if FireFaults.FOUND.has(k) and not FireFaults.CAUSES.has(k) else FireFaults.CAUSES[k]
 
 
@@ -864,130 +777,3 @@ func give_up() -> void:
 
 
 # ---------------------------------------------------------------- the working days
-
-func day() -> int:
-	return int(now / 1440.0)
-
-
-func minute() -> float:
-	return fposmod(now, 1440.0)
-
-
-func weekday() -> String:
-	return Career.DAYS[day() % 7]
-
-
-func _day(m: float) -> void:
-	var was := minute()
-	now += m
-	if not night:
-		var late := m if was >= Career.END or was < Career.START - 30.0 else maxf(0.0, was + m - Career.END)
-		today.over += late
-		money -= late * Career.OVERTIME
-	for o: Dictionary in orders.duplicate():
-		if o.due <= now:
-			orders.erase(o)
-			Kit.stock[o.type] = Kit.stock.get(o.type, 0) + o.n
-			GameState.toast.emit("Delivered to the van: %d x %s." % [o.n, Kit.low(o.type)], "good")
-			changed.emit()
-	if not night and _told < 1 and minute() >= Career.END:
-		_told = 1
-		GameState.toast.emit("End of the shift. Clock out from the tablet when you are done.", "info")
-
-
-func pass_(m: float) -> void:
-	if not active.is_empty():
-		minutes += m * 0.5
-	if on():
-		_day(m)
-
-
-func shift_over() -> bool:
-	return night or minute() >= Career.END or minute() < Career.START - 30.0
-
-
-func can_leave() -> String:
-	return "" if active.is_empty() else "Finish the call in hand first."
-
-
-func order(type: String, rush: bool) -> void:
-	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": now + 90.0 if rush else (day() + (3 if day() % 7 == 4 else 1)) * 1440.0 + Career.START})
-	if rush:
-		money -= Career.RUSH
-	changed.emit()
-
-
-func coming(type: String) -> Dictionary:
-	for o: Dictionary in orders:
-		if o.type == type:
-			return o
-	return {}
-
-
-func when(at: float) -> String:
-	var d := int(at / 1440.0) - day()
-	return ("today " if d <= 0 else ("tomorrow " if d == 1 else Career.DAYS[int(at / 1440.0) % 7] + " ")) + Hud.clock(fposmod(at, 1440.0) * 60.0)
-
-
-func clock_out() -> Dictionary:
-	var r := today.duplicate()
-	r.day = weekday()
-	r.on_call = on_call
-	r.open = open.size()
-	standing = clampf(standing - maxf(0.0, open.size() - 2) * 0.8, 0.0, 100.0)
-	for k: String in today:
-		week[k] += today[k]
-	r.standing = standing
-	if day() % 7 == 4:
-		var grant := roundf((900.0 + standing * 22.0) / 50.0) * 50.0
-		r.week = week.duplicate()
-		r.week.grant = grant
-		money += grant
-		week = Career._blank()
-	today = Career._blank()
-	return r
-
-
-## The telephone at night: an alarm that will not stop.
-func sleep() -> Dictionary:
-	if not on_call or _rng.randf() > 0.6:
-		return {}
-	var j := make(["pull_latched", "head_fused", "detector_dusty"][_rng.randi() % 3])
-	j.at = (day() + 1) * 1440.0 + _rng.randf_range(60.0, 285.0)
-	return j
-
-
-func answer(j: Dictionary) -> void:
-	night = true
-	on_call = false
-	_to(j.at)
-	j.pay *= 1.5
-	take(j)
-
-
-func leave(j: Dictionary) -> void:
-	standing = clampf(standing - 6.0, 0.0, 100.0)
-	open.push_front(j)
-
-
-func morning() -> void:
-	var d := day()
-	if minute() > Career.START - 1.0:
-		d += 1
-	while d % 7 > 4:
-		d += 1
-	night = false
-	_to(d * 1440.0 + Career.START)
-	_told = 0
-	on_call = level() > 0 and _rng.randf() < 0.4
-	fill()
-	_day(0.0)
-	save()
-	changed.emit()
-
-
-func _to(at: float) -> void:
-	now = at
-	game.signals.clock = minute() * 60.0
-	for s in game.signals.awake:
-		s.ctl.clock = game.signals.clock
