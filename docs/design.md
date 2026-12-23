@@ -119,6 +119,12 @@ goes on file in `SignalSite.filed`, so it outlives a repair.
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
 
+**Work zones.** `zone_plan.gd` is the manual as numbers: for a street's class and speed it gives every sign and cone of a
+closure, and `judge` measures what really stands against the same numbers. `ZoneSite` puts it in the street. A lane that both
+ways share, or a shift, is a `FlagZone`: one rule for each of the two lanes says where cars stop, where they swing over
+and where they are clear, and `Traffic` looks a rule up by lane. With no zone out that is one check for each car. Any
+trade can lay a `ZoneSite`, as paving does, and `ZoneCrew.request` asks for one to be set out as a job.
+
 **Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
 `snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
 Only streets near the player or already worked on have cells. Every other street is read off a few sample streets that

@@ -43,6 +43,11 @@ closed street means a detour, and a bus that will not go on means the parking br
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
 
+**Work zone crew.** Make the street safe for everybody else. Read the job sheet, set out the signs, the taper and the
+cones, and measure them against the speed limit. Find what the night crew left wrong, take a zone down in the right
+order, or shield a moving crew with the arrow board and the attenuator. Or take the STOP/SLOW paddle: send two
+directions through one lane, with a radio to the far end, and keep both lines short. Cars do what your paddle says.
+
 **Police traffic detail.** When a signal goes dark, stand in the middle and run it with your hands and a whistle:
 stop this street, let that one go, hold the left turns, wave people across. Drivers go by your hand before any
 light, so waving on two streets at once really makes them meet. Cover crash scenes, hear both drivers, measure the
@@ -200,6 +205,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/police` | the traffic detail: hand signals, the patrol car, crash scenes and road details |
 | `game/scripts/engine` | the firefighter: the engine and its pump, hose lines, air packs, the crew and the calls |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
+| `game/scripts/zone` | the work zone crew: layouts by the manual, flagging, the traffic control truck and the trade |
 | `game/scripts/medic` | the paramedic: patients, treatment, the ambulance and the standing orders |
 | `game/scripts/winter` | snow and ice: the snow on every street, the plow truck, route sheets and the trade |
 | `game/scripts/metro` | the metro: tracks, trains, signals and timetable, stations, riding, and the operator's trade |

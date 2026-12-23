@@ -24,6 +24,9 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
 
 ## Still to build
 
+- **Work zones:** `zone` and `zone_b` have not been played with a window yet, nor `paving` to `paving_c` since they got signs
+  and flaggers. There is no pilot car, and people on foot do not take the detour round a closed sidewalk. Other trades can
+  ask for a zone (`ZoneCrew.request`), but none does yet.
 - **Dispatcher:** crews sent by the computer drive and work on the console only: nobody sees them in the street,
   and what they mend was never broken there. Handing jobs to a real second player has not been tried.
 - **Recordings:** 21 "Fire desk" lines are missing for newer buildings, so the `radio` test fails. Run
