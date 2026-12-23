@@ -41,5 +41,7 @@ void fragment() {
 	NORMAL = embossed(NORMAL, VERTEX, (gap * 0.05 + fine * 0.05 + id * 0.02));
 	ALBEDO = col;
 	ROUGHNESS = mix(0.35, 0.9, step(0.34, id));
-	EMISSION = vec3(1.0, 0.24, 0.02) * burn * (1.0 - gap) * (0.6 + 0.4 * sin(TIME * 5.0 + id * 40.0)) * 9.0;
+	// It burns in patches, deep in the seams.
+	float lit = smoothstep(0.42, 0.72, texture(noise_tex, p * 0.31 + vec2(TIME * 0.006, 0.0)).g + (burn - 0.5) * 0.35);
+	EMISSION = vec3(1.0, 0.20, 0.015) * burn * lit * smoothstep(0.55, 0.0, gap) * (0.6 + 0.4 * sin(TIME * 5.0 + id * 40.0)) * 3.2;
 }

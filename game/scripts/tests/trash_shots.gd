@@ -270,3 +270,39 @@ func _cab() -> void:
 		pl.queue_free()
 		cam.current = true
 		await get_tree().process_frame
+
+
+func _station() -> void:
+	var s := TransferStation.build(self, {"street": "Test Street", "at": [0, 0.02, 8.5], "out": [0, -1], "level": 0.3, "low": 0.2})
+	for i in 90:
+		await get_tree().physics_frame
+	await shoot("st0", Vector3(-27, 7.0, 19), Vector3(-2, 2.5, -20), 62.0, 20)
+	var t := _truck("rearhog", Vector3(0, 0.3, 0))
+	t.packer.kg = 6100.0
+	t.packer.m3 = 10.4
+	s.attach(t)
+	s.weighed.connect(func(w: String, kg: float) -> void: print("weighed ", w, " ", kg))
+	s.ticket.connect(func(q: Dictionary) -> void: print("ticket ", q))
+	var stand := func(what: String) -> void:
+		var q := s.place(what)
+		t.put(q.origin, -q.basis.z)
+	stand.call("scale")
+	for i in 140:
+		await get_tree().physics_frame
+	await shoot("st1", Vector3(-19.5, 2.2, -1.0), Vector3(-13.5, 2.0, -14), 60.0, 3)
+	stand.call("bay")
+	t.packer.press("key")
+	t.packer.press("throttle")
+	await run(t, "gate", 1.0, 1.0)
+	await run(t, "eject", 1.0, 1.0)
+	await shoot("st2", Vector3(-3.5, 2.6, -36.5), Vector3(9, 1.6, -47), 70.0, 3)
+	await run(t, "eject", -1.0, 0.0)
+	await run(t, "gate", -1.0, 0.0)
+	await shoot("st3", Vector3(-5, 3.0, -14), Vector3(8, 3.6, -40), 62.0, 3)
+	stand.call("leave")
+	for i in 440:
+		await get_tree().physics_frame
+	await shoot("st4", Vector3(1.0, 2.4, -36.5), Vector3(8, 1.6, -48), 70.0, 3)
+	for i in 500:
+		await get_tree().physics_frame
+	await shoot("st5", Vector3(1.0, 2.4, -36.5), Vector3(8, 1.6, -50), 70.0, 3)

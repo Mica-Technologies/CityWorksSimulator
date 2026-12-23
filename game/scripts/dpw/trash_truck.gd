@@ -20,7 +20,6 @@ const KEYS_SIDE := [[KEY_KP_6, "out", 1, "Arm out"], [KEY_KP_4, "out", -1, "Arm 
 const KEYS_FRONT := [[KEY_KP_8, "arms", 1, "Arms up"], [KEY_KP_2, "arms", -1, "Arms down"], [KEY_KP_6, "forks", 1, "Forks back"], [KEY_KP_4, "forks", -1, "Forks forward"]]
 const MUST := 0.35
 
-var kind := "rearhog"
 var packer: Packer
 var rig: TrashRig
 var p: Dictionary
@@ -725,6 +724,12 @@ func _dump(kg: float) -> void:
 	_pile.set_meta("heat", packer.heat)
 	_pile.set_instance_shader_parameter("burn", clampf((packer.heat - 0.2) * 1.3, 0.0, 1.0))
 	dumped.emit(kg, _pile.global_position)
+
+
+## The heap behind it is no longer its own: the next load makes a new one.
+func leave_pile() -> void:
+	_pile = null
+	_pile_kg = 0.0
 
 
 func pile() -> MeshInstance3D:
