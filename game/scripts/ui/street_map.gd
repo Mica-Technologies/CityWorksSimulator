@@ -66,6 +66,11 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.42, 0.52, 0.40))
 	var h: float = game.main.map.half
 	draw_texture_rect(_img, Rect2(_to(Vector3(-h, 0, -h)), Vector2(h, h) * 2.0 * scale_), false)
+	for o: Vector4 in GameState.outages:
+		draw_circle(_to(Vector3(o.x, 0, o.y)), o.z * scale_, Color(0.06, 0.07, 0.16, 0.45))
+	var hit := {}
+	for r: Dictionary in game.storms.active.get("sites", []):
+		hit[r.site] = Storms.state(r.site)
 	var calls := {}
 	for j in game.jobs.open:
 		calls[j.site] = true
@@ -77,6 +82,9 @@ func _draw() -> void:
 		var r := clampf(scale_ * 14.0, 2.5, 6.0)
 		draw_circle(p, r + 1.2, Color(0.1, 0.1, 0.12))
 		draw_circle(p, r, UI.GREEN.darkened(0.15))
+		if hit.has(s):
+			draw_circle(p, r + 5.0, Color(0.05, 0.05, 0.08))
+			draw_circle(p, r + 3.0, {"dark": UI.RED, "signs": UI.AMBER, "flash": UI.AMBER, "normal": UI.GREEN}[hit[s]])
 		if calls.has(s):
 			_flag(p, UI.AMBER)
 		if game.jobs.active.get("site") == s:

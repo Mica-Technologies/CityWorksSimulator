@@ -178,10 +178,14 @@ func _words(text: String, size := 17, color := UI.TEXT) -> Label:
 
 func _tablet() -> void:
 	var v := _panel("Tablet", 1120, 760)
-	v.add_child(_tabs(["Calls", "Timing", "Map", "Field guide"], _tab, func(t: String) -> void:
+	var storm := not game.storms.active.is_empty()
+	if _tab == "Storm" and not storm:
+		_tab = "Calls"
+	v.add_child(_tabs((["Storm"] if storm else []) + ["Calls", "Timing", "Map", "Field guide"], _tab, func(t: String) -> void:
 		_tab = t
 		show_("tablet")))
 	match _tab:
+		"Storm": _storm(v)
 		"Calls": _calls(v)
 		"Timing": v.add_child(TimingPage.new(game, self))
 		"Map": _map_page(v)
@@ -190,6 +194,72 @@ func _tablet() -> void:
 			for p: Array in Guide.PAGES:
 				b.add_child(UI.label(p[0], 22, UI.ACCENT, true))
 				b.add_child(_words(p[1]))
+
+
+## The signals without power, the ones in most need first.
+func _storm(v: VBoxContainer) -> void:
+	var st := game.storms
+	var b := _scroll(v)
+	b.add_child(_words("On the truck: %d of %d stop signs, %s." % [st.signs_left(), Storms.SIGNS, "one generator" if st.generators_left() > 0 else "no generator"], 19))
+	b.add_child(_words("A dark signal is an all-way stop by law, but many drivers go straight through. A stop sign at every approach makes it plain. A generator runs the whole signal, and there is only one. Batteries run some signals for a while, then flash, then die. Busy signals first.", 16, UI.MUTED))
+	for r: Dictionary in st.worst():
+		var s: SignalSite = r.site
+		var now := Storms.state(s)
+		var p := PanelContainer.new()
+		p.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 8, 12))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		p.add_child(row)
+		var c := VBoxContainer.new()
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(c)
+		c.add_child(UI.label(s.d.name, 19, UI.TEXT, true))
+		var power := "Utility says power by about %s" % Hud.clock(fposmod(game.signals.clock + maxf(300.0, r.area.left + r.area.slip), 86400.0)) if not r.area.on else "Power is back"
+		if s.cab.source() == "battery":
+			power = "On battery, about %d min left. %s" % [ceili(s.cab.battery.left / 60.0), power]
+		elif s.cab.source() == "generator":
+			power = "On the generator. " + power
+		elif r.area.on and now in ["dark", "signs"]:
+			power = "Power is back on the street but not here. See the calls."
+		c.add_child(_words("%s cars an hour, %s away, %d approaches. %s." % [Hud.money(roundf(st.volume(s) / 10.0) * 10.0), Hud.distance(_far(s)), s.approaches.size(), power.trim_suffix(".")], 16, UI.MUTED))
+		var w := UI.label(Storms.WORD[now], 17, {"dark": UI.RED.lightened(0.25), "signs": UI.AMBER, "flash": UI.AMBER, "normal": UI.GREEN}[now], true)
+		if r.area.on and now == "normal" and not Storms._clean(s):
+			w.text = "Running. Clear up"
+			w.add_theme_color_override("font_color", UI.AMBER)
+		w.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(w)
+		if _far(s) > 90.0:
+			var go := _button("Go", func() -> void:
+				close()
+				game.arrive(s, true), now == "dark")
+			go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(go)
+		b.add_child(p)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	foot.add_child(_button("Wait ten minutes", func() -> void:
+		game.pass_time(10.0)
+		if open_ == "tablet":
+			show_("tablet")))
+	foot.add_child(_button("Leave the rest to the morning crew", func() -> void: st.finish()))
+	b.add_child(foot)
+
+
+func stormed() -> void:
+	if open_ == "tablet" and _tab == "Storm":
+		show_.call_deferred("tablet")
+
+
+func weathered(r: Dictionary) -> void:
+	show_("result")
+	var v := _panel("", 760, 0)
+	v.add_child(UI.label("The storm is over", 30, UI.TEXT, true))
+	v.add_child(UI.label("%d signals, %d minutes" % [r.count, r.minutes], 17, UI.MUTED))
+	v.add_child(UI.label("★".repeat(r.stars) + "☆".repeat(5 - r.stars) + "    %d out of 100" % r.total, 30, UI.AMBER))
+	for n: Array in r.notes:
+		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else UI.MUTED))
+	v.add_child(UI.label("Overtime $%s" % Hud.money(r.pay), 18))
+	v.add_child(_button("Carry on", close, true))
 
 
 ## A study has moved on: draw its page again where it was scrolled to, or show how it went.
@@ -310,6 +380,15 @@ func _calls(v: VBoxContainer) -> void:
 		show_("tablet")))
 	b.add_child(foot)
 	if jobs.practice:
+		if game.storms.active.is_empty():
+			b.add_child(UI.label("Practice a storm", 20, UI.TEXT, true))
+			b.add_child(_words("Lightning takes the power from eight signals. Decide which to help first.", 16, UI.MUTED))
+			var go := _button("Start a storm", func() -> void:
+				if game.storms.start(game.player.global_position):
+					_tab = "Storm"
+				show_("tablet"))
+			go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			b.add_child(go)
 		b.add_child(UI.label("Practice a fault", 20, UI.TEXT, true))
 		b.add_child(_words("Pick one, and press H at any time to be walked through it step by step. The guided lessons start from the beginning.", 16, UI.MUTED))
 		var learn := _button("Guided lessons", func() -> void: show_("lessons"))

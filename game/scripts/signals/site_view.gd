@@ -19,6 +19,7 @@ var _look := {}
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _sway: Array = []
+var _boards: Array = []                  # a portable stop sign for each approach: [node, what to point at, ghost]
 
 
 func _init(s: SignalSite) -> void:
@@ -39,6 +40,7 @@ func build() -> void:
 	button_at.clear()
 	_count_of.clear()
 	_sway.clear()
+	_boards.clear()
 	head_at.resize(site.d.heads.size())
 	button_at.resize(site.d.peds.size())
 	var d := site.d
@@ -361,7 +363,73 @@ func _spans(dots: float) -> void:
 
 
 ## Shows what is lit now. Call after the site has ticked.
+## A folding stop sign at the right of an approach, and the place for one while the signal is dark.
+func _stop_boards() -> void:
+	for i in site.approaches.size():
+		var a: Dictionary = site.approaches[i]
+		var h := Vector3(a.heading[0], 0, a.heading[1])
+		var r := h.cross(Vector3.UP)
+		var hi := 0.0
+		for l: Dictionary in a.lanes:
+			hi = maxf(hi, l.o)
+		var n := Node3D.new()
+		add_child(n)
+		var at := Vector3(a.stop[0], a.stop[1], a.stop[2]) + r * (hi + 2.25) - h * 0.8
+		at.y = GameState.truck.world.ground(at, site.at.y, site.at.y + 3.0) if GameState.truck else a.stop[1]
+		n.position = at
+		n.basis = Basis.looking_at(h, Vector3.UP)
+		var board := Node3D.new()
+		n.add_child(board)
+		var kit := {}
+		for leg: Vector3 in [Vector3(-0.42, 0.02, 0.36), Vector3(0.42, 0.02, 0.36), Vector3(-0.42, 0.02, -0.36), Vector3(0.42, 0.02, -0.36)]:
+			Hardware.tube(kit, "galv", [Vector3(0, 0.42, 0), leg], [0.013, 0.013], 8)
+		Hardware.tube(kit, "galv", [Vector3(0, 0.36, 0), Vector3(0, 1.75, 0)], [0.016, 0.016], 8)
+		for s: float in [-0.16, 0.16]:
+			Hardware.box(kit, "w_orange", Transform3D(Basis.from_euler(Vector3(0, 0, s * 4.0)), Vector3(s, 1.92, 0)), Vector3(0.13, 0.10, 0.002))
+		var mi := MeshInstance3D.new()
+		mi.mesh = Hardware.commit(kit)
+		board.add_child(mi)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 8:
+			for q: Vector2 in [Vector2.ZERO, Vector2.from_angle((k + 1.5) * TAU / 8.0), Vector2.from_angle((k + 0.5) * TAU / 8.0)]:
+				st.set_normal(Vector3(0, 0, 1))
+				st.set_uv(Vector2(0.5 + q.x * 0.5, 0.5 - q.y * 0.5))
+				st.add_vertex(Vector3(q.x * 0.41, 1.42 + q.y * 0.41, 0.02))
+		var face := MeshInstance3D.new()
+		face.mesh = st.commit()
+		face.material_override = Mats.of("sign")
+		board.add_child(face)
+		var ghost := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.45
+		disc.bottom_radius = 0.45
+		disc.height = 0.01
+		ghost.mesh = disc
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(1.0, 0.45, 0.05, 0.5)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ghost.material_override = m
+		ghost.position.y = 0.03
+		ghost.visibility_range_end = 60.0
+		n.add_child(ghost)
+		var where := "%s %s" % [a.street, a.bound]
+		var u := Usable.make(n, Vector3(0, 0.85, 0), Vector3(0.9, 1.7, 0.5), func() -> String: return "Stop sign, %s" % where if a.get("signed", false) else "%s has no stop sign" % where, func() -> void: GameState.stop_sign.emit(site, i, at), func() -> String: return "Take the sign in" if a.get("signed", false) else "Set out a stop sign")
+		u.reach = 3.2
+		uses["stop:%d" % i] = u
+		_boards.append([board, u, ghost])
+
+
 func update() -> void:
+	var dark := site.cab.mode == Cabinet.DARK
+	if _boards.is_empty() and (dark or site.approaches.any(func(a: Dictionary) -> bool: return a.get("signed", false))):
+		_stop_boards()
+	for i in _boards.size():
+		var out: bool = site.approaches[i].get("signed", false)
+		_boards[i][0].visible = out
+		_boards[i][2].visible = dark and not out and GameState.help > 0
+		_boards[i][1].collision_layer = Usable.LAYER if out or dark else 0
 	var changed := false
 	for i in mini(site.lamps.size(), MAX):
 		var v := 1.0 if site.lit(i) else 0.0

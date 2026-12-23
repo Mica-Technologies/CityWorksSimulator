@@ -102,7 +102,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"stop_time": return s.ctl.stop_time
 		"police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "monitor", "splice": return s.cab.mode == Cabinet.FLASH
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
-		"police_off", "ground": return s.cab.mode == Cabinet.DARK
+		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
 		"turned": return not s.turned.is_empty()
 		"button_dead", "button_stuck": return not s.stuck_button.is_empty()
@@ -132,6 +132,12 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 		"supply": c.supply.bad = {}
 		"contactor": c.contactor.bad = {}
 		"monitor": c.mmu.bad = {}
+		"surge":
+			c.breaker.main = true
+			_run(s, 3)
+			ok(not c.breaker.main, "MAIN will not hold on a burnt surge protector")
+			c.surge.bad = {}
+			c.breaker.main = true
 		"led": s.lamps[s.dead_lamps()[0]].bad = ""
 		"turned": s.turned.clear()
 		"button_dead", "button_stuck": s.stuck_button.clear()

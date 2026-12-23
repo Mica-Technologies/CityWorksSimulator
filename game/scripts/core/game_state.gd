@@ -9,6 +9,9 @@ signal deed(what: String, site: SignalSite, info: Variant)
 signal look_closer(u: Usable)
 signal paper(site: SignalSite)
 signal open_bins
+## A portable stop sign is wanted, or wanted back, at an approach; and the generator at a cabinet.
+signal stop_sign(site: SignalSite, approach: int, at: Vector3)
+signal plug_in(cab: Cabinet3D)
 ## A site has changed shape and has to be drawn again.
 signal remake(site: SignalSite)
 
@@ -41,6 +44,7 @@ var automated := false        # a test or screenshot run: no saves, no mouse cap
 var args := {}
 var player: Player
 var truck: Truck
+var outages: Array = []       # feeders that are down: Vector4(x, z, radius, 1)
 var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 
 const KEPT := ["quality", "view_chunks", "overlay", "fullscreen", "vsync", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]

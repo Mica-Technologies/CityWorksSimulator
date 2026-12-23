@@ -11,6 +11,7 @@ All of these need the map to be built first. `godot` is the console build of God
 `crash_auto` by chance, `pole_a`, `pole_b` and `pole_c` at 27 signals with `--from=0`, `9` and `18`; `flow_a`, `flow_b` and `flow_c` run fifteen minutes of traffic and fail if it seizes up) |
 | The walk-through leads to a finished job | `--auto=walk_0` to `walk_5`: does only what it says, for every fault, in all three cabinets, and wants 95 marks or more. `--only=<fault>` runs one and prints its steps, `--pics` takes a picture of each. `--auto=lesson` starts every lesson, `--auto=heads` points at every arm head knocked out of line |
 | Cars move as cars do | `--auto=cars_a` to `cars_d`: nobody spins, slides, jumps or drives through another, with and without a wreck |
+| Storms | `--auto=storm`: a whole storm by hand, with the generator, the signs, a signal struck by lightning and the clearing up; and a storm nobody works |
 | Timing studies | `timing_test.gd` with part `0` to `3`: every street gets a plan, the plan can run, and it beats neglect. `--auto=study` plays one through on the tablet |
 | The street is in order | `--auto=parking` (with `--from=0`, `1` and `2`): the truck stands on its wheels at 72 signals. `--auto=walkers`: nobody walks through a pole, and a crosswalk signal shows hand, countdown and walk. `--auto=reach` also throws every switch and checks its lever against the label |
 | The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` |

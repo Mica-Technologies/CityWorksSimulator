@@ -953,6 +953,128 @@ func _flow(n: int) -> void:
 	ok(parts[2].size() > parts[0].size() * 0.6, "traffic does not dry up")
 
 
+## A storm from the first dark signal to the last sign taken in, the way a sensible person would do it.
+func _storm() -> void:
+	game.crashes.set_process(false)
+	var st := game.storms
+	st._rng.seed = int(GameState.args.get("seed", "3"))
+	game.signals.clock = 17.0 * 3600.0
+	ok(st.start(p.global_position), "a storm starts")
+	ok(st.active.sites.size() == 5 and Storms.state(st.worst()[0].site) == "dark", "five signals are off, the worst of them dark")
+	st.active.second = 400.0
+	st.active.damage = -1.0
+	game.windows._tab = "Storm"
+	game.windows.show_("tablet")
+	await pic("storm_list")
+	game.windows.close()
+	# The worst gets the generator, the next two get the signs.
+	var one: SignalSite = st.worst()[0].site
+	await game.arrive(one, true)
+	var box := cab(one)
+	await fast(3)
+	ok(one.cab.mode == Cabinet.DARK, "it is dark")
+	await stand(one, 1.0, 0.75)
+	if await look(box.uses.inlet, "generator inlet"):
+		p.use()
+	ok(one.cab.generator and one.cab.line_v() == 0.0, "the generator is plugged in, and nothing is fed yet")
+	if await look(box.uses.transfer, "transfer switch"):
+		p.use()
+	await fast(30)
+	ok(one.cab.source() == "generator" and one.cab.healthy(), "it runs from the generator: %s" % one.cab.fault)
+	await pic("storm_generator")
+	p.global_position = box.global_position - box.global_basis.z * 3.4 + box.global_basis.x * 1.6
+	p.face(atan2(-(box.global_position - p.global_position).x, -(box.global_position - p.global_position).z), -0.15)
+	await pic("storm_generator_far")
+	var two: SignalSite = st.worst()[0].site
+	ok(two != one, "another is the worst now")
+	await game.arrive(two, true)
+	await fast(3)
+	await pic("storm_dark")
+	var view: SiteView = game.signals.views[two.id]
+	for i in two.approaches.size():
+		var u: Usable = view.uses.get("stop:%d" % i)
+		if u == null:
+			ok(false, "no place for a sign at %d" % i)
+			continue
+		var a: Dictionary = two.approaches[i]
+		p.global_position = u.global_position - Vector3(a.heading[0], 0, a.heading[1]) * 2.2 + Vector3(0, 0.2, 0)
+		p.global_position.y = game.main.world.ground(p.global_position, two.at.y, two.at.y + 3.0) + 0.05
+		await frames(4)
+		if await look(u, "stop sign place %d" % i):
+			p.use()
+		ok(a.get("signed", false), "a sign stands at approach %d" % i)
+		if i == 0:
+			await pic("storm_sign")
+	ok(Storms.state(two) == "signs", "every approach is signed")
+	ok(st.signs_left() == Storms.SIGNS - two.approaches.size(), "the truck has that many fewer")
+	await frames(200)
+	await pic("storm_signs_far")
+	game.signals.clock = 21.5 * 3600.0
+	await frames(5)
+	await pic("storm_night")
+	game.windows._tab = "Map"
+	game.windows.show_("tablet")
+	await pic("storm_map")
+	game.windows.close()
+	# On to the end, tidying up as the power comes back.
+	var tries := 0
+	var surged: SignalSite = null
+	while not st.active.is_empty() and tries < 60:
+		tries += 1
+		for r: Dictionary in st.active.get("sites", []).duplicate():
+			var s: SignalSite = r.site
+			if not r.area.on and Storms.state(s) == "dark" and st.signs_left() >= s.approaches.size():
+				await game.arrive(s, true)
+				for i in s.approaches.size():
+					st.sign_(s, i, s.at)
+			if st.active.is_empty() or not r.area.on:
+				continue
+			for j: Dictionary in game.jobs.open.duplicate():
+				if j.site == s and j.kind == "surge":
+					surged = s
+					await game.arrive(s, true)
+					await fast(5)
+					ok(s.cab.mode == Cabinet.DARK, "the one that was struck stays dark")
+					game.jobs.take(j)
+					s.cab.surge.bad = {}
+					s.cab.breaker.main = true
+					for k in 12:
+						if not game.jobs.ready_to_close():
+							await fast(15)
+					ok(game.jobs.ready_to_close(), "the struck one is mended: %s" % str(game.jobs.checks()))
+					game.jobs.close("surge")
+					game.windows.close()
+			if not Storms._clean(s):
+				await game.arrive(s, true)
+				await fast(20)
+				if s.cab.generator:
+					s.cab.inlet = "LINE"
+					st.plug(cab(s))
+				for i in s.approaches.size():
+					if s.approaches[i].get("signed", false):
+						st.sign_(s, i, s.at)
+		await frames(3)
+		if st.over():
+			await frames(80)
+		elif not st.active.is_empty():
+			game.pass_time(3.0)
+	ok(surged != null, "one was struck as the power came back")
+	ok(st.active.is_empty() and game.windows.open_ == "result", "the storm ends by itself")
+	await pic("storm_result")
+	print([ "minutes", tries ])
+	game.windows.close()
+	ok(game.signals.sites.all(func(s: SignalSite) -> bool: return s.cab.utility and Storms._clean(s)), "nothing is left behind")
+	ok(GameState.outages.is_empty(), "the lights are on again")
+	# With nobody doing anything it must score badly.
+	st._rng.seed = 9
+	ok(st.start(p.global_position), "another storm")
+	for i in 40:
+		game.pass_time(3.0)
+	var bad := st.finish()
+	ok(bad.total < 45, "doing nothing scores %d" % bad.total)
+	game.jobs.open.clear()
+
+
 ## A timing study from the tablet to the last mile.
 func _study() -> void:
 	game.crashes.set_process(false)

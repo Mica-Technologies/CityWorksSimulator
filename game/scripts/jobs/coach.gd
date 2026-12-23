@@ -35,6 +35,7 @@ const TELLS := {
 	"supply": "24V in the monitor's message is the cabinet power supply. 120 volts went in and nothing came out.",
 	"monitor": "A dead monitor puts the signal in flash and stores nothing. Its screen was blank while the controller beside it was running, so it had power and did not use it.",
 	"contactor": "RED FAIL on every channel at once. Load switches do not all fail together, so it was the one thing that feeds them all: the signal bus contactor.",
+	"surge": "There was power at the line and none past MAIN, and MAIN would not hold with every other breaker off. The surge protector sits right behind it, and its window had turned red.",
 	"splice": "The monitor saw two colours joined. With that channel's field wires lifted the signal ran, so the trouble was out in the street: a wet splice in the handhole.",
 	"ground": "The breaker held in flash and tripped as soon as the load switches took over. With it open, the meter found one field wire at almost no ohms to ground.",
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
@@ -130,6 +131,8 @@ func _watch() -> void:
 					_seen.tried = true
 					_held = -1.0
 			"breaker":
+				if d[1][0] == "main" and d[1][1]:
+					_seen.main_tried = true
 				if d[1][0] == "signal" and not d[1][1]:
 					_was_on = false
 	_n = _job.deeds.size()
@@ -563,6 +566,18 @@ func _police_off(_s: SignalSite, c: Cabinet) -> void:
 	_read("means", "cab:mmu", "It is running, and so is the controller.", "So the cabinet has power: the breakers are on and the supply works. Only the lamps have none. What can switch off the lamps and nothing else?", "The monitor and controller have power. Only the lamps are off.")
 	_add("pol", _cab().police_open or c.sw.police_signals, ["use", "cab:police"], "Open the little police door on the outside of the big one.", "The police can turn the whole signal off to direct traffic by hand. That switch cuts the lamps alone.")
 	_add("fix", c.sw.police_signals, ["use", "cab:police:SIGNALS"], "Throw SIGNALS back to ON.")
+
+
+func _surge(_s: SignalSite, c: Cabinet) -> void:
+	_read("see", "view:near", "Look at the signal, then at the street.", "Every light is out, and the houses have power again. So the outage is over and this one has a trouble of its own.")
+	_open()
+	_look_mmu("Look at the monitor.", "Is anything in here alive?")
+	_add("line", _seen.has("v:line"), ["meter", "cab:line"], "Meter the line where it comes in, above the breakers.", "Follow the power from the street until it stops.", "120 volts comes in from the street.")
+	_add("main", _seen.has("v:main"), ["meter", "cab:breaker:main"], "Meter the MAIN breaker.", "Power at the line and none past MAIN means MAIN is open.", "MAIN has tripped.")
+	_add("try", _seen.has("main_tried") or c.surge.bad.is_empty(), ["use", "cab:breaker:main"], "Turn MAIN on, once.", "Lightning can trip a breaker and do no harm. If it holds, you are done. If it goes again there is a short close behind it.", "It trips again at once: a short right behind MAIN.")
+	_read("so", "cab:surge", "Look at the surge protector. Its window has turned red.", "It sits across the line behind MAIN and takes the blow of lightning for everything else. This one took it, and burnt through to a short.", "The surge protector gave its life for the rest.")
+	_change("surge", "surge", "It is cheap next to what it saves.")
+	_add("on", c.breaker.main, ["use", "cab:breaker:main"], "Turn MAIN on.", "With the short gone it holds.")
 
 
 func _ground(s: SignalSite, c: Cabinet) -> void:

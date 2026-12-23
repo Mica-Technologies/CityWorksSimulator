@@ -37,6 +37,11 @@ state of the signal and what the player has done, and the first one not done is 
 the middle of a call, and it follows a player who goes their own way. It says what a reading means before it says
 what to do about it. The lessons are practice calls with it switched on.
 
+**Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
+cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
+and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead
+signal, against the number who would have with nobody there.
+
 **Timing studies.** `corridor.gd` finds each street of coordinated signals and does the arithmetic of plans: windows,
 bands, fair splits. `corridor_sim.gd` runs a street on a worker thread with the real `Controller` and the real
 programs, so a plan that works on paper works in the road. `projects.gd` is the study itself. A plan that is loaded

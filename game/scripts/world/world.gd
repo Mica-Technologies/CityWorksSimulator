@@ -14,6 +14,13 @@ var half := 5000.0
 var focus := Vector3.ZERO
 var far_distance := 3200.0
 
+
+## Lamps under a feeder that is down are out.
+static func black_out(lamps: Node) -> void:
+	for l: Node3D in lamps.get_children():
+		l.visible = not GameState.outages.any(func(o: Vector4) -> bool: return Vector2(l.position.x - o.x, l.position.z - o.y).length() < o.z)
+
+
 var _near := {}        # key -> Node3D, or true while loading
 var _far := {}
 var _done: Array = []  # finished on a thread, waiting to be added
@@ -225,6 +232,7 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.distance_fade_length = 60.0
 			lamps.add_child(l)
 	root.add_child(lamps)
+	black_out(lamps)
 	var body := StaticBody3D.new()
 	var tri := f.faces()
 	if tri.size() > 0:

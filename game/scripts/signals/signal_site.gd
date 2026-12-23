@@ -39,6 +39,10 @@ func _init(design: Dictionary, now: float) -> void:
 	cab.family = "332" if d.cabinet.kind == "rack_332" else "nema"
 	# Every rack cabinet takes the rack unit, and so do some large shelf cabinets that have been changed over.
 	cab.unit_kind = "rack" if cab.family == "332" or (d.cabinet.kind == "nema_p" and id % 5 == 2) else "shelf"
+	if id % 3 == 1:
+		# One in three has a battery cabinet. The batteries are of every age.
+		var cap := 60.0 * (14 + (id * 13) % 32)
+		cab.battery = {"cap": cap, "left": cap}
 	program()
 	_wire()
 	ctl.clock = now

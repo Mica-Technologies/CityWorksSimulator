@@ -2,6 +2,13 @@
 global uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float night;
 global uniform float wet;
+// Where a feeder is down: x, z, radius, and 1 when it is.
+global uniform vec4 outage_a;
+global uniform vec4 outage_b;
+
+float powered(vec2 p) {
+	return 1.0 - max(outage_a.w * step(distance(p, outage_a.xy), outage_a.z), outage_b.w * step(distance(p, outage_b.xy), outage_b.z));
+}
 
 float hash(vec2 q) {
 	uvec2 u = uvec2(ivec2(floor(q)) + ivec2(65536)) * uvec2(1597334673u, 3812015801u);

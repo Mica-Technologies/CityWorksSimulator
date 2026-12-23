@@ -707,6 +707,9 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 				if w.mv == "L":
 					return _yield(c, l, w, left)
 				return left < 25.0 and _blocked(c, w, true)
+		# With nothing lit and no stop sign, three drivers in ten do not know to stop. They roll through a gap.
+		if see == "" and fmod(c.pace * 1000.0, 1.0) < 0.3 and not l.ap.get("signed", false):
+			return left < 25.0 and (_blocked(c, w, false) or _anyone(l, w))
 		return _all_way(c, l, w, left)
 	if l.stops:
 		if left > 3.0 and c.waited == 0.0:
@@ -730,6 +733,18 @@ func _coming(c: Car, l: Lane, w: Dictionary) -> bool:
 			continue
 		var a: Car = o.cars[0]
 		if a.want >= 0 and a.v > 3.0 and (a.run >= 0.0 or o.length - a.s < a.v * a.v / 6.0 + a.v * 0.2) and _cross(w, o.next[a.want]):
+			return true
+	return false
+
+
+## Anybody at or close to the line on a way that crosses this one.
+func _anyone(l: Lane, w: Dictionary) -> bool:
+	for id: int in _into[l.to]:
+		var o := lane(id)
+		if o.edge == l.edge or o.cars.is_empty():
+			continue
+		var a: Car = o.cars[0]
+		if a.want >= 0 and a.want < o.next.size() and o.length - a.s < 12.0 + a.v * 4.5 and _cross(w, o.next[a.want]):
 			return true
 	return false
 

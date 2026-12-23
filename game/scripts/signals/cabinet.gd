@@ -22,6 +22,9 @@ var used := PackedByteArray()       # channels that are wired
 
 # --- power and switches
 var utility := true
+var battery := {}                   # empty where there is none: {cap, left} in seconds
+var generator := false              # one stands beside the cabinet, plugged in and running
+var inlet := "LINE"                 # the transfer switch: "LINE" or "GEN", never both
 var breaker := {"main": true, "signal": true, "aux": true}
 var sw := {"controller": true, "stop_time": "AUTO", "flash": false, "police_flash": false, "police_signals": true, "police_manual": false}
 
@@ -127,8 +130,29 @@ func program_card() -> void:
 
 # ---------------------------------------------------------------- questions for the meter
 
+const WEAK := 0.4                   # below this much of its battery the signal goes to flash
+
+## Where the power comes from now: "utility", "generator", "battery" or "".
+func source() -> String:
+	if inlet == "LINE" and utility:
+		return "utility"
+	if inlet == "GEN" and generator:
+		return "generator"
+	return "battery" if battery.get("left", 0.0) > 0.0 else ""
+
+
+func weak_battery() -> bool:
+	return source() == "battery" and battery.left < battery.cap * WEAK
+
+
+func run_battery(secs: float) -> void:
+	if battery.is_empty():
+		return
+	battery.left = maxf(0.0, battery.left - secs) if source() == "battery" else minf(battery.cap, battery.left + secs * 0.3)
+
+
 func line_v() -> float:
-	return LINE if utility else 0.0
+	return LINE if source() != "" else 0.0
 
 
 func main_v() -> float:
@@ -162,7 +186,7 @@ func healthy() -> bool:
 func read(name: String) -> float:
 	var n := randf_range(-0.4, 0.4)
 	match name:
-		"line": return maxf(0.0, line_v() + n * 2.0) if utility else absf(n) * 0.4
+		"line": return maxf(0.0, line_v() + n * 2.0) if line_v() > 0.0 else absf(n) * 0.4
 		"main": return maxf(0.0, main_v() + n * 2.0) if main_v() > 0 else absf(n) * 0.4
 		"filtered": return maxf(0.0, filtered_v() + n * 2.0) if filtered_v() > 0 else absf(n) * 0.4
 		"bus": return bus_v() + n * 2.0 if bus_v() > 0 else absf(n) * 0.4
@@ -213,7 +237,7 @@ func tick() -> void:
 	var was := mode
 	if not live or not sw.police_signals:
 		mode = DARK
-	elif sw.flash or sw.police_flash or m_state != M_MONITOR or not mmu.in:
+	elif sw.flash or sw.police_flash or weak_battery() or m_state != M_MONITOR or not mmu.in:
 		mode = FLASH
 	else:
 		mode = NORMAL
@@ -222,7 +246,11 @@ func tick() -> void:
 		if mode == NORMAL and on and ctl.state in [Controller.RUN, Controller.START_RED]:
 			ctl.leave_flash()
 	_drive(on)
-	if breaker.signal and breaker.main and utility and mode != DARK:
+	# A surge protector that lightning has burnt through is a short across the line.
+	if surge.in and surge.bad.has("short") and breaker.main and line_v() > 0.0:
+		breaker.main = false
+		events.append("breaker")
+	if breaker.signal and main_v() > 0.0 and mode != DARK:
 		for i: int in grounded:
 			if ls_out[i] > 60.0 and not lifted.has(i / 3):
 				breaker.signal = false
@@ -431,7 +459,7 @@ func screen() -> Array[String]:
 	if m_state == M_START:
 		return ["STARTUP DELAY", c, "WAITING FOR:", "CONTROLLER" if not ctl.cvm else ("+24V" if dc_v() < 20 else "MIN FLASH")]
 	if m_state == M_MONITOR:
-		return ["MONITOR OK" if not (sw.flash or sw.police_flash) else "LOCAL FLASH", c, "LINE %dV 60.0HZ" % roundi(line_v() + 0.4), "RED ENABLE ON" if mode == NORMAL else "RED ENABLE OFF"]
+		return ["MONITOR OK" if not (sw.flash or sw.police_flash or weak_battery()) else "LOCAL FLASH", c, "LINE %dV 60.0HZ" % roundi(line_v() + 0.4), "RED ENABLE ON" if mode == NORMAL else "RED ENABLE OFF"]
 	match fault:
 		"CONFLICT", "DUAL IND", "RED FAIL":
 			var s := ""

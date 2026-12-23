@@ -15,7 +15,7 @@ const CAUSES := {
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
 	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "turned": "A signal head had been knocked round",
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
-	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead",
+	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "surge": "Lightning had burnt out the surge protector",
 }
 ## id: [title, what the caller says, minutes allowed, invoice, level]
 const KINDS := {
@@ -38,6 +38,7 @@ const KINDS := {
 	"det_card": ["Never get a green", ["I sat there for five minutes at eleven at night. It never saw me."], 45, 460, 2],
 	"loop": ["Green for nobody", ["The side street gets a long green every time with no cars on it."], 40, 300, 2],
 	"split": ["Left arrow too short", ["Three cars get through on the arrow, then it is red. The queue is out into the road."], 45, 320, 2],
+	"surge": ["Signals dark", ["Lightning hit close by. The street has power again and the signal does not.", "The lights came back on after the storm. The traffic signal did not."], 45, 520, 1],
 	"monitor": ["All flash", ["Flashing red. Your other man reset it yesterday and it came back."], 60, 1600, 2],
 	"contactor": ["All flash", ["It goes red, then dark for a blink, then flashes. Over and over."], 60, 560, 2],
 	"splice": ["Flash in wet weather", ["It flashes when it rains. It is raining."], 70, 620, 2],
@@ -115,7 +116,7 @@ func fill(near: Vector3, count := 4) -> void:
 
 
 func _busy(s: SignalSite) -> bool:
-	return s.cab.m_state == Cabinet.M_FAULT or open.any(func(j: Dictionary) -> bool: return j.site == s) or active.get("site") == s
+	return s.cab.m_state == Cabinet.M_FAULT or not s.cab.utility or open.any(func(j: Dictionary) -> bool: return j.site == s) or active.get("site") == s
 
 
 static func suits(kind: String, s: SignalSite) -> bool:
@@ -126,7 +127,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
 		"clock": return s.d.coordinated
-		"contactor": return s.d.cabinet.kind != "rack_332"     # the rack cabinet has no contactor on its panel
+		"surge", "contactor": return s.d.cabinet.kind != "rack_332"     # the rack cabinet has no contactor on its panel
 		"split": return s.ctl.prog.in_use[5] or s.ctl.prog.in_use[1]
 		"det_card", "loop": return not s.ctl.detectors.is_empty() and s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.phase in [4, 8, 3, 7])
 	return true
@@ -185,6 +186,9 @@ func inject(j: Dictionary) -> void:
 		"supply": c.supply.bad = {"dead": true}
 		"contactor": c.contactor.bad = {"open": true}
 		"monitor": c.mmu.bad = {"dead": true}
+		"surge":
+			c.surge.bad = {"short": true}
+			c.breaker.main = false
 		"led":
 			var n := s.lamps.filter(func(l: Dictionary) -> bool: return l.head >= 0)
 			n[_rng.randi() % n.size()].bad = "dead"

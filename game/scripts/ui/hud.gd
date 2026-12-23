@@ -330,6 +330,8 @@ func _slow() -> void:
 		if game.jobs.ready_to_close():
 			_job_way.visible = true
 			_job_way.text = "Ready. Press Tab to file the report."
+	elif not game.storms.active.is_empty() and pl.close_up == null:
+		_storm_card(pl)
 	var s := ""
 	if GameState.help >= 1:
 		if pl.truck:
@@ -344,6 +346,31 @@ func _slow() -> void:
 			s = "H  walk me through it    " + s
 	_keys.text = s
 	_job.reset_size()
+
+
+## With no call in hand during a storm: the affected signal the player is at, or the one in most need.
+func _storm_card(pl: Player) -> void:
+	var st := game.storms
+	var list := st.worst()
+	var near: Dictionary = list[0]
+	for r: Dictionary in list:
+		if r.site.at.distance_to(pl.global_position) < 90.0:
+			near = r
+	var s: SignalSite = near.site
+	var far := Vector2(s.at.x - pl.global_position.x, s.at.z - pl.global_position.z).length()
+	_job.visible = true
+	var dark := list.filter(func(r: Dictionary) -> bool: return Storms.state(r.site) == "dark").size()
+	_job_title.text = "Storm: %s dark" % ("no signal" if dark == 0 else ("1 signal" if dark == 1 else "%d signals" % dark))
+	_job_place.text = ("" if far < 90.0 else "Worst: ") + s.d.name
+	_job_way.visible = true
+	_job_way.text = Storms.WORD[Storms.state(s)] + ("   %s away" % distance(far) if far >= 90.0 else "")
+	_job_time.text = "On the truck: %d stop signs, %s" % [st.signs_left(), "the generator" if st.generators_left() > 0 else "no generator"]
+	var todo := st.steps(near)
+	for i in 4:
+		_checks[i].visible = far < 90.0 and i < todo.size()
+		if i < todo.size():
+			_checks[i].text = ("✓  " if todo[i][1] else "○  ") + todo[i][0]
+			_checks[i].add_theme_color_override("font_color", UI.GREEN if todo[i][1] else UI.MUTED)
 
 
 static func clock(t: float) -> String:

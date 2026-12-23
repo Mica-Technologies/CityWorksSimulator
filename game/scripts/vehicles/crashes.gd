@@ -66,7 +66,7 @@ func _process(delta: float) -> void:
 		if by_chance and every > 0.0 and events.is_empty() and _pair.is_empty():
 			for s in _close_by():
 				# A dark or flashing signal is a dangerous one, and so is a yellow that is too short.
-				var risk := 6.0 if s.cab.mode != Cabinet.NORMAL else (3.0 if not s.ctl.audit().is_empty() else 1.0)
+				var risk := 9.0 if s.cab.mode == Cabinet.DARK and not s.approaches[0].get("signed", false) else 6.0 if s.cab.mode != Cabinet.NORMAL else (3.0 if not s.ctl.audit().is_empty() else 1.0)
 				if _rng.randf() < 0.5 * risk / every:
 					happen(s)
 					break

@@ -34,6 +34,14 @@ All flash is not one fault. It is what every serious fault looks like from the s
 A wide band one way often costs the other. In the morning most go into town, in the evening out.
 A longer cycle carries more cars but makes everybody wait longer. Use the shortest that is not full.
 Count first, try it on paper, load it, then drive it at the hour it is for."""],
+	["Storms and outages", """The utility loses a feeder and every signal on it goes dark together. You cannot mend that. You can keep people alive until it comes back.
+- Look at the list before you drive. A dark signal with a thousand cars an hour comes before one with fifty.
+- Batteries carry a signal for a while, then hold it in flash, then die. Those can wait, but not for ever. The box on the cabinet's side shows how much is left.
+- Stop signs: one at each approach. A signal with some approaches signed and some not is worse than none.
+- Generator: bring the truck, plug it in at the box on the cabinet's left, then throw the transfer switch to GEN. Never feed a cabinet any other way: power that runs back up the line kills linemen.
+- When the power is back the signal starts in flash, then runs. Then take the signs in. A stop sign beside a green light is a trap.
+- Transfer switch back to LINE before you unplug.
+- One that stays dark when the street has lights has been hit. Meter the line, then MAIN. A surge protector with a red window has burnt through to a short."""],
 	["Load switches", """One load switch drives one channel: red, yellow and green for a phase, or a hand and walk.
 - The lights on its face show what the controller asks for.
 - Meter the output, then the field terminal. About 120 V when on, under 2 V when off.

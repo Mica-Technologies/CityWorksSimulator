@@ -10,7 +10,8 @@ float box(vec2 q, vec2 h, vec2 px) {
 vec3 pick(float k, vec3 a, vec3 b, vec3 c, vec3 d) { return k < 0.25 ? a : (k < 0.5 ? b : (k < 0.75 ? c : d)); }
 varying vec3 wn;
 varying vec3 wp;
-void vertex() { wn = NORMAL; wp = VERTEX; }
+varying float on;
+void vertex() { wn = NORMAL; wp = VERTEX; on = powered((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz); }
 
 void fragment() {
 	int style = int(floor(UV2.x + 0.001));
@@ -73,7 +74,7 @@ void fragment() {
 			col = mix(col, vec3(0.07, 0.07, 0.075), open);
 			float fascia = box(vec2(uv.x - 0.0, uv.y - 3.42), vec2(500.0, 0.36), px);
 			if (style != 4) col = mix(col, pick(k2, vec3(0.06, 0.12, 0.09), vec3(0.30, 0.05, 0.05), vec3(0.05, 0.07, 0.14), vec3(0.10, 0.095, 0.09)), fascia);
-			glow += vec3(1.0, 0.80, 0.55) * step(0.25, hash(vec2(key * 311.0, 4.0))) * night * glass * 0.9 * (0.5 + 0.5 * texture(noise_tex, uv * 0.23).r);
+			glow += vec3(1.0, 0.80, 0.55) * step(0.25, hash(vec2(key * 311.0, 4.0))) * night * on * glass * 0.9 * (0.5 + 0.5 * texture(noise_tex, uv * 0.23).r);
 		} else if (win.x > 0.0 && top > 1.3 && (front || h > 0.35 || style >= 2)) {
 			vec2 c = q - vec2(0.0, 0.12);
 			float w = box(c, win, px);
@@ -86,12 +87,12 @@ void fragment() {
 			col = mix(col, vec3(0.42, 0.40, 0.35), glass * blind);
 			glass *= 1.0 - 0.6 * blind;
 			float lit = step(style == 2 ? 0.72 : 0.68, fract(h * 7.3));
-			glow += mix(vec3(1.0, 0.70, 0.40), vec3(0.80, 0.90, 1.0), style == 2 ? 0.8 : step(0.8, h)) * lit * night * (glass + 0.4 * blind * w) * (0.25 + 0.5 * h);
+			glow += mix(vec3(1.0, 0.70, 0.40), vec3(0.80, 0.90, 1.0), style == 2 ? 0.8 : step(0.8, h)) * lit * night * on * (glass + 0.4 * blind * w) * (0.25 + 0.5 * h);
 		} else if (style == 6 && front) {
 			float e = box(vec2(q.x, uv.y - 1.6), vec2(2.4, 1.6), px) * step(0.62, h);
 			glass = e * (1.0 - clamp(line(abs(fract(q.x / 1.2) - 0.5) * 1.2, 0.03) + line(abs(uv.y - 2.4), 0.03), 0.0, 1.0));
 			col = mix(col, vec3(0.08), e);
-			glow += vec3(1.0, 0.93, 0.8) * night * glass;
+			glow += vec3(1.0, 0.93, 0.8) * night * on * glass;
 		} else if (style == 5 && front) {
 			float dock = box(vec2(q.x, uv.y - 1.9), vec2(1.7, 1.75), px) * step(0.45, h);
 			col = mix(col, vec3(0.60, 0.60, 0.57) * (0.82 + 0.18 * step(0.06, fract(uv.y / 0.5))), dock);

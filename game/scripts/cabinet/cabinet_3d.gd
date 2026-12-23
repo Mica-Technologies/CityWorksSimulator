@@ -39,8 +39,11 @@ var _mm_lcd: StandardMaterial3D
 var _leds := ShaderMaterial.new()
 var _on := PackedFloat32Array()
 var _toggles: Array = []
+var _lamps: Array = []               # [material, whether it is lit]
+var _batt: Label3D
 var _light: OmniLight3D
 var _t := 0.0
+var _out_t := 0.0
 var _speaker: AudioStreamPlayer3D
 var _hum: AudioStreamPlayer3D
 
@@ -161,6 +164,71 @@ func _shell() -> void:
 	_speaker.max_distance = 18.0
 	_speaker.position = _p(w / 2, h / 2, d / 2)
 	add_child(_speaker)
+	_side_boxes(skin)
+
+
+## Bolted to the sides: the generator inlet with its transfer switch, and a battery cabinet where there is one.
+func _side_boxes(skin: String) -> void:
+	var w: float = _l.w
+	var d: float = _l.d
+	var ink := Color(0.1, 0.1, 0.1) if skin == "alu" else Color(0.75, 0.75, 0.75)
+	var f := d - 130.0
+	var kit := {}
+	_b(kit, skin, -240, 520, f - 190, 240, 330, 190)
+	_b(kit, "dull", -222, 575, f, 204, 200, 2)
+	_b(kit, "charcoal", -205, 595, f + 2, 78, 78, 22)
+	for i in 3:
+		_b(kit, "alu", -190 + i * 20, 628, f + 24, 6, 14, 2)
+	_mesh(self, kit, 200.0)
+	_text(self, "GENERATOR", -120, 808, f, 20, ink)
+	var pale := Color(0.85, 0.85, 0.85)
+	_text(self, "INLET", -166, 685, f + 2, 9, pale)
+	_text(self, "TRANSFER", -68, 735, f + 2, 9, pale)
+	_text(self, "LINE", -98, 665, f + 2, 8, pale)
+	_text(self, "GEN", -38, 665, f + 2, 8, pale)
+	_toggle(self, _p(-68, 665, f + 2), func() -> bool: return site.cab.inlet == "LINE")
+	_lamps.append([_pilot(-190, 750, f + 2), func() -> bool: return site.cab.utility])
+	_text(self, "UTILITY", -150, 750, f + 2, 8, pale)
+	_lamps.append([_pilot(-190, 725, f + 2), func() -> bool: return site.cab.generator])
+	_text(self, "GEN", -160, 725, f + 2, 8, pale)
+	uses.inlet = _use(self, -212, 588, f, 92, 92, 40, func() -> String: return "Generator inlet" + (", generator running" if site.cab.generator else ""), func() -> void: GameState.plug_in.emit(self), func() -> String: return "Unplug it and take it back" if site.cab.generator else "Bring the generator and plug it in")
+	uses.transfer = _use(self, -108, 635, f, 80, 62, 40, func() -> String: return "Transfer switch: %s" % site.cab.inlet, func() -> void:
+		site.cab.inlet = "GEN" if site.cab.inlet == "LINE" else "LINE"
+		play("clunk")
+		GameState.deed.emit("transfer", site, site.cab.inlet), "Throw the switch")
+	if site.cab.battery.is_empty():
+		return
+	var b := {}
+	_b(b, skin, w, 150, 120, 300, 720, d - 240)
+	_b(b, "dull", w + 60, 700, d - 120, 180, 70, 2)
+	for i in 5:
+		_b(b, "dull", w + 70, 200 + i * 26, d - 120, 160, 8, 2)
+	_mesh(self, b, 200.0)
+	_text(self, "BATTERY BACKUP", w + 150, 800, d - 120, 20, ink, 260)
+	_batt = _text(self, "", w + 150, 735, d - 118, 17, Color(0.45, 1.0, 0.5), 170)
+	_batt.shaded = false
+	uses.battery = _use(self, w + 40, 660, d - 120, 220, 130, 30, func() -> String: return "Battery backup: " + _batt_words())
+
+
+func _batt_words() -> String:
+	var b := site.cab.battery
+	var full := roundi(b.left / b.cap * 100.0)
+	return "%s, %d%%%s" % ["on battery" if site.cab.source() == "battery" else ("flat" if full == 0 else "standing by"), full, ", about %d min" % ceili(b.left / 60.0) if site.cab.source() == "battery" else ""]
+
+
+func _pilot(x: float, y: float, z: float) -> StandardMaterial3D:
+	var mi := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 0.007
+	s.height = 0.014
+	mi.mesh = s
+	var m := StandardMaterial3D.new()
+	m.emission = Color(0.2, 1.0, 0.3)
+	mi.material_override = m
+	mi.position = _p(x, y, z)
+	mi.visibility_range_end = 12.0
+	add_child(mi)
+	return m
 
 
 ## Things on the door sit in its own node: x from the left as before, `out` in front of its skin.
@@ -967,6 +1035,7 @@ func _power() -> void:
 	if not side:
 		return
 	var lug := _use(_in, o[0] + 20, o[1] + 270, o[2] + 26, 50, 18, 16, "Line in from the meter")
+	uses.line = lug
 	lug.info.probe = func() -> String: return "line"
 	_part("contactor", site.cab.contactor, "contactor", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
 		_b(k2, "charcoal", o[0] + 6, o[1] + 58, o[2] + 30, 78, 44, 50)
@@ -1044,6 +1113,17 @@ func _process(delta: float) -> void:
 			continue
 		var to: float = (-0.6 if t[1].call() else 0.6) * t[2]
 		t[0].rotation = Vector3(0, lerp_angle(t[0].rotation.y, to, minf(1.0, delta * 22.0)), 0)
+	_out_t -= delta
+	if _out_t <= 0.0:
+		_out_t = 0.25
+		for q: Array in _lamps:
+			var on: bool = q[1].call()
+			q[0].emission_enabled = on
+			q[0].albedo_color = Color(0.2, 1.0, 0.3) if on else Color(0.04, 0.09, 0.05)
+		if _batt:
+			var c := site.cab
+			var full := roundi(c.battery.left / c.battery.cap * 100.0)
+			_batt.text = "ON BATT %d%%" % full if c.source() == "battery" else ("" if full == 0 and not c.utility else "READY %d%%" % full)
 	if _in == null:
 		return
 	_t -= delta
@@ -1085,7 +1165,7 @@ func _refresh(all := false) -> void:
 	for i in 3:
 		_on[LED.ctl + 1 + i] = 1.0 if ctl_on and hash(int(b.t * 8.0) + i * 17) % 3 == 0 else 0.0
 	_on[LED.surge] = 1.0 if live and not b.surge.bad.has("dead") else 0.0
-	_on[LED.surge + 1] = 1.0 if live and b.surge.bad.has("dead") else 0.0
+	_on[LED.surge + 1] = 1.0 if live and b.surge.bad.has("dead") or b.surge.bad.has("short") else 0.0
 	_on[LED.contactor] = 1.0 if b.bus_v() > 60.0 else 0.0
 	for i in 6:
 		_on[LED.ftr + i] = 1.0 if b.mode == Cabinet.NORMAL else 0.0

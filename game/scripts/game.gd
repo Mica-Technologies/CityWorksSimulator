@@ -13,6 +13,7 @@ var peds := Pedestrians.new()
 var crashes := Crashes.new()
 var coach := Coach.new()
 var projects := Projects.new()
+var storms := Storms.new()
 var started := false
 var ready_ := false
 var _moving := false
@@ -52,6 +53,12 @@ func _ready() -> void:
 	add_child(projects)
 	projects.setup(self)
 	projects.changed.connect(windows.studied)
+	add_child(storms)
+	storms.setup(self)
+	storms.changed.connect(windows.stormed)
+	storms.finished.connect(windows.weathered)
+	GameState.stop_sign.connect(storms.sign_)
+	GameState.plug_in.connect(storms.plug)
 	Kit.reset()
 	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild.call_deferred(s))
 	player.frozen = true
@@ -235,6 +242,7 @@ func pass_time(minutes: float) -> void:
 	if not jobs.active.is_empty():
 		jobs.minutes += minutes * 0.5
 	_weather_t -= minutes * 60.0
+	storms.pass_(minutes * 60.0)
 
 
 func practise(kind: String) -> void:
@@ -268,6 +276,8 @@ func _process(delta: float) -> void:
 	if _weather_t < 0.0:
 		_weather_t = randf_range(1500.0, 5000.0)
 		main.sky.weather = [0, 0, 0, 1, 1, 2, 2, 3][randi() % 8]
+		if main.sky.weather == SkyDome.STORM and not jobs.practice and jobs.done_count >= 3 and jobs.active.is_empty() and not GameState.automated:
+			storms.start(p)
 	if not jobs.active.is_empty() and jobs.active.kind == "splice" and main.sky.weather < 2:
 		main.sky.weather = 2
 	_call_t -= delta
