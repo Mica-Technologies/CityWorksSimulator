@@ -528,7 +528,7 @@ func _part(key: String, item: Dictionary, type: String, build: Callable, at: Arr
 	u.second_hint = func() -> String:
 		if item.in:
 			return "Pull it out"
-		return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs a %s from the truck" % Kit.low(type)
+		return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
 	u.hold = 0.8
 	if extra.is_valid():
 		extra.call(u)
@@ -545,7 +545,7 @@ func _swap(item: Dictionary, type: String, n: Node3D, name_: String) -> void:
 	else:
 		var got := Kit.draw(type)
 		if got.is_empty():
-			GameState.toast.emit("You need a %s. Get one from the truck." % Kit.low(type), "warn")
+			GameState.toast.emit("You need %s. Get one from the truck." % Kit.a(type), "warn")
 			return
 		item.in = true
 		item.bad = got.bad

@@ -20,7 +20,7 @@ const TOOLS := ["Hands", "Detector tester", "Meter", "Light meter"]
 
 ## "a" or "an", and the thing.
 static func an(name_: String) -> String:
-	return ("an " if name_.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + name_
+	return Kit.an(name_)
 
 
 ## What people call a device, inside a sentence. The name on its label is the maker's.

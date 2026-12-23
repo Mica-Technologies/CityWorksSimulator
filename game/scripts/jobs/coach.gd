@@ -338,7 +338,7 @@ func _fetch(type: String, done: bool, many := "") -> void:
 	var have := Kit.carried.any(func(k: Dictionary) -> bool: return k.type == type and k.new)
 	var name_: String = Kit.low(type)
 	if not have and not done and Kit.carried.size() >= Kit.CARRY - 1:
-		_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You're carrying too much. You need room for a %s and the old one." % name_)
+		_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You're carrying too much. You need room for %s and the old one." % Kit.an(name_))
 	if BikeBag.has(type) and not have:
 		_add("fetch", done, ["fetch", "truck:bag", type], "Take the new %s out of the bike's supply bag." % name_, many)
 		return
