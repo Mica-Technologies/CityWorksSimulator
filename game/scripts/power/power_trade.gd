@@ -294,9 +294,9 @@ func set_up() -> bool:
 
 
 func _clear_the_scene() -> void:
-	for f: Callable in _undo:
-		f.call()
-	_undo.clear()
+	# The newest first: what was changed twice goes back to what it was before either.
+	while not _undo.is_empty():
+		_undo.pop_back().call()
 	_later.clear()
 	if game.truck.raised:
 		game.truck.lower()

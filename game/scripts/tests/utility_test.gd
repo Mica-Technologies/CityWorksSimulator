@@ -202,6 +202,13 @@ func _power() -> void:
 	p.global_position = w.active.room * Vector3(-1.7, 0.1, -0.6)
 	w.give_up()
 	ok(p.global_position.y > top.y - 1.0, "nobody is left in a vault that is gone")
+	# What a job changed twice goes back to what it was before either.
+	var order := []
+	w.take(w.make("light_led"))
+	for n in 3:
+		w.undo(func() -> void: order.append(n))
+	w.give_up()
+	ok(order == [2, 1, 0], "the newest change is put back first: %s" % [order])
 	await _while_loading(w.grid())
 
 
