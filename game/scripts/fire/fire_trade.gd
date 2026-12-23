@@ -37,6 +37,9 @@ var _told := 0
 var _base: Node3D                   # the empty base of a detector that is gone
 var _breaker: Usable
 var _last := ""
+var _pole: Node3D                   # the detector tester: a pole with a cup on its end
+var _cup_mat: StandardMaterial3D
+var _tip := Vector3.ZERO
 
 
 func setup(g: Game) -> void:
@@ -542,9 +545,77 @@ func _look() -> void:
 		active.proved.batteries = true
 
 
+## The tester in the hand, with its cup over the detector that is pointed at.
+func _hold(delta: float) -> void:
+	var pl := game.player
+	var show_ := Kit.tool == "keys" and pl.truck == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
+	if _pole == null:
+		if not show_:
+			return
+		_pole = _make_pole()
+		add_child(_pole)
+	if show_ and not _pole.visible:
+		_tip = Vector3.ZERO
+	_pole.visible = show_
+	if not show_:
+		return
+	var b := pl.cam.global_basis
+	var eye := pl.cam.global_position
+	var hand := eye + b.x * 0.34 - b.y * 0.42 - b.z * 0.42
+	var want := hand - b.z * 0.75 + b.y * 0.55 + Vector3.UP * 0.1
+	var smoke := false
+	var d: Device = pl.target.info.get("of") as Device if pl.target and is_instance_valid(pl.target) else null
+	if d and d.kind() == "detector":
+		want = d.global_position - Vector3(0, 0.075, 0)
+		smoke = d._smoke_timer > 0.0
+	_tip = want if _tip == Vector3.ZERO else _tip.lerp(want, 1.0 - exp(-14.0 * delta))
+	var way := _tip - hand
+	var up := way.normalized()
+	var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	var rod: Node3D = _pole.get_child(0)
+	rod.global_transform = Transform3D(Basis(side, up * way.length(), side.cross(up)), hand + way * 0.5)
+	(_pole.get_child(1) as Node3D).global_position = _tip
+	_cup_mat.albedo_color.a = lerpf(_cup_mat.albedo_color.a, 0.92 if smoke else 0.34, 1.0 - exp(-3.0 * delta))
+
+
+func _make_pole() -> Node3D:
+	var n := Node3D.new()
+	var rod := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.009
+	c.bottom_radius = 0.013
+	c.height = 1.0
+	c.radial_segments = 14
+	rod.mesh = c
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.78, 0.60, 0.10)
+	m.roughness = 0.45
+	rod.material_override = m
+	n.add_child(rod)
+	var cup := MeshInstance3D.new()
+	var q := CylinderMesh.new()
+	q.top_radius = 0.082
+	q.bottom_radius = 0.066
+	q.height = 0.13
+	q.cap_top = false
+	q.radial_segments = 28
+	cup.mesh = q
+	_cup_mat = StandardMaterial3D.new()
+	_cup_mat.albedo_color = Color(0.93, 0.95, 0.97, 0.34)
+	_cup_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_cup_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_cup_mat.roughness = 0.2
+	cup.material_override = _cup_mat
+	n.add_child(cup)
+	for i: MeshInstance3D in [rod, cup]:
+		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
+
+
 func _process(delta: float) -> void:
 	if not mine() or not game.started or game._moving:
 		return
+	_hold(delta)
 	if not practice:
 		_day(delta / 60.0)
 	if active.is_empty():

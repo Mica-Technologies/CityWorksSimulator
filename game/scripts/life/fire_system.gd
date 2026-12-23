@@ -111,8 +111,9 @@ func add_trouble(key: String, text: String) -> void:
 
 
 func clear_trouble(key: String) -> void:
-	if troubles.erase(key):
-		log_event("TROUBLE CLEAR  " + key.get_slice(":", 0))
+	if troubles.has(key):
+		log_event("TROUBLE CLEAR  " + str(troubles[key]))
+		troubles.erase(key)
 		_apply()
 
 

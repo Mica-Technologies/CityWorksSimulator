@@ -956,9 +956,13 @@ func _title() -> void:
 	if _asked == "":
 		_front(v)
 	else:
-		_trade_page(v, _asked)
+		# The largest words do not fit with all of it: the page scrolls, and the foot stays.
+		var page := _scroll(v)
+		page.add_theme_constant_override("separation", 14)
+		_trade_page(page, _asked)
 	var push := Control.new()
 	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	push.visible = _asked == ""
 	v.add_child(push)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)

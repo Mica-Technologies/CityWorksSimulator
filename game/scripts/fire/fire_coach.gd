@@ -179,6 +179,9 @@ func _read_panel(know: String) -> void:
 func _finish(reset := true) -> void:
 	var p: Premises.Place = _job.place
 	var s := p.system
+	for d: Device in FireFaults.of_kind(p, ["valve"]):
+		if not d.valve_open:
+			_add("valve", false, ["use", "dev"], "Open the sprinkler valve.", "There is no water in the building until you do.", "", d)
 	if FireFaults.of_kind(p, ["riser"]).any(func(d: Device) -> bool: return d.test_valve_open):
 		_add("shut_test", false, ["use", "dev"], "Close the inspector's test valve.", "The water has to stop before the panel can be reset.", "", FireFaults.of_kind(p, ["riser"])[0])
 	for c: String in game.watch.wiring[p.id].lifted:
@@ -417,7 +420,7 @@ func _inspect(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 	_mend_flaw(w, f)
 	var valve: Device = FireFaults.of_kind(p, ["valve"])[0]
 	_add("shut", _proved(valve) or _job.info.get("shut", false), ["use", "dev"], "Shut the sprinkler valve, to see the panel notice.", "Its switch must show a supervisory signal before the wheel has turned twice.", "", valve)
-	_add("open", _proved(valve), ["use", "dev"], "And open it again.", "This is the step nobody may forget.", "Valve switch works", valve)
+	_add("open", _proved(valve) and valve.valve_open, ["use", "dev"], "And open it again.", "This is the step nobody may forget.", "Valve switch works", valve)
 	var det: Array = near.call(FireFaults.of_kind(p, ["detector"]).filter(func(d: Device) -> bool: return not _job.tried.has(d)))
 	if not det.is_empty():
 		_add("det_%d" % det.size(), false, ["tester", "dev"], "Test the %s." % _place_of(det[0]), "%d detectors left. One that stays dark has failed." % det.size(), "", det[0])

@@ -76,7 +76,7 @@ func follow(kind: String, flaw := "") -> void:
 	if game.windows.busy():
 		game.windows.close()
 	await fast(1.0)
-	t.ok(game.alarm.ready_to_close(), "%s: ready for the report: %s" % [kind, game.alarm.checks()])
+	t.ok(game.alarm.ready_to_close(), "%s: ready for the report: %s %s %s %s" % [kind, at_().system.events.slice(0, 5), at_().system.troubles, at_().system.supervisories, game.alarm.checks()])
 	if not game.alarm.ready_to_close():
 		game.alarm.give_up()
 		return
@@ -197,6 +197,8 @@ func obey(st: Dictionary, kind: String) -> void:
 			var u := await aim(st.do, c.where())
 			if u == null:
 				return
+			if verb == "tester":
+				await t.frames(30)
 			if pics and kind in ["nac_dead", "detector_dusty", "device_missing", "ac_power", "ext_used", "head_fused"] and not shots.has(kind + verb):
 				shots[kind + verb] = true
 				await t.frames(8)
@@ -211,6 +213,7 @@ func obey(st: Dictionary, kind: String) -> void:
 			else:
 				t.ok(p.target.act.is_valid(), "something can be done: %s (%s)" % [st.do, Usable.say(p.target.hint)])
 				p.use()
+				await fast(0.4)
 
 
 var shots := {}
@@ -318,7 +321,10 @@ func false_alarm() -> void:
 		await t.get_tree().process_frame
 	Engine.time_scale = 1.0
 	t.ok(game.watch.state("office") == "there" and game.fire.at_door(), "and stops in front of the building")
-	print("  the engine came %d m, past %d signals, %d of them green" % [from.distance_to(game.fire.engine.pos) if game.fire.engine else 0.0, game.fire.passed.size(), game.fire.passed.filter(func(q: Array) -> bool: return q[1]).size()])
+	for q: Array in game.fire.passed:
+		print("  signal %s, preemption on %s, green %s, %.1f m/s" % [q[0].d.name, q[0].evp.keys(), q[1], q[2]])
+	print("  signals with preemption near: %s" % [game.signals.awake.filter(func(q: SignalSite) -> bool: return not q.evp.is_empty()).map(func(q: SignalSite) -> String: return "%s %s %d m" % [q.d.name, q.evp.keys(), at_().gap(q.at)])])
+	print("  the engine came %d m, past %d signals, %d of them green" % [int(from.distance_to(game.fire.engine.pos)) if game.fire.engine else 0, game.fire.passed.size(), game.fire.passed.filter(func(q: Array) -> bool: return q[1]).size()])
 	if game.fire.engine:
 		var cam := Camera3D.new()
 		t.add_child(cam)
@@ -344,6 +350,7 @@ func false_alarm() -> void:
 	game.alarm._try(d)
 	await fast(40.0)
 	t.ok(s.in_alarm and game.watch.state("office") == "known" and game.fire.engine == null, "on test nobody comes")
+
 	t.ok(at_().fire.crowd.counts().inside > 0 or not at_().fire.crowd.has_people(), "and nobody gets up")
 	s.reset()
 	game.watch.restore(at_())

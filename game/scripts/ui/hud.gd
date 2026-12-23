@@ -26,6 +26,7 @@ var _checks: Array[HBoxContainer] = []
 var _keys := HBoxContainer.new()
 var _speed: Label
 var _toasts := VBoxContainer.new()
+var _low := false
 var _coach := PanelContainer.new()
 var _coach_top: Label
 var _coach_do: Label
@@ -346,6 +347,14 @@ func _say(row: HBoxContainer, key: String, text: String) -> void:
 func _process(delta: float) -> void:
 	var pl := game.player
 	visible = not game.windows.busy()
+	if visible == _low:
+		# With a window open they come in below, clear of its tabs.
+		_low = not visible
+		_toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN if _low else Control.GROW_DIRECTION_END
+		_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM if _low else Control.PRESET_CENTER_TOP)
+		_toasts.offset_top = -14.0 if _low else 22.0
+		_toasts.offset_bottom = _toasts.offset_top
+	_toasts.visible = game.windows.open_ != "title"
 	if not visible:
 		return
 	var free_mouse := pl.close_up != null

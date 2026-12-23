@@ -17,7 +17,7 @@ const KINDS := {
 	"nac_dead": ["One horn stayed quiet", ["At the fire drill one of the horns did not go off. Nobody can agree which one."], 50, 380, 1],
 	"nac_open": ["Panel beeping", ["Beeping again. A man was here hanging pictures yesterday, if that matters.", "The alarm box says something about a circuit."], 50, 360, 2],
 	"detector_dusty": ["False alarms", ["Third false alarm this week. The fire department says the next one comes with a bill.", "It goes off for no reason. We are all sick of standing in the car park."], 50, 380, 2],
-	"ground": ["Panel beeping, on and off", ["It beeps when it rains, or when someone slams a door. Your last man could not find anything."], 70, 520, 2],
+	"ground": ["Panel beeping, on and off", ["It beeps when it rains, or when someone slams a door. The last technician could not find anything."], 70, 520, 2],
 }
 const CAUSES := {
 	"pull_latched": "A pull station had been left pulled", "ac_power": "The panel's breaker was off", "ext_used": "An extinguisher had been used",
