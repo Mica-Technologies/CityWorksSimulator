@@ -97,10 +97,11 @@ func start() -> void:
 ## Back from the street without the drive: beside the truck in its bay.
 func come_back() -> void:
 	game.windows.close()
+	var rode := game.bikes.by_bike()
 	await game.visit(place(), true)
 	var p := place()
 	var at := game.truck.global_position - p.at(0, 0, 0)
-	if at.z > 24.0 and at.z < 36.0:
+	if not rode and at.z > 24.0 and at.z < 36.0:
 		_stand(Vector3(at.x + (2.1 if at.x < 24.0 else -2.1), 0.05, 28.6), Vector3(16.0, 1.4, 26.4))
 	game.windows._tab = "Today"
 

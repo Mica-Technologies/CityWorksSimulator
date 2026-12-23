@@ -84,6 +84,9 @@ These are the keys to begin with. Settings, Controls changes any of them.
 | Enter, V, B | with others: write, talk to those near you, talk on the radio |
 | Esc | step back, or pause |
 
+On the work bicycle the walking keys pedal, brake and steer, Shift pedals hard, Space brakes hard, F rings the bell
+and E gets off. Hold F at a parked one to open its supply bag.
+
 Up close to a controller the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR,
 Home for MAIN, End for BACK, Page Down for PAGE.
 On the rack unit A to F, Y and N work too.

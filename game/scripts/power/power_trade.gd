@@ -514,7 +514,7 @@ func _up_top() -> void:
 ## The hot stick in the hand, its hook on what is pointed at.
 func _hold(delta: float) -> void:
 	var pl := game.player
-	var show_ := Kit.tool == "keys" and pl.truck == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
+	var show_ := Kit.tool == "keys" and pl.truck == null and pl.bike == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
 	if _stick == null:
 		if not show_:
 			return
