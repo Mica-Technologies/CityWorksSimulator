@@ -44,6 +44,11 @@ before your air runs low. Find everybody, clear the smoke and work out what star
 dusty detector, a broken sprinkler, a wire on the street, somebody who needs a hand up. If the sprinklers were left
 shut, you'll be the one who finds out.
 
+**Snow and ice.** Winter comes with the job. Load salt at the yard, then plow a street from the middle out to the
+curb and salt what the blade leaves. Lay brine before a storm, take the ice off a hill, dig out a buried hydrant, or
+work a whole storm from a route sheet, most important streets first. Cars slow down, slide and need more room to
+stop until you have been there.
+
 **Dispatcher.** Sit at the console and take the city's calls. Find out what happened and how bad it is, then send
 the right crew, from police and fire to the power company, the water works, paving and trash. A dark signal may need
 the power back first, and a broken main needs a paving crew once the water crew is done. In a shared city the jobs
@@ -148,7 +153,7 @@ the next thing to do, why, and a ring round the place. Nobody has to use either.
 
 ## Installing and upgrading
 
-The [releases page](https://github.com/Mica-Technologies/InfrastructureTechnicianSimulator/releases) has
+The [releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases) has
 installers for Windows (x64 and Arm), Macs with Apple silicon, and Linux (x64 and Arm). To upgrade, run the
 newer installer: it replaces the old version and keeps your career and settings.
 
@@ -168,6 +173,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
 | `game/scripts/engine` | the firefighter: the engine and its pump, hose lines, air packs, the crew and the calls |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
+| `game/scripts/winter` | snow and ice: the snow on every street, the plow truck, route sheets and the trade |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |

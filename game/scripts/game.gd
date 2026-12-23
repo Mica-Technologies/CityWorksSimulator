@@ -30,6 +30,8 @@ var radio := RadioTrade.new()
 var paving := PavingTrade.new()
 var engine := EngineCompany.new()
 var cell := CellTrade.new()
+var snow := SnowCrew.new()
+var winter := Winter.new()
 var shop_day := ShopDay.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
@@ -111,8 +113,10 @@ func _ready() -> void:
 	GameState.stop_sign.connect(storms.sign_)
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
+	add_child(winter)
+	winter.setup(self)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, sanitation, road, radio, cell, dispatch, engine]:
+	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, radio, cell, dispatch, engine]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -535,6 +539,7 @@ func pass_time(minutes: float) -> void:
 	storms.pass_(minutes * 60.0)
 	career.pass_(minutes)
 	watch.pass_(minutes)
+	winter.pass_(minutes * 60.0)
 	if crew:
 		crew.pass_(minutes)
 

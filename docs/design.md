@@ -102,6 +102,13 @@ goes on file in `SignalSite.filed`, so it outlives a repair.
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
 
+**Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
+`snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
+Only streets near the player or already worked on have cells. Every other street is read off a few sample streets that
+nobody plows, by how many cars it has, and the marking compares with those too. A storm runs ten times as fast as the
+clock. `snow_sheet.gd` draws it from a small picture of the cells. Where a turn lane opens, the lanes swing out;
+`straight` and `real` convert between the road as it is and the strips.
+
 **Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
 transformers, broken parts. `ledger.gd` finds what has changed in them and sends only that, by way of the host, whose
 order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
