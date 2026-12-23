@@ -43,6 +43,8 @@ for (const t of ['paving', 'road', 'sanitation']) jobs.push(['street-' + t, ['re
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
+jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);
+for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'power', 'weft', 'turn', 'red', 'ride', 'ways']) jobs.push(['metro-' + p, ['--fixed-fps', '10', 'res://scenes/metro_city_test.tscn', '--', '--test', `--part=metro_${p}`]]);
 jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--test']]);
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);

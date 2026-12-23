@@ -2,6 +2,7 @@
 // The street plan of the metro: hand-placed arterials, river and freeway, with the streets between
 // them filled in by district. The result is a graph of nodes and edges, before any geometry.
 import { rng, noise, Path, add, sub, mul, dist, mix, lerp, clamp, spline, norm, right, smooth, meet } from '../util.mjs';
+import { metro } from './merrimack_metro.mjs';
 
 export const HALF = 5000;
 export const RIVER_HALF = 58;
@@ -481,6 +482,8 @@ export default {
 	// Optional: a north-south railroad, a line x(z). It crosses every street it meets on the level.
 	rail: { x: railX, name: 'Boston & Merrimack' },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
+	// Optional: underground lines. See merrimack_metro.mjs.
+	metro: metro({ NS, EW, nsX, ewZ, railX }),
 	// Buildings that can be gone into. Each finds a level lot on a street running east and west, close to `near`,
 	// in one of these districts. `size` is its plan's, and `door` where its drive meets the street.
 	premises: [

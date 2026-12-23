@@ -25,6 +25,8 @@ static func black_out(lamps: Node) -> void:
 		l.visible = not GameState.outages.any(func(o: Vector4) -> bool: return Vector2(l.position.x - o.x, l.position.z - o.y).length() < o.z)
 
 
+var deep := false                   # nobody up here to see it: only what is right around is kept
+
 var _near := {}        # key -> Node3D, or true while loading
 var _far := {}
 var _late := {}        # key -> what changed there meanwhile
@@ -207,7 +209,7 @@ func _lamp_shadows() -> void:
 
 func refresh() -> void:
 	var at := key_at(focus)
-	var r := GameState.view_chunks
+	var r := 1 if deep else GameState.view_chunks
 	var want: Array = []
 	for j in range(-r - 1, r + 2):
 		for i in range(-r - 1, r + 2):
@@ -222,7 +224,7 @@ func refresh() -> void:
 			grass.drop(k)
 			if _far.get(k) is Node3D:
 				_far[k].visible = true
-	var fr := ceili(far_distance / chunk)
+	var fr := 0 if deep else ceili(far_distance / chunk)
 	for j in range(-fr, fr + 1):
 		for i in range(-fr, fr + 1):
 			var k := at + Vector2i(i, j)

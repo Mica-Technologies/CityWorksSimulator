@@ -18,6 +18,7 @@ import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, HOUSES } from './prefabs.mjs';
 import { survey, writeRadio } from './radio_map.mjs';
 import { writeCell } from './cell_map.mjs';
+import { planMetro } from './metro.mjs';
 import * as buses from './transit.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
@@ -327,6 +328,7 @@ bikes.ramps(net, drops);
 	if (process.argv.includes('--check')) process.exit();
 }
 for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
+const metro = MAP.metro ? planMetro({ M: MAP.metro, net, roadY, landY, HT, NG, HALF, lot, mark, width, railY, KERB, log }) : null;
 
 const SIDING = [[0.8, 0.8, 0.77], [0.78, 0.74, 0.62], [0.42, 0.5, 0.56], [0.32, 0.38, 0.34], [0.55, 0.52, 0.46], [0.62, 0.57, 0.36], [0.3, 0.34, 0.4], [0.5, 0.18, 0.13], [0.7, 0.72, 0.72], [0.45, 0.4, 0.33]];
 const buildings = [];
@@ -1086,6 +1088,7 @@ const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, ch
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'chunks'), { recursive: true });
 fs.writeFileSync(path.join(OUT, '.gdignore'), '');
+if (metro) await metro.finish(OUT, chunks, CHUNK);
 let bytes = 0, tris = 0, worst = 0;
 const farParts = [], farIndex = {};
 let farOff = 0;
