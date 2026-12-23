@@ -162,7 +162,7 @@ func _zones(kind: String, times: int) -> void:
 ## with somebody who turns the paddle, and once at the wrong moment.
 func _police() -> void:
 	var c := game.police
-	for n_ in 3:
+	for n_ in int(GameState.args.get("times", 1)):
 		var j := c.make("flagger")
 		ok(j.has("edge"), "there is a street for a road work detail")
 		if not j.has("edge"):

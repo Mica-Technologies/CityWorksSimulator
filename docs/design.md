@@ -29,6 +29,11 @@ driver not react. At the moment of contact each becomes a `Wreck`, a rigid body,
 pushed into a third takes it along, and a pole falls because it was hit. The chance goes up sixfold where a signal
 is not in normal operation and threefold where its clearances are too short.
 
+**Towing.** The wrecks are the crash's own rigid bodies. `Casualty` gives each four wheels that roll, are locked, are
+flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it takes to move a car follows from the
+wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
+truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
+
 **Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
 turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
 
@@ -165,6 +170,8 @@ transformers, broken parts. `ledger.gd` finds what has changed in them and sends
 order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
 lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
 nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
+One player's computer runs the cars for everybody nearby. An officer who directs traffic on another one is told of there
+by `police_share.gd`: a second officer says the same words to those cars, and the count of who waited and who met comes back.
 
 **Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
 them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is

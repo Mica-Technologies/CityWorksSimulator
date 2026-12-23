@@ -25,6 +25,8 @@ var power := PowerTrade.new()
 var sanitation := Sanitation.new()
 var bus := BusTrade.new()
 var road := RoadCrew.new()
+var tow := TowTrade.new()
+var tow_service := TowService.new()  # the tow truck that comes by itself
 var police := PoliceTrade.new()
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
@@ -124,13 +126,15 @@ func _ready() -> void:
 	winter.setup(self)
 	watch.setup(self)
 	main.metro.game = self
-	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, radio, cell, dispatch, engine, medic, police, zone, metro]:
+	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, tow, radio, cell, dispatch, engine, medic, police, zone, metro]:
 		if c == metro and main.metro.net == null:
 			continue                 # this map has no trains under it
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+	add_child(tow_service)
+	tow_service.setup(self)
 	add_child(bikes)
 	bikes.setup(self)
 	air.game = self

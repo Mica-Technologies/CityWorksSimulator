@@ -41,6 +41,9 @@ func _ready() -> void:
 		_paddle()
 		_causes()
 		_marks()
+		_keys()
+		_radar()
+		_together()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -67,8 +70,7 @@ func dark(s: SignalSite) -> Officer:
 	for q in signals.sites:
 		if q.at.distance_to(s.at) < 450.0:
 			signals.awake.append(q)
-	s.cab.utility = false
-	s.cab.battery = {}
+	PoliceTrade.darken(s)
 	traffic.populate()
 	run(3.0)
 	var o := Officer.at(traffic, s)
@@ -240,8 +242,7 @@ func _causes() -> void:
 	var w := c.why(s, pair[0], pair[1])
 	check(w.cause == "ran_red", "with the signal running, one of them ran a red (%s)" % w.cause)
 	check(w.a.color == "red" and w.b.color == "white" and w.a.street != "" and w.a.way != w.b.way, "and it is known which, on what street and which way: %s" % w)
-	s.cab.utility = false
-	s.cab.battery = {}
+	PoliceTrade.darken(s)
 	for i in 30:
 		s.tick()
 	check(c.why(s, pair[0], pair[1]).cause == "dark", "with no power it was the dark signal")
@@ -261,6 +262,122 @@ func _marks() -> void:
 		check(k in Incidents.NEVER.police, "%s: the dispatcher knows of it" % k)
 	for l: String in PoliceCoach.LESSONS:
 		check(PoliceTrade.KINDS.has(PoliceCoach.LESSONS[l][2]), "%s: teaches a job there is" % l)
+
+
+## The words have keys of their own that may be those of the tools, and of nothing else on foot.
+func _keys() -> void:
+	Keys.set_up({})
+	for a: String in PoliceHands.WORDS.keys() + ["police_whistle", "police_lights", "police_siren", "police_board"]:
+		check(Keys.of(a) != 0 and Keys.taken(Keys.of(a), a) == "", "%s has a key, in nobody's way (%s)" % [a, Keys.taken(Keys.of(a), a)])
+	check(Keys.taken(KEY_1, "hands") == "" and Keys.taken(KEY_1, "police_go") == "police_stop", "a tool may share with a word, two words may not")
+	check(Keys.taken(KEY_E, "police_stop") == "use" and Keys.taken(KEY_TAB, "police_siren") == "tablet", "nor with what is wanted at the same time")
+
+
+## The speed count brings its own cars, past the place and from out of sight.
+func _radar() -> void:
+	var tried := 0
+	for i in net.edges.size():
+		var e: Dictionary = net.edges[i]
+		if e.d == "rural" or float(e.len) < 190.0 or int(e.n) > 1 or e.cls != "collector" or e.get("oneway", false) or traffic.rails.has(i):
+			continue
+		tried += 1
+		if tried > 3:
+			break
+		var at := HandPost.spot_(e, float(e.len) / 2.0)
+		traffic.officers.clear()
+		traffic.focus = at
+		traffic.populate()
+		var from := PoliceTrade._far_off(traffic, i, at)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 3
+		var by := {}
+		var secs := 0.0
+		while by.size() < PoliceTrade.SPEEDS and secs < 240.0:
+			if fmod(secs, 4.5) < DT:
+				PoliceShare.pour(traffic, from, rng)
+			run(DT)
+			secs += DT
+			for c in traffic.cars:
+				if c.v > 2.0 and Vector2(c.pos.x - at.x, c.pos.z - at.z).length() < 60.0 and traffic.lane(c.lane).edge == i:
+					by[c.uid] = true
+		check(from.size() >= 2 and by.size() >= PoliceTrade.SPEEDS, "%s: twelve cars go by in %d s (%d), %.0f m up" % [e.name, int(secs), by.size(), traffic.lane(from[0][0]).pts[0].y])
+		print("  %s: %d cars in %d s" % [e.name, by.size(), int(secs)])
+
+
+## An officer on one computer and the streets on another, with only what goes over the network between them.
+func _together() -> void:
+	var s: SignalSite = crossroads()[0]
+	s.cab.utility = true
+	dark(s).stop()
+	s.cab.utility = true
+	run(4.0)
+	var host := PoliceShare.new()
+	var guest := PoliceShare.new()
+	var lists := []
+	for q: Array in [[host, 1], [guest, 2]]:
+		var p: PoliceShare = q[0]
+		var n: int = q[1]
+		p.traffic = traffic
+		p.sites = signals.sites
+		p.me = func() -> int: return n
+		p.leads = func(id: int) -> bool: return n == 1 and id == 2
+		p.details = PoliceDetails.new()
+		var l := Ledger.new()
+		l.me = n
+		for t: Array in p.tables():
+			l.table.callv(t)
+		lists.append(l)
+	var theirs := Officer.at(traffic, s)
+	var row := {"by": 2, "post": ["node", int(s.d.node)], "on": true, "counts": false, "says": [], "sees": [true, true, false], "at": s.at, "waves": {}, "pour": [], "kids": [], "train": [], "car": [], "scene": [], "gates": -1, "dark": -1}
+	var told := [{}]
+	guest.mine = func() -> Dictionary: return told[0]
+	guest.counted = theirs.credit
+	var tell := func() -> void:
+		row.says = Array(theirs.says)
+		told[0] = row.duplicate(true)
+	var pass_on := func() -> void:
+		var a: Ledger = lists[0]
+		var b: Ledger = lists[1]
+		b.hear(Party._unpack(Party._pack(a.host_takes(2, Party._unpack(Party._pack(b.changes(true)))))))
+	var go := func(secs: float) -> void:
+		for i in int(secs / DT):
+			if i % 4 == 0:
+				pass_on.call()
+			host._process(DT)
+			run(DT)
+	theirs.all_stop()
+	tell.call()
+	go.call(10.0)
+	var o: Officer = traffic.officers.get(int(s.d.node))
+	check(o != null and o != theirs and o.says == theirs.says, "whoever runs the streets has the same officer there")
+	var was := theirs.passed
+	go.call(30.0)
+	check(theirs.passed == was and theirs.queue.max() > 0, "their cars stop for the guest's hand, and the guest is told of the lines: %s" % [theirs.queue])
+	for i: int in theirs.groups()[0]:
+		theirs.tell(i, Officer.GO)
+	tell.call()
+	go.call(25.0)
+	check(theirs.passed > was and theirs.passed == o.passed and absf(theirs.delay - o.delay) < 8.0, "waved on they go, and the count comes back (%d of %d, %.0f s of %.0f s)" % [theirs.passed, o.passed, theirs.delay, o.delay])
+	row.waves = {0: 1}
+	tell.call()
+	go.call(1.0)
+	check(o.lets(s.d.crosswalks[0]), "people are waved over")
+	row.dark = int(s.d.node)
+	row.car = [int(s.approaches[0].lanes[0].id), 20.0, "van", Color.RED]
+	tell.call()
+	go.call(2.0)
+	check(not s.cab.utility and s.cab.source() == "", "a signal without power has none for either")
+	check(traffic.cars.any(func(c: Traffic.Car) -> bool: return c.kind == "van" and c.trouble > 0.0 and c.paint == Color.RED), "and the car that quit stands in the street")
+	for bad: Array in [["says", ["fly"]], ["post", ["edge", 99999999, 0.0, 1.0, 2.0]], ["pour", [0.0, []]], ["car", [-4, 1.0, "tank", 3]], ["gates", "x"]]:
+		var v: Dictionary = row.duplicate(true)
+		v[bad[0]] = bad[1]
+		check(not host.sound(v), "a row with a bad %s is not taken" % bad[0])
+	told[0] = {}
+	go.call(1.0)
+	check(traffic.officers.is_empty() and host.rows.is_empty() and s.cab.utility and not traffic.cars.any(func(c: Traffic.Car) -> bool: return c.trouble > 0.0), "and when the job is done nothing of it is left")
+	for p: PoliceShare in [host, guest]:
+		p.details.free()
+		p.free()
 
 
 func _sweep() -> void:

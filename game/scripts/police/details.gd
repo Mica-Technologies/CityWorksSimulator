@@ -2,9 +2,13 @@ class_name PoliceDetails
 extends Node3D
 ## Officers sent to junctions when no player is there to do it: a figure in the middle who runs it well by hand until
 ## the signal is back. The dispatcher sends one to a dark signal; anything else in the game may ask for one with `send`.
+##
+## With others playing, everybody sees the same officer. The computer that runs the streets there does the thinking.
+
+const NEAR := 500.0
 
 var game: Game
-var list := {}                       # site id -> {officer, figure, site, t}
+var list := {}                       # site id -> {officer, figure, site, t, own}
 
 
 func _ready() -> void:
@@ -12,14 +16,17 @@ func _ready() -> void:
 
 
 func send(s: SignalSite) -> bool:
-	if s == null or list.has(s.id) or game.main.traffic.led or game.main.traffic.officers.has(int(s.d.node)):
+	if s == null or list.has(s.id) or game.main.traffic.officers.has(int(s.d.node)):
 		return false
-	var o := Officer.at(game.main.traffic, s)
-	o.brain = true
-	o.start()
-	list[s.id] = {"officer": o, "figure": null, "site": s, "t": 0.0}
-	set_process(true)
+	_put(s, true)
 	return true
+
+
+func _put(s: SignalSite, own: bool) -> void:
+	var o := Officer.at(game.main.traffic, s)
+	o.start()
+	list[s.id] = {"officer": o, "figure": null, "site": s, "t": 0.0, "own": own}
+	set_process(true)
 
 
 ## The same for whatever signal stands at a place, if it is not running.
@@ -47,21 +54,56 @@ func recall(s: SignalSite) -> void:
 	set_process(not list.is_empty())
 
 
+# ---------------------------------------------------------------- for the others
+
+func words() -> Dictionary:
+	var out := {}
+	for id: int in list:
+		out[id] = Array(list[id].officer.says)
+	return out
+
+
+func hear(id: Variant, v: Variant) -> void:
+	if not id is int:
+		return
+	var s: SignalSite = null
+	for q in game.signals.sites:
+		if q.id == id:
+			s = q
+	if s == null:
+		return
+	if v == null:
+		recall(s)
+	elif v is Array and v.size() == s.approaches.size() and v.all(func(w: Variant) -> bool: return w in ["", Officer.STOP, Officer.GO, Officer.HOLD]):
+		if not list.has(id):
+			_put(s, false)
+		var o: Officer = list[id].officer
+		for i in v.size():
+			if o.says[i] != v[i]:
+				o.tell(i, v[i])
+
+
 func _process(delta: float) -> void:
+	var t: Traffic = game.main.traffic
 	for id: int in list.keys():
 		var q: Dictionary = list[id]
 		var s: SignalSite = q.site
+		var far := s.at.distance_to(t.focus)
 		q.officer.night = GameState.night > 0.35
+		# Whoever runs the streets there gives the words; for the others the figure only repeats them.
+		q.officer.brain = not t.led and far < NEAR
+		if t.led:
+			q.officer.look_on(delta)
 		# The signal has run by itself for a while: the officer waves and goes.
-		q.t = q.t + delta if s.cab.mode == Cabinet.NORMAL else 0.0
+		q.t = q.t + delta if s.cab.mode == Cabinet.NORMAL and (q.own or far < NEAR) else 0.0
 		if q.t > 12.0:
 			recall(s)
 			continue
-		var close: bool = s.at.distance_to(game.main.traffic.focus) < 260.0
+		var close := far < 260.0
 		if close and not is_instance_valid(q.figure):
 			var y: float = game.main.world.ground(s.at, -99.0)
 			if y > -90.0:
-				var f := PoliceFigure.make("police", s.id * 31 + 7)
+				var f := PoliceFigure.make("traffic", s.id * 31 + 7)
 				f.officer = q.officer
 				add_child(f)
 				f.global_position = Vector3(s.at.x, y, s.at.z)

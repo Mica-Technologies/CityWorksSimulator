@@ -132,6 +132,8 @@ static func doing(t: Truck) -> Array:
 		var w := t as PlowTruck
 		var down := w.blade != "up"
 		return [down or w.spreading or w.brining, 1.0 + 0.3 * w.hopper / PlowTruck.HOPPER + (0.6 if down else 0.0)]
+	if t is TowTruck:
+		return [not (t as TowTruck).levers.is_empty(), 1.0 + 0.2 * (t as TowTruck).cargo.size()]
 	if t is EngineTruck:
 		return [(t as EngineTruck).pump.engaged, 1.0]
 	return [t.raised, 1.0]
@@ -145,6 +147,8 @@ static func running(t: Truck) -> String:
 		return "Switch the packer's pump off first."
 	if t is PlowTruck:
 		return "Lift the blade and stop the spreader first."
+	if t is TowTruck:
+		return "Let go of the lever first."
 	return "Take the pump out of gear first." if t is EngineTruck else "Bring the bucket down first."
 
 

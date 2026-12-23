@@ -54,6 +54,17 @@ static func find_kerb(world_: Node3D, e: Dictionary, s: float, side_: float) -> 
 	return about
 
 
+## How long the cones slant.
+static func taper(e: Dictionary, wide: bool) -> float:
+	return ZonePlan.taper(12.0 * ZonePlan.FT, int(e.get("mph", 35))) if wide else ZonePlan.TWO_WAY
+
+
+func _mark(kind: String, s: float, x: float, d: float) -> void:
+	s = clampf(s, 1.0, float(edge.len) - 1.0)
+	var at := spot(world, edge, s, x)
+	marks.append({"kind": kind, "at": at, "face": -heading(edge, s) * d, "node": null})
+
+
 # ---------------------------------------------------------------- the things
 
 static func cone_mesh() -> ArrayMesh:
@@ -124,6 +135,15 @@ static func word(kind: String) -> String:
 	return "cone" if kind == "cone" else "%s sign" % " ".join(FACES[kind])
 
 
+## The thing itself, and its name. A zone of another trade has other things.
+func _thing(kind: String) -> Node3D:
+	return cone() if kind == "cone" else sign_(kind)
+
+
+func _called(kind: String) -> String:
+	return word(kind)
+
+
 # ---------------------------------------------------------------- setting it out
 
 func missing(kind := "") -> Array:
@@ -132,6 +152,11 @@ func missing(kind := "") -> Array:
 
 func complete() -> bool:
 	return missing().is_empty()
+
+
+## The lane is safe to work in.
+func closed() -> bool:
+	return missing("cone").size() <= 1
 
 
 func out() -> int:
@@ -147,6 +172,28 @@ func nearest(kind: String, at: Vector3, far := SNAP) -> Dictionary:
 			far = d
 			best = m
 	return best
+
+
+## Puts a thing down. On its mark when one is near.
+func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
+	var n := _thing(kind)
+	add_child(n)
+	var m := nearest(kind, at)
+	if not m.is_empty():
+		# The far marks were set out before the ground there was.
+		m.at.y = world.ground(m.at, m.at.y)
+		at = m.at
+		face = m.face
+		m.node = n
+	else:
+		loose.append(n)
+	n.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), at)
+	n.set_meta("kind", kind)
+	var tall := FACES.has(kind)
+	Usable.make(n, Vector3(0, 1.0 if tall else 0.38, 0), Vector3(1.0, 1.9, 0.3) if tall else Vector3(0.40, 0.78, 0.40), _called(kind), func() -> void: reached.emit(n), "Pick it up").reach = 3.0
+	_shut()
+	placed.emit(kind, missing().size())
+	return n
 
 
 ## Nothing in it is to be picked up one by one.
@@ -178,17 +225,44 @@ func _all() -> Array:
 	return marks.filter(func(m: Dictionary) -> bool: return m.node != null).map(func(m: Dictionary) -> Node3D: return m.node) + loose
 
 
-## Something has been put down or taken up.
+## The lane closes when the cones stand, and opens when they go.
 func _shut() -> void:
-	pass
+	if closed() and lane < 0:
+		var mid := spot(world, edge, from, side * (kerb - 2.0))
+		var best := 2.6
+		for q: Array in traffic._near:
+			var l := traffic.lane(q[0])
+			for i in l.pts.size() - 1:
+				var p := Geometry3D.get_closest_point_to_segment(mid, l.pts[i], l.pts[i + 1])
+				var d := Vector2(p.x - mid.x, p.z - mid.z).length()
+				if d < best and (l.pts[i + 1] - l.pts[i]).dot(heading(edge, from) * side) > 0.0:
+					best = d
+					lane = l.id
+					_from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - taper(edge, many) - 5.0)
+		# With one lane each way nobody is held: they go round when nothing comes.
+		if lane >= 0 and many:
+			traffic.closed[lane] = _from
+	elif not closed() and lane >= 0:
+		traffic.closed.erase(lane)
+		lane = -1
 
 
-## What cars must keep clear of.
+## What cars must keep clear of: the cones, and between them the lane they close.
 func obstacles() -> Array:
-	return []
+	var out := _all().map(func(n: Node3D) -> Array: return [n.global_position, 0.35, true])
+	if lane >= 0:
+		if _fill.is_empty():
+			var inner := minf(middle, kerb - 1.0)
+			var r := (kerb - inner) / 2.0 - 0.15
+			for i in int(absf(to - from) / 3.0) + 4:
+				_fill.append([spot(world, edge, from + side * (i * 3.0 - 2.0), side * (kerb + inner) / 2.0), r, true])
+		out.append_array(_fill)
+	return out
 
 
 func clear() -> void:
+	if lane >= 0:
+		traffic.closed.erase(lane)
 	queue_free()
 
 

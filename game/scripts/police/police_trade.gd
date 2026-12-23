@@ -28,12 +28,16 @@ const TURNS := 4                     # times each end of the road work gets the 
 const TRAINS := 3
 const SPEEDS := 12
 const TOW := 25.0
+const TOW_WAIT := 180.0              # for the truck that really comes, before the cars go anyway
 const AMBULANCE := 30.0
 const FLARES := 3
+const TOOLS := ["Hands", "Keys", "Radar"]
+const BY_HAND := ["", "", ""]        # while the same keys are words to the drivers
 
 var car: PoliceCar
 var hands: PoliceHands
 var details := PoliceDetails.new()
+var share := PoliceShare.new()
 var post: RefCounted                 # the Officer or HandPost of the job in hand
 var directing := false
 var vest := false
@@ -55,6 +59,13 @@ var _train := {}
 var _hits := 0
 var _broken: Traffic.Car
 var _logged := {}
+var _stream := []                    # cars the job brings: see PoliceShare.pour. [seconds between them, where from]
+var _dark := -1                      # node of the signal this job has put out
+var _put_ := []                      # the car that has quit, as PoliceShare.put_car takes it
+var _asked := []                     # the train asked for of whoever runs the streets
+var _kids_asked := []
+var _waves := {}                     # crosswalk -> how often people were waved over there
+var _rail_hits := 0
 
 
 func _init() -> void:
@@ -68,7 +79,7 @@ func _init() -> void:
 	channel = "Police"
 	home = "headquarters"
 	levels = ["Traffic officer", "Senior traffic officer", "Crash investigator", "Traffic sergeant", "Traffic lieutenant"]
-	tools = ["Hands", "Keys", "Radar"]
+	tools = TOOLS
 	vehicle = "patrol car"
 	opinion = "What drivers think of the traffic unit"
 	grant = "From the police budget for next week"
@@ -81,6 +92,15 @@ func _init() -> void:
 func _wire() -> void:
 	add_child(details)
 	details.game = game
+	share.traffic = game.main.traffic
+	share.sites = game.signals.sites
+	share.rail = game.main.railway
+	share.peds = game.peds
+	share.details = details
+	share.meet = game.crashes.meet
+	share.mine = _told_of
+	share.counted = _counted
+	add_child(share)
 	hands = PoliceHands.of(game.player)
 	hands.said.connect(say)
 	hands.set_down.connect(_put)
@@ -202,6 +222,10 @@ func _find_place(j: Dictionary) -> void:
 			list.append(i)
 	if list.is_empty():
 		return
+	if j.kind == "radar":
+		# Where there is something to count.
+		list.sort_custom(func(a: int, b: int) -> bool: return net.edges[a].vol > net.edges[b].vol)
+		list = list.slice(0, maxi(6, list.size() / 5))
 	j.edge = list[_rng.randi() % list.size()]
 	var e: Dictionary = net.edges[j.edge]
 	j.s = float(e.len) / 2.0
@@ -231,6 +255,13 @@ func _set_the_scene() -> void:
 	_turn_t = 0.0
 	_kid_t = 3.0
 	_logged = {}
+	_stream = []
+	_asked = []
+	_kids_asked = []
+	_waves = {}
+	_rail_hits = 0
+	_pour_t = 0.0
+	idle_reading = "-- mph"
 	_hits = game.main.railway.hits
 	var t: Traffic = game.main.traffic
 	if active.has("site"):
@@ -240,9 +271,13 @@ func _set_the_scene() -> void:
 		post = o
 		active.info.alone = Officer.alone(game.storms.volume(s)) + (50.0 if active.kind == "letout" else 0.0)
 		if active.kind == "dark" or active.get("truth", "") == "dark":
-			_saved = {"utility": s.cab.utility, "battery": s.cab.battery}
-			s.cab.utility = false
-			s.cab.battery = {}
+			_saved = darken(s)
+			_dark = int(s.d.node)
+		if active.kind == "letout":
+			_stream = [2.6, []]
+			for q: Dictionary in s.approaches[heavy()].lanes:
+				var l := t.lane(int(q.id))
+				_stream[1].append([l.id, maxf(l.starts + 6.0, l.length - 190.0), -1])
 	elif active.kind == "gates":
 		var x: Dictionary = game.main.railway.crossings[active.x]
 		x.failed = true
@@ -251,8 +286,49 @@ func _set_the_scene() -> void:
 		post = HandPost.make(t, active.edge, s, s, Railway.STOP + 1.0)
 		active.info.alone = 60.0
 	elif active.kind == "flagger":
-		post = HandPost.make(t, active.edge, float(active.s) - 22.0, float(active.s) + 22.0, 7.0)
+		var g := _closure(t.net.edges[active.edge])
+		post = HandPost.make(t, active.edge, float(active.s) + IN + ZonePlan.start(g), float(active.s) + IN + ZonePlan.finish(g), ZonePlan.LINE)
 		active.info.alone = 60.0
+	elif active.kind == "radar":
+		_stream = [4.5, _far_off(t, active.edge, active.at)]
+
+
+## Puts a signal out, battery and all. Gives what `lighten` needs to put it back.
+static func darken(s: SignalSite) -> Dictionary:
+	var was := {"utility": s.cab.utility, "left": s.cab.battery.get("left", 0.0)}
+	s.cab.utility = false
+	if not s.cab.battery.is_empty():
+		s.cab.battery.left = 0.0
+	return was
+
+
+static func lighten(s: SignalSite, was: Dictionary) -> void:
+	s.cab.utility = was.utility
+	if not s.cab.battery.is_empty():
+		s.cab.battery.left = was.left
+
+
+## Where cars can come from to pass a place on a street both ways, out of sight of it where the streets allow.
+static func _far_off(t: Traffic, edge: int, at: Vector3) -> Array:
+	const FAR := 170.0
+	var out := []
+	for side in 2:
+		for id: int in t._of_edge.get(edge * 2 + side, []):
+			if t.net.lanes[id].turn:
+				continue
+			var far := HandPost.along(t.lane(id), at)
+			var n := out.size()
+			if far < FAR:
+				for k in t.net.lanes.size():
+					for w: Dictionary in t.net.lanes[k].next:
+						if w.to.any(func(q: Variant) -> bool: return int(q) == id):
+							var l := t.lane(k)
+							for i in l.next.size():
+								if l.next[i].to == id:
+									out.append([k, maxf(l.starts + 6.0, l.length - (FAR - far)), i])
+			if out.size() == n:
+				out.append([id, maxf(6.0, far - FAR), -1])
+	return out
 
 
 static func _along_edge(e: Dictionary, p: Vector3) -> float:
@@ -271,20 +347,22 @@ func _clear_the_scene() -> void:
 	if post:
 		post.stop()
 	directing = false
+	_by_hand(false)
 	hands.reset()
-	hands.directing = false
 	for n in placed:
 		if is_instance_valid(n):
 			n.queue_free()
 	placed.clear()
 	if active.has("site") and not _saved.is_empty():
-		active.site.cab.utility = _saved.utility
-		active.site.cab.battery = _saved.battery
+		lighten(active.site, _saved)
 	if active.has("site"):
 		for sw: String in ["police_flash", "police_manual"]:
 			active.site.cab.sw[sw] = false
 		active.site.cab.sw.police_signals = true
 	_saved = {}
+	_dark = -1
+	_put_ = []
+	_stream = []
 	if active.has("x"):
 		game.main.railway.crossings[active.x].erase("failed")
 	if not event.is_empty():
@@ -332,7 +410,7 @@ func _again() -> void:
 	if active.kind == "crash" and not active.info.hauled and (event.is_empty() or event not in game.crashes.events):
 		event = {}
 		_staged = false
-	elif active.kind == "disabled" and not active.info.hauled and (_broken == null or _broken not in game.main.traffic.cars):
+	elif active.kind == "disabled" and not active.info.hauled and (_broken == null or _broken not in game.main.traffic.cars and not game.main.traffic.led):
 		for k: String in ["driver", "talk"]:
 			if things.has(k):
 				things[k].queue_free()
@@ -347,7 +425,7 @@ func _by_signal(s: SignalSite) -> Array:
 		var a: Dictionary = s.approaches[0]
 		var best := 1e9
 		for q: Dictionary in s.approaches:
-			var d: float = Vector3(q.stop[0], q.stop[1], q.stop[2]).distance_to(event.wrecks[0].global_position)
+			var d: float = Vector3(q.stop[0], q.stop[1], q.stop[2]).distance_to(game.crashes.middle(event))
 			if d < best:
 				best = d
 				a = q
@@ -461,14 +539,9 @@ func _break_down() -> void:
 		return
 	var l := t.lane(best)
 	var s := HandPost.along(l, active.at)
-	for i in range(t.cars.size() - 1, -1, -1):
-		if t.cars[i].pos.distance_to(active.at) < 34.0:
-			t._remove(i)
-	_broken = t.pour(best, s, true)
-	if _broken == null:
-		return
-	_broken.v = 0.0
-	_broken.trouble = 1.0
+	PoliceShare.clear(t, active.at, 34.0)
+	_put_ = [best, s, ["sedan", "suv", "van"][int(active.seed) % 3], Crashes.COLORS.values()[int(active.seed) % Crashes.COLORS.size()]]
+	_broken = PoliceShare.put_car(t, _put_)
 	var side := _broken.dir.cross(Vector3.UP)
 	var who := game.peds.stander(_drop(_broken.pos + side * 3.4), -side)
 	things.driver = who
@@ -611,6 +684,10 @@ func say(word: String) -> void:
 	helper.saw("said")
 	if word == "walk":
 		var n: int = post.wave(i)
+		if post is Officer:
+			for k: int in post._legs.size():
+				if post._legs[k] == i:
+					_waves[k] = int(_waves.get(k, 0)) + 1
 		if n == 0:
 			GameState.toast.emit("There is no crosswalk on that side.", "warn")
 		elif post.moving(i):
@@ -618,26 +695,46 @@ func say(word: String) -> void:
 		return
 	if word == Officer.HOLD and not post is Officer:
 		word = Officer.GO
+	if active.kind == "school" and word != Officer.STOP:
+		# The signal works here: a street that is let go goes by its light again, not through a red one.
+		word = ""
 	post.tell(i, word)
+
+
+## What drivers keep clear of: gear on the road, the crew's side of the cones, and room to work behind the car.
+func _ways() -> Array:
+	var out := []
+	if car.driver == null and car.lights != "off" and active.kind in ["crash", "disabled", "flagger"] and _staged:
+		out.append([car.global_position + car.global_basis.z * 6.2, 1.7, true])
+		if active.info.has("begin") and not active.info.hauled:
+			for at: Vector3 in active.info.begin.values():
+				out.append([at, 1.6, true])
+	for n in placed:
+		out.append([n.global_position, 0.8, true])
+	return out
+
+
+## The car that has quit is one of the traffic, so it is there only as long as the traffic is. When somebody else runs
+## the streets it stands in theirs; when they come back to this computer it has to be put in again.
+func _keep_there() -> void:
+	var t: Traffic = game.main.traffic
+	if t.led or game._moving:
+		return
+	if _broken not in t.cars:
+		_broken = PoliceShare.put_car(t, _put_)
+	for k: float in [-0.3, 0.0, 0.3]:
+		(t.obstacles as Array).append([_broken.pos + _broken.dir * _broken.length * k, 0.95, true, _broken])
 
 
 func _work(delta: float) -> void:
 	if active.is_empty():
 		return
+	(game.main.traffic.obstacles as Array).append_array(_ways())
 	if is_instance_valid(_zone):
 		(game.main.traffic.obstacles as Array).append_array(_zone.obstacles())
 		_paddles()
 	if _broken:
-		for k: float in [-0.3, 0.0, 0.3]:
-			(game.main.traffic.obstacles as Array).append([_broken.pos + _broken.dir * _broken.length * k, 0.95, true, _broken])
-	if car.driver == null and car.lights != "off" and active.kind in ["crash", "disabled", "flagger"] and _staged:
-		# Room to work behind a car with its lights on, and on the marks in the road.
-		(game.main.traffic.obstacles as Array).append([car.global_position + car.global_basis.z * 6.2, 1.7, true])
-		if active.info.has("begin") and not active.info.hauled:
-			for at: Vector3 in active.info.begin.values():
-				(game.main.traffic.obstacles as Array).append([at, 1.6, true])
-	for n in placed:
-		(game.main.traffic.obstacles as Array).append([n.global_position, 0.8, true])
+		_keep_there()
 	if directing:
 		# Drivers go round somebody who stands still and directs them, where they would wait for anybody else.
 		for o: Array in game.main.traffic.obstacles:
@@ -645,11 +742,15 @@ func _work(delta: float) -> void:
 				o.append(true)
 	if post:
 		_post(delta)
+	if not _stream.is_empty():
+		_bring(delta)
+	if not event.is_empty() and game.main.traffic.led:
+		# Crashes rest while somebody else runs the streets. This one is worked here.
+		game.crashes._live(event, delta)
 	match active.kind:
 		"flagger": _share(delta)
-		"gates": _trains()
+		"gates": _trains(delta)
 		"school": _kids(delta)
-		"letout": _crowd(delta)
 	_timers(delta)
 
 
@@ -666,7 +767,9 @@ func _post(delta: float) -> void:
 		if _gone > 4.0:
 			directing = false
 			post.stop()
-	hands.directing = directing
+	_by_hand(directing and not _at_cabinet())
+	if game.main.traffic.led and post is Officer:
+		post.look_on(delta)
 	post.vest = vest
 	post.night = GameState.night > 0.35
 	post.wand = game.player._torch.visible
@@ -692,13 +795,33 @@ func _post(delta: float) -> void:
 		_relieved()
 
 
+## While the officer directs, the keys that pick a tool are words to the drivers instead. At the cabinet they are tools
+## again, for the police panel.
+func _by_hand(yes: bool) -> void:
+	if hands.directing == yes:
+		return
+	hands.directing = yes
+	tools = BY_HAND if yes else TOOLS
+	if yes:
+		Kit.tool = "hands"
+
+
+func _at_cabinet() -> bool:
+	if not post is Officer:
+		return false
+	var at: Array = active.site.d.cabinet.p
+	return Vector2(at[0] - game.player.global_position.x, at[2] - game.player.global_position.z).length_squared() < 7.0
+
+
 ## The crew has the power back, or the crowd has gone.
 func _relieved() -> void:
 	active.info.over = true
 	if active.kind == "dark":
+		if not _saved.is_empty():
+			lighten(active.site, _saved)
 		active.site.cab.utility = true
-		active.site.cab.battery = _saved.get("battery", {})
 		_saved = {}
+		_dark = -1
 		GameState.toast.emit("The power is back and the signal is starting up. Nice work. Step out when it's clear.", "good")
 	else:
 		GameState.toast.emit("The lot is empty. The signal can have it back.", "good")
@@ -707,7 +830,7 @@ func _relieved() -> void:
 
 func _leave_post() -> void:
 	directing = false
-	hands.directing = false
+	_by_hand(false)
 	post.stop()
 
 
@@ -716,6 +839,8 @@ func _look() -> void:
 		_raise()
 	if not event.is_empty():
 		_scene()
+	if active.kind == "radar":
+		_read()
 	_safe()
 	if not active.info.protected and active.kind in ["crash", "disabled"] and _staged and car.driver == null and car.lights == "scene" and car.global_position.distance_to(scene_at()) < 45.0:
 		active.info.protected = true
@@ -821,7 +946,7 @@ func lane_free() -> bool:
 	return post is HandPost and _turn in ["none", "mine"] and post.says[1] == Officer.STOP and post.inside(1) == 0
 
 
-func _trains() -> void:
+func _trains(delta: float) -> void:
 	if active.info.over or not directing and active.info.trains == 0 and post.orders == 0:
 		return
 	var r: Railway = game.main.railway
@@ -829,10 +954,17 @@ func _trains() -> void:
 	var due := r.due(x)
 	if _train.is_empty():
 		# The slow one comes last, and all of them the same way: nobody meets on the one track.
-		active.info.gap = float(active.info.get("gap", 30.0)) + get_process_delta_time()
+		active.info.gap = float(active.info.get("gap", 30.0)) + delta
 		if due > 900.0 and active.info.gap > 25.0:
-			_train = r.send(active.x, "freight" if active.info.trains == TRAINS - 1 else "passenger", 42.0, int(active.info.get("way", 0)))
-			active.info.way = _train.way
+			var kind_ := "freight" if active.info.trains == TRAINS - 1 else "passenger"
+			if not active.info.has("way"):
+				active.info.way = 1 if _rng.randf() < 0.5 else -1
+			if game.main.traffic.led:
+				_asked = [1 if _asked.is_empty() else int(_asked[0]) + 1, active.x, kind_, 42.0, active.info.way]
+				_train = {"asked": true}
+			else:
+				_train = r.send(active.x, kind_, 42.0, active.info.way)
+			active.info.lost = 0.0
 			active.info.met_ = false
 			GameState.toast.emit("Dispatch: a train will be at your crossing in about 40 seconds.", "warn")
 		return
@@ -843,6 +975,12 @@ func _trains() -> void:
 		blame(15, "Traffic was not stopped both ways with a train close")
 	if due < 0.5:
 		active.info.met_ = true
+	if not active.info.met_ and due > 900.0:
+		# It went with the streets when another player's computer took them over, or never came: another one is sent.
+		active.info.lost += delta
+		if active.info.lost > 12.0:
+			_train = {}
+		return
 	if active.info.met_ and due > 900.0:
 		_train = {}
 		active.info.gap = 0.0
@@ -868,10 +1006,26 @@ func _kids(delta: float) -> void:
 		_leave_post()
 		return
 	_kid_t -= delta
-	if _kid_t > 0.0 or game.peds.list.any(func(w: Pedestrians.Walker) -> bool: return w.stage == 1 and is_same(w.way, active.site.d.crosswalks[_crossing(active.site)])):
+	if _kid_t > 0.0 or on_foot()[0] > 0:
 		return
 	_kid_t = 16.0
-	game.peds.group(active.site, _crossing(active.site), 3, _rng.randi() % 2)
+	var end := _rng.randi() % 2
+	_kids_asked = [1 if _kids_asked.is_empty() else int(_kids_asked[0]) + 1, _crossing(active.site), 3, end]
+	if not game.main.traffic.led:
+		game.peds.group(active.site, _crossing(active.site), 3, end)
+
+
+## How many wait to cross at the school, and how many are on their way over.
+func on_foot() -> Array:
+	return active.info.get("on_foot", [0, 0]) if game.main.traffic.led else PoliceShare.on_foot(game.peds, active.site, active.site.d.crosswalks[_crossing(active.site)])
+
+
+## Whether anybody still drives through the middle.
+func box_busy() -> bool:
+	var t: Traffic = game.main.traffic
+	if t.led:
+		return t.cars.any(func(q: Traffic.Car) -> bool: return not q.link.is_empty() and q.v > 0.3 and q.pos.distance_squared_to(active.at) < 900.0)
+	return t._on_node.get(int(active.site.d.node), []).any(func(q: Traffic.Car) -> bool: return q.trouble == 0.0 and q.v > 0.3)
 
 
 ## The approach a crowd comes in on, and the one a school crosses in front of.
@@ -881,52 +1035,154 @@ func heavy() -> int:
 	return int(active.seed) % active.site.approaches.size()
 
 
-func _crowd(delta: float) -> void:
+## The cars of the job, one after the other. Whoever runs the streets does it when that is not this computer.
+func _bring(delta: float) -> void:
 	_pour_t -= delta
-	if active.info.over or _pour_t > 0.0 or far(active) > 200.0:
+	if _done_pouring() or game.main.traffic.led or _pour_t > 0.0 or far(active) > 200.0:
 		return
-	_pour_t = 2.6
-	var lanes: Array = active.site.approaches[heavy()].lanes
-	var l: Traffic.Lane = game.main.traffic.lane(int(lanes[_rng.randi() % lanes.size()].id))
-	game.main.traffic.pour(l.id, maxf(l.starts + 6.0, l.length - 190.0))
+	_pour_t = _stream[0]
+	PoliceShare.pour(game.main.traffic, _stream[1], _rng)
+
+
+func _done_pouring() -> bool:
+	return active.info.over or active.kind == "radar" and active.info.speeds.size() >= SPEEDS
+
+
+# ---------------------------------------------------------------- with others in the city
+
+func shared() -> Array:
+	return share.tables()
+
+
+## What the others have to know of this officer: see PoliceShare.
+func _told_of() -> Dictionary:
+	if not mine() or active.is_empty() or active.info.is_empty():
+		return {}
+	var at := []
+	if post is Officer:
+		at = ["node", int(active.site.d.node)]
+	elif active.kind == "gates":
+		var s := _along_edge(game.main.traffic.net.edges[active.edge], active.at)
+		at = ["edge", active.edge, s, s, Railway.STOP + 1.0]
+	elif post:
+		at = ["edge", active.edge, float(active.s) - 22.0, float(active.s) + 22.0, 7.0]
+	var near := far(active) < 200.0
+	return {"by": Party.me(), "post": at, "on": directing, "counts": not directing and active.kind == "letout" and bool(active.site.cab.sw.police_manual) and not active.info.over,
+		"says": Array(post.says) if post else [], "sees": [vest, bool(game.player._torch.visible), GameState.night > 0.35], "at": game.player.global_position.snapped(Vector3.ONE * 0.5) if directing else Vector3.ZERO,
+		"waves": _waves.duplicate(), "pour": _stream.duplicate(true) if near and not _stream.is_empty() and not _done_pouring() else [], "kids": _kids_asked.duplicate(), "train": _asked.duplicate(),
+		"car": _put_.duplicate() if _broken else [], "scene": [active.at, 34.0] if _staged and active.kind in ["crash", "disabled"] else [],
+		"gates": int(active.x) if active.kind == "gates" and not active.info.over else -1, "dark": _dark}
+
+
+## The computer that runs the streets has counted what came of it.
+func _counted(l: Array) -> void:
+	if active.is_empty() or post == null or not game.main.traffic.led:
+		return
+	if active.kind == "gates":
+		if int(l[8]) > _rail_hits:
+			blame(30, "A train hit a car at the crossing")
+		_rail_hits = int(l[8])
+	if not post is Officer:
+		return
+	post.credit(l)
+	active.info.on_foot = [int(l[11]), int(l[12])]
+
+
+func scenery() -> Array:
+	var out := super()
+	if not event.is_empty():
+		out.append_array(event.people)
+		if game.main.traffic.led:
+			out.append_array(event.wrecks)
+	return out.filter(func(n: Variant) -> bool: return is_instance_valid(n))
+
+
+func in_the_way() -> Array:
+	if active.is_empty() or car == null:
+		return []
+	var out := _ways()
+	if not event.is_empty() and game.main.traffic.led:
+		for w: Variant in event.wrecks:
+			if is_instance_valid(w):
+				out.append_array(w.circles())
+	return out
 
 
 # ---------------------------------------------------------------- radar
 
-## The car nearest the crosshair, for the radar.
+func gun_out() -> bool:
+	return Kit.tool == "meter" and hands.gun_shown()
+
+
+## The car nearest the crosshair, for the radar. One that has been logged gives way to one that has not.
 func _aimed() -> Traffic.Car:
 	var c := game.player.cam
-	var best := 0.9985
+	var look := -c.global_basis.z
+	var best := 0.0
 	var out: Traffic.Car = null
 	for q: Traffic.Car in game.main.traffic.cars:
 		var to := q.pos + Vector3(0, 0.8, 0) - c.global_position
-		if to.length() > 130.0 or to.length() < 6.0:
+		var far_ := to.length()
+		if far_ > 130.0 or far_ < 5.0 or q.v < 2.0:
 			continue
-		var d := to.normalized().dot(-c.global_basis.z)
-		if d > (best if to.length() > 40.0 else best - 0.004):
-			best = d
+		# Within a car's width and a bit of the crosshair, or three degrees.
+		var off := acos(clampf(to.dot(look) / far_, -1.0, 1.0))
+		var most := maxf(0.052, 2.2 / far_)
+		var fit := 1.0 - off / most - (0.5 if _logged.has(q.uid) else 0.0)
+		if off < most and (out == null or fit > best):
+			best = fit
 			out = q
 	return out
 
 
+## The number on the back of the gun, for as long as it is pointed at somebody.
+func _read() -> void:
+	var c: Traffic.Car = _aimed() if gun_out() else null
+	idle_reading = "%d mph" % roundi(c.v * 2.23694) if c else "-- mph"
+	hands.show_speed(idle_reading.get_slice(" ", 0))
+
+
 ## Reads and logs one car's speed. The number is for the traffic engineer; nobody is stopped for it.
 func clock_car() -> void:
+	if active.info.speeds.size() >= SPEEDS:
+		GameState.toast.emit("That's all twelve. Write the report on the tablet.", "info")
+		return
 	var c := _aimed()
 	if c == null:
-		GameState.toast.emit("No car in the beam.", "warn")
+		GameState.toast.emit("No car in the beam. Put the crosshair on one that's moving.", "warn")
 		return
-	if _logged.has(c.uid) or c.v < 2.0:
+	if _logged.has(c.uid):
+		GameState.toast.emit("You already have that one.", "warn")
 		return
 	_logged[c.uid] = true
 	active.info.speeds.append(roundi(c.v * 2.23694))
+	_noise(game.player.global_position, "click")
 	GameState.toast.emit("%d mph. %d of %d." % [active.info.speeds[-1], active.info.speeds.size(), SPEEDS], "info")
 
 
-func _unhandled_input(e: InputEvent) -> void:
-	if not mine() or active.get("kind", "") != "radar" or game.player.truck or game.player.frozen or game.player.close_up:
+func _unhandled_key_input(e: InputEvent) -> void:
+	var k := e as InputEventKey
+	if k == null or not k.pressed or k.echo or not mine() or car == null or not game.started or game.windows.busy() or game.typing():
 		return
-	if e is InputEventKey and e.pressed and not e.echo and e.is_action("work"):
-		clock_car()
+	var used := true
+	if game.player.truck == car:
+		if k.is_action("police_lights"):
+			car.switch_lights()
+		elif k.is_action("police_siren"):
+			car.switch_siren()
+		elif k.is_action("police_board"):
+			car.next_board()
+		else:
+			used = false
+	elif active.get("kind", "") == "radar" and k.is_action("work") and not game.player.frozen and game.player.close_up == null and not (game.player.target and game.player.target.second.is_valid()):
+		if gun_out():
+			clock_car()
+		else:
+			GameState.toast.emit("Take the radar out first: %s." % Keys.title("meter"), "warn")
+	else:
+		used = false
+	if used:
+		get_viewport().set_input_as_handled()
 
 
 # ---------------------------------------------------------------- a crash scene
@@ -937,7 +1193,7 @@ func label(k: int) -> String:
 
 
 func _scene() -> void:
-	if not event.settled or active.info.hauled:
+	if not event.settled or active.info.hauled or event.lifted:
 		return
 	for k in mini(2, event.wrecks.size()):
 		var w: Wreck = event.wrecks[k]
@@ -1045,6 +1301,10 @@ func _roll_to(k: int) -> void:
 	GameState.toast.emit("%s: %s." % [label(k).capitalize().replace("Suv", "SUV"), feet(got)], "good")
 
 
+static func cars(n: int) -> String:
+	return "1 car" if n == 1 else "%d cars" % n
+
+
 static func feet(m: float) -> String:
 	return "%d feet" % roundi(m / 0.3048)
 
@@ -1058,7 +1318,7 @@ func photo(k: int) -> void:
 
 ## A picture taken with the phone counts for whatever is in it.
 func _photo(from: Variant) -> void:
-	if event.is_empty() or not from is Transform3D:
+	if event.is_empty() or event.lifted or not from is Transform3D:
 		return
 	for k in mini(2, event.wrecks.size()):
 		var to: Vector3 = event.wrecks[k].global_position - from.origin
@@ -1111,9 +1371,8 @@ func request_tow(at: Vector3) -> void:
 	if active.kind == "crash" and (active.info.measured.size() < 2 or active.info.photos.size() < 2):
 		blame(4, "Had the cars towed before the scene was measured and photographed")
 	active.info.tow = 0.0
-	for c: Crew in game.crews.values():
-		if c != self and c.has_method("request_tow"):
-			c.call("request_tow", at)
+	if active.kind == "crash" and not game.main.traffic.led:
+		game.tow_service.request_tow(at)
 	GameState.toast.emit("Harborside Towing: we're on the way.", "info")
 
 
@@ -1130,17 +1389,19 @@ func _timers(delta: float) -> void:
 			if not event.is_empty() and i.hurt >= 0 and event.people.size() > i.hurt and is_instance_valid(event.people[i.hurt]):
 				event.people[i.hurt].visible = false
 	if i.tow >= 0.0 and i.tow < TOW:
-		i.tow += delta
+		# A truck that is on its way is waited for, but not for ever.
+		i.towing = float(i.get("towing", 0.0)) + delta
+		if not event.is_empty() and event.settled and not i.has("why"):
+			if event.wrecks.size() > 1:
+				i.sketch = sketch()
+			if event.lifted:
+				_let_go_of_the_cars()
+		if i.towing > TOW_WAIT or game.main.traffic.led or event.is_empty() or event.wrecks.is_empty() or not game.tow_service.coming(event):
+			i.tow = TOW if not event.is_empty() and event.wrecks.is_empty() else i.tow + delta
 		if i.tow >= TOW:
 			i.hauled = true
-			for k: String in things.keys():
-				if k.begins_with("car") or k.begins_with("who") or k.begins_with("chalk") or k.begins_with("start") or k in ["talk", "driver"]:
-					if is_instance_valid(things[k]):
-						things[k].queue_free()
-					things.erase(k)
+			_let_go_of_the_cars()
 			if not event.is_empty():
-				i.why = event.why
-				i.sketch = sketch()
 				game.crashes.haul(event)
 				event = {}
 			if _broken:
@@ -1150,9 +1411,21 @@ func _timers(delta: float) -> void:
 			GameState.toast.emit("The tow truck has hauled everything away. Pick up your gear and open the road.", "good")
 
 
+## The first car is on its way up: what there was to measure and ask is over.
+func _let_go_of_the_cars() -> void:
+	if not event.is_empty():
+		active.info.why = event.why
+		active.info.sketch = sketch()
+	for k: String in things.keys():
+		if k.begins_with("car") or k.begins_with("who") or k.begins_with("chalk") or k.begins_with("start") or k in ["talk", "driver"]:
+			if is_instance_valid(things[k]):
+				things[k].queue_free()
+			things.erase(k)
+
+
 ## The scene from above, for the diagram: [{at, turn, length, from, name}] in metres from the middle of the junction.
 func sketch() -> Array:
-	if event.is_empty():
+	if event.is_empty() or event.lifted:
 		return active.info.get("sketch", [])
 	var out := []
 	for k in mini(2, event.wrecks.size()):
@@ -1237,7 +1510,7 @@ func close(said: String) -> Dictionary:
 		time = Officer.marks(post.average(), i.alone, 15)
 		notes.append([time - 15, "Drivers lost %d seconds each. With nobody here it would be about %d" % [roundi(post.average()), roundi(i.alone)]])
 		if post.longest > 0:
-			notes.append([0, "Longest line: %d cars" % post.longest])
+			notes.append([0, "Longest line: %s" % cars(post.longest)])
 	else:
 		time = maxi(0, 15 - int(maxf(0.0, minutes / float(active.limit) - 1.0) * 20.0))
 		if time < 15:
@@ -1313,16 +1586,16 @@ const SAID := {"": "no word yet", "stop": "stopped", "go": "going", "hold": "goi
 
 func hints() -> Array:
 	if active.get("kind", "") == "radar" and not game.player.truck:
-		return [[Keys.title("work"), "clock the car in the crosshair"], [Keys.title("tablet"), "tablet"]]
-	if directing and post:
+		return [[Keys.title("work"), "clock the car in the crosshair"] if gun_out() else [Keys.title("meter"), "take the radar out"], [Keys.title("tablet"), "tablet"]]
+	if hands.directing and post:
 		var out := []
 		if active.kind == "flagger":
 			out.append(["Your end", SAID[post.says[0]]])
-			return out + [[Keys.title("hands"), "STOP"], [Keys.title("keys"), "SLOW"]]
-		out.append(["Facing", "%s: %s" % [post.name_of(looking), SAID[post.says[looking]]] if looking >= 0 else "look down a street"])
-		out += [[Keys.title("hands"), "stop"], [Keys.title("keys"), "go"]]
+			return out + [[Keys.title("police_stop"), "STOP"], [Keys.title("police_go"), "SLOW"], [Keys.title("police_whistle"), "whistle"]]
+		out.append(["Facing", "%s: %s" % [post.name_of(looking), "by the light" if active.kind == "school" and post.says[looking] == "" else SAID[post.says[looking]]] if looking >= 0 else "look down a street"])
+		out += [[Keys.title("police_stop"), "stop"], [Keys.title("police_go"), "go"]]
 		if post is Officer:
-			out += [[Keys.title("meter"), "go, lefts wait"], [Keys.title("gauge"), "wave people across"]]
+			out += [[Keys.title("police_hold"), "go, lefts wait"], [Keys.title("police_walk"), "wave people across"]]
 		return out
 	if hands.held == "wheel":
 		return [["Wheel", feet(hands.rolled) if hands.rolling else "not started"], [Keys.title("use"), "start and stop at the marks"]]
@@ -1370,10 +1643,11 @@ func marks() -> Array:
 const GUIDE := [
 	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone."""],
 	["Hand signals", """Stand where every driver can see you, in the middle if you can. Look down the street you mean, then give the word. A whistle goes with it.
-- {hands}: stop. An arm straight out, palm up. One long blast.
-- {keys}: go. The arm bends and beckons. Two short blasts.
-- {meter}: go, but left turns wait.
-- {gauge}: people on that side may walk.
+- {police_stop}: stop. An arm straight out, palm up. One long blast.
+- {police_go}: go. The arm bends and beckons. Two short blasts.
+- {police_hold}: go, but left turns wait.
+- {police_walk}: people on that side may walk.
+- {police_whistle}: just the whistle, when somebody needs to look up.
 Your hand counts for more than the signal, a stop sign, or a flashing light. Every driver follows it as long as they can see you.
 Wear the vest. After dark turn your light on with {torch}, or they see you far too late."""],
 	["Running an intersection", """1. Stop everybody before you walk out.
@@ -1384,7 +1658,7 @@ Wear the vest. After dark turn your light on with {torch}, or they see you far t
 Never let two streets that cross go at once. They trust you, and nobody looks.
 A long line needs a longer turn. Short turns waste time, because every change leaves the middle empty for a while.
 Hold the left turns when they block the cars behind them, and give them the road when the other side is empty."""],
-	["The police panel", """The signal cabinet has a small door marked POLICE. Your key fits that one and no other. Take the keys out with {keys} when you are not directing.
+	["The police panel", """The signal cabinet has a small door marked POLICE. Your key fits that one and no other. At the cabinet {keys} takes your keys out.
 - SIGNALS turns the lights off.
 - FLASH puts it in flash.
 - CONTROL to MANUAL hands it to the button on the cord: each press moves the signal to its next step, so you can stretch a green for a crowd.
@@ -1398,10 +1672,11 @@ Put every switch back before you go. The rest of the cabinet belongs to the sign
 7. Ask for a tow truck. When the cars are gone, pick up your gear.
 8. Say what happened on the report. The skids, the lights and what people saw should fit together."""],
 	["Road work and the paddle", """One lane is left for both directions. You have one end and the crew's flagger has the other.
-- Hold STOP with {hands}. The other end lets its line through when your side is empty.
-- Wait until they hold and the last car is past you. Then show SLOW with {keys}.
+- Hold STOP with {police_stop}. The other end lets its line through when your side is empty.
+- Wait until they hold and the last car is past you. Then show SLOW with {police_go}.
 - Never turn to SLOW while somebody is still in the lane."""],
 	["A crossing with no gates", """The trains still run and nothing warns the drivers. Dispatch tells you about each one.
 Stop both directions at least fifteen seconds before the train. Keep them stopped until the last car is by, then let them go."""],
-	["Speed counts", """Stand well off the road, put the crosshair on a car and press {work}. The numbers go to the traffic engineer, who may change the timing or the signs. Nobody is stopped for it."""],
+	["The patrol car", """At the wheel {police_lights} switches the light bar, {police_siren} the siren and {police_board} the message board behind. From outside, point at the driver's door for the lights and at the rear door for the board. The siren stops when you get out."""],
+	["Speed counts", """Stand well off the road and take the radar out with {meter}. Put the crosshair on a car and press {work}. The numbers go to the traffic engineer, who may change the timing or the signs. Nobody is stopped for it."""],
 ]
