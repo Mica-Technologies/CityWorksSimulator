@@ -1,7 +1,8 @@
 // Runs the MUTCD checks on one good intersection and one good street, then breaks each rule on purpose:
 //   node tools/world/mutcd_test.mjs
 // A broken Standard has to come back as `must`, broken Guidance as `should`, and the good ones as nothing.
-import { check, kinematic } from './mutcd.mjs';
+// `house` is Guidance that stops the build all the same, and says that it is.
+import { check, kinematic, HOUSE } from './mutcd.mjs';
 import * as signs from './signs.mjs';
 import { Path } from './util.mjs';
 
@@ -9,7 +10,7 @@ let bad = 0, n = 0;
 const FT = 0.3048;
 const expect = (what, found, level, rule) => {
 	n++;
-	const ok = rule ? found.some((f) => f.level === level && f.rule === rule) && (level === 'must' || !found.some((f) => f.level === 'must')) : !found.length;
+	const ok = level === 'house' ? found.some((f) => f.level === 'must' && f.rule === rule && f.text.endsWith(HOUSE)) : rule ? found.some((f) => f.level === level && f.rule === rule && !f.text.endsWith(HOUSE)) && (level === 'must' || !found.some((f) => f.level === 'must')) : !found.length;
 	if (!ok) { bad++; console.log(`FAIL  ${what}: ${found.map((f) => `${f.level} ${f.rule} ${f.text}`).join(' | ') || 'nothing found'}`); }
 };
 
@@ -44,15 +45,20 @@ on('the same on the stem of a T', 'must', '4D.07', (s) => { post(s, 0, 4); s.pol
 on('an arm 14 ft up', 'must', '4D.09', (s) => { s.poles[0].arms[0].y = 14 * FT + 0.66; });
 on('an arm too high for its distance', 'should', '4D.09', (s) => { s.poles[0].arms[0].y = 7.6; });
 on('a post face 7 ft up', 'must', '4D.09', (s) => { post(s, 3, 4); s.heads[0].y = 7 * FT + 0.52; });
-on('a post face 20 ft up', 'should', '4D.09', (s) => { post(s, 3, 4); s.heads[0].y = 20 * FT + 0.52; });
+on('a post face 20 ft up', 'house', '4D.09', (s) => { post(s, 3, 4); s.heads[0].y = 20 * FT + 0.52; });
 on('a left face without a left lane', 'must', '4F.04', (s) => s.heads.push({ leg: 0, type: 'arrow3', phase: 5, mount: 'arm', pole: 0, arm: 0, u: 10 }));
 on('a green ball on a fast stem', 'must', '4F.16', (s) => { s.approaches[0].thru = false; s.approaches[0].mph = 35; });
 on('yellow short of the equation', 'must', '4F.17', (s) => { s.phases[2].yellow = 3.2; });
 on('no red clearance', 'must', '4F.17', (s) => { s.phases[2].width = 120; s.phases[2].red = 0; });
-on('yellow over 6 s', 'should', '4F.17', (s) => { s.phases[2].yellow = 6.4; });
-on('a walk of 4 s', 'should', '4I.06', (s) => { s.phases[4].walk = 5; s.phases[4].fdw = 12; });
-on('no time to clear the crossing', 'must', '4I.06', (s) => { s.phases[4].fdw = 1; });
-on('a crossing at 3.8 ft/s', 'should', '4I.06', (s) => { s.crosswalks[0].len = 3.8 * FT * (10 + s.phases[4].yellow + s.phases[4].red); });
+on('yellow over 6 s', 'house', '4F.17', (s) => { s.phases[2].yellow = 6.4; });
+on('red over 6 s', 'house', '4F.17', (s) => { s.phases[2].red = 6.5; });
+on('yellow under 3 s', 'house', '4F.17', (s) => { s.phases[2].v85 = 20; s.phases[2].yellow = 2.6; });
+on('a bicycle yellow of 2.5 s', 'house', '4H.11', (s) => { s.phases[2].yellow = 2.5; s.bike = { parents: [2], water: [1, 0], walks: [], min: 9, width: 20 }; });
+on('a walk of 5 s', 'house', '4I.06', (s) => { s.phases[4].walk = 5; s.phases[4].fdw = 12; });
+on('no buffer after the walk', 'must', '4I.06', (s) => { s.phases[4].yellow = 1; s.phases[4].red = 0.5; s.phases[4].fdw = 20; });
+on('no time to clear the crossing', 'house', '4I.06', (s) => { s.phases[4].fdw = 1; });
+on('no time from the button', 'should', '4I.06', (s) => { const p = s.phases[4]; s.crosswalks[0].len = 160 * FT; p.fdw = 160 / 3.5 - p.yellow - p.red + 0.1; });
+on('a crossing at 3.8 ft/s', 'house', '4I.06', (s) => { s.crosswalks[0].len = 3.8 * FT * (10 + s.phases[4].yellow + s.phases[4].red); });
 on('a pedestrian head 6 ft up', 'must', '4I.03', (s) => { s.peds[0].y = 6 * FT + 0.24; });
 on('a button out of reach', 'should', '4I.05', (s) => { s.poles[1].p[2] = 13; });
 on('a pole in front of the ramp', 'should', '4A.07', (s) => { s.poles[1].p[2] = 8.5; });

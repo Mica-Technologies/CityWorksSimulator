@@ -112,6 +112,7 @@ func _break() -> void:
 
 ## Hides the city's own sign here, whenever its square is loaded.
 func hide_old() -> void:
+	world.set_lettering(global_position, bolts == 2)
 	if world.grid:
 		_gone = true
 		world.set_shown("sign_stop", global_position, false)
@@ -134,6 +135,7 @@ func hide_old() -> void:
 
 
 func show_old() -> void:
+	world.set_lettering(global_position, true)
 	if _gone:
 		_gone = false
 		world.set_shown("sign_stop", global_position, true)
@@ -219,6 +221,9 @@ func hang(from: Vector3) -> void:
 			n.visible = true
 			u.queue_free()
 			bolts += 1
+			if bolts == 2:
+				# The names of the streets go up with it.
+				world.set_lettering(global_position, true)
 			changed.emit("bolt")
 		u.set_meta("bolt", true)
 	changed.emit("face")
