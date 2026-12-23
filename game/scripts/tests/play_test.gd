@@ -83,6 +83,8 @@ func _go() -> void:
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
+	elif part == "shop":
+		await ShopPlay.new(self).call_()
 	elif part == "bases":
 		await game.begin("practice")
 		await BaseTest.new(self).call_()

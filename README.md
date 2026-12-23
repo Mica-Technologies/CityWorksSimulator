@@ -4,7 +4,8 @@ Pick a trade and look after the working parts of a New England city, on a map 10
 in the game so far, and more are on the way. Each has its own career, and both work in one city.
 
 **Signal technician.** You are the technician and the engineer for a company that looks after the metro's
-traffic signals, all 255 of them. Calls come in. You drive out, open the cabinet with the
+traffic signals, all 255 of them. The day starts at the signal shop, where you load the truck and can put
+suspect parts on the test bench. Calls come in. You drive out, open the cabinet with the
 right key, read the monitor, meter the circuits, change the bad part or the bad timing, watch it run,
 lock up and file the report.
 
