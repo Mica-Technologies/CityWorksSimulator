@@ -58,7 +58,7 @@ class Rule:
 			return 999.0
 		if stop:
 			# Too late for them: the one behind stops.
-			return 999.0 if late(c) else maxf(left, 0.0)
+			return 999.0 if late(c) and not other.own and other.inside == 0 else maxf(left, 0.0)
 		# One lane, one way at a time. Who comes to it when it is empty takes it, and the others wait for the last of them.
 		if own and other.queue > 0 and held_ > 25.0 and (turns or not other.stop) and not late(c):
 			return maxf(left, 0.0)
@@ -92,7 +92,7 @@ class Rule:
 					newest = c
 				elif c.v < 3.0:
 					past += 1
-			elif late(c) and (stop or own):
+			elif late(c) and (own or stop and not other.own):
 				inside += 1
 			elif c.v < 1.2 and hold - c.s < 8.0 + queue * 9.5:
 				queue += 1
@@ -102,7 +102,7 @@ class Rule:
 				siren = true
 		if inside > 0 and not other.own:
 			own = true
-		elif own and inside == 0 and (stop or queue + near == 0 or held_ > 25.0 and other.queue > 0):
+		elif own and inside == 0 and (stop or queue + near == 0 or held_ > 30.0 and other.queue > 0):       # those on their way have had time to brake
 			own = false
 		if newest and newest.uid != last and newest.s - hold < 30.0:
 			last = newest.uid

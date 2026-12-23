@@ -207,7 +207,7 @@ func empty_lane(both := false) -> void:
 		return
 	for r in flags.rules if both else [flags.rules[0]]:
 		for c: Traffic.Car in traffic.lane(r.lane).cars.duplicate():
-			if c.s > r.hold and c.s - c.length < r.out:
+			if c.s > r.hold - (30.0 if both else 0.0) and c.s - c.length < r.out:
 				traffic._remove(traffic.cars.find(c))
 
 

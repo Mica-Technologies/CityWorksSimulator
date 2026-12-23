@@ -492,7 +492,7 @@ func _road_work() -> void:
 	_zone = ZoneSite.lay(root, w, game.main.traffic, active.edge, 1.0, s0 + IN, _closure(e))
 	_zone.fill()
 	_zone.leave_be()
-	_zone.empty_lane()
+	_zone.empty_lane(true)
 	if post and _zone.flags:
 		# The lines where they stop are the ones the paddles hold.
 		for i in 2:
