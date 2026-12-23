@@ -144,6 +144,10 @@ func _joins() -> void:
 	guest.say("hello", {"version": Party._version(), "map": Party._map_mark(), "name": "Bo", "trade": ""})
 	ok(await until(func() -> bool: return guest.got.has("welcome")), "and is let in: %s" % guest.got.get("no", ""))
 	ok(guest.facts.get("water.valves", {}).get(33) == 0.0, "a valve that was shut before they came is shut for them")
+	guest.got.erase("welcome")
+	guest.say("hello", {"version": Party._version(), "map": Party._map_mark(), "name": "Mallory", "trade": ""})
+	await get_tree().create_timer(0.5).timeout
+	ok(Party.who[id].name == "Bo" and not guest.got.has("welcome"), "and once in, they are not let in again")
 
 
 func _process(delta: float) -> void:
