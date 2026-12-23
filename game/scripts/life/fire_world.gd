@@ -100,7 +100,7 @@ var fd_on_site := false
 var incident := {}
 var _was_burning := false
 var _fd_put_out := false
-const CLASS_NAMES := {"A": "ordinary combustibles (class A)", "C": "live electrical (class C)", "K": "cooking oil (class K)"}
+const CLASS_NAMES := {"A": "ordinary combustibles (class A)", "B": "oil or fuel (class B)", "C": "live electrical (class C)", "K": "cooking oil (class K)"}
 var _siren: AudioStreamPlayer
 var _fire_time := 0.0
 var _next_random := -1.0

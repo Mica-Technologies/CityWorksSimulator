@@ -56,21 +56,21 @@ const MOP_LPS := 0.3                # a mop and bucket, about 18 L a minute
 const FIRE_COST_M2 := 1500.0
 const BEAM_MAX := 100.0             # m: the longest beam a projected-beam detector covers
 
-## Extinguishing agents against the fire classes (A ordinary, C live electrical, K cooking
-## grease). A number is how well the agent knocks the fire down; FLARE is water on burning
+## Extinguishing agents against the fire classes (A ordinary, B oil and fuel, C live electrical, K cooking
+## grease). A number is how well the agent knocks the fire down; FLARE is water on burning oil or
 ## grease (it boils under the oil and throws it out), SHOCK is a water stream on live wiring.
 const FLARE := -1.0
 const SHOCK := -2.0
 const AGENT_EFFECT := {
-	"abc": {"A": 1.0, "C": 1.0, "K": 0.5},
-	"co2": {"A": 0.3, "C": 1.0, "K": 0.35},
-	"water": {"A": 1.0, "C": SHOCK, "K": FLARE},
-	"wetchem": {"A": 0.8, "C": SHOCK, "K": 1.0},
-	"hose": {"A": 1.0, "C": SHOCK, "K": FLARE},
+	"abc": {"A": 1.0, "B": 1.0, "C": 1.0, "K": 0.5},
+	"co2": {"A": 0.3, "B": 0.8, "C": 1.0, "K": 0.35},
+	"water": {"A": 1.0, "B": FLARE, "C": SHOCK, "K": FLARE},
+	"wetchem": {"A": 0.8, "B": 0.5, "C": SHOCK, "K": 1.0},
+	"hose": {"A": 1.0, "B": FLARE, "C": SHOCK, "K": FLARE},
 }
 ## Agents that smother or break the flame without cooling the fuel: what they put out on these
 ## classes can light again a little later unless water cools it.
-const AGENT_REFLASH := {"abc": ["K"], "co2": ["A", "K"]}
+const AGENT_REFLASH := {"abc": ["K"], "co2": ["A", "B", "K"]}
 ## Agents that cool (and wet) what they reach.
 const AGENT_COOLS := ["water", "wetchem", "hose"]
 ## About how much fire (kW at full growth) the stream can hold down at once, and how fast it
