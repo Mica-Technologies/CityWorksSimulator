@@ -5,7 +5,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "paving", "bucket_night", "radio_site", "console", "yard"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -112,10 +112,10 @@ func _set_time(hour: float, weather := 0) -> void:
 func _trade(id: String) -> void:
 	if game.trade == id and id != "signal":
 		return
+	for c: Crew in game.crews.values():
+		c.give_up()
+	game.truck.set_cones(false)
 	if id == "signal":
-		for c: Crew in game.crews.values():
-			if c.on():
-				c.give_up()
 		GameState.trade = "signal"
 		p.life = null
 	await game.begin("practice") if id == "signal" else await game._begin_crew(game.crews[id], "practice")
@@ -555,16 +555,29 @@ func _who() -> void:
 		if is_instance_valid(n):
 			n.set_process(true)
 	for n in fixed:
-		if not is_instance_valid(n):
-			continue
-		var k: String = _name_of(n) + " (fixed)"
-		if not took.has(k):
-			took[k] = [0, 0, 0]
-		took[k][2] += FRAMES
+		if is_instance_valid(n):
+			n.set_physics_process(false)
+	for i in FRAMES / 2:
+		await t.get_tree().physics_frame
+		for n in fixed:
+			if not is_instance_valid(n) or not n.is_inside_tree():
+				continue
+			var k: String = _name_of(n) + " (60 a second)"
+			var t0 := Time.get_ticks_usec()
+			n._physics_process(1.0 / 60.0)
+			var d := Time.get_ticks_usec() - t0
+			if not took.has(k):
+				took[k] = [0, 0, 0]
+			took[k][0] += d * 2
+			took[k][1] = maxi(took[k][1], d)
+			took[k][2] += 2
+	for n in fixed:
+		if is_instance_valid(n):
+			n.set_physics_process(true)
 	var names := took.keys()
 	names.sort_custom(func(a: String, b: String) -> bool: return took[a][0] > took[b][0])
 	for k: String in names.slice(0, 16):
-		print("  WHO %s  %.3f ms a frame, at most %.2f, %d of them" % [k.rpad(26), took[k][0] / 1000.0 / FRAMES, took[k][1] / 1000.0, roundi(took[k][2] / float(FRAMES))])
+		print("  WHO %s  %.3f ms a frame, at most %.2f, %d of them" % [k.rpad(34), took[k][0] / 1000.0 / FRAMES, took[k][1] / 1000.0, roundi(took[k][2] / float(FRAMES))])
 
 
 static func _name_of(n: Node) -> String:
