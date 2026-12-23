@@ -167,9 +167,6 @@ func _sums(p: Premises.Place) -> void:
 			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] else PackedInt32Array(range(v.size()))
-			var grid := Vector2.ZERO
-			if g is MeshInstance3D and g.get_instance_shader_parameter("grid_origin") != null:
-				grid = g.get_instance_shader_parameter("grid_origin")
 			var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] and not finishes else PackedVector2Array()
 			for x in at:
 				for i in range(0, idx.size(), 3):
@@ -187,7 +184,7 @@ func _sums(p: Premises.Place) -> void:
 					q[1] += size
 					q[2] += size * sin(c.dot(Vector3(0.71, 1.13, 0.37)))
 					q[3] += size * sin(c.dot(Vector3(-0.29, 0.83, 0.97)))
-					q[5] += size * sin((grid + (uv2[idx[i]] if not uv2.is_empty() else Vector2.ZERO)).dot(Vector2(0.9, 1.3)))
+					q[5] += size * sin((uv2[idx[i]] if not uv2.is_empty() else Vector2.ZERO).dot(Vector2(0.9, 1.3)))
 					q[4] += w.dot(Vector3(0.3, 0.5, 0.8)) * cos(c.dot(Vector3(0.53, 0.41, -0.77))) + size * (x.basis * nn[idx[i]]).dot(Vector3(0.6, 0.2, 0.7)) * cos(c.dot(Vector3(0.33, 0.61, 0.47)))
 	var keys := by.keys()
 	keys.sort()
