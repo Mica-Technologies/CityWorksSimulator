@@ -43,13 +43,13 @@ static func mat(key: String) -> Material:
 		"orange": m.albedo_color = Color(0.83, 0.17, 0.015); m.roughness = 0.5
 		"glass": m.albedo_color = Color(0.012, 0.013, 0.016); m.roughness = 0.12
 		"hole": m.albedo_color = Color(0.004, 0.004, 0.004); m.roughness = 1.0; m.metallic_specular = 0.1
-		"brass": m.albedo_color = Color(0.72, 0.52, 0.22); m.metallic = 0.75; m.roughness = 0.34
+		"brass": m.albedo_color = Color(0.74, 0.62, 0.36); m.metallic = 0.7; m.roughness = 0.34
 		"silver": m.albedo_color = Color(0.70, 0.71, 0.72); m.metallic = 0.75; m.roughness = 0.30
 		"stone":
-			m.albedo_color = Color(0.46, 0.41, 0.33)
+			m.albedo_texture = _stone()
 			m.roughness = 0.97
-			m.roughness_texture = Mats.grain()
 			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(1.6, 1.6, 1.6)
 		"panel": m.albedo_color = Color(0.70, 0.71, 0.69); m.roughness = 0.6
 		"tile": m.albedo_color = Color(0.33, 0.34, 0.34); m.roughness = 0.45
 		"gravel":
@@ -124,6 +124,48 @@ static func _gravel() -> ImageTexture:
 			img.set_pixel(x, y, Color(v * 1.02, v, v * 0.95))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
+
+
+## Small stones showing in the face of a casting.
+static func _stone() -> ImageTexture:
+	var n := 256
+	var img := Image.create(n, n, true, Image.FORMAT_RGB8)
+	var c := FastNoiseLite.new()
+	c.noise_type = FastNoiseLite.TYPE_CELLULAR
+	c.frequency = 0.16
+	c.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	var w := FastNoiseLite.new()
+	w.frequency = 0.012
+	var a := c.get_seamless_image(n, n)
+	var b := w.get_seamless_image(n, n)
+	for y in n:
+		for x in n:
+			var g := a.get_pixel(x, y).r
+			var v := 0.88 + 0.16 * b.get_pixel(x, y).r + (0.20 * (g - 0.5))
+			img.set_pixel(x, y, Color(0.66 * v, 0.61 * v, (0.52 + 0.05 * g) * v))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+## A line of points made into a smooth bend: six short pieces for each length.
+static func bend(pts: Array) -> Array:
+	var out: Array = []
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[maxi(i - 1, 0)]
+		var b: Vector3 = pts[i]
+		var c: Vector3 = pts[i + 1]
+		var d: Vector3 = pts[mini(i + 2, pts.size() - 1)]
+		for k in 6:
+			out.append(b.cubic_interpolate(c, a, d, k / 6.0))
+	out.append(pts[-1])
+	return out
+
+
+static func even(r: float, n: int) -> Array:
+	var out: Array = []
+	out.resize(n)
+	out.fill(r)
+	return out
 
 
 static func commit(kit: Dictionary) -> ArrayMesh:
@@ -588,3 +630,52 @@ static func show_radio(set_: Node3D, net: RadioNet, number: int, time := "10:42"
 		set_.show_data(d)
 	else:
 		set_.get_meta("face").show_data(d)
+
+
+# ---------------------------------------------------------------- instruments
+
+## A service monitor: an orange-cornered box with a screen, a socket and a handle. Its face is in the meta "face".
+static func monitor_set() -> Node3D:
+	var n := Node3D.new()
+	n.name = "ServiceMonitor"
+	var kit := {}
+	slab(kit, "putty", at(0, 0.095, 0), Vector3(0.166, 0.086, 0.146), 0.010, 0.004)
+	for x: float in [-1.0, 1.0]:
+		for y: float in [0.012, 0.178]:
+			for z: float in [-1.0, 1.0]:
+				slab(kit, "orange", at(x * 0.153, y, z * 0.133), Vector3(0.020, 0.020, 0.020), 0.008, 0.006)
+	slab(kit, "shell", at(0, 0.095, -0.1455), Vector3(0.150, 0.074, 0.003), 0.006, 0.001)
+	var f := RadioFace.on(n, "monitor", Vector2(190, 122), 4.0)
+	n.set_meta("face", f)
+	var p := f.piece(n, Rect2(0, 0, 190, 122), Vector3(0.036, 0.098, -0.1490), true, 0.95)
+	(p.mesh as QuadMesh).size = Vector2(0.196, 0.126)
+	for i in 8:
+		slab(kit, "key", at(-0.088 - (i % 2) * 0.026, 0.150 - (i / 2) * 0.018, -0.150), Vector3(0.010, 0.006, 0.003), 0.002, 0.001)
+	Hardware.tube(kit, "rubber", [Vector3(-0.101, 0.066, -0.148), Vector3(-0.101, 0.066, -0.166)], [0.017, 0.015], 20)
+	for x: float in [-0.084, -0.120]:
+		Hardware.tube(kit, "silver", [Vector3(x, 0.034, -0.147), Vector3(x, 0.034, -0.163)], [0.0085, 0.0080], 14)
+		Hardware.tube(kit, "brass", [Vector3(x, 0.034, -0.163), Vector3(x, 0.034, -0.164)], [0.003, 0.003], 8)
+	Hardware.tube(kit, "rubber", bend([Vector3(-0.12, 0.18, 0), Vector3(-0.115, 0.215, 0), Vector3(-0.08, 0.222, 0), Vector3(0.08, 0.222, 0), Vector3(0.115, 0.215, 0), Vector3(0.12, 0.18, 0)]), even(0.008, 31), 10)
+	put(n, kit)
+	return n
+
+
+## The cable analyser, held in both hands: a screen with keys down one side. Its face is in the meta "face".
+static func analyser(kind := "distance") -> Node3D:
+	var n := Node3D.new()
+	n.name = "Analyser"
+	var kit := {}
+	slab(kit, "orange", at(0, 0.10, 0), Vector3(0.135, 0.100, 0.034), 0.018, 0.010)
+	slab(kit, "shell", at(0, 0.10, -0.003), Vector3(0.122, 0.087, 0.0345), 0.012, 0.006)
+	var f := RadioFace.on(n, kind, Vector2(190, 122), 4.0)
+	n.set_meta("face", f)
+	var p := f.piece(n, Rect2(0, 0, 190, 122), Vector3(0.022, 0.112, -0.0382), true, 0.95)
+	(p.mesh as QuadMesh).size = Vector2(0.178, 0.1143)
+	for i in 6:
+		slab(kit, "key", at(-0.096, 0.160 - i * 0.0175, -0.039), Vector3(0.012, 0.0058, 0.003), 0.002, 0.001)
+	for i in 9:
+		slab(kit, "key", at(0.095 - i * 0.021, 0.034, -0.039), Vector3(0.0080, 0.0070, 0.003), 0.002, 0.001)
+	Hardware.tube(kit, "silver", [Vector3(0.06, 0.198, 0), Vector3(0.06, 0.216, 0)], [0.0085, 0.008], 14)
+	Hardware.tube(kit, "cable", bend([Vector3(0.06, 0.214, 0), Vector3(0.06, 0.26, 0), Vector3(0.12, 0.29, 0.02), Vector3(0.20, 0.22, 0.05), Vector3(0.21, 0.08, 0.08)]), even(0.0052, 25), 10)
+	put(n, kit)
+	return n

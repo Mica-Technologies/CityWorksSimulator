@@ -38,6 +38,7 @@ func _ready() -> void:
 	_settings()
 	_tools()
 	_voice()
+	_art()
 	print("radio: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -338,3 +339,36 @@ func _rms(f: PackedFloat32Array) -> float:
 	for x in f:
 		s += x * x
 	return sqrt(s / maxi(1, f.size()))
+
+
+## The site as something to walk into: every part answers, and each fault is mended through the same calls
+## the player's hands make, and by nothing less.
+func _art() -> void:
+	const BY := {
+		"wet_jumper": [["jumper", "replace"]], "crushed_coax": [["coax", "replace"]], "arrestor": [["arrestor_rx", "replace"]], "tower_amp": [["tower_amp", "replace"]],
+		"rectifier": [["rect2", "replace"]], "battery": [["block21", "replace"]], "ground_bar": [["ground", "replace"]],
+	}
+	var net := _fresh()
+	for s in net.sites:
+		var a := SiteArt.build(net, s.id)
+		add_child(a)
+		var silent := []
+		for k: String in a.uses:
+			var u: Usable = a.uses[k]
+			ok(Usable.say(u.label) != "", "%s %s has a name" % [s.id, k])
+			Usable.say(u.hint)
+			Usable.say(u.second_hint)
+			if u.probe != "" and a.read(u.probe) == "":
+				silent.append(k)
+		ok(silent.is_empty(), "%s: every probe reads something: %s" % [s.id, silent])
+		var mm := a.find_children("*", "MeshInstance3D", true, false)
+		var tris := 0
+		for q: MeshInstance3D in mm:
+			tris += q.mesh.get_faces().size() / 3
+		print("%s: %d parts to use, %d meshes, %d triangles" % [s.id, a.uses.size(), mm.size(), tris])
+		a.free()
+	print("fault ids: ", RadioFaults.LIST.keys())
+	for id: String in RadioFaults.LIST:
+		var fresh := _fresh()
+		_crew(fresh)
+		print("  ", id, " on ", RadioFaults.LIST[id].on, " at ", RadioFaults.places(fresh, id).slice(0, 3))

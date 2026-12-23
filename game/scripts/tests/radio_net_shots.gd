@@ -165,3 +165,110 @@ func _console(_h: Node3D) -> void:
 
 func _voter(_h: Node3D) -> void:
 	pass
+
+
+func _outside() -> void:
+	ground.visible = true
+	ground.position.y = -0.12
+	env.background_mode = Environment.BG_SKY
+	sun.directional_shadow_max_distance = 120.0
+	sun.rotation_degrees = Vector3(-40, 215, 0)
+
+
+func _place(h: Node3D, id: String) -> SiteArt:
+	_outside()
+	var a := SiteArt.build(net, id)
+	a.position = Vector3.ZERO
+	a.rotation = Vector3.ZERO
+	h.add_child(a)
+	return a
+
+
+func _lattice(h: Node3D) -> void:
+	_place(h, "southwest")
+	await shot("site_lattice", Vector3(15, 3.0, -30), Vector3(-1, 17, 0), 68)
+	await shot("site_yard", Vector3(-5.5, 3.6, -15), Vector3(0.6, 1.5, 0), 55)
+	await shot("site_back", Vector3(9.5, 4.2, 12), Vector3(1.5, 1.6, 2), 55)
+
+
+func _monopole(h: Node3D) -> void:
+	_place(h, "northeast")
+	await shot("site_monopole", Vector3(15, 3.0, -30), Vector3(-1, 17, 0), 68)
+	await shot("site_top", Vector3(5, 33, -9), Vector3(-2.4, 38.5, 1.6), 62)
+
+
+func _roof(h: Node3D) -> void:
+	_place(h, "central")
+	await shot("site_roof", Vector3(-8, 4.5, -11), Vector3(0.5, 2.6, 1), 60)
+
+
+func _inside(h: Node3D) -> void:
+	var a := _place(h, "southwest")
+	a.work("keypad", "turn")
+	a._nodes.door.rotation.y = 1.6
+	await shot("in_door", Vector3(3.0, 1.85, -4.1), Vector3(3.4, 1.3, 2), 60)
+	await shot("in_racks", Vector3(2.45, 1.75, -2.1), Vector3(4.0, 1.15, 0.6), 72)
+	await shot("in_rack12", Vector3(2.75, 1.65, -0.85), Vector3(4.2, 1.45, -0.85), 62)
+	await shot("in_stations", Vector3(2.75, 1.55, 0.35), Vector3(4.2, 1.30, 0.35), 62)
+	await shot("in_combiner", Vector3(2.95, 1.75, 1.05), Vector3(4.2, 1.25, 1.28), 60)
+	await shot("in_entry", Vector3(3.5, 1.75, 1.2), Vector3(2.2, 2.05, 1.95), 60)
+	await shot("in_wall", Vector3(3.7, 1.65, -0.9), Vector3(2.2, 1.45, -1.25), 75)
+	await shot("in_battery", Vector3(3.0, 1.7, 0.7), Vector3(3.3, 0.95, 3.0), 68)
+
+
+func _faults(h: Node3D) -> void:
+	RadioFaults.inject(net, "arrestor", "southwest")
+	RadioFaults.inject(net, "ground_bar", "southwest")
+	RadioFaults.inject(net, "wet_jumper", "southwest")
+	RadioFaults.inject(net, "rectifier", "southwest")
+	RadioFaults.inject(net, "battery", "southwest")
+	RadioFaults.inject(net, "cavity", "southwest")
+	var a := _place(h, "southwest")
+	a.work("keypad", "turn")
+	await shot("bad_entry", Vector3(3.3, 1.75, 1.4), Vector3(2.2, 2.05, 1.95), 60)
+	await shot("bad_rack1", Vector3(2.95, 1.45, -1.15), Vector3(4.2, 1.30, -1.15), 62)
+
+
+func _tools(h: Node3D) -> void:
+	ground.visible = false
+	RadioFaults.inject(net, "crushed_coax", "southeast")
+	var m := RadioArt.monitor_set()
+	m.position.x = 0.19
+	h.add_child(m)
+	m.get_meta("face").show_data(RadioBench.monitor_data(net.site("southeast"), 2))
+	var a := RadioArt.analyser()
+	a.position.x = -0.19
+	h.add_child(a)
+	var d := RadioTools.distance(net.site("southeast"), "tx")
+	a.get_meta("face").show_data({"x": d.m, "y": d.db, "pass": false, "note": "Largest: %.0f dB at %.1f m" % [d.peak_db, d.peak_m]})
+	await shot("tools", Vector3(0.05, 0.27, -0.85), Vector3(-0.01, 0.12, 0), 36)
+
+
+func _pages(h: Node3D) -> void:
+	RadioFaults.inject(net, "wrong_tone", 7100461)
+	var list := [RadioBench.for_radio(net, 7100461), RadioBench.for_radio(net, 7100450), RadioBench.for_site(net, "southeast", "distance"), RadioBench.for_site(net, "southwest", "monitor"), RadioBench.for_site(net, "southwest", "sweep"), RadioBench.for_site(net, "southwest", "watts")]
+	RadioFaults.inject(net, "plug_group", 7100450)
+	var layer := CanvasLayer.new()
+	h.add_child(layer)
+	for i in list.size():
+		var b: RadioBench = list[i]
+		layer.add_child(b)
+		b.position = Vector2(260, 100)
+		if i < 2:
+			b.page = ["Conventional", "Talkgroups"][i]
+			b.read_radio()
+		await shot("page%d" % (i + 1), Vector3(0, 1, -3), Vector3(0, 1, 0))
+		b.free()
+
+
+## Held up in front of the player, with a yard to look at.
+func _hand(h: Node3D) -> void:
+	_place(h, "southwest")
+	var r := RadioArt.handheld("TH-100")
+	cam.add_child(r)
+	RadioArt.show_radio(r, net, 7100402)
+	RadioArt.in_view(r)
+	await shot("hand", Vector3(-1.5, 1.7, -13), Vector3(0.5, 2.6, 0), 70)
+	RadioArt.in_view(r, true)
+	await shot("hand_talk", Vector3(-1.5, 1.7, -13), Vector3(0.5, 2.6, 0), 70)
+	r.free()
