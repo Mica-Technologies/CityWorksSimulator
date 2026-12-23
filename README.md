@@ -93,7 +93,7 @@ numbers are made simple for play, and in a real emergency you call for help.
 You need Godot 4.8 and Node 24 or later. The map is generated, not stored in git, so build it once:
 
 ```
-node --max-old-space-size=12000 tools/world/build.mjs
+node tools/world/build.mjs
 ```
 
 Then open `game/` in Godot and press Play. To make a Windows program in `export/windows-x64`:

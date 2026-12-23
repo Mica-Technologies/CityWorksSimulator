@@ -40,7 +40,7 @@ jobs:
 
       # Fails when an approach breaks a Standard of the MUTCD.
       - name: Build the map
-        run: node --max-old-space-size=12000 tools/world/build.mjs merrimack
+        run: node tools/world/build.mjs merrimack
 
       - name: Run the tests
         run: node tools/test.mjs godot

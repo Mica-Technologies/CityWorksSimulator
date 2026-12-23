@@ -109,7 +109,7 @@ jobs:
           grep '^config/version' game/project.godot
 
       - name: Build the map
-        run: node --max-old-space-size=12000 tools/world/build.mjs merrimack
+        run: node tools/world/build.mjs merrimack
 
       - name: Export every platform
         run: |

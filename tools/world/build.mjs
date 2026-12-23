@@ -4,7 +4,7 @@
 //   chunks/<x>_<z>.bin  everything within a 200 m square, drawn near the player
 //   far.bin             a light version of every square, for the distance
 //   prefabs.bin         houses, trees and street furniture
-//   world.json          the road network, lane paths and every signal's design
+//   world.json          the road network and every signal's design
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,7 @@ import { survey, writeRadio } from './radio_map.mjs';
 import { writeCell } from './cell_map.mjs';
 import { planMetro } from './metro.mjs';
 import * as buses from './transit.mjs';
+import { Spill } from './spill.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -579,6 +580,8 @@ function norm3(v) { const l = Math.hypot(...v); return v.map((x) => x / l); }
 log(`${buildings.length} buildings, ${Object.keys(HOUSES).reduce((n, k) => n + [...chunks.values()].reduce((a, c) => a + (c.inst[k] || []).length / 16, 0), 0)} houses`);
 
 // The bus stops come before the paint: nobody parks in them.
+// What is drawn waits on disk from here on, or the squares of a large map would not fit in memory.
+const spill = new Spill(), put_by = (n = 0, every = 1) => { if (n % every === 0) spill.flush(chunks); };
 const transitCtx = { net, cfg: MAP.transit, width, strip, centre, band, put, chunkAt, lot, roadY, stAt, isBridge, KERB, V3, solid, UPN };
 const transit = MAP.transit ? buses.plan(transitCtx) : null;
 
@@ -602,6 +605,7 @@ for (const e of net.edges) {
 		for (const side of [1, -1]) sideStrips(e, a, b, side, c, kerbed);
 	}
 	bridgeDeck(e);
+	put_by(e.id + 1, 300);
 }
 /** From the edge of the pavement outward: kerb, verge, sidewalk, and the slope to the ground. */
 function sideStrips(e, a, b, side, c, kerbed) {
@@ -751,8 +755,10 @@ for (const n of net.nodes) {
 			if (turn > 0) q(c.kit.get(town ? 'concrete' : 'grass'), a.x, a.f, b.f, b.x, UPN, [town ? 0.4 : 0, 0]);
 		}
 	}
+	put_by(n.id + 1, 500);
 }
 log('pavement');
+put_by();
 
 // ================================================================ markings
 const LW = 0.1;
@@ -897,6 +903,7 @@ function word(e, s, o, dir) {
 	bar(x(3) + W / 2 - T / 2, x(3) + W / 2 + T / 2, 0, 0.55); for (let k = 0; k < 5; k++) for (const m of [1, -1]) bar(x(3) + W / 2 + m * (0.02 + k * 0.034) - 0.04, x(3) + W / 2 + m * (0.02 + k * 0.034) + 0.04, 0.5 + k * 0.1, 0.62 + k * 0.1);
 }
 log(`markings, and ${drawLoops(signals, net, { onRoad, chunkAt })} saw cuts over loops`);
+put_by();
 
 // ================================================================ street furniture
 const hydrants = [], manholes = [];
@@ -906,6 +913,7 @@ if (transit) log('buses: ' + Object.entries({ ...buses.paint(transitCtx, transit
 const WIRE = [0.02, 0.02, 0.022];
 const bikeCtx = { net, signals, chunkAt, onRoad, band, centre, strip, width, put, roadY, V3, solid, stAt, R2: r2, R3: r3 };
 log('bicycles: ' + Object.entries(bikes.build(bikeCtx)).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
+put_by();
 const chains = [], lamps = [];
 for (const e of net.edges) {
 	if (e.cls === 'ramp') continue;
@@ -1035,6 +1043,7 @@ if (railX) {
 	}
 	log('railroad');
 }
+put_by();
 
 // ================================================================ woods, then the ground itself
 for (let j = 0; j < NC * 20; j++) for (let i = 0; i < NC * 20; i++) {
@@ -1043,7 +1052,11 @@ for (let j = 0; j < NC * 20; j++) for (let i = 0; i < NC * 20; i++) {
 	const p = D === 'rural' ? (wood > 0.3 ? 0.62 : 0.03) : D === 'suburb' ? (wood > 0.45 ? 0.5 : 0.1) : ['retail', 'office', 'industrial'].includes(D) ? (wood > 0.56 ? 0.4 : 0.02) : D === 'urban' ? 0.09 : 0.015;
 	if (hash2(i, j, 3) < p && lot([x, z], [1, 0], 1.6, 1.6)) tree([x, z], trees.wood);
 }
-for (const c of chunks.values()) {
+const wet = (c) => Math.abs((c.i + 0.5) * CHUNK - HALF - riverX((c.j + 0.5) * CHUNK - HALF)) < 330;
+// Their places among the materials of each square; the ground itself comes with `ground`.
+for (const c of chunks.values()) { for (const kit of [c.kit, c.far]) { kit.get('ground'); if (wet(c)) kit.get('water'); } c.far.get('canopy'); }
+/** The ground of one square, its water and its far trees: drawn last of all, when the square is written. */
+function ground(c) {
 	const x0 = c.i * CHUNK - HALF, z0 = c.j * CHUNK - HALF, S = c.kit.get('ground'), F = c.far.get('ground');
 	const n = CHUNK / STEP, ids = [];
 	const nrm = (x, z) => { const h = 5, a = landY(x - h, z), b = landY(x + h, z), p = landY(x, z - h), q = landY(x, z + h); return norm3([a - b, 2 * h, p - q]); };
@@ -1060,8 +1073,7 @@ for (const c of chunks.values()) {
 	const m = 8, fi = [];
 	for (let b = 0; b <= m; b++) for (let a = 0; a <= m; a++) { const x = x0 + a * CHUNK / m, z = z0 + b * CHUNK / m, r = Math.max(landY(x, z), Math.abs(landY(x, z) - roadY([x, z])) < 0.6 ? roadY([x, z]) - 0.1 : -99); fi.push(F.vert([x, r, z], nrm(x, z), [x, z], [wood(x, z), town(x, z)])); }
 	for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const k = b * (m + 1) + a; F.tri(fi[k], fi[k + 1], fi[k + m + 2]); F.tri(fi[k], fi[k + m + 2], fi[k + m + 1]); }
-	const near = Math.abs(x0 + CHUNK / 2 - riverX(z0 + CHUNK / 2)) < 330;
-	if (near) for (const kit of [c.kit, c.far]) kit.get('water').quad([x0, WATER, z0], [x0 + CHUNK, WATER, z0], [x0 + CHUNK, WATER, z0 + CHUNK], [x0, WATER, z0 + CHUNK], null, [0, 0], UPN);
+	if (wet(c)) for (const kit of [c.kit, c.far]) kit.get('water').quad([x0, WATER, z0], [x0 + CHUNK, WATER, z0], [x0 + CHUNK, WATER, z0 + CHUNK], [x0, WATER, z0 + CHUNK], null, [0, 0], UPN);
 	// Far trees are lumps: enough of them to keep the woods full.
 	const T = c.far.trees || [];
 	delete c.far.trees;
@@ -1089,21 +1101,34 @@ const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, ch
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'chunks'), { recursive: true });
 fs.writeFileSync(path.join(OUT, '.gdignore'), '');
-if (metro) await metro.finish(OUT, chunks, CHUNK);
+if (metro) await metro.finish(OUT, CHUNK);
 let bytes = 0, tris = 0, worst = 0;
-const farParts = [], farIndex = {};
+const farParts = [], farIndex = {}, open = metro?.opener(CHUNK);
 let farOff = 0;
-const all = [...chunks], packed = [];
-for (let k = 0; k < all.length; k += 32) packed.push(...await Promise.all(all.slice(k, k + 32).map(async ([, c]) => { delete c.far.s.none; const out = await Promise.all([pack({ surfaces: c.kit.s, instances: c.inst, faces: c.faces, boxes: c.boxes, extra: { labels: c.labels } }), pack({ surfaces: c.far.s })]); return out; })));
-for (const [n, [key, c]] of all.entries()) {
-	const t = Object.values(c.kit.s).reduce((n, s) => n + s.i.length / 3, 0);
-	tris += t; worst = Math.max(worst, t);
-	bytes += save(path.join(OUT, 'chunks', `${key}.bin`), packed[n][0]);
-	const f = packed[n][1];
-	farIndex[key] = [farOff, f.length];
-	farOff += f.length;
-	farParts.push(f);
+// A row of squares at a time is finished, packed, written and let go.
+put_by();
+const all = [...chunks];
+for (let k = 0; k < all.length; k += 32) {
+	const row = all.slice(k, k + 32);
+	const packed = await Promise.all(row.map(async ([key, c]) => {
+		spill.load(c);
+		ground(c);
+		open?.(key, c);
+		delete c.far.s.none;
+		const t = Object.values(c.kit.s).reduce((n, s) => n + s.i.length / 3, 0);
+		tris += t; worst = Math.max(worst, t);
+		return Promise.all([pack({ surfaces: c.kit.s, instances: c.inst, faces: c.faces, boxes: c.boxes, extra: { labels: c.labels } }), pack({ surfaces: c.far.s })]);
+	}));
+	for (const [n, [key, c]] of row.entries()) {
+		const [near, f] = packed[n];
+		bytes += save(path.join(OUT, 'chunks', `${key}.bin`), near);
+		farIndex[key] = [farOff, f.length];
+		farOff += f.length;
+		farParts.push(f);
+		c.kit = c.far = c.inst = c.faces = c.boxes = null;
+	}
 }
+spill.close();
 save(path.join(OUT, 'far.bin'), Buffer.concat(farParts));
 const pf = {}, pfParts = [];
 let pfOff = 0;
