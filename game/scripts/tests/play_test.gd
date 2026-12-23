@@ -192,6 +192,8 @@ func _scrolled(c: Node) -> bool:
 
 func pic(name_: String) -> void:
 	await frames(12)
+	if DisplayServer.get_name() == "headless":
+		return      # nothing is drawn, and the wait for it would never end
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s.jpg" % name_, 0.9)
 
