@@ -53,9 +53,9 @@ func _init() -> void:
 	helper = MetroCoach.new()
 	guide = [
 		["The handle", "One handle does it all. Forward gives power, 1 to 4. The middle is coast. Back gives brakes, 1 to 4. Brake 2 is a comfortable stop from any speed; Brake 4 is as hard as a normal stop gets. {train_stop} is the emergency brake: people fall over, so save it for emergencies."],
-		["Signals and the cab limit", "The line is cut into blocks, and only one train may be in each. Green: at least two blocks are clear. Yellow: the next signal is red. Red: stop. The LIMIT in the cab counts all that for you and never goes above what the curve allows. Stay over it for more than a few seconds and the train brakes by itself. Pass a red signal and it trips: the emergency brake comes on and you have to call control."],
+		["Signals and the cab limit", "The line is cut into blocks, and only one train may be in each. Green: at least two blocks are clear. Yellow: the next signal is red. Red: stop. The LIMIT in the cab works all that out for you and never goes above what the curve allows. Stay over it for more than a few seconds and the train brakes by itself. Pass a red signal and it trips: the emergency brake comes on and you have to call control."],
 		["Stopping at the mark", "Stop with the cab at the yellow S5 board, within 3 feet. Begin with Brake 2 when the display says so, ease to Brake 1 near the end, and let it roll the last few feet."],
-		["Doors", "Look which side the platform is on before you touch a door button. Opening the side over the tracks is the worst mistake an operator can make. Before you close, look at the platform cameras. The train will not take power until every door is shut."],
+		["Doors", "Check which side the platform is on before you touch a door button. Opening the side over the tracks is the worst mistake an operator can make. Before you close, look at the platform cameras. The train won't take power until every door is shut."],
 		["Time", "The display on your job card shows when to leave. Never leave early: people plan around it. A minute late is better than a second early."],
 		["Turning back", "At the end of the line, take your key out, walk through the train to the other cab and put it in there. The back is now the front."],
 		["When something goes wrong", "A door that won't close: find the one with the amber light and lock it out of use. A rider's alarm: go on to the next station, never stop in the tunnel. Brakes dragging: read the gauge in each car and cut out the one that stays up. Power gone: coast, stop if you have to, and call control. Then write it up on the run sheet."],
@@ -596,7 +596,7 @@ func _close(t: MetroTrain, i: int) -> void:
 		t.stuck = [active.info.door]
 		active.stage = 2
 		active.info.from = metro.sim.time
-		GameState.toast.emit("The doors are not all closed.", "warn")
+		GameState.toast.emit("The doors aren't all closed.", "warn")
 		_door_fix(t)
 
 
