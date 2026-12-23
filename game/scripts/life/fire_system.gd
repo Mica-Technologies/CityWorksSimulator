@@ -301,7 +301,7 @@ func initiate(device: Node, description: String) -> void:
 	if zone_option(zone, "disabled"):
 		# A disabled zone still shows on the panel, but sounds nothing.
 		log_event("DISABLED ZONE  " + description)
-		changed.emit()
+		_apply()     # the water still rings its gong
 		return
 	log_event("ALARM  " + description)
 	drill = false    # whatever began as a drill, this is an alarm like any other
