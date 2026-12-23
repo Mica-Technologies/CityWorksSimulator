@@ -160,18 +160,23 @@ func _sums(p: Premises.Place) -> void:
 				at.append(g.global_transform * g.multimesh.get_instance_transform(i))
 		for s in m.get_surface_count():
 			var mat: Material = g.material_override if g.material_override else (g.get_surface_override_material(s) if g is MeshInstance3D and g.get_surface_override_material(s) else m.surface_get_material(s))
-			var key := _look(mat) + (" cast" if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else "")
+			var casts := " cast" if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else ""
+			var key := _look(mat) + casts
+			var finishes: bool = mat is ShaderMaterial and mat.shader.resource_path.get_file().begins_with("plain")
 			var a := m.surface_get_arrays(s)
 			var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 			var nn: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 			var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] else PackedInt32Array(range(v.size()))
-			var q: Array = by.get_or_add(key, [0, 0.0, 0.0, 0.0, 0.0, 0.0])
 			var grid := Vector2.ZERO
 			if g is MeshInstance3D and g.get_instance_shader_parameter("grid_origin") != null:
 				grid = g.get_instance_shader_parameter("grid_origin")
-			var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] else PackedVector2Array()
+			var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2] if a[Mesh.ARRAY_TEX_UV2] and not finishes else PackedVector2Array()
 			for x in at:
 				for i in range(0, idx.size(), 3):
+					if finishes:
+						var j := idx[i]
+						key = _plain(a[Mesh.ARRAY_COLOR][j], a[Mesh.ARRAY_TEX_UV][j].x, a[Mesh.ARRAY_TEX_UV][j].y, a[Mesh.ARRAY_TEX_UV2][j].x, mat.shader.resource_path.contains("thin")) + casts
+					var q: Array = by.get_or_add(key, [0, 0.0, 0.0, 0.0, 0.0, 0.0])
 					var t0 := x * v[idx[i]] - p.at(0, 0, 0)
 					var t1 := x * v[idx[i + 1]] - p.at(0, 0, 0)
 					var t2 := x * v[idx[i + 2]] - p.at(0, 0, 0)
@@ -192,7 +197,11 @@ func _sums(p: Premises.Place) -> void:
 
 static func _look(m: Material) -> String:
 	if m is StandardMaterial3D:
-		return "plain %s %.2f %.2f" % [m.albedo_color.to_html(), m.roughness, m.metallic]
+		return _plain(m.albedo_color, m.roughness, m.metallic, m.metallic_specular, m.cull_mode == BaseMaterial3D.CULL_DISABLED)
 	if m is ShaderMaterial:
 		return "%s %s %s %s" % [m.shader.resource_path.get_file(), m.get_shader_parameter("pattern"), m.get_shader_parameter("base_color"), m.get_shader_parameter("tile_size")]
 	return "none"
+
+
+static func _plain(c: Color, rough: float, metal: float, shine: float, thin: bool) -> String:
+	return "plain %s %.2f %.2f %.2f%s" % [c.to_html(), rough, metal, shine, " thin" if thin else ""]

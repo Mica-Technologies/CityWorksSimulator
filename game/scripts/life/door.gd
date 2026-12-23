@@ -151,15 +151,13 @@ func _leaf_mesh(w: float, h: float, push: int, pair: bool, o: Dictionary, builde
 	const T := 0.0225
 	if style == GLASS:
 		_storefront(k, x1, y0, y1, push, pair)
-		var sheet := k.mesh(builder)
 		var hand_y := 1.02 - h / 2.0
-		var white := Props.material("sign_text", builder)
 		var facing := Basis.IDENTITY if push < 0 else Basis(Vector3.UP, PI)
 		# The word on the bar's touch pad, and the one on the plate behind the pull.
-		Remodel._text(sheet, "PUSH", 0.017, Vector3(x1 - 0.30, hand_y, push * (T + 0.0665)), Props.material("sign", builder), 0.0006, facing)
-		Remodel._text(sheet, "PULL", 0.016, Vector3(x1 - 0.045, hand_y + 0.30, -push * (T + 0.0006)), white, 0.0006, facing.rotated(Vector3.UP, PI))
-		builder._models[key] = sheet
-		return sheet
+		k.letter("sign", "PUSH", 0.017, Vector3(x1 - 0.30, hand_y, push * (T + 0.0665)), 0.0006, facing)
+		k.letter("sign_text", "PULL", 0.016, Vector3(x1 - 0.045, hand_y + 0.30, -push * (T + 0.0006)), 0.0006, facing.rotated(Vector3.UP, PI))
+		builder._models[key] = k.mesh(builder)
+		return builder._models[key]
 	var skin: String = {STEEL: "door_paint", SWING: "steel"}.get(style, "oak")
 	if lite:
 		var narrow := style != SWING
