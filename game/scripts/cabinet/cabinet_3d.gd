@@ -401,6 +401,19 @@ func set_open(on: bool, now := false) -> void:
 		tw.tween_callback(_clear_inside)
 
 
+## What somebody else has done to its doors.
+func follow(doors: Variant) -> void:
+	if doors is Array:
+		if doors[0] != open:
+			locked = not doors[0]
+			set_open(doors[0])
+		if doors[1] != police_open:
+			police_locked = not doors[1]
+			police_open = doors[1]
+			play("door")
+			create_tween().tween_property(_police, "rotation:y", deg_to_rad(125.0) if police_open else 0.0, 0.4)
+
+
 func _try_police() -> void:
 	if police_locked:
 		if not _key_fits(1):

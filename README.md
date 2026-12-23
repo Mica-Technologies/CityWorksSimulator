@@ -13,7 +13,12 @@ Read the panel, find the pulled handle, the dead horn, the loose wire or the wor
 prove it with a real alarm. Put the building on test with the monitoring station first, or a fire engine
 comes through the signals for nothing. So far there is one building.
 
-This trade has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
+**Radio technician.** You keep the radios of the police, the fire department and the works crews on the air.
+Programs go into portables on the shop's bench, cables and antennas into the vehicles in the yard. Five sites
+with towers stand in the city: find the wet jumper, the dead rectifier or the slipped clock, tell dispatch,
+turn the transmitters off, climb, mend it, and measure it again.
+
+Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
 
@@ -50,11 +55,25 @@ These are the keys to begin with. Settings, Controls changes any of them.
 | Tab, M | tablet, map |
 | L | light |
 | C | come down in the bucket |
+| P | phone |
+| Enter, V, B | with others: write, talk to those near you, talk on the radio |
 | Esc | step back, or pause |
 
 Up close to a controller the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR,
 Home for MAIN, End for BACK, Page Down for PAGE.
 On the rack unit A to F, Y and N work too.
+
+## Play together
+
+Up to eight people on one home network can share a city, in one trade or each in their own. **Play together** on
+the front page or in the pause menu opens your company to the network, and finds the ones that are open. The host's
+computer keeps the careers, the clock and the weather.
+
+You see each other, each other's trucks and work, and the same traffic. Doors you open, switches you throw and
+parts you pull are so for everybody. Hold V to talk to people near you, or B for the radio. The microphone is open
+only while you use it, and Settings, Sound turns voices off. Nothing leaves the local network, and addresses
+outside it are refused. If others cannot find the host, let the game through the host's firewall on private networks
+(UDP ports 24850 and 24851).
 
 ## How real it is
 
@@ -101,6 +120,8 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/cabinet` | the cabinet you open, and the controller's front panel |
 | `game/scripts/jobs` | the faults, the calls and the marking |
 | `game/scripts/fire`, `game/scripts/life` | the life safety trade, and the buildings with their fire alarm systems |
+| `game/scripts/radio_net`, `game/scripts/radio` | the radio trade with its system and sites, and the dispatcher |
+| `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |
 | `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [releasing](docs/releasing.md) |

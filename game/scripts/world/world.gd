@@ -38,7 +38,7 @@ var _tasks: Array[int] = []
 var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
-const REACH := {"basin": 90.0, "manhole": 90.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "light_acorn": 420.0}
+const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "light_acorn": 420.0}
 
 
 func setup(map: Dictionary) -> void:

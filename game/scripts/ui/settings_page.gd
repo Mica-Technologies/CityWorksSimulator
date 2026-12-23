@@ -171,6 +171,7 @@ func _game() -> void:
 func _controls() -> void:
 	_slide("Mouse speed", "How fast the view turns.", "mouse_sensitivity", 0.2, 3.0, 0.1, "x")
 	_tick("Mouse up looks down", "Turns the view the other way up and down.", "invert_y")
+	_tick("Hold the phone and the tablet", "The phone, the truck's tablet and the desk computer are things in your hands and on the desk. Turn it off to have their pages fill the view, with larger words.", "held_devices")
 	_pick("Longer work", "Taking a part out or fitting one takes a moment. Hold the key, or press it once and let it go.", "press_once", ["Hold the key", "Press once"])
 	var group := ""
 	for a: Array in Keys.LIST:
@@ -198,6 +199,11 @@ func _sound() -> void:
 	_slide("Everything", "All sound.", "master_db", -40, 6, 1, "dB")
 	_slide("City", "Traffic, engines, sirens, trains and weather.", "city_db", -40, 6, 1, "dB")
 	_slide("Alarms", "Horns, bells and voices of the fire alarm systems. Real ones are painful up close. These need not be.", "alarm_db", -40, 6, 1, "dB")
+	_pick("Radio", "What the radio on your shoulder is set to. It carries police, fire and city works.", "radio", ["Off", "My own channel", "Every channel"])
+	_slide("Radio volume", "Dispatchers and crews on the air.", "radio_db", -40, 6, 1, "dB")
+	_pick("Voices of other players", "When you play together. Hold %s to talk to those near you, or %s for the radio. The microphone is open only around that." % [Keys.title("talk"), Keys.title("talk_radio")], "voice", ["Off", "On"])
+	_slide("Their volume", "How loud other players are.", "voice_db", -20, 12, 1, "dB")
+	_pick("Radio in words", "What is said on the air is written at the bottom of the screen too.", "captions", ["Off", "On"])
 	_tick("Quiet in the background", "No sound while another window is in front.", "hush_behind")
 
 
@@ -335,7 +341,7 @@ func _reset() -> void:
 	if page == "Graphics":
 		Graphics.choose(1)
 	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes"],
-			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot"]}.get(page, []):
+			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind", "radio", "radio_db", "captions", "voice", "voice_db"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot", "held_devices"]}.get(page, []):
 		GameState.set(k, GameState.fresh[k].duplicate() if GameState.fresh[k] is Dictionary else GameState.fresh[k])
 	GameState.save_settings()
 	_again()

@@ -21,7 +21,17 @@ func tab(name_: String, v: VBoxContainer) -> bool:
 
 
 func again() -> void:
-	w.show_("tablet")
+	if game.devices.phone.up:
+		game.devices.phone.show_app(game.devices.phone.app)
+	else:
+		w.show_("tablet")
+
+
+func causes() -> Array:
+	if _choices.is_empty() or crew.active.kind not in _choices:
+		_choices = crew.choices()
+		_cause = ""
+	return _choices
 
 
 func go(name_: String) -> void:
@@ -103,9 +113,7 @@ func _active(b: VBoxContainer) -> void:
 	b.add_child(UI.label("Before you leave", 20, UI.TEXT, true))
 	for c: Array in crew.checks():
 		b.add_child(UI.check(c[0], c[1]))
-	if _choices.is_empty() or j.kind not in _choices:
-		_choices = crew.choices()
-		_cause = ""
+	causes()
 	if not _choices.is_empty():
 		b.add_child(UI.label("What was the cause?", 20, UI.TEXT, true))
 	var group := ButtonGroup.new()

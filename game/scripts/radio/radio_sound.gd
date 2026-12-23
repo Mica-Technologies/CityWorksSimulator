@@ -122,7 +122,7 @@ func _process(delta: float) -> void:
 func _set_levels() -> void:
 	var bad := clampf((0.85 - quality) / 0.8, 0.0, 1.0)
 	var voice := volume_db - 5.0 * bad - (70.0 if _lost or quality < DEAF else 0.0)
-	var hiss := volume_db + (lerpf(-46.0, -21.0, sqrt(bad)) if quality >= DEAF else -80.0) + (3.0 if _lost else 0.0)
+	var hiss := volume_db + (lerpf(-58.0, -26.0, sqrt(bad)) if quality >= DEAF else -80.0) + (3.0 if _lost else 0.0)
 	_voice.volume_db = voice
 	_voice_3d.volume_db = voice
 	_hiss.volume_db = hiss

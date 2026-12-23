@@ -1,0 +1,137 @@
+class_name Mate
+extends Node3D
+## Another player: the person, their truck, their name, and their voice.
+
+const COAT := ["7a5a14", "8a2f1c", "1f5a7a", "2f6a35", "5a3a78", "7a7a7a"]
+
+var game: Game
+var id := 0
+var name_ := ""
+var trade := ""
+var body: Human
+var ride := MultiMeshInstance3D.new()
+var voice := AudioStreamPlayer3D.new()
+var tag := Label3D.new()
+var truck_at := Transform3D.IDENTITY
+var driving := false
+var low := false
+var talking := 0.0
+var speed := 0.0
+var _to := Vector3.ZERO
+var _yaw := 0.0
+var _pitch := 0.0
+var _new := true
+var _kind := ""
+var _block := AnimatableBody3D.new()
+var _playback: AudioStreamGeneratorPlayback
+var _held := PackedFloat32Array()
+
+
+func _ready() -> void:
+	body = Human.make(hash(name_) % 9000 + id, "worker")
+	add_child(body)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.instance_count = 0
+	ride.multimesh = mm
+	ride.top_level = true
+	add_child(ride)
+	var cs := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(2.15, 1.7, 7.2)
+	cs.shape = b
+	cs.position.y = 1.35
+	_block.sync_to_physics = false
+	_block.collision_layer = 2
+	_block.collision_mask = 0
+	_block.add_child(cs)
+	ride.add_child(_block)
+	tag.text = name_
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font = UI.display_font()
+	tag.font_size = 40
+	tag.pixel_size = 0.0045
+	tag.outline_size = 12
+	tag.position.y = 2.05
+	tag.visibility_range_end = 60.0
+	add_child(tag)
+	var g := AudioStreamGenerator.new()
+	g.mix_rate = Talk.RATE
+	g.buffer_length = 0.5
+	voice.stream = g
+	voice.unit_size = 6.0
+	voice.max_distance = 45.0
+	voice.position.y = 1.6
+	voice.bus = &"Master"
+	add_child(voice)
+
+
+func place() -> Vector3:
+	return truck_at.origin if driving else _to
+
+
+func pose(p: Array) -> void:
+	_to = p[0]
+	_yaw = p[1]
+	_pitch = p[2]
+	low = p[3]
+	driving = p[4]
+	truck_at = p[5]
+	if _kind != str(p[6]):
+		_kind = p[6]
+		ride.multimesh.instance_count = 0
+		ride.multimesh.mesh = Vehicles.mesh(_kind)
+		ride.multimesh.instance_count = 1
+		ride.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
+		ride.multimesh.set_instance_color(0, Color(0.84, 0.84, 0.82))
+		ride.global_transform = truck_at
+	if _new or _to.distance_to(global_position) > 12.0:
+		global_position = _to
+		ride.global_transform = truck_at
+		_new = false
+
+
+func _process(delta: float) -> void:
+	var k := 1.0 - exp(-delta * 14.0)
+	var was := global_position
+	global_position = global_position.lerp(_to, k)
+	rotation.y = lerp_angle(rotation.y, _yaw, k)
+	ride.global_transform = ride.global_transform.interpolate_with(truck_at, k)
+	speed = lerpf(speed, Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001), 0.25)
+	# Not from inside their head, when two come to one spot.
+	body.visible = not driving and game.player.cam.global_position.distance_to(global_position + Vector3(0, 1.6, 0)) > 0.55
+	tag.global_position = (ride.global_position + Vector3(0, 3.6, 0)) if driving else global_position + Vector3(0, 2.05, 0)
+	talking = maxf(0.0, talking - delta)
+	voice.volume_db = GameState.voice_db
+	tag.modulate = UI.DARK.GREEN if talking > 0.0 else Color.WHITE
+	_feed()
+	if driving:
+		return
+	body.walk(speed if speed > 0.2 else 0.0, delta)
+	body._to(Human.HEAD, _pitch * 0.7, 0.0, 0.0, 0.4)
+	body.scale.y = lerpf(body.scale.y, 0.72 if low else 1.0, k)
+
+
+## Speech that has come over the network, near them, played where they stand.
+func hear(samples: PackedFloat32Array) -> void:
+	talking = 0.35
+	_held.append_array(samples)
+	if _held.size() > Talk.RATE:
+		_held = _held.slice(_held.size() - Talk.RATE / 4)
+	if not voice.playing:
+		voice.play()
+		_playback = voice.get_stream_playback()
+
+
+func _feed() -> void:
+	if _playback == null or not voice.playing:
+		return
+	var n := mini(_playback.get_frames_available(), _held.size())
+	for i in n:
+		_playback.push_frame(Vector2(_held[i], _held[i]))
+	_held = _held.slice(n)
+	if _held.is_empty() and talking <= 0.0:
+		voice.stop()
+		_playback = null

@@ -37,6 +37,7 @@ and emergency lights come out.
 |---|---|
 | `map.json` | name, region, size, number of signals, local rules and agency names |
 | `world.json` | street network, lanes and the full design of each signal |
+| `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |
 | `chunks/` | each 200 m square in full detail |
 | `far.bin` | the light version of every square |
 | `prefabs.bin` | houses, trees and street furniture |
