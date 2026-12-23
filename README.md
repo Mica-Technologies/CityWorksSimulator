@@ -8,10 +8,11 @@ traffic signals, all 255 of them. Calls come in. You drive out, open the cabinet
 right key, read the monitor, meter the circuits, change the bad part or the bad timing, watch it run,
 lock up and file the report.
 
-**Life safety technician.** You look after the fire alarm and the sprinklers of the buildings in your care.
-Read the panel, find the pulled handle, the dead horn, the loose wire or the worn battery, mend it, and
-prove it with a real alarm. Put the building on test with the monitoring station first, or a fire engine
-comes through the signals for nothing. So far there is one building.
+**Life safety technician.** You look after the fire alarms, sprinklers, emergency lights and exit signs
+of 22 buildings, from a corner restaurant to a hospital. Read the panel, find the pulled handle, the dead
+horn, the loose wire or the worn battery, mend it, and prove it with a real alarm. Run the emergency lights
+on their batteries for ninety minutes and measure what reaches the floor. Put the building on test with the monitoring station first, or a fire engine
+comes through the signals for nothing.
 
 This trade has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 

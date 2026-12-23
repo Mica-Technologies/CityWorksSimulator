@@ -282,7 +282,10 @@ func gaze(at: Vector3, what: String) -> void:
 	for r: float in [2.4, 1.6, 3.2, 1.0]:
 		for i in 24:
 			var q := at + Vector3(cos(i * TAU / 24.0) * r, 0, sin(i * TAU / 24.0) * r)
-			if not clear(q):
+			q.y = floor_(q)
+			var eye := q + Vector3.UP * Player.EYE
+			var seen := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye.lerp(at, 1.0 - 0.3 / eye.distance_to(at)), 1))
+			if not seen.is_empty() or not clear(q):
 				continue
 			await t.frames(2)
 			var to := at - p.cam.global_position
@@ -479,8 +482,24 @@ func false_alarm() -> void:
 		cam.queue_free()
 		p.cam.current = true
 	t.ok(game.alarm.did("engine") > 0, "it is on the job's record")
+	var party: Variant = game.watch._calls.get("office", {}).get("party")
+	t.ok(is_instance_valid(party) and party._who.size() == 2, "two firefighters get out")
+	if is_instance_valid(party) and party._who.size() == 2:
+		var cam := Camera3D.new()
+		t.add_child(cam)
+		cam.current = true
+		for n in 2:
+			await fast(4.0 if n == 0 else 16.0)
+			var h: Human = party._who[0][0]
+			var ahead := -h.global_basis.z
+			cam.look_at_from_position(h.global_position + ahead * (3.2 if n == 0 else 1.9) + Vector3(0, 1.6, 0) + ahead.cross(Vector3.UP) * 0.9, h.global_position + Vector3.UP)
+			await t.frames(6)
+			await t.pic("fa_firefighters_%d" % n)
+		t.ok(at_().fire.sim.room_at(party._who[0][0].global_position + Vector3.UP) >= 0, "they go in")
+		cam.queue_free()
+		p.cam.current = true
 	s.reset()
-	await fast(60.0)
+	await fast(100.0)
 	t.ok(game.fire.engine == null and not at_().fire.fd_on_site, "the engine goes home")
 	game.alarm.active.info.signed = true
 	game.alarm.active.proved[FireFaults.smokes(at_()).filter(func(q: Device) -> bool: return q.zone_label() == j.fault.zone)[0]] = true
@@ -637,3 +656,36 @@ func pages() -> void:
 	GameState.ui_scale = 1.0
 	GameState.save_settings()
 	w.close()
+
+
+## What an alarm costs in the biggest building, part by part.
+func alarm_prof() -> void:
+	where = GameState.args.get("place", "hospital")
+	var most := 0
+	for id: String in ["hospital", "midrise", "apartments", "school", "city_school", "mall", "hospital"]:
+		await game.visit(game.main.premises.find(id), false)
+		await fast(3.0)
+		most = maxi(most, t.get_tree().get_nodes_in_group("room_probes").filter(func(q: ReflectionProbe) -> bool: return q.is_visible_in_tree()).size())
+		print("  %s: %d rooms with reflections, %d shown" % [id, t.get_tree().get_nodes_in_group("room_probes").size(), most])
+	t.ok(most > 0 and most <= Premises.PROBES, "never more reflections than the renderer holds: %d" % most)
+	await game.visit(at_(), false)
+	var pl := at_()
+	game.alarm.take(game.alarm.make("nac_dead", pl))
+	game.watch.test(pl, 120.0)
+	game.alarm.tell_people(pl, true)
+	for ringing: bool in [false, true]:
+		if ringing:
+			game.alarm._try(FireFaults.smokes(pl)[0])
+			await fast(6.0)
+		print("ringing: %s, in alarm: %s" % [ringing, pl.system.in_alarm])
+		var from := Time.get_ticks_msec()
+		var f0 := Engine.get_process_frames()
+		while Time.get_ticks_msec() - from < 3000:
+			await t.get_tree().process_frame
+		print("  %.1f fps, process %.1f ms, physics %.1f ms" % [(Engine.get_process_frames() - f0) / 3.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
+		var w := game.alarm.wiring()
+		for q: Array in [["trade look", game.alarm._look], ["checks", game.alarm.checks], ["coach", game.fire_coach.refresh], ["wiring", w.step], ["hearing", pl.fire.update_hearing], ["devices", pl.fire._tick_devices], ["read signals", pl.fire.crowd._read_signals.bind(pl.fire._devices)], ["fire step", pl.fire._tick], ["egress", pl.fire.egress._run.bind(0.0, 0.0)], ["hud slow", game.hud._slow], ["audible_active", pl.system.audible_active], ["sim step", pl.fire.sim.step]]:
+			var a := Time.get_ticks_usec()
+			for i in 3:
+				q[1].call()
+			print("  %s: %.2f ms" % [q[0], (Time.get_ticks_usec() - a) / 3000.0])

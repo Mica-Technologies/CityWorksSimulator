@@ -32,7 +32,8 @@ ACK stops the buzzer and nothing else. SILENCE stops the horns; the strobes go o
 - A false alarm costs marks. One that brings the engine costs far more, and a bill."""],
 	["Your tools", """- {hands} bare hands. {use} uses or changes a thing. Hold {work} for longer work: open a detector and blow it clean, or take a horn off its box and look at its wires.
 - {keys} the detector tester, a cup on a pole. Smoke for a smoke detector, warm air for a heat detector.
-- {meter} the meter. Point it at a device to read its terminals."""],
+- {meter} the meter. Point it at a device to read its terminals.
+- {gauge} the light meter. Point it at the floor to read foot-candles. It counts with the room's lights off."""],
 	["A horn that stays quiet", """Meter it while the alarm runs.
 - 24 volts and no sound: the horn is dead. Change it.
 - 0 volts: a wire is off, behind this one. The panel says OPEN CIRCUIT and names the circuit.
@@ -43,8 +44,23 @@ At rest a good circuit reads about 9 volts backwards. That is how the panel watc
 3. Take that one off its box, free the wire, and land the circuit again."""],
 	["Batteries", """The panel must run a day on its batteries and then sound an alarm for five minutes.
 - A worn pair shows 26 volts at rest and looks healthy. Load-test it: a good pair stays above 24, a worn pair falls below 20.
-- Change both, never one.
-An emergency light tells you nothing until you press TEST."""],
+- Change both, never one."""],
+	["Emergency lights", """Each has a charger, a battery and lamps of its own, and lights when its 120 volts go away. A green lamp means it is on charge. It says nothing about how long the battery will last.
+- TEST takes the 120 volts away for thirty seconds. Dark in seconds: the battery. One head dark: that head.
+- No green lamp, 120 volts at the meter: the charger board. No green lamp and 0 volts: a breaker, or the wrong wire.
+- 0 volts only when the room's lights are off: it hangs on the light switch. It has to be fed from ahead of it. Breaker 6 off first.
+- A red blink on one that tests itself: it has found something.
+- A remote head has no battery. It lives on the unit it is wired to."""],
+	["Light on the floor", """On the way out there should be 1 foot-candle on average when the power goes, and nowhere less than a tenth. After ninety minutes it may have faded to 0.6 on average.
+Turn the lights of the building off, press TEST, and hold the light meter to the floor. A head that somebody has knocked round lights the ceiling: hold {work} on the unit to turn it back."""],
+	["Exit signs", """- One over or beside every way out, and one wherever a stranger would not know which way to turn. The arrow points along the way.
+- It is lit day and night, on both sides if it has two, and can be read from 100 feet.
+- Nothing hangs in front of it, and nothing brighter beside it.
+- All dark at once: breaker 6 in the electrical panel. One dark, with its charge lamp green: the strip of lights behind the letters."""],
+	["Lights and signs, the rounds", """- Every month: press TEST on each unit, watch it for thirty seconds, and look at every sign.
+- Every year: ninety minutes on the batteries. Turn breaker 6 off, wait it out, and walk round to see which are still lit. Measure the floor in three rooms. Then breaker 6 on again.
+They need a day to charge afterwards, so do not do it before a busy night. Write down what every unit did.
+In a big building three teams share the work. The card counts your part."""],
 	["Sprinklers", """- One head opens at a time, over the fire, when the link in it melts. A knock with a ladder does the same.
 - A head is changed with the valve shut. Fit it before you open the valve.
 - The control valve shows its stem when it is open. The panel watches it.
@@ -53,7 +69,7 @@ An emergency light tells you nothing until you press TEST."""],
 - Used for one second is used. Change it.
 - Water for wood and paper. Carbon dioxide for live equipment. Class K for cooking oil. Dry chemical for most things, and a great mess. The same kind goes back on the same hook."""],
 	["False alarms", """Read the event list. The same detector each time, and no smoke: dust, steam, or an insect. Clean it, then test it with smoke. If it is still nervous, change it."""],
-	["Yearly inspection", """Every detector, every pull station, every horn and strobe, the waterflow switch, the valve switch, the batteries, the emergency light and the extinguishers.
+	["Yearly inspection", """Every detector, every pull station, every horn and strobe, the waterflow switch, the valve switch, the batteries and the extinguishers. The emergency lights have rounds of their own.
 Do what is quiet first and the noise at the end, all in one go. Then reset, key by key, and go back in service. Write down what you found, even if it is nothing."""],
 ]
 

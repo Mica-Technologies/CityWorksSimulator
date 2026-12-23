@@ -98,13 +98,17 @@ func how() -> String:
 func floor_by(u: Egress.Unit) -> Vector3:
 	var p: Premises.Place = _job.place
 	var space := p.root.get_world_3d().direct_space_state
-	var a := u.pos + u.normal * 1.7
-	# In a corridor the other wall is nearer than that.
-	var wall := space.intersect_ray(PhysicsRayQueryParameters3D.create(u.pos + u.normal * 0.25, a, 1))
-	if not wall.is_empty():
-		a = u.pos + u.normal * 0.55 * u.pos.distance_to(wall.position)
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + Vector3.DOWN * 6.0, 1))
-	return hit.position if not hit.is_empty() else a
+	var from := u.pos + u.normal * 0.25
+	var side := u.normal.cross(Vector3.UP)
+	# Not behind the other wall of a corridor, and not in the shadow of the furniture.
+	for q: Vector2 in [Vector2(1.7, 0), Vector2(1.2, 0), Vector2(2.4, 0), Vector2(0.8, 0), Vector2(1.5, 0.9), Vector2(1.5, -0.9), Vector2(3.0, 0.8), Vector2(3.0, -0.8), Vector2(0.8, 1.2), Vector2(0.8, -1.2)]:
+		var a := u.pos + u.normal * q.x + side * q.y
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, a, 1)).is_empty():
+			continue
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + Vector3.DOWN * 6.0, 1))
+		if not hit.is_empty() and hit.position.y < u.pos.y - 1.9 and space.intersect_ray(PhysicsRayQueryParameters3D.create(from, hit.position + Vector3.UP * 0.04, 1)).is_empty():
+			return hit.position
+	return u.pos + u.normal * 1.2 + Vector3.DOWN * 2.4
 
 
 func _panel() -> Device:

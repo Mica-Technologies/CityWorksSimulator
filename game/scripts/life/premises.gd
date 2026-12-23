@@ -94,8 +94,44 @@ func _process(delta: float) -> void:
 	_t = 0.25
 	for p in places:
 		_look(p)
+	_thin_probes()
 	if sky and (absf(_lit.x - sky.daylight) > 0.02 or _lit.y != GameState.night):
 		refresh()
+
+
+## The renderer holds 64 rooms' reflections at once and crashes on one more. A hospital has twice that, so
+## only the rooms nearest the eye have theirs. A floor away counts as far.
+const PROBES := 44
+var _probe_eye := Vector3.INF
+var _probe_near := []
+
+func _thin_probes() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye := cam.global_position
+	var up := places.filter(func(p: Place) -> bool: return p.ready and p.near).map(func(p: Place) -> String: return p.id)
+	if eye.distance_to(_probe_eye) < 1.5 and up == _probe_near:
+		return
+	_probe_eye = eye
+	_probe_near = up
+	var all := []
+	for p in places:
+		if not p.ready:
+			continue
+		for q: ReflectionProbe in p.builder.mine("room_probes"):
+			if not p.near:
+				q.visible = false
+				continue
+			var d := ((eye - q.global_position).abs() - q.size / 2.0).max(Vector3.ZERO)
+			all.append([Vector3(d.x, d.y * 4.0, d.z).length(), q])
+	if all.size() > PROBES:
+		all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	# First off, then on, so that there are never too many.
+	for i in range(PROBES, all.size()):
+		all[i][1].visible = false
+	for i in mini(PROBES, all.size()):
+		all[i][1].visible = true
 
 
 func _look(p: Place) -> void:
