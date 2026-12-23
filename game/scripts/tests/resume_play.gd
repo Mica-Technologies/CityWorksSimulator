@@ -10,7 +10,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["rear"], "police": ["flagger"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["rear"], "police": ["flagger"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"],
 }
 
 var t: Node
@@ -117,6 +117,10 @@ func _run(id: String, k: String, leave: int) -> void:
 			await a.job(k)
 		"police":
 			var a := PoliceHalf.new(t)
+			a.half = self
+			await a.job(k)
+		"tow":
+			var a := TowHalf.new(t)
 			a.half = self
 			await a.job(k)
 		"bus":
@@ -290,6 +294,13 @@ class TrashHalf extends TrashPlay:
 
 
 class PoliceHalf extends PolicePlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class TowHalf extends TowPlay:
 	var half: ResumePlay
 	func obey(st: Dictionary) -> void:
 		if not await half.between(st.id):

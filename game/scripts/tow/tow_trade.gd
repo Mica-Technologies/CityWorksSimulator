@@ -41,6 +41,7 @@ var _lot_root: Node3D
 var _lot_key := ""
 var _wait := 0.0
 var _touched := {}
+var _again := false                  # the job comes back from a save: its cars are not left to chance
 
 
 func _init() -> void:
@@ -328,6 +329,140 @@ func _find_hydrant(j: Dictionary) -> void:
 					return
 
 
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return ready_()
+
+
+func pack_job() -> Dictionary:
+	var d := _as_it_stands()
+	if not built():
+		return d
+	var known := papers.keys().filter(func(c: Variant) -> bool: return is_instance_valid(c) and c is Casualty and c in cases)
+	d.cases = known.map(_case)
+	d.stored = papers.keys().filter(func(c: Variant) -> bool: return not c in known).map(func(c: Variant) -> Dictionary: return papers[c].duplicate(true))
+	d.zone = zone.kept()
+	d.span = [zone.from, zone.to]
+	d.vest = hands.vest
+	d.truck = Unfinished.props(truck, KEPT)
+	d.arms = truck.armed()
+	var w := truck.winch
+	if w.state == "on" and w.on in known:
+		d.rope = [known.find(w.on), w.eye, w.out, w.free]
+	if is_instance_valid(mess):
+		d.mess = mess.kept()
+	return d
+
+
+const KEPT := ["sort", "slide", "tilt", "reach_", "up", "lights", "work"]
+const CASE := ["where", "park", "bog", "scraped", "straps", "dolly", "u", "x", "yaw", "low_end", "dragged"]
+
+
+func _case(c: Casualty) -> Dictionary:
+	return {"kind": c.car.kind, "paint": papers[c].paint, "at": c.car.global_transform, "bends": c.car.bends(), "is": Unfinished.props(c, CASE),
+		"wheels": c.wheels.map(func(w: Dictionary) -> Array: return [w.bad, w.flat, w.skate]), "papers": papers[c].duplicate(true)}
+
+
+## Nothing but the ground it happened on: the rest comes out of the save.
+func _bare_scene() -> void:
+	_scene = Node3D.new()
+	game.main.add_child(_scene)
+	hands.home = _scene
+	_lay(active.s, active.s)
+
+
+## From far off only when the cars are on the truck, or stand where the player is: at the yard, say.
+func unpack_far(d: Dictionary) -> bool:
+	super(d)
+	_again = d.has("cases")
+	if _again and not is_instance_valid(_scene) and d.cases.all(func(q: Dictionary) -> bool: return q.is.where != "road" or game.main.world.ground(q.at.origin, -99.0) > -90.0):
+		_bare_scene()
+	return true
+
+
+func unpack_job(d: Dictionary) -> bool:
+	var info: Dictionary = active.info.duplicate(true)
+	super(d)
+	_again = false
+	if not d.has("cases"):
+		# It was left before the cars stood there: what they have been given since is theirs.
+		active.info.merge(info)
+		return true
+	_drop_scene()
+	if d.truck.sort != truck.sort:
+		_take_truck(d.truck.sort)
+	truck.reset()
+	hands.reset()
+	_bare_scene()
+	zone.clear()
+	_lay(d.span[0], d.span[1])
+	zone.keep(d.zone)
+	for n: Node3D in zone._all():
+		truck.take_out(n.get_meta("kind"), true)
+	Unfinished.set_props(truck, d.truck)
+	truck.arms(d.arms)
+	truck._pose()
+	hands.vest = d.vest
+	truck._show.vest.visible = not hands.vest
+	for q: Dictionary in d.cases:
+		_uncase(q)
+	for p: Dictionary in d.stored:
+		papers[RefCounted.new()] = p.duplicate(true)
+	if d.has("rope"):
+		var w := truck.winch
+		w.attach(cases[d.rope[0]], d.rope[1])
+		w.out = d.rope[2]
+		w.free = d.rope[3]
+	if d.has("mess"):
+		mess = TowMess.new()
+		_scene.add_child(mess)
+		mess.keep(d.mess, game.crashes._bit(Color.WHITE))
+	if not cases.is_empty() and not at_yard(cases[0].car.global_position):
+		_people(RandomNumberGenerator.new())
+	return true
+
+
+func _uncase(q: Dictionary) -> void:
+	var at: Transform3D = q.at
+	var wr := _car(q.kind, at.origin, -at.basis.z)
+	wr.view.set_instance_color(0, q.paint)
+	wr.global_transform = at
+	wr.bend(q.bends)
+	var c := _take(wr, q.papers.goal)
+	papers[c] = q.papers.duplicate(true)
+	for i in c.wheels.size():
+		c.wheels[i].bad = q.wheels[i][0]
+		c.wheels[i].flat = q.wheels[i][1]
+		c.wheels[i].skate = q.wheels[i][2]
+		if c.wheels[i].skate:
+			truck.take_out("skates", true)
+	Unfinished.set_props(c, q.is)
+	if c.dolly:
+		truck.take_out("dolly", true)
+	match c.where:
+		"road":
+			# It lies as it lay, and whoever has driven into the empty place meanwhile is gone.
+			wr.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+			wr.freeze = true
+			var t: Traffic = game.main.traffic
+			for i in range(t.cars.size() - 1, -1, -1):
+				if t.cars[i].pos.distance_to(at.origin) < 9.0 and t.cars[i].trouble == 0.0:
+					t._remove(i)
+		"bed":
+			c.deck = truck.bed
+			c.long = TowModels.LONG
+			wr.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+			wr.freeze = true
+			truck.cargo.append(c)
+			c._seat()
+		"lift":
+			c.lift(c.low_end)
+			truck.cargo.append(c)
+			c.follow(truck.bar(), truck._ground)
+	TowPoints.show_all(self, c)
+
+
 # ---------------------------------------------------------------- setting it up
 
 func edge() -> Dictionary:
@@ -396,11 +531,15 @@ func parking() -> Array:
 	if active.kind in ["flat", "lockout"]:
 		return [at_(q.x - c.half() - 9.5, minf(q.y, room)), ahead_()]
 	var nose := q.x + absf(c.car.global_basis.z.dot(ahead_())) * c.half() + (1.0 if c.over() else 0.0)
-	var to := at_(nose + 11.8, minf(q.y, room))
-	if q.y - room > 1.0 and not c.over():
-		# The car is off to the side: the tail points at it, or it would miss the bed.
-		return [to, ((to - c.car.global_position) * Vector3(1, 0, 1)).normalized()]
-	return [to, ahead_()]
+	if c.over():
+		# Farther off: once it is on its wheels, it needs the way to swing in line with the bed.
+		return [at_(nose + 23.0, maxf(1.6, minf(q.y, room) - 1.0)), ahead_()]
+	if active.kind == "stuck" or q.y - room > 1.0 and q.y - zone.kerb < 3.0:
+		# Off the grass or the sidewalk and into line behind the truck, which stands well ahead and along the street.
+		return [at_(nose + 22.0, maxf(1.6, zone.kerb - 2.6)), WorkZone.heading(edge(), float(active.s) + float(active.side) * (nose + 18.0)) * float(active.side)]
+	var to := at_(nose + (22.0 if q.y - room > 1.0 else 11.8), minf(q.y, room))
+	# The tail points at the car, or it would miss the bed where the street bends.
+	return [to, ((to - c.car.global_position) * Vector3(1, 0, 1)).normalized()]
 
 
 func _set_the_scene() -> void:
@@ -410,6 +549,7 @@ func _set_the_scene() -> void:
 	truck.reset()
 	_touched = {}
 	_wait = 0.0
+	_again = false
 
 
 func _car(kind: String, at: Vector3, dir: Vector3) -> Wreck:
@@ -425,11 +565,32 @@ func _car(kind: String, at: Vector3, dir: Vector3) -> Wreck:
 	return w
 
 
+## Along the verge to where no tree, pole or fence stands in the way of a car.
+func _find_room() -> void:
+	var was: float = active.s
+	var box := BoxShape3D.new()
+	box.size = Vector3(5.6, 1.4, 5.6)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = 1
+	for u: float in [0.0, 5.0, -5.0, 10.0, -10.0, 15.0, -15.0]:
+		active.s = was + u
+		var kerb := WorkZone.find_kerb(game.main.world, edge(), clampf(active.s, 3.0, float(edge().len) - 3.0), active.side)
+		q.transform = Transform3D(Basis.looking_at(ahead_()), at_(0.0, kerb + 1.4) + Vector3(0, 1.4, 0))
+		if game.main.world.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+			active.at = at_(0.0, 0.0) * Vector3(1, 0, 1)
+			return
+	active.s = was
+
+
 func raise_() -> void:
 	if is_instance_valid(_scene) or active.is_empty():
 		return
 	var w: World = game.main.world
 	if w.ground(active.at, -99.0) < -90.0:
+		return
+	if _again:
+		_bare_scene()
 		return
 	_scene = Node3D.new()
 	game.main.add_child(_scene)
@@ -442,6 +603,9 @@ func raise_() -> void:
 		var kinds_ := ["sedan", "suv", "pickup", "van"]
 		event = game.crashes.stage(s, "too_close", active.seed, {"at": at_(0.0, active.lane_x), "way": f, "kinds": [kinds_[r.randi() % 3], kinds_[r.randi() % 2]]})
 		return
+	if active.kind in ["stuck", "rollover"]:
+		_find_room()
+		f = ahead_()
 	var kerb := WorkZone.find_kerb(w, edge(), clampf(active.s, 3.0, float(edge().len) - 3.0), active.side)
 	var kind: String = ["sedan", "suv", "sedan", "pickup", "van"][r.randi() % 5]
 	match active.kind:
@@ -557,13 +721,17 @@ func _zone() -> void:
 		lo = minf(lo, q.x - c.half())
 		hi = maxf(hi, q.x + c.half())
 	if active.kind in ["flat", "lockout"]:
-		lo -= 14.5
+		lo -= 16.5
 	else:
 		hi += 17.0
 	var s0: float = active.s
 	var d: float = active.side
 	var l := float(edge().len)
-	zone = TowZone.lay(_scene, game.main.world, game.main.traffic, edge(), d, clampf(s0 + d * lo, 2.0, l - 2.0), clampf(s0 + d * hi, 2.0, l - 2.0), int(edge().n) > 1)
+	_lay(clampf(s0 + d * lo, 2.0, l - 2.0), clampf(s0 + d * hi, 2.0, l - 2.0))
+
+
+func _lay(a: float, b: float) -> void:
+	zone = TowZone.lay(_scene, game.main.world, game.main.traffic, edge(), active.side, a, b, int(edge().n) > 1)
 	zone.placed.connect(func(_k: String, _left: int) -> void:
 		if zone.complete() and not active.info.has("warned"):
 			active.info.warned = true
@@ -753,7 +921,7 @@ func hook_on(c: Casualty, eye: String) -> void:
 	_begun()
 	if active.kind == "pole" and not active.info.get("clear", false):
 		blame(20, "Hooked up before the power was off")
-	if papers[c].goal == "tow" and not noted(c):
+	if papers[c].goal == "tow" and not c.over() and not noted(c):
 		_poor("notes", 8, "Hooked up before the damage was written down")
 	hands.give()
 	w.attach(c, eye)
@@ -1209,7 +1377,7 @@ func freed() -> bool:
 	if cases.is_empty() or zone == null:
 		return false
 	var c := cases[0]
-	return c.still() and c.bog <= 0.0 and c.wheels.all(func(w: Dictionary) -> bool: return place_of(c.car.to_global(w.at)).y < zone.kerb + 0.15)
+	return (c.still() or c.car.linear_velocity.length() < 0.6) and c.bog <= 0.0 and c.wheels.all(func(w: Dictionary) -> bool: return place_of(c.car.to_global(w.at)).y < zone.kerb + 0.15)
 
 
 func fixed() -> bool:

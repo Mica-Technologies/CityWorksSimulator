@@ -777,16 +777,19 @@ func _burst(e: Dictionary, at: Vector3, way: Vector3, hard: float) -> void:
 	mm.use_colors = true
 	mm.mesh = _bit(Color.WHITE)
 	mm.instance_count = int(clampf(hard * 8.0, 20.0, 110.0))
+	var lie := PackedVector3Array()
 	for i in mm.instance_count:
 		var r := _rng.randf() * _rng.randf() * (2.0 + hard * 0.28)
 		var a := _rng.randf() * TAU
 		var q := at + Vector3(cos(a) * r, 0, sin(a) * r) + Vector3(way.x, 0, way.z) * 0.09 * _rng.randf()
 		q.y = world.ground(q, at.y - 0.6, at.y + 0.5) + 0.012
 		var big := 1.0 if _rng.randf() < 0.86 else 5.0
+		lie.append(q)
 		mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf() * TAU, _rng.randf_range(-0.3, 0.3))).scaled(Vector3(_rng.randf_range(0.6, 1.8) * big, 0.7, _rng.randf_range(0.6, 1.8) * big)), q))
 		mm.set_instance_color(i, [Color(0.55, 0.64, 0.66), Color(0.03, 0.03, 0.035), Color(0.30, 0.02, 0.02), Color(0.75, 0.32, 0.03)][0 if big == 1.0 and _rng.randf() < 0.75 else 1 + _rng.randi() % 3])
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
+	mm.set_meta("lie", lie)    # for whoever sweeps them up
 	add_child(mi)
 	mi.visible = false
 	e.bits.append(mi)

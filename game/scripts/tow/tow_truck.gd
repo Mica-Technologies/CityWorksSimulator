@@ -304,7 +304,7 @@ func _racks() -> void:
 	Usable.make(self, Vector3(1.05, 1.55, -1.32), Vector3(0.16, 0.60, 0.30), "Hi-vis vest", func() -> void: wanted.emit("vest"), "Put it on, or hang it up")
 	_show.vest = _mesh(self, TowModels.tool("vest"), 0.1)
 	_show.vest.position = Vector3(1.05, 1.28, -1.32)
-	Usable.make(self, _bar.position, Vector3(2.1, 0.40, 0.7), _bar_name, func() -> void: wanted.emit("arms"), _bar_hint).name = "Bar"
+	Usable.make(self, _bar.position, Vector3(2.5, 0.40, 0.7), _bar_name, func() -> void: wanted.emit("arms"), _bar_hint).name = "Bar"
 	var hk := Usable.make(bed, Vector3(0, 0.22, 0.42), Vector3(0.70, 0.44, 0.44), _hook_name, func() -> void: wanted.emit("hook"), _hook_hint)
 	hk.reach = 4.2
 	hk.name = "Hook"
@@ -620,6 +620,11 @@ func _machines(delta: float) -> void:
 	if winch.way != 0.0 and winch.free:
 		winch.way = 0.0
 		_stop("The clutch is out. Lock the drum first.")
+	if winch.way < 0.0 and winch.state == "on" and winch.on.where == "road" and sort == "flatbed" and (tilt < 1.0 or not down_()):
+		var h := bed.global_transform.affine_inverse() * winch.hook_at()
+		if h.z < TowModels.LONG + 1.6 and h.z > 0.0:
+			winch.way = 0.0
+			_stop("It's right behind the bed. That's as close as it can come while the bed is up.")
 	if levers.has("slide"):
 		var w: float = levers.slide
 		if sort == "flatbed" and tilt > 1.0 and w > 0.0 and down_():

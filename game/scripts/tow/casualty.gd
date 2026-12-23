@@ -29,6 +29,8 @@ var straps := [0, 0, 0, 0]
 var dolly := false                   # its trailing wheels stand on dollies
 var pull := Vector3.ZERO             # the cable, this step
 var pull_at := Vector3.ZERO
+var held := false                    # a foot on its brake: on a slope it would run down on the truck
+var lead := Vector3.INF              # what its front wheels are steered for
 var deck: Node3D                     # the bed under it, when there is one
 var long := 6.2
 var u := 0.0                         # along the bed from its head to the middle of the car
@@ -170,22 +172,30 @@ func drive(s: PhysicsDirectBodyState3D) -> void:
 		stands += 1
 		w.on = hit.collider
 		var n: Vector3 = hit.normal
+		if n.y < 0.94:
+			# The face of a curb. A tire is wide enough to bridge it, so it does not throw the car sideways.
+			n = (n + Vector3.UP * 4.0).normalized()
 		var at: Vector3 = hit.position
 		var vel := s.linear_velocity + s.angular_velocity.cross(at - (o + b * car.center_of_mass))
 		var give := SAG + room - top.distance_to(at)
 		var load_ := clampf(k * give - damp * vel.dot(n), 0.0, m * G * 1.5)
 		w.load = load_
 		var f := -b.z
-		if w.front and pull.length() > 300.0 and not locked(w) and pull_at.z < 0.0:
+		var turned := 0.0
+		if w.front and not locked(w) and pull_at.z < 0.0 and (lead != Vector3.INF or pull.length() > 300.0):
 			# The front wheels follow whoever pulls at the front.
-			var to := pull.slide(n).normalized()
-			if to.dot(f) > 0.2:
+			# With a bed to go up on, somebody has turned them so that it comes in along the middle of that.
+			var to := (pull if lead == Vector3.INF else lead - b * Vector3(0, 0, w.at.z) - o).slide(n).normalized()
+			if lead != Vector3.INF and to.dot(f) > -0.8:
+				turned = minf(0.6, f.angle_to(to))
+				f = f.slerp(to, turned / maxf(f.angle_to(to), 0.01))
+			elif to.dot(f) > 0.2:
 				f = f.slerp(to, 0.6)
 		f = f.slide(n).normalized()
 		var r := f.cross(n)
 		var vf := vel.dot(f)
 		var vr := vel.dot(r)
-		var stop := ROLL + (0.07 if w.flat else 0.0)
+		var stop := ROLL + (0.07 if w.flat else 0.0) + turned * 0.08    # turned hard, it scrubs
 		var side := 0.85
 		if locked(w):
 			stop = DRAG
@@ -197,6 +207,8 @@ func drive(s: PhysicsDirectBodyState3D) -> void:
 				dragged += absf(vf) * s.step
 		elif w.skate:
 			stop = maxf(stop, SKATE)
+		if held:
+			stop = maxf(stop, 0.3)
 		var ff := clampf(-vf * mine / s.step * 0.45, -stop * load_, stop * load_)
 		var fr := clampf(-vr * mine / s.step * 0.45, -side * load_, side * load_)
 		s.apply_force(n * load_ + f * ff + r * fr, at - o)
