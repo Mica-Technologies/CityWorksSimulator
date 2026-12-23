@@ -380,7 +380,8 @@ func _far() -> void:
 			states[hash(d[1])] = true
 		return states.size() > 3, 30.0), "they are told what the signal shows, as it changes: %d" % states.size())
 	var ways := Wire.sane("riders", guest.got.get("riders"))
-	ok(ways and guest.got.riders.all(func(r: Array) -> bool: return r[3].distance_to(there) < 320.0), "and of who rides a bicycle near them")
+	var riding: PackedFloat32Array = guest.got.get("riders", PackedFloat32Array())
+	ok(ways and range(0, riding.size(), Cyclists.PARTS).all(func(i: int) -> bool: return Vector3(riding[i + 3], riding[i + 4], riding[i + 5]).distance_to(there) < 320.0), "and of who rides a bicycle near them")
 	ok(await until(func() -> bool: return world._plain.get(world.key_at(there)) is Node3D, 20.0), "what is solid there is loaded")
 	ok(world.near_square(world.key_at(there)) == null, "and nothing else of it")
 	ok(world.ground(there, -99.0) > -90.0, "so that people stand on the ground: %.1f" % world.ground(there, -99.0))

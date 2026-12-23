@@ -377,6 +377,12 @@ func _count() -> int:
 
 ## Fills the streets at once, for a start or a jump across the map.
 func populate() -> void:
+	if led:
+		# Theirs come by themselves, and those of the place the player left are no use.
+		cars.clear()
+		empty_lanes()
+		_find_near()
+		return
 	if not foci.list.is_empty():
 		_move_on()
 		return

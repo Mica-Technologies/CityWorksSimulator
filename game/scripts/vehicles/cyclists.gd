@@ -34,6 +34,8 @@ class Track:
 	var rail := -1.0                # where along it the track of the railroad is
 
 class Rider:
+	static var made := 0
+	var uid := 0
 	var track: Track
 	var link: Dictionary = {}
 	var want: Dictionary = {}
@@ -898,37 +900,43 @@ func draw(f: float, delta: float) -> void:
 
 # ---------------------------------------------------------------- another player's
 
+const PARTS := 8
+const TELL := 40
 const TOLD := 0.2                   # seconds between two words of them
 
-## Those near a place, as the other computer is told of them.
-func say(at: Vector3, near: float) -> Array:
-	var out := []
+## Those near a place, as the other computer is told of them: PARTS numbers each, so that all fit in one packet.
+func say(at: Vector3, near: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
 	for r in list:
-		if r.pos.distance_squared_to(at) < near * near:
-			out.append([r.get_instance_id(), r.seed_, r.kind, r.pos, atan2(r.dir.x, r.dir.z), r.v])
+		if r.pos.distance_squared_to(at) < near * near and out.size() < PARTS * TELL:
+			if r.uid == 0:
+				Rider.made = Rider.made % 1000000 + 1
+				r.uid = Rider.made
+			out.append_array([r.uid, r.seed_, Bicycle.KINDS.keys().find(r.kind), r.pos.x, r.pos.y, r.pos.z, atan2(r.dir.x, r.dir.z), r.v])
 	return out
 
 
-func hear(l: Array) -> void:
+func hear(l: PackedFloat32Array) -> void:
 	_since = 0.0
 	var now := {}
-	for q: Array in l:
-		var r: Rider = _told.get(q[0])
-		var dir := Vector3(sin(q[4]), 0, cos(q[4]))
+	for i in range(0, l.size(), PARTS):
+		var r: Rider = _told.get(int(l[i]))
+		var at := Vector3(l[i + 3], l[i + 4], l[i + 5])
+		var dir := Vector3(sin(l[i + 6]), 0, cos(l[i + 6]))
 		if r == null:
 			r = Rider.new()
-			r.seed_ = int(q[1])
-			r.kind = q[2]
+			r.seed_ = int(l[i + 1])
+			r.kind = Bicycle.KINDS.keys()[int(l[i + 2])]
 			r.top = Look.of(r.seed_).top
-			r.pos = q[3]
+			r.pos = at
 			r.dir = dir
 		r.old_pos = r.pos
 		r.old_dir = r.dir
-		r.acc = float(q[5]) - r.v
-		r.v = q[5]
-		r.pos = q[3]
+		r.acc = l[i + 7] - r.v
+		r.v = l[i + 7]
+		r.pos = at
 		r.dir = dir
-		now[q[0]] = r
+		now[int(l[i])] = r
 	_told = now
 
 

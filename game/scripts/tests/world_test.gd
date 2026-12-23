@@ -412,11 +412,11 @@ func _others() -> void:
 	_run(2.0)
 	# Now somebody else runs the streets: what they tell of is shown, and forgotten when they stop.
 	var told := traffic.riders.say(at[0], 300.0)
-	check(not told.is_empty() and Wire.sane("riders", told), "%d riders can be told of" % told.size())
+	check(not told.is_empty() and Wire.sane("riders", told), "%d riders can be told of" % (told.size() / Cyclists.PARTS))
 	traffic.led = true
 	traffic.riders.hear(told)
 	traffic._process(0.05)
-	check(traffic.riders.list.size() == told.size() and traffic.riders.list[0].pos.distance_to(told[0][3]) < 0.01, "and are shown to another")
+	check(traffic.riders.list.size() == told.size() / Cyclists.PARTS and traffic.riders.list[0].pos.distance_to(Vector3(told[3], told[4], told[5])) < 0.01, "and are shown to another")
 	traffic.led = false
 	traffic.settle_in()
 	_run(1.0)

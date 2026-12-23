@@ -7,7 +7,6 @@ extends RefCounted
 const FAR := 100000.0                # metres: nothing in a city is farther out
 const WALKERS := 300
 const WRECKS := 40
-const RIDERS := 80
 const PACKET := 4000                 # bytes in one part of the traffic
 const CAR := 40                      # bytes a car takes in it
 const SAVE := 8 << 20                # characters in a career
@@ -25,7 +24,7 @@ static func sane(kind: String, d: Variant) -> bool:
 		"clock": return _list(d, 4, 12) and num(d[0]) and num(d[1]) and num(d[2]) and (d.size() < 5 or _winter(d[4]))
 		"cars": return d is PackedByteArray and d.size() >= 6 and d.size() <= PACKET and d[3] > 0 and d[2] < d[3]
 		"folk": return _list(d, 0, WALKERS) and d.all(_walker)
-		"riders": return _list(d, 0, RIDERS) and d.all(_rider)
+		"riders": return _riders(d)
 		"wrecks": return _list(d, 0, WRECKS) and d.all(_wreck)
 		"train": return _list(d, 5, 8) and num(d[0]) and d[1] is String and num(d[2]) and absf(d[2]) < 3600.0 and num(d[3]) and absi(int(d[3])) == 1 and num(d[4])
 		"site": return _list(d, 3, 4) and d[0] is int and packed(d[1]) and (d[2] == null or _list(d[2], 2, 4) and d[2][0] is bool and d[2][1] is bool)
@@ -108,8 +107,16 @@ static func _walker(w: Variant) -> bool:
 	return _list(w, 5, 8) and w[0] is int and num(w[1]) and spot(w[2]) and num(w[3]) and w[4] is bool
 
 
-static func _rider(r: Variant) -> bool:
-	return _list(r, 6, 8) and r[0] is int and num(r[1]) and r[2] is String and Bicycle.KINDS.has(r[2]) and spot(r[3]) and num(r[4]) and num(r[5]) and absf(r[5]) < 40.0
+static func _riders(l: Variant) -> bool:
+	if not l is PackedFloat32Array or l.size() % Cyclists.PARTS != 0 or l.size() > Cyclists.PARTS * Cyclists.TELL:
+		return false
+	for i in l.size():
+		if not is_finite(l[i]) or absf(l[i]) > (1.0e7 if i % Cyclists.PARTS < 2 else FAR):
+			return false
+	for i in range(0, l.size(), Cyclists.PARTS):
+		if l[i + 2] < 0.0 or l[i + 2] >= Bicycle.KINDS.size() or absf(l[i + 7]) > 40.0:
+			return false
+	return true
 
 
 static func _wreck(w: Variant) -> bool:

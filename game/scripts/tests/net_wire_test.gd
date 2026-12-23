@@ -142,7 +142,9 @@ func _lines() -> void:
 	Party.who[50].trade = "police"
 	ok(Party._lines(at)[50] == 0, "but not for those who stop cars themselves")
 	Party.who = who
-	ok(Wire.sane("riders", [[7, 3, "city", Vector3(1, 2, 3), 0.5, 4.0]]) and not Wire.sane("riders", [[7, 3, "tank", Vector3(1, 2, 3), 0.5, 4.0]]) and not Wire.sane("riders", [[7, 3, "city", Vector3(NAN, 2, 3), 0.5, 4.0]]), "riders are looked over like the rest")
+	var one := PackedFloat32Array([7, 3, 1, 1, 2, 3, 0.5, 4])
+	var bad_ := [PackedFloat32Array([7, 3, 99, 1, 2, 3, 0.5, 4]), PackedFloat32Array([7, 3, 1, NAN, 2, 3, 0.5, 4]), PackedFloat32Array([7, 3, 1]), [7, 3, 1, 1, 2, 3, 0.5, 4]]
+	ok(Wire.sane("riders", one) and not bad_.any(func(l: Variant) -> bool: return Wire.sane("riders", l)), "riders are looked over like the rest")
 	Party.followers = []
 
 
