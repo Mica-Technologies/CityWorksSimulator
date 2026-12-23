@@ -89,6 +89,8 @@ func common(work: Node) -> Dictionary:
 	var busy: bool = not work.active.is_empty()
 	var out := {"stock": BikeBag.kept(busy), "bag": _things(BikeBag.items, busy), "hands": _things(Kit.carried, busy), "map": GameState.map_id, "city": city(),
 		"calls": work.open.map(pack_job.bind(work is Jobs)).filter(func(j: Dictionary) -> bool: return not j.is_empty()), "where": where()}
+	if work is Jobs:
+		out.signals = JSON.from_native(work.left())
 	if busy:
 		if not work.as_taken.is_empty():
 			out.held = work.as_taken
@@ -148,6 +150,8 @@ func bring_back(work: Node, d: Dictionary) -> void:
 		_held = held
 		work.open.append(held)
 	_half = _native(d.get("half"))
+	if work is Jobs:
+		work.put_left(_native(d.get("signals")))
 	if work is Crew and d.has("left"):
 		Unfinished.set_tables(work.shared(), _native(d.left))
 	for q: Variant in d.get("calls", []):
@@ -168,7 +172,7 @@ func _take_up() -> void:
 	var d := _half
 	_half = {}
 	var work: Node = game.work
-	if d.is_empty() or Party.on or not work.active.is_empty() or not d.has_all(["own", "done", "minutes", "spent", "used", "stock", "bag", "hands"]):
+	if d.is_empty() or not _mine() or not work.active.is_empty() or not d.has_all(["own", "done", "minutes", "spent", "used", "stock", "bag", "hands"]):
 		return
 	var j := _held
 	if j.is_empty() and work is Jobs:
@@ -206,6 +210,11 @@ func _take_up() -> void:
 		_back()
 	else:
 		_over()
+
+
+## Alone in the city, or the host of a company who keeps this trade's books: the save is this player's own work then.
+func _mine() -> bool:
+	return not Party.on or Party.host and Party._keeper(game.crew.id if game.crew else "signal") == Party.me()
 
 
 ## The scene stands: everything that was done at it is done again.
@@ -359,23 +368,42 @@ func go_back() -> bool:
 	var w := _where
 	var t := _spot(w.get("truck"))
 	var p: Premises.Place = game.crew.base() if game.crew else game.main.premises.find(ShopDay.HOME)
-	if t.is_empty() or Party.on or p == null or p.gap(t[0]) < OUT:
+	if not _mine() or p == null:
 		return false
-	await game._travel("Back where you left off", t[0], false, func() -> Array: return t)
+	var out := not t.is_empty() and p.gap(t[0]) >= OUT
+	if out:
+		await game._travel("Back where you left off", t[0], false, func() -> Array: return t)
+	# Off on the bicycle, with the truck left standing where it was.
+	var b := _rode()
+	if b.is_empty():
+		return out
+	var cover := LoadingScreen.new()
+	game.add_child(cover)
+	cover.say("Back where you left off", 0.4)
+	await game.settle(b[0])
+	game.player.global_position = b[0] + Vector3.UP * 0.1
+	game.player.velocity = Vector3.ZERO
+	cover.queue_free()
 	return true
+
+
+## Where the player was on the bicycle when the game was left, or [].
+func _rode() -> Array:
+	var b := _spot(_where.get("bike")) if _where.get("riding", false) else []
+	var home: Premises.Place = game.main.premises.find(game.bikes.home)
+	return b if not b.is_empty() and home and home.gap(b[0]) >= OUT else []
 
 
 ## The bicycle, once it has been put in its rack: out again if it was out.
 func bike_back() -> void:
 	var b := _spot(_where.get("bike"))
 	var home: Premises.Place = game.main.premises.find(game.bikes.home)
-	if b.is_empty() or Party.on or home == null or home.gap(b[0]) < OUT:
+	if b.is_empty() or not _mine() or home == null or home.gap(b[0]) < OUT:
 		return
+	game.bikes.leave_at(b[0], b[1])
 	if _where.get("riding", false):
-		var t := game.truck.global_transform
-		game.bikes.leave_at(t * Vector3(2.2, 0, 1.6), -t.basis.z)
-	else:
-		game.bikes.leave_at(b[0], b[1])
+		game.player.global_position = game.bikes.bike.beside()
+		game.player.velocity = Vector3.ZERO
 
 
 ## [place, the way it faces], or [] when it is no place in this city.
