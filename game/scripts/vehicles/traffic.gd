@@ -896,6 +896,11 @@ func _think(c: Car) -> void:
 			var a: Car = c.link.cars[i - 1]
 			gap = a.s - a.length - c.s
 			lead_v = a.v
+		elif c.link.has("hold"):
+			# In at a fuel station, see FuelGuests: to the pump, and then to the edge of the street.
+			if c.link.hold < 900.0:
+				gap = maxf(0.3, c.link.hold - c.s + GAP - 0.4)
+				lead_v = 0.0
 		else:
 			var q := lane(c.link.to)
 			if not q.cars.is_empty():
@@ -977,6 +982,8 @@ func _think(c: Car) -> void:
 		top = minf(top, FlagZone.CRAWL)
 	elif rule and rule.beside(c.s):
 		c.dodge = 0.0
+	elif c.link.has("hold"):
+		c.dodge = 0.0       # no way round anything between the pumps
 	elif not c.beacon:
 		_make_way(c, stays)
 		if c.dodge != 0.0:
@@ -1360,7 +1367,7 @@ func _move(c: Car, index: int) -> void:
 		w.cars.erase(c)
 		_on_node[w.node].erase(c)
 		c.link = {}
-		c.s -= w.length
+		c.s += float(w.get("enter", 0.0)) - w.length
 		c.lane = w.to
 		_hold(c, nose)
 		var l := lane(c.lane)
@@ -1542,12 +1549,12 @@ func _draw(f: float) -> void:
 		var b := Basis.looking_at(c.old_dir.lerp(c.dir, f), Vector3.UP)
 		var turn := ""
 		if not c.link.is_empty():
-			turn = c.link.mv
+			turn = c.link.mv if not c.link.has("off") else ""
 		elif c.want >= 0:
 			var l := lane(c.lane)
 			if l.length - c.s < 55.0 and c.want < l.next.size():
 				turn = l.next[c.want].mv
-		_view.add(c.kind, Transform3D(b, p), c.paint, Color(1.0 if dark else 0.0, 1.0 if c.acc < -0.6 or c.v < 0.2 else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
+		_view.add(c.kind, Transform3D(b, p), c.paint, Color(1.0 if dark else 0.0, 1.0 if (c.acc < -0.6 or c.v < 0.2) and not c.link.has("off") else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
 		if far < 8100.0:
 			close.append([far, c, p, b])
 	_view.finish()

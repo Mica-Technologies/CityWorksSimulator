@@ -32,10 +32,11 @@ class Place:
 		var r := rect()
 		return Vector2(maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0), maxf(maxf(r.position.y - p.z, p.z - r.end.y), 0.0)).length()
 
-	## In front of the building, by the street: the lot's own frontage is to the south unless the map says
-	## otherwise. `back` is how far in from the street.
+	var south := true           # the street it opens on is to the south of it
+
+	## In front of the building, by the street. `back` is how far in from the street.
 	func gate(back := 0.0) -> Vector3:
-		return at(d.size[0] / 2.0, 0.0, d.size[1] - back if int(d.get("side", -1)) < 0 else back)
+		return at(d.size[0] / 2.0, 0.0, d.size[1] - back if south else back)
 
 	## Just outside the door people come in by.
 	func door() -> Vector3:
@@ -68,14 +69,30 @@ var _t := 0.0
 var _lit := Vector2(-9, -9)
 
 
-func setup(list: Array) -> void:
+func setup(list: Array, edges: Array = []) -> void:
 	add_to_group("sky")
 	_sound_bus()
 	for d: Dictionary in list:
 		var p := Place.new()
 		p.id = d.id
 		p.d = d
+		p.south = _faces_south(d, edges)
 		places.append(p)
+
+
+## Which end of the lot its street runs along. The map's `side` is left or right of the way the street is drawn, so
+## it only tells north from south together with that.
+static func _faces_south(d: Dictionary, edges: Array) -> bool:
+	if not d.has("e") or int(d.e) >= edges.size():
+		return int(d.get("side", -1)) < 0
+	var pts: Array = edges[int(d.e)].pts
+	var x: float = d.origin[0] + d.size[0] / 2.0
+	var near := [INF, INF]
+	for i in range(0, pts.size() - 3, 2):
+		for k in 2:
+			var q := Vector2(x, d.origin[2] + d.size[1] * k)
+			near[k] = minf(near[k], q.distance_to(Geometry2D.get_closest_point_to_segment(q, Vector2(pts[i], pts[i + 1]), Vector2(pts[i + 2], pts[i + 3]))))
+	return near[1] < near[0]
 
 
 func find(id: String) -> Place:

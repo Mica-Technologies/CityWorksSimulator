@@ -53,7 +53,7 @@ func alarm_d() -> void:
 ## The rest of the town: calls in buildings of every size, some with floors above.
 func alarm_e() -> void:
 	var list := {"life": ["batteries", "el_lamp"], "restaurant": ["ext_used", "ex_dark"], "hospital": ["nac_dead", "el_charger", "el_month"], "midrise": ["pull_latched", "ex_arrow"],
-		"school": ["ground", "el_aim"], "mall": ["detector_dusty", "el_breaker", "inspect"], "retail": ["inspect"], "hotel": ["device_missing", "ex_missing"], "station_2": ["ac_power", "ex_blocked"], "factory": ["inspect"], "apartments": ["el_year"]}
+		"school": ["ground", "el_aim"], "mall": ["detector_dusty", "el_breaker", "inspect"], "retail": ["inspect"], "hotel": ["device_missing", "ex_missing"], "station_2": ["ac_power", "ex_blocked"], "factory": ["inspect"], "apartments": ["el_year"], "fuel_4": ["pull_latched", "ext_used", "el_lamp"]}
 	t.ok(game.alarm.base().id == "life", "the van starts at its own shop")
 	for id: String in list:
 		if GameState.args.has("place") and GameState.args.place != id:

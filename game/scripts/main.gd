@@ -62,7 +62,7 @@ func _ready() -> void:
 	premises.dress = dress
 	add_child(dress)
 	add_child(premises)
-	premises.setup(world.net.get("premises", []))
+	premises.setup(world.net.get("premises", []), world.net.get("edges", []))
 	for p in premises.places:
 		world.grass.bare.append(p.rect().grow_individual(0, 0, 0, 0))
 	if GameState.args.has("shot"):
