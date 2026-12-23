@@ -41,6 +41,7 @@ func _init() -> void:
 	id = "road"
 	title = "Road Crew"
 	icon = "cone"
+	group = "Streets and signals"
 	company = "City Highway Division"
 	blurb = "Potholes, paint, saw cuts and signs, behind your own cones."
 	pitch = "You take care of the city's streets. Close a lane with signs and cones, then fill potholes with hot asphalt, seal cracks, push the line striper, spray crosswalks through a template, saw a loop into the road, or put a stop sign back up. Then open the lane again."

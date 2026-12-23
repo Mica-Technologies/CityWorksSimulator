@@ -272,12 +272,23 @@ func load_program(p: Dictionary) -> void:
 			off_normal_acknowledged = false
 
 
-## Strobe state for this instant; the same for every strobe so they flash together.
+var _flash_frame := -1
+var _flash_beat := -1
+var _flash := false
+
+
+## Strobe state for this frame; the same for every strobe so they flash together. The first frame of each
+## period always has the flash in it: at ten frames a second most flashes would fall between two of them.
 func flash_on() -> bool:
 	if not in_alarm or storm:
 		return false
-	var t := float(Time.get_ticks_msec() - alarm_started_ms) / 1000.0
-	return fmod(t, FLASH_PERIOD) < FLASH_LENGTH
+	if _flash_frame != Engine.get_process_frames():
+		_flash_frame = Engine.get_process_frames()
+		var t := float(Time.get_ticks_msec() - alarm_started_ms) / 1000.0
+		var beat := int(t / FLASH_PERIOD)
+		_flash = beat != _flash_beat or fmod(t, FLASH_PERIOD) < FLASH_LENGTH
+		_flash_beat = beat
+	return _flash
 
 
 func flash_slow() -> bool:
@@ -301,9 +312,10 @@ func initiate(device: Node, description: String) -> void:
 	if zone_option(zone, "disabled"):
 		# A disabled zone still shows on the panel, but sounds nothing.
 		log_event("DISABLED ZONE  " + description)
-		changed.emit()
+		_apply()     # the water still rings its gong
 		return
 	log_event("ALARM  " + description)
+	drill = false    # whatever began as a drill, this is an alarm like any other
 	alarm_zones[zone if zone_option(zone, "selective") else "*"] = true
 	if in_alarm and not silenced:
 		# A new alarm still un-acknowledges the panel, as a real one does, and may bring in

@@ -32,13 +32,15 @@ func update_hearing() -> void:
 	if player == null or sim == null:
 		return
 	_bind()
+	if not _sounders.any(func(d) -> bool: return is_instance_valid(d) and d._audio.playing):
+		return
 	var pr := sim.room_at(player.global_position + Vector3(0, 1.0, 0))
 	var open_pairs := {}
 	for p in sim.portals:
 		if p.open or p.burnt:
 			open_pairs[Vector2i(mini(p.a, p.b), maxi(p.a, p.b))] = true
-	for d in _devices:
-		if not is_instance_valid(d) or d._audio == null or not d._audio.playing:
+	for d in _sounders:
+		if not is_instance_valid(d) or not d._audio.playing:
 			continue
 		if not d.has_meta("room"):
 			d.set_meta("room", sim.room_at(d.global_position))
@@ -71,6 +73,7 @@ var egress: Egress
 ## The player is at this building (always so when it is the only one).
 var here := true
 var _devices: Array = []
+var _sounders: Array = []    # those of them that can make a noise
 ## The building's mains power. Off: room lights out, emergency lights and exit signs on battery,
 ## the panel on its standby battery with a trouble, people slower and less sure of the way.
 var power_on := true
@@ -90,6 +93,8 @@ var _sensor_state := {}      # Device -> its sensor dict in the model, kept acro
 var _sprinkler_state := {}
 var _dirty := true
 var _accum := 0.0
+## The heads' devices have been told that every link is whole.
+var _heads_told := false
 var _was_running := false
 var _fd_timer := -1.0
 var _fd_came := false
@@ -100,7 +105,7 @@ var fd_on_site := false
 var incident := {}
 var _was_burning := false
 var _fd_put_out := false
-const CLASS_NAMES := {"A": "ordinary combustibles (class A)", "C": "live electrical (class C)", "K": "cooking oil (class K)"}
+const CLASS_NAMES := {"A": "ordinary combustibles (class A)", "B": "oil or fuel (class B)", "C": "live electrical (class C)", "K": "cooking oil (class K)"}
 var _siren: AudioStreamPlayer
 var _fire_time := 0.0
 var _next_random := -1.0
@@ -108,12 +113,13 @@ var _fx_timer := 0.0
 var _debug: Label3D
 
 # Effects
-var _flames := {}            # "room:cell" -> GPUParticles3D
+var _flames := {}            # room and cell -> GPUParticles3D
 var _fire_lights := {}       # room -> OmniLight3D
 var _smoke_plumes := {}      # room -> GPUParticles3D
 var _fog := {}               # room -> FogVolume
 var _water := {}             # room -> MeshInstance3D
-var _scorch := {}            # "room:cell" -> Decal
+var _scorch := {}            # room and cell -> Decal
+var _fx_rooms := {}          # rooms with smoke, light or water drawn in them
 var _sprays := {}            # Device -> Node3D
 var _flame_mesh: QuadMesh
 var _flame_proc: ParticleProcessMaterial
@@ -197,7 +203,8 @@ func _ready() -> void:
 
 
 ## The floor plan people walk on: a navigation mesh baked from the walls, floors and furniture
-## (door leaves left out, so doorways stay open), over the site.
+## (door leaves left out, so doorways stay open), over the site. A large building's takes most of a
+## second, so it is worked out on another thread, and nobody is about until it is done (`nav_ready`).
 func _bake_navigation() -> void:
 	var nm := NavigationMesh.new()
 	nm.cell_size = 0.125
@@ -221,7 +228,6 @@ func _bake_navigation() -> void:
 	NavigationServer3D.parse_source_geometry_data(nm, src, builder.root)
 	for n in parts:
 		n.remove_from_group("floor_plan")
-	NavigationServer3D.bake_from_source_geometry_data(nm, src)
 	# Each building has its own walking map, so a town of them is no slower to search than one.
 	nav_map = NavigationServer3D.map_create()
 	NavigationServer3D.map_set_active(nav_map, true)
@@ -230,10 +236,14 @@ func _bake_navigation() -> void:
 	NavigationServer3D.map_set_cell_height(map_rid, nm.cell_height)
 	var region := NavigationRegion3D.new()
 	region.name = "Navigation"
-	region.navigation_mesh = nm
 	add_child(region)
 	region.set_navigation_map(nav_map)
 	_nav_region = region.get_rid()
+	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _baked.bind(region, nm))
+
+
+func _baked(region: NavigationRegion3D, nm: NavigationMesh) -> void:
+	region.navigation_mesh = nm
 
 
 ## Fills the building for the chosen time of day when Sim starts (and again when the time of
@@ -297,27 +307,59 @@ func _process(delta: float) -> void:
 		_hear_timer = 0.25
 		update_hearing()
 		_hold_doors()
-	if crowd == null:
-		return
+	if crowd:
+		_draw_people(delta)
+
+
+## So many people at most come into view in one frame: a school has a hundred and fifty of them.
+const NEW_FIGURES := 4
+## Nearer than this a person moves with every frame; the others a few times a second.
+const CLOSE := 14.0
+
+
+func _draw_people(delta: float) -> void:
 	var show := running and crowd.started
-	var seen := {}
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam else Vector3.ZERO
+	var ahead := -cam.global_basis.z if cam else Vector3.FORWARD
+	var live := 0
+	var made := 0
+	_round += 1
 	if show:
 		for p in crowd.people:
 			if p.act == Crowd.Act.AWAY:
 				continue
-			seen[p.id] = true
 			var n: Npc = _npcs.get(p.id)
 			if n == null or n.person != p:
+				if made >= NEW_FIGURES:
+					continue
+				made += 1
 				if n:
 					n.queue_free()
 				n = Npc.new().setup(p)
 				builder.root.add_child(n)
 				_npcs[p.id] = n
-			n.sync(delta)
-	for id in _npcs.keys():
-		if not seen.has(id):
+			n.round_ = _round
+			live += 1
+			# Far off, a floor away or behind the eye, nobody sees whether the legs swing smoothly.
+			var to: Vector3 = p.pos - eye
+			var far := to.length_squared()
+			var wait := 0.0
+			if cam and (far > CLOSE * CLOSE or absf(to.y + 1.6) > 2.5):
+				wait = 0.25 if to.dot(ahead) < 0.0 else (0.1 if far > 1600.0 else 0.066)
+			n.late += delta
+			if n.late >= wait:
+				n.sync(n.late)
+				n.late = 0.0
+	if live == _npcs.size():
+		return
+	for id: int in _npcs.keys():
+		if _npcs[id].round_ != _round:
 			_npcs[id].queue_free()
 			_npcs.erase(id)
+
+
+var _round := 0
 
 
 ## The propped-open doors a door holder reaches.
@@ -432,6 +474,8 @@ func _physics_process(delta: float) -> void:
 			_accum -= FireSim.STEP
 			steps += 1
 			_tick()
+		if _accum >= FireSim.STEP:
+			_accum = 0.0   # more than a slow machine can keep up with: let it go, or it never catches up
 		_mop(delta)
 	_fx_timer -= delta
 	if _fx_timer <= 0.0:
@@ -586,6 +630,7 @@ func _bind() -> void:
 	_dirty = false
 	_kinds.clear()
 	_devices = builder.devices()
+	_sounders = _devices.filter(func(d: Device) -> bool: return d._audio != null)
 	if crowd:
 		crowd.bind_devices(_devices)
 	if not power_on:
@@ -593,6 +638,7 @@ func _bind() -> void:
 		if crowd:
 			crowd.dark = dark_rooms()
 	sim.clear_devices()
+	_heads_told = false
 	_sensor_devs.clear()
 	_sprinkler_devs.clear()
 	var alive := {}
@@ -698,13 +744,14 @@ func _weather_power() -> void:
 func _power_step() -> void:
 	_weather_power()
 	if power_on:
-		for ri in sim.rooms.size():
-			if sim.rooms[ri].name.to_lower().contains("electric") and sim.rooms[ri].q >= ELECTRICAL_TRIP:
+		for ri: int in sim.touched:
+			if sim.rooms[ri].q >= ELECTRICAL_TRIP and sim.rooms[ri].name.to_lower().contains("electric"):
 				set_power(false, "fire in the %s" % sim.rooms[ri].name.to_lower())
 				_toast("The power went out: fire in the %s" % sim.rooms[ri].name.to_lower())
 				return
 	elif egress:
-		if crowd:
+		# Once a second is often enough to see which lights have gone out.
+		if crowd and fmod(sim.time, 1.0) < FireSim.STEP:
 			crowd.dark = dark_rooms()
 	elif _power_off_at >= 0.0 and sim.time - _power_off_at < EMERGENCY_BATTERY:
 		if sim.time - _power_off_at >= WEAK_BATTERY and _devices.any(func(d): return is_instance_valid(d) and d.battery_low and d.emergency_lit):
@@ -836,7 +883,7 @@ func _tick() -> void:
 	_tick_devices()
 	_fire_department()
 	_power_step()
-	crowd.step(_alarm_any() and not (people_told and not sim.burning()), fd_on_site, _devices)
+	crowd.step(_alarm_any() and not (people_told and not sim.burning()), fd_on_site)
 	for e in crowd.events:
 		_toast(e)
 	crowd.events.clear()
@@ -849,6 +896,8 @@ func _tick() -> void:
 
 
 func _pull_device_state() -> void:
+	if sim.heads_idle:
+		return   # every head is whole
 	for i in _sprinkler_devs.size():
 		var dev = _sprinkler_devs[i]
 		var s: Dictionary = sim.sprinklers[i]
@@ -865,7 +914,8 @@ func _tick_devices() -> void:
 		if is_instance_valid(dev):
 			dev.fire_sense(sim.sensors[i].active)
 	var flow := false
-	for i in _sprinkler_devs.size():
+	var idle := sim.heads_idle
+	for i in 0 if idle and _heads_told else _sprinkler_devs.size():
 		var dev = _sprinkler_devs[i]
 		if not is_instance_valid(dev):
 			continue
@@ -873,6 +923,7 @@ func _tick_devices() -> void:
 		dev.fused = s.fused
 		dev.flowing = s.flowing
 		flow = flow or s.flowing
+	_heads_told = idle
 	for d in _of_kind("riser"):
 		d.set_sprinkler_flow(flow)
 
@@ -1156,11 +1207,13 @@ func _make_hiss() -> AudioStreamWAV:
 
 func _update_fx(_dt: float) -> void:
 	var live_flames := {}
-	for ri in sim.rooms.size():
+	for ri: int in sim.touched:
 		var r: Dictionary = sim.rooms[ri]
 		for ci in r.cells.size():
 			var c: Dictionary = r.cells[ci]
-			var key := "%d:%d" % [ri, ci]
+			if not c.burning and c.fuel >= c.fuel0 * 0.85:
+				continue
+			var key := Vector2i(ri, ci)
 			if c.burning and c.q > 1.0:
 				live_flames[key] = true
 				_flame(key, r, c)
@@ -1169,14 +1222,22 @@ func _update_fx(_dt: float) -> void:
 			elif _scorch.has(key):
 				var burnt: float = 1.0 - c.fuel / c.fuel0
 				_scorch[key].modulate = Color(1, 1, 1, clampf(burnt * 3.0, 0.3, 1.0))
-		_room_fx(ri, r)
-	for key in _flames.keys():
+	for ri in sim.rooms.size():
+		var r: Dictionary = sim.rooms[ri]
+		var any: bool = r.smoke_v > 0.0 or r.q > 1.0 or r.water_mm > 0.2
+		if any or _fx_rooms.has(ri):
+			_room_fx(ri, r)
+			if any:
+				_fx_rooms[ri] = true
+			else:
+				_fx_rooms.erase(ri)
+	for key: Vector2i in _flames.keys():
 		if not live_flames.has(key):
 			_flames[key].queue_free()
 			_flames.erase(key)
 	for i in _sprinkler_devs.size():
 		var dev = _sprinkler_devs[i]
-		if is_instance_valid(dev):
+		if is_instance_valid(dev) and (dev.flowing or not _sprays.is_empty()):
 			_spray(dev, dev.flowing)
 	if _debug_on:
 		get_tree().call_group("hud", "set_fire_debug", debug_text())
@@ -1192,7 +1253,7 @@ func toggle_debug() -> bool:
 	return _debug_on
 
 
-func _flame(key: String, r: Dictionary, c: Dictionary) -> void:
+func _flame(key: Vector2i, r: Dictionary, c: Dictionary) -> void:
 	var p: GPUParticles3D = _flames.get(key)
 	if p == null:
 		p = GPUParticles3D.new()
@@ -1216,7 +1277,7 @@ func _flame(key: String, r: Dictionary, c: Dictionary) -> void:
 	p.amount_ratio = clampf(0.3 + spread, 0.3, 1.0)
 
 
-func _add_scorch(key: String, r: Dictionary, c: Dictionary) -> void:
+func _add_scorch(key: Vector2i, r: Dictionary, c: Dictionary) -> void:
 	var dc := Decal.new()
 	dc.texture_albedo = _scorch_tex
 	dc.size = Vector3(r.cw * 1.5, 1.0, r.cd * 1.5)

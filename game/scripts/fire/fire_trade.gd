@@ -26,6 +26,7 @@ func _init() -> void:
 	channel = "Fire"
 	title = "Life safety"
 	icon = "alarm"
+	group = "Emergency services"
 	company = COMPANY
 	blurb = "Fire alarms, sprinklers and emergency lights in the city's buildings."
 	pitch = "You're a life safety technician at Lanternfield Life Safety. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 rolls for nothing."
@@ -565,7 +566,7 @@ func _touched(c: Node) -> void:
 	var d := c as Device
 	_mark(d)
 	if d.kind() == "valve" and d.valve_open:
-		active.info.shut = true
+		active.tried[d] = true
 	if d.kind() == "valve" and d.valve_open and not game.watch.on_test(active.place.id):
 		deed("untold")
 
@@ -604,8 +605,8 @@ func _look() -> void:
 					active.proved[d] = true
 			"valve":
 				if not d.valve_open:
-					active.info.shut = true
-				elif active.info.get("shut", false):
+					active.tried[d] = true
+				elif active.tried.has(d):
 					active.proved[d] = true
 			"horn", "hornstrobe", "speaker", "speakerstrobe":
 				if loud and absf(d.global_position.y - me.y) < 3.4 and Vector2(d.global_position.x - me.x, d.global_position.z - me.z).length() < NEAR:
