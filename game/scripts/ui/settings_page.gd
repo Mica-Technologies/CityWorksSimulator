@@ -12,10 +12,13 @@ var _name := UI.label("", 24, UI.TEXT, true)
 var _note := UI.label("", 18, UI.MUTED)
 var _wait := ""               # the action waiting for a key
 var _presets: OptionButton
+var _shown: Array[String] = []     # the settings on this page: what its reset puts back
+var _tools := {}                    # trade -> what its number keys take out
 
 
-func _init(back: Callable) -> void:
+func _init(back: Callable, tools := {}) -> void:
 	_back = back
+	_tools = tools
 
 
 func _ready() -> void:
@@ -66,20 +69,25 @@ func _draw_page(at := 0) -> void:
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 4)
 	m.add_child(_list)
+	_shown.clear()
 	var side := PanelContainer.new()
 	side.custom_minimum_size.x = 330 if room.x > 1240.0 else 250
 	side.add_theme_stylebox_override("panel", UI.box(UI.BG, 8, 18))
 	two.add_child(side)
 	var sv := VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 10)
-	side.add_child(sv)
+	sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ss := ScrollContainer.new()
+	ss.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side.add_child(ss)
+	ss.add_child(sv)
 	_name = UI.label("", 24, UI.TEXT, true)
 	_note = UI.label("", 18, UI.MUTED)
 	for l: Label in [_name, _note]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sv.add_child(l)
 	_tell(page, {"Display": "Window, resolution and frame rate.", "Graphics": "How the game looks. Start with a preset and change what you like.", "Game": "How much help you get, how busy the city is, and whether you and the truck run low.",
-		"Controls": "You can change any key. Click one, then press the new key.", "Sound": "How loud things are.", "Comfort": "Make the game easier to read and play."}[page])
+		"Controls": "You can change any key. Click one, then press the new key. Some keys do different things in different trades: point at one to see what.", "Sound": "How loud things are.", "Comfort": "Make the game easier to read and play."}[page])
 	call("_" + page.to_lower())
 	var foot := HBoxContainer.new()
 	v.add_child(foot)
@@ -108,7 +116,7 @@ func _display() -> void:
 	_pick("Frame limit", "The most frames per second. A limit just under your screen's refresh rate keeps the computer cool and quiet, and works well with a variable refresh screen.", "fps_cap", Graphics.CAPS.map(func(n: int) -> String: return "None" if n == 0 else str(n)))
 	_tick("Slow down in the background", "Runs at 30 frames per second while another window is in front.", "rest_behind")
 	_head("Resolution")
-	_pick("Method", "How a smaller picture is scaled up to fill the screen. Plain stretches it. FSR 1 sharpens the edges. FSR 2 combines several frames and looks best, but costs more. It also smooths edges on its own.", "upscaler", Graphics.upscalers(), 0, _again)
+	_pick("Method", "How a smaller picture is scaled up to fill the screen. Plain stretches it. FSR 1 sharpens the edges. FSR 2 combines several frames and looks best, but costs more. It also smooths edges on its own.%s" % (" MetalFX is Apple's way of doing what FSR 1 does, and is quick. MetalFX temporal combines several frames like FSR 2: smoother, but it costs more." if Graphics.upscalers().size() > 3 else ""), "upscaler", Graphics.upscalers(), 0, _again)
 	var o := OptionButton.new()
 	var at := 4
 	for i in Graphics.SCALES.size():
@@ -173,8 +181,8 @@ func _game() -> void:
 func _controls() -> void:
 	_slide("Mouse speed", "How fast the view turns.", "mouse_sensitivity", 0.2, 3.0, 0.1, "x")
 	_tick("Mouse up looks down", "Inverts the view up and down.", "invert_y")
-	_tick("Hold the phone and tablet", "The phone, truck tablet and desk computer appear as real objects in your hands and on the desk. Turn this off to have their pages fill the screen, with larger text.", "held_devices")
 	_pick("Longer tasks", "Taking a part out or putting one in takes a moment. Hold the key, or press it once and let go.", "press_once", ["Hold the key", "Press once"])
+	_shown.append("binds")
 	var group := ""
 	for a: Array in Keys.LIST:
 		if a[2] != group:
@@ -187,7 +195,24 @@ func _controls() -> void:
 			UI.lead(b, 10)
 			b.grab_focus.call_deferred()
 		var other := Keys.taken(Keys.of(a[0]), a[0])
-		_row(a[1], "Click, then press the new key. Esc cancels.%s" % ("\n\nThis key is also used for: %s." % _what(other).to_lower() if other != "" else ""), b, other != "")
+		_row(a[1], "Click, then press the new key. Esc cancels." + _by_trade(a[0]) + ("\n\nThis key is also used for: %s." % _what(other).to_lower() if other != "" else ""), b, other != "")
+
+
+## What a key does in each trade, where that is not the same everywhere. Trades that agree share a line.
+func _by_trade(action: String) -> String:
+	var lines := {}                  # what it does -> the trades
+	var i: int = Keys.TOOL_KEYS.find(action)
+	if i >= 0:
+		for t: String in _tools:
+			if _tools[t].size() > i and str(_tools[t][i]) != "":
+				lines.get_or_add(str(_tools[t][i]), []).append(t)
+	for q: Array in Keys.USES.get(action, []):
+		lines[q[1]] = [q[0]]
+	var out := ""
+	for what: String in lines:
+		var who: Array = lines[what]
+		out += "\n\n%s: %s." % ["Every trade" if who.size() == _tools.size() and i >= 0 else ", ".join(who), what.left(1).to_lower() + what.substr(1)]
+	return out
 
 
 func _what(action: String) -> String:
@@ -213,7 +238,7 @@ func _comfort() -> void:
 	_pick("Menu colors", "Match your computer, or pick your own. The display you see while you work stays dark, so it reads well at night.", "colours", ["Match computer", "Dark", "Light"])
 	_slide("Text and menu size", "Makes all text and menus larger or smaller.", "ui_scale", 0.8, 1.6, 0.05, "%", false, true)
 	_tick("Less flashing", "No lightning, and strobes and beacons glow instead of flashing. Turn this on if you're sensitive to flashing lights.", "reduce_flashing")
-	_pick("Longer tasks", "Hold the key while you take a part out or put one in, or press it once and let go.", "press_once", ["Hold the key", "Press once"])
+	_tick("Hold the phone and tablet", "The phone, truck tablet and desk computer appear as real objects in your hands and on the desk. Turn this off to have their pages fill the screen, with larger text.", "held_devices")
 	_slide("Message time", "How long a message stays at the top of the screen.", "toast_time", 0.5, 4.0, 0.25, "x")
 	_tick("Hopper camera in the corner", "While you pack in a garbage truck's cab, shows the hopper on the right of the screen. The low graphics preset leaves it out.", "hopper_cam")
 	_pick("Pointer", "The dot in the middle of the screen.", "dot", ["Small", "Large", "Cross"])
@@ -278,6 +303,7 @@ func _pick(name_: String, note: String, key: String, list: Array, first := 0, th
 	var o := OptionButton.new()
 	for t: String in list:
 		o.add_item(t)
+	_shown.append(key)
 	o.select(clampi(int(GameState.get(key)) - first, 0, list.size() - 1))
 	o.item_selected.connect(func(i: int) -> void:
 		GameState.set(key, i + first)
@@ -306,6 +332,8 @@ func _slide(name_: String, note: String, key: String, lo: float, hi: float, step
 	s.max_value = hi
 	s.step = step
 	s.value = GameState.get(key)
+	if key not in _shown:
+		_shown.append(key)
 	s.custom_minimum_size = Vector2(250, 28)
 	r.add_child(s)
 	var l := UI.label("", 18, UI.MUTED)
@@ -333,6 +361,7 @@ func _slide(name_: String, note: String, key: String, lo: float, hi: float, step
 
 func _tick(name_: String, note: String, key: String) -> void:
 	var c := CheckButton.new()
+	_shown.append(key)
 	c.button_pressed = bool(GameState.get(key))
 	c.toggled.connect(func(on: bool) -> void:
 		GameState.set(key, int(on) if typeof(GameState.get(key)) == TYPE_INT else on)
@@ -340,12 +369,13 @@ func _tick(name_: String, note: String, key: String) -> void:
 	_row(name_, note, c)
 
 
+## Exactly what the page shows, no more and no less.
 func _reset() -> void:
 	if page == "Graphics":
 		Graphics.choose(1)
-	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes", "needs", "fuel"],
-			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind", "radio", "radio_db", "captions", "voice", "voice_db"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot", "held_devices", "hopper_cam"]}.get(page, []):
-		GameState.set(k, GameState.fresh[k].duplicate() if GameState.fresh[k] is Dictionary else GameState.fresh[k])
+	else:
+		for k in _shown:
+			GameState.set(k, GameState.fresh[k].duplicate() if GameState.fresh[k] is Dictionary else GameState.fresh[k])
 	GameState.save_settings()
 	_again()
 

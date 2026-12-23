@@ -186,14 +186,15 @@ func _lights() -> void:
 	_cab_light.light_color = Color(0.93, 0.96, 1.0)
 	_cab_light.visible = false
 	add_child(_cab_light)
+	eyes = pl.eye
+	DashDials.put(self, self, pl.dash + Vector3(0, 0.003, 0.007), 0.5)
 	_dash = Label3D.new()
 	_dash.font = UI.mono_font()
 	_dash.font_size = 40
-	_dash.pixel_size = 0.00062
+	_dash.pixel_size = 0.00086
 	_dash.outline_size = 0
 	_dash.modulate = Color(0.55, 0.92, 1.0)
-	_dash.position = pl.dash + Vector3(0, 0.003, 0.007)
-	_dash.rotation.x = -0.5
+	_dash.transform = TrashModels.readout(P).translated_local(Vector3(0, 0, 0.020))
 	_dash.visibility_range_end = 3.0
 	add_child(_dash)
 
@@ -526,7 +527,7 @@ func _process(delta: float) -> void:
 	_cab_light.light_energy = lerpf(0.55, 0.06, GameState.night)
 	if driver:
 		_sit()
-		_dash.text = "%2d mph %s\nSALT %d\n%s" % [int(absf(speed) * 2.237), {"up": "UP", "float": "FLT", "press": "DWN"}[blade], RATES[rate] if spreading else 0, "%d lb" % int(hopper)]
+		_dash.text = "BLADE %s\nSALT %d\n%s" % [{"up": "UP", "float": "FLT", "press": "DWN"}[blade], RATES[rate] if spreading else 0, "%d lb" % int(hopper)]
 
 
 func _levers(delta: float) -> void:
