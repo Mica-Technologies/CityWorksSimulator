@@ -202,10 +202,11 @@ func _handles(p: Premises.Place, q: Dictionary) -> void:
 			e._run(0.0, 0.0)
 			GameState.toast.emit("120 volts to every exit sign and emergency light." if e.breaker else "Every exit sign and emergency light runs on its battery.", "good" if e.breaker else "warn"), func() -> String: return "" if not mine() else ("Turn it off" if e.breaker else "It is off. Turn it on"))
 	_six.second = func() -> void:
-		if mine() and not e.breaker:
+		if mine() and not e.breaker and not e.own().any(func(u: Egress.Unit) -> bool: return u.ran >= 89.0):
 			game.pass_time(90.0)
+			_look()
 			GameState.toast.emit("Ninety minutes later.", "info")
-	_six.second_hint = func() -> String: return "Wait ninety minutes" if mine() and not e.breaker else ""
+	_six.second_hint = func() -> String: return "Wait ninety minutes" if mine() and not e.breaker and not e.own().any(func(u: Egress.Unit) -> bool: return u.ran >= 89.0) else ""
 	_six.hold = 1.0
 	mid.y = lo.y + 1.34
 	_breaker = Usable.make(p.root, mid, wide, "Breaker 14, FIRE ALARM", func() -> void: _throw(p), func() -> String: return _breaker_says(p))

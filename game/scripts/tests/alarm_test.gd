@@ -119,6 +119,9 @@ func follow(kind: String, flaw := "") -> void:
 		game.alarm.give_up()
 		return
 	t.ok(game.alarm.did("false_alarm") == 0 and game.fire.engine == null, "%s: nobody was called out" % kind)
+	for q: Array in game.alarm.checks():
+		if not q[1]:
+			print("    not done, though it can be filed: %s" % q[0])
 	game.windows._tab = "Jobs"
 	game.windows.show_("tablet")
 	await t.frames(2)
@@ -489,7 +492,10 @@ func false_alarm() -> void:
 		t.add_child(cam)
 		cam.current = true
 		for n in 2:
-			await fast(4.0 if n == 0 else 16.0)
+			await fast(4.0)
+			var late := Time.get_ticks_msec() + 20000
+			while n == 1 and party._who[1][1] < party._long - 1.5 and Time.get_ticks_msec() < late:
+				await fast(1.0)
 			var h: Human = party._who[0][0]
 			var ahead := -h.global_basis.z
 			cam.look_at_from_position(h.global_position + ahead * (3.2 if n == 0 else 1.9) + Vector3(0, 1.6, 0) + ahead.cross(Vector3.UP) * 0.9, h.global_position + Vector3.UP)
@@ -664,8 +670,15 @@ func alarm_prof() -> void:
 	var most := 0
 	for id: String in ["hospital", "midrise", "apartments", "school", "city_school", "mall", "hospital"]:
 		await game.visit(game.main.premises.find(id), false)
-		await fast(3.0)
-		most = maxi(most, t.get_tree().get_nodes_in_group("room_probes").filter(func(q: ReflectionProbe) -> bool: return q.is_visible_in_tree()).size())
+		var rooms: Array = game.main.premises.find(id).fire.sim.rooms
+		for i in range(0, rooms.size(), 3):
+			var r: Dictionary = rooms[i]
+			p.global_position = Vector3((r.rect[0] + r.rect[2]) / 2.0, r.floor_y + 0.1, (r.rect[1] + r.rect[3]) / 2.0)
+			p.velocity = Vector3.ZERO
+			for n in 4:
+				p.face(n * TAU / 4.0, 0.0)
+				await t.frames(4)
+		most = maxi(most, t.get_tree().root.find_children("*", "ReflectionProbe", true, false).filter(func(q: ReflectionProbe) -> bool: return q.is_visible_in_tree()).size())
 		print("  %s: %d rooms with reflections, %d shown" % [id, t.get_tree().get_nodes_in_group("room_probes").size(), most])
 	t.ok(most > 0 and most <= Premises.PROBES, "never more reflections than the renderer holds: %d" % most)
 	await game.visit(at_(), false)
@@ -689,3 +702,23 @@ func alarm_prof() -> void:
 			for i in 3:
 				q[1].call()
 			print("  %s: %.2f ms" % [q[0], (Time.get_ticks_usec() - a) / 3000.0])
+	var devs := pl.builder.devices()
+	var rid := t.get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(rid, true)
+	var span := func(what: String) -> void:
+		await t.frames(20)
+		var a := Time.get_ticks_usec()
+		await t.frames(60)
+		print("  frame %s: %.1f ms (draws %d, cpu %.1f, gpu %.1f)" % [what, (Time.get_ticks_usec() - a) / 60000.0, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.viewport_get_measured_render_time_cpu(rid), RenderingServer.viewport_get_measured_render_time_gpu(rid)])
+	await span.call("as it is")
+	for d: Device in devs:
+		d.set_process(false)
+	await span.call("devices asleep")
+	pl.root.process_mode = Node.PROCESS_MODE_DISABLED
+	await span.call("building asleep")
+	pl.builder.indoors.visible = false
+	await span.call("rooms hidden")
+	pl.root.visible = false
+	await span.call("building hidden")
+	game.set_process(false)
+	await span.call("game asleep")

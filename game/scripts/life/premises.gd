@@ -99,11 +99,15 @@ func _process(delta: float) -> void:
 		refresh()
 
 
-## The renderer holds 64 rooms' reflections at once and crashes on one more. A hospital has twice that, so
-## only the rooms nearest the eye have theirs. A floor away counts as far.
+## The renderer holds 64 rooms' reflections at once and crashes on one more, and a hidden probe keeps its
+## place in there. A hospital has twice that. So the rooms' own probes are never shown: they say what each
+## room needs, and this many real ones go to the rooms nearest the eye. A floor away counts as far.
 const PROBES := 44
 var _probe_eye := Vector3.INF
 var _probe_near := []
+var _pool: Array[ReflectionProbe] = []
+var _at := {}                       # room probe -> the real one that stands in for it
+
 
 func _thin_probes() -> void:
 	var cam := get_viewport().get_camera_3d()
@@ -117,21 +121,45 @@ func _thin_probes() -> void:
 	_probe_near = up
 	var all := []
 	for p in places:
-		if not p.ready:
-			continue
-		for q: ReflectionProbe in p.builder.mine("room_probes"):
-			if not p.near:
-				q.visible = false
-				continue
-			var d := ((eye - q.global_position).abs() - q.size / 2.0).max(Vector3.ZERO)
-			all.append([Vector3(d.x, d.y * 4.0, d.z).length(), q])
-	if all.size() > PROBES:
-		all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	# First off, then on, so that there are never too many.
-	for i in range(PROBES, all.size()):
-		all[i][1].visible = false
+		if p.ready and p.near:
+			for q: ReflectionProbe in p.builder.mine("room_probes"):
+				var d := ((eye - q.global_position).abs() - q.size / 2.0).max(Vector3.ZERO)
+				all.append([Vector3(d.x, d.y * 4.0, d.z).length(), q])
+	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var want := {}
 	for i in mini(PROBES, all.size()):
-		all[i][1].visible = true
+		want[all[i][1]] = true
+	var free_: Array[ReflectionProbe] = []
+	for k: Variant in _at.keys():
+		if not is_instance_valid(k) or not want.has(k):
+			_at[k].visible = false
+			free_.append(_at[k])
+			_at.erase(k)
+	for r in _pool:
+		if not r.visible and not free_.has(r):
+			free_.append(r)
+	for q: ReflectionProbe in want:
+		if _at.has(q):
+			continue
+		var r: ReflectionProbe = free_.pop_back() if not free_.is_empty() else null
+		if r == null:
+			r = q.duplicate(0)
+			add_child(r)
+			_pool.append(r)
+		r.size = q.size
+		r.global_position = q.global_position
+		_at[q] = r
+		_same(q)
+		r.visible = true
+
+
+## The real probe takes on the light of the room it stands in for.
+func _same(q: ReflectionProbe) -> void:
+	var r: ReflectionProbe = _at.get(q)
+	if r:
+		r.ambient_color = q.ambient_color
+		r.ambient_color_energy = q.ambient_color_energy
+		r.intensity = q.intensity
 
 
 func _look(p: Place) -> void:
@@ -235,6 +263,7 @@ func _light(p: Place) -> void:
 		q.ambient_color = Color(0.80, 0.86, 0.95).lerp(Color(0.63, 0.62, 0.60), 1.0 if lamps else 0.0)
 		q.ambient_color_energy = maxf(fill, 0.0035)
 		q.intensity = clampf(fill / LAMP_FILL, 0.02, 1.0)
+		_same(q)
 
 
 ## Alarms have a bus of their own: a short, bright room round them, and a limit on how loud many of them get.
