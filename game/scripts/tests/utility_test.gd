@@ -135,6 +135,11 @@ func _power() -> void:
 		var ms := _cost(5, func() -> void: j.merge(w.make(k), true))
 		ok(w.spot(j).name != "", "%s has a place" % k)
 		print("  power %-14s %.1f ms to find" % [k, ms])
+		ok(ms < 20.0, "%s is found without a hitch: %.1f ms" % [k, ms])
+	for i in 12:
+		for k: String in ["tree", "wire_down", "pole_hit"]:
+			var pole: int = w.make(k).pole
+			ok(not w.jobs._span_of(w.jobs.sec_at(pole)).is_empty(), "%s: a span to break after pole %d" % [k, pole])
 
 
 func _cell() -> void:

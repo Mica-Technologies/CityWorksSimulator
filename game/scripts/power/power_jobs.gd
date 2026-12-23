@@ -171,23 +171,31 @@ func _tap_pole() -> int:
 	var fine := []
 	for s: int in g.secs.size():
 		var q: Dictionary = g.secs[s]
-		if q.kind == "tap" and int(q.pole) >= 0 and int(q.n) in range(12, 90) and g.role(int(q.pole)) & PowerGrid.R_FUSE and _calm(int(g.poles[int(q.pole) * PowerGrid.POLE + 5])) and _pole_curb(int(q.pole)) and _span_of(s).size() > 0:
-			fine.append(int(q.pole))
-	return _near(fine)
+		if q.kind == "tap" and int(q.pole) >= 0 and int(q.n) in range(12, 90) and g.role(int(q.pole)) & PowerGrid.R_FUSE and _calm(int(g.poles[int(q.pole) * PowerGrid.POLE + 5])):
+			fine.append(s)
+	return _near(fine, func(s: int) -> bool: return _pole_curb(int(g.secs[s].pole)) and not _span_of(s).is_empty())
 
 
-func _near(list: Array) -> int:
-	if list.is_empty():
-		return -1
+## The first pole of one of these parts of the line, where `good` says so. That takes longer to find out than all
+## the rest, so it is asked of no more of them than it has to be: the nearest of eight, or the nearest to `about`.
+func _near(list: Array, good: Callable) -> int:
 	if about != Vector3.INF:
-		list.sort_custom(func(a: int, b: int) -> bool: return g.pole_at(a).distance_squared_to(about) < g.pole_at(b).distance_squared_to(about))
-		return list[0]
-	var some := []
-	for n in 8:
-		some.append(list[t._rng.randi() % list.size()])
+		list.sort_custom(func(a: int, b: int) -> bool: return g.pole_at(int(g.secs[a].pole)).distance_squared_to(about) < g.pole_at(int(g.secs[b].pole)).distance_squared_to(about))
+		for s: int in list:
+			if good.call(s):
+				return int(g.secs[s].pole)
+		return -1
 	var here := t.game.player.global_position
-	some.sort_custom(func(a: int, b: int) -> bool: return g.pole_at(a).distance_to(here) < g.pole_at(b).distance_to(here))
-	return some[0]
+	var best := -1
+	var found := 0
+	while found < 8 and not list.is_empty():
+		var s: int = list.pop_at(t._rng.randi() % list.size())
+		if good.call(s):
+			found += 1
+			var pole := int(g.secs[s].pole)
+			if best < 0 or g.pole_at(pole).distance_squared_to(here) < g.pole_at(best).distance_squared_to(here):
+				best = pole
+	return best
 
 
 ## The part of a feeder that begins at a pole.
@@ -216,9 +224,9 @@ func _recloser_pole(hit: bool) -> int:
 	var fine := []
 	for s: int in g.secs.size():
 		var q: Dictionary = g.secs[s]
-		if q.kind == "recloser" and int(q.pole) >= 0 and _calm(int(g.poles[int(q.pole) * PowerGrid.POLE + 5])) and (not hit or not _span_of(s).is_empty()):
-			fine.append(int(q.pole))
-	return _near(fine)
+		if q.kind == "recloser" and int(q.pole) >= 0 and _calm(int(g.poles[int(q.pole) * PowerGrid.POLE + 5])):
+			fine.append(s)
+	return _near(fine, func(s: int) -> bool: return not hit or not _span_of(s).is_empty())
 
 
 ## A green cabinet with two more of the same line not far away.
