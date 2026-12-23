@@ -145,6 +145,32 @@ func _rules() -> void:
 	check(c.audit().any(func(e: Array) -> bool: return e[0] == 4 and e[1] == "bike_min"), "and a short one does not")
 
 	_stop()
+	_trains()
+
+
+## A signal tied to a level crossing: phases 4 and 8 cross the track, and 3 turns onto it.
+func _trains() -> void:
+	# A train that comes while people are crossing beside the track phase.
+	var c := by_track()
+	c.ped_call[4] = 1
+	c.call[4] = 1
+	var n := 0
+	while c.ped[4] != Controller.CLEAR and n < 1200:
+		c.tick()
+		n += 1
+	c.prog.rail_green = 3.0
+	c.rail_in = true
+	run(c, 20.0)
+	check(c.rail_st == Controller.TRAIN_DWELL and c.out[4] == Controller.R and c.ped[4] == Controller.DONT_WALK and c.countdown(4) == -1, "no hand flashes on beside a red light while a train passes: ped %d, count %d" % [c.ped[4], c.countdown(4)])
+
+
+func by_track() -> Controller:
+	var c := unit([1, 2, 3, 4, 5, 6, 8], [4])
+	c.prog.rail_phase = 4
+	c.prog.rail_green = 10.0
+	c.prog.rail_omit = [5]
+	run(c, 20.0)
+	return c
 
 
 ## Random calls for a simulated six hours, free and by plan, watching for conflict and short yellow.

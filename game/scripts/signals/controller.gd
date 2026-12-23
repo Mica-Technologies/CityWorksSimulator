@@ -797,8 +797,8 @@ func _end(r: int, following: int, why: int) -> void:
 	at_barrier[r] = false
 	if why in [2, 3] and extending[p]:
 		call[p] = 1    # someone was still coming
-	if ped[p] == WALK:
-		ped[p] = DONT_WALK
+	# A train may cut the crossing time short: then the hand stops flashing too, and the count goes.
+	ped[p] = DONT_WALK
 	arrivals[p] = 0
 	iv[r] = YELLOW
 	t[r] = 0.0
