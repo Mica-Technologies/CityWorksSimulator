@@ -221,6 +221,8 @@ func _distance(k: Vector2i) -> float:
 
 
 func _add_some(n: int) -> void:
+	if _tasks.is_empty() and _done.is_empty():
+		return
 	_lock.lock()
 	var some := _done.slice(0, n)
 	_done = _done.slice(n)
