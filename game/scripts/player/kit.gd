@@ -41,7 +41,7 @@ static func reset() -> void:
 
 ## A part's name inside a sentence.
 static func low(type: String) -> String:
-	return str(PARTS[type][0]).to_lower().replace("led ", "LED ")
+	return str(PARTS[type][0]).to_lower().replace("led ", "LED ").replace("kva", "kVA")
 
 
 static func title(item: Dictionary) -> String:

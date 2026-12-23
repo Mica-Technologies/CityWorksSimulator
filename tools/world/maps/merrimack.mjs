@@ -507,6 +507,13 @@ export default {
 		{ id: 'mall', plan: 'mall', name: 'Millyard Galleria', near: [2800, 1700], districts: ['retail', 'suburb', 'urban'], number: 1000, optional: true },
 		{ id: 'school', plan: 'school', name: 'Millbrook School', near: [-3700, -700], districts: ['suburb', 'urban'], number: 400, optional: true },
 	],
+	// Where the power company takes its power from the transmission lines. Each finds a free lot near its place.
+	substations: [
+		{ id: 'N', name: 'North Quarry Substation', near: [500, -2900] },
+		{ id: 'C', name: 'Canal Substation', near: [1700, 900] },
+		{ id: 'S', name: 'South Yard Substation', near: [400, 3000] },
+		{ id: 'W', name: 'West Ridge Substation', near: [-2700, 500] },
+	],
 	// What the game reads: driving side, clearance practice, and what a dark signal means here.
 	// Optional: streets with a bicycle facility chosen by hand: a two-way path on the river side, and a
 	// downtown street with lanes behind its parked cars. The rest is chosen by class, speed and volume.

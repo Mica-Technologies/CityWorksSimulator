@@ -14,10 +14,13 @@ var half := 5000.0
 var focus := Vector3.ZERO
 var far_distance := 3200.0
 var grass := Grass.new()
+var grid: PowerGrid                 # the power company's, where the map has one
 
 
 ## Lamps under a feeder that is down are out.
 static func black_out(lamps: Node) -> void:
+	if lamps.has_meta("grid"):
+		return
 	for l: Node3D in lamps.get_children():
 		l.visible = not GameState.outages.any(func(o: Vector4) -> bool: return Vector2(l.position.x - o.x, l.position.z - o.y).length() < o.z)
 
@@ -38,7 +41,9 @@ var _tasks: Array[int] = []
 var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
-const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0}
+const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0}
+## What the power company can take down or put up.
+const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation"]
 
 
 func setup(map: Dictionary) -> void:
@@ -49,6 +54,7 @@ func setup(map: Dictionary) -> void:
 	add_child(grass)
 	UI.warm()
 	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	grid = PowerGrid.open(map.dir, self)
 	_far_index = net.far
 	_far_file = FileAccess.open(map.dir.path_join("far.bin"), FileAccess.READ)
 	var pf := FileAccess.open(map.dir.path_join("prefabs.bin"), FileAccess.READ)
@@ -101,6 +107,52 @@ func _process(delta: float) -> void:
 		_look = 0.2
 		refresh()
 		_lamp_shadows()
+	if GameState.night > 0.05:
+		var t := fposmod(Time.get_ticks_msec() / 1000.0, 3600.0)
+		RenderingServer.global_shader_parameter_set("grid_time", t)
+		for l: OmniLight3D in get_tree().get_nodes_in_group("cycling_light"):
+			var h: Array = PowerGrid.HEADS[grid.head(l.get_meta("light"))]
+			l.light_energy = h[5] * PowerGrid.cycle(grid.light_at(l.get_meta("light")), t)
+
+
+## The squares near the player that are in place.
+func near_squares() -> Array:
+	return _near.keys().filter(func(k: Vector2i) -> bool: return _near[k] is Node3D)
+
+
+## Something about the street lights or the lines of a square has changed: they are made again.
+func relight(k: Vector2i, lines := false) -> void:
+	var root: Variant = _near.get(k)
+	if not root is Node3D:
+		return
+	var was: Node = root.get_node_or_null("Lights")
+	if was:
+		was.free()
+	var n := grid.heads(k, _prefabs)
+	n.name = "Lights"
+	root.add_child(n)
+	if lines:
+		root.get_node("Lines").mesh = grid.wires(k)
+
+
+## Takes away something the builder put up, or brings it back: a pole that is broken, a cabinet.
+func set_shown(prefab: String, at: Vector3, on: bool) -> void:
+	var id := "%s %d %d" % [prefab, roundi(at.x * 4.0), roundi(at.z * 4.0)]
+	if on:
+		grid.hidden.erase(id)
+	else:
+		grid.hidden[id] = [prefab, at]
+	var root: Variant = _near.get(key_at(at))
+	if root is Node3D and root.has_node(prefab):
+		_hide(root.get_node(prefab), at, on)
+
+
+static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
+	var data: PackedFloat32Array = mmi.get_meta("data")
+	for i in data.size() / 16:
+		var o := i * 16
+		if absf(data[o + 3] - at.x) < 0.3 and absf(data[o + 11] - at.z) < 0.3:
+			mmi.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3(data[o], data[o + 4], data[o + 8]), Vector3(data[o + 1], data[o + 5], data[o + 9]), Vector3(data[o + 2], data[o + 6], data[o + 10])), Vector3(data[o + 3], data[o + 7], data[o + 11])) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
 
 
 ## Only the lamps nearest the player throw shadows, and a lamp keeps its shadow until another is clearly nearer.
@@ -250,14 +302,29 @@ func _near_node(k: Vector2i) -> Node3D:
 		if REACH.has(name):
 			mmi.visibility_range_end = REACH[name] + 140.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if REACH[name] < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if name.begins_with("light_") or name == "pole_utility_light":
+		if name in POSTS:
+			mmi.name = name
+			mmi.set_meta("data", data)
+			for h: Array in (grid.hidden.values() if grid else []):
+				if h[0] == name:
+					_hide(mmi, h[1], false)
+		if name.begins_with("light_") or name == "line_arm":
 			mmi.layers = LAMP_LAYER
 		root.add_child(mmi)
 	root.set_meta("labels", f.head.get("labels", []))
 	var lamps := Node3D.new()
 	lamps.add_to_group("street_light")
 	lamps.visible = GameState.night > 0.05
-	for spec: Array in [["light_cobra", 2.9, 8.9, 32.0, 13.0], ["pole_utility_light", 2.8, 8.5, 30.0, 10.0], ["light_acorn", 0.0, 3.9, 22.0, 9.0]]:
+	if grid:
+		var lit := grid.heads(k, _prefabs)
+		lit.name = "Lights"
+		root.add_child(lit)
+		var lines := MeshInstance3D.new()
+		lines.name = "Lines"
+		lines.mesh = grid.wires(k)
+		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(lines)
+	for spec: Array in [] if grid else [["light_cobra", 2.9, 8.9, 32.0, 13.0], ["light_acorn", 0.0, 3.9, 22.0, 9.0]]:
 		var data: PackedFloat32Array = inst.get(spec[0], PackedFloat32Array())
 		for i in data.size() / 16:
 			var o := i * 16
@@ -292,7 +359,7 @@ func _near_node(k: Vector2i) -> Node3D:
 	for i in b.size() / 7:
 		var o := i * 7
 		_solid(body, Vector3(b[o], b[o + 1], b[o + 2]), Vector3(b[o + 3], b[o + 4], b[o + 5]) * 2.0, b[o + 6])
-	for name in ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "tree_maple_a", "tree_maple_b", "tree_oak", "tree_birch", "tree_pine", "shelter"]:
+	for name in ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "pad_one", "tree_maple_a", "tree_maple_b", "tree_oak", "tree_birch", "tree_pine", "shelter"]:
 		if not inst.has(name):
 			continue
 		var data: PackedFloat32Array = inst[name]

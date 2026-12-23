@@ -20,6 +20,7 @@ var fire := FireRuns.new()
 var watch := AlarmWatch.new()
 var air := Air.new()
 var alarm := FireTrade.new()
+var power := PowerTrade.new()
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
 var radio := RadioTrade.new()
@@ -101,7 +102,7 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	for c: Crew in [alarm, water, paving, radio, dispatch]:
+	for c: Crew in [alarm, power, water, paving, radio, dispatch]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -364,7 +365,7 @@ func reach(name_: String, to: Vector3, driven: bool) -> void:
 
 
 ## The kerb nearest a place where the truck has room: [where, which way it faces].
-func kerbside(to: Vector3) -> Array:
+func kerbside(to: Vector3, tight := false) -> Array:
 	var t: Traffic = main.traffic
 	var best := []
 	var least := 1e9
@@ -386,19 +387,26 @@ func kerbside(to: Vector3) -> Array:
 			var h := (l.pts[i + 1] - l.pts[i])
 			h.y = 0.0
 			h = h.normalized()
-			for along: float in [9.0, -9.0, 14.0, -14.0, 0.0, 22.0, -22.0]:
+			for along: float in [9.0, -9.0, 11.0, -11.0, 7.0, -7.0, 5.0, -5.0, 3.0, -3.0, 1.0, -1.0] if tight else [9.0, -9.0, 11.5, -11.5, 14.0, -14.0, 6.0, -6.0, 0.0, 22.0, -22.0]:
 				var s: float = l.cum[i] + l.pts[i].distance_to(p) + along
-				if s < 12.0 or s > l.length - 12.0:
+				if s < (5.0 if tight else 12.0) or s > l.length - (5.0 if tight else 12.0):
 					continue
-				var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * 1.5
-				var cost := d + absf(along) * 0.8 + (8.0 if along == 0.0 else 0.0)
-				if cost >= least:
-					continue
-				at.y = main.world.ground(at, at.y, at.y + 2.0)
-				q.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 1.3, 0))
-				if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-					least = cost
-					best = [at, h]
+				# At the curb, or in the lane beside a parked car if a bucket cannot reach otherwise.
+				for over: float in [1.5, -0.6] if tight else [1.5]:
+					var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * over
+					var cost := d + absf(along) * 0.8 + (8.0 if absf(along) < 7.0 else 0.0) + (12.0 if over < 0.0 else 0.0)
+					if cost >= least:
+						continue
+					at.y = main.world.ground(at, at.y, at.y + 2.0)
+					q.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 1.3, 0))
+					if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+						least = cost
+						best = [at, h]
+	# A bucket has to get there: closer to a corner than anybody else would stand.
+	if trade == "power" and not tight and (best.is_empty() or Vector2(best[0].x - to.x, best[0].z - to.z).length() > Truck.REACH - 0.5):
+		var near := kerbside(to, true)
+		if best.is_empty() or Vector2(near[0].x - to.x, near[0].z - to.z).length() < Vector2(best[0].x - to.x, best[0].z - to.z).length():
+			return near
 	return best if not best.is_empty() else [to + Vector3(4, 0, 4), Vector3.FORWARD]
 
 

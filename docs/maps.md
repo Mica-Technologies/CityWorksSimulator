@@ -27,6 +27,11 @@ buildings and trees off it and makes the drives. `plan` is a file in `game/data/
 large the lot is, which side faces the street (`front`) and where the drives meet it (`drives`). An `optional` one
 is left out if no lot fits. `trade` names the crew that works out of it.
 
+`substations`, a list of `{ id, name, near }`, says where the power company takes its power. The build finds a lot
+for each and lays the grid from there: feeders along the main streets on poles, or under them in the center, a fuse
+where each street leaves the line, transformers, and a wire to each house. Every window, signal and street light
+knows its transformer. With no list there is one substation.
+
 The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
 `node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs
 and emergency lights come out.
@@ -63,4 +68,5 @@ least green) and `stages` (two-stage boxes).
 | `chunks/` | each 200 m square in full detail |
 | `far.bin` | the light version of every square |
 | `prefabs.bin` | houses, trees and street furniture |
+| `grid.json`, `grid.png` | the power grid: poles, transformers and street lights, and which transformer feeds each spot |
 | `map.png` | the drawn map for the tablet |

@@ -2,6 +2,7 @@
 // Each is modelled about its foot with its front to -Z. A colour of null takes the instance's own.
 import { Kit } from './mesh.mjs';
 import { rng } from './util.mjs';
+import { LINE } from './line_prefabs.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
@@ -175,28 +176,6 @@ function pine(kit, seed) {
 	}
 }
 
-function utilityPole(kit, light) {
-	kit.tube([[0, -1, 0], [0, 11.6, 0]], [0.165, 0.11], WOOD, 0.95, 8);
-	kit.b(-1.2, 10.75, -0.13, 1.2, 10.87, -0.02, WOOD, 0.95, '');
-	for (const x of [-1.1, -0.45, 1.1]) kit.tube([[x, 10.87, -0.075], [x, 11.02, -0.075]], [0.03, 0.045], [0.34, 0.36, 0.37], 0.3, 6);
-	kit.tube([[0.32, 8.5, 0], [0.32, 9.35, 0]], 0.2, [0.45, 0.47, 0.48], 0.5, 10);
-	kit.b(-0.05, 7.05, -0.22, 0.05, 7.2, -0.14, [0.1, 0.1, 0.1], 0.6, '');
-	if (light) cobra(kit, 8.2, 2.4, [0, 0]);
-}
-function cobra(kit, y, reach) {
-	kit.tube([[0, y, -0.1], [0, y + 0.45, -reach * 0.4], [0, y + 0.62, -reach * 0.8], [0, y + 0.62, -reach]], [0.035, 0.032, 0.03, 0.03], GALV, 0.45, 6);
-	kit.b(-0.13, y + 0.56, -reach - 0.62, 0.13, y + 0.7, -reach + 0.05, [0.5, 0.52, 0.53], 0.4, '');
-	lamp(kit, [-0.1, y + 0.545, -reach - 0.58], [0.1, y + 0.56, -reach - 0.12]);
-}
-/** A lit face: the "lamp" material glows after dark. */
-function lamp(kit, lo, hi) {
-	const k = new P();
-	k.box(lo, hi, [1, 0.86, 0.66], 0.4);
-	const s = kit.get('lamp'), f = k.s.flat, base = s.count;
-	s.v.push(...f.v);
-	for (const i of f.i) s.i.push(i + base);
-}
-
 const G = {
 	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
 	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
@@ -204,20 +183,7 @@ const G = {
 	house_triple_a: (k) => triple(k, 0), house_triple_b: (k) => triple(k, 2),
 	tree_maple_a: (k) => tree(k, 'maple', 3), tree_maple_b: (k) => tree(k, 'maple', 8), tree_oak: (k) => tree(k, 'oak', 5), tree_birch: (k) => tree(k, 'birch', 9), tree_pine: (k) => pine(k, 4),
 	bush: (k) => leaves(k, rng(12), [0, 0.55, 0], [0.75, 0.62, 0.75], 14, 0.55, LEAF.bush),
-	pole_utility: (k) => utilityPole(k, false), pole_utility_light: (k) => utilityPole(k, true),
-	light_cobra: (k) => {
-		k.tube([[0, 0, 0], [0, 0.5, 0]], 0.17, CONC, 0.9, 10);
-		k.tube([[0, 0.3, 0], [0, 9.1, 0]], [0.1, 0.055], GALV, 0.4, 8);
-		cobra(k, 8.7, 2.5);
-	},
-	light_acorn: (k) => {
-		k.tube([[0, 0, 0], [0, 0.32, 0], [0, 0.45, 0], [0, 0.8, 0], [0, 0.95, 0], [0, 3.3, 0], [0, 3.42, 0], [0, 3.5, 0]], [0.23, 0.22, 0.15, 0.13, 0.085, 0.055, 0.12, 0.12], BLACK, 0.45, 10);
-		const s = new P();
-		s.tube([[0, 3.5, 0], [0, 3.68, 0], [0, 3.95, 0], [0, 4.14, 0]], [0.12, 0.21, 0.19, 0.07], [1, 0.86, 0.66], 0.4, 10);
-		const t = k.get('lamp');
-		t.v.push(...s.s.flat.v); t.i.push(...s.s.flat.i);
-		k.tube([[0, 4.14, 0], [0, 4.2, 0], [0, 4.34, 0]], [0.09, 0.05, 0.012], BLACK, 0.45, 8);
-	},
+	...LINE,
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
 		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 10);

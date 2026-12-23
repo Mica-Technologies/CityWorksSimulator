@@ -590,6 +590,7 @@ func _clock(d: Array) -> void:
 	game.main.sky.weather = int(d[2])
 	if GameState.outages != d[3]:
 		GameState.outages = d[3]
+		game.storms.dark()
 	var s := game.signals
 	if absf(s.clock - float(d[0])) > 1.5:
 		s.clock = d[0]

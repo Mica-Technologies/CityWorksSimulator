@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { buildNetwork, designSignal, width, centre, strip, rightLane } from './network.mjs';
 import * as bikes from './bikes.mjs';
 import { drawLoops } from './loops.mjs';
+import { findYards, buildGrid, YARD } from './grid.mjs';
 import { buildWater } from './water.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
@@ -360,7 +361,7 @@ const building = (m, f, hw, hd, h, style, opts = {}) => {
 		stamp(c.kit, kit, q, y, f);
 	}
 	c.boxes.push(m[0], (top + h + low) / 2, m[1], hw, (top + h - low) / 2, hd, Math.atan2(-f[0], -f[1]));
-	buildings.push({ p: m, h, style, name: opts.name });
+	buildings.push({ p: m, h, style, name: opts.name, f, hw, hd, d: districtAt(m) });
 	if (opts.name) {
 		const q = corner(0, hd + 0.12);
 		c.labels.push({ k: 'shop', t: opts.name, p: [q[0], top + (opts.sign || 3.7), q[1]].map(r2), f: f.map(r3), w: r2(hw * 1.5), c: R.int(0, 7) });
@@ -412,6 +413,7 @@ const BIG = ['HomeRight', 'ValueBarn', 'Shop Fair', 'Craft Depot', 'Big Lake Spo
 const trees = { street: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_maple_a'], wood: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_pine', 'tree_birch', 'tree_pine', 'tree_oak'] };
 const tree = (p, kinds, y = landY(p[0], p[1])) => { const s = R.range(0.72, 1.18), g = R.range(0.8, 1.15), a = R() * 6.28; put(R.pick(kinds), p, y - 0.05, [Math.cos(a), Math.sin(a)], [s, s * R.range(0.9, 1.12), s], [g * R.range(0.9, 1.15), g, g * 0.9]); (chunkAt(p).far.trees ||= []).push([...p, y, s]); };
 
+const houses = [];
 const order = { main: 0, core: 1, major: 2, minor: 3, side: 4, industrial: 5, collector: 6, local: 7, ramp: 9 };
 for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 	if (e.cls === 'ramp') continue;
@@ -462,6 +464,7 @@ for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 					lot(m, f, hw + 0.4, hd, true);
 					const c = add(m, mul(right(f), -shift)), y = Math.max(...[[-1, -1], [1, 1], [1, -1], [-1, 1]].map(([a, b]) => roadY(add(add(m, mul(right(f), a * hw)), mul(f, b * hd))))) + 0.02;
 					put(kind, c, y, f, 1, R.pick(SIDING));
+					houses.push({ p: c, a: add(add(m, mul(f, hd - (kind.includes('triple') ? 0.2 : 0.4))), mul(right(f), hw * 0.55)), y: y + (kind.includes('triple') ? 8.6 : kind.includes('colonial') ? 5.3 : 3.0) });
 					const ch = chunkAt(m);
 					ch.boxes.push(m[0], y + 3, m[1], hw - 0.4, 4.6, hd - 1.2, Math.atan2(-f[0], -f[1]));
 					houseFar(ch.far, m, f, hw - 0.8, hd - 1.4, y, kind);
@@ -522,6 +525,30 @@ for (const q of premises) {
 	}
 	const [x0, z0, x1, z1, h] = q.box, m = [q.origin[0] + (x0 + x1) / 2, q.origin[2] + (z0 + z1) / 2];
 	houseBox(chunkAt(m).far, m, (x1 - x0) / 2 + 0.15, (z1 - z0) / 2 + 0.15, q.origin[1], h + 0.7);
+}
+// The power company's substations, on lots that are still free.
+const yards = findYards({ net, want: MAP.substations || [{ id: 'A', name: 'Substation', near: [0, 1500] }], lot, width, roadY, HT, HR, NG, STEP, HALF, log });
+for (const q of yards) {
+	const { e, s, side, m, f, y } = q, L = q.back + 5, c = chunkAt(m), r = right(f), at = (a, b, u = 0) => V3(add(add(m, mul(r, a)), mul(f, b)), y + u);
+	driveway(e, s, side, 3.4, q.back, 'asphalt');
+	// The way in climbs from the back of the sidewalk to the gate.
+	const p = e.path.at(s), foot = add(p, mul(f, -(q.back - 0.3))), low = roadY(foot) + KERB + 0.05, S = c.kit.get('asphalt'), w = 3.4;
+	const k = [add(foot, mul(r, w)), add(foot, mul(r, -w))].map((v) => V3(v, low)), g = [at(-w, YARD[1] - 0.5, 0.02), at(w, YARD[1] - 0.5, 0.02)];
+	const way = [k[1], k[0], g[1], g[0]];
+	S.quad(way[0], way[1], way[2], way[3], way.map((v) => [v[0], v[2]]), [0.6, 0], UPN);
+	solid(c, way[0], way[1], way[2]); solid(c, way[0], way[2], way[3]);
+	// Crushed stone, level, with a low curb of earth round it.
+	const T = c.kit.get('flat'), stone = [0.19, 0.187, 0.18], a = YARD[0], b = YARD[1];
+	for (let i = -a; i < a; i += a / 4) for (let j = -b; j < b; j += b / 6) { const t = 0.94 + 0.12 * hash2(Math.round(i * 7), Math.round(j * 7), 5), n = [at(i, j + b / 6), at(i + a / 4, j + b / 6), at(i + a / 4, j), at(i, j)]; T.quad(n[0], n[1], n[2], n[3], Array(4).fill([stone[0] * t, stone[1] * t]), [stone[2] * t, 0.97], UPN); }
+	solid(c, at(-a, b), at(a, b), at(a, -b)); solid(c, at(-a, b), at(a, -b), at(-a, -b));
+	for (const [o, u, v, z] of [[[-a, b], [a, b], [0, 1], 0], [[a, b], [a, -b], [1, 0], 1], [[a, -b], [-a, -b], [0, -1], 2], [[-a, -b], [-a, b], [-1, 0], 3]]) { void z; const n = [r[0] * v[0] + f[0] * v[1], 0, r[1] * v[0] + f[1] * v[1]]; T.quad(at(...o), at(...u), at(...u, -1.6), at(...o, -1.6), Array(4).fill([0.3, 0.29]), [0.27, 0.95], n); T.quad(at(...u), at(...o), at(...o, -1.6), at(...u, -1.6), Array(4).fill([0.3, 0.29]), [0.27, 0.95], n); }
+	put('substation', m, y, f);
+	const box = (x, z, u, hx, hy, hz) => { const v = at(x, z, u); c.boxes.push(v[0], v[1], v[2], hx, hy, hz, Math.atan2(-f[0], -f[1])); };
+	for (const [x, z, hx, hz] of [[-a, 0, 0.06, b], [a, 0, 0.06, b], [0, -b, a, 0.06], [-(a + 3.2) / 2, b, (a - 3.2) / 2, 0.06], [(a + 3.2) / 2, b, (a - 3.2) / 2, 0.06]]) box(x, z, 1.2, hx, 1.2, hz);
+	for (const x of [-9, 9]) box(x, -6, 2, 2.1, 2, 1.9);
+	box(13, 17, 1.8, 7.5, 1.8, 2.6);
+	houseBox(c.far, add(add(m, mul(r, 13)), mul(f, 17)), 5, 5, y, 3.6);
+	void L;
 }
 function houseBox(kit, m, hw, hd, y, h) {
 	const S = kit.get('flat'), uv = Array(4).fill([0.45, 0.25]), rf = Array(4).fill([0.17, 0.165]), q = (a, b, u) => V3([m[0] + a * hw, m[1] + b * hd], y + u);
@@ -867,6 +894,7 @@ for (const s of signals) for (const q of [...s.poles.map((p) => p.p), s.cabinet.
 const WIRE = [0.02, 0.02, 0.022];
 const bikeCtx = { net, signals, chunkAt, onRoad, band, centre, strip, width, put, roadY, V3, solid, stAt, R2: r2, R3: r3 };
 log('bicycles: ' + Object.entries(bikes.build(bikeCtx)).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
+const chains = [], lamps = [];
 for (const e of net.edges) {
 	if (e.cls === 'ramp') continue;
 	const D = e.district, town = D === 'downtown' || D === 'mill', a = (e.ends[0].xw ? e.ends[0].xw[1] : e.ends[0].cut || 0) + 3.5, b = e.len - (e.ends[1].xw ? e.ends[1].xw[1] : e.ends[1].cut || 0) - 3.5;
@@ -875,12 +903,12 @@ for (const e of net.edges) {
 	const free = (s, side, r) => !(e.rail && Math.abs(s - e.rail.s) < 9 + r) && !(e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + r) && !isBridge(e.path.at(s));
 	const topY = (p) => roadY(p) + (e.rural ? 0 : KERB);
 	if (town) {
-		for (const side of [1, -1]) for (let s = a + (side > 0 ? 2 : 14); s < b; s += 26) if (clear(spot(s, side, 0.6), 2.5)) { put('light_acorn', spot(s, side, 0.6), topY(spot(s, side, 0.6)), facing(s, side)); }
+		for (const side of [1, -1]) for (let s = a + (side > 0 ? 2 : 14); s < b; s += 26) if (clear(spot(s, side, 0.6), 2.5)) { put('light_acorn', spot(s, side, 0.6), topY(spot(s, side, 0.6)), facing(s, side)); lamps.push({ t: 'acorn', p: spot(s, side, 0.6), y: topY(spot(s, side, 0.6)), f: facing(s, side), e: e.id, reach: 0, up: 3.5 }); }
 		for (const side of [1, -1]) for (let s = a + 9; s < b; s += 21) if (e.sec.walk >= 3 && R() < 0.6 && clear(spot(s, side, 0.8), 3)) tree(spot(s, side, 0.85), ['tree_maple_a', 'tree_maple_b'], topY(spot(s, side, 0.8)));
 		if (R() < 0.5 && b > a + 8) put('bin', spot(a + 3, 1, 0.7), topY(spot(a + 3, 1, 0.7)), facing(a, 1));
 		if (R() < 0.4 && b > a + 16) put('bench', spot(a + 12, -1, 1.4), topY(spot(a + 12, -1, 1.4)), mul(facing(a, -1), 1));
 	} else if (e.cls === 'major' && !e.rural) {
-		for (let s = a, side = 1; s < b; s += 34, side = -side) if (free(s, side, 1) && clear(spot(s, side, 0.7), 4)) put('light_cobra', spot(s, side, 0.7), topY(spot(s, side, 0.7)), facing(s, side));
+		for (let s = a, side = 1; s < b; s += 34, side = -side) if (free(s, side, 1) && clear(spot(s, side, 0.7), 4)) { put('light_cobra', spot(s, side, 0.7), topY(spot(s, side, 0.7)), facing(s, side)); lamps.push({ t: 'cobra', p: spot(s, side, 0.7), y: topY(spot(s, side, 0.7)), f: facing(s, side), e: e.id, reach: 2.5, up: 9.32 }); }
 	} else {
 		// Wooden poles down one side, wired from one to the next; every third carries a lamp.
 		const side = hash2(e.name.charCodeAt(0), e.name.length, 4) < 0.5 ? 1 : -1, ps = [];
@@ -890,13 +918,15 @@ for (const e of net.edges) {
 			for (const t of [0, 4, -4, 7, -7]) if (free(clamp(s + t, a, b), side, 0.5) && clear(spot(clamp(s + t, a, b), side, foot(s, side)), 1.6)) { s = clamp(s + t, a, b); break; }
 			if (b < a || !free(s, side, 0.4)) continue;
 			const p = spot(s, side, foot(s, side)), y = topY(p);
-			put(k % 3 === 0 && !e.rural ? 'pole_utility_light' : 'pole_utility', p, y, facing(s, side));
+			const lit = k % (['urban', 'industrial', 'office', 'retail'].includes(D) ? 2 : 3) === 0 && !e.rural;
+			if (lit) lamps.push({ t: 'wood', p, y, f: facing(s, side), e: e.id, reach: 2.4, up: 8.82 });
+			(chunkAt(p).poles ||= []).push(p);
 			chunkAt(p).boxes.push(p[0], y + 3, p[1], 0.14, 3, 0.14, 0);
-			ps.push([p, y, facing(s, side)]);
+			ps.push([p, y, facing(s, side), lit]);
 		}
-		for (let k = 0; k < ps.length - 1; k++) wires(ps[k], ps[k + 1]);
+		if (ps.length) chains.push({ e, ps });
 	}
-	if (!e.rural && !town && e.sec.verge > 0.9) for (const side of [1, -1]) for (let s = a + 12; s < b - 4; s += R.range(16, 34)) if (free(s, side, 2.5) && R() < (D === 'suburb' ? 0.4 : 0.3)) { const p = spot(s, side, e.sec.verge / 2 + 0.15); if (clear(p, 6) && !(chunkAt(p).inst.pole_utility || []).some((_, i, l) => i % 16 === 3 && Math.hypot(l[i] - p[0], l[i + 8] - p[1]) < 5)) tree(p, trees.street, topY(p)); }
+	if (!e.rural && !town && e.sec.verge > 0.9) for (const side of [1, -1]) for (let s = a + 12; s < b - 4; s += R.range(16, 34)) if (free(s, side, 2.5) && R() < (D === 'suburb' ? 0.4 : 0.3)) { const p = spot(s, side, e.sec.verge / 2 + 0.15); if (clear(p, 6) && !(chunkAt(p).poles || []).some((q) => dist(q, p) < 5)) tree(p, trees.street, topY(p)); }
 	if (!e.rural && R() < 0.35 && b > a) { const s = lerp(a, b, 0.5), side = R() < 0.5 ? 1 : -1; if (free(s, side, 1)) { put('hydrant', spot(s, side, 0.75), topY(spot(s, side, 0.75)), facing(s, side)); hydrants.push({ e, s, side, p: spot(s, side, 0.75), y: topY(spot(s, side, 0.75)), f: facing(s, side) }); } }
 	if (!e.rural) for (const [s, side] of [[a - 0.5, 1], [b + 0.5, -1]]) if (s > e.st[0].s && s < e.st[e.st.length - 1].s) { const o = side * (width(e, s, side) - 0.36), q = onRoad(e, s, o); put('basin', [q[0], q[2]], q[1], facing(s, side)); }
 	if (R() < 0.55 && e.len > 50) { const s = lerp(a, b, R()), q = onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), R.range(-0.4, 0.4) * e.sec.w + e.sec.w / 2); put('manhole', [q[0], q[2]], q[1], [1, 0]); manholes.push({ e, s: clamp(s, e.st[0].s, e.st[e.st.length - 1].s), q }); }
@@ -908,22 +938,18 @@ for (const e of net.edges) {
 		chunkAt(p).labels.push({ k: 'speed', t: String(e.sec.mph), p: [p[0], topY(p) + 2.45, p[1]].map(r2), f: f.map(r3) });
 	}
 }
-function wires(a, b) {
-	const c = chunkAt(a[0]), L = dist(a[0], b[0]);
-	if (L > 75) return;
-	const S = c.kit.get('wire');
-	for (const [x, y, sag, w] of [[-1.1, 11.03, 0.5, 0.02], [-0.45, 11.03, 0.5, 0.02], [1.1, 11.03, 0.5, 0.02], [0, 8.7, 0.7, 0.045], [0, 7.2, 0.8, 0.06], [0, 6.8, 0.75, 0.035]]) {
-		const p = add(a[0], mul(right(a[2]), -x)), q = add(b[0], mul(right(b[2]), -x)), N = 6;
-		let prev = null;
-		for (let k = 0; k <= N; k++) {
-			const t = k / N, m = mix(p, q, t), h = lerp(a[1], b[1], t) + y - 4 * sag * t * (1 - t);
-			const row = [S.vert([m[0], h + w / 2, m[1]], [0, 1, 0]), S.vert([m[0], h - w / 2, m[1]], [0, 1, 0])];
-			if (prev) { S.tri(prev[0], row[0], row[1]); S.tri(prev[0], row[1], prev[1]); }
-			prev = row;
-		}
-	}
-}
-void WIRE;
+// ================================================================ the power grid
+const grid = yards.length ? buildGrid({
+	net, yards, chains, lamps, houses, buildings, signals, HALF, log, put,
+	premises: premises.map((q) => ({ p: [q.origin[0] + (q.box[0] + q.box[2]) / 2, q.origin[2] + (q.box[1] + q.box[3]) / 2], f: [0, q.north ? -1 : 1], hw: (q.box[2] - q.box[0]) / 2, hd: (q.box[3] - q.box[1]) / 2, h: q.box[4] + 1, d: 'site', id: q.id })),
+	// A free spot in the sidewalk of a street, or a free one behind the buildings, taken at once.
+	spot: (e, s, side, o) => {
+		if (!e) { const p = s, f = side; if (!lot(p, f, 1.1, 1.0)) return null; lot(p, f, 1.1, 1.0, true); return { p, y: roadY(p) + 0.02, f }; }
+		if (isBridge(e.path.at(s)) || e.sec.walk < 2) return null;
+		const p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (width(e, s, side) + o)));
+		return { p, y: roadY(p) + KERB, f: mul(right(e.path.dir(s)), -side) };
+	},
+}) : null;
 // Stop signs and street names.
 for (const n of net.nodes) {
 	if (n.ctl === 'gate' || n.legs.length < 3) continue;
@@ -1087,6 +1113,7 @@ const world = {
 	} : null,
 };
 fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify(world));
+if (grid) { fs.writeFileSync(path.join(OUT, 'grid.json'), JSON.stringify(grid.data)); png(path.join(OUT, 'grid.png'), grid.size, grid.size, grid.img); }
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({ format: 1, id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, seed, half: HALF, chunk: CHUNK, signals: signals.length, rules: MAP.rules, agency: MAP.agency, freeway: MAP.freeway?.name || '' }, null, '\t'));
 // Where the radio sites stand, and the ground that shades them.
 writeRadio(OUT, districtAt);

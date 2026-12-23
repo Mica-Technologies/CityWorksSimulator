@@ -42,7 +42,7 @@ vec3 room(vec2 p, vec3 d, vec2 half_, float deep, float h, float kind) {
 varying vec3 wn;
 varying vec3 wp;
 varying float on;
-void vertex() { wn = NORMAL; wp = VERTEX; on = powered((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz); }
+void vertex() { wn = NORMAL; wp = VERTEX; on = powered((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - NORMAL.xz * 4.0); }
 
 void fragment() {
 	int style = int(floor(UV2.x + 0.001));

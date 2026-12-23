@@ -19,6 +19,10 @@ Programs go into portables on the shop's bench, cables and antennas into the veh
 with towers stand in the city: find the wet jumper, the dead rectifier or the slipped clock, tell dispatch,
 turn the transmitters off, climb, mend it, and measure it again.
 
+**Power company.** You keep the lights on at Millrace Power. Work out how much is dark and why: a fuse, a transformer,
+a wire on the road, a cable under it. Open the line, tag it, test it and ground it before you touch it. The
+street lights are yours too, all ten thousand of them, up in the bucket or down in the pole.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
@@ -121,6 +125,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/cabinet` | the cabinet you open, and the controller's front panel |
 | `game/scripts/jobs` | the faults, the calls and the marking |
 | `game/scripts/fire`, `game/scripts/life` | the life safety trade, and the buildings with their fire alarm systems |
+| `game/scripts/power` | the power company: the grid, the street lights and the trade |
 | `game/scripts/radio_net`, `game/scripts/radio` | the radio trade with its system and sites, and the dispatcher |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
