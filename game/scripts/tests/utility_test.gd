@@ -32,6 +32,8 @@ func _ready() -> void:
 		await _power()
 		await _cell()
 		await _radio()
+		for c: Crew in [game.water, game.power, game.cell, game.radio]:
+			_career(c)
 	print("utilities: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -40,6 +42,26 @@ func _begin(c: Crew) -> void:
 	await game._begin_crew(c, "practice")
 	c.set_process(false)
 	c.open.clear()
+
+
+## A career is kept and comes back as it was. In memory: nothing is written where a player's careers are.
+func _career(c: Crew) -> void:
+	Saves.away = {}
+	GameState.args.saves = "1"
+	c.begin("new")
+	ok(not c.open.is_empty(), "%s: a new career has calls" % c.id)
+	c.money = 1234.0
+	c.done_count = 7
+	c.stars_sum = 30
+	c.save()
+	ok(Saves.away.keys() == [c.file().get_file()], "%s: kept in memory only: %s" % [c.id, Saves.away.keys()])
+	c.money = 1.0
+	c.done_count = 0
+	c.stars_sum = 0
+	ok(c.restore() and is_equal_approx(c.money, 1234.0) and c.done_count == 7 and c.stars_sum == 30, "%s: a career comes back" % c.id)
+	GameState.args.erase("saves")
+	Saves.away = null
+	c.practice = true
 
 
 ## How long something takes, in milliseconds: the middle one of some tries, so that a busy computer does not count.
