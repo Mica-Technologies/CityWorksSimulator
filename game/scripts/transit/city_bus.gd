@@ -31,7 +31,6 @@ var _stopped := 0.0
 var _jolt := 0.0
 var _rim := MeshInstance3D.new()
 var _dash: Label3D
-var sky: SkyDome                     # what lights the mirrors
 var mirrors := true                 # whether they show anything: only a measurement turns them off
 var _glasses: Array = []             # [viewport, camera, place, turn]
 var _odd := 0                        # which mirror is next
@@ -512,7 +511,6 @@ func _sit() -> void:
 		(g[4] as Node3D).visible = see
 		(g[0] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE if see and mirrors and next == i and GameState.quality > 0 else SubViewport.UPDATE_DISABLED
 		if see and next == i:
-			(g[1] as Camera3D).environment = sky.plain() if sky else null
 			(g[1] as Camera3D).global_transform = rig.global_transform * Transform3D(Basis(Vector3.UP, PI + float(g[3])) * Basis(Vector3.RIGHT, -0.12), g[2] + Vector3(signf(g[2].x) * 0.02, 0.0, 0.03))
 	if pl.frozen:
 		return

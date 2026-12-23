@@ -131,7 +131,6 @@ func drive_(kind: String, at: Array = []) -> void:
 	size = kind
 	bus = CityBus.make(kind, FLEET[kind])
 	bus.traffic = game.main.traffic
-	bus.sky = game.main.sky
 	bus.world = game.main.world
 	game.add_child(bus)
 	if not at.is_empty():
