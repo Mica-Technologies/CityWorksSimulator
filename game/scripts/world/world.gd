@@ -42,8 +42,9 @@ var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
 const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0}
-## What the power company can take down or put up.
-const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation"]
+## What the power company and the other crews can take down or put up.
+const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
+	"hydrant", "manhole", "sign_stop"]
 
 
 func setup(map: Dictionary) -> void:
@@ -55,6 +56,10 @@ func setup(map: Dictionary) -> void:
 	UI.warm()
 	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
 	grid = PowerGrid.open(map.dir, self)
+	if grid:
+		var close := LightCloseup.new()
+		close.grid = grid
+		add_child(close)
 	_far_index = net.far
 	_far_file = FileAccess.open(map.dir.path_join("far.bin"), FileAccess.READ)
 	var pf := FileAccess.open(map.dir.path_join("prefabs.bin"), FileAccess.READ)
@@ -118,6 +123,11 @@ func _process(delta: float) -> void:
 ## The squares near the player that are in place.
 func near_squares() -> Array:
 	return _near.keys().filter(func(k: Vector2i) -> bool: return _near[k] is Node3D)
+
+
+## A square that is in place, or null.
+func near_square(k: Vector2i) -> Node3D:
+	return _near[k] if _near.get(k) is Node3D else null
 
 
 ## Something about the street lights or the lines of a square has changed: they are made again.
@@ -221,6 +231,8 @@ func _distance(k: Vector2i) -> float:
 
 
 func _add_some(n: int) -> void:
+	if _tasks.is_empty() and _done.is_empty():
+		return
 	_lock.lock()
 	var some := _done.slice(0, n)
 	_done = _done.slice(n)

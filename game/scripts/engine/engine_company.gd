@@ -78,6 +78,11 @@ func kinds() -> Dictionary:
 	return EngineData.KINDS
 
 
+## Turnout gear is heavy and hot, and heavier with a bottle on the back.
+func burden() -> float:
+	return 1.6 if coat and pack.worn else (1.3 if coat else 1.0)
+
+
 func outfit() -> void:
 	var old := game.truck
 	truck = EngineTruck.make(UNIT)
@@ -447,16 +452,33 @@ func _find_place(j: Dictionary) -> void:
 		_find_street(j)
 		return
 	var l := _near_places()
-	if j.kind == "room_fire":
-		l = l.filter(func(p: Premises.Place) -> bool: return not EngineData.spots(p.d.plan).is_empty())
-	elif j.kind == "false_alarm":
-		l = l.filter(func(p: Premises.Place) -> bool: return FireFaults.can(p, "detector_dusty"))
-	elif j.kind == "pipe":
-		l = l.filter(func(p: Premises.Place) -> bool: return FireFaults.can(p, "head_fused"))
+	l = l.filter(_suits.bind(j.kind))
 	if l.is_empty():
 		return
 	# Practice stays round the corner; a career goes over the whole district.
-	var p: Premises.Place = l[0] if practice else l[_rng.randi() % mini(l.size(), 5 + level() * 3)]
+	_put_in(j, l[0] if practice else l[_rng.randi() % mini(l.size(), 5 + level() * 3)])
+
+
+## Whether a kind of call can come from a building.
+func _suits(p: Premises.Place, kind: String) -> bool:
+	match kind:
+		"room_fire": return not EngineData.spots(p.d.plan).is_empty()
+		"false_alarm": return FireFaults.can(p, "detector_dusty")
+		"pipe": return FireFaults.can(p, "head_fused")
+	return true
+
+
+## A run to one building, for dispatch. Empty when that cannot happen there.
+func make_at(kind: String, p: Premises.Place) -> Dictionary:
+	if p not in _near_places() or not _suits(p, kind):
+		return {}
+	var j := make(kind)
+	j.info = {}
+	_put_in(j, p)
+	return j
+
+
+func _put_in(j: Dictionary, p: Premises.Place) -> void:
 	j.place = p
 	j.spot = "%s, %s" % [p.d.name, p.d.address]
 	j.at = p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0)

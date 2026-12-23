@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 const [dir, version] = process.argv.slice(2), all = fs.readdirSync(dir);
-const app = all.find((f) => f === 'Infrastructure Technician Simulator.app');
+const app = all.find((f) => f === 'City Works Simulator.app');
 const at = app ? path.join(dir, app, 'Contents', 'MacOS') : dir;
-const exe = path.resolve(at, app ? fs.readdirSync(at)[0] : all.find((f) => /^InfrastructureTechnicianSimulator(\.exe)?$/.test(f)));
+const exe = path.resolve(at, app ? fs.readdirSync(at)[0] : all.find((f) => /^CityWorksSimulator(\.exe)?$/.test(f)));
 // A Windows program with a window has no console to print to, so it is told to write a log.
 const log = path.join(os.tmpdir(), `smoke-${process.pid}.log`);
 fs.rmSync(log, { force: true });

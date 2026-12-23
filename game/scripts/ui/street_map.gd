@@ -99,6 +99,7 @@ func _draw() -> void:
 		if scale_ > 0.28 or q.d.get("trade", "") == game.trade or game.trade == "fire":
 			draw_string_outline(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.WHITE)
 			draw_string(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
+	game.upkeep.mark(self)
 	if game.crew:
 		for m: Array in game.crew.marks():
 			draw_circle(_to(m[0]), 5.5, Color(0.1, 0.1, 0.12))
@@ -116,9 +117,15 @@ func _draw() -> void:
 	if game.asked_at != Vector3.INF:
 		_flag(_to(game.asked_at), UI.GREEN)
 	# The truck is square and you are round, so nobody has to tell them by colour.
-	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, Color("0b1420"), true)
+	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, UI.DARK.BG, true)
+	# The bicycle is a ring, like a wheel.
+	if not game.bikes.bike.stowed and game.player.bike == null:
+		var at := _to(game.bikes.bike.global_position)
+		draw_circle(at, 7.0, Color.WHITE, true, -1.0, true)
+		draw_circle(at, 5.5, UI.DARK.BG, true, -1.0, true)
+		draw_circle(at, 2.5, Color.WHITE, true, -1.0, true)
 	if game.player.truck == null:
-		_mark(_to(game.player.global_position), -game.player.global_basis.z, Color("17558f"), false)
+		_mark(_to(game.player.global_position), -game.player.global_basis.z, UI.LIGHT.ACCENT, false)
 
 
 func _flag(p: Vector2, c: Color) -> void:

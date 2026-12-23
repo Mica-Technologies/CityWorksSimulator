@@ -22,6 +22,7 @@ var out := Vector3.BACK              # the way its face should look
 var turned := 0.0                    # how far off it was hung, degrees
 var gone := false                    # the wreck is off the verge
 var _hidden := {}                    # MultiMesh: [index, what it was]
+var _gone := false
 static var _made := {}
 
 
@@ -111,6 +112,10 @@ func _break() -> void:
 
 ## Hides the city's own sign here, whenever its square is loaded.
 func hide_old() -> void:
+	if world.grid:
+		_gone = true
+		world.set_shown("sign_stop", global_position, false)
+		return
 	var mesh: Mesh = world._prefabs.get("sign_stop")
 	var key := world.key_at(global_position)
 	for x in range(-1, 2):
@@ -129,6 +134,9 @@ func hide_old() -> void:
 
 
 func show_old() -> void:
+	if _gone:
+		_gone = false
+		world.set_shown("sign_stop", global_position, true)
 	for m: MultiMesh in _hidden:
 		m.set_instance_transform(_hidden[m][0], _hidden[m][1])
 	_hidden = {}
@@ -205,7 +213,7 @@ func hang(from: Vector3) -> void:
 		n.visible = false
 		var u := Usable.make(plate, at, Vector3(0.12, 0.12, 0.10), "Bolt hole", Callable(), "")
 		u.reach = 3.2
-		u.second_hint = "Put the bolt in and pull it tight"
+		u.second_hint = "Put the bolt in and tighten it"
 		u.hold = 0.8
 		u.second = func() -> void:
 			n.visible = true
