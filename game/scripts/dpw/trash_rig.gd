@@ -1,7 +1,7 @@
 class_name TrashRig
 extends Node3D
-## A garbage truck to look at: its parts hung where they belong and moved as a Packer says. Also shows what is in the
-## hopper being crushed, and what is already in the body.
+## A garbage truck to look at: its parts hung where they belong and moved as a Packer says. What is in the
+## hopper being crushed is TrashCrush, under it.
 
 const LAMP := {"head": [Color(1.0, 0.96, 0.88), Color(0.85, 0.87, 0.86)], "tail": [Color(1.0, 0.03, 0.02), Color(0.30, 0.012, 0.010)], "brake": [Color(1.0, 0.03, 0.02), Color(0.30, 0.012, 0.010)], "amber": [Color(1.0, 0.42, 0.03), Color(0.55, 0.20, 0.02)], "left": [Color(1.0, 0.42, 0.03), Color(0.50, 0.18, 0.02)], "right": [Color(1.0, 0.42, 0.03), Color(0.50, 0.18, 0.02)], "back": [Color(1, 1, 0.95), Color(0.6, 0.6, 0.6)], "work": [Color(1, 1, 0.94), Color(0.6, 0.6, 0.6)]}
 
@@ -27,6 +27,8 @@ var things := Node3D.new()          # what is in the hopper
 var inside: MeshInstance3D
 var wheels: Array[Node3D] = []
 var lamps := {}
+var crush: TrashCrush                # the crushing to look at
+var _posed := []                     # where everything was the last time
 var _mass := MeshInstance3D.new()
 var _rams: Array = []                # cylinders: [barrel, rod, a node, its point, b node, its point, length]
 var _dirt := 0.35
@@ -58,6 +60,7 @@ static func parts(kind_: String) -> Dictionary:
 		"side":
 			m.gate = TrashModels.back_door(s)
 			m.ram = TrashModels.ram(s)
+			m.window = TrashModels.window(s)
 			m.mast = TrashModels.mast(s)
 			m.lift = TrashModels.carriage()
 			m.a = TrashModels.grabber(-1.0)
@@ -65,6 +68,7 @@ static func parts(kind_: String) -> Dictionary:
 		"front":
 			m.gate = TrashModels.back_door(s)
 			m.ram = TrashModels.ram(s)
+			m.window = TrashModels.window(s)
 			m.arms = TrashModels.arms(s)
 			m.forks = TrashModels.forks()
 	_cache[kind_] = m
@@ -105,11 +109,14 @@ func _build() -> void:
 			if e < 0.0:
 				mi.rotation.y = PI
 			wheels.append(w)
+	if m.has("window"):
+		_show(self, m.window).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(gate)
 	_show(gate, m.gate)
 	add_child(things)
 	_mass.material_override = TrashFx.waste()
 	add_child(_mass)
+	crush = TrashCrush.on(self)
 	match p.type:
 		"rear":
 			q = TrashModels.rear(p)
@@ -161,6 +168,7 @@ func _build() -> void:
 				_ram(self, Vector3(e * 1.25, 1.15, c.x + 1.35), arms, Vector3(e * 1.25, 0.34, -0.42), 0.062, 1.15)
 				_ram(arms, Vector3(e * 1.13, 0.55, f.x - c.x + 0.62), forks, Vector3(e * 1.08, 0.16, 0.10), 0.036, 0.75)
 				_ram(self, Vector3(e * 1.27, float(p.floor) + 0.9, float(p.body[1]) - 0.8), gate, Vector3(e * 1.27, -0.55, 0.20), 0.042, 1.0)
+	add_child(crush)
 	_lamps()
 	_words()
 	pose()
@@ -207,6 +215,11 @@ func _cylinders() -> void:
 ## Every part where the packer says it is.
 func pose() -> void:
 	var k := packer
+	# A machine that stands still is not hung again sixty times a second.
+	var now := [k.slide, k.sweep, k.ram, k.gate, k.eject, k.tip, k.out, k.up, k.grip, k.arms, k.forks, k.m3, k.heat]
+	if now == _posed:
+		return
+	_posed = now
 	match p.type:
 		"rear":
 			gate.rotation.x = -k.gate * deg_to_rad(88.0)
@@ -241,7 +254,7 @@ func pose() -> void:
 			arms.rotation.x = turn
 			forks.rotation.x = -turn * (1.0 - 0.0) + k.forks * deg_to_rad(150.0) * smoothstep(0.55, 1.0, k.arms) + minf(k.forks, 0.25) * 0.5 * (1.0 - smoothstep(0.55, 1.0, k.arms))
 	_waste()
-	_items()
+	things.visible = k.gate < 0.5 or p.type != "rear"
 	_cylinders()
 
 
@@ -278,66 +291,6 @@ func _lump(w: float, h: float, l: float) -> ArrayMesh:
 		return v + Vector3(0, -absf(f.get_noise_3dv(v * 1.4)) * 0.22 * (1.0 if v.y > 0.0 else 0.0), f.get_noise_3dv(v * 2.0 + Vector3(3, 0, 0)) * 0.34 * e * signf(v.z))
 	s.box(Vector3(0, h / 2.0, l / 2.0), Vector3(w, h / 2.0, l / 2.0), "white", 0.03, 14, rough)
 	return s.mesh(TrashFx.waste())
-
-
-func _items() -> void:
-	things.visible = packer.gate < 0.5 or p.type != "rear"
-	for i in packer.hopper:
-		var n: Node3D = i.node
-		if not is_instance_valid(n):
-			n = _thing(i)
-		var c: float = i.c
-		var at := packer.at(i)
-		if not i.get("placed", false):
-			# It keeps the pose it fell in, and slides from there to where the machine has it.
-			i.placed = true
-			if n.get_parent() == things and n.position == Vector3.ZERO:
-				n.position = at
-				n.basis = Basis.from_euler(Vector3(float(i.spin.x) * 0.2, i.spin.y, float(i.spin.z) * 0.2))
-		var k := 0.18 if float(i.squeezed) <= 0.0 else 0.5
-		n.position = n.position.lerp(at, k)
-		if i.has("bits"):
-			var d: Vector3 = (i.dir as Vector3).normalized()
-			for b: Array in i.bits:
-				var o: Vector3 = b[1]
-				o = (o - d * o.dot(d)) * (1.0 + 0.3 * c) + d * o.dot(d) * (1.0 - 0.75 * c)
-				(b[0] as Node3D).position = (b[0] as Node3D).position.lerp(n.basis.inverse() * o, 0.3)
-		elif n is MeshInstance3D:
-			var dir := n.basis.orthonormalized().inverse() * (i.dir as Vector3).normalized()
-			n.set_instance_shader_parameter("crush", c)
-			n.set_instance_shader_parameter("crush_dir", dir)
-			n.set_instance_shader_parameter("crush_seed", fmod(float(i.spin.x) * 3.7, 5.0))
-
-
-func _thing(i: Dictionary) -> Node3D:
-	var n := MeshInstance3D.new()
-	n.mesh = TrashItem.shape(i.kind, int(float(i.spin.x) * 100.0))
-	things.add_child(n)
-	n.set_instance_shader_parameter("dirt", 0.4)
-	i.node = n
-	return n
-
-
-## Swaps a thing for its pieces.
-func shatter(i: Dictionary) -> void:
-	var list := TrashItem.bits(i.kind, int(float(i.spin.x) * 100.0))
-	if list.is_empty() or not is_instance_valid(i.node):
-		return
-	var root := Node3D.new()
-	things.add_child(root)
-	root.transform = (i.node as Node3D).transform.orthonormalized()
-	var bits := []
-	for b: Array in list:
-		var mi := MeshInstance3D.new()
-		mi.mesh = b[0]
-		mi.rotation = b[2]
-		mi.position = (b[1] as Vector3) * 0.4
-		root.add_child(mi)
-		mi.set_instance_shader_parameter("dirt", 0.3)
-		bits.append([mi, b[1]])
-	(i.node as Node3D).queue_free()
-	i.node = root
-	i.bits = bits
 
 
 # ---------------------------------------------------------------- lamps and lettering

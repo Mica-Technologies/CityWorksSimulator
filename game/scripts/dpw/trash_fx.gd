@@ -97,13 +97,41 @@ static func _colours(list: Array) -> Gradient:
 const COLOURS := {
 	"litter": ["e8e6de", "c9ad7f", "b3271d", "e6e8ea", "2b5fa0", "3c7a38", "d9b43a", "a9abac"],
 	"glass": ["9fc0b4", "2c5a34", "5a2f12", "cfd9d6"], "splinter": ["d7b680", "b98c54", "8a5a30"], "stuffing": ["e9e2cc", "d8cfb4", "f1ede0"],
-	"drop": ["2b2212", "3a2f18", "1e1a10"], "paint": ["e9e6dc", "2a5d9a", "b83a1e"], "spark": ["ffd27a", "ffb040"],
+	"pulp": ["e08a1e", "d2620c", "efe6c4"], "drop": ["2b2212", "3a2f18", "1e1a10"], "paint": ["e9e6dc", "2a5d9a", "b83a1e"], "spark": ["ffd27a", "ffb040"],
 }
 
 
-## One burst at a place in `parent`, gone when it is over.
+const BURSTS := [4, 7, 10, 12]       # how many there may be at once, by the graphics preset
+static var _ways := {}               # kind, push and spread -> how it flies
+static var _live := 0
+
+
+## One burst at a place in `parent`, gone when it is over. Nothing when enough is flying already.
 static func burst(parent: Node3D, at: Vector3, kind: String, count := 24, push := 1.6, spread := Vector3(0.3, 0.2, 0.3), life := 1.6) -> GPUParticles3D:
+	var level := TrashCrush.level()
+	if _live >= BURSTS[level]:
+		return null
 	var p := GPUParticles3D.new()
+	p.process_material = _way(kind, push, spread)
+	p.draw_pass_1 = _mesh({"dust": "smoke", "paint": "drop", "pulp": "drop"}.get(kind, kind))
+	p.amount = maxi(4, int(count * [0.5, 0.8, 1.0, 1.2][level]))
+	p.lifetime = life
+	p.explosiveness = 0.92
+	p.one_shot = true
+	p.visibility_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))
+	parent.add_child(p)
+	p.position = at
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+	_live += 1
+	p.tree_exited.connect(func() -> void: _live -= 1, CONNECT_ONE_SHOT)
+	return p
+
+
+static func _way(kind: String, push: float, spread: Vector3) -> ParticleProcessMaterial:
+	var key := [kind, push, spread]
+	if _ways.has(key):
+		return _ways[key]
 	var m := ParticleProcessMaterial.new()
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	m.emission_box_extents = spread
@@ -119,10 +147,8 @@ static func burst(parent: Node3D, at: Vector3, kind: String, count := 24, push :
 	m.angle_max = 180.0
 	m.scale_min = 0.6
 	m.scale_max = 1.5
-	var look := kind
 	match kind:
 		"dust":
-			look = "smoke"
 			m.gravity = Vector3(0, 0.12, 0)
 			m.damping_min = 1.2
 			m.damping_max = 2.0
@@ -141,23 +167,12 @@ static func burst(parent: Node3D, at: Vector3, kind: String, count := 24, push :
 			m.gravity = Vector3(0, -4.0, 0)
 			m.damping_min = 0.6
 			m.damping_max = 1.6
-		"paint": look = "drop"
 	if COLOURS.has(kind):
 		var gt := GradientTexture1D.new()
 		gt.gradient = _colours(COLOURS[kind])
 		m.color_initial_ramp = gt
-	p.process_material = m
-	p.draw_pass_1 = _mesh(look)
-	p.amount = count
-	p.lifetime = life
-	p.explosiveness = 0.92
-	p.one_shot = true
-	p.visibility_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))
-	parent.add_child(p)
-	p.position = at
-	p.emitting = true
-	p.finished.connect(p.queue_free)
-	return p
+	_ways[key] = m
+	return m
 
 
 static func fade(colours: Array) -> GradientTexture1D:
@@ -248,7 +263,8 @@ static func stream(parent: Node3D, at: Vector3, kind: String, box := Vector3(0.3
 ## Bags, boxes and boards lying in a heap, so that it is made of things and not only of colour.
 static func dress(heap_: MeshInstance3D, m3: float, n := 1) -> void:
 	for c in heap_.get_children():
-		c.queue_free()
+		if not c.has_meta("chunk"):
+			c.queue_free()
 	var r := RandomNumberGenerator.new()
 	r.seed = n
 	var v: PackedVector3Array = heap_.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

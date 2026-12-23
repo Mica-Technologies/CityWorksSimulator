@@ -46,6 +46,7 @@ static func _name_all() -> void:
 		for k: String in TrashRig._cache[kind]:
 			_names[TrashRig._cache[kind][k]] = "@trash:%s:%s" % [kind, k]
 	_names[Solid.material()] = "@solid:"
+	_names[TrashCrush.material()] = "@solid:"
 	_names[Solid.glass()] = "@glass:"
 	_names[Mats.grain()] = "@grain:"
 	_names[Crashes.soft()] = "@soft:"

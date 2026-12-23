@@ -38,7 +38,7 @@ var dumpster: TrashDumpster          # on the forks
 var helper_seen := true
 var spin := 0.0
 var trail := 0.0                     # litres of juice dripped on the road
-var slick: Array[Node3D] = []
+var watch: TrashWatch                # ways to look into the hopper
 var _box := {}                       # sounds
 var _exhaust: GPUParticles3D
 var _smoke: GPUParticles3D
@@ -67,6 +67,10 @@ var _blink := 0.0
 var _turning := 0
 var _leaving := 0.0
 var _shake := 0.0
+var _squat := 0.0                    # how hard it leans on its springs under the packer
+var _creak := 0.0
+var _leaks: Array[Decal] = []
+var _slab: TrashSlab
 var _cab_light := OmniLight3D.new()
 var _solids: Array[CollisionShape3D] = []
 
@@ -98,6 +102,15 @@ func _ready() -> void:
 	_build_lights()
 	_build_controls()
 	_build_cab()
+	watch = TrashWatch.of(self)
+	add_child(watch)
+	rig.crush.cracked.connect(_cracked)
+	_slab = TrashSlab.of(self, p)
+	add_child(_slab)
+	_slab.landed.connect(func(at: Vector3, big: bool) -> void:
+		TrashFx.burst(self, to_local(at), "dust", 8, 0.9, Vector3(0.5, 0.1, 0.4), 2.0)
+		if big:
+			play("thud", 3.0, 0.7))
 	_exhaust = TrashFx.stream(self, _stack(), "exhaust", Vector3(0.03, 0.02, 0.03))
 	var mouth := hopper_mid()
 	_smoke = TrashFx.stream(self, mouth, "smoke", Vector3(0.7, 0.2, 0.3))
@@ -114,6 +127,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	TrashSounds.settle()
+	TrashBreak.settle()
 
 
 func _stack() -> Vector3:
@@ -208,6 +222,7 @@ func _build_sounds() -> void:
 	var back := hopper_mid()
 	_sound("pump", TrashSounds.pump(), Vector3(0, 1.0, 0), 4.0)
 	_sound("groan", TrashSounds.groan(), back, 5.0)
+	_sound("strain", TrashSounds.strain(), back, 4.0)
 	_sound("hiss", TrashSounds.relief(), back)
 	_sound("thud", TrashSounds.thud(), back)
 	_sound("clang", TrashSounds.clang(), back)
@@ -456,6 +471,8 @@ func _take_in(i: TrashItem, x := NAN, along := NAN) -> void:
 	mesh.global_transform = place
 	var d := packer.add(i.kind, i.kg, i.size, mesh, x, along)
 	d.placed = true
+	d.seed = i.seed_
+	rig.crush.take(d)
 	if p.type == "rear":
 		# It stays where it came to rest.
 		var at := rig.things.to_local(place.origin)
@@ -644,6 +661,7 @@ func _said(what: String, info: Variant) -> void:
 			var how: String = TrashItem.KINDS[i.kind].how
 			var at := _spot(i)
 			_noise(how, at, 2.0)
+			rig.crush.burst(i)
 			crushed.emit(i.kind)
 			_shake = maxf(_shake, 0.5)
 			match how:
@@ -653,7 +671,6 @@ func _said(what: String, info: Variant) -> void:
 				"card": TrashFx.burst(self, at, "dust", 7, 0.8, Vector3(0.25, 0.15, 0.2), 1.6)
 				"glass": TrashFx.burst(self, at, "glass", 60, 2.2, Vector3(0.25, 0.1, 0.2), 1.1)
 				"wood":
-					rig.shatter(i)
 					TrashFx.burst(self, at, "splinter", 46, 2.6, Vector3(0.4, 0.2, 0.25), 1.3)
 					TrashFx.burst(self, at, "dust", 9, 0.9, Vector3(0.35, 0.2, 0.2), 1.8)
 				"soft":
@@ -662,7 +679,13 @@ func _said(what: String, info: Variant) -> void:
 				"metal":
 					TrashFx.burst(self, at, "spark", 26, 3.0, Vector3(0.3, 0.2, 0.2), 0.5)
 					TrashFx.burst(self, at, "dust", 7, 0.8, Vector3(0.3, 0.2, 0.2), 1.6)
+				"tin":
+					TrashFx.burst(self, at, "drop", 14, 1.4, Vector3(0.2, 0.1, 0.2), 0.8)
+				"wet":
+					TrashFx.burst(self, at, "pulp", 46, 2.4, Vector3(0.12, 0.08, 0.12), 1.0)
+					_leak(at, Color(0.80, 0.40, 0.06), 0.45)
 				"paint":
+					_leak(at, Color(0.90, 0.88, 0.82), 0.6)
 					TrashFx.burst(self, at, "paint", 70, 3.0, Vector3(0.12, 0.08, 0.1), 1.0)
 					trouble.emit("paint")
 				"acid":
@@ -676,8 +699,21 @@ func _said(what: String, info: Variant) -> void:
 					packer.stop = true
 					_shake = 2.0
 		"crunch":
-			_noise(TrashItem.KINDS[(info as Dictionary).kind].how, _spot(info), -7.0)
-		"step": play("thud", -3.0, 0.8 + 0.1 * int(info))
+			var how: String = TrashItem.KINDS[(info as Dictionary).kind].how
+			_noise(how, _spot(info), -7.0)
+			if _creak <= 0.0 and how in ["wood", "metal", "soft"]:
+				_creak = 0.7
+				_noise("creak", _spot(info), -5.0)
+			_shake = maxf(_shake, 0.25)
+		"absorb": rig.crush.absorb(info)
+		"bounce":
+			rig.crush.bounce(info)
+			_noise("twang", _spot(info), -2.0)
+		"step":
+			# The end of a stroke with something under it lands harder.
+			var hard := clampf(packer.hopper_full() * 1.5 + packer.full() * 0.4, 0.0, 1.0)
+			play("thud", lerpf(-5.0, 4.0, hard), 0.8 + 0.1 * int(info) - 0.2 * hard)
+			_shake = maxf(_shake, 0.9 * hard)
 		"done": play("clang", -8.0, 0.8)
 		"relief": play("hiss", 0.0)
 		"jam":
@@ -687,7 +723,9 @@ func _said(what: String, info: Variant) -> void:
 		"full": GameState.toast.emit("It won't take any more. Time for the transfer station.", "warn")
 		"nearly_full": GameState.toast.emit("The body is full.", "info")
 		"locked": play("clang", -2.0, 1.1)
-		"unlatched": play("clang", -4.0, 1.4)
+		"unlatched":
+			play("clang", -4.0, 1.4)
+			_slab.get_ready()
 		"tip": _pour_cart()
 		"drop":
 			if cart:
@@ -703,10 +741,41 @@ func _said(what: String, info: Variant) -> void:
 			emptied.emit()
 			_pile = null
 			_pile_kg = 0.0
+			rig.crush.clear()
+			_slab.done()
 		"smoke":
 			trouble.emit("fire")
 			hot.emit(packer.heat)
 			GameState.toast.emit("Smoke is coming from the hopper.", "danger")
+
+
+## A board has gone, or a pane.
+func _cracked(stuff: String, at: Vector3, big: float) -> void:
+	_noise("glass" if stuff == "glass" else "crack", at, lerpf(-6.0, 3.0, clampf(big, 0.0, 1.0)))
+	TrashFx.burst(self, at, "glass" if stuff == "glass" else "splinter", 16, 1.8, Vector3(0.15, 0.08, 0.10), 1.0)
+	_shake = maxf(_shake, 0.35)
+
+
+## What was in it runs down the hopper: two such stains at the most, the older one is used again.
+func _leak(at: Vector3, col: Color, r: float) -> void:
+	if TrashCrush.level() == 0 or not rig.crush.seen():
+		return
+	var d: Decal
+	if _leaks.size() < 2:
+		d = Decal.new()
+		d.texture_albedo = TrashFx.puff()
+		d.upper_fade = 0.1
+		d.lower_fade = 0.1
+		rig.add_child(d)
+		d.set_meta("unseen", true)
+	else:
+		d = _leaks.pop_front()
+	_leaks.append(d)
+	d.size = Vector3(r * 2.0, 1.4, r * 2.4)
+	d.position = Vector3(at.x, at.y - 0.3, at.z + 0.1)
+	d.rotation.y = randf() * TAU
+	d.modulate = Color(col, 0.0)
+	d.create_tween().tween_property(d, "modulate:a", 0.9, 0.8)
 
 
 ## The load comes out of the back and makes a heap that grows.
@@ -725,12 +794,15 @@ func _dump(kg: float) -> void:
 		TrashFx.dress(_pile, m3, 3 + fleet)
 		var at := to_global(Vector3(0, 0, z + pow(m3 / 1.7, 1.0 / 3.0) * 0.5))
 		at.y = _g(at, global_position.y + 1.5)
+		var was := _pile.global_transform
 		_pile.global_transform = Transform3D(Basis(Vector3.UP, global_rotation.y), at)
+		TrashSlab.keep(_pile, was, m3)
 		if randf() < 0.5:
 			TrashFx.burst(self, Vector3(0, 1.3, z), "litter", 14, 1.2, Vector3(0.9, 0.7, 0.2), 1.4)
 		if randf() < 0.25:
 			TrashFx.burst(self, Vector3(0, 0.9, z), "dust", 6, 0.8, Vector3(0.9, 0.4, 0.3), 2.4)
 			_noise(["bag", "card", "wood", "metal"][randi() % 4], Vector3(0, 1.0, z), -5.0)
+	_slab.push(kg, _pile)
 	_pile.set_meta("kg", _pile_kg)
 	_pile.set_meta("heat", packer.heat)
 	_pile.set_instance_shader_parameter("burn", clampf((packer.heat - 0.2) * 1.3, 0.0, 1.0))
@@ -773,6 +845,7 @@ func get_out() -> void:
 		_tell("Stop first.")
 		return
 	_let_go()
+	watch.leave()
 	_cab_light.visible = false
 	var pl := driver
 	driver = null
@@ -912,6 +985,7 @@ func _physics_process(delta: float) -> void:
 	super(delta)
 	packer.tick(delta)
 	rig.pose()
+	rig.crush.step(delta)
 	_hang_cart()
 	match p.type:
 		"side": _arm(delta)
@@ -984,6 +1058,8 @@ func _process(delta: float) -> void:
 	var works := packer.pto and not packer.stop and (packer.cycle != "" or not packer.held.is_empty() or packer.tip > 0.0)
 	_run("pump", packer.pto, -20.0 if not works else -9.0, 0.7 + packer.rpm / 2000.0 - 0.12 * clampf(packer.res, 0.0, 1.0))
 	_run("groan", works and packer.res > 0.12, lerpf(-22.0, 0.0, clampf(packer.res, 0.0, 1.0)), 0.9 + 0.3 * packer.res)
+	_creak = maxf(0.0, _creak - delta)
+	_run("strain", works and packer.res > 0.25, lerpf(-26.0, -7.0, clampf(packer.res, 0.0, 1.0)), 0.75 + 0.55 * clampf(packer.res, 0.0, 1.1))
 	_run("beep", backing or (packer.gate > 0.02 and packer.held.has("gate")), -2.0)
 	var warn := packer.warnings()
 	_run("buzzer", driver != null and warn.any(func(w: Array) -> bool: return float(w[1]) < 20.0) and absf(speed) > 0.3, -8.0)
@@ -996,7 +1072,12 @@ func _process(delta: float) -> void:
 	_burn(delta)
 	_read_out(delta)
 	_shake = maxf(0.0, _shake - delta * 2.5)
-	rig.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004 * _shake + Vector3(0, 0.0012 * sin(Time.get_ticks_msec() * 0.045) if running else 0.0, 0)
+	# A hard pack leans on the back springs, and shivers.
+	_squat = lerpf(_squat, clampf(packer.res, 0.0, 1.2) if works and packer.cycle != "" else 0.0, minf(1.0, delta * 3.0))
+	if running or _shake > 0.0 or _squat > 0.001:
+		var shiver := _shake + (0.35 * maxf(0.0, _squat - 0.4))
+		rig.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004 * shiver + Vector3(0, (0.0012 * sin(Time.get_ticks_msec() * 0.045) if running else 0.0) - 0.014 * _squat, 0)
+		rig.rotation.x = 0.0045 * _squat * (-1.0 if p.type == "rear" else 1.0)
 	if driver:
 		_sit(delta)
 	_levers_held()
@@ -1059,7 +1140,7 @@ func _build_cab() -> void:
 	add_child(_dash)
 	# The camera at the back, or over the arm, on the small screen.
 	_screen = SubViewport.new()
-	_screen.size = Vector2i(320, 210)
+	_screen.size = TrashWatch.SMALL
 	_screen.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_screen)
 	_screen_cam = Camera3D.new()
@@ -1123,10 +1204,11 @@ func _sit(delta: float) -> void:
 	# It draws the street a second time: as often as such a camera does, and only while it can be seen.
 	_screen_t -= delta
 	if on and _screen_t <= 0.0 and not packer.faults.has("camera"):
-		_screen_t = 1.0 / SCREEN_HZ
+		_screen_t = 1.0 / watch.rate()
 		_screen.render_target_update_mode = SubViewport.UPDATE_ONCE
-	var arm: bool = p.type == "side" and not backing
-	if arm:
+	if watch.screen(_screen_cam, delta):
+		pass
+	elif p.type == "side" and not backing:
 		_screen_cam.global_transform = global_transform * Transform3D(Basis(Vector3.UP, -PI / 2.0) * Basis(Vector3.RIGHT, -0.75), Vector3(1.32, 2.9, -1.65))
 	else:
 		_screen_cam.global_transform = global_transform * Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.55), Vector3(0, float(p.top) - 0.15, float(p.l) + 0.05))
@@ -1139,6 +1221,9 @@ func _sit(delta: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.is_action("trash_watch") and GameState.truck == self and not GameState.player.frozen and (driver or GameState.player.truck == null) and (driver or watch.why_not() == ""):
+		_tell(watch.begin())
+		return
 	if driver == null or driver.frozen:
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:

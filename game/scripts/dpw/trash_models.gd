@@ -510,9 +510,29 @@ static func hopper_box(s: Solid, p: Dictionary, z0: float, z1: float, top: float
 	var w := float(p.w) - 0.02
 	var y: float = p.floor
 	var col: String = p.colour
+	var o := window_at(p)
 	for k: float in [-1.0, 1.0]:
-		s.plate(PackedVector2Array([Vector2(z0, y - 0.05), Vector2(z0, top - 0.10), Vector2(z0 + 0.12, top), Vector2(z1, top), Vector2(z1, y - 0.05)]), k * (w - 0.05), k * w, col)
-		s.span(Vector3(k * (w - 0.058), y, z0 + 0.03), Vector3(k * (w - 0.052), top - 0.02, z1), "worn", 0.0)
+		if k < 0.0:
+			s.plate(PackedVector2Array([Vector2(z0, y - 0.05), Vector2(z0, top - 0.10), Vector2(z0 + 0.12, top), Vector2(z1, top), Vector2(z1, y - 0.05)]), k * (w - 0.05), k * w, col)
+			s.span(Vector3(k * (w - 0.058), y, z0 + 0.03), Vector3(k * (w - 0.052), top - 0.02, z1), "worn", 0.0)
+		else:
+			# The curb side has a window of wired glass in it.
+			var a := o.position
+			var b := o.end
+			s.plate(PackedVector2Array([Vector2(z0, y - 0.05), Vector2(z0, top - 0.10), Vector2(z0 + 0.12, top), Vector2(a.x, top), Vector2(a.x, y - 0.05)]), w - 0.05, w, col)
+			s.plate(PackedVector2Array([Vector2(b.x, y - 0.05), Vector2(b.x, top), Vector2(z1, top), Vector2(z1, y - 0.05)]), w - 0.05, w, col)
+			s.plate(PackedVector2Array([Vector2(a.x, y - 0.05), Vector2(a.x, a.y), Vector2(b.x, a.y), Vector2(b.x, y - 0.05)]), w - 0.05, w, col)
+			s.plate(PackedVector2Array([Vector2(a.x, b.y), Vector2(a.x, top), Vector2(b.x, top), Vector2(b.x, b.y)]), w - 0.05, w, col)
+			for q: Array in [[z0 + 0.03, y, a.x, top - 0.02], [b.x, y, z1, top - 0.02], [a.x, y, b.x, a.y], [a.x, b.y, b.x, top - 0.02]]:
+				s.span(Vector3(w - 0.058, q[1], q[0]), Vector3(w - 0.052, q[3], q[2]), "worn", 0.0)
+			for q: Array in [[a.x - 0.03, a.y - 0.03, b.x + 0.03, a.y + 0.012], [a.x - 0.03, b.y - 0.012, b.x + 0.03, b.y + 0.03], [a.x - 0.03, a.y, a.x + 0.012, b.y], [b.x - 0.012, a.y, b.x + 0.03, b.y]]:
+				s.span(Vector3(w - 0.055, q[1], q[0]), Vector3(w + 0.018, q[3], q[2]), "trim", 0.006)
+			for i in 5:
+				var z := lerpf(a.x, b.x, (i + 1) / 6.0)
+				s.rod(Vector3(w - 0.03, a.y, z), Vector3(w - 0.03, b.y, z), 0.0016, "steel", 4)
+			for i in 8:
+				var h := lerpf(a.y, b.y, (i + 1) / 9.0)
+				s.rod(Vector3(w - 0.03, h, a.x), Vector3(w - 0.03, h, b.x), 0.0016, "steel", 4)
 		for i in 4:
 			var z := lerpf(z0 + 0.05, z1 - 0.05, i / 3.0)
 			s.span(Vector3(k * w, y, z - 0.03), Vector3(k * (w + 0.03), top - 0.04, z + 0.03), col, 0.01)
@@ -521,6 +541,21 @@ static func hopper_box(s: Solid, p: Dictionary, z0: float, z1: float, top: float
 	s.span(Vector3(-w, y - 0.05, z0 - 0.03), Vector3(w, top - 0.08, z0 + 0.03), col, 0.01)
 	s.span(Vector3(-w + 0.05, y, z0 + 0.03), Vector3(w - 0.05, top - 0.12, z0 + 0.036), "worn", 0.0)
 	s.span(Vector3(-w, y - 0.05, z0), Vector3(w, y, z1), "worn", 0.0)
+
+
+## The window in the hopper wall of a side or front loader, as (z, y): by the body, clear of the arm.
+static func window_at(p: Dictionary) -> Rect2:
+	var z0 := -2.62 if p.type == "side" else -2.86
+	var z1: float = float(p.body[0]) + 0.04
+	var a := lerpf(z0 + 0.05, z1 - 0.05, 2.0 / 3.0) + 0.07
+	return Rect2(a, float(p.floor) + 0.22, z1 - 0.12 - a, 0.95)
+
+
+static func window(p: Dictionary) -> ArrayMesh:
+	var o := window_at(p)
+	var s := Solid.new()
+	s.span(Vector3(float(p.w) - 0.047, o.position.y, o.position.x), Vector3(float(p.w) - 0.041, o.end.y, o.end.x), "white", 0.0)
+	return s.mesh(Solid.glass())
 
 
 static func ram(p: Dictionary) -> ArrayMesh:

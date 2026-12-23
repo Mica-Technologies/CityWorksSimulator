@@ -221,7 +221,10 @@ func _stop(e: int, ahead: bool, h: Array, truck_type: String) -> Dictionary:
 func _bags(n: int, stream := "trash") -> Array:
 	var out := []
 	for i in n:
-		var k: String = (["bag", "bag", "bag_white", "bag_white", "carton"] if stream == "trash" else ["carton", "bottles", "flats", "carton"])[rng.randi() % (5 if stream == "trash" else 4)]
+		var k: String = (["bag", "bag", "bag_white", "bag_white", "carton"] if stream == "trash" else ["carton", "bottles", "flats", "cans"])[rng.randi() % (5 if stream == "trash" else 4)]
+		# Every fourth house has an old pumpkin in with the bags.
+		if i == 2 and stream == "trash" and stops.size() % 4 == 1:
+			k = "pumpkin"
 		out.append([k, snappedf(rng.randf_range(TrashItem.KINDS[k].kg[0], TrashItem.KINDS[k].kg[1]) * 0.8, 0.1)])
 	return out
 
@@ -261,7 +264,7 @@ func _fill(s: Dictionary, truck_type: String) -> void:
 			var n := rng.randi_range(1, 3)
 			var x := -1.2
 			for i in n:
-				var k: String = ["sofa", "armchair", "mattress", "fridge", "washer", "dresser", "chair", "wood", "tyre", "flats"][rng.randi() % 10]
+				var k: String = ["sofa", "armchair", "mattress", "fridge", "washer", "dresser", "chair", "wood", "tyre", "flats", "table", "bookcase", "bicycle", "pallet", "bin"][rng.randi() % 15]
 				var paid: bool = not TrashItem.KINDS[k].has("bulky") or rng.randf() < 0.8
 				_put(s, k, "take" if paid else "tag", x, 0.35, {"sticker": paid and TrashItem.KINDS[k].has("bulky")})
 				x += maxf(TrashItem.KINDS[k].size.x, 0.7) + 0.5
