@@ -163,7 +163,7 @@ func _rig_out(out_: bool) -> void:
 # ---------------------------------------------------------------- what the others in the company see of it
 
 func shared() -> Array:
-	return [["engine.calls", func() -> Dictionary: return _answered, Ledger.into(_answered)]]
+	return [["engine.calls", func() -> Dictionary: return _answered, Ledger.into(_answered), false, Callable(), func(k: Variant, v: Variant) -> bool: return k is String and game.main.premises.find(k) != null and (v == null or v is bool)]]
 
 
 ## A car that burns in the road.

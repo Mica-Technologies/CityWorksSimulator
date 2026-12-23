@@ -133,15 +133,24 @@ func shared() -> Array:
 				_storms.erase(k)
 			else:
 				_storms[k] = v
-			_hear_storm(), false, func(_k: int, v: Array) -> Array: return v.map(func(x: float) -> float: return snappedf(x, 0.25))],
+			_hear_storm(), false, func(_k: int, v: Array) -> Array: return v.map(func(x: float) -> float: return snappedf(x, 0.25)),
+			func(k: Variant, v: Variant) -> bool: return k is int and k > 0 and (v == null or Winter.fits(v) and not v.is_empty())],
 		["snow.streets", _plowed_now, func(k: Vector2i, v: Variant) -> void:
 			_plowed_now()
 			if v == null:
 				_plowed.erase(k)
 			else:
 				_plowed[k] = v
-				_put_block(k), false, func(_k: Vector2i, v: Array) -> int: return v[0]],
+				_put_block(k), false, func(_k: Vector2i, v: Array) -> int: return v[0], _block_fits],
 	]
+
+
+## A block of a street that there is, and as many cells as a street can have: see SnowField.cells_of.
+func _block_fits(k: Variant, v: Variant) -> bool:
+	var net: Dictionary = game.main.world.net
+	if not k is Vector2i or k.x >= net.edges.size() or -1 - k.x >= net.nodes.size() or k.y < 0 or k.y > 1000:
+		return false
+	return v == null or v is Array and v.size() == 2 and Fit.whole(v[0], 1, 1 << 30) and v[1] is PackedFloat32Array and v[1].size() <= SnowField.BLOCK * 200 and Fit.finite(v[1])
 
 
 ## The host hears of everybody's winter here, and passes it on with the clock.

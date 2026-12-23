@@ -941,13 +941,16 @@ func card_line(j: Dictionary) -> String:
 # ---------------------------------------------------------------- with others in the city
 
 func shared() -> Array:
+	var valves := func() -> int: return net.valves.size()
+	var hydrants := func() -> int: return net.hydrants.size()
+	var pipes := func() -> int: return net.pipes.size()
 	return [
-		["water.valves", func() -> Dictionary: return net.open, func(v: int, to: Variant) -> void: net.turn(v, 1.0 if to == null else float(to)), false, Ledger.steps(0.02)],
-		["water.hydrants", func() -> Dictionary: return net.hyd_open, Ledger.into(net.hyd_open), false, Ledger.steps(0.05)],
-		["water.shut", func() -> Dictionary: return net.hyd_shut, Ledger.into(net.hyd_shut)],
-		["water.breaks", func() -> Dictionary: return net.losses, Ledger.into(net.losses)],
-		["water.brown", func() -> Dictionary: return net.dirt, Ledger.into(net.dirt), false, Ledger.steps(0.1)],
-		["water.diffusers", func() -> Dictionary: return diffuser, Ledger.into(diffuser)],
+		["water.valves", func() -> Dictionary: return net.open, func(v: int, to: Variant) -> void: net.turn(v, 1.0 if to == null else float(to)), false, Ledger.steps(0.02), Fit.at_most(valves, Fit.share_of)],
+		["water.hydrants", func() -> Dictionary: return net.hyd_open, Ledger.into(net.hyd_open), false, Ledger.steps(0.05), Fit.at_most(hydrants, Fit.share_of)],
+		["water.shut", func() -> Dictionary: return net.hyd_shut, Ledger.into(net.hyd_shut), false, Callable(), Fit.at_most(hydrants, Fit.yes)],
+		["water.breaks", func() -> Dictionary: return net.losses, Ledger.into(net.losses), false, Callable(), Fit.at_most(pipes, func(v: Variant) -> bool: return Fit.num(v, 0.0, 20000.0))],
+		["water.brown", func() -> Dictionary: return net.dirt, Ledger.into(net.dirt), false, Ledger.steps(0.1), Fit.at_most(pipes, Fit.share_of)],
+		["water.diffusers", func() -> Dictionary: return diffuser, Ledger.into(diffuser), false, Callable(), Fit.at_most(hydrants, Fit.yes)],
 	]
 
 

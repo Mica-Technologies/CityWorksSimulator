@@ -145,15 +145,19 @@ func relight(k: Vector2i, lines := false) -> void:
 		root.get_node("Lines").mesh = grid.wires(k)
 
 
+static func gone_key(prefab: String, at: Vector3) -> String:
+	return "%s %d %d" % [prefab, roundi(at.x * 4.0), roundi(at.z * 4.0)]
+
+
 ## Takes away something the builder put up, or brings it back: a pole that is broken, a cabinet.
 func set_shown(prefab: String, at: Vector3, on: bool) -> void:
-	var id := "%s %d %d" % [prefab, roundi(at.x * 4.0), roundi(at.z * 4.0)]
+	var id := gone_key(prefab, at)
 	if on:
 		grid.hidden.erase(id)
 	else:
 		grid.hidden[id] = [prefab, at]
 	var root: Variant = _near.get(key_at(at))
-	if root is Node3D and root.has_node(prefab):
+	if root is Node3D and root.has_node(prefab) and root.get_node(prefab) is MultiMeshInstance3D and root.get_node(prefab).has_meta("data"):
 		_hide(root.get_node(prefab), at, on)
 
 

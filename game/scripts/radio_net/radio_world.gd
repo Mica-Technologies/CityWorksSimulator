@@ -80,7 +80,26 @@ func wake(on: bool) -> void:
 
 ## What is not as it was built: "site.part" -> that part of the site's record, and the radios and repeaters.
 func shared(name_: String) -> Array:
-	return [[name_ + ".sites", _parts, _part, false, like], [name_ + ".radios", _odd_sets, _set_to], [name_ + ".repeaters", _odd_plain, _plain_to]]
+	return [[name_ + ".sites", _parts, _part, false, like, _part_fits],
+		[name_ + ".radios", _odd_sets, _set_to, false, Callable(), func(k: Variant, v: Variant) -> bool: return _sets.has(k) and (v == null or Fit.like(v, _sets[k]))],
+		[name_ + ".repeaters", _odd_plain, _plain_to, false, Callable(), func(k: Variant, v: Variant) -> bool: return _plain.has(k) and (v == null or Fit.like(v, _plain[k]))]]
+
+
+## A part that a site has, made as it is when all is well there.
+func _part_fits(key: Variant, v: Variant) -> bool:
+	if not key is String:
+		return false
+	if key == "net.control":
+		return v == null or Fit.whole(v, 1, 32)
+	if key == "net.core":
+		return v == null or v is bool
+	var s := net.site(key.get_slice(".", 0)) if ready_ else null
+	var k: String = key.get_slice(".", 1)
+	if s == null or key.get_slice_count(".") != 2:
+		return false
+	if k == "locked":
+		return v == null or v is Dictionary and v.size() <= 40 and v.keys().all(func(i: Variant) -> bool: return i is int and v[i] is bool)
+	return s.good.has(k) and (v == null or Fit.like(v, s.good[k], k))
 
 
 ## A part of a site's record without what creeps by itself: batteries drain and rooms warm up all the time.
