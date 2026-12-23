@@ -744,6 +744,11 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 					return false
 				return not (w.mv == "L" and left < 3.0 and c.stopped > 2.0) or _coming(c, l, w)
 			"R":
+				# Caught ahead of the cones, with the lane closed behind: waved on when there is a gap.
+				if closed.has(l.id) and c.s > closed[l.id] + 20.0 and left < 40.0:
+					if c.v < 0.3:
+						c.waited += STEP
+					return c.waited < 2.0 or _anyone(l, w) or _blocked(c, w, false)
 				if c.owed > 0.0:
 					c.owed -= STEP
 					return _coming(c, l, w)
@@ -1056,7 +1061,16 @@ func _place(c: Car) -> void:
 		c.course = c.dir.lerp(front[1], 0.5).normalized()
 
 
-## Loops in the road under the cars.
+## The lanes that come up to a signal, and those that leave it.
+func lanes_near(s: SignalSite) -> Array:
+	var out := []
+	for a: Dictionary in s.approaches:
+		for l: Dictionary in a.lanes:
+			out.append(int(l.id))
+	return out
+
+
+## Whether a car is over each place that is watched. What the cabinet makes of it is up to Sensors.
 func _sense(s: SignalSite) -> void:
 	for q in s.ctl.detectors:
 		var l := lane(q.lane)
@@ -1068,7 +1082,7 @@ func _sense(s: SignalSite) -> void:
 				break
 			if c.s < a:
 				break
-		q.on = on or q.get("stuck", false)
+		q.seen = on or q.get("stuck", false)
 
 
 func _draw(f: float) -> void:

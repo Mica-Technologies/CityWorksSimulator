@@ -47,6 +47,12 @@ cabinet does then follows from its battery, the generator and the transfer switc
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead
 signal, against the number who would have with nobody there.
 
+**Detection.** `tools/world/loops.mjs` picks what each signal finds cars with, by its age, street and district, and
+cuts the loops and sensors into the road. `sensors.gd` draws the devices and decides what a broken one tells the
+controller: a dead or dirty camera calls all the time, one that is knocked round or a sensor with a flat battery never
+does. Traffic writes what is really there to `seen`, and only `Sensors.filter()` turns that into the call in `on`.
+`detector_page.gd` is the screen on a card: the live picture, the radar plan, or the table of loops.
+
 **Preemption.** `Controller.pre` is the through phase held now, whoever asked. A fire engine (`fire.gd`) lights the
 detector on a mast arm (`SignalSite.evp_seen`); the call passes through the card in the cabinet. A walk may be cut for
 it, the time to finish crossing may not, and a call over two minutes is dropped. A train outranks it: `_rail()` goes

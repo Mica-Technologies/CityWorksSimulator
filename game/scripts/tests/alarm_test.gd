@@ -342,7 +342,7 @@ func false_alarm() -> void:
 	t.ok(game.fire.engine == null and not at_().fire.fd_on_site, "the engine goes home")
 	game.alarm.active.info.signed = true
 	game.alarm.active.proved[FireFaults.smokes(at_()).filter(func(q: Device) -> bool: return q.zone_label() == j.fault.zone)[0]] = true
-	t.ok(game.alarm.ready_to_close(), "the job can still be closed: %s" % game.alarm.checks())
+	t.ok(game.alarm.ready_to_close(), "the job can still be closed: %s" % [game.alarm.checks()])
 	var r := game.alarm.close("zone_disabled")
 	t.ok(r.stars <= 2, "but with two stars at the most (%d, %d)" % [r.stars, r.total])
 	# On test, the same thing calls nobody.

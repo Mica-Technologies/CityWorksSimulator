@@ -19,6 +19,8 @@ static func setup() -> void:
 	_m.paint_white = _shader("paint")
 	_m.paint_yellow = _shader("paint")
 	_m.paint_yellow.set_shader_parameter("color", Color(0.90, 0.56, 0.05))
+	_m.sealant = _shader("paint")
+	_m.sealant.set_shader_parameter("color", Color(0.022, 0.022, 0.024))
 	for k in ["facade", "water", "lamp", "canopy", "flat", "leaf"]:
 		_m[k] = _shader(k)
 	_m.house = _shader("flat")

@@ -992,19 +992,36 @@ func _shelf_units() -> void:
 	_b(kit, "blue", d[0] + 6, d[1] + 8, d[2] + 10, 30, 125, 198)
 	_mesh(_in, kit)
 	_text(_in, "BIU", d[0] + 21, d[1] + 120, d[2] + 209, 7, Color(0.9, 0.9, 0.95))
-	var dets := site.ctl.detectors
-	for i in 8:
-		if i * 2 >= dets.size():
-			continue
+	var part := site.card_part()
+	var whole: bool = site.sees in ["fisheye", "puck"]
+	for i in site.cards_n():
 		var x: float = d[0] + 44 + i * 40.0
-		var names := "loops %d and %d" % [i * 2 + 1, i * 2 + 2]
-		_part("det%d" % (i + 1), site.cab.cards[i + 1], "detector_card", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
+		var names := "loops %d and %d" % [i * 2 + 1, i * 2 + 2] if site.sees == "loop" else str(site.sensors[i].name)
+		var title: String = "Detector card" if site.sees == "loop" else Sensors.TYPES[site.sensors[i].type][3]
+		_part("det%d" % (i + 1), site.cab.cards[i + 1], part, func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
 			_b(k2, "pcb", x + 12, d[1] + 10, d[2] + 10, 3, 118, 180)
-			_b(k2, "alu", x, d[1] + 8, d[2] + 190, 30, 125, 3)
+			_b(k2, {"video_card": "charcoal", "radar_card": "ivory", "hub_card": "bare"}.get(part, "alu"), x, d[1] + 8, d[2] + 190, 30, 125, 3)
+			if part != "detector_card":
+				var ink := Color(0.92, 0.92, 0.92) if part == "video_card" else Color(0.05, 0.05, 0.06)
+				_text(n, {"video_card": "VIDEO", "radar_card": "RADAR", "hub_card": "RADIO"}[part], x + 15, d[1] + 125, d[2] + 193.4, 5, ink)
+				# One light for each phase on a card that serves the whole junction.
+				for c in 8 if whole else 2:
+					var at := Vector2(x + (9 if c % 2 == 0 else 21), d[1] + 112 - (c / 2) * 15) if whole else Vector2(x + 15, d[1] + 110 - c * 18)
+					_led(st, at.x, at.y, d[2] + 193.6, 2.2, Hardware.RED, LED.det + (c if whole else i * 2 + c))
+					_text(n, str(c + 1) if whole else ["THRU", "TURN"][c], at.x, at.y - 6, d[2] + 193.4, 4, ink)
+				_b(k2, "dull", x + 8, d[1] + 32, d[2] + 193, 14, 12, 4)
+				_b(k2, "dull", x + 11, d[1] + 14, d[2] + 193, 8, 8, 6)
+				return
 			for c in 2:
 				_led(st, x + 15, d[1] + 112 - c * 50, d[2] + 193.6, 2.6, Hardware.RED, LED.det + i * 2 + c)
 				_text(n, str(i * 2 + 1 + c), x + 15, d[1] + 103 - c * 50, d[2] + 193.4, 6)
-				_b(k2, "dull", x + 10, d[1] + 78 - c * 50, d[2] + 193, 10, 16, 3), [x, d[1] + 8, d[2] + 10, 30, 125, 190], "Detector card %d, %s" % [i + 1, names])
+				_b(k2, "dull", x + 10, d[1] + 78 - c * 50, d[2] + 193, 10, 16, 3), [x, d[1] + 8, d[2] + 10, 30, 125, 190], "%s %d, %s" % [title, i + 1, names], func(u: Usable) -> void:
+				u.hint = func() -> String: return "" if not site.cab.cards[i + 1].in else ("Plug in the monitor and see its picture" if part == "video_card" else "Plug in the laptop and see what it sees")
+				u.act = func() -> void:
+					if site.cab.cards[i + 1].in:
+						_click()
+						GameState.deed.emit("looked", site, "card%d" % (i + 1))
+						GameState.detector.emit(site, i + 1))
 	if not site.evp.is_empty():
 		var x: float = d[0] + 44 + 8 * 40.0
 		_part("evp", site.cab.evp, "evp_card", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
@@ -1216,8 +1233,9 @@ func _refresh(all := false) -> void:
 	_on[LED.flasher + 1] = 1.0 if live and not flash and not b.flasher.bad.has("2") else 0.0
 	for i in 4:
 		_on[LED.supply + i] = 1.0 if live and (i == 3 or dc) else (0.25 if live and b.dc_v() > 4.0 else 0.0)
-	for i in mini(16, site.ctl.detectors.size()):
-		_on[LED.det + i] = 1.0 if live and site.ctl.detectors[i].on and not b.cards[i / 2 + 1].bad.has("dead") else 0.0
+	var whole: bool = site.sees in ["fisheye", "puck"]
+	for i in 16:
+		_on[LED.det + i] = 1.0 if live and not b.cards[1 if whole else i / 2 + 1].bad.has("dead") and site.card_lights[i].any(func(q: int) -> bool: return site.ctl.detectors[q].on) else 0.0
 	var mon: bool = live and not b.mmu.bad.has("dead")
 	_on[LED.mmu] = 1.0 if mon else 0.0
 	_on[LED.mmu + 1] = 1.0 if mon and b.m_state == Cabinet.M_FAULT else 0.0
