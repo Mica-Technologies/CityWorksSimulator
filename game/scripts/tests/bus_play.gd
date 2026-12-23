@@ -292,7 +292,9 @@ func drive_to(i: int, kind: String) -> void:
 	var still := 0
 	pilot = null
 	_way = []
-	while secs < 600.0:
+	# So long that only a bus that is stuck takes longer: a detour of two kilometers has a lot of corners and lights.
+	var limit := 600.0
+	while secs < limit:
 		await t.get_tree().physics_frame
 		secs += 1.0 / 60.0
 		if c.trouble() != "" and secs > 1.0 and (b.speed == 0.0 or c.clear_of_corner()) or c.riders.asking != null:
@@ -306,6 +308,7 @@ func drive_to(i: int, kind: String) -> void:
 		if pilot == null or not now.is_empty() and (now[0] not in _way or _way.slice(_way.find(now[0])) != now):
 			pilot = BusPilot.new(b, c.net.line(c.path))
 			_way = now
+			limit = maxf(limit, 600.0 + 0.25 * (pilot.cum[-1] - 1000.0))
 			var near := pilot.find(s.p)
 			var here := pilot.place(near)
 			if Vector2(here[0].x - s.p.x, here[0].z - s.p.z).length() < 12.0:
@@ -346,7 +349,7 @@ func drive_to(i: int, kind: String) -> void:
 	for a: String in ["forward", "back", "left", "right", "jump"]:
 		Input.action_release(a)
 	fast(false)
-	t.ok(secs < 600.0, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left])
+	t.ok(secs < limit, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left])
 
 
 func _give(plus: String, minus: String, k: float) -> void:
