@@ -410,7 +410,7 @@ const carPark = (m, f, hw, hd) => {
 };
 
 const SHOPS = ['Granite State Pizza', 'Elm City Bakery', 'Riverbend Books', 'Mill Yard Cafe', 'Nutfield Pharmacy', 'Beacon Hardware', 'Northway Tire', 'Lucky Noodle', 'Harbor Fish Fry', 'Corner Laundromat', 'Bright Dental', 'Summit Insurance', 'Tandoor House', 'Olde Town Barber', 'Quick Lube', 'Union Credit', 'Maple Donuts', 'Pine Tree Realty', 'Stone Arch Tavern', 'Stitch & Sew', 'Vista Eye Care', 'Bay State Vapor', 'Paws & Claws', 'Seven Stars Market', 'Cedar Florist', 'Copper Kettle', 'City Music', 'Falcon Gym', 'Pho Palace', 'Vinyl Revival'];
-const BIG = ['HomeRight', 'ValueBarn', 'Shop Fair', 'Craft Depot', 'Big Lake Sports', 'Market Square', 'Furniture Loft', 'TechPoint'];
+const BIG = ['HomeNook', 'ValueBarn', 'Fair Basket', 'Craft Depot', 'Big Lake Sports', 'Market Square', 'Furniture Loft', 'Wirewell'];
 const trees = { street: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_maple_a'], wood: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_pine', 'tree_birch', 'tree_pine', 'tree_oak'] };
 const tree = (p, kinds, y = landY(p[0], p[1])) => { const s = R.range(0.72, 1.18), g = R.range(0.8, 1.15), a = R() * 6.28; put(R.pick(kinds), p, y - 0.05, [Math.cos(a), Math.sin(a)], [s, s * R.range(0.9, 1.12), s], [g * R.range(0.9, 1.15), g, g * 0.9]); (chunkAt(p).far.trees ||= []).push([...p, y, s]); };
 

@@ -106,10 +106,7 @@ func power_tables(g: PowerGrid, t: PowerTrade) -> Array:
 				t.moved[i] = v
 				t.move_light(i, v), true],
 		["power.cut", func() -> Dictionary: return g.cut, func(k: String, v: Variant) -> void:
-			if v == null:
-				g.cut.erase(k)
-			else:
-				g.cut[k] = v
+			g.set_cut(k, "" if v == null else str(v))
 			var p := int(g.drops[int(k.trim_prefix("drop")) * 4]) if k.begins_with("drop") else int(k.get_slice("-", 0))
 			var ends := [p] if k.begins_with("drop") else [p, int(k.get_slice("-", 1))]
 			var squares := {}

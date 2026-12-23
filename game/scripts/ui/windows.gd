@@ -68,6 +68,15 @@ func over_all() -> bool:
 	return open_ != "" and into == null
 
 
+## Where the page over the view is, or nothing.
+func page() -> Rect2:
+	var out := Rect2()
+	if over_all():
+		for c: Control in _view_hold.get_children():
+			out = c.get_global_rect() if out.size == Vector2.ZERO else out.merge(c.get_global_rect())
+	return out
+
+
 func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo):
 		return
