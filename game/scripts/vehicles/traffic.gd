@@ -353,15 +353,19 @@ func _spawn(nearest_allowed: float) -> bool:
 		return false
 	if nearest_allowed > 0.0 and d < 260.0 and away.normalized().dot(Vector2(facing.x, facing.z)) > 0.35:
 		return false
+	# No faster than it could stop behind whoever is next, or at the line.
+	var v := minf(l.speed * 0.8, sqrt(6.0 * maxf(l.length - s, 1.0)))
 	for c: Car in l.cars:
-		if absf(c.s - s) < 14.0:
+		if absf(c.s - s) < 14.0 or c.s > s and c.s - c.length - s < 5.0 + c.v or c.s < s and s - c.s < 14.0 + c.v:
 			return false
+		if c.s > s:
+			v = minf(v, sqrt(c.v * c.v + 6.0 * (c.s - c.length - s - 3.0)))
 	if closed.has(id) and s > closed[id] - 30.0 or riders.at(at, 12.0):
 		return false
 	var c := Car.new()
 	c.lane = id
 	c.s = s
-	c.v = l.speed * 0.8
+	c.v = v
 	var r := _rng.randf()
 	for m: Array in MIX:
 		r -= m[1]
@@ -460,7 +464,8 @@ func settle_in() -> void:
 	_on_node.clear()
 	for c: Car in cars.duplicate():
 		if not c.link.is_empty() or c.trouble > 0.0 or c.beacon or c.lane < 0:
-			lane(c.lane).cars.erase(c)
+			if c.lane >= 0:
+				lane(c.lane).cars.erase(c)
 			cars.erase(c)
 			continue
 		c.steer = c.pos + c.dir * c.length * 0.32
@@ -660,6 +665,16 @@ func _think(c: Car) -> void:
 	for list: Array in beside:
 		for a: Car in list:
 			if a == c or a.trouble > 0.0:
+				continue
+			if not c.link.is_empty() and not a.link.is_empty() and a.link.to == c.link.to and a.link.from != c.link.from:
+				# Two ways into one lane: whoever is nearer to it goes first, and the other falls in behind.
+				var mine: float = c.link.length - c.s
+				var its: float = a.link.length - a.s
+				if its < mine or its == mine and a.uid < c.uid:
+					var g := maxf(0.3, mine - its - a.length)
+					if g < gap:
+						gap = g
+						lead_v = a.v
 				continue
 			var to := a.pos - c.pos
 			if to.length_squared() > see * see or absf(to.y) > 3.0 or a.dir.dot(c.course) < 0.6:
@@ -1062,16 +1077,18 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	if side < 0 or closed.has(side) and c.s > closed[side] - 40.0:
 		return false
 	var o := lane(side)
+	# Beside where it is now: the two lanes need not be equally long, nor begin side by side.
 	var s := clampf(c.s * o.length / maxf(l.length, 1.0), 0.0, o.length - 1.0)
-	for a: Car in o.cars:
-		if a.s - a.length - s < 3.0 + c.v * 0.3 and s - c.length - a.s < 3.0 + a.v * 0.5:
-			return false
-	if riders.at(along(o.pts, o.cum, s)[0] - c.dir * c.length * 0.3, 5.0 + c.length * 0.5):
-		return false
 	var nose := _nose(c)
 	for i in 3:
 		var there: Array = along(o.pts, o.cum, s)
 		s = clampf(s + (nose - there[0]).dot(there[1]), 0.0, o.length - 0.5)
+	for a: Car in o.cars:
+		# Room to brake in as well, for whichever comes up on the other.
+		if a.s - a.length - s < 3.0 + c.v * 0.3 + maxf(0.0, c.v * c.v - a.v * a.v) / 14.0 and s - c.length - a.s < 3.0 + a.v * 0.5 + maxf(0.0, a.v * a.v - c.v * c.v) / 14.0:
+			return false
+	if riders.at(along(o.pts, o.cum, s)[0] - c.dir * c.length * 0.3, 5.0 + c.length * 0.5):
+		return false
 	if absf((nose - along(o.pts, o.cum, s)[0]).dot(along(o.pts, o.cum, s)[1])) > 0.3:
 		return false
 	l.cars.erase(c)
