@@ -399,7 +399,8 @@ func _name(id: int) -> String:
 
 
 func _hello(from: int, d: Dictionary) -> void:
-	if not host:
+	# Once is enough: every welcome reads and sends all the careers.
+	if not host or who.has(from):
 		return
 	if d.version != _version():
 		_tell(from, "no", "The host is on version %s and you have %s. You both need the same one." % [_version(), d.version])

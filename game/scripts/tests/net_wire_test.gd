@@ -120,6 +120,8 @@ func _first() -> void:
 	Party._takes_up(900, "road")
 	ok(Party._keeper("road") == 20, "and coming back is coming last")
 	ok(Party.first("power") == 0, "nobody in a trade is nobody")
+	Party._hello(900, {"version": Party._version(), "map": Party._map_mark(), "name": "Mallory", "trade": ""})
+	ok(Party.who[900].name == "Alma", "somebody who is in is not let in again")
 	Party.host = false
 	Party.who = {}
 
