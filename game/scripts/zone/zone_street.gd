@@ -7,7 +7,7 @@ extends RefCounted
 const MORE := 420.0                  # how far it is followed past each corner
 const PAST := 4.0                    # no sign nearer than this to a corner's stop line
 
-var pieces: Array = []               # [edge, from, to, 1 when it runs the same way or -1, how much wider it is]
+var pieces: Array = []               # [edge, from, to, 1 when it runs the same way or -1, how much wider it is, its number]
 var gaps: Array = []                 # [from, to]: the corners
 static var _stops := {}
 
@@ -15,7 +15,7 @@ static var _stops := {}
 static func of(net: Dictionary, index: int) -> ZoneStreet:
 	var z := ZoneStreet.new()
 	var e: Dictionary = net.edges[index]
-	z.pieces.append([e, 0.0, float(e.len), 1, 0.0])
+	z.pieces.append([e, 0.0, float(e.len), 1, 0.0, index])
 	z._follow(net, index, 1)
 	z._follow(net, index, -1)
 	return z
@@ -50,7 +50,7 @@ func _follow(net: Dictionary, index: int, dir: int) -> void:
 		var e: Dictionary = net.edges[at]
 		var same := (int(on.end) == 0) == (dir > 0)
 		var to := s + float(e.len) * dir
-		pieces.append([e, minf(s, to), maxf(s, to), 1 if same else -1, half(e) - half(pieces[0][0])])
+		pieces.append([e, minf(s, to), maxf(s, to), 1 if same else -1, half(e) - half(pieces[0][0]), at])
 		end = 1 - int(on.end)
 		s = to
 		gone += float(e.len)
@@ -75,6 +75,21 @@ func place(s: float, x: float) -> Array:
 	var at: Array = TrashRoute.on(p[0], s - float(p[1]) if p[3] > 0 else float(p[2]) - s)
 	var d: Vector2 = at[1] * float(p[3])
 	return [at[0] + Vector2(-d.y, d.x) * (x + signf(x) * float(p[4])), d]
+
+
+## How high the street lies there, by its lanes: the ground itself is only there near the player.
+func height(traffic: Traffic, s: float) -> float:
+	var p: Array = pieces[0]
+	for q: Array in pieces:
+		if s >= float(q[1]) and s <= float(q[2]):
+			p = q
+			break
+	for side in 2:
+		for id: int in traffic._of_edge.get(int(p[5]) * 2 + side, []):
+			var l := traffic.lane(id)
+			var at: Vector2 = place(s, 0.0)[0]
+			return Traffic.along(l.pts, l.cum, FlagZone.along(l, Vector3(at.x, 0, at.y)))[0].y
+	return 0.0
 
 
 ## [s, x] of a place.
