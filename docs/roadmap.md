@@ -24,7 +24,8 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
 
 ## Still to build
 
-- **Dispatcher:** hand jobs to every trade and to other players, such as a downed pole to the power company.
+- **Dispatcher:** crews sent by the computer drive and work on the console only: nobody sees them in the street,
+  and what they mend was never broken there. Handing jobs to a real second player has not been tried.
 - **Recordings:** 21 "Fire desk" lines are missing for newer buildings, so the `radio` test fails. Run
   `tools/voice/build.mjs` once, after every trade is merged. It needs Piper and its four voices.
 - **Playing together:** radio repairs, water, paving, power outages and turnouts are not shared yet. Nobody has
