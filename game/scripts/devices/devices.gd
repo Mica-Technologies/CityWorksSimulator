@@ -49,6 +49,8 @@ func at_hand() -> String:
 
 
 func by_truck() -> bool:
+	if game.player.bike:
+		return false                 # the tablet stays in the truck
 	return game.player.truck != null or game.player.global_position.distance_to(game.truck.global_position) < TRUCK_REACH
 
 
@@ -179,7 +181,7 @@ func _phone_desk() -> Dictionary:
 		"title": func() -> String: return ("%s, week %d" % [game.desk.weekday(), game.desk.day() / 7 + 1]) if not game.work.practice else "Practice",
 		"calls": func() -> Array: return game.work.open.map(func(j: Dictionary) -> Dictionary:
 			var at := game.spot(j)
-			return {"title": j.title, "place": at.name, "far": Hud.distance(_far(at.at)), "text": j.text, "pay": Hud.money(j.pay), "take": func() -> void: game.work.take(j)}),
+			return {"title": j.title, "place": at.name, "far": Hud.distance(_far(at.at)), "text": j.text, "bike": game.bikes.says(j), "pay": Hud.money(j.pay), "take": func() -> void: game.work.take(j)}),
 		"active": _active,
 		"money": func() -> Array: return [["Shop account", "$" + Hud.money(game.work.money)], ["Today", "%d calls" % int(game.desk.today.get("calls", 0))], [game.crew.opinion if game.crew else "The city's opinion", "%d of 100" % roundi(game.desk.standing)]] if not game.work.practice else [],
 		"people": func() -> Array: return (game.crew.people() if game.crew else []) + game.dispatch.link.people(),
@@ -197,12 +199,16 @@ func _active() -> Dictionary:
 	var at := game.spot(j)
 	var acts := []
 	if _far(at.at) > 60.0:
-		acts.append(["Skip the drive", func() -> void:
+		acts.append([game.bikes.skip(), func() -> void:
 			put_away()
 			if game.crew:
 				game.crew.go_to(j)
 			else:
 				game.arrive(j.site, true)])
+	if game.bikes.by_bike() and game.bikes.says(j).begins_with("Needs"):
+		acts.append(["Go back for the %s" % (game.crew.vehicle if game.crew else "truck"), func() -> void:
+			put_away()
+			game.bikes.to_truck()])
 	if game.crew:
 		for a: Array in game.crew.actions(j):
 			acts.append(a)
@@ -213,6 +219,6 @@ func _active() -> Dictionary:
 		game.work.give_up()
 		phone.show_app("Jobs")])
 	var causes: Array = game.windows.causes()
-	return {"title": j.title, "place": at.name, "at": at.at, "site": j.get("site"), "text": j.text, "checks": game.work.checks(), "actions": acts,
+	return {"title": j.title, "place": at.name, "at": at.at, "site": j.get("site"), "text": j.text, "bike": game.bikes.says(j), "checks": game.work.checks(), "actions": acts,
 		"causes": causes.map(func(k: String) -> Array: return [k, game.crew.cause(k) if game.crew else Jobs.cause(k)]),
 		"ready": game.work.ready_to_close(), "file": game.windows.file_from_phone}

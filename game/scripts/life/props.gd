@@ -737,7 +737,7 @@ static func _mat(k: Parts, s: Vector3, _o: Dictionary) -> void:
 
 
 ## A striped shop awning on a wall behind it (+Z), sloping down to a scalloped valance.
-static func _awning(k: Parts, s: Vector3, _o: Dictionary) -> void:
+static func _awning(k: Parts, s: Vector3, o: Dictionary) -> void:
 	var n := maxi(3, int(round(s.x / 0.22)))
 	if n % 2 == 0:
 		n += 1
@@ -746,7 +746,7 @@ static func _awning(k: Parts, s: Vector3, _o: Dictionary) -> void:
 	for i in n:
 		var x0 := -s.x / 2 + s.x * i / n
 		var x1 := x0 + s.x / n
-		var mat := "napkin" if i % 2 == 0 else "linen"
+		var mat: String = o.get("cloth", "napkin") if i % 2 == 0 else "linen"
 		var a := Vector3(x0, 0.2, -hz)
 		var b := Vector3(x1, 0.2, -hz)
 		var c := Vector3(x1, s.y, hz)

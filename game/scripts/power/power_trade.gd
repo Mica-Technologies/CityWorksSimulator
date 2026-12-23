@@ -82,6 +82,11 @@ func outfit() -> void:
 	_lay_changes()
 
 
+## The hood, the gloves and the arc suit are hot to work in.
+func burden() -> float:
+	return 1.35 if not active.is_empty() and did_act("ppe") else 1.0
+
+
 func hints() -> Array:
 	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], ["Right mouse", "look closely"]]
 
@@ -514,7 +519,7 @@ func _up_top() -> void:
 ## The hot stick in the hand, its hook on what is pointed at.
 func _hold(delta: float) -> void:
 	var pl := game.player
-	var show_ := Kit.tool == "keys" and pl.truck == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
+	var show_ := Kit.tool == "keys" and pl.truck == null and pl.bike == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
 	if _stick == null:
 		if not show_:
 			return
