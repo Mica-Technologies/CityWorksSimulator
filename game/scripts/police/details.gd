@@ -63,6 +63,10 @@ func words() -> Dictionary:
 	return out
 
 
+func fits(id: Variant, v: Variant) -> bool:
+	return id is int and (v == null or v is Array and v.size() <= 8 and v.all(func(w: Variant) -> bool: return w is String and w in ["", Officer.STOP, Officer.GO, Officer.HOLD]))
+
+
 func hear(id: Variant, v: Variant) -> void:
 	if not id is int:
 		return

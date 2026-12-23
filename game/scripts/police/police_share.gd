@@ -33,7 +33,7 @@ func _ready() -> void:
 func tables() -> Array:
 	return [["police.posts", _posts, hear, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or Fit.plain(v, 2000) and sound(v))],
 		["police.tally", func() -> Dictionary: return tallies, _hear_tally, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or tally(v))],
-		["police.details", details.words, details.hear]]
+		["police.details", details.words, details.hear, false, Callable(), details.fits]]
 
 
 func _posts() -> Dictionary:

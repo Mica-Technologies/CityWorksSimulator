@@ -405,4 +405,18 @@ static func table(traffic: Traffic) -> Array:
 			else:
 				var f := FlagZone.new()
 				if f.hear(v, traffic.net.lanes.size()):
-					join(traffic, k, f)]
+					join(traffic, k, f), false, Callable(), func(k: Variant, v: Variant) -> bool:
+			return Fit.word(k, 60) and (v == null or fits(v, traffic.net.lanes.size()))]
+
+
+## Whether what another computer says is made as `tell` makes it.
+static func fits(d: Variant, lanes: int) -> bool:
+	if not (d is Array and d.size() == 4 and Fit.num(d[0], 0, 1000) and Fit.num(d[1], 0, 1)):
+		return false
+	for q: Variant in d.slice(2):
+		if not (q is Array and q.size() == 11 and Fit.whole(q[0], 0, lanes - 1)):
+			return false
+		for i in range(1, 11):
+			if not (q[i] is bool if i in [6, 7, 8, 10] else Fit.num(q[i], -20000.0, 20000.0)):
+				return false
+	return true

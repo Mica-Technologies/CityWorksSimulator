@@ -29,6 +29,7 @@ func _ready() -> void:
 	_parcels()
 	_till()
 	_careers()
+	_earnings()
 	_board()
 	_took()
 	_mates()
@@ -49,7 +50,7 @@ func _shapes() -> void:
 		"pose": [Vector3.ONE, 0.1, 0.2, false, true, at, "service", 0.0, false, [at, true, 3.0, 0.1, 0.0]],
 		"doing": ["", ""], "clock": [10.0, 600.0, 1, [Vector4(10, 20, 300, 1)]], "folk": [[7, 3, Vector3.ONE, 0.2, false]],
 		"wrecks": [[7, "sedan", 4.7, Color.RED, at]], "train": [0, "freight", 40.0, 1, 77], "site": [3, Party._pack({}), null],
-		"place": ["p1", Party._pack({})], "books": books, "add": ["road", {"money": 10.0, "done_count": 1}], "took": 5,
+		"place": ["p1", Party._pack({})], "books": books, "add": ["road", 7, {"money": 10.0, "done_count": 1}], "took": 5,
 		"save": ["road_career.json", "{}"], "task": ["Help", "Elm Street", Vector3.ONE], "desk": ["at", 4, "there"],
 		"facts": Party._pack([]), "scene": Party._pack({"all": []}), "want": ["a"], "way": [[Vector3.ONE, 1.2, true]], "engine": ["to", Vector3.ONE]}
 	for k: String in good:
@@ -65,7 +66,7 @@ func _shapes() -> void:
 	pose[5] = Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
 	ok(not Wire.sane("pose", pose), "a flat truck")
 	ok(not Wire.sane("wrecks", [[7, "sedan", INF, Color.RED, at]]), "a wreck without end")
-	ok(not Wire.sane("add", ["road", {"money": NAN}]) and not Wire.sane("add", ["road", {"script": 1}]), "money that is no number, or no money")
+	ok(not Wire.sane("add", ["road", 7, {"money": NAN}]) and not Wire.sane("add", ["road", 7, {"script": 1}]) and not Wire.sane("add", ["road", "7", {}]), "money that is no number, or no money")
 	var crowd := []
 	crowd.resize(5000)
 	crowd.fill([7, 3, Vector3.ONE, 0.2, false])
@@ -315,6 +316,74 @@ func _till() -> void:
 	Party._kept = {}
 	Party.till = Till.new()
 	ok(Till.trade_of("career.json") == "signal" and Till.trade_of("studies.json") == "signal" and Till.trade_of(Till.file_of("water")) == "water" and Till.file_of("signal") == "career.json", "each file has its trade")
+
+
+## The keeper of the books goes at any moment, and messages are still under way: nothing that a helper earned is lost or
+## counted twice.
+func _earnings() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	var wrong := 0
+	for run in 300:
+		var all: Array = [Earned.new(), Earned.new(), Earned.new(), Earned.new()]
+		var money := [0.0, 0.0, 0.0, 0.0]     # as each has it
+		var here := [0, 1, 2, 3]              # the first of them keeps the books
+		var due := 0.0
+		var post := []                        # [to, what]: in order, and lost with whoever goes
+		for i in 60:
+			var k: int = here[0]
+			var w: int = here[r.randi() % here.size()]
+			match r.randi() % 5:
+				0, 1:
+					var n := float(r.randi_range(-20, 60))
+					if w != k:
+						due += n
+						money[w] += n
+						(all[w] as Earned).earn({"money": n})
+						post.append([k, "add", (all[w] as Earned).mark, (all[w] as Earned).mine.duplicate()])
+				2:
+					for o: int in here.slice(1):
+						post.append([o, "books", money[k], (all[k] as Earned).taken.duplicate(true)])
+				3:
+					for n in r.randi_range(0, 4):
+						if not post.is_empty():
+							_deliver(post.pop_front(), all, money)
+				4:
+					if here.size() > 1 and r.randf() < 0.3:
+						# Some of what they sent arrives before they are gone, and the rest never does.
+						here.pop_front()
+						var next: int = here[0]
+						post = post.filter(func(q: Array) -> bool: return q[0] != k and (q[1] != "books" or r.randf() < 0.5))
+						for q: Array in post.duplicate():
+							_deliver(q, all, money)
+						post.clear()
+						(all[next] as Earned).start()
+						for o: int in here.slice(1):
+							# What the next one earned is with them alone until their books have come.
+							_deliver([o, "books", money[next], (all[next] as Earned).taken.duplicate(true)], all, money)
+							post.append([next, "add", (all[o] as Earned).mark, (all[o] as Earned).mine.duplicate()])
+		for q: Array in post:
+			_deliver(q, all, money)
+		var last: int = here[0]
+		for o: int in here.slice(1):
+			_deliver([last, "add", (all[o] as Earned).mark, (all[o] as Earned).mine], all, money)
+		if absf(money[last] - due) > 0.01:
+			wrong += 1
+	ok(wrong == 0, "the money is right whenever the keeper goes: wrong in %d of 300" % wrong)
+	var t := Earned.new()
+	for i in 200:
+		t.take(i, {"money": 1.0})
+	ok(t.taken.size() == Earned.MOST and t.take(199, {"money": 1.0}).is_empty() and Earned.sound(t.taken), "counts that are long over are forgotten")
+	ok(not Earned.sound({"a": {}}) and not Earned.sound({1: {"script": 1}}) and not Earned.sound({1: 5}), "and one that is none is not let in")
+
+
+func _deliver(q: Array, all: Array, money: Array) -> void:
+	var t: Earned = all[q[0]]
+	if q[1] == "add":
+		money[q[0]] += t.take(q[2], q[3]).get("money", 0.0)
+	else:
+		t.hear(q[3])
+		money[q[0]] = q[2] + t.owed().get("money", 0.0)
 
 
 func _careers() -> void:

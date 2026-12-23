@@ -30,6 +30,9 @@ var _mph := -1.0
 var _fuel := -1.0
 
 
+func _init() -> void:
+	set_meta("unseen", true)         # it is for whoever sits in it: another player sees the outside, see Show
+
 static func has(kind: String) -> bool:
 	return KINDS.has(kind)
 

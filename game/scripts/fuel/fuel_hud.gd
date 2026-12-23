@@ -107,6 +107,7 @@ static func nozzle(kind: String) -> Node3D:
 	# The hand round the grip.
 	var hand := MeshInstance3D.new()
 	hand.name = "Fingers"
+	hand.set_meta("unseen", true)    # by the others in the company: they see the player's own hands
 	var st := SurfaceTool.new()
 	var ball := SphereMesh.new()
 	ball.radial_segments = 12
@@ -123,11 +124,23 @@ static func nozzle(kind: String) -> Node3D:
 	return root
 
 
+const HOSE := 0.017                 # its radius
+
+
+## Where it hangs, as a few points of it: for another player's copy, see Show.
+static func hangs(a: Vector3, low: Vector3, b: Vector3) -> PackedVector3Array:
+	var mid := low * 2.0 - (a + b) * 0.5
+	var out := PackedVector3Array()
+	for i in 9:
+		out.append(a.lerp(mid, i / 8.0).lerp(mid.lerp(b, i / 8.0), i / 8.0).snappedf(0.01))
+	return out
+
+
 ## A round hose that hangs through three points.
 static func hose(a: Vector3, low: Vector3, b: Vector3) -> ArrayMesh:
 	const N := 14
 	const SIDES := 6
-	const R := 0.017
+	const R := HOSE
 	var v := PackedVector3Array()
 	var n := PackedVector3Array()
 	var idx := PackedInt32Array()

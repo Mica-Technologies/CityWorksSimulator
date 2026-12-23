@@ -31,7 +31,7 @@ static func sane(kind: String, d: Variant) -> bool:
 		"site": return _list(d, 3, 4) and d[0] is int and packed(d[1]) and (d[2] == null or _list(d[2], 2, 4) and d[2][0] is bool and d[2][1] is bool)
 		"place": return _list(d, 2, 3) and d[0] is String and packed(d[1])
 		"books": return _books(d)
-		"add": return _list(d, 2, 3) and d[0] is String and d[1] is Dictionary and d[1].keys().all(func(f: Variant) -> bool: return f in SUMS and Fit.num(d[1][f], -1e6, 1e6))
+		"add": return _list(d, 3, 3) and d[0] is String and d[1] is int and Earned.count(d[2])
 		"took": return d is int
 		"save": return _list(d, 2, 2) and d[0] is String and d[1] is String and is_save(d[0]) and d[1].length() < SAVE
 		"task": return _list(d, 3, 4) and Fit.word(d[0]) and Fit.word(d[1]) and spot(d[2])
@@ -121,7 +121,7 @@ static func _books(d: Variant) -> bool:
 	for f: String in SUMS:
 		if not num(d.get(f)):
 			return false
-	return d.open.all(func(j: Variant) -> bool: return j is Dictionary and j.get("uid") is int and j.get("title") is String) and Fit.plain(d.open, 200000)
+	return Earned.sound(d.get("taken", {})) and d.open.all(func(j: Variant) -> bool: return j is Dictionary and j.get("uid") is int and j.get("title") is String) and Fit.plain(d.open, 200000)
 
 
 static func _desk(d: Array) -> bool:

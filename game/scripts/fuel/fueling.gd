@@ -516,6 +516,11 @@ func _pump(delta: float) -> void:
 		GameState.toast.emit("Click. It's %s." % ("fully charged" if nozzle.kind == "electric" else "full. Hang the nozzle up"), "good")
 
 
+## What another player sees of it: the nozzle, wherever it is, and its hose.
+func scenery() -> Array:
+	return [_hand, _hose].filter(func(n: Variant) -> bool: return is_instance_valid(n))
+
+
 func counter() -> String:
 	var gal: float = nozzle.gal
 	return "%6.2f %s\n%s" % [gal, Fuel.unit(nozzle.kind), "   FREE" if nozzle.pump.home else "$%6.2f" % (gal * float(nozzle.each))]
@@ -708,4 +713,7 @@ func _string(q: FuelStation.Pump) -> void:
 	_drawn = b
 	var a := q.at + Vector3(0, 0.36, 0) - q.out * 0.1
 	var low := minf(a.y, b.y) - 0.35
-	_hose.mesh = FuelHud.hose(a, Vector3((a.x + b.x) / 2.0, maxf(q.at.y - 1.1, low), (a.z + b.z) / 2.0), b)
+	var mid := Vector3((a.x + b.x) / 2.0, maxf(q.at.y - 1.1, low), (a.z + b.z) / 2.0)
+	_hose.mesh = FuelHud.hose(a, mid, b)
+	if Party.on:
+		_hose.set_meta("hose", [FuelHud.hangs(a, mid, b), Color(0.02, 0.02, 0.02), FuelHud.HOSE])

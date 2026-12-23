@@ -12,6 +12,7 @@ signal cracked(stuff: String, at: Vector3, big: float)     # a piece snapped in 
 const CAP := [18, 44, 70, 90]        # loose pieces, by the graphics preset
 const SKIN := [5, 10, 14, 18]        # of those, how many stay to be seen in the wall
 const NEAR := 32.0                   # metres from the camera within which any of it is shown
+const LARGE := 0.28                  # half the length of a piece that is worth telling other players of
 const NX := 5
 const NZ := 18
 const GRAVITY := 9.0
@@ -99,8 +100,6 @@ static func on(r: TrashRig) -> TrashCrush:
 
 
 func _ready() -> void:
-	# Other players see the plates and the things that are whole. The pieces are for whoever stands here.
-	set_meta("unseen", true)
 	rear = p.type == "rear"
 	_heap.resize(NX * NZ)
 	_rng.seed = 7
@@ -327,6 +326,11 @@ func _piece(part: TrashBreak.Part, at: Transform3D, i: Dictionary) -> Piece:
 		q.node = _pool.pop_back()
 		q.node.visible = true
 	q.node.mesh = part.mesh()
+	# Other players see the plates, the things that are whole, the pressed waste and the large pieces.
+	if q.half.length() < LARGE:
+		q.node.set_meta("unseen", true)
+	else:
+		q.node.remove_meta("unseen")
 	q.node.set_instance_shader_parameter("dirt", 0.3)
 	q.node.set_instance_shader_parameter("give", 0.7 if part.stuff == "soft" else 0.1)
 	q.node.set_instance_shader_parameter("crush_seed", _rng.randf() * 5.0)
