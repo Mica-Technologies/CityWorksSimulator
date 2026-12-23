@@ -265,6 +265,10 @@ func begin(how: String, at: SignalSite = null) -> void:
 		if how == "continue":
 			career.unpack(jobs.kept)
 		career.begin(how == "new")
+		if how == "new":
+			# The old career is over now, not only once something has been earned in the new one.
+			projects.forget()
+			jobs.save()
 		s = career.district[0]
 		jobs.weigh = career.wear
 	else:

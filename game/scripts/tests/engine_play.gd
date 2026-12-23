@@ -104,7 +104,7 @@ func _job(kind: String) -> void:
 		if same > (400 if c.step.act[0] in ["spray", "wait"] else 24):
 			break
 		await _do(c, same)
-		if same == 1 and last in ["panel", "spray", "throttle", "find0", "fan_set", "overhaul", "hood", "clue", "dead", "care", "desk", "couple"]:
+		if same == 1 and last in ["sheet", "coat", "drive", "panel", "spray", "throttle", "find0", "fan_set", "overhaul", "hood", "clue", "dead", "care", "desk", "couple"]:
 			await t.pic("engine_%s_%d_%s" % [kind, n, last])
 	t.ok(c.step.get("id", "") == "report", "%s: the walk-through leads to the report (stopped at %s: %s)" % [kind, c.step.get("id", "nothing"), c.step.get("do", "")])
 	var left: Array = e.checks().filter(func(x: Array) -> bool: return not x[1]).map(func(x: Array) -> String: return x[0])

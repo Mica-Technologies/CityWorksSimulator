@@ -86,6 +86,9 @@ func _process(delta: float) -> void:
 	while _acc >= 0.1:
 		_acc -= 0.1
 		_take_turns(_round.size())
+		for s in awake:
+			if not _round.has(s):
+				_run(s)              # woken since the round began
 		clock = fposmod(clock + 0.1, 86400.0)
 		_round.assign(awake)
 		_turn = 0
@@ -111,6 +114,8 @@ func step() -> void:
 
 func _run(s: SignalSite) -> void:
 	if s.catch_up > 0:
+		# It still has this tenth of a second to make up, or it would come out late and stay late.
+		s.catch_up += 1
 		return
 	s.tick()
 	for e: String in s.cab.events:
@@ -119,6 +124,17 @@ func _run(s: SignalSite) -> void:
 	s.cab.events.clear()
 	if views.has(s.id):
 		views[s.id].update()
+
+
+## Another time of day, here and at every signal that is running. One that is catching up is still that far behind.
+func set_clock(to: float) -> void:
+	# Those that have had their turn are a tenth of a second ahead, as they were.
+	var early := {}
+	for i in _turn:
+		early[_round[i]] = true
+	clock = to
+	for s in awake:
+		s.ctl.clock = fposmod(to - s.catch_up * 0.1 + (0.1 if early.has(s) else 0.0), 86400.0)
 
 
 func run_ahead(s: SignalSite, ticks: int) -> void:
