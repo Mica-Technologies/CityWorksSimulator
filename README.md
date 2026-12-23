@@ -60,6 +60,11 @@ curb and salt what the blade leaves. Lay brine before a storm, take the ice off 
 work a whole storm from a route sheet, most important streets first. Cars slow down, slide and need more room to
 stop until you have been there.
 
+**Metro train operator.** Two lines run under the city, about ten kilometers each, with 23 stations. Sign on at the
+yard, check your train and take it out. Watch the signals, stop at the yellow mark, open the right doors and leave on
+time, then change ends and come back. Doors jam, signals stick, riders get sick and the power goes out. In any other
+trade you can walk down the stairs and ride.
+
 **Dispatcher.** Sit at the console and take the city's calls. Find out what happened and how bad it is, then send
 the right crew, from police and fire to the power company, the water works, paving and trash. A dark signal may need
 the power back first, and a broken main needs a paving crew once the water crew is done. In a shared city the jobs
@@ -202,6 +207,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
 | `game/scripts/medic` | the paramedic: patients, treatment, the ambulance and the standing orders |
 | `game/scripts/winter` | snow and ice: the snow on every street, the plow truck, route sheets and the trade |
+| `game/scripts/metro` | the metro: tracks, trains, signals and timetable, stations, riding, and the operator's trade |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |

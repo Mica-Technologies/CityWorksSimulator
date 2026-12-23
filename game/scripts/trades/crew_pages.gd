@@ -192,6 +192,10 @@ func _map(v: VBoxContainer) -> void:
 		row.add_child(w._button("Back to the shop", func() -> void:
 			w.close()
 			game.visit(crew.base(), true)))
+	elif crew.base() == null and crew.active.is_empty():
+		row.add_child(w._button("Back to the yard", func() -> void:
+			w.close()
+			game.go_to_base(true)))
 
 
 func _office(v: VBoxContainer) -> void:

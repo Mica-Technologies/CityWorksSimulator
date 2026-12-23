@@ -158,7 +158,7 @@ func effort() -> float:
 		return Needs.EFFORT.ride
 	if p.held > 0.0 or Input.is_action_pressed("work"):
 		return Needs.EFFORT.work
-	if not p.perch.is_empty() or absf(p.velocity.y) > 0.8:
+	if not p.perch.is_empty() and not p.perch.has("metro") or absf(p.velocity.y) > 0.8:
 		return Needs.EFFORT.climb
 	var v := Vector2(p.velocity.x, p.velocity.z).length()
 	return Needs.EFFORT.run if v > 3.2 else (Needs.EFFORT.walk if v > 0.4 else Needs.EFFORT.stand)
@@ -267,7 +267,7 @@ func blocked() -> String:
 	var p := game.player
 	if p.truck and absf(p.truck.speed) > CRAWL:
 		return "Pull over first."
-	if not p.perch.is_empty():
+	if not p.perch.is_empty() and not p.perch.has("metro"):
 		return "Come down from the bucket first."
 	if Kit.tool == "meter" and p.reading != "" and p.truck == null:
 		return "Take the meter off first."
