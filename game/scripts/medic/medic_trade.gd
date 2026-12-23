@@ -516,7 +516,7 @@ func _build() -> void:
 					tries.append(a + out * k + out.cross(Vector3.UP) * s)
 		"crash":
 			# A drive that is skipped clears the streets, and the crash with them: then it is set up again.
-			if not active.has("real") or not active.real.wrecks.all(func(q: Variant) -> bool: return is_instance_valid(q) and not q.is_queued_for_deletion()):
+			if not active.has("real") or active.real.wrecks.is_empty() or not active.real.wrecks.all(func(q: Variant) -> bool: return is_instance_valid(q) and not q.is_queued_for_deletion()):
 				active.real = _stage_crash(active.site, int(active.seed))
 			var w: Wreck = active.real.wrecks[0]
 			for q: Wreck in active.real.wrecks:
@@ -661,7 +661,7 @@ func _real_calls() -> void:
 		if not e.told or not e.settled or e.has("medic") or is_same(active.get("real"), e):
 			continue
 		e.medic = true
-		if hurt(e) and open.size() < 5 and is_instance_valid(e.wrecks[0]):
+		if hurt(e) and open.size() < 5 and not e.wrecks.is_empty() and is_instance_valid(e.wrecks[0]):
 			var j := make("crash")
 			j.merge({"real": e, "site": e.site, "at": e.wrecks[0].global_position, "spot": e.site.d.name, "where": "crash"}, true)
 			open.push_front(j)
