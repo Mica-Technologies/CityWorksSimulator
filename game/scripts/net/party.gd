@@ -203,6 +203,8 @@ func leave(why := "") -> void:
 	_let_go()
 	led = 0
 	followers = []
+	if is_instance_valid(game):
+		game.main.foci.keep([])
 	Saves.away = null
 	Saves.ours = Callable()
 	works.left(was_in)
@@ -447,6 +449,9 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"folk":
 			if from == led:
 				_see_folk(data)
+		"riders":
+			if from == led:
+				game.main.traffic.riders.hear(data)
 		"wrecks":
 			if from == led:
 				_see_wrecks(data)
@@ -644,6 +649,7 @@ func _leaders() -> void:
 	var ids := of.keys()
 	var was := followers
 	followers = ids.filter(func(id: int) -> bool: return of[id] == me())
+	game.main.foci.keep(followers)
 	for id: int in followers:
 		if id not in was:
 			for t: Dictionary in game.main.railway.trains:
@@ -671,7 +677,11 @@ func _leaders() -> void:
 	game.crashes.set_process(led == 0)
 
 
-## Who runs the streets for each, or 0, from where everybody is. Whoever is led already stays led a little
+## These trades stop cars, direct them or drive among them on their own computer, as far as nobody else is near.
+const APART := ["police", "medic", "bus"]
+
+## Who runs the streets for each, or 0, from where everybody is. The host does it for everybody, however far off, but
+## for the trades above: those only when somebody is near. Whoever is led already stays led a little
 ## farther than it takes to begin with. Both sides hold to that, or the one who leads stops sending while the
 ## other still waits, and the traffic there stands still.
 func _lines(at: Dictionary) -> Dictionary:
@@ -682,6 +692,9 @@ func _lines(at: Dictionary) -> Dictionary:
 		of[id] = 0
 		for q: int in ids:
 			if q >= id:
+				break
+			if q == 1 and who.get(q, {}).get("trade", "") != "" and who.get(id, {}).get("trade", "") not in [""] + APART:
+				of[id] = q
 				break
 			var held := id == me() and led == q or q == me() and id in followers
 			if of[q] == 0 and at[q].distance_to(at[id]) < (FAR if held else NEAR):
@@ -847,10 +860,15 @@ func _streets() -> void:
 				_say_site(0, s)
 	if followers.is_empty():
 		return
+	for id: int in followers:
+		if mates.has(id):
+			game.main.foci.put(id, mates[id].place(), mates[id].facing())
 	if _every("cars", 0.1):
-		for b: PackedByteArray in _cars_now():
-			for id: int in followers:
-				_toss(id, "cars", b)
+		_round = (_round + 1) % 60000
+		for id: int in followers:
+			if mates.has(id):
+				for b: PackedByteArray in _cars_now(mates[id].place()):
+					_toss(id, "cars", b)
 	if _every("folk", 0.2):
 		var l := []
 		for w in game.peds.list:
@@ -861,9 +879,13 @@ func _streets() -> void:
 				if is_instance_valid(w):
 					r.append([w.get_instance_id(), w.kind, w.length, w.view.get_instance_color(0), w.global_transform])
 		for id: int in followers:
-			_toss(id, "folk", l)
+			if not mates.has(id):
+				continue
+			var at: Vector3 = mates[id].place()
+			_toss(id, "folk", l.filter(func(w: Array) -> bool: return w[2].distance_to(at) < 300.0))
+			_toss(id, "riders", game.main.traffic.riders.say(at, 300.0))
 			if not r.is_empty() or _sent.get("wrecks", 0) > 0:
-				_toss(id, "wrecks", r)
+				_toss(id, "wrecks", r.filter(func(w: Array) -> bool: return w[4].origin.distance_to(at) < 500.0))
 		_sent.wrecks = r.size()
 	if _every("near", 0.3):
 		_sent.round = int(_sent.get("round", 0)) + 1
@@ -953,10 +975,9 @@ func _see_place(d: Array) -> void:
 # ---------------------------------------------------------------- the traffic of whoever leads
 
 ## In parts small enough for one packet each: which round, which part of how many, then the cars.
-func _cars_now() -> Array:
+func _cars_now(at: Vector3) -> Array:
 	var out := []
-	var all: Array = game.main.traffic.cars
-	_round = (_round + 1) % 60000
+	var all: Array = game.main.traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_squared_to(at) < 250000.0)
 	var parts := maxi(1, ceili(all.size() / 30.0))
 	for i in parts:
 		var b := StreamPeerBuffer.new()

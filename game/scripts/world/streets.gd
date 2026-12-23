@@ -1,0 +1,182 @@
+class_name Streets
+extends RefCounted
+## The street network as the map builder wrote it (tools/world/regions.mjs). world.json is read whole: junctions,
+## streets, signals, and what each lane leads to. How a lane runs, point by point, is most of the data and is only
+## needed near somebody: that comes from regions.bin, a square kilometer at a time, on a worker thread as somebody
+## comes near. Whoever asks for a line that is not here yet gets it at once, and waits for it.
+##
+## The network itself stays a plain Dictionary; its "lines" entry is this. A small one made for a test may carry the
+## points of its lanes in `p` instead, as every map did before.
+
+const AHEAD := 900.0                # metres round a place in which the lines are fetched
+
+var net: Dictionary
+var waited := 0                     # regions somebody had to wait for
+var _path := ""
+var _size := 1000.0
+var _half := 5000.0
+var _lines := {}                    # lane -> how it runs
+var _ways := {}                     # lane -> how each way on from it runs
+var _has := {}                      # region -> true, or the number of its task
+var _got := {}                      # region -> what a thread has read of it
+var _lock := Mutex.new()
+
+
+static func read(dir: String) -> Dictionary:
+	var n: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("world.json")))
+	if n.has("regions"):
+		var s := Streets.new()
+		s._path = dir.path_join("regions.bin")
+		s._size = n.regions.size
+		s._half = n.half
+		# Not a counted link, or the two would keep each other alive.
+		s.net = {"at": n.regions.at, "nodes": n.nodes, "edges": n.edges, "signals": n.signals, "lanes": n.lanes}
+		n.lines = s
+	return n
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for r: String in _has:
+			if _has[r] is int:
+				WorkerThreadPool.wait_for_task_completion(_has[r])
+
+
+# ---------------------------------------------------------------- what others ask
+
+## How a lane runs.
+static func lane(n: Dictionary, id: int) -> PackedVector3Array:
+	var d: Dictionary = n.lanes[id]
+	if d.has("p"):
+		return _points(d.p)
+	var s: Streets = n.lines
+	if not s._lines.has(id):
+		s._need(s._of_edge(int(d.e)))
+	return s._lines[id]
+
+
+## How its way on across the junction runs, by its place in the lane's `next`.
+static func way(n: Dictionary, id: int, k: int) -> PackedVector3Array:
+	var d: Dictionary = n.lanes[id]
+	if d.next[k].has("p"):
+		return _points(d.next[k].p)
+	var s: Streets = n.lines
+	if not s._ways.has(id):
+		s._need(s._of_edge(int(d.e)))
+	return s._ways[id][k]
+
+
+## The line a rider follows along a street that has something for bicycles, each way.
+static func bike(n: Dictionary, e: int, back: int) -> PackedVector3Array:
+	var b: Dictionary = n.edges[e].bike
+	if not b.has("t"):
+		(n.lines as Streets)._need((n.lines as Streets)._of_edge(e))
+	return _points(b.t[back]) if b.t[back] is Array else b.t[back]
+
+
+## The ways people come along to each end of a signal's crosswalks are there.
+static func walks(n: Dictionary, signal_: Dictionary) -> void:
+	if not signal_.crosswalks.is_empty() and not signal_.crosswalks[0].has("on"):
+		(n.lines as Streets)._need((n.lines as Streets)._key(signal_.p[0], signal_.p[2]))
+
+
+static func _points(flat: Array) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	out.resize(flat.size() / 3)
+	for i in out.size():
+		out[i] = Vector3(flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2])
+	return out
+
+
+## Fetches what is near a place, before anybody asks.
+func near(at: Vector3) -> void:
+	_take()
+	var a := _square(at.x - AHEAD, at.z - AHEAD)
+	var b := _square(at.x + AHEAD, at.z + AHEAD)
+	for z in range(a.y, b.y + 1):
+		for x in range(a.x, b.x + 1):
+			var r := "%d_%d" % [x, z]
+			if not _has.has(r) and net.at.has(r):
+				_has[r] = WorkerThreadPool.add_task(_read.bind(r))
+
+
+# ---------------------------------------------------------------- the regions
+
+func _square(x: float, z: float) -> Vector2i:
+	return Vector2i(floori((x + _half) / _size), floori((z + _half) / _size))
+
+
+func _key(x: float, z: float) -> String:
+	var q := _square(x, z)
+	return "%d_%d" % [q.x, q.y]
+
+
+func _of_edge(e: int) -> String:
+	var p: Array = net.nodes[int(net.edges[e].a)].p
+	return _key(p[0], p[2])
+
+
+func _need(r: String) -> void:
+	if _has.get(r) is int:
+		WorkerThreadPool.wait_for_task_completion(_has[r])
+	elif not _has.has(r):
+		_read(r)
+	waited += 1
+	_has[r] = true
+	_lock.lock()
+	var got: Array = _got[r]
+	_got.erase(r)
+	_lock.unlock()
+	_put(got)
+
+
+## Whatever the threads have finished.
+func _take() -> void:
+	_lock.lock()
+	var some := _got
+	_got = {}
+	_lock.unlock()
+	for r: String in some:
+		WorkerThreadPool.wait_for_task_completion(_has[r])
+		_has[r] = true
+		_put(some[r])
+
+
+func _put(got: Array) -> void:
+	_lines.merge(got[0])
+	_ways.merge(got[1])
+	for b: Array in got[2]:
+		net.edges[b[0]].bike.t = [b[1], b[2]]
+	for q: Array in got[3]:
+		var list: Array = net.signals[int(q[0])].crosswalks
+		for i in list.size():
+			list[i].on = q[1][i]
+
+
+## On a worker thread, or on the main one when somebody waits.
+func _read(r: String) -> void:
+	var file := FileAccess.open(_path, FileAccess.READ)
+	file.seek(int(net.at[r][0]))
+	var f := PackFile.open(file.get_buffer(int(net.at[r][1])))
+	var lines := {}
+	var ways := {}
+	var bikes := []
+	var at := 0
+	for l: Array in f.head.lanes:
+		var on: Array[PackedVector3Array] = []
+		for i in range(1, l.size()):
+			var n := int(l[i]) * 12
+			on.append(f._part(at, n).to_vector3_array())
+			at += n
+		lines[int(l[0])] = on.pop_front()
+		ways[int(l[0])] = on
+	for b: Array in f.head.bikes:
+		var both := [int(b[0])]
+		for i in 2:
+			var n := int(b[i + 1]) * 12
+			both.append(f._part(at, n).to_vector3_array())
+			at += n
+		bikes.append(both)
+	_lock.lock()
+	_got[r] = [lines, ways, bikes, f.head.on]
+	_lock.unlock()
