@@ -20,7 +20,6 @@ uniform bool h_rear = true;
 uniform bool h_push = false;                        // the plate is at work
 instance uniform float give : hint_range(0.0, 1.0) = 0.3;
 instance uniform float sag : hint_range(0.0, 1.0) = 0.0;
-varying float bent;
 
 float bottom(float z) {
 	if (!h_rear || z < h_box.w) return h_box.y;
@@ -61,6 +60,29 @@ vec3 held(vec3 t, vec3 mid) {
 	return t;
 }
 #endif
+#if defined(HOPPER) || defined(PILE)
+// Where it presses on its neighbours: planes in its own space, (which way out, how far). It stays on the near side of
+// each and swells a little beside it. See TrashPile.
+instance uniform vec4 flat_a = vec4(0.0);
+instance uniform vec4 flat_b = vec4(0.0);
+instance uniform vec4 flat_c = vec4(0.0);
+instance uniform vec4 flat_d = vec4(0.0);
+varying float close;
+varying float bent;
+
+vec3 kept(vec3 v, vec4 f, inout float gap, inout float by) {
+	if (dot(f.xyz, f.xyz) < 0.5) return v;
+	float s = dot(v, f.xyz) - f.w - 0.003;
+	gap = min(gap, max(s, 0.0));
+	if (s < 0.0) {
+		vec3 off = v - f.xyz * dot(v, f.xyz);
+		v -= f.xyz * s;
+		v += off * min(-s, 0.12) * 0.9;
+		by = max(by, -s);
+	}
+	return v;
+}
+#endif
 varying vec3 op;
 varying vec3 on;
 varying float metal;
@@ -85,6 +107,18 @@ void vertex() {
 		VERTEX = off * (1.0 + 0.22 * c) + d * a * (1.0 - 0.80 * c);
 		VERTEX += (n1 * 1.0 + n2 * 0.42) * c * (1.6 - 0.8 * c) * min(0.42, length(op) * 0.9);
 	}
+#if defined(HOPPER) || defined(PILE)
+	float gap = 1.0;
+	float by = 0.0;
+	VERTEX = kept(VERTEX, flat_a, gap, by);
+	VERTEX = kept(VERTEX, flat_b, gap, by);
+	VERTEX = kept(VERTEX, flat_c, gap, by);
+	VERTEX = kept(VERTEX, flat_d, gap, by);
+	close = 1.0 - smoothstep(0.0, 0.10, gap);
+#endif
+#ifdef PILE
+	bent = clamp(by * 6.0, 0.0, 1.0);
+#endif
 #ifdef HOPPER
 	mat3 m = mat3(MODEL_MATRIX);
 	mat3 back = transpose(h_basis);
@@ -92,8 +126,8 @@ void vertex() {
 	vec3 t = mid + back * (m * VERTEX);
 	// Only what is in this truck: another one has its own floor.
 	vec3 moved = dot(mid, mid) < 90.0 ? held(t, mid) - t : vec3(0.0);
-	bent = clamp(length(moved) * 6.0, 0.0, 1.0);
-	if (bent > 0.0) VERTEX += inverse(m) * (h_basis * moved);
+	bent = clamp(max(length(moved), by) * 6.0, 0.0, 1.0);
+	if (dot(moved, moved) > 0.0) VERTEX += inverse(m) * (h_basis * moved);
 #endif
 }
 
@@ -115,7 +149,9 @@ void fragment() {
 	col = mix(col, vec3(0.13, 0.055, 0.025), chip * 0.9);
 	rough = mix(rough, 0.95, chip);
 	col = mix(col, vec3(0.012), soot);
-#ifdef HOPPER
+#if defined(HOPPER) || defined(PILE)
+	// Little light comes in between two bags.
+	col *= 1.0 - 0.62 * close * close;
 	float worked = max(crush, bent);
 #else
 	float worked = crush;

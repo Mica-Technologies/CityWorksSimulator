@@ -70,6 +70,10 @@ var _squat := 0.0                    # how hard it leans on its springs under th
 var _creak := 0.0
 var _leaks: Array[Decal] = []
 var _slab: TrashSlab
+var _falling: Array = []             # what still has to slide out of the cart or dumpster over the hopper
+var _from: Node3D
+var _drip := 0.0
+var _miss := false
 var _cab_light := OmniLight3D.new()
 var _solids: Array[CollisionShape3D] = []
 
@@ -469,16 +473,9 @@ func _take_in(i: TrashItem, x := NAN, along := NAN) -> void:
 	rig.things.add_child(mesh)
 	mesh.global_transform = place
 	var d := packer.add(i.kind, i.kg, i.size, mesh, x, along)
-	d.placed = true
 	d.seed = i.seed_
-	rig.crush.take(d)
-	if p.type == "rear":
-		# It stays where it came to rest.
-		var at := rig.things.to_local(place.origin)
-		var q: Vector2 = rig.q.down
-		d.lift = clampf(float(rig.q.r) - float(d.half) - Vector2(at.z - q.x, at.y - q.y).length(), 0.0, 1.1)
-	else:
-		d.lift = clampf(rig.things.to_local(place.origin).y - float(p.floor) - 0.03 - float(d.half), 0.0, 1.4)
+	# From here on it falls by itself, on what is there already: see TrashPile.
+	rig.crush.take(d, global_basis.inverse() * (i.linear_velocity - velocity))
 	d.wrong = TrashItem.KINDS[i.kind].has("no")
 	loaded.emit(i.kind, i.kg, i)
 	if from:
@@ -546,31 +543,67 @@ func _hang_cart() -> void:
 	cart._pose_lid()
 
 
-## What was in the cart falls out of its mouth.
+## What was in the cart falls out of its mouth, one after the other.
 func _pour_cart() -> void:
 	if cart == null or cart.things.is_empty():
 		return
+	_all_out()
 	var over := cart.overfull
-	var list := cart.pour()
-	var m := cart.mouth()
-	for n in list.size():
-		var i := TrashItem.make(list[n][0], cart.number + n, list[n][1])
-		i.stop = cart.stop
-		_loose().add_child(i)
-		var side := randf_range(-0.12, 0.12)
-		i.global_position = m + global_basis * Vector3(side, -0.12 + 0.24 * n, randf_range(-0.10, 0.05) if p.type == "rear" else side)
-		i.global_rotation = Vector3(randf() * 3.0, randf() * 6.0, randf() * 3.0)
-		# Heaped carts drop the last bag on the road.
-		var miss: bool = over and n == list.size() - 1 and p.type == "side"
-		var aim_at := to_global(hopper_mid() - Vector3(0, 0.6, 0))
-		var d := aim_at - i.global_position
-		d.y = 0.0
-		i.linear_velocity = velocity + (d * 1.1 if not miss else global_basis.x * 1.4) + Vector3(0, -0.6, 0)
-		if miss:
-			trouble.emit("spill")
+	_falling = cart.let_go()
+	_from = cart
+	_drip = 0.0
+	# Heaped carts drop the last bag on the road.
+	_miss = over and p.type == "side"
+	if _miss:
+		trouble.emit("spill")
 	packer.on_forks = cart.weight()
 	carted.emit(cart)
 	play("clang", -10.0, 1.5)
+
+
+## The next thing slides out of the cart or the dumpster that hangs over the hopper.
+func _let_fall(delta: float) -> void:
+	_drip -= delta
+	while not _falling.is_empty() and _drip <= 0.0:
+		_drip += 0.09 if _from is TrashCart else 0.055
+		_one_out()
+
+
+func _all_out() -> void:
+	while not _falling.is_empty():
+		_one_out()
+
+
+func _one_out() -> void:
+	var e: Array = _falling.pop_front()
+	var t: Array = e[0]
+	var small := is_instance_valid(_from) and _from is TrashCart
+	var i := TrashItem.make(t[0], randi() % 100, t[1])
+	var from: Node3D = _from if is_instance_valid(_from) else null
+	if from:
+		i.stop = from.stop
+	_loose().add_child(i)
+	var seen: Node3D = e[1] if is_instance_valid(e[1]) else null
+	var top := to_global(hopper_mid() + Vector3(randf_range(-0.5, 0.5), 1.0, 0))
+	if seen and seen.visible:
+		i.global_transform = seen.global_transform.orthonormalized()
+	else:
+		i.global_transform = Transform3D(Basis.from_euler(Vector3(randf() * 3.0, randf() * 6.0, randf() * 3.0)), from.global_transform * Vector3(randf_range(-0.12, 0.12) * (1.0 if small else 5.0), 0.7, 0.0) if from else top)
+	if seen:
+		seen.queue_free()
+	var aim_at := to_global(hopper_mid() - Vector3(0, 0.6, 0))
+	var d := aim_at - i.global_position
+	d.y = 0.0
+	if small:
+		var out := from.global_basis.y * 0.9 if from else Vector3.ZERO
+		i.linear_velocity = velocity + (d * 1.1 + out * 0.5 if not _miss else global_basis.x * 1.4) + Vector3(0, -0.6, 0)
+	else:
+		var here := to_local(i.global_position)
+		here.x = clampf(here.x, -0.75, 0.75)
+		i.global_position = to_global(here)
+		i.linear_velocity = velocity + d * 1.2 + Vector3(0, -1.6, 0)
+	i.angular_velocity = Vector3(randf_range(-2, 2), randf_range(-1, 1), randf_range(-2, 2))
+	_miss = false
 
 
 func _loose() -> Node:
@@ -623,11 +656,10 @@ func _forks() -> void:
 	elif dumpster:
 		dumpster.ride(rig.forks.global_transform)
 		if packer.arms > 0.9 and packer.forks > 0.72 and not dumpster.things.is_empty():
-			for t: Array in dumpster.pour():
-				var i := TrashItem.make(t[0], randi() % 100, t[1])
-				_loose().add_child(i)
-				i.global_position = to_global(hopper_mid() + Vector3(randf_range(-0.7, 0.7), randf_range(0.6, 2.0), randf_range(-0.6, 0.5)))
-				i.linear_velocity = Vector3(0, -2.0, 0)
+			_all_out()
+			_falling = dumpster.let_go()
+			_from = dumpster
+			_drip = 0.0
 			packer.on_forks = dumpster.weight()
 			tipped.emit(dumpster)
 			play("clang", 0.0, 0.8)
@@ -762,7 +794,7 @@ func _leak(at: Vector3, col: Color, r: float) -> void:
 	var d: Decal
 	if _leaks.size() < 2:
 		d = Decal.new()
-		d.texture_albedo = TrashFx.puff()
+		d.texture_albedo = TrashFx.splat()
 		d.upper_fade = 0.1
 		d.lower_fade = 0.1
 		rig.add_child(d)
@@ -770,11 +802,11 @@ func _leak(at: Vector3, col: Color, r: float) -> void:
 	else:
 		d = _leaks.pop_front()
 	_leaks.append(d)
-	d.size = Vector3(r * 2.0, 1.4, r * 2.4)
+	d.size = Vector3(r * 2.4, 1.4, r * 2.8)
 	d.position = Vector3(at.x, at.y - 0.3, at.z + 0.1)
 	d.rotation.y = randf() * TAU
-	d.modulate = Color(col, 0.0)
-	d.create_tween().tween_property(d, "modulate:a", 0.9, 0.8)
+	d.modulate = Color(col.darkened(0.45), 0.0)
+	d.create_tween().tween_property(d, "modulate:a", 0.8, 0.8)
 
 
 ## The load comes out of the back and makes a heap that grows.
@@ -986,21 +1018,27 @@ func _physics_process(delta: float) -> void:
 	match p.type:
 		"side": _arm(delta)
 		"front": _forks()
+	if not _falling.is_empty():
+		if not is_instance_valid(_from) or _from.global_basis.y.y > -0.05:
+			_all_out()
+		else:
+			_let_fall(delta)
 	_gather()
 	_danger()
 	for s in _solids:
 		s.disabled = packer.gate > 0.08
 
 
-## Loose things that have come to rest in the hopper.
+## Loose things that have come into the hopper.
 func _gather() -> void:
 	for b in _catch.get_overlapping_bodies():
 		if not b is TrashItem or b.freeze:
 			continue
-		# Some never lie quite still, on the edge of a plate or on each other.
+		# Once it is well over the edge; or when it hangs there.
 		var been: float = b.get_meta("been", 0.0) + get_physics_process_delta_time()
 		b.set_meta("been", been)
-		if b.still > 0.18 or been > 0.7 or moving_plates():
+		var here := to_local(b.global_position)
+		if been > 0.7 or (here.z < float(rig.q.sill.x) - 0.35 if p.type == "rear" else here.y < 2.6):
 			var at := to_local(b.global_position)
 			if p.type == "rear":
 				var d: Vector2 = rig.q.down

@@ -36,6 +36,7 @@ func _ready() -> void:
 	_cycles()
 	_locks()
 	_crushing()
+	_piles()
 	_pieces()
 	_filling()
 	_faults()
@@ -193,6 +194,8 @@ func shown(kind: String) -> TrashRig:
 func pack_shown(r: TrashRig, cost := [0, 0, 0]) -> int:
 	var k := r.packer
 	var most := 0
+	r.crush.step(STEP)
+	TrashBreak.settle()
 	k.press("pack")
 	for n in 60 * 90:
 		if k.cycle == "":
@@ -205,6 +208,39 @@ func pack_shown(r: TrashRig, cost := [0, 0, 0]) -> int:
 		cost[1] += 1
 		cost[2] = maxi(cost[2], r.crush.took)
 	return most
+
+
+## Trash lies on trash: nothing sits inside another, however much comes at once, and it all comes to rest.
+func _piles() -> void:
+	var was := GameState.quality
+	GameState.quality = 2
+	var mix := ["bag", "bag_white", "carton", "bag", "bag_leaf", "bag_white", "bottles", "bag", "chair", "bag_white", "flats", "cans"]
+	for kind: String in TrashModels.KINDS:
+		for part: float in [0.25, 0.5, 0.95]:
+			for at_once: bool in [false, true]:
+				var r := shown(kind)
+				var n := 0
+				var cost := 0
+				var steps := 0
+				while r.packer.hopper_full() < part and n < 60:
+					put(r.packer, mix[n % mix.size()])
+					n += 1
+					if at_once and n % 20:
+						continue
+					for q in (90 if at_once else 30):
+						r.crush.step(STEP)
+						cost += r.crush.took
+						steps += 1
+				for q in 500:
+					r.crush.step(STEP)
+				var inside := r.crush.pile.worst()
+				check(inside < 0.05, "%s %d%% %s: %d things, %.3f m inside each other" % [kind, part * 100, "at once" if at_once else "one by one", n, inside])
+				check(not r.crush.pile.awake, "%s: they lie still" % kind)
+				for b in r.crush.pile.bodies:
+					check(b.p.y - b.reach(Vector3.UP) > r.crush.pile.low(b.p.z) - 0.12 and absf(b.p.x) < 1.2, "%s: a %s lies in the hopper: %s" % [kind, b.kind, b.p])
+				print("  %s %d%% %s: %d things, %.3f m, top %.2f m, %.3f ms a step while they fall" % [kind, part * 100, "at once" if at_once else "one by one", n, inside, r.crush.pile.top() - float(r.p.floor), cost / 1000.0 / maxi(1, steps)])
+				r.free()
+	GameState.quality = was
 
 
 ## What is seen of the crushing: it comes apart as it should, there is never too much of it, and it changes nothing.

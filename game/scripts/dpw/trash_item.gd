@@ -187,18 +187,20 @@ static func shape(kind_: String, seed__: int) -> ArrayMesh:
 	return _made[key]
 
 
-static func _bag(s: Solid, z: Vector3, col: String, n: int) -> void:
+static func _bag(s: Solid, z: Vector3, col: String, n: int, tie := "#b8281e:0.4") -> void:
 	var f := FastNoiseLite.new()
 	f.seed = n + 3
 	f.frequency = 2.3
 	var fine := FastNoiseLite.new()
 	fine.seed = n + 9
 	fine.frequency = 7.5
-	var h := Vector3(z.x, z.y * 0.80, z.z) / 2.0
+	# Some are stuffed, some half empty and slack.
+	var full: float = [1.0, 0.90, 0.97, 0.84][n]
+	var h := Vector3(z.x, z.y * 0.80 * full, z.z) / 2.0
 	var low := -z.y / 2.0
 	var warp := func(p: Vector3) -> Vector3:
 		var d := p.normalized()
-		var q := p + d * (f.get_noise_3dv(p) * 0.085 + absf(fine.get_noise_3dv(p)) * 0.040)
+		var q := p + d * (f.get_noise_3dv(p) * 0.085 + absf(fine.get_noise_3dv(p)) * (0.040 + 0.16 * (1.0 - full)))
 		# Gathered at the neck, slumped on the ground.
 		var t := clampf((p.y - h.y * 0.35) / (h.y * 0.65), 0.0, 1.0)
 		var pinch := 1.0 - t * t * 0.80
@@ -211,10 +213,18 @@ static func _bag(s: Solid, z: Vector3, col: String, n: int) -> void:
 		q.y = maxf(q.y, low + 0.003 * absf(fine.get_noise_3dv(p * 2.0)))
 		return q
 	s.box(Vector3.ZERO, h, col, h.x * 0.95, 7, warp)
-	var top := low + z.y * 0.80
+	var top := low + h.y * 2.0
 	s.tube([Vector3(0, top - 0.05, 0), Vector3(0, top + 0.005, 0), Vector3(0.004, top + 0.03, 0), Vector3(0.012, top + 0.085, 0.008)], [0.060, 0.026, 0.022, 0.050], col, 9)
 	for e: float in [-1.0, 1.0]:
-		s.box(Transform3D(Basis(Vector3.BACK, e * 0.8), Vector3(e * 0.045, top + 0.075, 0)), Vector3(0.018, 0.055, 0.005), col, 0.004, 2)
+		s.box(Transform3D(Basis(Vector3.BACK, e * 0.8), Vector3(e * 0.045, top + 0.075, 0)), Vector3(0.018, 0.055, 0.005), tie if n % 2 else col, 0.004, 2)
+	if n % 2:
+		s.turned(Vector3(0, top + 0.012, 0), Vector3.UP, [Vector2(0.030, -0.008), Vector2(0.033, 0.0), Vector2(0.030, 0.008)], tie, 10)
+	if n == 3:
+		# This one has torn: paper and a wrapper hang out of its side.
+		for i in 6:
+			var a := 0.9 + i * 0.17
+			var b := Basis(Vector3.UP, -a) * Basis(Vector3.BACK, -0.9 + 0.35 * (i % 3))
+			s.box(Transform3D(b, Vector3(cos(a) * h.x * 0.98, low + h.y * (0.75 + 0.13 * (i % 3)), sin(a) * h.z * 0.98)), Vector3(0.055, 0.002, 0.038), ["#e6e3da:0.9", "#b3372a:0.4", "#cbb089:0.9", "#dfe4e6:0.8", "#3c6ea0:0.4", "#d9b43a:0.5"][i], 0.0, 3, func(p: Vector3) -> Vector3: return p + Vector3(0, 0.014 * sin(p.x * 60.0 + i), 0))
 
 
 static func _draw(s: Solid, k: String, n: int) -> void:
@@ -226,8 +236,8 @@ static func _draw(s: Solid, k: String, n: int) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = n * 31 + 5
 	match k:
-		"bag": _bag(s, z, ["#101012:0.24:0:0.3", "#131416:0.26:0:0.3", "#0d0e10:0.22:0:0.3", "#1b2a20:0.28:0:0.3"][n], n)
-		"bag_white": _bag(s, z, ["#dcdcd6:0.34:0:0.6", "#e4e3dd:0.36:0:0.6", "#d0d6d8:0.32:0:0.6", "#e8e6da:0.36:0:0.6"][n], n)
+		"bag": _bag(s, z, ["#101012:0.24:0:0.3", "#2a2d33:0.30:0:0.3", "#0d0e10:0.22:0:0.3", "#17301f:0.28:0:0.3"][n], n, "#d9b01e:0.4")
+		"bag_white": _bag(s, z, ["#dcdcd6:0.34:0:0.6", "#ece9df:0.36:0:0.6", "#b9c9d2:0.30:0:0.6", "#d9d2bd:0.38:0:0.6"][n], n)
 		"cans": _bag(s, z, ["#5f86a8:0.22:0:0.3", "#6c93b4:0.24:0:0.3", "#587d9e:0.22:0:0.3", "#7aa0bd:0.24:0:0.3"][n], n)
 		"bag_leaf":
 			var soft := func(p: Vector3) -> Vector3:

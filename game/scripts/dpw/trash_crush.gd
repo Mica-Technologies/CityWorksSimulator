@@ -25,6 +25,7 @@ var p: Dictionary
 var rear := true
 var pieces: Array[Piece] = []
 var watched := false                 # a camera is on the hopper, however far off the player is
+var pile := TrashPile.new()          # the whole things: how they lie on each other
 var always := false                  # for the tests: as if somebody stood beside it
 var wall := MeshInstance3D.new()
 var wall_z := 0.0                    # the face of the pressed waste
@@ -46,6 +47,7 @@ var _busy := false
 var _seen := false
 var _look := 0.0
 var _quiet := 0.0
+var _since := 0.0                    # seconds since the last thing fell in
 var _snaps := 0
 var _mid := Vector3.ZERO
 var _level := -1
@@ -116,6 +118,10 @@ func _ready() -> void:
 		_z1 = float(p.body[0]) + 1.6
 	for i in 65:
 		_floor.append(_steel(lerpf(_z0, _z1, i / 64.0)))
+	pile.side = _side
+	pile.z0 = _z0
+	pile.z1 = _z1
+	pile.floors = _floor
 	wall.visible = false
 	add_child(wall)
 	_mid = Vector3(0, _flat + 0.5, float(rig.q.down.x) if rear else float(p.body[0]) - 0.6)
@@ -139,7 +145,7 @@ func _steel(z: float) -> float:
 # ---------------------------------------------------------------- what the packer says
 
 ## A thing has come to lie in the hopper.
-func take(i: Dictionary) -> void:
+func take(i: Dictionary, v := Vector3.ZERO) -> void:
 	TrashBreak.want(i.kind, int(i.get("seed", 0)))
 	_want_wall()
 	var n := i.node as MeshInstance3D
@@ -149,15 +155,35 @@ func take(i: Dictionary) -> void:
 	var how: String = TrashItem.KINDS[i.kind].how
 	n.set_instance_shader_parameter("give", {"soft": 0.85, "bag": 0.45, "card": 0.35, "wet": 0.4}.get(how, 0.12))
 	n.set_instance_shader_parameter("sag", {"mattress": 1.0, "flats": 0.9, "bag": 0.35, "bag_white": 0.35, "cans": 0.35, "bag_leaf": 0.4}.get(i.kind, 0.0))
+	var q := pile.add(n, i.kind, i.kg, n.transform)
+	q.item = i
+	q.v = v
+	q.squash(i.c)
+	i.lies = q
+	i.tears = i.kind in ["bag", "bag_white", "bag_leaf"] and posmod(int(i.get("seed", 0)), 4) == 3 and level() > 0 and v != Vector3.ZERO
+	pile.wake()
+	_since = 0.0
 	_place = Transform3D()
 	awake = true
 	_quiet = 0.0
+
+
+## It is whole no more, or gone.
+func _off(i: Dictionary) -> void:
+	if i.has("lies"):
+		pile.drop(i.lies)
+		i.erase("lies")
+		_since = 0.0
 
 
 ## It gives way: the big things come apart, the others spill what is in them.
 func burst(i: Dictionary) -> void:
 	if not is_instance_valid(i.node) or not _near():
 		return
+	if not TrashBreak.parts_yet(i.kind, int(i.get("seed", 0))):
+		i.late = true                # a moment later, once they are made
+		return
+	i.erase("late")
 	var made: bool = i.kind in TrashBreak.MADE
 	var list := TrashBreak.parts(i.kind, int(i.get("seed", 0)))
 	var room := _room(list.size())
@@ -180,7 +206,18 @@ func burst(i: Dictionary) -> void:
 		(i.node as Node3D).queue_free()
 		i.node = null
 		i.apart = true
+		_off(i)
 	awake = true
+
+
+## A bag that has split as it landed: a few things roll out and lie on the heap.
+func _tear(i: Dictionary, q: TrashPile.Body) -> void:
+	var list := TrashBreak.parts(i.kind, int(i.get("seed", 0)))
+	for n in mini(2, mini(list.size(), _room(2))):
+		var a := _rng.randf() * TAU
+		var o := _piece(list[n], Transform3D(Basis(Vector3.UP, a), q.p + Vector3(cos(a) * q.half.x * 0.9, q.half.y + 0.05, sin(a) * q.half.z * 0.9)), i)
+		o.v = Vector3(cos(a), 0.6, sin(a)) * 0.8
+	TrashFx.burst(rig, q.p, "litter", 10, 1.2, Vector3(0.15, 0.1, 0.15), 1.4)
 
 
 static func _worth(a: TrashBreak.Part) -> float:
@@ -189,6 +226,7 @@ static func _worth(a: TrashBreak.Part) -> float:
 
 ## It has gone into the load. What is left of it stays in the wall for a while.
 func absorb(i: Dictionary) -> void:
+	_off(i)
 	if _seen and not i.get("apart", false) and is_instance_valid(i.node) and _room(1) > 0:
 		var n := i.node as MeshInstance3D
 		if n:
@@ -227,6 +265,8 @@ func clear() -> void:
 	for q in pieces:
 		_give_back(q)
 	pieces.clear()
+	if packer.hopper.is_empty():
+		pile.bodies.clear()
 
 
 func _want_wall() -> void:
@@ -403,12 +443,12 @@ func _step(delta: float) -> void:
 		_walls(delta)
 	if _seen:
 		_tell()
-	_things()
+	_things(delta)
 	TrashBreak.send_one()
 	if _seen and not pieces.is_empty():
 		_solve(minf(delta, 1.0 / 30.0))
 	_was = now
-	awake = _quiet < 2.5 or _restless()
+	awake = _quiet < 2.5 or _restless() or (pile.awake and _seen)
 
 
 func _restless() -> bool:
@@ -420,7 +460,7 @@ func _restless() -> bool:
 
 ## The truck drives on with things in the hopper: the shader has to know where it is.
 func follow() -> void:
-	if (packer.hopper.is_empty() and pieces.is_empty()) or rig.global_transform == _place:
+	if (pile.bodies.is_empty() and pieces.is_empty()) or rig.global_transform == _place:
 		return
 	_place = rig.global_transform
 	var m := material()
@@ -476,32 +516,79 @@ func _walls(delta: float) -> void:
 		wall.position = Vector3(0, _flat, wall_z - (0.26 if rear else -0.30))
 
 
-## The things that are still whole: where the machine has them, and how squashed.
-func _things() -> void:
+## The things that are still whole: they lie as they fell until the machine takes them along.
+func _things(delta: float) -> void:
+	var push := _pushing() and _busy
 	for i in packer.hopper:
 		if i.get("apart", false):
 			continue
 		var n: Node3D = i.node if is_instance_valid(i.node) else null
 		if n == null:
 			n = _thing(i)
-		var at := packer.at(i)
-		if not i.get("placed", false):
-			# It keeps the pose it fell in, and slides from there to where the machine has it.
-			i.placed = true
-			if n.get_parent() == rig.things and n.position == Vector3.ZERO:
-				n.position = at
-				n.basis = Basis.from_euler(Vector3(float(i.spin.x) * 0.2, i.spin.y, float(i.spin.z) * 0.2))
-		var squeezed: bool = float(i.squeezed) > 0.0
-		if n.position.distance_squared_to(at) > 0.000004:
-			n.position = n.position.lerp(at, 0.5 if squeezed else 0.18)
+		if i.has("late"):
+			burst(i)
+			if i.get("apart", false):
+				continue
+		var q: TrashPile.Body = i.get("lies")
 		var c: float = i.c
-		if squeezed or absf(c - float(i.get("shown", -1.0))) > 0.01:
+		if q == null:
+			continue
+		if q.touched and i.get("tears", false) and TrashBreak.parts_yet(i.kind, int(i.get("seed", 0))):
+			i.tears = false
+			_tear(i, q)
+		if float(i.squeezed) > 0.0 and push:
+			var at := packer.at(i)
+			q.p = q.p.lerp(at, 0.16)
+			q.v = Vector3.ZERO
+			q.asleep = false
+			pile.awake = true
+		if push:
+			_shoved(q)
+		if absf(c - float(i.get("shown", 0.0))) > 0.01:
 			i.shown = c
-			n.set_instance_shader_parameter("crush", c)
-			n.set_instance_shader_parameter("crush_dir", (i.dir as Vector3).normalized() * n.basis.orthonormalized())
-			if not i.has("creased"):
-				i.creased = true
-				n.set_instance_shader_parameter("crush_seed", fmod(float(i.spin.x) * 3.7, 5.0))
+			q.squash(c)
+			q.asleep = false
+			pile.awake = true
+			if c > float(n.get_meta("sags", 0.0)):
+				n.set_instance_shader_parameter("crush", c)
+				n.set_instance_shader_parameter("crush_dir", (i.dir as Vector3).normalized() * n.basis.orthonormalized())
+	if not pile.awake or not _seen:
+		return
+	if rear:
+		pile.near = maxf(_z0, wall_z) if wall.visible else float(p.body[1]) - 0.55
+	else:
+		pile.near = packer.ram_face() + 0.03
+		pile.far = wall_z
+	_since += delta
+	pile.step(minf(delta, 1.0 / 30.0))
+	if _since > 7.0 and not _busy:
+		for q in pile.bodies:
+			q.asleep = true
+		pile.awake = false
+
+
+## The plate moves a whole thing out of its way, however the packer has it.
+func _shoved(q: TrashPile.Body) -> void:
+	if rear:
+		var h := packer.hinge()
+		var a := packer.blade_angle()
+		var d := Vector2(sin(a), -cos(a))
+		var o := Vector2(q.p.z - h.x, q.p.y - h.y)
+		var along := o.dot(d)
+		if along < -0.5 or along > _len + 0.12:
+			return
+		var n := Vector3(0, -d.x, d.y)
+		var pen := q.reach(n) * 0.75 + 0.03 - (o.x * n.z + o.y * n.y)
+		if pen > 0.0 and pen < 0.9:
+			q.p += n * minf(pen, 0.06)
+			q.asleep = false
+			pile.awake = true
+	elif q.p.y < _flat + 1.2:
+		var pen := packer.ram_face() + q.reach(Vector3.BACK) * 0.75 + 0.03 - q.p.z
+		if pen > 0.0:
+			q.p.z += minf(pen, 0.06)
+			q.asleep = false
+			pile.awake = true
 
 
 func _thing(i: Dictionary) -> Node3D:
@@ -510,6 +597,10 @@ func _thing(i: Dictionary) -> Node3D:
 		i.seed = int(float(i.spin.x) * 100.0)
 	n.mesh = TrashItem.shape(i.kind, i.seed)
 	rig.things.add_child(n)
+	# Nobody threw it: it comes down on top of what is there.
+	var at := packer.at(i)
+	n.position = Vector3(at.x, pile.top() + float(i.half) + 0.1, at.z)
+	n.basis = Basis.from_euler(Vector3(float(i.spin.x) * 0.1, i.spin.y, float(i.spin.z) * 0.1))
 	n.set_instance_shader_parameter("dirt", 0.4)
 	i.node = n
 	take(i)

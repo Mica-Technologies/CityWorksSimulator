@@ -3,6 +3,7 @@ extends RefCounted
 ## Bits that fly: litter, glass, splinters, dust, juice, sparks and smoke, each a short burst or a steady stream.
 
 static var _puff: Texture2D
+static var _splat: Texture2D
 static var _meshes := {}
 static var _mats := {}
 
@@ -23,6 +24,25 @@ static func puff() -> Texture2D:
 		im.generate_mipmaps()
 		_puff = ImageTexture.create_from_image(im)
 	return _puff
+
+
+## A spill with a hard edge, runs and drops round it.
+static func splat() -> Texture2D:
+	if _splat == null:
+		var n := FastNoiseLite.new()
+		n.seed = 11
+		n.frequency = 0.03
+		n.fractal_octaves = 3
+		var im := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+		for y in 128:
+			for x in 128:
+				var o := Vector2(x - 63.5, y - 63.5) / 63.5
+				var v := 0.62 - o.length() + n.get_noise_2d(x, y * 0.45) * 0.85
+				var a := smoothstep(0.0, 0.05, v) * (0.72 + 0.28 * smoothstep(0.16, 0.0, v)) * smoothstep(1.0, 0.9, o.length())
+				im.set_pixel(x, y, Color(1, 1, 1, a))
+		im.generate_mipmaps()
+		_splat = ImageTexture.create_from_image(im)
+	return _splat
 
 
 static func _mesh(kind: String) -> Mesh:
@@ -267,18 +287,38 @@ static func dress(heap_: MeshInstance3D, m3: float, n := 1) -> void:
 			c.queue_free()
 	var r := RandomNumberGenerator.new()
 	r.seed = n
-	var v: PackedVector3Array = heap_.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var form := heap_.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = form[Mesh.ARRAY_VERTEX]
+	var up: PackedVector3Array = form[Mesh.ARRAY_NORMAL]
 	var count := clampi(int(6.0 + pow(m3, 0.62) * 9.0), 5, 64)
-	for i in count:
+	var put: Array[Vector4] = []
+	for i in count * 3:
+		if put.size() >= count:
+			break
 		var k: String = ["bag", "bag", "bag", "bag_white", "carton", "bag_white", "flats", "wood", "carton", "chair"][r.randi() % 10]
-		var at := v[r.randi() % v.size()]
+		var c := r.randf_range(0.12, 0.40)
+		var q := r.randi() % v.size()
+		var z: Vector3 = TrashItem.KINDS[k].size
+		var at := v[q] * Vector3(0.96, 1.0, 0.96)
+		# Each has its own place, half in what is loose.
+		var far := (z.x + z.z) * 0.25 * (1.0 + 0.2 * c)
+		var free := true
+		for o in put:
+			if at.distance_to(Vector3(o.x, o.y, o.z)) < (far + o.w) * 0.94:
+				free = false
+				break
+		if not free:
+			continue
+		put.append(Vector4(at.x, at.y, at.z, far))
+		var n_ := up[q].lerp(Vector3.UP, 0.3).normalized()
+		var turn := Basis(Quaternion(Vector3.UP, n_)) * Basis(Vector3.UP, r.randf() * TAU)
 		var mi := MeshInstance3D.new()
 		mi.mesh = TrashItem.shape(k, r.randi() % 4)
-		mi.position = at * Vector3(0.96, 1.0, 0.96) + Vector3(0, -0.04, 0)
-		mi.rotation = Vector3(r.randf_range(-1.2, 1.2), r.randf() * TAU, r.randf_range(-1.2, 1.2))
+		mi.position = at + n_ * z.y * (0.5 - 0.42 * c) * 0.55
+		mi.basis = turn
 		heap_.add_child(mi)
-		mi.set_instance_shader_parameter("crush", r.randf_range(0.18, 0.55))
-		mi.set_instance_shader_parameter("crush_dir", mi.basis.inverse() * Vector3.UP)
+		mi.set_instance_shader_parameter("crush", c)
+		mi.set_instance_shader_parameter("crush_dir", Vector3.UP)
 		mi.set_instance_shader_parameter("crush_seed", r.randf() * 5.0)
 		mi.set_instance_shader_parameter("dirt", r.randf_range(0.4, 0.75))
 

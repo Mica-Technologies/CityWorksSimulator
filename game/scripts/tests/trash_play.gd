@@ -472,6 +472,7 @@ func trash_day() -> void:
 
 # ---------------------------------------------------------------- what the plates do to it
 
+const DOOR_X := 7.0
 const LOADS := {
 	"household": ["bag", "bag_white", "carton", "bag", "bottles", "bin", "pumpkin", "bag_white", "cans"],
 	"couch": ["sofa"], "dresser": ["dresser"], "mattress": ["mattress"], "fridge": ["fridge"], "rest": ["bookcase", "table", "bicycle", "tv"],
@@ -488,6 +489,128 @@ func trash_crush() -> void:
 		await t.frames(4)
 		t.ok(c.truck.kind == "sidekick", "the side loader is out")
 		await _pack("side", ["bag", "bag_white", "carton", "bottles", "bag", "bin", "bag_white", "chair"])
+	if only == "" or only == "pile":
+		await _lie()
+	if only == "" or only == "tip":
+		await _tip_out()
+
+
+## How trash lies in every truck a quarter, half and nearly full, in a cart and as it falls out of it.
+func _lie() -> void:
+	var mix := ["bag", "bag_white", "carton", "bag", "bag_leaf", "bag_white", "bottles", "bag", "chair", "bag_white", "flats", "cans", "bin", "bag"]
+	for kind: String in ["rearhog", "packmule", "sidekick", "overlord"]:
+		c.choose(kind)
+		await t.frames(4)
+		var tr := c.truck
+		var k := tr.packer
+		k.pto = true
+		k.throttle = true
+		k.kg = 2500.0
+		k.m3 = 5.0
+		await stand_by(at_truck(Vector3(0.4, 1.0, 5.0)), at_truck(Vector3(3.2, 0.0, -1.0)))
+		tr.watch.begin(0)
+		var n := 0
+		for part: float in [0.25, 0.5, 0.9]:
+			while k.hopper_full() < part and n < 60:
+				var i := TrashItem.make(mix[n % mix.size()], n * 5 + 1)
+				tr._loose().add_child(i)
+				i.global_position = tr.to_global(tr.hopper_mid() + Vector3(-0.6 + 0.4 * (n % 4), 0.6, 0.0))
+				i.rotation = Vector3(n, n * 2.0, n * 0.7)
+				tr.load_(i)
+				n += 1
+				for q in 8:
+					await t.get_tree().physics_frame
+			await wait(3.0)
+			var spots := tr.watch.spots().size()
+			for q in spots:
+				tr.watch.go(q)
+				await t.pic("cr_pile_%s_%d_%d" % [kind, part * 100, q])
+			t.ok(tr.rig.crush.pile.worst() < 0.06, "%s at %d%%: %d things, nothing inside another: %.3f m" % [kind, part * 100, n, tr.rig.crush.pile.worst()])
+		if kind in ["packmule", "overlord"]:
+			k.press("pack")
+			for m in 3:
+				await wait(1.6)
+				tr.watch.go(0)
+				await t.pic("cr_pile_%s_sweep_%d" % [kind, m])
+		tr.watch.end()
+	await _pour()
+
+
+## A cart opened and tipped, and a dumpster over the front loader.
+func _pour() -> void:
+	c.choose("overlord")
+	await t.frames(4)
+	var tr := c.truck
+	var k := tr.packer
+	var things := []
+	for n in 24:
+		things.append([["bag", "bag_white", "carton", "bag", "flats", "bag_leaf"][n % 6], 8.0])
+	var d := TrashDumpster.make(6, things, 3)
+	tr._loose().add_child(d)
+	k.pto = true
+	k.throttle = true
+	d.global_transform = Transform3D(tr.global_basis, tr.global_position)
+	tr.dumpster = d
+	var y := (tr.rig.forks.global_position - tr.global_position).y
+	d.global_transform = tr.rig.forks.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -y - 0.05 + 0.1, -float(TrashDumpster.YARDS[6][1]) / 2.0 - 0.25))
+	d.taken(tr)
+	for q in 160:
+		d._pile.step(1.0 / 60.0)
+	k.arms = 1.0
+	k.forks = 1.0
+	for n in 5:
+		await wait(0.30)
+		await view("cr_pour_front_%d" % n, at_truck(Vector3(3.4, 4.6, -3.6)), at_truck(tr.hopper_mid() + Vector3(0, 0.6, 0)), 62.0)
+	c.choose("rearhog")
+	await t.frames(4)
+	tr = c.truck
+	tr.packer.pto = true
+	tr.packer.throttle = true
+	var cart := TrashCart.make("96", "trash", [["bag", 9.0], ["bag_white", 6.0], ["bag", 8.0], ["carton", 3.0], ["bag_white", 5.0], ["bag", 7.0]], 1234)
+	tr._loose().add_child(cart)
+	cart.global_position = at_truck(Vector3(2.4, 0.1, 5.4))
+	cart.open(true)
+	await wait(1.2)
+	await view("cr_cart_open", cart.global_position + Vector3(0.5, 1.75, 0.5), cart.global_position + Vector3(0, 0.95, 0), 50.0)
+	tr.hook(cart)
+	tr.packer.press("tip")
+	for n in 7:
+		await wait(0.55)
+		await view("cr_pour_rear_%d" % n, at_truck(Vector3(1.9, 2.5, 6.4)), at_truck(Vector3(0.0, 1.35, 4.2)), 60.0)
+
+
+## A full body tipped at the station: slabs come out and break up, the loader pushes them, and the baler works.
+func _tip_out() -> void:
+	var tr := c.truck
+	var k := tr.packer
+	var q := c.station.place("bay")
+	tr.put(q.origin, -q.basis.z)
+	await stand_by(c.station.to_global(Vector3(1.0, 1.0, -44.0)), c.station.to_global(Vector3(-3.0, 0.1, -44.0)))
+	await wait(2.0)
+	k.kg = 7000.0
+	k.m3 = 11.8
+	k.pto = true
+	k.stop = false
+	k.throttle = true
+	k.key = true
+	k.hold("gate", 1.0)
+	await wait(14.0)
+	k.held.erase("gate")
+	t.ok(k.gate > 0.95, "tip: the tailgate is up")
+	k.hold("eject", 1.0)
+	for n in 5:
+		for i in 260:
+			await t.get_tree().physics_frame
+		await view("cr_tip_%d" % n, c.station.to_global(Vector3(1.8, 2.3, -46.5)), c.station.to_global(Vector3(DOOR_X, 1.2, -43.5)), 62.0)
+	k.held.erase("eject")
+	var heap := c.station._heaps[0] if not c.station._heaps.is_empty() else null
+	t.ok(heap != null and heap.get_children().any(func(n: Node) -> bool: return n.has_meta("chunk")), "tip: chunks lie on the heap")
+	tr.put(c.station.to_global(Vector3(7.0, 0.0, -20.0)), c.station.global_basis.z)
+	await wait(8.0)
+	await view("cr_tip_push", c.station.to_global(Vector3(-2.0, 3.4, -45.0)), c.station.to_global(Vector3(6.5, 1.0, -50.0)), 65.0)
+	for n in 3:
+		await view("cr_baler_%d" % n, c.station.to_global(Vector3(16.4, 1.9, -47.6)), c.station.to_global(Vector3(20.2, 1.1, -46.0)), 72.0)
+		await wait(4.0)
 
 
 func _pack(name_: String, list: Array) -> void:
@@ -517,7 +640,7 @@ func _pack(name_: String, list: Array) -> void:
 	TrashCrush.most = 0
 	var before := Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)
 	k.press("pack")
-	var marks: Array = [[2, 0.75, 0], [2, 0.45, 1], [2, 0.12, 2], [3, 0.65, 0], [3, 0.3, 1], [3, 0.08, 2]] if rear else [[0, 0.35, 0], [0, 0.55, 1], [0, 0.72, 2], [0, 0.86, 1], [0, 0.97, 0]]
+	var marks: Array = [[1, 0.55, 2], [1, 0.95, 0], [2, 0.7, 0], [2, 0.42, 3], [2, 0.12, 0], [3, 0.6, 0], [3, 0.3, 2], [3, 0.05, 0]] if rear else [[0, 0.35, 0], [0, 0.55, 1], [0, 0.72, 2], [0, 0.86, 1], [0, 0.97, 0]]
 	var calls := 0.0
 	var worst := 0
 	var sum := 0
@@ -533,7 +656,7 @@ func _pack(name_: String, list: Array) -> void:
 			ticks += 1
 			calls = maxf(calls, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		tr.watch.go(m[2])
-		await t.pic("cr_%s_%d%s" % [name_, marks.find(m) + 1, ["a", "b", "c"][m[2]]])
+		await t.pic("cr_%s_%d%s" % [name_, marks.find(m) + 1, ["a", "b", "c", "d"][m[2]]])
 	print("  %s: %d pieces at most, %.3f ms a step, %.3f at worst, %d draw calls, bodies %d before, %d now" % [name_, TrashCrush.most, sum / 1000.0 / maxi(1, ticks), worst / 1000.0, int(calls), int(before), int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS))])
 	t.ok(TrashCrush.most <= TrashCrush.CAP[TrashCrush.level()], "%s: no more pieces than allowed" % name_)
 	tr.watch.end()

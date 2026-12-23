@@ -71,6 +71,11 @@ static func _has(d: Dictionary, k: String) -> bool:
 	return yes
 
 
+## Whether the pieces of a thing are made.
+static func parts_yet(kind: String, seed_: int) -> bool:
+	return _has(_parts, key(kind, seed_))
+
+
 static func _finish(k: String) -> void:
 	if _task.has(k):
 		WorkerThreadPool.wait_for_task_completion(_task[k])

@@ -53,6 +53,7 @@ static func parts(kind_: String) -> Dictionary:
 	match s.type:
 		"rear":
 			m.gate = TrashModels.tailgate(s)
+			m.window = TrashModels.window(s)
 			m.slide = TrashModels.slide(s)
 			m.sweep = TrashModels.sweep(s)
 			m.blade = TrashModels.blade(s)
@@ -110,7 +111,7 @@ func _build() -> void:
 				mi.rotation.y = PI
 			wheels.append(w)
 	if m.has("window"):
-		_show(self, m.window).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_show(gate if p.type == "rear" else self, m.window).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(gate)
 	_show(gate, m.gate)
 	add_child(things)

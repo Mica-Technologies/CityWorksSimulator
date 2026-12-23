@@ -30,10 +30,9 @@ static func of(truck: TrashTruck) -> TrashWatch:
 
 func _ready() -> void:
 	set_process_input(false)
-	if t.p.type == "rear":
-		return
 	var o := TrashModels.window_at(t.p)
 	var u := Usable.make(t, Vector3(float(t.p.w) + 0.03, o.get_center().y, o.get_center().x), Vector3(0.10, o.size.y, o.size.x), "Hopper window", func() -> void: _say(begin(0)), "Look in")
+	u.name = "HopperWindow"
 	u.reach = 2.6
 
 
@@ -47,7 +46,9 @@ func spots() -> Array:
 		var d: Vector2 = q.down
 		var s: Vector2 = q.sill
 		var at := Vector3(0, d.y - 0.42, d.x + 0.02)
-		return [["Beside the tailgate", Vector3(1.05, y + 0.92, s.x + 1.30), at, 50.0],
+		var o := TrashModels.window_at(t.p)
+		return [["Through the window", Vector3(float(t.p.w) + 0.24, o.get_center().y + 0.24, o.get_center().x + 0.20), Vector3(0.1, o.get_center().y - 0.02, o.get_center().x - 0.04), 82.0],
+			["Beside the tailgate", Vector3(1.05, y + 0.92, s.x + 1.30), at, 50.0],
 			["Straight behind", Vector3(-0.15, y + 0.78, s.x + 1.75), at, 48.0],
 			camera()]
 	var o := TrashModels.window_at(t.p)
@@ -59,11 +60,12 @@ func spots() -> Array:
 
 ## The camera bolted over the hopper.
 func camera() -> Array:
-	var y: float = t.p.floor
 	if t.p.type == "rear":
 		var q: Dictionary = t.rig.q
-		var k: float = q.k
-		return ["Hopper camera", Vector3(0.62, y + 1.22 * k, float(q.sill.x) - 0.10), Vector3(-0.12, (q.down as Vector2).y - 0.62, (q.down as Vector2).x - 0.10), 82.0]
+		# In the frame of the window: the plates pass by it, and nothing they press is hidden behind them.
+		var w := TrashModels.window_at(t.p)
+		return ["Hopper camera", Vector3(float(q.x) + 0.10, w.end.y - 0.14, w.get_center().x + 0.12), Vector3(-0.1, w.get_center().y - 0.22, w.get_center().x - 0.06), 92.0]
+	var y: float = t.p.floor
 	var z: float = t.p.body[0]
 	return ["Hopper camera", Vector3(0.80, 2.95 if t.p.type == "side" else 3.2, z - 0.25), Vector3(-0.12, y + 0.30, z - 0.62), 84.0]
 
