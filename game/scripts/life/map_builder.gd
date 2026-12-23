@@ -184,7 +184,8 @@ func build(map_data: Dictionary) -> void:
 
 	ceilings = Ceilings.new(self)
 	signs = RoomSigns.new(self)
-	Props.set_power(true)
+	if not in_town:
+		Props.set_power(true)      # in the city it may be out in the building the player is in
 	power = true
 	var site: Array = map.get("site", [0, 0, 60, 60])
 	_ground(site)
