@@ -157,7 +157,7 @@ func _holes() -> void:
 			return
 		if p.pressed() < 0.94 or p.layer() > 0.012:
 			if _hold("plate", "This layer is thick enough. Press it before the next."):
-				_add("press", false, ["push"], "Run the plate over it until it's smooth and dark.", "It's %d F. Below 185 it won't press tight." % int(p.heat * 1.8 + 32.0), "", p.worst(p.tight, false))
+				_add("press", false, ["push"], "Run the plate over it until it's smooth and dark.", "It's %d F. Below 185 it won't press tight." % int(p.heat * 1.8 + 32.0), "", p.unpressed())
 			return
 		if _hold("shovel"):
 			_add("scoop" if c.hands.load_ <= 0.0 else "drop", false, ["use"] if c.hands.load_ <= 0.0 else ["work"], "It's still low. Add a little more.", "", "", c.truck.to_global(Vector3(0, 1.22, 3.30)) if c.hands.load_ <= 0.0 else p.lowest())
