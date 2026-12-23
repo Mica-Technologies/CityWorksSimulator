@@ -42,6 +42,7 @@ var _hiss := false
 static func make(size: String, number := 0) -> CityBus:
 	var b := CityBus.new()
 	b.kind = "bus"
+	b.burns = "bus"
 	b.fleet = number
 	b.rig = BusRig.make(size)
 	return b
