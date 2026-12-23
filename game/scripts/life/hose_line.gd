@@ -17,6 +17,7 @@ var out := false
 var valve_open := false
 var nozzle_held := false
 var nozzle_at := Vector3.ZERO
+var own_water := false               # fed by a pump of its own, not by the building
 var _pickup: StaticBody3D
 var _mesh: MeshInstance3D
 var _mat: StandardMaterial3D
@@ -65,6 +66,11 @@ func _floor_y(p: Vector3) -> float:
 
 func charged() -> bool:
 	return out and valve_open
+
+
+## What comes out of the nozzle, in the terms of Hands.NOZZLE.
+func nozzle() -> Dictionary:
+	return Hands.NOZZLE
 
 
 # ---------------------------------------------------------------- the cabinet or valve
