@@ -327,7 +327,7 @@ func _near_node(k: Vector2i) -> Node3D:
 	var flat := MeshInstance3D.new()
 	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "paint_green", "sealant", "wire"]
 	flat.mesh = f.mesh(FLAT)
-	root.set_meta("lawns", Grass.lawns(flat.mesh, f.head.surfaces.map(func(s: Dictionary) -> String: return s.mat).filter(func(m: String) -> bool: return m in FLAT)))
+	root.set_meta("lawns", Grass.lawns(f))
 	flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(flat)
 	var built := MeshInstance3D.new()

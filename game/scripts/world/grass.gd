@@ -70,12 +70,12 @@ static func tile_at(p: Vector3) -> Vector2i:
 
 
 ## The lawns among the surfaces of a map square, by tile. Runs on a worker thread.
-static func lawns(mesh: Mesh, names: Array) -> Dictionary:
+static func lawns(f: PackFile) -> Dictionary:
 	var out := {}
-	for s in mesh.get_surface_count():
-		if not names[s] in ["ground", "grass"]:
+	for s: Dictionary in f.head.surfaces:
+		if not s.mat in ["ground", "grass"]:
 			continue
-		var a := mesh.surface_get_arrays(s)
+		var a := f.arrays(s)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
 		var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
@@ -83,7 +83,7 @@ static func lawns(mesh: Mesh, names: Array) -> Dictionary:
 			var p := v[ix[i]]
 			var q := v[ix[i + 1]]
 			var r := v[ix[i + 2]]
-			if names[s] == "ground":
+			if s.mat == "ground":
 				# Not the woods' floor, nor the yards that are paved or gravel.
 				var k := uv[ix[i]] + uv[ix[i + 1]] + uv[ix[i + 2]]
 				if k.x > 1.0 or k.y > 0.6:
