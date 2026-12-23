@@ -39,7 +39,7 @@ const LIST := {
 		"seen": "Now and then a call is weak, on any group. The next one is fine.",
 		"find": "Read each channel at the panel meter: number 3 is low and the rest are not. Its can is hot and its lock nut is loose.",
 		"reads": {"wattmeter": "Channel 3: 13 W. The others: 37 W"},
-		"fix": "Lock the channel out, turn the brass rod while you watch the meter, then tighten the nut.", "proof": "37 W or more on channel 3, steady for ten minutes."},
+		"fix": "Turn the brass rod while you watch the meter, then tighten the nut.", "proof": "37 W or more on channel 3, steady for ten minutes."},
 	"base_station": {"title": "Base station amplifier failing", "on": "site", "level": 2, "up": false, "spare": "base station",
 		"breaks": [["stations.4.most", 35.0], ["stations.4.mod_err", 7.5]], "gone": [["stations.4.most", ">", 95.0], ["stations.4.settings", "=", true]],
 		"seen": "The alarm unit says a base station is low.",
@@ -59,11 +59,11 @@ const LIST := {
 		"reads": {"monitor": "-78 dBm with 12 % of the bits wrong", "clock": "LOCK, 61 microseconds late"},
 		"fix": "Set the site's launch delay back to nothing.", "proof": "Under 1 % bit errors at three places between the sites."},
 	"fibre_cut": {"title": "Fibre cut by a digger", "on": "site", "level": 3, "up": false, "spare": "splice kit", "where": "fibre",
-		"breaks": [["link.break_m", 1420.0]], "gone": [["link.break_m", "=", 0.0]],
+		"breaks": [["link.break_m", 12.0]], "gone": [["link.break_m", "=", 0.0]],
 		"seen": "The site drops out of the system and trunks by itself.",
-		"find": "No light comes in. The reflectometer sees the end of the glass at 1,420 m.",
-		"reads": {"light": "-40 dBm where -8 to -20 is good", "reflectometer": "The end at 1,420 m"},
-		"fix": "Walk to the break, splice the glass and close the case.", "proof": "The link lamp is green, with under 0.1 dB at the splice."},
+		"find": "No light comes in. The reflectometer sees the end of the glass at 12 m: just outside the fence.",
+		"reads": {"light": "-40 dBm where -8 to -20 is good", "reflectometer": "The end at 12 m"},
+		"fix": "Go to the case by the gate, splice the glass and close it.", "proof": "The link lamp is green, with under 0.1 dB at the splice."},
 	"dish": {"title": "Dish knocked off its aim", "on": "site", "level": 3, "up": true, "spare": "", "where": "microwave",
 		"breaks": [["link.aim", 4.05], ["link.bolts", false]], "gone": [["link.aim", "~", 0.5], ["link.bolts", "=", true]],
 		"seen": "The link comes and goes with the rain. The site trunks alone while it is down.",
@@ -128,6 +128,12 @@ const LIST := {
 		"find": "It hears -118 dBm with its transmitter off, and 20 dB less with it on. Two lock nuts are loose.",
 		"reads": {"sensitivity": "-118 dBm quiet, -98 sending"},
 		"fix": "Turn the loose rods back into the notch and lock them, or fit another set.", "proof": "Under 1 dB between quiet and sending."},
+	"amp": {"title": "Repeater's power amplifier dead", "on": "repeater", "level": 1, "up": false, "spare": "repeater amplifier",
+		"breaks": [["amp", 0.0]], "gone": [["amp", ">", 0.9]],
+		"seen": "A whole crew has gone quiet. Their radios give no answer from the repeater.",
+		"find": "The repeater has power and it hears the crew, but nothing leaves it: 0 W on the meter.",
+		"reads": {"wattmeter": "0 W where 50 is normal", "sensitivity": "-118 dBm, so the receiver is good"},
+		"fix": "Change the amplifier drawer.", "proof": "50 W out, and the crew hears itself again."},
 	"rust": {"title": "Rust between tower parts", "on": "site", "level": 2, "up": true, "spare": "clamp",
 		"breaks": [["noise.floor", -106.0], ["noise.with_load", true], ["noise.from", "joint"]], "gone": [["noise.floor", "<", -116.0]],
 		"seen": "This site hears worse when the phone carrier on the same tower is busy.",
@@ -158,6 +164,25 @@ const LIST := {
 		"seen": "Every radio in the city shows SITE TRUNKING. Crews on two sides of town cannot hear each other.",
 		"find": "Both controllers at the prime site say STANDBY.",
 		"reads": {}, "fix": "Make controller B the live one, then find out what stopped A.", "proof": "WIDE AREA on every site."},
+	# ------------------------------------------------ mobiles in vehicles
+	"car_coax": {"title": "Antenna cable crushed in the trunk", "on": "radio", "level": 1, "up": false, "spare": "mobile cable", "car": true,
+		"breaks": [["car.coax", 13.0]], "gone": [["car.coax", "<", 2.0]],
+		"seen": "The radio in this vehicle hears only half the city.",
+		"find": "Half of the power comes back. With a load on the roof mount in place of the antenna it still does: it is the cable.",
+		"reads": {"wattmeter": "35 W up, 12 W back", "load": "Still 12 W back"},
+		"fix": "Run a new cable, clear of the spare wheel.", "proof": "Under 1 W back, and dispatch hears it loud and clear."},
+	"car_whip": {"title": "Roof antenna's mount rusted", "on": "radio", "level": 1, "up": false, "spare": "roof antenna", "car": true,
+		"breaks": [["car.whip", 11.0]], "gone": [["car.whip", "<", 2.0]],
+		"seen": "The radio in this vehicle fades in and out as it drives.",
+		"find": "Power comes back, but with a load on the roof mount it does not: the cable is good and the antenna is not.",
+		"reads": {"wattmeter": "35 W up, 12 W back", "load": "Nothing back"},
+		"fix": "Fit a new mount and antenna, down to clean metal.", "proof": "Under 1 W back, and dispatch hears it loud and clear."},
+	"car_fuse": {"title": "Mobile's fuse blown", "on": "radio", "level": 1, "up": false, "spare": "fuse", "car": true,
+		"breaks": [["car.fuse", false]],
+		"seen": "The radio in this vehicle is dead.",
+		"find": "There are 12.7 V before the fuse and nothing after it.",
+		"reads": {"dc": "12.7 V before the fuse, 0 V after"},
+		"fix": "Find what rubbed the wire bare, wrap it, and fit a new fuse of the same size.", "proof": "It starts, and dispatch hears it loud and clear."},
 	# ------------------------------------------------ settings
 	"plug_alias": {"title": "Wrong name in a radio", "on": "radio", "level": 1, "breaks": [["plug.alias", "SPARE 9"]],
 		"seen": "Dispatch sees SPARE 9 when this crew talks.", "find": "Read the radio: its name is not the one on its tag.", "fix": "Correct the name and write it back.", "proof": "The console shows the right name."},
@@ -188,7 +213,10 @@ static func places(net: RadioNet, id: String) -> Array:
 	match f.on:
 		"net": return ["prime"]
 		"repeater": return net.repeaters.keys()
-		"radio": return net.radios.keys().filter(func(n: int) -> bool: return net.radios[n].use == f.use if f.has("use") else net.radios[n].use != "works" or not id.begins_with("plug_"))
+		"radio":
+			if f.has("car"):
+				return net.radios.keys().filter(func(n: int) -> bool: return net.radios[n].has("car"))
+			return net.radios.keys().filter(func(n: int) -> bool: return not net.radios[n].has("car") and (net.radios[n].use == f.use if f.has("use") else net.radios[n].use != "works" or not id.begins_with("plug_")))
 	return net.sites.filter(func(s: RadioSite) -> bool:
 		match f.get("where", ""):
 			"fibre", "microwave": return s.rec.link.kind == f.where
@@ -300,10 +328,10 @@ static func _put(net: RadioNet, on: String, at: Variant, path: String, v: Varian
 static func _good(net: RadioNet, on: String, at: Variant, path: String) -> Variant:
 	match on:
 		"net": return true
-		"repeater": return {"rods": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "nuts": [true, true, true, true, true, true]}.get(path)
+		"repeater": return {"rods": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "nuts": [true, true, true, true, true, true], "amp": 1.0}.get(path)
 		"radio":
 			if not path.begins_with("plug."):
-				return {"stuck": false, "dead": false, "known": true}.get(path)
+				return {"stuck": false, "dead": false, "known": true, "car.coax": 0.8, "car.whip": 0.0, "car.fuse": true}.get(path)
 			var r: Dictionary = net.radios[int(at)]
 			return _walk({"plug": RadioNet.template(r.use, r.id, r.alias)}, path)
 	return _walk(net.site(at).good, path)

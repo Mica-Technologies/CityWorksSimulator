@@ -135,7 +135,8 @@ func _use(parent: Node3D, key: String, at: Vector3, size: Vector3, name_: Varian
 		u.second_hint = hint2
 	u.probe = probe
 	u.part = key
-	u.info = {"radio": true, "site": site.id}
+	u.hold = 1.0
+	u.info = {"radio": true, "of": self}
 	uses[key] = u
 	return u
 
@@ -543,7 +544,7 @@ func _racks() -> void:
 		_lamp(r[0], "plain_rx", p + Vector3(-0.09, 0.0, 0), 0.003)
 		_lamp(r[0], "plain_tx", p + Vector3(-0.12, 0.0, 0), 0.003)
 		Hardware.tube(r[1], "rubber", [Vector3(-0.18, p.y - 0.01, -0.043), Vector3(-0.18, p.y - 0.01, -0.062)], [0.014, 0.012], 16)
-		_use(r[0], "repeater", p, Vector3(0.46, 0.17, 0.05), func() -> String: return "%s repeater" % net.repeaters[plain].name, func() -> String: return "Turn it off" if net.repeaters[plain].on else "Turn it on", "turn", "", "", "repeater")
+		_use(r[0], "repeater", p, Vector3(0.46, 0.17, 0.05), func() -> String: return "%s repeater" % net.repeaters[plain].name, func() -> String: return "Turn it off" if net.repeaters[plain].on else "Turn it on", "turn", "Change its amplifier", "replace", "repeater")
 		# Its duplexer: six silver cans that let one antenna send and hear at once.
 		p = Vector3(0, 0.72, 0.0)
 		Hardware.box(r[1], "rack", _at(0, 0.425, 0.06), Vector3(0.24, 0.012, 0.15))
@@ -1182,6 +1183,9 @@ func _do(part: String, action: String) -> String:
 			site.renew("control")
 			return "The controller starts again."
 		"repeater":
+			if action == "replace":
+				net.repeaters[plain].amp = 1.0
+				return "New amplifier: 50 W."
 			net.repeaters[plain].on = not net.repeaters[plain].on
 			return "On." if net.repeaters[plain].on else "Off."
 		"notch":
@@ -1191,7 +1195,7 @@ func _do(part: String, action: String) -> String:
 				return "Tight." if q.nuts[n - 1] else "Loose."
 			if q.nuts[n - 1]:
 				return "The nut holds it. Loosen that first."
-			q.rods[n - 1] = _toward(float(q.rods[n - 1]), 0.05)
+			q.rods[n - 1] = _toward(float(q.rods[n - 1]), 0.15)
 			return "It hears %.0f dBm while it sends." % RadioTools.repeater_sensitivity(net, plain, true)
 		"station": return _drawer(n, action)
 		"can":
@@ -1293,6 +1297,21 @@ func _do(part: String, action: String) -> String:
 	return ""
 
 
+## Everything here as it was built, whatever has been done to it.
+func restore() -> void:
+	site.rec = site.good.duplicate(true)
+	site.locked.clear()
+	bypassed = ""
+	_nodes.door.rotation.y = 0.0
+	for k: String in ["gate_l", "gate_r"]:
+		if _nodes.has(k):
+			_nodes[k].rotation.y = 0.0
+	if plain != "":
+		net.repeaters[plain].on = true
+	net.refresh()
+	refresh()
+
+
 ## One step nearer to nothing, and past it when it is that close.
 static func _toward(v: float, step: float) -> float:
 	return absf(v - step) if v < step else v - step
@@ -1348,7 +1367,8 @@ func read(probe: String) -> String:
 		"temp": return "%.0f C" % float(m.temp)
 		"sensitivity": return "%.0f dBm" % RadioTools.sensitivity(site, "antenna", net.hour)
 		"spectrum": return "Noise floor %.0f dBm" % site.noise_floor(net.hour)
-		"repeater", "duplexer": return "%.0f dBm quiet, %.0f dBm sending" % [RadioTools.repeater_sensitivity(net, plain, false), RadioTools.repeater_sensitivity(net, plain, true)]
+		"repeater": return "%.0f W out. Hears %.0f dBm" % [50.0 * float(net.repeaters[plain].amp) if net.repeaters[plain].on and site.powered() else 0.0, RadioTools.repeater_sensitivity(net, plain, false)]
+		"duplexer": return "%.0f dBm quiet, %.0f dBm sending" % [RadioTools.repeater_sensitivity(net, plain, false), RadioTools.repeater_sensitivity(net, plain, true)]
 		"door": return "Closed" if site.rec.door.wire else "Open circuit"
 		"beacon": return "120 V"
 	return ""

@@ -26,6 +26,8 @@ func _crew(net: RadioNet) -> void:
 	net.enroll(7100450, "ENGINE 11", "fire", 2001)
 	net.enroll(7100461, "WORKS 4", "works", 4001)
 	net.enroll(7100470, "RADIO 1", "shop", 9001)
+	net.enroll(7100490, "UNIT 31", "police", 1001)
+	net.fit_in(7100490)
 	for k: int in net.radios:
 		net.move(k, Vector3(200.0 + (k % 10) * 40.0, 0, 300))
 

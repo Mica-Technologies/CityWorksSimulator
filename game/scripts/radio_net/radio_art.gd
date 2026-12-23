@@ -58,6 +58,7 @@ static func mat(key: String) -> Material:
 			m.uv1_triplanar = true
 			m.uv1_world_triplanar = true
 			m.uv1_scale = Vector3(0.45, 0.45, 0.45)
+		"rust": m.albedo_color = Color(0.32, 0.11, 0.03); m.roughness = 0.95
 		"rack": m.albedo_color = Color(0.045, 0.046, 0.05); m.roughness = 0.5; m.metallic = 0.2
 		"unit": m.albedo_color = Color(0.085, 0.09, 0.10); m.roughness = 0.45
 		"putty": m.albedo_color = Color(0.50, 0.50, 0.46); m.roughness = 0.55
@@ -510,7 +511,7 @@ static func desk() -> Node3D:
 	for q: Array in [["console", -0.325, 0.16, Vector2(420, 236)], ["voter", 0.325, -0.16, Vector2(420, 236)]]:
 		var s := Node3D.new()
 		s.position = Vector3(q[1], 1.055, -0.24)
-		s.rotation = Vector3(deg_to_rad(4.0), PI + float(q[2]), 0) if false else Vector3(0, PI + float(q[2]), 0)
+		s.rotation = Vector3(0, PI + float(q[2]), 0)
 		n.add_child(s)
 		var k2 := {}
 		slab(k2, "shell", at(0, 0, 0.012), Vector3(0.302, 0.176, 0.011), 0.006, 0.003)
@@ -610,7 +611,7 @@ static func show_desk(d: Node3D, net: RadioNet, time := "10:42:07") -> void:
 static func show_radio(set_: Node3D, net: RadioNet, number: int, time := "10:42", battery := 0.8) -> void:
 	var r: Dictionary = net.radios[number]
 	var s := net.shows(number)
-	var d := {"group": "", "zone": String(r.use).to_upper(), "place": 1, "s": s.s, "battery": battery, "text": s.text, "clock": time, "id": r.plug.id, "off": r.dead, "scan": true}
+	var d := {"group": "", "zone": String(r.use).to_upper(), "place": 1, "s": s.s, "battery": battery, "text": s.text, "clock": time, "id": r.plug.id, "off": s.mode == "dead", "scan": true}
 	for i in r.plug.groups.size():
 		if int(r.plug.groups[i].id) == int(r.group):
 			d.place = i + 1

@@ -467,6 +467,18 @@ func _chat(c: String) -> void:
 	_send(x)
 
 
+## A crew tries its radio, and the dispatcher says how well they are heard. False when they have no voice.
+func radio_check(unit: String) -> bool:
+	for c: String in ALL:
+		if unit in units(c):
+			var x := _exchange(c, URGENT)
+			_say(x, unit, [talk.crew(c, unit, "check")])
+			_say(x, "", [talk.desk(c, "check_ok", {"unit": unit})], 0.8)
+			_send(x)
+			return true
+	return false
+
+
 # ---------------------------------------------------------------- putting it together
 
 func _open(channel: String, kind: String, place: String, who: Array) -> int:

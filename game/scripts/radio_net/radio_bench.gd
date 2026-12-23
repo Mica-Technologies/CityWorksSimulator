@@ -10,6 +10,8 @@ extends PanelContainer
 ## A write has ended, or been broken off: the radio is dead after that.
 signal written(number: int, whole: bool)
 signal closed()
+## A page has been opened: for whoever wants to know what the technician has looked at.
+signal looked(page: String)
 
 const WRITE := 12.0
 const RECOVER := 20.0
@@ -31,7 +33,9 @@ var line := "tx"
 var load_on := false
 var channel := 1
 var speed := 0.88
+var repeater := false               # the monitor is on the plain repeater
 var note := ""
+var air := false                    # the service monitor on the radio, and not its settings
 
 var _list := VBoxContainer.new()
 var _body := VBoxContainer.new()
@@ -167,6 +171,10 @@ func unplug() -> void:
 	busy = ""
 
 
+func _exit_tree() -> void:
+	unplug()
+
+
 func work_on(delta: float) -> void:
 	if busy == "":
 		return
@@ -201,6 +209,7 @@ func _process(delta: float) -> void:
 
 func show_page(name_: String) -> void:
 	page = name_
+	looked.emit(page)
 	for c: Node in _list.get_children() + _body.get_children() + _keys.get_children():
 		c.free()
 	_face = null
@@ -210,6 +219,15 @@ func show_page(name_: String) -> void:
 		return
 	var r: Dictionary = net.radios[number]
 	_title.text = "%s   %d" % [r.alias, r.id]
+	if air:
+		_face = RadioFace.new()
+		_face.kind = "monitor"
+		_face.k = 4.2
+		_face.size = Vector2(190, 122) * _face.k
+		_face.custom_minimum_size = _face.size
+		_body.add_child(_face)
+		_face.show_data(air_data(net, number))
+		return
 	var bad := wrong()
 	for p: String in PAGES:
 		var n := bad.filter(func(d: Dictionary) -> bool: return d.page == p).size()
@@ -392,7 +410,23 @@ func _site_page() -> void:
 	if page == "distance":
 		var names := RadioTools.SPEED.keys()
 		_choice("Cable", names, 0 if speed > 0.8 else 2, func(i: int) -> void: speed = RadioTools.SPEED[names[i]])
+	if page == "monitor" and plain_of(net, site) != "":
+		var c := CheckBox.new()
+		c.text = "The plain repeater"
+		c.button_pressed = repeater
+		c.toggled.connect(func(v: bool) -> void:
+			repeater = v
+			_measure())
+		_keys.add_child(c)
 	_measure()
+
+
+## The plain repeater that lives at a site, or "".
+static func plain_of(n: RadioNet, at: String) -> String:
+	for k: String in n.repeaters:
+		if n.repeaters[k].at == at:
+			return k
+	return ""
 
 
 func _choice(name_: String, list: Array, now: int, what: Callable) -> void:
@@ -426,11 +460,51 @@ func _measure() -> void:
 			var d := RadioTools.distance(s, line, speed, load_on)
 			_face.show_data({"x": d.m, "y": d.db, "line": name_, "pass": d.peak_db < -RadioTools.WARN, "note": "Largest: %.0f dB at %.1f m" % [d.peak_db, d.peak_m]})
 		"monitor":
-			_face.show_data(monitor_data(s, channel))
+			_face.show_data(repeater_data(net, plain_of(net, site)) if repeater else monitor_data(s, channel))
 		"spectrum":
 			var d := RadioTools.spectrum(net, s)
 			_face.show_data({"title": "Receive band", "mhz": 807.5, "y": d.dbm, "from": 805.5, "to": 809.5, "cells": [
 				["Noise floor", "%.0f dBm" % d.floor, d.floor < -116.0], ["Weakest heard", "%.0f dBm" % RadioTools.sensitivity(s, "antenna", net.hour), RadioTools.sensitivity(s, "antenna", net.hour) < -112.0], ["Calls up", str(net.calls.size()), true]]})
+
+
+## What the service monitor shows of a radio that sends into it.
+static func air_data(net: RadioNet, n: int) -> Dictionary:
+	var r: Dictionary = net.radios[n]
+	var plain: bool = r.use == "works" and not r.plug.plain.is_empty()
+	var m := RadioTools.radio(r, 0 if plain else -1)
+	var up: float = m.watts if not (r.has("car") and not r.car.fuse) else 0.0
+	var mhz: float = m.mhz if m.mhz > 0.0 else 806.0125
+	var y := PackedFloat32Array()
+	for i in 161:
+		var x := absf(i - 80) / 80.0 * 50.0
+		var v := -118.0 + 1.6 * sin(i * 12.99) * sin(i * 4.1)
+		if up > 0.0:
+			v = maxf(v, -40.0 - pow(maxf(0.0, x - 4.4), 1.5) * 5.0 + 1.1 * sin(i * 5.7))
+		y.append(v)
+	var cells := [["Power", "%.1f W" % up, up > 2.0], ["Off frequency", "%.0f Hz" % m.error_hz, absf(m.error_hz) < 400.0]]
+	if plain:
+		var q: Dictionary = net.repeaters.works
+		cells += [["Tone it sends", str(m.code) + " Hz", m.code == q.listens], ["The repeater wants", str(q.listens) + " Hz", true]]
+	else:
+		cells += [["Access code", str(m.nac), m.nac == RadioNet.NAC], ["Number it sends", str(m.get("id", "")), int(m.get("id", 0)) == n]]
+	return {"title": r.alias, "mhz": mhz, "y": y, "from": mhz - 0.05, "to": mhz + 0.05, "cells": cells}
+
+
+## And of a plain repeater: its power, and how well it hears with its own transmitter quiet and sending.
+static func repeater_data(net: RadioNet, id: String) -> Dictionary:
+	var q: Dictionary = net.repeaters[id]
+	var up := 50.0 * float(q.amp) if q.on and net.site(q.at).powered() else 0.0
+	var y := PackedFloat32Array()
+	for i in 161:
+		var x := absf(i - 80) / 80.0 * 50.0
+		var v := -118.0 + 1.6 * sin(i * 12.99) * sin(i * 4.1)
+		if up > 0.0:
+			v = maxf(v, -76.0 - pow(maxf(0.0, x - 4.4), 1.5) * 5.0)
+		y.append(v)
+	var a := RadioTools.repeater_sensitivity(net, id, false)
+	var b := RadioTools.repeater_sensitivity(net, id, true)
+	return {"title": "%s repeater" % q.name, "mhz": float(q.out), "y": y, "from": float(q.out) - 0.05, "to": float(q.out) + 0.05, "cells": [
+		["Power", "%.0f W" % up, up > 40.0], ["Hears, quiet", "%.0f dBm" % a, a < -112.0], ["Hears, sending", "%.0f dBm" % b, b < -112.0], ["Tone it wants", str(q.listens) + " Hz", true]]}
 
 
 static func monitor_data(s: RadioSite, c: int) -> Dictionary:

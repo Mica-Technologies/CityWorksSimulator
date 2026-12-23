@@ -43,6 +43,8 @@ static func make(d: Dictionary, n: int) -> RadioSite:
 	s.tower = d.height
 	s.turn = d.get("turn", 0.0)
 	s.rec = _record(s)
+	if d.has("road"):
+		s.rec.yard.road = Vector2(float(d.road[0]) - s.pos.x, float(d.road[1]) - s.pos.z).length()
 	s.good = s.rec.duplicate(true)
 	return s
 

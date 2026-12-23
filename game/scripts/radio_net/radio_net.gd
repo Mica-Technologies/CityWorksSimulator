@@ -88,7 +88,7 @@ func setup(dir: String) -> bool:
 		sites.append(RadioSite.make(s, sites.size() + 1))
 	for k: String in REPEATERS:
 		var r: Dictionary = REPEATERS[k].duplicate()
-		r.merge({"id": k, "power": 50.0, "on": true, "listens": r.code, "rods": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "nuts": [true, true, true, true, true, true]})
+		r.merge({"id": k, "power": 50.0, "on": true, "listens": r.code, "rods": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "nuts": [true, true, true, true, true, true], "amp": 1.0})
 		repeaters[k] = r
 	return ok
 
@@ -325,6 +325,14 @@ func enroll(number: int, alias: String, use: String, group := 0) -> Dictionary:
 	return r
 
 
+## A radio built into a vehicle: 35 W, its antenna on the roof, a cable and a fuse in the trunk.
+func fit_in(number: int) -> void:
+	var r: Dictionary = radios[number]
+	r.car = {"coax": 0.8, "whip": 0.0, "fuse": true}
+	r.watts = 35.0
+	r.body = 0.0
+
+
 func move(number: int, pos: Vector3, indoors: Variant = "", body := BODY) -> void:
 	var r: Dictionary = radios[number]
 	r.pos = pos
@@ -371,12 +379,17 @@ static func compare(has: Dictionary, wants: Dictionary) -> Array[Dictionary]:
 	return out
 
 
+## What is lost between a radio and the open air: to the person, or in a vehicle to its cable and antenna.
+static func _worn(r: Dictionary) -> float:
+	return float(r.body) + (float(r.car.coax) + float(r.car.whip) if r.has("car") else 0.0)
+
+
 ## What a radio shows: {mode, site, s, bits, text}. `text` is for the line under the group's name.
 func shows(number: int) -> Dictionary:
 	var r: Dictionary = radios[number]
-	if r.dead:
+	if r.dead or r.has("car") and not r.car.fuse:
 		return {"mode": "dead", "site": "", "s": 0.0, "bits": 1.0, "text": ""}
-	var s := strength(r.pos, r.indoors, r.body, 0, r.watts)
+	var s := strength(r.pos, r.indoors, _worn(r), 0, r.watts)
 	if r.plug.system != SYSTEM or not (r.plug.controls as Array).has(FREQ[control - 1]):
 		return {"mode": "none", "site": "", "s": 0.0, "bits": 1.0, "text": "NO SYSTEM"}
 	if s.site == "":
@@ -397,7 +410,7 @@ func key_up(number: int, group: int = 0, pos: Variant = null, urgent := false) -
 		r.pos = pos
 	if group == 0:
 		group = r.group
-	if r.dead:
+	if r.dead or r.has("car") and not r.car.fuse:
 		return _no("denied", "dead radio")
 	if not r.allowed or not r.known:
 		return _no("denied", "radio not allowed")
@@ -408,7 +421,7 @@ func key_up(number: int, group: int = 0, pos: Variant = null, urgent := false) -
 		return _no("denied", "group not allowed")
 	if urgent and not plug.emergency:
 		urgent = false
-	var st := strength(r.pos, r.indoors, r.body, 0, r.watts)
+	var st := strength(r.pos, r.indoors, _worn(r), 0, r.watts)
 	if st.site == "" or st.back <= MUTE:
 		return _no("out_of_range", "too weak")
 	var by := site(st.site)
@@ -462,7 +475,7 @@ func hears(number: int, c: Dictionary) -> Dictionary:
 		listening = failsoft_channel(r.group) == c.channel
 	if not listening:
 		return {}
-	var st := strength(r.pos, r.indoors, r.body, c.channel, r.watts)
+	var st := strength(r.pos, r.indoors, _worn(r), c.channel, r.watts)
 	if st.site == "" or not st.site in c.sites:
 		return {}
 	# Bad going in is bad coming out.
@@ -474,7 +487,7 @@ func hears(number: int, c: Dictionary) -> Dictionary:
 ## The voter's row for a talker: what each linked site makes of them, and which it picks.
 func voter(number: int) -> Dictionary:
 	var r: Dictionary = radios[number]
-	var t: Dictionary = strength(r.pos, r.indoors, r.body, 0, r.watts).table
+	var t: Dictionary = strength(r.pos, r.indoors, _worn(r), 0, r.watts).table
 	var best := ""
 	for k: String in t.keys():
 		if not wide(site(k)):
@@ -533,7 +546,7 @@ func _take(c: Dictionary, r: Dictionary, urgent: bool) -> Dictionary:
 	c.priority = 1 if urgent else int(GROUPS[c.group][1])
 	c.jammed = r.stuck
 	# In wide area the voter takes the best site; the talker's own path decides how it sounds.
-	var st := strength(r.pos, r.indoors, r.body, c.channel, r.watts)
+	var st := strength(r.pos, r.indoors, _worn(r), c.channel, r.watts)
 	c.back = st.back
 	c.bits = errors(float(st.back) + 2.0)
 	c.voted = st.back_site
@@ -578,7 +591,7 @@ func tick(delta: float, time_of_day := -1.0) -> void:
 				_end(c, "over")
 	for q: Dictionary in queue.duplicate():
 		var r: Dictionary = radios[q.radio]
-		var st := strength(r.pos, r.indoors, r.body, 0, r.watts)
+		var st := strength(r.pos, r.indoors, _worn(r), 0, r.watts)
 		if st.site == "":
 			continue
 		var span := _reach(site(st.site))
@@ -646,7 +659,7 @@ func desense(id: String) -> float:
 func open_repeater(id: String, channel: Dictionary, pos: Vector3, indoors: Variant = "") -> Dictionary:
 	var q: Dictionary = repeaters[id]
 	var s := site(q.at)
-	if not q.on or not s.powered():
+	if not q.on or not s.powered() or float(q.amp) < 0.5:
 		return {"result": "out_of_range", "back": -200.0, "reason": "repeater off"}
 	var walls: float = (12.0 if indoors else 0.0) if indoors is bool else float(INDOORS.get(indoors, 12.0))
 	# The lower band carries a little farther.

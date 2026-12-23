@@ -141,6 +141,11 @@ func reading(_c: Node) -> String:
 	return ""
 
 
+## What a part of this trade's own things is to the tool in the hand: the part itself, or one that stands for it.
+func through(u: Usable) -> Usable:
+	return u
+
+
 func lessons() -> Dictionary:
 	return helper.lessons
 

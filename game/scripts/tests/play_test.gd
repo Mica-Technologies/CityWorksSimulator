@@ -39,6 +39,10 @@ func _go() -> void:
 		game.windows.show_("lessons")
 		await key(KEY_ESCAPE)
 		ok(game.windows.open_ == "title", "Escape does the same")
+	elif part.begins_with("radio"):
+		GameState.trade = "radio"
+		await game.begin("practice")
+		await RadioTest.new(self).call(part)
 	elif part.begins_with("alarm"):
 		GameState.trade = "fire"
 		await game.begin("practice")

@@ -102,6 +102,14 @@ static func radio(r: Dictionary, plain := -1) -> Dictionary:
 	return d
 
 
+## The meter behind a mobile, in watts: {up, back}. `load_on` puts a 50 ohm load on the roof mount.
+static func mobile(r: Dictionary, load_on := false) -> Dictionary:
+	var c: Dictionary = r.car
+	var up: float = r.watts if c.fuse and not r.dead else 0.0
+	var bad := maxf(0.0, float(c.coax) - 1.0) + (0.0 if load_on else float(c.whip))
+	return {"up": up, "back": up * clampf(0.008 + bad * 0.028, 0.0, 0.5)}
+
+
 ## The weakest signal a site's receivers still understand. `at` is antenna, or shelter to leave out the tower.
 static func sensitivity(s: RadioSite, at := "antenna", hour := 12.0) -> float:
 	if not s.powered():
