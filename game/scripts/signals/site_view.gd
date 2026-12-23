@@ -12,6 +12,7 @@ var button_at: Array[Vector3] = []
 var uses := {}                          # the things to point at, by name, for the walk-through
 var _mat := ShaderMaterial.new()
 var _lit := PackedFloat32Array()
+var _bulb := PackedFloat32Array()      # which lamps are bulbs still
 var _digits := PackedFloat32Array()
 var _count_of := []                     # [lamp slot, phase]
 var _key := "galv"
@@ -27,6 +28,7 @@ func _init(s: SignalSite) -> void:
 	_rng.seed = s.id * 31 + 5
 	_mat.shader = load("res://shaders/lens.gdshader")
 	_lit.resize(MAX)
+	_bulb.resize(MAX)
 	_digits.resize(MAX)
 	_digits.fill(-1.0)
 	build()
@@ -44,13 +46,18 @@ func build() -> void:
 	head_at.resize(site.d.heads.size())
 	button_at.resize(site.d.peds.size())
 	var d := site.d
-	var old: bool = d.era < 0.3
+	var made := generation(site.id, d)
+	var old := made == 0
+	_rng.seed = site.id * 77 + 5
 	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv"}[d.style]
 	_look = {
 		"body": "black" if d.style in ["black", "ornamental"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
-		"plate": "none" if d.style == "post" else ("plain" if old else "border"),
+		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
 		"visor": "cut" if old or d.style == "post" else "tunnel"}
-	var dots := 1.0 if d.era < 0.5 else 0.4
+	var dots := 1.0 if made < 2 else 0.25
+	for i in site.lamps.size():
+		_bulb[i] = 1.0 if old and not site.leds.has(i) else 0.0
+	_mat.set_shader_parameter("bulb", _bulb)
 	for pi in d.poles.size():
 		_pole(pi, dots)
 	if d.style == "span":
@@ -256,6 +263,32 @@ func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
 	root.add_child(holder)
 
 
+## How old the heads are: 0 bulbs behind ribbed glass, with a plain black backplate or none; 1 the first LEDs, their
+## points showing, plain black plates; 2 even LEDs and plates with the yellow reflective border. A signal with a
+## damper was built or rebuilt lately, so it is always the last.
+static func generation(id: int, d: Dictionary) -> int:
+	for p: Dictionary in d.poles:
+		for a: Dictionary in p.get("arms", []):
+			if damped(id, d, a):
+				return 2
+	var h := hash("%d heads" % id) % 100
+	match d.style:
+		"span": return 0 if h < 70 else 1
+		"post": return 0 if h < 60 else 1
+		"galvanized":
+			if d.era < 0.25:
+				return 0 if h < 55 else 1
+		"ornamental": return 1 if h < 60 else 2
+	return 1 if h < 45 else 2
+
+
+## Whether an arm was given a damper: about one in fourteen, always long ones, which are those that gallop.
+static func damped(id: int, d: Dictionary, a: Dictionary) -> bool:
+	if d.style in ["ornamental", "span", "post"] or float(a.len) < 9.5:
+		return false
+	return hash("%d %.2f %.2f %.1f" % [id, a.dir[0], a.dir[1], a.len]) % 100 < 15
+
+
 func _arm(root: Node3D, kit: Dictionary, p: Dictionary, a: Dictionary, r: float) -> void:
 	var d := site.d
 	var dir := Vector3(a.dir[0], 0, a.dir[1])
@@ -273,6 +306,10 @@ func _arm(root: Node3D, kit: Dictionary, p: Dictionary, a: Dictionary, r: float)
 	var top := func(u: float) -> Transform3D:
 		var y: float = Hardware.swept_y(u, a.len, a.y) if d.style == "ornamental" else a.y
 		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), dir * u + Vector3(0, y + 0.07, 0))
+	if damped(site.id, d, a):
+		# At the very tip on some, over the last head on others.
+		var u: float = a.len - (0.12 if site.id % 2 else 0.75)
+		Hardware.damper(kit, dir * u + Vector3(0, a.y, 0), dir, 0.058)
 	if a.get("camera", false):
 		Hardware.camera(kit, top.call(a.len * 0.62), "galv" if _key == "galv" else "black")
 	if "evp" in p.extras:
@@ -434,6 +471,8 @@ func update() -> void:
 	var changed := false
 	for i in mini(site.lamps.size(), MAX):
 		var v := 1.0 if site.lit(i) else 0.0
+		if _bulb[i] > 0.5 and _lit[i] != v:
+			v = move_toward(_lit[i], v, 0.5)      # a filament takes a moment
 		if site.lamps[i].bad == "dim":
 			v *= 0.3
 		if _lit[i] != v:
@@ -532,7 +571,7 @@ func _module(m: Usable, i: int) -> void:
 	uses["mod:%d" % i] = m
 	if site.lamps[i].head < 0:
 		uses["mod:%d" % (i + 1)] = m
-	m.label = func() -> String: return name_ + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, ""))
+	m.label = func() -> String: return (name_ if _bulb[i] < 0.5 else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, ""))
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
 			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs a %s from the truck" % Kit.low(type)
@@ -545,6 +584,11 @@ func _module(m: Usable, i: int) -> void:
 				GameState.toast.emit("You need a %s." % Kit.low(type), "warn")
 				return
 			l.bad = str(got.bad.get("lamp", ""))
+			# What comes from the truck is an LED, also where a bulb was.
+			for k: int in [i, i + 1] if l.head < 0 else [i]:
+				site.leds[k] = true
+				_bulb[k] = 0.0
+			_mat.set_shader_parameter("bulb", _bulb)
 			GameState.deed.emit("fitted", site, [type, name_, got])
 		else:
 			var bad := {} if l.bad == "" else {"lamp": l.bad}

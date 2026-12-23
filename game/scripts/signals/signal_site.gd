@@ -30,6 +30,7 @@ var cars_waiting := 0
 var visited := false
 var awake := false
 var catch_up := 0
+var leds := {}                      # lamps that were bulbs and have been changed for LEDs
 var filed := {}                     # pattern number -> the plan a timing study put on file
 var dusty := true                   # the filter in the door wants changing
 var notes: Array = []               # the log book in the door pouch

@@ -31,7 +31,7 @@ static func mat(key: String) -> Material:
 		"black": m.albedo_color = Color(0.020, 0.020, 0.022); m.roughness = 0.38
 		"green": m.albedo_color = Color(0.025, 0.055, 0.04); m.roughness = 0.45
 		"dull": m.albedo_color = Color(0.012, 0.012, 0.013); m.roughness = 0.95; m.metallic_specular = 0.2; m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		"yellow": m.albedo_color = Color(0.90, 0.47, 0.02); m.roughness = 0.45
+		"yellow": m.albedo_color = Color(0.93, 0.62, 0.035); m.roughness = 0.45
 		"border":
 			m.albedo_color = Color(0.95, 0.72, 0.02)
 			m.roughness = 0.5
@@ -75,7 +75,7 @@ static func commit(kit: Dictionary) -> ArrayMesh:
 	for key: String in kit:
 		var st: SurfaceTool = kit[key]
 		st.generate_normals()
-		st.commit(m)
+		Vehicles.finish(st, m)
 		m.surface_set_material(m.get_surface_count() - 1, mat(key))
 	return m
 
@@ -316,6 +316,25 @@ static func camera(kit: Dictionary, at: Transform3D, key: String) -> void:
 	tube(kit, "white", [c * Vector3(0, 0, 0.18), c * Vector3(0, 0, -0.20)], [0.055, 0.055], 12)
 	box(kit, "white", c * Transform3D(Basis.IDENTITY, Vector3(0, 0.062, -0.05)), Vector3(0.066, 0.004, 0.21))
 	tube(kit, "dark", [c * Vector3(0, 0, -0.199), c * Vector3(0, 0, -0.203)], [0.043, 0.043], 12)
+
+
+## A damper: a flat plate held level over the arm on a short post, its length along the arm. The air it has to
+## push stops a long arm galloping up and down in a steady wind.
+static func damper(kit: Dictionary, on: Vector3, dir: Vector3, r: float) -> void:
+	var f := Transform3D(Basis.looking_at(dir, Vector3.UP), on)
+	for z: float in [-0.055, 0.055]:
+		tube(kit, "galv", [f * Vector3(0, 0, z - 0.016), f * Vector3(0, 0, z + 0.016)], [r + 0.014, r + 0.014], 14)
+	box(kit, "galv", f * Transform3D(Basis.IDENTITY, Vector3(r + 0.035, 0.03, 0)), Vector3(0.028, 0.085, 0.085))
+	var foot := f * Vector3(r + 0.045, -0.06, 0)
+	var top := foot + Vector3(0, 0.98, 0)
+	tube(kit, "alu", [foot, top], [0.030, 0.030], 12)
+	tube(kit, "galv", [top - Vector3(0, 0.10, 0), top - Vector3(0, 0.02, 0), top], [0.040, 0.046, 0.085], 14)
+	var plate := Transform3D(f.basis, top + Vector3(0, 0.022, 0))
+	box(kit, "alu", plate, Vector3(0.205, 0.004, 0.84))
+	# The casting under it: a spine with a foot across each end.
+	box(kit, "galv", plate * Transform3D(Basis.IDENTITY, Vector3(0, -0.012, 0)), Vector3(0.028, 0.009, 0.36))
+	for z: float in [-0.36, 0.36]:
+		box(kit, "galv", plate * Transform3D(Basis.IDENTITY, Vector3(0, -0.012, z)), Vector3(0.14, 0.009, 0.026))
 
 
 static func evp(kit: Dictionary, at: Transform3D) -> void:

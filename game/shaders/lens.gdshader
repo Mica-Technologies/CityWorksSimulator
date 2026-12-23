@@ -7,6 +7,7 @@ render_mode cull_disabled;
 #include "common.gdshaderinc"
 uniform float lit[160];
 uniform float digits[160];
+uniform float bulb[160];
 varying flat vec4 what;
 
 void vertex() { what = CUSTOM0; }
@@ -118,8 +119,19 @@ void fragment() {
 	float close = smoothstep(0.10, 0.03, px) * what.z;
 	float glow = face * mix(1.0, 0.35 + 1.5 * dots, close);
 	if (shape == 0) glow *= mix(1.0, 0.72, smoothstep(0.55, 1.0, r));
+	bool filament = shape <= 2 && bulb[n] > 0.5;
+	float ribs = 0.0;
+	if (filament) {
+		// A bulb in a mirror behind moulded glass: brightest in the middle, warmer than an LED, with the ribs and
+		// beads of the lens over it.
+		vec2 h = p * vec2(9.0, 15.0);
+		ribs = abs(fract(h.x) - 0.5) + abs(fract(h.y) - 0.5);
+		c = mix(c, vec3(1.0, 0.62, 0.22), 0.10);
+		glow = face * (0.30 + 1.15 * exp(-r * r * 2.2)) * mix(1.0, 0.70 + 0.55 * ribs, smoothstep(0.10, 0.03, px)) * 0.72;
+	}
 	// Unlit, a lens is a dark tint of its colour behind a clear cover.
 	vec3 off = round_lens ? c * 0.05 + 0.006 : vec3(0.012);
+	if (filament) off = shape == 0 ? c * mix(0.10 + 0.08 * ribs, 0.02, night) : mix(vec3(0.008), c * 0.16, face);
 	if (!round_lens) off += ghost * 0.010;
 	ALBEDO = off * (1.0 - 0.6 * on);
 	ROUGHNESS = 0.22;
