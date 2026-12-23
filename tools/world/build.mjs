@@ -313,6 +313,13 @@ const lot = (m, f, hw, hd, take = false, v = 2) => {
 	return true;
 };
 for (const p of premises) lot([p.origin[0] + p.size[0] / 2, p.origin[2] + p.size[1] / 2], [0, 1], p.size[0] / 2 + 1.5, p.size[1] / 2 + 1.5, true);
+// The transfer station is built by the game on a lot found by tools/dpw/lots.mjs: nothing else may stand there.
+const DPW = path.join(PLANS, '../../dpw', `${path.basename(OUT)}.json`);
+if (fs.existsSync(DPW)) {
+	const { at, out } = JSON.parse(fs.readFileSync(DPW, 'utf8')).transfer, m = add([at[0], at[2]], mul(out, 8.5 + 32)), f = mul(out, -1);
+	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
+	lot(m, f, 24, 32, true);
+}
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R));
 bikes.ramps(net, drops);
 {
