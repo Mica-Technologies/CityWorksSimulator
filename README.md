@@ -37,6 +37,11 @@ the load out at the transfer station. The hoses, the air and the latches of the 
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
 
+**Snow and ice.** Winter comes with the job. Load salt at the yard, then plow a street from the middle out to the
+curb and salt what the blade leaves. Lay brine before a storm, take the ice off a hill, dig out a buried hydrant, or
+work a whole storm from a route sheet, most important streets first. Cars slow down, slide and need more room to
+stop until you have been there.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
@@ -145,6 +150,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 
 | `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
+| `game/scripts/winter` | snow and ice: the snow on every street, the plow truck, route sheets and the trade |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |
