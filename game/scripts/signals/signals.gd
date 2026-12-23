@@ -20,6 +20,11 @@ var _acc := 0.0
 var _look := 0.0
 var _pending: Array[SignalSite] = []
 var _rising: SiteView                # the one going up a pole at a time
+var _round: Array[SignalSite] = []   # those that have their turn in this tenth of a second
+var _turn := 0                       # and how many of them have had it
+
+## Running one forward is spread out too: no more microseconds than this in a frame.
+const AHEAD := 1000
 
 
 func setup(net: Dictionary, now: float) -> void:
@@ -78,37 +83,64 @@ func _process(delta: float) -> void:
 		_look = minf(_look, 0.1)
 	if not _pending.is_empty():
 		var s := _pending[0]
-		run_ahead(s, 60)
+		var from := Time.get_ticks_usec()
+		while s.catch_up > 0 and Time.get_ticks_usec() - from < AHEAD:
+			run_ahead(s, 5)
 		if s.catch_up <= 0:
 			_pending.remove_at(0)
 	_acc = minf(_acc + delta, 0.5)
 	while _acc >= 0.1:
 		_acc -= 0.1
-		step()
+		_take_turns(_round.size())
+		for s in awake:
+			if not _round.has(s):
+				_run(s)              # woken since the round began
+		clock = fposmod(clock + 0.1, 86400.0)
+		_round.assign(awake)
+		_turn = 0
+	_take_turns(int(_round.size() * _acc / 0.1))
 
 
-## One tenth of a second for everything awake.
+## Each signal runs ten times a second, but not all in the same frame: forty at once is a frame that takes longer
+## than those around it, ten times a second.
+func _take_turns(upto: int) -> void:
+	while _turn < upto:
+		var s := _round[_turn]
+		_turn += 1
+		if s.awake:
+			_run(s)
+
+
+## One tenth of a second for everything awake, at once.
 func step() -> void:
 	clock = fposmod(clock + 0.1, 86400.0)
 	for s in awake:
-		if s.catch_up > 0:
-			# It still has this tenth of a second to make up, or it would come out late and stay late.
-			s.catch_up += 1
-			continue
-		s.tick()
-		for e: String in s.cab.events:
-			if cabs.has(s.id):
-				cabs[s.id].play("clunk" if e == "breaker" else "relay")
-		s.cab.events.clear()
-		if views.has(s.id):
-			views[s.id].update()
+		_run(s)
+
+
+func _run(s: SignalSite) -> void:
+	if s.catch_up > 0:
+		# It still has this tenth of a second to make up, or it would come out late and stay late.
+		s.catch_up += 1
+		return
+	s.tick()
+	for e: String in s.cab.events:
+		if cabs.has(s.id):
+			cabs[s.id].play("clunk" if e == "breaker" else "relay")
+	s.cab.events.clear()
+	if views.has(s.id):
+		views[s.id].update()
 
 
 ## Another time of day, here and at every signal that is running. One that is catching up is still that far behind.
 func set_clock(to: float) -> void:
+	# Those that have had their turn are a tenth of a second ahead, as they were.
+	var early := {}
+	for i in _turn:
+		early[_round[i]] = true
 	clock = to
 	for s in awake:
-		s.ctl.clock = fposmod(to - s.catch_up * 0.1, 86400.0)
+		s.ctl.clock = fposmod(to - s.catch_up * 0.1 + (0.1 if early.has(s) else 0.0), 86400.0)
 
 
 func run_ahead(s: SignalSite, ticks: int) -> void:

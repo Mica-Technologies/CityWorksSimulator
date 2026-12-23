@@ -96,6 +96,7 @@ var _edges_at := {}                         # map square -> edges
 var _on_node := {}                          # node -> cars on a way across it
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
+var _part := 1.0                            # how far the picture is from one step to the next
 var _planned := false
 var _ways := 0
 var _seen := 0.0
@@ -1359,7 +1360,13 @@ func _sense(s: SignalSite) -> void:
 		q.seen = on or q.get("stuck", false)
 
 
+## Where a car is in this picture, between its last two steps: for whatever is drawn on it or in place of it.
+func shown_at(c: Car) -> Transform3D:
+	return Transform3D(Basis.looking_at(c.old_dir.lerp(c.dir, _part), Vector3.UP), c.old_pos.lerp(c.pos, _part))
+
+
 func _draw(f: float) -> void:
+	_part = f
 	_view.begin(focus)
 	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
 	var close: Array = []

@@ -52,6 +52,17 @@ with how worn each is, orders, overtime and nights on call. A worn signal grows 
 reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
 It is saved with the rest in `career.json`, and does nothing in practice.
 
+**Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
+place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
+up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
+`Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
+player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
+calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand is not
+saved half done. It goes back on top of the list as it was, with the parts it used back in the truck, and starts over.
+A trade adds its own with `_more` and `_bring_back`. What a sanitation truck has in it stays in that truck when another
+is taken, until the night shift empties it. A test writes to memory (`Saves.away`) or to a folder of its own
+(`Saves.folder`); `Saves` itself refuses to write a player's folder in one.
+
 **The signal shop.** A working day of the signal trade starts and ends there (`shop_day.gd`); practice, lessons and tests
 start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own, `shelf`, apart from the truck's
 `Kit.stock`: morning deliveries go there and a courier's go to the truck. The test bench (`test_bench.gd`) is a real
