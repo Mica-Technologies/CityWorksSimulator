@@ -220,6 +220,17 @@ func _clear_the_scene() -> void:
 	Party.works.put_back("cell")
 
 
+## What was measured so far goes along: it is what the work is proved with.
+func pack_job() -> Dictionary:
+	return super().merged({"seen": seen, "after": after})
+
+
+func unpack_job(d: Dictionary) -> bool:
+	seen = d.seen.duplicate()
+	after = d.after.duplicate()
+	return super(d)
+
+
 func shared() -> Array:
 	return world.shared("cell")
 
