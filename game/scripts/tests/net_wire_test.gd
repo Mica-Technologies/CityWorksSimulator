@@ -21,6 +21,7 @@ func _ready() -> void:
 	_home()
 	_first()
 	_lines()
+	_leave()
 	print("net wire: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -130,6 +131,26 @@ func _lines() -> void:
 	at[50].x = 440.0
 	ok(Party._lines(at)[50] == 0, "until they are farther still")
 	Party.followers = []
+
+
+## Nothing of one company is left when the next one opens, but what was changed in the city before it opened is known.
+func _leave() -> void:
+	Party._late["p1"] = {}
+	Party._books = {"money": 3.0}
+	Party._sent["books"] = 5
+	Party._mine[4] = 1.0
+	Party.talk.on = true
+	Party._radio_held.resize(100)
+	Party.leave()
+	ok(Party._late.is_empty() and Party._books.is_empty() and Party._sent.is_empty() and Party._mine.is_empty() and Party._radio_held.is_empty(), "nothing is left over")
+	ok(not Party.talk.on, "and nobody is still talking")
+	var world: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Maps.find(GameState.map_id).dir.path_join("world.json")))
+	var s := SignalSite.new(world.signals[0], 36000.0)
+	Party.touch(s)
+	Party.leave()
+	ok(Party._dirty.has(s.id) and Party._mine.is_empty(), "a signal changed before anybody joined is not forgotten")
+	Party.game = null
+	ok(Party._dirty.is_empty(), "until the city is built again")
 
 
 ## Only computers on this network, and only the files that hold a career.

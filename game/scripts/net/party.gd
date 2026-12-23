@@ -19,7 +19,10 @@ const FIELDS := ["money", "done_count", "stars_sum"]
 
 var on := false
 var host := false
-var game: Game
+var game: Game:
+	set(v):
+		game = v
+		_dirty.clear()           # a new city, as it was built
 var name_ := ""
 var who := {}                        # id -> {name, trade, since}, everyone, me as well
 var mates := {}                      # id -> Mate
@@ -176,6 +179,12 @@ func leave(why := "") -> void:
 			m.queue_free()
 	mates.clear()
 	talk.open(false)
+	talk.on = false
+	for d: Dictionary in [_mine, _sent, _utility, _late, _parts, _t]:
+		d.clear()
+	_books = {}
+	_got_round = -1
+	_radio_held.clear()
 	if _door:
 		_door.close()
 		_door = null
@@ -636,9 +645,12 @@ func _clock(d: Array) -> void:
 
 ## I have changed something at this signal: for a moment I am right about it, and everybody is told.
 func touch(s: SignalSite) -> void:
-	if on and s and s.id >= 0:
+	if s == null or s.id < 0:
+		return
+	# Kept while alone as well: whoever joins later has to be told.
+	_dirty[s.id] = true
+	if on:
 		_mine[s.id] = now() + 1.6
-		_dirty[s.id] = true
 
 
 func _site(id: Variant) -> SignalSite:
