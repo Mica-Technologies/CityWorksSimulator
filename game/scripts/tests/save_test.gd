@@ -181,11 +181,11 @@ func _city() -> void:
 	if only.is_empty() or only.has("when"):
 		await _when()
 	# Those with a truck of their own come last: it takes the place of the van.
-	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "engine"]:
+	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "engine", "police", "bus"]:
 		if game.crews.has(id) and (only.is_empty() or only.has(id)):
 			await _trade(game.crews[id])
 	for id: String in game.crews:
-		ok(id in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "engine"], "%s is in this test" % id)
+		ok(id in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "engine", "police", "bus"], "%s is in this test" % id)
 
 
 func _cost(id: String) -> void:
@@ -202,7 +202,7 @@ func _cost(id: String) -> void:
 
 ## A call as it stands on the list, in words that can be compared.
 func _plain(j: Dictionary) -> String:
-	return var_to_str(Keeper.pack_job(j))
+	return var_to_str(Keeper.pack_job(j, game.crew == null))
 
 
 func _signal() -> void:

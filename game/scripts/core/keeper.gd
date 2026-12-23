@@ -80,7 +80,7 @@ func _notification(what: int) -> void:
 func common(work: Node) -> Dictionary:
 	var busy: bool = not work.active.is_empty()
 	var out := {"stock": BikeBag.kept(busy), "bag": _things(BikeBag.items, busy), "hands": _things(Kit.carried, busy), "map": GameState.map_id, "city": city(),
-		"calls": work.open.map(pack_job).filter(func(j: Dictionary) -> bool: return not j.is_empty()), "where": where()}
+		"calls": work.open.map(pack_job.bind(work is Jobs)).filter(func(j: Dictionary) -> bool: return not j.is_empty()), "where": where()}
 	if busy and not work.as_taken.is_empty():
 		out.held = work.as_taken
 	return out
@@ -134,9 +134,9 @@ static func _take_out(from: Variant, into: Array[Dictionary], most: int) -> void
 		into.append(q)
 
 
-## A call that is waiting, as it can be written down. {} when it cannot.
-static func pack_job(j: Dictionary) -> Dictionary:
-	if j.has("site"):
+## A call that is waiting, as it can be written down. {} when it cannot. `signals`: one of the signal technician's.
+static func pack_job(j: Dictionary, signals := false) -> Dictionary:
+	if signals:
 		# What is wrong at a signal is put in when the call is taken, so this is all there is to it.
 		return {"kind": j.kind, "site": j.site.id, "title": j.title, "text": j.text, "limit": j.limit, "pay": float(j.pay)} if Jobs.KINDS.has(j.kind) else {}
 	var d := j.duplicate()
@@ -160,7 +160,7 @@ func unpack_job(work: Node, q: Variant) -> Dictionary:
 		return {}
 	var c: Crew = work
 	var j: Variant = Party._unwrap(JSON.to_native(q.get("all")))
-	if not j is Dictionary or not c.knows(j) or j.has("place") and j.place == null or c.spot(j).name == "":
+	if not j is Dictionary or not c.knows(j) or ["place", "site"].any(func(k: String) -> bool: return j.has(k) and j[k] == null) or c.spot(j).name == "":
 		return {}
 	return j
 

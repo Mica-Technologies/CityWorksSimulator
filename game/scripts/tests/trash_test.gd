@@ -40,8 +40,33 @@ func _ready() -> void:
 	_faults()
 	_tables()
 	_rounds()
+	await _litter()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## A bag that fell out must not fall through the world when the street under it is put away.
+func _litter() -> void:
+	var r := TrashRoute.new()
+	add_child(r)
+	var s := {"at": Vector3.ZERO, "up": true, "elems": []}
+	var bag := TrashItem.make("bag", 1)
+	var other := TrashItem.make("bag", 2)
+	bag.stop = s
+	other.stop = {"at": Vector3.ZERO, "up": true, "elems": []}
+	for b: TrashItem in [bag, other]:
+		r.add_child(b)
+		b.global_position = Vector3(1, 0.5, 0)
+	r._lower(s)
+	for i in 20:
+		await get_tree().physics_frame
+	check(is_equal_approx(bag.global_position.y, 0.5), "with no ground under it, it stays where it was: %.2f" % bag.global_position.y)
+	check(other.global_position.y < 0.4, "another stop's is left alone")
+	r._hold(s, false)
+	for i in 20:
+		await get_tree().physics_frame
+	check(bag.global_position.y < 0.4, "and it is loose again when somebody comes back")
+	r.queue_free()
 
 
 func machine(kind: String) -> Packer:

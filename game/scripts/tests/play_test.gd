@@ -61,10 +61,18 @@ func _go() -> void:
 		GameState.trade = "sanitation"
 		await game.begin("practice")
 		await TrashPlay.new(self).call(part)
+	elif part.begins_with("bus"):
+		GameState.trade = "bus"
+		await game.begin("practice")
+		await BusPlay.new(self).call(part)
 	elif part.begins_with("road"):
 		GameState.trade = "road"
 		await game.begin("practice")
 		await RoadPlay.new(self).call(part)
+	elif part.begins_with("police"):
+		GameState.trade = "police"
+		await game.begin("practice")
+		await PolicePlay.new(self).call(part)
 	elif part.begins_with("plow"):
 		GameState.trade = "snow"
 		await game.begin("practice")

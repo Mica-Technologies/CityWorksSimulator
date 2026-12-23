@@ -197,7 +197,7 @@ func take(j: Dictionary) -> void:
 	if not active.is_empty():
 		return
 	open.erase(j)
-	as_taken = Keeper.pack_job(j)
+	as_taken = Keeper.pack_job(j, true)
 	active = j
 	j.started = true
 	minutes = 0.0
