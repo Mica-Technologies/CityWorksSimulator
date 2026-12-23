@@ -22,6 +22,7 @@ func _init() -> void:
 	id = "water"
 	title = "Water"
 	icon = "drop"
+	group = "Utilities"
 	company = "City Water Works"
 	home = "water"
 	blurb = "Water mains, hydrants, meters and sewers under %d km of streets."

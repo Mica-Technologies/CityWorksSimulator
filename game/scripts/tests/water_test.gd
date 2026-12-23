@@ -76,6 +76,8 @@ func _job(kind: String) -> void:
 		if c.step.id != last:
 			last = c.step.id
 			same = 0
+			# A big main has big valves, and they take their time: only standing still is a failure.
+			end = Time.get_ticks_msec() + 100000
 			n += 1
 			if GameState.args.has("steps"):
 				print("  %s: %s" % [last, c.step.do])

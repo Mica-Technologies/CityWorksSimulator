@@ -61,6 +61,7 @@ func _init() -> void:
 	id = "police"
 	title = "Police Traffic Detail"
 	icon = "shield"
+	group = "Emergency services"
 	company = "City Police, Traffic Unit"
 	blurb = "Dark signals, crash scenes and road details, run by hand."
 	pitch = "You are the traffic unit of the city police. When a signal is dark you stand in the middle and run it with your hands and a whistle, and drivers go by what you say. Keep crash scenes safe, find out what happened, share one lane past road work, and stop traffic for trains when the gates are out. Safety and courtesy are the whole job."

@@ -32,6 +32,7 @@ func _init() -> void:
 	id = "power"
 	title = "Power company"
 	icon = "bolt"
+	group = "Utilities"
 	company = "Millrace Power"
 	blurb = "Lines, transformers and street lights, overhead and under the street."
 	pitch = "You're a line technician at Millrace Power. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too."
