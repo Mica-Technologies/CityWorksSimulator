@@ -15,7 +15,7 @@ var offer := {}
 var active := {}
 var _rng := RandomNumberGenerator.new()
 var _run := {}
-var _sims: Array = []           # [CorridorSim, what it is for, task id]
+var _sims: Array = []           # [CorridorSim, what it is for, task id, the study]
 
 
 func setup(g: Game) -> void:
@@ -157,7 +157,7 @@ func try_out() -> void:
 
 func _simulate(what: String, plans: Array, vols: Array) -> void:
 	var sim := CorridorSim.new(active.street, active.period, plans.duplicate(true), vols)
-	_sims.append([sim, what, WorkerThreadPool.add_task(sim.run)])
+	_sims.append([sim, what, WorkerThreadPool.add_task(sim.run), active])
 
 
 func _exit_tree() -> void:
@@ -165,12 +165,18 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(q[2])
 
 
+## Whether a result is still about what is on the page: not if the study has been given up meanwhile, nor if
+## the plan was changed while it ran.
+func _wanted(q: Array) -> bool:
+	return not active.is_empty() and is_same(q[3], active) and (q[1] != "test" or q[0].plans == active.plans)
+
+
 func _process(_d: float) -> void:
 	for q: Array in _sims.duplicate():
 		if WorkerThreadPool.is_task_completed(q[2]):
 			WorkerThreadPool.wait_for_task_completion(q[2])
 			_sims.erase(q)
-			if not active.is_empty() and q[0].c == active.street:
+			if _wanted(q):
 				# Of several tries at the best that can be done, the best one counts.
 				if q[1] != "par" or active.par.is_empty() or q[0].result.index < active.par.index:
 					active[q[1]] = q[0].result

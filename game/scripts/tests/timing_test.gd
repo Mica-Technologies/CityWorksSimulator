@@ -127,6 +127,13 @@ func _given_up(c: Corridor) -> void:
 	s.ctl.prog.yellow[2] = 3.0
 	var was := c.sites.map(func(q: SignalSite) -> Dictionary: return q.ctl.prog.patterns[n - 1].duplicate(true))
 	p.take(p.make(c, 0))
+	p.try_out()
+	check(p._sims.all(p._wanted), "what is run for a study is wanted")
+	p.active.plans[0].offset += 7.0
+	check(p._wanted(p._sims[0]) and not p._wanted(p._sims[1]), "but not the result for a plan that has been changed since")
+	p.give_up()
+	p.take(p.make(c, 0))
+	check(not p._wanted(p._sims[0]), "nor what was run for the study before")
 	p.give_up()
 	check(s.filed.get(n, {}).get("offset", -1.0) == 33.0 and c.sites[1].filed.is_empty(), "giving up a study keeps the plan of an earlier one on file")
 	check(c.sites.map(func(q: SignalSite) -> Dictionary: return q.ctl.prog.patterns[n - 1]) == was, "and every signal runs what it ran")
