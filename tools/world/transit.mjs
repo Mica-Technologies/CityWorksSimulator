@@ -290,7 +290,7 @@ export function write(dir, ctx, transit) {
 	const ids = new Map(transit.stops.map((s, i) => [s.id, i]));
 	const data = {
 		format: 1, agency: cfg.agency, short: cfg.short, garage: cfg.garage, lane: { street: cfg.lane?.street || '', edges: [...transit.lanes] },
-		stops: transit.stops.map((s, i) => ({ id: i, name: s.name, e: s.e, dir: s.dir, s: r2(s.s), p: P(s.p, KERB), h: s.h.map(r4), zone: s.zone.map(r2), kerb: r2(s.kerb), wait: P(s.wait, KERB), sign: P(s.sign, KERB), shelter: s.shelter, bench: s.bench, timepoint: s.timepoint, routes: s.routes })),
+		stops: transit.stops.map((s, i) => ({ id: i, name: s.name, e: s.e, dir: s.dir, s: r2(s.s), p: P(s.p, KERB), h: s.h.map(r4), zone: s.zone.map(r2), kerb: r2(s.kerb), wait: P(s.wait, KERB), sign: P(s.sign, KERB), shelter: s.shelter, bench: s.bench, timepoint: s.timepoint, district: s.district, routes: s.routes })),
 		routes: transit.routes.map((r) => ({ ...r, dirs: r.dirs.map((d) => ({ to: d.to, length: d.length, legs: d.legs.map(pair), turn: d.turn.map(pair), stops: d.stops.map((x) => ({ ...x, stop: ids.get(x.stop) })) })) })),
 	};
 	fs.writeFileSync(path.join(dir, 'transit.json'), JSON.stringify(data));
