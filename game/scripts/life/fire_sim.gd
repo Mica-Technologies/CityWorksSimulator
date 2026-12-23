@@ -137,6 +137,7 @@ func add_rooms(defs: Array) -> void:
 					"damp": 1.0, "wet": 0.0, "base_y": float(def.floor_y) + 0.3, "alpha": ALPHA,
 					"cls": "A", "reflash": 0.0, "flare": 0.0, "sprayed": 0.0,
 				})
+		_asleep[rooms.size()] = true
 		rooms.append(room)
 	_index_rooms()
 
@@ -168,6 +169,7 @@ func add_portal(a: int, b: int, mid: Vector3, width: float, top: float, has_door
 
 
 func add_sprinkler(pos: Vector3, room: int, fused := false) -> int:
+	heads_idle = false
 	sprinklers.append({"pos": pos, "room": room, "link_t": T_AMB, "fused": fused, "flowing": false})
 	return sprinklers.size() - 1
 
@@ -181,6 +183,7 @@ func add_sensor(pos: Vector3, room: int, type: String, dir := Vector3.ZERO) -> i
 
 
 func clear_devices() -> void:
+	heads_idle = false
 	sprinklers.clear()
 	sensors.clear()
 
@@ -223,7 +226,8 @@ func ignite(pos: Vector3, slow_start := true, cls := "A") -> bool:
 	var c: Dictionary = rooms[ri].cells[cell_at(ri, pos)]
 	if c.burning or c.fuel <= 0.0:
 		return false
-	_asleep.clear()
+	_asleep.erase(ri)
+	touched[ri] = true
 	c.burning = true
 	c.t = 0.0
 	c.damp = 1.0
@@ -280,6 +284,8 @@ func clear() -> void:
 		s.t = T_AMB
 		s.history.clear()
 		s.co = 0.0
+	touched.clear()
+	heads_idle = false
 	water_damage = 0.0
 	pumped = false
 
@@ -317,8 +323,8 @@ func total_q() -> float:
 
 func fire_damage() -> float:
 	var d := 0.0
-	for r in rooms:
-		for c in r.cells:
+	for ri: int in touched:
+		for c in rooms[ri].cells:
 			d += (1.0 - c.fuel / c.fuel0) * c.area * FIRE_COST_M2
 	return d
 
@@ -520,6 +526,11 @@ func vent_limit(ri: int) -> float:
 
 ## Rooms where nothing burns, is wet or may light again are skipped until something there changes.
 var _asleep := {}
+## Rooms where something has burned since the last clear: the only ones with burnt fuel in them.
+var touched := {}
+## Every sprinkler link is cold and whole, so none of them needs a look until a room warms up. Whoever
+## changes a head from outside says so by setting this back.
+var heads_idle := false
 
 
 func _burn(dt: float) -> void:
@@ -547,7 +558,7 @@ func _burn(dt: float) -> void:
 						c.reflash = 0.0
 						if c.fuel > c.fuel0 * 0.05:
 							var keep: String = c.cls
-							_light(c, ALPHA, 25.0)
+							_light(ri, c, ALPHA, 25.0)
 							c.cls = keep
 							events.append({"type": "reflash", "room": ri})
 				continue
@@ -618,13 +629,14 @@ func _burn(dt: float) -> void:
 				if n.burning or n.fuel <= n.fuel0 * 0.05 or n.wet > 0.0:
 					continue
 				if rng.randf() < dt / (1.5 if flaring else r.spread):
-					_light(n, ALPHA)
+					_light(ri, n, ALPHA)
 
 
 ## Fire spreading to a cell (from a neighbour, flashover or a reflash) burns what is there:
 ## ordinary combustibles.
-func _light(c: Dictionary, alpha: float, t0 := 0.0) -> void:
-	_asleep.clear()
+func _light(ri: int, c: Dictionary, alpha: float, t0 := 0.0) -> void:
+	_asleep.erase(ri)
+	touched[ri] = true
 	c.burning = true
 	c.t = t0
 	c.damp = 1.0
@@ -638,6 +650,8 @@ func _layers(dt: float) -> void:
 	var aired := []      # worked out only when some room has smoke to clear
 	for ri in rooms.size():
 		var r: Dictionary = rooms[ri]
+		if r.q <= 0.0 and r.smoke_v <= 0.0:
+			continue
 		var vol: float = r.area * r.height
 		if r.q > 0.0:
 			var qc: float = 0.7 * r.q
@@ -671,10 +685,12 @@ func _layers(dt: float) -> void:
 			events.append({"type": "flashover", "room": ri})
 			for c in r.cells:
 				if not c.burning and c.fuel > c.fuel0 * 0.05:
-					_light(c, ALPHA, 60.0)
+					_light(ri, c, ALPHA, 60.0)
 
 
 func _flows(dt: float) -> void:
+	if not rooms.any(func(r: Dictionary) -> bool: return r.smoke_v > 0.0):
+		return
 	# Work out every doorway's flow from the state at the start of the step, then apply it.
 	var moves := []
 	for p in portals:
@@ -715,6 +731,8 @@ func _flows(dt: float) -> void:
 
 
 func _spread_between_rooms(dt: float) -> void:
+	if not rooms.any(func(r: Dictionary) -> bool: return r.energy > 0.0):
+		return
 	for p in portals:
 		if p.a < 0 or p.b < 0:
 			continue
@@ -729,21 +747,24 @@ func _spread_between_rooms(dt: float) -> void:
 					events.append({"type": "door_burnt", "mid": p.mid})
 			continue
 		# Flames and hot gas through an open doorway light the far side.
-		for pair in [[ra, rb], [rb, ra]]:
+		for pair in [[ra, p.b], [rb, p.a]]:
 			var src: Dictionary = pair[0]
 			if src.flashover or layer_temp(src) > 400.0:
 				if rng.randf() < dt / 30.0:
-					var dst: Dictionary = pair[1]
-					var c: Dictionary = dst.cells[cell_at(rooms.find(dst), p.mid)]
+					var c: Dictionary = rooms[pair[1]].cells[cell_at(pair[1], p.mid)]
 					if not c.burning and c.wet <= 0.0 and c.fuel > c.fuel0 * 0.05:
-						_light(c, ALPHA)
+						_light(pair[1], c, ALPHA)
 
 
 func _sprinklers(dt: float) -> void:
+	if heads_idle and not rooms.any(func(r: Dictionary) -> bool: return r.q > 0.0 or r.energy > 0.0):
+		return
+	heads_idle = true
 	for si in sprinklers.size():
 		var s: Dictionary = sprinklers[si]
 		if not s.fused and s.room >= 0 and s.link_t < T_AMB + 0.05 and rooms[s.room].q <= 0.0 and rooms[s.room].energy <= 0.0:
 			continue   # a cold room
+		heads_idle = false
 		if not s.fused:
 			var t := temp_at(s.room, s.pos)
 			s.link_t += (t - s.link_t) * dt / SPRINKLER_TAU
@@ -774,6 +795,8 @@ func flowing_heads() -> int:
 
 
 func _water(dt: float) -> void:
+	if not rooms.any(func(r: Dictionary) -> bool: return r.water_mm > 0.0):
+		return
 	for p in portals:
 		if (p.a < 0 and p.b < 0) or p.vertical:
 			continue
@@ -838,7 +861,9 @@ func _open_between(a: int, b: int) -> bool:
 
 
 func _sensors(dt: float) -> void:
-	for s in sensors:
+	var smoky := rooms.any(func(r: Dictionary) -> bool: return r.smoke_v > 0.0)
+	for si in sensors.size():
+		var s: Dictionary = sensors[si]
 		var was: bool = s.active
 		var seen := false
 		var hold_needed := 3.0
@@ -851,7 +876,7 @@ func _sensors(dt: float) -> void:
 					seen = smoke_at(s.room, s.pos) >= SMOKE_ALARM_DENSITY
 				"beam":
 					# Obscuration summed along the beam to its reflector.
-					seen = beam_obscuration(s) >= SMOKE_ALARM_DENSITY * 8.0
+					seen = smoky and beam_obscuration(s) >= SMOKE_ALARM_DENSITY * 8.0
 				"duct":
 					seen = depth(r) >= r.height * 0.8 and density(r) >= SMOKE_ALARM_DENSITY
 				"co":
@@ -876,4 +901,4 @@ func _sensors(dt: float) -> void:
 			s.hold = 0.0
 		s.active = seen and s.hold >= hold_needed
 		if s.active and not was:
-			events.append({"type": "sensed", "index": sensors.find(s)})
+			events.append({"type": "sensed", "index": si})
