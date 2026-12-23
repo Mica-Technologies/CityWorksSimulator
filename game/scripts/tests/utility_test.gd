@@ -81,10 +81,11 @@ func _water() -> void:
 	w.at_job = true
 	Kit.tool = "meter"
 	w._hyd_use(i.hyd[0])
-	ok(w._last_gauge()[1] > 20.0, "nearly shut, the main still reads well with nothing running: %s" % [w._last_gauge()])
+	ok(w.active.deeds[-1][1][1] > 20.0, "nearly shut, the main still reads well with nothing running: %s" % [w.active.deeds[-1]])
 	_turn(w, i.shut)
 	ok(not w.ready_to_close(), "low pressure: the first reading does not count for the one after")
 	w.helper.on = true
+	w.helper._job = w.active
 	w.helper.refresh()
 	ok(w.helper.step.get("id", "") == "after", "and the walk-through asks for another: %s" % w.helper.step.get("id", ""))
 	w._hyd_use(i.hyd[0])

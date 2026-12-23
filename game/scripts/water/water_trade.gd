@@ -805,6 +805,8 @@ func _work(delta: float) -> void:
 			net.turn(n, to)
 			if not active.is_empty() and way < 0.0 and active.has("info") and n not in active.info.get("shut", []) and to <= 0.0:
 				blame(5, "You shut off a block that didn't need it")
+			if to >= 1.0:
+				deed("opened")
 			if to <= 0.0 or to >= 1.0:
 				game.hud.toast("%s, %d turns." % ["Closed" if to <= 0.0 else "Open", turns], "info")
 		"h":
@@ -822,6 +824,7 @@ func _work(delta: float) -> void:
 			elif to >= 1.0:
 				_part.erase(n)
 				net.hyd_shut.erase(n)
+				deed("opened")
 			elif way > 0.0:
 				net.hyd_shut.erase(n)
 			if to <= 0.0 or to >= 1.0:
@@ -952,11 +955,16 @@ func _gauged(h := -1, running: Variant = null) -> bool:
 	return active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and (h < 0 or d[1][0] == h) and (running == null or d[1][3] == running))
 
 
-func _last_gauge() -> Array:
+## A gauge on the main of the job shows real pressure, and it was read after the last valve was opened: before
+## that, a main with its valves nearly shut reads just as well.
+func _proved(h := -1) -> bool:
 	for k in range(active.deeds.size() - 1, -1, -1):
-		if active.deeds[k][0] == "gauge":
-			return active.deeds[k][1]
-	return []
+		var d: Array = active.deeds[k]
+		if d[0] == "opened":
+			return false
+		if d[0] == "gauge":
+			return d[1][1] > 20.0 and (d[1][0] == h if h >= 0 else int(net.hydrants[d[1][0]][5]) == _pipe())
+	return false
 
 
 func checks() -> Array:
@@ -968,10 +976,10 @@ func checks() -> Array:
 			if active.kind == "leak":
 				l.push_front(["Leak marked", i.has("mark") or s.has("dug")])
 			return l
-		"hydrant_hit": return [["Water off", s.has("up") or net.hyd_shut.has(i.hyd[0])], ["Hydrant standing again", s.has("up")], ["Its valve open", s.has("up") and _all_open()], ["Pressure checked", s.has("up") and not _last_gauge().is_empty() and _last_gauge()[0] == i.hyd[0] and _last_gauge()[1] > 20.0]]
+		"hydrant_hit": return [["Water off", s.has("up") or net.hyd_shut.has(i.hyd[0])], ["Hydrant standing again", s.has("up")], ["Its valve open", s.has("up") and _all_open()], ["Pressure checked", s.has("up") and _proved(i.hyd[0])]]
 		"hydrant_seat": return [["New main valve in", s.has("seat")], ["Hydrant's own valve open", s.has("seat") and _all_open()], ["Dry when shut", s.has("seat") and net.hyd_open.is_empty()]]
 		"curb_shut", "meter_stuck": return [["Water after the meter", s.has("good") and i.meter == "good" and i.curb > 0.98], ["Lid back on", s.has("shut") and not s.has("lid")]]
-		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and not _last_gauge().is_empty() and _last_gauge()[1] > 20.0], ["Hydrants shut", _all_shut()]]
+		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and _proved()], ["Hydrants shut", _all_shut()]]
 		"rusty": return [["Water running clear", _clean()], ["Hydrants shut", _all_shut()]]
 		"flow_test": return [["Static pressure", _gauged(i.hyd[0], false)], ["Residual, with the next one running", _gauged(i.hyd[0], true)], ["The flow of the next one", active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and d[1][2] > 300.0)], ["Hydrants shut", _all_shut()], ["Top painted the right color", i.has("class")]]
 		"sewer": return [["Line running", s.has("clear")], ["Every cover back on", s.has("clear") and not s.has("open0") and not s.has("open1") and not s.has("open2")]]
