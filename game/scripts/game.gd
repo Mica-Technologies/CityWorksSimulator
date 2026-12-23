@@ -439,8 +439,9 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	cover.say(name_, 0.4)
 	player.frozen = true
 	if player.truck:
-		truck.get_out()
+		# Stopped first: nobody gets out of a truck that rolls.
 		truck.speed = 0.0
+		truck.get_out()
 	if truck.raised:
 		truck.lower()
 	truck.set_cones(false)
