@@ -272,7 +272,7 @@ func push(what: String) -> void:
 			spreading = not spreading
 		"sand":
 			if hopper > 0.0:
-				GameState.toast.emit("There is still %s in the hopper. The loader fills it with one or the other." % ("salt" if load_ == "salt" else "sand mix"), "warn")
+				GameState.toast.emit("There's still %s in the hopper. The loader fills it with one or the other." % ("salt" if load_ == "salt" else "sand mix"), "warn")
 				return
 			load_ = "sand" if load_ == "salt" else "salt"
 			GameState.toast.emit("The loader will fill it with %s." % ("salt" if load_ == "salt" else "sand mix"), "info")

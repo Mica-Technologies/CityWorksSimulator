@@ -407,8 +407,12 @@ func _console(t: DispatchTrade) -> void:
 	await _press(page, Incidents.title("street_light"))
 	for u: DispatchBoard.Unit in _crew(t.board, q):
 		await _press(page, "unit " + u.name)
+	Keys.set_up({"desk_send": KEY_F6})
 	_key(KEY_S)
-	ok(q.sent and q.prio == 3 and q.type == "street_light", "and S sends")
+	ok(not q.sent, "a key that was changed no longer does it")
+	_key(KEY_F6)
+	Keys.set_up(GameState.binds)
+	ok(q.sent and q.prio == 3 and q.type == "street_light", "and the new one sends")
 	await get_tree().create_timer(0.3).timeout
 	page.queue_free()
 

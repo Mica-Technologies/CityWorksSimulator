@@ -279,7 +279,7 @@ func _racks() -> void:
 	Usable.make(self, Vector3(0, 1.22, 3.30), Vector3(0.86, 0.40, 0.34), func() -> String: return "Hot asphalt, %d F" % int(HOT_AT * 1.8 + 32.0) if hot else "The hot box is empty", func() -> void: wanted.emit("mix"), "Fill the shovel")
 	Usable.make(self, Vector3(-1.02, 1.32, 2.40), Vector3(0.36, 0.44, 0.66), func() -> String: return "Arrow board: %s" % mode, turn_board, "Turn the switch")
 	Usable.make(self, Vector3(-1.06, 1.62, -0.99), Vector3(0.30, 0.94, 0.16), "Scrap rack", func() -> void: wanted.emit("scrap"), "Hang it here")
-	bins.append(Usable.make(self, Vector3(0.90, 1.40, 1.09), Vector3(0.50, 0.56, 0.40), "Supplies", func() -> void: GameState.open_bins.emit(), "See what is left"))
+	bins.append(Usable.make(self, Vector3(0.90, 1.40, 1.09), Vector3(0.50, 0.56, 0.40), "Supplies", func() -> void: GameState.open_bins.emit(), "See what's left"))
 
 
 ## Shows what is on its hook.

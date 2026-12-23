@@ -249,7 +249,7 @@ func follow(p: Player) -> void:
 		_stretched_msg -= get_physics_process_delta_time()
 		if _stretched_msg <= 0.0:
 			_stretched_msg = 3.0
-			_toast("That is all the hose there is: %d ft." % roundi(length * 3.281))
+			_toast("That's all the hose there is: %d ft." % roundi(length * 3.281))
 	_last_foot = foot
 	_redraw(foot)
 

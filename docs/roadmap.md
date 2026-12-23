@@ -1,43 +1,72 @@
 # Where things stand
 
-Last updated 2026-12-23. What is merged, what waits on a branch, and what is still to be built.
+Last updated 2026-12-23. What is in the game, what is known to be wrong, what nobody has tried yet, and what comes next.
 
-## First, on `main`
+There is no release yet. `next` is where work comes together, and `main` follows it once the tests have passed.
 
-Bicycles, the fitted-out stations and shops, and paving were each tested alone. They have not been tested
-together since they were merged. Build the map, then play:
-`bases`, `bikes`, `paving`, `paving_b`, `paving_c`, `water`, `water_b`, `water_c`, `water_d`, `radio_a`,
-`alarm_c`, `menus`, `devices`, `ls`, `lesson`, `shift`, and `net_host` with `net_join`.
+## What is in
 
-## Waiting on a branch
+- **Eighteen trades**, each with its own career, truck, guide, lessons and walk-through: traffic signals, paving, road crew
+  and work zones; power, water, radio and cell; sanitation, snow and ice, and recovery; life safety, firefighting,
+  paramedics, police traffic detail and the dispatcher; the city bus and the metro.
+- **One city**, Merrimack: 10 km across, 255 signals, 39 buildings to walk into, five bus routes and two metro lines.
+- **Shared systems**: working days, saving, food, drink and rest, fuel, a work bicycle for every crew, a phone, a tablet and
+  a desk computer, weather and storms, crashes, a spoken dispatcher.
+- **Playing together**: up to eight people on a local network.
+- **Installers** for Windows, macOS and Linux can be built. None has been published.
 
-Merge one at a time, in this order. Rebuild the map after each, because most of them change it. They meet in
-`game.gd` (the list of trades), `play_test.gd`, `ui.gd`, `windows.gd`, `tools/world/build.mjs`, the README and
-`docs/testing.md`.
+## Known to be wrong
 
-| Branch | What it is | What is left |
-|---|---|---|
-| `fire-work` | Emergency lights and exit signs, calls in all 22 buildings, firefighters who walk in | Rerun `alarm` to `alarm_d`, `menus`, `title`, `ls`, `input_`, `lesson`, `shift`, `fire`. Merge first: `main` can crash while walking through a very large building (more than 64 reflection probes), and this branch fixes it |
-| `power-work` | The power company and street lighting, 23 kinds of job | `power_c`: the tree job parked the truck out of reach; the fix is in but has never run. Also never run: storm outages for a second player, and hydrants kept off the new poles. It fixes the reflection probes in its own way: keep one of the two fixes |
-| `cell-work` | The cell carrier, 17 kinds of job | `cell_e`, `radio_a` and `radio_b` pass. Rerun `radio_c` to `radio_e`, whose files it shares. |
-| `trash-work` | Sanitation and the road crew | `trash`, `road` and `trash_arm` pass, the last also with `--seed=1`, `2`, `3`, `7` and `11`. One `road` run in about twenty put 338 minutes on a ten-minute job, cause unknown: look at the minutes in its log. Rerun the other `trash` and `road` parts; `road_day` has never run. Look at new pictures of cracks, saw cuts and sealant |
+- **The first run on GitHub failed.** Four tests of the whole set did not pass, and they block a pre-release:
 
-## Still to build
+  | Test | What it said |
+  |---|---|
+  | `street-paving` | the flaggers' paddles did not turn at one trench job |
+  | `street-zone-flag_busy` | on a busy street people waited too long, an ambulance was held up, and the job got 76 marks |
+  | `saving-power` | a script error in `Truck.be_van` when a game begins in a trade with a van. Every check of the saving itself passed |
+  | `utilities` | squares of the map were made while the street lights changed |
 
-- **Work zones:** `zone` and `zone_b` have not been played with a window yet, nor `paving` to `paving_c` since they got signs
-  and flaggers. There is no pilot car, and people on foot do not take the detour round a closed sidewalk. Other trades can
-  ask for a zone (`ZoneCrew.request`), but none does yet.
-- **Dispatcher:** crews sent by the computer drive and work on the console only: nobody sees them in the street,
-  and what they mend was never broken there. Handing jobs to a real second player has not been tried.
-- **Recordings:** 21 "Fire desk" lines are missing for newer buildings, so the `radio` test fails. Run
-  `tools/voice/build.mjs` once, after every trade is merged. It needs Piper and its four voices.
-- **Fuel:** `--auto=fuel` has never been played with a window, so nobody has seen the stations yet. Their seven "Fire
-  desk" lines need recording. Traffic drives past the stations and never stops at one.
-- **Playing together:** nobody has tried two real computers or a real microphone. Another player's work is shown but
-  not shared step by step: you can mend their valve or their radio site, not roll their asphalt.
-- **Speed:** a big building's walls and fixtures are joined now. What is left is its lights: the hospital has 837,
-  and all of them count while the player is near it. Room signs and smoke detectors have far more triangles than show.
-- **Release:** bring the README up to date, run `node tools/test.mjs` and every play-through, build the
-  packages, and run the GitHub workflows for the first time.
+- **The recovery operator's crash call** gets stuck in a window when the cones go out (`--auto=tow`).
+- **Inspecting a work zone** fails in a window: there is nothing to press where the walk-through points (`--auto=zone`).
+- **Memory.** Low and High hold more video memory than they should, and 8 GB of memory is probably too little.
+  [performance.md](performance.md) has the numbers.
+- **Trash can fall outside the truck.** What drops into the hopper sometimes goes over the left edge.
+- **Cars drive through some obstacles** other than the ones they are told of.
+- **A call left half done starts over** in most trades. Only signals, power, water, the road crew, radio and cell take it up
+  where it was, and none does while playing together.
 
-More maps come later. See [maps](maps.md) for how one is made.
+## Not tried yet
+
+These have tests that nobody has seen pass in a window since the last changes to them:
+
+- the view from the seat of every vehicle: `cabs`
+- `tow_b`, `tow_c`, `zone_b`, `paving` to `paving_c`, all the `road` runs, `police`, `police_c`, `bus_b` and `trash_crush`
+- `metro`, `saving`, `walkers`, `parking`, `fuel` in trades other than the first, and `perf --only=visit` on every preset
+
+And these have no test that can answer for them:
+
+- two real computers and a real microphone
+- a dispatcher handing jobs to a second real player
+- any computer with 8 GB of memory, or with integrated graphics on Windows or Linux
+
+## Not there yet
+
+- **Work zones:** no pilot car. People on foot don't take the detour around a closed sidewalk. Other trades could ask for a
+  zone as a job (`ZoneCrew.request`), but none does.
+- **Dispatcher:** most of the crews the computer sends exist on the console only. Nobody sees them in the street, and what
+  they mend was never broken there.
+- **Fuel:** traffic drives past the stations and never stops at one.
+- **Playing together:** you see another player's work but can't share every step of it. You can fix their valve or their radio
+  site, not roll their asphalt.
+
+## Next
+
+1. **Fix the four failing tests**, then the two that get stuck in a window.
+2. **Load the city around every player**, so that people who play together can be far apart. This is being worked on.
+3. **A larger map.** It waits for the step above, and for the memory to come down.
+4. **The first pre-release.** `node tools/test.mjs` passes, the played runs have been gone through once, and then the release
+   workflow on GitHub ([releasing.md](releasing.md)). [CHANGELOG.md](../CHANGELOG.md) has what goes in the notes.
+
+**Recordings.** Every line the dispatcher can say is recorded, street and building names too, and the `radio` test fails when
+one is missing. So whoever adds a line, a street or a building lists the new lines, and they are recorded together with
+`node tools/voice/build.mjs` ([how](../tools/voice/README.md)) before the work goes to `main`.
