@@ -146,8 +146,9 @@ func _finish(reset := true) -> void:
 	for d: Device in FireFaults.of_kind(p, ["valve"]):
 		if not d.valve_open:
 			_add("valve", false, ["use", "dev"], "Open the sprinkler valve.", "The sprinklers have no water until you do.", "", d)
-	if FireFaults.of_kind(p, ["riser"]).any(func(d: Device) -> bool: return d.test_valve_open):
-		_add("shut_test", false, ["use", "dev"], "Close the inspector's test valve.", "The water has to stop before the panel can be reset.", "", FireFaults.of_kind(p, ["riser"])[0])
+	for d: Device in FireFaults.of_kind(p, ["riser"]):
+		if d.test_valve_open:
+			_add("shut_test", false, ["use", "dev"], "Close the inspector's test valve.", "The water has to stop before the panel can be reset.", "", d)
 	for c: String in game.watch.wiring[p.id].lifted:
 		_add("land_" + c, false, ["panel", "panel", "Circuits, LAND"], "Land %s again." % c, "A lifted circuit doesn't protect anyone.")
 	if reset:
@@ -267,7 +268,10 @@ func _elight_battery(_p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 
 
 func _water_test(p: Premises.Place) -> void:
-	var r: Device = FireFaults.of_kind(p, ["riser"])[0]
+	_flow(FireFaults.of_kind(p, ["riser"])[0])
+
+
+func _flow(r: Device) -> void:
 	_add("flow", _proved(r) or r.test_valve_open, ["use", "dev"], "Open the inspector's test valve on the riser.", "It lets out as much water as one head. If the switch is good, the panel goes into alarm after about ten seconds.", "Water flows to the heads", r)
 	if not _proved(r):
 		_add("flow_wait", false, ["wait"], "Wait for the waterflow switch.", "The delay keeps a surge in the street main from emptying the building.")
@@ -385,9 +389,14 @@ func _inspect(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 		_add("hand_%d" % hand.size(), false, ["use", "dev"], "Check the %s." % _place_of(hand[0]), "%d of these left." % hand.size(), "", hand[0])
 		return
 	_mend_flaw(w, f)
-	var valve: Device = FireFaults.of_kind(p, ["valve"])[0]
-	_add("shut", _proved(valve) or _job.info.get("shut", false), ["use", "dev"], "Shut the sprinkler valve and see if the panel notices.", "Its switch has to show a supervisory signal before the wheel has turned twice.", "", valve)
+	# A building may have more than one valve, and more than one riser: the inspection wants them all.
+	var valves := FireFaults.of_kind(p, ["valve"])
+	var left := valves.filter(func(d: Device) -> bool: return not _proved(d))
+	var valve: Device = valves[0] if left.is_empty() else left[0]
+	_add("shut", _proved(valve) or _job.tried.has(valve), ["use", "dev"], "Shut the sprinkler valve and see if the panel notices.", "Its switch has to show a supervisory signal before the wheel has turned twice.", "", valve)
 	_add("open", _proved(valve) and valve.valve_open, ["use", "dev"], "Now open it again.", "This is the step you can't forget.", "Valve switch works", valve)
+	if left.size() > 1:
+		return
 	var det: Array = near.call(game.alarm.round_list("detector").filter(func(d: Device) -> bool: return not _job.tried.has(d)))
 	if not det.is_empty():
 		_add("det_%d" % det.size(), false, ["tester", "dev"], "Test the %s." % _place_of(det[0]), "%d detectors left. One that stays dark has failed." % det.size(), "", det[0])
@@ -405,7 +414,10 @@ func _inspect(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 	if not pull.is_empty():
 		_add("pull_%d" % pull.size(), false, ["use", "dev"], "Pull the %s." % _place_of(pull[0]), "%d left. You reset them with the key afterward." % pull.size(), "", pull[0])
 		return
-	_water_test(p)
+	for r: Device in FireFaults.of_kind(p, ["riser"]):
+		if not _proved(r):
+			_flow(r)
+			break
 	_finish()
 
 
