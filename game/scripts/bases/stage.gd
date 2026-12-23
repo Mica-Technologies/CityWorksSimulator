@@ -180,7 +180,9 @@ func finish() -> void:
 			continue
 		points += kit.v.size()
 		var from := Time.get_ticks_usec()
-		add(kit.whole(), z[2], z[3], z[0])
+		var made := add(kit.whole(), z[2], z[3], z[0])
+		if z[0] == HighWalls.ZONE:
+			made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_note(from, z[0])
 		await breathe()
 		if not is_instance_valid(root):
