@@ -3,9 +3,12 @@ shader_type spatial;
 #include "common.gdshaderinc"
 
 uniform int kind = 0;
+// On a slab of its own rather than in the ground of the map: where it is, and how old.
+uniform bool placed = false;
+uniform float age_of = 0.35;
 varying vec3 wp;
 
-void vertex() { wp = VERTEX; }
+void vertex() { wp = placed ? (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz : VERTEX; }
 
 void fragment() {
 	vec2 p = wp.xz;
@@ -16,7 +19,7 @@ void fragment() {
 	float grain = texture(noise_tex, p * 1.9).g;
 	float dist = -VERTEX.z;
 	// At the very edge of a triangle these can run past what was put in.
-	vec2 mixed = clamp(UV2, 0.0, 1.0);
+	vec2 mixed = placed ? vec2(age_of, 0.0) : clamp(UV2, 0.0, 1.0);
 	float near = 1.0 - smoothstep(12.0, 60.0, dist);
 	vec3 col = vec3(0.5);
 	float rough = 0.9;

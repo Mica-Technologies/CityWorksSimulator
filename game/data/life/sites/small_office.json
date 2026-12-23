@@ -1485,5 +1485,12 @@
    "face": "e"
   }
  ],
- "signs": "own"
+ "signs": "own",
+ "front": "s",
+ "drives": [
+  [
+   20,
+   3.2
+  ]
+ ]
 }
