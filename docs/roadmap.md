@@ -32,8 +32,8 @@ There is no release yet. `next` is where work comes together, and `main` follows
   [performance.md](performance.md) has the numbers.
 - **Trash can fall outside the truck.** What drops into the hopper sometimes goes over the left edge.
 - **Cars drive through some obstacles** other than the ones they are told of.
-- **A call left half done starts over** in most trades. Only signals, power, water, the road crew, radio and cell take it up
-  where it was, and none does while playing together.
+- **A call left half done starts over** for the firefighter and the tow truck, and for everybody but the host while playing
+  together.
 
 ## Not tried yet
 

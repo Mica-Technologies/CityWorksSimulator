@@ -213,8 +213,8 @@ func _take_up() -> void:
 
 
 ## Alone in the city, or the host of a company who keeps this trade's books: the save is this player's own work then.
-func _mine() -> bool:
-	return not Party.on or Party.host and Party._keeper(game.crew.id if game.crew else "signal") == Party.me()
+func _mine(c: Crew = game.crew) -> bool:
+	return not Party.on or Party.host and Party._keeper(c.id if c else "signal") == Party.me()
 
 
 ## The scene stands: everything that was done at it is done again.
@@ -441,13 +441,13 @@ func promise() -> String:
 	if work.active.is_empty() or work.practice:
 		return ""
 	var whole := not half(work).is_empty()
-	if work.as_taken.is_empty() and (not whole or Party.on):
+	if work.as_taken.is_empty() and (not whole or not _mine()):
 		return "If you leave now, this call won't be kept."
 	if not whole:
 		return "If you leave now, this call goes back on your list and starts over."
-	if Party.on:
-		return "If you leave now, this call starts over when you next play together. Calls are only picked up halfway when you play alone."
-	return "If you leave now, you can pick this call up right where you left it. If you play together next time, it starts over."
+	if not _mine():
+		return "If you leave now, this call starts over when you next play together. Only the host can pick one up halfway."
+	return "If you leave now, you can pick this call up right where you left it."
 
 
 ## The same for a career that is about to be opened: the call it was left in, or "".
@@ -458,7 +458,7 @@ func waiting(c: Crew) -> String:
 	var whole := not _native(d.get("half")).is_empty()
 	var j: Variant = d.get("held", {})
 	var kept: bool = j is Dictionary and not j.is_empty()
-	if not kept and (not whole or Party.on):
+	if not kept and (not whole or not _mine(c)):
 		return ""
 	if kept and j.has("all"):
 		j = _native(j.all)
@@ -468,9 +468,9 @@ func waiting(c: Crew) -> String:
 	var title: String = str(j.get("title", "")) if j is Dictionary else ""
 	if title == "":
 		return ""
-	if whole and not Party.on:
+	if whole and _mine(c):
 		return "You were in the middle of a call: %s. You'll pick it up right where you left it." % title.to_lower()
-	return "You were in the middle of a call: %s. It starts over%s." % [title.to_lower(), ", because calls aren't picked up halfway while you play together" if whole else ""]
+	return "You were in the middle of a call: %s. It starts over%s." % [title.to_lower(), ", because only the host can pick up a call halfway while you play together" if whole else ""]
 
 
 func file() -> String:

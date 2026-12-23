@@ -120,10 +120,15 @@ up to date (`VERSION`, one step per version in `migrate`) and refuses a newer on
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got where its trade can put all of it back: signals, water, power, roads, radio and cell. The
+is saved as far as it has got in every trade but the firefighter's and the tow truck's. A few things nobody can put back
+start the call over there too, such as a crash that is being cleared or a load that is on fire.
+The host of a company goes on with theirs; the others start over. The
 trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
 was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
 `pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
+Scenes that are built by chance are built from the same dice again (`Crew.same_dice`), so only what has changed in them is
+written down. A signal too is saved as what differs from the day it was built (`Share.apart`), and so is every signal
+that was left changed with no job there (`Jobs.left`).
 A trade adds its own with `_more` and `_bring_back`. What a sanitation truck has in it stays in that truck when another
 is taken, until the night shift empties it. A test writes to memory (`Saves.away`) or to a folder of its own
 (`Saves.folder`); `Saves` itself refuses to write a player's folder in one.

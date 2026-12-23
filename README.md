@@ -198,7 +198,7 @@ If others can't find the host, let the game through the host's firewall on priva
 
 - There is no release to download, and four of the automatic tests fail on GitHub.
 - Some of the newest work has only been tested without a window, and playing together hasn't been tried on two real computers.
-- In most trades a call you leave half done starts over when you come back. Your career is always kept.
+- A call you leave half done starts over for the firefighter, the tow truck driver and anybody who joins somebody else's game. Your career is always kept.
 - Low and High use more graphics memory than they should.
 
 [docs/roadmap.md](docs/roadmap.md) has the whole list.
