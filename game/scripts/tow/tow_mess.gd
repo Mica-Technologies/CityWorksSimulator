@@ -76,7 +76,10 @@ func _over(s: Dictionary, at: Vector3) -> bool:
 ## The nearest thing left to do: [what for, where], or [].
 func next(from: Vector3) -> Array:
 	for s in spots:
-		return ["absorbent" if s.soak < 1.0 else "broom", (s.node as Decal).global_position]
+		if s.soak < 1.0:
+			return ["absorbent", (s.node as Decal).global_position]
+	if not spots.is_empty():
+		return ["broom", (spots[0].node as Decal).global_position]
 	if clean():
 		return []
 	var best := Vector3.INF

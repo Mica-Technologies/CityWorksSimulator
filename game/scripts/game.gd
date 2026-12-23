@@ -23,6 +23,8 @@ var alarm := FireTrade.new()
 var power := PowerTrade.new()
 var sanitation := Sanitation.new()
 var road := RoadCrew.new()
+var tow := TowTrade.new()
+var tow_service := TowService.new()  # the tow truck that comes by itself
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
 var radio := RadioTrade.new()
@@ -105,11 +107,13 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, sanitation, road, radio, cell, dispatch]:
+	for c: Crew in [alarm, power, water, paving, sanitation, road, tow, radio, cell, dispatch]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+	add_child(tow_service)
+	tow_service.setup(self)
 	air.game = self
 	add_child(air)
 	together.game = self
