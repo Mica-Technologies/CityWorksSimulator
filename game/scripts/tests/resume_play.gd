@@ -180,10 +180,12 @@ func leave(id: String) -> void:
 	c.practice = true
 	if game.windows.busy():
 		game.windows.close()
+	var drove := false
 	for i in 900:
 		if game.keeper._half.is_empty():
 			break
 		if i == 120 and not c.active.is_empty() and c is Crew:
+			drove = true
 			await c.go_to(c.active)
 		await t.frames(1)
 	if c.active.is_empty():
@@ -198,7 +200,7 @@ func leave(id: String) -> void:
 		# What was open comes back shut.
 		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock"].any(func(q: String) -> bool: return q in now[i][0]))
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
-		t.ok(absf(c.minutes - minutes) < 0.5 and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
+		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
 		t.ok(have == parts, "%s at %s: the same parts: %s, now %s" % [kind, id, parts[1], have[1]])
 	if c is Crew:

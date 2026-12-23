@@ -314,6 +314,34 @@ func _clear_the_scene() -> void:
 	grid().set_out("job")
 
 
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return _built
+
+
+## The list of acts comes out the same for the same job, so what each has changed is done over in the order it was done.
+## Whoever was down in the vault stands beside it, and climbs down again.
+func unpack_job(d: Dictionary) -> bool:
+	unpack_far(d)
+	var did: Dictionary = active.info.get("did", {})
+	if active.has("room") and did.has("down") and not did.has("up"):
+		did.erase("down")
+	var kept: Array = active.deeds.duplicate(true)
+	var m := minutes
+	for k: String in did.keys():
+		var a := act_of(k)
+		if a.is_empty():
+			return false
+		if a.has("fx") and not (active.has("room") and k in ["down", "up"]):
+			a.fx.call()
+		while not _later.is_empty():
+			_later.pop_front()[1].call()
+	active.deeds = kept
+	minutes = m
+	return true
+
+
 func undo(f: Callable) -> void:
 	_undo.append(f)
 
