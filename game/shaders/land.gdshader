@@ -98,6 +98,8 @@ void fragment() {
 		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(slope.x, 0.0, slope.y, 0.0)).xyz);
 	}
 	wetten(p, col, rough, soak);
+	// Streets near the player have their snow laid over them, with the marks of plows and tyres.
+	if (snow > 0.0) snowed(p, kind == 0 ? smoothstep(190.0, 240.0, dist) : (kind == 1 ? 0.62 : 1.0), col, rough);
 	ALBEDO = clamp(col, 0.0, 1.0);
 	ROUGHNESS = clamp(rough, 0.02, 1.0);
 	SPECULAR = kind == 3 || kind == 4 ? 0.12 : 0.4;
