@@ -53,6 +53,44 @@ func _trucks() -> void:
 		await get_tree().process_frame
 
 
+func _road() -> void:
+	GameState.player = Player.new()
+	var r := RoadTruck.make()
+	add_child(r)
+	r.set_physics_process(false)
+	r.mode = "caution"
+	r.hot = true
+	await shoot("road_f", Vector3(-6.2, 2.6, -8.6), Vector3(0, 1.45, -0.4), 42.0)
+	await shoot("road_b", Vector3(5.4, 2.8, 8.2), Vector3(0, 1.45, 0.6), 42.0)
+	await shoot("road_side", Vector3(4.6, 2.2, 0.4), Vector3(0.8, 1.7, 0.4), 50.0)
+	await shoot("road_deck", Vector3(-4.2, 2.7, 0.9), Vector3(-0.2, 1.45, 0.5), 50.0)
+	r.queue_free()
+	var x := -2.6
+	for k: String in ["striper", "saw", "plate", "shovel_full", "blower", "tack", "sealer", "gun", "wire", "driver", "template"]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = RoadModels.tool(k)
+		mi.position = Vector3(x, 0.02 if k in ["striper", "saw", "plate"] else 0.5, 0)
+		mi.rotation.y = -0.6
+		add_child(mi)
+		x += 1.0 if k in ["striper", "saw", "plate"] else 0.45
+	await shoot("road_tools", Vector3(0.2, 1.7, 4.6), Vector3(0.2, 0.45, 0), 60.0)
+	var a := WorkZone.sign_("ahead")
+	add_child(a)
+	a.position = Vector3(-1.2, 0, -4)
+	a.rotation.y = PI
+	var c := WorkZone.cone()
+	add_child(c)
+	c.position = Vector3(0, 0, -4)
+	var w := RoadSign.wreck()
+	add_child(w)
+	w.position = Vector3(1.5, 0, -3)
+	var f := RoadSign.face()
+	add_child(f)
+	f.position = Vector3(1.0, 0.8, -4.5)
+	f.rotation.y = PI
+	await shoot("road_signs", Vector3(0.2, 1.6, -0.6), Vector3(0.2, 0.7, -4), 60.0)
+
+
 func _items() -> void:
 	var x := -4.2
 	var z := 0.0

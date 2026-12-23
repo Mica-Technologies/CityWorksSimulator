@@ -47,6 +47,10 @@ func _go() -> void:
 		GameState.trade = "sanitation"
 		await game.begin("practice")
 		await TrashPlay.new(self).call(part)
+	elif part.begins_with("road"):
+		GameState.trade = "road"
+		await game.begin("practice")
+		await RoadPlay.new(self).call(part)
 	else:
 		await game.begin("practice")
 		await call("_" + part)
