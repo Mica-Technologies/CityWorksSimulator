@@ -162,7 +162,9 @@ func _ready() -> void:
 	_speed = _line(38, UI.DARK.TEXT, true)
 	_speed.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_speed.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_speed.position.y -= 24
+	# Over the row of keys, which can be as wide as the screen.
+	_speed.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_speed.offset_bottom = -64
 	_root.add_child(_speed)
 	_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -467,6 +469,8 @@ func _slow() -> void:
 	if GameState.help >= 1:
 		if pl.truck:
 			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), game.devices.at_hand()]]
+			if pl.truck is EngineTruck:
+				s = pl.truck.hints()
 		elif pl.bike:
 			s = [[Keys.title("forward") + " " + Keys.title("back"), "pedal, brake"], [Keys.title("run"), "pedal hard"], [Keys.title("work"), "bell"], [Keys.title("use"), "get off"], [Keys.title("phone"), "phone"]]
 		elif pl.close_up:

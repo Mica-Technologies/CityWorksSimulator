@@ -20,6 +20,7 @@ var active := {}                  # empty when all is quiet
 var _rng := RandomNumberGenerator.new()
 var _gens := {}                   # site id -> the generator standing there
 var _slow := 0.0
+var _since := 0.0               # seconds not reckoned yet: batteries and drivers need no finer step
 
 
 func setup(g: Game) -> void:
@@ -208,7 +209,10 @@ func dark() -> void:
 func _process(delta: float) -> void:
 	if not game.started or active.is_empty():
 		return
-	pass_(delta)
+	_since += delta
+	if _since >= 0.25:
+		pass_(_since)
+		_since = 0.0
 	_slow -= delta
 	if _slow <= 0.0:
 		_slow = 1.0

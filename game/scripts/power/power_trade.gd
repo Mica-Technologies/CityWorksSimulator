@@ -236,7 +236,7 @@ func actions(_j: Dictionary) -> Array:
 	if too_far():
 		out.append(["Move the truck there", func() -> void:
 			game.windows.close()
-			go_to(active), true])
+			game.reach(spot(active).name, things[next().on].global_position, true), true])
 	return out
 
 

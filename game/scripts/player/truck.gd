@@ -7,6 +7,7 @@ const BASE := 4.4
 const REACH := 13.0
 const ARMS := Vector2(6.4, 7.6)      # the two arms of the boom
 
+var eyes := SEAT                    # where the driver's eyes are
 var speed := 0.0
 var steer := 0.0
 var driver: Player = null
@@ -265,6 +266,7 @@ func set_cones(on: bool) -> void:
 	_cones.add_child(mi)
 	# The lane under the truck closes, and traffic moves over for it.
 	var best := 2.4
+	var from := 0.0
 	for q: Array in traffic._near:
 		var l := traffic.lane(q[0])
 		for i in l.pts.size() - 1:
@@ -273,7 +275,9 @@ func set_cones(on: bool) -> void:
 			if far < best:
 				best = far
 				_closed = l.id
-				traffic.closed[l.id] = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - 24.0)
+				from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - 24.0)
+	if _closed >= 0:
+		traffic.closed[_closed] = from
 
 
 func _cone(kit: Dictionary, p: Vector3) -> void:

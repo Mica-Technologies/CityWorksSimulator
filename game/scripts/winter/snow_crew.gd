@@ -56,6 +56,9 @@ var _felled: Array = []
 var _iron: Array = []
 var _next := {}
 var _next_t := 0.0
+var _plowed := {}                    # [street, block of it] -> [how often it was worked on, how it is]: everybody's
+var _storms := {}                    # player -> the weather of the winter they work in: not this one's
+var _field: SnowField                # whose streets those are
 
 
 func _init() -> void:
@@ -119,6 +122,74 @@ func outfit() -> void:
 func berth() -> Array:
 	var b := base()
 	return [b.at(37.5, 0.0, 4.0), Vector3.RIGHT] if b else []
+
+
+# ---------------------------------------------------------------- what the others in the company see of it
+
+func shared() -> Array:
+	return [
+		["snow.storm", _storms_now, func(k: int, v: Variant) -> void:
+			if v == null:
+				_storms.erase(k)
+			else:
+				_storms[k] = v
+			_hear_storm(), false, func(_k: int, v: Array) -> Array: return v.map(func(x: float) -> float: return snappedf(x, 0.25))],
+		["snow.streets", _plowed_now, func(k: Vector2i, v: Variant) -> void:
+			_plowed_now()
+			if v == null:
+				_plowed.erase(k)
+			else:
+				_plowed[k] = v
+				_put_block(k), false, func(_k: Vector2i, v: Array) -> int: return v[0]],
+	]
+
+
+## The host hears of everybody's winter here, and passes it on with the clock.
+func _storms_now() -> Dictionary:
+	_hear_storm()
+	if not game.winter.on or game.winter.heard:
+		return _storms
+	var out := _storms.duplicate()
+	out[Party.works.facts.me] = game.winter.wire()
+	return out
+
+
+func _hear_storm() -> void:
+	if Party.host and (game.winter.heard or not _storms.is_empty()):
+		game.winter.hear(_storms.values()[0] if not _storms.is_empty() else [])
+
+
+func _plowed_now() -> Dictionary:
+	var f := game.winter.field
+	if f != _field:
+		if _field != null:
+			_plowed.clear()
+		_field = f
+		if f != null:
+			for k: Vector2i in _plowed:
+				_put_block(k)
+	if f == null:
+		return _plowed
+	for all: Dictionary in [f.streets, f.corners]:
+		for t: SnowField.Street in all.values():
+			if not t.worked:
+				continue
+			for b in t.work.size():
+				var k := Vector2i(t.e if t.node < 0 else -1 - t.node, b)
+				if t.work[b] > 0 and (not _plowed.has(k) or _plowed[k][0] != t.work[b]):
+					_plowed[k] = [t.work[b], f.cells_of(t, b)]
+	return _plowed
+
+
+func _put_block(k: Vector2i) -> void:
+	var v: Array = _plowed[k]
+	var t := _field.named(k.x) if _field != null else null
+	if t != null and v.size() == 2 and v[0] is int and v[1] is PackedFloat32Array:
+		_field.put_block(t, k.y, v[0], v[1])
+
+
+func scenery() -> Array:
+	return super() + ([_loader, _tank] + _felled.map(func(q: Array) -> Node: return q[1])).filter(func(n: Variant) -> bool: return is_instance_valid(n))
 
 
 # ---------------------------------------------------------------- the yard
@@ -323,8 +394,7 @@ func _bury() -> void:
 			t.loose[i * t.m + k] = 0.2 if t.strips[k][2] != "edge" else 1.0
 		for side in 2:
 			t.bank[side][i] = 0.45
-	t.worked = true
-	t.dirty = true
+		t.touch(i)
 	active.info.bites = [BITES, BITES]
 
 
