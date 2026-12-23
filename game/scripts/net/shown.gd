@@ -7,7 +7,7 @@ var world: World
 var wants := {}                      # key -> true
 var asked := {}
 var nodes := {}                      # their id -> the node here
-var _to := {}                        # their id -> where it is going
+var _to := {}                        # their id -> the Glide that takes it where it is going
 var _states := {}                    # their id -> its state, for those that wait for something
 var _res := {}                       # key -> the resource
 
@@ -30,8 +30,11 @@ func drop(ids: Array) -> void:
 func move(list: Array, now := false) -> void:
 	for q: Variant in list:
 		if q is Array and q.size() == 2 and q[1] is Transform3D and nodes.has(q[0]):
-			_to[q[0]] = q[1]
+			if not _to.has(q[0]):
+				_to[q[0]] = Glide.make(_of(q[0]))
+			_to[q[0]].aim(q[1])
 			if now or _of(q[0]).origin.distance_to(q[1].origin) > 8.0:
+				_to.erase(q[0])
 				_settle(q[0], q[1])
 
 
@@ -287,17 +290,15 @@ func _build(d: Dictionary) -> Resource:
 
 
 func _process(delta: float) -> void:
-	var k := 1.0 - exp(-delta * 12.0)
 	for id: int in _to.keys():
 		if not is_instance_valid(nodes.get(id)):
 			_to.erase(id)
 			continue
 		var n: Node3D = nodes[id]
+		var g: Glide = _to[id]
 		var was := n.position
+		n.transform = g.step(delta)
 		if n is Human:
-			n.transform = Transform3D(_to[id].basis, n.position.lerp(_to[id].origin, k))
 			(n as Human).walk(Vector2(n.position.x - was.x, n.position.z - was.z).length() / maxf(delta, 0.001), delta)
-		else:
-			n.transform = n.transform.interpolate_with(_to[id], k)
-		if n.transform.is_equal_approx(_to[id]):
+		if g.there():
 			_to.erase(id)

@@ -97,6 +97,7 @@ var _on_node := {}                          # node -> cars on a way across it
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
+var _part := 1.0                            # how far the picture is from one step to the next
 var _planned := false
 var _ways := 0
 var _seen := 0.0
@@ -108,7 +109,7 @@ var _boxes: Array[AnimatableBody3D] = []
 var _shapes: Array[BoxShape3D] = []
 var _beams: Array[SpotLight3D] = []
 
-const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["engine", 0.0], ["ambulance", 0.0]]
+const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["engine", 0.0], ["tow", 0.0], ["ambulance", 0.0]]
 const DEMAND := [0.10, 0.06, 0.05, 0.05, 0.08, 0.22, 0.55, 0.95, 1.0, 0.75, 0.68, 0.72, 0.80, 0.78, 0.84, 0.98, 1.08, 1.10, 0.85, 0.62, 0.48, 0.38, 0.27, 0.17]
 
 
@@ -1386,7 +1387,13 @@ func _sense(s: SignalSite) -> void:
 		q.seen = on or q.get("stuck", false)
 
 
+## Where a car is in this picture, between its last two steps: for whatever is drawn on it or in place of it.
+func shown_at(c: Car) -> Transform3D:
+	return Transform3D(Basis.looking_at(c.old_dir.lerp(c.dir, _part), Vector3.UP), c.old_pos.lerp(c.pos, _part))
+
+
 func _draw(f: float) -> void:
+	_part = f
 	var n := {}
 	for k: String in _mm:
 		n[k] = 0

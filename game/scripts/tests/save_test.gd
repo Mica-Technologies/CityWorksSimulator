@@ -1,0 +1,456 @@
+extends Node
+## Saving, with no screen: every trade's career goes out to a file and comes back the same, with its calls, its parts
+## and what is in its truck; a damaged file gives way to the one before; an older save opens and a newer one is left
+## alone; and a test writes nothing where a player's careers are. Everything it writes is in a folder of its own.
+##   godot --headless --path game res://scenes/save_test.tscn -- --test
+## `--only=files` leaves out the city, `--only=water,snow` takes some of the trades, `--steps` says when each was done.
+
+var bad := 0
+var n := 0
+var game: Game
+var dir := ""
+var only: PackedStringArray = []
+
+
+func ok(c: bool, what: String) -> void:
+	n += 1
+	if GameState.args.has("steps"):
+		print("%6.1f %s" % [Time.get_ticks_msec() / 1000.0, what])
+	if not c:
+		bad += 1
+		print("FAIL ", what)
+
+
+func _ready() -> void:
+	only = str(GameState.args.get("only", "")).split(",", false)
+	dir = OS.get_temp_dir().path_join("city_works_save_test_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(dir)
+	var before := _real()
+	Saves.folder = dir
+	_files()
+	_versions()
+	_old_names()
+	if not only.has("files"):
+		await _city()
+	Saves.finish()
+	Saves.folder = Saves.HOME
+	_nothing_real(before)
+	_sweep(dir)
+	print("saving: %d checks, %d failed" % [n, bad])
+	get_tree().quit(1 if bad else 0)
+
+
+## What is in the player's own folder, and when it was written.
+func _real() -> Dictionary:
+	var out := {}
+	for f in DirAccess.get_files_at(Saves.HOME):
+		out[f] = [FileAccess.get_modified_time(Saves.HOME + f), FileAccess.get_md5(Saves.HOME + f)]
+	return out
+
+
+func _sweep(d: String) -> void:
+	for f in DirAccess.get_files_at(d):
+		DirAccess.remove_absolute(d.path_join(f))
+	for q in DirAccess.get_directories_at(d):
+		_sweep(d.path_join(q))
+	DirAccess.remove_absolute(d)
+
+
+func _put(name_: String, text: String) -> void:
+	var f := FileAccess.open(dir.path_join(name_), FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func _text(name_: String) -> String:
+	return FileAccess.get_file_as_string(dir.path_join(name_)) if FileAccess.file_exists(dir.path_join(name_)) else ""
+
+
+# ---------------------------------------------------------------- the files
+
+func _files() -> void:
+	const F := "user://a_career.json"
+	ok(not Saves.has(F) and Saves.open(F).is_empty() and Keeper.about(F) == "", "no career, and nothing to say about it")
+	Saves.save(F, {"money": 1.0})
+	ok(Saves.has(F) and Saves.open(F).money == 1.0, "a career is there as soon as it is saved")
+	Saves.save(F, {"money": 2.0})
+	Saves.finish()
+	ok(_text("a_career.json").contains("2.0") and _text("a_career.json.old").contains("1.0") and _text("a_career.json.new") == "", "the one before is kept, and nothing else is left over")
+	for i in 40:
+		Saves.save(F, {"money": 100.0 + i})
+	Saves.finish()
+	ok(Saves.open(F).money == 139.0, "of many at once the last one counts")
+	# Cut short, as by a power cut.
+	Saves.save(F, {"money": 200.0})
+	Saves.save(F, {"money": 201.0})
+	Saves.finish()
+	var older: float = JSON.parse_string(_text("a_career.json.old")).money
+	_put("a_career.json", _text("a_career.json").left(9))
+	ok(Saves.open(F).get("money") == older and Saves.fell.has(Saves.at(F)), "a file cut short gives way to the one before")
+	Saves.save(F, {"money": 300.0})
+	Saves.finish()
+	ok(Saves.open(F).money == 300.0 and JSON.parse_string(_text("a_career.json.old")).money == older and _text("a_career.json.damaged") != "", "the damaged one does not push out the good one")
+	# Stopped between the two steps of putting the new one in place.
+	DirAccess.rename_absolute(Saves.at(F), Saves.at(F) + ".new")
+	ok(Saves.has(F) and Saves.open(F).money == 300.0, "stopped half way, the new one is found")
+	for q: String in ["", ".new", ".old"]:
+		_put("a_career.json" + q, "")
+	ok(Saves.open(F).is_empty() and Saves.lost(F) and Keeper.about(F) != "", "with every copy gone it says so")
+	Saves.write(F, "{\"money\": ")
+	Saves.finish()
+	ok(Saves.trouble() != "" and Saves.trouble() == "", "what cannot be read back is not put in place, and that is said once")
+	# In somebody else's company.
+	Saves.away = {}
+	var told := []
+	Saves.sent = func(f: String, t: String) -> void: told.append([f, t])
+	Saves.save("user://b_career.json", {"money": 5.0})
+	ok(told.size() == 1 and told[0][0] == "b_career.json" and Saves.open("user://b_career.json").money == 5.0, "in another company it goes to the host")
+	Saves.save("user://needs.json", {"signal": {}}, true)
+	Saves.finish()
+	ok(told.size() == 1 and _text("needs.json") != "" and _text("b_career.json") == "", "and what is the player's own stays here")
+	Saves.away = null
+	Saves.sent = Callable()
+
+
+func _versions() -> void:
+	const F := "user://c_career.json"
+	_put("c_career.json", JSON.stringify({"money": 7.0, "shop": {"orders": [{"type": "filter", "n": 1, "due": 5.0}]}}))
+	var d := Saves.open(F)
+	ok(int(d.v) == Saves.VERSION and d.shop.orders[0].rush == false and d.money == 7.0, "a save from before versions is brought up to date")
+	var future := JSON.stringify({"v": Saves.VERSION + 1, "money": 9.0})
+	_put("d_career.json", future)
+	ok(Saves.newer("user://d_career.json") and Saves.open("user://d_career.json").is_empty(), "a save from a newer game is not opened")
+	ok("newer version" in Keeper.about("user://d_career.json"), "and the player is told why")
+	Saves.save("user://d_career.json", {"money": 1.0})
+	Saves.finish()
+	ok(_text("d_career.json") == future and _text("d_career.json.old") == "", "and nothing is written over it")
+	_put("e_career.json", future)
+	Saves.save("user://e_career.json", {"money": 1.0})
+	Saves.finish()
+	ok(_text("e_career.json") == future, "not even when nobody has looked at it first")
+
+
+## The folders of the names the game had before.
+func _old_names() -> void:
+	var here := dir.path_join("New Name")
+	var old := dir.path_join("Old Name")
+	DirAccess.make_dir_recursive_absolute(here)
+	DirAccess.make_dir_recursive_absolute(old)
+	_put("Old Name/career.json", "{\"money\": 3}")
+	_put("Old Name/fire_career.json", "{\"money\": 4}")
+	_put("New Name/fire_career.json.old", "{\"money\": 5}")
+	GameState.bring(here, ["Old Name"])
+	ok(_text("New Name/career.json") == "{\"money\": 3}", "a career comes along from the old name")
+	ok(_text("New Name/fire_career.json") == "", "but not over one that has only its copy left")
+
+
+## Whatever asks for it, a test does not write where the careers are.
+func _nothing_real(before: Dictionary) -> void:
+	GameState.args.saves = "1"
+	Saves.save("user://zz_career.json", {"money": 1.0})
+	if game:
+		game.keeper.forced = true
+		game.save_now()
+		game.work.save()
+	Saves.finish()
+	GameState.args.erase("saves")
+	ok(not Saves.on(), "a test does not save by itself")
+	var after := _real()
+	for f: String in after:
+		ok(before.get(f) == after[f] or not (f.contains(".json") or f == "settings.cfg"), "untouched: %s" % f)
+	ok(not after.has("zz_career.json"), "and nothing new is there")
+
+
+# ---------------------------------------------------------------- the trades
+
+func _city() -> void:
+	GameState.trade = "water"
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child.call_deferred(main)
+	var end := Time.get_ticks_msec() + 80000
+	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+		await get_tree().process_frame
+		for c in main.get_children():
+			if c is Game:
+				game = c
+	ok(game != null and game.ready_, "the city opens")
+	if game == null or not game.ready_:
+		return
+	if only.is_empty() or only.has("signal"):
+		await _signal()
+	if only.is_empty() or only.has("when"):
+		await _when()
+	# Those with a truck of their own come last: it takes the place of the van.
+	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "metro"]:
+		if game.crews.has(id) and (only.is_empty() or only.has(id)):
+			await _trade(game.crews[id])
+	for id: String in game.crews:
+		ok(id in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "metro"], "%s is in this test" % id)
+
+
+func _cost(id: String) -> void:
+	game.keeper.forced = true
+	var all := []
+	for i in 9:
+		ok(game.save_now(), "%s: saved" % id)
+		all.append(Saves.cost)
+	all.sort()
+	game.keeper.forced = false
+	Saves.finish()
+	print("%s: %.2f ms of a frame, %.1f at worst, %d kB" % [id, all[4], all[8], _text(game.keeper.file().get_file()).length() / 1024])
+
+
+## A call as it stands on the list, in words that can be compared.
+func _plain(j: Dictionary) -> String:
+	return var_to_str(Keeper.pack_job(j, game.crew == null))
+
+
+func _signal() -> void:
+	GameState.trade = "signal"
+	await game.begin("new")
+	var jobs := game.jobs
+	jobs.money = 4321.0
+	jobs.done_count = 12
+	jobs.stars_sum = 50
+	game.career.order("filter", true)
+	game.career.order("relay", false)
+	Kit.load_up("load_switch")
+	BikeBag.pack("relay")
+	var stock := BikeBag.kept()
+	var waiting: Array = jobs.open.map(_plain)
+	var id: int = jobs.open[0].site.id
+	jobs.take(jobs.open[0])
+	Kit.draw("load_switch")
+	game.truck.put(game.truck.global_position + Vector3(400, 0, 0), Vector3.FORWARD)
+	var at := game.truck.global_position
+	_cost("signal")
+	var now := game.career.now
+	jobs.give_up()
+	jobs.open.clear()
+	jobs.money = 0.0
+	jobs.done_count = 0
+	Kit.reset()
+	game.started = false
+	await game.begin("continue")
+	ok(jobs.money == 4261.0 and jobs.done_count == 12 and jobs.stars_sum == 50, "signal: money and record: %s" % jobs.money)
+	ok(jobs.active.is_empty() and jobs.open.slice(0, waiting.size()).map(_plain) == waiting and jobs.open[0].site.id == id, "signal: the call in hand is back on top of the list, and the others are there")
+	ok(game.career.orders.size() == 2 and game.career.orders[0].rush, "signal: what is on order")
+	ok(absf(game.career.now - now) < 1.0, "signal: the time of day")
+	ok(BikeBag.has("relay") and BikeBag.kept() == stock, "signal: every part is somewhere, and one of them in the bag")
+	# With no working day at the shop, as in a test, the start is at a signal: the way back is asked for here.
+	game.keeper._where = {"truck": [at.x, at.y, at.z, 0.0]}
+	ok(await game.keeper.go_back() and Vector2(game.truck.global_position.x - at.x, game.truck.global_position.z - at.z).length() < 1.0, "signal: the truck is where it was left")
+	# A study.
+	var pro := game.projects
+	pro.offer = {}
+	pro.active = {}
+	pro.find_one()
+	pro.take(pro.offer)
+	pro.active.counted[1] = true
+	pro.active.plans[0].offset = 11.0
+	while pro.busy():
+		await get_tree().process_frame
+	pro.save()
+	var was := pro.active
+	pro.active = {}
+	pro.restore()
+	ok(not pro.active.is_empty() and pro.active.street == was.street and pro.active.plans == was.plans and pro.active.was == was.was and pro.active.counted == was.counted and pro.active.pay == was.pay, "signal: a timing study goes on")
+	while pro.busy():
+		await get_tree().process_frame
+	ok(is_equal_approx(float(pro.active.before.index), float(was.before.index)), "signal: and is measured against the same street")
+	var first: SignalSite = was.street.sites[0]
+	var slot: int = Corridor.PERIODS[was.period][1] - 1
+	pro.give_up()
+	ok(was.old[0][1] == null or first.ctl.prog.patterns[slot] == was.old[0][1], "signal: and given up, the street has the plans it had before")
+	# Clocked out, and then the game was closed.
+	var day := game.career.day()
+	game.career.clock_out()
+	jobs.save()
+	game.started = false
+	await game.begin("continue")
+	ok(game.career.day() > day and not game.career.turned_in and is_equal_approx(floorf(game.career.minute()), Career.START), "signal: the game was closed after clocking out, and it is the next morning")
+
+
+## When it is saved, and coming back to a truck and a bicycle that were left in the street.
+func _when() -> void:
+	var c: Crew = game.water
+	const F := "water_career.json"
+	GameState.trade = "water"
+	await game.begin("new")
+	c.practice = true
+	game.keeper.forced = true
+	ok(not game.save_now(), "practice is not saved")
+	c.practice = false
+	var saved := func() -> Dictionary:
+		await get_tree().process_frame
+		await get_tree().process_frame
+		Saves.finish()
+		return JSON.parse_string(_text(F)) if _text(F) != "" else {}
+	game.save_now()
+	var part: String = c.parts.keys()[0]
+	c.order(part, true)
+	var d: Dictionary = await saved.call()
+	ok(d.shop.orders.size() == 1 and d.money == c.money, "an order is saved at once, with what it cost")
+	c.take(c.open[0])
+	d = await saved.call()
+	ok(d.has("held"), "and a call that is taken")
+	c.give_up()
+	d = await saved.call()
+	ok(not d.has("held") and d.money == c.money, "and one that is given up, with the penalty")
+	c.money = 777.0
+	game.keeper._process(Keeper.EVERY - 5.0)
+	d = await saved.call()
+	ok(d.money != 777.0, "nothing asks for a save")
+	game.keeper._process(6.0)
+	d = await saved.call()
+	ok(d.money == 777.0, "and a while later it is saved by itself")
+	c.money = 778.0
+	game.keeper.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	d = await saved.call()
+	ok(d.money == 778.0, "going to another window saves")
+	c.money = 779.0
+	game.keeper.notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	ok(JSON.parse_string(_text(F)).money == 779.0, "closing the game saves, and waits for the disk")
+	# Somebody else's company, all of a sudden: this career is not theirs, and theirs is not this player's.
+	Saves.away = {}
+	ok(not game.save_now() and Saves.away.is_empty(), "a career of one's own is not written into another company")
+	Saves.away = null
+	# Out in the street, by bicycle.
+	var at := game.truck.global_position + Vector3(300, 0, 200)
+	game.truck.put(at, Vector3.RIGHT)
+	game.bikes.bike.put(at + Vector3(60, 0, 0), Vector3.RIGHT)
+	at = game.truck.global_position
+	var bike := game.bikes.bike.global_position
+	c.night = true
+	game.save_now()
+	game.keeper.forced = false
+	game.started = false
+	var said := []
+	var hear := func(t: String, _k: String) -> void: said.append(t)
+	GameState.toast.connect(hear)
+	Saves.finish()
+	_put(F + ".old", _text(F))
+	_put(F, "{")
+	await game.begin("continue")
+	GameState.toast.disconnect(hear)
+	ok(Vector2(game.truck.global_position.x - at.x, game.truck.global_position.z - at.z).length() < 1.0 and game.player.global_position.distance_to(at) < 8.0, "the truck is where it was left, and the player beside it")
+	ok(Vector2(game.bikes.bike.global_position.x - bike.x, game.bikes.bike.global_position.z - bike.z).length() < 1.0, "and so is the bicycle")
+	ok(c.night, "still out on call")
+	ok(said.any(func(t: String) -> bool: return "damaged" in t), "a damaged save is said, once the player can read it")
+	game.keeper.forced = true
+	await game.next_day()
+	d = await saved.call()
+	ok(game.bikes.bike.stowed or c.base().gap(game.bikes.bike.global_position) < Keeper.OUT, "in the morning the bicycle is in its rack")
+	ok(c.base().gap(game.truck.global_position) < Keeper.OUT and Vector2(d.where.truck[0] - at.x, d.where.truck[2] - at.z).length() > 50.0, "and the truck is at the shop, which is what is saved")
+	game.keeper.forced = false
+
+
+func _trade(c: Crew) -> void:
+	GameState.trade = c.id
+	game.started = false
+	await game.begin("new")
+	c.set_process(false)
+	game.keeper.forced = false
+	c.money = 1234.5
+	c.done_count = 7
+	c.stars_sum = 30
+	c.standing = 71.0
+	c.record = ["Monday, week 1. A job, Mill Street."]
+	var parts: Array = c.parts.keys().filter(func(k: String) -> bool: return int(Kit.stock.get(k, 0)) > 0)
+	if not parts.is_empty():
+		c.order(parts[0], true)
+		c.order(parts[0], false)
+		Kit.load_up(parts[-1])
+	var stock := BikeBag.kept()
+	var money := c.money
+	var waiting: Array = c.open.map(_plain)
+	if c.id != "dispatch":
+		ok(waiting.size() > 0 and not waiting.any(func(s: String) -> bool: return s == "{}"), "%s: every call can be written down" % c.id)
+		_fit(c)
+		c.take(c.open[0])
+		for i in 3:
+			await get_tree().process_frame
+	else:
+		_fit(c)
+	_cost(c.id)
+	var saved := _text(c.file().get_file())
+	ok(JSON.parse_string(saved) is Dictionary, "%s: it is a whole file" % c.id)
+	# Everything else, and then the career again.
+	c.give_up()
+	c.money = 0.0
+	c.done_count = 0
+	c.stars_sum = 0
+	c.orders = []
+	c.record = []
+	_unset(c)
+	Kit.reset()
+	c.begin("continue")
+	ok(is_equal_approx(c.money, money) and c.done_count == 7 and c.stars_sum == 30 and is_equal_approx(c.standing, 71.0) and c.record.size() == 1, "%s: money and record" % c.id)
+	ok(c.orders.size() == (0 if parts.is_empty() else 2) and (parts.is_empty() or c.orders[0].rush), "%s: what is on order" % c.id)
+	ok(BikeBag.kept() == stock, "%s: every part is back" % c.id)
+	ok(c.open.slice(0, waiting.size()).map(_plain) == waiting, "%s: the same calls, the one in hand first" % c.id)
+	_same(c)
+	if c.id != "dispatch":
+		# It can be taken again, from what was read.
+		c.take(c.open[0])
+		await get_tree().process_frame
+		ok(not c.active.is_empty() and c.spot(c.active).name != "", "%s: the call can be taken again" % c.id)
+		c.give_up()
+	# A save from before there were versions.
+	var old: Dictionary = JSON.parse_string(saved)
+	for k: String in ["v", "calls", "held", "bag", "hands", "where", "city"]:
+		old.erase(k)
+	for k: String in ["night", "turned_in"]:
+		old.shop.erase(k)
+	_put(c.file().get_file(), JSON.stringify(old))
+	Kit.reset()
+	c.begin("continue")
+	ok(is_equal_approx(c.money, money) and c.done_count == 7 and (c.id == "dispatch" or not c.open.is_empty()), "%s: an older save opens, with new calls" % c.id)
+	c.open.clear()
+	c.set_process(true)
+
+
+## What only some trades have.
+func _fit(c: Crew) -> void:
+	match c.id:
+		"sanitation":
+			c.truck.fuel = 0.4
+			c.truck.packer.kg = 900.0
+			c.truck.packer.m3 = 3.0
+			c.state.sidekick.rig = {"kind": "sidekick", "kg": 500.0, "m3": 2.0, "fuel": 0.7, "wear": 0.2, "dirt": 0.4, "faults": [], "trail": 0.0}
+		"snow":
+			c.truck.hopper = 3100.0
+			c.truck.tank = 55.0
+			c.truck.load_ = "sand"
+		"dispatch":
+			c.shift = {"calls": 3, "stars": 12, "late": 1}
+			c.log_ = [{"n": 4, "title": "Alarm", "place": "Mill Street", "stars": 4, "why": "Quick"}]
+		"power": c.swapped = {3: 1}
+
+
+func _unset(c: Crew) -> void:
+	match c.id:
+		"sanitation":
+			c.truck.fuel = 1.0
+			c.truck.packer.kg = 0.0
+			c.state.sidekick.erase("rig")
+		"snow":
+			c.truck.hopper = 0.0
+			c.truck.tank = 0.0
+			c.truck.load_ = "salt"
+		"dispatch":
+			c.shift = {"calls": 0, "stars": 0, "late": 0}
+			c.log_ = []
+		"power": c.swapped = {}
+
+
+func _same(c: Crew) -> void:
+	match c.id:
+		"sanitation":
+			ok(is_equal_approx(c.truck.packer.kg, 900.0) and is_equal_approx(c.truck.packer.m3, 3.0) and absf(c.truck.fuel - 0.4) < 0.01, "sanitation: the truck has the load and the fuel it had before the round: %s kg" % c.truck.packer.kg)
+			ok(c.state.sidekick.rig.kg == 500.0, "sanitation: and the one in the yard has its own")
+			c.drive_("sidekick")
+			ok(is_equal_approx(c.truck.packer.kg, 500.0) and is_equal_approx(c.truck.fuel, 0.7), "sanitation: which is there when it is taken")
+		"snow": ok(c.truck.hopper == 3100.0 and c.truck.tank == 55.0 and c.truck.load_ == "sand", "snow: what is in the hopper and the tanks")
+		"dispatch": ok(c.shift.calls == 3 and c.shift.stars == 12 and c.log_.size() == 1, "dispatch: how the day has gone")
+		"power": ok(c.swapped.get(3) == 1, "power: the lights that were changed")

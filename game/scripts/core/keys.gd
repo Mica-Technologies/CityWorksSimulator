@@ -31,6 +31,9 @@ const LIST := [
 	["coach", "Walk me through it", "Tablet and help", KEY_H, 0],
 	["go_on", "Next walk-through step", "Tablet and help", KEY_G, 0],
 	["siren", "Lights, siren, off", "Ambulance", KEY_T, 0],
+	["engine_lights", "Warning lights", "Fire engine", KEY_1, 0],
+	["engine_siren", "Siren: wail, yelp, off", "Fire engine", KEY_2, 0],
+	["engine_horn", "Air horn", "Fire engine", KEY_F, 0],
 	["plow_blade", "Blade down, up", "Snow plow", KEY_R, 0],
 	["plow_press", "Down pressure", "Snow plow", KEY_T, 0],
 	["plow_left", "Throw left", "Snow plow", KEY_COMMA, 0],
@@ -52,6 +55,17 @@ const LIST := [
 	["bus_park", "Parking brake", "Bus", KEY_U, 0],
 	["bus_horn", "Horn", "Bus", KEY_N, 0],
 	["bus_call", "Call the garage", "Bus", KEY_T, 0],
+	["tow_slide_out", "Bed back, boom out", "Tow truck", KEY_I, 0],
+	["tow_slide_in", "Bed forward, boom in", "Tow truck", KEY_K, 0],
+	["tow_tilt_up", "Bed or boom up", "Tow truck", KEY_U, 0],
+	["tow_tilt_down", "Bed or boom down", "Tow truck", KEY_J, 0],
+	["tow_winch_in", "Winch in", "Tow truck", KEY_Y, 0],
+	["tow_winch_out", "Winch out", "Tow truck", KEY_N, 0],
+	["tow_reach_out", "Wheel-lift out", "Tow truck", KEY_O, 0],
+	["tow_reach_in", "Wheel-lift in", "Tow truck", KEY_PERIOD, 0],
+	["tow_lift_up", "Wheel-lift up", "Tow truck", KEY_PAGEUP, 0],
+	["tow_lift_down", "Wheel-lift down", "Tow truck", KEY_PAGEDOWN, 0],
+	["tow_lights", "Light bar", "Tow truck", KEY_T, 0],
 	["trash_pto", "Pump", "Garbage truck", KEY_T, 0],
 	["trash_pack", "Pack", "Garbage truck", KEY_U, 0],
 	["trash_reverse", "Reverse the packer", "Garbage truck", KEY_O, 0],
@@ -76,9 +90,11 @@ const LIST := [
 	["forks_forward", "Forks forward", "Garbage truck, front arms", KEY_KP_4, 0],
 ]
 ## Groups that are only for one vehicle. The same key may do something else in another one.
-const VEHICLES := ["Ambulance", "Snow plow", "Bus", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
+const VEHICLES := ["Ambulance", "Fire engine", "Snow plow", "Bus", "Tow truck", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
+## Those whose keys also work from beside the vehicle.
+const BESIDE := ["Ambulance", "Tow truck"]
 ## What does nothing at the wheel, so a key of the plow, the bus or the garbage truck may be the same.
-const ON_FOOT := ["run", "crouch", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
+const ON_FOOT := ["run", "crouch", "work", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
 
 ## Keys whose own names are long or odd.
 const SHORT := {KEY_COMMA: ",", KEY_PERIOD: ".", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn", KEY_KP_0: "Num 0", KEY_KP_1: "Num 1", KEY_KP_2: "Num 2", KEY_KP_3: "Num 3", KEY_KP_4: "Num 4", KEY_KP_5: "Num 5", KEY_KP_6: "Num 6", KEY_KP_7: "Num 7", KEY_KP_8: "Num 8", KEY_KP_9: "Num 9", KEY_KP_PERIOD: "Num ."}
@@ -149,5 +165,4 @@ static func _meet(a: Array, b: Array) -> bool:
 		return true
 	if g in VEHICLES and h in VEHICLES:
 		return "Garbage truck" in [g, h] and g.begins_with("Garbage") and h.begins_with("Garbage")
-	# The siren also works from beside the ambulance.
-	return "Ambulance" in [g, h] or not (a[0] in ON_FOOT or b[0] in ON_FOOT)
+	return g in BESIDE or h in BESIDE or not (a[0] in ON_FOOT or b[0] in ON_FOOT)

@@ -231,7 +231,11 @@ func arrive() -> void:
 	var n: Node3D = _cart.get_parent()
 	n.global_position = _floor(t * Vector3(3.6, 0.5, 0.6))
 	n.rotation.y = game.truck.rotation.y + PI / 2.0
-	if not practice:
+	# Once a day: not again when a day goes on in which it has been done.
+	var left := open.filter(func(j: Dictionary) -> bool: return j.kind == "rig")
+	if not practice and (not _carried_on or not left.is_empty()):
+		for j: Dictionary in left:
+			open.erase(j)
 		_run_short()
 		open.push_front(make("rig"))
 		changed.emit()
@@ -274,6 +278,7 @@ func self_test() -> void:
 func restock() -> void:
 	for k: String in MedicKit.PARTS:
 		Kit.stock[k] = maxi(Kit.stock.get(k, 0), MedicKit.PARTS[k][2])
+	Kit.used.clear()
 	short_ = []
 	if not active.is_empty():
 		active.info.stocked = true
@@ -511,7 +516,7 @@ func _build() -> void:
 					tries.append(a + out * k + out.cross(Vector3.UP) * s)
 		"crash":
 			# A drive that is skipped clears the streets, and the crash with them: then it is set up again.
-			if not active.has("real") or not active.real.wrecks.all(func(q: Variant) -> bool: return is_instance_valid(q) and not q.is_queued_for_deletion()):
+			if not active.has("real") or active.real.wrecks.is_empty() or not active.real.wrecks.all(func(q: Variant) -> bool: return is_instance_valid(q) and not q.is_queued_for_deletion()):
 				active.real = _stage_crash(active.site, int(active.seed))
 			var w: Wreck = active.real.wrecks[0]
 			for q: Wreck in active.real.wrecks:
@@ -656,7 +661,7 @@ func _real_calls() -> void:
 		if not e.told or not e.settled or e.has("medic") or is_same(active.get("real"), e):
 			continue
 		e.medic = true
-		if hurt(e) and open.size() < 5 and is_instance_valid(e.wrecks[0]):
+		if hurt(e) and open.size() < 5 and not e.wrecks.is_empty() and is_instance_valid(e.wrecks[0]):
 			var j := make("crash")
 			j.merge({"real": e, "site": e.site, "at": e.wrecks[0].global_position, "spot": e.site.d.name, "where": "crash"}, true)
 			open.push_front(j)
@@ -956,6 +961,7 @@ func _use_up(part: String) -> bool:
 		return false
 	Kit.stock[part] -= 1
 	Kit.spent += float(MedicKit.PARTS[part][1])
+	Kit.use_up(part)
 	return true
 
 
