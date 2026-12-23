@@ -82,6 +82,10 @@ func pose(p: Array) -> void:
 	if _kind != str(p[6]):
 		_kind = p[6]
 		ride.multimesh.instance_count = 0
+		# A truck with moving parts of its own comes with their work: see Works.
+		if not Vehicles.LENGTH.has(_kind):
+			ride.global_transform = truck_at
+			return
 		ride.multimesh.mesh = Vehicles.mesh(_kind)
 		ride.multimesh.instance_count = 1
 		ride.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
