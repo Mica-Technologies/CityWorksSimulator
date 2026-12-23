@@ -11,6 +11,7 @@ var eyes := SEAT                    # where the driver's eyes are
 var speed := 0.0
 var steer := 0.0
 var driver: Player = null
+var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
 var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
 var raised := false
