@@ -24,6 +24,8 @@ func _init(test: Node) -> void:
 	game = t.game
 	p = t.p
 	w = game.power
+	if GameState.args.has("seed"):
+		w._rng.seed = int(GameState.args.seed)
 	game.set_process(true)
 	w.finished.connect(func(r: Dictionary) -> void: _last = r)
 
