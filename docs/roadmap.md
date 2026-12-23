@@ -28,6 +28,8 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
   and what they mend was never broken there. Handing jobs to a real second player has not been tried.
 - **Recordings:** 21 "Fire desk" lines are missing for newer buildings, so the `radio` test fails. Run
   `tools/voice/build.mjs` once, after every trade is merged. It needs Piper and its four voices.
+- **Fuel:** `--auto=fuel` has never been played with a window, so nobody has seen the stations yet. Their seven "Fire
+  desk" lines need recording. Traffic drives past the stations and never stops at one.
 - **Playing together:** nobody has tried two real computers or a real microphone. Another player's work is shown but
   not shared step by step: you can mend their valve or their radio site, not roll their asphalt.
 - **Speed:** a big building's walls and fixtures are joined now. What is left is its lights: the hospital has 837,
