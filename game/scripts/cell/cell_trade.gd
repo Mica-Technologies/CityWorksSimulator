@@ -245,7 +245,8 @@ func through(u: Usable) -> Usable:
 func _saw(what: String, says: String) -> void:
 	if active.is_empty():
 		return
-	if not fixed() or active.kind == "audit":
+	# A generator that was seen to work has passed, and reads 0 V again once it is stopped.
+	if (not fixed() or active.kind == "audit") and (what != "generator" or seen.get(what, "") != "240 V"):
 		seen[what] = says
 	if fixed() and (what != "generator" or says == "240 V"):
 		after[what] = says
