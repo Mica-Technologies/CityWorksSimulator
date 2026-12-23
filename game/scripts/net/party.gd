@@ -368,6 +368,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			if host and str(data[0]).get_extension() == "json" and str(data[0]) == str(data[0]).get_file():
 				Saves.write("user://" + str(data[0]), str(data[1]))
 		"task": game.sent_task(_name(from), data)
+		"desk": game.dispatch.link.heard(from, data)
 
 
 func _name(id: int) -> String:
@@ -534,7 +535,7 @@ func _let_go() -> void:
 func _say_pose() -> void:
 	var p := game.player
 	var t := game.truck
-	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind, t.steer, not p.perch.is_empty()])
+	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind, t.steer, not p.perch.is_empty(), game.bikes.pose()])
 
 
 func _pose(from: int, d: Array) -> void:
@@ -614,7 +615,7 @@ func _clock(d: Array) -> void:
 
 ## I have changed something at this signal: for a moment I am right about it, and everybody is told.
 func touch(s: SignalSite) -> void:
-	if on and s:
+	if on and s and s.id >= 0:
 		_mine[s.id] = now() + 1.6
 		_dirty[s.id] = true
 
@@ -939,7 +940,7 @@ func _train_to(id: int, t: Dictionary) -> void:
 func obstacles() -> Array:
 	var out := []
 	for m: Mate in mates.values():
-		if not m.driving:
+		if not m.driving and not m.wheels.riding:
 			out.append([m.global_position, 0.5])
 		for z: float in [-2.4, 0.0, 2.4]:
 			out.append([m.ride.global_transform * Vector3(0, 0, z), 1.25, not m.driving or m.speed < 0.3])
@@ -1003,6 +1004,8 @@ func _say_books() -> void:
 	if not helps():
 		var open := []
 		for j: Dictionary in game.work.open:
+			if j.has("desk"):
+				continue        # dispatch gave it to me alone
 			if not j.has("uid"):
 				j.uid = randi()
 			var w: Variant = _wrap(j)

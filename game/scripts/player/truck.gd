@@ -30,6 +30,7 @@ var kind := "bucket"                # or "service", the van of a trade that stay
 var bins: Array[Usable] = []
 var _shape: BoxShape3D
 var _rear: Usable
+var why_not := Callable()           # says why nobody can drive it now, or nothing
 
 
 func _ready() -> void:
@@ -121,6 +122,10 @@ func put(at: Vector3, heading: Vector3) -> void:
 func get_in(p: Player) -> void:
 	if raised:
 		GameState.toast.emit("The bucket is up.", "warn")
+		return
+	var no: String = why_not.call() if why_not.is_valid() else ""
+	if no != "":
+		GameState.toast.emit(no, "warn")
 		return
 	if cones:
 		set_cones(false)

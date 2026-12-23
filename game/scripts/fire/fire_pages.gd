@@ -38,6 +38,7 @@ func _calls(v: VBoxContainer) -> void:
 		c.add_child(UI.label(j.title, 21, UI.TEXT, true))
 		c.add_child(w._words("%s, %s. Pays $%s." % [j.place.d.name, j.place.d.address, Hud.money(j.pay)], 17, UI.MUTED))
 		c.add_child(w._words("\"%s\"" % j.text, 17))
+		c.add_child(BikePage.line(w, j))
 		var go := w._button("Take the call", func() -> void:
 			t.take(j)
 			again(), j == t.open[0])
@@ -84,10 +85,11 @@ func _active(b: VBoxContainer) -> void:
 	b.add_child(UI.label(j.title, 24, UI.TEXT, true))
 	b.add_child(w._words("%s, %s" % [j.place.d.name, j.place.d.address] + (", %s from here" % Hud.distance(far(j.place)) if far(j.place) > 30.0 else ""), 17, UI.MUTED))
 	b.add_child(w._words("\"%s\"" % j.text, 19))
+	b.add_child(BikePage.line(w, j))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	if far(j.place) > 60.0:
-		row.add_child(w._button("Skip the drive", func() -> void:
+		row.add_child(w._button(game.bikes.skip(), func() -> void:
 			w.close()
 			game.visit(j.place, true)))
 	row.add_child(w._button("Call the station", go.bind("Phone"), false, "sound"))

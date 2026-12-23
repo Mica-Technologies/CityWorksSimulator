@@ -213,6 +213,7 @@ func page() -> void:
 				game.join_mate(id)))
 		if Party.host and id != 1:
 			row.add_child(w._button("Remove", func() -> void: Party.turn_out(id)))
+	DispatchPages.board(v, game)
 	v.add_child(w._words("%s messages everyone. Hold %s to talk to people near you, or %s for the radio." % [Keys.title("chat"), Keys.title("talk"), Keys.title("talk_radio")], 17, UI.MUTED))
 	v.add_child(w._button("Close it to the network" if Party.host else "Leave this company", func() -> void:
 		if not Party.host and game.started:
