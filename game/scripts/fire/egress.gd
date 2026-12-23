@@ -44,6 +44,8 @@ class Unit:
 	var lasted := -1.0              # minutes until it went dark
 	var lit := false                # its lamps are on
 	var drawn := ""
+	var state := -1                 # what it was last drawn from, in short
+	var turned := ""                # and the way its arrow pointed
 	var spots: Array[SpotLight3D] = []
 	var lamp: MeshInstance3D
 
@@ -117,6 +119,7 @@ func _take(d: Device, u: Unit = null) -> Unit:
 	u.heads = 1 if u.id == "emergency_remote_head" else (2 if d.is_emergency_light() else 0)
 	u.smart = absi(hash(u.id + str(place.id))) % 2 == 0 and u.heads != 1
 	u.drawn = ""
+	u.state = -1
 	u.spots = []
 	d.egress = self
 	_by[d] = u
@@ -244,7 +247,22 @@ func works(u: Unit) -> bool:
 # ---------------------------------------------------------------- what is seen
 
 func _draw(u: Unit) -> void:
-	var glow := mains(u) or u.lit
+	var fed := mains(u)
+	var glow := fed or u.lit
+	if u.lamp:
+		# Steady green on charge, dark without 120 volts or with a dead charger. One that tests itself
+		# blinks red for what it has found.
+		var bad := u.smart and fed and not works(u)
+		var beat := GameState.reduce_flashing or fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.5
+		var m := (_red if beat else _off) if bad else (_green if fed and u.board and u.test_t < 0.0 else _off)
+		if u.lamp.material_override != m:
+			u.lamp.material_override = m
+	var lamps: Array = u.host.lamps if u.host else u.lamps
+	var state := int(glow) | int(u.lit) << 1 | int(u.faces[0]) << 2 | int(u.faces[1]) << 3 | int(lamps[0]) << 4 | int(lamps[1]) << 5 | (u.astray + 1) << 6
+	if state == u.state and u.arrow == u.turned:
+		return
+	u.state = state
+	u.turned = u.arrow
 	var faces := "%d%d" % [int(glow and u.faces[0]), int(glow and u.faces[1])]
 	var heads := ""
 	for i in 2:
@@ -259,12 +277,6 @@ func _draw(u: Unit) -> void:
 		if u.heads:
 			_beams(u, heads)
 			u.d.emergency_lit = u.lit
-	if u.lamp:
-		# Steady green on charge, dark without 120 volts or with a dead charger. One that tests itself
-		# blinks red for what it has found.
-		var bad := u.smart and mains(u) and not works(u)
-		var beat := GameState.reduce_flashing or fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.5
-		u.lamp.material_override = (_red if beat else _off) if bad else (_green if mains(u) and u.board and u.test_t < 0.0 else _off)
 
 
 ## The two lamps' beams, from where the heads are and the way they point.

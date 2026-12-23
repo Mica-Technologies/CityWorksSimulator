@@ -15,6 +15,7 @@ var game: Game
 var id := ""
 var title := ""                     # on the front page
 var icon := "wrench"
+var group := "Public works"         # the heading it stands under on the front page
 var company := ""
 var blurb := ""                     # one line on the front page
 var pitch := ""                     # what the work is, on the trade's own page
@@ -337,7 +338,7 @@ func begin(how: String) -> void:
 		week = Career._blank()
 	_told = 0
 	if not practice:
-		game.signals.clock = minute() * 60.0
+		game.signals.set_clock(minute() * 60.0)
 	fill()
 	if turned_in:
 		game.keeper.at_home()
@@ -670,6 +671,4 @@ func morning() -> void:
 
 func _to(at: float) -> void:
 	now = at
-	game.signals.clock = minute() * 60.0
-	for s in game.signals.awake:
-		s.ctl.clock = game.signals.clock
+	game.signals.set_clock(minute() * 60.0)

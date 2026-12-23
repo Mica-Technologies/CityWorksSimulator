@@ -43,6 +43,7 @@ func _init() -> void:
 	id = "engine"
 	title = "Firefighter"
 	icon = "flame"
+	group = "Emergency services"
 	company = "Fire Department, Engine %d" % UNIT
 	home = "station_%d" % UNIT
 	channel = "Fire"
@@ -188,7 +189,8 @@ func look_on(_delta: float) -> void:
 		_rig_out(Party.who.values().any(func(w: Dictionary) -> bool: return w.trade == id))
 
 
-## The third engine in the station is this one. Gear hangs beside it, and the run sheet comes out by the door.
+## The third engine in the station is this one. Boots and pants stand beside it, and the run sheet comes out on the wall by
+## the watch office door, clear of the coat racks.
 func _house() -> void:
 	var p := base()
 	if p == null or not p.ready:
@@ -196,9 +198,9 @@ func _house() -> void:
 	_rig_out(true)
 	if is_instance_valid(_rack):
 		return
-	_rack = Usable.make(p.root, p.at(31.2, 0.9, 19.4), Vector3(0.7, 1.6, 0.9), "Turnout gear", _dress, func() -> String: return "Hang it up" if coat else "Put it on")
+	_rack = Usable.make(p.root, p.at(30.9, 0.32, 19.5), Vector3(1.2, 0.62, 0.7), "Turnout gear", _dress, func() -> String: return "Take it off" if coat else "Put it on")
 	_rack.reach = 2.8
-	_sheet = Usable.make(p.root, p.at(20.28, 1.35, 23.4), Vector3(0.3, 0.5, 0.6), "Run sheet printer", _read_sheet, func() -> String: return "Read the run sheet" if not active.is_empty() else "Nothing on it")
+	_sheet = Usable.make(p.root, p.at(20.28, 1.35, 25.4), Vector3(0.3, 0.5, 0.6), "Run sheet printer", _read_sheet, func() -> String: return "Read the run sheet" if not active.is_empty() else "Nothing on it")
 	_sheet.reach = 2.8
 	var k := Solid.new()
 	k.span(Vector3(-0.16, -0.10, -0.22), Vector3(0.16, 0.08, 0.22), "dash", 0.02)
@@ -226,7 +228,7 @@ func _dress() -> void:
 	coat = not coat
 	helper.saw("coat")
 	Sounds.small("rattle")
-	GameState.toast.emit("Coat, pants, boots, hood, gloves and helmet." if coat else "Gear hung up.", "good")
+	GameState.toast.emit("Coat, pants, boots, hood, gloves and helmet." if coat else "Gear off, ready for the next run.", "good")
 
 
 func _read_sheet() -> void:
@@ -1131,7 +1133,7 @@ func _burn_car() -> void:
 	var c := Traffic.Car.new()
 	c.kind = ["sedan", "suv", "sedan"][_rng.randi() % 3]
 	c.length = Vehicles.LENGTH[c.kind]
-	c.paint = Color(0.22, 0.23, 0.25)
+	c.paint = Color(0.055, 0.050, 0.048)   # scorched before anybody got here
 	c.dir = i.dir
 	var side: Vector3 = (i.dir as Vector3).cross(Vector3.UP)
 	c.pos = _drop(active.at + side * 0.8)
@@ -1164,6 +1166,7 @@ func _burn_car() -> void:
 			return
 		car.hood = true
 		deed("hood")
+		_hood_up(c)
 		# Out of the way of what is under it.
 		(things.hood as Usable).collision_layer = 0
 		_noise(hood, "crash"), func() -> String: return "Force the hood" if Kit.tool == "keys" and not car.hood else "", 2.0)
@@ -1176,6 +1179,27 @@ func _burn_car() -> void:
 	things.cause_use = _use("under", hood - Vector3(0, 0.1, 0) - (i.dir as Vector3) * 0.4, Vector3(1.5, 0.8, 0.8), func() -> String: return "Under the hood" if car.out and car.hood else "", Callable(), "", func() -> void:
 		if car.out and car.hood:
 			_look_into(), func() -> String: return "Look for the cause" if car.out and car.hood and did("clue") == 0 else "", 1.0)
+
+
+## The hood stands open on its hinges, with what is left of the engine under it.
+func _hood_up(c: Traffic.Car) -> void:
+	var tall := c.kind == "suv"
+	var at := Vector3(0, 1.06 if tall else 0.90, -c.length / 2.0 + (0.98 if tall else 1.10))
+	var bay := Solid.new()
+	bay.span(Vector3(-0.68, -0.10, -0.84), Vector3(0.68, 0.022, 0.0), "rubber", 0.01)
+	bay.span(Vector3(-0.26, 0.0, -0.66), Vector3(0.24, 0.075, -0.16), "trim", 0.02)
+	bay.span(Vector3(-0.60, 0.0, -0.40), Vector3(-0.36, 0.06, -0.14), "black", 0.012)
+	bay.span(Vector3(0.34, 0.0, -0.62), Vector3(0.58, 0.055, -0.22), "black", 0.03)
+	bay.tube([Vector3(-0.44, 0.06, -0.20), Vector3(-0.30, 0.10, -0.42), Vector3(0.10, 0.09, -0.74)], 0.012, "rubber", 6)
+	bay.tube([Vector3(0.30, 0.05, -0.76), Vector3(0.26, 0.09, -0.50), Vector3(0.46, 0.07, -0.30)], 0.022, "rubber", 8)
+	var under := bay.node(wreck, 0.9)
+	under.position = at + Vector3(0, 0.055, 0)
+	under.rotation.x = -0.14
+	var lid := Solid.new()
+	lid.span(Vector3(-0.72, 0.0, -0.94), Vector3(0.72, 0.03, 0.0), "black", 0.012)
+	var up := lid.node(wreck, 0.9)
+	up.position = at + Vector3(0, 0.07, 0)
+	up.rotation.x = 1.0
 
 
 func _drop_wire() -> void:
@@ -1225,7 +1249,14 @@ func _tape(q: int, at: Vector3) -> void:
 		for a in 3:
 			var from: Vector3 = i.tapes[a] - i.wire + Vector3(0, 1.0, 0)
 			var to: Vector3 = i.tapes[(a + 1) % 3] - i.wire + Vector3(0, 1.0, 0)
-			s.tube([from, (from + to) / 2.0 - Vector3(0, 0.12, 0), to], 0.018, "yellow", 5)
+			var mid := (from + to) / 2.0 - Vector3(0, 0.12, 0)
+			var side := (to - from).cross(Vector3.UP).normalized()
+			var wide := Vector3(0, 0.038, 0)
+			s.use("yellow")
+			# A flat ribbon that sags a little, with a face each way.
+			for q2: Array in [[from, mid], [mid, to]]:
+				s.quad(q2[0] - wide, q2[1] - wide, q2[1] + wide, q2[0] + wide, side)
+				s.quad(q2[1] - wide, q2[0] - wide, q2[0] + wide, q2[1] + wide, -side)
 		var m := Node3D.new()
 		s.node(m, 0.0)
 		_stand("tape", m, i.wire)

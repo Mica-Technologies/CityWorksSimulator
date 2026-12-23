@@ -258,7 +258,10 @@ func _signal() -> void:
 	while pro.busy():
 		await get_tree().process_frame
 	ok(is_equal_approx(float(pro.active.before.index), float(was.before.index)), "signal: and is measured against the same street")
+	var first: SignalSite = was.street.sites[0]
+	var slot: int = Corridor.PERIODS[was.period][1] - 1
 	pro.give_up()
+	ok(was.old[0][1] == null or first.ctl.prog.patterns[slot] == was.old[0][1], "signal: and given up, the street has the plans it had before")
 	# Clocked out, and then the game was closed.
 	var day := game.career.day()
 	game.career.clock_out()

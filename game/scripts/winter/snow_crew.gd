@@ -65,6 +65,7 @@ func _init() -> void:
 	id = "snow"
 	title = "Snow and Ice"
 	icon = "snow"
+	group = "Public works"
 	company = "City Highway Division"
 	blurb = "Plow, salt and brine, most important streets first."
 	pitch = "You keep the city moving in winter. Load salt at the yard, plow from the middle of the street out to the curb, and salt what the blade leaves. Lay brine before a storm, take the ice off a hill, dig out a hydrant, or work a whole storm from a route sheet."

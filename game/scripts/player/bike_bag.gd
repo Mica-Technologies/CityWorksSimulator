@@ -139,8 +139,8 @@ static func clear_hands() -> String:
 ## The stock as it is saved: with the new parts that are out in the bag and in the hands. They are taken out of it again
 ## when the career is opened. A call in hand starts over then, and what went into it so far is counted too.
 static func kept(on_call := false) -> Dictionary:
-	var all := Kit.stock.duplicate()
-	for q in items + Kit.carried:
+	var all := Kit.all_told()
+	for q in items:
 		if q.new:
 			all[q.type] = int(all.get(q.type, 0)) + 1
 	if on_call:

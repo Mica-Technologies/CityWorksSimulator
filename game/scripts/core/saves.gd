@@ -31,12 +31,17 @@ static var _thread: Thread
 
 ## Whether careers are saved at all. In a test only when it says so, and then to memory or to a folder of its own.
 static func on() -> bool:
-	return not GameState.automated or folder != HOME or GameState.args.has("saves")
+	return not _tested() or folder != HOME or GameState.args.has("saves")
 
 
 ## The last word on it: no test writes where a player's careers are, whatever it asks for.
 static func _disk() -> bool:
-	return not GameState.automated or folder != HOME
+	return not _tested() or folder != HOME
+
+
+## A play-through turns `automated` off for a while, to be treated as a person. It is still a test.
+static func _tested() -> bool:
+	return GameState.automated or ["test", "auto", "smoke", "shot", "gear"].any(func(k: String) -> bool: return GameState.args.has(k))
 
 
 static func at(path: String) -> String:

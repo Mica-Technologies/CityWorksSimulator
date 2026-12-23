@@ -15,7 +15,7 @@ var offer := {}
 var active := {}
 var _rng := RandomNumberGenerator.new()
 var _run := {}
-var _sims: Array = []           # [CorridorSim, what it is for, task id]
+var _sims: Array = []           # [CorridorSim, what it is for, task id, the study]
 
 
 func setup(g: Game) -> void:
@@ -43,7 +43,7 @@ func make(c: Corridor, period: int) -> Dictionary:
 			most = n
 			busy = i
 	var mute := (busy + 1 + _rng.randi() % (c.sites.size() - 1)) % c.sites.size()
-	return {"street": c, "period": period, "busy": busy, "mute": mute, "counted": {}, "plans": [], "was": [], "sent": {}, "before": {}, "test": {}, "after": {}, "par": {}, "runs": [], "pay": 1200 + 450 * c.sites.size()}
+	return {"street": c, "period": period, "busy": busy, "mute": mute, "counted": {}, "plans": [], "was": [], "old": [], "sent": {}, "before": {}, "test": {}, "after": {}, "par": {}, "runs": [], "pay": 1200 + 450 * c.sites.size()}
 
 
 func take(o: Dictionary) -> void:
@@ -52,6 +52,9 @@ func take(o: Dictionary) -> void:
 	var c: Corridor = o.street
 	var plans := c.current(o.period)
 	c.spoil(plans, truth(), _rng)
+	# What was there before, on file and in the unit, in case the study is given up.
+	var n: int = Corridor.PERIODS[o.period][1]
+	o.old = c.sites.map(func(s: SignalSite) -> Array: return [s.filed.get(n), s.ctl.prog.patterns[n - 1].duplicate(true) if s.ctl.prog.patterns.size() >= n else null])
 	for i in plans.size():
 		_store(i, plans[i])
 	o.was = plans.duplicate(true)
@@ -63,10 +66,15 @@ func take(o: Dictionary) -> void:
 func give_up() -> void:
 	if active.is_empty():
 		return
-	# The street goes back to the plans it had on file.
-	for s: SignalSite in active.street.sites:
-		s.filed.erase(Corridor.PERIODS[active.period][1])
-		s.reload_program()
+	# The street goes back to the plans it had. Nothing else in the units is touched.
+	var n: int = Corridor.PERIODS[active.period][1]
+	for i in active.old.size():
+		var s: SignalSite = active.street.sites[i]
+		s.filed.erase(n)
+		if active.old[i][0] != null:
+			s.filed[n] = active.old[i][0]
+		if active.old[i][1] != null and s.ctl.prog.patterns.size() >= n:
+			s.ctl.prog.patterns[n - 1] = active.old[i][1]
 	active = {}
 	changed.emit()
 
@@ -149,7 +157,7 @@ func try_out() -> void:
 
 func _simulate(what: String, plans: Array, vols: Array) -> void:
 	var sim := CorridorSim.new(active.street, active.period, plans.duplicate(true), vols)
-	_sims.append([sim, what, WorkerThreadPool.add_task(sim.run)])
+	_sims.append([sim, what, WorkerThreadPool.add_task(sim.run), active])
 
 
 func _exit_tree() -> void:
@@ -157,12 +165,18 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(q[2])
 
 
+## Whether a result is still about what is on the page: not if the study has been given up meanwhile, nor if
+## the plan was changed while it ran.
+func _wanted(q: Array) -> bool:
+	return not active.is_empty() and is_same(q[3], active) and (q[1] != "test" or q[0].plans == active.plans)
+
+
 func _process(_d: float) -> void:
 	for q: Array in _sims.duplicate():
 		if WorkerThreadPool.is_task_completed(q[2]):
 			WorkerThreadPool.wait_for_task_completion(q[2])
 			_sims.erase(q)
-			if not active.is_empty() and q[0].c == active.street:
+			if _wanted(q):
 				# Of several tries at the best that can be done, the best one counts.
 				if q[1] != "par" or active.par.is_empty() or q[0].result.index < active.par.index:
 					active[q[1]] = q[0].result
@@ -373,7 +387,7 @@ func save() -> void:
 ## What the simulations said is left out: it is worked out again from the same plans.
 func _pack() -> Dictionary:
 	var o := {"street": active.street.sites.map(func(s: SignalSite) -> int: return s.id), "tried": not active.test.is_empty()}
-	for k: String in ["period", "busy", "mute", "counted", "plans", "was", "runs", "pay"]:
+	for k: String in ["period", "busy", "mute", "counted", "plans", "was", "old", "runs", "pay"]:
 		o[k] = JSON.from_native(active[k])
 	return o
 
@@ -383,12 +397,12 @@ func _unpack(d: Dictionary) -> void:
 		if d.get("street", []).map(func(v: Variant) -> int: return int(v)) != c.sites.map(func(s: SignalSite) -> int: return s.id):
 			continue
 		var o := make(c, 0)
-		for k: String in ["period", "busy", "mute", "counted", "plans", "was", "runs", "pay"]:
+		for k: String in ["period", "busy", "mute", "counted", "plans", "was", "old", "runs", "pay"]:
 			var v: Variant = JSON.to_native(d.get(k))
 			if typeof(v) != typeof(o[k]):
 				return
 			o[k] = v
-		if o.plans.size() != c.sites.size() or o.was.size() != c.sites.size() or not o.period in [0, 1, 2]:
+		if o.plans.size() != c.sites.size() or o.was.size() != c.sites.size() or o.old.size() != c.sites.size() or not o.period in [0, 1, 2]:
 			return
 		offer = {}
 		active = o
@@ -396,6 +410,15 @@ func _unpack(d: Dictionary) -> void:
 		if d.get("tried", false):
 			_simulate("test", o.plans, known())
 		return
+
+
+## A new career begins with nobody's studies on file.
+func forget() -> void:
+	for s in game.signals.sites:
+		if not s.filed.is_empty():
+			s.filed.clear()
+			s.reload_program()
+	save()
 
 
 func restore() -> void:

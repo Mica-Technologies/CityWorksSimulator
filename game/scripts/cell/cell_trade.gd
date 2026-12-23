@@ -52,6 +52,7 @@ func _init() -> void:
 	id = "cell"
 	title = "Cell technician"
 	icon = "cell"
+	group = "Utilities"
 	company = CellWorld.CARRIER
 	blurb = "Towers, small cells, fiber and batteries: the bars on every phone in the city."
 	pitch = "You keep the phone network of %s on the air. Eight big sites and two dozen small cells on street lights, each with radios, fiber, batteries and a story. When one goes down, the bars go with it, on your own phone too. Tell the network desk, read the site on the laptop, lock the sector, wear your harness and your RF monitor, climb, fix it, and prove it with a reading." % CellWorld.CARRIER

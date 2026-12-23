@@ -34,6 +34,7 @@ func _init() -> void:
 	id = "dispatch"
 	title = "Dispatcher"
 	icon = "sound"
+	group = "Emergency services"
 	company = "City Dispatch"
 	blurb = "Take the city's calls and send the right crew, from police to paving."
 	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what happened and where, and get the right crews on the road. You choose, and the desk says it on the air. You never have to speak."

@@ -26,6 +26,7 @@ func _init() -> void:
 	id = "paving"
 	title = "Paving"
 	icon = "road"
+	group = "Streets and signals"
 	company = "Stonewick Paving"
 	home = "paving"
 	blurb = "Milling, paving and rolling, and every pothole in between."

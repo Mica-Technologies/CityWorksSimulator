@@ -273,8 +273,9 @@ func _poses() -> void:
 			tries += 1
 			await get_tree().process_frame
 		check(b.who.ready_, "the patient is made")
-		for pose: String in ["sit", "ground", "stand", "lie"]:
-			b.set_pose(pose)
+		for pose: String in ["sit", "ground", "stand", "lie", "raised"]:
+			b.raised = pose == "raised"
+			b.set_pose("lie" if b.raised else pose)
 			for i in 60:
 				b._process(0.1)
 			var sk := b.who.skel
@@ -291,5 +292,7 @@ func _poses() -> void:
 			check(foot.distance_to(at.call("leg")) < 0.42, "%s: and the legs: %s, %s" % [pose, foot, at.call("leg")])
 			check(minf(head.y, foot.y) > 0.02, "%s: nothing is under the floor" % pose)
 			if pose == "lie":
-				check(front.y > 0.9 and head.z > 0.6, "lying: face up, head at the far end: %s" % front)
+				check(front.y > 0.9 and head.z > 0.66 and head.z < 0.92, "lying: face up, head on the pillow: %s, %s" % [front, head])
+			if b.raised:
+				check(head.distance_to(at.call("head")) < 0.16 and head.y > 0.36, "sitting up on the stretcher: %s, %s" % [head, at.call("head")])
 		b.free()
