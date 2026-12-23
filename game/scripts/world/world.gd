@@ -25,8 +25,11 @@ static func black_out(lamps: Node) -> void:
 		l.visible = not GameState.outages.any(func(o: Vector4) -> bool: return Vector2(l.position.x - o.x, l.position.z - o.y).length() < o.z)
 
 
+var deep := false                   # nobody up here to see it: only what is right around is kept
+
 var _near := {}        # key -> Node3D, or true while loading
 var _far := {}
+var _late := {}        # key -> what changed there meanwhile
 var _done: Array = []  # finished on a thread, waiting to be added
 var _lock := Mutex.new()
 var _far_index: Dictionary
@@ -134,6 +137,10 @@ func near_square(k: Vector2i) -> Node3D:
 func relight(k: Vector2i, lines := false) -> void:
 	var root: Variant = _near.get(k)
 	if not root is Node3D:
+		# On its way in from another thread, which may have looked before this: done once more when it is here.
+		if root != null:
+			var late: Dictionary = _late.get_or_add(k, {})
+			late.lights = lines or late.get("lights", false)
 		return
 	var was: Node = root.get_node_or_null("Lights")
 	if was:
@@ -153,12 +160,32 @@ static func gone_key(prefab: String, at: Vector3) -> String:
 func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 	var id := gone_key(prefab, at)
 	if on:
-		grid.hidden.erase(id)
+		grid.set_hidden(id, [])
 	else:
-		grid.hidden[id] = [prefab, at]
-	var root: Variant = _near.get(key_at(at))
+		grid.set_hidden(id, [prefab, at])
+	var k := key_at(at)
+	var root: Variant = _near.get(k)
+	if root != null and not root is Node3D:
+		_late.get_or_add(k, {}).get_or_add("props", {})[id] = [prefab, at, on]
 	if root is Node3D and root.has_node(prefab) and root.get_node(prefab) is MultiMeshInstance3D and root.get_node(prefab).has_meta("data"):
 		_hide(root.get_node(prefab), at, on)
+
+
+## What changed in a square while it was being loaded.
+func _catch_up(k: Vector2i) -> void:
+	var late: Dictionary = _late.get(k, {})
+	_late.erase(k)
+	# Night may have fallen, or the power failed, while it was on its way.
+	var lamps: Node3D = _near[k].get_node("Lamps")
+	lamps.visible = GameState.night > 0.05
+	black_out(lamps)
+	if late.has("lights"):
+		relight(k, late.lights)
+	elif grid:
+		_near[k].get_node("Lights").get_child(0).visible = GameState.night > 0.05
+	for q: Array in late.get("props", {}).values():
+		if _near[k].has_node(q[0]):
+			_hide(_near[k].get_node(q[0]), q[1], q[2])
 
 
 static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
@@ -192,7 +219,7 @@ func _lamp_shadows() -> void:
 
 func refresh() -> void:
 	var at := key_at(focus)
-	var r := GameState.view_chunks
+	var r := 1 if deep else GameState.view_chunks
 	var want: Array = []
 	for j in range(-r - 1, r + 2):
 		for i in range(-r - 1, r + 2):
@@ -207,7 +234,7 @@ func refresh() -> void:
 			grass.drop(k)
 			if _far.get(k) is Node3D:
 				_far[k].visible = true
-	var fr := ceili(far_distance / chunk)
+	var fr := 0 if deep else ceili(far_distance / chunk)
 	for j in range(-fr, fr + 1):
 		for i in range(-fr, fr + 1):
 			var k := at + Vector2i(i, j)
@@ -238,8 +265,12 @@ func _add_some(n: int) -> void:
 	if _tasks.is_empty() and _done.is_empty():
 		return
 	_lock.lock()
-	var some := _done.slice(0, n)
-	_done = _done.slice(n)
+	# Of the near squares only one in a frame: their ground goes to the physics as well.
+	var some := []
+	while some.size() < n and not _done.is_empty():
+		some.append(_done.pop_front())
+		if some[-1][1]:
+			break
 	_lock.unlock()
 	# The pool keeps a task until somebody has waited for it.
 	for i in range(_tasks.size() - 1, -1, -1):
@@ -252,6 +283,7 @@ func _add_some(n: int) -> void:
 		add_child(d[2])
 		if d[1]:
 			_near[k] = d[2]
+			_catch_up(k)
 			grass.add(k, d[2].get_meta("lawns"))
 			# Lettering is laid out on the main thread: fonts are not safe on the others.
 			for l: Dictionary in d[2].get_meta("labels"):
@@ -321,7 +353,7 @@ func _near_node(k: Vector2i) -> Node3D:
 		if name in POSTS:
 			mmi.name = name
 			mmi.set_meta("data", data)
-			for h: Array in (grid.hidden.values() if grid else []):
+			for h: Array in (grid.hidden_things() if grid else []):
 				if h[0] == name:
 					_hide(mmi, h[1], false)
 		if name.begins_with("light_") or name == "line_arm":
@@ -329,8 +361,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		root.add_child(mmi)
 	root.set_meta("labels", f.head.get("labels", []))
 	var lamps := Node3D.new()
+	lamps.name = "Lamps"
 	lamps.add_to_group("street_light")
-	lamps.visible = GameState.night > 0.05
 	if grid:
 		var lit := grid.heads(k, _prefabs)
 		lit.name = "Lights"
@@ -361,7 +393,6 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.distance_fade_length = 60.0
 			lamps.add_child(l)
 	root.add_child(lamps)
-	black_out(lamps)
 	var body := StaticBody3D.new()
 	var tri := f.faces()
 	if tri.size() > 0:
@@ -422,6 +453,10 @@ func _label(l: Dictionary) -> Node3D:
 			SignArt.speed(root, l.t)
 		"bike":
 			SignArt.bike(root, l.t)
+		"stop":
+			StopArt.stop(root, l)
+		"buslane":
+			StopArt.lane(root)
 	return root
 
 

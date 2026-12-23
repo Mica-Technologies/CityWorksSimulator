@@ -23,13 +23,16 @@ var air := Air.new()
 var alarm := FireTrade.new()
 var power := PowerTrade.new()
 var sanitation := Sanitation.new()
+var bus := BusTrade.new()
 var road := RoadCrew.new()
+var police := PoliceTrade.new()
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
 var radio := RadioTrade.new()
 var paving := PavingTrade.new()
 var engine := EngineCompany.new()
 var cell := CellTrade.new()
+var metro := MetroTrade.new()
 var medic := MedicTrade.new()
 var snow := SnowCrew.new()
 var winter := Winter.new()
@@ -52,6 +55,7 @@ var ready_ := false
 var together := Together.new()
 var asked_at := Vector3.INF         # where another player has asked this one to go
 var upkeep := Upkeep.new()
+var keeper := Keeper.new()
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
@@ -117,7 +121,10 @@ func _ready() -> void:
 	add_child(winter)
 	winter.setup(self)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, radio, cell, dispatch, engine, medic]:
+	main.metro.game = self
+	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, radio, cell, dispatch, engine, medic, police, metro]:
+		if c == metro and main.metro.net == null:
+			continue                 # this map has no trains under it
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -130,6 +137,9 @@ func _ready() -> void:
 	add_child(together)
 	upkeep.game = self
 	add_child(upkeep)
+	keeper.game = self
+	jobs.keeper = keeper
+	add_child(keeper)
 	Party.game = self
 	if signal_parts.is_empty():
 		signal_parts = Kit.PARTS
@@ -226,14 +236,18 @@ func _begin_crew(c: Crew, how: String) -> void:
 	c.begin(how)
 	await go_to_base()
 	c.arrive()
+	if how == "continue":
+		await keeper.go_back()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	bikes.bring_home()
+	keeper.bike_back()
 	Party.began()
 	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated and c.tabs()[0] == "Jobs":
 		windows.show_("tablet")
+	keeper.began(how)
 
 
 ## Where a call is, for the tablet and the card: {name, at}.
@@ -244,6 +258,8 @@ func spot(j: Dictionary) -> Dictionary:
 
 
 func begin(how: String, at: SignalSite = null) -> void:
+	if how != "practice" and Saves.newer(keeper.file()):
+		return                      # a newer game saved it: the front page says so
 	if crews.has(GameState.trade) and at == null:
 		await _begin_crew(crews[GameState.trade], how)
 		return
@@ -265,6 +281,10 @@ func begin(how: String, at: SignalSite = null) -> void:
 		if how == "continue":
 			career.unpack(jobs.kept)
 		career.begin(how == "new")
+		if how == "new":
+			# The old career is over now, not only once something has been earned in the new one.
+			projects.forget()
+			jobs.save()
 		s = career.district[0]
 		jobs.weigh = career.wear
 	else:
@@ -274,22 +294,27 @@ func begin(how: String, at: SignalSite = null) -> void:
 	var home_first := shop_day.from_shop and at == null and how in ["new", "continue"]
 	if home_first:
 		await shop_day.start()
+		if how == "continue" and await keeper.go_back():
+			home_first = false
 	else:
 		await arrive(s, false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	trade = "signal"
 	bikes.bring_home()
+	keeper.bike_back()
 	Party.began()
 	jobs.fill(s.at)
 	if home_first:
 		windows.close()
 		shop_day.greet()
+		keeper.began(how)
 		return
 	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated:
 		windows.show_("tablet")
+	keeper.began(how)
 
 
 ## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass,
@@ -391,6 +416,8 @@ func _lot(p: Premises.Place) -> Array:
 
 ## Where the crew works from.
 func go_to_base(driven := false) -> void:
+	if crew and await crew.turn_up(driven):
+		return
 	var p: Premises.Place = crew.base() if crew else main.premises.find("signals")
 	if p == null and not main.premises.places.is_empty():
 		p = main.premises.places[0]
@@ -501,6 +528,7 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 			at[0] -= at[1] * 9.0
 	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
 	if not by_bike:
+		main.traffic.make_room(at[0], at[1])
 		truck.put(at[0], at[1])
 	var r: Vector3 = at[1].cross(Vector3.UP)
 	var p: Vector3 = at[0] + r * 2.4 + at[1] * 2.0
@@ -570,6 +598,7 @@ func go_home() -> void:
 
 func next_day() -> void:
 	windows.close()
+	keeper.rest(true)
 	desk.morning()
 	bikes.bring_home()
 	upkeep.morning()
@@ -579,12 +608,20 @@ func next_day() -> void:
 		await shop_day.start()
 		windows.close()
 		shop_day.greet()
+		keeper.rest(false)
 		return
 	else:
 		await arrive(career.district[0], false)
+	keeper.rest(false)
 	windows._tab = "Office"
 	if not GameState.automated:
 		windows.show_("tablet")
+
+
+## Saves the career, what the player has eaten and the timing studies: whatever is new, now. The disk is another
+## thread's work. False when there is nothing to save. With others in the city this is this player's own trade only.
+func save_now() -> bool:
+	return keeper.save_now()
 
 
 ## Where this player is, for the others.
@@ -640,7 +677,7 @@ func _process(delta: float) -> void:
 	var p := truck.global_position if player.truck else player.global_position
 	main.focus_on(p, -player.cam.global_basis.z)
 	var list: Array = peds.in_road()
-	if player.truck == null and player.bike == null and player.perch.is_empty():
+	if player.truck == null and player.bike == null and player.perch.is_empty() and not main.metro.under:
 		list.append([p, 0.5])
 	list.append_array(bikes.obstacles())
 	for z: float in [-2.4, 0.0, 2.4]:

@@ -323,6 +323,26 @@ func _real() -> void:
 		if p.ready:
 			stood += 1
 			ok(Fit.building(p, bytes_to_var(var_to_bytes(Share.building(p)))), "the state of %s is taken over" % p.id)
+	# Every trade's career as it is saved, sent to the host instead of to a file.
+	var ours := Saves.ours
+	Saves.ours = Callable()
+	Saves.away = {}
+	GameState.args["saves"] = "1"
+	for c: Variant in [g.jobs] + g.crews.values():
+		if c is DispatchTrade:
+			continue
+		var was: bool = c.practice
+		c.practice = false
+		c.save()
+		c.practice = was
+	var many := 0
+	for f: String in Saves.away:
+		many += 1
+		ok(Wire.is_save(f) and Fit.career(f, Saves.away[f]), "the career in %s is taken over: %s" % [f, str(Saves.away[f]).left(300)])
+	ok(many >= g.crews.size() - 1, "every trade has one: %s" % [Saves.away.keys()])
+	GameState.args.erase("saves")
+	Saves.away = null
+	Saves.ours = ours
 	print("  %d jobs, %d signals and %d buildings, as another player gets them" % [made, i, stood])
 
 

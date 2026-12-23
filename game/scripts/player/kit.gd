@@ -27,6 +27,7 @@ static var chosen := 0
 static var tool := "hands"
 static var key := 0
 static var spent := 0.0
+static var used := {}               # new parts that went into the job in hand: they come back if it starts over
 
 
 static func reset() -> void:
@@ -37,7 +38,17 @@ static func reset() -> void:
 		stock[k] = PARTS[k][2]
 	chosen = 0
 	tool = "hands"
+	begin_job()
+
+
+## Nothing has been used yet.
+static func begin_job() -> void:
 	spent = 0.0
+	used.clear()
+
+
+static func use_up(type: String, n := 1) -> void:
+	used[type] = int(used.get(type, 0)) + n
 
 
 ## A part's name inside a sentence.
@@ -66,6 +77,15 @@ static func put_back(i: int) -> void:
 	chosen = clampi(chosen, 0, maxi(0, carried.size() - 1))
 
 
+## What the truck has, with the new parts now in the hand put back in it: this is what is kept between sessions.
+static func all_told() -> Dictionary:
+	var out := stock.duplicate()
+	for c in carried:
+		if c.new:
+			out[c.type] = out.get(c.type, 0) + 1
+	return out
+
+
 static func has(type: String) -> bool:
 	for c in carried:
 		if c.type == type:
@@ -89,6 +109,7 @@ static func draw(type: String) -> Dictionary:
 	chosen = clampi(chosen, 0, maxi(0, carried.size() - 1))
 	if item.new:
 		spent += PARTS[type][1]
+		use_up(type)
 	return item
 
 

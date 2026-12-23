@@ -11,6 +11,7 @@ signal littered(kg: float)
 const KERB := 4.2                    # from the middle of a neighbourhood street to its kerb
 const NEAR := 120.0
 const FAR := 190.0
+const LITTER := 30.0                 # how far from its stop loose trash still belongs there
 const WRONG := ["propane", "battery", "paint", "tv"]
 
 var world: Node3D
@@ -319,6 +320,7 @@ func _along(s: Dictionary, by: float) -> void:
 func _raise(s: Dictionary) -> void:
 	s.up = true
 	s.at.y = world.ground(s.at, 0.0)
+	_hold(s, false)
 	var space := get_world_3d().direct_space_state
 	# Moved along the kerb until nothing stands in the way: a tree, a post, a drive with a car in it.
 	if not s.has("slid"):
@@ -400,8 +402,35 @@ func _park_in_front(s: Dictionary) -> void:
 	s.car = b
 
 
+## Is a cart still shut in by the car parked at its stop, where no arm gets to it?
+func shut_in(s: Dictionary, n: Node3D) -> bool:
+	if not is_instance_valid(s.get("car")):
+		return false
+	return absf((n.global_position - (s.car as Node3D).global_position).dot(s.t)) < float(Vehicles.LENGTH[s.blocked]) / 2.0 + 0.6
+
+
+## Where to roll a cart that is shut in: back along the curb, far enough for the truck to stand behind the car, or only
+## just clear of the car where the street begins too soon for that.
+func clear_of_car(s: Dictionary, t: TrashTruck) -> Vector3:
+	var back: float = Vehicles.LENGTH[s.blocked] / 2.0 - 0.4 + float(t.p.l) - 1.65 + 0.6
+	var from_start: float = s.along if s.ahead else float(net.edges[s.edge].len) - float(s.along)
+	if from_start - back - 1.65 < 1.0:
+		back = Vehicles.LENGTH[s.blocked] / 2.0 + 1.2
+	var at: Vector3 = s.at - s.t * back
+	at.y = world.ground(at, s.at.y)
+	return at
+
+
+## What fell out at a stop lies still while nobody is near: the ground under it may go, and it would fall for ever.
+func _hold(s: Dictionary, still: bool) -> void:
+	for n in get_children():
+		if n is TrashItem and is_same(n.stop, s) and not n.has_meta("elem") and n.global_position.distance_to(s.at) < LITTER:
+			n.freeze = still
+
+
 func _lower(s: Dictionary) -> void:
 	s.up = false
+	_hold(s, true)
 	for e: Dictionary in s.elems:
 		var n: Variant = e.node
 		e.node = null
@@ -449,7 +478,8 @@ func put_back(s: Dictionary, n: Node3D) -> bool:
 	if n is TrashCart and (n.hung or n.global_basis.y.y < 0.8):
 		return false
 	var d: Vector3 = n.global_position - (s.at + s.t * float(s.get("slid", 0.0)))
-	return d.dot(s.r) > -0.45 and absf(d.dot(s.t)) < 5.0 and d.dot(s.r) < 4.0
+	# One that was behind a parked car is left clear of it.
+	return d.dot(s.r) > -0.45 and absf(d.dot(s.t)) < (8.0 if s.blocked != "" else 5.0) and d.dot(s.r) < 4.0
 
 
 func waiting(s: Dictionary) -> Array:
@@ -501,10 +531,16 @@ func stand(s: Dictionary, t: TrashTruck) -> Dictionary:
 	var hold := func(x: float) -> float: return clampf(x, 0.5, float(net.edges[s.edge].len) - 0.5)
 	var off := 2.72 if t.p.type != "front" else 3.18
 	var q := spot(s.edge, s.ahead, hold.call(a), off)
-	if t.p.type == "side" and not waiting(s).is_empty() and is_instance_valid(waiting(s)[0].get("node")):
-		# In a bend the verge is longer or shorter than the street: the arm has to stand level with the cart itself.
-		var to: Vector3 = waiting(s)[0].node.global_position
-		for i in 3:
-			a += ((to - q.at).dot(q.heading) - 1.65) * (1.0 if s.ahead else -1.0)
-			q = spot(s.edge, s.ahead, hold.call(a), off)
+	for go in 2:
+		if t.p.type == "side" and not waiting(s).is_empty() and is_instance_valid(waiting(s)[0].get("node")):
+			# In a bend the verge is longer or shorter than the street: the arm has to stand level with the cart itself.
+			var to: Vector3 = waiting(s)[0].node.global_position
+			for i in 3:
+				a += ((to - q.at).dot(q.heading) - 1.65) * (1.0 if s.ahead else -1.0)
+				q = spot(s.edge, s.ahead, hold.call(a), off)
+		# Out in the lane where a parked car is in the way.
+		if not is_instance_valid(s.get("car")) or absf(((s.car as Node3D).global_position - q.at).dot(s.t)) > float(t.p.l) + float(Vehicles.LENGTH[s.blocked]) / 2.0 + 0.2:
+			break
+		off = KERB + 0.6 - 1.62 - 0.93 - float(t.p.w) - 0.25
+		q = spot(s.edge, s.ahead, hold.call(a), off)
 	return q

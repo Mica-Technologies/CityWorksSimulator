@@ -8,11 +8,11 @@ const KINDS := ["rearhog", "sidekick", "overlord", "packmule"]
 const SPEC := {
 	"rearhog": {"name": "Drummock RearHog 25", "chassis": "Hollenrook HR low cab", "type": "rear", "cab": "low", "l": 4.80, "w": 1.24, "top": 3.42, "body": [-2.22, 2.77], "floor": 1.18, "m3": 19.1, "hopper": 3.0,
 		"kg": 15400.0, "payload": 8000.0, "cycle": 17.0, "psi": 2500.0, "axles": [-3.50, 1.05, 2.38], "colour": "green", "price": 0, "note": "Twenty-five yards, loaded by hand and by a cart tipper at the back. Takes everything: bags, sofas, fridges."},
-	"sidekick": {"name": "Marrowby SideKick 28", "chassis": "Hollenrook HR low cab", "type": "side", "cab": "low", "l": 4.90, "w": 1.24, "top": 3.62, "body": [-0.75, 4.30], "floor": 1.18, "m3": 21.4, "hopper": 3.06,
+	"sidekick": {"name": "Marrowby SideReach 28", "chassis": "Hollenrook HR low cab", "type": "side", "cab": "low", "l": 4.90, "w": 1.24, "top": 3.62, "body": [-0.75, 4.30], "floor": 1.18, "m3": 21.4, "hopper": 3.06,
 		"kg": 15900.0, "payload": 9000.0, "cycle": 13.0, "psi": 2500.0, "axles": [-3.60, 1.35, 2.68], "colour": "blue", "price": 0, "note": "One person and a joystick. The arm reaches 2.4 m to the curb and empties a cart in eight seconds."},
 	"overlord": {"name": "Drummock Overlord 28", "chassis": "Hollenrook HR low cab", "type": "front", "cab": "low", "l": 5.10, "w": 1.24, "top": 3.72, "body": [-0.55, 4.65], "floor": 1.18, "m3": 21.4, "hopper": 8.4,
 		"kg": 17200.0, "payload": 9000.0, "cycle": 20.0, "psi": 2500.0, "axles": [-3.80, 1.60, 2.93], "colour": "tan", "price": 2600, "note": "Forks for the steel dumpsters behind the shops. The arms go up to 5.8 m, so watch the wires."},
-	"packmule": {"name": "Drummock PackMule 16", "chassis": "Hollenrook HR conventional", "type": "rear", "cab": "long", "l": 4.10, "w": 1.16, "top": 3.02, "body": [-0.92, 2.22], "floor": 1.10, "m3": 12.2, "hopper": 2.2,
+	"packmule": {"name": "Drummock PackPony 16", "chassis": "Hollenrook HR conventional", "type": "rear", "cab": "long", "l": 4.10, "w": 1.16, "top": 3.02, "body": [-0.92, 2.22], "floor": 1.10, "m3": 12.2, "hopper": 2.2,
 		"kg": 10400.0, "payload": 5400.0, "cycle": 28.0, "psi": 2000.0, "axles": [-3.05, 1.55], "colour": "cream", "price": 700, "note": "An old sixteen-yard packer with levers. Slow, and it leaks, but it fits down streets the others can't."},
 }
 const TYRE := 0.52

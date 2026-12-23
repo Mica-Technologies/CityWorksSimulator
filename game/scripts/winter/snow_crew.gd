@@ -65,6 +65,7 @@ func _init() -> void:
 	id = "snow"
 	title = "Snow and Ice"
 	icon = "snow"
+	group = "Public works"
 	company = "City Highway Division"
 	blurb = "Plow, salt and brine, most important streets first."
 	pitch = "You keep the city moving in winter. Load salt at the yard, plow from the middle of the street out to the curb, and salt what the blade leaves. Lay brine before a storm, take the ice off a hill, dig out a hydrant, or work a whole storm from a route sheet."
@@ -496,12 +497,16 @@ func _done_miles() -> float:
 
 
 func _more() -> Dictionary:
-	return {"miles": miles, "salted": salted}
+	return {"miles": miles, "salted": salted, "hopper": truck.hopper if truck else 0.0, "tank": truck.tank if truck else 0.0, "load": truck.load_ if truck else "salt"}
 
 
 func _bring_back(d: Dictionary) -> void:
 	miles = float(d.get("miles", 0.0))
 	salted = float(d.get("salted", 0.0))
+	if truck:
+		truck.hopper = clampf(float(d.get("hopper", 0.0)), 0.0, PlowTruck.HOPPER)
+		truck.tank = clampf(float(d.get("tank", 0.0)), 0.0, PlowTruck.TANK)
+		truck.load_ = "sand" if d.get("load", "salt") == "sand" else "salt"
 
 
 # ---------------------------------------------------------------- getting there

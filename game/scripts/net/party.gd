@@ -259,6 +259,7 @@ func _exit_tree() -> void:
 	if on:
 		if host:
 			till.write()
+			Saves.finish()
 		_part()
 	_see_off(0.4)
 
@@ -511,9 +512,14 @@ func _hello(from: int, d: Dictionary) -> void:
 	who[from] = {"name": n, "trade": ""}
 	var saves := {}
 	till.write()
-	for f: String in Array(DirAccess.get_files_at("user://")) + _kept.keys():
-		if Wire.is_save(f):
-			saves[f] = kept(f)
+	Saves.finish()
+	for f: String in Array(DirAccess.get_files_at(Saves.folder)) + _kept.keys():
+		# What was cut short while it was written is known by its other copies.
+		f = f.trim_suffix(".old").trim_suffix(".new")
+		if Wire.is_save(f) and not saves.has(f):
+			var text := kept(f)
+			if text != "":
+				saves[f] = text
 	var sites := {}
 	for id: Variant in _dirty:
 		sites[id] = Share.site(_site(id))
@@ -1317,23 +1323,29 @@ func _see_books(from: int, b: Dictionary) -> void:
 
 # ---------------------------------------------------------------- the files, which only the host writes
 
+## The best copy there is of it, or {}. One from a newer game is none of ours to read.
+func kept_open(file: String) -> Dictionary:
+	if _kept.has(file):
+		return Saves.migrate(Saves._parse(_kept[file]))
+	return Saves.open(Saves.HOME + file)
+
+
 func kept(file: String) -> String:
-	return _kept[file] if _kept.has(file) else FileAccess.get_file_as_string("user://" + file)
-
-
-func has_kept(file: String) -> bool:
-	return _kept.has(file) or FileAccess.file_exists("user://" + file)
+	if _kept.has(file):
+		return _kept[file]
+	var d := kept_open(file)
+	return JSON.stringify(d) if not d.is_empty() else ""
 
 
 ## Writes a career, on the host's computer, and tells the others: they may be about to take up that trade. A test writes
 ## nothing where a player's careers are.
 func keep(file: String, text: String, written := false) -> void:
-	if GameState.automated and not GameState.args.has("saves"):
+	if not Saves._disk():
 		_kept[file] = text
 	elif not written:
 		var was := Saves.ours
 		Saves.ours = Callable()
-		Saves.write("user://" + file, text)
+		Saves.write(Saves.HOME + file, text)
 		Saves.ours = was
 	for id: int in who:
 		if id != me():

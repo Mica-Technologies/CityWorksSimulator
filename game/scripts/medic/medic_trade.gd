@@ -6,6 +6,7 @@ extends StreetCrew
 ##
 ## A call goes through stages, in active.info.stage: scene, aboard, there (at the hospital), given, or released.
 
+const BLIND := 1.9                  # metres from the patient at which it is too late to look at the scene
 const NEAR := 4.5                   # metres from the patient at which what is carried is put down
 const HANDS := 2.6
 const RESPONSE := {1: 9.0, 2: 14.0, 3: 20.0}      # minutes to get there, by how urgent it is
@@ -16,7 +17,7 @@ var body: PatientBody
 var partner: PatientBody.Partner
 var bystander: PatientBody.Partner
 var nurse: PatientBody.Partner
-var ambulance: Ambulance
+var ambulance: AmbulanceRig
 var ems := EmsRuns.new()
 var cot: Node3D
 var cot_use: Usable
@@ -24,6 +25,7 @@ var helping := false                 # the partner does compressions
 var pushing := false                 # and so does the player
 var short_: Array = []               # what the rig check would find missing
 var _cot_mesh: MeshInstance3D
+var _cot_back: MeshInstance3D
 var _lockers := {}
 var _cupboards := {}
 var _cart: Usable                    # supplies, where the ambulance stands at its station
@@ -36,6 +38,7 @@ func _init() -> void:
 	id = "medic"
 	title = "Paramedic"
 	icon = "medic"
+	group = "Emergency services"
 	company = "City Ambulance"
 	blurb = "Lights, siren and a steady hand: from the call to the hospital door."
 	pitch = "You ride the city's ambulance out of Fire Station 4. Find out what is wrong, measure it, treat it by the standing orders, and take people to Millyard General. It is a game, not medical training."
@@ -78,9 +81,9 @@ func planned() -> Array:
 	var h := game.signals.clock / 3600.0
 	var wet: bool = game.main.sky.weather >= SkyDome.RAIN
 	var out := ["rig"]
-	if h < 11.0 or h > 19.0 or wet:
+	if h < 11.0 or h > 19.0 or wet or game.winter.on:
 		out.append("heat")
-	if h > 9.0 and h < 19.0 and not wet:
+	if h > 9.0 and h < 19.0 and not wet and not game.winter.on:
 		out.append("cold")
 	if h < 7.0 or h > 17.0:
 		out.append("worker")
@@ -131,10 +134,11 @@ func outfit() -> void:
 	if ambulance:
 		return
 	var t := game.truck
-	ambulance = Ambulance.fit(t)
+	ambulance = AmbulanceRig.fit(t)
+	ambulance.shine = game.fire.shine
 	for q: Array in [["airway", -0.1, 1.95], ["drugs", -0.1, 1.25], ["monitor", 3.02, 1.95], ["splints", 3.02, 1.25]]:
 		for s: float in [-1.0, 1.0]:
-			var u := Usable.make(t, Vector3(s * 1.2, q[2], q[1]), Vector3(0.16, 0.62, 0.72), str(MedicKit.GEAR[q[0]]).capitalize(), take_gear.bind(q[0]), _gear_hint.bind(q[0]))
+			var u := Usable.make(t, Vector3(s * 1.2, q[2], q[1]), Vector3(0.16, 0.62, 0.72), MedicKit.bag_name(q[0]), take_gear.bind(q[0]), _gear_hint.bind(q[0]))
 			u.reach = 3.0
 			_lockers[q[0] + ("" if s > 0.0 else "_l")] = u
 	for s: float in [-1.0, 1.0]:
@@ -162,6 +166,9 @@ func outfit() -> void:
 	cot = Node3D.new()
 	_cot_mesh = MeshInstance3D.new()
 	cot.add_child(_cot_mesh)
+	_cot_back = MeshInstance3D.new()
+	_cot_back.mesh = Ambulance.cot_back()
+	cot.add_child(_cot_back)
 	add_child(cot)
 	cot_use = Usable.make(cot, Vector3(0, 0.62, 0), Vector3(0.72, 0.85, 1.9), "Stretcher", _cot_act, _cot_hint)
 	cot_use.reach = 3.0
@@ -176,7 +183,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if not mine() or ambulance == null or not game.started or game.windows.busy() or game.typing():
 		return
 	var k := e as InputEventKey
-	if k and k.pressed and not k.echo and k.physical_keycode == KEY_T and (game.player.truck or _by_truck(6.0)):
+	if k and k.pressed and not k.echo and k.is_action("siren") and (game.player.truck or _by_truck(6.0)):
 		lights()
 		get_viewport().set_input_as_handled()
 
@@ -224,7 +231,11 @@ func arrive() -> void:
 	var n: Node3D = _cart.get_parent()
 	n.global_position = _floor(t * Vector3(3.6, 0.5, 0.6))
 	n.rotation.y = game.truck.rotation.y + PI / 2.0
-	if not practice:
+	# Once a day: not again when a day goes on in which it has been done.
+	var left := open.filter(func(j: Dictionary) -> bool: return j.kind == "rig")
+	if not practice and (not _carried_on or not left.is_empty()):
+		for j: Dictionary in left:
+			open.erase(j)
 		_run_short()
 		open.push_front(make("rig"))
 		changed.emit()
@@ -267,6 +278,7 @@ func self_test() -> void:
 func restock() -> void:
 	for k: String in MedicKit.PARTS:
 		Kit.stock[k] = maxi(Kit.stock.get(k, 0), MedicKit.PARTS[k][2])
+	Kit.used.clear()
 	short_ = []
 	if not active.is_empty():
 		active.info.stocked = true
@@ -459,10 +471,11 @@ func _look() -> void:
 				ambulance.set_mode(1)
 			patient.waiting = false
 			patient.least = patient.now.spo2 if not patient.stopped else 80.0
-		if d < 3.6 and not i.get("scene", false):
+		# Behind a door the patient may only be seen from close by, so it counts at arm's length.
+		if d < BLIND and not i.get("scene", false):
 			blame(8, "Walked in without looking at the scene first")
 			scene_safe()
-		if d < NEAR:
+		if d < NEAR and i.get("scene", false):
 			for g: String in i.gear:
 				if i.gear[g] == "hand":
 					_put_down(g)
@@ -538,9 +551,18 @@ func _build() -> void:
 				for s: float in [2.5, -2.5, 4.0, -4.0, 0.0]:
 					tries.append(door + out * k + out.cross(Vector3.UP) * s)
 	var at: Vector3 = tries[0]
-	for q: Vector3 in tries:
-		if _free(q, from):
-			at = q
+	# Somebody who lies there needs room for all of them, along the way in or across it.
+	var lies: bool = patient.c.pose == "lie"
+	var found := false
+	for turn: float in [0.0, PI / 2.0] if lies else [0.0]:
+		var way := _face.rotated(Vector3.UP, turn)
+		for q: Vector3 in tries:
+			if _free(q, from, way if lies else Vector3.ZERO):
+				at = q
+				_face = way
+				found = true
+				break
+		if found:
 			break
 	at = _floor(at)
 	active.at = at
@@ -570,19 +592,20 @@ func _build() -> void:
 	changed.emit()
 
 
-## Room for somebody on the ground: nothing solid, and level enough. `from` is a place it has to be seen from.
-func _free(at: Vector3, from := Vector3.INF) -> bool:
+## Room for somebody on the ground: nothing solid, and level enough. `from` is a place it has to be seen from,
+## and `along` is which way they lie, if they do.
+func _free(at: Vector3, from := Vector3.INF, along := Vector3.ZERO) -> bool:
 	var w := game.get_world_3d().direct_space_state
 	var g := _floor(at)
 	if absf(g.y - at.y) > 1.2:
 		return false
 	var b := BoxShape3D.new()
-	b.size = Vector3(1.1, 0.9, 1.1)
+	b.size = Vector3(1.1, 0.9, 1.1 if along == Vector3.ZERO else 1.9)
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = b
 	q.collision_mask = 3
 	q.exclude = [game.player.get_rid()]
-	q.transform = Transform3D(Basis.IDENTITY, g + Vector3(0, 0.75, 0))
+	q.transform = Transform3D(Basis.IDENTITY if along == Vector3.ZERO else Basis.looking_at(along, Vector3.UP), g + Vector3(0, 0.75, 0))
 	if not w.intersect_shape(q, 1).is_empty():
 		return false
 	for d: Vector3 in [Vector3(0.7, 0, 0), Vector3(-0.7, 0, 0), Vector3(0, 0, 0.7), Vector3(0, 0, -0.7)]:
@@ -813,7 +836,7 @@ func _put_down(g: String) -> void:
 		mat.albedo_texture = v.get_texture()
 		face.material_override = mat
 		m.add_child(face)
-	var u := Usable.make(m, Vector3(0, 0.18, 0), Vector3(0.62, 0.38, 0.32), str(MedicKit.GEAR[g]).capitalize(), _bag_act.bind(g), _bag_hint.bind(g))
+	var u := Usable.make(m, Vector3(0, 0.18, 0), Vector3(0.62, 0.38, 0.32), MedicKit.bag_name(g), _bag_act.bind(g), _bag_hint.bind(g))
 	u.reach = 3.0
 
 
@@ -838,14 +861,26 @@ func _bag_act(g: String) -> void:
 		pages.care("Monitor" if g == "monitor" else "Treat")
 
 
-func pack_up() -> void:
+## What there is to point at to pack up: a bag beside the patient, or the rear doors when all of it is still carried.
+func to_pack() -> Usable:
+	for g: String in active.info.gear:
+		var m: Variant = things.get("bag_" + g)
+		if is_instance_valid(m):
+			for u: Node in (m as Node).get_children():
+				if u is Usable:
+					return u
+	return game.truck._rear
+
+
+func pack_up(say := true) -> void:
 	for g: String in active.info.gear:
 		if things.has("bag_" + g) and is_instance_valid(things["bag_" + g]):
 			things["bag_" + g].queue_free()
 			things.erase("bag_" + g)
 	active.info.gear = {}
 	active.info.packed = true
-	GameState.toast.emit("Everything is back in the ambulance.", "good")
+	if say:
+		GameState.toast.emit("Everything is back in the ambulance.", "good")
 	changed.emit()
 
 
@@ -926,6 +961,7 @@ func _use_up(part: String) -> bool:
 		return false
 	Kit.stock[part] -= 1
 	Kit.spent += float(MedicKit.PARTS[part][1])
+	Kit.use_up(part)
 	return true
 
 
@@ -1033,6 +1069,7 @@ func unneeded() -> Array:
 
 func _shape_cot(low: bool) -> void:
 	_cot_mesh.mesh = Ambulance.cot(low)
+	_cot_back.position = Ambulance.HINGE + Vector3(0, 0.0 if low else 0.52, 0)
 	cot_use.position.y = 0.36 if low else 0.62
 
 
@@ -1041,6 +1078,8 @@ func _rear_hint() -> String:
 		return ""
 	var i: Dictionary = active.info
 	if i.cot == "rig":
+		if i.stage == "released" and not i.get("packed", false):
+			return "Pack up your bags"
 		return "Take the stretcher out" if i.stage in ["scene", "there"] else ""
 	return "Put the stretcher in" if _cot_ready_in() and _cot_by_rear() else ""
 
@@ -1060,6 +1099,8 @@ func _rear() -> void:
 	if active.info.cot == "rig":
 		if active.info.stage in ["scene", "there"]:
 			unload()
+		elif active.info.stage == "released" and not active.info.get("packed", false):
+			pack_up()
 	elif _cot_ready_in() and _cot_by_rear():
 		load_()
 
@@ -1088,7 +1129,7 @@ func load_() -> void:
 	if i.stage == "scene" and i.on:
 		i.stage = "aboard"
 		i.t_left = minutes
-		pack_up()
+		pack_up(false)
 		GameState.toast.emit("The patient is in, and so are your bags. Call the hospital, then go.", "good")
 	changed.emit()
 
@@ -1168,6 +1209,8 @@ func _place_all() -> void:
 			var at := _floor(p.global_position + f * 1.5 + Vector3(0, 0.3, 0))
 			cot.global_transform = Transform3D(Basis(Vector3.UP, p.rotation.y), at)
 	cot_use.collision_layer = Usable.LAYER if i.get("cot", "rig") == "out" and (not i.on or i.push or cot_next()[0] in ["raise", "load", "push"]) else 0
+	var up: bool = body != null and i.get("on", false) and body.raised
+	_cot_back.rotation.x = -PatientBody.BACK if up else 0.0
 	if body and i.get("on", false):
 		body.global_transform = cot.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.42 if i.low else 0.94, 0))
 		# The rails are pointed at from the side, the patient from above.

@@ -360,6 +360,7 @@ func _spoiled(dir: String) -> void:
 	h.water.net.turn(40, 0.5)
 	h.water.net.hyd_open[7] = 0.5
 	h.water.net.losses[12] = 900.0
+	h.water.net.broken[3] = 1200.0
 	h.water.diffuser[7] = true
 	h.world.grid.set_out("job", [3], [5])
 	h.world.grid.set_fault(9, PowerGrid.DEAD)

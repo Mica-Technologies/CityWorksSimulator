@@ -15,6 +15,7 @@ var game: Game
 var id := ""
 var title := ""                     # on the front page
 var icon := "wrench"
+var group := "Public works"         # the heading it stands under on the front page
 var company := ""
 var blurb := ""                     # one line on the front page
 var pitch := ""                     # what the work is, on the trade's own page
@@ -35,6 +36,7 @@ var pages: CrewPages
 
 var open: Array[Dictionary] = []
 var active := {}
+var as_taken := {}                  # the job in hand as it was on the list, for when it has to start over
 var money := 2500.0
 var done_count := 0
 var stars_sum := 0
@@ -46,6 +48,7 @@ var standing := 60.0
 var orders: Array = []
 var on_call := false
 var night := false
+var turned_in := false              # clocked out, and the next day has not begun
 var today := {}
 var week := {}
 var record := []                    # what was done where: the newest first
@@ -54,6 +57,7 @@ var _t := 0.0
 var _call_t := 60.0
 var _told := 0
 var _last := ""
+var _carried_on := false            # the day goes on with the calls there were
 
 
 func setup(g: Game) -> void:
@@ -132,6 +136,11 @@ func _look() -> void:
 ## The vehicle this crew drives.
 func outfit() -> void:
 	game.truck.be_van()
+
+
+## Goes to where its day starts, when that is not a building with a lot. False: it has a shop like the others.
+func turn_up(_driven: bool) -> bool:
+	return false
 
 
 ## Where its vehicle stands at the shop: [place, the way it faces]. Empty: anywhere on the lot.
@@ -286,6 +295,11 @@ func base() -> Premises.Place:
 	return game.main.premises.find(home)
 
 
+## Whether a call from a save is one of this trade's.
+func knows(j: Dictionary) -> bool:
+	return kinds().has(j.get("kind", ""))
+
+
 ## Where a call is, for the tablet and the card.
 func spot(j: Dictionary) -> Dictionary:
 	return {"name": j.get("spot", ""), "at": j.get("at", Vector3.ZERO)}
@@ -306,6 +320,9 @@ func go_to(j: Dictionary) -> void:
 func begin(how: String) -> void:
 	practice = how == "practice"
 	open.clear()
+	night = false
+	turned_in = false
+	_carried_on = false
 	if how == "continue":
 		restore()
 	elif how == "new":
@@ -324,44 +341,46 @@ func begin(how: String) -> void:
 		today = Career._blank()
 	if week.is_empty():
 		week = Career._blank()
-	night = false
 	_told = 0
 	if not practice:
-		game.signals.clock = minute() * 60.0
+		game.signals.set_clock(minute() * 60.0)
 	fill()
+	if turned_in:
+		game.keeper.at_home()
+		morning()
 
 
 func save() -> void:
-	if GameState.automated and not GameState.args.has("saves") or practice:
+	if not Saves.on() or practice:
 		return
-	Saves.write(file(), JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": BikeBag.kept(), "map": GameState.map_id,
-		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record}.merged(_more())}))
+	Saves.save(file(), {"money": money, "done": done_count, "stars": stars_sum,
+		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record, "night": night, "turned_in": turned_in}.merged(_more())}.merged(game.keeper.common(self)))
 
 
 func restore() -> bool:
-	if not Saves.has(file()):
-		return false
-	var d: Variant = JSON.parse_string(Saves.read(file()))
-	if not d is Dictionary:
+	var d := Saves.open(file())
+	if d.is_empty():
 		return false
 	money = float(d.get("money", money))
 	done_count = int(d.get("done", 0))
 	stars_sum = int(d.get("stars", 0))
-	for k: String in d.get("stock", {}):
-		if Kit.stock.has(k):
-			Kit.stock[k] = int(d.stock[k])
+	_carried_on = d.has("calls")
 	var s: Dictionary = d.get("shop", {})
 	now = float(s.get("now", Career.START))
 	standing = float(s.get("standing", 60.0))
 	orders = []
 	for o: Dictionary in s.get("orders", []):
 		if Kit.PARTS.has(o.type):
-			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due)})
+			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due), "rush": bool(o.get("rush", false))})
 	on_call = s.get("on_call", false)
 	today = Career._blank().merged(s.get("today", {}), true)
 	week = Career._blank().merged(s.get("week", {}), true)
 	record = s.get("record", [])
+	night = bool(s.get("night", false))
+	turned_in = bool(s.get("turned_in", false))
 	_bring_back(s)
+	open.clear()
+	game.keeper.bring_back(self, d)
 	return true
 
 
@@ -393,9 +412,12 @@ func take(j: Dictionary) -> void:
 	if not active.is_empty():
 		return
 	open.erase(j)
+	as_taken = Keeper.pack_job(j)
 	active = j
+	turned_in = false
 	minutes = 0.0
-	Kit.spent = 0.0
+	Kit.begin_job()
+	game.keeper.soon()
 	_set_the_scene()
 	changed.emit()
 
@@ -512,6 +534,7 @@ func give_up() -> void:
 	if not practice:
 		money -= 150.0
 		standing = clampf(standing - 3.0, 0.0, 100.0)
+	game.keeper.soon()
 	changed.emit()
 
 
@@ -563,9 +586,10 @@ func can_leave() -> String:
 
 
 func order(type: String, rush: bool) -> void:
-	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": now + 90.0 if rush else (day() + (3 if day() % 7 == 4 else 1)) * 1440.0 + Career.START})
+	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": now + 90.0 if rush else (day() + (3 if day() % 7 == 4 else 1)) * 1440.0 + Career.START, "rush": rush})
 	if rush:
 		money -= Career.RUSH
+	game.keeper.soon()
 	changed.emit()
 
 
@@ -597,6 +621,8 @@ func clock_out() -> Dictionary:
 		money += sum
 		week = Career._blank()
 	today = Career._blank()
+	turned_in = true
+	game.keeper.soon()
 	return r
 
 
@@ -618,6 +644,7 @@ func sleep() -> Dictionary:
 
 func answer(j: Dictionary) -> void:
 	night = true
+	turned_in = false
 	on_call = false
 	_to(j.when)
 	j.pay *= 1.5
@@ -636,6 +663,8 @@ func morning() -> void:
 	while d % 7 > 4:
 		d += 1
 	night = false
+	turned_in = false
+	_carried_on = false
 	_to(d * 1440.0 + Career.START)
 	_told = 0
 	on_call = level() > 0 and not urgent().is_empty() and _rng.randf() < 0.4
@@ -647,6 +676,4 @@ func morning() -> void:
 
 func _to(at: float) -> void:
 	now = at
-	game.signals.clock = minute() * 60.0
-	for s in game.signals.awake:
-		s.ctl.clock = game.signals.clock
+	game.signals.set_clock(minute() * 60.0)

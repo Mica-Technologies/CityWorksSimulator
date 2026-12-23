@@ -32,7 +32,7 @@ func _ready() -> void:
 # ---------------------------------------------------------------- the tables
 
 func _tables() -> void:
-	var trades := {"signal": Jobs.KINDS, "fire": FireFaults.KINDS, "road": RoadCrew.KINDS, "sanitation": Sanitation.KINDS, "radio": RadioTrade.KINDS, "cell": CellTrade.KINDS, "power": PowerKit.KINDS, "medic": MedicKit.KINDS}
+	var trades := {"signal": Jobs.KINDS, "fire": FireFaults.KINDS, "road": RoadCrew.KINDS, "sanitation": Sanitation.KINDS, "radio": RadioTrade.KINDS, "cell": CellTrade.KINDS, "power": PowerKit.KINDS, "medic": MedicKit.KINDS, "metro": MetroTrade.KINDS}
 	for c: Crew in [WaterTrade.new(), PavingTrade.new(), EngineCompany.new()]:
 		trades[c.id] = c.kinds()
 		if c.helper:
@@ -321,6 +321,7 @@ func _city() -> void:
 	print("calls with no job for one of their crews, of 3: ", far.keys().filter(func(q: String) -> bool: return far[q] > 0).map(func(q: String) -> String: return "%s %d" % [q, far[q]]))
 	print("on the air: ", game.air.log.slice(0, 6).map(func(x: Dictionary) -> String: return "%s: %s" % [x.who, x.text]))
 	await _console(t)
+	await _messages(game)
 	await _party(game)
 
 
@@ -336,15 +337,45 @@ func _press(page: Node, id: String) -> void:
 	ok(false, "a button for %s" % id)
 
 
+## A message never covers the page that is open, whatever that page is.
+func _messages(game: Game) -> void:
+	var hud := game.hud
+	for what: String in ["food", "bag", "pause"]:
+		game.windows.show_(what)
+		for text: String in ["You're really thirsty, and it's starting to slow you down. There's water in the truck.", "You're getting hungry.", "Your hands are full."]:
+			GameState.toast.emit(text, "warn")
+		for i in 4:
+			await get_tree().process_frame
+		var page := game.windows.page()
+		var box := hud._toasts.get_global_rect()
+		ok(page.has_area() and hud._toasts.get_child_count() == 3 and not page.intersects(box) and hud._root.get_global_rect().encloses(box), "%s: messages are beside the page: %s and %s" % [what, page, box])
+		game.windows.close()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	ok(hud._toasts.get_global_rect().position.y < 60.0 and absf(hud._toasts.get_global_rect().get_center().x - hud._root.size.x / 2.0) < 2.0, "and at the top again once it is closed: %s" % hud._toasts.get_global_rect())
+	ok(Hud.beside(Rect2(20, 20, 1560, 860), Vector2(1600, 900)) == 0.0, "a page as wide as the window leaves no room beside it")
+
+
+func _on_page(page: Control, when: String) -> void:
+	var air := page.find_child("Air", true, false) as Control
+	ok(air != null and air.size.y >= 100.0 and air.get_global_rect().end.y <= page.get_global_rect().end.y + 1.0, "%s: the list of what was said is all on the page: %s of %s" % [when, air.get_global_rect() if air else null, page.get_global_rect()])
+
+
 ## The console, worked by its buttons alone.
 func _console(t: DispatchTrade) -> void:
 	var page := DispatchPages.Console.new()
 	page.pages = t.pages as DispatchPages
 	add_child(page)
+	# In a window of 1600 by 900 what is said on the air can be read without going down the page.
+	page.size = Vector2(1500, 700)
+	for i in 3:
+		await get_tree().process_frame
+	_on_page(page, "with no call open")
 	for k: String in ["water_main", "crash_pole", "truck_down", "cell_down"]:
 		var c := t.ring_in(k)
 		await _press(page, "answer %d" % c.n)
 		ok(c.state == "open" and is_same(t.chosen, c), "%s: answered" % k)
+		_on_page(page, k)
 		await _press(page, Incidents.group_of(k))
 		await _press(page, Incidents.title(k))
 		await _press(page, "Send")

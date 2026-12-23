@@ -31,8 +31,8 @@ func saved(file: String, text: String) -> void:
 func numbers(trade: String, b: Dictionary, now: float) -> void:
 	var file := file_of(trade)
 	if not _by.has(file):
-		var d: Variant = JSON.parse_string(Party.kept(file)) if Party.has_kept(file) else null
-		_by[file] = d if d is Dictionary else {"stock": {}, "map": GameState.map_id}
+		var d := Party.kept_open(file)
+		_by[file] = d if not d.is_empty() else {"stock": {}, "map": GameState.map_id}
 	var c: Dictionary = _by[file]
 	var shop: Dictionary = c.get_or_add("shop", {})
 	if is_equal_approx(float(c.get("money", 0.0)), float(b.money)) and int(c.get("done", 0)) == int(b.done_count) and int(c.get("stars", 0)) == int(b.stars_sum) and absf(float(shop.get("standing", 60.0)) - float(b.standing)) < 0.05:
@@ -50,4 +50,5 @@ func write(now := INF) -> void:
 	for file: String in _due.keys():
 		if _due[file] <= now:
 			_due.erase(file)
+			_by[file].v = Saves.VERSION
 			Party.keep(file, JSON.stringify(_by[file]))

@@ -854,9 +854,7 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 			GameState.deed.emit("live_wire", site, pi)
 			GameState.toast.emit("Those conductors were live. Shut off the circuit before you open a splice.", "danger")
 			_noise("zap", u.global_position)
-		site.bad_splice = -1
-		site.cab.shorts.clear()
-		site.cab.grounded.clear()
+		site.splice()
 		GameState.deed.emit("spliced", site, pi)
 		GameState.toast.emit("Splice redone and sealed.", "good")
 
@@ -873,8 +871,8 @@ func _fallen_use(root: Node3D, pi: int) -> void:
 			GameState.deed.emit("live_wire", site, pi)
 			GameState.toast.emit("You cut into live wires. Turn the signal breaker off first, or lift its field wires.", "danger")
 			_noise("zap", root.global_position)
+		site.cut_loose(pi)
 		site.fallen[pi].stage = 2
-		site.cab.shorts.clear()
 		GameState.deed.emit("cleared", site, pi)
 		GameState.remake.emit(site)
 

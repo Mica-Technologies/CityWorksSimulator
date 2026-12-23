@@ -11,7 +11,7 @@ const KINDS := {
 	"clock": [4.0, 40.0], "doing": [4.0, 60.0], "chat": [2.0, 15.0], "trade": [2.0, 20.0], "hello": [1.0, 5.0], "task": [1.0, 10.0],
 	"site": [60.0, 900.0], "place": [60.0, 900.0], "facts": [8.0, 160.0], "scene": [15.0, 300.0], "want": [40.0, 800.0], "shape": [40.0, 900.0],
 	"way": [15.0, 300.0], "station": [15.0, 200.0], "engine": [6.0, 60.0], "train": [2.0, 60.0], "books": [3.0, 60.0], "add": [3.0, 60.0],
-	"took": [6.0, 120.0], "save": [1.0, 20.0], "desk": [15.0, 300.0],
+	"took": [6.0, 120.0], "save": [2.0, 60.0], "desk": [15.0, 300.0],
 }
 const OTHER := [10.0, 100.0]        # a kind that is not listed
 const LONG := 8                     # seconds far over it, one after another, until somebody is put out

@@ -7,7 +7,7 @@ extends Crew
 ##
 ## An act: {id, on, tool, do, hint, why, know, needs, safe, harm, read, part, check, skip, fx, say}. `tool` is
 ## look, hands, hold, stick, meter or call. `needs` must be done first or nothing happens. `safe` must be done
-## first or it hurts, and `harm` says how.
+## first or it hurts, and `harm` says how; `bare` says it for the gloves alone, which then come last in `safe`.
 
 const GRAB := 2.7                   # how far the hands reach
 const POKE := 3.6                   # and the hot stick
@@ -32,6 +32,7 @@ func _init() -> void:
 	id = "power"
 	title = "Power company"
 	icon = "bolt"
+	group = "Utilities"
 	company = "Millrace Power"
 	blurb = "Lines, transformers and street lights, overhead and under the street."
 	pitch = "You're a line technician at Millrace Power. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too."
@@ -172,6 +173,9 @@ func do(a: Dictionary) -> void:
 	for n: String in a.get("safe", []):
 		if not did_act(n):
 			var h: Array = a.get("harm", [SHOCK, "Touched a live line"])
+			# Without the gloves is one mistake, and before it was proven dead another.
+			if n == "ppe":
+				h = a.get("bare", h)
 			blame(h[0], h[1])
 			if int(h[0]) >= 25:
 				game.player.stun(1.6)
@@ -236,7 +240,7 @@ func actions(_j: Dictionary) -> Array:
 	if too_far():
 		out.append(["Move the truck there", func() -> void:
 			game.windows.close()
-			go_to(active), true])
+			game.reach(spot(active).name, things[next().on].global_position, true), true])
 	return out
 
 
@@ -294,9 +298,9 @@ func set_up() -> bool:
 
 
 func _clear_the_scene() -> void:
-	for f: Callable in _undo:
-		f.call()
-	_undo.clear()
+	# The newest first: what was changed twice goes back to what it was before either.
+	while not _undo.is_empty():
+		_undo.pop_back().call()
 	_later.clear()
 	if game.truck.raised:
 		game.truck.lower()
@@ -492,8 +496,7 @@ func move_light(i: int, pole: int) -> void:
 	if was.distance_to(g.pole_at(pole)) < 1.0:
 		return
 	game.main.world.set_shown("line_arm", was, false)
-	var k := g.key(g.pole_at(pole))
-	g.extra.get_or_add(k, []).append(["line_arm", Transform3D(Basis.looking_at(g.pole_front(pole), Vector3.UP), g.pole_at(pole))])
+	g.put_up("line_arm", Transform3D(Basis.looking_at(g.pole_front(pole), Vector3.UP), g.pole_at(pole)))
 	g.move_light(i, pole)
 
 

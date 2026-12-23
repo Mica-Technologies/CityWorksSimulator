@@ -58,7 +58,7 @@ func _fitting() -> String:
 func _key(what: String, way := 0) -> String:
 	for k: Array in TrashTruck.KEYS + TrashTruck.KEYS_SIDE + TrashTruck.KEYS_FRONT:
 		if k[1] == what and (way == 0 or k[2] == way):
-			return OS.get_keycode_string(k[0]).replace("Kp ", "Num ")
+			return Keys.title(k[0])
 	return ""
 
 
@@ -212,13 +212,18 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 		return
 	var at: Vector3 = next_.node.global_position if not next_.is_empty() else s.at
 	var q := t.to_local(at)
+	if h.cart:
+		_add("set", false, ["press", "{use}  let go"], "Stand it at the curb, clear of the car.", "Leave room for the truck to pull up behind the car.", "", c.route.clear_of_car(s, t) + Vector3(0, 0.6, 0) if s.has("car") else null)
+		return
+	if not next_.is_empty() and c.route.shut_in(s, next_.node):
+		if t.driver != null:
+			_add("near", Vector2(q.x, q.z).length() < 14.0 and absf(t.speed) < 0.2, ["drive_on", "W and S drive, A and D steer, Space brakes"], "Drive to %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
+			_add("out", false, ["press", "{use}  get out"], "Get out. A car is parked in front of the cart.")
+			return
+		if Vector2(q.x, q.z).length() < 24.0:
+			_add("car", false, ["use"], "Roll the cart along the curb, clear of the parked car.", "The arm can't reach through a car.", "", next_.node)
+			return
 	if t.driver == null:
-		if s.blocked != "" and not next_.is_empty() and q.x < 4.6 and absf(q.z) < 14.0 and h.cart == null:
-			_add("car", false, ["use"], "A car is parked in front. Roll the cart out past it.", "The arm can't reach through a car.", "", next_.node)
-			return
-		if h.cart:
-			_add("set", false, ["press", "{use}  let go"], "Stand it at the curb, clear of the car.")
-			return
 		_add("in", false, ["use"], "Get in.", "", "", _at(Vector3(1.4, 1.5, -float(t.p.l) + 1.2)))
 		return
 	if next_.is_empty():

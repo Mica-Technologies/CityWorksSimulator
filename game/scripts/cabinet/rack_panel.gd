@@ -49,11 +49,20 @@ func key(k: String) -> void:
 	match k:
 		"PAGE":
 			# NEXT turns the page where there is one to turn, and otherwise moves a screen down.
+			var was := cursor
 			super(k)
-			if path not in ["22", "51", "52"]:
+			if path == "22" or path == "51" and site.ctl.detectors.size() > 44:
+				_top = 0
+			elif _f.is_empty():
 				_scroll(rows - _fixed)
 			else:
-				_top = 0
+				# The screen follows the cursor, so that is what has to go down.
+				var to: int = _f[clampi(was, 0, _f.size() - 1)].r + rows - _fixed
+				cursor = _f.size() - 1
+				for i in _f.size():
+					if _f[i].r >= to:
+						cursor = i
+						break
 		"UP", "DOWN":
 			super(k)
 			if _f.is_empty():
@@ -137,7 +146,7 @@ func _paint() -> void:
 		return
 	var c := site.ctl
 	if c.state == Controller.BOOT:
-		_put(2, 10, "KESTREL 2070-L")
+		_put(2, 10, "BRELLOW 2070-L")
 		_put(3, 10, "TRAVERSE 6.2 LOADING")
 		_put(5, 10, "#".repeat(mini(20, int(c.state_t * 10.0))))
 		return
@@ -389,7 +398,7 @@ func _log(list: Array, title: String) -> void:
 
 func _unit() -> void:
 	_head("UNIT ID")
-	_put(2, 1, "KESTREL 2070-L   TRAVERSE 6.2")
+	_put(2, 1, "BRELLOW 2070-L   TRAVERSE 6.2")
 	_put(3, 1, "SERIAL  K%05d    SIGNAL  %04d" % [40210 + site.id * 13, site.id + 1])
 	_put(4, 1, str(site.ctl.prog.name).to_upper().left(38))
 	_put(6, 1, "DATA KEY  PRESENT")

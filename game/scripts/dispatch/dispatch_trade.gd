@@ -34,6 +34,7 @@ func _init() -> void:
 	id = "dispatch"
 	title = "Dispatcher"
 	icon = "sound"
+	group = "Emergency services"
 	company = "City Dispatch"
 	blurb = "Take the city's calls and send the right crew, from police to paving."
 	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what happened and where, and get the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
@@ -113,6 +114,19 @@ func begin(how: String) -> void:
 	_muster()
 	super(how)
 	game.air.manned = true
+
+
+## How the day has gone and what was closed. The calls that were ringing are not kept: they are half told and half
+## answered, with crews on the way, and a new day at the console begins quiet.
+func _more() -> Dictionary:
+	return {"shift": shift, "shift_day": day(), "log": log_}
+
+
+func _bring_back(d: Dictionary) -> void:
+	log_ = d.get("log", [])
+	if d.has("shift") and int(d.get("shift_day", -1)) == day() and not turned_in:
+		for k: String in shift:
+			shift[k] = int(d.shift.get(k, 0))
 
 
 ## Every unit the radio knows and every crew that is only on the screen, each at its own station.
@@ -501,6 +515,9 @@ func _news(what: String, c: Dictionary, u: Unit) -> void:
 	var from := u.name if u else "City works"
 	match what:
 		"arrived":
+			if u.kind == "Police" and c.kind in ["dark", "dark_feeder", "crash_pole"]:
+				# Somebody in the middle of the junction until the signal crew is done.
+				game.police.details.send_to(c.at)
 			if u.channel != "":
 				_on_scene(c, u)
 			else:
@@ -539,6 +556,7 @@ func _on_scene(c: Dictionary, u: Unit) -> void:
 
 ## A call is over: it is marked, and it goes in the books.
 func _closed(c: Dictionary, why: String) -> void:
+	game.police.details.recall_from(c.at)
 	if is_same(chosen, c):
 		chosen = {}
 	var last := board.unit(str(c.get("last", "")))

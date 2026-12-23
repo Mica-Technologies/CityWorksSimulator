@@ -41,6 +41,7 @@ func _init() -> void:
 	id = "road"
 	title = "Road Crew"
 	icon = "cone"
+	group = "Streets and signals"
 	company = "City Highway Division"
 	blurb = "Potholes, paint, saw cuts and signs, behind your own cones."
 	pitch = "You take care of the city's streets. Close a lane with signs and cones, then fill potholes with hot asphalt, seal cracks, push the line striper, spray crosswalks through a template, saw a loop into the road, or put a stop sign back up. Then open the lane again."
@@ -246,6 +247,7 @@ func _set_the_scene() -> void:
 
 
 func _spend(part: String, n := 1) -> void:
+	Kit.use_up(part, mini(n, int(Kit.stock.get(part, 0))))
 	Kit.stock[part] = maxi(0, int(Kit.stock.get(part, 0)) - n)
 	Kit.spent += float(PARTS[part][1]) * n
 
@@ -480,6 +482,7 @@ func _refund(part: String) -> void:
 		return
 	active.info.used.erase(part)
 	Kit.stock[part] = int(Kit.stock.get(part, 0)) + 1
+	Kit.use_up(part, -1)
 	Kit.spent -= float(PARTS[part][1])
 
 

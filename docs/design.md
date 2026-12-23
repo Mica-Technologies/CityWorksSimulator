@@ -48,6 +48,17 @@ with how worn each is, orders, overtime and nights on call. A worn signal grows 
 reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
 It is saved with the rest in `career.json`, and does nothing in practice.
 
+**Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
+place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
+up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
+`Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
+player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
+calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand is not
+saved half done. It goes back on top of the list as it was, with the parts it used back in the truck, and starts over.
+A trade adds its own with `_more` and `_bring_back`. What a sanitation truck has in it stays in that truck when another
+is taken, until the night shift empties it. A test writes to memory (`Saves.away`) or to a folder of its own
+(`Saves.folder`); `Saves` itself refuses to write a player's folder in one.
+
 **The signal shop.** A working day of the signal trade starts and ends there (`shop_day.gd`); practice, lessons and tests
 start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own, `shelf`, apart from the truck's
 `Kit.stock`: morning deliveries go there and a courier's go to the truck. The test bench (`test_bench.gd`) is a real
@@ -71,6 +82,12 @@ shows later and never stops a job or costs marks. A break moves the clock but no
 the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
 computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
 
+**An officer's hand.** `Officer` holds one word for each approach of a junction (stop, go, or go with the lefts held)
+and stands in `Traffic.officers` while somebody directs. Drivers, cyclists and walkers ask it before the signal, out to
+as far as the officer can be made out: 230 feet with a vest by day, 46 in the dark without a light. Nothing keeps two
+streets apart but the officer. It counts what drivers lose, near misses and crashes, and with `brain` on it runs the
+junction itself, which is how the dispatcher's officer works. `HandPost` is the same for a paddle or a crossing.
+
 **Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
 cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead
@@ -88,6 +105,17 @@ it, the time to finish crossing may not, and a call over two minutes is dropped.
 from CLEAR_TRACK (a green off the track for `rail_green` seconds) to TRAIN_DWELL (only what does not cross the track)
 and back. If the other direction went first and the left turn off the track was passed by, everything is cleared and
 that side starts again, or its queue would be left on the rails.
+
+**Priority.** A late bus is not a fire engine. `SignalSite.tsp_seen` asks and `Controller._priority()` gives: a green that
+is over by its own timing may stay up to `TSP_HOLD` seconds more, and what stands in the way ends once it has had its
+least green, with nobody left in the road. No phase is left out, no walk, yellow or red is touched, and after it the
+signal runs as always for `TSP_REST` seconds. Preemption, a train and manual control all come first.
+
+**Buses.** `transit_net.gd` holds routes and stops as streets and directions, and `run_sheet.gd` one trip: its times, what
+happened at each stop and the marks. Neither knows of a bus, so a train could run on them. `bus_systems.gd` is the doors,
+ramp, air and brakes, `city_bus.gd` drives, `bus_riders.gd` is everybody who rides, and `bus_watch.gd` is the supervisor on
+the front seat: lanes, lights, tracks, signals. `bus_trade.gd` ties them to the calls. The trip's clock is `info.t`, in real
+seconds from when it is due out. The other buses (`ai_buses.gd`) are cars of the traffic with a route and a list of calls.
 
 **The railroad.** `railway.gd` runs the trains and each crossing's lights, bell and gates. The signal is told 38 seconds
 ahead, the lights start at 30. `Signals._tie` pairs a crossing with the signal its queue would reach. The circuit is
@@ -108,6 +136,15 @@ Only streets near the player or already worked on have cells. Every other street
 nobody plows, by how many cars it has, and the marking compares with those too. A storm runs ten times as fast as the
 clock. `snow_sheet.gd` draws it from a small picture of the cells. Where a turn lane opens, the lanes swing out;
 `straight` and `real` convert between the road as it is and the strips.
+
+**Metro.** `metro_sim.gd` steps the trains, blocks, signals and doors ten times a second as plain data, and knows nothing of
+the scene. The timetable is not written down: one train is run alone over each line, and the others are spread over that. So
+the whole metro follows from the clock. With nobody near a way in it stands still and costs nothing, and is put where the
+timetable has it when somebody comes. A block holds one train. The cab's limit comes from how much is clear ahead, and a train
+over it brakes by itself. `metro_cars.gd` draws the few trains nearby. `metro_squares.gd` loads tunnels and stations on worker
+threads, around the player and ahead of the train, and below ground the city above is put away. A rider's place is kept in
+the car, not in the city, so walking about in a moving train never fights the physics. A new line needs only an entry in the
+map's settings; see [maps](maps.md).
 
 **Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
 transformers, broken parts. `ledger.gd` finds what has changed in them and sends only that, by way of the host, whose
