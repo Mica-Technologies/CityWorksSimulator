@@ -178,6 +178,8 @@ func obey(st: Dictionary, kind: String) -> void:
 			if Vector2(s.at.x - truck.global_position.x, s.at.z - truck.global_position.z).length() > 90.0:
 				await c.go_to(c.active)
 			var q := c.at_stop(s)
+			# Set down there and not driven: not on top of a car that is just passing.
+			game.main.traffic.make_room(q[0], q[1], float(truck.p.l))
 			truck.put(q[0], q[1])
 			await wait(0.3)
 			if st.id == "near" and truck.p.type == "front":
