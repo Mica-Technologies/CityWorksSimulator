@@ -89,6 +89,7 @@ func _ready() -> void:
 	process_priority = 10
 	process_physics_priority = 5
 	kind = "tow"
+	whole = true
 	stock = HOLDS.duplicate()
 	if sort == "wrecker":
 		number = 31
