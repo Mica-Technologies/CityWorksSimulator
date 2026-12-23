@@ -556,10 +556,10 @@ func _all_clear() -> void:
 		p.dose = 0.0
 		match p.act:
 			Act.OUT, Act.LEAVING_ALARM:
-				if p.role == "staff" and clock < p.leave:
-					_go(p, p.home, "work")
-				else:
-					_go(p, exits[p.entry].outside, "leave")
+				var in_: bool = p.role == "staff" and clock < float(p.leave)
+				if not _go(p, p.home if in_ else exits[p.entry].outside, "work" if in_ else "leave"):
+					p.act = Act.AWAY
+					p.gone = p.role == "visitor"
 			Act.RESCUED, Act.OVERCOME:
 				p.act = Act.AWAY
 				p.gone = p.role == "visitor"
@@ -574,7 +574,8 @@ func _arrivals() -> void:
 			_enter(p)
 			_go(p, p.home, "work")
 		elif p.act == Act.STAYING and clock >= p.leave:
-			_go(p, exits[p.entry].outside, "leave")
+			if not _go(p, exits[p.entry].outside, "leave"):
+				p.act = Act.AWAY
 	if open_now():
 		var rate := float(occupancy.get("visitors_per_hour", 4.0)) / 3600.0
 		if rng.randf() < rate * STEP:
@@ -629,7 +630,8 @@ func _next(p: Dictionary) -> void:
 			_evacuate(p)
 		"exit":
 			if not _go(p, assembly + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-3, 3)), "assemble", Act.LEAVING_ALARM):
-				_go(p, assembly, "assemble", Act.LEAVING_ALARM)
+				if not _go(p, assembly, "assemble", Act.LEAVING_ALARM):
+					p.door_wait = 2.0     # no way out: look again, but not four times a second
 		"assemble":
 			p.act = Act.OUT
 			p.out_at = sim.time
@@ -644,7 +646,8 @@ func _stay(p: Dictionary) -> void:
 		if p.seat != null:
 			p.seat.taken = false
 			p.seat = null
-		_go(p, exits[p.entry].outside, "leave")
+		if not _go(p, exits[p.entry].outside, "leave"):
+			p.gone = true      # shut in where no way leads out: rather gone than stuck for good
 		return
 	if p.then == "trip":
 		_go(p, p.home, "back")
