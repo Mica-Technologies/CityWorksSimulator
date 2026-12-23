@@ -135,8 +135,17 @@ func mine(group: String) -> Array:
 	return root.get_tree().get_nodes_in_group(group).filter(func(n): return root.is_ancestor_of(n) and not n.is_queued_for_deletion())
 
 
+var _devices: Array = []
+var _devices_at := -1
+
+
+## Every device of the building, listed again only when one has come or gone somewhere. The list is shared:
+## filter it, never change it.
 func devices() -> Array:
-	return mine("devices")
+	if _devices_at != Device.changes:
+		_devices_at = Device.changes
+		_devices = mine("devices")
+	return _devices
 
 
 func surface(name: String) -> Material:
