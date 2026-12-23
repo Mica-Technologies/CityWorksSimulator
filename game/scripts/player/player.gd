@@ -16,6 +16,7 @@ var close_up: Usable = null
 var held := 0.0
 var reading := ""
 var frozen := false
+var viewing := false                # a phone or a tablet is held up
 var _pitch := 0.0
 var _yaw := 0.0
 var _from := Transform3D.IDENTITY
@@ -134,7 +135,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.is_action("mop") and _target() is Device:
 			(_target() as Device).cycle_sound()
 		elif e.is_action("torch"):
-			_torch.visible = not _torch.visible
+			light()
 		elif e.is_action("down") and not perch.is_empty():
 			GameState.truck.lower()
 
@@ -198,8 +199,20 @@ func look_closer(u: Usable) -> void:
 	_from = cam.global_transform
 	close_up = u
 	_blend = 0.0
-	GameState.deed.emit("looked", cabinet_of(u).site, u.part)
+	var c := cabinet_of(u)
+	if c:
+		GameState.deed.emit("looked", c.site, u.part)
 	capture(false)
+
+
+## The view has come to rest on what is looked at.
+func settled() -> bool:
+	return close_up != null and _blend >= 1.0 and absf(cam.fov - 48.0) < 0.05
+
+
+## Turns the flashlight on or off.
+func light() -> void:
+	_torch.visible = not _torch.visible
 
 
 func step_back() -> void:
@@ -275,7 +288,9 @@ func _process(delta: float) -> void:
 		_eye = lerpf(_eye, 0.95 if low else EYE, minf(1.0, delta * 9.0))
 		var rest := global_transform * Transform3D(Basis(Vector3.RIGHT, _pitch), Vector3(sin(_bob) * 0.018, _eye + absf(cos(_bob)) * 0.022 - 0.02, 0))
 		cam.global_transform = _from.interpolate_with(rest, k) if _blend < 1.0 else rest
-	cam.fov = lerpf(cam.fov, (48.0 if close_up else GameState.fov) * _zoom, minf(1.0, delta * 9.0))
+	cam.fov = lerpf(cam.fov, (48.0 if close_up or viewing else GameState.fov) * _zoom, minf(1.0, delta * 9.0))
+	if (close_up or viewing) and absf(cam.fov - 48.0) < 0.1:
+		cam.fov = 48.0
 	if not frozen:
 		_find()
 		_hold(delta)

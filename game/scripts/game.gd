@@ -11,6 +11,7 @@ var hud := Hud.new()
 var windows := Windows.new()
 var peds := Pedestrians.new()
 var crashes := Crashes.new()
+var devices := Devices.new()
 var coach := Coach.new()
 var projects := Projects.new()
 var storms := Storms.new()
@@ -69,6 +70,8 @@ func _ready() -> void:
 	coach.game = self
 	add_child(coach)
 	add_child(hud)
+	devices.game = self
+	add_child(devices)
 	add_child(windows)
 	# Over everything, the menus as well, so that a change of settings shows at once.
 	var over := CanvasLayer.new()

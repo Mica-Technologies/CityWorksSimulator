@@ -7,7 +7,10 @@ var game: Game
 var open_ := ""
 var _root := Control.new()
 var _back: ColorRect
-var _hold := CenterContainer.new()
+var _hold := CenterContainer.new()          # what holds the page now: the view, or the glass of a device
+var _view_hold := _hold
+var _glass_hold := CenterContainer.new()
+var into: TouchScreen           # the device the page is on, or null for the whole view
 var _map: StreetMap
 var _cause := ""
 var _choices: Array = []
@@ -26,6 +29,8 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
 	_dress()
+	_glass_hold.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glass_hold.set_meta("kept", true)
 	_hold.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_hold)
 	visible = false
@@ -54,7 +59,12 @@ func _dress() -> void:
 
 
 func busy() -> bool:
-	return open_ != ""
+	return open_ != "" or game.devices.busy()
+
+
+## Something is drawn over the whole view, not on a device in it.
+func over_all() -> bool:
+	return open_ != "" and into == null
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -62,10 +72,15 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	var esc: bool = e.physical_keycode == KEY_ESCAPE
 	if open_ == "":
+		if game.devices.phone.up:
+			return
 		if e.is_action("tablet") or e.is_action("map"):
-			if e.is_action("map"):
-				_tab = "Map"
-			show_("tablet")
+			if not game.devices.reach_for(e.is_action("map")):
+				if e.is_action("map"):
+					_tab = "Map"
+				show_("tablet")
+		elif e.is_action("phone"):
+			game.devices.take_phone()
 		elif esc:
 			if game.player.close_up:
 				game.player.step_back()
@@ -102,6 +117,9 @@ func close() -> void:
 	open_ = ""
 	visible = false
 	_clear()
+	into = null
+	_hold = _view_hold
+	game.devices.put_away()
 	get_tree().paused = false
 	game.player.frozen = false
 	game.player.capture(game.player.close_up == null)
@@ -109,8 +127,9 @@ func close() -> void:
 
 func show_(what: String) -> void:
 	open_ = what
-	visible = true
 	_clear()
+	_onto(game.devices.big() if what in ["tablet", "day", "result"] else null)
+	visible = into == null
 	game.player.frozen = true
 	game.player.capture(false)
 	if not GameState.automated:
@@ -133,15 +152,37 @@ func show_(what: String) -> void:
 
 ## The marks of a finished job come next, in a panel of their own.
 func show_result() -> void:
-	open_ = "result"
-	_clear()
+	show_("result")
+
+
+## Draws on the glass of a device from here on, or over the view.
+func _onto(s: TouchScreen) -> void:
+	if s != into and into and s == null:
+		game.devices.put_away()
+	into = s
+	_hold = _view_hold
+	if s == null:
+		return
+	_hold = _glass_hold
+	if _glass_hold.get_parent() != s.root:
+		if _glass_hold.get_parent():
+			_glass_hold.get_parent().remove_child(_glass_hold)
+		s.clear()
+		var back := ColorRect.new()
+		back.set_anchors_preset(Control.PRESET_FULL_RECT)
+		s.root.add_child(back)
+		s.root.add_child(_glass_hold)
+	(s.root.get_child(0) as ColorRect).color = UI.BG
+	s.root.theme = UI.theme()
+	if game.devices.pc == null:
+		game.devices.show_slate()
 
 
 ## The keyboard starts on the button that goes on, or on the first one there is.
 func _focus() -> void:
-	if get_viewport().gui_get_focus_owner():
+	if _hold.get_viewport().gui_get_focus_owner():
 		return
-	var all := _root.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled and b.focus_mode != Control.FOCUS_NONE)
+	var all := (_hold if into else _root).find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled and b.focus_mode != Control.FOCUS_NONE)
 	var lead := all.filter(func(b: Button) -> bool: return b.has_meta("lead"))
 	if not lead.is_empty():
 		lead[0].grab_focus()
@@ -160,11 +201,12 @@ func _fire_panel() -> void:
 
 
 func _clear() -> void:
-	for c in _hold.get_children():
-		_hold.remove_child(c)
-		c.queue_free()
+	for h: Control in [_view_hold, _glass_hold]:
+		for c in h.get_children():
+			h.remove_child(c)
+			c.queue_free()
 	for c in _root.get_children():
-		if c != _back and c != _hold:
+		if c != _back and c != _view_hold:
 			_root.remove_child(c)
 			c.queue_free()
 	_map = null
@@ -176,6 +218,11 @@ func _panel(title: String, w: float, h: float) -> VBoxContainer:
 	var p := PanelContainer.new()
 	var room := get_viewport().get_visible_rect().size
 	p.custom_minimum_size = Vector2(minf(w, room.x - 40.0), minf(h, room.y - 40.0))
+	if into:
+		# On a device the page is the screen, edge to edge; a short one stands in the middle.
+		p.custom_minimum_size = Vector2(into.logical) if h > 0.0 else Vector2(w, 0)
+		if h > 0.0:
+			p.add_theme_stylebox_override("panel", UI.box(UI.BG, 0, 20))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
@@ -499,6 +546,7 @@ func stormed() -> void:
 
 
 func weathered(r: Dictionary) -> void:
+	into = null
 	show_("result")
 	var v := _panel("", 760, 0)
 	v.add_child(UI.label("The storm is over", 34, UI.TEXT, true))
@@ -661,6 +709,25 @@ func _far(s: SignalSite) -> float:
 	return Vector2(s.at.x - p.x, s.at.z - p.z).length()
 
 
+## The causes to choose from for the job in hand, the same ones each time it is asked.
+func causes() -> Array:
+	if game.crew:
+		return game.crew.pages.causes()
+	var j := game.jobs.active
+	if _choices.is_empty() or (j.kind if j.kind != "inspect" else "none") not in _choices:
+		_choices = game.jobs.choices()
+		_cause = ""
+	return _choices
+
+
+func file_from_phone(said: String) -> void:
+	if game.crew:
+		game.crew.pages.file(said)
+	else:
+		_cause = said
+		_file()
+
+
 func _file() -> void:
 	var lesson := game.coach.lesson
 	var kind: String = game.jobs.active.get("kind", "")
@@ -675,8 +742,7 @@ func _file() -> void:
 
 
 func _result(r: Dictionary) -> void:
-	open_ = "result"
-	_clear()
+	show_("result")
 	var v := _panel("", 720, 0)
 	v.add_child(UI.label("Report filed", 34, UI.TEXT, true))
 	v.add_child(UI.label("%s, %s" % [r.title, r.site.d.name], 17, UI.MUTED))
