@@ -406,6 +406,10 @@ func _label(l: Dictionary) -> Node3D:
 			SignArt.speed(root, l.t)
 		"bike":
 			SignArt.bike(root, l.t)
+		"stop":
+			StopArt.stop(root, l)
+		"buslane":
+			StopArt.lane(root)
 	return root
 
 
