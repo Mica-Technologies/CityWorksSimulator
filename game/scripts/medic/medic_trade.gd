@@ -429,6 +429,7 @@ func _clear_the_scene() -> void:
 	helping = false
 	if ambulance:
 		ambulance.doors = false
+		ambulance.set_mode(0)
 		_shape_cot(true)
 
 
@@ -453,6 +454,9 @@ func _look() -> void:
 	if i.stage == "scene":
 		if d < 25.0 and not i.has("t_there") and game.player.truck == null:
 			i.t_there = minutes
+			# The siren has done its work; the lights stay on to warn whoever drives by.
+			if ambulance.mode == 2:
+				ambulance.set_mode(1)
 			patient.waiting = false
 			patient.least = patient.now.spo2 if not patient.stopped else 80.0
 		if d < 3.6 and not i.get("scene", false):
@@ -500,7 +504,7 @@ func _build() -> void:
 		"crash":
 			# A drive that is skipped clears the streets, and the crash with them: then it is set up again.
 			if not active.has("real") or not active.real.wrecks.all(func(q: Variant) -> bool: return is_instance_valid(q) and not q.is_queued_for_deletion()):
-				active.real = _stage_crash(active.site)
+				active.real = _stage_crash(active.site, int(active.seed))
 			var w: Wreck = active.real.wrecks[0]
 			for q: Wreck in active.real.wrecks:
 				if is_instance_valid(q) and q.damage > w.damage:
@@ -591,19 +595,19 @@ func _free(at: Vector3, from := Vector3.INF) -> bool:
 
 
 ## Two cars that met before the crew came: real wrecks, so the traffic goes round them and the police come.
-func _stage_crash(s: SignalSite) -> Dictionary:
+func _stage_crash(s: SignalSite, seed_: int) -> Dictionary:
 	var c := game.crashes
 	var tr: Traffic = game.main.traffic
 	var e := c._open(s, "rear")
-	var a: Dictionary = s.approaches[int(active.seed) % s.approaches.size()]
+	var a: Dictionary = s.approaches[seed_ % s.approaches.size()]
 	var l := tr.lane(int(a.lanes[-1].id))
 	var at := maxf(14.0, l.length - 9.0)
 	for i in 2:
 		var q: Array = Traffic.along(l.pts, l.cum, at - i * 5.1)
 		var car := Traffic.Car.new()
-		car.kind = ["sedan", "suv", "pickup"][(int(active.seed) + i) % 3]
+		car.kind = ["sedan", "suv", "pickup"][(seed_ + i) % 3]
 		car.length = Vehicles.LENGTH[car.kind]
-		car.paint = Vehicles.PAINT[(int(active.seed) * 3 + i * 5) % Vehicles.PAINT.size()]
+		car.paint = Vehicles.PAINT[(seed_ * 3 + i * 5) % Vehicles.PAINT.size()]
 		car.dir = q[1]
 		car.pos = game.main.world.ground(q[0], q[0].y, q[0].y + 2.0) * Vector3.UP + Vector3(q[0].x, 0, q[0].z)
 		# What was driving there is somewhere else.
@@ -649,9 +653,10 @@ func request_ambulance(at: Vector3, nature: String, place := "") -> bool:
 	if not (mine() and game.started):
 		return ems.ask(at)
 	var kind := "crash" if nature.begins_with("crash") else ("standby" if nature in ["fire", "alarm"] else (nature if MedicKit.CONDITIONS.has(nature) else "chest"))
-	if open.any(func(j: Dictionary) -> bool: return (j.get("at", Vector3.INF) as Vector3).distance_to(at) < 60.0):
+	if open.any(func(j: Dictionary) -> bool: return (j.get("asked_at", j.get("at", Vector3.INF)) as Vector3).distance_to(at) < 60.0):
 		return false
 	var j := make(kind)
+	j.asked_at = at
 	var near: SignalSite = null
 	for s in game.signals.sites:
 		if near == null or s.at.distance_squared_to(at) < near.at.distance_squared_to(at):

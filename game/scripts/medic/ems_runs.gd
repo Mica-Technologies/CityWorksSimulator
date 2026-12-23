@@ -9,6 +9,7 @@ var trade: MedicTrade
 var waiting: Array = []             # places somebody has asked for one: [where, seconds until one is free]
 var came := 0                       # calls it has reached
 var _there := 0.0
+var _look := 0.0
 
 
 func _dress() -> void:
@@ -25,6 +26,18 @@ func ask(at: Vector3, wait := 12.0) -> bool:
 	return true
 
 
+## A crash that hurt somebody brings one by itself, unless the player is the medic, or a dispatcher has yet to send it.
+func _crashes() -> void:
+	if trade.mine():
+		return
+	for e: Dictionary in game.crashes.events:
+		if e.has("medic") or not e.told or not e.settled or game.crashes.held.is_valid() and game.crashes.held.call(e):
+			continue
+		e.medic = true
+		if MedicTrade.hurt(e) and is_instance_valid(e.wrecks[0]):
+			ask(e.wrecks[0].global_position, 20.0)
+
+
 func clear() -> void:
 	super()
 	_there = 0.0
@@ -39,6 +52,10 @@ func _process(delta: float) -> void:
 		if engine != null:
 			clear()
 		return
+	_look -= delta
+	if _look <= 0.0:
+		_look = 1.0
+		_crashes()
 	if engine != null:
 		if at_door():
 			if _there == 0.0:

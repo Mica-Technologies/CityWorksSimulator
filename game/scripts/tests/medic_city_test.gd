@@ -201,14 +201,22 @@ func _others() -> void:
 	w.open.clear()
 	var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return q.rail.is_empty())[4]
 	await game.reach(s.d.name, s.at, false)
-	var e := w._stage_crash(s)
+	var e := w._stage_crash(s, 3)
 	await _frames(20)
 	e.settled = true
 	await _frames(4)
 	check(w.open.any(func(j: Dictionary) -> bool: return j.kind == "crash" and is_same(j.get("real"), e)), "a crash of the traffic's own is a call")
 	game.crashes.clear()
-	# Nobody is a medic: another ambulance goes.
+	# Nobody is a medic: another ambulance goes, and by itself where somebody is hurt.
 	game.trade = "signal"
+	e = w._stage_crash(s, 4)
+	e.settled = true
+	var wait := 0.0
+	while not e.has("medic") and wait < 5.0:
+		await get_tree().process_frame
+		wait += get_process_delta_time()
+	check(w.ems.waiting.size() == 1, "a crash brings one by itself")
+	w.ems.waiting.clear()
 	check(w.request_ambulance(s.at, "crash"), "another ambulance is asked for")
 	check(not w.request_ambulance(s.at, "crash"), "and only one")
 	var t := 0.0

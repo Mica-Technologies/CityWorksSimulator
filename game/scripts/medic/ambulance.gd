@@ -77,8 +77,7 @@ static func build(kit: Dictionary, shut := true) -> void:
 			if s > 0.0:
 				Vehicles.quad(kit, "white", a - up, b - up, b + up, a + up)
 			else:
-				Vehicles.quad(kit, "white", a + up, b + up, b - up, a - up)
-			Vehicles.quad(kit, "white", a + up, b + up, b - up, a - up)
+				Vehicles.quad(kit, "white", b + up, a + up, a - up, b - up)
 		Vehicles.block(kit, "steel", Vector3(minf(s * 0.5, s * W), 0.40, L - 0.06), Vector3(maxf(s * 0.5, s * W), 0.52, L + 0.16))
 		Vehicles.block(kit, "tail", Vector3(s * 1.02 - 0.10, 0.62, L - 0.06), Vector3(s * 1.02 + 0.10, 0.76, L + 0.01))
 	Vehicles.block(kit, "steel", Vector3(-0.5, 0.40, L - 0.06), Vector3(0.5, 0.52, L + 0.16))
