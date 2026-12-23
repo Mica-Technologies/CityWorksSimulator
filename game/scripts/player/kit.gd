@@ -65,6 +65,15 @@ static func put_back(i: int) -> void:
 	chosen = clampi(chosen, 0, maxi(0, carried.size() - 1))
 
 
+## What the truck has, with the new parts now in the hand put back in it: this is what is kept between sessions.
+static func all_told() -> Dictionary:
+	var out := stock.duplicate()
+	for c in carried:
+		if c.new:
+			out[c.type] = out.get(c.type, 0) + 1
+	return out
+
+
 static func has(type: String) -> bool:
 	for c in carried:
 		if c.type == type:

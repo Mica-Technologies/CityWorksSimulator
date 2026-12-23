@@ -105,7 +105,7 @@ func level() -> int:
 func save() -> void:
 	if GameState.automated or practice:
 		return
-	Saves.write(FILE, JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
+	Saves.write(FILE, JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.all_told(), "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
 
 
 func restore() -> bool:

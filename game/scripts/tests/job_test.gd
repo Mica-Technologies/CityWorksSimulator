@@ -59,6 +59,7 @@ func _ready() -> void:
 		_pages(signals)
 		_two_faults(signals)
 		_near_by(jobs, signals)
+		_pockets()
 		_every_signal(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
@@ -122,6 +123,17 @@ func _near_by(jobs: Jobs, signals: Signals) -> void:
 	ok(absf(s.ctl.clock - was) < 0.2, "a fault leaves the clock alone: %.1f s off" % (s.ctl.clock - was))
 	s.awake = false
 	jobs.heal(s)
+
+
+## New parts carried when the game is left are back on the truck the next time.
+func _pockets() -> void:
+	Kit.reset()
+	var was := Kit.stock.duplicate()
+	Kit.load_up("relay")
+	Kit.load_up("splice")
+	Kit.take_out("relay", {"weld": true})
+	ok(Kit.stock != was and Kit.all_told() == was, "parts in the hand are kept with the rest")
+	Kit.reset()
 
 
 ## Every fault at every signal it is said to suit: there is something there to break, and to look for.
