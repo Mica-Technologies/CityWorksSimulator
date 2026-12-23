@@ -119,6 +119,10 @@ func _trade(id: String) -> void:
 		GameState.trade = "signal"
 		p.life = null
 	await game.begin("practice") if id == "signal" else await game._begin_crew(game.crews[id], "practice")
+	# The same street for its job every time.
+	seed(7)
+	if game.crews.has(id):
+		game.crews[id]._rng.seed = 99
 
 
 ## On the sidewalk short of the stop line, looking over the junction.
