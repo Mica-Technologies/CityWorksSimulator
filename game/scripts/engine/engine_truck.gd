@@ -6,6 +6,7 @@ extends Truck
 const NOSE := -4.9                   # half of its length, ahead of the middle
 const PANEL := NOSE + 3.76           # where the pump panel begins
 const RANGE := FireRuns.RANGE
+const ROOM := Vector3(5.0, 1.5, 14.0) # what it needs round it, to work at its sides and behind
 
 signal worked(what: String)          # something on it has been used
 

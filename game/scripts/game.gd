@@ -323,7 +323,7 @@ func _lot(p: Premises.Place) -> Array:
 	var best := 1e9
 	var door: float = (p.map.spawn.pos[0] if p.map.has("spawn") else p.at(p.d.size[0] / 2.0, 0, 0).x)
 	var b := BoxShape3D.new()
-	b.size = Vector3(2.9, 1.5, 8.4)
+	b.size = EngineTruck.ROOM if truck is EngineTruck else Vector3(2.9, 1.5, 8.4)
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = b
 	q.collision_mask = 3

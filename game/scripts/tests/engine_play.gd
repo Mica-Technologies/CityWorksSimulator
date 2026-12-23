@@ -178,9 +178,9 @@ func _do(c: EngineCoach, same: int) -> void:
 		_face(at)
 		await t.get_tree().physics_frame
 		await t.frames(3)
-		if p.target != null and p.target.global_position.distance_to(at) < 0.9 or p._target() != null and (p._target() as Node3D).global_position.distance_to(at) < 1.2:
+		if p.target != null and p.target.global_position.distance_to(at) < 0.05 or s.at is Node3D and p._target() != null and (p._target() as Node3D).global_position.distance_to(at) < 1.2:
 			break
-	if p.target == null:
+	if p.target == null or p._target() == null and p.target.global_position.distance_to(at) > 0.05:
 		return
 	if s.act[0] in ["hold", "pry"]:
 		if p.target.second.is_valid():
@@ -197,6 +197,11 @@ func _do(c: EngineCoach, same: int) -> void:
 func _floor(at: Vector3) -> float:
 	var ri := e.place().fire.sim.room_at(at)
 	return (e.place().fire.sim.rooms[ri].floor_y if ri >= 0 else at.y - 1.0) + 0.05
+
+
+## No wall between: in the same room, or both out of doors.
+func _same_room(at: Vector3) -> bool:
+	return e.sim() == null or e.sim().room_at(at) == e.sim().room_at(g.player.global_position + Vector3.UP)
 
 
 func _face(at: Vector3) -> void:
@@ -217,7 +222,7 @@ func _walk_to(at: Vector3, near := 0.6) -> void:
 		for i in 60:
 			var d := q - p.global_position
 			d.y = 0.0
-			if d.length() < 0.3 or Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length() < near:
+			if d.length() < 0.3 or Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length() < near and _same_room(at):
 				break
 			var to := p.global_position + d.limit_length(0.8)
 			to.y = q.y + 0.05 if way.size() > 1 else p.global_position.y

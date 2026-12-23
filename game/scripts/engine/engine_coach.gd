@@ -106,10 +106,15 @@ func _water(gone: bool) -> void:
 		_add("intake", gone or c.truck.pump.intake_open, ["use"], "Open the main intake.", "", "", _on("intake"))
 
 
+## The pump first. The line comes last, because with the nozzle in hand nobody gets farther than its hose.
 func _pump(gone: bool) -> void:
 	var q := c.truck.pump
 	_add("shift", gone or q.engaged, ["use"], "Shift the engine to PUMP.", "", "", _on("shift"))
 	_add("tank", gone or q.tank_valve, ["use"], "Open the tank to the pump.", "750 gallons, right away.", "", _on("tank"))
+
+
+func _attack(gone: bool) -> void:
+	var q := c.truck.pump
 	_add("line", gone or c._out("attack"), ["use"], "Pull the crosslay.", "200 feet, with a nozzle on the end.", "", _on("crosslay"))
 	_add("gate", gone or q.line_gate, ["use"], "Open Crosslay 1.", "That charges the line.", "", _on("line"))
 	_add("throttle", gone or q.throttle * EnginePump.TOP >= 118.0, ["up"], "Throttle up to 120 psi.", "The hose keeps about 70 of it, and 50 are left at the nozzle.", "", _on("throttle"))
@@ -122,6 +127,7 @@ func _fire(i: Dictionary) -> void:
 	var out := c.out()
 	_pump(out)
 	_water(out)
+	_attack(out)
 	var p := c.place()
 	_add("mask", c.pack.mask or out, ["mask"], "Mask on, at the door.", "One breath of that smoke is enough to put you on the floor.", "", p.door() + Vector3(0, 1, 0))
 	_read_panel()
@@ -131,11 +137,11 @@ func _fire(i: Dictionary) -> void:
 	_people(i)
 	for ri: int in i.rooms:
 		_add("room%d" % ri, c.searched(ri), ["go"], "Search the %s." % str(c.sim().rooms[ri].name).to_lower(), "Along the walls, all the way round.", "", _middle(ri))
-	_add("fan", i.get("fan", "") != "", ["use"], "Take the fan from the engine.", "Now that the fire is down, blow the smoke out.", "", _on("fan"))
-	_add("fan_set", i.get("fan", "") == "set", ["use"], "Set it in front of the door.", "", "", p.door() + Vector3(0, 0.6, 0))
+	_add("fan", i.get("fan", "") != "" or c.did("vented") > 0, ["use"], "Take the fan from the engine.", "Now that the fire is down, blow the smoke out.", "", _on("fan"))
+	_add("fan_set", i.get("fan", "") == "set" or c.did("vented") > 0, ["use"], "Set it in front of the door.", "", "", p.door() + Vector3(0, 0.6, 0))
 	_add("overhaul", c.did("overhaul") > 0, ["pry"], "Open up where it started.", "Fire hides in walls and under floors. The cause is there too.", "", i.origin)
 	_add("tic", i.tic.has(i.room), ["tic"], "Check the room with the thermal camera.", "", "", i.origin)
-	_add("vent", float(i.get("fan_t", 0.0)) > 20.0, ["wait"], "Give the fan time to clear the smoke.")
+	_add("vent", c.did("vented") > 0, ["wait"], "Give the fan time to clear the smoke.")
 	if i.get("impaired", false):
 		var v: Array = FireFaults.of_kind(p, ["valve"])
 		if not v.is_empty():
@@ -226,11 +232,12 @@ func _car(i: Dictionary) -> void:
 	_add("cones", c.truck.cones or c.did("coned") > 0, ["use"], "Put the cones out.", "More firefighters are hurt by traffic than by car fires.", "", c.truck._rear)
 	_add("asked", c.did("asked") > 0, ["use"], "Ask the driver who was in the car.", "", "", c.things.bystander)
 	_pump(out)
+	_attack(out)
 	_add("mask", c.pack.mask or out, ["mask"], "Mask on.", "Burning plastic is poison.")
-	_add("knock", out or c.car.q <= 1000.0, ["spray"], "Knock it down from the side.", "Not from the front: bumpers and struts can fly.", "", c.wreck.global_position + Vector3(0, 0.7, 0))
+	_add("knock", out or c.car.hood or c.car.q <= 1000.0, ["spray"], "Knock it down from the side.", "Not from the front: bumpers and struts can fly.", "", c.wreck.global_position + Vector3(0, 0.7, 0))
 	_add("hood", c.car.hood, ["pry"], "Force the hood.", "What is left is under there, out of reach.", "", c.things.hood)
 	_add("spray", out, ["spray"], "Put it out.", "", "", (c.things.hood as Node3D).global_position)
-	_add("soak", c.car.wet > 900.0, ["spray"], "Keep soaking it.", "Seats light up again by themselves.", "", c.wreck.global_position + Vector3(0, 0.7, 0))
+	_add("soak", c.car.wet > CarFire.SOAK, ["spray"], "Keep soaking it.", "Seats light up again by themselves.", "", c.wreck.global_position + Vector3(0, 0.7, 0))
 	_add("cooled", c.did("cooled") > 0, ["tic"], "Check it with the thermal camera.", "", "", c.wreck.global_position + Vector3(0, 0.7, 0))
 	_add("clue", c.did("clue") > 0, ["hold"], "Look for the cause.", "", "", c.things.under)
 	_pack_up()

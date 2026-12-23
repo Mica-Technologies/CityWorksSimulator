@@ -332,7 +332,7 @@ func _crew_out() -> void:
 		if m.visible:
 			continue
 		m.visible = true
-		m.global_position = _drop(truck.global_transform * Vector3(1.9 if i == 0 else -2.0, 0.5, -1.6 if i == 0 else EngineTruck.PANEL + 1.4))
+		m.global_position = _drop(truck.global_transform * Vector3(2.4 if i == 0 else -1.9, 0.5, -2.4 if i == 0 else EngineTruck.PANEL - 1.3))
 		m.order = "follow" if i == 0 else "hold"
 
 
@@ -437,7 +437,7 @@ func net() -> WaterNet:
 
 func _near_places() -> Array:
 	var me := game.player.global_position if game.started else (base().at(30, 0, 40) if base() else Vector3.ZERO)
-	var l: Array = game.main.premises.places.filter(func(p: Premises.Place) -> bool: return p.id != home and p.d.plan != "fire_station" and p.id != "headquarters")
+	var l: Array = game.main.premises.places.filter(func(p: Premises.Place) -> bool: return p.id != home and p.d.plan != "fire_station" and p.id != "headquarters" and FileAccess.file_exists("res://data/life/sites/%s.json" % p.d.plan))
 	l.sort_custom(func(a: Premises.Place, b: Premises.Place) -> bool: return a.gap(me) < b.gap(me))
 	return l
 
@@ -502,13 +502,59 @@ func _find_street(j: Dictionary) -> void:
 
 
 func go_to(j: Dictionary) -> void:
+	# Whoever skips the drive has dressed on the way.
+	coat = true
 	if j.has("place"):
 		await game.visit(j.place, true)
+		if not _room_at(truck.global_position, -truck.global_basis.z):
+			_at_the_kerb(j.place.door())
 	else:
 		await game.reach(spot(j).name, spot(j).at, true)
+		# Short of it, with the engine between the traffic and the work.
+		_at_the_kerb(j.at, 22.0)
 	j.info.scene = true
 	_scene()
 	_crew_out()
+
+
+## Whether the engine can stand there with room to work round it.
+func _room_at(at: Vector3, d: Vector3) -> bool:
+	var b := BoxShape3D.new()
+	b.size = EngineTruck.ROOM
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = b
+	q.collision_mask = 3
+	q.exclude = [truck.get_rid(), game.player.get_rid()]
+	q.transform = Transform3D(Basis.looking_at(Vector3(d.x, 0, d.z).normalized()), at + Vector3(0, 1.45, 0))
+	return game.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Stops in the street, as near to a place as there is room, but no nearer than `least`.
+func _at_the_kerb(door: Vector3, least := 0.0) -> void:
+	var t: Traffic = game.main.traffic
+	var spots := []
+	for id_ in t.net.lanes.size():
+		var raw: Dictionary = t.net.lanes[id_]
+		if raw.turn or t.net.edges[int(raw.e)].cls not in PavingTrade.LOCAL:
+			continue
+		var l := t.lane(id_)
+		if l.right >= 0 or l.pts[0].distance_to(door) > l.length + 90.0:
+			continue
+		var s := 8.0
+		while s < l.length - 8.0:
+			var a := Traffic.along(l.pts, l.cum, s)
+			var far_ := (a[0] as Vector3).distance_to(door)
+			if far_ < 90.0 and far_ >= least and (least == 0.0 or (door - (a[0] as Vector3)).dot(a[1]) > 0.0):
+				spots.append([far_, a[0], a[1]])
+			s += 4.0
+	spots.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for q: Array in spots:
+		var at := _drop(q[1])
+		if _room_at(at, q[2]):
+			truck.put(at, q[2])
+			game.player.global_position = _drop(at + (q[2] as Vector3).cross(Vector3.UP) * 3.0) + Vector3(0, 0.05, 0)
+			game.player.velocity = Vector3.ZERO
+			return
 
 
 func far(j: Dictionary) -> float:
@@ -992,7 +1038,7 @@ func lux(a: Vector3, d: Vector3) -> String:
 	var c := 20.0
 	if car and wreck and is_instance_valid(wreck) and at.distance_to(wreck.global_position) < 3.2:
 		c = 60.0 + car.q * 0.2 if car.burning() else (38.0 if car.cool else 140.0)
-		if car.out and car.wet > 900.0:
+		if car.out and car.wet > CarFire.SOAK:
 			car.cool = true
 			deed("cooled")
 		return _degrees(c)
@@ -1032,6 +1078,8 @@ func _burn_car() -> void:
 	c.pos = _drop(active.at + side * 0.8)
 	wreck = Wreck.of(c)
 	add_child(wreck)
+	# It stands where it stopped: nothing may roll it away from under the hose.
+	wreck.freeze = true
 	things.car = wreck
 	_flames = TrashFx.stream(wreck, Vector3(0, 0.9, -1.2), "flame", Vector3(0.7, 0.2, 0.9))
 	_fumes = TrashFx.stream(wreck, Vector3(0, 1.4, -1.0), "smoke", Vector3(0.7, 0.2, 0.9))
@@ -1057,6 +1105,8 @@ func _burn_car() -> void:
 			return
 		car.hood = true
 		deed("hood")
+		# Out of the way of what is under it.
+		(things.hood as Usable).collision_layer = 0
 		_noise(hood, "crash"), func() -> String: return "Force the hood" if Kit.tool == "keys" and not car.hood else "", 2.0)
 	_use("bystander", _drop(active.at - (i.dir as Vector3) * 11.0 + side * 3.2) + Vector3(0, 1.1, 0), Vector3(0.7, 1.7, 0.7), "The driver", func() -> void:
 		deed("asked")
@@ -1185,6 +1235,8 @@ func _work(delta: float) -> void:
 	if i.get("fan", "") == "set" and sim():
 		i.fan_t += delta
 		sim().ventilate(2.0)
+		if i.fan_t > 20.0 and did("vented") == 0:
+			deed("vented")
 	_rules(delta, spraying)
 
 
@@ -1393,7 +1445,7 @@ func checks() -> Array:
 	match active.kind:
 		"room_fire":
 			var l := [["Panel read", did("panel") > 0], ["Fire out", out()], ["Everybody accounted for: %d of %d rooms searched" % [i.get("rooms", []).filter(func(ri: int) -> bool: return searched(ri)).size(), i.get("rooms", []).size()], searched_all() and i.people.all(func(w: Dictionary) -> bool: return w.state == "safe")],
-				["Smoke cleared with the fan", float(i.get("fan_t", 0.0)) > 20.0], ["Opened up and checked for fire in the walls", did("overhaul") > 0 and i.tic.has(i.get("room", -1))]]
+				["Smoke cleared with the fan", did("vented") > 0], ["Opened up and checked for fire in the walls", did("overhaul") > 0 and i.tic.has(i.get("room", -1))]]
 			if i.get("flowed", false):
 				l.append(["Sprinklers shut down", sim() == null or sim().flowing_heads() == 0])
 			l.append(["Handed over at the panel", did("handed") > 0])

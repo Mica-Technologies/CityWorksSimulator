@@ -5,6 +5,8 @@ extends RefCounted
 const TOP := 4200.0                  # kilowatts
 const UNDER := 700.0                 # what water from outside cannot reach while the hood is shut
 
+const SOAK := 250.0                  # litres until it is cold all the way through
+
 var q := 900.0
 var hood := false                    # forced open
 var wet := 0.0                       # litres that hit it
