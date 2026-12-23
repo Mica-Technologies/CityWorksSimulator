@@ -26,8 +26,9 @@ func how() -> String:
 			"mask": return "{down}"
 			"spray": return "Hold the left mouse button and sweep. {crouch} to stay low"
 			"go": return "Walk there"
-			"lights": return "{hands}"
-			"siren": return "{keys}"
+			"lights": return "{engine_lights}"
+			"siren": return "{engine_siren}"
+			"drop": return "{next_key}"
 			"up": return "Point at it, {use} for each 10 psi"
 			"wait": return ""
 	return super()
@@ -113,11 +114,20 @@ func _pump(gone: bool) -> void:
 	_add("tank", gone or q.tank_valve, ["use"], "Open the tank to the pump.", "750 gallons, right away.", "", _on("tank"))
 
 
-func _attack(gone: bool) -> void:
+## `dry`: when no more water is wanted. A nozzle that lies on the ground has to be picked up again until then.
+func _attack(gone: bool, dry := gone) -> void:
 	var q := c.truck.pump
 	_add("line", gone or c._out("attack"), ["use"], "Pull the crosslay.", "200 feet, with a nozzle on the end.", "", _on("crosslay"))
 	_add("gate", gone or q.line_gate, ["use"], "Open Crosslay 1.", "That charges the line.", "", _on("line"))
 	_add("throttle", gone or q.throttle * EnginePump.TOP >= 118.0, ["up"], "Throttle up to 120 psi.", "The hose keeps about 70 of it, and 50 are left at the nozzle.", "", _on("throttle"))
+	var l: EngineLine = c.lines.get("attack")
+	if not dry and c._out("attack") and not l.nozzle_held and is_instance_valid(l._pickup):
+		_add("grab", false, ["use"], "Pick the nozzle up.", "", "", l._pickup)
+
+
+## With the nozzle in hand nobody gets farther than the hose, and that may be short of the engine.
+func _leave_the_nozzle() -> void:
+	_add("leave", not c._out("attack") or not (c.lines.attack as EngineLine).nozzle_held, ["drop"], "Put the nozzle down.", "You need both hands now. Leave the line where it is until you pack up.")
 
 
 func _fire(i: Dictionary) -> void:
@@ -134,6 +144,7 @@ func _fire(i: Dictionary) -> void:
 	if is_instance_valid(i.get("jammed")):
 		_add("force", c.did("forced") > 0 or i.jammed.is_open, ["pry"], "Force the door.", "Stay low and to the side when it opens.", "", i.jammed)
 	_add("spray", out, ["spray"], "Put the fire out.", "Hit what is burning, not the smoke. {mop} changes to fog, which cools the room.".replace("{mop}", Keys.title("mop")), "", _burning(i))
+	_leave_the_nozzle()
 	_people(i)
 	for ri: int in i.rooms:
 		_add("room%d" % ri, c.searched(ri), ["go"], "Search the %s." % str(c.sim().rooms[ri].name).to_lower(), "Along the walls, all the way round.", "", _middle(ri))
@@ -193,6 +204,7 @@ func _handover() -> void:
 
 func _pack_up() -> void:
 	var q := c.truck.pump
+	_add("mask_off", not c.pack.mask, ["mask"], "Mask off.", "The air is clear.")
 	_add("line_shut", not q.line_gate, ["use"], "Shut Crosslay 1.", "", "", _on("line"))
 	_add("rack", not c._out("attack"), ["use"], "Rack the line.", "", "", _on("crosslay"))
 	var h := c._open_hydrant()
@@ -232,12 +244,13 @@ func _car(i: Dictionary) -> void:
 	_add("cones", c.truck.cones or c.did("coned") > 0, ["use"], "Put the cones out.", "More firefighters are hurt by traffic than by car fires.", "", c.truck._rear)
 	_add("asked", c.did("asked") > 0, ["use"], "Ask the driver who was in the car.", "", "", c.things.bystander)
 	_pump(out)
-	_attack(out)
+	_attack(out, c.car.wet > CarFire.SOAK)
 	_add("mask", c.pack.mask or out, ["mask"], "Mask on.", "Burning plastic is poison.")
 	_add("knock", out or c.car.hood or c.car.q <= 1000.0, ["spray"], "Knock it down from the side.", "Not from the front: bumpers and struts can fly.", "", c.wreck.global_position + Vector3(0, 0.7, 0))
 	_add("hood", c.car.hood, ["pry"], "Force the hood.", "What is left is under there, out of reach.", "", c.things.hood)
 	_add("spray", out, ["spray"], "Put it out.", "", "", (c.things.hood as Node3D).global_position)
 	_add("soak", c.car.wet > CarFire.SOAK, ["spray"], "Keep soaking it.", "Seats light up again by themselves.", "", c.wreck.global_position + Vector3(0, 0.7, 0))
+	_leave_the_nozzle()
 	_add("cooled", c.did("cooled") > 0, ["tic"], "Check it with the thermal camera.", "", "", c.wreck.global_position + Vector3(0, 0.7, 0))
 	_add("clue", c.did("clue") > 0, ["hold"], "Look for the cause.", "", "", c.things.under)
 	_pack_up()
