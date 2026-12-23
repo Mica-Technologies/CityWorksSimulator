@@ -147,7 +147,7 @@ the next thing to do, why, and a ring round the place. Nobody has to use either.
 
 ## Installing and upgrading
 
-The [releases page](https://github.com/Mica-Technologies/InfrastructureTechnicianSimulator/releases) has
+The [releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases) has
 installers for Windows (x64 and Arm), Macs with Apple silicon, and Linux (x64 and Arm). To upgrade, run the
 newer installer: it replaces the old version and keeps your career and settings.
 
