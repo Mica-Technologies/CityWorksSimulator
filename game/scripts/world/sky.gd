@@ -33,6 +33,7 @@ var _shown := Vector2(-9, -9)
 var _flash := 0.0
 var _next := 7.0
 var _boom := -1.0
+var _close := false          # the last strike was a near one
 
 
 func _ready() -> void:
@@ -258,14 +259,15 @@ func _storm(delta: float) -> void:
 		if _next <= 0.0:
 			_next = randf_range(9.0, 28.0)
 			_boom = randf_range(0.4, 4.5)
-			_flash = 0.0 if GameState.reduce_flashing else (1.0 if _boom < 1.4 else 0.5)
+			_close = _boom < 1.4
+			_flash = 0.0 if GameState.reduce_flashing else (1.0 if _close else 0.5)
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 2.4)
 		_mat.set_shader_parameter("flash", _flash * _flash)
 	if _boom > 0.0:
 		_boom -= delta
 		if _boom <= 0.0:
-			_thunder.stream = Sounds.thunder(_flash > 0.3)
+			_thunder.stream = Sounds.thunder(_close)
 			_thunder.stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
 			_thunder.volume_db = -10.0
 			_thunder.play()

@@ -5,7 +5,7 @@ extends Node
 ##   godot --headless --path game res://scenes/share_city_test.tscn -- --test
 ## `--only=power,road` runs those trades, and `--only=fire` none of them: it leaves the joining and the fire engine.
 
-const PORT := 24950
+static var PORT := 24950 + OS.get_process_id() % 1000     # its own, so that several of these can run at once
 
 
 ## The other player: Party's own calls, and nothing behind them but what they keep.

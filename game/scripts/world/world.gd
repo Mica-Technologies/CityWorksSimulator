@@ -171,8 +171,14 @@ func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 func _catch_up(k: Vector2i) -> void:
 	var late: Dictionary = _late.get(k, {})
 	_late.erase(k)
+	# Night may have fallen, or the power failed, while it was on its way.
+	var lamps: Node3D = _near[k].get_node("Lamps")
+	lamps.visible = GameState.night > 0.05
+	black_out(lamps)
 	if late.has("lights"):
 		relight(k, late.lights)
+	elif grid:
+		_near[k].get_node("Lights").get_child(0).visible = GameState.night > 0.05
 	for q: Array in late.get("props", {}).values():
 		if _near[k].has_node(q[0]):
 			_hide(_near[k].get_node(q[0]), q[1], q[2])
@@ -255,8 +261,12 @@ func _add_some(n: int) -> void:
 	if _tasks.is_empty() and _done.is_empty():
 		return
 	_lock.lock()
-	var some := _done.slice(0, n)
-	_done = _done.slice(n)
+	# Of the near squares only one in a frame: their ground goes to the physics as well.
+	var some := []
+	while some.size() < n and not _done.is_empty():
+		some.append(_done.pop_front())
+		if some[-1][1]:
+			break
 	_lock.unlock()
 	# The pool keeps a task until somebody has waited for it.
 	for i in range(_tasks.size() - 1, -1, -1):
@@ -347,8 +357,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		root.add_child(mmi)
 	root.set_meta("labels", f.head.get("labels", []))
 	var lamps := Node3D.new()
+	lamps.name = "Lamps"
 	lamps.add_to_group("street_light")
-	lamps.visible = GameState.night > 0.05
 	if grid:
 		var lit := grid.heads(k, _prefabs)
 		lit.name = "Lights"
@@ -379,7 +389,6 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.distance_fade_length = 60.0
 			lamps.add_child(l)
 	root.add_child(lamps)
-	black_out(lamps)
 	var body := StaticBody3D.new()
 	var tri := f.faces()
 	if tri.size() > 0:
