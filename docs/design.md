@@ -42,6 +42,13 @@ with how worn each is, orders, overtime and nights on call. A worn signal grows 
 reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
 It is saved with the rest in `career.json`, and does nothing in practice.
 
+**Needs.** `needs.gd` holds water, food and energy as plain numbers, stepped by the minute from how hard the technician
+works, the heat and the hour. `upkeep.gd` ties it to the player without knowing the trade: it reads the clock and how
+they move, and sets two numbers on the player, how fast they run and how long handwork takes. Being low is told first,
+shows later and never stops a job or costs marks. A break moves the clock but not the time on the call. The wallet is
+the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
+computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
+
 **Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
 cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead

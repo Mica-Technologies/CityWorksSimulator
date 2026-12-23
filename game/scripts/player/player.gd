@@ -15,6 +15,8 @@ var target_far: Usable = null
 var close_up: Usable = null
 var held := 0.0
 var reading := ""
+var pep := 1.0                      # how fast they can run, and how long work takes: see Needs
+var toil := 1.0
 var frozen := false
 var viewing := false                # a phone or a tablet is held up
 var _pitch := 0.0
@@ -243,7 +245,7 @@ func _physics_process(delta: float) -> void:
 	if not GameState.automated:
 		low = Input.is_action_pressed("crouch")
 	var fast := Input.is_action_pressed("run") and not low
-	var want := (basis * Vector3(w.x, 0, w.y)).normalized() * (RUN if fast else (WALK * 0.5 if low else WALK)) * minf(1.0, w.length())
+	var want := (basis * Vector3(w.x, 0, w.y)).normalized() * (RUN * pep if fast else (WALK * 0.5 if low else WALK)) * minf(1.0, w.length())
 	var k := minf(1.0, delta * (11.0 if is_on_floor() else 1.5))
 	velocity.x = lerpf(velocity.x, want.x, k)
 	velocity.z = lerpf(velocity.z, want.z, k)
@@ -446,7 +448,7 @@ func _hold(delta: float) -> void:
 		_on_what = target
 		down = _goes_on and not GameState.automated
 	if target and target.second.is_valid() and down and not _hold_done:
-		held += delta
+		held += delta / toil
 		if held >= target.hold:
 			_hold_done = true
 			held = 0.0

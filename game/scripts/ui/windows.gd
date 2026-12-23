@@ -45,7 +45,7 @@ func _ready() -> void:
 	GameState.dressed.connect(func() -> void:
 		_dress()
 		# What is open is drawn again in its new colours. A result or a question keeps the old ones until it closes.
-		if open_ in ["tablet", "bins", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
+		if open_ in ["tablet", "bins", "food", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
 			show_.call_deferred(open_))
 
 
@@ -107,7 +107,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not esc or open_ == "wait":
 			return
 		show_("title")
-	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "paper", "panel", "detector"]):
+	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "food", "paper", "panel", "detector"]):
 		if open_ == "settings":
 			show_(_was)
 		else:
@@ -144,6 +144,7 @@ func show_(what: String) -> void:
 	match what:
 		"tablet": _tablet()
 		"bins": _bins()
+		"food": _food()
 		"paper": _paper()
 		"panel": _fire_panel()
 		"detector": _panel("%s, card %d" % [Sensors.TYPES[_site.sensors[0].type][3] if not _site.sensors.is_empty() else "Detector card", _slot], 1180, 860).add_child(DetectorPage.open(game, _site, _slot))
@@ -457,6 +458,17 @@ func _order(row: HBoxContainer, k: String, from := "bins") -> void:
 	row.add_child(take)
 
 
+## The cooler in the truck, or what a store sells.
+func _food() -> void:
+	var up := game.upkeep
+	var v := _panel(up.shop if up.shelf != "" else "Your cooler", 760, 760)
+	if up.shelf != "":
+		NeedsPage.shop(up, _scroll(v), show_.bind("food"))
+	else:
+		NeedsPage.you(up, _scroll(v), show_.bind("food"), close, false)
+	v.add_child(_button("Close", close))
+
+
 func _day_done(r: Dictionary) -> void:
 	show_("day")
 	var v := _panel("", 700, 0)
@@ -477,6 +489,7 @@ func _day_done(r: Dictionary) -> void:
 			["Faults found early", str(int(w.found))],
 			[game.crew.grant if game.crew else "From the city for next week", "$" + Hud.money(w.grant)],
 		])
+	game.upkeep.day_done(r, v)
 	if r.on_call:
 		v.add_child(_words("You are on call tonight. Keep the phone by the bed.", 17, UI.AMBER))
 	v.add_child(_button("Go home", func() -> void: game.go_home(), true))

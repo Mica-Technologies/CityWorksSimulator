@@ -37,6 +37,11 @@ the load out at the transfer station. The hoses, the air and the latches of the 
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
 
+**Looking after yourself.** Hot afternoons make you thirsty, hard work makes you hungry, and night calls wear you out.
+Pack a lunch at the shop, fill your water bottle and your thermos, or stop at one of eight corner stores for a coffee
+and a sandwich out of your own pocket. Take your break in the truck. Running low slows you down a little and never
+stops you. Settings, Game, Food, drink and rest makes it stricter or turns it off.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
@@ -75,6 +80,7 @@ These are the keys to begin with. Settings, Controls changes any of them.
 | L | light |
 | C | come down in the bucket |
 | P | phone |
+| X | eat or drink what helps the most |
 | Enter, V, B | with others: write, talk to those near you, talk on the radio |
 | Esc | step back, or pause |
 

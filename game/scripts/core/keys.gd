@@ -21,6 +21,7 @@ const LIST := [
 	["down", "Come down in the bucket", "Working", KEY_C, 0],
 	["torch", "Flashlight", "Working", KEY_L, 0],
 	["mop", "Mop up, change the tone", "Working", KEY_R, 0],
+	["snack", "Eat or drink", "Working", KEY_X, 0],
 	["tablet", "Tablet", "Tablet and help", KEY_TAB, 0],
 	["phone", "Phone", "Tablet and help", KEY_P, 0],
 	["chat", "Write to the others", "Playing together", KEY_ENTER, 0],

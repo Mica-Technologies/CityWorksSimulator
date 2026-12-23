@@ -45,6 +45,7 @@ var started := false
 var ready_ := false
 var together := Together.new()
 var asked_at := Vector3.INF         # where another player has asked this one to go
+var upkeep := Upkeep.new()
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
@@ -114,6 +115,8 @@ func _ready() -> void:
 	add_child(air)
 	together.game = self
 	add_child(together)
+	upkeep.game = self
+	add_child(upkeep)
 	Party.game = self
 	if signal_parts.is_empty():
 		signal_parts = Kit.PARTS
@@ -520,6 +523,7 @@ func go_home() -> void:
 func next_day() -> void:
 	windows.close()
 	desk.morning()
+	upkeep.morning()
 	if crew:
 		await go_to_base()
 	else:
