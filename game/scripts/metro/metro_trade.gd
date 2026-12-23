@@ -831,7 +831,8 @@ func _trouble(t: MetroTrain, _delta: float) -> void:
 		"held":
 			if active.stage == 1 and t.state == "run" and t.trip.i > active.info.at:
 				for b: Dictionary in t.path.parts:
-					if b.what == "line" and b.a > t.x + 850.0:
+					# Between stations, where the train has to stand in the tunnel.
+					if b.what == "line" and b.a > t.x + 850.0 and t.path.stops.all(func(s: Dictionary) -> bool: return b.a > s.x + 60.0 or b.a < s.x - 160.0):
 						metro.sim.stop_here[b.res] = "track circuit"
 						active.info.red = b
 						active.stage = 2
@@ -843,7 +844,7 @@ func _trouble(t: MetroTrain, _delta: float) -> void:
 				metro.sim.stop_here.clear()
 				_past_the_red(t)
 				deed("fixed")
-				active.excused += now - float(active.info.get("from", now)) + 45.0
+				active.excused += now - float(active.info.get("from", now)) + 80.0
 				control("The block is empty: we checked. Go ahead past that signal, no more than 15 until the next one.")
 		"power":
 			if active.stage == 1 and t.state == "run" and t.trip.i > active.info.at and t.x > t.path.stops[active.info.at].x + 260.0:

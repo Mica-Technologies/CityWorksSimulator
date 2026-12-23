@@ -24,7 +24,7 @@ var train: MetroTrain
 var color := Color.RED
 var cars: Array[Node3D] = []
 var cabs: Array[Dictionary] = []    # by end: 0 the head, 1 the tail
-var leaves: Array = []              # by car: [[node, side, door, way]]
+var leaves: Array = []              # by car: [[node, side, door or -1 for all three, way]]
 var ajar: Array = []                # by car: the amber lamp over each door that is not shut
 var lamps: Array[OmniLight3D] = []
 var metro: Metro
@@ -33,6 +33,8 @@ var _whine := AudioStreamPlayer3D.new()
 var _door := AudioStreamPlayer3D.new()
 var _brake := AudioStreamPlayer3D.new()
 var _was := [0.0, 0.0]
+var _drawn := [-1.0, -1.0]          # how far open they were last put
+var _odd := 0                       # doors that stuck or are locked shut when they were last built
 var _signs: Array[Label3D] = []
 var _t := 0.0
 
@@ -57,17 +59,13 @@ func _ready() -> void:
 		if i == MetroTrain.CARS - 1:
 			inner.rotation.y = PI
 		MetroKit.node(inner, _body(end, color))
-		MetroKit.node(inner, _glass(end)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var glass := MetroKit.node(inner, _glass(end))
+		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		glass.visibility_range_end = 90.0
 		leaves.append([])
 		ajar.append([])
 		for side: int in [-1, 1]:
 			for d in 3:
-				for w: int in [-1, 1]:
-					var l := Node3D.new()
-					n.add_child(l)
-					MetroKit.node(l, _door_leaf(side, w, color))
-					MetroKit.node(l, _pane(side)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					leaves[i].append([l, side, d, w])
 				var a := MetroKit.node(n, _knob(), Vector3(side * (WIDE + 0.02), HEAD + 0.14, MetroTrain.DOORS[d]), MetroKit.glow(Color(1.0, 0.55, 0.08), 3.0))
 				a.visible = false
 				ajar[i].append([a, side, d])
@@ -108,6 +106,49 @@ func _ready() -> void:
 	show_(0.0, 0.0)
 
 
+## The doors of a car: those that move together are one mesh for each side and way. Only a car with a door that does something
+## else has them one by one.
+func _hang(i: int) -> void:
+	for l: Array in leaves[i]:
+		l[0].queue_free()
+	leaves[i].clear()
+	var odd := (train.stuck + train.cut).any(func(q: Array) -> bool: return q[0] == i)
+	for side: int in [-1, 1]:
+		for w: int in [-1, 1]:
+			for d: int in ([0, 1, 2] if odd else [-1]):
+				var l := MetroKit.node(cars[i], _door_leaf(side, w, color, d))
+				var p := MetroKit.node(l, _pane(side, d))
+				p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				p.visibility_range_end = 90.0
+				leaves[i].append([l, side, d, w])
+
+
+func _set_doors() -> void:
+	var t := train
+	var odd := hash([t.stuck, t.cut])
+	if leaves[0].is_empty() or odd != _odd:
+		_odd = odd
+		for i in cars.size():
+			_hang(i)
+	elif _drawn == t.doors:
+		return
+	_drawn = t.doors.duplicate()
+	for i in cars.size():
+		for l: Array in leaves[i]:
+			var open: float = t.doors[0 if l[1] < 0 else 1]
+			if l[2] >= 0 and _has(t.stuck, i, l[1], l[2]):
+				open = maxf(open, 0.45)
+			if l[2] >= 0 and _has(t.cut, i, l[1], l[2]):
+				open = 0.0
+			(l[0] as Node3D).position.z = float(l[3]) * DOOR * 0.98 * open
+		for a: Array in ajar[i]:
+			a[0].visible = t.doors[0 if a[1] < 0 else 1] > 0.02 and not _has(t.cut, i, a[1], a[2]) or _has(t.stuck, i, a[1], a[2])
+
+
+static func _has(list: Array, i: int, side: int, d: int) -> bool:
+	return list.any(func(q: Array) -> bool: return q[0] == i and q[1] == side and q[2] == d)
+
+
 # ---------------------------------------------------------------- every frame
 
 ## `late` is how long ago the train was last stepped.
@@ -118,18 +159,7 @@ func show_(late: float, delta: float) -> void:
 	for i in cars.size():
 		cars[i].global_transform = t.car(i)
 	t.x = x
-	for i in cars.size():
-		for l: Array in leaves[i]:
-			var open: float = t.doors[0 if l[1] < 0 else 1]
-			for q: Array in t.stuck:
-				if q[0] == i and q[1] == l[1] and q[2] == l[2]:
-					open = maxf(open, 0.45)
-			for q: Array in t.cut:
-				if q[0] == i and q[1] == l[1] and q[2] == l[2]:
-					open = 0.0
-			(l[0] as Node3D).position = Vector3(0, 0, MetroTrain.DOORS[l[2]] + float(l[3]) * DOOR * 0.98 * open)
-		for a: Array in ajar[i]:
-			a[0].visible = t.doors[0 if a[1] < 0 else 1] > 0.02 or t.stuck.any(func(q: Array) -> bool: return q[0] == i and q[1] == a[1] and q[2] == a[2])
+	_set_doors()
 	for s in 2:
 		if t.doors[s] > 0.0 and _was[s] <= 0.0 or t.doors[s] < 1.0 and _was[s] >= 1.0:
 			_door.play()
@@ -330,30 +360,34 @@ static func _glass(cab: bool) -> ArrayMesh:
 	return _panes[cab]
 
 
-static func _door_leaf(side: int, w: int, col: Color) -> ArrayMesh:
-	var key := "%d %d %s" % [side, w, col.to_html()]
+static func _door_leaf(side: int, w: int, col: Color, which: int) -> ArrayMesh:
+	var key := "%d %d %d %s" % [side, w, which, col.to_html()]
 	if not _leaf.has(key):
 		var k := MetroKit.new()
 		var x := side * (WIDE - 0.045)
 		var a := minf(0.0, w * DOOR)
 		var b := maxf(0.0, w * DOOR)
-		for f: float in [-1.0, 1.0]:
-			var i := x + f * 0.018
-			var inside := f * side < 0
-			for q: Array in [[FLOOR, FLOOR + 0.62, SKIN * 0.95], [FLOOR + 0.62, FLOOR + 0.80, col], [HEAD - 0.12, HEAD, SKIN * 0.95]]:
-				k.quad(Vector3(i, q[0], a), Vector3(i, q[0], b), Vector3(i, q[1], b), Vector3(i, q[1], a), INSIDE if inside else q[2], MetroKit.METAL, LIT if inside else 0.06, Vector3(f, 0, 0))
-			for z: Array in [[a, a + 0.09], [b - 0.09, b]]:
-				k.quad(Vector3(i, FLOOR + 0.8, z[0]), Vector3(i, FLOOR + 0.8, z[1]), Vector3(i, HEAD - 0.12, z[1]), Vector3(i, HEAD - 0.12, z[0]), INSIDE if inside else SKIN * 0.95, MetroKit.METAL, LIT if inside else 0.06, Vector3(f, 0, 0))
-		k.box(Vector3(x - 0.02, FLOOR, -0.012), Vector3(x + 0.02, HEAD, 0.012), DARK, MetroKit.PAINT, 0.1)
+		for n: int in ([0, 1, 2] if which < 0 else [which]):
+			k.at.origin.z = MetroTrain.DOORS[n]
+			for f: float in [-1.0, 1.0]:
+				var i := x + f * 0.018
+				var inside := f * side < 0
+				for q: Array in [[FLOOR, FLOOR + 0.62, SKIN * 0.95], [FLOOR + 0.62, FLOOR + 0.80, col], [HEAD - 0.12, HEAD, SKIN * 0.95]]:
+					k.quad(Vector3(i, q[0], a), Vector3(i, q[0], b), Vector3(i, q[1], b), Vector3(i, q[1], a), INSIDE if inside else q[2], MetroKit.METAL, LIT if inside else 0.06, Vector3(f, 0, 0))
+				for z: Array in [[a, a + 0.09], [b - 0.09, b]]:
+					k.quad(Vector3(i, FLOOR + 0.8, z[0]), Vector3(i, FLOOR + 0.8, z[1]), Vector3(i, HEAD - 0.12, z[1]), Vector3(i, HEAD - 0.12, z[0]), INSIDE if inside else SKIN * 0.95, MetroKit.METAL, LIT if inside else 0.06, Vector3(f, 0, 0))
+			k.box(Vector3(x - 0.02, FLOOR, -0.012), Vector3(x + 0.02, HEAD, 0.012), DARK, MetroKit.PAINT, 0.1)
 		_leaf[key] = k.mesh()
 	return _leaf[key]
 
 
-static func _pane(side: int) -> ArrayMesh:
-	var key := "pane %d" % side
+static func _pane(side: int, which: int) -> ArrayMesh:
+	var key := "pane %d %d" % [side, which]
 	if not _leaf.has(key):
 		var k := MetroKit.new()
-		k.quad(Vector3(side * (WIDE - 0.045), FLOOR + 0.8, -0.3), Vector3(side * (WIDE - 0.045), FLOOR + 0.8, 0.3), Vector3(side * (WIDE - 0.045), HEAD - 0.12, 0.3), Vector3(side * (WIDE - 0.045), HEAD - 0.12, -0.3), Color.WHITE, 0, 0.0, Vector3(side, 0, 0))
+		for n: int in ([0, 1, 2] if which < 0 else [which]):
+			k.at.origin.z = MetroTrain.DOORS[n]
+			k.quad(Vector3(side * (WIDE - 0.045), FLOOR + 0.8, -0.3), Vector3(side * (WIDE - 0.045), FLOOR + 0.8, 0.3), Vector3(side * (WIDE - 0.045), HEAD - 0.12, 0.3), Vector3(side * (WIDE - 0.045), HEAD - 0.12, -0.3), Color.WHITE, 0, 0.0, Vector3(side, 0, 0))
 		_leaf[key] = k.mesh(true)
 	return _leaf[key]
 

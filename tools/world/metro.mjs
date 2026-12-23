@@ -623,8 +623,12 @@ function station(ink, S, M, lines) {
 		F.box(set, e - 0.04, e + 0.04, o0, o1, Y, Y + 1.05, STEEL(l));
 	}
 	for (let t = -half + 2; t < half; t += 6) for (const o of [-4.2, 4.2]) { F.box(set, t - 1, t + 1, o - 0.12, o + 0.12, C - 0.1, C - 0.03, LAMP, { hard: false }); if (Math.round((t + half) / 6) % 2 === 0) ink.at(set, F.P(t, o, C - 0.4)).lamps.push(F.P(t, o, C - 0.4).map(r2)); }
-	F.box(set, -1.5, 1.5, w - 0.7, w - 0.1, Y, Y + 1.9, DARK(l), { skip: 'u' });
-	F.label(set, 'wall', 'TICKETS', [0, w - 0.75, Y + 1.6], F.N(0, -1, 0), { c: '#ffffff', h: 0.16 });
+	// Ticket machines, on a stretch of wall clear of the passages and the stairs.
+	const side = [1, -1].flatMap((m) => [0, 4, -4, 5.5, -5.5, 7, -7, 8.5, -8.5, 10, -10].map((t) => [m, t])).find(([m, t]) => Math.abs(t) < half - 1.7 && S.ways.every((q) => Math.sign(q.E) !== m || Math.abs(q.mouth - t) > 4) && shafts.every(([a, b, o0, o1]) => Math.max(a, b) < t - 1.7 || Math.min(a, b) > t + 1.7 || (m > 0 ? o1 < w - 2 : o0 > 2 - w)));
+	if (!side) throw new Error(`metro: no wall for the ticket machines at ${S.name}`);
+	const [tm, tt] = side;
+	F.box(set, tt - 1.5, tt + 1.5, Math.min(tm * (w - 0.7), tm * (w - 0.1)), Math.max(tm * (w - 0.7), tm * (w - 0.1)), Y, Y + 1.9, DARK(l), { skip: 'u' });
+	F.label(set, 'wall', 'TICKETS', [tt, tm * (w - 0.75), Y + 1.6], F.N(0, -tm, 0), { c: '#ffffff', h: 0.16 });
 	for (const q of S.ways) {
 		const m = Math.sign(q.E), top = q.yard - S.y, e0 = Math.min(m * w, q.E + m * 1.2), e1 = Math.max(m * w, q.E + m * 1.2), t0 = q.mouth - 2.1, t1 = q.mouth + 2.1, D = Y + 2.7;
 		// The passage under the street.

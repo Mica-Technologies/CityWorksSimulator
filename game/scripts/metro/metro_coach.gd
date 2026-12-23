@@ -91,7 +91,7 @@ func _yard(c: MetroTrade, t: MetroTrain, j: Dictionary) -> void:
 	if c.game.player.global_position.distance_to(MetroNet.v3(b.p)) < 1.2:
 		_seen.there = true
 	_add("track", c.aboard() or c.game.player.global_position.distance_to(MetroNet.v3(b.p)) < (5.0 if _seen.has("there") else 1.2), ["walk", to], "Walk to track %d. Go out the door and cross on the walkway." % (int(j.yard) + 1), "Look both ways: trains come in here too.", "", to)
-	_add("board", c.aboard(), ["board"], "Step aboard through the open door.", "", "", (c.metro.shown[t].leaves[0][0][0] if c.metro.shown.has(t) else null))
+	_add("board", c.aboard(), ["board"], "Step aboard through the open door.", "", "", c.metro.doorway(t))
 	_add("cars", j.seen.size() >= MetroTrain.CARS, ["ride", 1], "Walk through all five cars.", "Look for anything broken or left behind.", "All five cars look fine", _cab("seat", 1))
 	_seat()
 	_switch("key", c.cab.key, "key", "Put your key in and set it to forward.", "The cab is dead without it.", "The cab is live")
@@ -109,7 +109,7 @@ func _relief(c: MetroTrade, t: MetroTrain, j: Dictionary) -> void:
 	_add("wait", t != null and (not t.ai or t.trip.get("hold", false)), ["wait"], "Wait for your train near the front of the platform.", "The operator hands it over to you when it stops.", "", j.at)
 	if t == null or not t.ai:
 		return
-	_add("board", c.aboard(), ["board"], "Get in at the front car.", "", "", (c.metro.shown[t].leaves[0][0 if not t.open[1] else 6][0] if c.metro.shown.has(t) else null))
+	_add("board", c.aboard(), ["board"], "Get in at the front car.", "", "", c.metro.doorway(t))
 	_seat()
 	_switch("key", false, "key", "Put your key in and set it to forward.", "From here on it's your train.")
 

@@ -223,6 +223,20 @@ func _door(t: MetroTrain, i: int, side: int, z: float) -> int:
 	return -1
 
 
+## The open doorway of a train's first car that is nearest to the player, or null when it is not to be seen.
+func doorway(t: MetroTrain) -> Variant:
+	if t == null or not shown.has(t):
+		return null
+	var c: MetroCars = shown[t]
+	var side := 1 if t.open[1] else -1
+	var best := Vector3.INF
+	for d: float in MetroTrain.DOORS:
+		var q := c.cars[0].global_transform * Vector3(side * (MetroCars.WIDE - 0.2), MetroCars.FLOOR + 1.0, d)
+		if best == Vector3.INF or q.distance_to(game.player.global_position) < best.distance_to(game.player.global_position):
+			best = q
+	return best
+
+
 func get_on(c: MetroCars, i: int, x: float, z: float) -> void:
 	ride = {"cars": c, "c": i, "x": x, "z": z, "seat": -1}
 	_yaw = c.cars[i].global_rotation.y
