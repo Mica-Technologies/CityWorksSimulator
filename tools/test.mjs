@@ -38,6 +38,8 @@ for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
 jobs.push(['radio-system', ['res://scenes/radio_net_test.tscn', '--', '--test']]);
+jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
+jobs.push(['share-city', ['res://scenes/share_city_test.tscn', '--', '--test']]);
 let bad = 0;
 await Promise.all(Array.from({ length: wide }, async () => { while (jobs.length) if (!(await run(...jobs.shift()))) bad++; }));
 console.log(bad ? `${bad} failed` : 'all passed');

@@ -73,6 +73,12 @@ goes on file in `SignalSite.filed`, so it outlives a repair.
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
 
+**Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
+transformers, broken parts. `ledger.gd` finds what has changed in them and sends only that, by way of the host, whose
+order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
+lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
+nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
+
 **World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.
