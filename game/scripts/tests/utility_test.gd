@@ -111,6 +111,16 @@ func _water() -> void:
 		net.turn(v, 1.0)
 	ok(w._all_open(), "what was left half way in one job does not spoil the next")
 	w.give_up()
+	# A hydrant with hardly any pressure gets a class like any other.
+	w.take(w.make("flow_test"))
+	for q: Array in [[80.0, 60.0, 900.0, 0], [35.0, 20.0, 700.0, 2], [20.0, 12.0, 400.0, 3], [12.0, 5.0, 350.0, 3], [60.0, 60.0, 900.0, 0]]:
+		w.active.deeds.clear()
+		ok(w.actions(w.active).is_empty(), "no color before it is tested")
+		w.deed("gauge", [w.active.info.hyd[0], q[0], 0.0, false])
+		w.deed("gauge", [w.active.info.hyd[0], q[1], 0.0, true])
+		w.deed("gauge", [w.active.info.hyd[1], q[1], q[2], false])
+		ok(is_finite(w.rated()) and w.right_class() == q[3] and w.actions(w.active).size() == 4, "%d and %d psi: %.0f gallons a minute, class %d" % [q[0], q[1], w.rated(), w.right_class()])
+	w.give_up()
 	# 811 marks where the digging will be, and does not know where the leak is.
 	w.take(w.make("leak"))
 	var paint := func() -> Array: return w.things.keys().filter(func(k: String) -> bool: return k.begins_with("paint"))

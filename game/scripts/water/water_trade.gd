@@ -1024,10 +1024,10 @@ func checks() -> Array:
 	return []
 
 
-## Gallons a minute this hydrant would give with 20 psi left in the main.
-func rated() -> float:
-	var st := 0.0
-	var re := 0.0
+## What the gauge has said of the hydrant to be tested: [at rest, with the next one running, what that one gave].
+func _readings() -> Array:
+	var st := -1.0
+	var re := -1.0
 	var q := 0.0
 	for d: Array in active.deeds:
 		if d[0] == "gauge":
@@ -1038,16 +1038,26 @@ func rated() -> float:
 					st = d[1][1]
 			if d[1][2] > 300.0:
 				q = d[1][2]
-	if st - re < 0.5 or q <= 0.0:
+	return [st, re, q]
+
+
+func _tested() -> bool:
+	return _readings().all(func(x: float) -> bool: return x >= 0.0) and _readings()[2] > 0.0
+
+
+## Gallons a minute this hydrant would give with 20 psi left in the main: none where there is no more than that.
+func rated() -> float:
+	if not _tested():
 		return 0.0
-	return q * pow((st - 20.0) / (st - re), 0.54)
+	var r := _readings()
+	return float(r[2]) * pow(maxf(0.0, float(r[0]) - 20.0) / maxf(0.5, float(r[0]) - float(r[1])), 0.54)
 
 
 func actions(j: Dictionary) -> Array:
 	var out := []
 	if (j.kind == "break" or j.kind == "leak" and j.info.has("mark")) and did("marked") == 0:
 		out.append(["Call 811", _call_811, true])
-	if j.kind == "flow_test" and rated() > 0.0:
+	if j.kind == "flow_test" and _tested():
 		for k in CLASSES.size():
 			var c: Array = CLASSES[k]
 			out.append(["Paint it %s (class %s)" % [c[0].to_lower(), c[3]], _paint.bind(k), false])
