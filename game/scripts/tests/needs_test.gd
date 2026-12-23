@@ -24,6 +24,7 @@ func _ready() -> void:
 	_day()
 	_kept()
 	_words()
+	await _settings()
 	_map()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -214,6 +215,9 @@ func _words() -> void:
 	check(Keys.taken(KEY_R, "tow_winch_in") == "mop" and Keys.taken(KEY_T, "tow_winch_in") == "tow_lights" and Keys.taken(KEY_T, "tow_lights") == "", "the levers of the tow truck are worked on foot, so its keys keep clear of what hands do")
 	check(Keys.taken(KEY_R, "plow_blade") == "" and Keys.taken(KEY_KP_8, "arms_up") == "" and Keys.taken(KEY_T, "arm_up") == "trash_pto", "nor with the rest of the same truck")
 	check(Keys.taken(KEY_W, "train_power") == "" and Keys.taken(KEY_W, "forward") == "" and Keys.taken(KEY_S, "train_power") == "train_brake" and Keys.taken(KEY_E, "train_horn") == "use", "a train is driven with the keys for walking, but not with what works in its cab")
+	check(Keys.taken(KEY_S, "desk_answer") == "desk_send" and Keys.taken(KEY_V, "desk_send") == "talk" and Keys.taken(KEY_A, "left") == "", "the dispatcher's desk keeps clear of itself and of what works while its page is open")
+	for q: String in Keys.USES:
+		check(InputMap.has_action(q), "%s is a key" % q)
 	var named := {}
 	for q: Array in PlowTruck.KEYS + TowTruck.KEYS + TrashTruck.KEYS + TrashTruck.KEYS_SIDE + TrashTruck.KEYS_FRONT:
 		check(InputMap.has_action(q[0]) and not named.has(q[0]), "%s can be changed in the settings" % q[0])
@@ -224,6 +228,34 @@ func _words() -> void:
 	Keys.set_up(own)
 	for k: String in Needs.KEYS:
 		check(UI.ICONS.has(NeedsHud.ICON[k]), "%s has a mark" % k)
+
+
+## Every setting is on one page, and the reset of that page puts it back and touches no other.
+func _settings() -> void:
+	var seen := {}
+	var was := {}
+	for k: String in GameState.fresh:
+		was[k] = GameState.get(k)
+	for p: Array in SettingsPage.PAGES:
+		SettingsPage.page = p[0]
+		var s := SettingsPage.new(Callable(), {"One": ["Hands", "Keys", "Meter"], "Two": ["Hands", "Irons", "", "Camera"]})
+		add_child(s)
+		await get_tree().process_frame
+		check(not s._shown.is_empty(), "%s has settings" % p[0])
+		for k in s._shown:
+			check(not seen.has(k) and GameState.fresh.has(k), "%s is on one page: %s, %s" % [k, p[0], seen.get(k, "")])
+			seen[k] = p[0]
+		if p[0] == "Comfort":
+			GameState.held_devices = not GameState.fresh.held_devices
+			GameState.press_once = 1 - int(GameState.fresh.press_once)
+			s._reset()
+			check(GameState.held_devices == GameState.fresh.held_devices and GameState.press_once != GameState.fresh.press_once, "the reset keeps to its page")
+		if p[0] == "Controls":
+			check("Two: irons" in s._by_trade("keys") and "Every trade: hands" in s._by_trade("hands") and "Two: camera" in s._by_trade("gauge") and "Sanitation: open a cart's lid" in s._by_trade("mop"), "a key says what it does in each trade")
+		s.queue_free()
+	for k: String in was:
+		GameState.set(k, was[k])
+	GameState.save_settings()
 
 
 ## Every corner store is one and the same plan with its own front.
