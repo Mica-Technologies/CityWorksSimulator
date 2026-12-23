@@ -230,6 +230,7 @@ func _build(p: Place) -> void:
 	root.add_child(p.fire)
 	b.indoors.visible = false
 	b.show_glass(false)
+	_far_away(b)
 	root.process_mode = Node.PROCESS_MODE_DISABLED
 	for body: CollisionObject3D in root.find_children("*", "CollisionObject3D", true, false):
 		body.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
@@ -238,6 +239,26 @@ func _build(p: Place) -> void:
 	_light(p)
 	opened.emit(p)
 	_look(p)
+
+
+## A small thing is not drawn from far off, and the sun gives it no shadow indoors: a hospital has thousands
+## of them, most behind walls.
+static func _far_away(b: MapBuilder) -> void:
+	for g: GeometryInstance3D in b.root.find_children("*", "GeometryInstance3D", true, false):
+		if g is MultiMeshInstance3D:
+			continue
+		var s := (g.global_basis * g.get_aabb().size).abs()
+		var long := maxf(s.x, maxf(s.y, s.z))
+		if long < 0.45 or long < 1.6 and b.indoors.is_ancestor_of(g):
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if g.visibility_range_end > 0.0:
+			continue
+		if long < 0.45:
+			g.visibility_range_end = 20.0
+		elif long < 1.3:
+			g.visibility_range_end = 36.0
+		elif long < 2.6:
+			g.visibility_range_end = 70.0
 
 
 ## The daylight has changed, or a building's power has: each room's own light goes with it.

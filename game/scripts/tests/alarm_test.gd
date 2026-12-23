@@ -668,7 +668,7 @@ func pages() -> void:
 func alarm_prof() -> void:
 	where = GameState.args.get("place", "hospital")
 	var most := 0
-	for id: String in ["hospital", "midrise", "apartments", "school", "city_school", "mall", "hospital"]:
+	for id: String in ([] if GameState.args.has("quick") else ["hospital", "midrise", "apartments", "school", "city_school", "mall", "hospital"]):
 		await game.visit(game.main.premises.find(id), false)
 		var rooms: Array = game.main.premises.find(id).fire.sim.rooms
 		for i in range(0, rooms.size(), 3):
@@ -680,7 +680,7 @@ func alarm_prof() -> void:
 				await t.frames(4)
 		most = maxi(most, t.get_tree().root.find_children("*", "ReflectionProbe", true, false).filter(func(q: ReflectionProbe) -> bool: return q.is_visible_in_tree()).size())
 		print("  %s: %d rooms with reflections, %d shown" % [id, t.get_tree().get_nodes_in_group("room_probes").size(), most])
-	t.ok(most > 0 and most <= Premises.PROBES, "never more reflections than the renderer holds: %d" % most)
+	t.ok(GameState.args.has("quick") or most > 0 and most <= Premises.PROBES, "never more reflections than the renderer holds: %d" % most)
 	await game.visit(at_(), false)
 	var pl := at_()
 	game.alarm.take(game.alarm.make("nac_dead", pl))
@@ -702,6 +702,26 @@ func alarm_prof() -> void:
 			for i in 3:
 				q[1].call()
 			print("  %s: %.2f ms" % [q[0], (Time.get_ticks_usec() - a) / 3000.0])
+	var sorts := {}
+	for g: GeometryInstance3D in pl.root.find_children("*", "GeometryInstance3D", true, false):
+		if not g.is_visible_in_tree():
+			continue
+		var near := g.visibility_range_end <= 0.0 or g.visibility_range_end > (g.global_position - p.global_position).length()
+		var up: Node = g
+		while up.get_parent() != pl.root and up.get_parent() != pl.builder.indoors and up.get_script() == null:
+			up = up.get_parent()
+		var n := 1
+		if g is MeshInstance3D and g.mesh:
+			n = g.mesh.get_surface_count()
+		var key := "%s %s %s" % [g.get_class(), up.get_script().resource_path.get_file() if up.get_script() else up.name.rstrip("0123456789").left(16), "near" if near else "far"]
+		var q: Array = sorts.get_or_add(key, [0, 0, 0])
+		q[0] += 1
+		q[1] += n
+		q[2] += 1 if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else 0
+	var keys := sorts.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return sorts[a][1] > sorts[b][1])
+	for k: String in keys.slice(0, 16):
+		print("  sort %s: %d, %d surfaces, %d cast" % [k, sorts[k][0], sorts[k][1], sorts[k][2]])
 	var devs := pl.builder.devices()
 	var rid := t.get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)
@@ -714,6 +734,15 @@ func alarm_prof() -> void:
 	for d: Device in devs:
 		d.set_process(false)
 	await span.call("devices asleep")
+	var by := {}
+	for n: Node in pl.root.find_children("*", "", true, false):
+		if n.is_processing() or n.is_physics_processing():
+			by.get_or_add(n.get_script().resource_path.get_file() if n.get_script() else n.get_class(), []).append(n)
+	for k: String in by:
+		print("  %d of %s" % [by[k].size(), k])
+		for n: Node in by[k]:
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+		await span.call("without " + k)
 	pl.root.process_mode = Node.PROCESS_MODE_DISABLED
 	await span.call("building asleep")
 	pl.builder.indoors.visible = false
