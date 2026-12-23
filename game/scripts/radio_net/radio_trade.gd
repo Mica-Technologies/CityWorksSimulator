@@ -262,6 +262,15 @@ func _clear_the_scene() -> void:
 	if is_instance_valid(shop):
 		shop.queue_free()
 	shop = null
+	Party.works.put_back("radio")
+
+
+func shared() -> Array:
+	return world.shared("radio")
+
+
+func scenery() -> Array:
+	return [shop] if is_instance_valid(shop) else []
 
 
 # ---------------------------------------------------------------- hands, test set, meter

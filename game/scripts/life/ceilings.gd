@@ -53,7 +53,7 @@ static func fixture_for(room: Dictionary, mount: float) -> String:
 
 
 ## Hang a room's lights. `y` is the ceiling, or the deck over a room open to it.
-func furnish(room: Dictionary, slab: Node3D, y: float, mount: float) -> void:
+func furnish(room: Dictionary, slab: Dictionary, y: float, mount: float) -> void:
 	var r: Array = room.rect
 	var size := Vector2(r[2] - r[0], r[3] - r[1])
 	var spacing: float = room.get("light_spacing", 3.6)
@@ -73,8 +73,7 @@ func furnish(room: Dictionary, slab: Node3D, y: float, mount: float) -> void:
 			span = Vector2i(2, 1) if long_x else Vector2i(1, 2)
 		var origin := Vector2(_tee(r[0], r[2], span.x, n.x), _tee(r[1], r[3], span.y, n.y))
 		grids.append({"rect": r, "y": y, "origin": origin})
-		for m in slab.find_children("*", "MeshInstance3D", true, false):
-			(m as MeshInstance3D).set_instance_shader_parameter("grid_origin", origin)
+		slab.grid = origin
 		for i in spots.size():
 			spots[i] = Vector2(_snap(spots[i].x, (r[0] + r[2]) / 2.0, origin.x, span.x), _snap(spots[i].y, (r[1] + r[3]) / 2.0, origin.y, span.y))
 	if energy > 0.0:
@@ -129,34 +128,27 @@ func _lamp(p: Vector3, spacing: float, mount: float, energy: float, warm: bool) 
 ## Puts one fixture up; returns half its footprint.
 func _hang(kind: String, p: Vector2, y: float, long_x: bool) -> Vector2:
 	var turned := kind in ["2x4", "wrap", "strip"] and not long_x
-	_show(kind, Vector3(p.x, y, p.y), PI / 2.0 if turned else 0.0)
+	_show(kind, Vector3(p.x, y, p.y), Basis(Vector3.UP, PI / 2.0 if turned else 0.0))
 	var half: Vector2 = {"2x4": Vector2(0.59, 0.29), "2x2": Vector2(0.29, 0.29), "downlight": Vector2(0.09, 0.09),
 		"drum": Vector2(0.19, 0.19), "wrap": Vector2(0.61, 0.11), "strip": Vector2(0.61, 0.08), "highbay": Vector2(0.21, 0.21)}[kind]
 	return Vector2(half.y, half.x) if turned else half
 
 
-func _show(kind: String, at: Vector3, yaw := 0.0) -> MeshInstance3D:
+func _show(kind: String, at: Vector3, turn := Basis.IDENTITY) -> void:
 	if not _meshes.has(kind):
 		var k := Props.Parts.new()
 		Callable(Ceilings, "_mesh_" + kind).call(k)
 		_meshes[kind] = k.mesh(builder)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _meshes[kind]
-	mi.position = at
-	mi.rotation.y = yaw
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.add_to_group("light_fixtures" if kind != "diffuser" else "diffusers")
-	builder.root.add_child(mi)
-	return mi
+	builder.joined.copy(_meshes[kind], Transform3D(turn, at))
 
 
 ## A lamp on a wall, for stairwells: "wall_lights": [[x, height, z, face]] on a room.
 func wall_lights(room: Dictionary, floor_y: float) -> void:
 	for w in room.get("wall_lights", []):
 		var out: Vector3 = MapBuilder.FACES[w[3]]
-		var mi := _show("wrap", Vector3(w[0], floor_y + w[1], w[2]))
-		mi.basis = Basis(Vector3.UP.cross(-out), -out, Vector3.UP)
-		_lamp(mi.position + out * 0.5, 3.6, 0.0, room.get("light", 1.0), false)
+		var at := Vector3(w[0], floor_y + w[1], w[2])
+		_show("wrap", at, Basis(Vector3.UP.cross(-out), -out, Vector3.UP))
+		_lamp(at + out * 0.5, 3.6, 0.0, room.get("light", 1.0), false)
 
 
 # ---------------------------------------------------------------- coffers and diffusers

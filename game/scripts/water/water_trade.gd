@@ -199,6 +199,7 @@ func _clear_the_scene() -> void:
 	_tidy()
 	net.reset()
 	diffuser.clear()
+	Party.works.put_back("water")
 	dir.clear()
 	_part.clear()
 	_held_at_end = false
@@ -850,7 +851,7 @@ func _run_water(delta: float) -> void:
 		var p := int(net.hydrants[h][5])
 		g.power = clampf(net.flow(h) / 1300.0, 0.0, 1.0) * (0.5 if diffuser.has(h) else 1.0)
 		g.brown = net.dirt.get(p, 0.0)
-		if net.flow(h) > 350.0:
+		if net.flow(h) > 350.0 and mine():
 			net.dirt[p] = maxf(0.0, float(net.dirt.get(p, 0.0)) - delta * net.flow(h) / 1100.0 * 0.05)
 		if g.power <= 0.0 and g._spread <= 0.02 and not net.hyd_open.has(h):
 			g.queue_free()
@@ -935,6 +936,29 @@ func card_line(j: Dictionary) -> String:
 	if j.kind == "leak" and hears > 0.0:
 		return "Listening: %d of 100. Stand still to hear." % roundi(hears)
 	return ""
+
+
+# ---------------------------------------------------------------- with others in the city
+
+func shared() -> Array:
+	return [
+		["water.valves", func() -> Dictionary: return net.open, func(v: int, to: Variant) -> void: net.turn(v, 1.0 if to == null else float(to)), false, Ledger.steps(0.02)],
+		["water.hydrants", func() -> Dictionary: return net.hyd_open, Ledger.into(net.hyd_open), false, Ledger.steps(0.05)],
+		["water.shut", func() -> Dictionary: return net.hyd_shut, Ledger.into(net.hyd_shut)],
+		["water.breaks", func() -> Dictionary: return net.losses, Ledger.into(net.losses)],
+		["water.brown", func() -> Dictionary: return net.dirt, Ledger.into(net.dirt), false, Ledger.steps(0.1)],
+		["water.diffusers", func() -> Dictionary: return diffuser, Ledger.into(diffuser)],
+	]
+
+
+## A hydrant runs on every computer by itself.
+func scenery() -> Array:
+	return super().filter(func(n: Node) -> bool: return n not in _gushes.values())
+
+
+## Hydrants that others have opened run for this player as well.
+func look_on(delta: float) -> void:
+	_run_water(delta)
 
 
 # ---------------------------------------------------------------- what the job needs

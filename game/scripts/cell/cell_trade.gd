@@ -216,6 +216,11 @@ func _clear_the_scene() -> void:
 		art().restore()
 	else:
 		small().restore()
+	Party.works.put_back("cell")
+
+
+func shared() -> Array:
+	return world.shared("cell")
 
 
 # ---------------------------------------------------------------- hands, laptop, meters

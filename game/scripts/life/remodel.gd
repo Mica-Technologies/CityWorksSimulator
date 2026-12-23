@@ -343,6 +343,13 @@ static var _font: Font
 ## by `basis`), standing `depth` proud.
 static func _text(mesh: ArrayMesh, text: String, cap: float, at: Vector3, m: Material,
 		depth := 0.0006, basis := Basis.IDENTITY) -> void:
+	var arrays := letters(text, cap, depth)
+	if not arrays.is_empty():
+		_add_arrays(mesh, arrays, m, Transform3D(basis * Basis(Vector3.UP, PI), at))
+
+
+## The letters by themselves, reading from +Z.
+static func letters(text: String, cap: float, depth: float) -> Array:
 	if _font == null:
 		var f := SystemFont.new()
 		f.font_names = PackedStringArray(["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"])
@@ -357,9 +364,8 @@ static func _text(mesh: ArrayMesh, text: String, cap: float, at: Vector3, m: Mat
 	tm.curve_step = 1.0
 	var arrays := tm.get_mesh_arrays()
 	if arrays.is_empty() or arrays[Mesh.ARRAY_VERTEX] == null or (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
-		return
-	# TextMesh reads from +Z; turn it to face -Z, then set it in place.
-	_add_arrays(mesh, arrays, m, Transform3D(basis * Basis(Vector3.UP, PI), at))
+		return []
+	return arrays
 
 
 static func _glow(c: Color, energy: float) -> StandardMaterial3D:

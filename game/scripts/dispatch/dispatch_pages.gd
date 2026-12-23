@@ -77,18 +77,23 @@ class Console extends HBoxContainer:
 		if not c.is_empty() and c not in t.calls:
 			t.chosen = {}
 			c = {}
-		if pages._for != int(c.get("n", -1)):
-			pages._for = int(c.get("n", -1))
-			pages._picked.clear()
-			pages._type = c.get("type", "")
-			pages._prio = c.get("prio", 0)
-			pages._group = Incidents.group_of(pages._type)
+		_follow(c)
 		_was = _look()
 		_queue(t)
 		_call(t, c)
 		_units(t, c)
 		if held != "":
 			_hold.call_deferred(held)
+
+	## Another call is on the screen: what was picked for the last one goes. A quick key can come before the page is
+	## drawn again, so the keys ask for this too. Otherwise the next drawing would wipe what they set.
+	func _follow(c: Dictionary) -> void:
+		if pages._for != int(c.get("n", -1)):
+			pages._for = int(c.get("n", -1))
+			pages._picked.clear()
+			pages._type = c.get("type", "")
+			pages._prio = c.get("prio", 0)
+			pages._group = Incidents.group_of(pages._type)
 
 	func _hold(id: String) -> void:
 		var all := find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return not b.disabled and b.is_visible_in_tree())
@@ -122,7 +127,9 @@ class Console extends HBoxContainer:
 		get_viewport().set_input_as_handled()
 
 	func _set_prio(n: int) -> void:
-		if not (pages.crew as DispatchTrade).chosen.is_empty():
+		var c := (pages.crew as DispatchTrade).chosen
+		if not c.is_empty():
+			_follow(c)
 			pages._prio = n
 
 	func _send() -> void:
@@ -130,6 +137,7 @@ class Console extends HBoxContainer:
 		var c := t.chosen
 		if c.is_empty() or c.state not in ["open", "sent"]:
 			return
+		_follow(c)
 		var who := t.units.filter(func(u: DispatchTrade.Unit) -> bool: return pages._picked.has(u.name) and u.ready())
 		if pages._type == "":
 			GameState.toast.emit("Pick what it is first.", "warn")
