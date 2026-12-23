@@ -227,6 +227,7 @@ func _signal() -> void:
 	game.truck.put(game.truck.global_position + Vector3(400, 0, 0), Vector3.FORWARD)
 	var at := game.truck.global_position
 	_cost("signal")
+	ok("right where you left it" in game.keeper.promise() and "right where you left it" in game.keeper.waiting(null), "signal: the player is told that it goes on")
 	var now := game.career.now
 	jobs.give_up()
 	jobs.open.clear()
@@ -391,6 +392,9 @@ func _trade(c: Crew) -> void:
 	else:
 		_fit(c)
 	_cost(c.id)
+	if c.id != "dispatch":
+		var whole := not game.keeper.half(c).is_empty()
+		ok(("right where" if whole else "starts over") in game.keeper.promise() and c.active.title.to_lower() in game.keeper.waiting(c) and ("right where" if whole else "starts over") in game.keeper.waiting(c), "%s: the player is told what becomes of the call: %s %s" % [c.id, game.keeper.promise(), game.keeper.waiting(c)])
 	var saved := _text(c.file().get_file())
 	ok(JSON.parse_string(saved) is Dictionary, "%s: it is a whole file" % c.id)
 	# Everything else, and then the career again.

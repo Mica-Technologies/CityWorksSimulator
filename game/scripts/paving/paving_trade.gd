@@ -44,6 +44,7 @@ func _init() -> void:
 		"screed_fuse": ["Fuse, 30 amp", 3, 6], "igniter": ["Screed burner igniter", 58, 2],
 	}
 	guide = [
+		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page takes you there. Parts are in the bins on the truck, and {meter} is the thermometer and the gauge. {down} climbs off a machine.\nWhen the paver needs mix, call the asphalt plant: it's under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the truck\"."],
 		["Mill and fill", "The order never changes. Mill off the worn surface. Sweep it until no dust is left. Spray tack coat and let it break, which means it turns from brown to black. Lay the mat. Roll it."],
 		["Tack coat", "Tack is the glue between the old pavement and the new. On dust it sticks to the dust. If you pave over it while it's still brown, the mat slides. It breaks in a few minutes on a warm day."],
 		["The mix", "It leaves the plant at about 325°F and should reach the paver between 285 and 325. Put the thermometer into every load. Below about 250 it won't get tight no matter how long you roll it, so send it back."],

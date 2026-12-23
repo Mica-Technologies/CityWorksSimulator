@@ -240,14 +240,15 @@ func _lights() -> void:
 	_cab_light.light_color = Color(0.93, 0.96, 1.0)
 	_cab_light.visible = false
 	add_child(_cab_light)
+	eyes = pl.eye
+	DashDials.put(self, self, pl.dash + Vector3(0, 0.003, 0.007), 0.5)
 	_dash = Label3D.new()
 	_dash.font = UI.mono_font()
 	_dash.font_size = 40
-	_dash.pixel_size = 0.00072
+	_dash.pixel_size = 0.00092
 	_dash.outline_size = 0
 	_dash.modulate = Color(0.55, 0.92, 1.0)
-	_dash.position = pl.dash + Vector3(0, 0.003, 0.007)
-	_dash.rotation.x = -0.5
+	_dash.transform = TrashModels.readout(P).translated_local(Vector3(0, 0, 0.020))
 	_dash.visibility_range_end = 3.0
 	add_child(_dash)
 
@@ -279,7 +280,7 @@ func _racks() -> void:
 	Usable.make(self, Vector3(0, 1.22, 3.30), Vector3(0.86, 0.40, 0.34), func() -> String: return "Hot asphalt, %d F" % int(HOT_AT * 1.8 + 32.0) if hot else "The hot box is empty", func() -> void: wanted.emit("mix"), "Fill the shovel")
 	Usable.make(self, Vector3(-1.02, 1.32, 2.40), Vector3(0.36, 0.44, 0.66), func() -> String: return "Arrow board: %s" % mode, turn_board, "Turn the switch")
 	Usable.make(self, Vector3(-1.06, 1.62, -0.99), Vector3(0.30, 0.94, 0.16), "Scrap rack", func() -> void: wanted.emit("scrap"), "Hang it here")
-	bins.append(Usable.make(self, Vector3(0.90, 1.40, 1.09), Vector3(0.50, 0.56, 0.40), "Supplies", func() -> void: GameState.open_bins.emit(), "See what is left"))
+	bins.append(Usable.make(self, Vector3(0.90, 1.40, 1.09), Vector3(0.50, 0.56, 0.40), "Supplies", func() -> void: GameState.open_bins.emit(), "See what's left"))
 
 
 ## Shows what is on its hook.
@@ -536,7 +537,7 @@ func _process(delta: float) -> void:
 	_cab_light.light_energy = lerpf(0.55, 0.06, GameState.night)
 	if driver:
 		_sit()
-		_dash.text = "%2d mph\nBOARD %s\nBOX %s" % [int(absf(speed) * 2.237), mode.to_upper(), "%d F" % int(HOT_AT * 1.8 + 32.0) if hot else "EMPTY"]
+		_dash.text = "BOARD %s\nBOX %s" % [mode.to_upper(), "%d F" % int(HOT_AT * 1.8 + 32.0) if hot else "EMPTY"]
 
 
 func _sit() -> void:

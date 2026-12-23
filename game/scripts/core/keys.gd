@@ -9,33 +9,38 @@ const LIST := [
 	["left", "Step or steer left", "Moving", KEY_A, KEY_LEFT],
 	["right", "Step or steer right", "Moving", KEY_D, KEY_RIGHT],
 	["run", "Run", "Moving", KEY_SHIFT, 0],
-	["jump", "Jump, hard brake", "Moving", KEY_SPACE, 0],
+	["jump", "Jump, brake hard", "Moving", KEY_SPACE, 0],
 	["crouch", "Crouch", "Moving", KEY_CTRL, 0],
 	["use", "Use, open, get in and out", "Working", KEY_E, 0],
 	["work", "Take out, put in, longer tasks", "Working", KEY_F, 0],
 	["hands", "Bare hands", "Working", KEY_1, 0],
-	["keys", "Keys", "Working", KEY_2, 0],
-	["meter", "Meter", "Working", KEY_3, 0],
-	["gauge", "Light meter", "Working", KEY_4, 0],
+	["keys", "Keys, or your second tool", "Working", KEY_2, 0],
+	["meter", "Meter, or your third tool", "Working", KEY_3, 0],
+	["gauge", "Light meter, or your fourth tool", "Working", KEY_4, 0],
 	["next_key", "Next key, put down", "Working", KEY_Q, 0],
-	["down", "Come down in the bucket", "Working", KEY_C, 0],
+	["down", "Come down, climb out, air mask", "Working", KEY_C, 0],
 	["torch", "Flashlight", "Working", KEY_L, 0],
-	["mop", "Mop up, change the tone", "Working", KEY_R, 0],
+	["mop", "Mop up, open a lid, change a setting", "Working", KEY_R, 0],
 	["snack", "Eat or drink", "Working", KEY_X, 0],
 	["tablet", "Tablet", "Tablet and help", KEY_TAB, 0],
 	["phone", "Phone", "Tablet and help", KEY_P, 0],
-	["chat", "Message other players", "Playing together", KEY_ENTER, 0],
-	["talk", "Talk to people nearby", "Playing together", KEY_V, 0],
-	["talk_radio", "Talk on the radio", "Playing together", KEY_B, 0],
 	["map", "Map", "Tablet and help", KEY_M, 0],
 	["coach", "Walk me through it", "Tablet and help", KEY_H, 0],
 	["go_on", "Next walk-through step", "Tablet and help", KEY_G, 0],
+	["chat", "Message other players", "Playing together", KEY_ENTER, 0],
+	["talk", "Talk to people nearby", "Playing together", KEY_V, 0],
+	["talk_radio", "Talk on the radio", "Playing together", KEY_B, 0],
 	["siren", "Lights, siren, off", "Ambulance", KEY_T, 0],
 	["police_stop", "Hand up: stop", "Directing traffic", KEY_1, 0],
 	["police_go", "Wave on: go", "Directing traffic", KEY_2, 0],
 	["police_hold", "Go, but left turns wait", "Directing traffic", KEY_3, 0],
 	["police_walk", "Wave people across", "Directing traffic", KEY_4, 0],
 	["police_whistle", "Whistle", "Directing traffic", KEY_Z, 0],
+	["desk_answer", "Answer the next call", "Dispatcher's desk", KEY_A, 0],
+	["desk_emergency", "Priority: emergency", "Dispatcher's desk", KEY_1, 0],
+	["desk_urgent", "Priority: urgent", "Dispatcher's desk", KEY_2, 0],
+	["desk_routine", "Priority: routine", "Dispatcher's desk", KEY_3, 0],
+	["desk_send", "Send the units you chose", "Dispatcher's desk", KEY_S, 0],
 	["police_lights", "Light bar", "Patrol car", KEY_J, 0],
 	["police_siren", "Siren", "Patrol car", KEY_T, 0],
 	["police_board", "Message board", "Patrol car", KEY_N, 0],
@@ -50,8 +55,8 @@ const LIST := [
 	["plow_scraper", "Scraper", "Snow plow", KEY_U, 0],
 	["plow_spread", "Spreader", "Snow plow", KEY_O, 0],
 	["plow_rate", "Salt rate", "Snow plow", KEY_K, 0],
-	["plow_wide", "One lane, two", "Snow plow", KEY_N, 0],
-	["plow_sand", "Salt, sand mix", "Snow plow", KEY_J, 0],
+	["plow_wide", "One lane or two", "Snow plow", KEY_N, 0],
+	["plow_sand", "Salt or sand mix", "Snow plow", KEY_J, 0],
 	["plow_brine", "Brine", "Snow plow", KEY_I, 0],
 	["bus_front", "Front door", "Bus", KEY_O, 0],
 	["bus_rear", "Rear door", "Bus", KEY_I, 0],
@@ -118,6 +123,19 @@ const SEATED := ["forward", "back", "left", "right", "jump"]
 const BY_HAND := "Directing traffic"
 const TOOL_KEYS := ["hands", "keys", "meter", "gauge"]
 
+## The console of the dispatcher is a page: while it is open only these work besides its own keys.
+const DESK := "Dispatcher's desk"
+const AT_DESK := ["tablet", "talk", "talk_radio"]
+
+## What a key does where that depends on the trade, for the settings: action -> [who, what]. The tools are not here:
+## each trade names its own.
+const USES := {
+	"work": [["Every trade", "Longer jobs, held down"], ["Paving", "Start and stop the machine you're on"], ["Work zone crew", "Turn the paddle"], ["Police traffic detail", "Clock a car with the radar"], ["On the bicycle", "Ring the bell"]],
+	"next_key": [["Every trade", "Put down what you're holding"], ["Traffic signals", "Next key on the ring"], ["Work zone crew", "While flagging, call the far end on the radio"]],
+	"down": [["Traffic signals and Power company", "Bring the bucket down"], ["Radio technician and Cell technician", "Climb down"], ["Paving", "Climb off the machine"], ["Paramedic", "Climb out of the back of the ambulance"], ["Firefighter", "Air mask on or off"]],
+	"mop": [["Life safety", "Mop up water, or change the sound of a horn"], ["Sanitation", "Open a cart's lid, or tip a light cart by hand"], ["Firefighter", "Switch the nozzle between fog and a straight stream"]],
+}
+
 ## Keys whose own names are long or odd.
 const SHORT := {KEY_COMMA: ",", KEY_PERIOD: ".", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn", KEY_KP_0: "Num 0", KEY_KP_1: "Num 1", KEY_KP_2: "Num 2", KEY_KP_3: "Num 3", KEY_KP_4: "Num 4", KEY_KP_5: "Num 5", KEY_KP_6: "Num 6", KEY_KP_7: "Num 7", KEY_KP_8: "Num 8", KEY_KP_9: "Num 9", KEY_KP_PERIOD: "Num ."}
 
@@ -183,6 +201,8 @@ static func taken(code: int, but: String) -> String:
 static func _meet(a: Array, b: Array) -> bool:
 	var g: String = a[2]
 	var h: String = b[2]
+	if DESK in [g, h]:
+		return g == h or a[0] in AT_DESK or b[0] in AT_DESK
 	if g != h and BY_HAND in [g, h]:
 		return not (g in VEHICLES or h in VEHICLES or a[0] in TOOL_KEYS or b[0] in TOOL_KEYS)
 	if g == h or not (g in VEHICLES or h in VEHICLES):

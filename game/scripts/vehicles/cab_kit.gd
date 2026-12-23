@@ -18,16 +18,12 @@ const KINDS := {
 }
 
 static var _made := {}
-static var _gauges: ShaderMaterial
-static var _face: QuadMesh
 static var _wheel: ArrayMesh
 
 var truck: Truck
 var _rim := Node3D.new()
-var _dial := MeshInstance3D.new()
+var _dial: DashDials
 var _light := OmniLight3D.new()
-var _mph := -1.0
-var _fuel := -1.0
 
 
 func _init() -> void:
@@ -54,11 +50,6 @@ static func fit(t: Truck) -> CabKit:
 	c.add_child(mi)
 	if _wheel == null:
 		_wheel = TrashModels.steering()
-		_gauges = ShaderMaterial.new()
-		_gauges.shader = load("res://shaders/gauges.gdshader")
-		_face = QuadMesh.new()
-		_face.size = Vector2(0.352, 0.11)
-		_face.material = _gauges
 	c._rim.position = made.rim
 	c._rim.rotation.x = -0.5
 	var w := MeshInstance3D.new()
@@ -67,11 +58,7 @@ static func fit(t: Truck) -> CabKit:
 	w.set_instance_shader_parameter("indoors", 1.0)
 	c._rim.add_child(w)
 	c.add_child(c._rim)
-	c._dial.name = "Gauges"
-	c._dial.mesh = _face
-	c._dial.position = made.dial
-	c._dial.rotation.x = -0.35
-	c.add_child(c._dial)
+	c._dial = DashDials.put(t, c, made.dial, 0.35)
 	for g: MeshInstance3D in [mi, w, c._dial]:
 		g.layers = LAYER
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -96,13 +83,6 @@ func _process(_delta: float) -> void:
 	_rim.rotation = Vector3(-0.5, 0, 0)
 	_rim.rotate_object_local(Vector3.BACK, truck.smooth.steer * 6.5)
 	_light.light_energy = lerpf(0.45, 0.05, GameState.night)
-	var mph := roundf(absf(truck.speed) * 2.237 * 4.0) / 4.0
-	if mph != _mph:
-		_mph = mph
-		_dial.set_instance_shader_parameter("mph", mph)
-	if absf(truck.fuel - _fuel) > 0.002:
-		_fuel = truck.fuel
-		_dial.set_instance_shader_parameter("fuel", _fuel)
 
 
 ## The mesh of a kind and where its wheel, gauges and light go.
@@ -174,7 +154,7 @@ static func _build(q: Dictionary) -> Dictionary:
 		# The mirror in the middle of the windshield.
 		s.rod(Vector3(0, ly - 0.03, z1 + 0.02), Vector3(0, ly - 0.09, z1 + 0.05), 0.010, "trim", 6)
 		s.box(Vector3(0, ly - 0.115, z1 + 0.055), Vector3(0.125, 0.034, 0.014), "trim", 0.012)
-		s.box(Vector3(0, ly - 0.115, z1 + 0.070), Vector3(0.115, 0.027, 0.002), "chrome", 0.0)
+		s.box(Vector3(0, ly - 0.115, z1 + 0.070), Vector3(0.115, 0.027, 0.002), "mirror", 0.0)
 	_mirrors(s, q, p, zs, rings)
 	var by := Vector3(0, 0, q.at)
 	return {"mesh": s.mesh(), "rim": Vector3(e.x, d + 0.03, e.z - 0.46) + by, "dial": Vector3(e.x, d + 0.052, zd - 0.018) + by, "light": Vector3(0, e.y + 0.12, e.z - 0.15) + by}
@@ -213,7 +193,7 @@ static func _engine() -> Dictionary:
 		s.span(Vector3(k * 1.06, 2.58, f + 0.26), Vector3(k * 1.17, 2.72, back), "liner", 0.02)
 		s.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(e.x * k, 2.655, f + 0.47)), Vector3(0.27, 0.010, 0.08), "seat", 0.008)
 		# Bright faces on the mirrors outside.
-		s.span(Vector3(k * (Rigs.W + 0.27) - 0.085, 1.84, f + 0.061), Vector3(k * (Rigs.W + 0.27) + 0.085, 2.32, f + 0.064), "chrome", 0.0)
+		s.span(Vector3(k * (Rigs.W + 0.27) - 0.085, 1.84, f + 0.061), Vector3(k * (Rigs.W + 0.27) + 0.085, 2.32, f + 0.064), "mirror", 0.0)
 	s.span(Vector3(-1.12, 2.59, f + 0.235), Vector3(1.12, 2.73, f + 0.34), "liner", 0.02)
 	s.span(Vector3(-1.14, 1.30, f + 0.055), Vector3(1.14, 1.655, f + 0.11), "trim", 0.0)
 	s.span(Vector3(-1.12, 2.68, f + 0.26), Vector3(1.12, 2.73, back), "liner", 0.0)
@@ -234,7 +214,8 @@ static func _in(ring: Array, k: int) -> Vector3:
 
 
 ## Pillars and headliner: everything over the belt line that is not glass, a hand's breadth thinner than outside, with
-## the thickness of it shown wherever it meets a window.
+## the thickness of it shown wherever it meets a window. It stops short of the outer skin, which nobody inside can see:
+## right at the skin the sun leaks past its own shadow.
 static func _liner(s: Solid, p: Dictionary, zs: Array[float], rings: Array, from: int, to: int) -> void:
 	var clear := func(i: int, k: int) -> bool:
 		return i >= from and i < to and k >= 4 and k < 8 and Vehicles.pane(p, k, (zs[i] + zs[i + 1]) / 2.0) == "glass"
@@ -256,7 +237,7 @@ static func _liner(s: Solid, p: Dictionary, zs: Array[float], rings: Array, from
 				s.quad(a * f, b * f, c * f, d * f, o * f)
 				for w: Array in [[i - 1, k, rings[i][k], rings[i][k + 1], a, d, Vector3.FORWARD], [i + 1, k, rings[i + 1][k], rings[i + 1][k + 1], b, c, Vector3.BACK], [i, k - 1, rings[i][k], rings[i + 1][k], a, b, Vector3.DOWN], [i, k + 1, rings[i][k + 1], rings[i + 1][k + 1], d, c, Vector3(-0.8, 0.6, 0)]]:
 					if clear.call(w[0], w[1]):
-						s.quad((w[2] as Vector3).lerp(w[4], 0.12) * f, (w[3] as Vector3).lerp(w[5], 0.12) * f, (w[5] as Vector3) * f, (w[4] as Vector3) * f, (w[6] as Vector3) * f)
+						s.quad((w[2] as Vector3).lerp(w[4], 0.45) * f, (w[3] as Vector3).lerp(w[5], 0.45) * f, (w[5] as Vector3) * f, (w[4] as Vector3) * f, (w[6] as Vector3) * f)
 	# The pillars beside the windshield are rounded.
 	var line := []
 	for i in range(from, to):
@@ -338,11 +319,11 @@ static func _mirrors(s: Solid, q: Dictionary, p: Dictionary, zs: Array[float], r
 		if q.has("mirror"):
 			var at := Vector3(float(q.mirror[0]) * m, q.mirror[1], float(q.mirror[2]) - float(q.at))
 			var x := at.x + 0.17 * m
-			s.box(Vector3(x, at.y, at.z + 0.037), Vector3(0.066, 0.168, 0.0015), "chrome", 0.0)
-			s.box(Vector3(x, at.y - 0.29, at.z + 0.018), Vector3(0.036, 0.036, 0.0015), "chrome", 0.0)
+			s.box(Vector3(x, at.y, at.z + 0.037), Vector3(0.066, 0.168, 0.0015), "mirror", 0.0)
+			s.box(Vector3(x, at.y - 0.29, at.z + 0.018), Vector3(0.036, 0.036, 0.0015), "mirror", 0.0)
 			# A bar in the front corner of the window, from the door to the roof, takes both arms.
 			var o := Vehicles._ring_at(rings, zs, at.z + 0.10)
 			s.tube([Vector3((o[4] as Vector3).x * m, (o[4] as Vector3).y - 0.02, at.z + 0.10), Vector3((o[5] as Vector3).x * m, (o[5] as Vector3).y + 0.01, at.z + 0.10)], 0.020, "trim", 8)
 		else:
 			var at := Vector3((float(p.w) + 0.065) * m, Vehicles._curve(p.belt, float(p.screen[0]) + 0.40) + 0.07, float(p.screen[0]) + 0.42)
-			s.box(at + Vector3(0, 0, 0.0475), Vector3(0.068, 0.049, 0.001), "chrome", 0.0)
+			s.box(at + Vector3(0, 0, 0.0475), Vector3(0.068, 0.049, 0.001), "mirror", 0.0)

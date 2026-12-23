@@ -444,6 +444,7 @@ func _process(delta: float) -> void:
 	_speed.visible = riding
 	if pl.truck:
 		_speed.text = "%d mph" % roundi(absf(pl.truck.speed) * 2.237)
+		_speed.visible = not pl.truck.dials_seen()      # the dash says it
 	elif pl.bike:
 		_speed.text = "%d mph" % roundi(absf(pl.bike.speed) * 2.237)
 	elif pl.perch.has("metro"):
