@@ -154,7 +154,7 @@ func press(b: String) -> String:
 			return ""
 		"pto":
 			if speed > 4.0 and not pto:
-				return "The pump will not engage above 15 km/h."
+				return "The pump won't engage above 15 km/h."
 			pto = not pto
 			if not pto:
 				cycle = ""
@@ -193,7 +193,7 @@ func why_not(what: String) -> String:
 	if not pto:
 		return "The pump is off. Switch it on in the cab."
 	if faults.has("hose") and oil < 0.35:
-		return "There is no oil left to move anything."
+		return "There's no oil left to move anything."
 	match what:
 		"pack", "reverse":
 			if gate > 0.02:
@@ -207,7 +207,7 @@ func why_not(what: String) -> String:
 				return "Stop the truck first."
 		"eject":
 			if gate < 0.85:
-				return "The tailgate has to be right up before the blade goes out."
+				return "The tailgate has to be all the way up before the blade goes out."
 		"tip":
 			if type != "rear":
 				return "This truck has no tipper."

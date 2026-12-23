@@ -7,10 +7,12 @@ const BASE := 4.4
 const REACH := 13.0
 const ARMS := Vector2(6.4, 7.6)      # the two arms of the boom
 
+var eyes := SEAT                    # where the driver's eyes are
 var speed := 0.0
 var steer := 0.0
 var driver: Player = null
 var cones := false
+var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
 var raised := false
 var traffic: Traffic
 var world: World
@@ -30,6 +32,7 @@ var kind := "bucket"                # or "service", the van of a trade that stay
 var bins: Array[Usable] = []
 var _shape: BoxShape3D
 var _rear: Usable
+var why_not := Callable()           # says why nobody can drive it now, or nothing
 
 
 func _ready() -> void:
@@ -79,7 +82,7 @@ func _ready() -> void:
 	Usable.make(self, Vector3(1.12, 1.35, -1.8), Vector3(0.12, 1.5, 1.2), "Passenger door", func() -> void: get_in(GameState.player), "Get in and drive")
 	for s: float in [-1.0, 1.0]:
 		bins.append(Usable.make(self, Vector3(s * 1.12, 1.15, 1.2), Vector3(0.14, 1.3, 3.4), "Parts bins", func() -> void: GameState.open_bins.emit(), "Open the bins"))
-	_rear = Usable.make(self, Vector3(0, 1.1, 3.75), Vector3(2.0, 1.2, 0.2), func() -> String: return "Cones and signs" + (" are out" if cones else ""), func() -> void: set_cones(not cones), func() -> String: return "Take them in" if cones else "Set out the work zone")
+	_rear = Usable.make(self, Vector3(0, 1.1, 3.75), Vector3(2.0, 1.2, 0.2), func() -> String: return "Cones and signs" + (" are out" if cones else ""), func() -> void: set_cones(not cones), func() -> String: return "Pick them up" if cones else "Set out the work zone")
 
 
 ## The life safety technician drives a van: no bucket, no cones, its shelves behind the side and rear doors.
@@ -121,6 +124,10 @@ func put(at: Vector3, heading: Vector3) -> void:
 func get_in(p: Player) -> void:
 	if raised:
 		GameState.toast.emit("The bucket is up.", "warn")
+		return
+	var no: String = why_not.call() if why_not.is_valid() else ""
+	if no != "":
+		GameState.toast.emit(no, "warn")
 		return
 	if cones:
 		set_cones(false)
@@ -166,9 +173,9 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if driver == null and absf(speed) < 0.01:
 		return
 	if brake:
-		speed = move_toward(speed, 0.0, delta * 9.0)
+		speed = move_toward(speed, 0.0, delta * 9.0 * tread)
 	elif gas != 0.0 and signf(gas) != signf(speed) and absf(speed) > 0.4:
-		speed = move_toward(speed, 0.0, delta * 7.0)
+		speed = move_toward(speed, 0.0, delta * 7.0 * tread)
 	else:
 		var top := 25.0 if gas > 0.0 else 5.0
 		if gas != 0.0:
@@ -259,6 +266,7 @@ func set_cones(on: bool) -> void:
 	_cones.add_child(mi)
 	# The lane under the truck closes, and traffic moves over for it.
 	var best := 2.4
+	var from := 0.0
 	for q: Array in traffic._near:
 		var l := traffic.lane(q[0])
 		for i in l.pts.size() - 1:
@@ -267,7 +275,9 @@ func set_cones(on: bool) -> void:
 			if far < best:
 				best = far
 				_closed = l.id
-				traffic.closed[l.id] = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - 24.0)
+				from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - 24.0)
+	if _closed >= 0:
+		traffic.closed[_closed] = from
 
 
 func _cone(kit: Dictionary, p: Vector3) -> void:
@@ -286,7 +296,7 @@ func can_reach(p: Vector3) -> bool:
 func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
 	if not cones:
 		GameState.deed.emit("no_cones", site, null)
-		GameState.toast.emit("You went up with no cones out. Traffic does not know you are there.", "danger")
+		GameState.toast.emit("You went up with no cones out. Drivers don't know you're there.", "danger")
 	raised = true
 	var p: Player = GameState.player
 	var at := head + out * 0.95 - Vector3(0, 1.30, 0)

@@ -25,8 +25,10 @@ func _tidy() -> void:
 
 func _unhide() -> void:
 	for q: Array in _hidden:
-		if is_instance_valid(q[0]):
+		if q[0] is MultiMesh and is_instance_valid(q[0]):
 			(q[0] as MultiMesh).set_instance_transform(q[1], q[2])
+		elif q[0] is String:
+			game.main.world.set_shown(q[0], q[1], true)
 	_hidden.clear()
 
 
@@ -56,6 +58,10 @@ func _use(name_: String, at: Vector3, size: Vector3, label: Variant, act := Call
 
 ## A thing the map put there goes out of sight for the length of the job.
 func _hide(prefab: String, at: Vector3) -> void:
+	if game.main.world.grid and prefab in World.POSTS:
+		_hidden.append([prefab, at])
+		game.main.world.set_shown(prefab, at, false)
+		return
 	var mesh: Mesh = game.main.world._prefabs[prefab]
 	for n: MultiMeshInstance3D in game.main.world.find_children("*", "MultiMeshInstance3D", true, false):
 		if n.multimesh == null or n.multimesh.mesh != mesh:

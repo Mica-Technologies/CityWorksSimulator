@@ -87,7 +87,7 @@ func _build() -> void:
 	add_child(_handle)
 	_mesh(_handle, "handle", 15.0, func(kit: Dictionary) -> void: RadioArt.slab(kit, "w_white", RadioArt.at(0, 0.018, -0.008), Vector3(0.010, 0.024, 0.009), 0.004, 0.002))
 	_use(_door, "sc_door", Vector3(-0.19, 0, 0), Vector3(0.40, 0.70, 0.05), "Small cell on %s" % rec.street, func() -> String: return "Shut it" if open else "Unlock it", "swing", "")
-	_use(self, "sc_modem", Vector3(0, 1.50, -0.18), Vector3(0.26, 0.20, 0.10), func() -> String: return "Radio and modem: " + ("no lamps" if not rec.breaker else "steady green" if rec.modem else "red, starting over and over"), "Fit a new modem", "replace", "sc_out")
+	_use(self, "sc_modem", Vector3(0, 1.50, -0.18), Vector3(0.26, 0.20, 0.10), func() -> String: return "Radio and modem: " + ("no lamps" if not rec.breaker else "steady green" if rec.modem else "red, keeps restarting"), "Put in a new modem", "replace", "sc_out")
 	_use(self, "sc_breaker", Vector3(-0.07, 1.20, -0.18), Vector3(0.14, 0.20, 0.10), func() -> String: return "Breaker: " + ("on" if rec.breaker else "tripped"), func() -> String: return "Turn it off" if rec.breaker else "Reset it", "turn", "sc_volts")
 	refresh()
 
@@ -110,7 +110,7 @@ func work(part: String, action: String) -> String:
 				no = "It stays in. The lamps come up." if rec.breaker and rec.modem else ("On." if rec.breaker else "Off.")
 			"sc_modem":
 				rec.modem = true
-				no = "New modem. It finds the network."
+				no = "New modem. It's finding the network."
 		refresh()
 	worked.emit(part, action, no)
 	return no

@@ -15,7 +15,7 @@ var offer := {}
 var active := {}
 var _rng := RandomNumberGenerator.new()
 var _run := {}
-var _sims: Array = []           # [CorridorSim, what it is for, task id]
+var _sims: Array = []           # [CorridorSim, what it is for, task id, the study]
 
 
 func setup(g: Game) -> void:
@@ -52,6 +52,9 @@ func take(o: Dictionary) -> void:
 	var c: Corridor = o.street
 	var plans := c.current(o.period)
 	c.spoil(plans, truth(), _rng)
+	# What was there before, on file and in the unit, in case the study is given up.
+	var n: int = Corridor.PERIODS[o.period][1]
+	o.old = c.sites.map(func(s: SignalSite) -> Array: return [s.filed.get(n), s.ctl.prog.patterns[n - 1].duplicate(true) if s.ctl.prog.patterns.size() >= n else null])
 	for i in plans.size():
 		_store(i, plans[i])
 	o.was = plans.duplicate(true)
@@ -63,10 +66,15 @@ func take(o: Dictionary) -> void:
 func give_up() -> void:
 	if active.is_empty():
 		return
-	# The street goes back to the plans it had on file.
-	for s: SignalSite in active.street.sites:
-		s.filed.erase(Corridor.PERIODS[active.period][1])
-		s.reload_program()
+	# The street goes back to the plans it had. Nothing else in the units is touched.
+	var n: int = Corridor.PERIODS[active.period][1]
+	for i in active.old.size():
+		var s: SignalSite = active.street.sites[i]
+		s.filed.erase(n)
+		if active.old[i][0] != null:
+			s.filed[n] = active.old[i][0]
+		if active.old[i][1] != null and s.ctl.prog.patterns.size() >= n:
+			s.ctl.prog.patterns[n - 1] = active.old[i][1]
 	active = {}
 	changed.emit()
 
@@ -149,7 +157,7 @@ func try_out() -> void:
 
 func _simulate(what: String, plans: Array, vols: Array) -> void:
 	var sim := CorridorSim.new(active.street, active.period, plans.duplicate(true), vols)
-	_sims.append([sim, what, WorkerThreadPool.add_task(sim.run)])
+	_sims.append([sim, what, WorkerThreadPool.add_task(sim.run), active])
 
 
 func _exit_tree() -> void:
@@ -157,12 +165,18 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(q[2])
 
 
+## Whether a result is still about what is on the page: not if the study has been given up meanwhile, nor if
+## the plan was changed while it ran.
+func _wanted(q: Array) -> bool:
+	return not active.is_empty() and is_same(q[3], active) and (q[1] != "test" or q[0].plans == active.plans)
+
+
 func _process(_d: float) -> void:
 	for q: Array in _sims.duplicate():
 		if WorkerThreadPool.is_task_completed(q[2]):
 			WorkerThreadPool.wait_for_task_completion(q[2])
 			_sims.erase(q)
-			if not active.is_empty() and q[0].c == active.street:
+			if _wanted(q):
 				# Of several tries at the best that can be done, the best one counts.
 				if q[1] != "par" or active.par.is_empty() or q[0].result.index < active.par.index:
 					active[q[1]] = q[0].result
@@ -192,7 +206,7 @@ func valid() -> String:
 		var why := k.check_plan(1)
 		if why != "":
 			return "%s: %s" % [active.street._cross(i), why.to_lower()]
-	return "" if same_cycle() else "The signals must share one cycle, or they drift apart."
+	return "" if same_cycle() else "All the signals need the same cycle, or they drift apart."
 
 
 ## Over the city's network, to every signal that answers.
@@ -265,12 +279,12 @@ func steps() -> Array:
 	var o := active
 	var c: Corridor = o.street
 	return [
-		["Count the traffic at %s" % c._cross(o.busy), o.counted.has(o.busy), "Last year's figures are on file, but traffic has moved. Go to the corner and set up the counter for an hour."],
-		["Make a plan", o.plans != o.was and valid() == "", "Give every signal the same cycle, share the green by the traffic, then line up the greens with the offsets."],
-		["Try it on paper", not o.test.is_empty(), "The simulation runs the real controllers for fifteen minutes. Compare it with the street as it was."],
-		["Send it to the signals", range(o.plans.size()).all(func(i: int) -> bool: return i == o.mute or current_in(i)) and o.plans != o.was, "It goes out over the city's network. A signal takes a cycle or two to come into step."],
-		["Load %s by hand" % c._cross(o.mute), current_in(o.mute) and o.plans != o.was, "Its radio is dead. Open its cabinet and load the plan from the laptop, or key it in at the panel."],
-		["Drive it in the %s" % Corridor.PERIODS[o.period][0].to_lower(), driven(), "From one end to the other in the truck. The run is drawn on the diagram."],
+		["Count the traffic at %s" % c._cross(o.busy), o.counted.has(o.busy), "Last year's counts are on file, but traffic has changed. Go to the corner and set up the counter for an hour."],
+		["Make a plan", o.plans != o.was and valid() == "", "Give every signal the same cycle, split the green to match the traffic, then line up the greens with the offsets."],
+		["Try it on paper", not o.test.is_empty(), "The simulation runs the real controllers for fifteen minutes. Compare it with how the street ran before."],
+		["Send it to the signals", range(o.plans.size()).all(func(i: int) -> bool: return i == o.mute or current_in(i)) and o.plans != o.was, "It goes out over the city's network. Each signal takes a cycle or two to get in step."],
+		["Load %s by hand" % c._cross(o.mute), current_in(o.mute) and o.plans != o.was, "Its radio is dead. Open its cabinet and load the plan from the laptop, or type it in at the panel."],
+		["Drive it in the %s" % Corridor.PERIODS[o.period][0].to_lower(), driven(), "Drive the truck from one end to the other. Your run gets drawn on the diagram."],
 	]
 
 
@@ -323,7 +337,7 @@ func mark() -> Dictionary:
 	var gain: float = o.before.index - o.after.index
 	var most := maxf(o.before.index - o.par.index, 2.0)
 	var delay := roundi(MARKS.delay * clampf(gain / (most * 0.9), 0.0, 1.0))
-	notes.append([delay, "The trip cost, delay and stops together, is %d where it was %d" % [roundi(o.after.index), roundi(o.before.index)] if gain > 0.5 else "The street runs no better than before"])
+	notes.append([delay, "Trip cost (delay plus stops) is %d, down from %d" % [roundi(o.after.index), roundi(o.before.index)] if gain > 0.5 else "The street doesn't run any better than before"])
 	var counted: int = MARKS.count if o.counted.has(o.busy) else 0
 	notes.append([counted, "Counted the busiest signal" if counted else "Used last year's figures at the busiest signal"])
 	var loaded: int = MARKS.load if all_in() else 0
@@ -365,6 +379,15 @@ func save() -> void:
 		if not s.filed.is_empty():
 			out[str(s.id)] = s.filed
 	Saves.write(FILE, JSON.stringify({"map": GameState.map_id, "plans": out}))
+
+
+## A new career begins with nobody's studies on file.
+func forget() -> void:
+	for s in game.signals.sites:
+		if not s.filed.is_empty():
+			s.filed.clear()
+			s.reload_program()
+	save()
 
 
 func restore() -> void:

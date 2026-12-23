@@ -5,8 +5,8 @@ extends RefCounted
 const PARTS := {"elight_battery": "battery", "charger_board": "board", "lamp_head": "lamps", "sign_strip": "strip", "sign_face": "face"}
 ## The rounds: every unit in the building, by the calendar.
 const ROUNDS := {
-	"el_month": ["Monthly round", "First week of the month, so you are due. The exit signs and the emergency lights, please.", 45, 260.0, ["none", "elight_battery", "el_charger", "el_lamp", "el_aim", "ex_dark", "ex_arrow"]],
-	"el_year": ["Yearly test, emergency lights", "The fire inspector wants to see the ninety minute test, signed, with what every unit did.", 150, 540.0, ["none", "el_90", "el_90", "elight_battery", "el_lamp"]],
+	"el_month": ["Monthly round", "It's the first week of the month, so you're due. The exit signs and emergency lights, please.", 45, 260.0, ["none", "elight_battery", "el_charger", "el_lamp", "el_aim", "ex_dark", "ex_arrow"]],
+	"el_year": ["Yearly test, emergency lights", "The fire inspector wants to see the ninety minute test, signed, with how every unit did.", 150, 540.0, ["none", "el_90", "el_90", "elight_battery", "el_lamp"]],
 }
 
 
@@ -25,7 +25,7 @@ static func offer(t: FireTrade, u: Egress.Unit, e: Egress, us: Usable) -> void:
 	if Kit.tool == "meter":
 		return
 	if u.host:
-		us.hint = "A remote head. It lives on the battery of the unit in %s" % FireKit.room(u.host.d.zone_label()) if u.host.usable() else "A remote head"
+		us.hint = "A remote head. It runs off the battery of the unit in %s" % FireKit.room(u.host.d.zone_label()) if u.host.usable() else "A remote head"
 		return
 	var part: String = Kit.carried[Kit.chosen].type if Kit.chosen < Kit.carried.size() and Kit.carried[Kit.chosen].new else ""
 	if not PARTS.has(part) or not fits(u, part):
@@ -36,7 +36,7 @@ static func offer(t: FireTrade, u: Egress.Unit, e: Egress, us: Usable) -> void:
 				break
 	if part != "":
 		us.act = fit.bind(t, u, e, part)
-		us.hint = "Fit the new %s" % Kit.low(part)
+		us.hint = "Put in the new %s" % Kit.low(part)
 	elif u.test_t >= 0.0:
 		us.hint = "On its battery, %d seconds of %d" % [int(u.test_t), int(Egress.TEST)]
 	elif not e.mains(u):
@@ -47,9 +47,9 @@ static func offer(t: FireTrade, u: Egress.Unit, e: Egress, us: Usable) -> void:
 		us.hint = ("It went dark in the test. Press TEST again" if u.died else "Press TEST: thirty seconds on its battery") if u.board else "Its charge lamp is dark. Press TEST"
 	if u.sign:
 		# What it says can only be seen from below.
-		us.hint += "" if not u.faces.has(false) else ". It is not lit" if not u.two_sided() else ". One side is not lit"
+		us.hint += "" if not u.faces.has(false) else ". It's not lit" if not u.two_sided() else ". One side isn't lit"
 	us.second = open.bind(t, u, e)
-	us.second_hint = "Turn the head back to the floor" if u.astray >= 0 else "Open it and look at its wires"
+	us.second_hint = "Aim the head back at the floor" if u.astray >= 0 else "Open it and check its wires"
 	us.hold = 2.0
 
 
@@ -108,15 +108,15 @@ static func open(t: FireTrade, u: Egress.Unit, e: Egress) -> void:
 	t.deed("behind", u.id)
 	if u.astray >= 0:
 		u.astray = -1
-		GameState.toast.emit("Both heads look at the floor again. Measure what they give.", "good")
+		GameState.toast.emit("Both heads are aimed at the floor again. Measure the light.", "good")
 	elif not u.hot:
 		if e.mains(u) or e.breaker:
 			GameState.toast.emit("Its black wire goes to the light switch, not to the always-on wire. Turn breaker 6 off before you touch it.", "warn")
 			return
 		u.hot = true
-		GameState.toast.emit("It hangs on the always-on wire now, ahead of the switch. Turn breaker 6 on, and try it with the lights off.", "good")
+		GameState.toast.emit("It's on the always-on wire now, ahead of the switch. Turn breaker 6 on, and try it with the lights off.", "good")
 	elif not u.board:
-		GameState.toast.emit("120 volts come in and nothing comes out of the charger board. A brown mark on it.", "warn")
+		GameState.toast.emit("120 volts goes in and nothing comes out of the charger board. There's a brown mark on it.", "warn")
 	else:
 		GameState.toast.emit("Wires tight, board clean. The battery's date is %s." % ("six years old" if u.cap < 90.0 else "last year"), "info")
 
@@ -186,10 +186,10 @@ static func rows(t: FireTrade, e: Egress) -> Array:
 	match j.kind:
 		"el_month": return [
 			_row("Thirty second tests", own, func(u: Egress.Unit) -> bool: return j.get("tested", {}).has(u)),
-			_row("Exit signs looked at", signs, func(u: Egress.Unit) -> bool: return j.tried.has(u))]
+			_row("Exit signs checked", signs, func(u: Egress.Unit) -> bool: return j.tried.has(u))]
 		"el_year": return [
 			["Ninety minutes on the batteries", j.info.get("ninety", false), true],
-			_row("Units looked at after it", own, func(u: Egress.Unit) -> bool: return j.get("late", {}).has(u)),
+			_row("Units checked afterward", own, func(u: Egress.Unit) -> bool: return j.get("late", {}).has(u)),
 			["Light on the floor measured, %d of 3 rooms" % mini(3, j.get("rooms", {}).size()), j.get("rooms", {}).size() >= 3, true]]
 	var u: Egress.Unit = j.fault.get("unit")
 	match j.kind:
@@ -197,7 +197,7 @@ static func rows(t: FireTrade, e: Egress) -> Array:
 		"el_aim": return [["Its light measured on the floor", j.proved.has("lux%s" % u.get_instance_id())]]
 		"el_switched": return [["Stays on charge with the lights off", j.info.get("stays", false)]]
 		"el_breaker": return [_row("Exit signs seen lit", signs, func(q: Egress.Unit) -> bool: return seen(t, q)).slice(0, 2)]
-		"ex_dark", "ex_arrow", "ex_blocked": return [["Looked at from the floor", seen(t, u)]]
+		"ex_dark", "ex_arrow", "ex_blocked": return [["Checked from the floor", seen(t, u)]]
 	return []
 
 
@@ -213,15 +213,15 @@ static func step(t: FireTrade, e: Egress) -> void:
 # ---------------------------------------------------------------- the walk-through
 
 const TELLS := {
-	"el_charger": "Volts came in, and none went to the battery. A new battery would have been flat again in a week.",
-	"el_lamp": "One head shone and the other did not, in the same test. The battery and the charger had to be good.",
-	"el_aim": "Both lamps were lit and the floor was dark. The light meter found it, and one look at the head.",
-	"el_switched": "0 volts at the unit with the room's lights off, 120 with them on. It ran down every night.",
-	"el_90": "It passed thirty seconds and gave up long before ninety minutes. Only the long test shows that.",
-	"el_breaker": "Every sign and every charge lamp dark at once. That is never the units.",
-	"ex_dark": "Power, charge lamp and battery were good, and one side was dark. That leaves the strip of lights.",
+	"el_charger": "Volts came in, but none got to the battery. A new battery would have been dead again in a week.",
+	"el_lamp": "One head lit and the other didn't, in the same test. So the battery and the charger had to be good.",
+	"el_aim": "Both lamps were lit but the floor was dark. The light meter and one look at the head gave it away.",
+	"el_switched": "0 volts at the unit with the room's lights off, 120 with them on. So it ran down every night.",
+	"el_90": "It passed thirty seconds but died long before ninety minutes. Only the long test shows that.",
+	"el_breaker": "Every sign and every charge lamp went dark at once. That's never the units.",
+	"ex_dark": "Power, charge lamp and battery were good, but one side was dark. That leaves the strip of lights.",
 	"ex_arrow": "The arrow sent people away from the door.",
-	"ex_missing": "Two screws and a pair of capped wires over a door.",
+	"ex_missing": "Just two screws and a pair of capped wires over a door.",
 	"ex_blocked": "Nothing was wrong with the sign. Nobody could see it.",
 }
 
@@ -239,7 +239,7 @@ static func spot(u: Egress.Unit) -> String:
 static func _test(c: FireCoach, u: Egress.Unit, why: String, know := "") -> void:
 	c._add("try", c._proved(u) or u.test_t >= 0.0, ["use", "dev"], "Press TEST on the %s." % spot(u), why, know, u.d)
 	if not c._proved(u):
-		c._add("try_wait", false, ["wait"], "Watch it for thirty seconds.", "It has to stay as bright as it began.")
+		c._add("try_wait", false, ["wait"], "Watch it for thirty seconds.", "It has to stay as bright as it started.")
 
 
 static func _look(c: FireCoach, u: Egress.Unit, why: String) -> void:
@@ -256,45 +256,45 @@ static func coach(c: FireCoach, e: Egress, f: Dictionary) -> void:
 	match j.kind:
 		"elight_battery":
 			if not fixed:
-				c._add("press", u.died or u.test_t >= 0.0, ["use", "dev"], "Press TEST on the %s." % spot(u), "With the power on you cannot see that a battery is worn out. TEST takes the power away.", "", u.d)
+				c._add("press", u.died or u.test_t >= 0.0, ["use", "dev"], "Press TEST on the %s." % spot(u), "With the power on, you can't tell if a battery is worn out. TEST takes the power away.", "", u.d)
 				if not u.died:
 					c._add("press_wait", false, ["wait"], "Watch the lamps.")
 				c._van("elight_battery")
-			c._add("fit", fixed, ["use", "dev"], "Fit the new battery.", "", "It went dark in seconds: the battery", u.d)
-			_test(c, u, "In a real power cut it has to last an hour and a half.")
+			c._add("fit", fixed, ["use", "dev"], "Put in the new battery.", "", "It went dark in seconds: the battery", u.d)
+			_test(c, u, "In a real power outage it has to last an hour and a half.")
 		"el_charger":
-			c._add("volts", c._seen.has("volts") or fixed, ["meter", "dev"], "Meter the %s with the dark charge lamp." % FireKit.title(u.d), "120 volts in and a flat battery: the charger. 0 volts in: a breaker or a wire.", "120 V in, and the battery is flat", u.d)
+			c._add("volts", c._seen.has("volts") or fixed, ["meter", "dev"], "Meter the %s with the dark charge lamp." % FireKit.title(u.d), "120 volts in and a dead battery means the charger. 0 volts in means a breaker or a wire.", "120 V in, but the battery is dead", u.d)
 			if not fixed:
-				c._van("charger_board", "A new battery alone would be flat again in a week.")
-			c._add("fit", fixed, ["use", "dev"], "Fit the new charger board.", "", "Charge lamp green", u.d)
+				c._van("charger_board", "A new battery on its own would be dead again in a week.")
+			c._add("fit", fixed, ["use", "dev"], "Put in the new charger board.", "", "Charge lamp green", u.d)
 			_test(c, u, "")
 		"el_lamp":
 			if not fixed:
 				c._add("press", j.get("tested", {}).has(u) or u.test_t >= 0.0, ["use", "dev"], "Press TEST on the %s." % spot(u), "Look at both heads.", "", u.d)
 				c._van("lamp_head", "One is bright and the other stays dark.")
-			c._add("fit", fixed, ["use", "dev"], "Fit the new head.", "", "One of its lamps was dead", u.d)
+			c._add("fit", fixed, ["use", "dev"], "Put in the new head.", "", "One of its lamps was dead", u.d)
 			_test(c, u, "")
 		"el_aim":
-			c._add("turn", fixed, ["hold", "dev"], "Turn the head of the %s back to the floor." % spot(u), "Somebody's ladder or a ceiling tile knocked it. It lights the ceiling now, and nobody walks there.", "Both heads look at the floor", u.d)
-			c._add("dark", not e.lights or c._proved("lux%s" % u.get_instance_id()), ["use", "lights"], "Turn the lights of the building off.", "They would drown what you want to measure. The switch is by the grey electrical panel.")
-			c._add("press", c._proved("lux%s" % u.get_instance_id()) or u.lit, ["use", "dev"], "Press TEST.", "It lights for thirty seconds. Measure while it does.", "", u.d)
-			c._add("lux", c._proved("lux%s" % u.get_instance_id()), ["light", "spot"], "Hold the light meter to the floor in front of it.", "On the way out it should be 1 foot-candle on average, and never under a tenth.", "Enough light on the floor", c.floor_by(u))
+			c._add("turn", fixed, ["hold", "dev"], "Turn the head of the %s back to the floor." % spot(u), "Somebody's ladder or a ceiling tile knocked it. Now it lights the ceiling, and nobody walks up there.", "Both heads aimed at the floor", u.d)
+			c._add("dark", not e.lights or c._proved("lux%s" % u.get_instance_id()), ["use", "lights"], "Turn the lights of the building off.", "They'd drown out what you're trying to measure. The switch is by the gray electrical panel.")
+			c._add("press", c._proved("lux%s" % u.get_instance_id()) or u.lit, ["use", "dev"], "Press TEST.", "It lights for thirty seconds. Measure while it's on.", "", u.d)
+			c._add("lux", c._proved("lux%s" % u.get_instance_id()), ["light", "spot"], "Hold the light meter to the floor in front of it.", "Along the exit path it should average 1 foot-candle, and never be under a tenth.", "Enough light on the floor", c.floor_by(u))
 		"el_switched":
 			if not fixed:
-				c._add("dark", not e.lights or c._seen.has("ac0"), ["use", "lights"], "Turn off the lights of the building.", "They say it goes on every evening. So do what they do every evening.", "")
-				c._add("volts", c._seen.has("volts"), ["meter", "dev"], "Meter the %s." % spot(u), "An emergency light must have its volts day and night, whatever the switch does.", "0 V with the lights off: it hangs on the switch", u.d)
-				c._add("off", not e.breaker, ["use", "breaker6"], "Turn breaker 6 off.", "You are about to put your fingers in there.", "Breaker 6 off")
+				c._add("dark", not e.lights or c._seen.has("ac0"), ["use", "lights"], "Turn off the lights of the building.", "They say it comes on every evening. So do what they do every evening.", "")
+				c._add("volts", c._seen.has("volts"), ["meter", "dev"], "Meter the %s." % spot(u), "An emergency light needs power day and night, no matter what the switch does.", "0 V with the lights off: it's wired to the switch", u.d)
+				c._add("off", not e.breaker, ["use", "breaker6"], "Turn breaker 6 off.", "You're about to put your fingers in there.", "Breaker 6 off")
 			c._add("wire", fixed, ["hold", "dev"], "Open the unit and move its wire to the always-on one.", "", "On the wire ahead of the switch", u.d)
-			c._add("on", e.breaker, ["use", "breaker6"], "Turn breaker 6 on again.")
+			c._add("on", e.breaker, ["use", "breaker6"], "Turn breaker 6 back on.")
 			c._add("dark2", j.info.get("stays", false) or not e.lights, ["use", "lights"], "Turn the lights off once more.", "Its charge lamp has to stay green.", "It stays on charge")
-			c._add("light", e.lights, ["use", "lights"], "And the lights on again.")
+			c._add("light", e.lights, ["use", "lights"], "Now turn the lights back on.")
 		"el_90":
 			if not fixed:
 				c._van("elight_battery", "The inspector's list names it: the %s went dark after three quarters of an hour." % spot(u))
-			c._add("fit", fixed, ["use", "dev"], "Fit the new battery in the %s." % spot(u), "Thirty seconds prove nothing about ninety minutes. It is worn, though it looks well.", "A new battery", u.d)
+			c._add("fit", fixed, ["use", "dev"], "Put the new battery in the %s." % spot(u), "Thirty seconds doesn't prove it can do ninety minutes. It looks fine, but it's worn out.", "A new battery", u.d)
 			_test(c, u, "")
 		"el_breaker":
-			c._add("on", e.breaker, ["use", "breaker6"], "Turn breaker 6, EXIT AND EMERGENCY LIGHTS, back on.", "Every unit in the building is dark at once. They share one breaker, in the grey electrical panel.", "Breaker 6 on")
+			c._add("on", e.breaker, ["use", "breaker6"], "Turn breaker 6, EXIT AND EMERGENCY LIGHTS, back on.", "Every unit in the building is dark at once. They share one breaker, in the gray electrical panel.", "Breaker 6 on")
 			for q: Egress.Unit in near(c, t.share(e.signs(), 6)):
 				if not seen(t, q):
 					_look(c, q, "Every sign, not just the first.")
@@ -302,26 +302,26 @@ static func coach(c: FireCoach, e: Egress, f: Dictionary) -> void:
 		"ex_dark":
 			if not fixed:
 				c._van("sign_strip", "It has power and its battery is good. The strip of lights behind the letters has failed.")
-			c._add("fit", fixed, ["use", "dev"], "Fit the new strip in the %s." % spot(u), "", "A new strip", u.d)
+			c._add("fit", fixed, ["use", "dev"], "Put the new strip in the %s." % spot(u), "", "A new strip", u.d)
 			_look(c, u, "The letters have to be readable from 100 feet away.")
 		"ex_arrow":
 			if not fixed:
-				c._van("sign_face", "Smoke takes away everything but the sign. People will follow the arrow.")
-			c._add("fit", fixed, ["use", "dev"], "Change the face of the %s." % spot(u), "Its arrow points away from the nearest door out.", "The arrow points to the way out", u.d)
-			_look(c, u, "Read it as a stranger would.")
+				c._van("sign_face", "In smoke, the sign is all people can see. They'll follow the arrow.")
+			c._add("fit", fixed, ["use", "dev"], "Replace the face of the %s." % spot(u), "Its arrow points away from the nearest door out.", "The arrow points to the way out", u.d)
+			_look(c, u, "Read it like a stranger would.")
 		"ex_missing":
 			if not fixed:
 				c._van("exit_sign")
 			c._add("fit", fixed, ["use", "base"], "Hang the new sign over the door.", "Two screws and two capped wires show where it was.", "The sign is back")
 			if u.usable():
-				_test(c, u, "New out of the box is not yet tested.")
+				_test(c, u, "New out of the box doesn't mean tested.")
 		"ex_blocked":
-			c._add("take", fixed, ["use", "cover"], "Take down what hangs in front of the exit sign.", "Nothing may hide an exit sign, or be brighter than it beside it.", "The sign can be seen", u.pos)
-			_look(c, u, "From where people sit.")
+			c._add("take", fixed, ["use", "cover"], "Take down what's hanging in front of the exit sign.", "Nothing can block an exit sign, or outshine it from beside it.", "The sign can be seen", u.pos)
+			_look(c, u, "Look from where people sit.")
 		"el_month": _month(c, e, f)
 		"el_year": _year(c, e, f)
-	c._add("back6", e.breaker, ["use", "breaker6"], "Turn breaker 6 on again.")
-	c._add("lights", e.lights, ["use", "lights"], "Turn the lights on again.")
+	c._add("back6", e.breaker, ["use", "breaker6"], "Turn breaker 6 back on.")
+	c._add("lights", e.lights, ["use", "lights"], "Turn the lights back on.")
 	c._finish(false)
 
 
@@ -330,21 +330,21 @@ static func _month(c: FireCoach, e: Egress, f: Dictionary) -> void:
 	_flaw(c, e, f)
 	var left := near(c, c.game.alarm.share(e.own(), 10).filter(func(u: Egress.Unit) -> bool: return not j.get("tested", {}).has(u) and u.test_t < 0.0))
 	if not left.is_empty():
-		c._add("m_%d" % left.size(), false, ["use", "dev"], "Press TEST on the %s." % spot(left[0]), "%d left. It runs for thirty seconds by itself, so go on to the next one, and keep an eye on it." % left.size(), "", left[0].d)
+		c._add("m_%d" % left.size(), false, ["use", "dev"], "Press TEST on the %s." % spot(left[0]), "%d left. It runs for thirty seconds on its own, so move on to the next one and keep an eye on it." % left.size(), "", left[0].d)
 		return
 	if e.own().any(func(u: Egress.Unit) -> bool: return u.test_t >= 0.0):
 		c._add("m_wait", false, ["wait"], "Wait for the last ones.")
 		return
 	var look := near(c, c.game.alarm.share(e.signs(), 6).filter(func(u: Egress.Unit) -> bool: return not j.tried.has(u)))
 	if not look.is_empty():
-		_look(c, look[0], "Lit, whole, and pointing the right way.")
+		_look(c, look[0], "It should be lit, undamaged, and pointing the right way.")
 
 
 static func _year(c: FireCoach, e: Egress, f: Dictionary) -> void:
 	var j := c.game.alarm.active
 	if not j.info.get("ninety", false):
-		c._add("off", not e.breaker, ["use", "breaker6"], "Turn breaker 6 off.", "Every unit goes over to its battery, just as in a power cut. Do it when the building can spare them.", "All on their batteries")
-		c._add("wait90", false, ["hold", "breaker6"], "Wait ninety minutes.", "That is how long the code wants people to be able to see their way out.", "Ninety minutes are over")
+		c._add("off", not e.breaker, ["use", "breaker6"], "Turn breaker 6 off.", "Every unit switches to its battery, just like in a power outage. Do it when the building can spare them.", "All on their batteries")
+		c._add("wait90", false, ["hold", "breaker6"], "Wait ninety minutes.", "That's how long the code says people have to be able to see their way out.", "Ninety minutes are over")
 		return
 	if not e.breaker:
 		var left := near(c, c.game.alarm.share(e.own(), 10).filter(func(u: Egress.Unit) -> bool: return not j.get("late", {}).has(u)))
@@ -353,13 +353,13 @@ static func _year(c: FireCoach, e: Egress, f: Dictionary) -> void:
 			return
 		var rooms: Dictionary = j.get("rooms", {})
 		if rooms.size() < 3:
-			c._add("dark", not e.lights, ["use", "lights"], "Turn the lights of the building off.", "With them on you would measure them, and not the lamps.")
+			c._add("dark", not e.lights, ["use", "lights"], "Turn the lights of the building off.", "With them on, you'd be measuring them and not the lamps.")
 			var sim := c.game.alarm.place().fire.sim
 			var go := near(c, e.units.filter(func(u: Egress.Unit) -> bool: return u.lit and u.heads > 0 and sim.room_at(c.floor_by(u) + Vector3.UP) >= 0 and not rooms.has(sim.room_at(c.floor_by(u) + Vector3.UP))))
 			if not go.is_empty():
-				c._add("l_%d" % rooms.size(), false, ["light", "spot"], "Measure the light on the floor by the %s." % spot(go[0]), "At the end of the ninety minutes it may have faded to 0.6 foot-candles on average, no lower.", "", c.floor_by(go[0]))
+				c._add("l_%d" % rooms.size(), false, ["light", "spot"], "Measure the light on the floor by the %s." % spot(go[0]), "At the end of ninety minutes it can fade to 0.6 foot-candles on average, but no lower.", "", c.floor_by(go[0]))
 				return
-	c._add("on", e.breaker, ["use", "breaker6"], "Turn breaker 6 on again.", "They need a day to charge. Tell the customer so.", "Back on charge")
+	c._add("on", e.breaker, ["use", "breaker6"], "Turn breaker 6 back on.", "They need a day to charge. Let the customer know.", "Back on charge")
 	_flaw(c, e, f)
 
 
@@ -374,6 +374,6 @@ static func _flaw(c: FireCoach, e: Egress, f: Dictionary) -> void:
 	var need: String = {"elight_battery": "elight_battery", "el_90": "elight_battery", "el_charger": "charger_board", "el_lamp": "lamp_head", "ex_dark": "sign_strip", "ex_arrow": "sign_face"}.get(f.type, "")
 	if need != "":
 		c._van(need, "The %s: %s." % [spot(u), str(c.game.alarm.cause(f.type)).to_lower()])
-		c._add("mend", false, ["use", "dev"], "Fit it in the %s." % spot(u), "", "", u.d)
+		c._add("mend", false, ["use", "dev"], "Put it in the %s." % spot(u), "", "", u.d)
 	else:
-		c._add("mend", false, ["hold", "dev"], "Turn the head of the %s back to the floor." % spot(u), "It lights the ceiling, and nobody walks there.", "", u.d)
+		c._add("mend", false, ["hold", "dev"], "Turn the head of the %s back to the floor." % spot(u), "It's lighting the ceiling, and nobody walks up there.", "", u.d)

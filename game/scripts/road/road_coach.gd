@@ -3,7 +3,7 @@ extends CrewCoach
 ## The walk-through for the road crew: from what stands in the street and how far the work is, the one next thing to do.
 
 const LESSONS := {
-	"ro_hole": ["Your first pothole", "Close the lane, blow, tack, fill, press, and open it again.", "pothole"],
+	"ro_hole": ["Your first pothole", "Close the lane, blow, tack, fill, press, and open it back up.", "pothole"],
 	"ro_sign": ["A stop sign down", "Pull the stub, drive a post, hang the sign.", "signdown"],
 	"ro_cracks": ["Cracks", "Blow them out and close them before winter.", "cracks"],
 	"ro_walk": ["A crosswalk", "The template, the gun, and wet paint.", "crosswalk"],
@@ -68,7 +68,7 @@ func _make() -> void:
 	var h := c.hands
 	var t := c.truck
 	if t.driver == null and crew.far(_job) > 45.0 or t.driver != null and crew.far(_job) > 16.0 or not is_instance_valid(c._scene):
-		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you well.", "", crew.spot(_job).at)
+		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
 		return
 	if t.driver != null:
 		_add("out", false, ["press", "{use}  get out"], "Stop just past the work and get out.")
@@ -77,7 +77,7 @@ func _make() -> void:
 		_tidy()
 		return
 	var need := "caution" if c.zone == null or not c.zone.many else "left"
-	_add("board", t.mode == need, ["use"], "Turn the arrow board to %s." % ("caution" if need == "caution" else "a left arrow"), "One lane each way: an arrow would send people into oncoming traffic. Caution is four corners." if need == "caution" else "It tells them which way to go round you.", "", t.to_global(Vector3(-1.16, 1.32, 2.40)))
+	_add("board", t.mode == need, ["use"], "Turn the arrow board to %s." % ("caution" if need == "caution" else "a left arrow"), "One lane each way: an arrow would send people into oncoming traffic. Caution is four corners." if need == "caution" else "It tells them which way to go around you.", "", t.to_global(Vector3(-1.16, 1.32, 2.40)))
 	if c.zone and not c.active.info.has("out"):
 		_set_out()
 		return
@@ -97,13 +97,13 @@ func _set_out() -> void:
 		var m := z.missing(k)
 		if m.is_empty():
 			continue
-		if not _hold(k, "Signs go out first: drivers have to know before they get there." if k != "cone" else "Six at a time."):
+		if not _hold(k, "Signs go out first: drivers need to know before they get there." if k != "cone" else "Six at a time."):
 			return
-		_add("set_" + k, false, ["put"], {"ahead": "Stand a ROAD WORK AHEAD sign on its mark.", "right": "Stand the RIGHT LANE CLOSED sign on its mark.", "cone": "Set a cone on its mark. %d to go." % m.size()}[k], {"ahead": "One for each direction, behind the curb, facing the cars.", "right": "", "cone": "The slanted row takes the lane away little by little."}[k], "", m[0].at + Vector3(0, 0.3, 0))
+		_add("set_" + k, false, ["put"], {"ahead": "Stand a ROAD WORK AHEAD sign on its mark.", "right": "Stand the RIGHT LANE CLOSED sign on its mark.", "cone": "Set a cone on its mark. %d to go." % m.size()}[k], {"ahead": "One for each direction, behind the curb, facing the cars.", "right": "", "cone": "The slanted row closes the lane little by little."}[k], "", m[0].at + Vector3(0, 0.3, 0))
 		return
 	# Something stands where it should not.
 	if not z.loose.is_empty():
-		_add("loose", false, ["use"], "This one stands off its mark. Take it up.", "", "", z.loose[0].global_position + Vector3(0, 0.4, 0))
+		_add("loose", false, ["use"], "This one is off its mark. Pick it up.", "", "", z.loose[0].global_position + Vector3(0, 0.4, 0))
 
 
 func _tidy() -> void:
@@ -113,11 +113,11 @@ func _tidy() -> void:
 		_back()
 		return
 	for n in h.lying:
-		_add("up_" + str(n.get_meta("what")), false, ["use"], "Pick up %s." % a(n.get_meta("what")), "Nothing stays on the road.", "", n.global_position + Vector3(0, 0.2, 0))
+		_add("up_" + str(n.get_meta("what")), false, ["use"], "Pick up %s." % a(n.get_meta("what")), "Don't leave anything on the road.", "", n.global_position + Vector3(0, 0.2, 0))
 		return
 	if c.zone:
 		if c.wet() > 0.0:
-			_add("dry", false, ["wait", "Wait"], "Wait until the paint is dry.", "Fast drying paint takes about a minute. The first tire on it would carry it down the street.")
+			_add("dry", false, ["wait", "Wait"], "Wait until the paint is dry.", "Fast-drying paint takes about a minute. Before that, the first tire would track it down the street.")
 			return
 		for k: String in ["cone", "ahead", "right"]:
 			var best: Node3D = null
@@ -125,7 +125,7 @@ func _tidy() -> void:
 				if n.get_meta("kind") == k and (best == null or n.global_position.distance_to(game.player.global_position) < best.global_position.distance_to(game.player.global_position)):
 					best = n
 			if best:
-				_add("in_" + k, false, ["use"], "Take up the cones." if k == "cone" else "Take in the signs.", "Cones first and signs last: they are warned until you are gone." if k == "cone" else "", "", best.global_position + Vector3(0, 0.45 if k == "cone" else 1.2, 0))
+				_add("in_" + k, false, ["use"], "Pick up the cones." if k == "cone" else "Pick up the signs.", "Cones first, signs last. That way drivers are warned until you're gone." if k == "cone" else "", "", best.global_position + Vector3(0, 0.45 if k == "cone" else 1.2, 0))
 				return
 	_report("The road is open and everything is on the truck.")
 
@@ -140,11 +140,11 @@ func _holes() -> void:
 		if p.total() <= 0.0:
 			if p.clean() < 0.95:
 				if _hold("blower"):
-					_add("blow", false, ["work"], "Blow the stones and the water out of the hole.", "Asphalt does not stick to dirt.", "", p.worst(p.dirt, true))
+					_add("blow", false, ["work"], "Blow the stones and the water out of the hole.", "Asphalt doesn't stick to dirt.", "", p.worst(p.dirt, true))
 				return
 			if p.tacked() < 0.80:
 				if _hold("tack"):
-					_add("tack", false, ["work"], "Spray tack on the bottom and the sides.", "It is the glue between old and new.", "", p.worst(p.tack, false))
+					_add("tack", false, ["work"], "Spray tack on the bottom and the sides.", "It's the glue between old and new.", "", p.worst(p.tack, false))
 				return
 		var most := p.layer() > 0.042
 		if p.full() < 1.03 and not most:
@@ -153,14 +153,14 @@ func _holes() -> void:
 			if c.hands.load_ <= 0.0:
 				_add("scoop", false, ["use"], "Fill the shovel at the chute.", "", "", c.truck.to_global(Vector3(0, 1.22, 3.30)))
 			else:
-				_add("drop", false, ["work"], "Throw it where the hole is deepest.", "Fill in layers. This one may be two inches thick.", "", p.lowest())
+				_add("drop", false, ["work"], "Throw it where the hole is deepest.", "Fill in layers. This one can be two inches thick.", "", p.lowest())
 			return
 		if p.pressed() < 0.94 or p.layer() > 0.012:
 			if _hold("plate", "This layer is thick enough. Press it before the next."):
-				_add("press", false, ["push"], "Run the plate over it until it is smooth and dark.", "It is %d F. Below 185 it will not press tight." % int(p.heat * 1.8 + 32.0), "", p.worst(p.tight, false))
+				_add("press", false, ["push"], "Run the plate over it until it's smooth and dark.", "It's %d F. Below 185 it won't press tight." % int(p.heat * 1.8 + 32.0), "", p.worst(p.tight, false))
 			return
 		if _hold("shovel"):
-			_add("scoop" if c.hands.load_ <= 0.0 else "drop", false, ["use"] if c.hands.load_ <= 0.0 else ["work"], "It is still low. Add a little more.", "", "", c.truck.to_global(Vector3(0, 1.22, 3.30)) if c.hands.load_ <= 0.0 else p.lowest())
+			_add("scoop" if c.hands.load_ <= 0.0 else "drop", false, ["use"] if c.hands.load_ <= 0.0 else ["work"], "It's still low. Add a little more.", "", "", c.truck.to_global(Vector3(0, 1.22, 3.30)) if c.hands.load_ <= 0.0 else p.lowest())
 		return
 
 
@@ -172,7 +172,7 @@ func _slots() -> void:
 		if _hold(n[0]):
 			var loop: bool = s.stages == RoadSlot.LOOP
 			_add("slot_" + str(n[0]), false, ["push"] if n[0] == "saw" else ["work"], {"saw": "Saw along the chalk line.", "blower": "Blow the slurry out of the slot." if loop else "Blow the cracks out.", "wire": "Lay the wire in the slot.", "sealer": "Fill the slot." if loop else "Run the wand along the crack."}[n[0]],
-				{"saw": "Slowly. The blade makes its own way.", "blower": "Sealant sticks to clean, dry asphalt.", "wire": "Three turns, round the square and out to the curb.", "sealer": "Level with the road. A heap is a bump."}[n[0]], "", n[1])
+				{"saw": "Go slowly. Let the blade do the work.", "blower": "Sealant sticks to clean, dry asphalt.", "wire": "Three turns around the square, then out to the curb.", "sealer": "Keep it level with the road. Any extra makes a bump."}[n[0]], "", n[1])
 		return
 
 
@@ -201,7 +201,7 @@ func _panels() -> void:
 	if laid != next_:
 		_add("shift", false, ["put"], "Move the template to the next one.", "You drag it over with your foot.", "", next_.global_position)
 		return
-	_add("spray", false, ["work"], "Sweep the gun over the opening until it is white.", "Even strokes. Stop when the road no longer shows.", "", next_.bare())
+	_add("spray", false, ["work"], "Sweep the gun over the opening until it's white.", "Use even strokes. Stop when the road doesn't show through.", "", next_.bare())
 
 
 func _strips() -> void:
@@ -211,10 +211,10 @@ func _strips() -> void:
 		if at < 0.0:
 			continue
 		if c.hands.held == "" and c.hands.paint != s.wants:
-			_add("fill", false, ["press", "Point at the striper, hold {work}"], "Fill the striper with %s." % s.wants, "Yellow parts the two directions, white the lanes of one.", "", _place("striper"))
+			_add("fill", false, ["press", "Point at the striper, hold {work}"], "Fill the striper with %s." % s.wants, "Yellow separates the two directions. White separates lanes going the same way.", "", _place("striper"))
 			return
 		if _hold("striper"):
-			_add("stripe", false, ["push"], "Paint along the old line at an even walk." if s.dash <= 0.0 else "Paint this dash, and let go at its end.", "About as fast as you would walk a dog. The pointer shows where the paint goes.", "", s.at(at)[0] + Vector3(0, 0.03, 0))
+			_add("stripe", false, ["push"], "Paint along the old line at an even walk." if s.dash <= 0.0 else "Paint this dash, and let go at the end.", "About as fast as you'd walk a dog. The pointer shows where the paint goes.", "", s.at(at)[0] + Vector3(0, 0.03, 0))
 		return
 
 
@@ -230,7 +230,11 @@ func _sign(h: RoadHands) -> void:
 		if h.held != "":
 			_back()
 			return
-		_add("wreck", false, ["use"], "Pick up the broken sign.", "It is worth something as scrap, and somebody will take it home.", "", g.fallen.global_position if g.fallen else g.global_position)
+		for n in h.lying:
+			if n.get_meta("what") == "scrap":
+				_add("up_scrap", false, ["use"], "Pick up the broken sign.", "", "", n.global_position + Vector3(0, 0.2, 0))
+				return
+		_add("wreck", false, ["use"], "Pick up the broken sign.", "It's worth something as scrap, and somebody will take it home if you leave it.", "", g.fallen.global_position if g.fallen else g.global_position)
 		return
 	if g.stub:
 		if h.held != "":
@@ -244,13 +248,13 @@ func _sign(h: RoadHands) -> void:
 		return
 	if not g.driven():
 		if _hold("driver"):
-			_add("strike", false, ["work"], "Drive the post down to its mark.", "Thirty inches into the ground, or the wind has it.", "", g.global_position + Vector3(0, 0.3, 0))
+			_add("strike", false, ["work"], "Drive the post down to its mark.", "Thirty inches into the ground, or the wind will take it.", "", g.global_position + Vector3(0, 0.3, 0))
 		return
 	if g.plate == null:
 		if _hold("face"):
-			_add("hang", false, ["hang"], "Stand where the drivers come from and hang the sign.", "It faces you when you hang it.", "", g.global_position + Vector3(0, 0.1, 0))
+			_add("hang", false, ["hang"], "Stand where the drivers come from and hang the sign.", "It should face you when you hang it.", "", g.global_position + Vector3(0, 0.1, 0))
 		return
 	if h.held != "":
 		_back()
 		return
-	_add("bolt", false, ["hold"], "Put a bolt in and pull it tight.", "Two of them, or it turns in the wind.", "", g.bolt())
+	_add("bolt", false, ["hold"], "Put a bolt in and tighten it.", "Use two of them, or it turns in the wind.", "", g.bolt())

@@ -67,8 +67,20 @@ func _go() -> void:
 		GameState.trade = "road"
 		await game.begin("practice")
 		await RoadPlay.new(self).call(part)
+	elif part.begins_with("plow"):
+		GameState.trade = "snow"
+		await game.begin("practice")
+		await PlowPlay.new(self).call(part)
 	elif part in ["net_host", "net_join"]:
 		await NetTest.new(self).call(part.trim_prefix("net_"))
+	elif part.begins_with("engine"):
+		GameState.trade = "engine"
+		await game.begin("practice")
+		await EnginePlay.new(self).call_(part)
+	elif part == "needs":
+		GameState.trade = GameState.args.get("trade", GameState.trade)
+		await game.begin("practice")
+		await NeedsPlay.new(self).call_()
 	elif part.begins_with("paving"):
 		GameState.trade = "paving"
 		await game.begin("practice")
@@ -77,16 +89,29 @@ func _go() -> void:
 		GameState.trade = "water"
 		await game.begin("practice")
 		await WaterTest.new(self).call_(part)
+	elif part.begins_with("medic"):
+		GameState.trade = "medic"
+		await game.begin("practice")
+		await MedicPlay.new(self).call_(part)
 	elif part == "dispatch":
 		GameState.trade = "dispatch"
 		await game.begin("practice")
 		await DeviceTest.new(self).console()
+	elif part == "dispatch_b":
+		GameState.trade = "dispatch"
+		await game.begin("practice")
+		await DispatchPlay.new(self).trades()
 	elif part == "air":
 		await game.begin("practice")
 		await DeviceTest.new(self).air()
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
+	elif part == "ride":
+		await game.begin("practice")
+		await RidePlay.new(self).call_()
+	elif part == "shop":
+		await ShopPlay.new(self).call_()
 	elif part == "bases":
 		await game.begin("practice")
 		await BaseTest.new(self).call_()
@@ -196,6 +221,8 @@ func _scrolled(c: Node) -> bool:
 
 func pic(name_: String) -> void:
 	await frames(12)
+	if DisplayServer.get_name() == "headless":
+		return      # nothing is drawn, and the wait for it would never end
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s.jpg" % name_, 0.9)
 

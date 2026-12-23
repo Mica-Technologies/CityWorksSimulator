@@ -213,7 +213,7 @@ func _lights() -> void:
 		mi.position = Vector3(q[0].x, 2.32 + float(q[0].y), 3.0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-		_bulbs.append([bulb, q[1]])
+		_bulbs.append([bulb, q[1], absf(q[0].y - 0.53) > 0.3])
 	var pl := TrashModels.places(P)
 	_cab_light.position = Vector3(0, 2.55, float(pl.front) + 0.9)
 	_cab_light.omni_range = 2.4
@@ -346,7 +346,7 @@ func reset() -> void:
 func turn_board() -> void:
 	mode = MODES[(MODES.find(mode) + 1) % MODES.size()]
 	_air.stream = TrashSounds.air()
-	GameState.toast.emit({"off": "The board is dark.", "caution": "Four corners flash: caution. For a street with one lane each way.", "left": "Arrow to the left: pass on the left.", "right": "Arrow to the right: pass on the right."}[mode], "info")
+	GameState.toast.emit({"off": "The board is off.", "caution": "Four corners flash: caution. For a street with one lane each way.", "left": "Arrow to the left: pass on the left.", "right": "Arrow to the right: pass on the right."}[mode], "info")
 
 
 func _word(text: String, at: Vector3, turn: float, high: float, col := Color(0.95, 0.94, 0.90), font := 0) -> void:
@@ -500,7 +500,7 @@ func _process(delta: float) -> void:
 		match mode:
 			"left": lit = "left" in u
 			"right": lit = "right" in u
-			"caution": lit = i >= 7 and absf(RoadModels.lamps()[i][0].y - 0.53) > 0.3
+			"caution": lit = _bulbs[i][2]
 		(_bulbs[i][0] as StandardMaterial3D).emission_energy_multiplier = (7.0 if dark else 11.0) if lit and _blink < 0.6 else 0.0
 	if live and not _engine.playing:
 		_engine.play()

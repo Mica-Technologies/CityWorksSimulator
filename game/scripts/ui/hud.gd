@@ -14,6 +14,7 @@ var _meter := PanelContainer.new()
 var _volts: Label
 var _tools: Array[PanelContainer] = []
 var _tool_names: Array[Label] = []
+var _tools_were := []           # what they last showed
 var _bag: Label
 var _clock: Label
 var _job := PanelContainer.new()
@@ -140,7 +141,7 @@ func _ready() -> void:
 	_root.add_child(_job)
 	_job_title = UI.label("", 23, UI.DARK.TEXT, true)
 	_job_place = UI.label("", 18, UI.DARK.TEXT)
-	_job_way = UI.label("", 18, UI.DARK.AMBER)
+	_job_way = UI.label("", 18, UI.DARK.ACCENT)
 	_job_time = UI.label("", 17, UI.DARK.MUTED)
 	for l: Label in [_job_title, _job_place, _job_way, _job_time]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -161,7 +162,9 @@ func _ready() -> void:
 	_speed = _line(38, UI.DARK.TEXT, true)
 	_speed.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_speed.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_speed.position.y -= 24
+	# Over the row of keys, which can be as wide as the screen.
+	_speed.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_speed.offset_bottom = -64
 	_root.add_child(_speed)
 	_toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -266,15 +269,15 @@ static func cap(key: String, text: String, size := 17) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var p := PanelContainer.new()
-	var sb := UI.box(Color(0.93, 0.95, 0.97, 0.95), 4, 0)
+	var sb := UI.box(Color(0.95, 0.95, 0.94, 0.95), 4, 0)
 	sb.content_margin_left = 7
 	sb.content_margin_right = 7
 	sb.border_width_bottom = 3
-	sb.border_color = Color(0.62, 0.69, 0.76)
+	sb.border_color = Color(0.68, 0.69, 0.70)
 	p.add_theme_stylebox_override("panel", sb)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	p.add_child(UI.label(key, size - 1, Color(0.05, 0.09, 0.14), true))
+	p.add_child(UI.label(key, size - 1, Color(0.09, 0.10, 0.11), true))
 	row.add_child(p)
 	var l := UI.label(text, size, UI.DARK.TEXT)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.75))
@@ -359,7 +362,8 @@ func _process(delta: float) -> void:
 		return
 	var free_mouse := pl.close_up != null
 	var at := _root.get_local_mouse_position() if free_mouse else _root.size / 2.0
-	_dot.visible = not free_mouse and pl.truck == null
+	var riding := pl.truck != null or pl.bike != null
+	_dot.visible = not free_mouse and not riding
 	if _dot.visible and _on_it != (pl.target != null):
 		_on_it = pl.target != null
 		_dot.queue_redraw()
@@ -385,12 +389,14 @@ func _process(delta: float) -> void:
 		_act.visible = false
 		_second.visible = false
 		_ring.visible = false
-	_meter.visible = Kit.tool in ["meter", "light"] and pl.truck == null
+	_meter.visible = Kit.tool in ["meter", "light"] and not riding
 	_volts.text = pl.reading if pl.reading != "" else ("-- fc" if Kit.tool == "light" else (game.crew.idle_reading if game.crew else "0 V"))
 	var names := [Keys.title("hands") + "  " + str(game.crew.tools[0]), Keys.title("keys") + "  " + str(game.crew.tools[1]), Keys.title("meter") + "  " + str(game.crew.tools[2])] if game.crew else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
 	if game.crew and game.crew.tools.size() > 3:
 		names.append(Keys.title("gauge") + "  " + str(game.crew.tools[3]))
-	for i in _tools.size():
+	# Their looks are laid out anew when set, so only when something is different.
+	var tools_now := [names, Kit.tool, riding, game.crew == null]
+	for i in (_tools.size() if tools_now != _tools_were else 0):
 		if i >= names.size():
 			_tools[i].visible = false
 			continue
@@ -398,15 +404,18 @@ func _process(delta: float) -> void:
 		_tools[i].add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.ACCENT if on else UI.DARK.SURFACE, 0.95 if on else 0.8), 6, 8))
 		_tool_names[i].text = names[i]
 		_tool_names[i].add_theme_color_override("font_color", UI.DARK.ON_ACCENT if on else UI.DARK.TEXT)
-		_tools[i].visible = pl.truck == null and (game.crew == null or str(game.crew.tools[i]) != "")
+		_tools[i].visible = not riding and (game.crew == null or str(game.crew.tools[i]) != "")
+	_tools_were = tools_now
 	var bag := ""
 	for i in Kit.carried.size():
 		bag += ("> " if i == Kit.chosen else "   ") + Kit.title(Kit.carried[i]) + "\n"
 	_bag.text = bag.trim_suffix("\n")
-	_bag.visible = bag != "" and pl.truck == null
-	_speed.visible = pl.truck != null
+	_bag.visible = bag != "" and not riding
+	_speed.visible = riding
 	if pl.truck:
 		_speed.text = "%d mph" % roundi(absf(pl.truck.speed) * 2.237)
+	elif pl.bike:
+		_speed.text = "%d mph" % roundi(absf(pl.bike.speed) * 2.237)
 	var w: Variant = game.helper.where()
 	_mark_at = w if w != null else Vector3.INF
 	_mark.queue_redraw()
@@ -459,7 +468,11 @@ func _slow() -> void:
 	var s := []
 	if GameState.help >= 1:
 		if pl.truck:
-			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), "tablet"]]
+			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), game.devices.at_hand()]]
+			if pl.truck is EngineTruck:
+				s = pl.truck.hints()
+		elif pl.bike:
+			s = [[Keys.title("forward") + " " + Keys.title("back"), "pedal, brake"], [Keys.title("run"), "pedal hard"], [Keys.title("work"), "bell"], [Keys.title("use"), "get off"], [Keys.title("phone"), "phone"]]
 		elif pl.close_up:
 			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
 		elif game.crew and not game.crew.hints().is_empty():
@@ -467,7 +480,7 @@ func _slow() -> void:
 		elif not pl.perch.is_empty():
 			s = [[Keys.title("down"), "come down"], ["%s %s %s %s" % [Keys.title("forward"), Keys.title("left"), Keys.title("back"), Keys.title("right")], "move the bucket"], ["%s %s" % [Keys.title("jump"), Keys.title("crouch")], "up, down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
 		else:
-			s = [[Keys.title("tablet"), "tablet"], [Keys.title("next_key"), "next key"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+			s = [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("next_key"), "next key"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 			if game.crew:
 				s.remove_at(1)
 		if not j.is_empty() and not game.helper.on:

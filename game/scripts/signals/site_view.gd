@@ -487,7 +487,7 @@ func _stop_boards() -> void:
 		ghost.visibility_range_end = 60.0
 		n.add_child(ghost)
 		var where := "%s %s" % [a.street, a.bound]
-		var u := Usable.make(n, Vector3(0, 0.85, 0), Vector3(0.9, 1.7, 0.5), func() -> String: return "Stop sign, %s" % where if a.get("signed", false) else "%s has no stop sign" % where, func() -> void: GameState.stop_sign.emit(site, i, at), func() -> String: return "Take the sign in" if a.get("signed", false) else "Set out a stop sign")
+		var u := Usable.make(n, Vector3(0, 0.85, 0), Vector3(0.9, 1.7, 0.5), func() -> String: return "Stop sign, %s" % where if a.get("signed", false) else "%s has no stop sign" % where, func() -> void: GameState.stop_sign.emit(site, i, at), func() -> String: return "Pick up the sign" if a.get("signed", false) else "Set out a stop sign")
 		u.reach = 3.2
 		uses["stop:%d" % i] = u
 		_boards.append([board, u, ghost])
@@ -689,13 +689,13 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 		if GameState.player.perch.is_empty():
 			return ""
 		if Kit.has(part):
-			return "Fit the new %s" % Kit.low(part)
+			return "Put in the new %s" % Kit.low(part)
 		return "Clean the glass and set the aim" if glass else "Set the aim and tighten it"
 	u.second = func() -> void:
 		if GameState.player.perch.is_empty():
 			return
 		if GameState.player.perch.at.distance_to(q.at) > 4.0:
-			GameState.toast.emit("It is out of reach from here.", "warn")
+			GameState.toast.emit("You can't reach it from here.", "warn")
 			return
 		if Kit.has(part):
 			var got := Kit.draw(part)
@@ -703,7 +703,7 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 			if q.bad in ["dead", "dirty", "aim"]:
 				q.bad = ""
 			GameState.deed.emit("fitted", site, [part, q.name, got])
-			GameState.toast.emit("New one fitted, aimed and plugged in.", "good")
+			GameState.toast.emit("New one mounted, aimed and plugged in.", "good")
 		else:
 			var was: String = q.bad
 			if q.bad in ["dirty", "aim"]:
@@ -737,7 +737,7 @@ func _pucks() -> void:
 			GameState.deed.emit("pulled", site, ["det_puck", "Wireless sensor", {"flat": true} if det.get("flat", false) else {}])
 			det.flat = false
 			GameState.deed.emit("fitted", site, ["det_puck", "Wireless sensor", got])
-			GameState.toast.emit("New sensor set in epoxy. It has found the hub.", "good")
+			GameState.toast.emit("New sensor set in epoxy. It's connected to the hub.", "good")
 			_noise("drill", u.global_position)
 
 
@@ -766,10 +766,10 @@ func _evp_use(root: Node3D, q: int, at: Transform3D) -> void:
 	u.second_hint = func() -> String:
 		if GameState.player.perch.is_empty():
 			return "Needs the bucket"
-		return "Fit a new detector" if Kit.has("evp_detector") else "Needs a %s from the truck" % Kit.low("evp_detector")
+		return "Put in a new detector" if Kit.has("evp_detector") else "Needs a %s from the truck" % Kit.low("evp_detector")
 	u.second = func() -> void:
 		if GameState.player.perch.is_empty():
-			GameState.toast.emit("That is twenty feet up. Go up in the bucket.", "warn")
+			GameState.toast.emit("That's twenty feet up. Go up in the bucket.", "warn")
 			return
 		var got := Kit.draw("evp_detector")
 		if got.is_empty():
@@ -822,7 +822,7 @@ func _button_use(root: Node3D, pj: int, b: Transform3D) -> void:
 		GameState.deed.emit("pulled", site, ["push_button", "Push button", {"button": site.stuck_button[pj]} if site.stuck_button.has(pj) else {}])
 		site.stuck_button.erase(pj)
 		GameState.deed.emit("fitted", site, ["push_button", "Push button", got])
-		GameState.toast.emit("New button fitted. Press it and look for the call at the controller.", "good")
+		GameState.toast.emit("New button installed. Press it and look for the call at the controller.", "good")
 		_noise("drill", button_at[pj])
 
 
@@ -835,7 +835,7 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 	u.hint = "Look inside"
 	u.act = func() -> void:
 		if site.bad_splice == pi:
-			GameState.toast.emit("The splice is wet and green. Two conductors have rubbed through to each other.", "warn")
+			GameState.toast.emit("The splice is wet and green. Two conductors have rubbed through and are touching.", "warn")
 			GameState.deed.emit("found", site, "splice")
 		else:
 			GameState.toast.emit("The splices are dry and tight.", "info")
@@ -843,7 +843,7 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 	u.second_hint = func() -> String:
 		if site.bad_splice != pi or GameState.help < 1 and not Kit.has("splice"):
 			return ""
-		return "Remake the splice" if Kit.has("splice") else "Needs a splice kit from the truck"
+		return "Redo the splice" if Kit.has("splice") else "Needs a splice kit from the truck"
 	u.second = func() -> void:
 		if site.bad_splice != pi:
 			return
@@ -852,13 +852,11 @@ func _handhole(root: Node3D, pi: int, r: float) -> void:
 			return
 		if site.pole_live(pi):
 			GameState.deed.emit("live_wire", site, pi)
-			GameState.toast.emit("Those conductors were live. Kill the circuit before you open a splice.", "danger")
+			GameState.toast.emit("Those conductors were live. Shut off the circuit before you open a splice.", "danger")
 			_noise("zap", u.global_position)
-		site.bad_splice = -1
-		site.cab.shorts.clear()
-		site.cab.grounded.clear()
+		site.splice()
 		GameState.deed.emit("spliced", site, pi)
-		GameState.toast.emit("Splice remade and sealed.", "good")
+		GameState.toast.emit("Splice redone and sealed.", "good")
 
 
 func _fallen_use(root: Node3D, pi: int) -> void:
@@ -871,10 +869,10 @@ func _fallen_use(root: Node3D, pi: int) -> void:
 	u.second = func() -> void:
 		if site.pole_live(pi):
 			GameState.deed.emit("live_wire", site, pi)
-			GameState.toast.emit("You cut into live wires. The signal breaker should have been off, or its field wires lifted.", "danger")
+			GameState.toast.emit("You cut into live wires. Turn the signal breaker off first, or lift its field wires.", "danger")
 			_noise("zap", root.global_position)
+		site.cut_loose(pi)
 		site.fallen[pi].stage = 2
-		site.cab.shorts.clear()
 		GameState.deed.emit("cleared", site, pi)
 		GameState.remake.emit(site)
 
@@ -901,7 +899,7 @@ func _stump(root: Node3D, pi: int) -> void:
 		site.stand_up(pi)
 		Kit.spent += 3800.0
 		GameState.deed.emit("pole_set", site, pi)
-		GameState.toast.emit("Pole set, plumbed and wired. Land any field wires you lifted.", "good")
+		GameState.toast.emit("Pole set, plumbed and wired. Reconnect any field wires you lifted.", "good")
 		GameState.remake.emit(site)
 
 

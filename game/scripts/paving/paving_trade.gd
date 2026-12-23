@@ -6,8 +6,8 @@ extends StreetCrew
 
 const LOCAL := ["local", "collector", "side", "minor", "industrial"]
 const HOLES := {
-	"pothole": {"size": Vector2(1.1, 1.3), "deep": 0.11, "lifts": 1, "clean": "Blow it out until it is dry", "cut": "Saw the edges square"},
-	"trench": {"size": Vector2(1.7, 2.4), "deep": 0.17, "lifts": 2, "clean": "Dig out the cold patch and tamp the gravel", "cut": "Saw a foot back into sound pavement"},
+	"pothole": {"size": Vector2(1.1, 1.3), "deep": 0.11, "lifts": 1, "clean": "Blow it out until it's dry", "cut": "Saw the edges square"},
+	"trench": {"size": Vector2(1.7, 2.4), "deep": 0.17, "lifts": 2, "clean": "Dig out the cold patch and tamp the gravel", "cut": "Saw a foot back into solid pavement"},
 }
 const RISERS := {"riser_10": 1.0, "riser_15": 1.5, "riser_20": 2.0}
 
@@ -29,7 +29,7 @@ func _init() -> void:
 	company = "Stonewick Paving"
 	home = "paving"
 	blurb = "Milling, paving and rolling, and every pothole in between."
-	pitch = "Drive the milling machine, the sweeper, the tack truck, the paver and the roller, one after the other, down a lane you have closed. Check the mix when it comes, and roll it while it is hot. Between the big jobs there are potholes, trenches, cracks and manholes."
+	pitch = "Drive the milling machine, the sweeper, the tack truck, the paver and the roller, one after the other, down a lane you have closed. Check the mix when it arrives, and roll it while it's hot. Between the big jobs there are potholes, trenches, cracks and manholes."
 	channel = "City works"
 	levels = ["Laborer", "Rake hand", "Roller operator", "Screed operator", "Foreman"]
 	tools = ["Hands", "", "Thermometer and gauge"]
@@ -40,16 +40,16 @@ func _init() -> void:
 		"screed_fuse": ["Fuse, 30 amp", 3, 6], "igniter": ["Screed burner igniter", 58, 2],
 	}
 	guide = [
-		["Mill and fill", "The order never changes. Mill off the worn surface. Sweep it until no dust is left. Spray tack coat and let it break, which means that it goes from brown to black. Lay the mat. Roll it."],
-		["Tack coat", "Tack is the glue between the old pavement and the new. On dust it sticks to the dust. Paved over while it is still brown, it lets the mat slide. It breaks in a few minutes on a warm day."],
-		["The mix", "It leaves the plant at about 325°F and should reach the paver between 285 and 325. Put the thermometer into every load. Below about 250 it will not get tight, however long you roll it: send it back."],
-		["The paver", "Heat the screed before you start, or it drags the mat and tears it. Then keep moving, slowly and steadily. Speed tears the mat, and a stop leaves a bump."],
-		["Rolling", "Fresh behind the screed the mat has about 80 percent of the weight it would have with no air in it. Rolling brings it to between 92 and 97. Every pass over 220°F counts double. Below 175°F it does nothing but break stones. Keep the drums wet, or they pick the mat up."],
-		["The gauge", "Test in three places at least, well apart. Under 92 percent, water gets in. Over 97 there is no room left for the binder on a hot day, and the wheels make ruts."],
-		["Potholes", "Throw-and-roll lasts a month. Cut square edges into sound pavement, dry it, tack the sides, fill in lifts of three inches or less, compact, and seal the joint."],
-		["Cracks", "Blow the crack out until it is dry and clean. The sealer has to be at 380 to 400°F. Colder, it lies on top and peels off with the first plow."],
-		["Manholes", "After an overlay a manhole sits low, and every wheel drops into it. Lay a straightedge across and measure. The riser has to match to a quarter of an inch."],
-		["The screed burners", "No heat with gas in the bottle is electrical. Follow the 12 volts: the battery, the fuse, the igniter. Voltage before the fuse and none after it is the fuse. Voltage at the igniter and no spark is the igniter."],
+		["Mill and fill", "The order never changes. Mill off the worn surface. Sweep it until no dust is left. Spray tack coat and let it break, which means it turns from brown to black. Lay the mat. Roll it."],
+		["Tack coat", "Tack is the glue between the old pavement and the new. On dust it sticks to the dust. If you pave over it while it's still brown, the mat slides. It breaks in a few minutes on a warm day."],
+		["The mix", "It leaves the plant at about 325°F and should reach the paver between 285 and 325. Put the thermometer into every load. Below about 250 it won't get tight no matter how long you roll it, so send it back."],
+		["The paver", "Heat the screed before you start, or it drags and tears the mat. Then keep moving, slowly and steadily. Speed tears the mat, and a stop leaves a bump."],
+		["Rolling", "Right behind the screed, the mat has about 80 percent of the weight it would have with no air in it. Rolling brings it to between 92 and 97. Every pass over 220°F counts double. Below 175°F all it does is break stones. Keep the drums wet, or they pick up the mat."],
+		["The gauge", "Test in at least three places, well apart. Under 92 percent, water gets in. Over 97 there's no room left for the binder on a hot day, and tires leave ruts."],
+		["Potholes", "Throw-and-roll lasts a month. Cut square edges into solid pavement, dry it, tack the sides, fill in lifts of three inches or less, compact, and seal the joint."],
+		["Cracks", "Blow the crack out until it's dry and clean. The sealer has to be at 380 to 400°F. Any colder and it sits on top and peels off with the first plow."],
+		["Manholes", "After an overlay a manhole sits low, and every wheel drops into it. Lay a straightedge across and measure. The riser has to match to within a quarter inch."],
+		["The screed burners", "No heat with gas in the tank means it's electrical. Follow the 12 volts: the battery, the fuse, the igniter. Voltage before the fuse but none after it means the fuse. Voltage at the igniter but no spark means the igniter."],
 	]
 	remembers = "the engineer remembers"
 	idle_reading = "-- °F"
@@ -62,12 +62,12 @@ func outfit() -> void:
 
 func kinds() -> Dictionary:
 	return {
-		"pothole": ["Pothole", ["It took my wheel off. It was full of water, you could not see it.", "The bus hits it every ten minutes and the whole house shakes."], 40, 240, 0, "Water under the surface, and a winter"],
+		"pothole": ["Pothole", ["It took my wheel off. It was full of water, so you couldn't see it.", "The bus hits it every ten minutes and the whole house shakes."], 40, 240, 0, "Water under the surface, plus a winter"],
 		"crack": ["Cracks to seal", ["The city wants the cracks on this block closed before the frost gets into them."], 45, 310, 0, "The surface has shrunk with age"],
 		"trench": ["Trench patch", ["The water department dug here in the spring and left a cold patch. It has sunk two inches."], 70, 680, 0, "The backfill settled under a temporary patch"],
-		"manhole": ["Low manhole", ["They paved the street and left the manhole in a hole. Every car goes bang."], 55, 460, 1, "The frame was not raised when the street was paved"],
-		"screed_fuse": ["The screed will not heat", ["The burner on number two paver is dead, and we pave at one o'clock."], 40, 260, 1, "The burner's fuse had blown"],
-		"screed_igniter": ["The screed will not heat", ["We have gas and no flame on number two paver."], 40, 280, 1, "The igniter gave no spark"],
+		"manhole": ["Low manhole", ["They paved the street and left the manhole down in a hole. Every car goes bang."], 55, 460, 1, "The frame was not raised when the street was paved"],
+		"screed_fuse": ["The screed won't heat", ["The burner on number two paver is dead, and we pave at one o'clock."], 40, 260, 1, "The burner's fuse had blown"],
+		"screed_igniter": ["The screed won't heat", ["We have gas but no flame on number two paver."], 40, 280, 1, "The igniter gave no spark"],
 		"overlay": ["Pave a lane", ["This one gets an inch and a half on top. Sweep it, tack it, lay it, roll it."], 110, 4200, 0, "The surface was worn out"],
 		"mill_fill": ["Mill and pave a lane", ["Take off two inches and put two inches back. The city inspector will be there with a gauge."], 150, 6400, 1, "The surface was worn out"],
 	}
@@ -149,10 +149,12 @@ func _find_place(j: Dictionary) -> void:
 
 func _lanes_of(edge: int) -> Array:
 	var out := []
-	var l: Array = game.main.traffic.net.lanes
-	for i in l.size():
-		if int(l[i].e) == edge and not l[i].turn:
-			out.append(i)
+	var t: Traffic = game.main.traffic
+	for side in 2:
+		for i: int in t._of_edge.get(edge * 2 + side, []):
+			if not t.net.lanes[i].turn:
+				out.append(i)
+	out.sort()
 	return out
 
 
@@ -218,7 +220,7 @@ func _build() -> void:
 			lay.setup(l.pts, l.cum, i.s, game.main.world)
 			active.at = lay.spot(Lay.LONG / 2.0, 0.0)
 			if active.kind == "overlay":
-				lay.dust.fill(1.0)
+				lay.fill(lay.dust, 1.0)
 		"pothole", "trench":
 			_hole()
 			_keep_clear()
@@ -328,14 +330,19 @@ func get_off() -> void:
 	riding = null
 	if r == null:
 		return
-	r.ridden = false
-	if r.usable:
-		r.usable.process_mode = Node.PROCESS_MODE_INHERIT
-		(r.usable as CollisionObject3D).collision_layer = Usable.LAYER
+	_leave_be(r)
 	game.player.perch = {}
 	var p := lay.spot(r.s, r.x + 2.1)
 	game.player.global_position = _drop(p) + Vector3(0, 0.05, 0)
 	game.player.velocity = Vector3.ZERO
+
+
+## Nobody is on it any more: it can be climbed on again.
+func _leave_be(r: Rig) -> void:
+	r.ridden = false
+	if r.usable:
+		r.usable.process_mode = Node.PROCESS_MODE_INHERIT
+		(r.usable as CollisionObject3D).collision_layer = Usable.LAYER
 
 
 func call_load() -> void:
@@ -366,7 +373,7 @@ func _take_load() -> void:
 	if absf(_dump_s - _dump_to) > 0.1 or not i.has("load_heat"):
 		return
 	if not i.has("read_load"):
-		blame(6, "You took a load without putting the thermometer into it")
+		blame(6, "You took a load without checking it with the thermometer")
 	var r: Rig = rigs.paver
 	r.mix_heat = i.load_heat
 	i.laid_heat = i.load_heat
@@ -480,7 +487,7 @@ func _hole_hint() -> String:
 		"tack": return "Brush tack on the bottom and the sides" if Kit.has("tack_can") else "Needs a can of tack coat from the truck"
 		"fill": return ("Shovel in hot mix" if int(h.lifts) == 1 else "Shovel in lift %d of %d" % [int(active.info.lift) + 1, h.lifts]) if Kit.has("hot_mix") else "Needs hot mix from the truck"
 		"tamp": return "Go over it with the plate"
-		"seal": return "Seal the joint all round" if Kit.has("joint_seal") else "Needs joint sealer from the truck"
+		"seal": return "Seal the joint all around" if Kit.has("joint_seal") else "Needs joint sealer from the truck"
 	return ""
 
 
@@ -625,7 +632,7 @@ func _crack_work(k: int, pts: Array) -> void:
 		_noise(c.at, "rattle")
 		return
 	if float(i.kettle) < 370.0:
-		GameState.toast.emit("At %d°F it only drags in strings. It wants 380." % roundi(i.kettle), "warn")
+		GameState.toast.emit("At %d°F it just drags in strings. It needs 380." % roundi(i.kettle), "warn")
 		deed("cold_seal")
 		return
 	if Kit.draw("crack_seal").is_empty():
@@ -685,13 +692,13 @@ func _riser() -> String:
 func _cover_hint() -> String:
 	var s: Dictionary = active.info.step
 	if not s.has("free"):
-		return "Saw round the frame and dig it free"
+		return "Saw around the frame and dig it free"
 	if not s.has("raised"):
 		return "Set the %s" % Kit.low(_riser()) if _riser() != "" else "Needs a manhole riser from the truck"
 	if absf(float(active.info.gap)) > 0.26 and not s.has("packed"):
-		return "Take the riser out again"
+		return "Take the riser back out"
 	if not s.has("packed"):
-		return "Pack hot mix round it" if Kit.has("hot_mix") else "Needs hot mix from the truck"
+		return "Pack hot mix around it" if Kit.has("hot_mix") else "Needs hot mix from the truck"
 	return ""
 
 
@@ -773,7 +780,7 @@ func _yard() -> void:
 func _swap(part: String, name_: String, right: bool) -> void:
 	var i: Dictionary = active.info
 	if i.lit:
-		blame(6, "You changed a part of the burner with it switched on")
+		blame(6, "You changed a burner part with it switched on")
 		i.lit = false
 	if i.step.has(name_) or Kit.draw(part).is_empty():
 		return
@@ -814,6 +821,8 @@ func _ride(delta: float) -> void:
 	if riding == null:
 		return
 	if not is_instance_valid(riding) or game.player.perch.is_empty():
+		if is_instance_valid(riding):
+			_leave_be(riding)
 		riding = null
 		return
 	var typing: bool = game.player.frozen
@@ -872,7 +881,7 @@ func _gauge() -> void:
 func test(q: Vector2, c: int) -> void:
 	var l: Array = active.info.tests
 	if l.any(func(o: Array) -> bool: return Vector2(o[0], o[1]).distance_to(q) < 5.0):
-		GameState.toast.emit("Too near the last one. Take the next at least 15 feet away.", "info")
+		GameState.toast.emit("Too close to the last one. Take the next at least 15 feet away.", "info")
 		return
 	l.append([q.x, q.y, lay.dens[c]])
 	game.hud.toast("Test %d: %.1f percent" % [l.size(), lay.dens[c] * 100.0], "good" if lay.dens[c] >= 0.92 and lay.dens[c] <= 0.97 else "warn")
@@ -916,23 +925,23 @@ func checks() -> Array:
 	var s: Dictionary = i.get("step", {})
 	match active.kind:
 		"overlay", "mill_fill":
-			var l := [["Swept clean", done("broom") or done("paver")], ["Tacked all over", done("tack")], ["The new mat is down", done("paver")], ["Rolled, every part of it", done("roller")], ["Three density tests", (i.get("tests", []) as Array).size() >= 3]]
+			var l := [["Swept clean", done("broom") or done("paver")], ["Tacked all over", done("tack")], ["New mat down", done("paver")], ["Every part of it rolled", done("roller")], ["Three density tests", (i.get("tests", []) as Array).size() >= 3]]
 			if active.kind == "mill_fill":
 				l.push_front(["Milled", done("mill")])
 			return l
-		"pothole", "trench": return [["Cut back to sound pavement", s.has("cut")], ["Clean, dry and tacked", s.has("tack")], ["Filled and tight", s.has("tight")], ["The joint is sealed", s.has("seal")]]
+		"pothole", "trench": return [["Cut back to solid pavement", s.has("cut")], ["Clean, dry and tacked", s.has("tack")], ["Filled and tight", s.has("tight")], ["Joint sealed", s.has("seal")]]
 		"crack":
 			var n: int = (i.get("cracks", []) as Array).filter(func(c: Dictionary) -> bool: return c.sealed).size()
-			return [["Every crack is sealed, %d of 5" % n, n == 5], ["The burner is off", at_job and not i.lit]]
-		"manhole": return [["The frame is raised", s.has("raised") and absf(float(i.gap)) < 0.26], ["Packed with hot mix", s.has("packed")], ["Checked with the straightedge", s.has("checked")]]
-		"screed_fuse", "screed_igniter": return [["The screed gets hot", at_job and float(i.heat) > 150.0], ["The burner is off again", at_job and not i.lit and s.has("new_fuse" if active.kind == "screed_fuse" else "new_igniter")]]
+			return [["Cracks sealed, %d of 5" % n, n == 5], ["Burner off", at_job and not i.lit]]
+		"manhole": return [["Frame raised", s.has("raised") and absf(float(i.gap)) < 0.26], ["Packed with hot mix", s.has("packed")], ["Checked with the straightedge", s.has("checked")]]
+		"screed_fuse", "screed_igniter": return [["Screed gets hot", at_job and float(i.heat) > 150.0], ["Burner back off", at_job and not i.lit and s.has("new_fuse" if active.kind == "screed_fuse" else "new_igniter")]]
 	return []
 
 
 func _craft(notes: Array) -> int:
 	var mark := 40
 	var i: Dictionary = active.info
-	for q: Array in [["cold_seal", 4, "You tried the sealer before it was hot"], ["wrong_riser", 8, "The first riser did not fit"], ["needless", 10, "You changed a good part"], ["good_load_back", 6, "You sent a good load back"]]:
+	for q: Array in [["cold_seal", 4, "You tried the sealer before it was hot"], ["wrong_riser", 8, "The first riser didn't fit"], ["needless", 10, "You replaced a good part"], ["good_load_back", 6, "You sent a good load back"]]:
 		if did(q[0]):
 			mark -= q[1] * mini(2, did(q[0]))
 			notes.append([-q[1], q[2]])

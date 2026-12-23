@@ -62,6 +62,7 @@ var _models := {}      # built props, by model, size and options
 var _glass: StandardMaterial3D
 var signs: RoomSigns
 var ceilings: Ceilings
+var joined: Joined
 ## The floor being built: its walls.
 var _walls: Array = []
 var _wall_now := {}
@@ -135,8 +136,17 @@ func mine(group: String) -> Array:
 	return root.get_tree().get_nodes_in_group(group).filter(func(n): return root.is_ancestor_of(n) and not n.is_queued_for_deletion())
 
 
+var _devices: Array = []
+var _devices_at := -1
+
+
+## Every device of the building, listed again only when one has come or gone somewhere. The list is shared:
+## filter it, never change it.
 func devices() -> Array:
-	return mine("devices")
+	if _devices_at != Device.changes:
+		_devices_at = Device.changes
+		_devices = mine("devices")
+	return _devices
 
 
 func surface(name: String) -> Material:
@@ -182,9 +192,11 @@ func build(map_data: Dictionary) -> void:
 	if shell:
 		show_glass(false)
 
+	joined = Joined.new(self)
 	ceilings = Ceilings.new(self)
 	signs = RoomSigns.new(self)
-	Props.set_power(true)
+	if not in_town:
+		Props.set_power(true)      # in the city it may be out in the building the player is in
 	power = true
 	var site: Array = map.get("site", [0, 0, 60, 60])
 	_ground(site)
@@ -211,6 +223,7 @@ func build(map_data: Dictionary) -> void:
 			await _breathe()
 	if in_town and not shell:
 		_gather_indoors()
+	await joined.finish()
 	pending_devices = map.get("devices", []).duplicate()
 
 
@@ -268,28 +281,29 @@ func _ground(site: Array) -> void:
 
 # ---------------------------------------------------------------- primitives
 
-func _box(lo: Vector3, hi: Vector3, mat: Material, collide := true, parent: Node = null) -> Node3D:
-	var size := (hi - lo).abs()
-	var centre := (lo + hi) / 2.0
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	var holder: Node3D = mi
+## A box of the building itself: drawn with the others around it, and stopping people if `collide`.
+func _box(lo: Vector3, hi: Vector3, mat: Material, collide := true) -> Dictionary:
 	if collide:
-		var body := StaticBody3D.new()
-		body.add_to_group("mountable")
-		var cs := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = size
-		cs.shape = shape
-		body.add_child(cs)
-		body.add_child(mi)
-		holder = body
-	holder.position = centre
-	(parent if parent else root).add_child(holder)
-	return holder
+		joined.solid(lo, hi)
+	var at := Transform3D(Basis.IDENTITY, (lo + hi) / 2.0)
+	if mat is ShaderMaterial and mat.get_shader_parameter("pattern") == 9:
+		# Joinery: its grain runs from its own middle, so it stays by itself.
+		var mi := MeshInstance3D.new()
+		mi.mesh = _box_mesh((hi - lo).abs())
+		mi.material_override = mat
+		mi.position = at.origin
+		root.add_child(mi)
+		return {}
+	return joined.box(at, (hi - lo).abs(), mat)
+
+
+## The same size of box is the same mesh, so that the renderer can draw all of them at once.
+func _box_mesh(size: Vector3) -> BoxMesh:
+	if not _models.has(size):
+		var bm := BoxMesh.new()
+		bm.size = size
+		_models[size] = bm
+	return _models[size]
 
 
 ## Small things are left out from far off, where they would be a few pixels: a large building has
@@ -335,7 +349,7 @@ func _place_occluder() -> void:
 	root.add_child(oi)
 
 
-func _slab(lo: Vector3, hi: Vector3, surf: String, collide := true) -> Node3D:
+func _slab(lo: Vector3, hi: Vector3, surf: String, collide := true) -> Dictionary:
 	_hides(lo, hi)
 	return _box(lo, hi, surface(surf), collide)
 
@@ -383,11 +397,11 @@ func _floor(f: Dictionary) -> void:
 		elif room.has("light_spacing"):
 			# Open to the roof deck: high-bay fixtures hang a little below it.
 			var deck: float = room.get("ceiling_height", h)
-			ceilings.furnish(room, null, y + deck, deck)
+			ceilings.furnish(room, {}, y + deck, deck)
 			_room_probe(r, y, deck)
 		elif _is_service(room):
 			# Bare rooms under the deck: a strip light, and no probe (they stay as they were).
-			ceilings.furnish(room, null, y + float(room.get("ceiling_height", h)), h)
+			ceilings.furnish(room, {}, y + float(room.get("ceiling_height", h)), h)
 			_room_probe(r, y, float(room.get("ceiling_height", h)))
 		if room.get("ceiling", "ceiling") == "none" and String(room.get("name", "")).to_lower().begins_with("stair") and not _is_service(room) and not room.has("ceiling_height"):
 			_room_probe(r, y, h)
@@ -704,24 +718,19 @@ func _wall_piece(a: Vector2, dir: Vector2, s0: float, s1: float, y0: float, y1: 
 	if not ext:
 		# Its top would else lie in the floor above and show through it.
 		y1 -= 0.004
-	var body := _box(Vector3(lo2.x, y0, lo2.y), Vector3(hi2.x, y1, hi2.y), surface(inside))
-	if ext and outside != inside:
+	var lo := Vector3(lo2.x, y0, lo2.y)
+	var hi := Vector3(hi2.x, y1, hi2.y)
+	_box(lo, hi, surface(inside), false)
+	var skinned := ext and outside != inside
+	joined.solid(lo, hi, Vector3(n.x, 0, n.y) if skinned else Vector3.ZERO)
+	if skinned:
 		# The building's outside face: a thin skin on the side given by `outside_side`.
-		var skin := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		var size := Vector3(hi2.x - lo2.x, y1 - y0, hi2.y - lo2.y)
+		var size := hi - lo
 		if abs(n.x) > 0.5:
 			size.x = 0.02
 		else:
 			size.z = 0.02
-		bm.size = size
-		skin.mesh = bm
-		skin.material_override = surface(outside)
-		skin.set_meta("wall_skin", true)
-		body.add_child(skin)
-		skin.set_meta("normal", n)
-		skin.position = Vector3(n.x, 0, n.y) * (t / 2.0 + 0.011)
-		skin.add_to_group("wall_skins")
+		joined.box(Transform3D(Basis.IDENTITY, (lo + hi) / 2.0 + Vector3(n.x, 0, n.y) * (t / 2.0 + 0.011)), size, surface(outside), false)
 
 
 ## How far a wall runs on past its end so the corner closes: into the wall it meets, stopping just
@@ -746,9 +755,7 @@ func _past_end(at: Vector2, dir: Vector2, t: float) -> float:
 
 func _glass_pane(mid: Vector2, dir: Vector2, w: float, y0: float, y1: float, ext: bool) -> void:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(w, y1 - y0, 0.02)
-	mi.mesh = bm
+	mi.mesh = _box_mesh(Vector3(w, y1 - y0, 0.02))
 	mi.material_override = _glass
 	mi.position = Vector3(mid.x, (y0 + y1) / 2.0, mid.y)
 	mi.rotation.y = -atan2(dir.y, dir.x)
@@ -756,23 +763,22 @@ func _glass_pane(mid: Vector2, dir: Vector2, w: float, y0: float, y1: float, ext
 	root.add_child(mi)
 	# A dark metal frame with mullions about a metre apart, and a sill that sheds rain outside.
 	var frame := surface("dark")
-	var holder := Node3D.new()
-	holder.position = Vector3(mid.x, 0, mid.y)
-	holder.rotation.y = mi.rotation.y
-	root.add_child(holder)
+	var turn := Transform3D(Basis(Vector3.UP, mi.rotation.y), Vector3(mid.x, 0, mid.y))
+	var bar := func(lo: Vector3, hi: Vector3, mat: Material) -> void:
+		joined.box(turn * Transform3D(Basis.IDENTITY, (lo + hi) / 2.0), (hi - lo).abs(), mat, false)
 	const BAR := 0.05
 	var hw := w / 2.0
 	for yy in [y0 + BAR / 2.0, y1 - BAR / 2.0]:
-		_box(Vector3(-hw, yy - BAR / 2.0, -0.05), Vector3(hw, yy + BAR / 2.0, 0.05), frame, false, holder)
+		bar.call(Vector3(-hw, yy - BAR / 2.0, -0.05), Vector3(hw, yy + BAR / 2.0, 0.05), frame)
 	var panes := maxi(1, roundi(w / 1.1))
 	for i in panes + 1:
 		var x := clampf(-hw + w * i / panes, -hw + BAR / 2.0, hw - BAR / 2.0)
-		_box(Vector3(x - BAR / 2.0, y0 + BAR, -0.045), Vector3(x + BAR / 2.0, y1 - BAR, 0.045), frame, false, holder)
+		bar.call(Vector3(x - BAR / 2.0, y0 + BAR, -0.045), Vector3(x + BAR / 2.0, y1 - BAR, 0.045), frame)
 	if not ext:
 		return
 	var n := Vector2(-dir.y, dir.x)
 	var out := 1.0 if _outward(mid, n) == n else -1.0
-	_box(Vector3(-hw - 0.05, y0 - 0.07, 0.05 * out), Vector3(hw + 0.05, y0 + 0.004, (WALL_EXTERIOR / 2.0 + 0.06) * out), surface("precast"), false, holder)
+	bar.call(Vector3(-hw - 0.05, y0 - 0.07, 0.05 * out), Vector3(hw + 0.05, y0 + 0.004, (WALL_EXTERIOR / 2.0 + 0.06) * out), surface("precast"))
 
 
 ## Doors that shut themselves: the building's outside doors, stairs, restrooms, guest rooms and the
@@ -1017,14 +1023,25 @@ func _table(lo: Vector3, hi: Vector3) -> void:
 	body.add_child(cs)
 	body.position = (lo + hi) / 2.0
 	root.add_child(body)
-	var mat := surface("oak")
-	var half := (hi - lo) / 2.0
-	_box(Vector3(-half.x, half.y - 0.04, -half.z), half, mat, false, body)
-	var leg := 0.05
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			var c := Vector3(sx * (half.x - 0.06), 0.0, sz * (half.z - 0.06))
-			_box(Vector3(c.x - leg / 2.0, -half.y, c.z - leg / 2.0), Vector3(c.x + leg / 2.0, half.y - 0.04, c.z + leg / 2.0), mat, false, body)
+	var size := hi - lo
+	var key := "table %s" % size.snappedf(0.001)
+	if not _models.has(key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var half := size / 2.0
+		var part := func(a: Vector3, b: Vector3) -> void:
+			st.append_from(_box_mesh(b - a), 0, Transform3D(Basis.IDENTITY, (a + b) / 2.0))
+		part.call(Vector3(-half.x, half.y - 0.04, -half.z), half)
+		var leg := 0.05
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var c := Vector3(sx * (half.x - 0.06), 0.0, sz * (half.z - 0.06))
+				part.call(Vector3(c.x - leg / 2.0, -half.y, c.z - leg / 2.0), Vector3(c.x + leg / 2.0, half.y - 0.04, c.z + leg / 2.0))
+		st.set_material(surface("oak"))
+		_models[key] = st.commit()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _models[key]
+	body.add_child(mi)
 
 
 ## A chair at every seat people use (Crowd's seats, beside tables and desks; booths have their
@@ -1078,6 +1095,9 @@ func place_devices(space: PhysicsDirectSpaceState3D) -> void:
 				var again := snap_to_surface(space, Vector3(moved.x, at.y, moved.z), normal)
 				if not again.is_empty():
 					hit = again
+			if not d.has("normal"):
+				hit = _apart(space, hit, normal)
+			_hung[_hung_key(hit.position)] = true
 		if hit.is_empty():
 			push_warning("device %s at %s found no surface" % [d.id, at])
 			continue
@@ -1101,6 +1121,39 @@ func place_devices(space: PhysicsDirectSpaceState3D) -> void:
 			# On an exterior wall the plate sits on the brick skin, like the device.
 			_name_plate(dev, d.label, mount_point(hit), hit.normal)
 	pending_devices.clear()
+
+
+## Where something already hangs from a ceiling, by squares this wide.
+var _hung := {}
+const APART := 0.3
+
+
+static func _hung_key(p: Vector3) -> Vector3i:
+	return Vector3i((p / APART).round())
+
+
+func _crowded(p: Vector3) -> bool:
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			if _hung.has(_hung_key(p) + Vector3i(x, 0, z)):
+				return true
+	return false
+
+
+## A detector planned on the very spot of a sprinkler head would sit inside it, where nobody could see or
+## test it: it goes a step to the side, in the same room and on the same ceiling.
+func _apart(space: PhysicsDirectSpaceState3D, hit: Dictionary, normal: Vector3) -> Dictionary:
+	var at: Vector3 = hit.position
+	if not _crowded(at):
+		return hit
+	for step: Vector3 in [Vector3(0.75, 0, 0), Vector3(-0.75, 0, 0), Vector3(0, 0, 0.75), Vector3(0, 0, -0.75)]:
+		var to := at + step
+		if _crowded(to) or _clear_step(to) != to or room_index(to + normal * 0.5) != room_index(at + normal * 0.5):
+			continue
+		var there := snap_to_surface(space, to, normal)
+		if not there.is_empty() and absf(there.position.y - at.y) < 0.02:
+			return there
+	return hit
 
 
 ## A ceiling device's spot moved off any light panel it would sit on: out past the panel's
@@ -1142,13 +1195,8 @@ static func _vec(a: Array) -> Vector3:
 ## on the thin brick/siding skin that sits just outside the wall's collider.
 static func mount_point(hit: Dictionary) -> Vector3:
 	var pos: Vector3 = hit.position
-	var body := hit.collider as Node
-	if body:
-		for c in body.get_children():
-			if c.has_meta("wall_skin"):
-				var n2: Vector2 = c.get_meta("normal")
-				if Vector3(n2.x, 0, n2.y).dot(hit.normal) > 0.9:
-					return pos + hit.normal * SKIN_OUTSET
+	if Joined.skin_at(hit).dot(hit.normal) > 0.9:
+		return pos + hit.normal * SKIN_OUTSET
 	return pos
 
 

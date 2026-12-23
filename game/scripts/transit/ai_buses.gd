@@ -28,6 +28,8 @@ func _process(delta: float) -> void:
 	for c: Traffic.Car in _mine:
 		called += maxi(0, int(_left.get(c.uid, 0)) - c.calls.size())
 		_left[c.uid] = c.calls.size()
+	if _left.size() > 40:
+		_left.clear()
 	if _mine.size() < (MOST if GameState.quality > 0 else 1) and tr.demand() > 0.3:
 		_put(tr)
 

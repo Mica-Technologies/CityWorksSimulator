@@ -86,6 +86,8 @@ func step() -> void:
 	clock = fposmod(clock + 0.1, 86400.0)
 	for s in awake:
 		if s.catch_up > 0:
+			# It still has this tenth of a second to make up, or it would come out late and stay late.
+			s.catch_up += 1
 			continue
 		s.tick()
 		for e: String in s.cab.events:
@@ -94,6 +96,13 @@ func step() -> void:
 		s.cab.events.clear()
 		if views.has(s.id):
 			views[s.id].update()
+
+
+## Another time of day, here and at every signal that is running. One that is catching up is still that far behind.
+func set_clock(to: float) -> void:
+	clock = to
+	for s in awake:
+		s.ctl.clock = fposmod(to - s.catch_up * 0.1, 86400.0)
 
 
 func run_ahead(s: SignalSite, ticks: int) -> void:

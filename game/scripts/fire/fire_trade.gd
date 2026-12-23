@@ -27,8 +27,8 @@ func _init() -> void:
 	title = "Life safety"
 	icon = "alarm"
 	company = COMPANY
-	blurb = "Fire alarms, sprinklers and emergency lights in the buildings of the city."
-	pitch = "You are a life safety technician at Lanternfield Life Safety. Read the panel, find what is wrong in the rooms, mend it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 comes through the lights for nothing."
+	blurb = "Fire alarms, sprinklers and emergency lights in the city's buildings."
+	pitch = "You're a life safety technician at Lanternfield Life Safety. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 rolls for nothing."
 	home = "life"
 	levels = LEVELS
 	steps = STEPS
@@ -84,7 +84,7 @@ func card_line(j: Dictionary) -> String:
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), "tablet and phone"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 
 
 func marks() -> Array:
@@ -163,11 +163,11 @@ func make(kind: String, p: Premises.Place = null) -> Dictionary:
 
 
 func inspection(p: Premises.Place = null, kind := "inspect") -> Dictionary:
-	var r: Array = ["Yearly inspection", "Our certificate runs out this month. The insurers want the whole fire alarm tested, and it in writing.", 75, 640.0, FireFaults.FOUND.keys()] if kind == "inspect" else EgressWork.ROUNDS[kind]
+	var r: Array = ["Yearly inspection", "Our certificate runs out this month. The insurance company wants the whole fire alarm tested, in writing.", 75, 640.0, FireFaults.FOUND.keys()] if kind == "inspect" else EgressWork.ROUNDS[kind]
 	var j := {"kind": kind, "place": p if p else _where(kind), "title": r[0], "text": r[1], "limit": r[2], "pay": r[3], "deeds": [], "info": {}, "tried": {}, "proved": {}}
 	var flaws: Array = r[4].filter(func(k: String) -> bool: return not Egress.KINDS.has(k) or FireFaults.can(j.place, k))
 	if FireFaults.big(j.place):
-		j.text += " It is a big building, so three teams share it. Your part is a dozen of each."
+		j.text += " It's a big building, so three teams share it. You're doing a dozen of each."
 	j.info.flaw = flaws[_rng.randi() % flaws.size()]
 	return j
 
@@ -200,7 +200,7 @@ func _handles(p: Premises.Place, q: Dictionary) -> void:
 			e.breaker = not e.breaker
 			deed("six", e.breaker)
 			e._run(0.0, 0.0)
-			GameState.toast.emit("120 volts to every exit sign and emergency light." if e.breaker else "Every exit sign and emergency light runs on its battery.", "good" if e.breaker else "warn"), func() -> String: return "" if not mine() else ("Turn it off" if e.breaker else "It is off. Turn it on"))
+			GameState.toast.emit("Feeding 120 volts to every exit sign and emergency light." if e.breaker else "Every exit sign and emergency light is on its battery.", "good" if e.breaker else "warn"), func() -> String: return "" if not mine() else ("Turn it off" if e.breaker else "It's off. Turn it on"))
 	_six.second = func() -> void:
 		if mine() and not e.breaker and not e.own().any(func(u: Egress.Unit) -> bool: return u.ran >= 89.0):
 			game.pass_time(90.0)
@@ -252,7 +252,7 @@ func _hang_bracket(p: Premises.Place, u: Egress.Unit) -> void:
 		_base.queue_free()
 		_base = null
 		deed("fitted", "exit_sign")
-		GameState.toast.emit("The new sign is up and lit. Press TEST.", "good"), func() -> String: return "Hang the new sign" if Kit.has("exit_sign") else "The sign is gone. It needs a new one from the van")
+		GameState.toast.emit("The new sign is up and lit. Press TEST.", "good"), func() -> String: return "Hang the new sign" if Kit.has("exit_sign") else "The sign is gone. Get a new one from the van")
 
 
 ## The light meter: what falls on the surface in front of it.
@@ -283,7 +283,7 @@ func _plant() -> void:
 			u.cover.queue_free()
 			u.cover = null
 			deed("uncovered")
-			GameState.toast.emit("The banner is down. The front desk will hang it somewhere else.", "good"), "Take it down. It hides an exit sign")
+			GameState.toast.emit("The banner is down. The front desk will hang it somewhere else.", "good"), "Take it down. It's blocking an exit sign")
 	active.was = p.system.troubles.size() + p.system.supervisories.size()
 
 
@@ -315,7 +315,7 @@ func _hang_base(p: Premises.Place, f: Dictionary) -> void:
 		wire.position = Vector3(0.012 * (i - 1.5), -0.045, 0.004 * (i % 2))
 		wire.rotation = Vector3(0.25 * (i - 1.5), 0, 0.22 * (1.5 - i))
 		_base.add_child(wire)
-	Usable.make(_base, Vector3.ZERO, Vector3(0.24, 0.16, 0.24), "Detector base, empty", func() -> void: _refit(p, f), func() -> String: return "Fit the new detector" if Kit.has("smoke_detector") else "Four wires and no detector. It needs a new one from the van.")
+	Usable.make(_base, Vector3.ZERO, Vector3(0.24, 0.16, 0.24), "Detector base, empty", func() -> void: _refit(p, f), func() -> String: return "Put in the new detector" if Kit.has("smoke_detector") else "Four wires and no detector. Get a new one from the van.")
 
 
 func _refit(p: Premises.Place, f: Dictionary) -> void:
@@ -326,7 +326,7 @@ func _refit(p: Premises.Place, f: Dictionary) -> void:
 	_base.queue_free()
 	_base = null
 	deed("fitted", "smoke_detector")
-	GameState.toast.emit("The new detector is on its base. The panel takes it in at the next reset.", "good")
+	GameState.toast.emit("The new detector is on its base. The panel picks it up at the next reset.", "good")
 
 
 # ---------------------------------------------------------------- what the hands do
@@ -345,7 +345,7 @@ func _throw(p: Premises.Place) -> void:
 	w.breaker = not w.breaker
 	w.step()
 	deed("breaker", w.breaker)
-	GameState.toast.emit("The panel has its 120 volts again." if w.breaker else "The panel is on its batteries.", "good" if w.breaker else "warn")
+	GameState.toast.emit("The panel has its 120 volts back." if w.breaker else "The panel is on its batteries.", "good" if w.breaker else "warn")
 
 
 ## The words and the work for a device under the crosshair, by the tool in the hand.
@@ -373,10 +373,10 @@ func offer(c: Node, u: Usable) -> void:
 	match d.kind():
 		"detector":
 			u.act = Callable()
-			u.hint = "In alarm. It lets go when the panel is reset" if d.latched else ("Full of dust" if d.has_meta("dusty") and active.tried.has(d) else "{keys} takes the tester")
+			u.hint = "In alarm. It clears when the panel is reset" if d.latched else ("Full of dust" if d.has_meta("dusty") and active.tried.has(d) else "{keys} takes the tester")
 			if held:
 				u.act = swap.bind(d)
-				u.hint = "Change it for the new one"
+				u.hint = "Swap in the new one"
 			u.second = _clean.bind(d)
 			u.second_hint = "Open it and blow it clean"
 			u.hold = 2.0
@@ -388,17 +388,17 @@ func offer(c: Node, u: Usable) -> void:
 				u.hint = ""
 				if held:
 					u.act = swap.bind(d)
-					u.hint = "Change it for the new one"
+					u.hint = "Swap in the new one"
 			elif held and not d.latched:
 				u.act = swap.bind(d)
-				u.hint = "Change it for the new one"
+				u.hint = "Swap in the new one"
 			u.second = _behind.bind(d)
-			u.second_hint = "Take it off the box and look at its wires"
+			u.second_hint = "Take it off the box and check its wires"
 			u.hold = 2.0
 		"sprinkler":
 			if d.fused and not d.flowing:
 				u.act = _head.bind(d)
-				u.hint = "Fit the new head" if held else "Its link has gone. It needs a new head from the van"
+				u.hint = "Put in the new head" if held else "Its link is gone. Get a new head from the van"
 		"extinguisher", "cabinet":
 			if not Hands.is_extinguisher_mount(d) or not LifeState.in_sim and not d.ext_present:
 				return
@@ -406,7 +406,7 @@ func offer(c: Node, u: Usable) -> void:
 				return
 			if d.ext_used() and active.get("tried", {}).has(d):
 				u.act = _extinguisher.bind(d)
-				u.hint = "Hang the full one" if held else "Empty, and its pin is out. Bring %s from the van" % FireKit.an(Kit.low(part))
+				u.hint = "Hang the full one" if held else "Empty, and its pin is out. Get %s from the van" % FireKit.an(Kit.low(part))
 			else:
 				u.act = _look_at.bind(d)
 				u.hint = "Checked. Look again" if active.get("tried", {}).has(d) else "Check the gauge, the pin and the seal"
@@ -442,12 +442,12 @@ func _tester(d: Device, u: Usable) -> void:
 		return
 	var warm := Catalogue.sensing(d.device_id) == "heat"
 	if d.latched:
-		u.hint = "In alarm. It lets go when the panel is reset"
+		u.hint = "In alarm. It clears when the panel is reset"
 	elif d._smoke_timer > 0.0:
 		u.hint = "Warming it" if warm else "Smoke is going in"
 	else:
 		u.act = _try.bind(d)
-		u.hint = "Put warm air on it" if warm else "Put smoke on it"
+		u.hint = "Blow warm air on it" if warm else "Put smoke on it"
 
 
 func _try(d: Device) -> void:
@@ -455,7 +455,7 @@ func _try(d: Device) -> void:
 	var w := of(d)
 	if d.system == null:
 		deed("tried", d.device_id)
-		GameState.toast.emit("Nothing. Its light stays dark." if not w.lifted.has(w.of(d)) else "Its circuit is lifted at the panel, so nothing comes of it.", "warn")
+		GameState.toast.emit("Nothing. Its light stays dark." if not w.lifted.has(w.of(d)) else "Its circuit is lifted at the panel, so nothing happens.", "warn")
 		return
 	d.interact(game.player)
 
@@ -476,7 +476,7 @@ func swap(d: Device) -> void:
 	if not active.is_empty():
 		active.proved.erase(d)
 	w.mend(d)
-	GameState.toast.emit("New %s fitted. Test it before you go." % Kit.low(part), "good")
+	GameState.toast.emit("New %s installed. Test it before you go." % Kit.low(part), "good")
 
 
 func _clean(d: Device) -> void:
@@ -489,7 +489,7 @@ func _clean(d: Device) -> void:
 	d.fire_sense(false)
 	active.proved.erase(d)
 	deed("cleaned", true)
-	GameState.toast.emit("A cloud of plaster dust comes out. Test it, and it will be good for years.", "good")
+	GameState.toast.emit("A cloud of plaster dust comes out. Test it, and it'll be good for years.", "good")
 
 
 ## Off the wall, a look at the terminals, and back.
@@ -499,14 +499,14 @@ func _behind(d: Device) -> void:
 	deed("behind", d.device_id)
 	if w.open.has(d):
 		w.mend(d)
-		GameState.toast.emit("One wire had come off its screw. It is back under it, tight.", "good")
+		GameState.toast.emit("One wire had come off its screw. It's back on, nice and tight.", "good")
 	elif w.ground == d:
 		if Kit.draw("wire_kit").is_empty():
 			GameState.toast.emit("A wire is pinched under the box, down to the copper. You need a wire kit from the van.", "warn")
 			return
 		w.ground = null
 		w.step()
-		GameState.toast.emit("The pinched wire is cut back, joined and clear of the box.", "good")
+		GameState.toast.emit("The pinched wire is cut back, spliced and clear of the box.", "good")
 	else:
 		GameState.toast.emit("The wires are tight and nothing touches the box.", "info")
 
@@ -522,7 +522,7 @@ func _head(d: Device) -> void:
 func _look_at(d: Device) -> void:
 	_mark(d)
 	deed("checked", d.device_id)
-	GameState.toast.emit("The needle is in the red and the pin is out: it has been used." if d.ext_used() else "Needle in the green, pin in, seal unbroken. You sign the tag.", "warn" if d.ext_used() else "good")
+	GameState.toast.emit("The needle is in the red and the pin is out: it's been used." if d.ext_used() else "Needle in the green, pin in, seal unbroken. You sign the tag.", "warn" if d.ext_used() else "good")
 
 
 func _extinguisher(d: Device) -> void:
@@ -533,7 +533,7 @@ func _extinguisher(d: Device) -> void:
 	d.recharge()
 	Kit.take_out(part, {"empty": true})
 	deed("fitted", part)
-	GameState.toast.emit("A full one hangs there now, tag signed. The empty one goes back for refilling.", "good")
+	GameState.toast.emit("There's a full one there now, tag signed. The empty one goes back for a refill.", "good")
 
 
 func _battery(d: Device) -> void:
@@ -565,7 +565,7 @@ func _touched(c: Node) -> void:
 	var d := c as Device
 	_mark(d)
 	if d.kind() == "valve" and d.valve_open:
-		active.info.shut = true
+		active.tried[d] = true
 	if d.kind() == "valve" and d.valve_open and not game.watch.on_test(active.place.id):
 		deed("untold")
 
@@ -604,8 +604,8 @@ func _look() -> void:
 					active.proved[d] = true
 			"valve":
 				if not d.valve_open:
-					active.info.shut = true
-				elif active.info.get("shut", false):
+					active.tried[d] = true
+				elif active.tried.has(d):
 					active.proved[d] = true
 			"horn", "hornstrobe", "speaker", "speakerstrobe":
 				if loud and absf(d.global_position.y - me.y) < 3.4 and Vector2(d.global_position.x - me.x, d.global_position.z - me.z).length() < NEAR:
@@ -619,7 +619,7 @@ func _look() -> void:
 ## The tester in the hand, with its cup over the detector that is pointed at.
 func _hold(delta: float) -> void:
 	var pl := game.player
-	var show_ := Kit.tool == "keys" and pl.truck == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
+	var show_ := Kit.tool == "keys" and pl.truck == null and pl.bike == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
 	if _pole == null:
 		if not show_:
 			return
@@ -779,12 +779,12 @@ func checks() -> Array:
 		var water := FireFaults.of_kind(p, ["riser", "valve"])
 		list.append(["Detectors tested, %d of %d" % [_count(det, active.tried), det.size()], _count(det, active.tried) >= det.size(), true])
 		list.append(["Pull stations tested, %d of %d" % [_count(pull, active.proved), pull.size()], _count(pull, active.proved) >= pull.size(), true])
-		list.append(["Horns and strobes looked at in alarm, %d of %d" % [_count(horn, active.tried), horn.size()], _count(horn, active.tried) >= horn.size(), true])
+		list.append(["Horns and strobes checked in alarm, %d of %d" % [_count(horn, active.tried), horn.size()], _count(horn, active.tried) >= horn.size(), true])
 		list.append(["Extinguishers checked, %d of %d" % [_count(hand, active.tried), hand.size()], _count(hand, active.tried) >= hand.size(), true])
 		list.append(["Waterflow and valve switch tested", _count(water, active.proved) >= water.size(), true])
 		list.append(["Panel batteries load-tested", w.loaded != "" or proved("batteries"), true])
 	else:
-		list.append(["The fault is put right", FireFaults.fixed(p, w, active.fault)])
+		list.append(["Fault fixed", FireFaults.fixed(p, w, active.fault)])
 		if Egress.KINDS.has(active.kind):
 			list.append_array(EgressWork.rows(self, p.fire.egress))
 		var t := _test()
@@ -840,10 +840,10 @@ func close(said: String) -> Dictionary:
 		notes.append([-18, "Set off an alarm without telling the monitoring station"])
 	if did("emptied") > 0:
 		care -= 8
-		notes.append([-8, "Everybody walked out: nobody had told them it was a test"])
+		notes.append([-8, "Everybody walked out: nobody told them it was a test"])
 	if did("untold") > 0:
 		care -= 6
-		notes.append([-6, "Shut the sprinkler valve without a word to anyone"])
+		notes.append([-6, "Shut the sprinkler valve without telling anyone"])
 	care = maxi(0, care)
 	var total := care
 	var most := 5
@@ -860,13 +860,13 @@ func close(said: String) -> Dictionary:
 		var flaw: String = active.info.flaw
 		if said == flaw and fixed:
 			total += 15
-			notes.append([15, "Found it: %s" % cause(flaw).to_lower() if flaw != "none" else "A sound system, and you said so"])
+			notes.append([15, "Found it: %s" % cause(flaw).to_lower() if flaw != "none" else "Nothing wrong with the system, and you said so"])
 		elif said == flaw:
 			total += 6
-			notes.append([6, "Found, but not put right: %s" % cause(flaw).to_lower()])
+			notes.append([6, "Found but not fixed: %s" % cause(flaw).to_lower()])
 		elif fixed:
 			total += 7
-			notes.append([7, "All is right, but the report should say: %s" % cause(flaw).to_lower()])
+			notes.append([7, "All good now, but the report should say: %s" % cause(flaw).to_lower()])
 		else:
 			most = mini(most, 3)
 			notes.append([-15, "Missed: %s" % cause(flaw).to_lower()])
@@ -878,17 +878,17 @@ func close(said: String) -> Dictionary:
 		var waste: int = active.deeds.filter(func(d: Array) -> bool: return d[0] == "changed" and not d[1]).size()
 		if waste > 0:
 			right -= mini(9, waste * 3)
-			notes.append([-mini(9, waste * 3), "%d good part%s changed without need" % [waste, "" if waste == 1 else "s"]])
+			notes.append([-mini(9, waste * 3), "%d good part%s replaced for no reason" % [waste, "" if waste == 1 else "s"]])
 		total += right
 		if said == active.kind:
 			total += 20
-			notes.append([20, "Named the true cause: %s" % cause(said).to_lower()])
+			notes.append([20, "Found the real cause: %s" % cause(said).to_lower()])
 		else:
-			notes.append([0, "The true cause was: %s" % cause(active.kind).to_lower()])
+			notes.append([0, "The real cause was: %s" % cause(active.kind).to_lower()])
 		if active.info.get("signed", false):
 			total += 10
 		else:
-			notes.append([-10, "The log book at the panel was not signed"])
+			notes.append([-10, "You didn't sign the log book at the panel"])
 	var time := maxi(0, 15 - int(maxf(0.0, minutes / active.limit - 1.0) * 20.0))
 	if time < 15:
 		notes.append([time - 15, "Took %d minutes; the target was %d" % [int(minutes), active.limit]])
@@ -896,7 +896,7 @@ func close(said: String) -> Dictionary:
 	var stars := mini(most, 5 if total >= 95 else (4 if total >= 85 else (3 if total >= 70 else (2 if total >= 55 else 1))))
 	var bill := 450.0 if did("engine") > 0 else 0.0
 	if bill > 0.0:
-		notes.append([0, "The fire department's bill for a false alarm, $%d, comes to the shop" % int(bill)])
+		notes.append([0, "The fire department billed the shop $%d for a false alarm" % int(bill)])
 	var pay: float = active.pay * [0.5, 0.75, 0.9, 1.0, 1.1][stars - 1]
 	var r := {"kind": active.kind, "fixed": fixed, "title": active.title, "place": p, "total": total, "stars": stars, "notes": notes, "pay": pay, "parts": Kit.spent, "bill": bill, "minutes": minutes, "was": level(), "said": said}
 	if not practice:

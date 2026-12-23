@@ -31,6 +31,7 @@ static var spent := 0.0
 
 static func reset() -> void:
 	carried.clear()
+	BikeBag.items.clear()
 	stock.clear()
 	for k: String in PARTS if sorts.is_empty() else sorts:
 		stock[k] = PARTS[k][2]
@@ -45,7 +46,7 @@ static func low(type: String) -> String:
 
 
 static func title(item: Dictionary) -> String:
-	return PARTS[item.type][0] + ("" if item.new else " (taken out)")
+	return PARTS[item.type][0] + ("" if item.new else (" (taken out)" if not item.has("tested") else (" (tested, good)" if item.tested else " (tested, bad)")))
 
 
 static func load_up(type: String) -> bool:
@@ -63,6 +64,15 @@ static func put_back(i: int) -> void:
 		stock[item.type] += 1
 	carried.remove_at(i)
 	chosen = clampi(chosen, 0, maxi(0, carried.size() - 1))
+
+
+## What the truck has, with the new parts now in the hand put back in it: this is what is kept between sessions.
+static func all_told() -> Dictionary:
+	var out := stock.duplicate()
+	for c in carried:
+		if c.new:
+			out[c.type] = out.get(c.type, 0) + 1
+	return out
 
 
 static func has(type: String) -> bool:

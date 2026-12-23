@@ -32,6 +32,12 @@ is not in normal operation and threefold where its clearances are too short.
 **Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
 turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
 
+**The work bicycle.** `work_bike.gd` is power on the pedals against drag, rolling and the slope; the bars turn only as
+far as a rider would lean. It feels for the ground under each wheel and just ahead, so a kerb is ridden up and stairs
+are a wall. `bikes.gd` keeps it and puts whoever rides one, here or in another player's game, among the guests of
+`cyclists.gd`, where cars and detectors look. `bike_bag.gd` holds what fits in the bag (`SIZES`) and which calls need
+no more than that (`LIGHT`): a new small part or call goes in there.
+
 **Walk-through.** `coach.gd` holds, for each fault, the steps of the diagnosis in order. Each step tests the real
 state of the signal and what the player has done, and the first one not done is shown. So it can be switched on in
 the middle of a call, and it follows a player who goes their own way. It says what a reading means before it says
@@ -41,6 +47,29 @@ what to do about it. The lessons are practice calls with it switched on.
 with how worn each is, orders, overtime and nights on call. A worn signal grows a small fault (`FLAWS`) that nothing
 reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
 It is saved with the rest in `career.json`, and does nothing in practice.
+
+**The signal shop.** A working day of the signal trade starts and ends there (`shop_day.gd`); practice, lessons and tests
+start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own, `shelf`, apart from the truck's
+`Kit.stock`: morning deliveries go there and a courier's go to the truck. The test bench (`test_bench.gd`) is a real
+`SignalSite` and `Cabinet3D` copied from one in the street, with made-up traffic. A part keeps its fault when it is put
+in a socket, so the bench shows what the street did.
+
+
+**Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
+a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
+it, a little before the call, and keeps the city's own engines away. The sprinklers are the ones the life safety technician
+looks after, so a valve left shut makes a bigger fire. `engine_pump.gd` turns pressure into flow: friction goes by the square
+of the flow, a tank lasts five minutes on one line, and a hydrant gives what `water_net.gd` says it gives, which may be
+nothing. A stream has a strength from its flow, and fog cools the smoke more than it wets the fuel. Air, pump, car fire and
+marks are plain numbers and are tested without the city. Nobody dies in the game: people are brought out, and a player who
+runs out of air is pulled out by their partner. Marks are the signal trade's: 35, 20, 20, 15 and 10.
+
+**Needs.** `needs.gd` holds water, food and energy as plain numbers, stepped by the minute from how hard the technician
+works, the heat and the hour. `upkeep.gd` ties it to the player without knowing the trade: it reads the clock and how
+they move, and sets two numbers on the player, how fast they run and how long handwork takes. Being low is told first,
+shows later and never stops a job or costs marks. A break moves the clock but not the time on the call. The wallet is
+the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
+computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
 
 **Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
 cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
@@ -84,9 +113,44 @@ goes on file in `SignalSite.filed`, so it outlives a repair.
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
 
+**Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
+`snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
+Only streets near the player or already worked on have cells. Every other street is read off a few sample streets that
+nobody plows, by how many cars it has, and the marking compares with those too. A storm runs ten times as fast as the
+clock. `snow_sheet.gd` draws it from a small picture of the cells. Where a turn lane opens, the lanes swing out;
+`straight` and `real` convert between the road as it is and the strips.
+
+**Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
+transformers, broken parts. `ledger.gd` finds what has changed in them and sends only that, by way of the host, whose
+order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
+lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
+nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
+
+**Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
+them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is
+chosen, the walk-through and the ring round the next thing to touch. Amber is a clear yellow and is kept for warnings,
+red for danger and green for what is right, so none of the three is ever decoration. Real things keep their real
+colors: signs, lamps and vehicles, and blue for the police.
+
 **World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.
+
+**Dispatch.** `incidents.gd` lists every kind of call: who is needed, in which order, how urgent it is and which kinds of
+job of each trade are behind it. The job is made by the trade itself, with its own place and its own words. `dispatch_board.gd`
+keeps the calls and units and knows nothing of the city, so it can be tested alone. The city's own crews drive and work by the
+clock; a player gets the job on their own list and is done when their report is in (`dispatch_link.gd`). Marks start at 100. A crew
+sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
+waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
+
+**Patients.** `patient.gd` is a person as plain numbers, stepped once a second. One hidden number says how bad the trouble
+is, from 0 to 1: it grows by itself, a right treatment brings it down after a while and a wrong one pushes it up. Heart
+rate, pressure, oxygen, sugar and the rest follow it a little behind, so nothing is scripted and measuring twice shows
+what a treatment did. `medic_kit.gd` has the conditions, treatments, answers and standing orders as tables. Marks: 35 for
+safety, 20 for the right treatment and nothing else, 20 for the diagnosis, 15 for time and 10 for the record. Patients are
+invented adults, nothing graphic is shown or told, and nobody dies: a heart that does not start again is handed over with
+"resuscitation continues at the hospital". The other ambulances are `ems_runs.gd`, the fire engines' driving with
+another vehicle; anything can ask for one with `game.medic.request_ambulance(at, nature)`.
 
 **Adding a job.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a

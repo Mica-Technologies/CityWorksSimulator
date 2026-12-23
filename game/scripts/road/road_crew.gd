@@ -5,15 +5,15 @@ extends Crew
 ## and cones first, and the lane opens again only when the paint is dry and everything is back on the truck.
 
 const KINDS := {
-	"pothole": ["Pothole", ["A driver lost a hubcap in it this morning.", "It has been there since the thaw and now it has a name.", "The bus driver goes round it. The next car did not."], 16, 210, 0, "Pothole"],
-	"signdown": ["Stop sign down", ["Somebody drove over the stop sign and kept going.", "The stop sign lies in the grass. People are not stopping."], 12, 220, 0, "Stop sign down"],
-	"cracks": ["Seal the cracks", ["Water gets in, and in January it breaks the road. Seal them while it is dry.", "The road is sound but it is opening up. Seal what you find."], 14, 230, 1, "Seal the cracks"],
-	"crosswalk": ["Paint a crosswalk", ["The other half was done yesterday. Finish it before school is out.", "Half a crosswalk is no use to anybody. Paint the rest."], 16, 260, 1, "Paint a crosswalk"],
-	"potholes": ["A row of potholes", ["Three of them in one lane, like stepping stones.", "They have been patched twice by somebody in a hurry."], 26, 380, 2, "A row of potholes"],
+	"pothole": ["Pothole", ["A driver lost a hubcap in it this morning.", "It's been there since the thaw, and by now it has a name.", "The bus driver goes around it. The next car didn't."], 16, 210, 0, "Pothole"],
+	"signdown": ["Stop sign down", ["Somebody drove over the stop sign and kept going.", "The stop sign is lying in the grass. People aren't stopping."], 12, 220, 0, "Stop sign down"],
+	"cracks": ["Seal the cracks", ["Water gets in, and in January it breaks the road. Seal them while it's dry.", "The road is solid, but it's opening up. Seal what you find."], 14, 230, 1, "Seal the cracks"],
+	"crosswalk": ["Paint a crosswalk", ["The other half was done yesterday. Finish it before school is out.", "Half a crosswalk doesn't help anybody. Paint the rest."], 16, 260, 1, "Paint a crosswalk"],
+	"potholes": ["A row of potholes", ["Three of them in one lane, like stepping stones.", "They've been patched twice by somebody in a hurry."], 26, 380, 2, "A row of potholes"],
 	"stencil": ["Paint SLOW on the road", ["People come over this hill at fifty. Paint SLOW in the lane.", "The neighbors asked for a word on the road. SLOW, white, eight feet tall."], 16, 270, 2, "Paint SLOW on the road"],
-	"centre": ["Center line worn away", ["You cannot see the yellow when it rains.", "Two cars met in the middle last week. The line is nearly gone."], 16, 310, 2, "Center line worn away"],
-	"loopcut": ["Cut in a loop", ["The signal shop wants a loop here. Saw it, wire it, seal it. They do the splice.", "The old loop is torn. Cut a new six by six and bring the wire to the curb."], 22, 420, 3, "Cut in a loop"],
-	"lanes": ["Lane lines worn away", ["People drift from lane to lane because the dashes are gone.", "Repaint the dashes where they were. Do not paint the gaps."], 18, 390, 3, "Lane lines worn away"],
+	"centre": ["Center line worn away", ["You can't see the yellow when it rains.", "Two cars met in the middle last week. The line is nearly gone."], 16, 310, 2, "Center line worn away"],
+	"loopcut": ["Cut in a loop", ["The signal shop wants a loop here. Saw it, wire it, seal it. They'll do the splice.", "The old loop is torn. Cut a new six by six and bring the wire to the curb."], 22, 420, 3, "Cut in a loop"],
+	"lanes": ["Lane lines worn away", ["People drift from lane to lane because the dashes are gone.", "Repaint the dashes where they were. Don't paint the gaps."], 18, 390, 3, "Lane lines worn away"],
 }
 const PARTS := {"mix": ["Hot asphalt, for one hole", 38, 6], "tack": ["Can of tack coat", 18, 3], "sealant": ["Joint sealant", 31, 3], "white": ["White traffic paint", 44, 3], "yellow": ["Yellow traffic paint", 46, 2], "loop_wire": ["Loop wire", 27, 2], "post": ["Sign post", 38, 2], "stop_face": ["Stop sign face", 64, 2]}
 const NEEDS := {"tack": "tack", "sealer": "sealant", "wire": "loop_wire", "post": "post", "face": "stop_face", "gun": "white"}
@@ -43,7 +43,7 @@ func _init() -> void:
 	icon = "cone"
 	company = "City Highway Division"
 	blurb = "Potholes, paint, saw cuts and signs, behind your own cones."
-	pitch = "You look after the city's streets. Close a lane with signs and cones, then fill potholes with hot asphalt, seal cracks, push the line striper, spray crosswalks through a template, saw a loop into the road, or put a stop sign back up. Then open the lane again."
+	pitch = "You take care of the city's streets. Close a lane with signs and cones, then fill potholes with hot asphalt, seal cracks, push the line striper, spray crosswalks through a template, saw a loop into the road, or put a stop sign back up. Then open the lane again."
 	home = "dpw"
 	levels = ["Laborer", "Equipment operator", "Skilled operator", "Working foreman", "Road superintendent"]
 	parts = PARTS
@@ -73,6 +73,14 @@ func kinds() -> Dictionary:
 
 func alike(_kind: String) -> Array:
 	return []
+
+
+func scenery() -> Array:
+	return [_scene] if is_instance_valid(_scene) else []
+
+
+func in_the_way() -> Array:
+	return zone.obstacles() if is_instance_valid(zone) else []
 
 
 func outfit() -> void:
@@ -119,9 +127,12 @@ func _find_place(j: Dictionary) -> void:
 	var many: bool = j.kind == "lanes"
 	var on: Array = {"centre": ["collector", "minor"], "loopcut": ["collector", "minor"], "potholes": ["collector", "minor", "local"], "stencil": ["local", "collector"], "lanes": ["major"], "pothole": ["local", "collector"]}.get(j.kind, ["local"])
 	var long: float = LONG[j.kind]
-	var room := 62.0 if many else 45.0
+	var tail := long + 13.0 + WorkZone.after(many)      # the zone runs on past the work, for the truck
 	var clear_ := 95.0 if j.kind in ["centre", "lanes"] else 24.0      # away from where the lines open for a turn lane
-	var list := _edges(on, maxf(long + room + 40.0, clear_ * 2.0 + long + 6.0))
+	var list := _edges(on, clear_ * 2.0 + long + 6.0)
+	list = list.filter(func(q: int) -> bool:
+		var d: Dictionary = game.main.world.net.edges[q]
+		return float(d.len) > maxf(WorkZone.before(d, many) + 1.5, clear_) + maxf(tail, clear_ + long))
 	if list.is_empty():
 		return
 	for t in 12:
@@ -130,8 +141,8 @@ func _find_place(j: Dictionary) -> void:
 		var side := 1.0 if _rng.randf() < 0.5 else -1.0
 		var l := float(e.len)
 		# `s` is where a car in the closed lane comes upon the work.
-		var lo := maxf(room, clear_)
-		var hi := l - maxf(long + 34.0, clear_ + long)
+		var lo := maxf(WorkZone.before(e, many) + 1.5, clear_)
+		var hi := l - maxf(tail, clear_ + long)
 		if hi < lo:
 			continue
 		var u := _rng.randf_range(lo, hi)
@@ -239,6 +250,16 @@ func _spend(part: String, n := 1) -> void:
 	Kit.spent += float(PARTS[part][1]) * n
 
 
+## The signs and cones that belong round the work, for the truck as well.
+func _lay_out(parent: Node3D) -> WorkZone:
+	var e := edge()
+	var many: bool = int(e.n) > 1
+	var line := (5.3 if e.cls == "major" else 4.95) if many else 0.0
+	var s0: float = active.s
+	var d: float = active.side
+	return WorkZone.make(parent, game.main.world, game.main.traffic, e, d, s0 - d * 1.5, s0 + d * (float(LONG[active.kind]) + 13.0), many, line - 0.6 if many else (-0.55 if active.kind == "centre" else NAN))
+
+
 ## The road is there to be worked on once the ground is.
 func raise_() -> void:
 	if is_instance_valid(_scene) or active.is_empty():
@@ -281,9 +302,7 @@ func raise_() -> void:
 	var long: float = LONG[active.kind]
 	var many: bool = int(e.n) > 1
 	var line := (5.3 if e.cls == "major" else 4.95) if many else 0.0
-	var s0: float = active.s
-	var d: float = active.side
-	zone = WorkZone.make(_scene, w, game.main.traffic, e, d, s0 - d * 1.5, s0 + d * (long + 13.0), many, line - 0.6 if many else (-0.55 if active.kind == "centre" else NAN))
+	zone = _lay_out(_scene)
 	zone.placed.connect(func(_k: String, _left: int) -> void:
 		if zone.complete() and not active.info.has("out"):
 			active.info.out = true
@@ -404,13 +423,13 @@ func grab(what: String) -> void:
 		elif h.load_ > 0.0:
 			say.call("The shovel is full.")
 		elif not truck.hot:
-			say.call("The hot box is empty. It is filled for the days you patch.")
+			say.call("The hot box is empty. It only gets filled on days you patch.")
 		else:
 			h.scoop(SCOOP, RoadTruck.HOT_AT)
 		return
 	if what == "scrap":
 		if h.held != "scrap":
-			say.call("Broken signs and posts hang here.")
+			say.call("Broken signs and posts go here.")
 			return
 		h.give()
 		h.hit("plate", -10.0)
@@ -425,7 +444,8 @@ func grab(what: String) -> void:
 			h.take(what, h.count + n)
 			return
 		truck.out(what, false, h.count)
-		if what in ["post", "face", "wire"]:
+		# Wire that lies in the slot is not put back with what is left of the roll.
+		if what in ["post", "face", "wire"] and not (what == "wire" and slots.any(func(q: RoadSlot) -> bool: return q.stages.has("wire") and q.through("wire") > 0.0)):
 			_refund(NEEDS[what])
 		h.give()
 		h.hit("cone" if what == "cone" else "shovel", -12.0)
@@ -434,7 +454,7 @@ func grab(what: String) -> void:
 		say.call("Your hands are full. Put it back first.")
 		return
 	if not truck.has(what):
-		say.call("It is not here. It is out on the road somewhere.")
+		say.call("It isn't here. It's out on the road somewhere.")
 		return
 	var part: String = NEEDS.get(what, "")
 	if what == "striper":
@@ -470,7 +490,7 @@ func _reach(n: Node3D) -> void:
 		GameState.toast.emit("Your hands are full.", "warn")
 		return
 	if hands.held == k and hands.count >= hands.most(k):
-		GameState.toast.emit("That is as many as you can carry.", "warn")
+		GameState.toast.emit("That's as many as you can carry.", "warn")
 		return
 	zone.take_node(n)
 	hands.take(k, hands.count + 1 if hands.held == k else 1)
@@ -496,7 +516,7 @@ func _begun(road := true) -> void:
 		return
 	var need := "caution" if zone == null or not zone.many else "left"
 	if truck.mode == "off":
-		blame(5, "Worked with the arrow board dark")
+		blame(5, "Worked with the arrow board off")
 	elif truck.mode != need:
 		blame(5, "The arrow board showed the wrong thing")
 	if road and zone:
@@ -546,7 +566,7 @@ func _worked(tool: String, at: Vector3, dir: Vector3, delta: float) -> void:
 						if p.clean() < 0.85:
 							_poor("loose", 8, "Filled over loose stone and water")
 						if p.tacked() < 0.60:
-							_poor("dry", 6, "No tack coat, so the patch will let go")
+							_poor("dry", 6, "No tack coat, so the patch won't hold")
 					p.drop(at, hands.load_, hands.heat)
 				hands.empty()
 		"plate":
@@ -597,7 +617,7 @@ func _clicked(tool: String, at: Vector3) -> void:
 		return
 	if RoadTruck.HOLDS.has(tool):
 		if zone == null:
-			GameState.toast.emit("This job needs none. Work from the verge.", "warn")
+			GameState.toast.emit("This job doesn't need any. Work from the side of the road.", "warn")
 			return
 		zone.put(tool, at, (game.player.global_position - at).normalized() * Vector3(1, 0, 1))
 		hands.hit("cone", -10.0)
@@ -640,9 +660,9 @@ func _clicked(tool: String, at: Vector3) -> void:
 				hands.give()
 				sign_.hang(game.player.global_position)
 				if sign_.turned > 0.0:
-					_poor("turned", 12, "The sign does not face the drivers")
+					_poor("turned", 12, "The sign isn't facing the drivers")
 			elif _by_sign(2.4):
-				GameState.toast.emit("The post is not down to its mark yet.", "warn")
+				GameState.toast.emit("The post isn't down to its mark yet.", "warn")
 
 
 func _work(_delta: float) -> void:
@@ -707,7 +727,7 @@ func checks() -> Array:
 	if active.kind == "signdown":
 		out.append(["Tools back on the truck", packed()])
 	else:
-		out.append(["Lane open again, all of it on the truck", active.info.has("out") and zone != null and zone.out() == 0 and packed()])
+		out.append(["Lane open again, everything on the truck", active.info.has("out") and zone != null and zone.out() == 0 and packed()])
 	return out
 
 
@@ -726,7 +746,7 @@ func card_line(_j: Dictionary) -> String:
 func hints() -> Array:
 	var k := hands.held
 	if k == "":
-		return [[Keys.title("tablet"), "tablet"], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
+		return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
 	var out := []
 	if RoadTruck.HOLDS.has(k):
 		out.append([Keys.title("use"), "set down"])
@@ -761,14 +781,14 @@ func _craft(notes: Array) -> int:
 	for p in patches:
 		var l := p.level()
 		if l[0] > 9.0:
-			off.call(clampi(int((l[0] - 6.0) / 2.0), 2, 12), "A patch stands %d mm proud of the road" % int(l[0]))
+			off.call(clampi(int((l[0] - 6.0) / 2.0), 2, 12), "A patch sticks up %d mm above the road" % int(l[0]))
 		elif l[0] < -5.0:
-			off.call(4, "A patch lies %d mm low" % int(-l[0]))
+			off.call(4, "A patch sits %d mm low" % int(-l[0]))
 		if p.pressed() < 0.93:
-			off.call(8, "A patch is not pressed tight")
+			off.call(8, "A patch isn't pressed tight")
 	for s in strips:
 		if s.wander() > 28.0:
-			off.call(clampi(int((s.wander() - 20.0) / 6.0), 2, 12), "The line wanders %d mm off" % int(s.wander()))
+			off.call(clampi(int((s.wander() - 20.0) / 6.0), 2, 12), "The line wanders off by %d mm" % int(s.wander()))
 		if s.uneven() > 0.2:
 			off.call(clampi(int(s.uneven() * 20.0), 3, 10), "Thin and thick paint: keep an even walk")
 		if s.stray > 1.5:
@@ -777,7 +797,7 @@ func _craft(notes: Array) -> int:
 		if s.stray > 0.8:
 			off.call(clampi(int(s.stray * 2.0), 2, 10), "Saw cuts beside the line")
 		if s.heaped() > 0.25:
-			off.call(5, "Sealant heaped up over the road")
+			off.call(5, "Sealant piled up above the road")
 	var loose := 0.0
 	for p in panels:
 		loose += p.loose
@@ -816,37 +836,37 @@ func _bring_back(d: Dictionary) -> void:
 
 
 const GUIDE := [
-	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone."""],
-	["The work zone", """1. Drive up and stop just past the work, so that the hot box is beside it. "Skip the drive" parks you there.
+	["Stuck?", """Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone."""],
+	["The work zone", """1. Drive up and stop just past the work, so the hot box is beside it. "Skip the drive" parks you there.
 2. Turn on the arrow board: caution on a street with one lane each way, an arrow on a wide road. Never an arrow that sends people into the other direction.
-3. Signs before cones. Drivers have to know before they get there. With a sign in your hands its mark lights up on the ground.
+3. Signs before cones. Drivers need to know before they get there. When you're holding a sign, its mark lights up on the ground.
 4. Then the cones: the slanted row that closes the lane, the row beside the work, and the last one.
 5. Do the work.
-6. Take it in the other way round: cones first, signs last. Wait until paint is dry."""],
-	["Hands and tools", """- Everything hangs on the truck and goes back to its own place. {use} takes it and puts it back.
+6. Pick up in reverse order: cones first, signs last. Wait until the paint is dry."""],
+	["Hands and tools", """- Everything hangs on the truck and goes back in its own spot. {use} takes it and puts it back.
 - Hold {work} to work a tool. {next_key} lays it on the ground.
-- Cones: six at a time. {use} sets one down or takes one up.
+- Cones: six at a time. {use} sets one down or picks one up.
 - The striper, the saw and the plate are pushed. They run ahead of you and turn when you turn."""],
-	["Potholes", """1. Blow out the stones and the water. Asphalt does not stick to dirt.
-2. Tack: a thin black coat on the bottom and the sides. It is the glue.
+	["Potholes", """1. Blow out the stones and the water. Asphalt doesn't stick to dirt.
+2. Tack: a thin black coat on the bottom and the sides. It's the glue.
 3. Fill in layers of two inches or less. A shovel is about eighteen pounds.
-4. Press each layer with the plate until it is smooth and dark.
-5. Finish flush, or a hair high: traffic presses it a little more. Loose asphalt stands a quarter higher than it will lie.
-Below 185 F it will not press tight any more, so do not dawdle."""],
-	["Lines", """- Two yellow lines keep the two directions apart. White lines part lanes that go the same way. Fill the striper with the right one: hold {work} at the striper on the truck to change it.
-- Walk at an ordinary, even pace. Too fast and it is thin, too slow and it runs.
+4. Press each layer with the plate until it's smooth and dark.
+5. Finish flush, or a hair high: traffic presses it a little more. Loose asphalt sits a quarter higher than it will once it's pressed.
+Below 185 F it won't press tight anymore, so don't take too long."""],
+	["Lines", """- Two yellow lines keep the two directions apart. White lines separate lanes going the same way. Fill the striper with the right one: hold {work} at the striper on the truck to change it.
+- Walk at a normal, even pace. Too fast and it's thin, too slow and it runs.
 - Dashes are ten feet with thirty feet between them. Let go of the trigger in the gaps, and paint over the old ones.
 - Keep the pointer on the old line and look well ahead of it."""],
 	["Crosswalks and words", """- Lay the template on the chalk marks with {use}, then take the gun.
-- Sweep over the opening and stop as soon as it is white.
+- Sweep over the opening and stop as soon as it's white.
 - With the gun in your hand, {use} on the next mark moves the template there.
-- Letters are drawn out long because a driver sees them from low down."""],
-	["Cracks and loops", """- A crack: blow it out, then run the wand along it. Fill it level. A heap is a bump, and plows tear it off.
-- A loop: saw along the chalk, blow the slurry out, lay the wire, seal it. The corners are cut off so that the wire does not have to turn sharply.
+- Letters are stretched long because drivers see them from low down."""],
+	["Cracks and loops", """- A crack: blow it out, then run the wand along it. Fill it level. Any extra makes a bump, and plows tear it off.
+- A loop: saw along the chalk, blow the slurry out, lay the wire, seal it. The corners are cut off so the wire doesn't have to make a sharp turn.
 - The slot runs to the curb. The signal shop makes the splice."""],
 	["Stop signs", """1. Pick the broken sign up and hang it on the scrap rack.
 2. Hold {work} on the stub to pull it.
-3. Stand a new post in the hole and strike it with the driver until it is down to its mark, thirty inches.
-4. Stand where the drivers come from and hang the sign, so that it faces them.
+3. Stand a new post in the hole and hit it with the driver until it's down to its mark, thirty inches.
+4. Stand where the drivers come from and hang the sign so it faces them.
 5. Two bolts, both tight. The bottom of the sign is seven feet up."""],
 ]

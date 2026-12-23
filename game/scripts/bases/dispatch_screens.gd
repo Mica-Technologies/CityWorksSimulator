@@ -5,17 +5,19 @@ extends Control
 
 const SIZE := Vector2i(2048, 1152)
 const TILE := {"calls": Rect2(0, 0, 768, 448), "map": Rect2(768, 0, 768, 448), "radio": Rect2(0, 448, 512, 320), "phones": Rect2(512, 448, 512, 320), "units": Rect2(1024, 448, 512, 320), "weather": Rect2(1536, 448, 512, 320), "clock": Rect2(1536, 0, 512, 128), "system": Rect2(1536, 128, 512, 320), "city": Rect2(0, 768, 1024, 384), "log": Rect2(1024, 768, 1024, 384)}
-const BACK := Color("0b1119")
-const LINE := Color("24364a")
-const TEXT := Color("d5e2ee")
-const DIM := Color("7f93a6")
+const BACK := Color("121417")
+const LINE := Color("353b43")
+const TEXT := Color("e2e5e8")
+const DIM := Color("8f969e")
 const RED := Color("e5484d")
-const AMBER := Color("e9a23b")
+const AMBER := Color("e8c534")
 const GREEN := Color("3fb56b")
 const BLUE := Color("4c9be8")
+const ACCENT := Color("ff8a2a")
 
 var main: Node
 var _font: Font = ThemeDB.fallback_font
+var _drawn := {}                    # metres across: the streets of that map
 
 
 func _init(m: Node) -> void:
@@ -28,9 +30,9 @@ func _t(at: Vector2, text: String, s := 20, c := TEXT, w := -1.0) -> void:
 	draw_string(_font, at, text, HORIZONTAL_ALIGNMENT_LEFT, w, s, c)
 
 
-func _head(r: Rect2, title: String, c := BLUE) -> void:
+func _head(r: Rect2, title: String, c := ACCENT) -> void:
 	draw_rect(r, BACK)
-	draw_rect(Rect2(r.position, Vector2(r.size.x, 34)), Color("142130"))
+	draw_rect(Rect2(r.position, Vector2(r.size.x, 34)), Color("1e2227"))
 	draw_rect(Rect2(r.position, Vector2(8, 34)), c)
 	_t(r.position + Vector2(20, 25), title, 21)
 
@@ -59,7 +61,7 @@ func _draw() -> void:
 	_system(TILE.system)
 	_log(TILE.log, clock, g)
 	var r: Rect2 = TILE.clock
-	draw_rect(r, Color("05080c"))
+	draw_rect(r, Color("090a0c"))
 	draw_string(_font, r.position + Vector2(0, 98), Hud.clock(clock), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 92, RED)
 
 
@@ -89,9 +91,25 @@ func _calls(r: Rect2, clock: float, where: Array, g: Game) -> void:
 		_t(Vector2(r.position.x + 672, y + 26), q[3], 19, GREEN, 90)
 
 
+## The streets of a map as pairs of points, the small ones and then the large. They do not change, and the whole
+## city's take too long to work out each time the screens are drawn.
+static func lines(net: Dictionary, mid: Vector2, s: float, c: Vector2, box: Rect2) -> Array:
+	var out := [PackedVector2Array(), PackedVector2Array()]
+	for e: Dictionary in net.edges:
+		var big := int(e.cls in ["major", "arterial", "freeway", "highway", "ramp"])
+		var last := Vector2.INF
+		for i in range(0, e.pts.size() - 1, 2):
+			var q: Vector2 = c + (Vector2(e.pts[i], e.pts[i + 1]) - mid) * s
+			if last != Vector2.INF and box.has_point(q) and box.has_point(last):
+				out[big].append(last)
+				out[big].append(q)
+			last = q
+	return out
+
+
 ## The real streets, with where the services are.
 func _map(r: Rect2, across: float, names: bool) -> void:
-	draw_rect(r, Color("0d1620"))
+	draw_rect(r, Color("16191d"))
 	var net: Dictionary = main.traffic.net
 	var mid := Vector2(500, 100)
 	for p: Premises.Place in main.premises.places:
@@ -100,15 +118,12 @@ func _map(r: Rect2, across: float, names: bool) -> void:
 	var s := r.size.x / across
 	var c := r.get_center()
 	var box := r.grow(-2.0)
-	for e: Dictionary in net.edges:
-		var big: bool = e.cls in ["major", "arterial", "freeway", "highway", "ramp"]
-		var col := Color("5d7691") if big else Color("2f4256")
-		var last := Vector2.INF
-		for i in range(0, e.pts.size() - 1, 2):
-			var q: Vector2 = c + (Vector2(e.pts[i], e.pts[i + 1]) - mid) * s
-			if last != Vector2.INF and box.has_point(q) and box.has_point(last):
-				draw_line(last, q, col, 5.0 if big and names else 2.5, true)
-			last = q
+	if not _drawn.has(across):
+		_drawn[across] = lines(net, mid, s, c, box)
+	for i in 2:
+		var pts: PackedVector2Array = _drawn[across][i]
+		if not pts.is_empty():
+			draw_multiline(pts, Color("767e87") if i else Color("3c434b"), 5.0 if i and names else 2.5, true)
 	var n := 0
 	for p: Premises.Place in main.premises.places:
 		var q: Vector2 = c + (Vector2(p.d.origin[0], p.d.origin[2]) - mid) * s
@@ -127,7 +142,7 @@ func _map(r: Rect2, across: float, names: bool) -> void:
 			draw_colored_polygon(PackedVector2Array([q + Vector2(0, -10), q + Vector2(8, 8), q + Vector2(-8, 8)]), [GREEN, AMBER, GREEN, RED][i % 4])
 			if names:
 				_t(q + Vector2(11, 7), ["214", "221", "M2", "E3", "208", "217", "M1"][i], 16, TEXT)
-	draw_rect(Rect2(r.position, Vector2(190 if names else 230, 30)), Color(0.05, 0.08, 0.12, 0.85))
+	draw_rect(Rect2(r.position, Vector2(190 if names else 230, 30)), Color(0.07, 0.08, 0.09, 0.85))
 	_t(r.position + Vector2(10, 22), "UNIT LOCATIONS" if names else "CITY, ALL SERVICES", 18, TEXT)
 
 
@@ -137,10 +152,10 @@ func _radio(r: Rect2) -> void:
 	for i in 12:
 		var b := Rect2(r.position + Vector2(8 + (i % 4) * 126, 42 + (i / 4) * 92), Vector2(120, 86))
 		var hot := i in [0, 3]
-		draw_rect(b, Color("1c5b38") if hot else Color("18283a"))
+		draw_rect(b, Color("1c5b38") if hot else Color("2a2f36"))
 		draw_rect(Rect2(b.position, Vector2(120, 5)), GREEN if hot else BLUE if i % 5 else AMBER)
 		_t(b.position + Vector2(8, 30), list[i], 17, TEXT, 108)
-		draw_rect(Rect2(b.position + Vector2(8, 46), Vector2(104, 8)), Color("0b1119"))
+		draw_rect(Rect2(b.position + Vector2(8, 46), Vector2(104, 8)), BACK)
 		draw_rect(Rect2(b.position + Vector2(8, 46), Vector2(104.0 * (0.8 if hot else 0.1 + 0.05 * (i % 4)), 8)), GREEN if hot else DIM)
 		_t(b.position + Vector2(8, 77), "TALK" if hot else "MON", 14, DIM)
 

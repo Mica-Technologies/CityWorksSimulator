@@ -144,8 +144,88 @@ func _rules() -> void:
 	c.prog.bike_min[4] = 0.0
 	check(c.audit().any(func(e: Array) -> bool: return e[0] == 4 and e[1] == "bike_min"), "and a short one does not")
 
+	# An engine comes on the main street while the signal is clearing for the side street.
+	c = unit([2, 4, 6, 8])
+	run(c, 20.0)
+	c.call[4] = 1
+	while c.iv[0] != 2:
+		c.tick()
+	c.evp_in = 2
+	var wrong := 0
+	for i in 150:
+		c.tick()
+		wrong += 1 if c.out[4] == Controller.G else 0
+	check(wrong == 0 and c.out[2] == Controller.G, "an engine is not kept waiting for a green on the other street: %.1f s" % (wrong / 10.0))
+
+	# Back to the green it has just left: never before the red revert time is up.
+	c = unit([2, 4, 6, 8])
+	c.prog.red.fill(1.0)
+	c.prog.red_revert.fill(3.5)
+	run(c, 20.0)
+	c.call[4] = 1
+	while c.iv[0] != 2:
+		c.tick()
+	c.evp_in = 2
+	n = 0
+	for i in 150:
+		c.tick()
+		n += 1 if c.out[2] == Controller.R else 0
+	check(absf(n / 10.0 - 3.5) < 0.25, "red revert holds the red when a green comes back: %.1f" % (n / 10.0))
+
 	_priority()
 	_stop()
+	_trains()
+
+
+## A signal tied to a level crossing: phases 4 and 8 cross the track, and 3 turns onto it.
+func _trains() -> void:
+	# A train that comes while people are crossing beside the track phase.
+	var c := by_track()
+	c.ped_call[4] = 1
+	c.call[4] = 1
+	var n := 0
+	while c.ped[4] != Controller.CLEAR and n < 1200:
+		c.tick()
+		n += 1
+	c.prog.rail_green = 3.0
+	c.rail_in = true
+	run(c, 20.0)
+	check(c.rail_st == Controller.TRAIN_DWELL and c.out[4] == Controller.R and c.ped[4] == Controller.DONT_WALK and c.countdown(4) == -1, "no hand flashes on beside a red light while a train passes: ped %d, count %d" % [c.ped[4], c.countdown(4)])
+
+	# An officer at the hand button while the train goes by.
+	c = by_track()
+	c.rail_in = true
+	run(c, 60.0)
+	c.manual = true
+	var over := 0
+	for i in 1200:
+		c.advance_press = i % 50 == 0
+		c.tick()
+		for p: int in [3, 4, 5, 8]:
+			over += 1 if c.out[p] == Controller.G else 0
+	check(c.rail_st == Controller.TRAIN_DWELL and over == 0, "the hand button gives no green to the track under a train: %d ticks" % over)
+
+	# The signal starts again out of flash with the train still there.
+	c = by_track()
+	c.rail_in = true
+	run(c, 60.0)
+	c.leave_flash()
+	run(c, 12.0)
+	check(c.state == Controller.RUN and c.rail_st == Controller.CLEAR_TRACK, "after a restart under a train the track is cleared first, not state %d" % c.rail_st)
+	n = 0
+	while c.rail_st == Controller.CLEAR_TRACK and n < 900:
+		c.tick()
+		n += 1
+	check(c.rail_st == Controller.TRAIN_DWELL and c.rail_t >= c.prog.rail_green - 0.05, "and has its whole green")
+
+
+func by_track() -> Controller:
+	var c := unit([1, 2, 3, 4, 5, 6, 8], [4])
+	c.prog.rail_phase = 4
+	c.prog.rail_green = 10.0
+	c.prog.rail_omit = [5]
+	run(c, 20.0)
+	return c
 
 
 ## A late bus gets a few seconds and no more, and nobody else loses their turn or their walk for it.
@@ -401,6 +481,16 @@ func _cabinet() -> void:
 		b.reset()
 		go(b, 200.0)
 		check(b.healthy(), "%s mended runs again: %s" % [f[0], b.fault])
+	b = site(true)
+	go(b, 100.0)
+	b.ls[13].bad = {"R": "open", "Y": "short"}
+	go(b, 100.0)
+	check(b.fault == "CONFLICT" and 13 in b.fault_ch, "a yellow arrow stuck on beside a green across it is a conflict: %s %s" % [b.fault, b.fault_ch])
+	b = site()
+	go(b, 100.0)
+	b.contactor.in = false
+	go(b, 5.0)
+	check(b.fault == "RED FAIL" and b.mode == Cabinet.FLASH, "with the contactor pulled out nothing feeds the signals: %s" % b.fault)
 	b = site()
 	go(b, 60.0)
 	b.grounded[6] = true
