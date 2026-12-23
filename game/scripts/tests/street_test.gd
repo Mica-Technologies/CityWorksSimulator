@@ -54,8 +54,52 @@ func _skip() -> void:
 	ok(game.player.global_position.distance_to(t.global_position) < 8.0, "beside it: %.0f m" % game.player.global_position.distance_to(t.global_position))
 
 
+## Signs before cones before the hole, and as far apart as the manual has them.
+func _paving_zones() -> void:
+	var c := game.paving
+	var t: Traffic = game.main.traffic
+	for k: String in ["pothole", "pothole", "trench", "crack", "crack", "manhole", "manhole", "overlay", "mill_fill"]:
+		var j := c.make(k)
+		ok(j.has("spot"), "%s has a place" % k)
+		if not j.has("spot"):
+			continue
+		c.take(j)
+		await c.go_to(j)
+		await wait(0.5)
+		game.truck.set_cones(true)
+		await wait(0.2)
+		var name_ := "%s on %s" % [k, j.spot]
+		var z := game.truck._cones as WorkZone
+		ok(z != null and z.complete(), "%s: a whole work zone" % name_)
+		if z == null:
+			c.give_up()
+			continue
+		if z is ZoneSite:
+			var s: ZoneSite = z
+			ok(s.judged().ok, "%s: as the manual has it %s" % [name_, s.judged().notes])
+			ok(s.flags != null and s.flags.rules[0].flagged and s.g.buffer > 14.0, "%s: flaggers at both ends, a buffer of %.0f m" % [name_, s.g.buffer])
+			var q := s.measure(game.truck.global_position)
+			ok(q[0] > 4.0 and q[0] < 24.0 and q[1] > 0.0, "%s: the truck stands behind the cones, at %.0f" % [name_, q[0]])
+			Engine.time_scale = 3.0
+			await wait(60.0)
+			Engine.time_scale = 1.0
+			ok(s.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.t < 60.0), "%s: the paddles turn" % name_)
+		else:
+			var signs := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "ahead")
+			var cones := z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "cone")
+			var far: float = signs[0].at.distance_to(cones[0].at)
+			ok(signs.size() == 2 and far > 29.0 and signs[1].at.distance_to(cones[-1].at) > 26.0, "%s: a sign each way, %.0f m before the cones" % [name_, far])
+			var by: Array = TrashRoute.beside(z.edge, Vector2(game.truck.global_position.x, game.truck.global_position.z))
+			ok(float(by[0]) > minf(z.from, z.to) and float(by[0]) < maxf(z.from, z.to), "%s: the cones go past the truck" % name_)
+		game.truck.set_cones(false)
+		ok(t.flags.is_empty() and t.rules.is_empty(), "%s: picked up again" % name_)
+		c.give_up()
+		await wait(0.1)
+
+
 func _paving() -> void:
 	var c := game.paving
+	await _paving_zones()
 	c.take(c.make("overlay"))
 	await c.go_to(c.active)
 	await wait(0.5)

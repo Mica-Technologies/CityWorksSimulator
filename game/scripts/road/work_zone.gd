@@ -244,6 +244,21 @@ func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 	return n
 
 
+## Puts everything out at once, for a crew that does not do it by hand.
+func fill() -> void:
+	for m in marks:
+		if m.node == null:
+			put(m.kind, m.at, m.face)
+
+
+## Nothing in it is to be picked up one by one.
+func leave_be() -> void:
+	for n: Node3D in _all():
+		for c in n.get_children():
+			if c is Usable:
+				c.queue_free()
+
+
 ## Takes one up.
 func take_node(n: Node3D) -> void:
 	for m in marks:

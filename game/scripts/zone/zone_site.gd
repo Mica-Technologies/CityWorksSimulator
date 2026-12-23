@@ -13,7 +13,12 @@ var index := -1                      # of the street
 var flags: FlagZone                  # what the cars do about it
 var ordered := []                    # what went out or came in at the wrong time: [text]
 var _said := {}
-var _stale := true
+var _stale := true:
+	set(v):
+		_stale = v
+		if v:
+			_ways = []
+var _ways := []                      # what cars keep clear of, until something is moved
 var _judged := {}
 var _things := []
 
@@ -157,6 +162,7 @@ func closed() -> bool:
 
 ## What the cars do about it, once the cones stand.
 func _shut() -> void:
+	_ways = []
 	var is_closed: bool = closed() and g.app != "walk"
 	if is_closed and lane < 0:
 		lane = FlagZone.lane_on(traffic, index, side, at_(0.0, float(g.middle) + float(g.lane) * (1.5 if g.many else 0.5)))
@@ -185,6 +191,12 @@ func _open() -> void:
 
 
 func obstacles() -> Array:
+	if _ways.is_empty():
+		_ways = _in_the_way()
+	return _ways
+
+
+func _in_the_way() -> Array:
 	var out := _all().filter(func(n: Node3D) -> bool: return n.get_meta("kind") in ["cone", "drum"]).map(func(n: Node3D) -> Array: return [n.global_position, 0.32, true])
 	# Where the lane is closed outright, between the cones too.
 	if lane >= 0 and g.app == "lane":

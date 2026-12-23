@@ -48,6 +48,7 @@ func _init() -> void:
 	blurb = "Signs, tapers and the STOP/SLOW paddle, so everybody else can work."
 	pitch = "Before anybody digs, paves or climbs in the street, you make it safe. Set out signs and cones by the job sheet, measure them against the speed limit, check what others have left standing, guard a moving crew with the arrow board and the attenuator, or flag two directions through a single lane."
 	home = "dpw"
+	group = "Streets and signals"
 	levels = ["Cone hand", "Flagger", "Traffic control technician", "Zone lead", "Traffic control supervisor"]
 	parts = {}
 	tools = ["Hands", "Keys", "Level"]
