@@ -513,6 +513,7 @@ func _real() -> void:
 				for q: String in Fit.unknown(got, t, g):
 					ok(false, "Fit._how_many does not say what the number %s is" % q)
 				_wrong(got, t)
+	_spoiled_calls()
 	var i := 0
 	for kind: String in Jobs.KINDS:
 		var l := g.signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
@@ -553,6 +554,36 @@ func _real() -> void:
 	Saves.away = null
 	Saves.ours = ours
 	print("  %d jobs, %d signals and %d buildings, as another player gets them" % [made, i, stood])
+
+
+## Calls with something wrong in them: they are turned away, or the crew can say where they are.
+func _spoiled_calls() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = int(GameState.args.get("seed", 9))
+	var watch := Spite.watch()
+	var let := 0
+	var most := 0
+	for t: String in g.crews:
+		var c: Crew = g.crews[t]
+		var kinds := c.kinds().keys()
+		if t == "dispatch" or kinds.is_empty():
+			continue
+		for i in 150:
+			var j := c.make(kinds[i % kinds.size()])
+			if j.has("no_place"):
+				continue
+			var bad: Variant = Party._unwrap(bytes_to_var(var_to_bytes(Spite.twist(Party._wrap(j), r))))
+			var us := Time.get_ticks_usec()
+			if Fit.job(bad, t, g):
+				let += 1
+				c.spot(bad)
+			most = maxi(most, Time.get_ticks_usec() - us)
+	var l := watch.since()
+	OS.remove_logger(watch)
+	for e: String in l.slice(0, 12):
+		print("      ", e)
+	ok(l.is_empty(), "spoiled calls do no harm (%d were still sound, the slowest took %.1f ms)" % [let, most / 1000.0])
+	print("  spoiled calls: %d were still sound, the slowest took %.1f ms" % [let, most / 1000.0])
 
 
 ## The same job with a number in it that this city does not have.
