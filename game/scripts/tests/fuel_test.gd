@@ -433,30 +433,6 @@ func _guests() -> void:
 	_end()
 
 
-## The second player of `_pair`: a connection that keeps where the host's cars are.
-class Buyer:
-	extends "res://scripts/tests/share_city_test.gd".Guest
-	var cars := {}                   # uid: where
-
-	func _take(kind: String, data: Variant) -> void:
-		super(kind, data)
-		if kind == "cars":
-			var t := Traffic.new()
-			var into := {}
-			var b := StreamPeerBuffer.new()
-			b.data_array = data
-			b.seek(4)
-			t.net = Party.game.main.traffic.net
-			for i in b.get_u16():
-				var at := b.get_position()
-				var id := b.get_u32()
-				b.seek(at + 9)
-				into[id] = Vector3(b.get_float(), b.get_float(), b.get_float())
-				b.seek(at + Wire.CAR)
-			cars.merge(into, true)
-			t.free()
-
-
 ## Two players at one station, the second only a connection: the host's cars at the pumps reach them, none drives
 ## into where they stand, what the host pays is the company's, and the host's truck is known to have moved.
 ## Everybody who can be called to a station gets there when they skip the drive, and stands on clear ground.
@@ -544,7 +520,7 @@ func _pair() -> void:
 	get_tree().root.add_child(root)
 	var api := SceneMultiplayer.new()
 	get_tree().set_multiplayer(api, root.get_path())
-	var buyer := Buyer.new()
+	var buyer := preload("res://scripts/tests/share_city_test.gd").Guest.new()
 	buyer.name = "Party"
 	buyer.shown = Shown.new()
 	buyer.shown.world = game.main.world
