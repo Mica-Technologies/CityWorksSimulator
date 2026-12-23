@@ -116,6 +116,19 @@ func begin(how: String) -> void:
 	game.air.manned = true
 
 
+## How the day has gone and what was closed. The calls that were ringing are not kept: they are half told and half
+## answered, with crews on the way, and a new day at the console begins quiet.
+func _more() -> Dictionary:
+	return {"shift": shift, "shift_day": day(), "log": log_}
+
+
+func _bring_back(d: Dictionary) -> void:
+	log_ = d.get("log", [])
+	if d.has("shift") and int(d.get("shift_day", -1)) == day() and not turned_in:
+		for k: String in shift:
+			shift[k] = int(d.shift.get(k, 0))
+
+
 ## Every unit the radio knows and every crew that is only on the screen, each at its own station.
 func _muster() -> void:
 	var at := func(id_: String) -> Vector3:

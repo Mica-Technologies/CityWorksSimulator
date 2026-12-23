@@ -39,6 +39,9 @@ const LIST := [
 	["police_lights", "Light bar", "Patrol car", KEY_J, 0],
 	["police_siren", "Siren", "Patrol car", KEY_T, 0],
 	["police_board", "Message board", "Patrol car", KEY_N, 0],
+	["engine_lights", "Warning lights", "Fire engine", KEY_1, 0],
+	["engine_siren", "Siren: wail, yelp, off", "Fire engine", KEY_2, 0],
+	["engine_horn", "Air horn", "Fire engine", KEY_F, 0],
 	["plow_blade", "Blade down, up", "Snow plow", KEY_R, 0],
 	["plow_press", "Down pressure", "Snow plow", KEY_T, 0],
 	["plow_left", "Throw left", "Snow plow", KEY_COMMA, 0],
@@ -74,9 +77,9 @@ const LIST := [
 	["forks_forward", "Forks forward", "Garbage truck, front arms", KEY_KP_4, 0],
 ]
 ## Groups that are only for one vehicle. The same key may do something else in another one.
-const VEHICLES := ["Ambulance", "Patrol car", "Snow plow", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
+const VEHICLES := ["Ambulance", "Patrol car", "Fire engine", "Snow plow", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
 ## What does nothing at the wheel, so a key of the plow or the garbage truck may be the same.
-const ON_FOOT := ["run", "crouch", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
+const ON_FOOT := ["run", "crouch", "work", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
 
 ## What an officer who directs traffic does by hand. The keys that pick a tool wait until they are done.
 const BY_HAND := "Directing traffic"

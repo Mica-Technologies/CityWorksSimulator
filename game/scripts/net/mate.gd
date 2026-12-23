@@ -19,7 +19,8 @@ var low := false
 var talking := 0.0
 var speed := 0.0
 var _to := Vector3.ZERO
-var _yaw := 0.0
+var _walk := Glide.make(Transform3D.IDENTITY, 1.2)
+var _drive := Glide.make(Transform3D.IDENTITY, 1.2)
 var _pitch := 0.0
 var _new := true
 var _kind := ""
@@ -77,26 +78,31 @@ func place() -> Vector3:
 
 func pose(p: Array) -> void:
 	_to = p[0]
-	_yaw = p[1]
+	_walk.aim(Transform3D(Basis(Vector3.UP, p[1]), _to))
 	_pitch = p[2]
 	low = p[3]
 	driving = p[4]
 	truck_at = p[5]
+	_drive.aim(truck_at)
 	wheels.pose(p[9] if p.size() > 9 else [])
 	if _kind != str(p[6]):
 		_kind = p[6]
 		ride.multimesh.instance_count = 0
 		# A truck with moving parts of its own comes with their work: see Works.
 		if not Vehicles.LENGTH.has(_kind):
+			_drive.jump(truck_at)
 			ride.global_transform = truck_at
 			return
 		ride.multimesh.mesh = Vehicles.mesh(_kind)
 		ride.multimesh.instance_count = 1
 		ride.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
 		ride.multimesh.set_instance_color(0, Color(0.84, 0.84, 0.82))
+		_drive.jump(truck_at)
 		ride.global_transform = truck_at
 	if _new or _to.distance_to(global_position) > 12.0:
-		global_position = _to
+		_walk.jump(_walk.goal)
+		_drive.jump(truck_at)
+		global_transform = _walk.at
 		ride.global_transform = truck_at
 		_new = false
 
@@ -104,10 +110,9 @@ func pose(p: Array) -> void:
 func _process(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 14.0)
 	var was := global_position
-	global_position = global_position.lerp(_to, k)
-	rotation.y = lerp_angle(rotation.y, _yaw, k)
-	ride.global_transform = ride.global_transform.interpolate_with(truck_at, k)
-	speed = lerpf(speed, Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001), 0.25)
+	global_transform = _walk.step(delta)
+	ride.global_transform = _drive.step(delta)
+	speed = lerpf(speed, Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001), 1.0 - exp(-delta * 17.0))
 	# Not from inside their head, when two come to one spot.
 	body.visible = not driving and not wheels.riding and game.player.cam.global_position.distance_to(global_position + Vector3(0, 1.6, 0)) > 0.55
 	tag.global_position = (ride.global_position + Vector3(0, 3.6, 0)) if driving else global_position + Vector3(0, 2.05, 0)
