@@ -45,6 +45,7 @@ var _touched := {}
 
 func _init() -> void:
 	id = "tow"
+	group = "Streets and signals"
 	title = "Recovery Operator"
 	icon = "hook"
 	company = "Hookstone Recovery"
