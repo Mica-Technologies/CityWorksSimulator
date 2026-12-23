@@ -12,14 +12,16 @@ static func _rod(k: Dictionary, m: String, a: Vector3, b: Vector3, r: float, n :
 	Hardware.tube(k, m, [a, b], [r, r], n)
 
 
-## A cutout: shut, or with its tube hanging down.
-static func cutout(k: Dictionary, shut: bool) -> void:
+## A cutout: shut, with its tube hanging down, or with no tube.
+static func cutout(k: Dictionary, shut: bool, bare := false) -> void:
 	_box(k, "galv", Vector3(0, 0, 0.12), Vector3(0.02, 0.02, 0.12))
 	Hardware.tube(k, "w_brown", [Vector3(0, -0.17, 0.05), Vector3(0, 0.17, -0.03)], [0.045, 0.045], 12)
 	for t: float in [-0.1, 0.0, 0.1]:
 		Hardware.tube(k, "w_brown", [Vector3(0, t - 0.012, 0.01 - t * 0.24), Vector3(0, t + 0.012, 0.01 - t * 0.24)], [0.066, 0.066], 12)
 	_box(k, "copper", Vector3(0, 0.17, -0.085), Vector3(0.02, 0.02, 0.085))
 	_box(k, "copper", Vector3(0, -0.19, -0.005), Vector3(0.02, 0.02, 0.075))
+	if bare:
+		return
 	if shut:
 		_rod(k, "ivory", Vector3(0, -0.19, -0.06), Vector3(0, 0.17, -0.15), 0.015)
 		Hardware.tube(k, "copper", [Vector3(0, 0.13, -0.17), Vector3(0, 0.16, -0.20), Vector3(0, 0.19, -0.17)], [0.006, 0.006, 0.006], 6)

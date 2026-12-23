@@ -606,8 +606,8 @@ func _can_up(pole: int, swollen: bool, kva: float) -> void:
 			Hardware.tube(k, "black", [Vector3(r + 0.08, 0.74, z), Vector3(r * 0.9, -0.12, z * 1.5 - 0.1), Vector3(-0.32, -0.34, -0.14)], [0.009, 0.009, 0.009], 6), _by(f, _can_at()))
 
 
-func _tube(pole: int, at: Vector3, shut: bool) -> void:
-	t.piece("cutout", PowerModels.cutout.bind(shut), _by(_at_pole(pole), at))
+func _tube(pole: int, at: Vector3, shut: bool, bare := false) -> void:
+	t.piece("cutout", PowerModels.cutout.bind(shut, bare), _by(_at_pole(pole), at))
 
 
 func _pole_things(pole: int, at := CUT) -> void:
@@ -631,7 +631,7 @@ func _begin_squirrel(j: Dictionary) -> void:
 	j.acts = [GEAR,
 		_a("see", "cutout", "look", "Look at the fuse", "Look up at the fuse on the pole.", {"why": "The tube hangs down: the link in it has blown and let it drop, as it is made to.", "say": "The fuse tube hangs open.", "know": "The transformer's fuse is open", "bring": "link_10"}),
 		_a("animal", "animal", "look", "Look at it", "Look at what lies at the foot of the pole.", {"why": "It ran along the can and touched the top of it. That is the commonest cause of an outage there is.", "say": "A squirrel. It will not have felt anything.", "know": "A squirrel bridged the bushing", "skip": [5, "Never looked for what blew the fuse"]}),
-		_a("take", "cutout", "stick", "Lift the tube out", "Lift the fuse tube out with the hot stick.", {"needs": ["see"], "safe": ["ppe"], "harm": [20, "Worked on a cutout without gloves or suit"], "why": "The top of the cutout is still live: 7,970 volts. The stick keeps you two meters from it.", "bring": "guard", "fx": func() -> void: t.gone("cutout")}),
+		_a("take", "cutout", "stick", "Lift the tube out", "Lift the fuse tube out with the hot stick.", {"needs": ["see"], "safe": ["ppe"], "harm": [20, "Worked on a cutout without gloves or suit"], "why": "The top of the cutout is still live: 7,970 volts. The stick keeps you two meters from it.", "bring": "guard", "fx": func() -> void: _tube(j.pole, CUT, false, true)}),
 		_a("windings", "bushing", "meter", "Test the windings", "Test the transformer before you give it power again.", {"needs": ["take"], "read": "41 ohms high side, no path to the case. The transformer is good", "why": "If it is what blew the fuse, a new link goes the same way, in your face.", "skip": [8, "Closed in on a transformer that was never tested"]}),
 		_a("guard", "bushing", "hold", "Fit an animal guard", "Fit a guard over the top of the can.", {"safe": ["take"], "harm": LIVE, "part": "guard", "why": "Or you are back here in a month.", "check": "The top of the can has an animal guard", "fx": func() -> void: t.piece("guard", PowerModels.guard, _by(_at_pole(j.pole), _can_at() + Vector3(0, 1.08, 0)))}),
 		_a("link", "cutout", "hands", "Put a new link in the tube", "Put a new 10 amp link in the tube and hang it in the hinge.", {"needs": ["take"], "part": "link_10", "why": "Ten amps for a 25 kVA can: the pole tag says so.", "check": "A new 10 amp link is in", "fx": func() -> void: _tube(j.pole, CUT, false)}),
@@ -679,7 +679,7 @@ func _change(j: Dictionary, part: String, needs: Array, open: bool) -> Array:
 
 
 func _tagged(pole: int) -> void:
-	t.gone("cutout")
+	_tube(pole, CUT, false, true)
 	t.piece("tag", PowerModels.tag, _by(_at_pole(pole), CUT + Vector3(0, -0.12, -0.1)))
 
 
@@ -758,7 +758,7 @@ func _fuse_pole(pole: int, open: bool) -> void:
 
 
 func _tap_tag(pole: int) -> void:
-	t.gone("cutout")
+	_tube(pole, TAPCUT, false, true)
 	t.piece("tag", PowerModels.tag, _by(_at_pole(pole), TAPCUT + Vector3(0, -0.12, -0.1)))
 
 
