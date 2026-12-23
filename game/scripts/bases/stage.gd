@@ -16,6 +16,8 @@ var screens := []                   # [SubViewport, what is drawn in it, the mat
 var _zones := []                    # [name, kit, indoors, reach]
 var _fence := []
 var _since := 0
+var longest := [0, ""]              # the longest stretch of work between two pictures: microseconds, and at what
+var _todo := []                     # pieces still to be made: [name, kit, where] or [name, MeshInstance3D]
 
 
 func _init(p: Premises.Place) -> void:
@@ -57,8 +59,9 @@ func put(x: float, z: float, yaw := 0.0, y := 0.0) -> StockKit:
 
 
 func stamp(name: String, x: float, z: float, yaw := 0.0, y := 0.0) -> void:
+	# It is made later, one piece at a time, so that the picture does not stand still.
 	put(x, z, yaw, y)
-	k.stamp(Stock.piece(name))
+	_todo.append([name, k, k.at])
 
 
 ## A piece with its own collision: half its width and depth, and its height.
@@ -134,13 +137,35 @@ func breathe() -> bool:
 	return is_instance_valid(root) and not root.is_queued_for_deletion()
 
 
+func _note(from: int, what: String) -> void:
+	var took := Time.get_ticks_usec() - from
+	if took > longest[0]:
+		longest = [took, what]
+
+
 func finish() -> void:
+	for q: Array in _todo:
+		var from := Time.get_ticks_usec()
+		var made := Stock.piece(q[0])
+		if q[1] is StockKit:
+			var kit: StockKit = q[1]
+			kit.at = Transform3D.IDENTITY
+			kit.stamp(made, q[2])
+		elif is_instance_valid(q[1]):
+			(q[1] as MeshInstance3D).mesh = made.whole()
+			points += made.v.size()
+		_note(from, q[0])
+		if not await breathe():
+			return
+	_todo.clear()
 	for z: Array in _zones:
 		var kit: StockKit = z[1]
 		if kit.v.is_empty():
 			continue
 		points += kit.v.size()
+		var from := Time.get_ticks_usec()
 		add(kit.whole(), z[2], z[3], z[0])
+		_note(from, z[0])
 		await breathe()
 		if not is_instance_valid(root):
 			return
@@ -197,7 +222,7 @@ func unit(name: String, x: float, z: float, yaw: float, size: Vector3) -> Node3D
 	node.position = place.at(x, 0.0, z)
 	node.rotation.y = deg_to_rad(yaw)
 	var mi := MeshInstance3D.new()
-	mi.mesh = Stock.piece(name).whole()
+	_todo.append([name, mi])
 	mi.material_override = mat
 	mi.visibility_range_end = 220.0
 	node.add_child(mi)
@@ -213,5 +238,4 @@ func unit(name: String, x: float, z: float, yaw: float, size: Vector3) -> Node3D
 	node.add_child(b)
 	root.add_child(node)
 	draws += 1
-	points += Stock.piece(name).v.size()
 	return node

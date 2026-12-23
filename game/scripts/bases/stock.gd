@@ -6,7 +6,8 @@ extends RefCounted
 
 static func piece(name: String) -> StockKit:
 	var a := name.split(":")
-	return StockKit.piece(name, func(k: StockKit) -> void: Callable(Stock, "_" + a[0]).call(k, a))
+	var home: GDScript = StockTrades if a[0] in StockTrades.MINE else Stock
+	return StockKit.piece(name, func(k: StockKit) -> void: Callable(home, "_" + a[0]).call(k, a))
 
 
 static func v3(x: float, y: float, z: float) -> Vector3:

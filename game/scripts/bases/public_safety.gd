@@ -6,7 +6,7 @@ const UP := 4.2                     # the floor of the dispatch room
 ## Consoles: [x, z, what its four screens show]. The front row leaves the middle free for the player's own.
 const DESKS := [[32.9, 29.05, ["calls", "map", "radio", "phones"]], [39.1, 29.05, ["units", "calls", "map", "radio"]], [32.2, 25.2, ["phones", "calls", "map", "units"]], [36.0, 25.2, ["calls", "units", "map", "radio"]], [39.8, 25.2, ["map", "calls", "radio", "phones"]], [36.0, 21.75, ["units", "calls", "map", "weather"]]]
 ## Screens on the walls: [tile, x, up, z, yaw, width].
-const WALL := [["map", 30.62, 1.92, 31.80, 0.0, 2.30], ["calls", 33.05, 1.92, 31.80, 0.0, 2.30], ["city", 38.72, 1.92, 31.80, 0.0, 3.50], ["weather", 41.62, 1.92, 31.80, 0.0, 2.10], ["clock", 36.0, 2.78, 31.80, 0.0, 1.40], ["system", 29.20, 1.92, 24.2, -90.0, 2.0]]
+const WALL := [["map", 30.62, 1.78, 31.80, 0.0, 2.30], ["calls", 33.05, 1.92, 31.80, 0.0, 2.30], ["city", 38.72, 1.92, 31.80, 0.0, 3.50], ["weather", 41.62, 1.92, 31.80, 0.0, 2.10], ["clock", 36.0, 2.78, 31.80, 0.0, 1.40], ["system", 29.20, 1.92, 24.2, -90.0, 2.0]]
 
 
 func fit(s: Stage) -> void:
@@ -30,10 +30,10 @@ func _bay(s: Stage) -> void:
 		s.stamp("bay_lines:4.3:18", x, 36.2)
 	s.stamp("tool_wall:3.0", 7.17, 35.4, -90.0, 1.35)
 	s.stand("bottles:1.6", 7.48, 35.4, -90.0, Vector3(1.6, 1.25, 0.42))
-	s.stamp("flag:1.9", 7.16, 31.4, -90.0, 3.4)
+	s.stamp("flag:1.9", 7.16, 31.4, -90.0, 3.95)
 	s.stamp("hose_hang:8:3.4", 13.9, 26.85)
-	s.stamp("fan", 21.9, 26.85, 160.0)
-	s.block(21.9, 26.85, 0.0, Vector3(0.75, 1.0, 0.7))
+	s.stamp("fan", 17.6, 26.85, 160.0)
+	s.block(17.6, 26.85, 0.0, Vector3(0.75, 1.0, 0.7))
 	for q: Array in [[12.35, 45.5], [17.68, 45.5]]:
 		s.stand("cones:7", q[0], q[1], 10.0, Vector3(0.38, 1.0, 0.38))
 

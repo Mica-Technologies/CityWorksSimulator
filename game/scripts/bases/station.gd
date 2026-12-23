@@ -37,13 +37,13 @@ func _bay(s: Stage) -> void:
 	s.zone("shop", true, 95.0)
 	for x: float in [23.0, 29.0, 35.0]:
 		s.stamp("bay_lines:4.4:22", x, 18.6)
-	# East wall: more gear, between the doors.
-	for q: Array in [[9.1, 3.6], [15.8, 5.0]]:
+	# East wall: more gear, between the doors. The sprinkler riser is north of it.
+	for q: Array in [[15.8, 5.0]]:
 		s.put(37.56, q[0], 90.0)
 		s.k.model("turnout_rack", Vector3(q[1], 2.0, 0.55))
 		s.block(37.56, q[0], 90.0, Vector3(q[1], 2.0, 0.55))
 	# West wall: tools and hose over the racks, the flag.
-	s.stamp("tool_wall:3.2", 20.16, 14.6, -90.0, 1.35)
+	s.stamp("tool_wall:1.8", 20.16, 14.9, -90.0, 1.35)
 	s.stamp("flag:1.9", 20.15, 18.0, -90.0, 3.6)
 	s.stand("bottles:1.7", 20.45, 14.9, -90.0, Vector3(1.7, 1.25, 0.42))
 	# North wall, clear of the back door.

@@ -143,6 +143,57 @@ func bar(mat: String, a: Vector3, b: Vector3, w: float, h: float) -> void:
 	at = keep
 
 
+## A box whose top is drawn in: `front`, `back` and `side` metres at the top, for the bodies of machines.
+func hull(mat: String, lo: Vector3, hi: Vector3, front := 0.0, back := 0.0, side := 0.0) -> void:
+	var b := [Vector3(lo.x, lo.y, lo.z), Vector3(hi.x, lo.y, lo.z), Vector3(hi.x, lo.y, hi.z), Vector3(lo.x, lo.y, hi.z)]
+	var t := [Vector3(lo.x + side, hi.y, lo.z + front), Vector3(hi.x - side, hi.y, lo.z + front), Vector3(hi.x - side, hi.y, hi.z - back), Vector3(lo.x + side, hi.y, hi.z - back)]
+	var mid := (lo + hi) / 2.0
+	for q: Array in [[b[0], b[1], t[1], t[0]], [b[1], b[2], t[2], t[1]], [b[2], b[3], t[3], t[2]], [b[3], b[0], t[0], t[3]], [t[0], t[1], t[2], t[3]], [b[0], b[1], b[2], b[3]]]:
+		var nn: Vector3 = (q[1] - q[0]).cross(q[3] - q[0]).normalized()
+		if nn.dot((q[0] + q[1] + q[2] + q[3]) / 4.0 - mid) < 0.0:
+			nn = -nn
+		quad(mat, q[0], q[1], q[2], q[3], nn)
+
+
+## A machine's wheel about the x axis, its outside toward the sign of at.x.
+func wheel(p: Vector3, r: float, w: float, rim := "yard_yellow") -> void:
+	var s := signf(p.x)
+	var a := p - Vector3(s * w / 2, 0, 0)
+	lathe("tyre", a, a + Vector3(s, 0, 0), [[r * 0.55, 0.0], [r * 0.93, 0.0], [r, w * 0.14], [r, w * 0.86], [r * 0.93, w], [r * 0.60, w], [r * 0.56, w * 0.92]], 24)
+	lathe(rim, a, a + Vector3(s, 0, 0), [[r * 0.57, w * 0.92], [r * 0.50, w * 0.70], [r * 0.22, w * 0.62], [r * 0.20, w * 0.80], [0.0, w * 0.82]], 18)
+	for i in 14:
+		var q := Vector2.from_angle(TAU * i / 14.0)
+		bar("tyre", p + Vector3(-w * 0.40, q.x * (r + 0.004), q.y * (r + 0.004)), p + Vector3(w * 0.40, q.rotated(0.16).x * (r + 0.004), q.rotated(0.16).y * (r + 0.004)), r * 0.12, r * 0.05)
+	for i in 8:
+		var q := Vector2.from_angle(TAU * i / 8.0) * r * 0.32
+		rod("worn", p + Vector3(s * w * 0.12, q.x, q.y), p + Vector3(s * w * 0.20, q.x, q.y), r * 0.03, 6)
+
+
+## A crawler track along z at x: its half length, height and width.
+func track(x: float, half: float, h: float, w: float) -> void:
+	var r := h / 2
+	var pts := []
+	for i in 9:
+		var a := -PI / 2 + PI * i / 8.0
+		pts.append(Vector2(half - r + cos(a) * r, r + sin(a) * r))
+	for i in 9:
+		var a := PI / 2 + PI * i / 8.0
+		pts.append(Vector2(-half + r + cos(a) * r, r + sin(a) * r))
+	for i in pts.size():
+		var p: Vector2 = pts[i]
+		var q: Vector2 = pts[(i + 1) % pts.size()]
+		bar("tyre", Vector3(x, p.y, p.x), Vector3(x, q.y, q.x), w, 0.05)
+		var n := maxi(1, int(p.distance_to(q) / 0.14))
+		for j in n:
+			var m := p.lerp(q, (j + 0.5) / n)
+			var o := (q - p).orthogonal().normalized()
+			box("rusty", Vector3(x - w / 2 - 0.01, m.y - o.y * 0.03 - 0.018, m.x - o.x * 0.03 - 0.018), Vector3(x + w / 2 + 0.01, m.y - o.y * 0.03 + 0.018, m.x - o.x * 0.03 + 0.018), 0.0)
+	box("dark", Vector3(x - w * 0.35, r * 0.55, -half + r), Vector3(x + w * 0.35, h - 0.06, half - r), 0.01)
+	for i in 5:
+		var z := lerpf(-half + r, half - r, i / 4.0)
+		rod("yard_grey", Vector3(x - w * 0.45, r * (1.0 if i in [0, 4] else 0.62), z), Vector3(x + w * 0.45, r * (1.0 if i in [0, 4] else 0.62), z), r * (0.74 if i in [0, 4] else 0.42), 14)
+
+
 ## A flat outline in the plane facing -Z with some thickness.
 func sheet(mat: String, back: String, outline: PackedVector2Array, z: float, thick := 0.003) -> void:
 	flat(mat, outline, z)

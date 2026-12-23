@@ -38,15 +38,15 @@ func _shop(s: Stage) -> void:
 	run.position = s.place.at(0, 0, 0)
 	s.place.builder.indoors.add_child(run)
 	# West wall: small parts, then the signs.
-	s.stand("bin_wall:2.0:1.75", 16.17, 21.25, -90.0, Vector3(2.0, 1.75, 0.25))
+	s.stand("bin_wall:1.3:1.75", 16.17, 20.5, -90.0, Vector3(1.3, 1.75, 0.25))
 	s.stand("sign_rack:1.9", 16.66, 29.65, 90.0, Vector3(1.9, 1.1, 0.9))
 	var old := [["sign:stop", 27.6, 3.2], ["sign:warn", 28.65, 3.2], ["sign:speed:25", 29.6, 3.2], ["sign:ped", 30.6, 3.2], ["sign:yield", 31.6, 3.15], ["sign:oneway", 32.6, 3.35], ["sign:nopark", 33.45, 3.2], ["sign:street:Canal St", 32.6, 2.95], ["sign:keep", 34.2, 3.2]]
 	for q: Array in old:
 		s.stamp(q[0], 16.17, q[1], -90.0, q[2])
 	s.stamp("ladder:3.2", 16.5, 34.6, -90.0)
 	# East wall: wire on spools, a reel of signal cable.
-	s.stand("spool_rack:1.9", 32.33, 29.95, 90.0, Vector3(1.9, 2.0, 0.65))
-	s.stand("reel:0.5:0.42:0.8:jacket", 32.12, 31.75, 90.0, Vector3(0.5, 1.0, 1.0))
+	s.stand("spool_rack:1.9", 32.33, 31.35, 90.0, Vector3(1.9, 2.0, 0.65))
+	s.stand("reel:0.5:0.42:0.8:jacket", 32.12, 32.75, 90.0, Vector3(0.5, 1.0, 1.0))
 	# Between the doors at the front.
 	for q: Array in [["cones:9", 21.40], ["cones:12", 21.80], ["barrels:5", 27.0]]:
 		s.stand(q[0], q[1], 35.42, 0.0, Vector3(0.4, 1.1, 0.4))

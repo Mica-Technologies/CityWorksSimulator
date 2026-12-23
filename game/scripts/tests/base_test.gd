@@ -23,6 +23,11 @@ func until(what: Callable, seconds: float) -> bool:
 
 func call_() -> void:
 	game.set_process(true)
+	if GameState.args.get("only", "") == "clear":
+		for p: Premises.Place in game.main.premises.places:
+			if p.d.plan in ["public_safety", "fire_station"] or str(p.d.plan).begins_with("base_"):
+				await _clear(p)
+		return
 	for id: String in [GameState.args.get("only", "")] if GameState.args.has("only") else ["station_2", "headquarters"]:
 		await _house(id)
 
@@ -79,3 +84,67 @@ func _house(id: String) -> void:
 	Engine.time_scale = 1.0
 	cam.queue_free()
 	game.player.cam.current = true
+
+
+## Nothing put down in a base stands in a doorway, a bay, before anything on a wall that is worked by hand, or at the
+## desk.
+func _clear(p: Premises.Place) -> void:
+	await game.visit(p, false)
+	t.ok(await until(func() -> bool: return p.ready and game.main.dress.stages.has(p.id), 40.0), "%s is fitted out" % p.id)
+	if not game.main.dress.stages.has(p.id):
+		return
+	await t.get_tree().physics_frame
+	await t.get_tree().physics_frame
+	var stage: Stage = game.main.dress.stages[p.id]
+	var asked := 0
+	var taken := []                 # bays with a vehicle parked in them: the only thing that may stand there
+	var through := 0
+	for d: Node in p.root.find_children("*", "", true, false):
+		if d is Door or d is BayDoor:
+			var n: Node3D = d
+			var bay := n is BayDoor
+			for side: float in [-1.0, 1.0]:
+				var size := Vector3(3.0, 2.2, 2.4) if bay else Vector3(0.7, 1.7, 0.9)
+				var at: Vector3 = n.global_position + (Vector3.ZERO if bay else n.global_basis.x * (n as Door).width / 2.0) + n.global_basis.z * side * (1.6 if bay else 0.65) + Vector3(0, 0.15 + size.y / 2.0, 0)
+				asked += 1
+				var free := _free(stage, at, size, n.global_basis)
+				if bay and side > 0.0:
+					# The inside. One of a crew's own may be parked here, but not in the bay that leads to the yard.
+					if free:
+						through += 1
+					else:
+						taken.append(_plan(p, at))
+					continue
+				t.ok(free, "%s: %s at %s is clear" % [p.id, "bay" if bay else "door", _plan(p, at)])
+	t.ok(through > 0, "%s: a bay is free to drive into" % p.id)
+	if p.map.has("base") and p.map.base.bays.size() > 0:
+		# The first and the last are kept for whoever drives in; those between may hold a vehicle of the crew's.
+		for b: Array in [p.map.base.bays[0], p.map.base.bays[-1]]:
+			t.ok(_free(stage, p.at(b[0], 1.3, b[1]), Vector3(2.6, 2.2, 6.0), Basis()), "%s: the bay at %s is free" % [p.id, b])
+	print("  %s: vehicles stand in %s" % [p.id, taken])
+	for q: Dictionary in p.map.get("devices", []):
+		if q.face in ["n", "s", "e", "w"] and q.at[1] - p.d.origin[1] < 9.0:
+			var face: Vector3 = MapBuilder.FACES[q.face]
+			var at: Vector3 = Vector3(q.at[0], q.at[1], q.at[2]) + face * 0.5
+			asked += 1
+			t.ok(_free(stage, at, Vector3(0.3, 0.3, 0.3), Basis()), "%s: %s at %s can be got at" % [p.id, q.id, _plan(p, at)])
+	if p.map.has("base"):
+		var b: Dictionary = p.map.base
+		var at: Vector3 = p.at(b.desk[0], b.desk[1], b.desk[2]) + MapBuilder.FACES[b.face] * 0.9
+		asked += 1
+		t.ok(_free(stage, at + Vector3(0, 0.2, 0), Vector3(1.0, 1.2, 0.7), Basis()), "%s: the desk can be sat at, %s" % [p.id, _plan(p, at)])
+	print("  %s: %d places asked, %d draws, %d triangles, %d fps" % [p.id, asked, stage.draws, stage.points / 3, Engine.get_frames_per_second()])
+
+
+func _plan(p: Premises.Place, at: Vector3) -> Vector3:
+	return (at - p.at(0, 0, 0)).snapped(Vector3.ONE * 0.1)
+
+
+func _free(s: Stage, at: Vector3, size: Vector3, turned: Basis) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var b := BoxShape3D.new()
+	b.size = size
+	q.shape = b
+	q.transform = Transform3D(turned.orthonormalized(), at)
+	q.collision_mask = 0xFFFFFFFF
+	return game.get_world_3d().direct_space_state.intersect_shape(q, 32).all(func(h: Dictionary) -> bool: return h.collider != s.body and not (h.collider.get_parent() in s.rigs.map(func(r: Dictionary) -> Node: return r.node)))

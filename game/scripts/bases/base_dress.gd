@@ -3,7 +3,9 @@ extends Node
 ## Fits out the crews' home bases, the fire stations and the headquarters while they are being built: what a
 ## shop of that trade has on its shelves and floors, and what stands in its yard.
 
-const TRADES := {"signals": "res://scripts/bases/shop_signals.gd", "radio": "res://scripts/bases/public_safety.gd", "station": "res://scripts/bases/station.gd"}
+const TRADES := {
+	"signals": "res://scripts/bases/shop_signals.gd", "power": "res://scripts/bases/shop_power.gd", "dpw": "res://scripts/bases/shop_dpw.gd", "water": "res://scripts/bases/shop_water.gd", "paving": "res://scripts/bases/shop_paving.gd", "cell": "res://scripts/bases/shop_cell.gd",
+	"radio": "res://scripts/bases/public_safety.gd", "station": "res://scripts/bases/station.gd"}
 
 var game: Game:
 	set(g):
@@ -50,7 +52,7 @@ func fit(p: Premises.Place) -> void:
 		if stages.get(p.id) == s:
 			stages.erase(p.id))
 	if GameState.args.has("shot"):
-		print("dressed %s: %d meshes, %d triangles" % [p.id, s.draws, s.points / 3])
+		print("dressed %s: %d meshes, %d triangles, longest step %d ms at %s" % [p.id, s.draws, s.points / 3, s.longest[0] / 1000, s.longest[1]])
 
 
 ## Screens and lamps go out with the building's power.
