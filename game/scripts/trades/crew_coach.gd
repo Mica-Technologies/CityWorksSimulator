@@ -97,12 +97,15 @@ func _add(id: String, done: bool, act: Array, do: String, why := "", know := "",
 
 ## Drives up, if they are not there yet.
 func _drive(near := 45.0) -> void:
-	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you straight there.", "", crew.spot(_job).at)
+	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the job page takes you straight there." % game.bikes.skip(), "", crew.spot(_job).at)
 
 
 ## Takes a part from the vehicle, unless it is in the bag or already fitted.
 func _fetch(part: String, fitted := false, why := "") -> void:
 	var n := Kit.low(part)
+	if BikeBag.has(part) and not Kit.has(part):
+		_add("get_" + part, fitted, ["bag"], "Take the %s out of the bike's supply bag." % n, why, "", game.bikes.bike)
+		return
 	_add("get_" + part, fitted or Kit.has(part), ["fetch"], "Take %s from the %s." % [("an " if n.left(1) in ["a", "e", "i", "o", "u"] else "a ") + n, crew.vehicle], why, "", _bins())
 
 
@@ -140,6 +143,7 @@ func how() -> String:
 		"meter": return "{meter} for the %s, then point at it" % str(crew.tools[2]).to_lower()
 		"second": return "{keys} for the %s, point at it, {use}" % str(crew.tools[1]).to_lower()
 		"fetch": return "Point at the %s's doors, {use}" % crew.vehicle
+		"bag": return "Point at the bike, hold {work}"
 		"drive": return "{use} at the driver's door"
 		"report": return "{tablet}"
 	return str(step.act[1]) if step.act.size() > 1 else ""

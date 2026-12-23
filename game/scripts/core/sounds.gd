@@ -270,3 +270,36 @@ static func hum() -> AudioStreamWAV:
 		_shot("hum", 1.0, func(t: float) -> float: return sin(TAU * 120.0 * t) * 0.22 + sin(TAU * 240.0 * t) * 0.10 + sin(TAU * 360.0 * t) * 0.05 + sin(TAU * 60.0 * t) * 0.08)
 		_cache.hum.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	return _cache.hum
+
+
+## A bicycle bell: two strokes of the thumb.
+static func bike_bell() -> AudioStreamWAV:
+	return _shot("s_bike_bell", 1.1, func(t: float) -> float:
+		var v := 0.0
+		for at: float in [0.0, 0.16]:
+			if t > at:
+				v += (sin(TAU * 2480.0 * (t - at)) * 0.5 + sin(TAU * 3910.0 * (t - at)) * 0.28 + sin(TAU * 5230.0 * (t - at)) * 0.12) * exp(-(t - at) * 6.5)
+		return v * 0.55)
+
+
+## The clicking of a back wheel that turns with the pedals still. Loops: sixteen clicks a second.
+static func freewheel() -> AudioStreamWAV:
+	if not _cache.has("freewheel"):
+		_shot("freewheel", 0.5, func(t: float) -> float: return ((randf() * 2.0 - 1.0) * 0.5 + sin(TAU * 3300.0 * t) * 0.4) * exp(-fmod(t, 0.0625) * 420.0) * 0.5)
+		_cache.freewheel.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	return _cache.freewheel
+
+
+## Tires on the road. Loops.
+static func tires() -> AudioStreamWAV:
+	if _cache.has("tires"):
+		return _cache.tires
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var x := PackedFloat32Array()
+	x.resize(RATE + 2000)
+	var low := 0.0
+	for i in x.size():
+		low += (rng.randf_range(-1.0, 1.0) - low) * 0.12
+		x[i] = low * 0.8
+	return _finish_loop("tires", x, 2000)

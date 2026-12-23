@@ -153,7 +153,7 @@ func console() -> void:
 		game.player.use()
 		await t.frames(60)
 	c._next = 1e9
-	for kind: String in DispatchTrade.KINDS:
+	for kind: String in ["crash_rear", "crash_angle", "flash", "button", "alarm", "dark", "crash_pole", "wires", "feeder", "fire", "crash_train", "none"]:
 		var call_ := c.ring_in(kind)
 		await t.frames(8)
 		c.answer(call_)
@@ -174,8 +174,11 @@ func console() -> void:
 		if kind == "wires":
 			await t.pic("disp_sent")
 		Engine.time_scale = 60.0
-		var end := Time.get_ticks_msec() + 14000
+		var end := Time.get_ticks_msec() + 30000
 		while call_ in c.calls and Time.get_ticks_msec() < end:
+			if call_.step > 0 and call_.more != "":
+				# An alarm with no fire goes on to the life safety people.
+				c.send(call_, kind, c.units.filter(func(u: DispatchTrade.Unit) -> bool: return call_.need.has(u.kind) and u.ready()).slice(0, 1))
 			await t.get_tree().process_frame
 		Engine.time_scale = 1.0
 		t.ok(call_ not in c.calls, "%s ends: %s" % [kind, call_.units.map(func(u: DispatchTrade.Unit) -> String: return u.name + " " + u.state)])

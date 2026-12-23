@@ -65,6 +65,7 @@ func where() -> Variant:
 		"breaker6": return game.alarm._six.global_position if is_instance_valid(game.alarm._six) else null
 		"lights": return game.alarm._switch.global_position if is_instance_valid(game.alarm._switch) else null
 		"cover": return game.alarm._cover.global_position if is_instance_valid(game.alarm._cover) else null
+		"bag": return game.bikes.bike.global_position + Vector3(0, 0.9, 0)
 		"bins":
 			var tr := game.truck
 			var near := Vector3.INF
@@ -89,7 +90,7 @@ func how() -> String:
 		"light": return "{gauge} for the light meter, point it at the floor"
 		"panel": return "{use} at the panel, then %s" % step.act[2]
 		"phone": return "{tablet}, then Phone"
-		"fetch": return "Point at the van's doors, {use}"
+		"fetch": return "Point at the van's doors, {use}" if step.act[1] != "bag" else "Point at the bike, hold {work}"
 		"report": return "{tablet}"
 	return ""
 
@@ -121,6 +122,9 @@ func _place_of(d: Device) -> String:
 
 
 func _van(part: String, why := "") -> void:
+	if BikeBag.has(part) and not Kit.has(part):
+		_add("get_" + part, false, ["fetch", "bag", part], "Take the %s out of the bike's supply bag." % Kit.low(part), why)
+		return
 	_add("get_" + part, Kit.has(part), ["fetch", "bins", part], "Take %s from the van." % FireKit.an(Kit.low(part)) if part != "panel_battery" else "Take a pair of panel batteries from the van.", why)
 
 

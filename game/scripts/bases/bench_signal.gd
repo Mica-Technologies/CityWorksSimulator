@@ -1,12 +1,14 @@
 class_name BenchSignal
 extends Node3D
-## A signal head and a pedestrian head left running on the shop's wall, to burn them in.
+## A signal head and a pedestrian head on the shop's wall. They hang on phase 2 of the test bench, and until that is
+## there they run by themselves, to burn them in.
 
 const GREEN := 9.0
 const YELLOW := 3.5
 const RED := 11.0
 
 var stage: Stage
+var bench: TestBench
 var _mat := ShaderMaterial.new()
 var _t := 0.0
 var _last := -1
@@ -38,6 +40,9 @@ func setup(s: Stage, face: Transform3D, ped: Transform3D) -> BenchSignal:
 
 
 func _process(delta: float) -> void:
+	if bench and bench.site:
+		_follow()
+		return
 	_t = fposmod(_t + delta, GREEN + YELLOW + RED)
 	var on: bool = stage.place.builder.power
 	var now := int(_t * 2.0) + (0 if on else 1000)
@@ -57,5 +62,22 @@ func _process(delta: float) -> void:
 			_digits[0] = ceilf(RED - w)
 		else:
 			_lit[3] = 1.0
+	_mat.set_shader_parameter("lit", _lit)
+	_mat.set_shader_parameter("digits", _digits)
+
+
+## What the bench's cabinet puts on its terminals is what these two show.
+func _follow() -> void:
+	var on: bool = stage.place.builder.power
+	var c := bench.site.cab
+	var now := 0
+	for i in 5:
+		_lit[i] = 1.0 if on and c.lamp[[6, 7, 8, 27, 29][i]] == 1 else 0.0
+		now |= int(_lit[i]) << i
+	var left := float(bench.site.ctl.countdown(2)) if on and c.mode == Cabinet.NORMAL and c.used[9] else -1.0
+	if now == _last and _digits[0] == left:
+		return
+	_last = now
+	_digits[0] = left
 	_mat.set_shader_parameter("lit", _lit)
 	_mat.set_shader_parameter("digits", _digits)
