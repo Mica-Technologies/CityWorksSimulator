@@ -116,7 +116,7 @@ jobs.push(['radio-system', ['res://scenes/radio_net_test.tscn', '--', '--test']]
 jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
 const sharing = 'tests/share_city_test.gd', shared = listed(sharing, 'const TRADES := {');
 if (!shared.length) shared.push(...listed(sharing, 'for t: Array in ['));
-for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['fire']]) jobs.push(['share-city-' + p[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
+for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['fire'], ['far']]) jobs.push(['share-city-' + p[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
 // Only the first of its two parts: how bus_b goes depends on the cars that happen to be in the way, so it fails now and then.
 jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
 for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {'), 'the kinds of medical call'), 'others'], 4)) jobs.push(['medic-city-' + p[0], ['res://scenes/medic_city_test.tscn', '--', '--test', `--only=${p}`]]);

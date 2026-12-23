@@ -107,7 +107,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 
 | What | Command |
 |---|---|
-| The streets load and live | `godot --headless --path game res://scenes/world_test.tscn -- --test`: what changes in a square while it loads, grass planted once, trains over the whole line, and two minutes of traffic at 24, 60 and 144 frames a second |
+| The streets load and live | `godot --headless --path game res://scenes/world_test.tscn -- --test`: what changes in a square while it loads, grass planted once, trains over the whole line, and two minutes of traffic at 24, 60 and 144 frames a second. Then two and four players, far apart, half over each other and together: each has ground, cars and a signal, no street is run twice, and squares left behind go |
 | Cars move as cars do | `--auto=cars_a` to `cars_d`: nobody spins, slides, jumps or drives through another, with and without a wreck |
 | Bicycles | `--auto=bikes`: many riders for four minutes at each of six signals. No line they follow passes through a pole, nobody rides through a red, is hit by a car or waits for ever. `--auto=bikes_cost` compares a frame with riders and without |
 | The street is in order | `--auto=parking` (with `--from=0`, `1` and `2`): the truck stands on its wheels at 72 signals. `--auto=walkers`: nobody walks through a pole, and a crosswalk signal shows hand, countdown and walk. `--auto=reach` also throws every switch and checks its lever against the label |
@@ -122,7 +122,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 |---|---|
 | Playing together | `--auto=net_host` and `--auto=net_join`, started at the same time on one computer: the second finds the first, joins it, shares its calls, money, traffic, signals, doors and voices, mends what the first breaks in the other trades, watches an engine leave its house, and leaves |
 | What comes in from other players | `godot --headless --path game res://scenes/net_wire_test.tscn -- --test`: every real message passes, broken and spiteful ones do nothing, how much each player may send, two voices at once, a goodbye that is lost on the way, who keeps the books and leads the streets, and that the host has everybody's pay when the keeper leaves |
-| What players share, with no window | `godot --headless --path game res://scenes/share_test.tscn -- --test`: every trade's tables between three copies of the city, a late joiner, two who change one thing at once, the scene of a job put up on the other side, and thousands of spoiled tables, signals, scenes and shapes that must do no harm. `share_city_test.tscn`: the real city as the host and a second player on the same computer, a job in most trades (`--only=power,road` some of them, `--only=fire` only the joining and the fire engine). At the end it is sent spoiled messages of every kind, as the host and as a player (`--seed=5 --many=20000` for others and more), and somebody who sends without end is put out |
+| What players share, with no window | `godot --headless --path game res://scenes/share_test.tscn -- --test`: every trade's tables between three copies of the city, a late joiner, two who change one thing at once, the scene of a job put up on the other side, and thousands of spoiled tables, signals, scenes and shapes that must do no harm. `share_city_test.tscn`: the real city as the host and a second player on the same computer, a job in most trades (`--only=power,road` some of them, `--only=fire` only the joining and the fire engine, `--only=far` the other on the far side of the city, whose traffic, signal and people the host runs). At the end it is sent spoiled messages of every kind, as the host and as a player (`--seed=5 --many=20000` for others and more), and somebody who sends without end is put out |
 
 ## What it costs
 
@@ -135,7 +135,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 
 | What | Command |
 |---|---|
-| The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` (about half a minute; `--all` lists every place) |
+| The map against the MUTCD, without writing it | `node tools/world/build.mjs merrimack 603 --check` (about half a minute; `--all` lists every place) |
 | The MUTCD checks themselves | `node tools/world/mutcd_test.mjs`: a good intersection and good streets pass, and each rule broken on purpose is found at its own level |
 
 ## Every run and every scene

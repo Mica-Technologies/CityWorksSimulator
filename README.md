@@ -122,10 +122,10 @@ Windows, macOS and Linux.
    ```
 
 2. Build the map. It's generated, not stored in git, so you do this once, and again when the map's code changes. It may use
-   up to 12 GB of memory:
+   about 1.5 GB of memory:
 
    ```
-   node --max-old-space-size=12000 tools/world/build.mjs
+   node tools/world/build.mjs
    ```
 
 3. Open the `game` folder in Godot and press Play. Or start it without the editor:

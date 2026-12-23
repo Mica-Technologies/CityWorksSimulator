@@ -111,7 +111,7 @@ func steps(way_: Array) -> Dictionary:
 
 ## A place in a lane: [the lane's point nearest to it, metres along, the way it goes there].
 func along(id: int, at: Vector3) -> Array:
-	var pts := points(net.lanes[id].p)
+	var pts := Streets.lane(net, id)
 	var best := []
 	var near := INF
 	var s := 0.0
@@ -167,19 +167,11 @@ func hops(way: Array) -> Array:
 	return out
 
 
-static func points(flat: Array) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	for i in range(0, flat.size() - 2, 3):
-		out.append(Vector3(flat[i], flat[i + 1], flat[i + 2]))
-	return out
-
-
 ## The line a way follows down the road.
 func line(way: Array) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for h: Array in hops(way):
-		var l: Dictionary = net.lanes[h[0]]
-		var pts := points(l.p)
+		var pts := Streets.lane(net, h[0])
 		# Where the way goes on in another lane it moves over along the street, not all at once.
 		if not out.is_empty() and out[-1].distance_to(pts[0]) > 1.5:
 			var from := out[-1]
@@ -187,7 +179,7 @@ func line(way: Array) -> PackedVector3Array:
 				pts.remove_at(0)
 		out.append_array(pts)
 		if h[1] >= 0:
-			out.append_array(points(l.next[h[1]].p))
+			out.append_array(Streets.way(net, h[0], h[1]))
 	return out
 
 
