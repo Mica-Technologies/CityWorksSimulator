@@ -152,7 +152,7 @@ func _away(i: Dictionary, p: Patient) -> void:
 		_add("pack", i.get("packed", false), ["hands"], "Pack up your bags.", "", "", t.to_pack())
 		return
 	if i.stage == "scene":
-		_add("cot_out", i.cot == "out", ["hands"], "Take the stretcher out.", "It is behind the rear doors.", "", rear)
+		_add("cot_out", i.cot == "out", ["hands"], "Take the stretcher out.", "It's behind the rear doors.", "", rear)
 		if not i.on:
 			var by: bool = i.cot == "out" and t.cot.global_position.distance_to(t.body.global_position) < 2.8
 			_add("cot_push", by or i.push, ["hands"], "Push the stretcher to the patient.", "", "", t.cot_use)

@@ -78,7 +78,7 @@ func _draw_page(at := 0) -> void:
 	for l: Label in [_name, _note]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sv.add_child(l)
-	_tell(page, {"Display": "Window, resolution and frame rate.", "Graphics": "How the game looks. Start with a preset and change what you like.", "Game": "How much help you get and how busy the city is.",
+	_tell(page, {"Display": "Window, resolution and frame rate.", "Graphics": "How the game looks. Start with a preset and change what you like.", "Game": "How much help you get, how busy the city is, and whether you and the truck run low.",
 		"Controls": "You can change any key. Click one, then press the new key.", "Sound": "How loud things are.", "Comfort": "Make the game easier to read and play."}[page])
 	call("_" + page.to_lower())
 	var foot := HBoxContainer.new()
@@ -166,8 +166,8 @@ func _game() -> void:
 	_tick("Walk me through every call", "Tells you what to do next and why. {coach} turns it on or off during a call.", "walk")
 	_slide("Traffic", "How many cars are on the roads. Fewer cars are easier on the processor.", "traffic_density", 0.3, 1.6, 0.1, "%")
 	_pick("Crashes", "How often drivers make mistakes.", "crashes", ["None", "Rare", "Now and then", "Often"])
-	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. It slows you down a little and never stops you.", "needs", ["Off", "Relaxed", "Realistic"])
-	_pick("Fuel", "Your truck uses fuel, and you fill it up at a station or in your own yard. If it runs out, you can have some brought to you.", "fuel", ["Off", "Relaxed", "Realistic"])
+	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. Running low slows you down but never stops you. Realistic wears you out twice as fast as Relaxed, and you notice it more.", "needs", ["Off", "Relaxed", "Realistic"])
+	_pick("Fuel", "Your truck uses fuel, and you fill it up at a station or in your own yard. If it runs out, you can have some brought to you. Realistic uses it twice as fast as Relaxed, and fuel costs the company more.", "fuel", ["Off", "Relaxed", "Realistic"])
 
 
 func _controls() -> void:

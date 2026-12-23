@@ -191,7 +191,7 @@ func tumble(why: String) -> void:
 	p.stun(1.3)
 	_bell.stream = Sounds.small("rattle")
 	_bell.play()
-	GameState.toast.emit(why + " You are all right, and so is the bike.", "danger")
+	GameState.toast.emit(why + " You're all right, and so is the bike.", "danger")
 	fell.emit(why)
 
 
@@ -242,7 +242,7 @@ func get_on(p: Player) -> void:
 	if p == null or rider or p.truck or not p.perch.is_empty():
 		return
 	if p.hands and p.hands.held != Hands.Held.NONE or _busy_hands():
-		GameState.toast.emit("Put down what you are holding first.", "warn")
+		GameState.toast.emit("Put down what you're holding first.", "warn")
 		return
 	var why := BikeBag.clear_hands()
 	if why != "":

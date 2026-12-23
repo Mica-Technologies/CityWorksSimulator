@@ -3,11 +3,11 @@ extends CrewCoach
 ## The walk-through for the bus driver: from the bus, the stop ahead and the people at it, the one next thing to do.
 
 const LESSONS := {
-	"bu_walk": ["Round the bus", "Ten things to look at, and a card for what is wrong.", "inspect"],
+	"bu_walk": ["Around the bus", "Ten things to look at, and a card for what's wrong.", "inspect"],
 	"bu_first": ["Your first trip", "The curb, the doors, the ramp, and never leaving early.", "short"],
 	"bu_late": ["Behind time", "Catching up without rushing, and what the signals can do.", "late"],
-	"bu_detour": ["Round a closed street", "A detour, and stops that are left out.", "detour"],
-	"bu_broke": ["It will not go on", "Brake, hazards, and a call to the garage.", "breakdown"],
+	"bu_detour": ["Around a closed street", "A detour, and stops that are left out.", "detour"],
+	"bu_broke": ["It won't go any farther", "Brake, hazards, and a call to the garage.", "breakdown"],
 }
 
 
@@ -60,15 +60,15 @@ func _yard() -> void:
 		if inside and not _seat("The last two are checked from the driver's seat."):
 			return
 		if not inside and c.bus.driver:
-			_add("out", false, ["key", "{use}"], "Get out. There is more to look at outside.")
+			_add("out", false, ["key", "{use}"], "Get out. There's more to look at outside.")
 			return
-		_add("look_" + str(p[0]), false, ["use", p[0]], "Look at the %s." % str(p[1]).to_lower() if not inside else "Turn round and look at the %s." % str(p[1]).to_lower(), {"windshield": "Start at the front and go round, so nothing is missed.", "ramp": "Somebody will need it today.", "edge": "The edge feels an arm in the door and opens it again."}.get(p[0], ""), "", c.bus.point(p[0]))
+		_add("look_" + str(p[0]), false, ["use", p[0]], "Look at the %s." % str(p[1]).to_lower() if not inside else "Turn around and look at the %s." % str(p[1]).to_lower(), {"windshield": "Start at the front and work your way around, so you don't miss anything.", "ramp": "Somebody will need it today.", "edge": "The edge feels an arm in the door and opens it again."}.get(p[0], ""), "", c.bus.point(p[0]))
 		return
 	var found: Array = _job.info.get("found", [])
 	var card: Dictionary = _job.info.card
 	var right: bool = found.all(func(k: String) -> bool: return card.has(k)) and card.size() == found.size()
 	var words := ", ".join(found.map(func(k: String) -> String: return str(BusSystems.DEFECTS[k][2]).to_lower()))
-	_add("card", right, ["key", "{tablet}, then Defects"], "Write it on the defect card: %s." % words if not found.is_empty() else "Clear the defect card. Nothing was wrong.", "The shop only fixes what is written down.")
+	_add("card", right, ["key", "{tablet}, then Defects"], "Write it on the defect card: %s." % words if not found.is_empty() else "Clear the defect card. Nothing was wrong.", "The shop only fixes what's written down.")
 	_add("hand", false, ["key", "{tablet}, then Defects"], "Give the card to the shop.", "" if not found.is_empty() else "A clean card goes in too.")
 
 
@@ -88,8 +88,8 @@ func _road() -> void:
 		if not s.parked:
 			_press("fix_park", "park", "Set the parking brake.", says)
 		if not s.hazards:
-			_press("fix_hazards", "hazards", "Turn on the hazards.", "People behind you can see that you are not moving.")
-		_press("fix_call", "call", "Call the garage.", "They send a mechanic out. The delay is not on you.")
+			_press("fix_hazards", "hazards", "Turn on the hazards.", "So people behind you can see you're not moving.")
+		_press("fix_call", "call", "Call the garage.", "They'll send a mechanic out. The delay isn't on you.")
 		return
 	if c.riders.asking:
 		var q: Dictionary = c.riders.asking.question
@@ -123,7 +123,7 @@ func _road() -> void:
 		return
 	var hold := c.sheet.hold(c.active.info.t) if c.sheet.here() else 0.0
 	if at and hold > 0.0 and i < c.sheet.list.size() - 1:
-		_add("hold", false, ["wait", "Wait"], "Wait %d seconds. This is a timepoint." % ceili(hold), "Somebody who comes for the bus on time has to find it here.")
+		_add("hold", false, ["wait", "Wait"], "Wait %d seconds. This is a timepoint." % ceili(hold), "Somebody who shows up on time should find the bus here.")
 		return
 	if s.ramp_want or s.ramp > 0.02:
 		if s.ramp_want:
@@ -161,9 +161,9 @@ func _road() -> void:
 	elif far < 90.0:
 		why = "Signal right and roll in along the curb, front door by the sign."
 	elif c.active.info.get("asking", false):
-		why = "You are late, so the bus is asking the signal for help. It may give you a longer green."
+		why = "You're late, so the bus is asking the signal for help. It may give you a longer green."
 	elif row.timepoint and c.sheet.next > 0:
-		why = "It is a timepoint, due at %s." % Hud.clock(c.sheet.leave + float(row.t))
+		why = "It's a timepoint, due at %s." % Hud.clock(c.sheet.leave + float(row.t))
 	if at:
 		var n := served_after(i)
 		stop = c.net.stops[int(c.sheet.list[n].stop)]
@@ -192,7 +192,7 @@ func _end() -> void:
 		return
 	if not c.bus.sys.parked:
 		_press("park", "park", "Set the parking brake.")
-	_add("sweep", false, ["use", "seat"], "Turn round and look through the bus.", "People fall asleep, and they leave things.", "", c.bus.point("seat"))
+	_add("sweep", false, ["use", "seat"], "Turn around and look through the bus.", "People fall asleep, and they leave things.", "", c.bus.point("seat"))
 
 
 func _home() -> void:
