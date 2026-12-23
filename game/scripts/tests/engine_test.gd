@@ -163,6 +163,19 @@ func _trains() -> void:
 	run(c, 20.0)
 	check(c.rail_st == Controller.TRAIN_DWELL and c.out[4] == Controller.R and c.ped[4] == Controller.DONT_WALK and c.countdown(4) == -1, "no hand flashes on beside a red light while a train passes: ped %d, count %d" % [c.ped[4], c.countdown(4)])
 
+	# An officer at the hand button while the train goes by.
+	c = by_track()
+	c.rail_in = true
+	run(c, 60.0)
+	c.manual = true
+	var over := 0
+	for i in 1200:
+		c.advance_press = i % 50 == 0
+		c.tick()
+		for p: int in [3, 4, 5, 8]:
+			over += 1 if c.out[p] == Controller.G else 0
+	check(c.rail_st == Controller.TRAIN_DWELL and over == 0, "the hand button gives no green to the track under a train: %d ticks" % over)
+
 
 func by_track() -> Controller:
 	var c := unit([1, 2, 3, 4, 5, 6, 8], [4])

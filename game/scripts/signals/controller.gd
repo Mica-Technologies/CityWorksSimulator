@@ -705,7 +705,8 @@ func _other_group() -> int:
 
 func _resolve() -> void:
 	var cross := _other_group()
-	if manual and advance_press and cross < 0:
+	# The officer's button steps through the streets, but never to the one a train has closed.
+	if manual and advance_press and cross < 0 and pre == 0 and rail_st == NO_TRAIN:
 		cross = 1 - group
 	var moving := false
 	for r in 2:
@@ -769,11 +770,11 @@ func _resolve() -> void:
 			var q := _first(r, group)
 			if q == 0:
 				for p: int in SEQ[r]:
-					if GROUP[p] == group and prog.dual_entry[p] and prog.in_use[p] and not prog.omit[p]:
+					if GROUP[p] == group and prog.dual_entry[p] and prog.in_use[p] and not prog.omit[p] and _open(p):
 						q = p
 			if q == 0 and manual:
 				for p: int in SEQ[r]:
-					if GROUP[p] == group and prog.in_use[p]:
+					if GROUP[p] == group and prog.in_use[p] and _open(p):
 						q = p
 			if q > 0:
 				_start(r, q)
@@ -899,6 +900,11 @@ func _rail() -> void:
 							call[p] = 1
 			else:
 				rail_t = 0.0
+
+
+## Whether a train leaves this phase its green.
+func _open(p: int) -> bool:
+	return rail_st != TRAIN_DWELL or _serviceable_side(p)
 
 
 func _serviceable_side(p: int) -> bool:
