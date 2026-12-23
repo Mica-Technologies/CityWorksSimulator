@@ -247,6 +247,12 @@ func _city() -> void:
 		_end()
 		return
 	var q: FuelStation.Pump = good[0]
+	for u: Usable in [fu.filler, q.uses[kind]]:
+		var out: Vector3 = q.out if u != fu.filler else game.truck.global_basis.x * f.side()
+		var eye := Vector3(u.global_position.x, game.truck.global_position.y + 1.65, u.global_position.z) + out * 1.1
+		await get_tree().physics_frame
+		var hit := game.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, u.global_position, 1 | 2 | Usable.LAYER, [game.player.get_rid()]))
+		check(hit.get("collider") == u, "%s can be pointed at, not %s" % ["the filler" if u == fu.filler else "the nozzle", hit.get("collider")])
 	var money: float = game.work.money
 	check(fu.take(q, kind), "the nozzle comes out")
 	check(fu.put_in(), "and goes in")
