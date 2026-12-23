@@ -3,7 +3,7 @@ extends RefCounted
 ## The sanitation trade, played through in the city by its own walk-through: `trash` is a round with a rear loader and
 ## the station, `trash_arm` one with the side loader, `trash_front` the dumpsters, `trash_bulky` the sofas,
 ## `trash_fire` hot ashes, `trash_fix` every repair, and `trash_day` the yard, the trucks, saving, the working day and
-## the pages. Only what the walk-through says is done. --steps prints every step.
+## the pages. `trash_crush` packs a household load and big furniture at the yard, for the pictures. Only what the walk-through says is done. --steps prints every step.
 
 const SPEED := 8.0
 
@@ -465,3 +465,111 @@ func trash_day() -> void:
 		game.windows.show_("tablet")
 		await t.pic("sa_page_%s" % page.to_lower())
 	game.windows.close()
+
+
+# ---------------------------------------------------------------- what the plates do to it
+
+const LOADS := {
+	"household": ["bag", "bag_white", "carton", "bag", "bottles", "bin", "pumpkin", "bag_white", "cans"],
+	"couch": ["sofa"], "dresser": ["dresser"], "mattress": ["mattress"], "fridge": ["fridge"], "rest": ["bookcase", "table", "bicycle", "tv"],
+}
+
+## Packs loads on the rear loader and one on the side loader, seen from every place there is. --only=couch does one.
+func trash_crush() -> void:
+	var only: String = GameState.args.get("only", "")
+	for name_: String in LOADS:
+		if only == "" or only == name_:
+			await _pack(name_, LOADS[name_])
+	if only == "" or only == "side":
+		c.choose("sidekick")
+		await t.frames(4)
+		t.ok(c.truck.kind == "sidekick", "the side loader is out")
+		await _pack("side", ["bag", "bag_white", "carton", "bottles", "bag", "bin", "bag_white", "chair"])
+
+
+func _pack(name_: String, list: Array) -> void:
+	var tr := c.truck
+	var k := tr.packer
+	var rear := k.type == "rear"
+	var crush := tr.rig.crush
+	c.truck.speed = 0.0
+	if not k.pto:
+		k.press("pto")
+	k.throttle = true
+	k.kg = maxf(k.kg, 1500.0)
+	k.m3 = maxf(k.m3, 3.2)
+	await stand_by(at_truck(Vector3(0.4, 1.0, 5.0 if rear else -1.0)), at_truck(Vector3(1.4, 0.0, 6.6) if rear else Vector3(3.2, 0.0, -1.0)))
+	for n in list.size():
+		var i := TrashItem.make(list[n], n * 7 + 2)
+		tr._loose().add_child(i)
+		i.global_position = at_truck(Vector3(-0.55 + 0.36 * (n % 4), 1.4, 5.4))
+		tr.toss(i)
+		for q in 50:
+			await t.get_tree().physics_frame
+	for q in 60:
+		await t.get_tree().physics_frame
+	t.ok(k.hopper.size() == list.size(), "%s: all of it lies in the hopper: %d of %d" % [name_, k.hopper.size(), list.size()])
+	t.ok(tr.watch.begin(0) == "", "%s: it can be watched: %s" % [name_, tr.watch.why_not()])
+	await t.pic("cr_%s_0" % name_)
+	TrashCrush.most = 0
+	var before := Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)
+	k.press("pack")
+	var marks: Array = [[2, 0.75, 0], [2, 0.45, 1], [2, 0.12, 2], [3, 0.65, 0], [3, 0.3, 1], [3, 0.08, 2]] if rear else [[0, 0.35, 0], [0, 0.55, 1], [0, 0.72, 2], [0, 0.86, 1], [0, 0.97, 0]]
+	var calls := 0.0
+	var worst := 0
+	var sum := 0
+	var ticks := 0
+	for m: Array in marks:
+		for q in 4000:
+			var at: float = (k.sweep if m[0] == 2 else k.slide) if rear else k.ram
+			if k.cycle == "" or k.step > int(m[0]) or (k.step == int(m[0]) and (at <= m[1] if rear else at >= m[1])):
+				break
+			await t.get_tree().physics_frame
+			worst = maxi(worst, crush.took)
+			sum += crush.took
+			ticks += 1
+			calls = maxf(calls, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		tr.watch.go(m[2])
+		await t.pic("cr_%s_%d%s" % [name_, marks.find(m) + 1, ["a", "b", "c"][m[2]]])
+	print("  %s: %d pieces at most, %.3f ms a step, %.3f at worst, %d draw calls, bodies %d before, %d now" % [name_, TrashCrush.most, sum / 1000.0 / maxi(1, ticks), worst / 1000.0, int(calls), int(before), int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS))])
+	t.ok(TrashCrush.most <= TrashCrush.CAP[TrashCrush.level()], "%s: no more pieces than allowed" % name_)
+	tr.watch.end()
+	t.ok(not p.frozen and p.cam.current, "%s: back to the player's own eyes" % name_)
+	for q in 4000:
+		if k.cycle == "":
+			break
+		await t.get_tree().physics_frame
+	if name_ in ["household", "side"]:
+		# Once more from the wheel, with the hopper in the corner of the view.
+		for n in 4:
+			tr.load_(_near_item(tr, ["bag", "chair", "bag_white", "carton"][n], n))
+		tr.get_in(p)
+		p.face(0.35 if rear else -0.35, -0.28)
+		k.press("pack")
+		for q in 4000:
+			if k.cycle == "" or (k.step == 2 and k.sweep < 0.5 if rear else k.ram > 0.7):
+				break
+			await t.get_tree().physics_frame
+		await t.frames(20)
+		await t.pic("cr_%s_cab" % name_)
+		for q in 4000:
+			if k.cycle == "":
+				break
+			await t.get_tree().physics_frame
+		tr.get_out()
+	for n in 3:
+		if k.hopper.is_empty():
+			break
+		k.press("pack")
+		for q in 4000:
+			if k.cycle == "":
+				break
+			await t.get_tree().physics_frame
+	t.ok(k.hopper.is_empty(), "%s: it has all gone in" % name_)
+
+
+func _near_item(tr: TrashTruck, kind: String, n: int) -> TrashItem:
+	var i := TrashItem.make(kind, n + 3)
+	tr._loose().add_child(i)
+	i.global_position = tr.to_global(tr.hopper_mid() + Vector3(-0.6 + 0.4 * n, 0, 0))
+	return i

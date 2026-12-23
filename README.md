@@ -31,8 +31,9 @@ While a site is down, your own phone shows it.
 
 **Sanitation.** Four garbage trucks stand in the Public Works Yard: a rear loader, a small old one for tight
 streets, a side loader with an arm and a front loader with forks. Drive a round of real houses, look under the
-lids, throw bags and sofas into the hopper and work the levers while it crushes them, then weigh in and push
-the load out at the transfer station. The hoses, the air and the latches of the trucks are yours to mend.
+lids, throw bags and sofas into the hopper and work the levers while it crushes them: boards snap, bags burst
+and couches fold, and you can watch from beside the truck or through its hopper camera. Then weigh in and push the
+load out at the transfer station. The hoses, the air and the latches of the trucks are yours to mend.
 
 **City bus driver.** Walk round your bus at the garage and write up what is wrong with it, then take it out on one of
 five routes. Roll in close to the curb, open the doors, put the ramp down for a wheelchair, lower the step for somebody

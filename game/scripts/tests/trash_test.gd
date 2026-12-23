@@ -36,6 +36,7 @@ func _ready() -> void:
 	_cycles()
 	_locks()
 	_crushing()
+	_pieces()
 	_filling()
 	_faults()
 	_tables()
@@ -172,6 +173,98 @@ func _crushing() -> void:
 			check("break" in heard, "%s: it breaks" % q)
 			check(n <= int(TrashItem.KINDS[q].get("need", 1)), "%s: in %d cycles" % [q, n])
 			check(k.m3 < float(TrashItem.KINDS[q].size.x * TrashItem.KINDS[q].size.y * TrashItem.KINDS[q].size.z) * 0.9 + 0.03, "%s: smaller than it was" % q)
+
+
+## A rig with its crushing shown, and a packer that tells it what happens.
+func shown(kind: String) -> TrashRig:
+	var k := machine(kind)
+	var r := TrashRig.make(kind, k)
+	add_child(r)
+	r.crush.always = true
+	k.said.connect(func(what: String, i: Variant) -> void:
+		if what in ["break", "absorb", "bounce"]:
+			r.crush.call({"break": "burst"}.get(what, what), i))
+	k.press("pto")
+	k.press("throttle")
+	return r
+
+
+## Runs one cycle with the crushing shown. Returns the most pieces there were, and [microseconds, steps, the worst].
+func pack_shown(r: TrashRig, cost := [0, 0, 0]) -> int:
+	var k := r.packer
+	var most := 0
+	k.press("pack")
+	for n in 60 * 90:
+		if k.cycle == "":
+			break
+		k.tick(STEP)
+		r.pose()
+		r.crush.step(STEP)
+		most = maxi(most, r.crush.pieces.size())
+		cost[0] += r.crush.took
+		cost[1] += 1
+		cost[2] = maxi(cost[2], r.crush.took)
+	return most
+
+
+## What is seen of the crushing: it comes apart as it should, there is never too much of it, and it changes nothing.
+func _pieces() -> void:
+	var was := GameState.quality
+	GameState.quality = 2
+	for kind: String in ["rearhog", "sidekick"]:
+		for q: String in TrashItem.KINDS:
+			var r := shown(kind)
+			var plain := machine(kind)
+			plain.press("pto")
+			plain.press("throttle")
+			put(r.packer, q, 0.0)
+			put(plain, q, 0.0)
+			var most := 0
+			for n in 4:
+				if r.packer.hopper.is_empty():
+					break
+				most = maxi(most, pack_shown(r))
+				plain.press("pack")
+				spin(plain, 90.0, func() -> bool: return plain.cycle == "")
+			check(r.packer.hopper.is_empty() and plain.hopper.is_empty(), "%s: a %s goes in" % [kind, q])
+			check(is_equal_approx(r.packer.kg, plain.kg) and is_equal_approx(r.packer.m3, plain.m3) and is_equal_approx(r.packer.last_cycle, plain.last_cycle), "%s: a %s packs the same whether it is seen or not" % [kind, q])
+			if q in TrashBreak.MADE:
+				check(most >= 2, "%s: a %s comes apart: %d pieces" % [kind, q, most])
+			for x in r.crush.pieces:
+				check(x.p.is_finite() and absf(x.p.x) < 1.6 and x.p.y > 0.2 and x.p.y < 4.5, "%s: the pieces of a %s stay in the truck: %s" % [kind, q, x.p])
+			r.free()
+	for kind: String in ["rearhog", "sidekick"]:
+		for level in 4:
+			GameState.quality = level
+			var r := shown(kind)
+			var cost := [0, 0, 0]
+			var most := 0
+			for n in 3:
+				for q: String in ["dresser", "sofa", "bag", "bag_white", "carton", "bottles", "chair", "bin", "table"]:
+					put(r.packer, q)
+				most = maxi(most, pack_shown(r, cost))
+			check(most <= TrashCrush.CAP[level] and most > 8, "%s: at preset %d never more than %d pieces: %d" % [kind, level, TrashCrush.CAP[level], most])
+			print("  %s, preset %d: %d pieces at most, %.3f ms a step, %.3f at worst, %d nodes under it, 0 bodies" % [kind, level, most, cost[0] / 1000.0 / cost[1], cost[2] / 1000.0, r.crush.get_child_count()])
+			# Then it rests, and costs nothing.
+			for n in 600:
+				r.crush.step(STEP)
+			check(not r.crush.awake, "%s: it goes to sleep" % kind)
+			var idle := 0
+			for n in 200:
+				r.pose()
+				r.crush.step(STEP)
+				idle += r.crush.took
+			check(idle / 200.0 < 40.0, "%s: idle it takes %.1f microseconds" % [kind, idle / 200.0])
+			r.crush.clear()
+			check(r.crush.pieces.is_empty(), "%s: and they are put away" % kind)
+			r.free()
+	# Nobody near: nothing is made.
+	var far := shown("rearhog")
+	far.crush.always = false
+	put(far.packer, "dresser")
+	check(pack_shown(far) == 0, "no pieces when nobody is there")
+	far.free()
+	GameState.quality = was
 
 
 func _filling() -> void:
