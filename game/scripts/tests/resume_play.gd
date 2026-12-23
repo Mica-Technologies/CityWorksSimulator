@@ -159,7 +159,16 @@ func leave(id: String) -> void:
 	var was: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
 	var minutes: float = c.minutes
 	var spent := Kit.spent
+	# A part of the road crew's that was in the hands goes back into the stock.
+	var held: String = c.hands.held if c is RoadCrew else ""
+	var laid: bool = held == "wire" and c.slots.any(func(q: RoadSlot) -> bool: return q.through("wire") > 0.0)
+	var part: String = c.NEEDS.get(held, "") if held in ["post", "face", "wire"] and not laid else ""
+	if part != "":
+		spent -= float(Kit.PARTS[part][1])
 	var parts := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
+	if part != "":
+		parts[0] = parts[0].duplicate()
+		parts[0][part] = int(parts[0].get(part, 0)) + 1
 	c.practice = false
 	game.keeper.forced = true
 	t.ok(game.save_now(), "%s at %s: saved" % [kind, id])
@@ -197,8 +206,8 @@ func leave(id: String) -> void:
 	else:
 		back += 1
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
-		# What was open comes back shut.
-		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock"].any(func(q: String) -> bool: return q in now[i][0]))
+		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck"].any(func(q: String) -> bool: return q in now[i][0]))
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
