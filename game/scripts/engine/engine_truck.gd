@@ -255,15 +255,15 @@ func set_siren(how: String) -> void:
 
 
 func hints() -> Array:
-	return [[Keys.title("hands"), "lights off" if lights else "lights on"], [Keys.title("keys"), "siren: %s" % ("off" if siren == "" else siren)], [Keys.title("work"), "air horn"], [Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"]]
+	return [[Keys.title("engine_lights"), "lights off" if lights else "lights on"], [Keys.title("engine_siren"), "siren: %s" % ("off" if siren == "" else siren)], [Keys.title("engine_horn"), "air horn"], [Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"]]
 
 
 func _unhandled_input(e: InputEvent) -> void:
 	if driver == null or driver.frozen or not e is InputEventKey or not e.pressed or e.echo:
 		return
-	if e.is_action("hands"):
+	if e.is_action("engine_lights"):
 		set_lights(not lights)
-	elif e.is_action("keys"):
+	elif e.is_action("engine_siren"):
 		lights = true
 		set_siren({"": "wail", "wail": "yelp", "yelp": ""}[siren])
 
@@ -290,7 +290,7 @@ func _process(delta: float) -> void:
 	if lights or _lit:
 		_lit = lights
 		_blink()
-	var honk := driver != null and not driver.frozen and Input.is_action_pressed("work") and not GameState.automated
+	var honk := driver != null and not driver.frozen and Input.is_action_pressed("engine_horn") and not GameState.automated
 	if honk != _horn.playing:
 		_horn.playing = honk
 	if pump.engaged != _hum.playing:

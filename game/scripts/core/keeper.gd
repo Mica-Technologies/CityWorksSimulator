@@ -66,6 +66,7 @@ func save_now() -> bool:
 	var t := Time.get_ticks_usec()
 	game.work.save()
 	game.upkeep.save()
+	game.fueling.save()
 	if _studies and game.crew == null:
 		_studies = false
 		game.projects.save()
