@@ -29,6 +29,9 @@ driver not react. At the moment of contact each becomes a `Wreck`, a rigid body,
 pushed into a third takes it along, and a pole falls because it was hit. The chance goes up sixfold where a signal
 is not in normal operation and threefold where its clearances are too short.
 
+**Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
+turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
+
 **Walk-through.** `coach.gd` holds, for each fault, the steps of the diagnosis in order. Each step tests the real
 state of the signal and what the player has done, and the first one not done is shown. So it can be switched on in
 the middle of a call, and it follows a player who goes their own way. It says what a reading means before it says

@@ -28,6 +28,9 @@ class Car:
 	var owed := 0.0                 # seconds left in which a left turn that has waited may still finish
 	var pos := Vector3.ZERO
 	var dir := Vector3.FORWARD
+	var steer := Vector3.ZERO       # the front axle, which follows the lane
+	var rear := Vector3.ZERO        # the rear axle, which is drawn along behind it
+	var held := false               # what stops it is something it means to go round
 	var old_pos := Vector3.ZERO
 	var old_dir := Vector3.FORWARD
 	var trouble := 0.0              # a crash, or a breakdown: it stays put
@@ -531,7 +534,33 @@ func _think(c: Car) -> void:
 				lead_v = a.v
 		if c.link.mv in ["L", "R"]:
 			top = 6.2 if c.link.mv == "L" else 4.8
+	# Whoever leans into its path from beside: round something, or with its tail not yet in the turn lane.
+	var beside: Array = []
+	if c.link.is_empty():
+		for side: int in [l.left, l.right]:
+			if side >= 0:
+				beside.append(lane(side).cars)
+		if c.want >= 0 and c.want < l.next.size() and l.length - c.s < 25.0:
+			beside.append(_on_node.get(l.next[c.want].node, []))
+	else:
+		beside.append(_on_node.get(c.link.node, []))
+		beside.append(lane(c.link.to).cars)
+	var see := 12.0 + c.v * 2.5
+	for list: Array in beside:
+		for a: Car in list:
+			if a == c or a.trouble > 0.0:
+				continue
+			var to := a.pos - c.pos
+			if to.length_squared() > see * see or absf(to.y) > 3.0 or a.dir.dot(c.course) < 0.6:
+				continue
+			var ahead := to.dot(c.course)
+			if ahead > 0.5 and absf(to.dot(Vector3(-c.course.z, 0, c.course.x))) < (2.05 if a.length < 7.0 and c.length < 7.0 else 2.3):
+				var g := maxf(0.3, ahead - (a.length + c.length) * 0.5)
+				if g < gap:
+					gap = g
+					lead_v = a.v
 	# The player, on foot or in the van; and wrecks, which drivers find a way round.
+	c.held = false
 	var stays := PackedVector2Array()    # how far to the side each is, and its radius
 	for o: Array in obstacles:
 		var to: Vector3 = o[0] - c.pos
@@ -546,8 +575,9 @@ func _think(c: Car) -> void:
 			if still and ahead > -c.length and ahead < (22.0 if c.link.is_empty() else 15.0) and off < 12.0:
 				stays.append(Vector2(across, obstacle_r))
 			if ahead > 0.0 and off < 1.1 + obstacle_r:
-				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + (GAP - 1.0 if still else 0.0)
+				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + (GAP - 3.0 if still else 0.0)
 				if g < gap:
+					c.held = still
 					gap = g
 					lead_v = 0.0
 	if c.beacon and c.pos.distance_to(c.goal) < 45.0:
@@ -563,6 +593,9 @@ func _think(c: Car) -> void:
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2)))
 	var hold := pow(want / maxf(gap, 0.3), 2.0) if gap < 200.0 else 0.0
 	c.acc = clampf(c.a_max * (free - hold), -7.5, c.a_max)
+	# Room was left to swing out. It takes a slow roll forward to do it.
+	if c.held and c.dodge != 0.0 and absf(c.lat - c.dodge) > 0.15 and c.v < 1.2:
+		c.acc = maxf(c.acc, 0.8)
 
 
 ## Moves over within the road: round a wreck, or out of the way of a siren.
@@ -757,8 +790,8 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 			if a.want < 0 or a.want >= o.next.size():
 				continue
 			var way: Dictionary = o.next[a.want]
-			if way.mv == "L" and w.mv == "L":
-				continue
+			if way.mv == "L" and w.mv == "L" and a.v < 0.8:
+				continue    # each waits for the other for ever
 			var t := (o.length - a.s) / maxf(a.v, 1.5)
 			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way):
 				return true
@@ -810,7 +843,8 @@ func _move(c: Car, index: int) -> void:
 		c.stopped = 0.0
 	c.s += c.v * STEP
 	var was := c.lat
-	c.lat = move_toward(c.lat, c.dodge, STEP * (1.25 * clampf(c.v / 6.0, 0.0, 1.0) if c.dodge == 0.0 else clampf(c.v * 0.6, 0.25, 1.6)))
+	# Sideways only as it rolls.
+	c.lat = move_toward(c.lat, c.dodge, STEP * (minf(c.v * 0.22, 1.3) if c.dodge == 0.0 else minf(c.v * 0.7, 1.6)))
 	c.lat_v = (c.lat - was) / STEP
 	if c.link.is_empty():
 		var l := lane(c.lane)
@@ -819,9 +853,11 @@ func _move(c: Car, index: int) -> void:
 				_remove(index)
 				return
 			var w: Dictionary = l.next[c.want]
+			var nose := _nose(c)
 			l.cars.erase(c)
 			c.link = w
 			c.s -= l.length
+			_hold(c, nose)
 			c.waited = 0.0
 			w.cars.append(c)
 			if not _on_node.has(w.node):
@@ -840,11 +876,13 @@ func _move(c: Car, index: int) -> void:
 			_drift(c, l)
 	elif c.s >= c.link.length:
 		var w: Dictionary = c.link
+		var nose := _nose(c)
 		w.cars.erase(c)
 		_on_node[w.node].erase(c)
 		c.link = {}
 		c.s -= w.length
 		c.lane = w.to
+		_hold(c, nose)
 		var l := lane(c.lane)
 		c.want = _choose(l)
 		_enter(l, c)
@@ -886,18 +924,36 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	for a: Car in o.cars:
 		if a.s - a.length - s < 3.0 + c.v * 0.3 and s - c.length - a.s < 3.0 + a.v * 0.5:
 			return false
-	var from: Vector3 = along(l.pts, l.cum, c.s)[0]
-	var there: Array = along(o.pts, o.cum, s)
+	var nose := _nose(c)
+	for i in 3:
+		var there: Array = along(o.pts, o.cum, s)
+		s = clampf(s + (nose - there[0]).dot(there[1]), 0.0, o.length - 0.5)
+	if absf((nose - along(o.pts, o.cum, s)[0]).dot(along(o.pts, o.cum, s)[1])) > 0.3:
+		return false
 	l.cars.erase(c)
 	c.lane = side
 	c.s = s
-	var right := Vector3(-there[1].z, 0, there[1].x)
-	c.lat = (from - there[0]).dot(right)
+	_hold(c, nose)
 	c.want = _choose(o)
 	_enter(o, c)
 	return true
 
 
+## Where the nose means to be: on its way, or as far beside it as it has moved over.
+func _nose(c: Car) -> Vector3:
+	var at := along(c.link.pts, c.link.cum, c.s) if not c.link.is_empty() else along(lane(c.lane).pts, lane(c.lane).cum, c.s)
+	return at[0] + Vector3(-at[1].z, 0, at[1].x).normalized() * c.lat
+
+
+## On to another way without a jump: whatever is left between the two is distance to the side, to be made up.
+func _hold(c: Car, nose: Vector3) -> void:
+	c.lat = 0.0
+	var at := along(c.link.pts, c.link.cum, c.s) if not c.link.is_empty() else along(lane(c.lane).pts, lane(c.lane).cum, c.s)
+	c.lat = (nose - at[0]).dot(Vector3(-at[1].z, 0, at[1].x).normalized())
+
+
+## A car goes where its wheels let it. The nose follows the lane, the front axle follows the nose and the rear
+## axle is drawn along behind, so it turns only as it rolls, and a bus cuts the corner more than a car does.
 func _place(c: Car) -> void:
 	var pts: PackedVector3Array
 	var cum: PackedFloat32Array
@@ -908,22 +964,30 @@ func _place(c: Car) -> void:
 	else:
 		pts = c.link.pts
 		cum = c.link.cum
+	var over := c.length * 0.18
+	var base := c.length * 0.58
 	var front := along(pts, cum, c.s)
-	var mid := along(pts, cum, maxf(0.0, c.s - c.length * 0.5))
-	var back: Vector3 = along(pts, cum, c.s - c.length * 0.75)[0]
-	if c.s < c.length * 0.75:
-		back = c.pos - c.dir * c.length * 0.25 if c.pos != Vector3.ZERO else front[0] - front[1] * c.length * 0.75
-	var d: Vector3 = front[0] - back
-	if d.length() < 0.2:
-		d = front[1]
-	d = d.normalized()
-	c.course = d
-	d = (d + Vector3(-d.z, 0, d.x).normalized() * clampf(c.lat_v / maxf(c.v, 1.5), -0.4, 0.4)).normalized()
-	c.dir = c.dir.lerp(d, 0.6).normalized() if c.pos != Vector3.ZERO else d
-	var side := Vector3(-c.dir.z, 0, c.dir.x)
-	c.pos = front[0] - c.dir * c.length * 0.5 + side * c.lat
-	if c.s > c.length:
-		c.pos = c.pos.lerp(mid[0] + side * c.lat, 0.5)
+	var nose := _nose(c)
+	if c.pos == Vector3.ZERO:
+		var d: Vector3 = front[0] - along(pts, cum, c.s - over - base)[0]
+		d = d.normalized() if d.length() > 1.0 else front[1]
+		c.steer = nose - d * over
+		c.rear = c.steer - d * base
+	else:
+		c.steer = nose + (c.steer - nose).normalized() * over
+		c.rear = c.steer + (c.rear - c.steer).normalized() * base
+	# The road under each axle, where the way reaches back that far.
+	if c.s > over:
+		c.steer.y = lerpf(c.steer.y, along(pts, cum, c.s - over)[0].y, 0.3)
+	if c.s > over + base:
+		c.rear.y = lerpf(c.rear.y, along(pts, cum, c.s - over - base)[0].y, 0.3)
+	c.dir = (c.steer - c.rear).normalized()
+	c.pos = c.steer + c.dir * (over - c.length * 0.5)
+	var half := c.length * 0.5
+	if c.s > half:
+		c.course = (front[0] - along(pts, cum, c.s - half)[0]).normalized()
+	else:
+		c.course = c.dir.lerp(front[1], 0.5).normalized()
 
 
 ## Loops in the road under the cars.

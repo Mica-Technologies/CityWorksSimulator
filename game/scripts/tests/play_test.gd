@@ -953,6 +953,103 @@ func _flow(n: int) -> void:
 	ok(parts[2].size() > parts[0].size() * 0.6, "traffic does not dry up")
 
 
+func _cars_a() -> void: await _cars(0, false)
+func _cars_b() -> void: await _cars(4, false)
+func _cars_c() -> void: await _cars(1, true)
+func _cars_d() -> void: await _cars(7, true)
+
+
+## Whether two cars' bodies cross, each a little slimmer than it is.
+func _touch(a: Traffic.Car, b: Traffic.Car) -> bool:
+	var to := Vector2(b.pos.x - a.pos.x, b.pos.z - a.pos.z)
+	var da := Vector2(a.dir.x, a.dir.z).normalized()
+	var db := Vector2(b.dir.x, b.dir.z).normalized()
+	var wa := 0.8 if a.length < 7.0 else 1.1
+	var wb := 0.8 if b.length < 7.0 else 1.1
+	for ax: Vector2 in [da, da.orthogonal(), db, db.orthogonal()]:
+		var ra := absf(da.dot(ax)) * a.length * 0.48 + absf(da.orthogonal().dot(ax)) * wa
+		var rb := absf(db.dot(ax)) * b.length * 0.48 + absf(db.orthogonal().dot(ax)) * wb
+		if absf(to.dot(ax)) > ra + rb:
+			return false
+	return true
+
+
+## Cars move as cars do: they turn only as they roll, along the way they point, and never jump.
+func _cars(n: int, wreck: bool) -> void:
+	game.crashes.set_process(false)
+	var list: Array = game.signals.sites.filter(func(x: SignalSite) -> bool: return x.d.style == "galvanized" and x.phases_main() > 1)
+	var q: SignalSite = list[n]
+	await game.arrive(q, true)
+	var tr: Traffic = game.main.traffic
+	tr.set_process(false)
+	if wreck:
+		game.crashes.happen(q, "angle")
+	var bad := {"spin": 0, "slide": 0, "jump": 0, "swerve": 0}
+	var told := {}
+	var steps := 0
+	var full := {}
+	var most := {}
+	var laps := {}
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 60.0
+	cam.look_at_from_position(q.at + Vector3(0.1, 46, 0), q.at)
+	for i in 15 * 360:
+		if wreck:
+			game.main.traffic.obstacles = game.crashes.obstacles()
+		tr._step()
+		if i % 3 < 2:
+			game.signals.step()
+		for x: Traffic.Car in tr.cars:
+			var gone := x.pos - x.old_pos
+			gone.y = 0.0
+			var far := gone.length()
+			var turned := absf(Vector2(x.old_dir.x, x.old_dir.z).angle_to(Vector2(x.dir.x, x.dir.z)))
+			# Net turning, forgotten over some ten seconds: a full circle on the spot shows, a drive round the block does not.
+			full[x] = full.get(x, 0.0) * 0.993 + Vector2(x.old_dir.x, x.old_dir.z).angle_to(Vector2(x.dir.x, x.dir.z))
+			most[x] = maxf(most.get(x, 0.0), absf(full[x]))
+			steps += 1
+			var what := ""
+			# No car turns tighter than a circle of about 4 metres.
+			if turned > 0.01 + maxf(far, x.v * Traffic.STEP) / 3.5:
+				what = "spin"
+			elif far > x.v * Traffic.STEP * 1.6 + 0.12:
+				what = "jump"
+			elif far > 0.1 and absf(gone.normalized().dot(x.dir)) < 0.8:
+				what = "slide"
+			elif turned / Traffic.STEP > 1.6:
+				what = "swerve"
+			if what != "":
+				bad[what] += 1
+				told[what] = told.get(what, 0) + 1
+				if told[what] <= 4:
+					print("  %s: %s v %.1f turned %.0f deg, moved %.2f m, lat %.1f, %s s %.1f, dodge %.1f" % [what, x.kind, x.v, rad_to_deg(turned), far, x.lat, x.link.get("mv", "lane"), x.s, x.dodge])
+		# Two cars in one place.
+		if i % 5 == 0:
+			for a in tr.cars.size():
+				var x: Traffic.Car = tr.cars[a]
+				for b in a:
+					var y: Traffic.Car = tr.cars[b]
+					if x.pos.distance_squared_to(y.pos) < 150.0 and absf(x.pos.y - y.pos.y) < 2.0 and _touch(x, y):
+						var key := [x, y]
+						laps[key] = laps.get(key, 0) + 1
+						if laps[key] == 3 and laps.size() < 14:
+							print("  overlap: %s %s s %.1f lat %.1f v %.1f lane %d / %s %s s %.1f lat %.1f v %.1f lane %d, %.0f m from the middle" % [x.kind, x.link.get("mv", "lane"), x.s, x.lat, x.v, x.lane, y.kind, y.link.get("mv", "lane"), y.s, y.lat, y.v, y.lane, x.pos.distance_to(q.at)])
+		if n >= 0 and i in [1200, 2000, 2800, 3600, 4400, 5200]:
+			cam.current = true
+			tr._draw(1.0)
+			await pic("cars_%d_%d" % [n, i])
+		if i % 120 == 0:
+			await get_tree().process_frame
+	var round_ := most.values().filter(func(a: float) -> bool: return a > 4.7).size()
+	print("%s: %d pairs of cars overlapped, %d of them for over a second" % [q.d.name, laps.size(), laps.values().filter(func(a: int) -> bool: return a > 3).size()])
+	ok(laps.size() < 14, "%s: cars keep out of each other (%d pairs)" % [q.d.name, laps.size()])
+	ok(round_ == 0, "%s: nobody goes round in a circle (%d)" % [q.d.name, round_])
+	print("%s: %d cars, %d car steps, %s, %d turned more than a full circle in all" % [q.d.name, full.size(), steps, bad, round_])
+	for k: String in bad:
+		ok(bad[k] == 0, "%s: no car does this: %s (%d)" % [q.d.name, k, bad[k]])
+
+
 ## Nothing forced: how long until one comes by itself, and does it get cleared away?
 func _crash_auto() -> void:
 	var c := game.crashes
