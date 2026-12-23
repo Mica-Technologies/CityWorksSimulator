@@ -88,7 +88,7 @@ func refresh() -> void:
 
 ## Lists the steps of the job in hand.
 func _make() -> void:
-	_add("report", false, ["report"], "Everything is done. File the report.")
+	_add("report", false, ["report"], "All done. File the report.")
 
 
 func _add(id: String, done: bool, act: Array, do: String, why := "", know := "", at: Variant = null) -> void:
@@ -97,7 +97,7 @@ func _add(id: String, done: bool, act: Array, do: String, why := "", know := "",
 
 ## Drives up, if they are not there yet.
 func _drive(near := 45.0) -> void:
-	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there.", "", crew.spot(_job).at)
+	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you straight there.", "", crew.spot(_job).at)
 
 
 ## Takes a part from the vehicle, unless it is in the bag or already fitted.
@@ -107,7 +107,7 @@ func _fetch(part: String, fitted := false, why := "") -> void:
 
 
 func _report(why := "") -> void:
-	_add("report", false, ["report"], "Everything is done. File the report.", why)
+	_add("report", false, ["report"], "All done. File the report.", why)
 
 
 ## The nearest place on the truck where parts are.
@@ -134,7 +134,7 @@ func how() -> String:
 	if step.is_empty():
 		return ""
 	match step.act[0]:
-		"read": return "{go_on}  go on"
+		"read": return "{go_on}  continue"
 		"use": return "Point at it, {use}"
 		"hold": return "Point at it, hold {work}"
 		"meter": return "{meter} for the %s, then point at it" % str(crew.tools[2]).to_lower()
