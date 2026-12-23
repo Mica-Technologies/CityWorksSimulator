@@ -474,6 +474,8 @@ func count(what: String) -> int:
 ## Where the truck should stand for a stop: a rear loader just past it, a side loader with its arm at the cart, a front
 ## loader back from it.
 func stand(s: Dictionary, t: TrashTruck) -> Dictionary:
-	var along := {"rear": float(t.p.l) + 2.4, "side": 1.65, "front": -float(t.p.l) - 5.5}[t.p.type] as float
+	var along := {"rear": float(t.p.l) + 2.4, "side": -1.65, "front": -float(t.p.l) - 5.5}[t.p.type] as float
+	if t.p.type == "side" and not waiting(s).is_empty():
+		along += float(waiting(s)[0].along)
 	var a: float = s.along + (s.get("slid", 0.0) + along) * (1.0 if s.ahead else -1.0)
 	return spot(s.edge, s.ahead, clampf(a, 3.0, float(net.edges[s.edge].len) - 3.0), 2.72 if t.p.type != "front" else 3.18)

@@ -176,7 +176,7 @@ func drive_(kind: String, at: Array = []) -> void:
 	# The box behind the cab, with what is needed on the road.
 	var p := truck.p
 	var side := -1.0 if p.type != "side" else 1.0
-	var z := lerpf(float(p.axles[0]), float(p.axles[1]), 0.5) + 0.2
+	var z := lerpf(float(p.axles[0]), float(p.axles[1]), 0.5) + (0.2 if p.type != "side" else 1.4)
 	var s := Solid.new()
 	s.box(Vector3(side * (float(p.w) - 0.22), 0.82, z), Vector3(0.22, 0.24, 0.48), "steel", 0.02)
 	s.box(Vector3(side * (float(p.w) + 0.003), 0.90, z), Vector3(0.006, 0.02, 0.06), "black", 0.004)

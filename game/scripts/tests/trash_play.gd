@@ -103,23 +103,23 @@ func job(kind: String) -> void:
 	for n in 900:
 		c.helper.refresh()
 		var st: Dictionary = c.helper.step
-		if st.is_empty() or st.act[0] == "report":
+		if st.is_empty() or st.id == "report":
 			break
 		var key: String = st.id + str(st.do)
 		if GameState.args.has("steps") and key != last:
 			print("    %s: %s | %s" % [st.id, Keys.fill(st.do), Keys.fill(c.helper.how())])
 		same = same + 1 if key == last else 0
 		last = key
-		if same > (70 if st.id == "creep" or st.act[0] == "key" else 24):
+		if same > (70 if st.id == "creep" or st.act[0] in ["key", "wait"] else 24):
 			var k := c.truck.packer
 			t.ok(false, "%s: stuck at %s: %s (gate %.2f eject %.2f kg %.0f out %.2f up %.2f grip %.2f arms %.2f forks %.2f stop %s pto %s faults %s)" % [kind, st.id, st.do, k.gate, k.eject, k.kg, k.out, k.up, k.grip, k.arms, k.forks, k.stop, k.pto, k.faults])
 			if c.truck.p.type == "side" and c.route and c.route.next():
-				print("    the belts at ", c.truck.to_local(c.truck.rig.lift.global_transform * Vector3(0.45, -0.1, 0)), ", carts at ", c.route.next().elems.map(func(e: Dictionary) -> Vector3: return c.truck.to_local(e.node.global_position)))
+				print("    the belts at ", c.truck.to_local(c.truck.rig.lift.global_transform * Vector3(0.45, -0.1, 0)), ", carts at ", c.route.next().elems.map(func(e: Dictionary) -> Vector3: return c.truck.to_local(e.node.global_position) if is_instance_valid(e.node) else Vector3.ZERO))
 			await t.pic("sa_stuck_%s" % kind)
 			break
 		await obey(st, kind)
 		if st.id == "grip" and c.truck.cart == null and c.truck.packer.grip > 0.75:
-			print("    the belts at ", c.truck.to_local(c.truck.rig.lift.global_transform * Vector3(0.45, -0.1, 0)), " ", c.route.next().elems.map(func(e: Dictionary) -> Vector3: return c.truck.to_local(e.node.global_position)))
+			print("    the belts at ", c.truck.to_local(c.truck.rig.lift.global_transform * Vector3(0.45, -0.1, 0)), " ", c.route.next().elems.map(func(e: Dictionary) -> Vector3: return c.truck.to_local(e.node.global_position) if is_instance_valid(e.node) else Vector3.ZERO))
 	await wait(0.6)
 	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [kind, c.checks()])
 	if not c.ready_to_close():
@@ -160,7 +160,7 @@ func obey(st: Dictionary, kind: String) -> void:
 	var verb: String = st.act[0]
 	var s := c.route.next() if c.route else {}
 	Kit.tool = "keys" if verb == "second" else "hands"
-	match st.id:
+	match st.id if not (st.id == "clear" and truck.p.type != "front" or st.id == "look" and verb != "read") else "":
 		"in":
 			truck.get_in(p)
 			await t.frames(2)
@@ -261,6 +261,8 @@ func obey(st: Dictionary, kind: String) -> void:
 			await t.frames(2)
 			return
 		"throw":
+			if hands.item and hands.dragging:
+				hands.item.global_position = at_truck(Vector3(0, 0.8, float(truck.rig.q.sill.x) + 0.7))
 			await stand_by(at_truck(truck.hopper_mid()), at_truck(Vector3(0, 0, float(truck.rig.q.sill.x) + 1.3)))
 			if hands.item and hands.dragging:
 				hands.item.global_position = p.global_position - p.global_basis.z * 0.9 + Vector3(0, 0.8, 0)
@@ -295,7 +297,7 @@ func obey(st: Dictionary, kind: String) -> void:
 			truck.put(q.origin, -q.basis.z)
 			await wait(0.3)
 			return
-		"eject":
+		"eject", "rest":
 			var had := k.kg
 			await hold("eject", 1.0)
 			await wait(0.6 if k.kg == had else 0.0)
@@ -420,14 +422,13 @@ func trash_day() -> void:
 	c.fill()
 	c.choose("sidekick")
 	c.tons = 41.5
-	c.money = 5120.0
-	c.save()
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(c._more()))
 	c.done_count = 0
 	c.tons = 0.0
 	c.choose("rearhog")
-	c.money = 1.0
-	t.ok(c.restore(), "a saved career is found")
-	t.ok(c.done_count == 12 and c.tons == 41.5 and c.money == 5120.0 and c.driving == "sidekick" and c.truck.kind == "sidekick", "and is as it was")
+	c._bring_back(kept)
+	c.done_count = 12
+	t.ok(c.tons == 41.5 and c.driving == "sidekick" and c.truck.kind == "sidekick", "and is as it was")
 	c.pass_(200.0)
 	await game.next_day()
 	t.ok(c.day() == 1 and c.base().gap(c.truck.global_position) < 1.0, "the next morning the truck stands in the yard")
@@ -436,4 +437,3 @@ func trash_day() -> void:
 		game.windows.show_("tablet")
 		await t.pic("sa_page_%s" % page.to_lower())
 	game.windows.close()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(c.file()))

@@ -195,6 +195,9 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 		elif e.what == "cart" and e.got == "take" and is_instance_valid(e.node) and not c.route.put_back(s, e.node):
 			_add("return", false, ["use"], "The cart is in the road or on its side. Get out and set it on the verge.", "", "", e.node)
 			return
+	if next_.is_empty() and not c.route.waiting(s).is_empty():
+		_add("near", false, ["drive_on", "W and S drive, A and D steer, Space brakes"], "Drive to %s." % s.address, "", "", s.at)
+		return
 	var at: Vector3 = next_.node.global_position if not next_.is_empty() else s.at
 	var q := t.to_local(at)
 	if t.driver == null:
@@ -206,10 +209,16 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 			return
 		_add("in", false, ["use"], "Get in.", "", "", _at(Vector3(1.4, 1.5, -float(t.p.l) + 1.2)))
 		return
+	if next_.is_empty():
+		_add("arm_home", k.out < 0.06, ["key", "out", -1], "Bring the arm in.")
+		_add("clean", false, ["wait", "Look at the kerb"], "See that nothing is left lying here.")
+		return
 	_pump(true, "The arm runs on its oil.")
-	_add("line", next_.is_empty() or (absf(q.z + 1.65) < 0.45 and q.x > 1.9 and q.x < 4.2 and absf(t.speed) < 0.2) or k.out > 0.1, ["drive_on", "Stop with the cart level with the arm, about a metre off"], "Pull up beside the cart at %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
-	_add("belts", k.grip < 0.3 or k.out > 0.1, ["key", "grip", -1], "Open the belts.")
-	var need := clampf((q.x - 1.68) / 2.4, 0.1, 1.0)
+	var level := absf(q.z + 1.65) < 0.45
+	_add("arm_in", level or k.out < 0.06, ["key", "out", -1], "Bring the arm in before you move.", "The next cart stands farther on.")
+	_add("line", (level and q.x > 1.6 and q.x < 4.2 and absf(t.speed) < 0.2), ["drive_on", "Stop with the cart level with the arm, about a metre off"], "Pull up beside the cart at %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
+	_add("belts", k.grip < 0.3 or k.out > 0.05, ["key", "grip", -1], "Open the belts.")
+	var need := clampf((q.x - 1.68) / 2.4, 0.13, 1.0)
 	_add("arm_out", k.out > need - 0.06, ["key", "out", 1], "Reach out until the belts are round the cart.", "Too far and you push it over.")
 	_add("grip", false, ["key", "grip", 1], "Close the belts.")
 
@@ -324,7 +333,7 @@ func _repair(what: String) -> void:
 				_add("pull", false, ["use"], "Point at the hopper with empty hands and pull it straight.", "", "", t._hopper_u)
 		"slow":
 			if hurt:
-				_add("look", _seen.has("filter"), ["read"], "The oil filter's needle is in the red.", "The oil cannot get through. The pump works against it and the packer gets what is left.", "", r.filter)
+				_add("look", _seen.has("filter") or _seen.has("look"), ["read"], "The oil filter's needle is in the red.", "The oil cannot get through. The pump works against it and the packer gets what is left.", "", r.filter)
 				_pump(false)
 				_fetch("oil_filter")
 				_add("fit", false, ["use"], "Change the filter.", "", "", r.filter)

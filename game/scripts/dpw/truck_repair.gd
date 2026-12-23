@@ -194,6 +194,11 @@ static func blot(r: float, n: int) -> ArrayMesh:
 
 
 func _use(at: Vector3, size: Vector3, name_: Variant, act: Callable, hint: Variant) -> Usable:
+	# The side of the truck is solid: what can be worked has to stand a little proud of it.
+	var more := float(truck.p.w) + 0.04 - absf(at.x) - size.x / 2.0
+	if more > 0.0:
+		size.x += more
+		at.x += signf(at.x) * more / 2.0
 	return Usable.make(self, at, size, name_, act, hint)
 
 

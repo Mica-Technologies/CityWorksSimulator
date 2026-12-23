@@ -425,6 +425,10 @@ func toss(i: TrashItem) -> void:
 	i.freeze = false
 	i.collision_layer = Usable.LAYER
 	i.collision_mask = 1 | 2 | Usable.LAYER
+	# What lies in the hopper gives: a tire does not spring out again.
+	if i.physics_material_override:
+		i.physics_material_override.bounce = 0.0
+	i.angular_damp = 4.0
 	var at := Vector3(x, float(p.floor) + 0.62 + minf(z.y, z.x) * 0.30, float(rig.q.sill.x) - 0.62) if p.type == "rear" else hopper_mid() + Vector3(0, 0.5, 0)
 	i.global_transform = global_transform * Transform3D(b * Basis.from_euler(Vector3(randf_range(-0.15, 0.15), randf_range(-0.2, 0.2), 0)), at)
 	i.linear_velocity = velocity + global_basis * (Vector3(0, 0.3, -1.3) if p.type == "rear" else Vector3.DOWN)
