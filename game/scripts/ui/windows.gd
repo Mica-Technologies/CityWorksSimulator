@@ -806,15 +806,18 @@ func _sheet(v: VBoxContainer) -> void:
 	var p := SignalSite.new(_site.d, game.signals.clock).ctl.prog
 	var b := _scroll(v)
 	var use := range(1, 9).filter(func(q: int) -> bool: return p.in_use[q])
-	var rows := [["Phase"], ["Movement"], ["Speed, 85th (mph)"], ["Min green"], ["Passage"], ["Max 1"], ["Yellow"], ["All red"], ["Walk"], ["Ped clearance"], ["Crossing (ft)"], ["Recall"]]
+	var rows := [["Phase"], ["Movement"], ["Speed, 85th (mph)"], ["Min green"], ["Min green, bicycles"], ["Passage"], ["Max 1"], ["Yellow"], ["All red"], ["Walk"], ["Ped clearance"], ["Crossing (ft)"], ["Recall"]]
 	for q: int in use:
 		var ph: Dictionary = _site.d.phases[str(q)]
 		var ped: bool = p.ped_use[q]
-		var vals := [str(q), "Left" if q % 2 else "Through", str(int(p.speed[q])), "%.0f" % p.min_green[q], "%.1f" % p.passage[q], "%.0f" % p.max1[q], "%.1f" % p.yellow[q], "%.1f" % p.red[q], "%.0f" % p.walk[q] if ped else "", "%.0f" % p.ped_clear[q] if ped else "", "%.0f" % p.crossing_ft[q] if ped else "", "Min" if p.recall[q] else ""]
+		var vals := [str(q), "Left" if q % 2 else "Through", str(int(p.speed[q])), "%.0f" % p.min_green[q], "%.0f" % p.bike_min[q] if p.bike_need[q] > 0.0 else "", "%.1f" % p.passage[q], "%.0f" % p.max1[q], "%.1f" % p.yellow[q], "%.1f" % p.red[q], "%.0f" % p.walk[q] if ped else "", "%.0f" % p.ped_clear[q] if ped else "", "%.0f" % p.crossing_ft[q] if ped else "", "Min" if p.recall[q] else ""]
 		for i in rows.size():
 			rows[i].append(vals[i])
 	b.add_child(UI.label("Phase timing (seconds)", 20, UI.TEXT, true))
 	_table(b, rows)
+	if p.bike_ch > 0:
+		b.add_child(UI.label("Bicycle signal", 20, UI.TEXT, true))
+		_table(b, [["Channel", "Green with phases", "Yellow", "All red", "In flash"], [str(p.bike_ch), "2 and 6", "%.1f" % p.yellow[2], "%.1f" % p.red[2], "Yellow" if p.flash_color[2] == 2 else "Red"]])
 	if p.rail_phase > 0:
 		b.add_child(UI.label("Railroad preemption", 20, UI.TEXT, true))
 		_table(b, [["Track phase", "Track green", "Then", "Interconnect"], [str(p.rail_phase), "%d s" % roundi(p.rail_need), "Phases that do not cross the track", "Closed with no train"]])

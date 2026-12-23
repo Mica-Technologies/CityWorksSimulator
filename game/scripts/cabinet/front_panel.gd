@@ -401,6 +401,8 @@ func _channel_rows(at: int) -> void:
 		var s := "-"
 		if site.cab.used[ch]:
 			s = ("PHASE %d" if ch <= 8 else ("PED %d" if ch <= 12 else "ARROW %d")) % Cabinet.phase_of(ch)
+			if ch == site.cab.bike_ch:
+				s = "BICYCLES"
 		_put(y, x, "%2d %-9s %s" % [ch, s, ["DARK", "RED", "YELLOW"][site.cab.flash_prog[ch]] if s != "-" else ""])
 
 
@@ -420,6 +422,7 @@ func _timing() -> void:
 	_row(11, "T-B-R", p.tbr, "num0", 0, 99, "SECONDS BEFORE THE GAP SHRINKS")
 	_row(12, "T-T-R", p.ttr, "num0", 0, 99, "SECONDS IT TAKES TO SHRINK")
 	_row(13, "MIN GAP", p.min_gap, "num1", 0, 9.9, "GAP AT THE END OF THE REDUCTION")
+	_row(14, "BIKE MN", p.bike_min, "num0", 0, 60, "LEAST GREEN WHEN A BICYCLE IS WAITING")
 	_put(15, 1, "TYPE A NUMBER, ENTER.   4 3 = 4.3")
 	if GameState.help >= 2 and not _f.is_empty():
 		var f := _f[clampi(cursor, 0, _f.size() - 1)]
@@ -514,6 +517,8 @@ func _arrow_rows(at: int) -> void:
 	_put(at + 2, 0, "CHANNEL     13  14  15  16")
 	_put(at + 3, 0, "IN USE")
 	_put(at + 4, 0, "STATE NOW")
+	if p.bike_ch > 0:
+		_put(at + 5, 0, "%d IS THE BICYCLE SIGNAL, WITH 2 AND 6" % p.bike_ch)
 	for i in 4:
 		var q: int = [1, 3, 5, 7][i]
 		_put(at + 3, 13 + i * 4, "X" if p.fya[q] else ".")
@@ -830,6 +835,8 @@ func _outputs() -> void:
 		_put(3 + c, 0, "%s        %s" % [["RED", "YEL", "GRN"][c], a])
 	_put(7, 0, "1-8 PHASES   9-12 PEDS 2 4 6 8")
 	_put(8, 0, "13-16 FLASHING ARROWS 1 3 5 7")
+	if site.cab.bike_ch > 0:
+		_put(9, 0, "%d BICYCLES, WITH 2 AND 6" % site.cab.bike_ch)
 
 
 func _log(list: Array, title: String) -> void:

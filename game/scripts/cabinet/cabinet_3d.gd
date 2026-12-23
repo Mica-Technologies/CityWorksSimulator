@@ -557,7 +557,7 @@ func _load_bay() -> void:
 				_b(kit, "alu", x + 5 + k * 11, y - 19, 49, 7, 9, 3)
 			_mesh(_in, kit)
 			_text(_in, str(c), x + 19, y - 33, 42, 9)
-			var what := Cabinet.channel_name(c) if site.cab.used[c] else "spare"
+			var what := site.cab.name_of(c) if site.cab.used[c] else "spare"
 			_part("ls%d" % c, site.cab.ls[c], "load_switch", func(_n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
 				_b(k2, "charcoal", x, y, 50, 38, 106, 196)
 				_b(k2, "alu", x + 1, y + 1, 246, 36, 104, 3)
@@ -626,7 +626,7 @@ func _terminals() -> void:
 		return Vector2i(ch + 1, clampi(int((s.x - ch * cw) / (cw / 3.0)), 0, 2))
 	u.label = func() -> String:
 		var q: Vector2i = which.call()
-		return "Field terminal %d %s, %s%s" % [q.x, ["red", "yellow", "green"][q.y], Cabinet.channel_name(q.x) if site.cab.used[q.x] else "spare", "  (wires lifted)" if site.cab.lifted.has(q.x) else ""]
+		return "Field terminal %d %s, %s%s" % [q.x, ["red", "yellow", "green"][q.y], site.cab.name_of(q.x) if site.cab.used[q.x] else "spare", "  (wires lifted)" if site.cab.lifted.has(q.x) else ""]
 	u.info.probe = func() -> String:
 		var q: Vector2i = which.call()
 		return "field:%d:%d" % [q.x, q.y]

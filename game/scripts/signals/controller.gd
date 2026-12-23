@@ -33,7 +33,8 @@ const PHASE_KEYS := {
 const FLAG_KEYS := ["in_use", "no_backup", "ped_use", "recall", "max_recall", "soft_recall", "ped_recall", "lock", "dual_entry", "simult_gap", "rest_walk", "omit"]
 
 var prog := {}
-## Output channels 1-16: 1-8 vehicle phases, 9-12 pedestrian 2 4 6 8, 13-16 flashing yellow arrows.
+## Output channels 1-16: 1-8 vehicle phases, 9-12 pedestrian 2 4 6 8, 13-16 flashing yellow arrows, and on one of
+## them that no arrow uses the bicycle face, `bike_ch`: an overlap, green while any of the phases in `bike` is.
 var out := PackedInt32Array()
 var state := BOOT
 var state_t := 0.0
@@ -77,6 +78,9 @@ var ped_t := PackedFloat32Array()
 var call := PackedByteArray()
 var ped_call := PackedByteArray()
 var extending := PackedByteArray()
+var bike_call := PackedByteArray()  # a rider has been seen waiting: this phase owes the bicycle minimum
+var bike_show := R                  # what the bicycle overlap shows
+var bike_t := 99.0
 var since_red := PackedFloat32Array()
 var arrivals := PackedInt32Array()
 var group := 0
@@ -98,7 +102,7 @@ var beat := 0
 
 static func blank() -> Dictionary:
 	var p := {"name": "", "plan": 1, "start_flash": 8.0, "start_red": 6.0, "fya": [0, 0, 0, 0, 0, 0, 0, 0, 0], "coordinated": [2, 6], "mode": "TOD", "manual_pattern": 0,
-		"patterns": [], "day_plan": [], "flash_color": [0, 1, 2, 1, 1, 1, 2, 1, 1], "pin": "", "crossing_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "speed": [0, 0, 0, 0, 0, 0, 0, 0, 0], "width_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "program_flash": false, "rail_phase": 0, "rail_green": 0.0, "rail_need": 0.0, "rail_omit": []}
+		"patterns": [], "day_plan": [], "flash_color": [0, 1, 2, 1, 1, 1, 2, 1, 1], "pin": "", "crossing_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "speed": [0, 0, 0, 0, 0, 0, 0, 0, 0], "width_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "program_flash": false, "rail_phase": 0, "rail_green": 0.0, "rail_need": 0.0, "rail_omit": [], "bike_ch": 0, "bike": [], "bike_need": [0, 0, 0, 0, 0, 0, 0, 0, 0]}
 	for k: String in PHASE_KEYS:
 		var a := []
 		a.resize(9)
@@ -126,6 +130,7 @@ func _init() -> void:
 	for a: PackedByteArray in [ped_button, call, ped_call, extending]:
 		a.resize(9)
 	ped_button.resize(9)
+	bike_call.resize(9)
 	call.resize(9)
 	ped_call.resize(9)
 	extending.resize(9)
@@ -197,6 +202,8 @@ func _begin() -> void:
 		prev[r] = 0
 		at_barrier[r] = false
 	ped.fill(DONT_WALK)
+	bike_show = R
+	bike_t = 99.0
 	since_red.fill(99.0)
 	for p in range(1, 9):
 		if prog.in_use[p]:
@@ -260,6 +267,7 @@ func tick() -> void:
 	if stop_time:
 		_output()
 		return
+	_bikes()
 	_preempt()
 	_coordinate()
 	for r in 2:
@@ -390,7 +398,47 @@ func _initial(p: int) -> float:
 	var g: float = prog.min_green[p]
 	if prog.added_init[p] > 0.0:
 		g = maxf(g, minf(maxf(prog.max_init[p], g), arrivals[p] * prog.added_init[p]))
+	# A rider needs longer to get going and across than a car does.
+	if bike_call[p] or p in prog.bike:
+		g = maxf(g, prog.bike_min[p])
 	return maxf(g, 2.0)
+
+
+## The least green a plan has to leave room for.
+func _least(p: int) -> float:
+	return maxf(_initial(p), prog.bike_min[p])
+
+
+## The bicycle overlap: green with any of its phases, and once it starts to clear it clears all the way.
+func _bikes() -> void:
+	for p in range(1, 9):
+		if bike_call[p] and _is_yellow(p):
+			bike_call[p] = 0
+	if prog.bike_ch == 0:
+		return
+	bike_t += TICK
+	match bike_show:
+		Y:
+			if bike_t >= _of_bike("yellow"):
+				bike_show = R
+				bike_t = 0.0
+		R:
+			if bike_t >= _of_bike("red") and _bike_goes():
+				bike_show = G
+				bike_t = 0.0
+
+
+func _of_bike(key: String) -> float:
+	return prog.bike.reduce(func(v: float, p: int) -> float: return maxf(v, prog[key][p]), 3.0 if key == "yellow" else 0.0)
+
+
+func _bike_goes() -> bool:
+	return prog.bike.any(func(p: int) -> bool: return _is_green(p))
+
+
+func _is_yellow(p: int) -> bool:
+	var r: int = RING[p]
+	return phase[r] == p and iv[r] == YELLOW
 
 
 func _max(p: int) -> float:
@@ -446,7 +494,7 @@ func check_plan(n: int) -> String:
 			return "BARRIER %d UNEVEN" % (g + 1)
 		total += maxf(sums[0], sums[1])
 	for p in range(1, 9):
-		if prog.in_use[p] and pl.splits[p] < _initial(p) + _clear_time(p):
+		if prog.in_use[p] and pl.splits[p] < _least(p) + _clear_time(p):
 			return "SPLIT %d UNDER MINIMUM" % p
 	if absf(total - c) > 0.5:
 		return "SPLITS ADD TO %d" % roundi(total)
@@ -865,7 +913,7 @@ func _all_red() -> void:
 	for i in 4:
 		out[9 + i] = R if prog.ped_use[PEDS[i]] else 0
 	for i in range(13, 17):
-		out[i] = R if prog.fya[(i - 13) * 2 + 1] else 0
+		out[i] = R if prog.fya[(i - 13) * 2 + 1] or i == prog.bike_ch else 0
 
 
 func _output() -> void:
@@ -904,6 +952,11 @@ func _output() -> void:
 				elif iv[r] == YELLOW:
 					out[slot] = Y
 		slot += 1
+	if prog.bike_ch > 0:
+		if bike_show == G and not _bike_goes():
+			bike_show = Y
+			bike_t = 0.0
+		out[prog.bike_ch] = bike_show
 
 
 func _flash_out() -> void:
@@ -916,6 +969,8 @@ func _flash_out() -> void:
 	for l: int in [1, 3, 5, 7]:
 		if prog.fya[l] and _flash_t < 0.5:
 			out[13 + l / 2] = R
+	if prog.bike_ch > 0 and _flash_t < 0.5:
+		out[prog.bike_ch] = prog.flash_color[2]
 
 
 # ---------------------------------------------------------------- for the front panel
@@ -1004,6 +1059,8 @@ func audit() -> Array:
 				bad.append([p, "ped_clear", prog.ped_clear[p], need])
 			if prog.walk[p] < 7.0:
 				bad.append([p, "walk", prog.walk[p], 7.0])
+		if prog.bike_need[p] > 0.0 and maxf(prog.bike_min[p], prog.min_green[p]) < prog.bike_need[p] - 0.25:
+			bad.append([p, "bike_min", prog.bike_min[p], prog.bike_need[p]])
 	if prog.rail_phase > 0 and prog.rail_green < prog.rail_need - 0.5:
 		bad.append([prog.rail_phase, "track_grn", prog.rail_green, prog.rail_need])
 	return bad

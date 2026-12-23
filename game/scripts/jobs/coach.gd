@@ -46,6 +46,7 @@ const TELLS := {
 	"clock": "The plan for each time of day was right. The controller's clock was wrong, so it ran them at the wrong hours.",
 	"yellow": "The controller's own database check showed yellow and red under what the speed and the width of the crossing need.",
 	"ped": "The database check showed less clearance than the crossing's length divided by 3.5 feet a second.",
+	"bike_min": "The database check showed a green shorter than a rider needs to push off and get to the far side.",
 	"split": "The arrow always ended by MAX, at a maximum far below the timing sheet in the door.",
 	"det_card": "Cars stood on the loop and the card's light never came on.",
 	"loop": "One detector light never went out with the lane empty, while the other light on the same card worked. That is a broken loop. The controller now ignores it and serves the phase every cycle until the road can be cut.",
@@ -661,9 +662,10 @@ func _led(s: SignalSite, _c: Cabinet) -> void:
 		_add("fit", false, ["hold", "view:mod:%d" % i], "Fit the new one.")
 		return
 	_read("see", "view:mod:%d" % i, "Find the dark one.", "Watch a full cycle. One light never comes on, while the others of its colour on the same approach do. They share one circuit, so the load switch and the wires are good. It is the module: a %s." % name_.trim_suffix(" module"), "One %s is dead. The rest of its circuit works." % name_)
-	_fetch(type, false, "Read the label: colour, and ball or arrow, have to match.")
-	_reach(_view().head_at[l.head], "head")
-	_up(l.head)
+	_fetch(type, false, "Read the label: colour, and ball, arrow or bicycle, have to match.")
+	if not SignalSite.is_bike(s.d.heads[l.head]):
+		_reach(_view().head_at[l.head], "head")
+		_up(l.head)
 	_add("pull", l.bad == "out", ["hold", "view:mod:%d" % i], "Take the dead module out.", "The signal can go on running. Point at the lens itself.")
 	_add("fit", false, ["hold", "view:mod:%d" % i], "Fit the new module.")
 
@@ -728,6 +730,10 @@ func _ped(s: SignalSite, _c: Cabinet) -> void:
 	_timing_check(s, "The hand has to flash long enough for someone to finish crossing at 3.5 feet a second.")
 
 
+func _bike_min(s: SignalSite, _c: Cabinet) -> void:
+	_timing_check(s, "A car is moving two seconds after the green. A rider starts from a stand, slowly, and crosses at ten miles an hour or so. The least green has to be long enough for that, or the other street gets its green with somebody still in the middle.")
+
+
 func _timing_check(s: SignalSite, why: String) -> void:
 	_open()
 	_page("check", "check", "Open the controller's DATABASE CHECK.", why)
@@ -736,9 +742,9 @@ func _timing_check(s: SignalSite, why: String) -> void:
 	if bad.is_empty():
 		return
 	var e: Array = bad[0]
-	var field: String = {"yellow": "YELLOW", "red": "RED CLR", "ped_clear": "PED CLR", "walk": "WALK"}[e[1]]
+	var field: String = {"yellow": "YELLOW", "red": "RED CLR", "ped_clear": "PED CLR", "walk": "WALK", "bike_min": "BIKE MN"}[e[1]]
 	var tenths: bool = e[1] in ["yellow", "red"]
-	_enter("fix", "timing" if tenths else "peds", "%s %d" % [field, e[0]], str(roundi(e[3] * 10.0)) if tenths else str(ceili(e[3])), false, "Set %s of phase %d to %s." % [field, e[0], ("%.1f" % e[3]) if tenths else str(ceili(e[3]))], "%d value%s to go.%s" % [bad.size(), "" if bad.size() == 1 else "s", " Tenths: 4.1 is typed 41." if tenths else ""])
+	_enter("fix", "timing" if tenths or e[1] == "bike_min" else "peds", "%s %d" % [field, e[0]], str(roundi(e[3] * 10.0)) if tenths else str(ceili(e[3])), false, "Set %s of phase %d to %s." % [field, e[0], ("%.1f" % e[3]) if tenths else str(ceili(e[3]))], "%d value%s to go.%s" % [bad.size(), "" if bad.size() == 1 else "s", " Tenths: 4.1 is typed 41." if tenths else ""])
 
 
 func _split(s: SignalSite, _c: Cabinet) -> void:

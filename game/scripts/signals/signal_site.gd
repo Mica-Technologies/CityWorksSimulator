@@ -59,6 +59,10 @@ func _init(design: Dictionary, now: float) -> void:
 		var cap := 60.0 * (150 + id % 90)
 		cab.battery = {"cap": cap, "left": cap}
 	program()
+	# Its bicycle faces are heads like the others, on a channel of their own.
+	if d.has("bike") and not d.heads.any(func(q: Dictionary) -> bool: return is_bike(q)):
+		for b: Dictionary in d.bikes:
+			d.heads.append({"type": "bike%d" % int(b.size), "phase": 2, "thru": 2, "leg": b.leg, "h": b.h, "mount": "post", "pole": b.pole, "y": b.y, "ch": ctl.prog.bike_ch})
 	_wire()
 	ctl.clock = now
 
@@ -125,6 +129,14 @@ func program() -> void:
 	var all_red: bool = rng.randf() < 0.25 or d.style == "post"
 	for q in range(1, 9):
 		p.flash_color[q] = 2 if q in [2, 6] and not all_red else 1
+	for k: String in d.phases:
+		p.bike_need[int(k)] = float(d.phases[k].get("bikeMin", 0.0))
+	if d.has("bike"):
+		p.bike = d.bike.parents.map(func(q: float) -> int: return int(q))
+		p.bike_ch = [16, 15, 14, 13].filter(func(c: int) -> bool: return not p.fya[(c - 13) * 2 + 1])[0]
+		for q: int in p.bike:
+			p.bike_need[q] = maxf(p.bike_need[q], d.bike.min)
+	p.bike_min = p.bike_need.map(func(v: float) -> float: return ceilf(v))
 	if d.has("rail"):
 		p.rail_phase = int(d.rail.phase)
 		p.rail_green = float(d.rail.green)
@@ -169,7 +181,7 @@ static func needs(p: Dictionary) -> Array:
 	for q in range(1, 9):
 		if p.in_use[q]:
 			var ped: float = p.walk[q] + p.ped_clear[q] if p.ped_use[q] else 0.0
-			sp[q] = ceilf(maxf(p.min_green[q], ped) + p.yellow[q] + p.red[q] + 1.0)
+			sp[q] = ceilf(maxf(maxf(p.min_green[q], p.bike_min[q]), ped) + p.yellow[q] + p.red[q] + 1.0)
 			need[Controller.RING[q]][Controller.GROUP[q]] += sp[q]
 	return [sp, maxf(need[0][0], need[1][0]), maxf(need[0][1], need[1][1])]
 
@@ -211,6 +223,10 @@ func _wire() -> void:
 	for i in 4:
 		if ctl.prog.ped_use[Controller.PEDS[i]]:
 			cab.used[9 + i] = 1
+	cab.bike_ch = ctl.prog.bike_ch
+	if cab.bike_ch > 0:
+		cab.used[cab.bike_ch] = 1
+		cab.flash_prog[cab.bike_ch] = ctl.prog.flash_color[2]
 	cab.program_card()
 	for hi in d.heads.size():
 		var h: Dictionary = d.heads[hi]
@@ -234,11 +250,17 @@ func _wire() -> void:
 static func circuits(h: Dictionary) -> Array[int]:
 	var p := int(h.phase)
 	var t := int(h.thru)
+	if is_bike(h):
+		return [int(h.ch) * 3, int(h.ch) * 3 + 1, int(h.ch) * 3 + 2]
 	match h.type:
 		"fya4": return [ARROW_CH[p] * 3, ARROW_CH[p] * 3 + 1, ARROW_CH[p] * 3 + 2, p * 3 + 2]
 		"fyaL", "fyaR": return [ARROW_CH[p] * 3, ARROW_CH[p] * 3 + 1, ARROW_CH[p] * 3 + 2]
 		"doghouse": return [t * 3, t * 3 + 1, t * 3 + 2, p * 3 + 1, p * 3 + 2]
 	return [p * 3, p * 3 + 1, p * 3 + 2]
+
+
+static func is_bike(h: Dictionary) -> bool:
+	return str(h.type).begins_with("bike")
 
 
 ## Section shapes for drawing: [colour, arrow].
@@ -293,6 +315,16 @@ func aspect(ap: Dictionary, left := false) -> String:
 			return "FY"
 		return _shown(ARROW_CH[lp], ap, true)
 	return arrow
+
+
+## What a rider on the path sees: "G", "Y", "R", "FR", "FYB" or "" for dark.
+func bike_aspect() -> String:
+	var c := cab.bike_ch
+	if cab.mode == Cabinet.DARK or c == 0:
+		return ""
+	if cab.mode == Cabinet.FLASH or ctl.state == Controller.FLASHING:
+		return "FYB" if cab.flash_prog[c] == 2 else "FR"
+	return _shown(c, {}, false)
 
 
 func _shown(ph: int, _ap: Dictionary, _arrow: bool) -> String:
@@ -405,6 +437,8 @@ func part_of(i: int) -> String:
 	if l.head < 0:
 		return "ped_module"
 	var s: Array = sections(d.heads[l.head].type)[l.section]
+	if is_bike(d.heads[l.head]):
+		return "led_%s_bike" % ["red", "yellow", "green"][l.section]
 	return "led_%s_%s" % [{"R": "red", "Y": "yellow", "G": "green"}[s[0]], "arrow" if s[1] else "ball"]
 
 

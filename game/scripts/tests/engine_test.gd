@@ -43,11 +43,16 @@ func run(c: Controller, s: float) -> void:
 
 ## Conflicting channels on at once?
 func clash(c: Controller) -> bool:
+	if c.prog.bike_ch > 0 and c.out[c.prog.bike_ch] & 6:
+		for a in [3, 4, 7, 8, 10, 12, 14, 16]:
+			if a != c.prog.bike_ch and c.out[a] & 6:
+				print("   bicycles with ", a)
+				return true
 	for a in range(1, 17):
-		if (c.out[a] & 6) == 0:
+		if a == c.prog.bike_ch or (c.out[a] & 6) == 0:
 			continue
 		for b in range(a + 1, 17):
-			if (c.out[b] & 6) != 0 and not Cabinet.may_run(a, b):
+			if b != c.prog.bike_ch and (c.out[b] & 6) != 0 and not Cabinet.may_run(a, b):
 				print("   ", a, " with ", b, "  phases ", c.phase, " iv ", c.iv)
 				return true
 	return false
@@ -118,6 +123,27 @@ func _rules() -> void:
 		walked = walked or c.out[10] == 4
 	check(walked and n >= 219, "5 green covers walk and clearance: %.1f" % (n / 10.0))
 
+	# A rider who has been seen gets the longer green, once; a car alone does not.
+	for rider: bool in [false, true]:
+		c = unit([2, 4, 6, 8])
+		d2 = det(c, 2)
+		d4 = det(c, 4)
+		c.prog.bike_min[4] = 13.0
+		c.prog.bike_need[4] = 13.0
+		run(c, 20.0)
+		d4.on = true
+		c.bike_call[4] = 1 if rider else 0
+		n = 0
+		for i in 500:
+			d4.on = c.out[4] == 1 and n == 0
+			d2.on = true
+			c.tick()
+			n += 1 if c.out[4] == 4 else 0
+		check(absf(n / 10.0 - (13.0 if rider else 7.0)) < 0.35 and not c.bike_call[4], "bicycle minimum, %s: %.1f" % ["a rider" if rider else "a car", n / 10.0])
+		check(c.audit().is_empty(), "the bicycle minimum passes the check")
+	c.prog.bike_min[4] = 0.0
+	check(c.audit().any(func(e: Array) -> bool: return e[0] == 4 and e[1] == "bike_min"), "and a short one does not")
+
 	_stop()
 
 
@@ -128,6 +154,10 @@ func _fuzz(style: int) -> void:
 		c = unit([1, 2, 3, 4, 5, 6, 7, 8], [2, 4, 6, 8])
 		if style > 0:
 			c.prog.fya = [0, 1, 0, 1, 0, 1, 0, 1, 0]
+		else:
+			c.prog.bike_ch = 16
+			c.prog.bike = [2, 6]
+			c.prog.bike_min = [0, 0, 9.0, 0, 0, 0, 9.0, 0, 0]
 		if style == 2:
 			c.prog.patterns = [{"cycle": 120.0, "splits": [0, 20.0, 40.0, 20.0, 40.0, 20.0, 40.0, 20.0, 40.0], "offset": 17.0}]
 			c.prog.day_plan = [[0, 1], [720, 0], [900, 1]]
@@ -151,6 +181,7 @@ func _fuzz(style: int) -> void:
 		var wait := PackedInt32Array()
 		wait.resize(9)
 		var in_step := 0
+		var bike := {"y": 0, "r": 99, "bad": 0, "n": 0}
 		var t0 := Time.get_ticks_msec()
 		var ticks := 216000
 		for i in ticks:
@@ -178,6 +209,18 @@ func _fuzz(style: int) -> void:
 				clashes += 1
 				if clashes > 3:
 					break
+			if c.prog.bike_ch > 0:
+				# Its own yellow and red are whole, every time, whatever a train or an engine does.
+				match c.out[c.prog.bike_ch]:
+					2: bike.y += 1
+					1:
+						bike.bad += 1 if bike.y > 0 and absf(bike.y / 10.0 - 4.0) > 0.11 else 0
+						bike.r = 1 if bike.y > 0 else bike.r + 1
+						bike.y = 0
+					4:
+						bike.bad += 1 if bike.y > 0 or bike.r > 0 and bike.r < 19 else 0
+						bike.n += 1 if bike.r > 0 else 0
+						bike.r = 0
 			for p in range(1, 9):
 				var o := c.out[p]
 				if o == 2:
@@ -195,6 +238,7 @@ func _fuzz(style: int) -> void:
 				wait[p] = wait[p] + 1 if o == 1 and c.call[p] and not c.rail_in and c.pre == 0 else 0
 				worst = maxi(worst, wait[p])
 		print("fuzz %d: %.1f us a tick, served %s, longest wait %.0f s, in step %d%%" % [style, (Time.get_ticks_msec() - t0) * 1000.0 / ticks, served, worst / 10.0, in_step * 100 / ticks])
+		check(c.prog.bike_ch == 0 or bike.bad == 0 and bike.n > 100, "the bicycle face clears properly: %s" % bike)
 		check(clashes == 0, "7 no conflicting greens (style %d): %d" % [style, clashes])
 		check(short == 0, "8 every yellow is as programmed (style %d): %d" % [style, short])
 		check(fast_red == 0, "6 red never flashes by (style %d): %d" % [style, fast_red])
@@ -323,6 +367,7 @@ func _map() -> void:
 	for m: Dictionary in Maps.all():
 		var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.dir + "/world.json"))
 		var bad := 0
+		var bikes := 0
 		var traps := {}
 		var us := 0
 		var n := 0
@@ -335,7 +380,13 @@ func _map() -> void:
 			check(s.ctl.audit().is_empty(), "%s timing: %s" % [d.name, s.ctl.audit()])
 			if s.d.coordinated and k % 2 == 0:
 				_every_cycle(SignalSite.new(d, 43000.0))
-			if k % 3:
+			var b := s.cab.bike_ch
+			if b > 0:
+				bikes += 1
+				var crossing := range(1, 17).filter(func(c: int) -> bool: return s.cab.used[c] and s.cab.permit.has(s.cab.key(b, c)) and Cabinet.phase_of(c) in [3, 4, 7, 8])
+				check(b > 12 and not s.ctl.prog.fya[(b - 13) * 2 + 1] and crossing.is_empty(), "%s: the bicycle channel %d is its own, and never runs with %s" % [d.name, b, crossing])
+				check(s.d.heads.filter(func(q: Dictionary) -> bool: return SignalSite.is_bike(q)).size() == s.d.bikes.size(), "%s: bicycle faces are heads" % d.name)
+			if k % 3 and b == 0:
 				continue
 			var trap := _trappable(s)
 			var was := s.ctl.out.duplicate()
@@ -356,6 +407,7 @@ func _map() -> void:
 			if not s.cab.healthy():
 				bad += 1
 				print("   ", d.name, ": ", s.cab.fault, " ", s.cab.fault_ch)
+		check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
 		check(traps.is_empty(), "%s: no yellow trap (%d: %s)" % [m.name, traps.size(), traps])
 		check(bad == 0, "%s: every signal runs without a fault (%d bad)" % [m.name, bad])
 		print("%s: %d signals, %.0f us a tick with cabinet" % [m.name, w.signals.size(), float(us) / n])

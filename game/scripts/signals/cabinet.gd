@@ -19,6 +19,7 @@ var ctl: Controller
 var family := "nema"                # "nema" or "332"
 var mode := NORMAL
 var used := PackedByteArray()       # channels that are wired
+var bike_ch := 0                    # the channel its bicycle faces hang on, or 0
 
 # --- power and switches
 var utility := true
@@ -108,6 +109,11 @@ static func channel_name(ch: int) -> String:
 	return "Ped %d" % phase_of(ch) if ch <= 12 else "Phase %d flashing arrow" % phase_of(ch)
 
 
+## What a channel is for at this signal.
+func name_of(ch: int) -> String:
+	return "Bicycles, with phases 2 and 6" if ch == bike_ch and ch > 0 else channel_name(ch)
+
+
 ## Which pairs the card should allow: movements whose paths do not cross, or who yield by rule.
 static func may_run(a: int, b: int) -> bool:
 	var p := phase_of(a)
@@ -127,7 +133,7 @@ func program_card() -> void:
 	permit.clear()
 	for a in range(1, 17):
 		for b in range(a + 1, 17):
-			if may_run(a, b):
+			if Controller.GROUP[phase_of(a if b == bike_ch else b)] == 0 if bike_ch > 0 and bike_ch in [a, b] else may_run(a, b):
 				permit[key(a, b)] = true
 
 
@@ -374,9 +380,10 @@ func _watch(cvm: bool, dc: bool) -> void:
 		var r := volts[ch * 3] > 60.0
 		var y := volts[ch * 3 + 1] > 20.0
 		var g := volts[ch * 3 + 2] > 20.0
-		if (y and ch <= 8) or g:
+		var car := ch <= 8 or ch == bike_ch     # three colours, one of them always lit
+		if (y and car) or g:
 			go.append(ch)
-		if ch <= 8:
+		if car:
 			if not r and volts[ch * 3 + 1] < 60.0 and volts[ch * 3 + 2] < 60.0:
 				red_fail.append(ch)
 			if (r and (y or g)) or (y and g):

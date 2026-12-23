@@ -18,6 +18,7 @@ const CAUSES := {
 	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "surge": "Lightning had burnt out the surge protector",
 	"evp_dead": "The preemption card had failed", "evp_stuck": "A preemption detector was calling with no engine there",
 	"rail_stuck": "The railroad interconnect relay had failed open", "rail_short": "The track clearance green was too short",
+	"bike_min": "The minimum green was too short for bicycles",
 }
 ## id: [title, what the caller says, minutes allowed, invoice, level]
 const KINDS := {
@@ -45,6 +46,7 @@ const KINDS := {
 	"evp_stuck": ["One street gets all the green", ["It goes green for one street and stays there for two minutes, over and over, with nobody on it."], 50, 620, 2],
 	"rail_stuck": ["Side street never gets a green", ["No green on the street that crosses the track. Not once. And there is no train.", "We are stuck behind the crossing. The main road just goes and goes."], 45, 420, 2],
 	"rail_short": ["Cars left on the track", ["The gates came down behind a car and in front of another. It was sitting on the rails with nowhere to go.", "The railroad reports a near miss: a car stopped on the crossing at a red light with a train due."], 40, 520, 2],
+	"bike_min": ["Bicycles caught in the middle", ["I ride to work. I push off on the green and it is red before I am halfway over. The cars are already coming.", "It was fine for years. Since they changed the timing, nobody on a bicycle gets across at that light when the street is quiet."], 45, 320, 1],
 	"monitor": ["All flash", ["Flashing red. Your other man reset it yesterday and it came back."], 60, 1600, 2],
 	"contactor": ["All flash", ["It goes red, then dark for a blink, then flashes. Over and over."], 60, 560, 2],
 	"splice": ["Flash in wet weather", ["It flashes when it rains. It is raining."], 70, 620, 2],
@@ -148,6 +150,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
 		"clock": return s.d.coordinated
+		"bike_min": return s.ctl.prog.bike_need.max() > 0.0
 		"evp_dead", "evp_stuck": return not s.evp.is_empty()
 		"rail_stuck", "rail_short": return s.d.has("rail")
 		"surge", "contactor": return s.d.cabinet.kind != "rack_332"     # the rack cabinet has no contactor on its panel
@@ -237,8 +240,11 @@ func inject(j: Dictionary) -> void:
 			c.surge.bad = {"short": true}
 			c.breaker.main = false
 		"led":
-			var n := s.lamps.filter(func(l: Dictionary) -> bool: return l.head >= 0)
+			var rides := s.d.has("bike") and _rng.randf() < 0.5
+			var n := s.lamps.filter(func(l: Dictionary) -> bool: return l.head >= 0 and SignalSite.is_bike(s.d.heads[l.head]) == rides)
 			n[_rng.randi() % n.size()].bad = "dead"
+			if rides:
+				j.text = "One of the lights on the bicycle signal by the path is out. The riders are guessing."
 		"turned":
 			var arms := range(s.d.heads.size()).filter(func(i: int) -> bool: return s.d.heads[i].mount == "arm")
 			s.turned[arms[_rng.randi() % arms.size()]] = 0.75 * (1.0 if _rng.randf() < 0.5 else -1.0)
@@ -251,6 +257,11 @@ func inject(j: Dictionary) -> void:
 				if p.in_use[q]:
 					p.yellow[q] = 3.0
 					p.red[q] = 1.0
+		"bike_min":
+			for q in range(1, 9):
+				if p.bike_need[q] > 0.0:
+					p.min_green[q] = 5.0
+					p.bike_min[q] = 0.0
 		"ped":
 			for q: int in Controller.PEDS:
 				if p.ped_use[q]:
@@ -325,7 +336,7 @@ func mended(j: Dictionary) -> bool:
 		"controller_off": return c.sw.controller
 		"card": return c.mmu.card
 		"clock": return absf(s.ctl.clock_error) < 90.0
-		"yellow", "ped", "rail_short": return s.ctl.audit().is_empty()
+		"yellow", "ped", "rail_short", "bike_min": return s.ctl.audit().is_empty()
 		"evp_stuck": return s.evp_bad.is_empty()
 		"split":
 			for q: int in [1, 5]:

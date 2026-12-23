@@ -11,6 +11,7 @@ const PARTS := {
 	"evp_card": ["Preemption card", 640, 1], "evp_detector": ["Preemption detector", 310, 1], "rail_relay": ["Railroad interconnect relay", 58, 1],
 	"led_red_ball": ["Red ball LED module", 62, 3], "led_yellow_ball": ["Yellow ball LED module", 66, 2], "led_green_ball": ["Green ball LED module", 78, 3],
 	"led_red_arrow": ["Red arrow LED module", 64, 2], "led_yellow_arrow": ["Yellow arrow LED module", 66, 2], "led_green_arrow": ["Green arrow LED module", 72, 2],
+	"led_red_bike": ["Red bicycle LED module", 74, 1], "led_yellow_bike": ["Yellow bicycle LED module", 74, 1], "led_green_bike": ["Green bicycle LED module", 82, 1],
 	"ped_module": ["Pedestrian LED module", 140, 2], "push_button": ["Pedestrian push button", 95, 2], "splice": ["Splice kit", 12, 6], "filter": ["Air filter", 9, 6],
 }
 const KEYS := ["No. 2 cabinet key", "Police panel key", "P-17 padlock key"]

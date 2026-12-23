@@ -203,7 +203,8 @@ func _timing() -> void:
 			["YELLOW", p.yellow, "num1", 3.0, 9.9, _need("yellow")], ["RED CLR", p.red, "num1", 0, 9.9, _need("red")],
 			["RED RVT", p.red_revert, "num1", 1, 9.9, "LEAST RED BEFORE GREEN AGAIN"], ["ADD INI", p.added_init, "num1", 0, 9.9, "MIN GREEN ADDED PER WAITING CAR"],
 			["MAX INI", p.max_init, "num0", 0, 60, "MOST THE MINIMUM CAN GROW TO"], ["TIME B4", p.tbr, "num0", 0, 99, "SECONDS BEFORE THE GAP SHRINKS"],
-			["TIME TO", p.ttr, "num0", 0, 99, "SECONDS IT TAKES TO SHRINK"], ["MIN GAP", p.min_gap, "num1", 0, 9.9, "GAP AT THE END OF THE REDUCTION"]]:
+			["TIME TO", p.ttr, "num0", 0, 99, "SECONDS IT TAKES TO SHRINK"], ["MIN GAP", p.min_gap, "num1", 0, 9.9, "GAP AT THE END OF THE REDUCTION"],
+			["BIKE MN", p.bike_min, "num0", 0, 60, "LEAST GREEN WHEN A BICYCLE IS WAITING"]]:
 		_row(r, q[0], q[1], q[2], q[3], q[4], q[5])
 		r += 1
 		if GameState.help >= 2 and q[0] in ["YELLOW", "RED CLR"]:
@@ -337,7 +338,7 @@ func _outputs() -> void:
 		for ch in range(1, 17):
 			a += "-" if not site.cab.used[ch] else ("X" if site.ctl.out[ch] & (1 << c) else ".")
 		_put(3 + c, 0, "%s        %s" % [["RED", "YEL", "GRN"][c], a])
-	_put(6, 0, "1-8 PHASES  9-12 PEDS  13-16 ARROWS")
+	_put(6, 0, "1-8 PHASES  9-12 PEDS  13-16 ARROWS" if site.cab.bike_ch == 0 else "1-8 PHASES  9-12 PEDS  %d BICYCLES" % site.cab.bike_ch)
 
 
 func _status() -> void:

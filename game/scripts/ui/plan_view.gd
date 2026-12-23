@@ -80,8 +80,13 @@ func _draw() -> void:
 		var h := Vector2(q.h[0], q.h[1])
 		var a := _to(p.x, p.z)
 		var s := h.orthogonal()
-		draw_colored_polygon([a - h * 8.0, a + h * 4.0 + s * 6.0, a + h * 4.0 - s * 6.0], RED_INK)
-		_text(a + h * 16.0 + Vector2(-4, 5), str(int(q.phase)), 12, RED_INK)
+		var rides := SignalSite.is_bike(q)
+		var tri := PackedVector2Array([a - h * 8.0, a + h * 4.0 + s * 6.0, a + h * 4.0 - s * 6.0])
+		if rides:
+			draw_polyline(tri + PackedVector2Array([tri[0]]), RED_INK, 1.6, true)
+		else:
+			draw_colored_polygon(tri, RED_INK)
+		_text(a + h * 16.0 + Vector2(-4, 5), "B" if rides else str(int(q.phase)), 12, RED_INK)
 	var c := _to(site.d.cabinet.p[0], site.d.cabinet.p[2])
 	draw_rect(Rect2(c - Vector2(6, 6), Vector2(12, 12)), INK, false, 2.0)
 	_text(c + Vector2(10, 5), "CABINET", 12)
@@ -90,7 +95,7 @@ func _draw() -> void:
 	draw_colored_polygon([n - Vector2(0, 46), n + Vector2(-7, -30), n + Vector2(7, -30)], INK)
 	_text(n + Vector2(-5, 18), "N", 17)
 	_text(Vector2(18, 28), site.d.name, 21)
-	_text(Vector2(18, size.y - 16), "Triangles are signal heads, by phase. Circles are lane phases. Blue is loops. Not to scale off the page.", 13)
+	_text(Vector2(18, size.y - 16), "Triangles are signal heads, by phase%s. Circles are lane phases. Blue is loops. Not to scale off the page." % (" (B: bicycles)" if site.d.has("bike") else ""), 13)
 
 
 func _turns(q: Vector2, h: Vector2, r: Vector2, mv: String) -> void:

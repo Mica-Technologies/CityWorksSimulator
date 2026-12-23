@@ -111,7 +111,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"clock": return absf(s.ctl.clock_error) > 3600.0
 		"evp_stuck": return s.ctl.pre > 0 or s.ctl.log.any(func(e: Variant) -> bool: return "PREEMPT" in str(e))
 		"rail_stuck": return s.ctl.rail_st == Controller.TRAIN_DWELL
-		"yellow", "ped", "rail_short": return not s.ctl.audit().is_empty()
+		"yellow", "ped", "rail_short", "bike_min": return not s.ctl.audit().is_empty()
 		"pole": return not s.fallen.is_empty()
 	return true
 
@@ -161,6 +161,11 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			for q: int in Controller.PEDS:
 				if s.ctl.prog.ped_use[q]:
 					_type(p, "PED CLR %d" % q, str(ceili(s.ctl.prog.crossing_ft[q] / 3.5)))
+		"bike_min":
+			_page(p, "timing")
+			for q in range(1, 9):
+				if s.ctl.prog.bike_need[q] > 0.0:
+					_type(p, "BIKE MN %d" % q, str(ceili(s.ctl.prog.bike_need[q])))
 		"split":
 			_page(p, "timing")
 			for q: int in [1, 5]:
