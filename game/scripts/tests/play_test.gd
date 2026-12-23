@@ -2001,3 +2001,130 @@ func _fire() -> void:
 	print("stuck detector: held %d s, free %d s of 300" % [held / 10, freed / 10])
 	ok(held > 1500 and freed > 300, "a stuck detector holds one street and is let go now and then")
 	s.evp_bad.clear()
+
+
+## Whether a bicycle and a car are in one place.
+func _hit(r: Cyclists.Rider, c: Traffic.Car) -> bool:
+	var to := r.pos - c.pos
+	if absf(to.y) > 2.0 or to.length_squared() > 60.0:
+		return false
+	var side := Vector3(-c.dir.z, 0, c.dir.x)
+	for z: float in [-0.75, 0.0, 0.75]:
+		var q := to + r.dir * z
+		if absf(q.dot(c.dir)) < c.length * 0.48 and absf(q.dot(side)) < 0.95:
+			return true
+	return false
+
+
+## People on bicycles: clear of every pole, stopping at red, out from under cars, and getting where they are going.
+func _bikes() -> void:
+	game.crashes.set_process(false)
+	var tr: Traffic = game.main.traffic
+	var ri: Cyclists = tr.riders
+	tr.set_process(false)
+	var near := 0
+	var ways := 0
+	for s: SignalSite in game.signals.sites:
+		var poles: Array = s.d.poles.filter(func(q: Dictionary) -> bool: return q.kind != "wood").map(func(q: Dictionary) -> Vector2: return Vector2(q.p[0], q.p[2]))
+		for leg: Dictionary in game.main.world.net.nodes[int(s.d.node)].legs:
+			var t := ri.track(int(leg.e) * 2 + 1 - int(leg.end))
+			var u := ri.track(int(leg.e) * 2 + int(leg.end))
+			var lines: Array = []
+			if t:
+				lines.append(t.pts)
+				for w: Dictionary in ri._ways(t):
+					lines.append(w.pts)
+			if u:
+				lines.append(u.pts)
+			for l: PackedVector3Array in lines:
+				ways += 1
+				for at: Vector2 in poles:
+					for k in l.size() - 1:
+						var c := Geometry2D.get_closest_point_to_segment(at, Vector2(l[k].x, l[k].z), Vector2(l[k + 1].x, l[k + 1].z))
+						if c.distance_to(at) < 0.52:
+							near += 1
+							if near < 8:
+								print("  %d %s: a way passes %.2f m from a pole at %s" % [s.id, s.d.name, c.distance_to(at), at])
+							break
+	ok(near == 0 and ways > 1000, "no way for a bicycle goes through a pole (%d of %d)" % [near, ways])
+	var kinds := {}
+	var ran := 0
+	var hits := {}
+	var gone := 0
+	var stuck := 0
+	var pics := {}
+	for id: int in [117, 20, 119, 40, 6, 203]:
+		var s: SignalSite = game.signals.sites[id]
+		await game.arrive(s, true)
+		game.main.sky.hour = 17.0
+		tr.hour = 17.0
+		var was := {}
+		var on := {}
+		for i in 15 * 240:
+			# More of them than on any real afternoon.
+			if ri.list.size() < 34 and i % 10 == 0:
+				ri._spawn(0.0)
+			for r in ri.list:
+				on[r] = r.link.is_empty()
+			tr._step()
+			if i % 3 < 2:
+				game.signals.step()
+			for r in ri.list:
+				kinds[r.track.kind] = kinds.get(r.track.kind, 0) + 1
+				var step := r.pos.distance_to(r.old_pos)
+				if step > r.v * Traffic.STEP * 1.8 + 0.12:
+					was["jump"] = was.get("jump", 0) + 1
+					print("  jump of %.2f: v %.1f s %.1f of %.1f lat %.2f %s %s" % [step, r.v, r.s, r.track.length, r.lat, r.track.kind, r.link.get("mv", "")])
+				if on.get(r, false) and not r.link.is_empty():
+					gone += 1
+					var t := r.track
+					var see := "G"
+					if t.site and t.cross < 0:
+						see = t.site.bike_aspect() if t.kind == "path" and t.site.cab.bike_ch > 0 else (t.site.aspect(t.ap, false) if not t.ap.is_empty() else "")
+					if see == "R":
+						ran += 1
+						print("  %s: rode through a red, %s, want %s, v %.1f, %.0f m off, awake %s" % [t.site.d.name, t.kind, r.link.mv, r.v, r.pos.distance_to(s.at), t.site.awake])
+				if r.stopped > 150.0:
+					stuck += 1
+					if stuck < 6:
+						print("  stuck: %s at %s s %.1f of %.1f, link %s, want %s, go %s, waited %.0f, %s" % [r.track.kind, r.pos, r.s, r.track.length, r.link.get("mv", ""), r.want.get("mv", ""), r.go, r.waited, "%s %s walk %s" % [r.track.site.d.name, r.track.site.d.crosswalks[r.track.cross], r.track.site.ctl.ped] if r.track.cross >= 0 else ""])
+						if r.track.site:
+							var q := r.track.site.ctl
+							print("    around %s lat %.1f aside %.1f; %s sees %s, phase %s, calls %s, on %s %s, clear %s" % [r.around, r.lat, r.aside, r.track.site.d.name, r.track.site.aspect(r.track.ap, false) if not r.track.ap.is_empty() else "-", r.track.ap.get("phase"), q.call, q.phase, q.iv, ri._clear(r, r.want) if not r.want.is_empty() else true])
+					r.stopped = 0.0
+				for c in tr.cars:
+					if _hit(r, c):
+						var key := [r, c]
+						hits[key] = hits.get(key, 0) + 1
+						if hits[key] == 1 and hits.size() < 14:
+							print("  hit: %s %s s %.1f v %.1f / %s %s v %.1f lat %.1f dodge %.1f stopped %.0f, %.0f m from %d" % [r.track.kind, r.link.get("mv", "lane"), r.s, r.v, c.kind, c.link.get("mv", "lane"), c.v, c.lat, c.dodge, c.stopped, r.pos.distance_to(s.at), id])
+			if i % 120 == 0:
+				await get_tree().process_frame
+			if i in [900, 1800, 2700]:
+				var best: Cyclists.Rider = null
+				for r in ri.list:
+					if best == null or r.pos.distance_to(s.at) < best.pos.distance_to(s.at):
+						best = r
+				if best:
+					var eye := Camera3D.new()
+					add_child(eye)
+					eye.fov = 45.0
+					game.main.focus_on(best.pos)
+					eye.look_at_from_position(best.pos + best.dir * 6.5 + Vector3(-best.dir.z, 0, best.dir.x) * -3.0 + Vector3(0, 2.0, 0), best.pos + Vector3(0, 0.9, 0))
+					eye.current = true
+					for k in 12:
+						ri.draw(1.0, 0.03)
+						await get_tree().process_frame
+					tr._draw(1.0)
+					await pic("bikes_%d_%d" % [id, i])
+					eye.queue_free()
+					p.cam.make_current()
+					game.main.focus_on(s.at)
+		ok(was.is_empty(), "%s: no rider jumps (%s)" % [s.d.name, was])
+		print("  %s: %d riders, %d cars" % [s.d.name, ri.list.size(), tr.cars.size()])
+	print("rider steps by place: %s, %d times over a junction" % [kinds, gone])
+	ok(gone > 150, "riders cross junctions (%d)" % gone)
+	ok(ran == 0, "nobody rides through a red (%d)" % ran)
+	ok(hits.size() == 0, "nobody is hit by a car (%d)" % hits.size())
+	ok(stuck == 0, "nobody waits for ever (%d)" % stuck)
+	tr.set_process(true)

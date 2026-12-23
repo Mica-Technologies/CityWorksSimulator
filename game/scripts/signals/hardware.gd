@@ -66,6 +66,14 @@ static func mat(key: String) -> Material:
 		"w_grey": m.albedo_color = Color(0.27, 0.28, 0.29); m.roughness = 0.65
 		"globe":
 			return Mats.of("lamp")
+		"far_top": m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.9
+		"far_leg": m.albedo_color = Color(0.055, 0.065, 0.10); m.roughness = 0.9
+		"far_skin": m.albedo_color = Color(0.42, 0.27, 0.19); m.roughness = 0.8
+		"bike_white", "bike_red":
+			m.albedo_color = Color(1, 1, 1) if key == "bike_white" else Color(0.8, 0.02, 0.02)
+			m.emission_enabled = true
+			m.emission = Color(1.0, 0.97, 0.9) if key == "bike_white" else Color(1.0, 0.03, 0.02)
+			m.emission_energy_multiplier = 6.0
 	_mats[key] = m
 	return m
 

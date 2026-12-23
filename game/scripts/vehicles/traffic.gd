@@ -72,6 +72,7 @@ var hour := 10.0
 var obstacles: Array = []                   # [place, radius, stays there]: people and the truck, which cars stop for or go round
 var after_step := Callable()                # told after each step
 var beacons: Array[Car] = []
+var riders := Cyclists.new()
 var rails := {}                             # edge -> the level crossing on it
 var closed := {}                            # lane id -> s from which it is closed (cones)
 var _lanes := {}
@@ -113,6 +114,8 @@ func setup(n: Dictionary, s: Signals) -> void:
 					_edges_at[key] = []
 				_edges_at[key].append(i)
 	_edge_lanes()
+	add_child(riders)
+	riders.setup(self)
 	for kind: Array in MIX:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -305,6 +308,7 @@ func populate() -> void:
 		if cars.size() >= wanted():
 			break
 		_spawn(0.0)
+	riders.populate()
 	for i in 90:
 		_step()
 	_draw(1.0)
@@ -313,6 +317,7 @@ func populate() -> void:
 func clear() -> void:
 	cars.clear()
 	beacons.clear()
+	riders.clear()
 	for l: Lane in _lanes.values():
 		l.cars.clear()
 		for w: Dictionary in l.next:
@@ -342,7 +347,7 @@ func _spawn(nearest_allowed: float) -> bool:
 	for c: Car in l.cars:
 		if absf(c.s - s) < 14.0:
 			return false
-	if closed.has(id) and s > closed[id] - 30.0:
+	if closed.has(id) and s > closed[id] - 30.0 or riders.at(at, 12.0):
 		return false
 	var c := Car.new()
 	c.lane = id
@@ -402,11 +407,13 @@ func _process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = 1.0
 		_find_near()
+		riders.look()
 	_acc = minf(_acc + delta, 0.25)
 	while _acc >= STEP:
 		_acc -= STEP
 		_step()
 	_draw(_acc / STEP)
+	riders.draw(_acc / STEP, delta)
 
 
 func _step() -> void:
@@ -421,6 +428,7 @@ func _step() -> void:
 		_think(c)
 	for i in range(cars.size() - 1, -1, -1):
 		_move(cars[i], i)
+	riders.step()
 	for s in signals.awake:
 		if s.catch_up <= 0:
 			_sense(s)
@@ -541,7 +549,7 @@ func _think(c: Car) -> void:
 			# First in line: what the junction says, and whoever is just past it.
 			var left := l.length - c.s
 			if left < 90.0:
-				var stop := _must_stop(c, l, left) if not c.beacon else c.want < 0 or left < 12.0 and _blocked(c, l.next[c.want], false)
+				var stop := _must_stop(c, l, left) or riders.in_way(c, l, left) if not c.beacon else c.want < 0 or left < 12.0 and _blocked(c, l.next[c.want], false)
 				if stop:
 					if left - 0.4 + GAP < gap:
 						gap = left - 0.4 + GAP
@@ -608,6 +616,11 @@ func _think(c: Car) -> void:
 				if g < gap:
 					gap = g
 					lead_v = a.v
+	# People on bicycles: room behind them, and room beside them when there is a chance to go by.
+	var by := riders.room(c, l)
+	if by.x < gap:
+		gap = by.x
+		lead_v = by.y
 	# The player, on foot or in the van; and wrecks, which drivers find a way round.
 	c.held = false
 	var stays := PackedVector2Array()    # how far to the side each is, and its radius
@@ -638,6 +651,9 @@ func _think(c: Car) -> void:
 		_make_way(c, stays)
 		if c.dodge != 0.0:
 			top = minf(top, 3.6)
+		elif by.z != 0.0:
+			c.dodge = by.z
+			top = minf(top, 11.0)
 	var free := 1.0 - pow(c.v / maxf(top, 0.1), 4.0)
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2)))
 	var hold := pow(want / maxf(gap, 0.3), 2.0) if gap < 200.0 else 0.0
@@ -747,7 +763,7 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 					c.owed -= STEP
 					return _coming(c, l, w)
 				# Right on red after a stop, through a gap.
-				if w.mv == "R" and left < 2.5 and l.site.ctl.prog.in_use[int(l.ap.phase)]:
+				if w.mv == "R" and left < 2.5 and not l.ap.get("ntor", false) and l.site.ctl.prog.in_use[int(l.ap.phase)]:
 					if c.v < 0.3:
 						c.waited += STEP
 					return c.waited < 1.5 or _yield(c, l, w, left)

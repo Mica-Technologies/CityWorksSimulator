@@ -298,6 +298,8 @@ func _process(delta: float) -> void:
 	main.traffic.hour = main.sky.hour
 	peds.hour = main.sky.hour
 	peds.raining = main.sky.weather >= SkyDome.RAIN
+	main.traffic.riders.raining = peds.raining
+	main.traffic.riders.walkers = peds
 	if not started:
 		if ready_ and _show:
 			_orbit += delta * 0.035

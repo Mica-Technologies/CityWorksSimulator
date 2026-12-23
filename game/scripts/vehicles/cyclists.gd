@@ -1,0 +1,826 @@
+class_name Cyclists
+extends Node3D
+## People on bicycles near the player. They ride in the lanes and on the path the map gives them, and on small streets
+## to the right of the cars. They keep the bicycle signal where there is one, the walk sign where the path has to go
+## over at a crosswalk, and the cars' signal everywhere else. A left turn at a signal is made in two stages, by way of
+## the box. Traffic runs them, and asks them where a car has to wait.
+
+const RANGE := 300.0
+const DROP := 380.0
+const NEAR := 85.0          # within this they are people; beyond it, small shapes
+const WIDE := 0.32
+const LONG := 0.9           # from the middle to either end
+const MIX := [["city", 0.26], ["road", 0.17], ["hybrid", 0.27], ["electric", 0.14], ["cargo", 0.07], ["family", 0.09]]
+## How much each kind of place is ridden, for its length.
+const DRAW := {"path": 1.7, "protected": 1.6, "buffered": 1.0, "lane": 0.9, "shared": 0.7}
+const PLAIN := {"core": 0.25, "side": 0.16, "local": 0.05, "main": 0.15}
+
+class Track:
+	var id := 0
+	var edge := 0
+	var kind := ""                  # the facility, or empty
+	var pts := PackedVector3Array()
+	var cum := PackedFloat32Array()
+	var length := 0.0
+	var node := 0
+	var leg := -1
+	var site: SignalSite
+	var ap: Dictionary = {}
+	var cross := -1                 # it ends on the sidewalk at this crosswalk
+	var stops := false
+	var next: Array = []            # ways on: {id, to, mv, pts, cum, length, w, hold, wait, node}
+	var known := false
+	var rail := -1.0                # where along it the track of the railroad is
+
+class Rider:
+	var track: Track
+	var link: Dictionary = {}
+	var want: Dictionary = {}
+	var s := 0.0
+	var v := 0.0
+	var acc := 0.0
+	var lat := 0.0
+	var aside := 0.0                # how far to the right of its line it means to be
+	var around := false             # on its way round something that stays put
+	var cruise := 5.0
+	var kind := "city"
+	var seed_ := 0
+	var go := true                  # may go on past the next line
+	var line := 999.0               # how far off the line is that it has to stop at
+	var waited := 0.0
+	var stopped := 0.0
+	var pos := Vector3.ZERO
+	var dir := Vector3.FORWARD
+	var front := Vector3.ZERO
+	var course := Vector3.FORWARD   # the way its line goes, whichever way the wheels point
+	var rear := Vector3.ZERO
+	var old_pos := Vector3.ZERO
+	var old_dir := Vector3.FORWARD
+	var lean := 0.0
+	var bars := 0.0
+	var bike: Bicycle
+	var top := Color.WHITE
+
+var traffic: Traffic
+var walkers: Pedestrians
+var list: Array[Rider] = []
+var raining := false
+var _tracks := {}
+var _near: Array = []
+var _sum := 0.0
+var _on_edge := {}
+var _on_node := {}
+var _to_node := {}
+var _cross := {}
+var _rng := RandomNumberGenerator.new()
+var _far: MultiMesh
+
+
+func setup(t: Traffic) -> void:
+	traffic = t
+	_rng.seed = 41
+	_far = MultiMesh.new()
+	_far.transform_format = MultiMesh.TRANSFORM_3D
+	_far.use_colors = true
+	_far.mesh = _shape()
+	_far.instance_count = 40
+	_far.visible_instance_count = 0
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = _far
+	mi.custom_aabb = AABB(Vector3(-6000, -100, -6000), Vector3(12000, 400, 12000))
+	add_child(mi)
+
+
+## A bicycle and rider in few pieces, to be seen from far off. White takes the colour of their clothes.
+static func _shape() -> ArrayMesh:
+	var kit := {}
+	for z: float in [-0.53, 0.53]:
+		var pts := []
+		var rs := []
+		for i in 13:
+			var a := TAU * i / 12.0
+			pts.append(Vector3(0, 0.342 + sin(a) * 0.32, z + cos(a) * 0.32))
+			rs.append(0.018)
+		Hardware.tube(kit, "dull", pts, rs, 4)
+	for q: Array in [[Vector3(0, 0.29, 0.07), Vector3(0, 0.80, -0.36)], [Vector3(0, 0.29, 0.07), Vector3(0, 0.80, 0.22)], [Vector3(0, 0.80, -0.36), Vector3(0, 0.34, -0.53)], [Vector3(0, 0.80, 0.22), Vector3(0, 0.34, 0.53)], [Vector3(-0.28, 1.03, -0.30), Vector3(0.28, 1.03, -0.30)]]:
+		Hardware.tube(kit, "dark", q, [0.02, 0.02], 4)
+	for s: float in [-1.0, 1.0]:
+		Hardware.tube(kit, "far_leg", [Vector3(s * 0.08, 0.93, 0.18), Vector3(s * 0.10, 0.80 if s > 0 else 0.62, -0.18), Vector3(s * 0.10, 0.44 if s > 0 else 0.20, 0.03)], [0.085, 0.065, 0.045], 6)
+		Hardware.tube(kit, "far_top", [Vector3(s * 0.17, 1.38, -0.02), Vector3(s * 0.25, 1.16, -0.12), Vector3(s * 0.26, 1.05, -0.32)], [0.05, 0.042, 0.035], 5)
+	Hardware.tube(kit, "far_top", [Vector3(0, 0.90, 0.20), Vector3(0, 1.15, 0.12), Vector3(0, 1.38, 0.0), Vector3(0, 1.45, -0.02)], [0.13, 0.15, 0.17, 0.06], 8)
+	Hardware.tube(kit, "far_skin", [Vector3(0, 1.45, -0.02), Vector3(0, 1.52, -0.05), Vector3(0, 1.62, -0.06), Vector3(0, 1.68, -0.06)], [0.05, 0.085, 0.09, 0.06], 8)
+	return Hardware.commit(kit)
+
+
+# ---------------------------------------------------------------- where they can ride
+
+## A way along one side of a street, by twice its edge and one more when it goes against it; null where nobody rides.
+func track(id: int) -> Track:
+	if _tracks.has(id):
+		return _tracks[id]
+	var e: Dictionary = traffic.net.edges[id / 2]
+	var back := id % 2
+	var t := Track.new()
+	t.id = id
+	t.edge = id / 2
+	t.node = int(e.a if back else e.b)
+	if e.get("bike") != null:
+		t.kind = e.bike.k
+		var p: Array = e.bike.t[back]
+		for i in p.size() / 3:
+			t.pts.append(Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]))
+		t.cross = int(e.bike.cross[back])
+	elif _plain(e) > 0.0:
+		# To the right in the last lane.
+		var best: Traffic.Lane = null
+		for q: int in traffic._of_edge.get(t.edge * 2 + back, []):
+			var l := traffic.lane(q)
+			if not traffic.net.lanes[q].turn and (best == null or (l.pts[-1] - best.pts[-1]).dot(traffic._side(best)) > 0.0):
+				best = l
+		if best:
+			for i in best.pts.size():
+				var f := (best.pts[mini(i + 1, best.pts.size() - 1)] - best.pts[maxi(i - 1, 0)]).normalized()
+				t.pts.append(best.pts[i] + Vector3(-f.z, 0, f.x) * 0.9)
+	if t.pts.size() < 2:
+		_tracks[id] = null
+		return null
+	for n: int in [int(e.a), int(e.b)]:
+		if traffic.signals.by_node.has(n):
+			_past(t.pts, traffic.signals.by_node[n], 0)
+	t.cum.resize(t.pts.size())
+	for i in range(1, t.pts.size()):
+		t.length += t.pts[i].distance_to(t.pts[i - 1])
+		t.cum[i] = t.length
+	if traffic.rails.has(t.edge):
+		var x: Vector3 = traffic.rails[t.edge].at
+		var near := 1e9
+		for i in t.pts.size() - 1:
+			var q := Geometry3D.get_closest_point_to_segment(x, t.pts[i], t.pts[i + 1])
+			if q.distance_to(x) < near:
+				near = q.distance_to(x)
+				t.rail = t.cum[i] + q.distance_to(t.pts[i])
+	var n: Dictionary = traffic.net.nodes[t.node]
+	for i in n.legs.size():
+		if int(n.legs[i].e) == t.edge and int(n.legs[i].end) == 1 - back:
+			t.leg = i
+			t.stops = bool(n.legs[i].stops)
+	if traffic.signals.by_node.has(t.node):
+		t.site = traffic.signals.by_node[t.node]
+		for ap: Dictionary in t.site.approaches:
+			if int(ap.leg) == t.leg:
+				t.ap = ap
+	_tracks[id] = t
+	return t
+
+
+## Moves a line clear of the signal's own poles, all but its first and last `keep` points.
+static func _past(pts: PackedVector3Array, s: SignalSite, keep: int) -> void:
+	for q: Dictionary in s.d.poles:
+		var at := Vector2(q.p[0], q.p[2])
+		for k in pts.size() - 1:
+			var a := Vector2(pts[k].x, pts[k].z)
+			var b := Vector2(pts[k + 1].x, pts[k + 1].z)
+			var c := Geometry2D.get_closest_point_to_segment(at, a, b)
+			var d := c.distance_to(at)
+			if d > 0.68 or d < 0.01:
+				continue
+			var by := (c - at) / d * (0.70 - d)
+			for i: int in [k, k + 1]:
+				if i >= keep and i < pts.size() - keep:
+					pts[i] += Vector3(by.x, 0, by.y)
+
+
+func _plain(e: Dictionary) -> float:
+	return PLAIN.get(e.cls, 0.0)
+
+
+## The ways on from the end of a track.
+func _ways(t: Track) -> Array:
+	if t.known:
+		return t.next
+	t.known = true
+	var from: Vector3 = t.pts[-1]
+	var f := (t.pts[-1] - t.pts[-2]).normalized()
+	var legs: Array = traffic.net.nodes[t.node].legs
+	var least: Array = []
+	for i in legs.size():
+		if i == t.leg:
+			continue
+		var id := int(legs[i].e) * 2 + int(legs[i].end)
+		var o := track(id)
+		if o == null or o.length < 12.0 or (t.kind == "path") != (o.kind == "path"):
+			continue
+		var g := (o.pts[1] - o.pts[0]).normalized()
+		var turn := Vector2(f.x, f.z).angle_to(Vector2(g.x, g.z))
+		if absf(turn) > 2.5:
+			continue
+		var mv := "T" if absf(turn) < 0.65 else ("R" if turn > 0.0 else "L")
+		var w: float = (1.0 if o.kind != "" else _plain(traffic.net.edges[o.edge])) * {"T": 1.0, "R": 0.45, "L": 0.40}[mv]
+		var way := {"id": "%d>%d" % [t.id, id], "to": id, "mv": mv, "w": w, "node": t.node, "edge": t.edge, "hold": -1.0, "wait": {}}
+		if mv == "L" and t.site != null:
+			# By way of the box, or not at all.
+			var box: Array = t.site.d.get("stages", []).filter(func(q: Dictionary) -> bool: return int(q.from) == t.leg and int(q.to) == i)
+			if box.is_empty():
+				continue
+			var b: Dictionary = box[0]
+			var at := Vector3(b.p[0], b.p[1], b.p[2])
+			way.pts = _curve(from, f, at, (Vector3(b.h[0], 0, b.h[1]) + f).normalized())
+			way.hold = _long(way.pts)
+			for ap: Dictionary in t.site.approaches:
+				if int(ap.leg) == int(b.leg):
+					way.wait = ap
+			var on := _curve(at, Vector3(b.h[0], 0, b.h[1]), o.pts[0], g)
+			way.then = {"id": way.id + "+", "pts": on, "edge": int(legs[int(b.leg)].e), "mv": "T"}
+			way.first = {"id": way.id + "-", "pts": way.pts.duplicate(), "edge": t.edge, "mv": "T"}
+			way.pts.append_array(on.slice(1))
+		elif t.cross >= 0 or (t.kind == "path" and f.dot((o.pts[0] - from).normalized()) > 0.97):
+			way.pts = PackedVector3Array()
+			for k in 13:
+				way.pts.append(from.lerp(o.pts[0], k / 12.0))
+		else:
+			way.pts = _curve(from, f, o.pts[0], g)
+		_finish(way, t.node)
+		if w > 0.0:
+			t.next.append(way)
+		else:
+			least.append(way)
+	if t.next.is_empty():
+		t.next = least
+	if t.next.is_empty() and t.kind == "path":
+		# The end of the path: round, and back the other way.
+		var o := track(t.id ^ 1)
+		var way := {"id": "%d>%d" % [t.id, o.id], "to": o.id, "mv": "U", "w": 1.0, "node": t.node, "edge": t.edge, "hold": -1.0, "wait": {}}
+		way.pts = _curve(from, f, o.pts[0], (o.pts[1] - o.pts[0]).normalized())
+		_finish(way, t.node)
+		t.next.append(way)
+	return t.next
+
+
+static func _long(p: PackedVector3Array) -> float:
+	var d := 0.0
+	for i in range(1, p.size()):
+		d += p[i].distance_to(p[i - 1])
+	return d
+
+
+static func _curve(a: Vector3, f: Vector3, b: Vector3, g: Vector3) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var d := a.distance_to(b)
+	var turn := absf(Vector2(f.x, f.z).angle_to(Vector2(g.x, g.z)))
+	var k := d * (0.36 if turn < 1.0 else 0.40) if turn < 2.2 else maxf(d, 1.2) * 0.75
+	var n := maxi(6, ceili(d / 1.0))
+	for i in n + 1:
+		out.append(a.bezier_interpolate(a + f * k, b - g * k, b, float(i) / n))
+	return out
+
+
+## Lengths, how fast it can be ridden, and the height of the road under it.
+func _finish(way: Dictionary, node: int) -> void:
+	var p: PackedVector3Array = way.pts
+	if traffic.signals.by_node.has(node):
+		_past(p, traffic.signals.by_node[node], 1)
+	var road: Array = []
+	for id: int in traffic._into.get(node, []):
+		for w: Dictionary in traffic.lane(id).next:
+			road.append(w.pts)
+	var ends := [p[0], p[-1]]
+	var up := [0.0, 0.0]
+	var ys := PackedFloat32Array()
+	for q in p:
+		var near := 1e9
+		var y := q.y
+		for r: PackedVector3Array in road:
+			for i in r.size() - 1:
+				var a := Geometry3D.get_closest_point_to_segment(q, r[i], r[i + 1])
+				var d := Vector2(a.x - q.x, a.z - q.z).length()
+				if d < near:
+					near = d
+					y = a.y
+		ys.append(y)
+	for e in 2:
+		up[e] = ends[e].y - ys[0 if e == 0 else -1]
+	for i in p.size():
+		var a := 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[0]))
+		var b := 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[1]))
+		p[i].y = ys[i] + up[0] * a + up[1] * b
+	var cum := PackedFloat32Array([0.0])
+	var tight := 99.0
+	for i in range(1, p.size()):
+		cum.append(cum[-1] + p[i].distance_to(p[i - 1]))
+		if i > 1:
+			var bend := absf(Vector2(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z).angle_to(Vector2(p[i - 1].x - p[i - 2].x, p[i - 1].z - p[i - 2].z)))
+			if bend > 0.01 and (way.hold < 0.0 or absf(cum[-1] - way.hold) > 1.6):
+				tight = minf(tight, (cum[i] - cum[i - 2]) * 0.5 / bend)
+	way.pts = p
+	way.cum = cum
+	way.length = cum[-1]
+	way.v = clampf(sqrt(tight * 2.4), 1.5, 9.0)
+
+
+# ---------------------------------------------------------------- who is about
+
+## Looks up the streets near the player.
+func look() -> void:
+	_near.clear()
+	_sum = 0.0
+	var k := Vector2i(floori(traffic.focus.x / 200.0), floori(traffic.focus.z / 200.0))
+	var seen := {}
+	for j in range(-1, 2):
+		for i in range(-1, 2):
+			for e: int in traffic._edges_at.get(k + Vector2i(i, j), []):
+				seen[e] = true
+	for e: int in seen:
+		var ed: Dictionary = traffic.net.edges[e]
+		var w: float = float(ed.len) * (float(DRAW[ed.bike.k]) if ed.get("bike") != null else _plain(ed))
+		if w > 0.0:
+			_near.append([e, w])
+			_sum += w
+
+
+## Fewer in the rain and at night than cars are.
+func wanted() -> int:
+	var h := traffic.hour
+	return mini(roundi(_sum / 130.0 * traffic.demand() * (0.3 if raining else 1.0) * (1.0 if h > 6.0 and h < 21.0 else 0.6)), 26)
+
+
+func populate() -> void:
+	look()
+	for i in wanted() * 3:
+		if list.size() >= wanted():
+			break
+		_spawn(0.0)
+
+
+func clear() -> void:
+	for r in list:
+		if r.bike:
+			r.bike.queue_free()
+	list.clear()
+	_index()
+
+
+func _spawn(least: float) -> void:
+	if _near.is_empty():
+		return
+	var x := _rng.randf() * _sum
+	var e: int = _near[-1][0]
+	for q: Array in _near:
+		x -= q[1]
+		if x <= 0.0:
+			e = q[0]
+			break
+	var t := track(e * 2 + _rng.randi() % 2)
+	if t != null and t.length > 20.0:
+		add(t, _rng.randf_range(4.0, t.length - 10.0), least)
+
+
+## Puts a rider on a track, unless it is too near to appear or somebody is there.
+func add(t: Track, s: float, least := 0.0) -> Rider:
+	var at: Vector3 = Traffic.along(t.pts, t.cum, s)[0]
+	var away := Vector2(at.x - traffic.focus.x, at.z - traffic.focus.z)
+	var d := away.length()
+	if least > 0.0 and (d > RANGE or d < least or d < 220.0 and away.normalized().dot(Vector2(traffic.facing.x, traffic.facing.z)) > 0.35):
+		return null
+	for r in list:
+		if r.pos.distance_squared_to(at) < 25.0:
+			return null
+	for c in traffic.cars:
+		if c.pos.distance_to(at) < 5.0 + c.length * 0.6 and c.dir.dot(t.pts[-1] - t.pts[0]) > 0.0:
+			return null
+	var r := Rider.new()
+	r.track = t
+	r.s = s
+	r.seed_ = _rng.randi() % 100000
+	var x := _rng.randf()
+	for m: Array in MIX:
+		x -= m[1]
+		if x <= 0.0:
+			r.kind = m[0]
+			break
+	r.cruise = Bicycle.KINDS[r.kind].fast * _rng.randf_range(0.86, 1.12)
+	r.v = r.cruise * 0.8
+	r.top = Look.of(r.seed_).top
+	r.want = _choose(t)
+	_place(r)
+	r.old_pos = r.pos
+	r.old_dir = r.dir
+	list.append(r)
+	return r
+
+
+func _choose(t: Track) -> Dictionary:
+	var ways := _ways(t)
+	var sum := 0.0
+	for w: Dictionary in ways:
+		sum += w.w + 0.001
+	var x := _rng.randf() * sum
+	for w: Dictionary in ways:
+		x -= w.w + 0.001
+		if x <= 0.0:
+			return w
+	return {}
+
+
+# ---------------------------------------------------------------- time
+
+func _index() -> void:
+	_on_edge.clear()
+	_on_node.clear()
+	_to_node.clear()
+	for r in list:
+		if not r.link.is_empty():
+			_put(_on_node, r.link.node, r)
+		else:
+			_put(_on_edge, r.track.edge, r)
+			if r.track.length - r.s < 30.0:
+				_put(_to_node, r.track.node, r)
+
+
+static func _put(d: Dictionary, k: int, r: Rider) -> void:
+	if not d.has(k):
+		d[k] = []
+	d[k].append(r)
+
+
+func step() -> void:
+	for i in range(list.size() - 1, -1, -1):
+		var r := list[i]
+		var d := Vector2(r.pos.x - traffic.focus.x, r.pos.z - traffic.focus.z).length()
+		if d > DROP or r.want.is_empty() and r.link.is_empty() and r.v < 0.2 and (d > 120.0 or r.stopped > 12.0):
+			if r.bike:
+				r.bike.queue_free()
+			list.remove_at(i)
+	if list.size() < wanted():
+		_spawn(130.0)
+	for r in list:
+		_think(r)
+	for r in list:
+		_move(r)
+	_index()
+
+
+func _think(r: Rider) -> void:
+	var top := r.cruise
+	var free := 999.0          # how far the front wheel may go
+	r.go = true
+	r.line = 999.0
+	if r.link.is_empty():
+		var left := r.track.length - r.s
+		if r.want.is_empty():
+			free = left
+		elif left < 30.0:
+			r.go = _may(r, left)
+			if not r.go:
+				free = left
+				r.line = left
+			else:
+				top = minf(top, sqrt(float(r.want.v) * float(r.want.v) + 2.0 * 1.1 * left))
+		if r.track.rail > 0.0 and traffic.rails[r.track.edge].closed:
+			var g := r.track.rail - Railway.STOP - r.s
+			if g > r.v * r.v / 8.0 - 1.0 and g < free:
+				free = maxf(g, 0.0)
+				r.line = free
+	else:
+		top = minf(top, r.link.v)
+		if r.link.hold > 0.0 and r.s < r.link.hold + 0.1:
+			r.go = r.track.site.aspect(r.link.wait, false) == "G" and r.waited > 0.6 and _clear(r, r.link.then) if not r.link.wait.is_empty() else r.waited > 2.0
+			if not r.go:
+				free = r.link.hold - r.s
+				_ask(r.track.site, r.link.wait, r.v < 0.3)
+		if r.v < 0.1:
+			r.waited += Traffic.STEP
+	var f := r.course
+	var side := Vector3(-f.z, 0, f.x)
+	# Whoever is in front, on wheels or on foot.
+	var lead := 0.0
+	var others: Array = (_on_edge.get(r.track.edge, []) if r.link.is_empty() else []) + _on_node.get(r.track.node if r.link.is_empty() else int(r.link.node), [])
+	if not r.link.is_empty():
+		others += _on_edge.get(int(r.link.to) / 2, [])
+	for o: Rider in others:
+		var to := o.pos - r.pos
+		var ahead := to.dot(f)
+		if o != r and ahead > 0.0 and ahead < 14.0 and absf(to.dot(side)) < 0.75 and (o.dir.dot(f) > 0.3 or ahead < 4.0 and o.v > r.v):
+			var g := ahead - LONG * 2.0 - 0.7
+			if g < free:
+				free = g
+				lead = maxf(0.0, o.v * o.dir.dot(f))
+	for c in traffic.cars:
+		var to := c.pos - r.pos
+		if to.length_squared() > 400.0 or absf(to.y) > 3.0:
+			continue
+		var ahead := to.dot(f)
+		var turned := c.dir.dot(f)
+		var half := (absf(turned) * c.length + absf(c.dir.dot(side)) * 1.9) * 0.5
+		var wide := (absf(c.dir.dot(side)) * c.length + absf(turned) * 1.9) * 0.5
+		if ahead > 0.0 and ahead - half < 12.0 and absf(to.dot(side)) < wide + WIDE + 0.12:
+			var g := maxf(0.0, ahead - half - LONG - 0.8)
+			if g < free:
+				free = g
+				lead = maxf(0.0, c.v * turned)
+	r.aside = 0.0
+	var in_line := false
+	var blocks: Array[Vector2] = []     # how far to the side of its line each thing is, and the room it needs
+	for o: Array in traffic.obstacles:
+		var to: Vector3 = o[0] - r.pos
+		if to.length_squared() > 225.0 or absf(to.y) > 3.0:
+			continue
+		var ahead := to.dot(f)
+		var across := to.dot(side)
+		var size: float = o[1]
+		if ahead > 0.2 and absf(across) < size + WIDE + 0.25:
+			free = minf(free, maxf(0.0, ahead - size - LONG - 0.6))
+		if ahead > -size - LONG * 2.0 and ahead < 9.0:
+			blocks.append(Vector2(across + r.lat, size + WIDE + 0.35))
+			in_line = in_line or absf(across + r.lat) < size + WIDE + 0.3
+	r.around = in_line and (r.around or r.stopped > 3.0)
+	if r.around:
+		# The nearest line that is clear of them all.
+		for k in 41:
+			var x := (k + 1) / 2 * (0.2 if k % 2 else -0.2)
+			if not blocks.any(func(b: Vector2) -> bool: return absf(b.x - x) < b.y):
+				r.aside = x
+				break
+		top = minf(top, 2.2)
+		if absf(r.lat - r.aside) > 0.1:
+			for c in traffic.cars:
+				var to := c.pos - r.pos
+				if absf(to.dot(f)) < c.length * 0.5 + 1.5 + absf(c.v) * 2.0 and to.dot(side) * signf(r.aside - r.lat) > 0.0 and absf(to.dot(side)) < absf(r.aside - r.lat) + 1.6:
+					r.aside = r.lat
+					break
+	if walkers and r.track.kind == "path":
+		for w in walkers.list:
+			var to := w.node.position - r.pos
+			var ahead := to.dot(f)
+			if ahead > 0.0 and ahead < 9.0 and absf(to.dot(side)) < 0.8 and absf(to.y) < 2.0:
+				top = minf(top, 1.6)
+				r.aside = 0.55 if to.dot(side) < 0.1 else -0.55
+				free = minf(free, maxf(0.0, ahead - LONG - 0.5))
+	var soon := sqrt(lead * lead + 2.0 * 1.5 * maxf(free - 0.08, 0.0))
+	r.acc = clampf((top - r.v) * 2.5 if top < soon else (soon - r.v) * 5.0 - (1.5 if lead < 0.1 and soon > 0.2 else 0.0), -4.5, 0.95 * (1.0 - 0.6 * r.v / maxf(r.cruise, 1.0)))
+	if free < 0.12:
+		r.acc = -6.0
+
+
+## Whether the way on is theirs, at the end of the street.
+func _may(r: Rider, left: float) -> bool:
+	var t := r.track
+	var w := r.want
+	if r.v < 0.1 and left < 3.0:
+		r.waited += Traffic.STEP
+	var here := left < 3.0 and r.v < 0.3
+	if t.site != null:
+		var see := ""
+		if t.cross >= 0:
+			# Over with the people on foot, by their sign.
+			var p := int(t.site.d.crosswalks[t.cross].phase)
+			var c := t.site.ctl
+			if t.site.cab.mode == Cabinet.NORMAL and c.state == Controller.RUN:
+				if not c.prog.ped_use[p]:
+					see = "G" if c.out[p] == Controller.G else "R"
+				else:
+					see = "G" if c.ped[p] == Controller.WALK else "R"
+					if here and see == "R":
+						c.ped_button[p] = 1
+		elif t.kind == "path" and t.site.cab.bike_ch > 0:
+			see = t.site.bike_aspect()
+		elif not t.ap.is_empty():
+			see = t.site.aspect(t.ap, false)
+		match see:
+			"G", "GA":
+				return left > 12.0 or _clear(r, _part(r))
+			"Y":
+				return left < r.v * r.v / 4.0 and r.v > 2.0
+			"R":
+				_ask(t.site, t.ap, here)
+				return false
+		# Dark, or flashing: stop and take a gap, unless the flash is yellow.
+		if see == "FYB" and w.mv != "L":
+			return left > 12.0 or _clear(r, _part(r))
+	elif not t.stops and w.mv in ["T", "R", "U"] and not (t.kind == "path" and w.mv == "T"):
+		return left > 10.0 or _clear(r, _part(r))
+	elif not t.stops:
+		# Across the others without a stop, when there is nobody.
+		return left > 10.0 or _gap(r, w)
+	return here and r.waited > 1.0 and _gap(r, w)
+
+
+## A rider at the line is seen by whatever looks at that lane.
+func _ask(site: SignalSite, ap: Dictionary, here: bool) -> void:
+	if not here or ap.is_empty() or site.cab.mode != Cabinet.NORMAL:
+		return
+	var p := int(ap.phase)
+	site.ctl.call[p] = 1
+	if ap.get("detectSymbol", false):
+		site.ctl.bike_call[p] = 1
+
+
+## Nobody is on a way that crosses this one.
+func _clear(r: Rider, w: Dictionary) -> bool:
+	for c: Traffic.Car in traffic._on_node.get(r.track.node, []):
+		if c.trouble > 0.0 or c.stopped > 4.0 or c.s - c.length > c.link.length * 0.85:
+			continue
+		if crosses(c.link, w):
+			return false
+	return true
+
+
+## The part of a way across that a rider still has before them.
+static func _part(r: Rider) -> Dictionary:
+	var w := r.want if r.link.is_empty() else r.link
+	if not w.has("then"):
+		return w
+	return w.then if not r.link.is_empty() and r.s > r.link.hold - 0.3 else w.first
+
+
+## And nobody with the right of way is about to be.
+func _gap(r: Rider, w: Dictionary) -> bool:
+	if not _clear(r, w):
+		return false
+	if r.waited > 45.0:
+		return true
+	for id: int in traffic._into[w.node]:
+		var o := traffic.lane(id)
+		if o.edge == r.track.edge or o.cars.is_empty() or o.stops and (r.track.stops or w.mv != "L"):
+			continue
+		if o.site != null and o.site.aspect(o.ap, o.is_left) in ["R", "FR", ""] and o.cars[0].v < 2.0:
+			continue
+		for k in mini(3, o.cars.size()):
+			var c: Traffic.Car = o.cars[k]
+			if c.want >= 0 and c.want < o.next.size() and c.v > 0.8 and (o.length - c.s) / c.v < 5.0 and crosses(o.next[c.want], w):
+				return false
+	return true
+
+
+## Whether a car's way across a junction and a rider's meet.
+func crosses(car: Dictionary, w: Dictionary) -> bool:
+	var key: String = car.id + "|" + w.id
+	if _cross.has(key):
+		return _cross[key]
+	var hit := false
+	var a: PackedVector3Array = car.pts
+	var b: PackedVector3Array = w.pts
+	# Side by side along the same street is not crossing, unless their lines come very near.
+	var near := 1.4 if int(traffic.net.lanes[int(car.from)].e) == int(w.edge) and car.mv == w.mv else 2.1
+	for i in a.size() - 1:
+		for j in b.size() - 1:
+			var p := Geometry2D.get_closest_points_between_segments(Vector2(a[i].x, a[i].z), Vector2(a[i + 1].x, a[i + 1].z), Vector2(b[j].x, b[j].z), Vector2(b[j + 1].x, b[j + 1].z))
+			if p[0].distance_squared_to(p[1]) < near:
+				hit = true
+				break
+		if hit:
+			break
+	_cross[key] = hit
+	return hit
+
+
+func _move(r: Rider) -> void:
+	r.old_pos = r.pos
+	r.old_dir = r.dir
+	r.v = maxf(0.0, r.v + r.acc * Traffic.STEP)
+	if r.v < 0.06 and r.acc <= 0.0:
+		r.v = 0.0
+		r.stopped += Traffic.STEP
+	elif r.v > 0.3:
+		r.stopped = 0.0
+	r.s += minf(r.v * Traffic.STEP, maxf(r.line - 0.04, 0.0))
+	var was := r.lat
+	r.lat = move_toward(r.lat, r.aside, Traffic.STEP * clampf(r.v * 0.6, 0.45, 0.9))
+	if r.link.is_empty() and r.s >= r.track.length and not r.want.is_empty():
+		r.s -= r.track.length
+		r.link = r.want
+		r.waited = 0.0
+	elif not r.link.is_empty() and r.s >= r.link.length:
+		r.s -= r.link.length
+		r.track = track(r.link.to)
+		r.link = {}
+		r.waited = 0.0
+		r.want = _choose(r.track)
+	if r.v < 1.0:
+		# On foot, the whole of it goes sideways.
+		r.rear += Vector3(-r.course.z, 0, r.course.x) * (r.lat - was)
+	_place(r)
+
+
+func _place(r: Rider) -> void:
+	var w: Array = Traffic.along(r.track.pts, r.track.cum, r.s) if r.link.is_empty() else Traffic.along(r.link.pts, r.link.cum, r.s)
+	var f: Vector3 = w[1]
+	r.course = Vector3(f.x, 0, f.z).normalized()
+	r.front = w[0] + Vector3(-f.z, 0, f.x).normalized() * r.lat
+	if r.pos == Vector3.ZERO:
+		r.rear = r.front - f * 1.06
+	var was := r.dir
+	r.rear = r.front + (r.rear - r.front).normalized() * 1.06
+	r.dir = (r.front - r.rear).normalized()
+	r.pos = (r.front + r.rear) * 0.5
+	var turn := Vector2(was.x, was.z).angle_to(Vector2(r.dir.x, r.dir.z)) / Traffic.STEP
+	r.lean = lerpf(r.lean, clampf(atan(r.v * turn / 9.8), -0.42, 0.42), 0.3)
+	r.bars = lerpf(r.bars, clampf(-Vector2(r.dir.x, r.dir.z).angle_to(Vector2(f.x, f.z)), -0.7, 0.7), 0.35)
+
+
+# ---------------------------------------------------------------- what cars do about them
+
+## For a car on its way: [room to a rider in its path, that rider's pace, how far to move over to go by].
+func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
+	var out := Vector3(999.0, 0.0, 0.0)
+	if list.is_empty():
+		return out
+	var about: Array = _on_edge.get(l.edge, []) if c.link.is_empty() else _on_edge.get(traffic.lane(c.link.to).edge, []) + _on_node.get(c.link.node, [])
+	if c.link.is_empty() and l.length - c.s < 25.0:
+		about = about + _on_node.get(l.to, [])
+	if about.is_empty():
+		return out
+	var side := Vector3(-c.course.z, 0, c.course.x)
+	var pass_ := 0.0
+	var first := 999.0
+	for r: Rider in about:
+		var to := r.pos - c.pos
+		if to.length_squared() > 1600.0 or absf(to.y) > 3.0:
+			continue
+		var ahead := to.dot(c.course)
+		var across := to.dot(side)
+		if not c.link.is_empty():
+			# In a turn the nose is not where the middle is heading.
+			across = minf(absf(across), absf(to.dot(Vector3(-c.dir.z, 0, c.dir.x))))
+		var along := r.dir.dot(c.course)
+		var half := absf(along) * LONG + (1.0 - absf(along)) * WIDE
+		var wide := absf(along) * WIDE + (1.0 - absf(along)) * LONG
+		if ahead > c.length * 0.4 and absf(across) < 0.95 + wide + (1.7 if r.around else (0.45 if along > 0.6 else 0.2)):
+			var g := maxf(0.2, ahead - half - c.length * 0.5)
+			if g < out.x:
+				out.x = g
+				out.y = maxf(0.0, r.v * along)
+		# In the lane with it: there have to be four feet between them to go by.
+		if along > 0.6 and c.link.is_empty() and ahead > -c.length * 0.5 - 2.0 and ahead < 26.0:
+			var off := across + c.lat
+			var over := off - (WIDE + 1.22 + 0.95)
+			if off > 0.2 and over < -0.12 and ahead < first:
+				first = ahead
+				pass_ = maxf(over, -2.0)
+	if pass_ != 0.0 and (c.dodge == pass_ or l.length - c.s > 45.0 or first < c.length * 0.6) and (absf(c.lat - pass_) < 0.5 or _open(c, l, side)):
+		out.z = pass_
+	return out
+
+
+## Nobody coming the other way, or beside.
+func _open(c: Traffic.Car, l: Traffic.Lane, side: Vector3) -> bool:
+	for k in 2:
+		for id: int in traffic._of_edge.get(l.edge * 2 + k, []):
+			if id == c.lane:
+				continue
+			for a: Traffic.Car in traffic.lane(id).cars:
+				var to := a.pos - c.pos
+				var ahead := to.dot(c.course)
+				if absf(to.dot(side)) > 6.0:
+					continue
+				if a.dir.dot(c.course) < 0.0 and ahead > -6.0 and ahead < 75.0 or a.dir.dot(c.course) > 0.0 and absf(ahead) < 9.0 + a.v:
+					return false
+	return true
+
+
+## For the first car at a junction: somebody on a bicycle is on a way that crosses its own, or is about to be and has
+## the right to it. This is the right hook, and the left turn across the lane.
+func in_way(c: Traffic.Car, l: Traffic.Lane, left: float) -> bool:
+	if left > 45.0 or c.want < 0 or left < c.v * c.v / 13.0 - 0.5:
+		return false
+	var w: Dictionary = l.next[c.want]
+	for r: Rider in _on_node.get(l.to, []):
+		if r.stopped < 6.0 and r.s < r.link.length * 0.9 and not (r.link.hold > 0.0 and absf(r.s - r.link.hold) < 0.3 and not r.go) and crosses(w, _part(r)):
+			return true
+	if w.mv == "T" and l.site != null or c.stopped > 14.0 or left > 24.0 or left < c.v * c.v / 8.0 - 0.5:
+		return false
+	for r: Rider in _to_node.get(l.to, []):
+		if r.go and not r.want.is_empty() and (r.track.length - r.s) / maxf(r.v, 1.8) < 3.4 and crosses(w, _part(r)):
+			return true
+	return false
+
+
+# ---------------------------------------------------------------- what is seen
+
+func draw(f: float, delta: float) -> void:
+	var n := 0
+	var night := GameState.night > 0.05
+	for r in list:
+		var p := r.old_pos.lerp(r.pos, f)
+		var d := r.old_dir.lerp(r.dir, f).normalized()
+		var at := Transform3D(Basis.looking_at(d, Vector3.UP), p)
+		var far := p.distance_to(traffic.focus)
+		if far < NEAR and r.bike == null:
+			r.bike = Bicycle.make(r.kind, r.seed_)
+			add_child(r.bike)
+		elif far > NEAR + 25.0 and r.bike != null:
+			r.bike.queue_free()
+			r.bike = null
+		if r.bike:
+			r.bike.transform = at
+			r.bike.visible = r.bike.who.ready_
+			r.bike.ride(delta, r.v, r.acc > -0.2, r.lean, r.bars, night, r.v < 0.15)
+		if (r.bike == null or not r.bike.who.ready_) and n < _far.instance_count:
+			_far.set_instance_transform(n, at)
+			_far.set_instance_color(n, r.top)
+			n += 1
+	_far.visible_instance_count = n
+
+
+## Whether anybody is within so many metres of a place.
+func at(p: Vector3, near: float) -> bool:
+	return list.any(func(r: Rider) -> bool: return r.pos.distance_squared_to(p) < near * near)
