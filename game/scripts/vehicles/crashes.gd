@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 
 
 func _close_by() -> Array:
-	return signals.awake.filter(func(s: SignalSite) -> bool: return s.catch_up <= 0 and s.at.distance_to(traffic.focus) < FAR)
+	return signals.awake.filter(func(s: SignalSite) -> bool: return s.catch_up <= 0 and traffic.foci.gap(s.at, traffic.focus) < FAR)
 
 
 ## Tries to set one off at a signal. False when no two cars are placed for it just now.
@@ -533,7 +533,7 @@ func _live(e: Dictionary, delta: float) -> void:
 	_beacons(e)
 	if e.kept:
 		return    # somebody has it in hand, and says when it is over
-	var far: float = middle(e).distance_to(traffic.focus)
+	var far: float = traffic.foci.gap(middle(e), traffic.focus)
 	var tow: bool = towing.is_valid() and towing.call(e)
 	var over: bool = (e.came > 0.0 and e.t > e.came + e.stay or e.t > 330.0) and not tow
 	if far > 320.0 or over and _unseen(e) and not (kept.is_valid() and kept.call(e)):
@@ -588,7 +588,7 @@ func _settle(e: Dictionary) -> void:
 
 
 func _shut(e: Dictionary, w: Wreck) -> void:
-	for q: Array in traffic._near:
+	for q: Array in traffic.about():
 		var l := traffic.lane(q[0])
 		if traffic.closed.has(l.id):
 			continue
@@ -627,7 +627,7 @@ func _driver(e: Dictionary, w: Wreck) -> void:
 func _send_police(e: Dictionary) -> void:
 	var to := middle(e)
 	var ways := []
-	for q: Array in traffic._near:
+	for q: Array in traffic.about():
 		var l := traffic.lane(q[0])
 		var near := 40.0
 		var from := -1.0

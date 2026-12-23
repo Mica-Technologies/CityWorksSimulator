@@ -240,19 +240,18 @@ func next(at: Vector3, facing: Vector3, what: String) -> Dictionary:
 
 ## Where a lane begins and the way it runs.
 func start(j: Dictionary) -> Array:
-	var p: Array = net.lanes[j.lane].p
-	var a := Vector3(p[0], p[1], p[2])
-	return [a, (Vector3(p[3], p[4], p[5]) - a).normalized()]
+	var p := Streets.lane(net, j.lane)
+	return [p[0], (p[1] - p[0]).normalized()]
 
 
 ## The place on a lane nearest to a point: [how far along, how far off, the way it runs there].
 func nearest(j: Dictionary, at: Vector3) -> Array:
-	var p: Array = net.lanes[j.lane].p
+	var p := Streets.lane(net, j.lane)
 	var best := [0.0, 1e9, Vector3.FORWARD]
 	var s := 0.0
-	for i in p.size() / 3 - 1:
-		var a := Vector2(p[i * 3], p[i * 3 + 2])
-		var b := Vector2(p[i * 3 + 3], p[i * 3 + 5])
+	for i in p.size() - 1:
+		var a := Vector2(p[i].x, p[i].z)
+		var b := Vector2(p[i + 1].x, p[i + 1].z)
 		var q := Geometry2D.get_closest_point_to_segment(Vector2(at.x, at.z), a, b)
 		var d := q.distance_to(Vector2(at.x, at.z))
 		if d < best[1]:
@@ -271,22 +270,22 @@ func run_up(j: Dictionary) -> Array:
 
 ## A place so far along a lane: [where, the way it runs].
 func along(j: Dictionary, s: float) -> Array:
-	var p: Array = net.lanes[j.lane].p
-	for i in p.size() / 3 - 1:
-		var a := Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2])
-		var b := Vector3(p[i * 3 + 3], p[i * 3 + 4], p[i * 3 + 5])
+	var p := Streets.lane(net, j.lane)
+	for i in p.size() - 1:
+		var a := p[i]
+		var b := p[i + 1]
 		var l := Vector2(a.x - b.x, a.z - b.z).length()
-		if s <= l or i == p.size() / 3 - 2:
+		if s <= l or i == p.size() - 2:
 			return [a.lerp(b, clampf(s / maxf(l, 0.01), 0.0, 1.0)), (b - a).normalized()]
 		s -= l
 	return start(j)
 
 
 func length(j: Dictionary) -> float:
-	var p: Array = net.lanes[j.lane].p
+	var p := Streets.lane(net, j.lane)
 	var s := 0.0
-	for i in p.size() / 3 - 1:
-		s += Vector2(float(p[i * 3]) - float(p[i * 3 + 3]), float(p[i * 3 + 2]) - float(p[i * 3 + 5])).length()
+	for i in p.size() - 1:
+		s += Vector2(p[i].x - p[i + 1].x, p[i].z - p[i + 1].z).length()
 	return s
 
 

@@ -6,11 +6,12 @@ import zlib from 'node:zlib';
 import fs from 'node:fs';
 
 export class Surface {
-	constructor() { this.v = []; this.i = []; }
-	get count() { return this.v.length / 10; }
+	/** `before` counts the points that wait elsewhere: see spill.mjs. */
+	constructor() { this.v = []; this.i = []; this.before = 0; }
+	get count() { return this.before + this.v.length / 10; }
 	vert(p, n, uv = [0, 0], uv2 = [0, 0]) {
 		this.v.push(p[0], p[1], p[2], n[0], n[1], n[2], uv[0], uv[1], uv2[0], uv2[1]);
-		return this.v.length / 10 - 1;
+		return this.before + this.v.length / 10 - 1;
 	}
 	/** Clockwise seen from the front, as Godot draws them. */
 	tri(a, b, c) { this.i.push(a, b, c); }

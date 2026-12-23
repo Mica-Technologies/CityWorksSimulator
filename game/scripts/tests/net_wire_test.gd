@@ -143,6 +143,17 @@ func _lines() -> void:
 	ok(Party._lines(at)[50] == 1, "but not to go on with")
 	at[50].x = 440.0
 	ok(Party._lines(at)[50] == 0, "until they are farther still")
+	var who := Party.who
+	Party.who = {1: {"name": "A", "trade": "signal"}, 50: {"name": "B", "trade": "water"}}
+	Party.followers = []
+	at[50].x = 5000.0
+	ok(Party._lines(at)[50] == 1, "the host runs the streets for others however far off they are")
+	Party.who[50].trade = "police"
+	ok(Party._lines(at)[50] == 0, "but not for those who stop cars themselves")
+	Party.who = who
+	var one := PackedFloat32Array([7, 3, 1, 1, 2, 3, 0.5, 4])
+	var bad_ := [PackedFloat32Array([7, 3, 99, 1, 2, 3, 0.5, 4]), PackedFloat32Array([7, 3, 1, NAN, 2, 3, 0.5, 4]), PackedFloat32Array([7, 3, 1]), [7, 3, 1, 1, 2, 3, 0.5, 4]]
+	ok(Wire.sane("riders", one) and not bad_.any(func(l: Variant) -> bool: return Wire.sane("riders", l)), "riders are looked over like the rest")
 	Party.followers = []
 
 
@@ -194,7 +205,7 @@ func _rates() -> void:
 	var q := Rates.new()
 	var t := 100.0
 	# Everything a player really sends in a minute, and more, with the host standing still for five seconds in it.
-	var each := {"pose": 15.0, "cars": 60.0, "facts": 4.0, "voice": 25.0, "folk": 5.0, "site": 45.0, "doing": 1.0, "books": 1.0, "scene": 10.0, "moves": 30.0, "place": 25.0, "desk": 5.0}
+	var each := {"pose": 15.0, "cars": 60.0, "facts": 4.0, "voice": 25.0, "folk": 5.0, "riders": 5.0, "site": 45.0, "doing": 1.0, "books": 1.0, "scene": 10.0, "moves": 30.0, "place": 25.0, "desk": 5.0}
 	var lost := {}
 	for kind: String in each:
 		var n_ := int(each[kind] * 60.0)

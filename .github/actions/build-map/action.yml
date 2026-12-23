@@ -26,11 +26,11 @@ runs:
         set -euo pipefail
         free=$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)
         echo "$free MB of memory are free"
-        if [ "$free" -lt 6000 ]; then
-          echo "::error title=Not enough memory for the map::Building it takes about 5 GB and this runner has $free MB free. Use a runner with 16 GB."
+        if [ "$free" -lt 2500 ]; then
+          echo "::error title=Not enough memory for the map::Building it takes about 1.5 GB and this runner has $free MB free. Use a runner with more."
           exit 1
         fi
-        node --max-old-space-size=12000 tools/world/build.mjs merrimack || {
+        node tools/world/build.mjs merrimack || {
           code=$?
           # 134: Node gave up for lack of memory. 137: the system stopped it for the same reason.
           if [ "$code" = 134 ] || [ "$code" = 137 ]; then

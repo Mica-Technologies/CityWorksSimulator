@@ -141,10 +141,10 @@ func _init(n: Dictionary) -> void:
 		_nodes.get_or_add(square(Vector2(net.nodes[i].p[0], net.nodes[i].p[2])), []).append(i)
 	for i in net.get("lanes", []).size():
 		var l: Dictionary = net.lanes[i]
-		var p: Array = l.p
 		if not l.turn:
 			_lane[Vector3i(int(l.e), int(l.dir), int(l.b))] = i
-			_hill[int(l.e)] = absf(float(p[1]) - float(p[-2])) / maxf(10.0, float(net.edges[int(l.e)].len))
+			var up: float = net.edges[int(l.e)].get("rise", 0.0) if not l.has("p") else absf(float(l.p[1]) - float(l.p[-2]))
+			_hill[int(l.e)] = up / maxf(10.0, float(net.edges[int(l.e)].len))
 	plain = Street.new()
 	plain.make(1, FLOWS.size())
 	for k in FLOWS.size():
@@ -236,10 +236,9 @@ func street(e: int) -> Street:
 		var id := lane_of(e, side, 0)
 		if id < 0:
 			continue
-		var p: Array = net.lanes[id].p
 		var most := {}
-		for i in p.size() / 3:
-			var b := beside(d, Vector2(p[i * 3], p[i * 3 + 2]))
+		for p in Streets.lane(net, id):
+			var b := beside(d, Vector2(p.x, p.z))
 			most[b[0]] = maxf(0.0, absf(b[1]) - t.first)
 		var at := most.keys()
 		at.sort()

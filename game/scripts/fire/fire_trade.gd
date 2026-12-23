@@ -569,7 +569,7 @@ func _look_at(d: Device) -> void:
 func _extinguisher(d: Device) -> void:
 	var part := FireKit.part_for(d)
 	if Kit.draw(part).is_empty():
-		GameState.toast.emit("You need a %s from the van." % Kit.low(part), "warn")
+		GameState.toast.emit("You need %s from the van." % Kit.a(part), "warn")
 		return
 	d.recharge()
 	Kit.take_out(part, {"empty": true})

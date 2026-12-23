@@ -7,7 +7,7 @@ extends RefCounted
 ## what has to arrive, less of what is sent again anyway. The host speaks for everybody, and may send for them all.
 
 const KINDS := {
-	"voice": [40.0, 120.0], "pose": [25.0, 60.0], "cars": [150.0, 300.0], "folk": [10.0, 30.0], "wrecks": [10.0, 30.0], "moves": [80.0, 240.0],
+	"voice": [40.0, 120.0], "pose": [25.0, 60.0], "cars": [150.0, 300.0], "folk": [10.0, 30.0], "riders": [10.0, 30.0], "wrecks": [10.0, 30.0], "moves": [80.0, 240.0],
 	"clock": [4.0, 40.0], "doing": [4.0, 60.0], "chat": [2.0, 15.0], "trade": [2.0, 20.0], "hello": [1.0, 5.0], "task": [1.0, 10.0],
 	"site": [60.0, 900.0], "place": [60.0, 900.0], "facts": [8.0, 160.0], "scene": [15.0, 300.0], "want": [40.0, 800.0], "shape": [40.0, 900.0],
 	"way": [15.0, 300.0], "station": [15.0, 200.0], "engine": [6.0, 60.0], "train": [2.0, 60.0], "books": [3.0, 60.0], "add": [3.0, 60.0],

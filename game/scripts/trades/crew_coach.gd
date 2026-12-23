@@ -120,7 +120,7 @@ func _fetch(part: String, fitted := false, why := "") -> void:
 	if BikeBag.has(part) and not Kit.has(part):
 		_add("get_" + part, fitted, ["bag"], "Take the %s out of the bike's supply bag." % n, why, "", game.bikes.bike)
 		return
-	_add("get_" + part, fitted or Kit.has(part), ["fetch"], "Take %s from the %s." % [("an " if n.left(1) in ["a", "e", "i", "o", "u"] else "a ") + n, crew.vehicle], why, "", _bins())
+	_add("get_" + part, fitted or Kit.has(part), ["fetch"], "Take %s from the %s." % [Kit.an(n), crew.vehicle], why, "", _bins())
 
 
 func _report(why := "") -> void:
