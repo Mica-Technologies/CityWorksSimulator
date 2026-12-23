@@ -19,6 +19,7 @@ var open := {}                       # valve -> how far open, 0 to 1, where it i
 var hyd_open := {}                   # hydrant -> how far open
 var hyd_shut := {}                   # hydrants whose own valve is closed
 var losses := {}                     # pipe -> gallons a minute that a break lets go
+var broken := {}                     # hydrants knocked over -> gallons a minute, until their own valve is shut
 var dirt := {}                       # pipe -> how brown its water is, 0 to 1
 var _at := {}                        # node -> pipes there
 var _hyds := {}                      # pipe -> hydrants on it
@@ -173,6 +174,9 @@ func drawn(p: int) -> float:
 	for h: int in hyd_open:
 		if int(hydrants[h][5]) == p and not hyd_shut.has(h):
 			sum += 1100.0 * float(hyd_open[h])
+	for h: int in broken:
+		if int(hydrants[h][5]) == p and not hyd_shut.has(h):
+			sum += float(broken[h])
 	return sum
 
 
@@ -258,5 +262,6 @@ func reset() -> void:
 	hyd_open.clear()
 	hyd_shut.clear()
 	losses.clear()
+	broken.clear()
 	dirt.clear()
 	_stale = true

@@ -111,6 +111,16 @@ func _water() -> void:
 		net.turn(v, 1.0)
 	ok(w._all_open(), "what was left half way in one job does not spoil the next")
 	w.give_up()
+	# A hydrant that is knocked over takes water from its main until its own valve is shut.
+	w.take(w.make("hydrant_hit"))
+	var hit: int = w.active.info.hyd[0]
+	var main: int = w._pipe()
+	var still := net.static_psi(main, net.hydrants[hit][1])
+	ok(net.drawn(main) > 1000.0 and net.psi(main, net.hydrants[hit][1]) < still, "a hydrant knocked over drains its main")
+	net.hyd_shut[hit] = true
+	ok(net.drawn(main) == 0.0 and is_equal_approx(net.psi(main, net.hydrants[hit][1]), still), "and no longer once its own valve is shut")
+	w.give_up()
+	ok(net.broken.is_empty(), "nor when the job is over")
 	# A hydrant that is knocked over stays out of sight when its square is built again.
 	var h: int = net.hydrants_near(game.player.global_position, 130.0)[0]
 	var at := net.hydrant_at(h)

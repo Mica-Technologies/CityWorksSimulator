@@ -191,7 +191,7 @@ func _set_the_scene() -> void:
 			for k in i.shut.size():
 				net.turn(i.shut[k], 0.13 if k == 0 else 0.0)
 		"rusty": net.dirt[p] = 1.0
-		"hydrant_hit": net.losses[p] = 1200.0
+		"hydrant_hit": net.broken[i.hyd[0]] = 1200.0
 		"hydrant_seat": net.hyd_open[i.hyd[0]] = 0.12
 
 
@@ -512,7 +512,7 @@ func _fit_flange() -> void:
 	if Kit.draw("flange_kit").is_empty():
 		return
 	i.step.up = true
-	net.losses.erase(_pipe())
+	net.broken.erase(h)
 	_unhide()
 	for k: String in ["fallen", "hydrant"]:
 		things[k].queue_free()
@@ -860,11 +860,12 @@ func _run_water(delta: float) -> void:
 		return
 	var i: Dictionary = active.info
 	if things.has("gush"):
-		var on: bool = net.fed(_pipe()) and net.losses.get(_pipe(), 0.0) > 0.0
+		var on: bool = net.fed(_pipe()) and net.drawn(_pipe()) > 0.0
 		if active.kind == "hydrant_hit":
-			on = on and not net.hyd_shut.has(i.hyd[0])
+			on = on and not net.hyd_shut.has(i.hyd[0]) and net.broken.has(i.hyd[0])
 			things.gush.power = 1.0 * _g(i.hyd[0]) if on else 0.0
 		else:
+			on = on and net.losses.get(_pipe(), 0.0) > 0.0
 			things.gush.power = clampf(net.psi(_pipe(), i.at.y) / 90.0, 0.08, 0.6) if on else 0.0
 			things.gush.brown = 0.7
 	if things.has("pit"):
@@ -946,6 +947,7 @@ func shared() -> Array:
 		["water.hydrants", func() -> Dictionary: return net.hyd_open, Ledger.into(net.hyd_open), false, Ledger.steps(0.05)],
 		["water.shut", func() -> Dictionary: return net.hyd_shut, Ledger.into(net.hyd_shut)],
 		["water.breaks", func() -> Dictionary: return net.losses, Ledger.into(net.losses)],
+		["water.torn", func() -> Dictionary: return net.broken, Ledger.into(net.broken)],
 		["water.brown", func() -> Dictionary: return net.dirt, Ledger.into(net.dirt), false, Ledger.steps(0.1)],
 		["water.diffusers", func() -> Dictionary: return diffuser, Ledger.into(diffuser)],
 	]
