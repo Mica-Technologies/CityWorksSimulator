@@ -160,7 +160,7 @@ func obey(st: Dictionary) -> void:
 	var y := c.truck
 	if id.begins_with("lever_"):
 		var e := InputEventKey.new()
-		e.physical_keycode = PlowTruck.KEYS.filter(func(k: Array) -> bool: return k[1] == st.act[1])[0][0]
+		e.physical_keycode = Keys.of(PlowTruck.KEYS.filter(func(k: Array) -> bool: return k[1] == st.act[1])[0][0])
 		e.pressed = true
 		y._unhandled_input(e)
 		await t.frames(2)

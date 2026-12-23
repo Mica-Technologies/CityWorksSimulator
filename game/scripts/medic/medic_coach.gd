@@ -73,14 +73,14 @@ func _rig() -> void:
 		_add("look_" + c, i.seen.has(c), ["use"], "Look through the cupboard: %s." % str(MedicKit.CUPBOARDS[c][0]).to_lower(), "Climb in by the side door first. Something always goes missing overnight.", "", t._cupboards[c] if not game.player.perch.is_empty() else _near(["door", "door_l"]))
 	_add("self_test", i.get("tested", false), ["hold"], "Run the monitor's self-test.", "A flat battery is found now, or at the worst possible moment.", "", t._cupboards.monitor)
 	_add("restock", t.full(), ["use"], "Restock from the supply cart.", "{down} climbs out of the back. The cart stands beside the ambulance.", "", t._cart)
-	_add("lights", i.get("lights", false), ["press", "T, next to the ambulance or in the cab"], "Try the lights.", "", "", game.truck)
+	_add("lights", i.get("lights", false), ["press", "{siren}, next to the ambulance or in the cab"], "Try the lights.", "", "", game.truck)
 	_report()
 
 
 func _reach(i: Dictionary) -> void:
 	var c: Dictionary = t.patient.c
 	if not i.has("t_there"):
-		_add("lights_on", t.ambulance.mode > 0 or int(c.pri) > 1 or crew.far(_job) < 45.0, ["press", "T, in the cab or next to it"], "Turn on the lights and siren.", "Minutes count on this one. Signals with a detector give you the green.", "", game.truck)
+		_add("lights_on", t.ambulance.mode > 0 or int(c.pri) > 1 or crew.far(_job) < 45.0, ["press", "{siren}, in the cab or next to it"], "Turn on the lights and siren.", "Minutes count on this one. Signals with a detector give you the green.", "", game.truck)
 		_drive()
 	_add("gloves", i.get("gloves", false), ["use"], "Put gloves on.", "Always, before you touch anybody. They are in the box on the ambulance's side.", "", _near(["gloves", "gloves_l"]))
 	for g: String in c.gear:

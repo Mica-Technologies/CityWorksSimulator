@@ -6,6 +6,8 @@ var crew: SnowCrew
 var _rows := VBoxContainer.new()
 var _bars := {}
 var _caps := {}
+var _grid := GridContainer.new()
+var _set := 0                       # the keys as they were when they were written here
 var _line: Label
 var _t := 0.0
 var _fills := [UI.box(UI.DARK.ACCENT, 3), UI.box(UI.DARK.RED, 3)]
@@ -46,14 +48,20 @@ func _ready() -> void:
 		row.add_child(b)
 		_rows.add_child(row)
 		_bars[q[0]] = b
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 14)
-	grid.add_theme_constant_override("v_separation", 3)
-	_rows.add_child(grid)
+	_grid.columns = 2
+	_grid.add_theme_constant_override("h_separation", 14)
+	_grid.add_theme_constant_override("v_separation", 3)
+	_rows.add_child(_grid)
+	_name_keys()
+
+
+func _name_keys() -> void:
+	_set = Keys.times
+	for c in _grid.get_children():
+		c.free()
 	for k: Array in PlowTruck.KEYS:
-		var c := Hud.cap(OS.get_keycode_string(k[0]), k[2], 15)
-		grid.add_child(c)
+		var c := Hud.cap(Keys.title(k[0]), k[2], 15)
+		_grid.add_child(c)
 		_caps[k[1]] = c
 
 
@@ -64,6 +72,8 @@ func _process(delta: float) -> void:
 	if not visible or _t > 0.0:
 		return
 	_t = 0.1
+	if _set != Keys.times:
+		_name_keys()
 	_line.text = "%d lb a lane mile, %s, %s" % [PlowTruck.RATES[t.rate], "two lanes" if t.two else "one lane", "sand mix" if t.load_ == "sand" else "salt"]
 	for q: Array in [["hopper", t.hopper / PlowTruck.HOPPER], ["tank", t.tank / PlowTruck.TANK]]:
 		_bars[q[0]].value = clampf(q[1], 0.0, 1.0)

@@ -8,6 +8,7 @@ var _root := Control.new()
 var _rows := VBoxContainer.new()
 var _bars := {}
 var _kind := ""
+var _set := 0                       # the keys as they were when the list was made
 var _t := 0.0
 var _fills := [UI.box(UI.DARK.ACCENT, 3), UI.box(UI.DARK.AMBER, 3), UI.box(UI.DARK.RED, 3)]     # by how full it is
 var _full := {}                      # bar -> which of the fills it has
@@ -35,6 +36,7 @@ func _ready() -> void:
 
 func _build(t: TrashTruck) -> void:
 	_kind = t.kind
+	_set = Keys.times
 	_bars = {}
 	_full = {}
 	_caps = []
@@ -61,8 +63,7 @@ func _build(t: TrashTruck) -> void:
 	_rows.add_child(grid)
 	var keys: Array = TrashTruck.KEYS + (TrashTruck.KEYS_SIDE if t.p.type == "side" else (TrashTruck.KEYS_FRONT if t.p.type == "front" else []))
 	for k: Array in keys:
-		var name_ := OS.get_keycode_string(k[0]).replace("Kp ", "Num ").replace("PageUp", "PgUp").replace("PageDown", "PgDn").replace("Period", ".")
-		var c := Hud.cap(name_, k[3], 15)
+		var c := Hud.cap(Keys.title(k[0]), k[3], 15)
 		c.set_meta("what", k[1])
 		grid.add_child(c)
 		_caps.append(c)
@@ -73,7 +74,7 @@ func _process(delta: float) -> void:
 	visible = crew.mine() and t != null and is_instance_valid(t) and t.driver != null and not crew.game.windows.busy() and GameState.help >= 1
 	if not visible:
 		return
-	if _kind != t.kind:
+	if _kind != t.kind or _set != Keys.times:
 		_build(t)
 	_t -= delta
 	if _t > 0.0:

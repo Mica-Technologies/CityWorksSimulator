@@ -110,6 +110,9 @@ These are the keys to begin with. Settings, Controls changes any of them.
 On the work bicycle the walking keys pedal, brake and steer, Shift pedals hard, Space brakes hard, F rings the bell
 and E gets off. Hold F at a parked one to open its supply bag.
 
+In the ambulance, or next to it, T turns on the lights, then the siren. The snow plow and the garbage truck list their own
+keys beside the wheel, and those are in Settings, Controls too.
+
 Up close to a controller the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR,
 Home for MAIN, End for BACK, Page Down for PAGE.
 On the rack unit A to F, Y and N work too.

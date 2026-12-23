@@ -254,4 +254,4 @@ func _next(b: VBoxContainer) -> void:
 			f.add_child(_b("go_" + q[0], q[1], func() -> void:
 				w.close()
 				t.transport(q[2]), i.get("told", "") != ""))
-		b.add_child(w._words("Your partner can drive, or close this and drive there yourself. T changes the lights and siren.", 17, UI.MUTED))
+		b.add_child(w._words(Keys.fill("Your partner can drive, or close this and drive there yourself. {siren} changes the lights and siren."), 17, UI.MUTED))

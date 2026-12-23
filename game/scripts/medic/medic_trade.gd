@@ -177,7 +177,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if not mine() or ambulance == null or not game.started or game.windows.busy() or game.typing():
 		return
 	var k := e as InputEventKey
-	if k and k.pressed and not k.echo and k.physical_keycode == KEY_T and (game.player.truck or _by_truck(6.0)):
+	if k and k.pressed and not k.echo and k.is_action("siren") and (game.player.truck or _by_truck(6.0)):
 		lights()
 		get_viewport().set_input_as_handled()
 
