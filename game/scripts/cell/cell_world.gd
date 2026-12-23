@@ -56,6 +56,29 @@ func phone(at: Vector3) -> Dictionary:
 	return _said
 
 
+func shared(name_: String) -> Array:
+	return [[name_ + ".sites", _parts, _part, false, like], [name_ + ".small", _odd_cells, _cell_to]]
+
+
+func _odd_cells() -> Dictionary:
+	var out := {}
+	for k: String in cells:
+		var c: SmallCell = cells[k]
+		if not c.rec.breaker or not c.rec.modem or c.open:
+			out[k] = [c.rec.breaker, c.rec.modem, c.open]
+	return out
+
+
+func _cell_to(k: String, v: Variant) -> void:
+	if not cells.has(k):
+		return
+	var c: SmallCell = cells[k]
+	c.rec.breaker = v == null or v[0]
+	c.rec.modem = v == null or v[1]
+	c.open = v != null and v[2]
+	c.refresh()
+
+
 func _process(delta: float) -> void:
 	if not ready_ or not game.started:
 		return

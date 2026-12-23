@@ -29,7 +29,7 @@ const TELLS := {
 	"gps": "The clock antenna drew no current.",
 	"fibre_dirty": "Some light came through, but not enough, and the scope showed dirt.",
 	"fibre_cut": "No light at all, and the glass ended 12 m away.",
-	"vswr": "A third of the voltage came back, from 0.2 m above the radio.",
+	"vswr": "Half the voltage came back, from 0.2 m above the radio.",
 	"pim": "The noise came only with traffic: strong signals mixing in a rusty joint.",
 	"tilt": "Every reading was good, but the bars were in the wrong place.",
 }

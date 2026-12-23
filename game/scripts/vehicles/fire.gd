@@ -17,6 +17,7 @@ var _due := 150.0
 var _next: SignalSite
 var goal: SignalSite                # the signal a passing engine is sent through
 var _door := Vector3.INF           # where the engine is going, when it has an address
+var _called := Vector3.INF         # and the address as it was given
 var turnout: Turnout                # what plays an engine leaving its station
 var rolling: Node3D                 # an engine that is not in the traffic yet: it has the lights
 var wail := false                   # and whether its siren is on
@@ -62,6 +63,8 @@ func setup(t: Traffic, s: Signals) -> void:
 
 ## An engine that will come through a signal on one of its approaches, from as far back as the streets allow.
 func send(s: SignalSite, phase: int, far := 385.0) -> bool:
+	if Party.works.ask_engine(["pass", s.id, phase]):
+		return true
 	if engine != null or rolling != null:
 		return false
 	for a: Dictionary in s.approaches:
@@ -97,6 +100,10 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 ## An engine to a building, from as far off as there are streets in use. Of the ways there it takes the one
 ## with the most signals that can see its emitter, and it stops at the drive.
 func to_address(door: Vector3) -> bool:
+	_called = door
+	if Party.works.ask_engine(["to", door]):
+		_door = door
+		return true
 	if rolling != null:
 		return false
 	var station: Stage = turnout.house(door) if turnout else null
@@ -215,6 +222,8 @@ func _from_station(station: Stage, ways: Array, into: Dictionary) -> bool:
 
 ## A call too far away to be followed: an engine leaves all the same, and is lost sight of.
 func answer(door: Vector3) -> void:
+	if Party.on and Party.led != 0:
+		return
 	if engine != null or rolling != null or turnout == null:
 		return
 	var station := turnout.house(door)
@@ -248,6 +257,9 @@ func at_door() -> bool:
 
 ## It goes home, with its lights off, as any other vehicle.
 func leave() -> void:
+	if Party.works.ask_engine(["leave", _called]):
+		_door = Vector3.INF
+		return
 	if engine != null and engine in traffic.cars:
 		engine.beacon = false
 		traffic.beacons.erase(engine)

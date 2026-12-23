@@ -92,6 +92,19 @@ goes on file in `SignalSite.filed`, so it outlives a repair.
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
 
+**Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
+`snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
+Only streets near the player or already worked on have cells. Every other street is read off a few sample streets that
+nobody plows, by how many cars it has, and the marking compares with those too. A storm runs ten times as fast as the
+clock. `snow_sheet.gd` draws it from a small picture of the cells. Where a turn lane opens, the lanes swing out;
+`straight` and `real` convert between the road as it is and the strips.
+
+**Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
+transformers, broken parts. `ledger.gd` finds what has changed in them and sends only that, by way of the host, whose
+order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
+lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
+nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
+
 **Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
 them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is
 chosen, the walk-through and the ring round the next thing to touch. Amber is a clear yellow and is kept for warnings,

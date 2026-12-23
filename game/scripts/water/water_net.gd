@@ -4,6 +4,7 @@ extends RefCounted
 ## pressure is in each, and what it falls to when water is drawn or lost. Built from the map's `water`.
 
 const PSI := 1.422                  # pounds per square inch for each metre of water above
+const SQUARE := 64.0                 # metres: how the valves and hydrants are sorted by place
 const STATIC := 0
 const FULL := 1.0
 const THROTTLE := 0.22               # a valve open less than this holds the flow back
@@ -20,6 +21,10 @@ var hyd_shut := {}                   # hydrants whose own valve is closed
 var losses := {}                     # pipe -> gallons a minute that a break lets go
 var dirt := {}                       # pipe -> how brown its water is, 0 to 1
 var _at := {}                        # node -> pipes there
+var _hyds := {}                      # pipe -> hydrants on it
+var _lids := {}                      # pipe -> manholes over it
+var _valves_in := {}                 # square -> valves in it
+var _hyds_in := {}                   # square -> hydrants in it
 var _level := {}                     # pipe -> how many mains from the tower, those it reaches
 var _stale := true
 
@@ -37,6 +42,40 @@ func setup(net: Dictionary) -> void:
 			if not _at.has(int(n)):
 				_at[int(n)] = []
 			_at[int(n)].append(i)
+	for v in valves.size():
+		_valves_in.get_or_add(_square(valves[v][0], valves[v][2]), []).append(v)
+	for h in hydrants.size():
+		_hyds.get_or_add(int(hydrants[h][5]), []).append(h)
+		_hyds_in.get_or_add(_square(hydrants[h][0], hydrants[h][2]), []).append(h)
+	for c in covers.size():
+		_lids.get_or_add(int(covers[c][3]), []).append(c)
+
+
+static func _square(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / SQUARE), floori(z / SQUARE))
+
+
+static func _near(squares: Dictionary, at: Vector3, reach: float) -> Array:
+	var out := []
+	var a := _square(at.x - reach, at.z - reach)
+	var b := _square(at.x + reach, at.z + reach)
+	for j in range(a.y, b.y + 1):
+		for i in range(a.x, b.x + 1):
+			out.append_array(squares.get(Vector2i(i, j), []))
+	return out
+
+
+## Those in the squares about a place: all that are within reach, and some that are a little farther.
+func valves_near(at: Vector3, reach: float) -> Array:
+	return _near(_valves_in, at, reach)
+
+
+func hydrants_near(at: Vector3, reach: float) -> Array:
+	return _near(_hyds_in, at, reach)
+
+
+func covers_of(p: int) -> Array:
+	return _lids.get(p, []).map(func(c: int) -> Array: return covers[c])
 
 
 func street(p: int) -> String:
@@ -202,16 +241,13 @@ func cut_off(p: int) -> Array:
 
 
 func nearest_hydrants(p: int, at: Vector3, count := 2) -> Array:
-	var l := []
-	for h in hydrants.size():
-		if int(hydrants[h][5]) == p:
-			l.append(h)
+	var l: Array = _hyds.get(p, []).duplicate()
 	if l.size() < count:
 		for n: float in [pipes[p].a, pipes[p].b]:
 			for o: int in _at[int(n)]:
 				if o != p:
-					for h in hydrants.size():
-						if int(hydrants[h][5]) == o and h not in l:
+					for h: int in _hyds.get(o, []):
+						if h not in l:
 							l.append(h)
 	l.sort_custom(func(a: int, b: int) -> bool: return hydrant_at(a).distance_squared_to(at) < hydrant_at(b).distance_squared_to(at))
 	return l.slice(0, count)
