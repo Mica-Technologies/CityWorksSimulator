@@ -4,7 +4,7 @@ extends RefCounted
 ## day and after dark. The parts one expects round a driver have to be there, nothing may stand right before the eyes,
 ## and the signal over the street has to be in clear view.
 ##   --auto=cabs             all of them
-##   --only=van              one
+##   --only=van,bike         some
 ##   --quick=1               by day only, and only the view ahead
 
 const ALL := ["bucket", "line", "van", "police", "ambulance", "engine", "road", "zone", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
@@ -54,8 +54,14 @@ func call_() -> void:
 		game.signals.clock = hour * 3600.0
 		await t.frames(20)
 		for name_: String in ALL:
-			if GameState.args.get("only", name_) == name_:
+			if _wanted(name_):
 				await _one(name_, line, h, hour > 20.0, own)
+		if _wanted("bike"):
+			await _bike(line, h, hour > 20.0)
+
+
+static func _wanted(name_: String) -> bool:
+	return name_ in str(GameState.args.get("only", name_)).split(",")
 
 
 ## The approach of a signal near by that has heads across the street, and where those are.
@@ -112,9 +118,10 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	await t.pic("%s_signal" % tag)
 	if not dark:
 		_check(name_, v, took)
-	if v.cab and not dark:
+	if not dark:
 		# Under way in a turn: the wheel and both needles have moved.
-		var was: Basis = v.cab._rim.basis
+		var rim: Node3D = _rim(v)
+		var was := rim.basis
 		p.face(0.0, -0.35)
 		v.fuel = 0.3
 		for i in 8:
@@ -122,15 +129,58 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 			v.steer = 0.25
 			await t.frames(1)
 		await t.pic("%s_turning" % tag)
-		t.ok(not v.cab._rim.basis.is_equal_approx(was), "%s: the wheel turns" % name_)
-		t.ok(v.cab._mph > 20.0 and absf(v.cab._fuel - 0.3) < 0.01, "%s: the gauges show the speed and the fuel" % name_)
+		t.ok(not rim.basis.is_equal_approx(was), "%s: the wheel turns" % name_)
+		t.ok(v.dials.mph > 20.0 and absf(v.dials.fuel - 0.3) < 0.01, "%s: the gauges show the speed and the fuel" % name_)
+	if v is TrashTruck and (v as TrashTruck).rig.p.type in ["side", "front"]:
+		var rig := (v as TrashTruck).rig
+		for n: Node3D in [rig.ram, rig.cover]:
+			var m := n.get_child(0) as MeshInstance3D
+			var z: float = (n.transform * m.transform * m.get_aabb()).position.z
+			t.ok(z > TrashModels.hopper_front(rig.p) - 0.05, "%s: the packing plate stays out of the cab (%.2f)" % [name_, z])
+	p.face(0.0, -0.48)
+	await t.frames(3)
+	t.ok(v.dials_seen() and not game.hud._speed.visible, "%s: with the dials in view nothing is written over them" % name_)
+	p.face(1.4, 0.0)
+	await t.frames(3)
+	t.ok(game.hud._speed.visible, "%s: looking away, the speed is on the screen" % name_)
 	v.speed = 0.0
 	v.get_out()
+	t.ok(v.cab == null or not v.cab.is_visible_in_tree(), "%s: from outside its inside is not drawn" % name_)
+	p.global_position = v.global_transform * Vector3(-4.0, 0.3, -5.0 if name_ != "police" else -3.5)
+	var see := v.global_transform * Vector3(0, 1.8, -2.0) - p.global_position
+	p.face(atan2(-see.x, -see.z), 0.0)
+	await t.frames(12)
+	await t.pic("%s_outside" % tag)
 	t.ok(p.truck == null, "%s: out again" % name_)
 	game.truck = own
 	GameState.truck = own
 	v.queue_free()
 	await t.frames(3)
+
+
+static func _rim(v: Truck) -> Node3D:
+	return v.cab._rim if v.cab else ((v as TrashTruck).rig.rim if v is TrashTruck else v.get("_rim"))
+
+
+## What the rider of the work bicycle has before them: the bars, their own hands on them, the bag and the wheel.
+func _bike(line: Vector3, h: Vector3, dark: bool) -> void:
+	var b := game.bikes.bike
+	b.put(line - h * 2.0, h)
+	b.get_on(p)
+	t.ok(p.bike == b and b.view.who != null, "bike: in the saddle")
+	for i in 90:
+		if b.view.who.ready_:
+			break
+		await t.frames(1)
+	await t.frames(40)
+	for l: Array in [["ahead", 0.0, -0.20], ["down", 0.0, -0.95], ["left", 1.0, -0.4], ["back", 2.6, -0.5]] if not GameState.args.has("quick") else [["ahead", 0.0, -0.20], ["down", 0.0, -0.95]]:
+		p.face(l[1], l[2])
+		await t.pic("cab_bike%s_%s" % ["_night" if dark else "", l[0]])
+	var off := b.view.who.hand().distance_to(b.view._front.to_global(Vector3(0.30, 1.085 - Bicycle.R, 0.22)))
+	t.ok(off < 0.12, "bike: a hand is on the bars (%.2f m off)" % off)
+	b.get_off(true)
+	t.ok(p.bike == null and not b.view.who.visible, "bike: off again, and nobody sits on it")
+	b.stow()
 
 
 ## What is drawn near the eyes, a triangle at a time.
