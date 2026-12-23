@@ -14,6 +14,7 @@ import { buildWater } from './water.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, HOUSES } from './prefabs.mjs';
+import { writeRadio } from './radio_map.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -1082,6 +1083,8 @@ const world = {
 };
 fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify(world));
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({ format: 1, id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, seed, half: HALF, chunk: CHUNK, signals: signals.length, rules: MAP.rules, agency: MAP.agency, freeway: MAP.freeway?.name || '' }, null, '\t'));
+// Where the radio sites stand, and the ground that shades them.
+writeRadio(OUT, districtAt);
 // The map the phone shows.
 const M = 2048, img = new Uint8Array(M * M * 3), mk = M / (HALF * 2);
 for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {

@@ -138,7 +138,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.is_action("torch"):
 			light()
 		elif e.is_action("down") and not perch.is_empty():
-			GameState.truck.lower()
+			if perch.has("lower"):
+				perch.lower.call()
+			else:
+				GameState.truck.lower()
 
 
 ## The keyboard works the controller's own keys while its panel is up close.
@@ -339,7 +342,7 @@ func aim(a: Vector3, d: Vector3) -> void:
 	if far > u.reach:
 		target_far = u
 		return
-	target = u
+	target = life.through(u) if life else u
 	if Kit.tool == "meter" and u.info.has("probe"):
 		var c := cabinet_of(u)
 		if c:
