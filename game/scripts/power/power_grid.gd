@@ -383,7 +383,10 @@ func heads(k: Vector2i, prefabs: Dictionary) -> Node3D:
 			mm.set_instance_color(n, g)
 			if g.a > 0.0:
 				lamps.add_child(_lamp(i, g))
-		root.add_child(_shown(mm, true))
+		var plain := _shown(mm, true)
+		plain.name = name
+		plain.set_meta("lights", by[name])
+		root.add_child(plain)
 	var more := {}
 	for e: Array in extra.get(k, []):
 		more.get_or_add(e[0], []).append(e[1])
@@ -394,6 +397,33 @@ func heads(k: Vector2i, prefabs: Dictionary) -> Node3D:
 			mm.set_instance_color(n, Color.WHITE)
 		root.add_child(_shown(mm, false))
 	return root
+
+
+## The lights within `far` metres of a place, wherever it is.
+func lights_near(p: Vector3, far: float) -> Array[int]:
+	var out: Array[int] = []
+	var lo := key(p - Vector3(far, 0, far))
+	var hi := key(p + Vector3(far, 0, far))
+	for x in range(lo.x, hi.x + 1):
+		for z in range(lo.y, hi.y + 1):
+			for i: int in _lights_in.get(Vector2i(x, z), PackedInt32Array()):
+				if light_at(i).distance_to(p) < far:
+					out.append(i)
+	return out
+
+
+## What draws the plain head of a light now, or null: its square is far away, or it has no head.
+func head_node(i: int) -> MultiMeshInstance3D:
+	var root := world.near_square(key(light_at(i)))
+	var n: MultiMeshInstance3D = root.get_node_or_null("Lights/head_%d" % head(i)) if root else null
+	return n if n and i in n.get_meta("lights") else null
+
+
+## Takes one head out of those that are drawn together, or puts it back.
+func show_head(plain: MultiMeshInstance3D, i: int, on: bool) -> void:
+	var n: int = plain.get_meta("lights").find(i)
+	if n >= 0:
+		plain.multimesh.set_instance_transform(n, Transform3D(Basis.looking_at(light_front(i), Vector3.UP), light_at(i)) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), light_at(i)))
 
 
 func _many(mesh: Mesh, n: int) -> MultiMesh:

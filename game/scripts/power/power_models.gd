@@ -55,16 +55,82 @@ static func squirrel(k: Dictionary) -> void:
 	Hardware.tube(k, "charcoal", [Vector3(-0.10, 0.03, 0), Vector3(-0.17, 0.05, 0.05), Vector3(-0.25, 0.04, 0.04)], [0.02, 0.045, 0.02], 8)
 
 
-## A limb caught in the wires.
+## A limb caught in the wires: torn off at its thick end, forked, and still in leaf.
 static func limb(k: Dictionary) -> void:
-	Hardware.tube(k, "pole", [Vector3(-2.2, 0.5, 0.3), Vector3(-0.8, 0.12, 0.1), Vector3(0.6, 0.08, -0.1), Vector3(2.1, -0.5, -0.4)], [0.09, 0.075, 0.055, 0.02], 8)
-	for q: Array in [[-0.4, 0.9, 0.8], [0.4, -0.9, -0.9], [1.0, 0.7, -0.8], [1.4, -0.8, 0.5]]:
-		Hardware.tube(k, "pole", [Vector3(q[0], 0.08, 0), Vector3(q[0] + 0.7, 0.08 + q[1] * 0.6, q[2] * 0.7)], [0.035, 0.008], 6)
-	for i in 420:
-		var u := float(hash(i * 31) % 1000) / 1000.0
-		var a := float(hash(i * 57) % 628) / 100.0
-		var p := Vector3(0.2 + u * 2.0, sin(a) * 0.6 * u, cos(a) * 0.7 * u - 0.15)
-		_box(k, "leaf", p, Vector3(0.05, 0.002, 0.032), Basis.from_euler(Vector3(a, a * 2.0, a * 3.0)))
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	var line := [Vector3(-2.2, 0.5, 0.3), Vector3(-0.8, 0.12, 0.1), Vector3(0.6, 0.08, -0.1), Vector3(2.1, -0.5, -0.4)]
+	_bough(k, line, 0.09, 0.02, 16, 14, r)
+	# Where it tore: pale wood in splinters round a hollow.
+	var way: Vector3 = (line[1] - line[0]).normalized()
+	var side := way.cross(Vector3.UP).normalized()
+	var up := side.cross(way)
+	Coachwork.lathe(k, "ivory", line[0], -way, [[0.084, 0.002], [0.05, 0.012], [0.0, 0.004]], 14)
+	for i in 13:
+		var a := TAU * i / 13.0 + r.randf() * 0.3
+		var foot: Vector3 = line[0] + (side * cos(a) + up * sin(a)) * r.randf_range(0.035, 0.078) + way * 0.03
+		Hardware.tube(k, "ivory", [foot, foot - way * r.randf_range(0.06, 0.20)], [0.015, 0.001], 5)
+	for q: Array in [[0.30, 1.9, 0.85, 0.030], [0.44, -1.2, 1.00, 0.040], [0.58, 0.5, 1.15, 0.036], [0.68, 2.7, 0.95, 0.030], [0.78, -0.6, 0.85, 0.024], [0.88, 1.6, 0.65, 0.018]]:
+		var from := _on_line(line, q[0])
+		var ahead := (_on_line(line, float(q[0]) + 0.02) - from).normalized()
+		var out := ahead.rotated(ahead.cross(Vector3.UP).normalized(), 0.85).rotated(ahead, q[1])
+		_twigs(k, from, out, q[2], q[3], true, r)
+	_twigs(k, line[3], (line[3] - line[2]).normalized(), 0.55, 0.018, true, r)
+
+
+## A place along a smooth line through points, from 0 at its start to 1 at its end.
+static func _on_line(p: Array, t: float) -> Vector3:
+	var n := p.size() - 1
+	var u := clampf(t, 0.0, 1.0) * n
+	var i := mini(int(u), n - 1)
+	var a: Vector3 = p[i]
+	var b: Vector3 = p[i + 1]
+	return a.cubic_interpolate(b, p[maxi(i - 1, 0)], p[mini(i + 2, n)], u - i)
+
+
+## Wood that thins along a line, with the swellings it has where it once forked.
+static func _bough(k: Dictionary, line: Array, r0: float, r1: float, n: int, sides: int, r: RandomNumberGenerator) -> void:
+	var pts := []
+	var rs := []
+	for i in n + 1:
+		var t := float(i) / n
+		pts.append(_on_line(line, t))
+		rs.append(lerpf(r0, r1, pow(t, 0.9)) * (1.0 + r.randf_range(-0.07, 0.09)))
+	Hardware.tube(k, "bark", pts, rs, sides)
+
+
+## A branch from `from`, the smaller ones on it, and leaves on the last of them.
+static func _twigs(k: Dictionary, from: Vector3, way: Vector3, l: float, thick: float, forks: bool, r: RandomNumberGenerator) -> void:
+	var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+	var bend := (side * r.randf_range(-0.22, 0.22) + Vector3.DOWN * r.randf_range(0.05, 0.25)) * l
+	var line := [from, from + way * l * 0.5 + bend * 0.25, from + way * l + bend]
+	# It is widest in the crook.
+	Hardware.tube(k, "bark", [from - way * thick, from + way * thick * 1.5], [thick * 1.5, thick], 8)
+	_bough(k, line, thick, 0.004, 7, 8 if forks else 6, r)
+	for i in (5 if forks else 0):
+		var t := 0.32 + 0.15 * i
+		var out := way.rotated(side, (0.75 if i % 2 else -0.75) + r.randf_range(-0.2, 0.2)).rotated(way, r.randf() * TAU)
+		_twigs(k, _on_line(line, t), out.normalized(), l * r.randf_range(0.34, 0.46), thick * 0.36, false, r)
+	for i in (3 if forks else 7):
+		var t := 1.0 - i * (0.05 if forks else 0.12)
+		var at := _on_line(line, t)
+		var out := way.rotated(side, 0.0 if i == 0 else (0.9 if i % 2 else -0.9)).rotated(way, r.randf() * TAU)
+		_leaf(k, at, (out + Vector3.DOWN * 0.45).normalized(), r.randf_range(0.075, 0.115), r.randf() * TAU)
+
+
+## One leaf on its stalk: folded along its rib, and seen from both sides.
+static func _leaf(k: Dictionary, at: Vector3, way: Vector3, l: float, roll: float) -> void:
+	var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized().rotated(way, roll)
+	var up := side.cross(way)
+	var foot := at + way * l * 0.28
+	var tip := foot + way * l - up * l * 0.16
+	Vehicles.quad(k, "leaf", at - side * 0.0012, at + side * 0.0012, foot + side * 0.0012, foot - side * 0.0012)
+	Vehicles.quad(k, "leaf", at + side * 0.0012, at - side * 0.0012, foot - side * 0.0012, foot + side * 0.0012)
+	for s: float in [-1.0, 1.0]:
+		var a := foot + way * l * 0.28 + side * s * l * 0.30 + up * l * 0.10
+		var b := foot + way * l * 0.66 + side * s * l * 0.22 + up * l * 0.05
+		Vehicles.quad(k, "leaf", foot, a, b, tip)
+		Vehicles.quad(k, "leaf", tip, b, a, foot)
 
 
 ## A chalk ring or a painted mark on the ground.
