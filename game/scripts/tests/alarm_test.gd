@@ -352,7 +352,7 @@ func stand(at: Vector3, r: float) -> bool:
 
 ## Stands somewhere a person could, and points at it.
 func aim(what: String, at: Vector3) -> Usable:
-	for r: float in [1.2, 0.8, 1.6, 0.5, 2.0]:
+	for r: float in [1.2, 0.8, 1.6, 0.5, 2.0, 2.4]:
 		if not stand(at, r):
 			continue
 		var home := p.global_position
