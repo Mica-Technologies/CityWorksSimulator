@@ -808,6 +808,14 @@ func _think(c: Car) -> void:
 				lead_v = a.v
 		if c.link.mv in ["L", "R"]:
 			top = 6.2 if c.link.mv == "L" else 4.8
+	if not rules.is_empty() and not c.beacon:
+		# Flagged so near the corner that there is no room to stop once round it.
+		var to := int(c.link.to) if not c.link.is_empty() else (int(l.next[c.want].to) if c.want >= 0 and c.want < l.next.size() and l.length - c.s < 40.0 else -1)
+		if rules.has(to):
+			var g: float = rules[to].gap(c, c.s - (c.link.length if not c.link.is_empty() else l.length + l.next[c.want].length))
+			if g < 900.0 and g + GAP - 0.4 < gap:
+				gap = g + GAP - 0.4
+				lead_v = 0.0
 	# Whoever leans into its path from beside: round something, or with its tail not yet in the turn lane.
 	var beside: Array = []
 	if c.link.is_empty():

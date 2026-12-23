@@ -169,9 +169,9 @@ static func _counts(c: Node) -> Array:
 		return [c.post.passed, roundi(c.post.delay), c.post.longest, roundi(c.active.info.run), c.placed.size()]
 	if c is BusTrade and c.sheet:
 		return [c.sheet.kept(), c.riders.kept().people.size(), c.active.deeds.size()]
-	if c is ZoneCrew and c.post():
+	if c is ZoneCrew and c.watch and (c.post() or c.active.info.has("sent")):
 		var i: Dictionary = c.active.info
-		return [roundi(i.t), i.palms, i.get("worst", c.watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)), i.get("sent", c.watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through))]
+		return [roundi(i.t), i.palms, (i.get("worst", c.watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)) as Array).map(func(w: float) -> int: return roundi(w)), i.get("sent", c.watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through))]
 	return []
 
 

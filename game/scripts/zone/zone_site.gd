@@ -168,6 +168,9 @@ func keep(d: Dictionary) -> void:
 		if q[2]:
 			n.set_meta("down", true)
 	_shut()
+	if flags:
+		# Whoever put the city's own tables back has taken it off the street.
+		FlagZone.join(traffic, "%s%d" % [KEY, index], flags)
 	# The city has filled again meanwhile, with cars on both sides of cones that were not there yet.
 	empty_lane(true)
 

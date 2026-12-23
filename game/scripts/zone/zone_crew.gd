@@ -452,7 +452,7 @@ func unpack_job(d: Dictionary) -> bool:
 		truck._fill(k)
 	truck.mode = d.mode
 	truck.tma = d.tma
-	if zone:
+	if zone and d.has("zone"):
 		zone.keep(d.zone)
 		if watch and zone.flags != watch:
 			watch = zone.flags
