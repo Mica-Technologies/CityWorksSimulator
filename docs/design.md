@@ -29,6 +29,11 @@ driver not react. At the moment of contact each becomes a `Wreck`, a rigid body,
 pushed into a third takes it along, and a pole falls because it was hit. The chance goes up sixfold where a signal
 is not in normal operation and threefold where its clearances are too short.
 
+**Towing.** The wrecks are the crash's own rigid bodies. `Casualty` gives each four wheels that roll, are locked, are
+flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it takes to move a car follows from the
+wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
+truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
+
 **Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
 turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
 
