@@ -767,7 +767,8 @@ func _resolve() -> void:
 				elif iv[r] == IDLE:
 					at_barrier[r] = true
 	if pending >= 0 and at_barrier[0] and at_barrier[1]:
-		group = pending
+		# Everything is red. An engine or a train that came meanwhile has its side next, not after a green for the other.
+		group = GROUP[pre] if pre > 0 else pending
 		pending = -1
 		for r in 2:
 			at_barrier[r] = false

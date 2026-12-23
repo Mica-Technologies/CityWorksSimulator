@@ -144,6 +144,19 @@ func _rules() -> void:
 	c.prog.bike_min[4] = 0.0
 	check(c.audit().any(func(e: Array) -> bool: return e[0] == 4 and e[1] == "bike_min"), "and a short one does not")
 
+	# An engine comes on the main street while the signal is clearing for the side street.
+	c = unit([2, 4, 6, 8])
+	run(c, 20.0)
+	c.call[4] = 1
+	while c.iv[0] != 2:
+		c.tick()
+	c.evp_in = 2
+	var wrong := 0
+	for i in 150:
+		c.tick()
+		wrong += 1 if c.out[4] == Controller.G else 0
+	check(wrong == 0 and c.out[2] == Controller.G, "an engine is not kept waiting for a green on the other street: %.1f s" % (wrong / 10.0))
+
 	_stop()
 	_trains()
 
