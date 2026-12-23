@@ -963,9 +963,9 @@ func _model(p: Dictionary) -> void:
 	var face: String = p.get("face", "n")
 	var size := hi - lo
 	var seen := Vector3(size.z, size.y, size.x) if face in ["e", "w"] else size   # from the front
-	var holder := Node3D.new()
-	if p.get("collide", true):
-		holder = StaticBody3D.new()
+	var solid: bool = p.get("collide", true)
+	var holder: Node3D = StaticBody3D.new() if solid else Node3D.new()
+	if solid:
 		if not p.model == "booth_bench":
 			holder.add_to_group("mountable")
 		var cs := CollisionShape3D.new()
