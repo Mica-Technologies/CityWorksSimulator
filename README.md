@@ -34,6 +34,11 @@ streets, a side loader with an arm and a front loader with forks. Drive a round 
 lids, throw bags and sofas into the hopper and work the levers while it crushes them, then weigh in and push
 the load out at the transfer station. The hoses, the air and the latches of the trucks are yours to mend.
 
+**City bus driver.** Walk round your bus at the garage and write up what is wrong with it, then take it out on one of
+five routes. Roll in close to the curb, open the doors, put the ramp down for a wheelchair, lower the step for somebody
+who asks, and leave each timepoint on time and never early. A late bus asks the signals for a few seconds of help. A
+closed street means a detour, and a bus that will not go on means the parking brake, the hazards and a call to the garage.
+
 **Road crew.** Close a lane with signs and cones, then fill a pothole with hot asphalt and press it flat, seal
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
@@ -190,6 +195,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/radio_net`, `game/scripts/radio` | the radio trade with its system and sites, and the dispatcher |
 | `game/scripts/cell` | the cell trade: its network, sites and small cells |
 
+| `game/scripts/transit` | the bus driver: the bus, routes and stops, the timetable, riders, the run sheet, and the other buses |
 | `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
 | `game/scripts/police` | the traffic detail: hand signals, the patrol car, crash scenes and road details |
 | `game/scripts/engine` | the firefighter: the engine and its pump, hose lines, air packs, the crew and the calls |

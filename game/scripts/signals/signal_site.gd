@@ -24,6 +24,7 @@ var stuck_button := {}              # pedestrian head index -> "dead" or "stuck"
 var bad_splice := -1                # a pole whose handhole holds a splice gone bad
 var evp := {}                       # through phase -> the pole whose arm carries its emergency vehicle detector
 var evp_seen := {}                  # through phase -> seconds a detector goes on seeing an emitter
+var tsp_seen := {}                  # through phase -> seconds a late bus goes on asking for priority
 var evp_bad := {}                   # through phase -> "stuck" or "out"
 var sees := "loop"                  # how it sees traffic: see Sensors
 var sensors: Array[Dictionary] = [] # the devices that do it, where it is not wire in the road
@@ -401,6 +402,11 @@ func tick() -> void:
 		evp_seen[q] = maxf(0.0, evp_seen.get(q, 0.0) - 0.1)
 		if cab.evp.in and cab.evp.bad.is_empty() and evp_calls(q):
 			ctl.evp_in = q
+	ctl.tsp_in = 0
+	for q: int in tsp_seen:
+		tsp_seen[q] = maxf(0.0, tsp_seen[q] - 0.1)
+		if tsp_seen[q] > 0.0 and cab.mode == Cabinet.NORMAL:
+			ctl.tsp_in = q
 	# The circuit is closed while there is no train, so a wire that breaks reads as a train.
 	cab.rail_call = not rail.is_empty() and rail.call
 	ctl.rail_in = not rail.is_empty() and (rail.call or not cab.link.in or cab.link.bad.has("open"))

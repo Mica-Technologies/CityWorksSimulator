@@ -18,6 +18,7 @@ import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, HOUSES } from './prefabs.mjs';
 import { survey, writeRadio } from './radio_map.mjs';
 import { writeCell } from './cell_map.mjs';
+import * as buses from './transit.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -574,6 +575,10 @@ function houseFar(kit, m, f, hw, hd, y, kind) {
 function norm3(v) { const l = Math.hypot(...v); return v.map((x) => x / l); }
 log(`${buildings.length} buildings, ${Object.keys(HOUSES).reduce((n, k) => n + [...chunks.values()].reduce((a, c) => a + (c.inst[k] || []).length / 16, 0), 0)} houses`);
 
+// The bus stops come before the paint: nobody parks in them.
+const transitCtx = { net, cfg: MAP.transit, width, strip, centre, band, put, chunkAt, lot, roadY, stAt, isBridge, KERB, V3, solid, UPN };
+const transit = MAP.transit ? buses.plan(transitCtx) : null;
+
 // -------------------------------------------------------------- pavement, kerbs and sidewalks
 const tone = (e) => [e.age, 0];
 for (const e of net.edges) {
@@ -794,6 +799,7 @@ for (const e of net.edges) {
 			// Lane lines: 10 ft dashes and 30 ft gaps, solid close to the stop line.
 			const o = (s) => sgn * (c(s) + k * e.sec.w), solidTo = E.stop ? E.stop + 24 : 0;
 			const a = dir === 0 ? lineFrom : lineFrom + solidTo - (E.stop || 0), b = dir === 0 ? lineTo - solidTo + (E.stop || 0) : lineTo;
+			if (transit?.lane(e, k)) continue;
 			dashes(e, a, b, o, LW);
 			if (solidTo) band(e, dir === 0 ? b : lineFrom, dir === 0 ? lineTo : a, (s) => o(s) - LW / 2, (s) => o(s) + LW / 2);
 		}
@@ -809,6 +815,7 @@ for (const e of net.edges) {
 			const a = (e.ends[0].cut || 0) + (e.ends[0].L || 6) + (e.ends[0].T || 0) + 4, b = e.len - (e.ends[1].cut || 0) - (e.ends[1].L || 6) - (e.ends[1].T || 0) - 4;
 			for (let s = a; s + 6.7 < b; s += 6.7) {
 				if ((e.drives || []).some((d) => (d.side > 0) === (dir === 0) && Math.abs(d.s - s - 3.3) < d.hw + 4)) continue;
+				if (transit?.zone(e, s - 0.5, s + 7.2, dir)) continue;
 				const o = c(s) + e.sec.n * e.sec.w, w = e.bike?.kind === 'protected' ? bikes.PARK : e.sec.os;
 				for (const q of [s, s + 6.7]) band(e, q - 0.05, q + 0.05, sgn > 0 ? o + 0.3 : -o - w + 0.1, sgn > 0 ? o + w - 0.1 : -o - 0.3);
 				if (R() < (e.district === 'downtown' ? 0.62 : 0.35)) { const p = e.path.offset(s + 3.35, sgn * (o + w / 2)); const q = onRoad(e, s + 3.35, sgn * (o + w / 2)); put('car_' + R.pick(CARS), p, q[1], mul(e.path.dir(s), sgn), 1, R.pick(PAINT)); }
@@ -892,6 +899,7 @@ log(`markings, and ${drawLoops(signals, net, { onRoad, chunkAt })} saw cuts over
 const hydrants = [], manholes = [];
 const clear = (p, r = 1.1) => { for (const s of chunkAt(p).sigs || []) if (dist(s, p) < r) return false; return true; };
 for (const s of signals) for (const q of [...s.poles.map((p) => p.p), s.cabinet.p]) (chunkAt([q[0], q[2]]).sigs ||= []).push([q[0], q[2]]);
+if (transit) log('buses: ' + Object.entries({ ...buses.paint(transitCtx, transit), ...buses.furnish(transitCtx, transit) }).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
 const WIRE = [0.02, 0.02, 0.022];
 const bikeCtx = { net, signals, chunkAt, onRoad, band, centre, strip, width, put, roadY, V3, solid, stAt, R2: r2, R3: r3 };
 log('bicycles: ' + Object.entries(bikes.build(bikeCtx)).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
@@ -928,10 +936,10 @@ for (const e of net.edges) {
 		if (ps.length) chains.push({ e, ps });
 	}
 	if (!e.rural && !town && e.sec.verge > 0.9) for (const side of [1, -1]) for (let s = a + 12; s < b - 4; s += R.range(16, 34)) if (free(s, side, 2.5) && R() < (D === 'suburb' ? 0.4 : 0.3)) { const p = spot(s, side, e.sec.verge / 2 + 0.15); if (clear(p, 6) && !(chunkAt(p).poles || []).some((q) => dist(q, p) < 5)) tree(p, trees.street, topY(p)); }
-	if (!e.rural && R() < 0.35 && b > a) { const s = lerp(a, b, 0.5), side = R() < 0.5 ? 1 : -1; if (free(s, side, 1)) { put('hydrant', spot(s, side, 0.75), topY(spot(s, side, 0.75)), facing(s, side)); hydrants.push({ e, s, side, p: spot(s, side, 0.75), y: topY(spot(s, side, 0.75)), f: facing(s, side) }); } }
+	if (!e.rural && R() < 0.35 && b > a) { const s = lerp(a, b, 0.5), side = R() < 0.5 ? 1 : -1; if (free(s, side, 1) && !transit?.zone(e, s - 1, s + 1, side > 0 ? 0 : 1)) { put('hydrant', spot(s, side, 0.75), topY(spot(s, side, 0.75)), facing(s, side)); hydrants.push({ e, s, side, p: spot(s, side, 0.75), y: topY(spot(s, side, 0.75)), f: facing(s, side) }); } }
 	if (!e.rural) for (const [s, side] of [[a - 0.5, 1], [b + 0.5, -1]]) if (s > e.st[0].s && s < e.st[e.st.length - 1].s) { const o = side * (width(e, s, side) - 0.36), q = onRoad(e, s, o); put('basin', [q[0], q[2]], q[1], facing(s, side)); }
 	if (R() < 0.55 && e.len > 50) { const s = lerp(a, b, R()), q = onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), R.range(-0.4, 0.4) * e.sec.w + e.sec.w / 2); put('manhole', [q[0], q[2]], q[1], [1, 0]); manholes.push({ e, s: clamp(s, e.st[0].s, e.st[e.st.length - 1].s), q }); }
-	if (['major', 'main'].includes(e.cls) && R() < 0.16 && b - a > 30 && !e.rural) { const s = b - 12, w = e.sec.verge + e.sec.walk + 1.3; if (free(s, 1, 3) && lot(spot(s, 1, w), facing(s, 1), 1.8, 0.8)) { put('shelter', spot(s, 1, w), topY(spot(s, 1, w)), facing(s, 1)); } }
+	if (['major', 'main'].includes(e.cls) && R() < 0.16 && b - a > 30 && !e.rural && !transit) { const s = b - 12, w = e.sec.verge + e.sec.walk + 1.3; if (free(s, 1, 3) && lot(spot(s, 1, w), facing(s, 1), 1.8, 0.8)) { put('shelter', spot(s, 1, w), topY(spot(s, 1, w)), facing(s, 1)); } }
 	// Speed limits after each big intersection.
 	if (e.arterial && e.len > 90) for (const [s, side] of [[a + 22, 1], [b - 22, -1]]) if (net.nodes[side > 0 ? e.a : e.b].ctl === 'signal' && free(s, side, 1)) {
 		const p = spot(s, side, 0.75), f = mul(e.path.dir(s), -side);
@@ -1121,6 +1129,7 @@ const seen = survey(OUT);
 writeRadio(OUT, districtAt, seen);
 // And the phone carrier's.
 writeCell(OUT, districtAt, seen);
+if (transit) buses.write(OUT, transitCtx, transit);
 // The map the phone shows.
 const M = 2048, img = new Uint8Array(M * M * 3), mk = M / (HALF * 2);
 for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {

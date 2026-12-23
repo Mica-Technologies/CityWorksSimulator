@@ -109,6 +109,7 @@ const NEVER := {
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie"],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
 	"medic": ["rig", "crash", "standby"],
+	"bus": ["inspect", "short", "run", "late", "detour", "breakdown", "full"],
 	"police": ["dark", "school", "disabled", "radar", "crash", "flagger", "letout", "gates"],
 }
 ## Types that are as good as each other for a call: what it is can only be told on the spot.

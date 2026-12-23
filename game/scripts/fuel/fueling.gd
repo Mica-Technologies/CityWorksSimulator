@@ -121,6 +121,8 @@ static func filler_at(t: Truck, sort: String) -> Vector3:
 		return Vector3(side * 1.20, 0.95, float(RoadTruck.P.axles[0]) + 1.0)
 	if t is EngineTruck:
 		return Vector3(side * 1.31, 0.80, 3.3)
+	if t is CityBus:
+		return Vector3(side * (BusRig.W + 0.05), 1.35, (t as CityBus).half() - 2.2)
 	if sort == "cruiser":
 		return Vector3(side * 0.98, 0.90, 1.50)
 	return Vector3(side * {"service": 1.05, "ambulance": 1.20}.get(t.kind, 1.13), 0.74, -0.85)
@@ -675,7 +677,7 @@ func room(p: Premises.Place) -> Array:
 	var side: int = Fuel.TANKS[sort][6]
 	var f := filler_at(t, sort)
 	var b := BoxShape3D.new()
-	b.size = Vector3(2.7, 1.5, 9.6 if t is EngineTruck or t is TrashTruck else 7.6)
+	b.size = Vector3(2.7, 1.5, (t as CityBus).half() * 2.0 + 0.4 if t is CityBus else (9.6 if t is EngineTruck or t is TrashTruck else 7.6))
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = b
 	q.collision_mask = 3
