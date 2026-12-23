@@ -128,6 +128,7 @@ func job(k: String) -> void:
 		return
 	print("  %s: %s" % [k, c.spot(j).name])
 	c.take(j)
+	var watch := TowWatch.on(c)
 	c.helper.turn(true)
 	await t.frames(4)
 	var last := ""
@@ -148,6 +149,9 @@ func job(k: String) -> void:
 			break
 		await obey(st)
 	await wait(0.4)
+	print("  %s: %d cars came by" % [k, watch.passed.size()])
+	t.ok(watch.bad.is_empty(), "%s: no car drives through another or through the scene: %s" % [k, watch.bad])
+	watch.queue_free()
 	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [k, c.checks()])
 	if not c.ready_to_close():
 		c.give_up()
@@ -228,6 +232,19 @@ func obey(st: Dictionary) -> void:
 			await wait(3.0)
 			return
 		"line_up":
+			var way := c.parking()
+			c.truck.put(way[0], way[1])
+			await wait(0.5)
+			return
+		"crooked":
+			# Rope out, and the truck in line with it again.
+			var out: float = c.truck.winch.out + 9.0
+			c.truck.pull("winch", -1.0)
+			for i in 60 * 40:
+				await t.get_tree().physics_frame
+				if c.truck.winch.out >= out:
+					break
+			c.truck.let_go()
 			var way := c.parking()
 			c.truck.put(way[0], way[1])
 			await wait(0.5)

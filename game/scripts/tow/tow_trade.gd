@@ -732,6 +732,7 @@ func _zone() -> void:
 
 func _lay(a: float, b: float) -> void:
 	zone = TowZone.lay(_scene, game.main.world, game.main.traffic, edge(), active.side, a, b, int(edge().n) > 1)
+	zone.index = active.edge
 	zone.placed.connect(func(_k: String, _left: int) -> void:
 		if zone.complete() and not active.info.has("warned"):
 			active.info.warned = true
@@ -1292,6 +1293,8 @@ func _work(delta: float) -> void:
 			obstacles.append_array(c.car.circles())
 		if c.where == "road" and zone and not at_yard(c.car.global_position) and place_of(c.car.global_position).y < zone.kerb - 0.4:
 			blocks = true
+	if zone and is_instance_valid(zone):
+		zone.share(zone.closed() or _in_lane())
 	if blocks and active.kind not in FIX and not active.info.has("cleared"):
 		active.info.block += delta / 60.0
 	if absf(truck.speed) > 2.5 and truck.driver:
@@ -1304,6 +1307,20 @@ func _work(delta: float) -> void:
 			_poor("dragged", 8, "Dragged a car on locked tires")
 		if is_instance_valid(c) and c.scraped:
 			_poor("scraped", 6, "Scraped a bumper on a ramp that was too steep")
+
+
+## Whether a car or the parked truck stands where others drive.
+func _in_lane() -> bool:
+	for c in cases:
+		if is_instance_valid(c) and is_instance_valid(c.car) and c.where != "bed" and _blocks(c.car.global_position):
+			return true
+	return truck.driver == null and _blocks(truck.global_position)
+
+
+func _blocks(p: Vector3) -> bool:
+	var q := place_of(p)
+	var u := (q.x * zone.side + float(active.s) - zone.from) * zone.side
+	return u > -6.0 and u < absf(zone.to - zone.from) + 6.0 and q.y > -1.0 and q.y < zone.kerb - (4.0 if edge().cls in ["main", "core", "side"] else 1.7)
 
 
 ## The hook in the hand, and whoever stands by a tight rope.

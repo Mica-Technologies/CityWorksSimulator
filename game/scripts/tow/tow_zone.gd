@@ -1,7 +1,14 @@
 class_name TowZone
 extends WorkZone
 ## The warning a tow truck sets out behind itself: three triangles up the road and four cones that slant across the lane.
+## Where there is one lane each way, those who come up behind it have to use the other one: drivers take turns past it.
 
+const KEY := "tow"
+const CLEAR := 1.6                   # from the edge of what is closed to the middle of a car that goes by
+
+var index := -1                      # of the street
+var turns: FlagZone
+var _next: FlagZone                  # the same, until whoever is in there has come through
 
 static func lay(parent: Node3D, world_: Node3D, traffic_: Traffic, e: Dictionary, side_: float, a: float, b: float, wide := false, across := NAN) -> TowZone:
 	var z := TowZone.new()
@@ -40,6 +47,86 @@ func _plan() -> void:
 	for i in 4:
 		var k := i / 3.0
 		_mark("cone", from - d * lerpf(slant, 0.5, k), side * lerpf(lane_ - 0.45, middle, k), d)
+
+
+## Whether drivers have to go round it. Nobody drives into the other lane while somebody comes the other way.
+func share(yes: bool) -> void:
+	if _next and traffic.closed.has(_next.rules[0].lane):
+		# Closed since: the lane beside it is the one they are left with.
+		if turns:
+			FlagZone.part(traffic, "%s%d" % [KEY, index])
+			turns = null
+		_next = null
+	if yes == (turns != null) or many or index < 0:
+		return
+	if not yes:
+		FlagZone.part(traffic, "%s%d" % [KEY, index])
+		turns = null
+		_next = null
+		return
+	if _next == null:
+		_next = _rule()
+	if _next == null:
+		index = -1                       # this street has no such lanes
+		return
+	var within := _next.rules.map(func(r: FlagZone.Rule) -> Array: return traffic.lane(r.lane).cars.filter(func(c: Traffic.Car) -> bool: return c.s > r.hold - 30.0 and c.s - c.length < r.out))
+	if not within[0].is_empty() and not within[1].is_empty():
+		if within[0].any(func(c: Traffic.Car) -> bool: return c.pos.distance_to(traffic.focus) < 90.0):
+			return
+		for c: Traffic.Car in within[0]:
+			traffic._remove(traffic.cars.find(c))        # nobody is near enough to see them go
+	turns = _next
+	FlagZone.join(traffic, "%s%d" % [KEY, index], turns)
+
+
+func _rule() -> FlagZone:
+	var f := FlagZone.new()
+	var mid := (from + to) / 2.0
+	for i in 2:
+		var way := side if i == 0 else -side
+		var r := f.rules[i]
+		r.lane = _open_lane(way, spot(world, edge, mid, way * 2.0))
+		if r.lane < 0 or traffic.rules.has(r.lane):
+			return null
+	var first := from                    # what is met first, coming up behind it
+	for m in marks:
+		var p: float = TowTrade.along(edge, m.at).x
+		first = minf(first, p) if side > 0.0 else maxf(first, p)
+	var a := f.rules[0]
+	var b := f.rules[1]
+	var la := traffic.lane(a.lane)
+	var lb := traffic.lane(b.lane)
+	var here := func(l: Traffic.Lane, s: float) -> float: return FlagZone.along(l, spot(world, edge, s, 0.0))
+	var half := absf(TowTrade.along(edge, Traffic.along(la.pts, la.cum, here.call(la, mid))[0]).y)
+	a.lat = minf(0.0, middle - CLEAR - half)
+	a.flagged = half + a.lat < 1.2       # else there is room on this side of the line
+	b.flagged = a.flagged
+	a.hold = maxf(3.0, here.call(la, first - side * 9.0))
+	a.a = a.hold + 0.5
+	a.b = here.call(la, to + side * 1.0)
+	a.out = here.call(la, to + side * 9.0)
+	b.hold = maxf(3.0, here.call(lb, to + side * 12.0))
+	b.out = here.call(lb, first - side * 9.0)
+	for r in f.rules:
+		r.turns = true
+		r.stop = false
+	return f
+
+
+## The lane that those who go this way are left with.
+func _open_lane(way: float, at: Vector3) -> int:
+	var l := FlagZone.lane_on(traffic, index, way, at)
+	if not traffic.closed.has(l):
+		return l
+	for id: int in traffic._of_edge.get(index * 2 + (0 if way > 0.0 else 1), []):
+		if id != l and not traffic.closed.has(id):
+			return id
+	return -1
+
+
+func clear() -> void:
+	share(false)
+	super()
 
 
 func _thing(kind: String) -> Node3D:
