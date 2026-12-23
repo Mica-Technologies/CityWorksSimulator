@@ -180,8 +180,8 @@ func _city() -> void:
 		await _signal()
 	if only.is_empty() or only.has("when"):
 		await _when()
-	# Those with a truck of their own come last: it takes the place of the van.
-	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone", "metro"]:
+	# Those with a truck of their own come last: it takes the place of the van, which the metro has standing by.
+	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "metro", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone"]:
 		if game.crews.has(id) and (only.is_empty() or only.has(id)):
 			await _trade(game.crews[id])
 	for id: String in game.crews:
