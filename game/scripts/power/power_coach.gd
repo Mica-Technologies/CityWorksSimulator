@@ -21,7 +21,7 @@ func _make() -> void:
 		if not pl.perch.is_empty():
 			_come_down()
 		elif tr.cones and not t.did_act("packed"):
-			_add("cones_in", false, ["cones", "At the back of the truck, {use}"], "Take the cones in.", "", "", tr._rear)
+			_add("cones_in", false, ["cones", "At the back of the truck, {use}"], "Pick up the cones.", "", "", tr._rear)
 		_report()
 		return
 	var at: Vector3 = crew.spot(_job).at
@@ -29,7 +29,7 @@ func _make() -> void:
 		_add(a.id, false, ["phone", "{tablet}, then \"%s\"" % a.hint], a.do, a.get("why", ""))
 		return
 	if t.far(_job) > (60.0 if t.things.has(a.on) and t.things[a.on].info.high else 120.0):
-		_add("drive_" + a.on, false, ["drive"], "Drive to %s." % (a.get("place", crew.spot(_job).name)), "{map} shows the way. \"Skip the drive\" on the job page takes you there.", "", at)
+		_add("drive_" + a.on, false, ["drive"], "Drive to %s." % (a.get("place", crew.spot(_job).name)), "{map} shows the way. \"Skip the drive\" on the job page takes you straight there.", "", at)
 		return
 	if a.on == "locker":
 		if not pl.perch.is_empty():
@@ -38,7 +38,7 @@ func _make() -> void:
 		_add(a.id, false, ["use"], a.do, a.get("why", ""), "", _locker())
 		return
 	if not t.things.has(a.on):
-		_add("look", false, ["wait", "Wait a moment"], "Look round.")
+		_add("look", false, ["wait", "Wait a moment"], "Look around.")
 		return
 	var u: Usable = t.things[a.on]
 	var high: bool = u.info.high and a.tool != "look"
@@ -52,20 +52,20 @@ func _make() -> void:
 		_fetch(a.bring)
 		return
 	if tr.moving():
-		_add("up_" + a.on, false, ["wait", "It is on its way"], "Take the bucket up to it.", "", "", u)
+		_add("up_" + a.on, false, ["wait", "On its way"], "Take the bucket up to it.", "", "", u)
 		return
 	if high:
 		if not tr.can_reach(u.global_position):
-			_add("park", false, ["park", "{tablet}, then \"Move the truck there\", or drive it"], "Bring the truck to within 13 meters of it.", "The boom does not reach farther than that.", "", u)
+			_add("park", false, ["park", "{tablet}, then \"Move the truck there\", or drive it"], "Bring the truck to within 13 meters of it.", "The boom doesn't reach any farther than that.", "", u)
 			return
 		if not tr.cones:
 			if not pl.perch.is_empty():
 				_come_down()
 				return
-			_add("cones", false, ["cones", "At the back of the truck, {use}"], "Set out the cones.", "They are at the back of the truck. Going up over traffic with none out is how people get hurt, and it costs you marks.", "", tr._rear)
+			_add("cones", false, ["cones", "At the back of the truck, {use}"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.", "", tr._rear)
 			return
 		if not t._close(u, "stick" if a.tool == "stick" else "hands"):
-			_add("up_" + a.on, false, ["bucket", "Point at it, {use}"], "Take the bucket up to it.", "Or take the levers yourself: {forward} {left} {back} {right}, and {jump} and {crouch} for up and down.", "", u)
+			_add("up_" + a.on, false, ["bucket", "Point at it, {use}"], "Take the bucket up to it.", "Or work the levers yourself: {forward} {left} {back} {right}, and {jump} and {crouch} for up and down.", "", u)
 			return
 	elif not pl.perch.is_empty() and a.tool != "look":
 		_come_down()

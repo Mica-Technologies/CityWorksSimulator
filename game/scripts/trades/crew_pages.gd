@@ -56,6 +56,7 @@ func _calls(v: VBoxContainer) -> void:
 		c.add_child(UI.label(j.title, 21, UI.TEXT, true))
 		c.add_child(w._words("%s, %s away. Pays $%s." % [crew.spot(j).name, Hud.distance(crew.far(j)), Hud.money(j.pay)], 17, UI.MUTED))
 		c.add_child(w._words("\"%s\"" % j.text, 17))
+		c.add_child(BikePage.line(w, j))
 		var b2 := w._button("Take the call", func() -> void:
 			crew.take(j)
 			again(), j == crew.open[0])
@@ -74,13 +75,13 @@ func _calls(v: VBoxContainer) -> void:
 	if not crew.practice:
 		return
 	b.add_child(UI.label("Practice a job", 20, UI.TEXT, true))
-	b.add_child(w._words("Pick one, and press %s at any time to be walked through it step by step." % Keys.title("coach"), 17, UI.MUTED))
+	b.add_child(w._words("Pick one, and press %s any time to be walked through it step by step." % Keys.title("coach"), 17, UI.MUTED))
 	var grid := HFlowContainer.new()
 	for k: String in crew.kinds():
 		grid.add_child(w._button(crew.kinds()[k][5] if crew.kinds()[k].size() > 5 else crew.kinds()[k][0], func() -> void:
 			var j := crew.make(k)
 			if crew.spot(j).name == "":
-				GameState.toast.emit("There is nowhere to do that just now.", "warn")
+				GameState.toast.emit("There's nowhere to do that right now.", "warn")
 				return
 			crew.take(j)
 			again()))
@@ -92,10 +93,11 @@ func _active(b: VBoxContainer) -> void:
 	b.add_child(UI.label(j.title, 24, UI.TEXT, true))
 	b.add_child(w._words(str(crew.spot(j).name) + (", %s from here" % Hud.distance(crew.far(j)) if crew.far(j) > 30.0 else ""), 17, UI.MUTED))
 	b.add_child(w._words("\"%s\"" % j.text, 19))
+	b.add_child(BikePage.line(w, j))
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
 	if crew.far(j) > 60.0:
-		row.add_child(w._button("Skip the drive", func() -> void:
+		row.add_child(w._button(game.bikes.skip(), func() -> void:
 			w.close()
 			crew.go_to(j)))
 	for a: Array in crew.actions(j):
@@ -135,7 +137,7 @@ func _active(b: VBoxContainer) -> void:
 	done.disabled = not crew.ready_to_close()
 	b.add_child(done)
 	if done.disabled:
-		b.add_child(w._words("The report can be filed when the checks above are done.", 17, UI.MUTED))
+		b.add_child(w._words("You can file the report once everything above is done.", 17, UI.MUTED))
 
 
 ## Files the report and shows the marks.
@@ -157,13 +159,13 @@ func file(said: String) -> void:
 		v.add_child(w._words("What gave it away: " + str(crew.helper.tells[r.kind]), 17))
 	v.add_child(UI.label("Pay $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
 	if r.level > r.was:
-		v.add_child(UI.label("Promoted to %s. New kinds of call will come in." % crew.levels[r.level], 19, UI.GREEN))
+		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % crew.levels[r.level], 19, UI.GREEN))
 	if lesson != "":
 		if lesson not in GameState.learned:
 			GameState.learned.append(lesson)
 			GameState.save_settings()
 		v.add_child(w._button("On to the next lesson", func() -> void: w.show_("lessons"), true))
-	v.add_child(w._button("Carry on" if lesson == "" else "Practise on my own", func() -> void:
+	v.add_child(w._button("Continue" if lesson == "" else "Practice on my own", func() -> void:
 		crew.fill(game.player.global_position)
 		go("Jobs"), lesson == ""))
 	w._focus.call_deferred()
@@ -181,7 +183,7 @@ func _map(v: VBoxContainer) -> void:
 		var at: Vector3 = crew.spot(crew.active).at
 		m.centre((a + at) / 2.0, clampf(420.0 / maxf(300.0, a.distance_to(at)), 0.06, 0.9))
 	v.add_child(row)
-	row.add_child(w._words("The round mark is you, the square one is the %s. Drag to move, wheel to zoom." % crew.vehicle, 17, UI.MUTED))
+	row.add_child(w._words("You're the round marker, the %s is the square one. Drag to move, scroll to zoom." % crew.vehicle, 17, UI.MUTED))
 	if not crew.active.is_empty() and crew.far(crew.active) > 60.0:
 		row.add_child(w._button("Drive there now", func() -> void:
 			w.close()
@@ -201,7 +203,7 @@ func _office(v: VBoxContainer) -> void:
 	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(what)
 	what.add_child(UI.label("%s, week %d" % [t.weekday(), t.day() / 7 + 1], 24, UI.TEXT, true))
-	what.add_child(w._words("The shift is 7:00 AM to 3:30 PM.%s" % (" You are on call tonight." if t.on_call else (" Out on call." if t.night else "")), 17, UI.AMBER if t.on_call else UI.MUTED))
+	what.add_child(w._words("The shift is 7:00 AM to 3:30 PM.%s" % (" You're on call tonight." if t.on_call else (" Out on call." if t.night else "")), 17, UI.AMBER if t.on_call else UI.MUTED))
 	var why := t.can_leave()
 	var out := w._button("Clock out" if not t.night else "Go home to bed", func() -> void:
 		if t.night:
@@ -215,7 +217,7 @@ func _office(v: VBoxContainer) -> void:
 	var up: int = int(t.steps[t.level() + 1]) - t.done_count if t.level() + 1 < t.steps.size() else 0
 	w._facts(b, [
 		["Grade", t.levels[t.level()] + (", %d more jobs to the next" % up if up > 0 else "")],
-		[t.opinion, "%d of 100. It sets the weekly money." % roundi(t.standing)],
+		[t.opinion, "%d of 100. It sets your weekly budget." % roundi(t.standing)],
 		["Shop account", "$" + Hud.money(t.money)],
 		["Today", "%d calls, %d waiting%s" % [t.today.calls, t.open.size(), ", %d minutes of overtime" % roundi(t.today.over) if t.today.over >= 1.0 else ""]],
 	])

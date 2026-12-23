@@ -31,7 +31,7 @@ func _ready() -> void:
 	_talk_text = UI.label("", 17, UI.DARK.TEXT)
 	_outline(_talk_text)
 	_talk.add_child(_talk_text)
-	_line.placeholder_text = "Write to everybody"
+	_line.placeholder_text = "Message everyone"
 	_line.max_length = 240
 	_line.visible = false
 	_line.theme = UI.theme()
@@ -189,11 +189,11 @@ func page() -> void:
 		by.add_child(w._button("Join", go))
 		return
 	if not Party.joined:
-		v.add_child(w._words("Asking to be let in…", 20))
+		v.add_child(w._words("Asking to join…", 20))
 		v.add_child(w._button("Stop", func() -> void: Party.leave()))
 		return
 	if Party.host:
-		v.add_child(w._words("Your company is open. Others on this network find it under Play together, or by this computer's address: %s. If they cannot, let the game through this computer's firewall on private networks." % Party.here(), 18, UI.MUTED))
+		v.add_child(w._words("Your company is open. Others on this network find it under Play together, or by this computer's address: %s. If they can't, allow the game through this computer's firewall on private networks." % Party.here(), 18, UI.MUTED))
 	for id: int in Party.who:
 		var row := w._card(v)
 		row.add_child(UI.icon_rect("person", 26, UI.ACCENT))
@@ -213,7 +213,8 @@ func page() -> void:
 				game.join_mate(id)))
 		if Party.host and id != 1:
 			row.add_child(w._button("Remove", func() -> void: Party.turn_out(id)))
-	v.add_child(w._words("%s writes to everybody. Hold %s to talk to those near you, or %s for the radio." % [Keys.title("chat"), Keys.title("talk"), Keys.title("talk_radio")], 17, UI.MUTED))
+	DispatchPages.board(v, game)
+	v.add_child(w._words("%s messages everyone. Hold %s to talk to people near you, or %s for the radio." % [Keys.title("chat"), Keys.title("talk"), Keys.title("talk_radio")], 17, UI.MUTED))
 	v.add_child(w._button("Close it to the network" if Party.host else "Leave this company", func() -> void:
 		if not Party.host and game.started:
 			game.work.save()

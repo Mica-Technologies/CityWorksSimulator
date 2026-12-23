@@ -45,7 +45,7 @@ func grab(i: TrashItem) -> void:
 	if busy() or i.tagged:
 		return
 	if i.kg > PULL:
-		GameState.toast.emit("That is too heavy for one.", "warn")
+		GameState.toast.emit("That's too heavy for one person.", "warn")
 		return
 	item = i
 	_since = 0.0
@@ -123,7 +123,7 @@ func park() -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if player.frozen or player.truck or _since < 0.12:
+	if player.frozen or player.truck or player.bike or _since < 0.12:
 		return
 	var go: bool = (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventKey and e.pressed and not e.echo and e.is_action("use"))
 	if go and busy() and (player.target == null or not player.target.act.is_valid()):
@@ -158,7 +158,7 @@ func lid() -> void:
 		c.open(c.lid_want < 0.5)
 		var w := c.wrong()
 		if c.lid_want > 0.5 and w != "":
-			GameState.toast.emit("In with it: %s." % TrashItem.KINDS[w].name.to_lower(), "warn")
+			GameState.toast.emit("Tossed in: %s." % TrashItem.KINDS[w].name.to_lower(), "warn")
 
 
 func tag_it(n: Node) -> void:

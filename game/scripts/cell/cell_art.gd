@@ -63,7 +63,7 @@ func _deck() -> void:
 	Hardware.tube(kit, "galv", [g, g + Vector3(0, 1.86, 0)], [0.021, 0.021], 10)
 	Hardware.tube(kit, "white", [g + Vector3(0, 1.86, 0), g + Vector3(0, 1.90, 0), g + Vector3(0, 1.95, 0), g + Vector3(0, 1.985, 0)], [0.030, 0.045, 0.040, 0.012], 18)
 	Hardware.tube(kit, "cable", [g + Vector3(0.02, 1.84, 0.02), g + Vector3(0.03, 1.4, 0.03), g + Vector3(0.1, 1.2, 0.05), g + Vector3(0.33, 1.15, 0.05)], [0.005, 0.005, 0.005, 0.005], 6)
-	_use(self, "gps", g + Vector3(0, 1.88, 0), Vector3(0.22, 0.26, 0.22), "Clock antenna", "Fit a new one", "replace", "", "", "gps")
+	_use(self, "gps", g + Vector3(0, 1.88, 0), Vector3(0.22, 0.26, 0.22), "Clock antenna", "Put in a new one", "replace", "", "", "gps")
 	if _bare():
 		# The fibre comes in at a grey box on a short post.
 		Hardware.tube(kit, "galv", [Vector3(1.9, 0.0, -2.2), Vector3(1.9, 0.75, -2.2)], [0.03, 0.03], 8)
@@ -133,7 +133,7 @@ func _radio_cabinet() -> void:
 			Hardware.box(k, "charcoal", Transform3D(Basis(Vector3.FORWARD, q * TAU / 7.0) * Basis(Vector3.UP, 0.5), Vector3.ZERO) * _at(0, 0.030, 0), Vector3(0.009, 0.016, 0.001))
 		RadioArt.put(b, k, 12.0)
 		_nodes.blades.append(b)
-	_use(r[0], "fan", p, Vector3(0.46, 0.125, 0.07), func() -> String: return "Fans: turning" if site.rec.air.fan else "Fans: standing still", "Push in a new fan tray", "replace", "", "", "fan")
+	_use(r[0], "fan", p, Vector3(0.46, 0.125, 0.07), func() -> String: return "Fans: turning" if site.rec.air.fan else "Fans: stopped", "Push in a new fan tray", "replace", "", "", "fan")
 	# The fibre's end.
 	p = _gear(r, 3.4, 1.4, "LUMENROW", "FIBER IN", "unit")
 	for i in 4:
@@ -143,7 +143,7 @@ func _radio_cabinet() -> void:
 	Hardware.tube(k, "yellow", RadioArt.bend([p + Vector3(0.03, -0.006, -0.006), p + Vector3(0.03, -0.008, -0.045), p + Vector3(0.10, -0.045, -0.050), p + Vector3(0.21, -0.12, -0.030), p + Vector3(0.235, -0.24, 0.0)]), RadioArt.even(0.0024, 25), 6)
 	RadioArt.put(_nodes.lead, k, 12.0)
 	_lamp(r[0], "light_in", p + Vector3(-0.17, -0.006, -0.002), 0.003)
-	_use(r[0], "panel", p, Vector3(0.46, 0.075, 0.08), "Fiber connector", "Clean it and plug it in again", "clean", "", "", "light")
+	_use(r[0], "panel", p, Vector3(0.46, 0.075, 0.08), "Fiber connector", "Clean it and plug it back in", "clean", "", "", "light")
 	# Clock and alarm unit.
 	p = _gear(r, 5.2, 2, "OSTERVEIL", "DATUM G8")
 	_face(r, "clock", "clock", Vector2(150, 24), p + Vector3(0.02, -0.006, -0.0015))
@@ -369,7 +369,7 @@ func _antenna(n: Node3D, k: String) -> void:
 	Hardware.tube(kit, "pcb", [Vector3(0.15, -0.66, 0.29), Vector3(0.15, -0.71, 0.29)], [0.0145, 0.014], 10)
 	Hardware.box(kit, "rubber", Transform3D(Basis(Vector3.BACK, 0.4), Vector3(0.135, -0.76, 0.29)), Vector3(0.004, 0.07, 0.012))
 	RadioArt.put(wet, kit, 30.0)
-	_use(n, "jumper_" + k, Vector3(0.18, -0.79, 0.26), Vector3(0.24, 0.24, 0.16), func() -> String: return "Jumper, sector %s%s" % [up, ": its wrap has split" if rec_of(k).state == "wet" else ""], "Fit a new jumper and wrap it", "replace", "", "", "vswr_" + k)
+	_use(n, "jumper_" + k, Vector3(0.18, -0.79, 0.26), Vector3(0.24, 0.24, 0.16), func() -> String: return "Jumper, sector %s%s" % [up, ": its wrap has split" if rec_of(k).state == "wet" else ""], "Put on a new jumper and wrap it", "replace", "", "", "vswr_" + k)
 	# The connector under the antenna that makes the noise.
 	var nut := _node(n, "nut_" + k, Vector3(0.13, -0.905, -0.17))
 	kit = {}
@@ -381,7 +381,7 @@ func _antenna(n: Node3D, k: String) -> void:
 	Hardware.tube(kit, "rust", [Vector3(0, -0.034, 0), Vector3(0, -0.018, 0), Vector3(0, 0.016, 0), Vector3(0, 0.03, 0)], [0.013, 0.0205, 0.0200, 0.015], 12)
 	RadioArt.put(rust, kit, 40.0)
 	_use(n, "conn_" + k, Vector3(0.14, -0.92, -0.17), Vector3(0.20, 0.16, 0.16), func() -> String: return "Connector, sector %s%s" % [up, ": green and rusty" if not rec_of(k).clean else "" if rec_of(k).tight else ": loose"], "Clean both faces", "clean",
-		func() -> String: return "Back off the nut" if rec_of(k).tight else "Torque it to 8 newton metres", "torque", "pim_" + k)
+		func() -> String: return "Back off the nut" if rec_of(k).tight else "Torque it to 8 newton meters", "torque", "pim_" + k)
 	_use(n, "mount_" + k, Vector3(0.25, 0.62, 0.06), Vector3(0.24, 0.34, 0.30), func() -> String: return "Antenna mount, sector %s%s" % [up, "" if rec_of(k).bolts else ": bolts loose"], "Swing and tip it a little", "aim",
 		func() -> String: return "Loosen the bolts" if rec_of(k).bolts else "Tighten the bolts", "bolts", "aim_" + k)
 
@@ -440,21 +440,21 @@ func _do(part: String, action: String) -> String:
 			return "Four new fans, and they all turn."
 		"filter":
 			r.air.filter = 0.0
-			return "A clean filter. You can feel it draw."
+			return "A clean filter. You can feel the air moving."
 		"panel":
 			if float(r.link.dirt) <= 0.5:
-				return "Clean already."
+				return "It's already clean."
 			r.link.dirt = 0.0
-			return "Wiped, looked at, plugged in: %.1f dBm." % cell.link_level()
+			return "Wiped, inspected, plugged in: %.1f dBm." % cell.link_level()
 		"gps":
 			site.renew("clock")
-			return "New clock antenna. It finds satellites."
+			return "New clock antenna. It's finding satellites."
 		"breaker_a", "breaker_b", "breaker_c":
 			r.sectors[k].breaker = not r.sectors[k].breaker
 			return "It stays in." if r.sectors[k].breaker else "Sector %s has no power." % k.to_upper()
 		"radio_a", "radio_b", "radio_c":
 			r.sectors[k].radio = true
-			return "New radio head. It loads its program from below."
+			return "New radio head. It's loading its program from below."
 		"jumper_a", "jumper_b", "jumper_c":
 			r.sectors[k].rl = site.good.sectors[k].rl
 			r.sectors[k].state = ""
@@ -462,9 +462,9 @@ func _do(part: String, action: String) -> String:
 		"conn_a", "conn_b", "conn_c":
 			if action == "torque":
 				r.sectors[k].tight = not r.sectors[k].tight
-				return "Click. 8 newton metres." if r.sectors[k].tight else "Loose."
+				return "Click. 8 newton meters." if r.sectors[k].tight else "Loose."
 			if r.sectors[k].tight:
-				return "The nut holds it together. Back that off first."
+				return "The nut is holding it together. Back that off first."
 			r.sectors[k].clean = true
 			return "Bright metal on both faces."
 		"mount_a", "mount_b", "mount_c":
@@ -473,13 +473,13 @@ func _do(part: String, action: String) -> String:
 				s.bolts = not s.bolts
 				return "Tight." if s.bolts else "Loose. It moves by hand."
 			if s.bolts:
-				return "The bolts hold it. Loosen them first."
+				return "The bolts are holding it. Loosen them first."
 			s.swing = _toward(float(s.swing), 4.0)
 			s.tilt = _toward(float(s.tilt), 0.7)
 			return read("aim_" + k)
 		"rf_sign":
 			r.yard.sign = true
-			return "New sign, where nobody can miss it."
+			return "New sign, right where nobody can miss it."
 		"ladder":
 			if action == "gear":
 				return ""
@@ -511,7 +511,7 @@ func read(probe: String) -> String:
 		return "%.1f V in, %.1f V out" % [r.power.dc, float(r.power.dc) if r.sectors[k].breaker else 0.0]
 	if probe.begins_with("vswr"):
 		var v := cell.vswr(k)
-		return "VSWR %.1f%s" % [v, "" if v < 1.6 else ". Trouble 0.2 m from the radio"]
+		return "VSWR %.1f%s" % [v, "" if v < 1.6 else ". Problem 0.2 m from the radio"]
 	if probe.begins_with("pim"):
 		return "PIM %.0f dBm. Limit %.0f" % [cell.pim(k), CellSite.PIM_LIMIT]
 	if probe.begins_with("aim"):

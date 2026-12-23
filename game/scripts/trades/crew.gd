@@ -182,6 +182,11 @@ func card_line(_j: Dictionary) -> String:
 	return ""
 
 
+## How heavy what they wear is: over 1 is hotter and more tiring than ordinary work clothes.
+func burden() -> float:
+	return 1.0
+
+
 ## Rows of help at the foot of the view while on foot: [key, what it does].
 func hints() -> Array:
 	return []
@@ -302,7 +307,7 @@ func begin(how: String) -> void:
 func save() -> void:
 	if GameState.automated and not GameState.args.has("saves") or practice:
 		return
-	Saves.write(file(), JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "map": GameState.map_id,
+	Saves.write(file(), JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": BikeBag.kept(), "map": GameState.map_id,
 		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record}.merged(_more())}))
 
 
@@ -437,9 +442,9 @@ func close(said: String) -> Dictionary:
 		total = care + roundi(work_ * 25.0 / 40.0)
 		if said == active.kind:
 			total += 15
-			notes.append([15, "Named the true cause: %s" % cause(said).to_lower()])
+			notes.append([15, "Found the real cause: %s" % cause(said).to_lower()])
 		else:
-			notes.append([0, "The true cause was: %s" % cause(active.kind).to_lower()])
+			notes.append([0, "The real cause was: %s" % cause(active.kind).to_lower()])
 	var time := maxi(0, 20 - int(maxf(0.0, minutes / float(active.limit) - 1.0) * 25.0))
 	if time < 20:
 		notes.append([time - 20, "Took %d minutes; the target was %d" % [int(minutes), active.limit]])
@@ -512,7 +517,7 @@ func _day(m: float) -> void:
 			changed.emit()
 	if not night and _told < 1 and minute() >= Career.END:
 		_told = 1
-		GameState.toast.emit("End of the shift. Clock out when you are done.", "info")
+		GameState.toast.emit("End of the shift. Clock out when you're done.", "info")
 
 
 func pass_(m: float) -> void:
@@ -527,7 +532,7 @@ func shift_over() -> bool:
 
 
 func can_leave() -> String:
-	return "" if active.is_empty() else "Finish the call in hand first."
+	return "" if active.is_empty() else "Finish the call you're on first."
 
 
 func order(type: String, rush: bool) -> void:
