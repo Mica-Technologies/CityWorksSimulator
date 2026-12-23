@@ -132,6 +132,7 @@ func _plans() -> void:
 			var keys: Array = j.legs.map(func(g: Array) -> int: return TransitNet.key(g))
 			if j.has("shut"):
 				check(TransitNet.key(j.shut) not in keys, "the detour leaves out the closed street")
+				check(not keys.any(func(k: int) -> bool: return net.narrow.has(k)), "and keeps to streets a bus can turn in")
 				round_ = maxf(round_, c._cost(j.round))
 				for n: int in j.skips:
 					sheet.skip(n, n)
@@ -225,7 +226,7 @@ func _marks() -> void:
 	s = _sheet()
 	drive.call(s, -60.0, 0.2)
 	# Six for each timepoint left early, twelve at most; how many a trip has depends on the map.
-	var points := s.list.filter(func(x: Dictionary) -> bool: return x.timepoint and x.t >= 60.0 and not is_same(x, s.list[-1])).size()
+	var points := s.list.filter(func(x: Dictionary) -> bool: return x.timepoint and not is_same(x, s.list[-1])).size()
 	check(points > 0 and s.mark([]) == 40 - mini(points * 6, 12), "running early costs: %d with %d timepoints" % [s.mark([]), points])
 	s = _sheet()
 	drive.call(s, 400.0, 0.2)
@@ -247,6 +248,14 @@ func _marks() -> void:
 	s.arrive(0.0, 0.2)
 	s.depart(10.0)
 	check(s.next == 3 and s.list[1].state == "skipped", "a detour leaves stops out")
+	# Early at the first stop, while the clock still counts down to it.
+	s = RunSheet.of(net, net.routes[0], 0) if net else s
+	s.arrive(-120.0, 0.1)
+	check(s.here() and s.hold(-120.0) == 120.0, "early at the first stop, the bus is there and waits")
+	s.depart(-90.0)
+	var early := []
+	s.mark(early)
+	check(s.list[0].state == "served" and early.any(func(q: Array) -> bool: return str(q[1]).contains("early")), "and leaving it early costs marks: %s" % [early])
 	check(absf(s.late(s.list[4].t + 90.0, s.list[4].d) - 90.0) < 0.1 and RunSheet.words(90.0) == "1 min late" and RunSheet.words(0.0) == "on time", "it knows how late it is")
 
 

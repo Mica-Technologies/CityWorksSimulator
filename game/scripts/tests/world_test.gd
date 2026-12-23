@@ -40,6 +40,8 @@ func _ready() -> void:
 	await _grass()
 	_trains()
 	_cleared()
+	_gives_way()
+	_by_hand()
 	_flow()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -219,6 +221,72 @@ func _long_lane() -> Traffic.Lane:
 
 
 # ---------------------------------------------------------------- traffic
+
+## Drivers with a stop sign see what a player drives along the street they come to.
+func _gives_way() -> void:
+	var tried := 0
+	var seen := 0
+	var early := 0
+	var gone := 0
+	for i in world.net.lanes.size():
+		if tried >= 30:
+			break
+		var l := traffic.lane(i)
+		if not l.stops or l.site != null or l.next.is_empty():
+			continue
+		for id: int in traffic._into[l.to]:
+			var o := traffic.lane(id)
+			var w: Dictionary = l.next[0]
+			if o.edge == l.edge or o.stops or o.site != null or o.length < 90.0:
+				continue
+			var through: Array = o.next.filter(func(x: Dictionary) -> bool: return x.mv == "T")
+			if through.is_empty() or not traffic._cross(w, through[0]):
+				continue
+			var c := Traffic.Car.new()
+			c.pos = l.pts[-1]
+			c.dir = (l.pts[-1] - l.pts[-2]).normalized()
+			var h := (o.pts[-1] - o.pts[-2]).normalized()
+			tried += 1
+			for q: Array in [[-25.0, h], [-85.0, h], [45.0, h]]:
+				traffic.driven.assign([o.pts[-1] + h * float(q[0]), h * 12.0, h * 6.0])
+				var waits := traffic._player_comes(c, l, w)
+				if q[0] == -25.0:
+					seen += int(waits)
+				elif q[0] == -85.0:
+					early += int(waits)
+				else:
+					gone += int(waits)
+			break
+	traffic.driven.clear()
+	check(tried > 10 and seen == tried, "drivers at a stop sign wait for a player who comes: %d of %d" % [seen, tried])
+	check(early == 0 and gone == 0, "but not for one far off or already past: %d, %d" % [early, gone])
+
+
+## What an officer says to a bus goes before the signal.
+func _by_hand() -> void:
+	var s: SignalSite = signals.sites[42]
+	var o := Officer.at(traffic, s)
+	o.start()
+	var bus := CityBus.make("forty", 1)
+	bus.set_physics_process(false)
+	add_child(bus)
+	for q: Array in [[Officer.GO, "R", 0], [Officer.STOP, "G", 20], ["", "R", 20], ["", "G", 0]]:
+		var w := BusWatch.new()
+		w.bus = bus
+		w.traffic = traffic
+		w.lane = traffic.lane(int(s.approaches[0].lanes[0].id))
+		var lost := [0]
+		w.wrong.connect(func(n: int, _text: String) -> void: lost[0] += n)
+		o.says[0] = q[0]
+		w.left = 0.5
+		w._line()
+		w._showed = q[1]
+		w.left = -1.0
+		w._line()
+		check(lost[0] == q[2], "told \"%s\" at a %s light: %d points" % [q[0], q[1], lost[0]])
+	o.stop()
+	bus.free()
+
 
 ## Two minutes at each of three busy signals, each at another frame rate.
 func _flow() -> void:

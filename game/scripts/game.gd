@@ -714,6 +714,10 @@ func _process(delta: float) -> void:
 	list.append_array(Party.obstacles())
 	list.append_array(main.dress.turnout.obstacles())
 	main.traffic.obstacles = list
+	main.traffic.driven.clear()
+	if player.truck and absf(truck.speed) > 1.5:
+		var ahead := -truck.global_basis.z
+		main.traffic.driven.append_array([truck.global_position, ahead * truck.speed, ahead * (truck.half() if truck is CityBus else 3.6)])
 	if asked_at != Vector3.INF and Vector2(asked_at.x - p.x, asked_at.z - p.z).length() < 25.0:
 		asked_at = Vector3.INF
 	_weather_t -= delta
