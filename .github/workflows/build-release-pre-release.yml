@@ -9,6 +9,9 @@
 # "1.0.0-dev" for 1.0, and the count starts again at 0. A newer version always sorts after an older one,
 # and a release after its pre-releases, so every installer upgrades what is there.
 #
+# A dry run does all of the building, starting, packaging and installing, publishes nothing and runs no
+# tests, so it can be used while a test is failing. The installers are at the foot of the run's page.
+#
 # Order: test, build every platform, start each build on a machine of its own kind, and only then tag
 # and publish. A build that fails anywhere leaves no tag and no release behind.
 name: Build Release/Pre-Release
@@ -22,6 +25,7 @@ on:
         options:
           - pre-release
           - release
+          - dry-run
         default: pre-release
 
 concurrency:
@@ -35,12 +39,13 @@ jobs:
   version:
     name: Choose the version
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.pick.outputs.version }}
       tag: ${{ steps.pick.outputs.tag }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -78,19 +83,31 @@ jobs:
   test:
     name: Test
     needs: version
+    if: ${{ inputs.kind != 'dry-run' }}
     uses: ./.github/workflows/test-build-pr.yml
 
+  # Godot builds for every system from Linux, each on a runner of its own.
   build:
-    name: Build
+    name: Build (${{ matrix.target }})
     needs: [version, test]
+    # Only a dry run may go on without the tests, and only because it left them out.
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success' &&
+      (needs.test.result == 'success' || (inputs.kind == 'dry-run' && needs.test.result == 'skipped')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [windows-x64, windows-arm64, linux-x64, linux-arm64, macos-arm64]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
+    env:
+      TARGET: ${{ matrix.target }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
@@ -105,43 +122,37 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
+          set -euo pipefail
           sed -i "s|^config/version=.*|config/version=\"$VERSION\"|" game/project.godot
+          # Windows and macOS take only numbers for what they show as the version of a program.
+          sed -i -E "s/^(application\/(short_version|version|file_version|product_version))=.*/\1=\"${VERSION%%-*}\"/" game/export_presets.cfg
           grep '^config/version' game/project.godot
+          grep -c "version=\"${VERSION%%-*}\"" game/export_presets.cfg
 
-      - name: Test the checks of the MUTCD
-        run: node tools/world/mutcd_test.mjs
+      - name: Get the map
+        uses: ./.github/actions/build-map
 
-      - name: Build the map
-        run: node tools/world/build.mjs merrimack
+      - name: Export the game
+        run: node tools/export.mjs "$TARGET" godot
 
-      - name: Export every platform
-        run: |
-          set -euo pipefail
-          for t in windows-x64 windows-arm64 linux-x64 linux-arm64 macos-arm64; do
-            node tools/export.mjs "$t" godot
-          done
+      # An archive, not loose files: an artifact forgets which files may be run.
+      - name: Pack it for the next job
+        run: mkdir packed && tar -C export -cf "packed/$TARGET.tar" "$TARGET"
 
-      # Archives, not loose files: an artifact forgets which files may be run.
-      - name: Pack them for the next jobs
-        run: |
-          set -euo pipefail
-          mkdir packed
-          for t in windows-x64 windows-arm64 linux-x64 linux-arm64 macos-arm64; do
-            tar -C export -cf "packed/$t.tar" "$t"
-            rm -rf "export/$t"
-          done
-
-      - name: Hand over the builds
-        uses: actions/upload-artifact@v4
+      - name: Hand over the build
+        uses: actions/upload-artifact@v7
         with:
-          name: builds
+          name: build-${{ matrix.target }}
           path: packed/
           compression-level: 1
           retention-days: 1
+          overwrite: true
 
   package:
     name: Check and package (${{ matrix.target }})
     needs: [version, build]
+    # Said in full, because a dry run's skipped tests would skip this too.
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -161,31 +172,27 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
 
-      - name: Take the builds
-        uses: actions/download-artifact@v4
+      - name: Take the build
+        uses: actions/download-artifact@v8
         with:
-          name: builds
+          name: build-${{ matrix.target }}
           path: packed
 
-      - name: Unpack this one
+      - name: Unpack it
         run: mkdir export && tar -C export -xf "packed/$TARGET.tar" && rm -rf packed
 
       # The maps went into the app after Godot signed it, so it is signed again as a whole. Ad hoc: no
       # Apple account is behind it, so macOS asks before the first start (the release notes say how).
       - name: Sign the Mac app
         if: runner.os == 'macOS'
-        run: |
-          set -euo pipefail
-          app="export/$TARGET/City Works Simulator.app"
-          codesign --force --deep --sign - "$app"
-          codesign --verify --deep --strict --verbose=2 "$app"
+        run: node tools/package/sign.mjs "export/$TARGET"
 
       # Starts the game with no window, opens the map, runs it, and compares the version it reports.
       - name: Start the game on this machine
@@ -196,7 +203,7 @@ jobs:
           set -euo pipefail
           case "$RUNNER_OS" in
             Linux) sudo apt-get update -q && sudo apt-get install -y -q rpm ;;
-            Windows) [ -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup -y --no-progress ;;
+            Windows) [ -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup --version=6.7.1 -y --no-progress ;;
           esac
 
       - name: Make the installers
@@ -223,17 +230,21 @@ jobs:
           fi
 
       - name: Hand over the package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: package-${{ matrix.target }}
           path: export/packages/
           compression-level: 0
           retention-days: 7
+          overwrite: true
 
+  # Only after everything above has passed, the tests too. The one job that may write to the repository.
   publish:
     name: Publish
-    needs: [version, package]
+    needs: [version, test, package]
+    if: ${{ inputs.kind != 'dry-run' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: write
     env:
@@ -243,12 +254,12 @@ jobs:
       KIND: ${{ inputs.kind }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Take the packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: package-*
           merge-multiple: true
@@ -273,6 +284,8 @@ jobs:
           For Linux on an Arm processor, take the same kind of file with \`arm64\` in its name. The \`.zip\` and
           \`.tar.gz\` files run from any folder with nothing installed. Intel Macs are not supported.
 
+          \`SHA256SUMS.txt\` has the checksum of each file.
+
           **To upgrade,** run the new installer over the old version. Your career and settings are kept.
 
           The builds are not signed with a paid certificate, so the first start needs a yes from you. On
@@ -285,11 +298,13 @@ jobs:
 
       # As in the mod template: an empty draft, then every file uploaded and checked one at a time, and
       # only then published, so nobody ever sees a release with a file missing.
+      - name: Tag it
+        id: tag
+        run: git tag "$TAG" "$GITHUB_SHA" && git push origin "$TAG"
+
       - name: Create the draft
         run: |
           set -euo pipefail
-          git tag "$TAG" "$GITHUB_SHA"
-          git push origin "$TAG"
           flags=(--draft --verify-tag --generate-notes --notes-file notes.md)
           if [ "$KIND" = "release" ]; then
             flags+=(--title "Release $VERSION")
@@ -310,3 +325,15 @@ jobs:
             exit 1
           fi
           echo "Published $TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Leaves nothing half done, so that the same run can simply be started again.
+      - name: Take back a release that was not finished
+        if: ${{ (failure() || cancelled()) && steps.tag.outcome == 'success' }}
+        run: |
+          if said="$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>&1)"; then
+            [ "$said" != "true" ] || gh release delete "$TAG" --yes --cleanup-tag
+          elif [[ "$said" == *"release not found"* ]]; then
+            git push origin ":refs/tags/$TAG"
+          else
+            echo "::warning::$TAG was left as it is: $said"
+          fi

@@ -14,7 +14,7 @@ runs:
   steps:
     - name: Find Godot in the cache
       id: cache
-      uses: actions/cache@v4
+      uses: actions/cache/restore@v6
       with:
         path: ~/godot
         key: godot-${{ inputs.version }}-templates-${{ inputs.templates }}-v1
@@ -43,6 +43,14 @@ runs:
             'templates/windows_release_x86_64*' 'templates/windows_release_arm64*' \
             templates/linux_release.x86_64 templates/linux_release.arm64 -d ~/godot/templates
         fi
+
+    # At once, not at the end of the job: a test that fails later must not lose the download.
+    - name: Keep Godot
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/godot
+        key: ${{ steps.cache.outputs.cache-primary-key }}
 
     - name: Put Godot in place
       shell: bash
