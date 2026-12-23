@@ -381,6 +381,15 @@ func save() -> void:
 	Saves.write(FILE, JSON.stringify({"map": GameState.map_id, "plans": out}))
 
 
+## A new career begins with nobody's studies on file.
+func forget() -> void:
+	for s in game.signals.sites:
+		if not s.filed.is_empty():
+			s.filed.clear()
+			s.reload_program()
+	save()
+
+
 func restore() -> void:
 	if not Saves.has(FILE):
 		return
