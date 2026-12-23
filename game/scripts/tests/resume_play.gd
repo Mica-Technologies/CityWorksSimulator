@@ -151,7 +151,7 @@ func _run(id: String, k: String, leave: int) -> void:
 
 ## The marks without those that go by what others happened to do: how much fell out of a cart, and how long the drivers of
 ## that day waited. The streets fill anew when a career is opened, so those are never twice the same.
-const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited"]
+const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited", "Stepped into a lane", "without the vest"]
 ## And a bus is out in it the whole way: what it meets there is never the same twice.
 const BUS_LUCK := ["Hit something", "A rough ride", " late at ", "Took "]
 
@@ -167,7 +167,9 @@ static func _fair(r: Dictionary) -> int:
 ## What a trade has counted so far that no line of its card shows.
 static func _counts(c: Node) -> Array:
 	if c is PoliceTrade and c.post and c.active.kind != "crash":
-		return [c.post.passed, roundi(c.post.delay), c.post.longest, roundi(c.active.info.run), c.placed.size()]
+		return [c.post.passed, roundi(c.post.delay), c.post.longest, roundi(c.active.info.run), c.placed.size(), c.vest]
+	if c is PoliceTrade and not c.active.is_empty():
+		return [c.placed.size(), c.vest]
 	if c is BusTrade and c.sheet:
 		return [c.sheet.kept(), c.riders.kept().people.size(), c.active.deeds.size()]
 	if c is ZoneCrew and c.watch and (c.post() or c.active.info.has("sent")):
@@ -262,7 +264,7 @@ func leave(id: String) -> void:
 		back += 1
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
-		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck", "Pump off"].any(func(q: String) -> bool: return q in now[i][0]))
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck", "in the car", "Pump off"].any(func(q: String) -> bool: return q in now[i][0]))
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]

@@ -4,7 +4,7 @@ class_name Kept
 ## one as went into it. The people are not here: who they are goes by the building's seed, and where they are by
 ## the time of day.
 
-const UNIT_SKIP := ["id", "pos", "normal", "sign", "heads", "smart", "drawn", "state", "turned", "lit", "faces_of"]
+const UNIT_SKIP := ["id", "pos", "normal", "sign", "heads", "smart", "drawn", "state", "turned", "lit", "faces_of", "spots"]
 const SIM := ["water_on", "pumped", "water_damage", "vent_time", "time"]
 
 

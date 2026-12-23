@@ -391,7 +391,8 @@ func unpack_job(d: Dictionary) -> bool:
 		for k in SWITCHES.size():
 			active.site.cab.sw[SWITCHES[k]] = d.panel[k]
 	if active.kind == "gates":
-		i.erase("met_")
+		_train = {}
+		i.met_ = false
 		if i.over:
 			game.main.railway.crossings[active.x].erase("failed")
 	elif active.kind == "flagger":
