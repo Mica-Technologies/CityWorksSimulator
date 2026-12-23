@@ -60,6 +60,17 @@ from CLEAR_TRACK (a green off the track for `rail_green` seconds) to TRAIN_DWELL
 and back. If the other direction went first and the left turn off the track was passed by, everything is cleared and
 that side starts again, or its queue would be left on the rails.
 
+**Priority.** A late bus is not a fire engine. `SignalSite.tsp_seen` asks and `Controller._priority()` gives: a green that
+is over by its own timing may stay up to `TSP_HOLD` seconds more, and what stands in the way ends once it has had its
+least green, with nobody left in the road. No phase is left out, no walk, yellow or red is touched, and after it the
+signal runs as always for `TSP_REST` seconds. Preemption, a train and manual control all come first.
+
+**Buses.** `transit_net.gd` holds routes and stops as streets and directions, and `run_sheet.gd` one trip: its times, what
+happened at each stop and the marks. Neither knows of a bus, so a train could run on them. `bus_systems.gd` is the doors,
+ramp, air and brakes, `city_bus.gd` drives, `bus_riders.gd` is everybody who rides, and `bus_watch.gd` is the supervisor on
+the front seat: lanes, lights, tracks, signals. `bus_trade.gd` ties them to the calls. The trip's clock is `info.t`, in real
+seconds from when it is due out. The other buses (`ai_buses.gd`) are cars of the traffic with a route and a list of calls.
+
 **The railroad.** `railway.gd` runs the trains and each crossing's lights, bell and gates. The signal is told 38 seconds
 ahead, the lights start at 30. `Signals._tie` pairs a crossing with the signal its queue would reach. The circuit is
 closed with no train, so a broken one looks like a train. Drivers stop for the lights; about one in seven will
