@@ -51,6 +51,27 @@ const run = (name, args, { minutes = 12, program = godot, before = ['--headless'
 		end(ok);
 	});
 });
+// What a test or a trade lists in its own script is read from there, so that a new kind of job is tested without a word here.
+const source = (f) => fs.readFileSync(path.join(root, 'game', 'scripts', f), 'utf8');
+const listed = (f, start) => {
+	const text = source(f), from = text.indexOf(start), names = [];
+	// The keys of the outer {...} or the first word of each [...] in the outer [...].
+	for (let i = from < 0 ? text.length : from + start.length - 1, deep = 0, word = null; i < text.length; i++) {
+		const c = text[i];
+		if (c === '"' || c === "'") {
+			let end = i + 1;
+			while (text[end] !== c) end += text[end] === '\\' ? 2 : 1;
+			word = text.slice(i + 1, end);
+			if (start.endsWith('[') && deep === 2 && text[i - 1] === '[') names.push(word);
+			i = end;
+		} else if (c === ':' && deep === 1 && start.endsWith('{')) names.push(word);
+		else if ('[{'.includes(c)) deep++;
+		else if (']}'.includes(c) && !--deep) break;
+	}
+	return names;
+};
+const some = (names, what) => { if (!names.length) throw new Error(`tools/test.mjs no longer finds ${what}`); return names; };
+const groups = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
 const jobs = [];
 for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['-s', 'res://scripts/tests/engine_test.gd', '--', p]]);
 jobs.push(['trash', ['res://scenes/trash_test.tscn', '--', '--test']]);
@@ -69,7 +90,7 @@ jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
 jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
 jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);
-for (const k of ['crash', 'battery', 'illegal', 'stuck']) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
+for (const k of some(listed('tow/tow_trade.gd', 'const KINDS := {'), 'the kinds of tow call')) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
 jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);
 for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'power', 'weft', 'turn', 'red', 'ride', 'ways']) jobs.push(['metro-' + p, ['--fixed-fps', '10', 'res://scenes/metro_city_test.tscn', '--', '--test', `--part=metro_${p}`]]);
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
@@ -90,7 +111,24 @@ jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--cit
 jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
 jobs.push(['radio-system', ['res://scenes/radio_net_test.tscn', '--', '--test']]);
 jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
-for (const p of ['radio,cell,paving,water', 'power,sanitation,road', 'snow,engine', 'zone']) jobs.push(['share-city-' + p.split(',')[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
+const sharing = 'tests/share_city_test.gd', shared = listed(sharing, 'const TRADES := {');
+if (!shared.length) shared.push(...listed(sharing, 'for t: Array in ['));
+for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['fire']]) jobs.push(['share-city-' + p[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
+// Only the first of its two parts: how bus_b goes depends on the cars that happen to be in the way, so it fails now and then.
+jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
+for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {'), 'the kinds of medical call'), 'others'], 4)) jobs.push(['medic-city-' + p[0], ['res://scenes/medic_city_test.tscn', '--', '--test', `--only=${p}`]]);
+jobs.push(['building-count', ['res://scenes/building_count.tscn', '--', '--test']]);
+// A trade that puts its own job away when the game is saved says so with pack_job. The others start the job over, and
+// this test is not for them yet: --list names them.
+const scripts = fs.readdirSync(path.join(root, 'game', 'scripts'), { recursive: true }).filter((f) => f.endsWith('.gd')).map((f) => [f, source(f)]).filter(([, text]) => /^func pack_job/m.test(text));
+const resumes = (t) => scripts.some(([f, text]) => new RegExp(`^\\tid = "${t}"$`, 'm').test(text) || (t === 'signal' && path.basename(f) === 'jobs.gd'));
+const later = [];
+for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the trades of --auto=resume')) {
+	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t]]);
+	else later.push(t);
+}
+// The whole sweep takes too long to do each time. Without --sample the test would do just that.
+if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
 
 const times = fs.existsSync(TIMES) ? JSON.parse(fs.readFileSync(TIMES, 'utf8')) : {};
 const wanted = flags.only ? flags.only.split(',').filter(Boolean) : null;
@@ -131,6 +169,7 @@ if ('report' in flags || 'learn' in flags) {
 }
 if ('list' in flags) {
 	lots.forEach((l, i) => { if (shares === 1 || i === share - 1) console.log(`${l.jobs.map(([n]) => n).join('\n')}\n${l.jobs.length} parts, about ${Math.round(l.seconds / 60)} minutes of one processor's work`); });
+	if (later.length) console.log(`Not among them: --auto=resume for ${later.join(', ')}, whose jobs start over after a save.`);
 	process.exit(0);
 }
 

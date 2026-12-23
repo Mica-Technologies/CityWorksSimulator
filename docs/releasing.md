@@ -35,7 +35,7 @@ out whether they pass.
 | Job | | About |
 |---|---|---|
 | Map | builds the map, and keeps it in the cache until something it is made of changes | 2 min, or 20 s from the cache |
-| Tests 1 to 6 | each runs a sixth of the tests | 7 min |
+| Tests 1 to 8 | each runs an eighth of the tests | 8 min |
 | Export and start the Linux game | | 2 min |
 | Build & Test | passes when all the others did. Its page has a table of every test, with the lines that say what went wrong. This is the check to require once pull requests are required | under 1 min |
 
@@ -48,8 +48,8 @@ out whether they pass.
 | Check and package | on a machine of the target's own kind: starts the game, makes the installers, installs twice (the second is an upgrade) and starts the installed game | 5 to 15 min |
 | Publish | writes the checksums and the notes, tags, uploads to a draft, checks every file, and only then publishes. If it fails, it takes the draft and the tag away again | 5 to 10 min |
 
-Together about 10 minutes for the tests and 25 to 40 for a pre-release. The times of the tests are measured. Those of
-the release jobs are estimates until one has run.
+Together about 10 minutes for the tests and 25 to 40 for a pre-release. These are estimates, reckoned from the first
+run on GitHub, where the tests shared one runner and took 34 minutes, until the jobs have run as they are now.
 
 A test runs once. There is no second try for one that fails: a test that passes only now and then has a fault, in
 the game or in itself, and a second try would hide it. When a runner breaks down, use **Re-run failed jobs**.
