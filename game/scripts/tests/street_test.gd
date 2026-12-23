@@ -83,7 +83,61 @@ func _road() -> void:
 	pass
 
 
+func key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+## A lever held by its key: the key can come up where the truck never hears of it.
+func _levers() -> void:
+	var t := game.sanitation.truck
+	var k := t.packer
+	t.get_in(game.player)
+	k.pto = true
+	k.key = true
+	key(KEY_PAGEUP, true)
+	await wait(0.4)
+	ok(k.held.has("gate") and k.gate > 0.0, "the tailgate goes up while the key is down")
+	game.player.frozen = true
+	await wait(0.1)
+	ok(not k.held.has("gate"), "and stops when the tablet is opened")
+	key(KEY_PAGEUP, false)
+	game.player.frozen = false
+	key(KEY_PAGEUP, true)
+	await wait(0.2)
+	ok(k.held.has("gate"), "again")
+	t.speed = 0.0
+	t.get_out()
+	await wait(0.1)
+	ok(not k.held.has("gate"), "and stops when the driver gets out")
+	key(KEY_PAGEUP, false)
+	await wait(0.1)
+	t.get_in(game.player)
+	key(KEY_PAGEDOWN, true)
+	await wait(0.1)
+	key(KEY_PAGEDOWN, false)
+	await wait(0.1)
+	ok(k.held.is_empty(), "or the key comes up")
+	t.get_out()
+	k.gate = 0.0
+	k.pto = false
+	# What was said about a truck once is said again in the next job.
+	var said := []
+	var hear := func(what: String) -> void: said.append(what)
+	t.trouble.connect(hear)
+	for i in 2:
+		t.start_over()
+		t._once("over")
+		t._once("over")
+	t.trouble.disconnect(hear)
+	ok(said == ["over", "over"], "once in every job: %s" % [said])
+
+
 func _sanitation() -> void:
+	await _levers()
 	var c := game.sanitation
 	var s := c.station
 	ok(s != null, "the transfer station stands")

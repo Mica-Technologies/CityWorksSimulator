@@ -60,6 +60,7 @@ var _wheelbase := 5.3
 var _look_t := 0.0
 var _was_night := -1.0
 var _warned := {}
+var _keyed := {}                     # lever -> the key that holds it
 var _blink := 0.0
 var _turning := 0
 var _leaving := 0.0
@@ -860,6 +861,11 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	_leaving = 0.0 if brake or speed == 0.0 else 1.0
 
 
+## A new job: what was said once is said again.
+func start_over() -> void:
+	_warned.clear()
+
+
 func _once(what: String) -> void:
 	if not _warned.get(what, false):
 		_warned[what] = true
@@ -985,16 +991,18 @@ func _process(delta: float) -> void:
 		_juice.emitting = packer.pto and packer.hopper_kg + packer.kg > 60.0 and ((packer.cycle == "pack" and packer.step >= 2) or kind == "packmule" or not packer.locked)
 		if _juice.emitting:
 			trail += delta * 0.02
-	_burn()
+	_burn(delta)
 	_read_out(delta)
 	_shake = maxf(0.0, _shake - delta * 2.5)
 	rig.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004 * _shake + Vector3(0, 0.0012 * sin(Time.get_ticks_msec() * 0.045) if running else 0.0, 0)
 	if driver:
 		_sit(delta)
 	_levers_held()
+	if not _keyed.is_empty():
+		_keys_held()
 
 
-func _burn() -> void:
+func _burn(delta: float) -> void:
 	var h := packer.heat
 	_smoke.emitting = h > 0.10
 	_smoke.amount_ratio = clampf(h * 1.4, 0.12, 1.0)
@@ -1006,7 +1014,7 @@ func _burn() -> void:
 		_box.fire.stream = TrashSounds.fire()
 	_run("fire", h > 0.3, lerpf(-16.0, 2.0, h))
 	if h >= 1.0:
-		wear = minf(1.0, wear + 0.0006)
+		wear = minf(1.0, wear + 0.036 * delta)
 		_once("burnt")
 
 
@@ -1137,8 +1145,24 @@ func _unhandled_input(e: InputEvent) -> void:
 				if int(k[2]) == 0:
 					if e.pressed:
 						_push(k[1])
-				else:
-					_tell(packer.hold(k[1], float(k[2]) if e.pressed else 0.0))
+				elif e.pressed:
+					_tell(packer.hold(k[1], float(k[2])))
+					_keyed[k[1]] = k[0]
+				elif _keyed.get(k[1]) == k[0]:
+					_drop_lever(k[1])
+
+
+## A lever worked by a key goes back by itself when the key comes up, and also when nobody is there to see it come
+## up: the tablet is open, the driver has got out, or the player has gone to another window.
+func _keys_held() -> void:
+	for l: String in _keyed.keys():
+		if driver == null or driver.frozen or not Input.is_physical_key_pressed(_keyed[l]):
+			_drop_lever(l)
+
+
+func _drop_lever(l: String) -> void:
+	_keyed.erase(l)
+	packer.hold(l, 0.0)
 
 
 ## A lever let go stops.
