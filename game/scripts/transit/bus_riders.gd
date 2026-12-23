@@ -153,21 +153,71 @@ func _appear() -> void:
 		for p: Dictionary in plan[i]:
 			if people.size() >= MOST:
 				break
-			var r := Passenger.make(p.seed, p.need)
-			r.from = i
+			var r := _come(p.seed, p.need, i, k)
 			r.dest = p.dest
 			while r.dest < sheet.list.size() - 1 and sheet.list[r.dest].skip:
 				r.dest += 1
 			r.question = p.ask
-			add_child(r)
-			var h: Vector3 = stop.h
-			var in_ := h.cross(Vector3.UP)
-			r.home = stop.wait - h * (0.75 * k + 0.2 * sin(k * 5.0)) + in_ * 0.22 * sin(k * 3.1)
-			r.global_position = r.home
-			r.look_at_ = (-in_ - h * 0.6).normalized()
-			r.turn_to(r.look_at_)
-			people.append(r)
 			k += 1
+
+
+## Somebody who waits at a stop, `k`th in the line.
+func _come(seed_: int, need: String, i: int, k: int) -> Passenger:
+	var stop: Dictionary = net.stops[sheet.list[i].stop]
+	var r := Passenger.make(seed_, need)
+	r.from = i
+	add_child(r)
+	var h: Vector3 = stop.h
+	var in_ := h.cross(Vector3.UP)
+	r.home = stop.wait - h * (0.75 * k + 0.2 * sin(k * 5.0)) + in_ * 0.22 * sin(k * 3.1)
+	r.global_position = r.home
+	r.look_at_ = (-in_ - h * 0.6).normalized()
+	r.turn_to(r.look_at_)
+	people.append(r)
+	return r
+
+
+## Everybody of this trip for the save. Who is on the way in waits outside again, and who is on the way out is out.
+func kept() -> Dictionary:
+	var list := []
+	var places: Array = bus.rig.seats + bus.rig.stands + [bus.rig.bay]
+	for r in people:
+		if r.state in [Passenger.LEAVING, Passenger.GONE]:
+			continue
+		var at := -1
+		if r.state in [Passenger.FINDING, Passenger.RIDING]:
+			at = range(places.size()).filter(func(i: int) -> bool: return is_same(places[i], r.seat))[0]
+		list.append([r.who, r.need, r.from, r.dest, at, r.told, r.patience, r.question.duplicate(), r.on_wheels()])
+	return {"people": list, "shown": _shown.keys()}
+
+
+func keep(d: Dictionary) -> void:
+	clear()
+	_shown.clear()
+	for i: int in d.shown:
+		_shown[i] = true
+	var places: Array = bus.rig.seats + bus.rig.stands + [bus.rig.bay]
+	var line := {}
+	for q: Array in d.people:
+		var from := int(q[2])
+		line[from] = int(line.get(from, -1)) + 1
+		var r := _come(q[0], "ramp" if q[8] else q[1], from, line[from])
+		r.need = q[1]
+		r.dest = q[3]
+		r.told = q[5]
+		r.patience = q[6]
+		r.question = q[7].duplicate()
+		var at := int(q[4])
+		if at < 0:
+			continue
+		r.seat = places[at]
+		r.seat.who = r
+		if at >= bus.rig.seats.size() and not r.on_wheels():
+			r.seat.standing = true
+		_into(r, bus.rig)
+		r.state = Passenger.RIDING
+		r.position = r.seat.at
+		r.rotation = Vector3(0, r.seat.yaw, 0)
 
 
 ## The bell goes for the next stop when somebody aboard wants it.
