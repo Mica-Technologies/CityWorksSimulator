@@ -75,7 +75,7 @@ func _play(kind: String) -> void:
 			break
 		check(st.do != "" and Keys.fill(w.helper.how()) != "" or st.act[0] == "wait", "%s: says how: %s" % [kind, st.id])
 		if st.get("at") is Usable and not str(st.id).begins_with("look_") and st.id != "self_test":
-			check(await _reachable(st.at), "%s: it can be pointed at: %s" % [kind, st.id])
+			check(await _reachable(st.at, st.id == "scene"), "%s: it can be pointed at: %s" % [kind, st.id])
 		if st.act[0] in ["care", "screen", "page"]:
 			await _on_page(st, kind)
 		await _do(st)
@@ -117,13 +117,13 @@ func _page() -> VBoxContainer:
 
 
 ## Whether a person could stand somewhere near and have it under the crosshair. They end up where they were.
-func _reachable(u: Usable) -> bool:
+func _reachable(u: Usable, far := false) -> bool:
 	var p := game.player
 	var was := p.global_position
 	var at := u.global_position
 	var found := false
 	await get_tree().physics_frame
-	for r: float in [1.3, 1.7, 1.0, 2.1, 2.6, 3.0, 5.0, 8.0]:
+	for r: float in ([2.2, 2.6, 3.0, 5.0, 8.0] if far else [1.3, 1.7, 1.0, 2.1, 2.6, 3.0]):
 		for i in 16:
 			var q := at + Vector3(cos(i * TAU / 16.0) * r, 0, sin(i * TAU / 16.0) * r)
 			q.y = game.main.world.ground(q, at.y - 0.5, at.y + 1.0)
@@ -214,7 +214,11 @@ func _do(st: Dictionary) -> void:
 	elif id == "release":
 		w.release()
 	elif id == "pack":
-		w.pack_up()
+		# At the rear doors it can be done as well as beside the patient.
+		check(st.at is Usable and w.to_pack() == st.at, "%s: there is something to point at to pack up" % w.active.kind)
+		check(w._rear_hint() == "Pack up your bags", "%s: the rear doors offer it too: %s" % [w.active.kind, w._rear_hint()])
+		w._rear()
+		check(w.active.info.get("packed", false) and w._rear_hint() == "", "%s: and then it is done" % w.active.kind)
 	elif id.begins_with("team_"):
 		w.call_ahead(id.trim_prefix("team_"))
 	elif id.begins_with("go_"):

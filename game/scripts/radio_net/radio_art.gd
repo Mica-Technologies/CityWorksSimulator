@@ -7,8 +7,8 @@ extends RefCounted
 const MM := 0.001
 ## Body in mm, and where its live screen is on the face.
 const MODELS := {
-	"TH-100": {"name": "Tarnbrook TH-100", "size": Vector3(60, 135, 35), "screen": Rect2(9.5, 38, 41, 35), "for": "police, fire and the radio shop", "watts": 3.0},
-	"TH-80": {"name": "Tarnbrook TH-80", "size": Vector3(70, 140, 45), "screen": Rect2(12, 22, 46, 35), "for": "fire ground and works crews", "watts": 3.0},
+	"TB-41": {"name": "Tarnbrook TB-41", "size": Vector3(60, 135, 35), "screen": Rect2(9.5, 38, 41, 35), "for": "police, fire and the radio shop", "watts": 3.0},
+	"TB-38": {"name": "Tarnbrook TB-38", "size": Vector3(70, 140, 45), "screen": Rect2(12, 22, 46, 35), "for": "fire ground and works crews", "watts": 3.0},
 	"QT-5": {"name": "Quillmere QT-5", "size": Vector3(65, 115, 35), "screen": Rect2(12, 17, 41, 21), "for": "plain repeaters", "watts": 4.0},
 }
 
@@ -17,7 +17,7 @@ static var _mats := {}
 
 ## A handheld with its live face.
 class Handset extends Node3D:
-	var model := "TH-100"
+	var model := "TB-41"
 	var face: RadioFace
 	var lamp: MeshInstance3D
 	var knob: Node3D
@@ -239,8 +239,8 @@ static func handheld(model: String, look := {}) -> Handset:
 	# Where a millimetre of the face, from its top left as you look at it, is on the model.
 	var on := func(x: float, y: float, out := 0.0) -> Vector3: return Vector3(s.x / 2.0 - x * MM, s.y - y * MM, z - out * MM)
 	match model:
-		"TH-100": _th100(kit, s, body, on)
-		"TH-80": _th80(kit, s, body, on)
+		"TB-41": _tb41(kit, s, body, on)
+		"TB-38": _tb38(kit, s, body, on)
 		_: _qt5(kit, s, body, on)
 	# The battery is the back half of the radio, with a line round it, and the clip is on that.
 	slab(kit, "rubber", at(0, s.y * 0.44, s.z * 0.5 - 0.001), Vector3(s.x * 0.47, s.y * 0.40, 0.004), 0.006)
@@ -259,13 +259,13 @@ static func handheld(model: String, look := {}) -> Handset:
 	ball.radial_segments = 10
 	ball.rings = 5
 	h.lamp.mesh = ball
-	h.lamp.position = {"TH-100": Vector3(0.004, s.y + 0.0012, -0.007), "TH-80": Vector3(-0.004, s.y + 0.0012, -0.012), "QT-5": Vector3(0.000, s.y + 0.0012, -0.008)}[model]
+	h.lamp.position = {"TB-41": Vector3(0.004, s.y + 0.0012, -0.007), "TB-38": Vector3(-0.004, s.y + 0.0012, -0.012), "QT-5": Vector3(0.000, s.y + 0.0012, -0.008)}[model]
 	h.add_child(h.lamp)
 	h.knob = Node3D.new()
-	h.knob.position = Vector3({"TH-100": 0.0165, "TH-80": -0.020, "QT-5": -0.0175}[model], s.y, 0.0)
+	h.knob.position = Vector3({"TB-41": 0.0165, "TB-38": -0.020, "QT-5": -0.0175}[model], s.y, 0.0)
 	h.add_child(h.knob)
 	var kk := {}
-	_knob(kk, 0.0088 if model != "TH-80" else 0.0105, 0.016)
+	_knob(kk, 0.0088 if model != "TB-38" else 0.0105, 0.016)
 	put(h.knob, kk)
 	h.top = s.y + 0.15
 	h.show_data({})
@@ -294,7 +294,7 @@ static func _grille(kit: Dictionary, on: Callable, x0: float, y0: float, w: floa
 		y += step
 
 
-static func _th100(kit: Dictionary, s: Vector3, body: String, on: Callable) -> void:
+static func _tb41(kit: Dictionary, s: Vector3, body: String, on: Callable) -> void:
 	slab(kit, body, at(0, s.y / 2.0, 0.001), Vector3(s.x / 2.0, s.y / 2.0, s.z / 2.0 - 0.001), 0.007, 0.004)
 	# A head that stands a little proud, with a grey rail round it.
 	slab(kit, "rail" if body == "shell" else "shell", at(0, s.y - 0.0385, 0.0), Vector3(s.x / 2.0 + 0.0008, 0.0385, s.z / 2.0 - 0.002), 0.008, 0.003)
@@ -318,7 +318,7 @@ static func _th100(kit: Dictionary, s: Vector3, body: String, on: Callable) -> v
 	_socket(kit, s)
 
 
-static func _th80(kit: Dictionary, s: Vector3, body: String, on: Callable) -> void:
+static func _tb38(kit: Dictionary, s: Vector3, body: String, on: Callable) -> void:
 	slab(kit, body, at(0, s.y / 2.0, 0.001), Vector3(s.x / 2.0, s.y / 2.0, s.z / 2.0 - 0.001), 0.011, 0.006)
 	# Thick black guards at the corners and round the face: made to be dropped.
 	for x: float in [-1.0, 1.0]:
