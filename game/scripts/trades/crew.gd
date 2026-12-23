@@ -26,6 +26,7 @@ var steps: Array = [0, 4, 10, 18, 30]
 var parts := {}                     # type: [name, price, how many the vehicle holds]
 var tools: Array = ["Hands", "Keys", "Meter"]
 var vehicle := "truck"              # what they call it
+var works_within: Array[float] = []  # how far from its truck the work can be, over the ground: what is best first
 var opinion := "The city's opinion"
 var grant := "From the city for next week"
 var idle_reading := "0 V"           # what the meter shows when it is on nothing

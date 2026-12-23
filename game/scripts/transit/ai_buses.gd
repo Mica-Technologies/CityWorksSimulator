@@ -30,7 +30,7 @@ func _process(delta: float) -> void:
 		_left[c.uid] = c.calls.size()
 	if _left.size() > 40:
 		_left.clear()
-	if _mine.size() < (MOST if GameState.quality > 0 else 1) and tr.demand() > 0.3:
+	if _mine.size() < (MOST if GameState.quality > 0 else 1) + tr.foci.list.size() and tr.demand() > 0.3:
 		_put(tr)
 
 
@@ -52,6 +52,7 @@ func orders(q: Dictionary, from: int) -> Array:
 
 func _put(tr: Traffic) -> void:
 	var net := trade.net
+	var here := tr.foci.any(tr.focus, tr.facing, _rng.randf())
 	for tries in 12:
 		var r: Dictionary = net.routes[_rng.randi() % net.routes.size()]
 		var q: Dictionary = r.dirs[_rng.randi() % 2]
@@ -64,8 +65,7 @@ func _put(tr: Traffic) -> void:
 		if l.length < 50.0:
 			continue
 		var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0]
-		var d := Vector2(at.x - tr.focus.x, at.z - tr.focus.z)
-		if d.length() < FROM or d.length() > TO or d.length() < 300.0 and d.normalized().dot(Vector2(tr.facing.x, tr.facing.z)) > 0.3:
+		if Vector2(at.x - here[0].x, at.z - here[0].z).length() > TO or not tr.foci.unseen(at, tr.focus, tr.facing, FROM, 300.0, 0.3):
 			continue
 		var o := orders(q, i)
 		# Those behind it on the first street are not its to serve.

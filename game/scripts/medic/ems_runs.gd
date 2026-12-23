@@ -69,6 +69,6 @@ func _process(delta: float) -> void:
 		if q[1] <= 0.0:
 			waiting.erase(q)
 			# Too far away to be seen: it goes all the same, and nobody here knows.
-			if traffic.focus.distance_to(q[0]) < Traffic.DROP:
+			if traffic.foci.gap(q[0], traffic.focus) < Traffic.DROP:
 				to_address(q[0])
 			return

@@ -10,6 +10,7 @@ var premises: Premises
 var dress: BaseDress
 var metro := Metro.new()
 var map: Dictionary
+var foci := Foci.new()               # where the city runs besides: see Party
 
 
 ## Moves the middle of everything that follows the player.
@@ -39,12 +40,15 @@ func _ready() -> void:
 	sky = SkyDome.new()
 	add_child(sky)
 	world = World.new()
+	world.foci = foci
 	add_child(world)
 	world.setup(map)
 	signals = Signals.new()
+	signals.foci = foci
 	add_child(signals)
 	signals.setup(world.net, sky.hour * 3600.0)
 	traffic = Traffic.new()
+	traffic.foci = foci
 	add_child(traffic)
 	traffic.setup(world.net, signals)
 	railway = Railway.new()

@@ -53,7 +53,21 @@ static func use_up(type: String, n := 1) -> void:
 
 ## A part's name inside a sentence.
 static func low(type: String) -> String:
-	return str(PARTS[type][0]).to_lower().replace("led ", "LED ").replace("kva", "kVA")
+	var n := str(PARTS[type][0]).to_lower().replace("led ", "LED ").replace("kva", "kVA")
+	return n.replace("rf ", "RF ") if n.begins_with("rf ") else (n.replace("iv ", "IV ") if n.begins_with("iv ") else n)
+
+
+## The name of something with its article in front: an LED driver, a relay.
+static func an(name_: String) -> String:
+	var spelled := name_.left(name_.find(" ")) if " " in name_ else name_
+	var vowel := name_.left(1).to_lower() in ["a", "e", "i", "o", "u"]
+	if spelled.length() > 1 and spelled == spelled.to_upper() and spelled.to_lower() != spelled:
+		vowel = name_.left(1) in ["A", "E", "F", "H", "I", "L", "M", "N", "O", "R", "S", "X"]
+	return ("an " if vowel else "a ") + name_
+
+
+static func a(type: String) -> String:
+	return an(low(type))
 
 
 static func title(item: Dictionary) -> String:
