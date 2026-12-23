@@ -39,6 +39,7 @@ signal opened(p: Place)
 var places: Array[Place] = []
 var focus := Vector3.ZERO
 var sky: SkyDome
+var dress: BaseDress           # fits out the shops and stations
 var _t := 0.0
 var _lit := Vector2(-9, -9)
 
@@ -122,6 +123,8 @@ func _look(p: Place) -> void:
 func _build(p: Place) -> void:
 	p.map = moved(JSON.parse_string(FileAccess.get_file_as_string("res://data/life/sites/%s.json" % p.d.plan)), Vector3(p.d.origin[0], p.d.origin[1], p.d.origin[2]))
 	p.map.name = p.d.name
+	if dress:
+		dress.before(p)
 	p.root = Node3D.new()
 	p.root.name = p.id.to_pascal_case()
 	add_child(p.root)
@@ -140,6 +143,10 @@ func _build(p: Place) -> void:
 	if not is_instance_valid(root):
 		return
 	await b.place_devices(get_world_3d().direct_space_state)
+	if dress:
+		await dress.fit(p)
+		if not is_instance_valid(root):
+			return
 	p.fire = FireWorld.new().setup(p.map, b, GameState.player, 7 if GameState.automated else 0)
 	p.fire.here = false
 	root.add_child(p.fire)

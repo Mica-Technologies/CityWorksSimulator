@@ -7,6 +7,7 @@ var signals: Signals
 var traffic: Traffic
 var railway: Railway
 var premises: Premises
+var dress: BaseDress
 var map: Dictionary
 
 
@@ -50,6 +51,9 @@ func _ready() -> void:
 	railway.setup(world.net, traffic, signals)
 	premises = Premises.new()
 	premises.sky = sky
+	dress = BaseDress.new()
+	premises.dress = dress
+	add_child(dress)
 	add_child(premises)
 	premises.setup(world.net.get("premises", []))
 	for p in premises.places:

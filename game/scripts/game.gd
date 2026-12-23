@@ -76,6 +76,7 @@ func _ready() -> void:
 	coach.game = self
 	add_child(coach)
 	add_child(hud)
+	main.dress.game = self
 	devices.game = self
 	add_child(devices)
 	add_child(windows)
@@ -572,6 +573,7 @@ func _process(delta: float) -> void:
 		list.append([truck.global_transform * Vector3(0, 0, z), 1.25, absf(truck.speed) < 0.3])
 	list.append_array(crashes.obstacles())
 	list.append_array(Party.obstacles())
+	list.append_array(main.dress.turnout.obstacles())
 	main.traffic.obstacles = list
 	if asked_at != Vector3.INF and Vector2(asked_at.x - p.x, asked_at.z - p.z).length() < 25.0:
 		asked_at = Vector3.INF

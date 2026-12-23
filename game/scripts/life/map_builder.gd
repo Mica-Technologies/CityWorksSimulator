@@ -700,6 +700,9 @@ func _wall_piece(a: Vector2, dir: Vector2, s0: float, s1: float, y0: float, y1: 
 	lo2 -= half
 	hi2 += half
 	_hides(Vector3(lo2.x, y0, lo2.y), Vector3(hi2.x, y1, hi2.y))
+	if not ext:
+		# Its top would else lie in the floor above and show through it.
+		y1 -= 0.004
 	var body := _box(Vector3(lo2.x, y0, lo2.y), Vector3(hi2.x, y1, hi2.y), surface(inside))
 	if ext and outside != inside:
 		# The building's outside face: a thin skin on the side given by `outside_side`.
@@ -1030,7 +1033,7 @@ func add_chairs(seats: Dictionary) -> void:
 	var xforms: Array[Transform3D] = []
 	for ri in seats:
 		for s in seats[ri]:
-			if not s.get("bench", false):
+			if not s.get("bench", false) and not s.get("own", false):
 				xforms.append(Transform3D(Basis(Vector3.UP, float(s.yaw)), s.pos))
 	if xforms.is_empty():
 		return
