@@ -487,12 +487,16 @@ func _done_miles() -> float:
 
 
 func _more() -> Dictionary:
-	return {"miles": miles, "salted": salted}
+	return {"miles": miles, "salted": salted, "hopper": truck.hopper if truck else 0.0, "tank": truck.tank if truck else 0.0, "load": truck.load_ if truck else "salt"}
 
 
 func _bring_back(d: Dictionary) -> void:
 	miles = float(d.get("miles", 0.0))
 	salted = float(d.get("salted", 0.0))
+	if truck:
+		truck.hopper = clampf(float(d.get("hopper", 0.0)), 0.0, PlowTruck.HOPPER)
+		truck.tank = clampf(float(d.get("tank", 0.0)), 0.0, PlowTruck.TANK)
+		truck.load_ = "sand" if d.get("load", "salt") == "sand" else "salt"
 
 
 # ---------------------------------------------------------------- getting there

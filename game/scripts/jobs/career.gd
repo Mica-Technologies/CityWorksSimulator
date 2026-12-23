@@ -24,6 +24,7 @@ var care := {}                    # site id -> {wear, flaw, fails}
 var orders: Array = []            # {type, n, due}
 var on_call := false              # tonight
 var night := false                # out of bed for a call
+var turned_in := false            # clocked out, and the next day has not begun
 var today := {}
 var week := {}
 var last_week := {}
@@ -61,6 +62,8 @@ func begin(fresh: bool) -> void:
 	list.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(home) < b.at.distance_squared_to(home))
 	district.assign(list.slice(0, DISTRICT))
 	if fresh:
+		night = false
+		turned_in = false
 		now = START
 		standing = 60.0
 		care = {}
@@ -80,9 +83,12 @@ func begin(fresh: bool) -> void:
 		if not care.has(s.id):
 			care[s.id] = {"wear": rng.randf_range(0.1, 1.25), "flaw": "", "fails": -1}
 			_grow(s, rng.randf() < 0.6)
-	night = false
 	_told = 0
 	game.signals.clock = minute() * 60.0
+	if turned_in:
+		game.keeper.at_home()
+		sleep()
+		morning()
 
 
 static func _blank() -> Dictionary:
@@ -159,6 +165,7 @@ func order(type: String, rush: bool) -> void:
 	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": due, "rush": rush})
 	if rush:
 		game.jobs.money -= RUSH
+	game.keeper.soon()
 	changed.emit()
 
 
@@ -237,6 +244,8 @@ func clock_out() -> Dictionary:
 		last_week = r.week
 		week = _blank()
 	today = _blank()
+	turned_in = true
+	game.keeper.soon()
 	return r
 
 
@@ -284,6 +293,7 @@ func _any(s: SignalSite) -> String:
 ## Up and out in the dark. The city pays half as much again.
 func answer(j: Dictionary) -> void:
 	night = true
+	turned_in = false
 	on_call = false
 	_to(j.at)
 	j.pay *= 1.5
@@ -305,6 +315,7 @@ func morning() -> void:
 	while d % 7 > 4:
 		d += 1
 	night = false
+	turned_in = false
 	_to(d * 1440.0 + START)
 	_told = 0
 	on_call = game.jobs.level() > 0 and _rng.randf() < 0.4
@@ -324,7 +335,7 @@ func _to(at: float) -> void:
 # ---------------------------------------------------------------- between sessions
 
 func pack() -> Dictionary:
-	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit()}
+	return {"now": now, "standing": standing, "care": care, "orders": orders, "on_call": on_call, "today": today, "week": week, "last": last_week, "shelf": game.shop_day.pack(), "leds": lit(), "night": night, "turned_in": turned_in}
 
 
 func unpack(d: Dictionary) -> void:
@@ -342,6 +353,8 @@ func unpack(d: Dictionary) -> void:
 	today = _blank().merged(d.get("today", {}), true)
 	week = _blank().merged(d.get("week", {}), true)
 	last_week = d.get("last", {})
+	night = bool(d.get("night", false))
+	turned_in = bool(d.get("turned_in", false))
 	game.shop_day.unpack(d.get("shelf", {}))
 	_relight(d.get("leds", {}))
 

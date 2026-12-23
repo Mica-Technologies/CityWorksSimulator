@@ -52,6 +52,7 @@ var ready_ := false
 var together := Together.new()
 var asked_at := Vector3.INF         # where another player has asked this one to go
 var upkeep := Upkeep.new()
+var keeper := Keeper.new()
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
@@ -130,6 +131,9 @@ func _ready() -> void:
 	add_child(together)
 	upkeep.game = self
 	add_child(upkeep)
+	keeper.game = self
+	jobs.keeper = keeper
+	add_child(keeper)
 	Party.game = self
 	if signal_parts.is_empty():
 		signal_parts = Kit.PARTS
@@ -226,14 +230,18 @@ func _begin_crew(c: Crew, how: String) -> void:
 	c.begin(how)
 	await go_to_base()
 	c.arrive()
+	if how == "continue":
+		await keeper.go_back()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	bikes.bring_home()
+	keeper.bike_back()
 	Party.began()
 	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated and c.tabs()[0] == "Jobs":
 		windows.show_("tablet")
+	keeper.began(how)
 
 
 ## Where a call is, for the tablet and the card: {name, at}.
@@ -244,6 +252,8 @@ func spot(j: Dictionary) -> Dictionary:
 
 
 func begin(how: String, at: SignalSite = null) -> void:
+	if how != "practice" and Saves.newer(keeper.file()):
+		return                      # a newer game saved it: the front page says so
 	if crews.has(GameState.trade) and at == null:
 		await _begin_crew(crews[GameState.trade], how)
 		return
@@ -274,22 +284,27 @@ func begin(how: String, at: SignalSite = null) -> void:
 	var home_first := shop_day.from_shop and at == null and how in ["new", "continue"]
 	if home_first:
 		await shop_day.start()
+		if how == "continue" and await keeper.go_back():
+			home_first = false
 	else:
 		await arrive(s, false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	trade = "signal"
 	bikes.bring_home()
+	keeper.bike_back()
 	Party.began()
 	jobs.fill(s.at)
 	if home_first:
 		windows.close()
 		shop_day.greet()
+		keeper.began(how)
 		return
 	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated:
 		windows.show_("tablet")
+	keeper.began(how)
 
 
 ## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass,
@@ -570,6 +585,7 @@ func go_home() -> void:
 
 func next_day() -> void:
 	windows.close()
+	keeper.rest(true)
 	desk.morning()
 	bikes.bring_home()
 	upkeep.morning()
@@ -579,12 +595,20 @@ func next_day() -> void:
 		await shop_day.start()
 		windows.close()
 		shop_day.greet()
+		keeper.rest(false)
 		return
 	else:
 		await arrive(career.district[0], false)
+	keeper.rest(false)
 	windows._tab = "Office"
 	if not GameState.automated:
 		windows.show_("tablet")
+
+
+## Saves the career, what the player has eaten and the timing studies: whatever is new, now. The disk is another
+## thread's work. False when there is nothing to save. With others in the city this is this player's own trade only.
+func save_now() -> bool:
+	return keeper.save_now()
 
 
 ## Where this player is, for the others.

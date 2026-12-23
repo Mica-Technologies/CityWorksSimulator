@@ -75,6 +75,7 @@ const STEPS := [0, 4, 10, 18, 30]
 var signals: Signals
 var open: Array[Dictionary] = []
 var active := {}
+var as_taken := {}                  # the call in hand as it was on the list, for when it has to start over
 var money := 2500.0
 var done_count := 0
 var stars_sum := 0
@@ -82,6 +83,7 @@ var minutes := 0.0
 var practice := false
 var weigh := Callable()             # how worn a signal is, for where the next call comes from
 var shop := Callable()              # what the career keeps, to save with the rest
+var keeper: Keeper
 var _rng := RandomNumberGenerator.new()
 var kept := {}                      # the career as it was saved
 var _ok_t := 0.0
@@ -103,23 +105,20 @@ func level() -> int:
 
 
 func save() -> void:
-	if GameState.automated or practice:
+	if not Saves.on() or practice:
 		return
-	Saves.write(FILE, JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": BikeBag.kept(), "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
+	Saves.save(FILE, {"money": money, "done": done_count, "stars": stars_sum, "shop": shop.call() if shop.is_valid() else {}}.merged(keeper.common(self)))
 
 
 func restore() -> bool:
-	if not Saves.has(FILE):
-		return false
-	var d: Variant = JSON.parse_string(Saves.read(FILE))
-	if not d is Dictionary:
+	var d := Saves.open(FILE)
+	if d.is_empty():
 		return false
 	money = float(d.get("money", money))
 	done_count = int(d.get("done", 0))
 	stars_sum = int(d.get("stars", 0))
-	for k: String in d.get("stock", {}):
-		if Kit.stock.has(k):
-			Kit.stock[k] = int(d.stock[k])
+	open.clear()
+	keeper.bring_back(self, d)
 	kept = d.get("shop", {})
 	return true
 
@@ -198,11 +197,14 @@ func take(j: Dictionary) -> void:
 	if not active.is_empty():
 		return
 	open.erase(j)
+	as_taken = Keeper.pack_job(j)
 	active = j
 	j.started = true
 	minutes = 0.0
 	_ok_t = 0.0
-	Kit.spent = 0.0
+	Kit.begin_job()
+	if keeper:
+		keeper.soon()
 	inject(j)
 	Party.touch(j.site)
 	changed.emit()
@@ -689,4 +691,6 @@ func give_up() -> void:
 	if not practice and active.kind != "inspect":
 		money -= 150.0
 	active = {}
+	if keeper:
+		keeper.soon()
 	changed.emit()

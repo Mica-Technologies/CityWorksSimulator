@@ -356,26 +356,58 @@ func mark() -> Dictionary:
 
 # ---------------------------------------------------------------- between sessions
 
-## The plans on file at every signal that has been retimed.
+## The plans on file at every signal that has been retimed, and the study in hand.
 func save() -> void:
-	if GameState.automated or game.jobs.practice:
+	if not Saves.on() or game.jobs.practice:
 		return
 	var out := {}
 	for s in game.signals.sites:
 		if not s.filed.is_empty():
 			out[str(s.id)] = s.filed
-	Saves.write(FILE, JSON.stringify({"map": GameState.map_id, "plans": out}))
+	var d := {"map": GameState.map_id, "plans": out}
+	if not active.is_empty():
+		d.study = _pack()
+	Saves.save(FILE, d)
+
+
+## What the simulations said is left out: it is worked out again from the same plans.
+func _pack() -> Dictionary:
+	var o := {"street": active.street.sites.map(func(s: SignalSite) -> int: return s.id), "tried": not active.test.is_empty()}
+	for k: String in ["period", "busy", "mute", "counted", "plans", "was", "runs", "pay"]:
+		o[k] = JSON.from_native(active[k])
+	return o
+
+
+func _unpack(d: Dictionary) -> void:
+	for c in streets:
+		if d.get("street", []).map(func(v: Variant) -> int: return int(v)) != c.sites.map(func(s: SignalSite) -> int: return s.id):
+			continue
+		var o := make(c, 0)
+		for k: String in ["period", "busy", "mute", "counted", "plans", "was", "runs", "pay"]:
+			var v: Variant = JSON.to_native(d.get(k))
+			if typeof(v) != typeof(o[k]):
+				return
+			o[k] = v
+		if o.plans.size() != c.sites.size() or o.was.size() != c.sites.size() or not o.period in [0, 1, 2]:
+			return
+		offer = {}
+		active = o
+		_simulate("before", o.was, truth())
+		if d.get("tried", false):
+			_simulate("test", o.plans, known())
+		return
 
 
 func restore() -> void:
-	if not Saves.has(FILE):
-		return
-	var d: Variant = JSON.parse_string(Saves.read(FILE))
-	if not d is Dictionary or d.get("map", "") != GameState.map_id:
+	var d := Saves.open(FILE)
+	if d.is_empty() or d.get("map", "") != GameState.map_id:
 		return
 	for s in game.signals.sites:
-		var got: Dictionary = d.plans.get(str(s.id), {})
+		var got: Dictionary = d.get("plans", {}).get(str(s.id), {})
 		for n: String in got:
 			s.filed[int(n)] = got[n]
 		if not got.is_empty():
 			s.reload_program()
+	if d.get("study") is Dictionary:
+		_unpack(d.study)
+	changed.emit()

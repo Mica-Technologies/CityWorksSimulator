@@ -246,6 +246,7 @@ func _set_the_scene() -> void:
 
 
 func _spend(part: String, n := 1) -> void:
+	Kit.use_up(part, mini(n, int(Kit.stock.get(part, 0))))
 	Kit.stock[part] = maxi(0, int(Kit.stock.get(part, 0)) - n)
 	Kit.spent += float(PARTS[part][1]) * n
 
@@ -480,6 +481,7 @@ func _refund(part: String) -> void:
 		return
 	active.info.used.erase(part)
 	Kit.stock[part] = int(Kit.stock.get(part, 0)) + 1
+	Kit.use_up(part, -1)
 	Kit.spent -= float(PARTS[part][1])
 
 
