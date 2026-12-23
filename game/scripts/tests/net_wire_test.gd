@@ -1,0 +1,96 @@
+extends Node
+## What comes in from other players, with no second game and no screen: every real message passes, and broken or
+## spiteful ones do nothing.
+##   godot --headless --path game res://scenes/net_wire_test.tscn -- --test
+
+var bad := 0
+var n := 0
+
+
+func ok(c: bool, what: String) -> void:
+	n += 1
+	if not c:
+		bad += 1
+		print("FAIL ", what)
+
+
+func _ready() -> void:
+	_shapes()
+	_cars()
+	_packed()
+	print("net wire: %d checks, %d bad" % [n, bad])
+	get_tree().quit(1 if bad else 0)
+
+
+# ---------------------------------------------------------------- messages
+
+func _shapes() -> void:
+	var at := Transform3D(Basis(Vector3.UP, 0.4), Vector3(10, 0, 5))
+	var who := {1: {"name": "Alma", "trade": "road"}}
+	var books := {"open": [{"uid": 5, "title": "Pothole"}], "money": 12.5, "done_count": 2, "stars_sum": 9, "standing": 50.0}
+	var good := {
+		"hello": {"version": "1", "map": "m", "name": "Bo", "trade": ""}, "no": "Full", "chat": "Hi", "trade": "road", "who": who,
+		"welcome": {"who": who, "saves": {}, "sites": Party._pack({}), "clock": [10.0, -1.0, 0, false]},
+		"pose": [Vector3.ONE, 0.1, 0.2, false, true, at, "service", 0.0, false, [at, true, 3.0, 0.1, 0.0]],
+		"doing": ["", ""], "clock": [10.0, 600.0, 1, false], "folk": [[7, 3, Vector3.ONE, 0.2, false]],
+		"wrecks": [[7, "sedan", 4.7, Color.RED, at]], "train": [0, "freight", 40.0, 1, 77], "site": [3, Party._pack({}), null],
+		"place": ["p1", Party._pack({})], "books": books, "add": ["road", {"money": 10.0, "done_count": 1}], "took": 5,
+		"save": ["road_career.json", "{}"], "task": ["Help", "Elm Street", Vector3.ONE], "desk": ["at", 4, "there"]}
+	for k: String in good:
+		ok(Wire.sane(k, good[k]), "a real %s passes" % k)
+		for junk: Variant in [null, 5.5, {}, [], [null], [[]], Vector3.INF]:
+			var nobody: bool = k in ["folk", "wrecks"] and junk is Array and junk.is_empty() or k == "who" and junk is Dictionary
+			ok(nobody or not Wire.sane(k, junk), "%s made of %s is dropped" % [k, junk])
+	ok(Wire.sane("something new", 1), "a kind it does not know is left to its reader")
+	var pose: Array = good.pose.duplicate()
+	pose[0] = Vector3(NAN, 0, 0)
+	ok(not Wire.sane("pose", pose), "nobody stands nowhere")
+	pose = good.pose.duplicate()
+	pose[5] = Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO)
+	ok(not Wire.sane("pose", pose), "a flat truck")
+	ok(not Wire.sane("wrecks", [[7, "sedan", INF, Color.RED, at]]), "a wreck without end")
+	ok(not Wire.sane("add", ["road", {"money": NAN}]) and not Wire.sane("add", ["road", {"script": 1}]), "money that is no number, or no money")
+	var crowd := []
+	crowd.resize(5000)
+	crowd.fill([7, 3, Vector3.ONE, 0.2, false])
+	ok(not Wire.sane("folk", crowd), "a crowd larger than a street")
+	ok(not Wire.sane("desk", ["do", "send", 1, ["no such call", [], 1]]) and Wire.sane("desk", ["do", "send", 1, ["wires", ["Line 1"], 1]]), "a call of a kind there is none of")
+
+
+## The traffic: a count that says more than there is, lanes that do not exist, and places that are no places.
+func _cars() -> void:
+	var t := Traffic.new()
+	t.net = {"lanes": [{"e": 0, "p": [0.0, 0.0, 0.0, 50.0, 0.0, 0.0], "to": 0, "next": []}], "edges": [{"mph": 25.0}]}
+	var kinds := ["sedan"]
+	var l: Array = []
+	for i in 3:
+		var c := Traffic.Car.new()
+		c.uid = 100 + i
+		c.kind = "sedan"
+		c.pos = Vector3(i, 0, 0)
+		c.dir = Vector3.RIGHT
+		c.length = 4.7
+		c.lane = [-1, 20000, -1][i]
+		c.want = 30000
+		if i == 2:
+			c.pos.x = NAN
+		l.append(c)
+	var b := StreamPeerBuffer.new()
+	Party._put_cars(b, l)
+	ok(b.data_array.size() == 2 + 3 * Wire.CAR, "a car takes %d bytes" % Wire.CAR)
+	var data := b.data_array
+	data.encode_u16(0, 65535)
+	b = StreamPeerBuffer.new()
+	b.data_array = data
+	var here := {}
+	Party._get_cars(b, t, kinds, here)
+	ok(t.cars.size() == 2 and here.size() == 2, "only the cars that are there, and that are somewhere: %d" % t.cars.size())
+	ok(t.cars.all(func(c: Traffic.Car) -> bool: return c.lane == -1 and c.want == -1), "in no lane that does not exist")
+	t.free()
+
+
+func _packed() -> void:
+	ok(Party._unpack(Party._pack({"a": 1})) == {"a": 1}, "packed and unpacked")
+	ok(Party._unpack(PackedByteArray([1, 2, 3])) == null, "rubbish unpacks to nothing")
+	ok(not Wire.site_state(null) and not Wire.site_state({"site": {}}) and Wire.site_state({"site": {}, "cab": {}, "ctl": {}}), "a signal's state is whole or not at all")
+	ok(not Wire.place_state({"sys": {}, "devs": [[1]], "doors": []}), "and a building's")

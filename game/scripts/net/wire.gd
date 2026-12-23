@@ -1,0 +1,130 @@
+class_name Wire
+extends RefCounted
+## Looks over what comes in from another computer before anything is done with it: the right shape, the right
+## kinds of value, no more of them than there can be, and no number that is not one. A message that is not as
+## it should be is dropped. Kinds of message not listed here are let through: whoever reads those looks for himself.
+
+const FAR := 100000.0                # metres: nothing in a city is farther out
+const WALKERS := 300
+const WRECKS := 40
+const PACKET := 4000                 # bytes in one part of the traffic
+const CAR := 40                      # bytes a car takes in it
+const SAVE := 8 << 20                # characters in a career
+const PACKED := 8 << 20              # bytes of a packed state
+
+
+static func sane(kind: String, d: Variant) -> bool:
+	match kind:
+		"hello": return d is Dictionary and _keys(d, {"version": TYPE_STRING, "map": TYPE_STRING, "name": TYPE_STRING})
+		"no", "trade", "chat": return d is String and d.length() < 2000
+		"welcome": return d is Dictionary and _keys(d, {"who": TYPE_DICTIONARY, "saves": TYPE_DICTIONARY, "sites": TYPE_PACKED_BYTE_ARRAY}) and sane("who", d.who) and sane("clock", d.get("clock"))
+		"who": return d is Dictionary and d.keys().all(func(id: Variant) -> bool: return id is int and d[id] is Dictionary and _keys(d[id], {"name": TYPE_STRING, "trade": TYPE_STRING}))
+		"pose": return _pose(d)
+		"doing": return _list(d, 2, 4) and d[0] is String and d[1] is String and d[0].length() < 300 and d[1].length() < 300
+		"clock": return _list(d, 4, 12) and num(d[0]) and num(d[1]) and num(d[2])
+		"cars": return d is PackedByteArray and d.size() >= 6 and d.size() <= PACKET and d[3] > 0 and d[2] < d[3]
+		"folk": return _list(d, 0, WALKERS) and d.all(_walker)
+		"wrecks": return _list(d, 0, WRECKS) and d.all(_wreck)
+		"train": return _list(d, 5, 8) and num(d[0]) and d[1] is String and num(d[2]) and absf(d[2]) < 3600.0 and num(d[3]) and absi(int(d[3])) == 1 and num(d[4])
+		"site": return _list(d, 3, 4) and d[0] is int and packed(d[1]) and (d[2] == null or _list(d[2], 2, 4) and d[2][0] is bool and d[2][1] is bool)
+		"place": return _list(d, 2, 3) and d[0] is String and packed(d[1])
+		"books": return _books(d)
+		"add": return _list(d, 2, 3) and d[0] is String and d[1] is Dictionary and d[1].keys().all(func(f: Variant) -> bool: return f in SUMS and num(d[1][f]))
+		"took": return d is int
+		"save": return _list(d, 2, 2) and d[0] is String and d[1] is String and is_save(d[0]) and d[1].length() < SAVE
+		"task": return _list(d, 3, 4) and spot(d[2])
+		"desk": return _list(d, 1, 12) and d[0] is String and _desk(d)
+	return true
+
+
+const SUMS := ["money", "done_count", "stars_sum", "standing"]
+
+
+## The files that hold a career: these go to a player who comes in, and only these are written for them.
+static func is_save(file: String) -> bool:
+	return file == file.get_file() and not file.contains("\\") and not file.contains(":") and (file.ends_with("career.json") or file == "studies.json")
+
+
+static func num(v: Variant) -> bool:
+	return v is int or v is float and is_finite(v)
+
+
+static func spot(v: Variant) -> bool:
+	return v is Vector3 and v.is_finite() and absf(v.x) < FAR and absf(v.y) < FAR and absf(v.z) < FAR
+
+
+## Somewhere a thing can stand: finite, and neither flat nor blown up.
+static func stand(v: Variant) -> bool:
+	return v is Transform3D and v.is_finite() and spot(v.origin) and absf(v.basis.determinant() - 1.0) < 0.5
+
+
+static func packed(v: Variant) -> bool:
+	return v is PackedByteArray and v.size() > 0 and v.size() < PACKED
+
+
+## The three tables a signal's state is made of: see Share.site.
+static func site_state(v: Variant) -> bool:
+	return v is Dictionary and _keys(v, {"site": TYPE_DICTIONARY, "cab": TYPE_DICTIONARY, "ctl": TYPE_DICTIONARY})
+
+
+static func place_state(v: Variant) -> bool:
+	return v is Dictionary and _keys(v, {"sys": TYPE_DICTIONARY, "devs": TYPE_ARRAY, "doors": TYPE_ARRAY}) and v.devs.all(func(x: Variant) -> bool: return x is Array and x.size() == Share.DEVICE.size())
+
+
+static func _list(d: Variant, least: int, most: int) -> bool:
+	return d is Array and d.size() >= least and d.size() <= most
+
+
+static func _keys(d: Dictionary, want: Dictionary) -> bool:
+	for k: String in want:
+		if typeof(d.get(k)) != want[k]:
+			return false
+	return true
+
+
+static func _pose(d: Variant) -> bool:
+	if not (_list(d, 9, 16) and spot(d[0]) and num(d[1]) and num(d[2]) and d[3] is bool and d[4] is bool and stand(d[5]) and d[6] is String and d[6].length() < 32):
+		return false
+	# A bicycle: where it stands, whether they are on it, and three numbers.
+	if d.size() < 10 or not d[9] is Array or d[9].is_empty():
+		return d.size() < 10 or d[9] is Array
+	var b: Array = d[9]
+	return b.size() >= 5 and stand(b[0]) and b[1] is bool and num(b[2]) and num(b[3]) and num(b[4])
+
+
+static func _walker(w: Variant) -> bool:
+	return _list(w, 5, 8) and w[0] is int and num(w[1]) and spot(w[2]) and num(w[3]) and w[4] is bool
+
+
+static func _wreck(w: Variant) -> bool:
+	return _list(w, 5, 8) and w[0] is int and w[1] is String and Vehicles.LENGTH.has(w[1]) and num(w[2]) and w[2] > 0.5 and w[2] < 40.0 and w[3] is Color and stand(w[4])
+
+
+static func _books(d: Variant) -> bool:
+	if not d is Dictionary or not _list(d.get("open"), 0, 400):
+		return false
+	for f: String in SUMS:
+		if not num(d.get(f)):
+			return false
+	return d.open.all(func(j: Variant) -> bool: return j is Dictionary and j.get("uid") is int and j.get("title") is String)
+
+
+static func _desk(d: Array) -> bool:
+	match d[0]:
+		"board": return d.size() >= 2 and d[1] is Dictionary and d[1].get("calls") is Array and d[1].get("log") is Array and (d.size() < 3 or packed(d[2]))
+		"job": return d.size() >= 7 and num(d[1]) and d[2] is Dictionary and spot(d[5]) and num(d[6])
+		"off", "word": return d.size() >= 2 and (d[0] == "word" or num(d[1]))
+		"do": return d.size() >= 4 and num(d[2]) and d[3] is Array and _action(str(d[1]), d[3])
+		"at": return d.size() >= 3 and num(d[1])
+		"ask": return d.size() >= 4 and spot(d[3])
+	return false
+
+
+static func _action(verb: String, a: Array) -> bool:
+	match verb:
+		"answer", "hang_up": return true
+		"ask": return a.size() >= 1 and Incidents.ASKS.has(str(a[0]))
+		"recall": return a.size() >= 1
+		"join": return a.size() >= 1 and num(a[0])
+		"send": return a.size() >= 3 and (Incidents.CALLS.has(str(a[0])) or str(a[0]) == "assist") and a[1] is Array and a[1].size() < 40 and a[1].all(func(x: Variant) -> bool: return x is String) and num(a[2])
+	return false

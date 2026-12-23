@@ -70,8 +70,9 @@ func heard(from: int, d: Array) -> void:
 		"board":
 			if by_desk and from == desk():
 				shown = d[1]
-				if follows() and d.size() > 2:
-					t.board.unpack(Party._unpack(d[2]), Party._unwrap)
+				var whole: Variant = Party._unpack(d[2]) if follows() and d.size() > 2 else null
+				if whole is Dictionary:
+					t.board.unpack(whole, Party._unwrap)
 					t.log_ = shown.log
 					if t.chosen not in t.board.calls:
 						t.chosen = {}

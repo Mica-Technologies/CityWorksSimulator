@@ -38,7 +38,7 @@ var _sent := {}
 var _was_led := 0
 var _cars_at := -10.0
 var _t := {}
-var _applying := false
+var _applying := -1                  # the frame in which something of theirs is being put in
 var _utility := {}
 var _late := {}                      # place id -> state that came before the place was built
 var _cars := {}                      # uid -> Traffic.Car, those shown for somebody else
@@ -73,7 +73,7 @@ func _ready() -> void:
 	multiplayer.connection_failed.connect(func() -> void: leave("Nobody answered at that address."))
 	multiplayer.server_disconnected.connect(func() -> void: leave("The host closed the company."))
 	GameState.remake.connect(func(s: SignalSite) -> void:
-		if not _applying:
+		if _applying != Engine.get_process_frames():
 			touch(s))
 
 
@@ -314,6 +314,8 @@ func _take(from: int, kind: String, data: Variant) -> void:
 	# A stranger may say hello and nothing else.
 	if host and not who.has(from) and kind != "hello":
 		return
+	if not Wire.sane(kind, data):
+		return
 	match kind:
 		"hello": _hello(from, data)
 		"no":
@@ -350,7 +352,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			if from == led:
 				_see_wrecks(data)
 		"train":
-			if from == led:
+			if from == led and int(data[0]) >= 0 and int(data[0]) < game.main.railway.crossings.size():
 				game.main.railway.send(int(data[0]), data[1], data[2], int(data[3]), int(data[4]))
 		"site": _see_site(data)
 		"place": _see_place(data)
@@ -414,9 +416,10 @@ func _welcome(d: Dictionary) -> void:
 	Saves.sent = func(f: String, text: String) -> void:
 		if _keeper(game.trade) == me():
 			_tell(1, "save", [f, text])
-	var sites: Dictionary = _unpack(d.sites)
-	for id: Variant in sites:
-		_see_site([id, sites[id], null])
+	var sites: Variant = _unpack(d.sites)
+	if sites is Dictionary:
+		for id: Variant in sites:
+			_see_site([id, sites[id], null])
 	_clock(d.clock)
 	changed.emit()
 
@@ -426,7 +429,8 @@ static func _pack(v: Variant) -> PackedByteArray:
 
 
 static func _unpack(b: PackedByteArray) -> Variant:
-	return bytes_to_var(b.decompress_dynamic(1 << 25, FileAccess.COMPRESSION_DEFLATE))
+	var raw := b.decompress_dynamic(1 << 25, FileAccess.COMPRESSION_DEFLATE)
+	return bytes_to_var(raw) if not raw.is_empty() else null
 
 
 # ---------------------------------------------------------------- every frame
@@ -701,8 +705,10 @@ func _see_site(d: Array) -> void:
 	var s := _site(d[0])
 	if s == null:
 		return
-	var st: Dictionary = _unpack(d[1]) if d[1] is PackedByteArray else d[1]
-	_applying = true
+	var st: Variant = _unpack(d[1]) if d[1] is PackedByteArray else d[1]
+	if not Wire.site_state(st):
+		return
+	_applying = Engine.get_process_frames()
 	s.visited = true
 	_dirty[s.id] = true
 	var other := Share.into_site(s, st)
@@ -710,7 +716,7 @@ func _see_site(d: Array) -> void:
 		GameState.remake.emit(s)
 	if game.signals.cabs.has(s.id):
 		game.signals.cabs[s.id].follow(d[2])
-	_applying = false
+	_applying = -1
 
 
 func _buildings() -> void:
@@ -743,7 +749,9 @@ func _see_place(d: Array) -> void:
 	var p: Premises.Place = game.main.premises.find(d[0])
 	if p == null:
 		return
-	var st: Dictionary = _unpack(d[1])
+	var st: Variant = _unpack(d[1])
+	if not Wire.place_state(st):
+		return
 	if not p.ready:
 		_late[p.id] = st
 		return
@@ -794,8 +802,6 @@ func _put_cars(b: StreamPeerBuffer, l: Array) -> void:
 
 
 func _see_cars(data: PackedByteArray) -> void:
-	if data.size() < 6:
-		return
 	if data.decode_u16(0) != _got_round:
 		_got_round = data.decode_u16(0)
 		_parts.clear()
@@ -819,7 +825,7 @@ func _see_cars(data: PackedByteArray) -> void:
 
 
 func _get_cars(b: StreamPeerBuffer, t: Traffic, kinds: Array, here_: Dictionary) -> void:
-	for i in b.get_u16():
+	for i in mini(b.get_u16(), (b.get_size() - b.get_position()) / Wire.CAR):
 		var id := b.get_u32()
 		var kind: String = kinds[clampi(b.get_u8(), 0, kinds.size() - 1)]
 		var c: Traffic.Car = _cars.get(id)
@@ -841,6 +847,13 @@ func _get_cars(b: StreamPeerBuffer, t: Traffic, kinds: Array, here_: Dictionary)
 		c.s = b.get_half()
 		var f := b.get_u8()
 		c.want = b.get_16()
+		if not (at.is_finite() and dir.is_finite() and is_finite(c.v + c.acc + c.length + c.s)):
+			here_.erase(id)
+			continue
+		if c.lane >= t.net.lanes.size():
+			c.lane = -1
+		if c.want >= t.net.lanes.size():
+			c.want = -1
 		c.trouble = 1.0 if f & 2 else 0.0
 		c.beacon = f & 4 != 0
 		c.link = {} if not f & 1 else {"mv": "L" if f & 8 else ("R" if f & 16 else "T"), "node": -1, "cars": []}
@@ -849,7 +862,7 @@ func _get_cars(b: StreamPeerBuffer, t: Traffic, kinds: Array, here_: Dictionary)
 		c.pos = at
 		c.dir = dir.normalized()
 		t.cars.append(c)
-		if c.link.is_empty():
+		if c.link.is_empty() and c.lane >= 0:
 			t._enter(t.lane(c.lane), c)
 		if c.beacon:
 			t.beacons.append(c)
