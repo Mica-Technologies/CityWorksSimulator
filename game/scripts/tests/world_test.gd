@@ -100,6 +100,14 @@ func _squares() -> void:
 	g.set_fault(lamp, PowerGrid.OK)
 	check(root.get_node("Lines").mesh.surface_get_array_len(0) > less, "the wires are put back")
 	check(_lamps_at(root, g.light_at(lamp)) == 1, "and its lamp")
+	# What hangs over a sign that is knocked down goes with it, and stays away when the square is made again.
+	var words := root.get_children().filter(func(c: Node) -> bool: return c.has_meta("lettering"))
+	check(not words.is_empty(), "there is lettering in the square")
+	var spot: Vector3 = words[0].position if not words.is_empty() else at
+	var seen := func() -> int: return (world._near[k] as Node3D).get_children().filter(func(c: Node) -> bool: return c.has_meta("lettering") and world._over(c.position, spot) and c.visible).size()
+	var had: int = seen.call()
+	world.set_lettering(spot, false)
+	check(had > 0 and seen.call() == 0, "the names go with the sign")
 	# Gone and come back to: nothing is left behind.
 	world.focus = at + Vector3(1600, 0, 0)
 	await _settle()
@@ -112,6 +120,9 @@ func _squares() -> void:
 	check(_lamps_at(world._near[k], g.light_at(lamp)) == 0, "the power failed while it was loading, and its lamp is dark")
 	g.set_out("test")
 	check(_lamps_at(world._near[k], g.light_at(lamp)) == 1, "and is lit when the power is back")
+	check(seen.call() == 0, "the names are still down")
+	world.set_lettering(spot, true)
+	check(had > 0 and seen.call() == had, "and come back with the new sign")
 	await get_tree().process_frame
 	var known := (world._near.values() + world._far.values()).filter(func(n: Variant) -> bool: return n is Node).size()
 	check(world.get_child_count() == others + known, "squares left behind are let go: %d known, %d there" % [known, world.get_child_count() - others])

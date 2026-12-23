@@ -83,6 +83,26 @@ const run = (exe, a, input = '') => new Promise((done, bad) => {
 	p.on('error', bad); p.on('close', (code) => (code === 0 ? done() : bad(new Error(`${path.basename(exe)}: ${code}\n${err}`))));
 	p.stdin.end(input);
 });
+// What the bank already holds is kept as it is, so that a computer without the work folder says only what is new.
+if (!has('again') && !has('retake')) {
+	const old = [];
+	for (const bank of Object.keys(want)) {
+		const f = path.join(out, bank + '.json');
+		if (!fs.existsSync(f)) continue;
+		const index = JSON.parse(fs.readFileSync(f, 'utf8')), b = fs.readFileSync(path.join(out, bank + '.bank')), head = b.subarray(0, index.head);
+		for (const c of list) {
+			const at = c.bank === bank && !fs.existsSync(c.ogg) && index.clips[c.voice]?.[c.text];
+			if (!at) continue;
+			fs.writeFileSync(c.ogg, Buffer.concat([head, b.subarray(at[0], at[0] + at[1])]));
+			if (!fs.existsSync(c.raw)) fs.writeFileSync(c.raw, '');
+			old.push(c);
+		}
+	}
+	if (old.length) console.log(`  ${old.length} kept from the bank`);
+	await Promise.all(Array.from({ length: 8 }, async () => {
+		while (old.length) { const c = old.shift(); await run('ffmpeg', ['-v', 'error', '-y', '-i', c.ogg, '-ac', '1', '-ar', String(RATE), '-c:a', 'pcm_s16le', c.wav]); }
+	}));
+}
 const find = (d, name) => fs.readdirSync(d, { recursive: true }).map((f) => path.join(d, f)).find((f) => path.basename(f) === name);
 const piper = find(dir, process.platform === 'win32' ? 'piper.exe' : 'piper');
 const groups = {};

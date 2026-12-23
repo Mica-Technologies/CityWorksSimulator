@@ -502,7 +502,7 @@ func _slow() -> void:
 	if GameState.help >= 1:
 		if pl.truck:
 			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), game.devices.at_hand()]]
-			if pl.truck is EngineTruck:
+			if pl.truck is EngineTruck or pl.truck is PoliceCar:
 				s = pl.truck.hints()
 		elif pl.bike:
 			s = [[Keys.title("forward") + " " + Keys.title("back"), "pedal, brake"], [Keys.title("run"), "pedal hard"], [Keys.title("work"), "bell"], [Keys.title("use"), "get off"], [Keys.title("phone"), "phone"]]

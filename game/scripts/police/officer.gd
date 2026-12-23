@@ -48,6 +48,7 @@ var _stage := "clear"
 var _left := 1.5
 var _held := 0.0
 var _rash := 0.0                     # just after two streets were waved on together
+var _told := {}                      # who else has counted for this officer -> what they last said
 
 
 static func at(t: Traffic, s: SignalSite) -> Officer:
@@ -192,14 +193,38 @@ func lets(way: Dictionary) -> bool:
 
 # ---------------------------------------------------------------- what comes of it
 
-func step(dt: float) -> void:
-	clock += dt
+## The time that passes for an officer whose streets are run on another player's computer: that one does the counting.
+func look_on(dt: float) -> void:
 	for i in since.size():
 		since[i] += dt
 	for k: int in waves.keys():
 		waves[k] -= dt
 		if waves[k] <= 0.0:
 			waves.erase(k)
+
+
+## What that computer has counted since it last said so: see PoliceShare._tally.
+func credit(l: Array) -> void:
+	var was: Array = _told.get(l[0], [])
+	if was.is_empty() or l[1] < was[1]:
+		was = [0, 0, 0.0, 0, 0, 0, 0, 0.0]
+	_told[l[0]] = l
+	passed += int(l[1]) - int(was[1])
+	delay += maxf(0.0, l[2] - was[2])
+	near += maxi(0, l[3] - was[3])
+	scares += maxi(0, l[4] - was[4])
+	hits += maxi(0, l[5] - was[5])
+	walked += maxi(0, l[6] - was[6])
+	clash += maxf(0.0, l[7] - was[7])
+	longest = maxi(longest, l[9])
+	most_wait = maxf(most_wait, l[10])
+	for i in mini(queue.size(), l[13].size()):
+		queue[i] = int(l[13][i])
+
+
+func step(dt: float) -> void:
+	clock += dt
+	look_on(dt)
 	var bad := false
 	for i in says.size():
 		queue[i] = 0

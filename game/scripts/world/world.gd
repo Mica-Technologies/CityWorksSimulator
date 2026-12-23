@@ -181,6 +181,27 @@ func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 		_hide(root.get_node(prefab), at, on)
 
 
+## The lettering over one place, such as the street names on a sign that has been knocked down: out of sight, or back.
+## A square that is loaded meanwhile keeps to it.
+var _bare: Array[Vector3] = []
+
+func set_lettering(at: Vector3, on: bool) -> void:
+	_bare = _bare.filter(func(p: Vector3) -> bool: return p.distance_squared_to(at) > 0.01)
+	if not on:
+		_bare.append(at)
+	var roots: Array = _rising.map(func(q: Array) -> Node3D: return q[1])
+	if _near.get(key_at(at)) is Node3D:
+		roots.append(_near[key_at(at)])
+	for root: Node3D in roots:
+		for c in root.get_children():
+			if c.has_meta("lettering") and _over(c.position, at):
+				c.visible = on
+
+
+static func _over(p: Vector3, at: Vector3) -> bool:
+	return absf(p.x - at.x) < 0.3 and absf(p.z - at.z) < 0.3
+
+
 ## What changed in a square while it was being loaded.
 func _catch_up(k: Vector2i) -> void:
 	var late: Dictionary = _late.get(k, {})
@@ -318,7 +339,10 @@ func _rise() -> void:
 			q[1].add_child(q[2].pop_back())
 		elif not q[3].is_empty():
 			# Lettering is laid out on the main thread: fonts are not safe on the others.
-			q[1].add_child(_label(q[3].pop_back()))
+			var sign_ := _label(q[3].pop_back())
+			sign_.set_meta("lettering", true)
+			sign_.visible = not _bare.any(func(p: Vector3) -> bool: return _over(sign_.position, p))
+			q[1].add_child(sign_)
 		else:
 			_rising.pop_front()
 			_in_place(q[0], q[1])
@@ -505,12 +529,18 @@ func _label(l: Dictionary) -> Node3D:
 			SignArt.blade(root, l.t)
 		"speed":
 			SignArt.speed(root, l.t)
+			if l.has("big"):
+				root.scale = Vector3(1.25, 1.2, 1.0)
+		"allway":
+			SignArt.all_way(root)
 		"bike":
 			SignArt.bike(root, l.t)
 		"stop":
 			StopArt.stop(root, l)
 		"buslane":
 			StopArt.lane(root)
+		"busend":
+			StopArt.lane_ends(root)
 	return root
 
 
