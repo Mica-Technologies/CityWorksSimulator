@@ -45,6 +45,7 @@ var _tower: Node3D
 var _t := 0.0
 var _blink := 0.0
 var _steel := 42.0
+var tenant := true                  # somebody else's antennas hang below ours
 
 
 static func build(net_: RadioNet, id: String) -> SiteArt:
@@ -143,8 +144,18 @@ func _use(parent: Node3D, key: String, at: Vector3, size: Vector3, name_: Varian
 
 # ---------------------------------------------------------------- the yard
 
+## No fence and no gravel: on a roof, or on somebody else's land.
+func _bare() -> bool:
+	return site.kind == "roof"
+
+
+## What the notice on the fence calls the site, and whose it is.
+func _notice() -> Array:
+	return ["RADIO SITE %d" % site.number, "City Radio Shop"]
+
+
 func _yard() -> void:
-	var roof := site.kind == "roof"
+	var roof := _bare()
 	var kit := {}
 	if not roof:
 		# Gravel on a bed deep enough for the slope it stands on.
@@ -266,10 +277,10 @@ func _fence() -> void:
 	add_child(sign_)
 	SignArt.plate(sign_, 0.46, 0.60, Color(0.93, 0.93, 0.91), Color(0.03, 0.10, 0.35))
 	SignArt.text(sign_, "NOTICE", 0.075, Color(0.03, 0.10, 0.35), Vector3(0, 0.215, 0.006))
-	SignArt.text(sign_, "RADIO SITE %d" % site.number, 0.048, Color(0.05, 0.05, 0.05), Vector3(0, 0.115, 0.006))
+	SignArt.text(sign_, _notice()[0], 0.048, Color(0.05, 0.05, 0.05), Vector3(0, 0.115, 0.006))
 	SignArt.text(sign_, site.title.to_upper(), 0.040, Color(0.05, 0.05, 0.05), Vector3(0, 0.050, 0.006), 0.40)
 	for i in 3:
-		SignArt.text(sign_, ["Radio energy past this point", "may be over the public limit.", "City Radio Shop"][i], 0.024, Color(0.05, 0.05, 0.05), Vector3(0, -0.04 - i * 0.055, 0.006), 0.41)
+		SignArt.text(sign_, ["Radio energy past this point", "may be over the public limit.", _notice()[1]][i], 0.024, Color(0.05, 0.05, 0.05), Vector3(0, -0.04 - i * 0.055, 0.006), 0.41)
 
 
 func _links(parent: Node3D, at: Transform3D, size: Vector2) -> void:
@@ -917,7 +928,7 @@ func _pole(h: float) -> void:
 	Hardware.box(pk, "galv", _at(0.0, 1.1, -0.60), Vector3(0.12, 0.30, 0.02))
 	# The phone carrier's sectors, on a three-sided frame below ours.
 	var py := h - 7.0
-	for f in 3:
+	for f in 3 if tenant else 0:
 		var turn := Transform3D(Basis(Vector3.UP, TAU * f / 3.0 + 0.4), Vector3(0, py, 0))
 		for y: float in [-0.55, 0.55]:
 			Hardware.tube(pk, "galv", [turn * Vector3(-1.45, y, -1.05), turn * Vector3(1.45, y, -1.05)], [0.030, 0.030], 8)

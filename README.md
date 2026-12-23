@@ -18,6 +18,11 @@ Programs go into portables on the shop's bench, cables and antennas into the veh
 with towers stand in the city: find the wet jumper, the dead rectifier or the slipped clock, tell dispatch,
 turn the transmitters off, climb, mend it, and measure it again.
 
+**Cell technician.** You keep the bars on every phone in the city. Eight cell sites on towers, on a roof and on
+the water tower, and two dozen small cells on street lights: read the site on the laptop, lock the sector, put on
+the harness and the RF monitor, climb, and mend a wet jumper, a rusty connector or an antenna the storm turned.
+While a site is down, your own phone shows it.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
@@ -121,6 +126,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/jobs` | the faults, the calls and the marking |
 | `game/scripts/fire`, `game/scripts/life` | the life safety trade, and the buildings with their fire alarm systems |
 | `game/scripts/radio_net`, `game/scripts/radio` | the radio trade with its system and sites, and the dispatcher |
+| `game/scripts/cell` | the cell trade: its network, sites and small cells |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |

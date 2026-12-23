@@ -10,6 +10,7 @@ const CHANNEL := {"Police": 1001, "Fire": 2001, "City works": 4001}
 const TRACK := 1.9                  # half the width of the way up
 
 var game: Game
+var trade_id := "radio"             # whose hands open the doors to the roof
 var net := RadioNet.new()
 var ready_ := false                 # the map has radio sites
 var sites := {}                     # id -> SiteArt
@@ -305,7 +306,7 @@ func _steel_door(n: Node3D, says: String) -> void:
 
 func _use(n: Node3D, name_: String, hint: String, act: Callable) -> Usable:
 	var u := Usable.make(n, Vector3(0, 1.1, -0.06), Vector3(1.0, 2.1, 0.14), name_, func() -> void:
-		if game.trade == "radio":
+		if game.trade == trade_id:
 			act.call(), hint)
 	u.reach = 3.0
 	return u
