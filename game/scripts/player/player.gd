@@ -305,7 +305,7 @@ func _process(delta: float) -> void:
 
 func _ride() -> void:
 	var b := truck.global_basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
-	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * Truck.SEAT)
+	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * truck.eye_at)
 	global_position = truck.global_position
 
 

@@ -373,6 +373,9 @@ func _drive_units(delta: float) -> void:
 
 func _arrived(u: Unit) -> void:
 	var c: Dictionary = u.call
+	if u.kind == "Police" and c.kind in ["dark", "crash_pole"] and c.get("site") is SignalSite:
+		# Somebody in the middle of the junction until the signal crew is done.
+		game.police.details.send(c.site)
 	var first: bool = c.units.filter(func(o: Unit) -> bool: return o.state == "there").size() == 1
 	var d := game.air.desk
 	var key := ""
@@ -421,6 +424,8 @@ func _step(c: Dictionary, delta: float) -> void:
 
 func _done(c: Dictionary) -> void:
 	calls.erase(c)
+	if c.get("site") is SignalSite:
+		game.police.details.recall(c.site)
 	if is_same(chosen, c):
 		chosen = {}
 	for u: Unit in c.units:

@@ -476,6 +476,7 @@ func _camera(v: VBoxContainer) -> void:
 		DirAccess.make_dir_recursive_absolute("user://photos")
 		var to := "user://photos/%s.jpg" % Time.get_datetime_string_from_system().replace(":", "-")
 		_lens_port.get_texture().get_image().save_jpg(to, 0.92)
+		GameState.deed.emit("photo", null, _lens.global_transform)
 		GameState.toast.emit("Saved to your photos.", "good"), true)
 
 
