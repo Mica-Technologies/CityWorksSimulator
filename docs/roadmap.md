@@ -30,6 +30,8 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
 - **Playing together:** radio repairs, water, paving, power outages and turnouts are not shared yet. Nobody has
   tried two real computers or a real microphone.
 - **Signal technician:** start the day at the signal shop. Guide pages for the detector types.
+- **Bicycles to ride:** a technician can take a bicycle to a job close by. It carries a small bag of supplies,
+  not what the truck does.
 - **Speed:** big buildings draw about 1,500 separate wall meshes; joining them is the main saving.
 - **Looks:** older vehicle shapes, bare upper walls in some shops, the title camera close to the van, blocky
   close-ups of the street light head and fallen limbs, and speckled shadows on bark.
