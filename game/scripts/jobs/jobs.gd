@@ -137,7 +137,7 @@ func fill(near: Vector3, count := 4) -> void:
 		if ids.is_empty():
 			return
 		var kind: String = ids[_rng.randi() % ids.size()]
-		var list := signals.sites.filter(func(s: SignalSite) -> bool: return suits(kind, s) and s.at.distance_to(near) < 2600.0 and not _busy(s))
+		var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
 		if list.is_empty():
 			continue
 		# The worst kept of three.
