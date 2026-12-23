@@ -227,6 +227,12 @@ static func from_surfaces(list: Array) -> ArrayMesh:
 ## Adds what a tool has made to a mesh. Two faces back to back leave a point with no normal, which the renderer turns
 ## into a blot of light; such a point looks up.
 static func finish(st: SurfaceTool, m: ArrayMesh) -> void:
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays(st))
+
+
+## What a tool has made, with corners that are the same kept once: that takes a third of the memory.
+static func arrays(st: SurfaceTool) -> Array:
+	st.index()
 	var a := st.commit_to_arrays()
 	var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
 	var bad := false
@@ -234,11 +240,9 @@ static func finish(st: SurfaceTool, m: ArrayMesh) -> void:
 		if not normals[i].is_finite() or normals[i].length_squared() < 0.25:
 			normals[i] = Vector3.UP
 			bad = true
-	if not bad:
-		st.commit(m)
-		return
-	a[Mesh.ARRAY_NORMAL] = normals
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	if bad:
+		a[Mesh.ARRAY_NORMAL] = normals
+	return a
 
 
 static func _st(kit: Dictionary, key: String) -> SurfaceTool:
