@@ -103,7 +103,7 @@ var _ways := 0
 var _seen := 0.0
 var _look := 0.0
 var _rng := RandomNumberGenerator.new()
-var _mm := {}
+var _view := CarView.new()
 var _conflicts := {}
 var _boxes: Array[AnimatableBody3D] = []
 var _shapes: Array[BoxShape3D] = []
@@ -136,19 +136,11 @@ func setup(n: Dictionary, s: Signals) -> void:
 	_edge_lanes()
 	add_child(riders)
 	riders.setup(self)
+	add_child(_view)
+	var room := {}
 	for kind: Array in MIX:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.use_custom_data = true
-		mm.mesh = Vehicles.mesh(kind[0])
-		mm.instance_count = 260 if kind[1] > 0.1 else 60
-		mm.visible_instance_count = 0
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.custom_aabb = AABB(Vector3(-6000, -100, -6000), Vector3(12000, 400, 12000))
-		add_child(mi)
-		_mm[kind[0]] = mm
+		room[kind[0]] = CarView.MOST if kind[0] in World.PARKED else 60
+	_view.setup(room)
 	for i in 14:
 		var b := AnimatableBody3D.new()
 		b.sync_to_physics = false
@@ -285,6 +277,17 @@ static func along(pts: PackedVector3Array, cum: PackedFloat32Array, s: float) ->
 	var b := pts[i]
 	var span := cum[i] - cum[i - 1]
 	return [a.lerp(b, (s - cum[i - 1]) / maxf(span, 0.001)), (b - a).normalized()]
+
+
+## The place alone, for those who do not ask the way: it is wanted several times for every car in every step.
+static func point(pts: PackedVector3Array, cum: PackedFloat32Array, s: float) -> Vector3:
+	if s <= 0.0:
+		return pts[0]
+	var n := pts.size()
+	if s >= cum[n - 1]:
+		return pts[n - 1]
+	var i := clampi(cum.bsearch(s), 1, n - 1)
+	return pts[i - 1].lerp(pts[i], (s - cum[i - 1]) / maxf(cum[i] - cum[i - 1], 0.001))
 
 
 # ---------------------------------------------------------------- who is about
@@ -1338,10 +1341,12 @@ func _place(c: Car) -> void:
 	var over := c.length * 0.18
 	var base := c.length * 0.58
 	var front := along(pts, cum, c.s)
-	var nose: Vector3 = front[0] + Vector3(-front[1].z, 0, front[1].x).normalized() * c.lat
+	var ahead: Vector3 = front[1]
+	var tip: Vector3 = front[0]
+	var nose := tip + Vector3(-ahead.z, 0, ahead.x).normalized() * c.lat
 	if c.pos == Vector3.ZERO:
-		var d: Vector3 = front[0] - along(pts, cum, c.s - over - base)[0]
-		d = d.normalized() if d.length() > 1.0 else front[1]
+		var d := tip - point(pts, cum, c.s - over - base)
+		d = d.normalized() if d.length() > 1.0 else ahead
 		c.steer = nose - d * over
 		c.rear = c.steer - d * base
 	else:
@@ -1349,16 +1354,16 @@ func _place(c: Car) -> void:
 		c.rear = c.steer + (c.rear - c.steer).normalized() * base
 	# The road under each axle, where the way reaches back that far.
 	if c.s > over:
-		c.steer.y = lerpf(c.steer.y, along(pts, cum, c.s - over)[0].y, 0.3)
+		c.steer.y = lerpf(c.steer.y, point(pts, cum, c.s - over).y, 0.3)
 	if c.s > over + base:
-		c.rear.y = lerpf(c.rear.y, along(pts, cum, c.s - over - base)[0].y, 0.3)
+		c.rear.y = lerpf(c.rear.y, point(pts, cum, c.s - over - base).y, 0.3)
 	c.dir = (c.steer - c.rear).normalized()
 	c.pos = c.steer + c.dir * (over - c.length * 0.5)
 	var half := c.length * 0.5
 	if c.s > half:
-		c.course = (front[0] - along(pts, cum, c.s - half)[0]).normalized()
+		c.course = (tip - point(pts, cum, c.s - half)).normalized()
 	else:
-		c.course = c.dir.lerp(front[1], 0.5).normalized()
+		c.course = c.dir.lerp(ahead, 0.5).normalized()
 
 
 ## The lanes that come up to a signal, and those that leave it.
@@ -1394,33 +1399,26 @@ func shown_at(c: Car) -> Transform3D:
 
 func _draw(f: float) -> void:
 	_part = f
-	var n := {}
-	for k: String in _mm:
-		n[k] = 0
+	_view.begin(focus)
 	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
 	var close: Array = []
 	for c in cars:
-		var mm: MultiMesh = _mm[c.kind]
-		var i: int = n[c.kind]
-		if i >= mm.instance_count:
-			continue
 		var p := c.old_pos.lerp(c.pos, f)
-		var d := c.old_dir.lerp(c.dir, f)
-		var b := Basis.looking_at(d, Vector3.UP)
-		mm.set_instance_transform(i, Transform3D(b, p))
-		mm.set_instance_color(i, c.paint)
+		var far := p.distance_squared_to(focus)
+		if far > 8100.0 and not _view.seen(p):
+			continue
+		var b := Basis.looking_at(c.old_dir.lerp(c.dir, f), Vector3.UP)
 		var turn := ""
 		if not c.link.is_empty():
 			turn = c.link.mv
-		elif c.want >= 0 and lane(c.lane).length - c.s < 55.0 and c.want < lane(c.lane).next.size():
-			turn = lane(c.lane).next[c.want].mv
-		mm.set_instance_custom_data(i, Color(1.0 if dark else 0.0, 1.0 if c.acc < -0.6 or c.v < 0.2 else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
-		n[c.kind] = i + 1
-		var far := p.distance_squared_to(focus)
+		elif c.want >= 0:
+			var l := lane(c.lane)
+			if l.length - c.s < 55.0 and c.want < l.next.size():
+				turn = l.next[c.want].mv
+		_view.add(c.kind, Transform3D(b, p), c.paint, Color(1.0 if dark else 0.0, 1.0 if c.acc < -0.6 or c.v < 0.2 else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
 		if far < 8100.0:
 			close.append([far, c, p, b])
-	for k: String in _mm:
-		_mm[k].visible_instance_count = n[k]
+	_view.finish()
 	close.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 	for i in _boxes.size():
 		var bx := _boxes[i]

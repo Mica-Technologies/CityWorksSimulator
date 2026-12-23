@@ -4,11 +4,13 @@ extends Node
 ## order, a purchase or a call that is taken or given up, every couple of minutes, and when the player goes to another
 ## window or closes the game. A finished call is saved by the trade itself. `Game.save_now` does it at once.
 ##
-## A call in hand is not saved half done. It goes back on the list as it was before it was taken, with the parts that
-## went into it back in the truck, and starts over.
+## A call in hand is saved twice: as it was before it was taken, and as it stands. It is always read back the first way,
+## on top of the list with the parts that went into it back in the truck. Then, if the trade can, it is taken up again
+## where it was left. If anything about that does not come out right, the call simply starts over.
 
 const EVERY := 150.0                # seconds between saves when nothing else asks for one
 const SOON := 20.0                  # after something small has changed
+const OVER := "You were in the middle of a call: %s. It's back on your list, ready to start over."
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game
@@ -18,7 +20,10 @@ var _guest := false                 # the career is kept in somebody else's comp
 var _where := {}                    # where the truck and the bicycle were, when that could last be said
 var _resting := false               # between one day and the next
 var _studies := false               # a timing study has changed
-var _resumed := ""                  # the call that starts over
+var _resumed := ""                  # the call that was in hand
+var _held := {}                     # and itself, on top of the list
+var _half := {}                     # how far it had got, until all of that is back
+var _before := []                   # the parts as they are when it starts over
 
 
 func _ready() -> void:
@@ -46,6 +51,8 @@ func _process(delta: float) -> void:
 		_due -= delta
 	if _due <= 0.0:
 		save_now()
+	if not _half.is_empty() and game.started and not game._moving:
+		_finish()
 	var why := Saves.trouble()
 	if why != "":
 		GameState.toast.emit(why, "danger")
@@ -82,9 +89,42 @@ func common(work: Node) -> Dictionary:
 	var busy: bool = not work.active.is_empty()
 	var out := {"stock": BikeBag.kept(busy), "bag": _things(BikeBag.items, busy), "hands": _things(Kit.carried, busy), "map": GameState.map_id, "city": city(),
 		"calls": work.open.map(pack_job.bind(work is Jobs)).filter(func(j: Dictionary) -> bool: return not j.is_empty()), "where": where()}
-	if busy and not work.as_taken.is_empty():
-		out.held = work.as_taken
+	if busy:
+		if not work.as_taken.is_empty():
+			out.held = work.as_taken
+		out.half = half(work)
+	else:
+		out.left = left(work)
 	return out
+
+
+## The job in hand as it stands, or {} when it can only start over.
+func half(work: Node) -> Dictionary:
+	var d := {}
+	if _half.is_empty():
+		d = {"own": work.pack_job(), "done": _done(work)}
+		if d.own.is_empty():
+			return {}
+	else:
+		# Nothing could be done at it yet.
+		d = {"own": _half.own, "done": _half.done}
+	d.merge({"minutes": work.minutes, "spent": Kit.spent, "used": Kit.used, "stock": BikeBag.kept(), "bag": _things(BikeBag.items, false), "hands": _things(Kit.carried, false)})
+	if work is Crew and Share.plain(work.helper._seen):
+		d.seen = work.helper._seen
+	if not Share.plain(d):
+		push_warning("%s: this job cannot be written down" % work.active.kind)
+		return {}
+	return JSON.from_native(d)
+
+
+## What the trade has left changed in the city with no job in hand: a valve that is shut, a hydrant that runs.
+func left(work: Node) -> Dictionary:
+	var d := Unfinished.tables(work.shared()) if work is Crew else {}
+	return JSON.from_native(d) if not d.is_empty() and Share.plain(d) else {}
+
+
+static func _done(work: Node) -> Array:
+	return work.checks().map(func(q: Array) -> bool: return bool(q[1]))
 
 
 ## Puts it back. An older save has no list of calls: then there are new ones, as there always were.
@@ -96,6 +136,8 @@ func bring_back(work: Node, d: Dictionary) -> void:
 	_take_out(d.get("hands", []), Kit.carried, Kit.CARRY)
 	_where = {}
 	_resumed = ""
+	_held = {}
+	_half = {}
 	# Another city, or this one built again: the same numbers are other streets now.
 	if d.get("city", "") != city():
 		return
@@ -103,11 +145,126 @@ func bring_back(work: Node, d: Dictionary) -> void:
 	var held := unpack_job(work, d.get("held", {}))
 	if not held.is_empty():
 		_resumed = held.title
+		_held = held
 		work.open.append(held)
+	_half = _native(d.get("half"))
+	if work is Crew and d.has("left"):
+		Unfinished.set_tables(work.shared(), _native(d.left))
 	for q: Variant in d.get("calls", []):
 		var j := unpack_job(work, q)
 		if not j.is_empty():
 			work.open.append(j)
+
+
+static func _native(v: Variant) -> Dictionary:
+	var d: Variant = JSON.to_native(v) if v is Dictionary and not v.is_empty() else {}
+	return d if d is Dictionary else {}
+
+
+# ---------------------------------------------------------------- the job in hand
+
+## Takes the call up again where it was left. The rest follows when its scene stands.
+func _take_up() -> void:
+	var d := _half
+	_half = {}
+	var work: Node = game.work
+	if d.is_empty() or Party.on or not work.active.is_empty() or not d.has_all(["own", "done", "minutes", "spent", "used", "stock", "bag", "hands"]):
+		return
+	var j := _held
+	if j.is_empty() and work is Jobs:
+		# An inspection is never on the list: what was saved of it is all there is.
+		var q: Variant = Party._unwrap(d.own.job)
+		if q.get("site") == null:
+			return
+		j = q.duplicate(true)
+		_resumed = str(j.title)
+	if j.is_empty():
+		return
+	_before = [Kit.stock.duplicate(), Kit.carried.duplicate(), BikeBag.items.duplicate()]
+	var dice: Variant = d.own.job.get("dice")
+	if dice is Dictionary:
+		j.dice = dice.duplicate()
+	var was: Dictionary = {} if _held.is_empty() else pack_job(_held, work is Jobs)
+	if work is Jobs:
+		work.take_up(j)
+	else:
+		work.take(j)
+	work.as_taken = was
+	for k: String in d.stock:
+		if Kit.stock.has(k):
+			Kit.stock[k] = int(d.stock[k])
+	_take_out(d.bag, BikeBag.items, BikeBag.ROOM)
+	_take_out(d.hands, Kit.carried, Kit.CARRY)
+	Kit.chosen = 0
+	Kit.spent = float(d.spent)
+	Kit.used = (d.used as Dictionary).duplicate()
+	work.minutes = float(d.minutes)
+	_half = d
+	if work.built():
+		_finish()
+	elif work.unpack_far(d.own):
+		_back()
+	else:
+		_over()
+
+
+## The scene stands: everything that was done at it is done again.
+func _finish() -> void:
+	var work: Node = game.work
+	if work.active.is_empty():
+		_half = {}
+		return
+	if not work.built():
+		return
+	var d := _half
+	_half = {}
+	if work is Crew:
+		work.helper._job = work.active
+		work.helper._seen = (d.get("seen", {}) as Dictionary).duplicate()
+	if not work.unpack_job(d.own):
+		_over()
+		return
+	# What was done has to be done still, or there would be no end to it.
+	var now := _done(work)
+	var was: Array = d.done
+	if now.size() != was.size() or range(was.size()).any(func(i: int) -> bool: return was[i] and not now[i]):
+		push_warning("%s: did not come back as it was: %s, now %s" % [work.active.kind, was, work.checks()])
+		_over()
+		return
+	if _where.get("cones", false) and _spot(_where.get("truck")).size() > 0 and game.truck.global_position.distance_to(_spot(_where.truck)[0]) < 3.0:
+		game.truck.set_cones(true)
+	_back()
+	work.changed.emit()
+
+
+func _back() -> void:
+	if _resumed != "":
+		GameState.toast.emit("You're back on your call: %s. It's just as you left it." % _resumed.to_lower(), "info")
+	_resumed = ""
+
+
+## It cannot be put back as it was: the call is on the list again, and the parts are in the truck.
+func _over() -> void:
+	var work: Node = game.work
+	var title: String = work.active.title
+	_half = {}
+	if work is Jobs:
+		work.heal(work.active.site)
+	else:
+		work._clear_the_scene()
+	var j := unpack_job(work, work.as_taken)
+	work.active = {}
+	work.minutes = 0.0
+	Kit.stock = _before[0]
+	Kit.carried.assign(_before[1])
+	BikeBag.items.assign(_before[2])
+	Kit.chosen = 0
+	Kit.begin_job()
+	if not j.is_empty():
+		work.open.push_front(j)
+		GameState.toast.emit(OVER % title.to_lower(), "info")
+	_resumed = ""
+	work.changed.emit()
 
 
 func city() -> String:
@@ -171,7 +328,7 @@ func unpack_job(work: Node, q: Variant) -> Dictionary:
 func where() -> Dictionary:
 	if _resting or not game.started or game._moving or not game.truck.is_inside_tree():
 		return _where
-	_where = {"truck": _stand(game.truck)}
+	_where = {"truck": _stand(game.truck), "cones": game.truck.get("cones") == true}
 	var b := game.bikes.bike
 	if not b.stowed:
 		_where.bike = _stand(b)
@@ -243,8 +400,9 @@ func began(how: String) -> void:
 	if Saves.fell.has(Saves.at(file())):
 		Saves.fell.erase(Saves.at(file()))
 		GameState.toast.emit("Your last save was damaged, so you're back at the one before it. You may have lost a few minutes.", "warn")
+	_take_up()
 	if _resumed != "":
-		GameState.toast.emit("You were in the middle of a call: %s. It's back on your list, ready to start over." % _resumed.to_lower(), "info")
+		GameState.toast.emit(OVER % _resumed.to_lower(), "info")
 		_resumed = ""
 
 

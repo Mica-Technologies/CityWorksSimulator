@@ -37,6 +37,10 @@ truck to a crash a minute or two after the police, and the lanes open as each ca
 **Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
 turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
 
+**Drawing cars.** `car_view.gd` draws every car, driving or parked. Near the eye it is the real mesh, with a copy in one
+piece for its shadow; farther off it is `Vehicles.plain`, the same shape with its corners pulled together on a grid. A new
+kind of car needs nothing more than its real mesh. Squares of the map far from the player come in blocks of sixteen.
+
 **The work bicycle.** `work_bike.gd` is power on the pedals against drag, rolling and the slope; the bars turn only as
 far as a rider would lean. It feels for the ground under each wheel and just ahead, so a kerb is ridden up and stairs
 are a wall. `bikes.gd` keeps it and puts whoever rides one, here or in another player's game, among the guests of
@@ -58,8 +62,11 @@ place, and the one before stays as `.old`. `Saves.open` finds the newest copy th
 up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
-calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand is not
-saved half done. It goes back on top of the list as it was, with the parts it used back in the truck, and starts over.
+calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
+is saved as far as it has got where its trade can put all of it back: signals, water, power, roads, radio and cell. The
+trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
+was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
+`pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
 A trade adds its own with `_more` and `_bring_back`. What a sanitation truck has in it stays in that truck when another
 is taken, until the night shift empties it. A test writes to memory (`Saves.away`) or to a folder of its own
 (`Saves.folder`); `Saves` itself refuses to write a player's folder in one.
@@ -164,6 +171,8 @@ transformers, broken parts. `ledger.gd` finds what has changed in them and sends
 order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
 lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
 nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
+One player's computer runs the cars for everybody nearby. An officer who directs traffic on another one is told of there
+by `police_share.gd`: a second officer says the same words to those cars, and the count of who waited and who met comes back.
 
 **Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
 them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is

@@ -220,6 +220,47 @@ func arrive() -> void:
 	pass
 
 
+# ---------------------------------------------------------------- a job that is half done when the game is closed
+
+## The job in hand as it stands, for the save. {} when it can only start over, as it does until a trade knows how to put
+## everything of its own back. Such a trade begins with `_as_it_stands` and adds to it. What moves, or is in the hands,
+## is left out: it comes back at rest.
+func pack_job() -> Dictionary:
+	return {}
+
+
+func _as_it_stands() -> Dictionary:
+	return {"job": Unfinished.slim(active), "city": Unfinished.tables(shared())}
+
+
+## Puts it back over the scene as it has just been set, once `built` says that it stands. False when it cannot be done.
+func unpack_job(d: Dictionary) -> bool:
+	Unfinished.lay_over(active, d.job)
+	Unfinished.set_tables(shared(), d.city)
+	return true
+
+
+## The same while the player is still far from it: only what is known without the scene. The rest comes when it stands.
+func unpack_far(d: Dictionary) -> bool:
+	Unfinished.lay_over(active, d.job)
+	Unfinished.set_tables(shared(), d.city)
+	return true
+
+
+## Whether all of the job's scene stands, for a trade that builds some of it only when the player gets near.
+func built() -> bool:
+	return true
+
+
+## Before anything about a job is left to chance: when it comes back from a save, the dice fall the same way again.
+func same_dice(what: String) -> void:
+	var d: Dictionary = active.get_or_add("dice", {})
+	if d.has(what):
+		_rng.state = d[what]
+	else:
+		d[what] = _rng.state
+
+
 # ---------------------------------------------------------------- what the others in the company see of it
 
 ## Tables of what this trade has changed in the city: [name, read, write, stays, gist], as Ledger.table takes them.
@@ -418,6 +459,7 @@ func take(j: Dictionary) -> void:
 	minutes = 0.0
 	Kit.begin_job()
 	game.keeper.soon()
+	same_dice("scene")
 	_set_the_scene()
 	changed.emit()
 

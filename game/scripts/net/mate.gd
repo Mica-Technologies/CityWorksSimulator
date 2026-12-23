@@ -23,6 +23,8 @@ var _walk := Glide.make(Transform3D.IDENTITY, 1.2)
 var _drive := Glide.make(Transform3D.IDENTITY, 1.2)
 var _pitch := 0.0
 var _new := true
+var _aboard: Array = []             # in a train: see Metro.seat_of
+var _in := Vector2.ZERO             # where in it they are shown: across, and along from its head
 var _kind := ""
 var _block := AnimatableBody3D.new()
 var _playback: AudioStreamGeneratorPlayback
@@ -85,6 +87,10 @@ func pose(p: Array) -> void:
 	truck_at = p[5]
 	_drive.aim(truck_at)
 	wheels.pose(p[9] if p.size() > 9 else [])
+	var was := _aboard
+	_aboard = p[10] if p.size() > 10 else []
+	if not _aboard.is_empty() and (was.is_empty() or was[0] != _aboard[0]):
+		_in = Vector2(_aboard[2], _aboard[1] * MetroTrain.CAR + _aboard[3])
 	if _kind != str(p[6]):
 		_kind = p[6]
 		ride.multimesh.instance_count = 0
@@ -108,6 +114,8 @@ func pose(p: Array) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _aboard.is_empty() and _ride_along(delta):
+		return
 	var k := 1.0 - exp(-delta * 14.0)
 	var was := global_position
 	global_transform = _walk.step(delta)
@@ -125,6 +133,34 @@ func _process(delta: float) -> void:
 	body.walk(speed if speed > 0.2 else 0.0, delta)
 	body._to(Human.HEAD, _pitch * 0.7, 0.0, 0.0, 0.4)
 	body.scale.y = lerpf(body.scale.y, 0.72 if low else 1.0, k)
+
+
+## In a train they stand where they are in it, however far that train is from where it is for them.
+func _ride_along(delta: float) -> bool:
+	var to := Vector2(_aboard[2], _aboard[1] * MetroTrain.CAR + _aboard[3])
+	var was := _in
+	_in = to if _in.distance_to(to) > MetroTrain.CAR else _in.lerp(to, 1.0 - exp(-delta * 10.0))
+	var i := clampi(roundi(_in.y / MetroTrain.CAR), 0, MetroTrain.CARS - 1)
+	var car: Node3D = game.main.metro.car_of(_aboard[0], i)
+	if car == null:
+		return false
+	var at := car.global_transform * Transform3D(Basis(Vector3.UP, _aboard[4]), Vector3(_in.x, MetroCars.FLOOR, _in.y - i * MetroTrain.CAR))
+	global_transform = at
+	_walk.jump(at)
+	speed = lerpf(speed, was.distance_to(_in) / maxf(delta, 0.001), 1.0 - exp(-delta * 17.0))
+	body.visible = game.player.cam.global_position.distance_to(at.origin + Vector3(0, 1.6, 0)) > 0.55
+	tag.global_position = at.origin + Vector3(0, 2.05, 0)
+	talking = maxf(0.0, talking - delta)
+	voice.volume_db = GameState.voice_db
+	tag.modulate = UI.DARK.GREEN if talking > 0.0 else Color.WHITE
+	_feed()
+	body.scale.y = 1.0
+	if _aboard[5]:
+		body.sit(delta, 0.45)
+	else:
+		body.walk(speed if speed > 0.2 else 0.0, delta)
+		body._to(Human.HEAD, _pitch * 0.7, 0.0, 0.0, 0.4)
+	return true
 
 
 ## Speech that has come over the network, near them, played where they stand.

@@ -180,6 +180,37 @@ func _draw() -> void:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 
 
+# ---------------------------------------------------------------- for the save
+
+func kept() -> Dictionary:
+	var all := PackedFloat32Array()
+	for st: Array in _strokes:
+		all.append(st.size())
+		for q: Array in st:
+			all.append_array([q[0].x, q[0].y, q[0].z, q[1].x, q[1].z, q[2]])
+	var d := Unfinished.props(self, ["thick", "off_sum", "off_n", "stray", "wet", "smeared", "colour", "phase"])
+	d.strokes = Unfinished.squeeze(all)
+	return d
+
+
+func keep(d: Dictionary) -> void:
+	var all := Unfinished.spread(d.strokes)
+	d = d.duplicate()
+	d.erase("strokes")
+	Unfinished.set_props(self, d)
+	_strokes.clear()
+	_open = []
+	var i := 0
+	while i < all.size():
+		var st := []
+		for k in int(all[i]):
+			var o := i + 1 + k * 6
+			st.append([Vector3(all[o], all[o + 1], all[o + 2]), Vector3(all[o + 3], 0, all[o + 4]), all[o + 5]])
+		_strokes.append(st)
+		i += 1 + st.size() * 6
+	_stale = true
+
+
 # ---------------------------------------------------------------- how it stands
 
 func covered() -> float:

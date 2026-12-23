@@ -19,7 +19,9 @@ A bank holds many Ogg files. All begin with the same 4 kB, so that is kept once,
 says where each clip is and how long. These are not resources to Godot: an export has to include
 `sounds/dispatch/*` by its filter.
 
-After a change to `phrases.json`, or to the street names, run it again: only what is new is recorded.
+After a change to `phrases.json`, or to the street names, run it again: only what is new is recorded. On a computer
+that has never recorded, the clips already in the banks are kept as they are and only the missing ones are said.
+The ffmpeg must have the libvorbis encoder (on macOS, Homebrew's `ffmpeg-full`).
 `--list` shows what would be said. The build measures every clip and names those whose length or loudness is
 not what their words should give, which is how a clip with lost or invented words shows. `--retake` says those
 again: no two takes are alike.

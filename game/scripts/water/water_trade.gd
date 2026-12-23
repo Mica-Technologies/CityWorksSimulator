@@ -344,17 +344,21 @@ func _dig() -> void:
 		s.filled = true
 		things.pit.queue_free()
 		things.erase("pit")
-		var patch := MeshInstance3D.new()
-		var m := BoxMesh.new()
-		m.size = Vector3(1.75, 0.03, 2.35)
-		patch.mesh = m
-		var a := StandardMaterial3D.new()
-		a.albedo_color = Color(0.022, 0.022, 0.024)
-		a.roughness = 0.95
-		patch.material_override = a
-		_stand("patch", patch, i.at + Vector3(0, 0.008, 0))
-		_lie(patch)
+		_patch(i.at)
 	_noise(i.at, "rattle")
+
+
+func _patch(at: Vector3) -> void:
+	var patch := MeshInstance3D.new()
+	var m := BoxMesh.new()
+	m.size = Vector3(1.75, 0.03, 2.35)
+	patch.mesh = m
+	var a := StandardMaterial3D.new()
+	a.albedo_color = Color(0.022, 0.022, 0.024)
+	a.roughness = 0.95
+	patch.material_override = a
+	_stand("patch", patch, at + Vector3(0, 0.008, 0))
+	_lie(patch)
 
 
 func _flooded() -> bool:
@@ -466,21 +470,7 @@ func _meter_use() -> void:
 	var i: Dictionary = active.info
 	if not i.step.has("lid"):
 		i.step.lid = true
-		things.lid.position += Vector3(0.45, 0.01, 0.2)
-		var m := MeshInstance3D.new()
-		var pl := PlaneMesh.new()
-		pl.size = Vector2(0.5, 0.5)
-		m.mesh = pl
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://shaders/pit.gdshader")
-		mat.set_shader_parameter("half_size", Vector2(0.24, 0.24))
-		mat.set_shader_parameter("depth", 0.7)
-		mat.set_shader_parameter("pipe_r", 0.05)
-		mat.set_shader_parameter("pipe_y", 0.42)
-		mat.set_shader_parameter("pipe_color", Color(0.45, 0.24, 0.07))
-		mat.set_shader_parameter("crack", 0.0)
-		m.material_override = mat
-		_stand("hole", m, i.at + Vector3(0, 0.018, 0))
+		_lift_lid()
 	elif Kit.tool == "meter":
 		i.step.read = true
 		deed("read", [_in(), _in() if i.meter == "good" else 0.0])
@@ -492,6 +482,24 @@ func _meter_use() -> void:
 		things.lid.position -= Vector3(0.45, 0.01, 0.2)
 		things.hole.queue_free()
 		things.erase("hole")
+
+
+func _lift_lid() -> void:
+	things.lid.position += Vector3(0.45, 0.01, 0.2)
+	var m := MeshInstance3D.new()
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(0.5, 0.5)
+	m.mesh = pl
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/pit.gdshader")
+	mat.set_shader_parameter("half_size", Vector2(0.24, 0.24))
+	mat.set_shader_parameter("depth", 0.7)
+	mat.set_shader_parameter("pipe_r", 0.05)
+	mat.set_shader_parameter("pipe_y", 0.42)
+	mat.set_shader_parameter("pipe_color", Color(0.45, 0.24, 0.07))
+	mat.set_shader_parameter("crack", 0.0)
+	m.material_override = mat
+	_stand("hole", m, active.info.at + Vector3(0, 0.018, 0))
 
 
 func _meter_swap() -> void:
@@ -526,11 +534,15 @@ func _fit_flange() -> void:
 		return
 	i.step.up = true
 	net.broken.erase(h)
+	_stand_up()
+	_noise(i.at, "clunk")
+
+
+func _stand_up() -> void:
 	_unhide()
 	for k: String in ["fallen", "hydrant"]:
 		things[k].queue_free()
 		things.erase(k)
-	_noise(i.at, "clunk")
 
 
 func _new_seat(h: int) -> void:
@@ -609,6 +621,11 @@ func _cover(k: int) -> void:
 		blame(8, "You opened a manhole with no cones out")
 	i.step[name_] = true
 	i.step["seen%d" % k] = true
+	_lift_cover(k)
+	_noise(i.covers[k], "clunk")
+
+
+func _lift_cover(k: int) -> void:
 	var m := MeshInstance3D.new()
 	var pl := PlaneMesh.new()
 	pl.size = Vector2(0.68, 0.68)
@@ -621,8 +638,7 @@ func _cover(k: int) -> void:
 	mat.set_shader_parameter("depth", 2.7)
 	mat.set_shader_parameter("murk", 1.0)
 	m.material_override = mat
-	_stand("pit%d" % k, m, i.covers[k] + Vector3(0, 0.026, 0))
-	_noise(i.covers[k], "clunk")
+	_stand("pit%d" % k, m, active.info.covers[k] + Vector3(0, 0.026, 0))
 
 
 func _jet(k: int) -> void:
@@ -915,23 +931,28 @@ func _listen(_delta: float) -> void:
 	if hears > 0.0 and Input.is_action_just_pressed("work") and game.player.target == null and not active.info.has("mark"):
 		var i: Dictionary = active.info
 		i.mark = _drop(game.player.global_position)
-		var m := MeshInstance3D.new()
-		var t := TorusMesh.new()
-		t.inner_radius = 0.24
-		t.outer_radius = 0.3
-		m.mesh = t
-		var a := StandardMaterial3D.new()
-		a.albedo_color = Color(0.1, 0.35, 0.95)
-		a.roughness = 0.9
-		m.material_override = a
-		if things.has("mark"):
-			things.mark.queue_free()
-		_stand("mark", m, i.mark + Vector3(0, 0.0, 0))
-		m.scale.y = 0.1
-		_dig_here(i.mark)
-		if did("marked"):
-			_flags()
+		_show_mark()
 		GameState.toast.emit("You mark the pavement in blue.", "info")
+
+
+## A blue ring where the leak was heard, and there the digging will be.
+func _show_mark() -> void:
+	var m := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.24
+	t.outer_radius = 0.3
+	m.mesh = t
+	var a := StandardMaterial3D.new()
+	a.albedo_color = Color(0.1, 0.35, 0.95)
+	a.roughness = 0.9
+	m.material_override = a
+	if things.has("mark"):
+		things.mark.queue_free()
+	_stand("mark", m, active.info.mark + Vector3(0, 0.0, 0))
+	m.scale.y = 0.1
+	_dig_here(active.info.mark)
+	if did("marked"):
+		_flags()
 
 
 ## What the gauge itself shows.
@@ -952,6 +973,43 @@ func card_line(j: Dictionary) -> String:
 	if j.kind == "leak" and hears > 0.0:
 		return "Listening: %d of 100. Stand still to hear." % roundi(hears)
 	return ""
+
+
+# ---------------------------------------------------------------- a job half done
+
+func pack_job() -> Dictionary:
+	return _as_it_stands().merged({"part": _part})
+
+
+## The mains are right at once. What was dug, lifted or marked is built again on the ground where it was.
+func unpack_job(d: Dictionary) -> bool:
+	unpack_far(d)
+	var i: Dictionary = active.info
+	var s: Dictionary = i.step
+	if active.kind == "leak" and i.has("mark"):
+		_show_mark()
+	if s.has("filled"):
+		_patch(i.at)
+	elif s.has("dug"):
+		_pit(i.at)
+		(things.pit.material_override as ShaderMaterial).set_shader_parameter("clamp_on", 1.0 if s.has("clamped") else 0.0)
+	if s.has("lid"):
+		_lift_lid()
+	if s.has("up"):
+		_stand_up()
+	for k in 3:
+		if s.has("open%d" % k):
+			_lift_cover(k)
+	if i.has("class"):
+		_paint(i["class"])
+	return true
+
+
+func unpack_far(d: Dictionary) -> bool:
+	super(d)
+	_part = d.part.duplicate()
+	net._stale = true
+	return true
 
 
 # ---------------------------------------------------------------- with others in the city

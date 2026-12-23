@@ -28,6 +28,9 @@ var _look := {}
 var _hidden := false
 var _told_climb := false
 var _yaw := 0.0
+var _signs := 0
+var heard_ := {}                    # player: the train they drive, as they last told it
+var _away := {}                     # player: that train here
 
 
 func setup(map: Dictionary, main_: Node3D) -> void:
@@ -65,6 +68,7 @@ func _process(delta: float) -> void:
 		_near(at)
 		_below(at)
 		_show_signals(at)
+		_times(at)
 	if awake:
 		_clock(delta)
 		for t: MetroTrain in shown:
@@ -248,6 +252,14 @@ func get_on(c: MetroCars, i: int, x: float, z: float) -> void:
 		GameState.toast.emit("%s to %s." % [net.lines[c.train.line].name, net.last(c.train.line, c.train.way).name], "info")
 
 
+## Whether the player looks out over the desk they sit at, by at least this much.
+func facing(least: float) -> bool:
+	if ride.is_empty() or ride.seat < 0:
+		return false
+	var car: Node3D = ride.cars.cars[ride.c]
+	return -game.player.cam.global_basis.z.dot(-car.global_basis.z * (1.0 if ride.seat == 0 else -1.0)) > least
+
+
 func _at() -> Vector3:
 	var car: Node3D = ride.cars.cars[ride.c]
 	return car.global_transform * Vector3(ride.x, MetroCars.FLOOR - (0.43 if ride.seat >= 0 else 0.0), ride.z)
@@ -276,6 +288,10 @@ func _carry(p: Player, delta: float) -> void:
 	_yaw = yaw
 	p.perch.at = _at()
 	p.global_position = p.perch.at
+	if ride.seat >= 0:
+		c.cab(ride.seat).live(delta)
+		if Input.is_action_just_pressed("train_stand") and not p.frozen and not game.typing():
+			stand_up()
 
 
 ## A step inside the train, kept to the aisle, the doorways and, for the crew, the cabs.
@@ -431,6 +447,87 @@ func _struck(p: Player) -> void:
 		GameState.toast.emit("A train nearly killed you. Stay off the tracks.", "danger")
 
 
+# ---------------------------------------------------------------- playing together
+
+## Another player tells of the train they drive; null when they have given it back.
+func hear(id: int, v: Variant) -> void:
+	if v == null:
+		heard_.erase(id)
+		if _away.has(id):
+			var t: MetroTrain = _away[id]
+			_away.erase(id)
+			if t.state == "yard":
+				sim.remove(t)
+			else:
+				sim.give_back(t)
+		return
+	heard_[id] = v
+	if sim.trains.is_empty():
+		sim.populate(game.signals.clock)
+	var t := sim.hear(_away.get(id), v)
+	if t:
+		_away[id] = t
+
+
+## What a train is called between players: by its round of the timetable, or in the yard by who has it.
+func _called(t: MetroTrain) -> String:
+	if t.state != "yard":
+		return t.line + str(t.chain)
+	var id: Variant = _away.find_key(t)
+	return "yard %d" % (id if id != null else Party.me())
+
+
+## Where in which train the player is, for the others: they see that train where it is for them.
+func seat_of() -> Array:
+	if ride.is_empty():
+		return []
+	var car: Node3D = ride.cars.cars[ride.c]
+	return [_called(ride.cars.train), int(ride.c), ride.x, ride.z, game.player.rotation.y - car.global_rotation.y, ride.seat >= 0]
+
+
+## And here for one of them: the car, or null when that train is not to be seen.
+func car_of(name_: String, i: int) -> Node3D:
+	for t: MetroTrain in shown:
+		if _called(t) == name_:
+			return shown[t].cars[clampi(i, 0, MetroTrain.CARS - 1)]
+	return null
+
+
+# ---------------------------------------------------------------- when the next trains come
+
+## Once a second, the signs over the platforms near the player. Each is only written again when it says something new.
+func _times(at: Vector3) -> void:
+	_signs -= 1
+	if _signs > 0 or not awake:
+		return
+	_signs = 4
+	var said := {}
+	for l: Label3D in get_tree().get_nodes_in_group("metro_next"):
+		if l.global_position.distance_to(at) > 75.0:
+			continue
+		var id := "%s %d" % [l.get_meta("s"), l.get_meta("way")]
+		if not said.has(id):
+			said[id] = next_trains(net.stations[l.get_meta("s")], l.get_meta("way"))
+		if l.text != said[id]:
+			l.text = said[id]
+
+
+## What such a sign says: where the next train goes, when it leaves, and when the one after it does.
+func next_trains(s: MetroNet.Station, way: int) -> String:
+	if s.end != "":
+		way = 1 if s.end == "start" else -1
+	var p: Dictionary = sim.plans[s.line]
+	var ids: Array = net.lines[s.line].stations.duplicate()
+	if way < 0:
+		ids.reverse()
+	var i := ids.find(s.id)
+	var now: float = sim.time
+	# One that stands here with its doors open is the next one, though its time to leave may be past.
+	var first := sim.departure(s.line, way, now - float(p[way].leave[i]))
+	var min_ := (first + float(p[way].leave[i]) - now) / 60.0
+	return "%s   %s\nThen %d min        %s" % [net.stations[ids[-1]].name, "Now" if min_ < 0.75 else "%d min" % roundi(min_), roundi(min_ + p.headway / 60.0), Hud.clock(now)]
+
+
 # ---------------------------------------------------------------- signals and boards along the track
 
 func _gear() -> void:
@@ -511,11 +608,11 @@ func boards(list: Array) -> void:
 # ---------------------------------------------------------------- the cab
 
 func key_in(t: MetroTrain) -> bool:
-	return t.ai or driver != null and driver.train() == t and driver.cab.key
+	return t.ai or t.away and t.keyed or driver != null and driver.train() == t and driver.cab.key
 
 
 func lights_on(t: MetroTrain) -> bool:
-	return t.ai or driver != null and driver.train() == t and driver.cab.lights
+	return t.ai or t.away and t.keyed or driver != null and driver.train() == t and driver.cab.lights
 
 
 const NAMES := {"seat": "Operator's seat", "handle": "Power and brake handle", "key": "Reverser key", "lights": "Headlights", "test": "Brake test", "left": "Left doors", "right": "Right doors", "monitor": "Platform cameras", "radio": "Radio to control", "speaker": "Announcements", "sheet": "Run sheet"}

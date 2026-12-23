@@ -112,6 +112,7 @@ func _break() -> void:
 
 ## Hides the city's own sign here, whenever its square is loaded.
 func hide_old() -> void:
+	world.set_lettering(global_position, bolts == 2)
 	if world.grid:
 		_gone = true
 		world.set_shown("sign_stop", global_position, false)
@@ -134,6 +135,7 @@ func hide_old() -> void:
 
 
 func show_old() -> void:
+	world.set_lettering(global_position, true)
 	if _gone:
 		_gone = false
 		world.set_shown("sign_stop", global_position, true)
@@ -144,19 +146,16 @@ func show_old() -> void:
 
 ## The nearest stop sign of the city to a place: its transform, or null.
 static func nearest(world_: World, at: Vector3, far := 9.0) -> Variant:
-	var mesh: Mesh = world_._prefabs.get("sign_stop")
 	var best: Variant = null
 	for root: Variant in world_._near.values():
-		if not root is Node3D:
+		if not root is Node3D or not root.has_node("sign_stop"):
 			continue
-		for c in (root as Node3D).get_children():
-			if c is MultiMeshInstance3D and c.multimesh.mesh == mesh:
-				for i in c.multimesh.instance_count:
-					var t: Transform3D = c.multimesh.get_instance_transform(i)
-					var d := Vector2(t.origin.x - at.x, t.origin.z - at.z).length()
-					if d < far:
-						far = d
-						best = t
+		var data: PackedFloat32Array = root.get_node("sign_stop").get_meta("data")
+		for o in range(0, data.size(), 16):
+			var d := Vector2(data[o + 3] - at.x, data[o + 11] - at.z).length()
+			if d < far:
+				far = d
+				best = Transform3D(Basis(Vector3(data[o], data[o + 4], data[o + 8]), Vector3(data[o + 1], data[o + 5], data[o + 9]), Vector3(data[o + 2], data[o + 6], data[o + 10])), Vector3(data[o + 3], data[o + 7], data[o + 11]))
 	return best
 
 
@@ -203,7 +202,7 @@ func hang(from: Vector3) -> void:
 		turned = 0.0
 	plate = face()
 	add_child(plate)
-	plate.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), global_position + Vector3(0, TOP - 0.45, 0) + d * 0.012)
+	plate.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), global_position + Vector3(0, TOP - 0.39, 0) + d * 0.012)
 	for e: float in [-1.0, 1.0]:
 		var at := Vector3(0, 0.28 * e, -0.012)
 		var s := Solid.new()
@@ -219,6 +218,9 @@ func hang(from: Vector3) -> void:
 			n.visible = true
 			u.queue_free()
 			bolts += 1
+			if bolts == 2:
+				# The names of the streets go up with it.
+				world.set_lettering(global_position, true)
 			changed.emit("bolt")
 		u.set_meta("bolt", true)
 	changed.emit("face")
@@ -230,6 +232,34 @@ func bolt() -> Usable:
 			if c is Usable and not c.is_queued_for_deletion():
 				return c
 	return null
+
+
+## How far it has got, for the save.
+func kept() -> Dictionary:
+	var d := {"stub": stub != null, "gone": gone, "bolts": bolts, "turned": turned}
+	if post:
+		d.deep = deep
+	if plate:
+		d.way = -plate.global_basis.z
+	return d
+
+
+func keep(d: Dictionary) -> void:
+	if not d.stub:
+		stub.second.call()
+	if d.gone:
+		gone = true
+		fallen.get_parent().queue_free()
+		fallen = null
+	if d.has("deep"):
+		stand_post()
+		deep = d.deep
+		_seat()
+	if d.has("way"):
+		hang(global_position + (d.way as Vector3) * 2.0)
+		turned = d.turned
+		for i in int(d.bolts):
+			bolt().second.call()
 
 
 func done() -> bool:
