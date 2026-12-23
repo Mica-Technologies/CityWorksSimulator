@@ -28,11 +28,13 @@ func box(at: Transform3D, size: Vector3, mat: Material, indoors := true) -> Dict
 	var long := (at.basis * size).abs()
 	var piece := {"at": Transform3D(at.basis * Basis.from_scale(size), at.origin), "turn": at.basis, "grid": Vector2.ZERO}
 	var where := _stretch(at.origin, long[long.max_axis_index()], indoors)
+	if where[5] > 0.0:
+		where[5] = 70.0     # small ones with the middling: fewer meshes
 	(_boxes.get_or_add(where, {}).get_or_add(mat, []) as Array).append(piece)
 	return piece
 
 
-## One of many copies of the same mesh.
+## One of many copies of the same mesh. It casts no shadow.
 func copy(mesh: Mesh, at: Transform3D) -> void:
 	var long := (at.basis * mesh.get_aabb().size).abs()
 	var where := _stretch(at.origin, long[long.max_axis_index()], true)
@@ -50,7 +52,10 @@ func _stretch(p: Vector3, long: float, indoors: bool) -> Array:
 	var q := (p - builder.origin) / CELL
 	var inside: bool = indoors and builder.in_town and not builder.shell and builder._well_inside(p)
 	var casts := not builder.in_town or long >= (1.6 if inside else 0.45)
-	return [floori(q.x), storey, floori(q.z), casts, inside, 0.0 if long >= 2.6 or not builder.in_town else 70.0]
+	var reach := 0.0
+	if builder.in_town and long < 2.6:
+		reach = 20.0 if long < 0.45 else (36.0 if long < 1.3 else 70.0)
+	return [floori(q.x), storey, floori(q.z), casts, inside, reach]
 
 
 ## Something that is in the way of people and vehicles. `skin` is which way its thin outer face looks, if it has one.

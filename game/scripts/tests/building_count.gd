@@ -3,7 +3,8 @@ extends Node
 ##   godot --headless --path game res://scenes/building_count.tscn -- --test
 ## --sorts=1 says what the surfaces belong to.
 ## --only=hospital,mall builds those alone. --print=1 adds a sum over every triangle by material: two versions
-## of the game that draw the same thing print the same sums.
+## of the game that draw the same thing print the same sums. (Without a screen the engine forgets where the
+## copies of a MultiMesh are: they count, but as if all stood in one place. Doors may be on the move.)
 
 const DIR := "res://data/life/sites"
 ## In the middle of the map, where the numbers are as large as they get in play.

@@ -128,34 +128,27 @@ func _lamp(p: Vector3, spacing: float, mount: float, energy: float, warm: bool) 
 ## Puts one fixture up; returns half its footprint.
 func _hang(kind: String, p: Vector2, y: float, long_x: bool) -> Vector2:
 	var turned := kind in ["2x4", "wrap", "strip"] and not long_x
-	_show(kind, Vector3(p.x, y, p.y), PI / 2.0 if turned else 0.0)
+	_show(kind, Vector3(p.x, y, p.y), Basis(Vector3.UP, PI / 2.0 if turned else 0.0))
 	var half: Vector2 = {"2x4": Vector2(0.59, 0.29), "2x2": Vector2(0.29, 0.29), "downlight": Vector2(0.09, 0.09),
 		"drum": Vector2(0.19, 0.19), "wrap": Vector2(0.61, 0.11), "strip": Vector2(0.61, 0.08), "highbay": Vector2(0.21, 0.21)}[kind]
 	return Vector2(half.y, half.x) if turned else half
 
 
-func _show(kind: String, at: Vector3, yaw := 0.0) -> MeshInstance3D:
+func _show(kind: String, at: Vector3, turn := Basis.IDENTITY) -> void:
 	if not _meshes.has(kind):
 		var k := Props.Parts.new()
 		Callable(Ceilings, "_mesh_" + kind).call(k)
 		_meshes[kind] = k.mesh(builder)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _meshes[kind]
-	mi.position = at
-	mi.rotation.y = yaw
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.add_to_group("light_fixtures" if kind != "diffuser" else "diffusers")
-	builder.root.add_child(mi)
-	return mi
+	builder.joined.copy(_meshes[kind], Transform3D(turn, at))
 
 
 ## A lamp on a wall, for stairwells: "wall_lights": [[x, height, z, face]] on a room.
 func wall_lights(room: Dictionary, floor_y: float) -> void:
 	for w in room.get("wall_lights", []):
 		var out: Vector3 = MapBuilder.FACES[w[3]]
-		var mi := _show("wrap", Vector3(w[0], floor_y + w[1], w[2]))
-		mi.basis = Basis(Vector3.UP.cross(-out), -out, Vector3.UP)
-		_lamp(mi.position + out * 0.5, 3.6, 0.0, room.get("light", 1.0), false)
+		var at := Vector3(w[0], floor_y + w[1], w[2])
+		_show("wrap", at, Basis(Vector3.UP.cross(-out), -out, Vector3.UP))
+		_lamp(at + out * 0.5, 3.6, 0.0, room.get("light", 1.0), false)
 
 
 # ---------------------------------------------------------------- coffers and diffusers
