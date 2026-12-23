@@ -17,6 +17,11 @@ var focus := Vector3.ZERO
 var _acc := 0.0
 var _look := 0.0
 var _pending: Array[SignalSite] = []
+var _round: Array[SignalSite] = []   # those that have their turn in this tenth of a second
+var _turn := 0                       # and how many of them have had it
+
+## Running one forward is spread out too: no more microseconds than this in a frame.
+const AHEAD := 1000
 
 
 func setup(net: Dictionary, now: float) -> void:
@@ -72,28 +77,48 @@ func _process(delta: float) -> void:
 		refresh()
 	if not _pending.is_empty():
 		var s := _pending[0]
-		run_ahead(s, 60)
+		var from := Time.get_ticks_usec()
+		while s.catch_up > 0 and Time.get_ticks_usec() - from < AHEAD:
+			run_ahead(s, 5)
 		if s.catch_up <= 0:
 			_pending.remove_at(0)
 	_acc = minf(_acc + delta, 0.5)
 	while _acc >= 0.1:
 		_acc -= 0.1
-		step()
+		_take_turns(_round.size())
+		clock = fposmod(clock + 0.1, 86400.0)
+		_round.assign(awake)
+		_turn = 0
+	_take_turns(int(_round.size() * _acc / 0.1))
 
 
-## One tenth of a second for everything awake.
+## Each signal runs ten times a second, but not all in the same frame: forty at once is a frame that takes longer
+## than those around it, ten times a second.
+func _take_turns(upto: int) -> void:
+	while _turn < upto:
+		var s := _round[_turn]
+		_turn += 1
+		if s.awake:
+			_run(s)
+
+
+## One tenth of a second for everything awake, at once.
 func step() -> void:
 	clock = fposmod(clock + 0.1, 86400.0)
 	for s in awake:
-		if s.catch_up > 0:
-			continue
-		s.tick()
-		for e: String in s.cab.events:
-			if cabs.has(s.id):
-				cabs[s.id].play("clunk" if e == "breaker" else "relay")
-		s.cab.events.clear()
-		if views.has(s.id):
-			views[s.id].update()
+		_run(s)
+
+
+func _run(s: SignalSite) -> void:
+	if s.catch_up > 0:
+		return
+	s.tick()
+	for e: String in s.cab.events:
+		if cabs.has(s.id):
+			cabs[s.id].play("clunk" if e == "breaker" else "relay")
+	s.cab.events.clear()
+	if views.has(s.id):
+		views[s.id].update()
 
 
 func run_ahead(s: SignalSite, ticks: int) -> void:
