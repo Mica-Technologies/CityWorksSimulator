@@ -150,8 +150,9 @@ func snapshot() -> PackedByteArray:
 func welcome(b: Variant) -> void:
 	_tables()
 	facts.me = Party.me()
-	if b is PackedByteArray:
-		facts.load_(Party._unpack(b))
+	var l: Variant = Party._unpack(b) if Wire.packed(b) else null
+	if l is Dictionary:
+		facts.load_(l)
 
 
 func went(id: int) -> void:

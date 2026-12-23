@@ -33,6 +33,11 @@ static func sane(kind: String, d: Variant) -> bool:
 		"took": return d is int
 		"save": return _list(d, 2, 2) and d[0] is String and d[1] is String and is_save(d[0]) and d[1].length() < SAVE
 		"task": return _list(d, 3, 4) and spot(d[2])
+		"facts", "scene", "moves", "shape": return packed(d)
+		"want": return _list(d, 0, 4000)
+		"way": return _list(d, 0, 400) and d.all(func(q: Variant) -> bool: return q is Array and q.size() >= 2 and spot(q[0]) and num(q[1]))
+		"station": return _list(d, 0, 12)
+		"engine": return _list(d, 2, 4) and (d[0] in ["to", "leave"] and spot(d[1]) or d[0] == "pass" and d.size() > 2 and d[1] is int and num(d[2]))
 		"desk": return _list(d, 1, 12) and d[0] is String and _desk(d)
 	return true
 
