@@ -81,7 +81,10 @@ func _run(id: String, k: String, leave: int) -> void:
 		"fire":
 			var a := FireHalf.new(t)
 			a.half = self
-			await a.follow(k)
+			if not a.at_().ready:
+				await game.visit(a.at_(), false)
+			var flaws: Array = FireFaults.FOUND.keys() if k == "inspect" else (EgressWork.ROUNDS[k][4] if FireTrade.round_(k) else [""])
+			await a.follow(k, flaws[mini(3, flaws.size() - 1)])
 		"water":
 			var a := WaterHalf.new(t)
 			a.half = self
@@ -148,12 +151,14 @@ func _run(id: String, k: String, leave: int) -> void:
 ## The marks without those that go by what others happened to do: how much fell out of a cart, and how long the drivers of
 ## that day waited. The streets fill anew when a career is opened, so those are never twice the same.
 const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited"]
+## And a bus is out in it the whole way: what it meets there is never the same twice.
+const BUS_LUCK := ["Hit something", "A rough ride", " late at ", "Took "]
 
 
 static func _fair(r: Dictionary) -> int:
 	var n := int(r.get("total", -1))
 	for q: Array in r.get("notes", []):
-		if LUCK.any(func(w: String) -> bool: return w in str(q[1])):
+		if (LUCK + (BUS_LUCK if GameState.trade == "bus" else [])).any(func(w: String) -> bool: return w in str(q[1])):
 			n -= int(q[0])
 	return n
 
@@ -162,6 +167,8 @@ static func _fair(r: Dictionary) -> int:
 static func _counts(c: Node) -> Array:
 	if c is PoliceTrade and c.post and c.active.kind != "crash":
 		return [c.post.passed, roundi(c.post.delay), c.post.longest, roundi(c.active.info.run), c.placed.size()]
+	if c is BusTrade and c.sheet:
+		return [c.sheet.kept(), c.riders.kept().people.size(), c.active.deeds.size()]
 	if c is ZoneCrew and c.post():
 		var i: Dictionary = c.active.info
 		return [roundi(i.t), i.palms, i.get("worst", c.watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)), i.get("sent", c.watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through))]
@@ -213,6 +220,8 @@ func leave(id: String) -> void:
 	if part != "":
 		parts[0] = parts[0].duplicate()
 		parts[0][part] = int(parts[0].get(part, 0)) + 1
+	# Some of what a trade does cannot be written down: then the call is back on the list, whole.
+	var over: bool = GameState.args.has("over") or c.pack_job().is_empty()
 	c.practice = false
 	game.keeper.forced = true
 	t.ok(game.save_now(), "%s at %s: saved" % [kind, id])
@@ -245,7 +254,7 @@ func leave(id: String) -> void:
 	if c.active.is_empty():
 		var again: Array = c.open.filter(func(j: Dictionary) -> bool: return j.title == title)
 		print("  %s at %s: starts over" % [kind, id])
-		t.ok(GameState.args.has("over") and not again.is_empty(), "%s at %s: taken up where it was left" % [kind, id])
+		t.ok(over and not again.is_empty(), "%s at %s: taken up where it was left" % [kind, id])
 		if not again.is_empty():
 			c.take(again[0])
 	else:
@@ -257,6 +266,9 @@ func leave(id: String) -> void:
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
 		t.ok(_counts(c) == kept, "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
+		for f: FlagZone in game.main.traffic.flags.values():
+			if f.rules[0].flagged and not drove:
+				t.ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return not game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + 1.0 and q.s - q.length < r.out)), "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
 		t.ok(have == parts, "%s at %s: the same parts: %s, now %s" % [kind, id, parts[1], have[1]])
 	if c is Crew:
 		c.helper.turn(true)

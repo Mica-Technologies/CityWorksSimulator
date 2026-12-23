@@ -168,6 +168,8 @@ func keep(d: Dictionary) -> void:
 		if q[2]:
 			n.set_meta("down", true)
 	_shut()
+	# The city has filled again meanwhile, with cars on both sides of cones that were not there yet.
+	empty_lane(true)
 
 
 func take_node(n: Node3D) -> void:

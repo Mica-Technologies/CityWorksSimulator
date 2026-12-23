@@ -150,7 +150,7 @@ static func into_building(p: Premises.Place, st: Dictionary) -> void:
 static func _devices(p: Premises.Place) -> Array:
 	if not p.root.has_meta("devices"):
 		p.root.set_meta("devices", p.root.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Device))
-	return p.root.get_meta("devices").filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	return p.root.get_meta("devices").filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.is_queued_for_deletion())
 
 
 static func _doors(p: Premises.Place) -> Array:
