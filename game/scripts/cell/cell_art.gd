@@ -145,7 +145,7 @@ func _radio_cabinet() -> void:
 	_lamp(r[0], "light_in", p + Vector3(-0.17, -0.006, -0.002), 0.003)
 	_use(r[0], "panel", p, Vector3(0.46, 0.075, 0.08), "Fiber connector", "Clean it and plug it back in", "clean", "", "", "light")
 	# Clock and alarm unit.
-	p = _gear(r, 5.2, 2, "OSTERVEIL", "DATUM G8")
+	p = _gear(r, 5.2, 2, "OSTERVEIL", "LODEHAND G8")
 	_face(r, "clock", "clock", Vector2(150, 24), p + Vector3(0.02, -0.006, -0.0015))
 	p = _gear(r, 7.4, 2, "", "")
 	_face(r, "alarm", "alarm", Vector2(150, 26), p + Vector3(0.10, 0.0, -0.0015))

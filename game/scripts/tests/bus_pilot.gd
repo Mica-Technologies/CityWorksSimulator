@@ -1,0 +1,94 @@
+class_name BusPilot
+extends RefCounted
+## Drives a CityBus down a line the way a careful operator would, for the tests: how much pedal and how much wheel.
+
+var bus: CityBus
+var line := PackedVector3Array()
+var cum := PackedFloat32Array()
+var at := 0.0                        # how far along the line the front axle is
+var stop_at := INF                   # come to a halt with the nose here
+var pull := []                       # [from, to, metres to the right]: in to the kerb over this stretch
+var most := 12.5
+var off := 0.0                       # how far the front axle is from where it should be
+
+
+func _init(b: CityBus, l: PackedVector3Array) -> void:
+	bus = b
+	set_line(l)
+
+
+func set_line(l: PackedVector3Array) -> void:
+	line = PackedVector3Array()
+	cum = PackedFloat32Array()
+	for p in l:
+		if line.is_empty() or Vector2(p.x - line[-1].x, p.z - line[-1].z).length() > 0.05:
+			cum.append(0.0 if line.is_empty() else cum[-1] + line[-1].distance_to(p))
+			line.append(p)
+	at = 0.0
+
+
+func find(p: Vector3, from := 0.0, reach := INF) -> float:
+	var best := from
+	var near := INF
+	for i in line.size() - 1:
+		if cum[i + 1] < from or cum[i] > from + reach:
+			continue
+		var q := Geometry3D.get_closest_point_to_segment(p, line[i], line[i + 1])
+		var d := Vector2(q.x - p.x, q.z - p.z).length()
+		if d < near:
+			near = d
+			best = cum[i] + line[i].distance_to(q)
+	return best
+
+
+func place(s: float) -> Array:
+	var q := Traffic.along(line, cum, clampf(s, 0.0, cum[-1]))
+	var d := Vector3(q[1].x, 0, q[1].z).normalized()
+	var over := 0.0
+	if not pull.is_empty() and s > pull[0]:
+		over = float(pull[2]) * smoothstep(0.0, 1.0, clampf((s - float(pull[0])) / (float(pull[1]) - float(pull[0])), 0.0, 1.0))
+		if pull.size() > 3 and s > pull[3]:
+			over *= 1.0 - smoothstep(0.0, 1.0, clampf((s - float(pull[3])) / 24.0, 0.0, 1.0))
+	return [q[0] + d.cross(Vector3.UP) * over, d]
+
+
+## [pedal, wheel] for now.
+func steer() -> Array:
+	var front: Vector3 = bus.global_transform * Vector3(0, 0, float(bus.rig.q.front))
+	var rear: Vector3 = bus.global_transform * Vector3(0, 0, float(bus.rig.q.rear))
+	at = find(front, maxf(0.0, at - 1.0), 14.0)
+	var here := place(at)
+	off = Vector2(here[0].x - front.x, here[0].z - front.z).length()
+	# The wheels are pointed at a place on the line a little ahead of the front axle.
+	var goal: Vector3 = place(at + 2.4 + bus.speed * 0.55)[0]
+	var to := bus.global_basis.inverse() * (goal - rear)
+	var far := Vector2(to.x, to.z).length()
+	var want := atan(2.0 * bus._base * (-to.x / far) / far)
+	var full := lerpf(0.78, 0.06, clampf(absf(bus.speed) / 18.0, 0.0, 1.0))
+	var turn := clampf(want / full, -1.0, 1.0)
+	# Slow enough for the bends ahead, and to stop where it should.
+	var v := most
+	for k in 9:
+		var s := at + k * 4.0
+		var a: Vector3 = place(s)[1]
+		var b: Vector3 = place(s + 5.0)[1]
+		var bend := absf(a.signed_angle_to(b, Vector3.UP)) / 5.0
+		if bend > 0.004:
+			v = minf(v, sqrt(minf(1.3 / bend, 400.0) + 2.0 * 0.9 * maxf(0.0, k * 4.0 - 3.0)))
+	# Off its line it goes no faster than it can get back on.
+	if off > 0.5:
+		v = minf(v, 4.5)
+	var nose := at + float(bus.rig.q.front) - bus.rig.nose()
+	var left := stop_at - nose
+	if left < 200.0:
+		v = minf(v, sqrt(2.0 * 0.95 * maxf(0.0, left - 0.15)))
+		if left < 0.25:
+			v = 0.0
+	var pedal := 0.0
+	if v < 0.05:
+		pedal = -0.6
+	elif bus.speed > v + 0.25:
+		pedal = -clampf((bus.speed - v) * 0.9, 0.15, 0.85)
+	else:
+		pedal = v / bus.sys.top()
+	return [pedal, turn]

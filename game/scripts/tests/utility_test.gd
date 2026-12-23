@@ -89,8 +89,14 @@ func _water() -> void:
 		var j := {}
 		var ms := _cost(9, func() -> void: j.merge(w.make(k), true))
 		ok(j.has("spot"), "%s has a place" % k)
+		ok(k == "sewer" or range(20).all(func(_n: int) -> bool:
+			var o := w.make(k)
+			return net.static_psi(o.info.pipe, o.at.y) >= WaterNet.MIN_PSI and net.serves(o.info.pipe, o.at.y)), "%s comes where there is water enough" % k)
 		print("  water %-12s %.1f ms to find" % [k, ms])
 		ok(ms < scan * 12.0, "%s is found without going through every hydrant over and over: %.1f ms" % [k, ms])
+	var weak := range(net.pipes.size()).filter(func(p: int) -> bool: return not net.serves(p, w._on(p, 0.5 * (float(net.pipes[p].lo) + float(net.pipes[p].hi))).y)).size()
+	print("  water: %d of %d mains are too weak for a job" % [weak, net.pipes.size()])
+	ok(weak < net.pipes.size() * 0.5, "most mains have pressure and flow enough for a job: %d do not" % weak)
 	print("  water: every hydrant once %.2f ms" % scan)
 	print("  water: handles %.2f ms, marks %.2f ms" % [_cost(9, w._hold_handles), _cost(9, w.marks)])
 	# What is sorted by place and by main finds the same as looking at everything.
@@ -111,6 +117,38 @@ func _water() -> void:
 		net.turn(v, 1.0)
 	ok(w._all_open(), "what was left half way in one job does not spoil the next")
 	w.give_up()
+	# A hydrant with hardly any pressure gets a class like any other.
+	w.take(w.make("flow_test"))
+	for q: Array in [[80.0, 60.0, 900.0, 0], [35.0, 20.0, 700.0, 2], [20.0, 12.0, 400.0, 3], [12.0, 5.0, 350.0, 3], [60.0, 60.0, 900.0, 0]]:
+		w.active.deeds.clear()
+		ok(w.actions(w.active).is_empty(), "no color before it is tested")
+		w.deed("gauge", [w.active.info.hyd[0], q[0], 0.0, false])
+		w.deed("gauge", [w.active.info.hyd[0], q[1], 0.0, true])
+		w.deed("gauge", [w.active.info.hyd[1], q[1], q[2], false])
+		ok(is_finite(w.rated()) and w.right_class() == q[3] and w.actions(w.active).size() == 4, "%d and %d psi: %.0f gallons a minute, class %d" % [q[0], q[1], w.rated(), w.right_class()])
+	w.give_up()
+	# 811 marks where the digging will be, and does not know where the leak is.
+	w.take(w.make("leak"))
+	var paint := func() -> Array: return w.things.keys().filter(func(k: String) -> bool: return k.begins_with("paint"))
+	w.at_job = true
+	w.active.info.at = w._on(w._pipe(), w.active.info.s)
+	w._call_811()
+	ok(w.did("marked") == 0 and paint.call().is_empty() and w.actions(w.active).is_empty(), "811 has nothing to mark before the leak is found")
+	w.active.info.mark = w.active.info.at + Vector3(12, 0, 0)
+	w._call_811()
+	ok(w.did("marked") == 1 and paint.call().size() == 10, "with a mark on the pavement they come")
+	ok(paint.call().all(func(k: String) -> bool: return (w.things[k] as Node3D).position.distance_to(w.active.info.mark) < 6.0), "and paint where the mark is, right or wrong")
+	w.give_up()
+	# A hydrant that is knocked over takes water from its main until its own valve is shut.
+	w.take(w.make("hydrant_hit"))
+	var hit: int = w.active.info.hyd[0]
+	var main: int = w._pipe()
+	var still := net.static_psi(main, net.hydrants[hit][1])
+	ok(net.drawn(main) > 1000.0 and net.psi(main, net.hydrants[hit][1]) < still, "a hydrant knocked over drains its main")
+	net.hyd_shut[hit] = true
+	ok(net.drawn(main) == 0.0 and is_equal_approx(net.psi(main, net.hydrants[hit][1]), still), "and no longer once its own valve is shut")
+	w.give_up()
+	ok(net.broken.is_empty(), "nor when the job is over")
 	# A hydrant that is knocked over stays out of sight when its square is built again.
 	var h: int = net.hydrants_near(game.player.global_position, 130.0)[0]
 	var at := net.hydrant_at(h)
@@ -210,6 +248,126 @@ func _power() -> void:
 	p.global_position = w.active.room * Vector3(-1.7, 0.1, -0.6)
 	w.give_up()
 	ok(p.global_position.y > top.y - 1.0, "nobody is left in a vault that is gone")
+	# What a job changed twice goes back to what it was before either.
+	var order := []
+	w.take(w.make("light_led"))
+	for n in 3:
+		w.undo(func() -> void: order.append(n))
+	w.give_up()
+	ok(order == [2, 1, 0], "the newest change is put back first: %s" % [order])
+	for k: String in w.kinds():
+		await _in_order(w, k)
+	_gloves(w)
+	# By day a ballast has nothing to give until its photocell is covered; after dark it has.
+	var night := GameState.night
+	for dark: bool in [false, true]:
+		GameState.night = 1.0 if dark else 0.0
+		w.take(w.make("light_ballast"))
+		for a: String in ["ppe", "open", "supply", "pulses"]:
+			w.do(w.act_of(a))
+		ok(w.did_act("pulses") == dark, "the ballast sends pulses %s" % ("at night" if dark else "by day with the photocell in the light"))
+		if not dark:
+			w.do(w.act_of("cover"))
+			w.do(w.act_of("pulses"))
+			ok(w.did_act("pulses"), "and under a glove")
+		w.give_up()
+	GameState.night = night
+	await _while_loading(w.grid())
+
+
+## The acts of a job in the order the walk-through gives them: nothing is refused, nothing hurts, a hundred marks.
+func _in_order(w: PowerTrade, k: String) -> void:
+	Kit.reset()
+	w.take(w.make(k))
+	game.player.global_position = w.active.at + Vector3(2.0, 0.3, 0)
+	await game.settle(w.active.at)
+	w._look()
+	ok(not w.things.is_empty(), "%s: the scene is there" % k)
+	for a: Dictionary in w.acts().duplicate():
+		if a.get("part", "") != "":
+			Kit.reset()
+			Kit.load_up(a.part)
+		w.do(a)
+		ok(w.did_act(a.id), "%s: %s can be done in its turn" % [k, a.id])
+	ok(not w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "%s: nothing in the right order hurts: %s" % [k, w.active.deeds])
+	ok(w.ready_to_close(), "%s: then it is done: %s" % [k, w.checks()])
+	var ids := w.acts().map(func(a: Dictionary) -> String: return a.id)
+	if k in ["squirrel", "tx_dead", "tx_over"]:
+		var want := ["take", "tester", "test", "ground"]
+		ok(want.all(func(q: String) -> bool: return q in ids) and range(3).all(func(n: int) -> bool: return ids.find(want[n]) < ids.find(want[n + 1])), "%s: open and tagged, a tried tester, dead, grounded: %s" % [k, ids])
+	w.give_up()
+
+
+## What is measured or touched up high before its turn, and with bare hands.
+func _gloves(w: PowerTrade) -> void:
+	w.take(w.make("tx_dead"))
+	w.do(w.act_of("see"))
+	w.do(w.act_of("ohms"))
+	ok(not w.did_act("ohms"), "nobody measures a winding with the fuse in")
+	w.do(w.act_of("take"))
+	w.do(w.act_of("test"))
+	ok(not w.did_act("test"), "nor trusts a tester that was not tried")
+	var before: int = w.active.deeds.size()
+	w.do(w.act_of("tester"))
+	ok(w.active.deeds.size() > before, "bare hands on the high side count")
+	w.give_up()
+	w.take(w.make("squirrel"))
+	for a: String in ["ppe", "see", "take", "guard"]:
+		w.do(w.act_of(a))
+	ok(not w.did_act("guard"), "no guard goes on a can that is not tested and grounded")
+	game.player._stun = 0.0
+	w.give_up()
+
+
+## Squares are made on other threads while the main one changes lights, arms and wires.
+func _while_loading(g: PowerGrid) -> void:
+	var world: World = game.main.world
+	var i := range(g.n_lights).filter(func(q: int) -> bool: return g.fault[q] == PowerGrid.OK)[0] as int
+	game.player.global_position = g.light_foot(i) + Vector3(1.5, 0.3, 0)
+	await game.settle(g.light_foot(i))
+	var k := g.key(g.light_at(i))
+	var stop := [false]
+	var made := [0, 0]
+	var tasks := []
+	for n in 2:
+		tasks.append(WorkerThreadPool.add_task(func() -> void:
+			while not stop[0]:
+				g.heads(k, world._prefabs).free()
+				g.wires(k)
+				g.hidden_things()
+				made[n] += 1))
+	var end := Time.get_ticks_msec() + 1500
+	var turns := 0
+	while Time.get_ticks_msec() < end:
+		turns += 1
+		g._lock.lock()
+		g.fault[i] = turns % 6
+		g._lock.unlock()
+		g.put_up("line_arm", Transform3D(Basis.IDENTITY, g.light_at(i)))
+		g.set_cut("test%d" % (turns % 50), "0" if turns % 2 else "")
+		g.set_hidden("test%d" % (turns % 50), ["nothing", Vector3.ZERO] if turns % 2 else [])
+		if turns % 20 == 0:
+			g.extra.erase(k)
+			await get_tree().process_frame
+	stop[0] = true
+	for id: int in tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	g.extra.erase(k)
+	for n in 50:
+		g.set_cut("test%d" % n, "")
+		g.set_hidden("test%d" % n, [])
+	g.fault[i] = PowerGrid.OK
+	ok(made[0] > 0 and made[1] > 0, "squares are made while the lights change: %s, %d changes" % [made, turns])
+	# A light that changes while its square is on the way in is right when the square is there.
+	var root: Node3D = world._near[k]
+	world.relight(k)
+	world._near[k] = true
+	g.set_fault(i, PowerGrid.GONE)
+	world._near[k] = root
+	ok(g.head_node(i) != null, "a square that was read too early still has the light")
+	world._catch_up(k)
+	ok(g.head_node(i) == null and world._late.is_empty(), "and is made again once it is here")
+	g.set_fault(i, PowerGrid.OK)
 
 
 func _cell() -> void:

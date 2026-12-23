@@ -27,6 +27,7 @@ static func black_out(lamps: Node) -> void:
 
 var _near := {}        # key -> Node3D, or true while loading
 var _far := {}
+var _late := {}        # key -> what changed there meanwhile
 var _done: Array = []  # finished on a thread, waiting to be added
 var _lock := Mutex.new()
 var _far_index: Dictionary
@@ -148,6 +149,10 @@ func near_square(k: Vector2i) -> Node3D:
 func relight(k: Vector2i, lines := false) -> void:
 	var root: Variant = _near.get(k)
 	if not root is Node3D:
+		# On its way in from another thread, which may have looked before this: done once more when it is here.
+		if root != null:
+			var late: Dictionary = _late.get_or_add(k, {})
+			late.lights = lines or late.get("lights", false)
 		return
 	var was: Node = root.get_node_or_null("Lights")
 	if was:
@@ -163,12 +168,26 @@ func relight(k: Vector2i, lines := false) -> void:
 func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 	var id := "%s %d %d" % [prefab, roundi(at.x * 4.0), roundi(at.z * 4.0)]
 	if on:
-		grid.hidden.erase(id)
+		grid.set_hidden(id, [])
 	else:
-		grid.hidden[id] = [prefab, at]
-	var root: Variant = _near.get(key_at(at))
+		grid.set_hidden(id, [prefab, at])
+	var k := key_at(at)
+	var root: Variant = _near.get(k)
+	if root != null and not root is Node3D:
+		_late.get_or_add(k, {}).get_or_add("props", {})[id] = [prefab, at, on]
 	if root is Node3D and root.has_node(prefab):
 		_hide(root.get_node(prefab), at, on)
+
+
+## What changed in a square while it was being loaded.
+func _catch_up(k: Vector2i) -> void:
+	var late: Dictionary = _late.get(k, {})
+	_late.erase(k)
+	if late.has("lights"):
+		relight(k, late.lights)
+	for q: Array in late.get("props", {}).values():
+		if _near[k].has_node(q[0]):
+			_hide(_near[k].get_node(q[0]), q[1], q[2])
 
 
 static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
@@ -297,6 +316,7 @@ func _in_place(k: Vector2i, node: Node3D) -> void:
 	node.remove_meta("solids")
 	node.visible = true
 	_near[k] = node
+	_catch_up(k)
 	grass.add(k, node.get_meta("lawns"))
 	if _far.get(k) is Node3D:
 		_far[k].visible = false
@@ -360,7 +380,7 @@ func _near_node(k: Vector2i) -> Node3D:
 		if name in POSTS:
 			mmi.name = name
 			mmi.set_meta("data", data)
-			for h: Array in (grid.hidden.values() if grid else []):
+			for h: Array in (grid.hidden_things() if grid else []):
 				if h[0] == name:
 					_hide(mmi, h[1], false)
 		if name.begins_with("light_") or name == "line_arm":
@@ -476,6 +496,10 @@ func _label(l: Dictionary) -> Node3D:
 			SignArt.speed(root, l.t)
 		"bike":
 			SignArt.bike(root, l.t)
+		"stop":
+			StopArt.stop(root, l)
+		"buslane":
+			StopArt.lane(root)
 	return root
 
 

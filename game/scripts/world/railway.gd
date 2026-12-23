@@ -228,6 +228,9 @@ func _crossing(x: Dictionary, delta: float) -> void:
 	x.on = left <= WARN
 	if x.site != null:
 		x.site.rail.call = x.called
+	if x.get("failed", false):
+		# No current at the crossing: the train comes, and neither the lights nor the gates know it.
+		x.on = false
 	x.t = x.t + delta if x.on else 0.0
 	x.up = move_toward(x.up, 0.0 if x.on and x.t > GATE_WAIT else 1.0, delta / 8.0)
 	x.closed = x.on or x.up < 0.98

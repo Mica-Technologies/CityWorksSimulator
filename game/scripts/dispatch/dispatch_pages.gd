@@ -218,14 +218,14 @@ class Console extends HBoxContainer:
 	func _call(t: DispatchTrade, c: Dictionary) -> void:
 		var col := _column("", 0)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var b := pages.w._scroll(col)
 		if c.is_empty():
 			var m := StreetMap.new(pages.game)
-			m.custom_minimum_size.y = 430
-			b.add_child(m)
+			m.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			col.add_child(m)
 			m.centre(Vector3.ZERO, 0.05)
-			_air(b, t)
+			_air(col)
 			return
+		var b := pages.w._scroll(col)
 		var head := HBoxContainer.new()
 		b.add_child(head)
 		var l := UI.label("Call %d" % c.n, 24, UI.TEXT, true)
@@ -281,14 +281,19 @@ class Console extends HBoxContainer:
 			for o: Dictionary in others:
 				row.add_child(pages.w._button("Same as call %d" % o.n, func() -> void: t.join(c, o)))
 			row.add_child(pages.w._button("Nobody is needed", func() -> void: t.hang_up(c)))
-		_air(b, t)
+		_air(col)
 
-	## The last things said on the air.
-	func _air(b: VBoxContainer, _t2: DispatchTrade) -> void:
-		b.add_child(UI.label("On the air", 19, UI.TEXT, true))
+	## The last things said on the air, in a list of their own at the foot of the page.
+	func _air(col: VBoxContainer) -> void:
+		col.add_child(UI.label("On the air", 19, UI.TEXT, true))
+		var b := pages.w._scroll(col)
+		var s := b.get_parent().get_parent() as ScrollContainer
+		s.name = "Air"
+		s.size_flags_vertical = Control.SIZE_FILL
+		s.custom_minimum_size.y = 130
 		var l := pages.w._words("", 16, UI.MUTED)
 		b.add_child(l)
-		var say := func() -> String: return "\n".join(pages.game.air.log.slice(0, 6).map(func(x: Dictionary) -> String: return "%s: %s" % [x.who, x.text]))
+		var say := func() -> String: return "\n".join(pages.game.air.log.slice(0, 12).map(func(x: Dictionary) -> String: return "%s: %s" % [x.who, x.text]))
 		l.text = say.call()
 		_clocks.append([l, say])
 
