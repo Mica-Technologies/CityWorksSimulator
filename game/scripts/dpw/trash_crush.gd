@@ -122,6 +122,14 @@ func _ready() -> void:
 	pile.z0 = _z0
 	pile.z1 = _z1
 	pile.floors = _floor
+	pile.space = rig
+	pile.grows = true
+	if not rear:
+		pile.deck = _flat + 1.12
+		pile.roof = float(p.top)
+		pile.front = float(p.body[0])
+		pile.back = (-2.62 if p.type == "side" else -2.86) + 0.05
+	pile.lip = float(rig.q.sill.y) + 0.015 if rear else (3.05 if p.type == "side" else 3.30)
 	if rear:
 		# The cheeks of the tailgate lean in above the sill, and nothing hangs out past them.
 		var k: float = rig.q.k
@@ -161,13 +169,14 @@ func take(i: Dictionary, v := Vector3.ZERO) -> void:
 	var how: String = TrashItem.KINDS[i.kind].how
 	n.set_instance_shader_parameter("give", {"soft": 0.85, "bag": 0.45, "card": 0.35, "wet": 0.4}.get(how, 0.12))
 	n.set_instance_shader_parameter("sag", {"mattress": 1.0, "flats": 0.9, "bag": 0.35, "bag_white": 0.35, "cans": 0.35, "bag_leaf": 0.4}.get(i.kind, 0.0))
-	var q := pile.add(n, i.kind, i.kg, n.transform)
+	var q := pile.add(n, i.kind, i.kg, n.transform, n.scale.x if v != Vector3.ZERO else 1.0)
+	q.entering = v != Vector3.ZERO
 	q.item = i
 	q.v = v
 	q.squash(i.c)
 	i.lies = q
 	i.tears = i.kind in ["bag", "bag_white", "bag_leaf"] and posmod(int(i.get("seed", 0)), 4) == 3 and level() > 0 and v != Vector3.ZERO
-	pile.wake()
+	pile.awake = true
 	_since = 0.0
 	_place = Transform3D()
 	awake = true
@@ -542,6 +551,13 @@ func _things(delta: float) -> void:
 		if q.touched and i.get("tears", false) and TrashBreak.parts_yet(i.kind, int(i.get("seed", 0))):
 			i.tears = false
 			_tear(i, q)
+		if q.from or q.entering:
+			if _seen:
+				continue
+			# Nobody watched it come in.
+			q.from = null
+			q.entering = false
+			q.p = Vector3(packer.at(i).x, pile.low(q.p.z) + 0.6, packer.at(i).z)
 		if float(i.squeezed) > 0.0 and push:
 			var at := packer.at(i)
 			q.p = q.p.lerp(at, 0.16)
@@ -558,19 +574,23 @@ func _things(delta: float) -> void:
 			if c > float(n.get_meta("sags", 0.0)):
 				n.set_instance_shader_parameter("crush", c)
 				n.set_instance_shader_parameter("crush_dir", (i.dir as Vector3).normalized() * n.basis.orthonormalized())
-	if not pile.awake or not _seen:
+	if not _seen:
 		return
 	if rear:
-		pile.near = maxf(_z0, wall_z) if wall.visible else float(p.body[1]) - 0.55
+		pile.between(maxf(_z0, wall_z) if wall.visible else float(p.body[1]) - 0.55, INF)
 	else:
-		pile.near = packer.ram_face() + 0.03
-		pile.far = wall_z
+		pile.between(packer.ram_face() + 0.03, wall_z)
+	if not pile.awake:
+		return
 	_since += delta
 	pile.step(minf(delta, 1.0 / 30.0))
 	if _since > 7.0 and not _busy:
+		# Whatever still trembles is let be. Only what is stuck inside another, or still on its way down, goes on for a while.
+		var left := false
 		for q in pile.bodies:
-			q.asleep = true
-		pile.awake = false
+			q.asleep = q.asleep or (q.tight < 0.03 and q.rung < 99) or _since > 20.0
+			left = left or not q.asleep
+		pile.awake = left
 
 
 ## The plate moves a whole thing out of its way, however the packer has it.
