@@ -38,7 +38,7 @@ jobs:
         with:
           templates: 'true'
 
-      # Fails when an approach breaks a Standard of the MUTCD.
+      # Fails when a signal, a sign or a marking breaks a Standard of the MUTCD, or a house rule.
       - name: Build the map
         run: node --max-old-space-size=12000 tools/world/build.mjs merrimack
 

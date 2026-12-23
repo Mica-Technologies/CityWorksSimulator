@@ -245,8 +245,8 @@ export function build(ctx) {
 					const s = toEnd(Z.stop - 0.6), o = g * 0 + (left(s) + rgt(s) - LANE) / 2;
 					shape(e, s, o, dir, SYMBOL, 'paint_white', 1.25);
 					q((s2) => width(e, s2, g) - LANE + 0.05, (s2) => width(e, s2, g) - 0.12, Z.stop, Z.stop + 9, 'paint_green', 0.009);
-					post(e, toEnd(Z.stop), g, mul(e.path.dir(toEnd(Z.stop)), -g), [['R10-6a', 2.45], ['XBIKE', 1.98]]);
-					post(e, toEnd(x1 + 1.6), g, mul(e.path.dir(toEnd(x1)), -g), [['NTOR', 2.5]]);
+					post(e, toEnd(Z.stop), g, mul(e.path.dir(toEnd(Z.stop)), -g), [['R10-6a', 2.53], ['XBIKE', 1.99]]);
+					post(e, toEnd(x1 + 1.6), g, mul(e.path.dir(toEnd(x1)), -g), [['NTOR', 2.53]]);
 					tally('boxes');
 				}
 			} else {
@@ -257,11 +257,11 @@ export function build(ctx) {
 			if (ap && b.kind !== 'path' && ap.phase % 4 === 0) {
 				const d = (Z.box ? Z.xw[1] + 0.9 : Z.stop + 0.7) + 1.35, s = toEnd(d), o = mid(s);
 				shape(e, s, o, dir, [...SYMBOL.map((q) => q.map(([f, r]) => [f * 0.585 + 0.2, r * 0.75])), line([0, 0], [0.15, 0], 0.06), line([1.32, 0], [1.47, 0], 0.06)]);
-				post(e, toEnd(d - 0.5), g, mul(e.path.dir(s), -g), [['R10-22', 1.75]], 0.5);
+				post(e, toEnd(d - 0.5), g, mul(e.path.dir(s), -g), [['R10-22', 2.38]], 0.5);
 				ap.detectSymbol = true;
 				tally('detector symbols');
 			}
-			if (ap && ap.ntor && !Z.box) post(e, toEnd(Z.stop + 0.6), g, mul(e.path.dir(toEnd(Z.stop)), -g), [['NTOR', 2.5]]);
+			if (ap && ap.ntor && !Z.box) post(e, toEnd(Z.stop + 0.6), g, mul(e.path.dir(toEnd(Z.stop)), -g), [['NTOR', 2.53]]);
 			// BIKE LANE at the start, and again along a long street.
 			if (e.len > 70 && ok(first + 8)) for (const d of e.len > 330 ? [first + 7, e.len / 2 + 9] : [first + 7]) if (b.kind !== 'path' || dir === (b.side > 0 ? 0 : 1)) post(e, fromStart(d), sideOf(e, dir), mul(e.path.dir(fromStart(d)), -g), [['R3-17', 2.4]]);
 			void F; void lo; void hi;
