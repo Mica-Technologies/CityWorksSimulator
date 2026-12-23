@@ -14,6 +14,7 @@ All of these need the map to be built first. `godot` is the console build of God
 | Storms | `--auto=storm`: a whole storm by hand, with the generator, the signs, a signal struck by lightning and the clearing up; and a storm nobody works |
 | Menus | `--auto=menus`: every page in dark and light and at the largest size. Text stands out from what is behind it, nothing runs off the screen, every page works from the keyboard, and a changed key takes effect |
 | Trains | `--auto=rail_0` to `rail_3`: sixteen trains at each crossing at the evening peak. With the right timing no car is struck and nobody passes the lights; the count with a short track green is printed beside it |
+| Detectors | `--auto=detect`: finds one signal of every kind, looks at its device and card, and opens its screen with traffic running |
 | Fire engines | `--auto=fire`: engines at four signals with the card good and dead, and a detector that calls for ever |
 | Timing studies | `scenes/timing_test.tscn` with `--part=0` to `3`: every street gets a plan, the plan can run, and it beats neglect. `--auto=study` plays one through on the tablet |
 | The street is in order | `--auto=parking` (with `--from=0`, `1` and `2`): the truck stands on its wheels at 72 signals. `--auto=walkers`: nobody walks through a pole, and a crosswalk signal shows hand, countdown and walk. `--auto=reach` also throws every switch and checks its lever against the label |
