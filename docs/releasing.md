@@ -2,26 +2,107 @@
 
 | | |
 |---|---|
-| `node tools/test.mjs` | loads every script and runs the tests that need no screen |
+| `node tools/test.mjs` | imports the project, loads every script and runs the tests that need no screen |
 | `node tools/export.mjs <target>` | builds the game into `export/<target>` |
 | `node tools/smoke.mjs export/<target> [version]` | starts that build with no window and checks that the map opens |
 | `node tools/package.mjs <target> <version>` | makes its installers in `export/packages`, on a machine of that kind |
 
-Targets are `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64` and `macos-arm64`. Each needs its
-Godot export template.
+Targets are `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64` and `macos-arm64`. There is none for Intel Macs.
 
-## On GitHub
+## Cut a pre-release
 
-- **Test Build (Pull Request)** builds the map, runs the tests, and exports and starts the Linux game. It runs
-  on every pull request. Its job, `Build & Test`, is the check to require once pull requests are required.
-- **Build Release/Pre-Release** is started by hand: Actions, then Run workflow, then choose. It runs the same
-  tests, builds all five targets, and on a machine of each kind starts the game, makes the installers, installs
-  twice (the second is an upgrade) and starts the installed game. Only then does it tag and publish.
+In the browser: Actions, **Build Release/Pre-Release**, Run workflow, then choose the branch and the kind. Or:
+
+```
+gh workflow run test-build-pr.yml --ref main
+gh workflow run build-release-pre-release.yml --ref main -f kind=dry-run
+gh workflow run build-release-pre-release.yml --ref main -f kind=pre-release
+```
+
+| Kind | |
+|---|---|
+| `dry-run` | builds, starts, packages and installs everything, and publishes nothing. It leaves the tests out, so it works while one is failing. The installers are at the foot of the run's page for a week |
+| `pre-release` | the tests, then all of that, then a tag and a GitHub pre-release. From any branch |
+| `release` | the same as a full release. From `main` only |
+
+The first of the three commands is not needed: a pre-release runs the same tests. It is the quicker way to find
+out whether they pass.
+
+## What the jobs do
+
+**Test Build (Pull Request)** runs on every pull request, and as the first part of a release.
+
+| Job | | About |
+|---|---|---|
+| Map | builds the map, and keeps it in the cache until something it is made of changes | 2 min, or 20 s from the cache |
+| Tests 1 to 8 | each runs an eighth of the tests | 8 min |
+| Export and start the Linux game | | 2 min |
+| Build & Test | passes when all the others did. Its page has a table of every test, with the lines that say what went wrong. This is the check to require once pull requests are required | under 1 min |
+
+**Build Release/Pre-Release** goes on from there:
+
+| Job | | About |
+|---|---|---|
+| Choose the version | see below | under 1 min |
+| Build | exports the game, once for each target, all on Linux | 3 min |
+| Check and package | on a machine of the target's own kind: starts the game, makes the installers, installs twice (the second is an upgrade) and starts the installed game | 5 to 15 min |
+| Publish | writes the checksums and the notes, tags, uploads to a draft, checks every file, and only then publishes. If it fails, it takes the draft and the tag away again | 5 to 10 min |
+
+Together about 10 minutes for the tests and 25 to 40 for a pre-release. These are estimates, reckoned from the first
+run on GitHub, where the tests shared one runner and took 34 minutes, until the jobs have run as they are now.
+
+A test runs once. There is no second try for one that fails: a test that passes only now and then has a fault, in
+the game or in itself, and a second try would hide it. When a runner breaks down, use **Re-run failed jobs**.
+
+### When a job fails
+
+- **A test:** open the run and read the table. The whole log of each part is in the `test-logs-` files below it.
+- **Not enough memory for the map:** building it takes about 5 GB. The runners of a public repository have 16 GB,
+  those of a private one 7 or 8.
+- **An old map in the game:** the cache is named after what the map is made of. If `tools/world` has begun to read
+  another folder, add it to the key in `.github/actions/build-map/action.yml`.
+
+### Keep the shares even
+
+The tests are dealt out by the times in `tools/test-times.json`. A test that is not there counts as a minute, so
+nothing breaks when it is out of date. To bring it up to date, download the logs of a run and read them in:
+
+```
+gh run download <run id> -p 'test-logs-*' -D .tmp/times
+node tools/test.mjs --learn=.tmp/times
+```
+
+If the shares take more than about 12 minutes, add a number to `shard` in `test-build-pr.yml`.
+
+## The same on your own computer
+
+Godot 4.8 and Node 24 are needed, and for `export` the export templates of Godot 4.8: in the editor, Editor, Manage
+Export Templates. Any of the three systems can export for all of them. Installers are made on their own system.
+
+```
+node --max-old-space-size=12000 tools/world/build.mjs merrimack
+node tools/test.mjs
+node tools/export.mjs <target>
+node tools/smoke.mjs export/<target>
+node tools/package.mjs <target> 0.1.0-pre.1
+```
+
+`node tools/test.mjs --only=fuel,metro` runs the tests whose names begin so, `--list` names them all, and
+`--shard=2/6` runs one share as GitHub does. If `godot` is not on the path, name it in `GODOT`.
+
+| | Target | Also needed for the installers |
+|---|---|---|
+| Windows | `windows-x64`, or `windows-arm64` on Arm | Inno Setup 6 |
+| Mac | `macos-arm64` | Apple's command line tools (`xcode-select --install`) |
+| Linux | `linux-x64`, or `linux-arm64` on Arm | `dpkg-deb` and `rpmbuild` (on Debian and Ubuntu, the package `rpm`), and a network to fetch the AppImage tools |
+
+A game built like this says it is the version in `game/project.godot`. Only the workflow puts the real one in.
 
 ## Version numbers
 
 They are worked out, never typed. A release is `v0.1.N`, one more than the last. A pre-release is on its way to
-the next one: `v0.1.N-pre.<date and time>.g<commit>`. The first two numbers come from `config/version` in
+the next one: `v0.1.N-pre.<date and time>.g<commit>`. Windows and macOS allow only numbers in a program's
+properties, so there it is `0.1.N`. The first two numbers come from `config/version` in
 `game/project.godot`. For a milestone, change it there (`1.0.0-dev` for 1.0) and the count starts again at 0.
 
 ## What goes out
@@ -35,5 +116,20 @@ the next one: `v0.1.N-pre.<date and time>.g<commit>`. The first two numbers come
 A newer installer replaces an older version in place, and leaves the player's saves alone. That depends on
 `AppId` in `tools/package/windows.iss`, the Mac bundle identifier and the Linux package name: never change them.
 
-The builds are not signed with a paid certificate, so Windows and macOS warn at the first start. The release
-notes tell players what to choose.
+Each release also has `SHA256SUMS.txt`.
+
+## What is not signed
+
+There is no paid certificate behind any of it, and the Mac app is not notarised by Apple. The release notes tell
+players what to choose. At the first start they see this:
+
+- **Windows:** "Windows protected your PC". More info, then Run anyway.
+- **Mac:** a message that Apple could not check the app for malicious software, with no button to open it. Then
+  System Settings, Privacy & Security, Open Anyway. The `.pkg` is stopped in the same way. The app is signed ad hoc,
+  which Apple silicon requires and which keeps macOS from calling it damaged.
+- **Linux:** nothing. An `.AppImage` has to be allowed to run first (`chmod +x`), and `.deb` and `.rpm` carry no
+  signature of their own.
+
+To sign them for real: an Apple Developer account (sign with a Developer ID, then `notarytool` and `stapler`, in
+`tools/package/sign.mjs` and after the `.dmg` and `.pkg` are made), and a Windows code signing certificate
+(`signtool` on the program and on the setup program).
