@@ -302,7 +302,7 @@ func _words(text: String, size := 17, color := UI.TEXT) -> Label:
 
 # ---------------------------------------------------------------- the tablet
 
-const TAB_ICONS := {"Today": "clock", "Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound", "Sites": "antenna", "Network": "cell"}
+const TAB_ICONS := {"Today": "clock", "Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound", "Sites": "antenna", "Network": "cell", "Report": "report"}
 
 
 func _tablet() -> void:

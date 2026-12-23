@@ -502,6 +502,9 @@ func _news(what: String, c: Dictionary, u: Unit) -> void:
 	var from := u.name if u else "City works"
 	match what:
 		"arrived":
+			if u.kind == "Police" and c.kind in ["dark", "dark_feeder", "crash_pole"]:
+				# Somebody in the middle of the junction until the signal crew is done.
+				game.police.details.send_to(c.at)
 			if u.channel != "":
 				_on_scene(c, u)
 			else:
@@ -540,6 +543,7 @@ func _on_scene(c: Dictionary, u: Unit) -> void:
 
 ## A call is over: it is marked, and it goes in the books.
 func _closed(c: Dictionary, why: String) -> void:
+	game.police.details.recall_from(c.at)
 	if is_same(chosen, c):
 		chosen = {}
 	var last := board.unit(str(c.get("last", "")))

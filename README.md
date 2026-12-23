@@ -38,6 +38,12 @@ the load out at the transfer station. The hoses, the air and the latches of the 
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
 
+**Police traffic detail.** When a signal goes dark, stand in the middle and run it with your hands and a whistle:
+stop this street, let that one go, hold the left turns, wave people across. Drivers go by your hand before any
+light, so waving on two streets at once really makes them meet. Cover crash scenes, hear both drivers, measure the
+skids and say what happened. Share one lane past road work with a paddle, stop traffic for trains when the gates are
+out, and see the kids across. No chases, no arrests, no force.
+
 **Firefighter.** You drive and run Engine 4. The tones go, you read the run sheet, gear up and roll, and the signals
 ahead turn green for you. Read the panel, take a hydrant that works, set the pump, pull a line and put the fire out
 before your air runs low. Find everybody, clear the smoke and work out what started it. Most calls aren't fires: a
@@ -177,6 +183,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/cell` | the cell trade: its network, sites and small cells |
 
 | `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
+| `game/scripts/police` | the traffic detail: hand signals, the patrol car, crash scenes and road details |
 | `game/scripts/engine` | the firefighter: the engine and its pump, hose lines, air packs, the crew and the calls |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
 | `game/scripts/medic` | the paramedic: patients, treatment, the ambulance and the standing orders |
