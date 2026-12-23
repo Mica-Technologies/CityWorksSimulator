@@ -440,7 +440,7 @@ func _weather(v: VBoxContainer) -> void:
 	_title(v, "Weather")
 	var sky: SkyDome = game.main.sky
 	var c := _card(v)
-	c.add_child(UI.label(["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
+	c.add_child(UI.label("Snow" if sky.snowing > 0.0 else ["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
 	_say(c, "%s, now" % game.main.map.name, 17, UI.MUTED)
 	_say(v, "Sunrise and sunset change what drivers see. Low sun blinds cameras that face it.", 16, UI.MUTED)
 

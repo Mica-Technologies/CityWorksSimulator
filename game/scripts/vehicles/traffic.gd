@@ -43,6 +43,7 @@ class Car:
 	var beacon := false             # on its way to a crash: everyone makes room
 	var goal := Vector3.ZERO
 	var route := {}                 # lane -> which of its ways, for one that has been told how to go
+	var grip := 1.0                 # of its tyres: less on snow and ice
 	var looked := false            # a bus that has stopped, looked and listened
 
 	func _init() -> void:
@@ -77,6 +78,7 @@ var facing := Vector3.FORWARD
 var cars: Array[Car] = []
 var hour := 10.0
 var obstacles: Array = []                   # [place, radius, stays there]: people and the truck, which cars stop for or go round
+var slick := Callable()                     # in winter: how fast people drive here and how they hold the road
 var after_step := Callable()                # told after each step
 var beacons: Array[Car] = []
 var riders := Cyclists.new()
@@ -100,7 +102,7 @@ var _conflicts := {}
 var _boxes: Array[AnimatableBody3D] = []
 var _beams: Array[SpotLight3D] = []
 
-const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["engine", 0.0]]
+const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["engine", 0.0], ["ambulance", 0.0]]
 const DEMAND := [0.10, 0.06, 0.05, 0.05, 0.08, 0.22, 0.55, 0.95, 1.0, 0.75, 0.68, 0.72, 0.80, 0.78, 0.84, 0.98, 1.08, 1.10, 0.85, 0.62, 0.48, 0.38, 0.27, 0.17]
 
 
@@ -608,6 +610,12 @@ func _think(c: Car) -> void:
 	var top := l.speed * c.pace
 	if c.beacon:
 		top = maxf(l.speed * 1.25, 16.0)
+	if slick.is_valid():
+		var feel: Vector2 = slick.call(c)
+		top *= feel.x
+		c.grip = feel.y
+	elif c.grip < 1.0:
+		c.grip = 1.0
 	if c.link.is_empty():
 		var i := l.cars.find(c)
 		if c.beacon:
@@ -742,9 +750,9 @@ func _think(c: Car) -> void:
 			c.dodge = by.z
 			top = minf(top, 11.0)
 	var free := 1.0 - pow(c.v / maxf(top, 0.1), 4.0)
-	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2)))
+	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2 * c.grip)))
 	var hold := pow(want / maxf(gap, 0.3), 2.0) if gap < 200.0 else 0.0
-	c.acc = clampf(c.a_max * (free - hold), -7.5, c.a_max)
+	c.acc = clampf(c.a_max * (free - hold), -7.5 * maxf(c.grip, 0.3), c.a_max * maxf(c.grip, 0.4))
 	# Room was left to swing out. It takes a slow roll forward to do it.
 	if c.held and by.x > gap + 1.0 and c.dodge != 0.0 and absf(c.lat - c.dodge) > 0.15 and c.v < 1.2:
 		c.acc = maxf(c.acc, 0.8)
@@ -823,7 +831,7 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 	if c.want < 0:
 		return true
 	var w: Dictionary = l.next[c.want]
-	var brake := c.v * c.v / (2.0 * 3.0) + c.v * 0.2
+	var brake := c.v * c.v / (2.0 * 3.0 * maxf(c.grip, 0.3)) + c.v * 0.2
 	if officers.has(l.to):
 		var off: Officer = officers[l.to]
 		var said := off.word(l, left)

@@ -177,6 +177,11 @@ func marks() -> Array:
 	return []
 
 
+## Streets to color on the map: [PackedVector3Array, color].
+func ribbons() -> Array:
+	return []
+
+
 ## What is written under the time on the job card.
 func card_line(_j: Dictionary) -> String:
 	return ""
@@ -203,6 +208,28 @@ func _bring_back(_d: Dictionary) -> void:
 
 ## They are at the shop: the first thing of the day.
 func arrive() -> void:
+	pass
+
+
+# ---------------------------------------------------------------- what the others in the company see of it
+
+## Tables of what this trade has changed in the city: [name, read, write, stays, gist], as Ledger.table takes them.
+func shared() -> Array:
+	return []
+
+
+## What stands in the city because of the job in hand. Others near it are shown the same.
+func scenery() -> Array:
+	return get_children().filter(func(n: Node) -> bool: return n is Node3D)
+
+
+## What cars keep clear of there: [place, radius, stays there].
+func in_the_way() -> Array:
+	return []
+
+
+## Every frame while somebody else is at this trade and this player is not.
+func look_on(_delta: float) -> void:
 	pass
 
 
@@ -300,7 +327,7 @@ func begin(how: String) -> void:
 	night = false
 	_told = 0
 	if not practice:
-		game.signals.clock = minute() * 60.0
+		game.signals.set_clock(minute() * 60.0)
 	fill()
 
 
@@ -620,6 +647,4 @@ func morning() -> void:
 
 func _to(at: float) -> void:
 	now = at
-	game.signals.clock = minute() * 60.0
-	for s in game.signals.awake:
-		s.ctl.clock = game.signals.clock
+	game.signals.set_clock(minute() * 60.0)

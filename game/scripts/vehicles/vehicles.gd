@@ -4,7 +4,7 @@ extends RefCounted
 ## wheel arches cut into it and a glasshouse on top. Nose along -Z, wheels on y = 0. The paint takes
 ## the colour of the instance it is drawn as; everything else has its own.
 
-const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2}
+const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2, "ambulance": 7.2}
 ## Whites, blacks and greys are most of what is on the road.
 const PAINT := [Color(0.72, 0.72, 0.7), Color(0.78, 0.78, 0.76), Color(0.7, 0.7, 0.69), Color(0.018, 0.018, 0.021), Color(0.022, 0.023, 0.026), Color(0.014, 0.014, 0.016), Color(0.12, 0.125, 0.13), Color(0.07, 0.075, 0.08), Color(0.17, 0.175, 0.18), Color(0.4, 0.41, 0.42), Color(0.46, 0.47, 0.48), Color(0.2, 0.012, 0.014), Color(0.13, 0.01, 0.012), Color(0.018, 0.04, 0.115), Color(0.03, 0.075, 0.17), Color(0.014, 0.034, 0.024), Color(0.25, 0.21, 0.155), Color(0.1, 0.045, 0.022)]
 
@@ -63,6 +63,7 @@ static func mesh(kind: String) -> ArrayMesh:
 			"truck": Coachwork.box_truck(kit)
 			"engine": Rigs.engine(kit)
 			"ladder": Rigs.ladder(kit)
+			"ambulance": Ambulance.build(kit)
 			_: _car(kit, kind)
 		_meshes[kind] = commit(kit)
 	return _meshes[kind]

@@ -17,6 +17,7 @@ const ACCENT := Color("ff8a2a")
 
 var main: Node
 var _font: Font = ThemeDB.fallback_font
+var _drawn := {}                    # metres across: the streets of that map
 
 
 func _init(m: Node) -> void:
@@ -90,6 +91,22 @@ func _calls(r: Rect2, clock: float, where: Array, g: Game) -> void:
 		_t(Vector2(r.position.x + 672, y + 26), q[3], 19, GREEN, 90)
 
 
+## The streets of a map as pairs of points, the small ones and then the large. They do not change, and the whole
+## city's take too long to work out each time the screens are drawn.
+static func lines(net: Dictionary, mid: Vector2, s: float, c: Vector2, box: Rect2) -> Array:
+	var out := [PackedVector2Array(), PackedVector2Array()]
+	for e: Dictionary in net.edges:
+		var big := int(e.cls in ["major", "arterial", "freeway", "highway", "ramp"])
+		var last := Vector2.INF
+		for i in range(0, e.pts.size() - 1, 2):
+			var q: Vector2 = c + (Vector2(e.pts[i], e.pts[i + 1]) - mid) * s
+			if last != Vector2.INF and box.has_point(q) and box.has_point(last):
+				out[big].append(last)
+				out[big].append(q)
+			last = q
+	return out
+
+
 ## The real streets, with where the services are.
 func _map(r: Rect2, across: float, names: bool) -> void:
 	draw_rect(r, Color("16191d"))
@@ -101,15 +118,12 @@ func _map(r: Rect2, across: float, names: bool) -> void:
 	var s := r.size.x / across
 	var c := r.get_center()
 	var box := r.grow(-2.0)
-	for e: Dictionary in net.edges:
-		var big: bool = e.cls in ["major", "arterial", "freeway", "highway", "ramp"]
-		var col := Color("767e87") if big else Color("3c434b")
-		var last := Vector2.INF
-		for i in range(0, e.pts.size() - 1, 2):
-			var q: Vector2 = c + (Vector2(e.pts[i], e.pts[i + 1]) - mid) * s
-			if last != Vector2.INF and box.has_point(q) and box.has_point(last):
-				draw_line(last, q, col, 5.0 if big and names else 2.5, true)
-			last = q
+	if not _drawn.has(across):
+		_drawn[across] = lines(net, mid, s, c, box)
+	for i in 2:
+		var pts: PackedVector2Array = _drawn[across][i]
+		if not pts.is_empty():
+			draw_multiline(pts, Color("767e87") if i else Color("3c434b"), 5.0 if i and names else 2.5, true)
 	var n := 0
 	for p: Premises.Place in main.premises.places:
 		var q: Vector2 = c + (Vector2(p.d.origin[0], p.d.origin[2]) - mid) * s

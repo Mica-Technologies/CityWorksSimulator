@@ -9,6 +9,8 @@ var mid := Vector2.ZERO        # metres
 var scale_ := 0.12             # pixels to a metre
 var chosen: SignalSite
 var _img: Texture2D
+static var _sheet: Texture2D   # the picture is read from disk once, for every page that has a map
+static var _path := ""
 var _drag := false
 var _moved := 0.0
 
@@ -16,9 +18,13 @@ var _moved := 0.0
 func _init(g: Game) -> void:
 	game = g
 	clip_contents = true
-	var im := Image.load_from_file(g.main.map.dir.path_join("map.png"))
-	im.generate_mipmaps()
-	_img = ImageTexture.create_from_image(im)
+	var path: String = g.main.map.dir.path_join("map.png")
+	if path != _path:
+		var im := Image.load_from_file(path)
+		im.generate_mipmaps()
+		_sheet = ImageTexture.create_from_image(im)
+		_path = path
+	_img = _sheet
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
@@ -68,6 +74,12 @@ func _draw() -> void:
 	draw_texture_rect(_img, Rect2(_to(Vector3(-h, 0, -h)), Vector2(h, h) * 2.0 * scale_), false)
 	for o: Vector4 in GameState.outages:
 		draw_circle(_to(Vector3(o.x, 0, o.y)), o.z * scale_, Color(0.06, 0.07, 0.16, 0.45))
+	for q: Array in game.crew.ribbons() if game.crew else []:
+		var line := PackedVector2Array()
+		for v: Vector3 in q[0]:
+			line.append(_to(v))
+		draw_polyline(line, Color(0.1, 0.1, 0.12), clampf(scale_ * 16.0, 6.0, 14.0))
+		draw_polyline(line, q[1], clampf(scale_ * 11.0, 3.5, 10.0))
 	var hit := {}
 	for r: Dictionary in game.storms.active.get("sites", []):
 		hit[r.site] = Storms.state(r.site)

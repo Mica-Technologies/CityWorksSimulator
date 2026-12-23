@@ -1181,7 +1181,7 @@ func _trade_page(v: VBoxContainer, t: String) -> void:
 		_asked = ""
 		show_("title")))
 	v.add_child(_words(what[3], 19))
-	if t == "fire":
+	if t in ["fire", "engine"]:
 		v.add_child(_flashing())
 	var maps := Maps.all()
 	if maps.size() > 1:

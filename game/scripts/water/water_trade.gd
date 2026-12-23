@@ -146,7 +146,7 @@ func _find_place(j: Dictionary) -> void:
 		if hy.is_empty() or kind in ["flow_test", "valve_part"] and (hy.size() < 2 or int(net.hydrants[hy[1]][5]) != p) or int(net.hydrants[hy[0]][5]) != p:
 			continue
 		if kind == "sewer":
-			var c := net.covers.filter(func(x: Array) -> bool: return int(x[3]) == p and float(x[4]) > float(q.lo) + 45.0 and float(x[4]) < float(q.hi) - 45.0)
+			var c := net.covers_of(p).filter(func(x: Array) -> bool: return float(x[4]) > float(q.lo) + 45.0 and float(x[4]) < float(q.hi) - 45.0)
 			if c.is_empty():
 				continue
 			s = c[0][4]
@@ -199,7 +199,10 @@ func _clear_the_scene() -> void:
 	_tidy()
 	net.reset()
 	diffuser.clear()
+	Party.works.put_back("water")
 	dir.clear()
+	_part.clear()
+	_held_at_end = false
 	for h: Usable in _handles.values():
 		h.queue_free()
 	_handles.clear()
@@ -643,10 +646,10 @@ func _turn_hint(key: Variant, now: float, turns: int) -> String:
 func _hold_handles() -> void:
 	var at := game.player.global_position
 	var want := {}
-	for v in net.valves.size():
+	for v: int in net.valves_near(at, NEAR):
 		if absf(net.valves[v][0] - at.x) < NEAR and absf(net.valves[v][2] - at.z) < NEAR:
 			want["v%d" % v] = [net.valve_at(v), 0, v]
-	for h in net.hydrants.size():
+	for h: int in net.hydrants_near(at, NEAR):
 		if absf(net.hydrants[h][0] - at.x) < NEAR and absf(net.hydrants[h][2] - at.z) < NEAR:
 			if not things.has("hydrant") or h != active.info.hyd[0]:
 				want["h%d" % h] = [net.hydrant_at(h), 1, h]
@@ -803,6 +806,8 @@ func _work(delta: float) -> void:
 			net.turn(n, to)
 			if not active.is_empty() and way < 0.0 and active.has("info") and n not in active.info.get("shut", []) and to <= 0.0:
 				blame(5, "You shut off a block that didn't need it")
+			if to >= 1.0:
+				deed("opened")
 			if to <= 0.0 or to >= 1.0:
 				game.hud.toast("%s, %d turns." % ["Closed" if to <= 0.0 else "Open", turns], "info")
 		"h":
@@ -820,6 +825,7 @@ func _work(delta: float) -> void:
 			elif to >= 1.0:
 				_part.erase(n)
 				net.hyd_shut.erase(n)
+				deed("opened")
 			elif way > 0.0:
 				net.hyd_shut.erase(n)
 			if to <= 0.0 or to >= 1.0:
@@ -845,7 +851,7 @@ func _run_water(delta: float) -> void:
 		var p := int(net.hydrants[h][5])
 		g.power = clampf(net.flow(h) / 1300.0, 0.0, 1.0) * (0.5 if diffuser.has(h) else 1.0)
 		g.brown = net.dirt.get(p, 0.0)
-		if net.flow(h) > 350.0:
+		if net.flow(h) > 350.0 and mine():
 			net.dirt[p] = maxf(0.0, float(net.dirt.get(p, 0.0)) - delta * net.flow(h) / 1100.0 * 0.05)
 		if g.power <= 0.0 and g._spread <= 0.02 and not net.hyd_open.has(h):
 			g.queue_free()
@@ -932,6 +938,29 @@ func card_line(j: Dictionary) -> String:
 	return ""
 
 
+# ---------------------------------------------------------------- with others in the city
+
+func shared() -> Array:
+	return [
+		["water.valves", func() -> Dictionary: return net.open, func(v: int, to: Variant) -> void: net.turn(v, 1.0 if to == null else float(to)), false, Ledger.steps(0.02)],
+		["water.hydrants", func() -> Dictionary: return net.hyd_open, Ledger.into(net.hyd_open), false, Ledger.steps(0.05)],
+		["water.shut", func() -> Dictionary: return net.hyd_shut, Ledger.into(net.hyd_shut)],
+		["water.breaks", func() -> Dictionary: return net.losses, Ledger.into(net.losses)],
+		["water.brown", func() -> Dictionary: return net.dirt, Ledger.into(net.dirt), false, Ledger.steps(0.1)],
+		["water.diffusers", func() -> Dictionary: return diffuser, Ledger.into(diffuser)],
+	]
+
+
+## A hydrant runs on every computer by itself.
+func scenery() -> Array:
+	return super().filter(func(n: Node) -> bool: return n not in _gushes.values())
+
+
+## Hydrants that others have opened run for this player as well.
+func look_on(delta: float) -> void:
+	_run_water(delta)
+
+
 # ---------------------------------------------------------------- what the job needs
 
 func _all_open() -> bool:
@@ -950,11 +979,16 @@ func _gauged(h := -1, running: Variant = null) -> bool:
 	return active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and (h < 0 or d[1][0] == h) and (running == null or d[1][3] == running))
 
 
-func _last_gauge() -> Array:
+## A gauge on the main of the job shows real pressure, and it was read after the last valve was opened: before
+## that, a main with its valves nearly shut reads just as well.
+func _proved(h := -1) -> bool:
 	for k in range(active.deeds.size() - 1, -1, -1):
-		if active.deeds[k][0] == "gauge":
-			return active.deeds[k][1]
-	return []
+		var d: Array = active.deeds[k]
+		if d[0] == "opened":
+			return false
+		if d[0] == "gauge":
+			return d[1][1] > 20.0 and (d[1][0] == h if h >= 0 else int(net.hydrants[d[1][0]][5]) == _pipe())
+	return false
 
 
 func checks() -> Array:
@@ -966,10 +1000,10 @@ func checks() -> Array:
 			if active.kind == "leak":
 				l.push_front(["Leak marked", i.has("mark") or s.has("dug")])
 			return l
-		"hydrant_hit": return [["Water off", s.has("up") or net.hyd_shut.has(i.hyd[0])], ["Hydrant standing again", s.has("up")], ["Its valve open", s.has("up") and _all_open()], ["Pressure checked", s.has("up") and not _last_gauge().is_empty() and _last_gauge()[0] == i.hyd[0] and _last_gauge()[1] > 20.0]]
+		"hydrant_hit": return [["Water off", s.has("up") or net.hyd_shut.has(i.hyd[0])], ["Hydrant standing again", s.has("up")], ["Its valve open", s.has("up") and _all_open()], ["Pressure checked", s.has("up") and _proved(i.hyd[0])]]
 		"hydrant_seat": return [["New main valve in", s.has("seat")], ["Hydrant's own valve open", s.has("seat") and _all_open()], ["Dry when shut", s.has("seat") and net.hyd_open.is_empty()]]
 		"curb_shut", "meter_stuck": return [["Water after the meter", s.has("good") and i.meter == "good" and i.curb > 0.98], ["Lid back on", s.has("shut") and not s.has("lid")]]
-		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and not _last_gauge().is_empty() and _last_gauge()[1] > 20.0], ["Hydrants shut", _all_shut()]]
+		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and _proved()], ["Hydrants shut", _all_shut()]]
 		"rusty": return [["Water running clear", _clean()], ["Hydrants shut", _all_shut()]]
 		"flow_test": return [["Static pressure", _gauged(i.hyd[0], false)], ["Residual, with the next one running", _gauged(i.hyd[0], true)], ["The flow of the next one", active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and d[1][2] > 300.0)], ["Hydrants shut", _all_shut()], ["Top painted the right color", i.has("class")]]
 		"sewer": return [["Line running", s.has("clear")], ["Every cover back on", s.has("clear") and not s.has("open0") and not s.has("open1") and not s.has("open2")]]
@@ -1027,11 +1061,11 @@ func right_class() -> int:
 func marks() -> Array:
 	var out := []
 	var at := game.player.global_position
-	for v in net.valves.size():
+	for v: int in net.valves_near(at, 260.0):
 		var q := net.valve_at(v)
 		if Vector2(q.x - at.x, q.z - at.z).length() < 260.0:
 			out.append([q, "valve", Color(0.85, 0.15, 0.1) if net.opening(v) <= 0.0 else (Color(0.95, 0.65, 0.1) if net.opening(v) < 1.0 else Color(0.2, 0.55, 0.9))])
-	for h in net.hydrants.size():
+	for h: int in net.hydrants_near(at, 260.0):
 		var q := net.hydrant_at(h)
 		if Vector2(q.x - at.x, q.z - at.z).length() < 260.0:
 			out.append([q, "hydrant", Color(0.9, 0.2, 0.15)])

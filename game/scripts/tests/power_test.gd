@@ -24,6 +24,8 @@ func _init(test: Node) -> void:
 	game = t.game
 	p = t.p
 	w = game.power
+	if GameState.args.has("seed"):
+		w._rng.seed = int(GameState.args.seed)
 	game.set_process(true)
 	w.finished.connect(func(r: Dictionary) -> void: _last = r)
 
@@ -294,7 +296,8 @@ func outage() -> void:
 
 
 func days() -> void:
-	var kept := FileAccess.get_file_as_string(w.file()) if FileAccess.file_exists(w.file()) else ""
+	# Kept in memory, so that nothing of a test is ever written where a player's careers are.
+	Saves.away = {}
 	GameState.args.saves = "1"
 	w.begin("new")
 	t.ok(w.open.size() == 3 and w.on(), "a new career has calls: %s" % [w.open.map(func(j: Dictionary) -> String: return j.kind)])
@@ -325,10 +328,7 @@ func days() -> void:
 	w.grid().set_head(i, 0)
 	t.ok(w.restore() and not w.grid().amber(i) and w.moved.has(m.light), "both are kept with the career")
 	GameState.args.erase("saves")
-	if kept != "":
-		FileAccess.open(w.file(), FileAccess.WRITE).store_string(kept)
-	else:
-		DirAccess.remove_absolute(w.file())
+	Saves.away = null
 	w.practice = true
 
 

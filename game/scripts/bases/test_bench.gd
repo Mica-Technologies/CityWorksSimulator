@@ -70,6 +70,12 @@ func console(p: Vector3) -> void:
 	_say()
 
 
+## The shop is put away while nobody is near it. A part left on the bench goes back to whoever left it there.
+func _exit_tree() -> void:
+	Kit.carried.append_array(yours.values())
+	yours.clear()
+
+
 # ---------------------------------------------------------------- the cabinet
 
 ## A street signal of the right kind to copy, with everything the bench has a socket for.

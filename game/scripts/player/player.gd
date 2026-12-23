@@ -108,7 +108,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		_turn()
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT:
-			use()
+			# With a charged line in the hands the button is the nozzle's.
+			if not hands.can_spray():
+				use()
 		elif e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_wheel(-1)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -318,7 +320,7 @@ func _process(delta: float) -> void:
 
 func _ride() -> void:
 	var b := truck.global_basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
-	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * truck.eye_at)
+	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * truck.eyes)
 	global_position = truck.global_position
 
 

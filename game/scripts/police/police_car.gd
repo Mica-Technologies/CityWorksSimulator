@@ -39,7 +39,7 @@ static func make() -> PoliceCar:
 func _ready() -> void:
 	GameState.truck = self
 	kind = "police"
-	eye_at = Vector3(-0.38, 1.36, -0.10)
+	eyes = Vector3(-0.38, 1.36, -0.10)
 	collision_layer = 2
 	collision_mask = 3
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING

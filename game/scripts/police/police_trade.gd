@@ -368,6 +368,7 @@ func _raise() -> void:
 			active.truth = event.why.cause
 			active.info.hurt = active.seed % 3 - 1
 			event.told = true
+			event.medic = true    # the officer asks for the ambulance
 		"flagger": _road_work()
 		"disabled": _break_down()
 	_staged = true
@@ -600,7 +601,7 @@ func _work(delta: float) -> void:
 			for at: Vector3 in active.info.begin.values():
 				(game.main.traffic.obstacles as Array).append([at, 1.6, true])
 	for n in placed:
-		(game.main.traffic.obstacles as Array).append([n.global_position, 0.3, true])
+		(game.main.traffic.obstacles as Array).append([n.global_position, 0.8, true])
 	if directing:
 		# Drivers go round somebody who stands still and directs them, where they would wait for anybody else.
 		for o: Array in game.main.traffic.obstacles:
@@ -691,7 +692,9 @@ func _safe() -> void:
 	if p.truck or not p.perch.is_empty() or far(active) > 90.0:
 		return
 	var at := p.global_position
-	for c: Traffic.Car in game.main.traffic.cars:
+	# Whoever stands still and directs is where they should be, and drivers go round them.
+	var posted: bool = directing and post.orders > 0 and p.velocity.length() < 0.6
+	for c: Traffic.Car in game.main.traffic.cars if not posted else []:
 		var to := at - c.pos
 		if to.length_squared() > 900.0 or c.v < 5.5 or c.trouble > 0.0:
 			continue
@@ -1055,7 +1058,7 @@ func request_ambulance(at: Vector3, nature: String) -> void:
 	active.info.ambulance = 0.0
 	for c: Crew in game.crews.values():
 		if c != self and c.has_method("request_ambulance"):
-			c.call("request_ambulance", at, nature)
+			c.call("request_ambulance", at, "crash" if active.kind == "crash" else nature)
 	GameState.toast.emit("Dispatch: an ambulance is on the way to you.", "info")
 
 
@@ -1075,7 +1078,11 @@ func request_tow(at: Vector3) -> void:
 func _timers(delta: float) -> void:
 	var i: Dictionary = active.info
 	if i.ambulance >= 0.0 and i.ambulance < AMBULANCE:
-		i.ambulance += delta
+		# One that is on its way through the streets is waited for, but not for ever.
+		i.called = float(i.get("called", 0.0)) + delta
+		var ems := game.medic.ems
+		if i.ambulance + delta < AMBULANCE or i.called > 70.0 or ems._there > 0.0 or ems.engine == null and ems.waiting.is_empty():
+			i.ambulance += delta
 		if i.ambulance >= AMBULANCE:
 			GameState.toast.emit("The ambulance crew has the driver. They'll be fine.", "good")
 			if not event.is_empty() and i.hurt >= 0 and event.people.size() > i.hurt and is_instance_valid(event.people[i.hurt]):

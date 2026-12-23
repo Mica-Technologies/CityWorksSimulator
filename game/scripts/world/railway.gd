@@ -93,10 +93,13 @@ func send(i: int, kind := "", secs := 44.0, way := 0, made := 0) -> Dictionary:
 		made = _rng.randi() % 1000000 + 1
 	var after := _rng.randi()
 	_rng.seed = made
+	# Drawn even where they are given, or the cars that follow would be others.
+	var some := "freight" if _rng.randf() < 0.55 else "passenger"
+	var either := 1 if _rng.randf() < 0.5 else -1
 	if kind == "":
-		kind = "freight" if _rng.randf() < 0.55 else "passenger"
+		kind = some
 	if way == 0:
-		way = 1 if _rng.randf() < 0.5 else -1
+		way = either
 	var cars := []
 	if kind == "freight":
 		cars = ["engine", "engine"]

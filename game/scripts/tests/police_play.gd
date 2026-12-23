@@ -210,12 +210,17 @@ func from_(at: Vector3) -> Vector3:
 func press(at: Vector3, second := false) -> void:
 	var from := from_(at)
 	var hit := false
+	var id: String = c.helper.step.id
 	for i in 8:
 		await stand_by(at, from)
 		p._find()
 		hit = p.target != null and (p.target == c.helper.step.at if c.helper.step.get("at") is Usable else p.target.global_position.distance_to(at) < 1.1) and (p.target.second if second else p.target.act).is_valid()
 		if hit:
 			break
+		if i == 3:
+			await wait(2.0)    # somebody may be driving over it
+		if c.helper.step.is_empty() or c.helper.step.id != id:
+			return
 		from = at + (from - at).rotated(Vector3.UP, PI / 4.0)
 	t.ok(hit, "%s: something to press at %s, found %s" % [kind, c.helper.step.id, Usable.say(p.target.label) if p.target else "nothing"])
 	if hit:

@@ -75,6 +75,14 @@ func alike(_kind: String) -> Array:
 	return []
 
 
+func scenery() -> Array:
+	return [_scene] if is_instance_valid(_scene) else []
+
+
+func in_the_way() -> Array:
+	return zone.obstacles() if is_instance_valid(zone) else []
+
+
 func outfit() -> void:
 	var old := game.truck
 	truck = RoadTruck.make()
@@ -119,9 +127,12 @@ func _find_place(j: Dictionary) -> void:
 	var many: bool = j.kind == "lanes"
 	var on: Array = {"centre": ["collector", "minor"], "loopcut": ["collector", "minor"], "potholes": ["collector", "minor", "local"], "stencil": ["local", "collector"], "lanes": ["major"], "pothole": ["local", "collector"]}.get(j.kind, ["local"])
 	var long: float = LONG[j.kind]
-	var room := 62.0 if many else 45.0
+	var tail := long + 13.0 + WorkZone.after(many)      # the zone runs on past the work, for the truck
 	var clear_ := 95.0 if j.kind in ["centre", "lanes"] else 24.0      # away from where the lines open for a turn lane
-	var list := _edges(on, maxf(long + room + 40.0, clear_ * 2.0 + long + 6.0))
+	var list := _edges(on, clear_ * 2.0 + long + 6.0)
+	list = list.filter(func(q: int) -> bool:
+		var d: Dictionary = game.main.world.net.edges[q]
+		return float(d.len) > maxf(WorkZone.before(d, many) + 1.5, clear_) + maxf(tail, clear_ + long))
 	if list.is_empty():
 		return
 	for t in 12:
@@ -130,8 +141,8 @@ func _find_place(j: Dictionary) -> void:
 		var side := 1.0 if _rng.randf() < 0.5 else -1.0
 		var l := float(e.len)
 		# `s` is where a car in the closed lane comes upon the work.
-		var lo := maxf(room, clear_)
-		var hi := l - maxf(long + 34.0, clear_ + long)
+		var lo := maxf(WorkZone.before(e, many) + 1.5, clear_)
+		var hi := l - maxf(tail, clear_ + long)
 		if hi < lo:
 			continue
 		var u := _rng.randf_range(lo, hi)
@@ -239,6 +250,16 @@ func _spend(part: String, n := 1) -> void:
 	Kit.spent += float(PARTS[part][1]) * n
 
 
+## The signs and cones that belong round the work, for the truck as well.
+func _lay_out(parent: Node3D) -> WorkZone:
+	var e := edge()
+	var many: bool = int(e.n) > 1
+	var line := (5.3 if e.cls == "major" else 4.95) if many else 0.0
+	var s0: float = active.s
+	var d: float = active.side
+	return WorkZone.make(parent, game.main.world, game.main.traffic, e, d, s0 - d * 1.5, s0 + d * (float(LONG[active.kind]) + 13.0), many, line - 0.6 if many else (-0.55 if active.kind == "centre" else NAN))
+
+
 ## The road is there to be worked on once the ground is.
 func raise_() -> void:
 	if is_instance_valid(_scene) or active.is_empty():
@@ -281,9 +302,7 @@ func raise_() -> void:
 	var long: float = LONG[active.kind]
 	var many: bool = int(e.n) > 1
 	var line := (5.3 if e.cls == "major" else 4.95) if many else 0.0
-	var s0: float = active.s
-	var d: float = active.side
-	zone = WorkZone.make(_scene, w, game.main.traffic, e, d, s0 - d * 1.5, s0 + d * (long + 13.0), many, line - 0.6 if many else (-0.55 if active.kind == "centre" else NAN))
+	zone = _lay_out(_scene)
 	zone.placed.connect(func(_k: String, _left: int) -> void:
 		if zone.complete() and not active.info.has("out"):
 			active.info.out = true
@@ -425,7 +444,8 @@ func grab(what: String) -> void:
 			h.take(what, h.count + n)
 			return
 		truck.out(what, false, h.count)
-		if what in ["post", "face", "wire"]:
+		# Wire that lies in the slot is not put back with what is left of the roll.
+		if what in ["post", "face", "wire"] and not (what == "wire" and slots.any(func(q: RoadSlot) -> bool: return q.stages.has("wire") and q.through("wire") > 0.0)):
 			_refund(NEEDS[what])
 		h.give()
 		h.hit("cone" if what == "cone" else "shovel", -12.0)

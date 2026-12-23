@@ -37,6 +37,7 @@ var _bank: MeshInstance3D
 var _spotter: Human
 var _loader: Node3D
 var _blade: Node3D
+var _heaps: Array[Node3D] = []                 # what has been tipped here and not been pushed back yet
 var _push := {}                                # the pile being pushed: {node, from, t}
 var _lamps: Array[Light3D] = []
 var _hum := AudioStreamPlayer3D.new()
@@ -546,6 +547,10 @@ func _dumped(kg: float, at: Vector3) -> void:
 		return
 	if over_floor(at):
 		on_floor += kg
+		# Kept here: an empty truck thinks no more of the heap behind it.
+		var heap := truck.pile()
+		if heap and heap not in _heaps:
+			_heaps.append(heap)
 		tipped.emit(kg)
 	else:
 		spilled.emit(kg)
@@ -606,19 +611,25 @@ func _spot(delta: float) -> void:
 func _shove(delta: float) -> void:
 	if _push.is_empty():
 		_hum.stop()
-		if truck == null or not is_instance_valid(truck):
+		if _heaps.is_empty():
 			return
-		var n := truck.pile()
-		if n and over_floor(n.global_position) and to_local(truck.global_position).z > FRONT + 9.0:
-			truck.leave_pile()
+		var here := is_instance_valid(truck)
+		if here and to_local(truck.global_position).z <= FRONT + 9.0 and absf(to_local(truck.global_position).x) < WIDE:
+			return
+		var next: Variant = _heaps.pop_front()
+		if is_instance_valid(next):
+			var n: MeshInstance3D = next
+			if here and truck.pile() == n:
+				truck.leave_pile()
 			_push = {"node": n, "t": 0.0, "home": _loader.transform, "from": to_local(n.global_position), "m3": float(n.get_meta("m3", 1.0))}
 			_hum.play()
 		return
-	if not is_instance_valid(_push.node):
+	var there: bool = is_instance_valid(_push.node)
+	if not there and _push.t < 11.0:
 		_loader.transform = _push.home
 		_push = {}
 		return
-	var n: Node3D = _push.node
+	var n: Node3D = _push.node if there else null
 	_push.t += delta
 	var t: float = _push.t
 	var from: Vector3 = _push.from
@@ -637,11 +648,9 @@ func _shove(delta: float) -> void:
 		n.position = n.get_parent_node_3d().global_transform.affine_inverse() * (global_transform * (Vector3(from.x, 0.012, from.z + pushed)))
 		n.scale = Vector3.ONE * lerpf(1.0, 0.55, smoothstep(9.0, 11.0, t))
 	elif t < 17.0:
-		if n.visible:
-			n.visible = false
+		if n and not n.is_queued_for_deletion():
 			_heap_up(float(_push.m3) * 0.6)
 			n.queue_free()
-			_push.node = _loader
 		at = end.lerp(home.origin, smoothstep(11.0, 17.0, t))
 		yaw = 0.0
 	else:

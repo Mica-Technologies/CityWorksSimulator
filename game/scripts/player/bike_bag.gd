@@ -36,7 +36,7 @@ const LIGHT := {
 	"radio": ["plug_order", "plug_scan", "plug_alias", "plug_controls", "wrong_tone", "plug_group", "plug_nac", "plug_id", "plug_key", "bricked", "plug_emergency",
 		"car_coax", "car_whip", "car_fuse", "gps", "door_wire", "door_lock", "air", "fibre_cut"],
 	"cell": ["small_breaker", "small_modem", "breaker", "filter", "gps", "fibre_dirty", "fibre_cut", "audit"],
-	"power": [], "road": [], "sanitation": [],
+	"power": [], "road": [], "sanitation": [], "snow": [],
 }
 ## What most people of a trade put in it in the morning.
 const USUAL := {
@@ -136,9 +136,9 @@ static func clear_hands() -> String:
 	return ""
 
 
-## The stock as it is saved: with what is out in the bag, since the bag is empty again next time.
+## The stock as it is saved: with what is in the hand and in the bag, since both are empty again next time.
 static func kept() -> Dictionary:
-	var all := Kit.stock.duplicate()
+	var all := Kit.all_told()
 	for q in items:
 		if q.new:
 			all[q.type] = int(all.get(q.type, 0)) + 1

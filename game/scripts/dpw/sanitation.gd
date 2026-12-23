@@ -127,14 +127,7 @@ func outfit() -> void:
 		if not lot.is_empty():
 			station = TransferStation.build(game.main, lot)
 			game.main.world.grass.bare.append(station.rect())
-			station.ticket.connect(_ticket)
-			station.weighed.connect(func(which: String, kg: float) -> void:
-				if which == "in":
-					GameState.toast.emit("Weighed in at %s kg. Go to a door, back in and tip." % Hud.money(kg), "good")
-					deed("weighed"))
-			station.spilled.connect(func(kg: float) -> void:
-				if not active.is_empty() and kg > 0.0 and not active.info.get("burning", false):
-					blame(8, "Tipped outside the building"))
+			_listen()
 	drive_(driving)
 
 
@@ -357,12 +350,14 @@ func at_stop(s: Dictionary) -> Array:
 
 func _set_the_scene() -> void:
 	active.info = {}
+	_sink = 0.0
 	if practice and (not suited() or (not picked and SHAPE.has(active.kind) and SHAPE[active.kind][2] != driving)):
 		var k: String = SHAPE[active.kind][2] if SHAPE.has(active.kind) else "sidekick"
 		drive_(k, slot(k) if base() and base().gap(truck.global_position) < 15.0 else [])
 		if active.has("type"):
 			active.type = truck.p.type
 	repair.bar = false
+	truck.start_over()
 	if active.kind in REPAIRS:
 		repair.break_(active.kind, _rng.randi() % 50)
 		active.info.cycles = truck.packer.cycles
@@ -399,6 +394,31 @@ func _part_load() -> void:
 		k.kg = float(k.spec.payload) * f * 0.97
 		k.m3 = k.room() * f
 	active.info.first = k.load_kg()
+
+
+func scenery() -> Array:
+	return ([route] if is_instance_valid(route) else []) + get_tree().get_nodes_in_group("trash_piles")
+
+
+## Somebody else hauls to the transfer station: it has to stand here as well.
+func look_on(_delta: float) -> void:
+	if station == null and Party.who.values().any(func(w: Dictionary) -> bool: return w.trade == id):
+		var lot := TransferStation.lot(GameState.map_id)
+		if not lot.is_empty():
+			station = TransferStation.build(game.main, lot)
+			game.main.world.grass.bare.append(station.rect())
+			_listen()
+
+
+func _listen() -> void:
+	station.ticket.connect(_ticket)
+	station.weighed.connect(func(which: String, kg: float) -> void:
+		if which == "in":
+			GameState.toast.emit("Weighed in at %s kg. Go to a door, back in and tip." % Hud.money(kg), "good")
+			deed("weighed"))
+	station.spilled.connect(func(kg: float) -> void:
+		if not active.is_empty() and kg > 0.0 and not active.info.get("burning", false):
+			blame(8, "Tipped outside the building"))
 
 
 func _clear_the_scene() -> void:

@@ -24,8 +24,8 @@ func call_() -> void:
 		return
 	var home := bike.global_position
 	await _beside()
-	await t.pic("ride_rack")
 	await t.look(bike.use, "the bicycle")
+	await t.pic("ride_rack")
 	bike.use.second.call()
 	await t.frames(4)
 	t.ok(game.windows.open_ == "bag", "the supply bag opens")
@@ -61,49 +61,19 @@ func call_() -> void:
 	await game.arrive(s, true)
 	t.ok(game.truck.global_position.distance_to(truck) < 1.0, "the truck stays at the shop")
 	t.ok(bike.global_position.distance_to(p.global_position) < 4.0, "and the bike comes along")
-	# Up the bicycle lane to the line.
-	var pts := track.pts
-	var cum := PackedFloat32Array([0.0])
-	for i in range(1, pts.size()):
-		cum.append(cum[-1] + pts[i].distance_to(pts[i - 1]))
-	var long := cum[-1]
-	var from := maxf(0.5, long - 45.0)
-	var a := Traffic.along(pts, cum, from)
-	bike.put(a[0], a[1])
-	if p.bike == null:
-		bike.get_on(p)
-	await t.frames(5)
-	var line := []
-	var at := from + 5.0
-	while at < long - 1.6:
-		line.append(Traffic.along(pts, cum, at)[0])
-		at += 4.0
-	line.append(Traffic.along(pts, cum, long - 1.4)[0])
-	var ph := int(track.ap.phase)
-	await _to(line.slice(0, maxi(1, line.size() - 3)), 2.5, 30.0)
-	await t.pic("ride_lane")
-	await _to(line.slice(maxi(1, line.size() - 3)), 1.2, 20.0, true)
-	t.ok(p.bike == bike, "nobody falls off on the way")
-	var seen := false
-	var long_green := false
-	for i in 240:
-		await t.get_tree().physics_frame
-		seen = seen or s.ctl.call[ph] == 1
-		long_green = long_green or s.ctl.bike_call[ph] == 1
-		if seen and (long_green or not track.ap.get("detectSymbol", false)):
-			break
-	t.ok(seen, "the signal sees the bicycle at the line, %.1f m from it" % bike.global_position.distance_to(pts[-1]))
-	t.ok(long_green or not track.ap.get("detectSymbol", false), "and gives it the longer green")
-	await t.pic("ride_line")
 	# To the cabinet, and the job out of the bag.
 	var c: Cabinet3D = t.cab(s)
 	var side := c.global_position - c.global_basis.z * 3.2 + c.global_basis.x * 1.8
 	side.y = game.main.world.ground(side, side.y, side.y + 1.5)
 	bike.put(side, c.global_basis.x)
+	if p.bike == null:
+		bike.get_on(p)
 	await t.frames(5)
 	await t.key(KEY_E)
 	await t.frames(10)
 	t.ok(p.bike == null and p.collision_layer == 4, "the player gets off")
+	await _beside()
+	await t.look(bike.use, "the parked bicycle")
 	await t.pic("ride_parked")
 	await t.open_up(s)
 	await t.act(t.find(c, "monitor"), "monitor")
@@ -126,6 +96,39 @@ func call_() -> void:
 	await _beside()
 	await t.act(bike.use, "the bicycle")
 	t.ok(p.bike == bike and Kit.carried.is_empty(), "on again, with the old part in the bag")
+	# Up the bicycle lane to the line, now that the signal works: one in flash looks for nobody.
+	game.main.traffic.riders.clear()
+	var pts := track.pts
+	var cum := PackedFloat32Array([0.0])
+	for k in range(1, pts.size()):
+		cum.append(cum[-1] + pts[k].distance_to(pts[k - 1]))
+	var long := cum[-1]
+	var from := maxf(0.5, long - 45.0)
+	var a := Traffic.along(pts, cum, from)
+	bike.put(a[0], a[1])
+	if p.bike == null:
+		bike.get_on(p)
+	await t.frames(5)
+	var line := []
+	var at := from + 5.0
+	while at < long - 1.6:
+		line.append(Traffic.along(pts, cum, at)[0])
+		at += 4.0
+	line.append(Traffic.along(pts, cum, long - 1.4)[0])
+	var ph := int(track.ap.phase)
+	await _to(line.slice(0, maxi(1, line.size() - 3)), 2.5, 30.0)
+	await t.pic("ride_lane")
+	await _to(line.slice(maxi(1, line.size() - 3)), 1.2, 20.0, true)
+	t.ok(p.bike == bike, "nobody falls off on the way")
+	# Cars call for the same green, so only what the bicycle asks for counts.
+	s.ctl.bike_call[ph] = 0
+	var seen := false
+	for k in 240:
+		await t.get_tree().physics_frame
+		seen = seen or (s.ctl.bike_call[ph] == 1 if track.ap.get("detectSymbol", false) else s.ctl.call[ph] == 1)
+	t.ok(seen, "the signal sees the bicycle at the line and gives it the longer green, %.1f m from it" % bike.global_position.distance_to(pts[-1]))
+	await _speed_shows()
+	await t.pic("ride_line")
 	await game.go_to_base(true)
 	await t.frames(30)
 	t.ok(bike.global_position.distance_to(home) < 80.0 and game.truck.global_position.distance_to(truck) < 1.0, "and home to the shop, where the truck still is")
@@ -144,6 +147,23 @@ func _way() -> Array:
 				if k and k.kind != "" and k.site == s and k.cross < 0 and not k.ap.is_empty() and (k.ap.get("detectSymbol", false) or not symbol):
 					return [s, k]
 	return []
+
+
+## The speed stands clear of the keys in a small window, and with larger words.
+func _speed_shows() -> void:
+	var win: Window = t.get_window()
+	var was := win.size
+	for how: Array in [[Vector2i(1600, 900), 1.0], [Vector2i(1280, 720), 1.0], [Vector2i(1280, 720), 1.4]]:
+		win.size = how[0]
+		win.content_scale_factor = how[1]
+		await t.frames(20)
+		var a: Rect2 = game.hud._speed.get_global_rect()
+		var b: Rect2 = game.hud._keys.get_global_rect()
+		t.ok(not a.intersects(b) and t.get_viewport().get_visible_rect().encloses(a), "the speed is clear of the keys at %s, words x %.1f: %s, %s" % [how[0], how[1], a, b])
+		await t.pic("ride_speed_%d_%d" % [how[0].x, roundi(how[1] * 10)])
+	win.content_scale_factor = GameState.ui_scale
+	win.size = was
+	await t.frames(10)
 
 
 func _beside() -> void:
