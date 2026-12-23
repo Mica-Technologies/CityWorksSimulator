@@ -108,6 +108,9 @@ jobs:
           sed -i "s|^config/version=.*|config/version=\"$VERSION\"|" game/project.godot
           grep '^config/version' game/project.godot
 
+      - name: Test the checks of the MUTCD
+        run: node tools/world/mutcd_test.mjs
+
       - name: Build the map
         run: node tools/world/build.mjs merrimack
 

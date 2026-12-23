@@ -164,6 +164,8 @@ transformers, broken parts. `ledger.gd` finds what has changed in them and sends
 order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
 lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
 nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
+One player's computer runs the cars for everybody nearby. An officer who directs traffic on another one is told of there
+by `police_share.gd`: a second officer says the same words to those cars, and the count of who waited and who met comes back.
 
 The host runs the streets for everybody, wherever they are: `foci.gd` lists where the others stand, and the world, the
 signals and the traffic keep the city going round each of them. Round another player the host loads only what is solid,

@@ -54,7 +54,7 @@ static func soft() -> Texture2D:
 	return _soft
 
 
-## Forgets everything, when the player goes elsewhere.
+## Forgets everything, when the player goes elsewhere: all but a crash an officer has in hand.
 func clear() -> void:
 	_let_off()
 	for e in events.duplicate():

@@ -120,7 +120,7 @@ func _go() -> void:
 		_end()
 		return
 	# The two with a truck of their own come last: nobody goes back to the van from one of those.
-	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["snow", ["priority"]], ["engine", ["car_fire", "wires"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]]]:
+	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["snow", ["priority"]], ["engine", ["car_fire", "wires"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]], ["police", ["dark", "disabled"]]]:
 		if not GameState.args.has("only") or t[0] in str(GameState.args.only).split(","):
 			await _trade(t[0], t[1])
 	await _sends()
@@ -197,6 +197,8 @@ func _trade(trade: String, which: Array) -> void:
 		ok(_told(), "%s: what is changed in the city is known to them" % name_)
 		if trade == "snow":
 			await _plows()
+		if trade == "police" and kind == "dark":
+			await _by_hand(j.site)
 		c.give_up()
 		await get_tree().create_timer(0.8).timeout
 		ok(_told(), "%s: and that it is over" % name_)
@@ -215,6 +217,24 @@ func _plows() -> void:
 	guest.say("facts", Party._pack([["snow.streets", Vector2i(e, 0), [7, d]]]))
 	ok(await until(func() -> bool: return t.work[0] == 7), "what they plow is plowed here")
 	ok(absf(t.loose[0] - 0.125) < 0.1 and absf(t.bank[0][0] - 0.125) < 0.01, "and as deep as they left it: %.2f" % t.loose[0])
+
+
+## The other directs traffic at the next signal, where the host runs the cars.
+func _by_hand(but: SignalSite) -> void:
+	var s: SignalSite = null
+	for q in g.signals.awake:
+		if q != but and q.approaches.size() == 4 and (s == null or q.at.distance_to(g.where()) < s.at.distance_to(g.where())):
+			s = q
+	ok(s != null, "there is another signal near by")
+	if s == null:
+		return
+	var node := int(s.d.node)
+	var row := {"by": id, "post": ["node", node], "on": true, "counts": false, "says": s.approaches.map(func(_a: Dictionary) -> String: return Officer.STOP), "sees": [true, true, false], "at": s.at, "waves": {}, "pour": [], "kids": [], "train": [], "car": [], "scene": [], "gates": -1, "dark": -1}
+	guest.say("facts", Party._pack([["police.posts", str(id), row]]))
+	ok(await until(func() -> bool: return g.main.traffic.officers.has(node)), "the host's cars go by the other's hand")
+	ok(await until(func() -> bool: return guest.facts.get("police.tally", {}).has(str(id))), "and the other hears what came of it")
+	guest.say("facts", Party._pack([["police.posts", str(id), null]]))
+	ok(await until(func() -> bool: return not g.main.traffic.officers.has(node)), "and they are free again when the other goes")
 
 
 func _same() -> bool:

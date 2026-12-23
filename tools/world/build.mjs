@@ -23,6 +23,7 @@ import { planMetro } from './metro.mjs';
 import * as buses from './transit.mjs';
 import { Spill } from './spill.mjs';
 import { writeRegions } from './regions.mjs';
+import * as signing from './signs.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -333,10 +334,10 @@ bikes.ramps(net, drops);
 	const count = {};
 	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
 	log(`MUTCD: ${signals.reduce((a, s) => a + s.approaches.length, 0)} approaches checked ${JSON.stringify(count)}`);
-	for (const f of found.filter((x, i) => x.level === 'must' || i < 12)) console.log('   ', f.level, f.rule, f.text);
+	const shown = {};
+	for (const f of found) if (f.level === 'must' || (shown[f.rule] = (shown[f.rule] || 0) + 1) <= 6 || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
 	// Before anything is written: the map that is there stays as it was.
 	if (found.some((f) => f.level === 'must')) process.exit(2);
-	if (process.argv.includes('--check')) process.exit();
 }
 for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
 const metro = MAP.metro ? planMetro({ M: MAP.metro, net, roadY, landY, HT, NG, HALF, lot, mark, width, railY, KERB, log }) : null;
@@ -612,6 +613,11 @@ const spill = new Spill(), put_by = (n = 0, every = 1) => { if (n % every === 0)
 const transitCtx = { net, cfg: MAP.transit, width, strip, centre, band, put, chunkAt, lot, roadY, stAt, isBridge, KERB, V3, solid, UPN };
 const transit = MAP.transit ? buses.plan(transitCtx) : null;
 
+// So do the signs, on ground the signals have left free; what is put up later keeps clear of them.
+const clear = (p, r = 1.1) => { for (const s of chunkAt(p).sigs || []) if (dist(s, p) < r) return false; return true; };
+for (const s of signals) for (const q of [...s.poles.map((p) => p.p), s.cabinet.p]) (chunkAt([q[0], q[2]]).sigs ||= []).push([q[0], q[2]]);
+const signs = signing.plan({ net, crossings, roadY, isBridge, KERB, log, taken: (p, r) => !clear(p, r), keep: (p) => { (chunkAt(p).sigs ||= []).push(p); mark(p, 1); } });
+
 // -------------------------------------------------------------- pavement, kerbs and sidewalks
 const tone = (e) => [e.age, 0];
 for (const e of net.edges) {
@@ -788,9 +794,9 @@ log('pavement');
 put_by();
 
 // ================================================================ markings
-const LW = 0.1;
+const LW = signing.LINE.normal, unmarked = [];
 for (const e of net.edges) {
-	if (e.cls === 'local' || (e.cls === 'side' && hash2(e.id, 3, 2) < 0.5) || (e.cls === 'industrial' && false)) { stopBars(e); continue; }
+	if (!signing.marked(e, hash2(e.id, 3, 2))) { unmarked.push(e); stopBars(e); if (e.rail) railMarks(e); continue; }
 	const s0 = e.st[0].s + 0.6, s1 = e.st[e.st.length - 1].s - 0.6;
 	const lineFrom = e.ends[0].stop ? e.ends[0].stop : e.ends[0].xw ? e.ends[0].xw[1] + 0.4 : s0, lineTo = e.len - (e.ends[1].stop ? e.ends[1].stop : e.ends[1].xw ? e.ends[1].xw[1] + 0.4 : e.len - s1);
 	if (e.oneway) {
@@ -868,7 +874,7 @@ function stopBars(e) {
 		if (E.stop) {
 			const s = at(E.stop), lefts = E.lanes[0] && E.lanes[0].left, c = centre(e, s);
 			const a = e.oneway ? -e.sec.w / 2 : lefts ? -c + 0.12 : Math.max(c, 0.1) + 0.08, b = width(e, s, sgn) - bikes.extra(e, s, sgn) - (E.box || !['lane', 'buffered', 'protected'].includes(e.bike?.kind) ? strip(e, s) + 0.05 : 0.12);
-			const t = E.leg.e.ends[end].leg && net.nodes[dir === 0 ? e.b : e.a].ctl === 'signal' ? 0.6 : 0.4;
+			const t = E.leg.e.ends[end].leg && net.nodes[dir === 0 ? e.b : e.a].ctl === 'signal' ? signing.LINE.stop : signing.LINE.stopSign;
 			band(e, Math.min(s, at(E.stop + t)), Math.max(s, at(E.stop + t)), sgn > 0 ? a : -b, sgn > 0 ? b : -a);
 		}
 		if (E.xw) {
@@ -887,19 +893,19 @@ function stopBars(e) {
 		}
 	}
 }
-/** At a level crossing: stop lines, and the X with two Rs where there is room to give warning. */
+/** At a level crossing: stop lines, and the X with two Rs beside the sign that gives warning. */
 function railMarks(e) {
 	const at = e.rail.s;
 	for (const dir of [0, 1]) {
-		const sgn = dir === 0 ? 1 : -1, stop = at - sgn * 7.7, a = Math.max(centre(e, stop), 0.1) + 0.08, b = width(e, stop, sgn) - (e.bike ? 0.12 : strip(e, stop) + 0.05);
+		const sgn = dir === 0 ? 1 : -1, stop = at - sgn * signing.TRACK.stop, a = Math.max(centre(e, stop), 0.1) + 0.08, b = width(e, stop, sgn) - (e.bike ? 0.12 : strip(e, stop) + 0.05);
 		const c0 = dir === 1 && blendHere(e, stop) ? 0.1 : a;
 		band(e, Math.min(stop, stop - sgn * 0.6), Math.max(stop, stop - sgn * 0.6), sgn > 0 ? c0 : -b, sgn > 0 ? b : -c0);
-		const far = stop - sgn * 50;
-		if (far < 40 || far > e.len - 40) continue;
+		const { s: far, half } = e.rail.marks.find((m) => m.dir === sgn) || {};
+		if (far === undefined) continue;
 		for (let k = 0; k < e.sec.n; k++) {
 			const o = centre(e, far) + (k + 0.5) * e.sec.w, w = e.sec.w * 0.4;
 			const bar = (x0, x1, y0, y1) => { const s0 = far + sgn * y0, s1 = far + sgn * y1; band(e, Math.min(s0, s1), Math.max(s0, s1), Math.min(sgn * (o + x0), sgn * (o + x1)), Math.max(sgn * (o + x0), sgn * (o + x1))); };
-			for (const y of [-7.5, 7.0]) bar(-e.sec.w / 2 + 0.15, e.sec.w / 2 - 0.15, y, y + 0.6);
+			for (const y of [-half, half - 0.6]) bar(-e.sec.w / 2 + 0.15, e.sec.w / 2 - 0.15, y, y + 0.6);
 			for (let i = 0; i < 14; i++) { const t = i / 14, x = lerp(-w, w, t + 0.036); for (const m of [1, -1]) bar(m * x - 0.2, m * x + 0.2, -3 + t * 6, -3 + (t + 1 / 14) * 6); }
 			for (const m of [-1, 1]) {
 				const x = m * w * 0.72 - 0.21;
@@ -934,13 +940,25 @@ put_by();
 
 // ================================================================ street furniture
 const hydrants = [], manholes = [];
-const clear = (p, r = 1.1) => { for (const s of chunkAt(p).sigs || []) if (dist(s, p) < r) return false; return true; };
-for (const s of signals) for (const q of [...s.poles.map((p) => p.p), s.cabinet.p]) (chunkAt([q[0], q[2]]).sigs ||= []).push([q[0], q[2]]);
 if (transit) log('buses: ' + Object.entries({ ...buses.paint(transitCtx, transit), ...buses.furnish(transitCtx, transit) }).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
 const WIRE = [0.02, 0.02, 0.022];
 const bikeCtx = { net, signals, chunkAt, onRoad, band, centre, strip, width, put, roadY, V3, solid, stAt, R2: r2, R3: r3 };
 log('bicycles: ' + Object.entries(bikes.build(bikeCtx)).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
 put_by();
+{
+	// The signs, the lines and the lettering beside and on the streets, held to the MUTCD like the signals.
+	const hung = [], KIND = { stop: 'bus', buslane: 'R3-11', busend: 'R3-12c' }, SIGN = { NTOR: 'R10-11', XBIKE: 'R3-7bP' };
+	for (const c of chunks.values()) for (const l of c.labels) {
+		const code = l.k === 'bike' ? SIGN[l.t] || l.t : KIND[l.k], z = signing.SIGNS[code];
+		if (z) hung.push({ code, up: l.p[1] - roadY([l.p[0], l.p[2]]) - KERB, w: z.w, h: z.h, under: code === 'R3-7bP', where: `${code} at ${Math.round(l.p[0])}, ${Math.round(l.p[2])}` });
+	}
+	const found = signing.check({ net, crossings, signs, unmarked, hung, words: transit?.words, busLanes: transit?.laneSigns }), count = {}, shown = {};
+	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
+	log(`MUTCD: ${signs.length + hung.length} signs and the lines checked ${JSON.stringify(count)}`);
+	for (const f of found) if (f.level === 'must' || (shown[f.rule] = (shown[f.rule] || 0) + 1) <= 6 || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
+	if (found.some((f) => f.level === 'must')) process.exit(2);
+	if (process.argv.includes('--check')) process.exit();
+}
 const chains = [], lamps = [];
 for (const e of net.edges) {
 	if (e.cls === 'ramp') continue;
@@ -978,12 +996,6 @@ for (const e of net.edges) {
 	if (!e.rural) for (const [s, side] of [[a - 0.5, 1], [b + 0.5, -1]]) if (s > e.st[0].s && s < e.st[e.st.length - 1].s) { const o = side * (width(e, s, side) - 0.36), q = onRoad(e, s, o); put('basin', [q[0], q[2]], q[1], facing(s, side)); }
 	if (R() < 0.55 && e.len > 50) { const s = lerp(a, b, R()), q = onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), R.range(-0.4, 0.4) * e.sec.w + e.sec.w / 2); put('manhole', [q[0], q[2]], q[1], [1, 0]); manholes.push({ e, s: clamp(s, e.st[0].s, e.st[e.st.length - 1].s), q }); }
 	if (['major', 'main'].includes(e.cls) && R() < 0.16 && b - a > 30 && !e.rural && !transit) { const s = b - 12, w = e.sec.verge + e.sec.walk + 1.3; if (free(s, 1, 3) && lot(spot(s, 1, w), facing(s, 1), 1.8, 0.8)) { put('shelter', spot(s, 1, w), topY(spot(s, 1, w)), facing(s, 1)); } }
-	// Speed limits after each big intersection.
-	if (e.arterial && e.len > 90) for (const [s, side] of [[a + 22, 1], [b - 22, -1]]) if (net.nodes[side > 0 ? e.a : e.b].ctl === 'signal' && free(s, side, 1)) {
-		const p = spot(s, side, 0.75), f = mul(e.path.dir(s), -side);
-		put('sign_post', p, topY(p), f);
-		chunkAt(p).labels.push({ k: 'speed', t: String(e.sec.mph), p: [p[0], topY(p) + 2.45, p[1]].map(r2), f: f.map(r3) });
-	}
 }
 // ================================================================ the power grid
 const grid = yards.length ? buildGrid({
@@ -997,21 +1009,19 @@ const grid = yards.length ? buildGrid({
 		return { p, y: roadY(p) + KERB, f: mul(right(e.path.dir(s)), -side) };
 	},
 }) : null;
-// Stop signs and street names.
-for (const n of net.nodes) {
-	if (n.ctl === 'gate' || n.legs.length < 3) continue;
-	n.legs.forEach((l, i) => {
-		if (n.ctl === 'stop' && l.stops && l.in) {
-			const E = l.e.ends[l.end], s = l.end === 0 ? E.stop + 0.2 : l.e.len - E.stop - 0.2, side = l.end === 0 ? -1 : 1;
-			const p = add(l.e.path.at(s), mul(right(l.e.path.dir(s)), side * (width(l.e, s, side) + 0.75)));
-			put('sign_stop', p, roadY(p) + (l.e.rural ? 0 : KERB), l.d);
-			if (!n.named) {
-				n.named = true;
-				const o = n.legs.find((q) => q.e.name !== l.e.name) || n.legs[(i + 1) % n.legs.length];
-				chunkAt(p).labels.push({ k: 'street', t: l.e.name, p: [p[0], roadY(p) + KERB + 3.05, p[1]].map(r2), f: right(l.d).map(r3) }, { k: 'street', t: o.e.name, p: [p[0], roadY(p) + KERB + 3.3, p[1]].map(r2), f: right(o.d).map(r3) });
-			}
-		}
-	});
+// Street signs, and street names over the first STOP sign of each corner.
+for (const q of signs) {
+	const label = (k, up, f, t = '', more = {}) => chunkAt(q.p).labels.push({ k, t, p: [q.p[0], q.y + up, q.p[1]].map(r2), f: f.map(r3), ...more });
+	if (q.code.startsWith('R2-1')) { put('sign_post', q.p, q.y, q.f); label('speed', q.up, q.f, q.text, q.code === 'R2-1' ? {} : { big: 1 }); }
+	else if (q.code === 'R1-3P') label('allway', q.up, q.f);
+	else if (q.code.startsWith('R1-1')) {
+		put(q.code === 'R1-1' ? 'sign_stop' : 'sign_stop_wide', q.p, q.y + q.up - signing.SIGNS[q.code].up, q.f);
+		const n = q.node, i = n.legs.indexOf(q.leg), top = q.up + q.h / 2 + 0.12;
+		if (n.named) continue;
+		n.named = true;
+		const o = n.legs.find((l) => l.e.name !== q.e.name) || n.legs[(i + 1) % n.legs.length];
+		label('street', top, right(q.leg.d), q.e.name); label('street', top + 0.25, right(o.d), o.e.name);
+	}
 }
 
 // ================================================================ the freeway
@@ -1174,7 +1184,7 @@ const world = {
 	rail: railX ? {
 		name: MAP.rail.name,
 		pts: Array.from({ length: HALF / 5 + 1 }, (_, k) => -HALF + k * 10).flatMap((z) => [r2(railX(z)), r2(railY(z)), z]),
-		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.p[1])), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk })),
+		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.p[1])), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk, signs: x.signs.map((q) => ({ k: q.code, p: [r2(q.p[0]), r2(q.y), r2(q.p[1])], h: mul(q.f, -1).map(r3), up: q.up, to: q.to || 0 })) })),
 	} : null,
 };
 const regionBytes = writeRegions(OUT, world);
