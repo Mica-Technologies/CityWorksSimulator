@@ -36,6 +36,8 @@ jobs.push(['trash', ['res://scenes/trash_test.tscn', '--', '--test']]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
+jobs.push(['looks', ['res://scenes/looks_test.tscn', '--', '--test']]);
+jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--city']]);
 jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
 jobs.push(['radio-system', ['res://scenes/radio_net_test.tscn', '--', '--test']]);
 let bad = 0;
