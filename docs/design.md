@@ -140,6 +140,8 @@ transformers, broken parts. `ledger.gd` finds what has changed in them and sends
 order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
 lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
 nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
+One player's computer runs the cars for everybody nearby. An officer who directs traffic on another one is told of there
+by `police_share.gd`: a second officer says the same words to those cars, and the count of who waited and who met comes back.
 
 **Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
 them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is

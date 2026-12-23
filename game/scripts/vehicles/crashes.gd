@@ -53,11 +53,12 @@ static func soft() -> Texture2D:
 	return _soft
 
 
-## Forgets everything, when the player goes elsewhere.
-func clear() -> void:
+## Forgets everything, when the player goes elsewhere; or all but a crash an officer has in hand.
+func clear(kept_too := true) -> void:
 	_let_off()
-	while not events.is_empty():
-		_close(events[0])
+	for e: Dictionary in events.duplicate():
+		if kept_too or not e.kept:
+			_close(e)
 
 
 # ---------------------------------------------------------------- when

@@ -28,9 +28,9 @@ func police() -> PoliceTrade:
 func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
-			"stop": return "Look down that street, {hands}"
-			"go": return "Look down that street, {keys}"
-			"walk": return "Look at that side, {gauge}"
+			"stop": return "Look down that street, {police_stop}"
+			"go": return "Look down that street, {police_go}"
+			"walk": return "Look at that side, {police_walk}"
 			"put": return "Look at the ring, {use}"
 			"photo": return "Point at the car, {work}"
 			"lights": return "Point at the car door, {work}"
@@ -104,7 +104,9 @@ func _make() -> void:
 			"school": _kids()
 			"flagger": _paddle()
 			"gates": _gates()
-			"radar": _add("clock", c.active.info.speeds.size() >= PoliceTrade.SPEEDS, ["clock"], "Clock a car. %d to go." % (PoliceTrade.SPEEDS - c.active.info.speeds.size()), "The numbers are for the traffic engineer. Nobody is stopped.")
+			"radar":
+				_add("gun", c.gun_out() or c.active.info.speeds.size() >= PoliceTrade.SPEEDS, ["press", "{meter}"], "Stand off the road and take the radar out.", "It shows the speed of whatever you point it at.")
+				_add("clock", c.active.info.speeds.size() >= PoliceTrade.SPEEDS, ["clock"], "Clock a car. %d to go." % (PoliceTrade.SPEEDS - c.active.info.speeds.size()), "The numbers are for the traffic engineer. Nobody is stopped.")
 			"crash", "disabled": _scene()
 	_pack()
 	_add("write", false, ["press", "{tablet}  Report"], "Write the report on the tablet." if c.active.kind != "crash" else "Say what happened on the Report page of the tablet, and write it up.", "Skids, lights and what people saw should fit together." if c.active.kind == "crash" else "")
@@ -154,8 +156,7 @@ func _wait(id: String, do: String, why := "") -> void:
 
 
 func _box_busy() -> bool:
-	var c := police()
-	return game.main.traffic._on_node.get(int(c.active.site.d.node), []).any(func(q: Traffic.Car) -> bool: return q.trouble == 0.0 and q.v > 0.3)
+	return police().box_busy()
 
 
 func _junction() -> void:
@@ -221,7 +222,8 @@ func _kids() -> void:
 	var c := police()
 	var o: Officer = c.post
 	var i := c.heavy()
-	var waiting := game.peds.list.any(func(w: Pedestrians.Walker) -> bool: return w.stage == 1 and is_same(w.way, c.active.site.d.crosswalks[c._crossing(c.active.site)]))
+	var kids := c.on_foot()
+	var waiting: bool = kids[0] > 0
 	if waiting and o.waves.is_empty():
 		if o.says[i] != Officer.STOP:
 			_tell(i, "stop", "The kids are at the curb.")
@@ -231,7 +233,7 @@ func _kids() -> void:
 			return
 		_tell(i, "walk", "The street is still. Now they can go.")
 		return
-	if o.waves.is_empty() and o.says[i] == Officer.STOP and not game.peds.list.any(func(w: Pedestrians.Walker) -> bool: return w.stage == 2 and w.site == c.active.site):
+	if o.waves.is_empty() and o.says[i] == Officer.STOP and kids[1] == 0:
 		_tell(i, "go", "Everybody is across. Let the cars go for now.")
 		return
 	_wait("kids", "Wait for the next group." if o.waves.is_empty() else "Keep the street stopped until they are across.")

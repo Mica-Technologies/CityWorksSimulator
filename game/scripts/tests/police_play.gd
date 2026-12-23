@@ -29,7 +29,7 @@ func police() -> void:
 	var y := c.car
 	y.set_lights("scene")
 	y.set_open(true)
-	await view("po_car", y.to_global(Vector3(-4.6, 1.9, -5.0)), y.to_global(Vector3(0, 1.0, 0)))
+	await view("po_car", y.to_global(Vector3(-1.7, 2.3, -3.3)), y.to_global(Vector3(0, 1.0, 0)))
 	await view("po_gear", y.to_global(Vector3(-1.6, 2.2, 5.6)), y.to_global(Vector3(0, 0.95, 2.6)))
 	y.set_open(false)
 	y.set_lights("off")
@@ -47,18 +47,15 @@ func _alone() -> void:
 	t.ok(s != null, "there is a signal near by")
 	if s == null:
 		return
-	var battery: Variant = s.cab.battery
-	s.cab.utility = false
-	s.cab.battery = {}
+	var was := PoliceTrade.darken(s)
 	await wait(1.0)
 	t.ok(c.details.send_to(s.at), "an officer can be sent to a dark signal")
 	await wait(20.0)
 	var q: Dictionary = c.details.list.get(s.id, {})
 	t.ok(not q.is_empty() and is_instance_valid(q.figure) and q.officer.orders > 3, "stands in the middle and directs")
 	if not q.is_empty():
-		await view("po_alone", s.at + Vector3(9, 4, 9), s.at + Vector3(0, 1, 0))
-	s.cab.utility = true
-	s.cab.battery = battery
+		await view("po_alone", s.at + Vector3(4.2, 2.2, 1.6), s.at + Vector3(0, 1.1, 0))
+	PoliceTrade.lighten(s, was)
 	for i in 60:
 		await wait(1.0)
 		if c.details.list.is_empty():
@@ -161,7 +158,7 @@ func job(k: String) -> void:
 			print("    %s: %s | %s" % [st.id, Keys.fill(st.do), Keys.fill(c.helper.how())])
 		same = same + 1 if key == last else 0
 		last = key
-		if same > (90 if st.act[0] == "wait" else 12):
+		if same > (90 if st.act[0] in ["wait", "clock"] else 12):
 			t.ok(false, "%s: stuck at %s: %s (in hand %s, %s)" % [k, st.id, st.do, c.hands.held, c.checks()])
 			await pic("po_stuck_%s" % k)
 			break
@@ -188,6 +185,16 @@ func look_at(at: Vector3) -> void:
 	var d := at - p.global_position - Vector3(0, p.cam.position.y, 0)
 	p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 	await t.get_tree().physics_frame
+	await t.get_tree().physics_frame
+
+
+## A key as a player presses it: the engine hands it to whoever listens.
+func key(action: String) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = Keys.of(action) as Key
+		e.pressed = down
+		t.get_viewport().push_input(e)
 	await t.get_tree().physics_frame
 
 
@@ -243,7 +250,10 @@ func obey(st: Dictionary) -> void:
 		"stop", "go", "walk":
 			await look_at(at)
 			await t.frames(2)
-			c.hands.say({"stop": Officer.STOP, "go": Officer.GO, "walk": "walk"}[st.act[0]])
+			var tool: String = Kit.tool
+			await key("police_" + st.act[0])
+			if Kit.tool != tool:
+				t.ok(false, "%s: the key for %s picks a tool as well" % [kind, st.act[0]])
 			if not seen.has(kind + st.act[0]):
 				await t.frames(12)
 				await once(st.act[0])
@@ -266,7 +276,8 @@ func obey(st: Dictionary) -> void:
 			for q: Traffic.Car in game.main.traffic.cars:
 				if not c._logged.has(q.uid) and q.v > 3.0 and q.pos.distance_to(p.global_position) < 90.0 and q.pos.distance_to(p.global_position) > 8.0:
 					await look_at(q.pos + Vector3(0, 0.8, 0))
-					c.clock_car()
+					await once("clock")
+					await key("work")
 					return
 			await wait(1.0)
 			return
@@ -290,6 +301,10 @@ func obey(st: Dictionary) -> void:
 			p.global_position = at - Vector3(0, 0.95, 0)
 			p.velocity = Vector3.ZERO
 			await wait(0.4)
+		"gun":
+			await key("meter")
+			await wait(0.2)
+			t.ok(c.hands._gun.visible, "the radar is in the hand")
 		"torch":
 			p._torch.visible = true
 		"ambulance":
