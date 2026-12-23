@@ -114,6 +114,11 @@ transformers, broken parts. `ledger.gd` finds what has changed in them and sends
 order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
 lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
 nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
+Nothing another computer sends is used before it has been checked: `rates.gd` drops what comes too fast (and the host
+disconnects whoever goes on), `wire.gd` checks each message, and `fit.gd` what was packed in it, against our own copy of
+the same thing. A table in `shared()` can end with a function that says which keys and values belong in it; without one,
+anything plain and small is let in, so a trade whose tables are looked up by number should have one. Only the host's
+computer writes the company's careers: whoever keeps a trade's books sends them there (`till.gd`).
 
 **Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
 them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is
