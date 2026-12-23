@@ -96,12 +96,15 @@ var _edges_at := {}                         # map square -> edges
 var _on_node := {}                          # node -> cars on a way across it
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
+var _planned := false
+var _ways := 0
 var _seen := 0.0
 var _look := 0.0
 var _rng := RandomNumberGenerator.new()
 var _mm := {}
 var _conflicts := {}
 var _boxes: Array[AnimatableBody3D] = []
+var _shapes: Array[BoxShape3D] = []
 var _beams: Array[SpotLight3D] = []
 
 const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["engine", 0.0], ["ambulance", 0.0]]
@@ -151,6 +154,7 @@ func setup(n: Dictionary, s: Signals) -> void:
 		b.collision_mask = 0
 		var cs := CollisionShape3D.new()
 		cs.shape = BoxShape3D.new()
+		_shapes.append(cs.shape)
 		b.add_child(cs)
 		b.position.y = -500.0 - i * 5.0
 		add_child(b)
@@ -205,7 +209,8 @@ func lane(id: int) -> Lane:
 		for t in w.to:
 			if not net.lanes[int(t)].turn:
 				into = int(t)
-		var way := {"mv": w.mv, "to": into, "from": id, "node": l.to, "pts": PackedVector3Array(), "cum": PackedFloat32Array(), "length": 0.0, "id": "%d>%d" % [id, into], "cars": []}
+		var way := {"mv": w.mv, "to": into, "from": id, "node": l.to, "pts": PackedVector3Array(), "cum": PackedFloat32Array(), "length": 0.0, "id": "%d>%d" % [id, into], "n": _ways, "cars": []}
+		_ways += 1
 		var m: int = w.p.size() / 3
 		for i in m:
 			way.pts.append(Vector3(w.p[i * 3], w.p[i * 3 + 1], w.p[i * 3 + 2]))
@@ -319,7 +324,7 @@ func wanted() -> int:
 func populate() -> void:
 	clear()
 	_find_near()
-	for i in wanted() * 2:
+	for i in wanted() * 5:
 		if cars.size() >= wanted():
 			break
 		_spawn(0.0)
@@ -331,6 +336,7 @@ func populate() -> void:
 
 func clear() -> void:
 	cars.clear()
+	_planned = false
 	beacons.clear()
 	riders.clear()
 	for l: Lane in _lanes.values():
@@ -359,15 +365,19 @@ func _spawn(nearest_allowed: float) -> bool:
 		return false
 	if nearest_allowed > 0.0 and d < 260.0 and away.normalized().dot(Vector2(facing.x, facing.z)) > 0.35:
 		return false
+	# No faster than it could stop behind whoever is next, or at the line.
+	var v := minf(l.speed * 0.8, sqrt(6.0 * maxf(l.length - s, 1.0)))
 	for c: Car in l.cars:
-		if absf(c.s - s) < 14.0:
+		if absf(c.s - s) < 14.0 or c.s > s and c.s - c.length - s < 5.0 + c.v or c.s < s and s - c.s < 14.0 + c.v:
 			return false
+		if c.s > s:
+			v = minf(v, sqrt(c.v * c.v + 6.0 * (c.s - c.length - s - 3.0)))
 	if closed.has(id) and s > closed[id] - 30.0 or riders.at(at, 12.0):
 		return false
 	var c := Car.new()
 	c.lane = id
 	c.s = s
-	c.v = l.speed * 0.8
+	c.v = v
 	var r := _rng.randf()
 	for m: Array in MIX:
 		r -= m[1]
@@ -433,6 +443,9 @@ func _process(delta: float) -> void:
 	while _acc >= STEP:
 		_acc -= STEP
 		_step()
+	# Half a step ahead of the move, so that the work of one step is spread over two frames.
+	if _acc > STEP * 0.5 and not _planned:
+		_plan()
 	_draw(_acc / STEP)
 	riders.draw(_acc / STEP, delta)
 
@@ -463,10 +476,12 @@ func empty_lanes() -> void:
 ## The cars are ours to drive again: those in a lane drive on, those half way across a junction are let go.
 func settle_in() -> void:
 	_acc = 0.0
+	_planned = false
 	_on_node.clear()
 	for c: Car in cars.duplicate():
 		if not c.link.is_empty() or c.trouble > 0.0 or c.beacon or c.lane < 0:
-			lane(c.lane).cars.erase(c)
+			if c.lane >= 0:
+				lane(c.lane).cars.erase(c)
 			cars.erase(c)
 			continue
 		c.steer = c.pos + c.dir * c.length * 0.32
@@ -477,6 +492,14 @@ func settle_in() -> void:
 
 
 func _step() -> void:
+	if not _planned:
+		_plan()
+	_go()
+
+
+## The first half of a step: who comes and goes, and what each driver wants.
+func _plan() -> void:
+	_planned = true
 	for i in range(cars.size() - 1, -1, -1):
 		var c := cars[i]
 		if Vector2(c.pos.x - focus.x, c.pos.z - focus.z).length() > DROP:
@@ -486,6 +509,11 @@ func _step() -> void:
 			_spawn(150.0)
 	for c in cars:
 		_think(c)
+
+
+## The second half: everybody moves.
+func _go() -> void:
+	_planned = false
 	for i in range(cars.size() - 1, -1, -1):
 		_move(cars[i], i)
 	riders.step()
@@ -516,6 +544,17 @@ func pull(c: Car) -> void:
 		if _boxes[i].has_meta("car") and _boxes[i].get_meta("car") == c:
 			# Off at once: a box moved away is swept there, and would take the wreck with it.
 			_boxes[i].collision_layer = 0
+
+
+## A truck is about to stand at `at`: cars that are just there are gone, or the two would push each other away.
+func make_room(at: Vector3, heading: Vector3, half := 5.5) -> void:
+	if led:
+		return
+	var side := heading.cross(Vector3.UP)
+	for c: Car in cars.duplicate():
+		var d := c.pos - at
+		if absf(d.dot(heading)) < half + c.length / 2.0 + 0.5 and absf(d.dot(side)) < 2.7 and absf(d.y) < 4.0:
+			pull(c)
 
 
 ## A police car on its way along a lane to `to`, or null when there is no room to put one in yet.
@@ -752,6 +791,16 @@ func _think(c: Car) -> void:
 	for list: Array in beside:
 		for a: Car in list:
 			if a == c or a.trouble > 0.0:
+				continue
+			if not c.link.is_empty() and not a.link.is_empty() and a.link.to == c.link.to and a.link.from != c.link.from:
+				# Two ways into one lane: whoever is nearer to it goes first, and the other falls in behind.
+				var mine: float = c.link.length - c.s
+				var its: float = a.link.length - a.s
+				if its < mine or its == mine and a.uid < c.uid:
+					var g := maxf(0.3, mine - its - a.length)
+					if g < gap:
+						gap = g
+						lead_v = a.v
 				continue
 			var to := a.pos - c.pos
 			if to.length_squared() > see * see or absf(to.y) > 3.0 or a.dir.dot(c.course) < 0.6:
@@ -1089,7 +1138,7 @@ func _blocked(c: Car, w: Dictionary, moving_only: bool) -> bool:
 func _cross(a: Dictionary, b: Dictionary) -> bool:
 	if a.to == b.to:
 		return true
-	var key: String = a.id + "|" + b.id
+	var key: int = int(a.n) << 32 | int(b.n)
 	if _conflicts.has(key):
 		return _conflicts[key]
 	var hit := false
@@ -1102,7 +1151,7 @@ func _cross(a: Dictionary, b: Dictionary) -> bool:
 		if hit:
 			break
 	_conflicts[key] = hit
-	_conflicts[b.id + "|" + a.id] = hit
+	_conflicts[int(b.n) << 32 | int(a.n)] = hit
 	return hit
 
 
@@ -1205,16 +1254,18 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	if side < 0 or closed.has(side) and c.s > closed[side] - 40.0:
 		return false
 	var o := lane(side)
+	# Beside where it is now: the two lanes need not be equally long, nor begin side by side.
 	var s := clampf(c.s * o.length / maxf(l.length, 1.0), 0.0, o.length - 1.0)
-	for a: Car in o.cars:
-		if a.s - a.length - s < 3.0 + c.v * 0.3 and s - c.length - a.s < 3.0 + a.v * 0.5:
-			return false
-	if riders.at(along(o.pts, o.cum, s)[0] - c.dir * c.length * 0.3, 5.0 + c.length * 0.5):
-		return false
 	var nose := _nose(c)
 	for i in 3:
 		var there: Array = along(o.pts, o.cum, s)
 		s = clampf(s + (nose - there[0]).dot(there[1]), 0.0, o.length - 0.5)
+	for a: Car in o.cars:
+		# Room to brake in as well, for whichever comes up on the other.
+		if a.s - a.length - s < 3.0 + c.v * 0.3 + maxf(0.0, c.v * c.v - a.v * a.v) / 14.0 and s - c.length - a.s < 3.0 + a.v * 0.5 + maxf(0.0, a.v * a.v - c.v * c.v) / 14.0:
+			return false
+	if riders.at(along(o.pts, o.cum, s)[0] - c.dir * c.length * 0.3, 5.0 + c.length * 0.5):
+		return false
 	if absf((nose - along(o.pts, o.cum, s)[0]).dot(along(o.pts, o.cum, s)[1])) > 0.3:
 		return false
 	l.cars.erase(c)
@@ -1254,7 +1305,7 @@ func _place(c: Car) -> void:
 	var over := c.length * 0.18
 	var base := c.length * 0.58
 	var front := along(pts, cum, c.s)
-	var nose := _nose(c)
+	var nose: Vector3 = front[0] + Vector3(-front[1].z, 0, front[1].x).normalized() * c.lat
 	if c.pos == Vector3.ZERO:
 		var d: Vector3 = front[0] - along(pts, cum, c.s - over - base)[0]
 		d = d.normalized() if d.length() > 1.0 else front[1]
@@ -1336,7 +1387,11 @@ func _draw(f: float) -> void:
 		var bx := _boxes[i]
 		if i < close.size() and close[i][0] < 2500.0:
 			var c: Car = close[i][1]
-			(bx.get_child(0) as CollisionShape3D).shape.size = Vector3(1.9 if c.length < 6.5 else 2.4, 1.5 if c.length < 6.5 else 2.8, c.length)
+			# Its size only when that changes: the physics makes the box anew each time.
+			var size := Vector3(1.9 if c.length < 6.5 else 2.4, 1.5 if c.length < 6.5 else 2.8, c.length)
+			var box: BoxShape3D = _shapes[i]
+			if box.size != size:
+				box.size = size
 			bx.transform = Transform3D(close[i][3], close[i][2] + Vector3(0, 0.95, 0))
 			# One that has just come from another car waits a moment, for the same reason.
 			bx.collision_layer = 2 if bx.has_meta("car") and bx.get_meta("car") == c else 0
