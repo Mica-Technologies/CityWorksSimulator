@@ -23,11 +23,15 @@ func at_() -> Premises.Place:
 	return game.main.premises.find(where)
 
 
+## Seconds of the game's own time. A busy machine gets through fewer of them than the clock on the wall says,
+## and a wait by that clock ended before the waterflow switch had tripped or the station had telephoned.
 func fast(seconds: float) -> void:
 	Engine.time_scale = 6.0
-	var end := Time.get_ticks_msec() + int(seconds / 6.0 * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0) + 5000
+	var gone := 0.0
+	while gone < seconds and Time.get_ticks_msec() < end:
 		await t.get_tree().process_frame
+		gone += t.get_process_delta_time()
 	Engine.time_scale = 1.0
 
 
@@ -49,7 +53,7 @@ func alarm_d() -> void:
 ## The rest of the town: calls in buildings of every size, some with floors above.
 func alarm_e() -> void:
 	var list := {"life": ["batteries", "el_lamp"], "restaurant": ["ext_used", "ex_dark"], "hospital": ["nac_dead", "el_charger", "el_month"], "midrise": ["pull_latched", "ex_arrow"],
-		"school": ["ground", "el_aim"], "mall": ["detector_dusty", "el_breaker"], "hotel": ["device_missing", "ex_missing"], "station_2": ["ac_power", "ex_blocked"], "factory": ["inspect"], "apartments": ["el_year"]}
+		"school": ["ground", "el_aim"], "mall": ["detector_dusty", "el_breaker", "inspect"], "retail": ["inspect"], "hotel": ["device_missing", "ex_missing"], "station_2": ["ac_power", "ex_blocked"], "factory": ["inspect"], "apartments": ["el_year"]}
 	t.ok(game.alarm.base().id == "life", "the van starts at its own shop")
 	for id: String in list:
 		if GameState.args.has("place") and GameState.args.place != id:
@@ -97,7 +101,7 @@ func follow(kind: String, flaw := "") -> void:
 	await t.frames(4)
 	var last := ""
 	var same := 0
-	for n in 260:
+	for n in 700:      # a big building's inspection has some two hundred and fifty; `same` catches a stuck one
 		game.fire_coach.refresh()
 		var st: Dictionary = game.fire_coach.step
 		if st.is_empty() or st.act[0] == "report":
@@ -353,7 +357,7 @@ func stand(at: Vector3, r: float) -> bool:
 
 ## Stands somewhere a person could, and points at it.
 func aim(what: String, at: Vector3) -> Usable:
-	for r: float in [1.2, 0.8, 1.6, 0.5, 2.0]:
+	for r: float in [1.2, 0.8, 1.6, 0.5, 2.0, 2.4]:
 		if not stand(at, r):
 			continue
 		var home := p.global_position
@@ -466,7 +470,7 @@ func false_alarm() -> void:
 	await fast(30.0)
 	t.ok(game.watch.state("office") == "coming" and game.fire.engine != null, "Engine 4 is on its way: %s" % game.watch.state("office"))
 	var from := game.fire.engine.pos if game.fire.engine else Vector3.ZERO
-	var end := Time.get_ticks_msec() + 45000
+	var end := Time.get_ticks_msec() + 120000
 	Engine.time_scale = 4.0
 	while game.watch.state("office") == "coming" and Time.get_ticks_msec() < end:
 		await t.get_tree().process_frame

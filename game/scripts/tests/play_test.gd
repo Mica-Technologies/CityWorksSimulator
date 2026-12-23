@@ -256,6 +256,9 @@ func _scrolled(c: Node) -> bool:
 
 
 func pic(name_: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		await frames(12)
+		return      # nothing is drawn
 	# A system may leave a window that is behind others undrawn, and then no drawing would ever be done to
 	# wait for: ask for it.
 	for i in 12:

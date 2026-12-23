@@ -137,7 +137,7 @@ func fill(near: Vector3, count := 4) -> void:
 		if ids.is_empty():
 			return
 		var kind: String = ids[_rng.randi() % ids.size()]
-		var list := signals.sites.filter(func(s: SignalSite) -> bool: return suits(kind, s) and s.at.distance_to(near) < 2600.0 and not _busy(s))
+		var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_squared_to(near) < 2600.0 * 2600.0 and suits(kind, s) and not _busy(s))
 		if list.is_empty():
 			continue
 		# The worst kept of three.
@@ -342,11 +342,11 @@ func inject(j: Dictionary) -> void:
 			j.info.pole = pi
 	# What it has been doing since: run on until it shows.
 	if s.awake:
+		# That time is behind it: its clock ends up where it was.
+		s.ctl.clock = fposmod(s.ctl.clock - 150.0, 86400.0)
 		for i in 1500:
 			s.tick()
 		s.cab.events.clear()
-	else:
-		s.visited = s.visited
 	GameState.remake.emit(s)
 
 
@@ -689,4 +689,5 @@ func give_up() -> void:
 	if not practice and active.kind != "inspect":
 		money -= 150.0
 	active = {}
+	save()
 	changed.emit()

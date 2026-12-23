@@ -382,6 +382,12 @@ func _scenes() -> void:
 	var slot := RoadSlot.make(a, [PackedVector3Array([Vector3(0, 0, 0), Vector3(3, 0, 0)])], RoadSlot.LOOP)
 	var who := Human.make(5, "worker")
 	a.add_child(who)
+	var hose := HoseLine.new()
+	a.add_child(hose)
+	hose.points.append(Vector3(100, 0, 52))
+	hose._redraw(Vector3(104, 0, 52))
+	var smoke := TrashFx.stream(a, Vector3(0, 1, 0), "smoke")
+	smoke.emitting = true
 	await get_tree().process_frame
 	var asked := _send(show_, [a], to, true)
 	await get_tree().process_frame
@@ -394,6 +400,11 @@ func _scenes() -> void:
 	var hole: RoadPatch = to.nodes[int(patch.get_instance_id())]
 	ok(hole.deep == patch.deep and hole.dirt == patch.dirt, "a pothole is the same one")
 	ok((to.nodes[int(who.get_instance_id())] as Human).role == "worker", "a person is the same person")
+	var line: MeshInstance3D = to.nodes[int(hose.get_instance_id())]
+	ok(line.mesh.get_aabb().size.x > 3.9 and (line.material_override as StandardMaterial3D).albedo_color == hose._mat.albedo_color, "a hose lies where it was laid")
+	ok((to.nodes[int(smoke.get_instance_id())] as GPUParticles3D).emitting, "and what smokes there smokes here")
+	hose.set_process(false)
+	hose.set_physics_process(false)
 	var quiet := show_.changes([a])
 	ok(quiet.new.is_empty() and quiet.gone.is_empty() and quiet.going.is_empty(), "nothing more is sent while nothing moves")
 	# Work on it.

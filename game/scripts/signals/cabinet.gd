@@ -179,7 +179,7 @@ func dc_v() -> float:
 
 
 func bus_v() -> float:
-	return filtered_v() if mode == NORMAL and not contactor.bad.has("open") else 0.0
+	return filtered_v() if mode == NORMAL and contactor.in and not contactor.bad.has("open") else 0.0
 
 
 func controller_on() -> bool:
@@ -381,7 +381,8 @@ func _watch(cvm: bool, dc: bool) -> void:
 		var y := volts[ch * 3 + 1] > 20.0
 		var g := volts[ch * 3 + 2] > 20.0
 		var car := ch <= 8 or ch == bike_ch     # three colours, one of them always lit
-		if (y and car) or g:
+		# A yellow arrow gives way to nobody either: on a flashing arrow's channel it counts as well.
+		if g or y and (car or ch > 12):
 			go.append(ch)
 		if car:
 			if not r and volts[ch * 3 + 1] < 60.0 and volts[ch * 3 + 2] < 60.0:

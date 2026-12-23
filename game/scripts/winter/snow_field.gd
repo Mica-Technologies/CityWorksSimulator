@@ -55,6 +55,7 @@ class Street:
 	var tex: ImageTexture
 	var bytes: PackedByteArray
 	var worked := false             # somebody has plowed or spread here
+	var work := PackedInt32Array()         # for each block of cells: how often a truck has done something to it
 	var dirty := true
 	var upto := PackedFloat64Array()        # for each block of cells: the storm second it has been worked out to
 	var wide := 0.0                 # half its width
@@ -68,6 +69,13 @@ class Street:
 		bank[0].resize(n)
 		bank[1].resize(n)
 		upto.resize(ceili(float(n) / BLOCK))
+		work.resize(upto.size())
+
+	## Somebody has done something to a cell.
+	func touch(i: int) -> void:
+		worked = true
+		dirty = true
+		work[mini(i / BLOCK, work.size() - 1)] += 1
 
 	func cell(s: float) -> int:
 		return clampi(int((s - s0) / maxf(s1 - s0, 0.01) * n), 0, n - 1)
@@ -477,8 +485,7 @@ func around(p: Vector2, far: float) -> Array:
 ## snow it takes. Gives back how much snow it moved, in square metres of its section.
 func plow(t: Street, i: int, x0: float, x1: float, throw: int, force := 0.92, scrape := 0.35) -> float:
 	var moved := 0.0
-	t.worked = true
-	t.dirty = true
+	t.touch(0 if t.node >= 0 else i)
 	if t.node >= 0:
 		# A junction is wide: each pass takes its share of it.
 		var part := clampf((x1 - x0) / (t.wide * 1.3), 0.0, 0.6)
@@ -524,8 +531,7 @@ func plow(t: Street, i: int, x0: float, x1: float, throw: int, force := 0.92, sc
 ## Salt, brine or sand on one cell. `rate` in pounds a mile of lane, `share` how much of the way over the cell
 ## this is. Gives back the pounds used.
 func spread(t: Street, i: int, x: float, lanes: int, rate: float, share := 1.0, what := "salt") -> float:
-	t.worked = true
-	t.dirty = true
+	t.touch(0 if t.node >= 0 else i)
 	var miles := (LONG if t.node < 0 else t.wide * 2.0) / 1609.0 * share
 	if t.node >= 0:
 		_grain(t, 0, rate * share * 0.6, what)
@@ -551,6 +557,54 @@ func _grain(t: Street, c: int, lb: float, what: String) -> void:
 		"brine":
 			t.brine[c] = 1.0 if t.loose[c] < 0.4 else maxf(t.brine[c], 0.3)
 			t.salt[c] += lb
+
+
+# ---------------------------------------------------------------- for others in the city
+
+## The street of a key, or the junction: -1 - junction.
+func named(e: int) -> Street:
+	if e >= 0:
+		return street(e) if e < net.edges.size() else null
+	return corner(-1 - e) if -1 - e < net.nodes.size() else null
+
+
+## One block of cells as plain numbers.
+func cells_of(t: Street, b: int) -> PackedFloat32Array:
+	var from := b * BLOCK
+	var to := mini(t.n, from + BLOCK)
+	var out := PackedFloat32Array()
+	for l: PackedFloat32Array in [t.loose, t.pack, t.ice, t.wet, t.salt, t.brine, t.grit]:
+		out.append_array(l.slice(from * t.m, to * t.m))
+	out.append_array(t.bank[0].slice(from, to))
+	out.append_array(t.bank[1].slice(from, to))
+	return out
+
+
+## A block as somebody else has left it.
+func put_block(t: Street, b: int, work: int, d: PackedFloat32Array) -> void:
+	if b < 0 or b >= t.work.size():
+		return
+	var from := b * BLOCK
+	var n := mini(t.n, from + BLOCK) - from
+	if d.size() != n * (t.m * 7 + 2):
+		return
+	var k := n * t.m
+	for i in k:
+		var c := from * t.m + i
+		t.loose[c] = d[i]
+		t.pack[c] = d[k + i]
+		t.ice[c] = d[k * 2 + i]
+		t.wet[c] = d[k * 3 + i]
+		t.salt[c] = d[k * 4 + i]
+		t.brine[c] = d[k * 5 + i]
+		t.grit[c] = d[k * 6 + i]
+	for i in n:
+		t.bank[0][from + i] = d[k * 7 + i]
+		t.bank[1][from + i] = d[k * 7 + n + i]
+	t.upto[b] = _clock
+	t.work[b] = work
+	t.worked = true
+	t.dirty = true
 
 
 # ---------------------------------------------------------------- what it is like to drive on
