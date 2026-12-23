@@ -90,7 +90,8 @@ func join() -> void:
 	GameState.trade = "signal"
 	await g.begin("continue")
 	t.ok(await until(func() -> bool: return absf(g.jobs.money - 4321.0) < 0.6, 15.0), "the company's money is the host's (%.2f)" % g.jobs.money)
-	t.ok(g.jobs.open.size() >= 3, "and so are its calls: %d" % g.jobs.open.size())
+	# The money is in the career that comes with the welcome; the calls come with the books a moment later.
+	t.ok(await until(func() -> bool: return g.jobs.open.size() >= 3, 15.0), "and so are its calls: %d" % g.jobs.open.size())
 	t.ok(await until(func() -> bool: return Party.mates.size() == 1, 20.0), "the host is seen")
 	var s := near()
 	await g.arrive(s, false)
