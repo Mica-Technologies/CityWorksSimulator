@@ -43,6 +43,7 @@ class Car:
 	var beacon := false             # on its way to a crash: everyone makes room
 	var goal := Vector3.ZERO
 	var route := {}                 # lane -> which of its ways, for one that has been told how to go
+	var thought := false           # it has made up its mind for the next step
 	var looked := false            # a bus that has stopped, looked and listened
 
 	func _init() -> void:
@@ -90,6 +91,7 @@ var _edges_at := {}                         # map square -> edges
 var _on_node := {}                          # node -> cars on a way across it
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
+var _mused := 0                             # how many drivers have thought about the next step
 var _seen := 0.0
 var _look := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -266,6 +268,17 @@ static func along(pts: PackedVector3Array, cum: PackedFloat32Array, s: float) ->
 	return [a.lerp(b, (s - cum[i - 1]) / maxf(span, 0.001)), (b - a).normalized()]
 
 
+## The place alone, for those who do not ask the way: it is wanted several times for every car in every step.
+static func point(pts: PackedVector3Array, cum: PackedFloat32Array, s: float) -> Vector3:
+	if s <= 0.0:
+		return pts[0]
+	var n := pts.size()
+	if s >= cum[n - 1]:
+		return pts[n - 1]
+	var i := clampi(cum.bsearch(s), 1, n - 1)
+	return pts[i - 1].lerp(pts[i], (s - cum[i - 1]) / maxf(cum[i] - cum[i - 1], 0.001))
+
+
 # ---------------------------------------------------------------- who is about
 
 func demand() -> float:
@@ -416,6 +429,14 @@ func _process(delta: float) -> void:
 		_follow(delta)
 		return
 	_acc = minf(_acc + delta, 0.25)
+	# The drivers make up their minds in the frames before the step, a few in each, so that no one frame has it all.
+	if _acc < STEP:
+		var n := int(cars.size() * _acc / STEP)
+		for i in range(mini(_mused, n), n):
+			if not cars[i].thought:
+				_think(cars[i])
+				cars[i].thought = true
+		_mused = n
 	while _acc >= STEP:
 		_acc -= STEP
 		_step()
@@ -471,7 +492,10 @@ func _step() -> void:
 		for i in 2:
 			_spawn(150.0)
 	for c in cars:
-		_think(c)
+		if not c.thought:
+			_think(c)
+		c.thought = false
+	_mused = 0
 	for i in range(cars.size() - 1, -1, -1):
 		_move(cars[i], i)
 	riders.step()
@@ -1103,10 +1127,12 @@ func _place(c: Car) -> void:
 	var over := c.length * 0.18
 	var base := c.length * 0.58
 	var front := along(pts, cum, c.s)
-	var nose := _nose(c)
+	var ahead: Vector3 = front[1]
+	var tip: Vector3 = front[0]
+	var nose := tip + Vector3(-ahead.z, 0, ahead.x).normalized() * c.lat
 	if c.pos == Vector3.ZERO:
-		var d: Vector3 = front[0] - along(pts, cum, c.s - over - base)[0]
-		d = d.normalized() if d.length() > 1.0 else front[1]
+		var d := tip - point(pts, cum, c.s - over - base)
+		d = d.normalized() if d.length() > 1.0 else ahead
 		c.steer = nose - d * over
 		c.rear = c.steer - d * base
 	else:
@@ -1114,16 +1140,16 @@ func _place(c: Car) -> void:
 		c.rear = c.steer + (c.rear - c.steer).normalized() * base
 	# The road under each axle, where the way reaches back that far.
 	if c.s > over:
-		c.steer.y = lerpf(c.steer.y, along(pts, cum, c.s - over)[0].y, 0.3)
+		c.steer.y = lerpf(c.steer.y, point(pts, cum, c.s - over).y, 0.3)
 	if c.s > over + base:
-		c.rear.y = lerpf(c.rear.y, along(pts, cum, c.s - over - base)[0].y, 0.3)
+		c.rear.y = lerpf(c.rear.y, point(pts, cum, c.s - over - base).y, 0.3)
 	c.dir = (c.steer - c.rear).normalized()
 	c.pos = c.steer + c.dir * (over - c.length * 0.5)
 	var half := c.length * 0.5
 	if c.s > half:
-		c.course = (front[0] - along(pts, cum, c.s - half)[0]).normalized()
+		c.course = (tip - point(pts, cum, c.s - half)).normalized()
 	else:
-		c.course = c.dir.lerp(front[1], 0.5).normalized()
+		c.course = c.dir.lerp(ahead, 0.5).normalized()
 
 
 ## The lanes that come up to a signal, and those that leave it.
