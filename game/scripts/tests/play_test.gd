@@ -69,6 +69,10 @@ func _go() -> void:
 		await PlowPlay.new(self).call(part)
 	elif part in ["net_host", "net_join"]:
 		await NetTest.new(self).call(part.trim_prefix("net_"))
+	elif part.begins_with("engine"):
+		GameState.trade = "engine"
+		await game.begin("practice")
+		await EnginePlay.new(self).call_(part)
 	elif part == "needs":
 		GameState.trade = GameState.args.get("trade", GameState.trade)
 		await game.begin("practice")
