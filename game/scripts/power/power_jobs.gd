@@ -785,7 +785,8 @@ func _begin_tree(j: Dictionary) -> void:
 	j.sec = sec_at(j.pole)
 	j.span = _span_of(j.sec)
 	_out(j, [j.sec], [])
-	var there := _span_frame(j.span[0], j.span[1], 0.18, 9.0).origin
+	# The wire is tested at the pole and the limb lies 4.6 m along: the truck stands for both.
+	var there := g.on_pole(j.span[0], Vector3(0, 9.0, -0.13)) + (g.pole_at(j.span[1]) - g.pole_at(j.span[0])).normalized() * 2.3
 	j.where = {"cutout": g.pole_at(j.pole), "limb": there, "wire": there}
 	var by := g.pole_name(j.span[0])
 	j.acts = [GEAR,
