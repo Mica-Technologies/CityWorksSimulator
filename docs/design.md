@@ -83,6 +83,13 @@ colors: signs, lamps and vehicles, and blue for the police.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.
 
+**Dispatch.** `incidents.gd` lists every kind of call: who is needed, in which order, how urgent it is and which kinds of
+job of each trade are behind it. The job is made by the trade itself, with its own place and its own words. `dispatch_board.gd`
+keeps the calls and units and knows nothing of the city, so it can be tested alone. The city's own crews drive and work by the
+clock; a player gets the job on their own list and is done when their report is in (`dispatch_link.gd`). Marks start at 100. A crew
+sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
+waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
+
 **Adding a job.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.

@@ -37,6 +37,11 @@ the load out at the transfer station. The hoses, the air and the latches of the 
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
 
+**Dispatcher.** Sit at the console and take the city's calls. Find out what happened and how bad it is, then send
+the right crew, from police and fire to the power company, the water works, paving and trash. A dark signal may need
+the power back first, and a broken main needs a paving crew once the water crew is done. In a shared city the jobs
+go to the other players. You choose, the desk does the talking.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
