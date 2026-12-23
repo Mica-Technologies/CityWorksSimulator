@@ -52,8 +52,10 @@ All of these need the map to be built first. `godot` is the console build of God
 | The street is in order | `--auto=parking` (with `--from=0`, `1` and `2`): the truck stands on its wheels at 72 signals. `--auto=walkers`: nobody walks through a pole, and a crosswalk signal shows hand, countdown and walk. `--auto=reach` also throws every switch and checks its lever against the label |
 | Bicycles | `--auto=bikes`: many riders for four minutes at each of six signals. No line they follow passes through a pole, nobody rides through a red, is hit by a car or waits for ever. `--auto=bikes_cost` compares a frame with riders and without |
 | What a building costs to draw | `godot --headless --path game res://scenes/building_count.tscn -- --test`: builds every plan and counts its nodes, meshes, surfaces, different things to draw from the middle of a room, bodies and lights (`--only=hospital,mall` some, `--sorts=1` what they belong to, `--print=1` sums over every triangle, to show that two versions draw the same) |
-| What it costs to run | `--auto=perf --quality=0`: draws, triangles, nodes, memory and times in fourteen places, and `node tools/perf.mjs before after` to compare two runs. See [performance.md](performance.md) |
-| The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` |
+| What it costs to run | `--auto=perf --quality=0`: draws, triangles, nodes, memory and times in twenty places, and `node tools/perf.mjs before after` to compare two runs. See [performance.md](performance.md) |
+| A building taken down and put up again | `godot --headless --path game res://scenes/kept_test.tscn -- --test`: its panel, devices, wiring, doors, lights and rooms are as they were left, and nothing of the old one stays in memory |
+| The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` (about half a minute; `--all` lists every place) |
+| The MUTCD checks themselves | `node tools/world/mutcd_test.mjs`: a good intersection and good streets pass, and each rule broken on purpose is found at its own level |
 
 Vehicles and people move in the steps of the physics, 60 a second, and `Smooth` shows them in between. It moves the
 body itself, before anything else runs in a frame, and puts it back before the next step, so there is nothing to
