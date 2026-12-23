@@ -136,8 +136,36 @@ func _levers() -> void:
 	ok(said == ["over", "over"], "once in every job: %s" % [said])
 
 
+## Driving off with a cart still on the truck: its stop is not taken down, or a second cart would stand there later.
+func _carts() -> void:
+	var c := game.sanitation
+	c.take(c.make("trash"))
+	var r := c.route
+	ok(r != null and r.stops.size() > 3, "a round of stops")
+	var s: Dictionary = r.stops[0]
+	await game._travel(s.address, s.at, true, func() -> Array: return c.at_stop(s))
+	await wait(0.3)
+	ok(s.up, "the first is put up")
+	var cart: TrashCart = s.elems[0].node
+	cart.hang(true)
+	var from := game.player.global_position
+	game.player.global_position = from + Vector3(400, 0, 0)
+	r._t = 0.0
+	r._process(0.1)
+	ok(s.up and is_instance_valid(s.elems[0].node), "it stays while its cart is on the truck")
+	cart.hang(false)
+	r._t = 0.0
+	r._process(0.1)
+	ok(not s.up, "and goes once the cart is down")
+	game.player.global_position = from
+	c.give_up()
+	await wait(0.1)
+	ok(c.route == null, "the round is over")
+
+
 func _sanitation() -> void:
 	await _levers()
+	await _carts()
 	var c := game.sanitation
 	var s := c.station
 	ok(s != null, "the transfer station stands")
