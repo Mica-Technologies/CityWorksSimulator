@@ -11,6 +11,8 @@ var body: StaticBody3D
 var draws := 0
 var points := 0
 var live := true
+var rigs := []                      # {node, kind, x, z, out}: what stands in the bays and may leave
+var screens := []                   # [SubViewport, what is drawn in it, the material of its glass]
 var _zones := []                    # [name, kit, indoors, reach]
 var _fence := []
 var _since := 0
@@ -30,6 +32,10 @@ func _init(p: Premises.Place) -> void:
 	body.add_to_group("mountable")
 	root.add_child(body)
 	_since = Time.get_ticks_usec()
+
+
+func main() -> Node:
+	return root.get_parent().get_parent()
 
 
 ## What follows is drawn into this mesh, seen from up to `reach` metres.
@@ -176,8 +182,36 @@ func _wire() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Seats for people at a desk: the crowd finds them by the plan's furniture. Its box is x0, z0, x1, z1.
+## Seats for people at a desk: the crowd finds them by the plan's furniture. The chairs are not
+## put there. Its box is x0, z0, x1, z1.
 func desk_seats(x0: float, z0: float, x1: float, z1: float, y: float, face: String) -> void:
 	var lo := place.at(x0, y, z0)
 	var hi := place.at(x1, y + 0.75, z1)
-	place.map.props.append({"box": [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z], "face": face, "opts": {"seats": "front"}, "model": "bench_desk"})
+	place.map.props.append({"box": [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z], "face": face, "opts": {"seats": "front", "own": true}, "model": "bench_desk"})
+
+
+## Something that may leave: a vehicle of its own, with its own collision.
+func unit(name: String, x: float, z: float, yaw: float, size: Vector3) -> Node3D:
+	var node := Node3D.new()
+	node.name = name.replace(":", "_").to_pascal_case()
+	node.position = place.at(x, 0.0, z)
+	node.rotation.y = deg_to_rad(yaw)
+	var mi := MeshInstance3D.new()
+	mi.mesh = Stock.piece(name).whole()
+	mi.material_override = mat
+	mi.visibility_range_end = 220.0
+	node.add_child(mi)
+	var b := StaticBody3D.new()
+	b.collision_layer = 2
+	b.add_to_group("mountable")
+	var cs := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = size
+	cs.shape = s
+	cs.position.y = size.y / 2.0
+	b.add_child(cs)
+	node.add_child(b)
+	root.add_child(node)
+	draws += 1
+	points += Stock.piece(name).v.size()
+	return node

@@ -123,6 +123,8 @@ func _look(p: Place) -> void:
 func _build(p: Place) -> void:
 	p.map = moved(JSON.parse_string(FileAccess.get_file_as_string("res://data/life/sites/%s.json" % p.d.plan)), Vector3(p.d.origin[0], p.d.origin[1], p.d.origin[2]))
 	p.map.name = p.d.name
+	if dress:
+		dress.before(p)
 	p.root = Node3D.new()
 	p.root.name = p.id.to_pascal_case()
 	add_child(p.root)

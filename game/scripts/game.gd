@@ -517,6 +517,7 @@ func _process(delta: float) -> void:
 	for z: float in [-2.4, 0.0, 2.4]:
 		list.append([truck.global_transform * Vector3(0, 0, z), 1.25, absf(truck.speed) < 0.3])
 	list.append_array(crashes.obstacles())
+	list.append_array(main.dress.turnout.obstacles())
 	main.traffic.obstacles = list
 	_weather_t -= delta
 	if _weather_t < 0.0:

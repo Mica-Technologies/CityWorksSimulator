@@ -1021,3 +1021,537 @@ static func _bucket_truck(k: StockKit, _a: PackedStringArray) -> void:
 		k.at = k.at * Transform3D(Basis(Vector3.UP, -s * PI / 2), v3(s * 1.178, 1.52, 1.1))
 		k.text("ink", "TRAFFIC SIGNALS", 0.13, v3(0, 0, 0), 2.6)
 		k.at = keep
+
+
+# ---------------------------------------------------------------- the fire department
+
+## Lettering on both sides of a vehicle: `x` is its side, `z` where along it.
+static func _sides(k: StockKit, mat: String, t: String, cap: float, x: float, y: float, z: float, max_w := 0.0) -> void:
+	for s: float in [-1.0, 1.0]:
+		var keep := k.at
+		k.at = k.at * Transform3D(Basis(Vector3.UP, -s * PI / 2.0), v3(s * x, y, z))
+		k.text(mat, t, cap, Vector3.ZERO, max_w)
+		k.at = keep
+
+
+static func _engine(k: StockKit, a: PackedStringArray) -> void:
+	k.vehicle("engine")
+	var n := word(a, 1, "2")
+	var f: float = -Vehicles.LENGTH.engine / 2
+	_sides(k, "ink", "FIRE DEPT", 0.135, 1.2255, 1.20, f + 2.98, 0.70)
+	_sides(k, "sheet_yellow", n, 0.24, 1.2265, 0.84, f + 0.86)
+	_sides(k, "sheet_white", "ENGINE " + n, 0.30, 1.2165, 2.76, 2.2, 1.9)
+	k.text("sheet_yellow", "ENGINE " + n, 0.085, v3(0, 2.67, f + 0.196))
+	_kit_marks(k)
+
+
+static func _ladder_truck(k: StockKit, a: PackedStringArray) -> void:
+	k.vehicle("ladder")
+	var n := word(a, 1, "2")
+	var f: float = -Vehicles.LENGTH.ladder / 2
+	_sides(k, "ink", "FIRE DEPT", 0.135, 1.2255, 1.20, f + 2.98, 0.70)
+	_sides(k, "sheet_yellow", n, 0.24, 1.2265, 0.84, f + 0.86)
+	for s: float in [-1.0, 1.0]:
+		k.box("red", v3(s * 0.485 - 0.012, 3.12, -2.2), v3(s * 0.485 + 0.012, 3.50, 1.0), 0.004)
+	_sides(k, "sheet_white", "LADDER " + n, 0.27, 0.499, 3.31, -0.6, 2.6)
+	k.text("sheet_yellow", "LADDER " + n, 0.085, v3(0, 2.67, f + 0.196))
+
+
+## A helmet and an axe left on the tailboard.
+static func _kit_marks(k: StockKit) -> void:
+	k.turn("sheet_yellow", v3(0.35, 0.67, 5.12), [[0.17, 0.0], [0.17, 0.012], [0.115, 0.03], [0.11, 0.09], [0.05, 0.15], [0.0, 0.155]], 14)
+
+
+static func _police(k: StockKit, a: PackedStringArray) -> void:
+	k.vehicle("police", Color(0.90, 0.90, 0.89))
+	k.box("v:tail", v3(-0.56, 1.50, -0.29), v3(-0.06, 1.594, -0.01), 0.012)
+	k.box("#0f2f8a", v3(0.06, 1.50, -0.29), v3(0.56, 1.594, -0.01), 0.012)
+	for s: float in [-1.0, 1.0]:
+		k.box("#15306b", v3(s * 0.914 - 0.008, 0.60, -0.92), v3(s * 0.914 + 0.008, 0.70, 1.20), 0.0)
+	_sides(k, "#15306b", "POLICE", 0.17, 0.926, 0.80, 0.02, 1.0)
+	_sides(k, "ink", word(a, 1, "12"), 0.09, 0.925, 0.80, -1.75)
+
+
+## Boots with the trousers pushed down over them, ready to step into.
+static func _bunkers(k: StockKit, a: PackedStringArray) -> void:
+	for i in int(num(a, 1, 2)):
+		var x := i * 0.62
+		for s: float in [-0.10, 0.10]:
+			k.box("rubber", v3(x + s - 0.055, 0.0, -0.18), v3(x + s + 0.055, 0.09, 0.10), 0.03)
+			k.lathe("rubber", v3(x + s, 0.05, 0.03), v3(x + s, 1, 0.03), [[0.062, 0.0], [0.064, 0.20], [0.055, 0.22]], 12)
+			for j in 3:
+				k.lathe("turnout", v3(x + s, 0.17 + j * 0.055, 0.02), v3(x + s, 1, 0.02), [[0.085, 0.0], [0.115 - j * 0.004, 0.028], [0.088, 0.06]], 14)
+			k.lathe("hivis", v3(x + s, 0.222, 0.02), v3(x + s, 1, 0.02), [[0.112, 0.0], [0.116, 0.014], [0.112, 0.028]], 14)
+			k.lathe("dark", v3(x + s, 0.335, 0.02), v3(x + s, 1, 0.02), [[0.08, 0.0], [0.0, -0.05]], 12)
+		for s: float in [-1.0, 1.0]:
+			k.pipe("red", [v3(x + s * 0.16, 0.33, 0.06), v3(x + s * 0.22, 0.25, -0.10), v3(x + s * 0.20, 0.06, -0.22), v3(x + s * 0.06, 0.015, -0.27)], 0.012, 6)
+
+
+## The hose that takes an engine's exhaust away: a rail under the ceiling along z with the hose hung from it.
+## Its length, how high the rail is, how high the ceiling.
+static func _exhaust(k: StockKit, a: PackedStringArray) -> void:
+	var l := num(a, 1, 14.0) / 2
+	var y := num(a, 2, 4.9)
+	var top := num(a, 3, 6.5)
+	k.lathe("galv", v3(0, y, -l), v3(0, y, l), [[0.0, 0.0], [0.13, 0.0], [0.13, l * 2], [0.0, l * 2]], 16)
+	k.box("worn", v3(-0.05, y - 0.19, -l), v3(0.05, y - 0.13, l), 0.004)
+	for i in 5:
+		var z := lerpf(-l + 0.3, l - 0.3, i / 4.0)
+		k.lathe("zinc", v3(0, y, z), v3(0, y, z + 1), [[0.13, 0.0], [0.14, 0.0], [0.14, 0.04], [0.13, 0.04]], 16)
+		k.rod("zinc", v3(0, y + 0.13, z + 0.02), v3(0, top, z + 0.02), 0.008, 5)
+	# The hose: ribbed, down from the trolley in a loop.
+	var last := Vector3.ZERO
+	var z0 := l - 2.4
+	for i in 17:
+		var f := i / 16.0
+		var p := v3(0.0 + 0.10 * sin(f * PI), y - 0.25 - 2.6 * sin(f * PI) if f < 0.5 else y - 0.25 - 2.6 + 0.9 * (1.0 - sin(f * PI)), z0 + f * 1.3)
+		if i:
+			k.rod("yard_yellow", last, p, 0.078, 10)
+			k.lathe("dark", p, p + (p - last), [[0.078, -0.01], [0.086, 0.0], [0.078, 0.01]], 10)
+		last = p
+	k.lathe("dark", last, last + v3(0, -0.2, 0.3), [[0.0, 0.0], [0.085, 0.0], [0.11, 0.24], [0.10, 0.24]], 12)
+	k.rod("dark", v3(0.05, y - 0.2, z0 + 1.3), last, 0.006, 5)
+
+
+## Air bottles standing in a rack: how wide.
+static func _bottles(k: StockKit, a: PackedStringArray) -> void:
+	var w := num(a, 1, 1.4)
+	for y: float in [0.0, 0.85]:
+		k.box("yard_grey", v3(-w / 2, y, -0.20), v3(w / 2, y + 0.04, 0.20), 0.004)
+		k.box("yard_grey", v3(-w / 2, y + 0.34, -0.20), v3(w / 2, y + 0.38, -0.18), 0.002)
+		var n := int(w / 0.19)
+		for i in n:
+			var x := -w / 2 + (i + 0.5) * w / n
+			k.turn("safety" if y < 0.5 else "body_alu", v3(x, y + 0.04, 0), [[0.0, 0.0], [0.06, 0.0], [0.078, 0.03], [0.078, 0.46], [0.05, 0.53], [0.02, 0.55], [0.0, 0.55]], 14)
+			k.turn("dark" if y < 0.5 else "red", v3(x, y + 0.04, 0), [[0.079, 0.16], [0.079, 0.28]], 14)
+			k.lathe("worn", v3(x, y + 0.59, 0), v3(x, 2, 0), [[0.018, 0.0], [0.018, 0.05], [0.0, 0.05]], 8)
+			k.lathe("dark", v3(x, y + 0.62, 0), v3(x + 1, y + 0.62, 0), [[0.0, 0.0], [0.022, 0.0], [0.022, 0.05], [0.0, 0.05]], 8)
+	for s: float in [-1.0, 1.0]:
+		k.box("yard_grey", v3(s * w / 2 - 0.02, 0, -0.20), v3(s * w / 2 + 0.02, 1.3, 0.20), 0.003)
+
+
+## Hooks, axes and bars on a board: its width. Its back is at z = 0.
+static func _tool_wall(k: StockKit, a: PackedStringArray) -> void:
+	var w := num(a, 1, 3.0)
+	k.box("ply", v3(-w / 2, 0.0, -0.02), v3(w / 2, 1.15, 0.0), 0.003)
+	for y: float in [0.25, 0.90]:
+		k.box("yard_red", v3(-w / 2 + 0.04, y, -0.05), v3(w / 2 - 0.04, y + 0.06, -0.02), 0.004)
+	var x := -w / 2 + 0.18
+	var i := 0
+	while x < w / 2 - 0.15:
+		match i % 4:
+			0:
+				k.rod("oak", v3(x, 0.08, -0.07), v3(x, 0.98, -0.07), 0.015, 7)
+				k.box("red", v3(x - 0.10, 0.90, -0.082), v3(x + 0.02, 1.0, -0.058), 0.006)
+				k.box("worn", v3(x - 0.145, 0.885, -0.076), v3(x - 0.10, 1.015, -0.064), 0.003)
+				k.lathe("red", v3(x + 0.02, 0.95, -0.07), v3(x + 1, 0.94, -0.07), [[0.02, 0.0], [0.0, 0.13]], 6)
+			1:
+				k.rod("worn", v3(x, 0.10, -0.07), v3(x, 0.90, -0.07), 0.013, 8)
+				k.box("worn", v3(x - 0.02, 0.88, -0.08), v3(x + 0.10, 0.92, -0.06), 0.004)
+				k.lathe("worn", v3(x, 0.93, -0.07), v3(x - 0.5, 0.97, -0.07), [[0.016, 0.0], [0.0, 0.14]], 6)
+				k.box("worn", v3(x - 0.03, 0.02, -0.078), v3(x + 0.03, 0.12, -0.066), 0.003)
+			2:
+				k.rod("hose_yellow", v3(x, -0.25, -0.07), v3(x, 1.38, -0.07), 0.018, 8)
+				k.lathe("worn", v3(x, 1.38, -0.07), v3(x, 2, -0.07), [[0.02, 0.0], [0.016, 0.04], [0.0, 0.16]], 8)
+				k.pipe("worn", [v3(x, 1.42, -0.07), v3(x + 0.06, 1.46, -0.07), v3(x + 0.08, 1.40, -0.07)], 0.009, 6)
+			3:
+				k.rod("oak", v3(x, 0.10, -0.07), v3(x, 0.92, -0.07), 0.016, 7)
+				k.lathe("dark", v3(x - 0.09, 0.95, -0.07), v3(x + 1, 0.95, -0.07), [[0.0, 0.0], [0.036, 0.0], [0.036, 0.18], [0.0, 0.18]], 8)
+		x += 0.29
+		i += 1
+
+
+## Hose hung to dry over bars, both ends down.
+static func _hose_hang(k: StockKit, a: PackedStringArray) -> void:
+	var n := int(num(a, 1, 6))
+	var h := num(a, 2, 3.4)
+	k.rod("galv", v3(-0.1, h, 0), v3(n * 0.2, h, 0), 0.03, 10)
+	for i in n:
+		var m: String = ["hose_yellow", "hose_white", "hose_red"][(i * 2) % 3]
+		var x := 0.05 + i * 0.2
+		for s: float in [-1.0, 1.0]:
+			k.box(m, v3(x, 0.35 + 0.12 * ((i * 5) % 3), s * 0.045 - 0.008), v3(x + 0.12, h, s * 0.045 + 0.008), 0.004)
+			k.lathe("worn", v3(x + 0.06, 0.24 + 0.12 * ((i * 5) % 3), s * 0.045), v3(x + 0.06, 2, s * 0.045), [[0.0, 0.0], [0.042, 0.0], [0.042, 0.09], [0.03, 0.12]], 10)
+		k.lathe(m, v3(x, h, 0), v3(x + 0.12, h, 0), [[0.05, 0.0], [0.053, 0.0], [0.053, 0.12], [0.05, 0.12]], 12)
+
+
+## A blower for smoke, on two wheels.
+static func _fan(k: StockKit, _a: PackedStringArray) -> void:
+	k.lathe("yard_red", v3(0, 0.42, -0.10), v3(0, 0.42, 1), [[0.30, 0.0], [0.33, 0.0], [0.33, 0.20], [0.30, 0.20]], 22)
+	for i in 6:
+		var q := Vector2.from_angle(TAU * i / 6)
+		k.bar("dark", v3(0, 0.42, 0.0), v3(q.x * 0.29, 0.42 + q.y * 0.29, 0.03), 0.09, 0.008)
+	for r: float in [0.08, 0.15, 0.22, 0.29]:
+		k.lathe("worn", v3(0, 0.42, -0.105), v3(0, 0.42, 1), [[r, 0.0], [r + 0.006, 0.003], [r, 0.006]], 22)
+	k.box("dark", v3(-0.13, 0.28, 0.12), v3(0.13, 0.54, 0.38), 0.02)
+	for s: float in [-1.0, 1.0]:
+		k.rod("tyre", v3(s * 0.34, 0.11, 0.20), v3(s * 0.39, 0.11, 0.20), 0.11, 14)
+		k.pipe("worn", [v3(s * 0.31, 0.11, 0.20), v3(s * 0.31, 0.10, -0.12)], 0.014, 6)
+		k.pipe("worn", [v3(s * 0.22, 0.60, 0.18), v3(s * 0.20, 0.95, 0.42)], 0.012, 6)
+	k.rod("worn", v3(-0.20, 0.95, 0.42), v3(0.20, 0.95, 0.42), 0.012, 6)
+
+
+static func _pail(k: StockKit, a: PackedStringArray) -> void:
+	k.turn(word(a, 1, "pvc_white"), Vector3.ZERO, [[0.0, 0.0], [0.13, 0.0], [0.148, 0.36], [0.153, 0.36], [0.153, 0.385], [0.0, 0.39]], 18)
+	k.turn("red", Vector3.ZERO, [[0.1385, 0.10], [0.1465, 0.27]], 18)
+
+
+## The flag on a wall: its height. Its back is at z = 0.
+static func _flag(k: StockKit, a: PackedStringArray) -> void:
+	var h := num(a, 1, 1.5)
+	var w := h * 1.6
+	for i in 13:
+		k.box("#a51d2e" if i % 2 == 0 else "#e8e6e0", v3(-w / 2, h * (12 - i) / 13, -0.012), v3(w / 2, h * (13 - i) / 13, 0.0), 0.0)
+	# From the front the blue field is on the viewer's left, which is +x.
+	k.box("#1e2c50", v3(w / 2 - w * 0.4, h * 6 / 13, -0.015), v3(w / 2, h, -0.010), 0.0)
+	for r in 9:
+		for c in (6 if r % 2 == 0 else 5):
+			var x := w / 2 - w * 0.4 * ((c + 0.5) / 6.0 if r % 2 == 0 else (c + 1.0) / 6.0)
+			k.flat("#f0efe9", _star(h * 0.028, Vector2(x, h - h * 7 / 13 * (r + 0.5) / 9.0)), -0.0165)
+
+
+static func _star(r: float, at: Vector2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 10:
+		out.append(at + Vector2.from_angle(TAU * i / 10 + PI / 2) * (r if i % 2 == 0 else r * 0.40))
+	return out
+
+
+## A grate over a drain in the floor, along z: its length.
+static func _drain(k: StockKit, a: PackedStringArray) -> void:
+	var l := num(a, 1, 14.0) / 2
+	k.quad("dark", v3(-0.13, 0.003, -l), v3(0.13, 0.003, -l), v3(0.13, 0.003, l), v3(-0.13, 0.003, l), Vector3.UP)
+	for i in int(l * 2 / 0.06):
+		k.quad("rusty", v3(-0.11, 0.005, -l + i * 0.06), v3(0.11, 0.005, -l + i * 0.06), v3(0.11, 0.005, -l + i * 0.06 + 0.03), v3(-0.11, 0.005, -l + i * 0.06 + 0.03), Vector3.UP)
+
+
+static func _bollard(k: StockKit, a: PackedStringArray) -> void:
+	k.turn(word(a, 1, "yard_yellow"), Vector3.ZERO, [[0.085, 0.0], [0.085, 1.0], [0.06, 1.04], [0.0, 1.05]], 14)
+	k.turn("collar", Vector3.ZERO, [[0.0865, 0.72], [0.0865, 0.82]], 14)
+
+
+## A cord on a reel under the ceiling, its end hanging down: how far.
+static func _cord_reel(k: StockKit, a: PackedStringArray) -> void:
+	var y := num(a, 1, 5.0)
+	var top := num(a, 2, 6.5)
+	k.lathe("yard_red", v3(-0.08, y, 0), v3(1, y, 0), [[0.0, 0.0], [0.22, 0.0], [0.24, 0.03], [0.24, 0.13], [0.22, 0.16], [0.0, 0.16]], 18)
+	k.rod("galv", v3(0, y + 0.2, 0), v3(0, top, 0), 0.02, 8)
+	k.rod("cone", v3(0, y - 0.1, -0.22), v3(0, 2.1, -0.22), 0.009, 6)
+	k.box("dark", v3(-0.03, 2.0, -0.25), v3(0.03, 2.12, -0.19), 0.01)
+
+
+# ---------------------------------------------------------------- dispatch and radio
+
+## Where the glass of a dispatcher's screens is, in the console's own space: [across, up, back, turn in degrees, width,
+## height].
+const CONSOLE_GLASS := [[-0.86, 1.10, 0.02, -26.0, 0.53, 0.31], [-0.29, 1.12, 0.16, -8.0, 0.53, 0.31], [0.29, 1.12, 0.16, 8.0, 0.53, 0.31], [0.86, 1.10, 0.02, 26.0, 0.53, 0.31]]
+
+
+## A dispatcher's place, 2.1 m wide: worked from -z, four screens in an arc over it. The glass is laid on by
+## Dispatch, for all consoles at once.
+static func _console(k: StockKit, _a: PackedStringArray) -> void:
+	# Two legs that lift it, a modesty panel, the desk with its wings.
+	for s: float in [-1.0, 1.0]:
+		k.box("charcoal", v3(s * 0.78 - 0.05, 0.0, -0.36), v3(s * 0.78 + 0.05, 0.04, 0.36), 0.006)
+		k.box("body_alu", v3(s * 0.78 - 0.045, 0.04, -0.05), v3(s * 0.78 + 0.045, 0.70, 0.07), 0.006)
+	k.box("charcoal", v3(-0.98, 0.20, 0.36), v3(0.98, 0.70, 0.385), 0.004)
+	k.box("wood_grey", v3(-1.05, 0.715, -0.42), v3(1.05, 0.75, 0.40), 0.008)
+	k.box("charcoal", v3(-1.05, 0.70, -0.425), v3(1.05, 0.716, 0.40), 0.003)
+	# A low screen of cloth behind, and a tower under the desk.
+	k.box("cloth", v3(-1.05, 0.74, 0.40), v3(1.05, 1.02, 0.435), 0.008)
+	k.box("body_alu", v3(-1.05, 1.02, 0.397), v3(1.05, 1.035, 0.438), 0.003)
+	k.box("dark", v3(-0.62, 0.06, -0.10), v3(-0.42, 0.52, 0.34), 0.008)
+	k.box("led_green", v3(-0.60, 0.46, -0.103), v3(-0.585, 0.475, -0.10), 0.0)
+	# The rail that carries the screens.
+	k.rod("dark", v3(-0.90, 0.90, 0.26), v3(0.90, 0.90, 0.26), 0.018, 8)
+	for x: float in [-0.60, 0.60]:
+		k.rod("dark", v3(x, 0.75, 0.28), v3(x, 0.92, 0.28), 0.022, 8)
+	for g: Array in CONSOLE_GLASS:
+		var keep := k.at
+		k.at = keep * Transform3D(Basis(Vector3.UP, deg_to_rad(g[3])), v3(g[0], g[1], g[2]))
+		k.box("dark", v3(-g[4] / 2 - 0.012, -g[5] / 2 - 0.016, 0.002), v3(g[4] / 2 + 0.012, g[5] / 2 + 0.012, 0.030), 0.005)
+		k.box("dark", v3(-0.10, -0.08, 0.03), v3(0.10, 0.08, 0.055), 0.006)
+		k.rod("dark", v3(0, 0, 0.05), v3(0, -0.20, 0.10 if absf(g[0]) < 0.5 else 0.22), 0.014, 7)
+		k.at = keep
+	# Two keyboards, a mouse on its mat, the telephone, the radio's speakers, a gooseneck microphone.
+	for q: Array in [[-0.32, -0.22, 5.0], [0.36, -0.22, -5.0]]:
+		var keep := k.at
+		k.at = keep * Transform3D(Basis(Vector3.UP, deg_to_rad(q[2])), v3(q[0], 0.75, q[1]))
+		k.box("dark", v3(-0.21, 0, -0.065), v3(0.21, 0.018, 0.065), 0.005)
+		for r in 5:
+			k.box("charcoal", v3(-0.20, 0.018, -0.056 + r * 0.023), v3(0.20, 0.023, -0.038 + r * 0.023), 0.002)
+		k.at = keep
+	k.box("charcoal", v3(0.62, 0.75, -0.32), v3(0.86, 0.753, -0.12), 0.0)
+	k.box("dark", v3(0.70, 0.753, -0.26), v3(0.76, 0.782, -0.16), 0.012)
+	k.box("dark", v3(-0.96, 0.75, -0.34), v3(-0.74, 0.80, -0.10), 0.012)
+	k.box("dark", v3(-0.95, 0.80, -0.33), v3(-0.90, 0.835, -0.11), 0.014)
+	k.box("lcd", v3(-0.86, 0.80, -0.16), v3(-0.77, 0.803, -0.11), 0.0)
+	for i in 12:
+		k.box("ivory", v3(-0.865 + (i % 3) * 0.032, 0.80, -0.31 + (i / 3) * 0.032), v3(-0.843 + (i % 3) * 0.032, 0.805, -0.289 + (i / 3) * 0.032), 0.002)
+	for x: float in [-0.12, 0.12]:
+		k.box("dark", v3(x - 0.055, 0.75, 0.22), v3(x + 0.055, 0.90, 0.33), 0.008)
+		for i in 5:
+			k.box("charcoal", v3(x - 0.042, 0.77 + i * 0.022, 0.216), v3(x + 0.042, 0.782 + i * 0.022, 0.22), 0.0)
+	k.box("dark", v3(-0.05, 0.75, 0.02), v3(0.05, 0.775, 0.12), 0.008)
+	k.pipe("dark", [v3(0, 0.77, 0.07), v3(0.0, 0.88, 0.06), v3(-0.01, 0.95, -0.01), v3(-0.02, 0.96, -0.06)], 0.006, 6)
+	k.ball("charcoal", v3(-0.02, 0.96, -0.075), 0.017, 1.0, 8)
+	k.box("led_red", v3(-0.012, 0.775, 0.03), v3(0.012, 0.779, 0.045), 0.0)
+	_headset(k, v3(0.96, 0.75, 0.12))
+	# A cup, papers, and the light that says who is talking.
+	k.turn(["#7a2a22", "#254a66", "#d8d2c2"][k.rng.randi() % 3], v3(-0.60, 0.75, -0.30), [[0.0, 0.0], [0.036, 0.0], [0.040, 0.095], [0.035, 0.095], [0.032, 0.02]], 14)
+	k.box("sheet_white", v3(0.02, 0.75, -0.34), v3(0.18, 0.756, -0.12), 0.0)
+	k.rod("body_alu", v3(1.0, 1.03, 0.42), v3(1.0, 1.52, 0.42), 0.010, 8)
+	k.lathe("led_green", v3(1.0, 1.52, 0.42), v3(1.0, 2, 0.42), [[0.0, 0.0], [0.028, 0.0], [0.028, 0.06], [0.0, 0.06]], 12)
+	k.lathe("#6a1210", v3(1.0, 1.585, 0.42), v3(1.0, 2, 0.42), [[0.0, 0.0], [0.028, 0.0], [0.028, 0.05], [0.0, 0.055]], 12)
+
+
+## A headset over a small stand.
+static func _headset(k: StockKit, at: Vector3) -> void:
+	k.lathe("charcoal", at, at + Vector3.UP, [[0.0, 0.0], [0.05, 0.0], [0.05, 0.012], [0.0, 0.014]], 14)
+	k.rod("charcoal", at, at + v3(0, 0.23, 0), 0.007, 6)
+	var pts := []
+	for i in 9:
+		var a := PI * i / 8.0
+		pts.append(at + v3(0, 0.15 + sin(a) * 0.085, cos(a) * 0.075))
+	k.pipe("dark", pts, 0.007, 6)
+	for s: float in [-1.0, 1.0]:
+		k.lathe("dark", at + v3(0, 0.14, s * 0.078), at + v3(0, 0.14, s), [[0.0, -0.012], [0.032, -0.012], [0.034, 0.008], [0.0, 0.014]], 14)
+	k.pipe("dark", [at + v3(0, 0.13, -0.085), at + v3(-0.05, 0.09, -0.08), at + v3(-0.09, 0.075, -0.045)], 0.003, 5)
+	k.ball("charcoal", at + v3(-0.09, 0.075, -0.045), 0.009, 1.0, 7)
+
+
+## A dispatcher's chair, facing -z: high back, arms, five castors.
+static func _chair(k: StockKit, a: PackedStringArray) -> void:
+	var m := word(a, 1, "cloth")
+	for i in 5:
+		var q := Vector2.from_angle(TAU * i / 5 + 0.3)
+		k.bar("dark", v3(0, 0.10, 0), v3(q.x * 0.31, 0.075, q.y * 0.31), 0.045, 0.028)
+		k.ball("dark", v3(q.x * 0.31, 0.032, q.y * 0.31), 0.032, 1.0, 8)
+	k.rod("worn", v3(0, 0.10, 0), v3(0, 0.37, 0), 0.024, 10)
+	k.box("dark", v3(-0.14, 0.36, -0.14), v3(0.14, 0.40, 0.14), 0.01)
+	k.box(m, v3(-0.26, 0.40, -0.25), v3(0.26, 0.475, 0.25), 0.03)
+	k.box(m, v3(-0.23, 0.58, 0.24), v3(0.23, 1.10, 0.32), 0.035)
+	k.box(m, v3(-0.15, 1.13, 0.245), v3(0.15, 1.28, 0.31), 0.028)
+	k.bar("dark", v3(0, 0.42, 0.14), v3(0, 0.98, 0.335), 0.06, 0.02)
+	for s: float in [-1.0, 1.0]:
+		k.pipe("dark", [v3(s * 0.16, 0.42, 0.06), v3(s * 0.30, 0.44, 0.05), v3(s * 0.30, 0.68, 0.02)], 0.013, 6)
+		k.box("dark", v3(s * 0.30 - 0.035, 0.68, -0.14), v3(s * 0.30 + 0.035, 0.71, 0.13), 0.01)
+
+
+## A hand-held radio standing up, in one of its colours.
+static func _portable(k: StockKit, a: PackedStringArray) -> void:
+	var m := word(a, 1, "dark")
+	k.box(m, v3(-0.028, 0.0, -0.019), v3(0.028, 0.125, 0.019), 0.006)
+	k.box("lcd", v3(-0.019, 0.075, -0.0205), v3(0.019, 0.103, -0.019), 0.0)
+	for i in 5:
+		k.box("charcoal", v3(-0.018, 0.018 + i * 0.008, -0.0205), v3(0.018, 0.022 + i * 0.008, -0.019), 0.0)
+	k.rod("dark", v3(-0.017, 0.125, 0.004), v3(-0.017, 0.27, 0.004), 0.0055, 7)
+	for x: float in [0.004, 0.019]:
+		k.rod("charcoal", v3(x, 0.125, 0.0), v3(x, 0.142, 0.0), 0.006, 8)
+	k.box("cone", v3(-0.026, 0.126, -0.012), v3(-0.020, 0.132, -0.004), 0.0)
+
+
+## Radios standing in their charger: how many.
+static func _charger(k: StockKit, a: PackedStringArray) -> void:
+	var n := int(num(a, 1, 6))
+	var w := n * 0.085 + 0.04
+	k.box("charcoal", v3(-w / 2, 0.0, -0.085), v3(w / 2, 0.052, 0.085), 0.008)
+	k.box("dark", v3(-w / 2 + 0.01, 0.052, -0.04), v3(w / 2 - 0.01, 0.075, 0.05), 0.006)
+	for i in n:
+		var x := -w / 2 + 0.02 + (i + 0.5) * 0.085
+		k.box("led_amber" if (i * 7) % 5 == 1 else "led_green", v3(x - 0.006, 0.030, -0.087), v3(x + 0.006, 0.038, -0.085), 0.0)
+		if (i * 5) % 7 != 3:
+			var keep := k.at
+			k.at = keep * Transform3D(Basis(), v3(x, 0.055, 0.0))
+			_portable(k, PackedStringArray(["portable", ["dark", "dark", "yard_yellow", "dark"][i % 4]]))
+			k.at = keep
+
+
+## A radio for a truck: its face at -z. `open` with its lid off.
+static func _mobile(k: StockKit, a: PackedStringArray) -> void:
+	var open := word(a, 1, "") == "open"
+	k.box("charcoal", v3(-0.09, 0.0, -0.10), v3(0.09, 0.018 if open else 0.052, 0.12), 0.004)
+	if open:
+		for s: float in [-1.0, 1.0]:
+			k.box("charcoal", v3(s * 0.088 - 0.002, 0.018, -0.10), v3(s * 0.088 + 0.002, 0.052, 0.12), 0.0)
+		k.box("pcb", v3(-0.084, 0.020, -0.06), v3(0.084, 0.023, 0.115), 0.0)
+		for i in 14:
+			var x := k.rng.randf_range(-0.07, 0.06)
+			var z := k.rng.randf_range(-0.05, 0.095)
+			k.box(["dark", "worn", "body_alu", "dark"][i % 4], v3(x, 0.023, z), v3(x + k.rng.randf_range(0.008, 0.022), 0.023 + k.rng.randf_range(0.004, 0.016), z + k.rng.randf_range(0.008, 0.02)), 0.001)
+	k.box("dark", v3(-0.09, 0.0, -0.125), v3(0.09, 0.054, -0.10), 0.006)
+	k.box("lcd", v3(-0.045, 0.022, -0.1265), v3(0.03, 0.044, -0.125), 0.0)
+	k.lathe("charcoal", v3(0.066, 0.030, -0.125), v3(0.066, 0.030, -1), [[0.0, 0.0], [0.014, 0.0], [0.012, 0.016], [0.0, 0.016]], 12)
+	for i in 5:
+		k.box("ivory", v3(-0.05 + i * 0.018, 0.008, -0.1265), v3(-0.036 + i * 0.018, 0.015, -0.125), 0.0)
+
+
+## A tall open rack of repeaters: its front at -z. How high.
+static func _radio_rack(k: StockKit, a: PackedStringArray) -> void:
+	var h := num(a, 1, 2.1)
+	for s: float in [-1.0, 1.0]:
+		k.box("dark", v3(s * 0.262 - 0.02, 0.0, -0.05), v3(s * 0.262 + 0.02, h, 0.05), 0.003)
+		k.box("dark", v3(s * 0.262 - 0.03, 0.0, -0.28), v3(s * 0.262 + 0.03, 0.05, 0.28), 0.004)
+	k.box("dark", v3(-0.28, h - 0.04, -0.05), v3(0.28, h, 0.05), 0.003)
+	var y := 0.12
+	var i := 0
+	var kinds := [0.22, 0.133, 0.133, 0.133, 0.088, 0.133, 0.133, 0.088, 0.044, 0.177, 0.133, 0.088]
+	while y + kinds[i % kinds.size()] < h - 0.06:
+		var u: float = kinds[i % kinds.size()]
+		var face: String = ["charcoal", "dark", "charcoal", "body_alu"][i % 4]
+		k.box("charcoal", v3(-0.225, y + 0.004, -0.045), v3(0.225, y + u - 0.004, 0.24), 0.003)
+		k.box(face, v3(-0.243, y + 0.002, -0.056), v3(0.243, y + u - 0.002, -0.048), 0.002)
+		for s: float in [-1.0, 1.0]:
+			k.rod("worn", v3(s * 0.233, y + u / 2, -0.056), v3(s * 0.233, y + u / 2, -0.059), 0.005, 6)
+		if u > 0.12:
+			for j in 7:
+				k.box("dark" if face != "dark" else "charcoal", v3(-0.05 + j * 0.026, y + 0.03, -0.0575), v3(-0.036 + j * 0.026, y + u - 0.03, -0.056), 0.0)
+			k.box("lcd", v3(-0.20, y + u - 0.06, -0.0575), v3(-0.10, y + u - 0.03, -0.056), 0.0)
+			for j in 3:
+				k.box(["led_green", "blink_green", "led_amber"][(i + j) % 3], v3(-0.20 + j * 0.03, y + 0.03, -0.058), v3(-0.19 + j * 0.03, y + 0.04, -0.056), 0.0)
+			k.lathe("worn", v3(0.17, y + u / 2, -0.056), v3(0.17, y + u / 2, -1), [[0.0, 0.0], [0.016, 0.0], [0.016, 0.02], [0.0, 0.02]], 10)
+		else:
+			for j in 8:
+				k.box("dark", v3(-0.20 + j * 0.05, y + 0.012, -0.0575), v3(-0.165 + j * 0.05, y + u - 0.014, -0.056), 0.0)
+				if j % 3 != 2:
+					k.box("blink_green", v3(-0.19 + j * 0.05, y + u - 0.012, -0.058), v3(-0.18 + j * 0.05, y + u - 0.008, -0.056), 0.0)
+		y += u
+		i += 1
+	for j in 5:
+		k.pipe("jacket", [v3(-0.20 + j * 0.03, 0.2 + j * 0.25, 0.24), v3(-0.22 + j * 0.02, 0.5 + j * 0.25, 0.30), v3(-0.21 + j * 0.02, h - 0.12 - j * 0.1, 0.28), v3(-0.10 + j * 0.03, h - 0.08 - j * 0.1, 0.24)], 0.008, 6)
+
+
+## The bottles that keep a repeater's own signal out of its receiver.
+static func _cavities(k: StockKit, a: PackedStringArray) -> void:
+	var n := int(num(a, 1, 4))
+	k.box("dark", v3(-n * 0.10, 0.0, -0.12), v3(n * 0.10, 0.05, 0.12), 0.004)
+	for i in n:
+		var x := (i - (n - 1) / 2.0) * 0.19
+		k.turn("body_alu", v3(x, 0.05, 0), [[0.0, 0.0], [0.085, 0.0], [0.085, 0.95], [0.08, 0.96], [0.0, 0.96]], 20)
+		k.rod("copper", v3(x, 1.0, 0), v3(x, 1.14, 0), 0.006, 6)
+		k.lathe("worn", v3(x, 1.0, 0), v3(x, 2, 0), [[0.016, 0.0], [0.016, 0.03], [0.0, 0.03]], 8)
+		if i:
+			k.pipe("jacket", [v3(x - 0.15, 1.01, -0.03), v3(x - 0.15, 1.12, -0.04), v3(x - 0.04, 1.12, -0.04), v3(x - 0.04, 1.01, -0.03)], 0.008, 6)
+
+
+## Whips and folded dipoles hung on a wall: its back is at z = 0.
+static func _antennas(k: StockKit, a: PackedStringArray) -> void:
+	var w := num(a, 1, 1.6)
+	for y: float in [0.0, 1.0]:
+		k.box("galv", v3(-w / 2, y, -0.03), v3(w / 2, y + 0.04, 0.0), 0.002)
+	var n := int(w / 0.22)
+	for i in n:
+		var x := -w / 2 + (i + 0.5) * w / n
+		if i % 3 == 2:
+			k.rod("body_alu", v3(x, -0.25, -0.05), v3(x, 1.45, -0.05), 0.014, 8)
+			for j in 4:
+				var y := 0.0 + j * 0.34
+				k.pipe("body_alu", [v3(x, y, -0.05), v3(x + 0.07, y, -0.08), v3(x + 0.07, y + 0.20, -0.08), v3(x, y + 0.20, -0.05)], 0.006, 6)
+		else:
+			k.lathe("collar" if i % 3 == 0 else "ivory", v3(x, -0.2, -0.05), v3(x, 3, -0.05), [[0.0, 0.0], [0.022, 0.0], [0.022, 0.16], [0.014, 0.17], [0.011, 1.75], [0.0, 1.76]], 10)
+			k.lathe("worn", v3(x, -0.2, -0.05), v3(x, 3, -0.05), [[0.023, 0.02], [0.023, 0.13]], 10)
+
+
+## A tower of three legs, laced, with the city's antennas on it: how high.
+static func _tower(k: StockKit, a: PackedStringArray) -> void:
+	var h := num(a, 1, 36.0)
+	k.box("concrete", v3(-1.3, -0.3, -1.3), v3(1.3, 0.18, 1.3), 0.02)
+	var side := func(y: float) -> float: return lerpf(0.92, 0.30, minf(1.0, y / (h * 0.8)))
+	var leg := func(i: int, y: float) -> Vector3:
+		var q := Vector2.from_angle(TAU * i / 3.0 + PI / 2) * (side.call(y) as float)
+		return v3(q.x, 0.18 + y, q.y)
+	var n := int(h / 1.2)
+	for i in 3:
+		for j in n:
+			var y0 := h * j / n
+			var y1 := h * (j + 1) / n
+			var r := lerpf(0.045, 0.026, float(j) / n)
+			k.rod("zinc", leg.call(i, y0), leg.call(i, y1), r, 7)
+			k.rod("galv", leg.call(i, y0) if j % 2 else leg.call(i, y1), leg.call((i + 1) % 3, y1) if j % 2 else leg.call((i + 1) % 3, y0), 0.013, 5)
+			k.rod("galv", leg.call(i, y1), leg.call((i + 1) % 3, y1), 0.012, 5)
+			if j % 5 == 0:
+				k.lathe("galv", leg.call(i, y0), leg.call(i, y0) + Vector3.UP, [[r, 0.0], [0.085, 0.0], [0.085, 0.035], [r, 0.035]], 10)
+	# The climbing side with its safety cable, and the runs of coax.
+	for j in int((h - 1.0) / 0.35):
+		var y := 3.2 + j * 0.35
+		if y < h:
+			var m: Vector3 = (leg.call(0, y) as Vector3).lerp(leg.call(1, y), 0.5)
+			k.rod("galv", m - v3(0.0, 0, 0.18), m + v3(0.0, 0, 0.18), 0.010, 5)
+	for i in 6:
+		var pts := []
+		for j in 7:
+			var y := lerpf(0.5, h - 2.0 - i * 3.6, j / 6.0)
+			var m: Vector3 = (leg.call(1, y) as Vector3).lerp(leg.call(2, y), 0.36 + i * 0.05)
+			pts.append(m + v3(0, 0, -0.04))
+		k.pipe("jacket", pts, 0.016, 6)
+	# Whips at the top on a T, dipoles lower down, two dishes, the lamps.
+	var top := v3(0, 0.18 + h, 0)
+	k.rod("galv", top + v3(-1.1, -0.2, 0), top + v3(1.1, -0.2, 0), 0.035, 8)
+	for x: float in [-1.05, 0.0, 1.05]:
+		k.lathe("collar", top + v3(x, -0.3, 0), top + v3(x, 9, 0), [[0.0, 0.0], [0.04, 0.0], [0.04, 0.5], [0.028, 0.55], [0.022, 4.6 if x == 0.0 else 3.6], [0.0, 4.62 if x == 0.0 else 3.62]], 10)
+	for q: Array in [[h * 0.86, 0], [h * 0.72, 1], [h * 0.60, 2]]:
+		var p: Vector3 = leg.call(q[1], q[0])
+		var o := v3(p.x, 0, p.z).normalized()
+		for y: float in [0.0, 2.2]:
+			k.rod("galv", p + v3(0, y, 0), p + o * 0.95 + v3(0, y, 0), 0.022, 7)
+		k.rod("body_alu", p + o * 0.95 + v3(0, -0.6, 0), p + o * 0.95 + v3(0, 3.0, 0), 0.030, 8)
+		for j in 4:
+			var b := p + o * 0.95 + v3(0, -0.35 + j * 0.85, 0)
+			k.pipe("body_alu", [b, b + o * 0.22, b + o * 0.22 + v3(0, 0.42, 0), b + v3(0, 0.42, 0)], 0.012, 6)
+	for q: Array in [[h * 0.52, 40.0], [h * 0.44, 200.0]]:
+		var o := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(q[1]))
+		var c := v3(0, q[0], 0) + o * 0.95
+		k.lathe("collar", c, c + o, [[0.0, -0.10], [0.16, -0.09], [0.32, -0.02], [0.45, 0.10], [0.46, 0.10], [0.46, 0.26], [0.0, 0.30]], 22)
+		k.rod("galv", c - o * 0.1, v3(0, q[0], 0) + o * 0.4, 0.04, 8)
+	for y: float in [h * 0.5, h + 0.12]:
+		k.lathe("led_red", v3(0.0 if y > h else 0.5, 0.2 + y, 0), v3(0.0 if y > h else 0.5, 99, 0), [[0.0, 0.0], [0.07, 0.0], [0.08, 0.10], [0.05, 0.20], [0.0, 0.22]], 12)
+	# The bridge that carries the cable to the building.
+	k.rod("galv", v3(0.0, 2.9, 1.0), v3(0.0, 2.9, 9.2), 0.02, 6)
+
+
+## A cabin of dressed panels for equipment: width, height, depth. Its door is at -z.
+static func _shelter(k: StockKit, a: PackedStringArray) -> void:
+	var w := num(a, 1, 3.0) / 2
+	var h := num(a, 2, 2.7)
+	var d := num(a, 3, 2.4) / 2
+	k.box("concrete", v3(-w - 0.15, -0.1, -d - 0.15), v3(w + 0.15, 0.12, d + 0.15), 0.01)
+	k.box("precast", v3(-w, 0.12, -d), v3(w, h, d), 0.01)
+	k.box("concrete", v3(-w - 0.08, h, -d - 0.08), v3(w + 0.08, h + 0.14, d + 0.08), 0.02)
+	k.box("unit_grey", v3(-0.48, 0.14, -d - 0.012), v3(0.48, 2.24, -d + 0.02), 0.004)
+	k.box("worn", v3(0.36, 1.08, -d - 0.05), v3(0.42, 1.24, -d - 0.012), 0.004)
+	k.box("sheet_yellow", v3(-0.16, 1.55, -d - 0.016), v3(0.16, 1.80, -d - 0.011), 0.0)
+	k.text("ink", "RADIO", 0.05, v3(0, 1.70, -d - 0.018))
+	k.text("ink", "FREQUENCY", 0.034, v3(0, 1.625, -d - 0.018))
+	for s: float in [-1.0, 1.0]:
+		k.box("unit_grey", v3(s * w, 0.9, -0.40), v3(s * (w + 0.42), 2.2, 0.40), 0.02)
+		for i in 12:
+			k.box("dark", v3(s * (w + 0.42), 1.0 + i * 0.09, -0.34), v3(s * (w + 0.424), 1.04 + i * 0.09, 0.34), 0.0)
+	k.box("dark", v3(-0.12, 2.40, -d - 0.14), v3(0.12, 2.52, -d), 0.01)
+
+
+## A standby generator in its housing: length. Its end is at -z.
+static func _generator(k: StockKit, a: PackedStringArray) -> void:
+	var l := num(a, 1, 2.6) / 2
+	k.box("concrete", v3(-0.70, -0.1, -l - 0.2), v3(0.70, 0.12, l + 0.2), 0.01)
+	k.box("dark", v3(-0.50, 0.12, -l), v3(0.50, 0.42, l), 0.008)
+	k.box("unit_grey", v3(-0.52, 0.42, -l + 0.02), v3(0.52, 1.52, l - 0.02), 0.03)
+	for s: float in [-1.0, 1.0]:
+		for z: float in [-0.5, 0.5]:
+			k.box("unit_grey", v3(s * 0.52 - 0.006, 0.50, z * l * 0.95 - l * 0.42), v3(s * 0.52 + 0.012, 1.44, z * l * 0.95 + l * 0.42), 0.004)
+			k.box("dark", v3(s * 0.535 - 0.01, 0.92, z * l * 0.95 + l * 0.30), v3(s * 0.535 + 0.012, 1.02, z * l * 0.95 + l * 0.34), 0.003)
+	for i in 12:
+		k.box("dark", v3(-0.40, 0.55 + i * 0.07, -l + 0.012), v3(0.40, 0.58 + i * 0.07, -l + 0.022), 0.0)
+	k.rod("rusty", v3(0.2, 1.50, l * 0.6), v3(0.2, 1.80, l * 0.6), 0.05, 12)
+
+
+## A stop of concrete for a parked car's wheels.
+static func _bumper(k: StockKit, _a: PackedStringArray) -> void:
+	k.box("precast", v3(-0.9, 0.0, -0.08), v3(0.9, 0.12, 0.08), 0.03)
+
+
+static func _printer(k: StockKit, _a: PackedStringArray) -> void:
+	k.box("ivory", v3(-0.24, 0.0, -0.20), v3(0.24, 0.30, 0.22), 0.015)
+	k.box("charcoal", v3(-0.20, 0.03, -0.215), v3(0.20, 0.10, -0.20), 0.004)
+	k.box("dark", v3(-0.18, 0.16, -0.205), v3(0.18, 0.21, -0.198), 0.0)
+	k.box("sheet_white", v3(-0.12, 0.30, -0.12), v3(0.12, 0.306, 0.14), 0.0)
+	k.box("lcd", v3(0.12, 0.24, -0.204), v3(0.21, 0.28, -0.199), 0.0)

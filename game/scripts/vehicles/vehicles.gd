@@ -4,7 +4,7 @@ extends RefCounted
 ## wheel arches cut into it and a glasshouse on top. Nose along -Z, wheels on y = 0. The paint takes
 ## the colour of the instance it is drawn as; everything else has its own.
 
-const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8}
+const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2}
 ## Whites, blacks and greys are most of what is on the road.
 const PAINT := [Color(0.72, 0.72, 0.7), Color(0.78, 0.78, 0.76), Color(0.7, 0.7, 0.69), Color(0.018, 0.018, 0.021), Color(0.022, 0.023, 0.026), Color(0.014, 0.014, 0.016), Color(0.12, 0.125, 0.13), Color(0.07, 0.075, 0.08), Color(0.17, 0.175, 0.18), Color(0.4, 0.41, 0.42), Color(0.46, 0.47, 0.48), Color(0.2, 0.012, 0.014), Color(0.13, 0.01, 0.012), Color(0.018, 0.04, 0.115), Color(0.03, 0.075, 0.17), Color(0.014, 0.034, 0.024), Color(0.25, 0.21, 0.155), Color(0.1, 0.045, 0.022)]
 
@@ -43,6 +43,8 @@ static func mat(key: String) -> Material:
 		"white": m.albedo_color = Color(0.84, 0.84, 0.82); m.roughness = 0.32
 		"stripe": m.albedo_color = Color(0.93, 0.42, 0.03); m.roughness = 0.4
 		"yellow": m.albedo_color = Color(0.92, 0.60, 0.05); m.roughness = 0.4
+		"engine_red": m.albedo_color = Color(0.50, 0.018, 0.022); m.roughness = 0.24; m.clearcoat_enabled = true; m.clearcoat_roughness = 0.1
+		"hose_white": m.albedo_color = Color(0.74, 0.71, 0.60); m.roughness = 0.95
 		"cloth": m.albedo_color = Color(0.09, 0.095, 0.10); m.roughness = 0.95
 	_mats[key] = m
 	return m
@@ -56,7 +58,8 @@ static func mesh(kind: String) -> ArrayMesh:
 			"service": _service(kit)
 			"bus": _bus(kit)
 			"truck": _truck(kit)
-			"engine": _engine(kit)
+			"engine": Rigs.engine(kit)
+			"ladder": Rigs.ladder(kit)
 			_: _car(kit, kind)
 		_meshes[kind] = commit(kit)
 	return _meshes[kind]
@@ -622,39 +625,6 @@ static func _bus(kit: Dictionary) -> void:
 	block(kit, "trim", Vector3(-0.8, 2.56, -l + 0.07), Vector3(0.8, 2.86, -l + 0.2))
 	_ends(kit, l, 1.25, 0.72, 1.1, 0.5)
 	_wheels(kit, 1.10, 0.48, ax, 0.28)
-
-
-## A pumper: a crew cab, the pump panel, hose bed and lockers down the sides.
-static func _engine(kit: Dictionary) -> void:
-	var l: float = LENGTH.engine / 2.0
-	var ax := [-l + 2.1, l - 2.5]
-	var red := "col:a80f12"
-	block(kit, "trim", Vector3(-0.6, 0.45, -l + 0.3), Vector3(0.6, 0.95, l - 0.1))
-	block(kit, red, Vector3(-1.22, 0.62, -l), Vector3(1.22, 1.62, -l + 3.9), 0.04, 0.0, 0.0)
-	block(kit, "glass", Vector3(-1.19, 1.62, -l + 0.06), Vector3(1.19, 2.62, -l + 3.86), 0.16, 0.0, 0.05)
-	block(kit, "white", Vector3(-1.2, 2.6, -l + 0.16), Vector3(1.2, 3.12, -l + 3.9), 0.12, 0.0, 0.06)
-	for s: float in [-1.0, 1.0]:
-		for z: float in [1.55, 2.6, 3.75]:
-			block(kit, red, Vector3(s * 1.19 - 0.04, 1.6, -l + z), Vector3(s * 1.19 + 0.04, 2.64, -l + z + 0.16))
-		block(kit, "white", Vector3(s * 1.225 - 0.006, 1.12, -l + 0.1), Vector3(s * 1.225 + 0.006, 1.30, l - 0.05))
-		# The pump panel, then lockers with roller shutters.
-		block(kit, "steel", Vector3(s * 1.19 - 0.05, 0.75, -l + 4.0), Vector3(s * 1.19 + 0.05, 2.5, -l + 4.95))
-		for i in 6:
-			var at := Vector3(s * 1.25, 2.2 - 0.42 * (i / 2), -l + 4.25 + 0.42 * (i % 2))
-			drum(kit, "trim" if i > 1 else "white", at, 0.12 if i > 1 else 0.10, 0.05)
-		for i in 3:
-			if i != 1:
-				block(kit, "steel", Vector3(s * 1.215 - 0.012, 0.85, -l + 5.15 + i * 1.5), Vector3(s * 1.215 + 0.012, 2.45, -l + 6.5 + i * 1.5))
-			else:
-				block(kit, "steel", Vector3(s * 1.215 - 0.012, 1.62, -l + 5.15 + i * 1.5), Vector3(s * 1.215 + 0.012, 2.45, -l + 6.5 + i * 1.5))
-		block(kit, "yellow", Vector3(s * 0.75 - 0.35, 0.8, l - 0.005), Vector3(s * 0.75 + 0.35, 2.3, l + 0.01))
-	block(kit, red, Vector3(-1.2, 0.72, -l + 3.98), Vector3(1.2, 2.62, l))
-	block(kit, "cloth", Vector3(-0.95, 2.6, -l + 5.0), Vector3(0.95, 2.85, l - 0.15))
-	block(kit, "steel", Vector3(0.98, 2.62, -l + 4.6), Vector3(1.16, 3.02, l - 0.4))
-	block(kit, "steel", Vector3(-1.25, 0.42, -l - 0.32), Vector3(1.25, 0.80, -l + 0.05), 0.06)
-	block(kit, "steel", Vector3(-1.2, 0.45, l - 0.05), Vector3(1.2, 0.68, l + 0.32))
-	_ends(kit, l, 1.15, 1.02, 0.95, 0.60)
-	_wheels(kit, 1.02, 0.52, ax, 0.31)
 
 
 static func _truck(kit: Dictionary) -> void:
