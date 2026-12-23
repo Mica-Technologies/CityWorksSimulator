@@ -126,6 +126,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			Kit.tool = "keys"
 		elif e.is_action("meter"):
 			Kit.tool = "meter"
+		elif e.is_action("gauge") and life:
+			Kit.tool = "light"
 		elif e.is_action("next_key"):
 			if hands.held != Hands.Held.NONE:
 				hands.drop()
@@ -319,6 +321,8 @@ func _find() -> void:
 	if close_up and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		d = cam.project_ray_normal(get_viewport().get_mouse_position())
 	aim(a, d)
+	if life and Kit.tool == "light":
+		reading = life.lux(a, d)
 	if target != was:
 		held = 0.0
 		_hold_done = false
@@ -352,7 +356,7 @@ func aim(a: Vector3, d: Vector3) -> void:
 ## A door, a device or an extinguisher says what it is and does in its own way: this puts it in the
 ## words everything else uses.
 func _point_at(c: Node, far: float) -> void:
-	if far > 2.6 and not c.is_in_group("doors"):
+	if far > 2.6 and not c.is_in_group("doors") and not (life and _overhead(c)):
 		return
 	var says: String = c.interaction_text()
 	if says == "":
@@ -377,6 +381,14 @@ func _point_at(c: Node, far: float) -> void:
 		life.offer(c, _thing)
 		if Kit.tool == "meter":
 			reading = life.reading(c)
+
+
+## High on a ceiling or a wall, and nearly straight up: the life safety trade has a long pole for that.
+func _overhead(c: Node) -> bool:
+	if not c is Device:
+		return false
+	var to: Vector3 = c.global_position - cam.global_position
+	return to.y > 1.2 and to.y < 8.6 and Vector2(to.x, to.z).length() < 2.6
 
 
 func _touch(c: Node) -> void:

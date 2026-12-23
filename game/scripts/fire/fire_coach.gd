@@ -15,6 +15,10 @@ const LESSONS := {
 	"fa_water": ["Sprinklers", "A fused head, the valve, and a waterflow test.", "head_fused"],
 	"fa_dust": ["False alarms", "The event list, and what dust does.", "detector_dusty"],
 	"fa_ground": ["Ground fault", "Lifting circuits one by one.", "ground"],
+	"fa_exit": ["Exit signs", "Breaker 6, and what every sign must do.", "el_breaker"],
+	"fa_lamp": ["Emergency lights", "TEST, batteries, chargers and lamps.", "el_charger"],
+	"fa_aim": ["Light on the floor", "The light meter, and a head that looks at the ceiling.", "el_aim"],
+	"fa_ninety": ["Ninety minutes", "The yearly test of the emergency lights.", "el_year"],
 	"fa_year": ["Yearly inspection", "The whole system, in order.", "inspect"],
 }
 ## What gave each fault away.
@@ -23,7 +27,7 @@ const TELLS := {
 	"ac_power": "AC POWER FAILURE on the panel while the lights were on. Only its own breaker could be off.",
 	"batteries": "The batteries showed 26 volts at rest. Under load they fell below 20. A resting voltage says very little.",
 	"ext_used": "The needle was in the red and the pin was gone. An extinguisher that has been used at all has to be changed.",
-	"elight_battery": "It looked fine on the wall. With TEST pressed its lamps died at once.",
+	"elight_battery": "It looked fine on the wall. With TEST pressed its lamps went dark in seconds.",
 	"valve_closed": "A supervisory signal is not a fault in the wiring. It is a sprinkler valve that is not open.",
 	"device_missing": "OPEN CIRCUIT, and the name of a room. There was an empty base on the ceiling.",
 	"zone_disabled": "The panel said ZONE DISABLED. Smoke in that room showed on the screen and rang nothing.",
@@ -53,11 +57,14 @@ func where() -> Variant:
 		return null
 	var p: Premises.Place = _job.place
 	match step.act[1]:
-		"site": return p.at(p.d.size[0] / 2.0, 1.5, 24.0)
+		"site": return p.door() + Vector3(0, 1.4, 0)
 		"panel": return _panel().global_position if _panel() else null
 		"breaker": return game.alarm._breaker.global_position if is_instance_valid(game.alarm._breaker) else null
-		"base": return _job.fault.pos
+		"base": return _job.fault.get("pos")
 		"spot": return step.at
+		"breaker6": return game.alarm._six.global_position if is_instance_valid(game.alarm._six) else null
+		"lights": return game.alarm._switch.global_position if is_instance_valid(game.alarm._switch) else null
+		"cover": return game.alarm._cover.global_position if is_instance_valid(game.alarm._cover) else null
 		"bins":
 			var tr := game.truck
 			var near := Vector3.INF
@@ -78,11 +85,30 @@ func how() -> String:
 		"hold": return "{hands} for bare hands, point at it, hold {work}"
 		"tester": return "{keys} for the tester, point at it, {use}"
 		"meter": return "{meter} for the meter, then point at it"
+		"look": return "Look up at it from the floor"
+		"light": return "{gauge} for the light meter, point it at the floor"
 		"panel": return "{use} at the panel, then %s" % step.act[2]
 		"phone": return "{tablet}, then Phone"
 		"fetch": return "Point at the van's doors, {use}"
 		"report": return "{tablet}"
 	return ""
+
+
+## The floor in front of a lamp, where its light should fall.
+func floor_by(u: Egress.Unit) -> Vector3:
+	var p: Premises.Place = _job.place
+	var space := p.root.get_world_3d().direct_space_state
+	var from := u.pos + u.normal * 0.25
+	var side := u.normal.cross(Vector3.UP)
+	# Not behind the other wall of a corridor, and not in the shadow of the furniture.
+	for q: Vector2 in [Vector2(1.7, 0), Vector2(1.2, 0), Vector2(2.4, 0), Vector2(0.8, 0), Vector2(1.5, 0.9), Vector2(1.5, -0.9), Vector2(3.0, 0.8), Vector2(3.0, -0.8), Vector2(0.8, 1.2), Vector2(0.8, -1.2)]:
+		var a := u.pos + u.normal * q.x + side * q.y
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, a, 1)).is_empty():
+			continue
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + Vector3.DOWN * 6.0, 1))
+		if not hit.is_empty() and hit.position.y < u.pos.y - 1.9 and space.intersect_ray(PhysicsRayQueryParameters3D.create(from, hit.position + Vector3.UP * 0.04, 1)).is_empty():
+			return hit.position
+	return u.pos + u.normal * 1.2 + Vector3.DOWN * 2.4
 
 
 func _panel() -> Device:
@@ -107,7 +133,7 @@ func _on_test() -> void:
 
 
 func _read_panel(know: String) -> void:
-	_add("panel", _seen.has("panel"), ["panel", "panel", "read the screen"], "Read the fire alarm panel.", "Always the panel first. It names what is wrong and where. The red box in the electrical room.", know)
+	_add("panel", _seen.has("panel"), ["panel", "panel", "read the screen"], "Read the fire alarm panel.", "Always the panel first. It names what is wrong and where. The red box in %s." % FireKit.room(_panel().zone_label()) if _panel() else "", know)
 
 
 func _finish(reset := true) -> void:
@@ -125,7 +151,7 @@ func _finish(reset := true) -> void:
 			if d.latched:
 				_add("key", false, ["use", "dev"], "Reset the %s with its key." % _place_of(d), "A pull station stays down until somebody comes with the key. Until then the panel will not reset.", "", d)
 		_add("reset", not s.in_alarm and s.troubles.keys().all(func(k: String) -> bool: return not k.begins_with("missing")), ["panel", "panel", "RESET"], "Reset the panel.", "It lets go of every detector and looks at the building afresh. The green light alone means normal.")
-	if _job.kind != "inspect":
+	if not FireTrade.round_(_job.kind):
 		_add("sign", _job.info.get("signed", false), ["panel", "panel", "Sign the log book"], "Sign the log book in the panel.", "Date, what you did, your name. The fire inspector reads it, and so does the next technician.")
 	_add("restore", not game.watch.on_test(p.id), ["phone", "", "restore"], "Call the station again. Put the building back in service.", "Forget this and a real fire tonight goes on a list instead of to the firehouse.", "Station: in service")
 	_add("report", false, ["report"], "Everything is done. Open the tablet and file the report.", "Pick what was really wrong.")
@@ -135,6 +161,9 @@ func _make() -> void:
 	var p: Premises.Place = _job.place
 	if p.gap(game.player.global_position) > 60.0 or not game.alarm.set_up():
 		_add("go", false, ["go", "site"], "Go to %s, %s." % [p.d.name, p.d.address], "The box at the top left says how far and which way. The tablet ({tablet}) can skip the drive.")
+		return
+	if Egress.KINDS.has(_job.kind) or EgressWork.ROUNDS.has(_job.kind):
+		EgressWork.coach(self, _job.place.fire.egress, _job.fault)
 		return
 	call("_" + _job.kind, p, game.watch.wiring[p.id], _job.fault)
 
@@ -182,8 +211,8 @@ func _pull_latched(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 
 func _ac_power(_p: Premises.Place, w: FireWiring, _f: Dictionary) -> void:
 	_read_panel("AC POWER FAILURE: it runs on its batteries")
-	_add("think", _seen.has("think") or w.breaker, ["read"], "The lights in the room are on.", "So the building has power and the panel does not. It has a breaker of its own, and somebody was at the electrical panel.")
-	_add("breaker", w.breaker, ["use", "breaker"], "Turn the FIRE ALARM breaker back on.", "In the grey electrical panel in the same room. It should have a lock on it, so that nobody does this by mistake.", "120 volts at the panel")
+	_add("think", _seen.has("think") or w.breaker, ["read"], "The lights in the building are on.", "So the building has power and the panel does not. It has a breaker of its own, and somebody was at the electrical panel.")
+	_add("breaker", w.breaker, ["use", "breaker"], "Turn the FIRE ALARM breaker back on.", "In the grey electrical panel. It should have a lock on it, so that nobody does this by mistake.", "120 volts at the panel")
 	_load(w, "It has lived on its batteries since the breaker was opened. See whether there is anything left in them.")
 	_finish(false)
 
@@ -290,7 +319,7 @@ func _nac_dead(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 		_ring(p, false)
 		_add("walk", _job.tried.has(d), ["walk", "dev"], "Walk through the rooms and look for the one that is quiet.", "Every strobe should flash and every horn should sound. The ring takes you to it.", "The %s stays quiet" % _place_of(d), d)
 		_add("volts", _seen.has("volts"), ["meter", "dev"], "Meter it while the alarm runs.", "24 volts there and still quiet: the horn is dead. No volts: the wire is. Two different repairs that look the same.", "24 volts reach it, so the horn itself has failed", d)
-		_van("horn_strobe")
+		_van(FireKit.part_for(d))
 	_add("swap", _fixed(), ["use", "dev"], "Change it.", "", "A new horn strobe", d)
 	_hear(p, d, "Hear it and see it. A test nobody watched is not a test.")
 	_finish()
@@ -347,28 +376,28 @@ func _inspect(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 	var near := func(l: Array) -> Array:
 		l.sort_custom(func(a: Device, b: Device) -> bool: return a.global_position.distance_squared_to(me) < b.global_position.distance_squared_to(me))
 		return l
-	var hand: Array = near.call((FireFaults.mounts(p) + FireFaults.of_kind(p, ["elight"])).filter(func(d: Device) -> bool: return not _job.tried.has(d)))
+	var hand: Array = near.call(game.alarm.round_list("hand").filter(func(d: Device) -> bool: return not _job.tried.has(d)))
 	if not hand.is_empty():
-		_add("hand_%d" % hand.size(), false, ["use", "dev"], ("Check the %s." if hand[0].kind() != "elight" else "Press TEST: the %s.") % _place_of(hand[0]), "%d of these left." % hand.size(), "", hand[0])
+		_add("hand_%d" % hand.size(), false, ["use", "dev"], "Check the %s." % _place_of(hand[0]), "%d of these left." % hand.size(), "", hand[0])
 		return
 	_mend_flaw(w, f)
 	var valve: Device = FireFaults.of_kind(p, ["valve"])[0]
 	_add("shut", _proved(valve) or _job.info.get("shut", false), ["use", "dev"], "Shut the sprinkler valve, to see the panel notice.", "Its switch must show a supervisory signal before the wheel has turned twice.", "", valve)
 	_add("open", _proved(valve) and valve.valve_open, ["use", "dev"], "And open it again.", "This is the step nobody may forget.", "Valve switch works", valve)
-	var det: Array = near.call(FireFaults.of_kind(p, ["detector"]).filter(func(d: Device) -> bool: return not _job.tried.has(d)))
+	var det: Array = near.call(game.alarm.round_list("detector").filter(func(d: Device) -> bool: return not _job.tried.has(d)))
 	if not det.is_empty():
 		_add("det_%d" % det.size(), false, ["tester", "dev"], "Test the %s." % _place_of(det[0]), "%d detectors left. One that stays dark has failed." % det.size(), "", det[0])
 		return
 	if FireFaults.of_kind(p, ["detector"]).any(func(d: Device) -> bool: return d._smoke_timer > 0.0):
 		_add("det_wait", false, ["wait"], "Watch its light.")
 		return
-	_ring(p, FireFaults.sounders(p).all(func(d: Device) -> bool: return _job.tried.has(d)))
-	var horn: Array = near.call(FireFaults.sounders(p).filter(func(d: Device) -> bool: return not _job.tried.has(d)))
+	_ring(p, game.alarm.round_list("horn").all(func(d: Device) -> bool: return _job.tried.has(d)))
+	var horn: Array = near.call(game.alarm.round_list("horn").filter(func(d: Device) -> bool: return not _job.tried.has(d)))
 	if not horn.is_empty():
 		_add("horn_%d" % horn.size(), false, ["walk", "dev"], "Walk by the %s." % _place_of(horn[0]), "Hear it and see it flash. %d left." % horn.size(), "", horn[0])
 		return
 	_mend_flaw(w, f)
-	var pull: Array = near.call(FireFaults.of_kind(p, ["pull"]).filter(func(d: Device) -> bool: return not _proved(d)))
+	var pull: Array = near.call(game.alarm.round_list("pull").filter(func(d: Device) -> bool: return not _proved(d)))
 	if not pull.is_empty():
 		_add("pull_%d" % pull.size(), false, ["use", "dev"], "Pull the %s." % _place_of(pull[0]), "%d left. They are reset with the key afterwards." % pull.size(), "", pull[0])
 		return

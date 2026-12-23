@@ -26,6 +26,9 @@ var _light: OmniLight3D
 ## Emergency lights: lamps on (the building's power is off and the battery still holds).
 var emergency_lit := false
 var _elight: OmniLight3D
+var _glow_light: OmniLight3D
+## The building's emergency lights and exit signs as one system, once it runs them: this device does as it says.
+var egress: Egress
 ## Home alarms and emergency lights: the battery is worn out, and a TEST has shown it.
 var battery_low := false
 var battery_failed_test := false
@@ -105,6 +108,7 @@ func _build_exit_glow(aabb: AABB) -> void:
 	light.shadow_enabled = false
 	light.position = aabb.get_center() + Vector3(0, 0, -0.15)
 	add_child(light)
+	_glow_light = light
 
 
 ## An emergency light, or an exit sign with emergency heads built in (a combo unit).
@@ -124,11 +128,16 @@ func set_battery_low(on: bool) -> void:
 		return
 	battery_low = on
 	battery_failed_test = false
+	if egress:
+		egress.worn(self, on)
 	_chirp_timer = 2.0
 
 
 ## The TEST button: the lamps come on for a few seconds, or die at once on a worn-out battery.
 func test_emergency() -> void:
+	if egress:
+		egress.press(self)
+		return
 	if emergency_lit:
 		return
 	set_emergency(true)
@@ -137,7 +146,7 @@ func test_emergency() -> void:
 
 ## Emergency lights come on when the building's power goes off, until their battery runs down.
 func set_emergency(on: bool) -> void:
-	if not is_emergency_light():
+	if egress or not is_emergency_light():
 		return
 	_test_timer = 0.0   # the building's power takes over from a button test
 	if emergency_lit == on:
@@ -749,6 +758,8 @@ func play_panel_sound(which: String) -> void:
 # ---------------------------------------------------------------- interaction
 
 func interaction_text() -> String:
+	if egress and (kind() == "exitsign" or device_id == "emergency_remote_head"):
+		return label()
 	if is_emergency_light():
 		if _test_timer > 0.0:
 			return "Testing..."
@@ -803,6 +814,8 @@ func interaction_text() -> String:
 	var names := Catalogue.sound_names(device_id)
 	if names.size() > 1:
 		return "[R] Change tone: %s" % names[sound_index]
+	if Catalogue.is_notifier(device_id):
+		return label()
 	return ""
 
 

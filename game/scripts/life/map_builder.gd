@@ -473,7 +473,7 @@ var _probes := 0
 func _room_probe(r: Array, y: float, h: float) -> void:
 	# One more probe than the renderer has room for (project setting reflection_count) crashes it.
 	_probes += 1
-	if _probes > (400 if in_town else 120):   # in a town only the nearest are shown
+	if _probes > (400 if in_town else 120):   # in a town only the nearest are shown (Premises._thin_probes)
 		return
 	var probe := ReflectionProbe.new()
 	probe.size = Vector3(r[2] - r[0] + 0.3, h + 0.2, r[3] - r[1] + 0.3)
@@ -488,6 +488,7 @@ func _room_probe(r: Array, y: float, h: float) -> void:
 	probe.add_to_group("room_probes")
 	probe.set_meta("windows", _window_light(r, y))
 	probe.set_meta("home", self)
+	probe.visible = not in_town   # Premises shows the nearest
 	root.add_child(probe)
 
 

@@ -409,6 +409,8 @@ func visit(p: Premises.Place, driven: bool) -> void:
 		while not main.premises.settled() and Time.get_ticks_msec() - t < 30000:
 			await get_tree().process_frame
 		return _lot(p))
+	var to := p.door() - player.global_position
+	player.face(atan2(-to.x, -to.z))
 
 
 func arrive(s: SignalSite, driven: bool) -> void:

@@ -20,6 +20,7 @@ class Place:
 	var near := false
 	var awake := false
 	var glass := -1.0
+	var lamps_off := false      # somebody has turned the rooms' lights off
 
 	func rect() -> Rect2:
 		return Rect2(d.origin[0], d.origin[2], d.size[0], d.size[1])
@@ -27,6 +28,25 @@ class Place:
 	func gap(p: Vector3) -> float:
 		var r := rect()
 		return Vector2(maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0), maxf(maxf(r.position.y - p.z, p.z - r.end.y), 0.0)).length()
+
+	## In front of the building, by the street: the lot's own frontage is to the south unless the map says
+	## otherwise. `back` is how far in from the street.
+	func gate(back := 0.0) -> Vector3:
+		return at(d.size[0] / 2.0, 0.0, d.size[1] - back if int(d.get("side", -1)) < 0 else back)
+
+	## Just outside the door people come in by.
+	func door() -> Vector3:
+		if ready and fire.crowd and not fire.crowd.exits.is_empty():
+			var from := gate()
+			var s: Array = map.spawn.pos
+			if fire.sim.room_at(Vector3(s[0], s[1] + 1.0, s[2])) < 0:
+				from = Vector3(s[0], s[1], s[2])
+			var best: Vector3 = fire.crowd.exits[0].outside
+			for e: Dictionary in fire.crowd.exits:
+				if absf(e.outside.y - d.origin[1]) < 1.5 and e.outside.distance_to(from) < best.distance_to(from):
+					best = e.outside
+			return best
+		return gate(12.0)
 
 	## A point of the plan, in the world.
 	func at(x: float, y: float, z: float) -> Vector3:
@@ -75,8 +95,72 @@ func _process(delta: float) -> void:
 	_t = 0.25
 	for p in places:
 		_look(p)
+	_thin_probes()
 	if sky and (absf(_lit.x - sky.daylight) > 0.02 or _lit.y != GameState.night):
 		refresh()
+
+
+## The renderer holds 64 rooms' reflections at once and crashes on one more, and a hidden probe keeps its
+## place in there. A hospital has twice that. So the rooms' own probes are never shown: they say what each
+## room needs, and this many real ones go to the rooms nearest the eye. A floor away counts as far.
+const PROBES := 44
+var _probe_eye := Vector3.INF
+var _probe_near := []
+var _pool: Array[ReflectionProbe] = []
+var _at := {}                       # room probe -> the real one that stands in for it
+
+
+func _thin_probes() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye := cam.global_position
+	var up := places.filter(func(p: Place) -> bool: return p.ready and p.near).map(func(p: Place) -> String: return p.id)
+	if eye.distance_to(_probe_eye) < 1.5 and up == _probe_near:
+		return
+	_probe_eye = eye
+	_probe_near = up
+	var all := []
+	for p in places:
+		if p.ready and p.near:
+			for q: ReflectionProbe in p.builder.mine("room_probes"):
+				var d := ((eye - q.global_position).abs() - q.size / 2.0).max(Vector3.ZERO)
+				all.append([Vector3(d.x, d.y * 4.0, d.z).length(), q])
+	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var want := {}
+	for i in mini(PROBES, all.size()):
+		want[all[i][1]] = true
+	var free_: Array[ReflectionProbe] = []
+	for k: Variant in _at.keys():
+		if not is_instance_valid(k) or not want.has(k):
+			_at[k].visible = false
+			free_.append(_at[k])
+			_at.erase(k)
+	for r in _pool:
+		if not r.visible and not free_.has(r):
+			free_.append(r)
+	for q: ReflectionProbe in want:
+		if _at.has(q):
+			continue
+		var r: ReflectionProbe = free_.pop_back() if not free_.is_empty() else null
+		if r == null:
+			r = q.duplicate(0)
+			add_child(r)
+			_pool.append(r)
+		r.size = q.size
+		r.global_position = q.global_position
+		_at[q] = r
+		_same(q)
+		r.visible = true
+
+
+## The real probe takes on the light of the room it stands in for.
+func _same(q: ReflectionProbe) -> void:
+	var r: ReflectionProbe = _at.get(q)
+	if r:
+		r.ambient_color = q.ambient_color
+		r.ambient_color_energy = q.ambient_color_energy
+		r.intensity = q.intensity
 
 
 func _look(p: Place) -> void:
@@ -125,6 +209,7 @@ func _build(p: Place) -> void:
 	p.map.name = p.d.name
 	if dress:
 		dress.before(p)
+	Egress.dress(p.map, p.id)
 	p.root = Node3D.new()
 	p.root.name = p.id.to_pascal_case()
 	add_child(p.root)
@@ -152,6 +237,7 @@ func _build(p: Place) -> void:
 	root.add_child(p.fire)
 	b.indoors.visible = false
 	b.show_glass(false)
+	_far_away(b)
 	root.process_mode = Node.PROCESS_MODE_DISABLED
 	for body: CollisionObject3D in root.find_children("*", "CollisionObject3D", true, false):
 		body.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
@@ -160,6 +246,26 @@ func _build(p: Place) -> void:
 	_light(p)
 	opened.emit(p)
 	_look(p)
+
+
+## A small thing is not drawn from far off, and the sun gives it no shadow indoors: a hospital has thousands
+## of them, most behind walls.
+static func _far_away(b: MapBuilder) -> void:
+	for g: GeometryInstance3D in b.root.find_children("*", "GeometryInstance3D", true, false):
+		if g is MultiMeshInstance3D:
+			continue
+		var s := (g.global_basis * g.get_aabb().size).abs()
+		var long := maxf(s.x, maxf(s.y, s.z))
+		if long < 0.45 or long < 1.6 and b.indoors.is_ancestor_of(g):
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if g.visibility_range_end > 0.0:
+			continue
+		if long < 0.45:
+			g.visibility_range_end = 20.0
+		elif long < 1.3:
+			g.visibility_range_end = 36.0
+		elif long < 2.6:
+			g.visibility_range_end = 70.0
 
 
 ## The daylight has changed, or a building's power has: each room's own light goes with it.
@@ -179,11 +285,13 @@ const LAMP_FILL := 0.42
 func _light(p: Place) -> void:
 	for q: ReflectionProbe in p.builder.mine("room_probes"):
 		var fill := DAY_FILL * sky.daylight * float(q.get_meta("windows", 0.0))
-		if p.builder.power:
+		var lamps := p.builder.power and not p.lamps_off
+		if lamps:
 			fill = maxf(LAMP_FILL, fill) + 0.25 * minf(LAMP_FILL, fill)
-		q.ambient_color = Color(0.80, 0.86, 0.95).lerp(Color(0.63, 0.62, 0.60), 1.0 if p.builder.power else 0.0)
+		q.ambient_color = Color(0.80, 0.86, 0.95).lerp(Color(0.63, 0.62, 0.60), 1.0 if lamps else 0.0)
 		q.ambient_color_energy = maxf(fill, 0.0035)
 		q.intensity = clampf(fill / LAMP_FILL, 0.02, 1.0)
+		_same(q)
 
 
 ## Alarms have a bus of their own: a short, bright room round them, and a limit on how loud many of them get.

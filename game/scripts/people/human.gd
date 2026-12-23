@@ -544,7 +544,7 @@ static func _hair(s: Skin_, k: Look) -> void:
 	noise.frequency = 34.0 if k.hair_style in ["curly", "afro"] else 18.0
 	const COLS := 40
 	const ROWS := 26
-	if k.hair_style not in ["none", "scarf"] and k.hat not in ["helmet", "beanie"]:
+	if k.hair_style not in ["none", "scarf"] and k.hat not in ["helmet", "beanie", "fire"]:
 		var first := s.v.size()
 		for j in ROWS + 1:
 			var la := PI * 0.80 * j / ROWS
@@ -666,6 +666,11 @@ static func _hat(s: Skin_, k: Look, mid: Vector3) -> void:
 				for z: float in [-0.055, 0.035]:
 					var up := sqrt(maxf(0.0, 1.0 - pow(x / 0.112, 2.0) - pow(z / 0.135, 2.0)))
 					_ball(s, mid + Vector3(x, 0.030 + 0.112 * up, z), Vector3(0.010, 0.012, 0.030), Color(0.012, 0.012, 0.014), 6.0, HEAD, 8, 6)
+		"fire":
+			var c := k.cap.srgb_to_linear()
+			_dome(s, k, mid, 0.038, 0.030, c, 5.0, 1.22)
+			_brim(s, mid, 0.042, 3.1, 0.058, 0.012, c, 5.0)
+			_ball(s, mid + Vector3(0, 0.100, -0.138), Vector3(0.030, 0.038, 0.006), Color(0.45, 0.04, 0.03), 5.0, HEAD, 8, 6)
 		"officer":
 			var c := Color.html("141a2b").srgb_to_linear()
 			_dome(s, k, mid, 0.044, 0.010, c, 6.0, 0.98)

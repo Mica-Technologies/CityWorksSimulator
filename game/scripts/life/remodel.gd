@@ -53,6 +53,15 @@ const BUILDERS := {
 	"emergency_light_twin_head_white": ["_twin_head", {"color": Color(0.92, 0.91, 0.88), "size": Vector3(0.247, 0.0, 0.0)}],
 	"emergency_light_twin_head_gray": ["_twin_head", {"color": Color(0.5, 0.5, 0.5), "size": Vector3(0.247, 0.0, 0.0)}],
 	"emergency_light_twin_head_black": ["_twin_head", {"color": Color(0.08, 0.08, 0.08), "size": Vector3(0.247, 0.0, 0.0)}],
+	"emergency_light_led": ["_side_head", {"color": WHITE, "size": Vector3(0.439, 0.110, 0.0)}],
+	"emergency_remote_head": ["_remote_head", {"size": Vector3(0.09, 0.09, 0.0)}],
+	"exit_edge_green": ["_edge_lit", {"arrows": "", "color": EXIT_GREEN_LIT, "size": Vector3(0.36, 0.28, 0.07)}],
+	"exit_box_red": ["_exit_box", {"style": "flat", "size": Vector3(0.35, 0.215, 0.045)}],
+	"exit_box_green": ["_exit_box", {"style": "flat", "color": EXIT_GREEN_LIT, "size": Vector3(0.35, 0.215, 0.045)}],
+	"exit_combo_red": ["_exit_box", {"style": "flat", "heads": "sides", "size": Vector3(0.549, 0.215, 0.0)}],
+	"exit_combo_green": ["_exit_box", {"style": "flat", "heads": "sides", "color": EXIT_GREEN_LIT, "size": Vector3(0.549, 0.215, 0.0)}],
+	"exit_flag_red": ["_exit_flag", {"size": Vector3(0.10, 0.26, 0.0)}],
+	"exit_flag_green": ["_exit_flag", {"color": EXIT_GREEN_LIT, "size": Vector3(0.10, 0.26, 0.0)}],
 	"elight": ["_side_head", {"color": WHITE, "size": Vector3(0.439, 0.110, 0.0)}],
 	"elightblack": ["_side_head", {"color": Color(0.07, 0.07, 0.07), "size": Vector3(0.439, 0.110, 0.0)}],
 	"exit_edge": ["_edge_lit", {"arrows": "", "size": Vector3(0.36, 0.28, 0.07)}],
@@ -103,6 +112,30 @@ static func build(id: String, variant := "") -> ArrayMesh:
 
 static func size(id: String) -> Vector3:
 	return BUILDERS[id][1].size
+
+
+## What a unit shows, from a variant such as "unit=Ld|10|left": each head (L lit, D dark, and small letters
+## for one knocked out of aim), each side of a sign, and its arrow.
+static func _unit(variant: String, o: Dictionary) -> Dictionary:
+	var u := {"heads": "LL" if variant == "powered=false" else "DD", "faces": "11", "arrow": o.get("arrows", "")}
+	if variant.begins_with("unit="):
+		var q := variant.trim_prefix("unit=").split("|")
+		u.heads = q[0] if q[0] != "" else "DD"
+		u.faces = q[1] if q[1] != "" else "11"
+		u.arrow = q[2]
+	return u
+
+
+## Where head `i` of a unit is and the way it looks (its -Z). A head knocked round looks at the ceiling.
+static func head_at(id: String, i: int, astray: bool) -> Transform3D:
+	var s := -1.0 if i == 0 else 1.0
+	var b := Basis(Vector3.UP, -0.44 * s) * Basis(Vector3.RIGHT, 0.75 if astray else -0.6)
+	if id.begins_with("emergency_light_twin"):
+		return Transform3D(b, Vector3(0.075 * s, 0.065, -0.040))
+	if id == "emergency_remote_head":
+		return Transform3D(Basis(Vector3.RIGHT, 0.75 if astray else -0.7), Vector3(0, 0, -0.050))
+	b = Basis(Vector3.UP, -0.3 * s) * Basis(Vector3.RIGHT, 0.8 if astray else -0.55)
+	return Transform3D(b, Vector3((0.1755 if id == "emergency_light_led" or id.begins_with("elight") else 0.2305) * s, 0.0, -0.030))
 
 
 ## An exit sign with emergency lamp heads built in.
@@ -610,7 +643,7 @@ static func _sprinkler(variant: String, o: Dictionary) -> ArrayMesh:
 ## ("powered=false") the heads light and the charge LED is out.
 static func _twin_head(variant: String, o: Dictionary) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	var lit := variant == "powered=false"
+	var u := _unit(variant, o)
 	var body := _plastic(o.color, 0.7)
 	var w := 0.247
 	var y0 := -0.080
@@ -622,11 +655,10 @@ static func _twin_head(variant: String, o: Dictionary) -> ArrayMesh:
 	for s in [-1.0, 1.0]:
 		_box(st, Vector3(0.075 * s - 0.009, y1, -0.050), Vector3(0.075 * s + 0.009, y1 + 0.012, -0.030))
 	_commit(st, body, mesh)
-	var lens_m := _glow(Color(1.0, 0.97, 0.88), 4.0) if lit else _clear(Color(0.9, 0.92, 0.94), 0.7)
-	for s in [-1.0, 1.0]:
+	for i in 2:
 		# Aimed about 35 degrees down and 25 degrees out to its side.
-		var b := Basis(Vector3.UP, -0.44 * s) * Basis(Vector3.RIGHT, -0.6)
-		var xf := Transform3D(b, Vector3(0.075 * s, y1 + 0.026, -0.040))
+		var lens_m := _glow(Color(1.0, 0.97, 0.88), 4.0) if u.heads[i] in ["L", "l"] else _clear(Color(0.9, 0.92, 0.94), 0.7)
+		var xf := head_at("emergency_light_twin", i, u.heads[i] in ["l", "d"])
 		st = _begin()
 		_band(st, 0.024, 0.018, 0.030, 0.006, 24)
 		_band(st, 0.030, 0.006, 0.030, -0.022, 24)
@@ -645,7 +677,8 @@ static func _twin_head(variant: String, o: Dictionary) -> ArrayMesh:
 	_commit_xf(st, _plastic(Color(0.35, 0.35, 0.35)), mesh, Transform3D(Basis.IDENTITY, Vector3(-0.012, -0.060, 0)))
 	st = _begin()
 	_box(st, Vector3(0.008, -0.062, -0.0805), Vector3(0.012, -0.058, -0.079))
-	_commit(st, _plastic(Color(0.05, 0.1, 0.05)) if lit else _glow(Color(0.2, 1.0, 0.3), 3.0), mesh)
+	if not variant.begins_with("unit="):
+		_commit(st, _plastic(Color(0.05, 0.1, 0.05)) if variant != "" else _glow(Color(0.2, 1.0, 0.3), 3.0), mesh)
 	return mesh
 
 
@@ -653,7 +686,7 @@ static func _twin_head(variant: String, o: Dictionary) -> ArrayMesh:
 ## and a charge LED. On battery the heads light and the charge LED is out.
 static func _side_head(variant: String, o: Dictionary) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	var lit := variant == "powered=false"
+	var u := _unit(variant, o)
 	var body := _plastic(o.color, 0.6)
 	var st := _begin()
 	var line := _housing(st, Vector2(0.120, 0.055), 0.010, 0.005, 0.045)
@@ -661,15 +694,33 @@ static func _side_head(variant: String, o: Dictionary) -> ArrayMesh:
 	for s in [-1.0, 1.0]:
 		_box(st, Vector3(minf(0.119 * s, 0.145 * s), -0.012, -0.034), Vector3(maxf(0.119 * s, 0.145 * s), 0.012, -0.012))
 	_commit(st, body, mesh)
-	for s in [-1.0, 1.0]:
-		_lamp_head(mesh, Vector3(0.1755 * s, 0.0, -0.030), Basis(Vector3.UP, -0.3 * s) * Basis(Vector3.RIGHT, -0.35), body, lit)
+	for i in 2:
+		var h := head_at("elight", i, u.heads[i] in ["l", "d"])
+		_lamp_head(mesh, h.origin, h.basis, body, u.heads[i] in ["L", "l"])
 	st = _begin()
 	_band(st, 0.004, -0.045, 0.004, -0.0475, 16)
 	_disk(st, 0.004, -0.0475, 16)
 	_commit_xf(st, _plastic(Color(0.35, 0.35, 0.35)), mesh, Transform3D(Basis.IDENTITY, Vector3(-0.012, -0.038, 0)))
 	st = _begin()
 	_box(st, Vector3(0.008, -0.040, -0.0462), Vector3(0.012, -0.036, -0.045))
-	_commit(st, _plastic(Color(0.05, 0.1, 0.05)) if lit else _glow(Color(0.2, 1.0, 0.3), 3.0), mesh)
+	if not variant.begins_with("unit="):
+		_commit(st, _plastic(Color(0.05, 0.1, 0.05)) if variant != "" else _glow(Color(0.2, 1.0, 0.3), 3.0), mesh)
+	return mesh
+
+
+## A single head on a round plate, fed from the battery of a unit somewhere else: over a door outside, or
+## where a unit would be in the way.
+static func _remote_head(variant: String, o: Dictionary) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var u := _unit(variant, o)
+	var body := _plastic(Color(0.86, 0.86, 0.84), 0.55)
+	var st := _begin()
+	_band(st, 0.043, 0.0, 0.043, -0.010, 32)
+	_disk(st, 0.043, -0.010, 32)
+	_box(st, Vector3(-0.009, -0.009, -0.034), Vector3(0.009, 0.009, -0.010))
+	_commit(st, body, mesh)
+	var h := head_at("emergency_remote_head", 0, u.heads[0] in ["l", "d"])
+	_lamp_head(mesh, h.origin, h.basis, body, u.heads[0] in ["L", "l"])
 	return mesh
 
 
@@ -677,6 +728,32 @@ static func _side_head(variant: String, o: Dictionary) -> ArrayMesh:
 
 const EXIT_RED := Color(1.0, 0.0, 0.02)
 const EXIT_GREEN := Color(0.0, 0.47, 0.19)
+const EXIT_GREEN_LIT := Color(0.02, 0.92, 0.28)
+
+
+## The lettering of a sign: its colour, its chevrons, and dark when nothing lights it from behind.
+static func _letters(o: Dictionary, u: Dictionary, side := 0) -> Dictionary:
+	var on: bool = u.faces[side] == "1"
+	var c: Color = o.get("color", EXIT_RED)
+	return {"knockouts": true, "lit_color": c if on else c.darkened(0.72).lerp(Color(0.16, 0.13, 0.12), 0.5), "energy": 1.0 if on else 0.0,
+		"chevron_left": u.arrow in ["left", "both"], "chevron_right": u.arrow in ["right", "both"]}.merged({} if on else {"leak": 0.0})
+
+
+## A sign that stands out from the wall on an arm, to be read from both ends of a corridor.
+static func _exit_flag(variant: String, o: Dictionary) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	var u := _unit(variant, o)
+	var white := _plastic(WHITE, 0.55)
+	var st := _begin()
+	_box(st, Vector3(-0.045, -0.06, -0.014), Vector3(0.045, 0.06, 0.0))
+	_box(st, Vector3(-0.014, -0.02, -0.045), Vector3(0.014, 0.02, -0.014))
+	_box(st, Vector3(-0.0215, -0.1075, -0.395), Vector3(0.0215, 0.1075, -0.045))
+	_commit(st, white, mesh)
+	for i in 2:
+		st = _begin()
+		_face(st, _outline(Vector2(0.172, 0.1045), 0.004), -0.0222)
+		_commit_xf(st, _legend(_letters(o, u, i)), mesh, Transform3D(Basis(Vector3.UP, (-PI if i == 0 else PI) / 2.0), Vector3(0, 0, -0.220)))
+	return mesh
 
 
 ## A sign face's material: the legend is drawn by the shader (see
@@ -776,6 +853,7 @@ static func _lamp_head(mesh: ArrayMesh, at: Vector3, basis: Basis, body: Materia
 ## blank (these hang at the door itself). `heads` adds emergency lamps, lit on battery.
 static func _exit_box(variant: String, o: Dictionary) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
+	var u := _unit(variant, o)
 	var style: String = o.style
 	var half := Vector2(0.175, 0.1075)
 	var white := _plastic(WHITE, 0.55)
@@ -788,7 +866,7 @@ static func _exit_box(variant: String, o: Dictionary) -> ArrayMesh:
 			_commit(st, white, mesh)
 			st = _begin()
 			_face(st, line, -0.045)
-			_commit(st, _legend({"knockouts": true, "lit_color": EXIT_RED}), mesh)
+			_commit(st, _legend(_letters(o, u)), mesh)
 			# Test button and charge LED under the housing.
 			st = _begin()
 			_box(st, Vector3(-0.150, -0.1075, -0.026), Vector3(-0.143, -0.1070, -0.019))
@@ -876,10 +954,11 @@ static func _exit_box(variant: String, o: Dictionary) -> ArrayMesh:
 			_commit(st, _metal(Color(0.75, 0.75, 0.77), 0.3), mesh)
 	var heads: String = o.get("heads", "")
 	if heads != "":
-		var lit := variant == "powered=false"
-		for s in [-1.0, 1.0]:
+		for i in 2:
 			# Aimed down and a little out to its own side.
-			var aim := Basis(Vector3.UP, -0.3 * s) * Basis(Vector3.RIGHT, -0.35)
+			var s := -1.0 if i == 0 else 1.0
+			var lit: bool = u.heads[i] in ["L", "l"]
+			var aim := head_at("exit_combo", i, u.heads[i] in ["l", "d"]).basis
 			st = _begin()
 			if heads == "top":
 				_box(st, Vector3(0.125 * s - 0.010, 0.107, -0.032), Vector3(0.125 * s + 0.010, 0.120, -0.014))
@@ -895,15 +974,18 @@ static func _exit_box(variant: String, o: Dictionary) -> ArrayMesh:
 ## An edge-lit exit sign: a brushed aluminium canopy on the wall and a clear acrylic panel below
 ## it (white-backed on the single-sided ones), EXIT etched in it and lit red from the edge, with
 ## the accessible symbol beside it on the ISA ones.
-static func _edge_lit(_variant: String, o: Dictionary) -> ArrayMesh:
+static func _edge_lit(variant: String, o: Dictionary) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
+	var u := _unit(variant, o)
+	var on: bool = u.faces[0] == "1"
 	var isa: bool = o.get("isa", false)
 	var hw: float = o.size.x / 2.0
 	_canopy(mesh, hw, 0.165)
 	var half := Vector2(hw - 0.012, 0.115)
 	var line := _outline(half, 0.004)
-	var arrows: String = o.arrows
-	var params := {"legend": 1 if isa else 0, "lit_color": EXIT_RED,
+	var arrows: String = u.arrow
+	var glow: Color = o.get("color", EXIT_RED)
+	var params := {"legend": 1 if isa else 0, "lit_color": glow if on else glow.darkened(0.6).lerp(Color(0.4, 0.42, 0.42), 0.6), "energy": 1.0 if on else 0.0,
 		"chevron_left": arrows in ["left", "both"], "chevron_right": arrows in ["right", "both"]}
 	var st := _begin()
 	if o.get("white", false):
@@ -916,11 +998,11 @@ static func _edge_lit(_variant: String, o: Dictionary) -> ArrayMesh:
 		st = _begin()
 		_skirt(st, line, -0.032, line, -0.040)
 		var edge := _plastic(Color(0.55, 0.62, 0.62), 0.2)
-		edge.emission_enabled = true
-		edge.emission = EXIT_RED
+		edge.emission_enabled = on
+		edge.emission = glow
 		edge.emission_energy_multiplier = 0.30
 		_commit(st, edge, mesh)
-		params["leak"] = 0.10
+		params["leak"] = 0.10 if on else 0.0
 	st = _begin()
 	_face(st, line, -0.040)
 	_commit(st, _legend(params, not o.get("white", false)), mesh)

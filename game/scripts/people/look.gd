@@ -87,6 +87,7 @@ func _draw(role: String) -> void:
 		"office": _office()
 		"worker": _worker()
 		"police": _police()
+		"firefighter": _firefighter()
 		_: _street()
 	glasses = r.randf() < 0.14 + 0.35 * age
 	gait = {"step": r.randf_range(0.88, 1.12) - 0.18 * maxf(0.0, age - 0.65) / 0.35, "swing": r.randf_range(0.6, 1.25), "stoop": r.randf_range(-0.02, 0.05) + 0.24 * maxf(0.0, age - 0.72) / 0.28, "sway": r.randf_range(0.6, 1.3) * (1.3 if woman else 0.9), "toes": r.randf_range(0.02, 0.20), "elbow": r.randf_range(0.18, 0.45)}
@@ -195,6 +196,20 @@ func _worker() -> void:
 	shoes = Color.html("5a3a1e")
 	hat = "helmet"
 	hem = 0.86
+
+
+func _firefighter() -> void:
+	cut = JACKET
+	top = Color.html("8d7548")
+	under = Color.html("c9b52a")
+	bottom = Color.html("84703f")
+	leg = "trousers"
+	shoes = Color.html("17171a")
+	sleeve = 1.0
+	hem = 0.68
+	hat = "fire"
+	cap = Color.html("d2b11c" if r.randf() < 0.6 else "17181a")
+	hair_style = "bun" if woman else "none"
 
 
 func _police() -> void:
