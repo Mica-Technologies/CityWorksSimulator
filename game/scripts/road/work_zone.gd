@@ -216,7 +216,7 @@ func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 	n.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), at)
 	n.set_meta("kind", kind)
 	var tall := kind != "cone"
-	Usable.make(n, Vector3(0, 1.0 if tall else 0.38, 0), Vector3(1.0, 1.9, 0.3) if tall else Vector3(0.40, 0.78, 0.40), word(kind), func() -> void: reached.emit(n), "Take it up").reach = 3.0
+	Usable.make(n, Vector3(0, 1.0 if tall else 0.38, 0), Vector3(1.0, 1.9, 0.3) if tall else Vector3(0.40, 0.78, 0.40), word(kind), func() -> void: reached.emit(n), "Pick it up").reach = 3.0
 	_shut()
 	placed.emit(kind, missing().size())
 	return n

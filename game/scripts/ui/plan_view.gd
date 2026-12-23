@@ -95,7 +95,7 @@ func _draw() -> void:
 	draw_colored_polygon([n - Vector2(0, 46), n + Vector2(-7, -30), n + Vector2(7, -30)], INK)
 	_text(n + Vector2(-5, 18), "N", 17)
 	_text(Vector2(18, 28), site.d.name, 21)
-	_text(Vector2(18, size.y - 16), "Triangles are signal heads, by phase%s. Circles are lane phases. Blue is loops. Not to scale off the page." % (" (B: bicycles)" if site.d.has("bike") else ""), 13)
+	_text(Vector2(18, size.y - 16), "Triangles are signal heads, by phase%s. Circles are lane phases. Blue is loops. Not to scale." % (" (B: bicycles)" if site.d.has("bike") else ""), 13)
 
 
 func _turns(q: Vector2, h: Vector2, r: Vector2, mv: String) -> void:

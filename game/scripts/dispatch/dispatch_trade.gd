@@ -11,24 +11,24 @@ extends Crew
 ## Needs: "Police", "Engine", "Ladder", "Signal", "Line", each with how many.
 const KINDS := {
 	"crash_rear": ["Crash, rear end", ["Somebody just ran into the back of me at the light.", "There's been a fender bender. They're out of their cars, arguing."], ["Police", "crash_rear"], {"Police": 1}, 9.0, 0],
-	"crash_angle": ["Crash in an intersection", ["Two cars just hit each other, right in the middle of the intersection!", "One went through the red. It's a bad one, there's glass everywhere."], ["Police", "crash_angle"], {"Police": 1}, 12.0, 0],
+	"crash_angle": ["Crash in an intersection", ["Two cars just hit each other, right in the middle of the intersection!", "One of them ran the red. It's a bad one, there's glass everywhere."], ["Police", "crash_angle"], {"Police": 1}, 12.0, 0],
 	"flash": ["Signal in flash", ["The lights here are just flashing red. Nobody knows whose turn it is.", "Your traffic light has been blinking all morning."], ["City works", "flash"], {"Signal": 1}, 18.0, 0],
-	"button": ["Walk button dead", ["I've pushed the walk button ten times. It does nothing.", "The button at the crossing is dead. I'm in a wheelchair and I can't get over."], ["City works", "button"], {"Signal": 1}, 14.0, 0],
+	"button": ["Walk button dead", ["I've pushed the walk button ten times. It does nothing.", "The button at the crosswalk is dead. I'm in a wheelchair and I can't get across."], ["City works", "button"], {"Signal": 1}, 14.0, 0],
 	"alarm": ["Fire alarm", ["This is the monitoring station. We have a fire alarm signal from the building.", "The horns are going in here and everybody is walking out."], ["Fire", "alarm"], {"Engine": 1, "Ladder": 1}, 14.0, 0],
 	"dark": ["Signal dark", ["The traffic light is completely out. People are flying through.", "No lights at all at this corner. Somebody is going to get killed."], ["City works", "dark"], {"Signal": 1, "Police": 1}, 20.0, 1],
 	"crash_pole": ["Car into a signal pole", ["A car took the light pole down. There are wires all over the road!", "He hit the pole and it came down on the hood."], ["Police", "crash_pole"], {"Police": 1, "Engine": 1, "Signal": 1}, 22.0, 1],
 	"wires": ["Wires down", ["There's a power line on the road and it's sparking.", "A branch came down and took the wires with it. They're across the sidewalk."], ["Fire", "wires"], {"Engine": 1, "Line": 1}, 24.0, 1],
-	"feeder": ["Power out", ["The power's gone on the whole street.", "Everything went dark here a minute ago. The signals too."], ["City works", "feeder"], {"Line": 1}, 26.0, 1],
-	"fire": ["Building fire", ["There's smoke pouring out of a window! Hurry!", "It's on fire! I can see the flames from across the road!"], ["Fire", "fire"], {"Engine": 2, "Ladder": 1, "Police": 1}, 30.0, 2],
+	"feeder": ["Power out", ["The power's out on the whole street.", "Everything went dark here a minute ago. The signals too."], ["City works", "feeder"], {"Line": 1}, 26.0, 1],
+	"fire": ["Building fire", ["There's smoke pouring out of a window! Hurry!", "It's on fire! I can see the flames from across the street!"], ["Fire", "fire"], {"Engine": 2, "Ladder": 1, "Police": 1}, 30.0, 2],
 	"crash_train": ["Train and car", ["The train just hit a car at the crossing! Oh my God.", "A car was stuck on the tracks. The train couldn't stop."], ["Police", "crash_train"], {"Police": 2, "Engine": 1}, 30.0, 2],
 	"none": ["No emergency", ["Hello? Hello? Oh. I think my phone dialed by itself. Sorry.", "What time do the fireworks start?", "My neighbor's leaves are blowing on my lawn. I want an officer.", "Is this the pizza place?"], [], {}, 0.0, 0],
 }
 ## Questions that can be asked, and what each may bring out.
 const ASKS := {
-	"hurt": ["Is anybody hurt?", {"crash": ["Yes! She's holding her neck. She can't get out.", "No, they're all walking about."], "alarm": ["No. We're all outside."], "fire": ["I think somebody is still up there!", "Everybody's out, I think."], "wires": ["No, nobody has touched it.", "A man went near it. He's on the ground!"]}],
-	"road": ["Is the road blocked?", {"crash": ["Completely. Nothing is getting through.", "They've pulled over to the side."], "dark": ["People are treating it like a free for all."], "wires": ["Yes, it's right across."]}],
+	"hurt": ["Is anybody hurt?", {"crash": ["Yes! She's holding her neck. She can't get out.", "No, they're all walking around."], "alarm": ["No. We're all outside."], "fire": ["I think somebody is still up there!", "Everybody's out, I think."], "wires": ["No, nobody has touched it.", "A man went near it. He's on the ground!"]}],
+	"road": ["Is the road blocked?", {"crash": ["Completely. Nothing is getting through.", "They've pulled over to the side."], "dark": ["People are treating it like a free-for-all."], "wires": ["Yes, it's right across."]}],
 	"wires": ["Are there wires down?", {"crash": ["Wires? No, I don't see any.", "Yes, there are wires hanging!"], "alarm": ["No."], "fire": ["No, nothing like that."]}],
-	"smoke": ["Do you see smoke or flames?", {"alarm": ["I can smell something burning on the second floor.", "No. Only the noise."], "fire": ["Yes! Black smoke, a lot of it!"], "wires": ["Only sparks."], "crash": ["No, just steam."]}],
+	"smoke": ["Do you see smoke or flames?", {"alarm": ["I can smell something burning on the second floor.", "No. Just the noise."], "fire": ["Yes! Black smoke, a lot of it!"], "wires": ["Just sparks."], "crash": ["No, just steam."]}],
 }
 const PACE := [95.0, 75.0, 60.0, 48.0, 38.0]      # seconds between calls, by grade
 const ANSWER := 12.0                # seconds a call may ring
@@ -61,7 +61,7 @@ func _init() -> void:
 	icon = "sound"
 	company = "City Dispatch"
 	blurb = "Take the city's calls and send police, fire and city works."
-	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what has happened and where, and put the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
+	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what happened and where, and get the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
 	home = "headquarters"
 	levels = ["Trainee", "Dispatcher I", "Dispatcher II", "Senior dispatcher", "Shift supervisor"]
 	steps = [0, 10, 25, 50, 90]
@@ -70,11 +70,11 @@ func _init() -> void:
 	pages = DispatchPages.new()
 	helper = DispatchCoach.new()
 	guide = [
-		["The first minute", "A call may ring for %d seconds. Pick up, listen, and find the place: without it nobody can be sent. One or two questions change what you send. Do not ask them all while somebody waits. Aim to have a unit moving within a minute." % int(ANSWER)],
-		["Who goes to what", "Crash: one police unit. Somebody hurt: an engine as well, for the medics on it. Pole down: police, an engine for the wires, and a signal crew. Fire alarm: an engine and a ladder. Building fire: two engines, a ladder, and police for the road. Wires down or a street without power: a line crew. A dark signal: a signal crew, and police to direct traffic. A signal in flash: a signal crew alone."],
+		["The first minute", "A call can ring for %d seconds. Pick up, listen, and find out where it is: without that you can't send anybody. One or two questions change what you send. Don't ask them all while somebody waits. Aim to have a unit moving within a minute." % int(ANSWER)],
+		["Who goes to what", "Crash: one police unit. Somebody hurt: an engine as well, for the medics on it. Pole down: police, an engine for the wires, and a signal crew. Fire alarm: an engine and a ladder. Building fire: two engines, a ladder, and police for the road. Wires down or a street without power: a line crew. A dark signal: a signal crew, and police to direct traffic. A signal in flash: just a signal crew."],
 		["Two calls, one crash", "A crash in a busy place brings several calls. If the place and the story match one you have, join it to that call. Sending a second crew to the same crash leaves another street without one."],
-		["When a unit asks", "The first unit on the spot tells you what it sees. If it asks for more help, the call turns amber until that help is on the way."],
-		["The nearest unit", "The list shows how far each unit is. The nearest free one gets there first, but do not strip one side of the city of every engine."],
+		["When a unit asks", "The first unit on scene tells you what it sees. If it asks for more help, the call turns amber until that help is on the way."],
+		["The closest unit", "The list shows how far each unit is. The closest free one gets there first, but don't pull every engine out of one side of the city."],
 	]
 
 
@@ -261,7 +261,7 @@ func join(c: Dictionary, to: Dictionary) -> void:
 	if right:
 		_mark(c, 5, "Joined to call %d." % to.n)
 	else:
-		c.notes.append([-40, "That was another %s, and nobody went" % KINDS[c.kind][0].to_lower()])
+		c.notes.append([-40, "That was a different %s, and nobody went" % KINDS[c.kind][0].to_lower()])
 		_mark(c, 1, "Joined to the wrong call.")
 	changed.emit()
 
@@ -273,7 +273,7 @@ func hang_up(c: Dictionary) -> void:
 		_mark(c, 5, "No emergency.")
 	else:
 		c.notes.append([-60, "Nobody was sent to a %s" % KINDS[c.kind][0].to_lower()])
-		_mark(c, 1, "Closed with nobody sent.")
+		_mark(c, 1, "Closed without sending anyone.")
 		if c.real:
 			_let_go(c)
 	chosen = {}
@@ -445,7 +445,7 @@ func _grade(c: Dictionary) -> void:
 		c.notes.append([-n, "%d seconds from the call to a unit on the road" % int(wait)])
 	if c.type != c.kind:
 		total -= 10
-		c.notes.append([-10, "It went out as a %s, and was a %s" % [KINDS[c.type][0].to_lower(), KINDS[c.kind][0].to_lower()]])
+		c.notes.append([-10, "It went out as a %s, but it was a %s" % [KINDS[c.type][0].to_lower(), KINDS[c.kind][0].to_lower()]])
 	var extra := 0
 	for k: String in ["Police", "Engine", "Ladder", "Signal", "Line"]:
 		extra += maxi(0, c.units.filter(func(u: Unit) -> bool: return u.kind == k).size() - int(c.need.get(k, 0)))

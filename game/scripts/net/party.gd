@@ -70,8 +70,8 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_came)
 	multiplayer.peer_disconnected.connect(_went)
 	multiplayer.connected_to_server.connect(_in)
-	multiplayer.connection_failed.connect(func() -> void: leave("Nobody answered there."))
-	multiplayer.server_disconnected.connect(func() -> void: leave("The host has closed the company."))
+	multiplayer.connection_failed.connect(func() -> void: leave("Nobody answered at that address."))
+	multiplayer.server_disconnected.connect(func() -> void: leave("The host closed the company."))
 	GameState.remake.connect(func(s: SignalSite) -> void:
 		if not _applying:
 			touch(s))
@@ -120,7 +120,7 @@ func open(port := PORT) -> bool:
 	leave()
 	var p := ENetMultiplayerPeer.new()
 	if p.create_server(port, MOST - 1, 4) != OK:
-		trouble = "This computer would not open the network port. Another copy of the game may be using it."
+		trouble = "Couldn't open the network port. Another copy of the game may be using it."
 		changed.emit()
 		return false
 	multiplayer.multiplayer_peer = p
@@ -139,12 +139,12 @@ func join(address: String, port := PORT) -> bool:
 	leave()
 	address = address.strip_edges()
 	if not home_only(address):
-		trouble = "That is not an address on a local network. It looks like 192.168.1.20."
+		trouble = "That isn't a local network address. It should look like 192.168.1.20."
 		changed.emit()
 		return false
 	var p := ENetMultiplayerPeer.new()
 	if p.create_client(address, port, 4) != OK:
-		trouble = "That address did not work."
+		trouble = "That address didn't work."
 		changed.emit()
 		return false
 	multiplayer.multiplayer_peer = p
@@ -256,7 +256,7 @@ func _in() -> void:
 
 func _went(id: int) -> void:
 	if who.has(id):
-		said.emit("", "%s has left." % who[id].name, "info")
+		said.emit("", "%s left." % who[id].name, "info")
 	who.erase(id)
 	doing.erase(id)
 	if mates.has(id):
@@ -269,7 +269,7 @@ func _went(id: int) -> void:
 
 func turn_out(id: int) -> void:
 	if host and id != 1:
-		_tell(id, "no", "The host has asked you to leave.")
+		_tell(id, "no", "The host removed you from the company.")
 		get_tree().create_timer(0.5).timeout.connect(func() -> void:
 			if on and host and id in multiplayer.get_peers():
 				multiplayer.multiplayer_peer.disconnect_peer(id))
@@ -378,10 +378,10 @@ func _hello(from: int, d: Dictionary) -> void:
 	if not host:
 		return
 	if d.version != _version():
-		_tell(from, "no", "The host plays version %s and you have %s. Both need the same one." % [_version(), d.version])
+		_tell(from, "no", "The host is on version %s and you have %s. You both need the same one." % [_version(), d.version])
 		return
 	if d.map != _map_mark():
-		_tell(from, "no", "The host's city is not the same as yours. Both need the same map.")
+		_tell(from, "no", "The host's city is different from yours. You both need the same map.")
 		return
 	var n := str(d.name).strip_edges().left(20)
 	var taken := who.values().map(func(w: Dictionary) -> String: return w.name)
@@ -401,7 +401,7 @@ func _hello(from: int, d: Dictionary) -> void:
 		sites[id] = Share.site(_site(id))
 	_tell(from, "welcome", {"who": who, "saves": saves, "sites": _pack(sites), "clock": _clock_now()})
 	_tell(0, "who", who)
-	said.emit("", "%s has joined." % n, "good")
+	said.emit("", "%s joined." % n, "good")
 	changed.emit()
 
 
@@ -603,7 +603,7 @@ func _clock(d: Array) -> void:
 	if _day >= 0 and day > _day and fposmod(d[1], 1440.0) < 600.0:
 		_day = day
 		game.desk.now = d[1]
-		said.emit("", "The night has gone by. %s morning." % Career.DAYS[day % 7], "info")
+		said.emit("", "The night went by. It's %s morning." % Career.DAYS[day % 7], "info")
 		game.new_day_with_all()
 	_day = day
 	if absf(game.desk.now - float(d[1])) > 0.05:

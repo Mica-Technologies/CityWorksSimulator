@@ -30,13 +30,13 @@ func _phone(v: VBoxContainer) -> void:
 	b.add_child(UI.label("Network desk", 24, UI.TEXT, true))
 	var j := t.active
 	if j.is_empty():
-		b.add_child(w._words("Nothing to tell them. You have no job in hand.", 18, UI.MUTED))
+		b.add_child(w._words("Nothing to tell them. You're not on a job.", 18, UI.MUTED))
 		return
-	b.add_child(w._words("They watch every alarm in the network. Tell them before you touch a site, or they send somebody else to it.", 17, UI.MUTED))
+	b.add_child(w._words("They watch every alarm in the network. Tell them before you touch a site, or they'll send somebody else to it.", 17, UI.MUTED))
 	var i: Dictionary = j.info
-	_call(b, "told", "I am starting work at %s" % j.spot, i.get("told", false), "They know you are working there.", true)
+	_call(b, "told", "I'm starting work at %s" % j.spot, i.get("told", false), "They know you're working there.", true)
 	if i.get("told", false):
-		_call(b, "back", "I am done. Everything is back", i.get("back", false), "They see it clean, and have closed the ticket.", t.fixed())
+		_call(b, "back", "I'm done. Everything is back up", i.get("back", false), "It looks clean on their end, and they closed the ticket.", t.fixed())
 
 
 func _network(v: VBoxContainer) -> void:
@@ -85,14 +85,14 @@ func laptop(a: CellArt) -> void:
 		row.add_child(c)
 		c.add_child(UI.label("Sector %s, toward %d°" % [k.to_upper(), r.plan], 21, UI.TEXT, true))
 		var dead: bool = not r.radio or not r.breaker
-		var says: String = "Radio does not answer" if dead else "Locked. It sends nothing" if r.locked else "Sending, 80 W" if s.sending(k) else "Waiting for the network"
+		var says: String = "Radio isn't answering" if dead else "Locked. It sends nothing" if r.locked else "Sending, 80 W" if s.sending(k) else "Waiting for the network"
 		c.add_child(w._words(says, 18, UI.RED if dead else UI.GREEN if s.sending(k) else UI.AMBER))
-		c.add_child(w._words("VSWR --, no readings" if dead else "VSWR %.1f. Noise from the phones' side %s. Tilt and heading %s." % [s.vswr(k), "%.0f dBm" % (-93.0 if s.pim(k) > CellSite.PIM_LIMIT else -108.0), "off plan" if s.off_plan(k) else "as planned"], 17, UI.MUTED))
+		c.add_child(w._words("VSWR --, no readings" if dead else "VSWR %.1f. Noise from the phones %s. Tilt and heading %s." % [s.vswr(k), "%.0f dBm" % (-93.0 if s.pim(k) > CellSite.PIM_LIMIT else -108.0), "off plan" if s.off_plan(k) else "as planned"], 17, UI.MUTED))
 		var b := w._button("Unlock" if r.locked else "Lock", func() -> void: t.lock(a, k), false)
 		b.set_meta("id", "lock_" + k)
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.custom_minimum_size.x = 120
 		row.add_child(b)
-	v.add_child(w._words("A locked sector sends nothing, and nobody works in front of one that does.", 17, UI.MUTED))
+	v.add_child(w._words("A locked sector sends nothing. Never work in front of one that isn't locked.", 17, UI.MUTED))
 	t.looked(a)
 	w._focus.call_deferred()
