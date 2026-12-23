@@ -15,6 +15,9 @@ var _last := Vector3.INF
 var _speed := 0.0
 var _carry: Node3D
 var _jet: MeshInstance3D
+## The last frame FireWorld counted them in, and the time since they were last moved.
+var round_ := 0
+var late := 0.0
 
 
 func setup(p: Dictionary) -> Npc:
@@ -29,6 +32,24 @@ func _ready() -> void:
 	_who = Human.make(person.look.seed, person.look.role)
 	_who.rotation.y = PI      # this class faces +Z
 	_figure.add_child(_who)
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = false
+	body.collision_layer = LAYER
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.24
+	cap.height = 1.7
+	cs.shape = cap
+	cs.position.y = 0.85
+	body.add_child(cs)
+	add_child(body)
+	global_position = person.pos
+	rotation.y = person.yaw
+
+
+## Few people ever hold one, so it is made when it is first wanted.
+func _take_up() -> void:
 	# An extinguisher in the right hand, and its discharge while they squeeze.
 	_carry = Node3D.new()
 	add_child(_carry)
@@ -50,20 +71,6 @@ func _ready() -> void:
 	_jet.rotation.x = PI / 2.0
 	_jet.position = Vector3(0, 0.85, 1.25)
 	add_child(_jet)
-	var body := AnimatableBody3D.new()
-	body.sync_to_physics = false
-	body.collision_layer = LAYER
-	body.collision_mask = 0
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.24
-	cap.height = 1.7
-	cs.shape = cap
-	cs.position.y = 0.85
-	body.add_child(cs)
-	add_child(body)
-	global_position = person.pos
-	rotation.y = person.yaw
 
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
@@ -93,11 +100,14 @@ func sync(delta: float) -> void:
 
 
 func _pose(delta: float) -> void:
-	_carry.visible = person.ext != ""
-	_carry.position = to_local(_who.hand()) + Vector3(0, -0.05, 0)
-	_jet.visible = person.spraying and person.ext != ""
-	if _jet.visible:
-		_jet.scale = Vector3.ONE * randf_range(0.9, 1.1)
+	if person.ext != "" and _carry == null:
+		_take_up()
+	if _carry:
+		_carry.visible = person.ext != ""
+		_carry.position = to_local(_who.hand()) + Vector3(0, -0.05, 0)
+		_jet.visible = person.spraying and person.ext != ""
+		if _jet.visible:
+			_jet.scale = Vector3.ONE * randf_range(0.9, 1.1)
 	if person.spraying:
 		_who.aim(delta)
 		return

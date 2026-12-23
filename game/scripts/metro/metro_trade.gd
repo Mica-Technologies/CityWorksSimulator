@@ -37,6 +37,7 @@ var _buzz := AudioStreamPlayer.new()
 func _init() -> void:
 	id = "metro"
 	title = "Metro train operator"
+	group = "Transit"
 	icon = "train"
 	company = "Spindle Rapid Transit"
 	blurb = "Drive the trains under the city, stop by stop and on time."

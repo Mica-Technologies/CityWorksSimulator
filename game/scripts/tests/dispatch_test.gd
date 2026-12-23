@@ -32,8 +32,8 @@ func _ready() -> void:
 # ---------------------------------------------------------------- the tables
 
 func _tables() -> void:
-	var trades := {"signal": Jobs.KINDS, "fire": FireFaults.KINDS, "road": RoadCrew.KINDS, "sanitation": Sanitation.KINDS, "radio": RadioTrade.KINDS, "cell": CellTrade.KINDS, "power": PowerKit.KINDS}
-	for c: Crew in [WaterTrade.new(), PavingTrade.new()]:
+	var trades := {"signal": Jobs.KINDS, "fire": FireFaults.KINDS, "road": RoadCrew.KINDS, "sanitation": Sanitation.KINDS, "radio": RadioTrade.KINDS, "cell": CellTrade.KINDS, "power": PowerKit.KINDS, "medic": MedicKit.KINDS, "metro": MetroTrade.KINDS}
+	for c: Crew in [WaterTrade.new(), PavingTrade.new(), EngineCompany.new()]:
 		trades[c.id] = c.kinds()
 		if c.helper:
 			c.helper.free()
@@ -425,10 +425,10 @@ func _party(game: Game) -> void:
 	link._people()
 	ok(t.board.unit("Alma") == null and "line crew" in c.more, "a player who leaves leaves the job too")
 	# A second dispatcher does nothing by themselves.
-	Party.who = {1: {"name": "Me", "trade": "dispatch"}, -5: {"name": "First", "trade": "dispatch"}}
+	Party.who = {1: {"name": "Me", "trade": "dispatch", "since": 4}, 95: {"name": "First", "trade": "dispatch", "since": 3}}
 	ok(link.follows(), "the first of two dispatchers keeps the board")
 	t.recall(t.board.units[0])
-	Party.who.erase(-5)
+	Party.who.erase(95)
 	# The other side: a line technician gets the job.
 	t.board.clear()
 	Party.who = {1: {"name": "Me", "trade": "power"}, 2: {"name": "Alma", "trade": "dispatch"}}
@@ -459,7 +459,7 @@ func _party(game: Game) -> void:
 	add_child(v)
 	DispatchPages.board(v, game)
 	ok(v.get_child_count() == 2, "and everybody sees what dispatch is on")
-	ok(link.people().size() == 8, "the other trades can be asked for: %d" % link.people().size())
+	ok(link.people().size() == Incidents.UNITS.values().filter(func(u: Array) -> bool: return u[0] not in ["", game.trade]).size(), "the other trades can be asked for: %d" % link.people().size())
 	v.queue_free()
 	Party.on = false
 	Party.who = {}

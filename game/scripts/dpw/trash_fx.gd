@@ -238,6 +238,7 @@ static func stream(parent: Node3D, at: Vector3, kind: String, box := Vector3(0.3
 			p.draw_pass_1 = _mesh("drop")
 	p.process_material = m
 	p.visibility_aabb = AABB(Vector3(-5, -3, -5), Vector3(10, 14, 10))
+	p.set_meta("fx", [kind, box])
 	parent.add_child(p)
 	p.position = at
 	p.emitting = false

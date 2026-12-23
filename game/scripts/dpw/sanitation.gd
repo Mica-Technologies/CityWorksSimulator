@@ -50,6 +50,7 @@ func _init() -> void:
 	id = "sanitation"
 	title = "Sanitation"
 	icon = "cart"
+	group = "Public works"
 	company = "City Sanitation"
 	blurb = "Garbage trucks, carts, sofas, and a packer that crushes it all."
 	pitch = "You drive a garbage truck for the city. Pick one of four at the yard, work your route, load what can go in and tag what can't, run the packer, and tip the load at the transfer station. It breaks down like any machine, and then you fix it."
@@ -350,12 +351,14 @@ func at_stop(s: Dictionary) -> Array:
 
 func _set_the_scene() -> void:
 	active.info = {}
+	_sink = 0.0
 	if practice and (not suited() or (not picked and SHAPE.has(active.kind) and SHAPE[active.kind][2] != driving)):
 		var k: String = SHAPE[active.kind][2] if SHAPE.has(active.kind) else "sidekick"
 		drive_(k, slot(k) if base() and base().gap(truck.global_position) < 15.0 else [])
 		if active.has("type"):
 			active.type = truck.p.type
 	repair.bar = false
+	truck.start_over()
 	if active.kind in REPAIRS:
 		repair.break_(active.kind, _rng.randi() % 50)
 		active.info.cycles = truck.packer.cycles

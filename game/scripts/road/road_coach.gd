@@ -230,6 +230,10 @@ func _sign(h: RoadHands) -> void:
 		if h.held != "":
 			_back()
 			return
+		for n in h.lying:
+			if n.get_meta("what") == "scrap":
+				_add("up_scrap", false, ["use"], "Pick up the broken sign.", "", "", n.global_position + Vector3(0, 0.2, 0))
+				return
 		_add("wreck", false, ["use"], "Pick up the broken sign.", "It's worth something as scrap, and somebody will take it home if you leave it.", "", g.fallen.global_position if g.fallen else g.global_position)
 		return
 	if g.stub:

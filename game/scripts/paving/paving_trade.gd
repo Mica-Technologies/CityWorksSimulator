@@ -26,6 +26,7 @@ func _init() -> void:
 	id = "paving"
 	title = "Paving"
 	icon = "road"
+	group = "Streets and signals"
 	company = "Stonewick Paving"
 	home = "paving"
 	blurb = "Milling, paving and rolling, and every pothole in between."
@@ -149,10 +150,12 @@ func _find_place(j: Dictionary) -> void:
 
 func _lanes_of(edge: int) -> Array:
 	var out := []
-	var l: Array = game.main.traffic.net.lanes
-	for i in l.size():
-		if int(l[i].e) == edge and not l[i].turn:
-			out.append(i)
+	var t: Traffic = game.main.traffic
+	for side in 2:
+		for i: int in t._of_edge.get(edge * 2 + side, []):
+			if not t.net.lanes[i].turn:
+				out.append(i)
+	out.sort()
 	return out
 
 
@@ -218,7 +221,7 @@ func _build() -> void:
 			lay.setup(l.pts, l.cum, i.s, game.main.world)
 			active.at = lay.spot(Lay.LONG / 2.0, 0.0)
 			if active.kind == "overlay":
-				lay.dust.fill(1.0)
+				lay.fill(lay.dust, 1.0)
 		"pothole", "trench":
 			_hole()
 			_keep_clear()
@@ -328,14 +331,19 @@ func get_off() -> void:
 	riding = null
 	if r == null:
 		return
-	r.ridden = false
-	if r.usable:
-		r.usable.process_mode = Node.PROCESS_MODE_INHERIT
-		(r.usable as CollisionObject3D).collision_layer = Usable.LAYER
+	_leave_be(r)
 	game.player.perch = {}
 	var p := lay.spot(r.s, r.x + 2.1)
 	game.player.global_position = _drop(p) + Vector3(0, 0.05, 0)
 	game.player.velocity = Vector3.ZERO
+
+
+## Nobody is on it any more: it can be climbed on again.
+func _leave_be(r: Rig) -> void:
+	r.ridden = false
+	if r.usable:
+		r.usable.process_mode = Node.PROCESS_MODE_INHERIT
+		(r.usable as CollisionObject3D).collision_layer = Usable.LAYER
 
 
 func call_load() -> void:
@@ -814,6 +822,8 @@ func _ride(delta: float) -> void:
 	if riding == null:
 		return
 	if not is_instance_valid(riding) or game.player.perch.is_empty():
+		if is_instance_valid(riding):
+			_leave_be(riding)
 		riding = null
 		return
 	var typing: bool = game.player.frozen

@@ -120,6 +120,10 @@ static func own(n: Node) -> String:
 
 
 func _state(n: Node3D) -> Array:
+	if n is HoseLine:
+		return ["hose", n.drawn, n._mat.albedo_color] if n.drawn.size() > 1 else []
+	if n is GPUParticles3D:
+		return ["fx", n.get_meta("fx"), n.emitting, snappedf(n.amount_ratio, 0.1)] if n.has_meta("fx") else []
 	var c := own(n)
 	if c != "":
 		var live := {}
@@ -193,7 +197,7 @@ func _walk(n: Node3D, parent: int, out: Dictionary) -> bool:
 	var st := _state(n)
 	out[id] = [up, n.global_transform if up == 0 else n.transform, st, hash(st)]
 	var any := not st.is_empty()
-	if st.is_empty() or st[0] != "own":
+	if n is not HoseLine and (st.is_empty() or st[0] != "own"):
 		for c in n.get_children():
 			if c is Node3D and _walk(c, id, out):
 				any = true

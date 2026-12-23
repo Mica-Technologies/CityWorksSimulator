@@ -34,6 +34,7 @@ func _init() -> void:
 	id = "dispatch"
 	title = "Dispatcher"
 	icon = "sound"
+	group = "Emergency services"
 	company = "City Dispatch"
 	blurb = "Take the city's calls and send the right crew, from police to paving."
 	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what happened and where, and get the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
@@ -196,6 +197,10 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 		var l: Array = game.main.premises.places.filter(func(p: Premises.Place) -> bool: return p.id != home)
 		var p: Premises.Place = l[_rng.randi() % l.size()]
 		var c := _new(kind, _door(p), _address(p), true)
+		# What a player on the engine finds there.
+		var run := game.engine.make_at("room_fire" if kind == "fire" or c.facts.has("smoke") else "false_alarm", p)
+		if not run.is_empty():
+			c.jobs.Engine = run
 		if kind == "alarm" and not c.facts.has("smoke") and _rng.randf() < 0.4:
 			# No fire: somebody has to make the panel stop.
 			var j := job("fire", ["pull_latched", "detector_dusty"], Vector3.INF, p)
@@ -289,6 +294,9 @@ func _patch(at: Vector3, kind: String) -> Dictionary:
 	for i: int in t.net.lanes.size():
 		var q: Dictionary = t.net.lanes[i]
 		if q.turn or t.net.edges[int(q.e)].cls not in PavingTrade.LOCAL:
+			continue
+		# Far off by its first point alone: a lane is unpacked for good, and there are thousands in a city.
+		if Vector2(q.p[0] - at.x, q.p[2] - at.z).length() > float(t.net.edges[int(q.e)].len) + 90.0:
 			continue
 		var l := t.lane(i)
 		if l.right >= 0 or l.length < 60.0 or not l.rail.is_empty() or l.pts[0].distance_to(at) > l.length + 60.0:
@@ -422,6 +430,9 @@ func send(c: Dictionary, type: String, who: Array, prio := 0) -> void:
 	for u: Unit in gone:
 		if u.channel == "":
 			_write("City works", "Dispatch", "%s, %s, %s." % [u.name, c.jobs.get(u.kind, {}).get("title", c.title if type == "assist" else Incidents.title(type)).to_lower(), c.place.trim_suffix(".")])
+	# An ambulance is seen in the street too: on its own calls, and wherever somebody is hurt or there is a fire.
+	if type == "fire" or c.facts.has("hurt") or gone.any(func(u: Unit) -> bool: return u.kind == "Medic"):
+		game.medic.request_ambulance(c.at, "fire" if type == "fire" else "crash")
 	helper.saw("send")
 
 

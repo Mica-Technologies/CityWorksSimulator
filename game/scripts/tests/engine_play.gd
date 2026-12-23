@@ -1,0 +1,236 @@
+class_name EnginePlay
+extends RefCounted
+## Runs with the fire engine, done by the walk-through alone: go where it points, take the tool it names, and do
+## what it says. `engine` is a room fire from the tones to the report, with a drive of its own; `engine_b` is an
+## alarm with no fire, a car fire and a broken sprinkler; `engine_c` is wires down and a lift assist.
+
+const MOST := 420000                 # milliseconds a run may take
+
+var t: Node
+var g: Game
+var e: EngineCompany
+
+
+func _init(test: Node) -> void:
+	t = test
+	g = test.game
+	e = g.engine
+
+
+func call_(part: String) -> void:
+	var list: Array = {"engine": ["room_fire"], "engine_b": ["false_alarm", "car_fire", "pipe"], "engine_c": ["wires", "medical"]}.get(part, ["room_fire"])
+	if GameState.args.has("only"):
+		list = [GameState.args.only]
+	if part == "engine":
+		await _emitter()
+	for k: String in list:
+		await _job(k)
+
+
+## The green: the engine stands before a signal it has to wait for, with its lights on.
+func _emitter() -> void:
+	await t.frames(30)
+	t.ok(g.truck is EngineTruck, "the crew has an engine")
+	t.ok(is_instance_valid(e._rack) and is_instance_valid(e._sheet) and is_instance_valid(e._desk), "gear, run sheet and a computer in the station")
+	await t.pic("engine_station")
+	var near: SignalSite = null
+	for s: SignalSite in g.signals.sites:
+		if near == null or s.at.distance_to(e.base().at(30, 0, 40)) < near.at.distance_to(e.base().at(30, 0, 40)):
+			near = s
+	await g.reach("a signal", near.at, true)
+	await t.frames(60)
+	var a: Dictionary = {}
+	for q: Dictionary in near.approaches:
+		if near.evp.has(int(q.phase)):
+			a = q
+	if a.is_empty():
+		t.ok(true, "the nearest signal has no detector for engines: nothing to try there")
+		return
+	var h := Vector3(a.heading[0], 0, a.heading[1])
+	var at := Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * 40.0
+	at.y = g.main.world.ground(at, at.y, at.y + 4.0)
+	g.truck.put(at, h)
+	g.truck.get_in(g.player)
+	e.truck.set_lights(true)
+	e.truck.set_siren("wail")
+	var seen := false
+	var green := false
+	var stop := Time.get_ticks_msec() + 60000
+	while Time.get_ticks_msec() < stop and not green:
+		await t.get_tree().create_timer(0.25).timeout
+		seen = seen or near.evp_seen.get(int(a.phase), 0.0) > 0.0
+		green = seen and near.aspect(a) in ["G", "GA"]
+	t.ok(seen, "the signal sees the emitter")
+	t.ok(green, "and gives the engine the green")
+	await t.pic("engine_green")
+	e.truck.set_lights(false)
+	g.truck.speed = 0.0
+	g.truck.get_out()
+
+
+func _job(kind: String) -> void:
+	Kit.reset()
+	e.coat = false
+	e.pack = AirPack.new()
+	await g.visit(e.base(), true)
+	await t.frames(20)
+	var j := e.make(kind)
+	t.ok(e.spot(j).name != "", "%s has a place" % kind)
+	if e.spot(j).name == "":
+		return
+	if kind == "room_fire":
+		j.info.dead = true
+	e.take(j)
+	e.helper.turn(true)
+	var c: EngineCoach = e.helper
+	var end := Time.get_ticks_msec() + MOST
+	var last := ""
+	var same := 0
+	var n := 0
+	while Time.get_ticks_msec() < end:
+		await t.frames(3)
+		c.refresh()
+		if c.step.is_empty():
+			continue
+		if c.step.id == "report":
+			break
+		if c.step.id != last:
+			last = c.step.id
+			same = 0
+			n += 1
+			if GameState.args.has("steps"):
+				print("  %s: %s" % [last, c.step.do])
+		same += 1
+		if same > (400 if c.step.act[0] in ["spray", "wait"] else 24):
+			break
+		await _do(c, same)
+		if same == 1 and last in ["sheet", "coat", "drive", "panel", "spray", "throttle", "find0", "fan_set", "overhaul", "hood", "clue", "dead", "care", "desk", "couple"]:
+			await t.pic("engine_%s_%d_%s" % [kind, n, last])
+	t.ok(c.step.get("id", "") == "report", "%s: the walk-through leads to the report (stopped at %s: %s)" % [kind, c.step.get("id", "nothing"), c.step.get("do", "")])
+	var left: Array = e.checks().filter(func(x: Array) -> bool: return not x[1]).map(func(x: Array) -> String: return x[0])
+	t.ok(left.is_empty(), "%s: everything is done %s" % [kind, left])
+	if not left.is_empty():
+		e.give_up()
+		return
+	if kind == "room_fire":
+		t.ok(e.did("dead_hydrant") > 0 and e.did("hydrant") > 0, "the first hydrant was dead, and the second gave water")
+		t.ok(e.did("rescued") > 0, "somebody was brought out")
+	var r := e.close(j.info.get("cause", ""))
+	t.ok(r.total >= 85, "%s: %d marks in %d minutes %s" % [kind, r.total, r.minutes, r.notes])
+	await t.frames(20)
+
+
+func _do(c: EngineCoach, same: int) -> void:
+	var s: Dictionary = c.step
+	var p := g.player
+	match s.act[0]:
+		"wait":
+			await t.get_tree().create_timer(0.5).timeout
+			return
+		"lights":
+			e.truck.set_lights(true)
+			return
+		"siren":
+			e.truck.set_siren("wail")
+			return
+		"use_seat":
+			g.truck.speed = 0.0
+			g.truck.get_out()
+			return
+		"drive":
+			await e.go_to(e.active)
+			return
+		"mask":
+			e._mask()
+			return
+		"page":
+			if s.id == "called":
+				e.call_power()
+			else:
+				await g.visit(e.base(), true)
+			return
+	var to: Variant = c.where()
+	if to == null:
+		await t.frames(10)
+		return
+	var at: Vector3 = to
+	Kit.tool = {"pry": "keys", "tic": "light"}.get(s.act[0], "hands")
+	if s.act[0] == "go":
+		await _walk_to(at)
+		return
+	if s.act[0] in ["spray", "tic"]:
+		await _walk_to(at, 3.0)
+		_face(at)
+		p.hands.squeeze_override = s.act[0] == "spray"
+		await t.get_tree().create_timer(0.6).timeout
+		p.hands.squeeze_override = false
+		return
+	# Step up to it from whichever side is free.
+	for k in 8:
+		var a := (k + same) * TAU / 8.0
+		var q := at + Vector3(sin(a), 0, cos(a)) * 1.3
+		if e.inside() or e.place() and e.place().ready and e.place().fire.sim.room_at(at) >= 0:
+			q.y = _floor(at)
+		else:
+			q.y = g.main.world.ground(q, at.y - 1.0, at.y + 1.5) + 0.03
+		p.global_position = q
+		p.velocity = Vector3.ZERO
+		_face(at)
+		await t.get_tree().physics_frame
+		await t.frames(3)
+		if p.target != null and p.target.global_position.distance_to(at) < 0.05 or s.at is Node3D and p._target() != null and (p._target() as Node3D).global_position.distance_to(at) < 1.2:
+			break
+	if p.target == null or p._target() == null and p.target.global_position.distance_to(at) > 0.05:
+		return
+	if s.act[0] in ["hold", "pry"]:
+		if p.target.second.is_valid():
+			p.target.second.call()
+	else:
+		p.use()
+	await t.frames(4)
+	if p.close_up:
+		p.step_back()
+	if g.windows.visible:
+		g.windows.close()
+
+
+func _floor(at: Vector3) -> float:
+	var ri := e.place().fire.sim.room_at(at)
+	return (e.place().fire.sim.rooms[ri].floor_y if ri >= 0 else at.y - 1.0) + 0.05
+
+
+## No wall between: in the same room, or both out of doors.
+func _same_room(at: Vector3) -> bool:
+	return e.sim() == null or e.sim().room_at(at) == e.sim().room_at(g.player.global_position + Vector3.UP)
+
+
+func _face(at: Vector3) -> void:
+	var d := at - (g.player.global_position + Vector3(0, 1.62, 0))
+	g.player.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+
+
+## Goes along the way the building's own people would take, a metre at a time.
+func _walk_to(at: Vector3, near := 0.6) -> void:
+	var p := g.player
+	var way := PackedVector3Array([at])
+	var b := e.place()
+	if b and b.ready and b.gap(p.global_position) < 60.0:
+		var found := b.fire.crowd.path(p.global_position, at)
+		if found.size() > 1:
+			way = found
+	for q: Vector3 in way:
+		for i in 60:
+			var d := q - p.global_position
+			d.y = 0.0
+			if d.length() < 0.3 or Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length() < near and _same_room(at):
+				break
+			var to := p.global_position + d.limit_length(0.8)
+			to.y = q.y + 0.05 if way.size() > 1 else p.global_position.y
+			p.global_position = to
+			p.velocity = Vector3.ZERO
+			if b and b.ready:
+				for door: Variant in b.fire.crowd.doors:
+					if is_instance_valid(door) and not door.is_open and door._middle().distance_to(to + Vector3.UP) < 1.6 and not door.has_meta("jammed"):
+						door.open_for(to)
+			await t.frames(2)
+	await t.get_tree().physics_frame
