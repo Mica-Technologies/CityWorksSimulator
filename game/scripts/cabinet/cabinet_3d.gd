@@ -1090,6 +1090,19 @@ func _door_inside() -> void:
 	_door_text("+ TIMING SHEET", _l.pouch[0] + 110, _l.pouch[1] + 158, -11, 9, c, true)
 	_door_text("+ LOG BOOK", _l.pouch[0] + 110, _l.pouch[1] + 140, -11, 9, c, true)
 	uses.papers = _door_use(_l.pouch[0], _l.pouch[1], -62, 220, 216, 50, "Papers: signal plan, timing sheet, log book", func() -> void: GameState.paper.emit(site), "Read")
+	var filt := _door_use(w * 0.5 - 200, 239, -44, 400, 290, 44, func() -> String: return "Air filter, %s" % ("grey with dust" if site.dusty else "clean"), Callable(), "")
+	filt.hold = 1.0
+	filt.second_hint = func() -> String: return "" if not site.dusty else ("Change the filter" if Kit.has("filter") else "Needs an air filter from the truck")
+	filt.second = func() -> void:
+		if not site.dusty:
+			return
+		if Kit.draw("filter").is_empty():
+			GameState.toast.emit("You need an air filter. The truck has them.", "warn")
+			return
+		site.dusty = false
+		_click()
+		GameState.deed.emit("filter", site, null)
+	uses.filter = filt
 	for i in range(before, _door.get_child_count()):
 		_door.get_child(i).set_meta("inside", true)
 	for i in range(toggles_before, _toggles.size()):

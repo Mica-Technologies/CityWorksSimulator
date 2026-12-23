@@ -45,6 +45,11 @@ const KINDS := {
 	"ground": ["Signals dark", ["Dark. No flash, nothing. The shop on the corner has power."], 70, 660, 2],
 	"pole": ["Pole down", ["Police dispatch: a car has taken down a signal pole. The road is open but there are wires on the ground."], 120, 9200, 3],
 }
+## What an inspection may turn up.
+const FOUND := {
+	"none": "Nothing was wrong", "weak": "A load switch output was low: it is failing", "dim": "An LED module had gone dim",
+	"drift": "The controller's clock had drifted", "det": "A detector card had stopped working",
+}
 const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Signal engineer"]
 const STEPS := [0, 4, 10, 18, 30]
 
@@ -56,7 +61,10 @@ var done_count := 0
 var stars_sum := 0
 var minutes := 0.0
 var practice := false
+var weigh := Callable()             # how worn a signal is, for where the next call comes from
+var shop := Callable()              # what the career keeps, to save with the rest
 var _rng := RandomNumberGenerator.new()
+var kept := {}                      # the career as it was saved
 var _ok_t := 0.0
 var _t := 0.0
 
@@ -79,7 +87,7 @@ func save() -> void:
 	if GameState.automated or practice:
 		return
 	var f := FileAccess.open(FILE, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "map": GameState.map_id}))
+	f.store_string(JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
 
 
 func restore() -> bool:
@@ -94,6 +102,7 @@ func restore() -> bool:
 	for k: String in d.get("stock", {}):
 		if Kit.stock.has(k):
 			Kit.stock[k] = int(d.stock[k])
+	kept = d.get("shop", {})
 	return true
 
 
@@ -111,7 +120,13 @@ func fill(near: Vector3, count := 4) -> void:
 		var list := signals.sites.filter(func(s: SignalSite) -> bool: return suits(kind, s) and s.at.distance_to(near) < 2600.0 and not _busy(s))
 		if list.is_empty():
 			continue
-		open.append(make(kind, list[_rng.randi() % list.size()]))
+		# The worst kept of three.
+		var s: SignalSite = list[_rng.randi() % list.size()]
+		for i in 2 if weigh.is_valid() else 0:
+			var q: SignalSite = list[_rng.randi() % list.size()]
+			if weigh.call(q) > weigh.call(s):
+				s = q
+		open.append(make(kind, s))
 	changed.emit()
 
 
@@ -173,6 +188,22 @@ func inject(j: Dictionary) -> void:
 	var ph: int = thru[_rng.randi() % thru.size()]
 	j.info.phase = ph
 	match j.kind:
+		"inspect":
+			s.dusty = true
+			match j.info.flaw:
+				"weak": c.ls[ph].bad = {"R": "weak", "Y": "weak", "G": "weak"}
+				"dim":
+					var n := s.lamps.filter(func(l: Dictionary) -> bool: return l.head >= 0)
+					n[_rng.randi() % n.size()].bad = "dim"
+				"drift": s.ctl.clock_error = [-430.0, -260.0, 260.0, 430.0][_rng.randi() % 4]
+				"det":
+					for i in mini(16, s.ctl.detectors.size()):
+						if s.ctl.detectors[i].phase in [3, 4, 7, 8]:
+							c.cards[i / 2 + 1].bad = {"dead": true}
+							j.info.card = i / 2 + 1
+							break
+			GameState.remake.emit(s)
+			return
 		"stop_time": c.sw.stop_time = "STOP"
 		"police_flash": c.sw.police_flash = true
 		"police_off": c.sw.police_signals = false
@@ -271,6 +302,7 @@ func mended(j: Dictionary) -> bool:
 	if not _parts_good(c) or not s.ctl.loaded() or not c.shorts.is_empty() or not c.grounded.is_empty():
 		return false
 	match j.kind:
+		"inspect": return s.dead_lamps().is_empty() and absf(s.ctl.clock_error) < 90.0
 		"stop_time": return c.sw.stop_time == "AUTO"
 		"police_flash": return not c.sw.police_flash
 		"police_off": return c.sw.police_signals
@@ -303,6 +335,18 @@ func checks() -> Array:
 	var c := s.cab
 	var cab: Cabinet3D = signals.cabs.get(s.id)
 	var list := []
+	if active.kind == "inspect":
+		var seen: Dictionary = active.info.seen
+		var reds := _outputs(s)
+		var n := reds.filter(func(ch: int) -> bool: return seen.has(ch)).size()
+		list.append(["Monitor read", _did("monitor_help") > 0 or active.deeds.any(func(d: Array) -> bool: return d[0] == "looked" and d[1] == "monitor"), true])
+		list.append(["Supply voltage metered at a breaker", seen.has("volts"), true])
+		list.append(["A lit output metered on each phase, %d of %d" % [n, reds.size()], n >= reds.size(), true])
+		list.append(["Controller clock checked", seen.has("clock"), true])
+		list.append(["Air filter changed", not s.dusty, true])
+		list.append(["All parts in, switches normal, no wire lifted", c.lifted.is_empty() and _parts_in(c) and c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and s.cab.healthy() and not s.lamps.any(func(l: Dictionary) -> bool: return l.bad == "out")])
+		list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open)])
+		return list
 	list.append(["The fault is put right", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	list.append(["Signal runs normally for 45 seconds", _ok_t >= 45.0])
@@ -334,7 +378,28 @@ static func _parts_in(c: Cabinet) -> bool:
 
 func ready_to_close() -> bool:
 	var l := checks()
-	return not l.is_empty() and l.all(func(x: Array) -> bool: return x[1])
+	return not l.is_empty() and l.all(func(x: Array) -> bool: return x[1] or x.size() > 2)
+
+
+## The channels whose outputs are to be metered.
+static func _outputs(s: SignalSite) -> Array:
+	return range(1, 9).filter(func(ch: int) -> bool: return s.cab.used[ch] == 1)
+
+
+## What an inspection has looked at: read off the meter and the controller's screen.
+func _look() -> void:
+	var seen: Dictionary = active.info.seen
+	var s: SignalSite = active.site
+	var pl := GameState.player
+	if pl and pl.reading != "" and pl.target and pl.target.info.has("probe"):
+		var b: PackedStringArray = str(pl.target.info.probe.call()).split(":")
+		if b[0] in ["main", "filtered", "line"]:
+			seen.volts = true
+		elif b[0] in ["out", "field"] and s.cab.volts[int(b[1]) * 3 + int(b[2])] > 20.0:
+			seen[int(b[1])] = true
+	var cab: Cabinet3D = signals.cabs.get(s.id)
+	if cab and cab.open and cab.panel.path == cab.panel.places().clock and s.cab.controller_on():
+		seen.clock = true
 
 
 func _process(delta: float) -> void:
@@ -343,6 +408,8 @@ func _process(delta: float) -> void:
 		return
 	minutes += delta / 60.0
 	var s: SignalSite = active.site
+	if active.kind == "inspect":
+		_look()
 	_ok_t = _ok_t + delta if s.awake and s.cab.healthy() and s.ctl.state == Controller.RUN and not s.ctl.stop_time else 0.0
 
 
@@ -356,6 +423,8 @@ func _deed(what: String, site: SignalSite, info: Variant) -> void:
 
 ## Four causes to choose from, with the true one among them.
 func choices() -> Array:
+	if active.kind == "inspect":
+		return FOUND.keys()
 	var right: String = active.kind
 	var out := [right]
 	var rest := CAUSES.keys().filter(func(k: String) -> bool: return k != right)
@@ -367,6 +436,57 @@ func choices() -> Array:
 	return out
 
 
+static func cause(k: String) -> String:
+	return FOUND[k] if FOUND.has(k) else CAUSES[k]
+
+
+## An inspection: what was looked at, and whether the small fault was found and put right.
+func _close_inspection(said: String) -> Dictionary:
+	var notes := []
+	var total := 20
+	if _did("live_wire") > 0:
+		total -= 12
+		notes.append([-12, "Worked on a wire that was live"])
+	if _did("no_cones") > 0:
+		total -= 8
+		notes.append([-8, "Went up over traffic with no cones out"])
+	var worth := [10, 10, 15, 10, 10]
+	var l := checks()
+	for i in 5:
+		if l[i][1]:
+			total += worth[i]
+		else:
+			notes.append([-worth[i], "Not done: %s" % str(l[i][0]).to_lower()])
+	var flaw: String = active.info.flaw if active.info.flaw != "" else "none"
+	var fixed := mended(active)
+	if said == flaw and fixed:
+		total += 25
+		notes.append([25, "Found it early: %s" % FOUND[flaw].to_lower() if flaw != "none" else "A sound signal, and you said so"])
+	elif fixed:
+		total += 15
+		notes.append([15, "All is right now, but the report should say: %s" % FOUND[flaw].to_lower()])
+	elif said == flaw:
+		total += 8
+		notes.append([8, "Found, but not put right: %s" % FOUND[flaw].to_lower()])
+	else:
+		notes.append([0, "Missed: %s. It will be a call before long" % FOUND[flaw].to_lower()])
+	if not fixed:
+		_settle(active.site)
+	return {"total": total, "notes": notes, "fixed": fixed}
+
+
+## Puts a small fault away until it comes back as a big one.
+func _settle(s: SignalSite) -> void:
+	for ch in range(1, 17):
+		s.cab.ls[ch].bad.clear()
+	for i in range(1, 9):
+		s.cab.cards[i].bad.clear()
+	for q in s.lamps:
+		if q.bad == "dim":
+			q.bad = ""
+	s.ctl.clock_error = 0.0
+
+
 func _did(what: String) -> int:
 	return active.deeds.filter(func(d: Array) -> bool: return d[0] == what).size()
 
@@ -374,6 +494,9 @@ func _did(what: String) -> int:
 ## Marks out of a hundred, and why.
 func close(cause: String) -> Dictionary:
 	var notes := []
+	if active.kind == "inspect":
+		var q := _close_inspection(cause)
+		return _paid(q.total, 5 if q.total >= 95 else (4 if q.total >= 85 else (3 if q.total >= 70 else (2 if q.total >= 55 else 1))), q.notes, cause, q.fixed)
 	var safety := 35
 	if _did("live_wire") > 0:
 		safety -= 18
@@ -425,14 +548,18 @@ func close(cause: String) -> Dictionary:
 	var stars := 5 if total >= 95 else (4 if total >= 85 else (3 if total >= 70 else (2 if total >= 55 else 1)))
 	if safety < 18:
 		stars = mini(stars, 2)
+	return _paid(total, stars, notes, cause, true)
+
+
+func _paid(total: int, stars: int, notes: Array, said: String, fixed: bool) -> Dictionary:
 	var pay: float = active.pay * [0.5, 0.75, 0.9, 1.0, 1.1][stars - 1]
-	var r := {"title": active.title, "site": active.site, "total": total, "stars": stars, "notes": notes, "pay": pay, "parts": Kit.spent, "minutes": minutes, "was": level()}
+	var r := {"kind": active.kind, "fixed": fixed, "title": active.title, "site": active.site, "total": total, "stars": stars, "notes": notes, "pay": pay, "parts": Kit.spent, "minutes": minutes, "was": level()}
 	if not practice:
 		money += pay - Kit.spent
 		done_count += 1
 		stars_sum += stars
 	r.level = level()
-	active.site.notes.append("%s. %s. %s" % [_date(), active.title, CAUSES[cause]])
+	active.site.notes.append("%s. %s. %s" % [_date(), active.title, Jobs.cause(said)])
 	active = {}
 	save()
 	finished.emit(r)
@@ -478,7 +605,7 @@ func give_up() -> void:
 	if active.is_empty():
 		return
 	heal(active.site)
-	if not practice:
+	if not practice and active.kind != "inspect":
 		money -= 150.0
 	active = {}
 	changed.emit()

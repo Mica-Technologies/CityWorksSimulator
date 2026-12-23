@@ -259,6 +259,11 @@ func _make() -> void:
 	if far > 90.0 or _cab() == null:
 		_add("go", false, ["go"], "Go to %s." % s.d.name, "The box at the top left says how far and which way. The tablet (Tab) can skip the drive.")
 		return
+	if _job.kind == "inspect":
+		_inspect(s, s.cab)
+		if _plan.all(func(q: Dictionary) -> bool: return q.done):
+			_finish(s, s.cab)
+		return
 	if game.jobs.mended(_job) and s.dead_lamps().is_empty() and s.fallen.is_empty() and Jobs._parts_in(s.cab):
 		_finish(s, s.cab)
 		return
@@ -568,6 +573,48 @@ func _police_off(_s: SignalSite, c: Cabinet) -> void:
 	_add("fix", c.sw.police_signals, ["use", "cab:police:SIGNALS"], "Throw SIGNALS back to ON.")
 
 
+## Nothing has been reported. The whole signal is looked over while it runs.
+func _inspect(s: SignalSite, c: Cabinet) -> void:
+	var seen: Dictionary = _job.info.seen
+	var flaw: String = _job.info.flaw
+	var early := not game.jobs.mended(_job)
+	if flaw == "dim" and early:
+		_led(s, c)
+		return
+	if not game.player.perch.is_empty():
+		_add("down", false, ["lower"], "Come down.")
+	_read("walk", "view:near", "Walk round and look at every light.", "They should all be equally bright, and point at their own street. A dim module is one that is about to go dark.", "The lights look right.")
+	_fetch("filter", not s.dusty, "It lets the cabinet breathe and keeps the dust out. A choked one cooks the electronics in August.")
+	var cab := _cab()
+	var left: Array = game.jobs.checks().filter(func(q: Array) -> bool: return q.size() > 2 and not q[1])
+	if not left.is_empty() or early:
+		_open()
+	_look_mmu("Read the monitor.", "MONITOR OK is what you want. A signal that trips now and then and clears itself shows only here.")
+	_add("volts", seen.has("volts"), ["meter", "cab:breaker:main"], "Meter the MAIN breaker.", "Between 110 and 125 volts is good. Low voltage kills power supplies.", "The supply voltage is good.")
+	var rest := Jobs._outputs(s).filter(func(ch: int) -> bool: return not seen.has(ch))
+	if not rest.is_empty():
+		var ch: int = rest[0]
+		var col := range(3).filter(func(k: int) -> bool: return c.volts[ch * 3 + k] > 20.0)
+		_add("outs", false, ["meter", "cab:terms/%d/%d" % [ch, col[0]]] if not col.is_empty() else ["wait"], "Meter channel %d at its %s terminal: the one that is lit now." % [ch, ["red", "yellow", "green"][col[0]] if not col.is_empty() else "lit"], "A healthy output is within a few volts of the supply. One at 70 or 80 still lights the lamp today and will not next month.")
+	for ch in range(1, 9):
+		if c.used[ch] and (not c.ls[ch].bad.is_empty() or not c.ls[ch].in):
+			_add("safe", c.sw.flash or not c.ls[ch].in and c.sw.flash, ["use", "cab:sw:SIGNALS"], "Channel %d is low. Put SIGNALS on FLASH before you touch it." % ch, "Pulling a load switch out of a running signal leaves a movement with no light. In flash the heads are fed another way.")
+			_change("ls%d" % ch, "load_switch", "Better today, in daylight, than at two in the morning.")
+	_add("unflash", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS back on AUTO.")
+	if flaw == "det" and early:
+		var n: int = _job.info.card
+		_read("card", "cab:det%d" % n, "Watch the lights on the detector cards.", "Each winks as a car crosses its loop. Card %d never does, with cars standing on it." % n, "Detector card %d sees nothing." % n)
+		_change("det%d" % n, "detector_card", "It fails quietly, and people sit at a red until one of them calls.")
+	if not seen.has("clock"):
+		_page("time", "clock", "Open the controller's clock page.", "Compare it with the time at the top left of the screen. A few minutes out is enough to spoil the green wave.")
+	if flaw == "drift" and early:
+		_enter("fix", "clock", "SYNC NOW", "", false, "The clock is minutes out. Set it from the network.", "Clocks drift. The signals on a street keep step only by the clock.")
+	_add("filter", not s.dusty, ["hold", "cab:filter"], "Change the air filter, low on the inside of the door.")
+	_put_back(c)
+	if cab == null:
+		return
+
+
 func _surge(_s: SignalSite, c: Cabinet) -> void:
 	_read("see", "view:near", "Look at the signal, then at the street.", "Every light is out, and the houses have power again. So the outage is over and this one has a trouble of its own.")
 	_open()
@@ -753,4 +800,4 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 		_add("cones_in", false, ["cones", "truck:cones"], "Take the cones in.")
 	_add("shut", not cab.open and cab.locked, ["use", "cab:door"], "Close and lock the cabinet.")
 	_add("shut_p", not cab.police_open, ["use", "cab:police"], "Close the police door.")
-	_add("report", false, ["report"], "File the report on the tablet.", "What gave it away: " + TELLS[_job.kind])
+	_add("report", false, ["report"], "File the report on the tablet.", "What gave it away: " + TELLS[_job.kind] if TELLS.has(_job.kind) else "Say what you found, or that nothing was wrong.")

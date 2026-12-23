@@ -37,6 +37,11 @@ state of the signal and what the player has done, and the first one not done is 
 the middle of a call, and it follows a player who goes their own way. It says what a reading means before it says
 what to do about it. The lessons are practice calls with it switched on.
 
+**The working life.** `career.gd` keeps the calendar in minutes since the first Monday, the 28 signals of the district
+with how worn each is, orders, overtime and nights on call. A worn signal grows a small fault (`FLAWS`) that nothing
+reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
+It is saved with the rest in `career.json`, and does nothing in practice.
+
 **Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
 cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead

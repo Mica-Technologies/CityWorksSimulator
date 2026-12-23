@@ -58,7 +58,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			game.coach.go_on()
 		else:
 			return
-	elif open_ == "title":
+	elif open_ in ["title", "day", "phone"]:
 		return
 	elif open_ == "wait" or (open_ == "lessons" and not game.started):
 		if k != KEY_ESCAPE or open_ == "wait":
@@ -181,12 +181,13 @@ func _tablet() -> void:
 	var storm := not game.storms.active.is_empty()
 	if _tab == "Storm" and not storm:
 		_tab = "Calls"
-	v.add_child(_tabs((["Storm"] if storm else []) + ["Calls", "Timing", "Map", "Field guide"], _tab, func(t: String) -> void:
+	v.add_child(_tabs((["Storm"] if storm else []) + (["Calls"] if game.jobs.practice else ["Calls", "Shop"]) + ["Timing", "Map", "Field guide"], _tab, func(t: String) -> void:
 		_tab = t
 		show_("tablet")))
 	match _tab:
 		"Storm": _storm(v)
 		"Calls": _calls(v)
+		"Shop": _shop(v)
 		"Timing": v.add_child(TimingPage.new(game, self))
 		"Map": _map_page(v)
 		"Field guide":
@@ -194,6 +195,142 @@ func _tablet() -> void:
 			for p: Array in Guide.PAGES:
 				b.add_child(UI.label(p[0], 22, UI.ACCENT, true))
 				b.add_child(_words(p[1]))
+
+
+## The shop: the day, the district and who looks after it, and what is on order.
+func _shop(v: VBoxContainer) -> void:
+	var c := game.career
+	var jobs := game.jobs
+	var b := _scroll(v)
+	var top := HBoxContainer.new()
+	b.add_child(top)
+	var what := VBoxContainer.new()
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(what)
+	what.add_child(UI.label("%s, week %d" % [c.weekday(), c.day() / 7 + 1], 24, UI.TEXT, true))
+	what.add_child(_words("The shift is 7:00 AM to 3:30 PM.%s" % (" You are on call tonight." if c.on_call else (" Out on call." if c.night else " Somebody else is on call tonight.")), 17, UI.AMBER if c.on_call else UI.MUTED))
+	var why := c.can_leave()
+	var out := _button("Clock out" if not c.night else "Go home to bed", func() -> void:
+		if c.night:
+			game.next_day()
+		else:
+			_day_done(c.clock_out()), c.shift_over())
+	out.disabled = why != ""
+	out.tooltip_text = why
+	out.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(out)
+	var up: int = Jobs.STEPS[jobs.level() + 1] - jobs.done_count if jobs.level() + 1 < Jobs.STEPS.size() else 0
+	_facts(b, [
+		["Grade", Jobs.LEVELS[jobs.level()] + (", %d more jobs to the next" % up if up > 0 else "")],
+		["The city's opinion", "%d of 100. It sets the weekly money." % roundi(c.standing)],
+		["Shop account", "$" + Hud.money(jobs.money)],
+		["Today", "%d calls, %d inspections, %d calls waiting%s" % [c.today.calls, c.today.inspections, jobs.open.size(), ", %d minutes of overtime" % roundi(c.today.over) if c.today.over >= 1.0 else ""]],
+	])
+	if not c.orders.is_empty():
+		b.add_child(UI.label("On order", 20, UI.TEXT, true))
+		for o: Dictionary in c.orders:
+			b.add_child(_words("%d x %s, %s" % [o.n, Kit.low(o.type), c.when(o.due)], 16, UI.MUTED))
+	var late := c.overdue()
+	b.add_child(UI.label("Your district", 20, UI.TEXT, true))
+	b.add_child(_words("%d signals, each to be inspected every three weeks. %s A neglected signal grows small faults that only an inspection finds, and fails more often." % [c.district.size(), "%d are overdue." % late.size() if late.size() != 1 else "1 is overdue."], 16, UI.MUTED))
+	var list := c.district.duplicate()
+	list.sort_custom(func(p: SignalSite, q: SignalSite) -> bool: return c.wear(p) > c.wear(q))
+	for s: SignalSite in list:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var w := c.wear(s)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(110, 10)
+		bar.max_value = 1.5
+		bar.value = w
+		bar.show_percentage = false
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.add_theme_stylebox_override("background", UI.box(UI.BG, 3))
+		bar.add_theme_stylebox_override("fill", UI.box(UI.RED if w > 1.0 else (UI.AMBER if w > 0.7 else UI.GREEN), 3))
+		row.add_child(bar)
+		row.add_child(_words(s.d.name, 17))
+		row.add_child(UI.label("%d days, %s away" % [roundi(w * Career.EVERY), Hud.distance(_far(s))], 16, UI.RED.lightened(0.3) if w > 1.0 else UI.MUTED))
+		if jobs.active.is_empty():
+			var go := _button("Inspect", func() -> void:
+				jobs.take(c.inspection(s))
+				_tab = "Calls"
+				show_("tablet"))
+			go.disabled = jobs._busy(s)
+			row.add_child(go)
+		b.add_child(row)
+
+
+func _facts(b: VBoxContainer, rows: Array) -> void:
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 26)
+	g.add_theme_constant_override("v_separation", 5)
+	for r: Array in rows:
+		g.add_child(UI.label(r[0], 17, UI.MUTED))
+		g.add_child(UI.label(r[1], 17))
+	b.add_child(g)
+
+
+## In the bins: take one, or order more. It comes with the morning delivery, or by courier today.
+func _order(row: HBoxContainer, k: String) -> void:
+	var due := game.career.coming(k)
+	if not due.is_empty():
+		row.add_child(UI.label("%d %s" % [due.n, game.career.when(due.due)], 15, UI.AMBER))
+	elif Kit.stock[k] < Kit.PARTS[k][2]:
+		row.add_child(_button("Order", func() -> void:
+			game.career.order(k, false)
+			show_("bins")))
+		if Kit.stock[k] <= 0:
+			row.add_child(_button("Courier, $%d" % int(Career.RUSH), func() -> void:
+				game.career.order(k, true)
+				show_("bins")))
+	var take := _button("Take", func() -> void:
+		if not Kit.load_up(k):
+			GameState.toast.emit("Your hands are full.", "warn")
+		show_("bins"))
+	take.disabled = Kit.stock[k] <= 0
+	row.add_child(take)
+
+
+func _day_done(r: Dictionary) -> void:
+	show_("day")
+	var v := _panel("", 700, 0)
+	v.add_child(UI.label("End of %s" % r.day, 30, UI.TEXT, true))
+	_facts(v, [
+		["Calls closed", "%d%s" % [r.calls, ", %.1f stars on average" % (float(r.stars) / r.calls) if r.calls > 0 else ""]],
+		["Inspections", "%d%s" % [r.inspections, ", %d faults found early" % r.found if r.found > 0 else ""]],
+		["Calls left waiting", "%d" % r.open],
+		["Overtime", "%d minutes" % roundi(r.over)],
+		["The city's opinion", "%d of 100" % roundi(r.standing)],
+	])
+	if r.has("week"):
+		var w: Dictionary = r.week
+		v.add_child(UI.label("The week", 24, UI.TEXT, true))
+		_facts(v, [
+			["Calls closed", "%d%s" % [w.calls, ", %.1f stars on average" % (float(w.stars) / w.calls) if w.calls > 0 else ""]],
+			["Inspections", "%d, and %d signals overdue" % [w.inspections, w.overdue]],
+			["Faults found early", str(int(w.found))],
+			["From the city for next week", "$" + Hud.money(w.grant)],
+		])
+	if r.on_call:
+		v.add_child(_words("You are on call tonight. Keep the phone by the bed.", 17, UI.AMBER))
+	v.add_child(_button("Go home", func() -> void: game.go_home(), true))
+
+
+func phone(j: Dictionary) -> void:
+	show_("phone")
+	var v := _panel("", 640, 0)
+	v.add_child(UI.label(Hud.clock(fposmod(j.at, 1440.0) * 60.0) + ". The phone.", 30, UI.TEXT, true))
+	v.add_child(_words("Dispatch: %s at %s." % [j.title.to_lower(), j.site.d.name], 19))
+	v.add_child(_words("\"%s\"" % j.text, 18, UI.MUTED))
+	v.add_child(_words("Night calls pay half as much again. If you leave it, it waits for the morning, and the city remembers.", 16, UI.MUTED))
+	v.add_child(_button("Get up and go", func() -> void:
+		close()
+		game.career.answer(j)
+		game.arrive(j.site, true), true))
+	v.add_child(_button("Leave it for the morning", func() -> void:
+		game.career.leave(j)
+		game.next_day()))
 
 
 ## The signals without power, the ones in most need first.
@@ -324,14 +461,14 @@ func _calls(v: VBoxContainer) -> void:
 		for c: Array in jobs.checks():
 			b.add_child(UI.label(("✓  " if c[1] else "○  ") + c[0], 17, UI.GREEN if c[1] else UI.MUTED))
 		b.add_child(UI.label("Service report", 20, UI.TEXT, true))
-		b.add_child(_words("What was the cause?", 17, UI.MUTED))
-		if _choices.is_empty() or jobs.active.kind not in _choices:
+		b.add_child(_words("What was the cause?" if j.kind != "inspect" else "What did you find?", 17, UI.MUTED))
+		if _choices.is_empty() or (jobs.active.kind if j.kind != "inspect" else "none") not in _choices:
 			_choices = jobs.choices()
 			_cause = ""
 		var group := ButtonGroup.new()
 		for k: String in _choices:
 			var cb := Button.new()
-			cb.text = Jobs.CAUSES[k]
+			cb.text = Jobs.cause(k)
 			cb.toggle_mode = true
 			cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			cb.add_theme_stylebox_override("pressed", UI.box(UI.ACCENT.darkened(0.25), 6, 10, UI.ACCENT, 1))
@@ -347,7 +484,7 @@ func _calls(v: VBoxContainer) -> void:
 		done.disabled = not jobs.ready_to_close()
 		b.add_child(done)
 		if done.disabled:
-			b.add_child(_words("The report can be filed when the four checks above are done.", 15, UI.MUTED))
+			b.add_child(_words("The report can be filed when the checks above are done." if j.kind != "inspect" else "The report can be filed when the signal is normal and locked. What you leave out counts against the inspection.", 15, UI.MUTED))
 		return
 	b.add_child(_words("%s. %d jobs done%s." % [Jobs.LEVELS[jobs.level()], jobs.done_count, ", %.1f stars on average" % (float(jobs.stars_sum) / jobs.done_count) if jobs.done_count else ""], 17, UI.MUTED))
 	if jobs.open.is_empty():
@@ -389,6 +526,17 @@ func _calls(v: VBoxContainer) -> void:
 				show_("tablet"))
 			go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			b.add_child(go)
+		b.add_child(UI.label("Practice an inspection", 20, UI.TEXT, true))
+		b.add_child(_words("A signal that seems to run well. One in five really does.", 16, UI.MUTED))
+		var ins := _button("Inspect a signal", func() -> void:
+			var near := game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("det_card", q) and q.d.coordinated and _far(q) < 1500.0)
+			var j := game.career.inspection(near[randi() % near.size()] if not near.is_empty() else game.signals.nearest(game.player.global_position))
+			j.info.flaw = ["", "weak", "dim", "drift", "det"][randi() % 5]
+			j.text = "Routine inspection."
+			jobs.take(j)
+			show_("tablet"))
+		ins.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		b.add_child(ins)
 		b.add_child(UI.label("Practice a fault", 20, UI.TEXT, true))
 		b.add_child(_words("Pick one, and press H at any time to be walked through it step by step. The guided lessons start from the beginning.", 16, UI.MUTED))
 		var learn := _button("Guided lessons", func() -> void: show_("lessons"))
@@ -429,7 +577,8 @@ func _result(r: Dictionary) -> void:
 	v.add_child(UI.label("★".repeat(r.stars) + "☆".repeat(5 - r.stars) + "    %d out of 100" % r.total, 30, UI.AMBER))
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
-	v.add_child(_words("What gave it away: " + Coach.TELLS[r.kind], 17))
+	if Coach.TELLS.has(r.kind):
+		v.add_child(_words("What gave it away: " + Coach.TELLS[r.kind], 17))
 	v.add_child(UI.label("Invoice $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. New kinds of call will come in." % Jobs.LEVELS[r.level], 19, UI.GREEN))
@@ -526,6 +675,10 @@ func _bins() -> void:
 		n.custom_minimum_size.x = 64
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(n)
+		if game.career.on():
+			_order(row, k)
+			b.add_child(row)
+			continue
 		var take := _button("Take" if Kit.stock[k] > 0 else "Order", func() -> void:
 			if Kit.stock[k] > 0:
 				if not Kit.load_up(k):

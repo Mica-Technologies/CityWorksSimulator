@@ -14,6 +14,7 @@ var crashes := Crashes.new()
 var coach := Coach.new()
 var projects := Projects.new()
 var storms := Storms.new()
+var career := Career.new()
 var started := false
 var ready_ := false
 var _moving := false
@@ -53,6 +54,9 @@ func _ready() -> void:
 	add_child(projects)
 	projects.setup(self)
 	projects.changed.connect(windows.studied)
+	add_child(career)
+	career.setup(self)
+	jobs.shop = career.pack
 	add_child(storms)
 	storms.setup(self)
 	storms.changed.connect(windows.stormed)
@@ -127,6 +131,14 @@ func begin(how: String, at: SignalSite = null) -> void:
 	if home.is_empty():
 		home = signals.sites
 	var s: SignalSite = home[0 if GameState.automated else randi() % home.size()]
+	if how in ["new", "continue"]:
+		if how == "continue":
+			career.unpack(jobs.kept)
+		career.begin(how == "new")
+		s = career.district[0]
+		jobs.weigh = career.wear
+	else:
+		jobs.weigh = Callable()
 	if at:
 		s = at
 	await arrive(s, false)
@@ -243,6 +255,25 @@ func pass_time(minutes: float) -> void:
 		jobs.minutes += minutes * 0.5
 	_weather_t -= minutes * 60.0
 	storms.pass_(minutes * 60.0)
+	career.pass_(minutes)
+
+
+## Home for the night, and back at seven or when the phone rings.
+func go_home() -> void:
+	var j := career.sleep()
+	if j.is_empty():
+		await next_day()
+	else:
+		windows.phone(j)
+
+
+func next_day() -> void:
+	windows.close()
+	career.morning()
+	await arrive(career.district[0], false)
+	windows._tab = "Shop"
+	if not GameState.automated:
+		windows.show_("tablet")
 
 
 func practise(kind: String) -> void:

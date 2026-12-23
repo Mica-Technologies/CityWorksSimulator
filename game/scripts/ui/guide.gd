@@ -42,6 +42,14 @@ Count first, try it on paper, load it, then drive it at the hour it is for."""],
 - When the power is back the signal starts in flash, then runs. Then take the signs in. A stop sign beside a green light is a trap.
 - Transfer switch back to LINE before you unplug.
 - One that stays dark when the street has lights has been hit. Meter the line, then MAIN. A surge protector with a red window has burnt through to a short."""],
+	["Shifts and upkeep", """The shift runs from 7:00 to 3:30, Monday to Friday. The Shop page has the clock, the money and your 28 signals.
+- Every signal wants an inspection every three weeks. One that is overdue grows a small fault, then fails, mostly at night.
+- An inspection: look at every light, read the monitor, meter the supply, meter each phase's output where it is lit, check the clock, change the filter, lock up. Then say what you found.
+- What to look for: an output at 70 or 80 volts, one light dimmer than the rest, a clock minutes out, a detector light that never winks.
+- Put the signal in flash from the door before you pull a load switch out of a running cabinet.
+- Parts ordered today come tomorrow at seven. A courier comes in an hour and a half, for $60.
+- Overtime comes out of the shop's account. Calls left overnight and overdue signals cost the city's good opinion, and that sets the money you get each Friday.
+- On call: some nights the phone rings. Night work pays half as much again."""],
 	["Load switches", """One load switch drives one channel: red, yellow and green for a phase, or a hand and walk.
 - The lights on its face show what the controller asks for.
 - Meter the output, then the field terminal. About 120 V when on, under 2 V when off.

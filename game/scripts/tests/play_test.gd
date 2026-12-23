@@ -386,7 +386,12 @@ func _follow(kind: String, want: String) -> void:
 	Kit.reset()
 	game.truck.set_cones(false)
 	c.turn(true)
-	var s := await call_out(kind, want)
+	var s: SignalSite
+	if kind.begins_with("inspect"):
+		s = await _to_inspect(kind.get_slice(":", 1), want)
+		kind = "inspect"
+	else:
+		s = await call_out(kind, want)
 	await frames(3)
 	var was := ""
 	var same := 0
@@ -420,7 +425,7 @@ func _follow(kind: String, want: String) -> void:
 	var done := game.jobs.ready_to_close()
 	ok(done, "%s: the walk-through ends with the job ready: %s" % [kind, game.jobs.checks()])
 	if done:
-		var r := game.jobs.close(kind)
+		var r := game.jobs.close(kind if kind != "inspect" else (game.jobs.active.info.flaw if game.jobs.active.info.flaw != "" else "none"))
 		ok(r.total >= 95, "%s by the walk-through scores %d %s" % [kind, r.total, r.notes])
 		print("%s (%s): %d steps, %d points" % [kind, want, n, r.total])
 	else:
@@ -1073,6 +1078,133 @@ func _storm() -> void:
 	var bad := st.finish()
 	ok(bad.total < 45, "doing nothing scores %d" % bad.total)
 	game.jobs.open.clear()
+
+
+func _to_inspect(flaw: String, want: String) -> SignalSite:
+	for s in game.signals.sites:
+		if Jobs.suits("det_card", s) and s.d.coordinated and s.d.cabinet.kind == want and s.d.style != "post" and s.at.distance_to(p.global_position) > 100.0:
+			var j := game.career.inspection(s)
+			j.info.flaw = flaw
+			game.jobs.take(j)
+			await game.arrive(s, true)
+			return s
+	return null
+
+
+## Every kind of inspection by the walk-through, then some weeks of the working life.
+func _shift() -> void:
+	game.crashes.set_process(false)
+	for q: Array in [["", "nema_p"], ["weak", "rack_332"], ["dim", "nema_p"], ["drift", "nema_m"], ["det", "nema_p"]]:
+		await _follow("inspect:" + q[0], q[1])
+	# One done badly.
+	var s := await _to_inspect("weak", "nema_p")
+	var r := game.jobs.close("none")
+	ok(r.total < 40 and not r.fixed and s.cab.ls.all(func(l: Dictionary) -> bool: return l.bad.is_empty()), "a drive-by inspection scores %d" % r.total)
+	game.jobs.practice = false
+	var c := game.career
+	c._rng.seed = 5
+	game.jobs._rng.seed = 5
+	c.begin(true)
+	game.jobs.weigh = c.wear
+	game.jobs.open.clear()
+	ok(absf(game.signals.clock - 25200.0) < 5.0 and c.weekday() == "Monday", "the career starts on Monday at seven")
+	ok(c.district.size() == Career.DISTRICT and c.overdue().size() > 2, "%d signals are overdue at the start" % c.overdue().size())
+	game.windows._tab = "Shop"
+	game.windows.show_("tablet")
+	await pic("shop")
+	# Parts.
+	Kit.stock.relay = 0
+	Kit.stock.supply = 0
+	c.order("relay", false)
+	c.order("supply", true)
+	game.windows.show_("bins")
+	await pic("bins")
+	game.pass_time(95.0)
+	ok(Kit.stock.supply == 1 and Kit.stock.relay == 0, "the courier has come, the morning delivery has not")
+	# An inspection from the list.
+	var before := c.overdue().size()
+	var one: SignalSite = c.overdue()[0]
+	game.jobs.take(c.inspection(one))
+	await game.arrive(one, true)
+	var truth: String = game.jobs.active.info.flaw
+	c.night = false
+	var money := game.jobs.money
+	r = game.jobs.close(truth if truth != "" else "none")
+	ok(c.today.inspections == 1 and game.jobs.money > money, "it is on the day's sheet and paid")
+	ok(before == c.overdue().size() + 1, "one fewer is overdue")
+	# Overtime, and home.
+	game.pass_time(930.0 - c.minute() + 30.0)
+	ok(absf(c.today.over - 30.0) < 2.0, "half an hour of overtime: %.1f" % c.today.over)
+	ok(c.shift_over() and c.can_leave() == "", "the shift is over")
+	game.windows._day_done(c.clock_out())
+	await pic("day")
+	c.on_call = false
+	await game.go_home()
+	ok(c.weekday() == "Tuesday" and absf(c.minute() - 420.0) < 3.0, "Tuesday, seven o'clock: %s %.0f" % [c.weekday(), c.minute()])
+	ok(Kit.stock.relay > 0, "the morning delivery has come")
+	# Kept and put back.
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(c.pack()))
+	var was := c.pack().duplicate(true)
+	c.unpack(kept)
+	var same: bool = absf(c.now - was.now) < 0.1 and c.orders.size() == was.orders.size() and c.care.size() == was.care.size()
+	for k: int in was.care:
+		same = same and c.care[k].flaw == was.care[k].flaw and c.care[k].fails == was.care[k].fails and absf(c.care[k].wear - was.care[k].wear) < 0.001
+	ok(same, "the career comes back from its file as it was")
+	# The phone at night.
+	var rang := false
+	for i in 12:
+		c.on_call = true
+		c.clock_out()
+		var j := c.sleep()
+		if j.is_empty():
+			c.morning()
+			continue
+		rang = true
+		game.windows.phone(j)
+		await pic("phone")
+		game.windows.close()
+		c.answer(j)
+		ok(c.minute() < 300.0 and game.jobs.active == j and c.night, "up at %s" % Hud.clock(c.minute() * 60.0))
+		var d := c.day()
+		money = game.jobs.money
+		game.pass_time(60.0)
+		ok(game.jobs.money == money, "no overtime charge on a night call")
+		game.jobs.heal(j.site)
+		game.jobs.close(j.kind)
+		c.morning()
+		ok(c.minute() < 421.0 and (c.day() == d or c.day() % 7 == 0), "back at seven the same day, or on Monday")
+		break
+	ok(rang, "the phone rings within a dozen nights on call")
+	# Six weeks of care against six weeks of neglect.
+	var fails := []
+	for tended: bool in [true, false]:
+		c.begin(true)
+		c._rng.seed = 21
+		var n := 0
+		var friday := {}
+		for i in 30:
+			game.jobs.open.clear()
+			c.clock_out()
+			c.on_call = false
+			c.sleep()
+			n += game.jobs.open.size()
+			game.jobs.open.clear()
+			if tended:
+				for q: SignalSite in c.overdue().slice(0, 3):
+					c.care[q.id] = {"wear": 0.0, "flaw": "", "fails": -1}
+			var d := c.day() + 1
+			while d % 7 > 4:
+				d += 1
+			c._to(d * 1440.0 + 420.0)
+		fails.append(n)
+		friday = c.last_week
+		ok(friday.has("grant") and friday.grant > 0, "the city pays each Friday: %s" % str(friday))
+	ok(fails[1] > fails[0] * 1.6, "neglect brings more failures: %d with care, %d without" % fails)
+	print("failures in six weeks: ", fails)
+	await game.begin("new")
+	ok(c.on() and c.weekday() == "Monday" and c.minute() < 422.0 and p.global_position.distance_to(c.district[0].at) < 90.0, "a new career starts at the shop on Monday")
+	ok(game.jobs.open.size() >= 3 and game.jobs.money == 2500.0, "with calls waiting")
+	game.jobs.practice = true
 
 
 ## A timing study from the tablet to the last mile.

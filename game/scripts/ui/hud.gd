@@ -118,7 +118,7 @@ func _ready() -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 302
 		_job_box.add_child(l)
-	for i in 4:
+	for i in 7:
 		var l := UI.label("", 15, UI.MUTED)
 		_checks.append(l)
 		_job_box.add_child(l)
@@ -309,7 +309,7 @@ func _process(delta: float) -> void:
 
 func _slow() -> void:
 	var pl := game.player
-	_clock.text = "%s   %s" % [clock(game.signals.clock), "PRACTICE" if game.jobs.practice else "$%s" % money(game.jobs.money)]
+	_clock.text = "%s%s   %s" % ["" if game.jobs.practice else game.career.weekday().left(3) + "  ", clock(game.signals.clock), "PRACTICE" if game.jobs.practice else "$%s" % money(game.jobs.money)]
 	var j := game.jobs.active
 	_job.visible = not j.is_empty() and pl.close_up == null
 	if not j.is_empty():
@@ -323,8 +323,10 @@ func _slow() -> void:
 		_job_way.text = "%s   %s" % [distance(far), "ahead" if absf(turn) < 25 else ("behind you" if absf(turn) > 140 else ("to the right" if turn > 0 else "to the left"))]
 		_job_time.text = "%d min on the job, target %d" % [int(game.jobs.minutes), j.limit]
 		var list := game.jobs.checks()
-		for i in 4:
-			_checks[i].visible = GameState.help >= 1 and far < 120.0
+		for i in 7:
+			_checks[i].visible = GameState.help >= 1 and far < 120.0 and i < list.size()
+			if i >= list.size():
+				continue
 			_checks[i].text = ("✓  " if list[i][1] else "○  ") + list[i][0]
 			_checks[i].add_theme_color_override("font_color", UI.GREEN if list[i][1] else UI.MUTED)
 		if game.jobs.ready_to_close():
@@ -366,7 +368,7 @@ func _storm_card(pl: Player) -> void:
 	_job_way.text = Storms.WORD[Storms.state(s)] + ("   %s away" % distance(far) if far >= 90.0 else "")
 	_job_time.text = "On the truck: %d stop signs, %s" % [st.signs_left(), "the generator" if st.generators_left() > 0 else "no generator"]
 	var todo := st.steps(near)
-	for i in 4:
+	for i in 7:
 		_checks[i].visible = far < 90.0 and i < todo.size()
 		if i < todo.size():
 			_checks[i].text = ("✓  " if todo[i][1] else "○  ") + todo[i][0]
