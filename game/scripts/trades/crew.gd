@@ -27,6 +27,7 @@ var tools: Array = ["Hands", "Keys", "Meter"]
 var vehicle := "truck"              # what they call it
 var opinion := "The city's opinion"
 var grant := "From the city for next week"
+var idle_reading := "0 V"           # what the meter shows when it is on nothing
 var remembers := "the city remembers"
 var guide: Array = []               # pages of the field guide: [title, text]
 var helper: CrewCoach
