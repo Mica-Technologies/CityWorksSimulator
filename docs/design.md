@@ -59,6 +59,16 @@ start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own,
 `SignalSite` and `Cabinet3D` copied from one in the street, with made-up traffic. A part keeps its fault when it is put
 in a socket, so the bench shows what the street did.
 
+
+**Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
+a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
+it, a little before the call, and keeps the city's own engines away. The sprinklers are the ones the life safety technician
+looks after, so a valve left shut makes a bigger fire. `engine_pump.gd` turns pressure into flow: friction goes by the square
+of the flow, a tank lasts five minutes on one line, and a hydrant gives what `water_net.gd` says it gives, which may be
+nothing. A stream has a strength from its flow, and fog cools the smoke more than it wets the fuel. Air, pump, car fire and
+marks are plain numbers and are tested without the city. Nobody dies in the game: people are brought out, and a player who
+runs out of air is pulled out by their partner. Marks are the signal trade's: 35, 20, 20, 15 and 10.
+
 **Needs.** `needs.gd` holds water, food and energy as plain numbers, stepped by the minute from how hard the technician
 works, the heat and the hour. `upkeep.gd` ties it to the player without knowing the trade: it reads the clock and how
 they move, and sets two numbers on the player, how fast they run and how long handwork takes. Being low is told first,

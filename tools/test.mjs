@@ -41,6 +41,7 @@ jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
 jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
 jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);
 for (const k of ['crash', 'battery', 'illegal', 'stuck']) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
+jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--test']]);
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);

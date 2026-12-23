@@ -43,6 +43,12 @@ write down the damage, then winch the wreck up the tilted bed and strap it down:
 they really would. Jump batteries, change tires, open locked cars, pull one out of the mud, tow the one on the
 hydrant, and decide at the impound window who gets a car back.
 
+**Firefighter.** You drive and run Engine 4. The tones go, you read the run sheet, gear up and roll, and the signals
+ahead turn green for you. Read the panel, take a hydrant that works, set the pump, pull a line and put the fire out
+before your air runs low. Find everybody, clear the smoke and work out what started it. Most calls aren't fires: a
+dusty detector, a broken sprinkler, a wire on the street, somebody who needs a hand up. If the sprinklers were left
+shut, you'll be the one who finds out.
+
 **Snow and ice.** Winter comes with the job. Load salt at the yard, then plow a street from the middle out to the
 curb and salt what the blade leaves. Lay brine before a storm, take the ice off a hill, dig out a buried hydrant, or
 work a whole storm from a route sheet, most important streets first. Cars slow down, slide and need more room to
@@ -152,7 +158,7 @@ the next thing to do, why, and a ring round the place. Nobody has to use either.
 
 ## Installing and upgrading
 
-The [releases page](https://github.com/Mica-Technologies/InfrastructureTechnicianSimulator/releases) has
+The [releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases) has
 installers for Windows (x64 and Arm), Macs with Apple silicon, and Linux (x64 and Arm). To upgrade, run the
 newer installer: it replaces the old version and keeps your career and settings.
 
@@ -170,6 +176,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/cell` | the cell trade: its network, sites and small cells |
 
 | `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
+| `game/scripts/engine` | the firefighter: the engine and its pump, hose lines, air packs, the crew and the calls |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
 | `game/scripts/tow` | the tow truck: its bed, winch, straps and wheel-lift, the calls, the impound lot, and the one that comes by itself |
 | `game/scripts/winter` | snow and ice: the snow on every street, the plow truck, route sheets and the trade |

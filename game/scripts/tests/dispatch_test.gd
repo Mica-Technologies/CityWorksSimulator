@@ -33,7 +33,7 @@ func _ready() -> void:
 
 func _tables() -> void:
 	var trades := {"signal": Jobs.KINDS, "fire": FireFaults.KINDS, "road": RoadCrew.KINDS, "sanitation": Sanitation.KINDS, "radio": RadioTrade.KINDS, "cell": CellTrade.KINDS, "power": PowerKit.KINDS, "tow": TowTrade.KINDS}
-	for c: Crew in [WaterTrade.new(), PavingTrade.new()]:
+	for c: Crew in [WaterTrade.new(), PavingTrade.new(), EngineCompany.new()]:
 		trades[c.id] = c.kinds()
 		if c.helper:
 			c.helper.free()
@@ -459,7 +459,7 @@ func _party(game: Game) -> void:
 	add_child(v)
 	DispatchPages.board(v, game)
 	ok(v.get_child_count() == 2, "and everybody sees what dispatch is on")
-	ok(link.people().size() == 9, "the other trades can be asked for: %d" % link.people().size())
+	ok(link.people().size() == 10, "the other trades can be asked for: %d" % link.people().size())
 	v.queue_free()
 	Party.on = false
 	Party.who = {}
