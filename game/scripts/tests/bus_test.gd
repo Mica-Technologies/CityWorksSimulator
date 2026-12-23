@@ -226,7 +226,7 @@ func _marks() -> void:
 	s = _sheet()
 	drive.call(s, -60.0, 0.2)
 	# Six for each timepoint left early, twelve at most; how many a trip has depends on the map.
-	var points := s.list.filter(func(x: Dictionary) -> bool: return x.timepoint and x.t >= 60.0 and not is_same(x, s.list[-1])).size()
+	var points := s.list.filter(func(x: Dictionary) -> bool: return x.timepoint and not is_same(x, s.list[-1])).size()
 	check(points > 0 and s.mark([]) == 40 - mini(points * 6, 12), "running early costs: %d with %d timepoints" % [s.mark([]), points])
 	s = _sheet()
 	drive.call(s, 400.0, 0.2)
