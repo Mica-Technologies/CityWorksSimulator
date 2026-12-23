@@ -385,7 +385,7 @@ func _jobs(v: VBoxContainer) -> void:
 		a.file.call(said), true)
 	send.disabled = not a.get("ready", false)
 	if send.disabled:
-		_say(b, "It can be filed when the list above is done.", 16, UI.MUTED)
+		_say(b, "You can file it once the list above is done.", 16, UI.MUTED)
 
 
 func _map(v: VBoxContainer) -> void:
@@ -439,7 +439,7 @@ func _weather(v: VBoxContainer) -> void:
 	var c := _card(v)
 	c.add_child(UI.label(["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
 	_say(c, "%s, now" % game.main.map.name, 17, UI.MUTED)
-	_say(v, "Sunrise and sunset change what drivers see. Low sun blinds cameras that look along it.", 16, UI.MUTED)
+	_say(v, "Sunrise and sunset change what drivers see. Low sun blinds cameras that face it.", 16, UI.MUTED)
 
 
 func _money(v: VBoxContainer) -> void:
@@ -449,7 +449,7 @@ func _money(v: VBoxContainer) -> void:
 		var c := _card(b)
 		_say(c, q[0], 16, UI.MUTED)
 		c.add_child(UI.label(q[1], 26, UI.TEXT, true))
-	_say(b, "Orders and the books are on the computer at the shop.", 16, UI.MUTED)
+	_say(b, "Orders and the accounts are on the computer at the shop.", 16, UI.MUTED)
 
 
 # ---------------------------------------------------------------- the camera

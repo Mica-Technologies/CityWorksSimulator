@@ -128,16 +128,28 @@ func _buses() -> void:
 			n.bus = &"City")
 
 
-## The game had another name once, and its saves are in a folder of that name: they come along the first
-## time. The old folder stays as it is.
+## The game has had other names, and its saves are in folders of those names: they come along the first
+## time, from the newest folder that has any. The old folders stay as they are.
 func _bring_saves() -> void:
-	var here := OS.get_user_data_dir()
-	var old := here.get_base_dir().path_join("Signal Engineer Simulator")
-	if not DirAccess.dir_exists_absolute(old):
-		return
-	for f: String in ["settings.cfg", "career.json", "studies.json"]:
-		if FileAccess.file_exists(old.path_join(f)) and not FileAccess.file_exists(here.path_join(f)):
-			DirAccess.copy_absolute(old.path_join(f), here.path_join(f))
+	bring(OS.get_user_data_dir(), ["Infrastructure Technician Simulator", "Signal Engineer Simulator"])
+
+
+## Copies the settings and every trade's career, and never over a file that is there. One folder only: a career
+## and its studies belong together.
+static func bring(here: String, names: Array) -> void:
+	for name_: String in names:
+		var old := here.get_base_dir().path_join(name_)
+		if not DirAccess.dir_exists_absolute(old):
+			continue
+		var found := false
+		for f in DirAccess.get_files_at(old):
+			if f != "settings.cfg" and f.get_extension() != "json":
+				continue
+			found = true
+			if not FileAccess.file_exists(here.path_join(f)):
+				DirAccess.copy_absolute(old.path_join(f), here.path_join(f))
+		if found:
+			return
 
 
 func load_settings() -> void:
