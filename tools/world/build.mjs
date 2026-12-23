@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildNetwork, designSignal, width, centre, strip, rightLane } from './network.mjs';
+import * as bikes from './bikes.mjs';
 import { drawLoops } from './loops.mjs';
 import { buildWater } from './water.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
@@ -26,7 +27,7 @@ const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../game/
 const CHUNK = 200, NC = (HALF * 2) / CHUNK, KERB = 0.15, WATER = MAP.river?.water;
 
 const plan = MAP.makePlan(seed);
-const net = buildNetwork(plan);
+const net = buildNetwork({ ...plan, bikes: MAP.bikes });
 log(`${net.nodes.length} nodes, ${net.edges.length} streets, ${net.signals.length} signals`);
 
 // ================================================================ the lie of the land
@@ -311,6 +312,7 @@ const lot = (m, f, hw, hd, take = false, v = 2) => {
 };
 for (const p of premises) lot([p.origin[0] + p.size[0] / 2, p.origin[2] + p.size[1] / 2], [0, 1], p.size[0] / 2 + 1.5, p.size[1] / 2 + 1.5, true);
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R));
+bikes.ramps(net, drops);
 {
 	// Every approach is checked against the MUTCD. A broken Standard stops the build.
 	const found = signals.flatMap((s) => { const m = s.mutcd; delete s.mutcd; return m; });
@@ -691,6 +693,7 @@ for (const n of net.nodes) {
 		S.tri(ids[2][j], ids[2][j2], mi); solid(c, rings[2][j], rings[2][j2], mid);
 	}
 	n.my = mid[1];
+	if (legs.some((l) => l.e.bike)) { n.fan = []; for (let j = 0; j < K; j++) { const j2 = (j + 1) % K; for (let g = 0; g < 2; g++) n.fan.push([rings[g][j], rings[g][j2], rings[g + 1][j2]], [rings[g][j], rings[g + 1][j2], rings[g + 1][j]]); n.fan.push([rings[2][j], rings[2][j2], mid]); } }
 	if (legs.some((l) => l.e.cls === 'ramp') && rural) continue;
 	for (const [line, l, m] of sides) {
 		const kerbed = !(l.e.rural || m.e.rural) && !(l.e.cls === 'ramp' && m.e.cls === 'ramp');
@@ -767,7 +770,7 @@ for (const e of net.edges) {
 			if (solidTo) band(e, dir === 0 ? b : lineFrom, dir === 0 ? lineTo : a, (s) => o(s) - LW / 2, (s) => o(s) + LW / 2);
 		}
 		const edgeO = (s) => sgn * (c(s) + e.sec.n * e.sec.w + rightLane(e, s, dir));
-		if (['bike', 'shoulder'].includes(e.sec.strip) || e.rural) band(e, lineFrom, lineTo, (s) => edgeO(s) - LW / 2, (s) => edgeO(s) + LW / 2);
+		if (!(e.bike && e.sec.strip !== 'park') && ['bike', 'shoulder'].includes(e.sec.strip) || e.rural) band(e, lineFrom, lineTo, (s) => edgeO(s) - LW / 2, (s) => edgeO(s) + LW / 2);
 		if (E.rw && E.stop) {
 			const a = at(E.cut + E.L), b = at(E.stop), o = (s) => sgn * (c(s) + e.sec.n * e.sec.w);
 			band(e, Math.min(a, b), Math.max(a, b), (s) => o(s) - 0.075, (s) => o(s) + 0.075);
@@ -778,7 +781,7 @@ for (const e of net.edges) {
 			const a = (e.ends[0].cut || 0) + (e.ends[0].L || 6) + (e.ends[0].T || 0) + 4, b = e.len - (e.ends[1].cut || 0) - (e.ends[1].L || 6) - (e.ends[1].T || 0) - 4;
 			for (let s = a; s + 6.7 < b; s += 6.7) {
 				if ((e.drives || []).some((d) => (d.side > 0) === (dir === 0) && Math.abs(d.s - s - 3.3) < d.hw + 4)) continue;
-				const o = c(s) + e.sec.n * e.sec.w, w = e.sec.os;
+				const o = c(s) + e.sec.n * e.sec.w, w = e.bike?.kind === 'protected' ? bikes.PARK : e.sec.os;
 				for (const q of [s, s + 6.7]) band(e, q - 0.05, q + 0.05, sgn > 0 ? o + 0.3 : -o - w + 0.1, sgn > 0 ? o + w - 0.1 : -o - 0.3);
 				if (R() < (e.district === 'downtown' ? 0.62 : 0.35)) { const p = e.path.offset(s + 3.35, sgn * (o + w / 2)); const q = onRoad(e, s + 3.35, sgn * (o + w / 2)); put('car_' + R.pick(CARS), p, q[1], mul(e.path.dir(s), sgn), 1, R.pick(PAINT)); }
 			}
@@ -793,7 +796,7 @@ function stopBars(e) {
 		const E = e.ends[end], dir = end === 1 ? 0 : 1, sgn = dir === 0 ? 1 : -1, at = (d) => end === 0 ? d : e.len - d;
 		if (E.stop) {
 			const s = at(E.stop), lefts = E.lanes[0] && E.lanes[0].left, c = centre(e, s);
-			const a = e.oneway ? -e.sec.w / 2 : lefts ? -c + 0.12 : Math.max(c, 0.1) + 0.08, b = width(e, s, sgn) - strip(e, s) - 0.05;
+			const a = e.oneway ? -e.sec.w / 2 : lefts ? -c + 0.12 : Math.max(c, 0.1) + 0.08, b = width(e, s, sgn) - bikes.extra(e, s, sgn) - (E.box || !['lane', 'buffered', 'protected'].includes(e.bike?.kind) ? strip(e, s) + 0.05 : 0.12);
 			const t = E.leg.e.ends[end].leg && net.nodes[dir === 0 ? e.b : e.a].ctl === 'signal' ? 0.6 : 0.4;
 			band(e, Math.min(s, at(E.stop + t)), Math.max(s, at(E.stop + t)), sgn > 0 ? a : -b, sgn > 0 ? b : -a);
 		}
@@ -817,7 +820,7 @@ function stopBars(e) {
 function railMarks(e) {
 	const at = e.rail.s;
 	for (const dir of [0, 1]) {
-		const sgn = dir === 0 ? 1 : -1, stop = at - sgn * 7.7, a = Math.max(centre(e, stop), 0.1) + 0.08, b = width(e, stop, sgn) - strip(e, stop) - 0.05;
+		const sgn = dir === 0 ? 1 : -1, stop = at - sgn * 7.7, a = Math.max(centre(e, stop), 0.1) + 0.08, b = width(e, stop, sgn) - (e.bike ? 0.12 : strip(e, stop) + 0.05);
 		const c0 = dir === 1 && blendHere(e, stop) ? 0.1 : a;
 		band(e, Math.min(stop, stop - sgn * 0.6), Math.max(stop, stop - sgn * 0.6), sgn > 0 ? c0 : -b, sgn > 0 ? b : -c0);
 		const far = stop - sgn * 50;
@@ -862,6 +865,8 @@ const hydrants = [], manholes = [];
 const clear = (p, r = 1.1) => { for (const s of chunkAt(p).sigs || []) if (dist(s, p) < r) return false; return true; };
 for (const s of signals) for (const q of [...s.poles.map((p) => p.p), s.cabinet.p]) (chunkAt([q[0], q[2]]).sigs ||= []).push([q[0], q[2]]);
 const WIRE = [0.02, 0.02, 0.022];
+const bikeCtx = { net, signals, chunkAt, onRoad, band, centre, strip, width, put, roadY, V3, solid, stAt, R2: r2, R3: r3 };
+log('bicycles: ' + Object.entries(bikes.build(bikeCtx)).map(([k, v]) => `${k} ${Math.round(v * 10) / 10}`).join(', '));
 for (const e of net.edges) {
 	if (e.cls === 'ramp') continue;
 	const D = e.district, town = D === 'downtown' || D === 'mill', a = (e.ends[0].xw ? e.ends[0].xw[1] : e.ends[0].cut || 0) + 3.5, b = e.len - (e.ends[1].xw ? e.ends[1].xw[1] : e.ends[1].cut || 0) - 3.5;
@@ -1071,7 +1076,7 @@ const laneY = (L) => { const e = net.edges[L.edge]; return (p) => { const s = cl
 const world = {
 	water, seed, half: HALF, chunk: CHUNK, far: farIndex, prefabs: pf,
 	nodes: net.nodes.map((n) => ({ p: [r2(n.p[0]), r2(roadY(n.p)), r2(n.p[1])], ctl: n.ctl, sig: n.sig ?? -1, d: n.district, legs: n.legs.map((l) => ({ e: l.e.id, end: l.end, stops: !!l.stops, d: l.d.map(r3), cut: r2(l.cut) })) })),
-	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, pts: e.path.stations(0, e.len, 30).flatMap((s) => e.path.at(s).map(r2)) })),
+	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, bike: bikes.tracks(bikeCtx, e), pts: e.path.stations(0, e.len, 30).flatMap((s) => e.path.at(s).map(r2)) })),
 	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]), m = x.pts.length - 1, my = net.nodes[x.node].my ?? end; return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: x.pts.flatMap((p, i) => { const t = i / m; return [r2(p[0]), r2(lerp(lerp(end, y1, t), Math.max(my, end, y1), 4 * t * (1 - t) * 0.5)), r2(p[1])]; }) }; }) }; }),
 	signals,
 	premises: premises.map((p) => ({ id: p.id, plan: p.plan, name: p.name, trade: p.trade, address: p.address, origin: p.origin.map(r2), size: p.size, e: p.e.id, s: r2(p.drives[0]?.[0] ?? 0), side: p.side })),

@@ -1,6 +1,6 @@
 extends Node3D
 ## Pictures of devices, cars and people in a plain studio: --gear=<file.json>, a list of
-## {name, ids: [device ids, "id|variant", "car:kind" or "person:number"], turn (degrees), from: [x, y, z], to: [x, y, z], fov, gap}.
+## {name, ids: [device ids, "id|variant", "car:kind", "person:number" or "bike:kind|number"], turn (degrees), from: [x, y, z], to: [x, y, z], fov, gap}.
 
 
 func _ready() -> void:
@@ -47,6 +47,14 @@ func _ready() -> void:
 		var ids: Array = s.ids
 		for i in ids.size():
 			var id := String(ids[i]).split("|")
+			if id[0].begins_with("bike:"):
+				var b := Bicycle.make(id[0].substr(5), int(id[1]))
+				b.rotation_degrees.y = s.get("turn", 0.0)
+				b.position.x = ((ids.size() - 1) / 2.0 - i) * float(s.get("gap", 0.4))
+				holder.add_child(b)
+				for n in 60:
+					b.ride(0.05, 0.0 if s.get("do", "") == "wait" else 3.0 + 0.3 * i, true, 0.0, 0.0, true, s.get("do", "") == "wait")
+				continue
 			if id[0].begins_with("person:"):
 				var h := Human.make(int(id[0].substr(7)), id[1] if id.size() > 1 else "")
 				h.rotation_degrees.y = s.get("turn", 0.0)

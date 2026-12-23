@@ -1,6 +1,6 @@
 shader_type spatial;
 // Signal lenses. UV is the place on the lens, -1 to 1. CUSTOM0: r shape (0 ball, 1 left arrow,
-// 2 right arrow, 3 a pedestrian face: hand, walking person and countdown), g which lamp of the site,
+// 2 right arrow, 4 a bicycle, 3 a pedestrian face: hand, walking person and countdown), g which lamp of the site,
 // b build (0 even, 1 visible points), a the place of the countdown. On a pedestrian face the walking
 // person is the lamp after the hand. COLOR is the lit colour.
 render_mode cull_disabled;
@@ -33,6 +33,21 @@ float limb(vec2 p, vec2 a, vec2 b, float ra, float rb) {
 	vec2 q = p - a, d = b - a;
 	float h = clamp(dot(q, d) / dot(d, d), 0.0, 1.0);
 	return length(q - d * h) - mix(ra, rb, h);
+}
+// A bicycle, front wheel to the left.
+float bicycle(vec2 p) {
+	float w = 0.052;
+	p.y += 0.06;
+	float d = min(abs(length(p - vec2(-0.45, -0.20)) - 0.29), abs(length(p - vec2(0.45, -0.20)) - 0.29)) - w;
+	d = min(d, seg(p, vec2(0.45, -0.20), vec2(0.04, -0.20), w));
+	d = min(d, seg(p, vec2(0.04, -0.20), vec2(0.20, 0.30), w));
+	d = min(d, seg(p, vec2(0.45, -0.20), vec2(0.20, 0.20), w));
+	d = min(d, seg(p, vec2(0.18, 0.20), vec2(-0.29, 0.20), w));
+	d = min(d, seg(p, vec2(0.04, -0.20), vec2(-0.28, 0.20), w));
+	d = min(d, seg(p, vec2(-0.45, -0.20), vec2(-0.25, 0.42), w));
+	d = min(d, seg(p, vec2(0.10, 0.33), vec2(0.30, 0.33), w * 1.3));
+	d = min(d, seg(p, vec2(-0.25, 0.42), vec2(-0.44, 0.42), w));
+	return d;
 }
 // Both symbols are about one unit wide and stand from -0.85 to 0.85.
 float hand(vec2 p) {
@@ -84,6 +99,7 @@ void fragment() {
 	float d = r - 1.0;
 	if (shape == 1) d = arrow(p);
 	else if (shape == 2) d = arrow(vec2(-p.x, p.y));
+	else if (shape == 4) d = bicycle(p);
 	vec3 c = COLOR.rgb;
 	float ghost = 0.0;
 	if (shape == 3) {
@@ -110,7 +126,7 @@ void fragment() {
 		}
 	}
 	float face = clamp(0.5 - d / px, 0.0, 1.0);
-	bool round_lens = shape <= 2;
+	bool round_lens = shape != 3;
 	if (round_lens && r > 1.0) discard;
 	// Points of light, seen close up; an even disc farther away.
 	vec2 g = p * (round_lens ? 11.0 : 17.0);

@@ -508,6 +508,9 @@ export default {
 		{ id: 'school', plan: 'school', name: 'Millbrook School', near: [-3700, -700], districts: ['suburb', 'urban'], number: 400, optional: true },
 	],
 	// What the game reads: driving side, clearance practice, and what a dark signal means here.
+	// Optional: streets with a bicycle facility chosen by hand: a two-way path on the river side, and a
+	// downtown street with lanes behind its parked cars. The rest is chosen by class, speed and volume.
+	bikes: { path: 'Canal Street', towards: riverX, protected: ['South Fern Avenue'] },
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
 	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Millrace Power' },
 };
