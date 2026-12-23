@@ -37,6 +37,10 @@ truck to a crash a minute or two after the police, and the lanes open as each ca
 **Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
 turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
 
+**Drawing cars.** `car_view.gd` draws every car, driving or parked. Near the eye it is the real mesh, with a copy in one
+piece for its shadow; farther off it is `Vehicles.plain`, the same shape with its corners pulled together on a grid. A new
+kind of car needs nothing more than its real mesh. Squares of the map far from the player come in blocks of sixteen.
+
 **The work bicycle.** `work_bike.gd` is power on the pedals against drag, rolling and the slope; the bars turn only as
 far as a rider would lean. It feels for the ground under each wheel and just ahead, so a kerb is ridden up and stairs
 are a wall. `bikes.gd` keeps it and puts whoever rides one, here or in another player's game, among the guests of

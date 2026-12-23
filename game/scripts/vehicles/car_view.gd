@@ -1,0 +1,102 @@
+class_name CarView
+extends Node3D
+## Draws the cars: the real ones near the eye, and beyond that the plain ones of Vehicles.plain, each kind in one
+## go. The near ones throw the shadow of a copy in one piece, and those too far off for shadows throw none. The
+## parked cars near the eye, which the squares of the map leave out meanwhile, are drawn along with the traffic.
+
+const NEAR := [42.0, 60.0, 80.0, 110.0]      # metres, by the setting for shadows
+const BEHIND := 130.0                        # nobody sees one this far behind, not even a camera on a truck or a pole
+const MOST := 400                            # of one kind
+enum { REAL, SHADE, PLAIN, FAINT }
+
+static var parked: Array = []                # [kind, where, paint]
+
+var _kinds := {}                             # kind -> its four Rows
+var _eye := Vector3.ZERO
+var _ahead := Vector3.FORWARD
+var _near := 0.0
+var _shaded := 0.0
+
+
+class Row:
+	var mm: MultiMesh
+	var node: MultiMeshInstance3D
+	var n := 0
+	var lo := Vector3.ZERO
+	var hi := Vector3.ZERO
+
+
+## Room for so many of each kind.
+func setup(kinds: Dictionary) -> void:
+	for kind: String in kinds:
+		var rows: Array[Row] = []
+		for what in 4:
+			var r := Row.new()
+			r.mm = MultiMesh.new()
+			r.mm.transform_format = MultiMesh.TRANSFORM_3D
+			r.mm.use_colors = true
+			r.mm.use_custom_data = true
+			r.mm.mesh = [Vehicles.mesh, Vehicles.whole, Vehicles.plain, Vehicles.plain][what].call(kind)
+			r.mm.instance_count = kinds[kind]
+			r.mm.visible_instance_count = 0
+			r.node = MultiMeshInstance3D.new()
+			r.node.multimesh = r.mm
+			r.node.visible = false
+			r.node.cast_shadow = [GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF][what]
+			add_child(r.node)
+			rows.append(r)
+		_kinds[kind] = rows
+
+
+## How near a car has to be to be drawn in full: farther with a long lens.
+static func reach(cam: Camera3D) -> float:
+	var near: float = NEAR[GameState.g_shadows]
+	return near * clampf(0.767 / tan(deg_to_rad(cam.fov) / 2.0), 0.8, 3.0) if cam else near
+
+
+func begin(focus: Vector3) -> void:
+	var cam := get_viewport().get_camera_3d()
+	_eye = cam.global_position if cam else focus
+	_ahead = -cam.global_basis.z if cam else Vector3.ZERO
+	_near = reach(cam)
+	_shaded = SkyDome.SHADED[GameState.g_shadows] + 12.0
+	for rows: Array[Row] in _kinds.values():
+		for r in rows:
+			r.n = 0
+
+
+## Whether anybody could see one here.
+func seen(p: Vector3) -> bool:
+	return p.distance_squared_to(_eye) < BEHIND * BEHIND or (p - _eye).dot(_ahead) > 0.0
+
+
+func add(kind: String, at: Transform3D, paint: Color, lamps: Color) -> void:
+	var rows: Array[Row] = _kinds[kind]
+	var far := at.origin.distance_to(_eye)
+	if far < _near:
+		_put(rows[REAL], at, paint, lamps)
+		_put(rows[SHADE], at, paint, lamps)
+	else:
+		_put(rows[PLAIN if far < _shaded else FAINT], at, paint, lamps)
+
+
+func _put(r: Row, at: Transform3D, paint: Color, lamps: Color) -> void:
+	if r.n >= r.mm.instance_count:
+		return
+	r.mm.set_instance_transform(r.n, at)
+	r.mm.set_instance_color(r.n, paint)
+	r.mm.set_instance_custom_data(r.n, lamps)
+	r.lo = at.origin if r.n == 0 else r.lo.min(at.origin)
+	r.hi = at.origin if r.n == 0 else r.hi.max(at.origin)
+	r.n += 1
+
+
+func finish() -> void:
+	for q: Array in parked:
+		add(q[0], q[1], q[2], Color(0, 0, 0, 0))
+	for rows: Array[Row] in _kinds.values():
+		for r in rows:
+			r.node.visible = r.n > 0
+			if r.n > 0:
+				r.mm.visible_instance_count = r.n
+				r.node.custom_aabb = AABB(r.lo - Vector3(7, 2, 7), r.hi - r.lo + Vector3(14, 8, 14))

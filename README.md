@@ -92,6 +92,10 @@ brought out. Settings, Game, Fuel makes it stricter or turns it off.
 
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
+**What it needs** (estimates, until it has been run on such computers): a graphics chip of about 2020 such as Iris Xe,
+Vega 8 or M1, four cores and 8 GB of memory for 1080p on Low; an RTX 2060, RX 5600 XT or M1 Pro, six cores and 16 GB
+for 1440p on High. [docs/performance.md](docs/performance.md) has the budget behind it and how to measure it.
+
 Built with Godot 4.8.
 
 Makers, models and places in the game are invented. It is a game, not training: never open a real cabinet

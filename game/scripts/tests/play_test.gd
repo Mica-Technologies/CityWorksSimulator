@@ -128,6 +128,11 @@ func _go() -> void:
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
+	elif part == "perf":
+		var perf := PerfTest.new(self)
+		await perf.title()
+		await game.begin("practice")
+		await perf.call_()
 	elif part == "ride":
 		await game.begin("practice")
 		await RidePlay.new(self).call_()
