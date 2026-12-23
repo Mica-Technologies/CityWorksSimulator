@@ -57,6 +57,7 @@ func _ready() -> void:
 			ok(s.cab.healthy(), "%s healed at %s" % [kind, s.d.name])
 	if part == 0:
 		_pages(signals)
+		_two_faults(signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -83,6 +84,30 @@ func _pages(signals: Signals) -> void:
 					var c := p.cursor_at()
 					ok(l.size() == p.rows and l.all(func(x: String) -> bool: return x.length() == p.w), "%s page %s keeps its shape" % [kind, at])
 					ok(c.y >= 0 and c.y < p.rows and (p._f.is_empty() or c.z > 0), "%s page %s shows field %d" % [kind, at, k])
+
+
+## A pole down at a signal that has a bad splice as well: mending one leaves the other.
+func _two_faults(signals: Signals) -> void:
+	var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("splice", q) and Jobs.suits("pole", q))[0]
+	var c := s.cab
+	var mast: int = range(s.d.poles.size()).filter(func(i: int) -> bool: return s.d.poles[i].kind == "mast")[0]
+	for first: String in ["pole", "splice"]:
+		s.bad_splice = mast
+		c.grounded[6] = true
+		c.shorts.append([12, 14])
+		s.knock_down(mast, 0.0)
+		ok(c.shorts.size() == 2, "the torn wires of a pole touch")
+		if first == "pole":
+			s.stand_up(mast)
+			ok(s.bad_splice == mast and c.grounded.has(6) and c.shorts == [[12, 14]], "a new pole does not mend a splice elsewhere")
+			s.splice()
+		else:
+			s.splice()
+			ok(c.shorts.size() == 1 and c.grounded.is_empty(), "a new splice does not mend a pole that is down")
+			s.cut_loose(mast)
+			ok(c.shorts.is_empty(), "nor is anything left when it is cleared away")
+			s.stand_up(mast)
+		ok(c.shorts.is_empty() and s.fallen.is_empty() and s.dead_lamps().is_empty(), "and then both are mended")
 
 
 func _run(s: SignalSite, ticks: int) -> void:
@@ -198,9 +223,7 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			_page(p, "options")
 			_type(p, "MIN RECALL %d" % d.phase, "1")
 		"splice", "ground":
-			s.bad_splice = -1
-			c.shorts.clear()
-			c.grounded.clear()
+			s.splice()
 			c.breaker.signal = true
 		"pole": s.stand_up(j.info.pole)
 

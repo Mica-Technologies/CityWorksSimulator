@@ -18,7 +18,7 @@ var approaches: Array = []
 var lamps: Array[Dictionary] = []
 var head_lamps: Array = []          # by head: indices into lamps
 var ped_lamps: Array = []           # by pedestrian head: [hand, walk]
-var fallen := {}                    # pole index -> true
+var fallen := {}                    # pole index -> {way, stage, torn: the two wires that touch}
 var turned := {}                    # head index -> radians it has been knocked round
 var stuck_button := {}              # pedestrian head index -> "dead" or "stuck"
 var bad_splice := -1                # a pole whose handhole holds a splice gone bad
@@ -436,7 +436,25 @@ func knock_down(pi: int, way: float) -> void:
 				hot.append(lamps[i].circuit)
 	hot.sort()
 	if hot.size() > 2:
-		cab.shorts.append([hot[0], hot[2]])
+		fallen[pi].torn = [hot[0], hot[2]]
+		cab.shorts.append(fallen[pi].torn.duplicate())
+
+
+## The torn wires of a pole that is down are cut off clean. Any other fault at the signal stays.
+func cut_loose(pi: int) -> void:
+	if fallen.has(pi) and fallen[pi].has("torn"):
+		cab.shorts.erase(fallen[pi].torn)
+		fallen[pi].erase("torn")
+
+
+## A bad splice made good: its wires are apart again and off the ground. Those of a pole that is down are not.
+func splice() -> void:
+	bad_splice = -1
+	cab.grounded.clear()
+	cab.shorts.clear()
+	for pi: int in fallen:
+		if fallen[pi].has("torn"):
+			cab.shorts.append(fallen[pi].torn.duplicate())
 
 
 func pole_of(i: int) -> int:
@@ -447,13 +465,11 @@ func pole_of(i: int) -> int:
 
 
 func stand_up(pi: int) -> void:
+	cut_loose(pi)
 	fallen.erase(pi)
 	for i in lamps.size():
 		if pole_of(i) == pi:
 			lamps[i].bad = ""
-	cab.shorts.clear()
-	cab.grounded.clear()
-	cab.open_wire.clear()
 
 
 ## Any wire of a pole still live, as it lies there.
