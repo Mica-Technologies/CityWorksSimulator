@@ -149,10 +149,12 @@ func _find_place(j: Dictionary) -> void:
 
 func _lanes_of(edge: int) -> Array:
 	var out := []
-	var l: Array = game.main.traffic.net.lanes
-	for i in l.size():
-		if int(l[i].e) == edge and not l[i].turn:
-			out.append(i)
+	var t: Traffic = game.main.traffic
+	for side in 2:
+		for i: int in t._of_edge.get(edge * 2 + side, []):
+			if not t.net.lanes[i].turn:
+				out.append(i)
+	out.sort()
 	return out
 
 
@@ -218,7 +220,7 @@ func _build() -> void:
 			lay.setup(l.pts, l.cum, i.s, game.main.world)
 			active.at = lay.spot(Lay.LONG / 2.0, 0.0)
 			if active.kind == "overlay":
-				lay.dust.fill(1.0)
+				lay.fill(lay.dust, 1.0)
 		"pothole", "trench":
 			_hole()
 			_keep_clear()
