@@ -4,7 +4,7 @@ config_version=5
 
 [application]
 
-config/name="Signal Engineer Simulator"
+config/name="Infrastructure Technician Simulator"
 config/description="Keep a New England metro's traffic signals running: cabinets, controllers, heads and timing."
 config/version="0.1.0"
 boot_splash/bg_color=Color(0.054902, 0.0627451, 0.0784314, 1)

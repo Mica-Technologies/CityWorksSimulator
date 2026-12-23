@@ -30,7 +30,7 @@ func _ready() -> void:
 	mark.custom_minimum_size = Vector2(64, 6)
 	mark.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(mark)
-	v.add_child(UI.label("Signal Engineer Simulator", 38, UI.TEXT, true))
+	v.add_child(UI.label("Infrastructure Technician Simulator", 38, UI.TEXT, true))
 	_what = UI.label("Opening the map", 19, UI.MUTED)
 	v.add_child(_what)
 	_bar = ProgressBar.new()

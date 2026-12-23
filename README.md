@@ -1,4 +1,4 @@
-# Signal Engineer Simulator
+# Infrastructure Technician Simulator
 
 You are the technician and the engineer for a company that looks after a New England metro's traffic
 signals: 255 of them, on a map 10 km across. Calls come in. You drive out, open the cabinet with the
