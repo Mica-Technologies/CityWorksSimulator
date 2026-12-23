@@ -110,7 +110,8 @@ the front page or in the pause menu opens your company to the network, and finds
 computer keeps the careers, the clock and the weather.
 
 You see each other, each other's trucks and work, and the same traffic. Doors you open, switches you throw and
-parts you pull are so for everybody. Hold V to talk to people near you, or B for the radio. The microphone is open
+parts you pull are so for everybody. So are shut valves, dark streets, closed lanes and broken radio sites, whatever
+trade you work in, and you see each other's cones, machines and holes in the road. Hold V to talk to people near you, or B for the radio. The microphone is open
 only while you use it, and Settings, Sound turns voices off. Nothing leaves the local network, and addresses
 outside it are refused. If others cannot find the host, let the game through the host's firewall on private networks
 (UDP ports 24850 and 24851).
