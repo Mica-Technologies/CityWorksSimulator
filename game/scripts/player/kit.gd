@@ -31,6 +31,7 @@ static var spent := 0.0
 
 static func reset() -> void:
 	carried.clear()
+	BikeBag.items.clear()
 	stock.clear()
 	for k: String in PARTS if sorts.is_empty() else sorts:
 		stock[k] = PARTS[k][2]
@@ -45,7 +46,7 @@ static func low(type: String) -> String:
 
 
 static func title(item: Dictionary) -> String:
-	return PARTS[item.type][0] + ("" if item.new else " (taken out)")
+	return PARTS[item.type][0] + ("" if item.new else (" (taken out)" if not item.has("tested") else (" (tested, good)" if item.tested else " (tested, bad)")))
 
 
 static func load_up(type: String) -> bool:

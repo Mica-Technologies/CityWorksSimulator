@@ -79,6 +79,22 @@ func block(x: float, z: float, yaw: float, size: Vector3, y := 0.0) -> void:
 	body.add_child(s)
 
 
+## People walk round this and nothing else meets it: for what has a shape of its own already.
+func detour(x: float, z: float, yaw: float, size: Vector3) -> void:
+	var b := StaticBody3D.new()
+	b.collision_layer = 1 << 12
+	b.collision_mask = 0
+	b.add_to_group("mountable")
+	b.position = place.at(x, size.y / 2.0, z)
+	b.rotation.y = deg_to_rad(yaw)
+	var c := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = size
+	c.shape = s
+	b.add_child(c)
+	root.add_child(b)
+
+
 func solid(x0: float, z0: float, x1: float, z1: float, h: float, y := 0.0) -> void:
 	block((x0 + x1) / 2.0, (z0 + z1) / 2.0, 0.0, Vector3(absf(x1 - x0), h, absf(z1 - z0)), y)
 
@@ -164,7 +180,9 @@ func finish() -> void:
 			continue
 		points += kit.v.size()
 		var from := Time.get_ticks_usec()
-		add(kit.whole(), z[2], z[3], z[0])
+		var made := add(kit.whole(), z[2], z[3], z[0])
+		if z[0] == HighWalls.ZONE:
+			made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_note(from, z[0])
 		await breathe()
 		if not is_instance_valid(root):

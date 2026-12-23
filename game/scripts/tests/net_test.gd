@@ -64,6 +64,7 @@ func host() -> void:
 	t.ok(await until(func() -> bool: return Party.radio_from != "" or Party.get_meta("radio", false), 4.0), "their voice comes by radio")
 	Party.say("heard you")
 	await t.pic("net_host")
+	await _works_host(s)
 	t.ok(await told("door open", 60.0), "they opened a door elsewhere")
 	var p: Premises.Place = g.main.premises.find("headquarters")
 	await g.visit(p, false)
@@ -142,6 +143,7 @@ func join() -> void:
 			Party._voice.rpc_id(id, i < 20, Talk.press(tone))
 		await t.get_tree().create_timer(0.04).timeout
 	t.ok(await told("heard you"), "the host heard it")
+	await _works_join()
 	g.jobs.give_up()
 	var p: Premises.Place = g.main.premises.find("headquarters")
 	await g.visit(p, false)
@@ -158,3 +160,95 @@ func join() -> void:
 	await t.get_tree().create_timer(1.5).timeout
 	Party.say("door open")
 	t.ok(await told("bye", 90.0), "the host came")
+
+
+# ---------------------------------------------------------------- what the trades do to the city
+
+## One of each: a lamp that is good on this map, and where the others are.
+func _lamp() -> int:
+	for i in g.main.world.grid.n_lights:
+		if g.main.world.grid.fault[i] in [PowerGrid.OK, PowerGrid.DEAD] and Party.works._fault0[i] == PowerGrid.OK:
+			return i
+	return 0
+
+
+func _works_host(s: SignalSite) -> void:
+	var w: World = g.main.world
+	var lamp := _lamp()
+	var r: RadioSite = g.radio.world.net.sites[0]
+	var c: RadioSite = g.cell.world.net.sites[0]
+	g.water.net.turn(33, 0.0)
+	g.water.net.losses[12] = 900.0
+	w.grid.set_out("job", [3], [])
+	w.grid.set_fault(lamp, PowerGrid.DEAD)
+	r.rec.tx.coax.state = "crushed"
+	c.rec.link.dirt = 13.5
+	g.main.traffic.closed[17] = 42.0
+	g.truck.set_cones(true)
+	Party.say("broke it")
+	t.ok(await told("mended it"), "they mend what is broken")
+	t.ok(await until(func() -> bool: return g.water.net.opening(33) == 1.0 and g.water.net.losses.is_empty(), 6.0), "the valve they opened is open and the main is whole")
+	t.ok(await until(func() -> bool: return w.grid.fault[lamp] == PowerGrid.OK, 6.0), "the lamp they changed burns")
+	t.ok(await until(func() -> bool: return r.rec.tx.coax.state == r.good.tx.coax.state, 6.0), "the radio site they repaired works")
+	t.ok(await until(func() -> bool: return c.rec.link.dirt == c.good.link.dirt, 6.0), "and so does the cell site")
+	t.ok(await until(func() -> bool: return not g.main.traffic.closed.has(17), 6.0), "the lane they opened is open")
+	w.grid.set_out("job")
+	g.truck.set_cones(false)
+	Party.say("mends seen")
+	# An engine leaves its house, and both see the same one.
+	g.main.dress.turnout.tested = true
+	await g.visit(_station(), false)
+	Party.say("at the station")
+	t.ok(await told("send one", 60.0), "they come to the station and ask for an engine")
+	t.ok(await until(func() -> bool: return g.main.dress.turnout.state != "" or g.fire.engine != null, 10.0), "it is sent from here")
+	t.ok(await told("engine seen", 60.0), "and they see it")
+	g.main.dress.turnout.tested = false
+	g.fire.clear()
+	await g.arrive(s, false)
+	Party.say("back again")
+
+
+func _station() -> Premises.Place:
+	for p in g.main.premises.places:
+		if p.d.plan == "fire_station":
+			return p
+	return g.main.premises.find("headquarters")
+
+
+func _works_join() -> void:
+	var w: World = g.main.world
+	var r: RadioSite = g.radio.world.net.sites[0]
+	var c: RadioSite = g.cell.world.net.sites[0]
+	t.ok(await told("broke it", 60.0), "the host breaks things")
+	t.ok(await until(func() -> bool: return g.water.net.opening(33) == 0.0 and g.water.net.losses.has(12), 6.0), "a valve is shut here too, and a main is broken")
+	t.ok(await until(func() -> bool: return w.grid.live.count(0) > 0, 6.0), "the same houses are dark: %d" % w.grid.live.count(0))
+	var lamp := w.grid.fault.duplicate()
+	var at := -1
+	for i in lamp.size():
+		if lamp[i] == PowerGrid.DEAD and Party.works._fault0[i] == PowerGrid.OK:
+			at = i
+	t.ok(at >= 0, "and a street light is out")
+	t.ok(r.rec.tx.coax.state == "crushed" and is_equal_approx(c.rec.link.dirt, 13.5), "a radio site and a cell site are broken")
+	t.ok(g.main.traffic.closed.has(17), "a lane is closed")
+	t.ok(await until(func() -> bool: return Party.works._seen.has(1) and not Party.works._seen[1].nodes.is_empty() and Party.works._seen[1].wants.is_empty(), 10.0), "their cones stand in the road")
+	await t.pic("net_cones")
+	g.water.net.turn(33, 1.0)
+	g.water.net.losses.erase(12)
+	if at >= 0:
+		w.grid.set_fault(at, PowerGrid.OK)
+	r.renew("tx.coax")
+	c.renew("link")
+	g.main.traffic.closed.erase(17)
+	Party.say("mended it")
+	t.ok(await told("mends seen", 60.0), "the host has all of it")
+	t.ok(await until(func() -> bool: return w.grid.live.count(0) == 0 and Party.works._seen[1].nodes.is_empty(), 8.0), "the lights are on and the cones are picked up")
+	t.ok(await told("at the station", 90.0), "the host goes to the fire station")
+	var p := _station()
+	await g.visit(p, false)
+	t.ok(await until(func() -> bool: return Party.led == 1, 10.0), "the streets there are the host's")
+	g.fire.to_address(p.gate(-3.0) + Vector3(0, 0, 250))
+	Party.say("send one")
+	t.ok(await until(func() -> bool: return g.main.dress.turnout.state != "" or g.fire.engine != null, 15.0), "an engine leaves its house, here as there")
+	await t.pic("net_engine")
+	Party.say("engine seen")
+	t.ok(await told("back again", 90.0), "the host goes back to work")

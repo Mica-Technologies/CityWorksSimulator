@@ -68,7 +68,7 @@ const TELLS := {
 	"tree": "one street out points to the fuse where that street branches off the main line.",
 	"neutral": "88 volts on one leg and 152 on the other: they still add up to 240, so only the neutral can be missing.",
 	"tx_dead": "the fuse was blown, the can was swollen, and the winding measured 0.3 ohms.",
-	"tx_over": "290 amps on a can rated for 208, and 105 volts at the houses.",
+	"tx_over": "145 amps on a can rated for 104, and 105 volts at the houses.",
 	"light_down": "it was lying right there on the sidewalk.",
 	"recloser": "the panel read 9.1 volts on a 24 volt battery: there was nothing left to close it with.",
 	"station_fan": "one fan had stopped while the winding was at 108 degrees.",

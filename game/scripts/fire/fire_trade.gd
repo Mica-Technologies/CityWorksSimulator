@@ -84,7 +84,7 @@ func card_line(j: Dictionary) -> String:
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), "tablet and phone"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 
 
 func marks() -> Array:
@@ -619,7 +619,7 @@ func _look() -> void:
 ## The tester in the hand, with its cup over the detector that is pointed at.
 func _hold(delta: float) -> void:
 	var pl := game.player
-	var show_ := Kit.tool == "keys" and pl.truck == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
+	var show_ := Kit.tool == "keys" and pl.truck == null and pl.bike == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
 	if _pole == null:
 		if not show_:
 			return

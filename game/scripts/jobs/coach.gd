@@ -218,6 +218,8 @@ func place(id: String) -> Variant:
 		return _cab().point(rest) if _cab() else null
 	if kind == "view":
 		return _view().point(rest) if _view() else null
+	if rest == "bag":
+		return game.bikes.bike.global_position + Vector3(0, 0.9, 0)
 	if rest == "bins":
 		var tr := game.truck
 		var near: Variant = null
@@ -250,6 +252,7 @@ func how() -> String:
 		"hold": return "Point at it, hold F"
 		"meter": return "3 for the meter, then point at it"
 		"key": return "Click the key, or use the keyboard"
+		"fetch" when id == "truck:bag": return "Point at the bike, hold {work}"
 		"fetch", "drive", "cones": return "" if pl.truck else "Point at it, E"
 		"lower": return "C"
 		"zones": return "Point at the card, E"
@@ -336,6 +339,9 @@ func _fetch(type: String, done: bool, many := "") -> void:
 	var name_: String = Kit.low(type)
 	if not have and not done and Kit.carried.size() >= Kit.CARRY - 1:
 		_add("room", false, ["fetch", "truck:bins"], "Put something back in the truck.", "You're carrying too much. You need room for a %s and the old one." % name_)
+	if BikeBag.has(type) and not have:
+		_add("fetch", done, ["fetch", "truck:bag", type], "Take the new %s out of the bike's supply bag." % name_, many)
+		return
 	_add("fetch", have or done, ["fetch", "truck:bins", type], "Get a new %s from the parts bins on the truck." % name_, many)
 
 
