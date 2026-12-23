@@ -63,7 +63,7 @@ static func mesh(kind: String) -> ArrayMesh:
 			"truck": Coachwork.box_truck(kit)
 			"engine": Rigs.engine(kit)
 			"ladder": Rigs.ladder(kit)
-			"ambulance": Ambulance.build(kit)
+			"ambulance": load("res://scripts/medic/ambulance.gd").build(kit)      # by its file: the signal tests load this one without a game
 			_: _car(kit, kind)
 		_meshes[kind] = commit(kit)
 	return _meshes[kind]
