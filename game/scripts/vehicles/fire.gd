@@ -8,6 +8,7 @@ const RANGE := 460.0                # how far off a detector picks the emitter u
 var traffic: Traffic
 var signals: Signals
 var game: Game
+var kind := "engine"                # the sort of vehicle: EmsRuns sends another
 var engine: Traffic.Car
 var passed: Array = []              # signals the engine has come by: [site, had the green, its speed]
 var _node: Node3D
@@ -30,6 +31,16 @@ func setup(t: Traffic, s: Signals) -> void:
 	_node = Node3D.new()
 	_node.visible = false
 	add_child(_node)
+	_dress()
+	_siren = AudioStreamPlayer3D.new()
+	_siren.stream = Sounds.siren()
+	_siren.unit_size = 14.0
+	_siren.max_distance = 600.0
+	_siren.pitch_scale = 0.82
+	_node.add_child(_siren)
+
+
+func _dress() -> void:
 	var l: float = Vehicles.LENGTH.engine * 0.5
 	for q: Array in [[Vector3(-0.72, 3.22, -l + 1.2), 0], [Vector3(0.72, 3.22, -l + 1.2), 1], [Vector3(0, 3.22, -l + 1.2), 2], [Vector3(-0.8, 1.35, -l - 0.05), 1], [Vector3(0.8, 1.35, -l - 0.05), 0], [Vector3(-0.95, 3.0, l + 0.02), 0], [Vector3(0.95, 3.0, l + 0.02), 1]]:
 		var mi := MeshInstance3D.new()
@@ -52,12 +63,6 @@ func setup(t: Traffic, s: Signals) -> void:
 			o.light_color = col
 			_node.add_child(o)
 		_lights.append([m, q[1], o])
-	_siren = AudioStreamPlayer3D.new()
-	_siren.stream = Sounds.siren()
-	_siren.unit_size = 14.0
-	_siren.max_distance = 600.0
-	_siren.pitch_scale = 0.82
-	_node.add_child(_siren)
 
 
 ## An engine that will come through a signal on one of its approaches, from as far back as the streets allow.
@@ -84,7 +89,7 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 				var there: Vector3 = Traffic.along(l.pts, l.cum, maxf(6.0, l.length - from + more))[0]
 				if there.distance_to(traffic.focus) > Traffic.DROP - 25.0:
 					continue
-				var c := traffic.beacon_car(l.id, Vector3(0, -9999, 0), maxf(6.0, l.length - from + more), "engine")
+				var c := traffic.beacon_car(l.id, Vector3(0, -9999, 0), maxf(6.0, l.length - from + more), kind)
 				if c != null:
 					engine = c
 					goal = s
@@ -152,7 +157,7 @@ func to_address(door: Vector3) -> bool:
 				open.append([o, q[1] + o.length, route, q[3] + int(sees)])
 		starts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 		for s: Array in starts.slice(0, 12):
-			var c := traffic.beacon_car(s[1][0].id, goal, s[2], "engine")
+			var c := traffic.beacon_car(s[1][0].id, goal, s[2], kind)
 			if c != null:
 				c.route = s[1][2]
 				c.want = int(c.route.get(c.lane, c.want))
@@ -228,7 +233,7 @@ func answer(door: Vector3) -> void:
 ## The engine has pulled out into its lane: from here on it is one of the cars. False while there is no room.
 func take(start: Array, v: float) -> bool:
 	var there: bool = start[3] != Vector3.INF
-	var c := traffic.beacon_car(start[0], start[3] if there else Vector3(0, -9999, 0), start[1], "engine")
+	var c := traffic.beacon_car(start[0], start[3] if there else Vector3(0, -9999, 0), start[1], kind)
 	if c == null:
 		return false
 	c.v = v
@@ -316,17 +321,26 @@ func _blink() -> void:
 
 ## The emitter, seen by every detector ahead that it points at.
 func _flash() -> void:
-	var c := engine
+	for q: Array in shine(engine.pos, engine.dir):
+		if q[0] != _next:
+			_next = q[0]
+			passed.append([q[0], q[1], engine.v])
+
+
+## An emitter at a place, pointing one way: lights every detector that sees it. Gives the signals it stands at now
+## and whether each shows it a green: the player's ambulance has one too.
+func shine(pos: Vector3, dir: Vector3) -> Array:
+	var at := []
 	for s in signals.awake:
 		for a: Dictionary in s.approaches:
 			var q := int(a.phase)
 			var h := Vector3(a.heading[0], 0, a.heading[1])
-			var to := Vector3(a.stop[0] - c.pos.x, 0, a.stop[2] - c.pos.z)
+			var to := Vector3(a.stop[0] - pos.x, 0, a.stop[2] - pos.z)
 			var ahead := to.dot(h)
-			if c.dir.dot(h) < 0.9 or ahead > RANGE or ahead < -6.0 or absf(to.dot(Vector3(-h.z, 0, h.x))) > 16.0 + ahead * 0.06:
+			if dir.dot(h) < 0.9 or ahead > RANGE or ahead < -6.0 or absf(to.dot(Vector3(-h.z, 0, h.x))) > 16.0 + ahead * 0.06:
 				continue
 			if s.evp.has(q):
 				s.evp_seen[q] = 1.5
-			if ahead < 1.0 and s != _next:
-				_next = s
-				passed.append([s, s.aspect(a) in ["G", "GA"], c.v])
+			if ahead < 1.0:
+				at.append([s, s.aspect(a) in ["G", "GA"]])
+	return at
