@@ -1451,12 +1451,12 @@ func _draw(f: float) -> void:
 		var b := Basis.looking_at(c.old_dir.lerp(c.dir, f), Vector3.UP)
 		var turn := ""
 		if not c.link.is_empty():
-			turn = c.link.mv
+			turn = c.link.mv if not c.link.has("off") else ""
 		elif c.want >= 0:
 			var l := lane(c.lane)
 			if l.length - c.s < 55.0 and c.want < l.next.size():
 				turn = l.next[c.want].mv
-		_view.add(c.kind, Transform3D(b, p), c.paint, Color(1.0 if dark else 0.0, 1.0 if c.acc < -0.6 or c.v < 0.2 else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
+		_view.add(c.kind, Transform3D(b, p), c.paint, Color(1.0 if dark else 0.0, 1.0 if (c.acc < -0.6 or c.v < 0.2) and not c.link.has("off") else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
 		if far < 8100.0:
 			close.append([far, c, p, b])
 	_view.finish()

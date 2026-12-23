@@ -278,6 +278,11 @@ func _city() -> void:
 	check(not fu.on() and game.truck.fuel == 1.0, "off in practice")
 	fu.forced = true
 	GameState.fuel = Fuel.REALISTIC
+	if game.trade in Fueling.SEATED:
+		await get_tree().create_timer(1.5).timeout
+		check(not fu.on() and game.truck.fuel == 1.0 and fu.truck == null, "whoever works from a seat has no tank to fill")
+		_end()
+		return
 	await _until(func() -> bool: return fu.truck != null, 5.0)
 	check(fu.on() and fu.truck == game.truck and is_instance_valid(fu.filler), "asked for, it is on")
 	var f := fu.fuel

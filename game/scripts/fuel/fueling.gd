@@ -124,7 +124,7 @@ static func filler_at(t: Truck, sort: String) -> Vector3:
 	if t is EngineTruck:
 		return Vector3(side * 1.24, 0.80, 3.5)
 	if t is CityBus:
-		return Vector3(side * 1.27, 1.35, (t as CityBus).half() - 2.2)
+		return Vector3(side * 1.29, 1.05, (t as CityBus).half() - 1.4)      # under the windows, behind the rear wheel
 	if sort == "cruiser":
 		return Vector3(side * 0.94, 0.90, 1.50)
 	if t.kind == "ambulance":
@@ -365,7 +365,7 @@ func _fit(p: Premises.Place) -> void:
 		q.show.pixel_size = 0.0011
 		q.show.outline_size = 0
 		q.show.modulate = Color(0.75, 1.0, 0.8)
-		q.show.position = q.at + Vector3(0, 0.25, 0) + q.out * 0.004
+		q.show.position = q.at + Vector3(0, 0.10, 0) + q.out * 0.004
 		q.show.rotation.y = atan2(q.out.x, q.out.z)
 		q.show.visibility_range_end = 9.0
 		q.show.text = "FREE" if q.home else "READY"
@@ -406,6 +406,7 @@ func take(q: FuelStation.Pump, kind: String) -> bool:
 		return false
 	nozzle = {"pump": q, "kind": kind, "inn": false, "flow": false, "gal": 0.0, "each": price(q.place, kind)}
 	_short = false
+	(q.hung[kind] as Node3D).visible = false
 	_hand = FuelHud.nozzle(kind)
 	p.cam.add_child(_hand)
 	_hose = MeshInstance3D.new()
@@ -547,6 +548,8 @@ func hang_up() -> void:
 			x.queue_free()
 	_hand = null
 	_hose = null
+	if is_instance_valid(n.pump.hung[n.kind]):
+		n.pump.hung[n.kind].visible = true
 	if is_instance_valid(n.pump.show):
 		n.pump.show.text = "FREE" if n.pump.home else "READY"
 	if float(n.gal) < 0.05:
@@ -721,6 +724,6 @@ func _string(q: FuelStation.Pump) -> void:
 	if b.distance_squared_to(_drawn) < 0.0004:
 		return
 	_drawn = b
-	var a := q.at + Vector3(0, 0.36, 0) - q.out * 0.1
+	var a: Vector3 = q.from[nozzle.kind]
 	var low := minf(a.y, b.y) - 0.35
 	_hose.mesh = FuelHud.hose(a, Vector3((a.x + b.x) / 2.0, maxf(q.at.y - 1.1, low), (a.z + b.z) / 2.0), b)

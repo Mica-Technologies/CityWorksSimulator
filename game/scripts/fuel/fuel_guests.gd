@@ -293,11 +293,13 @@ func _run(q: Dictionary) -> void:
 		"in":
 			if c.v == 0.0 and c.s > q.stop - 1.0:
 				q.stage = "pump"
+				q.way["off"] = true     # the engine, and with it the lights at the back
 		"pump":
 			q.until -= LOOK
 			# One at a time to the street: their ways come together there.
 			if q.until <= 0.0 and not list.any(func(o: Dictionary) -> bool: return o.stage in ["edge", "out"]):
 				q.stage = "edge"
+				q.way.erase("off")
 				q.way.hold = q.edge
 		"edge":
 			if c.s > q.edge - 1.5 and _gap(c):
