@@ -349,6 +349,9 @@ func show_() -> void:
 	_doors.text = "DOORS CLOSED" if t.shut() else ("%s OPEN" % ("DOOR" if not t.stuck.is_empty() else ("LEFT DOORS" if t.open[0] or t.doors[0] > 0.0 else "RIGHT DOORS")))
 	_lamp.material_override = _look(GREEN if t.shut() else AMBER, 0.35)
 	var s := t.next_stop()
+	# Once it pulls out the platform behind is done with, as on the job card.
+	if t.state != "stop" and t.trip.has("i") and not t.path.stops.is_empty():
+		s = t.path.stops[mini(t.trip.i, t.path.stops.size() - 1)]
 	if s.is_empty() or t.state == "yard":
 		_next.text = "Yard" if t.state == "yard" else ""
 		_far.text = ""
