@@ -209,6 +209,7 @@ func _plant() -> void:
 	var p: Premises.Place = active.place
 	var kind: String = active.kind if active.kind != "inspect" else active.info.flaw
 	p.fire.held = true
+	wiring().loaded = ""
 	active.fault = FireFaults.plant(p, wiring(), kind, _rng)
 	if kind == "pull_latched":
 		game.watch.excuse(p)
@@ -329,7 +330,7 @@ func offer(c: Node, u: Usable) -> void:
 				return
 			if d.ext_used() and active.get("tried", {}).has(d):
 				u.act = _extinguisher.bind(d)
-				u.hint = "Hang the full one" if held else "Empty, and its pin is out. Bring a %s from the van" % Kit.low(part)
+				u.hint = "Hang the full one" if held else "Empty, and its pin is out. Bring %s from the van" % FireKit.an(Kit.low(part))
 			else:
 				u.act = _look_at.bind(d)
 				u.hint = "Checked. Look again" if active.get("tried", {}).has(d) else "Check the gauge, the pin and the seal"
@@ -489,6 +490,8 @@ func _touched(c: Node) -> void:
 		return
 	var d := c as Device
 	_mark(d)
+	if d.kind() == "valve" and d.valve_open:
+		active.info.shut = true
 	if d.kind() == "valve" and d.valve_open and not game.watch.on_test(active.place.id):
 		deed("untold")
 
@@ -643,6 +646,9 @@ func checks() -> Array:
 
 func ready_to_close() -> bool:
 	var l := checks()
+	# An inspection may leave things out, and pays for it. One that has hardly begun is not a report.
+	if active.get("kind") == "inspect" and l.filter(func(x: Array) -> bool: return x[1]).size() < 4:
+		return false
 	return set_up() and l.all(func(x: Array) -> bool: return x[1] or x.size() > 2)
 
 
@@ -689,7 +695,7 @@ func close(said: String) -> Dictionary:
 	if care < 18:
 		most = 2
 	if active.kind == "inspect":
-		var worth := [12, 8, 8, 8, 8, 6]
+		var worth := [9, 5, 6, 5, 5, 5]
 		var l := checks()
 		for i in worth.size():
 			if l[i][1]:

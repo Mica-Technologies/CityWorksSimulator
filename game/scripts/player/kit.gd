@@ -17,7 +17,8 @@ const KEYS := ["No. 2 cabinet key", "Police panel key", "P-17 padlock key"]
 const TOOLS := ["hands", "keys", "meter"]
 
 static var carried: Array[Dictionary] = []
-static var stock := {}
+static var stock := {}              # what the vehicle has: only the parts of this trade
+static var sorts: Array = []        # the parts of this trade; empty for all in the table
 static var chosen := 0
 static var tool := "hands"
 static var key := 0
@@ -27,7 +28,7 @@ static var spent := 0.0
 static func reset() -> void:
 	carried.clear()
 	stock.clear()
-	for k: String in PARTS:
+	for k: String in PARTS if sorts.is_empty() else sorts:
 		stock[k] = PARTS[k][2]
 	chosen = 0
 	tool = "hands"

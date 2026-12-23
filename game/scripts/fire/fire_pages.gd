@@ -142,7 +142,7 @@ func _active(b: VBoxContainer) -> void:
 	done.disabled = not t.ready_to_close()
 	b.add_child(done)
 	if done.disabled:
-		b.add_child(w._words("The report can be filed when the checks above are done." if j.kind != "inspect" else "The report can be filed when the panel is normal and the building is back in service. What you leave out counts against the inspection.", 17, UI.MUTED))
+		b.add_child(w._words("The report can be filed when the checks above are done." if j.kind != "inspect" else "The report can be filed when at least half is done, the panel is normal and the building is back in service. What you leave out counts against the inspection.", 17, UI.MUTED))
 
 
 func _file() -> void:

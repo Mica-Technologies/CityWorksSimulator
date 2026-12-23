@@ -94,6 +94,7 @@ func _ready() -> void:
 	if signal_parts.is_empty():
 		signal_parts = Kit.PARTS
 	Kit.PARTS = signal_parts
+	Kit.sorts = []
 	Kit.reset()
 	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild.call_deferred(s))
 	player.frozen = true
@@ -174,7 +175,9 @@ func _begin_fire(how: String) -> void:
 	trade = "fire"
 	jobs.practice = true
 	jobs.open.clear()
-	Kit.PARTS = FireKit.PARTS
+	# The signals out in the street still look up the names of their own parts.
+	Kit.PARTS = signal_parts.merged(FireKit.PARTS)
+	Kit.sorts = FireKit.PARTS.keys()
 	Kit.reset()
 	truck.be_van()
 	player.life = alarm

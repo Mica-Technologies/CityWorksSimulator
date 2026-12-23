@@ -157,17 +157,19 @@ func _add(id: String, done: bool, act: Array, do: String, why := "", know := "",
 
 
 func _place_of(d: Device) -> String:
-	return "%s in the %s" % [d.label().get_slice("(", 0).strip_edges().to_lower(), d.zone_label().to_lower()]
+	return FireKit.spot(d)
 
 
 func _fetch(part: String, why := "") -> void:
-	_add("get_" + part, Kit.has(part), ["fetch", "bins", part], "Take a %s from the van." % Kit.low(part) if part != "panel_battery" else "Take a pair of panel batteries from the van.", why)
+	_add("get_" + part, Kit.has(part), ["fetch", "bins", part], "Take %s from the van." % FireKit.an(Kit.low(part)) if part != "panel_battery" else "Take a pair of panel batteries from the van.", why)
 
 
 func _on_test() -> void:
 	var p: Premises.Place = _job.place
-	_add("test", game.watch.on_test(p.id), ["phone", "", "test"], "Call the monitoring station. Put the building on test.", "Every alarm goes to them, and they send Engine 4. On test they only write it down. This call comes before anything that could set the system off.", "Station: on test")
-	_add("people", p.fire.people_told, ["phone", "", "people"], "Tell the front desk you are testing.", "Otherwise everybody walks out into the car park, and next time they stay in their chairs.", "Front desk: told")
+	# Once all is proved the building goes back in service, and these two are over.
+	var over: bool = _fixed() and game.alarm.checks().slice(0, -1).all(func(c: Array) -> bool: return c[1])
+	_add("test", over or game.watch.on_test(p.id), ["phone", "", "test"], "Call the monitoring station. Put the building on test.", "Every alarm goes to them, and they send Engine 4. On test they only write it down. This call comes before anything that could set the system off.", "Station: on test")
+	_add("people", over or p.fire.people_told, ["phone", "", "people"], "Tell the front desk you are testing.", "Otherwise everybody walks out into the car park, and next time they stay in their chairs.", "Front desk: told")
 
 
 func _read_panel(know: String) -> void:
@@ -236,7 +238,7 @@ func _try(d: Device, done: bool, why: String, know := "") -> void:
 
 
 func _pull_latched(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
-	_read_panel("FIRE ALARM, silenced. A pull station: %s" % str(f.dev.zone_label()).to_lower())
+	_read_panel("FIRE ALARM, silenced. A pull station: %s" % FireKit.room(f.dev.zone_label()))
 	_add("find", not f.dev.latched, ["use", "dev"], "Find the pull station that is down, and reset it with the key.", "The panel names the room. A pulled handle stays down so that you can see who called.", "The handle is up again", f.dev)
 	_finish()
 
@@ -313,7 +315,7 @@ func _head_fused(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 	_read_panel("SUPERVISORY: the sprinkler valve is closed")
 	if f.dev.fused:
 		_fetch("sprinkler_head", "The same temperature and the same thread as the one that opened.")
-	_add("head", not f.dev.fused, ["use", "dev"], "Fit the new head: %s." % str(f.dev.zone_label()).to_lower(), "Before the valve, not after. An open head is an open tap.", "The head is whole", f.dev)
+	_add("head", not f.dev.fused, ["use", "dev"], "Fit the new head in %s." % FireKit.room(f.dev.zone_label()), "Before the valve, not after. An open head is an open tap.", "The head is whole", f.dev)
 	_on_test()
 	_add("open", f.valve.valve_open, ["use", "dev"], "Open the sprinkler control valve.", "Slowly, in life: water hammer breaks pipes. The supervisory signal clears by itself.", "The valve is open", f.valve)
 	_water_test(p)
@@ -321,7 +323,7 @@ func _head_fused(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 
 
 func _device_missing(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
-	_read_panel("OPEN CIRCUIT: a detector is missing, %s" % str(f.zone).to_lower())
+	_read_panel("OPEN CIRCUIT: a detector is missing in %s" % FireKit.room(f.zone))
 	var n := FireFaults.there(p, f)
 	if n == null:
 		_add("see", _seen.has("see"), ["read", "base"], "Look for the empty base on the ceiling.", "Painters take detectors down so that they stay clean, and leave them on a shelf.", "")
@@ -335,8 +337,8 @@ func _device_missing(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 
 
 func _zone_disabled(p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
-	_read_panel("ZONE DISABLED: %s" % str(f.zone).to_lower())
-	_add("enable", not p.system.zone_option(f.zone, "disabled"), ["panel", "panel", "Zones, ENABLE"], "Enable %s again." % str(f.zone).to_lower(), "While it was off, smoke in that room rang nothing.", "Every zone is on")
+	_read_panel("ZONE DISABLED: %s" % FireKit.room(f.zone))
+	_add("enable", not p.system.zone_option(f.zone, "disabled"), ["panel", "panel", "Zones, ENABLE"], "Enable %s again." % FireKit.room(f.zone), "While it was off, smoke in that room rang nothing.", "Every zone is on")
 	_on_test()
 	var l := FireFaults.smokes(p).filter(func(q: Device) -> bool: return q.zone_label() == f.zone)
 	_try(l[0], l.any(_proved), "Prove that the room is watched again.", "The room is watched")
@@ -374,7 +376,7 @@ func _detector_dusty(_p: Premises.Place, _w: FireWiring, f: Dictionary) -> void:
 	var d: Device = f.dev
 	_on_test()
 	_read_panel("The panel is normal now")
-	_add("events", _seen.has("events"), ["panel", "panel", "Events"], "Read the event list.", "Three alarms this week. Look at where they came from.", "All of them from one detector: %s" % d.zone_label().to_lower())
+	_add("events", _seen.has("events"), ["panel", "panel", "Events"], "Read the event list.", "Three alarms this week. Look at where they came from.", "All of them from one detector, in %s" % FireKit.room(d.zone_label()))
 	_add("clean", _fixed(), ["hold", "dev"], "Open that detector and blow it clean.", "Dust in the chamber scatters light just as smoke does. A steam kettle under it would do the same.", "The dust is out", d)
 	_try(d, _proved(d), "Clean is not enough. It has to answer to real smoke.", "It answers to smoke")
 	_finish()
@@ -414,7 +416,7 @@ func _inspect(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 		return
 	_mend_flaw(w, f)
 	var valve: Device = FireFaults.of_kind(p, ["valve"])[0]
-	_add("shut", _proved(valve) or not valve.valve_open, ["use", "dev"], "Shut the sprinkler valve, to see the panel notice.", "Its switch must show a supervisory signal before the wheel has turned twice.", "", valve)
+	_add("shut", _proved(valve) or _job.info.get("shut", false), ["use", "dev"], "Shut the sprinkler valve, to see the panel notice.", "Its switch must show a supervisory signal before the wheel has turned twice.", "", valve)
 	_add("open", _proved(valve), ["use", "dev"], "And open it again.", "This is the step nobody may forget.", "Valve switch works", valve)
 	var det: Array = near.call(FireFaults.of_kind(p, ["detector"]).filter(func(d: Device) -> bool: return not _job.tried.has(d)))
 	if not det.is_empty():

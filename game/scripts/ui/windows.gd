@@ -284,7 +284,7 @@ func _parts(v: VBoxContainer) -> void:
 	v.add_child(_words("What the %s carries. Orders come with the morning delivery; a courier brings one today for $%d. Take parts out at its doors." % ["truck" if game.trade == "signal" else "van", int(Career.RUSH)], 18, UI.MUTED))
 	var b := _scroll(v)
 	b.add_theme_constant_override("separation", 4)
-	for k: String in Kit.PARTS:
+	for k: String in Kit.stock:
 		var row := HBoxContainer.new()
 		row.custom_minimum_size.y = 46
 		row.add_theme_constant_override("separation", 14)
@@ -765,7 +765,7 @@ func _bins() -> void:
 	left.add_child(UI.label("In the truck" if game.trade == "signal" else "In the van", 20, UI.TEXT, true))
 	var b := _scroll(left)
 	b.add_theme_constant_override("separation", 4)
-	for k: String in Kit.PARTS:
+	for k: String in Kit.stock:
 		var row := HBoxContainer.new()
 		row.add_child(_words(Kit.PARTS[k][0]))
 		row.add_child(UI.label("$%s" % Hud.money(Kit.PARTS[k][1]), 17, UI.MUTED))

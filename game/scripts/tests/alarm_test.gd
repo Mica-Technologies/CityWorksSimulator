@@ -122,7 +122,11 @@ func press(text: String, id := "") -> bool:
 	return false
 
 
+var _step := {}
+
+
 func obey(st: Dictionary, kind: String) -> void:
+	_step = st
 	var c := game.fire_coach
 	var verb: String = st.act[0]
 	if game.windows.busy() and (verb != "panel" or game.windows.open_ != "panel") and verb != "phone" and verb != "wait":
@@ -271,7 +275,7 @@ func aim(what: String, at: Vector3) -> Usable:
 
 ## The crosshair is on what the walk-through means.
 func right(u: Usable) -> bool:
-	var st: Dictionary = game.fire_coach.step
+	var st := _step
 	if st.is_empty():
 		return false
 	if st.get("at") is Device:
