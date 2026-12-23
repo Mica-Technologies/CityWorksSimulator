@@ -42,6 +42,8 @@ for (const t of ['paving', 'road', 'sanitation']) jobs.push(['street-' + t, ['re
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
+jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
+for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'flag', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0], ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
 jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--test']]);
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
@@ -53,7 +55,7 @@ jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--cit
 jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
 jobs.push(['radio-system', ['res://scenes/radio_net_test.tscn', '--', '--test']]);
 jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
-for (const p of ['radio,cell,paving,water', 'power,sanitation,road', 'snow,engine']) jobs.push(['share-city-' + p.split(',')[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
+for (const p of ['radio,cell,paving,water', 'power,sanitation,road', 'snow,engine', 'zone']) jobs.push(['share-city-' + p.split(',')[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
 let bad = 0;
 await Promise.all(Array.from({ length: wide }, async () => { while (jobs.length) if (!(await run(...jobs.shift()))) bad++; }));
 console.log(bad ? `${bad} failed` : 'all passed');

@@ -115,7 +115,7 @@ func _go() -> void:
 	ok(Party.open(PORT), "a company opens")
 	await _joins()
 	# The two with a truck of their own come last: nobody goes back to the van from one of those.
-	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["snow", ["priority"]], ["engine", ["car_fire", "wires"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]]]:
+	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["snow", ["priority"]], ["engine", ["car_fire", "wires"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]], ["zone", ["inspect", "flag"]]]:
 		if not GameState.args.has("only") or t[0] in str(GameState.args.only).split(","):
 			await _trade(t[0], t[1])
 	await _sends()

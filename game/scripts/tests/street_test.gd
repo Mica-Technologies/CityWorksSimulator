@@ -1,7 +1,7 @@
 extends Node
 ## The street trades in the real city, with no screen: the things that go wrong between the parts, and what a job
 ## leaves behind. One trade at a time:
-##   godot --headless --path game res://scenes/street_test.tscn -- --test --trade=paving   (or road, sanitation)
+##   godot --headless --path game res://scenes/street_test.tscn -- --test --trade=paving   (or road, sanitation, zone)
 
 var bad := 0
 var n := 0
@@ -266,3 +266,149 @@ func _sanitation() -> void:
 	await wait(0.1)
 	ok(get_tree().get_nodes_in_group("trash_piles").is_empty(), "the loader has pushed both back: %d left" % get_tree().get_nodes_in_group("trash_piles").size())
 	ok(is_instance_valid(s._loader) and s._push.is_empty(), "and stands where it did")
+
+
+# ---------------------------------------------------------------- the work zone crew
+
+func _zone() -> void:
+	var c := game.zone
+	for k: String in ZoneCrew.KINDS:
+		var streets := {}
+		for i in 8:
+			var j := c.make(k)
+			if j.has("edge"):
+				streets[j.edge] = true
+		ok(streets.size() > 2, "%s: places on %d streets" % [k, streets.size()])
+	for k: String in GameState.args.get("only", "walk,shoulder,shoulder,onelane,shift,lane,inspect,inspect,inspect,takedown,mobile,flag,flag_busy").split(","):
+		await _zone_job(k)
+	await _by_hand()
+	# A zone for somebody else.
+	var got := false
+	for i in 40:
+		var e: Dictionary = game.main.world.net.edges[(i * 97) % game.main.world.net.edges.size()]
+		var j := c.request(Vector3(e.pts[0], 0, e.pts[1]), "The tree crew")
+		got = got or not j.is_empty()
+	ok(got, "another crew can ask for one")
+	c.open.clear()
+
+
+func _node_at(c: ZoneCrew, at: Vector3) -> Node3D:
+	var best: Node3D = null
+	for n: Node3D in c.zone._all():
+		if best == null or n.global_position.distance_to(at) < best.global_position.distance_to(at):
+			best = n
+	return best
+
+
+func _go(at: Vector3, look: Vector3) -> void:
+	at.y = game.main.world.ground(at, at.y, at.y + 2.0) + 0.05
+	game.player.global_position = at
+	game.player.velocity = Vector3.ZERO
+	game.player.face(atan2(-look.x, -look.z))
+
+
+## A whole job, one step of the walk-through after another.
+func _zone_job(k: String) -> void:
+	var c := game.zone
+	var j := c.make(k)
+	c.take(j)
+	await get_tree().process_frame
+	c.helper.on = true
+	await c.go_to(j)
+	await wait(0.2)
+	var name_ := "%s (%s, %s)" % [k, j.app, j.spot]
+	ok(is_instance_valid(c._scene), "%s: the street is ready" % name_)
+	if k == "inspect":
+		ok(not c.zone.judged().ok and c.zone.judged().notes.size() > 1, "%s: something is wrong with it: %s" % [name_, c.zone.judged().notes])
+	var last := ""
+	var same := 0
+	var end := Time.get_ticks_msec() + 100000
+	# Faster than the traffic can be stepped, it would fall behind the clock.
+	Engine.time_scale = 3.0 if k.begins_with("flag") else 5.0
+	while Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+		c.helper.refresh()
+		var s: Dictionary = c.helper.step
+		if s.is_empty():
+			continue
+		if s.id == "report":
+			break
+		var waits: bool = s.act[0] == "wait"
+		same = same + 1 if s.id == last and not waits and not s.id.begins_with("set_") and not s.id.begins_with("in_") else 0
+		last = s.id
+		if same > 12:
+			break
+		_zone_step(c, s)
+	Engine.time_scale = 1.0
+	await wait(0.1)
+	c.helper.refresh()
+	ok(c.helper.step.get("id", "") == "report", "%s: the walk-through leads to the report, and not to %s: %s" % [name_, c.helper.step.get("id", "nothing"), c.helper.step.get("do", "")])
+	var open: Array = c.checks().filter(func(x: Array) -> bool: return not x[1])
+	ok(open.is_empty(), "%s: everything is done %s" % [name_, open])
+	if not open.is_empty():
+		c.give_up()
+		return
+	var r := c.close(k)
+	ok(r.total >= 90, "%s: %d marks %s" % [name_, r.total, r.notes])
+	await wait(0.1)
+	var t: Traffic = game.main.traffic
+	ok(t.flags.is_empty() and t.rules.is_empty() and t.closed.is_empty() and c.hands.held == "", "%s: the street is as it was" % name_)
+
+
+func _zone_step(c: ZoneCrew, s: Dictionary) -> void:
+	var id: String = s.id
+	var at: Vector3 = s.at if s.at is Vector3 else Vector3.ZERO
+	if id.begins_with("get_") or id.begins_with("put_"):
+		c._grab(id.substr(4))
+	elif id.begins_with("set_"):
+		c._clicked(id.substr(4), at)
+	elif id.begins_with("in_") or id in ["wrong", "loose"]:
+		c._reach(_node_at(c, at))
+	match id:
+		"board", "off": c.truck.turn_board()
+		"down", "up", "fold": c.truck.fold()
+		"stand": c.zone._pointed(_node_at(c, at))
+		"face":
+			var n := _node_at(c, at)
+			var m: Dictionary = c.zone.marks.filter(func(q: Dictionary) -> bool: return q.node == n)[0]
+			_go(n.global_position + m.face * 2.0, -m.face)
+			c.zone.turn(n)
+		"post":
+			var way := 1.0 if int(c.active.end) == 0 else -1.0
+			_go(at, -c.zone.ahead_() * way)
+		"palm", "wave": c.signal_()
+		"slow", "stop": c.flip()
+		"give", "ask": c.radio()
+		"in": c.truck.put(c.at_(float(ZoneCrew.SPOTS[c.active.info.spot]) - 30.0, 7.1), c.ahead_())
+		"park": c.truck.put(at, c.ahead_())
+		"out", "step":
+			if c.truck.driver:
+				c.truck.get_out()
+
+
+## With nobody to tell where things go, they stay where they are put, and are measured there.
+func _by_hand() -> void:
+	var c := game.zone
+	c.take(c.make("onelane"))
+	await get_tree().process_frame
+	c.helper.on = false
+	await c.go_to(c.active)
+	await wait(0.4)
+	ok(not c.zone.exact, "nothing snaps")
+	for m in c.zone.marks:
+		_go(m.at + m.face * 1.4, -m.face)
+		c._clicked(m.kind, m.at + Vector3(0.3, 0, 0.2))
+	ok(c.zone.complete() and c.zone.judged().ok, "set out by eye, it passes: %s" % [c.zone.judged().notes])
+	var n: Node3D = c.zone.marks[0].node
+	ok(n.global_position.distance_to(c.zone.marks[0].at) > 0.2, "and stands where it was put")
+	c.zone.take_node(n)
+	c.zone.put("ahead", c.zone.marks[1].at + c.zone.marks[1].face * 8.0, c.zone.marks[1].face)
+	ok(not c.zone.judged().ok, "a sign too close is seen")
+	c.give_up()
+	await wait(0.1)
+	c.take(c.make("onelane"))
+	await c.go_to(c.active)
+	c._clicked("cone", c.zone.marks[8].at)
+	ok(c.did("blame") == 1, "cones before signs are blamed")
+	c.give_up()
+	await wait(0.1)
