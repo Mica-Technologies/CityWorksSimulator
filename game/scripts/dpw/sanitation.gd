@@ -408,6 +408,60 @@ func _part_load() -> void:
 	active.info.first = k.load_kg()
 
 
+# ---------------------------------------------------------------- a job half done
+
+## A load that burns starts over: fire engine, flames and all are not put back halfway.
+func pack_job() -> Dictionary:
+	if active.info.has("fire") and not active.info.has("fire_out") or active.has("closing"):
+		return {}
+	var k := truck.packer
+	var d := _as_it_stands()
+	d.driving = driving
+	d.truck = truck.pack()
+	d.packer = Unfinished.props(k, ["gate", "eject", "stop", "key", "locked", "oil", "hot_oil", "air", "heat", "faults", "cycles", "mix", "auto_pack"])
+	if k.faults.has("jam"):
+		d.packer.merge(Unfinished.props(k, ["slide", "sweep", "ram"]))
+	d.hopper = k.hopper.map(func(i: Dictionary) -> Array: return [i.kind, i.get("seed", 0), i.kg, i.need, i.s])
+	d.repair = repair.kept()
+	d.strain = TrashHands.of(game.player).strain
+	if route:
+		d.route = route.kept()
+	if station:
+		d.scale = Unfinished.props(station, ["gross", "on_floor", "_done"])
+	return d
+
+
+## The arm, the forks and the plates are at rest again, and what was on them is at the curb. What lay in the hopper lies
+## there still, but not pressed yet.
+func unpack_job(d: Dictionary) -> bool:
+	if d.driving != driving or (route != null) != d.has("route"):
+		return false
+	if route and not route.keep(d.route):
+		return false
+	var k := truck.packer
+	var lay := k.hopper.duplicate()
+	k.hopper.clear()
+	truck.rig.crush.clear()
+	for i: Dictionary in lay:
+		if is_instance_valid(i.node):
+			i.node.queue_free()
+	k.hopper_kg = 0.0
+	truck.unpack(d.truck)
+	for q: Array in d.hopper:
+		var i := TrashItem.make(q[0], q[1], q[2])
+		truck.get_parent().add_child(i)
+		i.global_position = truck.to_global(truck.hopper_mid() - Vector3(0, 0.5, 0))
+		truck.load_(i, q[4])
+		k.hopper[-1].need = q[3]
+	Unfinished.set_props(k, d.packer)
+	repair.keep(d.repair)
+	TrashHands.of(game.player).strain = d.strain
+	if station and d.has("scale"):
+		Unfinished.set_props(station, d.scale)
+	# Last, for the loading was not done twice.
+	return super(d)
+
+
 func scenery() -> Array:
 	return ([route] if is_instance_valid(route) else []) + get_tree().get_nodes_in_group("trash_piles")
 

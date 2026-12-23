@@ -453,6 +453,73 @@ func _lower(s: Dictionary) -> void:
 		s.erase("car")
 
 
+# ---------------------------------------------------------------- for the save
+
+## What has changed since the round was planned: the same seed plans the rest of it again.
+func kept() -> Dictionary:
+	var out := []
+	for s in stops:
+		var d := {"done": s.done, "missed": s.missed, "elems": []}
+		if s.has("slid"):
+			d.stand = [s.slid, s.along, s.t, s.r, s.at]
+		for e: Dictionary in s.elems:
+			var q := {}
+			for k: String in ["got", "gone", "late", "empty", "things", "place"]:
+				if e.has(k):
+					q[k] = e[k]
+			var n: Variant = e.node
+			if is_instance_valid(n):
+				# One that hangs on the truck is back at the curb.
+				if n is TrashCart:
+					q.empty = n.empty
+				if n is TrashCart or n is TrashDumpster:
+					q.things = n.things
+				if n.is_inside_tree() and not (n is TrashCart and n.hung or n is TrashDumpster and n.ridden) and n.get_parent() == self:
+					q.place = n.global_transform
+			d.elems.append(q)
+		out.append(d)
+	var loose := []
+	for i in get_children():
+		if i is TrashItem and not i.has_meta("elem") and not i.is_queued_for_deletion():
+			loose.append([i.kind, i.seed_, i.kg, i.global_transform, stops.find_custom(func(s: Dictionary) -> bool: return is_same(s, i.stop)), i.has_meta("left")])
+	return {"stops": out, "loose": loose}
+
+
+## False when it is another round than the one that was saved.
+func keep(d: Dictionary) -> bool:
+	if d.stops.size() != stops.size():
+		return false
+	for n in stops.size():
+		var s := stops[n]
+		var q: Dictionary = d.stops[n]
+		if q.elems.size() != s.elems.size():
+			return false
+		if s.up:
+			_lower(s)
+		s.done = q.done
+		s.missed = q.missed
+		if q.has("stand"):
+			s.slid = q.stand[0]
+			s.along = q.stand[1]
+			s.t = q.stand[2]
+			s.r = q.stand[3]
+			s.at = q.stand[4]
+		for k in s.elems.size():
+			(s.elems[k] as Dictionary).erase("place")
+			(s.elems[k] as Dictionary).merge(q.elems[k], true)
+	for q: Array in d.loose:
+		var i := TrashItem.make(q[0], q[1], q[2])
+		if int(q[4]) >= 0:
+			i.stop = stops[int(q[4])]
+		if q[5]:
+			i.set_meta("left", true)
+		i.freeze = true
+		add_child(i)
+		i.global_transform = q[3]
+	_t = 0.0
+	return true
+
+
 # ---------------------------------------------------------------- what has been done
 
 ## Something went into the truck, or was tagged.
