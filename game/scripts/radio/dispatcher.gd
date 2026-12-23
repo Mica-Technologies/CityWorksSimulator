@@ -28,7 +28,7 @@ const SIGNAL_CALLS := {
 	"surge": "dark", "evp_dead": "evp", "evp_stuck": "long_green", "rail_stuck": "no_green", "rail_short": "rail", "monitor": "flash",
 	"contactor": "flash", "splice": "flash", "ground": "dark", "pole": "pole",
 	"cam_dirty": "long_green", "cam_dead": "long_green", "radar_dead": "long_green", "cam_aim": "no_green", "zones": "no_green",
-	"radar_aim": "no_green", "puck_flat": "one_lane", "fish_dead": "all_long", "puck_hub": "all_long",
+	"radar_aim": "no_green", "puck_flat": "one_lane", "fish_dead": "all_long", "puck_hub": "all_long", "bike_min": "timing",
 }
 const CAUSES := ["smoke", "heat", "pull", "flow", "caller"]
 
