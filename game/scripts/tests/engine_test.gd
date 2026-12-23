@@ -176,6 +176,19 @@ func _trains() -> void:
 			over += 1 if c.out[p] == Controller.G else 0
 	check(c.rail_st == Controller.TRAIN_DWELL and over == 0, "the hand button gives no green to the track under a train: %d ticks" % over)
 
+	# The signal starts again out of flash with the train still there.
+	c = by_track()
+	c.rail_in = true
+	run(c, 60.0)
+	c.leave_flash()
+	run(c, 12.0)
+	check(c.state == Controller.RUN and c.rail_st == Controller.CLEAR_TRACK, "after a restart under a train the track is cleared first, not state %d" % c.rail_st)
+	n = 0
+	while c.rail_st == Controller.CLEAR_TRACK and n < 900:
+		c.tick()
+		n += 1
+	check(c.rail_st == Controller.TRAIN_DWELL and c.rail_t >= c.prog.rail_green - 0.05, "and has its whole green")
+
 
 func by_track() -> Controller:
 	var c := unit([1, 2, 3, 4, 5, 6, 8], [4])

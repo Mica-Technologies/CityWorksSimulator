@@ -195,6 +195,10 @@ func _start_out() -> void:
 func _begin() -> void:
 	group = 0
 	pending = -1
+	# A train or an engine that is there already is dealt with from the beginning.
+	rail_st = NO_TRAIN
+	pre = 0
+	_pre_was = 0
 	for r in 2:
 		iv[r] = IDLE
 		phase[r] = 0
