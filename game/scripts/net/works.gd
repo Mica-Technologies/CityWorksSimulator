@@ -21,6 +21,7 @@ var _way := 0
 var _ask := []                       # [peer, key] still to be sent
 var _t := {}
 var _station := []
+var _wanted := {}                    # peer -> [the address they need an engine at, until when, when to try next]
 var _fault0 := PackedByteArray()
 var _faults := [0, {}, {}]           # the lamps as they were, those broken since and those mended
 
@@ -157,6 +158,7 @@ func welcome(b: Variant) -> void:
 func went(id: int) -> void:
 	_viewers.erase(id)
 	_ways.erase(id)
+	_wanted.erase(id)
 	_ask = _ask.filter(func(q: Array) -> bool: return q[0] != id)
 	if _seen.has(id):
 		if is_instance_valid(_seen[id]):
@@ -174,6 +176,8 @@ func left(was_guest: bool) -> void:
 		went(id)
 	if was_guest:
 		GameState.outages = []
+		if is_instance_valid(_for) and _for.winter.heard:
+			_for.winter.end()
 	elif is_instance_valid(_for):
 		var others := {}
 		for t: Dictionary in facts.known.values():
@@ -186,6 +190,7 @@ func left(was_guest: bool) -> void:
 	facts.me = 1
 	_show = Show.new()
 	_viewers.clear()
+	_wanted.clear()
 	_ask.clear()
 	_way = 0
 
@@ -205,6 +210,8 @@ func tick(delta: float) -> void:
 			Party._tell(q[0], "shape", Party._pack([q[1], _show.pack(q[1])]))
 		if Party.led == 0 and not Party.followers.is_empty():
 			_say_station()
+	if not _wanted.is_empty():
+		_send_engines()
 	for c: Crew in _for.crews.values():
 		if not c.mine():
 			c.look_on(delta)
@@ -250,8 +257,7 @@ func take(from: int, kind: String, data: Variant) -> bool:
 			if from == Party.led:
 				Party.game.main.dress.turnout.follow(data)
 		"engine":
-			if from in Party.followers:
-				_engine(data)
+			_engine(from, data)
 		_: return false
 	return true
 
@@ -360,22 +366,44 @@ func _say_station() -> void:
 			Party._toss(id, "station", now)
 
 
-## Somebody whose streets are run from here needs an engine, or has done with it.
-func _engine(d: Array) -> void:
+## Somebody needs an engine, or has done with it. They know that their streets are run from here before this computer
+## does, so what they ask for is kept until it does.
+func _engine(from: int, d: Array) -> void:
 	var f: FireRuns = Party.game.fire
 	match str(d[0]):
 		"to":
-			var busy: bool = f.rolling != null or f.engine != null and f.engine in f.traffic.cars
-			if not (busy and f._called.distance_to(d[1]) < 60.0):
-				if not f.to_address(d[1]):
-					f.answer(d[1])
+			_wanted[from] = [d[1], Party.now() + 10.0, 0.0]
 		"leave":
-			if f._called.distance_to(d[1]) < 60.0:
+			_wanted.erase(from)
+			if from in Party.followers and f._called.distance_to(d[1]) < 60.0:
 				f.leave()
 		"pass":
 			var s := Party._site(d[1])
-			if s:
+			if s and from in Party.followers:
 				f.send(s, int(d[2]))
+
+
+func _send_engines() -> void:
+	for id: int in _wanted.keys():
+		var q: Array = _wanted[id]
+		if Party.now() > q[1]:
+			_wanted.erase(id)
+		elif Party.led == 0 and id in Party.followers and Party.now() >= q[2]:
+			q[2] = Party.now() + 1.0
+			if _send_engine(q[0]):
+				_wanted.erase(id)
+
+
+## False when none could go: the station may not stand yet, or another one is just pulling out.
+func _send_engine(door: Vector3) -> bool:
+	var f: FireRuns = Party.game.fire
+	var busy: bool = f.rolling != null or f.engine != null and f.engine in f.traffic.cars
+	if busy and f._called.distance_to(door) < 60.0:
+		return true
+	if f.to_address(door):
+		return true
+	f.answer(door)
+	return Party.game.main.dress.turnout.state == "muster" and f.rolling == null
 
 
 ## Asks whoever runs the streets here. False when that is this computer.

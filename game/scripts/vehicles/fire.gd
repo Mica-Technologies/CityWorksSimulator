@@ -252,7 +252,14 @@ func take(start: Array, v: float) -> bool:
 
 ## The engine sent to an address stands in front of it.
 func at_door() -> bool:
-	return engine != null and _door != Vector3.INF and engine.v < 0.4 and engine.pos.distance_to(_door) < 24.0
+	return engine != null and _door != Vector3.INF and engine.v < 0.4 and engine.pos.distance_to(_door) < (34.0 if traffic.led else 24.0)
+
+
+## Where an engine is wanted just now, or INF.
+func address() -> Vector3:
+	if turnout and turnout.state in ["muster", "out"] and not turnout._shown:
+		return _called if turnout._start[3] != Vector3.INF else Vector3.INF
+	return _called if engine != null and _door != Vector3.INF else Vector3.INF
 
 
 ## It goes home, with its lights off, as any other vehicle.
