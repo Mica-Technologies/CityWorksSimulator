@@ -145,6 +145,8 @@ func _go() -> void:
 		await get_tree().process_frame
 		Input.action_release("work")
 		g.player.global_transform = stood
+	# The city has to have followed the player back, or it may still take down what is far from the cabinet.
+	await until(func() -> bool: return g.main.premises.focus.distance_to(g.where()) < 1.0)
 	# One that stays: what is up only because the cabinet was near it is taken down again before anybody comes.
 	var stays := func(q: Premises.Place) -> bool: return q.ready and q.gap(g.where()) < Premises.DROP and not Share.building(q).doors.is_empty()
 	ok(await until(func() -> bool: return g.main.premises.places.any(stays), 60.0), "a building stands near the host")
