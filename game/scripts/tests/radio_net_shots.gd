@@ -86,7 +86,7 @@ func shot(name_: String, from: Vector3, to: Vector3, fov := 35.0) -> void:
 
 func _handhelds(h: Node3D) -> void:
 	var i := 0
-	for m: Array in [["TH-100", {}], ["TH-80", {"color": "hivis"}], ["TH-80", {}], ["QT-5", {}], ["TH-100", {}]]:
+	for m: Array in [["TB-41", {}], ["TB-38", {"color": "hivis"}], ["TB-38", {}], ["QT-5", {}], ["TB-41", {}]]:
 		var r := RadioArt.handheld(m[0], m[1])
 		r.position.x = 0.22 - i * 0.11
 		h.add_child(r)
@@ -98,7 +98,7 @@ func _handhelds(h: Node3D) -> void:
 
 
 func _close(h: Node3D) -> void:
-	var r := RadioArt.handheld("TH-100")
+	var r := RadioArt.handheld("TB-41")
 	h.add_child(r)
 	net.radios[7100470].pos = Vector3(4900, 0, -4900)
 	RadioArt.show_radio(r, net, 7100470)
@@ -117,9 +117,9 @@ func _belt(h: Node3D) -> void:
 		list.append(p)
 	for i in 30:
 		await get_tree().process_frame
-	RadioArt.on_belt(list[0], RadioArt.handheld("TH-100"))
-	RadioArt.on_belt(list[1], RadioArt.handheld("TH-80", {"color": "hivis"}))
-	var held := RadioArt.handheld("TH-100")
+	RadioArt.on_belt(list[0], RadioArt.handheld("TB-41"))
+	RadioArt.on_belt(list[1], RadioArt.handheld("TB-38", {"color": "hivis"}))
+	var held := RadioArt.handheld("TB-41")
 	h.add_child(held)
 	list[2].phone = true
 	for i in 40:
@@ -264,7 +264,7 @@ func _pages(h: Node3D) -> void:
 ## Held up in front of the player, with a yard to look at.
 func _hand(h: Node3D) -> void:
 	_place(h, "southwest")
-	var r := RadioArt.handheld("TH-100")
+	var r := RadioArt.handheld("TB-41")
 	cam.add_child(r)
 	RadioArt.show_radio(r, net, 7100402)
 	RadioArt.in_view(r)

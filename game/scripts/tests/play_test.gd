@@ -59,10 +59,18 @@ func _go() -> void:
 		GameState.trade = "sanitation"
 		await game.begin("practice")
 		await TrashPlay.new(self).call(part)
+	elif part.begins_with("bus"):
+		GameState.trade = "bus"
+		await game.begin("practice")
+		await BusPlay.new(self).call(part)
 	elif part.begins_with("road"):
 		GameState.trade = "road"
 		await game.begin("practice")
 		await RoadPlay.new(self).call(part)
+	elif part.begins_with("police"):
+		GameState.trade = "police"
+		await game.begin("practice")
+		await PolicePlay.new(self).call(part)
 	elif part.begins_with("plow"):
 		GameState.trade = "snow"
 		await game.begin("practice")
@@ -208,6 +216,76 @@ func _menus() -> void:
 	for t: String in ["settings", "tablet", "pause"]:
 		w.show_(t)
 		await show.call("m_large_" + t)
+	# The front page has the most on it: in both looks, in a small window, and at the largest size the settings
+	# allow. Trades that are not there yet stand in for the ones to come.
+	w._was = "title"
+	var more: Array[Crew] = []
+	for i in maxi(0, 18 - game.crews.size()):
+		var c := Crew.new()
+		c.id = "more_%d" % i
+		c.title = "Another trade"
+		c.group = Windows.GROUPS[i % Windows.GROUPS.size()]
+		game.crews[c.id] = c
+		more.append(c)
+	for size: Array in [[1600, 900, 1.0], [1600, 900, 1.4], [1600, 900, 1.6], [1280, 720, 1.0], [1280, 720, 1.4]]:
+		get_window().size = Vector2i(size[0], size[1])
+		GameState.ui_scale = size[2]
+		for mode: String in ["dark", "light"]:
+			GameState.colours = 1 if mode == "dark" else 2
+			GameState.save_settings()
+			await frames(4)
+			var name_ := "m_title_%d_%d_%s" % [size[1], roundi(size[2] * 100.0), mode]
+			w._asked = ""
+			w.show_("title")
+			await show.call(name_)
+			await _every_trade(w)
+			await pic(name_ + "_end")
+			w._asked = "fire"
+			w.show_("title")
+			await show.call(name_ + "_trade")
+			w._asked = ""
+	get_window().size = Vector2i(1600, 900)
+	GameState.ui_scale = 1.0
+	GameState.save_settings()
+	for c in more:
+		game.crews.erase(c.id)
+		c.free()
+	w.show_("title")
+
+
+## Every trade on the front page can be brought into view with the keyboard, the whole card of it, and a
+## gamepad gets from the first to the last and on to the foot.
+func _every_trade(w: Windows) -> void:
+	var opens := w._root.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Open")
+	ok(opens.size() == game.crews.size() + 1, "the front page has every trade: %d" % opens.size())
+	for b: Button in opens:
+		b.grab_focus()
+		await frames(4)
+		var card: Control = b.get_parent().get_parent()
+		var c: Node = b
+		while c and not c is ScrollContainer:
+			c = c.get_parent()
+		ok(c != null and (c as Control).get_global_rect().grow(1.0).encloses(card.get_global_rect()), "a trade comes into view: %s in %s" % [card.get_global_rect(), (c as Control).get_global_rect()])
+	opens[0].grab_focus()
+	await frames(4)
+	var been := {}
+	for i in 30:
+		been[get_viewport().gui_get_focus_owner()] = true
+		for down: bool in [true, false]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = JOY_BUTTON_DPAD_DOWN
+			e.pressed = down
+			Input.parse_input_event(e)
+			await frames(2)
+	var at := get_viewport().gui_get_focus_owner() as Button
+	ok(at != null and at.text in ["Settings", "Play together", "Credits", "Quit"], "a gamepad gets down to the foot: %s" % (at.text if at else "nowhere"))
+	var grids := {}
+	for b: Button in opens:
+		if been.has(b):
+			grids[b.get_parent().get_parent().get_parent()] = true
+	ok(grids.size() == Windows.GROUPS.size(), "through every kind of trade: %d" % grids.size())
+	opens[-1].grab_focus()
+	await frames(4)
 
 
 func _scrolled(c: Node) -> bool:
@@ -219,10 +297,16 @@ func _scrolled(c: Node) -> bool:
 
 
 func pic(name_: String) -> void:
-	await frames(12)
 	if DisplayServer.get_name() == "headless":
-		return      # nothing is drawn, and the wait for it would never end
-	await RenderingServer.frame_post_draw
+		await frames(12)
+		return      # nothing is drawn
+	# A system may leave a window that is behind others undrawn, and then no drawing would ever be done to
+	# wait for: ask for it.
+	for i in 12:
+		await get_tree().process_frame
+		if not DisplayServer.window_can_draw():
+			RenderingServer.force_draw()
+	RenderingServer.force_draw()
 	get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s.jpg" % name_, 0.9)
 
 
@@ -587,7 +671,7 @@ func _walkers() -> void:
 			var man := s.lit(s.ped_lamps[pj][1])
 			ok(man == (want[1] == "walk") and hand == (want[1] != "walk"), "crosswalk %s: hand %s, walk %s" % [want[1], hand, man])
 			ok((s.ctl.countdown(ph) >= 0) == (want[1] == "clear"), "crosswalk %s: countdown %d" % [want[1], s.ctl.countdown(ph)])
-			await RenderingServer.frame_post_draw
+			RenderingServer.force_draw()
 			get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_ped_%s.jpg" % want[1], 0.92)
 		eye.look_at_from_position(mid + f * 16.0 - Vector3(0, 1.1, 0), mid - Vector3(0, 0.6, 0))
 		await pic("ped_far")
@@ -1815,7 +1899,7 @@ func _crash(sorts: Array) -> void:
 			if e.wrecks[0].global_position.distance_to(cam.global_position) > 5.0:
 				cam.look_at(e.wrecks[0].global_position + Vector3(0, 0.6, 0))
 			if not shots.is_empty() and (Time.get_ticks_msec() - t1) / 1000.0 > shots[0]:
-				await RenderingServer.frame_post_draw
+				RenderingServer.force_draw()
 				get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s_%d.jpg" % [how, 5 - shots.size()], 0.9)
 				shots.pop_front()
 		print("heights ", e.wrecks.map(func(x: Wreck) -> Array: return [snappedf(x.global_position.y - game.main.world.ground(x.global_position, x.global_position.y, x.global_position.y + 0.3), 0.01), x.global_basis.y.snappedf(0.01)]))

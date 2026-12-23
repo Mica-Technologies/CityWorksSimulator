@@ -15,6 +15,7 @@ var game: Game
 var id := ""
 var title := ""                     # on the front page
 var icon := "wrench"
+var group := "Public works"         # the heading it stands under on the front page
 var company := ""
 var blurb := ""                     # one line on the front page
 var pitch := ""                     # what the work is, on the trade's own page

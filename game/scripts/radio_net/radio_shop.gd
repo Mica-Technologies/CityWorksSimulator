@@ -21,7 +21,7 @@ static func bench(w: RadioWorld, n: int) -> RadioShop:
 	s.world = w
 	s.number = n
 	var r: Dictionary = w.net.radios[n]
-	s._radio = RadioArt.handheld("TH-80" if r.use == "fire" else ("QT-5" if r.use == "works" else "TH-100"))
+	s._radio = RadioArt.handheld("TB-38" if r.use == "fire" else ("QT-5" if r.use == "works" else "TB-41"))
 	s._radio.position = Vector3(0.05, 0.085, 0.30)
 	s._radio.rotation.x = 0.22
 	s.add_child(s._radio)

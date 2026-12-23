@@ -50,6 +50,7 @@ func _init() -> void:
 	id = "sanitation"
 	title = "Sanitation"
 	icon = "cart"
+	group = "Public works"
 	company = "City Sanitation"
 	blurb = "Garbage trucks, carts, sofas, and a packer that crushes it all."
 	pitch = "You drive a garbage truck for the city. Pick one of four at the yard, work your route, load what can go in and tag what can't, run the packer, and tip the load at the transfer station. It breaks down like any machine, and then you fix it."
@@ -771,7 +772,7 @@ const GUIDE := [
 - Bags in a recycling cart spoil the load.
 - Furniture, mattresses, fridges and washers need the orange sticker.
 Tag it, leave it, go on. A blue cart on a trash day belongs to the next truck."""],
-	["The packer", """- Pump on (T in the cab, the blue button at the back), then PACK. The lower plate swings out, the upper one comes down, the lower one sweeps in, and together they lift it all into the body.
+	["The packer", """- Pump on ({trash_pto} in the cab, the blue button at the back), then PACK. The lower plate swings out, the upper one comes down, the lower one sweeps in, and together they lift it all into the body.
 - Never reach in while the plates move. The red button stops everything.
 - Sofas, fridges and tires spring back. Give them a second cycle.
 - If the needle is at the top and nothing moves, something is wedged. REVERSE, then STOP, then clear it with your hands from the sill."""],
