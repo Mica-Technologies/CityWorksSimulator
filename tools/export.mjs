@@ -1,14 +1,34 @@
-// Builds the Windows game: node tools/export.mjs [path to the Godot console program]
-// The maps are too large for the program file, so they go beside it in maps/.
+// Builds the game: node tools/export.mjs [target] [path to the Godot console program]
+// Targets: windows-x64 (the default), windows-arm64, linux-x64, linux-arm64, macos-arm64.
+// The maps are too large for the program file, so they go beside it in maps/, or inside the Mac app.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-const root = path.resolve(import.meta.dirname, '..'), out = path.join(root, 'export', 'windows');
-const godot = process.argv[2] || path.join(os.homedir(), 'Tools', 'Godot', '4.8', 'Godot_v4.8-stable_win64_console.exe');
+const NAME = 'InfrastructureTechnicianSimulator';
+const TARGETS = {
+	'windows-x64': ['Windows x64', NAME + '.exe'], 'windows-arm64': ['Windows arm64', NAME + '.exe'],
+	'linux-x64': ['Linux x64', NAME], 'linux-arm64': ['Linux arm64', NAME], 'macos-arm64': ['macOS arm64', NAME + '.zip'],
+};
+const target = process.argv[2] || 'windows-x64', godot = process.argv[3] || path.join(os.homedir(), 'Tools', 'Godot', '4.8', 'Godot_v4.8-stable_win64_console.exe');
+if (!TARGETS[target]) { console.error(`No such target: ${target}. There are ${Object.keys(TARGETS).join(', ')}.`); process.exit(1); }
+const [preset, file] = TARGETS[target], root = path.resolve(import.meta.dirname, '..'), out = path.join(root, 'export', target), made = path.join(out, file);
+const maps = path.join(root, 'game', 'maps');
+if (!fs.existsSync(maps)) { console.error('No maps. Build one with: node tools/world/build.mjs'); process.exit(1); }
+fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
-const r = spawnSync(godot, ['--headless', '--path', path.join(root, 'game'), '--export-release', 'Windows'], { encoding: 'utf8' });
-const exe = path.join(out, 'InfrastructureTechnicianSimulator.exe');
-if (r.status || !fs.existsSync(exe)) { console.error(r.stdout, r.stderr); process.exit(1); }
-fs.cpSync(path.join(root, 'game', 'maps'), path.join(out, 'maps'), { recursive: true });
-console.log(`${exe}  ${(fs.statSync(exe).size / 1e6).toFixed(0)} MB, with ${fs.readdirSync(path.join(out, 'maps')).length} map(s)`);
+const r = spawnSync(godot, ['--headless', '--path', path.join(root, 'game'), '--export-release', preset, made], { encoding: 'utf8', maxBuffer: 1 << 28 });
+if (r.status || !fs.existsSync(made)) { console.error(r.stdout, r.stderr); process.exit(1); }
+const size = fs.statSync(made).size;
+let dir = out;
+if (target.startsWith('macos')) {
+	const u = spawnSync('unzip', ['-q', made, '-d', out], { encoding: 'utf8' });
+	if (u.status) { console.error(u.stderr || u.error); process.exit(1); }
+	fs.rmSync(made);
+	dir = path.join(out, fs.readdirSync(out).find((f) => f.endsWith('.app')), 'Contents', 'Resources');
+}
+for (const f of ['README.md', 'LICENSE']) fs.copyFileSync(path.join(root, f), path.join(out, f));
+spawnSync(godot, ['--headless', '--path', path.join(root, 'game'), '-s', path.join(root, 'tools', 'package', 'notices.gd'), '--', path.join(out, 'THIRD-PARTY.txt')]);
+if (!fs.existsSync(path.join(out, 'THIRD-PARTY.txt'))) { console.error('The licences were not written.'); process.exit(1); }
+fs.cpSync(maps, path.join(dir, 'maps'), { recursive: true });
+console.log(`${target}: ${(size / 1e6).toFixed(0)} MB, with ${fs.readdirSync(maps).length} map(s), in ${path.relative(root, out)}`);

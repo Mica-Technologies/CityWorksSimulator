@@ -6,10 +6,11 @@ extends RefCounted
 const FORMAT := 1
 
 
-## Where map folders may be: beside the project while developing, beside the program when installed,
-## and in the player's own folder for maps added later.
+## Where map folders may be: beside the project while developing, beside the program when installed
+## (inside the app on a Mac), and in the player's own folder for maps added later.
 static func roots() -> PackedStringArray:
-	return [ProjectSettings.globalize_path("res://maps"), OS.get_executable_path().get_base_dir().path_join("maps"), ProjectSettings.globalize_path("user://maps")]
+	var here := OS.get_executable_path().get_base_dir()
+	return [ProjectSettings.globalize_path("res://maps"), here.path_join("maps"), here.path_join("../Resources/maps").simplify_path(), ProjectSettings.globalize_path("user://maps")]
 
 
 static func all() -> Array[Dictionary]:

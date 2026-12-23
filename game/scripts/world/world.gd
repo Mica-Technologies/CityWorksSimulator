@@ -31,6 +31,7 @@ var _far_lock := Mutex.new()
 var _prefabs := {}     # name -> [Mesh, reach]
 var _look := 0.0
 var _busy := 0
+var _tasks: Array[int] = []
 var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
@@ -58,13 +59,16 @@ func setup(map: Dictionary) -> void:
 
 func _exit_tree() -> void:
 	_alive = false
-	while _busy > 0:
-		OS.delay_msec(2)
-		_lock.lock()
-		var n := _done.size()
-		_done.clear()
-		_lock.unlock()
-		_busy -= n
+	# Until the threads themselves have ended, not only their work: one that is still on its way out of
+	# _load when this is freed brings the program down.
+	for id: int in _tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_tasks.clear()
+	for d: Array in _done:
+		if d[2]:
+			d[2].free()
+	_done.clear()
+	_busy = 0
 
 
 func key_at(p: Vector3) -> Vector2i:
@@ -127,7 +131,7 @@ func refresh() -> void:
 			break
 		_busy += 1
 		(_near if w[2] else _far)[w[1]] = true
-		WorkerThreadPool.add_task(_load.bind(w[1], w[2]), w[0] < chunk)
+		_tasks.append(WorkerThreadPool.add_task(_load.bind(w[1], w[2]), w[0] < chunk))
 
 
 ## From the focus to the nearest side of a square.
@@ -142,6 +146,11 @@ func _add_some(n: int) -> void:
 	var some := _done.slice(0, n)
 	_done = _done.slice(n)
 	_lock.unlock()
+	# The pool keeps a task until somebody has waited for it.
+	for i in range(_tasks.size() - 1, -1, -1):
+		if WorkerThreadPool.is_task_completed(_tasks[i]):
+			WorkerThreadPool.wait_for_task_completion(_tasks[i])
+			_tasks.remove_at(i)
 	for d: Array in some:
 		_busy -= 1
 		var k: Vector2i = d[0]

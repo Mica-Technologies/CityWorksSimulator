@@ -64,6 +64,12 @@ Help can be turned down to nothing in the settings.
 New to it, or stuck? The front page has ten guided lessons, and on any call H walks you through it:
 the next thing to do, why, and a ring round the place. Nobody has to use either.
 
+## Installing and upgrading
+
+The [releases page](https://github.com/Mica-Technologies/InfrastructureTechnicianSimulator/releases) has
+installers for Windows (x64 and Arm), Macs with Apple silicon, and Linux (x64 and Arm). To upgrade, run the
+newer installer: it replaces the old version and keeps your career and settings.
+
 ## Where things are
 
 | | |
@@ -74,7 +80,7 @@ the next thing to do, why, and a ring round the place. Nobody has to use either.
 | `game/scripts/jobs` | the faults, the calls and the marking |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |
-| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md) |
+| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [releasing](docs/releasing.md) |
 
 ## Licence
 

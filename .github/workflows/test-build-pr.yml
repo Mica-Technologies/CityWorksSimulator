@@ -1,0 +1,61 @@
+# PR check: builds the map, loads every script, runs the tests that need no screen, and exports a
+# build to prove that it still exports. The release workflow runs these same jobs before it
+# publishes anything.
+#
+# The job name is what branch protection matches on; renaming it makes every PR wait forever for a
+# check that no longer reports, so update the protection rule in the same change.
+name: Test Build (Pull Request)
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+# The run's own id for a call from the release workflow, so that a release never cancels a PR's run.
+concurrency:
+  group: test-build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Set up Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          templates: 'true'
+
+      # Fails when an approach breaks a Standard of the MUTCD.
+      - name: Build the map
+        run: node --max-old-space-size=12000 tools/world/build.mjs merrimack
+
+      - name: Run the tests
+        run: node tools/test.mjs godot
+
+      - name: Export the Linux game
+        run: node tools/export.mjs linux-x64 godot
+
+      - name: Start the exported game
+        run: node tools/smoke.mjs export/linux-x64
+
+      - name: Upload the test logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: export/test-logs/
+          if-no-files-found: ignore
+          retention-days: 7

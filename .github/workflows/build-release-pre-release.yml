@@ -1,0 +1,309 @@
+# Release workflow, adapted from the Mica Technologies mod release template in dev-configurations.
+# Started by hand only (Actions > Build Release/Pre-Release > Run workflow); nothing is published by a
+# push.
+#
+# The version is worked out here. Nobody edits a file for a release:
+#   release      v0.1.N, where N is one more than the last release of 0.1
+#   pre-release  v0.1.N-pre.<UTC date and time>.g<commit>: on its way to that next release
+# The 0.1 is the start of config/version in game/project.godot. Change it there for a milestone, such as
+# "1.0.0-dev" for 1.0, and the count starts again at 0. A newer version always sorts after an older one,
+# and a release after its pre-releases, so every installer upgrades what is there.
+#
+# Order: test, build every platform, start each build on a machine of its own kind, and only then tag
+# and publish. A build that fails anywhere leaves no tag and no release behind.
+name: Build Release/Pre-Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'What to publish'
+        type: choice
+        options:
+          - pre-release
+          - release
+        default: pre-release
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Choose the version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+      tag: ${{ steps.pick.outputs.tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Pick the version
+        id: pick
+        env:
+          KIND: ${{ inputs.kind }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          base="$(sed -n 's/^config\/version="\(.*\)"$/\1/p' game/project.godot)"
+          if ! [[ "$base" =~ ^([0-9]+\.[0-9]+)\.0-dev$ ]]; then
+            echo "::error::config/version in game/project.godot is '$base', not one like 1.2.0-dev"
+            exit 1
+          fi
+          line="${BASH_REMATCH[1]}"
+          next=0
+          for t in $(git tag -l "v$line.*"); do
+            n="${t#"v$line."}"
+            if [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge "$next" ]; then next=$((n + 1)); fi
+          done
+          if [ "$KIND" = "release" ]; then
+            if [ "$BRANCH" != "main" ]; then
+              echo "::error::A full release is made from main, not from $BRANCH"
+              exit 1
+            fi
+            version="$line.$next"
+          else
+            version="$line.$next-pre.$(date -u +%Y%m%d%H%M).g$(git rev-parse --short HEAD)"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Building $version" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: Test
+    needs: version
+    uses: ./.github/workflows/test-build-pr.yml
+
+  build:
+    name: Build
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Set up Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          templates: 'true'
+
+      # The version is stated to the build, never inferred from tags. The game says it back when it is
+      # started below, and that is compared before anything is published.
+      - name: State the version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sed -i "s|^config/version=.*|config/version=\"$VERSION\"|" game/project.godot
+          grep '^config/version' game/project.godot
+
+      - name: Build the map
+        run: node --max-old-space-size=12000 tools/world/build.mjs merrimack
+
+      - name: Export every platform
+        run: |
+          set -euo pipefail
+          for t in windows-x64 windows-arm64 linux-x64 linux-arm64 macos-arm64; do
+            node tools/export.mjs "$t" godot
+          done
+
+      # Archives, not loose files: an artifact forgets which files may be run.
+      - name: Pack them for the next jobs
+        run: |
+          set -euo pipefail
+          mkdir packed
+          for t in windows-x64 windows-arm64 linux-x64 linux-arm64 macos-arm64; do
+            tar -C export -cf "packed/$t.tar" "$t"
+            rm -rf "export/$t"
+          done
+
+      - name: Hand over the builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: packed/
+          compression-level: 1
+          retention-days: 1
+
+  package:
+    name: Check and package (${{ matrix.target }})
+    needs: [version, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-x64, os: windows-latest }
+          - { target: windows-arm64, os: windows-11-arm }
+          - { target: linux-x64, os: ubuntu-latest }
+          - { target: linux-arm64, os: ubuntu-24.04-arm }
+          - { target: macos-arm64, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Take the builds
+        uses: actions/download-artifact@v4
+        with:
+          name: builds
+          path: packed
+
+      - name: Unpack this one
+        run: mkdir export && tar -C export -xf "packed/$TARGET.tar" && rm -rf packed
+
+      # The maps went into the app after Godot signed it, so it is signed again as a whole. Ad hoc: no
+      # Apple account is behind it, so macOS asks before the first start (the release notes say how).
+      - name: Sign the Mac app
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          app="export/$TARGET/Infrastructure Technician Simulator.app"
+          codesign --force --deep --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+
+      # Starts the game with no window, opens the map, runs it, and compares the version it reports.
+      - name: Start the game on this machine
+        run: node tools/smoke.mjs "export/$TARGET" "$VERSION"
+
+      - name: Get the packaging tools
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update -q && sudo apt-get install -y -q rpm ;;
+            Windows) [ -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup -y --no-progress ;;
+          esac
+
+      - name: Make the installers
+        run: node tools/package.mjs "$TARGET" "$VERSION"
+
+      # Installs it as a player would, twice, because the second time is an upgrade; then starts it.
+      - name: Install it and start the installed game
+        run: |
+          set -euo pipefail
+          made="export/packages/InfrastructureTechnicianSimulator-$VERSION-$TARGET"
+          for n in 1 2; do
+            case "$RUNNER_OS" in
+              Linux) sudo dpkg -i "$made.deb"; at=/opt/infrastructure-technician-simulator ;;
+              macOS) sudo installer -pkg "$made.pkg" -target /; at=/Applications ;;
+              Windows)
+                at="$RUNNER_TEMP\\game"
+                MSYS_NO_PATHCONV=1 "$made-setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER "/DIR=$at" ;;
+            esac
+          done
+          node tools/smoke.mjs "$at" "$VERSION"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            rpm -qip "$made.rpm"
+            APPIMAGE_EXTRACT_AND_RUN=1 "$made.AppImage" --headless -- --smoke | grep '^SMOKE'
+          fi
+
+      - name: Hand over the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.target }}
+          path: export/packages/
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    name: Publish
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+      KIND: ${{ inputs.kind }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Take the packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: out
+
+      - name: Write the checksums and the notes
+        run: |
+          set -euo pipefail
+          (cd out && sha256sum Infrastructure* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          cat > notes.md <<NOTES
+          ## Which file do I download?
+
+          | Your computer | Download |
+          |---|---|
+          | Windows | the \`-windows-x64-setup.exe\` |
+          | Windows on an Arm processor | the \`-windows-arm64-setup.exe\` |
+          | Mac with Apple silicon (M1 or later) | the \`-macos-arm64.dmg\`, or the \`.pkg\` |
+          | Debian, Ubuntu, Linux Mint | the \`-linux-x64.deb\` |
+          | Fedora, openSUSE | the \`-linux-x64.rpm\` |
+          | Steam Deck, or any other Linux | the \`-linux-x64.AppImage\` |
+
+          For Linux on an Arm processor, take the same kind of file with \`arm64\` in its name. The \`.zip\` and
+          \`.tar.gz\` files run from any folder with nothing installed. Intel Macs are not supported.
+
+          **To upgrade,** run the new installer over the old version. Your career and settings are kept.
+
+          The builds are not signed with a paid certificate, so the first start needs a yes from you. On
+          Windows choose **More info**, then **Run anyway**. On a Mac try to open it once, then go to
+          **System Settings > Privacy & Security** and choose **Open Anyway**.
+          NOTES
+          if [ "$KIND" != "release" ]; then
+            printf '\nThis is a pre-release: a look at work in progress, and not guaranteed to be stable.\n' >> notes.md
+          fi
+
+      # As in the mod template: an empty draft, then every file uploaded and checked one at a time, and
+      # only then published, so nobody ever sees a release with a file missing.
+      - name: Create the draft
+        run: |
+          set -euo pipefail
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "$TAG"
+          flags=(--draft --verify-tag --generate-notes --notes-file notes.md)
+          if [ "$KIND" = "release" ]; then
+            flags+=(--title "Release $VERSION")
+          else
+            flags+=(--title "Pre-Release $VERSION" --prerelease)
+          fi
+          gh release create "$TAG" "${flags[@]}"
+
+      - name: Upload and verify the files
+        run: bash .github/scripts/upload-release-assets.sh "$TAG" out/*
+
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --draft=false
+          if [ "$(gh release view "$TAG" --json isDraft --jq '.isDraft')" != "false" ]; then
+            echo "::error::$TAG is still a draft"
+            exit 1
+          fi
+          echo "Published $TAG" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -5,6 +5,7 @@ signal changed
 ## A message for the player: text, and "info", "good", "warn" or "danger".
 signal toast(text: String, kind: String)
 ## Something the player did at a signal, for the job's record.
+signal touched(what: Node)           # a door or a device of a building
 signal deed(what: String, site: SignalSite, info: Variant)
 signal look_closer(u: Usable)
 signal paper(site: SignalSite)
@@ -55,8 +56,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	automated = args.has("shot") or args.has("test") or args.has("auto")
+	automated = args.has("shot") or args.has("smoke") or args.has("test") or args.has("auto")
 	if not automated:
+		_bring_saves()
 		load_settings()
 	if args.has("map"):
 		map_id = args.map
@@ -73,6 +75,18 @@ func _keys() -> void:
 				var e := InputEventKey.new()
 				e.physical_keycode = k as Key
 				InputMap.action_add_event(a[0], e)
+
+
+## The game had another name once, and its saves are in a folder of that name: they come along the first
+## time. The old folder stays as it is.
+func _bring_saves() -> void:
+	var here := OS.get_user_data_dir()
+	var old := here.get_base_dir().path_join("Signal Engineer Simulator")
+	if not DirAccess.dir_exists_absolute(old):
+		return
+	for f: String in ["settings.cfg", "career.json", "studies.json"]:
+		if FileAccess.file_exists(old.path_join(f)) and not FileAccess.file_exists(here.path_join(f)):
+			DirAccess.copy_absolute(old.path_join(f), here.path_join(f))
 
 
 func load_settings() -> void:

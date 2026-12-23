@@ -1,6 +1,6 @@
-extends SceneTree
+extends Node
 ## Tests of the timing studies with no scene: every street that can be retimed, its plans and its simulation.
-##   godot --headless --path game -s res://scripts/tests/timing_test.gd -- <part> of 4
+##   godot --headless --path game res://scenes/timing_test.tscn -- --test --part=<0 to 3>
 
 var fails := 0
 var checks := 0
@@ -13,9 +13,8 @@ func check(ok: bool, what: String) -> void:
 		print("FAIL  ", what)
 
 
-func _init() -> void:
-	var a := OS.get_cmdline_user_args()
-	var part := int(a[0]) if not a.is_empty() else 0
+func _ready() -> void:
+	var part := int(GameState.args.get("part", "0"))
 	var map: Dictionary = Maps.all()[0]
 	var net: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
 	var signals := Signals.new()
@@ -67,4 +66,4 @@ func _init() -> void:
 	check(better >= tried * 0.8, "a good plan beats a poor one (%d of %d)" % [better, tried])
 	print("timing %d: %d checks, %d failed" % [part, checks, fails])
 	signals.free()
-	quit(1 if fails else 0)
+	get_tree().quit(1 if fails else 0)

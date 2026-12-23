@@ -31,6 +31,7 @@ func _ready() -> void:
 	mark.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	v.add_child(mark)
 	v.add_child(UI.label("Infrastructure Technician Simulator", 38, UI.TEXT, true))
+	v.add_child(UI.label("Version " + str(ProjectSettings.get_setting("application/config/version")), 15, UI.MUTED))
 	_what = UI.label("Opening the map", 19, UI.MUTED)
 	v.add_child(_what)
 	_bar = ProgressBar.new()

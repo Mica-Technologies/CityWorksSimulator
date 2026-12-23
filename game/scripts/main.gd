@@ -49,6 +49,13 @@ func _ready() -> void:
 	loading.say("Filling the streets", 0.6)
 	var game := Game.new()
 	add_child(game)
+	if GameState.args.has("smoke"):
+		# The check of a finished build: the map opens and the city runs. tools/smoke.mjs reads this line.
+		for i in 120:
+			await get_tree().process_frame
+		print("SMOKE %s %s %d signals" % [ProjectSettings.get_setting("application/config/version"), map.id, signals.sites.size()])
+		get_tree().quit()
+		return
 	if GameState.args.has("auto"):
 		loading.queue_free()
 		var t: Node = load("res://scripts/tests/play_test.gd").new()

@@ -1,0 +1,40 @@
+// Imports the project, loads every script and runs the tests that need no screen:
+//   node tools/test.mjs [path to the Godot console program] [how many at a time]
+// The walk-throughs need a graphics card: see docs/testing.md.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+const root = path.resolve(import.meta.dirname, '..'), logs = path.join(root, 'export', 'test-logs');
+const godot = process.argv[2] || path.join(os.homedir(), 'Tools', 'Godot', '4.8', 'Godot_v4.8-stable_win64_console.exe');
+const wide = Number(process.argv[3]) || Math.max(1, Math.floor(os.availableParallelism() / 2));
+fs.mkdirSync(logs, { recursive: true });
+// Godot goes on after a script error and still leaves with 0, so what it says counts too.
+const WRONG = /SCRIPT ERROR|Parse Error|Compile Error|SHADER ERROR|^FAIL/m;
+const run = (name, args, minutes = 12) => new Promise((done) => {
+	const t = Date.now(), p = spawn(godot, ['--headless', '--path', path.join(root, 'game'), ...args]);
+	let text = '';
+	const stop = setTimeout(() => { text += '\nStopped: it took too long.\n'; p.kill('SIGKILL'); }, minutes * 60000);
+	p.stdout.on('data', (d) => { text += d; });
+	p.stderr.on('data', (d) => { text += d; });
+	p.on('error', (e) => { text += e; });
+	p.on('close', (code) => {
+		clearTimeout(stop);
+		fs.writeFileSync(path.join(logs, name + '.log'), text);
+		const ok = code === 0 && !WRONG.test(text);
+		console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}  (${((Date.now() - t) / 1000).toFixed(0)} s)`);
+		if (!ok) console.log(text.split('\n').filter((l) => l && !/leaked|at exit/.test(l)).slice(-40).map((l) => '      ' + l).join('\n'));
+		done(ok);
+	});
+});
+// The first import writes the list of classes, and complains until it has: the second is the one that counts.
+if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
+if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) process.exit(1);
+const jobs = [];
+for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['-s', 'res://scripts/tests/engine_test.gd', '--', p]]);
+for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
+for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
+let bad = 0;
+await Promise.all(Array.from({ length: wide }, async () => { while (jobs.length) if (!(await run(...jobs.shift()))) bad++; }));
+console.log(bad ? `${bad} failed` : 'all passed');
+process.exit(bad ? 1 : 0);
