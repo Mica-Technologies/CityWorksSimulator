@@ -54,6 +54,11 @@ the right crew, from police and fire to the power company, the water works, pavi
 the power back first, and a broken main needs a paving crew once the water crew is done. In a shared city the jobs
 go to the other players. You choose, the desk does the talking.
 
+**Paramedic.** Ride the city's ambulance out of Fire Station 4. Check the rig at the start of the shift, then take the
+calls: chest pain, a crash, low blood sugar, a heart that has stopped, or somebody who just needs a hand up. Look
+before you walk in, find out what happened, measure it, treat it by the standing orders, and decide who goes to
+Millyard General and who can stay home. The patient gets better or worse by what you do.
+
 **Looking after yourself.** Hot afternoons make you thirsty, hard work makes you hungry, and night calls wear you out.
 Pack a lunch at the shop, fill your water bottle and your thermos, or stop at one of eight corner stores for a coffee
 and a sandwich out of your own pocket. Take your break in the truck. Running low slows you down a little and never
@@ -64,7 +69,8 @@ Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing
 Built with Godot 4.8.
 
 Makers, models and places in the game are invented. It is a game, not training: never open a real cabinet
-or change a real signal on the strength of it.
+or change a real signal on the strength of it. The paramedic's part is not medical training: its treatments and
+numbers are made simple for play, and in a real emergency you call for help.
 
 ## Run it
 
@@ -173,6 +179,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
 | `game/scripts/engine` | the firefighter: the engine and its pump, hose lines, air packs, the crew and the calls |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
+| `game/scripts/medic` | the paramedic: patients, treatment, the ambulance and the standing orders |
 | `game/scripts/winter` | snow and ice: the snow on every street, the plow truck, route sheets and the trade |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |

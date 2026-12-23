@@ -10,6 +10,9 @@ signal reached(node: Node3D)         # somebody takes one up
 
 const FACES := {"ahead": ["ROAD", "WORK", "AHEAD"], "right": ["RIGHT LANE", "CLOSED", "AHEAD"], "end": ["END", "ROAD WORK"]}
 const SNAP := 1.6
+const APART := 30.5                  # between signs, and from the last to the taper: 100 ft on a slow city street
+const TWO_WAY := 16.5                # the taper where both ways share what is left: 50 to 100 ft
+const ENDS := 7.0                    # no sign nearer than this to where the street ends
 
 var world: Node3D
 var traffic: Traffic
@@ -72,23 +75,40 @@ static func find_kerb(world_: Node3D, e: Dictionary, s: float, side_: float) -> 
 	return about
 
 
+## How long the cones slant. Where a lane must merge it is the lane's width times the square of the speed over 60,
+## in feet.
+static func taper(e: Dictionary, wide: bool) -> float:
+	var v := float(e.get("mph", 35))
+	return 12.0 * v * v / 60.0 * 0.3048 if wide else TWO_WAY
+
+
+## The street a zone needs before the work, and after the last of its cones.
+static func before(e: Dictionary, wide: bool) -> float:
+	return taper(e, wide) + 3.0 + APART * (2.0 if wide else 1.0) + ENDS
+
+
+static func after(wide: bool) -> float:
+	return 4.0 if wide else APART + ENDS
+
+
 func _plan() -> void:
 	var d := side
 	kerb = find_kerb(world, edge, (from + to) / 2.0, side)
 	if is_nan(middle):
 		middle = 0.2 if not many else kerb - 3.9
-	var taper := 24.0 if many else 13.0
-	var n := 6 if many else 5
-	var far := 30.0 if not many else 38.0
-	var room := func(s: float) -> float: return clampf(s, 7.0, float(edge.len) - 7.0)
-	_mark("ahead", room.call(from - d * (taper + far)), side * (kerb + 0.75), d)
+	var long_ := taper(edge, many)
+	# Cones in a taper stand no farther apart in feet than the speed in miles an hour; half that where both ways share.
+	var n := ceili(long_ / (float(edge.get("mph", 35)) * 0.3048)) + 1 if many else 5
+	var start := long_ + 3.0
+	var room := func(s: float) -> float: return clampf(s, ENDS, float(edge.len) - ENDS)
+	_mark("ahead", room.call(from - d * (start + APART * (2.0 if many else 1.0))), side * (kerb + 0.75), d)
 	if many:
-		_mark("right", room.call(from - d * (taper + 14.0)), side * (kerb + 0.75), d)
+		_mark("right", room.call(from - d * (start + APART)), side * (kerb + 0.75), d)
 	else:
-		_mark("ahead", room.call(to + d * far), -side * (find_kerb(world, edge, to, -side) + 0.75), -d)
+		_mark("ahead", room.call(to + d * APART), -side * (find_kerb(world, edge, to, -side) + 0.75), -d)
 	for i in n:
 		var k := i / float(n - 1)
-		_mark("cone", from - d * lerpf(taper + 2.0, 3.0, k), side * lerpf(kerb - 0.45, middle, k), d)
+		_mark("cone", from - d * lerpf(start, 3.0, k), side * lerpf(kerb - 0.45, middle, k), d)
 	var long := absf(to - from)
 	var m := maxi(1, ceili(long / 7.0))
 	for i in m + 1:
@@ -208,6 +228,8 @@ func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 	add_child(n)
 	var m := nearest(kind, at)
 	if not m.is_empty():
+		# The far marks were set out before the ground there was.
+		m.at.y = world.ground(m.at, m.at.y)
 		at = m.at
 		face = m.face
 		m.node = n
@@ -256,7 +278,7 @@ func _shut() -> void:
 				if d < best and (l.pts[i + 1] - l.pts[i]).dot(heading(edge, from) * side) > 0.0:
 					best = d
 					lane = l.id
-					_from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - 26.0)
+					_from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - taper(edge, many) - 5.0)
 		# With one lane each way nobody is held: they go round when nothing comes.
 		if lane >= 0 and many:
 			traffic.closed[lane] = _from
@@ -306,6 +328,7 @@ func show_marks(what: String) -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
 			mi.scale = Vector3(1, 0.3, 1)
+			marks[i].at.y = world.ground(marks[i].at, marks[i].at.y)
 			mi.global_position = marks[i].at + Vector3(0, 0.03, 0)
 			_ghosts[i] = mi
 		elif not on and _ghosts.has(i):

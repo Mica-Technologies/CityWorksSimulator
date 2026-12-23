@@ -30,6 +30,7 @@ var radio := RadioTrade.new()
 var paving := PavingTrade.new()
 var engine := EngineCompany.new()
 var cell := CellTrade.new()
+var medic := MedicTrade.new()
 var snow := SnowCrew.new()
 var winter := Winter.new()
 var shop_day := ShopDay.new()
@@ -116,7 +117,7 @@ func _ready() -> void:
 	add_child(winter)
 	winter.setup(self)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, radio, cell, dispatch, engine]:
+	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, radio, cell, dispatch, engine, medic]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -264,6 +265,10 @@ func begin(how: String, at: SignalSite = null) -> void:
 		if how == "continue":
 			career.unpack(jobs.kept)
 		career.begin(how == "new")
+		if how == "new":
+			# The old career is over now, not only once something has been earned in the new one.
+			projects.forget()
+			jobs.save()
 		s = career.district[0]
 		jobs.weigh = career.wear
 	else:
@@ -475,10 +480,11 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	cover.say(name_, 0.4)
 	player.frozen = true
 	if player.truck:
+		truck.speed = 0.0            # nobody gets out of a moving one
 		truck.get_out()
-		truck.speed = 0.0
 	if truck.raised:
 		truck.lower()
+	_step_down()
 	truck.set_cones(false)
 	if driven:
 		var miles := player.global_position.distance_to(to) / 1609.0
@@ -515,12 +521,19 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	_moving = false
 
 
+## Off a machine or down from a tower: whatever the player is on holds them where it is.
+func _step_down() -> void:
+	if player.perch.has("lower"):
+		player.perch.lower.call()
+
+
 func unstick() -> void:
 	if player.bike:
 		player.bike.get_off(true)
 	if truck.raised:
 		truck.lower()
 		return
+	_step_down()
 	var p := truck.global_transform * Vector3(2.2, 0, -1.0)
 	p.y = main.world.ground(p, truck.global_position.y, truck.global_position.y + 3.0) + 0.1
 	player.global_position = p

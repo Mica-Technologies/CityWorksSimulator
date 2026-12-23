@@ -14,6 +14,7 @@ signal hot(heat: float)
 signal hit(speed: float)
 
 const TROUBLE := {"near": "You reached in while the plates were moving.", "under": "You stood under the open tailgate.", "gate_drive": "You drove with the tailgate up.", "wires": "The arms went up under wires.", "propane": "A gas cylinder went off in the hopper.", "spill": "It fell in the road.", "over": "The truck is over its weight."}
+const SCREEN_HZ := 15.0              # pictures a second from the camera at the back
 ## Held or pressed at the wheel: [key, packer lever or button, direction, words].
 const KEYS := [[KEY_T, "pto", 0, "Pump"], [KEY_P, "pack", 0, "Pack"], [KEY_O, "reverse", 0, "Reverse the packer"], [KEY_X, "stop", 0, "STOP"], [KEY_Y, "throttle", 0, "Fast idle"], [KEY_K, "key", 0, "Tailgate key"],
 	[KEY_PAGEUP, "gate", 1, "Tailgate up"], [KEY_PAGEDOWN, "gate", -1, "Tailgate down"], [KEY_HOME, "eject", 1, "Blade out"], [KEY_END, "eject", -1, "Blade in"], [KEY_N, "horn", 0, "Horn"], [KEY_B, "beacon", 0, "Beacon"]]
@@ -60,6 +61,8 @@ var _wheelbase := 5.3
 var _look_t := 0.0
 var _was_night := -1.0
 var _warned := {}
+var _screen_t := 0.0
+var _keyed := {}                     # lever -> the key that holds it
 var _blink := 0.0
 var _turning := 0
 var _leaving := 0.0
@@ -860,6 +863,11 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	_leaving = 0.0 if brake or speed == 0.0 else 1.0
 
 
+## A new job: what was said once is said again.
+func start_over() -> void:
+	_warned.clear()
+
+
 func _once(what: String) -> void:
 	if not _warned.get(what, false):
 		_warned[what] = true
@@ -985,16 +993,18 @@ func _process(delta: float) -> void:
 		_juice.emitting = packer.pto and packer.hopper_kg + packer.kg > 60.0 and ((packer.cycle == "pack" and packer.step >= 2) or kind == "packmule" or not packer.locked)
 		if _juice.emitting:
 			trail += delta * 0.02
-	_burn()
+	_burn(delta)
 	_read_out(delta)
 	_shake = maxf(0.0, _shake - delta * 2.5)
 	rig.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.004 * _shake + Vector3(0, 0.0012 * sin(Time.get_ticks_msec() * 0.045) if running else 0.0, 0)
 	if driver:
 		_sit(delta)
 	_levers_held()
+	if not _keyed.is_empty():
+		_keys_held()
 
 
-func _burn() -> void:
+func _burn(delta: float) -> void:
 	var h := packer.heat
 	_smoke.emitting = h > 0.10
 	_smoke.amount_ratio = clampf(h * 1.4, 0.12, 1.0)
@@ -1006,7 +1016,7 @@ func _burn() -> void:
 		_box.fire.stream = TrashSounds.fire()
 	_run("fire", h > 0.3, lerpf(-16.0, 2.0, h))
 	if h >= 1.0:
-		wear = minf(1.0, wear + 0.0006)
+		wear = minf(1.0, wear + 0.036 * delta)
 		_once("burnt")
 
 
@@ -1101,7 +1111,7 @@ func _stick(parent: Node3D, at: Vector3, name_: String, what: String, ahead: Str
 
 
 ## The view from the seat, and what is under the crosshair there.
-func _sit(_delta: float) -> void:
+func _sit(delta: float) -> void:
 	var pl := driver
 	var b := global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
 	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(seat()) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
@@ -1109,8 +1119,12 @@ func _sit(_delta: float) -> void:
 	rig.rim.rotation = Vector3(-0.75, 0, 0)
 	rig.rim.rotate_object_local(Vector3.BACK, steer * 6.5)
 	var on := absf(pl._yaw) < 1.6
-	_screen.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if on else SubViewport.UPDATE_DISABLED
 	(get_node("Screen") as Node3D).visible = not packer.faults.has("camera")
+	# It draws the street a second time: as often as such a camera does, and only while it can be seen.
+	_screen_t -= delta
+	if on and _screen_t <= 0.0 and not packer.faults.has("camera"):
+		_screen_t = 1.0 / SCREEN_HZ
+		_screen.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var arm: bool = p.type == "side" and not backing
 	if arm:
 		_screen_cam.global_transform = global_transform * Transform3D(Basis(Vector3.UP, -PI / 2.0) * Basis(Vector3.RIGHT, -0.75), Vector3(1.32, 2.9, -1.65))
@@ -1137,8 +1151,24 @@ func _unhandled_input(e: InputEvent) -> void:
 				if int(k[2]) == 0:
 					if e.pressed:
 						_push(k[1])
-				else:
-					_tell(packer.hold(k[1], float(k[2]) if e.pressed else 0.0))
+				elif e.pressed:
+					_tell(packer.hold(k[1], float(k[2])))
+					_keyed[k[1]] = k[0]
+				elif _keyed.get(k[1]) == k[0]:
+					_drop_lever(k[1])
+
+
+## A lever worked by a key goes back by itself when the key comes up, and also when nobody is there to see it come
+## up: the tablet is open, the driver has got out, or the player has gone to another window.
+func _keys_held() -> void:
+	for l: String in _keyed.keys():
+		if driver == null or driver.frozen or not Input.is_physical_key_pressed(_keyed[l]):
+			_drop_lever(l)
+
+
+func _drop_lever(l: String) -> void:
+	_keyed.erase(l)
+	packer.hold(l, 0.0)
 
 
 ## A lever let go stops.

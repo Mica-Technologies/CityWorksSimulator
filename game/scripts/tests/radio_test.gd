@@ -230,6 +230,18 @@ func _queues() -> void:
 	check(d.waiting("Police") == 0, "the queue empties")
 	_in_order("backlog")
 	d.free()
+	# Talk that belongs to no call goes stale as well, once other such talk has been heard.
+	d = make()
+	d.chatter = false
+	d.signal_state(a, "fixed")
+	run(d, 20.0)
+	check(log_.size() > 0, "the news is heard")
+	for k in 12:
+		d.crash(world.signals[k + 50].name, "pole")
+	d.signal_state(b, "fixed")
+	run(d, 900.0)
+	check(log_.filter(func(l: Dictionary) -> bool: return "working again" in l.text).size() == 1, "and later news that has waited too long is not")
+	d.free()
 	# A forgotten call falls silent.
 	d = make()
 	d.chatter = false

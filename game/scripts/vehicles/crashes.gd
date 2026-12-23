@@ -17,6 +17,7 @@ var events: Array[Dictionary] = []
 var by_chance: bool = not GameState.automated    # tests set crashes off themselves
 var slick := Callable()              # how much likelier a crash is at a place, in winter
 var held := Callable()               # whether a crash still waits for a dispatcher to send somebody
+var kept := Callable()               # whether somebody is still at work at a crash: it stays until they are done
 var _pair := {}                     # two cars about to meet: {a, b, site, t}
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -359,7 +360,7 @@ func _live(e: Dictionary, delta: float) -> void:
 	_beacons(e)
 	var far: float = e.wrecks[0].global_position.distance_to(traffic.focus)
 	var over: bool = e.came > 0.0 and e.t > e.came + e.stay or e.t > 330.0
-	if far > 320.0 or over and _unseen(e):
+	if far > 320.0 or over and _unseen(e) and not (kept.is_valid() and kept.call(e)):
 		_close(e)
 
 
