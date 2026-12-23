@@ -31,6 +31,7 @@ func _init() -> void:
 	levels = ["Helper", "Operator, grade 1", "Operator, grade 2", "Foreman", "Superintendent"]
 	tools = ["Hands", "Valve key", "Gauge"]
 	vehicle = "truck"
+	works_within = [16.0, 25.0]
 	parts = {
 		"clamp_6": ["Repair clamp, 6 inch", 140, 2], "clamp_8": ["Repair clamp, 8 inch", 170, 2], "clamp_10": ["Repair clamp, 10 inch", 230, 1], "clamp_12": ["Repair clamp, 12 inch", 290, 1], "clamp_16": ["Repair clamp, 16 inch", 480, 1],
 		"chlorine": ["Chlorine and swabs", 18, 6], "patch": ["Cold patch", 24, 6], "flange_kit": ["Hydrant breakaway kit", 210, 2], "hydrant_valve": ["Hydrant main valve", 165, 2], "water_meter": ["Water meter", 135, 3],
@@ -291,7 +292,7 @@ func _dig_hint() -> String:
 	if not s.has("clamped"):
 		if not s.has("clean"):
 			return "Clean the pipe and swab the clamp" if Kit.has("chlorine") else "Needs chlorine and swabs from the truck"
-		return "Tighten the clamp" if Kit.has(c) else "Needs a %s from the truck" % Kit.low(c)
+		return "Tighten the clamp" if Kit.has(c) else "Needs %s from the truck" % Kit.a(c)
 	return "Fill the hole and patch the street" if Kit.has("patch") else "Needs cold patch from the truck"
 
 

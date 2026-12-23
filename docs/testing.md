@@ -66,7 +66,8 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 
 | What | Command |
 |---|---|
-| Power, water, radio and phone trades | `godot --headless --path game res://scenes/utility_test.tscn -- --test`: every kind of job finds a place without a hitch, water jobs can be finished and need their last reading, a hydrant that is shut stops running, 811 marks the spot the player gives, every power job is done act by act in a safe order, props stay hidden, nobody is moved on a hill, waiting moves the sites on, careers are kept, and for every kind of power job the bucket reaches the work from where the truck is sent. It opens the city, about a minute and a half. After a change to the map, also with `--places=0 --parts=12` up to `--places=11 --parts=12`: every street light and pole that a job may pick has a place for the bucket truck |
+| Power, water, radio and phone trades | `godot --headless --path game res://scenes/utility_test.tscn -- --test`: every kind of job finds a place without a hitch, water jobs can be finished and need their last reading, a hydrant that is shut stops running, 811 marks the spot the player gives, every power job is done act by act in a safe order, props stay hidden, nobody is moved on a hill, waiting moves the sites on, careers are kept, and for every kind of power job the bucket reaches the work from where the truck is sent. It opens the city, about a minute and a half. After a change to the map, also with `--places=0 --parts=12` up to `--places=11 --parts=12`: every street light and pole that a job may pick has a place for the bucket truck. `--places --sample=40` looks at one part of the city in forty, and is in the suite |
+| Where a truck is left for the work | `godot --headless --path game res://scenes/reach_test.tscn -- --test --trade=engine` (or `signal`, `water`, `cell`, `radio`): the hose gets from the engine to every fire of every building, the bucket to the signal heads (one signal in seven; all of them with `--all`), and the trucks of the other trades stand near their work. Half a minute to three minutes each |
 | The power company | `--auto=power`, `power_b`, `power_c` and `power_d`: every kind of job by the walk-through alone, to a hundred marks (`--only=` one kind, `--steps=1` to print each step, `--night=1` after dark). `power_e`: the wrong order, an outage, lights changed for good, and every page. `power_look` takes pictures of the work from outside |
 | The water trade | `--auto=water`, `water_b`, `water_c` and `water_d`: which mains lose their water when a valve closes, and every kind of call from taking it to the report by the walk-through alone (`--only=` one kind, `--steps` to print each step, `--pics` for pictures) |
 | The radio system | `godot --headless --path game res://scenes/radio_net_test.tscn -- --test`: coverage, calls, failsoft, every fault breaks what it says and is mended by the right work |
@@ -188,7 +189,7 @@ Two more take pictures and test nothing: `--gear=<file>` for vehicles, people an
 
 | | |
 |---|---|
-| `utility_test` with `--places` | the whole sweep, needed after a change to the map |
+| `utility_test` with `--places` | the whole sweep, needed after a change to the map: the suite looks at one square in forty |
 | `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then |
 | `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
 | `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
