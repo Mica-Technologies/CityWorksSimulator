@@ -39,6 +39,10 @@ func _go() -> void:
 		game.windows.show_("lessons")
 		await key(KEY_ESCAPE)
 		ok(game.windows.open_ == "title", "Escape does the same")
+	elif part.begins_with("radio"):
+		GameState.trade = "radio"
+		await game.begin("practice")
+		await RadioPlay.new(self).call(part)
 	elif part.begins_with("alarm"):
 		GameState.trade = "fire"
 		await game.begin("practice")
@@ -49,6 +53,10 @@ func _go() -> void:
 		await PowerTest.new(self).run(part)
 	elif part in ["net_host", "net_join"]:
 		await NetTest.new(self).call(part.trim_prefix("net_"))
+	elif part.begins_with("water"):
+		GameState.trade = "water"
+		await game.begin("practice")
+		await WaterTest.new(self).call_(part)
 	elif part == "dispatch":
 		GameState.trade = "dispatch"
 		await game.begin("practice")

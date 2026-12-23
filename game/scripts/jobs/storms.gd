@@ -191,6 +191,11 @@ func say(text: String, kind: String) -> void:
 ## Street lights and windows go out with the feeder.
 func _blackout() -> void:
 	GameState.outages = active.get("areas", []).filter(func(a: Dictionary) -> bool: return not a.on).map(func(a: Dictionary) -> Vector4: return Vector4(a.at.x, a.at.z, a.r, 1.0))
+	dark()
+
+
+## Puts out what GameState.outages says is out.
+func dark() -> void:
 	# Where there is a grid the storm takes its transformers off, and what they feed goes dark by itself.
 	if game.main.world.grid:
 		game.main.world.grid.set_out("storm", [], game.main.world.grid.within(GameState.outages))

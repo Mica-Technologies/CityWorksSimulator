@@ -22,6 +22,8 @@ var air := Air.new()
 var alarm := FireTrade.new()
 var power := PowerTrade.new()
 var dispatch := DispatchTrade.new()
+var water := WaterTrade.new()
+var radio := RadioTrade.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
 var trade := "signal"               # the work of this game: "signal", or the id of a crew
@@ -98,7 +100,7 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	for c: Crew in [alarm, power, dispatch]:
+	for c: Crew in [alarm, power, water, radio, dispatch]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -387,15 +389,17 @@ func kerbside(to: Vector3, tight := false) -> Array:
 				var s: float = l.cum[i] + l.pts[i].distance_to(p) + along
 				if s < (5.0 if tight else 12.0) or s > l.length - (5.0 if tight else 12.0):
 					continue
-				var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * 1.5
-				var cost := d + absf(along) * 0.8 + (8.0 if absf(along) < 7.0 else 0.0)
-				if cost >= least:
-					continue
-				at.y = main.world.ground(at, at.y, at.y + 2.0)
-				q.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 1.3, 0))
-				if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-					least = cost
-					best = [at, h]
+				# At the curb, or in the lane beside a parked car if a bucket cannot reach otherwise.
+				for over: float in [1.5, -0.6] if tight else [1.5]:
+					var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * over
+					var cost := d + absf(along) * 0.8 + (8.0 if absf(along) < 7.0 else 0.0) + (12.0 if over < 0.0 else 0.0)
+					if cost >= least:
+						continue
+					at.y = main.world.ground(at, at.y, at.y + 2.0)
+					q.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 1.3, 0))
+					if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+						least = cost
+						best = [at, h]
 	# A bucket has to get there: closer to a corner than anybody else would stand.
 	if trade == "power" and not tight and (best.is_empty() or Vector2(best[0].x - to.x, best[0].z - to.z).length() > Truck.REACH - 0.5):
 		var near := kerbside(to, true)

@@ -13,11 +13,16 @@ Read the panel, find the pulled handle, the dead horn, the loose wire or the wor
 prove it with a real alarm. Put the building on test with the monitoring station first, or a fire engine
 comes through the signals for nothing. So far there is one building.
 
+**Radio technician.** You keep the radios of the police, the fire department and the works crews on the air.
+Programs go into portables on the shop's bench, cables and antennas into the vehicles in the yard. Five sites
+with towers stand in the city: find the wet jumper, the dead rectifier or the slipped clock, tell dispatch,
+turn the transmitters off, climb, mend it, and measure it again.
+
 **Power company.** You keep the lights on at Millrace Power. Work out how much is dark and why: a fuse, a transformer,
 a wire on the road, a cable under it. Open the line, tag it, test it and ground it before you touch it. The
 street lights are yours too, all ten thousand of them, up in the bucket or down in the pole.
 
-The life safety trade has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
+Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
 
@@ -120,6 +125,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/jobs` | the faults, the calls and the marking |
 | `game/scripts/fire`, `game/scripts/life` | the life safety trade, and the buildings with their fire alarm systems |
 | `game/scripts/power` | the power company: the grid, the street lights and the trade |
+| `game/scripts/radio_net`, `game/scripts/radio` | the radio trade with its system and sites, and the dispatcher |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |

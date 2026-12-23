@@ -201,7 +201,7 @@ func _span_of(s: int) -> Array:
 		for z in range(-2, 3):
 			for i: int in g._poles_in.get(g.key(from) + Vector2i(x, z), PackedInt32Array()):
 				var n := int(g.poles[i * PowerGrid.POLE + 9])
-				if g.pole_sec(i) == s and n >= 0 and g.pole_sec(n) == s and g.role(i) == 0 and g.pole_at(i).distance_to(from) > 50.0 and g.pole_at(i).distance_to(g.pole_at(n)) > 24.0 and _pole_curb(i):
+				if g.pole_sec(i) == s and n >= 0 and g.pole_sec(n) == s and g.role(i) == 0 and g.pole_at(i).distance_to(from) > 50.0 and g.pole_at(i).distance_to(g.pole_at(n)) > 24.0 and _pole_curb(i) and _curb(g.pole_at(i).lerp(g.pole_at(n), 0.18), int(g.poles[i * PowerGrid.POLE + 5])):
 					list.append([i, n])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return g.pole_at(a[0]).distance_to(from) < g.pole_at(b[0]).distance_to(from))
 	return list[0] if not list.is_empty() else []

@@ -393,7 +393,8 @@ func near_(d: Device, r: float) -> bool:
 ## A career: a day, an order, the night, and what is kept in the file.
 func days() -> void:
 	var a := game.alarm
-	var kept := FileAccess.get_file_as_string(FireTrade.FILE) if FileAccess.file_exists(FireTrade.FILE) else ""
+	# Kept in memory: a test that is stopped half way must not leave a career behind.
+	Saves.away = {}
 	GameState.args.saves = "1"
 	a.begin("new")
 	t.ok(a.open.size() == 3 and a.on(), "a new career has calls")
@@ -433,10 +434,7 @@ func days() -> void:
 	t.ok(a.restore() and is_equal_approx(a.money, was.money) and a.done_count == was.done and absf(a.now - was.now) < 0.01 and a.record.size() == was.rec and Kit.stock.horn == 0, "a career is kept and comes back")
 	t.ok(not game.windows._story("fire").is_empty(), "and the front page tells of it")
 	GameState.args.erase("saves")
-	if kept != "":
-		FileAccess.open(FireTrade.FILE, FileAccess.WRITE).store_string(kept)
-	else:
-		DirAccess.remove_absolute(FireTrade.FILE)
+	Saves.away = null
 
 
 func pages() -> void:
