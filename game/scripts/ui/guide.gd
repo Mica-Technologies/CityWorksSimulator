@@ -50,6 +50,20 @@ Count first, try it on paper, load it, then drive it at the hour it is for."""],
 - Parts ordered today come tomorrow at seven. A courier comes in an hour and a half, for $60.
 - Overtime comes out of the shop's account. Calls left overnight and overdue signals cost the city's good opinion, and that sets the money you get each Friday.
 - On call: some nights the phone rings. Night work pays half as much again."""],
+	["Fire engines", """Signals with a small dark tube on top of the mast arm have preemption. The tube sees the flashing emitter on an engine a quarter of a mile away.
+- The call goes through the blue card at the end of the detector rack. A light for each phase shows when it calls.
+- The controller finishes the time to cross, gives the other street its yellow and red, and holds the engine's street green.
+- TEST on the card makes the same call. No power light and nothing on TEST: change the card.
+- One phase calling with no engine about: that detector is bad. Change it from the bucket.
+- A call that goes on for two minutes is dropped: that is MAX PRESENCE in the log."""],
+	["Railroad crossings", """A signal within about 200 feet of a crossing is wired to it. A queue at a red must never reach back over the track.
+- TRACK CLEAR: about 40 seconds before the train, the street off the track gets a green to empty it. It may cut a walk short. Nothing else may.
+- TRAIN: then only the street beside the track runs, with no turns toward the crossing. When the gates rise the street that waited goes first.
+- The circuit is closed when there is no train. 24 volts at its terminals means no train. A broken wire or dead relay acts like a train: the crossing street gets no green at all.
+- TRACK GRN on the PREEMPT page is the green to clear the queue. The sheet in the door has the right value. DATABASE CHECK finds one that is too short.
+- After any work on it run RAIL TEST and watch it through.
+- These cabinets have a battery: the signal must work in a power cut, because the trains do.
+- The gates, lights and bells are the railroad's. Report them by the number on the blue sign."""],
 	["Load switches", """One load switch drives one channel: red, yellow and green for a phase, or a hand and walk.
 - The lights on its face show what the controller asks for.
 - Meter the output, then the field terminal. About 120 V when on, under 2 V when off.

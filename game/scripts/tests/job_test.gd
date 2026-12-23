@@ -19,6 +19,8 @@ func _ready() -> void:
 	var map := Maps.find(GameState.map_id)
 	var net: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
 	var signals := Signals.new()
+	for i in net.rail.crossings.size() if net.get("rail") else 0:
+		Signals._tie(net, i)
 	for d: Dictionary in net.signals:
 		signals.sites.append(SignalSite.new(d, 36000.0))
 	var jobs := Jobs.new()
@@ -30,7 +32,7 @@ func _ready() -> void:
 			continue
 		var kind: String = kinds[ki]
 		var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
-		ok(list.size() > 5, "%s suits %d signals" % [kind, list.size()])
+		ok(list.size() > (3 if kind.begins_with("rail") else 5), "%s suits %d signals" % [kind, list.size()])
 		for i in 5:
 			var from := list if i < 3 else list.filter(func(q: SignalSite) -> bool: return q.cab.unit_kind == "rack")
 			if from.is_empty():
@@ -107,7 +109,9 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"turned": return not s.turned.is_empty()
 		"button_dead", "button_stuck": return not s.stuck_button.is_empty()
 		"clock": return absf(s.ctl.clock_error) > 3600.0
-		"yellow", "ped": return not s.ctl.audit().is_empty()
+		"evp_stuck": return s.ctl.pre > 0 or s.ctl.log.any(func(e: Variant) -> bool: return "PREEMPT" in str(e))
+		"rail_stuck": return s.ctl.rail_st == Controller.TRAIN_DWELL
+		"yellow", "ped", "rail_short": return not s.ctl.audit().is_empty()
 		"pole": return not s.fallen.is_empty()
 	return true
 
@@ -162,6 +166,12 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			for q: int in [1, 5]:
 				if s.ctl.prog.in_use[q]:
 					_type(p, "MAX 1 %d" % q, "18")
+		"evp_dead": c.evp.bad = {}
+		"evp_stuck": s.evp_bad.clear()
+		"rail_stuck": c.link.bad = {}
+		"rail_short":
+			_page(p, "preempt")
+			_type(p, "TRACK GRN", str(roundi(s.ctl.prog.rail_need)))
 		"det_card": c.cards[j.info.card].bad = {}
 		"loop":
 			var d: Dictionary = s.ctl.detectors[j.info.det]

@@ -49,7 +49,7 @@ func menus() -> Dictionary:
 
 ## Where the usual pages are, by name.
 func places() -> Dictionary:
-	return {"timing": "21", "peds": "22", "options": "23", "clock": "51", "load": "93", "status": "71", "detectors": "61", "monitor": "73", "check": "92"}
+	return {"timing": "21", "peds": "22", "options": "23", "clock": "51", "load": "93", "status": "71", "detectors": "61", "monitor": "73", "check": "92", "preempt": "41"}
 
 
 ## Whether it has a key of this name beyond the digits and arrows.
@@ -605,13 +605,21 @@ func _plan_rows(at: int) -> void:
 
 func _preempt() -> void:
 	_head("PREEMPT")
-	_preempt_rows(3)
-	_put(15, 1, "ENTER STARTS AND ENDS A TEST CALL")
+	_preempt_rows(2)
+	if site.rail.is_empty():
+		_put(15, 1, "ENTER STARTS AND ENDS A TEST CALL")
 
 
 func _preempt_rows(at: int) -> void:
-	_put(at, 1, "ACTIVE NOW   %s" % ("NONE" if site.ctl.preempt == 0 else "PHASE %d" % site.ctl.preempt))
+	_put(at, 1, "ACTIVE NOW   %s" % (site.ctl.preempt_name()))
 	_put(at + 2, 1, "TEST CALL")
+	var p := site.ctl.prog
+	if p.rail_phase > 0:
+		_put(at + 4, 1, "RAILROAD     TRACK PHASE %d" % p.rail_phase)
+		_put(at + 4, 28, "INPUT %s" % ("TRAIN" if site.ctl.rail_in else "CLEAR"))
+		_put(at + 5, 1, "TRACK GRN")
+		_field(at + 5, 13, 4, "num0", "TRACK GRN", func() -> float: return p.rail_green, func(v: float) -> void: p.rail_green = v, 1, 99, "GREEN TO GET A QUEUE OFF THE TRACK")
+		_field(at + 5, 24, 9, "act", "RAIL TEST", func() -> void: pass, func() -> void: site.ctl.rail_test = 0.0 if site.ctl.rail_test > 0.0 else 45.0, 0, 0, "ENTER STARTS AND ENDS THE CALL")
 	for i in 4:
 		var q: int = [2, 4, 6, 8][i]
 		if site.ctl.prog.in_use[q]:
@@ -739,7 +747,7 @@ func _status() -> void:
 		if p.ped_use[q]:
 			_field(12, 8 + q * 2, 1, "act", "P" if c.ped_call[q] else ".", func() -> void: pass, func() -> void: c.place_call(q, true), 0, 0, "ENTER PLACES A WALK CALL")
 			_put(13, 8 + q * 2, ["D", "W", "C"][c.ped[q]])
-	_put(14, 0, "PREEMPT %s   MONITOR %s" % ["NONE" if c.preempt == 0 else str(c.preempt), "OK" if site.cab.m_state == Cabinet.M_MONITOR else ("FAULT" if site.cab.m_state == Cabinet.M_FAULT else "--")])
+	_put(14, 0, "PREEMPT %s   MONITOR %s" % [c.preempt_name(), "OK" if site.cab.m_state == Cabinet.M_MONITOR else ("FAULT" if site.cab.m_state == Cabinet.M_FAULT else "--")])
 	_put(15, 1, "ENTER ON A CALL ROW PLACES A CALL")
 
 

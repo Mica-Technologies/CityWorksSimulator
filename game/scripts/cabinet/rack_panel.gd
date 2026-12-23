@@ -34,7 +34,7 @@ func menus() -> Dictionary:
 
 
 func places() -> Dictionary:
-	return {"timing": "11", "peds": "13", "options": "12", "clock": "41", "load": "83", "status": "71", "detectors": "51", "monitor": "61", "check": "82"}
+	return {"timing": "11", "peds": "13", "options": "12", "clock": "41", "load": "83", "status": "71", "detectors": "51", "monitor": "61", "check": "82", "preempt": "31"}
 
 
 func takes(k: String) -> bool:
@@ -352,8 +352,8 @@ func _status() -> void:
 		top = "STOP TIME"
 	elif c.manual:
 		top = "MANUAL CONTROL"
-	elif c.preempt:
-		top = "PREEMPT PHASE %d" % c.preempt
+	elif c.preempt_name() != "NONE":
+		top = "PREEMPT " + c.preempt_name()
 	_put(0, 0, top.left(31))
 	_put(0, 32, _hms(c.now()))
 	for r in 2:

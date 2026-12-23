@@ -2,7 +2,7 @@ class_name Cabinet3D
 extends Node3D
 ## A signal cabinet in the street. The shell is always there; what is inside is built when the door
 ## is opened. Positions are in millimetres seen from the front: x from the left, y from the floor,
-## z from the back wall, as in docs/research/02. One set of parts serves every cabinet; a layout
+## z from the back wall. One set of parts serves every cabinet; a layout
 ## says where each goes.
 
 const LAYOUT := {
@@ -13,7 +13,7 @@ const LAYOUT := {
 	"rack_332": {"w": 610.0, "h": 1676.0, "d": 762.0, "key": 0, "shelves": [[1262, 560], [1068, 560], [838, 560]], "ctl": [90, 1296, 300], "mmu": [445, 871, 330], "supply": [280, 871, 330],
 		"det": [96, 1100, 330], "ls": [[96, 660, 53, 8], [96, 500, 53, 8]], "fl": [90, 875, 53], "ftr": [100, 400, 66], "k1": [500, 400], "terms": [70, 180, 470], "jumpers": [90, 330, 420], "power": [200, 871, 440], "panel": [64, 150, 483, 690], "pouch": [40, 1000], "drawer": [0, 0]},
 }
-const LED := {"flasher": 48, "supply": 52, "det": 56, "mmu": 72, "icons": 80, "ctl": 128, "surge": 132, "contactor": 134, "ftr": 135, "lamp": 141}
+const LED := {"flasher": 48, "supply": 52, "det": 56, "mmu": 72, "icons": 80, "ctl": 128, "surge": 132, "contactor": 134, "ftr": 135, "lamp": 141, "evp": 145, "link": 154}
 
 var site: SignalSite
 var panel: FrontPanel
@@ -1005,8 +1005,65 @@ func _shelf_units() -> void:
 				_led(st, x + 15, d[1] + 112 - c * 50, d[2] + 193.6, 2.6, Hardware.RED, LED.det + i * 2 + c)
 				_text(n, str(i * 2 + 1 + c), x + 15, d[1] + 103 - c * 50, d[2] + 193.4, 6)
 				_b(k2, "dull", x + 10, d[1] + 78 - c * 50, d[2] + 193, 10, 16, 3), [x, d[1] + 8, d[2] + 10, 30, 125, 190], "Detector card %d, %s" % [i + 1, names])
-	if slots == 9 or kind == "nema_p":
-		pass
+	if not site.evp.is_empty():
+		var x: float = d[0] + 44 + 8 * 40.0
+		_part("evp", site.cab.evp, "evp_card", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
+			_b(k2, "pcb", x + 12, d[1] + 10, d[2] + 10, 3, 118, 180)
+			_b(k2, "blue", x, d[1] + 8, d[2] + 190, 30, 125, 3)
+			_text(n, "PREEMPT", x + 15, d[1] + 125, d[2] + 193.4, 5, Color(0.95, 0.95, 0.95))
+			_led(st, x + 15, d[1] + 114, d[2] + 193.6, 2.2, Hardware.GREEN, LED.evp)
+			var i := 0
+			for q: int in site.evp:
+				_led(st, x + 9, d[1] + 96 - i * 17, d[2] + 193.6, 2.6, Hardware.YELLOW, LED.evp + 1 + i)
+				_text(n, "PH %d" % q, x + 20, d[1] + 96 - i * 17, d[2] + 193.4, 5, Color(0.95, 0.95, 0.95))
+				i += 1
+			_b(k2, "dull", x + 10, d[1] + 18, d[2] + 193, 10, 10, 4)
+			_text(n, "TEST", x + 15, d[1] + 33, d[2] + 193.4, 4.5, Color(0.95, 0.95, 0.95)), [x, d[1] + 8, d[2] + 10, 30, 125, 190], "Preemption card, for fire engines", func(u: Usable) -> void:
+				u.hint = func() -> String: return "Press TEST: a call on phase %d" % _test_phase() if site.cab.evp.in else ""
+				u.act = func() -> void:
+					if not site.cab.evp.in:
+						return
+					_click()
+					# The test goes through the card, not past it: a dead card does nothing.
+					site.evp_seen[_test_phase()] = 25.0
+					GameState.deed.emit("evp_test", site, _test_phase()))
+	if not site.rail.is_empty():
+		_railroad()
+
+
+## The street that is not green now, so that a test shows.
+func _test_phase() -> int:
+	for q: int in site.evp:
+		if site.evp_seen.get(q, 0.0) > 0.0:
+			return q
+	for q: int in site.evp:
+		if q not in [site.ctl.phase[0], site.ctl.phase[1]]:
+			return q
+	return site.evp.keys()[0]
+
+
+## The relay that the railroad's circuit holds in, with its terminals.
+func _railroad() -> void:
+	var x := 742.0
+	var y := 253.0
+	var kit := {}
+	_b(kit, "dull", x - 6, y - 6, 41, 246, 84, 6)
+	_b(kit, "dull", x + 78, y + 4, 47, 150, 36, 22)
+	for i in 6:
+		_b(kit, "alu", x + 86 + i * 24, y + 14, 69, 14, 14, 3)
+		_b(kit, "w_blue" if i < 2 else "w_white", x + 91 + i * 24, y + 28, 69, 4, 16, 3)
+	_mesh(_in, kit)
+	var pale := Color(0.95, 0.75, 0.2)
+	_text(_in, "RAILROAD INTERCONNECT", x + 152, y + 66, 47, 9, pale)
+	_text(_in, "24 V WITH NO TRAIN", x + 152, y + 53, 47, 7, Color(0.9, 0.9, 0.9))
+	_part("link", site.cab.link, "rail_relay", func(_n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
+		_b(k2, "clear", x, y, 50, 56, 60, 76)
+		_b(k2, "copper", x + 14, y + 10, 60, 26, 32, 40)
+		_b(k2, "alu", x + 9, y + 8, 56, 38, 42, 4)
+		_led(st, x + 28, y + 52, 126.6, 2.6, Hardware.GREEN, LED.link), [x, y, 50, 56, 60, 80], "Railroad interconnect relay", func(u: Usable) -> void: u.info.probe = func() -> String: return "link")
+	var u := _use(_in, x + 78, y, 60, 150, 46, 26, "Railroad circuit, from the crossing's signal house")
+	u.info.probe = func() -> String: return "rail"
+	uses.rail = u
 
 
 func _power() -> void:
@@ -1180,6 +1237,12 @@ func _refresh(all := false) -> void:
 	_on[LED.surge] = 1.0 if live and not b.surge.bad.has("dead") else 0.0
 	_on[LED.surge + 1] = 1.0 if live and b.surge.bad.has("dead") or b.surge.bad.has("short") else 0.0
 	_on[LED.contactor] = 1.0 if b.bus_v() > 60.0 else 0.0
+	_on[LED.evp] = 1.0 if live and not b.evp.bad.has("dead") else 0.0
+	var ei := 0
+	for q: int in site.evp:
+		ei += 1
+		_on[LED.evp + ei] = 1.0 if live and not b.evp.bad.has("dead") and site.evp_calls(q) else 0.0
+	_on[LED.link] = 1.0 if live and not site.rail.is_empty() and not site.rail.call and not b.link.bad.has("open") else 0.0
 	for i in 6:
 		_on[LED.ftr + i] = 1.0 if b.mode == Cabinet.NORMAL else 0.0
 	_leds.set_shader_parameter("on", _on)

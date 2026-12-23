@@ -57,6 +57,41 @@ const HR = new Float32Array(NG * NG);
 for (let k = 0; k < HR.length; k++) HR[k] = wsum[k] > 1e-6 ? lerp(base[k], acc[k] / wsum[k], most[k]) : base[k];
 const roadY = (p) => sample(HR, p[0], p[1]);
 
+// The railroad: level with each street it crosses, and an easy grade between.
+const railX = MAP.rail?.x, crossings = [];
+let railY = null;
+if (railX) {
+	for (const e of net.edges) {
+		if (e.cls === 'ramp') continue;
+		const side = (s) => { const p = e.path.at(s); return p[0] - railX(p[1]); };
+		for (let s = 2; s < e.len; s += 2) if (side(s - 2) < 0 !== side(s) < 0) {
+			let a = s - 2, b = s;
+			for (let k = 0; k < 20; k++) { const m = (a + b) / 2; if (side(a) * side(m) <= 0) b = m; else a = m; }
+			const p = e.path.at(a), x = { e, s: a, p, y: roadY(p) };
+			e.rail = x;
+			crossings.push(x);
+		}
+	}
+	crossings.sort((a, b) => a.p[1] - b.p[1]);
+	for (const x of crossings) splat(x.p, x.y, 14, 13, (k, w) => { HR[k] = lerp(HR[k], x.y, w); });
+	const lie = (z) => { let t = 0; for (let k = -6; k <= 6; k++) t += roadY([railX(z + k * 40), clamp(z + k * 40, -HALF, HALF)]); return t / 13; };
+	const knots = [], G = 0.012;
+	const zs = [-HALF, ...crossings.map((x) => x.p[1]), HALF];
+	for (let k = 0; k < zs.length; k++) {
+		const y0 = k > 0 && k < zs.length - 1 ? crossings[k - 1].y : null;
+		knots.push([zs[k], y0]);
+		if (k < zs.length - 1) knots.push([(zs[k] + zs[k + 1]) / 2, null]);
+	}
+	knots.forEach((q, k) => {
+		if (q[1] !== null) return;
+		let lo = -1e9, hi = 1e9;
+		for (const x of crossings) { const g = Math.abs(x.p[1] - q[0]) * G; lo = Math.max(lo, x.y - g); hi = Math.min(hi, x.y + g); }
+		q[1] = clamp(lie(q[0]), Math.min(lo, hi), Math.max(lo, hi));
+	});
+	railY = (z) => { let i = 0; while (i < knots.length - 2 && knots[i + 1][0] < z) i++; const [a, b] = [knots[i], knots[i + 1]]; return lerp(a[1], b[1], smooth(a[0], b[0], z)); };
+	log(`railroad: ${crossings.length} crossings, ${crossings.map((x) => x.e.name).join(', ')}`);
+}
+
 // The freeway runs in a cut, low enough for every street to cross above it.
 const fz = [], fy = [];
 for (let z = -HALF; z <= HALF; z += 20) { fz.push(z); fy.push(sample(HR, fwyX(z), z) - 7.6); }
@@ -70,6 +105,14 @@ for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) {
 	if (f < 80) HT[k] = Math.min(HT[k], fwyY(z) - 0.3 + Math.max(0, f - FWY_HALF - 3) * 0.55);
 	const d = Math.abs(x - riverX(z));
 	if (d < RIVER_HALF + 40) HT[k] = Math.min(HT[k], lerp(MAP.river.bed, MAP.river.bank, smooth(RIVER_HALF - 22, RIVER_HALF + 14, d)));
+}
+// Its bed is cut and filled like any other.
+if (railX) for (let j = 0; j < NG; j++) {
+	const z = j * STEP - HALF, y = railY(z) - 0.34, rx = railX(z);
+	for (let i = Math.max(0, Math.floor(gi(rx - 60))); i <= Math.min(NG - 1, gi(rx + 60)); i++) {
+		const k = j * NG + i, room = Math.max(0, Math.abs(i * STEP - HALF - rx) - 5.5) * 0.5;
+		HT[k] = clamp(HT[k], y - room, y + room);
+	}
 }
 // Ramps climb from the freeway to the street on their own banks.
 for (const e of net.edges) {
@@ -116,6 +159,8 @@ const put = (name, p, y, front, scale = 1, color = [1, 1, 1], alpha = 1) => {
 const V3 = (p, y) => [p[0], y, p[1]];
 const UPN = [0, 1, 0];
 const strips = { count: 0 };
+/** 0 on a level crossing, 1 away from it. */
+const nearRail = (e, s, a, b) => e.rail ? smooth(a, b, Math.abs(s - e.rail.s)) : 1;
 /** Stations along an edge with everything the strips and markings need. */
 for (const e of net.edges) {
 	const A = e.ends[0], B = e.ends[1], marks = new Set([A.cut || 0, e.len - (B.cut || 0)]);
@@ -124,6 +169,7 @@ for (const e of net.edges) {
 		if (E.xw) for (const d of [E.xw[0] - 0.8, E.xw[0] + 0.45, E.xw[1] - 0.45, E.xw[1] + 0.8]) marks.add(at(d));
 		if (E.L) { marks.add(at((E.cut || 0) + E.L)); marks.add(at((E.cut || 0) + E.L + E.T)); }
 	}
+	if (e.rail) for (const d of [-14, -9, -4, 0, 4, 9, 14]) marks.add(e.rail.s + d);
 	for (const s of e.path.stations(lo, hi, 6.5)) marks.add(s);
 	let ss = [...marks].filter((s) => s >= lo - 1e-6 && s <= hi + 1e-6).sort((a, b) => a - b);
 	ss = ss.filter((s, i) => i === 0 || s - ss[i - 1] > 0.05);
@@ -131,7 +177,7 @@ for (const e of net.edges) {
 	e.st = ss.map((s) => {
 		const p = e.path.at(s), r = right(e.path.dir(s)), hr = width(e, s, 1), hl = width(e, s, -1);
 		const yy = (o) => e.y ? e.y(s) : roadY(add(p, mul(r, o)));
-		return { s, p, r, hr, hl, yr: yy(hr), yl: yy(-hl), yc: yy(0) + 0.014 * Math.min(hr, hl) };
+		return { s, p, r, hr, hl, yr: yy(hr), yl: yy(-hl), yc: yy(0) + 0.014 * Math.min(hr, hl) * nearRail(e, s, 4, 14) };
 	});
 }
 const stAt = (e, s) => {
@@ -170,6 +216,7 @@ const kerbH = (e, s, side) => {
 	const dip = (a, b) => { h = Math.min(h, KERB * clamp(Math.max(a - s, s - b) / 1.1, 0, 1) + 0.006); };
 	for (const [E, at] of [[e.ends[0], (d) => d], [e.ends[1], (d) => e.len - d]]) if (E.xw) { const a = at(E.xw[0] + 0.45), b = at(E.xw[1] - 0.45); dip(Math.min(a, b), Math.max(a, b)); }
 	for (const [sd, a, b] of drops.get(e.id) || []) if (sd === side) dip(a, b);
+	if (e.rail) dip(e.rail.s - 3, e.rail.s + 3);
 	return h;
 };
 const vergeAt = (e, s) => {
@@ -187,6 +234,7 @@ for (const e of net.edges) for (const s of e.path.stations(0, e.len, 2.5)) {
 	const w = (e.oneway ? 5.5 : reach(e, s)) + 0.4;
 	for (let o = -w; o <= w; o += 2) mark(add(p, mul(r, o)), 1.2);
 }
+if (railX) for (let z = -HALF; z < HALF; z += 4) for (let o = -28; o <= 11; o += 3) mark([railX(z) + o, z], 2.5);
 for (const n of net.nodes) mark(n.p, n.ctl === 'bulb' ? 14.5 : Math.max(4, ...n.legs.map((l) => l.cut || 0)) + 2);
 for (let z = -HALF; z < HALF; z += 4) { for (let o = -FWY_HALF - 16; o <= FWY_HALF + 16; o += 4) mark([fwyX(z) + o, z], 3); for (let o = -RIVER_HALF - 14; o <= RIVER_HALF + 14; o += 4) mark([riverX(z) + o, z], 3); }
 
@@ -444,10 +492,10 @@ function sideStrips(e, a, b, side, c, kerbed) {
 		const o0 = side > 0 ? q.hr : q.hl, y0 = side > 0 ? q.yr : q.yl, h = kerbed ? kerbH(e, q.s, side) : 0;
 		const at = (o, y) => V3(add(q.p, mul(q.r, side * (o0 + o))), y0 + y);
 		const W = 0.15 + e.sec.verge, X = W + e.sec.walk;
-		const back = kerbed ? KERB + 0.03 : -0.02, slope = 5.5;
+		const lift = nearRail(e, q.s, 3, 8), back = (kerbed ? KERB + 0.03 : -0.02) * lift, slope = 5.5;
 		const far = add(q.p, mul(q.r, side * (o0 + X + slope)));
 		const deck = isBridge(q.p);
-		return { g: at(0, 0), k0: at(0.01, h), k1: at(0.15, h), v: at(W, kerbed ? Math.max(h, 0.1) * 0.4 + back * 0.6 : back), x: at(X, back), f: V3(far, deck ? y0 + back - 0.3 : Math.min(landY(far[0], far[1]) - 0.03, y0 + 3)) };
+		return { g: at(0, 0), k0: at(0.01, h), k1: at(0.15, h), v: at(W, kerbed ? Math.max(h, 0.1 * lift) * 0.4 + back * 0.6 : back), x: at(X, back), f: V3(far, deck ? y0 + back - 0.3 : Math.min(landY(far[0], far[1]) - 0.03, y0 + 3)) };
 	};
 	const P = col(a), Q = col(b);
 	const uvw = (v) => [v[0], v[2]];
@@ -657,6 +705,7 @@ for (const e of net.edges) {
 		}
 	}
 	stopBars(e);
+	if (e.rail) railMarks(e);
 }
 function dashes(e, a, b, o, w, mat = 'paint_white') { for (let s = a; s < b - 1; s += 12.2) band(e, s, Math.min(b, s + 3.05), (q) => o(q) - w / 2, (q) => o(q) + w / 2, mat); }
 function stopBars(e) {
@@ -684,6 +733,29 @@ function stopBars(e) {
 		}
 	}
 }
+/** At a level crossing: stop lines, and the X with two Rs where there is room to give warning. */
+function railMarks(e) {
+	const at = e.rail.s;
+	for (const dir of [0, 1]) {
+		const sgn = dir === 0 ? 1 : -1, stop = at - sgn * 7.7, a = Math.max(centre(e, stop), 0.1) + 0.08, b = width(e, stop, sgn) - strip(e, stop) - 0.05;
+		const c0 = dir === 1 && blendHere(e, stop) ? 0.1 : a;
+		band(e, Math.min(stop, stop - sgn * 0.6), Math.max(stop, stop - sgn * 0.6), sgn > 0 ? c0 : -b, sgn > 0 ? b : -c0);
+		const far = stop - sgn * 50;
+		if (far < 40 || far > e.len - 40) continue;
+		for (let k = 0; k < e.sec.n; k++) {
+			const o = centre(e, far) + (k + 0.5) * e.sec.w, w = e.sec.w * 0.4;
+			const bar = (x0, x1, y0, y1) => { const s0 = far + sgn * y0, s1 = far + sgn * y1; band(e, Math.min(s0, s1), Math.max(s0, s1), Math.min(sgn * (o + x0), sgn * (o + x1)), Math.max(sgn * (o + x0), sgn * (o + x1))); };
+			for (const y of [-7.5, 7.0]) bar(-e.sec.w / 2 + 0.15, e.sec.w / 2 - 0.15, y, y + 0.6);
+			for (let i = 0; i < 14; i++) { const t = i / 14, x = lerp(-w, w, t + 0.036); for (const m of [1, -1]) bar(m * x - 0.2, m * x + 0.2, -3 + t * 6, -3 + (t + 1 / 14) * 6); }
+			for (const m of [-1, 1]) {
+				const x = m * w * 0.72 - 0.21;
+				bar(x, x + 0.11, -0.95, 0.95); bar(x + 0.11, x + 0.36, 0.8, 0.95); bar(x + 0.11, x + 0.36, 0.0, 0.15); bar(x + 0.33, x + 0.43, 0.12, 0.84);
+				for (let i = 0; i < 4; i++) bar(x + 0.14 + i * 0.07, x + 0.26 + i * 0.07, -0.24 * (i + 1), -0.24 * i);
+			}
+		}
+	}
+}
+function blendHere(e, s) { return e.ends.some((E, i) => E.lanes && E.lanes[0] && E.lanes[0].left && (i === 0 ? s : e.len - s) < (E.cut || 0) + E.L); }
 /** Pavement arrows, about 2.9 m long, pointing the way the traffic goes. */
 function arrow(e, s, o, dir, kind) {
 	const sgn = dir === 0 ? 1 : -1, S = chunkAt(e.path.at(s)).kit.get('paint_white'), P = (f, r) => onRoad(e, clamp(s + sgn * f, e.st[0].s, e.st[e.st.length - 1].s), sgn * (o + r), 0.014);
@@ -714,7 +786,7 @@ for (const e of net.edges) {
 	const D = e.district, town = D === 'downtown' || D === 'mill', a = (e.ends[0].xw ? e.ends[0].xw[1] : e.ends[0].cut || 0) + 3.5, b = e.len - (e.ends[1].xw ? e.ends[1].xw[1] : e.ends[1].cut || 0) - 3.5;
 	const spot = (s, side, o) => { const w = width(e, s, side), p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (w + o))); return p; };
 	const foot = (s, side) => (e.rural ? 1.6 : 0.6), facing = (s, side) => mul(right(e.path.dir(s)), -side);
-	const free = (s, side, r) => !(e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + r) && !isBridge(e.path.at(s));
+	const free = (s, side, r) => !(e.rail && Math.abs(s - e.rail.s) < 9 + r) && !(e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + r) && !isBridge(e.path.at(s));
 	const topY = (p) => roadY(p) + (e.rural ? 0 : KERB);
 	if (town) {
 		for (const side of [1, -1]) for (let s = a + (side > 0 ? 2 : 14); s < b; s += 26) if (clear(spot(s, side, 0.6), 2.5)) { put('light_acorn', spot(s, side, 0.6), topY(spot(s, side, 0.6)), facing(s, side)); }
@@ -801,6 +873,45 @@ if (MAP.freeway) for (let z = -HALF; z < HALF; z += 10) {
 	quad('concrete', -2.5, 2.5, [0.6, 0], 0.0, true);
 }
 
+// ================================================================ the railroad
+if (railX) {
+	const BALLAST = [0.33, 0.32, 0.30], TIE = [0.17, 0.13, 0.10], STEEL = [0.36, 0.30, 0.26], SHINE = [0.62, 0.62, 0.63], PANEL = [0.47, 0.465, 0.45];
+	const at = (z, o, up = 0) => { const d = norm([railX(z + 1) - railX(z - 1), 2]), r = right(d); return [railX(z) + r[0] * o, railY(z) + up, z + r[1] * o]; };
+	const quad = (S, a, b, c, d, col, rough = 0.95) => S.quad(a, b, c, d, Array(4).fill([col[0], col[1]]), [col[2], rough]);
+	const over = (z) => crossings.find((x) => Math.abs(z - x.p[1]) < width(x.e, x.s, z > x.p[1] === x.e.path.dir(x.s)[0] > 0 ? 1 : -1) + x.e.sec.verge + x.e.sec.walk + 0.6);
+	for (let z = -HALF; z < HALF; z += 5) {
+		const c = chunkAt([railX(z + 2.5), z + 2.5]), S = c.kit.get('flat'), F = c.far.get('flat'), z1 = z + 5;
+		for (const [K, near] of [[S, true], [F, false]]) {
+			const top = near ? -0.2 : -0.12;
+			for (const [o0, y0, o1, y1] of [[-3.4, -0.75, -1.75, top], [-1.75, top, 1.75, top], [1.75, top, 3.4, -0.75]]) quad(K, at(z, o1, y1), at(z, o0, y0), at(z1, o0, y0), at(z1, o1, y1), BALLAST, 0.98);
+		}
+		for (const m of [-0.753, 0.753]) {
+			quad(S, at(z, m + 0.036), at(z, m - 0.036), at(z1, m - 0.036), at(z1, m + 0.036), SHINE, 0.3);
+			for (const q of [-1, 1]) { const o = m + q * 0.036, k = [at(z, o), at(z1, o), at(z1, o + q * 0.03, -0.18), at(z, o + q * 0.03, -0.18)]; if (q > 0) quad(S, k[0], k[1], k[2], k[3], STEEL, 0.7); else quad(S, k[1], k[0], k[3], k[2], STEEL, 0.7); }
+		}
+		for (let t = z; t < z1 - 0.01; t += 0.625) {
+			if (over(t)) continue;
+			const A = at(t, 1.3, -0.15), B = at(t, -1.3, -0.15), C = at(t + 0.23, -1.3, -0.15), D = at(t + 0.23, 1.3, -0.15), low = (p) => [p[0], p[1] - 0.07, p[2]];
+			quad(S, A, B, C, D, TIE); quad(S, B, A, low(A), low(B), TIE); quad(S, D, C, low(C), low(D), TIE);
+		}
+	}
+	// Concrete panels where the streets cross, with the rails let into them.
+	for (const x of crossings) {
+		const wide = (sd) => width(x.e, x.s, sd) + x.e.sec.verge + x.e.sec.walk + 0.5, r = right(x.e.path.dir(x.s)), z0 = x.p[1], up = r[1] > 0;
+		const a = z0 - (up ? wide(-1) : wide(1)), b = z0 + (up ? wide(1) : wide(-1)), c = chunkAt(x.p), S = c.kit.get('flat');
+		for (let z = a; z < b - 0.01; z += (b - a) / Math.ceil((b - a) / 2.4)) {
+			const z1 = z + (b - a) / Math.ceil((b - a) / 2.4) - 0.02;
+			for (const [o0, o1, col, y] of [[-1.95, -0.86, PANEL, 0.016], [-0.86, -0.64, [0.05, 0.05, 0.05], 0.014], [-0.64, 0.64, PANEL, 0.016], [0.64, 0.86, [0.05, 0.05, 0.05], 0.014], [0.86, 1.95, PANEL, 0.016]]) {
+				const k = [at(z, o1, y), at(z, o0, y), at(z1, o0, y), at(z1, o1, y)];
+				quad(S, k[0], k[1], k[2], k[3], col, 0.9);
+			}
+			for (const m of [-0.753, 0.753]) quad(S, at(z, m + 0.036, 0.02), at(z, m - 0.036, 0.02), at(z1 + 0.02, m - 0.036, 0.02), at(z1 + 0.02, m + 0.036, 0.02), SHINE, 0.3);
+		}
+		solid(c, at(a, -1.95), at(b, -1.95), at(b, 1.95)); solid(c, at(a, -1.95), at(b, 1.95), at(a, 1.95));
+	}
+	log('railroad');
+}
+
 // ================================================================ woods, then the ground itself
 for (let j = 0; j < NC * 20; j++) for (let i = 0; i < NC * 20; i++) {
 	const x = -HALF + (i + 0.5) * 10 + (hash2(i, j, 1) - 0.5) * 8, z = -HALF + (j + 0.5) * 10 + (hash2(i, j, 2) - 0.5) * 8;
@@ -880,6 +991,11 @@ const world = {
 	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, pts: e.path.stations(0, e.len, 30).flatMap((s) => e.path.at(s).map(r2)) })),
 	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]), m = x.pts.length - 1, my = net.nodes[x.node].my ?? end; return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: x.pts.flatMap((p, i) => { const t = i / m; return [r2(p[0]), r2(lerp(lerp(end, y1, t), Math.max(my, end, y1), 4 * t * (1 - t) * 0.5)), r2(p[1])]; }) }; }) }; }),
 	signals,
+	rail: railX ? {
+		name: MAP.rail.name,
+		pts: Array.from({ length: HALF / 5 + 1 }, (_, k) => -HALF + k * 10).flatMap((z) => [r2(railX(z)), r2(railY(z)), z]),
+		crossings: crossings.map((x) => ({ e: x.e.id, s: r2(x.s), street: x.e.name, p: [r2(x.p[0]), r2(railY(x.p[1])), r2(x.p[1])], d: x.e.path.dir(x.s).map(r3), hr: r2(width(x.e, x.s, 1)), hl: r2(width(x.e, x.s, -1)), n: x.e.sec.n, w: x.e.sec.w, verge: x.e.sec.verge, walk: x.e.sec.walk })),
+	} : null,
 };
 fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify(world));
 fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({ format: 1, id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, seed, half: HALF, chunk: CHUNK, signals: signals.length, rules: MAP.rules, agency: MAP.agency, freeway: MAP.freeway?.name || '' }, null, '\t'));
@@ -895,5 +1011,7 @@ for (const b of buildings) stroke(b.p, 18, [176, 168, 158]);
 if (MAP.freeway) for (let z = -HALF; z < HALF; z += 3) stroke([fwyX(z), z], 40, [222, 150, 84]);
 const MW = { main: 26, major: 26, minor: 20, collector: 16, core: 13, side: 11, industrial: 12, local: 9, ramp: 12 };
 for (const e of net.edges.slice().sort((a, b) => MW[a.cls] - MW[b.cls])) for (let s = 0; s < e.len; s += 2.5) stroke(e.path.at(s), MW[e.cls], ['main', 'major'].includes(e.cls) ? [250, 214, 122] : e.cls === 'ramp' ? [222, 150, 84] : [255, 255, 255]);
+if (railX) for (let z = -HALF; z < HALF; z += 2) stroke([railX(z), z], 5, [70, 66, 64]);
+if (railX) for (let z = -HALF; z < HALF; z += 45) for (let o = -14; o <= 14; o += 2) stroke([railX(z) + o, z], 5, [70, 66, 64]);
 png(path.join(OUT, 'map.png'), M, M, img);
 log(`done: ${chunks.size} squares, ${(bytes / 1e6).toFixed(0)} MB near, ${(farOff / 1e6).toFixed(0)} MB far, ${(fs.statSync(path.join(OUT, 'world.json')).size / 1e6).toFixed(1)} MB network, ${(tris / 1e6).toFixed(1)} M triangles, most in a square ${worst}`);

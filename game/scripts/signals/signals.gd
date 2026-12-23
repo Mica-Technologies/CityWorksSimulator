@@ -21,10 +21,33 @@ var _pending: Array[SignalSite] = []
 
 func setup(net: Dictionary, now: float) -> void:
 	clock = now
+	if net.get("rail"):
+		for i in net.rail.crossings.size():
+			_tie(net, i)
 	for d: Dictionary in net.signals:
 		var s := SignalSite.new(d, now)
 		sites.append(s)
 		by_node[int(d.node)] = s
+
+
+## Ties a level crossing to the signal beside it, if there is one close enough for its queue to reach the track.
+static func _tie(net: Dictionary, i: int) -> void:
+	var x: Dictionary = net.rail.crossings[i]
+	for d: Dictionary in net.signals:
+		var to := Vector2(d.p[0] - x.p[0], d.p[2] - x.p[2])
+		if to.length() > 70.0:
+			continue
+		for a: Dictionary in d.approaches:
+			var h := Vector2(a.heading[0], a.heading[1])
+			if h.dot(to.normalized()) < 0.9:
+				continue
+			var room := Vector2(a.stop[0] - x.p[0], a.stop[2] - x.p[2]).dot(h)
+			var omit := []
+			for b: Dictionary in d.approaches:
+				if int(b.leftPhase) > 0 and Vector2(b.heading[1], -b.heading[0]).dot(-h) > 0.9:
+					omit.append(int(b.leftPhase))
+			# Two seconds to start, then the queue from the stop line back over the track, and the last car clear of it.
+			d.rail = {"x": i, "phase": int(a.phase), "omit": omit, "room": room, "green": ceilf(4.0 + (room + 9.0) / 2.6)}
 
 
 func site(id: int) -> SignalSite:

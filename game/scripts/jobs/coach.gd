@@ -19,6 +19,7 @@ const LESSONS := {
 	"bucket": ["A light out", "Truck, cones and bucket.", "led"],
 	"timing": ["Yellow too short", "Checking the timing and changing it at the panel.", "yellow"],
 	"detection": ["Never get a green", "Loops and detector cards.", "det_card"],
+	"preempt": ["Railroad preemption", "The wire between a crossing and a signal, and what a broken one does.", "rail_stuck"],
 	"pole": ["Pole down", "Making it safe, clearing it and setting a new one.", "pole"],
 }
 
@@ -48,6 +49,10 @@ const TELLS := {
 	"split": "The arrow always ended by MAX, at a maximum far below the timing sheet in the door.",
 	"det_card": "Cars stood on the loop and the card's light never came on.",
 	"loop": "One detector light never went out with the lane empty, while the other light on the same card worked. That is a broken loop. The controller now ignores it and serves the phase every cycle until the road can be cut.",
+	"evp_dead": "The card's own power light was dark, and TEST on its face did nothing. The detectors on the arms can only call through it.",
+	"evp_stuck": "The card showed a call for one phase with no engine on the street. The others on the same card were quiet, so the card was good and that one detector was not.",
+	"rail_stuck": "The controller said TRAIN with no train. The railroad's own circuit had 24 volts on it, so the railroad was saying there was none. The relay between them had let go.",
+	"rail_short": "The track green was 3 seconds. A queue from the stop line back over the track needs far longer than that to get moving and get clear.",
 	"pole": "The pole was on the ground, with its wires perhaps still live. The breaker comes first, then the saw.",
 }
 
@@ -312,7 +317,7 @@ func _item(id: String) -> Dictionary:
 	if id.begins_with("ls"): return c.ls[int(id)]
 	if id.begins_with("ftr"): return c.ftr[int(id)]
 	if id.begins_with("det"): return c.cards[int(id)]
-	return {"fl0": c.flasher, "supply": c.supply, "ctl": c.unit, "mmu": c.mmu, "contactor": c.contactor, "surge": c.surge}[id]
+	return {"evp": c.evp, "link": c.link, "fl0": c.flasher, "supply": c.supply, "ctl": c.unit, "mmu": c.mmu, "contactor": c.contactor, "surge": c.surge}[id]
 
 
 func _fetch(type: String, done: bool, many := "") -> void:
@@ -343,7 +348,7 @@ func _put_back(c: Cabinet) -> void:
 	for i in range(1, 9):
 		if not c.cards[i].in:
 			_missing("det%d" % i, "detector_card")
-	for q: Array in [["fl0", "flasher"], ["supply", "supply"], ["ctl", "controller_rack" if c.unit_kind == "rack" else "controller"], ["mmu", "monitor"], ["contactor", "contactor"], ["surge", "surge"]]:
+	for q: Array in [["fl0", "flasher"], ["supply", "supply"], ["ctl", "controller_rack" if c.unit_kind == "rack" else "controller"], ["mmu", "monitor"], ["contactor", "contactor"], ["surge", "surge"], ["evp", "evp_card"], ["link", "rail_relay"]]:
 		if not _item(q[0]).in:
 			_missing(q[0], q[1])
 	if not c.mmu.card:
@@ -750,6 +755,48 @@ func _split(s: SignalSite, _c: Cabinet) -> void:
 			_enter("fix", "timing", "MAX 1 %d" % q, str(v), false, "Set MAX 1 of phase %d to %d." % [q, v], "Somebody typed it wrong, or was trying something and forgot.")
 
 
+func _evp_dead(_s: SignalSite, _c: Cabinet) -> void:
+	_read("see", "view:near", "Look at the mast arms.", "The small dark tube on top of each arm is a detector. It looks for the flashing emitter on a fire engine a quarter of a mile away, and asks for a green through a card in the cabinet. The signal itself runs well.")
+	_open()
+	_look_mmu("Read the monitor.", "Always first. It has nothing to say here: a signal that ignores a fire engine is not a fault to it.")
+	_read("card", "cab:evp", "Look at the preemption card, the blue one at the end of the detector rack.", "Its power light is dark, and the cards beside it are lit. Press TEST and nothing happens.", "The preemption card is dead.")
+	_change("evp", "evp_card", "Without it an engine has to creep through every red.")
+
+
+func _evp_stuck(_s: SignalSite, _c: Cabinet) -> void:
+	var q: int = _job.info.phase
+	_read("see", "view:near", "Watch the signal for a cycle.", "One street gets its green and keeps it, with nobody there and people waiting on the other. Then it lets go for half a minute, and does it again.")
+	_open()
+	_page("status", "preempt", "Open the controller's PREEMPT page.", "Something is telling it to hold that street.")
+	_read("pre", "cab:ctl", "It shows a preempt for phase %d." % q, "The controller thinks a fire engine is coming. After two minutes it gives up on the call, which is the pause you saw.", "The controller is getting a fire engine's call on phase %d." % q)
+	_read("card", "cab:evp", "Look at the preemption card.", "The light for phase %d is on. The others are out. The card works, so the detector for that street is calling by itself: water in it, most likely." % q, "The detector for %s calls with no engine there." % _street(q))
+	_fetch("evp_detector", false)
+	var hi := _view().evp_head(q)
+	_reach(_view().head_at[hi], "arm")
+	_up(hi)
+	_add("fix", false, ["hold", "view:evp:%d" % q], "Change the detector on top of the arm.", "Aim the new one straight up the street.")
+
+
+func _rail_stuck(_s: SignalSite, _c: Cabinet) -> void:
+	_read("see", "view:near", "Watch the signal, then the crossing.", "The main road goes and goes, and the street that crosses the track never gets a turn. The gates are up and there is no train.")
+	_open()
+	_look_mmu("Read the monitor.", "MONITOR OK. Nothing unsafe is shown. The signal is doing what it has been told to do.")
+	_page("status", "preempt", "Open the controller's PREEMPT page.", "This signal is wired to the crossing. When a train comes it clears the track, then holds the street that crosses it.")
+	_read("pre", "cab:ctl", "INPUT says TRAIN.", "There is none. The circuit from the railroad is closed while the line is clear, and opens for a train. So a broken wire or a dead relay looks just like a train: it fails to the safe side.", "The controller is told there is a train.")
+	_add("volts", _seen.has("v:rail"), ["meter", "cab:rail"], "Meter the railroad's circuit on its terminals.", "24 volts here means the railroad says: no train.", "The railroad's circuit has 24 volts on it. The railroad says there is no train.")
+	_add("out", _seen.has("v:link"), ["meter", "cab:link"], "Meter the interconnect relay beside it.", "It should pass that on to the controller.", "Nothing comes out of the relay.")
+	_change("link", "rail_relay", "The railroad's side of the terminals belongs to the railroad. This relay is ours.")
+
+
+func _rail_short(s: SignalSite, _c: Cabinet) -> void:
+	_read("see", "view:near", "Look at how far the stop line is from the track.", "Room for three or four cars. When a train is coming the signal has to give that street a green, long enough for the last of them to start and get clear. Only then may it hold it.")
+	_open()
+	_page("status", "preempt", "Open the controller's PREEMPT page.", "It has the green that gets a queue off the track.")
+	var need: int = roundi(s.ctl.prog.rail_need)
+	_read("short", "cab:ctl", "TRACK GRN is far too short.", "Two seconds go by before the first car moves, and more for each one behind it. The timing sheet in the door says %d seconds." % need, "The track green is too short for a queue to clear.")
+	_enter("fix", "preempt", "TRACK GRN", str(need), false, "Set TRACK GRN to %d." % need, "Nothing trips for this. It waits for a train and a full queue on the same day.")
+
+
 func _det_card(_s: SignalSite, _c: Cabinet) -> void:
 	var n: int = _job.info.card
 	_read("see", "view:near", "Watch the side street or the left turn.", "Cars wait and wait. The controller only gives a green to a movement that asks. The loop in the road does the asking, through a card in the cabinet.")
@@ -794,6 +841,15 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 	if c.m_state == Cabinet.M_FAULT and c.fault in Cabinet.LATCHED:
 		_look_mmu("Read the monitor before you clear it.", "It tripped as well. What it stored is part of the story, and RESET wipes it.")
 	_add("reset", not (c.m_state == Cabinet.M_FAULT and c.fault in Cabinet.LATCHED), ["use", "cab:mmu/reset"], "Press RESET on the monitor.", "You have found the reason and put it right. Now it may be cleared. If the fault is still there it comes straight back, and that tells you something too.")
+	if _job.kind.begins_with("evp") and not _job.info.has("tested"):
+		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
+		_add("test", false, ["use", "cab:evp"] if s.ctl.pre == 0 else ["wait", "cab:evp"], "Press TEST on the preemption card, and watch the street.", "It makes the call an engine would make. The other street gets its yellow, then the called one goes green.")
+	if _job.kind.begins_with("rail") and not _job.info.has("tested"):
+		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
+		if s.ctl.rail_test > 0.0:
+			_add("test", false, ["wait"], "Watch the test: first the green toward the main road, to clear the track. Then the main road alone.", "Never leave a railroad preempt without seeing it run.")
+		else:
+			_enter("test", "preempt", "RAIL TEST", "", false, "Start a RAIL TEST from the PREEMPT page.", "Never leave a railroad preempt without seeing it run.")
 	var left := ceili(45.0 - j._ok_t)
 	_add("watch", left <= 0, ["wait"], "Watch it run.%s" % ("  %d seconds to go." % left if left < 45 else ""), "Never drive away from a signal you have only just reset. It flashes a few seconds as it starts, then goes through its movements." if c.healthy() else "It is starting up: a few seconds of flash, then all red, then the first green.")
 	if game.truck.cones:

@@ -40,6 +40,7 @@ class Car:
 	var course := Vector3.FORWARD    # the way its road goes, whichever way it is steering
 	var beacon := false             # on its way to a crash: everyone makes room
 	var goal := Vector3.ZERO
+	var looked := false            # a bus that has stopped, looked and listened
 
 class Lane:
 	var id := 0
@@ -60,6 +61,7 @@ class Lane:
 	var ap: Dictionary = {}
 	var is_left := false
 	var dets: Array = []
+	var rail: Dictionary = {}      # {x: the level crossing on it, at: where along it the track is}
 
 var net: Dictionary
 var signals: Signals
@@ -70,6 +72,7 @@ var hour := 10.0
 var obstacles: Array = []                   # [place, radius, stays there]: people and the truck, which cars stop for or go round
 var after_step := Callable()                # told after each step
 var beacons: Array[Car] = []
+var rails := {}                             # edge -> the level crossing on it
 var closed := {}                            # lane id -> s from which it is closed (cones)
 var _lanes := {}
 var _near: Array = []                       # [lane id, weight]
@@ -85,7 +88,7 @@ var _conflicts := {}
 var _boxes: Array[AnimatableBody3D] = []
 var _beams: Array[SpotLight3D] = []
 
-const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015]]
+const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["engine", 0.0]]
 const DEMAND := [0.10, 0.06, 0.05, 0.05, 0.08, 0.22, 0.55, 0.95, 1.0, 0.75, 0.68, 0.72, 0.80, 0.78, 0.84, 0.98, 1.08, 1.10, 0.85, 0.62, 0.48, 0.38, 0.27, 0.17]
 
 
@@ -214,6 +217,15 @@ func lane(id: int) -> Lane:
 		l.right = -1
 	if best_l > 5.0:
 		l.left = -1
+	if rails.has(l.edge):
+		var x: Dictionary = rails[l.edge]
+		var near := 1e9
+		for i in n - 1:
+			var q := Geometry3D.get_closest_point_to_segment(x.at, l.pts[i], l.pts[i + 1])
+			var far := Vector2(q.x - x.at.x, q.z - x.at.z).length()
+			if far < near:
+				near = far
+				l.rail = {"x": x, "at": l.cum[i] + q.distance_to(l.pts[i])}
 	var node: Dictionary = net.nodes[l.to]
 	if signals.by_node.has(l.to):
 		l.site = signals.by_node[l.to]
@@ -437,7 +449,7 @@ func pull(c: Car) -> void:
 
 
 ## A police car on its way along a lane to `to`, or null when there is no room to put one in yet.
-func beacon_car(id: int, to: Vector3, from: float) -> Car:
+func beacon_car(id: int, to: Vector3, from: float, kind := "police") -> Car:
 	var l := lane(id)
 	var best := maxf(6.0, from)
 	for c: Car in l.cars:
@@ -447,16 +459,13 @@ func beacon_car(id: int, to: Vector3, from: float) -> Car:
 	c.lane = id
 	c.s = best
 	c.v = l.speed * 0.7
-	c.kind = "police"
-	c.length = Vehicles.LENGTH.police
+	c.kind = kind
+	c.length = Vehicles.LENGTH[kind]
 	c.paint = Color(0.82, 0.82, 0.80)
-	c.a_max = 2.6
+	c.a_max = 2.6 if kind == "police" else 1.9
 	c.beacon = true
 	c.goal = to
-	c.want = _choose(l)
-	for i in l.next.size():
-		if l.next[i].mv == "T":
-			c.want = i
+	c.want = _straight(l)
 	_place(c)
 	c.old_pos = c.pos
 	c.old_dir = c.dir
@@ -464,6 +473,35 @@ func beacon_car(id: int, to: Vector3, from: float) -> Car:
 	beacons.append(c)
 	_enter(l, c)
 	return c
+
+
+func _straight(l: Lane) -> int:
+	for i in l.next.size():
+		if l.next[i].mv == "T":
+			return i
+	return _choose(l)
+
+
+## Where a car has to stop for the railroad: metres ahead, or a great many. Everybody stops for the lights;
+## most do not drive on to the track unless there is room for them past it, and the rest do.
+func _track(c: Car, l: Lane, ahead: Car) -> float:
+	var x: Dictionary = l.rail.x
+	var left: float = l.rail.at - Railway.STOP - c.s
+	if left < -1.5 or left > 90.0:
+		return 999.0
+	if x.closed:
+		return 999.0 if left < c.v * c.v / 9.0 - 1.0 else maxf(left, 0.0)
+	if left < 0.0:
+		return 999.0
+	if c.kind == "bus" and not c.looked:
+		if c.stopped > 2.0 and left < 3.0:
+			c.looked = true
+		return left
+	if ahead != null and left < 30.0 and fmod(c.pace * 1000.0, 1.0) < 0.85:
+		var room: float = ahead.s - ahead.length - (l.rail.at + Railway.CLEAR)
+		if room > -Railway.STOP * 2.0 and room < c.length + GAP + 0.5 and ahead.v < 3.5:
+			return left
+	return 999.0
 
 
 ## What a driver wants to do with the pedals.
@@ -488,18 +526,26 @@ func _think(c: Car) -> void:
 				i -= 1
 		while i > 0 and l.cars[i - 1].trouble > 0.0:
 			i -= 1    # not a queue, but something to go round
+		if not l.rail.is_empty():
+			var g := _track(c, l, l.cars[i - 1] if i > 0 else null)
+			if g < 900.0:
+				gap = g + GAP - 0.4
+				lead_v = 0.0
 		if i > 0:
 			var a: Car = l.cars[i - 1]
-			gap = a.s - a.length - c.s
-			lead_v = a.v
+			var g := a.s - a.length - c.s
+			if g < gap:
+				gap = g
+				lead_v = a.v
 		else:
 			# First in line: what the junction says, and whoever is just past it.
 			var left := l.length - c.s
 			if left < 90.0:
 				var stop := _must_stop(c, l, left) if not c.beacon else c.want < 0 or left < 12.0 and _blocked(c, l.next[c.want], false)
 				if stop:
-					gap = left - 0.4 + GAP
-					lead_v = 0.0
+					if left - 0.4 + GAP < gap:
+						gap = left - 0.4 + GAP
+						lead_v = 0.0
 				elif c.want >= 0:
 					var w: Dictionary = l.next[c.want]
 					var g := left + _tail(w)
@@ -508,9 +554,12 @@ func _think(c: Car) -> void:
 						lead_v = _tail_v
 					if w.mv in ["L", "R"]:
 						top = minf(top, sqrt(pow(5.4 if w.mv == "L" else 4.2, 2.0) + 2.0 * 1.6 * left))
-				else:
+				elif left + 2.0 < gap:
 					gap = left + 2.0
 					lead_v = 0.0
+		if c.beacon and l.site != null and l.length - c.s < 60.0 and l.site.aspect(l.ap) not in ["G", "GA"]:
+			# Through a red with care: slow enough to stop for whoever has not heard.
+			top = minf(top, sqrt(16.0 + 2.0 * 1.6 * (l.length - c.s)))
 		if closed.has(c.lane) and not c.beacon:
 			var g: float = closed[c.lane] - c.s
 			if g > 0.0 and g < gap:
@@ -899,7 +948,8 @@ func _move(c: Car, index: int) -> void:
 		c.lane = w.to
 		_hold(c, nose)
 		var l := lane(c.lane)
-		c.want = _choose(l)
+		c.want = _choose(l) if not c.beacon else _straight(l)
+		c.looked = false
 		_enter(l, c)
 	_place(c)
 

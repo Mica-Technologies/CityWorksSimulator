@@ -1,6 +1,6 @@
 class_name Hardware
 extends RefCounted
-## Signal poles, arms, wires and heads as meshes, sized from real parts (docs/research/03). Built
+## Signal poles, arms, wires and heads as meshes, sized from real parts. Built
 ## with a kit of surfaces like the vehicles, in the pole's own space: y up, metres.
 
 const INCH := 0.0254

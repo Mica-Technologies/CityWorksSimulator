@@ -277,6 +277,7 @@ func _arm(root: Node3D, kit: Dictionary, p: Dictionary, a: Dictionary, r: float)
 		Hardware.camera(kit, top.call(a.len * 0.62), "galv" if _key == "galv" else "black")
 	if "evp" in p.extras:
 		Hardware.evp(kit, top.call(a.len * 0.8))
+		_evp_use(root, int(a.phase), top.call(a.len * 0.8))
 	# The street name, between the pole and the first head.
 	if a.get("street", "") != "":
 		var nearest := 99.0
@@ -557,6 +558,47 @@ func _module(m: Usable, i: int) -> void:
 			site.lamps[twin].bad = l.bad
 		_noise("drill", m.global_position)
 		update()
+
+
+## The detector for fire engines on the arm. From the bucket it can be changed.
+func _evp_use(root: Node3D, q: int, at: Transform3D) -> void:
+	var u := Usable.make(root, at * Vector3(0, 0.12, 0), Vector3(0.3, 0.34, 0.34), "Preemption detector, phase %d" % q)
+	uses["evp:%d" % q] = u
+	u.reach = 5.0
+	u.hold = 1.5
+	u.part = "evp_detector"
+	u.second_hint = func() -> String:
+		if GameState.player.perch.is_empty():
+			return "Needs the bucket"
+		return "Fit a new detector" if Kit.has("evp_detector") else "Needs a %s from the truck" % Kit.low("evp_detector")
+	u.second = func() -> void:
+		if GameState.player.perch.is_empty():
+			GameState.toast.emit("That is twenty feet up. Go up in the bucket.", "warn")
+			return
+		var got := Kit.draw("evp_detector")
+		if got.is_empty():
+			GameState.toast.emit("You need a %s from the truck." % Kit.low("evp_detector"), "warn")
+			return
+		GameState.deed.emit("pulled", site, ["evp_detector", "Preemption detector", {"stuck": true} if site.evp_bad.has(q) else {}])
+		site.evp_bad.erase(q)
+		site.evp_seen.erase(q)
+		GameState.deed.emit("fitted", site, ["evp_detector", "Preemption detector", got])
+		_noise("drill", u.global_position)
+
+
+## The head on an arm that is closest to its detector: where the bucket goes for it.
+func evp_head(q: int) -> int:
+	var pi: int = site.evp[q]
+	var best := -1
+	var least := 1e9
+	for hi in site.d.heads.size():
+		var h: Dictionary = site.d.heads[hi]
+		if h.mount == "arm" and int(h.pole) == pi and int(site.d.poles[pi].arms[int(h.arm)].phase) == q:
+			var off: float = absf(float(h.u) - site.d.poles[pi].arms[int(h.arm)].len * 0.8)
+			if off < least:
+				least = off
+				best = hi
+	return best
 
 
 func _ped_use(root: Node3D, pj: int, frame: Transform3D) -> void:

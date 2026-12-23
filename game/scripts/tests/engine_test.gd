@@ -163,6 +163,14 @@ func _fuzz(style: int) -> void:
 					c.preempt = [0, 2, 4, 6, 8][rng.randi() % 5] if c.preempt == 0 else 0
 				elif c.preempt > 0 and rng.randf() < 0.02:
 					c.preempt = 0
+				if c.prog.rail_phase == 0 and c.prog.in_use[6]:
+					c.prog.rail_phase = 6
+					c.prog.rail_green = 14.0
+					c.prog.rail_omit = [3]
+				if rng.randf() < (0.0004 if not c.rail_in else 0.0015):
+					c.rail_in = not c.rail_in
+				if rng.randf() < 0.0004:
+					c.evp_in = [0, 2, 4, 6, 8][rng.randi() % 5]
 			c.tick()
 			if style == 2 and c.pattern > 0 and c.coord == 1:
 				in_step += 1
@@ -184,7 +192,7 @@ func _fuzz(style: int) -> void:
 						fast_red += 1
 					served[p] += 1 if red[p] > 0 else 0
 					red[p] = 0
-				wait[p] = wait[p] + 1 if o == 1 and c.call[p] else 0
+				wait[p] = wait[p] + 1 if o == 1 and c.call[p] and not c.rail_in and c.pre == 0 else 0
 				worst = maxi(worst, wait[p])
 		print("fuzz %d: %.1f us a tick, served %s, longest wait %.0f s, in step %d%%" % [style, (Time.get_ticks_msec() - t0) * 1000.0 / ticks, served, worst / 10.0, in_step * 100 / ticks])
 		check(clashes == 0, "7 no conflicting greens (style %d): %d" % [style, clashes])

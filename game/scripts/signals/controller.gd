@@ -5,8 +5,7 @@ extends RefCounted
 ## day, preemption, manual control, start-up and flash. It knows nothing of the scene; what it wants
 ## lit goes out through `out`, and the cabinet decides what really happens.
 ##
-## `prog` is the database a technician edits at the front panel. Behaviour follows
-## docs/research/01-controller-and-timing.md.
+## `prog` is the database a technician edits at the front panel.
 
 const TICK := 0.1
 const RING := [0, 0, 0, 0, 0, 1, 1, 1, 1]
@@ -25,6 +24,8 @@ const WHY := ["", "GAP", "MAX", "FORCE", "PREMPT", "MANUAL", "REST"]
 const COORD := ["FREE", "IN STEP", "ADD", "SUBTRACT"]
 
 ## Programmed values by phase; index 0 is unused.
+enum { NO_TRAIN, CLEAR_TRACK, TRAIN_DWELL }
+const EVP_MAX := 120.0              # an emergency call longer than this is a fault, and is let go
 const PHASE_KEYS := {
 	"min_green": 7.0, "bike_min": 0.0, "passage": 2.5, "max1": 30.0, "max2": 40.0, "yellow": 4.0, "red": 2.0, "red_revert": 2.0,
 	"added_init": 0.0, "max_init": 0.0, "tbr": 0.0, "ttr": 0.0, "min_gap": 2.0, "walk": 0.0, "ped_clear": 0.0, "adv_walk": 0.0,
@@ -49,10 +50,16 @@ var ped_button := PackedByteArray()
 var stop_time := false
 var manual := false
 var advance_press := false
-var preempt := 0                    # the through phase an emergency vehicle wants, or 0
+var preempt := 0                    # a test call from the front panel: the through phase it is for, or 0
+var evp_in := 0                     # the through phase an emergency vehicle wants, or 0
+var rail_in := false                # the railroad says a train is coming
+var rail_test := 0.0                # seconds left of a test call on the same input
 var flash_input := false
 
 # --- running state
+var pre := 0                        # the through phase preemption holds now, or 0
+var rail_st := NO_TRAIN             # what the railroad preempt is doing
+var rail_t := 0.0                   # green given to clear the track, so far
 var phase := PackedInt32Array([0, 0])
 var iv := PackedInt32Array([IDLE, IDLE])
 var t := PackedFloat32Array([0, 0])
@@ -84,13 +91,14 @@ var _coord_ok := false
 var _plan_key := ""
 var _flash_t := 0.0
 var _pre_t := 0.0
+var _pre_late := false              # an emergency call has gone on too long to be true
 var _pre_was := 0
 var beat := 0
 
 
 static func blank() -> Dictionary:
 	var p := {"name": "", "plan": 1, "start_flash": 8.0, "start_red": 6.0, "fya": [0, 0, 0, 0, 0, 0, 0, 0, 0], "coordinated": [2, 6], "mode": "TOD", "manual_pattern": 0,
-		"patterns": [], "day_plan": [], "flash_color": [0, 1, 2, 1, 1, 1, 2, 1, 1], "pin": "", "crossing_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "speed": [0, 0, 0, 0, 0, 0, 0, 0, 0], "width_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "program_flash": false}
+		"patterns": [], "day_plan": [], "flash_color": [0, 1, 2, 1, 1, 1, 2, 1, 1], "pin": "", "crossing_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "speed": [0, 0, 0, 0, 0, 0, 0, 0, 0], "width_ft": [0, 0, 0, 0, 0, 0, 0, 0, 0], "program_flash": false, "rail_phase": 0, "rail_green": 0.0, "rail_need": 0.0, "rail_omit": []}
 	for k: String in PHASE_KEYS:
 		var a := []
 		a.resize(9)
@@ -348,9 +356,17 @@ func compatible(p: int, q: int) -> bool:
 func _serviceable(p: int) -> bool:
 	if not prog.in_use[p] or prog.omit[p] or not (call[p] or ped_call[p]):
 		return false
-	if preempt > 0:
-		return p == preempt or p == _left_beside(preempt)
-	return pattern == 0 or not _coord_ok or _permitted(p)
+	if pre > 0:
+		return p == pre or p == _left_beside(pre)
+	if rail_st == TRAIN_DWELL:
+		# Only what does not cross the track.
+		return _serviceable_side(p)
+	return _free() or _permitted(p)
+
+
+## Not running a pattern: every phase in its own time.
+func _free() -> bool:
+	return pattern == 0 or not _coord_ok or rail_st != NO_TRAIN
 
 
 ## The left turn that runs from the same approach as a through phase.
@@ -489,7 +505,7 @@ func _permitted(p: int) -> bool:
 
 
 func _coordinate() -> void:
-	if pattern == 0 or not _coord_ok or manual or preempt > 0:
+	if _free() or manual or pre > 0:
 		coord = 0
 		return
 	var err := fposmod(_master() - offset - lc + cycle * 0.5, cycle) - cycle * 0.5
@@ -548,10 +564,10 @@ func _time(r: int) -> void:
 func _time_ped(r: int, p: int) -> void:
 	if ped[p] == DONT_WALK:
 		# Someone pressed the button while this green was already on.
-		if ped_call[p] and prog.ped_use[p] and preempt == 0:
+		if ped_call[p] and prog.ped_use[p] and pre == 0:
 			var need: float = prog.walk[p] + prog.ped_clear[p]
-			var free_ok := (pattern == 0 or not _coord_ok) and not _conflicting_call(p)
-			var coord_ok: bool = pattern > 0 and _coord_ok and p in prog.coordinated and cycle - lc > need + 1.0 and not _conflicting_call(p)
+			var free_ok := _free() and not _conflicting_call(p)
+			var coord_ok: bool = not _free() and p in prog.coordinated and cycle - lc > need + 1.0 and not _conflicting_call(p)
 			if free_ok or coord_ok:
 				_walk(p)
 		return
@@ -559,7 +575,7 @@ func _time_ped(r: int, p: int) -> void:
 	if ped[p] == WALK and ped_t[p] >= prog.walk[p] - 0.01:
 		var rest: bool = prog.rest_walk[p] and not _conflicting_call(p) and not manual
 		# In step with its neighbours, the walk has to be over and cleared by the time the side street may go.
-		if pattern > 0 and _coord_ok and p in prog.coordinated and cycle - lc <= prog.ped_clear[p] + 0.5:
+		if not _free() and p in prog.coordinated and cycle - lc <= prog.ped_clear[p] + 0.5:
 			rest = false
 		if not rest and not (manual and not advance_press):
 			ped[p] = CLEAR
@@ -581,23 +597,36 @@ func _ready(r: int) -> int:
 	var p := phase[r]
 	if iv[r] != GREEN:
 		return 0
-	if preempt > 0:
-		if p == preempt or p == _left_beside(preempt):
+	if pre > 0:
+		if p == pre and _left_missed():
+			return 4
+		if p == pre or p == _left_beside(pre):
 			return 0
 		return 4 if green_t[r] >= 2.0 and ped[p] != CLEAR else 0
+	if rail_st == TRAIN_DWELL and not _serviceable_side(p):
+		return 4
 	if green_t[r] < _initial(p) - 0.01 or ped[p] != DONT_WALK:
 		return 0
 	if manual:
 		return 5 if advance_press else 0
 	if not _conflicting_call(p):
 		return 0
-	if pattern > 0 and _coord_ok:
+	if not _free():
 		if _forced(p):
 			return 3
 		return 1 if gapped[r] else 0
 	if max_t[r] >= _max(p) - 0.01:
 		return 2
 	return 1 if gapped[r] else 0
+
+
+## Whether the left turn off the track has been passed by, with the other direction gone first. It cannot be
+## gone back to safely while this green lasts, so everything is cleared and both start again together.
+func _left_missed() -> bool:
+	if rail_st != CLEAR_TRACK:
+		return false
+	var q := _left_beside(pre)
+	return prog.in_use[q] and prog.no_backup[q] and phase[RING[q]] != q and iv[RING[q]] in [GREEN, IDLE]
 
 
 # ---------------------------------------------------------------- choosing what follows
@@ -662,6 +691,11 @@ func _resolve() -> void:
 				q = _earlier(r)
 				if q > 0 and prog.no_backup[q]:
 					q = 0
+					if pre > 0 and _left_missed() and _ready(1 - r) > 0 and iv[1 - r] == GREEN:
+						pending = group
+						at_barrier[r] = true
+						_end(1 - r, 0, 4)
+						return
 			if q > 0:
 				_start(r, q)
 				moving = true
@@ -736,27 +770,91 @@ func _start(r: int, p: int) -> void:
 	next[r] = 0
 	call[p] = 0
 	ped[p] = DONT_WALK
-	if prog.ped_use[p] and (ped_call[p] or prog.ped_recall[p]) and preempt == 0:
+	if prog.ped_use[p] and (ped_call[p] or prog.ped_recall[p]) and pre == 0:
 		_walk(p)
 
 
 # ---------------------------------------------------------------- preemption
 
 func _preempt() -> void:
-	if preempt != _pre_was:
-		if preempt > 0:
-			_note("PREEMPT %d ON" % preempt)
-			call[preempt] = 1
-			if prog.in_use[_left_beside(preempt)]:
-				call[_left_beside(preempt)] = 1
-		else:
-			_note("PREEMPT OFF")
-			for p in range(1, 9):
-				if prog.in_use[p]:
-					call[p] = 1
-		_pre_was = preempt
+	_rail()
+	var want := preempt if preempt > 0 else evp_in
+	if want > 0 and not prog.in_use[want]:
+		want = 0
+	if want == 0:
+		_pre_late = false
+	elif _pre_t > EVP_MAX and pre == want and preempt == 0 and not _pre_late:
+		_pre_late = true
+		_note("PREEMPT %d MAX PRESENCE" % want)
+	if _pre_late:
+		want = 0
+	# A train comes before everybody.
+	if rail_st != NO_TRAIN:
+		want = prog.rail_phase if rail_st == CLEAR_TRACK else 0
+	pre = want
+	if pre != _pre_was:
+		if rail_st == NO_TRAIN:
+			_note("PREEMPT %d ON" % pre if pre > 0 else "PREEMPT OFF")
+		if pre == 0 and rail_st == NO_TRAIN:
+			_all_call()
+		_pre_was = pre
 		_pre_t = 0.0
 	_pre_t += TICK
+	if pre == 0:
+		return
+	for p: int in [pre, _left_beside(pre)]:
+		if prog.in_use[p] and not _is_green(p):
+			call[p] = 1
+	for r in 2:
+		var p := phase[r]
+		if p == 0 or p in [pre, _left_beside(pre)] or iv[r] != GREEN:
+			continue
+		if rail_st == CLEAR_TRACK:
+			# For a train, and for nothing else, the crossing time may be cut short.
+			ped[p] = DONT_WALK
+		elif ped[p] == WALK:
+			# The walk may be cut for a fire engine. The time to finish crossing may not.
+			ped[p] = CLEAR
+			ped_t[p] = 0.0
+
+
+func _all_call() -> void:
+	for p in range(1, 9):
+		if prog.in_use[p]:
+			call[p] = 1
+
+
+## A train is coming: first a green to get the queue off the track, then only what does not cross it,
+## and when it has gone, the street that waited.
+func _rail() -> void:
+	rail_test = maxf(0.0, rail_test - TICK)
+	var on: bool = (rail_in or rail_test > 0.0) and prog.rail_phase > 0
+	if not on:
+		if rail_st != NO_TRAIN:
+			rail_st = NO_TRAIN
+			_note("RAIL PREEMPT OFF")
+			_all_call()
+		return
+	match rail_st:
+		NO_TRAIN:
+			rail_st = CLEAR_TRACK
+			rail_t = 0.0
+			_note("RAIL PREEMPT ON")
+		CLEAR_TRACK:
+			if _is_green(prog.rail_phase):
+				rail_t += TICK
+				if rail_t >= prog.rail_green:
+					rail_st = TRAIN_DWELL
+					_note("TRACK CLEAR %d S" % roundi(rail_t))
+					for p in range(1, 9):
+						if prog.in_use[p] and _serviceable_side(p):
+							call[p] = 1
+			else:
+				rail_t = 0.0
+
+
+func _serviceable_side(p: int) -> bool:
+	return GROUP[p] != GROUP[prog.rail_phase] and p not in prog.rail_omit
 
 
 # ---------------------------------------------------------------- what goes to the load switches
@@ -906,4 +1004,15 @@ func audit() -> Array:
 				bad.append([p, "ped_clear", prog.ped_clear[p], need])
 			if prog.walk[p] < 7.0:
 				bad.append([p, "walk", prog.walk[p], 7.0])
+	if prog.rail_phase > 0 and prog.rail_green < prog.rail_need - 0.5:
+		bad.append([prog.rail_phase, "track_grn", prog.rail_green, prog.rail_need])
 	return bad
+
+
+## What preemption is doing, for the screen.
+func preempt_name() -> String:
+	if rail_st == CLEAR_TRACK:
+		return "TRACK CLEAR"
+	if rail_st == TRAIN_DWELL:
+		return "TRAIN"
+	return "PHASE %d" % pre if pre > 0 else "NONE"

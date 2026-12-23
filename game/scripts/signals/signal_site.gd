@@ -22,6 +22,10 @@ var fallen := {}                    # pole index -> true
 var turned := {}                    # head index -> radians it has been knocked round
 var stuck_button := {}              # pedestrian head index -> "dead" or "stuck"
 var bad_splice := -1                # a pole whose handhole holds a splice gone bad
+var evp := {}                       # through phase -> the pole whose arm carries its emergency vehicle detector
+var evp_seen := {}                  # through phase -> seconds a detector goes on seeing an emitter
+var evp_bad := {}                   # through phase -> "stuck" or "out"
+var rail := {}                      # the level crossing it is tied to: {call, down, ...}
 var cars_waiting := 0
 var visited := false
 var awake := false
@@ -43,6 +47,15 @@ func _init(design: Dictionary, now: float) -> void:
 	if id % 3 == 1:
 		# One in three has a battery cabinet. The batteries are of every age.
 		var cap := 60.0 * (14 + (id * 13) % 32)
+		cab.battery = {"cap": cap, "left": cap}
+	for pi in d.poles.size():
+		if "evp" in d.poles[pi].extras:
+			for a: Dictionary in d.poles[pi].arms:
+				evp[int(a.phase)] = pi
+	if d.has("rail"):
+		rail = {"call": false, "x": int(d.rail.x)}
+		# A signal tied to a railroad has to go on through a power cut.
+		var cap := 60.0 * (150 + id % 90)
 		cab.battery = {"cap": cap, "left": cap}
 	program()
 	_wire()
@@ -111,6 +124,11 @@ func program() -> void:
 	var all_red: bool = rng.randf() < 0.25 or d.style == "post"
 	for q in range(1, 9):
 		p.flash_color[q] = 2 if q in [2, 6] and not all_red else 1
+	if d.has("rail"):
+		p.rail_phase = int(d.rail.phase)
+		p.rail_green = float(d.rail.green)
+		p.rail_need = p.rail_green
+		p.rail_omit = d.rail.omit.duplicate()
 	if d.coordinated:
 		_plans(rng)
 	ctl.detectors.clear()
@@ -307,10 +325,25 @@ func tick() -> void:
 			ctl.detectors[i].on = false
 		elif card.bad.has("stuck") or ctl.detectors[i].get("open_loop", false):
 			ctl.detectors[i].on = true     # an open loop fails to a constant call
+	ctl.evp_in = 0
+	for q: int in evp:
+		evp_seen[q] = maxf(0.0, evp_seen.get(q, 0.0) - 0.1)
+		if cab.evp.in and cab.evp.bad.is_empty() and evp_calls(q):
+			ctl.evp_in = q
+	# The circuit is closed while there is no train, so a wire that breaks reads as a train.
+	cab.rail_call = not rail.is_empty() and rail.call
+	ctl.rail_in = not rail.is_empty() and (rail.call or not cab.link.in or cab.link.bad.has("open"))
 	for pi: int in stuck_button:
 		if stuck_button[pi] == "stuck":
 			ctl.ped_button[int(d.peds[pi].phase)] = 1
 	cab.tick()
+
+
+## Whether the detector for a phase says it sees a fire engine. A broken one says so for minutes on end.
+func evp_calls(q: int) -> bool:
+	if evp_bad.has(q):
+		return evp_bad[q] == "stuck" and fmod(cab.t, 150.0) < 144.0
+	return evp_seen.get(q, 0.0) > 0.0
 
 
 func press_button(pi: int) -> void:
@@ -320,7 +353,7 @@ func press_button(pi: int) -> void:
 
 ## True while there is something wrong a caller would notice or a technician should find.
 func faulty() -> bool:
-	return not cab.healthy() or not dead_lamps().is_empty() or not fallen.is_empty() or not stuck_button.is_empty()
+	return not cab.healthy() or not dead_lamps().is_empty() or not fallen.is_empty() or not stuck_button.is_empty() or not evp_bad.is_empty()
 
 
 ## A pole goes down: its lamps go out, and two of its torn wires touch.

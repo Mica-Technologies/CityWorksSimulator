@@ -274,8 +274,24 @@ func _struck(w: Wreck, at: Vector3, push: Vector3, hard: float, what: Object, e:
 		_fell(e, what as Node3D, w, was)
 	if first and not e.told:
 		e.told = true
-		if e.how != "pole":
+		if e.how == "train":
+			GameState.toast.emit("A train has hit a car that was stopped on the track at %s." % e.site.d.name, "danger")
+		elif e.how != "pole":
 			GameState.toast.emit("A crash at %s." % e.site.d.name, "warn")
+
+
+## A train has met a car on the crossing. It does not stop, and the car goes where it is sent.
+func train(c: Traffic.Car, s: SignalSite, push: Vector3) -> void:
+	if s == null or c.trouble > 0.0 and c.beacon:
+		traffic.pull(c)
+		return
+	var e := _open(s, "train")
+	e.grazed = true
+	var w := _throw(e, c)
+	w.let_go()
+	var side := c.dir * (1.0 if _rng.randf() < 0.5 else -1.0)
+	w.linear_velocity = push * 0.75 + side * 5.0 + Vector3(0, 2.0, 0)
+	_struck(w, c.pos - push.normalized() * 0.9 + Vector3(0, 0.7, 0), push.normalized(), 13.0, null, e)
 
 
 ## The pole's base lets go, as it is made to, and the car keeps some of its way.

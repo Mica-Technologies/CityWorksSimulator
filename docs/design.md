@@ -47,6 +47,18 @@ cabinet does then follows from its battery, the generator and the transfer switc
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead
 signal, against the number who would have with nobody there.
 
+**Preemption.** `Controller.pre` is the through phase held now, whoever asked. A fire engine (`fire.gd`) lights the
+detector on a mast arm (`SignalSite.evp_seen`); the call passes through the card in the cabinet. A walk may be cut for
+it, the time to finish crossing may not, and a call over two minutes is dropped. A train outranks it: `_rail()` goes
+from CLEAR_TRACK (a green off the track for `rail_green` seconds) to TRAIN_DWELL (only what does not cross the track)
+and back. If the other direction went first and the left turn off the track was passed by, everything is cleared and
+that side starts again, or its queue would be left on the rails.
+
+**The railroad.** `railway.gd` runs the trains and each crossing's lights, bell and gates. The signal is told 38 seconds
+ahead, the lights start at 30. `Signals._tie` pairs a crossing with the signal its queue would reach. The circuit is
+closed with no train, so a broken one looks like a train. Drivers stop for the lights; about one in seven will
+otherwise stop on the track, and with too short a track green that ends as it would.
+
 **Timing studies.** `corridor.gd` finds each street of coordinated signals and does the arithmetic of plans: windows,
 bands, fair splits. `corridor_sim.gd` runs a street on a worker thread with the real `Controller` and the real
 programs, so a plan that works on paper works in the road. `projects.gd` is the study itself. A plan that is loaded

@@ -199,7 +199,7 @@ func _walk(n: int) -> void:
 			continue
 		for want: String in (["nema_p", "rack_332"] if i % 4 == 0 else (["nema_p"] if i % 4 != 2 else ["nema_m"])):
 			if Jobs.suits(kinds[i], game.signals.sites.filter(func(q: SignalSite) -> bool: return q.d.cabinet.kind == want)[0]) or kinds[i] != "contactor":
-				await _follow(kinds[i], want)
+				await _follow(kinds[i], "nema_p" if kinds[i].begins_with("rail") else want)
 
 
 ## The lessons page, and the start of every lesson, with pictures of the steps that matter.
@@ -459,7 +459,7 @@ func _obey(st: Dictionary) -> void:
 			if j.kind == "pole":
 				at = v.poles[j.info.pole].global_position + Vector3(4.5, 0, 4.5)
 			else:
-				var hi: int = j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[j.site.dead_lamps()[0]].head
+				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[j.site.dead_lamps()[0]].head)
 				var q: Array = j.site.d.heads[hi].h
 				h = Vector3(q[0], 0, q[1])
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0
@@ -1697,3 +1697,212 @@ func part(root: Node, type: String) -> Usable:
 		if u is Usable and u.part == type:
 			return u
 	return null
+
+
+# ---------------------------------------------------------------- the railroad and the fire engines
+
+func _rail_0() -> void: await _rail(0)
+func _rail_1() -> void: await _rail(1)
+func _rail_2() -> void: await _rail(2)
+func _rail_3() -> void: await _rail(3)
+
+
+## Trains at one crossing, with the streets full: the queue gets off the track before each of them, the street
+## that crosses is held, the other goes on, and every car stops for the gates.
+func _rail(n: int) -> void:
+	var w: Railway = game.main.railway
+	var tr: Traffic = game.main.traffic
+	var x := w.crossings[n]
+	var s: SignalSite = x.site
+	ok(s != null, "crossing %d has a signal" % n)
+	game.signals.clock = 17.0 * 3600.0
+	await game.arrive(s, true)
+	game.crashes.set_process(false)
+	w.set_process(false)
+	tr.set_process(false)
+	game.set_process(false)
+	tr.hour = 17.0
+	tr.obstacles = []
+	w.game = null
+	var ph: int = s.ctl.prog.rail_phase
+	print("%s: phase %d, track green %d s, no %s with a train" % [s.d.name, ph, s.ctl.prog.rail_green, s.ctl.prog.rail_omit])
+	ok(s.ctl.audit().is_empty(), "the timing passes its own check: %s" % [s.ctl.audit()])
+	for short: bool in [false, true]:
+		s.ctl.prog.rail_green = 3.0 if short else s.ctl.prog.rail_need
+		w.hits = 0
+		var ran := 0          # cars that passed the lights while they were on
+		var cleared := 0
+		var served := 0
+		var wrong := 0
+		var on_track := 0
+		var trains := 8
+		var clear_at := []
+		for k in trains:
+			for i in 15 * 75:
+				_both(tr, w, i)
+			w.send(n, "passenger" if k % 2 else "freight", 44.0, 1 if k % 4 < 2 else -1)
+			var saw := false
+			var other := false
+			var before := {}
+			for i in 15 * 140:
+				_both(tr, w, i)
+				if s.ctl.rail_st == Controller.TRAIN_DWELL and not saw:
+					saw = true
+					clear_at.append(roundi(w.due(x)))
+				if s.ctl.rail_st == Controller.TRAIN_DWELL:
+					for q in range(1, 9):
+						if s.ctl.prog.in_use[q] and s.ctl.out[q] == 4:
+							if Controller.GROUP[q] == Controller.GROUP[ph] or q in s.ctl.prog.rail_omit:
+								if w.due(x) < 12.0 and w.due(x) > -900.0:
+									wrong += 1
+							else:
+								other = true
+				if x.closed and x.t > 5.0:
+					for c in tr.cars:
+						if c.link.is_empty() and not tr.lane(c.lane).rail.is_empty() and is_same(tr.lane(c.lane).rail.x, x):
+							var past: bool = c.s > tr.lane(c.lane).rail.at - 6.0
+							if before.has(c) and past and not before[c]:
+								ran += 1
+							before[c] = past
+				elif not before.is_empty():
+					before.clear()
+				if w.trains.is_empty() and not x.closed and i > 600:
+					break
+			cleared += int(saw)
+			served += int(other)
+			await get_tree().process_frame
+		print("  %s: %d trains, clear with %s s to spare, %d cars struck, %d drove past the lights" % ["short" if short else "right", trains, clear_at, w.hits, ran])
+		if short:
+			continue
+		ok(cleared == trains, "every train gets a green to clear the track (%d of %d)" % [cleared, trains])
+		ok(served == trains, "the other street runs while the train goes by (%d)" % served)
+		ok(wrong == 0, "nothing toward the track is green with a train there (%d)" % wrong)
+		ok(clear_at.all(func(q: int) -> bool: return q >= 5), "the queue is off the track in time: %s" % [clear_at])
+		ok(w.hits == 0, "no car is struck (%d)" % w.hits)
+		ok(ran == 0, "nobody drives past the lights (%d)" % ran)
+		ok(s.cab.healthy(), "the monitor stays content: %s" % s.cab.fault)
+	s.ctl.prog.rail_green = s.ctl.prog.rail_need
+	# After the last train it all goes back to normal.
+	for i in 15 * 100:
+		_both(tr, w, i)
+	ok(s.ctl.rail_st == Controller.NO_TRAIN and s.ctl.pre == 0 and x.up == 1.0, "all is normal after the train")
+	# A dead relay looks like a train that never goes.
+	s.cab.link.bad = {"open": true}
+	var greens := 0
+	for i in 15 * 200:
+		_both(tr, w, i)
+		if i > 900 and s.ctl.out[ph] == 4:
+			greens += 1
+	ok(greens == 0 and s.ctl.rail_st == Controller.TRAIN_DWELL, "with the relay open the street that crosses gets nothing")
+	ok(absf(s.cab.read("rail") - 24.3) < 1.0 and s.cab.read("link") < 1.0, "and the meter tells the relay from the circuit")
+	s.cab.link.bad = {}
+	for i in 15 * 60:
+		_both(tr, w, i)
+	if n != 1:
+		return
+	# Pictures: a train on the crossing, and a wreck.
+	w.game = game
+	game.signals.clock = 10.0 * 3600.0
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 60.0
+	for q: Array in [["rail_gates", 4.0, "freight", 26.0, 10.0], ["rail_train", -4.0, "freight", 30.0, 9.0], ["rail_coach", -3.0, "passenger", 26.0, 8.0]]:
+		w.clear()
+		w.send(n, q[2], 50.0, 1)
+		var i := 0
+		while w.due(x) > q[1]:
+			_both(tr, w, i)
+			i += 1
+		var side: Vector3 = Vector3(-x.dir.z, 0, x.dir.x)
+		var at: Vector3 = x.at + x.dir * q[3] + side * q[4] + Vector3(0, 2.2, 0)
+		cam.current = true
+		cam.look_at_from_position(at, x.at + Vector3(0, 2.4, 0))
+		tr._draw(1.0)
+		await pic(q[0])
+	cam.queue_free()
+
+
+func _both(tr: Traffic, w: Railway, i: int) -> void:
+	tr._step()
+	w._run(Traffic.STEP)
+	if i % 3 < 2:
+		game.signals.step()
+
+
+## An engine at a signal with everything working, then with a dead card, then with nobody to help it.
+func _fire() -> void:
+	var tr: Traffic = game.main.traffic
+	var f := game.fire
+	var list := game.signals.sites.filter(func(q: SignalSite) -> bool: return q.evp.size() == 4 and q.d.style == "galvanized")
+	game.signals.clock = 16.5 * 3600.0
+	var won := {true: 0, false: 0}
+	var out := {true: 0, false: 0}
+	var speed := {true: 0.0, false: 0.0}
+	for k in 4:
+		var s: SignalSite = list[k * 5]
+		await game.arrive(s, true)
+		game.crashes.set_process(false)
+		game.set_process(false)
+		f.set_process(false)
+		tr.set_process(false)
+		tr.obstacles = []
+		tr.hour = 16.5
+		for good: bool in [true, false]:
+			s.cab.evp.bad = {} if good else {"dead": true}
+			for ph: int in s.evp:
+				for i in 15 * 40:
+					tr._step()
+					if i % 3 < 2:
+						game.signals.step()
+				if not f.send(s, ph):
+					continue
+				var t := 0
+				while f.engine != null and t < 15 * 150 and not f.passed.any(func(q: Array) -> bool: return q[0] == s):
+					tr._step()
+					f._process(0.0)
+					if t % 3 < 2:
+						game.signals.step()
+					t += 1
+					if t % 60 == 0:
+						await get_tree().process_frame
+					if k == 0 and good and ph == s.evp.keys()[0] and f.engine != null and t > 60:
+						var to := Vector3(s.at.x, 0, s.at.z) - Vector3(f.engine.pos.x, 0, f.engine.pos.z)
+						if to.length() < 60.0 and not has_meta("shot"):
+							set_meta("shot", true)
+							var cam := Camera3D.new()
+							add_child(cam)
+							cam.current = true
+							cam.look_at_from_position(f.engine.pos + f.engine.dir * 11.0 + Vector3(-f.engine.dir.z, 0, f.engine.dir.x) * 5.0 + Vector3(0, 2.0, 0), f.engine.pos + Vector3(0, 1.6, 0))
+							tr._draw(1.0)
+							await pic("fire_engine")
+							cam.queue_free()
+				var got: Array = f.passed.filter(func(q: Array) -> bool: return q[0] == s)
+				if got.is_empty():
+					print("  %s phase %d: the engine never got there in %d s (%s)" % [s.d.name, ph, t / 15, "good" if good else "dead"])
+				else:
+					out[good] += 1
+					won[good] += int(got[0][1])
+					speed[good] += got[0][2]
+				if f.engine != null and f.engine in tr.cars:
+					tr.pull(f.engine)
+				f.clear()
+				ok(s.cab.healthy(), "%s: the monitor stays content: %s" % [s.d.name, s.cab.fault])
+		s.cab.evp.bad = {}
+	print("with preemption: %d of %d on a green, %.1f m/s at the line; without: %d of %d, %.1f m/s" % [won[true], out[true], speed[true] / maxf(1, out[true]), won[false], out[false], speed[false] / maxf(1, out[false])])
+	ok(out[true] >= 10, "engines get to the signal (%d)" % out[true])
+	ok(won[true] >= out[true] - 1, "and find it green (%d of %d)" % [won[true], out[true]])
+	ok(won[false] < out[false], "with a dead card they do not always")
+	# A detector that calls for ever is let go after two minutes.
+	var s: SignalSite = list[0]
+	await game.arrive(s, true)
+	var ph: int = s.evp.keys()[0]
+	s.evp_bad[ph] = "stuck"
+	var held := 0
+	var freed := 0
+	for i in 3000:
+		game.signals.step()
+		held += int(s.ctl.pre == ph)
+		freed += int(s.ctl.pre == 0)
+	print("stuck detector: held %d s, free %d s of 300" % [held / 10, freed / 10])
+	ok(held > 1500 and freed > 300, "a stuck detector holds one street and is let go now and then")
+	s.evp_bad.clear()

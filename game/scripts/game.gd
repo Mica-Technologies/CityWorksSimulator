@@ -15,6 +15,7 @@ var coach := Coach.new()
 var projects := Projects.new()
 var storms := Storms.new()
 var career := Career.new()
+var fire := FireRuns.new()
 var started := false
 var ready_ := false
 var _moving := false
@@ -38,6 +39,10 @@ func _ready() -> void:
 	crashes.world = main.world
 	crashes.jobs = jobs
 	crashes.peds = peds
+	main.railway.game = self
+	fire.game = self
+	add_child(fire)
+	fire.setup(main.traffic, signals)
 	hud.game = self
 	windows.game = self
 	add_child(player)
@@ -216,6 +221,8 @@ func arrive(s: SignalSite, driven: bool) -> void:
 		if not jobs.active.is_empty():
 			jobs.minutes += 2.0
 	crashes.clear()
+	main.railway.clear()
+	fire.clear()
 	await settle(s.at)
 	main.traffic.hour = signals.clock / 3600.0
 	main.traffic.obstacles = []

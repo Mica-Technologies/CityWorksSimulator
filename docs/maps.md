@@ -18,6 +18,9 @@ company, not to the map.
 What is New England's and not the map's: the house and building styles, the trees and the signal styles
 in the tools. A map in another region would want its own there.
 
+A railroad is optional: export `rail: { x, name }`, where `x(z)` is the track. The build finds the streets it
+crosses, levels them, and marks them; the game adds the gates and ties in the nearest signal.
+
 ## What the folder holds
 
 | File | |

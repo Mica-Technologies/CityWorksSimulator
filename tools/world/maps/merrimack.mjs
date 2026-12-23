@@ -43,6 +43,8 @@ export const INTERCHANGES = [2, 4, 6];
 const calm = (t) => smooth(900, 2400, Math.abs(t));
 const nsX = (l, z) => l.x + wave(z, l.amp, l.wl, l.ph) * calm(z);
 const ewZ = (l, x) => l.z + wave(x, l.amp, l.wl, l.ph) * calm(x);
+/** The railroad keeps to the river side of Canal Street, two car lengths past its stop lines. */
+export const railX = (z) => nsX(NS[3], z) + 42;
 
 /** What kind of district the block between arterials i, i+1 and j, j+1 is. */
 const DISTRICT = [
@@ -328,7 +330,7 @@ export function makePlan(seed = 603) {
 					}
 				};
 				const onRun = (key) => (v) => runs.get(key).path.at(v * runs.get(key).path.length);
-				strip(onRun(L), bank(-RIVER_HALF - 26), 'local', true);
+				// The west bank is the railroad's: no streets cross it but the ones with bridges.
 				strip(bank(RIVER_HALF + 26), onRun(Rr), j >= 2 && j <= 5 ? 'mill' : 'local', false);
 			} else if (i === 6) {
 				// The freeway splits this column.
@@ -474,6 +476,8 @@ export default {
 	makePlan, districtAt, hill,
 	// Optional: a north-south river and freeway, each a line x(z) with a half width.
 	river: { x: riverX, half: RIVER_HALF, water: 40, bed: 35.5, bank: 46.4 },
+	// Optional: a north-south railroad, a line x(z). It crosses every street it meets on the level.
+	rail: { x: railX, name: 'Boston & Merrimack' },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
 	// What the game reads: driving side, clearance practice, and what a dark signal means here.
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },

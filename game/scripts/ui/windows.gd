@@ -740,6 +740,9 @@ func _sheet(v: VBoxContainer) -> void:
 			rows[i].append(vals[i])
 	b.add_child(UI.label("Phase timing (seconds)", 20, UI.TEXT, true))
 	_table(b, rows)
+	if p.rail_phase > 0:
+		b.add_child(UI.label("Railroad preemption", 20, UI.TEXT, true))
+		_table(b, [["Track phase", "Track green", "Then", "Interconnect"], [str(p.rail_phase), "%d s" % roundi(p.rail_need), "Phases that do not cross the track", "Closed with no train"]])
 	if not p.patterns.is_empty():
 		b.add_child(UI.label("Coordination patterns (seconds)", 20, UI.TEXT, true))
 		var head := ["Pattern", "Cycle", "Offset"]

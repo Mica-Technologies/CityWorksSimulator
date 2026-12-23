@@ -1,11 +1,14 @@
 # Signal Engineer Simulator
 
 You are the technician and the engineer for a company that looks after a New England metro's traffic
-signals: 254 of them, on a map 10 km across. Calls come in. You drive out, open the cabinet with the
+signals: 255 of them, on a map 10 km across. Calls come in. You drive out, open the cabinet with the
 right key, read the monitor, meter the circuits, change the bad part or the bad timing, watch it run,
 lock up and file the report.
 
 Built with Godot 4.8. A sibling of Life Safety Simulator.
+
+Makers, models and places in the game are invented. It is a game, not training: never open a real cabinet
+or change a real signal on the strength of it.
 
 ## Run it
 
@@ -71,4 +74,9 @@ the next thing to do, why, and a ring round the place. Nobody has to use either.
 | `game/scripts/jobs` | the faults, the calls and the marking |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |
-| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), and the research behind it |
+| `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md) |
+
+## Licence
+
+Copyright (C) 2026 Mica Technologies. Free software under the GNU General Public License, version 3: see
+[LICENSE](LICENSE). Godot Engine is under the MIT licence.

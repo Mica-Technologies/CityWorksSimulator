@@ -3,7 +3,7 @@ extends RefCounted
 ## What is inside a signal cabinet, as a circuit: the utility supply, breakers, switches, load
 ## switches, flasher, flash transfer relays, the conflict monitor and the field terminals. A fault
 ## is a change to one part of it; everything a technician sees (a flash, a monitor display, a
-## meter reading) follows from the voltages. See docs/research/02-cabinets-and-faults.md.
+## meter reading) follows from the voltages.
 
 const DT := 0.1
 const LINE := 120.0
@@ -37,6 +37,9 @@ var unit_kind := "shelf"               # which controller it takes: a shelf unit
 var unit := {"in": true, "bad": {}}         # the controller: bad = {"dead": true} or {"screen": true}
 var contactor := {"in": true, "bad": {}}
 var surge := {"in": true, "bad": {}}
+var evp := {"in": true, "bad": {}}          # the emergency vehicle card, in the last slot of the detector rack: bad = {"dead": true}
+var rail_call := false                      # the railroad has opened its circuit: a train
+var link := {"in": true, "bad": {}}         # the relay the railroad works: bad = {"open": true}
 var cards: Array[Dictionary] = []   # detector cards, 1-8: two channels each
 
 # --- the monitor
@@ -191,6 +194,8 @@ func read(name: String) -> float:
 		"filtered": return maxf(0.0, filtered_v() + n * 2.0) if filtered_v() > 0 else absf(n) * 0.4
 		"bus": return bus_v() + n * 2.0 if bus_v() > 0 else absf(n) * 0.4
 		"24v": return maxf(0.0, dc_v() + n * 0.2)
+		"rail": return absf(n) * 0.2 if rail_call else 24.3 + n
+		"link": return dc_v() + n * 0.3 if link.in and not link.bad.has("open") and not rail_call and dc_v() > 5.0 else absf(n) * 0.2
 		"cvm": return 0.4 + absf(n) if controller_on() and ctl.cvm else 24.1 + n
 	var b := name.split(":")
 	var ch := int(b[1])
@@ -213,7 +218,7 @@ func reading(name: String) -> String:
 	if name.begins_with("field:") and filtered_v() < 80.0:
 		var b := name.split(":")
 		return "0 V  %s" % ("0.4 \u03a9" if grounded.has(int(b[1]) * 3 + int(b[2])) else "OL")
-	return ("%.1f V DC" if name in ["24v", "cvm"] or name.begins_with("in:") else "%.0f V AC") % read(name)
+	return ("%.1f V DC" if name in ["24v", "cvm", "rail", "link"] or name.begins_with("in:") else "%.0f V AC") % read(name)
 
 
 # ---------------------------------------------------------------- one tenth of a second

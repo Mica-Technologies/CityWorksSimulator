@@ -13,6 +13,8 @@ All of these need the map to be built first. `godot` is the console build of God
 | Cars move as cars do | `--auto=cars_a` to `cars_d`: nobody spins, slides, jumps or drives through another, with and without a wreck |
 | Working life | `--auto=shift`: every inspection by the walk-through, a day with overtime, orders, the phone at night, saving, and six weeks of care against six of neglect |
 | Storms | `--auto=storm`: a whole storm by hand, with the generator, the signs, a signal struck by lightning and the clearing up; and a storm nobody works |
+| Trains | `--auto=rail_0` to `rail_3`: sixteen trains at each crossing at the evening peak. With the right timing no car is struck and nobody passes the lights; the count with a short track green is printed beside it |
+| Fire engines | `--auto=fire`: engines at four signals with the card good and dead, and a detector that calls for ever |
 | Timing studies | `timing_test.gd` with part `0` to `3`: every street gets a plan, the plan can run, and it beats neglect. `--auto=study` plays one through on the tablet |
 | The street is in order | `--auto=parking` (with `--from=0`, `1` and `2`): the truck stands on its wheels at 72 signals. `--auto=walkers`: nobody walks through a pole, and a crosswalk signal shows hand, countdown and walk. `--auto=reach` also throws every switch and checks its lever against the label |
 | The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` |

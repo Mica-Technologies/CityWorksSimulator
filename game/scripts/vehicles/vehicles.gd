@@ -4,7 +4,7 @@ extends RefCounted
 ## wheel arches cut into it and a glasshouse on top. Nose along -Z, wheels on y = 0. The paint takes
 ## the colour of the instance it is drawn as; everything else has its own.
 
-const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85}
+const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8}
 const PAINT := [Color(0.62, 0.64, 0.66), Color(0.05, 0.05, 0.06), Color(0.80, 0.80, 0.78), Color(0.34, 0.03, 0.03), Color(0.05, 0.11, 0.27), Color(0.24, 0.26, 0.28), Color(0.09, 0.16, 0.12), Color(0.40, 0.33, 0.24), Color(0.12, 0.22, 0.34), Color(0.7, 0.7, 0.72)]
 
 static var _meshes := {}
@@ -16,6 +16,9 @@ static func mat(key: String) -> Material:
 	if _mats.has(key):
 		return _mats[key]
 	var m := StandardMaterial3D.new()
+	if key.begins_with("col:"):
+		m.albedo_color = Color.html(key.substr(4))
+		m.roughness = 0.45
 	match key:
 		"paint":
 			m.vertex_color_use_as_albedo = true
@@ -52,6 +55,7 @@ static func mesh(kind: String) -> ArrayMesh:
 			"service": _service(kit)
 			"bus": _bus(kit)
 			"truck": _truck(kit)
+			"engine": _engine(kit)
 			_: _car(kit, kind)
 		_meshes[kind] = commit(kit)
 	return _meshes[kind]
@@ -407,6 +411,39 @@ static func _bus(kit: Dictionary) -> void:
 	block(kit, "trim", Vector3(-0.8, 2.56, -l + 0.07), Vector3(0.8, 2.86, -l + 0.2))
 	_ends(kit, l, 1.25, 0.72, 1.1, 0.5)
 	_wheels(kit, 1.10, 0.48, ax, 0.28)
+
+
+## A pumper: a crew cab, the pump panel, hose bed and lockers down the sides.
+static func _engine(kit: Dictionary) -> void:
+	var l: float = LENGTH.engine / 2.0
+	var ax := [-l + 2.1, l - 2.5]
+	var red := "col:a80f12"
+	block(kit, "trim", Vector3(-0.6, 0.45, -l + 0.3), Vector3(0.6, 0.95, l - 0.1))
+	block(kit, red, Vector3(-1.22, 0.62, -l), Vector3(1.22, 1.62, -l + 3.9), 0.04, 0.0, 0.0)
+	block(kit, "glass", Vector3(-1.19, 1.62, -l + 0.06), Vector3(1.19, 2.62, -l + 3.86), 0.16, 0.0, 0.05)
+	block(kit, "white", Vector3(-1.2, 2.6, -l + 0.16), Vector3(1.2, 3.12, -l + 3.9), 0.12, 0.0, 0.06)
+	for s: float in [-1.0, 1.0]:
+		for z: float in [1.55, 2.6, 3.75]:
+			block(kit, red, Vector3(s * 1.19 - 0.04, 1.6, -l + z), Vector3(s * 1.19 + 0.04, 2.64, -l + z + 0.16))
+		block(kit, "white", Vector3(s * 1.225 - 0.006, 1.12, -l + 0.1), Vector3(s * 1.225 + 0.006, 1.30, l - 0.05))
+		# The pump panel, then lockers with roller shutters.
+		block(kit, "steel", Vector3(s * 1.19 - 0.05, 0.75, -l + 4.0), Vector3(s * 1.19 + 0.05, 2.5, -l + 4.95))
+		for i in 6:
+			var at := Vector3(s * 1.25, 2.2 - 0.42 * (i / 2), -l + 4.25 + 0.42 * (i % 2))
+			drum(kit, "trim" if i > 1 else "white", at, 0.12 if i > 1 else 0.10, 0.05)
+		for i in 3:
+			if i != 1:
+				block(kit, "steel", Vector3(s * 1.215 - 0.012, 0.85, -l + 5.15 + i * 1.5), Vector3(s * 1.215 + 0.012, 2.45, -l + 6.5 + i * 1.5))
+			else:
+				block(kit, "steel", Vector3(s * 1.215 - 0.012, 1.62, -l + 5.15 + i * 1.5), Vector3(s * 1.215 + 0.012, 2.45, -l + 6.5 + i * 1.5))
+		block(kit, "yellow", Vector3(s * 0.75 - 0.35, 0.8, l - 0.005), Vector3(s * 0.75 + 0.35, 2.3, l + 0.01))
+	block(kit, red, Vector3(-1.2, 0.72, -l + 3.98), Vector3(1.2, 2.62, l))
+	block(kit, "cloth", Vector3(-0.95, 2.6, -l + 5.0), Vector3(0.95, 2.85, l - 0.15))
+	block(kit, "steel", Vector3(0.98, 2.62, -l + 4.6), Vector3(1.16, 3.02, l - 0.4))
+	block(kit, "steel", Vector3(-1.25, 0.42, -l - 0.32), Vector3(1.25, 0.80, -l + 0.05), 0.06)
+	block(kit, "steel", Vector3(-1.2, 0.45, l - 0.05), Vector3(1.2, 0.68, l + 0.32))
+	_ends(kit, l, 1.15, 1.02, 0.95, 0.60)
+	_wheels(kit, 1.02, 0.52, ax, 0.31)
 
 
 static func _truck(kit: Dictionary) -> void:

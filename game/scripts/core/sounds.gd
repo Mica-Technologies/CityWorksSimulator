@@ -240,6 +240,26 @@ static func small(what: String) -> AudioStreamWAV:
 	return chirp()
 
 
+## A locomotive's horn: five notes at once. Loops.
+static func train_horn() -> AudioStreamWAV:
+	if not _cache.has("train_horn"):
+		_shot("train_horn", 1.0, func(t: float) -> float:
+			var v := 0.0
+			for f: float in [311.0, 370.0, 415.0, 494.0, 622.0]:
+				v += sin(TAU * f * t) + 0.45 * sin(TAU * 2.0 * f * t) + 0.25 * sin(TAU * 3.0 * f * t)
+			return tanh(v * 0.55) * 0.6)
+		_cache.train_horn.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	return _cache.train_horn
+
+
+## The bell at a crossing. Loops, three strokes a second.
+static func bell() -> AudioStreamWAV:
+	if not _cache.has("bell"):
+		_shot("bell", 0.34, func(t: float) -> float: return (sin(TAU * 1290.0 * t) * 0.5 + sin(TAU * 2110.0 * t) * 0.3 + sin(TAU * 3370.0 * t) * 0.15) * exp(-t * 11.0) * 0.7)
+		_cache.bell.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	return _cache.bell
+
+
 static func step() -> AudioStreamWAV:
 	return _shot("s_step", 0.12, func(t: float) -> float: return (randf() * 2.0 - 1.0) * exp(-t * 55.0) * 0.35 + sin(TAU * 85.0 * t) * exp(-t * 40.0) * 0.5)
 

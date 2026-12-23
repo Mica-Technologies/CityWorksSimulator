@@ -1,0 +1,149 @@
+class_name FireRuns
+extends Node3D
+## Fire engines on a call. Each carries an emitter that flashes ahead of it, and a signal with a detector on
+## its mast arm gives it the green from a quarter of a mile away: if the detector and its card work.
+
+const RANGE := 460.0                # how far off a detector picks the emitter up, metres
+
+var traffic: Traffic
+var signals: Signals
+var game: Game
+var engine: Traffic.Car
+var passed: Array = []              # signals the engine has come by: [site, had the green, its speed]
+var _node: Node3D
+var _lights: Array = []
+var _siren: AudioStreamPlayer3D
+var _due := 150.0
+var _next: SignalSite
+var _rng := RandomNumberGenerator.new()
+
+
+func setup(t: Traffic, s: Signals) -> void:
+	traffic = t
+	signals = s
+	_rng.randomize()
+	_node = Node3D.new()
+	_node.visible = false
+	add_child(_node)
+	var l: float = Vehicles.LENGTH.engine * 0.5
+	for q: Array in [[Vector3(-0.72, 3.22, -l + 1.2), 0], [Vector3(0.72, 3.22, -l + 1.2), 1], [Vector3(0, 3.22, -l + 1.2), 2], [Vector3(-0.8, 1.35, -l - 0.05), 1], [Vector3(0.8, 1.35, -l - 0.05), 0], [Vector3(-0.95, 3.0, l + 0.02), 0], [Vector3(0.95, 3.0, l + 0.02), 1]]:
+		var mi := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(0.62, 0.17, 0.34) if q[0].y > 3.1 else Vector3(0.24, 0.12, 0.05)
+		var m := StandardMaterial3D.new()
+		var col := Color(1.0, 0.03, 0.02) if q[1] < 2 else Color(0.9, 0.95, 1.0)
+		m.albedo_color = col * 0.35
+		m.emission_enabled = true
+		m.emission = col
+		b.material = m
+		mi.mesh = b
+		mi.position = q[0]
+		_node.add_child(mi)
+		var o: OmniLight3D = null
+		if q[0].y > 3.1 and q[1] < 2:
+			o = OmniLight3D.new()
+			o.position = q[0] + Vector3(0, 0.3, 0)
+			o.omni_range = 18.0
+			o.light_color = col
+			_node.add_child(o)
+		_lights.append([m, q[1], o])
+	_siren = AudioStreamPlayer3D.new()
+	_siren.stream = Sounds.siren()
+	_siren.unit_size = 14.0
+	_siren.max_distance = 600.0
+	_siren.pitch_scale = 0.82
+	_node.add_child(_siren)
+
+
+## An engine that will come through a signal on one of its approaches, from as far back as the streets allow.
+func send(s: SignalSite, phase: int, far := 385.0) -> bool:
+	if engine != null:
+		return false
+	for a: Dictionary in s.approaches:
+		if int(a.phase) != phase:
+			continue
+		for x: Dictionary in a.lanes:
+			var l := traffic.lane(int(x.id))
+			if not l.next.any(func(w: Dictionary) -> bool: return w.mv == "T"):
+				continue
+			var from := far
+			for k in 4:
+				if l.length > from + 6.0:
+					break
+				var up := _before(l)
+				if up == null:
+					break
+				from -= l.length
+				l = up
+			for more: float in [0.0, 14.0, -14.0, 28.0, -28.0, 45.0, 65.0, 90.0, 120.0, 150.0]:
+				var there: Vector3 = Traffic.along(l.pts, l.cum, maxf(6.0, l.length - from + more))[0]
+				if there.distance_to(traffic.focus) > Traffic.DROP - 25.0:
+					continue
+				var c := traffic.beacon_car(l.id, Vector3(0, -9999, 0), maxf(6.0, l.length - from + more), "engine")
+				if c != null:
+					engine = c
+					passed.clear()
+					_next = null
+					return true
+	return false
+
+
+## The lane that leads straight into this one.
+func _before(l: Traffic.Lane) -> Traffic.Lane:
+	for q: Array in traffic._near:
+		var o := traffic.lane(q[0])
+		for w: Dictionary in o.next:
+			if w.to == l.id and w.mv == "T":
+				return o
+	return null
+
+
+func clear() -> void:
+	engine = null
+	_node.visible = false
+	_siren.stop()
+
+
+func _process(delta: float) -> void:
+	_due -= delta
+	if engine == null:
+		if _due < 0.0 and game != null and game.started and not GameState.automated:
+			_due = _rng.randf_range(50.0, 90.0) if str(game.jobs.active.get("kind", "")).begins_with("evp") else _rng.randf_range(300.0, 700.0)
+			var near: Array = signals.awake.filter(func(s: SignalSite) -> bool: return not s.evp.is_empty() and s.at.distance_to(traffic.focus) < 260.0)
+			if not near.is_empty():
+				near.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(traffic.focus) < b.at.distance_squared_to(traffic.focus))
+				var s: SignalSite = near[0]
+				send(s, s.evp.keys()[_rng.randi() % s.evp.size()])
+		return
+	if engine not in traffic.cars:
+		clear()
+		return
+	_node.visible = true
+	_node.global_transform = Transform3D(Basis.looking_at(engine.dir, Vector3.UP), engine.pos)
+	if not _siren.playing:
+		_siren.play()
+	var t := Time.get_ticks_msec() / 1000.0
+	for q: Array in _lights:
+		var on: bool = fmod(t * 1.8 + q[1] * 0.5, 1.0) < 0.5 and (GameState.reduce_flashing or fmod(t * 8.0, 1.0) < 0.6)
+		q[0].emission_energy_multiplier = 8.0 if on else 0.05
+		if q[2] != null:
+			q[2].light_energy = (7.0 if on else 0.0) * (1.0 if GameState.night > 0.2 else 0.3)
+	_flash()
+
+
+## The emitter, seen by every detector ahead that it points at.
+func _flash() -> void:
+	var c := engine
+	for s in signals.awake:
+		for a: Dictionary in s.approaches:
+			var q := int(a.phase)
+			var h := Vector3(a.heading[0], 0, a.heading[1])
+			var to := Vector3(a.stop[0] - c.pos.x, 0, a.stop[2] - c.pos.z)
+			var ahead := to.dot(h)
+			if c.dir.dot(h) < 0.9 or ahead > RANGE or ahead < -6.0 or absf(to.dot(Vector3(-h.z, 0, h.x))) > 16.0 + ahead * 0.06:
+				continue
+			if s.evp.has(q):
+				s.evp_seen[q] = 1.5
+			if ahead < 1.0 and s != _next:
+				_next = s
+				passed.append([s, s.aspect(a) in ["G", "GA"], c.v])

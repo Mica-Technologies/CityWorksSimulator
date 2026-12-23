@@ -5,6 +5,7 @@ var world: World
 var sky: SkyDome
 var signals: Signals
 var traffic: Traffic
+var railway: Railway
 var map: Dictionary
 
 
@@ -38,6 +39,9 @@ func _ready() -> void:
 	traffic = Traffic.new()
 	add_child(traffic)
 	traffic.setup(world.net, signals)
+	railway = Railway.new()
+	add_child(railway)
+	railway.setup(world.net, traffic, signals)
 	if GameState.args.has("shot"):
 		loading.queue_free()
 		add_child(load("res://scripts/tests/shots.gd").new())

@@ -13,5 +13,11 @@ game/maps/
 Thumbs.db
 .DS_Store
 
-# Agent working plans (never committed)
+# Agent working plans and private notes (never committed)
 docs/agent-plans/
+docs/private/
+docs/research/
+.claude/
+CLAUDE.local.md
+*.local.*
+.env*
