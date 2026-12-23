@@ -3,6 +3,9 @@ extends Node3D
 ## The patient as the player sees them: a person who sits, lies or sits on the ground, and the parts of them that can be
 ## pointed at. There is never a wound to look at: what is wrong is said in words.
 
+const LIE := -0.80                  # where the soles are, lying down
+const BACK := 0.45                  # how far the back of the stretcher tips up, in radians
+const RAISED := {"head": Vector3(0, 0.26, -0.04), "chest": Vector3(0, 0.14, -0.05), "arm": Vector3(0, 0.12, -0.03)}
 const ZONES := ["head", "chest", "arm", "hand", "finger", "leg"]
 
 var who: Human
@@ -59,10 +62,10 @@ func _place() -> void:
 	_was = pose
 	var at := _spots()
 	for z: String in zones:
-		(zones[z] as Usable).position = at[z] + (Vector3(0, 0.16, -0.10) if raised and pose == "lie" and z in ["head", "chest", "arm"] else Vector3.ZERO)
+		(zones[z] as Usable).position = at[z] + (RAISED.get(z, Vector3.ZERO) if raised and pose == "lie" else Vector3.ZERO)
 	_seat.visible = pose == "sit"
 	_figure.rotation = Vector3(PI / 2.0, 0, 0) if pose == "lie" else Vector3.ZERO
-	_figure.position = Vector3(0, 0.13, -0.92) if pose == "lie" else (Vector3(0, -0.36, 0) if pose == "ground" else Vector3.ZERO)
+	_figure.position = Vector3(0, 0.13, LIE) if pose == "lie" else (Vector3(0, -0.36, 0) if pose == "ground" else Vector3.ZERO)
 
 
 ## Only what can be pointed at now is there to be pointed at.
@@ -91,8 +94,11 @@ func _process(delta: float) -> void:
 			who._to(Human.ARM_R, 0.05, 0.0, 0.22)
 			who._to(Human.FORE_R, 0.15, 0.0, 0.0)
 			if raised:
-				who._to(Human.SPINE, -0.42, 0.0, 0.0)
-				who._to(Human.CHEST, -0.24, 0.0, 0.0)
+				# The trunk comes up from the hips with the back of the stretcher, and the legs stay where they are.
+				who._to(Human.HIPS, -BACK, 0.0, 0.0)
+				who._to(Human.THIGH_L, BACK, 0.0, -0.06)
+				who._to(Human.THIGH_R, BACK, 0.0, 0.06)
+				who._to(Human.SHIN_L, 0.0, 0.0, 0.0)
 
 
 ## Somebody who works beside the player: walks after them, stands, or kneels at the patient.

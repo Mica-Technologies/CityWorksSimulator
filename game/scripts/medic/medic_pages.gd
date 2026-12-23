@@ -123,7 +123,7 @@ func _treat(b: VBoxContainer) -> void:
 			_redo(), true))
 	for g: String in ["", "airway", "drugs", "splints", "monitor"]:
 		var here := t.near_gear(g)
-		b.add_child(UI.label(("With your hands" if g == "" else str(MedicKit.GEAR[g]).capitalize()) + ("" if here else ", still in the ambulance"), 20, UI.TEXT if here else UI.MUTED, true))
+		b.add_child(UI.label(("With your hands" if g == "" else MedicKit.bag_name(g)) + ("" if here else ", still in the ambulance"), 20, UI.TEXT if here else UI.MUTED, true))
 		if not here:
 			continue
 		for k: String in MedicKit.TREAT:
