@@ -1,0 +1,915 @@
+class_name FireTrade
+extends Node
+## The fire alarm technician's work: the calls, what the hands do at each device, the marks, and the
+## working days round it. It answers to the same names as Jobs and Career do for the signal trade, so the
+## tablet and the job card can show either.
+
+signal changed
+signal finished(result: Dictionary)
+
+const FILE := "user://fire_career.json"
+const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Fire alarm engineer"]
+const STEPS := [0, 4, 10, 18, 30]
+const NEAR := 7.5                   # metres from which a horn can be told from the next one
+
+var game: Game
+var open: Array[Dictionary] = []
+var active := {}
+var money := 2500.0
+var done_count := 0
+var stars_sum := 0
+var minutes := 0.0
+var practice := false
+# The working days.
+var now := Career.START
+var standing := 60.0
+var orders: Array = []
+var on_call := false
+var night := false
+var today := {}
+var week := {}
+var record := []                    # what was done where: the newest first
+var inspected := -300.0             # the day of the last yearly inspection
+var _rng := RandomNumberGenerator.new()
+var _t := 0.0
+var _call_t := 60.0
+var _told := 0
+var _base: Node3D                   # the empty base of a detector that is gone
+var _breaker: Usable
+var _last := ""
+
+
+func setup(g: Game) -> void:
+	game = g
+	_rng.randomize()
+	game.main.premises.opened.connect(_opened)
+	game.watch.received.connect(_received)
+	game.watch.arrived.connect(func(_p: Premises.Place, burning: bool) -> void:
+		if not active.is_empty() and not burning:
+			deed("engine"))
+	GameState.touched.connect(_touched)
+
+
+func mine() -> bool:
+	return game.trade == "fire"
+
+
+func on() -> bool:
+	return mine() and game.started and not practice
+
+
+func level() -> int:
+	var n := 0
+	for i in STEPS.size():
+		if done_count >= STEPS[i]:
+			n = i
+	return n
+
+
+func place() -> Premises.Place:
+	return active.get("place")
+
+
+func wiring() -> FireWiring:
+	return game.watch.wiring.get(active.place.id) if not active.is_empty() else null
+
+
+## The job is planted and the building is up.
+func set_up() -> bool:
+	return not active.is_empty() and active.place.ready and active.has("fault")
+
+
+func deed(what: String, info: Variant = null) -> void:
+	if not active.is_empty():
+		active.deeds.append([what, info])
+
+
+func did(what: String) -> int:
+	return active.deeds.filter(func(d: Array) -> bool: return d[0] == what).size()
+
+
+# ---------------------------------------------------------------- between sessions
+
+func begin(how: String) -> void:
+	practice = how == "practice"
+	open.clear()
+	if how == "continue":
+		restore()
+	elif how == "new":
+		money = 2500.0
+		done_count = 0
+		stars_sum = 0
+		now = Career.START
+		standing = 60.0
+		orders = []
+		on_call = false
+		record = []
+		inspected = -300.0
+		today = Career._blank()
+		week = Career._blank()
+	if today.is_empty():
+		today = Career._blank()
+	if week.is_empty():
+		week = Career._blank()
+	night = false
+	_told = 0
+	if not practice:
+		game.signals.clock = minute() * 60.0
+	fill()
+
+
+func save() -> void:
+	if GameState.automated and not GameState.args.has("saves") or practice:
+		return
+	var f := FileAccess.open(FILE, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "map": GameState.map_id,
+		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record, "inspected": inspected}}))
+
+
+func restore() -> bool:
+	if not FileAccess.file_exists(FILE):
+		return false
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+	if not d is Dictionary:
+		return false
+	money = float(d.get("money", money))
+	done_count = int(d.get("done", 0))
+	stars_sum = int(d.get("stars", 0))
+	for k: String in d.get("stock", {}):
+		if Kit.stock.has(k):
+			Kit.stock[k] = int(d.stock[k])
+	var s: Dictionary = d.get("shop", {})
+	now = float(s.get("now", Career.START))
+	standing = float(s.get("standing", 60.0))
+	orders = []
+	for o: Dictionary in s.get("orders", []):
+		if Kit.PARTS.has(o.type):
+			orders.append({"type": o.type, "n": int(o.n), "due": float(o.due)})
+	on_call = s.get("on_call", false)
+	today = Career._blank().merged(s.get("today", {}), true)
+	week = Career._blank().merged(s.get("week", {}), true)
+	record = s.get("record", [])
+	inspected = float(s.get("inspected", -300.0))
+	return true
+
+
+# ---------------------------------------------------------------- finding work
+
+func fill(_near := Vector3.ZERO, count := 3) -> void:
+	var tries := 0
+	while open.size() < count and tries < 60:
+		tries += 1
+		var ids := FireFaults.KINDS.keys().filter(func(k: String) -> bool: return FireFaults.KINDS[k][4] <= level() and k != _last and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		if ids.is_empty():
+			break
+		open.append(make(ids[_rng.randi() % ids.size()]))
+	if not practice and level() > 0 and days_to_inspection() < 1 and not open.any(func(j: Dictionary) -> bool: return j.kind == "inspect"):
+		open.append(inspection())
+	changed.emit()
+
+
+func days_to_inspection() -> int:
+	return ceili(365.0 - (day() - inspected))
+
+
+func make(kind: String, p: Premises.Place = null) -> Dictionary:
+	if kind == "inspect":
+		return inspection(p)
+	var k: Array = FireFaults.KINDS[kind]
+	return {"kind": kind, "place": p if p else game.main.premises.places[0], "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": k[2], "pay": float(k[3]), "deeds": [], "info": {}, "tried": {}, "proved": {}}
+
+
+func inspection(p: Premises.Place = null) -> Dictionary:
+	var j := {"kind": "inspect", "place": p if p else game.main.premises.places[0], "title": "Yearly inspection", "text": "Our certificate runs out this month. The insurers want the whole system tested, and it in writing.", "limit": 75, "pay": 640.0, "deeds": [], "info": {}, "tried": {}, "proved": {}}
+	var flaws: Array = FireFaults.FOUND.keys()
+	j.info.flaw = flaws[_rng.randi() % flaws.size()]
+	return j
+
+
+func take(j: Dictionary) -> void:
+	if not active.is_empty():
+		return
+	open.erase(j)
+	active = j
+	minutes = 0.0
+	Kit.spent = 0.0
+	if j.place.ready:
+		_plant()
+	changed.emit()
+
+
+## The building has been put up: what is wrong with it goes in, and the breaker gets its handle.
+func _opened(p: Premises.Place) -> void:
+	_breaker = Usable.make(p.root, p.at(26.8, 1.35, 10.47), Vector3(1.1, 0.9, 0.10), "Electrical panel", func() -> void: _throw(p), func() -> String: return _breaker_says(p))
+	if not active.is_empty() and active.place == p:
+		_plant()
+
+
+func _plant() -> void:
+	var p: Premises.Place = active.place
+	var kind: String = active.kind if active.kind != "inspect" else active.info.flaw
+	p.fire.held = true
+	active.fault = FireFaults.plant(p, wiring(), kind, _rng)
+	if kind == "pull_latched":
+		game.watch.excuse(p)
+	if kind == "device_missing":
+		_hang_base(p, active.fault)
+	active.was = p.system.troubles.size() + p.system.supervisories.size()
+
+
+func _hang_base(p: Premises.Place, f: Dictionary) -> void:
+	_base = Node3D.new()
+	p.root.add_child(_base)
+	_base.global_position = f.pos
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.032
+	t.outer_radius = 0.052
+	ring.mesh = t
+	ring.scale.y = 0.5
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.86, 0.85, 0.80)
+	m.roughness = 0.6
+	ring.material_override = m
+	_base.add_child(ring)
+	for i in 4:
+		var wire := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.0016
+		c.bottom_radius = 0.0016
+		c.height = 0.10
+		wire.mesh = c
+		var wm := StandardMaterial3D.new()
+		wm.albedo_color = [Color(0.7, 0.05, 0.04), Color(0.06, 0.06, 0.07), Color(0.7, 0.05, 0.04), Color(0.06, 0.06, 0.07)][i]
+		wire.material_override = wm
+		wire.position = Vector3(0.012 * (i - 1.5), -0.045, 0.004 * (i % 2))
+		wire.rotation = Vector3(0.25 * (i - 1.5), 0, 0.22 * (1.5 - i))
+		_base.add_child(wire)
+	Usable.make(_base, Vector3.ZERO, Vector3(0.24, 0.16, 0.24), "Detector base, empty", func() -> void: _refit(p, f), func() -> String: return "Fit the new detector" if Kit.has("smoke_detector") else "Four wires and no detector. It needs a new one from the van.")
+
+
+func _refit(p: Premises.Place, f: Dictionary) -> void:
+	if Kit.draw("smoke_detector").is_empty():
+		GameState.toast.emit("You need a smoke detector from the van.", "warn")
+		return
+	p.builder.spawn_device(f.id, f.pos, f.normal, 0, p.system)
+	_base.queue_free()
+	_base = null
+	deed("fitted", "smoke_detector")
+	GameState.toast.emit("The new detector is on its base. The panel takes it in at the next reset.", "good")
+
+
+# ---------------------------------------------------------------- what the hands do
+
+func _breaker_says(p: Premises.Place) -> String:
+	var w: FireWiring = game.watch.wiring.get(p.id)
+	if w == null or not mine():
+		return ""
+	return "Breaker 14, FIRE ALARM, is off. Turn it on" if not w.breaker else "Breaker 14, FIRE ALARM, is on. Turn it off"
+
+
+func _throw(p: Premises.Place) -> void:
+	var w: FireWiring = game.watch.wiring.get(p.id)
+	if w == null or not mine():
+		return
+	w.breaker = not w.breaker
+	w.step()
+	deed("breaker", w.breaker)
+	GameState.toast.emit("The panel has its 120 volts again." if w.breaker else "The panel is on its batteries.", "good" if w.breaker else "warn")
+
+
+## The words and the work for a device under the crosshair, by the tool in the hand.
+func offer(c: Node, u: Usable) -> void:
+	if not mine() or not c is Device:
+		return
+	var d := c as Device
+	var part := FireKit.part_for(d)
+	var held := part != "" and Kit.has(part)
+	if Kit.tool == "keys":
+		_tester(d, u)
+		return
+	if Kit.tool == "meter":
+		if wired(d) != "":
+			u.hint = "Circuit %s" % wired(d)
+			u.act = Callable()
+		return
+	match d.kind():
+		"detector":
+			u.act = Callable()
+			u.hint = "In alarm. It lets go when the panel is reset" if d.latched else ("Full of dust" if d.has_meta("dusty") and active.tried.has(d) else "{keys} takes the tester")
+			if held:
+				u.act = swap.bind(d)
+				u.hint = "Change it for the new one"
+			u.second = _clean.bind(d)
+			u.second_hint = "Open it and blow it clean"
+			u.hold = 2.0
+		"hornstrobe", "speakerstrobe", "horn", "pull":
+			if wired(d) == "":
+				return
+			if d.kind() != "pull":
+				u.act = Callable()
+				u.hint = ""
+				if held:
+					u.act = swap.bind(d)
+					u.hint = "Change it for the new one"
+			elif held and not d.latched:
+				u.act = swap.bind(d)
+				u.hint = "Change it for the new one"
+			u.second = _behind.bind(d)
+			u.second_hint = "Take it off the box and look at its wires"
+			u.hold = 2.0
+		"sprinkler":
+			if d.fused and not d.flowing:
+				u.act = _head.bind(d)
+				u.hint = "Fit the new head" if held else "Its link has gone. It needs a new head from the van"
+		"extinguisher", "cabinet":
+			if not Hands.is_extinguisher_mount(d) or not LifeState.in_sim and not d.ext_present:
+				return
+			if LifeState.in_sim:
+				return
+			if d.ext_used() and active.get("tried", {}).has(d):
+				u.act = _extinguisher.bind(d)
+				u.hint = "Hang the full one" if held else "Empty, and its pin is out. Bring a %s from the van" % Kit.low(part)
+			else:
+				u.act = _look_at.bind(d)
+				u.hint = "Checked. Look again" if active.get("tried", {}).has(d) else "Check the gauge, the pin and the seal"
+		"elight":
+			if d.battery_failed_test:
+				u.act = _battery.bind(d)
+				u.hint = "Fit the new battery" if held else "It failed its test. It needs a battery from the van"
+
+
+## The name of a device's circuit, "" when it has none.
+func wired(d: Device) -> String:
+	var w := of(d)
+	return w.of(d) if w else ""
+
+
+func of(d: Device) -> FireWiring:
+	for p in game.main.premises.places:
+		if p.ready and p.root.is_ancestor_of(d):
+			return game.watch.wiring.get(p.id)
+	return null
+
+
+func reading(c: Node) -> String:
+	if not mine() or not c is Device:
+		return ""
+	var w := of(c)
+	return w.reading(c) if w else ""
+
+
+## A pole with a cup on the end: canned smoke for a smoke detector, warm air for a heat detector.
+func _tester(d: Device, u: Usable) -> void:
+	u.act = Callable()
+	if d.kind() != "detector":
+		u.hint = "The tester is for detectors"
+		return
+	var warm := Catalogue.sensing(d.device_id) == "heat"
+	if d.latched:
+		u.hint = "In alarm. It lets go when the panel is reset"
+	elif d._smoke_timer > 0.0:
+		u.hint = "Warming it" if warm else "Smoke is going in"
+	else:
+		u.act = _try.bind(d)
+		u.hint = "Put warm air on it" if warm else "Put smoke on it"
+
+
+func _try(d: Device) -> void:
+	_mark(d)
+	var w := of(d)
+	if d.system == null:
+		deed("tried", d.device_id)
+		GameState.toast.emit("Nothing. Its light stays dark." if not w.lifted.has(w.of(d)) else "Its circuit is lifted at the panel, so nothing comes of it.", "warn")
+		return
+	d.interact(game.player)
+
+
+func _mark(d: Device) -> void:
+	if not active.is_empty():
+		active.tried[d] = true
+
+
+func swap(d: Device) -> void:
+	var part := FireKit.part_for(d)
+	if Kit.draw(part).is_empty():
+		return
+	var w := of(d)
+	Kit.take_out(part, {"dead": true} if w.dead.has(d) else ({"dusty": true} if d.has_meta("dusty") else {}))
+	deed("changed", w.dead.has(d) or d.has_meta("dusty"))
+	d.remove_meta("dusty")
+	if not active.is_empty():
+		active.proved.erase(d)
+	w.mend(d)
+	GameState.toast.emit("New %s fitted. Test it before you go." % Kit.low(part), "good")
+
+
+func _clean(d: Device) -> void:
+	_mark(d)
+	if not d.has_meta("dusty"):
+		deed("cleaned", false)
+		GameState.toast.emit("The chamber was clean.", "info")
+		return
+	d.remove_meta("dusty")
+	d.fire_sense(false)
+	active.proved.erase(d)
+	deed("cleaned", true)
+	GameState.toast.emit("A cloud of plaster dust comes out. Test it, and it will be good for years.", "good")
+
+
+## Off the wall, a look at the terminals, and back.
+func _behind(d: Device) -> void:
+	_mark(d)
+	var w := of(d)
+	deed("behind", d.device_id)
+	if w.open.has(d):
+		w.mend(d)
+		GameState.toast.emit("One wire had come off its screw. It is back under it, tight.", "good")
+	elif w.ground == d:
+		if Kit.draw("wire_kit").is_empty():
+			GameState.toast.emit("A wire is pinched under the box, down to the copper. You need a wire kit from the van.", "warn")
+			return
+		w.ground = null
+		w.step()
+		GameState.toast.emit("The pinched wire is cut back, joined and clear of the box.", "good")
+	else:
+		GameState.toast.emit("The wires are tight and nothing touches the box.", "info")
+
+
+func _head(d: Device) -> void:
+	if Kit.draw("sprinkler_head").is_empty():
+		GameState.toast.emit("You need a sprinkler head from the van.", "warn")
+		return
+	d.interact(game.player)
+	deed("fitted", "sprinkler_head")
+
+
+func _look_at(d: Device) -> void:
+	_mark(d)
+	deed("checked", d.device_id)
+	GameState.toast.emit("The needle is in the red and the pin is out: it has been used." if d.ext_used() else "Needle in the green, pin in, seal unbroken. You sign the tag.", "warn" if d.ext_used() else "good")
+
+
+func _extinguisher(d: Device) -> void:
+	var part := FireKit.part_for(d)
+	if Kit.draw(part).is_empty():
+		GameState.toast.emit("You need a %s from the van." % Kit.low(part), "warn")
+		return
+	d.recharge()
+	Kit.take_out(part, {"empty": true})
+	deed("fitted", part)
+	GameState.toast.emit("A full one hangs there now, tag signed. The empty one goes back for refilling.", "good")
+
+
+func _battery(d: Device) -> void:
+	if Kit.draw("elight_battery").is_empty():
+		GameState.toast.emit("You need an emergency light battery from the van.", "warn")
+		return
+	d.set_battery_low(false)
+	d.get_tree().call_group("fire_world", "batteries_changed")
+	Kit.take_out("elight_battery", {"worn": true})
+	active.get("proved", {}).erase(d)
+	deed("fitted", "elight_battery")
+	GameState.toast.emit("New battery in. Press TEST once more.", "good")
+
+
+func fit_batteries(w: FireWiring) -> String:
+	if Kit.draw("panel_battery").is_empty():
+		return "You need a pair of panel batteries from the van."
+	Kit.take_out("panel_battery", {"worn": true} if w.worn else {})
+	deed("changed", w.worn)
+	w.worn = false
+	w.loaded = ""
+	w.step()
+	return "New batteries in, dated today. Load-test them."
+
+
+func _touched(c: Node) -> void:
+	if active.is_empty() or not c is Device:
+		return
+	var d := c as Device
+	_mark(d)
+	if d.kind() == "valve" and d.valve_open and not game.watch.on_test(active.place.id):
+		deed("untold")
+
+
+# ---------------------------------------------------------------- alarms
+
+func _received(p: Premises.Place, on_test: bool) -> void:
+	if active.is_empty() or active.place != p:
+		return
+	active.info.heard = true
+	if not on_test:
+		deed("false_alarm")
+
+
+func tell_people(p: Premises.Place, yes: bool) -> void:
+	p.fire.people_told = yes
+
+
+## Finds out what has been proved to work: seen in alarm, heard, or tested.
+func _look() -> void:
+	var p: Premises.Place = active.place
+	var s := p.system
+	var me := game.player.global_position
+	var loud := s.audible_active() and p.gap(me) < 5.0
+	if loud and not active.info.get("rang", false):
+		if not p.fire.people_told and p.fire.crowd and p.fire.crowd.counts().inside > 0 and active.kind != "pull_latched":
+			deed("emptied")
+	active.info.rang = loud
+	for d: Device in p.builder.devices():
+		match d.kind():
+			"detector", "pull", "riser":
+				if d.latched and s.in_alarm and d.system and not s.zone_option(d.zone_label(), "disabled"):
+					active.proved[d] = true
+			"valve":
+				if not d.valve_open:
+					active.info.shut = true
+				elif active.info.get("shut", false):
+					active.proved[d] = true
+			"elight":
+				if d.emergency_lit and d._test_timer > 1.0:
+					active.proved[d] = true
+			"horn", "hornstrobe", "speaker", "speakerstrobe":
+				if loud and Vector2(d.global_position.x - me.x, d.global_position.z - me.z).length() < NEAR:
+					active.tried[d] = true
+					if s.audible_for(d) and d.system:
+						active.proved[d] = true
+	if wiring().loaded == "good":
+		active.proved.batteries = true
+
+
+func _process(delta: float) -> void:
+	if not mine() or not game.started or game._moving:
+		return
+	if not practice:
+		_day(delta / 60.0)
+	if active.is_empty():
+		_call_t -= delta
+		if _call_t < 0.0:
+			_call_t = _rng.randf_range(180.0, 420.0)
+			if open.size() < 4:
+				var n := open.size()
+				fill(Vector3.ZERO, n + 1)
+				if open.size() > n:
+					GameState.toast.emit("New call: %s at %s." % [open[-1].title.to_lower(), open[-1].place.d.address], "info")
+		return
+	minutes += delta / 60.0
+	_t -= delta
+	if _t > 0.0 or not set_up():
+		return
+	_t = 0.15
+	_look()
+	if active.kind == "detector_dusty":
+		_dust(0.15)
+
+
+## Dust drifts in a dirty chamber until it looks like smoke.
+func _dust(dt: float) -> void:
+	var d: Device = active.fault.dev
+	if not is_instance_valid(d) or not d.has_meta("dusty") or d.latched or d.system == null or active.place.gap(game.player.global_position) > 30.0:
+		return
+	var t: float = d.get_meta("dusty") + dt
+	d.set_meta("dusty", t)
+	if t > 150.0:
+		d.set_meta("dusty", 0.0)
+		d.fire_sense(true)
+		d.fire_sense(false)
+
+
+# ---------------------------------------------------------------- the end of a job
+
+func normal(p: Premises.Place) -> bool:
+	return p.ready and not p.system.in_alarm and not p.system.has_off_normal() and game.watch.wiring[p.id].lifted.is_empty()
+
+
+func proved(d: Variant) -> bool:
+	return active.proved.has(d)
+
+
+## The device that has to be seen to work after the repair: [words, done], or nothing.
+func _test() -> Array:
+	var p: Premises.Place = active.place
+	var f: Dictionary = active.fault
+	var d: Variant = f.get("dev")
+	match active.kind:
+		"batteries", "ac_power": return ["Batteries load-tested at the panel", proved("batteries")]
+		"zone_disabled": return ["A detector in that zone tested", FireFaults.smokes(p).any(func(q: Device) -> bool: return q.zone_label() == f.zone and proved(q))]
+		"device_missing":
+			var n := FireFaults.there(p, f)
+			return ["The new detector tested", n != null and proved(n)]
+		"detector_dusty": return ["That detector tested with smoke", proved(d)]
+		"nac_dead", "nac_open": return ["Heard it sound in an alarm", proved(d)]
+		"elight_battery": return ["Its TEST button pressed again", proved(d)]
+		"valve_closed", "head_fused": return ["Waterflow tested at the riser", FireFaults.of_kind(p, ["riser"]).any(proved)]
+		"ground": return ["That circuit tested in an alarm", proved(d)]
+	return []
+
+
+func _count(list: Array, in_: Dictionary) -> int:
+	return list.filter(func(d: Device) -> bool: return in_.has(d)).size()
+
+
+## What still has to be true before the report can be filed: [text, done], and a third when it may be left.
+func checks() -> Array:
+	if active.is_empty():
+		return []
+	if not set_up():
+		return [["Get to %s" % active.place.d.address, false]]
+	var p: Premises.Place = active.place
+	var w := wiring()
+	var list := []
+	if active.kind == "inspect":
+		var det := FireFaults.of_kind(p, ["detector"])
+		var pull := FireFaults.of_kind(p, ["pull"])
+		var horn := FireFaults.sounders(p)
+		var hand := FireFaults.mounts(p) + p.builder.devices().filter(func(d: Device) -> bool: return d.kind() == "elight")
+		var water := FireFaults.of_kind(p, ["riser", "valve"])
+		list.append(["Detectors tested, %d of %d" % [_count(det, active.tried), det.size()], _count(det, active.tried) >= det.size(), true])
+		list.append(["Pull stations tested, %d of %d" % [_count(pull, active.proved), pull.size()], _count(pull, active.proved) >= pull.size(), true])
+		list.append(["Horns and strobes looked at in alarm, %d of %d" % [_count(horn, active.tried), horn.size()], _count(horn, active.tried) >= horn.size(), true])
+		list.append(["Extinguishers and emergency light, %d of %d" % [_count(hand, active.tried), hand.size()], _count(hand, active.tried) >= hand.size(), true])
+		list.append(["Waterflow and valve switch tested", _count(water, active.proved) >= water.size(), true])
+		list.append(["Panel batteries load-tested", w.loaded != "" or proved("batteries"), true])
+	else:
+		list.append(["The fault is put right", FireFaults.fixed(p, w, active.fault)])
+		var t := _test()
+		if not t.is_empty():
+			list.append(t)
+		list.append(["Log book signed at the panel", active.info.get("signed", false), true])
+	list.append(["Panel normal, building back in service", normal(p) and not game.watch.on_test(p.id) and FireFaults.of_kind(p, ["riser"]).all(func(d: Device) -> bool: return not d.test_valve_open)])
+	return list
+
+
+func ready_to_close() -> bool:
+	var l := checks()
+	return set_up() and l.all(func(x: Array) -> bool: return x[1] or x.size() > 2)
+
+
+## Four causes to choose from, with the true one among them.
+func choices() -> Array:
+	if active.kind == "inspect":
+		return FireFaults.FOUND.keys()
+	var out := [active.kind]
+	var rest := FireFaults.CAUSES.keys().filter(func(k: String) -> bool: return k != active.kind)
+	while out.size() < 4:
+		var k: String = rest[_rng.randi() % rest.size()]
+		if k not in out:
+			out.append(k)
+	out.sort()
+	return out
+
+
+static func cause(k: String) -> String:
+	return FireFaults.FOUND[k] if FireFaults.FOUND.has(k) and not FireFaults.CAUSES.has(k) else FireFaults.CAUSES[k]
+
+
+## Marks out of a hundred, and why.
+func close(said: String) -> Dictionary:
+	var notes := []
+	var p: Premises.Place = active.place
+	var fixed := FireFaults.fixed(p, wiring(), active.fault)
+	# How the building was treated.
+	var care := 35
+	if did("engine") > 0:
+		care -= 28
+		notes.append([-28, "A fire engine came for nothing"])
+	elif did("false_alarm") > 0:
+		care -= 18
+		notes.append([-18, "Set off an alarm without telling the monitoring station"])
+	if did("emptied") > 0:
+		care -= 8
+		notes.append([-8, "Everybody walked out: nobody had told them it was a test"])
+	if did("untold") > 0:
+		care -= 6
+		notes.append([-6, "Shut the sprinkler valve without a word to anyone"])
+	care = maxi(0, care)
+	var total := care
+	var most := 5
+	if care < 18:
+		most = 2
+	if active.kind == "inspect":
+		var worth := [12, 8, 8, 8, 8, 6]
+		var l := checks()
+		for i in worth.size():
+			if l[i][1]:
+				total += worth[i]
+			else:
+				notes.append([-worth[i], "Not done: %s" % str(l[i][0]).to_lower()])
+		var flaw: String = active.info.flaw
+		if said == flaw and fixed:
+			total += 15
+			notes.append([15, "Found it: %s" % cause(flaw).to_lower() if flaw != "none" else "A sound system, and you said so"])
+		elif said == flaw:
+			total += 6
+			notes.append([6, "Found, but not put right: %s" % cause(flaw).to_lower()])
+		elif fixed:
+			total += 7
+			notes.append([7, "All is right, but the report should say: %s" % cause(flaw).to_lower()])
+		else:
+			most = mini(most, 3)
+			notes.append([-15, "Missed: %s" % cause(flaw).to_lower()])
+	else:
+		var right := 20
+		if did("panel") == 0:
+			right -= 8
+			notes.append([-8, "Never looked at the panel"])
+		var waste: int = active.deeds.filter(func(d: Array) -> bool: return d[0] == "changed" and not d[1]).size()
+		if waste > 0:
+			right -= mini(9, waste * 3)
+			notes.append([-mini(9, waste * 3), "%d good part%s changed without need" % [waste, "" if waste == 1 else "s"]])
+		total += right
+		if said == active.kind:
+			total += 20
+			notes.append([20, "Named the true cause: %s" % cause(said).to_lower()])
+		else:
+			notes.append([0, "The true cause was: %s" % cause(active.kind).to_lower()])
+		if active.info.get("signed", false):
+			total += 10
+		else:
+			notes.append([-10, "The log book at the panel was not signed"])
+	var time := maxi(0, 15 - int(maxf(0.0, minutes / active.limit - 1.0) * 20.0))
+	if time < 15:
+		notes.append([time - 15, "Took %d minutes; the target was %d" % [int(minutes), active.limit]])
+	total += time
+	var stars := mini(most, 5 if total >= 95 else (4 if total >= 85 else (3 if total >= 70 else (2 if total >= 55 else 1))))
+	var bill := 450.0 if did("engine") > 0 else 0.0
+	if bill > 0.0:
+		notes.append([0, "The fire department's bill for a false alarm, $%d, comes to the shop" % int(bill)])
+	var pay: float = active.pay * [0.5, 0.75, 0.9, 1.0, 1.1][stars - 1]
+	var r := {"kind": active.kind, "fixed": fixed, "title": active.title, "place": p, "total": total, "stars": stars, "notes": notes, "pay": pay, "parts": Kit.spent, "bill": bill, "minutes": minutes, "was": level(), "said": said}
+	if not practice:
+		money += pay - Kit.spent - bill
+		done_count += 1
+		stars_sum += stars
+		today.money += pay - Kit.spent - bill
+		if active.kind == "inspect":
+			today.inspections += 1
+			inspected = day()
+			today.found += int(active.info.flaw != "none" and said == active.info.flaw)
+		else:
+			today.calls += 1
+			today.stars += stars
+		standing = clampf(standing + (stars - 2.5) * 1.2, 0.0, 100.0)
+		record.push_front("%s, week %d. %s. %s." % [weekday(), day() / 7 + 1, active.title, cause(said)])
+		record.resize(mini(record.size(), 30))
+	r.level = level()
+	_last = active.kind
+	_put_away(p)
+	save()
+	finished.emit(r)
+	changed.emit()
+	return r
+
+
+func _put_away(p: Premises.Place) -> void:
+	if p.ready:
+		FireFaults.heal(p, game.watch.wiring[p.id])
+		if active.has("fault") and active.kind == "device_missing" and FireFaults.there(p, active.fault) == null:
+			p.builder.spawn_device(active.fault.id, active.fault.pos, active.fault.normal, 0, p.system)
+		p.fire.held = false
+		p.fire.people_told = false
+	if is_instance_valid(_base):
+		_base.queue_free()
+	active = {}
+
+
+func give_up() -> void:
+	if active.is_empty():
+		return
+	var p: Premises.Place = active.place
+	_put_away(p)
+	if not practice:
+		money -= 150.0
+		standing = clampf(standing - 3.0, 0.0, 100.0)
+	changed.emit()
+
+
+# ---------------------------------------------------------------- the working days
+
+func day() -> int:
+	return int(now / 1440.0)
+
+
+func minute() -> float:
+	return fposmod(now, 1440.0)
+
+
+func weekday() -> String:
+	return Career.DAYS[day() % 7]
+
+
+func _day(m: float) -> void:
+	var was := minute()
+	now += m
+	if not night:
+		var late := m if was >= Career.END or was < Career.START - 30.0 else maxf(0.0, was + m - Career.END)
+		today.over += late
+		money -= late * Career.OVERTIME
+	for o: Dictionary in orders.duplicate():
+		if o.due <= now:
+			orders.erase(o)
+			Kit.stock[o.type] = Kit.stock.get(o.type, 0) + o.n
+			GameState.toast.emit("Delivered to the van: %d x %s." % [o.n, Kit.low(o.type)], "good")
+			changed.emit()
+	if not night and _told < 1 and minute() >= Career.END:
+		_told = 1
+		GameState.toast.emit("End of the shift. Clock out from the tablet when you are done.", "info")
+
+
+func pass_(m: float) -> void:
+	if not active.is_empty():
+		minutes += m * 0.5
+	if on():
+		_day(m)
+
+
+func shift_over() -> bool:
+	return night or minute() >= Career.END or minute() < Career.START - 30.0
+
+
+func can_leave() -> String:
+	return "" if active.is_empty() else "Finish the call in hand first."
+
+
+func order(type: String, rush: bool) -> void:
+	orders.append({"type": type, "n": maxi(1, Kit.PARTS[type][2]), "due": now + 90.0 if rush else (day() + (3 if day() % 7 == 4 else 1)) * 1440.0 + Career.START})
+	if rush:
+		money -= Career.RUSH
+	changed.emit()
+
+
+func coming(type: String) -> Dictionary:
+	for o: Dictionary in orders:
+		if o.type == type:
+			return o
+	return {}
+
+
+func when(at: float) -> String:
+	var d := int(at / 1440.0) - day()
+	return ("today " if d <= 0 else ("tomorrow " if d == 1 else Career.DAYS[int(at / 1440.0) % 7] + " ")) + Hud.clock(fposmod(at, 1440.0) * 60.0)
+
+
+func clock_out() -> Dictionary:
+	var r := today.duplicate()
+	r.day = weekday()
+	r.on_call = on_call
+	r.open = open.size()
+	standing = clampf(standing - maxf(0.0, open.size() - 2) * 0.8, 0.0, 100.0)
+	for k: String in today:
+		week[k] += today[k]
+	r.standing = standing
+	if day() % 7 == 4:
+		var grant := roundf((900.0 + standing * 22.0) / 50.0) * 50.0
+		r.week = week.duplicate()
+		r.week.grant = grant
+		money += grant
+		week = Career._blank()
+	today = Career._blank()
+	return r
+
+
+## The telephone at night: an alarm that will not stop.
+func sleep() -> Dictionary:
+	if not on_call or _rng.randf() > 0.6:
+		return {}
+	var j := make(["pull_latched", "head_fused", "detector_dusty"][_rng.randi() % 3])
+	j.at = (day() + 1) * 1440.0 + _rng.randf_range(60.0, 285.0)
+	return j
+
+
+func answer(j: Dictionary) -> void:
+	night = true
+	on_call = false
+	_to(j.at)
+	j.pay *= 1.5
+	take(j)
+
+
+func leave(j: Dictionary) -> void:
+	standing = clampf(standing - 6.0, 0.0, 100.0)
+	open.push_front(j)
+
+
+func morning() -> void:
+	var d := day()
+	if minute() > Career.START - 1.0:
+		d += 1
+	while d % 7 > 4:
+		d += 1
+	night = false
+	_to(d * 1440.0 + Career.START)
+	_told = 0
+	on_call = level() > 0 and _rng.randf() < 0.4
+	fill()
+	_day(0.0)
+	save()
+	changed.emit()
+
+
+func _to(at: float) -> void:
+	now = at
+	game.signals.clock = minute() * 60.0
+	for s in game.signals.awake:
+		s.ctl.clock = game.signals.clock

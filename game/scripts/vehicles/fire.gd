@@ -15,6 +15,7 @@ var _lights: Array = []
 var _siren: AudioStreamPlayer3D
 var _due := 150.0
 var _next: SignalSite
+var _door := Vector3.INF           # where the engine is going, when it has an address
 var _rng := RandomNumberGenerator.new()
 
 
@@ -88,6 +89,66 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 	return false
 
 
+## An engine to a building: along the street in front of it, from as far back as there is street, and it
+## stops at the drive. The signals it passes on the way see its emitter.
+func to_address(door: Vector3) -> bool:
+	if engine != null:
+		if engine in traffic.cars:
+			traffic.pull(engine)
+		clear()
+	var ways := []
+	for q: Array in traffic._near:
+		var l := traffic.lane(q[0])
+		var near := 30.0
+		var from := -1.0
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(door, l.pts[i], l.pts[i + 1])
+			var d := Vector2(p.x - door.x, p.z - door.z).length()
+			if d < near:
+				near = d
+				from = l.cum[i] + l.pts[i].distance_to(p)
+		if from > 20.0:
+			ways.append([near, l, from])
+	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for way: Array in ways:
+		for far: float in [330.0, 280.0, 230.0, 180.0, 130.0, 80.0]:
+			var l: Traffic.Lane = way[1]
+			var at: float = way[2] - far
+			while at < 6.0:
+				var up := _before(l)
+				if up == null:
+					break
+				l = up
+				at += l.length
+			if at < 6.0:
+				continue
+			var there: Vector3 = Traffic.along(l.pts, l.cum, at)[0]
+			if there.distance_to(traffic.focus) > Traffic.DROP - 25.0:
+				continue
+			var goal: Vector3 = Traffic.along(way[1].pts, way[1].cum, way[2])[0]
+			var c := traffic.beacon_car(l.id, goal, at, "engine")
+			if c != null:
+				engine = c
+				_door = goal
+				passed.clear()
+				_next = null
+				return true
+	return false
+
+
+## The engine sent to an address stands in front of it.
+func at_door() -> bool:
+	return engine != null and _door != Vector3.INF and engine.v < 0.4 and engine.pos.distance_to(_door) < 24.0
+
+
+## It goes home, with its lights off, as any other vehicle.
+func leave() -> void:
+	if engine != null and engine in traffic.cars:
+		engine.beacon = false
+		traffic.beacons.erase(engine)
+	clear()
+
+
 ## The lane that leads straight into this one.
 func _before(l: Traffic.Lane) -> Traffic.Lane:
 	for q: Array in traffic._near:
@@ -100,6 +161,7 @@ func _before(l: Traffic.Lane) -> Traffic.Lane:
 
 func clear() -> void:
 	engine = null
+	_door = Vector3.INF
 	_node.visible = false
 	_siren.stop()
 
@@ -120,7 +182,9 @@ func _process(delta: float) -> void:
 		return
 	_node.visible = true
 	_node.global_transform = Transform3D(Basis.looking_at(engine.dir, Vector3.UP), engine.pos)
-	if not _siren.playing:
+	if at_door():
+		_siren.stop()
+	elif not _siren.playing:
 		_siren.play()
 	var t := Time.get_ticks_msec() / 1000.0
 	for q: Array in _lights:

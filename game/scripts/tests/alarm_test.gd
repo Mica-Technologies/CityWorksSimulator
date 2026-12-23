@@ -1,0 +1,484 @@
+class_name AlarmTest
+extends RefCounted
+## The fire alarm trade, played through: `alarm` is every kind of call by its walk-through, `alarm_b` the
+## rest of them with the inspection, and `alarm_c` a false alarm with the engine, saving, the working day
+## and every page in the dark and the light. Only what the walk-through says is done, with the crosshair
+## and the windows' own buttons.
+
+var t: Node
+var game: Game
+var p: Player
+var pics := true
+
+
+func _init(test: Node) -> void:
+	t = test
+	game = t.game
+	p = t.p
+	game.set_process(true)
+
+
+func at_() -> Premises.Place:
+	return game.main.premises.places[0]
+
+
+func fast(seconds: float) -> void:
+	Engine.time_scale = 6.0
+	var end := Time.get_ticks_msec() + int(seconds / 6.0 * 1000.0)
+	while Time.get_ticks_msec() < end:
+		await t.get_tree().process_frame
+	Engine.time_scale = 1.0
+
+
+func alarm() -> void:
+	await kinds(FireFaults.KINDS.keys().slice(0, 7))
+
+
+func alarm_b() -> void:
+	await kinds(FireFaults.KINDS.keys().slice(7) + ["inspect"])
+
+
+func kinds(list: Array) -> void:
+	for k: String in list:
+		if GameState.args.has("only") and GameState.args.only != k:
+			continue
+		for i in (FireFaults.FOUND.size() if k == "inspect" and GameState.args.has("all") else 1):
+			await follow(k, FireFaults.FOUND.keys()[i if GameState.args.has("all") else 3])
+
+
+## One call, from taking it to the report, by the walk-through alone.
+func follow(kind: String, flaw := "") -> void:
+	var j := game.alarm.make(kind)
+	if flaw != "" and kind == "inspect":
+		j.info.flaw = flaw
+	Kit.reset()
+	game.alarm.take(j)
+	t.ok(not game.alarm.set_up() or not FireFaults.fixed(at_(), game.alarm.wiring(), j.fault) or flaw == "none", "%s: something is wrong" % kind)
+	t.ok(not game.alarm.ready_to_close(), "%s: not finished before it is begun" % kind)
+	game.fire_coach.turn(true)
+	await t.frames(4)
+	var last := ""
+	var same := 0
+	for n in 160:
+		game.fire_coach.refresh()
+		var st: Dictionary = game.fire_coach.step
+		if st.is_empty() or st.act[0] == "report":
+			break
+		if GameState.args.has("steps") and st.id != last:
+			print("  %s: %s | %s" % [kind, st.do, Keys.fill(game.fire_coach.how())])
+		same = same + 1 if st.id == last else 0
+		last = st.id
+		if same > 14:
+			t.ok(false, "%s: stuck at %s: %s" % [kind, st.id, st.do])
+			break
+		await obey(st, kind)
+		await t.frames(3)
+	if game.windows.busy():
+		game.windows.close()
+	await fast(1.0)
+	t.ok(game.alarm.ready_to_close(), "%s: ready for the report: %s" % [kind, game.alarm.checks()])
+	if not game.alarm.ready_to_close():
+		game.alarm.give_up()
+		return
+	t.ok(game.alarm.did("false_alarm") == 0 and game.fire.engine == null, "%s: nobody was called out" % kind)
+	game.windows._tab = "Jobs"
+	game.windows.show_("tablet")
+	await t.frames(2)
+	if kind in ["nac_dead", "inspect"]:
+		await t.pic("fa_%s_report" % kind)
+	t.ok(press("", kind if kind != "inspect" else flaw), "%s: the cause can be picked" % kind)
+	t.ok(press("File the report"), "%s: the report can be filed" % kind)
+	await t.frames(3)
+	t.ok(game.windows.open_ == "result" and game.alarm.active.is_empty(), "%s: it is filed" % kind)
+	var mark: Array = game.windows._root.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return " of 100" in l.text or "/100" in l.text or l.text.is_valid_int())
+	print("  %s: %s, %d steps" % [kind, mark[0].text if not mark.is_empty() else "?", same])
+	if kind in ["nac_dead", "inspect"]:
+		await t.pic("fa_%s_result" % kind)
+	game.windows.close()
+	await fast(0.5)
+	t.ok(game.alarm.normal(at_()) and at_().builder.devices().size() == count(), "%s: the building is as it was" % kind)
+
+
+var _count := 0
+
+
+func count() -> int:
+	if _count == 0:
+		_count = at_().map.devices.size()
+	return _count
+
+
+## Presses a button in the open window, by its words or by what it stands for.
+func press(text: String, id := "") -> bool:
+	for b: Button in game.windows._root.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and (id != "" and (b.get_meta("id", "") == id or b.get_meta("cause", "") == id) or id == "" and b.text == text):
+			if b.toggle_mode:
+				b.button_pressed = true
+				if b.get_meta("cause", "") == "":
+					b.pressed.emit()
+			else:
+				b.pressed.emit()
+			return true
+	return false
+
+
+func obey(st: Dictionary, kind: String) -> void:
+	var c := game.fire_coach
+	var verb: String = st.act[0]
+	if game.windows.busy() and (verb != "panel" or game.windows.open_ != "panel") and verb != "phone" and verb != "wait":
+		game.windows.close()
+		await t.frames(2)
+	Kit.tool = {"tester": "keys", "meter": "meter"}.get(verb, "hands")
+	match verb:
+		"go": await game.visit(at_(), true)
+		"read": c.go_on()
+		"wait": await fast(3.0)
+		"phone":
+			game.windows._tab = "Phone"
+			game.windows.show_("tablet")
+			await t.frames(2)
+			t.ok(press("", st.act[2]), "the phone has: %s" % st.act[2])
+			await t.frames(2)
+			game.windows.close()
+		"fetch":
+			game.truck.bins[0].act.call()
+			t.ok(game.windows.open_ == "bins", "the van's shelves open")
+			game.windows.close()
+			t.ok(Kit.load_up(st.act[2]), "takes a %s" % st.act[2])
+			while Kit.carried.size() > 4:
+				Kit.put_back(0)
+		"walk":
+			var d: Vector3 = c.where()
+			stand(d, 2.0)
+			await fast(1.0)
+		"panel":
+			if game.windows.open_ != "panel":
+				var u := await aim("panel", c.where())
+				if u == null:
+					return
+				p.use()
+				await t.frames(2)
+				t.ok(game.windows.open_ == "panel", "the panel opens")
+			var what: String = st.act[2]
+			var page := what.get_slice(",", 0)
+			if page in FirePanel.PAGES:
+				press(page)
+				await t.frames(2)
+			if kind == "ground" and page == "Circuits" and not pressed_shot:
+				pressed_shot = true
+				await t.pic("fa_panel_circuits")
+			if "Load test" in what:
+				t.ok(press("", "load"), "a load test can be started")
+			elif "Fit new" in what:
+				t.ok(press("", "fit"), "new batteries can be fitted")
+			elif "ENABLE" in what:
+				t.ok(press("", "zone_" + str(game.alarm.active.fault.zone)), "the zone can be enabled")
+			elif "LIFT" in what:
+				# One after another, as it says, each put back when it was not the one.
+				var w := game.alarm.wiring()
+				for q: String in FireWiring.CIRCUITS:
+					press("", "circuit_" + q)
+					await t.frames(2)
+					w.step()
+					if not at_().system.troubles.has("ground"):
+						break
+					press("", "circuit_" + q)
+					await t.frames(2)
+			elif "LAND" in what:
+				t.ok(press("", "circuit_" + game.alarm.wiring().lifted.keys()[0]), "the circuit can be landed")
+			elif what in ["RESET", "Sign the log book"]:
+				t.ok(press(what), "the panel has: %s" % what)
+			await t.frames(2)
+		"use", "hold", "tester", "meter":
+			var u := await aim(st.do, c.where())
+			if u == null:
+				return
+			if pics and kind in ["nac_dead", "detector_dusty", "device_missing", "ac_power", "ext_used", "head_fused"] and not shots.has(kind + verb):
+				shots[kind + verb] = true
+				await t.frames(8)
+				await t.pic("fa_%s_%s" % [kind, verb])
+			if verb == "hold":
+				t.ok(p.target.second.is_valid(), "there is longer work to do at: %s" % st.do)
+				if p.target.second.is_valid():
+					p.target.second.call()
+			elif verb == "meter":
+				await t.frames(3)
+				t.ok(p.reading != "", "the meter reads something at: %s" % st.do)
+			else:
+				t.ok(p.target.act.is_valid(), "something can be done: %s (%s)" % [st.do, Usable.say(p.target.hint)])
+				p.use()
+
+
+var shots := {}
+var pressed_shot := false
+
+
+func stand(at: Vector3, r: float) -> bool:
+	var fw := at_().fire
+	var room := fw.sim.room_at(at)
+	for i in 16:
+		var q := at + Vector3(cos(i * TAU / 16.0) * r, 0, sin(i * TAU / 16.0) * r)
+		q.y = at_().d.origin[1] + 0.05
+		if room >= 0 and fw.sim.room_at(q + Vector3.UP) != room:
+			continue
+		var s := PhysicsShapeQueryParameters3D.new()
+		var c := CapsuleShape3D.new()
+		c.radius = 0.26
+		c.height = 1.7
+		s.shape = c
+		s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 0.98, 0))
+		s.collision_mask = 3
+		if p.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty():
+			p.global_position = q
+			p.velocity = Vector3.ZERO
+			return true
+	return false
+
+
+## Stands somewhere a person could, and points at it.
+func aim(what: String, at: Vector3) -> Usable:
+	for r: float in [1.2, 0.8, 1.6, 0.5, 2.0]:
+		if not stand(at, r):
+			continue
+		var home := p.global_position
+		for i in 16:
+			var q := at + Vector3(cos(i * TAU / 16.0) * r, 0, sin(i * TAU / 16.0) * r)
+			q.y = home.y
+			var room := at_().fire.sim.room_at(q + Vector3.UP)
+			if room < 0 or room != at_().fire.sim.room_at(home + Vector3.UP):
+				continue
+			for low: bool in [false, true]:
+				p.global_position = q
+				p.velocity = Vector3.ZERO
+				p.low = low
+				p._eye = 0.95 if low else Player.EYE
+				p._blend = 1.0
+				var eye := q + Vector3(0, p._eye, 0)
+				p.target = null
+				p.aim(eye, (at - eye).normalized())
+				if p.target == null or not right(p.target):
+					continue
+				await t.frames(2)
+				var d := at - p.cam.global_position
+				p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+				await t.frames(2)
+				p._find()
+				if p.target != null and right(p.target):
+					return p.target
+	t.ok(false, "cannot point at it: %s" % what)
+	return null
+
+
+## The crosshair is on what the walk-through means.
+func right(u: Usable) -> bool:
+	var st: Dictionary = game.fire_coach.step
+	if st.is_empty():
+		return false
+	if st.get("at") is Device:
+		return u.info.get("of") == st.at
+	match st.act[1]:
+		"panel": return u.info.get("of") is Device and u.info.of.kind() == "panel"
+		"breaker": return u == game.alarm._breaker
+		"base": return u.get_parent() == game.alarm._base
+	return true
+
+
+# ---------------------------------------------------------------- the rest
+
+func alarm_c() -> void:
+	await false_alarm()
+	await days()
+	await pages()
+
+
+## A detector set off with nobody told: the engine comes through the streets, and it costs.
+func false_alarm() -> void:
+	var j := game.alarm.make("zone_disabled")
+	game.alarm.take(j)
+	var s := at_().system
+	s.set_zone_option(j.fault.zone, "disabled", false)
+	var d: Device = FireFaults.smokes(at_())[0]
+	t.ok(await near_(d, 1.2), "stands under the detector")
+	Kit.tool = "keys"
+	game.alarm._try(d)
+	await fast(8.0)
+	t.ok(s.in_alarm and game.watch.state("office") == "calling", "the station has it: %s" % game.watch.state("office"))
+	await t.pic("fa_alarm")
+	t.ok(game.alarm.did("emptied") > 0, "everybody walks out, untold")
+	await fast(30.0)
+	t.ok(game.watch.state("office") == "coming" and game.fire.engine != null, "Engine 4 is on its way: %s" % game.watch.state("office"))
+	var from := game.fire.engine.pos if game.fire.engine else Vector3.ZERO
+	var end := Time.get_ticks_msec() + 45000
+	Engine.time_scale = 4.0
+	while game.watch.state("office") == "coming" and Time.get_ticks_msec() < end:
+		await t.get_tree().process_frame
+	Engine.time_scale = 1.0
+	t.ok(game.watch.state("office") == "there" and game.fire.at_door(), "and stops in front of the building")
+	print("  the engine came %d m, past %d signals, %d of them green" % [from.distance_to(game.fire.engine.pos) if game.fire.engine else 0.0, game.fire.passed.size(), game.fire.passed.filter(func(q: Array) -> bool: return q[1]).size()])
+	if game.fire.engine:
+		var cam := Camera3D.new()
+		t.add_child(cam)
+		cam.current = true
+		var e := game.fire.engine
+		cam.look_at_from_position(at_().at(20.0, 2.4, 34.0), e.pos + Vector3(0, 1.4, 0))
+		await t.frames(8)
+		await t.pic("fa_engine")
+		cam.queue_free()
+		p.cam.current = true
+	t.ok(game.alarm.did("engine") > 0, "it is on the job's record")
+	s.reset()
+	await fast(60.0)
+	t.ok(game.fire.engine == null and not at_().fire.fd_on_site, "the engine goes home")
+	game.alarm.active.info.signed = true
+	game.alarm.active.proved[FireFaults.smokes(at_()).filter(func(q: Device) -> bool: return q.zone_label() == j.fault.zone)[0]] = true
+	t.ok(game.alarm.ready_to_close(), "the job can still be closed: %s" % game.alarm.checks())
+	var r := game.alarm.close("zone_disabled")
+	t.ok(r.stars <= 2, "but with two stars at the most (%d, %d)" % [r.stars, r.total])
+	# On test, the same thing calls nobody.
+	game.watch.test(at_(), 60.0)
+	game.alarm.tell_people(at_(), true)
+	game.alarm._try(d)
+	await fast(40.0)
+	t.ok(s.in_alarm and game.watch.state("office") == "known" and game.fire.engine == null, "on test nobody comes")
+	t.ok(at_().fire.crowd.counts().inside > 0 or not at_().fire.crowd.has_people(), "and nobody gets up")
+	s.reset()
+	game.watch.restore(at_())
+	game.alarm.tell_people(at_(), false)
+	# In time to say it was nothing.
+	await fast(2.0)
+	game.alarm._try(d)
+	await fast(8.0)
+	t.ok(game.watch.cancel(at_()), "a false alarm can be called off")
+	await fast(40.0)
+	t.ok(game.fire.engine == null, "and the engine stays where it is")
+	s.reset()
+	await fast(2.0)
+	# The strobes hold still for those who ask for it.
+	GameState.reduce_flashing = true
+	game.watch.test(at_(), 60.0)
+	game.alarm._try(d)
+	await fast(5.0)
+	var h: Device = FireFaults.sounders(at_()).filter(func(q: Device) -> bool: return q.has_strobe())[0]
+	var flips := 0
+	var was := h._lens.visible
+	for i in 90:
+		await t.get_tree().process_frame
+		if h._lens.visible != was:
+			flips += 1
+			was = h._lens.visible
+	t.ok(was and flips == 0 and not h._light.visible, "less flashing: the strobes glow and do not flash (%d)" % flips)
+	GameState.reduce_flashing = false
+	s.reset()
+	game.watch.restore(at_())
+
+
+func near_(d: Device, r: float) -> bool:
+	var ok := stand(d.global_position, r)
+	await t.frames(3)
+	return ok
+
+
+## A career: a day, an order, the night, and what is kept in the file.
+func days() -> void:
+	var a := game.alarm
+	var kept := FileAccess.get_file_as_string(FireTrade.FILE) if FileAccess.file_exists(FireTrade.FILE) else ""
+	GameState.args.saves = "1"
+	a.begin("new")
+	t.ok(a.open.size() == 3 and a.on(), "a new career has calls")
+	Kit.stock.smoke_detector = 0
+	a.order("smoke_detector", true)
+	game.pass_time(100.0)
+	t.ok(Kit.stock.smoke_detector == 3, "the courier has been")
+	for i in 5:
+		var j: Dictionary = a.open[0]
+		a.take(j)
+		await t.frames(2)
+		FireFaults.heal(at_(), a.wiring())
+		if j.kind == "device_missing":
+			at_().builder.spawn_device(j.fault.id, j.fault.pos, j.fault.normal, 0, at_().system)
+		var r := a.close(j.kind)
+		t.ok(r.fixed, "%s closed" % j.kind)
+		a.fill()
+	t.ok(a.level() == 1 and a.today.calls == 5, "five calls make a technician: level %d" % a.level())
+	var money := a.money
+	game.pass_time(700.0)
+	t.ok(a.money < money, "overtime is paid")
+	var day := a.day()
+	game.windows._day_done(a.clock_out())
+	await t.frames(3)
+	await t.pic("fa_day")
+	a.sleep()
+	a.morning()
+	game.windows.close()
+	t.ok(a.day() > day and absf(a.minute() - Career.START) < 1.0, "the next day begins at seven")
+	var was := {"money": a.money, "done": a.done_count, "now": a.now, "rec": a.record.size()}
+	Kit.stock.horn = 0
+	a.save()
+	a.money = 1.0
+	a.done_count = 0
+	a.record = []
+	Kit.reset()
+	t.ok(a.restore() and is_equal_approx(a.money, was.money) and a.done_count == was.done and absf(a.now - was.now) < 0.01 and a.record.size() == was.rec and Kit.stock.horn == 0, "a career is kept and comes back")
+	t.ok(not game.windows._story("fire").is_empty(), "and the front page tells of it")
+	GameState.args.erase("saves")
+	if kept != "":
+		FileAccess.open(FireTrade.FILE, FileAccess.WRITE).store_string(kept)
+	else:
+		DirAccess.remove_absolute(FireTrade.FILE)
+
+
+func pages() -> void:
+	var w := game.windows
+	var show := func(name_: String) -> void:
+		await t.frames(3)
+		await t.pic(name_)
+		var room: Rect2 = t.get_viewport().get_visible_rect().grow(1.0)
+		t.ok(t.get_viewport().gui_get_focus_owner() != null, "%s: the keyboard has a place to start" % name_)
+		for b: Control in w._root.find_children("*", "PanelContainer", true, false) + w._root.find_children("*", "Button", true, false):
+			if b.is_visible_in_tree() and not t._scrolled(b):
+				t.ok(room.encloses(b.get_global_rect()), "%s: %s is on the screen, %s" % [name_, b.get("text") if b is Button else b.name, b.get_global_rect()])
+	game.alarm.fill()
+	for mode: String in ["dark", "light"]:
+		GameState.colours = 1 if mode == "dark" else 2
+		GameState.save_settings()
+		w._asked = "fire"
+		w.show_("title")
+		await show.call("fa_%s_trade" % mode)
+		w._asked = ""
+		w.show_("title")
+		await show.call("fa_%s_front" % mode)
+		w.show_("lessons")
+		await show.call("fa_%s_lessons" % mode)
+		for x: String in FirePages.TABS:
+			w._tab = x
+			w.show_("tablet")
+			await show.call("fa_%s_%s" % [mode, x.to_lower()])
+		w.show_("bins")
+		await show.call("fa_%s_bins" % mode)
+		game.alarm.take(game.alarm.make("ground"))
+		w._tab = "Jobs"
+		w.show_("tablet")
+		await show.call("fa_%s_call" % mode)
+		w.show_("pause")
+		await show.call("fa_%s_pause" % mode)
+		for x: String in FirePanel.PAGES:
+			FirePanel.page = x
+			w.panel(at_().system)
+			await show.call("fa_%s_panel_%s" % [mode, x.to_lower()])
+		w.close()
+		game.alarm.give_up()
+	# The largest words.
+	GameState.ui_scale = 1.3
+	GameState.save_settings()
+	w._asked = "fire"
+	w.show_("title")
+	await show.call("fa_large_trade")
+	w._asked = ""
+	w._tab = "Phone"
+	w.show_("tablet")
+	await show.call("fa_large_phone")
+	w.panel(at_().system)
+	await show.call("fa_large_panel")
+	GameState.ui_scale = 1.0
+	GameState.save_settings()
+	w.close()

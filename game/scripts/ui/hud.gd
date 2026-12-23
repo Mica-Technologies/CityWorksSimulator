@@ -38,10 +38,34 @@ var _mark_at := Vector3.INF
 var _t := 0.0
 var _on_it := false
 var _hints := []
+var _flash := ColorRect.new()
+var _hands: Label                   # what is in the hands: an extinguisher, a hose
+var _debug: Label
+
+
+## What the buildings and their devices have to say comes in through the group "hud".
+func open_panel(system: FireSystem, _device: Node) -> void:
+	game.windows.panel(system)
+
+
+func flash_screen(color: Color) -> void:
+	if GameState.reduce_flashing:
+		return
+	_flash.color = color
+	_flash.create_tween().tween_property(_flash, "color:a", 0.0, 0.5)
+
+
+func set_hands_text(text: String) -> void:
+	_hands.text = text
+
+
+func set_fire_debug(text: String) -> void:
+	_debug.text = text
 
 
 func _ready() -> void:
 	layer = 5
+	add_to_group("hud")
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.theme = UI.theme(true)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -143,8 +167,31 @@ func _ready() -> void:
 	_toasts.offset_top = 22
 	_toasts.add_theme_constant_override("separation", 6)
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_toasts)
+	# Over the tablet too: what was said there would be missed otherwise.
+	var over := CanvasLayer.new()
+	over.layer = 30
+	var hold := Control.new()
+	hold.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hold.theme = _root.theme
+	add_child(over)
+	over.add_child(hold)
+	hold.add_child(_toasts)
 	GameState.toast.connect(toast)
+	_flash.color = Color(1, 1, 1, 0)
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_flash)
+	_hands = _line(18, UI.DARK.TEXT)
+	_hands.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_hands.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hands.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hands.offset_bottom = -26
+	_hands.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_root.add_child(_hands)
+	_debug = _line(17, UI.DARK.MUTED)
+	_debug.position = Vector2(400, 90)
+	_root.add_child(_debug)
 	_coach_card()
 
 
@@ -179,13 +226,13 @@ func _coach_card() -> void:
 
 
 func _show_coach() -> void:
-	var c := game.coach
-	var s := c.step
+	var c: Node = game.helper
+	var s: Dictionary = c.step
 	_coach.visible = not s.is_empty()
 	_mark.visible = _coach.visible
 	if s.is_empty():
 		return
-	_coach_top.text = "LESSON: " + str(Coach.LESSONS[c.lesson][0]).to_upper() if c.lesson != "" else "WALK-THROUGH"
+	_coach_top.text = "LESSON: " + str(Coach.LESSONS.get(c.lesson, FireCoach.LESSONS.get(c.lesson, [""]))[0]).to_upper() if c.lesson != "" else "WALK-THROUGH"
 	_coach_do.text = Keys.fill(s.do)
 	_coach_why.text = Keys.fill(s.why)
 	_coach_foot.text = Keys.fill("{coach}  hides this")
@@ -270,7 +317,7 @@ func _line(size: int, color: Color, heading := false) -> Label:
 	return l
 
 
-func toast(text: String, kind: String) -> void:
+func toast(text: String, kind := "info") -> void:
 	var p := PanelContainer.new()
 	var edge: Color = {"warn": UI.DARK.AMBER, "danger": UI.DARK.RED, "good": UI.DARK.GREEN}.get(kind, UI.DARK.ACCENT)
 	var b := UI.box(Color(UI.DARK.SURFACE, 0.94), 6, 12)
@@ -331,7 +378,8 @@ func _process(delta: float) -> void:
 		_ring.visible = false
 	_meter.visible = Kit.tool == "meter" and pl.truck == null
 	_volts.text = pl.reading if pl.reading != "" else "0 V"
-	var names := [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
+	var fire := game.trade == "fire"
+	var names := [Keys.title("hands") + "  " + FireKit.TOOLS[0], Keys.title("keys") + "  " + FireKit.TOOLS[1], Keys.title("meter") + "  " + FireKit.TOOLS[2]] if fire else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
 	for i in 3:
 		var on: bool = Kit.tool == Kit.TOOLS[i]
 		_tools[i].add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.ACCENT if on else UI.DARK.SURFACE, 0.95 if on else 0.8), 6, 8))
@@ -346,7 +394,7 @@ func _process(delta: float) -> void:
 	_speed.visible = pl.truck != null
 	if pl.truck:
 		_speed.text = "%d mph" % roundi(absf(pl.truck.speed) * 2.237)
-	var w: Variant = game.coach.where()
+	var w: Variant = game.helper.where()
 	_mark_at = w if w != null else Vector3.INF
 	_mark.queue_redraw()
 	_t -= delta
@@ -367,26 +415,29 @@ static func _tick(row: HBoxContainer, text: String, done: bool) -> void:
 
 func _slow() -> void:
 	var pl := game.player
-	_clock.text = "%s%s   %s" % ["" if game.jobs.practice else game.career.weekday().left(3) + "  ", clock(game.signals.clock), "PRACTICE" if game.jobs.practice else "$%s" % money(game.jobs.money)]
-	var j := game.jobs.active
+	_clock.text = "%s%s   %s" % ["" if game.work.practice else game.desk.weekday().left(3) + "  ", clock(game.signals.clock), "PRACTICE" if game.work.practice else "$%s" % money(game.work.money)]
+	var j: Dictionary = game.work.active
 	_job.visible = not j.is_empty() and pl.close_up == null
 	if not j.is_empty():
 		_job_title.text = j.title
-		_job_place.text = j.site.d.name
-		var to: Vector3 = j.site.at - pl.cam.global_position
+		var spot := game.spot(j)
+		_job_place.text = spot.name
+		var to: Vector3 = spot.at - pl.cam.global_position
 		var far := Vector2(to.x, to.z).length()
 		var f := -pl.cam.global_basis.z
 		var turn := rad_to_deg(Vector2(f.x, f.z).angle_to(Vector2(to.x, to.z)))
 		_job_way.visible = far > 45.0
 		_job_way.text = "%s   %s" % [distance(far), "ahead" if absf(turn) < 25 else ("behind you" if absf(turn) > 140 else ("to the right" if turn > 0 else "to the left"))]
-		_job_time.text = "%d min on the job, target %d" % [int(game.jobs.minutes), j.limit]
-		var list := game.jobs.checks()
+		_job_time.text = "%d min on the job, target %d" % [int(game.work.minutes), j.limit]
+		if j.has("place"):
+			_job_time.text += "\nStation: %s" % ("on test until " + clock(game.watch.until(j.place.id)) if game.watch.on_test(j.place.id) else "in service, alarms are real")
+		var list: Array = game.work.checks()
 		for i in 7:
 			_checks[i].visible = GameState.help >= 1 and far < 120.0 and i < list.size()
 			if i >= list.size():
 				continue
 			_tick(_checks[i], list[i][0], list[i][1])
-		if game.jobs.ready_to_close():
+		if game.work.ready_to_close():
 			_job_way.visible = true
 			_job_way.text = Keys.fill("Ready. {tablet} to file the report.")
 	elif not game.storms.active.is_empty() and pl.close_up == null:
@@ -399,9 +450,11 @@ func _slow() -> void:
 			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
 		elif not pl.perch.is_empty():
 			s = [[Keys.title("down"), "come down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
+		elif game.trade == "fire":
+			s = [[Keys.title("tablet"), "tablet and phone"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 		else:
 			s = [[Keys.title("tablet"), "tablet"], [Keys.title("next_key"), "next key"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
-		if not j.is_empty() and not game.coach.on:
+		if not j.is_empty() and not game.helper.on:
 			s.push_front([Keys.title("coach"), "walk me through it"])
 	if s != _hints:
 		_hints = s

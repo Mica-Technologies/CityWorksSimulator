@@ -16,6 +16,17 @@ var projects := Projects.new()
 var storms := Storms.new()
 var career := Career.new()
 var fire := FireRuns.new()
+var watch := AlarmWatch.new()
+var alarm := FireTrade.new()
+var fire_coach := FireCoach.new()
+var trade := "signal"               # the work of this game: "signal" or "fire"
+## What the tablet and the job card show: the calls, the days and the walk-through of the trade in hand.
+var work: Node:
+	get: return alarm if trade == "fire" else jobs
+var desk: Node:
+	get: return alarm if trade == "fire" else career
+var helper: Node:
+	get: return fire_coach if trade == "fire" else coach
 var started := false
 var ready_ := false
 var _moving := false
@@ -23,6 +34,7 @@ var _call_t := 60.0
 var _orbit := 0.0
 var _show: SignalSite
 var _weather_t := 900.0
+static var signal_parts := {}
 
 
 func _ready() -> void:
@@ -72,6 +84,16 @@ func _ready() -> void:
 	storms.finished.connect(windows.weathered)
 	GameState.stop_sign.connect(storms.sign_)
 	GameState.plug_in.connect(storms.plug)
+	add_child(watch)
+	watch.setup(self)
+	alarm.game = self
+	add_child(alarm)
+	alarm.setup(self)
+	fire_coach.game = self
+	add_child(fire_coach)
+	if signal_parts.is_empty():
+		signal_parts = Kit.PARTS
+	Kit.PARTS = signal_parts
 	Kit.reset()
 	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild.call_deferred(s))
 	player.frozen = true
@@ -105,6 +127,9 @@ func settle(at: Vector3) -> void:
 
 ## A guided lesson: a practice call of the right kind at a signal that suits it.
 func lesson(id: String) -> void:
+	if FireCoach.LESSONS.has(id):
+		await _fire_lesson(id)
+		return
 	var kind: String = Coach.LESSONS[id][2]
 	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
 	if list.is_empty():
@@ -125,7 +150,55 @@ func lesson(id: String) -> void:
 	windows.close()
 
 
+func _fire_lesson(id: String) -> void:
+	if not started:
+		await _begin_fire("practice")
+	else:
+		windows.close()
+		alarm.practice = true
+		alarm.give_up()
+		await visit(main.premises.places[0], false)
+	Kit.reset()
+	alarm.take(alarm.make(FireCoach.LESSONS[id][2]))
+	await get_tree().process_frame
+	fire_coach.lesson = id
+	fire_coach.turn(true)
+	windows.close()
+
+
+## The fire alarm trade: its own van, parts and career, in the same city. The signal trade's shop is shut
+## meanwhile, and its signals run on.
+func _begin_fire(how: String) -> void:
+	windows.close()
+	windows.open_ = "wait"
+	trade = "fire"
+	jobs.practice = true
+	jobs.open.clear()
+	Kit.PARTS = FireKit.PARTS
+	Kit.reset()
+	truck.be_van()
+	player.life = alarm
+	alarm.begin(how)
+	await visit(main.premises.places[0], false)
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	started = true
+	windows._tab = "Jobs"
+	windows.close()
+	if not GameState.automated:
+		windows.show_("tablet")
+
+
+## Where a call is, for the tablet and the card: {name, at}.
+func spot(j: Dictionary) -> Dictionary:
+	if j.has("place"):
+		return {"name": "%s, %s" % [j.place.d.name, j.place.d.address], "at": j.place.at(j.place.d.size[0] / 2.0, 0.0, j.place.d.size[1] / 2.0)}
+	return {"name": j.site.d.name, "at": j.site.at}
+
+
 func begin(how: String, at: SignalSite = null) -> void:
+	if GameState.trade == "fire" and at == null and not main.premises.places.is_empty():
+		await _begin_fire(how)
+		return
 	windows.close()
 	windows.open_ = "wait"
 	jobs.practice = how == "practice"
@@ -205,13 +278,44 @@ func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
 	return true
 
 
+## A place to leave the van at a building: on its lot, clear of parked cars.
+func _lot(p: Premises.Place) -> Array:
+	var ahead := Vector3(0, 0, -1)
+	for x: float in [22.5, 25.5, 28.5, 19.5, 31.5, 10.5, 7.5]:
+		for z: float in [31.0, 32.5, 34.0]:
+			var at := p.at(x, 0.0, z)
+			at.y = main.world.ground(at, at.y, at.y + 3.0)
+			var q := PhysicsShapeQueryParameters3D.new()
+			var b := BoxShape3D.new()
+			b.size = Vector3(2.4, 1.2, 6.4)
+			q.shape = b
+			q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.0, 0))
+			q.collision_mask = 1
+			if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+				return [at, ahead]
+	return [p.at(20.0, 0.0, 33.0), ahead]
+
+
+## Parks at a building and gets out, facing its door.
+func visit(p: Premises.Place, driven: bool) -> void:
+	await _travel(p.d.address, p.at(p.d.size[0] / 2.0, 0.0, 24.0), driven, func() -> Array:
+		var t := Time.get_ticks_msec()
+		while not main.premises.settled() and Time.get_ticks_msec() - t < 30000:
+			await get_tree().process_frame
+		return _lot(p))
+
+
 func arrive(s: SignalSite, driven: bool) -> void:
+	await _travel(s.d.name, s.at, driven, func() -> Array: return parking(s))
+
+
+func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	if _moving:
 		return
 	_moving = true
 	var cover := LoadingScreen.new()
 	add_child(cover)
-	cover.say(s.d.name, 0.4)
+	cover.say(name_, 0.4)
 	player.frozen = true
 	if player.truck:
 		truck.get_out()
@@ -220,18 +324,18 @@ func arrive(s: SignalSite, driven: bool) -> void:
 		truck.lower()
 	truck.set_cones(false)
 	if driven:
-		var miles := player.global_position.distance_to(s.at) / 1609.0
+		var miles := player.global_position.distance_to(to) / 1609.0
 		pass_time(3.0 + miles * 2.6)
 		if not jobs.active.is_empty():
 			jobs.minutes += 2.0
 	crashes.clear()
 	main.railway.clear()
 	fire.clear()
-	await settle(s.at)
+	await settle(to)
 	main.traffic.hour = signals.clock / 3600.0
 	main.traffic.obstacles = []
 	main.traffic.populate()
-	var at := parking(s)
+	var at: Array = await park.call()
 	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
 	truck.put(at[0], at[1])
 	var r: Vector3 = at[1].cross(Vector3.UP)
@@ -239,7 +343,7 @@ func arrive(s: SignalSite, driven: bool) -> void:
 	p.y = main.world.ground(p, at[0].y, at[0].y + 3.0) + 0.05
 	player.global_position = p
 	player.velocity = Vector3.ZERO
-	var look := s.at - p
+	var look := to - p
 	player.face(atan2(-look.x, -look.z))
 	player.frozen = false
 	player.capture(true)
@@ -267,11 +371,14 @@ func pass_time(minutes: float) -> void:
 	_weather_t -= minutes * 60.0
 	storms.pass_(minutes * 60.0)
 	career.pass_(minutes)
+	watch.pass_(minutes)
+	if trade == "fire":
+		alarm.pass_(minutes)
 
 
 ## Home for the night, and back at seven or when the phone rings.
 func go_home() -> void:
-	var j := career.sleep()
+	var j: Dictionary = desk.sleep()
 	if j.is_empty():
 		await next_day()
 	else:
@@ -280,8 +387,11 @@ func go_home() -> void:
 
 func next_day() -> void:
 	windows.close()
-	career.morning()
-	await arrive(career.district[0], false)
+	desk.morning()
+	if trade == "fire":
+		await visit(main.premises.places[0], false)
+	else:
+		await arrive(career.district[0], false)
 	windows._tab = "Office"
 	if not GameState.automated:
 		windows.show_("tablet")
@@ -324,7 +434,7 @@ func _process(delta: float) -> void:
 	if not jobs.active.is_empty() and jobs.active.kind == "splice" and main.sky.weather < 2:
 		main.sky.weather = 2
 	_call_t -= delta
-	if _call_t < 0.0:
+	if _call_t < 0.0 and trade == "signal":
 		_call_t = randf_range(100.0, 260.0)
 		if jobs.open.size() < 6:
 			var n := jobs.open.size()

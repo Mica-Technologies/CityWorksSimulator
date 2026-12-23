@@ -4,7 +4,7 @@ extends RefCounted
 ## bad load switch moved to another socket takes its fault along.
 
 const CARRY := 6
-const PARTS := {
+static var PARTS := {
 	"load_switch": ["Load switch", 45, 6], "flasher": ["Flasher", 38, 2], "relay": ["Flash transfer relay", 24, 4],
 	"supply": ["Cabinet power supply", 420, 1], "controller": ["Shelf controller", 2900, 1], "controller_rack": ["Rack controller, 2070", 3300, 1], "monitor": ["Malfunction monitor", 1150, 1],
 	"contactor": ["Signal contactor", 85, 1], "surge": ["Surge protector", 160, 1], "detector_card": ["Loop detector card", 180, 3],

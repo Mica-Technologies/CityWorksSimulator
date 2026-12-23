@@ -23,6 +23,10 @@ var _y := 0.0
 var _basis_y := 0.0
 var _tilt := Basis.IDENTITY
 var _closed := -1
+var kind := "bucket"                # or "service", the van of a trade that stays on the ground
+var bins: Array[Usable] = []
+var _shape: BoxShape3D
+var _rear: Usable
 
 
 func _ready() -> void:
@@ -43,6 +47,7 @@ func _ready() -> void:
 	add_child(mi)
 	var cs := CollisionShape3D.new()
 	var b := BoxShape3D.new()
+	_shape = b
 	b.size = Vector3(2.15, 1.7, 7.2)
 	cs.shape = b
 	cs.position.y = 1.35
@@ -70,8 +75,28 @@ func _ready() -> void:
 	Usable.make(self, Vector3(-1.12, 1.35, -1.8), Vector3(0.12, 1.5, 1.2), "Driver's door", func() -> void: get_in(GameState.player), "Get in and drive")
 	Usable.make(self, Vector3(1.12, 1.35, -1.8), Vector3(0.12, 1.5, 1.2), "Passenger door", func() -> void: get_in(GameState.player), "Get in and drive")
 	for s: float in [-1.0, 1.0]:
-		Usable.make(self, Vector3(s * 1.12, 1.15, 1.2), Vector3(0.14, 1.3, 3.4), "Parts bins", func() -> void: GameState.open_bins.emit(), "Open the bins")
-	Usable.make(self, Vector3(0, 1.1, 3.75), Vector3(2.0, 1.2, 0.2), func() -> String: return "Cones and signs" + (" are out" if cones else ""), func() -> void: set_cones(not cones), func() -> String: return "Take them in" if cones else "Set out the work zone")
+		bins.append(Usable.make(self, Vector3(s * 1.12, 1.15, 1.2), Vector3(0.14, 1.3, 3.4), "Parts bins", func() -> void: GameState.open_bins.emit(), "Open the bins"))
+	_rear = Usable.make(self, Vector3(0, 1.1, 3.75), Vector3(2.0, 1.2, 0.2), func() -> String: return "Cones and signs" + (" are out" if cones else ""), func() -> void: set_cones(not cones), func() -> String: return "Take them in" if cones else "Set out the work zone")
+
+
+## The fire alarm technician drives a van: no bucket, no cones, its shelves behind the side and rear doors.
+func be_van() -> void:
+	kind = "service"
+	_view.mesh = Vehicles.mesh("service")
+	_view.set_instance_color(0, Color(0.88, 0.88, 0.86))
+	_shape.size = Vector3(1.98, 1.9, 5.8)
+	for i in 2:
+		bins[i].position.x = (i * 2 - 1) * 1.03
+		bins[i].label = "Van shelves"
+		bins[i].hint = "Look for a part"
+	for i in 2:
+		_heads[i].position = Vector3((i * 2 - 1) * 0.72, 0.85, -2.95)
+	_beacon.position = Vector3(0, 2.8, -1.0)
+	_rear.position = Vector3(0, 1.3, 3.0)
+	_rear.label = "Rear doors"
+	_rear.hint = "Look for a part"
+	_rear.act = func() -> void: GameState.open_bins.emit()
+	bins.append(_rear)
 
 
 func put(at: Vector3, heading: Vector3) -> void:

@@ -12,6 +12,51 @@ const CREDITS := [
 	["Not for real work", "What you learn here is how the trade thinks, not how to work on live equipment. Real cabinets and panels can kill, and people's lives depend on them. Leave them to those who are trained and allowed."],
 ]
 
+## The field guide of the fire alarm trade.
+const FIRE := [
+	["Stuck?", """Press {coach} on any call and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone. {go_on} moves on from a step that only had to be read.
+The guided lessons on the front page take one kind of trouble at a time."""],
+	["Every call", """1. Read the panel in the electrical room. It names what is wrong and where.
+2. Before anything that could sound the alarm: call the monitoring station and go on test, then tell the front desk. Both are under Phone.
+3. Find it and mend it. Parts are on the van's shelves.
+4. Prove it. A thing that was mended and not tested is not mended.
+5. Reset the panel. Sign the log book in it.
+6. Call the station again and put the building back in service. File the report."""],
+	["Alarm, supervisory, trouble", """- ALARM, red: something says fire. Horns, strobes, and the fire department.
+- SUPERVISORY, orange: the fire protection would not work as it stands. A sprinkler valve is not open.
+- TROUBLE, yellow: the system itself has a fault. A wire off, a device gone, no power, a tired battery, a zone turned off.
+ACK stops the buzzer and nothing else. SILENCE stops the horns; the strobes go on. RESET works only when nothing is in alarm any more."""],
+	["The monitoring station", """- In service, every alarm brings Engine 4 through the city with its lights on. The operator needs about half a minute before the call goes out. In that time you can still say it is a false alarm.
+- On test they write it down and call nobody. That also proves that the line to them works.
+- A drill from the panel is not reported.
+- A false alarm costs marks. One that brings the engine costs far more, and a bill."""],
+	["Your tools", """- {hands} bare hands. {use} uses or changes a thing. Hold {work} for longer work: open a detector and blow it clean, or take a horn off its box and look at its wires.
+- {keys} the detector tester, a cup on a pole. Smoke for a smoke detector, warm air for a heat detector.
+- {meter} the meter. Point it at a device to read its terminals."""],
+	["A horn that stays quiet", """Meter it while the alarm runs.
+- 24 volts and no sound: the horn is dead. Change it.
+- 0 volts: a wire is off, behind this one. The panel says OPEN CIRCUIT and names the circuit.
+At rest a good circuit reads about 9 volts backwards. That is how the panel watches the wire."""],
+	["Ground faults", """A bare wire touches a metal box somewhere. The panel knows that, and not where.
+1. On test first. At the panel, Circuits: lift one after another until the ground fault clears. That is the circuit.
+2. Leave it lifted and meter its devices. All read low. The lowest is the nearest to the fault.
+3. Take that one off its box, free the wire, and land the circuit again."""],
+	["Batteries", """The panel must run a day on its batteries and then sound an alarm for five minutes.
+- A worn pair shows 26 volts at rest and looks healthy. Load-test it: a good pair stays above 24, a worn pair falls below 20.
+- Change both, never one.
+An emergency light tells you nothing until you press TEST."""],
+	["Sprinklers", """- One head opens at a time, over the fire, when the link in it melts. A knock with a ladder does the same.
+- A head is changed with the valve shut. Fit it before you open the valve.
+- The control valve shows its stem when it is open. The panel watches it.
+- The inspector's test valve lets out as much water as one head. The waterflow switch waits about ten seconds, so that a surge in the street main does not set it off."""],
+	["Extinguishers", """- Needle in the green, pin in, seal unbroken, tag signed.
+- Used for one second is used. Change it.
+- Water for wood and paper. Carbon dioxide for live equipment. Class K for cooking oil. Dry chemical for most things, and a great mess. The same kind goes back on the same hook."""],
+	["False alarms", """Read the event list. The same detector each time, and no smoke: dust, steam, or an insect. Clean it, then test it with smoke. If it is still nervous, change it."""],
+	["Yearly inspection", """Every detector, every pull station, every horn and strobe, the waterflow switch, the valve switch, the batteries, the emergency light and the extinguishers.
+Do what is quiet first and the noise at the end, all in one go. Then reset, key by key, and go back in service. Write down what you found, even if it is nothing."""],
+]
+
 const PAGES := [
 	["Stuck?", """Press {coach} on any call and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone. {go_on} moves on from a step that only had to be read.
 The guided lessons on the front page start from the beginning: what is in the cabinet, then one kind of trouble at a time.
