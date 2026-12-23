@@ -1,10 +1,11 @@
-# Infrastructure Technician Simulator
+# City Works Simulator
 
-Pick a trade and look after the working parts of a New England city, on a map 10 km across. Two trades are
-in the game so far, and more are on the way. Each has its own career, and both work in one city.
+Pick a trade and keep a New England city working, on a map 10 km across: its signals, alarms, power, water,
+radios, phones, streets and trash. Each trade has its own career, and all of them share one city.
 
 **Signal technician.** You are the technician and the engineer for a company that looks after the metro's
-traffic signals, all 255 of them. Calls come in. You drive out, open the cabinet with the
+traffic signals, all 255 of them. The day starts at the signal shop, where you load the truck and can put
+suspect parts on the test bench. Calls come in. You drive out, open the cabinet with the
 right key, read the monitor, meter the circuits, change the bad part or the bad timing, watch it run,
 lock up and file the report.
 
@@ -41,6 +42,16 @@ a stop sign back up. The lane opens again when the paint is dry.
 curb and salt what the blade leaves. Lay brine before a storm, take the ice off a hill, dig out a buried hydrant, or
 work a whole storm from a route sheet, most important streets first. Cars slow down, slide and need more room to
 stop until you have been there.
+
+**Dispatcher.** Sit at the console and take the city's calls. Find out what happened and how bad it is, then send
+the right crew, from police and fire to the power company, the water works, paving and trash. A dark signal may need
+the power back first, and a broken main needs a paving crew once the water crew is done. In a shared city the jobs
+go to the other players. You choose, the desk does the talking.
+
+**Looking after yourself.** Hot afternoons make you thirsty, hard work makes you hungry, and night calls wear you out.
+Pack a lunch at the shop, fill your water bottle and your thermos, or stop at one of eight corner stores for a coffee
+and a sandwich out of your own pocket. Take your break in the truck. Running low slows you down a little and never
+stops you. Settings, Game, Food, drink and rest makes it stricter or turns it off.
 
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
@@ -80,8 +91,12 @@ These are the keys to begin with. Settings, Controls changes any of them.
 | L | light |
 | C | come down in the bucket |
 | P | phone |
+| X | eat or drink what helps the most |
 | Enter, V, B | with others: write, talk to those near you, talk on the radio |
 | Esc | step back, or pause |
+
+On the work bicycle the walking keys pedal, brake and steer, Shift pedals hard, Space brakes hard, F rings the bell
+and E gets off. Hold F at a parked one to open its supply bag.
 
 Up close to a controller the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR,
 Home for MAIN, End for BACK, Page Down for PAGE.

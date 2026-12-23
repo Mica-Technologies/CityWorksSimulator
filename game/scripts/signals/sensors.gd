@@ -18,7 +18,7 @@ const TYPES := {
 	"puck": ["Cairn radio hub", "det_hub", "hub_card", "Radio hub card"],
 	"motion": ["Buzzard motion unit", "det_motion", "detector_card", "Detector card"],
 }
-const SEES := {"loop": "loop in the road", "bullet": "camera on the arm", "thermal": "thermal camera on the arm", "hybrid": "camera and radar on the arm", "fisheye": "camera over the junction", "radar": "radar on the arm", "puck": "wireless sensor in the lane", "motion": "motion unit"}
+const SEES := {"loop": "loop in the road", "bullet": "camera on the arm", "thermal": "thermal camera on the arm", "hybrid": "camera and radar on the arm", "fisheye": "camera over the intersection", "radar": "radar on the arm", "puck": "wireless sensor in the lane", "motion": "motion unit"}
 static var snowed := 0.0            # the share of cameras with snow on the glass: see Winter
 const PICTURE := ["bullet", "thermal", "hybrid", "fisheye"]
 

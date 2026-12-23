@@ -14,6 +14,8 @@ const KINDS := {
 	"electric": {"bars": [1.07, 0.29, 0.30], "back": 0.30, "base": 0.56, "gear": 5.4, "fast": 6.9},
 	"cargo": {"bars": [1.10, 0.27, 0.31], "back": 0.18, "base": 0.68, "gear": 4.6, "fast": 5.0},
 	"family": {"bars": [1.07, 0.24, 0.29], "back": 0.22, "base": 0.55, "gear": 4.2, "fast": 4.4},
+	# The crews' own, with a supply bag on the bars and two over the back wheel.
+	"work": {"bars": [1.05, 0.31, 0.30], "back": 0.36, "base": 0.53, "gear": 5.0, "fast": 6.0},
 }
 const BB := Vector3(0, 0.285, 0.075)
 const PAINT := ["8c1c1f", "17305c", "20222a", "cfcfc8", "2b5a43", "b5651d", "3f7f95", "6d6f73", "c9a227"]
@@ -34,6 +36,7 @@ var _crank: MeshInstance3D
 var _lamps: MeshInstance3D
 var _foot := 0.0            # 1 with a foot on the ground
 var _seat := 0.9
+var _stand: MeshInstance3D
 
 
 static func make(kind_: String, seed_: int) -> Bicycle:
@@ -49,6 +52,15 @@ static func make(kind_: String, seed_: int) -> Bicycle:
 		b.child.look.hat = "cycle"
 		b.child.look.glasses = false
 	b._build(Color.html(PAINT[hash(seed_ * 3) % PAINT.size()]))
+	return b
+
+
+## A work bicycle, with this person on it or with nobody.
+static func of_work(rider: Human = null) -> Bicycle:
+	var b := Bicycle.new()
+	b.kind = "work"
+	b.who = rider
+	b._build(Color(0.92, 0.33, 0.03))
 	return b
 
 
@@ -77,7 +89,7 @@ func _build(paint: Color) -> void:
 	var p: Dictionary = KINDS[kind]
 	add_child(_lean)
 	# The hip stands where the leg just reaches the pedal at its lowest.
-	_seat = BB.y - CRANK + 0.085 + 0.775 * who.look.tall
+	_seat = BB.y - CRANK + 0.085 + 0.775 * (who.look.tall if who else 1.0)
 	_part("frame_" + kind, _lean, paint)
 	var post := _part("saddle_" + kind, _lean, paint)
 	post.position = _saddle() - Vector3(0, 0.075, 0)
@@ -91,7 +103,11 @@ func _build(paint: Color) -> void:
 	_crank.position = BB
 	_lamps = _part("lamps", _lean, paint)
 	_lamps.position = Vector3(0, 0, 0)
-	_lean.add_child(who)
+	if kind == "work":
+		_stand = _part("stand", _lean, paint)
+		_stand.visible = who == null
+	if who:
+		_lean.add_child(who)
 	if child:
 		_lean.add_child(child)
 		child.position = Vector3(0, 0.82, p.base - 0.02)
@@ -134,6 +150,7 @@ static func mesh(key: String) -> ArrayMesh:
 			"wheel": _wheel(kit, 0.013 if of == "road" else 0.022)
 			"crank": _cranks(kit)
 			"lamps": _lights(kit)
+			"stand": _t(kit, "bare", Vector3(-0.03, 0.27, 0.16), Vector3(-0.17, 0.015, 0.20), 0.009)
 		_meshes[key] = Hardware.commit(kit)
 	return _meshes[key]
 
@@ -207,6 +224,10 @@ static func _frame(kit: Dictionary, k: String) -> void:
 		_hoop(kit, "black", R + 0.022, 0.012, 12, -0.35, 2.3, axle)
 		_rack(kit, base, 0.30 if k != "cargo" else 0.52)
 	match k:
+		"work":
+			for s: float in [-1.0, 1.0]:
+				Hardware.box(kit, "charcoal", Transform3D(Basis.IDENTITY, Vector3(s * 0.13, 0.60, base + 0.04)), Vector3(0.055, 0.14, 0.17))
+				Hardware.box(kit, "white", Transform3D(Basis.IDENTITY, Vector3(s * 0.186, 0.64, base + 0.04)), Vector3(0.002, 0.014, 0.16))
 		"city":
 			for s: float in [-1.0, 1.0]:
 				Hardware.box(kit, "charcoal", Transform3D(Basis.IDENTITY, Vector3(s * 0.115, 0.60, base + 0.06)), Vector3(0.045, 0.13, 0.15))
@@ -255,6 +276,12 @@ static func _fork(kit: Dictionary, k: String) -> void:
 			Hardware.tube(kit, "bare", [stem, stem.lerp(g + Vector3(-s * 0.09, 0, -0.05), 0.9), g + Vector3(-s * 0.08, 0, -0.03)], [0.011, 0.011, 0.011], 8)
 			_t(kit, "dull", g + Vector3(-s * 0.09, 0, -0.035), g + Vector3(s * 0.05, 0, 0.02), 0.016)
 			_t(kit, "black", g + Vector3(-s * 0.09, -0.015, -0.07), g + Vector3(s * 0.02, -0.02, -0.06), 0.006, -1.0, 5)
+	if k == "work":
+		# The supply bag, strapped to the bars.
+		var b := Vector3(0, 0.93, -p.base + 0.02) - o
+		Hardware.box(kit, "w_orange", Transform3D(Basis.IDENTITY, b), Vector3(0.15, 0.095, 0.085))
+		Hardware.box(kit, "charcoal", Transform3D(Basis.IDENTITY, b + Vector3(0, 0.10, 0)), Vector3(0.156, 0.014, 0.092))
+		Hardware.box(kit, "white", Transform3D(Basis.IDENTITY, b + Vector3(0, -0.02, -0.087)), Vector3(0.14, 0.013, 0.002))
 	if k in ["city", "family"]:
 		# A basket.
 		var b := Vector3(0, 0.90, -p.base - 0.02) - o
@@ -275,6 +302,15 @@ static func _lights(kit: Dictionary) -> void:
 	Hardware.box(kit, "bike_red", Transform3D(Basis.IDENTITY, Vector3(0, 0.70, 0.40)), Vector3(0.020, 0.025, 0.012))
 
 
+## Left on its stand, leaning on it a little.
+func park() -> void:
+	_lean.rotation.z = 0.10
+	_front.rotation.y = 0.35
+	_lamps.visible = false
+	if _stand:
+		_stand.visible = true
+
+
 ## Moves it all on: `v` in metres a second, `acc` whether the rider is pushing, `lean` over in radians, right positive.
 func ride(delta: float, v: float, push: bool, lean: float, bars: float, night: bool, wait: bool) -> void:
 	var p: Dictionary = KINDS[kind]
@@ -292,7 +328,9 @@ func ride(delta: float, v: float, push: bool, lean: float, bars: float, night: b
 		w.rotation.x = -turned
 	_crank.rotation.x = -cranked
 	_lamps.visible = night
-	if not who.ready_:
+	if _stand:
+		_stand.visible = false
+	if who == null or not who.ready_:
 		return
 	var s: float = who.look.tall
 	var hip := _saddle().lerp(Vector3(-0.05, 0.875 * s, 0.045), f)

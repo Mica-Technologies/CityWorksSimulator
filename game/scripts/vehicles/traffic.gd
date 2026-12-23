@@ -1163,6 +1163,8 @@ func _sense(s: SignalSite) -> void:
 				break
 			if c.s < a:
 				break
+		if not on and not riders.guests.is_empty():
+			on = riders.over(l, a, q.len)
 		q.seen = on or q.get("stuck", false)
 
 

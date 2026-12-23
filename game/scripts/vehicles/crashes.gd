@@ -317,7 +317,7 @@ func _fell(e: Dictionary, body: Node3D, w: Wreck, was: Vector3) -> void:
 	w.linear_velocity += Vector3(was.x, 0, was.z) * 0.35
 	e.site = s
 	if jobs:
-		jobs.happened("pole", s, {"pole": pi, "phase": 2}, "Police dispatch: a car has just taken down a signal pole. There are wires on the ground.")
+		jobs.happened("pole", s, {"pole": pi, "phase": 2}, "Police dispatch: a car just took down a signal pole. There are wires on the ground.")
 	GameState.toast.emit("A car has knocked down a signal pole at %s. The call is on your tablet." % s.d.name, "warn")
 
 
@@ -390,7 +390,7 @@ func _close(e: Dictionary) -> void:
 		if jobs and (jobs.active.get("site") == s or not _pole_free(s)):
 			pass    # there is a call here now, and the switch is part of what its technician finds
 		elif jobs and by_chance and _rng.randf() < 0.4:
-			jobs.happened("police_flash", s, {"phase": 2}, "We cleared a crash there a while ago. It has been flashing ever since.")
+			jobs.happened("police_flash", s, {"phase": 2}, "We cleared a crash there a while ago. It's been flashing ever since.")
 		else:
 			s.cab.sw.police_flash = false
 

@@ -191,7 +191,7 @@ func _side_boxes(skin: String) -> void:
 	_text(self, "UTILITY", -150, 750, f + 2, 8, pale)
 	_lamps.append([_pilot(-190, 725, f + 2), func() -> bool: return site.cab.generator])
 	_text(self, "GEN", -160, 725, f + 2, 8, pale)
-	uses.inlet = _use(self, -212, 588, f, 92, 92, 40, func() -> String: return "Generator inlet" + (", generator running" if site.cab.generator else ""), func() -> void: GameState.plug_in.emit(self), func() -> String: return "Unplug it and take it back" if site.cab.generator else "Bring the generator and plug it in")
+	uses.inlet = _use(self, -212, 588, f, 92, 92, 40, func() -> String: return "Generator inlet" + (", generator running" if site.cab.generator else ""), func() -> void: GameState.plug_in.emit(self), func() -> String: return "Unplug it and put it back" if site.cab.generator else "Bring the generator and plug it in")
 	uses.transfer = _use(self, -108, 635, f, 80, 62, 40, func() -> String: return "Transfer switch: %s" % site.cab.inlet, func() -> void:
 		site.cab.inlet = "GEN" if site.cab.inlet == "LINE" else "LINE"
 		play("clunk")
@@ -367,7 +367,7 @@ func _key_fits(which: int) -> bool:
 		Kit.key = which
 	if Kit.key == which:
 		return true
-	GameState.toast.emit("The %s does not fit this lock. Q changes the key." % Kit.KEYS[Kit.key], "warn")
+	GameState.toast.emit("The %s doesn't fit this lock. Q changes the key." % Kit.KEYS[Kit.key], "warn")
 	play("rattle")
 	return false
 
@@ -541,7 +541,7 @@ func _swap(item: Dictionary, type: String, n: Node3D, name_: String) -> void:
 	else:
 		var got := Kit.draw(type)
 		if got.is_empty():
-			GameState.toast.emit("You need a %s. The truck has them." % Kit.low(type), "warn")
+			GameState.toast.emit("You need a %s. Get one from the truck." % Kit.low(type), "warn")
 			return
 		item.in = true
 		item.bad = got.bad
@@ -615,7 +615,7 @@ func _load_bay() -> void:
 		if site.cab.used[c] and site.cab.flash_prog[c] > 0:
 			_b(jk, "red" if site.cab.flash_prog[c] == 1 else "yellow", j[0] + (c - 0.75) * j[2] / 16.0, j[1] + 6, 53, j[2] / 34.0, 14, 9)
 	_mesh(_in, jk)
-	_use(_in, j[0], j[1], 41, j[2], 26, 24, "Flash colour jumpers, by channel")
+	_use(_in, j[0], j[1], 41, j[2], 26, 24, "Flash color jumpers, by channel")
 
 
 func _terminals() -> void:
@@ -643,7 +643,7 @@ func _terminals() -> void:
 	u.info.probe = func() -> String:
 		var q: Vector2i = which.call()
 		return "field:%d:%d" % [q.x, q.y]
-	u.second_hint = func() -> String: return "Land the wires again" if site.cab.lifted.has(which.call().x) else "Lift the field wires"
+	u.second_hint = func() -> String: return "Reconnect the wires" if site.cab.lifted.has(which.call().x) else "Lift the field wires"
 	u.hold = 0.8
 	u.second = func() -> void:
 		var ch: int = which.call().x
@@ -656,7 +656,7 @@ func _terminals() -> void:
 				hot = maxf(hot, site.cab.volts[ch * 3 + c])
 			if hot > 60.0 and site.cab.mode == Cabinet.NORMAL:
 				GameState.deed.emit("live_wire", site, ch)
-				GameState.toast.emit("That terminal was live at 120 V. Go to flash or open the breaker first.", "danger")
+				GameState.toast.emit("That terminal was live at 120 V. Switch to flash or open the breaker first.", "danger")
 			site.cab.lifted[ch] = true
 			GameState.deed.emit("lifted", site, ch)
 		_click()
@@ -968,13 +968,13 @@ func _monitor() -> void:
 func monitor_help() -> String:
 	var b := site.cab
 	match b.fault:
-		"RED FAIL": return "RED FAIL: channel %s had no light on. Compare what the controller sent with what is at the terminals: the load switch comes first, then the flash relay, then the wires." % b.channels_text(b.fault_ch)
-		"CONFLICT": return "CONFLICT: channels %s were green or yellow together. Pull the load switch of the one that should have been red. If the voltage stays, look at the field wires." % b.channels_text(b.fault_ch)
-		"DUAL IND": return "DUAL INDICATION: two colours at once on channel %s. A shorted load switch, or two field wires touching." % b.channels_text(b.fault_ch)
+		"RED FAIL": return "RED FAIL: channel %s had no light on. Compare what the controller sent with what's at the terminals: check the load switch first, then the flash relay, then the wires." % b.channels_text(b.fault_ch)
+		"CONFLICT": return "CONFLICT: channels %s were green or yellow together. Pull the load switch for the one that should have been red. If the voltage stays, look at the field wires." % b.channels_text(b.fault_ch)
+		"DUAL IND": return "DUAL INDICATION: two colors at once on channel %s. A shorted load switch, or two field wires touching." % b.channels_text(b.fault_ch)
 		"SHORT YELLOW": return "CLEARANCE: channel %s had a yellow under 2.7 seconds. Check the controller's timing." % b.channels_text(b.fault_ch)
-		"CVM": return "CONTROLLER VOLTAGE MONITOR: the controller is not running or not healthy. Check its power and its switch."
+		"CVM": return "CONTROLLER VOLTAGE MONITOR: the controller isn't running or isn't healthy. Check its power and its switch."
 		"24V-1": return "24 VOLTS LOW: check the cabinet power supply."
-		"PROGRAM CARD": return "The program card is not seated."
+		"PROGRAM CARD": return "The program card isn't seated."
 	return "No fault is stored." if b.m_state == Cabinet.M_MONITOR else "Wait for the start-up to finish."
 
 
@@ -1177,14 +1177,14 @@ func _door_inside() -> void:
 	_door_text("+ TIMING SHEET", _l.pouch[0] + 110, _l.pouch[1] + 158, -11, 9, c, true)
 	_door_text("+ LOG BOOK", _l.pouch[0] + 110, _l.pouch[1] + 140, -11, 9, c, true)
 	uses.papers = _door_use(_l.pouch[0], _l.pouch[1], -62, 220, 216, 50, "Papers: signal plan, timing sheet, log book", func() -> void: GameState.paper.emit(site), "Read")
-	var filt := _door_use(w * 0.5 - 200, 239, -44, 400, 290, 44, func() -> String: return "Air filter, %s" % ("grey with dust" if site.dusty else "clean"), Callable(), "")
+	var filt := _door_use(w * 0.5 - 200, 239, -44, 400, 290, 44, func() -> String: return "Air filter, %s" % ("gray with dust" if site.dusty else "clean"), Callable(), "")
 	filt.hold = 1.0
 	filt.second_hint = func() -> String: return "" if not site.dusty else ("Change the filter" if Kit.has("filter") else "Needs an air filter from the truck")
 	filt.second = func() -> void:
 		if not site.dusty:
 			return
 		if Kit.draw("filter").is_empty():
-			GameState.toast.emit("You need an air filter. The truck has them.", "warn")
+			GameState.toast.emit("You need an air filter. Get one from the truck.", "warn")
 			return
 		site.dusty = false
 		_click()

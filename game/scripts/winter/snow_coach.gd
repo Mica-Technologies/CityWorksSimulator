@@ -85,7 +85,7 @@ func _make() -> void:
 	var here: bool = (at[1] < 4.0 or to.z < 0.0 and to.z > -16.0 and absf(to.x) < 2.5) and (-t.global_basis.z).dot(at[2]) > 0.7
 	if not here:
 		if t.driver == null and t.global_position.distance_to(from) > 60.0:
-			_add("drive", false, ["drive"], "Drive to %s." % j.name, "{map} shows your streets. \"Skip the drive\" on the job page puts you at the start of the lane.", "", from)
+			_add("drive", false, ["drive"], "Drive to %s." % j.name, "{map} shows your streets. \"%s\" on the job page puts you at the start of the lane." % game.bikes.skip(), "", from)
 			return
 		if not _seated():
 			return

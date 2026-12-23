@@ -14,7 +14,7 @@ const BRINE := 40.0                  # gallons to a mile of lane, and 2.3 pounds
 const NOSE := -5.05                  # where the blade is
 const TURN := 0.52                   # how far the blade swings, radians
 const PLOWS := 15.6                  # 35 mph: faster than this a blade throws snow over everything
-const KEYS := [[KEY_R, "blade", "Blade down, up"], [KEY_T, "press", "Down pressure"], [KEY_Z, "left", "Throw left"], [KEY_X, "right", "Throw right"], [KEY_Y, "wing", "Wing"], [KEY_U, "scraper", "Scraper"],
+const KEYS := [[KEY_R, "blade", "Blade down, up"], [KEY_T, "press", "Down pressure"], [KEY_COMMA, "left", "Throw left"], [KEY_PERIOD, "right", "Throw right"], [KEY_Y, "wing", "Wing"], [KEY_U, "scraper", "Scraper"],
 	[KEY_O, "spread", "Spreader"], [KEY_K, "rate", "Salt rate"], [KEY_N, "wide", "One lane, two"], [KEY_J, "sand", "Salt, sand mix"], [KEY_I, "brine", "Brine"]]
 
 var winter: Winter

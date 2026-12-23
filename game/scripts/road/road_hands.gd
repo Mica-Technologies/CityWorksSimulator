@@ -216,7 +216,7 @@ func _ground(p: Vector3) -> float:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if held == "" and home == null or player.frozen or player.truck or _since < 0.12:
+	if held == "" and home == null or player.frozen or player.truck or player.bike or _since < 0.12:
 		return
 	var go: bool = (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventKey and e.pressed and not e.echo and e.is_action("use"))
 	if go and (player.target == null or not player.target.act.is_valid()):

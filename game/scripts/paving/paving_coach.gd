@@ -10,12 +10,12 @@ func _init() -> void:
 	lessons = {
 		"paving_hole": ["A pothole, done right", "Square edges, tack, hot mix, and the plate.", "pothole"],
 		"paving_lane": ["Pave a lane", "Sweeper, tack truck, paver, roller: one after the other.", "overlay"],
-		"paving_mill": ["Mill and fill", "The same, after the old surface has come off.", "mill_fill"],
+		"paving_mill": ["Mill and fill", "The same, after the old surface comes off.", "mill_fill"],
 		"paving_screed": ["A burner with no flame", "Follow the 12 volts.", "screed_fuse"],
 	}
 	tells = {
-		"screed_fuse": "12 volts before the fuse and none after it.",
-		"screed_igniter": "12 volts at the igniter, and no spark.",
+		"screed_fuse": "12 volts before the fuse but none after it.",
+		"screed_igniter": "12 volts at the igniter, but no spark.",
 	}
 
 
@@ -35,7 +35,7 @@ func how() -> String:
 
 
 func _cones() -> void:
-	_add("cones", game.truck.cones, ["use"], "Put the cones out.", "The lane stays closed as long as they stand.", "", game.truck._rear)
+	_add("cones", game.truck.cones, ["use"], "Put the cones out.", "The lane stays closed as long as they're up.", "", game.truck._rear)
 
 
 func _on(k: String, over: bool) -> void:
@@ -58,8 +58,8 @@ func _make() -> void:
 			var n: int = i.cracks.filter(func(c: Dictionary) -> bool: return c.sealed).size()
 			_add("light", i.lit or n == 5, ["hands"], "Light the burner of the sealer kettle.", "It takes a while to heat. Blow the cracks out while you wait.", "", kettle)
 			for k in 5:
-				_add("blow%d" % k, i.cracks[k].blown, ["hold"], "Blow the crack out.", "Sealer sticks to clean, dry stone and to nothing else.", "", i.cracks[k].at + Vector3(0, 0.1, 0))
-			_add("hot", n == 5 or float(i.kettle) >= 370.0, ["wait", "Watch the kettle"], "Wait until it is at 380°F.", "", "", kettle)
+				_add("blow%d" % k, i.cracks[k].blown, ["hold"], "Blow the crack out.", "Sealer only sticks to clean, dry stone.", "", i.cracks[k].at + Vector3(0, 0.1, 0))
+			_add("hot", n == 5 or float(i.kettle) >= 370.0, ["wait", "Watch the kettle"], "Wait until it's at 380°F.", "", "", kettle)
 			for k in 5:
 				_fetch("crack_seal", i.cracks[k].sealed)
 				_add("fill%d" % k, i.cracks[k].sealed, ["hold"], "Fill the crack.", "", "", i.cracks[k].at + Vector3(0, 0.1, 0))
@@ -69,28 +69,28 @@ func _make() -> void:
 			var at: Vector3 = i.at + Vector3(0, 0.1, 0)
 			var right: String = ["riser_10", "riser_15", "riser_20"][int(float(i.low) * 2.0) - 2]
 			_cones()
-			_add("measure", s.has("measured") or s.has("raised"), ["gauge"], "Lay the straightedge across and measure.", "The riser has to match to a quarter of an inch.", "", at)
-			_add("free", s.has("free"), ["hold"], "Saw round the frame and dig it free.", "", "", at)
+			_add("measure", s.has("measured") or s.has("raised"), ["gauge"], "Lay the straightedge across and measure.", "The riser has to match to within a quarter inch.", "", at)
+			_add("free", s.has("free"), ["hold"], "Saw around the frame and dig it free.", "", "", at)
 			_fetch(right, s.has("raised"), "It sits %s low." % t._inches(i.low))
 			_add("raise", s.has("raised"), ["hold"], "Set the riser.", "", "", at)
 			_fetch("hot_mix", s.has("packed"))
-			_add("pack", s.has("packed"), ["hold"], "Pack hot mix round the frame.", "", "", at)
+			_add("pack", s.has("packed"), ["hold"], "Pack hot mix around the frame.", "", "", at)
 			_add("check", s.has("checked"), ["gauge"], "Lay the straightedge across again.", "", "", at)
 		"screed_fuse", "screed_igniter":
 			var s: Dictionary = i.step
 			var fuse: bool = crew.active.kind == "screed_fuse"
 			var got := s.has("new_fuse") or s.has("new_igniter")
 			var sw: Vector3 = (t.things.burner as Node3D).global_position
-			_add("read_fuse", s.has("read_fuse"), ["gauge"], "Take the voltage on both sides of the burner's fuse.", tells.screed_fuse if fuse else "It passes: the fuse is good.", "", (t.things.fuse as Node3D).global_position)
+			_add("read_fuse", s.has("read_fuse"), ["gauge"], "Check the voltage on both sides of the burner's fuse.", tells.screed_fuse if fuse else "It passes: the fuse is good.", "", (t.things.fuse as Node3D).global_position)
 			if not fuse:
-				_add("on", i.lit or got or s.get("read_igniter", false), ["hands"], "Turn the burner on.", "The igniter only gets its 12 volts while it is on.", "", sw)
-				_add("read_ign", s.get("read_igniter", false) or got, ["gauge"], "Take the voltage at the igniter.", tells.screed_igniter, "", (t.things.igniter as Node3D).global_position)
+				_add("on", i.lit or got or s.get("read_igniter", false), ["hands"], "Turn the burner on.", "The igniter only gets its 12 volts while the burner is on.", "", sw)
+				_add("read_ign", s.get("read_igniter", false) or got, ["gauge"], "Check the voltage at the igniter.", tells.screed_igniter, "", (t.things.igniter as Node3D).global_position)
 				_add("safe", not i.lit or got, ["hands"], "Turn it off before you touch it.", "", "", sw)
 			_fetch("screed_fuse" if fuse else "igniter", got)
 			_add("change", got, ["hold"], "Change the %s." % ("fuse" if fuse else "igniter"), "", "", (t.things.fuse if fuse else t.things.igniter).global_position)
 			_add("try", i.lit or float(i.heat) > 150.0, ["hands"], "Turn the burner on.", "", "", sw)
-			_add("warm", float(i.heat) > 150.0, ["wait", "Watch the heat"], "See the screed get hot.", "", "", sw)
-			_add("off", not i.lit, ["hands"], "Turn it off again.", "", "", sw)
+			_add("warm", float(i.heat) > 150.0, ["wait", "Watch the heat"], "Make sure the screed gets hot.", "", "", sw)
+			_add("off", not i.lit, ["hands"], "Turn it back off.", "", "", sw)
 	_report()
 
 
@@ -99,17 +99,17 @@ func _hole(i: Dictionary) -> void:
 	var at: Vector3 = i.at + Vector3(0, 0.12, 0)
 	var next := t._hole_next()
 	_cones()
-	_add("cut", s.has("cut"), ["hold"], PavingTrade.HOLES[crew.active.kind].cut + ".", "A patch with ragged, thin edges breaks up from the edge.", "", at)
+	_add("cut", s.has("cut"), ["hold"], PavingTrade.HOLES[crew.active.kind].cut + ".", "A patch with thin, ragged edges breaks up from the edges in.", "", at)
 	_add("clean", s.has("clean"), ["hold"], PavingTrade.HOLES[crew.active.kind].clean + ".", "", "", at)
 	_fetch("tack_can", s.has("tack"))
 	_add("tack", s.has("tack"), ["hold"], "Brush tack on the bottom and the sides.", "", "", at)
 	for k in int(PavingTrade.HOLES[crew.active.kind].lifts):
 		var past: bool = int(i.lift) > k + 1 or s.has("tight") or int(i.lift) == k + 1 and not s.has("filled")
 		_fetch("hot_mix", past or int(i.lift) > k)
-		_add("fill%d" % k, past or int(i.lift) > k, ["hold"], "Shovel in the hot mix.", "More than three inches at once cannot be made tight." if k == 0 else "", "", at)
-		_add("tamp%d" % k, past, ["hold"], "Go over it with the plate until it is tight.", "While it is over 175°F.", "", at)
+		_add("fill%d" % k, past or int(i.lift) > k, ["hold"], "Shovel in the hot mix.", "You can't get more than three inches tight at once." if k == 0 else "", "", at)
+		_add("tamp%d" % k, past, ["hold"], "Go over it with the plate until it's tight.", "Do it while it's over 175°F.", "", at)
 	_fetch("joint_seal", s.has("seal"))
-	_add("seal", s.has("seal") or next == "", ["hold"], "Seal the joint all round.", "That is where the water would get in.", "", at)
+	_add("seal", s.has("seal") or next == "", ["hold"], "Seal the joint all around.", "That's where water would get in.", "", at)
 
 
 func _lane(i: Dictionary) -> void:
@@ -124,11 +124,11 @@ func _lane(i: Dictionary) -> void:
 			continue
 		_on(k, over[k])
 		if k == "roller":
-			_add("wet", over[k] or r != null and r.on, ["switch"], "Turn the drum water on.", "A dry drum picks the mat up.")
+			_add("wet", over[k] or r != null and r.on, ["switch"], "Turn the drum water on.", "A dry drum picks up the mat.")
 			var sides := _sides()
-			_add("roll", over[k] and sides.x >= 3.0 and sides.y >= 3.0 or i.tests.size() > 0, ["roll"], "Roll the %s side: 3 passes, now %.0f. Then the other." % ["left" if sides.x < 3.0 else "right", floorf(sides.x if sides.x < 3.0 else sides.y)], "While it is over 220°F every pass counts double. Under 175 it is too late.")
+			_add("roll", over[k] and sides.x >= 3.0 and sides.y >= 3.0 or i.tests.size() > 0, ["roll"], "Roll the %s side: 3 passes, now %.0f. Then the other." % ["left" if sides.x < 3.0 else "right", floorf(sides.x if sides.x < 3.0 else sides.y)], "While it's over 220°F every pass counts double. Under 175 it's too late.")
 		else:
-			var word := {"mill": ["Lower the drum.", "Two inches come off."], "broom": ["Start the broom.", "Tack on dust sticks to the dust."], "tack": ["Open the spray bar.", "It is the glue."]}
+			var word := {"mill": ["Lower the drum.", "Two inches come off."], "broom": ["Start the broom.", "Tack on dust sticks to the dust."], "tack": ["Open the spray bar.", "It's the glue."]}
 			_add("work_" + k, over[k] or r != null and r.on, ["switch"], word[k][0], word[k][1])
 			_add("go_" + k, over[k], ["go"], "Drive to the end of the strip.", "")
 		_add("off_" + k, t.riding == null or t.riding != r, ["off"], "Climb down.", "")
@@ -138,19 +138,19 @@ func _lane(i: Dictionary) -> void:
 func _paver(i: Dictionary, r: Rig, over: bool) -> void:
 	var at: Variant = r.global_position if r else null
 	var fed: bool = over or r != null and r.mix > 0.0
-	_add("burn", over or r != null and r.burner, ["hands"], "Light the screed's burners.", "A cold screed drags the mat and tears it.", "", r.get_meta("screed") if r else null)
-	_add("call", fed or t._dump != null, ["second"], "Radio the plant for a load.", "It holds its heat for an hour, no more.", "", at + Vector3(0, 1.2, 0) if at != null else null)
+	_add("burn", over or r != null and r.burner, ["hands"], "Light the screed's burners.", "A cold screed drags and tears the mat.", "", r.get_meta("screed") if r else null)
+	_add("call", fed or t._dump != null, ["second"], "Radio the plant for a load.", "It only holds its heat for an hour.", "", at + Vector3(0, 1.2, 0) if at != null else null)
 	var u: Variant = t._dump.get_meta("usable") if t._dump else null
 	_add("come", fed or t._dump != null and absf(t._dump_s - t._dump_to) < 0.1, ["wait", ""], "Wait for the truck.", "", "", u)
-	_add("feel", fed or i.has("read_load"), ["look"], "Put the thermometer into the load.", "285 to 325°F is right.", "", u)
+	_add("feel", fed or i.has("read_load"), ["look"], "Put the thermometer into the load.", "It should be 285 to 325°F.", "", u)
 	var cold: bool = float(i.get("load_heat", 300.0)) < 250.0
-	_add("back", fed or not cold, ["second"], "It is too cold: send it back.", "It would never get tight.", "", u)
+	_add("back", fed or not cold, ["second"], "It's too cold. Send it back.", "It would never get tight.", "", u)
 	_add("wave", fed, ["hands"], "Wave it back to the paver.", "", "", u)
-	_add("break", over or t.lay.cured >= 0.95 or t.did("began") > 0, ["wait", ""], "Wait until the tack is black.", "Brown is wet, and the mat would slide on it.")
+	_add("break", over or t.lay.cured >= 0.95 or t.did("began") > 0, ["wait", ""], "Wait until the tack turns black.", "Brown means it's still wet, and the mat would slide on it.")
 	_add("heat", over or r != null and r.screed >= 260.0, ["wait", ""], "Wait until the screed is hot.", "")
 	_on("paver", over)
 	_add("work_paver", over or r != null and r.on, ["switch"], "Set the screed down and start the augers.", "")
-	_add("go_paver", over, ["go"], "Pave to the end. Slowly, and without a stop.", "Speed tears the mat. A stop leaves a bump.")
+	_add("go_paver", over, ["go"], "Pave to the end, slowly and without stopping.", "Speed tears the mat. A stop leaves a bump.")
 	_add("off_paver", t.riding == null or t.riding != r, ["off"], "Climb down.", "")
 
 
