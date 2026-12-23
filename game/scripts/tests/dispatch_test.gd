@@ -436,7 +436,7 @@ func _party(game: Game) -> void:
 	add_child(v)
 	DispatchPages.board(v, game)
 	ok(v.get_child_count() == 2, "and everybody sees what dispatch is on")
-	ok(link.people().size() == 8, "the other trades can be asked for: %d" % link.people().size())
+	ok(link.people().size() == Incidents.UNITS.values().filter(func(u: Array) -> bool: return u[0] not in ["", game.trade]).size(), "the other trades can be asked for: %d" % link.people().size())
 	v.queue_free()
 	Party.on = false
 	Party.who = {}
