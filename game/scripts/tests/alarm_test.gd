@@ -23,11 +23,15 @@ func at_() -> Premises.Place:
 	return game.main.premises.find(where)
 
 
+## Seconds of the game's own time. A busy machine gets through fewer of them than the clock on the wall says,
+## and a wait by that clock ended before the waterflow switch had tripped or the station had telephoned.
 func fast(seconds: float) -> void:
 	Engine.time_scale = 6.0
-	var end := Time.get_ticks_msec() + int(seconds / 6.0 * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0) + 5000
+	var gone := 0.0
+	while gone < seconds and Time.get_ticks_msec() < end:
 		await t.get_tree().process_frame
+		gone += t.get_process_delta_time()
 	Engine.time_scale = 1.0
 
 
@@ -97,7 +101,7 @@ func follow(kind: String, flaw := "") -> void:
 	await t.frames(4)
 	var last := ""
 	var same := 0
-	for n in 260:
+	for n in 700:      # a big building's inspection has some two hundred and fifty; `same` catches a stuck one
 		game.fire_coach.refresh()
 		var st: Dictionary = game.fire_coach.step
 		if st.is_empty() or st.act[0] == "report":
@@ -465,7 +469,7 @@ func false_alarm() -> void:
 	await fast(30.0)
 	t.ok(game.watch.state("office") == "coming" and game.fire.engine != null, "Engine 4 is on its way: %s" % game.watch.state("office"))
 	var from := game.fire.engine.pos if game.fire.engine else Vector3.ZERO
-	var end := Time.get_ticks_msec() + 45000
+	var end := Time.get_ticks_msec() + 120000
 	Engine.time_scale = 4.0
 	while game.watch.state("office") == "coming" and Time.get_ticks_msec() < end:
 		await t.get_tree().process_frame
