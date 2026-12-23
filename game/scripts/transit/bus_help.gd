@@ -10,6 +10,9 @@ var _talk := PanelContainer.new()
 var _said := UI.label("", 21, UI.DARK.TEXT)
 var _answers := VBoxContainer.new()
 var _left := 0.0
+var _caps: Array[Control] = []
+var _lit: Array[int] = []             # of each key: 1 lit, 0 not, -1 not known yet
+var _set := -1                       # Keys.times when the panel was made
 var _for: Passenger
 
 
@@ -31,10 +34,6 @@ func _ready() -> void:
 	_grid.add_theme_constant_override("h_separation", 14)
 	_grid.add_theme_constant_override("v_separation", 3)
 	_keys.add_child(_grid)
-	for k: Array in CityBus.KEYS:
-		var c := Hud.cap(OS.get_keycode_string(k[0]), k[2], 15)
-		c.set_meta("what", k[1])
-		_grid.add_child(c)
 	_talk.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_talk.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_talk.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -45,6 +44,32 @@ func _ready() -> void:
 	v.add_child(_said)
 	v.add_child(_answers)
 	_talk.visible = false
+
+
+func _build() -> void:
+	_set = Keys.times
+	for c in _caps:
+		c.free()
+	_caps.clear()
+	_lit.clear()
+	for k: Array in CityBus.KEYS:
+		var c := Hud.cap(Keys.title(k[0]), k[2], 15)
+		_grid.add_child(c)
+		_caps.append(c)
+		_lit.append(-1)
+
+
+static func _on(s: BusSystems, what: String) -> bool:
+	match what:
+		"front": return s.front > 0.02
+		"rear": return s.rear > 0.02
+		"kneel": return s.kneel_want
+		"ramp": return s.ramp > 0.01
+		"left": return s.turn < 0
+		"right": return s.turn > 0
+		"hazards": return s.hazards
+		"park": return s.parked
+	return false
 
 
 ## Somebody aboard says something.
@@ -70,10 +95,15 @@ func _process(delta: float) -> void:
 				_answers.add_child(Hud.cap(str(i + 1), r.question.answers[i], 18))
 	_talk.visible = r != null or _left > 0.0
 	_keys.visible = GameState.help >= 1
-	var s := b.sys
-	for c in _grid.get_children():
-		var on: bool = {"front": s.front > 0.02, "rear": s.rear > 0.02, "kneel": s.kneel_want, "ramp": s.ramp > 0.01, "left": s.turn < 0, "right": s.turn > 0, "hazards": s.hazards, "park": s.parked}.get(c.get_meta("what"), false)
-		c.modulate = UI.DARK.GREEN.lightened(0.35) if on else Color.WHITE
+	if not _keys.visible:
+		return
+	if _set != Keys.times:
+		_build()
+	for i in _caps.size():
+		var on := int(_on(b.sys, CityBus.KEYS[i][1]))
+		if on != _lit[i]:
+			_lit[i] = on
+			_caps[i].modulate = UI.DARK.GREEN.lightened(0.35) if on else Color.WHITE
 
 
 func _unhandled_input(e: InputEvent) -> void:

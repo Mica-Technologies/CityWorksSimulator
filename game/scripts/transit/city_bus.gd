@@ -8,9 +8,9 @@ signal inspected(point: String)              # looked at on the walk-around
 signal called                                # the handset was picked up
 signal hit(speed: float)
 
-## Pressed at the wheel: [key, control, words].
-const KEYS := [[KEY_O, "front", "Front door"], [KEY_I, "rear", "Rear door"], [KEY_K, "kneel", "Kneel"], [KEY_J, "ramp", "Ramp"], [KEY_Z, "left", "Left signal"], [KEY_C, "right", "Right signal"],
-	[KEY_X, "hazards", "Hazards"], [KEY_U, "park", "Parking brake"], [KEY_N, "horn", "Horn"], [KEY_T, "call", "Call the garage"]]
+## Pressed at the wheel: [action, see Keys, control, words].
+const KEYS := [["bus_front", "front", "Front door"], ["bus_rear", "rear", "Rear door"], ["bus_kneel", "kneel", "Kneel"], ["bus_ramp", "ramp", "Ramp"], ["bus_left", "left", "Left signal"], ["bus_right", "right", "Right signal"],
+	["bus_hazards", "hazards", "Hazards"], ["bus_park", "park", "Parking brake"], ["bus_horn", "horn", "Horn"], ["bus_call", "call", "Call the garage"]]
 const HARSH := 3.1                  # m/s2 that throws somebody off their feet, forward or back
 const LEAN := 2.7                   # and sideways
 
@@ -501,7 +501,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			driver.target.act.call()
 	elif e is InputEventKey and e.pressed and not e.echo:
 		for k: Array in KEYS:
-			if e.physical_keycode == k[0]:
+			if e.is_action(k[0]):
 				push(k[1])
 
 

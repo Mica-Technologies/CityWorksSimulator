@@ -42,6 +42,16 @@ const LIST := [
 	["plow_wide", "One lane, two", "Snow plow", KEY_N, 0],
 	["plow_sand", "Salt, sand mix", "Snow plow", KEY_J, 0],
 	["plow_brine", "Brine", "Snow plow", KEY_I, 0],
+	["bus_front", "Front door", "Bus", KEY_O, 0],
+	["bus_rear", "Rear door", "Bus", KEY_I, 0],
+	["bus_kneel", "Kneel", "Bus", KEY_K, 0],
+	["bus_ramp", "Ramp", "Bus", KEY_J, 0],
+	["bus_left", "Left signal", "Bus", KEY_Z, 0],
+	["bus_right", "Right signal", "Bus", KEY_C, 0],
+	["bus_hazards", "Hazards", "Bus", KEY_Y, 0],
+	["bus_park", "Parking brake", "Bus", KEY_U, 0],
+	["bus_horn", "Horn", "Bus", KEY_N, 0],
+	["bus_call", "Call the garage", "Bus", KEY_T, 0],
 	["trash_pto", "Pump", "Garbage truck", KEY_T, 0],
 	["trash_pack", "Pack", "Garbage truck", KEY_U, 0],
 	["trash_reverse", "Reverse the packer", "Garbage truck", KEY_O, 0],
@@ -66,8 +76,8 @@ const LIST := [
 	["forks_forward", "Forks forward", "Garbage truck, front arms", KEY_KP_4, 0],
 ]
 ## Groups that are only for one vehicle. The same key may do something else in another one.
-const VEHICLES := ["Ambulance", "Snow plow", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
-## What does nothing at the wheel, so a key of the plow or the garbage truck may be the same.
+const VEHICLES := ["Ambulance", "Snow plow", "Bus", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
+## What does nothing at the wheel, so a key of the plow, the bus or the garbage truck may be the same.
 const ON_FOOT := ["run", "crouch", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
 
 ## Keys whose own names are long or odd.

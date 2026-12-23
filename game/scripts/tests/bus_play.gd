@@ -343,6 +343,10 @@ func _light() -> float:
 	var left: bool = not q.is_empty() and q[0] == "Left" and q[2] < 90.0
 	if b.speed == 0.0 and w.left < 12.0:
 		_stood += 1.0 / 60.0
+	match w.told():
+		Officer.STOP: return line
+		Officer.GO: see = "G"
+		Officer.HOLD: see = "R" if left else "G"
 	match see:
 		"R": return line
 		"Y": return line if w.left > b.speed * b.speed / 3.8 else INF

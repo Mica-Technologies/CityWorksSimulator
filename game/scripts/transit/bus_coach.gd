@@ -22,7 +22,7 @@ func bt() -> BusTrade:
 func _key(what: String) -> String:
 	for k: Array in CityBus.KEYS:
 		if k[1] == what:
-			return OS.get_keycode_string(k[0])
+			return Keys.title(k[0])
 	return ""
 
 
@@ -180,7 +180,7 @@ func net_stop(i: int) -> Dictionary:
 
 func watch_dark() -> bool:
 	var w := bt().watch
-	return w.lane != null and w.lane.site != null and w.left < 90.0 and w.light() == ""
+	return w.lane != null and w.lane.site != null and w.left < 90.0 and w.light() == "" and w.told() == ""
 
 
 func _end() -> void:
