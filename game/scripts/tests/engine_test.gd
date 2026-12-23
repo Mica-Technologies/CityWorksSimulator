@@ -400,6 +400,11 @@ func _cabinet() -> void:
 		go(b, 200.0)
 		check(b.healthy(), "%s mended runs again: %s" % [f[0], b.fault])
 	b = site()
+	go(b, 100.0)
+	b.contactor.in = false
+	go(b, 5.0)
+	check(b.fault == "RED FAIL" and b.mode == Cabinet.FLASH, "with the contactor pulled out nothing feeds the signals: %s" % b.fault)
+	b = site()
 	go(b, 60.0)
 	b.grounded[6] = true
 	go(b, 100.0)

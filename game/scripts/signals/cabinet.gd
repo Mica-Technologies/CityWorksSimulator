@@ -179,7 +179,7 @@ func dc_v() -> float:
 
 
 func bus_v() -> float:
-	return filtered_v() if mode == NORMAL and not contactor.bad.has("open") else 0.0
+	return filtered_v() if mode == NORMAL and contactor.in and not contactor.bad.has("open") else 0.0
 
 
 func controller_on() -> bool:
