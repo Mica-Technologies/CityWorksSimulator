@@ -94,6 +94,7 @@ func _ready() -> void:
 	add_child(coach)
 	add_child(hud)
 	main.dress.game = self
+	main.premises.wanted = _in_use
 	devices.game = self
 	add_child(devices)
 	add_child(windows)
@@ -477,6 +478,14 @@ func kerbside(to: Vector3, tight := false) -> Array:
 
 
 ## Parks at a building and gets out, facing its door.
+## A job is in this building, or somebody of the crew is at it: it is not taken down, however far away this player is.
+func _in_use(p: Premises.Place) -> bool:
+	for c: Crew in crews.values():
+		if p in c.active.values() or c.active.get("place") is String and c.active.place == p.id:
+			return true
+	return Party.mates.values().any(func(m: Node) -> bool: return p.gap(m.place()) < Premises.BUILD)
+
+
 func visit(p: Premises.Place, driven: bool) -> void:
 	await _travel(p.d.address, p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0), driven, func() -> Array:
 		var t := Time.get_ticks_msec()
