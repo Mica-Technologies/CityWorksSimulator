@@ -57,9 +57,15 @@ func in_road() -> Array:
 
 func _more() -> void:
 	var busy: float = Traffic.DEMAND[int(hour) % 24]
-	if list.size() >= int(MOST * clampf(busy, 0.1, 1.0)) * (1 + mini(signals.foci.list.size(), 2)):
+	# Each place has its own share, or the busiest one would take them all.
+	var place := signals.focus
+	var count := list.size()
+	if not signals.foci.list.is_empty():
+		place = signals.foci.any(signals.focus, Vector3.FORWARD, _rng.randf())[0]
+		count = list.filter(func(w: Walker) -> bool: return w.node.position.distance_to(place) < RANGE * 2.0).size()
+	if count >= int(MOST * clampf(busy, 0.1, 1.0)):
 		return
-	var near := signals.awake.filter(func(s: SignalSite) -> bool: return signals.foci.gap(s.at, signals.focus) < RANGE and not s.d.crosswalks.is_empty())
+	var near := signals.awake.filter(func(s: SignalSite) -> bool: return s.at.distance_to(place) < RANGE and not s.d.crosswalks.is_empty())
 	if near.is_empty():
 		return
 	var s: SignalSite = near[_rng.randi() % near.size()]
