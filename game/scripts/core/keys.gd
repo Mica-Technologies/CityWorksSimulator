@@ -12,7 +12,7 @@ const LIST := [
 	["jump", "Jump, hard brake", "Moving", KEY_SPACE, 0],
 	["crouch", "Crouch", "Moving", KEY_CTRL, 0],
 	["use", "Use, open, get in and out", "Working", KEY_E, 0],
-	["work", "Take out, fit, longer work", "Working", KEY_F, 0],
+	["work", "Take out, put in, longer tasks", "Working", KEY_F, 0],
 	["hands", "Bare hands", "Working", KEY_1, 0],
 	["keys", "Keys", "Working", KEY_2, 0],
 	["meter", "Meter", "Working", KEY_3, 0],
@@ -24,12 +24,12 @@ const LIST := [
 	["snack", "Eat or drink", "Working", KEY_X, 0],
 	["tablet", "Tablet", "Tablet and help", KEY_TAB, 0],
 	["phone", "Phone", "Tablet and help", KEY_P, 0],
-	["chat", "Write to the others", "Playing together", KEY_ENTER, 0],
-	["talk", "Talk to those near you", "Playing together", KEY_V, 0],
+	["chat", "Message other players", "Playing together", KEY_ENTER, 0],
+	["talk", "Talk to people nearby", "Playing together", KEY_V, 0],
 	["talk_radio", "Talk on the radio", "Playing together", KEY_B, 0],
 	["map", "Map", "Tablet and help", KEY_M, 0],
 	["coach", "Walk me through it", "Tablet and help", KEY_H, 0],
-	["go_on", "Go on in the walk-through", "Tablet and help", KEY_G, 0],
+	["go_on", "Next walk-through step", "Tablet and help", KEY_G, 0],
 ]
 
 

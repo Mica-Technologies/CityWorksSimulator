@@ -406,7 +406,7 @@ func _put_in() -> void:
 		_tell("The plates are moving. Wait, or press STOP.")
 		return
 	if packer.hopper_full() > 1.6:
-		_tell("The hopper is heaped. Run the packer first.")
+		_tell("The hopper is overfull. Run the packer first.")
 		return
 	h.give()
 	toss(i)
@@ -480,7 +480,7 @@ func clear_jam() -> String:
 		trouble.emit("near")
 		return "Press STOP before you reach in."
 	if packer.faults.jam != "free":
-		return "It is wedged. Run REVERSE first, then STOP, then use the hook."
+		return "It's wedged. Run REVERSE first, then STOP, then use the hook."
 	packer.faults.erase("jam")
 	for i in packer.hopper:
 		i.c = minf(float(i.c), 0.5)
@@ -679,9 +679,9 @@ func _said(what: String, info: Variant) -> void:
 		"relief": play("hiss", 0.0)
 		"jam":
 			play("clang", 2.0, 0.6)
-			GameState.toast.emit("The plate has stopped and the needle is up. Something is wedged.", "warn")
+			GameState.toast.emit("The plate stopped and the needle is up. Something is wedged.", "warn")
 			trouble.emit("jam")
-		"full": GameState.toast.emit("It will take no more. Time for the transfer station.", "warn")
+		"full": GameState.toast.emit("It won't take any more. Time for the transfer station.", "warn")
 		"nearly_full": GameState.toast.emit("The body is full.", "info")
 		"locked": play("clang", -2.0, 1.1)
 		"unlatched": play("clang", -4.0, 1.4)

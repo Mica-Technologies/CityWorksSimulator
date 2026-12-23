@@ -511,7 +511,7 @@ func pass_time(minutes: float) -> void:
 ## Home for the night, and back at seven or when the phone rings.
 func go_home() -> void:
 	if Party.on and not Party.host:
-		GameState.toast.emit("The day ends for everybody when %s clocks out." % Party.who.get(1, {"name": "the host"}).name, "info")
+		GameState.toast.emit("The day ends for everyone when %s clocks out." % Party.who.get(1, {"name": "the host"}).name, "info")
 		return
 	var j: Dictionary = desk.sleep()
 	if j.is_empty():
@@ -560,7 +560,7 @@ func join_mate(id: int) -> void:
 ## Another player asks this one to go somewhere: [what, place, where].
 func sent_task(from: String, d: Array) -> void:
 	asked_at = d[2]
-	GameState.toast.emit("%s asks for you: %s, %s. It is on your map." % [from, str(d[0]).left(80), str(d[1]).left(60)], "info")
+	GameState.toast.emit("%s is asking for you: %s, %s. It's on your map." % [from, str(d[0]).left(80), str(d[1]).left(60)], "info")
 
 
 func practise(kind: String) -> void:

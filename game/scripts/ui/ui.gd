@@ -4,19 +4,19 @@ extends RefCounted
 ## root given `UI.theme()` pick it up; the helpers here build the pieces the default controls lack.
 ##
 ## The menus are dark or light, as the player or their computer likes. What is drawn over the city
-## is always dark: it has a night street behind it as often as not. No menu borrows red, yellow or
-## green as decoration, because on this equipment they mean something.
+## is always dark: it has a night street behind it as often as not. Safety orange on asphalt gray, like a work
+## zone. No menu borrows red, yellow or green as decoration, because on this equipment they mean something.
 
 ## Every colour of a scheme: text and its marks are readable on all three surfaces.
 const DARK := {
-	"BG": Color("0b1420"), "SURFACE": Color("132132"), "RAISED": Color("1d3045"), "TEXT": Color("eef4f9"), "MUTED": Color("afc0d1"),
-	"ACCENT": Color("4fc4f2"), "ON_ACCENT": Color("06202e"), "RED": Color("ff7468"), "AMBER": Color("ffc55c"), "GREEN": Color("8debb5"),
-	"BORDER": Color("7e9bb8"), "LINE": Color(0.494, 0.608, 0.722, 0.38),
+	"BG": Color("16191d"), "SURFACE": Color("1e2227"), "RAISED": Color("2a2f36"), "TEXT": Color("f2f4f6"), "MUTED": Color("b6bcc3"),
+	"ACCENT": Color("ff8a2a"), "ON_ACCENT": Color("16191d"), "RED": Color("ff7580"), "AMBER": Color("ffdc4a"), "GREEN": Color("8debb5"),
+	"BORDER": Color("8b949e"), "LINE": Color(0.545, 0.580, 0.620, 0.38),
 }
 const LIGHT := {
-	"BG": Color("e6e9ec"), "SURFACE": Color("f7f8f6"), "RAISED": Color("ffffff"), "TEXT": Color("14212d"), "MUTED": Color("435463"),
-	"ACCENT": Color("17558f"), "ON_ACCENT": Color("ffffff"), "RED": Color("a8221b"), "AMBER": Color("7a4b00"), "GREEN": Color("17633d"),
-	"BORDER": Color("5f7181"), "LINE": Color(0.373, 0.443, 0.506, 0.45),
+	"BG": Color("e8e6e2"), "SURFACE": Color("f7f6f3"), "RAISED": Color("ffffff"), "TEXT": Color("1c1f23"), "MUTED": Color("4c5156"),
+	"ACCENT": Color("a04400"), "ON_ACCENT": Color("ffffff"), "RED": Color("b01030"), "AMBER": Color("695700"), "GREEN": Color("17633d"),
+	"BORDER": Color("6c7278"), "LINE": Color(0.424, 0.447, 0.471, 0.45),
 }
 
 static var light := false
@@ -358,7 +358,7 @@ static func stars(n: int, total: int) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	for i in 5:
-		row.add_child(icon_rect("star" if i < n else "star_off", 34, AMBER if i < n else MUTED))
+		row.add_child(icon_rect("star" if i < n else "star_off", 34, ACCENT if i < n else MUTED))
 	var l := label("   %d out of 100" % total, 28, TEXT, true)
 	row.add_child(l)
 	return row
@@ -391,9 +391,8 @@ static func wordmark(k := 1.0) -> HBoxContainer:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", roundi(4 * k))
 	row.add_child(v)
-	var l := label("INFRASTRUCTURE\nTECHNICIAN", roundi(46 * k), TEXT, true)
+	var l := label("CITY WORKS", roundi(66 * k), TEXT, true)
 	l.add_theme_font_override("font", _own("BarlowSemiCondensed-Bold"))
-	l.add_theme_constant_override("line_spacing", roundi(-10 * k))
 	v.add_child(l)
 	var under := HBoxContainer.new()
 	under.add_theme_constant_override("separation", roundi(12 * k))

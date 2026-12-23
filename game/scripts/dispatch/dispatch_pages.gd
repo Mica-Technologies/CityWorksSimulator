@@ -25,7 +25,7 @@ func _map(v: VBoxContainer) -> void:
 	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(m)
 	m.centre(Vector3.ZERO, 0.075)
-	v.add_child(w._words("Blue is police, red is fire, yellow is city works. Drag to move, wheel to zoom.", 17, UI.MUTED))
+	v.add_child(w._words("Blue is police, red is fire, yellow is city works. Drag to move, scroll to zoom.", 17, UI.MUTED))
 
 
 class Console extends HBoxContainer:
@@ -235,9 +235,9 @@ class Console extends HBoxContainer:
 		send = pages.w._button("Send", func() -> void:
 			var who := t.units.filter(func(u: DispatchTrade.Unit) -> bool: return pages._picked.has(u.name) and u.state in ["free", "back"])
 			if pages._type == "":
-				GameState.toast.emit("Choose what it is first.", "warn")
+				GameState.toast.emit("Pick what it is first.", "warn")
 			elif who.is_empty():
-				GameState.toast.emit("Choose who goes first.", "warn")
+				GameState.toast.emit("Pick who goes first.", "warn")
 			else:
 				t.send(c, pages._type, who)
 				pages._picked.clear(), can)

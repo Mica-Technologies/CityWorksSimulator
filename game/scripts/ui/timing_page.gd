@@ -31,11 +31,11 @@ func _again() -> void:
 
 func _offer() -> void:
 	add_child(UI.label("Timing studies", 24, UI.TEXT, true))
-	add_child(win._words("Signals on a street are set so that a driver who leaves one on green finds the next one green too. Traffic changes and clocks drift, so every few years an engineer counts the cars and times the street again.", 17, UI.MUTED))
+	add_child(win._words("Signals on a street are timed so a driver who leaves one on green hits the next one green too. Traffic changes and clocks drift, so every few years an engineer counts the cars and retimes the street.", 17, UI.MUTED))
 	if pro.offer.is_empty():
 		pro.find_one()
 	if pro.offer.is_empty():
-		add_child(win._words("No street here needs one.", 17))
+		add_child(win._words("No street needs one right now.", 17))
 		return
 	var o := pro.offer
 	var p := PanelContainer.new()
@@ -46,7 +46,7 @@ func _offer() -> void:
 	p.add_child(v)
 	v.add_child(UI.label(o.street.title(), 22, UI.TEXT, true))
 	v.add_child(win._words("%d signals over %s. %s. Pays $%s." % [o.street.sites.size(), Hud.distance(o.street.length()), Corridor.PERIODS[o.period][0], Hud.money(o.pay)], 17, UI.MUTED))
-	v.add_child(win._words("\"%s\"" % ["I hit every single red on my way in to work.", "It is the middle of the day and I still stop at every light.", "It takes longer to get out of town than to drive home from there."][o.period], 18))
+	v.add_child(win._words("\"%s\"" % ["I hit every single red on my way to work.", "It's the middle of the day and I still stop at every light.", "It takes longer to get out of town than to drive home from there."][o.period], 18))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	v.add_child(row)
@@ -205,7 +205,7 @@ func _controls() -> Control:
 	var fin := win._button("File the study", func() -> void: pro.finish())
 	fin.disabled = o.sent.is_empty() or pro.busy()
 	row.add_child(fin)
-	row.add_child(win._button("Give it up", func() -> void: pro.give_up()))
+	row.add_child(win._button("Give up this study", func() -> void: pro.give_up()))
 	if why != "" and o.plans != o.was:
 		row.add_child(win._words(why, 17, UI.AMBER))
 	return row
@@ -218,7 +218,7 @@ func _table() -> Control:
 	g.columns = 6
 	g.add_theme_constant_override("h_separation", 22)
 	g.add_theme_constant_override("v_separation", 6)
-	for h in ["Signal", "Offset", "Street's share", "Side's share", "Fullest movement", "Traffic figures"]:
+	for h in ["Signal", "Offset", "Street's share", "Side's share", "Busiest movement", "Traffic counts"]:
 		g.add_child(UI.label(h, 17, UI.MUTED))
 	for i in range(c.sites.size() - 1, -1, -1):
 		var pl: Dictionary = o.plans[i]
@@ -259,7 +259,7 @@ func _numbers() -> Control:
 	g.add_theme_constant_override("v_separation", 6)
 	for h in ["Average for a driver", "Seconds lost on the street", "Stops on the street", "Seconds lost at the side", "Longest side queue", "Trip cost"]:
 		g.add_child(UI.label(h, 17, UI.MUTED))
-	for q: Array in [["As it was", o.before], ["Your plan, on paper", o.test]]:
+	for q: Array in [["Before", o.before], ["Your plan, on paper", o.test]]:
 		var r: Dictionary = q[1]
 		g.add_child(UI.label(q[0], 16))
 		if r.is_empty():
