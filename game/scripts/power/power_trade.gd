@@ -451,6 +451,11 @@ func ground(p: Vector3) -> Vector3:
 	return p
 
 
+## The hot stick is in the hand, and not part of it.
+func scenery() -> Array:
+	return [root] if is_instance_valid(root) else []
+
+
 # ---------------------------------------------------------------- lights changed for good
 
 func _more() -> Dictionary:
