@@ -44,6 +44,7 @@ var _rigs := {}
 var _last_at := Vector3.ZERO
 var _station_tries := false
 var _sink := 0.0
+var _before := {}                    # the truck as it was when the job was taken
 
 
 func _init() -> void:
@@ -149,6 +150,8 @@ func drive_(kind: String, at: Array = []) -> void:
 	if is_instance_valid(old) and old != truck:
 		old.set_cones(false)
 		old.queue_free()
+	if state[kind].has("rig"):
+		truck.unpack(state[kind].rig)
 	truck.wear = float(state[kind].wear)
 	repair = TruckRepair.on(truck)
 	repair.mended.connect(func(what: String) -> void:
@@ -266,10 +269,17 @@ func choose(kind: String) -> String:
 	return ""
 
 
-## Writes down what the truck in use has been through.
-func keep() -> void:
+## Writes down what the truck in use has been through, and what is in it. It waits in the yard with its load until
+## somebody takes it again, or the night shift empties it. For a save, a job that is not finished has not begun: the
+## truck has the load it had before.
+func keep(for_save := false) -> void:
 	if truck and is_instance_valid(truck):
 		state[driving].wear = truck.wear
+		var r := truck.pack()
+		if for_save and not active.is_empty() and _before.get("kind", "") == driving:
+			for k: String in ["kg", "m3", "faults"]:
+				r[k] = _before[k]
+		state[driving].rig = r
 
 
 # ---------------------------------------------------------------- finding work
@@ -351,6 +361,7 @@ func at_stop(s: Dictionary) -> Array:
 
 func _set_the_scene() -> void:
 	active.info = {}
+	_before = truck.pack()
 	_sink = 0.0
 	if practice and (not suited() or (not picked and SHAPE.has(active.kind) and SHAPE[active.kind][2] != driving)):
 		var k: String = SHAPE[active.kind][2] if SHAPE.has(active.kind) else "sidekick"
@@ -720,7 +731,7 @@ func close(said: String) -> Dictionary:
 
 
 func save() -> void:
-	keep()
+	keep(true)
 	super()
 
 
@@ -736,10 +747,14 @@ func _bring_back(d: Dictionary) -> void:
 	for k: String in was:
 		if state.has(k):
 			state[k] = {"km": float(was[k].km), "wear": float(was[k].wear), "loads": int(was[k].get("loads", 0))}
+			if was[k].get("rig") is Dictionary:
+				state[k].rig = was[k].rig
 	var want: String = d.get("driving", "rearhog" if not d.is_empty() else driving)
 	if want in YARD and truck and want != driving:
 		drive_(want)
 	elif truck:
+		if state[driving].has("rig"):
+			truck.unpack(state[driving].rig)
 		truck.wear = float(state[driving].wear)
 
 
@@ -748,6 +763,8 @@ func morning() -> void:
 	super()
 	for k: String in state:
 		state[k].wear = maxf(0.05, float(state[k].wear) - 0.06)
+		if state[k].has("rig"):
+			state[k].rig.merge({"fuel": 1.0, "kg": 0.0, "m3": 0.0}, true)
 	truck.wear = float(state[driving].wear)
 	if active.is_empty():
 		truck.packer.kg = 0.0

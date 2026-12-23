@@ -54,11 +54,6 @@ func on() -> bool:
 	return GameState.fuel > 0 and game.started and (forced or not GameState.automated and not game.work.practice)
 
 
-func _exit_tree() -> void:
-	if _live:
-		save()
-
-
 # ---------------------------------------------------------------- between sessions
 
 ## The tanks belong to the trade's own vehicles, so they are kept beside its career, and with the host's in a shared
@@ -68,20 +63,20 @@ static func file(trade: String) -> String:
 
 
 func save() -> void:
-	if GameState.automated and not GameState.args.has("saves") or not _live or game.work.practice:
+	if not _live or not game.keeper.on():
 		return
 	_note()
-	Saves.write(file(game.trade), JSON.stringify(levels))
+	Saves.save(file(game.trade), {"tanks": levels})
 
 
 func _open() -> void:
 	levels = {}
-	if GameState.automated and not GameState.args.has("saves") or not Saves.has(file(game.trade)):
+	if game.work.practice or GameState.automated and not game.keeper.forced:
 		return
 	# On the first morning of a new career there is nothing to carry on from.
 	if game.work.done_count == 0 and float(game.desk.now) <= Career.START + 0.5:
 		return
-	var d: Variant = JSON.parse_string(Saves.read(file(game.trade)))
+	var d: Variant = Saves.open(file(game.trade)).get("tanks")
 	if d is Dictionary:
 		for k: String in d:
 			if d[k] is Dictionary:

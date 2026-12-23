@@ -23,6 +23,7 @@ var on_break := false
 var view := NeedsHud.new()
 var eating := {}                    # what is being eaten or drunk
 var _bite := 0.0
+var _all := {}                      # what is in the file: every trade's
 var _hand: Node3D
 var _noise := AudioStreamPlayer.new()
 var _live := false
@@ -59,28 +60,24 @@ func _exit_tree() -> void:
 
 ## Each player keeps their own, for each trade, on their own computer: also in somebody else's company.
 func save() -> void:
-	if GameState.automated or not _live:
+	if not Saves.on() or not _live:
 		return
-	var all := _file()
-	all[game.trade] = needs.pack()
-	var f := FileAccess.open(FILE, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(all))
-
-
-static func _file() -> Dictionary:
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE)) if FileAccess.file_exists(FILE) else null
-	return d if d is Dictionary else {}
+	_all[game.trade] = needs.pack().merged({"day": game.desk.day()})
+	Saves.save(FILE, _all, true)
 
 
 func _open() -> void:
 	needs.begin()
-	if GameState.automated:
+	if not Saves.on():
 		return
-	var d: Variant = _file().get(game.trade)
+	_all = Saves.open(FILE, true)
+	var d: Variant = _all.get(game.trade)
 	# On the first morning of a new career there is nothing to carry on from.
 	if d is Dictionary and not (game.work.done_count == 0 and float(game.desk.now) <= Career.START + 0.5):
 		needs.unpack(d)
+		# The career has gone on to another day since.
+		if d.has("day") and int(d.day) != int(game.desk.day()):
+			needs.morning()
 
 
 # ---------------------------------------------------------------- the day goes by
@@ -436,6 +433,7 @@ func sit_down(p: Premises.Place) -> void:
 	needs.food = minf(100.0, needs.food + 85.0)
 	needs.water = minf(100.0, needs.water + 65.0)
 	needs.had.meals += 1
+	game.keeper.soon()
 	await _sit(45, "lunch")
 
 
@@ -458,6 +456,7 @@ func buy(type: String, now: bool) -> bool:
 			GameState.toast.emit(why, "info")
 			return false
 		needs.wallet -= price
+		game.keeper.soon()
 		game.windows.close()
 		_start({"type": type}, func() -> void: needs.take(type))
 		return true
@@ -466,6 +465,7 @@ func buy(type: String, now: bool) -> bool:
 	if no != "":
 		GameState.toast.emit(no, "info")
 		return false
+	game.keeper.soon()
 	GameState.toast.emit("%s, $%.2f. %s" % [Needs.ITEMS[type][0], Needs.ITEMS[type][1], "It's in your pocket." if to == "pocket" else "It goes in the cooler in the truck."], "good")
 	return true
 

@@ -286,10 +286,33 @@ func _city() -> void:
 			await get_tree().physics_frame
 			var own: FuelStation.Pump = FuelStation.pumps(home)[0]
 			check(fu.fill_now(own, kind) and f.receipts[-1].cost == 0.0, "and it is free: " + fu.cannot(own, kind))
+	await _saved(fu)
 	GameState.fuel = Fuel.OFF
 	await _until(func() -> bool: return not fu._live, 3.0)
 	check(not game.truck.dry and game.truck.fuel == 1.0, "switched off, the truck always runs")
 	_end()
+
+
+## Written to a folder of its own, and read again.
+func _saved(fu: Fueling) -> void:
+	var folder := "user://fuel_test"
+	DirAccess.make_dir_recursive_absolute(folder)
+	Saves.folder = folder
+	game.work.practice = false
+	game.keeper.forced = true
+	game.desk.now = Career.START + 90.0
+	fu.fuel.level = 0.37
+	check(game.save_now(), "the career is saved")
+	Saves.finish()
+	fu.levels = {}
+	fu._open()
+	check(is_equal_approx(float(fu.levels.get(fu._key, {}).get("level", 0.0)), 0.37), "and what is in the tank with it")
+	game.keeper.forced = false
+	game.work.practice = true
+	for f in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(f))
+	DirAccess.remove_absolute(folder)
+	Saves.folder = Saves.HOME
 
 
 func _dry(fu: Fueling) -> void:

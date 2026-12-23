@@ -168,7 +168,9 @@ func careless() -> void:
 	print("  bars over the city: %s, one answer takes %d us" % [counts, (Time.get_ticks_usec() - t0) / 400])
 	t.ok(counts[4] + counts[3] > 140 and counts[0] < 60, "most of the city has bars: %s" % [counts])
 	var c := net.cell("ridge")
-	var by := c.pos + Vector3(200, 1.5, 200)
+	# On the ground there, which falls away from the site: in the air over it a phone would see the next tower.
+	var by := c.pos + Vector3(200, 0, 200)
+	by.y = net.height_at(by.x, by.z) + 1.5
 	var was: Dictionary = net.phone(by)
 	c.rec.link.break_m = 5.0
 	var now: Dictionary = net.phone(by)

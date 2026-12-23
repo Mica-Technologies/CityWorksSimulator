@@ -1018,12 +1018,12 @@ func _pause() -> void:
 		close()
 		game.unstick(), false, "undo"))
 	a.add_child(_button("Save and exit to main menu", func() -> void:
-		game.work.save()
+		game.save_now()
 		get_tree().paused = false
 		Party.leave()
 		get_tree().reload_current_scene(), false, "save"))
 	a.add_child(_button("Save and quit", func() -> void:
-		game.work.save()
+		game.save_now()
 		get_tree().quit(), false, "quit"))
 	for b: Button in a.get_children():
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1121,10 +1121,8 @@ func _title() -> void:
 func _story(trade: String) -> Array:
 	var c: Crew = game.crews.get(trade)
 	var file := c.file() if c else Jobs.FILE
-	if not Saves.has(file):
-		return []
-	var d: Variant = JSON.parse_string(Saves.read(file))
-	if not d is Dictionary:
+	var d := Saves.open(file)
+	if d.is_empty():
 		return []
 	var n := 0
 	var at: Array = c.steps if c else Jobs.STEPS
@@ -1262,12 +1260,15 @@ func _trade_page(v: VBoxContainer, t: String) -> void:
 		GameState.save_settings()
 		game.begin(how)
 	var list: Array[Button] = []
+	var shut := Keeper.about(Keeper.file_of(game.crews.get(t)))
+	if shut != "":
+		v.add_child(_words(shut, 18, UI.AMBER))
 	if not story.is_empty():
 		v.add_child(UI.label("%s. %s" % story, 19))
 		list.append(_button("Continue this career", go.bind("continue"), true, "play"))
 	if fresh:
 		list.append(_button("New here? Start with the guided lessons", _teach.bind(t), true, "book"))
-	if story.is_empty() or not Party.on or Party.host:
+	if (story.is_empty() or not Party.on or Party.host) and not Saves.newer(Keeper.file_of(game.crews.get(t))):
 		list.append(_button("Start a new career", func() -> void:
 			if story.is_empty():
 				go.call("new")
