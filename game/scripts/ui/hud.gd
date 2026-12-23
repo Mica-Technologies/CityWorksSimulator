@@ -460,6 +460,8 @@ func _slow() -> void:
 	if GameState.help >= 1:
 		if pl.truck:
 			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), "tablet"]]
+			if pl.truck is EngineTruck:
+				s = pl.truck.hints()
 		elif pl.close_up:
 			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
 		elif game.crew and not game.crew.hints().is_empty():
