@@ -21,7 +21,7 @@ static func sane(kind: String, d: Variant) -> bool:
 		"who": return d is Dictionary and d.keys().all(func(id: Variant) -> bool: return id is int and d[id] is Dictionary and _keys(d[id], {"name": TYPE_STRING, "trade": TYPE_STRING}))
 		"pose": return _pose(d)
 		"doing": return _list(d, 2, 4) and d[0] is String and d[1] is String and d[0].length() < 300 and d[1].length() < 300
-		"clock": return _list(d, 4, 12) and num(d[0]) and num(d[1]) and num(d[2])
+		"clock": return _list(d, 4, 12) and num(d[0]) and num(d[1]) and num(d[2]) and (d.size() < 5 or _winter(d[4]))
 		"cars": return d is PackedByteArray and d.size() >= 6 and d.size() <= PACKET and d[3] > 0 and d[2] < d[3]
 		"folk": return _list(d, 0, WALKERS) and d.all(_walker)
 		"wrecks": return _list(d, 0, WRECKS) and d.all(_wreck)
@@ -48,6 +48,11 @@ const SUMS := ["money", "done_count", "stars_sum", "standing"]
 ## The files that hold a career: these go to a player who comes in, and only these are written for them.
 static func is_save(file: String) -> bool:
 	return file == file.get_file() and not file.contains("\\") and not file.contains(":") and (file.ends_with("career.json") or file == "studies.json")
+
+
+## The snow, or nothing when there is none.
+static func _winter(d: Variant) -> bool:
+	return d is Array and (d.is_empty() or d.size() >= 6 and d.slice(0, 6).all(num))
 
 
 static func num(v: Variant) -> bool:
