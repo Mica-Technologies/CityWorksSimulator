@@ -4,7 +4,7 @@ extends Node
 ## shop of that trade has on its shelves and floors, and what stands in its yard.
 
 const TRADES := {
-	"signals": "res://scripts/bases/shop_signals.gd", "power": "res://scripts/bases/shop_power.gd", "dpw": "res://scripts/bases/shop_dpw.gd", "water": "res://scripts/bases/shop_water.gd", "paving": "res://scripts/bases/shop_paving.gd", "cell": "res://scripts/bases/shop_cell.gd",
+	"signals": "res://scripts/bases/shop_signals.gd", "power": "res://scripts/bases/shop_power.gd", "dpw": "res://scripts/bases/shop_dpw.gd", "water": "res://scripts/bases/shop_water.gd", "paving": "res://scripts/bases/shop_paving.gd", "cell": "res://scripts/bases/shop_cell.gd", "tow": "res://scripts/bases/shop_tow.gd",
 	"radio": "res://scripts/bases/public_safety.gd", "station": "res://scripts/bases/station.gd"}
 
 var game: Game:
