@@ -253,7 +253,8 @@ func _throw(e: Dictionary, c: Traffic.Car) -> Wreck:
 
 
 func _struck(w: Wreck, at: Vector3, push: Vector3, hard: float, what: Object, e: Dictionary) -> void:
-	if not is_instance_valid(w):
+	# A blow is told after the step it fell in, and the crash may have been cleared up since.
+	if not is_instance_valid(w) or e.get("over", false):
 		return
 	var first := w.damage == 0.0
 	var was := -push * hard
@@ -373,6 +374,7 @@ func _unseen(e: Dictionary) -> bool:
 
 func _close(e: Dictionary) -> void:
 	events.erase(e)
+	e.over = true
 	for id: int in e.closed:
 		traffic.closed.erase(id)
 	for n: Node in e.wrecks + e.people + e.bits:
@@ -382,6 +384,7 @@ func _close(e: Dictionary) -> void:
 		# Back to work.
 		e.police.trouble = 0.0
 		e.police.beacon = false
+		traffic.beacons.erase(e.police)
 	if e.flashed:
 		var s: SignalSite = e.site
 		if jobs and (jobs.active.get("site") == s or not _pole_free(s)):
