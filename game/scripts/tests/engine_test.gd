@@ -157,6 +157,21 @@ func _rules() -> void:
 		wrong += 1 if c.out[4] == Controller.G else 0
 	check(wrong == 0 and c.out[2] == Controller.G, "an engine is not kept waiting for a green on the other street: %.1f s" % (wrong / 10.0))
 
+	# Back to the green it has just left: never before the red revert time is up.
+	c = unit([2, 4, 6, 8])
+	c.prog.red.fill(1.0)
+	c.prog.red_revert.fill(3.5)
+	run(c, 20.0)
+	c.call[4] = 1
+	while c.iv[0] != 2:
+		c.tick()
+	c.evp_in = 2
+	n = 0
+	for i in 150:
+		c.tick()
+		n += 1 if c.out[2] == Controller.R else 0
+	check(absf(n / 10.0 - 3.5) < 0.25, "red revert holds the red when a green comes back: %.1f" % (n / 10.0))
+
 	_stop()
 	_trains()
 

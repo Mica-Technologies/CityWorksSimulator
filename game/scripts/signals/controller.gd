@@ -81,7 +81,6 @@ var extending := PackedByteArray()
 var bike_call := PackedByteArray()  # a rider has been seen waiting: this phase owes the bicycle minimum
 var bike_show := R                  # what the bicycle overlap shows
 var bike_t := 99.0
-var since_red := PackedFloat32Array()
 var arrivals := PackedInt32Array()
 var group := 0
 var pending := -1
@@ -136,8 +135,6 @@ func _init() -> void:
 	extending.resize(9)
 	ped.resize(9)
 	ped_t.resize(9)
-	since_red.resize(9)
-	since_red.fill(99.0)
 	arrivals.resize(9)
 	fo.resize(9)
 
@@ -208,7 +205,6 @@ func _begin() -> void:
 	ped.fill(DONT_WALK)
 	bike_show = R
 	bike_t = 99.0
-	since_red.fill(99.0)
 	for p in range(1, 9):
 		if prog.in_use[p]:
 			call[p] = 1
@@ -328,7 +324,6 @@ func _detect() -> void:
 		if not _is_green(p):
 			if prog.recall[p] or prog.max_recall[p]:
 				call[p] = 1
-			since_red[p] += TICK
 		if prog.ped_recall[p] and prog.ped_use[p] and ped[p] == DONT_WALK and not _is_green(p):
 			ped_call[p] = 1
 	for p in range(1, 9):
@@ -605,8 +600,9 @@ func _time(r: int) -> void:
 				iv[r] = RED_CLR
 				t[r] = 0.0
 		RED_CLR:
-			since_red[p] = 0.0
-			if t[r] >= maxf(prog.red[p], prog.red_revert[p] if next[r] == p else 0.0) - 0.01:
+			# The same side again, for a left turn or an engine: its red has to be long enough to be seen.
+			var again: bool = next[r] == 0 and (pending == group or pre > 0 and GROUP[pre] == group)
+			if t[r] >= maxf(prog.red[p], prog.red_revert[p] if again else 0.0) - 0.01:
 				if next[r] > 0:
 					_start(r, next[r])
 				elif not at_barrier[r]:
