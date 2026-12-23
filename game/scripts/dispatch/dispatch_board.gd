@@ -142,7 +142,7 @@ func ask(c: Dictionary, what: String) -> void:
 func join(c: Dictionary, to: Dictionary) -> bool:
 	calls.erase(c)
 	var right: bool = is_same(c.twin, to)
-	_finish(c, 100 if right else 30, 5 if right else 1, [] if right else [[-70, "That was another %s, and nobody went" % c.title.to_lower()]], "Added to call %d" % to.n)
+	_finish(c, 100 if right else 30, 5 if right else 1, [] if right else [[-70, "That was a different %s, and nobody went" % c.title.to_lower()]], "Added to call %d" % to.n)
 	return right
 
 
@@ -152,7 +152,7 @@ func hang_up(c: Dictionary) -> void:
 	if c.kind == "none":
 		_finish(c, 100, 5, [], "No emergency")
 	else:
-		_finish(c, 20, 1, [[-80, "Nobody was sent: %s" % c.title.to_lower()]], "")
+		_finish(c, 20, 1, [[-80, "Closed without sending anyone: %s" % c.title.to_lower()]], "")
 
 
 func _finish(c: Dictionary, total: int, stars: int, notes: Array, why: String) -> void:

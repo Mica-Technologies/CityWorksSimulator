@@ -36,7 +36,7 @@ func _init() -> void:
 	icon = "sound"
 	company = "City Dispatch"
 	blurb = "Take the city's calls and send the right crew, from police to paving."
-	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what has happened and where, and put the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
+	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what happened and where, and get the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
 	home = "headquarters"
 	levels = ["Trainee", "Dispatcher I", "Dispatcher II", "Senior dispatcher", "Shift supervisor"]
 	steps = [0, 10, 25, 50, 90]
@@ -45,18 +45,18 @@ func _init() -> void:
 	pages = DispatchPages.new()
 	helper = DispatchCoach.new()
 	guide = [
-		["The first minute", "A call may ring for %d seconds. Pick up, listen, and find the place: without it nobody can be sent. One or two questions change what you send. Do not ask them all while somebody waits. Aim to have a unit moving within a minute." % int(Incidents.ANSWER)],
-		["How urgent is it?", "Emergency: somebody is hurt or about to be. Fires, bad crashes, live wires. Aim for a unit on the road in 60 seconds. Urgent: it is dangerous or it gets worse, but nobody is hurt. Dark signals, water in the street, no power, a stop sign down. 90 seconds. Routine: it can wait its turn. A street light, a pothole, missed trash. 150 seconds. Crews drive faster to an emergency, so do not call everything one."],
+		["The first minute", "A call can ring for %d seconds. Pick up, listen, and find out where it is: without that you can't send anybody. One or two questions change what you send. Don't ask them all while somebody waits. Aim to have a unit moving within a minute." % int(Incidents.ANSWER)],
+		["How urgent is it?", "Emergency: somebody is hurt or about to be. Fires, bad crashes, live wires. Aim for a unit on the road in 60 seconds. Urgent: it's dangerous or getting worse, but nobody is hurt. Dark signals, water in the street, no power, a stop sign down. 90 seconds. Routine: it can wait its turn. A street light, a pothole, missed trash. 150 seconds. Crews drive faster to an emergency, but don't call everything one."],
 		["Police and fire", "Crash: one police unit. Somebody hurt: an engine as well, for the medics on it. Fire alarm: an engine and a ladder. Building fire: two engines, a ladder, and police for the road. Wires down: an engine to keep people away, and a line crew."],
-		["Signals and power", "Flashing, stuck or badly timed signals are for a signal crew. A dark signal also needs police to direct traffic. Ask if the houses are dark too: then the power is out, and the line crew goes first. The signal crew can do nothing until the power is back. Street lights belong to the power company."],
-		["Poles", "A car that takes down a signal pole needs four crews: police, an engine, a signal crew for the pole, and a line crew for the wires. If it is a power pole, the signal crew can stay home."],
+		["Signals and power", "Flashing, stuck or badly timed signals are for a signal crew. A dark signal also needs police to direct traffic. Ask if the houses are dark too. If they are, the power is out and the line crew goes first. The signal crew can't do anything until the power is back. Street lights belong to the power company."],
+		["Poles", "A car that takes down a signal pole needs four crews: police, an engine, a signal crew for the pole, and a line crew for the wires. If it's a power pole, the signal crew can stay home."],
 		["Water and streets", "Breaks, hydrants, taps and sewers are for the water works. A main break needs police for the road, and a paving crew to close the hole after the water crew is done. Potholes, signs and paint are for the road crew. Sunken patches and manholes are for the paving company. Trash is for sanitation, even when it blocks the road."],
-		["Radio, phones and buildings", "A radio site or a broken radio is for the radio technician. Bars on the phone are for the cell carrier. A fire alarm that will not reset, beeping panels, sprinklers and exit lights are for life safety, once the fire department has found no fire."],
-		["One after another", "Some calls have a second step. The call turns amber when the first crew is done and the next is needed. Send the second crew too early and it stands around while others wait for it."],
+		["Radio, phones and buildings", "A radio site or a broken radio is for the radio technician. Bars on the phone are for the cell carrier. A fire alarm that won't reset, beeping panels, sprinklers and exit lights are for life safety, once the fire department has made sure there's no fire."],
+		["One after another", "Some calls have a second step. The call turns amber when the first crew is done and the next is needed. Send the second crew too early and it just stands around when it could be helping somebody else."],
 		["Two calls, one crash", "A crash in a busy place brings several calls. If the place and the story match one you have, add it to that call. Sending a second crew to the same crash leaves another street without one."],
-		["When a unit asks", "The first unit on the spot tells you what it sees. If it asks for more help, the call turns amber until that help is on the way. Crews and other players can also ask for another trade."],
-		["The nearest unit", "The list shows how far each unit is. The nearest free one gets there first, but do not strip one side of the city of every engine. Call a unit back if something worse comes in."],
-		["Other players", "In a shared city the other players are on your list under their own names. A job you give them shows up on their phone and tablet. They are free to say no, so watch the list. Do not give a second job to somebody who is busy."],
+		["When a unit asks", "The first unit on scene tells you what it sees. If it asks for more help, the call turns amber until that help is on the way. Crews and other players can also ask for another trade."],
+		["The closest unit", "The list shows how far each unit is. The closest free one gets there first, but don't pull every engine out of one side of the city. Call a unit back if something worse comes in."],
+		["Other players", "In a shared city the other players are on your list under their own names. A job you give them shows up on their phone and tablet. They can say no, so keep an eye on the list. Don't give a second job to somebody who's busy."],
 	]
 
 
@@ -332,7 +332,7 @@ func _new(kind: String, at: Vector3, place: String, building: bool, jobs := {}) 
 	if kind == "wires" and _rng.randf() < 0.3:
 		board.worsen(c, "hurt")
 	if not GameState.automated:
-		GameState.toast.emit({"phone": "The phone is ringing.", "alarm": "An alarm has come in.", "radio": "A crew is calling on the radio."}[c.from], "info")
+		GameState.toast.emit({"phone": "The phone is ringing.", "alarm": "An alarm just came in.", "radio": "A crew is calling on the radio."}[c.from], "info")
 	changed.emit()
 	return c
 
@@ -497,10 +497,10 @@ func _news(what: String, c: Dictionary, u: Unit) -> void:
 				_write("City works", u.name, "%s, on scene." % u.name)
 			return
 		"short": text = "%s, at %s: we need %s here." % [from, where, c.more]
-		"not_ours": text = "%s, at %s: this is not a job for us. We are heading back." % [from, where]
-		"waits": text = "%s, at %s: we cannot start until %s done." % [from, where, _before(c)]
+		"not_ours": text = "%s, at %s: this isn't a job for us. We're heading back." % [from, where]
+		"waits": text = "%s, at %s: we can't start until %s done." % [from, where, _before(c)]
 		"next": text = "%s, at %s: our part is done. Now it needs %s." % [from, where, c.more] if c.more != "" else ""
-		"refused": text = "%s cannot take the job at %s." % [from, where]
+		"refused": text = "%s can't take the job at %s." % [from, where]
 	if text == "":
 		return
 	if u == null or u.channel == "" or what != "short":
@@ -556,13 +556,12 @@ func _closed(c: Dictionary, why: String) -> void:
 var log_: Array = []
 
 
-const COLORS := {"Police": "ACCENT", "Fire": "RED"}
 
 
 func marks() -> Array:
 	var out := []
 	for u: Unit in units:
-		out.append([u.at, u.name, UI.DARK[COLORS.get(u.channel, "GREEN" if u.player else "AMBER")]])
+		out.append([u.at, u.name, {"Police": Air.COLOURS.Police, "Fire": UI.DARK.RED}.get(u.channel, UI.DARK.GREEN if u.player else UI.DARK.AMBER)])
 	for c: Dictionary in calls:
 		if c.state != "ringing":
 			out.append([c.at, "Call %d" % c.n, UI.DARK.TEXT])

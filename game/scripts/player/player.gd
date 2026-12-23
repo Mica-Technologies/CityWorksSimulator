@@ -428,7 +428,7 @@ func stun(seconds: float) -> void:
 func mop_feedback(left_mm: float) -> void:
 	if _mop_t <= 0.0:
 		_mop_t = 1.5
-		get_tree().call_group("hud", "toast", "Mopping: %.0f mm of water left here" % left_mm if left_mm > 0.5 else "That is dry")
+		get_tree().call_group("hud", "toast", "Mopping: %.0f mm of water left here" % left_mm if left_mm > 0.5 else "That's dry")
 
 
 var _goes_on := false

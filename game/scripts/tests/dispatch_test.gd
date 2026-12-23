@@ -172,8 +172,8 @@ func _marks() -> void:
 	b.send(c, "pothole", [b.unit("Line 5")])
 	_run(b, 500.0)
 	ok(c.state == "closed" and c.stars <= 2, "wrong crew, wrong type and wrong priority: %s" % [c.notes])
-	var why: String = str(c.notes)
-	ok("not theirs" in why and "Sent as emergency" in why and "went out as" in why, "each is said")
+	var why := "; ".join(c.notes.map(func(q: Array) -> String: return q[1]))
+	ok("wasn't theirs" in why and "Sent as emergency" in why and "went out as" in why, "each is said")
 	# Called back before it gets there, a wrong crew costs nothing.
 	b = _board()
 	c = _call(b, "street_light")

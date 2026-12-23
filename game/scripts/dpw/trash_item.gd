@@ -25,7 +25,7 @@ const KINDS := {
 	"tv": {"name": "Television", "size": Vector3(1.10, 0.68, 0.16), "kg": [11.0, 17.0], "kn": 4.0, "snap": 0.16, "left": 0.35, "how": "glass", "no": "Screens go to the city's electronics day."},
 	"battery": {"name": "Car battery", "size": Vector3(0.26, 0.20, 0.18), "kg": [15.0, 19.0], "kn": 8.0, "snap": 0.30, "left": 0.7, "how": "acid", "fire": 0.45, "no": "A car battery is lead and acid."},
 	"paint": {"name": "Paint cans", "size": Vector3(0.36, 0.22, 0.20), "kg": [6.0, 10.0], "kn": 2.5, "snap": 0.22, "left": 0.5, "how": "paint", "no": "Wet paint runs out of the truck and down the street."},
-	"propane": {"name": "Propane tank", "size": Vector3(0.31, 0.46, 0.31), "kg": [8.0, 15.0], "kn": 30.0, "snap": 0.34, "left": 0.7, "how": "gas", "fire": 0.9, "no": "A gas cylinder can burst when it is crushed."},
+	"propane": {"name": "Propane tank", "size": Vector3(0.31, 0.46, 0.31), "kg": [8.0, 15.0], "kn": 30.0, "snap": 0.34, "left": 0.7, "how": "gas", "fire": 0.9, "no": "A gas cylinder can burst when it's crushed."},
 }
 const STREET := 1.0
 static var _made := {}

@@ -66,19 +66,19 @@ func _process(delta: float) -> void:
 ## The line under the picture: what the card itself reports. It never says what is wrong, only what it knows.
 func _says() -> String:
 	if dead != "":
-		return "The card does not answer."
+		return "The card isn't answering."
 	if sensor < 0:
-		return "Frequency falls and ΔL rises as metal comes over a loop. A loop with a broken wire has no frequency, and the card calls until it is mended."
+		return "Frequency falls and ΔL rises as metal comes over a loop. A loop with a broken wire has no frequency, and the card calls until it's fixed."
 	var q: Dictionary = site.sensors[sensor]
 	match q.type:
-		"puck": return "Each sensor feels the earth's magnetism bend round a car and says so by radio. Its battery lasts about ten years. When it is empty there is silence."
-		"motion": return "It hears its own echo change pitch off something that moves. A car that stands still is not there."
+		"puck": return "Each sensor feels a car bend the earth's magnetic field and reports it by radio. Its battery lasts about ten years. When it runs out, the sensor goes silent."
+		"motion": return "It listens for its own echo changing pitch off something that moves. It can't see a car that's standing still."
 		"radar", "advance":
-			return "NO DATA FROM THE UNIT. The card holds a call on every lane." if q.bad == "dead" else "Dots are what the radar follows, with their speed in mph. Boxes are the zones. They should be on top of each other."
+			return "NO DATA FROM THE UNIT. The card holds a call on every lane." if q.bad == "dead" else "Dots are what the radar is tracking, with their speed in mph. Boxes are the zones. The two should line up."
 	if q.bad == "dead":
 		return "VIDEO LOSS. The card holds a call on every zone."
 	if q.bad == "dirty":
-		return "LOW CONTRAST. The card cannot tell cars from road and holds a call on every zone."
+		return "LOW CONTRAST. The card can't tell cars from road, so it holds a call on every zone."
 	return "A zone lights when the card sees a car in it."
 
 
@@ -243,7 +243,7 @@ func _movers() -> void:
 	s.pressed.connect(func() -> void:
 		var good := Sensors.save_zones(site, sensor)
 		GameState.deed.emit("zones_set", site, sensor)
-		GameState.toast.emit("Zones saved, on the lanes." if good else "Zones saved, but they are not on the lanes.", "good" if good else "warn"))
+		GameState.toast.emit("Zones saved, on the lanes." if good else "Zones saved, but they aren't on the lanes.", "good" if good else "warn"))
 	row.add_child(s)
 	add_child(row)
 

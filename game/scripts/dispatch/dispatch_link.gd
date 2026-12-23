@@ -31,7 +31,7 @@ func _ready() -> void:
 			Party._tell(u.player, "desk", ["off", c.n]))
 	t.board.closed.connect(func(c: Dictionary, _why: String) -> void:
 		if c.asker and not c.sent:
-			Party._tell(c.asker, "desk", ["word", "Dispatch has nobody to send right now."]))
+			Party._tell(c.asker, "desk", ["word", "Dispatch doesn't have anybody to send right now."]))
 	for w: Node in [t.game.jobs] + t.game.crews.values():
 		if w != t:
 			w.connect("finished", _finished)
@@ -225,7 +225,7 @@ func _take_in(d: Array) -> void:
 		j.desk = n
 		t.game.work.open.push_front(j)
 		t.game.work.changed.emit()
-	GameState.toast.emit("Dispatch has a job for you: %s, %s.%s" % [g.title.to_lower(), g.place, " It is an emergency." if int(d[6]) == 1 else ""], "warn" if int(d[6]) == 1 else "info")
+	GameState.toast.emit("Dispatch has a job for you: %s, %s.%s" % [g.title.to_lower(), g.place, " It's an emergency." if int(d[6]) == 1 else ""], "warn" if int(d[6]) == 1 else "info")
 
 
 ## Dispatch no longer needs me there, or the call is closed. A job already in hand is finished all the same.
@@ -242,7 +242,7 @@ func _drop(n: int) -> void:
 		t.game.work.open.erase(j)
 		t.game.work.changed.emit()
 	if g.state != "done":
-		GameState.toast.emit("Dispatch has called you off: %s." % g.title.to_lower(), "info")
+		GameState.toast.emit("Dispatch called you off: %s." % g.title.to_lower(), "info")
 
 
 func _watch(dt: float) -> void:

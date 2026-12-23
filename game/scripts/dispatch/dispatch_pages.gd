@@ -28,7 +28,7 @@ func _map(v: VBoxContainer) -> void:
 	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(m)
 	m.centre(Vector3.ZERO, 0.075)
-	v.add_child(w._words("Blue is police, red is fire, yellow is the city's and the companies' crews, green is another player. White is a call. Drag to move, wheel to zoom.", 17, UI.MUTED))
+	v.add_child(w._words("Blue is police, red is fire, yellow is city and company crews, and green is another player. White is a call. Drag to move, scroll to zoom.", 17, UI.MUTED))
 
 
 class Console extends HBoxContainer:
@@ -132,11 +132,11 @@ class Console extends HBoxContainer:
 			return
 		var who := t.units.filter(func(u: DispatchTrade.Unit) -> bool: return pages._picked.has(u.name) and u.ready())
 		if pages._type == "":
-			GameState.toast.emit("Choose what it is first.", "warn")
+			GameState.toast.emit("Pick what it is first.", "warn")
 		elif pages._prio == 0:
-			GameState.toast.emit("Choose how urgent it is first.", "warn")
+			GameState.toast.emit("Pick how urgent it is first.", "warn")
 		elif who.is_empty():
-			GameState.toast.emit("Choose who goes first.", "warn")
+			GameState.toast.emit("Pick who goes first.", "warn")
 		else:
 			t.send(c, pages._type, who, pages._prio)
 			pages._picked.clear()
@@ -258,14 +258,14 @@ class Console extends HBoxContainer:
 				var n := UI.label("", 17)
 				n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				row.add_child(n)
-				var say := func() -> String: return "%s: %s" % [u.name, ("waiting for its turn" if not c.need.has(u.kind) else "on scene") if u.state == "there" else ("has not taken it yet" if u.state == "told" else ("on the way" if u.player else "there in %s" % secs(maxf(0.0, u.left))))]
+				var say := func() -> String: return "%s: %s" % [u.name, ("waiting for its turn" if not c.need.has(u.kind) else "on scene") if u.state == "there" else ("hasn't taken it yet" if u.state == "told" else ("on the way" if u.player else "there in %s" % secs(maxf(0.0, u.left))))]
 				n.text = say.call()
 				_clocks.append([n, say])
 				var back := pages.w._button("Call back", func() -> void: t.recall(u))
 				back.set_meta("id", "back " + u.name)
 				row.add_child(back)
 		if c.more != "":
-			b.add_child(pages.w._words(("Next it needs %s." if c.step > 0 else "They need %s.") % c.more, 18, UI.AMBER))
+			b.add_child(pages.w._words(("Now they need %s." if c.step > 0 else "They need %s.") % c.more, 18, UI.AMBER))
 		var others := t.calls.filter(func(o: Dictionary) -> bool: return not is_same(o, c) and o.state != "ringing" and o.place == c.place)
 		var row := HFlowContainer.new()
 		b.add_child(row)
@@ -324,7 +324,7 @@ class Console extends HBoxContainer:
 		var send := pages.w._button("Send", _send, can)
 		send.disabled = not can
 		col.add_child(send)
-		col.add_child(pages.w._words("Keys: A answers, 1 2 3 set the priority, S sends.", 15, UI.MUTED))
+		col.add_child(pages.w._words("Keys: A to answer, 1 2 3 for priority, S to send.", 15, UI.MUTED))
 
 
 ## What dispatch is working on, as every player in the city may see it.
