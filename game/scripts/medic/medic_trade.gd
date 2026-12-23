@@ -38,6 +38,7 @@ func _init() -> void:
 	id = "medic"
 	title = "Paramedic"
 	icon = "medic"
+	group = "Emergency services"
 	company = "City Ambulance"
 	blurb = "Lights, siren and a steady hand: from the call to the hospital door."
 	pitch = "You ride the city's ambulance out of Fire Station 4. Find out what is wrong, measure it, treat it by the standing orders, and take people to Millyard General. It is a game, not medical training."

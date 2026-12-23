@@ -1,7 +1,7 @@
 class_name DeviceTest
 extends RefCounted
 ## The phone, the truck's tablet and the desk computer, worked with a pointer and the keys as a player does.
-## Run with --auto=devices --devices.
+## Run with --auto=devices.
 
 var t: Node
 var game: Game
@@ -14,6 +14,9 @@ func _init(test: Node) -> void:
 
 func call_() -> void:
 	var d := game.devices
+	# Other tests get the pages over the whole view; this one is about the devices themselves.
+	GameState.args["devices"] = "1"
+	t.ok(d.on(), "the pages are on devices")
 	await t.frames(30)
 	t.ok(d.by_truck(), "the day starts beside the truck")
 	await t.key(KEY_TAB)
