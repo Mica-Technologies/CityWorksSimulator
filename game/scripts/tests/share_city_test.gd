@@ -119,10 +119,10 @@ func _go() -> void:
 	g.water.net.turn(33, 0.0)
 	await until(func() -> bool: return g.main.premises.places.any(func(q: Premises.Place) -> bool: return q.ready and not Share.building(q).doors.is_empty()))
 	for q in g.main.premises.places:
-		if q.ready and house == null and not Share.building(q).doors.is_empty():
+		# The nearest: one far off may be taken down again before anybody comes.
+		if q.ready and not Share.building(q).doors.is_empty() and (house == null or q.gap(g.where()) < house.gap(g.where())):
 			house = q
-			q.system.silenced = true
-			q.system.drill = true
+	house.system.silenced = true
 	# And a switch thrown at a cabinet, with nothing replaced.
 	thrown = g.signals.awake[0] if not g.signals.awake.is_empty() else null
 	if thrown:
@@ -196,7 +196,7 @@ func _joins() -> bool:
 	ok(await until(func() -> bool: return guest.got.has("welcome")), "and is let in: %s" % guest.got.get("no", ""))
 	ok(guest.facts.get("water.valves", {}).get(33) == 0.0, "a valve that was shut before they came is shut for them")
 	var places: Variant = Party._unpack(guest.got.welcome.places)
-	ok(house != null and places is Dictionary and places.has(house.id) and places[house.id].sys.silenced and Fit.building(house, places[house.id]), "so is what was done in a building")
+	ok(house != null and places is Dictionary and places.has(house.id) and places[house.id].sys.silenced and Fit.building(house, places[house.id]), "so is what was done in a building: %s, standing %s, %s" % [house.id if house else "none", house != null and house.ready, places[house.id].sys if places is Dictionary and house and places.has(house.id) else "not told"])
 	var sites: Variant = Party._unpack(guest.got.welcome.sites)
 	ok(thrown != null and sites is Dictionary and sites.has(thrown.id) and sites[thrown.id].cab.shorts == [[2, 3]], "and what was done at a cabinet")
 	guest.got.erase("welcome")
