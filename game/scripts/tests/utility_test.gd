@@ -142,6 +142,21 @@ func _power() -> void:
 			ok(not w.jobs._span_of(w.jobs.sec_at(pole)).is_empty(), "%s: a span to break after pole %d" % [k, pole])
 
 
+	# The truck is up the hill from the work: whoever closes the job stays where they are.
+	var p := game.player
+	w.take(w.make("light_led"))
+	p.global_position = game.truck.global_position - Vector3(20, 5, 0)
+	var was := p.global_position
+	w.give_up()
+	ok(p.global_position.distance_to(was) < 0.1, "nobody is moved at the end of a job on a hill")
+	w.take(w.make("vault"))
+	var top: Vector3 = w.active.at
+	w.active.room = Transform3D(Basis.IDENTITY, top - Vector3(0, PowerJobs.DEEP, 0))
+	p.global_position = w.active.room * Vector3(-1.7, 0.1, -0.6)
+	w.give_up()
+	ok(p.global_position.y > top.y - 1.0, "nobody is left in a vault that is gone")
+
+
 func _cell() -> void:
 	await _begin(game.cell)
 	var p := game.player.global_position
