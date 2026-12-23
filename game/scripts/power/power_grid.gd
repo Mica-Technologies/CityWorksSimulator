@@ -332,7 +332,8 @@ func _work_out() -> void:
 		return
 	_state.update(_image)
 	var squares := {}
-	for k: Vector2i in world.near_squares():
+	# Those that are still on their way as well: they are put right when they are here.
+	for k: Vector2i in world._near:
 		for i: int in _lights_in.get(k, PackedInt32Array()):
 			if redo.has(light_tx(i)):
 				squares[k] = true

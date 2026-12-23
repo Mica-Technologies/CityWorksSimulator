@@ -446,6 +446,9 @@ func _process(delta: float) -> void:
 		_speed.text = "%d mph" % roundi(absf(pl.truck.speed) * 2.237)
 	elif pl.bike:
 		_speed.text = "%d mph" % roundi(absf(pl.bike.speed) * 2.237)
+	elif pl.perch.has("metro"):
+		_speed.text = game.metro.dial()
+		_speed.visible = _speed.text != ""
 	var w: Variant = game.helper.where()
 	_mark_at = w if w != null else Vector3.INF
 	_mark.queue_redraw()
@@ -507,6 +510,8 @@ func _slow() -> void:
 			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
 		elif game.crew and not game.crew.hints().is_empty():
 			s = game.crew.hints()
+		elif pl.perch.has("metro"):
+			s = game.main.metro.hints()
 		elif not pl.perch.is_empty():
 			s = [[Keys.title("down"), "come down"], ["%s %s %s %s" % [Keys.title("forward"), Keys.title("left"), Keys.title("back"), Keys.title("right")], "move the bucket"], ["%s %s" % [Keys.title("jump"), Keys.title("crouch")], "up, down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
 		else:

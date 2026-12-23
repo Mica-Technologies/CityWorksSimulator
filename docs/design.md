@@ -131,6 +131,15 @@ nobody plows, by how many cars it has, and the marking compares with those too. 
 clock. `snow_sheet.gd` draws it from a small picture of the cells. Where a turn lane opens, the lanes swing out;
 `straight` and `real` convert between the road as it is and the strips.
 
+**Metro.** `metro_sim.gd` steps the trains, blocks, signals and doors ten times a second as plain data, and knows nothing of
+the scene. The timetable is not written down: one train is run alone over each line, and the others are spread over that. So
+the whole metro follows from the clock. With nobody near a way in it stands still and costs nothing, and is put where the
+timetable has it when somebody comes. A block holds one train. The cab's limit comes from how much is clear ahead, and a train
+over it brakes by itself. `metro_cars.gd` draws the few trains nearby. `metro_squares.gd` loads tunnels and stations on worker
+threads, around the player and ahead of the train, and below ground the city above is put away. A rider's place is kept in
+the car, not in the city, so walking about in a moving train never fights the physics. A new line needs only an entry in the
+map's settings; see [maps](maps.md).
+
 **Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
 transformers, broken parts. `ledger.gd` finds what has changed in them and sends only that, by way of the host, whose
 order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`

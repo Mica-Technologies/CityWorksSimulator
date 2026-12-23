@@ -79,6 +79,10 @@ func _go() -> void:
 		GameState.trade = "snow"
 		await game.begin("practice")
 		await PlowPlay.new(self).call(part)
+	elif part.begins_with("metro"):
+		GameState.trade = "signal" if part == "metro_ride" else "metro"
+		await game.begin("practice")
+		await MetroPlay.new(self).call_(part)
 	elif part in ["net_host", "net_join"]:
 		await NetTest.new(self).call(part.trim_prefix("net_"))
 	elif part.begins_with("engine"):

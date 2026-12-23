@@ -315,6 +315,12 @@ func _streets() -> void:
 				var f: Vector3 = q[1]
 				var pos: Vector3 = q[0] + f * maxf(0.0, at - l.length) + Vector3(-f.z, 0, f.x) * 0.5
 				var wait := at < l.length and at > l.length - 2.0 and s.aspect(l.ap, l.is_left) not in ["G", "GA"]
+				# A rider stops behind a car that is in the way: only what the cars do is looked at here.
+				for c in tr.cars:
+					var to := c.pos - pos
+					var ahead := to.dot(f)
+					if ahead > 0.0 and ahead < c.length * 0.5 + 2.0 and absf(to.dot(Vector3(-f.z, 0, f.x))) < 1.6 and absf(to.y) < 3.0:
+						wait = true
 				var v := 0.0 if wait else pace
 				at += v * Traffic.STEP
 				if at > l.length + 40.0:
