@@ -326,6 +326,7 @@ func _tablet() -> void:
 	bar.add_child(day)
 	if not game.work.practice:
 		bar.add_child(UI.label("$" + Hud.money(game.work.money), 22, UI.TEXT, true))
+	FuelPage.badge(game.fueling, bar)
 	bar.add_child(_button("Close", close))
 	var list := ["Jobs", "Map", "Timing", "Guide"] if game.jobs.practice else ["Jobs", "Map", "Parts", "Timing", "Office", "Guide"]
 	if game.crew:
@@ -512,6 +513,7 @@ func _day_done(r: Dictionary) -> void:
 			[game.crew.grant if game.crew else "From the city for next week", "$" + Hud.money(w.grant)],
 		])
 	game.upkeep.day_done(r, v)
+	game.fueling.day_done(v)
 	if r.on_call:
 		v.add_child(_words("You're on call tonight. Keep the phone by the bed.", 17, UI.AMBER))
 	v.add_child(_button("Go home", func() -> void: game.go_home(), true))

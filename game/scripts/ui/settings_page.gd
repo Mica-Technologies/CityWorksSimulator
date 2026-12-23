@@ -167,6 +167,7 @@ func _game() -> void:
 	_slide("Traffic", "How many cars are on the roads. Fewer cars are easier on the processor.", "traffic_density", 0.3, 1.6, 0.1, "%")
 	_pick("Crashes", "How often drivers make mistakes.", "crashes", ["None", "Rare", "Now and then", "Often"])
 	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. It slows you down a little and never stops you.", "needs", ["Off", "Relaxed", "Realistic"])
+	_pick("Fuel", "Your truck uses fuel, and you fill it up at a station or in your own yard. If it runs out, you can have some brought to you.", "fuel", ["Off", "Relaxed", "Realistic"])
 
 
 func _controls() -> void:
@@ -341,7 +342,7 @@ func _tick(name_: String, note: String, key: String) -> void:
 func _reset() -> void:
 	if page == "Graphics":
 		Graphics.choose(1)
-	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes", "needs"],
+	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes", "needs", "fuel"],
 			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind", "radio", "radio_db", "captions", "voice", "voice_db"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot", "held_devices"]}.get(page, []):
 		GameState.set(k, GameState.fresh[k].duplicate() if GameState.fresh[k] is Dictionary else GameState.fresh[k])
 	GameState.save_settings()

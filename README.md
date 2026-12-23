@@ -80,6 +80,11 @@ Pack a lunch at the shop, fill your water bottle and your thermos, or stop at on
 and a sandwich out of your own pocket. Take your break in the truck. Running low slows you down a little and never
 stops you. Settings, Game, Food, drink and rest makes it stricter or turns it off.
 
+**Fuel.** Every truck has a tank and a gauge. Fill it for free at the pump in your own yard, or at one of seven stations,
+where the company card pays. Park with the filler toward the pump, get out, and take the right nozzle: gasoline or
+diesel. The Fuel page on the phone finds the nearest one. If you do run dry, you coast to the curb and have some
+brought out. Settings, Game, Fuel makes it stricter or turns it off.
+
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
