@@ -75,6 +75,14 @@ func alike(_kind: String) -> Array:
 	return []
 
 
+func scenery() -> Array:
+	return [_scene] if is_instance_valid(_scene) else []
+
+
+func in_the_way() -> Array:
+	return zone.obstacles() if is_instance_valid(zone) else []
+
+
 func outfit() -> void:
 	var old := game.truck
 	truck = RoadTruck.make()
@@ -726,7 +734,7 @@ func card_line(_j: Dictionary) -> String:
 func hints() -> Array:
 	var k := hands.held
 	if k == "":
-		return [[Keys.title("tablet"), "tablet"], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
+		return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
 	var out := []
 	if RoadTruck.HOLDS.has(k):
 		out.append([Keys.title("use"), "set down"])

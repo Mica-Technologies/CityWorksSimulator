@@ -267,9 +267,10 @@ func _tools() -> void:
 	ok(absf(d.peak_m - 29.0) < 0.1 and s.return_loss("tx", true) < 12.0, "a crushed cable is still bad with the load on: %.1f" % s.return_loss("tx", true))
 	s.renew("tx.coax")
 	var there := s.pos + Vector3(2500, 0, 0)
-	var was: float = net.strength(there).table.southwest
+	var before := net.strength(there)
+	var was: float = before.table.southwest
 	RadioFaults.inject(net, "tower_amp", "southwest")
-	ok(was - float(net.strength(there).table.southwest) > 12.0 and absf(net.strength(there).out - net.strength(there).out) < 0.1, "a dead tower amplifier is deaf, not dumb")
+	ok(was - float(net.strength(there).table.southwest) > 12.0 and absf(float(net.strength(there).out) - float(before.out)) < 0.1, "a dead tower amplifier is deaf, not dumb")
 	ok(RadioTools.sensitivity(s) > -106.0 and RadioTools.sensitivity(s, "shelter") == -118.0, "and the test in the shelter is good")
 	s.renew("amp")
 	RadioFaults.inject(net, "cavity", "southwest")
@@ -348,7 +349,7 @@ func _rms(f: PackedFloat32Array) -> float:
 func _art() -> void:
 	const BY := {
 		"wet_jumper": [["jumper", "replace"]], "crushed_coax": [["coax", "replace"]], "arrestor": [["arrestor_rx", "replace"]], "tower_amp": [["tower_amp", "replace"]],
-		"rectifier": [["rect2", "replace"]], "battery": [["block21", "replace"]], "ground_bar": [["ground", "replace"]],
+		"rectifier": [["rect2", "replace"], ["rect3", "replace"]], "battery": [["block21", "replace"]], "ground_bar": [["ground", "replace"]],
 	}
 	var net := _fresh()
 	for s in net.sites:
@@ -369,8 +370,20 @@ func _art() -> void:
 			tris += q.mesh.get_faces().size() / 3
 		print("%s: %d parts to use, %d meshes, %d triangles" % [s.id, a.uses.size(), mm.size(), tris])
 		a.free()
-	print("fault ids: ", RadioFaults.LIST.keys())
-	for id: String in RadioFaults.LIST:
+	for id: String in BY:
 		var fresh := _fresh()
 		_crew(fresh)
-		print("  ", id, " on ", RadioFaults.LIST[id].on, " at ", RadioFaults.places(fresh, id).slice(0, 3))
+		var job := RadioFaults.inject(fresh, id, "southwest")
+		var a := SiteArt.build(fresh, "southwest")
+		add_child(a)
+		for other: String in BY:
+			if other != id:
+				for q: Array in BY[other]:
+					a.work(q[0], q[1])
+		fresh.tick(1.0)
+		ok(not RadioFaults.mended(fresh, job), id + " is not mended by the repair of anything else")
+		for q: Array in BY[id]:
+			a.work(q[0], q[1])
+		fresh.tick(1.0)
+		ok(RadioFaults.mended(fresh, job), "%s is mended by %s" % [id, BY[id]])
+		a.free()

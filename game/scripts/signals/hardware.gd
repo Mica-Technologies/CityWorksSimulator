@@ -67,6 +67,14 @@ static func mat(key: String) -> Material:
 		"w_white": m.albedo_color = Color(0.8, 0.8, 0.78); m.roughness = 0.5
 		"w_black": m.albedo_color = Color(0.02, 0.02, 0.02); m.roughness = 0.5
 		"w_grey": m.albedo_color = Color(0.27, 0.28, 0.29); m.roughness = 0.65
+		"bark":
+			var b := ShaderMaterial.new()
+			b.shader = load("res://shaders/bark.gdshader")
+			b.set_shader_parameter("painted", false)
+			b.set_shader_parameter("color", Color(0.40, 0.35, 0.30))
+			b.set_shader_parameter("grain", Vector3(1.0, -0.2, -0.1))
+			_mats[key] = b
+			return b
 		"globe":
 			return Mats.of("lamp")
 		"far_top": m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.9

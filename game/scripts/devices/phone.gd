@@ -11,7 +11,7 @@ extends Handheld
 
 const SCREEN := Vector2(0.0665, 0.144)
 const PIXELS := Vector2i(430, 932)
-const APPS := [["Jobs", "report"], ["Map", "map"], ["Messages", "message"], ["Calls", "phone"], ["Weather", "cloud"], ["Money", "wallet"], ["Camera", "camera"], ["Light", "lightbulb"]]
+const APPS := [["Jobs", "report"], ["Map", "map"], ["Messages", "message"], ["Calls", "phone"], ["Weather", "cloud"], ["Money", "wallet"], ["You", "person"], ["Camera", "camera"], ["Light", "lightbulb"]]
 
 ## Newest first: {from, text, at, unread}.
 static var inbox: Array[Dictionary] = []
@@ -170,6 +170,7 @@ func show_app(name_: String) -> void:
 		"Phone": _own(v)
 		"Weather": _weather(v)
 		"Money": _money(v)
+		"You": _you(v)
 		"Camera": _camera(v)
 	# The bar at the foot: a long press-free way home, as on a real one.
 	var foot := Button.new()
@@ -300,6 +301,8 @@ func _home(v: VBoxContainer) -> void:
 	g.add_theme_constant_override("v_separation", 18)
 	v.add_child(g)
 	for q: Array in APPS:
+		if q[0] == "You" and not game.upkeep.on():
+			continue
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 5)
@@ -338,6 +341,8 @@ func _jobs(v: VBoxContainer) -> void:
 			c.add_child(UI.label(j.title, 21, UI.TEXT, true))
 			_say(c, "%s\n%s away, pays $%s" % [j.place, j.far, j.pay], 16, UI.MUTED)
 			_say(c, "“%s”" % j.text, 17)
+			if j.get("bike", "") != "":
+				_say(c, j.bike, 16, UI.GREEN if j.bike.begins_with("Fine") else UI.AMBER)
 			_button(c, "Take it", func() -> void:
 				j.take.call()
 				show_app("Jobs"), true)
@@ -345,6 +350,8 @@ func _jobs(v: VBoxContainer) -> void:
 	b.add_child(UI.label(a.title, 24, UI.TEXT, true))
 	_say(b, a.place, 17, UI.MUTED)
 	_say(b, "“%s”" % a.text, 18)
+	if a.get("bike", "") != "":
+		_say(b, a.bike, 17, UI.GREEN if a.bike.begins_with("Fine") else UI.AMBER)
 	_button(b, "Show on the map", func() -> void: show_app("Map"))
 	for q: Array in a.get("actions", []):
 		_button(b, q[0], q[1], q.size() > 2 and q[2])
@@ -433,7 +440,7 @@ func _weather(v: VBoxContainer) -> void:
 	_title(v, "Weather")
 	var sky: SkyDome = game.main.sky
 	var c := _card(v)
-	c.add_child(UI.label(["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
+	c.add_child(UI.label("Snow" if sky.snowing > 0.0 else ["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
 	_say(c, "%s, now" % game.main.map.name, 17, UI.MUTED)
 	_say(v, "Sunrise and sunset change what drivers see. Low sun blinds cameras that face it.", 16, UI.MUTED)
 
@@ -449,6 +456,13 @@ func _money(v: VBoxContainer) -> void:
 
 
 # ---------------------------------------------------------------- the camera
+
+## Food, drink and rest.
+func _you(v: VBoxContainer) -> void:
+	_title(v, "You")
+	if game.upkeep.on():
+		NeedsPage.you(game.upkeep, _scroll(v), show_app.bind("You"), put_away, true)
+
 
 func _camera(v: VBoxContainer) -> void:
 	_lens_port = SubViewport.new()

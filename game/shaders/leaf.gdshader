@@ -5,11 +5,13 @@ render_mode cull_disabled, depth_prepass_alpha;
 uniform sampler2D leaf_tex : source_color, filter_linear_mipmap;
 uniform sampler2D pine_tex : source_color, filter_linear_mipmap;
 varying vec4 tint;
+varying flat float for_shadow;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float s = sin(TIME * 1.3 + w.x * 0.35 + w.z * 0.27) + 0.5 * sin(TIME * 3.1 + w.x * 1.7 + w.y);
 	VERTEX.xz += s * 0.012 * max(VERTEX.y - 1.0, 0.0) * 0.35;
 	tint = COLOR;
+	for_shadow = IN_SHADOW_PASS ? 1.0 : 0.0;
 }
 void fragment() {
 	bool pine = UV2.y < 0.0;
@@ -20,9 +22,16 @@ void fragment() {
 	col *= 0.62;
 	// Some leaves turn their pale side; the whole crown is not one green.
 	col = mix(col, col.grb * vec3(0.95, 1.05, 0.9), pine ? 0.0 : 0.10);
+	if (snow > 0.0) col = mix(col, vec3(0.72, 0.75, 0.80), snow * smoothstep(0.35, 0.75, t.g) * 0.75);
 	ALBEDO = clamp(col, 0.0, 1.0);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
+	if (for_shadow > 0.5) {
+		// Single leaves are smaller than what a shadow is made of, and came out as specks on the bark and the lawn.
+		// Their clumps throw it instead: at this size and threshold they cover the same share of the card.
+		ALPHA = pine ? textureLod(pine_tex, UV, 3.0).a : textureLod(leaf_tex, UV, 3.0).a;
+		ALPHA_SCISSOR_THRESHOLD = 0.5;
+	}
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.15;
 	BACKLIGHT = col * vec3(1.15, 1.25, 0.5);

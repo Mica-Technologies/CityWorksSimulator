@@ -17,6 +17,9 @@ var hour := 10.0
 var weather := CLEAR
 var daylight := 1.0
 var wetness := 0.0
+var snowing := 0.0                  # how hard: 0 is not at all. The snow itself is Winter's
+var slush := 0.0                    # how wet melting snow keeps the ground
+var _snow_shown := 0.0
 var _sun := DirectionalLight3D.new()
 var _mat := ShaderMaterial.new()
 var _rain := GPUParticles3D.new()
@@ -166,10 +169,10 @@ static func sun_height(h: float) -> float:
 
 
 func _process(delta: float) -> void:
-	var goal := 1.0 if weather >= RAIN else 0.0
+	var goal := 1.0 if weather >= RAIN else slush
 	wetness = move_toward(wetness, goal, delta * (0.05 if goal > wetness else 0.012))
 	RenderingServer.global_shader_parameter_set("wet", wetness)
-	if absf(hour - _shown.x) > 0.02 or _shown.y != weather:
+	if absf(hour - _shown.x) > 0.02 or _shown.y != weather or absf(snowing - _snow_shown) > 0.05:
 		refresh()
 	var cam := get_viewport().get_camera_3d()
 	if cam:
@@ -185,6 +188,7 @@ func settle() -> void:
 
 func refresh() -> void:
 	_shown = Vector2(hour, weather)
+	_snow_shown = snowing
 	var up := sun_height(hour)
 	var day := smoothstep(-6.0, 14.0, up)
 	var dusk: float = (1.0 - smoothstep(3.0, 16.0, absf(up))) * [1.0, 0.4, 0.06, 0.0][weather]
@@ -207,7 +211,7 @@ func refresh() -> void:
 	env.ambient_light_sky_contribution = lerpf(0.25, 0.55, day)
 	env.ambient_light_color = Color(0.30, 0.33, 0.44).lerp(Color(0.88, 0.89, 0.92), day)
 	env.ambient_light_energy = 0.40 + 0.32 * daylight
-	env.fog_density = [0.00030, 0.00040, 0.0011, 0.0019][weather]
+	env.fog_density = [0.00030, 0.00040, 0.0011, 0.0019][weather] + 0.0062 * snowing
 	env.fog_light_color = Color(0.030, 0.034, 0.048).lerp(Color(0.50, 0.62, 0.78), day).lerp(Color(0.95, 0.62, 0.44), dusk * 0.45) * (0.4 + 0.6 * SKY[weather])
 	env.fog_light_energy = 0.9
 	env.volumetric_fog_density = [0.0010, 0.0014, 0.0030, 0.0045][weather] * (1.0 + 1.5 * dusk)
