@@ -71,6 +71,7 @@ func _shapes() -> void:
 	crowd.resize(5000)
 	crowd.fill([7, 3, Vector3.ONE, 0.2, false])
 	ok(Wire.sane("clock", [1.0, -1.0, 0, [], [0.5, 0.0, -3.0, 0.1, 0.0, 0.2]]) and not Wire.sane("clock", [1.0, -1.0, 0, [], [0.5]]) and not Wire.sane("clock", [1.0, -1.0, 0, [], 7]), "snow is told whole or not at all")
+	ok(not Wire.sane("clock", [1e30, 600.0, 0, []]) and not Wire.sane("clock", [10.0, 1e30, 0, []]) and not Wire.sane("clock", [1 << 62, 600.0, 0, []]) and not Wire.num(1e30) and not Wire.num(-(1 << 62)), "no time is so late that counting up to it never ends")
 	ok(not Wire.sane("folk", crowd), "a crowd larger than a street")
 	ok(not Wire.sane("desk", ["do", "send", 1, ["no such call", [], 1]]) and Wire.sane("desk", ["do", "send", 1, ["wires", ["Line 1"], 1]]), "a call of a kind there is none of")
 
