@@ -59,7 +59,7 @@ func farebox() -> Vector3:
 
 
 func eye() -> Vector3:
-	return Vector3(-0.74, 1.99, nose() + 1.46)
+	return Vector3(-0.74, 1.90, nose() + 1.41)
 
 
 func floor_at(z: float) -> float:
@@ -300,7 +300,7 @@ func _mirrors(n: float) -> void:
 		s.tube([Vector3(k * (W - 0.05), 2.45, n + (0.05 if k > 0.0 else 0.30)), Vector3(at.x, 2.42, at.z), at + Vector3(0, 0.18, 0)], 0.018, "trim", 8)
 		s.box(at, Vector3(0.115, 0.20, 0.035), "trim", 0.03)
 		s.box(at + Vector3(0, -0.29, 0), Vector3(0.105, 0.075, 0.035), "trim", 0.03)
-		s.box(at + Vector3(0, -0.29, 0.034), Vector3(0.09, 0.06, 0.003), "chrome", 0.002)
+		s.box(at + Vector3(0, -0.29, 0.034), Vector3(0.09, 0.06, 0.003), "mirror", 0.002)
 	s.node(self, 0.2)
 
 
