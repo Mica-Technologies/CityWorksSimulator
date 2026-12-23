@@ -355,10 +355,12 @@ func add_closer() -> void:
 	closer = true
 	if style in [SWING, SLIDE]:
 		return   # theirs is out of sight
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 0.55, 0.54)
-	mat.metallic = 0.6
-	mat.roughness = 0.45
+	if _closer_mat == null:
+		_closer_mat = StandardMaterial3D.new()
+		_closer_mat.albedo_color = Color(0.55, 0.55, 0.54)
+		_closer_mat.metallic = 0.6
+		_closer_mat.roughness = 0.45
+	var mat := _closer_mat
 	for l in leaves:
 		var s := swing * l.side
 		l.body.add_child(_bar(Vector3(0.27, 0.055, 0.045), mat, Vector3(SPINDLE.x - l.width / 2.0, height / 2.0 - 0.085, 0.047 * s)))
@@ -369,11 +371,17 @@ func add_closer() -> void:
 	_set_angle(0.0)
 
 
+## Every closer is the same: one material, and one mesh for each of its parts.
+static var _closer_mat: StandardMaterial3D
+static var _bars := {}
+
+
 static func _bar(size: Vector3, mat: Material, pos: Vector3) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
+	if not _bars.has(size):
+		_bars[size] = BoxMesh.new()
+		_bars[size].size = size
+	mi.mesh = _bars[size]
 	mi.material_override = mat
 	mi.position = pos
 	return mi
