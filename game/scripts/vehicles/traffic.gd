@@ -94,6 +94,7 @@ var _near_sum := 0.0
 var _into := {}                             # node -> lanes that end there
 var _edges_at := {}                         # map square -> edges
 var _on_node := {}                          # node -> cars on a way across it
+var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
 var _planned := false
@@ -1091,7 +1092,7 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 	if left > 22.0:
 		return left < c.v * c.v / 5.0 + 6.0
-	if _blocked(c, w, false):
+	if _blocked(c, w, false) or _player_comes(c, l, w):
 		return true
 	for id: int in _into[l.to]:
 		if id == c.lane:
@@ -1118,6 +1119,27 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 				continue    # each waits for the other for ever
 			var t := (o.length - a.s) / maxf(a.v, 1.5)
 			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way):
+				return true
+	return false
+
+
+## Whether somebody a player drives comes through where this way goes, and need not wait for this car: from ahead, for
+## a left turn, and from everywhere for a car with a stop sign. One that slows down to stop does not count for long.
+func _player_comes(c: Car, l: Lane, w: Dictionary) -> bool:
+	for i in range(0, driven.size(), 3):
+		var at := driven[i]
+		var v := driven[i + 1]
+		if absf(at.y - c.pos.y) > 4.0 or at.distance_squared_to(c.pos) > 10000.0:
+			continue
+		var same := v.normalized().dot(c.dir)
+		if same > 0.7 or same > -0.5 and not (l.stops and l.site == null):
+			continue
+		var a := Vector2(at.x, at.z) - Vector2(driven[i + 2].x, driven[i + 2].z)
+		var b := Vector2(at.x, at.z) + Vector2(driven[i + 2].x, driven[i + 2].z) + Vector2(v.x, v.z) * (5.0 if w.mv == "L" else 4.2)
+		var pts: PackedVector3Array = w.pts
+		for k in pts.size() - 1:
+			var p := Geometry2D.get_closest_points_between_segments(a, b, Vector2(pts[k].x, pts[k].z), Vector2(pts[k + 1].x, pts[k + 1].z))
+			if p[0].distance_squared_to(p[1]) < 5.8:
 				return true
 	return false
 
@@ -1263,6 +1285,16 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	for a: Car in o.cars:
 		# Room to brake in as well, for whichever comes up on the other.
 		if a.s - a.length - s < 3.0 + c.v * 0.3 + maxf(0.0, c.v * c.v - a.v * a.v) / 14.0 and s - c.length - a.s < 3.0 + a.v * 0.5 + maxf(0.0, a.v * a.v - c.v * c.v) / 14.0:
+			return false
+	# Nor into what a player drives, or anybody who stands there.
+	var fast := 0.0 if driven.is_empty() else driven[1].length()
+	var here: Array = along(o.pts, o.cum, s)
+	for x: Array in obstacles:
+		var to: Vector3 = x[0] - here[0]
+		if absf(to.y) > 4.0 or to.length_squared() > 1600.0 or x.size() > 3 and x[3] == c:
+			continue
+		var ahead: float = to.dot(here[1])
+		if absf(to.dot(Vector3(-here[1].z, 0, here[1].x))) < 1.2 + float(x[1]) and ahead > -c.length - 4.0 - fast * 0.6 and ahead < 5.0 + c.v * 0.5:
 			return false
 	if riders.at(along(o.pts, o.cum, s)[0] - c.dir * c.length * 0.3, 5.0 + c.length * 0.5):
 		return false
