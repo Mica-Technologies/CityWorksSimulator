@@ -214,7 +214,7 @@ func pack_shown(r: TrashRig, cost := [0, 0, 0]) -> int:
 func _piles() -> void:
 	var was := GameState.quality
 	GameState.quality = 2
-	var mix := ["bag", "bag_white", "carton", "bag", "bag_leaf", "bag_white", "bottles", "bag", "chair", "bag_white", "flats", "cans"]
+	var mix := ["bag", "bag_white", "carton", "bag", "bag_leaf", "bag_white", "bottles", "bag", "chair", "bag_white", "flats", "cans", "bookcase", "wood", "mattress"]
 	for kind: String in TrashModels.KINDS:
 		for part: float in [0.25, 0.5, 0.95]:
 			for at_once: bool in [false, true]:
@@ -222,17 +222,32 @@ func _piles() -> void:
 				var n := 0
 				var cost := 0
 				var steps := 0
-				while r.packer.hopper_full() < part and n < 60:
+				var far := 0.0
+				var who := ""
+				while r.packer.hopper_full() < part and n < 45:
 					put(r.packer, mix[n % mix.size()])
 					n += 1
 					if at_once and n % 20:
 						continue
 					for q in (90 if at_once else 30):
 						r.crush.step(STEP)
+						if q > 14:
+							for b in r.crush.pile.bodies:
+								var o := r.crush.pile.outside(b)
+								if o > far:
+									far = o
+									who = b.kind
 						cost += r.crush.took
 						steps += 1
 				for q in 500:
 					r.crush.step(STEP)
+					if q > 14:
+						for b in r.crush.pile.bodies:
+							var o := r.crush.pile.outside(b)
+							if o > far:
+								far = o
+								who = b.kind
+				check(far < 0.03, "%s %d%%: nothing sticks out of the hopper: a %s by %.3f m" % [kind, part * 100, who, far])
 				var inside := r.crush.pile.worst()
 				check(inside < 0.05, "%s %d%% %s: %d things, %.3f m inside each other" % [kind, part * 100, "at once" if at_once else "one by one", n, inside])
 				check(not r.crush.pile.awake, "%s: they lie still" % kind)

@@ -441,9 +441,8 @@ func toss(i: TrashItem) -> void:
 		b = Basis(Vector3.UP, PI / 2.0)
 	elif z.y > z.x:
 		b = Basis(Vector3.BACK, PI / 2.0)
-	var x := clampf(to_local(i.global_position).x, -0.75, 0.75)
-	if maxf(z.x, maxf(z.y, z.z)) > 1.0:
-		x = 0.0
+	var room := maxf(0.0, rig.crush.pile.side - maxf(z.x, maxf(z.y, z.z)) * 0.55)
+	var x := clampf(to_local(i.global_position).x, -room, room)
 	i.freeze = false
 	i.collision_layer = Usable.LAYER
 	i.collision_mask = 1 | 2 | Usable.LAYER
@@ -591,17 +590,17 @@ func _one_out() -> void:
 		i.global_transform = Transform3D(Basis.from_euler(Vector3(randf() * 3.0, randf() * 6.0, randf() * 3.0)), from.global_transform * Vector3(randf_range(-0.12, 0.12) * (1.0 if small else 5.0), 0.7, 0.0) if from else top)
 	if seen:
 		seen.queue_free()
-	var aim_at := to_global(hopper_mid() - Vector3(0, 0.6, 0))
-	var d := aim_at - i.global_position
-	d.y = 0.0
-	if small:
-		var out := from.global_basis.y * 0.9 if from else Vector3.ZERO
-		i.linear_velocity = velocity + (d * 1.1 + out * 0.5 if not _miss else global_basis.x * 1.4) + Vector3(0, -0.6, 0)
-	else:
-		var here := to_local(i.global_position)
-		here.x = clampf(here.x, -0.75, 0.75)
-		i.global_position = to_global(here)
-		i.linear_velocity = velocity + d * 1.2 + Vector3(0, -1.6, 0)
+	# It drifts just as far as it must to clear the edge by its own size, in the time it takes to fall there.
+	var down := 0.6 if small else 1.6
+	var here := to_local(i.global_position)
+	var r := i.size.length() * 0.5
+	var lie := rig.crush.pile
+	var z0 := (float(p.body[1]) if p.type == "rear" else packer.ram_from()) + minf(r, 0.6)
+	var z1 := (lie.edge(0.0) if p.type == "rear" else float(p.body[0])) - r - 0.05
+	var to := Vector3(clampf(here.x, -maxf(0.0, lie.side - r), maxf(0.0, lie.side - r)), 0, clampf(here.z, z0, z1) if z1 > z0 else hopper_mid().z)
+	var high := here.y - (float(rig.q.sill.y) + r if p.type == "rear" else hopper_mid().y)
+	var time := maxf(0.22, (sqrt(down * down + 2.0 * 9.8 * maxf(high, 0.0)) - down) / 9.8)
+	i.linear_velocity = velocity + global_basis * (Vector3((to.x - here.x) / time, -down, (to.z - here.z) / time).limit_length(5.0) if not _miss else Vector3(1.4, -down, 0))
 	i.angular_velocity = Vector3(randf_range(-2, 2), randf_range(-1, 1), randf_range(-2, 2))
 	_miss = false
 
@@ -1038,7 +1037,7 @@ func _gather() -> void:
 		var been: float = b.get_meta("been", 0.0) + get_physics_process_delta_time()
 		b.set_meta("been", been)
 		var here := to_local(b.global_position)
-		if been > 0.7 or (here.z < float(rig.q.sill.x) - 0.35 if p.type == "rear" else here.y < 2.6):
+		if been > 0.7 or (here.z < float(rig.q.sill.x) - 0.12 if p.type == "rear" else here.y < 2.6):
 			var at := to_local(b.global_position)
 			if p.type == "rear":
 				var d: Vector2 = rig.q.down

@@ -49,25 +49,27 @@ func spots() -> Array:
 		var o := TrashModels.window_at(t.p)
 		return [["Through the window", Vector3(float(t.p.w) + 0.24, o.get_center().y + 0.24, o.get_center().x + 0.20), Vector3(0.1, o.get_center().y - 0.02, o.get_center().x - 0.04), 82.0],
 			["Beside the tailgate", Vector3(1.05, y + 0.92, s.x + 1.30), at, 50.0],
-			["Straight behind", Vector3(-0.15, y + 0.78, s.x + 1.75), at, 48.0],
+			["Straight behind", Vector3(0, y + 0.78, s.x + 1.75), at, 48.0],
 			camera()]
 	var o := TrashModels.window_at(t.p)
 	var z: float = t.p.body[0]
 	return [["Through the window", Vector3(float(t.p.w) + 0.42, o.get_center().y + 0.22, o.get_center().x - 0.10), Vector3(0, y + 0.50, o.get_center().x + 0.12), 66.0],
 		camera(),
-		["From the plate", Vector3(-0.70, y + 1.72, t.packer.ram_from() + 0.55), Vector3(0.15, y + 0.35, z + 0.35), 74.0]]
+		["From the plate", Vector3(0, y + 1.85, t.packer.ram_from() + 0.35), Vector3(0, y + 0.35, z + 0.35), 74.0]]
 
 
 ## The camera bolted over the hopper.
 func camera() -> Array:
 	if t.p.type == "rear":
 		var q: Dictionary = t.rig.q
-		# In the frame of the window: the plates pass by it, and nothing they press is hidden behind them.
-		var w := TrashModels.window_at(t.p)
-		return ["Hopper camera", Vector3(float(q.x) + 0.10, w.end.y - 0.14, w.get_center().x + 0.12), Vector3(-0.1, w.get_center().y - 0.22, w.get_center().x - 0.06), 92.0]
+		# Square on from the curb side, with the cheek of the tailgate cut away: floor, plates, sill and the wall of
+		# waste stand clear of each other, and nothing the plates press is hidden behind them.
+		var k: float = q.k
+		var at := Vector3(0, float(t.p.floor) + 0.42 * k, float(t.p.body[1]) + 0.92 * k)
+		return ["Hopper camera", at + Vector3(float(q.x) + 1.15, 0.12, 0), at + Vector3(0, 0.12, 0), 62.0, 1.17]
 	var y: float = t.p.floor
 	var z: float = t.p.body[0]
-	return ["Hopper camera", Vector3(0.80, 2.95 if t.p.type == "side" else 3.2, z - 0.25), Vector3(-0.12, y + 0.30, z - 0.62), 84.0]
+	return ["Hopper camera", Vector3(0, 3.55 if t.p.type == "side" else 3.8, t.packer.ram_from() + 0.25), Vector3(0, y + 0.35, z - 0.30), 66.0]
 
 
 static func _view(s: Array) -> Transform3D:
@@ -93,9 +95,11 @@ func screen(c: Camera3D, delta: float) -> bool:
 		var s := camera()
 		c.global_transform = t.global_transform * _view(s)
 		c.fov = s[3]
+		c.near = s[4] if s.size() > 4 else 0.05
 		c.far = 12.0
 	else:
 		c.fov = 95.0
+		c.near = 0.05
 		c.far = 60.0
 	return yes
 
@@ -211,6 +215,7 @@ func go(n: int) -> void:
 	spot = posmod(n, list.size())
 	turn = Vector2.ZERO
 	cam.fov = list[spot][3]
+	cam.near = list[spot][4] if list[spot].size() > 4 else 0.04
 	_place.text = list[spot][0]
 	_aim()
 

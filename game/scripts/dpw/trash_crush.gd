@@ -122,6 +122,12 @@ func _ready() -> void:
 	pile.z0 = _z0
 	pile.z1 = _z1
 	pile.floors = _floor
+	if rear:
+		# The cheeks of the tailgate lean in above the sill, and nothing hangs out past them.
+		var k: float = rig.q.k
+		var y: float = p.floor
+		var z: float = p.body[1]
+		pile.rim = PackedVector2Array([Vector2(y + 0.18 * k, _z1), Vector2(y + 0.80 * k, z + 1.79 * k), Vector2(y + 1.30 * k, z + 1.74 * k), Vector2(float(p.top) - 0.42, z + 1.60 * k)])
 	wall.visible = false
 	add_child(wall)
 	_mid = Vector3(0, _flat + 0.5, float(rig.q.down.x) if rear else float(p.body[0]) - 0.6)
@@ -737,7 +743,7 @@ func _solve(dt: float) -> void:
 				q.v.z = maxf(0.0, q.v.z)
 				if touched and last:
 					q.pressed += dt
-			at.z = minf(at.z, _z1 - q.e.z * 0.5)
+			at.z = minf(at.z, pile.edge(at.y) - q.e.z)
 		else:
 			var stop := wall_z - q.e.z * 0.75
 			if at.z > stop:
@@ -748,7 +754,7 @@ func _solve(dt: float) -> void:
 					q.pressed += dt
 		var side := maxf(0.05, _side - q.e.x)
 		if absf(at.x) > side:
-			at.x = lerpf(at.x, clampf(at.x, -side, side), 0.35)
+			at.x = move_toward(at.x, clampf(at.x, -side, side), 0.10)
 			q.v.x = 0.0
 		if touched:
 			q.v = q.v.lerp((at - was) / dt, 0.5).limit_length(1.6)

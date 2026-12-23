@@ -16,6 +16,7 @@ var z0 := -1.0
 var z1 := 1.0
 var near := -INF                     # how far they may go, when that is less than the floor
 var far := INF
+var rim := PackedVector2Array()      # (height, how far along z a thing may reach there), when the open side leans in
 var floors := PackedFloat32Array()   # the height of the floor, evenly along z
 var awake := false
 
@@ -160,6 +161,7 @@ func step(dt: float) -> void:
 			continue
 		_walls(q)
 		_turn(q, dt)
+		_inside_walls(q)
 		var went := q.p - was[i]
 		var v := went / dt
 		# A push apart is not a throw.
@@ -280,6 +282,12 @@ func _meet(a: Body, c: Body, d: Vector3) -> void:
 		if c.asleep:
 			c.asleep = false
 			c.still = 0
+	if over > 0.06 and absf(n.y) < 0.7:
+		# Wedged between the walls: the upper one gives way upward.
+		var u := a if d.y >= 0.0 else c
+		if not u.held:
+			u.p.y += 0.008
+			u.turned = true
 	if not a.asleep:
 		a.p += n * out * wa
 	if not c.asleep:
@@ -309,15 +317,16 @@ func _flat(q: Body, n: Vector3, d: float, over: float) -> void:
 
 
 func _walls(q: Body) -> void:
+	var a := maxf(z0, near)
+	var c := minf(edge(q.p.y + q.reach(Vector3.UP) * 0.8), far)
+	_fit(q, side, (c - a) / 2.0)
 	var ex := q.reach(Vector3.RIGHT)
 	var ez := q.reach(Vector3.BACK)
 	var give := 0.90 if q.soft else 1.0
 	var room := maxf(0.0, side - ex * give)
-	q.p.x = lerpf(q.p.x, clampf(q.p.x, -room, room), 0.5)
-	var a := maxf(z0, near)
-	var c := minf(z1, far)
+	q.p.x = move_toward(q.p.x, clampf(q.p.x, -room, room), 0.12)
 	if c - a > ez * 2.0 * give:
-		q.p.z = lerpf(q.p.z, clampf(q.p.z, a + ez * give, c - ez * give), 0.5)
+		q.p.z = move_toward(q.p.z, clampf(q.p.z, a + ez * give, c - ez), 0.12)
 	else:
 		q.p.z = lerpf(q.p.z, (a + c) / 2.0, 0.2)
 	# The floor under its middle and under both its ends.
@@ -335,6 +344,61 @@ func _walls(q: Body) -> void:
 		q.hi = Vector2(1, 1)
 		if not q.held:
 			q.p.z -= slope * 0.0022
+
+
+## Turning over must not put a corner through a wall.
+func _inside_walls(q: Body) -> void:
+	var give := 0.90 if q.soft else 1.0
+	var room := maxf(0.0, side - q.reach(Vector3.RIGHT) * give)
+	q.p.x = move_toward(q.p.x, clampf(q.p.x, -room, room), 0.12)
+	var ez := q.reach(Vector3.BACK)
+	var c := minf(edge(q.p.y + q.reach(Vector3.UP) * 0.8), far)
+	if q.p.z > c - ez and c - maxf(z0, near) > ez * 2.0:
+		q.p.z = move_toward(q.p.z, c - ez, 0.12)
+
+
+## How far out a thing may reach at a height.
+func edge(y: float) -> float:
+	if rim.is_empty():
+		return z1
+	for i in range(1, rim.size()):
+		if y < rim[i].x:
+			var u := rim[i - 1]
+			var v := rim[i]
+			return lerpf(u.y, v.y, clampf((y - u.x) / (v.x - u.x), 0.0, 1.0))
+	return rim[-1].y
+
+
+## What is too long for where it is turns, a little every step, until it goes between the walls.
+func _fit(q: Body, x: float, z: float) -> void:
+	var out := _over(q, q.b, x, z)
+	if out <= 0.0:
+		return
+	var best := q.b
+	for t in 6:
+		var turn := Basis([Vector3.UP, Vector3.RIGHT, Vector3.BACK][t >> 1], 0.09 if t & 1 else -0.09) * q.b
+		var o := _over(q, turn, x, z)
+		if o < out:
+			out = o
+			best = turn
+	q.b = best.orthonormalized()
+	q.turned = true
+
+
+static func _over(q: Body, b: Basis, x: float, z: float) -> float:
+	var was := q.b
+	q.b = b
+	var o := maxf(0.0, q.reach(Vector3.RIGHT) - x) + maxf(0.0, q.reach(Vector3.BACK) - z)
+	q.b = was
+	return o
+
+
+## How far a thing is outside of the walls or the lip, or under the floor: for the tests.
+func outside(q: Body) -> float:
+	var s := 0.90 if q.soft else 1.0          # that much of a bag gives
+	var x := absf(q.p.x) + q.reach(Vector3.RIGHT) * s - side
+	var z := q.p.z + q.reach(Vector3.BACK) * s - edge(q.p.y + q.reach(Vector3.UP) * 0.8)
+	return maxf(maxf(x, z), low(q.p.z) - q.p.y)
 
 
 ## It comes to lie flat on what holds it.
