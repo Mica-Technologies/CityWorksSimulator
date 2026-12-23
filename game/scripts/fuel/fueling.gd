@@ -680,7 +680,10 @@ static func receipt(r: Dictionary) -> String:
 
 
 ## Beside a pump that fits, for whoever skips the drive to a station: [where, which way it faces], or nothing.
+## Not for a call there: the pumps are left free.
 func bay(p: Premises.Place) -> Array:
+	if game.crew and is_same(game.crew.active.get("place"), p):
+		return []
 	return room(p) if _live and p.d.plan == FuelStation.PLAN and is_instance_valid(game.truck) else []
 
 

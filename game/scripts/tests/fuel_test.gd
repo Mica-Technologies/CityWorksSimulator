@@ -3,6 +3,8 @@ extends Node
 ##   godot --headless --path game res://scenes/fuel_test.tscn -- --test
 ## What driving, idling and machinery burn, the wrong fuel, running dry and the help that comes, what it costs, and that
 ## switched off none of it is there. With `--city`: the same in the real city, at a real pump (needs a built map).
+## With `--arrive --trade=medic` (or fire, engine, police, tow): whoever is called to a station gets there. `--all` tries
+## every other building too, and `--show` prints where they end up.
 
 var fails := 0
 var checks := 0
@@ -22,6 +24,9 @@ func _ready() -> void:
 		return
 	if GameState.args.has("guests"):
 		_guests.call_deferred()
+		return
+	if GameState.args.has("arrive"):
+		_arrive.call_deferred()
 		return
 	if GameState.args.has("city"):
 		_city.call_deferred()
@@ -454,6 +459,63 @@ class Buyer:
 
 ## Two players at one station, the second only a connection: the host's cars at the pumps reach them, none drives
 ## into where they stand, what the host pays is the company's, and the host's truck is known to have moved.
+## Everybody who can be called to a station gets there when they skip the drive, and stands on clear ground.
+func _arrive() -> void:
+	add_child(load("res://scenes/main.tscn").instantiate())
+	await _until(func() -> bool: return is_instance_valid(Party.game) and Party.game.ready_, 60.0)
+	game = Party.game
+	for t: String in str(GameState.args.get("trade", "medic")).split(","):
+		GameState.trade = t
+		await game.begin("practice")
+		game.crashes.by_chance = false
+		check(game.crew != null and game.crew.mine(), "%s is at work" % t)
+		for p: Premises.Place in game.main.premises.places:
+			if p.d.plan != FuelStation.PLAN and not GameState.args.has("all") or t in ["fire", "engine"] and p.d.plan == "fire_station":
+				continue
+			var j := {}
+			match t:
+				"fire": j = (game.crew as FireTrade).make("detector_dusty", p)
+				"engine": j = game.engine.make_at("false_alarm", p)
+				_: j = {"kind": {"medic": "chest", "police": "burglary", "tow": "battery"}[t], "place": p, "at": p.gate(8.0), "spot": p.d.name, "info": {}}
+			if j.is_empty():
+				check(p.d.plan != FuelStation.PLAN, "%s: there is a job for them at %s" % [t, p.d.name])
+				continue
+			# A real call, taken: some of them move their mark once the building stands.
+			var real: bool = t in ["medic", "fire", "engine"]
+			if real:
+				if t == "medic":
+					j = game.crew.make("chest")
+					j.merge({"where": "inside", "place": p, "at": p.gate(8.0), "spot": p.d.name}, true)
+				game.crew.take(j)
+			for i in 2:
+				await game.crew.go_to(j)
+				for k in 20:
+					await get_tree().process_frame
+			await get_tree().physics_frame
+			var away: float = game.crew.far(j)
+			var off := Vector2(game.truck.global_position.x - p.gate().x, game.truck.global_position.z - p.gate().z).length()
+			check(away < (20.0 if real else 45.0), "%s: arrives at %s, %.0f m away" % [t, p.d.name, away])
+			check(off < 60.0, "%s: the truck is at %s too, %.0f m from its gate" % [t, p.d.name, off])
+			var b := BoxShape3D.new()
+			b.size = Vector3(2.0, 1.2, 6.0)
+			var q := PhysicsShapeQueryParameters3D.new()
+			q.shape = b
+			q.collision_mask = 3
+			var own: Array[RID] = [game.truck.get_rid()]
+			for n in game.truck.find_children("*", "CollisionObject3D", true, false):
+				own.append((n as CollisionObject3D).get_rid())
+			q.exclude = own
+			q.transform = game.truck.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.4, 0))
+			var hit := game.get_world_3d().direct_space_state.intersect_shape(q, 1)
+			check(hit.is_empty(), "%s: stands clear at %s: %s" % [t, p.d.name, hit[0].collider if hit else ""])
+			if GameState.args.has("show"):
+				var at: Vector3 = game.truck.global_position - p.at(0, 0, 0)
+				print("  %s at %s: %.0f m, truck %.0f m, on the plan %.1f %.1f, job %.0f m" % [t, p.d.name, away, off, at.x, at.z, game.player.global_position.distance_to(j.get("at", p.door()))])
+			if real:
+				game.crew.give_up()
+	_end()
+
+
 func _pair() -> void:
 	add_child(load("res://scenes/main.tscn").instantiate())
 	await _until(func() -> bool: return is_instance_valid(Party.game) and Party.game.ready_, 60.0)
