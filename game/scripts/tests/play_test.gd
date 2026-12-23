@@ -85,6 +85,10 @@ func _go() -> void:
 		GameState.trade = "water"
 		await game.begin("practice")
 		await WaterTest.new(self).call_(part)
+	elif part.begins_with("medic"):
+		GameState.trade = "medic"
+		await game.begin("practice")
+		await MedicPlay.new(self).call_(part)
 	elif part == "dispatch":
 		GameState.trade = "dispatch"
 		await game.begin("practice")
