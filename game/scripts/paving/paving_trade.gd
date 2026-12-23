@@ -330,14 +330,19 @@ func get_off() -> void:
 	riding = null
 	if r == null:
 		return
-	r.ridden = false
-	if r.usable:
-		r.usable.process_mode = Node.PROCESS_MODE_INHERIT
-		(r.usable as CollisionObject3D).collision_layer = Usable.LAYER
+	_leave_be(r)
 	game.player.perch = {}
 	var p := lay.spot(r.s, r.x + 2.1)
 	game.player.global_position = _drop(p) + Vector3(0, 0.05, 0)
 	game.player.velocity = Vector3.ZERO
+
+
+## Nobody is on it any more: it can be climbed on again.
+func _leave_be(r: Rig) -> void:
+	r.ridden = false
+	if r.usable:
+		r.usable.process_mode = Node.PROCESS_MODE_INHERIT
+		(r.usable as CollisionObject3D).collision_layer = Usable.LAYER
 
 
 func call_load() -> void:
@@ -816,6 +821,8 @@ func _ride(delta: float) -> void:
 	if riding == null:
 		return
 	if not is_instance_valid(riding) or game.player.perch.is_empty():
+		if is_instance_valid(riding):
+			_leave_be(riding)
 		riding = null
 		return
 	var typing: bool = game.player.frozen
