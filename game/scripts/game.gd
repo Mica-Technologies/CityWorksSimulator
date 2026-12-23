@@ -28,6 +28,7 @@ var water := WaterTrade.new()
 var radio := RadioTrade.new()
 var paving := PavingTrade.new()
 var cell := CellTrade.new()
+var medic := MedicTrade.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
 var trade := "signal"               # the work of this game: "signal", or the id of a crew
@@ -105,7 +106,7 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, sanitation, road, radio, cell, dispatch]:
+	for c: Crew in [alarm, power, water, paving, sanitation, road, radio, cell, dispatch, medic]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
