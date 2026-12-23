@@ -9,6 +9,8 @@ var mid := Vector2.ZERO        # metres
 var scale_ := 0.12             # pixels to a metre
 var chosen: SignalSite
 var _img: Texture2D
+static var _sheet: Texture2D   # the picture is read from disk once, for every page that has a map
+static var _path := ""
 var _drag := false
 var _moved := 0.0
 
@@ -16,9 +18,13 @@ var _moved := 0.0
 func _init(g: Game) -> void:
 	game = g
 	clip_contents = true
-	var im := Image.load_from_file(g.main.map.dir.path_join("map.png"))
-	im.generate_mipmaps()
-	_img = ImageTexture.create_from_image(im)
+	var path: String = g.main.map.dir.path_join("map.png")
+	if path != _path:
+		var im := Image.load_from_file(path)
+		im.generate_mipmaps()
+		_sheet = ImageTexture.create_from_image(im)
+		_path = path
+	_img = _sheet
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
