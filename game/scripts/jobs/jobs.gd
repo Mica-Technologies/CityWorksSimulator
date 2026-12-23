@@ -689,4 +689,5 @@ func give_up() -> void:
 	if not practice and active.kind != "inspect":
 		money -= 150.0
 	active = {}
+	save()
 	changed.emit()
