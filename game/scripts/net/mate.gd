@@ -76,6 +76,11 @@ func place() -> Vector3:
 	return truck_at.origin if driving else _to
 
 
+## The way they look, or drive.
+func facing() -> Vector3:
+	return -(truck_at if driving else _walk.goal).basis.z
+
+
 func pose(p: Array) -> void:
 	_to = p[0]
 	_walk.aim(Transform3D(Basis(Vector3.UP, p[1]), _to))

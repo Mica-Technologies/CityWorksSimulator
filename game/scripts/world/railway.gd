@@ -73,8 +73,9 @@ func _process(delta: float) -> void:
 	if _due < 0.0 and not traffic.led and trains.is_empty() and game != null and game.started and not GameState.automated:
 		var busy: bool = str(game.jobs.active.get("kind", "")).begins_with("rail")
 		_due = _rng.randf_range(70.0, 110.0) if busy else _rng.randf_range(260.0, 620.0)
-		var near := _nearest(traffic.focus)
-		if near.at.distance_to(traffic.focus) < 900.0:
+		var here: Vector3 = traffic.foci.any(traffic.focus, traffic.facing, _rng.randf())[0]
+		var near := _nearest(here)
+		if near.at.distance_to(here) < 900.0:
 			send(near.i, "", _rng.randf_range(WARN + ADVANCE + 6.0, WARN + ADVANCE + 20.0))
 
 
@@ -188,6 +189,13 @@ func _place(t: Dictionary) -> void:
 			c[0].global_transform = Transform3D(Basis.looking_at(a - b, Vector3.UP), (a + b) * 0.5)
 
 
+## Whether the tail of a train is far from everybody and going farther.
+func _passed(tail: Vector3, way: Vector3) -> bool:
+	if tail.distance_to(traffic.focus) <= REACH or (tail - traffic.focus).dot(way) <= 0.0:
+		return false
+	return traffic.foci.list.all(func(o: Foci.Other) -> bool: return tail.distance_to(o.at) > REACH and (tail - o.at).dot(way) > 0.0)
+
+
 func _run(delta: float) -> void:
 	for t: Dictionary in trains.duplicate():
 		t.s += t.way * t.v * delta
@@ -196,7 +204,7 @@ func _run(delta: float) -> void:
 		var end: bool = t.s < 0.0 if t.way < 0 else t.s > cum[-1]
 		var there: Vector3 = Traffic.along(pts, cum, tail)[0]
 		var here: Vector3 = Traffic.along(pts, cum, t.s)[0]
-		if end or there.distance_to(traffic.focus) > REACH and (there - traffic.focus).dot(here - there) > 0.0:
+		if end or _passed(there, here - there):
 			_drop(t)
 			trains.erase(t)
 			continue

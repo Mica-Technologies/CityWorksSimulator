@@ -102,3 +102,28 @@ named by the agency. A map without `transit` has no bus work.
 | `prefabs.bin` | houses, trees and street furniture |
 | `grid.json`, `grid.png` | the power grid: poles, transformers and street lights, and which transformer feeds each spot |
 | `map.png` | the drawn map for the tablet |
+
+## A larger map
+
+Only what is near a player is loaded, drawn and run, and the build holds one row of squares at a time. So the frame does not
+get slower with the size of the map. Today's is 10 by 10 km: 290 MB on disk, a build of 1.4 GB of memory and about a minute.
+This is what is left to do first.
+
+For twice the area (14 by 14 km):
+
+- **Disk and time.** About 580 MB and two minutes. A download of that size needs a thought. `chunks/` is most of it.
+- **What is read whole.** `world.json` (signals 1.6 MB, lanes 1.3, streets 0.8, water mains 0.8) and `grid.json` (2.1 MB) grow with
+  the area, and so does the time to start. Every signal is made at the start, because dispatch, jobs and the map look through all
+  of them. Water mains and the grid could go by region next, the way lanes do now.
+- **Lists that are gone through whole.** `Signals.refresh` looks at every signal twice a second. It wants the squares that
+  `Traffic` uses for streets.
+
+For four times the area (20 by 20 km), all of that and:
+
+- **Precision.** Past 8 km from the middle a position is only good to a millimeter: thin layers flicker and hands shake. The
+  origin has to move with the player. Everything that keeps a place as it is (jobs, saves, what goes over the network, shaders
+  that read world positions) would have to say which origin it means. This is the largest piece of work.
+- **Lane numbers over the network** are 16 bits, up to 32,767. There are 7,935 lanes now, so four times as many is just under it.
+- **The far view.** `far.bin` is one file with an index in `world.json`: 120 MB, which is fine, but the index should go into it.
+- **The plan.** River, freeway, rail and districts of a map are drawn for its size. A larger one needs a plan of its own, and
+  the build looks through all streets for some checks, so its time grows faster than the area.

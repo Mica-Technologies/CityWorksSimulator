@@ -147,9 +147,8 @@ func join() -> void:
 	g.jobs.give_up()
 	var p: Premises.Place = g.main.premises.find("headquarters")
 	await g.visit(p, false)
-	t.ok(await until(func() -> bool: return not g.main.traffic.led, 10.0), "away from the host the streets are run here")
-	await t.get_tree().create_timer(2.0).timeout
-	t.ok(g.main.traffic.cars.size() > 3, "and there is traffic: %d" % g.main.traffic.cars.size())
+	t.ok(await until(func() -> bool: return g.main.traffic.led and g.main.traffic.cars.size() > 3, 20.0), "away from the host the streets are still the host's, and there is traffic: %d" % g.main.traffic.cars.size())
+	t.ok(g.main.traffic.cars.all(func(c: Traffic.Car) -> bool: return c.pos.distance_to(g.where()) < 700.0), "all of it round here")
 	var d: Door = Share._doors(p)[0]
 	for x: Door in Share._doors(p):
 		if not x.closer and not x._self_closing:

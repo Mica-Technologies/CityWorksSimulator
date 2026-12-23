@@ -3,7 +3,7 @@ extends Node
 ## connection joins it over the computer's own network. What the host does in each trade has to reach them, and what
 ## they do has to reach the host.
 ##   godot --headless --path game res://scenes/share_city_test.tscn -- --test
-## `--only=power,road` runs those trades, and `--only=fire` none of them: it leaves the joining and the fire engine.
+## `--only=far` has the other on the far side of the city instead. `--only=power,road` runs those trades, and `--only=fire` none of them: it leaves the joining and the fire engine.
 
 static var PORT := 24950 + OS.get_process_id() % 1000     # its own, so that several of these can run at once
 
@@ -81,6 +81,7 @@ var g: Game
 var guest := Guest.new()
 var id := 0
 var _pose_t := 0.0
+var there := Vector3.INF             # where the other is; beside the host when it is INF
 
 
 func ok(c: bool, what: String) -> void:
@@ -108,12 +109,16 @@ func _go() -> void:
 	add_child(main)
 	await until(func() -> bool: return is_instance_valid(Party.game) and Party.game.ready_, 60.0)
 	g = Party.game
-	GameState.trade = str(GameState.args.get("only", "radio")).get_slice(",", 0).replace("fire", "radio")
+	GameState.trade = str(GameState.args.get("only", "radio")).get_slice(",", 0).replace("fire", "radio").replace("far", "radio")
 	await g.begin("practice")
 	# Something was done before anybody came.
 	g.water.net.turn(33, 0.0)
 	ok(Party.open(PORT), "a company opens")
 	await _joins()
+	if GameState.args.get("only") == "far":
+		await _far()
+		_end()
+		return
 	# The two with a truck of their own come last: nobody goes back to the van from one of those.
 	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["snow", ["priority"]], ["engine", ["car_fire", "wires"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]]]:
 		if not GameState.args.has("only") or t[0] in str(GameState.args.only).split(","):
@@ -121,6 +126,10 @@ func _go() -> void:
 	await _sends()
 	await _back()
 	await _turnout()
+	_end()
+
+
+func _end() -> void:
 	print("share city: %d checks, %d failed" % [checks, fails])
 	Party.leave()
 	get_tree().quit(1 if fails else 0)
@@ -157,7 +166,7 @@ func _process(delta: float) -> void:
 		return
 	_pose_t = 0.1
 	# They stand a little way from the host, wherever that is.
-	var at := g.player.global_position + Vector3(6, 0, 6)
+	var at := g.player.global_position + Vector3(6, 0, 6) if there == Vector3.INF else there
 	guest._quick.rpc_id(1, "pose", [at, 0.0, 0.0, false, false, Transform3D(Basis.IDENTITY, at + Vector3(4, 0, 0)), "service", 0.0, false])
 
 
@@ -315,3 +324,103 @@ func _turnout() -> void:
 		ok(s.rigs[0].node.visible and s.rigs[0].node.global_transform.is_equal_approx(home) and t.state == "", "and stands in its house again")
 		return
 	ok(false, "a fire station stands, with an engine in it")
+
+
+# ---------------------------------------------------------------- far apart
+
+## The cars in the last packet they were sent: number -> where.
+func _sent_cars() -> Dictionary:
+	var out := {}
+	var b: PackedByteArray = guest.got.get("cars", PackedByteArray())
+	if b.is_empty():
+		return out
+	for i in b.decode_u16(4):
+		var o := 6 + i * Wire.CAR
+		out[b.decode_u32(o)] = Vector3(b.decode_float(o + 9), b.decode_float(o + 13), b.decode_float(o + 17))
+	return out
+
+
+## The other is on the far side of the city: the host runs the traffic, the people and the signals there for them, and
+## loads no more of it than what is solid.
+func _far() -> void:
+	var main: Node3D = g.main
+	g.signals.set_clock(17.0 * 3600.0)
+	guest.say("trade", "radio")
+	ok(await until(func() -> bool: return Party.who[id].trade == "radio"), "they take up a trade")
+	var here := g.where()
+	var world: World = main.world
+	var traffic: Traffic = main.traffic
+	await get_tree().create_timer(12.0).timeout
+	await _frames("near each other", 5.0)
+	# A signal with people and cars about it, a long way off.
+	var s: SignalSite = null
+	for q in g.signals.sites:
+		if q.at.distance_to(here) > 2500.0 and q.d.district == "downtown" and q.approaches.size() == 4 and not q.d.crosswalks.is_empty():
+			s = q
+			break
+	if s == null:
+		for q in g.signals.sites:
+			if q.at.distance_to(here) > 2500.0 and q.approaches.size() == 4 and not q.d.crosswalks.is_empty():
+				s = q
+				break
+	ok(not s.awake, "nothing runs there yet")
+	there = s.at + Vector3(12, 0, 12)
+	ok(await until(func() -> bool: return id in Party.followers and main.foci.list.size() == 1), "the host runs the streets there")
+	ok(await until(func() -> bool: return s.awake and s.catch_up <= 0, 20.0), "the signal there runs")
+	ok(await until(func() -> bool: return guest.got.get("cars", PackedByteArray()).size() > 6 and traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_to(there) < 400.0).size() > 12, 20.0), "there are cars there")
+	var was := _sent_cars()
+	ok(not was.is_empty() and was.values().all(func(p: Vector3) -> bool: return p.distance_to(there) < 520.0), "they are sent the cars round them, and no others: %d" % was.size())
+	ok(await until(func() -> bool:
+		var now := _sent_cars()
+		return now.keys().any(func(c: int) -> bool: return was.has(c) and now[c].distance_to(was[c]) > 5.0)), "and these drive")
+	var states := {}
+	ok(await until(func() -> bool:
+		var d: Array = guest.got.get("site", [])
+		if not d.is_empty() and d[0] == s.id:
+			states[hash(d[1])] = true
+		return states.size() > 3, 30.0), "they are told what the signal shows, as it changes: %d" % states.size())
+	var ways := Wire.sane("riders", guest.got.get("riders"))
+	ok(ways and guest.got.riders.all(func(r: Array) -> bool: return r[3].distance_to(there) < 320.0), "and of who rides a bicycle near them")
+	ok(await until(func() -> bool: return world._plain.get(world.key_at(there)) is Node3D, 20.0), "what is solid there is loaded")
+	ok(world.near_square(world.key_at(there)) == null, "and nothing else of it")
+	ok(world.ground(there, -99.0) > -90.0, "so that people stand on the ground: %.1f" % world.ground(there, -99.0))
+	ok(not g.signals.views.has(s.id), "the host draws nothing of the signal")
+	ok(await until(func() -> bool: return g.peds.list.any(func(w: Pedestrians.Walker) -> bool: return w.node.position.distance_to(there) < 260.0), 40.0), "people walk there")
+	ok(await until(func() -> bool: return guest.got.get("folk", []).size() > 0), "and they see them")
+	ok(g.peds.list.all(func(w: Pedestrians.Walker) -> bool: return w.node.position.distance_to(there) > 260.0 or not w.node.visible), "the host does not draw those")
+	ok(traffic._count() <= traffic.wanted() + 3, "the host's own streets are no fuller: %d of %d" % [traffic._count(), traffic.wanted()])
+	await _frames("far apart", 5.0)
+	# The host goes somewhere else: what the other sees goes on.
+	var before := _sent_cars().keys()
+	traffic.populate()
+	await get_tree().create_timer(0.4).timeout
+	ok(before.any(func(c: int) -> bool: return _sent_cars().has(c)), "filling the host's streets leaves theirs alone")
+	# Those who stop cars themselves run their own.
+	guest.say("trade", "police")
+	ok(await until(func() -> bool: return Party.followers.is_empty() and main.foci.list.is_empty()), "a police officer far away runs their own streets")
+	ok(await until(func() -> bool: return world._plain.is_empty() and not s.awake), "and nothing is kept there for them")
+	guest.say("trade", "radio")
+	ok(await until(func() -> bool: return id in Party.followers), "and not in another trade")
+	# Next to the host.
+	there = Vector3.INF
+	ok(await until(func() -> bool: return main.foci.list.size() == 1 and main.foci.list[0].at.distance_to(g.where()) < 40.0), "they come to the host")
+	await get_tree().create_timer(3.0).timeout
+	ok(traffic.cars.size() <= traffic.wanted() * 1.25 + 8, "two together have the cars of one: %d, %d wanted" % [traffic.cars.size(), traffic.wanted()])
+	ok(world._plain.is_empty(), "and one city's squares")
+	guest.multiplayer.multiplayer_peer.close()
+	id = 0
+	ok(await until(func() -> bool: return Party.who.size() == 1 and main.foci.list.is_empty(), 40.0), "they leave, and nobody else is looked after")
+
+
+## What a frame of all this takes, with nothing drawn.
+func _frames(what: String, secs: float) -> void:
+	var n := 0
+	var worst := 0
+	var from := Time.get_ticks_usec()
+	var last := from
+	while last - from < secs * 1000000.0:
+		await get_tree().process_frame
+		worst = maxi(worst, Time.get_ticks_usec() - last)
+		last = Time.get_ticks_usec()
+		n += 1
+	print("  %s: %.1f ms a frame, %.1f at worst, %d cars, %d signals, %d people, %d riders, %d solid squares, %.0f MB" % [what, (last - from) / 1000.0 / n, worst / 1000.0, g.main.traffic.cars.size(), g.signals.awake.size(), g.peds.list.size(), g.main.traffic.riders.list.size(), g.main.world._plain.size(), OS.get_static_memory_usage() / 1e6])

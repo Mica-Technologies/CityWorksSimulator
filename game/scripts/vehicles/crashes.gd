@@ -84,7 +84,7 @@ func _process(delta: float) -> void:
 
 
 func _close_by() -> Array:
-	return signals.awake.filter(func(s: SignalSite) -> bool: return s.catch_up <= 0 and s.at.distance_to(traffic.focus) < FAR)
+	return signals.awake.filter(func(s: SignalSite) -> bool: return s.catch_up <= 0 and traffic.foci.gap(s.at, traffic.focus) < FAR)
 
 
 ## Tries to set one off at a signal. False when no two cars are placed for it just now.
@@ -475,7 +475,7 @@ func _live(e: Dictionary, delta: float) -> void:
 			s.cab.sw.police_flash = true
 			e.flashed = true
 	_beacons(e)
-	var far: float = e.wrecks[0].global_position.distance_to(traffic.focus)
+	var far: float = traffic.foci.gap(e.wrecks[0].global_position, traffic.focus)
 	var over: bool = e.came > 0.0 and e.t > e.came + e.stay or e.t > 330.0
 	if e.kept:
 		return    # an officer has it in hand, and says when it is over
@@ -526,7 +526,7 @@ func _settle(e: Dictionary) -> void:
 		_marks(e, w)
 		if w.damage > 6.0:
 			_puddle(e, w.to_global(Vector3(0.1, 0.0, -w.length * 0.38)))
-		for q: Array in traffic._near:
+		for q: Array in traffic.about():
 			var l := traffic.lane(q[0])
 			if traffic.closed.has(l.id):
 				continue
@@ -565,7 +565,7 @@ func _driver(e: Dictionary, w: Wreck) -> void:
 func _send_police(e: Dictionary) -> void:
 	var w: Wreck = e.wrecks[0]
 	var ways := []
-	for q: Array in traffic._near:
+	for q: Array in traffic.about():
 		var l := traffic.lane(q[0])
 		var near := 40.0
 		var from := -1.0

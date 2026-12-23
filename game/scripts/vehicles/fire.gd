@@ -90,7 +90,7 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 				l = up
 			for more: float in [0.0, 14.0, -14.0, 28.0, -28.0, 45.0, 65.0, 90.0, 120.0, 150.0]:
 				var there: Vector3 = Traffic.along(l.pts, l.cum, maxf(6.0, l.length - from + more))[0]
-				if there.distance_to(traffic.focus) > Traffic.DROP - 25.0:
+				if traffic.foci.gap(there, traffic.focus) > Traffic.DROP - 25.0:
 					continue
 				var c := traffic.beacon_car(l.id, Vector3(0, -9999, 0), maxf(6.0, l.length - from + more), kind)
 				if c != null:
@@ -117,7 +117,7 @@ func to_address(door: Vector3) -> bool:
 			traffic.pull(engine)
 		clear()
 	var ways := []
-	for q: Array in traffic._near:
+	for q: Array in traffic.about():
 		var l := traffic.lane(q[0])
 		var near := 30.0
 		var from := -1.0
@@ -133,7 +133,7 @@ func to_address(door: Vector3) -> bool:
 	if ways.is_empty():
 		return false
 	var into := {}                     # lane -> what leads into it: [lane, which of its ways]
-	for q: Array in traffic._near:
+	for q: Array in traffic.about():
 		var o := traffic.lane(q[0])
 		for i in o.next.size():
 			into.get_or_add(o.next[i].to, []).append([o, i])
@@ -150,7 +150,7 @@ func to_address(door: Vector3) -> bool:
 			n += 1
 			for back: float in [6.0, 60.0, 120.0]:
 				var there: Vector3 = Traffic.along(q[0].pts, q[0].cum, back)[0]
-				if back < q[0].length - 20.0 and q[1] - back > 70.0 and there.distance_to(traffic.focus) < Traffic.DROP - 25.0:
+				if back < q[0].length - 20.0 and q[1] - back > 70.0 and traffic.foci.gap(there, traffic.focus) < Traffic.DROP - 25.0:
 					starts.append([q[3] * 1000.0 - absf(q[1] - back - 420.0), q, back])
 			if q[1] > 700.0:
 				continue
@@ -181,7 +181,7 @@ func _gates(station: Stage) -> Array:
 	var p := station.place
 	var front := p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1])
 	var out := []
-	for q: Array in traffic._near:
+	for q: Array in traffic.about():
 		var l := traffic.lane(q[0])
 		for i in l.pts.size() - 1:
 			var c := Geometry3D.get_closest_point_to_segment(front, l.pts[i], l.pts[i + 1])
@@ -280,7 +280,7 @@ func leave() -> void:
 
 ## The lane that leads straight into this one.
 func _before(l: Traffic.Lane) -> Traffic.Lane:
-	for q: Array in traffic._near:
+	for q: Array in traffic.about():
 		var o := traffic.lane(q[0])
 		for w: Dictionary in o.next:
 			if w.to == l.id and w.mv == "T":
@@ -310,9 +310,9 @@ func _process(delta: float) -> void:
 	if engine == null:
 		if _due < 0.0 and not traffic.led and game != null and game.started and not GameState.automated:
 			_due = _rng.randf_range(50.0, 90.0) if str(game.jobs.active.get("kind", "")).begins_with("evp") else _rng.randf_range(300.0, 700.0)
-			var near: Array = signals.awake.filter(func(s: SignalSite) -> bool: return not s.evp.is_empty() and s.at.distance_to(traffic.focus) < 260.0)
+			var near: Array = signals.awake.filter(func(s: SignalSite) -> bool: return not s.evp.is_empty() and traffic.foci.gap(s.at, traffic.focus) < 260.0)
 			if not near.is_empty():
-				near.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(traffic.focus) < b.at.distance_squared_to(traffic.focus))
+				near.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return traffic.foci.gap(a.at, traffic.focus) < traffic.foci.gap(b.at, traffic.focus))
 				var s: SignalSite = near[0]
 				send(s, s.evp.keys()[_rng.randi() % s.evp.size()])
 		return

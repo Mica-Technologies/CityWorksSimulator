@@ -9,6 +9,9 @@ const DROP := 470.0
 const STEP := 1.0 / 15.0
 const GAP := 2.2
 const LAWFUL := 60
+const MOST := 240                           # cars round the player here
+const OTHERS := 240                         # and round all the others together, where theirs are not the same streets
+const OTHER := 140                          # but no more than this for one of them
 
 class Car:
 	static var made := 0
@@ -75,6 +78,7 @@ class Lane:
 var net: Dictionary
 var signals: Signals
 var focus := Vector3.ZERO
+var foci := Foci.new()                      # the others whose streets are run from here
 var facing := Vector3.FORWARD
 var cars: Array[Car] = []
 var hour := 10.0
@@ -91,6 +95,7 @@ var paddles := {}                           # lane id -> s where somebody holds 
 var _lanes := {}
 var _near: Array = []                       # [lane id, weight]
 var _near_sum := 0.0
+var _theirs := {}                           # lane id -> which of the others it is run for; null for the player here
 var _into := {}                             # node -> lanes that end there
 var _edges_at := {}                         # map square -> edges
 var _on_node := {}                          # node -> cars on a way across it
@@ -103,6 +108,7 @@ var _seen := 0.0
 var _look := 0.0
 var _rng := RandomNumberGenerator.new()
 var _mm := {}
+var _shows := {}                            # kind -> what draws its MultiMesh
 var _conflicts := {}
 var _boxes: Array[AnimatableBody3D] = []
 var _shapes: Array[BoxShape3D] = []
@@ -145,9 +151,9 @@ func setup(n: Dictionary, s: Signals) -> void:
 		mm.visible_instance_count = 0
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
-		mi.custom_aabb = AABB(Vector3(-6000, -100, -6000), Vector3(12000, 400, 12000))
 		add_child(mi)
 		_mm[kind[0]] = mm
+		_shows[kind[0]] = mi
 	for i in 14:
 		var b := AnimatableBody3D.new()
 		b.sync_to_physics = false
@@ -292,14 +298,42 @@ func demand() -> float:
 
 
 func _find_near() -> void:
-	_near.clear()
-	_near_sum = 0.0
-	var k := Vector2i(floori(focus.x / 200.0), floori(focus.z / 200.0))
+	var seen := {}
+	_near_sum = _lanes_about(focus, _near, seen)
+	_theirs.clear()
+	if foci.list.is_empty():
+		return
+	for q: Array in _near:
+		_theirs[q[0]] = null
+	for o in foci.list:
+		# Where two are near each other the streets they share count once.
+		o.sum = _lanes_about(o.at, o.near, seen)
+		for q: Array in o.near:
+			_theirs[q[0]] = o
+
+
+## The lanes in use, near anybody: [lane id, weight].
+func about() -> Array:
+	if foci.list.is_empty():
+		return _near
+	var out := _near.duplicate()
+	for o in foci.list:
+		out.append_array(o.near)
+	return out
+
+
+## Puts the lanes round a place in `out`, but for streets that are in `had` already, and says how much they carry.
+func _lanes_about(at: Vector3, out: Array, had: Dictionary) -> float:
+	out.clear()
+	var sum := 0.0
+	var k := Vector2i(floori(at.x / 200.0), floori(at.z / 200.0))
 	var seen := {}
 	for j in range(-2, 3):
 		for i in range(-2, 3):
 			for e: int in _edges_at.get(k + Vector2i(i, j), []):
-				seen[e] = true
+				if not had.has(e):
+					seen[e] = true
+					had[e] = true
 	for e: int in seen:
 		var ed: Dictionary = net.edges[e]
 		for side in 2:
@@ -311,16 +345,41 @@ func _find_near() -> void:
 				# Cars on this lane at once: flow over speed.
 				var w: float = float(ed.vol) * 0.085 * 0.5 / maxf(1.0, list.size()) / (float(ed.mph) * 1609.0) * float(ed.len)
 				w = minf(w, float(ed.len) / 14.0) * (0.12 if bus_lanes.has(id) else 1.0)
-				_near.append([id, w])
-				_near_sum += w
+				out.append([id, w])
+				sum += w
+	return sum
 
 
 func wanted() -> int:
-	return mini(roundi(_near_sum * demand() * 1.9), 240)
+	return mini(roundi(_near_sum * demand() * 1.9), MOST)
+
+
+## For one of the others.
+func wanted_by(o: Foci.Other) -> int:
+	return mini(roundi(o.sum * demand() * 1.9), mini(OTHER, OTHERS / foci.list.size()))
+
+
+## Counts the cars of each of the others, and gives back how many are left for the player here.
+func _count() -> int:
+	if foci.list.is_empty():
+		return cars.size()
+	for o in foci.list:
+		o.count = 0
+	var n := 0
+	for c in cars:
+		var o: Foci.Other = _theirs[c.lane] if _theirs.has(c.lane) else foci.whose(c.pos, focus)
+		if o == null:
+			n += 1
+		else:
+			o.count += 1
+	return n
 
 
 ## Fills the streets at once, for a start or a jump across the map.
 func populate() -> void:
+	if not foci.list.is_empty():
+		_move_on()
+		return
 	clear()
 	_find_near()
 	for i in wanted() * 5:
@@ -330,6 +389,20 @@ func populate() -> void:
 	riders.populate()
 	for i in 90:
 		_step()
+	_draw(1.0)
+
+
+## The same when others are about: what they see stays as it is.
+func _move_on() -> void:
+	_find_near()
+	_leave()
+	var n := _count()
+	for i in wanted() * 5:
+		if n >= wanted():
+			break
+		if _spawn(0.0):
+			n += 1
+	riders.populate()
 	_draw(1.0)
 
 
@@ -345,12 +418,14 @@ func clear() -> void:
 	_on_node.clear()
 
 
-func _spawn(nearest_allowed: float) -> bool:
-	if _near.is_empty():
+## A car somewhere round the player, or round one of the others.
+func _spawn(nearest_allowed: float, o: Foci.Other = null) -> bool:
+	var near := o.near if o else _near
+	if near.is_empty():
 		return false
-	var x := _rng.randf() * _near_sum
-	var id: int = _near[-1][0]
-	for q: Array in _near:
+	var x := _rng.randf() * (o.sum if o else _near_sum)
+	var id: int = near[-1][0]
+	for q: Array in near:
 		x -= q[1]
 		if x <= 0.0:
 			id = q[0]
@@ -358,12 +433,19 @@ func _spawn(nearest_allowed: float) -> bool:
 	var l := lane(id)
 	var s := _rng.randf_range(6.0, maxf(7.0, l.length - 12.0))
 	var at: Vector3 = along(l.pts, l.cum, s)[0]
-	var away := Vector2(at.x - focus.x, at.z - focus.z)
-	var d := away.length()
-	if d > RADIUS or d < nearest_allowed:
+	var here := o.at if o else focus
+	if Vector2(at.x - here.x, at.z - here.z).length() > RADIUS:
 		return false
-	if nearest_allowed > 0.0 and d < 260.0 and away.normalized().dot(Vector2(facing.x, facing.z)) > 0.35:
-		return false
+	if nearest_allowed > 0.0:
+		if not foci.unseen(at, focus, facing, nearest_allowed, 260.0):
+			return false
+	elif not foci.list.is_empty():
+		# The streets fill up at once for one of them, not before the eyes of the rest.
+		if o and not Foci._unseen(at, focus, facing, 150.0, 260.0, 0.35):
+			return false
+		for q in foci.list:
+			if q != o and not Foci._unseen(at, q.at, q.facing, 150.0, 260.0, 0.35):
+				return false
 	# No faster than it could stop behind whoever is next, or at the line.
 	var v := minf(l.speed * 0.8, sqrt(6.0 * maxf(l.length - s, 1.0)))
 	for c: Car in l.cars:
@@ -434,9 +516,8 @@ func _process(delta: float) -> void:
 		if not led:
 			riders.look()
 	if led:
-		if not riders.list.is_empty():
-			riders.clear()
 		_follow(delta)
+		riders.follow(delta)
 		return
 	_acc = minf(_acc + delta, 0.25)
 	while _acc >= STEP:
@@ -474,6 +555,7 @@ func empty_lanes() -> void:
 
 ## The cars are ours to drive again: those in a lane drive on, those half way across a junction are let go.
 func settle_in() -> void:
+	riders.hear([])
 	_acc = 0.0
 	_planned = false
 	_on_node.clear()
@@ -499,15 +581,24 @@ func _step() -> void:
 ## The first half of a step: who comes and goes, and what each driver wants.
 func _plan() -> void:
 	_planned = true
-	for i in range(cars.size() - 1, -1, -1):
-		var c := cars[i]
-		if Vector2(c.pos.x - focus.x, c.pos.z - focus.z).length() > DROP:
-			_remove(i)
-	if cars.size() < wanted():
+	_leave()
+	if _count() < wanted():
 		for i in 2:
 			_spawn(150.0)
+	for o in foci.list:
+		if o.count < wanted_by(o):
+			for i in 8 if o.fresh > 0.0 else 2:
+				_spawn(0.0 if o.fresh > 0.0 else 150.0, o)
+		o.fresh -= STEP
 	for c in cars:
 		_think(c)
+
+
+## Those that are far from everybody go.
+func _leave() -> void:
+	for i in range(cars.size() - 1, -1, -1):
+		if foci.gap(cars[i].pos, focus) > DROP:
+			_remove(i)
 
 
 ## The second half: everybody moves.
@@ -1216,8 +1307,7 @@ func _move(c: Car, index: int) -> void:
 ## At the end of a dead-end street, or of the map: the car is home, once nobody is looking or it has stood
 ## a while. If it stayed, the street behind it would fill up for good.
 func _gone_home(c: Car) -> bool:
-	var to := Vector2(c.pos.x - focus.x, c.pos.z - focus.z)
-	return to.length() > 160.0 or to.normalized().dot(Vector2(facing.x, facing.z)) < 0.3 or c.v < 0.3 and _rng.randf() < STEP / 12.0
+	return foci.unseen(c.pos, focus, facing, 0.0, 160.0, 0.3) or c.v < 0.3 and _rng.randf() < STEP / 12.0
 
 
 ## Moves over for a turn lane, or round a slow car.
@@ -1358,11 +1448,20 @@ func shown_at(c: Car) -> Transform3D:
 	return Transform3D(Basis.looking_at(c.old_dir.lerp(c.dir, _part), Vector3.UP), c.old_pos.lerp(c.pos, _part))
 
 
+const SHOWN := DROP + 60.0
+const BEHIND := 130.0
+const ROUND := 14.0                 # metres of a car beyond its middle, and then some
 func _draw(f: float) -> void:
 	_part = f
 	var n := {}
 	for k: String in _mm:
 		n[k] = 0
+	# The space they take up: whatever is outside the view is not drawn at all.
+	var low := Vector3.INF
+	var high := -Vector3.INF
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam else Vector3.ZERO
+	var ahead := -cam.global_basis.z if cam else Vector3.ZERO
 	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
 	var close: Array = []
 	for c in cars:
@@ -1371,6 +1470,10 @@ func _draw(f: float) -> void:
 		if i >= mm.instance_count:
 			continue
 		var p := c.old_pos.lerp(c.pos, f)
+		var far := p.distance_squared_to(focus)
+		# Round somebody else, or behind and farther off than a mirror shows.
+		if far > SHOWN * SHOWN or (p - eye).dot(ahead) < -BEHIND:
+			continue
 		var d := c.old_dir.lerp(c.dir, f)
 		var b := Basis.looking_at(d, Vector3.UP)
 		mm.set_instance_transform(i, Transform3D(b, p))
@@ -1378,15 +1481,21 @@ func _draw(f: float) -> void:
 		var turn := ""
 		if not c.link.is_empty():
 			turn = c.link.mv
-		elif c.want >= 0 and lane(c.lane).length - c.s < 55.0 and c.want < lane(c.lane).next.size():
-			turn = lane(c.lane).next[c.want].mv
+		elif c.want >= 0:
+			var l := lane(c.lane)
+			if l.length - c.s < 55.0 and c.want < l.next.size():
+				turn = l.next[c.want].mv
 		mm.set_instance_custom_data(i, Color(1.0 if dark else 0.0, 1.0 if c.acc < -0.6 or c.v < 0.2 else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
 		n[c.kind] = i + 1
-		var far := p.distance_squared_to(focus)
+		low = low.min(p)
+		high = high.max(p)
 		if far < 8100.0:
 			close.append([far, c, p, b])
+	var space := AABB(low, high - low).grow(ROUND)
 	for k: String in _mm:
 		_mm[k].visible_instance_count = n[k]
+		if n[k] > 0:
+			_shows[k].custom_aabb = space
 	close.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 	for i in _boxes.size():
 		var bx := _boxes[i]

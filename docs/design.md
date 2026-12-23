@@ -152,13 +152,19 @@ order counts; someone who joins gets all of it. What stands in the street becaus
 lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
 nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
 
+The host runs the streets for everybody, wherever they are: `foci.gd` lists where the others stand, and the world, the
+signals and the traffic keep the city going round each of them. Round another player the host loads only what is solid,
+and draws nothing. Streets that two players share are run once, and the others have 240 cars between them. Police,
+paramedics and bus drivers stop or direct cars themselves, so far from the host their own computer runs their streets.
+
 **Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
 them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is
 chosen, the walk-through and the ring round the next thing to touch. Amber is a clear yellow and is kept for warnings,
 red for danger and green for what is right, so none of the three is ever decoration. Real things keep their real
 colors: signs, lamps and vehicles, and blue for the police.
 
-**World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player.
+**World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player. How the lanes run
+is stored by the square kilometer (`streets.gd`): ask `Streets.lane` and `Streets.way`, which wait for the file if they must.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.
 

@@ -134,6 +134,15 @@ func _lines() -> void:
 	ok(Party._lines(at)[50] == 1, "but not to go on with")
 	at[50].x = 440.0
 	ok(Party._lines(at)[50] == 0, "until they are farther still")
+	var who := Party.who
+	Party.who = {1: {"name": "A", "trade": "signal"}, 50: {"name": "B", "trade": "water"}}
+	Party.followers = []
+	at[50].x = 5000.0
+	ok(Party._lines(at)[50] == 1, "the host runs the streets for others however far off they are")
+	Party.who[50].trade = "police"
+	ok(Party._lines(at)[50] == 0, "but not for those who stop cars themselves")
+	Party.who = who
+	ok(Wire.sane("riders", [[7, 3, "city", Vector3(1, 2, 3), 0.5, 4.0]]) and not Wire.sane("riders", [[7, 3, "tank", Vector3(1, 2, 3), 0.5, 4.0]]) and not Wire.sane("riders", [[7, 3, "city", Vector3(NAN, 2, 3), 0.5, 4.0]]), "riders are looked over like the rest")
 	Party.followers = []
 
 
