@@ -8,7 +8,7 @@ extends Node3D
 signal placed(kind: String, left: int)
 signal reached(node: Node3D)         # somebody takes one up
 
-const FACES := {"ahead": ["ROAD", "WORK", "AHEAD"], "right": ["RIGHT LANE", "CLOSED", "AHEAD"], "end": ["END", "ROAD WORK"]}
+const FACES := {"ahead": ["ROAD", "WORK", "AHEAD"], "right": ["RIGHT LANE", "CLOSED", "AHEAD"], "end": ["END", "ROAD WORK"], "shoulder": ["SHOULDER", "WORK"], "onelane": ["ONE LANE", "ROAD", "AHEAD"]}
 const SNAP := 1.6
 const APART := 30.5                  # between signs, and from the last to the taper: 100 ft on a slow city street
 const TWO_WAY := 16.5                # the taper where both ways share what is left: 50 to 100 ft
@@ -170,7 +170,7 @@ static func sign_(kind: String) -> Node3D:
 		mi.mesh = _meshes[m]
 		mi.set_instance_shader_parameter("dirt", 0.3)
 		root.add_child(mi)
-	var words: Array = FACES[kind]
+	var words: Array = FACES.get(kind, [])     # the rest of them have a picture
 	for i in words.size():
 		var l := Label3D.new()
 		l.text = words[i]

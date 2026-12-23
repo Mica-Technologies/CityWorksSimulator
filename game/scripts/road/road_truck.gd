@@ -69,20 +69,34 @@ static func make() -> RoadTruck:
 	return RoadTruck.new()
 
 
+## What hangs on it, how many it holds of what there are several of, and the bed it has. Another crew's truck has its own.
+func rack() -> Dictionary:
+	return RACK
+
+
+func holds() -> Dictionary:
+	return HOLDS
+
+
+func _bed() -> Mesh:
+	return RoadModels.bed()
+
+
 func _ready() -> void:
 	GameState.truck = self
 	collision_layer = 2
 	collision_mask = 3
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	process_priority = 10
-	kind = "road"
+	if kind == "bucket":
+		kind = "road"
 	_wheelbase = float(P.axles[1]) - float(P.axles[0])
-	stock = HOLDS.duplicate()
+	stock = holds().duplicate()
 	var c := RoadModels.cab()
 	_mesh(self, c[0], 0.35)
 	_mesh(self, c[1], -1.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mesh(self, c[2], 0.12).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mesh(self, RoadModels.bed(), 0.5)
+	_mesh(self, _bed(), 0.5)
 	var pl := TrashModels.places(P)
 	_rim.position = pl.rim
 	_rim.basis = Basis(Vector3.RIGHT, -0.75)
@@ -299,47 +313,47 @@ func _fill(k: String) -> void:
 
 
 func _name(k: String) -> String:
-	if HOLDS.has(k):
-		return "%s: %d on the truck" % [RACK[k][3], stock[k]]
+	if holds().has(k):
+		return "%s: %d on the truck" % [rack()[k][3], stock[k]]
 	if k == "striper" and _show[k].visible:
 		return "Line striper, %s" % RoadHands.of(GameState.player).paint
-	return RACK[k][3] if _show[k].visible else "%s goes here" % RACK[k][3]
+	return rack()[k][3] if _show[k].visible else "%s goes here" % rack()[k][3]
 
 
 func _hint(k: String) -> String:
 	var h := RoadHands.of(GameState.player)
 	if h.held == k or (k == "shovel" and h.held == "shovel"):
-		return "Put it back" if not HOLDS.has(k) else ("Put them back" if h.count >= h.most(k) or stock[k] == 0 else "Take more")
+		return "Put it back" if not holds().has(k) else ("Put them back" if h.count >= h.most(k) or stock[k] == 0 else "Take more")
 	if h.held != "":
 		return "Your hands are full"
 	return "Take it down" if k in ["striper", "saw", "plate"] else "Take it"
 
 
 func has(k: String) -> bool:
-	return int(stock[k]) > 0 if HOLDS.has(k) else _show[k].visible
+	return int(stock[k]) > 0 if holds().has(k) else _show[k].visible
 
 
 ## A tool leaves its hook, or comes back.
 func out(k: String, gone: bool, n := 1) -> void:
-	if HOLDS.has(k):
-		stock[k] = clampi(int(stock[k]) + (-n if gone else n), 0, HOLDS[k])
+	if holds().has(k):
+		stock[k] = clampi(int(stock[k]) + (-n if gone else n), 0, holds()[k])
 		_fill(k)
 	elif not k in ["post", "face", "wire"]:
 		_show[k].visible = not gone
 
 
 func all_back() -> bool:
-	for k: String in RACK:
-		if HOLDS.has(k) and int(stock[k]) < int(HOLDS[k]) or not _show[k].visible:
+	for k: String in rack():
+		if holds().has(k) and int(stock[k]) < int(holds()[k]) or not _show[k].visible:
 			return false
 	return true
 
 
 func reset() -> void:
-	stock = HOLDS.duplicate()
-	for k: String in RACK:
+	stock = holds().duplicate()
+	for k: String in rack():
 		_show[k].visible = true
-		if HOLDS.has(k):
+		if holds().has(k):
 			_fill(k)
 
 
