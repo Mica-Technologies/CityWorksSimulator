@@ -352,7 +352,7 @@ func _fit(p: Premises.Place) -> void:
 			var kind: String = q.kinds[i]
 			# Gasoline hangs at the left as somebody faces the pump, diesel at the right, the plug on the pump's side.
 			var x: float = 0.0 if q.kinds.size() == 1 else [0.38, -0.38, -0.60][i]
-			var u := Usable.make(p.root, q.at - right * -x - q.out * 0.02, Vector3(0.20, 0.55, 0.20), _nozzle_name.bind(q, kind), _nozzle_use.bind(q, kind), _nozzle_hint.bind(q, kind))
+			var u := Usable.make(p.root, q.at + right * x - q.out * (0.37 if x == -0.60 else 0.02), Vector3(0.20, 0.55, 0.20), _nozzle_name.bind(q, kind), _nozzle_use.bind(q, kind), _nozzle_hint.bind(q, kind))
 			u.second = fill_now.bind(q, kind)
 			u.second_hint = func() -> String: return "Fill it up and skip the wait" if nozzle.is_empty() or nozzle.pump == q else ""
 			u.hold = 0.5

@@ -36,10 +36,10 @@ knows its transformer. With no list there is one substation.
 
 The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
 `node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs
-and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store in the same way. Every premises
-with the plan `corner_store` gets its own name over the door, awning and brick from the game. It also writes
-`fuel_station`: the same store at the back of a deeper lot with two driveways. The game adds the canopy, pumps and price
-sign. The first word of its name picks the colors: Duskmere, Quillgate or Fernhollow, all made up.
+and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store and
+the fuel station in the same way. A store gets its name over the door, its awning and its brick from the game. The fuel
+station is the same store at the back of a deeper lot with two driveways, and the game adds the canopy, the pumps and the
+price sign. The first word of a station's name picks its colors: Duskmere, Quillgate or Fernhollow, all made up.
 
 ## Bicycles
 
@@ -51,7 +51,7 @@ speed and its traffic:
 | lane | half of the minor arterials, and of the busier collectors in town |
 | buffered | a third of the minor arterials: a hatched strip beside the lane |
 | protected | streets named in `bikes.protected`: a strip and posts between the lane and the parked cars |
-| path | the street named in `bikes.path`: two ways behind a kerb, on the side `bikes.towards` points to |
+| path | the street named in `bikes.path`: two ways behind a curb, on the side `bikes.towards` points to |
 | shared | half of the quiet side streets at 25 mph: marks in the lane, no lane of its own |
 
 A map that leaves `bikes` out has no path and no protected street, and still gets the rest. The build puts in the

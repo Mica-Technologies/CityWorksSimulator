@@ -151,7 +151,7 @@ static func _pump(k: StockKit, paint: String, trim: String, both: bool, post := 
 		k.at = keep
 	if post:
 		# What the plug for the electric van hangs on, at the side.
-		k.box("dark", Vector3(0.50, 0.95, -0.10), Vector3(0.53, 1.30, 0.10), 0.006)
+		k.box("dark", Vector3(-0.53, 0.95, 0.02), Vector3(-0.50, 1.30, 0.20), 0.006)
 
 
 static func _charger(s: Stage, c: Array) -> void:
@@ -232,8 +232,8 @@ static func _hang(where: String) -> Array:
 			Hardware.tube(kit, "bare", [Vector3(x, 1.15, -0.30), Vector3(x, 1.02, -0.285)], [0.012, 0.012], 10)
 			hose = [Vector3(x, 1.34, -0.325), Vector3(x + e * 0.04, 0.95, -0.37), Vector3(x + e * 0.10, 0.60, -0.37), Vector3(x + e * 0.15, 0.44, -0.32), Vector3(x + e * 0.17, 0.52, -0.24), Vector3(x + e * 0.17, 1.0, -0.12), Vector3(x + e * 0.15, 1.74, -0.05)]
 		"post":
-			Hardware.box(kit, "blue", Transform3D(Basis.IDENTITY, Vector3(0.565, 1.13, 0.0)), Vector3(0.035, 0.15, 0.05))
-			hose = [Vector3(0.57, 0.99, -0.02), Vector3(0.62, 0.50, -0.08), Vector3(0.60, 0.40, -0.02), Vector3(0.57, 0.50, 0.12), Vector3(0.52, 0.90, 0.16)]
+			Hardware.box(kit, "blue", Transform3D(Basis.IDENTITY, Vector3(-0.565, 1.13, 0.11)), Vector3(0.035, 0.13, 0.05))
+			hose = [Vector3(-0.57, 1.01, 0.11), Vector3(-0.63, 0.55, 0.06), Vector3(-0.62, 0.42, 0.10), Vector3(-0.58, 0.50, 0.19), Vector3(-0.505, 0.90, 0.215)]
 		"charger":
 			Hardware.box(kit, "blue", Transform3D(Basis.IDENTITY, Vector3(0, 1.08, -0.27)), Vector3(0.045, 0.10, 0.04))
 			hose = [Vector3(0, 0.99, -0.28), Vector3(0.10, 0.50, -0.34), Vector3(0.17, 0.40, -0.34), Vector3(0.24, 0.48, -0.30), Vector3(0.28, 1.0, -0.225)]

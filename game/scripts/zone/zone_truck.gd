@@ -163,7 +163,7 @@ func _process(delta: float) -> void:
 	if _lean != to:
 		_fold(move_toward(_lean, to, delta / DOWN))
 	if driver:
-		_dash.text = "%2d mph  FUEL %d%%\nBOARD %s\nTMA %s" % [int(absf(speed) * 2.237), roundi(fuel * 100.0), mode.to_upper(), "DOWN" if tma else "UP"]
+		_dash.text = "BOARD %s\nTMA %s" % [mode.to_upper(), "DOWN" if tma else "UP"]
 
 
 func _words() -> void:

@@ -267,14 +267,15 @@ func _lights() -> void:
 	_cab_light.light_color = Color(0.93, 0.96, 1.0)
 	_cab_light.visible = false
 	add_child(_cab_light)
+	eyes = pl.eye
+	DashDials.put(self, self, pl.dash + Vector3(0, 0.003, 0.007), 0.5)
 	_dash = Label3D.new()
 	_dash.font = UI.mono_font()
 	_dash.font_size = 40
-	_dash.pixel_size = 0.00072
+	_dash.pixel_size = 0.00092
 	_dash.outline_size = 0
 	_dash.modulate = Color(0.55, 0.92, 1.0)
-	_dash.position = pl.dash + Vector3(0, 0.003, 0.007)
-	_dash.rotation.x = -0.5
+	_dash.transform = TrashModels.readout(P).translated_local(Vector3(0, 0, 0.020))
 	_dash.visibility_range_end = 3.0
 	add_child(_dash)
 
@@ -308,7 +309,7 @@ func _racks() -> void:
 	var hk := Usable.make(bed, Vector3(0, 0.22, 0.42), Vector3(0.70, 0.44, 0.44), _hook_name, func() -> void: wanted.emit("hook"), _hook_hint)
 	hk.reach = 4.2
 	hk.name = "Hook"
-	bins.append(Usable.make(self, Vector3(1.0, 0.72, 2.0), Vector3(0.3, 0.3, 0.3), "Supplies", func() -> void: GameState.open_bins.emit(), "See what is left"))
+	bins.append(Usable.make(self, Vector3(1.0, 0.72, 2.0), Vector3(0.3, 0.3, 0.3), "Supplies", func() -> void: GameState.open_bins.emit(), "See what's left"))
 
 
 func switch(what: String) -> void:
@@ -324,7 +325,7 @@ func _hook_name() -> String:
 
 
 func _hook_hint() -> String:
-	return {"home": "Pull it out", "hand": "Hang it back up", "on": "It is on the car"}[winch.state]
+	return {"home": "Pull it out", "hand": "Hang it back up", "on": "It's on the car"}[winch.state]
 
 
 func _bar_name() -> String:
@@ -641,7 +642,7 @@ func _machines(delta: float) -> void:
 	if levers.has("reach"):
 		reach_ = clampf(reach_ + float(levers.reach) * 0.4 * delta, 0.0, REACH_OUT) if lifted() == null else reach_
 		if lifted():
-			_stop("There is a car in the wheel-lift.")
+			_stop("There's a car in the wheel-lift.")
 	if levers.has("lift"):
 		var w: float = levers.lift
 		up = clampf(up + w * 0.16 * delta, 0.07, 0.55)
@@ -881,7 +882,7 @@ func _process(delta: float) -> void:
 	_cab_light.light_energy = lerpf(0.55, 0.06, GameState.night)
 	if driver:
 		_sit()
-		_dash.text = "%2d mph  FUEL %d%%\n%s\nLIGHTS %s" % [int(absf(speed) * 2.237), roundi(fuel * 100.0), "BED OUT" if not flat() else ("LOADED" if not cargo.is_empty() else "EMPTY"), "ON" if lights else "OFF"]
+		_dash.text = "%s\nLIGHTS %s" % ["BED OUT" if not flat() else ("LOADED" if not cargo.is_empty() else "EMPTY"), "ON" if lights else "OFF"]
 
 
 func _sit() -> void:
