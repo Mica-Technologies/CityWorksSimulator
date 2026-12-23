@@ -147,7 +147,7 @@ static func bring(here: String, names: Array) -> void:
 			if f != "settings.cfg" and f.get_extension() != "json":
 				continue
 			found = true
-			if not FileAccess.file_exists(here.path_join(f)):
+			if not Saves.there(here.path_join(f)):
 				DirAccess.copy_absolute(old.path_join(f), here.path_join(f))
 		if found:
 			return
@@ -193,6 +193,10 @@ func apply() -> void:
 		Graphics.window()
 		Graphics.limit()
 	Graphics.apply(get_tree().root)
+
+
+func _exit_tree() -> void:
+	Saves.finish()
 
 
 func _notification(what: int) -> void:

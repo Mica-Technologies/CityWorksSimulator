@@ -547,6 +547,17 @@ func pull(c: Car) -> void:
 			_boxes[i].collision_layer = 0
 
 
+## A truck is about to stand at `at`: cars that are just there are gone, or the two would push each other away.
+func make_room(at: Vector3, heading: Vector3, half := 5.5) -> void:
+	if led:
+		return
+	var side := heading.cross(Vector3.UP)
+	for c: Car in cars.duplicate():
+		var d := c.pos - at
+		if absf(d.dot(heading)) < half + c.length / 2.0 + 0.5 and absf(d.dot(side)) < 2.7 and absf(d.y) < 4.0:
+			pull(c)
+
+
 ## A police car on its way along a lane to `to`, or null when there is no room to put one in yet.
 func beacon_car(id: int, to: Vector3, from: float, kind := "police") -> Car:
 	var l := lane(id)
