@@ -208,6 +208,19 @@ func _words() -> void:
 	check("{snack}" != Keys.fill("{snack}"), "the key has a name")
 	for a: Array in Keys.LIST:
 		check(a[0] == "snack" or int(a[3]) != KEY_X, "nothing else is on the key")
+		var other := Keys.taken(Keys.of(a[0]), a[0])
+		check(other == "", "%s has a key of its own, and not that of %s" % [a[0], other])
+	check(Keys.taken(KEY_T, "siren") == "" and Keys.taken(KEY_T, "plow_wing") == "plow_press" and Keys.taken(KEY_X, "trash_stop") == "snack", "two vehicles can share a key, but not with what works in the cab")
+	check(Keys.taken(KEY_R, "tow_winch_in") == "mop" and Keys.taken(KEY_T, "tow_winch_in") == "tow_lights" and Keys.taken(KEY_T, "tow_lights") == "", "the levers of the tow truck are worked on foot, so its keys keep clear of what hands do")
+	check(Keys.taken(KEY_R, "plow_blade") == "" and Keys.taken(KEY_KP_8, "arms_up") == "" and Keys.taken(KEY_T, "arm_up") == "trash_pto", "nor with the rest of the same truck")
+	var named := {}
+	for q: Array in PlowTruck.KEYS + TowTruck.KEYS + TrashTruck.KEYS + TrashTruck.KEYS_SIDE + TrashTruck.KEYS_FRONT:
+		check(InputMap.has_action(q[0]) and not named.has(q[0]), "%s can be changed in the settings" % q[0])
+		named[q[0]] = true
+	var own := GameState.binds
+	Keys.set_up({"plow_left": KEY_F5})
+	check(Keys.fill("{plow_left} and {plow_right}") == "F5 and .", "and is called by its new name: %s" % Keys.fill("{plow_left} and {plow_right}"))
+	Keys.set_up(own)
 	for k: String in Needs.KEYS:
 		check(UI.ICONS.has(NeedsHud.ICON[k]), "%s has a mark" % k)
 

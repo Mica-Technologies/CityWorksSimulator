@@ -29,7 +29,7 @@ func how() -> String:
 		match step.act[0]:
 			"put": return "Look at the ring, {use}"
 			"work": return "Hold {work}"
-			"lever": return "Hold {use} on the lever"
+			"lever": return "Hold {use} on the lever, or hold {%s} beside it" % TowTruck.key(step.act[1], step.act[2]) if step.act.size() > 2 else "Hold {use} on the lever"
 	return super()
 
 
@@ -67,7 +67,7 @@ func _back() -> void:
 
 ## The lever on the curb side.
 func _lever(what: String, way: float, do: String, why := "") -> void:
-	_add("lever_%s_%s" % [what, "a" if way > 0.0 else "b"], false, ["lever"], do, why, "", tow().truck.lever(what, way, 1.0))
+	_add("lever_%s_%s" % [what, "a" if way > 0.0 else "b"], false, ["lever", what, way], do, why, "", tow().truck.lever(what, way, 1.0))
 
 
 func _on(c: Casualty, what: String) -> Node3D:

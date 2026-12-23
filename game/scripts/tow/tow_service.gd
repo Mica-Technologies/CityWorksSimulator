@@ -1,7 +1,8 @@
 class_name TowService
 extends Node
 ## The city's own tow truck. When a crash has happened and the police are there, one drives up some time later, takes
-## the wrecks away one at a time and leaves, and the lanes open again. `request_tow` sends it at once.
+## the wrecks away one at a time and leaves, and the lanes open again. `request_tow` sends it at once, also
+## to a crash that an officer has in hand; what the player clears with a tow truck of their own is left to them.
 
 const LATE := [60.0, 120.0]          # seconds after the police have come
 const EACH := 25.0                   # and to load one car
@@ -24,7 +25,7 @@ func request_tow(at: Vector3) -> bool:
 	var near := 80.0
 	for e in game.crashes.events:
 		var d: float = game.crashes.middle(e).distance_to(at)
-		if d < near and not e.wrecks.is_empty() and not e.get("keep", false):
+		if d < near and not e.wrecks.is_empty() and not is_same(e, game.tow.event):
 			near = d
 			best = e
 	if best.is_empty():
@@ -41,21 +42,27 @@ func busy(e: Dictionary) -> bool:
 	return not r.is_empty() and not r.done and e.t < PATIENCE
 
 
+## Whether a truck is on its way to a crash, or at work there, however long ago it happened.
+func coming(e: Dictionary) -> bool:
+	var r := _of(e)
+	return not r.is_empty() and not r.done
+
+
 func _of(e: Dictionary) -> Dictionary:
-	return _runs.get(e.born, {}) if e.has("born") else {}
+	return _runs.get(e.nr, {})
 
 
 func _run(e: Dictionary) -> Dictionary:
-	if not _runs.has(e.born):
-		_runs[e.born] = {"event": e, "t": _rng.randf_range(LATE[0], LATE[1]), "truck": null, "tries": 0, "work": 0.0, "cargo": [], "done": false, "asked": false, "lamp": null, "after": 0.0}
-	return _runs[e.born]
+	if not _runs.has(e.nr):
+		_runs[e.nr] = {"event": e, "t": _rng.randf_range(LATE[0], LATE[1]), "truck": null, "tries": 0, "work": 0.0, "cargo": [], "done": false, "asked": false, "lamp": null, "after": 0.0}
+	return _runs[e.nr]
 
 
 func _process(delta: float) -> void:
 	if game == null or not game.started or game.main.traffic.led:
 		return
 	for e in game.crashes.events:
-		if not e.get("keep", false) and e.settled and (e.came > 0.0 or _runs.has(e.born)) and not e.wrecks.is_empty():
+		if not e.kept and e.settled and (e.came > 0.0 or _runs.has(e.nr)) and not e.wrecks.is_empty():
 			_run(e)
 	for k: Variant in _runs.keys():
 		var r: Dictionary = _runs[k]

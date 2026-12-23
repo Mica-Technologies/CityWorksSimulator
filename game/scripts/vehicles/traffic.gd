@@ -84,6 +84,8 @@ var beacons: Array[Car] = []
 var riders := Cyclists.new()
 var rails := {}                             # edge -> the level crossing on it
 var closed := {}                            # lane id -> s from which it is closed (cones)
+var officers := {}                          # node -> the Officer who directs traffic there by hand
+var paddles := {}                           # lane id -> s where somebody holds a STOP paddle or a hand up
 var _lanes := {}
 var _near: Array = []                       # [lane id, weight]
 var _near_sum := 0.0
@@ -485,6 +487,8 @@ func _step() -> void:
 	for i in range(cars.size() - 1, -1, -1):
 		_move(cars[i], i)
 	riders.step()
+	for o: Officer in officers.values():
+		o.step(STEP)
 	for s in signals.awake:
 		if s.catch_up <= 0:
 			_sense(s)
@@ -539,6 +543,29 @@ func beacon_car(id: int, to: Vector3, from: float, kind := "police") -> Car:
 	return c
 
 
+## One more car at the start of a lane, for a crowd that all leaves at once. False when there is no room yet.
+## `there` puts it in a gap the caller has made, with others behind it.
+func pour(id: int, from := 6.0, there := false) -> Car:
+	var l := lane(id)
+	if not there and not l.cars.is_empty() and l.cars[-1].s - l.cars[-1].length < from + 9.0:
+		return null
+	var c := Car.new()
+	c.lane = id
+	c.s = from
+	c.v = minf(l.speed * 0.6, 7.0)
+	c.kind = ["sedan", "suv", "sedan", "van"][_rng.randi() % 4]
+	c.length = Vehicles.LENGTH[c.kind]
+	c.paint = Crashes.COLORS.values()[_rng.randi() % Crashes.COLORS.size()]
+	c.pace = _rng.randf_range(0.88, 1.08)
+	c.want = _choose(l)
+	_place(c)
+	c.old_pos = c.pos
+	c.old_dir = c.dir
+	cars.append(c)
+	_enter(l, c)
+	return c
+
+
 func _straight(l: Lane) -> int:
 	for i in l.next.size():
 		if l.next[i].mv == "T":
@@ -547,7 +574,8 @@ func _straight(l: Lane) -> int:
 
 
 ## Where a car has to stop for the railroad: metres ahead, or a great many. Everybody stops for the lights;
-## most do not drive on to the track unless there is room for them past it, and the rest do.
+## most do not drive on to the track unless there is room for them past it, and the rest do. With dead gates and an
+## officer there nobody does.
 func _track(c: Car, l: Lane, ahead: Car) -> float:
 	var x: Dictionary = l.rail.x
 	var left: float = l.rail.at - Railway.STOP - c.s
@@ -561,7 +589,7 @@ func _track(c: Car, l: Lane, ahead: Car) -> float:
 		if c.stopped > 2.0 and left < 3.0:
 			c.looked = true
 		return left
-	if ahead != null and left < 30.0 and fmod(c.pace * 1000.0, 1.0) < 0.85:
+	if ahead != null and left < 30.0 and (x.has("failed") or fmod(c.pace * 1000.0, 1.0) < 0.85):
 		var room: float = ahead.s - ahead.length - (l.rail.at + Railway.CLEAR)
 		if room > -Railway.STOP * 2.0 and room < c.length + GAP + 0.5 and ahead.v < 3.5:
 			return left
@@ -630,6 +658,11 @@ func _think(c: Car) -> void:
 		if c.beacon and l.site != null and l.length - c.s < 60.0 and l.site.aspect(l.ap) not in ["G", "GA"]:
 			# Through a red with care: slow enough to stop for whoever has not heard.
 			top = minf(top, sqrt(16.0 + 2.0 * 1.6 * (l.length - c.s)))
+		if paddles.has(c.lane) and not c.beacon:
+			var g: float = paddles[c.lane] - c.s
+			if g > maxf(-1.0, c.v * c.v / 9.0 - 1.0) and g + GAP - 0.4 < gap:
+				gap = maxf(g, 0.0) + GAP - 0.4
+				lead_v = 0.0
 		if closed.has(c.lane) and not c.beacon:
 			var g: float = closed[c.lane] - c.s
 			if g > 0.0 and g < gap:
@@ -799,6 +832,11 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 		return true
 	var w: Dictionary = l.next[c.want]
 	var brake := c.v * c.v / (2.0 * 3.0 * maxf(c.grip, 0.3)) + c.v * 0.2
+	if officers.has(l.to):
+		var off: Officer = officers[l.to]
+		var said := off.word(l, left)
+		if said != "":
+			return _directed(c, l, w, left, brake, off, said)
 	if l.site != null and not l.ap.is_empty():
 		var see := l.site.aspect(l.ap, w.mv == "L" and l.is_left)
 		if see in ["G", "FY", "Y"] and w.mv == "L" and left < 3.0 and c.stopped > 2.0:
@@ -856,6 +894,34 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 	return left < 20.0 and _blocked(c, w, false)
 
 
+## Told by hand. It goes before whatever the signal or the sign says, and a driver who is waved on trusts it: with a
+## street that crosses waved on too, nobody looks.
+func _directed(c: Car, l: Lane, w: Dictionary, left: float, brake: float, off: Officer, said: String) -> bool:
+	if said == Officer.STOP or said == Officer.HOLD and w.mv == "L":
+		if c.owed > 0.0:
+			c.owed -= STEP
+			return _coming(c, l, w)
+		return left >= brake or c.v <= 3.0
+	if w.mv == "L" and left < 3.0 and c.stopped > 2.0:
+		c.owed = 2.0
+	if _full(w, c):
+		return true
+	if off.crossed(off.index(l)):
+		return false
+	if w.mv == "L":
+		return _yield(c, l, w, left)
+	return left < 25.0 and _blocked(c, w, true)
+
+
+## What an approach shows to the others who look: the officer's hand before the signal.
+func _shown(o: Lane) -> String:
+	if officers.has(o.to):
+		var said: String = officers[o.to].word(o)
+		if said != "":
+			return "R" if said == Officer.STOP or said == Officer.HOLD and o.is_left else "G"
+	return o.site.aspect(o.ap, o.is_left)
+
+
 ## On the yellow, for the left turn that has waited at the line all through the green: anybody still in its
 ## way, or too close to stop. Those who can stop will.
 func _coming(c: Car, l: Lane, w: Dictionary) -> bool:
@@ -903,6 +969,13 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if o.cars.is_empty():
 			continue
 		var a: Car = o.cars[0]
+		if officers.has(l.to) and o.site != null:
+			# An officer is there, and has told this driver nothing: whoever was waved on goes first.
+			var see := _shown(o)
+			if see == "R":
+				continue
+			if see == "G" and a.want >= 0 and o.length - a.s < a.v * 5.0 + 8.0 and _cross(w, o.next[a.want]):
+				return true
 		# The turn passes on when the one whose turn it is cannot use it, for a wreck or a full street.
 		if a.waited > c.waited and c.waited < 12.0 and a.want >= 0 and _cross(w, o.next[a.want]):
 			return true
@@ -926,7 +999,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if o.cars.is_empty() or int(d.e) == l.edge:
 			continue
 		if o.site != null:
-			var see := o.site.aspect(o.ap, o.is_left)
+			var see := _shown(o)
 			if see in ["R", "", "FR"]:
 				continue
 		elif o.stops and l.stops:

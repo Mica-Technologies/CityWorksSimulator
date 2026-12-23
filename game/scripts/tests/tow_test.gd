@@ -435,7 +435,7 @@ func _by_steps(game: Game, k: String) -> void:
 	var r := c.close(k)
 	print("  %s: %d of 100, %.1f minutes %s" % [k, r.total, r.minutes, r.notes])
 	check(r.total >= 80, "%s: by the walk-through it is good work" % k)
-	check(c.active.is_empty() and c.zone == null and c.cases.is_empty() and game.crashes.events.all(func(e: Dictionary) -> bool: return not e.get("keep", false)), "%s: filed, and nothing is left" % k)
+	check(c.active.is_empty() and c.zone == null and c.cases.is_empty() and game.crashes.events.all(func(e: Dictionary) -> bool: return not e.kept), "%s: filed, and nothing is left" % k)
 
 
 func _step(game: Game, st: Dictionary) -> void:
@@ -528,6 +528,7 @@ func _step(game: Game, st: Dictionary) -> void:
 ## The truck that comes by itself: it takes both wrecks and the lanes open again.
 func _service(game: Game) -> void:
 	var t: Traffic = game.main.traffic
+	await _keys(game)
 	check(not game.tow_service.request_tow(game.player.global_position), "with nothing to fetch, no truck comes")
 	var c := game.tow
 	var j := c.make("crash")
@@ -539,8 +540,8 @@ func _service(game: Game) -> void:
 		if s.id == j.site:
 			site = s
 	var f: Vector3 = WorkZone.heading(e, j.s) * float(j.side)
-	var ev := game.crashes.stage(site, WorkZone.spot(game.main.world, e, j.s, float(j.side) * float(j.lane_x)), f, ["sedan", "suv"])
-	ev.keep = false
+	var ev := game.crashes.stage(site, "too_close", 1, {"at": WorkZone.spot(game.main.world, e, j.s, float(j.side) * float(j.lane_x)), "way": f, "kinds": ["sedan", "suv"]})
+	ev.kept = false
 	Engine.time_scale = 4.0
 	for i in 900:
 		await get_tree().physics_frame
@@ -562,3 +563,61 @@ func _service(game: Game) -> void:
 	check(one, "it takes one car and then the other")
 	check(ev not in game.crashes.events and ev.closed.is_empty(), "the wrecks are gone and the lanes are open (%d left, %.0f s)" % [ev.wrecks.size(), ev.t])
 	check(t.closed.is_empty(), "no lane is left closed: %s" % t.closed)
+	await _officers(game, site, WorkZone.spot(game.main.world, e, j.s, float(j.side) * float(j.lane_x)), f)
+
+
+## A crash an officer has in hand is left alone until the officer asks, and then the same truck comes.
+func _officers(game: Game, site: SignalSite, at: Vector3, f: Vector3) -> void:
+	var ev := game.crashes.stage(site, "too_close", 2, {"at": at, "way": f, "kinds": ["sedan", "sedan"]})
+	check(ev.kept and ev.why.cause == "too_close" and ev.why.a.speed > ev.why.b.speed, "it is known who ran into whom")
+	Engine.time_scale = 4.0
+	for i in 900:
+		await get_tree().physics_frame
+		if ev.settled:
+			break
+	await steps(60)
+	check(not game.tow_service.coming(ev), "nobody is sent to a crash that an officer has in hand")
+	check(game.tow_service.request_tow(at) and game.tow_service.coming(ev), "until the officer asks")
+	for i in 60 * 90:
+		await get_tree().physics_frame
+		if ev.wrecks.is_empty():
+			break
+	Engine.time_scale = 1.0
+	check(ev.wrecks.is_empty() and ev.lifted and ev in game.crashes.events, "the cars are gone, and the officer closes the scene")
+	game.crashes.haul(ev)
+	check(ev not in game.crashes.events and game.main.traffic.closed.is_empty(), "then the street is as it was")
+
+
+## The levers have keys, for whoever stands beside them.
+func _keys(game: Game) -> void:
+	var tr := game.tow.truck
+	var p := game.player
+	var was := p.global_transform
+	var stiff := p.frozen
+	p.frozen = false
+	var press := func(action: String, down: bool) -> void:
+		var e := InputEventKey.new()
+		e.physical_keycode = Keys.of(action) as Key
+		e.pressed = down
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
+	for q: Array in TowTruck.KEYS:
+		if q[1] == "":
+			continue
+		var u := tr.lever(q[1], q[2], 1.0)
+		p.global_position = u.global_position + tr.global_basis.x * 0.8
+		press.call(q[0], true)
+		await get_tree().process_frame
+		var held: float = tr.levers.get(q[1], 0.0)
+		press.call(q[0], false)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		check(held == q[2] and tr.levers.is_empty(), "%s moves the lever while it is held" % q[0])
+	p.global_position = tr.to_global(Vector3(3.0, 1.0, -9.0))
+	press.call("tow_winch_in", true)
+	await get_tree().process_frame
+	check(tr.levers.is_empty(), "and not from far away")
+	press.call("tow_winch_in", false)
+	tr.reset()
+	p.global_transform = was
+	p.frozen = stiff

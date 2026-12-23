@@ -26,6 +26,9 @@ const LEVERS := {
 	"flatbed": [["slide", "Bed slide", "back", "forward", "red"], ["tilt", "Bed tilt", "up", "down", "yellow"], ["winch", "Winch", "in", "out", "black"], ["reach", "Wheel-lift reach", "out", "in", "blue"], ["lift", "Wheel-lift", "up", "down", "green"]],
 	"wrecker": [["slide", "Boom length", "out", "in", "red"], ["tilt", "Boom", "up", "down", "yellow"], ["winch", "Winch", "in", "out", "black"], ["reach", "Wheel-lift reach", "out", "in", "blue"], ["lift", "Wheel-lift", "up", "down", "green"]],
 }
+const BY_HAND := 3.4                 # how near the levers somebody has to stand
+## Worked beside the truck, held as long as the lever is: [its name in Keys.LIST, lever, way]. The light bar has none.
+const KEYS := [["tow_slide_out", "slide", 1.0], ["tow_slide_in", "slide", -1.0], ["tow_tilt_up", "tilt", 1.0], ["tow_tilt_down", "tilt", -1.0], ["tow_winch_in", "winch", 1.0], ["tow_winch_out", "winch", -1.0], ["tow_reach_out", "reach", 1.0], ["tow_reach_in", "reach", -1.0], ["tow_lift_up", "lift", 1.0], ["tow_lift_down", "lift", -1.0], ["tow_lights", "", 0.0]]
 
 var sort := "flatbed"
 var slide := 0.0
@@ -61,6 +64,7 @@ var _spots: Array[SpotLight3D] = []
 var _amber: Array[OmniLight3D] = []
 var _held_u: Usable
 var _hold_way := 0.0
+var _keyed := ""                     # the key that holds it, when one does
 var _blink := 0.0
 var _turning := 0
 var _braking := true
@@ -348,7 +352,7 @@ func _lever(at: Vector3, out: Vector3, q: Array) -> void:
 	var n := s.node(self, 0.05)
 	n.position = at
 	for e: float in [1.0, -1.0]:
-		var u := Usable.make(self, at + out * 0.07 + Vector3(0, 0.05 * e, 0), Vector3(0.16, 0.095, 0.10), "%s: %s" % [q[1], q[2] if e > 0.0 else q[3]], Callable(), "Hold to move it")
+		var u := Usable.make(self, at + out * 0.07 + Vector3(0, 0.05 * e, 0), Vector3(0.16, 0.095, 0.10), "%s: %s" % [q[1], q[2] if e > 0.0 else q[3]], Callable(), func() -> String: return "Hold to move it, or hold %s" % Keys.title(key(q[0], e)))
 		u.info = {"lever": q[0], "way": e, "stick": n, "side": out.x}
 		u.act = _take.bind(u)
 		u.name = "%s_%s_%s" % [q[0], "a" if e > 0.0 else "b", "right" if out.x > 0.0 else "left"]
@@ -377,6 +381,34 @@ func let_go() -> void:
 		pull(_held_u.info.lever, 0.0)
 		(_held_u.info.stick as Node3D).rotation.z = 0.0
 	_held_u = null
+	_keyed = ""
+
+
+## The name of the key for a lever and a way.
+static func key(what: String, way: float) -> String:
+	for q: Array in KEYS:
+		if q[1] == what and q[2] == way:
+			return q[0]
+	return ""
+
+
+## The levers have keys as well, for whoever stands beside them. They work the set on that side of the truck.
+func _unhandled_input(e: InputEvent) -> void:
+	var pl := GameState.player
+	if not e is InputEventKey or not e.pressed or e.echo or GameState.truck != self or pl == null or pl.frozen:
+		return
+	for q: Array in KEYS:
+		if not e.is_action(q[0]):
+			continue
+		if q[1] == "":
+			if driver or pl.global_position.distance_to(global_position) < 7.0:
+				switch("bar")
+		elif driver == null:
+			var u := lever(q[1], q[2], signf(to_local(pl.global_position).x))
+			if pl.global_position.distance_to((u.info.stick as Node3D).global_position) < BY_HAND:
+				_take(u)
+				_keyed = q[0]
+		return
 
 
 ## The lever by its name and way, on one side of the truck.
@@ -440,8 +472,8 @@ func reset() -> void:
 	_show.vest.visible = true
 	cargo.clear()
 	known.clear()
+	let_go()
 	levers.clear()
-	_held_u = null
 	winch.home()
 	slide = 0.0
 	tilt = 0.0 if sort == "flatbed" else 12.0
@@ -805,7 +837,9 @@ func _process(delta: float) -> void:
 		var down := (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_action_pressed("use")) and not GameState.player.frozen
 		if GameState.automated:
 			down = _held_u.info.get("keep", false)
-		if not down or GameState.player.global_position.distance_to(stick.global_position) > 3.4:
+		if _keyed != "":
+			down = Input.is_action_pressed(_keyed) and not GameState.player.frozen
+		if not down or GameState.player.global_position.distance_to(stick.global_position) > BY_HAND:
 			let_go()
 		else:
 			stick.rotation.z = lerpf(stick.rotation.z, 0.35 * _hold_way * signf(_held_u.info.side), 0.3)

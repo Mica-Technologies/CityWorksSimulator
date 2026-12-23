@@ -67,6 +67,10 @@ func _go() -> void:
 		GameState.trade = "tow"
 		await game.begin("practice")
 		await TowPlay.new(self).call(part)
+	elif part.begins_with("police"):
+		GameState.trade = "police"
+		await game.begin("practice")
+		await PolicePlay.new(self).call(part)
 	elif part.begins_with("plow"):
 		GameState.trade = "snow"
 		await game.begin("practice")

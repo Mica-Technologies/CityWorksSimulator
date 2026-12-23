@@ -76,6 +76,12 @@ shows later and never stops a job or costs marks. A break moves the clock but no
 the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
 computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
 
+**An officer's hand.** `Officer` holds one word for each approach of a junction (stop, go, or go with the lefts held)
+and stands in `Traffic.officers` while somebody directs. Drivers, cyclists and walkers ask it before the signal, out to
+as far as the officer can be made out: 230 feet with a vest by day, 46 in the dark without a light. Nothing keeps two
+streets apart but the officer. It counts what drivers lose, near misses and crashes, and with `brain` on it runs the
+junction itself, which is how the dispatcher's officer works. `HandPost` is the same for a paddle or a crossing.
+
 **Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
 cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead

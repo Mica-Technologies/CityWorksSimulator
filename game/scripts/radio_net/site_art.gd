@@ -536,13 +536,13 @@ func _racks() -> void:
 	RadioArt.put(r[0], r[1], 35.0)
 	# ------------------------------------------------ 2: clock, controller, and the plain repeater
 	r = _rack(1, "CLOCK AND CONTROL")
-	p = _gear(r, 0, 2, "OSTERVEIL", "DATUM G8")
+	p = _gear(r, 0, 2, "OSTERVEIL", "LODEHAND G8")
 	_face(r, "clock", "clock", Vector2(150, 24), p + Vector3(0.02, -0.006, -0.0015))
 	_lamp(r[0], "lock", p + Vector3(-0.12, 0.0, 0), 0.003)
 	_lamp(r[0], "pps", p + Vector3(-0.15, 0.0, 0), 0.003)
 	_text(r[0], "LOCK  1PPS", 0.0075, Color(0.8, 0.83, 0.86), p + Vector3(-0.135, -0.014, -0.0006), 0.0, 4.0)
 	_use(r[0], "clock", p, Vector3(0.46, 0.085, 0.05), func() -> String: return "Clock: %s, %d satellites" % ["LOCK" if int(site.rec.clock.sats) > 3 else "HOLDOVER", int(site.rec.clock.sats)], "Set the launch delay to zero", "set", "", "", "delay")
-	p = _gear(r, 2.6, 4, "TARNBROOK", "CONCORD P2")
+	p = _gear(r, 2.6, 4, "TARNBROOK", "MOOTHALL P2")
 	_face(r, "control", "control", Vector2(130, 26), p + Vector3(0.09, 0.010, -0.0015))
 	for i in 4:
 		RadioArt.slab(r[1], "rack", _at(-0.045 - i * 0.045, p.y - 0.004, -0.046), Vector3(0.019, 0.062, 0.003), 0.002, 0.001, 2)
@@ -550,7 +550,7 @@ func _racks() -> void:
 	_use(r[0], "controller", p, Vector3(0.46, 0.17, 0.05), func() -> String: return "Site controller: " + ({"wide": "wide area", "site": "site trunking", "failsoft": "not running", "off": "no power"}[net.mode_of(site)] as String), "Reset it", "reset")
 	_gear(r, 7, 4, "", "", "rack", 0.02)
 	if plain != "":
-		p = _gear(r, 12, 4, "QUILLMERE", "RX-450", "beige")
+		p = _gear(r, 12, 4, "QUILLMERE", "QR-38", "beige")
 		_text(r[0], String(net.repeaters[plain].name).to_upper(), 0.013, Color(0.05, 0.05, 0.06), p + Vector3(0.12, 0.012, -0.0006), 0.0, 5.0)
 		_text(r[0], "%.4f MHz   %s" % [net.repeaters[plain].out, net.repeaters[plain].code], 0.010, Color(0.05, 0.05, 0.06), p + Vector3(0.12, -0.010, -0.0006), 0.0, 5.0)
 		_lamp(r[0], "plain_on", p + Vector3(-0.06, 0.0, 0), 0.003)
@@ -614,7 +614,7 @@ func _antenna_rack() -> void:
 	for i in 8:
 		Hardware.tube(r[1], "brass", [Vector3(0.10 - i * 0.026, p.y - 0.003, -0.043), Vector3(0.10 - i * 0.026, p.y - 0.003, -0.054)], [0.0055, 0.0045], 8)
 	_use(r[0], "splitter", p, Vector3(0.46, 0.05, 0.05), "Receive splitter", "", "", "", "", "sensitivity")
-	p = _gear(r, 1.4, 6, "HALVENPORT", "TRUEWATT 43", "putty")
+	p = _gear(r, 1.4, 6, "HALVENPORT", "TRUEWATT 71", "putty")
 	_face(r, "needle", "needle", Vector2(150, 96), p + Vector3(0.095, -0.008, -0.0015), 4.0)
 	RadioArt.slab(r[1], "rack", _at(-0.085, p.y - 0.006, -0.050), Vector3(0.050, 0.050, 0.006), 0.049, 0.002)
 	var n := _node(r[0], "slug", Vector3(-0.085, p.y - 0.006, -0.056))

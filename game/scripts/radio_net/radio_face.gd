@@ -124,8 +124,8 @@ func _battery(x: float, y: float, v: float, c: Color, u := 1.0) -> void:
 
 func _draw() -> void:
 	match kind:
-		"TH-100": _th100()
-		"TH-80": _th80()
+		"TB-41": _tb41()
+		"TB-38": _tb38()
 		"QT-5": _qt5()
 		"mobile": _mobile()
 		"console": _console()
@@ -173,11 +173,11 @@ func _colour_screen(x: float, y: float, w: float, h: float, ground: Color) -> vo
 		_say(["ZONE", "SCAN", "MENU"][i], x + w * (i + 0.5) / 3.0, foot + 3.6, 2.0, WHITE if i != 1 or _d("scan", true) else GREY, 0)
 
 
-func _th100() -> void:
+func _tb41() -> void:
 	_colour_screen(9.5, 38.0, 41.0, 35.0, BLUE.darkened(0.15))
 	var c := Color(0.80, 0.82, 0.84)
 	_say("TARNBROOK", 30.0, 9.6, 2.0, c, 0)
-	_say("TH-100", 50.0, 36.2, 1.7, c, 1)
+	_say("TB-41", 50.0, 36.2, 1.7, c, 1)
 	var keys := ["1", "2 ABC", "3 DEF", "4 GHI", "5 JKL", "6 MNO", "7 PQRS", "8 TUV", "9 WXYZ", "*", "0", "#"]
 	for i in 12:
 		_key(keys[i], 14.5 + (i % 3) * 15.5, 99.6 + (i / 3) * 8.1, c)
@@ -194,11 +194,11 @@ func _key(t: String, x: float, y: float, c: Color) -> void:
 		_say(a[1], x + 0.2, y + 1.1, 1.5, c.darkened(0.2), -1)
 
 
-func _th80() -> void:
+func _tb38() -> void:
 	_colour_screen(12.0, 22.0, 46.0, 35.0, NAVY.lightened(0.06))
 	var c := Color(0.82, 0.84, 0.86)
 	_say("TARNBROOK", 12.0, 18.6, 2.0, c, -1)
-	_say("TH-80", 58.0, 18.6, 2.0, c, 1)
+	_say("TB-38", 58.0, 18.6, 2.0, c, 1)
 	for i in 3:
 		_say(["o", "oo", "ooo"][i], 19.0 + i * 16.0, 65.0, 1.8, c, 0)
 
@@ -236,7 +236,7 @@ func _mobile() -> void:
 	for i in 5:
 		_say(["ZONE", "SCAN", "DIR", "PAGE", "MENU"][i], 41.5 + i * 15.8, 34.2, 1.9, GREY, 0)
 	_say("TARNBROOK", 34, 5.8, 1.9, GREY)
-	_say("TM-200", 112, 5.8, 1.9, GREY, 1)
+	_say("TB-60", 112, 5.8, 1.9, GREY, 1)
 	_say("VOL", 17, 55.5, 2.0, GREY, 0)
 	_say("CH", 160, 55.5, 2.0, GREY, 0)
 
@@ -247,7 +247,7 @@ func _console() -> void:
 	var h := size.y / k
 	_box(0, 0, w, h, Color(0.055, 0.070, 0.090))
 	_box(0, 0, w, 15, Color(0.09, 0.12, 0.155))
-	_say("Meridian", 6, 10.6, 5.4, WHITE)
+	_say("Dovecote", 6, 10.6, 5.4, WHITE)
 	_say(_d("mode", "WIDE AREA"), w / 2.0, 10.4, 4.6, GOOD if _d("mode", "WIDE AREA") == "WIDE AREA" else BAD, 0)
 	_say(_d("clock", "10:42:07"), w - 6, 10.6, 5.4, WHITE, 1)
 	var tiles: Array = _d("tiles", [])
@@ -294,7 +294,7 @@ func _voter() -> void:
 	var w := size.x / k
 	var h := size.y / k
 	_box(0, 0, w, h, Color(0.045, 0.06, 0.075))
-	_say("Concord V", 6, 11, 5.0, WHITE)
+	_say("Moothall V", 6, 11, 5.0, WHITE)
 	_say("Which site hears best", w - 6, 11, 4.2, GREY, 1)
 	var rows: Array = _d("rows", [])
 	var names: Array = _d("names", [])

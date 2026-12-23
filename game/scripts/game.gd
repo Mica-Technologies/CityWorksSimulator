@@ -26,6 +26,7 @@ var sanitation := Sanitation.new()
 var road := RoadCrew.new()
 var tow := TowTrade.new()
 var tow_service := TowService.new()  # the tow truck that comes by itself
+var police := PoliceTrade.new()
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
 var radio := RadioTrade.new()
@@ -119,7 +120,7 @@ func _ready() -> void:
 	add_child(winter)
 	winter.setup(self)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, tow, radio, cell, dispatch, engine, medic]:
+	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, tow, radio, cell, dispatch, engine, medic, police]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)

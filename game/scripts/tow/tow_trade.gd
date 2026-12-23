@@ -45,7 +45,7 @@ var _touched := {}
 
 func _init() -> void:
 	id = "tow"
-	group = "Streets and signals"
+	group = "Public works"
 	title = "Recovery Operator"
 	icon = "hook"
 	company = "Hookstone Recovery"
@@ -440,7 +440,7 @@ func raise_() -> void:
 	if active.kind in ["crash", "crash2"]:
 		var s: SignalSite = _site()
 		var kinds_ := ["sedan", "suv", "pickup", "van"]
-		event = game.crashes.stage(s, at_(0.0, active.lane_x), f, [kinds_[r.randi() % 3], kinds_[r.randi() % 2]])
+		event = game.crashes.stage(s, "too_close", active.seed, {"at": at_(0.0, active.lane_x), "way": f, "kinds": [kinds_[r.randi() % 3], kinds_[r.randi() % 2]]})
 		return
 	var kerb := WorkZone.find_kerb(w, edge(), clampf(active.s, 3.0, float(edge().len) - 3.0), active.side)
 	var kind: String = ["sedan", "suv", "sedan", "pickup", "van"][r.randi() % 5]
@@ -617,7 +617,7 @@ func _drop_scene() -> void:
 	papers.clear()
 	if not event.is_empty():
 		if event in game.crashes.events:
-			event.keep = false
+			event.kept = false
 			game.crashes._close(event)
 		event = {}
 	if zone and is_instance_valid(zone):
@@ -1166,7 +1166,7 @@ func _lanes() -> void:
 	if event.is_empty() or not event in game.crashes.events:
 		return
 	event.wrecks = cases.filter(func(c: Casualty) -> bool: return is_instance_valid(c) and is_instance_valid(c.car) and c.where == "road").map(func(c: Casualty) -> Wreck: return c.car)
-	game.crashes.haul(event, null)
+	game.crashes.reopen(event)
 	event.wrecks = []
 	if zone and zone.lane >= 0 and zone.many:
 		game.main.traffic.closed[zone.lane] = zone._from
@@ -1382,7 +1382,13 @@ const GUIDE := [
 	["Before you touch it", """1. Pull up past the car, with your tail to its nose. For a flat or a lockout, park behind it so the truck shields you. "Skip the drive" parks you well.
 2. Light bar on, vest on. Both are behind the cab.
 3. Three triangles up the road, then four cones that slant across the lane. Marks light up on the ground.
-4. Work the levers on the curb side. There is a set on each side of the truck."""],
+4. Work the levers on the curb side. There is a set on each side of the truck. Hold {use} on a lever, or stand beside them and hold its key:
+- {tow_slide_out} and {tow_slide_in}: bed back and forward, or boom out and in
+- {tow_tilt_up} and {tow_tilt_down}: bed or boom up and down
+- {tow_winch_in} and {tow_winch_out}: winch in and out
+- {tow_reach_out} and {tow_reach_in}: wheel-lift out and in
+- {tow_lift_up} and {tow_lift_down}: wheel-lift up and down
+- {tow_lights}: light bar"""],
 	["The form", """Write down the front, back and both sides before you hook up. Then nobody can say you did it. The plate is on the back, the VIN is at the foot of the windshield. The form goes to the impound window with the car."""],
 	["The flatbed", """1. Slide the bed all the way back, then tilt it until the tail is on the road. All the way back makes a gentle ramp. A short, steep one scrapes bumpers.
 2. Pull the hook out and walk it to the tow eye.

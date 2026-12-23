@@ -8,7 +8,7 @@ const REAL_SIZE := {
 	"pull": 0.13, "sprinkler": 0.07, "detector": 0.16, "residential": 0.15, "detectorstrobe": 0.17,
 }
 const REAL_SIZE_NAMED := [["Bell", 0.254], ["Gong", 0.25], ["Varihorn", 0.2], ["Beam", 0.25],
-	["Duct", 0.36], ["Fire Box", 0.3], [["Tessmark", "Ceiling"], 0.173], ["Halvex HA", AS_REAL]]
+	["Duct", 0.36], ["Fire Box", 0.3], [["Tessmark", "Ceiling"], 0.173]]
 const AS_REAL := 0.1175
 const AS_SHOWN := 0.186
 const READ_BOOST := AS_SHOWN / AS_REAL

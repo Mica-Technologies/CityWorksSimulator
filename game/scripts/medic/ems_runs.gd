@@ -34,7 +34,7 @@ func _crashes() -> void:
 		if e.has("medic") or not e.told or not e.settled or game.crashes.held.is_valid() and game.crashes.held.call(e):
 			continue
 		e.medic = true
-		if MedicTrade.hurt(e) and not e.get("keep", false) and not e.wrecks.is_empty() and is_instance_valid(e.wrecks[0]):
+		if MedicTrade.hurt(e) and not e.kept and not e.wrecks.is_empty() and is_instance_valid(e.wrecks[0]):
 			ask(e.wrecks[0].global_position, 20.0)
 
 
