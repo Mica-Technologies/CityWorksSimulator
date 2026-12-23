@@ -20,6 +20,14 @@ var _on := {}                       # light: [its head, its node, the plain ones
 var _due := 0.0
 
 
+## All of them are made while the map loads: one at a time beside the player would each miss a picture.
+func _ready() -> void:
+	for h in 7:
+		head(h)
+	for m in 2:
+		clamps(m)
+
+
 func _process(delta: float) -> void:
 	_due -= delta
 	if _due > 0.0:

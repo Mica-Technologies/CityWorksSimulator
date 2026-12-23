@@ -211,17 +211,18 @@ func _city() -> void:
 			if n is Game:
 				game = n
 	var clear := 0
+	var eye_at := Vector3.ZERO
 	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "downtown" and s.d.style != "span")
 	for i in 6:
 		var s: SignalSite = list[i * list.size() / 6]
 		await game.settle(s.at)
 		var v := TitleView.new(game, s)
+		eye_at = v.eye
 		var eye := v.at(0.0).affine_inverse()
 		var c: Vector3 = eye * (game.truck.global_position + Vector3.UP * 1.2)
 		print("%-34s score %6.2f, truck %.1f m off at %.2f, %.2f above the eye" % [s.d.name, v.score, c.length(), c.x / -c.z, c.y / -c.z])
 		clear += 1 if v.score < 30.0 else 0
 	check(clear >= 4, "the front page has a clear view at most signals: %d of 6" % clear)
-	var eye_at := game.player.cam.global_position
 	var space := game.truck.get_world_3d().direct_space_state
 	check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye_at, eye_at + Vector3.DOWN * 30.0, 3)).is_empty(), "what is in the way can be felt: the road is")
 	# The lights round the last of them. (What a MultiMesh holds cannot be read back without a window.)
