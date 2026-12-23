@@ -111,6 +111,18 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	await t.pic("%s_signal" % tag)
 	if not dark:
 		_check(name_, v, took)
+	if v.cab and not dark:
+		# Under way in a turn: the wheel and both needles have moved.
+		var was: Basis = v.cab._rim.basis
+		p.face(0.0, -0.35)
+		v.fuel = 0.3
+		for i in 8:
+			v.speed = 13.4
+			v.steer = 0.25
+			await t.frames(1)
+		await t.pic("%s_turning" % tag)
+		t.ok(not v.cab._rim.basis.is_equal_approx(was), "%s: the wheel turns" % name_)
+		t.ok(v.cab._mph > 20.0 and absf(v.cab._fuel - 0.3) < 0.01, "%s: the gauges show the speed and the fuel" % name_)
 	v.speed = 0.0
 	v.get_out()
 	t.ok(p.truck == null, "%s: out again" % name_)
