@@ -201,7 +201,8 @@ func _exit_tree() -> void:
 
 
 func _notification(what: int) -> void:
-	if not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+	# Before it is ready it does not know yet whether this is an automated run, which is never slowed down.
+	if is_node_ready() and not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_away = what == NOTIFICATION_APPLICATION_FOCUS_OUT
 		Graphics.limit(not _away)
 		AudioServer.set_bus_mute(0, master_db <= -39.0 or (_away and hush_behind))

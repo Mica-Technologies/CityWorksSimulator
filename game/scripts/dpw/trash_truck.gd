@@ -1109,11 +1109,12 @@ func _stick(parent: Node3D, at: Vector3, name_: String, what: String, ahead: Str
 ## The view from the seat, and what is under the crosshair there.
 func _sit(delta: float) -> void:
 	var pl := driver
+	# The eyes last: they go along when the player is moved.
+	pl.global_position = global_position
 	var b := global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
 	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(seat()) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
-	pl.global_position = global_position
 	rig.rim.rotation = Vector3(-0.75, 0, 0)
-	rig.rim.rotate_object_local(Vector3.BACK, steer * 6.5)
+	rig.rim.rotate_object_local(Vector3.BACK, smooth.steer * 6.5)
 	var on := absf(pl._yaw) < 1.6
 	(get_node("Screen") as Node3D).visible = not packer.faults.has("camera")
 	# It draws the street a second time: as often as such a camera does, and only while it can be seen.
