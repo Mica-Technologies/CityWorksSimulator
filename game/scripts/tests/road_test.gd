@@ -182,5 +182,10 @@ func _tables() -> void:
 		check(RoadCrew.KINDS.has(RoadCoach.LESSONS[l][2]), "lesson %s is a job there is" % l)
 	for k: String in RoadTruck.RACK:
 		check(RoadCoach.a(k) != k or k == "scrap", "%s has a name" % k)
+	for a: String in RoadTruck.RACK:
+		for b: String in RoadTruck.RACK:
+			if a < b:
+				var over := RoadTruck.grip(a).intersection(RoadTruck.grip(b)).size
+				check(minf(over.y, over.z) < 0.05, "%s and %s hang apart on the truck: %s" % [a, b, over])
 	c.helper.free()
 	c.free()

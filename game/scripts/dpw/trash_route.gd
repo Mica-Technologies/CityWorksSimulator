@@ -298,10 +298,22 @@ func clear() -> void:
 	queue_free()
 
 
+## Moves a stop along its street, round the bend if there is one.
+func _along(s: Dictionary, by: float) -> void:
+	if by == 0.0:
+		return
+	var ed: Dictionary = net.edges[s.edge]
+	s.along = clampf(float(s.along) + by * (1.0 if s.ahead else -1.0), 7.0, float(ed.len) - 7.0)
+	var line := on(ed, s.along)
+	var t: Vector2 = line[1] if s.ahead else -line[1]
+	s.t = Vector3(t.x, 0, t.y)
+	s.r = Vector3(-t.y, 0, t.x)
+	s.at = Vector3(line[0].x, s.at.y, line[0].y) + s.r * (KERB + 0.6)
+
+
 func _raise(s: Dictionary) -> void:
 	s.up = true
 	s.at.y = world.ground(s.at, 0.0)
-	var yaw := atan2(s.r.x, s.r.z)            # local -Z faces the street
 	var space := get_world_3d().direct_space_state
 	# Moved along the kerb until nothing stands in the way: a tree, a post, a drive with a car in it.
 	if not s.has("slid"):
@@ -312,16 +324,19 @@ func _raise(s: Dictionary) -> void:
 		q.shape = b
 		q.collision_mask = 1 | 2
 		for slide: float in [0.0, 2.0, -2.0, 4.0, -4.0, 6.0, -6.0, 8.0]:
-			var at: Vector3 = s.at + s.t * slide
+			var to := s.duplicate()
+			_along(to, slide)
+			var at: Vector3 = to.at
 			at.y = world.ground(at, s.at.y)
-			q.transform = Transform3D(Basis(Vector3.UP, yaw), at + Vector3(0, 0.95, 0))
+			q.transform = Transform3D(Basis(Vector3.UP, atan2(to.r.x, to.r.z)), at + Vector3(0, 0.95, 0))
 			if space.intersect_shape(q, 1).is_empty():
-				s.slid = slide
+				_along(s, slide)
 				break
+	var yaw := atan2(s.r.x, s.r.z)            # local -Z faces the street
 	for e: Dictionary in s.elems:
 		if e.has("gone"):
 			continue
-		var at: Vector3 = s.at + s.t * (s.slid + e.along) + s.r * e.across
+		var at: Vector3 = s.at + s.t * e.along + s.r * e.across
 		at.y = world.ground(at, s.at.y)
 		var n: Node3D
 		match e.what:
@@ -478,7 +493,7 @@ func stand(s: Dictionary, t: TrashTruck) -> Dictionary:
 	if t.p.type == "side" and not waiting(s).is_empty():
 		along += float(waiting(s)[0].along)
 	var a: float = s.along + (s.get("slid", 0.0) + along) * (1.0 if s.ahead else -1.0)
-	var hold := func(x: float) -> float: return clampf(x, 3.0, float(net.edges[s.edge].len) - 3.0)
+	var hold := func(x: float) -> float: return clampf(x, 0.5, float(net.edges[s.edge].len) - 0.5)
 	var off := 2.72 if t.p.type != "front" else 3.18
 	var q := spot(s.edge, s.ahead, hold.call(a), off)
 	if t.p.type == "side" and not waiting(s).is_empty() and is_instance_valid(waiting(s)[0].get("node")):

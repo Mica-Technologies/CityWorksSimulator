@@ -35,9 +35,7 @@ func how() -> String:
 func _place(k: String) -> Vector3:
 	if k == "scrap":
 		return road().truck.to_global(Vector3(-1.10, 1.62, -0.99))
-	var q: Array = RoadTruck.RACK[k]
-	var up := Vector3(0, 0.45, 0) if k in ["striper", "saw", "plate", "cone"] else Vector3.ZERO
-	return road().truck.to_global(q[0] + up)
+	return road().truck.to_global(RoadTruck.grip(k).get_center())
 
 
 static func a(k: String) -> String:

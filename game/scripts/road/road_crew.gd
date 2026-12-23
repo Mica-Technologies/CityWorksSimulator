@@ -330,7 +330,7 @@ func raise_() -> void:
 		"stencil":
 			var word := "SLOW"
 			for i in word.length():
-				panels.append(RoadPanel.make(_scene, seat(1.2, 2.1 + (i - 1.5) * 0.64), Vector2(0.50, 2.40), word[i]))
+				panels.append(RoadPanel.make(_scene, seat(1.2, (2.1 if edge().cls == "local" else 1.68) + (i - 1.5) * (0.64 if edge().cls == "local" else 0.60)), Vector2(0.50, 2.40), word[i]))
 		"centre", "lanes":
 			var way := PackedVector3Array()
 			for i in int(long) + 1:

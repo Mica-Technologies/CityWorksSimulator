@@ -17,7 +17,7 @@ const RACK := {
 	"blower": [Vector3(0.92, 2.02, 0.90), 0.0, Vector3(0.36, 0.26, 0.70), "Blower"],
 	"tack": [Vector3(0.98, 2.16, -0.05), 0.0, Vector3(0.20, 0.14, 0.62), "Tack sprayer"],
 	"sealer": [Vector3(0.98, 1.98, -0.02), 0.0, Vector3(0.20, 0.14, 0.62), "Sealant wand"],
-	"gun": [Vector3(0.98, 2.10, -0.52), 0.0, Vector3(0.20, 0.26, 0.40), "Paint gun"],
+	"gun": [Vector3(0.98, 2.06, -0.90), 0.0, Vector3(0.20, 0.26, 0.40), "Paint gun"],
 	"wire": [Vector3(0.90, 1.27, 0.62), 0.0, Vector3(0.40, 0.40, 0.36), "Loop wire"],
 	"face": [Vector3(0.90, 1.40, 0.15), 0.0, Vector3(0.44, 0.50, 0.30), "Stop sign faces"],
 	"driver": [Vector3(0.92, 1.44, 1.58), 0.0, Vector3(0.32, 0.76, 0.32), "Post driver"],
@@ -27,6 +27,20 @@ const RACK := {
 	"ahead": [Vector3(0.74, 1.34, 3.17), 0.0, Vector3(0.34, 0.90, 0.20), "ROAD WORK AHEAD signs"],
 	"right": [Vector3(-0.74, 1.34, 3.17), 0.0, Vector3(0.34, 0.90, 0.20), "RIGHT LANE CLOSED sign"],
 }
+
+## Where a tool is taken hold of, on the truck.
+static func grip(k: String) -> AABB:
+	var mid: Vector3 = RACK[k][0]
+	match k:
+		"striper", "saw", "plate": mid += Vector3(-0.28, 0.42, 0)
+		"cone": mid.y += 0.55
+		"blower": mid.z -= 0.2
+		"tack": mid.z -= 0.25
+		"sealer": mid.z -= 0.30
+	var size: Vector3 = RACK[k][2]
+	return AABB(mid - size / 2.0, size)
+
+
 const HOLDS := {"cone": 18, "ahead": 2, "right": 1}
 
 var mode := "off"
@@ -228,18 +242,9 @@ func _racks() -> void:
 		add_child(n)
 		_show[k] = n
 		_fill(k)
-		var size: Vector3 = q[2]
-		var mid: Vector3 = q[0]
-		if k in ["striper", "saw", "plate"]:
-			mid += Vector3(-0.28, 0.42, 0)
-		elif k == "cone":
-			mid.y += 0.55
-		elif k == "blower":
-			mid.z -= 0.2
-		elif k in ["tack", "sealer"]:
-			mid.z -= 0.25 if k == "tack" else 0.30
-		elif k == "post":
-			mid.z = 0.9
+		var room := grip(k)
+		var size := room.size
+		var mid := room.get_center()
 		var u := Usable.make(self, mid, size, _name.bind(k), func() -> void: wanted.emit(k), _hint.bind(k))
 		if k == "striper":
 			# Its bucket is filled with one colour or the other.

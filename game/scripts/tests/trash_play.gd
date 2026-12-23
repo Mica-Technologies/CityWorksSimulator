@@ -212,6 +212,14 @@ func obey(st: Dictionary, kind: String) -> void:
 			await stand_by(at_truck(Vector3(0, 0.8, truck.rig.q.sill.x)), at_truck(Vector3(0, 0, float(truck.rig.q.sill.x) + 1.7)))
 			await wait(0.4)
 			p._find()
+			# Somebody may be driving by just there.
+			for i in 3:
+				if p.target == null:
+					print("    in the way: ", c.truck.to_local(p.global_position), " ", p._ahead() if p.has_method("_ahead") else "")
+					await wait(2.0)
+					await stand_by(at_truck(Vector3(0, 0.8, truck.rig.q.sill.x)), at_truck(Vector3(0, 0, float(truck.rig.q.sill.x) + 1.7)))
+					await wait(0.2)
+					p._find()
 			if not s.has("tried"):
 				s.tried = true
 				t.ok(p.target != null and Usable.say(p.target.label) == "Cart tipper", "the tipper can be pointed at with the cart in hand: %s" % (Usable.say(p.target.label) if p.target else "nothing"))
@@ -237,6 +245,12 @@ func obey(st: Dictionary, kind: String) -> void:
 			if not s.has("seen"):
 				s.seen = true
 				var on := hands.aimed()
+				for i in 3:
+					if on == null:
+						await wait(2.0)
+						await stand_by(st.at.global_position + Vector3(0, 0.9, 0), st.at.global_position + s.r * 0.95)
+						p._find()
+						on = hands.aimed()
 				t.ok(on == st.at, "the cart can be pointed at: %s" % on)
 			hands.take_cart(st.at)
 			await t.frames(2)
@@ -263,6 +277,15 @@ func obey(st: Dictionary, kind: String) -> void:
 			await t.frames(2)
 			return
 		"throw":
+			if truck.p.type == "side":
+				var over := Vector3(float(truck.p.w) + 0.02, 1.9, k.ram_from() + 0.4)
+				await stand_by(at_truck(over), at_truck(Vector3(over.x + 1.3, 0, over.z)))
+				await wait(0.4)
+				p._find()
+				t.ok(p.target != null and p.target.act.is_valid() and Usable.say(p.target.label) == "Hopper", "the hopper can be reached over the side: %s" % (Usable.say(p.target.label) if p.target else "nothing"))
+				truck._put_in()
+				await wait(0.8)
+				return
 			if hands.item and hands.dragging:
 				hands.item.global_position = at_truck(Vector3(0, 0.8, float(truck.rig.q.sill.x) + 0.4 + hands.item.half()))
 			await stand_by(at_truck(truck.hopper_mid()), at_truck(Vector3(0, 0, float(truck.rig.q.sill.x) + 1.3 + (hands.item.half() if hands.item and hands.dragging else 0.0))))

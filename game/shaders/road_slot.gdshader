@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode depth_draw_opaque;
+render_mode depth_draw_opaque, cull_disabled;
 // Thin things along a line in the road: chalk, a crack, a saw cut, a wire in it, and the sealant that closes it. COLOR
 // with its alpha, UV.y across, UV2.x roughness, UV2.y the shape: less than 0 a groove, more than 0 a bead.
 #include "common.gdshaderinc"

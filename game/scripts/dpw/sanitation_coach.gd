@@ -188,6 +188,14 @@ func _by_arm(s: Dictionary, h: TrashHands) -> void:
 	if h.cart and (h.cart.empty or h.cart.get_meta("elem", {}).get("want", "") != "take"):
 		_add("back", false, ["press", "Walk it there, {use}  let go"], "Put the cart back on the verge.", "On its wheels, clear of the drive and the road.", "", s.at + s.t * float(s.get("slid", 0.0)) + Vector3(0, 0.6, 0))
 		return
+	if h.item:
+		_add("throw", false, ["use"], "Throw it over the side into the hopper.", "", "", _at(Vector3(float(t.p.w) + 0.02, 1.9, k.ram_from() + 0.4)))
+		return
+	for i: TrashItem in c.route.litter(s.at + s.t * float(s.get("slid", 0.0)), 14.0):
+		if i.stop == s and i.still > 0.3:
+			_add("out", t.driver == null, ["press", "{use}  get out"], "Get out. Something fell beside the cart.")
+			_add("spill", false, ["use"], "Pick up what fell in the street.", "A heaped cart always drops something. What is left is what people remember.", "", i)
+			return
 	var next_ := {}
 	for e: Dictionary in s.elems:
 		if e.want == "take" and e.got == "" and is_instance_valid(e.node):
