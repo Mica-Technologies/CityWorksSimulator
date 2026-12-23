@@ -32,6 +32,8 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
 - **Signal technician:** start the day at the signal shop. Guide pages for the detector types.
 - **Bicycles to ride:** a technician can take a bicycle to a job close by. It carries a small bag of supplies,
   not what the truck does.
+- **Wording:** go over everything the player reads, in every trade, and say it the way a person would. "The
+  fault is put right" is the kind of line to replace: "Fault fixed" or "You fixed the fault" is friendlier.
 - **Speed:** big buildings draw about 1,500 separate wall meshes; joining them is the main saving.
 - **Looks:** older vehicle shapes, bare upper walls in some shops, the title camera close to the van, blocky
   close-ups of the street light head and fallen limbs, and speckled shadows on bark.
