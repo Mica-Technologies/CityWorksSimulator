@@ -182,18 +182,25 @@ func _proved(d: Variant) -> bool:
 
 ## Standing near a sounder while an alarm runs.
 func _hear(p: Premises.Place, d: Device, why: String) -> void:
-	_ring(p, _proved(d))
+	_ring(p, _proved(d), d)
 	_add("hear", _proved(d), ["walk", "dev"], "Go and stand by the %s." % _place_of(d), why, "It sounds", d)
 
 
-## Starts an alarm with the nearest detector.
-func _ring(p: Premises.Place, done: bool) -> void:
+## Starts an alarm with the detector nearest to the panel. In a big building an alarm may sound only where it
+## began: then it is a detector that makes `by` sound.
+func _ring(p: Premises.Place, done: bool, by: Device = null) -> void:
+	var s := p.system
+	var zone := by.zone_label() if by else ""
+	var rings := s.audible_active() and (by == null or s.zone_signals(zone))
 	var l := FireFaults.of_kind(p, ["detector"]).filter(func(d: Device) -> bool: return d.system != null and not d.has_meta("dusty"))
 	l.sort_custom(func(a: Device, b: Device) -> bool: return a.global_position.distance_squared_to(_panel().global_position) < b.global_position.distance_squared_to(_panel().global_position))
+	if by and not s.zone_option(zone, "every_alarm"):
+		var reach := l.filter(func(d: Device) -> bool: return d.zone_label() == zone or not s.zone_option(d.zone_label(), "selective"))
+		l = reach if not reach.is_empty() else l
 	if l.is_empty():
 		return
-	_add("ring", done or p.system.audible_active() or _waits(l), ["tester", "dev"], "Set off a detector with the tester.", "A real alarm is the only full test: detector, panel, wires and horns all at once.", "", l[0])
-	if not done and not p.system.audible_active():
+	_add("ring", done or rings or _waits(l), ["tester", "dev"], "Set off a detector with the tester.", "A real alarm is the only full test: detector, panel, wires and horns all at once.", "", l[0])
+	if not done and not rings:
 		_add("ring_wait", false, ["wait"], "Wait for the alarm.", "The smoke takes a few seconds to get in.")
 
 
@@ -333,7 +340,7 @@ func _nac_dead(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 	_read_panel("Panel normal: it can't tell that a horn is dead")
 	_on_test()
 	if not _fixed():
-		_ring(p, false)
+		_ring(p, false, d)
 		_add("walk", _job.tried.has(d), ["walk", "dev"], "Walk through the rooms and look for the one that is quiet.", "Every strobe should flash and every horn should sound. The ring leads you to it.", "The %s stays quiet" % _place_of(d), d)
 		_add("volts", _seen.has("volts"), ["meter", "dev"], "Meter it while the alarm is sounding.", "24 volts and still quiet: the horn is dead. No volts: the wire is off. They're two different repairs that look the same.", "24 volts reach it, so the horn itself has failed", d)
 		_van(FireKit.part_for(d))
@@ -347,7 +354,7 @@ func _nac_open(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 	_read_panel("OPEN CIRCUIT on %s: a wire is off behind a horn or strobe" % w.of(d))
 	_on_test()
 	if not _fixed():
-		_ring(p, false)
+		_ring(p, false, d)
 		_add("walk", _job.tried.has(d), ["walk", "dev"], "Walk along that circuit and look for the one that is quiet.", "The panel knows the circuit, not the spot.", "The %s stays quiet" % _place_of(d), d)
 		_add("volts", _seen.has("volts"), ["meter", "dev"], "Meter it.", "It has 0 volts, while its neighbors have 24.", "No volts reach it: a wire is off", d)
 	_add("wire", _fixed(), ["hold", "dev"], "Take it off the box and put the wire back.", "", "Wire back under its screw", d)
