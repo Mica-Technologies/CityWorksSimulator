@@ -12,6 +12,7 @@ signal paper(site: SignalSite)
 ## A laptop or a small monitor is plugged into a detector card.
 signal detector(site: SignalSite, card: int)
 signal open_bins
+signal open_bag                      # the supply bag on the bicycle
 ## A portable stop sign is wanted, or wanted back, at an approach; and the generator at a cabinet.
 signal stop_sign(site: SignalSite, approach: int, at: Vector3)
 signal plug_in(cab: Cabinet3D)

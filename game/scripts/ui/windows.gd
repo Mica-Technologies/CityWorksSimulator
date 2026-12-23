@@ -42,10 +42,11 @@ func _ready() -> void:
 		_slot = card
 		show_("detector"))
 	GameState.open_bins.connect(func() -> void: show_("bins"))
+	GameState.open_bag.connect(func() -> void: show_("bag"))
 	GameState.dressed.connect(func() -> void:
 		_dress()
 		# What is open is drawn again in its new colours. A result or a question keeps the old ones until it closes.
-		if open_ in ["tablet", "bins", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
+		if open_ in ["tablet", "bins", "bag", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
 			show_.call_deferred(open_))
 
 
@@ -107,7 +108,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if not esc or open_ == "wait":
 			return
 		show_("title")
-	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "paper", "panel", "detector"]):
+	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "bag", "paper", "panel", "detector"]):
 		if open_ == "settings":
 			show_(_was)
 		else:
@@ -144,6 +145,7 @@ func show_(what: String) -> void:
 	match what:
 		"tablet": _tablet()
 		"bins": _bins()
+		"bag": BikePage.fill(self, _panel("Supply bag", 980, 640))
 		"paper": _paper()
 		"panel": _fire_panel()
 		"detector": _panel("%s, card %d" % [Sensors.TYPES[_site.sensors[0].type][3] if not _site.sensors.is_empty() else "Detector card", _slot], 1180, 860).add_child(DetectorPage.open(game, _site, _slot))
@@ -602,6 +604,7 @@ func _calls(v: VBoxContainer) -> void:
 		b.add_child(UI.label(j.title, 24, UI.TEXT, true))
 		b.add_child(_words("%s, %s from here" % [j.site.d.name, Hud.distance(_far(j.site))], 17, UI.MUTED))
 		b.add_child(_words("\"%s\"" % j.text, 19))
+		b.add_child(BikePage.line(self, j))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		row.add_child(_button("Show on the map", func() -> void:
@@ -660,6 +663,7 @@ func _calls(v: VBoxContainer) -> void:
 		c.add_child(UI.label(j.title, 21, UI.TEXT, true))
 		c.add_child(_words("%s, %s away. Pays $%s." % [j.site.d.name, Hud.distance(_far(j.site)), Hud.money(j.pay)], 17, UI.MUTED))
 		c.add_child(_words("\"%s\"" % j.text, 17))
+		c.add_child(BikePage.line(self, j))
 		var t := _button("Take the call", func() -> void:
 			jobs.take(j)
 			show_("tablet"), j == jobs.open[0])

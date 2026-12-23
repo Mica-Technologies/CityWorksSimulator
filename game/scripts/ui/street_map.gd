@@ -117,6 +117,9 @@ func _draw() -> void:
 		_flag(_to(game.asked_at), UI.GREEN)
 	# The truck is square and you are round, so nobody has to tell them by colour.
 	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, Color("0b1420"), true)
+	if not game.bikes.bike.stowed and game.player.bike == null:
+		draw_circle(_to(game.bikes.bike.global_position), 6.0, Color.WHITE, true, -1.0, true)
+		draw_circle(_to(game.bikes.bike.global_position), 4.5, Color("d95a00"), true, -1.0, true)
 	if game.player.truck == null:
 		_mark(_to(game.player.global_position), -game.player.global_basis.z, Color("17558f"), false)
 

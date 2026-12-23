@@ -31,6 +31,7 @@ static var spent := 0.0
 
 static func reset() -> void:
 	carried.clear()
+	BikeBag.items.clear()
 	stock.clear()
 	for k: String in PARTS if sorts.is_empty() else sorts:
 		stock[k] = PARTS[k][2]

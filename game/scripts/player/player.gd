@@ -9,6 +9,7 @@ const EYE := 1.68
 
 var cam := Camera3D.new()
 var truck: Truck = null             # when driving
+var bike: WorkBike = null           # when riding
 var perch := {}                     # when in the bucket: {at, site}
 var target: Usable = null
 var target_far: Usable = null
@@ -83,7 +84,7 @@ func face(yaw: float, pitch := 0.0) -> void:
 
 func _turn() -> void:
 	rotation = Vector3(0, _yaw, 0)
-	if truck == null:
+	if truck == null and bike == null:
 		cam.rotation = Vector3(_pitch, 0, 0)
 
 
@@ -118,8 +119,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.is_action("use"):
 			if truck:
 				truck.get_out()
+			elif bike:
+				bike.get_off()
 			else:
 				use()
+		elif e.is_action("work") and bike:
+			bike.ring()
 		elif e.is_action("hands"):
 			Kit.tool = "hands"
 		elif e.is_action("keys"):
@@ -193,6 +198,9 @@ func _wheel(d: int) -> void:
 
 
 func use() -> void:
+	if bike:
+		bike.ring()
+		return
 	if truck or _stun > 0.0:
 		return
 	if target and target.act.is_valid():
@@ -232,7 +240,7 @@ func step_back() -> void:
 # ---------------------------------------------------------------- every frame
 
 func _physics_process(delta: float) -> void:
-	if truck or not perch.is_empty() or close_up or frozen or _stun > 0.0:
+	if truck or bike or not perch.is_empty() or close_up or frozen or _stun > 0.0:
 		if not perch.is_empty():
 			global_position = perch.at
 		velocity = Vector3.ZERO
@@ -286,6 +294,9 @@ func _process(delta: float) -> void:
 	_zoom = lerpf(_zoom, 0.42 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and close_up == null and not frozen else 1.0, minf(1.0, delta * 9.0))
 	if truck:
 		_ride()
+	elif bike:
+		bike.carry()
+		cam.global_transform = bike.eyes(_yaw, _pitch)
 	elif close_up and is_instance_valid(close_up):
 		var to := close_up.get_parent_node_3d().global_transform * close_up.view
 		cam.global_transform = _from.interpolate_with(to, k)
@@ -314,7 +325,7 @@ func _find() -> void:
 	target = null
 	target_far = null
 	reading = ""
-	if truck:
+	if truck or bike:
 		return
 	var a := cam.global_position
 	var d := -cam.global_basis.z

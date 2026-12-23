@@ -302,7 +302,7 @@ func begin(how: String) -> void:
 func save() -> void:
 	if GameState.automated and not GameState.args.has("saves") or practice:
 		return
-	Saves.write(file(), JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "map": GameState.map_id,
+	Saves.write(file(), JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": BikeBag.kept(), "map": GameState.map_id,
 		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record}.merged(_more())}))
 
 

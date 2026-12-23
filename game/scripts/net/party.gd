@@ -534,7 +534,7 @@ func _let_go() -> void:
 func _say_pose() -> void:
 	var p := game.player
 	var t := game.truck
-	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind, t.steer, not p.perch.is_empty()])
+	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind, t.steer, not p.perch.is_empty(), game.bikes.pose()])
 
 
 func _pose(from: int, d: Array) -> void:
@@ -939,7 +939,7 @@ func _train_to(id: int, t: Dictionary) -> void:
 func obstacles() -> Array:
 	var out := []
 	for m: Mate in mates.values():
-		if not m.driving:
+		if not m.driving and not m.wheels.riding:
 			out.append([m.global_position, 0.5])
 		for z: float in [-2.4, 0.0, 2.4]:
 			out.append([m.ride.global_transform * Vector3(0, 0, z), 1.25, not m.driving or m.speed < 0.3])
