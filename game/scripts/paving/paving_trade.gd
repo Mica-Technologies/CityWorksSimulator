@@ -23,6 +23,7 @@ const ROOM := [60.0, 60.0]                    # before a small job and after it,
 const AWAY := 24.0                            # how far past the strip the machines and the trucks turn off
 var _ways := []                               # the cones that stand, for the cars
 var _leaving := []
+var _lines := []                              # where each crack runs
 
 
 func _init() -> void:
@@ -460,10 +461,15 @@ func call_load() -> void:
 	i.load_heat = _rng.randf_range(202.0, 236.0) if int(i.loads) == 1 and _rng.randf() < 0.34 else _rng.randf_range(294.0, 322.0)
 	i.erase("read_load")
 	GameState.toast.emit("Asphalt plant: truck on its way.", "info")
+	_load_comes(Lay.LONG + AWAY - 6.0)
+
+
+func _load_comes(from: float) -> void:
+	var i: Dictionary = active.info
 	_dump = MeshInstance3D.new()
 	_dump.mesh = RigModels.mesh("dump")
 	add_child(_dump)
-	_dump_s = Lay.LONG + AWAY - 6.0
+	_dump_s = from
 	_dump_to = rigs.paver.s + 10.0
 	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), "Dump truck, 16 tons", func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
 	u.second = _send_back
@@ -605,17 +611,15 @@ func _hole_work() -> void:
 	match _hole_next():
 		"cut":
 			s.cut = true
-			_pit(h.size, h.deep, false, Color(0.13, 0.11, 0.09))
-			if active.kind == "pothole":
-				(things.pit.material_override as ShaderMaterial).set_shader_parameter("water", 0.07)
+			_show_hole()
 		"clean":
 			s.clean = true
-			_pit(h.size, h.deep, false, Color(0.2, 0.17, 0.14))
+			_show_hole()
 		"tack":
 			if Kit.draw("tack_can").is_empty():
 				return
 			s.tack = true
-			_pit(h.size, h.deep, false, Color(0.018, 0.014, 0.012))
+			_show_hole()
 		"fill":
 			if Kit.draw("hot_mix").is_empty():
 				return
@@ -623,28 +627,14 @@ func _hole_work() -> void:
 			i.lift = int(i.lift) + 1
 			i.heat = 292.0
 			i.dens = Lay.LOOSE
-			if int(i.lift) == int(h.lifts):
-				var m := MeshInstance3D.new()
-				var b := BoxMesh.new()
-				b.size = Vector3(h.size.x, 0.09, h.size.y)
-				m.mesh = b
-				var a := StandardMaterial3D.new()
-				a.albedo_color = Color(0.028, 0.027, 0.026)
-				a.roughness = 0.75
-				a.roughness_texture = Mats.grain()
-				m.material_override = a
-				_stand("mix", m, i.at + Vector3(0, 0.022, 0))
-				_lie_on(m, i.dir)
-			else:
-				_pit(h.size, h.deep * 0.5, false, Color(0.03, 0.029, 0.028))
+			_show_hole()
 		"tamp":
 			if float(i.heat) <= 175.0:
 				blame(6, "You compacted a patch that had gone cold")
 			i.dens = float(i.dens) + (0.985 - float(i.dens)) * (0.45 if float(i.heat) > 175.0 else 0.15)
 			i.plates = int(i.get("plates", 0)) + 1
 			things.plate.global_position = i.at + Vector3(0, 0.07, 0)
-			if things.has("mix"):
-				things.mix.scale.y = 1.0 - 0.72 * clampf((float(i.dens) - 0.8) / 0.14, 0.0, 1.0)
+			_press_mix()
 			if float(i.dens) >= 0.92:
 				if int(i.lift) < int(h.lifts):
 					s.erase("filled")
@@ -655,21 +645,72 @@ func _hole_work() -> void:
 			if Kit.draw("joint_seal").is_empty():
 				return
 			s.seal = true
-			var e := MeshInstance3D.new()
-			var st := {}
-			for q: Array in [[Vector3(h.size.x / 2.0, 0, 0), Vector3(0.05, 0.004, h.size.y / 2.0 + 0.05)], [Vector3(0, 0, h.size.y / 2.0), Vector3(h.size.x / 2.0 + 0.05, 0.004, 0.05)]]:
-				for k: float in [-1.0, 1.0]:
-					Hardware.box(st, "black", Transform3D(Basis(), q[0] * k), q[1])
-			e.mesh = Hardware.commit(st)
-			_stand("joint", e, i.at + Vector3(0, 0.036, 0))
-			_lie_on(e, i.dir)
+			_show_joint()
 	_noise(i.at, "rattle")
+
+
+func _show_mix() -> void:
+	var i: Dictionary = active.info
+	var h: Dictionary = HOLES[active.kind]
+	var m := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(h.size.x, 0.09, h.size.y)
+	m.mesh = b
+	var a := StandardMaterial3D.new()
+	a.albedo_color = Color(0.028, 0.027, 0.026)
+	a.roughness = 0.75
+	a.roughness_texture = Mats.grain()
+	m.material_override = a
+	_stand("mix", m, i.at + Vector3(0, 0.022, 0))
+	_lie_on(m, i.dir)
+
+
+func _press_mix() -> void:
+	if things.has("mix"):
+		things.mix.scale.y = 1.0 - 0.72 * clampf((float(active.info.dens) - 0.8) / 0.14, 0.0, 1.0)
+
+
+func _show_joint() -> void:
+	var i: Dictionary = active.info
+	var h: Dictionary = HOLES[active.kind]
+	var e := MeshInstance3D.new()
+	var st := {}
+	for q: Array in [[Vector3(h.size.x / 2.0, 0, 0), Vector3(0.05, 0.004, h.size.y / 2.0 + 0.05)], [Vector3(0, 0, h.size.y / 2.0), Vector3(h.size.x / 2.0 + 0.05, 0.004, 0.05)]]:
+		for k: float in [-1.0, 1.0]:
+			Hardware.box(st, "black", Transform3D(Basis(), q[0] * k), q[1])
+	e.mesh = Hardware.commit(st)
+	_stand("joint", e, i.at + Vector3(0, 0.036, 0))
+	_lie_on(e, i.dir)
+
+
+## The bottom of the hole as far as it has got.
+func _show_hole() -> void:
+	var h: Dictionary = HOLES[active.kind]
+	var s: Dictionary = active.info.step
+	var lift := int(active.info.lift)
+	if lift > 0 and lift < int(h.lifts) or lift > 1:
+		_pit(h.size, h.deep * 0.5, false, Color(0.03, 0.029, 0.028))
+	elif s.has("tack"):
+		_pit(h.size, h.deep, false, Color(0.018, 0.014, 0.012))
+	elif s.has("clean"):
+		_pit(h.size, h.deep, false, Color(0.2, 0.17, 0.14))
+	elif s.has("cut"):
+		_pit(h.size, h.deep, false, Color(0.13, 0.11, 0.09))
+		if active.kind == "pothole":
+			(things.pit.material_override as ShaderMaterial).set_shader_parameter("water", 0.07)
+	if lift == int(h.lifts):
+		_show_mix()
+		_press_mix()
+	if s.has("seal"):
+		_show_joint()
 
 
 # --- cracks
 
 func _cracks(l: Traffic.Lane) -> void:
 	var i: Dictionary = active.info
+	same_dice("cracks")
+	_lines = []
 	i.cracks = []
 	i.kettle = 70.0
 	i.lit = false
@@ -687,6 +728,7 @@ func _cracks(l: Traffic.Lane) -> void:
 			pts.append(p)
 		i.cracks.append({"at": pts[8], "blown": false, "sealed": false})
 		things["pts%d" % k] = null
+		_lines.append(pts)
 		_ribbon(k, pts, 0.018, Color(0.008, 0.008, 0.008), 0.95, 0.014)
 		var n := k
 		var u := _use("crack%d" % k, pts[8] + Vector3(0, 0.1, 0), Vector3(3.2, 0.3, 0.9), func() -> String: return "Crack, sealed" if i.cracks[n].sealed else ("Crack, clean and dry" if i.cracks[n].blown else "Crack, full of sand and seeds"), Callable(), "", func() -> void: _crack_work(n, pts), func() -> String: return "" if i.cracks[n].sealed else ("Blow it out with the hot lance" if not i.cracks[n].blown else ("Fill it" if Kit.has("crack_seal") else "Needs a block of crack sealer from the truck")), 1.3)
@@ -733,7 +775,7 @@ func _crack_work(k: int, pts: Array) -> void:
 		blame(8, "You worked in the street with no signs or cones out")
 	if not c.blown:
 		c.blown = true
-		_ribbon(k, pts, 0.026, Color(0.004, 0.004, 0.004), 1.0, 0.014)
+		_show_crack(k)
 		_noise(c.at, "rattle")
 		return
 	if float(i.kettle) < 370.0:
@@ -743,7 +785,15 @@ func _crack_work(k: int, pts: Array) -> void:
 	if Kit.draw("crack_seal").is_empty():
 		return
 	c.sealed = true
-	_ribbon(k, pts, 0.055, Color(0.012, 0.012, 0.013), 0.18, 0.018)
+	_show_crack(k)
+
+
+func _show_crack(k: int) -> void:
+	var c: Dictionary = active.info.cracks[k]
+	if c.sealed:
+		_ribbon(k, _lines[k], 0.055, Color(0.012, 0.012, 0.013), 0.18, 0.018)
+	elif c.blown:
+		_ribbon(k, _lines[k], 0.026, Color(0.004, 0.004, 0.004), 1.0, 0.014)
 
 
 # --- a manhole that sits low
@@ -814,14 +864,7 @@ func _cover_work() -> void:
 		blame(8, "You worked in the street with no signs or cones out")
 	if not s.has("free"):
 		s.free = true
-		var k := {}
-		for n in 24:
-			var a := n * TAU / 24.0
-			Hardware.box(k, "dull", Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a) * 0.45, 0, sin(a) * 0.45)), Vector3(0.09, 0.003, 0.065))
-		var m := MeshInstance3D.new()
-		m.mesh = Hardware.commit(k)
-		_stand("collar", m, i.at + Vector3(0, 0.026, 0))
-		_lie_on(m, i.dir)
+		_show_collar()
 	elif not s.has("raised"):
 		var t := _riser()
 		if t == "" or Kit.draw(t).is_empty():
@@ -831,17 +874,33 @@ func _cover_work() -> void:
 		s.raised = true
 		if not s.has("measured"):
 			blame(5, "You set a riser without measuring first")
-		_ring_pit(maxf(0.006, float(i.gap) * 0.0254 + 0.006))
+		_show_ring()
 	elif absf(float(i.gap)) > 0.26 and not s.has("packed"):
 		s.erase("raised")
 		Kit.take_out(i.riser, {})
 		deed("wrong_riser")
-		_ring_pit(float(i.low) * 0.0254 + 0.012)
+		_show_ring()
 	elif not s.has("packed"):
 		if Kit.draw("hot_mix").is_empty():
 			return
 		s.packed = true
 	_noise(i.at, "clunk")
+
+
+func _show_collar() -> void:
+	var k := {}
+	for n in 24:
+		var a := n * TAU / 24.0
+		Hardware.box(k, "dull", Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a) * 0.45, 0, sin(a) * 0.45)), Vector3(0.09, 0.003, 0.065))
+	var m := MeshInstance3D.new()
+	m.mesh = Hardware.commit(k)
+	_stand("collar", m, active.info.at + Vector3(0, 0.026, 0))
+	_lie_on(m, active.info.dir)
+
+
+func _show_ring() -> void:
+	var i: Dictionary = active.info
+	_ring_pit(maxf(0.006, float(i.gap) * 0.0254 + 0.006) if i.step.has("raised") else float(i.low) * 0.0254 + 0.012)
 
 
 # --- the paver in the yard
@@ -991,6 +1050,11 @@ func test(q: Vector2, c: int) -> void:
 		return
 	l.append([q.x, q.y, lay.dens[c]])
 	game.hud.toast("Test %d: %.1f percent" % [l.size(), lay.dens[c] * 100.0], "good" if lay.dens[c] >= 0.92 and lay.dens[c] <= 0.97 else "warn")
+	_show_test(l.size())
+
+
+func _show_test(n: int) -> void:
+	var q: Array = active.info.tests[n - 1]
 	var m := MeshInstance3D.new()
 	var t := TorusMesh.new()
 	t.inner_radius = 0.10
@@ -998,7 +1062,60 @@ func test(q: Vector2, c: int) -> void:
 	m.mesh = t
 	m.scale.y = 0.1
 	m.material_override = Hardware.mat("white")
-	_stand("test%d" % l.size(), m, _drop(lay.spot(q.x, q.y)) + Vector3(0, 0.05, 0))
+	_stand("test%d" % n, m, _drop(lay.spot(q[0], q[1])) + Vector3(0, 0.05, 0))
+
+
+# ---------------------------------------------------------------- a job half done
+
+func pack_job() -> Dictionary:
+	var d := _as_it_stands()
+	if at_job and lay:
+		d.lay = Unfinished.props(lay, ["milled", "dust", "tack", "laid", "heat", "dens", "torn", "passes", "cold", "cured"])
+		d.rigs = {}
+		for k: String in rigs:
+			d.rigs[k] = Unfinished.props(rigs[k], ["s", "x", "screed", "burner", "mix", "mix_heat"])
+		# One that is unloading has given the paver all it needs.
+		if _dump and active.info.has("load_heat"):
+			d.dump = _dump_s
+	return d
+
+
+func unpack_job(d: Dictionary) -> bool:
+	# Saved before anybody had got there: what has been built since is as it should be.
+	if at_job and not d.job.info.has("dir"):
+		return true
+	super(d)
+	if not at_job:
+		return true
+	var i: Dictionary = active.info
+	match active.kind:
+		"overlay", "mill_fill":
+			if not d.has("lay"):
+				return false
+			Unfinished.set_props(lay, d.lay)
+			lay._dirty = true
+			_train(0.0)
+			for k: String in d.rigs:
+				if rigs.has(k):
+					Unfinished.set_props(rigs[k], d.rigs[k])
+					rigs[k]._place()
+					rigs[k]._tool = rigs[k].tool_at()
+			if d.has("dump") and rigs.has("paver"):
+				_load_comes(d.dump)
+			else:
+				i.erase("load_heat")
+			for n in i.tests.size():
+				_show_test(n + 1)
+		"pothole", "trench":
+			_show_hole()
+		"crack":
+			for k in _lines.size():
+				_show_crack(k)
+		"manhole":
+			if i.step.has("free"):
+				_show_collar()
+			_show_ring()
+	return true
 
 
 # ---------------------------------------------------------------- what the job needs
