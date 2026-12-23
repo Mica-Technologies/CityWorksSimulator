@@ -55,13 +55,15 @@ func fill(l: Ledger, g: Game) -> void:
 
 ## What belongs to no one trade: lanes that are closed, and things that are gone from the street.
 func _streets(traffic: Traffic, w: World, power: PowerTrade) -> Array:
-	var out := [["streets.closed", func() -> Dictionary: return traffic.closed, Ledger.into(traffic.closed), false, Ledger.steps(2.0)]]
+	var out := [["streets.closed", func() -> Dictionary: return traffic.closed, Ledger.into(traffic.closed), false, Ledger.steps(2.0), func(k: Variant, v: Variant) -> bool:
+		return k is int and k >= 0 and k < (traffic.net.lanes.size() if traffic.net.has("lanes") else 1 << 20) and (v == null or Fit.num(v, -1000.0, 20000.0))]]
 	if w.grid == null:
 		return out
 	out.append(["streets.gone", func() -> Dictionary: return _hidden(w.grid), func(k: String, v: Variant) -> void:
 		var q: Variant = w.grid.hidden.get(k) if v == null else v
 		if q is Array and q.size() == 2 and q[0] is String and q[1] is Vector3:
-			w.set_shown(q[0], q[1], v == null)])
+			w.set_shown(q[0], q[1], v == null), false, Callable(), func(k: Variant, v: Variant) -> bool:
+		return k is String and (v == null or v is Array and v.size() == 2 and v[0] is String and v[0].is_valid_ascii_identifier() and Fit.spot(v[1]) and k == World.gone_key(v[0], v[1]))])
 	if power:
 		out.append_array(power_tables(w.grid, power))
 	return out
@@ -79,6 +81,9 @@ static func _hidden(g: PowerGrid) -> Dictionary:
 func power_tables(g: PowerGrid, t: PowerTrade) -> Array:
 	_fault0 = g.fault.duplicate()
 	_faults = [hash(g.fault), {}, {}]
+	# Which lamps, poles and transformers there are is the same everywhere: a number that is none of them is refused.
+	var lamps := func() -> int: return g.n_lights
+	var part := func(l: Variant, most: int, long: int) -> bool: return l is Array and l.size() <= long and l.all(func(i: Variant) -> bool: return Fit.whole(i, 0, most - 1))
 	return [
 		["power.out", func() -> Dictionary:
 			var out := {}
@@ -86,25 +91,26 @@ func power_tables(g: PowerGrid, t: PowerTrade) -> Array:
 				if k != "storm":
 					out["job@%d" % facts.me if k == "job" else k] = g._out[k]
 			return out, func(k: String, v: Variant) -> void:
-			g.set_out("job" if k == "job@%d" % facts.me else k, v.secs if v else [], v.tx if v else [])],
+			g.set_out("job" if k == "job@%d" % facts.me else k, v.secs if v else [], v.tx if v else []), false, Callable(), func(k: Variant, v: Variant) -> bool:
+			return k is String and k != "storm" and (v == null or v is Dictionary and part.call(v.get("secs"), g.secs.size(), 60) and part.call(v.get("tx"), g.n_tx, 5000))],
 		["power.broken", func() -> Dictionary: return _lamps(g)[1], func(i: int, v: Variant) -> void:
 			if v != null:
 				g.set_fault(i, v)
 			elif g.fault[i] != PowerGrid.OK:
-				g.set_fault(i, _fault0[i])],
+				g.set_fault(i, _fault0[i]), false, Callable(), Fit.at_most(lamps, func(v: Variant) -> bool: return Fit.whole(v, PowerGrid.OK, PowerGrid.GONE))],
 		["power.mended", func() -> Dictionary: return _lamps(g)[2], func(i: int, v: Variant) -> void:
 			if v != null:
 				g.set_fault(i, PowerGrid.OK)
 			elif g.fault[i] == PowerGrid.OK:
-				g.set_fault(i, _fault0[i]), true],
+				g.set_fault(i, _fault0[i]), true, Callable(), Fit.at_most(lamps, func(v: Variant) -> bool: return Fit.whole(v, PowerGrid.OK, PowerGrid.GONE))],
 		["power.heads", func() -> Dictionary: return t.swapped, func(i: int, v: Variant) -> void:
-			if v != null and i < g.n_lights:
+			if v != null:
 				t.swapped[i] = v
-				g.set_head(i, v), true],
+				g.set_head(i, v), true, Callable(), Fit.at_most(lamps, func(v: Variant) -> bool: return Fit.whole(v, 0, PowerGrid.HEADS.size() - 1))],
 		["power.moved", func() -> Dictionary: return t.moved, func(i: int, v: Variant) -> void:
-			if v != null and i < g.n_lights and int(v) < g.n_poles:
+			if v != null:
 				t.moved[i] = v
-				t.move_light(i, v), true],
+				t.move_light(i, v), true, Callable(), Fit.at_most(lamps, func(v: Variant) -> bool: return Fit.whole(v, 0, g.n_poles - 1))],
 		["power.cut", func() -> Dictionary: return g.cut, func(k: String, v: Variant) -> void:
 			if v == null:
 				g.cut.erase(k)
@@ -117,8 +123,20 @@ func power_tables(g: PowerGrid, t: PowerTrade) -> Array:
 				if e >= 0 and e < g.n_poles:
 					squares[g.key(g.pole_at(e))] = true
 			for q: Vector2i in squares:
-				g.world.relight(q, true)],
+				g.world.relight(q, true), false, Callable(), func(k: Variant, v: Variant) -> bool:
+			return _is_wire(g, k) and (v == null or Fit.word(v, 20))],
 	]
+
+
+## The name of a wire that may be cut: "12-13" between two poles, or "drop40" to a house.
+static func _is_wire(g: PowerGrid, k: Variant) -> bool:
+	if not k is String:
+		return false
+	if k.begins_with("drop"):
+		var n: String = k.trim_prefix("drop")
+		return n.is_valid_int() and int(n) >= 0 and int(n) * 4 < g.drops.size()
+	var ends: PackedStringArray = k.split("-")
+	return ends.size() == 2 and ends[0].is_valid_int() and ends[1].is_valid_int() and int(ends[0]) < g.n_poles and int(ends[1]) < g.n_poles
 
 
 ## Thousands of lamps, of which hardly one ever changes: they are gone through only when one has.
@@ -151,9 +169,14 @@ func snapshot() -> PackedByteArray:
 func welcome(b: Variant) -> void:
 	_tables()
 	facts.me = Party.me()
-	var l: Variant = Party._unpack(b) if Wire.packed(b) else null
+	var l: Variant = Party._unpack(b, 1 << 25) if Wire.packed(b) else null
 	if l is Dictionary:
 		facts.load_(l)
+
+
+## Somebody's city begins anew: they are shown everything again.
+func again(id: int) -> void:
+	_viewers.erase(id)
 
 
 func went(id: int) -> void:
@@ -233,18 +256,20 @@ func _send_facts() -> void:
 func take(from: int, kind: String, data: Variant) -> bool:
 	match kind:
 		"facts":
-			var l: Variant = Party._unpack(data)
-			if not l is Array:
+			var l: Variant = Party._unpack(data, 1 << 22)
+			if not l is Array or Party.host and l.is_empty():
 				return true
 			_tables()
 			if Party.host:
 				Party._tell(0, "facts", Party._pack(facts.host_takes(from, l)))
 			elif from == 1:
 				facts.hear(l)
-		"scene": _see(from, Party._unpack(data))
+		"scene": _see(from, Party._unpack(data, 1 << 23))
 		"moves":
 			if _seen.has(from) and is_instance_valid(_seen[from]):
-				_seen[from].move(Party._unpack(data))
+				var l: Variant = Party._unpack(data, 1 << 18)
+				if l is Array:
+					_seen[from].move(l)
 		"way": _ways[from] = data
 		"want":
 			for k: Variant in data:
@@ -252,8 +277,10 @@ func take(from: int, kind: String, data: Variant) -> bool:
 					_ask.append([from, k])
 		"shape":
 			if _seen.has(from) and is_instance_valid(_seen[from]):
-				var q: Array = Party._unpack(data)
-				_seen[from].got(q[0], q[1])
+				var q: Variant = Party._unpack(data, 1 << 24)
+				if q is Array and q.size() == 2 and q[0] is String:
+					_seen[from].got(q[0], q[1], data.size())
+					_want(from)
 		"station":
 			if from == Party.led:
 				Party.game.main.dress.turnout.follow(data)
@@ -267,6 +294,8 @@ func take(from: int, kind: String, data: Variant) -> bool:
 
 func roots() -> Array:
 	var out := []
+	if not is_instance_valid(_for):
+		return out               # nobody is in the company yet, or there is none
 	var t := _for.truck
 	if not Vehicles.LENGTH.has(t.kind):
 		out.append(t)
@@ -331,6 +360,9 @@ func _see(from: int, d: Variant) -> void:
 		Party.game.add_child(s)
 		_seen[from] = s
 	var to: Shown = _seen[from]
+	for k: String in ["all", "gone", "new", "rest"]:
+		if not d.get(k, []) is Array:
+			return
 	if d.has("all"):
 		to.clear()
 		to.put(d.all)
@@ -338,7 +370,12 @@ func _see(from: int, d: Variant) -> void:
 		to.drop(d.get("gone", []))
 		to.put(d.get("new", []))
 		to.move(d.get("rest", []))
-	var ask := to.ask()
+	_want(from)
+
+
+## Asks for the shapes and materials that are missing. One that has come may be made of others.
+func _want(from: int) -> void:
+	var ask: Array = _seen[from].ask()
 	if not ask.is_empty():
 		Party._tell(from, "want", ask)
 
@@ -347,8 +384,7 @@ func obstacles() -> Array:
 	var out := []
 	for id: int in _ways:
 		for q: Variant in _ways[id]:
-			if q is Array and q.size() >= 2 and q[0] is Vector3:
-				out.append(q)
+			out.append(q)
 	return out
 
 
