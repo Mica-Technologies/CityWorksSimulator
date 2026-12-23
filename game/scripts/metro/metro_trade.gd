@@ -52,6 +52,7 @@ func _init() -> void:
 	remembers = "riders remember"
 	helper = MetroCoach.new()
 	guide = [
+		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page takes you there. You work with your hands and the cab, so there are no tools to carry. {train_stand} gets you out of the seat.\nWhen something is wrong with the signals, the power or the time, ask Metro control: it's under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the van\"."],
 		["The handle", "One handle does it all. Forward gives power, 1 to 4. The middle is coast. Back gives brakes, 1 to 4. Brake 2 is a comfortable stop from any speed; Brake 4 is as hard as a normal stop gets. {train_stop} is the emergency brake: people fall over, so save it for emergencies."],
 		["Signals and the cab limit", "The line is cut into blocks, and only one train may be in each. Green: at least two blocks are clear. Yellow: the next signal is red. Red: stop. The LIMIT in the cab works all that out for you and never goes above what the curve allows. Stay over it for more than a few seconds and the train brakes by itself. Pass a red signal and it trips: the emergency brake comes on and you have to call control."],
 		["Stopping at the mark", "Stop with the cab at the yellow S5 board, within 3 feet. Begin with Brake 2 when the display says so, ease to Brake 1 near the end, and let it roll the last few feet."],

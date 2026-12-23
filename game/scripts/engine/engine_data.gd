@@ -43,6 +43,7 @@ const CAUSES := {
 }
 
 const GUIDE := [
+	["Stuck?", "Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\nTurnout gear is on the rack at the station, and air packs, hose and tools are on the engine. {down} puts your mask on and takes it off, {keys} is the irons, and {gauge} is the thermal camera.\nYour partner and the pump operator are under Calls on your phone ({phone}) once you're at the scene. One stays with you or waits, the other can take the hydrant.\nIf you can't get out of a spot, press Esc and choose \"Put me back by the engine\"."],
 	["The first two minutes", "Read the run sheet: where it is, and what was reported. Turnout gear and an air pack go on before you leave the floor. Then lights and siren. The emitter on the roof asks the signals ahead for a green, but look before you go through."],
 	["Most alarms aren't fires", "Go in as if this one is. Read the panel: it names the zone and the device. Walk there with the camera, look at the device, and find out what set it off. Then tell the building what you found."],
 	["Your air", "A 45 minute bottle gives about 20 minutes of hard work. Mask on before the smoke, never after. When the bell rings you have a third left, and that third is for the way out."],
