@@ -82,14 +82,14 @@ func _make() -> void:
 			_add("mend", mended, ["hold"], "Install the breakaway kit and stand the hydrant up." if hit else "Change the hydrant's main valve.", "The flange is made to break, so the parts below stay whole." if hit else "A pebble or a worn rubber seal is keeping it from closing.", "", n.hydrant_at(h) + Vector3(0, 0.3 if hit else 0.45, 0))
 			_own(h, false, false, "A hydrant with its valve shut looks fine, but gives nothing on the day of a fire.")
 			if hit:
-				_gauge("after", h, not t._last_gauge().is_empty() and t._last_gauge()[1] > 20.0, "Put the gauge on it.")
+				_gauge("after", h, t._proved(h), "Put the gauge on it.")
 		"curb_shut", "meter_stuck": _house(i, s, j.kind)
 		"valve_shut", "valve_part":
 			var h: int = i.hyd[0]
 			_gauge("static", h, t._gauged(), "Put the gauge on the hydrant.", "It tells you if the main has any pressure at all.")
 			for v: int in i.shut:
 				_valve(v, false, false, "Its turn count shows it was left closed." if n.opening(v) <= 0.0 else "It's nearly shut. You can't tell until water runs.")
-			_gauge("after", h, t._all_open() and t._last_gauge()[1] > 20.0 and _since_open(), "Put the gauge on the hydrant again.")
+			_gauge("after", h, t._all_open() and t._proved(), "Put the gauge on the hydrant again.")
 		"rusty":
 			_flush(i.hyd[0], t._clean(), "Fast water carries the rust out.")
 			_shut_hydrant(i.hyd[0], false)
@@ -116,11 +116,6 @@ func _make() -> void:
 			for k in 3:
 				_add("close%d" % k, not s.has("open%d" % k), ["hands"], "Put the cover of manhole %s back." % ["A", "B", "C"][k], "", "", i.covers[k] + Vector3(0, 0.1, 0))
 	_report()
-
-
-func _since_open() -> bool:
-	var g := t._last_gauge()
-	return not g.is_empty() and g[1] > 20.0
 
 
 func _main(i: Dictionary, s: Dictionary, leak: bool) -> void:

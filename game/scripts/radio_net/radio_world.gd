@@ -264,6 +264,15 @@ func _process(delta: float) -> void:
 		ground_work(id)
 
 
+## Minutes that go by without the player watching: in steps of half a minute, or longer ones for a long wait.
+func go_on(minutes: float) -> void:
+	if not ready_:
+		return
+	var n := clampi(ceili(minutes * 2.0), 1, 60)
+	for i in n:
+		net.tick(minutes * 60.0 / n, game.signals.clock / 3600.0)
+
+
 # ---------------------------------------------------------------- how to get there
 
 ## From the gate to the road.
