@@ -387,17 +387,20 @@ func _while_loading(g: PowerGrid) -> void:
 	var k := g.key(g.light_at(i))
 	var stop := [false]
 	var made := [0, 0]
-	var tasks := []
+	# Threads of their own: on a small computer the pool may have no two to spare, and the second would never begin.
+	var tasks: Array[Thread] = []
 	for n in 2:
-		tasks.append(WorkerThreadPool.add_task(func() -> void:
+		tasks.append(Thread.new())
+		tasks[n].start(func() -> void:
 			while not stop[0]:
 				g.heads(k, world._prefabs).free()
 				g.wires(k)
 				g.hidden_things()
-				made[n] += 1))
-	var end := Time.get_ticks_msec() + 1500
+				made[n] += 1)
+	# Until each has made enough squares amid enough changes, however long that takes here.
+	var end := Time.get_ticks_msec() + 60000
 	var turns := 0
-	while Time.get_ticks_msec() < end:
+	while Time.get_ticks_msec() < end and (turns < 2000 or mini(made[0], made[1]) < 100):
 		turns += 1
 		g._lock.lock()
 		g.fault[i] = turns % 6
@@ -409,14 +412,14 @@ func _while_loading(g: PowerGrid) -> void:
 			g.extra.erase(k)
 			await get_tree().process_frame
 	stop[0] = true
-	for id: int in tasks:
-		WorkerThreadPool.wait_for_task_completion(id)
+	for one in tasks:
+		one.wait_to_finish()
 	g.extra.erase(k)
 	for n in 50:
 		g.set_cut("test%d" % n, "")
 		g.set_hidden("test%d" % n, [])
 	g.fault[i] = PowerGrid.OK
-	ok(made[0] > 0 and made[1] > 0, "squares are made while the lights change: %s, %d changes" % [made, turns])
+	ok(mini(made[0], made[1]) >= 100 and turns >= 2000, "squares are made while the lights change: %s, %d changes" % [made, turns])
 	# A light that changes while its square is on the way in is right when the square is there.
 	var root: Node3D = world._near[k]
 	world.relight(k)
