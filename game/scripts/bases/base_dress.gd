@@ -46,6 +46,8 @@ func fit(p: Premises.Place) -> void:
 	await load(how).new().fit(s)
 	if not is_instance_valid(root) or root != p.root:
 		return
+	if p.map.has("base"):
+		HighWalls.fit(s)
 	await s.finish()
 	if not is_instance_valid(root) or root != p.root:
 		return

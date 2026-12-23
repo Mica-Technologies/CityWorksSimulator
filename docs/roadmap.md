@@ -32,8 +32,6 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
   tried two real computers or a real microphone.
 - **Speed:** a big building's walls and fixtures are joined now. What is left is its lights: the hospital has 837,
   and all of them count while the player is near it. Room signs and smoke detectors have far more triangles than show.
-- **Looks:** older vehicle shapes, bare upper walls in some shops, the title camera close to the van, blocky
-  close-ups of the street light head and fallen limbs, and speckled shadows on bark.
 - **Release:** bring the README up to date, run `node tools/test.mjs` and every play-through, build the
   packages, and run the GitHub workflows for the first time.
 
