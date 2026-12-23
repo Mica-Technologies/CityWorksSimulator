@@ -31,6 +31,8 @@ var _far_file: FileAccess
 var _far_lock := Mutex.new()
 var _prefabs := {}     # name -> [Mesh, reach]
 var _look := 0.0
+var _shaded := []      # the lamps that throw shadows now
+const LAMP_LAYER := 1 << 10
 var _busy := 0
 var _tasks: Array[int] = []
 var _alive := true
@@ -98,6 +100,28 @@ func _process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = 0.2
 		refresh()
+		_lamp_shadows()
+
+
+## Only the lamps nearest the player throw shadows, and a lamp keeps its shadow until another is clearly nearer.
+func _lamp_shadows() -> void:
+	var most: int = [0, 4, 9][GameState.g_lamp_shadows] if GameState.night > 0.05 else 0
+	var near := []
+	if most > 0:
+		for lamps: Node3D in get_tree().get_nodes_in_group("street_light"):
+			for l: Node3D in lamps.get_children():
+				if l is OmniLight3D and l.visible and l.shadow_caster_mask != 0xFFFFFFFF:
+					var d: float = l.global_position.distance_to(focus) - (6.0 if l in _shaded else 0.0)
+					if d < 75.0:
+						near.append([d, l])
+		near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var now := near.slice(0, most).map(func(q: Array) -> OmniLight3D: return q[1])
+	for l: Variant in _shaded:
+		if is_instance_valid(l) and l not in now:
+			l.shadow_enabled = false
+	for l: OmniLight3D in now:
+		l.shadow_enabled = true
+	_shaded = now
 
 
 func refresh() -> void:
@@ -226,6 +250,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		if REACH.has(name):
 			mmi.visibility_range_end = REACH[name] + 140.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if REACH[name] < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if name.begins_with("light_") or name == "pole_utility_light":
+			mmi.layers = LAMP_LAYER
 		root.add_child(mmi)
 	root.set_meta("labels", f.head.get("labels", []))
 	var lamps := Node3D.new()
@@ -242,6 +268,11 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.light_energy = spec[4]
 			l.light_color = Color(1.0, 0.80, 0.56)
 			l.light_specular = 0.6
+			# A lamp does not stand in its own light.
+			l.shadow_caster_mask = 0xFFFFF & ~LAMP_LAYER
+			l.shadow_bias = 0.2
+			l.shadow_normal_bias = 4.0
+			l.shadow_opacity = 0.92
 			l.distance_fade_enabled = true
 			l.distance_fade_begin = 170.0
 			l.distance_fade_length = 60.0

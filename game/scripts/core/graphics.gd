@@ -24,6 +24,8 @@ const LEVELS := {
 const AA := ["Off", "FXAA (fastest)", "SMAA", "MSAA 2x", "MSAA 4x + SMAA", "TAA"]
 const VSYNC := ["Off", "On", "Adaptive", "Fast (newest picture)"]
 const WINDOW := ["Window", "Borderless full screen", "Exclusive full screen"]
+## Names for how large the picture is drawn, by one side of it.
+const SCALES := [["Full", 1.0], ["Quality", 0.77], ["Balanced", 0.67], ["Performance", 0.5]]
 const CAPS := [0, 30, 40, 48, 60, 72, 90, 120, 144, 165, 240]
 
 
@@ -74,7 +76,6 @@ static func apply(vp: Viewport) -> void:
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH if full else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, not full, 0.5, 2, 50.0, 300.0)
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH if g.g_bounce == 2 else RenderingServer.ENV_SSIL_QUALITY_MEDIUM, g.g_bounce < 2, 0.5, 4, 50.0, 300.0)
 	RenderingServer.environment_set_ssr_half_size(g.g_reflections < 2)
-	RenderingServer.environment_set_ssr_roughness_quality([RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_DISABLED, RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_LOW, RenderingServer.ENV_SSR_ROUGHNESS_QUALITY_MEDIUM][g.g_reflections])
 	RenderingServer.global_shader_parameter_set("detail", float(g.g_detail))
 
 

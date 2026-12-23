@@ -1,11 +1,14 @@
 # Infrastructure Technician Simulator
 
-You are the technician and the engineer for a company that looks after a New England metro's traffic
-signals: 255 of them, on a map 10 km across. Calls come in. You drive out, open the cabinet with the
+Pick a trade and look after the working parts of a New England city, on a map 10 km across. One trade is
+in the game so far, and more are on the way: fire alarms next.
+
+**Signal technician.** You are the technician and the engineer for a company that looks after the metro's
+traffic signals, all 255 of them. Calls come in. You drive out, open the cabinet with the
 right key, read the monitor, meter the circuits, change the bad part or the bad timing, watch it run,
 lock up and file the report.
 
-Built with Godot 4.8. A sibling of Life Safety Simulator.
+Built with Godot 4.8.
 
 Makers, models and places in the game are invented. It is a game, not training: never open a real cabinet
 or change a real signal on the strength of it.
@@ -18,13 +21,15 @@ You need Godot 4.8 and Node 24 or later. The map is generated, not stored in git
 node --max-old-space-size=12000 tools/world/build.mjs
 ```
 
-Then open `game/` in Godot and press Play. To make a Windows program in `export/windows`:
+Then open `game/` in Godot and press Play. To make a Windows program in `export/windows-x64`:
 
 ```
 node tools/export.mjs
 ```
 
 ## Keys
+
+These are the keys to begin with. Settings, Controls changes any of them.
 
 | | |
 |---|---|
@@ -61,6 +66,13 @@ On the rack unit A to F, Y and N work too.
 
 Help can be turned down to nothing in the settings.
 
+## Settings
+
+- **Display**: window or full screen, V-Sync, a frame limit, and how much of the picture is drawn before it is
+  scaled up, with AMD FSR 1 and 2.
+- **Graphics**: Low, Medium (the usual), High and Ultra, or each part by itself.
+- **Comfort**: text and menu size, dark or light menus (or as the computer is set), and hold or press once.
+
 New to it, or stuck? The front page has ten guided lessons, and on any call H walks you through it:
 the next thing to do, why, and a ring round the place. Nobody has to use either.
 
@@ -81,6 +93,13 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |
 | `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [releasing](docs/releasing.md) |
+
+## Credits
+
+Made by [mica-alex](https://github.com/mica-alex), with device models by
+[AngelWingsPanda](https://github.com/AngelWingsPanda) in the fire alarm trade to come. The typefaces are Barlow
+Semi Condensed, Atkinson Hyperlegible Next and B612 Mono, each under the SIL Open Font License: the texts are
+in `game/fonts`.
 
 ## Licence
 

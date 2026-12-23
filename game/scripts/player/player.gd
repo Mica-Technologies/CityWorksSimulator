@@ -112,26 +112,28 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and e.pressed and not e.echo:
 		if close_up and close_up.info.get("keys", false) and _type(e):
 			return
-		match e.physical_keycode:
-			KEY_E:
-				if truck:
-					truck.get_out()
-				else:
-					use()
-			KEY_1: Kit.tool = "hands"
-			KEY_2: Kit.tool = "keys"
-			KEY_3: Kit.tool = "meter"
-			KEY_Q:
-				if hands.held != Hands.Held.NONE:
-					hands.drop()
-					return
-				if Kit.tool == "keys":
-					Kit.key = (Kit.key + 1) % Kit.KEYS.size()
-				Kit.tool = "keys"
-			KEY_L: _torch.visible = not _torch.visible
-			KEY_C:
-				if not perch.is_empty():
-					GameState.truck.lower()
+		if e.is_action("use"):
+			if truck:
+				truck.get_out()
+			else:
+				use()
+		elif e.is_action("hands"):
+			Kit.tool = "hands"
+		elif e.is_action("keys"):
+			Kit.tool = "keys"
+		elif e.is_action("meter"):
+			Kit.tool = "meter"
+		elif e.is_action("next_key"):
+			if hands.held != Hands.Held.NONE:
+				hands.drop()
+				return
+			if Kit.tool == "keys":
+				Kit.key = (Kit.key + 1) % Kit.KEYS.size()
+			Kit.tool = "keys"
+		elif e.is_action("torch"):
+			_torch.visible = not _torch.visible
+		elif e.is_action("down") and not perch.is_empty():
+			GameState.truck.lower()
 
 
 ## The keyboard works the controller's own keys while its panel is up close.
@@ -382,8 +384,20 @@ func mop_feedback(left_mm: float) -> void:
 		get_tree().call_group("hud", "toast", "Mopping: %.0f mm of water left here" % left_mm if left_mm > 0.5 else "That is dry")
 
 
+var _goes_on := false
+var _on_what: Node
+
+
 func _hold(delta: float) -> void:
-	var down := Input.is_physical_key_pressed(KEY_F) and not GameState.automated
+	var down := Input.is_action_pressed("work") and not GameState.automated
+	if GameState.press_once:
+		# One press starts it, another stops it, and so does looking away.
+		if Input.is_action_just_pressed("work"):
+			_goes_on = not _goes_on
+		if target != _on_what or _hold_done:
+			_goes_on = _goes_on and Input.is_action_just_pressed("work")
+		_on_what = target
+		down = _goes_on and not GameState.automated
 	if target and target.second.is_valid() and down and not _hold_done:
 		held += delta
 		if held >= target.hold:

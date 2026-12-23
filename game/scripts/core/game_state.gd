@@ -15,6 +15,8 @@ signal stop_sign(site: SignalSite, approach: int, at: Vector3)
 signal plug_in(cab: Cabinet3D)
 ## A site has changed shape and has to be drawn again.
 signal remake(site: SignalSite)
+## The menus have other colours now.
+signal dressed
 
 const FILE := "user://settings.cfg"
 const CRASHES := ["Off", "Rare", "Normal", "Often"]
@@ -42,6 +44,15 @@ var monitor := -1
 var vsync_mode := 1
 var fps_cap := 0              # which of Graphics.CAPS
 var rest_behind := true       # fewer frames while another window is in front
+var colours := 0              # the menus: as the computer, dark, light
+var ui_scale := 1.0
+var press_once := 0           # long work goes on by itself after one press
+var toast_time := 1.0
+var dot := 0                  # the mark in the middle of the view
+var city_db := 0.0
+var hush_behind := false
+var binds := {}               # keys the player has changed: action to key
+var trade := "signal"         # the work last chosen: "signal" or "fire"
 var gfx := 0                  # the settings are of this kind; older files knew only a quality
 var view_chunks := 3          # detailed squares out from the player
 var overlay := 0
@@ -65,16 +76,24 @@ var args := {}
 var player: Player
 var truck: Truck
 var outages: Array = []       # feeders that are down: Vector4(x, z, radius, 1)
+var _away := false            # another window is in front
 var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 
-const KEPT := ["gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+## Every setting as it is before anybody changes one.
+var fresh := {}
+
+const KEPT := ["colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:
-	_keys()
+	for k in KEPT:
+		fresh[k] = get(k)
+	fresh.binds = {}
+	_buses()
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	DisplayServer.set_system_theme_change_callback(apply)
 	automated = args.has("shot") or args.has("gear") or args.has("smoke") or args.has("test") or args.has("auto")
 	if not automated:
 		_bring_saves()
@@ -89,14 +108,14 @@ func _ready() -> void:
 	apply()
 
 
-func _keys() -> void:
-	for a: Array in [["forward", KEY_W, KEY_UP], ["back", KEY_S, KEY_DOWN], ["left", KEY_A, KEY_LEFT], ["right", KEY_D, KEY_RIGHT], ["run", KEY_SHIFT, 0], ["jump", KEY_SPACE, 0], ["crouch", KEY_CTRL, 0], ["mop", KEY_R, 0]]:
-		InputMap.add_action(a[0])
-		for k: int in [a[1], a[2]]:
-			if k:
-				var e := InputEventKey.new()
-				e.physical_keycode = k as Key
-				InputMap.action_add_event(a[0], e)
+## Everything that is not an alarm is heard through the city's own bus.
+func _buses() -> void:
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(AudioServer.bus_count - 1, "City")
+	AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	get_tree().node_added.connect(func(n: Node) -> void:
+		if (n is AudioStreamPlayer or n is AudioStreamPlayer3D) and n.bus == &"Master":
+			n.bus = &"City")
 
 
 ## The game had another name once, and its saves are in a folder of that name: they come along the first
@@ -134,10 +153,17 @@ func save_settings() -> void:
 
 
 func apply() -> void:
+	Keys.set_up(binds)
 	AudioServer.set_bus_volume_db(0, master_db)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("City"), city_db if city_db > -39.0 else -80.0)
 	if AudioServer.get_bus_index("Alarms") >= 0:
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Alarms"), alarm_db)
-	AudioServer.set_bus_mute(0, automated or master_db <= -39.0)
+	AudioServer.set_bus_mute(0, automated or master_db <= -39.0 or (_away and hush_behind))
+	var in_light := colours == 2 or (colours == 0 and not automated and DisplayServer.is_dark_mode_supported() and not DisplayServer.is_dark_mode())
+	if in_light != UI.light:
+		UI.dress(in_light)
+		dressed.emit()
+	get_tree().root.content_scale_factor = clampf(ui_scale, 0.6, 2.0)
 	if DisplayServer.get_name() == "headless":
 		return
 	if not automated:
@@ -148,4 +174,6 @@ func apply() -> void:
 
 func _notification(what: int) -> void:
 	if not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
-		Graphics.limit(what == NOTIFICATION_APPLICATION_FOCUS_IN)
+		_away = what == NOTIFICATION_APPLICATION_FOCUS_OUT
+		Graphics.limit(not _away)
+		AudioServer.set_bus_mute(0, master_db <= -39.0 or (_away and hush_behind))

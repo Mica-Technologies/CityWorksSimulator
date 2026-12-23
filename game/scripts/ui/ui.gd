@@ -2,18 +2,55 @@ class_name UI
 extends RefCounted
 ## The look of every menu and window: colours, type, icons and the shared theme. Controls under a
 ## root given `UI.theme()` pick it up; the helpers here build the pieces the default controls lack.
+##
+## The menus are dark or light, as the player or their computer likes. What is drawn over the city
+## is always dark: it has a night street behind it as often as not. No menu borrows red, yellow or
+## green as decoration, because on this equipment they mean something.
 
-const BG := Color(0.055, 0.063, 0.078)
-const SURFACE := Color(0.098, 0.11, 0.133)
-const RAISED := Color(0.145, 0.16, 0.19)
-const LINE := Color(1, 1, 1, 0.09)
-const TEXT := Color(0.93, 0.94, 0.95)
-const MUTED := Color(0.64, 0.67, 0.72)
-const RED := Color(0.86, 0.17, 0.13)
-const ACCENT := Color(0.93, 0.50, 0.08)
-const AMBER := Color(1.0, 0.72, 0.2)
-const GREEN := Color(0.36, 0.82, 0.5)
-const BLUE := Color(0.38, 0.66, 0.98)
+## Every colour of a scheme: text and its marks are readable on all three surfaces.
+const DARK := {
+	"BG": Color("0b1420"), "SURFACE": Color("132132"), "RAISED": Color("1d3045"), "TEXT": Color("eef4f9"), "MUTED": Color("afc0d1"),
+	"ACCENT": Color("4fc4f2"), "ON_ACCENT": Color("06202e"), "RED": Color("ff7468"), "AMBER": Color("ffc55c"), "GREEN": Color("8debb5"),
+	"BORDER": Color("7e9bb8"), "LINE": Color(0.494, 0.608, 0.722, 0.38),
+}
+const LIGHT := {
+	"BG": Color("e6e9ec"), "SURFACE": Color("f7f8f6"), "RAISED": Color("ffffff"), "TEXT": Color("14212d"), "MUTED": Color("435463"),
+	"ACCENT": Color("17558f"), "ON_ACCENT": Color("ffffff"), "RED": Color("a8221b"), "AMBER": Color("7a4b00"), "GREEN": Color("17633d"),
+	"BORDER": Color("5f7181"), "LINE": Color(0.373, 0.443, 0.506, 0.45),
+}
+
+static var light := false
+static var BG: Color = DARK.BG
+static var SURFACE: Color = DARK.SURFACE
+static var RAISED: Color = DARK.RAISED
+static var TEXT: Color = DARK.TEXT
+static var MUTED: Color = DARK.MUTED
+static var ACCENT: Color = DARK.ACCENT
+static var ON_ACCENT: Color = DARK.ON_ACCENT
+static var RED: Color = DARK.RED
+static var AMBER: Color = DARK.AMBER
+static var GREEN: Color = DARK.GREEN
+static var BORDER: Color = DARK.BORDER
+static var LINE: Color = DARK.LINE
+
+
+## Puts on the light or the dark colours. Windows already open have to be drawn again.
+static func dress(in_light: bool) -> void:
+	light = in_light
+	var p: Dictionary = LIGHT if light else DARK
+	BG = p.BG
+	SURFACE = p.SURFACE
+	RAISED = p.RAISED
+	TEXT = p.TEXT
+	MUTED = p.MUTED
+	ACCENT = p.ACCENT
+	ON_ACCENT = p.ON_ACCENT
+	RED = p.RED
+	AMBER = p.AMBER
+	GREEN = p.GREEN
+	BORDER = p.BORDER
+	LINE = p.LINE
+
 
 ## Line icons on a 24 x 24 grid (stroke only unless a shape says otherwise).
 const ICONS := {
@@ -39,12 +76,24 @@ const ICONS := {
 	"sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300L7 7M17 17l1.700 1.700M18.700 5.300L17 7M7 17l-1.700 1.700"/>',
 	"clock": '<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5.500l3.500 2"/>',
 	"briefcase": '<rect x="3.500" y="7.500" width="17" height="12" rx="1.500"/><path d="M9 7.500V4.500h6v3M3.500 13h17"/>',
+	"map": '<path d="M3.5 6l5.500-2 6 2 5.500-2v14l-5.500 2-6-2-5.500 2zM9 4v14M15 6v14"/>',
+	"box": '<path d="M4 8l8-4 8 4v8.500l-8 4-8-4zM4 8l8 4 8-4M12 12v8.500"/>',
+	"book": '<path d="M5 4.500h5.500A1.500 1.500 0 0 1 12 6v14a1.500 1.500 0 0 0-1.500-1.500H5zM19 4.500h-5.500A1.500 1.500 0 0 0 12 6v14a1.500 1.500 0 0 1 1.500-1.500H19z"/>',
+	"star": '<path d="M12 3.500l2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17l-5.300 3 1.100-6L3.400 9.800l6-.8z" fill="#fff"/>',
+	"star_off": '<path d="M12 3.500l2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17l-5.300 3 1.100-6L3.400 9.800l6-.8z"/>',
+	"ring": '<circle cx="12" cy="12" r="7"/>',
+	"signal": '<rect x="8" y="2.500" width="8" height="19" rx="2.500"/><circle cx="12" cy="7" r="1.500"/><circle cx="12" cy="12" r="1.500" fill="#fff"/><circle cx="12" cy="17" r="1.500"/><path d="M5 12H2.500M21.500 12H19"/>',
+	"alarm": '<rect x="6.500" y="4.500" width="11" height="15" rx="2"/><path d="M9.500 8.500h5M12 11.500v4M10 13.500h4M3.500 8v8M20.500 8v8"/>',
+	"monitor": '<rect x="3" y="4.500" width="18" height="12" rx="1.500"/><path d="M9 20h6M12 16.500V20"/>',
+	"eye": '<path d="M2.500 12c2.500-4.500 5.700-6.500 9.500-6.500s7 2 9.500 6.500c-2.500 4.500-5.700 6.500-9.500 6.500S5 16.500 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>',
+	"warn": '<path d="M12 4l9 15.500H3zM12 10v4.500M12 17v.01"/>',
+	"wrench": '<path d="M14.500 9.500a4.500 4.500 0 0 1 5.800-5.500l-2.900 2.900.4 2 2 .4 0.700-2.900a4.500 4.500 0 0 1-6.500 4.800L7 18.500a1.900 1.900 0 0 1-2.700-2.700z"/>',
 	"undo": '<path d="M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9"/>',
 }
 
 static var _icons := {}
-static var _theme: Theme
-static var _display: Font
+static var _themes := {}
+static var _fonts := {}
 
 
 ## An icon at `size` px, white (tint it with modulate or an icon colour).
@@ -72,15 +121,31 @@ static func icon_rect(name: String, size: int, color: Color) -> TextureRect:
 	return t
 
 
-## The heading face: the condensed lettering of road and exit signs where the system has it.
+## The game brings its own lettering, so every computer shows the same. Headings and tabs.
 static func display_font() -> Font:
-	if _display == null:
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray(["Bahnschrift", "DIN Alternate", "Segoe UI", "Helvetica Neue", "Noto Sans"])
-		f.font_weight = 600
-		f.allow_system_fallback = true
-		_display = f
-	return _display
+	return _own("BarlowSemiCondensed-SemiBold")
+
+
+## Everything to be read.
+static func body_font(bold := false) -> Font:
+	var key := "body %s" % bold
+	if not _fonts.has(key):
+		var f := FontVariation.new()
+		f.base_font = _own("AtkinsonHyperlegibleNext")
+		f.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700 if bold else 430}
+		_fonts[key] = f
+	return _fonts[key]
+
+
+## Readings on instruments.
+static func meter_font() -> Font:
+	return _own("B612Mono-Bold")
+
+
+static func _own(name: String) -> Font:
+	if not _fonts.has(name):
+		_fonts[name] = load("res://fonts/%s.ttf" % name)
+	return _fonts[name]
 
 
 static var _faces := {}
@@ -132,7 +197,7 @@ static func box(color: Color, radius := 6, margin := 0, border := Color.TRANSPAR
 	return sb
 
 
-static func label(text: String, size := 15, color := TEXT, heading := false) -> Label:
+static func label(text: String, size := 18, color := TEXT, heading := false) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)
@@ -145,47 +210,188 @@ static func label(text: String, size := 15, color := TEXT, heading := false) -> 
 
 ## Gives a button the look of a flat plate in `color`, with hover, pressed and keyboard focus.
 static func plate(b: Button, color: Color, margin := 10, radius := 6) -> void:
+	var up := color.lightened(0.1) if color.get_luminance() < 0.6 else color.darkened(0.06)
 	b.add_theme_stylebox_override("normal", box(color, radius, margin, LINE, 1))
-	b.add_theme_stylebox_override("hover", box(color.lightened(0.1), radius, margin, Color(1, 1, 1, 0.22), 1))
-	b.add_theme_stylebox_override("pressed", box(color.darkened(0.2), radius, margin, LINE, 1))
-	b.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, radius, margin, Color(1, 1, 1, 0.55), 2))
+	b.add_theme_stylebox_override("hover", box(up, radius, margin, BORDER, 1))
+	b.add_theme_stylebox_override("pressed", box(color.darkened(0.15), radius, margin, LINE, 1))
 
 
-static func theme() -> Theme:
-	if _theme:
-		return _theme
+## The one button on a screen that goes on.
+static func lead(b: Button, margin := 12) -> void:
+	plate(b, ACCENT, margin)
+	for k: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+		b.add_theme_color_override(k, ON_ACCENT)
+
+
+## The mark round whatever the keyboard is on: outside the control, so that it shows on any colour.
+static func ring(color: Color, radius := 9) -> StyleBoxFlat:
+	var sb := box(Color.TRANSPARENT, radius, 10, color, 3)
+	sb.draw_center = false
+	sb.set_expand_margin_all(4)
+	return sb
+
+
+## The shared theme, in the colours the menus wear. `over_city` is for what lies over the view.
+static func theme(over_city := false) -> Theme:
+	var key := "dark" if over_city or not light else "light"
+	if not _themes.has(key):
+		_themes[key] = _make(LIGHT if key == "light" else DARK)
+	return _themes[key]
+
+
+static func _make(p: Dictionary) -> Theme:
 	var t := Theme.new()
-	t.set_color("font_color", "Label", TEXT)
-	t.set_color("default_color", "RichTextLabel", TEXT)
-	t.set_stylebox("panel", "PanelContainer", box(Color(SURFACE, 0.97), 10, 20, LINE, 1))
+	var lift: Color = p.RAISED.lightened(0.1) if p == DARK else p.RAISED.darkened(0.06)
+	t.default_font = body_font()
+	t.default_font_size = 18
+	t.set_color("font_color", "Label", p.TEXT)
+	t.set_color("default_color", "RichTextLabel", p.TEXT)
+	t.set_stylebox("panel", "PanelContainer", box(Color(p.SURFACE, 0.98), 10, 24, p.LINE, 1))
 	for kind in ["Button", "OptionButton"]:
-		t.set_stylebox("normal", kind, box(RAISED, 6, 10, LINE, 1))
-		t.set_stylebox("hover", kind, box(RAISED.lightened(0.1), 6, 10, Color(1, 1, 1, 0.22), 1))
-		t.set_stylebox("pressed", kind, box(RAISED.darkened(0.2), 6, 10, LINE, 1))
-		t.set_stylebox("disabled", kind, box(Color(RAISED, 0.4), 6, 10))
-		t.set_stylebox("focus", kind, box(Color.TRANSPARENT, 6, 10, Color(1, 1, 1, 0.55), 2))
-		t.set_color("font_color", kind, TEXT)
-		t.set_color("font_hover_color", kind, Color.WHITE)
-	t.set_stylebox("normal", "LineEdit", box(BG, 6, 10, LINE, 1))
-	t.set_stylebox("focus", "LineEdit", box(Color.TRANSPARENT, 6, 10, BLUE, 2))
-	t.set_color("font_placeholder_color", "LineEdit", Color(MUTED, 0.8))
-	t.set_stylebox("panel", "ItemList", box(BG, 6, 8, LINE, 1))
-	t.set_stylebox("panel", "PopupMenu", box(RAISED, 6, 8, LINE, 1))
-	t.set_stylebox("hover", "PopupMenu", box(Color(1, 1, 1, 0.1), 4))
-	t.set_stylebox("panel", "TooltipPanel", box(BG, 4, 8, LINE, 1))
+		t.set_stylebox("normal", kind, box(p.RAISED, 6, 10, p.BORDER if p == LIGHT else p.LINE, 1))
+		t.set_stylebox("hover", kind, box(lift, 6, 10, p.BORDER, 1))
+		t.set_stylebox("pressed", kind, box(p.RAISED.darkened(0.15), 6, 10, p.BORDER, 1))
+		t.set_stylebox("disabled", kind, box(Color(p.RAISED, 0.35), 6, 10, Color(p.LINE, 0.2), 1))
+		t.set_stylebox("focus", kind, ring(p.TEXT))
+		for k: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			t.set_color(k, kind, p.TEXT)
+		t.set_color("font_disabled_color", kind, Color(p.MUTED, 0.65))
+		t.set_color("icon_disabled_color", kind, Color(p.MUTED, 0.65))
+		t.set_constant("h_separation", kind, 9)
+		t.set_constant("icon_max_width", kind, 22)
+	t.set_icon("arrow", "OptionButton", _tinted("down", p.MUTED))
+	t.set_constant("arrow_margin", "OptionButton", 10)
+	t.set_stylebox("normal", "LineEdit", box(p.BG, 6, 10, p.BORDER, 1))
+	t.set_stylebox("focus", "LineEdit", ring(p.TEXT))
+	t.set_color("font_color", "LineEdit", p.TEXT)
+	t.set_color("caret_color", "LineEdit", p.TEXT)
+	t.set_color("font_placeholder_color", "LineEdit", p.MUTED)
+	t.set_stylebox("panel", "ItemList", box(p.BG, 6, 8, p.LINE, 1))
+	t.set_stylebox("panel", "PopupMenu", box(p.RAISED, 6, 8, p.BORDER, 1))
+	t.set_stylebox("hover", "PopupMenu", box(Color(p.ACCENT, 0.25), 4))
+	for k: String in ["font_color", "font_hover_color"]:
+		t.set_color(k, "PopupMenu", p.TEXT)
+	t.set_constant("v_separation", "PopupMenu", 10)
+	t.set_icon("radio_checked", "PopupMenu", _tinted("check", p.ACCENT))
+	t.set_icon("radio_unchecked", "PopupMenu", _tinted("", p.ACCENT))
+	t.set_stylebox("panel", "TooltipPanel", box(p.BG, 4, 10, p.BORDER, 1))
+	t.set_color("font_color", "TooltipLabel", p.TEXT)
 	for bar in ["VScrollBar", "HScrollBar"]:
-		t.set_stylebox("scroll", bar, box(Color(1, 1, 1, 0.04), 4, 4))
-		t.set_stylebox("grabber", bar, box(Color(1, 1, 1, 0.22), 4, 4))
-		t.set_stylebox("grabber_highlight", bar, box(Color(1, 1, 1, 0.38), 4, 4))
-		t.set_stylebox("grabber_pressed", bar, box(Color(1, 1, 1, 0.5), 4, 4))
-	var track := box(Color(1, 1, 1, 0.12), 3)
+		t.set_stylebox("scroll", bar, box(Color(p.TEXT, 0.05), 4, 4))
+		t.set_stylebox("grabber", bar, box(Color(p.BORDER, 0.6), 4, 4))
+		t.set_stylebox("grabber_highlight", bar, box(p.BORDER, 4, 4))
+		t.set_stylebox("grabber_pressed", bar, box(p.ACCENT, 4, 4))
+	var track := box(Color(p.BORDER, 0.45), 3)
 	track.content_margin_top = 3
 	track.content_margin_bottom = 3
 	t.set_stylebox("slider", "HSlider", track)
-	t.set_stylebox("grabber_area", "HSlider", box(ACCENT, 3))
-	t.set_stylebox("grabber_area_highlight", "HSlider", box(ACCENT.lightened(0.15), 3))
-	_theme = t
+	t.set_stylebox("grabber_area", "HSlider", box(p.ACCENT, 3))
+	t.set_stylebox("grabber_area_highlight", "HSlider", box(p.ACCENT, 3))
+	t.set_stylebox("focus", "HSlider", ring(p.TEXT))
+	for k: String in ["grabber", "grabber_highlight"]:
+		t.set_icon(k, "HSlider", _knob(p.TEXT, p.SURFACE, 22))
+	for on: bool in [false, true]:
+		t.set_icon("checked" if on else "unchecked", "CheckButton", _switch(on, p))
+	t.set_constant("icon_max_width", "CheckButton", 0)
+	t.set_stylebox("focus", "CheckButton", ring(p.TEXT))
+	for k: String in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		t.set_stylebox(k, "CheckButton", box(Color.TRANSPARENT, 6, 4))
+	t.set_stylebox("background", "ProgressBar", box(Color(p.BORDER, 0.3), 3))
+	t.set_stylebox("fill", "ProgressBar", box(p.ACCENT, 3))
 	return t
+
+
+static func _svg(w: float, h: float, inside: String, size_ := 1.0) -> Texture2D:
+	var img := Image.new()
+	img.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="%s" height="%s" viewBox="0 0 %s %s">%s</svg>' % [w * size_, h * size_, w, h, inside], 2.0)
+	var t := ImageTexture.create_from_image(img)
+	t.set_size_override(Vector2i(roundi(w * size_), roundi(h * size_)))
+	return t
+
+
+static func _tinted(name: String, c: Color) -> Texture2D:
+	var line: String = {"down": '<path d="M7 10l5 5 5-5"/>', "check": ICONS.check}.get(name, "")
+	return _svg(24, 24, '<g fill="none" stroke="#%s" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round">%s</g>' % [c.to_html(false), line], 0.8)
+
+
+static func _knob(c: Color, edge: Color, d: int) -> Texture2D:
+	return _svg(24, 24, '<circle cx="12" cy="12" r="10" fill="#%s" stroke="#%s" stroke-width="3"/>' % [c.to_html(false), edge.to_html(false)], d / 24.0)
+
+
+## On is filled, with its knob at the right and a tick on it: not told by colour alone.
+static func _switch(on: bool, p: Dictionary) -> Texture2D:
+	if on:
+		return _svg(52, 28, '<rect x="1.500" y="1.500" width="49" height="25" rx="12.500" fill="#%s"/><circle cx="38" cy="14" r="9" fill="#%s"/><path d="M34 14.500l3 3 5.500-6" fill="none" stroke="#%s" stroke-width="2.200"/>' % [p.ACCENT.to_html(false), p.ON_ACCENT.to_html(false), p.ACCENT.to_html(false)])
+	return _svg(52, 28, '<rect x="1.500" y="1.500" width="49" height="25" rx="12.500" fill="none" stroke="#%s" stroke-width="2"/><circle cx="14" cy="14" r="8" fill="#%s"/>' % [p.BORDER.to_html(false), p.MUTED.to_html(false)])
+
+
+## A line of a list that is done or still to do.
+static func check(text: String, done: bool, size := 18, color := Color.TRANSPARENT) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var i := icon_rect("check" if done else "ring", size + 2, GREEN if done else MUTED)
+	i.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	i.custom_minimum_size.y = size * 1.4
+	row.add_child(i)
+	var l := label(text, size, color if color.a > 0.0 else (GREEN if done else MUTED))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	return row
+
+
+static func stars(n: int, total: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	for i in 5:
+		row.add_child(icon_rect("star" if i < n else "star_off", 34, AMBER if i < n else MUTED))
+	var l := label("   %d out of 100" % total, 28, TEXT, true)
+	row.add_child(l)
+	return row
+
+
+## The line under the game's name and page headings: a run of conduit with its one bend.
+static func bend(w := 120.0, color := Color.TRANSPARENT) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(w, 14)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var ink := color if color.a > 0.0 else ACCENT
+	c.draw.connect(func() -> void: c.draw_polyline([Vector2(0, 12), Vector2(w - 26, 12), Vector2(w - 16, 2), Vector2(w, 2)], ink, 3.0, true))
+	return c
+
+
+## The game's mark and name.
+static func wordmark(k := 1.0) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", roundi(20 * k))
+	var m := TextureRect.new()
+	m.texture = load("res://icon.svg")
+	m.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	m.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	m.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	m.custom_minimum_size = Vector2(112, 112) * k
+	row.add_child(m)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", roundi(4 * k))
+	row.add_child(v)
+	var l := label("INFRASTRUCTURE\nTECHNICIAN", roundi(46 * k), TEXT, true)
+	l.add_theme_font_override("font", _own("BarlowSemiCondensed-Bold"))
+	l.add_theme_constant_override("line_spacing", roundi(-10 * k))
+	v.add_child(l)
+	var under := HBoxContainer.new()
+	under.add_theme_constant_override("separation", roundi(12 * k))
+	under.add_child(bend(96 * k))
+	var f := FontVariation.new()
+	f.base_font = display_font()
+	f.spacing_glyph = roundi(6 * k)
+	var u := label("SIMULATOR", roundi(20 * k), MUTED)
+	u.add_theme_font_override("font", f)
+	under.add_child(u)
+	v.add_child(under)
+	return row
 
 
 ## A full-screen backdrop that blurs and dims what is behind it, darker toward the left.
@@ -195,7 +401,7 @@ static func backdrop() -> ColorRect:
 	var sh := Shader.new()
 	sh.code = """shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap, repeat_disable;
-uniform vec3 tint : source_color = vec3(0.055, 0.063, 0.078);
+uniform vec3 tint : source_color;
 void fragment() {
 	vec3 c = vec3(0.0);
 	for (int i = 0; i < 12; i++) {
@@ -208,5 +414,6 @@ void fragment() {
 }"""
 	var m := ShaderMaterial.new()
 	m.shader = sh
+	m.set_shader_parameter("tint", BG)
 	r.material = m
 	return r

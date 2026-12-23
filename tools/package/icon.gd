@@ -4,12 +4,14 @@ extends SceneTree
 
 func _init() -> void:
 	var svg := FileAccess.get_file_as_string("res://icon.svg")
+	# The smallest ones have a plainer drawing, or they turn to mush.
+	var small := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../tools/package/icon-small.svg").simplify_path())
 	var to := ProjectSettings.globalize_path("res://").path_join("../tools/package").simplify_path()
 	var pngs: Array[PackedByteArray] = []
 	var sizes := [16, 24, 32, 48, 64, 128, 256, 512]
 	for s: int in sizes:
 		var i := Image.new()
-		i.load_svg_from_string(svg, s / 512.0)
+		i.load_svg_from_string(small if s <= 24 else svg, s / 512.0)
 		pngs.append(i.save_png_to_buffer())
 	FileAccess.open(to.path_join("icon.png"), FileAccess.WRITE).store_buffer(pngs[7])
 	# An .ico is a list of pictures: here each one is a PNG.

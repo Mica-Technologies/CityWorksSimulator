@@ -92,9 +92,10 @@ func _draw() -> void:
 		if s == chosen or scale_ > 0.75:
 			draw_string_outline(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
 			draw_string(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.1, 0.1, 0.12))
-	_arrow(_to(game.truck.global_position), -game.truck.global_basis.z, Color(0.93, 0.5, 0.08))
+	# The truck is square and you are round, so nobody has to tell them by colour.
+	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, Color("0b1420"), true)
 	if game.player.truck == null:
-		_arrow(_to(game.player.global_position), -game.player.global_basis.z, Color(0.1, 0.35, 0.85))
+		_mark(_to(game.player.global_position), -game.player.global_basis.z, Color("17558f"), false)
 
 
 func _flag(p: Vector2, c: Color) -> void:
@@ -103,8 +104,13 @@ func _flag(p: Vector2, c: Color) -> void:
 	draw_string(UI.display_font(), p + Vector2(-3, 6), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.08, 0.08, 0.1))
 
 
-func _arrow(p: Vector2, dir: Vector3, c: Color) -> void:
+func _mark(p: Vector2, dir: Vector3, c: Color, square: bool) -> void:
 	var f := Vector2(dir.x, dir.z).normalized()
 	var s := Vector2(-f.y, f.x)
-	draw_colored_polygon([p + f * 15, p - f * 11 + s * 10, p - f * 5, p - f * 11 - s * 10], Color.WHITE)
-	draw_colored_polygon([p + f * 11, p - f * 8 + s * 7, p - f * 4, p - f * 8 - s * 7], c)
+	for k: Array in [[3.0, Color.WHITE], [0.0, c]]:
+		var g: float = k[0]
+		if square:
+			draw_colored_polygon([p + (f + s) * (8.0 + g), p + (f - s) * (8.0 + g), p - (f + s) * (8.0 + g), p - (f - s) * (8.0 + g)], k[1])
+		else:
+			draw_circle(p, 9.0 + g, k[1], true, -1.0, true)
+	draw_colored_polygon([p + f * 7.0, p - f * 4.0 + s * 5.0, p - f * 4.0 - s * 5.0], Color.WHITE)

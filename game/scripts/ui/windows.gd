@@ -12,19 +12,18 @@ var _map: StreetMap
 var _cause := ""
 var _choices: Array = []
 var _site: SignalSite
-var _tab := "Calls"
+var _tab := "Jobs"
 var _paper_tab := "Signal plan"
 var _was := ""
+var _asked := ""              # the trade whose page is open at the front
 
 
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_root.theme = UI.theme()
 	add_child(_root)
-	_back = UI.backdrop()
-	_root.add_child(_back)
+	_dress()
 	_hold.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_hold)
 	visible = false
@@ -32,6 +31,20 @@ func _ready() -> void:
 		_site = s
 		show_("paper"))
 	GameState.open_bins.connect(func() -> void: show_("bins"))
+	GameState.dressed.connect(func() -> void:
+		_dress()
+		# What is open is drawn again in its new colours. A result or a question keeps the old ones until it closes.
+		if open_ in ["tablet", "bins", "paper", "pause", "settings", "title", "lessons"]:
+			show_.call_deferred(open_))
+
+
+func _dress() -> void:
+	_root.theme = UI.theme()
+	if _back:
+		_back.queue_free()
+	_back = UI.backdrop()
+	_root.add_child(_back)
+	_root.move_child(_back, 0)
 
 
 func busy() -> bool:
@@ -41,30 +54,35 @@ func busy() -> bool:
 func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo):
 		return
-	var k: Key = e.physical_keycode
+	var esc: bool = e.physical_keycode == KEY_ESCAPE
 	if open_ == "":
-		if k == KEY_TAB or k == KEY_M:
-			if k == KEY_M:
+		if e.is_action("tablet") or e.is_action("map"):
+			if e.is_action("map"):
 				_tab = "Map"
 			show_("tablet")
-		elif k == KEY_ESCAPE:
+		elif esc:
 			if game.player.close_up:
 				game.player.step_back()
 			else:
 				show_("pause")
-		elif k == KEY_H and not game.jobs.active.is_empty():
+		elif e.is_action("coach") and not game.jobs.active.is_empty():
 			game.coach.turn(not game.coach.on)
-		elif k == KEY_G and game.coach.on:
+		elif e.is_action("go_on") and game.coach.on:
 			game.coach.go_on()
 		else:
 			return
-	elif open_ in ["title", "day", "phone"]:
+	elif open_ in ["day", "phone"]:
 		return
+	elif open_ == "title":
+		if not esc or _asked == "":
+			return
+		_asked = ""
+		show_("title")
 	elif open_ == "wait" or (open_ == "lessons" and not game.started):
-		if k != KEY_ESCAPE or open_ == "wait":
+		if not esc or open_ == "wait":
 			return
 		show_("title")
-	elif k == KEY_ESCAPE or (k == KEY_TAB and open_ == "tablet") or (k == KEY_E and open_ in ["bins", "paper"]):
+	elif esc or (e.is_action("tablet") and open_ == "tablet") or (e.is_action("use") and open_ in ["bins", "paper"]):
 		if open_ == "settings":
 			show_(_was)
 		else:
@@ -102,6 +120,19 @@ func show_(what: String) -> void:
 		"settings": _settings()
 		"title": _title()
 		"lessons": _lessons()
+	_focus.call_deferred()
+
+
+## The keyboard starts on the button that goes on, or on the first one there is.
+func _focus() -> void:
+	if get_viewport().gui_get_focus_owner():
+		return
+	var all := _root.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled and b.focus_mode != Control.FOCUS_NONE)
+	var lead := all.filter(func(b: Button) -> bool: return b.has_meta("lead"))
+	if not lead.is_empty():
+		lead[0].grab_focus()
+	elif not all.is_empty():
+		all[0].grab_focus()
 
 
 func _clear() -> void:
@@ -119,14 +150,15 @@ func _clear() -> void:
 
 func _panel(title: String, w: float, h: float) -> VBoxContainer:
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(w, h)
+	var room := get_viewport().get_visible_rect().size
+	p.custom_minimum_size = Vector2(minf(w, room.x - 40.0), minf(h, room.y - 40.0))
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 14)
 	p.add_child(v)
 	_hold.add_child(p)
 	if title != "":
 		var row := HBoxContainer.new()
-		var l := UI.label(title, 28, UI.TEXT, true)
+		var l := UI.label(title, 34, UI.TEXT, true)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
 		row.add_child(_button("Close", close))
@@ -134,21 +166,34 @@ func _panel(title: String, w: float, h: float) -> VBoxContainer:
 	return v
 
 
-func _button(text: String, act: Callable, main := false) -> Button:
+func _button(text: String, act: Callable, main := false, icon := "") -> Button:
 	var b := Button.new()
 	b.text = text
-	b.add_theme_font_size_override("font_size", 17)
+	if icon != "":
+		b.icon = UI.icon(icon, 20)
 	if main:
-		UI.plate(b, UI.ACCENT.darkened(0.12), 12)
+		UI.lead(b)
+		b.set_meta("lead", true)
 	b.pressed.connect(act)
 	return b
 
 
-func _tabs(list: Array, now: String, pick: Callable) -> HBoxContainer:
+func _tabs(list: Array, now: String, pick: Callable, icons := {}) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	for t: String in list:
-		row.add_child(_button(t, pick.bind(t), t == now))
+		row.add_child(_button(t, pick.bind(t), t == now, icons.get(t, "")))
+	return row
+
+
+## A card in a list.
+func _card(b: Control) -> HBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 8, 16, UI.LINE, 1))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	p.add_child(row)
+	b.add_child(p)
 	return row
 
 
@@ -176,25 +221,63 @@ func _words(text: String, size := 17, color := UI.TEXT) -> Label:
 
 # ---------------------------------------------------------------- the tablet
 
+const TAB_ICONS := {"Jobs": "report", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book"}
+
+
 func _tablet() -> void:
-	var v := _panel("Tablet", 1120, 760)
-	var storm := not game.storms.active.is_empty()
-	if _tab == "Storm" and not storm:
-		_tab = "Calls"
-	v.add_child(_tabs((["Storm"] if storm else []) + (["Calls"] if game.jobs.practice else ["Calls", "Shop"]) + ["Timing", "Map", "Field guide"], _tab, func(t: String) -> void:
+	var v := _panel("", 1300, 820)
+	# The bar along the top: the time, the day, the trade. The city goes on behind the tablet.
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 22)
+	v.add_child(bar)
+	bar.add_child(UI.label(Hud.clock(game.signals.clock), 22, UI.TEXT, true))
+	var day := UI.label(("Practice" if game.jobs.practice else "%s, week %d" % [game.career.weekday(), game.career.day() / 7 + 1]) + "    Traffic signals", 18, UI.MUTED)
+	day.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(day)
+	if not game.jobs.practice:
+		bar.add_child(UI.label("$" + Hud.money(game.jobs.money), 22, UI.TEXT, true))
+	bar.add_child(_button("Close", close))
+	var list := ["Jobs", "Map", "Timing", "Guide"] if game.jobs.practice else ["Jobs", "Map", "Parts", "Timing", "Office", "Guide"]
+	if _tab not in list:
+		_tab = "Jobs"
+	v.add_child(_tabs(list, _tab, func(t: String) -> void:
 		_tab = t
-		show_("tablet")))
+		show_("tablet"), TAB_ICONS))
 	match _tab:
-		"Storm": _storm(v)
-		"Calls": _calls(v)
-		"Shop": _shop(v)
+		"Jobs":
+			if game.storms.active.is_empty() or not game.jobs.active.is_empty():
+				_calls(v)
+			else:
+				_storm(v)
+		"Parts": _parts(v)
+		"Office": _shop(v)
 		"Timing": v.add_child(TimingPage.new(game, self))
 		"Map": _map_page(v)
-		"Field guide":
+		"Guide":
 			var b := _scroll(v)
 			for p: Array in Guide.PAGES:
-				b.add_child(UI.label(p[0], 22, UI.ACCENT, true))
-				b.add_child(_words(p[1]))
+				b.add_child(UI.label(p[0], 24, UI.TEXT, true))
+				b.add_child(_words(Keys.fill(p[1])))
+
+
+## Every part the truck carries, and what is on its way. The same list as in the truck's bins.
+func _parts(v: VBoxContainer) -> void:
+	v.add_child(_words("What the truck carries. Orders come with the morning delivery; a courier brings one today for $%d. Take parts out at the back of the truck." % int(Career.RUSH), 18, UI.MUTED))
+	var b := _scroll(v)
+	b.add_theme_constant_override("separation", 4)
+	for k: String in Kit.PARTS:
+		var row := HBoxContainer.new()
+		row.custom_minimum_size.y = 46
+		row.add_theme_constant_override("separation", 14)
+		var n := _words(Kit.PARTS[k][0], 18)
+		row.add_child(n)
+		row.add_child(UI.label("$%s" % Hud.money(Kit.PARTS[k][1]), 18, UI.MUTED))
+		var left := UI.label("%d of %d" % [Kit.stock[k], Kit.PARTS[k][2]], 18, UI.TEXT if Kit.stock[k] > 0 else UI.RED)
+		left.custom_minimum_size.x = 80
+		left.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(left)
+		_order(row, k, "tablet")
+		b.add_child(row)
 
 
 ## The shop: the day, the district and who looks after it, and what is on order.
@@ -229,10 +312,10 @@ func _shop(v: VBoxContainer) -> void:
 	if not c.orders.is_empty():
 		b.add_child(UI.label("On order", 20, UI.TEXT, true))
 		for o: Dictionary in c.orders:
-			b.add_child(_words("%d x %s, %s" % [o.n, Kit.low(o.type), c.when(o.due)], 16, UI.MUTED))
+			b.add_child(_words("%d x %s, %s" % [o.n, Kit.low(o.type), c.when(o.due)], 17, UI.MUTED))
 	var late := c.overdue()
 	b.add_child(UI.label("Your district", 20, UI.TEXT, true))
-	b.add_child(_words("%d signals, each to be inspected every three weeks. %s A neglected signal grows small faults that only an inspection finds, and fails more often." % [c.district.size(), "%d are overdue." % late.size() if late.size() != 1 else "1 is overdue."], 16, UI.MUTED))
+	b.add_child(_words("%d signals, each to be inspected every three weeks. %s A neglected signal grows small faults that only an inspection finds, and fails more often." % [c.district.size(), "%d are overdue." % late.size() if late.size() != 1 else "1 is overdue."], 17, UI.MUTED))
 	var list := c.district.duplicate()
 	list.sort_custom(func(p: SignalSite, q: SignalSite) -> bool: return c.wear(p) > c.wear(q))
 	for s: SignalSite in list:
@@ -249,11 +332,11 @@ func _shop(v: VBoxContainer) -> void:
 		bar.add_theme_stylebox_override("fill", UI.box(UI.RED if w > 1.0 else (UI.AMBER if w > 0.7 else UI.GREEN), 3))
 		row.add_child(bar)
 		row.add_child(_words(s.d.name, 17))
-		row.add_child(UI.label("%d days, %s away" % [roundi(w * Career.EVERY), Hud.distance(_far(s))], 16, UI.RED.lightened(0.3) if w > 1.0 else UI.MUTED))
+		row.add_child(UI.label("%d days, %s away" % [roundi(w * Career.EVERY), Hud.distance(_far(s))], 17, UI.RED if w > 1.0 else UI.MUTED))
 		if jobs.active.is_empty():
 			var go := _button("Inspect", func() -> void:
 				jobs.take(c.inspection(s))
-				_tab = "Calls"
+				_tab = "Jobs"
 				show_("tablet"))
 			go.disabled = jobs._busy(s)
 			row.add_child(go)
@@ -272,18 +355,20 @@ func _facts(b: VBoxContainer, rows: Array) -> void:
 
 
 ## In the bins: take one, or order more. It comes with the morning delivery, or by courier today.
-func _order(row: HBoxContainer, k: String) -> void:
+func _order(row: HBoxContainer, k: String, from := "bins") -> void:
 	var due := game.career.coming(k)
 	if not due.is_empty():
-		row.add_child(UI.label("%d %s" % [due.n, game.career.when(due.due)], 15, UI.AMBER))
+		row.add_child(UI.label("%d %s" % [due.n, game.career.when(due.due)], 17, UI.AMBER))
 	elif Kit.stock[k] < Kit.PARTS[k][2]:
 		row.add_child(_button("Order", func() -> void:
 			game.career.order(k, false)
-			show_("bins")))
+			show_(from)))
 		if Kit.stock[k] <= 0:
 			row.add_child(_button("Courier, $%d" % int(Career.RUSH), func() -> void:
 				game.career.order(k, true)
-				show_("bins")))
+				show_(from)))
+	if from != "bins":
+		return
 	var take := _button("Take", func() -> void:
 		if not Kit.load_up(k):
 			GameState.toast.emit("Your hands are full.", "warn")
@@ -295,7 +380,7 @@ func _order(row: HBoxContainer, k: String) -> void:
 func _day_done(r: Dictionary) -> void:
 	show_("day")
 	var v := _panel("", 700, 0)
-	v.add_child(UI.label("End of %s" % r.day, 30, UI.TEXT, true))
+	v.add_child(UI.label("End of %s" % r.day, 34, UI.TEXT, true))
 	_facts(v, [
 		["Calls closed", "%d%s" % [r.calls, ", %.1f stars on average" % (float(r.stars) / r.calls) if r.calls > 0 else ""]],
 		["Inspections", "%d%s" % [r.inspections, ", %d faults found early" % r.found if r.found > 0 else ""]],
@@ -320,10 +405,10 @@ func _day_done(r: Dictionary) -> void:
 func phone(j: Dictionary) -> void:
 	show_("phone")
 	var v := _panel("", 640, 0)
-	v.add_child(UI.label(Hud.clock(fposmod(j.at, 1440.0) * 60.0) + ". The phone.", 30, UI.TEXT, true))
+	v.add_child(UI.label(Hud.clock(fposmod(j.at, 1440.0) * 60.0) + ". The phone.", 34, UI.TEXT, true))
 	v.add_child(_words("Dispatch: %s at %s." % [j.title.to_lower(), j.site.d.name], 19))
 	v.add_child(_words("\"%s\"" % j.text, 18, UI.MUTED))
-	v.add_child(_words("Night calls pay half as much again. If you leave it, it waits for the morning, and the city remembers.", 16, UI.MUTED))
+	v.add_child(_words("Night calls pay half as much again. If you leave it, it waits for the morning, and the city remembers.", 17, UI.MUTED))
 	v.add_child(_button("Get up and go", func() -> void:
 		close()
 		game.career.answer(j)
@@ -338,15 +423,11 @@ func _storm(v: VBoxContainer) -> void:
 	var st := game.storms
 	var b := _scroll(v)
 	b.add_child(_words("On the truck: %d of %d stop signs, %s." % [st.signs_left(), Storms.SIGNS, "one generator" if st.generators_left() > 0 else "no generator"], 19))
-	b.add_child(_words("A dark signal is an all-way stop by law, but many drivers go straight through. A stop sign at every approach makes it plain. A generator runs the whole signal, and there is only one. Batteries run some signals for a while, then flash, then die. Busy signals first.", 16, UI.MUTED))
+	b.add_child(_words("A dark signal is an all-way stop by law, but many drivers go straight through. A stop sign at every approach makes it plain. A generator runs the whole signal, and there is only one. Batteries run some signals for a while, then flash, then die. Busy signals first.", 17, UI.MUTED))
 	for r: Dictionary in st.worst():
 		var s: SignalSite = r.site
 		var now := Storms.state(s)
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 8, 12))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 14)
-		p.add_child(row)
+		var row := _card(b)
 		var c := VBoxContainer.new()
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(c)
@@ -358,8 +439,8 @@ func _storm(v: VBoxContainer) -> void:
 			power = "On the generator. " + power
 		elif r.area.on and now in ["dark", "signs"]:
 			power = "Power is back on the street but not here. See the calls."
-		c.add_child(_words("%s cars an hour, %s away, %d approaches. %s." % [Hud.money(roundf(st.volume(s) / 10.0) * 10.0), Hud.distance(_far(s)), s.approaches.size(), power.trim_suffix(".")], 16, UI.MUTED))
-		var w := UI.label(Storms.WORD[now], 17, {"dark": UI.RED.lightened(0.25), "signs": UI.AMBER, "flash": UI.AMBER, "normal": UI.GREEN}[now], true)
+		c.add_child(_words("%s cars an hour, %s away, %d approaches. %s." % [Hud.money(roundf(st.volume(s) / 10.0) * 10.0), Hud.distance(_far(s)), s.approaches.size(), power.trim_suffix(".")], 17, UI.MUTED))
+		var w := UI.label(Storms.WORD[now], 17, {"dark": UI.RED, "signs": UI.AMBER, "flash": UI.AMBER, "normal": UI.GREEN}[now], true)
 		if r.area.on and now == "normal" and not Storms._clean(s):
 			w.text = "Running. Clear up"
 			w.add_theme_color_override("font_color", UI.AMBER)
@@ -371,7 +452,6 @@ func _storm(v: VBoxContainer) -> void:
 				game.arrive(s, true), now == "dark")
 			go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(go)
-		b.add_child(p)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 8)
 	foot.add_child(_button("Wait ten minutes", func() -> void:
@@ -383,16 +463,16 @@ func _storm(v: VBoxContainer) -> void:
 
 
 func stormed() -> void:
-	if open_ == "tablet" and _tab == "Storm":
+	if open_ == "tablet" and _tab == "Jobs":
 		show_.call_deferred("tablet")
 
 
 func weathered(r: Dictionary) -> void:
 	show_("result")
 	var v := _panel("", 760, 0)
-	v.add_child(UI.label("The storm is over", 30, UI.TEXT, true))
+	v.add_child(UI.label("The storm is over", 34, UI.TEXT, true))
 	v.add_child(UI.label("%d signals, %d minutes" % [r.count, r.minutes], 17, UI.MUTED))
-	v.add_child(UI.label("★".repeat(r.stars) + "☆".repeat(5 - r.stars) + "    %d out of 100" % r.total, 30, UI.AMBER))
+	v.add_child(UI.stars(r.stars, r.total))
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else UI.MUTED))
 	v.add_child(UI.label("Overtime $%s" % Hud.money(r.pay), 18))
@@ -418,15 +498,15 @@ func studied() -> void:
 func _studied(r: Dictionary) -> void:
 	show_("result")
 	var v := _panel("", 760, 0)
-	v.add_child(UI.label("Study filed", 30, UI.TEXT, true))
+	v.add_child(UI.label("Study filed", 34, UI.TEXT, true))
 	v.add_child(UI.label(r.street.title(), 17, UI.MUTED))
-	v.add_child(UI.label("★".repeat(r.stars) + "☆".repeat(5 - r.stars) + "    %d out of 100" % r.total, 30, UI.AMBER))
+	v.add_child(UI.stars(r.stars, r.total))
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else UI.MUTED))
 	v.add_child(_words("A driver on the street stops %.1f times where it was %.1f, and loses %d seconds where it was %d." % [r.after.stops, r.before.stops, roundi(r.after.street), roundi(r.before.street)], 17))
 	v.add_child(UI.label("Invoice $%s" % Hud.money(r.pay), 18))
 	v.add_child(_button("Carry on", func() -> void:
-		_tab = "Calls"
+		_tab = "Jobs"
 		show_("tablet"), true))
 
 
@@ -459,7 +539,7 @@ func _calls(v: VBoxContainer) -> void:
 		b.add_child(row)
 		b.add_child(UI.label("Before you leave", 20, UI.TEXT, true))
 		for c: Array in jobs.checks():
-			b.add_child(UI.label(("✓  " if c[1] else "○  ") + c[0], 17, UI.GREEN if c[1] else UI.MUTED))
+			b.add_child(UI.check(c[0], c[1]))
 		b.add_child(UI.label("Service report", 20, UI.TEXT, true))
 		b.add_child(_words("What was the cause?" if j.kind != "inspect" else "What did you find?", 17, UI.MUTED))
 		if _choices.is_empty() or (jobs.active.kind if j.kind != "inspect" else "none") not in _choices:
@@ -471,11 +551,10 @@ func _calls(v: VBoxContainer) -> void:
 			cb.text = Jobs.cause(k)
 			cb.toggle_mode = true
 			cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			cb.add_theme_stylebox_override("pressed", UI.box(UI.ACCENT.darkened(0.25), 6, 10, UI.ACCENT, 1))
-			cb.add_theme_stylebox_override("hover_pressed", UI.box(UI.ACCENT.darkened(0.2), 6, 10, UI.ACCENT, 1))
+			for look: String in ["pressed", "hover_pressed"]:
+				cb.add_theme_stylebox_override(look, UI.box(Color(UI.ACCENT, 0.2), 6, 10, UI.ACCENT, 2))
 			cb.button_group = group
 			cb.button_pressed = k == _cause
-			cb.add_theme_font_size_override("font_size", 17)
 			cb.toggled.connect(func(on: bool) -> void:
 				if on:
 					_cause = k)
@@ -484,28 +563,24 @@ func _calls(v: VBoxContainer) -> void:
 		done.disabled = not jobs.ready_to_close()
 		b.add_child(done)
 		if done.disabled:
-			b.add_child(_words("The report can be filed when the checks above are done." if j.kind != "inspect" else "The report can be filed when the signal is normal and locked. What you leave out counts against the inspection.", 15, UI.MUTED))
+			b.add_child(_words("The report can be filed when the checks above are done." if j.kind != "inspect" else "The report can be filed when the signal is normal and locked. What you leave out counts against the inspection.", 17, UI.MUTED))
 		return
 	b.add_child(_words("%s. %d jobs done%s." % [Jobs.LEVELS[jobs.level()], jobs.done_count, ", %.1f stars on average" % (float(jobs.stars_sum) / jobs.done_count) if jobs.done_count else ""], 17, UI.MUTED))
 	if jobs.open.is_empty():
 		b.add_child(_words("No calls. The phone will ring."))
 	for j: Dictionary in jobs.open.duplicate():
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 8, 14))
-		var row := HBoxContainer.new()
-		p.add_child(row)
+		var row := _card(b)
 		var c := VBoxContainer.new()
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(c)
 		c.add_child(UI.label(j.title, 21, UI.TEXT, true))
-		c.add_child(_words("%s, %s away. Pays $%s." % [j.site.d.name, Hud.distance(_far(j.site)), Hud.money(j.pay)], 16, UI.MUTED))
+		c.add_child(_words("%s, %s away. Pays $%s." % [j.site.d.name, Hud.distance(_far(j.site)), Hud.money(j.pay)], 17, UI.MUTED))
 		c.add_child(_words("\"%s\"" % j.text, 17))
 		var t := _button("Take the call", func() -> void:
 			jobs.take(j)
-			show_("tablet"), true)
+			show_("tablet"), j == jobs.open[0])
 		t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(t)
-		b.add_child(p)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 8)
 	foot.add_child(_button("Wait an hour", func() -> void:
@@ -519,15 +594,15 @@ func _calls(v: VBoxContainer) -> void:
 	if jobs.practice:
 		if game.storms.active.is_empty():
 			b.add_child(UI.label("Practice a storm", 20, UI.TEXT, true))
-			b.add_child(_words("Lightning takes the power from eight signals. Decide which to help first.", 16, UI.MUTED))
+			b.add_child(_words("Lightning takes the power from eight signals. Decide which to help first.", 17, UI.MUTED))
 			var go := _button("Start a storm", func() -> void:
 				if game.storms.start(game.player.global_position):
-					_tab = "Storm"
+					_tab = "Jobs"
 				show_("tablet"))
 			go.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			b.add_child(go)
 		b.add_child(UI.label("Practice an inspection", 20, UI.TEXT, true))
-		b.add_child(_words("A signal that seems to run well. One in five really does.", 16, UI.MUTED))
+		b.add_child(_words("A signal that seems to run well. One in five really does.", 17, UI.MUTED))
 		var ins := _button("Inspect a signal", func() -> void:
 			var near := game.signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("det_card", q) and q.d.coordinated and _far(q) < 1500.0)
 			var j := game.career.inspection(near[randi() % near.size()] if not near.is_empty() else game.signals.nearest(game.player.global_position))
@@ -538,7 +613,7 @@ func _calls(v: VBoxContainer) -> void:
 		ins.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(ins)
 		b.add_child(UI.label("Practice a fault", 20, UI.TEXT, true))
-		b.add_child(_words("Pick one, and press H at any time to be walked through it step by step. The guided lessons start from the beginning.", 16, UI.MUTED))
+		b.add_child(_words("Pick one, and press %s at any time to be walked through it step by step. The guided lessons start from the beginning." % Keys.title("coach"), 17, UI.MUTED))
 		var learn := _button("Guided lessons", func() -> void: show_("lessons"))
 		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(learn)
@@ -572,9 +647,9 @@ func _result(r: Dictionary) -> void:
 	open_ = "result"
 	_clear()
 	var v := _panel("", 720, 0)
-	v.add_child(UI.label("Report filed", 30, UI.TEXT, true))
+	v.add_child(UI.label("Report filed", 34, UI.TEXT, true))
 	v.add_child(UI.label("%s, %s" % [r.title, r.site.d.name], 17, UI.MUTED))
-	v.add_child(UI.label("★".repeat(r.stars) + "☆".repeat(5 - r.stars) + "    %d out of 100" % r.total, 30, UI.AMBER))
+	v.add_child(UI.stars(r.stars, r.total))
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
 	if Coach.TELLS.has(r.kind):
@@ -589,7 +664,7 @@ func _result(r: Dictionary) -> void:
 		v.add_child(_button("On to the next lesson", func() -> void: show_("lessons"), true))
 	v.add_child(_button("Carry on" if r.lesson == "" else "Practise on my own", func() -> void:
 		game.jobs.fill(game.player.global_position)
-		_tab = "Calls"
+		_tab = "Jobs"
 		show_("tablet"), r.lesson == ""))
 
 
@@ -608,21 +683,21 @@ func _lessons() -> void:
 	for id: String in Coach.LESSONS:
 		var l: Array = Coach.LESSONS[id]
 		var done: bool = id in GameState.learned
-		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", UI.box(UI.RAISED, 8, 12))
-		var row := HBoxContainer.new()
-		p.add_child(row)
+		var row := _card(list)
 		var c := VBoxContainer.new()
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(c)
-		c.add_child(UI.label(("✓  " if done else "") + l[0], 20, UI.GREEN if done else UI.TEXT, true))
-		c.add_child(_words(l[1], 16, UI.MUTED))
+		c.add_child(UI.label(l[0], 22, UI.TEXT, true))
+		c.add_child(_words(l[1], 17, UI.MUTED))
+		if done:
+			row.add_child(UI.icon_rect("check", 24, UI.GREEN))
+			row.add_child(UI.label("Done", 18, UI.GREEN))
 		var go := _button("Again" if done else "Start", func() -> void: game.lesson(id), next and not done)
+		go.custom_minimum_size.x = 100
 		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(go)
 		if not done:
 			next = false
-		list.add_child(p)
 
 
 func _map_page(v: VBoxContainer) -> void:
@@ -638,7 +713,7 @@ func _map_page(v: VBoxContainer) -> void:
 		_map.centre(game.player.global_position)
 	var row := HBoxContainer.new()
 	v.add_child(row)
-	var what := _words("Blue is you, orange is the truck. Drag to move, wheel to zoom, click a signal.", 16, UI.MUTED)
+	var what := _words("The round mark is you, the square one is the truck. Drag to move, wheel to zoom, click a signal.", 17, UI.MUTED)
 	row.add_child(what)
 	var go := _button("Drive there now", func() -> void:
 		var to := _map.chosen
@@ -655,7 +730,7 @@ func _map_page(v: VBoxContainer) -> void:
 
 func _bins() -> void:
 	var v := _panel("Parts bins", 980, 700)
-	v.add_child(_words("You can carry %d things. New parts are charged to the job when they are fitted." % Kit.CARRY, 16, UI.MUTED))
+	v.add_child(_words("You can carry %d things. New parts are charged to the job when they are fitted." % Kit.CARRY, 17, UI.MUTED))
 	var two := HBoxContainer.new()
 	two.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	two.add_theme_constant_override("separation", 24)
@@ -670,8 +745,8 @@ func _bins() -> void:
 	for k: String in Kit.PARTS:
 		var row := HBoxContainer.new()
 		row.add_child(_words(Kit.PARTS[k][0]))
-		row.add_child(UI.label("$%s" % Hud.money(Kit.PARTS[k][1]), 16, UI.MUTED))
-		var n := UI.label("%d left" % Kit.stock[k], 16, UI.MUTED if Kit.stock[k] > 0 else UI.RED)
+		row.add_child(UI.label("$%s" % Hud.money(Kit.PARTS[k][1]), 17, UI.MUTED))
+		var n := UI.label("%d left" % Kit.stock[k], 17, UI.MUTED if Kit.stock[k] > 0 else UI.RED)
 		n.custom_minimum_size.x = 64
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(n)
@@ -695,7 +770,7 @@ func _bins() -> void:
 	two.add_child(right)
 	right.add_child(UI.label("In your hands", 20, UI.TEXT, true))
 	if Kit.carried.is_empty():
-		right.add_child(_words("Nothing.", 16, UI.MUTED))
+		right.add_child(_words("Nothing.", 17, UI.MUTED))
 	for i in Kit.carried.size():
 		var row := HBoxContainer.new()
 		row.add_child(_words(Kit.title(Kit.carried[i])))
@@ -779,48 +854,171 @@ func _table(b: VBoxContainer, rows: Array) -> void:
 # ---------------------------------------------------------------- menus
 
 func _pause() -> void:
-	var v := _panel("", 380, 0)
-	v.add_child(UI.label("Paused", 30, UI.TEXT, true))
-	v.add_child(_button("Carry on", close, true))
-	v.add_child(_button("Settings", func() -> void:
+	var v := _panel("", 940, 0)
+	v.add_child(UI.label("Paused", 34, UI.TEXT, true))
+	v.add_child(UI.bend())
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", 36)
+	v.add_child(two)
+	var a := VBoxContainer.new()
+	a.custom_minimum_size.x = 340
+	a.add_theme_constant_override("separation", 12)
+	two.add_child(a)
+	a.add_child(_button("Carry on", close, true, "play"))
+	a.add_child(_button("Settings", func() -> void:
 		_was = "pause"
-		show_("settings")))
-	v.add_child(_button("Put me back beside the truck", func() -> void:
+		show_("settings"), false, "sliders"))
+	a.add_child(_button("Put me back beside the truck", func() -> void:
 		close()
-		game.unstick()))
-	v.add_child(_button("Save and go to the front page", func() -> void:
+		game.unstick(), false, "undo"))
+	a.add_child(_button("Save and go to the front page", func() -> void:
 		game.jobs.save()
 		get_tree().paused = false
-		get_tree().reload_current_scene()))
-	v.add_child(_button("Save and quit", func() -> void:
+		get_tree().reload_current_scene(), false, "save"))
+	a.add_child(_button("Save and quit", func() -> void:
 		game.jobs.save()
-		get_tree().quit()))
+		get_tree().quit(), false, "quit"))
+	for b: Button in a.get_children():
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	# What was I doing?
+	var c := VBoxContainer.new()
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.add_theme_constant_override("separation", 8)
+	two.add_child(c)
+	var j := game.jobs.active
+	if j.is_empty():
+		c.add_child(UI.label("No call taken", 24, UI.TEXT, true))
+		c.add_child(_words("%d calls are waiting. %s opens the tablet." % [game.jobs.open.size(), Keys.title("tablet")], 18, UI.MUTED))
+	else:
+		c.add_child(UI.label(j.title, 24, UI.TEXT, true))
+		c.add_child(_words("%s, %s from here" % [j.site.d.name, Hud.distance(_far(j.site))], 18, UI.MUTED))
+		c.add_child(_words("\"%s\"" % j.text, 18))
+		for q: Array in game.jobs.checks():
+			c.add_child(UI.check(q[0], q[1]))
+	c.add_child(_words(Keys.fill("{use}  use     {work}  longer work     {tablet}  tablet     {torch}  flashlight"), 17, UI.MUTED))
+
+
+# ---------------------------------------------------------------- the front page
+
+const TRADES := {
+	"signal": ["Traffic signals", "signal", "Cabinets, timing and the heads over the road, at %d intersections.", "Open cabinets with the right key, read the monitor, trace the fault and put it right. Retime a street. Go out in the storm."],
+}
 
 
 func _title() -> void:
 	var shade := TextureRect.new()
 	var g := GradientTexture2D.new()
 	g.gradient = Gradient.new()
-	g.gradient.colors = PackedColorArray([Color(UI.BG, 0.94), Color(UI.BG, 0.80), Color(UI.BG, 0.0)])
-	g.gradient.offsets = PackedFloat32Array([0.0, 0.32, 0.62])
+	g.gradient.colors = PackedColorArray([Color(UI.BG, 0.95), Color(UI.BG, 0.93), Color(UI.BG, 0.0)])
+	g.gradient.offsets = PackedFloat32Array([0.0, 0.44, 0.68])
+	g.width = 512
 	shade.texture = g
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(shade)
 	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	v.offset_left = 90
-	v.offset_top = -270
-	v.custom_minimum_size.x = 420
-	v.add_theme_constant_override("separation", 12)
+	v.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	v.offset_left = 64
+	v.offset_right = 64 + 620
+	v.offset_top = 48
+	v.offset_bottom = -40
+	v.add_theme_constant_override("separation", 14)
 	_root.add_child(v)
-	var mark := ColorRect.new()
-	mark.color = UI.ACCENT
-	mark.custom_minimum_size = Vector2(64, 6)
-	mark.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	v.add_child(mark)
-	v.add_child(UI.label("Signal Engineer\nSimulator", 54, UI.TEXT, true))
+	v.add_child(UI.wordmark())
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 14
+	v.add_child(gap)
+	if _asked == "":
+		_front(v)
+	else:
+		_trade_page(v, _asked)
+	var push := Control.new()
+	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(push)
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 10)
+	v.add_child(foot)
+	foot.add_child(_button("Settings", func() -> void:
+		_was = "title"
+		show_("settings"), false, "sliders"))
+	foot.add_child(_button("Credits", _credits, false, "person"))
+	foot.add_child(_button("Quit", func() -> void: get_tree().quit(), false, "quit"))
+	var ver := UI.label("Version " + str(ProjectSettings.get_setting("application/config/version")), 17, UI.MUTED)
+	ver.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	foot.add_child(ver)
+
+
+## What a trade's career has come to, or nothing when there is none: [grade, a line about it].
+func _story(trade: String) -> Array:
+	if not FileAccess.file_exists(Jobs.FILE):
+		return []
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(Jobs.FILE))
+	if not d is Dictionary:
+		return []
+	var n := 0
+	for i in Jobs.STEPS.size():
+		if int(d.get("done", 0)) >= Jobs.STEPS[i]:
+			n = i
+	var now := float(d.get("shop", {}).get("now", Career.START))
+	return [Jobs.LEVELS[n], "%s, week %d. %d calls closed." % [Career.DAYS[int(now / 1440.0) % 7], int(now / 1440.0) / 7 + 1, int(d.get("done", 0))]]
+
+
+func _front(v: VBoxContainer) -> void:
+	var last := _story(GameState.trade)
+	if not last.is_empty():
+		var b := _button("Continue", func() -> void: game.begin("continue"), true, "play")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_override("font", UI.display_font())
+		b.add_theme_font_size_override("font_size", 26)
+		b.custom_minimum_size.y = 58
+		v.add_child(b)
+		v.add_child(_words("%s. %s  %s" % [TRADES[GameState.trade][0], last[0] + ".", last[1]], 18, UI.MUTED))
+	else:
+		v.add_child(_words("Choose your trade. Both work in the same city, and each has a career of its own.", 20))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	for t: String in TRADES:
+		var p := PanelContainer.new()
+		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p.add_theme_stylebox_override("panel", UI.box(UI.SURFACE, 10, 18, UI.BORDER, 1))
+		row.add_child(p)
+		var c := VBoxContainer.new()
+		c.add_theme_constant_override("separation", 10)
+		p.add_child(c)
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 10)
+		c.add_child(head)
+		head.add_child(UI.icon_rect(TRADES[t][1], 34, UI.ACCENT))
+		head.add_child(UI.label(TRADES[t][0], 26, UI.TEXT, true))
+		var text := _words(_blurb(t), 18, UI.MUTED)
+		text.custom_minimum_size.y = 84
+		c.add_child(text)
+		var story := _story(t)
+		c.add_child(UI.label(story[0] if not story.is_empty() else "Not started", 18))
+		c.add_child(_button("Open", func() -> void:
+			_asked = t
+			show_("title"), last.is_empty() and t == TRADES.keys()[0]))
+
+
+func _blurb(t: String) -> String:
+	return TRADES[t][2] % int(game.main.map.signals) if "%d" in TRADES[t][2] else TRADES[t][2]
+
+
+func _trade_page(v: VBoxContainer, t: String) -> void:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	v.add_child(head)
+	head.add_child(UI.icon_rect(TRADES[t][1], 40, UI.ACCENT))
+	var l := UI.label(TRADES[t][0], 34, UI.TEXT, true)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(l)
+	head.add_child(_button("Back", func() -> void:
+		_asked = ""
+		show_("title")))
+	v.add_child(_words(TRADES[t][3], 19))
 	var maps := Maps.all()
-	v.add_child(UI.label("%s, %s. %d signals." % [game.main.map.name, game.main.map.region, int(game.main.map.signals)], 17, UI.MUTED))
 	if maps.size() > 1:
 		var o := OptionButton.new()
 		for i in maps.size():
@@ -832,21 +1030,53 @@ func _title() -> void:
 			GameState.save_settings()
 			get_tree().reload_current_scene())
 		v.add_child(o)
-	var fresh := GameState.learned.is_empty() and not FileAccess.file_exists(Jobs.FILE)
-	if fresh:
-		v.add_child(_button("New here? Start with the guided lessons", func() -> void: show_("lessons"), true))
-	if FileAccess.file_exists(Jobs.FILE):
-		v.add_child(_button("Continue", func() -> void: game.begin("continue"), true))
-		v.add_child(_button("New career", func() -> void: _confirm_new()))
 	else:
-		v.add_child(_button("Start work", func() -> void: game.begin("new"), not fresh))
+		v.add_child(_words("%s, %s" % [game.main.map.name, game.main.map.region], 18, UI.MUTED))
+	var story := _story(t)
+	var fresh := story.is_empty() and GameState.learned.is_empty()
+	var go := func(how: String) -> void:
+		GameState.trade = t
+		GameState.save_settings()
+		game.begin(how)
+	var list: Array[Button] = []
+	if not story.is_empty():
+		v.add_child(UI.label("%s. %s" % story, 19))
+		list.append(_button("Continue this career", go.bind("continue"), true, "play"))
+	if fresh:
+		list.append(_button("New here? Start with the guided lessons", _teach.bind(t), true, "book"))
+	list.append(_button("Start a new career", func() -> void:
+		if story.is_empty():
+			go.call("new")
+		else:
+			_confirm_new(), false, "briefcase"))
 	if not fresh:
-		v.add_child(_button("Guided lessons", func() -> void: show_("lessons")))
-	v.add_child(_button("Practice: pick any fault, any signal", func() -> void: game.begin("practice")))
-	v.add_child(_button("Settings", func() -> void:
-		_was = "title"
-		show_("settings")))
-	v.add_child(_button("Quit", func() -> void: get_tree().quit()))
+		list.append(_button("Guided lessons", _teach.bind(t), false, "book"))
+	list.append(_button("Practice any fault", go.bind("practice"), false, "wrench"))
+	for b in list:
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size.y = 48
+		v.add_child(b)
+
+
+func _teach(t: String) -> void:
+	GameState.trade = t
+	show_("lessons")
+
+
+func _credits() -> void:
+	_clear()
+	_back.visible = true
+	open_ = "lessons"
+	var v := _panel("Credits", 820, 700)
+	var x := v.get_child(0).get_child(1) as Button
+	x.text = "Back"
+	x.pressed.disconnect(close)
+	x.pressed.connect(func() -> void: show_("title"))
+	x.grab_focus.call_deferred()
+	var b := _scroll(v)
+	for p: Array in Guide.CREDITS:
+		b.add_child(UI.label(p[0], 22, UI.TEXT, true))
+		b.add_child(_words(p[1], 18, UI.MUTED))
 
 
 func _confirm_new() -> void:
@@ -854,71 +1084,12 @@ func _confirm_new() -> void:
 	var v := _panel("", 460, 0)
 	v.add_child(UI.label("Start a new career?", 26, UI.TEXT, true))
 	v.add_child(_words("Your money, your grade and your record so far will be replaced.", 17, UI.MUTED))
-	v.add_child(_button("Start over", func() -> void: game.begin("new")))
+	v.add_child(_button("Start over", func() -> void:
+		GameState.trade = _asked if _asked != "" else GameState.trade
+		GameState.save_settings()
+		game.begin("new")))
 	v.add_child(_button("Keep my career", func() -> void: show_("title"), true))
 
 
 func _settings() -> void:
-	var v := _panel("Settings", 720, 720)
-	(v.get_child(0).get_child(1) as Button).text = "Back"
-	(v.get_child(0).get_child(1) as Button).pressed.disconnect(close)
-	(v.get_child(0).get_child(1) as Button).pressed.connect(func() -> void: show_(_was))
-	var b := _scroll(v)
-	_pick(b, "Help", "help", ["None: no names, no hints", "Names and keys", "Names, hints and faults pointed out"])
-	_tick(b, "Walk me through every call (H turns it on and off)", "walk")
-	_pick(b, "Crashes", "crashes", ["None", "Rare", "Now and then", "Often"])
-	_pick(b, "Picture quality", "quality", ["Low", "Medium", "High", "Ultra"])
-	_slide(b, "Distance with full detail", "view_chunks", 2, 5, 1)
-	_slide(b, "Traffic", "traffic_density", 0.3, 1.6, 0.1)
-	_slide(b, "Field of view", "fov", 60, 100, 1)
-	_slide(b, "Brightness", "brightness", 0.8, 1.5, 0.05)
-	_slide(b, "Mouse speed", "mouse_sensitivity", 0.2, 3.0, 0.1)
-	_slide(b, "Volume", "master_db", -40, 6, 1)
-	_tick(b, "Turn the view the other way up and down", "invert_y")
-	_tick(b, "No lightning flashes", "reduce_flashing")
-	_tick(b, "Show frame rate", "overlay")
-
-
-func _row(b: VBoxContainer, name_: String) -> HBoxContainer:
-	var r := HBoxContainer.new()
-	r.add_child(_words(name_))
-	b.add_child(r)
-	return r
-
-
-func _pick(b: VBoxContainer, name_: String, key: String, list: Array) -> void:
-	var o := OptionButton.new()
-	for t: String in list:
-		o.add_item(t)
-	o.select(GameState.get(key))
-	o.item_selected.connect(func(i: int) -> void:
-		GameState.set(key, i)
-		GameState.save_settings())
-	_row(b, name_).add_child(o)
-
-
-func _slide(b: VBoxContainer, name_: String, key: String, lo: float, hi: float, step: float) -> void:
-	var r := _row(b, name_)
-	var s := HSlider.new()
-	s.min_value = lo
-	s.max_value = hi
-	s.step = step
-	s.value = GameState.get(key)
-	s.custom_minimum_size = Vector2(240, 24)
-	var l := UI.label(str(snappedf(s.value, step)), 16, UI.MUTED)
-	l.custom_minimum_size.x = 48
-	s.value_changed.connect(func(x: float) -> void:
-		l.text = str(snappedf(x, step))
-		GameState.set(key, int(x) if typeof(GameState.get(key)) == TYPE_INT else x)
-		GameState.save_settings())
-	r.add_child(s)
-	r.add_child(l)
-
-
-func _tick(b: VBoxContainer, name_: String, key: String) -> void:
-	var c := CheckButton.new()
-	c.button_pressed = bool(GameState.get(key))
-	c.toggled.connect(func(on: bool) -> void:
-		GameState.set(key, int(on) if typeof(GameState.get(key)) == TYPE_INT else on)
-		GameState.save_settings())
-	_row(b, name_).add_child(c)
+	_hold.add_child(SettingsPage.new(func() -> void: show_(_was)))

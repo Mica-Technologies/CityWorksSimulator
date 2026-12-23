@@ -227,13 +227,13 @@ func how() -> String:
 	var verb: String = step.act[0]
 	var id: String = step.act[1] if step.act.size() > 1 else ""
 	if verb == "read":
-		return "G  go on"
+		return "{go_on}  go on"
 	if pl.close_up and is_instance_valid(pl.close_up):
 		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor"
 		if not mine and verb != "wait":
 			return "Right click to step back first"
 	if not pl.perch.is_empty() and verb in ["fetch", "cones", "drive"]:
-		return "C to come down first"
+		return "{down} to come down first"
 	match verb:
 		"use": return "Point at it, E" if pl.close_up == null else "Click it"
 		"look": return "Point at it, E to look closely"
@@ -242,7 +242,7 @@ func how() -> String:
 		"key": return "Click the key, or use the keyboard"
 		"fetch", "drive", "cones": return "" if pl.truck else "Point at it, E"
 		"lower": return "C"
-		"report": return "Tab"
+		"report": return "{tablet}"
 	return ""
 
 
@@ -262,7 +262,7 @@ func _make() -> void:
 	var pl := game.player
 	var far := Vector2(s.at.x - pl.global_position.x, s.at.z - pl.global_position.z).length()
 	if far > 90.0 or _cab() == null:
-		_add("go", false, ["go"], "Go to %s." % s.d.name, "The box at the top left says how far and which way. The tablet (Tab) can skip the drive.")
+		_add("go", false, ["go"], "Go to %s." % s.d.name, "The box at the top left says how far and which way. The tablet ({tablet}) can skip the drive.")
 		return
 	if _job.kind == "inspect":
 		_inspect(s, s.cab)
@@ -428,7 +428,7 @@ func _reach(at: Vector3, what: String) -> void:
 
 func _up(hi: int) -> void:
 	var up: bool = not game.player.perch.is_empty() and game.player.perch.at.distance_to(_view().head_at[hi]) < 3.0
-	_add("up", up, ["use", "view:head:%d" % hi], "Go up in the bucket.", "Point at the signal head from the ground and press E.")
+	_add("up", up, ["use", "view:head:%d" % hi], "Go up in the bucket.", "Point at the signal head from the ground and press {use}.")
 
 
 # ---------------------------------------------------------------- the faults that flash

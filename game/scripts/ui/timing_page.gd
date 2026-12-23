@@ -65,7 +65,7 @@ func _study() -> void:
 	var name_ := UI.label("%s  ·  %s" % [c.title(), Corridor.PERIODS[o.period][0].to_lower()], 22, UI.TEXT, true)
 	name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(name_)
-	_bands_l = UI.label("", 16, UI.MUTED)
+	_bands_l = UI.label("", 17, UI.MUTED)
 	top.add_child(_bands_l)
 	var b := win._scroll(self)
 	var mid := HBoxContainer.new()
@@ -103,9 +103,9 @@ func _steps() -> Control:
 	v.add_theme_constant_override("separation", 7)
 	var next := true
 	for s: Array in pro.steps():
-		v.add_child(win._words(("✓  " if s[1] else "○  ") + s[0], 16, UI.GREEN if s[1] else (UI.TEXT if next else UI.MUTED)))
+		v.add_child(UI.check(s[0], s[1], 18, UI.GREEN if s[1] else (UI.TEXT if next else UI.MUTED)))
 		if next and not s[1]:
-			v.add_child(win._words(s[2], 15, UI.MUTED))
+			v.add_child(win._words(s[2], 17, UI.MUTED))
 			next = false
 	var row := HFlowContainer.new()
 	v.add_child(row)
@@ -207,7 +207,7 @@ func _controls() -> Control:
 	row.add_child(fin)
 	row.add_child(win._button("Give it up", func() -> void: pro.give_up()))
 	if why != "" and o.plans != o.was:
-		row.add_child(win._words(why, 15, UI.AMBER))
+		row.add_child(win._words(why, 17, UI.AMBER))
 	return row
 
 
@@ -219,7 +219,7 @@ func _table() -> Control:
 	g.add_theme_constant_override("h_separation", 22)
 	g.add_theme_constant_override("v_separation", 6)
 	for h in ["Signal", "Offset", "Street's share", "Side's share", "Fullest movement", "Traffic figures"]:
-		g.add_child(UI.label(h, 14, UI.MUTED))
+		g.add_child(UI.label(h, 17, UI.MUTED))
 	for i in range(c.sites.size() - 1, -1, -1):
 		var pl: Dictionary = o.plans[i]
 		var p: Dictionary = c.sites[i].ctl.prog
@@ -238,15 +238,15 @@ func _table() -> Control:
 				o.plans[i] = c.make(i, pl.cycle, clampf(share + by, r[0], r[1]), pl.offset, pro.known()[i])
 				_changed()
 		g.add_child(_stepper(str(roundi(share)), move.bind(-1.0), move.bind(1.0))[0])
-		g.add_child(UI.label("%d of %d s" % [roundi(pl.cycle - share), roundi(pl.cycle)], 16, UI.TEXT if absf(pl.cycle - o.plans[0].cycle) < 0.1 else UI.AMBER))
+		g.add_child(UI.label("%d of %d s" % [roundi(pl.cycle - share), roundi(pl.cycle)], 17, UI.TEXT if absf(pl.cycle - o.plans[0].cycle) < 0.1 else UI.AMBER))
 		var full := pro.fullness(i)
 		var top := 0
 		for q: int in full:
 			if top == 0 or full[q] > full[top]:
 				top = q
 		var x: float = full.get(top, 0.0)
-		g.add_child(UI.label("Phase %d%s, %d%% full" % [top, " (left)" if top % 2 == 1 else "", roundi(x * 100.0)], 16, UI.RED.lightened(0.3) if x > 1.0 else (UI.AMBER if x > 0.9 else UI.TEXT)))
-		g.add_child(UI.label("Counted today" if o.counted.has(i) else "Last year's", 16, UI.GREEN if o.counted.has(i) else UI.MUTED))
+		g.add_child(UI.label("Phase %d%s, %d%% full" % [top, " (left)" if top % 2 == 1 else "", roundi(x * 100.0)], 17, UI.RED if x > 1.0 else (UI.AMBER if x > 0.9 else UI.TEXT)))
+		g.add_child(UI.label("Counted today" if o.counted.has(i) else "Last year's", 17, UI.GREEN if o.counted.has(i) else UI.MUTED))
 	return g
 
 
@@ -258,13 +258,13 @@ func _numbers() -> Control:
 	g.add_theme_constant_override("h_separation", 22)
 	g.add_theme_constant_override("v_separation", 6)
 	for h in ["Average for a driver", "Seconds lost on the street", "Stops on the street", "Seconds lost at the side", "Longest side queue", "Trip cost"]:
-		g.add_child(UI.label(h, 14, UI.MUTED))
+		g.add_child(UI.label(h, 17, UI.MUTED))
 	for q: Array in [["As it was", o.before], ["Your plan, on paper", o.test]]:
 		var r: Dictionary = q[1]
 		g.add_child(UI.label(q[0], 16))
 		if r.is_empty():
 			for k in 5:
-				g.add_child(UI.label("…" if pro.busy() else "not tried", 16, UI.MUTED))
+				g.add_child(UI.label("…" if pro.busy() else "not tried", 17, UI.MUTED))
 			continue
 		var most := 0.0
 		for s: Dictionary in r.phases:

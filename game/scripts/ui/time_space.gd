@@ -11,8 +11,8 @@ const LEFT := 190.0
 const RIGHT := 14.0
 const TOP := 14.0
 const FOOT := 26.0
-const UP := Color(0.38, 0.66, 0.98)
-const DOWN := Color(1.0, 0.72, 0.2)
+var UP := UI.ACCENT
+var DOWN := UI.AMBER
 
 var street: Corridor
 var plans: Array
@@ -73,12 +73,12 @@ func _draw() -> void:
 	var small := get_theme_default_font()
 	# Every ten seconds, and heavier at each new cycle.
 	for t in range(0, int(_span()) + 1, 10):
-		draw_line(Vector2(_x(t), TOP), Vector2(_x(t), size.y - FOOT), Color(1, 1, 1, 0.05), 1.0)
+		draw_line(Vector2(_x(t), TOP), Vector2(_x(t), size.y - FOOT), Color(UI.TEXT, 0.06), 1.0)
 		if t % 20 == 0:
-			draw_string(small, Vector2(_x(t) - 12, size.y - 8), str(t), HORIZONTAL_ALIGNMENT_CENTER, 24, 12, UI.MUTED)
-	draw_string(small, Vector2(12, size.y - 8), "seconds", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UI.MUTED)
+			draw_string(small, Vector2(_x(t) - 12, size.y - 8), str(t), HORIZONTAL_ALIGNMENT_CENTER, 24, 14, UI.MUTED)
+	draw_string(small, Vector2(12, size.y - 8), "seconds", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UI.MUTED)
 	for k in 3:
-		draw_line(Vector2(_x(k * c), TOP), Vector2(_x(k * c), size.y - FOOT), Color(1, 1, 1, 0.16), 1.0)
+		draw_line(Vector2(_x(k * c), TOP), Vector2(_x(k * c), size.y - FOOT), Color(UI.TEXT, 0.2), 1.0)
 	_bands(c)
 	_cars()
 	for i in street.sites.size():

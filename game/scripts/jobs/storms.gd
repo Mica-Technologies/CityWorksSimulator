@@ -74,7 +74,7 @@ func start(near: Vector3) -> bool:
 	if a.is_empty():
 		active = {}
 		return false
-	say("Storm: the utility has lost a feeder. %d signals are without power. Tab for the list." % a.sites.size(), "danger")
+	say("Storm: the utility has lost a feeder. %d signals are without power. %s for the list." % [a.sites.size(), Keys.title("tablet")], "danger")
 	changed.emit()
 	return true
 

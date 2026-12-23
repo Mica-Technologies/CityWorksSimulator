@@ -23,7 +23,9 @@ func _ready() -> void:
 
 func _go() -> void:
 	var part: String = GameState.args.auto
-	if part == "title":
+	if part == "menus":
+		await _menus()
+	elif part == "title":
 		await game.title()
 		await pic("title")
 		game.windows.show_("lessons")
@@ -47,6 +49,98 @@ func _go() -> void:
 func frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+static func _contrast(a: Color, b: Color) -> float:
+	var x := a.srgb_to_linear().get_luminance() + 0.05
+	var y := b.srgb_to_linear().get_luminance() + 0.05
+	return maxf(x, y) / minf(x, y)
+
+
+## Every menu in the dark and in the light: it fits the screen, the keyboard has a place to start, and what it
+## says can be read.
+func _menus() -> void:
+	var w := game.windows
+	for c: Dictionary in [UI.DARK, UI.LIGHT]:
+		for on: String in ["BG", "SURFACE", "RAISED"]:
+			for k: String in ["TEXT", "MUTED", "ACCENT", "RED", "AMBER", "GREEN"]:
+				ok(_contrast(c[k], c[on]) >= 4.5, "%s on %s: %.2f" % [k, on, _contrast(c[k], c[on])])
+			ok(_contrast(c.BORDER, c[on]) >= 3.0, "the lines on %s" % on)
+		ok(_contrast(c.ON_ACCENT, c.ACCENT) >= 4.5, "the main button's words")
+	var show := func(name_: String) -> void:
+		await frames(3)
+		await pic(name_)
+		var room := get_viewport().get_visible_rect().grow(1.0)
+		ok(get_viewport().gui_get_focus_owner() != null, "%s: the keyboard has a place to start" % name_)
+		for b: Control in w._root.find_children("*", "PanelContainer", true, false) + w._root.find_children("*", "Button", true, false):
+			if b.is_visible_in_tree() and not _scrolled(b):
+				ok(room.encloses(b.get_global_rect()), "%s: %s is on the screen, %s" % [name_, b.get("text") if b is Button else b.name, b.get_global_rect()])
+	for mode: String in ["dark", "light"]:
+		GameState.colours = 1 if mode == "dark" else 2
+		GameState.save_settings()
+		if mode == "dark":
+			await game.title()
+		await show.call("m_%s_title" % mode)
+		w._asked = "signal"
+		w.show_("title")
+		await show.call("m_%s_trade" % mode)
+		w._asked = ""
+		w._credits()
+		await show.call("m_%s_credits" % mode)
+		w._was = "title"
+		for t: Array in SettingsPage.PAGES:
+			SettingsPage.page = t[0]
+			w.show_("settings")
+			await show.call("m_%s_%s" % [mode, t[0].to_lower()])
+		w.show_("title")
+	# A key can be changed, works, and can be put back.
+	GameState.binds = {"torch": KEY_K}
+	GameState.save_settings()
+	ok(Keys.of("torch") == KEY_K and Keys.title("torch") == "K", "a key is changed")
+	GameState.binds = {}
+	GameState.save_settings()
+	ok(Keys.of("torch") == KEY_L, "and put back")
+	w._was = "title"
+	await game.begin("new")
+	for mode: String in ["dark", "light"]:
+		GameState.colours = 1 if mode == "dark" else 2
+		GameState.save_settings()
+		for t: String in ["Jobs", "Map", "Parts", "Timing", "Office", "Guide"]:
+			w._tab = t
+			w.show_("tablet")
+			await show.call("m_%s_tab_%s" % [mode, t.to_lower()])
+		w.show_("pause")
+		await show.call("m_%s_pause" % mode)
+		w.show_("bins")
+		await show.call("m_%s_bins" % mode)
+		game.jobs.take(game.jobs.open[0])
+		w._tab = "Jobs"
+		w.show_("tablet")
+		await show.call("m_%s_call" % mode)
+		w.show_("pause")
+		await show.call("m_%s_pause2" % mode)
+		w.close()
+		game.jobs.give_up()
+		game.jobs.fill(p.global_position)
+	game.jobs.take(game.jobs.open[0])
+	game.coach.turn(true)
+	GameState.toast.emit("A message at the top of the screen.", "good")
+	await frames(20)
+	await pic("m_hud")
+	# Larger words still fit.
+	GameState.ui_scale = 1.4
+	GameState.save_settings()
+	for t: String in ["settings", "tablet", "pause"]:
+		w.show_(t)
+		await show.call("m_large_" + t)
+
+
+func _scrolled(c: Node) -> bool:
+	while c:
+		if c is ScrollContainer:
+			return true
+		c = c.get_parent()
+	return false
 
 
 func pic(name_: String) -> void:
@@ -168,7 +262,7 @@ func finish(kind: String) -> void:
 	await fast(60)
 	for c: Array in game.jobs.checks():
 		ok(c[1], "%s: %s" % [kind, c[0]])
-	game.windows._tab = "Calls"
+	game.windows._tab = "Jobs"
 	game.windows.show_("tablet")
 	await pic(kind + "_report")
 	var r := game.jobs.close(kind)
@@ -527,7 +621,7 @@ func _aim_at(id: String) -> Usable:
 
 func _board() -> void:
 	await pic("arrive")
-	for t: String in ["Calls", "Map", "Field guide"]:
+	for t: String in ["Jobs", "Map", "Parts", "Office", "Guide"]:
 		game.windows._tab = t
 		game.windows.show_("tablet")
 		await pic("tab_" + t.left(3).to_lower())
@@ -969,7 +1063,7 @@ func _storm() -> void:
 	ok(st.active.sites.size() == 5 and Storms.state(st.worst()[0].site) == "dark", "five signals are off, the worst of them dark")
 	st.active.second = 400.0
 	st.active.damage = -1.0
-	game.windows._tab = "Storm"
+	game.windows._tab = "Jobs"
 	game.windows.show_("tablet")
 	await pic("storm_list")
 	game.windows.close()
@@ -1110,7 +1204,7 @@ func _shift() -> void:
 	game.jobs.open.clear()
 	ok(absf(game.signals.clock - 25200.0) < 5.0 and c.weekday() == "Monday", "the career starts on Monday at seven")
 	ok(c.district.size() == Career.DISTRICT and c.overdue().size() > 2, "%d signals are overdue at the start" % c.overdue().size())
-	game.windows._tab = "Shop"
+	game.windows._tab = "Office"
 	game.windows.show_("tablet")
 	await pic("shop")
 	# Parts.

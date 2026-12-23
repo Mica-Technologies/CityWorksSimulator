@@ -14,11 +14,11 @@ var _timer := 0.0
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	add_theme_stylebox_override("panel", UI.box(Color(UI.BG, 0.72), 6, 8))
+	add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.BG, 0.72), 6, 8))
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(v)
-	_text = UI.label("", 13)
+	_text = UI.label("", 17, UI.DARK.TEXT)
 	v.add_child(_text)
 	_graph = Control.new()
 	_graph.custom_minimum_size = Vector2(230, 46)
@@ -45,7 +45,7 @@ func _process(delta: float) -> void:
 	_timer = 0.25
 	var fps := Engine.get_frames_per_second()
 	_text.text = "%d FPS" % fps if not full else report(fps)
-	_text.add_theme_color_override("font_color", UI.GREEN if fps >= 55 else (UI.AMBER if fps >= 30 else UI.RED.lightened(0.3)))
+	_text.add_theme_color_override("font_color", UI.DARK.GREEN if fps >= 55 else (UI.DARK.AMBER if fps >= 30 else UI.DARK.RED))
 
 
 func report(fps: float) -> String:
@@ -79,4 +79,4 @@ func _draw_graph() -> void:
 		var ms := minf(_times[i], top)
 		var x := s.x * (KEEP - _times.size() + i) / KEEP
 		_graph.draw_line(Vector2(x, s.y), Vector2(x, s.y * (1.0 - ms / top)),
-			UI.GREEN if ms < 18.0 else (UI.AMBER if ms < 34.0 else UI.RED), 1.3)
+			UI.DARK.GREEN if ms < 18.0 else (UI.DARK.AMBER if ms < 34.0 else UI.DARK.RED), 1.3)

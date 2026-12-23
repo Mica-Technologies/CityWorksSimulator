@@ -2,8 +2,18 @@ class_name Guide
 extends RefCounted
 ## The field guide on the tablet: short procedures, by what the technician finds.
 
+## Who and what the game has to thank, for the front page.
+const CREDITS := [
+	["Made by", "mica-alex, with AngelWingsPanda. This game grew out of two: a signal engineer's and a fire alarm technician's."],
+	["The city", "Merrimack is not a real place. Its streets, buildings, plates and brands are made up, and any likeness to a real company or product is chance."],
+	["Engine", "Godot Engine, by Juan Linietsky, Ariel Manzur and the Godot contributors. MIT licence. Physics by Jolt, by Jorrit Rouwe. MIT licence. FSR by Advanced Micro Devices. MIT licence."],
+	["Lettering", "Barlow Semi Condensed by Jeremy Tribby. Atkinson Hyperlegible Next by the Braille Institute. B612 Mono by the B612 project, for Airbus. All three under the SIL Open Font License 1.1; the licences are in the fonts folder of the source."],
+	["Licence", "Free software under the GNU General Public License, version 3. You may use it, study it, share it and change it. It comes without any warranty."],
+	["Not for real work", "What you learn here is how the trade thinks, not how to work on live equipment. Real cabinets and panels can kill, and people's lives depend on them. Leave them to those who are trained and allowed."],
+]
+
 const PAGES := [
-	["Stuck?", """Press H on any call and somebody walks you through it: the next thing to do, why, and an orange ring round the place. Press H again to go on alone. G moves on from a step that only had to be read.
+	["Stuck?", """Press {coach} on any call and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone. {go_on} moves on from a step that only had to be read.
 The guided lessons on the front page start from the beginning: what is in the cabinet, then one kind of trouble at a time.
 All flash is not one fault. It is what every serious fault looks like from the street. The monitor's screen says which one it is."""],
 	["Every call", """1. Look before you touch. Note what each approach shows.
@@ -42,7 +52,7 @@ Count first, try it on paper, load it, then drive it at the hour it is for."""],
 - When the power is back the signal starts in flash, then runs. Then take the signs in. A stop sign beside a green light is a trap.
 - Transfer switch back to LINE before you unplug.
 - One that stays dark when the street has lights has been hit. Meter the line, then MAIN. A surge protector with a red window has burnt through to a short."""],
-	["Shifts and upkeep", """The shift runs from 7:00 to 3:30, Monday to Friday. The Shop page has the clock, the money and your 28 signals.
+	["Shifts and upkeep", """The shift runs from 7:00 to 3:30, Monday to Friday. The Office page has the clock, the money and your 28 signals.
 - Every signal wants an inspection every three weeks. One that is overdue grows a small fault, then fails, mostly at night.
 - An inspection: look at every light, read the monitor, meter the supply, meter each phase's output where it is lit, check the clock, change the filter, lock up. Then say what you found.
 - What to look for: an output at 70 or 80 volts, one light dimmer than the rest, a clock minutes out, a detector light that never winks.

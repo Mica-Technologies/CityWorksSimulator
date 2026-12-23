@@ -54,7 +54,11 @@ func _ready() -> void:
 	add_child(coach)
 	add_child(hud)
 	add_child(windows)
-	add_child(PerfOverlay.new())
+	# Over everything, the menus as well, so that a change of settings shows at once.
+	var over := CanvasLayer.new()
+	over.layer = 60
+	add_child(over)
+	over.add_child(PerfOverlay.new())
 	jobs.setup(signals)
 	add_child(projects)
 	projects.setup(self)
@@ -150,7 +154,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	jobs.fill(s.at)
-	windows._tab = "Calls"
+	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated:
 		windows.show_("tablet")
@@ -278,7 +282,7 @@ func next_day() -> void:
 	windows.close()
 	career.morning()
 	await arrive(career.district[0], false)
-	windows._tab = "Shop"
+	windows._tab = "Office"
 	if not GameState.automated:
 		windows.show_("tablet")
 

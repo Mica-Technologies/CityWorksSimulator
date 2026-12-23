@@ -1,0 +1,353 @@
+class_name SettingsPage
+extends PanelContainer
+## Every setting, on six pages. What the one under the mouse or the keyboard does is told at the right.
+
+const PAGES := [["Display", "monitor"], ["Graphics", "sliders"], ["Game", "wrench"], ["Controls", "keyboard"], ["Sound", "sound"], ["Comfort", "eye"]]
+
+static var page := "Display"
+
+var _back: Callable
+var _list: VBoxContainer
+var _name := UI.label("", 24, UI.TEXT, true)
+var _note := UI.label("", 18, UI.MUTED)
+var _wait := ""               # the action waiting for a key
+var _presets: OptionButton
+
+
+func _init(back: Callable) -> void:
+	_back = back
+
+
+func _ready() -> void:
+	_draw_page()
+
+
+func _draw_page(at := 0) -> void:
+	var room := get_viewport_rect().size
+	custom_minimum_size = Vector2(minf(1240, room.x - 40.0), minf(800, room.y - 40.0))
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	add_child(v)
+	var top := HBoxContainer.new()
+	v.add_child(top)
+	var h := UI.label("Settings", 34, UI.TEXT, true)
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(h)
+	top.add_child(_button("Back", _back))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	v.add_child(tabs)
+	for p: Array in PAGES:
+		var b := _button(p[0], func() -> void:
+			page = p[0]
+			_draw_page())
+		b.icon = UI.icon(p[1], 20)
+		b.expand_icon = false
+		if p[0] == page:
+			UI.lead(b, 10)
+			b.grab_focus.call_deferred()
+		tabs.add_child(b)
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", 28)
+	two.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(two)
+	var s := ScrollContainer.new()
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s.follow_focus = true
+	two.add_child(s)
+	var m := MarginContainer.new()
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m.add_theme_constant_override("margin_right", 14)
+	s.add_child(m)
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 4)
+	m.add_child(_list)
+	var side := PanelContainer.new()
+	side.custom_minimum_size.x = 330 if room.x > 1240.0 else 250
+	side.add_theme_stylebox_override("panel", UI.box(UI.BG, 8, 18))
+	two.add_child(side)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 10)
+	side.add_child(sv)
+	_name = UI.label("", 24, UI.TEXT, true)
+	_note = UI.label("", 18, UI.MUTED)
+	for l: Label in [_name, _note]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sv.add_child(l)
+	_tell(page, {"Display": "The window, and how many pictures a second it shows.", "Graphics": "What the picture is made of. Start with a quality and change what you like.", "Game": "How much help you want and how busy the city is.",
+		"Controls": "Every key can be changed. Click one, then press the new key.", "Sound": "How loud things are.", "Comfort": "Make the game easier to read and to play."}[page])
+	call("_" + page.to_lower())
+	var foot := HBoxContainer.new()
+	v.add_child(foot)
+	foot.add_child(_button("Put this page back as it was", _reset))
+	if at > 0:
+		await get_tree().process_frame
+		s.scroll_vertical = at
+
+
+func _again() -> void:
+	var s := _list.get_parent().get_parent() as ScrollContainer
+	_draw_page(s.scroll_vertical)
+
+
+# ---------------------------------------------------------------- the pages
+
+func _display() -> void:
+	_pick("Window", "Borderless full screen lets you change to other programs at once. Exclusive can be a little faster and is needed for some variable refresh screens.", "window_mode", Graphics.WINDOW)
+	if DisplayServer.get_screen_count() > 1:
+		var names := ["The one it is on"]
+		for i in DisplayServer.get_screen_count():
+			var z := DisplayServer.screen_get_size(i)
+			names.append("Screen %d, %d x %d" % [i + 1, z.x, z.y])
+		_pick("Screen", "Which screen the game is on.", "monitor", names, -1)
+	_pick("V-Sync", "Keeps the picture whole. On waits for the screen. Adaptive waits only while the computer keeps up. Fast draws as many as it can and shows the newest. Off has the least delay, but the picture can tear.", "vsync_mode", Graphics.VSYNC)
+	_pick("Frame limit", "The most pictures a second. A limit a little under what your screen can show keeps the computer cool and quiet, and works with a variable refresh screen.", "fps_cap", Graphics.CAPS.map(func(n: int) -> String: return "None" if n == 0 else str(n)))
+	_tick("Rest in the background", "Thirty pictures a second while another window is in front.", "rest_behind")
+	_head("Resolution")
+	_pick("Method", "How a smaller picture is made to fill the screen. Plain stretches it. FSR 1 sharpens the edges. FSR 2 builds a full picture out of several, and looks best, but costs more. It smooths edges by itself.", "upscaler", Graphics.upscalers(), 0, _again)
+	var o := OptionButton.new()
+	var at := 4
+	for i in Graphics.SCALES.size():
+		o.add_item("%s, %d%%" % [Graphics.SCALES[i][0], roundi(Graphics.SCALES[i][1] * 100.0)])
+		if absf(GameState.render_scale - Graphics.SCALES[i][1]) < 0.012:
+			at = i
+	o.add_item("My own")
+	o.select(at)
+	o.item_selected.connect(func(i: int) -> void:
+		if i < Graphics.SCALES.size():
+			GameState.render_scale = Graphics.SCALES[i][1]
+			GameState.save_settings()
+			_again())
+	_row("Drawn at", "How large the city is drawn before it fills the screen. Smaller is faster. Words and menus are always at full size.", o)
+	_slide("Exactly", "The same, by your own number. Above 100% the picture is drawn larger than the screen and made smaller: very smooth, and very heavy.", "render_scale", 0.4, 1.0 if GameState.upscaler > 0 else 1.5, 0.01, "%")
+	if GameState.upscaler in [1, 2]:
+		_slide("Sharpness", "How much FSR sharpens the finished picture.", "sharpness", 0.0, 1.0, 0.05, "%")
+	_head("View")
+	_slide("Field of view", "How much you see to the left and the right. More can help against motion sickness.", "fov", 60, 100, 1, "°")
+	_slide("Brightness", "Turn it up until you can just see into the shadows at night.", "brightness", 0.8, 1.5, 0.05, "%")
+	_pick("Frame rate readout", "In the corner of the screen. The full one also tells whether the graphics card or the rest of the computer is what holds it up.", "overlay", ["Off", "Frames a second", "Everything"])
+
+
+func _graphics() -> void:
+	_presets = OptionButton.new()
+	for t: String in Graphics.PRESETS:
+		_presets.add_item(t)
+	_presets.add_item("My own")
+	_presets.select(GameState.quality)
+	_presets.item_selected.connect(func(i: int) -> void:
+		Graphics.choose(i)
+		GameState.save_settings()
+		_again())
+	_row("Quality", "Sets everything on this page. Low is for older computers and for graphics built into the processor. Medium suits most. High adds light thrown back by walls, shadows from street lamps and wet reflections. Ultra is for the strongest cards.", _presets)
+	_head("Light")
+	_level("Sun shadows", "How fine the shadows of the sun and the moon are, and how far they reach.", "g_shadows", ["Low", "Medium", "High", "Ultra"])
+	_level("Street lamp shadows", "Cars, people and poles throw shadows under the lamps nearest to you at night.", "g_lamp_shadows", ["Off", "Nearest", "More"])
+	_level("Contact shadows", "The dark in corners and where things touch the ground.", "g_ao", ["Off", "On", "Fine"])
+	_level("Light thrown back", "A sunlit wall lights the ground before it, in its own colour.", "g_bounce", ["Off", "On", "Fine"])
+	_level("Reflections", "What stands on wet roads and in glass.", "g_reflections", ["Off", "On", "Fine"])
+	_level("Haze", "Beams of light in fog and rain.", "g_haze", ["Off", "On"])
+	_level("Glow", "A shine round the brightest lights.", "g_bloom", ["Off", "On"])
+	_level("Eyes adjust", "The view takes a moment to get used to dark and bright, as eyes do.", "g_eye", ["Off", "On"])
+	_head("The city")
+	_level("Surface detail", "Grain, cracks and wear on roads, walls and ground.", "g_detail", ["Low", "Medium", "High"])
+	_level("Grass", "How thick it grows, and how far from you.", "g_grass", ["Off", "Some", "Thick", "Meadow"])
+	_level("Clouds", "How finely the clouds are drawn.", "g_clouds", ["Low", "Medium", "High", "Ultra"])
+	_slide("Distance with full detail", "In squares of the map. Farther off, buildings and trees are simpler.", "view_chunks", 2, 5, 1, "", true)
+	_head("Edges")
+	_level("Smooth edges", "FXAA is fastest and a little soft. SMAA is sharper. MSAA is best for thin wires and poles, and heavier. TAA is steady but can smear. FSR 2 does this by itself, and then this is not used.", "g_aa", Graphics.AA)
+
+
+func _game() -> void:
+	_pick("Help", "Names on parts, the keys that work them, and hints. Without it you work from the drawings, as on the job.", "help", ["None", "Names and keys", "Names, hints and faults"])
+	_tick("Walk me through every call", "Somebody tells you what to do next and why. {coach} turns it on or off during a call.", "walk")
+	_slide("Traffic", "How many cars are on the roads. Fewer is also easier on the processor.", "traffic_density", 0.3, 1.6, 0.1, "%")
+	_pick("Crashes", "How often drivers make a mistake.", "crashes", ["None", "Rare", "Now and then", "Often"])
+
+
+func _controls() -> void:
+	_slide("Mouse speed", "How fast the view turns.", "mouse_sensitivity", 0.2, 3.0, 0.1, "x")
+	_tick("Mouse up looks down", "Turns the view the other way up and down.", "invert_y")
+	_pick("Longer work", "Taking a part out or fitting one takes a moment. Hold the key, or press it once and let it go.", "press_once", ["Hold the key", "Press once"])
+	var group := ""
+	for a: Array in Keys.LIST:
+		if a[2] != group:
+			group = a[2]
+			_head(group)
+		var b := _button("Press a key" if _wait == a[0] else Keys.title(a[0]), func() -> void:
+			_wait = a[0]
+			_again())
+		if _wait == a[0]:
+			UI.lead(b, 10)
+			b.grab_focus.call_deferred()
+		var other := Keys.taken(Keys.of(a[0]), a[0])
+		_row(a[1], "Click, then press the new key. Esc leaves it as it is.%s" % ("\n\nThe same key is also set for: %s." % _what(other).to_lower() if other != "" else ""), b, other != "")
+
+
+func _what(action: String) -> String:
+	for a: Array in Keys.LIST:
+		if a[0] == action:
+			return a[1]
+	return ""
+
+
+func _sound() -> void:
+	_slide("Everything", "All sound.", "master_db", -40, 6, 1, "dB")
+	_slide("City", "Traffic, engines, sirens, trains and weather.", "city_db", -40, 6, 1, "dB")
+	_slide("Alarms", "Horns, bells and voices of the fire alarm systems. Real ones are painful up close. These need not be.", "alarm_db", -40, 6, 1, "dB")
+	_tick("Quiet in the background", "No sound while another window is in front.", "hush_behind")
+
+
+func _comfort() -> void:
+	_pick("Menu colours", "The same as your computer uses, or the ones you choose. What you see while you work stays dark, with the night street behind it.", "colours", ["As the computer", "Dark", "Light"])
+	_slide("Size of words and menus", "Makes everything that is not the city larger or smaller.", "ui_scale", 0.8, 1.6, 0.05, "%", false, true)
+	_tick("Less flashing", "No lightning, and strobes and beacons that glow in place of flashing. Turn this on if flashing light can harm you.", "reduce_flashing")
+	_pick("Longer work", "Hold the key while you take a part out or fit one, or press it once and let it go.", "press_once", ["Hold the key", "Press once"])
+	_slide("Messages stay for", "How long a message stays at the top of the screen.", "toast_time", 0.5, 4.0, 0.25, "x")
+	_pick("Pointer", "The mark in the middle of the screen.", "dot", ["Small", "Large", "Cross"])
+
+
+# ---------------------------------------------------------------- pieces
+
+func _button(text: String, act: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(act)
+	return b
+
+
+func _tell(name_: String, note: String) -> void:
+	_name.text = name_
+	_note.text = Keys.fill(note)
+
+
+func _head(text: String) -> void:
+	var l := UI.label(text, 22, UI.TEXT, true)
+	l.custom_minimum_size.y = 46
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_list.add_child(l)
+
+
+func _row(name_: String, note: String, c: Control, warn := false) -> void:
+	var p := PanelContainer.new()
+	var plain := UI.box(Color.TRANSPARENT, 6, 6)
+	var lit := UI.box(Color(UI.ACCENT, 0.12), 6, 6)
+	for sb: StyleBoxFlat in [plain, lit]:
+		sb.content_margin_left = 12
+		sb.content_margin_right = 8
+	p.add_theme_stylebox_override("panel", plain)
+	p.custom_minimum_size.y = 50
+	var r := HBoxContainer.new()
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	p.add_child(r)
+	var l := UI.label(name_, 18)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(l)
+	if warn:
+		r.add_child(UI.icon_rect("warn", 22, UI.AMBER))
+	if c is OptionButton or c is Button and not c is CheckButton:
+		c.custom_minimum_size.x = 260
+	c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.add_child(c)
+	_list.add_child(p)
+	var on := func() -> void:
+		p.add_theme_stylebox_override("panel", lit)
+		_tell(name_, note)
+	var off := func() -> void: p.add_theme_stylebox_override("panel", plain)
+	p.mouse_entered.connect(on)
+	p.mouse_exited.connect(off)
+	var hot: Control = c.get_child(0) if c is HBoxContainer else c
+	hot.mouse_filter = Control.MOUSE_FILTER_PASS
+	hot.focus_entered.connect(on)
+	hot.focus_exited.connect(off)
+
+
+func _pick(name_: String, note: String, key: String, list: Array, first := 0, then := Callable()) -> void:
+	var o := OptionButton.new()
+	for t: String in list:
+		o.add_item(t)
+	o.select(clampi(int(GameState.get(key)) - first, 0, list.size() - 1))
+	o.item_selected.connect(func(i: int) -> void:
+		GameState.set(key, i + first)
+		GameState.save_settings()
+		if then.is_valid():
+			then.call())
+	_row(name_, note, o)
+
+
+## One of the settings a quality covers: changing it can make the quality another, or the player's own.
+func _level(name_: String, note: String, key: String, list: Array) -> void:
+	_pick(name_, note, key, list, 0, _own)
+
+
+func _own() -> void:
+	GameState.quality = Graphics.matches()
+	GameState.save_settings()
+	_presets.select(GameState.quality)
+
+
+func _slide(name_: String, note: String, key: String, lo: float, hi: float, step: float, unit := "", part := false, late := false) -> void:
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 14)
+	var s := HSlider.new()
+	s.min_value = lo
+	s.max_value = hi
+	s.step = step
+	s.value = GameState.get(key)
+	s.custom_minimum_size = Vector2(250, 28)
+	r.add_child(s)
+	var l := UI.label("", 18, UI.MUTED)
+	l.custom_minimum_size.x = 66
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	r.add_child(l)
+	var say := func(x: float) -> void:
+		l.text = {"%": "%d%%" % roundi(x * 100.0), "x": "%.2f x" % x, "dB": "Off" if x <= -39.0 else "%+d dB" % roundi(x)}.get(unit, "%d%s" % [roundi(x), unit])
+	say.call(s.value)
+	var put := func(x: float) -> void:
+		GameState.set(key, int(x) if typeof(GameState.get(key)) == TYPE_INT else x)
+		if part:
+			_own()
+		else:
+			GameState.save_settings()
+	s.value_changed.connect(func(x: float) -> void:
+		say.call(x)
+		# The size of the menu itself waits until the mouse lets go, or it would run from under it.
+		if not late or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			put.call(x))
+	if late:
+		s.drag_ended.connect(func(_c: bool) -> void: put.call(s.value))
+	_row(name_, note, r)
+
+
+func _tick(name_: String, note: String, key: String) -> void:
+	var c := CheckButton.new()
+	c.button_pressed = bool(GameState.get(key))
+	c.toggled.connect(func(on: bool) -> void:
+		GameState.set(key, int(on) if typeof(GameState.get(key)) == TYPE_INT else on)
+		GameState.save_settings())
+	_row(name_, note, c)
+
+
+func _reset() -> void:
+	if page == "Graphics":
+		Graphics.choose(1)
+	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes"],
+			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot"]}.get(page, []):
+		GameState.set(k, GameState.fresh[k].duplicate() if GameState.fresh[k] is Dictionary else GameState.fresh[k])
+	GameState.save_settings()
+	_again()
+
+
+## The next key pressed is the new one.
+func _input(e: InputEvent) -> void:
+	if _wait == "" or not (e is InputEventKey and e.pressed and not e.echo):
+		return
+	get_viewport().set_input_as_handled()
+	if e.physical_keycode != KEY_ESCAPE:
+		GameState.binds[_wait] = int(e.physical_keycode)
+		GameState.save_settings()
+	_wait = ""
+	_again()
