@@ -61,7 +61,7 @@ export function planMetro(ctx) {
 		line.stations.forEach((S) => {
 			// A platform is straight: the station moves along until it is.
 			for (let k = 0; k < 80; k++) {
-				const bad = [-55, -25, 0, 25, 55].filter((t) => { const R = way.at(clamp(S.s + t, 0, way.length)).R; return R && R < 2000; });
+				const bad = [-55, -25, 0, 25, 55].filter((t) => { const R = way.at(clamp(S.s + t, 0, way.length)).R; return R && R < 40000; });
 				if (!bad.length) break;
 				S.s += bad.reduce((a, b) => a + b, 0) > 0 ? -4 : 4;
 			}

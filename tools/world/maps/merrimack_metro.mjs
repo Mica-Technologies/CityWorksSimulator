@@ -9,7 +9,7 @@ export function metro({ NS, EW, nsX, ewZ, railX }) {
 	let corner = [1960, 2200];
 	for (let k = 0; k < 12; k++) corner = [nsX(belcourt, corner[1]), ewZ(millCity, corner[0])];
 	return {
-		name: 'Spindle', agency: 'Spindle Rapid Transit', from: '5:00 AM', headway: 450,
+		name: 'Spindle', agency: 'Spindle Rapid Transit', headway: 450,
 		lines: [
 			{
 				id: 'warp', name: 'Warp Line', letter: 'A', color: '#c2304a',
