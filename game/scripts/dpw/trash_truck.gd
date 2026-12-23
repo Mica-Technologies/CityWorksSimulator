@@ -14,6 +14,7 @@ signal hot(heat: float)
 signal hit(speed: float)
 
 const TROUBLE := {"near": "You reached in while the plates were moving.", "under": "You stood under the open tailgate.", "gate_drive": "You drove with the tailgate up.", "wires": "The arms went up under wires.", "propane": "A gas cylinder went off in the hopper.", "spill": "It fell in the road.", "over": "The truck is over its weight."}
+const SCREEN_HZ := 15.0              # pictures a second from the camera at the back
 ## Held or pressed at the wheel: [key, packer lever or button, direction, words].
 const KEYS := [[KEY_T, "pto", 0, "Pump"], [KEY_P, "pack", 0, "Pack"], [KEY_O, "reverse", 0, "Reverse the packer"], [KEY_X, "stop", 0, "STOP"], [KEY_Y, "throttle", 0, "Fast idle"], [KEY_K, "key", 0, "Tailgate key"],
 	[KEY_PAGEUP, "gate", 1, "Tailgate up"], [KEY_PAGEDOWN, "gate", -1, "Tailgate down"], [KEY_HOME, "eject", 1, "Blade out"], [KEY_END, "eject", -1, "Blade in"], [KEY_N, "horn", 0, "Horn"], [KEY_B, "beacon", 0, "Beacon"]]
@@ -60,6 +61,7 @@ var _wheelbase := 5.3
 var _look_t := 0.0
 var _was_night := -1.0
 var _warned := {}
+var _screen_t := 0.0
 var _keyed := {}                     # lever -> the key that holds it
 var _blink := 0.0
 var _turning := 0
@@ -1109,7 +1111,7 @@ func _stick(parent: Node3D, at: Vector3, name_: String, what: String, ahead: Str
 
 
 ## The view from the seat, and what is under the crosshair there.
-func _sit(_delta: float) -> void:
+func _sit(delta: float) -> void:
 	var pl := driver
 	var b := global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
 	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(seat()) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
@@ -1117,8 +1119,12 @@ func _sit(_delta: float) -> void:
 	rig.rim.rotation = Vector3(-0.75, 0, 0)
 	rig.rim.rotate_object_local(Vector3.BACK, steer * 6.5)
 	var on := absf(pl._yaw) < 1.6
-	_screen.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if on else SubViewport.UPDATE_DISABLED
 	(get_node("Screen") as Node3D).visible = not packer.faults.has("camera")
+	# It draws the street a second time: as often as such a camera does, and only while it can be seen.
+	_screen_t -= delta
+	if on and _screen_t <= 0.0 and not packer.faults.has("camera"):
+		_screen_t = 1.0 / SCREEN_HZ
+		_screen.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var arm: bool = p.type == "side" and not backing
 	if arm:
 		_screen_cam.global_transform = global_transform * Transform3D(Basis(Vector3.UP, -PI / 2.0) * Basis(Vector3.RIGHT, -0.75), Vector3(1.32, 2.9, -1.65))
