@@ -169,6 +169,13 @@ for (const e of net.edges) for (const s of e.path.stations(0, e.len, 3)) {
 	splat(p, 0, Math.max(1, (e.oneway ? 5 : reach(e, s)) - 0.6), 0.01, (k, w) => { if (w > 0.5) cover[k] = 1; });
 }
 for (const n of net.nodes) if (n.ctl !== 'gate') splat(n.p, 0, n.ctl === 'bulb' ? 12.5 : Math.max(3, ...n.legs.map((l) => l.cut * 0.8)), 0.01, (k, w) => { if (w > 0.5) cover[k] = 1; });
+// And under the sidewalk round each corner, which lies outside that circle.
+for (const n of net.nodes) for (const c of n.corners || []) {
+	if (!c.centre) continue;
+	const l = n.legs[c.i], m = n.legs[c.j], W = 0.15 + (l.e.sec.verge + l.e.sec.walk + m.e.sec.verge + m.e.sec.walk) / 2;
+	const p = mul(right(l.d), -1), q = right(m.d);
+	for (let t = 0; t <= 6; t++) { const d = norm(mix(p, q, t / 6)); for (let o = c.r - W + 1.1; o < c.r + 7; o += 1.2) splat(add(c.centre, mul(d, o)), 0, 1.7, 0.01, (k, w) => { if (w > 0.5) cover[k] = 1; }); }
+}
 for (let k = 0; k < HT.length; k++) if (cover[k] && Math.abs(HT[k] - HR[k]) < 0.6) HT[k] -= 0.45;
 const landY = (x, z) => sample(HT, x, z);
 log('terrain');
@@ -363,7 +370,7 @@ const patch = (m, f, hw, hd, mat, up, age = 0.5, y = roadY) => {
 	}
 };
 const CARS = ['sedan', 'suv', 'pickup', 'sedan', 'suv', 'van'];
-const PAINT = [[0.62, 0.64, 0.66], [0.06, 0.06, 0.07], [0.82, 0.82, 0.8], [0.35, 0.04, 0.04], [0.06, 0.12, 0.28], [0.25, 0.27, 0.29], [0.1, 0.17, 0.13], [0.4, 0.34, 0.25]];
+const PAINT = [[0.72, 0.72, 0.7], [0.78, 0.78, 0.76], [0.7, 0.7, 0.69], [0.018, 0.018, 0.021], [0.022, 0.023, 0.026], [0.014, 0.014, 0.016], [0.12, 0.125, 0.13], [0.07, 0.075, 0.08], [0.17, 0.175, 0.18], [0.4, 0.41, 0.42], [0.46, 0.47, 0.48], [0.2, 0.012, 0.014], [0.13, 0.01, 0.012], [0.018, 0.04, 0.115], [0.03, 0.075, 0.17], [0.014, 0.034, 0.024], [0.25, 0.21, 0.155], [0.1, 0.045, 0.022]];
 const car = (p, f, y = roadY) => put('car_' + R.pick(CARS), p, y(p) + 0.03, f, 1, R.pick(PAINT));
 const carPark = (m, f, hw, hd) => {
 	// Rows of stalls across the depth with aisles between; bays 2.7 m, rows 5.4 m, aisles 7 m.
@@ -677,7 +684,7 @@ for (const n of net.nodes) {
 		// On a tight corner the lines behind the kerb would cross: hold them at the corner's middle.
 		for (let j = 0; j < cols.length - 1; j++) {
 			const a = cols[j], b = cols[j + 1];
-			const q = (S2, p0, p1, q1, q0, nn, uu, hard = true) => { S2.quad(p0, q0, q1, p1, [p0, q0, q1, p1].map((v) => [v[0], v[2]]), uu, nn); if (hard) { solid(c, p0, q0, q1); solid(c, p0, q1, p1); } };
+			const q = (S2, p0, p1, q1, q0, nn, uu, hard = true) => { S2.quad(p0, p1, q1, q0, [p0, p1, q1, q0].map((v) => [v[0], v[2]]), uu, nn); if (hard) { solid(c, p0, p1, q1); solid(c, p0, q1, q0); } };
 			if (kerbed) { q(c.kit.get('kerb'), a.g, a.k0, b.k0, b.g, [-a.n[0], 0.05, -a.n[1]], [0, 0]); q(c.kit.get('kerb'), a.k0, a.k1, b.k1, b.k0, UPN, [1, 0]); }
 			q(c.kit.get(walks ? 'concrete' : 'grass'), kerbed ? a.k1 : a.g, a.x, b.x, kerbed ? b.k1 : b.g, UPN, [0, 0]);
 			const turn = dot(sub([b.f[0], b.f[2]], [a.f[0], a.f[2]]), sub([b.g[0], b.g[2]], [a.g[0], a.g[2]]));

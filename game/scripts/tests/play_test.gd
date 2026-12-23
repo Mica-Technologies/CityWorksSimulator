@@ -315,7 +315,8 @@ func _walkers() -> void:
 			var gap := 9.0
 			for q: Dictionary in s.d.poles:
 				var at := Vector2(q.p[0], q.p[2])
-				for leg: Array in [[w.from, w.a], [w.a, w.b], [w.b, w.to]]:
+				for k in w.pts.size() - 1:
+					var leg := [w.pts[k], w.pts[k + 1]]
 					var c := Geometry2D.get_closest_point_to_segment(at, Vector2(leg[0].x, leg[0].z), Vector2(leg[1].x, leg[1].z))
 					gap = minf(gap, c.distance_to(at))
 			ok(gap > 0.36, "%d %s: someone passes %.2f m from the middle of a pole" % [s.id, s.d.name, gap])

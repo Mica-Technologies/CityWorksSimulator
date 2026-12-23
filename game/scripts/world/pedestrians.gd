@@ -1,23 +1,20 @@
 class_name Pedestrians
 extends Node3D
-## People at the crossings near the player: they walk up, press the button, wait for the walk sign and
-## cross. Where the signal is dark or flashing they look and go.
+## People on the sidewalks near the player. They come along a street, and either go on round the corner or press the
+## button, wait for the walk sign and cross. Where the signal is dark or flashing they look and go.
 
-const MOST := 14
+const MOST := 18
 const RANGE := 130.0
 
 class Walker:
-	var node: Node3D
-	var limbs: Array[Node3D] = []
+	var node: Human
 	var site: SignalSite
 	var way: Dictionary
-	var a := Vector3.ZERO
-	var b := Vector3.ZERO
-	var from := Vector3.ZERO
-	var to := Vector3.ZERO
-	var stage := 0           # 0 walking up, 1 waiting, 2 crossing, 3 walking away
+	var pts: Array[Vector3] = []      # the way they go
+	var k := 1                # the point they are making for
+	var cross := -1           # they wait at this one and cross to the next; none when they stay on this side
+	var stage := 0           # 0 walking, 1 waiting, 2 crossing
 	var t := 0.0
-	var step := 0.0
 	var pace := 1.35
 
 var signals: Signals
@@ -27,7 +24,7 @@ var hour := 10.0
 var list: Array[Walker] = []
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
-var _meshes := {}
+var raining := false
 
 
 func _process(delta: float) -> void:
@@ -63,71 +60,147 @@ func _more() -> void:
 		return
 	var w := Walker.new()
 	w.site = s
-	w.way = s.d.crosswalks[_rng.randi() % s.d.crosswalks.size()]
-	var a := Vector3(w.way.a[0], w.way.a[1], w.way.a[2])
-	var b := Vector3(w.way.b[0], w.way.b[1], w.way.b[2])
-	if _rng.randf() < 0.5:
-		var c := a
-		a = b
-		b = c
-	var f := (b - a).normalized()
-	w.a = a - f * 1.1
-	w.b = b + f * 1.1
-	w.from = w.a - f * _rng.randf_range(9.0, 15.0)
-	w.to = w.b + f * _rng.randf_range(9.0, 15.0)
+	var ways: Array = s.d.crosswalks.filter(func(c: Dictionary) -> bool: return not c.on[0].is_empty() and not c.on[1].is_empty())
+	if ways.is_empty():
+		return
+	w.way = ways[_rng.randi() % ways.size()]
+	var over := _rng.randf() < 0.6
+	var end := _rng.randi() % 2
+	var here: Array = w.way.on[end]
+	var there: Array = w.way.on[1 - end] if over else here
+	var i := _rng.randi() % here.size()
+	var j := _rng.randi() % there.size()
+	if not over:
+		if here.size() < 2:
+			return
+		j = 1 - i
+	var line: Array[Vector3] = []
+	for q: Array in here[i]:
+		line.push_front(Vector3(q[0], q[1], q[2]))
+	if over:
+		var a := _v(w.way.b if end else w.way.a)
+		var b := _v(w.way.a if end else w.way.b)
+		var f := (b - a).normalized()
+		w.cross = line.size()
+		line.append(a - f * 1.1)
+		line.append(b + f * 1.1)
+	for q: Array in there[j].slice(0 if over else 1):
+		line.append(Vector3(q[0], q[1], q[2]))
 	w.pace = _rng.randf_range(1.15, 1.6)
-	var aside := f.cross(Vector3.UP) * _aside(w, f)
-	w.a += aside
-	w.b += aside
-	w.from += aside
-	w.to += aside
-	_body(w)
-	w.node.position = w.from
+	_place(w, line)
+	# They come from the end that is farther off.
+	if w.pts[0].distance_to(signals.focus) < w.pts[-1].distance_to(signals.focus):
+		_turn(w)
+	w.node = Human.make(_rng.randi())
+	w.node.umbrella = raining and _rng.randf() < 0.7
+	w.node.phone = not w.node.umbrella and _rng.randf() < 0.12
+	# The old and the stout take their time.
+	w.pace *= 1.0 - 0.28 * maxf(0.0, w.node.look.age - 0.6) - 0.08 * maxf(0.0, w.node.look.heavy)
+	w.node.position = w.pts[0]
 	add_child(w.node)
+	w.node.position.y = world.ground(w.pts[0], w.pts[0].y - 0.5, w.pts[0].y + 1.6)
 	list.append(w)
 
 
-## How far to one side of the middle to walk: somewhere with no post, tree or other person in the way.
-func _aside(w: Walker, f: Vector3) -> float:
-	var half := maxf(0.4, float(w.way.get("w", 3.0)) / 2.0 - 0.35)
-	var best := 0.0
+func _v(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
+
+
+## The same way from the other end.
+func _turn(w: Walker) -> void:
+	w.pts.reverse()
+	w.k = 1
+	if w.cross >= 0:
+		w.cross = w.pts.size() - 2 - w.cross
+
+
+## Moves the line to one side, to where no post, tree or other person is in the way.
+func _place(w: Walker, line: Array[Vector3]) -> void:
+	var half := clampf(float(w.way.wide) / 2.0 - 0.38, 0.1, 1.2)
+	var wide := maxf(0.4, float(w.way.w) / 2.0 - 0.35)
 	var least := 1e9
-	for i in 9:
-		var o := _rng.randf_range(-half, half)
-		var by := f.cross(Vector3.UP) * o
-		var bad := _blocked(w.a + by, w.from + by) + _blocked(w.b + by, w.to + by)
-		for q in list:
-			if q.stage < 2 and q.a.distance_to(w.a + by) < 0.65:
-				bad += 1.0
+	for i in 10:
+		var o := _rng.randf_range(-1.0, 1.0)
+		var pts: Array[Vector3] = []
+		for k in line.size():
+			var f := (line[mini(k + 1, line.size() - 1)] - line[maxi(k - 1, 0)])
+			if w.cross >= 0 and (k == w.cross or k == w.cross + 1):
+				f = line[w.cross + 1] - line[w.cross]
+				pts.append(line[k] + f.cross(Vector3.UP).normalized() * o * wide)
+			else:
+				pts.append(line[k] + f.cross(Vector3.UP).normalized() * o * half)
+		var bad := 0.0
+		for k in pts.size() - 1:
+			if k != w.cross:
+				bad += _blocked(pts[k], pts[k + 1])
+		if w.cross >= 0:
+			for q in list:
+				if q.stage < 2 and q.cross >= 0 and q.pts[q.cross].distance_to(pts[w.cross]) < 0.65:
+					bad += 1.0
 		if bad < least:
 			least = bad
-			best = o
+			w.pts = pts
 		if bad == 0.0:
 			break
-	return best
+	_round(w, line)
 
 
-## What stands between two places on the sidewalk. The place to wait counts most.
-func _blocked(near: Vector3, far: Vector3) -> float:
+## Bends the way round the signal's own poles, on the side the middle of the sidewalk is.
+func _round(w: Walker, line: Array[Vector3]) -> void:
+	for turn in 4:
+		var clear := true
+		for q: Dictionary in w.site.d.poles:
+			var at := Vector2(q.p[0], q.p[2])
+			for k in w.pts.size() - 1:
+				var a := Vector2(w.pts[k].x, w.pts[k].z)
+				var b := Vector2(w.pts[k + 1].x, w.pts[k + 1].z)
+				var c := Geometry2D.get_closest_point_to_segment(at, a, b)
+				if c.distance_to(at) > 0.55:
+					continue
+				clear = false
+				var side := (b - a).normalized().orthogonal()
+				var mid := at
+				var near := 1e9
+				for i in line.size() - 1:
+					var m := Geometry2D.get_closest_point_to_segment(at, Vector2(line[i].x, line[i].z), Vector2(line[i + 1].x, line[i + 1].z))
+					if m.distance_to(at) < near:
+						near = m.distance_to(at)
+						mid = m
+				var to := mid if near > 0.05 else c
+				if side.dot(to - at) < 0.0:
+					side = -side
+				var out := at + side * (0.66 + turn * 0.1)
+				# An end that is too near moves; a leg that passes too near gets a bend.
+				var end := k if c.distance_to(a) < 0.3 else (k + 1 if c.distance_to(b) < 0.3 else -1)
+				if end >= 0:
+					w.pts[end] = Vector3(out.x, w.pts[end].y, out.y)
+				else:
+					w.pts.insert(k + 1, Vector3(out.x, lerpf(w.pts[k].y, w.pts[k + 1].y, a.distance_to(c) / maxf(a.distance_to(b), 0.01)), out.y))
+					if w.cross > k:
+						w.cross += 1
+				break
+		if clear:
+			return
+
+
+## What stands between two places on the sidewalk.
+func _blocked(from: Vector3, to: Vector3) -> float:
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.collision_mask = 3
 	var box := BoxShape3D.new()
 	q.shape = box
-	var out := 0.0
-	var way := far - near
-	for k in 3:
-		var p := near + way * k / 3.0
-		var to := near + way * (k + 1) / 3.0
-		box.size = Vector3(0.62, 0.8, p.distance_to(to) + 0.5)
-		var mid := (p + to) / 2.0
-		q.transform = Transform3D(Basis.looking_at(way.normalized(), Vector3.UP), Vector3(mid.x, world.ground(mid, near.y, near.y + 1.6) + 1.15, mid.z))
-		if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-			out += 5.0 if k == 0 else 1.0
-	return out
+	var way := to - from
+	way.y = 0.0
+	if way.length() < 0.05:
+		return 0.0
+	box.size = Vector3(0.62, 0.8, way.length() + 0.5)
+	var mid := (from + to) / 2.0
+	q.transform = Transform3D(Basis.looking_at((to - from).normalized(), Vector3.UP), Vector3(mid.x, world.ground(mid, mid.y - 0.5, mid.y + 1.6) + 1.25, mid.z))
+	return 0.0 if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty() else 1.0
 
 
 func _go(w: Walker, delta: float) -> bool:
-	var goal: Vector3 = [w.a, w.a, w.b, w.to][w.stage]
+	var goal := w.pts[w.k]
 	if w.stage == 1:
 		w.t += delta
 		var p := int(w.way.phase)
@@ -142,78 +215,48 @@ func _go(w: Walker, delta: float) -> bool:
 		var walk: bool = c.ped[p] == Controller.WALK if c.prog.ped_use[p] else (c.out[p] == Controller.G and w.t > 3.0)
 		if (normal and walk) or (not normal and w.t > 6.0) or w.t > 150.0:
 			w.stage = 2
-		_swing(w, 0.0)
+			w.k = w.cross + 1
+		w.node.stand(delta)
 		return true
 	var to := goal - w.node.position
 	to.y = 0.0
 	var far := to.length()
-	if far < 0.12:
-		w.stage += 1
-		w.t = 0.0
-		return w.stage < 4 and w.node.position.distance_to(signals.focus) < RANGE * 2.0
+	if far < 0.14:
+		if w.stage == 0 and w.k == w.cross:
+			w.stage = 1
+			w.t = 0.0
+			return true
+		w.stage = 0
+		w.k += 1
+		if w.k >= w.pts.size():
+			# Out of sight they are gone. In sight they think again and go back.
+			if w.pts[-1].distance_to(signals.focus) > 75.0:
+				return false
+			_turn(w)
+		return w.node.position.distance_to(signals.focus) < RANGE * 2.0
 	var f := to / far
 	var v := w.pace * (1.15 if w.stage == 2 else 1.0)
 	w.node.position += f * minf(far, v * delta)
 	w.node.position.y = lerpf(w.node.position.y, world.ground(w.node.position, goal.y, goal.y + 1.6), minf(1.0, delta * 12.0))
 	w.node.basis = w.node.basis.slerp(Basis.looking_at(f, Vector3.UP), minf(1.0, delta * 8.0)).orthonormalized()
-	w.step += v * delta * 4.2
-	_swing(w, sin(w.step) * 0.5)
+	w.node.walk(v, delta)
 	return true
 
 
-## Somebody standing about, on the telephone.
+## Somebody standing about, most of them on the telephone.
 func stander(at: Vector3, look: Vector3) -> Node3D:
-	var w := Walker.new()
-	_body(w)
+	var n := Stander.new()
+	n.who = Human.make(_rng.randi())
+	n.who.phone = _rng.randf() < 0.65
+	n.add_child(n.who)
 	look.y = 0.0
-	w.node.transform = Transform3D(Basis.looking_at(look.normalized().rotated(Vector3.UP, _rng.randf_range(-0.5, 0.5)), Vector3.UP), at)
-	w.limbs[3].rotation = Vector3(_rng.randf_range(0.0, 1.1), 0.0, 0.0)
-	return w.node
+	n.transform = Transform3D(Basis.looking_at(look.normalized().rotated(Vector3.UP, _rng.randf_range(-0.5, 0.5)), Vector3.UP), at)
+	return n
 
 
-func _swing(w: Walker, a: float) -> void:
-	w.limbs[0].rotation.x = a
-	w.limbs[1].rotation.x = -a
-	w.limbs[2].rotation.x = -a * 0.8
-	w.limbs[3].rotation.x = a * 0.8
+class Stander:
+	extends Node3D
+	var who: Human
 
-
-func _body(w: Walker) -> void:
-	w.node = Node3D.new()
-	var skin: Color = [Color(0.80, 0.58, 0.45), Color(0.55, 0.36, 0.25), Color(0.34, 0.21, 0.14), Color(0.86, 0.68, 0.55)][_rng.randi() % 4]
-	var coat := Color.from_hsv(_rng.randf(), _rng.randf_range(0.1, 0.6), _rng.randf_range(0.15, 0.7))
-	var legs: Color = [Color(0.07, 0.09, 0.16), Color(0.05, 0.05, 0.055), Color(0.30, 0.26, 0.20)][_rng.randi() % 3]
-	var hair: Color = [Color(0.05, 0.035, 0.025), Color(0.20, 0.12, 0.06), Color(0.45, 0.32, 0.16), Color(0.45, 0.45, 0.45)][_rng.randi() % 4]
-	var tall := _rng.randf_range(0.92, 1.06)
-	var fig := Node3D.new()
-	fig.scale = Vector3.ONE * tall
-	w.node.add_child(fig)
-	_piece(fig, "torso", coat, Vector3.ZERO)
-	_piece(fig, "head", skin, Vector3.ZERO)
-	_piece(fig, "hair", hair, Vector3.ZERO)
-	for s: float in [-1.0, 1.0]:
-		w.limbs.append(_piece(fig, "leg", legs, Vector3(s * 0.095, 0.88, 0)))
-	for s: float in [-1.0, 1.0]:
-		w.limbs.append(_piece(fig, "arm", coat, Vector3(s * 0.235, 1.40, 0)))
-
-
-func _piece(parent: Node3D, what: String, c: Color, at: Vector3) -> Node3D:
-	if not _meshes.has(what):
-		var kit := {}
-		match what:
-			"torso": Hardware.tube(kit, "white", [Vector3(0, 0.80, 0), Vector3(0, 0.95, 0), Vector3(0, 1.20, 0), Vector3(0, 1.40, 0), Vector3(0, 1.48, 0)], [0.15, 0.165, 0.175, 0.19, 0.07], 12)
-			"head": Hardware.tube(kit, "white", [Vector3(0, 1.45, 0), Vector3(0, 1.54, 0), Vector3(0, 1.58, -0.01), Vector3(0, 1.67, -0.01), Vector3(0, 1.75, 0), Vector3(0, 1.79, 0)], [0.05, 0.055, 0.08, 0.098, 0.075, 0.01], 12)
-			"hair": Hardware.tube(kit, "white", [Vector3(0, 1.63, 0.03), Vector3(0, 1.70, 0.022), Vector3(0, 1.78, 0.012), Vector3(0, 1.815, 0.01)], [0.085, 0.108, 0.085, 0.01], 12)
-			"leg": Hardware.tube(kit, "white", [Vector3(0, 0.02, 0), Vector3(0, -0.40, 0), Vector3(0, -0.80, 0), Vector3(0, -0.87, -0.05)], [0.088, 0.068, 0.052, 0.045], 10)
-			"arm": Hardware.tube(kit, "white", [Vector3(0, 0.03, 0), Vector3(0, -0.28, 0), Vector3(0, -0.56, -0.04)], [0.055, 0.045, 0.035], 8)
-		_meshes[what] = Hardware.commit(kit)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _meshes[what]
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = 0.9
-	mi.material_override = m
-	mi.position = at
-	mi.visibility_range_end = 160.0
-	parent.add_child(mi)
-	return mi
+	func _process(delta: float) -> void:
+		who.stand(delta)

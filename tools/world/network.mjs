@@ -18,7 +18,7 @@ export const SECTIONS = {
 	collector: { n: 1, w: 3.3, c: 0, os: 1.2, strip: 'shoulder', verge: 1.5, walk: 1.5, mph: 30, vol: 6000, r: 8 },
 	core: { n: 1, w: 3.3, c: 0, os: 2.4, strip: 'park', verge: 0, walk: 3.2, mph: 25, vol: 7000, r: 4.6 },
 	side: { n: 1, w: 3.1, c: 0, os: 2.2, strip: 'park', verge: 0, walk: 2.6, mph: 25, vol: 2800, r: 4.6 },
-	industrial: { n: 1, w: 3.7, c: 0, os: 1.0, strip: 'shoulder', verge: 2.0, walk: 0, mph: 30, vol: 4200, r: 12 },
+	industrial: { n: 1, w: 3.7, c: 0, os: 1.0, strip: 'shoulder', verge: 1.2, walk: 1.5, mph: 30, vol: 4200, r: 12 },
 	local: { n: 1, w: 3.0, c: 0, os: 1.2, strip: 'none', verge: 1.4, walk: 1.5, mph: 25, vol: 700, r: 6 },
 	ramp: { n: 1, w: 4.2, c: 0, os: 2.0, strip: 'shoulder', verge: 0, walk: 0, mph: 35, vol: 7500, r: 12 },
 };
@@ -93,6 +93,12 @@ export function buildNetwork(plan) {
 		if (kept.some((k) => dist(k.p, n.p) < gap)) { n.signal = false; continue; }
 		n.ctl = 'signal';
 		kept.push(n);
+	}
+	// Out of town the roads have no sidewalks, except the through roads where they come to a signal.
+	for (const e of edges) if (e.rural && ['main', 'major', 'minor', 'collector', 'core', 'industrial'].includes(e.cls) && (nodes[e.a].ctl === 'signal' || nodes[e.b].ctl === 'signal')) {
+		e.rural = false;
+		e.sec.walk = SECTIONS[e.cls].walk;
+		e.sec.verge = SECTIONS[e.cls].verge;
 	}
 	for (const n of nodes) {
 		if (n.ctl !== 'stop') continue;
@@ -185,7 +191,7 @@ export function buildNetwork(plan) {
 		const urban = ['downtown', 'urban', 'mill'].includes(n.district);
 		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || (urban && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
 		const stops = l.in && (n.ctl === 'signal' || l.stops);
-		end.stop = stops ? (end.xw ? end.xw[1] + 1.2 : l.cut + 1.2) : 0;
+		end.stop = stops ? (end.xw ? end.xw[1] + (l.e.cls === 'industrial' ? 1.7 : 1.2) : l.cut + 1.2) : 0;
 		if (end.xw && n.ctl === 'signal') end.style = ['downtown', 'mill'].includes(n.district) || l.e.sec.n > 1 ? 'continental' : 'lines';
 		else end.style = 'lines';
 	}
@@ -401,7 +407,24 @@ export function designSignal(n, net, ground, R, force = null) {
 		if (!ph) for (const ap of approaches) if (legs[ap.leg].moves.L === i) ph = ap.phase;
 		if (!ph) return;
 		const length = R1 + L1;
-		crosswalks.push({ leg: i, phase: ph, a: P3(a, 0.15), b: P3(b, 0.15), w: round(Math.abs(end.xw[1] - end.xw[0])), len: round(length), walk: 7, fdw: Math.ceil(length / FT / 3.5) });
+		// Where the sidewalk goes on from each end: out along this street, and round the corner to the next.
+		const mid = (m, sd, at2) => {
+			const s2 = m.end === 0 ? at2 : m.e.len - at2, es = m.end === 0 ? sd : -sd, r = right(m.e.path.dir(s2));
+			return add(m.e.path.at(s2), mul(r, es * (width(m.e, s2, es) + 0.15 + m.e.sec.verge + m.e.sec.walk / 2)));
+		};
+		const goes = (m, sd) => m.e.sec.walk > 0 && !(m.e.oneWalk && (m.end === 0 ? sd : -sd) < 0);
+		const out = (m, sd, from) => { const r = [], far = Math.min(from + 46, m.e.len / 2); for (let q = from; q < far; q += 9) r.push(mid(m, sd, q)); r.push(mid(m, sd, Math.max(far, from + 1))); return r; };
+		const on = [1, -1].map((sd) => {
+			const land = mid(l, sd, at), paths = [];
+			if (goes(l, sd)) paths.push([land, ...out(l, sd, at + 4)]);
+			const ci = sd > 0 ? i : (i + legs.length - 1) % legs.length, c = n.corners[ci], m = legs[sd > 0 ? (i + 1) % legs.length : ci];
+			if (m !== l && c && goes(m, -sd)) {
+				const turn = c.centre ? [add(c.centre, mul(norm(sub(c.centre, c.apex)), -Math.max(0.3, c.r - 0.15 - (l.e.sec.verge + m.e.sec.verge) / 2 - (l.e.sec.walk + m.e.sec.walk) / 4)))] : [];
+				paths.push([land, ...turn, ...out(m, -sd, (m.e.ends[m.end].cut || 2) + 1)]);
+			}
+			return paths.map((q) => q.map((v) => P3(v, 0.15)));
+		});
+		crosswalks.push({ on, wide: l.e.sec.walk, leg: i, phase: ph, a: P3(a, 0.15), b: P3(b, 0.15), w: round(Math.abs(end.xw[1] - end.xw[0])), len: round(length), walk: 7, fdw: Math.ceil(length / FT / 3.5) });
 	});
 	for (const c of crosswalks) {
 		const p = phases[c.phase];

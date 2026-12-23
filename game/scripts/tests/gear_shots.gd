@@ -1,6 +1,6 @@
 extends Node3D
-## Pictures of the building devices in a plain studio: --gear=<file.json>, a list of
-## {name, ids: [device ids, or "id|variant"], from: [x, y, z], to: [x, y, z], fov, gap}.
+## Pictures of devices, cars and people in a plain studio: --gear=<file.json>, a list of
+## {name, ids: [device ids, "id|variant", "car:kind" or "person:number"], turn (degrees), from: [x, y, z], to: [x, y, z], fov, gap}.
 
 
 func _ready() -> void:
@@ -26,18 +26,51 @@ func _ready() -> void:
 	sun.light_energy = 1.7
 	sun.directional_shadow_max_distance = 8.0
 	add_child(sun)
+	var floor_ := MeshInstance3D.new()
+	floor_.mesh = PlaneMesh.new()
+	floor_.mesh.size = Vector2(60, 60)
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color(0.22, 0.22, 0.23)
+	floor_.material_override = fm
+	add_child(floor_)
 	var cam := Camera3D.new()
 	cam.near = 0.01
 	add_child(cam)
 	cam.current = true
+	Mats.setup()
+	RenderingServer.global_shader_parameter_set("detail", 2.0)
 	for s: Dictionary in JSON.parse_string(FileAccess.get_file_as_string(GameState.args.gear)):
 		var holder := Node3D.new()
+		floor_.visible = s.get("floor", false)
+		sun.directional_shadow_max_distance = 40.0 if floor_.visible else 8.0
 		add_child(holder)
 		var ids: Array = s.ids
 		for i in ids.size():
 			var id := String(ids[i]).split("|")
+			if id[0].begins_with("person:"):
+				var h := Human.make(int(id[0].substr(7)), id[1] if id.size() > 1 else "")
+				h.rotation_degrees.y = s.get("turn", 0.0)
+				h.position.x = ((ids.size() - 1) / 2.0 - i) * float(s.get("gap", 0.4))
+				holder.add_child(h)
+				h.umbrella = s.get("do", "") == "umbrella"
+				h.phone = s.get("do", "") == "phone"
+				for n in 40:
+					match s.get("do", "stand"):
+						"walk", "umbrella": h.walk(1.4, 0.02 + 0.004 * i)
+						"run": h.walk(3.4, 0.02 + 0.004 * i)
+						"sit": h.sit(0.1)
+						_: h.stand(0.1)
+				continue
 			var mi := MeshInstance3D.new()
-			mi.mesh = Catalogue.mesh(id[0], id[1] if id.size() > 1 else "")
+			if id[0].begins_with("car:"):
+				mi.mesh = Vehicles.mesh(id[0].substr(4))
+				var paint: StandardMaterial3D = Vehicles.mat("paint").duplicate()
+				paint.vertex_color_use_as_albedo = false
+				paint.albedo_color = Vehicles.PAINT[(i * 3 + 3) % Vehicles.PAINT.size()] if id[0] != "car:service" else Color(0.8, 0.8, 0.78)
+				mi.set_surface_override_material(0, paint)
+			else:
+				mi.mesh = Catalogue.mesh(id[0], id[1] if id.size() > 1 else "")
+			mi.rotation_degrees.y = s.get("turn", 0.0)
 			mi.position.x = ((ids.size() - 1) / 2.0 - i) * float(s.get("gap", 0.4))
 			holder.add_child(mi)
 			print(id[0], "  ", mi.mesh.get_aabb() if mi.mesh else "MISSING", "  ", mi.mesh.get_faces().size() / 3 if mi.mesh else 0, " triangles")

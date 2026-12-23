@@ -370,10 +370,8 @@ func start(seconds: float) -> void:
 
 
 func _new_person(role: String) -> Dictionary:
-	var skin := [Color(0.98, 0.84, 0.72), Color(0.87, 0.68, 0.53), Color(0.68, 0.48, 0.34), Color(0.45, 0.31, 0.22), Color(0.32, 0.22, 0.16)]
-	var shirts := [Color(0.2, 0.35, 0.6), Color(0.75, 0.75, 0.78), Color(0.55, 0.15, 0.15), Color(0.2, 0.45, 0.3), Color(0.9, 0.85, 0.7), Color(0.35, 0.3, 0.45), Color(0.95, 0.95, 0.95), Color(0.15, 0.15, 0.18)]
-	var pants := [Color(0.15, 0.17, 0.25), Color(0.25, 0.25, 0.27), Color(0.45, 0.38, 0.28), Color(0.12, 0.12, 0.13)]
-	var hair := [Color(0.08, 0.06, 0.05), Color(0.3, 0.2, 0.12), Color(0.6, 0.45, 0.25), Color(0.75, 0.75, 0.75), Color(0.5, 0.25, 0.1)]
+	var seed_ := rng.randi()
+	var kind := "" if role == "visitor" else "office"
 	var p := {
 		"id": _next_id, "role": role, "act": Act.AWAY, "pos": Vector3.ZERO, "yaw": 0.0,
 		"path": PackedVector3Array(), "path_i": 0, "then": "", "timer": 0.0, "room": -1,
@@ -383,9 +381,7 @@ func _new_person(role: String) -> Dictionary:
 		"dose": 0.0, "speed": 1.0, "door_wait": 0.0, "close_behind": [], "out_at": -1.0,
 		"moving": false, "gone": false, "hold": false, "task": "", "task_dev": null,
 		"ext": "", "ext_charge": 0.0, "ext_mount": null, "spraying": false, "fire_at": Vector3.ZERO,
-		"look": {"skin": skin[rng.randi() % skin.size()], "shirt": shirts[rng.randi() % shirts.size()],
-			"pants": pants[rng.randi() % pants.size()], "hair": hair[rng.randi() % hair.size()],
-			"height": rng.randf_range(0.94, 1.06), "bald": rng.randf() < 0.12},
+		"look": {"seed": seed_, "role": kind, "height": Look.of(seed_, kind).tall},
 	}
 	# The front door is how most people come in.
 	if exits.size() > 1 and rng.randf() < 0.8:
