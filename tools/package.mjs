@@ -33,15 +33,21 @@ if (system === 'windows') {
 
 if (system === 'macos') {
 	const app = fs.readdirSync(from).find((f) => f.endsWith('.app'));
+	sh(process.execPath, [path.join(here, 'sign.mjs'), from]);
 	const disk = path.join(work, 'disk'), tree = path.join(work, 'tree'), plist = path.join(work, 'parts.plist');
 	fs.mkdirSync(disk); fs.mkdirSync(tree);
 	sh('ditto', [path.join(from, app), path.join(disk, app)]);
 	sh('ditto', [path.join(from, app), path.join(tree, app)]);
 	fs.symlinkSync('/Applications', path.join(disk, 'Applications'));
-	sh('hdiutil', ['create', '-quiet', '-volname', TITLE, '-srcfolder', disk, '-fs', 'HFS+', '-format', 'UDZO', '-ov', path.join(out, base + '.dmg')]);
+	// hdiutil is refused now and then while macOS is still looking through the new files.
+	const image = ['create', '-quiet', '-volname', TITLE, '-srcfolder', disk, '-fs', 'HFS+', '-format', 'UDZO', '-ov', path.join(out, base + '.dmg')];
+	for (let n = 0; n < 3 && spawnSync('hdiutil', image, { stdio: 'inherit' }).status !== 0; n++) spawnSync('sleep', ['10']);
+	sh('hdiutil', ['verify', '-quiet', path.join(out, base + '.dmg')]);
 	// Not relocatable: an upgrade goes to Applications, never to some other copy of the app that macOS remembers.
 	sh('pkgbuild', ['--analyze', '--root', tree, plist]);
 	sh('plutil', ['-replace', '0.BundleIsRelocatable', '-bool', 'NO', plist]);
+	// And whatever is there is replaced: a pre-release and its release have the same number to macOS.
+	sh('plutil', ['-replace', '0.BundleIsVersionChecked', '-bool', 'NO', plist]);
 	sh('pkgbuild', ['--root', tree, '--component-plist', plist, '--install-location', '/Applications', '--identifier', 'com.micatechnologies.cityworks', '--version', numeric, path.join(out, base + '.pkg')]);
 }
 

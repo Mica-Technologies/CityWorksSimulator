@@ -311,7 +311,7 @@ func _allow(part: String, action: String, where: String) -> String:
 			return ""
 		"climb":
 			if not here:
-				return "There is no work for you up there."
+				return "There's no work for you up there."
 			if not active.info.get("harness", false):
 				return "Nobody climbs without a harness. Put yours on first."
 		"turn":
@@ -353,7 +353,7 @@ func _with_sector(s: String) -> String:
 
 func _worked(part: String, action: String, text: String) -> void:
 	if text != "":
-		GameState.toast.emit(text, "warn" if text.begins_with("You need") or " first" in text or text.begins_with("Nobody") or text.begins_with("There is no") else "info")
+		GameState.toast.emit(text, "warn" if text.begins_with("You need") or " first" in text or text.begins_with("Nobody") or text.begins_with("There's no") else "info")
 	deed("did", [part, action])
 
 
@@ -361,7 +361,7 @@ func _sign() -> void:
 	if active.is_empty():
 		return
 	if not fixed():
-		GameState.toast.emit("There is nothing to write yet.", "info")
+		GameState.toast.emit("There's nothing to write yet.", "info")
 		return
 	active.info.signed = true
 	GameState.toast.emit("The site log is written up.", "good")

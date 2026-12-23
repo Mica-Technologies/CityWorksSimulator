@@ -296,6 +296,8 @@ func _every_trade(w: Windows) -> void:
 		b.grab_focus()
 		await frames(4)
 		var card: Control = b.get_parent().get_parent()
+		var of: String = (b.get_parent().find_children("*", "Label", true, false)[0] as Label).text
+		ok(w._about.text.begins_with(of) and w._about.text.length() > of.length() + 3 or of == "Another trade", "what it is about is told: %s" % w._about.text)
 		var c: Node = b
 		while c and not c is ScrollContainer:
 			c = c.get_parent()

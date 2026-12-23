@@ -18,11 +18,11 @@ const TRAFFIC := ["no cars", "passing cars", "a car on every loop"]
 const NOT_TESTED := ["card", "fl1"]
 ## What each fault is called when the bench finds it, by part and by what is wrong.
 const FAULTS := {
-	"controller": {"dead": "does not start", "screen": "screen stays blank"}, "monitor": {"dead": "does not start"},
-	"supply": {"dead": "no 24 volts", "low": "24 volts is low"}, "flasher": {"1": "circuit 1 does not flash", "2": "circuit 2 does not flash"},
+	"controller": {"dead": "doesn't start", "screen": "screen stays blank"}, "monitor": {"dead": "doesn't start"},
+	"supply": {"dead": "no 24 volts", "low": "24 volts is low"}, "flasher": {"1": "circuit 1 doesn't flash", "2": "circuit 2 doesn't flash"},
 	"relay": {"normal": "no contact in normal", "flash": "no contact in flash", "weld": "contacts are welded"},
-	"contactor": {"open": "does not pull in"}, "surge": {"short": "burned through, trips the breaker", "dead": "used up"},
-	"detector_card": {"dead": "does not see the car", "stuck": "calls with no car"}, "evp_card": {"dead": "no answer to TEST"}, "rail_relay": {"open": "does not close"},
+	"contactor": {"open": "doesn't pull in"}, "surge": {"short": "burned through, trips the breaker", "dead": "used up"},
+	"detector_card": {"dead": "doesn't see the car", "stuck": "calls with no car"}, "evp_card": {"dead": "no answer to TEST"}, "rail_relay": {"open": "doesn't close"},
 	"led": {"dead": "no light", "dim": "less than half the light"},
 }
 
@@ -161,7 +161,7 @@ func _socket(k: String) -> void:
 	if k.begins_with("det") and site.sees != "loop":
 		# There is no street to show. A good card says so; a dead one says nothing.
 		u.hint = "See if the card answers"
-		u.act = func() -> void: GameState.toast.emit("The card does not answer." if site.cab.cards[int(k.substr(3))].bad.has("dead") else "The card answers, and shows the bench's test picture.", "info")
+		u.act = func() -> void: GameState.toast.emit("The card doesn't answer." if site.cab.cards[int(k.substr(3))].bad.has("dead") else "The card answers, and shows the bench's test picture.", "info")
 
 
 func _state(k: String) -> String:
