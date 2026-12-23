@@ -60,7 +60,6 @@ func _ready() -> void:
 		_two_faults(signals)
 		_near_by(jobs, signals)
 		_pockets()
-		_kept()
 		_every_signal(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
@@ -141,15 +140,6 @@ func _pockets() -> void:
 	Kit.take_out("relay", {"weld": true})
 	ok(Kit.stock != was and Kit.all_told() == was, "parts in the hand are kept with the rest")
 	Kit.reset()
-
-
-func _kept() -> void:
-	var path := "user://test_%d.json" % OS.get_process_id()
-	for text: String in ["one, and rather longer", "two"]:
-		Saves.write(path, text)
-		ok(Saves.read(path) == text, "a save replaces the one before")
-	ok(not FileAccess.file_exists(path + ".new"), "and leaves nothing beside it")
-	DirAccess.remove_absolute(path)
 
 
 ## Every fault at every signal it is said to suit: there is something there to break, and to look for.

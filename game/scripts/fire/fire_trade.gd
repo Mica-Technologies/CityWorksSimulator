@@ -104,6 +104,10 @@ func _bring_back(d: Dictionary) -> void:
 	visits = d.get("visits", {})
 
 
+func knows(j: Dictionary) -> bool:
+	return j.get("place") != null and (FireFaults.KINDS.has(j.kind) or round_(j.kind) and j.get("info", {}).has("flaw"))
+
+
 func _set_the_scene() -> void:
 	if active.place.ready:
 		_plant()
@@ -944,6 +948,7 @@ func give_up() -> void:
 	if not practice:
 		money -= 150.0
 		standing = clampf(standing - 3.0, 0.0, 100.0)
+	game.keeper.soon()
 	changed.emit()
 
 

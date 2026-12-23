@@ -297,9 +297,7 @@ func stage(s: SignalSite, cause: String, seed_ := 0, where := {}) -> Dictionary:
 	if cause == "ran_red" and got.any(func(q: Array) -> bool: return q[3] == 0):
 		got = got.filter(func(q: Array) -> bool: return q[3] == 0)
 	var q: Array = got[rng.randi() % got.size()]
-	for i in range(traffic.cars.size() - 1, -1, -1):
-		if traffic.cars[i].pos.distance_to(s.at) < 34.0:
-			traffic._remove(i)
+	_make_room(s.at)
 	var names := COLORS.keys()
 	var pair: Array[Traffic.Car] = []
 	for k in 2:
@@ -333,7 +331,15 @@ func stage(s: SignalSite, cause: String, seed_ := 0, where := {}) -> Dictionary:
 	return e
 
 
+## Nobody who only passes by is to be drawn into it.
+func _make_room(at: Vector3) -> void:
+	for i in range(traffic.cars.size() - 1, -1, -1):
+		if traffic.cars[i].pos.distance_to(at) < 34.0:
+			traffic._remove(i)
+
+
 func _stage_at(s: SignalSite, rng: RandomNumberGenerator, where: Dictionary) -> Dictionary:
+	_make_room(where.at)
 	var way: Vector3 = where.way
 	var pair: Array[Traffic.Car] = []
 	for k in 2:
