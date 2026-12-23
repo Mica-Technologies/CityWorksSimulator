@@ -665,6 +665,9 @@ func say(word: String) -> void:
 		return
 	if word == Officer.HOLD and not post is Officer:
 		word = Officer.GO
+	if active.kind == "school" and word != Officer.STOP:
+		# The signal works here: a street that is let go goes by its light again, not through a red one.
+		word = ""
 	post.tell(i, word)
 
 
@@ -1537,7 +1540,7 @@ func hints() -> Array:
 		if active.kind == "flagger":
 			out.append(["Your end", SAID[post.says[0]]])
 			return out + [[Keys.title("police_stop"), "STOP"], [Keys.title("police_go"), "SLOW"], [Keys.title("police_whistle"), "whistle"]]
-		out.append(["Facing", "%s: %s" % [post.name_of(looking), SAID[post.says[looking]]] if looking >= 0 else "look down a street"])
+		out.append(["Facing", "%s: %s" % [post.name_of(looking), "by the light" if active.kind == "school" and post.says[looking] == "" else SAID[post.says[looking]]] if looking >= 0 else "look down a street"])
 		out += [[Keys.title("police_stop"), "stop"], [Keys.title("police_go"), "go"]]
 		if post is Officer:
 			out += [[Keys.title("police_hold"), "go, lefts wait"], [Keys.title("police_walk"), "wave people across"]]

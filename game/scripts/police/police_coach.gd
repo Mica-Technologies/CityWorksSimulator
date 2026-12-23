@@ -234,7 +234,7 @@ func _kids() -> void:
 		_tell(i, "walk", "The street is still. Now they can go.")
 		return
 	if o.waves.is_empty() and o.says[i] == Officer.STOP and kids[1] == 0:
-		_tell(i, "go", "Everybody is across. Let the cars go for now.")
+		_tell(i, "go", "Everybody is across. The cars can go by the light again.")
 		return
 	_wait("kids", "Wait for the next group." if o.waves.is_empty() else "Keep the street stopped until they are across.")
 
