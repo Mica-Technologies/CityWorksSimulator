@@ -1,0 +1,162 @@
+{
+	"about": "Every phrase of the dispatcher. tools/voice/build.mjs records them and scripts/radio/dispatcher.gd says them. {word} stands for each value of its list. A comma at the end keeps the voice up, for something that follows; a full stop lets it down.",
+	"voices": {
+		"police": { "model": "kristin", "pitch": 1.0, "pace": 0.94 },
+		"fire": { "model": "norman", "pitch": 1.0, "pace": 0.94 },
+		"works": { "model": "ljspeech", "pitch": 1.0, "pace": 0.92 },
+		"john": { "model": "john", "pitch": 1.0, "pace": 0.92 },
+		"john_low": { "model": "john", "pitch": 0.91, "pace": 0.93 },
+		"john_high": { "model": "john", "pitch": 1.07, "pace": 0.92 },
+		"norman_high": { "model": "norman", "pitch": 1.09, "pace": 0.9 },
+		"lj_low": { "model": "ljspeech", "pitch": 0.93, "pace": 0.92 },
+		"kristin_low": { "model": "kristin", "pitch": 0.92, "pace": 0.92 }
+	},
+	"channels": {
+		"Police": {
+			"desk": "police", "called": "Dispatch",
+			"units": { "Unit 12": "john", "Unit 14": "lj_low", "Unit 17": "john_high", "Unit 21": "john_low", "Unit 23": "norman_high", "Unit 31": "lj_low" }
+		},
+		"Fire": {
+			"desk": "fire", "called": "Fire dispatch",
+			"units": { "Engine 1": "john_high", "Engine 2": "kristin_low", "Engine 4": "john", "Engine 6": "lj_low", "Ladder 2": "john_low", "Ladder 3": "john_high" }
+		},
+		"City works": {
+			"desk": "works", "called": "City works",
+			"units": { "Signal 1": "john", "Signal 2": "kristin_low", "Line 5": "john_low", "Line 7": "norman_high" }
+		}
+	},
+	"lists": {
+		"company": ["Engine 1, Ladder 3", "Engine 2, Ladder 2", "Engine 4, Ladder 2", "Engine 6, Ladder 3"],
+		"signal_unit": ["Signal shop", "Signal 1", "Signal 2"],
+		"line_unit": ["Line 5", "Line 7"]
+	},
+	"every_desk": {
+		"place": ["{place}."],
+		"street": ["{street},"],
+		"cross": ["cross street,"],
+		"again": ["Repeating,"],
+		"stamp": ["{five}."],
+		"clock": ["The time is {clock}."],
+		"copy": ["Copy, {unit}.", "{unit}, copy."],
+		"copy_scene": ["Copy, {unit} on scene."],
+		"copy_clear": ["Copy, {unit}, back in service."],
+		"ask": ["{unit}, what is your status?"],
+		"check_ok": ["{unit}, loud and clear."],
+		"told_works": ["City works has been told."],
+		"out_count": ["{n} traffic signals are out across the city."],
+		"no_power": ["{n} traffic signals there are without power."],
+		"start_flash": ["Signals there will start up in flash, then run."],
+		"all_way": ["Treat it as an all way stop."]
+	},
+	"every_crew": {
+		"check": ["{unit}, radio check."],
+		"free": ["{unit}, in service.", "{unit}, available."],
+		"going": ["{unit}, still en route."],
+		"busy": ["{unit}, still on scene."],
+		"scene": ["{unit}, on scene."]
+	},
+	"desk": {
+		"Police": {
+			"crash_angle": ["{unit}, respond to a two car crash,", "{unit}, two cars have collided,"],
+			"crash_rear": ["{unit}, respond to a rear end crash,"],
+			"crash_many": ["{unit}, respond to a crash with several cars,"],
+			"crash_pole": ["{unit}, respond to a car into a signal pole,"],
+			"crash_train": ["{unit}, respond to a car hit by a train,"],
+			"wires": ["There are wires on the ground. Use caution."],
+			"middle": ["The cars are in the intersection."],
+			"rail_told": ["The railroad has been told."],
+			"dark": ["All units, the traffic signal is dark,"],
+			"flash": ["All units, the traffic signal is in flash,"],
+			"fixed": ["All units, the traffic signal is working again,"],
+			"power_out": ["All units, the power is out,"],
+			"power_back": ["All units, the power is back,"],
+			"storm": ["All units, a thunderstorm is over the city. Watch for signals that are out."],
+			"storm_over": ["All units, the storm has passed. The power is back on."],
+			"train": ["All units, a train is on the crossing at {crossing}."],
+			"rain": ["All units, it is raining and the roads are wet. Use caution."],
+			"quiet": ["All units, no calls are waiting."]
+		},
+		"Fire": {
+			"alarm": ["{company}, respond to a fire alarm,"],
+			"fire": ["{company}, respond to a building fire,"],
+			"at": ["{premises}."],
+			"smoke": ["A smoke detector has activated."],
+			"heat": ["A heat detector has activated."],
+			"pull": ["A pull station has been pulled."],
+			"flow": ["The sprinkler system is flowing water."],
+			"caller": ["A caller reports a fire inside."],
+			"run": ["{engine}, respond with lights and siren,"],
+			"assist": ["{engine}, respond to a crash and assist police,"],
+			"wires": ["{engine}, respond to wires down,"],
+			"train": ["{engine}, respond to a car hit by a train,"],
+			"drill": ["All companies, there is a fire drill,"],
+			"no_response": ["Do not respond."],
+			"impaired": ["All companies, the fire alarm is out of service,"],
+			"restored": ["All companies, the fire alarm is back in service,"],
+			"dark": ["All companies, the traffic signal is dark,"],
+			"power_out": ["All companies, the power is out,"],
+			"power_back": ["All companies, the power is back,"],
+			"storm": ["All companies, a thunderstorm is over the city. Watch for signals that are out."],
+			"storm_over": ["All companies, the storm has passed. The power is back on."],
+			"train_on": ["All companies, a train is on the crossing at {crossing}."],
+			"quiet": ["All companies, no calls are waiting."]
+		},
+		"City works": {
+			"stuck": ["{signal_unit}, a traffic signal is stuck,"],
+			"flash": ["{signal_unit}, a traffic signal is in flash,"],
+			"dark": ["{signal_unit}, a traffic signal is dark,"],
+			"lamp": ["{signal_unit}, a signal light is out,"],
+			"button": ["{signal_unit}, a walk button is not working,"],
+			"walk": ["{signal_unit}, the walk sign comes on every time,"],
+			"timing": ["{signal_unit}, the signal timing is wrong,"],
+			"yellow": ["{signal_unit}, the yellow light is too short,"],
+			"ped": ["{signal_unit}, there is not enough time to cross,"],
+			"turned": ["{signal_unit}, a signal head is facing the wrong way,"],
+			"no_green": ["{signal_unit}, a side street never gets a green,"],
+			"long_green": ["{signal_unit}, one street gets all the green,"],
+			"arrow": ["{signal_unit}, the left arrow is too short,"],
+			"evp": ["{signal_unit}, a fire engine did not get a green,"],
+			"rail": ["{signal_unit}, cars are being caught on the railroad track,"],
+			"pole": ["{signal_unit}, a signal pole is down,"],
+			"wires": ["There are wires on the ground. Police are on the way."],
+			"feeder": ["{line_unit}, a power feeder is down,"],
+			"flat": ["All crews, the signal battery is flat, and the signal is dark,"],
+			"power_back": ["All crews, the power is back,"],
+			"storm": ["All crews, a thunderstorm is over the city. Stand by for calls."],
+			"storm_over": ["All crews, the storm has passed. The power is back on."],
+			"waiting": ["{n} signal calls are waiting."],
+			"waiting_one": ["One signal call is waiting."],
+			"quiet": ["All crews, no signal calls are waiting."]
+		}
+	},
+	"crew": {
+		"Police": {
+			"ack": ["{unit}, copy. En route.", "{unit}, responding."],
+			"scene_two": ["{unit}, on scene. Two cars. The drivers are out and talking."],
+			"scene_many": ["{unit}, on scene. Several cars. The drivers are out and talking."],
+			"scene_pole": ["{unit}, on scene. The signal pole is down. Send city works."],
+			"scene_train": ["{unit}, on scene. One car, hit by the train."],
+			"put_flash": ["{unit}, I have put the signal in flash. I am directing traffic."],
+			"lane": ["{unit}, a lane is closed here. Traffic is getting around."],
+			"clear": ["{unit}, the crash is cleared and the road is open. Back in service.", "{unit}, all clear here. Back in service."]
+		},
+		"Fire": {
+			"ack": ["{unit}, responding.", "{unit}, copy. En route."],
+			"nothing": ["{unit}, on scene. Nothing showing. We are going in to check."],
+			"smoke": ["{unit}, on scene. Smoke showing."],
+			"fire": ["{unit}, on scene. We have fire. Going in with a hose line."],
+			"empty": ["{unit}, everyone is out of the building."],
+			"out": ["{unit}, the fire is out."],
+			"held": ["{unit}, the sprinklers have put the fire out."],
+			"false": ["{unit}, no fire found. The building can reset the alarm."],
+			"no_green": ["{unit}, that last signal did not change for us."],
+			"clear": ["{unit}, all clear. Back in service."]
+		},
+		"City works": {
+			"ack": ["{unit}, copy. On the way.", "{unit}, copy. En route."],
+			"fixed": ["{unit}, the signal is working and the cabinet is locked. Back in service."],
+			"power_on": ["{unit}, the feeder is repaired. Power is coming back."],
+			"clear": ["{unit}, all clear. Back in service."]
+		}
+	}
+}

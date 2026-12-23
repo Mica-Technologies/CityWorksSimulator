@@ -1,0 +1,214 @@
+// Records everything the dispatcher can say, and packs it for the game:
+//   node tools/voice/build.mjs <folder with piper and the voices> [map] [--list] [--retake] [--again]
+// The phrases are in game/sounds/dispatch/phrases.json; the street names come from the map. See README.md.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+const root = path.resolve(import.meta.dirname, '..', '..'), out = path.join(root, 'game', 'sounds', 'dispatch'), work = path.join(root, '.tmp', 'voice');
+const args = process.argv.slice(2).filter((a) => !a.startsWith('--')), has = (f) => process.argv.includes('--' + f);
+const dir = path.resolve(args[0] || '.'), map = args[1] || 'merrimack', RATE = 22050;
+const P = JSON.parse(fs.readFileSync(path.join(out, 'phrases.json'), 'utf8'));
+const world = JSON.parse(fs.readFileSync(path.join(root, 'game', 'maps', map, 'world.json'), 'utf8'));
+
+// ---------------------------------------------------------------- what there is to say
+const uniq = (l) => [...new Set(l)], two = (n) => String(n).padStart(2, '0');
+// Times are recorded whole: a number said by itself, to be joined to another, comes out badly.
+const five = Array.from({ length: 288 }, (_, i) => `${two(Math.floor(i / 12))}:${two((i % 12) * 5)}`), clock = five.filter((t) => /(00|15|30|45)$/.test(t));
+const common = { ...P.lists, clock, five, n: Array.from({ length: 29 }, (_, i) => String(i + 2)) };
+const local = {
+	place: uniq(world.signals.map((s) => s.name)),
+	street: uniq(world.edges.map((e) => e.name)),
+	crossing: uniq((world.rail?.crossings || []).map((c) => c.street)),
+	premises: uniq((world.premises || []).map((p) => `${p.address}, ${p.name}`)),
+};
+/** Every line a phrase stands for, and whether it belongs to the map. */
+export function fill(text, lists) {
+	const m = text.match(/\{(\w+)\}/);
+	if (!m) return [text];
+	if (!lists[m[1]]) throw new Error(`No list for {${m[1]}} in "${text}"`);
+	return lists[m[1]].flatMap((v) => fill(text.replace(m[0], v), lists));
+}
+const want = { general: new Map(), [map]: new Map() };
+const add = (voice, text, lists) => {
+	const at = /\{(place|street|crossing|premises)\}/.test(text) ? map : 'general';
+	for (const t of fill(text, { ...common, ...local, ...lists })) want[at].set(voice + '|' + t, { voice, text: t });
+};
+for (const [name, c] of Object.entries(P.channels)) {
+	const units = Object.keys(c.units), lists = { unit: units, engine: units.filter((u) => u.startsWith('Engine')) };
+	for (const l of Object.values({ ...P.every_desk, ...P.desk[name] }).flat()) add(c.desk, l, lists);
+	for (const l of [P.every_crew, P.crew[name]].flatMap((x) => Object.values(x).flat())) for (const u of units) add(c.units[u], l, { ...lists, unit: [u] });
+}
+
+// ---------------------------------------------------------------- how it is said
+const ONES = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' '), TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty'];
+const num = (n) => (n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : ''));
+const hour = (h) => (h === 0 ? 'zero' : h < 10 ? 'oh ' + num(h) : num(h)), minute = (m) => (m === 0 ? 'hundred' : m < 10 ? 'oh ' + num(m) : num(m));
+/** House numbers go in pairs: one forty, twenty-two fifteen. */
+const house = (s) => { const n = Number(s), lo = n % 100, hi = Math.floor(n / 100); return n < 100 ? num2(n) : num2(hi) + (lo === 0 ? ' hundred' : lo < 10 ? ' oh ' + num2(lo) : ' ' + num2(lo)); };
+const num2 = (n) => (n < 20 ? ONES[n] : ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'][Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : ''));
+export function spoken(t) {
+	return t
+		.replace(/(\d\d):(\d\d)/, (_, h, m) => `${hour(+h)} ${minute(+m)}`)
+		.replace(/^(\d+)(?= [A-Z])/, house)
+		.replace(/^(\d+)(?= )/, (n) => num(+n))
+		.replace(/^\w/, (c) => c.toUpperCase());
+}
+
+// ---------------------------------------------------------------- recording
+const list = Object.entries(want).flatMap(([bank, m]) => [...m.values()].map((c) => ({ ...c, bank })));
+for (const c of list) {
+	const v = P.voices[c.voice];
+	c.say = spoken(c.text);
+	c.model = v.model;
+	c.pitch = v.pitch;
+	c.length = +(v.pace * v.pitch).toFixed(4); // the change of pitch makes it quicker again by as much
+	c.key = crypto.createHash('sha1').update(JSON.stringify([c.model, c.length, c.pitch, c.say])).digest('hex').slice(0, 16);
+	c.raw = path.join(work, 'raw', c.key + '.wav');
+	c.wav = path.join(work, 'wav', c.key + '.wav');
+	c.ogg = path.join(work, 'ogg', c.key + '.ogg');
+}
+console.log(`${want.general.size} general clips, ${want[map].size} for ${map}`);
+if (has('list')) { for (const c of list) console.log(c.voice, '|', c.text, '|', c.say); process.exit(0); }
+for (const d of ['raw', 'wav', 'ogg']) fs.mkdirSync(path.join(work, d), { recursive: true });
+if (has('again')) for (const c of list) for (const f of [c.raw, c.wav, c.ogg]) fs.rmSync(f, { force: true });
+// Those that came out wrong last time are said again: no two takes are the same.
+if (has('retake')) for (const w of JSON.parse(fs.readFileSync(path.join(work, 'wrong.json'), 'utf8') || '[]')) for (const [d, e] of [['raw', '.wav'], ['wav', '.wav'], ['ogg', '.ogg']]) fs.rmSync(path.join(work, d, path.basename(w.wav, '.wav') + e), { force: true });
+const run = (exe, a, input = '') => new Promise((done, bad) => {
+	const p = spawn(exe, a, { stdio: ['pipe', 'pipe', 'pipe'] });
+	let err = '';
+	try { os.setPriority(p.pid, os.constants.priority.PRIORITY_LOW); } catch { /* it has gone already */ }
+	p.stdout.resume(); p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+	p.on('error', bad); p.on('close', (code) => (code === 0 ? done() : bad(new Error(`${path.basename(exe)}: ${code}\n${err}`))));
+	p.stdin.end(input);
+});
+const find = (d, name) => fs.readdirSync(d, { recursive: true }).map((f) => path.join(d, f)).find((f) => path.basename(f) === name);
+const piper = find(dir, process.platform === 'win32' ? 'piper.exe' : 'piper');
+const groups = {};
+for (const c of list) if (!fs.existsSync(c.raw)) ((groups[`${c.model}|${c.length}`] ||= new Map())).set(c.key, c);
+for (const [g, m] of Object.entries(groups)) {
+	const [model, length] = g.split('|');
+	console.log(`  ${model} at ${length}: ${m.size} to record`);
+	// Little chance in it, so that clips said at different times fit together.
+	await run(piper, ['-q', '-m', find(dir, model + '.onnx'), '--length_scale', length, '--noise_scale', '0.45', '--noise_w', '0.35', '--json-input'], [...m.values()].map((c) => JSON.stringify({ text: c.say, output_file: c.raw })).join('\n') + '\n');
+}
+
+// ---------------------------------------------------------------- trimmed, even, and packed
+const LEVEL = -20, PEAK = -1.5, PAUSE = 0.24;
+const db = (x) => 20 * Math.log10(Math.max(x, 1e-9));
+function read(file) {
+	const b = fs.readFileSync(file);
+	let i = 12;
+	while (b.toString('latin1', i, i + 4) !== 'data') i += 8 + b.readUInt32LE(i + 4);
+	const n = Math.min(b.readUInt32LE(i + 4), b.length - i - 8) >> 1;
+	return Float32Array.from({ length: n }, (_, k) => b.readInt16LE(i + 8 + k * 2) / 32768);
+}
+function write(file, x) {
+	const b = Buffer.alloc(44 + x.length * 2);
+	b.write('RIFF', 0); b.writeUInt32LE(36 + x.length * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+	b.writeUInt32LE(RATE, 24); b.writeUInt32LE(RATE * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(x.length * 2, 40);
+	for (let i = 0; i < x.length; i++) b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(x[i] * 32767))), 44 + i * 2);
+	fs.writeFileSync(file, b);
+}
+const STEP = Math.round(RATE * 0.01);
+/** Loudness in steps of 10 ms, and which of them are speech. */
+function speech(x) {
+	const r = [];
+	for (let i = 0; i + STEP <= x.length; i += STEP) { let s = 0; for (let k = 0; k < STEP; k++) s += x[i + k] ** 2; r.push(Math.sqrt(s / STEP)); }
+	const top = [...r].sort((a, b) => b - a)[Math.floor(r.length * 0.1)] || 0;
+	return { r, on: r.map((v) => v > top * 0.02) };
+}
+function resample(x, k) {
+	if (k === 1) return x;
+	const y = new Float32Array(Math.floor(x.length / k)), W = 12, cut = Math.min(1, 1 / k);
+	for (let i = 0; i < y.length; i++) {
+		const at = i * k, m = Math.floor(at); let s = 0;
+		for (let j = Math.max(0, m - W + 1); j <= Math.min(x.length - 1, m + W); j++) { const d = at - j, u = Math.PI * d * cut; s += x[j] * (d === 0 ? cut : (Math.sin(u) / (Math.PI * d)) * (0.5 + 0.5 * Math.cos((Math.PI * d) / (W + 1)))); }
+		y[i] = s;
+	}
+	return y;
+}
+function finish(c) {
+	const x = resample(read(c.raw), c.pitch), { on } = speech(x);
+	const a = on.indexOf(true), z = on.lastIndexOf(true);
+	if (a < 0) throw new Error('Nothing recorded for ' + c.say);
+	// Long pauses inside are cut to a breath, then the ends are trimmed and eased.
+	const keep = [];
+	let hush = 0;
+	for (let i = Math.max(0, a - 1) * STEP; i < Math.min(x.length, (z + 4) * STEP); i++) { hush = on[Math.floor(i / STEP)] ? 0 : hush + 1; if (hush < PAUSE * RATE) keep.push(x[i]); }
+	const y = Float32Array.from(keep), s = speech(y);
+	let sum = 0, n = 0, peak = 0;
+	s.r.forEach((v, i) => { if (s.on[i]) { sum += v * v; n++; } });
+	for (const v of y) peak = Math.max(peak, Math.abs(v));
+	// The odd high peak is rounded off so that a clip need not be quieter than its neighbours.
+	const gain = Math.min(10 ** (LEVEL / 20) / Math.sqrt(sum / n), (10 ** (PEAK / 20) * 1.6) / peak), top = 10 ** (PEAK / 20), knee = top * 0.7;
+	const ease = Math.round(RATE * 0.006), tail = Math.round(RATE * (c.text.endsWith(',') ? 0.09 : 0.22));
+	const w = new Float32Array(y.length + tail);
+	for (let i = 0; i < y.length; i++) {
+		let v = y[i] * gain;
+		if (Math.abs(v) > knee) v = Math.sign(v) * (knee + (top - knee) * Math.tanh((Math.abs(v) - knee) / (top - knee)));
+		w[i] = v * Math.min(1, i / ease, (y.length - 1 - i) / (ease * 3));
+	}
+	write(c.wav, w);
+}
+let done = 0;
+const queue = [...new Map(list.map((c) => [c.key, c])).values()];
+await Promise.all(Array.from({ length: 4 }, async () => {
+	while (queue.length) {
+		const c = queue.shift();
+		if (!fs.existsSync(c.wav) || !fs.existsSync(c.ogg)) {
+			finish(c);
+			// The radio lets nothing through above 3400 Hz, so nothing much above it is kept.
+			await run('ffmpeg', ['-v', 'error', '-y', '-i', c.wav, '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-af', 'lowpass=f=4800,lowpass=f=4800', '-c:a', 'libvorbis', '-b:a', '20k', '-ac', '1', '-ar', String(RATE), '-serial_offset', '0', c.ogg]);
+		}
+		if (++done % 500 === 0) console.log(`  ${done} packed`);
+	}
+}));
+
+/** Where the sound itself begins in an Ogg file: after the pages that hold the three headers. */
+function body(b) {
+	let i = 0, packets = 0;
+	while (packets < 3) { const n = b[i + 26]; let len = 0; for (let k = 0; k < n; k++) { const l = b[i + 27 + k]; len += l; if (l < 255) packets++; } i += 27 + n + len; }
+	return i;
+}
+// Every clip is an Ogg file, and all of them begin with the same 4 kB. That is kept once, at the front of the bank.
+const report = [];
+for (const bank of Object.keys(want)) {
+	const mine = list.filter((c) => c.bank === bank), index = { head: 0, clips: {} }, parts = [], seen = new Map();
+	let head = null, at = 0, secs = 0;
+	for (const c of mine) {
+		const b = fs.readFileSync(c.ogg), h = body(b);
+		if (!head) { head = b.subarray(0, h); parts.push(head); index.head = at = h; }
+		if (!b.subarray(0, h).equals(head)) throw new Error('A clip has headers of its own: ' + c.text);
+		const x = read(c.wav), s = speech(x);
+		let sum = 0, n = 0, peak = 0;
+		s.r.forEach((v, i) => { if (s.on[i]) { sum += v * v; n++; } });
+		for (const v of x) peak = Math.max(peak, Math.abs(v));
+		const long = +(x.length / RATE).toFixed(3);
+		report.push({ voice: c.voice, text: c.text, say: c.say, wav: c.wav, secs: long, level: +db(Math.sqrt(sum / n)).toFixed(2), peak: +db(peak).toFixed(2), rate: +(c.say.replace(/\W/g, '').length / long).toFixed(1) });
+		if (!seen.has(c.key)) { seen.set(c.key, [at, b.length - h, long]); parts.push(b.subarray(h)); at += b.length - h; }
+		(index.clips[c.voice] ||= {})[c.text] = seen.get(c.key);
+		secs += long;
+	}
+	fs.writeFileSync(path.join(out, bank + '.bank'), Buffer.concat(parts));
+	fs.writeFileSync(path.join(out, bank + '.json'), JSON.stringify(index) + '\n');
+	console.log(`${bank}: ${mine.length} clips, ${(secs / 60).toFixed(1)} minutes, ${(at / 1e6).toFixed(2)} MB`);
+}
+fs.writeFileSync(path.join(work, 'report.json'), JSON.stringify(report));
+// How long each should take, from its letters, by voice: one far off has lost words or gained some.
+const odd = [], again = [];
+for (const voice of Object.keys(P.voices)) {
+	const l = report.filter((r) => r.voice === voice), len = (r) => r.say.replace(/\W/g, '').length, stops = (r) => (r.say.match(/[,.]/g) || []).length;
+	// Least squares: seconds = a + b letters + c stops.
+	const M = [0, 1, 2].map(() => [0, 0, 0, 0]);
+	for (const r of l) { const v = [1, len(r), stops(r), r.secs]; for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) M[i][j] += v[i] * v[j]; }
+	for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) if (k !== i) { const q = M[k][i] / M[i][i]; for (let j = 0; j < 4; j++) M[k][j] -= q * M[i][j]; }
+	const [a, b, c] = M.map((m, i) => m[3] / m[i]);
+	for (const r of l) { const due = a + b * len(r) + c * stops(r); if (r.secs < due * 0.66 - 0.05 || r.secs > due * 1.5 + 0.15) { odd.push(`${voice}: "${r.text}" ${r.secs} s, not ${due.toFixed(2)}`); again.push({ wav: r.wav }); } }
+}
+for (const r of report) if (r.level < -22 || r.level > -19 || r.peak > -1.4) odd.push(`${r.voice}: "${r.text}" level ${r.level}, peak ${r.peak}`);
+fs.writeFileSync(path.join(work, 'wrong.json'), JSON.stringify(again));
+console.log(odd.length ? 'Wrong in length or level; --retake says them again:\n  ' + odd.join('\n  ') : 'every length and level is as it should be');
+const span = (k) => { const l = report.map((r) => r[k]).sort((a, b) => a - b); return `${l[0]} to ${l.at(-1)}, middle ${l[l.length >> 1]}`; };
+console.log(`level ${span('level')} dBFS; peak ${span('peak')} dBFS; length ${span('secs')} s; letters a second ${span('rate')}`);
