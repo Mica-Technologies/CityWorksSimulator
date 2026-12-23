@@ -274,8 +274,11 @@ func _strike(t: Dictionary, delta: float) -> void:
 			var q := n.to_local(pl.global_position)
 			if absf(q.x) < 2.0 and q.z < 0.0 and q.z > -c[2] * 0.5 - t.v * 0.35 - 1.0 and absf(q.y) < 4.0:
 				var side := n.global_basis.x * (3.6 if q.x >= 0.0 else -3.6)
+				if pl.bike:
+					pl.bike.global_position += side - n.global_basis.x * q.x
+					pl.bike.speed = 0.0
 				pl.global_position += side - n.global_basis.x * q.x
-				GameState.toast.emit("You jumped clear of a train. Keep off the track.", "danger")
+				GameState.toast.emit("You jumped clear of a train. Stay off the track.", "danger")
 				GameState.deed.emit("track", null, null)
 		var k := n.to_local(game.truck.global_position)
 		if absf(k.x) < 3.6 and k.z < 0.0 and k.z > -c[2] * 0.5 - t.v * 0.5 - 3.0 and absf(k.y) < 4.0:

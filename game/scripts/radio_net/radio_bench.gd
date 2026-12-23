@@ -151,7 +151,7 @@ func write_radio() -> void:
 		return
 	busy = "write"
 	done = 0.0
-	note = "Writing. Do not pull the cable."
+	note = "Writing. Don't pull the cable."
 	show_page(page)
 
 

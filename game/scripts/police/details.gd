@@ -22,6 +22,20 @@ func send(s: SignalSite) -> bool:
 	return true
 
 
+## The same for whatever signal stands at a place, if it is not running.
+func send_to(at: Vector3) -> bool:
+	for s in game.signals.sites:
+		if s.at.distance_squared_to(at) < 900.0 and s.cab.mode != Cabinet.NORMAL:
+			return send(s)
+	return false
+
+
+func recall_from(at: Vector3) -> void:
+	for q: Dictionary in list.values():
+		if q.site.at.distance_squared_to(at) < 900.0:
+			recall(q.site)
+
+
 func recall(s: SignalSite) -> void:
 	if s == null or not list.has(s.id):
 		return
