@@ -501,7 +501,7 @@ func _beacons(e: Dictionary) -> void:
 			n.add_child(mi)
 			e.lights.append([l, m])
 		e.car = n
-	e.car.global_transform = Transform3D(Basis.looking_at(c.dir, Vector3.UP), c.pos)
+	e.car.global_transform = traffic.shown_at(c)
 	var t: float = Time.get_ticks_msec() / 1000.0
 	for i in 2:
 		var on: bool = fmod(t * 1.7 + i * 0.5, 1.0) < 0.5 and (GameState.reduce_flashing or fmod(t * 9.0, 1.0) < 0.6)
