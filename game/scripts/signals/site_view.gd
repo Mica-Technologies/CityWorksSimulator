@@ -22,10 +22,13 @@ var _look := {}
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _sway: Array = []
+var _todo := 0                           # poles still to put up, when they go up one at a time
+var _dots := 0.25
 var _boards: Array = []                  # a portable stop sign for each approach: [node, what to point at, ghost]
 
 
-func _init(s: SignalSite) -> void:
+## Far away it goes up a pole at a time, by `more`: a whole intersection at once is a frame everybody notices.
+func _init(s: SignalSite, slowly := false) -> void:
 	site = s
 	_rng.seed = s.id * 31 + 5
 	_mat.shader = load("res://shaders/lens.gdshader")
@@ -34,6 +37,8 @@ func _init(s: SignalSite) -> void:
 	_digits.resize(MAX)
 	_digits.fill(-1.0)
 	build()
+	if not slowly:
+		complete()
 
 
 func build() -> void:
@@ -56,19 +61,37 @@ func build() -> void:
 		"body": "black" if d.style in ["black", "ornamental"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
 		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
 		"visor": "cut" if old or d.style == "post" else "tunnel"}
-	var dots := 1.0 if made < 2 else 0.25
+	_dots = 1.0 if made < 2 else 0.25
 	for i in site.lamps.size():
 		var rides: bool = site.lamps[i].head >= 0 and SignalSite.is_bike(d.heads[site.lamps[i].head])
 		_bulb[i] = 1.0 if old and not rides and not site.leds.has(i) else 0.0
 	_mat.set_shader_parameter("bulb", _bulb)
-	for pi in d.poles.size():
-		_pole(pi, dots)
-	if d.style == "span":
-		_spans(dots)
+	_todo = d.poles.size()
+
+
+## Puts up the next pole. True when there is none left to put up.
+func more() -> bool:
+	if _todo == 0:
+		return true
+	_pole(site.d.poles.size() - _todo, _dots)
+	_todo -= 1
+	if _todo > 0:
+		return false
+	if site.d.style == "span":
+		_spans(_dots)
 	if site.sees == "puck":
 		# The road can be felt for only once this is in the world.
-		ready.connect(_pucks, CONNECT_ONE_SHOT)
+		if is_node_ready():
+			_pucks()
+		else:
+			ready.connect(_pucks, CONNECT_ONE_SHOT)
 	update()
+	return true
+
+
+func complete() -> void:
+	while not more():
+		pass
 
 
 func _pole(pi: int, dots: float) -> void:

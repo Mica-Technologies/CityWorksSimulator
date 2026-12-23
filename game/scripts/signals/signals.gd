@@ -6,6 +6,8 @@ extends Node3D
 const WAKE := 480.0
 const SLEEP := 620.0
 const DRAW := 700.0
+## Farther than this a site is put up over several frames.
+const SOON := 250.0
 
 var sites: Array[SignalSite] = []
 var by_node := {}
@@ -17,6 +19,7 @@ var focus := Vector3.ZERO
 var _acc := 0.0
 var _look := 0.0
 var _pending: Array[SignalSite] = []
+var _rising: SiteView                # the one going up a pole at a time
 
 
 func setup(net: Dictionary, now: float) -> void:
@@ -70,6 +73,9 @@ func _process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = 0.5
 		refresh()
+	elif is_instance_valid(_rising) and _rising.more():
+		_rising = null
+		_look = minf(_look, 0.1)
 	if not _pending.is_empty():
 		var s := _pending[0]
 		run_ahead(s, 60)
@@ -110,7 +116,7 @@ func run_ahead(s: SignalSite, ticks: int) -> void:
 
 ## Ready now, for a jump across the map.
 func finish() -> void:
-	refresh()
+	refresh(true)
 	for s in _pending:
 		run_ahead(s, 5000)
 		if views.has(s.id):
@@ -118,7 +124,8 @@ func finish() -> void:
 	_pending.clear()
 
 
-func refresh() -> void:
+func refresh(all := false) -> void:
+	var busy := false
 	for s in sites:
 		var far := Vector2(s.at.x - focus.x, s.at.z - focus.z).length()
 		if not s.awake and far < WAKE:
@@ -140,19 +147,30 @@ func refresh() -> void:
 			awake.erase(s)
 			_pending.erase(s)
 			s.catch_up = 0
-		if not views.has(s.id) and far < DRAW:
-			var v := SiteView.new(s)
-			add_child(v)
-			views[s.id] = v
+		if far < DRAW and not cabs.has(s.id) and not busy:
+			busy = not all
+			if not views.has(s.id):
+				if is_instance_valid(_rising):
+					_rising.complete()
+				var slowly := not all and far > SOON
+				var v := SiteView.new(s, slowly)
+				add_child(v)
+				views[s.id] = v
+				_rising = v if slowly else null
+				if slowly:
+					continue   # its cabinet comes with the next look
+			elif views[s.id] == _rising:
+				_rising.complete()
+				_rising = null
 			var c := Cabinet3D.new(s)
 			add_child(c)
 			cabs[s.id] = c
-			break
 		elif views.has(s.id) and far > DRAW + 120.0:
 			views[s.id].queue_free()
 			views.erase(s.id)
-			cabs[s.id].queue_free()
-			cabs.erase(s.id)
+			if cabs.has(s.id):
+				cabs[s.id].queue_free()
+				cabs.erase(s.id)
 
 
 ## Draws a site again after something on it has been changed.
