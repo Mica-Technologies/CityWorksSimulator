@@ -43,6 +43,7 @@ func _init() -> void:
 	id = "engine"
 	title = "Firefighter"
 	icon = "flame"
+	group = "Emergency services"
 	company = "Fire Department, Engine %d" % UNIT
 	home = "station_%d" % UNIT
 	channel = "Fire"

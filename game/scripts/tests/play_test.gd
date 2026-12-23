@@ -205,35 +205,45 @@ func _menus() -> void:
 	for t: String in ["settings", "tablet", "pause"]:
 		w.show_(t)
 		await show.call("m_large_" + t)
-	# The front page has the most on it: also at the largest size the settings allow.
-	# Trades that are not there yet stand in for the ones to come.
+	# The front page has the most on it: in both looks, in a small window, and at the largest size the settings
+	# allow. Trades that are not there yet stand in for the ones to come.
+	w._was = "title"
 	var more: Array[Crew] = []
 	for i in maxi(0, 18 - game.crews.size()):
 		var c := Crew.new()
 		c.id = "more_%d" % i
 		c.title = "Another trade"
-		c.icon = "wrench"
+		c.group = Windows.GROUPS[i % Windows.GROUPS.size()]
 		game.crews[c.id] = c
 		more.append(c)
-	for size: float in [1.0, 1.4, 1.6]:
-		GameState.ui_scale = size
-		GameState.save_settings()
-		w._asked = ""
-		w.show_("title")
-		await show.call("m_title_%d" % roundi(size * 100.0))
-		await _every_trade(w)
-		await pic("m_title_%d_end" % roundi(size * 100.0))
-		w._asked = "fire"
-		w.show_("title")
-		await show.call("m_trade_%d" % roundi(size * 100.0))
-		w._asked = ""
-	w.show_("title")
+	for size: Array in [[1600, 900, 1.0], [1600, 900, 1.4], [1600, 900, 1.6], [1280, 720, 1.0], [1280, 720, 1.4]]:
+		get_window().size = Vector2i(size[0], size[1])
+		GameState.ui_scale = size[2]
+		for mode: String in ["dark", "light"]:
+			GameState.colours = 1 if mode == "dark" else 2
+			GameState.save_settings()
+			await frames(4)
+			var name_ := "m_title_%d_%d_%s" % [size[1], roundi(size[2] * 100.0), mode]
+			w._asked = ""
+			w.show_("title")
+			await show.call(name_)
+			await _every_trade(w)
+			await pic(name_ + "_end")
+			w._asked = "fire"
+			w.show_("title")
+			await show.call(name_ + "_trade")
+			w._asked = ""
+	get_window().size = Vector2i(1600, 900)
+	GameState.ui_scale = 1.0
+	GameState.save_settings()
 	for c in more:
 		game.crews.erase(c.id)
 		c.free()
+	w.show_("title")
 
 
-## Every trade on the front page can be brought into view with the keyboard, the whole card of it.
+## Every trade on the front page can be brought into view with the keyboard, the whole card of it, and a
+## gamepad gets from the first to the last and on to the foot.
 func _every_trade(w: Windows) -> void:
 	var opens := w._root.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Open")
 	ok(opens.size() == game.crews.size() + 1, "the front page has every trade: %d" % opens.size())
@@ -244,7 +254,27 @@ func _every_trade(w: Windows) -> void:
 		var c: Node = b
 		while c and not c is ScrollContainer:
 			c = c.get_parent()
-		ok(c == null or (c as Control).get_global_rect().grow(1.0).encloses(card.get_global_rect()), "a trade comes into view: %s" % card.get_global_rect())
+		ok(c != null and (c as Control).get_global_rect().grow(1.0).encloses(card.get_global_rect()), "a trade comes into view: %s in %s" % [card.get_global_rect(), (c as Control).get_global_rect()])
+	opens[0].grab_focus()
+	await frames(4)
+	var been := {}
+	for i in 30:
+		been[get_viewport().gui_get_focus_owner()] = true
+		for down: bool in [true, false]:
+			var e := InputEventJoypadButton.new()
+			e.button_index = JOY_BUTTON_DPAD_DOWN
+			e.pressed = down
+			Input.parse_input_event(e)
+			await frames(2)
+	var at := get_viewport().gui_get_focus_owner() as Button
+	ok(at != null and at.text in ["Settings", "Play together", "Credits", "Quit"], "a gamepad gets down to the foot: %s" % (at.text if at else "nowhere"))
+	var grids := {}
+	for b: Button in opens:
+		if been.has(b):
+			grids[b.get_parent().get_parent().get_parent()] = true
+	ok(grids.size() == Windows.GROUPS.size(), "through every kind of trade: %d" % grids.size())
+	opens[-1].grab_focus()
+	await frames(4)
 
 
 func _scrolled(c: Node) -> bool:

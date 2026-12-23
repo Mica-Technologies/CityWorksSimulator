@@ -26,6 +26,7 @@ func _init() -> void:
 	channel = "Fire"
 	title = "Life safety"
 	icon = "alarm"
+	group = "Emergency services"
 	company = COMPANY
 	blurb = "Fire alarms, sprinklers and emergency lights in the city's buildings."
 	pitch = "You're a life safety technician at Lanternfield Life Safety. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 rolls for nothing."
