@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { findGodot } from './godot.mjs';
 const root = path.resolve(import.meta.dirname, '..'), logs = path.join(root, 'export', 'test-logs');
-const godot = process.argv[2] || path.join(os.homedir(), 'Tools', 'Godot', '4.8', 'Godot_v4.8-stable_win64_console.exe');
+const godot = findGodot(process.argv[2]);
 const wide = Number(process.argv[3]) || Math.max(1, Math.floor(os.availableParallelism() / 2));
 fs.mkdirSync(logs, { recursive: true });
 // Godot goes on after a script error and still leaves with 0, so what it says counts too.
