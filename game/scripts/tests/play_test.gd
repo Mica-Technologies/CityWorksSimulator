@@ -231,8 +231,13 @@ func _scrolled(c: Node) -> bool:
 
 
 func pic(name_: String) -> void:
-	await frames(12)
-	await RenderingServer.frame_post_draw
+	# A system may leave a window that is behind others undrawn, and then no drawing would ever be done to
+	# wait for: ask for it.
+	for i in 12:
+		await get_tree().process_frame
+		if not DisplayServer.window_can_draw():
+			RenderingServer.force_draw()
+	RenderingServer.force_draw()
 	get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s.jpg" % name_, 0.9)
 
 
@@ -597,7 +602,7 @@ func _walkers() -> void:
 			var man := s.lit(s.ped_lamps[pj][1])
 			ok(man == (want[1] == "walk") and hand == (want[1] != "walk"), "crosswalk %s: hand %s, walk %s" % [want[1], hand, man])
 			ok((s.ctl.countdown(ph) >= 0) == (want[1] == "clear"), "crosswalk %s: countdown %d" % [want[1], s.ctl.countdown(ph)])
-			await RenderingServer.frame_post_draw
+			RenderingServer.force_draw()
 			get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_ped_%s.jpg" % want[1], 0.92)
 		eye.look_at_from_position(mid + f * 16.0 - Vector3(0, 1.1, 0), mid - Vector3(0, 0.6, 0))
 		await pic("ped_far")
@@ -1825,7 +1830,7 @@ func _crash(sorts: Array) -> void:
 			if e.wrecks[0].global_position.distance_to(cam.global_position) > 5.0:
 				cam.look_at(e.wrecks[0].global_position + Vector3(0, 0.6, 0))
 			if not shots.is_empty() and (Time.get_ticks_msec() - t1) / 1000.0 > shots[0]:
-				await RenderingServer.frame_post_draw
+				RenderingServer.force_draw()
 				get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_%s_%d.jpg" % [how, 5 - shots.size()], 0.9)
 				shots.pop_front()
 		print("heights ", e.wrecks.map(func(x: Wreck) -> Array: return [snappedf(x.global_position.y - game.main.world.ground(x.global_position, x.global_position.y, x.global_position.y + 0.3), 0.01), x.global_basis.y.snappedf(0.01)]))
