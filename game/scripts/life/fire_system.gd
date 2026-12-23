@@ -304,6 +304,7 @@ func initiate(device: Node, description: String) -> void:
 		changed.emit()
 		return
 	log_event("ALARM  " + description)
+	drill = false    # whatever began as a drill, this is an alarm like any other
 	alarm_zones[zone if zone_option(zone, "selective") else "*"] = true
 	if in_alarm and not silenced:
 		# A new alarm still un-acknowledges the panel, as a real one does, and may bring in
