@@ -180,6 +180,46 @@ func _menus() -> void:
 	for t: String in ["settings", "tablet", "pause"]:
 		w.show_(t)
 		await show.call("m_large_" + t)
+	# The front page has the most on it: also at the largest size the settings allow.
+	# Trades that are not there yet stand in for the ones to come.
+	var more: Array[Crew] = []
+	for i in maxi(0, 18 - game.crews.size()):
+		var c := Crew.new()
+		c.id = "more_%d" % i
+		c.title = "Another trade"
+		c.icon = "wrench"
+		game.crews[c.id] = c
+		more.append(c)
+	for size: float in [1.0, 1.4, 1.6]:
+		GameState.ui_scale = size
+		GameState.save_settings()
+		w._asked = ""
+		w.show_("title")
+		await show.call("m_title_%d" % roundi(size * 100.0))
+		await _every_trade(w)
+		await pic("m_title_%d_end" % roundi(size * 100.0))
+		w._asked = "fire"
+		w.show_("title")
+		await show.call("m_trade_%d" % roundi(size * 100.0))
+		w._asked = ""
+	w.show_("title")
+	for c in more:
+		game.crews.erase(c.id)
+		c.free()
+
+
+## Every trade on the front page can be brought into view with the keyboard, the whole card of it.
+func _every_trade(w: Windows) -> void:
+	var opens := w._root.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Open")
+	ok(opens.size() == game.crews.size() + 1, "the front page has every trade: %d" % opens.size())
+	for b: Button in opens:
+		b.grab_focus()
+		await frames(4)
+		var card: Control = b.get_parent().get_parent()
+		var c: Node = b
+		while c and not c is ScrollContainer:
+			c = c.get_parent()
+		ok(c == null or (c as Control).get_global_rect().grow(1.0).encloses(card.get_global_rect()), "a trade comes into view: %s" % card.get_global_rect())
 
 
 func _scrolled(c: Node) -> bool:

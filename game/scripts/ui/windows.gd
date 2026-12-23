@@ -277,6 +277,7 @@ func _scroll(v: VBoxContainer) -> VBoxContainer:
 	var s := ScrollContainer.new()
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s.follow_focus = true
 	v.add_child(s)
 	var m := MarginContainer.new()
 	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1029,7 +1030,9 @@ func _title() -> void:
 	var g := GradientTexture2D.new()
 	g.gradient = Gradient.new()
 	g.gradient.colors = PackedColorArray([Color(UI.BG, 0.95), Color(UI.BG, 0.93), Color(UI.BG, 0.0)])
-	g.gradient.offsets = PackedFloat32Array([0.0, 0.44, 0.68])
+	# Dark as far as the words go, however large they are.
+	var edge := 704.0 / get_viewport().get_visible_rect().size.x
+	g.gradient.offsets = PackedFloat32Array([0.0, minf(edge, 0.98), minf(edge * 1.55, 1.0)])
 	g.width = 512
 	shade.texture = g
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1043,7 +1046,8 @@ func _title() -> void:
 	v.offset_bottom = -40
 	v.add_theme_constant_override("separation", 14)
 	_root.add_child(v)
-	v.add_child(UI.wordmark())
+	# With large words there is little height, and the list of trades needs it more than the name does.
+	v.add_child(UI.wordmark(clampf(get_viewport().get_visible_rect().size.y / 800.0, 0.6, 1.0)))
 	var gap := Control.new()
 	gap.custom_minimum_size.y = 14
 	v.add_child(gap)
@@ -1054,10 +1058,6 @@ func _title() -> void:
 		var page := _scroll(v)
 		page.add_theme_constant_override("separation", 14)
 		_trade_page(page, _asked)
-	var push := Control.new()
-	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	push.visible = _asked == ""
-	v.add_child(push)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)
 	v.add_child(foot)
@@ -1108,9 +1108,12 @@ func _front(v: VBoxContainer) -> void:
 	row.columns = 2 if trades.size() < 5 else 3
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 12)
-	v.add_child(row)
 	if Party.on:
 		v.add_child(_words(game.together.line(), 18, UI.GREEN))
+	# There are more trades than fit: they scroll, and the foot stays.
+	var page := _scroll(v)
+	page.add_child(row)
+	var view := page.get_parent().get_parent() as ScrollContainer
 	var small := trades.size() > 3
 	for t: String in trades:
 		var p := PanelContainer.new()
@@ -1131,9 +1134,15 @@ func _front(v: VBoxContainer) -> void:
 		c.add_child(text)
 		var story := _story(t)
 		c.add_child(UI.label(story[0] if not story.is_empty() else "Not started", 18))
-		c.add_child(_button("Open", func() -> void:
+		var open := _button("Open", func() -> void:
 			_asked = t
-			show_("title"), last.is_empty() and t == "signal"))
+			show_("title"), last.is_empty() and t == "signal")
+		c.add_child(open)
+		# The keyboard brings the whole card into view, name and all, once the page has its size.
+		open.focus_entered.connect(func() -> void:
+			await get_tree().process_frame
+			if is_instance_valid(p) and p.is_inside_tree():
+				view.ensure_control_visible(p))
 
 
 func _blurb(t: String) -> String:
