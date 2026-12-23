@@ -74,6 +74,9 @@ func state(id: String) -> String:
 
 
 func pass_(m: float) -> void:
+	for e: Variant in egress.values():
+		if is_instance_valid(e):
+			e.pass_(m)
 	minutes += m
 
 

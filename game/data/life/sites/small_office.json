@@ -1483,6 +1483,15 @@
     18
    ],
    "face": "e"
+  },
+  {
+   "id": "emergency_light_twin_head_white",
+   "at": [
+    10.3,
+    2.5,
+    18
+   ],
+   "face": "e"
   }
  ],
  "signs": "own",

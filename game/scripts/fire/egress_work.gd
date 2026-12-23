@@ -259,19 +259,19 @@ static func coach(c: FireCoach, e: Egress, f: Dictionary) -> void:
 				c._add("press", u.died or u.test_t >= 0.0, ["use", "dev"], "Press TEST on the %s." % spot(u), "With the power on you cannot see that a battery is worn out. TEST takes the power away.", "", u.d)
 				if not u.died:
 					c._add("press_wait", false, ["wait"], "Watch the lamps.")
-				c._fetch("elight_battery")
+				c._van("elight_battery")
 			c._add("fit", fixed, ["use", "dev"], "Fit the new battery.", "", "It went dark in seconds: the battery", u.d)
 			_test(c, u, "In a real power cut it has to last an hour and a half.")
 		"el_charger":
 			c._add("volts", c._seen.has("volts") or fixed, ["meter", "dev"], "Meter the %s with the dark charge lamp." % FireKit.title(u.d), "120 volts in and a flat battery: the charger. 0 volts in: a breaker or a wire.", "120 V in, and the battery is flat", u.d)
 			if not fixed:
-				c._fetch("charger_board", "A new battery alone would be flat again in a week.")
+				c._van("charger_board", "A new battery alone would be flat again in a week.")
 			c._add("fit", fixed, ["use", "dev"], "Fit the new charger board.", "", "Charge lamp green", u.d)
 			_test(c, u, "")
 		"el_lamp":
 			if not fixed:
 				c._add("press", j.get("tested", {}).has(u) or u.test_t >= 0.0, ["use", "dev"], "Press TEST on the %s." % spot(u), "Look at both heads.", "", u.d)
-				c._fetch("lamp_head", "One is bright and the other stays dark.")
+				c._van("lamp_head", "One is bright and the other stays dark.")
 			c._add("fit", fixed, ["use", "dev"], "Fit the new head.", "", "One of its lamps was dead", u.d)
 			_test(c, u, "")
 		"el_aim":
@@ -290,7 +290,7 @@ static func coach(c: FireCoach, e: Egress, f: Dictionary) -> void:
 			c._add("light", e.lights, ["use", "lights"], "And the lights on again.")
 		"el_90":
 			if not fixed:
-				c._fetch("elight_battery", "The inspector's list names it: the %s went dark after three quarters of an hour." % spot(u))
+				c._van("elight_battery", "The inspector's list names it: the %s went dark after three quarters of an hour." % spot(u))
 			c._add("fit", fixed, ["use", "dev"], "Fit the new battery in the %s." % spot(u), "Thirty seconds prove nothing about ninety minutes. It is worn, though it looks well.", "A new battery", u.d)
 			_test(c, u, "")
 		"el_breaker":
@@ -301,17 +301,17 @@ static func coach(c: FireCoach, e: Egress, f: Dictionary) -> void:
 					break
 		"ex_dark":
 			if not fixed:
-				c._fetch("sign_strip", "It has power and its battery is good. The strip of lights behind the letters has failed.")
+				c._van("sign_strip", "It has power and its battery is good. The strip of lights behind the letters has failed.")
 			c._add("fit", fixed, ["use", "dev"], "Fit the new strip in the %s." % spot(u), "", "A new strip", u.d)
 			_look(c, u, "The letters have to be readable from 100 feet away.")
 		"ex_arrow":
 			if not fixed:
-				c._fetch("sign_face", "Smoke takes away everything but the sign. People will follow the arrow.")
+				c._van("sign_face", "Smoke takes away everything but the sign. People will follow the arrow.")
 			c._add("fit", fixed, ["use", "dev"], "Change the face of the %s." % spot(u), "Its arrow points away from the nearest door out.", "The arrow points to the way out", u.d)
 			_look(c, u, "Read it as a stranger would.")
 		"ex_missing":
 			if not fixed:
-				c._fetch("exit_sign")
+				c._van("exit_sign")
 			c._add("fit", fixed, ["use", "base"], "Hang the new sign over the door.", "Two screws and two capped wires show where it was.", "The sign is back")
 			if u.usable():
 				_test(c, u, "New out of the box is not yet tested.")
@@ -373,7 +373,7 @@ static func _flaw(c: FireCoach, e: Egress, f: Dictionary) -> void:
 		return
 	var need: String = {"elight_battery": "elight_battery", "el_90": "elight_battery", "el_charger": "charger_board", "el_lamp": "lamp_head", "ex_dark": "sign_strip", "ex_arrow": "sign_face"}.get(f.type, "")
 	if need != "":
-		c._fetch(need, "The %s: %s." % [spot(u), str(FireTrade.cause(f.type)).to_lower()])
+		c._van(need, "The %s: %s." % [spot(u), str(c.game.alarm.cause(f.type)).to_lower()])
 		c._add("mend", false, ["use", "dev"], "Fit it in the %s." % spot(u), "", "", u.d)
 	else:
 		c._add("mend", false, ["hold", "dev"], "Turn the head of the %s back to the floor." % spot(u), "It lights the ceiling, and nobody walks there.", "", u.d)

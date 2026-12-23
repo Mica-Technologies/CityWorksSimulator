@@ -96,11 +96,17 @@ func _draw() -> void:
 		var p := _to(q.at(q.d.size[0] / 2.0, 0.0, q.d.size[1] / 2.0))
 		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(0.1, 0.1, 0.12))
 		draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), Color("b23a30"))
-		if game.alarm.mine():
-			if game.alarm.active.get("place") == q:
-				_flag(p, UI.RED)
+		if scale_ > 0.28 or q.d.get("trade", "") == game.trade or game.trade == "fire":
 			draw_string_outline(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.WHITE)
 			draw_string(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
+	if game.crew:
+		for m: Array in game.crew.marks():
+			draw_circle(_to(m[0]), 5.5, Color(0.1, 0.1, 0.12))
+			draw_circle(_to(m[0]), 4.0, m[2])
+		for j: Dictionary in game.crew.open:
+			_flag(_to(game.crew.spot(j).at), UI.AMBER)
+		if not game.crew.active.is_empty():
+			_flag(_to(game.crew.spot(game.crew.active).at), UI.RED)
 	# The truck is square and you are round, so nobody has to tell them by colour.
 	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, Color("0b1420"), true)
 	if game.player.truck == null:

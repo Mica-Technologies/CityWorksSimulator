@@ -41,6 +41,7 @@ func alarm_b() -> void:
 
 ## Emergency lights and exit signs: every kind of fault, and both rounds.
 func alarm_d() -> void:
+	await game.visit(at_(), false)
 	await egress_facts()
 	await kinds(Egress.KINDS.keys() + ["el_month", "el_year"])
 
@@ -49,7 +50,7 @@ func alarm_d() -> void:
 func alarm_e() -> void:
 	var list := {"life": ["batteries", "el_lamp"], "restaurant": ["ext_used", "ex_dark"], "hospital": ["nac_dead", "el_charger", "el_month"], "midrise": ["pull_latched", "ex_arrow"],
 		"school": ["ground", "el_aim"], "mall": ["detector_dusty", "el_breaker"], "hotel": ["device_missing", "ex_missing"], "station_2": ["ac_power", "ex_blocked"], "factory": ["inspect"], "apartments": ["el_year"]}
-	t.ok(game.alarm.home().id == "life", "the van starts at its own shop")
+	t.ok(game.alarm.base().id == "life", "the van starts at its own shop")
 	for id: String in list:
 		if GameState.args.has("place") and GameState.args.place != id:
 			continue
@@ -57,6 +58,11 @@ func alarm_e() -> void:
 		_count = 0
 		var from := Time.get_ticks_msec()
 		await game.visit(at_(), false)
+		var began := Time.get_ticks_usec()
+		for i in 20:
+			game.alarm._look() if not game.alarm.active.is_empty() else null
+			at_().builder.devices()
+		print("  one look at every device: %.2f ms" % [(Time.get_ticks_usec() - began) / 20000.0])
 		t.ok(at_().ready and at_().gap(p.global_position) < 1.0, "%s: parked on its lot" % id)
 		var d := at_().door() - p.global_position
 		print("  %s: up in %.1f s, %d devices, the door is %d m from the van, the van %.1f m up" % [id, (Time.get_ticks_msec() - from) / 1000.0, at_().builder.devices().size(), int(d.length()), game.truck.global_position.y - at_().d.origin[1]])
@@ -67,6 +73,8 @@ func alarm_e() -> void:
 
 
 func kinds(list: Array) -> void:
+	if not at_().ready:
+		await game.visit(at_(), false)
 	for k: String in list:
 		if GameState.args.has("only") and GameState.args.only != k:
 			continue
@@ -426,6 +434,7 @@ func egress_facts() -> void:
 # ---------------------------------------------------------------- the rest
 
 func alarm_c() -> void:
+	await game.visit(at_(), false)
 	await false_alarm()
 	await days()
 	await pages()

@@ -1,37 +1,20 @@
 class_name FirePages
-extends RefCounted
+extends CrewPages
 ## The life safety technician's pages: the calls, the telephone, the building, the office. The windows
 ## round them are those of the signal trade.
 
 const TABS := ["Jobs", "Phone", "Map", "Parts", "Office", "Guide"]
 const PRACTICE := ["Jobs", "Phone", "Map", "Guide"]
 
-var w: Windows
-var game: Game
-var _choices: Array = []
-var _cause := ""
 
-
-func _init(windows: Windows) -> void:
-	w = windows
-	game = w.game
-
-
-func tab(name_: String, v: VBoxContainer) -> void:
+func tab(name_: String, v: VBoxContainer) -> bool:
 	match name_:
 		"Jobs": _calls(v)
 		"Phone": _phone(v)
 		"Map": _map(v)
 		"Office": _office(v)
-
-
-func _again() -> void:
-	w.show_("tablet")
-
-
-func _go(name_: String) -> void:
-	w._tab = name_
-	_again()
+		_: return false
+	return true
 
 
 func far(p: Premises.Place) -> float:
@@ -57,18 +40,18 @@ func _calls(v: VBoxContainer) -> void:
 		c.add_child(w._words("\"%s\"" % j.text, 17))
 		var go := w._button("Take the call", func() -> void:
 			t.take(j)
-			_again(), j == t.open[0])
+			again(), j == t.open[0])
 		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(go)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 8)
 	foot.add_child(w._button("Wait an hour", func() -> void:
 		game.pass_time(60.0)
-		_again()))
+		again()))
 	foot.add_child(w._button("Other calls", func() -> void:
 		t.open.clear()
 		t.fill()
-		_again()))
+		again()))
 	b.add_child(foot)
 	if not t.practice:
 		return
@@ -79,7 +62,7 @@ func _calls(v: VBoxContainer) -> void:
 	for k: Array in [["inspect", "Fire alarm, yearly"], ["el_month", "Emergency lights, monthly"], ["el_year", "Emergency lights, ninety minutes"]]:
 		ins.add_child(w._button(k[1], func() -> void:
 			t.take(t.make(k[0]))
-			_again()))
+			again()))
 	b.add_child(UI.label("Practice a fault", 20, UI.TEXT, true))
 	b.add_child(w._words("Pick one, and press %s at any time to be walked through it step by step. The guided lessons start from the beginning." % Keys.title("coach"), 17, UI.MUTED))
 	var learn := w._button("Guided lessons", func() -> void: w.show_("lessons"))
@@ -91,7 +74,7 @@ func _calls(v: VBoxContainer) -> void:
 			continue
 		grid.add_child(w._button(FireFaults.CAUSES[k], func() -> void:
 			t.take(t.make(k))
-			_again()))
+			again()))
 	b.add_child(grid)
 
 
@@ -107,29 +90,27 @@ func _active(b: VBoxContainer) -> void:
 		row.add_child(w._button("Skip the drive", func() -> void:
 			w.close()
 			game.visit(j.place, true)))
-	row.add_child(w._button("Call the station", _go.bind("Phone"), false, "sound"))
+	row.add_child(w._button("Call the station", go.bind("Phone"), false, "sound"))
 	row.add_child(w._button("Stop the walk-through" if game.fire_coach.on else "Walk me through it", func() -> void:
 		game.fire_coach.turn(not game.fire_coach.on)
 		if game.fire_coach.on:
 			w.close()
 		else:
-			_again(), not game.fire_coach.on and not t.ready_to_close()))
+			again(), not game.fire_coach.on and not t.ready_to_close()))
 	row.add_child(w._button("Give up this call", func() -> void:
 		t.give_up()
-		_again()))
+		again()))
 	b.add_child(row)
 	b.add_child(UI.label("Before you leave", 20, UI.TEXT, true))
 	for c: Array in t.checks():
 		b.add_child(UI.check(c[0], c[1]))
 	b.add_child(UI.label("Service report", 20, UI.TEXT, true))
 	b.add_child(w._words("What was the cause?" if not FireTrade.round_(j.kind) else "What did you find?", 17, UI.MUTED))
-	if _choices.is_empty() or (j.kind if not FireTrade.round_(j.kind) else "none") not in _choices:
-		_choices = t.choices()
-		_cause = ""
+	causes()
 	var group := ButtonGroup.new()
 	for k: String in _choices:
 		var cb := Button.new()
-		cb.text = FireTrade.cause(k)
+		cb.text = game.alarm.cause(k)
 		cb.toggle_mode = true
 		cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		for look: String in ["pressed", "hover_pressed"]:
@@ -148,6 +129,19 @@ func _active(b: VBoxContainer) -> void:
 		b.add_child(w._words("The report can be filed when the checks above are done." if not FireTrade.round_(j.kind) else "The report can be filed when more than half is done, the panel is normal and the building is back in service. What you leave out counts against the inspection.", 17, UI.MUTED))
 
 
+func causes() -> Array:
+	var j := game.alarm.active
+	if _choices.is_empty() or (j.kind if not FireTrade.round_(j.kind) else "none") not in _choices:
+		_choices = game.alarm.choices()
+		_cause = ""
+	return _choices
+
+
+func file(said: String) -> void:
+	_cause = said
+	_file()
+
+
 func _file() -> void:
 	if _cause == "":
 		GameState.toast.emit("Pick the cause first." if not FireTrade.round_(game.alarm.active.kind) else "Say what you found first.", "warn")
@@ -155,8 +149,7 @@ func _file() -> void:
 	var lesson := game.fire_coach.lesson
 	var r := game.alarm.close(_cause)
 	_choices = []
-	w.open_ = "result"
-	w._clear()
+	w.show_result()
 	var v := w._panel("", 760, 0)
 	v.add_child(UI.label("Report filed", 34, UI.TEXT, true))
 	v.add_child(UI.label("%s, %s" % [r.title, r.place.d.name], 17, UI.MUTED))
@@ -176,7 +169,7 @@ func _file() -> void:
 		v.add_child(w._button("On to the next lesson", func() -> void: w.show_("lessons"), true))
 	v.add_child(w._button("Carry on" if lesson == "" else "Practise on my own", func() -> void:
 		game.alarm.fill()
-		_go("Jobs"), lesson == ""))
+		go("Jobs"), lesson == ""))
 	w._focus.call_deferred()
 
 
@@ -185,7 +178,13 @@ func _file() -> void:
 func _phone(v: VBoxContainer) -> void:
 	var b := w._scroll(v)
 	var watch := game.watch
-	for p in game.main.premises.places:
+	# The building of the job, those with something going on, and the one you stand in.
+	var me := game.player.global_position
+	var list: Array = game.main.premises.places.filter(func(p: Premises.Place) -> bool: return is_same(p, game.alarm.active.get("place")) or watch.on_test(p.id) or watch.state(p.id) != "" or p.gap(me) < 40.0)
+	list.sort_custom(func(a: Premises.Place, c: Premises.Place) -> bool: return is_same(a, game.alarm.active.get("place")) and not is_same(c, a))
+	if list.is_empty():
+		b.add_child(w._words("Take a call first. The station wants to know which building it is about."))
+	for p: Premises.Place in list:
 		b.add_child(UI.label("Monitoring station", 24, UI.TEXT, true))
 		var on := watch.on_test(p.id)
 		var st := watch.state(p.id)
@@ -197,26 +196,26 @@ func _phone(v: VBoxContainer) -> void:
 		if st == "calling":
 			row.add_child(w._button("It is a false alarm. Send nobody", func() -> void:
 				watch.cancel(p)
-				_again(), true))
+				again(), true))
 		if on:
 			row.add_child(_id(w._button("Put it back in service", func() -> void:
 				watch.restore(p)
 				if p.ready:
 					game.alarm.tell_people(p, false)
-				_again(), true), "restore"))
+				again(), true), "restore"))
 			row.add_child(w._button("Another hour", func() -> void:
 				watch.test(p, 60.0 + (watch._until[p.id] - watch.minutes))
-				_again()))
+				again()))
 		else:
 			row.add_child(_id(w._button("Put it on test for two hours", func() -> void:
 				watch.test(p, 120.0)
-				_again(), st != "calling"), "test"))
+				again(), st != "calling"), "test"))
 		b.add_child(UI.label("Front desk, %s" % p.d.name, 24, UI.TEXT, true))
 		var told: bool = p.ready and p.fire.people_told
 		b.add_child(w._words("They know it is a test, and stay at their desks." if told else ("They have not been told. If the horns sound, everybody walks out." if p.ready else "Tell them when you are there."), 18, UI.GREEN if told else UI.MUTED))
 		var tell := _id(w._button("Tell them you are testing" if not told else "Tell them you have finished", func() -> void:
 			game.alarm.tell_people(p, not told)
-			_again()), "people")
+			again()), "people")
 		tell.disabled = not p.ready
 		tell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(tell)
@@ -238,7 +237,7 @@ func _map(v: VBoxContainer) -> void:
 	var m := StreetMap.new(game)
 	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(m)
-	var p: Premises.Place = game.alarm.active.get("place", game.alarm.home())
+	var p: Premises.Place = game.alarm.active.get("place", game.alarm.base())
 	var a := game.player.global_position
 	var at: Vector3 = p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0)
 	m.centre((a + at) / 2.0, clampf(420.0 / maxf(300.0, a.distance_to(at)), 0.06, 0.9))
@@ -299,11 +298,11 @@ func _office(v: VBoxContainer) -> void:
 			var n := t.days_to(p, k[0])
 			line.add_child(w._words("%s: %s." % [k[1], "due in %d day%s" % [n, "" if n == 1 else "s"] if n > 0 else "due now"], 17, UI.MUTED if n > k[2] else UI.AMBER))
 			if t.active.is_empty():
-				var go := w._button("Do it now", func() -> void:
+				var now := w._button("Do it now", func() -> void:
 					t.take(t.inspection(p, k[0]))
-					_go("Jobs"))
-				go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-				line.add_child(go)
+					go("Jobs"))
+				now.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				line.add_child(now)
 	b.add_child(UI.label("Service record", 20, UI.TEXT, true))
 	if t.record.is_empty():
 		b.add_child(w._words("Nothing yet.", 17, UI.MUTED))

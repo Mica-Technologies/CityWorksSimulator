@@ -814,6 +814,8 @@ func interaction_text() -> String:
 	var names := Catalogue.sound_names(device_id)
 	if names.size() > 1:
 		return "[R] Change tone: %s" % names[sound_index]
+	if Catalogue.is_notifier(device_id):
+		return label()
 	return ""
 
 
