@@ -58,7 +58,11 @@ func call_() -> void:
 	var preset := Graphics.matches()
 	if a.get("only") == "visit":
 		out.visit = await _visit()
-	for s: String in list if not a.get("only") in ["chunks", "visit"] else []:
+	if a.get("only") == "pictures":
+		out.pictures = await _pictures()
+	if a.get("only") == "back":
+		out.back = await _back()
+	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back"] else []:
 		t.ok(has_method("_" + s), "there is a scene called " + s)
 		if not has_method("_" + s):
 			continue
@@ -505,9 +509,7 @@ func _room_fire() -> bool:
 # ---------------------------------------------------------------- memory
 
 ## One building after another, all over the city: what is held must level off and not climb with every visit.
-const ROUND := ["hospital", "school", "mall", "factory", "hotel", "apartments", "retail", "restaurant", "headquarters", "signals", "dpw", "power", "bus", "station_2", "life", "metro", "store_1", "city_school", "midrise", "hospital"]
-## Video memory each preset may hold, in MB, whatever has been visited.
-const VIDEO_MOST := [900.0, 1200.0, 1500.0, 2000.0]
+const ROUND := ["hospital", "school", "mall", "factory", "hotel", "apartments", "retail", "restaurant", "headquarters", "signals", "dpw", "power", "bus", "station_2", "life", "metro", "store_1", "city_school", "midrise", "fuel_4", "store_2", "hospital", "street"]
 
 func _visit() -> Array:
 	var rows := []
@@ -524,10 +526,13 @@ func _visit() -> Array:
 		print("VISIT %s video %5.0f (pictures %5.0f, shapes %5.0f)  memory %5.0f  held %5.0f  %d buildings up, %d nodes, %d resources" % [id.rpad(14), m.video_mb, m.texture_mb, m.buffer_mb, m.static_mb, m.get("held_mb", 0.0), m.up, m.nodes, m.resources])
 		if GameState.args.has("held"):
 			_held()
-	_set_time(11.0)
+	await _corner(20, 11.0)
 	await note.call("street")
-	for id: String in ROUND:
-		if id == "metro":
+	var round_: Array = str(GameState.args.places).split(",") if GameState.args.has("places") else ROUND
+	for id: String in round_:
+		if id == "street":
+			await _corner(20, 11.0)
+		elif id == "metro":
 			await _metro_station()
 		else:
 			var pl: Premises.Place = game.main.premises.find(id)
@@ -538,11 +543,74 @@ func _visit() -> Array:
 			var d := pl.door()
 			p.global_position = d + (pl.at(pl.d.size[0] / 2.0, 0.0, pl.d.size[1] / 2.0) - d).normalized() * 3.0 + Vector3(0, 0.1, 0)
 		await note.call(id)
-	var most: float = VIDEO_MOST[clampi(Graphics.matches(), 0, 3)]
+	var most: float = Premises.MOST[clampi(Graphics.matches(), 0, 3)]
 	var top: float = rows.map(func(m: Dictionary) -> float: return m.video_mb).max()
 	if DisplayServer.get_name() != "headless":
 		t.ok(top < most, "video memory stays under %.0f MB, %.0f at most" % [most, top])
 	return rows
+
+
+## What the pictures the renderer keeps for itself take, by turning one thing off at a time. Those are most of what a
+## high preset holds: the frame in several layers, the shadows, the light that is thrown back.
+func _pictures() -> Dictionary:
+	await _corner(20, 21.0)
+	await _loaded()
+	var mb := func() -> float: return Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
+	var r := {"all": mb.call()}
+	print("PICTURES  all %.0f MB, video %.0f" % [r.all, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+	for k: String in Graphics.LEVELS:
+		var was: int = GameState.get(k)
+		if k == "view_chunks":
+			continue
+		var from: float = mb.call()
+		GameState.set(k, 0)
+		GameState.apply()
+		await t.frames(20)
+		r[k] = from - mb.call()
+		GameState.set(k, was)
+		GameState.apply()
+		await t.frames(20)
+		print("PICTURES  %s %d -> 0: %.1f MB, and %.1f back on" % [k.rpad(16), was, r[k], mb.call() - from])
+	t.get_window().size = Vector2i(960, 540)
+	await t.frames(20)
+	r.quarter = mb.call()
+	t.get_window().size = Vector2i(1920, 1080)
+	await t.frames(20)
+	print("PICTURES  in a window a quarter the size: %.0f MB" % r.quarter)
+	for v: Viewport in t.get_tree().root.find_children("*", "SubViewport", true, false):
+		print("PICTURES  screen %s of %s" % [v.size, v.get_parent().name])
+	return r
+
+
+## What it does to the frames when a building goes up in the distance: the first time, and again after it was taken down.
+func _back() -> Dictionary:
+	var pl: Premises.Place = game.main.premises.find(str(GameState.args.get("places", "hotel")))
+	_set_time(11.0)
+	var mid := pl.at(pl.d.size[0] / 2.0, 0.0, pl.d.size[1] / 2.0)
+	var out_ := (Vector3(0, mid.y, 0) - mid).normalized()
+	var r := {}
+	for what: String in ["first", "again"]:
+		p.global_position = mid + out_ * 900.0 + Vector3(0, 40, 0)
+		p.velocity = Vector3.ZERO
+		p.process_mode = Node.PROCESS_MODE_DISABLED
+		await _wait(1.0)
+		await _loaded()
+		t.ok(not pl.ready, "it is down from far away")
+		var on := 900.0
+		while pl.gap(p.global_position) > Premises.BUILD + 8.0:
+			on -= 4.0
+			p.global_position = mid + out_ * on + Vector3(0, 40, 0)
+		await _wait(1.0)
+		await _loaded()
+		p.global_position -= out_ * 14.0
+		var began := Time.get_ticks_msec()
+		r[what] = await _watch(float(GameState.args.get("seconds", 12.0)))
+		t.ok(await _until(func() -> bool: return pl.ready, 60.0), "it is up")
+		print("BACK %s %s: a frame %.1f ms, slowest hundredth %.1f, worst %.1f, %d over 33 ms, up within %.1f s" % [pl.id, what, r[what].frame_ms, r[what].low1_ms, r[what].worst_ms, r[what].over_33ms, (Time.get_ticks_msec() - began) / 1000.0])
+		p.global_position = mid + out_ * 60.0
+		await _wait(2.0)
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	return r
 
 
 ## Whose shapes are held: everything in the tree that is drawn, each mesh counted once, by the part of the game it is in.

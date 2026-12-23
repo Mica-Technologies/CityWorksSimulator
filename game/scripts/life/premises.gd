@@ -7,6 +7,9 @@ const BUILD := 420.0        # metres from the lot
 const DROP := 560.0
 const SEE_IN := 70.0        # nearer than this the rooms show through the glass
 const WAKE := 90.0          # nearer than this people go about their day
+const SPARE := 445.0        # beyond this one is taken down early while the graphics card holds too much
+## Video memory the game means to stay under at each preset, in MB, at 1920 by 1080.
+const MOST := [900.0, 1200.0, 1500.0, 2000.0]
 
 class Place:
 	var id := ""
@@ -23,6 +26,7 @@ class Place:
 	var near := false
 	var awake := false
 	var glass := -1.0
+	var seen := 0               # when somebody was last close to it
 	var lamps_off := false      # somebody has turned the rooms' lights off
 
 	func rect() -> Rect2:
@@ -99,6 +103,7 @@ func _process(delta: float) -> void:
 	_t = 0.25
 	for p in places:
 		_look(p)
+	_ease(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0)
 	_thin_probes()
 	if sky and (absf(_lit.x - sky.daylight) > 0.02 or _lit.y != GameState.night):
 		refresh()
@@ -175,10 +180,12 @@ func _look(p: Place) -> void:
 		return
 	if not p.ready:
 		return
-	if far > DROP and not p.fire.busy() and not (wanted.is_valid() and wanted.call(p)):
+	if far > DROP and not _held(p):
 		take_down(p)
 		return
 	var near := far < SEE_IN + (12.0 if p.near else 0.0)
+	if near:
+		p.seen = Time.get_ticks_msec()
 	if near != p.near or not is_equal_approx(p.glass, GameState.night):
 		p.near = near
 		p.glass = GameState.night
@@ -201,6 +208,24 @@ func _look(p: Place) -> void:
 		Props.set_power(p.fire.power_on)
 
 
+## Over what the graphics card may hold, the building nobody has been near for longest goes first, one at a time.
+## None goes that would be built again at once.
+func _ease(held: float) -> void:
+	if held < MOST[clampi(GameState.quality, 0, 3)]:
+		return
+	var first: Place = null
+	for p in places:
+		if p.ready and p.gap(focus) > SPARE and (first == null or p.seen < first.seen) and not _held(p):
+			first = p
+	if first:
+		take_down(first)
+
+
+## Something goes on in it, or somebody is counting on it.
+func _held(p: Place) -> bool:
+	return p.fire.busy() or wanted.is_valid() and wanted.call(p)
+
+
 ## Takes a building down and remembers how it was left. All that was made for it goes with it.
 func take_down(p: Place) -> void:
 	p.kept = Kept.take(p)
@@ -211,6 +236,7 @@ func take_down(p: Place) -> void:
 	if GameState.player and GameState.player.fire_world == p.fire:
 		GameState.player.fire_world = null
 		GameState.player.map_builder = null
+	p.root.process_mode = Node.PROCESS_MODE_DISABLED
 	p.root.queue_free()
 	p.root = null
 	p.wiring = null
@@ -218,6 +244,10 @@ func take_down(p: Place) -> void:
 	p.near = false
 	p.awake = false
 	p.builder.let_go()
+	# As before it was ever built: its plan alone is some megabytes.
+	p.map = {}
+	p.fire = null
+	p.system = null
 
 
 func _build(p: Place) -> void:
