@@ -233,7 +233,7 @@ func _show_coach() -> void:
 	_mark.visible = _coach.visible
 	if s.is_empty():
 		return
-	_coach_top.text = "LESSON: " + str(Coach.LESSONS.get(c.lesson, FireCoach.LESSONS.get(c.lesson, [""]))[0]).to_upper() if c.lesson != "" else "WALK-THROUGH"
+	_coach_top.text = "LESSON: " + str((game.crew.lessons() if game.crew else Coach.LESSONS).get(c.lesson, [""])[0]).to_upper() if c.lesson != "" else "WALK-THROUGH"
 	_coach_do.text = Keys.fill(s.do)
 	_coach_why.text = Keys.fill(s.why)
 	_coach_foot.text = Keys.fill("{coach}  hides this")
@@ -387,8 +387,7 @@ func _process(delta: float) -> void:
 		_ring.visible = false
 	_meter.visible = Kit.tool == "meter" and pl.truck == null
 	_volts.text = pl.reading if pl.reading != "" else "0 V"
-	var fire := game.trade == "fire"
-	var names := [Keys.title("hands") + "  " + FireKit.TOOLS[0], Keys.title("keys") + "  " + FireKit.TOOLS[1], Keys.title("meter") + "  " + FireKit.TOOLS[2]] if fire else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
+	var names := [Keys.title("hands") + "  " + str(game.crew.tools[0]), Keys.title("keys") + "  " + str(game.crew.tools[1]), Keys.title("meter") + "  " + str(game.crew.tools[2])] if game.crew else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
 	for i in 3:
 		var on: bool = Kit.tool == Kit.TOOLS[i]
 		_tools[i].add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.ACCENT if on else UI.DARK.SURFACE, 0.95 if on else 0.8), 6, 8))
@@ -438,8 +437,9 @@ func _slow() -> void:
 		_job_way.visible = far > 45.0
 		_job_way.text = "%s   %s" % [distance(far), "ahead" if absf(turn) < 25 else ("behind you" if absf(turn) > 140 else ("to the right" if turn > 0 else "to the left"))]
 		_job_time.text = "%d min on the job, target %d" % [int(game.work.minutes), j.limit]
-		if j.has("place"):
-			_job_time.text += "\nStation: %s" % ("on test until " + clock(game.watch.until(j.place.id)) if game.watch.on_test(j.place.id) else "in service, alarms are real")
+		var more: String = game.crew.card_line(j) if game.crew else ""
+		if more != "":
+			_job_time.text += "\n" + more
 		var list: Array = game.work.checks()
 		for i in 7:
 			_checks[i].visible = GameState.help >= 1 and far < 120.0 and i < list.size()
@@ -459,8 +459,8 @@ func _slow() -> void:
 			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
 		elif not pl.perch.is_empty():
 			s = [[Keys.title("down"), "come down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
-		elif game.trade == "fire":
-			s = [[Keys.title("tablet"), "tablet and phone"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+		elif game.crew and not game.crew.hints().is_empty():
+			s = game.crew.hints()
 		else:
 			s = [[Keys.title("tablet"), "tablet"], [Keys.title("next_key"), "next key"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 		if not j.is_empty() and not game.helper.on:
