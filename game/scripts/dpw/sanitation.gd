@@ -631,7 +631,7 @@ func hints() -> Array:
 		return [[Keys.title("mop"), "lid"], [Keys.title("work"), "hold: tag it"]]
 	if h.aimed() is TrashItem:
 		return [[Keys.title("work"), "hold: tag it"]]
-	return [[Keys.title("tablet"), "tablet"], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
 
 
 func marks() -> Array:

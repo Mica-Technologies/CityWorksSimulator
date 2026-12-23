@@ -726,7 +726,7 @@ func card_line(_j: Dictionary) -> String:
 func hints() -> Array:
 	var k := hands.held
 	if k == "":
-		return [[Keys.title("tablet"), "tablet"], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
+		return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
 	var out := []
 	if RoadTruck.HOLDS.has(k):
 		out.append([Keys.title("use"), "set down"])
