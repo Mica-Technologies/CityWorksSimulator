@@ -609,7 +609,7 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 			if GameState.truck.can_reach(head_at[hi]):
 				GameState.truck.raise(head_at[hi], -fwd, site)
 			else:
-				GameState.toast.emit("The boom reaches 40 feet. Bring the truck closer.", "warn")
+				GameState.truck.fall_short(head_at[hi])
 	if absf(site.turned.get(hi, 0.0)) > 0.01:
 		u.label = name_ + ", turned out of line"
 		u.second_hint = func() -> String: return "Aim it again" if not GameState.player.perch.is_empty() else ""
@@ -740,7 +740,7 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 			if GameState.truck.can_reach(q.at):
 				GameState.truck.raise(q.at, q.out, site)
 			else:
-				GameState.toast.emit("The boom reaches 40 feet. Bring the truck closer.", "warn")
+				GameState.truck.fall_short(q.at)
 	u.hold = 1.8
 	var glass: bool = q.type in Sensors.PICTURE
 	u.second_hint = func() -> String:

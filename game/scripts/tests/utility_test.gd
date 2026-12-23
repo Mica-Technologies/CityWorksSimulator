@@ -245,7 +245,8 @@ func _places() -> void:
 	var part := int(GameState.args.places) if parts > 1 else 0
 	var seen := 0
 	game._moving = true
-	for k in range(keys.size() * part / parts, keys.size() * (part + 1) / parts):
+	# `--sample=40`: one square in forty, spread over the whole city. That is what the suite does each time.
+	for k in range(keys.size() * part / parts, keys.size() * (part + 1) / parts, int(GameState.args.get("sample", "1"))):
 		var list: Array = squares[keys[k]]
 		await game.settle(Vector3((keys[k].x + 0.5) * 200.0, list[0][1].y, (keys[k].y + 0.5) * 200.0))
 		game.main.traffic.clear()
@@ -254,7 +255,8 @@ func _places() -> void:
 			seen += 1
 			ok(_stands(q[1], q[2]), "the bucket gets to %s at %s" % [q[0], q[1]])
 	game._moving = false
-	print("  %d places in %d squares" % [seen, keys.size()])
+	ok(seen > 0, "there were places to look at")
+	print("  %d places of %d squares" % [seen, keys.size()])
 
 
 func _stands(to: Vector3, it: Vector3) -> bool:

@@ -56,6 +56,9 @@ for (const t of ['paving', 'road', 'sanitation', 'police']) jobs.push(['street-'
 for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,medic,road,snow,sanitation,engine,police,bus,zone,metro,tow']) jobs.push(['saving-' + p.split(',')[0], ['res://scenes/save_test.tscn', '--', '--test', `--only=${p}`]]);
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
+// That a truck can stand where its work is within reach, wherever the map puts it: a part of the city each time.
+jobs.push(['reach-power', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
+for (const t of ['signal', 'engine', 'water', 'cell', 'radio']) jobs.push(['reach-' + t, ['res://scenes/reach_test.tscn', '--', '--test', '--trade=' + t]]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
 jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
 jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);

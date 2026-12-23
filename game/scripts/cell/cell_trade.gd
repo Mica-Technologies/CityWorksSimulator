@@ -61,6 +61,7 @@ func _init() -> void:
 	parts = CellKit.PARTS
 	tools = CellKit.TOOLS
 	vehicle = "van"
+	works_within = [16.0, 25.0]
 	opinion = "What the customers think"
 	grant = "From the carrier for next week"
 	remembers = "the network desk remembers"

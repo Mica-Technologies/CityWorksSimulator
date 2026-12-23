@@ -96,6 +96,7 @@ func _init() -> void:
 	parts = RadioKit.PARTS
 	tools = RadioKit.TOOLS
 	vehicle = "van"
+	works_within = [16.0, 25.0]
 	opinion = "What the crews think"
 	remembers = "dispatch remembers"
 	guide = GUIDE

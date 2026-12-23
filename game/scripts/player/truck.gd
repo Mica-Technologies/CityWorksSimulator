@@ -22,6 +22,7 @@ var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
 var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
 var raised := false
+var too_high := Vector3.INF            # what somebody last wanted to go up to and could not
 var traffic: Traffic
 var world: World
 var _view: MultiMesh
@@ -314,6 +315,12 @@ func _cone(kit: Dictionary, p: Vector3) -> void:
 
 func can_reach(p: Vector3) -> bool:
 	return Vector2(p.x - global_position.x, p.z - global_position.z).length() < REACH
+
+
+## Somebody wants to go up to something the boom does not reach: the Jobs page then offers to move the truck.
+func fall_short(p: Vector3) -> void:
+	too_high = p
+	GameState.toast.emit("The boom reaches 40 feet. Drive the truck closer, or have it moved from the Jobs page.", "warn")
 
 
 ## Takes the player up to a head. `out` is the way its lenses face.
