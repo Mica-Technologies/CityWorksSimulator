@@ -28,7 +28,7 @@ func call_() -> void:
 		await _station(s)
 	await _dry()
 	await _home()
-	g.windows._day_done({"day": "Monday", "calls": 0, "inspections": 0, "open": 0, "over": 0.0, "standing": 60.0, "on_call": false})
+	g.windows._day_done({"day": "Monday", "calls": 0, "stars": 0, "inspections": 0, "found": 0, "open": 0, "over": 0.0, "standing": 60.0, "on_call": false})
 	await t.frames(5)
 	await _pic("fuel_day")
 	g.windows.close()

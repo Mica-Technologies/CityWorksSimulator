@@ -521,6 +521,7 @@ export default {
 		{ id: 'store_6', plan: 'corner_store', name: 'Ostrander Market', near: [3400, 900], districts: STORES, number: 515, apart: 900, optional: true },
 		{ id: 'store_7', plan: 'corner_store', name: 'Dovetail Corner Store', near: [-3500, 900], districts: STORES, number: 78, apart: 900, optional: true },
 		{ id: 'store_8', plan: 'corner_store', name: 'Pennywhistle Market', near: [1300, -2700], districts: STORES, number: 164, apart: 900, optional: true },
+		{ id: 'tow', plan: 'base_tow', name: 'Hookstone Recovery', near: [-900, 2700], districts: ['industrial', 'urban'], number: 415, optional: true },
 		// Fuel stations, for the trucks: gasoline, diesel and a charger, with a store behind the pumps.
 		{ id: 'fuel_1', plan: 'fuel_station', name: 'Nightjar Fuel', near: [-1500, 700], districts: STORES, number: 305, apart: 1500, optional: true },
 		{ id: 'fuel_2', plan: 'fuel_station', name: 'Quillgate Fuel Stop', near: [900, -1700], districts: STORES, number: 260, apart: 1500, optional: true },
