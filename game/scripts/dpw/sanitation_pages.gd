@@ -12,7 +12,7 @@ func tab(name_: String, v: VBoxContainer) -> bool:
 func _trucks(v: VBoxContainer) -> void:
 	var c := crew as Sanitation
 	var b := w._scroll(v)
-	b.add_child(w._words("Four trucks stand behind the shop. Take one at its door, or here while you are at the yard.", 17, UI.MUTED))
+	b.add_child(w._words("Four trucks are parked behind the shop. Take one at its door, or here while you're at the yard.", 17, UI.MUTED))
 	for k: String in Sanitation.YARD:
 		var p: Dictionary = TrashModels.SPEC[k]
 		var row := w._card(b)
@@ -31,4 +31,4 @@ func _trucks(v: VBoxContainer) -> void:
 		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(go)
 	if not crew.practice:
-		b.add_child(w._words("So far: %d rounds, %s carts, %.1f tons." % [c.rounds, Hud.money(c.carts), c.tons], 17, UI.MUTED))
+		b.add_child(w._words("So far: %d routes, %s carts, %.1f tons." % [c.rounds, Hud.money(c.carts), c.tons], 17, UI.MUTED))

@@ -40,7 +40,6 @@ var _scene: Node3D
 var _lot_root: Node3D
 var _lot_key := ""
 var _wait := 0.0
-var _settling := 0.0
 var _touched := {}
 
 
@@ -354,6 +353,7 @@ func go_to(j: Dictionary) -> void:
 		if is_same(j, active):
 			for i in 900:
 				raise_()
+				_crash_on(1.0 / 60.0)
 				_rest()
 				if ready_():
 					break
@@ -440,7 +440,6 @@ func raise_() -> void:
 		var s: SignalSite = _site()
 		var kinds_ := ["sedan", "suv", "pickup", "van"]
 		event = game.crashes.stage(s, at_(0.0, active.lane_x), f, [kinds_[r.randi() % 3], kinds_[r.randi() % 2]])
-		_settling = 0.0
 		return
 	var kerb := WorkZone.find_kerb(w, edge(), clampf(active.s, 3.0, float(edge().len) - 3.0), active.side)
 	var kind: String = ["sedan", "suv", "sedan", "pickup", "van"][r.randi() % 5]
@@ -569,6 +568,12 @@ func _zone() -> void:
 			active.info.warned = true
 			GameState.toast.emit("Cones and triangles are out. Traffic can see you.", "good"))
 	zone.reached.connect(_reach)
+
+
+## Where another player's computer runs the streets, the crashes here stand still: this one goes on by itself.
+func _crash_on(delta: float) -> void:
+	if not event.is_empty() and zone == null and not game.crashes.is_processing():
+		game.crashes._live(event, delta)
 
 
 func _rest() -> void:
@@ -1096,8 +1101,7 @@ func _work(delta: float) -> void:
 	_ropes()
 	if active.is_empty():
 		return
-	if not event.is_empty() and zone == null:
-		_settling += delta
+	_crash_on(delta)
 	if active.info.has("rung") and not active.info.get("clear", false):
 		active.info.rung += delta
 		if active.info.rung > 22.0:
@@ -1260,10 +1264,27 @@ func card_line(j: Dictionary) -> String:
 	return "Bed %d%% back, %d degrees" % [int(truck.slide / TowTruck.FAR * 100.0), int(truck.tilt)] if truck.sort == "flatbed" else "Boom at %d degrees" % int(truck.tilt)
 
 
+## For the others in the company: the scene, and the cars of a crash, which stand apart from it.
+func scenery() -> Array:
+	var out: Array = [_scene] if is_instance_valid(_scene) else []
+	for c in cases:
+		if is_instance_valid(c) and is_instance_valid(c.car) and is_instance_valid(_scene) and not _scene.is_ancestor_of(c.car):
+			out.append(c.car)
+	return out
+
+
+func in_the_way() -> Array:
+	var out: Array = zone.obstacles() if is_instance_valid(zone) else []
+	for c in cases:
+		if is_instance_valid(c) and is_instance_valid(c.car) and c.where != "bed":
+			out.append_array(c.car.circles())
+	return out
+
+
 func hints() -> Array:
 	var k := hands.held
 	if k == "":
-		return [[Keys.title("tablet"), "tablet"], [Keys.title("coach"), "walk me through"], [Keys.title("meter"), "meter"], [Keys.title("torch"), "light"]]
+		return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("coach"), "walk me through"], [Keys.title("meter"), "meter"], [Keys.title("torch"), "light"]]
 	var out := []
 	if TowTruck.HOLDS.has(k):
 		out.append([Keys.title("use"), "set down"])

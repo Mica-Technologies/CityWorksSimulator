@@ -65,6 +65,7 @@ class Rider:
 var traffic: Traffic
 var walkers: Pedestrians
 var list: Array[Rider] = []
+var guests: Array[Rider] = []        # players on bicycles: they ride as they like, on no track of ours
 var raining := false
 var _tracks := {}
 var _near: Array = []
@@ -500,10 +501,11 @@ func _think(r: Rider) -> void:
 	var others: Array = (_on_edge.get(r.track.edge, []) if r.link.is_empty() else []) + _on_node.get(r.track.node if r.link.is_empty() else int(r.link.node), [])
 	if not r.link.is_empty():
 		others += _on_edge.get(int(r.link.to) / 2, [])
+	others = others + guests
 	for o: Rider in others:
 		var to := o.pos - r.pos
 		var ahead := to.dot(f)
-		if o != r and ahead > 0.0 and ahead < 14.0 and absf(to.dot(side)) < 0.75 and (o.dir.dot(f) > 0.3 or ahead < 4.0 and o.v > r.v):
+		if o != r and ahead > 0.0 and ahead < 14.0 and absf(to.dot(side)) < 0.75 and (o.dir.dot(f) > 0.3 or ahead < 4.0 and (o.v > r.v or o.track == null)):
 			var g := ahead - LONG * 2.0 - 0.7
 			if g < free:
 				free = g
@@ -732,11 +734,12 @@ func _place(r: Rider) -> void:
 ## For a car on its way: [room to a rider in its path, that rider's pace, how far to move over to go by].
 func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
 	var out := Vector3(999.0, 0.0, 0.0)
-	if list.is_empty():
+	if list.is_empty() and guests.is_empty():
 		return out
 	var about: Array = _on_edge.get(l.edge, []) if c.link.is_empty() else _on_edge.get(traffic.lane(c.link.to).edge, []) + _on_node.get(c.link.node, [])
 	if c.link.is_empty() and l.length - c.s < 25.0:
 		about = about + _on_node.get(l.to, [])
+	about = about + guests
 	if about.is_empty():
 		return out
 	var side := Vector3(-c.course.z, 0, c.course.x)
@@ -800,10 +803,42 @@ func in_way(c: Traffic.Car, l: Traffic.Lane, left: float) -> bool:
 	for r: Rider in _on_node.get(l.to, []):
 		if r.stopped < 6.0 and r.s < r.link.length * 0.9 and not (r.link.hold > 0.0 and absf(r.s - r.link.hold) < 0.3 and not r.go) and crosses(w, _part(r)):
 			return true
+	if _guest_in(c, w, 0.6):
+		return true
 	if w.mv == "T" and l.site != null or c.stopped > 14.0 or left > 24.0 or left < c.v * c.v / 8.0 - 0.5:
 		return false
 	for r: Rider in _to_node.get(l.to, []):
 		if r.go and not r.want.is_empty() and (r.track.length - r.s) / maxf(r.v, 1.8) < 3.4 and crosses(w, _part(r)):
+			return true
+	return _guest_in(c, w, 3.0)
+
+
+## A player on a bicycle is on a car's way across, or will be within so many seconds if they go on as they do.
+func _guest_in(c: Traffic.Car, w: Dictionary, secs: float) -> bool:
+	for r in guests:
+		if absf(r.pos.y - c.pos.y) > 3.0 or r.pos.distance_squared_to(c.pos) > 3600.0 or r.stopped > 6.0:
+			continue
+		# In front of it and going the same way, it is followed, not waited for.
+		if w.mv == "T" and r.dir.dot(c.course) > 0.8:
+			continue
+		var a := Vector2(r.pos.x, r.pos.z)
+		var b := a + Vector2(r.dir.x, r.dir.z) * maxf(r.v * secs, 0.1)
+		var p: PackedVector3Array = w.pts
+		for i in p.size() - 1:
+			var q := Geometry2D.get_closest_points_between_segments(a, b, Vector2(p[i].x, p[i].z), Vector2(p[i + 1].x, p[i + 1].z))
+			if q[0].distance_squared_to(q[1]) < 2.4:
+				return true
+	return false
+
+
+## A player's bicycle over a stretch of lane that something watches, `from` metres along it.
+func over(l: Traffic.Lane, from: float, long: float) -> bool:
+	for r in guests:
+		var end := l.pts[-1]
+		var f := (end - l.pts[-2]).normalized()
+		var to := end - r.pos
+		var s := l.length - to.dot(f)
+		if absf(to.y) < 2.0 and absf(to.dot(Vector3(-f.z, 0, f.x))) < 1.3 and s > from - LONG and s < from + long + LONG:
 			return true
 	return false
 
@@ -837,7 +872,7 @@ func draw(f: float, delta: float) -> void:
 
 ## Whether anybody is where a car would swing out to, so far to the right.
 func beside(c: Traffic.Car, side: Vector3, go: float) -> bool:
-	return list.any(func(r: Rider) -> bool:
+	return (list + guests).any(func(r: Rider) -> bool:
 		var to := r.pos - c.pos
 		var ahead := to.dot(c.course)
 		var off := to.dot(side)
@@ -846,4 +881,4 @@ func beside(c: Traffic.Car, side: Vector3, go: float) -> bool:
 
 ## Whether anybody is within so many metres of a place.
 func at(p: Vector3, near: float) -> bool:
-	return list.any(func(r: Rider) -> bool: return r.pos.distance_squared_to(p) < near * near)
+	return (list + guests).any(func(r: Rider) -> bool: return r.pos.distance_squared_to(p) < near * near)

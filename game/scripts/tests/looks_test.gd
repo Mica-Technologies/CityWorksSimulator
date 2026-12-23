@@ -1,0 +1,249 @@
+extends Node
+## Tests of shapes that are made in code, without a window:
+##   godot --headless --path game res://scenes/looks_test.tscn -- --test
+## Vehicles, street lights and the fallen limb have sound faces that look outward and keep their size; what hangs
+## high in the shops is on its wall, under the roof, and in nothing else's place; the front page can be framed.
+## With --city the built map is loaded instead, and the front page and the street lights near the eye are tried in it.
+
+## What the vehicles measured before they got their present bodies, and the most triangles they may have.
+const SIZES := {
+	"sedan": [Vector3(2.13, 1.49, 4.78), 6000], "suv": [Vector3(2.17, 1.77, 4.73), 6000], "pickup": [Vector3(2.23, 1.88, 5.63), 6000], "van": [Vector3(2.25, 2.16, 5.63), 6000],
+	"service": [Vector3(2.30, 2.74, 6.12), 6000], "police": [Vector3(2.13, 1.59, 4.88), 6000],
+	"bucket": [Vector3(2.36, 2.30, 7.67), 15000], "bus": [Vector3(2.76, 3.02, 11.83), 12000], "truck": [Vector3(2.44, 3.35, 8.43), 10000]}
+
+var fails := 0
+var checks := 0
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		fails += 1
+		if fails < 60:
+			print("FAIL  ", what)
+
+
+func _ready() -> void:
+	if "--city" in OS.get_cmdline_user_args():
+		await _city()
+	else:
+		Mats.setup()
+		_vehicles()
+		_lights()
+		_limb()
+		await _walls()
+		_title()
+	print("%d checks, %d failed" % [checks, fails])
+	get_tree().quit(1 if fails > 0 else 0)
+
+
+## Faces of a mesh: finite, with unit normals that agree with their winding, and more out than in. Returns how many.
+## `both`: cloth, leaves and the like are drawn on both sides and may look any way.
+func sound(name_: String, m: Mesh, both := false) -> int:
+	var tris := 0
+	var bad := 0
+	var flat := 0
+	var against := 0
+	var out := 0.0
+	var mid := m.get_aabb().get_center()
+	for s in m.get_surface_count():
+		var a := m.surface_get_arrays(s)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if idx.is_empty():
+			idx = PackedInt32Array(range(v.size()))
+		for i in range(0, idx.size(), 3):
+			tris += 1
+			var p := [v[idx[i]], v[idx[i + 1]], v[idx[i + 2]]]
+			var sum := Vector3.ZERO
+			for j in 3:
+				var q: Vector3 = n[idx[i + j]]
+				if not (p[j] as Vector3).is_finite() or not q.is_finite() or absf(q.length() - 1.0) > 0.02:
+					bad += 1
+				sum += q
+			# The side that is seen has its points clockwise.
+			var face: Vector3 = (p[2] - p[0]).cross(p[1] - p[0])
+			if face.length() < 1e-9:
+				flat += 1
+				continue
+			if face.dot(sum) < 0.0:
+				against += 1
+			out += face.dot((p[0] + p[1] + p[2]) / 3.0 - mid)
+	check(tris > 0, "%s has faces" % name_)
+	check(bad == 0, "%s: %d points or normals are not sound" % [name_, bad])
+	# (The caps of the shop kit's rods and balls have some, as they always had.)
+	check(flat <= tris * (0.12 if both else 0.02), "%s: %d of %d faces have no area" % [name_, flat, tris])
+	if not both:
+		check(against <= tris * 0.005, "%s: %d of %d faces are wound against their normals" % [name_, against, tris])
+		check(out > 0.0, "%s looks inward" % name_)
+	return tris
+
+
+func _vehicles() -> void:
+	for kind: String in SIZES:
+		var m := Vehicles.mesh(kind)
+		var n := sound(kind, m)
+		var b := m.get_aabb()
+		print("%-8s %6d triangles, %s" % [kind, n, b])
+		check(n <= SIZES[kind][1], "%s: %d triangles" % [kind, n])
+		check(b.position.y > -0.03 and b.position.y < 0.05, "%s stands on the road, not at %.2f" % [kind, b.position.y])
+		var d: Vector3 = b.size - SIZES[kind][0]
+		check(absf(d.x) < 0.30 and absf(d.y) < 0.20 and absf(d.z) < 0.25, "%s is as large as it was, not %s more" % [kind, d])
+		check(absf(b.get_center().x) < 0.02 and absf(b.get_center().z) < 0.12, "%s stands on its middle, not at %s" % [kind, b.get_center()])
+
+
+func _lights() -> void:
+	for h in 7:
+		var m := LightCloseup.head(h)
+		var n := sound("light %d" % h, m)
+		var b := m.get_aabb()
+		print("light %d  %6d triangles, %s" % [h, n, b])
+		check(m.get_surface_count() == 2, "light %d has its body and its glass" % h)
+		check(b.size.x < 0.62 and b.size.y < 1.1 and b.size.z < 0.95, "light %d is not larger than a light: %s" % [h, b.size])
+	for i in 2:
+		sound("clamp %d" % i, LightCloseup.clamps(i))
+
+
+func _limb() -> void:
+	var kit := {}
+	PowerModels.limb(kit)
+	var n := 0
+	var b := AABB()
+	for key: String in kit:
+		(kit[key] as SurfaceTool).generate_normals()
+		var m: ArrayMesh = kit[key].commit()
+		n += sound("limb, " + key, m, key == "leaf")
+		b = m.get_aabb() if b.size == Vector3.ZERO else b.merge(m.get_aabb())
+	print("limb     %6d triangles, %s" % [n, b])
+	check(n < 16000, "the limb has %d triangles" % n)
+	check(b.size.x > 3.8 and b.size.x < 5.6 and b.size.y < 2.8 and b.size.z < 2.8, "the limb is as large as it was: %s" % b.size)
+
+
+# ---------------------------------------------------------------- shops
+
+func _walls() -> void:
+	for trade: String in HighWalls.PLACES:
+		for q: Array in HighWalls.PLACES[trade]:
+			check(str(q[3]).get_slice(":", 0) in HighWalls.MINE + ["flag"], "%s: there is a piece called %s" % [trade, q[3]])
+		var p := Premises.Place.new()
+		p.id = "test_" + trade
+		p.d = {"origin": [0.0, 0.0, 0.0], "size": [60.0, 60.0], "plan": "base_" + trade}
+		p.map = JSON.parse_string(FileAccess.get_file_as_string("res://data/life/sites/base_%s.json" % trade))
+		p.root = Node3D.new()
+		add_child(p.root)
+		p.builder = MapBuilder.new(p.root, FireSystem.new())
+		p.builder.indoors = Node3D.new()
+		p.root.add_child(p.builder.indoors)
+		var s := Stage.new(p)
+		await load(BaseDress.TRADES[trade]).new().fit(s)
+		var before := s._todo.size()
+		HighWalls.fit(s)
+		var base: Dictionary = p.map.base
+		var room := AABB(Vector3(base.shop[0], 0, base.shop[1]), Vector3(base.shop[2] - base.shop[0], base.tall, base.shop[3] - base.shop[1]))
+		var boxes := []
+		for i in s._todo.size():
+			var q: Array = s._todo[i]
+			if q[1] is StockKit:
+				boxes.append([q[0], (q[2] as Transform3D) * Stock.piece(q[0]).whole().get_aabb(), i >= before])
+		for q: Dictionary in p.map.props:
+			var b: Array = q.box
+			boxes.append([q.model, AABB(Vector3(b[0], b[1], b[2]), Vector3(b[3] - b[0], b[4] - b[1], b[5] - b[2])).abs(), false])
+		# There are signs of life safety to be seen.
+		for q: Dictionary in p.map.devices:
+			if q.face != "down":
+				boxes.append(["a device", AABB(Vector3(q.at[0], q.at[1], q.at[2]) - Vector3.ONE * 0.18, Vector3.ONE * 0.36), false])
+		var tris := 0
+		for i in boxes.size():
+			var a: Array = boxes[i]
+			if not a[2]:
+				continue
+			tris += Stock.piece(a[0]).v.size() / 3
+			var b: AABB = a[1]
+			if not str(a[0]).ends_with(":out"):
+				check(room.grow(-0.10).encloses(b), "%s: %s is inside the shop: %s" % [trade, a[0], b])
+				check(b.position.y > 2.2, "%s: %s hangs above people: %.2f" % [trade, a[0], b.position.y])
+			for j in boxes.size():
+				if j == i or (boxes[j][2] and j < i):
+					continue
+				var c: AABB = boxes[j][1]
+				var both := b.intersection(c).size
+				if minf(both.x, minf(both.y, both.z)) > 0.015:
+					check(false, "%s: %s is in the place of %s: %s, %s" % [trade, a[0], boxes[j][0], b, c])
+		print("%-8s %6d triangles high on the walls, %d pieces" % [trade, tris, s._todo.size() - before])
+		check(tris < 60000, "%s: %d triangles on the walls" % [trade, tris])
+		p.root.free()
+	for name_: String in ["clerestory:2.0:0.72", "duct:8.0", "conduit:8.0:3", "vinyl:ONE|TWO:#c8501e:4.0:1.0", "pennants:4.0", "clock", "shop_name:SHOP:#1f2a33:3.0", "tally:87", "lanes_board:2.0", "louver", "pegboard:2.4:wrenches", "pegboard:2.4:pipe", "pegboard:2.4:climbing", "high_shelf:2.6:heads", "high_shelf:2.6:cones", "high_shelf:2.6:insulators", "high_shelf:2.6:couplings", "high_shelf:2.6:coax", "high_shelf:2.6:cans", "long_tools:hotsticks", "long_tools:rakes", "long_tools:shovels"]:
+		var m := Stock.piece(name_).whole()
+		print("  %-28s %6d" % [name_, sound(name_, m, true)])
+		check(m.get_aabb().end.z < 0.012, "%s does not go into its wall: %.3f" % [name_, m.get_aabb().end.z])
+
+
+# ---------------------------------------------------------------- the front page
+
+func _title() -> void:
+	for wide: float in [1.245, 1.0, 1.65]:
+		for way: float in [0.0, 1.1, 2.9, -2.0]:
+			for far: float in [27.0, 34.0, 45.0]:
+				var ahead := Vector3(-sin(way), 0, -cos(way))
+				var v := TitleView.new(null, null)
+				var at := Vector3(100, 5, -40)
+				var post := at + ahead * far - ahead.cross(Vector3.UP) * 5.0
+				for back: float in TitleView.BACK:
+					for side: float in TitleView.SIDE:
+						v.frame(at, ahead, post, back, side, wide, func(_a: Vector3, _b: Vector3) -> bool: return true)
+				var eye := v.at(0.0).affine_inverse()
+				for q: Array in [["truck", at + Vector3.UP * 1.2], ["signal", post + Vector3.UP * 5.5]]:
+					var c: Vector3 = eye * (q[1] as Vector3)
+					var x := c.x / -c.z / wide
+					check(c.z < -8.0 and x > 0.05 and x < 0.80, "the %s is right of the menu: %.2f (%.2f %.1f %.0f)" % [q[0], x, wide, way, far])
+
+
+# ---------------------------------------------------------------- in the city
+
+func _city() -> void:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	add_child(main)
+	var game: Game = null
+	while game == null or not game.ready_:
+		await get_tree().process_frame
+		for n in main.get_children():
+			if n is Game:
+				game = n
+	var clear := 0
+	var eye_at := Vector3.ZERO
+	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "downtown" and s.d.style != "span")
+	for i in 6:
+		var s: SignalSite = list[i * list.size() / 6]
+		await game.settle(s.at)
+		var v := TitleView.new(game, s)
+		eye_at = v.eye
+		var eye := v.at(0.0).affine_inverse()
+		var c: Vector3 = eye * (game.truck.global_position + Vector3.UP * 1.2)
+		print("%-34s score %6.2f, truck %.1f m off at %.2f, %.2f above the eye" % [s.d.name, v.score, c.length(), c.x / -c.z, c.y / -c.z])
+		clear += 1 if v.score < 30.0 else 0
+	check(clear >= 4, "the front page has a clear view at most signals: %d of 6" % clear)
+	var space := game.truck.get_world_3d().direct_space_state
+	check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye_at, eye_at + Vector3.DOWN * 30.0, 3)).is_empty(), "what is in the way can be felt: the road is")
+	# The lights round the last of them. (What a MultiMesh holds cannot be read back without a window.)
+	var grid: PowerGrid = main.world.grid
+	var close: LightCloseup = main.world.find_children("*", "LightCloseup", false, false)[0]
+	close.set_process(false)
+	var near := grid.lights_near(game.truck.global_position, 60.0)
+	check(not near.is_empty(), "there are lights near a downtown signal")
+	for i: int in near.slice(0, 5):
+		var at := grid.light_at(i)
+		var plain := grid.head_node(i)
+		print("light %d: %s, head %d, looks to %s" % [i, at, grid.head(i), grid.light_front(i)])
+		check(plain != null, "light %d has its plain head" % i)
+		if plain == null:
+			continue
+		close.look(at + Vector3(0, 0, 2))
+		check(close._on.has(i), "light %d is seen in detail from near by" % i)
+		var size := close._on.size()
+		close.look(at + Vector3(0, 0, 2))
+		check(close._on.size() == size, "nothing changes while nothing moves")
+		close.look(at + Vector3(0, 900, 0))
+		check(close._on.is_empty(), "nothing is left in detail far away")
+	main.queue_free()
+	await get_tree().process_frame

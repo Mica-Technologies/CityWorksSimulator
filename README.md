@@ -1,10 +1,11 @@
-# Infrastructure Technician Simulator
+# City Works Simulator
 
-Pick a trade and look after the working parts of a New England city, on a map 10 km across. Two trades are
-in the game so far, and more are on the way. Each has its own career, and both work in one city.
+Pick a trade and keep a New England city working, on a map 10 km across: its signals, alarms, power, water,
+radios, phones, streets and trash. Each trade has its own career, and all of them share one city.
 
 **Signal technician.** You are the technician and the engineer for a company that looks after the metro's
-traffic signals, all 255 of them. Calls come in. You drive out, open the cabinet with the
+traffic signals, all 255 of them. The day starts at the signal shop, where you load the truck and can put
+suspect parts on the test bench. Calls come in. You drive out, open the cabinet with the
 right key, read the monitor, meter the circuits, change the bad part or the bad timing, watch it run,
 lock up and file the report.
 
@@ -41,6 +42,21 @@ a stop sign back up. The lane opens again when the paint is dry.
 write down the damage, then winch the wreck up the tilted bed and strap it down: wheels roll, drag or slide as
 they really would. Jump batteries, change tires, open locked cars, pull one out of the mud, tow the one on the
 hydrant, and decide at the impound window who gets a car back.
+
+**Snow and ice.** Winter comes with the job. Load salt at the yard, then plow a street from the middle out to the
+curb and salt what the blade leaves. Lay brine before a storm, take the ice off a hill, dig out a buried hydrant, or
+work a whole storm from a route sheet, most important streets first. Cars slow down, slide and need more room to
+stop until you have been there.
+
+**Dispatcher.** Sit at the console and take the city's calls. Find out what happened and how bad it is, then send
+the right crew, from police and fire to the power company, the water works, paving and trash. A dark signal may need
+the power back first, and a broken main needs a paving crew once the water crew is done. In a shared city the jobs
+go to the other players. You choose, the desk does the talking.
+
+**Looking after yourself.** Hot afternoons make you thirsty, hard work makes you hungry, and night calls wear you out.
+Pack a lunch at the shop, fill your water bottle and your thermos, or stop at one of eight corner stores for a coffee
+and a sandwich out of your own pocket. Take your break in the truck. Running low slows you down a little and never
+stops you. Settings, Game, Food, drink and rest makes it stricter or turns it off.
 
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
@@ -80,8 +96,12 @@ These are the keys to begin with. Settings, Controls changes any of them.
 | L | light |
 | C | come down in the bucket |
 | P | phone |
+| X | eat or drink what helps the most |
 | Enter, V, B | with others: write, talk to those near you, talk on the radio |
 | Esc | step back, or pause |
+
+On the work bicycle the walking keys pedal, brake and steer, Shift pedals hard, Space brakes hard, F rings the bell
+and E gets off. Hold F at a parked one to open its supply bag.
 
 Up close to a controller the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR,
 Home for MAIN, End for BACK, Page Down for PAGE.
@@ -94,7 +114,8 @@ the front page or in the pause menu opens your company to the network, and finds
 computer keeps the careers, the clock and the weather.
 
 You see each other, each other's trucks and work, and the same traffic. Doors you open, switches you throw and
-parts you pull are so for everybody. Hold V to talk to people near you, or B for the radio. The microphone is open
+parts you pull are so for everybody. So are shut valves, dark streets, closed lanes and broken radio sites, whatever
+trade you work in, and you see each other's cones, machines and holes in the road. Hold V to talk to people near you, or B for the radio. The microphone is open
 only while you use it, and Settings, Sound turns voices off. Nothing leaves the local network, and addresses
 outside it are refused. If others cannot find the host, let the game through the host's firewall on private networks
 (UDP ports 24850 and 24851).
@@ -151,6 +172,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
 | `game/scripts/tow` | the tow truck: its bed, winch, straps and wheel-lift, the calls, the impound lot, and the one that comes by itself |
+| `game/scripts/winter` | snow and ice: the snow on every street, the plow truck, route sheets and the trade |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |

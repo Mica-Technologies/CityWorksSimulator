@@ -6,6 +6,8 @@ import { rng, noise, Path, add, sub, mul, dist, mix, lerp, clamp, spline, norm, 
 export const HALF = 5000;
 export const RIVER_HALF = 58;
 export const FWY_HALF = 19;
+/** Where a corner store may stand. */
+const STORES = ['downtown', 'urban', 'mill', 'suburb', 'retail', 'office', 'industrial'];
 
 const wave = (t, amp, length, phase) => amp * Math.sin((t / length) * Math.PI * 2 + phase);
 
@@ -506,6 +508,15 @@ export default {
 		{ id: 'hospital', plan: 'hospital', name: 'Millyard General', near: [1500, 300], districts: ['urban', 'office', 'suburb'], number: 1, optional: true },
 		{ id: 'mall', plan: 'mall', name: 'Millyard Galleria', near: [2800, 1700], districts: ['retail', 'suburb', 'urban'], number: 1000, optional: true },
 		{ id: 'school', plan: 'school', name: 'Millbrook School', near: [-3700, -700], districts: ['suburb', 'urban'], number: 400, optional: true },
+		// Corner stores, for a coffee or something to eat on the way.
+		{ id: 'store_1', plan: 'corner_store', name: 'Halfpenny Market', near: [150, 300], districts: STORES, number: 12, apart: 900, optional: true },
+		{ id: 'store_2', plan: 'corner_store', name: 'Brambleby Corner Store', near: [-2500, -1700], districts: STORES, number: 96, apart: 900, optional: true },
+		{ id: 'store_3', plan: 'corner_store', name: 'Lamplight Bodega', near: [700, 1900], districts: STORES, number: 230, apart: 900, optional: true },
+		{ id: 'store_4', plan: 'corner_store', name: 'Kettle and Crumb Deli', near: [1700, -400], districts: STORES, number: 41, apart: 900, optional: true },
+		{ id: 'store_5', plan: 'corner_store', name: 'Wrenfield Variety', near: [-2600, 2100], districts: STORES, number: 350, apart: 900, optional: true },
+		{ id: 'store_6', plan: 'corner_store', name: 'Ostrander Market', near: [3400, 900], districts: STORES, number: 515, apart: 900, optional: true },
+		{ id: 'store_7', plan: 'corner_store', name: 'Dovetail Corner Store', near: [-3500, 900], districts: STORES, number: 78, apart: 900, optional: true },
+		{ id: 'store_8', plan: 'corner_store', name: 'Pennywhistle Market', near: [1300, -2700], districts: STORES, number: 164, apart: 900, optional: true },
 		{ id: 'tow', plan: 'base_tow', name: 'Hookstone Recovery', near: [-900, 2700], districts: ['industrial', 'urban'], number: 415, optional: true },
 	],
 	// Where the power company takes its power from the transmission lines. Each finds a free lot near its place.

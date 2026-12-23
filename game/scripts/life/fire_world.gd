@@ -490,7 +490,7 @@ func _track_incident() -> void:
 		elif sim.flowing_heads() > 0:
 			incident.out_by = "the sprinklers"
 		else:
-			incident.out_by = "nobody: it burnt itself out"
+			incident.out_by = "nobody: it burned itself out"
 	elif burning and not _was_burning:
 		incident.out = -1.0   # alight again
 	_was_burning = burning
@@ -532,7 +532,7 @@ func report_text() -> String:
 	var since := func(t: float) -> String:
 		return "%d min %02d s after it started" % [int((t - i.start) / 60.0), int(t - i.start) % 60] if t >= 0.0 else "-"
 	lines.append("Where:  %s" % i.place)
-	lines.append("What burnt:  %s" % CLASS_NAMES.get(i.cls, i.cls))
+	lines.append("What burned:  %s" % CLASS_NAMES.get(i.cls, i.cls))
 	lines.append("Alarm:  %s" % (since.call(i.alarm) if i.alarm >= 0.0 else "no alarm sounded"))
 	lines.append("First sprinkler:  %s" % (since.call(i.head) if i.head >= 0.0 else "none opened"))
 	if i.get("called", -1.0) >= 0.0:
@@ -688,7 +688,7 @@ func _weather_power() -> void:
 		if mean > 0.0 and _weather_rng.randf() < FireSim.STEP / mean:
 			set_power(false, "the storm brought a power line down")
 			_line_back = sim.time + _weather_rng.randf_range(STORM_REPAIR[0], STORM_REPAIR[1])
-			_toast("The storm has knocked the power out")
+			_toast("The storm knocked the power out")
 	elif _line_back >= 0.0 and sim.time >= _line_back:
 		_line_back = -1.0
 		set_power(true)
@@ -701,7 +701,7 @@ func _power_step() -> void:
 		for ri in sim.rooms.size():
 			if sim.rooms[ri].name.to_lower().contains("electric") and sim.rooms[ri].q >= ELECTRICAL_TRIP:
 				set_power(false, "fire in the %s" % sim.rooms[ri].name.to_lower())
-				_toast("The power has gone out: fire in the %s" % sim.rooms[ri].name.to_lower())
+				_toast("The power went out: fire in the %s" % sim.rooms[ri].name.to_lower())
 				return
 	elif egress:
 		if crowd:
@@ -709,12 +709,12 @@ func _power_step() -> void:
 	elif _power_off_at >= 0.0 and sim.time - _power_off_at < EMERGENCY_BATTERY:
 		if sim.time - _power_off_at >= WEAK_BATTERY and _devices.any(func(d): return is_instance_valid(d) and d.battery_low and d.emergency_lit):
 			batteries_changed()
-			_toast("An emergency light has gone out: its battery was worn out")
+			_toast("An emergency light went out: its battery was worn out")
 	elif _power_off_at >= 0.0 and _emergency_alive():
 		_update_emergency()
 		if crowd:
 			crowd.dark = dark_rooms()
-		_toast("The emergency lights' batteries have run down")
+		_toast("The emergency lights' batteries have run out")
 
 
 ## A battery was replaced: a light that had gone out in a power cut comes back.
@@ -829,7 +829,7 @@ func _tick() -> void:
 	for e in sim.events:
 		match e.type:
 			"door_burnt":
-				_toast("A door has burnt through")
+				_toast("A door has burned through")
 			"ignited":
 				_start_incident(e)
 	sim.events.clear()

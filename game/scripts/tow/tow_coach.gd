@@ -82,7 +82,7 @@ func _make() -> void:
 		_yard()
 		return
 	if not t.ready_() or tr.driver == null and crew.far(_job) > 60.0 or tr.driver != null and crew.far(_job) > 25.0:
-		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you well.", "", crew.spot(_job).at)
+		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the job page takes you there and parks you well." % game.bikes.skip(), "", crew.spot(_job).at)
 		return
 	if tr.driver != null and not _packed_up():
 		_add("out", false, ["press", "{use}  get out"], "Stop just past the car and get out.")

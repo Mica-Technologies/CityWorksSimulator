@@ -34,7 +34,7 @@ func _init() -> void:
 	icon = "bolt"
 	company = "Millrace Power"
 	blurb = "Lines, transformers and street lights, overhead and under the street."
-	pitch = "You are a line technician at Millrace Power. Work out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too."
+	pitch = "You're a line technician at Millrace Power. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too."
 	home = "power"
 	levels = ["Groundhand", "Apprentice", "Line technician", "Lead technician", "Troubleshooter"]
 	steps = [0, 4, 10, 18, 30]
@@ -82,8 +82,13 @@ func outfit() -> void:
 	_lay_changes()
 
 
+## The hood, the gloves and the arc suit are hot to work in.
+func burden() -> float:
+	return 1.35 if not active.is_empty() and did_act("ppe") else 1.0
+
+
 func hints() -> Array:
-	return [[Keys.title("tablet"), "tablet"], [Keys.title("torch"), "light"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], ["Right mouse", "look closely"]]
 
 
 # ---------------------------------------------------------------- places
@@ -162,7 +167,7 @@ func in_hand() -> String:
 func do(a: Dictionary) -> void:
 	for n: String in a.get("needs", []):
 		if not did_act(n):
-			GameState.toast.emit("Not yet. First: %s" % _low(act_of(n).get("do", "")), "warn")
+			GameState.toast.emit("Not yet. First, %s" % _low(act_of(n).get("do", "")), "warn")
 			return
 	for n: String in a.get("safe", []):
 		if not did_act(n):
@@ -175,7 +180,7 @@ func do(a: Dictionary) -> void:
 	var part: String = a.get("part", "")
 	if part != "":
 		if not Kit.has(part):
-			GameState.toast.emit("You need %s. It is in the truck's bins." % _a(Kit.low(part)), "warn")
+			GameState.toast.emit("You need %s. It's in the truck's bins." % _a(Kit.low(part)), "warn")
 			return
 		Kit.draw(part)
 	active.info.get_or_add("did", {})[a.id] = true
@@ -295,7 +300,7 @@ func _clear_the_scene() -> void:
 	_later.clear()
 	if game.truck.raised:
 		game.truck.lower()
-	if game.player.global_position.y < game.truck.global_position.y - 2.2:
+	if _in_vault():
 		_up_top()
 	things.clear()
 	pieces.clear()
@@ -446,6 +451,11 @@ func ground(p: Vector3) -> Vector3:
 	return p
 
 
+## The hot stick is in the hand, and not part of it.
+func scenery() -> Array:
+	return [root] if is_instance_valid(root) else []
+
+
 # ---------------------------------------------------------------- lights changed for good
 
 func _more() -> Dictionary:
@@ -506,6 +516,14 @@ func down_to(at: Vector3, look: Vector3) -> void:
 	p.face(atan2(-look.x, -look.z))
 
 
+## Down in the room of the job, which goes away with it.
+func _in_vault() -> bool:
+	if not active.has("room"):
+		return false
+	var p: Vector3 = (active.room as Transform3D).affine_inverse() * game.player.global_position
+	return absf(p.x) < 3.4 and absf(p.z) < 2.0 and p.y > -1.0 and p.y < 3.2
+
+
 func _up_top() -> void:
 	var at := ground(active.at + Vector3(0, 1.5, 0)) if not active.is_empty() else game.truck.global_position + game.truck.global_basis.x * 2.2
 	down_to(at + Vector3(1.6, 0.1, 0), Vector3.LEFT)
@@ -514,7 +532,7 @@ func _up_top() -> void:
 ## The hot stick in the hand, its hook on what is pointed at.
 func _hold(delta: float) -> void:
 	var pl := game.player
-	var show_ := Kit.tool == "keys" and pl.truck == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
+	var show_ := Kit.tool == "keys" and pl.truck == null and pl.bike == null and pl.close_up == null and pl.cam.current and not game.windows.busy()
 	if _stick == null:
 		if not show_:
 			return
