@@ -9,6 +9,9 @@ var _rows := VBoxContainer.new()
 var _bars := {}
 var _kind := ""
 var _t := 0.0
+var _fills := [UI.box(UI.DARK.ACCENT, 3), UI.box(UI.DARK.AMBER, 3), UI.box(UI.DARK.RED, 3)]     # by how full it is
+var _full := {}                      # bar -> which of the fills it has
+var _caps: Array = []                # the keys that light up when what they work is on
 
 
 func _ready() -> void:
@@ -33,6 +36,8 @@ func _ready() -> void:
 func _build(t: TrashTruck) -> void:
 	_kind = t.kind
 	_bars = {}
+	_full = {}
+	_caps = []
 	for c in _rows.get_children():
 		c.free()
 	for q: Array in [["hopper", "Hopper"], ["body", "Body"], ["psi", "Pressure"]]:
@@ -60,6 +65,7 @@ func _build(t: TrashTruck) -> void:
 		var c := Hud.cap(name_, k[3], 15)
 		c.set_meta("what", k[1])
 		grid.add_child(c)
+		_caps.append(c)
 
 
 func _process(delta: float) -> void:
@@ -77,9 +83,12 @@ func _process(delta: float) -> void:
 	for q: Array in [["hopper", k.hopper_full()], ["body", k.full()], ["psi", k.psi / 3000.0]]:
 		var b: ProgressBar = _bars[q[0]]
 		b.value = clampf(q[1], 0.0, 1.0)
-		b.add_theme_stylebox_override("fill", UI.box(UI.DARK.RED if q[1] > 0.96 else (UI.DARK.AMBER if q[1] > 0.8 else UI.DARK.ACCENT), 3))
-	for g in _rows.get_children():
-		if g is GridContainer:
-			for c in g.get_children():
-				var on: bool = {"pto": k.pto, "throttle": k.throttle, "key": k.key, "stop": k.stop, "beacon": t.beacon_on, "pack": k.cycle == "pack", "reverse": k.cycle == "reverse"}.get(c.get_meta("what"), k.held.has(c.get_meta("what")))
-				c.modulate = UI.DARK.GREEN.lightened(0.35) if on else Color.WHITE
+		var n := 2 if q[1] > 0.96 else (1 if q[1] > 0.8 else 0)
+		if _full.get(q[0], -1) != n:
+			_full[q[0]] = n
+			b.add_theme_stylebox_override("fill", _fills[n])
+	var lit := {"pto": k.pto, "throttle": k.throttle, "key": k.key, "stop": k.stop, "beacon": t.beacon_on, "pack": k.cycle == "pack", "reverse": k.cycle == "reverse"}
+	var green: Color = UI.DARK.GREEN.lightened(0.35)
+	for c: Control in _caps:
+		var what: String = c.get_meta("what")
+		c.modulate = green if lit.get(what, k.held.has(what)) else Color.WHITE

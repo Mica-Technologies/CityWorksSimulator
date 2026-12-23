@@ -8,6 +8,8 @@ var _bars := {}
 var _caps := {}
 var _line: Label
 var _t := 0.0
+var _fills := [UI.box(UI.DARK.ACCENT, 3), UI.box(UI.DARK.RED, 3)]
+var _short := {}                     # bar -> whether it is drawn as nearly empty
 
 
 func _ready() -> void:
@@ -65,7 +67,10 @@ func _process(delta: float) -> void:
 	_line.text = "%d lb a lane mile, %s, %s" % [PlowTruck.RATES[t.rate], "two lanes" if t.two else "one lane", "sand mix" if t.load_ == "sand" else "salt"]
 	for q: Array in [["hopper", t.hopper / PlowTruck.HOPPER], ["tank", t.tank / PlowTruck.TANK]]:
 		_bars[q[0]].value = clampf(q[1], 0.0, 1.0)
-		_bars[q[0]].add_theme_stylebox_override("fill", UI.box(UI.DARK.RED if q[1] < 0.08 else UI.DARK.ACCENT, 3))
+		var low: bool = q[1] < 0.08
+		if _short.get(q[0]) != low:
+			_short[q[0]] = low
+			_bars[q[0]].add_theme_stylebox_override("fill", _fills[1 if low else 0])
 	var on := {"blade": t.blade != "up", "press": t.blade == "press", "left": t.angle < 0, "right": t.angle > 0, "wing": t.wing, "scraper": t.scraper, "spread": t.spreading, "wide": t.two, "sand": t.load_ == "sand", "brine": t.brining}
 	for k: String in _caps:
 		_caps[k].modulate = UI.DARK.GREEN.lightened(0.35) if on.get(k, false) else Color.WHITE
