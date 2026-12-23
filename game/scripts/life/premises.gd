@@ -160,10 +160,9 @@ func _build(p: Place) -> void:
 ## together there are more than that in view, so only the nearest rooms keep theirs.
 func _nearest_probes() -> void:
 	var all := []
-	for p in places:
-		if p.ready and p.near:
-			for q: ReflectionProbe in p.builder.mine("room_probes"):
-				all.append([q.global_position.distance_squared_to(focus), q])
+	for q: ReflectionProbe in get_tree().get_nodes_in_group("room_probes"):
+		if is_ancestor_of(q):
+			all.append([q.global_position.distance_squared_to(focus), q])
 	if all.size() > MOST_PROBES:
 		all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for i in all.size():

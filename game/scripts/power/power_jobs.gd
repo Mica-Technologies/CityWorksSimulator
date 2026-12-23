@@ -38,7 +38,7 @@ func _pick(n: int, ok: Callable, at: Callable) -> int:
 
 
 func _light(ok: Callable) -> int:
-	return _pick(g.n_lights, func(i: int) -> bool: return g.fault[i] == PowerGrid.OK and g.head(i) != 6 and not g.is_out(g.light_tx(i)) and not t.moved.has(i) and _calm(int(g.lights[i * PowerGrid.LIGHT + 8])) and ok.call(i), g.light_at)
+	return _pick(g.n_lights, func(i: int) -> bool: return g.fault[i] == PowerGrid.OK and g.head(i) != 6 and not g.is_out(g.light_tx(i)) and not t.moved.has(i) and _calm(int(g.lights[i * PowerGrid.LIGHT + 8])) and ok.call(i) and _curb(g.light_at(i), int(g.lights[i * PowerGrid.LIGHT + 8])), g.light_at)
 
 
 ## A street to stop in: not a highway.
@@ -47,7 +47,30 @@ func _calm(e: int) -> bool:
 
 
 func _pole(ok: Callable) -> int:
-	return _pick(g.n_poles, func(i: int) -> bool: return _calm(int(g.poles[i * PowerGrid.POLE + 5])) and ok.call(i), g.pole_at)
+	return _pick(g.n_poles, func(i: int) -> bool: return _calm(int(g.poles[i * PowerGrid.POLE + 5])) and ok.call(i) and _pole_curb(i), g.pole_at)
+
+
+## The truck can stand near enough for its bucket: beside the outer lane, and not in an intersection.
+func _curb(p: Vector3, e: int) -> bool:
+	var tr: Traffic = t.game.main.traffic
+	for side in 2:
+		for id: int in tr._of_edge.get(e * 2 + side, []):
+			if tr.net.lanes[id].turn:
+				continue
+			var l := tr.lane(id)
+			if l.right >= 0 or l.length < 40.0:
+				continue
+			var s := 14.0
+			while s < l.length - 14.0:
+				var q: Vector3 = Traffic.along(l.pts, l.cum, s)[0]
+				if Vector2(q.x - p.x, q.z - p.z).length() < 9.5:
+					return true
+				s += 3.0
+	return false
+
+
+func _pole_curb(i: int) -> bool:
+	return _curb(g.pole_at(i), int(g.poles[i * PowerGrid.POLE + 5]))
 
 
 func _roles(i: int) -> int:
@@ -62,7 +85,7 @@ func place(j: Dictionary) -> void:
 		"light_driver", "light_violet": i = _light(func(q: int) -> bool: return not g.amber(q) and g.mount(q) < 2)
 		"light_fuse": i = _light(func(q: int) -> bool: return g.mount(q) == 1)
 		"light_down": i = _light(func(q: int) -> bool: return g.mount(q) == 1)
-		"light_move": i = _light(func(q: int) -> bool: return g.mount(q) == 0 and _pole_of(q) >= 0 and _beside(_pole_of(q)) >= 0)
+		"light_move": i = _light(func(q: int) -> bool: return g.mount(q) == 0 and _pole_of(q) >= 0 and _beside(_pole_of(q)) >= 0 and _pole_curb(_beside(_pole_of(q))))
 		"light_block": i = _light(func(q: int) -> bool: return g.mount(q) == 1 and _row(q).size() >= 4)
 	if j.kind.begins_with("light"):
 		if i < 0:
@@ -74,7 +97,7 @@ func place(j: Dictionary) -> void:
 	match j.kind:
 		"squirrel", "tx_dead", "tx_over":
 			i = _pole(func(q: int) -> bool: return _roles(q) == PowerGrid.R_TX and g.customers(g.tx_of_pole(q)) in range(4, 16) and g.tx_kva(g.tx_of_pole(q)) <= 60.0)
-		"neutral": i = _pick(g.drops.size() / 4, func(d: int) -> bool: return _calm(int(g.poles[int(g.drops[d * 4]) * PowerGrid.POLE + 5])) and g.pole_at(int(g.drops[d * 4])).distance_to(Vector3(g.drops[d * 4 + 1], g.pole_at(int(g.drops[d * 4])).y, g.drops[d * 4 + 3])) < 26.0, func(d: int) -> Vector3: return g.pole_at(int(g.drops[d * 4])))
+		"neutral": i = _pick(g.drops.size() / 4, func(d: int) -> bool: return _calm(int(g.poles[int(g.drops[d * 4]) * PowerGrid.POLE + 5])) and g.pole_at(int(g.drops[d * 4])).distance_to(Vector3(g.drops[d * 4 + 1], g.pole_at(int(g.drops[d * 4])).y, g.drops[d * 4 + 3])) < 26.0 and _pole_curb(int(g.drops[d * 4])), func(d: int) -> Vector3: return g.pole_at(int(g.drops[d * 4])))
 		"tree", "wire_down": i = _tap_pole()
 		"recloser", "pole_hit": i = _recloser_pole(j.kind == "pole_hit")
 		"cable": i = _pads()
@@ -146,7 +169,7 @@ func _tap_pole() -> int:
 	var fine := []
 	for s: int in g.secs.size():
 		var q: Dictionary = g.secs[s]
-		if q.kind == "tap" and int(q.pole) >= 0 and int(q.n) in range(12, 90) and g.role(int(q.pole)) & PowerGrid.R_FUSE and _calm(int(g.poles[int(q.pole) * PowerGrid.POLE + 5])) and _span_of(s).size() > 0:
+		if q.kind == "tap" and int(q.pole) >= 0 and int(q.n) in range(12, 90) and g.role(int(q.pole)) & PowerGrid.R_FUSE and _calm(int(g.poles[int(q.pole) * PowerGrid.POLE + 5])) and _pole_curb(int(q.pole)) and _span_of(s).size() > 0:
 			fine.append(int(q.pole))
 	return _near(fine)
 
@@ -178,7 +201,7 @@ func _span_of(s: int) -> Array:
 		for z in range(-2, 3):
 			for i: int in g._poles_in.get(g.key(from) + Vector2i(x, z), PackedInt32Array()):
 				var n := int(g.poles[i * PowerGrid.POLE + 9])
-				if g.pole_sec(i) == s and n >= 0 and g.pole_sec(n) == s and g.role(i) == 0 and g.pole_at(i).distance_to(from) > 50.0 and g.pole_at(i).distance_to(g.pole_at(n)) > 24.0:
+				if g.pole_sec(i) == s and n >= 0 and g.pole_sec(n) == s and g.role(i) == 0 and g.pole_at(i).distance_to(from) > 50.0 and g.pole_at(i).distance_to(g.pole_at(n)) > 24.0 and _pole_curb(i):
 					list.append([i, n])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return g.pole_at(a[0]).distance_to(from) < g.pole_at(b[0]).distance_to(from))
 	return list[0] if not list.is_empty() else []

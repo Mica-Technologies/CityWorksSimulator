@@ -79,7 +79,8 @@ func follow(kind: String) -> void:
 		same = same + 1 if st.id == last else 0
 		last = st.id
 		if same > 9:
-			t.ok(false, "%s: stuck at %s: %s" % [kind, st.id, st.do])
+			var q: Vector3 = st.at if st.get("at") is Vector3 else (st.at as Node3D).global_position if st.get("at") is Node3D else Vector3.ZERO
+			t.ok(false, "%s: stuck at %s: %s (it %s, eye %s, truck %s, bucket %s)" % [kind, st.id, st.do, q, p.cam.global_position, game.truck.global_position, p.perch])
 			break
 		await obey(st, kind)
 		await t.frames(3)

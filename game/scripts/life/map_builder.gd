@@ -488,6 +488,7 @@ func _room_probe(r: Array, y: float, h: float) -> void:
 	probe.add_to_group("room_probes")
 	probe.set_meta("windows", _window_light(r, y))
 	probe.set_meta("home", self)
+	probe.visible = not in_town   # Premises shows the nearest
 	root.add_child(probe)
 
 
