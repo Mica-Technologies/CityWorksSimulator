@@ -145,11 +145,15 @@ func _go() -> void:
 		await get_tree().process_frame
 		Input.action_release("work")
 		g.player.global_transform = stood
-	await until(func() -> bool: return g.main.premises.places.any(func(q: Premises.Place) -> bool: return q.ready and not Share.building(q).doors.is_empty()))
-	for q in g.main.premises.places:
-		# The nearest: one far off may be taken down again before anybody comes.
-		if q.ready and not Share.building(q).doors.is_empty() and (house == null or q.gap(g.where()) < house.gap(g.where())):
+	# One that stays: what is up only because the cabinet was near it is taken down again before anybody comes.
+	var stays := func(q: Premises.Place) -> bool: return q.ready and q.gap(g.where()) < Premises.DROP and not Share.building(q).doors.is_empty()
+	ok(await until(func() -> bool: return g.main.premises.places.any(stays), 60.0), "a building stands near the host")
+	for q: Premises.Place in g.main.premises.places.filter(stays):
+		if house == null or q.gap(g.where()) < house.gap(g.where()):
 			house = q
+	if house == null:
+		_end()
+		return
 	house.system.silenced = true
 	for i in 20:
 		if Party.open(port):
