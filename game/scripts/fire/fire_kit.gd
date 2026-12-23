@@ -5,7 +5,7 @@ extends RefCounted
 ## type: [name, price, how many the van holds]
 const PARTS := {
 	"smoke_detector": ["Smoke detector", 48, 3], "heat_detector": ["Heat detector", 36, 1],
-	"horn_strobe": ["Horn strobe", 84, 3], "speaker_strobe": ["Speaker strobe", 132, 1], "horn": ["Horn", 58, 1],
+	"horn_strobe": ["Horn strobe", 84, 3], "speaker_strobe": ["Speaker strobe", 132, 2], "horn": ["Horn", 58, 1],
 	"pull_station": ["Pull station", 62, 1], "panel_battery": ["Panel batteries, a pair", 96, 1],
 	"elight_battery": ["Emergency light battery", 34, 3], "sprinkler_head": ["Pendant sprinkler head", 14, 6],
 	"ext_abc": ["Dry chemical extinguisher", 78, 2], "ext_water": ["Water extinguisher", 124, 1],

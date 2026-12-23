@@ -238,7 +238,7 @@ func _map(v: VBoxContainer) -> void:
 	var m := StreetMap.new(game)
 	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(m)
-	var p: Premises.Place = game.alarm.active.get("place", game.main.premises.places[0])
+	var p: Premises.Place = game.alarm.active.get("place", game.alarm.home())
 	var a := game.player.global_position
 	var at: Vector3 = p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0)
 	m.centre((a + at) / 2.0, clampf(420.0 / maxf(300.0, a.distance_to(at)), 0.06, 0.9))

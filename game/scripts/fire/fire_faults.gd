@@ -56,17 +56,18 @@ static var _has := {}
 ## Whether a kind of call can come from a building, by its plan: it need not be standing yet.
 static func can(p: Premises.Place, kind: String) -> bool:
 	if not _has.has(p.d.plan):
-		var has := {}
+		var has := {"size": 0}
 		var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/life/sites/%s.json" % p.d.plan))
 		for d: Dictionary in m.get("devices", []):
 			var k: String = Catalogue.get_device(d.id).get("kind", "")
-			has[k] = true
+			has["hornstrobe" if k == "speakerstrobe" else k] = true
 			if k == "detector" and Catalogue.sensing(d.id) == "smoke":
 				has.smoke = true
 			if d.id.begins_with("fire_extinguisher") or d.id.begins_with("extinguisher_"):
 				has.mounts = true
 			if k == "elight":
 				has.lights = true
+			has.size += int(k != "sprinkler")
 			if k == "exitsign":
 				has.signs = true
 		for q: Dictionary in m.get("props", []):
@@ -81,6 +82,11 @@ static func can(p: Premises.Place, kind: String) -> bool:
 	if Egress.KINDS.has(kind):
 		return Egress.can(has, kind) and has.has("panel")
 	return has.has(NEEDS.get(kind, "panel")) and has.has("panel")
+
+
+static func big(p: Premises.Place) -> bool:
+	can(p, "inspect")
+	return _has[p.d.plan].size >= 100
 
 
 static func of_kind(p: Premises.Place, kinds: Array) -> Array:
@@ -134,7 +140,7 @@ static func plant(p: Premises.Place, w: FireWiring, kind: String, rng: RandomNum
 			f.merge({"id": d.device_id, "pos": d.global_position, "normal": -d.global_transform.basis.z, "zone": d.zone_label()})
 			d.remove_from_world()
 		"nac_open", "nac_dead":
-			f.dev = pick.call(sounders(p).filter(func(d: Device) -> bool: return d.kind() == "hornstrobe"))
+			f.dev = pick.call(sounders(p).filter(func(d: Device) -> bool: return d.kind() in ["hornstrobe", "speakerstrobe"]))
 			if kind == "nac_open":
 				w.break_wire(f.dev)
 			else:
@@ -159,7 +165,7 @@ static func plant(p: Premises.Place, w: FireWiring, kind: String, rng: RandomNum
 			p.fire.sim.sprinklers[i].fused = true
 			f.dev.fused = true
 		"ground":
-			f.dev = pick.call(sounders(p).filter(func(d: Device) -> bool: return d.kind() == "hornstrobe") + of_kind(p, ["pull"]))
+			f.dev = pick.call(sounders(p).filter(func(d: Device) -> bool: return d.kind() in ["hornstrobe", "speakerstrobe"]) + of_kind(p, ["pull"]))
 			w.ground = f.dev
 	w.step()
 	return f

@@ -29,6 +29,25 @@ class Place:
 		var r := rect()
 		return Vector2(maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0), maxf(maxf(r.position.y - p.z, p.z - r.end.y), 0.0)).length()
 
+	## In front of the building, by the street: the lot's own frontage is to the south unless the map says
+	## otherwise. `back` is how far in from the street.
+	func gate(back := 0.0) -> Vector3:
+		return at(d.size[0] / 2.0, 0.0, d.size[1] - back if int(d.get("side", -1)) < 0 else back)
+
+	## Just outside the door people come in by.
+	func door() -> Vector3:
+		if ready and fire.crowd and not fire.crowd.exits.is_empty():
+			var from := gate()
+			var s: Array = map.spawn.pos
+			if fire.sim.room_at(Vector3(s[0], s[1] + 1.0, s[2])) < 0:
+				from = Vector3(s[0], s[1], s[2])
+			var best: Vector3 = fire.crowd.exits[0].outside
+			for e: Dictionary in fire.crowd.exits:
+				if absf(e.outside.y - d.origin[1]) < 1.5 and e.outside.distance_to(from) < best.distance_to(from):
+					best = e.outside
+			return best
+		return gate(12.0)
+
 	## A point of the plan, in the world.
 	func at(x: float, y: float, z: float) -> Vector3:
 		return Vector3(d.origin[0] + x, d.origin[1] + y, d.origin[2] + z)

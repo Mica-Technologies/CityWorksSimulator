@@ -283,29 +283,47 @@ func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
 
 ## A place to leave the van at a building: on its lot, clear of parked cars.
 func _lot(p: Premises.Place) -> Array:
-	var ahead := Vector3(0, 0, -1)
-	for x: float in [22.5, 25.5, 28.5, 19.5, 31.5, 10.5, 7.5]:
-		for z: float in [31.0, 32.5, 34.0]:
-			var at := p.at(x, 0.0, z)
-			at.y = main.world.ground(at, at.y, at.y + 3.0)
-			var q := PhysicsShapeQueryParameters3D.new()
-			var b := BoxShape3D.new()
-			b.size = Vector3(2.4, 1.2, 6.4)
-			q.shape = b
-			q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.0, 0))
-			q.collision_mask = 1
-			if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-				return [at, ahead]
-	return [p.at(20.0, 0.0, 33.0), ahead]
+	var ahead := Vector3(0, 0, -1) if int(p.d.get("side", -1)) < 0 else Vector3(0, 0, 1)
+	var door := p.door()
+	var space := get_world_3d().direct_space_state
+	var spots := []
+	for r: Dictionary in p.map.get("paving", []):
+		if r.get("surface", "") != "asphalt":
+			continue
+		var x: float = r.rect[0] + 2.0
+		while x <= r.rect[2] - 3.4:
+			var z: float = r.rect[1] + 3.4
+			while z <= r.rect[3] - 3.4:
+				var far := Vector2(x - door.x, z - door.z).length()
+				if far > 5.5 and far < 70.0:
+					spots.append([far, Vector3(x, p.d.origin[1], z)])
+				z += 1.5
+			x += 1.5
+	spots.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var q := PhysicsShapeQueryParameters3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(4.4, 1.2, 6.6)
+	q.shape = b
+	q.collision_mask = 1
+	for s: Array in spots:
+		var at: Vector3 = s[1]
+		at.y = main.world.ground(at, at.y, at.y + 3.0)
+		# Room for the van, and for getting out on its right.
+		q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0.9 if ahead.z < 0.0 else -0.9, 1.0, 0))
+		if absf(at.y - p.d.origin[1]) < 0.4 and space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP, at + Vector3.UP * 25.0, 1)).is_empty() and space.intersect_shape(q, 1).is_empty():
+			return [at, ahead]
+	return [p.gate(6.0), ahead]
 
 
 ## Parks at a building and gets out, facing its door.
 func visit(p: Premises.Place, driven: bool) -> void:
-	await _travel(p.d.address, p.at(p.d.size[0] / 2.0, 0.0, 24.0), driven, func() -> Array:
+	await _travel(p.d.address, p.gate(14.0), driven, func() -> Array:
 		var t := Time.get_ticks_msec()
 		while not main.premises.settled() and Time.get_ticks_msec() - t < 30000:
 			await get_tree().process_frame
 		return _lot(p))
+	var to := p.door() - player.global_position
+	player.face(atan2(-to.x, -to.z))
 
 
 func arrive(s: SignalSite, driven: bool) -> void:

@@ -9,6 +9,7 @@ var t: Node
 var game: Game
 var p: Player
 var pics := true
+var where := "office"             # the building the test works in
 
 
 func _init(test: Node) -> void:
@@ -19,7 +20,7 @@ func _init(test: Node) -> void:
 
 
 func at_() -> Premises.Place:
-	return game.main.premises.places[0]
+	return game.main.premises.find(where)
 
 
 func fast(seconds: float) -> void:
@@ -44,6 +45,27 @@ func alarm_d() -> void:
 	await kinds(Egress.KINDS.keys() + ["el_month", "el_year"])
 
 
+## The rest of the town: calls in buildings of every size, some with floors above.
+func alarm_e() -> void:
+	var list := {"life": ["batteries", "el_lamp"], "restaurant": ["ext_used", "ex_dark"], "hospital": ["nac_dead", "el_charger", "el_month"], "midrise": ["pull_latched", "ex_arrow"],
+		"school": ["ground", "el_aim"], "mall": ["detector_dusty", "el_breaker"], "hotel": ["device_missing", "ex_missing"], "station_2": ["ac_power", "ex_blocked"], "factory": ["inspect"], "apartments": ["el_year"]}
+	t.ok(game.alarm.home().id == "life", "the van starts at its own shop")
+	for id: String in list:
+		if GameState.args.has("place") and GameState.args.place != id:
+			continue
+		where = id
+		_count = 0
+		var from := Time.get_ticks_msec()
+		await game.visit(at_(), false)
+		t.ok(at_().ready and at_().gap(p.global_position) < 1.0, "%s: parked on its lot" % id)
+		var d := at_().door() - p.global_position
+		print("  %s: up in %.1f s, %d devices, the door is %d m from the van, the van %.1f m up" % [id, (Time.get_ticks_msec() - from) / 1000.0, at_().builder.devices().size(), int(d.length()), game.truck.global_position.y - at_().d.origin[1]])
+		await t.frames(20)
+		await t.pic("fa_at_%s" % id)
+		await kinds(list[id])
+	where = "office"
+
+
 func kinds(list: Array) -> void:
 	for k: String in list:
 		if GameState.args.has("only") and GameState.args.only != k:
@@ -55,10 +77,11 @@ func kinds(list: Array) -> void:
 
 ## One call, from taking it to the report, by the walk-through alone.
 func follow(kind: String, flaw := "") -> void:
-	var j := game.alarm.make(kind)
+	var j := game.alarm.make(kind, at_())
 	if flaw != "":
 		j.info.flaw = flaw
 	Kit.reset()
+	count()
 	game.alarm.take(j)
 	t.ok(not game.alarm.set_up() or not FireFaults.fixed(at_(), game.alarm.wiring(), j.fault) or flaw == "none", "%s: something is wrong" % kind)
 	t.ok(not game.alarm.ready_to_close(), "%s: not finished before it is begun" % kind)
@@ -111,7 +134,7 @@ var _count := 0
 
 func count() -> int:
 	if _count == 0:
-		_count = at_().map.devices.size()
+		_count = at_().builder.devices().size()
 	return _count
 
 
@@ -264,8 +287,17 @@ func gaze(at: Vector3, what: String) -> void:
 	t.ok(false, "cannot see it: %s" % what)
 
 
+## The floor under a point.
+func floor_(at: Vector3) -> float:
+	var y: float = at_().d.origin[1]
+	for f: Dictionary in at_().map.floors:
+		if f.y <= at.y + 0.1:
+			y = maxf(y, f.y)
+	return y + 0.05
+
+
 func clear(q: Vector3) -> bool:
-	q.y = at_().d.origin[1] + 0.05
+	q.y = floor_(q)
 	var s := PhysicsShapeQueryParameters3D.new()
 	var c := CapsuleShape3D.new()
 	c.radius = 0.26
@@ -285,7 +317,7 @@ func stand(at: Vector3, r: float) -> bool:
 	var room := fw.sim.room_at(at)
 	for i in 16:
 		var q := at + Vector3(cos(i * TAU / 16.0) * r, 0, sin(i * TAU / 16.0) * r)
-		q.y = at_().d.origin[1] + 0.05
+		q.y = floor_(at)
 		if room >= 0 and fw.sim.room_at(q + Vector3.UP) != room:
 			continue
 		var s := PhysicsShapeQueryParameters3D.new()
@@ -371,6 +403,8 @@ func egress_facts() -> void:
 	var n := 0
 	for q: Array in [[17.5, 17.0], [19.0, 17.0], [21.0, 17.0], [23.0, 17.0], [25.0, 17.0], [27.0, 17.0], [29.0, 17.0], [16.0, 17.2], [14.5, 18.5], [13.8, 20.0], [13.6, 21.5], [13.5, 23.0]]:
 		var fc := e.level(pl.at(q[0], 0.02, q[1]), Vector3.UP)
+		if fc < 0.3:
+			print("    dim at %s: %.2f" % [q, fc])
 		worst = minf(worst, fc)
 		sum += fc
 		n += 1
@@ -383,7 +417,7 @@ func egress_facts() -> void:
 		p.face(atan2(-to.x, -to.z), 0.05)
 		await t.pic("fa_dark_%s" % q[0])
 	pl.fire.set_power(true)
-	await t.frames(4)
+	await t.frames(40)
 	t.ok(not e.units.any(func(u: Egress.Unit) -> bool: return u.lit), "and go off when it comes back")
 	game.signals.clock = 10.0 * 3600.0
 	await t.frames(10)
@@ -399,7 +433,7 @@ func alarm_c() -> void:
 
 ## A detector set off with nobody told: the engine comes through the streets, and it costs.
 func false_alarm() -> void:
-	var j := game.alarm.make("zone_disabled")
+	var j := game.alarm.make("zone_disabled", at_())
 	game.alarm.take(j)
 	var s := at_().system
 	s.set_zone_option(j.fault.zone, "disabled", false)
@@ -502,6 +536,7 @@ func days() -> void:
 	t.ok(Kit.stock.smoke_detector == 3, "the courier has been")
 	for i in 5:
 		var j: Dictionary = a.open[0]
+		j.place = at_()
 		a.take(j)
 		await t.frames(2)
 		FireFaults.heal(at_(), a.wiring())

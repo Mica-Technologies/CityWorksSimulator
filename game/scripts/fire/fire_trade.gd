@@ -228,6 +228,8 @@ func inspection(p: Premises.Place = null, kind := "inspect") -> Dictionary:
 	var r: Array = ["Yearly inspection", "Our certificate runs out this month. The insurers want the whole fire alarm tested, and it in writing.", 75, 640.0, FireFaults.FOUND.keys()] if kind == "inspect" else EgressWork.ROUNDS[kind]
 	var j := {"kind": kind, "place": p if p else _where(kind), "title": r[0], "text": r[1], "limit": r[2], "pay": r[3], "deeds": [], "info": {}, "tried": {}, "proved": {}}
 	var flaws: Array = r[4].filter(func(k: String) -> bool: return not Egress.KINDS.has(k) or FireFaults.can(j.place, k))
+	if FireFaults.big(j.place):
+		j.text += " It is a big building, so three teams share it. Your part is a dozen of each."
 	j.info.flaw = flaws[_rng.randi() % flaws.size()]
 	return j
 
@@ -819,6 +821,34 @@ func _test() -> Array:
 	return []
 
 
+## A big building is shared out between teams. What falls to this one: the `n` nearest to the thing that is
+## wrong, or to the panel.
+func share(list: Array, n: int) -> Array:
+	if list.size() <= n:
+		return list
+	if not active.has("middle"):
+		var f: Variant = active.fault.get("dev")
+		var panel := FireFaults.of_kind(active.place, ["panel"])
+		active.middle = (f as Device).global_position if is_instance_valid(f) else (panel[0].global_position if not panel.is_empty() else active.place.door())
+	var far := func(x: Variant) -> float:
+		var at: Vector3 = x.pos if x is Egress.Unit else x.global_position
+		return Vector3(at.x - active.middle.x, (at.y - active.middle.y) * 6.0, at.z - active.middle.z).length_squared()
+	var all := list.duplicate()
+	all.sort_custom(func(a: Variant, b: Variant) -> bool: return far.call(a) < far.call(b))
+	return all.slice(0, n)
+
+
+## The team's share of what a yearly inspection looks at.
+func round_list(what: String) -> Array:
+	var p: Premises.Place = active.place
+	match what:
+		"detector": return share(FireFaults.of_kind(p, ["detector"]), 12)
+		"pull": return share(FireFaults.of_kind(p, ["pull"]), 4)
+		"horn": return share(FireFaults.sounders(p), 12)
+		"hand": return share(FireFaults.mounts(p), 6)
+	return []
+
+
 func _count(list: Array, in_: Dictionary) -> int:
 	return list.filter(func(d: Device) -> bool: return in_.has(d)).size()
 
@@ -835,10 +865,10 @@ func checks() -> Array:
 	if active.kind in EgressWork.ROUNDS:
 		list = EgressWork.rows(self, p.fire.egress)
 	elif active.kind == "inspect":
-		var det := FireFaults.of_kind(p, ["detector"])
-		var pull := FireFaults.of_kind(p, ["pull"])
-		var horn := FireFaults.sounders(p)
-		var hand := FireFaults.mounts(p)
+		var det := round_list("detector")
+		var pull := round_list("pull")
+		var horn := round_list("horn")
+		var hand := round_list("hand")
 		var water := FireFaults.of_kind(p, ["riser", "valve"])
 		list.append(["Detectors tested, %d of %d" % [_count(det, active.tried), det.size()], _count(det, active.tried) >= det.size(), true])
 		list.append(["Pull stations tested, %d of %d" % [_count(pull, active.proved), pull.size()], _count(pull, active.proved) >= pull.size(), true])

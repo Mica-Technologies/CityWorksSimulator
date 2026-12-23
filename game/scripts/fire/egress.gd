@@ -221,7 +221,7 @@ func _ended(u: Unit, good: bool) -> void:
 		u.d.battery_failed_test = u.died
 	if u.died and mains(u):
 		u.left = 0.0
-	get_tree().call_group("hud", "toast", "%s: %s" % [FireKit.spot(u.d).capitalize() if u.usable() else "Unit", "thirty seconds, and still bright." if good else ("it went dark after %d seconds." % maxi(1, int(s)) if u.died else "one lamp stayed dark.")], "good" if good else "warn")
+	get_tree().call_group("hud", "toast", "%s: %s" % [FireKit.spot(u.d).left(1).to_upper() + FireKit.spot(u.d).substr(1) if u.usable() else "Unit", "thirty seconds, and still bright." if good else ("it went dark after %d seconds." % maxi(1, int(s)) if u.died else "one lamp stayed dark.")], "good" if good else "warn")
 	tested.emit(u, good)
 
 
@@ -275,7 +275,7 @@ func _beams(u: Unit, heads: String) -> void:
 		for i in u.heads:
 			var l := SpotLight3D.new()
 			l.light_color = Color(0.95, 0.97, 1.0)
-			l.light_energy = 3.2
+			l.light_energy = 0.7
 			l.spot_range = 13.0
 			l.spot_angle = HALF
 			l.spot_attenuation = 1.0
@@ -296,7 +296,7 @@ func _beams(u: Unit, heads: String) -> void:
 
 
 ## Foot-candles on a surface: the lamps that shine on it, and the rooms' lights and the daylight.
-func level(at_: Vector3, normal: Vector3) -> float:
+func level(at_: Vector3, normal: Vector3, alone := false) -> float:
 	var lux := 0.0
 	var space := place.root.get_world_3d().direct_space_state
 	for u in units:
@@ -313,6 +313,8 @@ func level(at_: Vector3, normal: Vector3) -> float:
 			var q := PhysicsRayQueryParameters3D.create(l.global_position + to / far * 0.12, at_ + normal * 0.03, 1)
 			if space.intersect_ray(q).is_empty():
 				lux += CANDELA * pow(off, 1.6) * normal.dot(-to / far) / (far * far)
+	if alone:
+		return lux / 10.764
 	for q: ReflectionProbe in place.builder.mine("room_probes"):
 		var r := AABB(q.global_position - q.size / 2.0, q.size).grow(0.05)
 		if r.has_point(at_ + normal * 0.1):

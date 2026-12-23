@@ -27,11 +27,11 @@ static func offer(t: FireTrade, u: Egress.Unit, e: Egress, us: Usable) -> void:
 	if u.host:
 		us.hint = "A remote head. It lives on the battery of the unit in %s" % FireKit.room(u.host.d.zone_label()) if u.host.usable() else "A remote head"
 		return
-	var part: String = Kit.carried[Kit.chosen].type if Kit.chosen < Kit.carried.size() else ""
+	var part: String = Kit.carried[Kit.chosen].type if Kit.chosen < Kit.carried.size() and Kit.carried[Kit.chosen].new else ""
 	if not PARTS.has(part) or not fits(u, part):
 		part = ""
 		for k: String in PARTS:
-			if Kit.has(k) and fits(u, k):
+			if fits(u, k) and Kit.carried.any(func(q: Dictionary) -> bool: return q.type == k and q.new):
 				part = k
 				break
 	if part != "":
@@ -124,17 +124,20 @@ static func open(t: FireTrade, u: Egress.Unit, e: Egress) -> void:
 ## The light meter: foot-candles where it is pointed.
 static func measure(t: FireTrade, e: Egress, p: Premises.Place, at: Vector3, normal: Vector3) -> String:
 	var fc := e.level(at, normal)
-	if not t.active.is_empty() and t.active.place == p and normal.y > 0.8:
+	var lamps := e.level(at, normal, true)
+	# The room's own lights drown what the lamps give: a measurement counts with them off.
+	var drowned := e.lights and p.fire.power_on
+	if not t.active.is_empty() and t.active.place == p and normal.y > 0.8 and not drowned:
 		for u in e.units:
 			if u.lit and Vector2(u.pos.x - at.x, u.pos.z - at.z).length() < 5.5:
 				t.active.info["lux"] = true
-				if fc >= 0.1:
+				if lamps >= 0.1:
 					t.active.proved["lux%s" % u.get_instance_id()] = true
 		if not e.breaker or not p.fire.power_on:
 			var ri := p.fire.sim.room_at(at + Vector3.UP)
 			if ri >= 0 and e.units.any(func(u: Egress.Unit) -> bool: return u.lit and u.ran >= 89.0):
 				t.active.get_or_add("rooms", {})[ri] = fc
-	return "%.2f fc" % fc if fc < 1.0 else "%.1f fc" % fc
+	return ("%.2f fc" % fc if fc < 1.0 else "%.1f fc" % fc) + ("\nlights are on" if drowned else "")
 
 
 ## Seen from where a person would look at it: lit or not, and which way it points.
@@ -143,12 +146,14 @@ static func watch(t: FireTrade, e: Egress) -> void:
 	for u in e.units:
 		if not u.usable() or t.active.tried.has(u) and t.active.proved.has("seen%s" % u.get_instance_id()):
 			continue
-		var to := u.pos - pl.cam.global_position
+		var mid := u.pos + u.normal * (0.22 if u.two_sided() else 0.1)
+		var to := mid - pl.cam.global_position
 		if to.length() > 9.0 or to.normalized().dot(-pl.cam.global_basis.z) < 0.9 or not u.two_sided() and to.dot(u.normal) > 0.0:
 			continue
 		if is_instance_valid(u.cover):
 			continue
-		var q := PhysicsRayQueryParameters3D.create(pl.cam.global_position, u.pos + u.normal * 0.1, 1)
+		var q := PhysicsRayQueryParameters3D.create(pl.cam.global_position, mid, 1)
+		q.exclude = [u.d.get_rid()] if u.d is CollisionObject3D else []
 		if pl.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			if u.faces == [true, true] and u.arrow == u.arrow_should and (e.mains(u) or u.lit):
 				t.active.proved["seen%s" % u.get_instance_id()] = true
@@ -176,11 +181,12 @@ static func _row(text: String, list: Array, by: Callable) -> Array:
 ## The rows of the job card: what proves the repair, or how far a round has come.
 static func rows(t: FireTrade, e: Egress) -> Array:
 	var j := t.active
-	var own := e.own()
+	var own := t.share(e.own(), 10)
+	var signs := t.share(e.signs(), 6)
 	match j.kind:
 		"el_month": return [
 			_row("Thirty second tests", own, func(u: Egress.Unit) -> bool: return j.get("tested", {}).has(u)),
-			_row("Exit signs looked at", e.signs(), func(u: Egress.Unit) -> bool: return j.tried.has(u))]
+			_row("Exit signs looked at", signs, func(u: Egress.Unit) -> bool: return j.tried.has(u))]
 		"el_year": return [
 			["Ninety minutes on the batteries", j.info.get("ninety", false), true],
 			_row("Units looked at after it", own, func(u: Egress.Unit) -> bool: return j.get("late", {}).has(u)),
@@ -190,7 +196,7 @@ static func rows(t: FireTrade, e: Egress) -> Array:
 		"elight_battery", "el_charger", "el_lamp", "el_90", "ex_missing": return [["Thirty second test passed", j.proved.has(u)]]
 		"el_aim": return [["Its light measured on the floor", j.proved.has("lux%s" % u.get_instance_id())]]
 		"el_switched": return [["Stays on charge with the lights off", j.info.get("stays", false)]]
-		"el_breaker": return [_row("Exit signs seen lit", e.signs(), func(q: Egress.Unit) -> bool: return seen(t, q)).slice(0, 2)]
+		"el_breaker": return [_row("Exit signs seen lit", signs, func(q: Egress.Unit) -> bool: return seen(t, q)).slice(0, 2)]
 		"ex_dark", "ex_arrow", "ex_blocked": return [["Looked at from the floor", seen(t, u)]]
 	return []
 
@@ -243,6 +249,8 @@ static func _look(c: FireCoach, u: Egress.Unit, why: String) -> void:
 static func coach(c: FireCoach, e: Egress, f: Dictionary) -> void:
 	var t := c.game.alarm
 	var j := t.active
+	if f.is_empty() or not is_same(j, c._job):
+		return
 	var u: Egress.Unit = f.get("unit")
 	var fixed := e.fixed(f)
 	match j.kind:
@@ -268,6 +276,7 @@ static func coach(c: FireCoach, e: Egress, f: Dictionary) -> void:
 			_test(c, u, "")
 		"el_aim":
 			c._add("turn", fixed, ["hold", "dev"], "Turn the head of the %s back to the floor." % spot(u), "Somebody's ladder or a ceiling tile knocked it. It lights the ceiling now, and nobody walks there.", "Both heads look at the floor", u.d)
+			c._add("dark", not e.lights or c._proved("lux%s" % u.get_instance_id()), ["use", "lights"], "Turn the lights of the building off.", "They would drown what you want to measure. The switch is by the grey electrical panel.")
 			c._add("press", c._proved("lux%s" % u.get_instance_id()) or u.lit, ["use", "dev"], "Press TEST.", "It lights for thirty seconds. Measure while it does.", "", u.d)
 			c._add("lux", c._proved("lux%s" % u.get_instance_id()), ["light", "spot"], "Hold the light meter to the floor in front of it.", "On the way out it should be 1 foot-candle on average, and never under a tenth.", "Enough light on the floor", c.floor_by(u))
 		"el_switched":
@@ -286,7 +295,7 @@ static func coach(c: FireCoach, e: Egress, f: Dictionary) -> void:
 			_test(c, u, "")
 		"el_breaker":
 			c._add("on", e.breaker, ["use", "breaker6"], "Turn breaker 6, EXIT AND EMERGENCY LIGHTS, back on.", "Every unit in the building is dark at once. They share one breaker, in the grey electrical panel.", "Breaker 6 on")
-			for q: Egress.Unit in near(c, e.signs()):
+			for q: Egress.Unit in near(c, t.share(e.signs(), 6)):
 				if not seen(t, q):
 					_look(c, q, "Every sign, not just the first.")
 					break
@@ -319,14 +328,14 @@ static func coach(c: FireCoach, e: Egress, f: Dictionary) -> void:
 static func _month(c: FireCoach, e: Egress, f: Dictionary) -> void:
 	var j := c.game.alarm.active
 	_flaw(c, e, f)
-	var left := near(c, e.own().filter(func(u: Egress.Unit) -> bool: return not j.get("tested", {}).has(u) and u.test_t < 0.0))
+	var left := near(c, c.game.alarm.share(e.own(), 10).filter(func(u: Egress.Unit) -> bool: return not j.get("tested", {}).has(u) and u.test_t < 0.0))
 	if not left.is_empty():
 		c._add("m_%d" % left.size(), false, ["use", "dev"], "Press TEST on the %s." % spot(left[0]), "%d left. It runs for thirty seconds by itself, so go on to the next one, and keep an eye on it." % left.size(), "", left[0].d)
 		return
 	if e.own().any(func(u: Egress.Unit) -> bool: return u.test_t >= 0.0):
 		c._add("m_wait", false, ["wait"], "Wait for the last ones.")
 		return
-	var look := near(c, e.signs().filter(func(u: Egress.Unit) -> bool: return not j.tried.has(u)))
+	var look := near(c, c.game.alarm.share(e.signs(), 6).filter(func(u: Egress.Unit) -> bool: return not j.tried.has(u)))
 	if not look.is_empty():
 		_look(c, look[0], "Lit, whole, and pointing the right way.")
 
@@ -337,15 +346,14 @@ static func _year(c: FireCoach, e: Egress, f: Dictionary) -> void:
 		c._add("off", not e.breaker, ["use", "breaker6"], "Turn breaker 6 off.", "Every unit goes over to its battery, just as in a power cut. Do it when the building can spare them.", "All on their batteries")
 		c._add("wait90", false, ["hold", "breaker6"], "Wait ninety minutes.", "That is how long the code wants people to be able to see their way out.", "Ninety minutes are over")
 		return
-	if e.breaker and j.get("late", {}).size() < e.own().size():
-		pass
-	else:
-		var left := near(c, e.own().filter(func(u: Egress.Unit) -> bool: return not j.get("late", {}).has(u)))
+	if not e.breaker:
+		var left := near(c, c.game.alarm.share(e.own(), 10).filter(func(u: Egress.Unit) -> bool: return not j.get("late", {}).has(u)))
 		if not left.is_empty():
 			c._add("y_%d" % left.size(), false, ["look", "dev"], "Look at the %s." % spot(left[0]), "%d left. Is it still lit after ninety minutes?" % left.size(), "", left[0].d)
 			return
 		var rooms: Dictionary = j.get("rooms", {})
-		if rooms.size() < 3 and not e.breaker:
+		if rooms.size() < 3:
+			c._add("dark", not e.lights, ["use", "lights"], "Turn the lights of the building off.", "With them on you would measure them, and not the lamps.")
 			var sim := c.game.alarm.place().fire.sim
 			var go := near(c, e.units.filter(func(u: Egress.Unit) -> bool: return u.lit and u.heads > 0 and sim.room_at(c.floor_by(u) + Vector3.UP) >= 0 and not rooms.has(sim.room_at(c.floor_by(u) + Vector3.UP))))
 			if not go.is_empty():

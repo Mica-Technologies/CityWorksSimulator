@@ -31,7 +31,7 @@ func of(d: Device) -> String:
 		"pull": return "IDC 2"
 		"riser", "valve": return "IDC 3"
 	if Catalogue.is_notifier(d.device_id) and d.device_id != "water_motor_gong":
-		return "NAC 1" if d.global_position.x - place.d.origin[0] < 20.0 else "NAC 2"
+		return "NAC 1" if d.global_position.x - place.d.origin[0] < place.d.size[0] / 2.0 else "NAC 2"
 	return ""
 
 
