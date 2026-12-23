@@ -50,7 +50,7 @@ func _init() -> void:
 	home = "station_%d" % UNIT
 	channel = "Fire"
 	blurb = "Drive the engine, run the pump, and take the hose in."
-	pitch = "You drive and run Engine %d, out of Station %d. When the tones go, gear up and roll: the signals ahead turn green for you. Read the panel, find a hydrant that works, pull a line and put the fire out. Most calls are not fires, and those you have to get to the bottom of too." % [UNIT, UNIT]
+	pitch = "You drive and run Engine %d, out of Station %d. When the tones go, gear up and roll: the signals ahead turn green for you. Read the panel, find a hydrant that works, pull a line and put the fire out. Most calls aren't fires, and you have to get to the bottom of those too." % [UNIT, UNIT]
 	levels = ["Recruit", "Firefighter", "Driver-operator", "Lieutenant", "Captain"]
 	tools = ["Hands", "Irons", "Voltage detector", "Thermal camera"]
 	vehicle = "engine"
@@ -114,7 +114,7 @@ func outfit() -> void:
 ## Why the engine cannot leave: hose is out, or it is pumping.
 func _stuck() -> String:
 	if lines.values().any(func(l: EngineLine) -> bool: return l.out):
-		return "There is still hose on the ground."
+		return "There's still hose on the ground."
 	if truck.pump.engaged:
 		return "The pump is still engaged."
 	if info().get("fan", "") == "hand":
@@ -286,7 +286,7 @@ func _attack() -> void:
 		return
 	if _out("attack"):
 		if truck.pump.line_gate and truck.pump.psi > 5.0:
-			GameState.toast.emit("It is still charged. Shut Crosslay 1 at the panel first.", "warn")
+			GameState.toast.emit("It's still charged. Shut Crosslay 1 at the panel first.", "warn")
 			return
 		_line("attack").roll_up(true)
 		return
@@ -353,7 +353,7 @@ func _mask() -> void:
 		GameState.toast.emit("You need an air pack from the engine.", "warn")
 		return
 	pack.mask = not pack.mask
-	GameState.toast.emit("Mask on. You are on air." if pack.mask else "Mask off.", "info")
+	GameState.toast.emit("Mask on. You're on air." if pack.mask else "Mask off.", "info")
 
 
 func _worked(what: String) -> void:
@@ -433,7 +433,7 @@ func people() -> Array:
 		out.append([m.name_, "Your partner. " + ("With you" if m.order == "follow" else "Holding"), func() -> void: _tell(m)])
 		out.append([mates[1].name_, "At the pump. Can take the hydrant for you", func() -> void: command(mates[1], "hydrant")])
 	if not active.is_empty() and active.kind == "wires":
-		out.append(["Millrace Power", "Opens the line and tells you when it is dead", call_power])
+		out.append(["Millrace Power", "Opens the line and tells you when it's dead", call_power])
 	return out
 
 
@@ -1029,7 +1029,7 @@ func offer(c: Node, u: Usable) -> void:
 		return
 	var d: Variant = c.get("door")
 	if d is Door and d.has_meta("jammed") and not d.is_open:
-		u.act = func() -> void: GameState.toast.emit("It is jammed. Take the irons to it.", "warn")
+		u.act = func() -> void: GameState.toast.emit("It's jammed. Take the irons to it.", "warn")
 		u.hint = "Jammed" if Kit.tool != "keys" else ""
 		if Kit.tool == "keys":
 			u.act = Callable()
@@ -1574,7 +1574,7 @@ func checks() -> Array:
 			l.append(["Hose racked and hydrant shut", packed()])
 			return l
 		"false_alarm":
-			return [scene, ["Panel read", did("panel") > 0], ["Found what set it off", did("clue") > 0], ["No heat round it", i.get("rooms", []).all(func(ri: int) -> bool: return i.tic.has(ri))], ["Handed over at the panel", did("handed") > 0]]
+			return [scene, ["Panel read", did("panel") > 0], ["Found what set it off", did("clue") > 0], ["No heat around it", i.get("rooms", []).all(func(ri: int) -> bool: return i.tic.has(ri))], ["Handed over at the panel", did("handed") > 0]]
 		"pipe":
 			return [scene, ["Panel read", did("panel") > 0], ["Water found, and no fire with it", did("clue") > 0 and i.tic.has(i.get("room", -1))], ["Water shut off", sim() != null and i.get("planted", false) and sim().flowing_heads() == 0], ["Handed over at the panel", did("handed") > 0]]
 		"medical":
@@ -1608,7 +1608,7 @@ func wrongs() -> Array:
 		if i.has("water_at") and i.has("scene_at") and float(i.water_at) - float(i.scene_at) > 360.0:
 			l.append([5, "It took %d minutes to get water on the fire" % int((float(i.water_at) - float(i.scene_at)) / 60.0)])
 		if active.kind == "room_fire" and i.get("impaired", false) and did("valve_noted") == 0:
-			l.append([4, "The sprinkler valve was shut, and the report does not say so"])
+			l.append([4, "The sprinkler valve was shut, and the report doesn't say so"])
 		if did("hard") > 0:
 			l.append([3, "Too much pressure on the line"])
 	if active.kind != "medical" and i.has("drove") and not i.get("ran_hot", false):
@@ -1629,7 +1629,7 @@ func close(said: String) -> Dictionary:
 		r.true_cause = cause(i.cause)
 	var m := EngineMarks.sum(r)
 	if i.get("left_shut", false):
-		m.notes.append([0, "The sprinklers had been left shut before this run. That is why it got so big"])
+		m.notes.append([0, "The sprinklers had been left shut before this run. That's why it got so big"])
 	if did("rescued") > 0:
 		m.notes.append([0, "%d brought out alive" % did("rescued")])
 	return _book(said, m.total, m.stars, m.notes)

@@ -308,7 +308,7 @@ func _racks() -> void:
 	var hk := Usable.make(bed, Vector3(0, 0.22, 0.42), Vector3(0.70, 0.44, 0.44), _hook_name, func() -> void: wanted.emit("hook"), _hook_hint)
 	hk.reach = 4.2
 	hk.name = "Hook"
-	bins.append(Usable.make(self, Vector3(1.0, 0.72, 2.0), Vector3(0.3, 0.3, 0.3), "Supplies", func() -> void: GameState.open_bins.emit(), "See what is left"))
+	bins.append(Usable.make(self, Vector3(1.0, 0.72, 2.0), Vector3(0.3, 0.3, 0.3), "Supplies", func() -> void: GameState.open_bins.emit(), "See what's left"))
 
 
 func switch(what: String) -> void:
@@ -324,7 +324,7 @@ func _hook_name() -> String:
 
 
 func _hook_hint() -> String:
-	return {"home": "Pull it out", "hand": "Hang it back up", "on": "It is on the car"}[winch.state]
+	return {"home": "Pull it out", "hand": "Hang it back up", "on": "It's on the car"}[winch.state]
 
 
 func _bar_name() -> String:
@@ -641,7 +641,7 @@ func _machines(delta: float) -> void:
 	if levers.has("reach"):
 		reach_ = clampf(reach_ + float(levers.reach) * 0.4 * delta, 0.0, REACH_OUT) if lifted() == null else reach_
 		if lifted():
-			_stop("There is a car in the wheel-lift.")
+			_stop("There's a car in the wheel-lift.")
 	if levers.has("lift"):
 		var w: float = levers.lift
 		up = clampf(up + w * 0.16 * delta, 0.07, 0.55)

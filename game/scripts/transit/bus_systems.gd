@@ -17,7 +17,7 @@ const DEFECTS := {
 	"tire": ["Right front tire", "The sidewall is cut down to the cord.", "Tire cut to the cord", true],
 	"lamp": ["Tail lights", "The left brake light is out.", "Left brake light out", true],
 	"mirror": ["Right mirror", "The mirror is loose. It swings when you touch it.", "Right mirror loose", true],
-	"ramp": ["Wheelchair ramp", "The hinge is jammed. The ramp will not come out.", "Ramp will not deploy", true],
+	"ramp": ["Wheelchair ramp", "The hinge is jammed. The ramp won't come out.", "Ramp will not deploy", true],
 	"edge": ["Rear door", "The rubber edge is torn, so the door would not feel an arm in it.", "Rear door edge torn", true],
 	"wiper": ["Windshield", "One wiper blade hangs off its arm.", "Wiper blade loose", false],
 	"extinguisher": ["Fire extinguisher", "The needle is in the red. It has lost its charge.", "Extinguisher has no charge", true],
@@ -76,7 +76,7 @@ func press(what: String) -> String:
 			if kneel_want and ramp > 0.02:
 				return "Fold the ramp in first."
 			if air < LOW_AIR:
-				return "There is not enough air to raise it."
+				return "There isn't enough air to raise it."
 			kneel_want = not kneel_want
 			said.emit("kneel")
 		"ramp":
@@ -87,7 +87,7 @@ func press(what: String) -> String:
 			if ramp_want and in_front:
 				return "Somebody is on the ramp."
 			if defects.has("ramp") or faults.has("ramp"):
-				return "The ramp does not move. Its hinge is jammed."
+				return "The ramp doesn't move. Its hinge is jammed."
 			ramp_want = not ramp_want
 			said.emit("ramp")
 		"park":
@@ -121,13 +121,13 @@ func held() -> String:
 	if parked:
 		return "The parking brake is on."
 	if front > 0.05 or front_want or rear > 0.05 or rear_want:
-		return "A door is open. The brakes hold until it is shut."
+		return "A door is open. The brakes hold until it's shut."
 	if ramp > 0.02:
 		return "The ramp is out."
 	if kneel > 0.25:
 		return "The front is still down. Raise it."
 	if air < SPRING:
-		return "There is no air. The spring brakes are on."
+		return "There's no air. The spring brakes are on."
 	return ""
 
 

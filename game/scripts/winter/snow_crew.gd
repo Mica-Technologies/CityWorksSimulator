@@ -63,7 +63,7 @@ var _field: SnowField                # whose streets those are
 
 func _init() -> void:
 	id = "snow"
-	title = "Snow and Ice"
+	title = "Snow and ice"
 	icon = "snow"
 	group = "Public works"
 	company = "City Highway Division"

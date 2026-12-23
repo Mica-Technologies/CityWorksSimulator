@@ -105,7 +105,7 @@ func follow(p: Player) -> void:
 		var back := points[-1]
 		var run := foot - back
 		p.global_position = back + run.limit_length(maxf(0.0, run.length() - (laid_length() - length)))
-		_toast("That is all the hose there is")
+		_toast("That's all the hose there is")
 	_redraw(foot)
 
 

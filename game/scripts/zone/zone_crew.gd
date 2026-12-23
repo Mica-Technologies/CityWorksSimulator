@@ -42,7 +42,7 @@ var _wanted_at := Vector3.INF
 
 func _init() -> void:
 	id = "zone"
-	title = "Work Zone Crew"
+	title = "Work zone crew"
 	icon = "paddle"
 	company = "City Traffic Control"
 	blurb = "Signs, tapers and the STOP/SLOW paddle, so everybody else can work."

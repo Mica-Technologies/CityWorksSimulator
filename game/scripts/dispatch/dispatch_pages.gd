@@ -140,9 +140,9 @@ class Console extends HBoxContainer:
 		_follow(c)
 		var who := t.units.filter(func(u: DispatchTrade.Unit) -> bool: return pages._picked.has(u.name) and u.ready())
 		if pages._type == "":
-			GameState.toast.emit("Pick what it is first.", "warn")
+			GameState.toast.emit("Choose what it is first.", "warn")
 		elif pages._prio == 0:
-			GameState.toast.emit("Pick how urgent it is first.", "warn")
+			GameState.toast.emit("Choose how urgent it is first.", "warn")
 		elif who.is_empty():
 			GameState.toast.emit("Pick who goes first.", "warn")
 		else:
