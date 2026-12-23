@@ -46,6 +46,7 @@ func _bed() -> Mesh:
 
 func _ready() -> void:
 	kind = "zone"
+	burns = "zone"
 	number = 431
 	super()
 	_pad.position = Vector3(0, 0.62, 3.22)
