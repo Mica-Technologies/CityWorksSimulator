@@ -200,6 +200,8 @@ func _clear_the_scene() -> void:
 	net.reset()
 	diffuser.clear()
 	dir.clear()
+	_part.clear()
+	_held_at_end = false
 	for h: Usable in _handles.values():
 		h.queue_free()
 	_handles.clear()
