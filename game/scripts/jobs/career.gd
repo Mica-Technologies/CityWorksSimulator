@@ -145,7 +145,7 @@ func _process(delta: float) -> void:
 		GameState.toast.emit("The shift ends at 3:30. Overtime comes out of the shop's money.", "info")
 	elif not night and _told < 2 and minute() >= END:
 		_told = 2
-		GameState.toast.emit("End of the shift. Clock out from the tablet when you are done.", "info")
+		GameState.toast.emit("End of the shift. Clock out from the tablet when you're done.", "info")
 
 
 func shift_over() -> bool:
@@ -177,7 +177,7 @@ func when(at: float) -> String:
 # ---------------------------------------------------------------- inspections
 
 func inspection(s: SignalSite) -> Dictionary:
-	return {"kind": "inspect", "site": s, "title": "Inspection", "text": "Routine inspection. The last was %d days ago." % roundi(wear(s) * EVERY), "limit": 40, "pay": 190.0, "deeds": [], "started": false, "info": {"seen": {}, "flaw": care[s.id].flaw if care.has(s.id) else ""}}
+	return {"kind": "inspect", "site": s, "title": "Inspection", "text": "Routine inspection. The last one was %d days ago." % roundi(wear(s) * EVERY), "limit": 40, "pay": 190.0, "deeds": [], "started": false, "info": {"seen": {}, "flaw": care[s.id].flaw if care.has(s.id) else ""}}
 
 
 func _done(r: Dictionary) -> void:
@@ -211,9 +211,9 @@ func _done(r: Dictionary) -> void:
 
 func can_leave() -> String:
 	if not game.jobs.active.is_empty():
-		return "Finish the call in hand first."
+		return "Finish the call you're on first."
 	if not game.storms.active.is_empty():
-		return "Not in a storm."
+		return "Not during a storm."
 	return ""
 
 

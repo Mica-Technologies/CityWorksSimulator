@@ -183,9 +183,9 @@ func _yard() -> void:
 	_text(self, "LG-25", 0.05, Color(0.05, 0.05, 0.06), g + Vector3(-0.62, 1.30, -0.508), 0.0, 25.0)
 	_lamp(self, "gen_run", g + Vector3(-0.60, 1.10, -0.516), 0.006)
 	_lamp(self, "gen_fail", g + Vector3(-0.66, 1.10, -0.516), 0.006)
-	_use(self, "generator", g + Vector3(-0.70, 1.02, -0.52), Vector3(0.46, 0.36, 0.08), func() -> String: return "Generator: " + ("running" if site.rec.generator.running else "will not start" if site.rec.generator.failed else "standing by"),
+	_use(self, "generator", g + Vector3(-0.70, 1.02, -0.52), Vector3(0.46, 0.36, 0.08), func() -> String: return "Generator: " + ("running" if site.rec.generator.running else "won't start" if site.rec.generator.failed else "standing by"),
 		func() -> String: return "Stop it" if site.rec.generator.running else "Start it", "start", "", "", "generator")
-	_use(self, "gen_battery", g + Vector3(-0.70, 0.52, -0.52), Vector3(0.46, 0.30, 0.08), "Starting battery", "Fit a new battery", "replace", "", "", "gen_battery")
+	_use(self, "gen_battery", g + Vector3(-0.70, 0.52, -0.52), Vector3(0.46, 0.30, 0.08), "Starting battery", "Put in a new battery", "replace", "", "", "gen_battery")
 	if not roof:
 		var t := Vector3(-5.9, 0, -2.6)
 		for z: float in [-0.85, 0.85]:
@@ -212,7 +212,7 @@ func _yard() -> void:
 		# The fibre comes in at a small lid just inside the gate.
 		Hardware.box(kit, "concrete", _at(-3.4, 0.03, -7.0), Vector3(0.32, 0.03, 0.22))
 		Hardware.box(kit, "galv", _at(-3.4, 0.061, -7.0), Vector3(0.28, 0.004, 0.18))
-	_use(self, "fibre", Vector3(-3.4, 0.10, -7.0) if not roof else Vector3(1.9, 0.5, -2.2), Vector3(0.6, 0.18, 0.45), "Fibre splice case", "Splice the fibre", "splice", "", "", "fibre").reach = 3.0
+	_use(self, "fibre", Vector3(-3.4, 0.10, -7.0) if not roof else Vector3(1.9, 0.5, -2.2), Vector3(0.6, 0.18, 0.45), "Fiber splice case", "Splice the fiber", "splice", "", "", "fibre").reach = 3.0
 	RadioArt.put(self, kit)
 
 
@@ -269,7 +269,7 @@ func _fence() -> void:
 		RadioArt.put(g, gk, 220.0)
 		_links(g, _at(-s * w / 2.0, h / 2.0 + 0.05, 0), Vector2(w, h - 0.14))
 		_solid(g, Vector3(-s * w / 2.0, h / 2.0, 0), Vector3(w, h, 0.06))
-	_use(self, "gate", Vector3(0, 1.1, -LOT), Vector3(0.5, 0.6, 0.25), func() -> String: return "Gate" if site.rec.yard.gate else "Gate: its lock is cut", func() -> String: return "Shut it" if _nodes.gate_l.rotation.y != 0.0 else "Open it", "swing", func() -> String: return "" if site.rec.yard.gate else "Fit a new lock", "lock")
+	_use(self, "gate", Vector3(0, 1.1, -LOT), Vector3(0.5, 0.6, 0.25), func() -> String: return "Gate" if site.rec.yard.gate else "Gate: its lock is cut", func() -> String: return "Shut it" if _nodes.gate_l.rotation.y != 0.0 else "Open it", "swing", func() -> String: return "" if site.rec.yard.gate else "Put on a new lock", "lock")
 	# The notices that have to be there.
 	var sign_ := Node3D.new()
 	sign_.position = Vector3(-3.0, 1.55, -LOT - 0.03)
@@ -405,7 +405,7 @@ func _shelter() -> void:
 	Hardware.tube(pk, "galv", [Vector3.ZERO, Vector3(0, 0.95, 0)], [0.017, 0.017], 10)
 	Hardware.tube(pk, "white", [Vector3(0, 0.95, 0), Vector3(0, 0.99, 0), Vector3(0, 1.03, 0), Vector3(0, 1.055, 0)], [0.05, 0.06, 0.045, 0.01], 18)
 	RadioArt.put(n, pk, 120.0)
-	_use(self, "gps", n.position + Vector3(0, 0.95, 0), Vector3(0.22, 0.3, 0.22), "Clock antenna", "Fit a new one", "replace", "", "", "clock_ma").reach = 4.2
+	_use(self, "gps", n.position + Vector3(0, 0.95, 0), Vector3(0.22, 0.3, 0.22), "Clock antenna", "Put in a new one", "replace", "", "", "clock_ma").reach = 4.2
 
 
 func _door(x: float, z: float) -> void:
@@ -423,7 +423,7 @@ func _door(x: float, z: float) -> void:
 	_text(n, "AUTHORIZED PERSONS ONLY", 0.042, Color(0.55, 0.03, 0.02), Vector3(-0.445, 1.78, -0.027), 0.54, 30.0)
 	_text(n, "ALARMED", 0.042, Color(0.05, 0.05, 0.06), Vector3(-0.445, 1.68, -0.027), 0.54, 30.0)
 	_solid(n, Vector3(-0.445, 1.05, 0), Vector3(0.88, 2.1, 0.05))
-	_use(n, "door", Vector3(-0.445, 1.05, 0), Vector3(0.86, 2.0, 0.12), func() -> String: return "Shelter door" if site.rec.door.lock else "Shelter door: the lock is broken", func() -> String: return "Shut it" if _nodes.door.rotation.y != 0.0 else "Open it", "swing", func() -> String: return "" if site.rec.door.lock else "Fit a new lock", "lock")
+	_use(n, "door", Vector3(-0.445, 1.05, 0), Vector3(0.86, 2.0, 0.12), func() -> String: return "Shelter door" if site.rec.door.lock else "Shelter door: the lock is broken", func() -> String: return "Shut it" if _nodes.door.rotation.y != 0.0 else "Open it", "swing", func() -> String: return "" if site.rec.door.lock else "Put on a new lock", "lock")
 
 
 # ---------------------------------------------------------------- the racks
@@ -486,7 +486,7 @@ func _face(rk: Array, key: String, kind: String, mm: Vector2, at: Vector3, dots 
 func _racks() -> void:
 	# ------------------------------------------------ 1: the way out, and the power
 	var r := _rack(0, "LINK AND POWER")
-	var p := _gear(r, 0, 1, "KESTRANE", "FIBRE SWITCH")
+	var p := _gear(r, 0, 1, "KESTRANE", "FIBER SWITCH")
 	for i in 12:
 		Hardware.box(r[1], "hole", _at(0.10 - i * 0.020, p.y - 0.002, -0.0442), Vector3(0.0075, 0.006, 0.0008))
 		_lamp(r[0], "port%d" % i, Vector3(0.10 - i * 0.020, p.y + 0.009, -0.0445), 0.0014)
@@ -541,7 +541,7 @@ func _racks() -> void:
 	_lamp(r[0], "lock", p + Vector3(-0.12, 0.0, 0), 0.003)
 	_lamp(r[0], "pps", p + Vector3(-0.15, 0.0, 0), 0.003)
 	_text(r[0], "LOCK  1PPS", 0.0075, Color(0.8, 0.83, 0.86), p + Vector3(-0.135, -0.014, -0.0006), 0.0, 4.0)
-	_use(r[0], "clock", p, Vector3(0.46, 0.085, 0.05), func() -> String: return "Clock: %s, %d satellites" % ["LOCK" if int(site.rec.clock.sats) > 3 else "HOLDOVER", int(site.rec.clock.sats)], "Set the launch delay to nothing", "set", "", "", "delay")
+	_use(r[0], "clock", p, Vector3(0.46, 0.085, 0.05), func() -> String: return "Clock: %s, %d satellites" % ["LOCK" if int(site.rec.clock.sats) > 3 else "HOLDOVER", int(site.rec.clock.sats)], "Set the launch delay to zero", "set", "", "", "delay")
 	p = _gear(r, 2.6, 4, "TARNBROOK", "CONCORD P2")
 	_face(r, "control", "control", Vector2(130, 26), p + Vector3(0.09, 0.010, -0.0015))
 	for i in 4:
@@ -632,7 +632,7 @@ func _antenna_rack() -> void:
 		_text(r[0], str(i + 1), 0.0085, Color(0.05, 0.05, 0.06), Vector3(-0.180 + sin(-a) * 0.027, p.y - 0.006 + cos(a) * 0.027, -0.0447), 0.0, 4.0)
 	_use(r[0], "meter", p, Vector3(0.46, 0.26, 0.06), func() -> String:
 		var m := site.meter(meter_channel)
-		return "Channel %d: %.1f W %s" % [meter_channel, m.y if slug_back else m.x, "coming back" if slug_back else "going up"], "Next channel", "dial", "Turn the slug round", "slug", "watts")
+		return "Channel %d: %.1f W %s" % [meter_channel, m.y if slug_back else m.x, "coming back" if slug_back else "going up"], "Next channel", "dial", "Turn the slug around", "slug", "watts")
 	# Six tall cans, two deep. Each passes one channel and stops the rest.
 	Hardware.box(r[1], "rack", _at(0, 0.60, 0.09), Vector3(0.265, 0.014, 0.25))
 	for i in 6:
@@ -703,7 +703,7 @@ func _walls_inside() -> void:
 			continue
 		var tag := _text(_inside, {"tx": "TRANSMIT", "rx": "RECEIVE"}[key], 0.014, Color(0.05, 0.05, 0.06), Vector3.ZERO, 0.0, 6.0)
 		tag.transform = Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(wx + 0.003, FLOOR + 1.98, 1.86 + i * 0.18))
-		_use(n, "arrestor_" + key, Vector3(0.015, 0, 0), Vector3(0.08, 0.12, 0.085), func() -> String: return "%s arrestor%s" % ["Transmit" if key == "tx" else "Receive", ": scorched" if site.rec[key].arrestor.state == "scorched" else ""], "Fit a new one", "replace", func() -> String: return "Take the bypass off" if bypassed == key else "Bypass it for a test", "bypass", "line_" + key)
+		_use(n, "arrestor_" + key, Vector3(0.015, 0, 0), Vector3(0.08, 0.12, 0.085), func() -> String: return "%s arrestor%s" % ["Transmit" if key == "tx" else "Receive", ": scorched" if site.rec[key].arrestor.state == "scorched" else ""], "Put in a new one", "replace", func() -> String: return "Take the bypass off" if bypassed == key else "Bypass it for a test", "bypass", "line_" + key)
 	# From the plate along the ladder over the racks.
 	for i in 3:
 		var z := 1.77 + i * 0.18
@@ -751,7 +751,7 @@ func _walls_inside() -> void:
 	RadioArt.put(sw, sk, 12.0)
 	_use(_inside, "panel", on.call(1.5, -1.55, 0.09), Vector3(0.14, 0.72, 0.42), "Street power panel", "", "", "", "", "ac")
 	_use(_inside, "transfer", on.call(1.5, -0.95, 0.11), Vector3(0.18, 0.72, 0.52), func() -> String: return "Transfer switch: on %s" % {"utility": "street power", "generator": "the generator", "none": "nothing"}[site.rec.power.source])
-	_use(_inside, "lead", on.call(1.52, -0.42, 0.06), Vector3(0.10, 0.26, 0.20), func() -> String: return "Air conditioner %d leads. %.0f C in here" % [int(site.rec.air.lead), float(site.rec.air.temp)], "Give the lead to the other one", "turn", "", "", "temp")
+	_use(_inside, "lead", on.call(1.52, -0.42, 0.06), Vector3(0.10, 0.26, 0.20), func() -> String: return "Air conditioner %d leads. %.0f C in here" % [int(site.rec.air.lead), float(site.rec.air.temp)], "Switch the lead to the other one", "turn", "", "", "temp")
 	_use(_inside, "lights", on.call(1.22, -2.28, 0.02), Vector3(0.05, 0.14, 0.10), "Lights", func() -> String: return "Turn them off" if lights_on else "Turn them on", "turn")
 	_use(_inside, "keypad", on.call(1.45, -2.05, 0.03), Vector3(0.06, 0.18, 0.14), func() -> String: return "Door alarm: " + ("armed" if site.rec.door.armed else "off"), func() -> String: return "Turn it off" if site.rec.door.armed else "Arm it", "turn", func() -> String: return "" if site.rec.door.wire else "Run a new wire", "wire", "door")
 	_use(_inside, "log", on.call(1.42, -0.12, 0.03), Vector3(0.06, 0.32, 0.24), "Site log")
@@ -1092,7 +1092,7 @@ func _antennas(side: Callable, h: float) -> void:
 		lens.position.y = 0.20
 		b.add_child(lens)
 		_lamps["beacon"] = lens
-		_use(b, "beacon", Vector3(0, 0.16, 0), Vector3(0.24, 0.36, 0.24), "Tower light", "Fit a new lamp", "replace", "", "", "beacon")
+		_use(b, "beacon", Vector3(0, 0.16, 0), Vector3(0.24, 0.36, 0.24), "Tower light", "Put in a new lamp", "replace", "", "", "beacon")
 		stops["beacon"] = FOOT + b.position
 
 
@@ -1122,10 +1122,10 @@ func _dish(key: String, at: Vector3, to: Vector3) -> void:
 
 ## The things on the tower that are worked on by hand.
 func _parts() -> void:
-	_use(self, "jumper", stops.jumper + Vector3(0, 0.05, 0), Vector3(0.4, 0.6, 0.4), func() -> String: return "Antenna jumper" + (": its wrap has split" if site.rec.tx.jumper_top.state == "wet" else ""), "Fit a new jumper and wrap it", "replace", "", "", "line_tx")
-	_use(self, "antenna", stops.jumper + Vector3(0, 1.4, 0), Vector3(0.3, 1.6, 0.3), "Transmit antenna", "Fit a new antenna", "replace", func() -> String: return "", "", "load")
-	_use(self, "tower_amp", stops.tower_amp + Vector3(0.09, -0.24, 0.03), Vector3(0.36, 0.40, 0.36), "Tower-top amplifier", "Fit a new one", "replace", "", "", "amp_ma")
-	_use(self, "joint", stops.joint, Vector3(0.4, 0.4, 0.4), func() -> String: return "Clamp" + (": rusty" if site.rec.noise.from == "joint" else ""), "Clean it and fit a new clamp", "replace", "", "", "spectrum")
+	_use(self, "jumper", stops.jumper + Vector3(0, 0.05, 0), Vector3(0.4, 0.6, 0.4), func() -> String: return "Antenna jumper" + (": its wrap has split" if site.rec.tx.jumper_top.state == "wet" else ""), "Put on a new jumper and wrap it", "replace", "", "", "line_tx")
+	_use(self, "antenna", stops.jumper + Vector3(0, 1.4, 0), Vector3(0.3, 1.6, 0.3), "Transmit antenna", "Put up a new antenna", "replace", func() -> String: return "", "", "load")
+	_use(self, "tower_amp", stops.tower_amp + Vector3(0.09, -0.24, 0.03), Vector3(0.36, 0.40, 0.36), "Tower-top amplifier", "Put in a new one", "replace", "", "", "amp_ma")
+	_use(self, "joint", stops.joint, Vector3(0.4, 0.4, 0.4), func() -> String: return "Clamp" + (": rusty" if site.rec.noise.from == "joint" else ""), "Clean it and put on a new clamp", "replace", "", "", "spectrum")
 
 
 # ---------------------------------------------------------------- doing things
@@ -1181,20 +1181,20 @@ func _do(part: String, action: String) -> String:
 			return "The site is on." if r.power.breaker else "The site is off the air."
 		"rect":
 			site.renew("power.rectifiers.%d" % n)
-			return "New rectifier in place %d." % n
+			return "New rectifier in slot %d." % n
 		"block":
 			site.renew("power.strings.%d" % (n / 10 if n > 9 else int(part.substr(5, 1))))
 			r.power.charge = maxf(r.power.charge, 0.9)
 			return "New battery string."
 		"clock":
 			r.clock.delay = 0.0
-			return "Launch delay set to nothing."
+			return "Launch delay set to zero."
 		"gps":
 			site.renew("clock")
-			return "New clock antenna. It finds satellites."
+			return "New clock antenna. It's finding satellites."
 		"controller":
 			site.renew("control")
-			return "The controller starts again."
+			return "The controller restarts."
 		"repeater":
 			if action == "replace":
 				net.repeaters[plain].amp = 1.0
@@ -1207,7 +1207,7 @@ func _do(part: String, action: String) -> String:
 				q.nuts[n - 1] = not q.nuts[n - 1]
 				return "Tight." if q.nuts[n - 1] else "Loose."
 			if q.nuts[n - 1]:
-				return "The nut holds it. Loosen that first."
+				return "The nut is holding it. Loosen that first."
 			q.rods[n - 1] = _toward(float(q.rods[n - 1]), 0.15)
 			return "It hears %.0f dBm while it sends." % RadioTools.repeater_sensitivity(net, plain, true)
 		"station": return _drawer(n, action)
@@ -1217,7 +1217,7 @@ func _do(part: String, action: String) -> String:
 				c.nut = not c.nut
 				return "Tight." if c.nut else "Loose."
 			if c.nut:
-				return "The nut holds it. Loosen that first."
+				return "The nut is holding it. Loosen that first."
 			c.off = _toward(float(c.off), 0.5)
 			meter_channel = n
 			return "Channel %d: %.0f W." % [n, site.meter(n).x]
@@ -1239,14 +1239,14 @@ func _do(part: String, action: String) -> String:
 				bypassed = line
 				r[line].arrestor.was = r[line].arrestor.loss
 				r[line].arrestor.loss = 0.1
-				return "Bypassed. The line has no protection now: be quick."
+				return "Bypassed. The line has no protection now, so be quick."
 			if bypassed == line:
 				bypassed = ""
 			site.renew(line + ".arrestor")
 			return "New arrestor."
 		"ground":
 			site.renew("ground")
-			return "New ground bar, with every wire landed on it."
+			return "New ground bar, with every wire connected."
 		"lead":
 			r.air.lead = 3 - int(r.air.lead)
 			return "Air conditioner %d leads." % int(r.air.lead)
@@ -1265,7 +1265,7 @@ func _do(part: String, action: String) -> String:
 				g.auto = false
 				return "It starts, and runs smoothly."
 			g.failed = true
-			return "It only clicks." if float(g.battery) < 11.0 else "It cranks and does not fire."
+			return "It only clicks." if float(g.battery) < 11.0 else "It cranks but doesn't fire."
 		"gen_battery":
 			site.renew("generator.battery")
 			return "New starting battery."
@@ -1274,7 +1274,7 @@ func _do(part: String, action: String) -> String:
 			return "The valve is open." if r.generator.valve else "The valve is shut."
 		"fibre":
 			if float(r.link.break_m) <= 0.0:
-				return "There is no break here."
+				return "There's no break here."
 			r.link.break_m = 0.0
 			r.link.splice = 0.07
 			return "Spliced: 0.07 dB. Light is through."
@@ -1299,7 +1299,7 @@ func _do(part: String, action: String) -> String:
 				r.link.bolts = not r.link.bolts
 				return "Tight, at %.0f dBm." % site.link_level() if r.link.bolts else "Loose."
 			if r.link.bolts:
-				return "The bolts hold it. Loosen them first."
+				return "The bolts are holding it. Loosen them first."
 			r.link.aim = float(r.link.aim) - 0.45 if float(r.link.aim) > -4.0 else 4.0
 			return "%.0f dBm." % site.link_level()
 		"beacon":
@@ -1346,7 +1346,7 @@ func _drawer(n: int, action: String) -> String:
 		net.lock_out(site.id, n, false)
 		return "Channel %d is back." % n
 	if not net.lock_out(site.id, n):
-		return "That is the control channel. Move it to another one first."
+		return "That's the control channel. Move it to another one first."
 	return "Channel %d is out of service here." % n
 
 

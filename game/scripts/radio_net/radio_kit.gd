@@ -7,7 +7,7 @@ const PARTS := {
 	"r_jumper": ["Antenna jumper", 64, 2], "r_cable": ["Main antenna cable, a reel", 690, 1], "r_arrestor": ["Lightning arrestor", 78, 2],
 	"r_tower_amp": ["Tower-top amplifier", 1480, 1], "r_antenna": ["Transmit antenna", 1250, 1], "r_clamp": ["Clamp with a pad", 22, 4],
 	"r_station": ["Base station drawer", 5200, 1], "r_repeater_amp": ["Repeater amplifier", 940, 1], "r_controller": ["Site controller", 3600, 1],
-	"r_clock_antenna": ["Clock antenna", 145, 1], "r_splice": ["Fibre splice kit", 38, 3],
+	"r_clock_antenna": ["Clock antenna", 145, 1], "r_splice": ["Fiber splice kit", 38, 3],
 	"r_rectifier": ["Rectifier module", 410, 3], "r_battery": ["Battery string", 1180, 1], "r_start_battery": ["Starting battery", 165, 1], "r_capacitor": ["Compressor capacitor", 32, 2],
 	"r_ground_bar": ["Copper ground bar", 95, 1], "r_wire": ["Alarm wire and mesh", 18, 3], "r_lock": ["Padlock and cylinder", 54, 3], "r_beacon": ["Tower light lamp", 210, 1],
 	"r_mobile_cable": ["Vehicle antenna cable", 36, 2], "r_whip": ["Vehicle antenna and mount", 58, 2], "r_fuse": ["Fuse, 15 amperes", 2, 6],
