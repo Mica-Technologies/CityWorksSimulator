@@ -56,6 +56,7 @@ func _calls(v: VBoxContainer) -> void:
 		c.add_child(UI.label(j.title, 21, UI.TEXT, true))
 		c.add_child(w._words("%s, %s away. Pays $%s." % [crew.spot(j).name, Hud.distance(crew.far(j)), Hud.money(j.pay)], 17, UI.MUTED))
 		c.add_child(w._words("\"%s\"" % j.text, 17))
+		c.add_child(BikePage.line(w, j))
 		var b2 := w._button("Take the call", func() -> void:
 			crew.take(j)
 			again(), j == crew.open[0])
@@ -92,6 +93,7 @@ func _active(b: VBoxContainer) -> void:
 	b.add_child(UI.label(j.title, 24, UI.TEXT, true))
 	b.add_child(w._words(str(crew.spot(j).name) + (", %s from here" % Hud.distance(crew.far(j)) if crew.far(j) > 30.0 else ""), 17, UI.MUTED))
 	b.add_child(w._words("\"%s\"" % j.text, 19))
+	b.add_child(BikePage.line(w, j))
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
 	if crew.far(j) > 60.0:

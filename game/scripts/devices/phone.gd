@@ -338,6 +338,8 @@ func _jobs(v: VBoxContainer) -> void:
 			c.add_child(UI.label(j.title, 21, UI.TEXT, true))
 			_say(c, "%s\n%s away, pays $%s" % [j.place, j.far, j.pay], 16, UI.MUTED)
 			_say(c, "“%s”" % j.text, 17)
+			if j.get("bike", "") != "":
+				_say(c, j.bike, 16, UI.GREEN if j.bike.begins_with("Fine") else UI.AMBER)
 			_button(c, "Take it", func() -> void:
 				j.take.call()
 				show_app("Jobs"), true)
@@ -345,6 +347,8 @@ func _jobs(v: VBoxContainer) -> void:
 	b.add_child(UI.label(a.title, 24, UI.TEXT, true))
 	_say(b, a.place, 17, UI.MUTED)
 	_say(b, "“%s”" % a.text, 18)
+	if a.get("bike", "") != "":
+		_say(b, a.bike, 17, UI.GREEN if a.bike.begins_with("Fine") else UI.AMBER)
 	_button(b, "Show on the map", func() -> void: show_app("Map"))
 	for q: Array in a.get("actions", []):
 		_button(b, q[0], q[1], q.size() > 2 and q[2])
