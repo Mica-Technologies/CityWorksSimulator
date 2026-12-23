@@ -17,7 +17,6 @@ var _tab := "Jobs"
 var _paper_tab := "Signal plan"
 var _was := ""
 var _panel_of: FireSystem       # the fire alarm panel that is open
-var fire_pages: FirePages
 var _asked := ""              # the trade whose page is open at the front
 
 
@@ -30,7 +29,6 @@ func _ready() -> void:
 	_hold.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_hold)
 	visible = false
-	fire_pages = FirePages.new(self)
 	GameState.paper.connect(func(s: SignalSite) -> void:
 		_site = s
 		show_("paper"))
@@ -131,6 +129,12 @@ func show_(what: String) -> void:
 		"title": _title()
 		"lessons": _lessons()
 	_focus.call_deferred()
+
+
+## The marks of a finished job come next, in a panel of their own.
+func show_result() -> void:
+	open_ = "result"
+	_clear()
 
 
 ## The keyboard starts on the button that goes on, or on the first one there is.
@@ -251,22 +255,21 @@ func _tablet() -> void:
 	bar.add_theme_constant_override("separation", 22)
 	v.add_child(bar)
 	bar.add_child(UI.label(Hud.clock(game.signals.clock), 22, UI.TEXT, true))
-	var day := UI.label(("Practice" if game.work.practice else "%s, week %d" % [game.desk.weekday(), game.desk.day() / 7 + 1]) + "    " + (TRADES[game.trade][0] if game.trade == "signal" else FireTrade.COMPANY), 18, UI.MUTED)
+	var day := UI.label(("Practice" if game.work.practice else "%s, week %d" % [game.desk.weekday(), game.desk.day() / 7 + 1]) + "    " + (game.crew.company if game.crew else SIGNAL[0]), 18, UI.MUTED)
 	day.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(day)
 	if not game.work.practice:
 		bar.add_child(UI.label("$" + Hud.money(game.work.money), 22, UI.TEXT, true))
 	bar.add_child(_button("Close", close))
 	var list := ["Jobs", "Map", "Timing", "Guide"] if game.jobs.practice else ["Jobs", "Map", "Parts", "Timing", "Office", "Guide"]
-	if game.trade == "fire":
-		list = FirePages.PRACTICE if game.work.practice else FirePages.TABS
+	if game.crew:
+		list = game.crew.tabs()
 	if _tab not in list:
 		_tab = "Jobs"
 	v.add_child(_tabs(list, _tab, func(t: String) -> void:
 		_tab = t
 		show_("tablet"), TAB_ICONS))
-	if game.trade == "fire" and _tab not in ["Parts", "Guide"]:
-		fire_pages.tab(_tab, v)
+	if game.crew and game.crew.pages.tab(_tab, v):
 		return
 	match _tab:
 		"Jobs":
@@ -280,14 +283,14 @@ func _tablet() -> void:
 		"Map": _map_page(v)
 		"Guide":
 			var b := _scroll(v)
-			for p: Array in Guide.PAGES if game.trade == "signal" else Guide.FIRE:
+			for p: Array in game.crew.guide if game.crew else Guide.PAGES:
 				b.add_child(UI.label(p[0], 24, UI.TEXT, true))
 				b.add_child(_words(Keys.fill(p[1])))
 
 
 ## Every part the truck carries, and what is on its way. The same list as in the truck's bins.
 func _parts(v: VBoxContainer) -> void:
-	v.add_child(_words("What the %s carries. Orders come with the morning delivery; a courier brings one today for $%d. Take parts out at its doors." % ["truck" if game.trade == "signal" else "van", int(Career.RUSH)], 18, UI.MUTED))
+	v.add_child(_words("What the %s carries. Orders come with the morning delivery; a courier brings one today for $%d. Take parts out at its doors." % [game.crew.vehicle if game.crew else "truck", int(Career.RUSH)], 18, UI.MUTED))
 	var b := _scroll(v)
 	b.add_theme_constant_override("separation", 4)
 	for k: String in Kit.stock:
@@ -411,7 +414,7 @@ func _day_done(r: Dictionary) -> void:
 		["Inspections", "%d%s" % [r.inspections, ", %d faults found early" % r.found if r.found > 0 else ""]],
 		["Calls left waiting", "%d" % r.open],
 		["Overtime", "%d minutes" % roundi(r.over)],
-		["The city's opinion" if game.trade == "signal" else "What customers think", "%d of 100" % roundi(r.standing)],
+		[game.crew.opinion if game.crew else "The city's opinion", "%d of 100" % roundi(r.standing)],
 	])
 	if r.has("week"):
 		var w: Dictionary = r.week
@@ -420,7 +423,7 @@ func _day_done(r: Dictionary) -> void:
 			["Calls closed", "%d%s" % [w.calls, ", %.1f stars on average" % (float(w.stars) / w.calls) if w.calls > 0 else ""]],
 			["Inspections", "%d, and %d signals overdue" % [w.inspections, w.overdue] if w.has("overdue") else str(int(w.inspections))],
 			["Faults found early", str(int(w.found))],
-			["From the city for next week" if game.trade == "signal" else "Service contracts, for next week", "$" + Hud.money(w.grant)],
+			[game.crew.grant if game.crew else "From the city for next week", "$" + Hud.money(w.grant)],
 		])
 	if r.on_call:
 		v.add_child(_words("You are on call tonight. Keep the phone by the bed.", 17, UI.AMBER))
@@ -430,15 +433,15 @@ func _day_done(r: Dictionary) -> void:
 func phone(j: Dictionary) -> void:
 	show_("phone")
 	var v := _panel("", 640, 0)
-	v.add_child(UI.label(Hud.clock(fposmod(j.at, 1440.0) * 60.0) + ". The phone.", 34, UI.TEXT, true))
+	v.add_child(UI.label(Hud.clock(fposmod(j.get("when", j.at), 1440.0) * 60.0) + ". The phone.", 34, UI.TEXT, true))
 	v.add_child(_words("Dispatch: %s at %s." % [j.title.to_lower(), game.spot(j).name], 19))
 	v.add_child(_words("\"%s\"" % j.text, 18, UI.MUTED))
-	v.add_child(_words("Night calls pay half as much again. If you leave it, it waits for the morning, and %s." % ("the city remembers" if game.trade == "signal" else "the customer remembers"), 17, UI.MUTED))
+	v.add_child(_words("Night calls pay half as much again. If you leave it, it waits for the morning, and %s." % (game.crew.remembers if game.crew else "the city remembers"), 17, UI.MUTED))
 	v.add_child(_button("Get up and go", func() -> void:
 		close()
 		game.desk.answer(j)
-		if j.has("place"):
-			game.visit(j.place, true)
+		if game.crew:
+			game.crew.go_to(j)
 		else:
 			game.arrive(j.site, true), true))
 	v.add_child(_button("Leave it for the morning", func() -> void:
@@ -708,7 +711,7 @@ func _lessons() -> void:
 	v.add_child(_words("Each one is a real call with somebody beside you. They say what to do next and why. Do them in any order, or none.", 17, UI.MUTED))
 	var list := _scroll(v)
 	var next := true
-	var lessons := FireCoach.LESSONS if (game.trade if game.started else GameState.trade) == "fire" else Coach.LESSONS
+	var lessons := _lessons_of(game.trade if game.started else GameState.trade)
 	for id: String in lessons:
 		var l: Array = lessons[id]
 		var done: bool = id in GameState.learned
@@ -758,7 +761,7 @@ func _map_page(v: VBoxContainer) -> void:
 # ---------------------------------------------------------------- the truck's bins
 
 func _bins() -> void:
-	var v := _panel("Parts bins" if game.trade == "signal" else "Van shelves", 980, 700)
+	var v := _panel("Van shelves" if game.crew and game.crew.vehicle == "van" else "Parts bins", 980, 700)
 	v.add_child(_words("You can carry %d things. New parts are charged to the job when they are fitted." % Kit.CARRY, 17, UI.MUTED))
 	var two := HBoxContainer.new()
 	two.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -768,7 +771,7 @@ func _bins() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 1.5
 	two.add_child(left)
-	left.add_child(UI.label("In the truck" if game.trade == "signal" else "In the van", 20, UI.TEXT, true))
+	left.add_child(UI.label("In the " + (game.crew.vehicle if game.crew else "truck"), 20, UI.TEXT, true))
 	var b := _scroll(left)
 	b.add_theme_constant_override("separation", 4)
 	for k: String in Kit.stock:
@@ -897,7 +900,7 @@ func _pause() -> void:
 	a.add_child(_button("Settings", func() -> void:
 		_was = "pause"
 		show_("settings"), false, "sliders"))
-	a.add_child(_button("Put me back beside the truck" if game.trade == "signal" else "Put me back beside the van", func() -> void:
+	a.add_child(_button("Put me back beside the " + (game.crew.vehicle if game.crew else "truck"), func() -> void:
 		close()
 		game.unstick(), false, "undo"))
 	a.add_child(_button("Save and go to the front page", func() -> void:
@@ -930,10 +933,19 @@ func _pause() -> void:
 
 # ---------------------------------------------------------------- the front page
 
-const TRADES := {
-	"signal": ["Traffic signals", "signal", "Cabinets, timing and the heads over the road, at %d intersections.", "Open cabinets with the right key, read the monitor, trace the fault and put it right. Retime a street. Go out in the storm."],
-	"fire": ["Life safety", "alarm", "Fire alarms, sprinklers and emergency lights in the buildings of the city.", "You are a life safety technician at Lanternfield Life Safety. Read the panel, find what is wrong in the rooms, mend it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 comes through the lights for nothing."],
-}
+const SIGNAL := ["Traffic signals", "signal", "Cabinets, timing and the heads over the road, at %d intersections.", "Open cabinets with the right key, read the monitor, trace the fault and put it right. Retime a street. Go out in the storm."]
+
+
+## Every trade: id -> [name, icon, one line, what the work is].
+func _trades() -> Dictionary:
+	var out := {"signal": SIGNAL}
+	for c: Crew in game.crews.values():
+		out[c.id] = [c.title, c.icon, c.blurb, c.pitch]
+	return out
+
+
+func _lessons_of(t: String) -> Dictionary:
+	return game.crews[t].lessons() if game.crews.has(t) else Coach.LESSONS
 
 
 func _title() -> void:
@@ -986,18 +998,20 @@ func _title() -> void:
 
 ## What a trade's career has come to, or nothing when there is none: [grade, a line about it].
 func _story(trade: String) -> Array:
-	var file := Jobs.FILE if trade == "signal" else FireTrade.FILE
+	var c: Crew = game.crews.get(trade)
+	var file := c.file() if c else Jobs.FILE
 	if not FileAccess.file_exists(file):
 		return []
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
 	if not d is Dictionary:
 		return []
 	var n := 0
-	for i in Jobs.STEPS.size():
-		if int(d.get("done", 0)) >= Jobs.STEPS[i]:
+	var at: Array = c.steps if c else Jobs.STEPS
+	for i in at.size():
+		if int(d.get("done", 0)) >= int(at[i]):
 			n = i
 	var now := float(d.get("shop", {}).get("now", Career.START))
-	return [(Jobs.LEVELS if trade == "signal" else FireTrade.LEVELS)[n], "%s, week %d. %d calls closed." % [Career.DAYS[int(now / 1440.0) % 7], int(now / 1440.0) / 7 + 1, int(d.get("done", 0))]]
+	return [(c.levels if c else Jobs.LEVELS)[n], "%s, week %d. %d calls closed." % [Career.DAYS[int(now / 1440.0) % 7], int(now / 1440.0) / 7 + 1, int(d.get("done", 0))]]
 
 
 func _front(v: VBoxContainer) -> void:
@@ -1009,51 +1023,58 @@ func _front(v: VBoxContainer) -> void:
 		b.add_theme_font_size_override("font_size", 26)
 		b.custom_minimum_size.y = 58
 		v.add_child(b)
-		v.add_child(_words("%s. %s  %s" % [TRADES[GameState.trade][0], last[0] + ".", last[1]], 18, UI.MUTED))
+		v.add_child(_words("%s. %s  %s" % [_trades().get(GameState.trade, SIGNAL)[0], last[0] + ".", last[1]], 18, UI.MUTED))
 	else:
-		v.add_child(_words("Choose your trade. Both work in the same city, and each has a career of its own.", 20))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+		v.add_child(_words("Choose your trade. They all work in the same city, and each has a career of its own.", 20))
+	var trades := _trades()
+	var row := GridContainer.new()
+	row.columns = 2 if trades.size() < 5 else 3
+	row.add_theme_constant_override("h_separation", 12)
+	row.add_theme_constant_override("v_separation", 12)
 	v.add_child(row)
-	for t: String in TRADES:
+	var small := trades.size() > 4
+	for t: String in trades:
 		var p := PanelContainer.new()
 		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		p.add_theme_stylebox_override("panel", UI.box(UI.SURFACE, 10, 18, UI.BORDER, 1))
+		p.add_theme_stylebox_override("panel", UI.box(UI.SURFACE, 10, 12 if small else 18, UI.BORDER, 1))
 		row.add_child(p)
 		var c := VBoxContainer.new()
-		c.add_theme_constant_override("separation", 10)
+		c.add_theme_constant_override("separation", 5 if small else 10)
 		p.add_child(c)
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 10)
 		c.add_child(head)
-		head.add_child(UI.icon_rect(TRADES[t][1], 34, UI.ACCENT))
-		head.add_child(UI.label(TRADES[t][0], 26, UI.TEXT, true))
+		head.add_child(UI.icon_rect(trades[t][1], 26 if small else 34, UI.ACCENT))
+		head.add_child(UI.label(trades[t][0], 21 if small else 26, UI.TEXT, true))
 		var text := _words(_blurb(t), 18, UI.MUTED)
 		text.custom_minimum_size.y = 84
+		text.visible = not small
 		c.add_child(text)
 		var story := _story(t)
 		c.add_child(UI.label(story[0] if not story.is_empty() else "Not started", 18))
 		c.add_child(_button("Open", func() -> void:
 			_asked = t
-			show_("title"), last.is_empty() and t == TRADES.keys()[0]))
+			show_("title"), last.is_empty() and t == "signal"))
 
 
 func _blurb(t: String) -> String:
-	return TRADES[t][2] % int(game.main.map.signals) if "%d" in TRADES[t][2] else TRADES[t][2]
+	var s: String = _trades()[t][2]
+	return s % int(game.main.map.signals) if "%d" in s else s
 
 
 func _trade_page(v: VBoxContainer, t: String) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	v.add_child(head)
-	head.add_child(UI.icon_rect(TRADES[t][1], 40, UI.ACCENT))
-	var l := UI.label(TRADES[t][0], 34, UI.TEXT, true)
+	var what: Array = _trades()[t]
+	head.add_child(UI.icon_rect(what[1], 40, UI.ACCENT))
+	var l := UI.label(what[0], 34, UI.TEXT, true)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(l)
 	head.add_child(_button("Back", func() -> void:
 		_asked = ""
 		show_("title")))
-	v.add_child(_words(TRADES[t][3], 19))
+	v.add_child(_words(what[3], 19))
 	if t == "fire":
 		v.add_child(_flashing())
 	var maps := Maps.all()
@@ -1071,7 +1092,7 @@ func _trade_page(v: VBoxContainer, t: String) -> void:
 	else:
 		v.add_child(_words("%s, %s" % [game.main.map.name, game.main.map.region], 18, UI.MUTED))
 	var story := _story(t)
-	var fresh := story.is_empty() and not GameState.learned.any(func(id: String) -> bool: return FireCoach.LESSONS.has(id) == (t == "fire"))
+	var fresh := story.is_empty() and not GameState.learned.any(func(id: String) -> bool: return _lessons_of(t).has(id))
 	var go := func(how: String) -> void:
 		GameState.trade = t
 		GameState.save_settings()
