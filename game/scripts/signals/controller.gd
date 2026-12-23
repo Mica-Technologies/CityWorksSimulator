@@ -91,7 +91,7 @@ var fo := PackedFloat32Array()
 var cycle := 0.0
 var offset := 0.0
 var _coord_ok := false
-var _plan_key := ""
+var _plan_key := 0
 var _flash_t := 0.0
 var _pre_t := 0.0
 var _pre_late := false              # an emergency call has gone on too long to be true
@@ -468,8 +468,8 @@ func _choose_pattern() -> void:
 	if want != pattern:
 		pattern = want
 		_note("PATTERN %s" % ("FREE" if want == 0 else ("FLASH" if want == 255 else str(want))))
-	var key := "%d %s" % [pattern, prog.patterns]
-	if beat % 50 == 0 or key.length() != _plan_key.length() or key != _plan_key:
+	var key := hash([pattern, prog.patterns])
+	if beat % 50 == 0 or key != _plan_key:
 		_plan_key = key
 		_lay_out()
 
