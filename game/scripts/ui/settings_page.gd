@@ -166,6 +166,7 @@ func _game() -> void:
 	_tick("Walk me through every call", "Tells you what to do next and why. {coach} turns it on or off during a call.", "walk")
 	_slide("Traffic", "How many cars are on the roads. Fewer cars are easier on the processor.", "traffic_density", 0.3, 1.6, 0.1, "%")
 	_pick("Crashes", "How often drivers make mistakes.", "crashes", ["None", "Rare", "Now and then", "Often"])
+	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. It slows you down a little and never stops you.", "needs", ["Off", "Relaxed", "Realistic"])
 
 
 func _controls() -> void:
@@ -340,7 +341,7 @@ func _tick(name_: String, note: String, key: String) -> void:
 func _reset() -> void:
 	if page == "Graphics":
 		Graphics.choose(1)
-	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes"],
+	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes", "needs"],
 			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind", "radio", "radio_db", "captions", "voice", "voice_db"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot", "held_devices"]}.get(page, []):
 		GameState.set(k, GameState.fresh[k].duplicate() if GameState.fresh[k] is Dictionary else GameState.fresh[k])
 	GameState.save_settings()

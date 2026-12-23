@@ -359,7 +359,8 @@ func _process(delta: float) -> void:
 		return
 	var free_mouse := pl.close_up != null
 	var at := _root.get_local_mouse_position() if free_mouse else _root.size / 2.0
-	_dot.visible = not free_mouse and pl.truck == null
+	var riding := pl.truck != null or pl.bike != null
+	_dot.visible = not free_mouse and not riding
 	if _dot.visible and _on_it != (pl.target != null):
 		_on_it = pl.target != null
 		_dot.queue_redraw()
@@ -385,7 +386,7 @@ func _process(delta: float) -> void:
 		_act.visible = false
 		_second.visible = false
 		_ring.visible = false
-	_meter.visible = Kit.tool in ["meter", "light"] and pl.truck == null
+	_meter.visible = Kit.tool in ["meter", "light"] and not riding
 	_volts.text = pl.reading if pl.reading != "" else ("-- fc" if Kit.tool == "light" else (game.crew.idle_reading if game.crew else "0 V"))
 	var names := [Keys.title("hands") + "  " + str(game.crew.tools[0]), Keys.title("keys") + "  " + str(game.crew.tools[1]), Keys.title("meter") + "  " + str(game.crew.tools[2])] if game.crew else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
 	if game.crew and game.crew.tools.size() > 3:
@@ -398,15 +399,17 @@ func _process(delta: float) -> void:
 		_tools[i].add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.ACCENT if on else UI.DARK.SURFACE, 0.95 if on else 0.8), 6, 8))
 		_tool_names[i].text = names[i]
 		_tool_names[i].add_theme_color_override("font_color", UI.DARK.ON_ACCENT if on else UI.DARK.TEXT)
-		_tools[i].visible = pl.truck == null and (game.crew == null or str(game.crew.tools[i]) != "")
+		_tools[i].visible = not riding and (game.crew == null or str(game.crew.tools[i]) != "")
 	var bag := ""
 	for i in Kit.carried.size():
 		bag += ("> " if i == Kit.chosen else "   ") + Kit.title(Kit.carried[i]) + "\n"
 	_bag.text = bag.trim_suffix("\n")
-	_bag.visible = bag != "" and pl.truck == null
-	_speed.visible = pl.truck != null
+	_bag.visible = bag != "" and not riding
+	_speed.visible = riding
 	if pl.truck:
 		_speed.text = "%d mph" % roundi(absf(pl.truck.speed) * 2.237)
+	elif pl.bike:
+		_speed.text = "%d mph" % roundi(absf(pl.bike.speed) * 2.237)
 	var w: Variant = game.helper.where()
 	_mark_at = w if w != null else Vector3.INF
 	_mark.queue_redraw()
@@ -460,6 +463,8 @@ func _slow() -> void:
 	if GameState.help >= 1:
 		if pl.truck:
 			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), game.devices.at_hand()]]
+		elif pl.bike:
+			s = [[Keys.title("forward") + " " + Keys.title("back"), "pedal, brake"], [Keys.title("run"), "pedal hard"], [Keys.title("work"), "bell"], [Keys.title("use"), "get off"], [Keys.title("phone"), "phone"]]
 		elif pl.close_up:
 			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
 		elif game.crew and not game.crew.hints().is_empty():

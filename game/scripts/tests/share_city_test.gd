@@ -3,7 +3,7 @@ extends Node
 ## connection joins it over the computer's own network. What the host does in each trade has to reach them, and what
 ## they do has to reach the host.
 ##   godot --headless --path game res://scenes/share_city_test.tscn -- --test
-## `--only=road` runs one trade, and `--only=fire` none of them: it leaves the joining and the fire engine.
+## `--only=power,road` runs those trades, and `--only=fire` none of them: it leaves the joining and the fire engine.
 
 const PORT := 24950
 
@@ -108,7 +108,7 @@ func _go() -> void:
 	add_child(main)
 	await until(func() -> bool: return is_instance_valid(Party.game) and Party.game.ready_, 60.0)
 	g = Party.game
-	GameState.trade = "road" if GameState.args.get("only", "") == "road" else "radio"
+	GameState.trade = str(GameState.args.get("only", "radio")).get_slice(",", 0).replace("fire", "radio")
 	await g.begin("practice")
 	# Something was done before anybody came.
 	g.water.net.turn(33, 0.0)
@@ -116,7 +116,7 @@ func _go() -> void:
 	await _joins()
 	# The two with a truck of their own come last: nobody goes back to the van from one of those.
 	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]]]:
-		if not GameState.args.has("only") or GameState.args.only == t[0]:
+		if not GameState.args.has("only") or t[0] in str(GameState.args.only).split(","):
 			await _trade(t[0], t[1])
 	await _back()
 	await _turnout()

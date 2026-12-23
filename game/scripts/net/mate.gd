@@ -10,6 +10,7 @@ var name_ := ""
 var trade := ""
 var body: Human
 var ride := MultiMeshInstance3D.new()
+var wheels: MateBike
 var voice := AudioStreamPlayer3D.new()
 var tag := Label3D.new()
 var truck_at := Transform3D.IDENTITY
@@ -30,6 +31,8 @@ var _held := PackedFloat32Array()
 func _ready() -> void:
 	body = Human.make(hash(name_) % 9000 + id, "worker")
 	add_child(body)
+	wheels = MateBike.of(hash(name_) % 9000 + id)
+	add_child(wheels)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -79,6 +82,7 @@ func pose(p: Array) -> void:
 	low = p[3]
 	driving = p[4]
 	truck_at = p[5]
+	wheels.pose(p[9] if p.size() > 9 else [])
 	if _kind != str(p[6]):
 		_kind = p[6]
 		ride.multimesh.instance_count = 0
@@ -105,13 +109,13 @@ func _process(delta: float) -> void:
 	ride.global_transform = ride.global_transform.interpolate_with(truck_at, k)
 	speed = lerpf(speed, Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001), 0.25)
 	# Not from inside their head, when two come to one spot.
-	body.visible = not driving and game.player.cam.global_position.distance_to(global_position + Vector3(0, 1.6, 0)) > 0.55
+	body.visible = not driving and not wheels.riding and game.player.cam.global_position.distance_to(global_position + Vector3(0, 1.6, 0)) > 0.55
 	tag.global_position = (ride.global_position + Vector3(0, 3.6, 0)) if driving else global_position + Vector3(0, 2.05, 0)
 	talking = maxf(0.0, talking - delta)
 	voice.volume_db = GameState.voice_db
 	tag.modulate = UI.DARK.GREEN if talking > 0.0 else Color.WHITE
 	_feed()
-	if driving:
+	if driving or wheels.riding:
 		return
 	body.walk(speed if speed > 0.2 else 0.0, delta)
 	body._to(Human.HEAD, _pitch * 0.7, 0.0, 0.0, 0.4)

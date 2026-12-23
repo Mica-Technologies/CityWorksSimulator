@@ -30,8 +30,6 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
   `tools/voice/build.mjs` once, after every trade is merged. It needs Piper and its four voices.
 - **Playing together:** nobody has tried two real computers or a real microphone. Another player's work is shown but
   not shared step by step: you can mend their valve or their radio site, not roll their asphalt.
-- **Bicycles to ride:** a technician can take a bicycle to a job close by. It carries a small bag of supplies,
-  not what the truck does.
 - **Speed:** big buildings draw about 1,500 separate wall meshes; joining them is the main saving.
 - **Looks:** older vehicle shapes, bare upper walls in some shops, the title camera close to the van, blocky
   close-ups of the street light head and fallen limbs, and speckled shadows on bark.

@@ -65,6 +65,10 @@ func _go() -> void:
 		await RoadPlay.new(self).call(part)
 	elif part in ["net_host", "net_join"]:
 		await NetTest.new(self).call(part.trim_prefix("net_"))
+	elif part == "needs":
+		GameState.trade = GameState.args.get("trade", GameState.trade)
+		await game.begin("practice")
+		await NeedsPlay.new(self).call_()
 	elif part.begins_with("paving"):
 		GameState.trade = "paving"
 		await game.begin("practice")
@@ -87,6 +91,9 @@ func _go() -> void:
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
+	elif part == "ride":
+		await game.begin("practice")
+		await RidePlay.new(self).call_()
 	elif part == "shop":
 		await ShopPlay.new(self).call_()
 	elif part == "bases":
