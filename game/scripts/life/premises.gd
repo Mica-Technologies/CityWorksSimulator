@@ -218,7 +218,7 @@ func _build(p: Place) -> void:
 	root.add_child(p.system)
 	var b := MapBuilder.new(root, p.system)
 	b.in_town = true
-	b.patient = not GameState.automated
+	b.patient = not GameState.automated or GameState.args.has("patient")
 	b.base = p.d.origin[1]
 	b.origin = Vector3(p.d.origin[0], p.d.origin[1], p.d.origin[2])
 	p.builder = b
