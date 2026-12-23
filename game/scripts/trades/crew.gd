@@ -222,9 +222,14 @@ func arrive() -> void:
 
 # ---------------------------------------------------------------- a job that is half done when the game is closed
 
-## The job in hand as it stands, for the save. {} when this one can only start over. What moves, or is in the hands, is
-## left out: it comes back at rest. A trade adds what is its own.
+## The job in hand as it stands, for the save. {} when it can only start over, as it does until a trade knows how to put
+## everything of its own back. Such a trade begins with `_as_it_stands` and adds to it. What moves, or is in the hands,
+## is left out: it comes back at rest.
 func pack_job() -> Dictionary:
+	return {}
+
+
+func _as_it_stands() -> Dictionary:
 	return {"job": Unfinished.slim(active), "city": Unfinished.tables(shared())}
 
 

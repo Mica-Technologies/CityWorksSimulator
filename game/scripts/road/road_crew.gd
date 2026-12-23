@@ -403,7 +403,7 @@ func built() -> bool:
 
 
 func pack_job() -> Dictionary:
-	var d := super()
+	var d := _as_it_stands()
 	if not built():
 		return d
 	d.board = truck.mode

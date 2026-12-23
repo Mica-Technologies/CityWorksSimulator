@@ -222,7 +222,7 @@ func _clear_the_scene() -> void:
 
 ## What was measured so far goes along: it is what the work is proved with.
 func pack_job() -> Dictionary:
-	return super().merged({"seen": seen, "after": after})
+	return _as_it_stands().merged({"seen": seen, "after": after})
 
 
 func unpack_job(d: Dictionary) -> bool:

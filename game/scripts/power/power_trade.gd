@@ -320,6 +320,10 @@ func built() -> bool:
 	return _built
 
 
+func pack_job() -> Dictionary:
+	return _as_it_stands()
+
+
 ## The list of acts comes out the same for the same job, so what each has changed is done over in the order it was done.
 ## Whoever was down in the vault stands beside it, and climbs down again.
 func unpack_job(d: Dictionary) -> bool:

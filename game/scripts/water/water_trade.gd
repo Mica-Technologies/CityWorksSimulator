@@ -978,7 +978,7 @@ func card_line(j: Dictionary) -> String:
 # ---------------------------------------------------------------- a job half done
 
 func pack_job() -> Dictionary:
-	return super().merged({"part": _part})
+	return _as_it_stands().merged({"part": _part})
 
 
 ## The mains are right at once. What was dug, lifted or marked is built again on the ground where it was.
