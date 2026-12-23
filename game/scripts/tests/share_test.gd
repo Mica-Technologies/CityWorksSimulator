@@ -16,13 +16,25 @@ func ok(c: bool, what: String) -> void:
 		print("FAIL  ", what)
 
 
+## The lamps, without the city that they stand in.
+class Lamps:
+	extends PowerTrade
+	var g: PowerGrid
+
+	func grid() -> PowerGrid:
+		return g
+
+	func move_light(i: int, pole: int) -> void:
+		g.move_light(i, pole)
+
+
 ## One player's city.
 class City:
 	var id := 1
 	var works := Works.new()
 	var world := World.new()
 	var traffic := Traffic.new()
-	var power := PowerTrade.new()
+	var power := Lamps.new()
 	var water := WaterTrade.new()
 	var radio := RadioWorld.new()
 	var cell := CellWorld.new()
@@ -31,6 +43,7 @@ class City:
 	func _init(id_: int, dir: String) -> void:
 		id = id_
 		world.grid = PowerGrid.open(dir, world)
+		power.g = world.grid
 		water.net.setup(JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("world.json"))))
 		radio.ready_ = radio.net.setup(dir)
 		for i in 4:
@@ -124,6 +137,8 @@ func _ready() -> void:
 	_put_back()
 	_leaves()
 	_chance()
+	_spoiled(dir)
+	_signals(dir)
 	for s: City in sides:
 		s.free_all()
 	sides.clear()
@@ -331,6 +346,136 @@ func _chance() -> void:
 	_alike("after 400 things done by two at random")
 
 
+func _calm(watch: Spite, what: String) -> void:
+	var l := watch.since()
+	for e: String in l.slice(0, 6):
+		print("      ", e)
+	ok(l.is_empty(), "%s (%d kinds of error)" % [what, l.size()])
+
+
+## What another computer says has changed, spoiled in every way: whatever is let in has to be as good as our own.
+func _spoiled(dir: String) -> void:
+	var h: City = sides[0]
+	var a: City = sides[1]
+	h.water.net.turn(40, 0.5)
+	h.water.net.hyd_open[7] = 0.5
+	h.water.net.losses[12] = 900.0
+	h.water.diffuser[7] = true
+	h.world.grid.set_out("job", [3], [5])
+	h.world.grid.set_fault(9, PowerGrid.DEAD)
+	h.world.grid.cut["5-6"] = "0"
+	h.world.set_shown("pole_utility", h.world.grid.pole_at(9), false)
+	h.world.grid.set_fault(h.works._fault0.find(PowerGrid.DEAD), PowerGrid.OK)
+	h.power.swapped[4] = 1
+	h.power.moved[6] = 8
+	h.radio.net.sites[1].rec.tx.coax.state = "crushed"
+	h.radio.net.radios[7100402].stuck = true
+	h.radio.net.repeaters.values()[0].on = false
+	h.cell.net.sites[0].rec.link.dirt = 13.5
+	h.cell.cells.values()[0].rec.breaker = false
+	h.traffic.closed[17] = 42.0
+	_settle()
+	_alike("before anything is spoiled")
+	var good := []
+	for k: String in h.works.facts.known:
+		for q: Variant in h.works.facts.known[k]:
+			good.append([k, q, h.works.facts.known[k][q][0], 1])
+			good.append([k, q, null, 1])
+	var none := good.filter(func(c: Array) -> bool: return not h.works.facts._sound(c))
+	ok(none.is_empty() and good.size() > 20, "everything real is let in: %s" % [none])
+	var had := {}
+	for c: Array in good:
+		had[c[0]] = true
+	ok(had.size() == h.works.facts.tables.size(), "of every table: %s" % [h.works.facts.tables.keys().filter(func(k: String) -> bool: return not had.has(k))])
+	for c: Array in [["power.broken", -1, 1], ["power.broken", 1 << 40, 1], ["power.broken", 3, 99], ["power.mended", -5, 0], ["power.mended", -5, null], ["power.heads", -1, 1], ["power.heads", 4, 90], ["power.moved", 4, -2], ["power.moved", -4, 2], ["power.cut", "9999999-1", "0"], ["power.cut", "a-b", "0"], ["power.out", "x", {"secs": [-1], "tx": []}],
+			["power.out", "x", {"secs": [], "tx": [1 << 40]}], ["water.valves", -1, 0.0], ["water.valves", 3, NAN], ["water.breaks", 1 << 30, 5.0], ["water.hydrants", 2, 7.0], ["streets.closed", -2, 5.0], ["streets.closed", 2, INF], ["streets.gone", "x", ["Lights", Vector3.ZERO]], ["radio.sites", "nowhere.tx", {}],
+			["radio.sites", h.radio.net.sites[0].id + ".tx", {}], ["radio.repeaters", h.radio.net.repeaters.keys()[0], {"on": 1}], ["cell.small", h.cell.cells.keys()[0], [1, 2, 3]], ["nothing", 1, 1]]:
+		ok(not h.works.facts._sound(c), "%s is refused" % [c])
+	var watch := Spite.watch()
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	var us := Time.get_ticks_usec()
+	for i in 6000:
+		var l: Variant = _wire(Spite.twist([good[r.randi() % good.size()]], r))
+		if l is Array:
+			_post(1, 0, h.works.facts.host_takes(2, l))
+	print("  %.0f us for each of 6000 spoiled messages" % ((Time.get_ticks_usec() - us) / 6000.0))
+	_calm(watch, "spoiled facts do the host no harm")
+	_settle()
+	_calm(watch, "nor the others")
+	_alike("and what came of them is the same for all")
+	h.works.facts.host_takes(1, [])
+	var bad := 0
+	for k: String in h.works.facts.tables:
+		var now: Dictionary = h.works.facts.tables[k].read.call()
+		for q: Variant in now:
+			if not h.works.facts._sound([k, q, now[q]]):
+				bad += 1
+	ok(bad == 0, "and nothing stands in the city that could not: %d" % bad)
+	for c: City in sides:
+		for i in 20:
+			c.radio.net.tick(0.5)
+			c.cell.net.tick(0.5)
+	_calm(watch, "and the sites go on working")
+	var all: Dictionary = h.works.facts.snapshot()
+	for i in 300:
+		var d: Variant = _wire(Spite.twist(all, r))
+		if d is Dictionary:
+			a.works.facts.load_(d)
+	_calm(watch, "a spoiled welcome does no harm")
+	a.works.facts.load_(_wire(all))
+	_alike("and a sound one after it puts everything right")
+	var many := []
+	for i in 60000:
+		many.append(["none", i, i])
+	us = Time.get_ticks_usec()
+	h.works.facts.host_takes(2, many)
+	ok(Time.get_ticks_usec() - us < 200000, "a list without end is not read to the end: %d ms" % ((Time.get_ticks_usec() - us) / 1000))
+	OS.remove_logger(watch)
+
+
+## A signal as somebody else says it stands.
+func _signals(dir: String) -> void:
+	var world: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("world.json")))
+	var watch := Spite.watch()
+	var r := RandomNumberGenerator.new()
+	r.seed = 5
+	var let := 0
+	var whole := 0
+	var us := 0
+	var bytes := 0
+	for n in 12:
+		var i: int = n * (world.signals.size() / 12)
+		var a := SignalSite.new(world.signals[i], 36000.0)
+		var b := SignalSite.new(world.signals[i], 36000.0)
+		a.cab.shorts.append([3, 5])
+		a.cab.lifted[2] = true
+		a.stuck_button[0] = "dead"
+		a.fallen[0] = {"way": 1.0, "stage": 1}
+		a.leds[4] = true
+		a.notes.append("Changed a lamp.")
+		for k in 300:
+			a.tick()
+		var good: Dictionary = _wire(Share.site(a))
+		bytes += Party._pack(good).size()
+		var t := Time.get_ticks_usec()
+		whole += int(Fit.site(b, good))
+		us += Time.get_ticks_usec() - t
+		for k in 250:
+			var d: Variant = _wire(Spite.twist(good, r))
+			if Fit.site(b, d):
+				let += 1
+				Share.into_site(b, d)
+				for q in 3:
+					b.tick()
+			if k % 25 == 0:
+				Share.into_site(b, good)
+	ok(whole == 12, "every signal as it really is is let in: %d of 12" % whole)
+	_calm(watch, "three thousand spoiled ones do no harm, %d of them let in" % let)
+	print("  looking through a signal takes %.2f ms, of %.1f KB packed" % [us / 12000.0, bytes / 12288.0])
+	OS.remove_logger(watch)
+
+
 # ---------------------------------------------------------------- what stands in the street
 
 ## Sends a scene to the other side as the network would. How many shapes and materials had to be asked for.
@@ -433,6 +578,7 @@ func _scenes() -> void:
 	await get_tree().process_frame
 	await _trucks()
 	_refuse()
+	await _spoiled_scenes()
 
 
 func _same(from: Show, to: Shown) -> bool:
@@ -493,3 +639,130 @@ func _refuse() -> void:
 	l.hear([["t", 1, 5, 1], ["none", 1, 1, 1], ["t"], 7, null])
 	ok(t == {1: 5}, "nonsense is passed over")
 	to.queue_free()
+
+
+## Only what is made here for such things: no script, no shader and no scene that came with the message.
+func _only_ours(n: Node) -> bool:
+	var s: Script = n.get_script()
+	if s != null and not (s.resource_path.begins_with("res://scripts/") and (n is Shown or n.has_meta("kind") or not n.get_parent() is Shown)):
+		return false
+	if n is GeometryInstance3D and n.material_override is ShaderMaterial and n.material_override.shader and not n.material_override.shader.resource_path.begins_with("res://shaders/"):
+		return false
+	return n.get_children().all(_only_ours)
+
+
+## Scenes, shapes and materials, spoiled. What is made of them must be harmless, and never more than there may be.
+func _spoiled_scenes() -> void:
+	var a := Node3D.new()
+	add_child(a)
+	a.add_child(WorkZone.cone())
+	a.add_child(WorkZone.sign_("ahead"))
+	var box := MeshInstance3D.new()
+	box.mesh = BoxMesh.new()
+	var paint := StandardMaterial3D.new()
+	paint.albedo_texture = ImageTexture.create_from_image(Image.create(8, 8, true, Image.FORMAT_RGBA8))
+	box.material_override = paint
+	a.add_child(box)
+	var lamp := OmniLight3D.new()
+	a.add_child(lamp)
+	var many := MultiMeshInstance3D.new()
+	many.multimesh = MultiMesh.new()
+	many.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	many.multimesh.mesh = BoxMesh.new()
+	many.multimesh.instance_count = 4
+	a.add_child(many)
+	RoadPatch.make(a, Transform3D(Basis.IDENTITY, Vector3(100, 0, 55)), 71)
+	var strip := RoadStrip.make(a, PackedVector3Array([Vector3(0, 0, 0), Vector3(0, 0, 20)]), [0.0], Color.WHITE)
+	for i in 20:
+		strip.spray(Vector3(0, 0, i * 0.05), Vector3(0, 0, 1), 0.05)
+	RoadPanel.make(a, Transform3D(Basis.IDENTITY, Vector3(90, 0, 50)), Vector2(0.6, 3.0))
+	RoadSlot.make(a, [PackedVector3Array([Vector3(0, 0, 0), Vector3(3, 0, 0)])], RoadSlot.LOOP)
+	a.add_child(Human.make(5, "worker"))
+	a.add_child(Gush.new())
+	var hose := HoseLine.new()
+	a.add_child(hose)
+	hose.points.append(Vector3(100, 0, 52))
+	hose._redraw(Vector3(104, 0, 52))
+	TrashFx.stream(a, Vector3(0, 1, 0), "smoke")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var show_ := Show.new()
+	show_.changes([a])
+	var good: Array = _wire(show_.all())
+	var kinds := {}
+	for q: Array in good:
+		kinds[q[3][0] if not q[3].is_empty() else ""] = true
+		ok(Fit.node(q), "a real %s is let in" % [q[3].slice(0, 2)])
+	ok(kinds.size() >= 8, "of every kind: %s" % [kinds.keys()])
+	var to := Shown.new()
+	add_child(to)
+	to.put(good)
+	var shapes := {}
+	while true:
+		var ask := to.ask()
+		if ask.is_empty():
+			break
+		for k: String in ask:
+			shapes[k] = _wire(show_.pack(k))
+			ok(Fit.shape(shapes[k]), "and a real %s" % [shapes[k].keys() if shapes[k] is Dictionary else shapes[k]])
+			to.got(k, shapes[k])
+	to.queue_free()
+	var watch := Spite.watch()
+	var r := RandomNumberGenerator.new()
+	r.seed = 23
+	var us := 0
+	var worst := 0
+	for i in 120:
+		to = Shown.new()
+		add_child(to)
+		for k in 12:
+			var t := Time.get_ticks_usec()
+			var l: Variant = _wire(Spite.twist(good, r))
+			if l is Array:
+				to.put(l)
+			for key: String in to.ask():
+				to.got(key, _wire(Spite.twist(shapes[key], r)) if shapes.has(key) and r.randf() < 0.7 else shapes.get(key))
+			l = Spite.twist([[good[0][0], Transform3D.IDENTITY], [good[1][0], Transform3D.IDENTITY]], r)
+			if l is Array:
+				to.move(l)
+			l = Spite.twist(good.map(func(q: Array) -> int: return q[0]).slice(0, 3), r)
+			if l is Array:
+				to.drop(l)
+			t = Time.get_ticks_usec() - t
+			us += t
+			worst = maxi(worst, t)
+		await get_tree().process_frame
+		if i % 30 == 0:
+			ok(_only_ours(to), "nothing in it but what is made here")
+		to.free()
+	_calm(watch, "spoiled scenes do no harm")
+	print("  %.1f ms for a whole scene that is spoiled, %.0f ms the worst" % [us / 1440000.0, worst / 1000.0])
+	# As many as one likes, and one that hangs on itself.
+	to = Shown.new()
+	add_child(to)
+	var crowd := []
+	for i in 6000:
+		crowd.append([i + 1, 0, Transform3D.IDENTITY, []])
+	to.put(crowd)
+	ok(to.nodes.size() == Shown.NODES, "no more than %d things" % Shown.NODES)
+	to.clear()
+	crowd = []
+	for i in 300:
+		crowd.append([i + 1, 0, Transform3D.IDENTITY, ["omni", {"light_energy": 1.0}]])
+	to.put(crowd)
+	ok(to.nodes.size() == Shown.DEAR.omni, "and no more than %d lamps" % Shown.DEAR.omni)
+	to.put([[1, 2, Transform3D.IDENTITY, []], [2, 1, Transform3D.IDENTITY, []], [3, 3, Transform3D.IDENTITY, []], [1, 2, Transform3D.IDENTITY, []]])
+	to.put([[1, 0, Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO), []]])
+	to.move([[1, Transform3D.IDENTITY], [2, Transform3D(Basis(Vector3.ZERO, Vector3.UP, Vector3.BACK), Vector3.ONE)]])
+	await get_tree().process_frame
+	# Materials that are made of each other.
+	to.put([[50, 0, Transform3D.IDENTITY, ["mesh", "a", "b", {}, {}, 1, 0.0]]])
+	to.ask()
+	to.got("a", {"class": "BoxMesh", "props": {"material": ["@k", "b"]}})
+	to.got("b", {"class": "StandardMaterial3D", "props": {"albedo_texture": ["@k", "a"], "next_pass": ["@k", "b"]}})
+	to.got("b", {"class": "BoxMesh", "props": {"subdivide_width": 1 << 30}})
+	await get_tree().process_frame
+	_calm(watch, "nor do things that hang on each other")
+	OS.remove_logger(watch)
+	to.free()
+	a.queue_free()
