@@ -40,7 +40,7 @@ func setup(net: Dictionary, t: Traffic, s: Signals) -> void:
 	for i in net.rail.crossings.size():
 		var d: Dictionary = net.rail.crossings[i]
 		var at := Vector3(d.p[0], d.p[1], d.p[2])
-		var x := {"i": i, "at": at, "dir": Vector3(d.d[0], 0, d.d[1]), "street": d.street, "s": _s_of(at), "on": false, "closed": false, "called": false, "t": 0.0, "up": 1.0, "arms": [], "a": _lamp(), "b": _lamp(), "steady": _lamp(), "site": null}
+		var x := {"i": i, "at": at, "dir": Vector3(d.d[0], 0, d.d[1]), "street": d.street, "s": _s_of(at), "on": false, "closed": false, "called": false, "idle": false, "t": 0.0, "up": 1.0, "arms": [], "a": _lamp(), "b": _lamp(), "steady": _lamp(), "site": null}
 		for q in signals.sites:
 			if not q.rail.is_empty() and q.rail.x == i:
 				x.site = q
@@ -179,7 +179,12 @@ func _place(t: Dictionary) -> void:
 		var mid: float = t.s - t.way * c[1]
 		var a: Vector3 = Traffic.along(pts, cum, mid + t.way * c[2] * 0.34)[0]
 		var b: Vector3 = Traffic.along(pts, cum, mid - t.way * c[2] * 0.34)[0]
-		if a.distance_to(b) > 0.1:
+		# A car that has yet to come on to the line, or has left it, waits out of sight.
+		var here := mid >= 0.0 and mid <= cum[-1]
+		if c[0].visible != here:
+			c[0].visible = here
+			c[0].position = Vector3(0, -600.0, 0)
+		if here and a.distance_to(b) > 0.1:
 			c[0].global_transform = Transform3D(Basis.looking_at(a - b, Vector3.UP), (a + b) * 0.5)
 
 
@@ -187,7 +192,8 @@ func _run(delta: float) -> void:
 	for t: Dictionary in trains.duplicate():
 		t.s += t.way * t.v * delta
 		var tail: float = t.s - t.way * t.length
-		var end: bool = tail > cum[-1] or tail < 0.0 or (t.s < 0.0 and t.way < 0) or (t.s > cum[-1] and t.way > 0)
+		# Off the end of the line. One that has yet to come on at the other end is not.
+		var end: bool = t.s < 0.0 if t.way < 0 else t.s > cum[-1]
 		var there: Vector3 = Traffic.along(pts, cum, tail)[0]
 		var here: Vector3 = Traffic.along(pts, cum, t.s)[0]
 		if end or there.distance_to(traffic.focus) > REACH and (there - traffic.focus).dot(here - there) > 0.0:
@@ -196,7 +202,9 @@ func _run(delta: float) -> void:
 			continue
 		_place(t)
 		if not traffic.led:
-			_strike(t, delta)
+			_strike(t)
+		# Every player's own computer looks after them and their truck.
+		_out_of_the_way(t)
 	for x in crossings:
 		_crossing(x, delta)
 	for t in trains:
@@ -223,6 +231,9 @@ func due(x: Dictionary) -> float:
 
 
 func _crossing(x: Dictionary, delta: float) -> void:
+	# Nothing coming, and it has been put to rest already.
+	if trains.is_empty() and x.idle:
+		return
 	var left := due(x)
 	x.called = left <= WARN + ADVANCE
 	x.on = left <= WARN
@@ -240,6 +251,7 @@ func _crossing(x: Dictionary, delta: float) -> void:
 	for q: Array in [[x.a, x.closed and beat], [x.b, x.closed and not beat], [x.steady, x.closed]]:
 		q[0].emission_energy_multiplier = 7.0 if q[1] else 0.0
 		q[0].albedo_color = Color(1.0, 0.08, 0.04) if q[1] else Color(0.16, 0.012, 0.01)
+	x.idle = not x.closed and x.up == 1.0
 	if x.closed != x.bell.playing:
 		if x.closed:
 			x.bell.play()
@@ -249,7 +261,7 @@ func _crossing(x: Dictionary, delta: float) -> void:
 
 # ---------------------------------------------------------------- what is in the way
 
-func _strike(t: Dictionary, delta: float) -> void:
+func _strike(t: Dictionary) -> void:
 	for x in crossings:
 		var far: float = (x.s - t.s) * t.way
 		if far > 0.5 or far + t.length < 0.0:
@@ -267,9 +279,12 @@ func _strike(t: Dictionary, delta: float) -> void:
 				else:
 					print("    struck: %s lane %d dir %s s %.1f track %.1f of %.1f, v %.1f, stopped %.0f s, want %s, queue ahead %s" % [c.kind, c.lane, traffic.net.lanes[c.lane].dir, c.s, l.rail.at, l.length, c.v, c.stopped, l.next[c.want].mv if c.want >= 0 else "-", l.cars.slice(0, l.cars.find(c)).map(func(q: Traffic.Car) -> String: return "%s %.0f v%.0f st%.0f %s" % [q.kind, q.s, q.v, q.stopped, l.next[q.want].mv])])
 					traffic.pull(c)
+
+
+## The person and the truck are got out of the way: nobody dies in this game.
+func _out_of_the_way(t: Dictionary) -> void:
 	if game == null or not game.started:
 		return
-	# The person and the truck are got out of the way: nobody dies in this game.
 	var pl := game.player
 	for c: Array in t.cars.slice(0, 2):
 		var n: Node3D = c[0]

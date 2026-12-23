@@ -8,6 +8,7 @@ var traffic: Traffic
 var railway: Railway
 var premises: Premises
 var dress: BaseDress
+var metro := Metro.new()
 var map: Dictionary
 
 
@@ -49,6 +50,8 @@ func _ready() -> void:
 	railway = Railway.new()
 	add_child(railway)
 	railway.setup(world.net, traffic, signals)
+	add_child(metro)
+	metro.setup(map, self)
 	premises = Premises.new()
 	premises.sky = sky
 	dress = BaseDress.new()
