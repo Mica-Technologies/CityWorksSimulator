@@ -18,7 +18,7 @@ static func make(role: String, seed_: int) -> PoliceFigure:
 	return f
 
 
-## A STOP/SLOW paddle: a red octagon on one side, an orange diamond on the other.
+## A STOP/SLOW paddle: an octagon, red with STOP on one side and orange with SLOW in a diamond on the other.
 static func sign_() -> Node3D:
 	var n := Node3D.new()
 	var s := Solid.new()
@@ -29,26 +29,34 @@ static func sign_() -> Node3D:
 		side.rotation.y = PI * k
 		side.position.y = 1.98
 		n.add_child(side)
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var m := 8 if k == 0 else 4
-		var r := 0.30 if k == 0 else 0.33
-		for i in m:
-			var a := TAU * (i + (0.5 if k == 0 else 0.0)) / m
-			var b := TAU * (i + (1.5 if k == 0 else 1.0)) / m
-			for v: Vector3 in [Vector3.ZERO, Vector3(sin(b) * r, cos(b) * r, 0), Vector3(sin(a) * r, cos(a) * r, 0)]:
-				st.set_normal(Vector3.BACK)
-				st.add_vertex(v + Vector3(0, 0, 0.012))
-		var mi := MeshInstance3D.new()
-		mi.mesh = st.commit()
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.62, 0.03, 0.04) if k == 0 else Color(0.92, 0.36, 0.03)
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mat.roughness = 0.4
-		mi.material_override = mat
-		side.add_child(mi)
-		SignArt.text(side, "STOP" if k == 0 else "SLOW", 0.17 if k == 0 else 0.13, Color.WHITE if k == 0 else Color(0.03, 0.03, 0.03), Vector3(0, 0, 0.02), 0.46)
+		var black := Color(0.03, 0.03, 0.03)
+		side.add_child(_plate(8, 0.30, Color.WHITE if k == 0 else black, 0.010))
+		side.add_child(_plate(8, 0.282, Color(0.62, 0.03, 0.04) if k == 0 else Color(0.92, 0.36, 0.03), 0.012))
+		if k == 1:
+			side.add_child(_plate(4, 0.272, black, 0.014))
+			side.add_child(_plate(4, 0.258, Color(0.92, 0.36, 0.03), 0.016))
+		SignArt.text(side, "STOP" if k == 0 else "SLOW", 0.17 if k == 0 else 0.11, Color.WHITE if k == 0 else Color(0.03, 0.03, 0.03), Vector3(0, 0, 0.02), 0.46 if k == 0 else 0.36)
 	return n
+
+
+## A flat plate with so many corners, seen from the front only.
+static func _plate(corners: int, r: float, col: Color, z: float) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var turn := 0.5 if corners == 8 else 0.0
+	for i in corners:
+		var a := TAU * (i + turn) / corners
+		var b := TAU * (i + 1.0 + turn) / corners
+		for v: Vector3 in [Vector3.ZERO, Vector3(sin(a) * r, cos(a) * r, 0), Vector3(sin(b) * r, cos(b) * r, 0)]:
+			st.set_normal(Vector3.BACK)
+			st.add_vertex(v + Vector3(0, 0, z))
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.4
+	st.set_material(mat)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	return mi
 
 
 func give_paddle() -> void:

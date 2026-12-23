@@ -176,6 +176,15 @@ function pine(kit, seed) {
 	}
 }
 
+/** A STOP sign on its post: R from the middle of the face to a corner, its middle `up` metres from the ground. */
+function stopSign(k, R, up) {
+	k.b(-0.03, -0.3, 0, 0.03, up + 0.45, 0.03, GALV, 0.5);
+	const s = k.get('sign'), n = 8;
+	const m = s.vert([0, up, -0.012], [0, 0, -1], [0.5, 0.5], [0, 0]);
+	const ring = Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return s.vert([x * R, up + y * R, -0.012], [0, 0, -1], [0.5 - x * 0.5, 0.5 - y * 0.5], [0, 0]); });
+	for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
+	k.tube([[0, up, -0.008], [0, up, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
+}
 const G = {
 	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
 	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
@@ -202,14 +211,9 @@ const G = {
 		for (let y = 8.2; y < 25; y += 0.45) k.b(-0.2, y, 1.52, 0.2, y + 0.03, 1.56, GALV, 0.4, '');
 		for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, b = ((i + 1) / 24) * Math.PI * 2; for (const y of [35.4, 35.9]) k.tube([[Math.cos(a) * 5.6, y, Math.sin(a) * 5.6], [Math.cos(b) * 5.6, y, Math.sin(b) * 5.6]], 0.025, GALV, 0.4, 5); k.tube([[Math.cos(a) * 5.6, 34.7, Math.sin(a) * 5.6], [Math.cos(a) * 5.6, 35.9, Math.sin(a) * 5.6]], 0.025, GALV, 0.4, 5); }
 	},
-	sign_stop: (k) => {
-		k.b(-0.03, -0.3, 0, 0.03, 2.95, 0.03, GALV, 0.5);
-		const s = k.get('sign'), n = 8, R = 0.41;
-		const m = s.vert([0, 2.5, -0.012], [0, 0, -1], [0.5, 0.5], [0, 0]);
-		const ring = Array.from({ length: n }, (_, i) => { const a = ((i + 0.5) / n) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a); return s.vert([x * R, 2.5 + y * R, -0.012], [0, 0, -1], [0.5 - x * 0.5, 0.5 - y * 0.5], [0, 0]); });
-		for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
-		k.tube([[0, 2.5, -0.008], [0, 2.5, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
-	},
+	// 30 in across on most streets, 36 in where an approach has more lanes; the bottom 7 ft up.
+	sign_stop: (k) => stopSign(k, 0.4125, 2.56),
+	sign_stop_wide: (k) => stopSign(k, 0.495, 2.62),
 	sign_post: (k) => k.b(-0.03, -0.3, -0.015, 0.03, 3.0, 0.015, GALV, 0.5),
 	/** A flexible post between bicycles and cars. */
 	bike_post: (k) => { k.tube([[0, 0, 0], [0, 0.03, 0]], 0.11, [0.03, 0.03, 0.03], 0.8, 8); k.tube([[0, 0.03, 0], [0, 0.88, 0], [0, 0.91, 0]], [0.042, 0.042, 0.028], [0.78, 0.79, 0.77], 0.45, 8); for (const y of [0.6, 0.74]) k.tube([[0, y, 0], [0, y + 0.08, 0]], 0.045, [0.95, 0.95, 0.96], 0.2, 8, false); },

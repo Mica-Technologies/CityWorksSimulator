@@ -10,7 +10,7 @@ const LIGHTS_SAY := {"off": "off", "scene": "on", "run": "on, with the siren"}
 const BOARD := ["", "<<<", ">>>", "SLOW\nDOWN", "CRASH\nAHEAD"]
 ## [place on the tray, size to point at, name, how many]
 const GEAR := {
-	"cone": [Vector3(-0.42, 0.34, -0.06), Vector3(0.36, 0.60, 0.36), "Cones", 8],
+	"cone": [Vector3(-0.42, 0.34, -0.06), Vector3(0.36, 0.66, 0.36), "Cones", 8],
 	"flare": [Vector3(0.02, 0.05, 0.36), Vector3(0.40, 0.12, 0.32), "LED flares", 8],
 	"stop": [Vector3(0.44, 0.24, -0.06), Vector3(0.36, 0.40, 0.36), "Portable stop signs", 4],
 	"wheel": [Vector3(0.02, 0.24, -0.06), Vector3(0.40, 0.40, 0.32), "Measuring wheel", 1],
@@ -241,7 +241,7 @@ func _fill(k: String) -> void:
 		var n := PoliceHands.thing(k)
 		at.add_child(n)
 		match k:
-			"cone": n.position.y = i * 0.055
+			"cone": n.transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.72), Vector3(0, i * 0.036, 0))
 			"flare": n.position = Vector3(-0.12 + 0.08 * (i % 4), 0.03 + 0.045 * (i / 4), 0)
 			"stop": n.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0).scaled(Vector3.ONE * 0.42), Vector3(0, 0.02 + i * 0.05, 0.12))
 			"wheel": n.transform = Transform3D(Basis(Vector3.FORWARD, PI / 2.0).scaled(Vector3.ONE * 0.6), Vector3(-0.1, 0.08, 0))
@@ -263,6 +263,19 @@ func all_back() -> bool:
 func next_lights() -> void:
 	set_lights(LIGHTS[(LIGHTS.find(lights) + 1) % LIGHTS.size()])
 	GameState.toast.emit("Light bar %s." % LIGHTS_SAY[lights], "info")
+
+
+func hints() -> Array:
+	return [[Keys.title("police_lights"), "light bar: %s" % ("off" if lights == "off" else "on")], [Keys.title("police_siren"), "siren: %s" % ("on" if lights == "run" else "off")], [Keys.title("police_board"), "message board"], [Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"]]
+
+
+## The two switches at the wheel. The siren never runs without the lights.
+func switch_lights() -> void:
+	set_lights("scene" if lights == "off" else "off")
+
+
+func switch_siren() -> void:
+	set_lights("scene" if lights == "run" else "run")
 
 
 func set_lights(what: String) -> void:

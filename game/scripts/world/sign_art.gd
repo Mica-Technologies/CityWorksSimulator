@@ -80,6 +80,12 @@ static func speed(root: Node3D, mph: String) -> void:
 	text(root, mph, 0.27, Color(0.03, 0.03, 0.03), Vector3(0, -0.12, 0.005))
 
 
+## Under the STOP sign where every street stops.
+static func all_way(root: Node3D) -> void:
+	plate(root, 0.457, 0.152, Color(0.62, 0.03, 0.06), Color(0.93, 0.93, 0.91))
+	text(root, "ALL WAY", 0.075, Color(0.94, 0.94, 0.93), Vector3(0, 0, 0.005), 0.40)
+
+
 # ---------------------------------------------------------------- bicycles
 
 const INK := Color(0.03, 0.03, 0.03)
