@@ -13,13 +13,13 @@ const WIDE := 128                   # transformers to a row of the state picture
 
 ## Street lights by their head: [maker and model, old amber lamp, watts, light, reach, energy, color].
 const HEADS := [
-	["Halvard Roadstar 250", true, 250, 0.0, 32.0, 12.0, Color(1.0, 0.66, 0.28)],
-	["Wexmoor Prisma 150", true, 150, 0.0, 30.0, 10.0, Color(1.0, 0.70, 0.33)],
+	["Halvard Roadglow 250", true, 250, 0.0, 32.0, 12.0, Color(1.0, 0.66, 0.28)],
+	["Wexmoor Facet 150", true, 150, 0.0, 30.0, 10.0, Color(1.0, 0.70, 0.33)],
 	["Wexmoor W-LED 70", false, 70, 0.0, 33.0, 12.0, Color(1.0, 0.87, 0.70)],
 	["Lumenaut Flatfish 54", false, 54, 0.0, 31.0, 11.0, Color(0.92, 0.96, 1.0)],
 	["Old Mill Globe 100", true, 100, 0.0, 22.0, 9.0, Color(1.0, 0.71, 0.36)],
 	["Old Mill Globe LED", false, 42, 0.0, 22.0, 9.0, Color(1.0, 0.88, 0.72)],
-	["Brandvik Yardmaster 400", true, 400, 0.0, 38.0, 14.0, Color(1.0, 0.68, 0.30)],
+	["Brandvik Yardkeeper 400", true, 400, 0.0, 38.0, 14.0, Color(1.0, 0.68, 0.30)],
 ]
 
 var world: World

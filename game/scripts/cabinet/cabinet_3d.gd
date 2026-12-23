@@ -717,7 +717,7 @@ func _rack_controller() -> void:
 			var y: float = fy.call(k[3])
 			_b(kit, "inner" if str(k[0]).length() == 1 and str(k[0]) in "0123456789" else "alu", x - k[4] / 2.0, y - k[5] / 2.0, z + 1.0, k[4], k[5], 3.0)
 			_text(n, k[0], x, y, z + 4.2, 4.2 if str(k[0]).length() > 1 else 7.5, ink, k[4] - 3.0)
-		_text(n, "KESTREL", fx.call(92), fy.call(112), z, 11, Color(0.10, 0.22, 0.16))
+		_text(n, "BRELLOW", fx.call(92), fy.call(112), z, 11, Color(0.10, 0.22, 0.16))
 		_text(n, "2070-L", fx.call(152), fy.call(112.5), z, 8, ink)
 		_text(n, "TRAVERSE 6.2", fx.call(216), fy.call(113), z, 4.5, ink)
 		# Below: status lights, the auxiliary switch, ports and fuses.
@@ -841,7 +841,7 @@ func _shelf_controller() -> void:
 			Hardware.tube(kit, "dull", [_p(fx.call(q[0]), fy.call(q[1]), z), _p(fx.call(q[0]), fy.call(q[1]), z + 12)], [0.007, 0.006], 14)
 			_text(n, q[2], fx.call(q[0]) - 2, fy.call(q[1] - 10), z + 0.6, 3.6, Color(0.85, 0.85, 0.85))
 		_text(n, "ARDMORE", fx.call(120), fy.call(28), z + 0.6, 15, Color(0.88, 0.90, 0.95))
-		_text(n, "S3-210", fx.call(120), fy.call(48), z + 0.6, 10, Color(0.62, 0.76, 0.98))
+		_text(n, "T6-140", fx.call(120), fy.call(48), z + 0.6, 10, Color(0.62, 0.76, 0.98))
 		for k: Array in KEYS:
 			var x: float = fx.call(k[2])
 			var y: float = fy.call(k[3])
