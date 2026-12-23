@@ -8,6 +8,7 @@ signal carted(cart: TrashCart)                          # a cart was emptied int
 signal crushed(kind: String)
 signal dumped(kg: float, at: Vector3)                   # some of the load came out
 signal emptied
+signal tipped(box: TrashDumpster)                       # a dumpster was emptied into it
 signal trouble(what: String)                            # a fault showed, a rule was broken: see TROUBLE
 signal hot(heat: float)
 signal hit(speed: float)
@@ -588,7 +589,7 @@ func _forks() -> void:
 		var t := rig.forks.global_transform
 		for d: Node in get_tree().get_nodes_in_group("dumpsters"):
 			if d is TrashDumpster and d.fits(t):
-				if packer.arms > 0.03:
+				if packer.arms > 0.01 and packer.held.get("arms", 0.0) > 0.0:
 					dumpster = d
 					d.taken(self)
 					packer.on_forks = d.weight()
@@ -603,8 +604,9 @@ func _forks() -> void:
 				i.global_position = to_global(hopper_mid() + Vector3(randf_range(-0.7, 0.7), randf_range(0.6, 2.0), randf_range(-0.6, 0.5)))
 				i.linear_velocity = Vector3(0, -2.0, 0)
 			packer.on_forks = dumpster.weight()
+			tipped.emit(dumpster)
 			play("clang", 0.0, 0.8)
-		if packer.arms <= 0.02:
+		if packer.arms <= 0.02 and packer.held.get("arms", 0.0) <= 0.0:
 			dumpster.set_down()
 			dumpster = null
 			packer.on_forks = 0.0

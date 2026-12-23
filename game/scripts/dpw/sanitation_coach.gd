@@ -1,0 +1,377 @@
+class_name SanitationCoach
+extends CrewCoach
+## The walk-through for the sanitation crew: from the state of the truck and the round, the one next thing to do.
+
+const LESSONS := {
+	"sa_round": ["Your first round", "Carts, the tipper, the packer, and what may not go in.", "trash"],
+	"sa_station": ["The transfer station", "Scale, tipping floor, tailgate and blade.", "haul"],
+	"sa_arm": ["The side loader", "One person and a joystick, on a recycling round.", "recycling"],
+	"sa_bulky": ["Sofas and fridges", "Stickers, dragging, and things that spring back.", "bulky"],
+	"sa_front": ["The front loader", "Forks into the pockets, over the cab, and down again.", "dumpsters"],
+	"sa_jam": ["A stuck packer", "Reverse, stop, and clear it by hand.", "jam"],
+	"sa_latch": ["Under the tailgate", "The safety bar, and a hook that will not close.", "latch"],
+	"sa_hose": ["A burst hose", "The valve, the oil and a new hose.", "hose"],
+	"sa_fire": ["Fire in the hopper", "Smoke, an open place, and 911.", "hot"],
+}
+const TELLS := {
+	"jam": "The needle stood at the top and nothing moved. The pump was fine and the way was not.",
+	"latch": "The tailgate was right down and the hook still open. Something white hung out of it.",
+	"slow": "It moved, but at half the pace, and the pressure stopped at 1700. The filter's needle was in the red.",
+	"hose": "Oil on the ground, a tank half empty, and a hose in two pieces.",
+	"stow": "ARM OUT on the dash with the arm folded in. The arm was right and its switch was not.",
+	"air": "The needle fell with everything switched off. Soap made bubbles at one fitting only.",
+}
+
+
+func _init() -> void:
+	lessons = LESSONS
+	tells = TELLS
+
+
+func san() -> Sanitation:
+	return crew as Sanitation
+
+
+func _make() -> void:
+	var c := san()
+	if not c.suited():
+		_add("truck", false, ["use"], "Take a truck that can do this job.", "The trucks stand behind the shop. Trucks in the tablet says what each is for.", "", c._rigs[_fitting()].global_position + Vector3(0, 1.6, 0) if c._rigs.has(_fitting()) else c.spot(_job).at)
+		return
+	match c.phase():
+		"yard": _repair(_job.kind)
+		"route": _route()
+		"fire": _fire()
+		"station": _station()
+	if _plan.all(func(q: Dictionary) -> bool: return q.done):
+		_closing()
+		_report()
+
+
+func _fitting() -> String:
+	for k: String in Sanitation.YARD:
+		if san().fits(_job.kind, k) and san().may(k):
+			return k
+	return ""
+
+
+## How a lever or button is worked from where the player is.
+func _key(what: String, way := 0) -> String:
+	for k: Array in TrashTruck.KEYS + TrashTruck.KEYS_SIDE + TrashTruck.KEYS_FRONT:
+		if k[1] == what and (way == 0 or k[2] == way):
+			return OS.get_keycode_string(k[0]).replace("Kp ", "Num ")
+	return ""
+
+
+func how() -> String:
+	if not step.is_empty() and step.act[0] == "key":
+		return "%s%s in the cab%s" % ["Hold " if step.act.size() > 2 and step.act[2] != 0 else "", _key(step.act[1], step.act[2] if step.act.size() > 2 else 0), ", or the button at the back" if step.act[1] in ["pto", "pack", "reverse", "stop"] and san().truck.p.type == "rear" else ""]
+	return super()
+
+
+func _at(v: Vector3) -> Vector3:
+	return san().truck.to_global(v)
+
+
+func _pump(on_: bool, why := "") -> void:
+	var k := san().truck.packer
+	if on_:
+		_add("release", not k.stop, ["key", "stop"], "Pull the red button out.", "Nothing moves while it is in.")
+	_add("pump_on" if on_ else "pump_off", k.pto == on_, ["key", "pto"], "Switch the pump %s." % ("on" if on_ else "off"), why)
+
+
+# ---------------------------------------------------------------- the round
+
+func _route() -> void:
+	var c := san()
+	var t := c.truck
+	var r := c.route
+	var k := t.packer
+	var broke: String = _job.info.get("broke", "")
+	if broke != "" and (k.faults.has(broke) or (broke == "hose" and k.oil < 0.8)):
+		_repair(broke)
+		return
+	if k.faults.has("jam"):
+		_repair("jam")
+		return
+	var h := TrashHands.of(game.player)
+	if k.full() > 0.96:
+		_add("full", false, ["read"], "The body is full. Tip it at the transfer station, then come back.", "", "", c.station.global_position if c.station else null)
+		return
+	if (k.hopper_full() > 0.55 or k.cycle == "pack") and h.item == null and h.cart == null and t.cart == null and t.p.type == "rear":
+		_pump(true, "It turns the oil that moves the plates.")
+		_add("pack", k.cycle == "pack", ["key", "pack"], "Run the packer.", "The hopper is more than half full. Stand clear of the plates.", "", _at(t.hopper_mid()))
+		_add("packing", false, ["wait", "Watch it work"], "Let the cycle finish.", "Bags burst and wood breaks. The needle shows how hard it pushes.", "", _at(t.hopper_mid()))
+		return
+	var s := r.next()
+	var far := Vector2(t.global_position.x - s.at.x, t.global_position.z - s.at.z).length()
+	if t.driver == null and not h.busy() and far > 24.0:
+		_add("in", false, ["use"], "Get in and drive to %s." % s.address, "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
+		return
+	match t.p.type:
+		"rear": _by_hand(s, far, h)
+		"side": _by_arm(s, h)
+		"front": _by_forks(s)
+
+
+func _by_hand(s: Dictionary, far: float, h: TrashHands) -> void:
+	var c := san()
+	var t := c.truck
+	var k := t.packer
+	if t.driver != null:
+		_add("near", far < 16.0 and absf(t.speed) < 0.4 and t.to_local(s.at).z > 1.0, ["drive_on", "W and S drive, A and D steer, Space brakes"], "Drive to %s and stop just past what is at the kerb." % s.address, "The hopper is at the back. The shorter the walk, the sooner you are home.", "", s.at + Vector3(0, 1.2, 0))
+		_add("out", false, ["press", "{use}  get out"], "Get out.")
+		return
+	if h.cart:
+		var e: Dictionary = h.cart.get_meta("elem", {})
+		if e.get("want", "") != "take" or h.cart.empty:
+			_add("back", false, ["press", "Walk it there, {use}  let go"], "Put the cart back on the verge.", "On its wheels, clear of the drive and the road.", "", s.at + Vector3(0, 0.6, 0))
+			return
+		_pump(true, "The tipper runs on its oil.")
+		_add("hook", false, ["use"], "Roll the cart to the back of the truck and hook it on.", "It goes up, empties and comes back down by itself.", "", _at(Vector3(0, 0.9, float(t.rig.q.sill.x) + 0.2)))
+		return
+	if h.item:
+		_add("throw", false, ["use"], "Take it to the hopper and heave it in.", "Over 26 kg you drag it. That is kinder to your back.", "", _at(t.hopper_mid()))
+		return
+	if t.cart:
+		_add("tip", false, ["wait", "Stand clear"], "Wait for the cart.", "", "", _at(Vector3(0, 1.2, float(t.rig.q.sill.x) + 0.6)))
+		return
+	for i: TrashItem in c.route.litter(s.at, 14.0):
+		if i.stop == s:
+			_add("spill", false, ["use"], "Pick up what fell beside the truck.", "What is left in the street is what people remember.", "", i)
+			return
+	for e: Dictionary in s.elems:
+		if not is_instance_valid(e.node):
+			continue
+		var n: Node3D = e.node
+		if e.want == "tag" and e.got == "":
+			if e.what == "cart" and n.lid_at < 0.4:
+				_add("lid", false, ["press", "Point at it, {mop}"], "Look under the lid.", "Once it is in the hopper it is too late.", "", n)
+			else:
+				var why: String = "It is a trash bag among the recycling, and it spoils the load." if e.what == "cart" and n.stream == "recycling" and TrashItem.KINDS[n.wrong()].get("no", "") == "" else str(TrashItem.KINDS[n.wrong() if e.what == "cart" else e.what].get("no", "It has no sticker, and bulky things need one."))
+				_add("tag", false, ["hold"], "Tie a tag on it and leave it.", why, "", n)
+			return
+		if e.want == "take" and e.got == "":
+			if e.what == "cart":
+				if n.lid_at < 0.4 and not _seen.has(n) and not n.overfull:
+					_add("lid", false, ["press", "Point at it, {mop}"], "Look under the lid first.", "Tanks, batteries and paint must not go into the packer.", "", n)
+					return
+				_add("take", false, ["use"], "Take the cart by its handle.", "This one is clean.", "", n)
+			else:
+				_add("pick", false, ["use"], "Pick up the %s." % n.words().to_lower(), "", "", n)
+			return
+		if e.what == "cart" and e.got == "take" and not c.route.put_back(s, n):
+			_add("return", false, ["use"], "Take the empty cart back to the verge.", "", "", n)
+			return
+	_add("judge", false, ["wait", ""], "That is this house done.")
+
+
+func _watch() -> void:
+	for n in get_tree().get_nodes_in_group("carts"):
+		if n is TrashCart and n.lid_at > 0.6:
+			_seen[n] = true
+
+
+func _by_arm(s: Dictionary, h: TrashHands) -> void:
+	var c := san()
+	var t := c.truck
+	var k := t.packer
+	if t.cart:
+		var e: Dictionary = t.cart.get_meta("elem", {})
+		if e.get("got", "") == "":
+			_add("in_bit", k.out < 0.12 or k.up > 0.05, ["key", "out", -1], "Bring the arm in.", "Up beside the body, not out over the verge.")
+			_add("lift", false, ["key", "up", 1], "Lift until it empties.", "Watch the screen for anything that should not be there.")
+		else:
+			_add("lower", k.up < 0.06, ["key", "up", -1], "Lower it.")
+			_add("reach", k.out > 0.18, ["key", "out", 1], "Reach out to where it stood.")
+			_add("let", false, ["key", "grip", -1], "Open the belts.", "It should stand on the verge, not in the road.")
+		return
+	var next_ := {}
+	for e: Dictionary in s.elems:
+		if e.want == "take" and e.got == "" and is_instance_valid(e.node):
+			next_ = e
+		elif e.want == "tag" and e.got == "" and is_instance_valid(e.node):
+			_add("tag", false, ["hold"], "This cart has something wrong in it. Get out and tag it.", str(TrashItem.KINDS[e.node.wrong()].get("no", "It spoils the load.")) if e.node.wrong() != "" else "", "", e.node)
+			return
+		elif e.what == "cart" and e.got == "take" and is_instance_valid(e.node) and not c.route.put_back(s, e.node):
+			_add("return", false, ["use"], "The cart is in the road or on its side. Get out and set it on the verge.", "", "", e.node)
+			return
+	var at: Vector3 = next_.node.global_position if not next_.is_empty() else s.at
+	var q := t.to_local(at)
+	if t.driver == null:
+		if s.blocked != "" and not next_.is_empty() and q.x < 4.6 and absf(q.z) < 14.0 and h.cart == null:
+			_add("car", false, ["use"], "A car stands in front. Roll the cart out past it.", "The arm cannot reach through a car.", "", next_.node)
+			return
+		if h.cart:
+			_add("set", false, ["press", "{use}  let go"], "Stand it at the kerb, clear of the car.")
+			return
+		_add("in", false, ["use"], "Get in.", "", "", _at(Vector3(1.4, 1.5, -float(t.p.l) + 1.2)))
+		return
+	_pump(true, "The arm runs on its oil.")
+	_add("line", next_.is_empty() or (absf(q.z + 1.65) < 0.45 and q.x > 1.9 and q.x < 4.2 and absf(t.speed) < 0.2) or k.out > 0.1, ["drive_on", "Stop with the cart level with the arm, about a metre off"], "Pull up beside the cart at %s." % s.address, "", "", at + Vector3(0, 1.0, 0))
+	_add("belts", k.grip < 0.3 or k.out > 0.1, ["key", "grip", -1], "Open the belts.")
+	var need := clampf((q.x - 1.68) / 2.4, 0.1, 1.0)
+	_add("arm_out", k.out > need - 0.06, ["key", "out", 1], "Reach out until the belts are round the cart.", "Too far and you push it over.")
+	_add("grip", false, ["key", "grip", 1], "Close the belts.")
+
+
+func _by_forks(s: Dictionary) -> void:
+	var t := san().truck
+	var k := t.packer
+	var e: Dictionary = s.elems[0]
+	if not is_instance_valid(e.node):
+		_add("near", false, ["drive_on", ""], "Drive to %s." % s.address, "", "", s.at)
+		return
+	var d: TrashDumpster = e.node
+	if t.driver == null:
+		_add("in", false, ["use"], "Get in.", "", "", _at(Vector3(-1.4, 1.5, -float(t.p.l) + 1.2)))
+		return
+	_pump(true, "The arms run on its oil.")
+	if t.dumpster:
+		if not d.things.is_empty():
+			_add("up", k.arms > 0.92, ["key", "arms", 1], "Arms up, all the way.", "Look up first. Wires are what these trucks catch.")
+			_add("tip_back", false, ["key", "forks", 1], "Tip the forks back over the hopper.")
+		else:
+			_add("level", absf(k.forks) < 0.06 or k.arms > 0.5, ["key", "forks", -1], "Bring the forks level.")
+			_add("down", false, ["key", "arms", -1], "Set it down where it stood.")
+		return
+	if e.got == "take":
+		_add("clear", false, ["press", "S  back away"], "Back away from it.")
+		return
+	_add("low", k.arms < 0.03, ["key", "arms", -1], "Arms down.")
+	_add("flat", absf(k.forks) < 0.06, ["key", "forks", 1 if k.forks < 0.0 else -1], "Forks level.")
+	_add("creep", d.fits(t.rig.forks.global_transform), ["drive_on", "Creep up to it dead straight, slower than a walk"], "Put the forks into the pockets at %s." % s.address, "", "", d.global_position + Vector3(0, 0.8, 0))
+	_add("lift", false, ["key", "arms", 1], "Arms up.")
+
+
+# ---------------------------------------------------------------- the station
+
+func _station() -> void:
+	var c := san()
+	var t := c.truck
+	var st := c.station
+	var k := t.packer
+	if st == null:
+		return
+	var in_ := t.driver != null
+	var q := st.to_local(t.global_position)
+	if st.gross == 0.0:
+		_add("in", in_, ["use"], "Get in. The load goes to the transfer station.", "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
+		_add("scale", st.on_scale(), ["drive_on", "All wheels on the plate, then stop"], "Drive onto the scale.", "What comes in full and leaves empty is what the city pays for. Drive in between the yellow rails.", "", st.place("scale").origin + Vector3(0, 0.5, 0))
+		_add("weigh", false, ["wait", "Space holds the brake"], "Stand still until it beeps.")
+		return
+	if k.load_kg() > 60.0:
+		_add("bay", q.z < TransferStation.FRONT + 5.0 and (st.global_basis.inverse() * -t.global_basis.z).z > 0.9 and absf(t.speed) < 0.3 or k.gate > 0.1, ["drive_on", "Go past the door, then back in straight. S backs up"], "Back in at a door.", "The spotter waves. Stop with the tail inside.", "", st.to_global(Vector3(TransferStation.DOORS[1], 0.5, TransferStation.FRONT)))
+		_pump(true, "The tailgate and the blade run on its oil.")
+		_add("key", k.key, ["key", "key"], "Turn the tailgate key.")
+		_add("gate", k.gate > 0.9, ["key", "gate", 1], "Raise the tailgate.", "Nobody stands behind it now.")
+		_add("eject", false, ["key", "eject", 1], "Push the load out.", "Pull forward a little when it stops falling.")
+		return
+	_closing()
+	_add("leave", st.on_scale(), ["drive_on", "Over the plate, facing the street"], "Back over the scale to be weighed out.", "", "", st.place("scale").origin + Vector3(0, 0.5, 0))
+	_add("weigh2", false, ["wait", "Space holds the brake"], "Stand still until it beeps.")
+
+
+func _closing() -> void:
+	var k := san().truck.packer
+	if san().closed_up() and k.eject < 0.02:
+		return
+	_pump(true)
+	_add("blade", k.eject < 0.02, ["key", "eject", -1], "Bring the blade back.", "The packer has no room to push into otherwise.")
+	_add("bar_off", not san().repair.bar, ["use"], "Fold the safety bar away.", "", "", san().repair.prop)
+	_add("key2", k.key or k.locked, ["key", "key"], "Turn the tailgate key.")
+	_add("gate_down", k.gate <= 0.0, ["key", "gate", -1], "Lower the tailgate.", "Listen for the hooks.")
+	_add("lock", k.locked, ["wait", ""], "Wait for the lock.")
+
+
+# ---------------------------------------------------------------- fire, and repairs
+
+func _fire() -> void:
+	var c := san()
+	var t := c.truck
+	var k := t.packer
+	var i: Dictionary = _job.info
+	if not i.has("dump"):
+		_add("stop_pack", k.cycle == "", ["key", "stop"], "Stop the packer.", "Every stroke fans it.")
+		_add("in", t.driver != null, ["use"], "Get in.", "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
+		_add("open", c.clear_place(_at(Vector3(0, 0, float(t.p.l) + 1.5))) and absf(t.speed) < 0.3, ["drive_on", "No house, tree or wire within a few truck widths"], "Drive to an open place and stop.", "You are going to put the fire on the ground.")
+		_pump(true)
+		_add("key", k.key, ["key", "key"], "Turn the tailgate key.")
+		_add("gate", k.gate > 0.88, ["key", "gate", 1], "Raise the tailgate.")
+		_add("eject", false, ["key", "eject", 1], "Push the load out.")
+		return
+	_add("rest", k.kg < 60.0, ["key", "eject", 1], "Push the rest out.", "What stays in the body goes on burning there.")
+	_add("call", i.has("called"), ["report"], "Call 911 from the job page.")
+	_add("away", t.global_position.distance_to(i.dump) > 16.0, ["drive_on", "W, and slowly: the tailgate is up"], "Pull the truck well away from the heap.")
+	_add("engine", i.has("fire_out"), ["wait", ""], "Wait for Engine 4 to put it out.", "", "", i.dump)
+
+
+func _repair(what: String) -> void:
+	var c := san()
+	var t := c.truck
+	var k := t.packer
+	var r := c.repair
+	var hurt: bool = k.faults.has(what)
+	_add("out", t.driver == null or not hurt or what in ["jam"], ["press", "{use}  get out"], "Get out and look at it.")
+	match what:
+		"jam":
+			var free: bool = k.faults.get("jam", "") == "free"
+			if hurt:
+				if not free:
+					_pump(true)
+				_add("rev", free, ["key", "reverse"], "Reverse the packer.", "It has to let go of what it bit on.", "", _at(t.hopper_mid()))
+				_add("stop", k.stop, ["key", "stop"], "Press STOP.", "Now nothing can move while your hands are in there.")
+				_add("out2", t.driver == null, ["press", "{use}  get out"], "Get out.")
+				_add("pull", false, ["use"], "Point at the hopper with empty hands and pull it straight.", "", "", t._hopper_u)
+		"slow":
+			if hurt:
+				_add("look", _seen.has("filter"), ["read"], "The oil filter's needle is in the red.", "The oil cannot get through. The pump works against it and the packer gets what is left.", "", r.filter)
+				_pump(false)
+				_fetch("oil_filter")
+				_add("fit", false, ["use"], "Change the filter.", "", "", r.filter)
+		"hose":
+			_pump(k.pto and not hurt, "Oil at that pressure goes through skin.")
+			if hurt:
+				_add("valve", r.shut, ["use"], "Shut the valve at the tank.", "Or the whole tank runs out on the ground.", "", r.valve)
+			_fetch("absorbent", r.soaked)
+			_add("soak", r.soaked, ["use"], "Spread the absorbent on the oil.", "It runs to the next drain otherwise, and from there into the river.", "", r.pool)
+			if hurt:
+				_fetch("hose")
+				_add("fit", false, ["use"], "Fit the new hose.", "", "", r.hose)
+			_add("valve2", not r.shut, ["use"], "Open the valve again.", "A pump that runs dry is a new pump.", "", r.valve)
+			_fetch("oil", k.oil > 0.8)
+			_add("fill", k.oil > 0.8, ["use"], "Fill the tank.", "", "", r.tank)
+		"latch":
+			if hurt:
+				_pump(true)
+				_add("key", k.key, ["key", "key"], "Turn the tailgate key.")
+				_add("gate", k.gate > 0.88, ["key", "gate", 1], "Raise the tailgate.")
+				_add("out2", t.driver == null, ["press", "{use}  get out"], "Get out.")
+				_add("bar", r.bar, ["use"], "Swing the safety bar under it.", "People have died under a tailgate that was only held by oil.", "", r.prop)
+				_add("clear", false, ["use"], "Pull the bag out of the hook.", "", "", r.hook)
+		"stow":
+			if hurt:
+				_pump(false, "The arm can move while it runs.")
+				_add("wipe", false, ["use"], "Wipe the arm's switch clean.", "The truck will not drive while it thinks the arm is out.", "", r.switch)
+		"air":
+			if hurt:
+				_add("soap", r.soaped.has(r.bad), ["second"], "Spray each air fitting with soap.", "Air makes bubbles. Eyes and ears miss a small leak.", "", _dry(r))
+				_fetch("air_fitting")
+				_add("fit", false, ["use"], "Change the fitting that bubbles.", "Hands first: {hands}.", "", r.fittings[r.bad])
+			_add("wait", k.air > 100.0, ["wait", ""], "Watch the needle climb past 100.")
+	if _plan.any(func(q: Dictionary) -> bool: return not q.done):
+		return
+	_closing()
+	if what in ["jam", "slow", "hose"] and _job.kind == what:
+		_pump(k.cycles <= int(_job.info.cycles))
+		if k.cycles <= int(_job.info.cycles):
+			_add("run", k.cycle == "pack", ["key", "pack"], "Run one whole cycle.", "A thing that was mended and not tried is not mended.", "", _at(t.hopper_mid()))
+			_add("running", false, ["wait", ""], "Watch it go round.")
+	if _job.kind == what:
+		_add("pump_off2", not k.pto, ["key", "pto"], "Switch the pump off.")
+
+
+func _dry(r: TruckRepair) -> Node3D:
+	for i in r.fittings.size():
+		if not r.soaped.has(i):
+			return r.fittings[i]
+	return r.fittings[r.bad]

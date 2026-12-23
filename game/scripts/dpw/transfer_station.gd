@@ -224,7 +224,7 @@ func _mesh_fence(a: Vector3, b: Vector3) -> void:
 		im.generate_mipmaps()
 		_link = StandardMaterial3D.new()
 		_link.albedo_texture = ImageTexture.create_from_image(im)
-		_link.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+		_link.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_link.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_link.metallic = 0.5
 		_link.roughness = 0.5
@@ -338,7 +338,7 @@ func _scale_and_gatehouse(body: StaticBody3D) -> void:
 	add_child(_green)
 	# Its name at the drive, on two posts.
 	var b := Solid.new()
-	var at := Vector3(c.x + 9.5, 0, -1.4)
+	var at := Vector3(c.x + 9.5, 0, 0.9)
 	for x: float in [-2.1, 2.1]:
 		b.span(at + Vector3(x - 0.06, 0, -0.06), at + Vector3(x + 0.06, 2.5, 0.06), "frame", 0.01)
 	b.span(at + Vector3(-2.5, 1.0, -0.05), at + Vector3(2.5, 2.4, 0.05), "#1d4a38:0.5:0:0.5", 0.02)

@@ -43,6 +43,10 @@ func _go() -> void:
 		GameState.trade = "fire"
 		await game.begin("practice")
 		await AlarmTest.new(self).call(part)
+	elif part.begins_with("trash"):
+		GameState.trade = "sanitation"
+		await game.begin("practice")
+		await TrashPlay.new(self).call(part)
 	else:
 		await game.begin("practice")
 		await call("_" + part)
