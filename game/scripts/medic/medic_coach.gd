@@ -149,7 +149,7 @@ func _away(i: Dictionary, p: Patient) -> void:
 		_add("release", false, ["care", "Where next"], "They can stay here. Have them sign.", "Wide awake, normal numbers, and nothing that needs the hospital.", "", _zone("chest"))
 		return
 	if i.stage == "released":
-		_add("pack", i.get("packed", false), ["hands"], "Pack up your bags.", "", "", t.things.get("bag_" + str(i.gear.keys()[0])) if not i.gear.is_empty() else null)
+		_add("pack", i.get("packed", false), ["hands"], "Pack up your bags.", "", "", t.to_pack())
 		return
 	if i.stage == "scene":
 		_add("cot_out", i.cot == "out", ["hands"], "Take the stretcher out.", "It is behind the rear doors.", "", rear)

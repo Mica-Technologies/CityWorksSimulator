@@ -146,6 +146,12 @@ const TELLS := {
 }
 
 
+## A bag's name as the first words of a line.
+static func bag_name(g: String) -> String:
+	var s: String = GEAR[g]
+	return s[0].to_upper() + s.substr(1)
+
+
 static func guide() -> Array:
 	return [
 		["Standing orders: please read", "These orders are the game's own. They are made simple so that they can be played, and they are not medical training. If somebody near you needs help, call your local emergency number."],
