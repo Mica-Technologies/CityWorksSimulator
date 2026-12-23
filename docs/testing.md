@@ -19,6 +19,7 @@ All of these need the map to be built first. `godot` is the console build of God
 | The radio system | `godot --headless --path game res://scenes/radio_net_test.tscn -- --test`: coverage, calls, failsoft, every fault breaks what it says and is mended by the right work |
 | The radio trade | `--auto=radio_a` (the shop), `radio_b`, `radio_c` and `radio_d` (the sites): every kind of call by the walk-through alone, for 95 marks or more (`--only=` one kind, `--site=central` one site, `--steps=1`, `--pics=1`). `--auto=radio_e`: careless work, a working day, saving, and every page |
 | Fire engines | `--auto=fire`: engines at four signals with the card good and dead, and a detector that calls for ever |
+| Playing together | `--auto=net_host` and `--auto=net_join`, started at the same time on one computer: the second finds the first, joins it, shares its calls, money, traffic, signals, doors and voices, and leaves |
 | Timing studies | `scenes/timing_test.tscn` with `--part=0` to `3`: every street gets a plan, the plan can run, and it beats neglect. `--auto=study` plays one through on the tablet |
 | The street is in order | `--auto=parking` (with `--from=0`, `1` and `2`): the truck stands on its wheels at 72 signals. `--auto=walkers`: nobody walks through a pole, and a crosswalk signal shows hand, countdown and walk. `--auto=reach` also throws every switch and checks its lever against the label |
 | The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` |

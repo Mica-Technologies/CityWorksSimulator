@@ -1,0 +1,160 @@
+class_name NetTest
+extends RefCounted
+## Two games on one computer, one the host and one that joins it. Each does its half and they tell each other
+## by the chat what they have done and seen.
+
+var t: Node
+var g: Game
+var heard: Array = []
+
+
+func _init(test: Node) -> void:
+	t = test
+	g = test.game
+	Party.said.connect(func(_w: String, text: String, kind: String) -> void:
+		if kind == "chat":
+			heard.append(text))
+
+
+func until(what: Callable, secs := 30.0) -> bool:
+	var end := Time.get_ticks_msec() + int(secs * 1000.0)
+	while Time.get_ticks_msec() < end:
+		if what.call():
+			return true
+		await t.get_tree().process_frame
+	return false
+
+
+func told(text: String, secs := 40.0) -> bool:
+	return await until(func() -> bool: return text in heard, secs)
+
+
+func near(kinds := ["nema_p"]) -> SignalSite:
+	for s in g.signals.sites:
+		if s.d.district == "urban" and s.d.cabinet.kind in kinds and s.cab.used[2] and s.fallen.is_empty():
+			return s
+	return g.signals.sites[0]
+
+
+func host() -> void:
+	Party.name_ = "Alma"
+	t.ok(Party.open(), "a company opens on the network")
+	GameState.trade = "signal"
+	await g.begin("new")
+	var s := near()
+	await g.arrive(s, false)
+	g.jobs.money = 4321.0
+	t.ok(await until(func() -> bool: return Party.who.size() == 2, 150.0), "somebody joins")
+	t.ok(await until(func() -> bool: return Party.mates.size() == 1, 90.0), "they are seen in the city")
+	t.ok(await told("near you", 90.0), "they have come")
+	t.ok(await until(func() -> bool: return Party.followers.size() == 1), "their streets are run from here")
+	Party.say("cars %d" % g.main.traffic.cars.size())
+	t.ok(await told("flash on"), "they say what they did")
+	t.ok(await until(func() -> bool: return s.cab.sw.police_flash, 6.0), "the switch they threw is thrown here")
+	t.ok(await until(func() -> bool: return s.cab.mode == Cabinet.FLASH, 8.0), "and the signal flashes")
+	var c: Cabinet3D = g.signals.cabs[s.id]
+	t.ok(await until(func() -> bool: return c.open, 6.0), "the door they opened is open")
+	t.ok(await until(func() -> bool: return not s.cab.ls[2].in, 6.0), "the part they pulled is out")
+	Party.say("seen it")
+	t.ok(await told("took one"), "they take a call")
+	var n := int(heard[-1]) if heard[-1].is_valid_int() else 0
+	t.ok(await until(func() -> bool: return absf(g.jobs.money - 4421.0) < 0.6, 6.0), "their pay goes into the one company's money (%.2f)" % g.jobs.money)
+	t.ok(not g.jobs.open.any(func(j: Dictionary) -> bool: return j.uid == int(heard.filter(func(x: String) -> bool: return x.begins_with("uid ")).back().substr(4))), "the call they took is off the list here")
+	t.ok(await told("talking"), "they talk")
+	t.ok(await until(func() -> bool: return Party.radio_from != "" or Party.get_meta("radio", false), 4.0), "their voice comes by radio")
+	Party.say("heard you")
+	await t.pic("net_host")
+	t.ok(await told("door open", 60.0), "they opened a door elsewhere")
+	var p: Premises.Place = g.main.premises.find("headquarters")
+	await g.visit(p, false)
+	t.ok(await until(func() -> bool: return Share._doors(p).any(func(d: Door) -> bool: return d.is_open), 15.0), "it is open for whoever comes later")
+	Party.say("bye")
+	await until(func() -> bool: return Party.who.size() == 1, 20.0)
+	t.ok(Party.who.size() == 1 and Party.mates.is_empty(), "when they leave they are gone")
+
+
+func join() -> void:
+	Party.name_ = "Alma"
+	t.ok(not Party.join("8.8.8.8"), "an address outside the network is refused")
+	t.ok(await until(func() -> bool:
+		if Engine.get_process_frames() % 30 == 0:
+			Party.look()
+		return not Party.list.is_empty(), 150.0), "the company is found on the network")
+	t.ok(Party.join("127.0.0.1"), "asks to join")
+	t.ok(await until(func() -> bool: return Party.joined, 20.0), "is let in: %s" % Party.trouble)
+	t.ok(Party.name_ == "Alma 2", "two of one name are told apart: %s" % Party.name_)
+	g.windows.show_("title")
+	await t.frames(5)
+	await t.pic("net_title")
+	GameState.trade = "signal"
+	await g.begin("continue")
+	t.ok(await until(func() -> bool: return absf(g.jobs.money - 4321.0) < 0.6, 15.0), "the company's money is the host's (%.2f)" % g.jobs.money)
+	t.ok(g.jobs.open.size() >= 3, "and so are its calls: %d" % g.jobs.open.size())
+	t.ok(await until(func() -> bool: return Party.mates.size() == 1, 20.0), "the host is seen")
+	var s := near()
+	await g.arrive(s, false)
+	Party.say("near you")
+	t.ok(await until(func() -> bool: return Party.led == 1 and g.main.traffic.led and not Party._cars.is_empty(), 15.0), "the traffic is the host's")
+	t.ok(await until(func() -> bool: return heard.any(func(x: String) -> bool: return x.begins_with("cars "))), "")
+	var a := {}
+	for c in g.main.traffic.cars:
+		a[c.uid] = c.pos
+	await t.get_tree().create_timer(3.0).timeout
+	var moved: int = g.main.traffic.cars.filter(func(c: Traffic.Car) -> bool: return a.has(c.uid) and c.pos.distance_to(a[c.uid]) > 3.0).size()
+	t.ok(moved > 3, "%d of %d cars have driven on" % [moved, g.main.traffic.cars.size()])
+	t.ok(Party.now() - Party._cars_at < 1.0, "and the news of them keeps coming")
+	var m: Mate = Party.mates[1]
+	g.player.face(atan2(-(m.global_position.x - g.player.global_position.x), -(m.global_position.z - g.player.global_position.z)))
+	t.ok(m.global_position.distance_to(g.player.global_position) > 4.0, "they do not stand in each other")
+	await t.frames(20)
+	await t.pic("net_mate")
+	var c: Cabinet3D = g.signals.cabs[s.id]
+	c.locked = false
+	c.set_open(true)
+	s.cab.sw.police_flash = true
+	s.cab.ls[2].in = false
+	Party.touch(s)
+	Party.say("flash on")
+	t.ok(await told("seen it"), "the host has seen it")
+	await t.get_tree().create_timer(3.0).timeout
+	t.ok(s.cab.sw.police_flash and not s.cab.ls[2].in, "and it stays so here")
+	s.cab.sw.police_flash = false
+	s.cab.ls[2].in = true
+	Party.touch(s)
+	var j: Dictionary = g.jobs.open[0]
+	Party.say("uid %d" % j.uid)
+	g.jobs.take(j)
+	g.jobs.money += 100.0
+	await t.get_tree().create_timer(2.5).timeout
+	t.ok(absf(g.jobs.money - 4421.0) < 0.6, "pay is counted once (%.2f)" % g.jobs.money)
+	Party.say("took one")
+	var tone := PackedFloat32Array()
+	for i in Talk.PACKET:
+		tone.append(0.5 * sin(i * 0.2))
+	var back := Talk.open_up(Talk.press(tone))
+	var off := 0.0
+	for i in tone.size():
+		off = maxf(off, absf(tone[i] - back[i]))
+	t.ok(off < 0.02, "speech survives being made small (%.3f)" % off)
+	Party.say("talking")
+	for i in 40:
+		for id: int in Party.mates:
+			Party._voice.rpc_id(id, i < 20, Talk.press(tone))
+		await t.get_tree().create_timer(0.04).timeout
+	t.ok(await told("heard you"), "the host heard it")
+	g.jobs.give_up()
+	var p: Premises.Place = g.main.premises.find("headquarters")
+	await g.visit(p, false)
+	t.ok(await until(func() -> bool: return not g.main.traffic.led, 10.0), "away from the host the streets are run here")
+	await t.get_tree().create_timer(2.0).timeout
+	t.ok(g.main.traffic.cars.size() > 3, "and there is traffic: %d" % g.main.traffic.cars.size())
+	var d: Door = Share._doors(p)[0]
+	for x: Door in Share._doors(p):
+		if not x.closer and not x._self_closing:
+			d = x
+	if not d.is_open:
+		d.toggle()
+	Party._mine[p.id] = Party.now() + 2.0
+	await t.get_tree().create_timer(1.5).timeout
+	Party.say("door open")
+	t.ok(await told("bye", 90.0), "the host came")

@@ -27,6 +27,8 @@ const SIGNAL_CALLS := {
 	"clock": "timing", "yellow": "yellow", "ped": "ped", "turned": "turned", "det_card": "no_green", "loop": "long_green", "split": "arrow",
 	"surge": "dark", "evp_dead": "evp", "evp_stuck": "long_green", "rail_stuck": "no_green", "rail_short": "rail", "monitor": "flash",
 	"contactor": "flash", "splice": "flash", "ground": "dark", "pole": "pole",
+	"cam_dirty": "long_green", "cam_dead": "long_green", "radar_dead": "long_green", "cam_aim": "no_green", "zones": "no_green",
+	"radar_aim": "no_green", "puck_flat": "one_lane", "fish_dead": "all_long", "puck_hub": "all_long",
 }
 const CAUSES := ["smoke", "heat", "pull", "flow", "caller"]
 
@@ -197,14 +199,14 @@ func building_notice(address: String, name_: String, what: String) -> void:
 
 # ---------------------------------------------------------------- city works
 
-## A call for the signal shop: `kind` is a key of Jobs.KINDS. `unit` is "Signal shop", "Signal 1" or
+## A call for the signal shop: `kind` is a key of Jobs.KINDS; one not listed here "needs service". `unit` is "Signal shop", "Signal 1" or
 ## "Signal 2"; a named unit answers when `answers` is set.
 func signal_call(kind: String, place: String, unit := "Signal shop", answers := false, wires := false) -> void:
 	var at := talk.at("City works", place)
-	if at.is_empty() or not SIGNAL_CALLS.has(kind):
+	if at.is_empty():
 		return
 	var x := _exchange("City works", URGENT if kind == "pole" else ROUTINE)
-	_say(x, "", [talk.desk("City works", SIGNAL_CALLS[kind], {"signal_unit": unit})] + at + ([talk.desk("City works", "wires")] if wires else []) + [talk.desk("City works", "again")] + at)
+	_say(x, "", [talk.desk("City works", SIGNAL_CALLS.get(kind, "service"), {"signal_unit": unit})] + at + ([talk.desk("City works", "wires")] if wires else []) + [talk.desk("City works", "again")] + at)
 	if answers and unit in units("City works"):
 		_say(x, unit, [talk.crew("City works", unit, "ack")], _rng.randf_range(1.0, 2.4))
 		_say(x, "", [talk.desk("City works", "copy", {"unit": unit})] + _time(), 0.7)

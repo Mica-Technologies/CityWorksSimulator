@@ -14,8 +14,8 @@ var net := RadioNet.new()
 var ready_ := false                 # the map has radio sites
 var sites := {}                     # id -> SiteArt
 var units := {}                     # what the dispatcher calls a vehicle -> its radio's number
-var dispatcher: Dispatcher
-var sound: RadioSound
+var _reach := {}                    # places asked about a moment ago -> how well a radio does there
+var _reach_t := 0
 var stairs := {}                    # of the roof site: {street, roof}, where a person stands at either end
 var lifts := {}                     # the doors at either end: {street, roof}, what a hand points at
 var _tracks := {}
@@ -41,6 +41,8 @@ func setup(g: Game) -> void:
 	net.enroll(CONSOLE, "DISPATCH", "all")
 	net.enroll(MINE, "RADIO SHOP", "shop")
 	_crews()
+	game.air.reach = reach
+	game.air.desk.sent.connect(_carry)
 	wake(false)
 
 
@@ -68,31 +70,34 @@ func wake(on: bool) -> void:
 	for a: SiteArt in sites.values():
 		for u: Usable in a.uses.values():
 			u.collision_layer = Usable.LAYER if on else 0
-	if on and dispatcher == null and ready_:
-		dispatcher = Dispatcher.new()
-		add_child(dispatcher)
-		dispatcher.setup(game.main.map.id)
-		sound = RadioSound.new()
-		sound.volume_db = -7.0
-		add_child(sound)
-		dispatcher.sent.connect(_carry)
-	if dispatcher:
-		dispatcher.set_process(on)
 
 
 # ---------------------------------------------------------------- on the air
 
-## Something the dispatcher or a crew says: it asks the system for a channel, and the technician hears it
-## as well as the sites near them can send it.
+## How well a portable does at a place, 0 to 1, whatever the player's trade. The channel is one of the
+## dispatcher's: a site that has lost its link sends none of them, since the dispatcher is not at that site.
+## Voices ask many times a second, so an answer holds for half a second within a few metres.
+func reach(at: Vector3, channel: String) -> float:
+	var now := Time.get_ticks_msec()
+	if now - _reach_t > 500:
+		_reach.clear()
+		_reach_t = now
+	var key := [channel, Vector3i((at / 4.0).round())]
+	if not _reach.has(key):
+		var p := game.player
+		var inside: bool = p.fire_world != null and p.fire_world.here and at.distance_to(p.global_position) < 4.0
+		var st := net.strength(at, "shop" if inside else "")
+		_reach[key] = 0.0 if st.site == "" or not net.wide(net.site(st.site)) else clampf(1.0 - float(st.bits) * 7.0, 0.0, 1.0)
+	return _reach[key]
+
+
+## Something the dispatcher or a crew says asks the system for a channel, so the stations at the sites key up.
 func _carry(tx: Dictionary) -> void:
 	var who: int = units.get(tx.who, CONSOLE)
 	var r := net.key_up(who, CHANNEL.get(tx.talkgroup, 1001))
 	if r.result != "granted":
 		return
 	_talking.append([who, float(tx.seconds)])
-	var h := net.hears(MINE, r.call)
-	sound.quality = 0.0 if h.is_empty() else clampf(1.0 - float(h.bits) * 7.0, 0.1, 1.0)
-	sound.receive(tx)
 
 
 ## A radio tried on the air: {ok, say}. The dispatcher answers a crew's call sign aloud.
@@ -113,8 +118,8 @@ func check(number: int, at: Vector3, indoors := "") -> Dictionary:
 	net.key_down(number)
 	var st := net.strength(at, indoors, net._worn(r), 0, r.watts)
 	var unit: Variant = units.find_key(number if units.values().has(number) else number - 100)
-	if unit != null and dispatcher and game.started:
-		dispatcher.radio_check(unit)
+	if unit != null and game.started:
+		game.air.desk.radio_check(unit)
 	return {"ok": true, "level": st.back, "say": "Three short beeps. Dispatch: \"%s, loud and clear.\"" % r.plug.alias.capitalize()}
 
 
@@ -251,7 +256,9 @@ func _stairs(a: SiteArt) -> Node3D:
 			continue
 		least = far
 		best = {"at": hit.position, "normal": hit.normal, "foot": foot}
-	var up_at := a.to_global(Vector3(-6.2, 0.05, 0.0))
+	# The back of the stairs stands against the parapet, clear of the mast and the shelter.
+	var half: float = a.site.half.y
+	var up_at := a.to_global(Vector3(-3.4, 0.05, 5.2 - half))
 	if best.is_empty():
 		stairs = {"street": mid + Vector3(0, 0, 0), "roof": up_at, "face": Vector3.FORWARD}
 		return n
@@ -264,8 +271,8 @@ func _stairs(a: SiteArt) -> Node3D:
 	lifts.street = _use(door, "Door to the roof", "Take the freight elevator up", func() -> void: _go(stairs.roof, a.to_global(Vector3(3, 0, 0))))
 	# The head of the stairs on the roof.
 	var head := Node3D.new()
-	head.position = Vector3(-8.0, 0, 0)
-	head.rotation.y = -PI / 2.0
+	head.position = Vector3(-3.4, 0, 3.4 - half)
+	head.rotation.y = PI
 	a.add_child(head)
 	var kit := {}
 	Hardware.box(kit, "panel", RadioArt.at(0, 1.3, 1.22), Vector3(1.2, 1.3, 1.2))

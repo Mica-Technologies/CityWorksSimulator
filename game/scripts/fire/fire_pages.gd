@@ -103,9 +103,7 @@ func _active(b: VBoxContainer) -> void:
 		b.add_child(UI.check(c[0], c[1]))
 	b.add_child(UI.label("Service report", 20, UI.TEXT, true))
 	b.add_child(w._words("What was the cause?" if j.kind != "inspect" else "What did you find?", 17, UI.MUTED))
-	if _choices.is_empty() or (j.kind if j.kind != "inspect" else "none") not in _choices:
-		_choices = t.choices()
-		_cause = ""
+	causes()
 	var group := ButtonGroup.new()
 	for k: String in _choices:
 		var cb := Button.new()
@@ -126,6 +124,19 @@ func _active(b: VBoxContainer) -> void:
 	b.add_child(done)
 	if done.disabled:
 		b.add_child(w._words("The report can be filed when the checks above are done." if j.kind != "inspect" else "The report can be filed when at least half is done, the panel is normal and the building is back in service. What you leave out counts against the inspection.", 17, UI.MUTED))
+
+
+func causes() -> Array:
+	var j := game.alarm.active
+	if _choices.is_empty() or (j.kind if j.kind != "inspect" else "none") not in _choices:
+		_choices = game.alarm.choices()
+		_cause = ""
+	return _choices
+
+
+func file(said: String) -> void:
+	_cause = said
+	_file()
 
 
 func _file() -> void:

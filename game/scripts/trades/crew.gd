@@ -18,6 +18,7 @@ var icon := "wrench"
 var company := ""
 var blurb := ""                     # one line on the front page
 var pitch := ""                     # what the work is, on the trade's own page
+var channel := "City works"          # the talkgroup its people work on
 var home := ""                      # the premises the crew works out of
 var levels: Array = ["Trainee", "Technician I", "Technician II", "Senior technician", "Specialist"]
 var steps: Array = [0, 4, 10, 18, 30]
@@ -189,6 +190,11 @@ func _bring_back(_d: Dictionary) -> void:
 	pass
 
 
+## They are at the shop: the first thing of the day.
+func arrive() -> void:
+	pass
+
+
 # ---------------------------------------------------------------- common to all
 
 func file() -> String:
@@ -290,15 +296,14 @@ func begin(how: String) -> void:
 func save() -> void:
 	if GameState.automated and not GameState.args.has("saves") or practice:
 		return
-	var f := FileAccess.open(file(), FileAccess.WRITE)
-	f.store_string(JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "map": GameState.map_id,
+	Saves.write(file(), JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "map": GameState.map_id,
 		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record}.merged(_more())}))
 
 
 func restore() -> bool:
-	if not FileAccess.file_exists(file()):
+	if not Saves.has(file()):
 		return false
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(file()))
+	var d: Variant = JSON.parse_string(Saves.read(file()))
 	if not d is Dictionary:
 		return false
 	money = float(d.get("money", money))
@@ -325,6 +330,8 @@ func restore() -> bool:
 # ---------------------------------------------------------------- finding work
 
 func fill(_near := Vector3.ZERO, count := 3) -> void:
+	if Party.helps() and not practice:
+		return
 	var tries := 0
 	while open.size() < count and tries < 60:
 		tries += 1

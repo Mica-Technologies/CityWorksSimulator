@@ -26,6 +26,7 @@ var pos := Vector3.ZERO             # the ground at the tower's foot, or the roo
 var ground := 0.0
 var tower := 45.0                   # antenna height over `pos`
 var turn := 0.0                     # which way the gate looks
+var half := Vector2(7.0, 10.0)      # half the roof it stands on, across and along
 var rec := {}
 var good := {}                      # the same record when all is well: a new part copies from here
 var locked := {}                    # channels a technician has taken out: number -> true
@@ -42,6 +43,8 @@ static func make(d: Dictionary, n: int) -> RadioSite:
 	s.ground = d.ground
 	s.tower = d.height
 	s.turn = d.get("turn", 0.0)
+	if d.has("half"):
+		s.half = Vector2(d.half[0], d.half[1])
 	s.rec = _record(s)
 	if d.has("road"):
 		s.rec.yard.road = Vector2(float(d.road[0]) - s.pos.x, float(d.road[1]) - s.pos.z).length()

@@ -1,506 +1,453 @@
-class_name RadioTest
-extends RefCounted
-## The radio trade, played through: `radio_a` is the shop's jobs and `radio_b`, `radio_c`, `radio_d` the sites',
-## each by its walk-through alone, with the crosshair and the windows' own buttons; `radio_e` is the working days,
-## what goes wrong when it is done wrong, and every page in the dark and the light. `--only=kind` plays one.
+extends Node
+## Tests of the spoken dispatcher:
+##   godot --headless --path game res://scenes/radio_test.tscn -- --test [--render] [--map=merrimack]
+## Every phrase has its recording, the talkgroups keep in order, and with --render six whole exchanges are
+## recorded from the radio's bus, in real time and in silence, to .tmp/radio.
 
-var t: Node
-var game: Game
-var p: Player
-var trade: RadioTrade
-var _step := {}
-var _shots := {}
-
-
-func _init(test: Node) -> void:
-	t = test
-	game = t.game
-	p = t.p
-	trade = game.radio
-	game.set_process(true)
+var fails := 0
+var checks := 0
+var map_id := "merrimack"
+var world: Dictionary
+var log_: Array[Dictionary] = []    # {t, c, who, text, secs, priority}
+var now := 0.0
 
 
-func radio_a() -> void:
-	await kinds(func(k: String) -> bool: return RadioFaults.LIST[k].on == "radio")
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		fails += 1
+		if fails < 40:
+			print("FAIL  ", what)
 
 
-func radio_b() -> void:
-	await _third(0)
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--map="):
+			map_id = a.trim_prefix("--map=")
+	world = JSON.parse_string(FileAccess.get_file_as_string("res://maps/%s/world.json" % map_id))
+	_vocabulary()
+	_kinds()
+	_messages()
+	_queues()
+	_long_day()
+	_quiet()
+	await _radio()
+	if "--render" in OS.get_cmdline_user_args():
+		await _render()
+	print("%d checks, %d failed" % [checks, fails])
+	get_tree().quit(1 if fails > 0 else 0)
 
 
-func radio_c() -> void:
-	await _third(1)
+func make(facts := Callable()) -> Dispatcher:
+	var d := Dispatcher.new()
+	add_child(d)
+	d.set_process(false)
+	check(d.setup(map_id, facts), "the recordings open")
+	d._rng.seed = 5
+	now = 0.0
+	log_.clear()
+	d.sent.connect(func(tx: Dictionary) -> void: log_.append({"t": now, "c": tx.talkgroup, "who": tx.who, "text": tx.text, "secs": tx.seconds, "priority": tx.priority}))
+	return d
 
 
-func radio_d() -> void:
-	await _third(2)
+func run(d: Dispatcher, secs: float) -> void:
+	for i in int(secs * 10.0):
+		now += 0.1
+		d.tick(0.1)
 
 
-func _third(n: int) -> void:
-	var all := RadioTrade.KINDS.keys().filter(func(k: String) -> bool: return RadioFaults.LIST[k].on != "radio")
-	await kinds(func(k: String) -> bool: return all.find(k) % 3 == n and all.has(k))
+func names(list: Array, key: String) -> Array:
+	var out := {}
+	for q: Dictionary in list:
+		out[q[key]] = true
+	return out.keys()
 
 
-func kinds(which: Callable) -> void:
-	for k: String in trade.kinds():
-		if GameState.args.has("only"):
-			if k not in String(GameState.args.only).split("+"):
+func fill(text: String, lists: Dictionary) -> Array:
+	var a := text.find("{")
+	if a < 0:
+		return [text]
+	var word := text.substr(a + 1, text.find("}") - a - 1)
+	var out := []
+	for v: String in lists[word]:
+		out.append_array(fill(text.replace("{%s}" % word, v), lists))
+	return out
+
+
+# ---------------------------------------------------------------- every phrase, from the phrase list itself
+
+func _vocabulary() -> void:
+	var d := make()
+	var p: Dictionary = d.bank.phrases
+	var clocks := []
+	for q in 96:
+		clocks.append("%02d:%02d" % [q / 4, q % 4 * 15])
+	var lists: Dictionary = p.lists.duplicate()
+	lists.merge({
+		"clock": clocks, "five": range(288).map(func(m: int) -> String: return "%02d:%02d" % [m / 12, m % 12 * 5]),
+		"n": range(2, 31).map(func(n: int) -> String: return str(n)), "place": names(world.signals, "name"), "street": names(world.edges, "name"),
+		"crossing": names(world.rail.crossings, "street"), "premises": world.premises.map(func(q: Dictionary) -> String: return "%s, %s" % [q.address, q.name]),
+	})
+	var count := 0
+	for c: String in Dispatcher.ALL:
+		var units := d.units(c)
+		lists.unit = units
+		lists.engine = units.filter(func(u: String) -> bool: return u.begins_with("Engine"))
+		var desk: Dictionary = p.every_desk.duplicate()
+		desk.merge(p.desk[c], true)
+		for k: String in desk:
+			for way: String in desk[k]:
+				for t: String in fill(way, lists):
+					count += 1
+					check(d.bank.has(d.talk.voice_of(c, ""), t), "recorded: %s desk, %s" % [c, t])
+		var crew: Dictionary = p.every_crew.duplicate()
+		crew.merge(p.crew[c], true)
+		for u: String in units:
+			lists.unit = [u]
+			for k: String in crew:
+				for way: String in crew[k]:
+					for t: String in fill(way, lists):
+						count += 1
+						check(d.bank.has(d.talk.voice_of(c, u), t), "recorded: %s, %s" % [u, t])
+		for s: String in lists.place:
+			check(d.talk.at(c, s).size() == 1, "%s says %s in one breath" % [c, s])
+	# Every recording opens, and is as long as the list says.
+	var clips := 0
+	for voice: String in p.voices:
+		for t: String in d.bank.texts(voice):
+			var s := d.bank.stream(voice, t)
+			clips += 1
+			check(s != null and absf(s.get_length() - d.bank.seconds(voice, t)) < 0.03, "opens: %s, %s" % [voice, t])
+	print("%d phrases, %d recordings" % [count, clips])
+	check(RadioTalk.time(871.0) == "14:30." and RadioTalk.time(1439.0) == "00:00.", "the nearest time that is recorded")
+	d.free()
+
+
+func _kinds() -> void:
+	var d := make()
+	for k: String in Jobs.KINDS:
+		check(Dispatcher.SIGNAL_CALLS.has(k), "a call for " + k)
+	for k: String in Dispatcher.SIGNAL_CALLS.values():
+		check(d.bank.phrases.desk["City works"].has(k), "words for " + k)
+	d.free()
+
+
+## Every kind of message can be said by whoever picks it from a menu, and a half-filled one is refused.
+func _messages() -> void:
+	var talk := RadioTalk.new()
+	check(talk.bank.open(map_id), "the words work without a dispatcher")
+	var a: String = world.signals[20].name
+	var count := 0
+	for c: String in Dispatcher.ALL:
+		for from: String in [""] + talk.bank.phrases.channels[c].units.keys():
+			var all := talk.kinds(c, from)
+			for k: String in all:
+				var way: String = all[k].text
+				var msg := {"talkgroup": c, "from": from, "kind": k, "n": 3, "hour": 14.5}
+				if "unit" in all[k].needs:
+					msg.unit = "Engine 4, Ladder 2" if "{company}" in way else ("Engine 4" if "{engine}" in way else ("Signal 1" if "{signal_unit}" in way else ("Line 5" if "{line_unit}" in way else talk.bank.phrases.channels[c].units.keys()[0])))
+				if "place" in all[k].needs:
+					check(talk.build(msg).is_empty(), "%s, %s wants a place" % [c, k])
+					msg.place = world.rail.crossings[0].street if "{crossing}" in way else a
+				var t := talk.build(msg)
+				count += 1
+				check(not t.is_empty() and t.seconds > 0.5 and not "{" in t.text, "can be said: %s, %s, %s" % [c, from, k])
+	check(talk.build({"talkgroup": "Police", "kind": "nonsense"}).is_empty() and talk.build({"talkgroup": "Police", "kind": "crash_rear", "unit": "Unit 99", "place": a}).is_empty(), "nonsense is refused")
+	print("%d messages from a menu" % count)
+	var d := make()
+	d.chatter = false
+	check(d.say({"talkgroup": "Police", "unit": "Unit 12", "kind": "crash_pole", "place": a, "code": "wires", "hour": 9.1, "reply": true}), "a message goes on the air")
+	run(d, 40.0)
+	check(log_.size() == 2 and log_[0].text == "Unit 12, respond to a car into a signal pole, %s. There are wires on the ground. Use caution. 09:05." % a and log_[1].who == "Unit 12", "as it was put, and answered")
+	d.free()
+
+
+# ---------------------------------------------------------------- order on the air
+
+func _in_order(what: String) -> void:
+	var until := {}
+	for l in log_:
+		check(float(l.t) >= float(until.get(l.c, 0.0)) - 0.001, "%s: nobody talks over another: %s" % [what, l.text])
+		until[l.c] = float(l.t) + float(l.secs)
+
+
+func _said(d: Dispatcher, c: String, text: String) -> int:
+	assert(d != null)
+	for i in log_.size():
+		if log_[i].c == c and text in log_[i].text:
+			return i
+	return -1
+
+
+func _queues() -> void:
+	var a: String = world.signals[0].name
+	var b: String = world.signals[40].name
+	# What matters more goes first, but never into the middle of an exchange.
+	var d := make()
+	d.chatter = false
+	d.signal_state(a, "flash")
+	run(d, 0.3)
+	d.signal_state(b, "fixed")
+	var id := d.crash(b, "pole")
+	run(d, 90.0)
+	check(_said(d, "Police", "in flash, " + a) == 0, "the first is first")
+	check(_said(d, "Police", "into a signal pole") > 0 and _said(d, "Police", "into a signal pole") < _said(d, "Police", "working again"), "an emergency goes before news")
+	var i := _said(d, "Police", "into a signal pole")
+	check(log_[i + 1].who == d.incidents[id].units[0] and log_[i + 2].who == "Dispatch", "call, answer, copy")
+	_in_order("priority")
+	# The stages of a call stay in order, however fast they come.
+	log_.clear()
+	d.on_scene(id, "pole")
+	d.update(id, "put_flash")
+	d.clear(id)
+	run(d, 120.0)
+	check(_said(d, "Police", "signal pole is down") >= 0 and _said(d, "Police", "signal pole is down") < _said(d, "Police", "directing traffic") and _said(d, "Police", "directing traffic") < _said(d, "Police", "Back in service"), "a call goes in order")
+	check(d.incidents.is_empty() and d._state.values().all(func(s: int) -> bool: return s == 0), "every unit is free again")
+	d.free()
+	# A call that was heard is followed to its end, however long the channel is taken.
+	d = make()
+	d.chatter = false
+	id = d.crash(a, "angle")
+	run(d, 30.0)
+	for k in 8:
+		d.crash(world.signals[k + 90].name, "pole")
+	d.clear(id)
+	run(d, 700.0)
+	check(log_.any(func(l: Dictionary) -> bool: return "back in service" in l.text), "the end of a call is not lost")
+	d.free()
+	# Old news is dropped, and so is the rest of a call that nobody heard of.
+	d = make()
+	d.chatter = false
+	for k in 12:
+		d.signal_state(world.signals[k].name, "fixed")
+	var late := d.crash(a, "rear")
+	for k in 30:
+		d.crash(world.signals[k + 50].name, "pole")
+	d.on_scene(late, "two")
+	run(d, 900.0)
+	check(_said(d, "Police", "rear end") < 0 and _said(d, "Police", "Two cars.") < 0 and not d.incidents.has(late), "a call too old to matter is let go whole")
+	check(log_.filter(func(l: Dictionary) -> bool: return "working again" in l.text).is_empty(), "old news is dropped")
+	check(d.waiting("Police") == 0, "the queue empties")
+	_in_order("backlog")
+	d.free()
+	# A forgotten call falls silent.
+	d = make()
+	d.chatter = false
+	id = d.crash(a, "angle")
+	d.clear(id, true)
+	run(d, 60.0)
+	check(log_.is_empty() and d.incidents.is_empty(), "a call taken back is not heard")
+	# Places without a recording of their own.
+	check(d.talk.at("Police", "Elm Street at North River Road").size() == 1 and d.talk.at("Police", "North River Road at Elm Street").size() == 1, "either street first")
+	check(d.talk.at("Police", "East Kelley Street at South Pinard Street") == ["East Kelley Street,", "cross street,", "South Pinard Street,"], "a corner with no signal")
+	d.free()
+
+
+func _long_day() -> void:
+	# Six hours with everything happening at random: nothing without a voice, nobody over another.
+	var box := {"m": 0.0}
+	var d := make(func() -> Dictionary: return {"hour": fmod(6.0 + box.m / 60.0, 24.0), "raining": int(box.m) % 2 == 0, "dark": [world.signals[3].name, world.signals[9].name], "flash": [world.signals[4].name], "train": world.rail.crossings[0].street, "waiting": int(box.m) % 5})
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	var ids := []
+	var cuts := []
+	var home: Dictionary = world.premises[0]
+	for step in 2160:
+		var s: String = world.signals[r.randi() % world.signals.size()].name
+		if r.randf() < 0.14:
+			match r.randi() % 13:
+				0: ids.append(d.crash(s, ["angle", "rear", "pole", "train"][r.randi() % 4], {"cars": r.randi_range(2, 4), "middle": r.randf() < 0.5}))
+				1: ids.append(d.fire_alarm(home.address, home.name, ["", "smoke", "heat", "pull", "flow", "caller"][r.randi() % 6], r.randf() < 0.3))
+				2: ids.append(d.engine_run(s, ["run", "assist", "wires", "train"][r.randi() % 4]))
+				3: d.signal_call(Jobs.KINDS.keys()[r.randi() % Jobs.KINDS.size()], s, ["Signal shop", "Signal 1", "Signal 2"][r.randi() % 3], true, r.randf() < 0.2)
+				4: d.signal_done(s, ["Signal 1", "Signal 2"][r.randi() % 2])
+				5: d.signal_state(s, ["dark", "flash", "fixed"][r.randi() % 3])
+				6: cuts.append(d.power_out(s, r.randi_range(0, 9)))
+				7: d.building_notice(home.address, home.name, ["drill", "impaired", "restored"][r.randi() % 3])
+				8: d.train_on(world.rail.crossings[r.randi() % world.rail.crossings.size()].street)
+				9: d.battery_flat(s)
+				10: [d.storm, d.storm_over][r.randi() % 2].call()
+				11, 12:
+					if not cuts.is_empty():
+						d.power_back(cuts.pop_back())
+		for id: int in ids.duplicate():
+			if not d.incidents.has(id):
+				ids.erase(id)
 				continue
-		elif not which.call(k):
-			continue
-		await follow(k)
+			var i: Dictionary = d.incidents[id]
+			if r.randf() < 0.10:
+				if i.state == "going":
+					d.on_scene(id, ["", "two", "many", "pole", "train"][r.randi() % 5] if i.channel == "Police" else ["", "nothing", "smoke", "fire"][r.randi() % 4])
+				elif r.randf() < 0.5:
+					if i.channel == "Police":
+						d.update(id, ["put_flash", "lane"][r.randi() % 2])
+					else:
+						d.update(id, ["empty", "out", "held", "false"][r.randi() % 4])
+						d.engine_held_up(id, s)
+				else:
+					d.clear(id)
+		run(d, 10.0)
+		box.m += 10.0 / 60.0
+	check(d.talk.missing.is_empty(), "nothing lacks a recording: %s" % [d.talk.missing.slice(0, 5)])
+	check(log_.all(func(l: Dictionary) -> bool: return l.text != "" and l.who != "" and l.secs > 0.8 and not "{" in l.text), "every line has words and a voice")
+	_in_order("long day")
+	print("%d transmissions in six busy hours" % log_.size())
+	d.free()
 
 
-func fast(seconds: float) -> void:
-	Engine.time_scale = 6.0
-	var end := Time.get_ticks_msec() + int(seconds / 6.0 * 1000.0)
-	while Time.get_ticks_msec() < end:
-		await t.get_tree().process_frame
-	Engine.time_scale = 1.0
+func _quiet() -> void:
+	# With nothing to tell, only radio checks and what the desk knows itself.
+	var d := make()
+	run(d, 7200.0)
+	check(log_.size() > 20 and log_.size() < 400, "some talk in quiet times, not much: %d" % log_.size())
+	for l in log_:
+		check(["radio check", "loud and clear", "status", "in service", "available", "opy", "no calls are waiting"].any(func(w: String) -> bool: return w in l.text), "nothing made up: " + l.text)
+	d.free()
+	d = make(func() -> Dictionary: return {"hour": 14.27, "raining": false, "dark": [], "flash": [], "waiting": 3})
+	run(d, 3600.0)
+	for l in log_:
+		check(not ["rain", "dark", "in flash", "train", "out across", "no signal calls"].any(func(w: String) -> bool: return w in l.text), "only what is so: " + l.text)
+	check(_said(d, "Police", "The time is 14:15") >= 0 or _said(d, "Fire", "The time is 14:15") >= 0, "a time check")
+	check(_said(d, "City works", "3 signal calls are waiting") >= 0, "how many calls wait")
+	d.free()
 
 
-func follow(kind: String) -> void:
-	var j := trade.make(kind)
-	if GameState.args.has("site") and j.has("where"):
-		for i in 40:
-			if j.where == GameState.args.site:
-				break
-			j = trade.make(kind)
-	t.ok(trade.spot(j).name != "", "%s: there is a place for it" % kind)
-	Kit.reset()
-	p.perch = {}
-	trade.take(j)
-	t.ok(not trade.fixed(), "%s: something is wrong" % kind)
-	t.ok(not trade.ready_to_close(), "%s: not finished before it is begun" % kind)
-	var c := trade.helper
-	c.turn(true)
-	await t.frames(4)
-	var last := ""
-	var same := 0
-	var steps := 0
-	for n in 160:
-		c.refresh()
-		var st: Dictionary = c.step
-		if st.is_empty() or st.act[0] == "report":
-			break
-		if st.id != last:
-			steps += 1
-			if GameState.args.has("steps"):
-				print("  %s: %s | %s" % [kind, st.do, Keys.fill(c.how())])
-		same = same + 1 if st.id == last else 0
-		last = st.id
-		if same > 14:
-			t.ok(false, "%s: stuck at %s: %s" % [kind, st.id, st.do])
-			break
-		await obey(st, kind)
-		await t.frames(3)
-	if game.windows.busy():
-		game.windows.close()
-	await fast(1.0)
-	t.ok(trade.ready_to_close(), "%s: ready for the report: %s" % [kind, trade.checks()])
-	if not trade.ready_to_close():
-		trade.give_up()
-		return
-	game.windows._tab = "Jobs"
-	game.windows.show_("tablet")
-	await t.frames(2)
-	if kind in ["wet_jumper", "plug_order"]:
-		await t.pic("ra_%s_report" % kind)
-	t.ok(press("", kind), "%s: the cause can be picked" % kind)
-	var got := {}
-	trade.finished.connect(func(r: Dictionary) -> void: got.merge(r), CONNECT_ONE_SHOT)
-	t.ok(press("File the report"), "%s: the report can be filed" % kind)
-	await t.frames(3)
-	t.ok(got.get("total", 0) >= 95, "%s: the walk-through is worth full marks: %s %s" % [kind, got.get("total", 0), got.get("notes", [])])
-	print("  %s at %s: %s marks, %d steps, %d of %d minutes" % [kind, j.spot, got.get("total", 0), steps, int(got.get("minutes", 0)), j.limit])
-	if kind in ["wet_jumper", "plug_order"]:
-		await t.pic("ra_%s_result" % kind)
-	game.windows.close()
-	await t.frames(3)
-	t.ok(well(), "%s: the system is as it was: %s" % [kind, trade.world.net.sites.map(func(s: RadioSite) -> Array: return s.alarms())])
+# ---------------------------------------------------------------- the radio
+
+func _recorder() -> AudioEffectRecord:
+	RadioSound.make_bus()
+	var i := AudioServer.get_bus_index(RadioSound.BUS)
+	var r := AudioEffectRecord.new()
+	r.format = AudioStreamWAV.FORMAT_16_BITS
+	AudioServer.add_bus_effect(i, r)
+	return r
 
 
-func well() -> bool:
-	return trade.world.net.sites.all(func(s: RadioSite) -> bool: return s.alarms().filter(func(k: String) -> bool: return k != "temp").is_empty() and s.powered()) and trade.world.net.radios.keys().all(func(n: int) -> bool: return trade.world.net.differences(n).is_empty() and not trade.world.net.radios[n].dead)
+func _loud(w: AudioStreamWAV, from := 0.0, to := 1.0) -> float:
+	var step := 4 if w.stereo else 2
+	var n := w.data.size() / step
+	var sum := 0.0
+	var k := 0
+	for i in range(int(n * from), int(n * to), 3):
+		sum += pow(w.data.decode_s16(i * step) / 32768.0, 2)
+		k += 1
+	return 10.0 * log(sum / maxf(k, 1) + 1e-12) / log(10.0)
 
 
-func press(text: String, id := "") -> bool:
-	for b: Button in game.windows._root.find_children("*", "Button", true, false):
-		if b.is_visible_in_tree() and not b.disabled and (id != "" and (b.get_meta("id", "") == id or b.get_meta("cause", "") == id) or id == "" and b.text == text):
-			if b.toggle_mode:
-				b.button_pressed = true
-			else:
-				b.pressed.emit()
-			return true
-	return false
+func _radio() -> void:
+	var d := make()
+	d.chatter = false
+	var r := RadioSound.new()
+	add_child(r)
+	r.listen(d)
+	var rec := _recorder()
+	var levels := {}
+	for place: String in ["ear", "desk"]:
+		r.carried = place == "ear"
+		if place == "desk":
+			var ear := Camera3D.new()
+			add_child(ear)
+			ear.make_current()
+			r.position = Vector3(0, 0, -1)
+		for q: float in [1.0, 0.4, 0.0]:
+			if place == "desk" and q == 0.4:
+				continue
+			r.quality = q
+			await get_tree().create_timer(0.4).timeout    # what was playing dies away first
+			d.chatter = false
+			rec.set_recording_active(true)
+			d._now.Police.next = 0.0
+			d._bare("Police", "storm", Dispatcher.ROUTINE)
+			d.tick(0.1)
+			check(r.playing.is_empty() == (q == 0.0), "it plays unless it is deaf (%s, %.1f)" % [place, q])
+			await get_tree().create_timer(4.0).timeout
+			rec.set_recording_active(false)
+			var w := rec.get_recording()
+			levels[place + str(q)] = _loud(w) if w != null else -120.0
+			r.stop()
+			d.tick(60.0)
+	print("radio levels, dBFS: ", levels)
+	check(levels["ear1.0"] > -35.0, "a carried radio is heard")
+	check(levels["desk1.0"] > -45.0, "a radio on a desk is heard")
+	check(levels["ear0.0"] < -65.0, "with no signal there is nothing")
+	check(levels["ear0.4"] < levels["ear1.0"], "a poor signal loses speech")
+	# It goes from start to finish by itself, and is ready for the next.
+	r.carried = true
+	r.quality = 1.0
+	d._bare("Fire", "quiet", Dispatcher.ROUTINE)
+	d.tick(0.1)
+	var t := Time.get_ticks_msec()
+	await r.finished
+	check(absf((Time.get_ticks_msec() - t) / 1000.0 - d.bank.seconds("fire", "All companies, no calls are waiting.") - Dispatcher.KEY_UP - Dispatcher.TAIL) < 0.5, "as long as it should be")
+	AudioServer.remove_bus_effect(AudioServer.get_bus_index(RadioSound.BUS), AudioServer.get_bus_effect_count(AudioServer.get_bus_index(RadioSound.BUS)) - 1)
+	r.queue_free()
+	d.queue_free()
 
 
-func obey(st: Dictionary, kind: String) -> void:
-	_step = st
-	var c := trade.helper
-	var verb: String = st.act[0]
-	if game.windows.busy():
-		game.windows.close()
-		await t.frames(2)
-	Kit.tool = {"second": "keys", "meter": "meter"}.get(verb, "hands")
-	match verb:
-		"drive": await trade.go_to(trade.active)
-		"read": c.go_on()
-		"wait": await fast(3.0)
-		"phone":
-			game.windows._tab = "Phone"
-			game.windows.show_("tablet")
-			await t.frames(2)
-			t.ok(press("", st.act[1]), "%s: the phone has: %s" % [kind, st.act[1]])
-			await t.frames(2)
-			game.windows.close()
-		"fetch":
-			t.ok(game.truck.global_position.distance_to(p.global_position) < 120.0, "%s: the van is near" % kind)
-			game.truck.bins[0].act.call()
-			t.ok(game.windows.open_ == "bins", "the van's shelves open")
-			game.windows.close()
-			t.ok(Kit.load_up(st.id.trim_prefix("get_")), "%s: takes a %s" % [kind, st.id])
-		"down":
-			p.perch.lower.call()
-			await t.frames(3)
-		"bench":
-			if await aim(st) == null:
-				return
-			p.use()
-			await t.frames(3)
-			t.ok(game.windows.open_ == "bench" and is_instance_valid(trade._bench), "%s: the laptop opens" % kind)
-			var b := trade._bench
-			match st.act[2]:
-				"Recover":
-					t.ok(press("Recover"), "recovery can be started")
-					await t.frames(2)
-				"Read": t.ok(press("Read"), "%s: the radio can be read" % kind)
-				"Write":
-					if b.copy.is_empty():
-						press("Read")
-						await t.frames(2)
-					for d in b.wrong():
-						if d.page != "Talkgroups":
-							b.change(d.field, d.wants.duplicate(true) if d.wants is Array or d.wants is Dictionary else d.wants)
-						else:
-							b.show_page("Talkgroups")
-							await t.frames(2)
-							press("Load the standard list")
-							await t.frames(2)
-							break
-					b.show_page(b.page)
-					t.ok(b.wrong().is_empty(), "%s: it can all be corrected: %s" % [kind, b.wrong()])
-					if shot("bench"):
-						await t.pic("ra_bench")
-					t.ok(press("Write"), "%s: it can be written" % kind)
-					await t.frames(2)
-			var end := Time.get_ticks_msec() + 9000
-			Engine.time_scale = 6.0
-			while is_instance_valid(b) and b.busy != "" and Time.get_ticks_msec() < end:
-				await t.get_tree().process_frame
-			Engine.time_scale = 1.0
-			await t.frames(2)
-			game.windows.close()
-		"climb":
-			if await aim(st) == null:
-				return
-			p.use()
-			await t.frames(3)
-			if shot("ladder"):
-				await t.pic("ra_ladder")
-			t.ok(press("", st.act[1]), "%s: the ladder goes to %s" % [kind, st.act[1]])
-			await t.frames(6)
-			if shot("up_" + st.act[1]):
-				await t.pic("ra_up_%s" % st.act[1])
-		"use", "hold", "second", "meter", "look":
-			var u := await aim(st)
-			if u == null:
-				return
-			if shot("%s_%s" % [verb, u.part]) and GameState.args.has("pics"):
-				await t.pic("ra_%s_%s" % [verb, u.part])
-			match verb:
-				"hold":
-					t.ok(u.second.is_valid() and Usable.say(u.second_hint) != "", "%s: there is longer work to do at: %s" % [kind, st.do])
-					if u.second.is_valid():
-						u.second.call()
-				"meter": t.ok(p.reading != "", "%s: the meter reads something at: %s" % [kind, st.do])
-				"look": pass
-				_:
-					t.ok(u.act.is_valid(), "%s: something can be done: %s (%s)" % [kind, st.do, Usable.say(u.hint)])
-					p.use()
-					await t.frames(3)
-					if verb == "second":
-						t.ok(game.windows.open_ == "bench", "%s: the test set opens" % kind)
-						if shot("set_" + trade._bench.page):
-							await t.pic("ra_set_%s" % trade._bench.page)
-						game.windows.close()
-			await fast(0.8)
-
-
-func shot(k: String) -> bool:
-	if _shots.has(k):
-		return false
-	_shots[k] = true
-	return true
-
-
-func right(u: Usable) -> bool:
-	var at: Usable = _step.at
-	return u == at or u == trade._lens and u.part == at.part and u.info.get("of") == at.info.get("of")
-
-
-## Stands somewhere a person could, and points at it.
-func aim(st: Dictionary) -> Usable:
-	if not is_instance_valid(st.at):
-		t.ok(false, "%s has a place" % st.do)
-		return null
-	var at: Vector3 = st.at.global_position
-	if not p.perch.is_empty():
-		var d := at - p.cam.global_position
-		p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
-		await t.frames(3)
-		p._find()
-		if p.target != null and right(p.target):
-			return p.target
-		t.ok(false, "cannot reach it from the ladder: %s, %.1f m, sees %s" % [st.do, d.length(), p.target.label if p.target else p.target_far])
-		return null
-	var space := p.get_world_3d().direct_space_state
-	var c := CapsuleShape3D.new()
-	c.radius = 0.26
-	c.height = 1.7
-	for r: float in [1.3, 0.9, 1.7, 2.1, 0.6, 2.6, 3.2]:
-		for i in 16:
-			var q := at + Vector3(cos(i * TAU / 16.0) * r, 0, sin(i * TAU / 16.0) * r)
-			for top: float in [0.5, 1.6, -0.6]:
-				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(q + Vector3(0, top, 0), q - Vector3(0, 4.5, 0), 1))
-				if hit.is_empty() or hit.normal.y < 0.7:
-					continue
-				var s := PhysicsShapeQueryParameters3D.new()
-				s.shape = c
-				s.transform = Transform3D(Basis.IDENTITY, hit.position + Vector3(0, 0.98, 0))
-				s.collision_mask = 3
-				if not space.intersect_shape(s, 1).is_empty():
-					continue
-				for low: bool in [false, true]:
-					p.global_position = hit.position + Vector3(0, 0.05, 0)
-					p.velocity = Vector3.ZERO
-					p.low = low
-					p._eye = 0.95 if low else Player.EYE
-					p._blend = 1.0
-					var eye := p.global_position + Vector3(0, p._eye, 0)
-					p.target = null
-					p.aim(eye, (at - eye).normalized())
-					if p.target == null or not right(p.target):
-						continue
-					await t.frames(2)
-					var d := at - p.cam.global_position
-					p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
-					await t.frames(2)
-					p._find()
-					if p.target != null and right(p.target):
-						return p.target
-	t.ok(false, "cannot point at it: %s" % st.do)
-	if shot("lost_" + st.id):
-		p.global_position = at + Vector3(0.9, -1.2, -1.4)
-		var d := at - p.global_position - Vector3(0, Player.EYE, 0)
-		p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
-		await t.pic("ra_lost_%s" % st.id)
-	return null
-
-
-# ---------------------------------------------------------------- the rest
-
-func radio_e() -> void:
-	await wrong()
-	await days()
-	await pages()
-
-
-## The careless way costs what it should.
-func wrong() -> void:
-	var j := trade.make("wet_jumper")
-	trade.take(j)
-	await trade.go_to(j)
-	var a := trade.art()
-	t.ok(a.work("ladder", "climb") != "" and p.perch.is_empty(), "nobody climbs to antennas that send")
-	t.ok(a.work("jumper", "replace") != "" and not trade.fixed(), "a part has to be in the bag to be fitted")
-	a.work("breaker", "turn")
-	t.ok(trade.did("blame") == 1, "a site off the air untold is held against you")
-	a.work("breaker", "turn")
-	a.work("breaker", "turn")
-	t.ok(trade.did("blame") == 1, "but once")
-	Kit.reset()
-	Kit.load_up("r_arrestor")
-	a.work("arrestor_tx", "replace")
-	t.ok(trade.did("waste") == 1 and trade.did("blind") == 1, "a good part changed without measuring is noted")
-	trade.climb_to(a, "jumper")
-	await t.frames(4)
-	t.ok(p.global_position.y > a.site.pos.y + 3.0, "up the tower")
-	trade.give_up()
-	t.ok(p.perch.is_empty() and well() and a.site.powered(), "giving up brings you down and the site back")
-	# The dispatcher speaks through the system.
-	var net := trade.world.net
-	t.ok(trade.world.units.size() >= 6, "the crews have radios: %d" % trade.world.units.size())
-	var heard: Array = []
-	trade.world.dispatcher.sent.connect(func(tx: Dictionary) -> void: heard.append(tx))
-	t.ok(trade.world.dispatcher.radio_check(trade.world.units.keys()[0]), "dispatch answers a radio check")
-	await fast(12.0)
-	t.ok(not heard.is_empty() and trade.world.sound.quality > 0.3, "and it is heard: %d, %.2f" % [heard.size(), trade.world.sound.quality])
-	for s in net.sites:
-		s.rec.power.breaker = false
-	net.refresh()
-	var c := trade.world.check(trade.world.units.values()[0], p.global_position)
-	t.ok(not c.ok, "with every site down nobody answers: %s" % c.say)
-	for s in net.sites:
-		s.rec.power.breaker = true
-	net.refresh()
-	# A cable pulled in the middle of a write.
-	j = trade.make("plug_nac")
-	trade.take(j)
-	await trade.go_to(j)
-	await t.frames(5)
-	t.ok(is_instance_valid(trade.shop), "the radio is on the bench")
-	if is_instance_valid(trade.shop):
-		trade._shop("laptop", "open")
-		await t.frames(2)
-		press("Read")
-		await t.frames(2)
-		press("Write")
-		await t.frames(4)
-		game.windows.close()
-		await t.frames(2)
-		t.ok(net.radios[j.target].dead and trade.did("blame") == 1, "a broken write kills the radio, and it is held against you")
-	trade.give_up()
-	t.ok(well(), "and all is well again")
-
-
-func days() -> void:
-	var kept := FileAccess.get_file_as_string(trade.file()) if FileAccess.file_exists(trade.file()) else ""
-	GameState.args.saves = "1"
-	trade.begin("new")
-	t.ok(trade.open.size() == 3 and trade.on(), "a new career has calls: %d" % trade.open.size())
-	t.ok(trade.open.all(func(j: Dictionary) -> bool: return int(RadioTrade.KINDS[j.kind][4]) == 0), "easy ones at first")
-	Kit.stock.r_jumper = 0
-	trade.order("r_jumper", true)
-	game.pass_time(100.0)
-	t.ok(Kit.stock.r_jumper == 2, "the courier has been")
-	for i in 5:
-		var j: Dictionary = trade.open[0]
-		trade.take(j)
-		await t.frames(2)
-		var r := trade.close(j.kind)
-		t.ok(r.has("total"), "%s closed" % j.kind)
-		trade.fill()
-	t.ok(trade.level() == 1 and well(), "five calls make a technician: level %d" % trade.level())
-	game.windows._day_done(trade.clock_out())
-	await t.frames(3)
-	trade.morning()
-	game.windows.close()
-	var was := {"money": trade.money, "done": trade.done_count, "now": trade.now}
-	trade.save()
-	trade.money = 1.0
-	trade.done_count = 0
-	Kit.reset()
-	t.ok(trade.restore() and is_equal_approx(trade.money, was.money) and trade.done_count == was.done and absf(trade.now - was.now) < 0.01, "a career is kept and comes back")
-	GameState.args.erase("saves")
-	if kept != "":
-		FileAccess.open(trade.file(), FileAccess.WRITE).store_string(kept)
-	else:
-		DirAccess.remove_absolute(trade.file())
-
-
-func pages() -> void:
-	var w := game.windows
-	var show := func(name_: String) -> void:
-		await t.frames(3)
-		await t.pic(name_)
-		var room: Rect2 = t.get_viewport().get_visible_rect().grow(1.0)
-		t.ok(t.get_viewport().gui_get_focus_owner() != null, "%s: the keyboard has a place to start" % name_)
-		for b: Control in w._root.find_children("*", "PanelContainer", true, false) + w._root.find_children("*", "Button", true, false):
-			if b.is_visible_in_tree() and not t._scrolled(b):
-				t.ok(room.encloses(b.get_global_rect()), "%s: %s is on the screen, %s" % [name_, b.get("text") if b is Button else b.name, b.get_global_rect()])
-	trade.fill()
-	for mode: String in ["dark", "light"]:
-		GameState.colours = 1 if mode == "dark" else 2
-		GameState.save_settings()
-		w._asked = "radio"
-		w.show_("title")
-		await show.call("ra_%s_trade" % mode)
-		w._asked = ""
-		w.show_("title")
-		await show.call("ra_%s_front" % mode)
-		w.show_("lessons")
-		await show.call("ra_%s_lessons" % mode)
-		for x: String in trade.tabs():
-			w._tab = x
-			w.show_("tablet")
-			await show.call("ra_%s_%s" % [mode, x.to_lower()])
-		w.show_("bins")
-		await show.call("ra_%s_bins" % mode)
-		trade.take(trade.make("tower_light"))
-		for x: String in ["Jobs", "Phone", "Sites"]:
-			w._tab = x
-			w.show_("tablet")
-			await show.call("ra_%s_job_%s" % [mode, x.to_lower()])
-		trade._ladder(trade.art())
-		await show.call("ra_%s_ladder" % mode)
-		trade._show(RadioBench.for_site(trade.world.net, "northwest", "sweep"))
-		await show.call("ra_%s_bench" % mode)
-		w.close()
-		trade.give_up()
-	GameState.ui_scale = 1.3
-	GameState.save_settings()
-	trade.take(trade.make("door_lock"))
-	w._tab = "Phone"
-	w.show_("tablet")
-	await show.call("ra_large_phone")
-	trade._show(RadioBench.for_site(trade.world.net, "northwest", "distance"))
-	await show.call("ra_large_bench")
-	GameState.ui_scale = 1.0
-	GameState.colours = 0
-	GameState.save_settings()
-	w.close()
-	trade.give_up()
-
-
-# ---------------------------------------------------------------- pictures
-
-## `radio_look`: the shop, the yard and the five sites, for looking at.
-func radio_look() -> void:
-	var cam := Camera3D.new()
-	cam.fov = 62.0
-	t.add_child(cam)
-	game.hud.visible = false
-	var view := func(from: Vector3, to: Vector3, name_: String) -> void:
-		cam.current = true
-		cam.look_at_from_position(from, to)
-		await t.frames(20)
-		await t.pic("ra_look_" + name_)
-	for k: String in ["plug_order", "car_whip", "car_fuse"]:
-		var j := trade.make(k)
-		trade.take(j)
-		await trade.go_to(j)
-		await t.frames(20)
-		if is_instance_valid(trade.shop):
-			var s := trade.shop
-			if k == "plug_order":
-				await view.call(s.to_global(Vector3(0.9, 0.75, -1.5)), s.to_global(Vector3(-0.1, 0.05, 0.3)), "bench")
-			else:
-				await view.call(s.to_global(Vector3(1.3, 1.6, s.length / 2.0 + 1.6)), s.to_global(Vector3(0, 0.9, s.length / 2.0)), k)
-				await view.call(s.to_global(Vector3(4.5, 1.9, s.length / 2.0 + 5.0)), s.to_global(Vector3(0, 0.9, 0)), k + "_far")
-		trade.give_up()
-	for s in trade.world.net.sites:
-		var a: SiteArt = trade.world.sites[s.id]
-		await game._travel(s.title, trade.world.entrance(s.id), true, trade.world.parking.bind(s.id))
-		await fast(3.0)
-		if s.kind == "roof":
-			var d := trade.world.stairs
-			await view.call(d.street + d.face * 6.0 + Vector3(2.5, 1.7, 1.5), d.street + Vector3(0, 1.5, 0), "street_door")
-			await view.call(d.street + d.face * 38.0 + Vector3(12, 3.0, 8), s.pos, "street_far")
-			await view.call(a.to_global(Vector3(-2.0, 2.4, -6.5)), a.to_global(Vector3(-7.5, 1.4, 0)), "stairhead")
-			await view.call(a.to_global(Vector3(-12.0, 5.0, -9.0)), a.to_global(Vector3(0, 2.0, 0)), "roof")
-			continue
-		await view.call(a.to_global(Vector3(6.0, 2.2, -SiteArt.LOT - 24.0)), a.to_global(Vector3(0, 3.5, 0)), s.id)
-		await view.call(a.to_global(Vector3(-2.0, 1.7, -SiteArt.LOT - 3.0)), a.to_global(Vector3(0.6, 0.0, -SiteArt.LOT - 18.0)), s.id + "_way")
-	cam.queue_free()
-	t.ok(true, "looked")
+func _render() -> void:
+	var out := ProjectSettings.globalize_path("res://").path_join("../.tmp/radio").simplify_path()
+	DirAccess.make_dir_recursive_absolute(out)
+	var home: Dictionary = world.premises[0]
+	var s := names(world.signals, "name")
+	var scenes := {
+		"1_crash": ["Police", 1.0, func(d: Dispatcher) -> void:
+			var id := d.crash("Elm Street at Lowell Street", "angle", {"middle": true})
+			d.on_scene(id, "two")
+			d.update(id, "put_flash")
+			d.clear(id)],
+		"2_pole": ["Police", 1.0, func(d: Dispatcher) -> void:
+			var id := d.crash("South Fern Avenue at South Oak Street", "pole")
+			d.on_scene(id, "pole")
+			d.clear(id)],
+		"3_fire": ["Fire", 1.0, func(d: Dispatcher) -> void:
+			var id := d.fire_alarm(home.address, home.name, "smoke", true)
+			d.on_scene(id, "fire")
+			d.update(id, "empty")
+			d.update(id, "out")
+			d.clear(id)],
+		"4_engine": ["Fire", 0.6, func(d: Dispatcher) -> void:
+			var id := d.engine_run("Valley Street at East Westland Street")
+			d.engine_held_up(id, "Bridge Street at Exit 3")
+			d.clear(id)],
+		"5_storm": ["City works", 1.0, func(d: Dispatcher) -> void:
+			d.storm()
+			var id := d.power_out("Belcourt Road at West Spruce Terrace", 5)
+			d.battery_flat("Granite Street at Tri-City Turnpike ramp")
+			d.power_back(id)
+			d.signal_call("surge", "Belcourt Road at West Smyth Terrace", "Signal 1", true)
+			d.signal_done("Belcourt Road at West Smyth Terrace")],
+		"6_weak": ["Police", 0.35, func(d: Dispatcher) -> void:
+			d.signal_state(s[7], "dark")
+			d.power_out(s[11], 4)
+			d.train_on(world.rail.crossings[0].street)],
+	}
+	for name_: String in scenes:
+		var box := {"hour": 14.55}
+		var d := make(func() -> Dictionary: return box)
+		d.chatter = false
+		var r := RadioSound.new()
+		add_child(r)
+		r.talkgroups = [scenes[name_][0]]
+		r.quality = scenes[name_][1]
+		r.listen(d)
+		var rec := _recorder()
+		scenes[name_][2].call(d)
+		var text := PackedStringArray()
+		r.heard.connect(func(c: String, who: String, words: String, _q: float) -> void: text.append("%6.1f  %s, %s: %s" % [now, c, who, words]))
+		rec.set_recording_active(true)
+		var last := Time.get_ticks_usec()
+		while d.waiting(scenes[name_][0]) > 0 or not r.playing.is_empty():
+			await get_tree().process_frame
+			var t := Time.get_ticks_usec()
+			now += (t - last) / 1e6
+			box.hour += (t - last) / 3.6e9
+			d.tick((t - last) / 1e6)
+			last = t
+		await get_tree().create_timer(0.3).timeout
+		rec.set_recording_active(false)
+		rec.get_recording().save_to_wav(out.path_join(name_ + ".wav"))
+		FileAccess.open(out.path_join(name_ + ".txt"), FileAccess.WRITE).store_string("\n".join(text) + "\n")
+		AudioServer.remove_bus_effect(AudioServer.get_bus_index(RadioSound.BUS), AudioServer.get_bus_effect_count(AudioServer.get_bus_index(RadioSound.BUS)) - 1)
+		print("%s: %.0f s, %d transmissions" % [name_, now, text.size()])
+		r.queue_free()
+		d.queue_free()
