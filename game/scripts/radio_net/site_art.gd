@@ -1325,6 +1325,14 @@ func restore() -> void:
 	refresh()
 
 
+## The record has been changed by somebody else: the door as well stands as it says.
+func stand_as() -> void:
+	if site.rec.has("door") and _nodes.has("door"):
+		_nodes.door.rotation.y = 1.65 if site.rec.door.open else 0.0
+	if is_inside_tree():
+		refresh()
+
+
 ## One step nearer to nothing, and past it when it is that close.
 static func _toward(v: float, step: float) -> float:
 	return absf(v - step) if v < step else v - step
