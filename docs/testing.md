@@ -34,6 +34,7 @@ All of these need the map to be built first. `godot` is the console build of God
 | Timing studies | `scenes/timing_test.tscn` with `--part=0` to `3`: every street gets a plan, the plan can run, and it beats neglect. `--auto=study` plays one through on the tablet |
 | The street is in order | `--auto=parking` (with `--from=0`, `1` and `2`): the truck stands on its wheels at 72 signals. `--auto=walkers`: nobody walks through a pole, and a crosswalk signal shows hand, countdown and walk. `--auto=reach` also throws every switch and checks its lever against the label |
 | Bicycles | `--auto=bikes`: many riders for four minutes at each of six signals. No line they follow passes through a pole, nobody rides through a red, is hit by a car or waits for ever. `--auto=bikes_cost` compares a frame with riders and without |
+| What a building costs to draw | `godot --headless --path game res://scenes/building_count.tscn -- --test`: builds every plan and counts its nodes, meshes, surfaces, different things to draw from the middle of a room, bodies and lights (`--only=hospital,mall` some, `--sorts=1` what they belong to, `--print=1` sums over every triangle, to show that two versions draw the same) |
 | The map against the MUTCD, without writing it | `node --max-old-space-size=12000 tools/world/build.mjs merrimack 603 --check` |
 
 The play-throughs save pictures to `.tmp/a/`. They never touch a saved career.

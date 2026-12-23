@@ -109,12 +109,10 @@ func _hang(w: Dictionary, size: Vector2, at: Vector3, n: Vector2) -> void:
 				_figure(k, "women", Vector2(-0.045, 0.03))
 			else:
 				_figure(k, w.figure, Vector2(0, 0.03))
-		var m := k.mesh(builder)
-		var white := Props.material("sign_text", builder)
-		Remodel._text(m, w.big, _cap(w) if w.figure == "" else 0.024, Vector3(0, big_y, -0.0066), white, RAISED)
+		k.letter("sign_text", w.big, _cap(w) if w.figure == "" else 0.024, Vector3(0, big_y, -0.0066), RAISED)
 		if w.small != "":
-			Remodel._text(m, w.small, 0.020, Vector3(0, -hy + 0.034, -0.0066), white, RAISED)
-		builder._models[key] = m
+			k.letter("sign_text", w.small, 0.020, Vector3(0, -hy + 0.034, -0.0066), RAISED)
+		builder._models[key] = k.mesh(builder)
 	var mi := MeshInstance3D.new()
 	mi.mesh = builder._models[key]
 	mi.position = at + Vector3(n.x, 0, n.y) * 0.0015
