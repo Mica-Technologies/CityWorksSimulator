@@ -9,9 +9,20 @@ global uniform float wet;
 // Where a feeder is down: x, z, radius, and 1 when it is.
 global uniform vec4 outage_a;
 global uniform vec4 outage_b;
+// Which transformer feeds each spot of the map, and which of them have power.
+global uniform sampler2D grid_ids : filter_nearest;
+global uniform sampler2D grid_state : filter_nearest;
+global uniform float grid_half;
 
 float powered(vec2 p) {
-	return 1.0 - max(outage_a.w * step(distance(p, outage_a.xy), outage_a.z), outage_b.w * step(distance(p, outage_b.xy), outage_b.z));
+	vec2 g = (p + grid_half) / (2.0 * grid_half);
+	float on = 1.0;
+	if (grid_half > 1.0 && g.x > 0.0 && g.y > 0.0 && g.x < 1.0 && g.y < 1.0) {
+		vec2 q = texelFetch(grid_ids, ivec2(g * vec2(textureSize(grid_ids, 0))), 0).rg;
+		int id = int(q.x * 255.0 + 0.5) + 256 * int(q.y * 255.0 + 0.5) - 1;
+		if (id >= 0) on = texelFetch(grid_state, ivec2(id % 128, id / 128), 0).r;
+	}
+	return on - on * max(outage_a.w * step(distance(p, outage_a.xy), outage_a.z), outage_b.w * step(distance(p, outage_b.xy), outage_b.z));
 }
 
 float hash(vec2 q) {

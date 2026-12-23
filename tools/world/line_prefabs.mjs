@@ -102,9 +102,9 @@ function fence(k, x0, z0, x1, z1) {
 	for (let i = 0; i <= n; i++) { k.tube([at(L * i / n, -0.3), at(L * i / n, 2.42)], 0.03, GALV, 0.45, 6); k.tube([at(L * i / n, 2.4), [at(L * i / n, 0)[0] - dz * 0.25, 2.72, at(L * i / n, 0)[2] + dx * 0.25]], 0.014, GALV, 0.45, 4); }
 	for (const y of [0.06, 2.4]) k.tube([at(0, y), at(L, y)], 0.02, GALV, 0.45, 5);
 	for (const j of [0.3, 0.65, 1]) k.tube([[x0 - dz * 0.25 * j, 2.4 + 0.32 * j, z0 + dx * 0.25 * j], [x1 - dz * 0.25 * j, 2.4 + 0.32 * j, z1 + dx * 0.25 * j]], 0.005, GALV, 0.5, 3);
-	const w = 0.006, uv = Array(4).fill([0.40, 0.42]);
+	const w = 0.009, uv = Array(4).fill([0.40, 0.42]);
 	const rib = (a, c) => { const q = [[a[0], a[1] + w, a[2]], [c[0], c[1] + w, c[2]], [c[0], c[1] - w, c[2]], [a[0], a[1] - w, a[2]]]; S.quad(q[0], q[1], q[2], q[3], uv, [0.43, 0.5], [dz, 0, -dx]); S.quad(q[1], q[0], q[3], q[2], uv, [0.43, 0.5], [-dz, 0, dx]); };
-	for (let s = -2.3; s < L; s += 0.22) { const cut = (s0, s1, up) => { const a = Math.max(0, s0), c = Math.min(L, s1); if (c - a < 0.05) return; const y = (t) => 0.08 + (up ? t - s0 : s1 - t); rib(at(a, y(a)), at(c, y(c))); }; cut(s, s + 2.3, true); cut(s, s + 2.3, false); }
+	for (let s = -2.3; s < L; s += 0.3) { const cut = (s0, s1, up) => { const a = Math.max(0, s0), c = Math.min(L, s1); if (c - a < 0.05) return; const y = (t) => 0.08 + (up ? t - s0 : s1 - t); rib(at(a, y(a)), at(c, y(c))); }; cut(s, s + 2.3, true); cut(s, s + 2.3, false); }
 }
 /** A lattice post or beam of angle iron. */
 function lattice(k, a, c, w) {

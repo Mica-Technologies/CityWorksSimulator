@@ -1,0 +1,466 @@
+class_name PowerGrid
+extends RefCounted
+## The power company's grid as the map builder laid it: substations, feeders, the parts of a feeder,
+## poles, transformers and street lights, and what is alive now. Anything may take a part out of service
+## under a name of its own (`set_out`), and give it back; windows and lamps follow by themselves.
+
+const POLE := 10                    # x, y, z, front x, front z, street, part, role, transformer, next pole
+const TX := 11                      # x, y, z, front x, front z, kind, kVA, part, customers, street, pole
+const LIGHT := 10                   # x, y, z of the arm's end, front x, front z, mount, head, transformer, street, foot
+enum {R_TX = 1, R_LIGHT = 2, R_FUSE = 4, R_RECLOSER = 8, R_TIE = 16, R_RISER = 32, R_CAP = 64}
+enum {OK, DEAD, CYCLING, DAY, DIM, VIOLET, GONE}
+const WIDE := 128                   # transformers to a row of the state picture
+
+## Street lights by their head: [maker and model, old amber lamp, watts, light, reach, energy, color].
+const HEADS := [
+	["Halvard Roadstar 250", true, 250, 0.0, 32.0, 12.0, Color(1.0, 0.66, 0.28)],
+	["Wexmoor Prisma 150", true, 150, 0.0, 30.0, 10.0, Color(1.0, 0.70, 0.33)],
+	["Wexmoor W-LED 70", false, 70, 0.0, 33.0, 12.0, Color(1.0, 0.87, 0.70)],
+	["Lumenaut Flatfish 54", false, 54, 0.0, 31.0, 11.0, Color(0.92, 0.96, 1.0)],
+	["Old Mill Globe 100", true, 100, 0.0, 22.0, 9.0, Color(1.0, 0.71, 0.36)],
+	["Old Mill Globe LED", false, 42, 0.0, 22.0, 9.0, Color(1.0, 0.88, 0.72)],
+	["Brandvik Yardmaster 400", true, 400, 0.0, 38.0, 14.0, Color(1.0, 0.68, 0.30)],
+]
+
+var world: World
+var subs: Array
+var feeders: Array
+var secs: Array
+var ties: Array
+var poles := PackedFloat32Array()
+var tx := PackedFloat32Array()
+var lights := PackedFloat32Array()
+var spans := PackedInt32Array()     # poles joined across a corner, two and two
+var drops := PackedFloat32Array()   # pole, and x, y, z on the house
+var signals := PackedInt32Array()   # the transformer of each signal
+var n_poles := 0
+var n_tx := 0
+var n_lights := 0
+var fault := PackedByteArray()      # what is wrong with each street light
+var live := PackedByteArray()       # 1 while a transformer has power
+var cut := {}                       # pole index: spans that are down, not drawn
+var hidden := {}                    # things of the builder's that are gone: [prefab, place] by a key
+var extra := {}                     # things put up since: by square, [prefab, Transform3D]
+var _out := {}                      # name: {"secs": [], "tx": []}
+var _poles_in := {}
+var _lights_in := {}
+var _spans_in := {}
+var _drops_in := {}
+var _image: Image
+var _state: ImageTexture
+var chunk := 200.0
+var half := 5000.0
+
+
+static func open(dir: String, w: World) -> PowerGrid:
+	var path := dir.path_join("grid.json")
+	if not FileAccess.file_exists(path):
+		return null
+	var g := PowerGrid.new()
+	g.world = w
+	g.chunk = w.chunk
+	g.half = w.half
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	g.subs = d.subs
+	g.feeders = d.feeders
+	g.secs = d.secs
+	g.ties = d.ties
+	g.poles = PackedFloat32Array(d.poles)
+	g.tx = PackedFloat32Array(d.tx)
+	g.lights = PackedFloat32Array(d.lights)
+	g.spans = PackedInt32Array(d.spans)
+	g.drops = PackedFloat32Array(d.drops)
+	g.signals = PackedInt32Array(d.signals)
+	g.n_poles = g.poles.size() / POLE
+	g.n_tx = g.tx.size() / TX
+	g.n_lights = g.lights.size() / LIGHT
+	for i in g.n_poles:
+		g._file(g._poles_in, g.poles[i * POLE], g.poles[i * POLE + 2], i)
+	for i in g.spans.size() / 2:
+		g._file(g._spans_in, g.poles[g.spans[i * 2] * POLE], g.poles[g.spans[i * 2] * POLE + 2], i)
+	for i in g.drops.size() / 4:
+		g._file(g._drops_in, g.drops[i * 4 + 1], g.drops[i * 4 + 3], i)
+	g.fault.resize(g.n_lights)
+	for i in g.n_lights:
+		g._file(g._lights_in, g.lights[i * LIGHT], g.lights[i * LIGHT + 2], i)
+		# A few out of every hundred are always waiting for somebody.
+		var h := hash(i * 7919) % 1000
+		g.fault[i] = DEAD if h < 12 else (CYCLING if h < 16 else (DAY if h < 21 else (DIM if h < 29 else (VIOLET if h < 37 and not g.amber(i) else OK))))
+	g.live.resize(g.n_tx)
+	g.live.fill(1)
+	g._image = Image.create(WIDE, ceili(float(g.n_tx) / WIDE), false, Image.FORMAT_R8)
+	g._image.fill(Color.WHITE)
+	g._state = ImageTexture.create_from_image(g._image)
+	RenderingServer.global_shader_parameter_set("grid_state", g._state)
+	RenderingServer.global_shader_parameter_set("grid_half", g.half)
+	var ids := Image.load_from_file(dir.path_join("grid.png"))
+	if ids:
+		RenderingServer.global_shader_parameter_set("grid_ids", ImageTexture.create_from_image(ids))
+	return g
+
+
+func _file(into: Dictionary, x: float, z: float, i: int) -> void:
+	var k := Vector2i(floori((x + half) / chunk), floori((z + half) / chunk))
+	if not into.has(k):
+		into[k] = PackedInt32Array()
+	into[k].append(i)
+
+
+func key(p: Vector3) -> Vector2i:
+	return Vector2i(floori((p.x + half) / chunk), floori((p.z + half) / chunk))
+
+
+# ---------------------------------------------------------------- what is where
+
+func pole_at(i: int) -> Vector3:
+	return Vector3(poles[i * POLE], poles[i * POLE + 1], poles[i * POLE + 2])
+
+
+## Out from the pole, toward the street.
+func pole_front(i: int) -> Vector3:
+	return Vector3(poles[i * POLE + 3], 0, poles[i * POLE + 4])
+
+
+func pole_sec(i: int) -> int:
+	return int(poles[i * POLE + 6])
+
+
+func role(i: int) -> int:
+	return int(poles[i * POLE + 7])
+
+
+func three(i: int) -> bool:
+	return secs[pole_sec(i)].kind != "tap"
+
+
+func pole_name(i: int) -> String:
+	return "Pole %d" % (10021 + i * 3)
+
+
+func tx_at(i: int) -> Vector3:
+	return Vector3(tx[i * TX], tx[i * TX + 1], tx[i * TX + 2])
+
+
+func tx_front(i: int) -> Vector3:
+	return Vector3(tx[i * TX + 3], 0, tx[i * TX + 4])
+
+
+## 0 on a pole, 1 a green cabinet, 2 in a vault.
+func tx_kind(i: int) -> int:
+	return int(tx[i * TX + 5])
+
+
+func tx_kva(i: int) -> float:
+	return tx[i * TX + 6]
+
+
+func tx_sec(i: int) -> int:
+	return int(tx[i * TX + 7])
+
+
+func customers(i: int) -> int:
+	return int(tx[i * TX + 8])
+
+
+func tx_pole(i: int) -> int:
+	return int(tx[i * TX + 10])
+
+
+func light_at(i: int) -> Vector3:
+	return Vector3(lights[i * LIGHT], lights[i * LIGHT + 1], lights[i * LIGHT + 2])
+
+
+func light_front(i: int) -> Vector3:
+	return Vector3(lights[i * LIGHT + 3], 0, lights[i * LIGHT + 4])
+
+
+## 0 on a wooden pole, 1 on a steel one, 2 a post-top.
+func mount(i: int) -> int:
+	return int(lights[i * LIGHT + 5])
+
+
+func head(i: int) -> int:
+	return int(lights[i * LIGHT + 6])
+
+
+func light_tx(i: int) -> int:
+	return int(lights[i * LIGHT + 7])
+
+
+## The foot of a light's pole.
+func light_foot(i: int) -> Vector3:
+	var p: Vector3 = light_at(i) - light_front(i) * float([2.4, 2.5, 0.0][mount(i)])
+	p.y = lights[i * LIGHT + 9]
+	return p
+
+
+func amber(i: int) -> bool:
+	return HEADS[head(i)][1]
+
+
+func light_name(i: int) -> String:
+	return "Light %d" % (2001 + i)
+
+
+func street(e: int) -> String:
+	return world.net.edges[e].name
+
+
+func feeder_of(sec: int) -> String:
+	return feeders[int(secs[sec].f)].id
+
+
+## Everything that hangs from a part of a feeder, itself with it.
+func below(sec: int) -> Array:
+	var out := [sec]
+	for i in range(sec + 1, secs.size()):
+		if int(secs[i].up) in out:
+			out.append(i)
+	return out
+
+
+func homes(list: Array) -> int:
+	var n := 0
+	for s: int in list:
+		n += int(secs[s].n)
+	return n
+
+
+# ---------------------------------------------------------------- what is alive
+
+## Takes parts and transformers out of service under a name; nothing under it puts them back.
+func set_out(who: String, parts: Array = [], cans: Array = []) -> void:
+	if parts.is_empty() and cans.is_empty():
+		if not _out.has(who):
+			return
+		_out.erase(who)
+	else:
+		_out[who] = {"secs": parts, "tx": cans}
+	_work_out()
+
+
+func is_out(t: int) -> bool:
+	return t >= 0 and live[t] == 0
+
+
+## The transformers inside circles on the map, for a storm.
+func within(areas: Array) -> Array:
+	var out := []
+	for a: Vector4 in areas:
+		for i in n_tx:
+			if Vector2(tx[i * TX] - a.x, tx[i * TX + 2] - a.y).length() < a.z:
+				out.append(i)
+	return out
+
+
+func _work_out() -> void:
+	var dark := {}
+	var gone := {}
+	for o: Dictionary in _out.values():
+		for s: int in o.secs:
+			for q: int in below(s):
+				dark[q] = true
+		for t: int in o.tx:
+			gone[t] = true
+	var redo := {}
+	for i in n_tx:
+		var on := 0 if gone.has(i) or dark.has(tx_sec(i)) else 1
+		if live[i] != on:
+			live[i] = on
+			_image.set_pixel(i % WIDE, i / WIDE, Color.WHITE if on else Color.BLACK)
+			redo[i] = true
+	if redo.is_empty():
+		return
+	_state.update(_image)
+	var squares := {}
+	for k: Vector2i in world.near_squares():
+		for i: int in _lights_in.get(k, PackedInt32Array()):
+			if redo.has(light_tx(i)):
+				squares[k] = true
+				break
+	for k: Vector2i in squares:
+		world.relight(k)
+
+
+# ---------------------------------------------------------------- street lights
+
+func set_fault(i: int, what: int) -> void:
+	if fault[i] != what:
+		fault[i] = what
+		world.relight(key(light_at(i)))
+
+
+func set_head(i: int, h: int) -> void:
+	lights[i * LIGHT + 6] = h
+	world.relight(key(light_at(i)))
+
+
+## Its color, and how it burns: 0 dark, 1 at night, 2 always, 3 going off and coming back.
+func glow(i: int) -> Color:
+	var c: Color = HEADS[head(i)][6]
+	if is_out(light_tx(i)) or fault[i] in [DEAD, GONE]:
+		return Color(c, 0.0)
+	match fault[i]:
+		CYCLING: return Color(c, 3.0)
+		DAY: return Color(c, 2.0)
+		DIM: return Color(c.r * 0.22, c.g * 0.17, c.b * 0.12, 1.0)
+		VIOLET: return Color(0.42, 0.26, 1.0, 1.0)
+	return Color(c, 1.0)
+
+
+## The heads in a square and the light they give. Runs on any thread.
+func heads(k: Vector2i, prefabs: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	var lamps := Node3D.new()
+	lamps.set_meta("grid", true)
+	lamps.add_to_group("street_light")
+	lamps.visible = GameState.night > 0.05
+	root.add_child(lamps)
+	var by := {}
+	for i: int in _lights_in.get(k, PackedInt32Array()):
+		if fault[i] != GONE:
+			by.get_or_add("head_%d" % head(i), []).append(i)
+	for name: String in by:
+		var mm := _many(prefabs.get(name), by[name].size())
+		for n: int in by[name].size():
+			var i: int = by[name][n]
+			var g := glow(i)
+			mm.set_instance_transform(n, Transform3D(Basis.looking_at(light_front(i), Vector3.UP), light_at(i)))
+			mm.set_instance_color(n, g)
+			if g.a > 0.0:
+				lamps.add_child(_lamp(i, g))
+		root.add_child(_shown(mm, true))
+	var more := {}
+	for e: Array in extra.get(k, []):
+		more.get_or_add(e[0], []).append(e[1])
+	for name: String in more:
+		var mm := _many(prefabs.get(name), more[name].size())
+		for n: int in more[name].size():
+			mm.set_instance_transform(n, more[name][n])
+			mm.set_instance_color(n, Color.WHITE)
+		root.add_child(_shown(mm, false))
+	return root
+
+
+func _many(mesh: Mesh, n: int) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = n
+	return mm
+
+
+func _shown(mm: MultiMesh, small: bool) -> MultiMeshInstance3D:
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.layers = World.LAMP_LAYER
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return mmi
+
+
+func _lamp(i: int, g: Color) -> OmniLight3D:
+	var h: Array = HEADS[head(i)]
+	var l := OmniLight3D.new()
+	l.position = light_at(i) + (light_front(i) * 0.4 + Vector3(0, -0.45, 0) if mount(i) < 2 else Vector3(0, 0.4, 0))
+	l.omni_range = h[4]
+	l.omni_attenuation = 1.1
+	var full: Color = h[6]
+	l.light_energy = h[5] * (0.22 if fault[i] == DIM else 1.0)
+	l.light_color = Color(0.45, 0.30, 1.0) if fault[i] == VIOLET else Color(full.r, full.g * 1.07, full.b * 1.25).clamp()
+	l.light_specular = 0.6
+	# A lamp does not stand in its own light.
+	l.shadow_caster_mask = 0xFFFFF & ~World.LAMP_LAYER
+	l.shadow_bias = 0.2
+	l.shadow_normal_bias = 4.0
+	l.shadow_opacity = 0.92
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 170.0
+	l.distance_fade_length = 60.0
+	if g.a > 2.5:
+		l.add_to_group("cycling_light")
+	l.set_meta("light", i)
+	return l
+
+
+## How bright a light that cannot stay lit is now: the same sum as in lamp.gdshader.
+static func cycle(at: Vector3, t: float) -> float:
+	var u := fposmod(t / 21.0 + fposmod(absf(at.x * 0.37 + at.z * 0.61), 1.0), 1.0)
+	return smoothstep(0.30, 0.62, u) * (1.0 - smoothstep(0.93, 0.95, u))
+
+
+# ---------------------------------------------------------------- wires
+
+## All the wire over a square, one mesh. Runs on any thread.
+func wires(k: Vector2i) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	for i: int in _poles_in.get(k, PackedInt32Array()):
+		var n := int(poles[i * POLE + 9])
+		if n >= 0:
+			_span(v, uv, i, n, three(i) and three(n))
+	for s: int in _spans_in.get(k, PackedInt32Array()):
+		var a := spans[s * 2]
+		var b := spans[s * 2 + 1]
+		_span(v, uv, a, b, three(a) and three(b))
+	for d: int in _drops_in.get(k, PackedInt32Array()):
+		var i := int(drops[d * 4])
+		if not cut.has("drop%d" % d):
+			_wire(v, uv, pole_at(i) + Vector3(0, 8.7, 0) + pole_front(i) * 0.16, Vector3(drops[d * 4 + 1], drops[d * 4 + 2], drops[d * 4 + 3]), 0.035, 0.022, 5)
+	if v.is_empty():
+		return null
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX] = v
+	var up := PackedVector3Array()
+	up.resize(v.size())
+	up.fill(Vector3.UP)
+	a[Mesh.ARRAY_NORMAL] = up
+	a[Mesh.ARRAY_TEX_UV] = uv
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	m.surface_set_material(0, Mats.of("wire"))
+	return m
+
+
+## Where the wires are on a pole: the high ones, then the neutral, the house wires, cable and telephone.
+func hooks(i: int, all_three: bool) -> Array:
+	var b := Basis.looking_at(pole_front(i), Vector3.UP)
+	var at := pole_at(i)
+	var out := []
+	if all_three:
+		for x: float in [-1.1, -0.45, 1.1]:
+			out.append(at + b * Vector3(x, 11.06, -0.075))
+	else:
+		out.append(at + b * (Vector3(0, 11.98, -0.13) if not three(i) else Vector3(-0.45, 11.06, -0.075)))
+	return out
+
+
+func _span(v: PackedVector3Array, uv: PackedVector2Array, a: int, b: int, all_three: bool) -> void:
+	var down: Variant = cut.get("%d-%d" % [a, b])
+	if down != "all":
+		var p := hooks(a, all_three)
+		var q := hooks(b, all_three)
+		# On opposite sides of the street the arms face each other: then the wires cross over in order.
+		if all_three and pole_front(a).dot(pole_front(b)) < -0.3:
+			q.reverse()
+		for n in p.size():
+			if down == null or n != int(down):
+				_wire(v, uv, p[n], q[n], 0.02, 0.011, 6)
+		var f := pole_at(a) + pole_front(a) * 0.2
+		var g := pole_at(b) + pole_front(b) * 0.2
+		for w: Array in [[9.45, 0.02, 0.009], [8.7, 0.02, 0.022], [7.2, 0.022, 0.03], [6.8, 0.021, 0.018]]:
+			_wire(v, uv, f + Vector3(0, w[0], 0), g + Vector3(0, w[0], 0), w[1], w[2], 6)
+
+
+static func _wire(v: PackedVector3Array, uv: PackedVector2Array, a: Vector3, b: Vector3, sag: float, w: float, n: int) -> void:
+	var up := Vector3(0, w, 0)
+	var deep := sag * a.distance_to(b)
+	var was := a
+	for k in range(1, n + 1):
+		var t := float(k) / n
+		var p := a.lerp(b, t)
+		p.y -= 4.0 * deep * t * (1.0 - t)
+		v.append_array([was + up, p + up, p - up, was + up, p - up, was - up])
+		uv.append_array([Vector2(1, w), Vector2(1, w), Vector2(-1, w), Vector2(1, w), Vector2(-1, w), Vector2(-1, w)])
+		was = p

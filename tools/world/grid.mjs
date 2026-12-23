@@ -49,7 +49,7 @@ export function buildGrid({ net, yards, chains, lamps, houses, buildings, premis
 		c.ps.forEach(([p, y, f, light], k) => {
 			const role = (light ? ROLE.light : 0);
 			poles.push({ p, y, f, e: c.e.id, role, next: k < c.ps.length - 1 && dist(p, c.ps[k + 1][0]) <= 75 ? from + k + 1 : -1, tx: -1, sec: -1 });
-			if (k % 3 === 1 || c.ps.length === 1) { poles[from + k].role |= ROLE.tx; poles[from + k].tx = tx.length; tx.push({ p, y, f, kind: 0, e: c.e.id, pole: from + k, n: 0, load: 0 }); }
+			if (k % (c.ps.some((q, i) => q[3] && i === 2) ? 4 : 3) === 1 || c.ps.length === 1) { poles[from + k].role |= ROLE.tx; poles[from + k].tx = tx.length; tx.push({ p, y, f, kind: 0, e: c.e.id, pole: from + k, n: 0, load: 0 }); }
 		});
 		byEdge.set(c.e.id, [from, poles.length]);
 	}
@@ -164,13 +164,27 @@ export function buildGrid({ net, yards, chains, lamps, houses, buildings, premis
 	const ties = [];
 	for (const [e, n] of chord) {
 		const m = e.a === n ? e.b : e.a, a = feed[n], b = feed[m];
-		if (a === b || a < 0 || b < 0 || secs[secOf[n]].kind === 'tap' || secs[secOf[m]].kind === 'tap' || ties.filter((t) => t.a === a || t.b === a || t.a === b || t.b === b).length > 2) continue;
+		if (a === b || a < 0 || b < 0 || secs[secOf[n]].kind === 'tap' || secs[secOf[m]].kind === 'tap' || ties.some((t) => (t.a === a && t.b === b) || (t.a === b && t.b === a)) || ties.filter((t) => t.a === a || t.b === a || t.a === b || t.b === b).length > 2) continue;
 		const pole = endPole(e.id, m, ROLE.fuse | ROLE.recloser);
 		if (pole < 0) continue;
 		poles[pole].role |= ROLE.tie;
 		ties.push({ a, b, sa: secOf[n], sb: secOf[m], pole });
 	}
 	for (const p of poles) p.sec = Math.max(0, edgeSec[p.e]);
+	// Lines carry on over the corners, from the street that brings the power to the one that takes it on.
+	const spans = [], tip = (eid, n) => { const r = byEdge.get(eid); return !r ? -1 : E[eid].a === n ? r[0] : r[1] - 1; };
+	const join = (from, n, to) => { const i = tip(from, n), j = tip(to, n); if (i >= 0 && j >= 0 && i !== j && dist(poles[i].p, poles[j].p) < 75) spans.push(i, j); };
+	for (const n of order) if (via[n] >= 0) { const u = up(n); if (via[u] >= 0) join(via[u], u, via[n]); }
+	for (const [e, n] of chord) if (via[n] >= 0) join(via[n], n, e.id);
+	// And from a pole to each house.
+	const at = new Map(); poles.forEach((p, i) => { const k = key(p.p); if (!at.has(k)) at.set(k, []); at.get(k).push(i); });
+	const drops = [];
+	for (const h of houses) {
+		let b = -1, bd = 42;
+		const cx = Math.floor(h.a[0] / G), cz = Math.floor(h.a[1] / G);
+		for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const k of at.get((cx + i) + ',' + (cz + j)) || []) { const d = dist(poles[k].p, h.a); if (d < bd) { bd = d; b = k; } }
+		if (b >= 0) drops.push(b, r2(h.a[0]), r2(h.y), r2(h.a[1]));
+	}
 	for (const t of tx) { t.sec = Math.max(0, edgeSec[t.e]); const s = secs[t.sec]; s.n_ = (s.n_ || 0) + t.n; s.tx_ = (s.tx_ || 0) + 1; }
 	for (let i = 0; i < poles.length; i += 97) if (secs[poles[i].sec].kind !== 'tap' && !poles[i].role) poles[i].role |= ROLE.cap;
 	// Where a wooden line meets a buried one, the cable comes down the pole.
@@ -220,7 +234,7 @@ export function buildGrid({ net, yards, chains, lamps, houses, buildings, premis
 			poles: flat(poles, (p) => [r2(p.p[0]), r2(p.y), r2(p.p[1]), r3(p.f[0]), r3(p.f[1]), p.e, p.sec, p.role, p.tx, p.next]),
 			tx: flat(tx, (t) => [r2(t.p[0]), r2(t.y), r2(t.p[1]), r3(t.f[0]), r3(t.f[1]), t.kind, t.kva, t.sec, t.n, t.e, t.pole]),
 			lights: flat(lights, (l) => [r2(l.p[0]), r2(l.y), r2(l.p[1]), r3(l.f[0]), r3(l.f[1]), l.t, l.head, l.tx, l.e, r2(l.foot)]),
-			signals: sig,
+			signals: sig, spans, drops,
 		},
 	};
 }

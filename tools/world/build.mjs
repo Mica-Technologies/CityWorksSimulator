@@ -460,7 +460,7 @@ for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 					lot(m, f, hw + 0.4, hd, true);
 					const c = add(m, mul(right(f), -shift)), y = Math.max(...[[-1, -1], [1, 1], [1, -1], [-1, 1]].map(([a, b]) => roadY(add(add(m, mul(right(f), a * hw)), mul(f, b * hd))))) + 0.02;
 					put(kind, c, y, f, 1, R.pick(SIDING));
-					houses.push({ p: c });
+					houses.push({ p: c, a: add(add(m, mul(f, hd - (kind.includes('triple') ? 0.2 : 0.4))), mul(right(f), hw * 0.55)), y: y + (kind.includes('triple') ? 8.6 : kind.includes('colonial') ? 5.3 : 3.0) });
 					const ch = chunkAt(m);
 					ch.boxes.push(m[0], y + 3, m[1], hw - 0.4, 4.6, hd - 1.2, Math.atan2(-f[0], -f[1]));
 					houseFar(ch.far, m, f, hw - 0.8, hd - 1.4, y, kind);
@@ -531,10 +531,10 @@ for (const q of yards) {
 	const p = e.path.at(s), foot = add(p, mul(f, -(q.back - 0.3))), low = roadY(foot) + KERB + 0.05, S = c.kit.get('asphalt'), w = 3.4;
 	const k = [add(foot, mul(r, w)), add(foot, mul(r, -w))].map((v) => V3(v, low)), g = [at(-w, YARD[1] - 0.5, 0.02), at(w, YARD[1] - 0.5, 0.02)];
 	const way = [k[1], k[0], g[1], g[0]];
-	S.quad(way[3], way[2], way[1], way[0], [3, 2, 1, 0].map((i) => [way[i][0], way[i][2]]), [0.6, 0], UPN);
+	S.quad(way[0], way[1], way[2], way[3], way.map((v) => [v[0], v[2]]), [0.6, 0], UPN);
 	solid(c, way[0], way[1], way[2]); solid(c, way[0], way[2], way[3]);
 	// Crushed stone, level, with a low curb of earth round it.
-	const T = c.kit.get('flat'), stone = [0.40, 0.39, 0.37], a = YARD[0], b = YARD[1];
+	const T = c.kit.get('flat'), stone = [0.27, 0.265, 0.255], a = YARD[0], b = YARD[1];
 	for (let i = -a; i < a; i += a / 4) for (let j = -b; j < b; j += b / 6) { const t = 0.94 + 0.12 * hash2(Math.round(i * 7), Math.round(j * 7), 5), n = [at(i, j + b / 6), at(i + a / 4, j + b / 6), at(i + a / 4, j), at(i, j)]; T.quad(n[0], n[1], n[2], n[3], Array(4).fill([stone[0] * t, stone[1] * t]), [stone[2] * t, 0.97], UPN); }
 	solid(c, at(-a, b), at(a, b), at(a, -b)); solid(c, at(-a, b), at(a, -b), at(-a, -b));
 	for (const [o, u, v, z] of [[[-a, b], [a, b], [0, 1], 0], [[a, b], [a, -b], [1, 0], 1], [[a, -b], [-a, -b], [0, -1], 2], [[-a, -b], [-a, b], [-1, 0], 3]]) { void z; const n = [r[0] * v[0] + f[0] * v[1], 0, r[1] * v[0] + f[1] * v[1]]; T.quad(at(...o), at(...u), at(...u, -1.6), at(...o, -1.6), Array(4).fill([0.3, 0.29]), [0.27, 0.95], n); T.quad(at(...u), at(...o), at(...o, -1.6), at(...u, -1.6), Array(4).fill([0.3, 0.29]), [0.27, 0.95], n); }
@@ -909,7 +909,7 @@ for (const e of net.edges) {
 			for (const t of [0, 4, -4, 7, -7]) if (free(clamp(s + t, a, b), side, 0.5) && clear(spot(clamp(s + t, a, b), side, foot(s, side)), 1.6)) { s = clamp(s + t, a, b); break; }
 			if (b < a || !free(s, side, 0.4)) continue;
 			const p = spot(s, side, foot(s, side)), y = topY(p);
-			const lit = k % 3 === 0 && !e.rural;
+			const lit = k % (['urban', 'industrial', 'office', 'retail'].includes(D) ? 2 : 3) === 0 && !e.rural;
 			if (lit) lamps.push({ t: 'wood', p, y, f: facing(s, side), e: e.id, reach: 2.4, up: 8.82 });
 			(chunkAt(p).poles ||= []).push(p);
 			chunkAt(p).boxes.push(p[0], y + 3, p[1], 0.14, 3, 0.14, 0);

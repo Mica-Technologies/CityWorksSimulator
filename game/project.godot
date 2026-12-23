@@ -55,6 +55,22 @@ outage_b={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
 }
+grid_ids={
+"type": "sampler2D",
+"value": ""
+}
+grid_state={
+"type": "sampler2D",
+"value": ""
+}
+grid_half={
+"type": "float",
+"value": 0.0
+}
+grid_time={
+"type": "float",
+"value": 0.0
+}
 wet={
 "type": "float",
 "value": 0.0
