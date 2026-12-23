@@ -175,7 +175,7 @@ func _phone_desk() -> Dictionary:
 			return {"title": j.title, "place": at.name, "far": Hud.distance(_far(at.at)), "text": j.text, "pay": Hud.money(j.pay), "take": func() -> void: game.work.take(j)}),
 		"active": _active,
 		"money": func() -> Array: return [["Shop account", "$" + Hud.money(game.work.money)], ["Today", "%d calls" % int(game.desk.today.get("calls", 0))], [game.crew.opinion if game.crew else "The city's opinion", "%d of 100" % roundi(game.desk.standing)]] if not game.work.practice else [],
-		"people": func() -> Array: return game.crew.people() if game.crew else [],
+		"people": func() -> Array: return (game.crew.people() if game.crew else []) + game.dispatch.link.people(),
 	}
 
 
