@@ -231,10 +231,11 @@ func obey(st: Dictionary, kind: String) -> void:
 			return
 		"back", "set":
 			var at: Vector3 = s.at + s.t * float(s.slid)
-			await stand_by(at + s.r * 0.1, at - s.r * 0.75)
 			if st.id == "set":
-				await stand_by(at - s.t * 4.2, at - s.t * 4.2 + s.r * 0.9)
-				s.slid = float(s.slid) - 4.2
+				at = c.route.clear_of_car(s, truck)
+				await stand_by(at, at + s.r * 0.9)
+			else:
+				await stand_by(at + s.r * 0.1, at - s.r * 0.75)
 			await wait(0.6)
 			hands.park()
 			await wait(0.2)
