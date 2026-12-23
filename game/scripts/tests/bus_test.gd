@@ -1,0 +1,411 @@
+extends Node
+## Tests of the buses without a window:
+##   godot --headless --path game res://scenes/bus_test.tscn -- --test [--map=merrimack]
+## The routes are real ways down real lanes, stops are where the rules put them, the doors, ramp and brakes hold each
+## other as they should, the marks come out right, people get on and off, and a bus can be driven to every kerb.
+
+const STEP := 1.0 / 60.0
+
+var fails := 0
+var checks := 0
+var map_id := "merrimack"
+var world := {}
+var net: TransitNet
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		fails += 1
+		if fails < 40:
+			print("FAIL  ", what)
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--map="):
+			map_id = a.trim_prefix("--map=")
+	var dir: String = Maps.find(map_id).dir
+	world = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("world.json")))
+	net = TransitNet.at(dir, world)
+	check(net != null, "the map has a bus network")
+	if net:
+		_stops()
+		_routes()
+		_plans()
+	_systems()
+	_marks()
+	if net:
+		_ride()
+		# A body moves by the length of a physics step only inside one.
+		await get_tree().physics_frame
+		_drive()
+	print("%d checks, %d failed" % [checks, fails])
+	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _stops() -> void:
+	var far := 0
+	for s: Dictionary in net.stops:
+		var name_ := "stop %d, %s" % [s.id, s.name]
+		check(s.routes.size() > 0, name_ + " has a route")
+		var h: Vector3 = s.h
+		check(absf(h.length() - 1.0) < 0.01, name_ + " has a heading")
+		var ids := net.lanes([s.e, s.dir])
+		check(not ids.is_empty(), name_ + " is on a street with lanes its way")
+		if ids.is_empty():
+			continue
+		var q := net.along(ids[-1], s.p)
+		var to: Vector3 = s.p - q[0]
+		var r := Vector3(q[2].x, 0, q[2].z).normalized().cross(Vector3.UP)
+		check(q[2].dot(h) > 0.95, name_ + " faces the way its lane goes")
+		check(to.dot(r) > 1.2 and to.dot(r) < 7.5, "%s is at the right-hand kerb: %.1f m" % [name_, to.dot(r)])
+		check((s.wait - s.p).dot(r) > 0.3, name_ + ": people wait on the sidewalk")
+		var l: Dictionary = world.lanes[ids[-1]]
+		var long := 0.0
+		var pts := TransitNet.points(l.p)
+		for i in pts.size() - 1:
+			long += pts[i].distance_to(pts[i + 1])
+		# Out of the junction on either side, with the whole bus.
+		check(q[1] > 14.0 and long - q[1] > 5.0, "%s is clear of the junctions: %.0f of %.0f m" % [name_, q[1], long])
+		far += 1 if q[1] < 75.0 or long - q[1] > 60.0 else 0
+		for x: Dictionary in world.get("rail", {}).get("crossings", []) if world.get("rail") is Dictionary else []:
+			var at: Array = x.at if x.has("at") else [1e6, 0, 1e6]
+			check(Vector2(at[0] - s.p.x, at[-1] - s.p.z).length() > 25.0, name_ + " is clear of the railroad")
+	print("%d stops, %d with a shelter" % [net.stops.size(), net.stops.filter(func(s: Dictionary) -> bool: return s.shelter).size()])
+	check(far > net.stops.size() * 0.9, "stops are on the far side of the junction: %d of %d" % [far, net.stops.size()])
+
+
+func _routes() -> void:
+	check(net.routes.size() >= 4 and net.routes.size() <= 6, "four to six routes: %d" % net.routes.size())
+	var used := {}
+	for r: Dictionary in net.routes:
+		for d in 2:
+			var q: Dictionary = r.dirs[d]
+			var name_ := "route %s to %s" % [r.number, q.to]
+			check(net.hops(q.legs).size() == q.legs.size(), name_ + " can be driven lane by lane")
+			var line := net.line(q.legs)
+			var worst := 0.0
+			for i in line.size() - 1:
+				worst = maxf(worst, line[i].distance_to(line[i + 1]))
+			check(worst < 60.0, "%s has no gap in it: %.0f m" % [name_, worst])
+			check(net.way(q.legs[-1], r.dirs[1 - d].legs[0]).size() > 0 or q.turn.size() > 0, name_ + " can get back to its start")
+			var keys: Array = q.legs.map(func(g: Array) -> int: return TransitNet.key(g))
+			var was: Dictionary = {}
+			for x: Dictionary in q.stops:
+				var s: Dictionary = net.stops[x.stop]
+				used[s.id] = true
+				check(TransitNet.key([s.e, s.dir]) in keys, "%s passes its stop %s" % [name_, s.name])
+				check(r.number in s.routes, "%s is on the sign at %s" % [name_, s.name])
+				if not was.is_empty():
+					var gap := float(x.d) - float(was.d)
+					check(gap > 200.0, "%s: %s and the stop before are %.0f m apart" % [name_, s.name, gap])
+					var v := gap / (float(x.t) - float(was.t))
+					check(v > 2.5 and v < 14.0, "%s: %.1f m/s to %s" % [name_, v, s.name])
+				was = x
+			check(q.stops[0].timepoint and q.stops[-1].timepoint, name_ + " begins and ends at a timepoint")
+			print("  %s: %.1f km, %d stops, %d min" % [name_, float(q.length) / 1000.0, q.stops.size(), roundi(q.stops[-1].t / 60.0)])
+	check(used.size() == net.stops.size(), "every stop is used")
+	check(net.lane_edges.size() > 0, "there is a bus lane")
+
+
+## Trips as the trade makes them up, and the detours.
+func _plans() -> void:
+	var c := BusTrade.new()
+	c.net = net
+	c._rng.seed = 7
+	var none := {}
+	var round_ := 0.0
+	for kind: String in BusTrade.KINDS:
+		if kind == "inspect":
+			continue
+		var made := 0
+		for i in 60:
+			var j := {"kind": kind, "info": {}}
+			if not c._plan(j):
+				continue
+			made += 1
+			var q: Dictionary = net.route(j.route).dirs[j.dir]
+			check(net.hops(j.legs).size() == j.legs.size(), "%s: the trip can be driven" % kind)
+			var sheet := RunSheet.of(net, net.route(j.route), j.dir, j.a, j.b)
+			check(sheet.list.size() >= 5 and sheet.list[0].t == 0.0, "%s: a sheet of %d stops" % [kind, sheet.list.size()])
+			var keys: Array = j.legs.map(func(g: Array) -> int: return TransitNet.key(g))
+			if j.has("shut"):
+				check(TransitNet.key(j.shut) not in keys, "the detour leaves out the closed street")
+				round_ = maxf(round_, c._cost(j.round))
+				for n: int in j.skips:
+					sheet.skip(n, n)
+			for s in sheet.list:
+				var at: Dictionary = net.stops[s.stop]
+				check(s.skip or TransitNet.key([at.e, at.dir]) in keys, "%s: %s is on the way" % [kind, s.name])
+		none[kind] = made
+	print("  plans that worked, of 60: ", none, ", longest way round %.0f m" % round_)
+	for kind: String in none:
+		check(none[kind] >= 10, "%s: trips can be found (%d of 60)" % [kind, none[kind]])
+	c.helper.free()
+	c.free()
+
+
+func _run(b: BusSystems, seconds: float) -> void:
+	for i in roundi(seconds / STEP):
+		b.tick(STEP)
+
+
+func _systems() -> void:
+	var b := BusSystems.new()
+	check(b.held() != "", "the parking brake holds it")
+	check(b.press("park") == "" and b.held() == "", "and lets it go")
+	check(b.press("ramp") != "", "no ramp with the door shut")
+	b.speed = 5.0
+	check(b.press("front") != "" and b.press("rear") != "" and b.press("kneel") != "" and b.press("park") != "", "nothing opens while it rolls")
+	b.speed = 0.0
+	b.press("front")
+	_run(b, 0.2)
+	check(b.held() != "", "an open door holds the brakes")
+	_run(b, 2.0)
+	check(b.front == 1.0 and b.press("ramp") == "", "the door opens and the ramp may come out")
+	_run(b, 4.0)
+	check(b.ramp == 1.0 and b.press("front") != "", "the door cannot shut on the ramp")
+	b.in_front = true
+	check(b.press("ramp") != "", "the ramp stays out under somebody")
+	b.in_front = false
+	b.press("ramp")
+	_run(b, 4.0)
+	b.press("kneel")
+	_run(b, 2.0)
+	check(b.press("front") == "", "the door shuts")
+	_run(b, 2.0)
+	check(b.shut() and b.held() != "", "it does not go with its front down")
+	b.press("kneel")
+	_run(b, 2.0)
+	check(b.held() == "", "it goes with everything put away")
+	b.faults.door = true
+	b.press("front")
+	_run(b, 2.0)
+	b.press("front")
+	_run(b, 2.0)
+	check(not b.shut() and b.held() != "" and not b.warnings().is_empty(), "a door that does not shut keeps it there, and says so")
+	b.mend()
+	_run(b, 2.0)
+	check(b.shut() and b.warnings().is_empty(), "the shop cures that")
+	b.faults.air = true
+	var t := 0.0
+	while b.air > BusSystems.LOW_AIR and t < 200.0:
+		b.tick(STEP)
+		t += STEP
+	check(t > 20.0 and t < 120.0, "a leak shows after %.0f s" % t)
+	_run(b, 60.0)
+	check(b.held() != "", "and the spring brakes come on")
+	b.mend()
+	b.faults.hot = true
+	_run(b, 80.0)
+	check(b.warnings().has("HOT ENGINE") and b.top() < 24.0, "a hot engine says so and goes slowly")
+	for k: String in BusSystems.DEFECTS:
+		var d := BusSystems.new()
+		d.defects[k] = true
+		var hits := BusSystems.POINTS.filter(func(p: Array) -> bool: return d.look(p[0])[1] == k)
+		check(hits.size() == 1, "%s is seen at one place on the walk-around" % k)
+
+
+func _sheet() -> RunSheet:
+	return RunSheet.of(net, net.routes[0], 0) if net else RunSheet.new()
+
+
+func _marks() -> void:
+	if net == null:
+		return
+	var drive := func(s: RunSheet, off: float, gap: float) -> void:
+		while not s.finished():
+			var t: float = s.current().t
+			s.arrive(t + off - 15.0, gap)
+			s.depart(t + off)
+	var s := _sheet()
+	drive.call(s, 20.0, 0.2)
+	check(s.mark([]) == 40, "a good trip has all its marks: %d" % s.mark([]))
+	s = _sheet()
+	drive.call(s, -60.0, 0.2)
+	check(s.mark([]) < 32, "running early costs: %d" % s.mark([]))
+	s = _sheet()
+	drive.call(s, 400.0, 0.2)
+	var late := s.mark([])
+	s.excused = 480.0
+	check(late < 40 and s.mark([]) == 40, "so does running late, unless it was not the driver's doing: %d" % late)
+	s = _sheet()
+	drive.call(s, 20.0, 1.2)
+	check(s.mark([]) == 32, "stopping out in the road costs: %d" % s.mark([]))
+	s = _sheet()
+	s.arrive(0.0, 0.2)
+	s.depart(10.0)
+	s.passed(90.0, 2, 1)
+	drive.call(s, 20.0, 0.2)
+	check(s.mark([]) == 40 - 14, "people left behind cost most: %d" % s.mark([]))
+	check(s.mark([], {"missed": 1, "wrong": 1}) == 40 - 20, "and what was missed on the walk-around")
+	s = _sheet()
+	s.skip(1, 2)
+	s.arrive(0.0, 0.2)
+	s.depart(10.0)
+	check(s.next == 3 and s.list[1].state == "skipped", "a detour leaves stops out")
+	check(absf(s.late(s.list[4].t + 90.0, s.list[4].d) - 90.0) < 0.1 and RunSheet.words(90.0) == "1 min late" and RunSheet.words(0.0) == "on time", "it knows how late it is")
+
+
+func _bus(size: String) -> CityBus:
+	var b := CityBus.make(size, 1)
+	add_child(b)
+	b.set_process(false)
+	b.set_physics_process(false)
+	b.driver = Player.new()
+	b.sys.parked = false
+	b.at_wheel = 9.0
+	return b
+
+
+## A whole trip with people, the bus put at each stop: on, off, the ramp, the step and a question.
+func _ride() -> void:
+	var r := net.route("1")
+	var b := _bus("forty")
+	var s := RunSheet.of(net, r, 0, 0, 6)
+	var p := BusRiders.new()
+	p.bus = b
+	p.net = net
+	p.sheet = s
+	p.plan_trip(11, 1.4, true)
+	add_child(p)
+	p.set_process(false)
+	var got := {"on": 0, "off": 0, "asked": 0, "unhelped": 0, "stood": 0}
+	p.boarded.connect(func(_x: Passenger) -> void: got.on += 1)
+	p.alighted.connect(func(_x: Passenger) -> void: got.off += 1)
+	p.asked.connect(func(_x: Passenger) -> void: got.asked += 1)
+	p.unhelped.connect(func(_x: String) -> void: got.unhelped += 1)
+	var wanted := 0
+	for list: Array in p.plan:
+		wanted += list.size()
+	var ramp := 0
+	for i in s.list.size():
+		var stop: Dictionary = net.stops[s.list[i].stop]
+		var h: Vector3 = stop.h
+		var right := h.cross(Vector3.UP)
+		# Drives up: the bell, then the kerb.
+		b.speed = 8.0
+		b.put(stop.p - h * 120.0 - right * 1.5, h)
+		for k in 30:
+			p.tick(STEP)
+		var due := p.due_off(i).size()
+		check(b.sys.bell == (due > 0 or i == s.list.size() - 1 and not p.aboard().is_empty()), "stop %d: the bell goes for %d" % [i, due])
+		var d := b.rig.front_door()
+		b.put(stop.p - right * (BusRig.W + 0.2) + h * (d.z - 0.5), h)
+		b.speed = 0.0
+		var at := b.beside(stop)
+		check(absf(at.x - 0.2) < 0.12 and p.at_stop(i), "stop %d: the doors are %.2f m from the kerb" % [i, at.x])
+		b.sys.press("front")
+		b.sys.press("rear")
+		var t := 0.0
+		while t < 240.0:
+			b.sys.tick(STEP)
+			p.tick(STEP)
+			t += STEP
+			if p.asking:
+				check(p.answer(int(p.asking.question.right)), "the right answer is right")
+			if b.sys.front < 0.98:
+				continue
+			var need := (p.waiting(i) + p.due_off(i)).map(func(x: Passenger) -> String: return x.need if x.told else "")
+			if "ramp" in need and not b.sys.ramp_want:
+				b.sys.press("ramp")
+				ramp += 1
+			if "kneel" in need and not b.sys.kneel_want:
+				b.sys.press("kneel")
+			if t > 2.0 and p.settled(i):
+				break
+		got.stood = maxi(got.stood, p.standing())
+		check(p.settled(i), "stop %d: everybody is on or off within %.0f s (%d wait, %d to get off)" % [i, t, p.waiting(i).size(), p.due_off(i).size()])
+		s.arrive(t, at.x)
+		for what: Array in [["ramp", b.sys.ramp_want], ["kneel", b.sys.kneel_want], ["front", true], ["rear", true]]:
+			if what[1]:
+				var no := "x"
+				for k in 900:
+					no = b.sys.press(what[0])
+					if no == "":
+						break
+					b.sys.tick(STEP)
+					p.tick(STEP)
+				check(no == "", "stop %d: %s can be put away: %s" % [i, what[0], no])
+			for k in 240:
+				b.sys.tick(STEP)
+				p.tick(STEP)
+		check(b.sys.held() == "", "stop %d: ready to go: %s" % [i, b.sys.held()])
+		var left := p.leave_stop(i)
+		check(left == [0, 0], "stop %d: nobody is left behind: %s" % [i, left])
+		s.depart(t)
+	print("  a trip with people: ", got, ", planned ", wanted, ", ramp out ", ramp)
+	check(got.on == wanted and got.off == wanted, "everybody who got on got off again")
+	check(ramp > 0 and got.unhelped == 0 and got.asked == 1, "somebody used the ramp, and somebody asked")
+	# Driving past people.
+	s = RunSheet.of(net, r, 0, 0, 6)
+	p.clear()
+	p.sheet = s
+	p._shown.clear()
+	p.plan_trip(11, 1.4, true)
+	var stop0: Dictionary = net.stops[s.list[0].stop]
+	b.put(stop0.p - stop0.h * 100.0, stop0.h)
+	p.tick(STEP)
+	check(p.leave_stop(0)[0] == p.plan[0].size(), "those driven past are counted")
+	p.queue_free()
+	b.driver.free()
+	b.driver = null
+	b.queue_free()
+
+
+## Drives every route each way, alone on the road, and pulls in at every stop.
+func _drive() -> void:
+	for r: Dictionary in net.routes:
+		var b := _bus(r.bus)
+		for d in 2:
+			var q: Dictionary = r.dirs[d]
+			var name_ := "route %s to %s" % [r.number, q.to]
+			var pilot := BusPilot.new(b, net.line(q.legs))
+			var jolts := []
+			var feel := func(what: String, how: float) -> void: jolts.append("%s %.1f at %.0f m" % [what, how, pilot.at])
+			b.jolted.connect(feel)
+			b.speed = 0.0
+			b.steer = 0.0
+			b.felt = 0.0
+			b.swing = 0.0
+			b.put(pilot.place(8.0)[0], pilot.place(8.0)[1])
+			var worst := 0.0
+			var wide := 0.0
+			var t := 0.0
+			var early := 0.0
+			var first := 0.0
+			for x: Dictionary in q.stops:
+				var s: Dictionary = net.stops[x.stop]
+				var near := pilot.find(s.p)
+				var here := pilot.place(near)
+				var over: float = (s.p - here[0]).dot(here[1].cross(Vector3.UP)) - BusRig.W - 0.18
+				pilot.stop_at = near + 0.4 + absf(b.rig.nose() - b.rig.front_door().z)
+				pilot.pull = [near - 30.0, near - 13.0, over, near + 1.0]
+				var most := t + 400.0
+				while t < most:
+					var c := pilot.steer()
+					b.drive(STEP, c[0], c[1], false)
+					b.sys.air = 120.0
+					t += STEP
+					if pilot.at < near - 30.0:
+						worst = maxf(worst, pilot.off)
+					if b.speed == 0.0 and pilot.stop_at - pilot.at < 6.0:
+						break
+				var at := b.beside(s)
+				wide = maxf(wide, at.x)
+				check(t < most, "%s: gets to %s" % [name_, s.name])
+				check(at.x > -0.05 and at.x < RunSheet.CLOSE and absf(at.y) < 4.0, "%s: pulls in at %s: %.2f m off, %.1f m past the sign" % [name_, s.name, at.x, at.y])
+				if x == q.stops[0]:
+					first = t
+				early = t - first
+				t += 14.0
+			b.jolted.disconnect(feel)
+			# Its line steps across from lane to lane where the way does, by a lane and a bit.
+			check(worst < 5.0, "%s: keeps to its way within %.1f m" % [name_, worst])
+			check(jolts.size() == 0, "%s: a smooth ride: %s" % [name_, jolts])
+			check(early < float(q.stops[-1].t) + 60.0, "%s: the timetable can be kept, %.0f s of %.0f with clear roads" % [name_, early, q.stops[-1].t])
+			print("  drove %s: %.0f s of %.0f allowed, off its line by %.1f m, kerb %.2f m at worst" % [name_, early, q.stops[-1].t, worst, wide])
+		b.driver.free()
+		b.driver = null
+		b.queue_free()

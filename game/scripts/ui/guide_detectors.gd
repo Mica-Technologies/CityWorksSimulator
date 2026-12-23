@@ -27,7 +27,7 @@ When it goes wrong:
 - Dead card: no lights with cars waiting. Both of its loops never call.
 How to test it: watch the light with an empty lane, then with a car. If one light on a card works and the other never goes out, suspect that loop.
 How to fix it: change a bad card. A broken loop has to be cut into the road again on another day. Until then, mark that detector FAILED (shelf 6-1, rack 5-1) and give its phase MIN or SOFT recall (shelf 2-3, rack 1-2), so the street still gets a turn."""],
-	["Cameras on the arm", """What it is: a Kestrel camera on a short pipe above the mast arm, looking at the cars that come toward it. One for each approach, each with a video card in the cabinet.
+	["Cameras on the arm", """What it is: a Nightjar camera on a short pipe above the mast arm, looking at the cars that come toward it. One for each approach, each with a video card in the cabinet.
 How it finds a car: you draw zones on its picture, one where the cars stop in each lane. The card calls when the picture inside a zone changes from road to car.
 On the card: a THRU light and a TURN light. The screen shows the live picture. A zone is green when empty and red when the card sees a car in it.
 When it goes wrong:
@@ -45,7 +45,7 @@ When they go wrong, it's the same as for a plain camera:
 - Out of aim, or zones off the lanes: it never calls.
 - CARD NOT ANSWERING: it never calls.
 How to fix them: clean and aim from the bucket, move zones from the cabinet. Check the part before you go up. A thermal camera, a Tandem and a plain camera are three different parts, and none fits in place of another."""],
-	["The overhead camera", """What it is: an Owlet, a white dome on a bent pipe high on one pole. Its lens sees the whole junction at once, so there is only one camera and one card.
+	["The overhead camera", """What it is: a Skyperch, a white dome on a bent pipe high on one pole. Its lens sees the whole junction at once, so there is only one camera and one card.
 How it finds a car: like the camera on the arm, with zones for every approach on one round picture.
 On the card: eight lights, one for each phase.
 When it goes wrong, it goes wrong for every street at once:

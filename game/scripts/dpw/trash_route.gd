@@ -11,6 +11,7 @@ signal littered(kg: float)
 const KERB := 4.2                    # from the middle of a neighbourhood street to its kerb
 const NEAR := 120.0
 const FAR := 190.0
+const LITTER := 30.0                 # how far from its stop loose trash still belongs there
 const WRONG := ["propane", "battery", "paint", "tv"]
 
 var world: Node3D
@@ -319,6 +320,7 @@ func _along(s: Dictionary, by: float) -> void:
 func _raise(s: Dictionary) -> void:
 	s.up = true
 	s.at.y = world.ground(s.at, 0.0)
+	_hold(s, false)
 	var space := get_world_3d().direct_space_state
 	# Moved along the kerb until nothing stands in the way: a tree, a post, a drive with a car in it.
 	if not s.has("slid"):
@@ -419,8 +421,16 @@ func clear_of_car(s: Dictionary, t: TrashTruck) -> Vector3:
 	return at
 
 
+## What fell out at a stop lies still while nobody is near: the ground under it may go, and it would fall for ever.
+func _hold(s: Dictionary, still: bool) -> void:
+	for n in get_children():
+		if n is TrashItem and is_same(n.stop, s) and not n.has_meta("elem") and n.global_position.distance_to(s.at) < LITTER:
+			n.freeze = still
+
+
 func _lower(s: Dictionary) -> void:
 	s.up = false
+	_hold(s, true)
 	for e: Dictionary in s.elems:
 		var n: Variant = e.node
 		e.node = null

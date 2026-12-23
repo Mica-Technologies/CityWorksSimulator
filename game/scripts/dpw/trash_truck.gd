@@ -15,11 +15,11 @@ signal hit(speed: float)
 
 const TROUBLE := {"near": "You reached in while the plates were moving.", "under": "You stood under the open tailgate.", "gate_drive": "You drove with the tailgate up.", "wires": "The arms went up under wires.", "propane": "A gas cylinder went off in the hopper.", "spill": "It fell in the road.", "over": "The truck is over its weight."}
 const SCREEN_HZ := 15.0              # pictures a second from the camera at the back
-## Held or pressed at the wheel: [key, packer lever or button, direction, words].
-const KEYS := [[KEY_T, "pto", 0, "Pump"], [KEY_P, "pack", 0, "Pack"], [KEY_O, "reverse", 0, "Reverse the packer"], [KEY_X, "stop", 0, "STOP"], [KEY_Y, "throttle", 0, "Fast idle"], [KEY_K, "key", 0, "Tailgate key"],
-	[KEY_PAGEUP, "gate", 1, "Tailgate up"], [KEY_PAGEDOWN, "gate", -1, "Tailgate down"], [KEY_HOME, "eject", 1, "Blade out"], [KEY_END, "eject", -1, "Blade in"], [KEY_N, "horn", 0, "Horn"], [KEY_B, "beacon", 0, "Beacon"]]
-const KEYS_SIDE := [[KEY_KP_6, "out", 1, "Arm out"], [KEY_KP_4, "out", -1, "Arm in"], [KEY_KP_8, "up", 1, "Lift"], [KEY_KP_2, "up", -1, "Lower"], [KEY_KP_0, "grip", 1, "Grip"], [KEY_KP_PERIOD, "grip", -1, "Let go"]]
-const KEYS_FRONT := [[KEY_KP_8, "arms", 1, "Arms up"], [KEY_KP_2, "arms", -1, "Arms down"], [KEY_KP_6, "forks", 1, "Forks back"], [KEY_KP_4, "forks", -1, "Forks forward"]]
+## Held or pressed at the wheel: [its name in Keys.LIST, packer lever or button, direction, words].
+const KEYS := [["trash_pto", "pto", 0, "Pump"], ["trash_pack", "pack", 0, "Pack"], ["trash_reverse", "reverse", 0, "Reverse the packer"], ["trash_stop", "stop", 0, "STOP"], ["trash_throttle", "throttle", 0, "Fast idle"], ["trash_key", "key", 0, "Tailgate key"],
+	["trash_gate_up", "gate", 1, "Tailgate up"], ["trash_gate_down", "gate", -1, "Tailgate down"], ["trash_eject_out", "eject", 1, "Blade out"], ["trash_eject_in", "eject", -1, "Blade in"], ["trash_horn", "horn", 0, "Horn"], ["trash_beacon", "beacon", 0, "Beacon"]]
+const KEYS_SIDE := [["arm_out", "out", 1, "Arm out"], ["arm_in", "out", -1, "Arm in"], ["arm_up", "up", 1, "Lift"], ["arm_down", "up", -1, "Lower"], ["arm_grip", "grip", 1, "Grip"], ["arm_let_go", "grip", -1, "Let go"]]
+const KEYS_FRONT := [["arms_up", "arms", 1, "Arms up"], ["arms_down", "arms", -1, "Arms down"], ["forks_back", "forks", 1, "Forks back"], ["forks_forward", "forks", -1, "Forks forward"]]
 const MUST := 0.35
 
 var packer: Packer
@@ -62,7 +62,7 @@ var _look_t := 0.0
 var _was_night := -1.0
 var _warned := {}
 var _screen_t := 0.0
-var _keyed := {}                     # lever -> the key that holds it
+var _keyed := {}                     # lever -> the action of the key that holds it
 var _blink := 0.0
 var _turning := 0
 var _leaving := 0.0
@@ -1147,7 +1147,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventKey and not e.echo:
 		var list := KEYS + (KEYS_SIDE if p.type == "side" else (KEYS_FRONT if p.type == "front" else []))
 		for k: Array in list:
-			if e.physical_keycode == k[0]:
+			if e.is_action(k[0]):
 				if int(k[2]) == 0:
 					if e.pressed:
 						_push(k[1])
@@ -1162,7 +1162,7 @@ func _unhandled_input(e: InputEvent) -> void:
 ## up: the tablet is open, the driver has got out, or the player has gone to another window.
 func _keys_held() -> void:
 	for l: String in _keyed.keys():
-		if driver == null or driver.frozen or not Input.is_physical_key_pressed(_keyed[l]):
+		if driver == null or driver.frozen or not Input.is_action_pressed(_keyed[l]):
 			_drop_lever(l)
 
 

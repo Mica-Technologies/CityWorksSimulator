@@ -43,6 +43,7 @@ class Car:
 	var beacon := false             # on its way to a crash: everyone makes room
 	var goal := Vector3.ZERO
 	var route := {}                 # lane -> which of its ways, for one that has been told how to go
+	var calls: Array = []           # stops of a bus on a route: [lane, metres along], the next one first
 	var grip := 1.0                 # of its tyres: less on snow and ice
 	var looked := false            # a bus that has stopped, looked and listened
 
@@ -83,7 +84,10 @@ var after_step := Callable()                # told after each step
 var beacons: Array[Car] = []
 var riders := Cyclists.new()
 var rails := {}                             # edge -> the level crossing on it
+var bus_lanes := {}                         # lanes for buses, and for whoever turns right out of them
 var closed := {}                            # lane id -> s from which it is closed (cones)
+var officers := {}                          # node -> the Officer who directs traffic there by hand
+var paddles := {}                           # lane id -> s where somebody holds a STOP paddle or a hand up
 var _lanes := {}
 var _near: Array = []                       # [lane id, weight]
 var _near_sum := 0.0
@@ -302,7 +306,7 @@ func _find_near() -> void:
 					continue
 				# Cars on this lane at once: flow over speed.
 				var w: float = float(ed.vol) * 0.085 * 0.5 / maxf(1.0, list.size()) / (float(ed.mph) * 1609.0) * float(ed.len)
-				w = minf(w, float(ed.len) / 14.0)
+				w = minf(w, float(ed.len) / 14.0) * (0.12 if bus_lanes.has(id) else 1.0)
 				_near.append([id, w])
 				_near_sum += w
 
@@ -485,6 +489,8 @@ func _step() -> void:
 	for i in range(cars.size() - 1, -1, -1):
 		_move(cars[i], i)
 	riders.step()
+	for o: Officer in officers.values():
+		o.step(STEP)
 	for s in signals.awake:
 		if s.catch_up <= 0:
 			_sense(s)
@@ -550,6 +556,73 @@ func beacon_car(id: int, to: Vector3, from: float, kind := "police") -> Car:
 	return c
 
 
+## Puts a bus on a route: which way it takes out of each lane, and where it stops for people.
+func put_bus(id: int, s: float, route: Dictionary, calls: Array) -> Car:
+	var l := lane(id)
+	for c: Car in l.cars:
+		if absf(c.s - s) < 18.0:
+			return null
+	var c := Car.new()
+	c.lane = id
+	c.s = s
+	c.v = l.speed * 0.6
+	c.kind = "bus"
+	c.length = Vehicles.LENGTH.bus
+	c.paint = Color(0.82, 0.82, 0.80)
+	c.a_max = 1.1
+	c.pace = 0.95
+	c.route = route
+	c.calls = calls
+	c.want = _way(c, l)
+	_place(c)
+	c.old_pos = c.pos
+	c.old_dir = c.dir
+	cars.append(c)
+	_enter(l, c)
+	return c
+
+
+## One more car at the start of a lane, for a crowd that all leaves at once. False when there is no room yet.
+## `there` puts it in a gap the caller has made, with others behind it.
+func pour(id: int, from := 6.0, there := false) -> Car:
+	var l := lane(id)
+	if not there and not l.cars.is_empty() and l.cars[-1].s - l.cars[-1].length < from + 9.0:
+		return null
+	var c := Car.new()
+	c.lane = id
+	c.s = from
+	c.v = minf(l.speed * 0.6, 7.0)
+	c.kind = ["sedan", "suv", "sedan", "van"][_rng.randi() % 4]
+	c.length = Vehicles.LENGTH[c.kind]
+	c.paint = Crashes.COLORS.values()[_rng.randi() % Crashes.COLORS.size()]
+	c.pace = _rng.randf_range(0.88, 1.08)
+	c.want = _choose(l)
+	_place(c)
+	c.old_pos = c.pos
+	c.old_dir = c.dir
+	cars.append(c)
+	_enter(l, c)
+	return c
+
+
+## Which way somebody takes out of a lane: their route's, where they have one.
+func _way(c: Car, l: Lane) -> int:
+	return int(c.route[l.id]) if c.route.has(l.id) else _choose(l)
+
+
+## The stop ahead of a bus, or a great many metres. It stands there a while and goes on.
+func _call(c: Car, l: Lane) -> float:
+	while not c.calls.is_empty() and c.calls[0][0] == l.id and c.s > float(c.calls[0][1]) + 4.0:
+		c.calls.pop_front()
+	if c.calls.is_empty() or c.calls[0][0] != l.id:
+		return 999.0
+	var to := float(c.calls[0][1]) - c.s
+	if to < 2.5 and c.stopped > 9.0 + fmod(c.calls[0][1], 7.0):
+		c.calls.pop_front()
+		return 999.0
+	return to
+
+
 func _straight(l: Lane) -> int:
 	for i in l.next.size():
 		if l.next[i].mv == "T":
@@ -558,7 +631,8 @@ func _straight(l: Lane) -> int:
 
 
 ## Where a car has to stop for the railroad: metres ahead, or a great many. Everybody stops for the lights;
-## most do not drive on to the track unless there is room for them past it, and the rest do.
+## most do not drive on to the track unless there is room for them past it, and the rest do. With dead gates and an
+## officer there nobody does.
 func _track(c: Car, l: Lane, ahead: Car) -> float:
 	var x: Dictionary = l.rail.x
 	var left: float = l.rail.at - Railway.STOP - c.s
@@ -572,7 +646,7 @@ func _track(c: Car, l: Lane, ahead: Car) -> float:
 		if c.stopped > 2.0 and left < 3.0:
 			c.looked = true
 		return left
-	if ahead != null and left < 30.0 and fmod(c.pace * 1000.0, 1.0) < 0.85:
+	if ahead != null and left < 30.0 and (x.has("failed") or fmod(c.pace * 1000.0, 1.0) < 0.85):
 		var room: float = ahead.s - ahead.length - (l.rail.at + Railway.CLEAR)
 		if room > -Railway.STOP * 2.0 and room < c.length + GAP + 0.5 and ahead.v < 3.5:
 			return left
@@ -641,6 +715,16 @@ func _think(c: Car) -> void:
 		if c.beacon and l.site != null and l.length - c.s < 60.0 and l.site.aspect(l.ap) not in ["G", "GA"]:
 			# Through a red with care: slow enough to stop for whoever has not heard.
 			top = minf(top, sqrt(16.0 + 2.0 * 1.6 * (l.length - c.s)))
+		if not c.calls.is_empty():
+			var g := _call(c, l)
+			if g + GAP - 0.4 < gap:
+				gap = maxf(0.3, g + GAP - 0.4)
+				lead_v = 0.0
+		if paddles.has(c.lane) and not c.beacon:
+			var g: float = paddles[c.lane] - c.s
+			if g > maxf(-1.0, c.v * c.v / 9.0 - 1.0) and g + GAP - 0.4 < gap:
+				gap = maxf(g, 0.0) + GAP - 0.4
+				lead_v = 0.0
 		if closed.has(c.lane) and not c.beacon:
 			var g: float = closed[c.lane] - c.s
 			if g > 0.0 and g < gap:
@@ -727,6 +811,8 @@ func _think(c: Car) -> void:
 		elif by.z != 0.0:
 			c.dodge = by.z
 			top = minf(top, 11.0)
+		elif not c.calls.is_empty() and c.link.is_empty() and c.calls[0][0] == c.lane and float(c.calls[0][1]) - c.s < 22.0:
+			c.dodge = 0.7       # in to the kerb
 	var free := 1.0 - pow(c.v / maxf(top, 0.1), 4.0)
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2 * c.grip)))
 	var hold := pow(want / maxf(gap, 0.3), 2.0) if gap < 200.0 else 0.0
@@ -810,6 +896,11 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 		return true
 	var w: Dictionary = l.next[c.want]
 	var brake := c.v * c.v / (2.0 * 3.0 * maxf(c.grip, 0.3)) + c.v * 0.2
+	if officers.has(l.to):
+		var off: Officer = officers[l.to]
+		var said := off.word(l, left)
+		if said != "":
+			return _directed(c, l, w, left, brake, off, said)
 	if l.site != null and not l.ap.is_empty():
 		var see := l.site.aspect(l.ap, w.mv == "L" and l.is_left)
 		if see in ["G", "FY", "Y"] and w.mv == "L" and left < 3.0 and c.stopped > 2.0:
@@ -867,6 +958,34 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 	return left < 20.0 and _blocked(c, w, false)
 
 
+## Told by hand. It goes before whatever the signal or the sign says, and a driver who is waved on trusts it: with a
+## street that crosses waved on too, nobody looks.
+func _directed(c: Car, l: Lane, w: Dictionary, left: float, brake: float, off: Officer, said: String) -> bool:
+	if said == Officer.STOP or said == Officer.HOLD and w.mv == "L":
+		if c.owed > 0.0:
+			c.owed -= STEP
+			return _coming(c, l, w)
+		return left >= brake or c.v <= 3.0
+	if w.mv == "L" and left < 3.0 and c.stopped > 2.0:
+		c.owed = 2.0
+	if _full(w, c):
+		return true
+	if off.crossed(off.index(l)):
+		return false
+	if w.mv == "L":
+		return _yield(c, l, w, left)
+	return left < 25.0 and _blocked(c, w, true)
+
+
+## What an approach shows to the others who look: the officer's hand before the signal.
+func _shown(o: Lane) -> String:
+	if officers.has(o.to):
+		var said: String = officers[o.to].word(o)
+		if said != "":
+			return "R" if said == Officer.STOP or said == Officer.HOLD and o.is_left else "G"
+	return o.site.aspect(o.ap, o.is_left)
+
+
 ## On the yellow, for the left turn that has waited at the line all through the green: anybody still in its
 ## way, or too close to stop. Those who can stop will.
 func _coming(c: Car, l: Lane, w: Dictionary) -> bool:
@@ -914,6 +1033,13 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if o.cars.is_empty():
 			continue
 		var a: Car = o.cars[0]
+		if officers.has(l.to) and o.site != null:
+			# An officer is there, and has told this driver nothing: whoever was waved on goes first.
+			var see := _shown(o)
+			if see == "R":
+				continue
+			if see == "G" and a.want >= 0 and o.length - a.s < a.v * 5.0 + 8.0 and _cross(w, o.next[a.want]):
+				return true
 		# The turn passes on when the one whose turn it is cannot use it, for a wreck or a full street.
 		if a.waited > c.waited and c.waited < 12.0 and a.want >= 0 and _cross(w, o.next[a.want]):
 			return true
@@ -937,7 +1063,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if o.cars.is_empty() or int(d.e) == l.edge:
 			continue
 		if o.site != null:
-			var see := o.site.aspect(o.ap, o.is_left)
+			var see := _shown(o)
 			if see in ["R", "", "FR"]:
 				continue
 		elif o.stops and l.stops:
@@ -1044,7 +1170,7 @@ func _move(c: Car, index: int) -> void:
 		c.lane = w.to
 		_hold(c, nose)
 		var l := lane(c.lane)
-		c.want = _choose(l) if not c.beacon else int(c.route.get(l.id, _straight(l)))
+		c.want = _way(c, l) if not c.beacon else int(c.route.get(l.id, _straight(l)))
 		c.looked = false
 		_enter(l, c)
 	_place(c)
@@ -1062,6 +1188,15 @@ func _drift(c: Car, l: Lane) -> void:
 	if absf(c.lat) > 0.1 or c.v < 1.0 or int(c.s * 3.0) % 7 != 0:
 		return
 	var left := l.length - c.s
+	if not c.route.is_empty():
+		# A bus on a route moves over only when its lane does not go its way.
+		if not c.route.has(l.id):
+			for side: int in [l.right, l.left]:
+				if side >= 0 and c.route.has(side) and c.s > lane(side).starts and _change(c, l, side):
+					return
+		return
+	if bus_lanes.has(l.id) and left > 60.0 and l.left >= 0 and _change(c, l, l.left):
+		return
 	var mind := fposmod(c.pace * 1000.0 + c.length * 77.0 + c.lane * 0.37, 1.0)
 	for side: int in [l.left, l.right]:
 		if side < 0:
@@ -1072,7 +1207,7 @@ func _drift(c: Car, l: Lane) -> void:
 			if c.s > starts and c.s < starts + 60.0 and left > 14.0 and (mind < 0.24 if side == l.left else mind > 0.78):
 				if _change(c, l, side):
 					return
-		elif left > 70.0 and c.v > 5.0 and _rng.randf() < 0.004:
+		elif left > 70.0 and c.v > 5.0 and not bus_lanes.has(side) and _rng.randf() < 0.004:
 			if _change(c, l, side):
 				return
 
@@ -1097,7 +1232,7 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	c.lane = side
 	c.s = s
 	_hold(c, nose)
-	c.want = _choose(o)
+	c.want = _way(c, o)
 	_enter(o, c)
 	return true
 

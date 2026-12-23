@@ -30,11 +30,55 @@ const LIST := [
 	["map", "Map", "Tablet and help", KEY_M, 0],
 	["coach", "Walk me through it", "Tablet and help", KEY_H, 0],
 	["go_on", "Next walk-through step", "Tablet and help", KEY_G, 0],
+	["siren", "Lights, siren, off", "Ambulance", KEY_T, 0],
+	["plow_blade", "Blade down, up", "Snow plow", KEY_R, 0],
+	["plow_press", "Down pressure", "Snow plow", KEY_T, 0],
+	["plow_left", "Throw left", "Snow plow", KEY_COMMA, 0],
+	["plow_right", "Throw right", "Snow plow", KEY_PERIOD, 0],
+	["plow_wing", "Wing", "Snow plow", KEY_Y, 0],
+	["plow_scraper", "Scraper", "Snow plow", KEY_U, 0],
+	["plow_spread", "Spreader", "Snow plow", KEY_O, 0],
+	["plow_rate", "Salt rate", "Snow plow", KEY_K, 0],
+	["plow_wide", "One lane, two", "Snow plow", KEY_N, 0],
+	["plow_sand", "Salt, sand mix", "Snow plow", KEY_J, 0],
+	["plow_brine", "Brine", "Snow plow", KEY_I, 0],
+	["trash_pto", "Pump", "Garbage truck", KEY_T, 0],
+	["trash_pack", "Pack", "Garbage truck", KEY_U, 0],
+	["trash_reverse", "Reverse the packer", "Garbage truck", KEY_O, 0],
+	["trash_stop", "Stop the packer", "Garbage truck", KEY_Z, 0],
+	["trash_throttle", "Fast idle", "Garbage truck", KEY_Y, 0],
+	["trash_key", "Tailgate key", "Garbage truck", KEY_K, 0],
+	["trash_gate_up", "Tailgate up", "Garbage truck", KEY_PAGEUP, 0],
+	["trash_gate_down", "Tailgate down", "Garbage truck", KEY_PAGEDOWN, 0],
+	["trash_eject_out", "Blade out", "Garbage truck", KEY_HOME, 0],
+	["trash_eject_in", "Blade in", "Garbage truck", KEY_END, 0],
+	["trash_horn", "Horn", "Garbage truck", KEY_N, 0],
+	["trash_beacon", "Beacon", "Garbage truck", KEY_J, 0],
+	["arm_out", "Arm out", "Garbage truck, side arm", KEY_KP_6, 0],
+	["arm_in", "Arm in", "Garbage truck, side arm", KEY_KP_4, 0],
+	["arm_up", "Lift", "Garbage truck, side arm", KEY_KP_8, 0],
+	["arm_down", "Lower", "Garbage truck, side arm", KEY_KP_2, 0],
+	["arm_grip", "Grip", "Garbage truck, side arm", KEY_KP_0, 0],
+	["arm_let_go", "Let go", "Garbage truck, side arm", KEY_KP_PERIOD, 0],
+	["arms_up", "Arms up", "Garbage truck, front arms", KEY_KP_8, 0],
+	["arms_down", "Arms down", "Garbage truck, front arms", KEY_KP_2, 0],
+	["forks_back", "Forks back", "Garbage truck, front arms", KEY_KP_6, 0],
+	["forks_forward", "Forks forward", "Garbage truck, front arms", KEY_KP_4, 0],
 ]
+## Groups that are only for one vehicle. The same key may do something else in another one.
+const VEHICLES := ["Ambulance", "Snow plow", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
+## What does nothing at the wheel, so a key of the plow or the garbage truck may be the same.
+const ON_FOOT := ["run", "crouch", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
+
+## Keys whose own names are long or odd.
+const SHORT := {KEY_COMMA: ",", KEY_PERIOD: ".", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn", KEY_KP_0: "Num 0", KEY_KP_1: "Num 1", KEY_KP_2: "Num 2", KEY_KP_3: "Num 3", KEY_KP_4: "Num 4", KEY_KP_5: "Num 5", KEY_KP_6: "Num 6", KEY_KP_7: "Num 7", KEY_KP_8: "Num 8", KEY_KP_9: "Num 9", KEY_KP_PERIOD: "Num ."}
+
+static var times := 0               # goes up when the keys change: what shows them looks at it
 
 
 ## Tells the engine about every key, with the player's own choices in `own`: action to key.
 static func set_up(own: Dictionary) -> void:
+	times += 1
 	for a: Array in LIST:
 		if InputMap.has_action(a[0]):
 			InputMap.action_erase_events(a[0])
@@ -58,6 +102,8 @@ static func title(action: String) -> String:
 
 
 static func name_of(code: int) -> String:
+	if SHORT.has(code):
+		return SHORT[code]
 	if code in [KEY_CTRL, KEY_SHIFT, KEY_ALT, KEY_TAB, KEY_SPACE, KEY_ESCAPE] or DisplayServer.get_name() == "headless":
 		return OS.get_keycode_string(code)
 	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(code as Key))
@@ -67,13 +113,31 @@ static func name_of(code: int) -> String:
 static func fill(text: String) -> String:
 	if "{" in text:
 		for a: Array in LIST:
-			text = text.replace("{%s}" % a[0], title(a[0]))
+			var at := "{%s}" % a[0]
+			if at in text:
+				text = text.replace(at, title(a[0]))
 	return text
 
 
-## The action that already has a key, other than `but`.
+## The action that already has a key, other than `but`, and gets in its way.
 static func taken(code: int, but: String) -> String:
+	var mine: Array = []
 	for a: Array in LIST:
-		if a[0] != but and of(a[0]) == code:
+		if a[0] == but:
+			mine = a
+	for a: Array in LIST:
+		if a[0] != but and of(a[0]) == code and (mine.is_empty() or _meet(a, mine)):
 			return a[0]
 	return ""
+
+
+## Whether two actions of LIST can be wanted at the same moment.
+static func _meet(a: Array, b: Array) -> bool:
+	var g: String = a[2]
+	var h: String = b[2]
+	if g == h or not (g in VEHICLES or h in VEHICLES):
+		return true
+	if g in VEHICLES and h in VEHICLES:
+		return "Garbage truck" in [g, h] and g.begins_with("Garbage") and h.begins_with("Garbage")
+	# The siren also works from beside the ambulance.
+	return "Ambulance" in [g, h] or not (a[0] in ON_FOOT or b[0] in ON_FOOT)

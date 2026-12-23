@@ -46,11 +46,27 @@ export class Building {
   dev(id, x, y, z, face, extra = {}) { this.m.devices.push({ id, at: [r2(x), r2(y), r2(z)], face, ...extra }); }
 
   write(path) {
+    apart(this.m);
     const text = JSON.stringify(this.m, null, 1);
     JSON.parse(text);
     writeFileSync(path, text + "\n");
     return this.m;
   }
+}
+
+/** A detector and a sprinkler head that fell on the same spot: the detector moves off it, along the longer side of its room. */
+export function apart(m) {
+  const heads = m.devices.filter((d) => /^sprinkler_(?!alarm)/.test(d.id));
+  let n = 0;
+  for (const d of m.devices) {
+    if (!/^(smoke|heat)_/.test(d.id) || d.face !== "down") continue;
+    if (!heads.some((h) => Math.hypot(...h.at.map((v, i) => v - d.at[i])) < 0.3)) continue;
+    const q = m.floors.flatMap((f) => f.rooms.filter((r) => d.at[1] > f.y && d.at[1] < f.y + (r.ceiling_height ?? f.height) + 0.1 && d.at[0] > r.rect[0] && d.at[0] < r.rect[2] && d.at[2] > r.rect[1] && d.at[2] < r.rect[3])).at(-1)?.rect;
+    const i = q && q[3] - q[1] > q[2] - q[0] ? 2 : 0;
+    d.at[i] = r2(d.at[i] + 0.6);
+    n++;
+  }
+  return n;
 }
 
 const IN = 0.3;    // a wall device sits this far into the room from the room's edge

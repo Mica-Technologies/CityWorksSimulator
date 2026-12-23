@@ -58,7 +58,7 @@ func _fitting() -> String:
 func _key(what: String, way := 0) -> String:
 	for k: Array in TrashTruck.KEYS + TrashTruck.KEYS_SIDE + TrashTruck.KEYS_FRONT:
 		if k[1] == what and (way == 0 or k[2] == way):
-			return OS.get_keycode_string(k[0]).replace("Kp ", "Num ")
+			return Keys.title(k[0])
 	return ""
 
 
