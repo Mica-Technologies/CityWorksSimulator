@@ -15,7 +15,7 @@ const LEAN := 0.42                  # radians, as far over as anybody goes
 const STEP_UP := 0.24               # a kerb
 const RISE := 0.34                  # more than this just ahead is stairs, or a loading dock
 const DROP := 0.42
-const EYE := Vector3(0, 1.64, 0.26)
+const EYE := Vector3(0, 1.62, -0.13)     # over the neck of whoever leans on the bars
 const FALL := 4.2                   # hitting something faster than this throws the rider
 
 signal fell(why: String)
@@ -256,6 +256,7 @@ func get_on(p: Player) -> void:
 	p.face(0.0, -0.20)
 	use.collision_layer = 0
 	_helmet.visible = false
+	view.seat_me(true)
 	_roll.play()
 	_clicks.play()
 	carry()
@@ -287,6 +288,7 @@ func _let_go() -> void:
 	steer = 0.0
 	lean = 0.0
 	view.park()
+	view.seat_me(false)
 	_helmet.visible = true
 	_roll.stop()
 	_clicks.stop()

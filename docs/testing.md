@@ -8,9 +8,18 @@ node tools/test.mjs
 ```
 
 This loads every script and then runs almost everything that needs no screen, several at a time. It takes the path to
-Godot and how many to run at once, in that order; it always runs all of them. Otherwise it looks for `GODOT` in the
-environment, then for `godot` on the path. What each test printed is in `export/test-logs`. The same command runs on
-GitHub for every pull request.
+Godot and how many to run at once, in that order. Otherwise it looks for `GODOT` in the environment, then for `godot`
+on the path. What each test printed is in `export/test-logs`. Nothing is tried twice.
+
+| | |
+|---|---|
+| `--list` | names every part, and runs nothing |
+| `--only=fuel,metro` | only the parts whose names begin so |
+| `--shard=2/6` | one share of six |
+
+The same command runs on GitHub for every pull request, in shares on several computers: see [releasing](releasing.md).
+What there is of some kinds is read from the scripts themselves, so a new one is run without a change to the tool: the
+trades of `share_city_test`, the kinds of tow and medical call, and the trades of `--auto=resume`.
 
 For one test, use its line from the tables below. There are two kinds:
 
@@ -103,7 +112,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 | The street is in order | `--auto=parking` (with `--from=0`, `1` and `2`): the truck stands on its wheels at 72 signals. `--auto=walkers`: nobody walks through a pole, and a crosswalk signal shows hand, countdown and walk. `--auto=reach` also throws every switch and checks its lever against the label |
 | The stations and shops | `--auto=bases`: the engine leaves its house and is backed in again, and pictures of each place (`--only=<place>` for one, `--only=clear` checks only that nothing blocks the way in the crews' buildings) |
 | Driving is smooth | `godot --headless --path game res://scenes/smooth_test.tscn -- --test`: the truck, the view from its seat and other players' trucks move by the same amount in every picture at 45 to 144 a second, whatever is put somewhere is there at once, and signals take turns without losing time. `--auto=drive`: a minute at 47 mph, half downtown and half in a suburb, with the player's keys; prints the frame times (`DRIVE` lines) and fails when many frames stand out or the view moves unevenly. `--who=1` says whose time the longest frames were, `--rough=1` leaves the movement between steps out, `--vsync=0` does not wait for the screen, `--seconds=` for each half. Needs a screen of its own to mean much: run it alone, and compare two versions in turn |
-| The view from the seat | `--auto=cabs`: sits in every vehicle in turn at a stop line, by day and after dark, and takes pictures ahead, left, right, at the dash and up at the signal (`p_cab_*`). Fails when there is no roof over the driver, when something stands right before the eyes, when no signal over the street can be seen, or when the wheel or a gauge does not move. Prints what each cab costs. `--only=van` for one, `--quick=1` for the view ahead by day only |
+| The view from the seat | `--auto=cabs`: sits in every vehicle in turn at a stop line, and on the work bicycle, by day and after dark, and takes pictures ahead, left, right, at the dash and up at the signal (`p_cab_*`). Fails when there is no roof over the driver, when something stands right before the eyes, when no signal over the street can be seen, when the wheel or a gauge does not move, when the speed is written over the dials, or when a packing plate reaches into the cab. Prints what each cab costs. `--only=van,bike` for some, `--quick=1` for the view ahead by day only |
 | Shapes and looks | `godot --headless --path game res://scenes/looks_test.tscn -- --test`: vehicles, street lights and the fallen limb have sound faces that look outward and keep their size, and what hangs high in the shops is in nothing's way. With `--city`: the front page has a clear view and the lights near the eye change over (needs a built map). How it looks: `--auto=title`, `--auto=bases`, `--auto=parking`, and `--gear=` with `car:bus`, `car:truck` and `car:bucket` in its list |
 
 ## Playing together
@@ -152,12 +161,12 @@ Two more take pictures and test nothing: `--gear=<file>` for vehicles, people an
 
 | | |
 |---|---|
-| `bus_city_test`, `medic_city_test` | whole calls in the city, without a window |
-| `utility_test` with `--places` | needed after a change to the map |
-| `share_city_test --only=police`, and `--only=fire` | the other trades it knows are in it. It has nothing for life safety, tow, medic, bus, metro or the dispatcher |
-| `tow_test --city=` for the kinds other than `crash`, `battery`, `illegal` and `stuck` | `--city=all` in it sets every kind up |
-| `building_count` | prints numbers and has nothing to fail |
-| everything started with `--auto=` | needs a screen, apart from the few that say otherwise |
+| `utility_test` with `--places` | the whole sweep, needed after a change to the map |
+| `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then |
+| `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
+| `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
+| `--auto=resume` for a trade whose job starts over after a save | it joins by itself once the trade has a `pack_job`. `--list` names those that are waiting |
+| everything else started with `--auto=` | needs a screen, apart from the few that say otherwise |
 
 ## Good to know
 

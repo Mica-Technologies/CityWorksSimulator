@@ -17,6 +17,9 @@ var driver: Player = null:
 			cab = CabKit.fit(self)
 		if cab:
 			cab.seat(v != null)
+		if dials:
+			dials.set_process(v != null)
+var dials: DashDials = null          # its speedometer and fuel gauge
 var cab: CabKit = null               # its inside, while somebody sits there
 var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
@@ -128,6 +131,11 @@ func be_line_truck() -> Array[Usable]:
 	for s: float in [-1.0, 1.0]:
 		out.append(Usable.make(self, Vector3(s * 1.17, 1.25, 2.55), Vector3(0.14, 1.1, 0.95), "Gear locker"))
 	return out
+
+
+## Whether the driver has the speedometer in view just now.
+func dials_seen() -> bool:
+	return dials != null and driver != null and dials.seen(driver.cam)
 
 
 func put(at: Vector3, heading: Vector3) -> void:
