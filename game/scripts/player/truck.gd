@@ -7,6 +7,7 @@ const BASE := 4.4
 const REACH := 13.0
 const ARMS := Vector2(6.4, 7.6)      # the two arms of the boom
 
+var eyes := SEAT                    # where the driver's eyes are
 var speed := 0.0
 var steer := 0.0
 var driver: Player = null

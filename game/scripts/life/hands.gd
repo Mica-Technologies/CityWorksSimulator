@@ -265,7 +265,7 @@ func spec() -> Dictionary:
 		Held.EXTINGUISHER:
 			return EXTINGUISHERS[ext_id]
 		Held.NOZZLE:
-			return NOZZLE
+			return hose.nozzle() if hose else NOZZLE
 	return {}
 
 
@@ -274,7 +274,7 @@ func squeezing() -> bool:
 		return false
 	if squeeze_override:
 		return true
-	return LifeState.mouse_captured() and Input.is_action_pressed("place")
+	return LifeState.mouse_captured() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 
 
 ## Whether a stream comes out now, and why not (for the HUD).
@@ -283,7 +283,7 @@ func can_spray() -> bool:
 		Held.EXTINGUISHER:
 			return not pin_in and charge > 0.0
 		Held.NOZZLE:
-			return hose != null and hose.charged() and has_water()
+			return hose != null and hose.charged() and (hose.own_water or has_water())
 	return false
 
 
@@ -315,7 +315,9 @@ func fire_step(fw: FireWorld, dt: float) -> void:
 		charge = maxf(0.0, charge - dt / s.seconds)
 		if charge <= 0.0:
 			_say("The extinguisher is empty")
-	var r: Dictionary = fw.sim.apply_agent(aim_point(), s.radius, s.agent, dt, s.lps)
+	var r: Dictionary = fw.sim.apply_agent(aim_point(), s.radius, s.agent, dt, s.lps, s.get("strength", 1.0))
+	if s.has("cools"):
+		fw.sim.cool(aim_point(), s.lps * s.cools, dt)
 	last_effect = r.effect
 	if r.cells > 0:
 		last_spray = fw.sim.time

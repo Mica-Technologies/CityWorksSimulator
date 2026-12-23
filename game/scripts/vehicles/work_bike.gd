@@ -15,7 +15,7 @@ const LEAN := 0.42                  # radians, as far over as anybody goes
 const STEP_UP := 0.24               # a kerb
 const RISE := 0.34                  # more than this just ahead is stairs, or a loading dock
 const DROP := 0.42
-const EYE := Vector3(0, 1.64, 0.10)
+const EYE := Vector3(0, 1.64, 0.26)
 const FALL := 4.2                   # hitting something faster than this throws the rider
 
 signal fell(why: String)
@@ -54,7 +54,7 @@ func _ready() -> void:
 	view.park()
 	_helmet = MeshInstance3D.new()
 	_helmet.mesh = _helmet_mesh()
-	_helmet.position = Vector3(0.20, 0.99, -0.27)
+	_helmet.position = Vector3(0.26, 0.98, -0.42)     # over the right grip, as the bars stand when parked
 	_helmet.rotation = Vector3(0.5, 0.0, -0.9)
 	_helmet.visibility_range_end = 60.0
 	view.add_child(_helmet)
@@ -252,7 +252,7 @@ func get_on(p: Player) -> void:
 	p.velocity = Vector3.ZERO
 	p.collision_layer = 0
 	p.collision_mask = 0
-	p.face(0.0, -0.10)
+	p.face(0.0, -0.20)
 	use.collision_layer = 0
 	_helmet.visible = false
 	_roll.play()
