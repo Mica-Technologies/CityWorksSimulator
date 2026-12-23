@@ -96,6 +96,7 @@ var _near_sum := 0.0
 var _into := {}                             # node -> lanes that end there
 var _edges_at := {}                         # map square -> edges
 var _on_node := {}                          # node -> cars on a way across it
+var wheels: Array[Vector3] = []             # and all they sit in, moving or not, two for each: middle, and way, half its length ahead
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
@@ -1425,7 +1426,23 @@ func _sense(s: SignalSite) -> void:
 				break
 		if not on and not riders.guests.is_empty():
 			on = riders.over(l, a, q.len)
+		if not on and not wheels.is_empty():
+			on = _player_over(s, l, a, q.len)
 		q.seen = on or q.get("stuck", false)
+
+
+## Whether what a player drives is over a place in a lane.
+func _player_over(s: SignalSite, l: Lane, a: float, long: float) -> bool:
+	for i in range(0, wheels.size(), 2):
+		var at := wheels[i]
+		if absf(at.x - s.at.x) > 130.0 or absf(at.z - s.at.z) > 130.0 or absf(at.y - s.at.y) > 8.0:
+			continue
+		var half := wheels[i + 1].length()
+		var way := wheels[i + 1] / half
+		var d := point(l.pts, l.cum, clampf(a + long * 0.5, 0.0, l.length)) - at
+		if absf(d.dot(way)) < half + long * 0.5 and absf(d.x * way.z - d.z * way.x) < 1.5:
+			return true
+	return false
 
 
 ## Where a car is in this picture, between its last two steps: for whatever is drawn on it or in place of it.

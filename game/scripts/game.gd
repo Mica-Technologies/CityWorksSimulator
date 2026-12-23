@@ -716,6 +716,12 @@ func _process(delta: float) -> void:
 	list.append_array(main.dress.turnout.obstacles())
 	main.traffic.obstacles = list
 	main.traffic.driven.clear()
+	main.traffic.wheels.clear()
+	if player.truck:
+		main.traffic.wheels.append_array([truck.global_position, -truck.global_basis.z * (truck.half() if truck is CityBus else 3.6)])
+	for m: Mate in Party.mates.values():
+		if is_instance_valid(m) and m.driving:
+			main.traffic.wheels.append_array([m.truck_at.origin, -m.truck_at.basis.z.normalized() * 3.6])
 	if player.truck and absf(truck.speed) > 1.5:
 		var ahead := -truck.global_basis.z
 		main.traffic.driven.append_array([truck.global_position, ahead * truck.speed, ahead * (truck.half() if truck is CityBus else 3.6)])

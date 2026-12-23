@@ -42,6 +42,7 @@ func _ready() -> void:
 	_cleared()
 	_gives_way()
 	_by_hand()
+	_seen_by_loops()
 	_flow()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -260,6 +261,26 @@ func _gives_way() -> void:
 	traffic.driven.clear()
 	check(tried > 10 and seen == tried, "drivers at a stop sign wait for a player who comes: %d of %d" % [seen, tried])
 	check(early == 0 and gone == 0, "but not for one far off or already past: %d, %d" % [early, gone])
+
+
+## A signal knows that a player waits there: every lane's detector at the line sees what they sit in, and only that lane's.
+func _seen_by_loops() -> void:
+	var tried := 0
+	var seen := 0
+	var beside := 0
+	for s: SignalSite in signals.sites.slice(0, 40):
+		for q in s.ctl.detectors:
+			var l := traffic.lane(q.lane)
+			if float(q.at) < -12.0 or l.pts.size() < 2 or not l.cars.is_empty():
+				continue
+			var h := (l.pts[-1] - l.pts[-2]).normalized()
+			tried += 1
+			traffic.wheels.assign([l.pts[-1] - h * 4.5, h * 3.6])
+			seen += int(traffic._player_over(s, l, l.length + q.at, q.len))
+			traffic.wheels[0] += h.cross(Vector3.UP) * 3.3
+			beside += int(traffic._player_over(s, l, l.length + q.at, q.len))
+	traffic.wheels.clear()
+	check(tried > 50 and seen == tried and beside == 0, "detectors see a player who waits: %d of %d, and %d from the next lane" % [seen, tried, beside])
 
 
 ## What an officer says to a bus goes before the signal.
