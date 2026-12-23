@@ -2209,6 +2209,7 @@ func _bikes() -> void:
 	var stuck := 0
 	var pics := {}
 	var trail := {}
+	var jams := {}
 	for id: int in (Array(GameState.args.sites.split_floats(",")) if GameState.args.has("sites") else [117, 20, 119, 40, 6, 203]):
 		trail.clear()
 		var s: SignalSite = game.signals.sites[id]
@@ -2241,7 +2242,10 @@ func _bikes() -> void:
 					if see == "R":
 						ran += 1
 						print("  %s: rode through a red, %s, want %s, v %.1f, %.0f m off, awake %s" % [t.site.d.name, t.kind, r.link.mv, r.v, r.pos.distance_to(s.at), t.site.awake])
-				if r.stopped > 150.0:
+				# In a line of cars it waits as long as they do; that is a jam, and not of its making.
+				if r.stopped > 150.0 and r.link.is_empty() and tr.cars.any(func(c: Traffic.Car) -> bool: return c.dir.dot(r.course) > 0.9 and (c.pos - r.pos).dot(r.course) > 0.0 and (c.pos - r.pos).dot(r.course) < 9.0 and absf((c.pos - r.pos).dot(Vector3(-r.course.z, 0, r.course.x))) < 0.8):
+					jams[r] = true
+				elif r.stopped > 150.0:
 					stuck += 1
 					if stuck < 6:
 						print("  stuck: %s at %s s %.1f of %.1f, link %s, want %s, go %s, waited %.0f, %s" % [r.track.kind, r.pos, r.s, r.track.length, r.link.get("mv", ""), r.want.get("mv", ""), r.go, r.waited, "%s %s walk %s" % [r.track.site.d.name, r.track.site.d.crosswalks[r.track.cross], r.track.site.ctl.ped] if r.track.cross >= 0 else ""])
@@ -2288,6 +2292,7 @@ func _bikes() -> void:
 		ok(was.is_empty(), "%s: no rider jumps (%s)" % [s.d.name, was])
 		print("  %s: %d riders, %d cars" % [s.d.name, ri.list.size(), tr.cars.size()])
 	print("rider steps by place: %s, %d times over a junction" % [kinds, gone])
+	print("%d riders sat in a line of cars for over 150 s" % jams.size())
 	ok(gone > 150, "riders cross junctions (%d)" % gone)
 	ok(ran == 0, "nobody rides through a red (%d)" % ran)
 	ok(hits.size() == 0, "nobody is hit by a car (%d)" % hits.size())

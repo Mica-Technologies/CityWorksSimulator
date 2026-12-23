@@ -518,7 +518,7 @@ func _think(r: Rider) -> void:
 		var turned := c.dir.dot(f)
 		var half := (absf(turned) * c.length + absf(c.dir.dot(side)) * 1.9) * 0.5
 		var wide := (absf(c.dir.dot(side)) * c.length + absf(turned) * 1.9) * 0.5
-		if c.stopped > 6.0 and (not r.link.is_empty() or turned < -0.3) and ahead > -half - LONG and ahead - half < 5.0:
+		if (c.stopped > 6.0 or r.stopped > 12.0 and c.v < 0.5) and (not r.link.is_empty() or turned < -0.3) and ahead > -half - LONG and ahead - half < 5.0:
 			# Stuck in the middle of the junction, or face to face, as like as not for this very rider.
 			var off := to.dot(side) + r.lat
 			blocks.append(Vector2(off, wide + WIDE + 0.25))
@@ -542,10 +542,10 @@ func _think(r: Rider) -> void:
 			blocks.append(Vector2(across + r.lat, size + WIDE + 0.35))
 			in_line = in_line or absf(across + r.lat) < size + WIDE + 0.3
 	r.around = in_line and (r.around or r.stopped > 3.0)
-	r.walks = r.around and (r.walks or r.stopped > 30.0)
+	r.walks = r.around and r.link.is_empty() and (r.walks or r.stopped > 30.0)
 	if r.around:
 		# The nearest line that is clear of them all.
-		for k in 41:
+		for k in (64 if r.walks else 41):
 			var x := (k + 1) / 2 * (0.2 if k % 2 else -0.2) if not r.walks else k * 0.1
 			if not blocks.any(func(b: Vector2) -> bool: return absf(b.x - x) < b.y):
 				r.aside = x

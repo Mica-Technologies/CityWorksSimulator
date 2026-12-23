@@ -155,7 +155,7 @@ func _place(w: Walker, line: Array[Vector3]) -> void:
 
 ## Bends the way round the signal's own poles, on the side the middle of the sidewalk is.
 func _round(w: Walker, line: Array[Vector3]) -> void:
-	for turn in 4:
+	for turn in 9:
 		var clear := true
 		for q: Dictionary in w.site.d.poles:
 			var at := Vector2(q.p[0], q.p[2])
