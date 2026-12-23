@@ -22,6 +22,7 @@ func _ready() -> void:
 	_walks()
 	_posts()
 	_street()
+	_shared()
 	_blocks()
 	_shifted()
 	_told()
@@ -190,7 +191,7 @@ func _site(t: Traffic, app: String, cls := "collector", s0 := 180.0) -> ZoneSite
 	var w := Ground.new()
 	w.net = t.net
 	add_child(w)
-	var g := ZonePlan.shape(app, cls, int(t.net.edges[0].mph), false, ZoneCrew.LONG[app])
+	var g := ZonePlan.shape(app, cls, int(t.net.edges[0].mph), false, ZoneCrew.LONG.get(app, 24.0))
 	var z := ZoneSite.lay(self, w, t, 0, 1.0, s0, g)
 	z.fill()
 	return z
@@ -280,6 +281,52 @@ func _street() -> void:
 	z.clear()
 	check(t.rules.is_empty() and t.flags.is_empty(), "nothing is left in the traffic")
 	t.queue_free()
+
+
+## One lane both ways, minutes on end: by paddles, by turns on a quiet street, and with both ends showing SLOW by mistake.
+## No two cars are ever in one place, nobody drives in against the others, and both ways get through.
+func _shared() -> void:
+	# The watcher itself: two cars nose to nose, side by side, and through each other.
+	var a := Traffic.Car.new()
+	var b := Traffic.Car.new()
+	a.dir = Vector3.RIGHT
+	b.dir = Vector3.LEFT
+	b.pos = Vector3(5.0, 0, 0)
+	check(not LaneWatch.touch(a, b), "nose to nose is not touching")
+	b.pos = Vector3(1.0, 0, 3.3)
+	check(not LaneWatch.touch(a, b), "nor is side by side")
+	b.pos = Vector3(3.0, 0, 0.8)
+	check(LaneWatch.touch(a, b), "but through each other is")
+	for how: String in ["paddles", "turns", "both slow", "nobody there"]:
+		for seed_ in [1, 2, 3, 4]:
+			var t := _city()
+			t._rng.seed = seed_
+			seed(seed_)
+			var z := _site(t, "yield" if how == "turns" else "flag")
+			if z.flags == null:
+				check(false, "%s: the lane is shared" % how)
+				return
+			z.flags._rng.seed = seed_
+			var w := LaneWatch.on(t)
+			var gone := [0, 0]
+			for r in z.flags.rules:
+				r.rate = 9.0
+			_run(t, z, 420.0, func(at: float) -> void:
+				if how == "paddles":
+					z.flags.think(Traffic.STEP)
+				elif how == "both slow":
+					z.flags.show_(0, false)
+					z.flags.show_(1, fmod(at, 50.0) < 8.0)
+				elif how == "nobody there":
+					z.flags.show_(0, false)
+					z.flags.show_(1, false)
+				w.look())
+			for i in 2:
+				gone[i] = z.flags.rules[i].through
+			check(w.bad.is_empty(), "%s, seed %d: %d times: %s" % [how, seed_, w.bad.size(), w.bad.slice(0, 3)])
+			check(gone[0] > 12 and gone[1] > 12, "%s, seed %d: both ways get through: %s" % [how, seed_, gone])
+			z.clear()
+			t.queue_free()
 
 
 ## Three short blocks in a row, the middle one drawn the other way: signs go on the next block, and never in a crossing.

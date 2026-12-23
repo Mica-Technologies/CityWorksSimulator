@@ -20,6 +20,9 @@ class Rule:
 	var lat := 0.0
 	var flagged := false
 	var stop := true                 # what the paddle shows
+	var turns := false               # nobody flags: drivers take turns by themselves
+	var own := false                 # this way has the shared lane. Never both, whatever the paddles say.
+	var held_ := 0.0                 # for how long
 	var rate := 0.0                  # extra cars a minute
 	var other: Rule
 	# What is seen of the cars.
@@ -55,13 +58,27 @@ class Rule:
 			return 999.0
 		if stop:
 			# Too late for them: the one behind stops.
-			return 999.0 if left < c.v * c.v / 8.0 - 1.0 and c.v > 4.0 else maxf(left, 0.0)
-		if other.inside > 0 or c.v < 0.5 and t < (0.5 if waved else 2.0):
+			return 999.0 if late(c) else maxf(left, 0.0)
+		# One lane, one way at a time. Who comes to it when it is empty takes it, and the others wait for the last of them.
+		if own and other.queue > 0 and held_ > 25.0 and (turns or not other.stop) and not late(c):
+			return maxf(left, 0.0)
+		if other.own or other.inside > 0:
+			return maxf(left, 0.0)
+		if not own and left < 45.0:
+			own = true
+			held_ = 0.0
+		if c.v < 0.5 and not turns and t < (0.5 if waved else 2.0):
 			return maxf(left, 0.0)
 		return 999.0
 
+	## Too close and too fast to stop any more: as good as inside.
+	func late(c: Traffic.Car) -> bool:
+		var left := hold - c.s
+		return c.v > 4.0 and left > -0.6 and left < c.v * c.v / 8.0 - 1.0
+
 	func look(l: Traffic.Lane, dt: float) -> void:
 		t += dt
+		held_ += dt
 		queue = 0
 		near = 0
 		inside = 0
@@ -75,12 +92,18 @@ class Rule:
 					newest = c
 				elif c.v < 3.0:
 					past += 1
+			elif late(c) and (stop or own):
+				inside += 1
 			elif c.v < 1.2 and hold - c.s < 8.0 + queue * 9.5:
 				queue += 1
 			elif hold - c.s < 90.0:
 				near += 1
 			if c.beacon and c.s < hold + 0.6 and hold - c.s < 70.0:
 				siren = true
+		if inside > 0 and not other.own:
+			own = true
+		elif own and inside == 0 and (stop or queue + near == 0 or held_ > 25.0 and other.queue > 0):
+			own = false
 		if newest and newest.uid != last and newest.s - hold < 30.0:
 			last = newest.uid
 			last_name = FlagZone.describe(newest)
@@ -149,7 +172,7 @@ static func make(traffic: Traffic, z: ZoneSite) -> FlagZone:
 	var half := float(g.middle) + float(g.lane) / 2.0
 	var from := ZonePlan.start(g)
 	var to := ZonePlan.finish(g)
-	var flagged: bool = g.app == "flag"
+	var flagged: bool = g.app in ["flag", "yield"]
 	var shove := maxf(0.0, 0.2 - float(g.line))      # cones past the middle: everybody keeps farther over
 	for i in 2:
 		var way := 1.0 if i == 0 else -1.0
@@ -160,7 +183,8 @@ static func make(traffic: Traffic, z: ZoneSite) -> FlagZone:
 		var l := traffic.lane(r.lane)
 		var here := func(u: float) -> float: return along(l, z.at_(u, half * way))
 		r.flagged = flagged
-		r.stop = flagged
+		r.turns = g.app == "yield"
+		r.stop = g.app == "flag"
 		if flagged:
 			r.hold = here.call(from - ZonePlan.LINE if i == 0 else to + ZonePlan.LINE)
 			r.out = here.call(to + 4.0 if i == 0 else from - ZonePlan.LINE - 1.0)
@@ -256,7 +280,7 @@ func _send(traffic: Traffic, i: int) -> void:
 			continue
 		var l := traffic.lane(q[0])
 		var at: Vector3 = Traffic.along(l.pts, l.cum, q[2])[0]
-		if at.distance_to(traffic.focus) < 95.0 or l.cars.any(func(c: Traffic.Car) -> bool: return absf(c.s - float(q[2])) < 14.0):
+		if at.distance_to(traffic.focus) < 95.0 or l.cars.any(func(c: Traffic.Car) -> bool: return c.s > float(q[2]) - 14.0 and c.s - c.length < float(q[2]) + 14.0):
 			continue
 		traffic.add_car(q[0], q[2], q[1])
 		return
@@ -281,6 +305,8 @@ func empty(i: int) -> bool:
 
 ## The flaggers who are not the player: both of them, or the one at the far end from `mine`.
 func think(dt: float, mine := -1) -> void:
+	if rules[0].turns:
+		return
 	if mine < 0:
 		var r := rules[turn]
 		var o := rules[1 - turn]
@@ -333,7 +359,7 @@ func radio(mine: int) -> void:
 func tell() -> Array:
 	var out := [sirens, siren_way]
 	for r in rules:
-		out.append([r.lane, r.hold, r.out, r.a, r.b, r.lat, r.flagged, r.stop, r.waved, r.rate])
+		out.append([r.lane, r.hold, r.out, r.a, r.b, r.lat, r.flagged, r.stop, r.waved, r.rate, r.turns])
 	return out
 
 
@@ -343,7 +369,7 @@ func hear(d: Variant, lanes: int) -> bool:
 		return false
 	for i in 2:
 		var q: Variant = d[i + 2]
-		if not q is Array or q.size() != 10 or int(q[0]) < 0 or int(q[0]) >= lanes:
+		if not q is Array or q.size() != 11 or int(q[0]) < 0 or int(q[0]) >= lanes:
 			return false
 		var r := rules[i]
 		if r.stop != q[7]:
@@ -358,6 +384,7 @@ func hear(d: Variant, lanes: int) -> bool:
 		r.stop = q[7]
 		r.waved = q[8]
 		r.rate = clampf(q[9], 0.0, 30.0)
+		r.turns = q[10]
 	sirens = int(d[0])
 	siren_way = clampi(int(d[1]), 0, 1)
 	return true

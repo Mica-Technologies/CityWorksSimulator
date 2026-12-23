@@ -23,6 +23,7 @@ func _ready() -> void:
 
 func _go() -> void:
 	var part: String = GameState.args.auto
+	var watch := LaneWatch.on(game.main.traffic)
 	if part == "menus":
 		await _menus()
 	elif part == "title":
@@ -141,6 +142,8 @@ func _go() -> void:
 	else:
 		await game.begin("practice")
 		await call("_" + part)
+	if is_instance_valid(watch):
+		ok(watch.bad.is_empty(), "nobody meets anybody in a shared lane: %d times %s" % [watch.bad.size(), watch.bad.slice(0, 6)])
 	print("play %s: %d checks, %d failed, fps %d" % [part, checks, fails, Engine.get_frames_per_second()])
 	get_tree().quit(1 if fails else 0)
 

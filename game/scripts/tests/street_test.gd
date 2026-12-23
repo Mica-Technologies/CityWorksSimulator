@@ -30,8 +30,10 @@ func _ready() -> void:
 	if game and game.ready_:
 		await game.begin("practice")
 		game.player.frozen = false
+		var watch := LaneWatch.on(game.main.traffic)
 		await call("_" + trade)
 		await _skip()
+		ok(watch.bad.is_empty(), "nobody meets anybody in a shared lane: %d times %s" % [watch.bad.size(), watch.bad.slice(0, 6)])
 	print("street %s: %d checks, %d bad" % [trade, n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -154,6 +156,45 @@ func _zones(kind: String, times: int) -> void:
 		c.give_up()
 		await get_tree().process_frame
 	ok(found == times and streets.size() > 3, "%s: %d of %d places found, on %d streets, as %s" % [kind, found, times, streets.size(), apps])
+
+
+## The road work detail of the police, with cars from both ends for minutes: first with nobody at the near end yet, then
+## with somebody who turns the paddle, and once at the wrong moment.
+func _police() -> void:
+	var c := game.police
+	for n_ in 3:
+		var j := c.make("flagger")
+		ok(j.has("edge"), "there is a street for a road work detail")
+		if not j.has("edge"):
+			continue
+		c.take(j)
+		await c.go_to(j)
+		await wait(0.5)
+		var name_ := "road work detail on %s" % j.spot
+		ok(c._zone != null and c._zone.flags != null, "%s: the lane is shared" % name_)
+		if c._zone == null or c._zone.flags == null:
+			c.give_up()
+			continue
+		var f := c._zone.flags
+		ok(c._zone.judged().ok, "%s: as the manual has it %s" % [name_, c._zone.judged().notes])
+		for i in 2:
+			ok(is_equal_approx(c.post.ways[i].lanes.values()[0], f.rules[i].hold), "%s: they stop where the paddle is, end %d" % [name_, i])
+			f.rules[i].rate = 7.0
+		Engine.time_scale = 3.0
+		await wait(60.0)
+		c.post.start()
+		for turn in 4:
+			c.post.tell(0, Officer.STOP)
+			await wait(30.0)
+			if c._zone == null:
+				break
+			c.post.tell(0, Officer.GO)
+			await wait(20.0)
+		Engine.time_scale = 1.0
+		ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 2), "%s: both ways get through: %d and %d" % [name_, f.rules[0].through, f.rules[1].through])
+		c.give_up()
+		await wait(0.1)
+		ok(game.main.traffic.flags.is_empty() and game.main.traffic.rules.is_empty(), "%s: the street is as it was" % name_)
 
 
 func _road() -> void:

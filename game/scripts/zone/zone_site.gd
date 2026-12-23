@@ -191,7 +191,7 @@ func _shut() -> void:
 			"lane":
 				_from = maxf(4.0, FlagZone.along(l, at_(ZonePlan.start(g), 0.0)) - 6.0)
 				traffic.closed[lane] = _from
-			"flag", "shift":
+			"flag", "yield", "shift":
 				flags = FlagZone.make(traffic, self)
 				if flags:
 					FlagZone.join(traffic, "%s%d" % [KEY, index], flags)
@@ -216,7 +216,7 @@ func mind(dt: float) -> void:
 	_mind += dt
 	if flags == null or _mind < 0.1:
 		return
-	if staffed and men.is_empty() and flags.rules[0].flagged:
+	if staffed and men.is_empty() and g.app == "flag":
 		for i in 2:
 			var p := ZonePlan.station(g, i)
 			var at := at_(p.x, p.y)
@@ -249,7 +249,7 @@ func obstacles() -> Array:
 func _in_the_way() -> Array:
 	var out := _all().filter(func(n: Node3D) -> bool: return n.get_meta("kind") in ["cone", "drum"]).map(func(n: Node3D) -> Array: return [n.global_position, 0.32, true])
 	# Where the lane is closed outright, between the cones too.
-	if lane >= 0 and g.app in ["lane", "yield"]:
+	if lane >= 0 and g.app == "lane":
 		if _fill.is_empty():
 			var r := (kerb - middle) / 2.0 - 0.15
 			for i in int(float(g.long) / 3.0) + 2:

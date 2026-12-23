@@ -48,7 +48,7 @@ var _saved := {}
 var _mate: PoliceFigure
 var _turn := "mine"                  # whose the one lane is at road work: mine, his or none
 var _turn_t := 0.0
-var _fill := []
+var _zone: ZoneSite                  # the cones and signs of a road work detail, and the lane both ways share
 var _kid_t := 3.0
 var _pour_t := 0.0
 var _train := {}
@@ -196,6 +196,8 @@ func _find_place(j: Dictionary) -> void:
 		if game.main.traffic.rails.has(i):
 			continue
 		var p: Array = TrashRoute.on(e, float(e.len) / 2.0)
+		if j.kind == "flagger" and ZoneStreet.of(net, i).refuses(_closure(e), float(e.len) / 2.0 + IN, 1.0, ZoneStreet.stops(game.main.world.info.dir)) != "":
+			continue
 		if _near_home(Vector3(p[0].x, 0, p[0].y)) and WorkZone.heading(e, float(e.len) / 2.0 - 40.0).dot(WorkZone.heading(e, float(e.len) / 2.0 + 40.0)) > 0.97:
 			list.append(i)
 	if list.is_empty():
@@ -227,7 +229,6 @@ func _set_the_scene() -> void:
 	_staged = false
 	_turn = "none"
 	_turn_t = 0.0
-	_fill = []
 	_kid_t = 3.0
 	_logged = {}
 	_hits = game.main.railway.hits
@@ -294,6 +295,7 @@ func _clear_the_scene() -> void:
 			game.main.traffic._remove(game.main.traffic.cars.find(_broken))
 		_broken = null
 	_mate = null
+	_open_up()
 	_tidy()
 	post = null
 	if car:
@@ -312,7 +314,7 @@ func go_to(j: Dictionary) -> void:
 		if j.has("site"):
 			return _by_signal(j.site)
 		if j.kind == "flagger":
-			return [WorkZone.spot(game.main.world, game.main.world.net.edges[j.edge], float(j.s) - 40.0, 2.6), WorkZone.heading(game.main.world.net.edges[j.edge], float(j.s) - 40.0)]
+			return [WorkZone.spot(game.main.world, game.main.world.net.edges[j.edge], float(j.s) + 24.0, 2.9), WorkZone.heading(game.main.world.net.edges[j.edge], float(j.s) + 24.0)]       # behind the cones, out of everybody's way
 		if j.kind == "gates":
 			# Half up on the verge, short of the crossing, so that nobody has to go round it.
 			var e: Dictionary = game.main.world.net.edges[j.edge]
@@ -382,6 +384,26 @@ func _raise() -> void:
 	at_job = true
 
 
+const IN := -2.5                     # where their work begins, from the place of the job
+
+
+## One lane for both directions, past a crew with their truck and the officer's car behind it.
+static func _closure(e: Dictionary) -> Dictionary:
+	return ZonePlan.shape("flag", e.cls, int(e.mph), false, 34.0, 0.0)
+
+
+## The lane is shared by the same rule as at every other work zone: the paddles say who may come, and nobody comes to it
+## while there is somebody in it from the other end.
+func _paddles() -> void:
+	if _zone == null or _zone.flags == null or post == null:
+		return
+	for i in 2:
+		_zone.flags.show_(i, post.says[i] == Officer.STOP)
+	if game.main.traffic.led:
+		for r in _zone.flags.rules:
+			r.look(game.main.traffic.lane(r.lane), get_physics_process_delta_time())
+
+
 func _road_work() -> void:
 	var w: World = game.main.world
 	var e: Dictionary = w.net.edges[active.edge]
@@ -389,13 +411,16 @@ func _road_work() -> void:
 	var root := Node3D.new()
 	things.root = root
 	add_child(root)
-	for i in 9:
-		var c := WorkZone.cone()
-		root.add_child(c)
-		var s := s0 - 22.0 + i * 5.5
-		c.global_position = WorkZone.spot(w, e, s, 0.35 if i > 0 and i < 8 else 2.4)
-	for i in 5:
-		_fill.append([WorkZone.spot(w, e, s0 - 18.0 + i * 9.0, 2.3), 1.7, true])
+	_zone = ZoneSite.lay(root, w, game.main.traffic, active.edge, 1.0, s0 + IN, _closure(e))
+	_zone.fill()
+	_zone.leave_be()
+	_zone.empty_lane()
+	if post and _zone.flags:
+		# The lines where they stop are the ones the paddles hold.
+		for i in 2:
+			var r := _zone.flags.rules[i]
+			post.ways[i].lanes = {r.lane: r.hold}
+			post.ways[i].clear = {r.lane: r.out}
 	# Their truck, and two people at work.
 	var mi := MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
@@ -408,20 +433,21 @@ func _road_work() -> void:
 	mm.set_instance_color(0, Color(0.85, 0.40, 0.05))
 	mi.multimesh = mm
 	root.add_child(mi)
-	mi.global_transform = Transform3D(Basis.looking_at(WorkZone.heading(e, s0 + 10.0), Vector3.UP), WorkZone.spot(w, e, s0 + 11.0, 2.4))
+	mi.global_transform = Transform3D(Basis.looking_at(WorkZone.heading(e, s0 + 9.0), Vector3.UP), WorkZone.spot(w, e, s0 + 9.0, 2.6))
 	for i in 2:
 		var h := PoliceFigure.make("worker", int(active.seed) + i)
 		h.word = Officer.STOP
 		h.process_mode = Node.PROCESS_MODE_INHERIT
 		h.look = Vector3(cos(i * 2.0), 0, sin(i * 2.0))
 		root.add_child(h)
-		h.global_position = WorkZone.spot(w, e, s0 - 3.0 + i * 3.0, 2.6)
+		h.global_position = WorkZone.spot(w, e, s0 - 1.5 + i * 2.5, 2.6)
 		h.set_process(false)
 	_mate = PoliceFigure.make("worker", int(active.seed) + 9)
 	_mate.give_paddle()
 	root.add_child(_mate)
-	_mate.global_position = WorkZone.spot(w, e, s0 + 26.0, 1.2)
-	_mate.look = WorkZone.heading(e, s0 + 26.0)
+	var far := ZonePlan.station(_zone.g, 1)
+	_mate.global_position = _zone.at_(far.x, far.y)
+	_mate.look = _zone.ahead_(far.x)
 
 
 func _break_down() -> void:
@@ -538,7 +564,9 @@ func scene_at() -> Vector3:
 func stand() -> Vector3:
 	var at: Vector3 = active.at
 	if active.kind == "flagger":
-		at = WorkZone.spot(game.main.world, game.main.world.net.edges[active.edge], float(active.s) - 26.0, 1.0)
+		var e: Dictionary = game.main.world.net.edges[active.edge]
+		var near := ZonePlan.station(_closure(e), 0)
+		at = WorkZone.spot(game.main.world, e, float(active.s) + IN + near.x, near.y)
 	elif active.kind == "gates":
 		# Beside the track, off to the side of the street.
 		var x: Dictionary = game.main.railway.crossings[active.x]
@@ -596,8 +624,9 @@ func say(word: String) -> void:
 func _work(delta: float) -> void:
 	if active.is_empty():
 		return
-	if not _fill.is_empty():
-		(game.main.traffic.obstacles as Array).append_array(_fill)
+	if is_instance_valid(_zone):
+		(game.main.traffic.obstacles as Array).append_array(_zone.obstacles())
+		_paddles()
 	if _broken:
 		for k: float in [-0.3, 0.0, 0.3]:
 			(game.main.traffic.obstacles as Array).append([_broken.pos + _broken.dir * _broken.length * k, 0.95, true, _broken])
@@ -722,6 +751,12 @@ func _safe() -> void:
 
 # ---------------------------------------------------------------- each kind of post
 
+func _open_up() -> void:
+	if is_instance_valid(_zone):
+		_zone.clear()
+	_zone = null
+
+
 func _share(delta: float) -> void:
 	if not _staged or active.info.over:
 		return
@@ -774,8 +809,8 @@ func _share(delta: float) -> void:
 		post.tell(0, Officer.GO)
 		post.tell(1, Officer.GO)
 		_leave_post()
-		_fill = []
 		GameState.toast.emit("The crew is done for the day and the road is open both ways.", "good")
+		_open_up()
 		if things.has("root"):
 			things.root.queue_free()
 			things.erase("root")
