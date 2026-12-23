@@ -62,8 +62,8 @@ func _roll(i: Dictionary, scene: bool) -> void:
 	var aboard := c.truck.driver != null
 	var near: bool = c.base() != null and c.base().gap(game.player.global_position) < 40.0
 	if is_instance_valid(c._sheet):
-		_add("sheet", scene or aboard or c.did("sheet") > 0 or not near, ["use"], "Read the run sheet at the printer.", "It says where you are going and what was reported.", "", c._sheet.global_position)
-		_add("coat", scene or aboard or c.coat or not near, ["use"], "Put your turnout gear on.", "You will not have time for it there.", "", c._rack.global_position)
+		_add("sheet", scene or aboard or c.did("sheet") > 0 or not near, ["use"], "Read the run sheet at the printer.", "It says where you're going and what was reported.", "", c._sheet.global_position)
+		_add("coat", scene or aboard or c.coat or not near, ["use"], "Put your turnout gear on.", "You won't have time for it there.", "", c._rack.global_position)
 	_add("board", scene or aboard, ["use"], "Get in and drive.", "", "", _on("door"))
 	_add("lights", scene or c.truck.lights, ["lights"], "Turn the warning lights on.", "They also start the emitter that asks signals ahead for a green.")
 	_add("siren", scene or c.truck.siren != "", ["siren"], "Siren on.")
@@ -143,11 +143,11 @@ func _fire(i: Dictionary) -> void:
 	_read_panel()
 	if is_instance_valid(i.get("jammed")):
 		_add("force", c.did("forced") > 0 or i.jammed.is_open, ["pry"], "Force the door.", "Stay low and to the side when it opens.", "", i.jammed)
-	_add("spray", out, ["spray"], "Put the fire out.", "Hit what is burning, not the smoke. {mop} changes to fog, which cools the room.".replace("{mop}", Keys.title("mop")), "", _burning(i))
+	_add("spray", out, ["spray"], "Put the fire out.", "Hit what's burning, not the smoke. {mop} changes to fog, which cools the room.".replace("{mop}", Keys.title("mop")), "", _burning(i))
 	_leave_the_nozzle()
 	_people(i)
 	for ri: int in i.rooms:
-		_add("room%d" % ri, c.searched(ri), ["go"], "Search the %s." % str(c.sim().rooms[ri].name).to_lower(), "Along the walls, all the way round.", "", _middle(ri))
+		_add("room%d" % ri, c.searched(ri), ["go"], "Search the %s." % str(c.sim().rooms[ri].name).to_lower(), "Along the walls, all the way around.", "", _middle(ri))
 	_add("fan", i.get("fan", "") != "" or c.did("vented") > 0, ["use"], "Take the fan from the engine.", "Now that the fire is down, blow the smoke out.", "", _on("fan"))
 	_add("fan_set", i.get("fan", "") == "set" or c.did("vented") > 0, ["use"], "Set it in front of the door.", "", "", p.door() + Vector3(0, 0.6, 0))
 	_add("overhaul", c.did("overhaul") > 0, ["pry"], "Open up where it started.", "Fire hides in walls and under floors. The cause is there too.", "", i.origin)
@@ -195,11 +195,11 @@ func _people(i: Dictionary) -> void:
 func _shut_valve() -> void:
 	var v: Array = FireFaults.of_kind(c.place(), ["valve"])
 	if not v.is_empty():
-		_add("shut", c.sim().flowing_heads() == 0, ["use"], "Shut the sprinkler valve.", "Not before you are sure there is no fire.", "", v[0])
+		_add("shut", c.sim().flowing_heads() == 0, ["use"], "Shut the sprinkler valve.", "Not before you're sure there's no fire.", "", v[0])
 
 
 func _handover() -> void:
-	_add("hand", c.did("handed") > 0, ["hold"], "Leave a note at the panel for the life safety company.", "The system has operated. It is theirs to check and reset, not yours.", "", _panel_of())
+	_add("hand", c.did("handed") > 0, ["hold"], "Leave a note at the panel for the life safety company.", "The system did its job. It's theirs to check and reset, not yours.", "", _panel_of())
 
 
 func _pack_up() -> void:
@@ -222,7 +222,7 @@ func _alarm(i: Dictionary) -> void:
 	_read_panel()
 	var d: Device = i.device
 	_add("clue", c.did("clue") > 0, ["hold"], "Go to the device and look at it closely.", "No smoke, no heat. So what did it see?", "", d)
-	_add("tic", i.rooms.all(func(ri: int) -> bool: return i.tic.has(ri)), ["tic"], "Look round with the thermal camera.", "Heat in a wall does not smell yet.", "", _middle(i.room) if i.room >= 0 else d.global_position)
+	_add("tic", i.rooms.all(func(ri: int) -> bool: return i.tic.has(ri)), ["tic"], "Look around with the thermal camera.", "You can't smell heat in a wall yet.", "", _middle(i.room) if i.room >= 0 else d.global_position)
 	_handover()
 
 
@@ -247,7 +247,7 @@ func _car(i: Dictionary) -> void:
 	_attack(out, c.car.wet > CarFire.SOAK)
 	_add("mask", c.pack.mask or out, ["mask"], "Mask on.", "Burning plastic is poison.")
 	_add("knock", out or c.car.hood or c.car.q <= 1000.0, ["spray"], "Knock it down from the side.", "Not from the front: bumpers and struts can fly.", "", c.wreck.global_position + Vector3(0, 0.7, 0))
-	_add("hood", c.car.hood, ["pry"], "Force the hood.", "What is left is under there, out of reach.", "", c.things.hood)
+	_add("hood", c.car.hood, ["pry"], "Force the hood.", "What's left is under there, out of reach.", "", c.things.hood)
 	_add("spray", out, ["spray"], "Put it out.", "", "", (c.things.hood as Node3D).global_position)
 	_add("soak", c.car.wet > CarFire.SOAK, ["spray"], "Keep soaking it.", "Seats light up again by themselves.", "", c.wreck.global_position + Vector3(0, 0.7, 0))
 	_leave_the_nozzle()
@@ -263,7 +263,7 @@ func _wires(i: Dictionary) -> void:
 	_add("called", c.did("called") > 0, ["page", "{tablet}, then Call the power company"], "Call the power company.", "Only they can make it dead.")
 	_add("roll", i.get("tape", false), ["use"], "Take a roll of barrier tape.", "", "", _on("tape"))
 	for q in 3:
-		_add("tape%d" % q, i.get("tapes", {}).has(q), ["use"], "Tape it off, thirty feet out.", "The ground round a live wire is live too.", "", c.things["tape%d" % q])
+		_add("tape%d" % q, i.get("tapes", {}).has(q), ["use"], "Tape it off, thirty feet out.", "The ground around a live wire is live too.", "", c.things["tape%d" % q])
 	_add("dead", c.did("dead") > 0, ["wait"], "Keep people back until they call.", "")
 	_add("clue", c.did("clue") > 0, ["hold"], "See why it came down.", "", "", c.things.why)
 

@@ -1,0 +1,68 @@
+# Changelog
+
+What changed for players, newest first.
+
+## First pre-release (not out yet)
+
+The first version anybody can install. Expect rough edges: [where things stand](docs/roadmap.md) lists the known ones. Please
+don't get too attached to your career, although a newer version is meant to keep it.
+
+### The city
+
+- Merrimack, 10 km across, with 255 traffic signals, a freeway, a river, a railroad, bicycle lanes and two metro lines
+- 39 buildings you can walk into, from corner stores to a hospital, a mall and a school
+- Traffic, buses, trains, cyclists and people on foot, who all go by what the signals show
+- Day and night, weather, storms that take the power out, and crashes that happen in front of you
+
+### Streets and signals
+
+- **Traffic signals:** open the cabinet, read the monitor, meter the circuits and find what's really broken. Three kinds of
+  cabinet, two kinds of controller, detectors that each fail in their own way, timing studies, inspections, and a shop with a
+  test bench
+- **Paving:** potholes, trenches, cracks and manholes, and whole lanes to mill, sweep, tack, pave and roll
+- **Road crew:** hot asphalt, crack sealing, line striping, crosswalks and stencils, loops to saw and signs to put back up
+- **Work zone crew:** closures set out by the manual, inspections, moving crews, and the STOP/SLOW paddle, which cars obey
+
+### Utilities
+
+- **Power company:** outages, wires down, transformers, underground cable and ten thousand street lights, worked in a safe order
+- **Water:** leaks, main breaks, valves, hydrants and sewers, with every house on a pipe you can shut
+- **Radio technician:** radios on the bench, antennas in the vehicles, and five tower sites to keep on the air
+- **Cell technician:** eight cell sites and two dozen small cells. When one is down, your own phone shows it
+
+### Public works
+
+- **Sanitation:** four garbage trucks, real rounds, trash that breaks and crushes in the hopper, and a transfer station
+- **Snow and ice:** plowing, salt, brine, icy hills, buried hydrants and whole storms
+- **Recovery operator:** wrecks to winch and strap down, flat tires, dead batteries, locked cars, mud, and an impound lot
+
+### Emergency services
+
+- **Life safety:** fire alarms, sprinklers, emergency lights and exit signs, proved with a real alarm
+- **Firefighter:** drive Engine 4, run the pump, pull the hose, search the rooms and find the cause
+- **Paramedic:** patients who get better or worse by what you do, standing orders, and the ride to the hospital
+- **Police traffic detail:** direct traffic by hand, cover crash scenes, count speeds and see kids across. No chases
+- **Dispatcher:** take the calls and send every other trade, with a voice that does the talking
+
+### Transit
+
+- **City bus driver:** five routes with stops, riders, a wheelchair ramp, a timetable, detours and breakdowns
+- **Metro train operator:** two lines and 23 stations. In every other trade you can ride
+
+### For every trade
+
+- A career with working days, levels and money, saved by itself while you play
+- A walk-through on every job: press H for what to do next, why, and where. Turn it off and you're on your own
+- Guided lessons and a field guide
+- A phone, a tablet and a desk computer, held in your hands
+- Food, drink and rest, and fuel for your truck. Each can be off, relaxed or realistic
+- A work bicycle at every shop
+- Playing together: up to eight people on your home network, in one trade or several
+- Settings for graphics, sound, text size, light or dark menus, less flashing, and every key
+
+### Good to know
+
+- Windows and macOS warn you the first time you start it, because the builds aren't signed with a paid certificate
+- A call you leave half done is taken up where it was in signals, power, water, the road crew, radio and cell. In the other
+  trades, and when you play together, it starts over
+- It hasn't been tried on a computer with 8 GB of memory, and may be too much for one

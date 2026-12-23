@@ -70,12 +70,12 @@ var _rail_hits := 0
 
 func _init() -> void:
 	id = "police"
-	title = "Police Traffic Detail"
+	title = "Police traffic detail"
 	icon = "shield"
 	group = "Emergency services"
 	company = "City Police, Traffic Unit"
 	blurb = "Dark signals, crash scenes and road details, run by hand."
-	pitch = "You are the traffic unit of the city police. When a signal is dark you stand in the middle and run it with your hands and a whistle, and drivers go by what you say. Keep crash scenes safe, find out what happened, share one lane past road work, and stop traffic for trains when the gates are out. Safety and courtesy are the whole job."
+	pitch = "You're the traffic unit of the city police. When a signal goes dark, you stand in the middle and run it with your hands and a whistle, and drivers do what you tell them. Keep crash scenes safe, find out what happened, share one lane past road work, and stop traffic for trains when the gates are out. Safety and courtesy are the whole job."
 	channel = "Police"
 	home = "headquarters"
 	levels = ["Traffic officer", "Senior traffic officer", "Crash investigator", "Traffic sergeant", "Traffic lieutenant"]
@@ -1723,7 +1723,7 @@ func marks() -> Array:
 
 
 const GUIDE := [
-	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone."""],
+	["Stuck?", """Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone."""],
 	["Hand signals", """Stand where every driver can see you, in the middle if you can. Look down the street you mean, then give the word. A whistle goes with it.
 - {police_stop}: stop. An arm straight out, palm up. One long blast.
 - {police_go}: go. The arm bends and beckons. Two short blasts.

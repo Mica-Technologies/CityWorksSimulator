@@ -25,6 +25,7 @@ const TRUCK_AT := Vector3(17.7, 0, 9.2)      # in the yard: where the loader rea
 const TANK_AT := Vector3(11.2, 0, 14.6)
 const HEAP := Vector3(6.2, 0, 8.4)
 const GUIDE := [
+	["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page puts you at the start of the lane, and \"Back to the salt shed\" takes you back for more. The keys for the blade and the spreader are listed beside the wheel.\nThe shovel hangs on the right side of the truck. {map} shows your streets.\nIf you can't get out of a spot, press Esc and choose \"Put me back by the plow truck\"."],
 	["What order", "Emergency routes first: the streets to the fire stations and the hospital. Then main streets, hills and school streets. Side streets last. When it keeps snowing, go back to the top of the sheet before you start on the side streets."],
 	["Plow, then salt", "A pound of salt melts very little loose snow, so push the snow away first. Salt is for what the blade leaves behind. You can do both in one pass: the spreader is behind the blade."],
 	["Which way to throw it", "Start at the middle of the street and work out to the curb, with the blade turned right. Turned left it throws snow in front of oncoming cars."],
@@ -63,7 +64,7 @@ var _field: SnowField                # whose streets those are
 
 func _init() -> void:
 	id = "snow"
-	title = "Snow and Ice"
+	title = "Snow and ice"
 	icon = "snow"
 	group = "Public works"
 	company = "City Highway Division"

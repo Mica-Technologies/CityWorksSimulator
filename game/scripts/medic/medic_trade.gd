@@ -41,7 +41,7 @@ func _init() -> void:
 	group = "Emergency services"
 	company = "City Ambulance"
 	blurb = "Lights, siren and a steady hand: from the call to the hospital door."
-	pitch = "You ride the city's ambulance out of Fire Station 4. Find out what is wrong, measure it, treat it by the standing orders, and take people to Millyard General. It is a game, not medical training."
+	pitch = "You ride the city's ambulance out of Fire Station 4. Find out what's wrong, measure it, treat it by the standing orders, and take people to Millyard General. It's a game, not medical training."
 	channel = "Fire"
 	home = "station_4"
 	levels = ["Trainee", "EMT", "Paramedic", "Senior paramedic", "Field supervisor"]
@@ -155,7 +155,7 @@ func outfit() -> void:
 	t._rear.act = _rear
 	var i := 0
 	for c: String in MedicKit.CUPBOARDS:
-		var u := Usable.make(t, Vector3(-0.70, 2.28, Ambulance.FRONT + 0.45 + i * 0.72), Vector3(0.12, 0.9, 0.62), MedicKit.CUPBOARDS[c][0], look_in.bind(c), func() -> String: return "Look through it" if _rig_open(c) else "See what is left")
+		var u := Usable.make(t, Vector3(-0.70, 2.28, Ambulance.FRONT + 0.45 + i * 0.72), Vector3(0.12, 0.9, 0.62), MedicKit.CUPBOARDS[c][0], look_in.bind(c), func() -> String: return "Look through it" if _rig_open(c) else "See what's left")
 		u.reach = 3.4
 		u.hold = 1.0
 		if c == "monitor":
@@ -968,7 +968,7 @@ func check(what: String) -> String:
 	_first(what)
 	var said := MedicKit.finds(what, patient.kind)
 	if patient.back:
-		said = {"pulse": "There is a pulse. Weak, but it is there.", "breathing": "A breath now and then. Keep helping with the bag."}.get(what, said)
+		said = {"pulse": "There's a pulse. Weak, but it's there.", "breathing": "A breath now and then. Keep helping with the bag."}.get(what, said)
 	elif patient.kind == "overdose" and patient.s < 0.4 and what == "breathing":
 		said = "Breathing on their own again."
 	elif patient.kind in ["asthma", "allergy"] and patient.s < 0.3 and what == "breathing":
@@ -1015,7 +1015,7 @@ func _note(what: String) -> void:
 
 func _use_up(part: String) -> bool:
 	if Kit.stock.get(part, 0) <= 0:
-		GameState.toast.emit("There is no %s left. The rig check would have found that." % Kit.low(part), "warn")
+		GameState.toast.emit("There's no %s left. The rig check would have caught that." % Kit.low(part), "warn")
 		deed("missing", part)
 		return false
 	Kit.stock[part] -= 1
@@ -1035,13 +1035,13 @@ func treat(what: String) -> bool:
 		GameState.toast.emit("The %s is still in the ambulance." % MedicKit.GEAR[t[2]], "warn")
 		return false
 	if what == "stand" and patient.c.pose == "lie":
-		GameState.toast.emit("They cannot stand.", "warn")
+		GameState.toast.emit("They can't stand.", "warn")
 		return false
 	if t[1] != "" and not _use_up(t[1]):
 		return false
 	_touch()
 	if what in ["glucose", "snack", "aspirin"] and not patient.can_swallow():
-		blame(15, "Put something in the mouth of somebody who could not swallow")
+		blame(15, "Put something in the mouth of somebody who couldn't swallow")
 		patient.s = minf(1.0, patient.s + 0.1)
 		return false
 	patient.give(what)
@@ -1089,12 +1089,12 @@ func shock() -> void:
 		blame(35, "Gave a shock while somebody was touching the patient")
 		stand_clear()
 	if not patient.shockable():
-		blame(6, "Gave a shock that could not help")
+		blame(6, "Gave a shock that couldn't help")
 		return
 	_noise(body.global_position, "clunk")
 	var early := patient.good > 0 and patient.pressed < Patient.CPR_ROUND
 	if patient.shock():
-		GameState.toast.emit("The heart is beating again! Weak, but there is a pulse.", "good")
+		GameState.toast.emit("The heart is beating again! Weak, but there's a pulse.", "good")
 	elif early:
 		GameState.toast.emit("No change. It was too soon: the heart needs a minute and a half of compressions first.", "warn")
 	else:
@@ -1314,7 +1314,7 @@ func _arrived() -> void:
 	ambulance.set_mode(0)
 	i.stage = "there"
 	i.t_in = minutes
-	GameState.toast.emit("You are at the emergency entrance.", "info")
+	GameState.toast.emit("You're at the emergency entrance.", "info")
 	changed.emit()
 
 
@@ -1474,7 +1474,7 @@ func score(said: String, notes: Array) -> Dictionary:
 	var sent: bool = i.stage != "released"
 	if sent and i.get("hot", false) and "hot" not in c.go:
 		safety -= 5
-		take_off.call(5, "Lights and siren for somebody who did not need them")
+		take_off.call(5, "Lights and siren for somebody who didn't need them")
 	# The right treatment, and nothing else.
 	var care := 20
 	for g: Array in wants():
@@ -1514,7 +1514,7 @@ func score(said: String, notes: Array) -> Dictionary:
 		time -= late.call(float(i.get("t_in", minutes)) - float(i.get("t_left", minutes)), 12.0, "%d minutes to the hospital; the target was %d")
 	# The patient care report.
 	var records := 10
-	for q: Array in [[vitals() < 1, 4, "The report has no full set of vital signs"], [vitals() == 1 and patient.kind != "lift", 2, "Vital signs were taken only once"], [i.asked.size() < 3, 2, "Asked fewer than three questions"], [sent and i.get("told", "") == "", 2, "The hospital did not know you were coming"]]:
+	for q: Array in [[vitals() < 1, 4, "The report has no full set of vital signs"], [vitals() == 1 and patient.kind != "lift", 2, "Vital signs were taken only once"], [i.asked.size() < 3, 2, "Asked fewer than three questions"], [sent and i.get("told", "") == "", 2, "The hospital didn't know you were coming"]]:
 		if q[0]:
 			records -= q[1]
 			take_off.call(q[1], q[2])

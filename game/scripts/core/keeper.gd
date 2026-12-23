@@ -428,10 +428,49 @@ func began(how: String) -> void:
 	if Saves.fell.has(Saves.at(file())):
 		Saves.fell.erase(Saves.at(file()))
 		GameState.toast.emit("Your last save was damaged, so you're back at the one before it. You may have lost a few minutes.", "warn")
+	var halfway := Party.on and not _half.is_empty()
 	_take_up()
 	if _resumed != "":
-		GameState.toast.emit(OVER % _resumed.to_lower(), "info")
+		GameState.toast.emit(OVER % _resumed.to_lower() + (" Calls aren't picked up halfway while you play together." if halfway else ""), "info")
 		_resumed = ""
+
+
+## What becomes of the call in hand when the player leaves now, or "" when there is none or nothing is kept.
+func promise() -> String:
+	var work: Node = game.work
+	if work.active.is_empty() or work.practice:
+		return ""
+	var whole := not half(work).is_empty()
+	if work.as_taken.is_empty() and (not whole or Party.on):
+		return "If you leave now, this call won't be kept."
+	if not whole:
+		return "If you leave now, this call goes back on your list and starts over."
+	if Party.on:
+		return "If you leave now, this call starts over when you next play together. Calls are only picked up halfway when you play alone."
+	return "If you leave now, you can pick this call up right where you left it. If you play together next time, it starts over."
+
+
+## The same for a career that is about to be opened: the call it was left in, or "".
+func waiting(c: Crew) -> String:
+	var d := Saves.open(file_of(c))
+	if d.is_empty() or d.get("city", "") != city():
+		return ""
+	var whole := not _native(d.get("half")).is_empty()
+	var j: Variant = d.get("held", {})
+	var kept: bool = j is Dictionary and not j.is_empty()
+	if not kept and (not whole or Party.on):
+		return ""
+	if kept and j.has("all"):
+		j = _native(j.all)
+	elif not kept:
+		var own: Variant = _native(d.half).get("own")
+		j = own.get("job", {}) if own is Dictionary else {}
+	var title: String = str(j.get("title", "")) if j is Dictionary else ""
+	if title == "":
+		return ""
+	if whole and not Party.on:
+		return "You were in the middle of a call: %s. You'll pick it up right where you left it." % title.to_lower()
+	return "You were in the middle of a call: %s. It starts over%s." % [title.to_lower(), ", because calls aren't picked up halfway while you play together" if whole else ""]
 
 
 func file() -> String:

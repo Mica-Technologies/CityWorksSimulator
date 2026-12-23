@@ -134,7 +134,7 @@ func take_from(mount: Device) -> void:
 	effects_seen.clear()
 	_show()
 	var spec: Dictionary = EXTINGUISHERS[ext_id]
-	_say("%s extinguisher. Pull the pin with E, aim at the base of the fire, squeeze with the left mouse button and sweep." % spec.name if pin_in
+	_say("%s extinguisher. Pull the pin with %s, aim at the base of the fire, squeeze with the left mouse button and sweep." % [spec.name, Keys.title("use")] if pin_in
 		else "%s extinguisher, %d%% left" % [spec.name, int(charge * 100.0)])
 
 
@@ -374,8 +374,8 @@ func status_text() -> String:
 			var s: Dictionary = EXTINGUISHERS[ext_id]
 			var bars := int(round(charge * 10.0))
 			var gauge := "#".repeat(bars) + "-".repeat(10 - bars)
-			var pin := "PIN IN: press E to pull it" if pin_in else ("EMPTY: Q to put it down" if charge <= 0.0 else "Hold LMB to squeeze, sweep at the base")
-			return "%s  [%s] %d%%\n%s   Q put down" % [s.name, gauge, int(charge * 100.0), pin]
+			var pin := "PIN IN: press %s to pull it" % Keys.title("use") if pin_in else ("EMPTY: %s to put it down" % Keys.title("next_key") if charge <= 0.0 else "Hold the left mouse button to squeeze, sweep at the base")
+			return "%s  [%s] %d%%\n%s   %s put down" % [s.name, gauge, int(charge * 100.0), pin, Keys.title("next_key")]
 		Held.NOZZLE:
 			return hose.status_text() if hose else ""
 	return ""

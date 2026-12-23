@@ -9,7 +9,7 @@ const CREDITS := [
 	["Engine", "Godot Engine, by Juan Linietsky, Ariel Manzur and the Godot contributors. MIT license. Physics by Jolt, by Jorrit Rouwe. MIT license. FSR by Advanced Micro Devices. MIT license."],
 	["Lettering", "Barlow Semi Condensed by Jeremy Tribby. Atkinson Hyperlegible Next by the Braille Institute. B612 Mono by the B612 project, for Airbus. All three under the SIL Open Font License 1.1; the licenses are in the fonts folder of the source."],
 	["License", "Free software under the GNU General Public License, version 3. You may use it, study it, share it and change it. It comes without any warranty."],
-	["Not for real work", "This game teaches how the trade thinks, not how to work on live equipment. Real cabinets and panels can kill, and people's lives depend on them. Leave them to people who are trained and authorized."],
+	["Not for real work", "This game shows how these trades think, not how to do the real thing. Real cabinets, lines and panels can kill, and people's lives depend on them. Leave them to people who are trained and authorized. The paramedic's treatments are simplified for play and aren't medical training: in a real emergency, call for help."],
 ]
 
 ## The field guide of the life safety trade.
@@ -181,15 +181,15 @@ The timing sheet in the door pouch has the approved values."""],
 - The small bicycle on the road with lines around it marks where to wait to be detected.
 - Green boxes ahead of the cars let riders wait in front. Nobody turns right on red there. A box off to the side is for a left turn in two stages: over with one green, on with the next."""],
 	["In the bucket", """- Put the truck within 40 feet of the head and set out cones first.
-- Aim at a lens and hold F to take a module out. Put the new one in the same way.
-- If a head gets knocked around, you can aim it again by hand: hold F on its body.
+- Aim at a lens and hold {work} to take a module out. Put the new one in the same way.
+- If a head gets knocked around, you can aim it again by hand: hold {work} on its body.
 - Red modules get reported first, and they matter most."""],
 	["Crashes", """You may see one happen. They happen far more at a signal that's dark or flashing, or one whose yellow is too short.
 - Stay out of the road. The police arrive in a minute or two, and the wrecks get towed after that.
 - If a pole came down, the call shows up on the tablet right away.
 - The officer may switch the signal to flash at the police panel. Sometimes nobody switches it back."""],
 	["Pole down", """1. Open the SIGNAL breaker or lift that pole's field wires. The wires on the ground may be live, and two of them may be touching.
-2. Cut it clear with the bolt cutters. Hold F on the pole.
+2. Cut it clear with the bolt cutters. Hold {work} on the pole.
 3. Bring the truck within reach of the foundation, set out cones and set the new pole.
 4. Connect the wires, close the breaker, reset the monitor.
 5. Watch every head on it through a full cycle."""],

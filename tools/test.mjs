@@ -1,46 +1,77 @@
 // Imports the project, loads every script and runs the tests that need no screen:
 //   node tools/test.mjs [path to the Godot console program] [how many at a time]
+//     --only=fuel,metro    only the parts whose names begin so
+//     --shard=2/6          one share of six, for a computer that has five others to help it
+//     --list               says what would run, and runs nothing
+//   node tools/test.mjs --report=<folder>   one table of what the shares left there; fails if a part failed or is missing
+//   node tools/test.mjs --learn=<folder>    keeps their times in tools/test-times.json, which is what makes the shares even
 // The walk-throughs need a graphics card: see docs/testing.md.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { findGodot } from './godot.mjs';
-const root = path.resolve(import.meta.dirname, '..'), logs = path.join(root, 'export', 'test-logs');
-const godot = findGodot(process.argv[2]);
-const wide = Number(process.argv[3]) || Math.max(1, Math.floor(os.availableParallelism() / 2));
-fs.mkdirSync(logs, { recursive: true });
+const root = path.resolve(import.meta.dirname, '..'), logs = path.join(root, 'export', 'test-logs'), TIMES = path.join(root, 'tools', 'test-times.json');
+const flags = Object.fromEntries(process.argv.slice(2).filter((a) => a.startsWith('--')).map((a) => { const i = a.indexOf('='); return i < 0 ? [a.slice(2), ''] : [a.slice(2, i), a.slice(i + 1)]; }));
+const [asked, width] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+for (const k in flags) if (!['only', 'shard', 'list', 'report', 'learn'].includes(k)) { console.error(`No such option: --${k}`); process.exit(1); }
+const wide = Number(width) || Math.max(1, Math.floor(os.availableParallelism() / 2));
+const [share, shares] = 'shard' in flags ? flags.shard.split('/').map(Number) : [1, 1];
+if (!(share >= 1 && share <= shares)) { console.error('--shard is one of so many: --shard=2/6'); process.exit(1); }
+const onGitHub = !!process.env.GITHUB_ACTIONS;
 // Godot goes on after a script error and still leaves with 0, so what it says counts too.
 const WRONG = /SCRIPT ERROR|Parse Error|Compile Error|SHADER ERROR|^FAIL/m;
-const run = (name, args, minutes = 12) => new Promise((done) => {
-	const t = Date.now(), p = spawn(godot, ['--headless', '--path', path.join(root, 'game'), ...args]);
+const TOO_LONG = 'Stopped: it took too long.';
+const done = [];         // what ran: its name, whether it passed, its seconds, and the lines that say what went wrong
+// A part is run once. One that fails now and then has a fault, in the game or in the test, and trying again would hide it.
+const run = (name, args, { minutes = 12, program = godot, before = ['--headless', '--path', path.join(root, 'game')] } = {}) => new Promise((end) => {
+	const t = Date.now(), p = spawn(program, [...before, ...args]);
 	let text = '';
-	const stop = setTimeout(() => { text += '\nStopped: it took too long.\n'; p.kill('SIGKILL'); }, minutes * 60000);
-	p.stdout.on('data', (d) => { text += d; });
-	p.stderr.on('data', (d) => { text += d; });
+	const stop = setTimeout(() => { text += `\n${TOO_LONG}\n`; p.kill('SIGKILL'); }, minutes * 60000);
+	for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => { text += d; });
 	p.on('error', (e) => { text += e; });
-	p.on('close', (code) => {
+	p.on('close', (code, signal) => {
 		clearTimeout(stop);
 		fs.writeFileSync(path.join(logs, name + '.log'), text);
-		const ok = code === 0 && !WRONG.test(text);
-		console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}  (${((Date.now() - t) / 1000).toFixed(0)} s)`);
-		if (!ok) console.log(text.split('\n').filter((l) => l && !/leaked|at exit/.test(l)).slice(-40).map((l) => '      ' + l).join('\n'));
-		done(ok);
+		const ok = code === 0 && !WRONG.test(text), seconds = Math.round((Date.now() - t) / 1000);
+		const lines = text.split('\n').filter((l) => l.trim() && !/leaked|at exit/.test(l));
+		let why = [];
+		if (!ok) {
+			why = lines.filter((l) => WRONG.test(l) || l === TOO_LONG).slice(0, 12);
+			// Killed from outside is most often a computer that ran out of memory. The part's own last words come with it.
+			if (signal && !why.includes(TOO_LONG)) why.push(`Stopped by ${signal}: the computer may have run out of memory.`);
+			if (!why.length) why = [`Left with ${code}.`, ...lines.slice(-6)];
+		}
+		console.log(`${ok ? 'ok  ' : 'FAIL'}  ${name}  (${seconds} s)`);
+		if (!ok) {
+			console.log(lines.slice(-40).map((l) => '      ' + l).join('\n'));
+			if (onGitHub) console.log(`::error title=${name}::${why.join('\n').replace(/%/g, '%25').replace(/\r/g, '').replace(/\n/g, '%0A')}`);
+		}
+		done.push({ name, ok, seconds, why });
+		end(ok);
 	});
 });
-// The parts that are plain Node, with nothing of the game's: quick, so they go first.
-const plain = (name, file) => new Promise((done) => {
-	const p = spawn(process.execPath, [path.join(root, file)], { stdio: ['ignore', 'pipe', 'pipe'] });
-	let text = '';
-	for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text += d; });
-	p.on('error', (e) => { text += e; });
-	p.on('close', (code) => { console.log(`${code === 0 ? 'ok  ' : 'FAIL'}  ${name}`); if (code !== 0) console.log(text); done(code === 0); });
-});
-let bad = 0;
-if (!(await plain('mutcd', 'tools/world/mutcd_test.mjs'))) bad++;
-// The first import writes the list of classes, and complains until it has: the second is the one that counts.
-if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
-if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) process.exit(1);
+// What a test or a trade lists in its own script is read from there, so that a new kind of job is tested without a word here.
+const source = (f) => fs.readFileSync(path.join(root, 'game', 'scripts', f), 'utf8');
+const listed = (f, start) => {
+	const text = source(f), from = text.indexOf(start), names = [];
+	// The keys of the outer {...} or the first word of each [...] in the outer [...].
+	for (let i = from < 0 ? text.length : from + start.length - 1, deep = 0, word = null; i < text.length; i++) {
+		const c = text[i];
+		if (c === '"' || c === "'") {
+			let end = i + 1;
+			while (text[end] !== c) end += text[end] === '\\' ? 2 : 1;
+			word = text.slice(i + 1, end);
+			if (start.endsWith('[') && deep === 2 && text[i - 1] === '[') names.push(word);
+			i = end;
+		} else if (c === ':' && deep === 1 && start.endsWith('{')) names.push(word);
+		else if ('[{'.includes(c)) deep++;
+		else if (']}'.includes(c) && !--deep) break;
+	}
+	return names;
+};
+const some = (names, what) => { if (!names.length) throw new Error(`tools/test.mjs no longer finds ${what}`); return names; };
+const groups = (l, n) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
 const jobs = [];
 for (const p of ['rules', 'fuzz0', 'fuzz1', 'fuzz2', 'map']) jobs.push(['engine-' + p, ['-s', 'res://scripts/tests/engine_test.gd', '--', p]]);
 jobs.push(['trash', ['res://scenes/trash_test.tscn', '--', '--test']]);
@@ -59,7 +90,7 @@ jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
 jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
 jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);
-for (const k of ['crash', 'battery', 'illegal', 'stuck']) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
+for (const k of some(listed('tow/tow_trade.gd', 'const KINDS := {'), 'the kinds of tow call')) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
 jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);
 for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'power', 'weft', 'turn', 'red', 'ride', 'ways']) jobs.push(['metro-' + p, ['--fixed-fps', '10', 'res://scenes/metro_city_test.tscn', '--', '--test', `--part=metro_${p}`]]);
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
@@ -80,7 +111,82 @@ jobs.push(['looks-city', ['res://scenes/looks_test.tscn', '--', '--test', '--cit
 jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
 jobs.push(['radio-system', ['res://scenes/radio_net_test.tscn', '--', '--test']]);
 jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
-for (const p of ['radio,cell,paving,water', 'power,sanitation,road', 'snow,engine', 'zone']) jobs.push(['share-city-' + p.split(',')[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
-await Promise.all(Array.from({ length: wide }, async () => { while (jobs.length) if (!(await run(...jobs.shift()))) bad++; }));
-console.log(bad ? `${bad} failed` : 'all passed');
-process.exit(bad ? 1 : 0);
+const sharing = 'tests/share_city_test.gd', shared = listed(sharing, 'const TRADES := {');
+if (!shared.length) shared.push(...listed(sharing, 'for t: Array in ['));
+for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['fire']]) jobs.push(['share-city-' + p[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
+// Only the first of its two parts: how bus_b goes depends on the cars that happen to be in the way, so it fails now and then.
+jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
+for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {'), 'the kinds of medical call'), 'others'], 4)) jobs.push(['medic-city-' + p[0], ['res://scenes/medic_city_test.tscn', '--', '--test', `--only=${p}`]]);
+jobs.push(['building-count', ['res://scenes/building_count.tscn', '--', '--test']]);
+// A trade that puts its own job away when the game is saved says so with pack_job. The others start the job over, and
+// this test is not for them yet: --list names them.
+const scripts = fs.readdirSync(path.join(root, 'game', 'scripts'), { recursive: true }).filter((f) => f.endsWith('.gd')).map((f) => [f, source(f)]).filter(([, text]) => /^func pack_job/m.test(text));
+const resumes = (t) => scripts.some(([f, text]) => new RegExp(`^\\tid = "${t}"$`, 'm').test(text) || (t === 'signal' && path.basename(f) === 'jobs.gd'));
+const later = [];
+for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the trades of --auto=resume')) {
+	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t]]);
+	else later.push(t);
+}
+// The whole sweep takes too long to do each time. Without --sample the test would do just that.
+if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
+
+const times = fs.existsSync(TIMES) ? JSON.parse(fs.readFileSync(TIMES, 'utf8')) : {};
+const wanted = flags.only ? flags.only.split(',').filter(Boolean) : null;
+if (wanted) for (const w of wanted) if (!jobs.some(([n]) => n.startsWith(w))) { console.error(`No part begins with "${w}". --list names them all.`); process.exit(1); }
+const every = jobs.filter(([n]) => !wanted || wanted.some((w) => n.startsWith(w)));
+// The longest first, each to the share with the least to do so far: every computer works this out alike, and the
+// shares end together. One that nobody has timed counts as a minute.
+const lots = Array.from({ length: shares }, () => ({ jobs: [], seconds: 0 })), long = ([n]) => times[n] ?? 60;
+for (const j of [...every].sort((a, b) => long(b) - long(a) || (a[0] < b[0] ? -1 : 1))) {
+	const lot = lots.reduce((a, b) => (b.seconds < a.seconds ? b : a));
+	lot.jobs.push(j);
+	lot.seconds += long(j);
+}
+const FIRST = ['mutcd', 'import', 'scripts'];
+
+if ('report' in flags || 'learn' in flags) {
+	const dir = flags.report || flags.learn;
+	const found = (fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }) : []).filter((f) => /results-\d+\.json$/.test(f)).flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')));
+	if ('learn' in flags) {
+		for (const r of found) if (r.ok && !FIRST.includes(r.name)) times[r.name] = r.seconds;
+		for (const n in times) if (!jobs.some(([j]) => j === n)) delete times[n];
+		fs.writeFileSync(TIMES, JSON.stringify(Object.fromEntries(Object.entries(times).sort(([a], [b]) => (a < b ? -1 : 1))), null, '\t') + '\n');
+		console.log(`${Object.keys(times).length} times kept.`);
+		process.exit(0);
+	}
+	// Every share imports the project and loads the scripts: once in the table is enough, unless it failed.
+	for (let i = found.length - 1; i > 0; i--) if (found[i].ok && found.findIndex((r) => r.name === found[i].name) < i) found.splice(i, 1);
+	// A share that broke down before its end leaves parts that nobody ran: those count as failed too.
+	for (const n of [...FIRST, ...every.map(([j]) => j)]) if (!found.some((r) => r.name === n)) found.push({ name: n, ok: false, seconds: 0, why: ['It never ran, or its runner broke down.'] });
+	const wrong = found.filter((r) => !r.ok), right = found.filter((r) => r.ok).sort((a, b) => b.seconds - a.seconds);
+	const row = (r) => `| ${r.ok ? 'ok' : '**FAIL**'} | ${r.name} | ${r.seconds} |`;
+	let md = `## ${wrong.length ? `${wrong.length} of ${found.length} parts failed` : `All ${found.length} parts passed`}\n\n`;
+	for (const r of wrong) md += `### ${r.name}\n\n~~~~text\n${r.why.join('\n').slice(0, 4000)}\n~~~~\n\n`;
+	md += `| | Part | Seconds |\n|---|---|---:|\n${[...wrong, ...right].map(row).join('\n')}\n`;
+	if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+	console.log(md);
+	process.exit(wrong.length ? 1 : 0);
+}
+if ('list' in flags) {
+	lots.forEach((l, i) => { if (shares === 1 || i === share - 1) console.log(`${l.jobs.map(([n]) => n).join('\n')}\n${l.jobs.length} parts, about ${Math.round(l.seconds / 60)} minutes of one processor's work`); });
+	if (later.length) console.log(`Not among them: --auto=resume for ${later.join(', ')}, whose jobs start over after a save.`);
+	process.exit(0);
+}
+
+const godot = findGodot(asked);
+fs.rmSync(logs, { recursive: true, force: true });
+fs.mkdirSync(logs, { recursive: true });
+const finish = () => {
+	fs.writeFileSync(path.join(logs, `results-${share}.json`), JSON.stringify(done, null, '\t'));
+	const bad = done.filter((r) => !r.ok);
+	console.log(bad.length ? `${bad.length} failed: ${bad.map((r) => r.name).join(', ')}` : 'all passed');
+	process.exit(bad.length ? 1 : 0);
+};
+// Plain Node, with nothing of the game's: quick, so it goes first. One share does it for all.
+if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mutcd_test.mjs')], { program: process.execPath, before: [] });
+// The first import writes the list of classes, and complains until it has: the second is the one that counts.
+if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
+if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();
+const todo = lots[share - 1].jobs;
+await Promise.all(Array.from({ length: wide }, async () => { while (todo.length) await run(...todo.shift()); }));
+finish();
