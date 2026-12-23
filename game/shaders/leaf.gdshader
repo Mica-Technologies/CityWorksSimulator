@@ -20,6 +20,7 @@ void fragment() {
 	col *= 0.62;
 	// Some leaves turn their pale side; the whole crown is not one green.
 	col = mix(col, col.grb * vec3(0.95, 1.05, 0.9), pine ? 0.0 : 0.10);
+	if (snow > 0.0) col = mix(col, vec3(0.72, 0.75, 0.80), snow * smoothstep(0.35, 0.75, t.g) * 0.75);
 	ALBEDO = clamp(col, 0.0, 1.0);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;

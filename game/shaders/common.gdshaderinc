@@ -6,6 +6,8 @@ global uniform sampler2D noise_n : filter_linear_mipmap_anisotropic, repeat_enab
 global uniform float detail;
 global uniform float night;
 global uniform float wet;
+// How white the city is in a winter job: 0 on every other day.
+global uniform float snow;
 // Where a feeder is down: x, z, radius, and 1 when it is.
 global uniform vec4 outage_a;
 global uniform vec4 outage_b;
@@ -60,6 +62,15 @@ void wetten(vec2 p, inout vec3 col, inout float rough, float soak) {
 	float pool = smoothstep(0.50, 0.66, texture(noise_tex, p * 0.045).r);
 	col *= mix(1.0, mix(0.62, 0.40, pool), wet * soak);
 	rough = mix(rough, mix(0.40, 0.05, pool), wet * soak);
+}
+/// Snow on whatever looks up: `up` is how much it does, 1 for flat ground. It fills in from the low spots.
+void snowed(vec2 p, float up, inout vec3 col, inout float rough) {
+	if (snow > 0.0) {
+		float n = texture(noise_tex, p * 0.21).r * 0.6 + texture(noise_tex, p * 1.7).g * 0.4;
+		float k = smoothstep(0.45, 0.75, up) * smoothstep(n - 0.15, n + 0.15, snow * 1.5);
+		col = mix(col, vec3(0.76, 0.79, 0.84) * (0.90 + 0.16 * n), k);
+		rough = mix(rough, 0.95, k);
+	}
 }
 /// How flat standing water has made the surface.
 float flooded(vec2 p, float soak) { return wet * soak * smoothstep(0.50, 0.66, texture(noise_tex, p * 0.045).r); }

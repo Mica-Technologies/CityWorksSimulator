@@ -583,11 +583,13 @@ func say(text: String) -> void:
 
 func _clock_now() -> Array:
 	var days: float = game.desk.now if game.started and not game.work.practice else -1.0
-	return [game.signals.clock, days, game.main.sky.weather, GameState.outages]
+	return [game.signals.clock, days, game.main.sky.weather, GameState.outages, game.winter.wire()]
 
 
 func _clock(d: Array) -> void:
 	game.main.sky.weather = int(d[2])
+	if d.size() > 4:
+		game.winter.hear(d[4])
 	if GameState.outages != d[3]:
 		GameState.outages = d[3]
 		game.storms.dark()
