@@ -151,7 +151,10 @@ func _tell() -> void:
 	b.hit.connect(func(v: float) -> void:
 		var hit := b.get_last_slide_collision()
 		var n: Node = hit.get_collider() if hit else null
-		print("      ! hit at %.1f " % v, n.name if n else "nothing", " (", n.get_parent().get_script().get_global_name() if n and n.get_parent().get_script() else (n.get_parent().get_path() if n else ""), ", ", n.global_position if n else Vector3.ZERO, ") at ", b.to_local(hit.get_position()) if hit else Vector3.ZERO, " ", here.call()))
+		print("      ! hit at %.1f " % v, n.name if n else "nothing", " (", n.get_parent().get_script().get_global_name() if n and n.get_parent().get_script() else (n.get_parent().get_path() if n else ""), ", ", n.global_position if n else Vector3.ZERO, ") at ", b.to_local(hit.get_position()) if hit else Vector3.ZERO, " ", here.call())
+		for a: Traffic.Car in game.main.traffic.cars:
+			if a.pos.distance_to(b.to_global(Vector3(0, 0, b.rig.nose()))) < 9.0:
+				print("          near: ", a.kind, " %.1f m/s, across %.2f, " % [a.v, a.dir.dot(-b.global_basis.z)], b.to_local(a.pos), " in a turn" if not a.link.is_empty() else "", ", my light ", c.watch._showed))
 
 
 func once(name_: String) -> bool:
@@ -215,8 +218,11 @@ func obey(st: Dictionary, kind: String) -> void:
 			elif st.id in ["leave", "out"]:
 				b.get_out()
 			elif st.id == "safe":
-				Input.action_press("back", 0.5)
-				await wait(0.5)
+				Input.action_press("back", 0.6)
+				for i in 40:
+					if b.speed == 0.0:
+						break
+					await wait(0.5)
 				Input.action_release("back")
 			elif st.act.size() > 2:
 				b.push(st.act[2])
@@ -241,9 +247,9 @@ func obey(st: Dictionary, kind: String) -> void:
 				b.get_in(p)
 		"drive_on":
 			var i: int = st.act[2]
-			if c.phase() == "out" and c.watch.lane == null:
+			if c.phase() == "out" and (c.watch.lane == null or c.far(c.active) > 700.0 and b.speed == 0.0):
 				# Out of the gate and on to the street, then the way there is skipped.
-				if once("gate"):
+				if once("gate") and c.watch.lane == null:
 					Input.action_press("forward", 0.2)
 					await wait(3.5)
 					Input.action_release("forward")
@@ -267,16 +273,17 @@ func drive_to(i: int, kind: String) -> void:
 	while secs < 600.0:
 		await t.get_tree().physics_frame
 		secs += 1.0 / 60.0
-		if c.trouble() != "" and secs > 1.0 or c.riders.asking != null:
+		if c.trouble() != "" and secs > 1.0 and (b.speed == 0.0 or c.clear_of_corner()) or c.riders.asking != null:
 			break
 		if c.path.is_empty() or c.watch.lane == null:
 			# In the middle of a junction it goes on along its line.
 			if pilot == null or b.speed == 0.0 and secs > 60.0:
 				_give("forward", "back", 0.0)
 				continue
-		if pilot == null or not c.path.is_empty() and TransitNet.key(c.path[0]) not in _way:
+		var now := c.path.map(func(g: Array) -> int: return TransitNet.key(g))
+		if pilot == null or not now.is_empty() and (now[0] not in _way or _way.slice(_way.find(now[0])) != now):
 			pilot = BusPilot.new(b, c.net.line(c.path))
-			_way = c.path.map(func(g: Array) -> int: return TransitNet.key(g))
+			_way = now
 			var near := pilot.find(s.p)
 			var here := pilot.place(near)
 			if Vector2(here[0].x - s.p.x, here[0].z - s.p.z).length() < 12.0:
@@ -308,6 +315,8 @@ func drive_to(i: int, kind: String) -> void:
 			fast(true)
 		if b.speed == 0.0 and absf(stop - pilot.at) < 8.0 and c.riders.at_stop(i):
 			break
+	if GameState.args.has("steps") and pilot:
+		print("          pulled in at %s: %s, at %.1f of %.1f, pull %s" % [s.name, b.beside(s), pilot.at, pilot.stop_at, pilot.pull])
 	for a: String in ["forward", "back", "left", "right", "jump"]:
 		Input.action_release(a)
 	fast(false)
@@ -334,7 +343,7 @@ func _light() -> float:
 			if b.speed == 0.0 and to < 14.0 and not w.lane.rail.x.closed:
 				_rail = true
 			return nose + to - 7.0
-	if w.left > 90.0 or w.left < 0.2:
+	if w.left > 90.0 or w.left < -0.3:
 		_stood = 0.0
 		return INF
 	var see := w.light()

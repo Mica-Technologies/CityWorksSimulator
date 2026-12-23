@@ -246,6 +246,14 @@ func _marks() -> void:
 	s.arrive(0.0, 0.2)
 	s.depart(10.0)
 	check(s.next == 3 and s.list[1].state == "skipped", "a detour leaves stops out")
+	# Early at the first stop, while the clock still counts down to it.
+	s = RunSheet.of(net, net.routes[0], 0) if net else s
+	s.arrive(-120.0, 0.1)
+	check(s.here() and s.hold(-120.0) == 120.0, "early at the first stop, the bus is there and waits")
+	s.depart(-90.0)
+	var early := []
+	s.mark(early)
+	check(s.list[0].state == "served" and early.any(func(q: Array) -> bool: return str(q[1]).contains("early")), "and leaving it early costs marks: %s" % [early])
 	check(absf(s.late(s.list[4].t + 90.0, s.list[4].d) - 90.0) < 0.1 and RunSheet.words(90.0) == "1 min late" and RunSheet.words(0.0) == "on time", "it knows how late it is")
 
 
