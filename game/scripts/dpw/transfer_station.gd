@@ -96,6 +96,10 @@ func _ready() -> void:
 	_loader = _make_loader()
 	_loader.position = Vector3(X0 + 3.4, 0, FRONT - 13.0)
 	add_child(_loader)
+	var baler := TrashBaler.new()
+	baler.position = Vector3(X1 - 1.35, 0.012, FRONT - 7.6)
+	add_child(baler)
+	_solid(body, baler.position + Vector3(-0.8, 0, -4.6), baler.position + Vector3(0.8, 1.8, 4.0))
 	_spotter = Human.make(41, "worker")
 	_spotter.position = Vector3(DOORS[1] - 4.25, 0.0, FRONT + 1.6)
 	_spotter.rotation.y = PI

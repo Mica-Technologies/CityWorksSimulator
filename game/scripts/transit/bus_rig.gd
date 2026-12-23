@@ -70,16 +70,33 @@ func floor_at(z: float) -> float:
 # ---------------------------------------------------------------- building
 
 func _side(s: Solid, k: float, z0: float, z1: float, axles: Array, what: String, y0: float, y1: float) -> void:
-	# A side panel with the wheels cut out of it.
+	# A side panel with the wheels cut out of it. A wheel that is taller than the panel cuts it in two.
+	var r := 0.62
+	var low := asin(clampf((y0 - 0.52) / r, -1.0, 1.0))
+	var high := asin(clampf((y1 - 0.52) / r, -1.0, 1.0))
 	var line := PackedVector2Array([Vector2(z0, y0)])
 	for a: float in axles:
-		if a > z0 and a < z1:
-			var r := 0.62
-			var low := asin(clampf((y0 - 0.52) / r, -1.0, 1.0))
-			for i in 13:
-				var t := lerpf(PI - low, low, i / 12.0)
-				line.append(Vector2(a + cos(t) * r, 0.52 + sin(t) * r))
-	line.append_array([Vector2(z1, y0), Vector2(z1, y1), Vector2(z0, y1)])
+		if a < z0 or a > z1:
+			continue
+		for i in 13:
+			line.append(_rim(a, r, lerpf(PI - low, PI - high, i / 12.0)))
+		if y1 < 0.52 + r:
+			line.append(Vector2(line[0].x, y1))
+			_panel(s, k, line, what)
+			line = PackedVector2Array()
+		for i in 13:
+			line.append(_rim(a, r, lerpf(high, low, i / 12.0)))
+	line.append_array([Vector2(z1, y0), Vector2(z1, y1)])
+	if line[0].y < y1 - 0.001:
+		line.append(Vector2(line[0].x, y1))
+	_panel(s, k, line, what)
+
+
+func _rim(a: float, r: float, t: float) -> Vector2:
+	return Vector2(a + cos(t) * r, 0.52 + sin(t) * r)
+
+
+func _panel(s: Solid, k: float, line: PackedVector2Array, what: String) -> void:
 	s.plate(line, k * (W - 0.045), k * W, what)
 
 
@@ -357,12 +374,13 @@ func _letters(n: float, l: float) -> void:
 		var t := _text(Vector3(k * (W + 0.004), 2.62, 0.4), k * PI / 2.0, 0.17, Color(0.05, 0.32, 0.36), UI.sign_font(0))
 		t.text = "LOOMLINE"
 		t.shaded = true
-	_next = _text(Vector3(0.28, 2.30, n + 0.215), 0.0, 0.055, led, UI.mono_font())
-	_bell = _text(Vector3(0.28, 2.21, n + 0.215), 0.0, 0.055, Color(1.0, 0.14, 0.08), UI.mono_font())
+	_next = _text(Vector3(0.28, 2.56, n + 0.215), 0.0, 0.055, led, UI.mono_font())
+	_bell = _text(Vector3(0.28, 2.46, n + 0.215), 0.0, 0.055, Color(1.0, 0.14, 0.08), UI.mono_font())
 	_bell.text = "STOP REQUESTED"
 	_bell.visible = false
 	for t: Label3D in [_next, _bell]:
 		t.visibility_range_end = 14.0
+		t.double_sided = false
 
 
 # ---------------------------------------------------------------- moving it
@@ -374,6 +392,7 @@ func sign_(number: String, to: String, next := "") -> void:
 	_signs[1].text = words
 	_signs[2].text = number
 	_next.text = next
+	_next.pixel_size = minf(0.055 / 46.0, 1.5 / maxf(1.0, next.length() * 38.5))
 
 
 func light(name_: String, k: float) -> void:

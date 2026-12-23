@@ -22,10 +22,20 @@ var _look := {}
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _sway: Array = []
+var _todo := 0                           # poles still to put up, when they go up a piece at a time
+var _waits := false                      # in the middle of one, until the next frame
+var _hurry := false
+var _from := 0
+
+signal _go_on
+
+const PIECE := 700                       # microseconds, and then the piece in hand is finished
+var _dots := 0.25
 var _boards: Array = []                  # a portable stop sign for each approach: [node, what to point at, ghost]
 
 
-func _init(s: SignalSite) -> void:
+## Far away it goes up a pole at a time, by `more`: a whole intersection at once is a frame everybody notices.
+func _init(s: SignalSite, slowly := false) -> void:
 	site = s
 	_rng.seed = s.id * 31 + 5
 	_mat.shader = load("res://shaders/lens.gdshader")
@@ -34,9 +44,13 @@ func _init(s: SignalSite) -> void:
 	_digits.resize(MAX)
 	_digits.fill(-1.0)
 	build()
+	if not slowly:
+		complete()
 
 
 func build() -> void:
+	if _waits:
+		complete()
 	for c in get_children():
 		c.queue_free()
 	poles.clear()
@@ -56,19 +70,55 @@ func build() -> void:
 		"body": "black" if d.style in ["black", "ornamental"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
 		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
 		"visor": "cut" if old or d.style == "post" else "tunnel"}
-	var dots := 1.0 if made < 2 else 0.25
+	_dots = 1.0 if made < 2 else 0.25
 	for i in site.lamps.size():
 		var rides: bool = site.lamps[i].head >= 0 and SignalSite.is_bike(d.heads[site.lamps[i].head])
 		_bulb[i] = 1.0 if old and not rides and not site.leds.has(i) else 0.0
 	_mat.set_shader_parameter("bulb", _bulb)
-	for pi in d.poles.size():
-		_pole(pi, dots)
-	if d.style == "span":
-		_spans(dots)
+	_todo = d.poles.size()
+
+
+## Goes on putting it up for a millisecond or so. True when there is nothing left to put up.
+func more() -> bool:
+	_from = Time.get_ticks_usec()
+	if _waits:
+		_waits = false
+		_go_on.emit()
+	elif _todo > 0:
+		_next()
+	return _todo == 0 and not _waits
+
+
+## A pole with all that hangs on it, and after the last one what belongs to all of them.
+func _next() -> void:
+	await _pole(site.d.poles.size() - _todo, _dots)
+	if _todo > 1:
+		_todo -= 1
+		return
+	if site.d.style == "span":
+		await _spans(_dots)
+	_todo = 0
 	if site.sees == "puck":
 		# The road can be felt for only once this is in the world.
-		ready.connect(_pucks, CONNECT_ONE_SHOT)
+		if is_node_ready():
+			_pucks()
+		else:
+			ready.connect(_pucks, CONNECT_ONE_SHOT)
 	update()
+
+
+func complete() -> void:
+	_hurry = true
+	while not more():
+		pass
+	_hurry = false
+
+
+## Between two pieces of a pole: a big mast arm takes far more than one frame can spare.
+func _breath() -> void:
+	if not _hurry and Time.get_ticks_usec() - _from > PIECE:
+		_waits = true
+		await _go_on
 
 
 func _pole(pi: int, dots: float) -> void:
@@ -130,6 +180,7 @@ func _pole(pi: int, dots: float) -> void:
 			r = 0.057
 			Hardware.pedestal(kit, "alu" if _key == "galv" else _key, h)
 	for ai in p.arms.size():
+		await _breath()
 		_arm(root, kit, p, p.arms[ai], r)
 	for i in site.sensors.size():
 		if site.sensors[i].pole == pi:
@@ -138,6 +189,7 @@ func _pole(pi: int, dots: float) -> void:
 		var q: Dictionary = d.heads[hi]
 		if q.mount == "span" or int(q.pole) != pi:
 			continue
+		await _breath()
 		var fwd := Vector3(q.h[0], 0, q.h[1])
 		var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3.ZERO)
 		if SignalSite.is_bike(q):
@@ -169,6 +221,7 @@ func _pole(pi: int, dots: float) -> void:
 		var q: Dictionary = d.peds[pj]
 		if int(q.pole) != pi:
 			continue
+		await _breath()
 		var fwd := Vector3(q.face[0], 0, q.face[1])
 		var frame := Transform3D(Basis.looking_at(fwd, Vector3.UP), Vector3(0, 2.72, 0) + fwd * (r + 0.24))
 		var slot: int = site.lamps.size() + pj
@@ -192,10 +245,12 @@ func _pole(pi: int, dots: float) -> void:
 			root.add_child(plate)
 			button_at[pj] = root.position + b.origin
 			_button_use(root, pj, b)
+	await _breath()
 	var mi := MeshInstance3D.new()
 	mi.mesh = Hardware.commit(kit)
 	mi.visibility_range_end = 900.0
 	root.add_child(mi)
+	await _breath()
 	if lenses > 0:
 		_add_lenses(root, lens)
 	if site.fallen.has(pi):
@@ -409,6 +464,7 @@ func _spans(dots: float) -> void:
 			var q: Dictionary = d.heads[hi]
 			if q.mount != "span" or int(q.span) != wi:
 				continue
+			await _breath()
 			var on: Vector3 = wire.call(float(q.u))
 			var fwd := Vector3(q.h[0], 0, q.h[1])
 			var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
@@ -425,11 +481,13 @@ func _spans(dots: float) -> void:
 			var t0 := Vector3(a.x, site.at.y + 5.25, a.z)
 			var t1 := Vector3(b.x, site.at.y + 5.25, b.z)
 			Hardware.tube(kit, "cable", [t0, (t0 + t1) / 2.0 - Vector3(0, 0.12, 0), t1], [0.004, 0.004, 0.004], 5)
+		await _breath()
 		var root := Node3D.new()
 		add_child(root)
 		var mi := MeshInstance3D.new()
 		mi.mesh = Hardware.commit(kit)
 		root.add_child(mi)
+		await _breath()
 		if n > 0:
 			_add_lenses(root, lens)
 

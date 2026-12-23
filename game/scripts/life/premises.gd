@@ -16,6 +16,9 @@ class Place:
 	var system: FireSystem
 	var builder: MapBuilder
 	var fire: FireWorld
+	var wiring: FireWiring
+	var kept := {}              # how it was left, while it is down
+	var seed := 0               # the same people live and work in it as long as the game runs
 	var ready := false
 	var near := false
 	var awake := false
@@ -60,6 +63,7 @@ var places: Array[Place] = []
 var focus := Vector3.ZERO
 var sky: SkyDome
 var dress: BaseDress           # fits out the shops and stations
+var wanted := Callable()       # whether somebody has a job in it, or another player is there: then it stays up
 var _t := 0.0
 var _lit := Vector2(-9, -9)
 
@@ -100,7 +104,7 @@ func _process(delta: float) -> void:
 		refresh()
 
 
-## The renderer holds 64 rooms' reflections at once and crashes on one more, and a hidden probe keeps its
+## The renderer holds 48 rooms' reflections at once (project setting reflection_count) and crashes on one more, and a hidden probe keeps its
 ## place in there. A hospital has twice that. So the rooms' own probes are never shown: they say what each
 ## room needs, and this many real ones go to the rooms nearest the eye. A floor away counts as far.
 const PROBES := 44
@@ -171,15 +175,8 @@ func _look(p: Place) -> void:
 		return
 	if not p.ready:
 		return
-	if far > DROP and not p.fire.busy():
-		p.root.queue_free()
-		p.root = null
-		p.ready = false
-		p.near = false
-		p.awake = false
-		if GameState.player and GameState.player.fire_world == p.fire:
-			GameState.player.fire_world = null
-			GameState.player.map_builder = null
+	if far > DROP and not p.fire.busy() and not (wanted.is_valid() and wanted.call(p)):
+		take_down(p)
 		return
 	var near := far < SEE_IN + (12.0 if p.near else 0.0)
 	if near != p.near or not is_equal_approx(p.glass, GameState.night):
@@ -204,6 +201,25 @@ func _look(p: Place) -> void:
 		Props.set_power(p.fire.power_on)
 
 
+## Takes a building down and remembers how it was left. All that was made for it goes with it.
+func take_down(p: Place) -> void:
+	p.kept = Kept.take(p)
+	for q: Variant in _at.keys():
+		if is_instance_valid(q) and p.root.is_ancestor_of(q):
+			_at[q].visible = false
+			_at.erase(q)
+	if GameState.player and GameState.player.fire_world == p.fire:
+		GameState.player.fire_world = null
+		GameState.player.map_builder = null
+	p.root.queue_free()
+	p.root = null
+	p.wiring = null
+	p.ready = false
+	p.near = false
+	p.awake = false
+	p.builder.let_go()
+
+
 func _build(p: Place) -> void:
 	p.map = moved(JSON.parse_string(FileAccess.get_file_as_string("res://data/life/sites/%s.json" % p.d.plan)), Vector3(p.d.origin[0], p.d.origin[1], p.d.origin[2]))
 	p.map.name = p.d.name
@@ -218,7 +234,7 @@ func _build(p: Place) -> void:
 	root.add_child(p.system)
 	var b := MapBuilder.new(root, p.system)
 	b.in_town = true
-	b.patient = not GameState.automated
+	b.patient = not GameState.automated or GameState.args.has("patient")
 	b.base = p.d.origin[1]
 	b.origin = Vector3(p.d.origin[0], p.d.origin[1], p.d.origin[2])
 	p.builder = b
@@ -232,7 +248,9 @@ func _build(p: Place) -> void:
 		await dress.fit(p)
 		if not is_instance_valid(root):
 			return
-	p.fire = FireWorld.new().setup(p.map, b, GameState.player, 7 if GameState.automated else 0)
+	if p.seed == 0:
+		p.seed = 7 if GameState.automated else int(Time.get_unix_time_from_system())
+	p.fire = FireWorld.new().setup(p.map, b, GameState.player, p.seed)
 	p.fire.here = false
 	root.add_child(p.fire)
 	b.indoors.visible = false
@@ -245,6 +263,9 @@ func _build(p: Place) -> void:
 	p.ready = true
 	_light(p)
 	opened.emit(p)
+	if not p.kept.is_empty():
+		Kept.put(p, p.kept)
+		p.kept = {}
 	_look(p)
 
 

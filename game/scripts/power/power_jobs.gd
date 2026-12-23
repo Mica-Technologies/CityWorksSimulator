@@ -41,7 +41,13 @@ func _pick(n: int, ok: Callable, at: Callable) -> int:
 
 
 func _light(ok: Callable) -> int:
-	return _pick(g.n_lights, func(i: int) -> bool: return g.fault[i] == PowerGrid.OK and g.head(i) != 6 and not g.is_out(g.light_tx(i)) and not t.moved.has(i) and _calm(int(g.lights[i * PowerGrid.LIGHT + 8])) and ok.call(i) and _curb(g.light_at(i), int(g.lights[i * PowerGrid.LIGHT + 8])), g.light_at)
+	return _pick(g.n_lights, func(i: int) -> bool: return g.fault[i] == PowerGrid.OK and g.head(i) != 6 and not g.is_out(g.light_tx(i)) and not t.moved.has(i) and ok.call(i) and can_light(i), g.light_at)
+
+
+## A light that a bucket truck can work on.
+func can_light(i: int) -> bool:
+	var e := int(g.lights[i * PowerGrid.LIGHT + 8])
+	return _calm(e) and _curb(g.light_at(i), e)
 
 
 ## A street to stop in: not a highway.
@@ -227,7 +233,7 @@ func _recloser_pole(hit: bool) -> int:
 		var q: Dictionary = g.secs[s]
 		if q.kind == "recloser" and int(q.pole) >= 0 and _calm(int(g.poles[int(q.pole) * PowerGrid.POLE + 5])):
 			fine.append(s)
-	return _near(fine, func(s: int) -> bool: return not hit or not _span_of(s).is_empty())
+	return _near(fine, func(s: int) -> bool: return _pole_curb(int(g.secs[s].pole)) and (not hit or not _span_of(s).is_empty()))
 
 
 ## A green cabinet with two more of the same line not far away.
@@ -250,7 +256,7 @@ func _ring(i: int) -> Array:
 func _tie() -> int:
 	var fine := []
 	for i in g.ties.size():
-		if _source(i) >= 0:
+		if _source(i) >= 0 and _pole_curb(int(g.secs[_source(i)].pole)):
 			fine.append(i)
 	return fine[t._rng.randi() % fine.size()] if not fine.is_empty() else -1
 

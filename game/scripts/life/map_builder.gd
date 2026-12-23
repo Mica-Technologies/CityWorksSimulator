@@ -86,6 +86,29 @@ func _init(world_root: Node3D, fire_system: FireSystem) -> void:
 	systems[fire_system.system_id] = fire_system
 
 
+## The building is gone. This and the helpers hold on to one another, and none of it would ever be freed:
+## its plan, every model made for it and all their surfaces.
+func let_go() -> void:
+	for h: Variant in [joined, ceilings, signs]:
+		if h:
+			h.builder = null
+	joined = null
+	ceilings = null
+	signs = null
+	people_near = Callable()
+	portals = []
+	map = {}
+	# New ones, not emptied: the plan and the fire have some of these lists too.
+	_materials = {}
+	_models = {}
+	_walls = []
+	_rooms = []
+	_all_rooms = []
+	_wall_now = {}
+	_devices = []
+	pending_devices = []
+
+
 ## Creates the map's systems from its "systems" list (the first is the one passed to _init,
 ## renamed). A map without the list has one system.
 func make_systems(defs: Array) -> void:
@@ -973,9 +996,9 @@ func _model(p: Dictionary) -> void:
 	var face: String = p.get("face", "n")
 	var size := hi - lo
 	var seen := Vector3(size.z, size.y, size.x) if face in ["e", "w"] else size   # from the front
-	var holder := Node3D.new()
-	if p.get("collide", true):
-		holder = StaticBody3D.new()
+	var solid: bool = p.get("collide", true)
+	var holder: Node3D = StaticBody3D.new() if solid else Node3D.new()
+	if solid:
 		if not p.model == "booth_bench":
 			holder.add_to_group("mountable")
 		var cs := CollisionShape3D.new()

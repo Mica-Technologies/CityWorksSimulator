@@ -243,6 +243,8 @@ func _close_street(j: Dictionary, q: Dictionary) -> bool:
 		order = order.slice(order.size() / 2) + order.slice(0, order.size() / 2)
 	for i: int in order:
 		var k := TransitNet.key(legs[i])
+		var shut := net.narrow.duplicate()
+		shut[k] = true
 		if net.edge_length(legs[i][0]) < 60.0:
 			continue
 		var hit := []
@@ -254,7 +256,7 @@ func _close_street(j: Dictionary, q: Dictionary) -> bool:
 			continue
 		# Back on to the route as soon as it can be.
 		for m in range(i + 1, mini(i + 4, legs.size())):
-			var round_ := net.way(legs[i - 1], legs[m], {k: true})
+			var round_ := net.way(legs[i - 1], legs[m], shut)
 			var far := 0.0
 			for g: Array in round_:
 				far += net.edge_length(g[0])
@@ -335,10 +337,15 @@ func go_to(j: Dictionary) -> void:
 		_: await game.visit(base(), true)
 
 
-## In the lane, some way before a stop.
+## In the lane, some way before a stop; or drawn up at it, where the stop is close to the corner.
 func short_of(s: Dictionary, back: float) -> Array:
 	var id: int = net.lanes([s.e, s.dir])[-1]
 	var here := net.along(id, s.p)
+	if here[1] < back + 9.0:
+		var h: Vector3 = s.h
+		var by: Vector3 = s.p - h.cross(Vector3.UP) * (BusRig.W + 0.25) - h * (bus.half() - 0.97)
+		by.y = game.main.world.ground(by, by.y, by.y + 2.0)
+		return [by, h]
 	var l: Traffic.Lane = game.main.traffic.lane(id)
 	var q := Traffic.along(l.pts, l.cum, maxf(9.0, here[1] - back))
 	var at: Vector3 = q[0]
@@ -590,7 +597,7 @@ func _stops() -> void:
 	var b := bus.beside(s)
 	var t: float = active.info.t
 	var last := i == sheet.list.size() - 1
-	if sheet.list[i].came < 0.0:
+	if not sheet.here():
 		if riders.at_stop(i) and bus.speed == 0.0 and (bus.sys.front > 0.9 or bus.sys.rear > 0.9):
 			sheet.arrive(t, maxf(0.0, b.x))
 			active.info.began = true
@@ -739,10 +746,10 @@ func _show() -> void:
 		var s := sheet.current()
 		var late := behind()
 		out.append("%s  %s" % [sheet.number, Hud.clock(sheet.leave + active.info.t)])
-		out.append("Next: " + str(s.name))
+		out.append("Next: " + str(s.name).replace(" at ", "\nat "))
 		out.append("Due %s%s" % [Hud.clock(sheet.leave + float(s.t)), " TP" if s.timepoint else ""])
 		var hold := sheet.hold(active.info.t)
-		if s.came >= 0.0 and hold > 0.0 and sheet.next < sheet.list.size() - 1:
+		if sheet.here() and hold > 0.0 and sheet.next < sheet.list.size() - 1:
 			out.append("WAIT %d:%02d" % [int(hold) / 60, int(hold) % 60])
 		else:
 			out.append(RunSheet.words(late).to_upper() + ("  PRIORITY" if active.info.get("asking", false) else ""))
@@ -788,6 +795,11 @@ func trouble() -> String:
 		if k == "air" and bus.sys.air < BusSystems.LOW_AIR or k == "hot" and bus.sys.heat > 104.0 or k == "door" and bus.sys.front > 0.02 and not bus.sys.front_want and bus.sys.front < 0.2:
 			return k
 	return ""
+
+
+## Whether the bus stands or goes along a street, and not in a junction or just before one.
+func clear_of_corner() -> bool:
+	return watch.lane != null and watch.s > bus.half() * 2.0 + 4.0 and watch.left > 12.0
 
 
 func call_garage() -> void:

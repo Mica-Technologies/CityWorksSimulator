@@ -215,6 +215,7 @@ func _comfort() -> void:
 	_tick("Less flashing", "No lightning, and strobes and beacons glow instead of flashing. Turn this on if you're sensitive to flashing lights.", "reduce_flashing")
 	_pick("Longer tasks", "Hold the key while you take a part out or put one in, or press it once and let go.", "press_once", ["Hold the key", "Press once"])
 	_slide("Message time", "How long a message stays at the top of the screen.", "toast_time", 0.5, 4.0, 0.25, "x")
+	_tick("Hopper camera in the corner", "While you pack in a garbage truck's cab, shows the hopper on the right of the screen. The low graphics preset leaves it out.", "hopper_cam")
 	_pick("Pointer", "The dot in the middle of the screen.", "dot", ["Small", "Large", "Cross"])
 
 
@@ -343,7 +344,7 @@ func _reset() -> void:
 	if page == "Graphics":
 		Graphics.choose(1)
 	for k: String in {"Display": ["window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "upscaler", "render_scale", "sharpness", "fov", "brightness", "overlay"], "Game": ["help", "walk", "traffic_density", "crashes", "needs", "fuel"],
-			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind", "radio", "radio_db", "captions", "voice", "voice_db"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot", "held_devices"]}.get(page, []):
+			"Controls": ["mouse_sensitivity", "invert_y", "press_once", "binds"], "Sound": ["master_db", "city_db", "alarm_db", "hush_behind", "radio", "radio_db", "captions", "voice", "voice_db"], "Comfort": ["colours", "ui_scale", "reduce_flashing", "press_once", "toast_time", "dot", "held_devices", "hopper_cam"]}.get(page, []):
 		GameState.set(k, GameState.fresh[k].duplicate() if GameState.fresh[k] is Dictionary else GameState.fresh[k])
 	GameState.save_settings()
 	_again()

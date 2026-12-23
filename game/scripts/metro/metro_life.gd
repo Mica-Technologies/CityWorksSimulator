@@ -78,15 +78,15 @@ func _side() -> int:
 	return 1 if _rng.randf() < 0.5 else -1
 
 
-## A place to wait: near the edge of one side, clear of the stairs.
+## A place to wait: well behind the yellow strip along the edge, clear of the stairs.
 func _place(side: int) -> Vector3:
 	for i in 12:
 		var along := _rng.randf_range(-42.0, 42.0)
-		var out := _rng.randf_range(3.2, 3.6) if station.kind == "island" else _rng.randf_range(4.6, 6.2)
+		var out := _rng.randf_range(3.05, 3.3) if station.kind == "island" else _rng.randf_range(4.95, 6.1)
 		var p := station.place(along, 1.05, side * out)
 		if not station.steps.any(func(q: Array) -> bool: return Geometry3D.get_closest_point_to_segment(p, q[0], q[1]).distance_to(p) < 1.7) and not people.any(func(q: Dictionary) -> bool: return q.spot.distance_to(p) < 0.9):
 			return p
-	return station.place(30.0 * _side(), 1.05, side * (3.3 if station.kind == "island" else 5.0))
+	return station.place(30.0 * _side(), 1.05, side * (3.2 if station.kind == "island" else 5.1))
 
 
 func _wait(p: Vector3) -> Dictionary:
@@ -97,7 +97,7 @@ func _wait(p: Vector3) -> Dictionary:
 	var side := 1 if station.to_local(p).z > 0.0 else -1
 	var to := station.r * side * (1.0 if station.kind == "island" else -1.0)
 	h.rotation.y = atan2(-to.x, -to.z) + _rng.randf_range(-0.6, 0.6)
-	var q := {"who": h, "state": "wait", "way": [], "spot": p, "side": side, "on": null}
+	var q := {"who": h, "state": "wait", "way": [], "spot": p, "side": side, "on": null, "door": 0}
 	people.append(q)
 	return q
 
@@ -115,6 +115,21 @@ func _go(q: Dictionary, delta: float) -> bool:
 		q.state = "wait"
 		h.stand(delta)
 		return true
+	# Nobody goes to a door, or through it, before it stands open; and when it has shut on them they step back and wait.
+	if q.state == "board" and not _open_door(q):
+		if q.way.size() < 2 or _gone(q):
+			q.way = [q.spot]
+			q.state = "back"
+			q.on = null
+		else:
+			h.stand(delta)
+			return true
+	elif q.state == "leave" and q.on != null and q.way.size() == 3:
+		if _gone(q):
+			return false
+		if not _open_door(q):
+			h.stand(delta)
+			return true
 	var to: Vector3 = q.way[0] - h.global_position
 	var flat := Vector2(to.x, to.z)
 	if flat.length() < 0.15:
@@ -126,6 +141,15 @@ func _go(q: Dictionary, delta: float) -> bool:
 	h.rotation.y = lerp_angle(h.rotation.y, atan2(-to.x, -to.z), minf(1.0, delta * 8.0))
 	h.walk(v, delta)
 	return true
+
+
+func _open_door(q: Dictionary) -> bool:
+	return is_instance_valid(q.on) and q.on.train.doors[q.door] > 0.9
+
+
+## The train they were waiting for has moved off.
+func _gone(q: Dictionary) -> bool:
+	return not is_instance_valid(q.on) or q.on.train.v > 0.1 or not q.on.train.open[q.door]
 
 
 ## A train has come in or is about to go.
@@ -160,6 +184,7 @@ func doors(t: MetroTrain) -> void:
 			q.way = [best[0], best[1]]
 			q.state = "board"
 			q.on = c
+			q.door = 1 if side > 0 else 0
 			q.who.phone = false
 	var n := mini(5, 1 + int(metro.sim.busy() * 5.0))
 	for i in n:
@@ -173,7 +198,7 @@ func doors(t: MetroTrain) -> void:
 		for st: Array in station.steps:
 			if st[0].distance_to(s[0]) < near[0].distance_to(s[0]):
 				near = st
-		people.append({"who": h, "state": "leave", "way": [s[0], near[0], near[1]], "spot": s[1], "side": here, "on": null})
+		people.append({"who": h, "state": "leave", "way": [s[0], near[0], near[1]], "spot": s[1], "side": here, "on": c, "door": 1 if side > 0 else 0})
 
 
 ## A few people in the player's car.
@@ -200,6 +225,7 @@ func _seat(c: MetroCars, i: int) -> void:
 	var h := Human.make(_rng.randi())
 	h.phone = _rng.randf() < 0.4
 	c.cars[i].add_child(h)
+	c.below(h, i)
 	h.position = Vector3(side * 0.95, MetroCars.FLOOR, z)
 	h.rotation.y = side * PI / 2.0
 	riders.append({"who": h, "cars": c, "c": i, "x": side * 0.95, "z": z, "sits": true})

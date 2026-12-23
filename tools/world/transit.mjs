@@ -9,6 +9,8 @@ import { LINE, SIGNS } from './signs.mjs';
 
 /** Metres: the kerb kept free for a 40 ft bus on the far side of a junction, and where the parts of it go. */
 export const ZONE = 27, FRONT = 2.5;
+const SWING = 16;                                  // more of it after a left turn, which comes out in the inner lane
+const padOf = (q) => { const g = q.dir === 0 ? 1 : -1; return [q.s - g * 10.5, q.s + g * 2.2].sort((a, b) => a - b); };
 const APART = 290, FAR = 640, KEEP = 12;          // from stop to stop, the most there should be, and from a stop line
 const COST = { main: 1, major: 1, minor: 1.05, collector: 1.15, core: 1.9, side: 2.6, industrial: 2.4, local: 9 };
 const SHORT = { Street: 'St', Avenue: 'Ave', Road: 'Rd', Drive: 'Dr', Lane: 'Ln', Court: 'Ct', Place: 'Pl', Boulevard: 'Blvd' };
@@ -59,11 +61,11 @@ export function plan(ctx) {
 
 	// ---------------------------------------------------------------- where a bus can stop
 	/** The free kerb on the far side of the junction a bus has just crossed: [from, to] along the edge, or null. */
-	const kerb = (e, dir, middle) => {
+	const kerb = (e, dir, middle, more) => {
 		if (e.rural || e.cls === 'ramp' || !(e.sec.walk > 0) || e.oneway || (e.oneWalk && dir === 1)) return null;
 		if (e.bike && (e.bike.kind === 'protected' || (e.bike.kind === 'path' && e.bike.side === (dir === 0 ? 1 : -1)))) return null;
 		const side = dir === 0 ? 1 : -1, F = e.ends[dir === 0 ? 0 : 1], Z = e.ends[dir === 0 ? 1 : 0], S = (d) => (dir === 0 ? d : e.len - d);
-		const first = (F.xw ? F.xw[1] : F.cut || 0) + 5, last = e.len - Math.max(Z.stop || 0, Z.xw ? Z.xw[1] : 0, Z.cut || 0) - KEEP;
+		const first = (F.xw ? F.xw[1] : F.cut || 0) + 5 + more, last = e.len - Math.max(Z.stop || 0, Z.xw ? Z.xw[1] : 0, Z.cut || 0) - KEEP;
 		const full = (d) => e.sec.strip !== 'park' || strip(e, S(d)) > e.sec.os - 0.15;
 		for (let d = first; d + ZONE <= last && (middle || d < first + 40); d += 1) {
 			if (!full(d) || !full(d + ZONE)) continue;
@@ -84,9 +86,9 @@ export function plan(ctx) {
 		}
 		return 'the Turnpike';
 	};
-	const stop = (k, middle = false) => {
+	const stop = (k, middle = false, left = false) => {
 		if (at.has(k)) return at.get(k);
-		const e = net.edges[k >> 1], dir = k & 1, z = kerb(e, dir, middle);
+		const e = net.edges[k >> 1], dir = k & 1, z = kerb(e, dir, middle, left && e.sec.n > 1 ? SWING : 0);
 		if (!z) return null;
 		const side = dir === 0 ? 1 : -1, g = side, s = g > 0 ? z[1] - FRONT : z[0] + FRONT;
 		const p = add(e.path.at(s), mul(right(e.path.dir(s)), side * width(e, s, side)));
@@ -112,8 +114,9 @@ export function plan(ctx) {
 			let run = APART, total = 0;
 			for (const [j, k] of half.entries()) {
 				const e = net.edges[k >> 1], have = at.get(k), lastBit = j === half.length - 1;
+				const was = j ? half[j - 1] : i ? halves[0][split - 1] : -1, left = was >= 0 && after.get(was).get(k) === 'L';
 				let q = null;
-				if (run + 15 >= APART || (have && run > 180) || (lastBit && run > 200)) q = stop(k, run > FAR - 200 || j === 0 || lastBit);
+				if (run + 15 >= APART || (have && run > 180) || (lastBit && run > 200)) q = stop(k, run > FAR - 200 || j === 0 || lastBit, left);
 				if (q) {
 					const d = q.dir === 0 ? q.s : e.len - q.s;
 					if (list.length && total + d - list[list.length - 1].d < 180) q = null;
@@ -166,6 +169,8 @@ export function plan(ctx) {
 		stops: stops.filter((s) => s.used), routes, lanes, words: [], laneSigns: [],
 		/** Whether the kerb from s0 to s1 is kept free for buses going in `dir`. */
 		zone: (e, s0, s1, dir) => { const q = at.get(e.id * 2 + dir); return !!q && q.used && q.zone[0] < s1 && q.zone[1] > s0; },
+		/** The firm ground by the sign, from s0 to s1 along the edge, on one side of it; or undefined. */
+		pad: (e, side) => { const q = at.get(e.id * 2 + (side > 0 ? 0 : 1)); return q && q.used ? padOf(q) : undefined; },
 		lane: (e, k) => lanes.has(e.id) && k === e.sec.n - 1,
 	};
 }
@@ -258,7 +263,7 @@ export function furnish(ctx, transit) {
 		chunkAt(p).labels.push({ k: 'stop', t: q.name, n: q.id, r: q.routes, p: R([p[0], topY(p) + SIGNS.bus.up, p[1]]), f: F(f) });
 		// Somewhere firm to step down to, where there is grass behind the kerb.
 		if (e.sec.verge > 0.3) {
-			const lo = Math.min(q.s + back * 10.5, q.s + side * 0.8), hi = Math.max(q.s + back * 10.5, q.s + side * 0.8), cuts = [lo, ...e.st.map((v) => v.s).filter((v) => v > lo + 0.1 && v < hi - 0.1), hi];
+			const [lo, hi] = padOf(q), cuts = [lo, ...e.st.map((v) => v.s).filter((v) => v > lo + 0.1 && v < hi - 0.1), hi];
 			const row = (v) => { const z = stAt(e, v), o = side > 0 ? z.hr : z.hl, y = side > 0 ? z.yr : z.yl; return [[0.14, KERB + 0.008], [0.2 + e.sec.verge, KERB + 0.034]].map(([d, up]) => V3(add(z.p, mul(z.r, side * (o + d))), y + up)); };
 			for (let i = 0; i < cuts.length - 1; i++) {
 				const a = row(cuts[i]), b = row(cuts[i + 1]), k = side > 0 ? [a[0], b[0], b[1], a[1]] : [a[1], b[1], b[0], a[0]], c = chunkAt(e.path.at(cuts[i]));

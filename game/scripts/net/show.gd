@@ -46,6 +46,7 @@ static func _name_all() -> void:
 		for k: String in TrashRig._cache[kind]:
 			_names[TrashRig._cache[kind][k]] = "@trash:%s:%s" % [kind, k]
 	_names[Solid.material()] = "@solid:"
+	_names[TrashCrush.material()] = "@solid:"
 	_names[Solid.glass()] = "@glass:"
 	_names[Mats.grain()] = "@grain:"
 	_names[Crashes.soft()] = "@soft:"
@@ -288,4 +289,4 @@ func _open(r: Resource) -> Variant:
 
 
 static func allowed(c: String) -> bool:
-	return ClassDB.can_instantiate(c) and KINDS.any(func(k: String) -> bool: return c == k or ClassDB.is_parent_class(c, k))
+	return ClassDB.class_exists(c) and ClassDB.can_instantiate(c) and KINDS.any(func(k: String) -> bool: return c == k or ClassDB.is_parent_class(c, k))

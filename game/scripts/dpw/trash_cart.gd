@@ -18,7 +18,8 @@ var tagged := false
 var empty := false
 var hung := false                   # on a tipper, an arm: something else moves it
 var _heap: MeshInstance3D
-var _shown: Array[Node3D] = []
+var _pile: TrashPile
+var _left := 0                       # steps until what is in it has come to rest
 var _roll := AudioStreamPlayer3D.new()
 var _hit := AudioStreamPlayer3D.new()
 var _tag: Node3D
@@ -88,7 +89,8 @@ func _ready() -> void:
 	if overfull:
 		lid_at = 0.22
 		lid_want = 0.22
-	_fill()
+	if overfull:
+		_fill()
 	_pose_lid()
 	for a: AudioStreamPlayer3D in [_roll, _hit]:
 		a.unit_size = 3.0
@@ -169,35 +171,53 @@ func weight() -> float:
 	return k
 
 
-## The things on top of what is in it can be seen once the lid is up.
+## The things on top of what is in it, piled as they were thrown in. Made when somebody opens it or lifts it, or when
+## the lid does not close over them.
 func _fill() -> void:
-	for n in _shown:
-		n.queue_free()
-	_shown.clear()
+	if _pile:
+		for q in _pile.bodies:
+			if is_instance_valid(q.node):
+				q.node.queue_free()
+		_pile = null
 	if _heap:
 		_heap.queue_free()
 		_heap = null
 	if things.is_empty():
 		return
 	var d: Dictionary = KINDS[kind]
-	var y: float = float(d.h) - 0.24 + (0.20 if overfull else 0.0)
-	var s := Solid.new()
-	var fit_ := lerpf(0.78, 0.96, minf(1.0, y / float(d.h))) - 0.06
-	s.box(Vector3(0, y - 0.08, 0), Vector3(float(d.w) * fit_, 0.03, float(d.d) * fit_), "#0b0b0c:0.9", 0.02)
-	_heap = s.node(self, 0.2)
-	var top := things.slice(maxi(0, things.size() - 3))
-	top.reverse()
-	for i in top.size():
-		var k: String = top[i][0]
-		var n := MeshInstance3D.new()
-		n.mesh = TrashItem.shape(k, number + i)
-		var z: Vector3 = TrashItem.KINDS[k].size
-		var fit := minf(1.0, minf(float(d.w) * 1.75 / maxf(z.x, 0.01), float(d.d) * 1.5 / maxf(z.z, 0.01)))
-		n.scale = Vector3.ONE * fit * 0.92
-		n.position = Vector3((i - 1) * 0.10, y - 0.05 + i * 0.04, (0.10 if i % 2 else -0.08))
-		n.rotation = Vector3(0.3 * i, number + i * 2.0, 0.2)
-		add_child(n)
-		_shown.append(n)
+	_pile = TrashPile.box(float(d.w) * 0.86, float(d.d) * 0.86, 0.11)
+	var top := things.slice(maxi(0, things.size() - 5))
+	_pile.stow(self, top, number)
+	for q in _pile.bodies:
+		q.node.visible = false
+	_left = 130
+
+
+func _settle() -> void:
+	for i in mini(_left, 18):
+		_pile.step(1.0 / 40.0)
+	_left -= 18
+	if _left > 0:
+		return
+	_left = 0
+	var d: Dictionary = KINDS[kind]
+	# Only the upper ones are there: they lie on those that nobody sees. And they never stand out of a closed lid.
+	var dy := float(d.h) + (0.16 if overfull else -0.07) - _pile.top()
+	if things.size() <= _pile.bodies.size():
+		dy = minf(dy, 0.0)
+	var y := INF
+	for q in _pile.bodies:
+		q.p.y += dy
+		var low := q.p.y - q.reach(Vector3.UP)
+		q.node.visible = low > 0.05
+		_pile.show(q)
+		if q.node.visible:
+			y = minf(y, low)
+	if y < INF and y > 0.2:
+		var s := Solid.new()
+		var fit := lerpf(0.78, 0.92, minf(1.0, y / float(d.h))) - 0.05
+		s.box(Vector3(0, y + 0.06, 0), Vector3(float(d.w) * fit, 0.03, float(d.d) * fit), "#0b0b0c:0.9", 0.02)
+		_heap = s.node(self, 0.2)
 
 
 func _pose_lid() -> void:
@@ -205,6 +225,8 @@ func _pose_lid() -> void:
 
 
 func _process(delta: float) -> void:
+	if _left > 0 and _pile:
+		_settle()
 	if not is_equal_approx(lid_at, lid_want):
 		var was := lid_at
 		lid_at = move_toward(lid_at, lid_want, delta * 1.9)
@@ -230,6 +252,8 @@ func interact(p: Player) -> void:
 
 
 func open(on: bool) -> void:
+	if on and _pile == null:
+		_fill()
 	lid_want = 1.0 if on else (0.22 if overfull and not things.is_empty() else 0.0)
 
 
@@ -253,6 +277,20 @@ func tag() -> void:
 		add_child(_tag)
 
 
+## Empties it bit by bit: what was in it, the uppermost first, each with what is seen of it, for whoever lets it fall.
+func let_go() -> Array:
+	var seen := _pile.bodies.map(func(q: TrashPile.Body) -> Node3D: return q.node) if _pile else []
+	_pile = null
+	_left = 0
+	var out := []
+	for t in pour():
+		out.append([t, null])
+	for i in mini(seen.size(), out.size()):
+		out[out.size() - 1 - i][1] = seen[seen.size() - 1 - i]
+	out.reverse()
+	return out
+
+
 ## Empties it: what was in it comes back as a list.
 func pour() -> Array:
 	var out := things
@@ -270,6 +308,8 @@ func mouth() -> Vector3:
 
 
 func hang(on: bool) -> void:
+	if on and _pile == null:
+		_fill()
 	hung = on
 	freeze = on
 	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC

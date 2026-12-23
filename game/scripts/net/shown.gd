@@ -3,6 +3,12 @@ extends Node3D
 ## Another player's work, as `Show` has listed it on their computer: put up here, moved as it moves there, and taken
 ## away with it. `wants` are the shapes and materials it still has to be sent.
 
+const NODES := 4000                  # of one player, at most
+const DEAR := {"omni": 60, "spot": 60, "fx": 40, "own": 200}       # and of these, which cost more
+const KEEP := 3000                   # shapes and materials
+const BYTES := 256 << 20             # and what they may come to
+const WAITS := 300                   # of them, for others that they are made of
+
 var world: World
 var wants := {}                      # key -> true
 var asked := {}
@@ -10,12 +16,22 @@ var nodes := {}                      # their id -> the node here
 var _to := {}                        # their id -> the Glide that takes it where it is going
 var _states := {}                    # their id -> its state, for those that wait for something
 var _res := {}                       # key -> the resource
+var _bytes := 0
 
 
 func put(list: Array) -> void:
 	for q: Variant in list:
-		if q is Array and q.size() == 4 and q[0] is int and q[1] is int and q[2] is Transform3D and q[3] is Array:
+		if Fit.node(q) and (nodes.has(q[0]) or _room(q[3])):
 			_put(q[0], q[1], q[2], q[3])
+
+
+## Whether one more like that may stand here.
+func _room(st: Array) -> bool:
+	if nodes.size() >= NODES:
+		return false
+	if st.is_empty() or not DEAR.has(st[0]):
+		return true
+	return nodes.values().filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.get_meta("kind") == st[0]).size() < DEAR[st[0]]
 
 
 func drop(ids: Array) -> void:
@@ -29,19 +45,24 @@ func drop(ids: Array) -> void:
 
 func move(list: Array, now := false) -> void:
 	for q: Variant in list:
-		if q is Array and q.size() == 2 and q[1] is Transform3D and nodes.has(q[0]):
+		if q is Array and q.size() == 2 and q[0] is int and Fit.place(q[1]) and is_instance_valid(nodes.get(q[0])):
+			# What is flat in one direction has no turn to go by.
+			if now or is_zero_approx(q[1].basis.determinant()) or is_zero_approx(_of(q[0]).basis.determinant()) or _of(q[0]).origin.distance_to(q[1].origin) > 8.0:
+				_settle(q[0], q[1])
+				continue
 			if not _to.has(q[0]):
 				_to[q[0]] = Glide.make(_of(q[0]))
 			_to[q[0]].aim(q[1])
-			if now or _of(q[0]).origin.distance_to(q[1].origin) > 8.0:
-				_to.erase(q[0])
-				_settle(q[0], q[1])
 
 
 func clear() -> void:
 	drop(nodes.keys())
 	wants.clear()
 	asked.clear()
+	_waits.clear()
+	if _res.size() > KEEP / 2 or _bytes > BYTES / 2:
+		_res.clear()
+		_bytes = 0
 
 
 func _of(id: int) -> Transform3D:
@@ -50,13 +71,21 @@ func _of(id: int) -> Transform3D:
 
 func _settle(id: int, t: Transform3D) -> void:
 	nodes[id].transform = t
+	_to.erase(id)
 
 
 func _put(id: int, parent: int, at: Transform3D, st: Array) -> void:
 	var kind: String = st[0] if not st.is_empty() else ""
 	var n: Node3D = nodes.get(id) if is_instance_valid(nodes.get(id)) else null
 	var up: Node3D = nodes.get(parent) if is_instance_valid(nodes.get(parent)) else self
-	if n != null and n.get_meta("kind") != kind:
+	# Nothing hangs on itself, or on what hangs on it.
+	if n != null and (up == n or n.is_ancestor_of(up)):
+		up = self
+	# What it is made of, where the node cannot be made over into another.
+	var like := hash([st[1], st[3]]) if kind == "own" else (hash(st[1]) if kind == "fx" else (hash(st[2]) if kind == "hose" else 0))
+	if n != null and (n.get_meta("kind") != kind or n.get_meta("like") != like):
+		if kind in DEAR and n.get_meta("kind") != kind and not _room(st):
+			return
 		# What hangs on it is sent for itself, and stays.
 		var m := _make(st)
 		m.transform = n.transform
@@ -73,6 +102,7 @@ func _put(id: int, parent: int, at: Transform3D, st: Array) -> void:
 	elif n.get_parent() != up:
 		n.reparent(up, false)
 	n.set_meta("kind", kind)
+	n.set_meta("like", like)
 	nodes[id] = n
 	_to.erase(id)
 	n.transform = at
@@ -105,8 +135,6 @@ func _make(st: Array) -> Node3D:
 
 
 func _own(st: Array) -> Node3D:
-	if st.size() < 4 or not Show.OWN.has(st[1]):
-		return Node3D.new()
 	var made: Dictionary = st[3]
 	var n: Node3D
 	match st[1]:
@@ -123,7 +151,7 @@ func _own(st: Array) -> Node3D:
 			return n
 	for k: String in Show.OWN[st[1]][0]:
 		n.set(k, made[k])
-	for k: String in st[2]:
+	for k: String in Show.OWN[st[1]][1] + Show.OWN[st[1]][2]:
 		n.set(k, st[2][k])
 	return n
 
@@ -176,9 +204,8 @@ func _dress(n: Node3D, st: Array) -> bool:
 			(n as GPUParticles3D).amount_ratio = clampf(st[3], 0.0, 1.0)
 			(n as GPUParticles3D).emitting = st[2]
 		"own":
-			for k: String in st[2]:
-				if k in Show.OWN[st[1]][1] or k in Show.OWN[st[1]][2]:
-					n.set(k, st[2][k])
+			for k: String in Show.OWN[st[1]][1] + Show.OWN[st[1]][2]:
+				n.set(k, st[2][k])
 			if n is RoadPanel and n.is_node_ready():
 				n.lay(st[2].laid)
 			var again: String = Show.OWN[st[1]][3]
@@ -203,7 +230,8 @@ func _find(k: Variant) -> Resource:
 		if not k.contains("..") and k.get_extension() in ["png", "svg", "jpg", "webp", "tres", "ttf"] and ResourceLoader.exists(k):
 			r = load(k)
 	else:
-		wants[k] = true
+		if wants.size() < KEEP and _res.size() < KEEP:
+			wants[k] = true
 		return null
 	_res[k] = r
 	return r
@@ -217,25 +245,51 @@ func ask() -> Array:
 	return out
 
 
-## A shape or a material has come.
-func got(k: String, d: Variant) -> void:
+## A shape or a material has come, so many bytes of it. One that does not fit is none at all, and is not asked for again.
+func got(k: String, d: Variant, bytes := 0) -> void:
 	if not wants.has(k):
 		return
-	var r := _build(d) if d is Dictionary else null
-	# It may itself need something that has not come: then it is built again when that has.
-	for q: String in _needs(d):
-		if _find(q) == null and wants.has(q):
+	_bytes += bytes
+	if _bytes > BYTES or not Fit.shape(d):
+		d = null
+	# It may itself need something that has not come: then it is built when that has.
+	if _lacks(d):
+		if _waits.size() < WAITS:
 			_waits[k] = d
 			return
+		d = null
+	var here := {k: true}
+	_put_by(k, d)
+	var next := [k]
+	while not next.is_empty():
+		var just: String = next.pop_back()
+		for w: String in _waits.keys():
+			if just in _needs(_waits[w]) and not _lacks(_waits[w]):
+				_put_by(w, _waits[w])
+				here[w] = true
+				next.append(w)
+	for id: int in _states.keys():
+		if is_instance_valid(nodes.get(id)) and _uses(_states[id], here) and _dress(nodes[id], _states[id]):
+			_states.erase(id)
+
+
+func _put_by(k: String, d: Variant) -> void:
 	_waits.erase(k)
 	wants.erase(k)
-	_res[k] = r
-	for w: String in _waits.keys():
-		if k in _needs(_waits[w]):
-			got(w, _waits[w])
-	for id: int in _states.keys():
-		if is_instance_valid(nodes.get(id)) and _dress(nodes[id], _states[id]):
-			_states.erase(id)
+	_res[k] = _build(d) if d is Dictionary else null
+
+
+## Whether it still needs something that has not come.
+func _lacks(d: Variant) -> bool:
+	var out := false
+	for q: String in _needs(d):
+		if _find(q) == null and wants.has(q):
+			out = true
+	return out
+
+
+static func _uses(st: Array, keys: Dictionary) -> bool:
+	return keys.has(st[1]) or keys.has(st[2]) or st[0] == "mesh" and st[3].values().any(func(k: String) -> bool: return keys.has(k))
 
 
 var _waits := {}
@@ -264,19 +318,19 @@ func _build(d: Dictionary) -> Resource:
 		if f.begins_with("res://shaders/") and not f.contains("..") and ResourceLoader.exists(f):
 			m.shader = load(f)
 		for k: String in d.params:
-			m.set_shader_parameter(k, _value(d.params[k]))
+			var v: Variant = _value(d.params[k])
+			if not v is Object or v is Texture:
+				m.set_shader_parameter(k, v)
 		return m
 	if d.has("surfaces"):
 		var m := ArrayMesh.new()
 		for s: Array in d.surfaces:
-			if s[1] is Array and s[1].size() == Mesh.ARRAY_MAX and s[1][Mesh.ARRAY_VERTEX] is PackedVector3Array and not s[1][Mesh.ARRAY_VERTEX].is_empty():
-				m.add_surface_from_arrays(s[0], s[1])
+			m.add_surface_from_arrays(s[0], s[1])
+			if m.get_surface_count() > 0:
 				m.surface_set_material(m.get_surface_count() - 1, _find(s[2]) as Material)
 		return m
 	if d.has("image"):
 		var q: Array = d.image
-		if maxi(q[0], q[1]) > Show.BIGGEST:
-			return null
 		var im := Image.create_from_data(q[0], q[1], q[2], q[3], q[4])
 		return ImageTexture.create_from_image(im) if im and not im.is_empty() else null
 	if not d.has("class") or not Show.allowed(d["class"]):
@@ -284,8 +338,10 @@ func _build(d: Dictionary) -> Resource:
 	var r: Resource = ClassDB.instantiate(d["class"])
 	var has := r.get_property_list().map(func(p: Dictionary) -> String: return p.name)
 	for k: String in d.props:
-		if k in has and k not in ["script", "resource_path"]:
-			r.set(k, _value(d.props[k]))
+		if k in has and k not in ["script", "resource_path"] and Fit.prop(d["class"], k, d.props[k]):
+			var v: Variant = _value(d.props[k])
+			if not v is Object or v is Resource and not v is Script and not v is Shader:
+				r.set(k, v)
 	return r
 
 

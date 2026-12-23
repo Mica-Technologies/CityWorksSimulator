@@ -31,8 +31,9 @@ While a site is down, your own phone shows it.
 
 **Sanitation.** Four garbage trucks stand in the Public Works Yard: a rear loader, a small old one for tight
 streets, a side loader with an arm and a front loader with forks. Drive a round of real houses, look under the
-lids, throw bags and sofas into the hopper and work the levers while it crushes them, then weigh in and push
-the load out at the transfer station. The hoses, the air and the latches of the trucks are yours to mend.
+lids, throw bags and sofas into the hopper and work the levers while it crushes them: boards snap, bags burst
+and couches fold, and you can watch from beside the truck or through its hopper camera. Then weigh in and push the
+load out at the transfer station. The hoses, the air and the latches of the trucks are yours to mend.
 
 **City bus driver.** Walk round your bus at the garage and write up what is wrong with it, then take it out on one of
 five routes. Roll in close to the curb, open the doors, put the ramp down for a wheelchair, lower the step for somebody
@@ -91,6 +92,10 @@ diesel. The Fuel page on the phone finds the nearest one. If you do run dry, you
 brought out. Settings, Game, Fuel makes it stricter or turns it off.
 
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
+
+**What it needs** (estimates, until it has been run on such computers): a graphics chip of about 2020 such as Iris Xe,
+Vega 8 or M1, four cores and 8 GB of memory for 1080p on Low; an RTX 2060, RX 5600 XT or M1 Pro, six cores and 16 GB
+for 1440p on High. [docs/performance.md](docs/performance.md) has the budget behind it and how to measure it.
 
 Built with Godot 4.8.
 
