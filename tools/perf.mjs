@@ -9,7 +9,7 @@ const dir = path.resolve(import.meta.dirname, '..', '.tmp', 'perf');
 const open = (a) => JSON.parse(fs.readFileSync(fs.existsSync(a) ? a : path.join(dir, a + '.json'), 'utf8'));
 // What is compared, whether it is a time, and the least change that means anything.
 const KEYS = {
-	draws: [false, 30], shadow_draws: [false, 30], tris: [false, 50000], objects: [false, 50], nodes: [false, 200], orphans: [false, 20], static_mb: [false, 15], video_mb: [false, 20],
+	draws: [false, 30], shadow_draws: [false, 30], tris: [false, 50000], objects: [false, 50], nodes: [false, 200], orphans: [false, 20], static_mb: [false, 15], video_mb: [false, 20], held_mb: [false, 60],
 	frame_ms: [true, 0.5], low1_ms: [true, 4], worst_ms: [true, 25], script_ms: [true, 0.3], draw_cpu_ms: [true, 0.4], gpu_ms: [true, 0.7], load_ms: [true, 1000], make_ms: [true, 10], put_ms: [true, 1],
 };
 const show = (k, v) => k === 'tris' ? (v / 1e6).toFixed(2) + ' M' : /_ms$/.test(k) && v < 100 ? v.toFixed(v < 10 ? 2 : 1) : String(Math.round(v));
@@ -18,7 +18,7 @@ const [first, second, counts = '10', times = '20'] = process.argv.slice(2);
 if (!first) { console.error('node tools/perf.mjs <file or label> [<file or label> [counts %] [times %]]'); process.exit(2); }
 const a = open(first);
 if (!second) {
-	const keys = ['draws', 'shadow_draws', 'tris', 'nodes', 'static_mb', 'video_mb', 'script_ms', 'draw_cpu_ms', 'gpu_ms', 'frame_ms', 'low1_ms', 'worst_ms', 'load_ms'];
+	const keys = ['draws', 'shadow_draws', 'tris', 'nodes', 'static_mb', 'video_mb', 'held_mb', 'script_ms', 'draw_cpu_ms', 'gpu_ms', 'frame_ms', 'low1_ms', 'worst_ms', 'load_ms'];
 	console.log(row(['scene', ...keys]) + '\n' + row(['---', ...keys.map(() => '---:')]));
 	for (const [s, r] of Object.entries(a.scenes)) if (r.draws !== undefined) console.log(row([s, ...keys.map((k) => show(k, r[k]))]));
 	process.exit(0);
