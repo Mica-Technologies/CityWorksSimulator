@@ -95,6 +95,9 @@ static func _keys(d: Dictionary, want: Dictionary) -> bool:
 static func _pose(d: Variant) -> bool:
 	if not (_list(d, 9, 16) and spot(d[0]) and num(d[1]) and num(d[2]) and d[3] is bool and d[4] is bool and stand(d[5]) and d[6] is String and d[6].length() < 32):
 		return false
+	# Aboard a train: which one, the car, where in it, which way they look, and whether they sit.
+	if d.size() > 10 and not (d[10] is Array and (d[10].is_empty() or d[10].size() == 6 and d[10][0] is String and d[10][0].length() < 40 and num(d[10][1]) and num(d[10][2]) and num(d[10][3]) and num(d[10][4]) and d[10][5] is bool)):
+		return false
 	# A bicycle: where it stands, whether they are on it, and three numbers.
 	if d.size() < 10 or not d[9] is Array or d[9].is_empty():
 		return d.size() < 10 or d[9] is Array
