@@ -39,6 +39,7 @@ jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);
 jobs.push(['net-wire', ['res://scenes/net_wire_test.tscn', '--', '--test']]);
 jobs.push(['paving-mat', ['res://scenes/paving_mat_test.tscn', '--', '--test']]);
 for (const t of ['paving', 'road', 'sanitation']) jobs.push(['street-' + t, ['res://scenes/street_test.tscn', '--', '--test', '--trade=' + t]]);
+jobs.push(['saving', ['res://scenes/save_test.tscn', '--', '--test']]);
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
