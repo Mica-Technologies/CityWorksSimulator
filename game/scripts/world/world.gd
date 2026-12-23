@@ -56,6 +56,10 @@ func setup(map: Dictionary) -> void:
 	UI.warm()
 	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
 	grid = PowerGrid.open(map.dir, self)
+	if grid:
+		var close := LightCloseup.new()
+		close.grid = grid
+		add_child(close)
 	_far_index = net.far
 	_far_file = FileAccess.open(map.dir.path_join("far.bin"), FileAccess.READ)
 	var pf := FileAccess.open(map.dir.path_join("prefabs.bin"), FileAccess.READ)
@@ -119,6 +123,11 @@ func _process(delta: float) -> void:
 ## The squares near the player that are in place.
 func near_squares() -> Array:
 	return _near.keys().filter(func(k: Vector2i) -> bool: return _near[k] is Node3D)
+
+
+## A square that is in place, or null.
+func near_square(k: Vector2i) -> Node3D:
+	return _near[k] if _near.get(k) is Node3D else null
 
 
 ## Something about the street lights or the lines of a square has changed: they are made again.
@@ -222,6 +231,8 @@ func _distance(k: Vector2i) -> float:
 
 
 func _add_some(n: int) -> void:
+	if _tasks.is_empty() and _done.is_empty():
+		return
 	_lock.lock()
 	var some := _done.slice(0, n)
 	_done = _done.slice(n)

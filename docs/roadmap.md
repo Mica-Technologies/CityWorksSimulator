@@ -30,9 +30,8 @@ Merge one at a time, in this order. Rebuild the map after each, because most of 
   `tools/voice/build.mjs` once, after every trade is merged. It needs Piper and its four voices.
 - **Playing together:** nobody has tried two real computers or a real microphone. Another player's work is shown but
   not shared step by step: you can mend their valve or their radio site, not roll their asphalt.
-- **Speed:** big buildings draw about 1,500 separate wall meshes; joining them is the main saving.
-- **Looks:** older vehicle shapes, bare upper walls in some shops, the title camera close to the van, blocky
-  close-ups of the street light head and fallen limbs, and speckled shadows on bark.
+- **Speed:** a big building's walls and fixtures are joined now. What is left is its lights: the hospital has 837,
+  and all of them count while the player is near it. Room signs and smoke detectors have far more triangles than show.
 - **Release:** bring the README up to date, run `node tools/test.mjs` and every play-through, build the
   packages, and run the GitHub workflows for the first time.
 
