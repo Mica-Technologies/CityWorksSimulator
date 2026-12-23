@@ -438,8 +438,9 @@ func aired_rooms() -> Array:
 ## An extinguisher or hose stream reaching `point` (where the player's aim meets the fire or
 ## the floor) for `dt` seconds. It works on the burning cells within `radius` of the point, in
 ## that room. `litres_per_s` of water land on the floor. Returns what happened, for the player:
+## `strength` is how the stream compares with an ordinary one of its kind.
 ## {"cells": cells reached, "effect": "", "ok", "weak", "high", "flare" or "shock"}.
-func apply_agent(point: Vector3, radius: float, agent: String, dt: float, litres_per_s := 0.0) -> Dictionary:
+func apply_agent(point: Vector3, radius: float, agent: String, dt: float, litres_per_s := 0.0, strength := 1.0) -> Dictionary:
 	var out := {"cells": 0, "effect": ""}
 	var ri := room_at(point)
 	if ri < 0:
@@ -463,7 +464,7 @@ func apply_agent(point: Vector3, radius: float, agent: String, dt: float, litres
 	if reach.is_empty():
 		return out
 	# More fire than the stream can hold: it knocks the fire down only that much.
-	var share := minf(1.0, AGENT_CAPACITY[agent] / maxf(full, 1.0))
+	var share := minf(1.0, AGENT_CAPACITY[agent] * strength / maxf(full, 1.0)) * minf(1.0, strength)
 	var effects := {}
 	for c in reach:
 		var e: float = AGENT_EFFECT[agent][c.cls]
@@ -493,6 +494,14 @@ func apply_agent(point: Vector3, radius: float, agent: String, dt: float, litres
 			out.effect = k
 			break
 	return out
+
+
+## Water thrown into the hot layer of a room turns to steam and takes its heat away: `litres_per_s` is what
+## really evaporates, at 2,600 kJ to the litre.
+func cool(point: Vector3, litres_per_s: float, dt: float) -> void:
+	var ri := room_at(point)
+	if ri >= 0:
+		rooms[ri].energy = maxf(0.0, rooms[ri].energy - litres_per_s * 2600.0 * dt)
 
 
 func ventilate(seconds: float) -> void:

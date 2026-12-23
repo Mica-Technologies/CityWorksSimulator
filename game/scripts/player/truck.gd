@@ -7,10 +7,12 @@ const BASE := 4.4
 const REACH := 13.0
 const ARMS := Vector2(6.4, 7.6)      # the two arms of the boom
 
+var eyes := SEAT                    # where the driver's eyes are
 var speed := 0.0
 var steer := 0.0
 var driver: Player = null
 var cones := false
+var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
 var raised := false
 var traffic: Traffic
 var world: World
@@ -171,9 +173,9 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	if driver == null and absf(speed) < 0.01:
 		return
 	if brake:
-		speed = move_toward(speed, 0.0, delta * 9.0)
+		speed = move_toward(speed, 0.0, delta * 9.0 * tread)
 	elif gas != 0.0 and signf(gas) != signf(speed) and absf(speed) > 0.4:
-		speed = move_toward(speed, 0.0, delta * 7.0)
+		speed = move_toward(speed, 0.0, delta * 7.0 * tread)
 	else:
 		var top := 25.0 if gas > 0.0 else 5.0
 		if gas != 0.0:
