@@ -108,7 +108,10 @@ const NEVER := {
 	"signal": [], "fire": [], "water": ["flow_test"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie"],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
+	"metro": ["first", "relief", "trip", "door", "held", "round", "weft", "alarm", "slow", "brake", "power"],
 	"medic": ["rig", "crash", "standby"],
+	"bus": ["inspect", "short", "run", "late", "detour", "breakdown", "full"],
+	"police": ["dark", "school", "disabled", "radar", "crash", "flagger", "letout", "gates"],
 	"zone": ["walk", "shoulder", "flag", "inspect", "onelane", "shift", "lane", "takedown", "flag_busy", "mobile"],
 }
 ## Types that are as good as each other for a call: what it is can only be told on the spot.

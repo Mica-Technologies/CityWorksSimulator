@@ -15,6 +15,7 @@ var game: Game
 var id := ""
 var title := ""                     # on the front page
 var icon := "wrench"
+var group := "Public works"         # the heading it stands under on the front page
 var company := ""
 var blurb := ""                     # one line on the front page
 var pitch := ""                     # what the work is, on the trade's own page
@@ -132,6 +133,11 @@ func _look() -> void:
 ## The vehicle this crew drives.
 func outfit() -> void:
 	game.truck.be_van()
+
+
+## Goes to where its day starts, when that is not a building with a lot. False: it has a shop like the others.
+func turn_up(_driven: bool) -> bool:
+	return false
 
 
 ## Where its vehicle stands at the shop: [place, the way it faces]. Empty: anywhere on the lot.
@@ -327,7 +333,7 @@ func begin(how: String) -> void:
 	night = false
 	_told = 0
 	if not practice:
-		game.signals.clock = minute() * 60.0
+		game.signals.set_clock(minute() * 60.0)
 	fill()
 
 
@@ -647,6 +653,4 @@ func morning() -> void:
 
 func _to(at: float) -> void:
 	now = at
-	game.signals.clock = minute() * 60.0
-	for s in game.signals.awake:
-		s.ctl.clock = game.signals.clock
+	game.signals.set_clock(minute() * 60.0)

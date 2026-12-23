@@ -136,9 +136,9 @@ static func clear_hands() -> String:
 	return ""
 
 
-## The stock as it is saved: with what is out in the bag, since the bag is empty again next time.
+## The stock as it is saved: with what is in the hand and in the bag, since both are empty again next time.
 static func kept() -> Dictionary:
-	var all := Kit.stock.duplicate()
+	var all := Kit.all_told()
 	for q in items:
 		if q.new:
 			all[q.type] = int(all.get(q.type, 0)) + 1

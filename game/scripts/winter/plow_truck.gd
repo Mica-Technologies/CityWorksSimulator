@@ -14,8 +14,9 @@ const BRINE := 40.0                  # gallons to a mile of lane, and 2.3 pounds
 const NOSE := -5.05                  # where the blade is
 const TURN := 0.52                   # how far the blade swings, radians
 const PLOWS := 15.6                  # 35 mph: faster than this a blade throws snow over everything
-const KEYS := [[KEY_R, "blade", "Blade down, up"], [KEY_T, "press", "Down pressure"], [KEY_COMMA, "left", "Throw left"], [KEY_PERIOD, "right", "Throw right"], [KEY_Y, "wing", "Wing"], [KEY_U, "scraper", "Scraper"],
-	[KEY_O, "spread", "Spreader"], [KEY_K, "rate", "Salt rate"], [KEY_N, "wide", "One lane, two"], [KEY_J, "sand", "Salt, sand mix"], [KEY_I, "brine", "Brine"]]
+## [its name in Keys.LIST, the lever or switch, words]
+const KEYS := [["plow_blade", "blade", "Blade down, up"], ["plow_press", "press", "Down pressure"], ["plow_left", "left", "Throw left"], ["plow_right", "right", "Throw right"], ["plow_wing", "wing", "Wing"], ["plow_scraper", "scraper", "Scraper"],
+	["plow_spread", "spread", "Spreader"], ["plow_rate", "rate", "Salt rate"], ["plow_wide", "wide", "One lane, two"], ["plow_sand", "sand", "Salt, sand mix"], ["plow_brine", "brine", "Brine"]]
 
 var winter: Winter
 var blade := "up"                    # "up", "float" or "press"
@@ -285,7 +286,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if driver == null or driver.frozen or not e is InputEventKey or e.echo or not e.pressed:
 		return
 	for k: Array in KEYS:
-		if e.physical_keycode == k[0]:
+		if e.is_action(k[0]):
 			push(k[1])
 
 

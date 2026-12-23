@@ -20,11 +20,13 @@ enum { BOOT, START_FLASH, START_RED, RUN, FLASHING }
 const R := 1
 const Y := 2
 const G := 4
-const WHY := ["", "GAP", "MAX", "FORCE", "PREMPT", "MANUAL", "REST"]
+const WHY := ["", "GAP", "MAX", "FORCE", "PREMPT", "MANUAL", "REST", "BUS"]
 const COORD := ["FREE", "IN STEP", "ADD", "SUBTRACT"]
 
 ## Programmed values by phase; index 0 is unused.
 enum { NO_TRAIN, CLEAR_TRACK, TRAIN_DWELL }
+const TSP_HOLD := 10.0               # the most green a late bus is given beyond what the phase was due, s
+const TSP_REST := 90.0              # and how long the signal then runs as it always does
 const EVP_MAX := 120.0              # an emergency call longer than this is a fault, and is let go
 const PHASE_KEYS := {
 	"min_green": 7.0, "bike_min": 0.0, "passage": 2.5, "max1": 30.0, "max2": 40.0, "yellow": 4.0, "red": 2.0, "red_revert": 2.0,
@@ -53,12 +55,15 @@ var manual := false
 var advance_press := false
 var preempt := 0                    # a test call from the front panel: the through phase it is for, or 0
 var evp_in := 0                     # the through phase an emergency vehicle wants, or 0
+var tsp_in := 0                     # the through phase a late bus asks a little help for, or 0
 var rail_in := false                # the railroad says a train is coming
 var rail_test := 0.0                # seconds left of a test call on the same input
 var flash_input := false
 
 # --- running state
 var pre := 0                        # the through phase preemption holds now, or 0
+var tsp := 0                        # the through phase that has priority now, or 0: see _priority
+var tsp_held := 0.0                 # green it has been given beyond its due
 var rail_st := NO_TRAIN             # what the railroad preempt is doing
 var rail_t := 0.0                   # green given to clear the track, so far
 var phase := PackedInt32Array([0, 0])
@@ -81,7 +86,6 @@ var extending := PackedByteArray()
 var bike_call := PackedByteArray()  # a rider has been seen waiting: this phase owes the bicycle minimum
 var bike_show := R                  # what the bicycle overlap shows
 var bike_t := 99.0
-var since_red := PackedFloat32Array()
 var arrivals := PackedInt32Array()
 var group := 0
 var pending := -1
@@ -92,11 +96,12 @@ var fo := PackedFloat32Array()
 var cycle := 0.0
 var offset := 0.0
 var _coord_ok := false
-var _plan_key := ""
+var _plan_key := 0
 var _flash_t := 0.0
 var _pre_t := 0.0
 var _pre_late := false              # an emergency call has gone on too long to be true
 var _pre_was := 0
+var _tsp_rest := 0.0
 var beat := 0
 
 
@@ -136,8 +141,6 @@ func _init() -> void:
 	extending.resize(9)
 	ped.resize(9)
 	ped_t.resize(9)
-	since_red.resize(9)
-	since_red.fill(99.0)
 	arrivals.resize(9)
 	fo.resize(9)
 
@@ -195,6 +198,10 @@ func _start_out() -> void:
 func _begin() -> void:
 	group = 0
 	pending = -1
+	# A train or an engine that is there already is dealt with from the beginning.
+	rail_st = NO_TRAIN
+	pre = 0
+	_pre_was = 0
 	for r in 2:
 		iv[r] = IDLE
 		phase[r] = 0
@@ -204,7 +211,6 @@ func _begin() -> void:
 	ped.fill(DONT_WALK)
 	bike_show = R
 	bike_t = 99.0
-	since_red.fill(99.0)
 	for p in range(1, 9):
 		if prog.in_use[p]:
 			call[p] = 1
@@ -270,6 +276,7 @@ func tick() -> void:
 	_bikes()
 	_preempt()
 	_coordinate()
+	_priority()
 	for r in 2:
 		_time(r)
 	_resolve()
@@ -324,7 +331,6 @@ func _detect() -> void:
 		if not _is_green(p):
 			if prog.recall[p] or prog.max_recall[p]:
 				call[p] = 1
-			since_red[p] += TICK
 		if prog.ped_recall[p] and prog.ped_use[p] and ped[p] == DONT_WALK and not _is_green(p):
 			ped_call[p] = 1
 	for p in range(1, 9):
@@ -469,8 +475,8 @@ func _choose_pattern() -> void:
 	if want != pattern:
 		pattern = want
 		_note("PATTERN %s" % ("FREE" if want == 0 else ("FLASH" if want == 255 else str(want))))
-	var key := "%d %s" % [pattern, prog.patterns]
-	if beat % 50 == 0 or key.length() != _plan_key.length() or key != _plan_key:
+	var key := hash([pattern, prog.patterns])
+	if beat % 50 == 0 or key != _plan_key:
 		_plan_key = key
 		_lay_out()
 
@@ -601,8 +607,9 @@ func _time(r: int) -> void:
 				iv[r] = RED_CLR
 				t[r] = 0.0
 		RED_CLR:
-			since_red[p] = 0.0
-			if t[r] >= maxf(prog.red[p], prog.red_revert[p] if next[r] == p else 0.0) - 0.01:
+			# The same side again, for a left turn or an engine: its red has to be long enough to be seen.
+			var again: bool = next[r] == 0 and (pending == group or pre > 0 and GROUP[pre] == group)
+			if t[r] >= maxf(prog.red[p], prog.red_revert[p] if again else 0.0) - 0.01:
 				if next[r] > 0:
 					_start(r, next[r])
 				elif not at_barrier[r]:
@@ -659,6 +666,18 @@ func _ready(r: int) -> int:
 		return 5 if advance_press else 0
 	if not _conflicting_call(p):
 		return 0
+	var why := _due(r, p)
+	if tsp > 0:
+		if p == tsp and why > 0 and tsp_held < TSP_HOLD and not _lapses(p):
+			return 0
+		# What stands in its way ends as soon as it has had its least green, with nobody left in the road.
+		if why == 0 and not compatible(p, tsp) and _serviceable(tsp) and not _is_green(tsp) and not prog.max_recall[p]:
+			return 7
+	return why
+
+
+## Why a green that others wait for is over by its own timing, or 0.
+func _due(r: int, p: int) -> int:
 	if not _free():
 		if _forced(p):
 			return 3
@@ -666,6 +685,18 @@ func _ready(r: int) -> int:
 	if max_t[r] >= _max(p) - 0.01:
 		return 2
 	return 1 if gapped[r] else 0
+
+
+## Whether a phase that waits for `p` to end would lose its turn this cycle if it had to wait any longer.
+func _lapses(p: int) -> bool:
+	if _free():
+		return false
+	for q in range(1, 9):
+		if q != p and not compatible(p, q) and q not in prog.coordinated and _serviceable(q):
+			var need: float = maxf(_initial(q), prog.walk[q] + prog.ped_clear[q] if ped_call[q] else 0.0)
+			if lc + 0.5 > fo[q] - need - _clear_time(p):
+				return true
+	return false
 
 
 ## Whether the left turn off the track has been passed by, with the other direction gone first. It cannot be
@@ -705,7 +736,8 @@ func _other_group() -> int:
 
 func _resolve() -> void:
 	var cross := _other_group()
-	if manual and advance_press and cross < 0:
+	# The officer's button steps through the streets, but never to the one a train has closed.
+	if manual and advance_press and cross < 0 and pre == 0 and rail_st == NO_TRAIN:
 		cross = 1 - group
 	var moving := false
 	for r in 2:
@@ -762,18 +794,19 @@ func _resolve() -> void:
 				elif iv[r] == IDLE:
 					at_barrier[r] = true
 	if pending >= 0 and at_barrier[0] and at_barrier[1]:
-		group = pending
+		# Everything is red. An engine or a train that came meanwhile has its side next, not after a green for the other.
+		group = GROUP[pre] if pre > 0 else pending
 		pending = -1
 		for r in 2:
 			at_barrier[r] = false
 			var q := _first(r, group)
 			if q == 0:
 				for p: int in SEQ[r]:
-					if GROUP[p] == group and prog.dual_entry[p] and prog.in_use[p] and not prog.omit[p]:
+					if GROUP[p] == group and prog.dual_entry[p] and prog.in_use[p] and not prog.omit[p] and _open(p):
 						q = p
 			if q == 0 and manual:
 				for p: int in SEQ[r]:
-					if GROUP[p] == group and prog.in_use[p]:
+					if GROUP[p] == group and prog.in_use[p] and _open(p):
 						q = p
 			if q > 0:
 				_start(r, q)
@@ -797,8 +830,8 @@ func _end(r: int, following: int, why: int) -> void:
 	at_barrier[r] = false
 	if why in [2, 3] and extending[p]:
 		call[p] = 1    # someone was still coming
-	if ped[p] == WALK:
-		ped[p] = DONT_WALK
+	# A train may cut the crossing time short: then the hand stops flashing too, and the count goes.
+	ped[p] = DONT_WALK
 	arrivals[p] = 0
 	iv[r] = YELLOW
 	t[r] = 0.0
@@ -820,6 +853,30 @@ func _start(r: int, p: int) -> void:
 	ped[p] = DONT_WALK
 	if prog.ped_use[p] and (ped_call[p] or prog.ped_recall[p]) and pre == 0:
 		_walk(p)
+
+
+# ---------------------------------------------------------------- priority
+
+## Priority for a late bus: a green that is on may stay a few seconds more, and one that is not may come once the
+## others have had their least. It is not preemption. It leaves out no phase, touches no walk, yellow or red, stops
+## for a fire engine or a train, and is given once and then not again for a while.
+func _priority() -> void:
+	_tsp_rest = maxf(0.0, _tsp_rest - TICK)
+	var want := tsp_in if pre == 0 and rail_st == NO_TRAIN and not manual and tsp_in > 0 and prog.in_use[tsp_in] and not prog.omit[tsp_in] else 0
+	if tsp > 0 and (want != tsp or tsp_held >= TSP_HOLD):
+		_note("PRIORITY %d OFF" % tsp)
+		tsp = 0
+		_tsp_rest = TSP_REST
+	if tsp == 0:
+		if want == 0 or _tsp_rest > 0.0:
+			return
+		tsp = want
+		tsp_held = 0.0
+		_note("PRIORITY %d ON" % tsp)
+	if not _is_green(tsp):
+		call[tsp] = 1
+	elif green_t[RING[tsp]] >= _initial(tsp) and _conflicting_call(tsp) and _due(RING[tsp], tsp) > 0:
+		tsp_held += TICK
 
 
 # ---------------------------------------------------------------- preemption
@@ -899,6 +956,11 @@ func _rail() -> void:
 							call[p] = 1
 			else:
 				rail_t = 0.0
+
+
+## Whether a train leaves this phase its green.
+func _open(p: int) -> bool:
+	return rail_st != TRAIN_DWELL or _serviceable_side(p)
 
 
 func _serviceable_side(p: int) -> bool:

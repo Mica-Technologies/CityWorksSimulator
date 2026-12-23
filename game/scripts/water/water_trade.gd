@@ -22,6 +22,7 @@ func _init() -> void:
 	id = "water"
 	title = "Water"
 	icon = "drop"
+	group = "Utilities"
 	company = "City Water Works"
 	home = "water"
 	blurb = "Water mains, hydrants, meters and sewers under %d km of streets."
@@ -36,7 +37,7 @@ func _init() -> void:
 	}
 	guide = [
 		["Shutting off a main", "A main has a gate valve near each end of its block. Close those two and nobody else loses water. A valve takes three turns for each inch of pipe, plus two or three more. Turn slowly, especially at the end: water that stops all at once hits the pipe like a hammer, and old mains break somewhere else."],
-		["Before you dig", "Call 811 first. Gas, power and telephone lines run in the same street. In an emergency they come right away, and you can start once they've marked the lines."],
+		["Before you dig", "Call 811 first. They mark the spot you give them, so find it before you call. Gas, power and telephone lines run in the same street. In an emergency they come right away, and you can start once they've marked the lines."],
 		["Fixing a break", "Shut it off, pump the hole dry, clean the pipe and swab the clamp with chlorine. Tighten the clamp from the middle out. Open one valve a little and let the air out at a hydrant, then open both fully and flush until the water runs clear."],
 		["Pressure", "A gauge on a closed hydrant reads the static pressure: 0.433 psi for each foot of water above it. With a hydrant running next door it reads the residual. Don't let it fall below 20 psi, or dirty water can get pulled in through every small leak."],
 		["Hydrants", "A dry-barrel hydrant keeps its valve below the frost line, and the barrel drains when it's shut. That's why knocking one over with a car doesn't always bring up water. Open it all the way or not at all: half open, it washes out the ground through the drain. Put a diffuser on before you flush, and close it slowly."],
@@ -96,6 +97,9 @@ func _call_811() -> void:
 	if active.is_empty() or active.kind not in ["break", "leak"]:
 		GameState.toast.emit("811: nothing to mark today.", "info")
 		return
+	if active.kind == "leak" and not active.info.has("mark"):
+		GameState.toast.emit("811: tell us where you want to dig. Find the leak and mark the pavement, then call back.", "info")
+		return
 	if did("marked") == 0:
 		deed("marked")
 		GameState.toast.emit("811: gas and telephone are marked in paint. You can dig.", "good")
@@ -103,10 +107,12 @@ func _call_811() -> void:
 	pages.again()
 
 
-## Paint on the pavement: yellow for gas, orange for telephone.
+## Paint on the pavement: yellow for gas, orange for telephone. It goes where the digging will be, which for a leak
+## is where the player marked it, right or wrong.
 func _flags() -> void:
 	if not at_job:
 		return
+	var at: Vector3 = active.info.get("mark", active.info.at)
 	var q: Array = net.along(_pipe(), active.info.s)
 	var d: Vector3 = q[1]
 	for t: Array in [[Color(0.95, 0.75, 0.05), -1.5], [Color(0.95, 0.35, 0.05), 1.7]]:
@@ -119,7 +125,10 @@ func _flags() -> void:
 			a.albedo_color = t[0]
 			a.roughness = 0.9
 			m.material_override = a
-			_stand("paint%d%s" % [k, t[1]], m, _drop(active.info.at + Vector3(-d.z, 0, d.x) * float(t[1]) + d * (k - 2) * 1.6) + Vector3(0, 0.022, 0))
+			var name_ := "paint%d%s" % [k, t[1]]
+			if things.has(name_):
+				things[name_].queue_free()
+			_stand(name_, m, _drop(at + Vector3(-d.z, 0, d.x) * float(t[1]) + d * (k - 2) * 1.6) + Vector3(0, 0.022, 0))
 			_lie(m)
 
 
@@ -154,6 +163,8 @@ func _find_place(j: Dictionary) -> void:
 		if kind.begins_with("hydrant") or kind == "flow_test" or kind == "rusty":
 			s = net.hydrants[hy[0]][9]
 		var at := _on(p, s)
+		if kind != "sewer" and not net.serves(p, at.y):
+			continue
 		if t < 250 and (at.distance_to(from) > 3200.0 or at.distance_to(from) < 60.0) or open.any(func(o: Dictionary) -> bool: return o.at.distance_to(at) < 120.0):
 			continue
 		j.at = at
@@ -191,7 +202,7 @@ func _set_the_scene() -> void:
 			for k in i.shut.size():
 				net.turn(i.shut[k], 0.13 if k == 0 else 0.0)
 		"rusty": net.dirt[p] = 1.0
-		"hydrant_hit": net.losses[p] = 1200.0
+		"hydrant_hit": net.broken[i.hyd[0]] = 1200.0
 		"hydrant_seat": net.hyd_open[i.hyd[0]] = 0.12
 
 
@@ -218,6 +229,8 @@ func _build() -> void:
 			i.at = _drop(_on(p, i.s))
 			_gush("gush", i.at)
 			_dig_here(i.at)
+			if did("marked"):
+				_flags()
 		"leak":
 			i.at = _drop(_on(p, i.s))
 		"hydrant_hit":
@@ -512,7 +525,7 @@ func _fit_flange() -> void:
 	if Kit.draw("flange_kit").is_empty():
 		return
 	i.step.up = true
-	net.losses.erase(_pipe())
+	net.broken.erase(h)
 	_unhide()
 	for k: String in ["fallen", "hydrant"]:
 		things[k].queue_free()
@@ -860,11 +873,12 @@ func _run_water(delta: float) -> void:
 		return
 	var i: Dictionary = active.info
 	if things.has("gush"):
-		var on: bool = net.fed(_pipe()) and net.losses.get(_pipe(), 0.0) > 0.0
+		var on: bool = net.fed(_pipe()) and net.drawn(_pipe()) > 0.0
 		if active.kind == "hydrant_hit":
-			on = on and not net.hyd_shut.has(i.hyd[0])
+			on = on and not net.hyd_shut.has(i.hyd[0]) and net.broken.has(i.hyd[0])
 			things.gush.power = 1.0 * _g(i.hyd[0]) if on else 0.0
 		else:
+			on = on and net.losses.get(_pipe(), 0.0) > 0.0
 			things.gush.power = clampf(net.psi(_pipe(), i.at.y) / 90.0, 0.08, 0.6) if on else 0.0
 			things.gush.brown = 0.7
 	if things.has("pit"):
@@ -915,6 +929,8 @@ func _listen(_delta: float) -> void:
 		_stand("mark", m, i.mark + Vector3(0, 0.0, 0))
 		m.scale.y = 0.1
 		_dig_here(i.mark)
+		if did("marked"):
+			_flags()
 		GameState.toast.emit("You mark the pavement in blue.", "info")
 
 
@@ -946,6 +962,7 @@ func shared() -> Array:
 		["water.hydrants", func() -> Dictionary: return net.hyd_open, Ledger.into(net.hyd_open), false, Ledger.steps(0.05)],
 		["water.shut", func() -> Dictionary: return net.hyd_shut, Ledger.into(net.hyd_shut)],
 		["water.breaks", func() -> Dictionary: return net.losses, Ledger.into(net.losses)],
+		["water.torn", func() -> Dictionary: return net.broken, Ledger.into(net.broken)],
 		["water.brown", func() -> Dictionary: return net.dirt, Ledger.into(net.dirt), false, Ledger.steps(0.1)],
 		["water.diffusers", func() -> Dictionary: return diffuser, Ledger.into(diffuser)],
 	]
@@ -1010,10 +1027,10 @@ func checks() -> Array:
 	return []
 
 
-## Gallons a minute this hydrant would give with 20 psi left in the main.
-func rated() -> float:
-	var st := 0.0
-	var re := 0.0
+## What the gauge has said of the hydrant to be tested: [at rest, with the next one running, what that one gave].
+func _readings() -> Array:
+	var st := -1.0
+	var re := -1.0
 	var q := 0.0
 	for d: Array in active.deeds:
 		if d[0] == "gauge":
@@ -1024,16 +1041,26 @@ func rated() -> float:
 					st = d[1][1]
 			if d[1][2] > 300.0:
 				q = d[1][2]
-	if st - re < 0.5 or q <= 0.0:
+	return [st, re, q]
+
+
+func _tested() -> bool:
+	return _readings().all(func(x: float) -> bool: return x >= 0.0) and _readings()[2] > 0.0
+
+
+## Gallons a minute this hydrant would give with 20 psi left in the main: none where there is no more than that.
+func rated() -> float:
+	if not _tested():
 		return 0.0
-	return q * pow((st - 20.0) / (st - re), 0.54)
+	var r := _readings()
+	return float(r[2]) * pow(maxf(0.0, float(r[0]) - 20.0) / maxf(0.5, float(r[0]) - float(r[1])), 0.54)
 
 
 func actions(j: Dictionary) -> Array:
 	var out := []
-	if j.kind in ["break", "leak"] and did("marked") == 0:
+	if (j.kind == "break" or j.kind == "leak" and j.info.has("mark")) and did("marked") == 0:
 		out.append(["Call 811", _call_811, true])
-	if j.kind == "flow_test" and rated() > 0.0:
+	if j.kind == "flow_test" and _tested():
 		for k in CLASSES.size():
 			var c: Array = CLASSES[k]
 			out.append(["Paint it %s (class %s)" % [c[0].to_lower(), c[3]], _paint.bind(k), false])

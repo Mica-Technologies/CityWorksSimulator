@@ -23,13 +23,16 @@ var air := Air.new()
 var alarm := FireTrade.new()
 var power := PowerTrade.new()
 var sanitation := Sanitation.new()
+var bus := BusTrade.new()
 var road := RoadCrew.new()
+var police := PoliceTrade.new()
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
 var radio := RadioTrade.new()
 var paving := PavingTrade.new()
 var engine := EngineCompany.new()
 var cell := CellTrade.new()
+var metro := MetroTrade.new()
 var medic := MedicTrade.new()
 var snow := SnowCrew.new()
 var zone := ZoneCrew.new()
@@ -118,7 +121,10 @@ func _ready() -> void:
 	add_child(winter)
 	winter.setup(self)
 	watch.setup(self)
-	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, radio, cell, dispatch, engine, medic, zone]:
+	main.metro.game = self
+	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, radio, cell, dispatch, engine, medic, police, zone, metro]:
+		if c == metro and main.metro.net == null:
+			continue                 # this map has no trains under it
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -266,6 +272,10 @@ func begin(how: String, at: SignalSite = null) -> void:
 		if how == "continue":
 			career.unpack(jobs.kept)
 		career.begin(how == "new")
+		if how == "new":
+			# The old career is over now, not only once something has been earned in the new one.
+			projects.forget()
+			jobs.save()
 		s = career.district[0]
 		jobs.weigh = career.wear
 	else:
@@ -392,6 +402,8 @@ func _lot(p: Premises.Place) -> Array:
 
 ## Where the crew works from.
 func go_to_base(driven := false) -> void:
+	if crew and await crew.turn_up(driven):
+		return
 	var p: Premises.Place = crew.base() if crew else main.premises.find("signals")
 	if p == null and not main.premises.places.is_empty():
 		p = main.premises.places[0]
@@ -641,7 +653,7 @@ func _process(delta: float) -> void:
 	var p := truck.global_position if player.truck else player.global_position
 	main.focus_on(p, -player.cam.global_basis.z)
 	var list: Array = peds.in_road()
-	if player.truck == null and player.bike == null and player.perch.is_empty():
+	if player.truck == null and player.bike == null and player.perch.is_empty() and not main.metro.under:
 		list.append([p, 0.5])
 	list.append_array(bikes.obstacles())
 	for z: float in [-2.4, 0.0, 2.4]:

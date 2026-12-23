@@ -2,6 +2,7 @@
 // The street plan of the metro: hand-placed arterials, river and freeway, with the streets between
 // them filled in by district. The result is a graph of nodes and edges, before any geometry.
 import { rng, noise, Path, add, sub, mul, dist, mix, lerp, clamp, spline, norm, right, smooth, meet } from '../util.mjs';
+import { metro } from './merrimack_metro.mjs';
 
 export const HALF = 5000;
 export const RIVER_HALF = 58;
@@ -481,6 +482,8 @@ export default {
 	// Optional: a north-south railroad, a line x(z). It crosses every street it meets on the level.
 	rail: { x: railX, name: 'Boston & Merrimack' },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
+	// Optional: underground lines. See merrimack_metro.mjs.
+	metro: metro({ NS, EW, nsX, ewZ, railX }),
 	// Buildings that can be gone into. Each finds a level lot on a street running east and west, close to `near`,
 	// in one of these districts. `size` is its plan's, and `door` where its drive meets the street.
 	premises: [
@@ -508,6 +511,7 @@ export default {
 		{ id: 'hospital', plan: 'hospital', name: 'Millyard General', near: [1500, 300], districts: ['urban', 'office', 'suburb'], number: 1, optional: true },
 		{ id: 'mall', plan: 'mall', name: 'Millyard Galleria', near: [2800, 1700], districts: ['retail', 'suburb', 'urban'], number: 1000, optional: true },
 		{ id: 'school', plan: 'school', name: 'Millbrook School', near: [-3700, -700], districts: ['suburb', 'urban'], number: 400, optional: true },
+		{ id: 'bus', plan: 'base_bus', name: 'Loomline Bus Garage', near: [700, 2300], districts: ['industrial', 'urban'], number: 820 },
 		// Corner stores, for a coffee or something to eat on the way.
 		{ id: 'store_1', plan: 'corner_store', name: 'Halfpenny Market', near: [150, 300], districts: STORES, number: 12, apart: 900, optional: true },
 		{ id: 'store_2', plan: 'corner_store', name: 'Brambleby Corner Store', near: [-2500, -1700], districts: STORES, number: 96, apart: 900, optional: true },
@@ -529,6 +533,19 @@ export default {
 	// Optional: streets with a bicycle facility chosen by hand: a two-way path on the river side, and a
 	// downtown street with lanes behind its parked cars. The rest is chosen by class, speed and volume.
 	bikes: { path: 'Canal Street', towards: riverX, protected: ['South Fern Avenue'] },
+	// Optional: the bus network. Each route passes the big junctions nearest these places and comes back the same
+	// way; the streets between, the stops and the timetable are worked out. `lane` is the street with a bus lane.
+	transit: {
+		agency: 'Loomline Transit', short: 'LOOMLINE', garage: 'bus',
+		lane: { street: 'Elm Street', near: [0, 0], reach: 700 },
+		routes: [
+			{ number: '1', name: 'Elm Street', color: '#e8762c', ends: ['North End', 'South End'], via: [[0, -2200], [0, 0], [0, 2200]] },
+			{ number: '4', name: 'Crosstown', color: '#2f6db5', ends: ['Second Street', 'Millyard Galleria'], via: [[-2150, 2200], [0, 2200], [1960, 2200], [3480, 2200]] },
+			{ number: '7', name: 'West Side', color: '#3c8d5a', ends: ['Downtown', 'Mast Road'], via: [[0, 0], [-2150, 0], [-2150, -1130], [-3250, -1130]] },
+			{ number: '9', name: 'Lake Shore', color: '#8a4f9e', ends: ['Downtown', 'Lake Shore'], via: [[0, 0], [1960, 0], [3480, 0], [4480, 0]] },
+			{ number: '12', name: 'Union Loop', color: '#c2912b', bus: 'thirty', ends: ['Lowell Street', 'Valley Street'], via: [[0, -1130], [960, -1130], [960, 1090], [1960, 1090]] },
+		],
+	},
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
-	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Millrace Power' },
+	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Millrace Power', transit: 'Loomline Transit' },
 };

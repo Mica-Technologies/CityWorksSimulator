@@ -20,6 +20,11 @@ static func write(path: String, text: String) -> void:
 		if sent.is_valid():
 			sent.call(path.get_file(), text)
 		return
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f:
-		f.store_string(text)
+	# Written beside the old one and then put in its place, so that a crash or a full disk never leaves half a career.
+	var f := FileAccess.open(path + ".new", FileAccess.WRITE)
+	if f == null:
+		return
+	var whole := f.store_string(text)
+	f.close()
+	if whole:
+		DirAccess.rename_absolute(path + ".new", path)

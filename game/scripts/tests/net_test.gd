@@ -96,7 +96,7 @@ func join() -> void:
 	await g.arrive(s, false)
 	Party.say("near you")
 	t.ok(await until(func() -> bool: return Party.led == 1 and g.main.traffic.led and not Party._cars.is_empty(), 15.0), "the traffic is the host's")
-	t.ok(await until(func() -> bool: return heard.any(func(x: String) -> bool: return x.begins_with("cars "))), "")
+	t.ok(await until(func() -> bool: return heard.any(func(x: String) -> bool: return x.begins_with("cars "))), "the host says how many cars it has")
 	var a := {}
 	for c in g.main.traffic.cars:
 		a[c.uid] = c.pos
