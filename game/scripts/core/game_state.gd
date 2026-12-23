@@ -33,6 +33,7 @@ var mouse_sensitivity := 1.0
 var invert_y := false
 var reduce_flashing := false
 var master_db := 0.0
+var alarm_db := -6.0
 var traffic_density := 1.0
 var crashes := 2              # how often traffic crashes: off, rare, normal, often
 ## Help: 0 none, 1 names on parts, 2 names, hints and worked-out values.
@@ -48,7 +49,7 @@ var truck: Truck
 var outages: Array = []       # feeders that are down: Vector4(x, z, radius, 1)
 var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 
-const KEPT := ["quality", "view_chunks", "overlay", "fullscreen", "vsync", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["quality", "view_chunks", "overlay", "fullscreen", "vsync", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:
@@ -56,7 +57,7 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	automated = args.has("shot") or args.has("smoke") or args.has("test") or args.has("auto")
+	automated = args.has("shot") or args.has("gear") or args.has("smoke") or args.has("test") or args.has("auto")
 	if not automated:
 		_bring_saves()
 		load_settings()
@@ -68,7 +69,7 @@ func _ready() -> void:
 
 
 func _keys() -> void:
-	for a: Array in [["forward", KEY_W, KEY_UP], ["back", KEY_S, KEY_DOWN], ["left", KEY_A, KEY_LEFT], ["right", KEY_D, KEY_RIGHT], ["run", KEY_SHIFT, 0], ["jump", KEY_SPACE, 0], ["crouch", KEY_CTRL, 0]]:
+	for a: Array in [["forward", KEY_W, KEY_UP], ["back", KEY_S, KEY_DOWN], ["left", KEY_A, KEY_LEFT], ["right", KEY_D, KEY_RIGHT], ["run", KEY_SHIFT, 0], ["jump", KEY_SPACE, 0], ["crouch", KEY_CTRL, 0], ["mop", KEY_R, 0]]:
 		InputMap.add_action(a[0])
 		for k: int in [a[1], a[2]]:
 			if k:
@@ -109,6 +110,8 @@ func save_settings() -> void:
 
 func apply() -> void:
 	AudioServer.set_bus_volume_db(0, master_db)
+	if AudioServer.get_bus_index("Alarms") >= 0:
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Alarms"), alarm_db)
 	AudioServer.set_bus_mute(0, automated or master_db <= -39.0)
 	if DisplayServer.get_name() == "headless":
 		return

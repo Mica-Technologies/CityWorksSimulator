@@ -28,6 +28,14 @@ var _feet := AudioStreamPlayer.new()
 var _torch := SpotLight3D.new()
 var low := false                    # crouching
 var _eye := EYE
+## The building the player is in or beside, when it has a life of its own, and what they carry there.
+var map_builder: MapBuilder
+var fire_world: FireWorld
+var hands: Hands
+var _thing: Usable                  # stands for a door or a device while it is under the crosshair
+var _thing_of: Node
+var _stun := 0.0
+var _mop_t := 0.0
 
 
 func _ready() -> void:
@@ -54,6 +62,14 @@ func _ready() -> void:
 	_torch.visible = false
 	cam.add_child(_torch)
 	GameState.look_closer.connect(look_closer)
+	add_to_group("player")
+	hands = Hands.new()
+	hands.player = self
+	cam.add_child(hands)
+	_thing = Usable.new()
+	_thing.collision_layer = 0
+	_thing.collision_mask = 0
+	add_child(_thing)
 
 
 func face(yaw: float, pitch := 0.0) -> void:
@@ -106,6 +122,9 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_2: Kit.tool = "keys"
 			KEY_3: Kit.tool = "meter"
 			KEY_Q:
+				if hands.held != Hands.Held.NONE:
+					hands.drop()
+					return
 				if Kit.tool == "keys":
 					Kit.key = (Kit.key + 1) % Kit.KEYS.size()
 				Kit.tool = "keys"
@@ -162,7 +181,7 @@ func _wheel(d: int) -> void:
 
 
 func use() -> void:
-	if truck:
+	if truck or _stun > 0.0:
 		return
 	if target and target.act.is_valid():
 		target.act.call()
@@ -188,7 +207,7 @@ func step_back() -> void:
 # ---------------------------------------------------------------- every frame
 
 func _physics_process(delta: float) -> void:
-	if truck or not perch.is_empty() or close_up or frozen:
+	if truck or not perch.is_empty() or close_up or frozen or _stun > 0.0:
 		if not perch.is_empty():
 			global_position = perch.at
 		velocity = Vector3.ZERO
@@ -235,6 +254,8 @@ func _climb(want: Vector3, delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_stun = maxf(0.0, _stun - delta)
+	_mop_t = maxf(0.0, _mop_t - delta)
 	_blend = minf(1.0, _blend + delta * 3.2)
 	var k := smoothstep(0.0, 1.0, _blend)
 	_zoom = lerpf(_zoom, 0.42 if Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and close_up == null and not frozen else 1.0, minf(1.0, delta * 9.0))
@@ -282,10 +303,14 @@ func _find() -> void:
 func aim(a: Vector3, d: Vector3) -> void:
 	var q := PhysicsRayQueryParameters3D.create(a, a + d * 30.0, 3 | Usable.LAYER, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if hit.is_empty() or not hit.collider is Usable:
+	if hit.is_empty():
+		return
+	var far: float = a.distance_to(hit.position)
+	if not hit.collider is Usable:
+		if (hit.collider as Object).has_method("interaction_text"):
+			_point_at(hit.collider, far)
 		return
 	var u: Usable = hit.collider
-	var far: float = a.distance_to(hit.position)
 	if far > u.reach and u.fallback and far <= u.fallback.reach:
 		u = u.fallback
 	u.info.hit = u.to_local(hit.position)
@@ -297,6 +322,64 @@ func aim(a: Vector3, d: Vector3) -> void:
 		var c := cabinet_of(u)
 		if c:
 			reading = c.site.cab.reading(u.info.probe.call())
+
+
+## A door, a device or an extinguisher says what it is and does in its own way: this puts it in the
+## words everything else uses.
+func _point_at(c: Node, far: float) -> void:
+	if far > 2.6 and not c.is_in_group("doors"):
+		return
+	var says: String = c.interaction_text()
+	if says == "":
+		return
+	if _thing_of != c:
+		_thing_of = c
+		held = 0.0
+	var can := says.begins_with("[E] ")
+	var name_: String = c.data.get("name", "") if c is Device else ""
+	_thing.label = name_ if name_ != "" else ("" if can else says)
+	_thing.hint = says.trim_prefix("[E] ") if can else (says if name_ != "" else "")
+	_thing.act = _touch.bind(c)
+	_thing.info = {"of": c}
+	target = _thing
+
+
+func _touch(c: Node) -> void:
+	if not is_instance_valid(c):
+		return
+	GameState.touched.emit(c)
+	if hands.on_interact(c):
+		return
+	c.interact(self)
+
+
+## What is in front of the player, past any device when asked to look through them.
+func _ray(far: float, past_devices := false) -> Dictionary:
+	var from := cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - cam.global_basis.z * far)
+	var skip: Array[RID] = [get_rid()]
+	if past_devices and map_builder:
+		for d in map_builder.devices():
+			skip.append(d.get_rid())
+	q.exclude = skip
+	q.collision_mask = 3
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+func _target() -> Node:
+	return _thing_of if target == _thing and is_instance_valid(_thing_of) else null
+
+
+func stun(seconds: float) -> void:
+	_stun = seconds
+	velocity = Vector3.ZERO
+
+
+## Water being mopped up, with how deep what is left stands.
+func mop_feedback(left_mm: float) -> void:
+	if _mop_t <= 0.0:
+		_mop_t = 1.5
+		get_tree().call_group("hud", "toast", "Mopping: %.0f mm of water left here" % left_mm if left_mm > 0.5 else "That is dry")
 
 
 func _hold(delta: float) -> void:

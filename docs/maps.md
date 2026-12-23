@@ -21,6 +21,10 @@ in the tools. A map in another region would want its own there.
 A railroad is optional: export `rail: { x, name }`, where `x(z)` is the track. The build finds the streets it
 crosses, levels them, and marks them; the game adds the gates and ties in the nearest signal.
 
+Buildings the player can go into are optional too: `premises`, a list of `{ id, plan, name, near, districts, size,
+door, number }`. The build finds each a level lot beside a street that runs east and west, levels it, keeps other
+buildings and trees off it and makes the drive. `plan` is a file in `game/data/life/sites`.
+
 ## What the folder holds
 
 | File | |

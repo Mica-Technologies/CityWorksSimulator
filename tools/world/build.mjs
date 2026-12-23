@@ -126,6 +126,42 @@ for (const e of net.edges) {
 		splat(p, y, 7.5, 12, (k, w) => { if (Math.abs(k % NG * STEP - HALF - fwyX(Math.floor(k / NG) * STEP - HALF)) > FWY_HALF + 1) HT[k] = lerp(HT[k], y - 0.12, w); });
 	}
 }
+// Buildings that can be gone into stand on lots of their own: beside a level street that runs east and west,
+// so that their plans need no turning. The ground is made flat there and the lot is kept clear.
+const premises = [];
+for (const want of MAP.premises || []) {
+	const { size: [W, D], door } = want;
+	let best = null;
+	for (const e of net.edges) {
+		if (e.cls === 'ramp' || e.rural || e.rail || !(e.sec.walk > 0) || e.oneWalk || !want.districts.includes(e.district)) continue;
+		const lo = (e.ends[0].cut || 0) + 14, hi = e.len - (e.ends[1].cut || 0) - 14;
+		for (let s = lo + W / 2; s < hi - W / 2; s += 4) {
+			const p = e.path.at(s), d = e.path.dir(s);
+			if (dist(p, want.near) > 1400 || Math.abs(d[1]) > 0.025 || Math.abs(e.path.dir(s - W / 2)[1]) > 0.04 || Math.abs(e.path.dir(s + W / 2)[1]) > 0.04) continue;
+			// The lot is north of the street: its plan's south edge is behind the sidewalk.
+			const side = right(d)[1] < 0 ? 1 : -1, back = Math.max(width(e, s - W / 2, side), width(e, s, side), width(e, s + W / 2, side)) + e.sec.verge + e.sec.walk + 0.45;
+			const ys = [-W / 2, -W / 4, 0, W / 4, W / 2].map((k) => roadY(e.path.at(s + k))), fall = Math.max(...ys) - Math.min(...ys);
+			if (fall > 0.34) continue;
+			const x = p[0] - W / 2, z = p[1] - back - D, mid = [p[0], z + D / 2];
+			// Nothing else may be near: another street, the railroad, water, or a slope to dig into.
+			if (net.edges.some((q) => q !== e && q.path.stations(0, q.len, 6).some((u) => { const t = q.path.at(u); return Math.abs(t[0] - mid[0]) < W / 2 + reach(q, u) + 6 && Math.abs(t[1] - mid[1]) < D / 2 + reach(q, u) + 6; }))) continue;
+			if (Math.abs(mid[0] - fwyX(mid[1])) < 130 || Math.abs(mid[0] - riverX(mid[1])) < RIVER_HALF + 80 || (railX && Math.abs(mid[0] - railX(mid[1])) < 90)) continue;
+			let dig = 0;
+			for (const a of [0, 0.5, 1]) for (const b of [0, 0.5]) dig = Math.max(dig, Math.abs(sample(HT, x + a * W, z + b * D) - ys[2]));
+			const cost = dist(p, want.near) / 200 + fall * 8 + dig * 1.5;
+			if (!best || cost < best.cost) best = { cost, e, s, side, x, z, back, y: Math.max(...ys) + KERB + 0.06 };
+		}
+	}
+	if (!best) throw new Error(`no lot for ${want.id}`);
+	const { e, s, side, x, z, back, y } = best, cx = x + W / 2, cz = z + D / 2;
+	const i0 = Math.floor(gi(x - 25)), i1 = Math.ceil(gi(x + W + 25)), j0 = Math.floor(gi(z - 25)), j1 = Math.ceil(gi(z + D + 25));
+	for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+		const k = j * NG + i, a = Math.abs(i * STEP - HALF - cx) - W / 2, b = Math.abs(j * STEP - HALF - cz) - D / 2, out = Math.max(a, b);
+		HT[k] = lerp(HT[k], out < -2 ? y - 0.35 : y - 0.1, 1 - smooth(5, 20, out));
+	}
+	premises.push({ id: want.id, plan: want.plan, name: want.name, origin: [x, y, z], size: [W, D], drive: s + (door - W / 2) * Math.sign(e.path.dir(s)[0]), e, side, back, address: `${want.number} ${e.name}` });
+	log(`${want.name}: ${want.number} ${e.name}, ${e.district}, at ${cx.toFixed(0)}, ${cz.toFixed(0)}`);
+}
 // Under a pavement the ground is out of sight.
 for (const e of net.edges) for (const s of e.path.stations(0, e.len, 3)) {
 	const p = e.path.at(s);
@@ -248,6 +284,7 @@ const lot = (m, f, hw, hd, take = false, v = 2) => {
 	}
 	return true;
 };
+for (const p of premises) lot([p.origin[0] + p.size[0] / 2, p.origin[2] + p.size[1] / 2], [0, 1], p.size[0] / 2 + 1.5, p.size[1] / 2 + 1.5, true);
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R));
 {
 	// Every approach is checked against the MUTCD. A broken Standard stops the build.
@@ -445,6 +482,21 @@ for (const e of net.edges) {
 		const f = mul(right(e.path.dir(s)), -side), m = e.path.offset(s, side * (width(e, s, side) + o));
 		for (const [hw, hd] of [[22, 15.5], [14, 9.3], [9, 9.3]]) if (carPark(m, f, hw, hd)) break;
 	}
+}
+for (const q of premises) {
+	// The way in: over the kerb, then a short slope up to the lot. From far off the building is a plain box.
+	driveway(q.e, q.drive, q.side, 3.2, q.back, 'asphalt');
+	const p = q.e.path.at(q.drive), z1 = q.origin[2] + q.size[1], c = chunkAt(p), at = (px, z, y) => V3([px, z], y), x0 = p[0] - 3.2, x1 = p[0] + 3.2;
+	const low = roadY(p) + KERB + 0.06, a = [at(x0, z1 - 3, q.origin[1] - 0.005), at(x1, z1 - 3, q.origin[1] - 0.005), at(x1, z1 + 0.6, low), at(x0, z1 + 0.6, low)];
+	c.kit.get('asphalt').quad(a[0], a[1], a[2], a[3], a.map((v) => [v[0], v[2]]), [0.6, 0], UPN);
+	solid(c, a[0], a[1], a[2]); solid(c, a[0], a[2], a[3]);
+	const m = [q.origin[0] + 20, q.origin[2] + 17];
+	houseBox(chunkAt(m).far, m, 10.15, 7.15, q.origin[1], 4.3);
+}
+function houseBox(kit, m, hw, hd, y, h) {
+	const S = kit.get('flat'), uv = Array(4).fill([0.45, 0.25]), rf = Array(4).fill([0.17, 0.165]), q = (a, b, u) => V3([m[0] + a * hw, m[1] + b * hd], y + u);
+	for (const [a, b, n] of [[[1, 1], [-1, 1], [0, 0, 1]], [[-1, -1], [1, -1], [0, 0, -1]], [[1, -1], [1, 1], [1, 0, 0]], [[-1, 1], [-1, -1], [-1, 0, 0]]]) S.quad(q(...b, h), q(...a, h), q(...a, -1), q(...b, -1), uv, [0.18, 0.9], n);
+	S.quad(q(-1, -1, h - 0.6), q(1, -1, h - 0.6), q(1, 1, h - 0.6), q(-1, 1, h - 0.6), rf, [0.16, 0.95], UPN);
 }
 function driveway(e, s, side, hw, len, mat) {
 	if (!drops.has(e.id)) drops.set(e.id, []);
@@ -991,6 +1043,7 @@ const world = {
 	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, pts: e.path.stations(0, e.len, 30).flatMap((s) => e.path.at(s).map(r2)) })),
 	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]), m = x.pts.length - 1, my = net.nodes[x.node].my ?? end; return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: x.pts.flatMap((p, i) => { const t = i / m; return [r2(p[0]), r2(lerp(lerp(end, y1, t), Math.max(my, end, y1), 4 * t * (1 - t) * 0.5)), r2(p[1])]; }) }; }) }; }),
 	signals,
+	premises: premises.map((p) => ({ id: p.id, plan: p.plan, name: p.name, address: p.address, origin: p.origin.map(r2), size: p.size, e: p.e.id, s: r2(p.drive), side: p.side })),
 	rail: railX ? {
 		name: MAP.rail.name,
 		pts: Array.from({ length: HALF / 5 + 1 }, (_, k) => -HALF + k * 10).flatMap((z) => [r2(railX(z)), r2(railY(z)), z]),

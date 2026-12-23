@@ -6,6 +6,7 @@ var sky: SkyDome
 var signals: Signals
 var traffic: Traffic
 var railway: Railway
+var premises: Premises
 var map: Dictionary
 
 
@@ -15,9 +16,13 @@ func focus_on(p: Vector3, facing := Vector3.FORWARD) -> void:
 	signals.focus = p
 	traffic.focus = p
 	traffic.facing = facing
+	premises.focus = p
 
 
 func _ready() -> void:
+	if GameState.args.has("gear"):
+		add_child(load("res://scripts/tests/gear_shots.gd").new())
+		return
 	map = Maps.find(GameState.map_id)
 	if map.is_empty():
 		push_error("No maps found. Build one with: node tools/world/build.mjs")
@@ -42,6 +47,10 @@ func _ready() -> void:
 	railway = Railway.new()
 	add_child(railway)
 	railway.setup(world.net, traffic, signals)
+	premises = Premises.new()
+	premises.sky = sky
+	add_child(premises)
+	premises.setup(world.net.get("premises", []))
 	if GameState.args.has("shot"):
 		loading.queue_free()
 		add_child(load("res://scripts/tests/shots.gd").new())

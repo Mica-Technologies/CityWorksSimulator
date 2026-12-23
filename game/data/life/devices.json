@@ -1,0 +1,222 @@
+{
+	"devices": [
+		{
+			"id": "panel_vx",
+			"kind": "panel",
+			"name": "Varden VX Fire Alarm Control Panel"
+		},
+		{
+			"id": "remote_annunciator",
+			"kind": "annunciator",
+			"name": "Remote Annunciator"
+		},
+		{
+			"id": "pull_crossbar",
+			"kind": "pull",
+			"name": "Corvane Crossbar Pull Station"
+		},
+		{
+			"id": "pull_wedgeline",
+			"kind": "pull",
+			"name": "Corvane Wedgeline Pull Station"
+		},
+		{
+			"id": "c49_hornstrobe_red",
+			"kind": "hornstrobe",
+			"sounds": [
+				"horn_code3",
+				"horn_march",
+				"horn_steady"
+			],
+			"soundNames": [
+				"Code 3",
+				"March time",
+				"Steady"
+			],
+			"lens": true,
+			"name": "Corvane C-49 Horn Strobe (Red)"
+		},
+		{
+			"id": "c49_speakerstrobe_red",
+			"kind": "speakerstrobe",
+			"lens": true,
+			"name": "Corvane C-49 Speaker Strobe (Red)"
+		},
+		{
+			"id": "c49_hornstrobe_white",
+			"kind": "hornstrobe",
+			"sounds": [
+				"horn_code3",
+				"horn_march",
+				"horn_steady"
+			],
+			"soundNames": [
+				"Code 3",
+				"March time",
+				"Steady"
+			],
+			"lens": true,
+			"name": "Corvane C-49 Horn Strobe (White)"
+		},
+		{
+			"id": "c49_speakerstrobe_white",
+			"kind": "speakerstrobe",
+			"lens": true,
+			"name": "Corvane C-49 Speaker Strobe (White)"
+		},
+		{
+			"id": "c49_horn_red",
+			"kind": "horn",
+			"sounds": [
+				"horn_code3",
+				"horn_march",
+				"horn_steady"
+			],
+			"soundNames": [
+				"Code 3",
+				"March time",
+				"Steady"
+			],
+			"name": "Corvane C-49 Horn (Red)"
+		},
+		{
+			"id": "c49_outdoor_red",
+			"kind": "hornstrobe",
+			"sounds": [
+				"horn_code3",
+				"horn_march",
+				"horn_steady"
+			],
+			"soundNames": [
+				"Code 3",
+				"March time",
+				"Steady"
+			],
+			"lens": true,
+			"name": "Corvane C-49 Horn Strobe (Weatherproof)"
+		},
+		{
+			"id": "beacon_red",
+			"kind": "beacon",
+			"lens": true,
+			"strobeColor": [
+				1,
+				0.12,
+				0.1
+			],
+			"lensShape": "round",
+			"name": "Fire Alarm Beacon (Red Lens)"
+		},
+		{
+			"id": "smoke_trivant",
+			"kind": "detector",
+			"name": "Tessmark Trivant Smoke Detector"
+		},
+		{
+			"id": "heat_ts56",
+			"kind": "detector",
+			"name": "Tessmark TS-56 Heat Detector"
+		},
+		{
+			"id": "sprinkler_pendant_white",
+			"kind": "sprinkler",
+			"name": "Pendant Sprinkler Head (White)",
+			"mount": "top"
+		},
+		{
+			"id": "sprinkler_alarm_valve",
+			"kind": "riser",
+			"name": "Sprinkler Riser Alarm Check Valve",
+			"mount": "bottom"
+		},
+		{
+			"id": "osy_gate_valve",
+			"kind": "valve",
+			"name": "OS&Y Gate Valve",
+			"mount": "bottom"
+		},
+		{
+			"id": "riser_sign",
+			"kind": "sign",
+			"name": "Sprinkler Riser Room Sign"
+		},
+		{
+			"id": "water_motor_gong",
+			"kind": "horn",
+			"sounds": [
+				"gong"
+			],
+			"soundNames": [
+				"Gong"
+			],
+			"name": "Water Motor Gong"
+		},
+		{
+			"id": "fdc_brass",
+			"kind": "fdc",
+			"name": "Fire Department Connection (Brass)"
+		},
+		{
+			"id": "fdc_sign",
+			"kind": "sign",
+			"name": "Fire Department Connection Sign"
+		},
+		{
+			"id": "exit_edge",
+			"kind": "exitsign",
+			"name": "Edge Lit Exit Sign"
+		},
+		{
+			"id": "emergency_light_twin_head_white",
+			"kind": "elight",
+			"name": "Twin-Head Emergency Light (White)"
+		},
+		{
+			"id": "extinguisher_cabinet_steel",
+			"kind": "cabinet",
+			"name": "Fire Extinguisher Cabinet"
+		},
+		{
+			"id": "fire_hose_cabinet",
+			"kind": "cabinet",
+			"name": "Fire Hose Cabinet"
+		},
+		{
+			"id": "fire_extinguisher_abc",
+			"kind": "extinguisher",
+			"name": "ABC Fire Extinguisher"
+		},
+		{
+			"id": "fire_extinguisher_co2",
+			"kind": "extinguisher",
+			"name": "CO2 Fire Extinguisher"
+		},
+		{
+			"id": "fire_extinguisher_water",
+			"kind": "extinguisher",
+			"name": "Water Fire Extinguisher"
+		},
+		{
+			"id": "fire_extinguisher_k",
+			"kind": "extinguisher",
+			"name": "Class K Fire Extinguisher"
+		}
+	],
+	"panel": {
+		"voiceEvac": [
+			"voice_whoop",
+			"voice_chime"
+		],
+		"voiceEvacNames": [
+			"Slow whoop",
+			"Attention chime"
+		],
+		"storm": "voice_chime",
+		"panelSounds": {
+			"alarm": "panel_alarm",
+			"trouble": "panel_trouble",
+			"reset": "panel_reset"
+		},
+		"pullSound": "pull"
+	}
+}

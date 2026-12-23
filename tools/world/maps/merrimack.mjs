@@ -479,6 +479,11 @@ export default {
 	// Optional: a north-south railroad, a line x(z). It crosses every street it meets on the level.
 	rail: { x: railX, name: 'Boston & Merrimack' },
 	freeway: { x: fwyX, half: FWY_HALF, name: 'Tri-City Turnpike' },
+	// Buildings that can be gone into. Each finds a level lot on a street running east and west, close to `near`,
+	// in one of these districts. `size` is its plan's, and `door` where its drive meets the street.
+	premises: [
+		{ id: 'office', plan: 'small_office', name: 'Harwell Associates', near: [900, 500], districts: ['urban', 'office', 'suburb'], size: [40, 44], door: 20, number: 140 },
+	],
 	// What the game reads: driving side, clearance practice, and what a dark signal means here.
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
 	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Granite State Electric' },

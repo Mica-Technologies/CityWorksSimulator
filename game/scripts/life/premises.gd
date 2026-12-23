@@ -1,0 +1,241 @@
+class_name Premises
+extends Node3D
+## The buildings of the city that can be gone into. Each is built as the player comes near, a little in
+## every frame, and is taken down again once they are well away and nothing goes on in it.
+
+const BUILD := 420.0        # metres from the lot
+const DROP := 560.0
+const SEE_IN := 70.0        # nearer than this the rooms show through the glass
+const WAKE := 90.0          # nearer than this people go about their day
+
+class Place:
+	var id := ""
+	var d: Dictionary           # from the map
+	var map: Dictionary         # its plan, moved to where it stands
+	var root: Node3D
+	var system: FireSystem
+	var builder: MapBuilder
+	var fire: FireWorld
+	var ready := false
+	var near := false
+	var awake := false
+	var glass := -1.0
+
+	func rect() -> Rect2:
+		return Rect2(d.origin[0], d.origin[2], d.size[0], d.size[1])
+
+	func gap(p: Vector3) -> float:
+		var r := rect()
+		return Vector2(maxf(maxf(r.position.x - p.x, p.x - r.end.x), 0.0), maxf(maxf(r.position.y - p.z, p.z - r.end.y), 0.0)).length()
+
+	## A point of the plan, in the world.
+	func at(x: float, y: float, z: float) -> Vector3:
+		return Vector3(d.origin[0] + x, d.origin[1] + y, d.origin[2] + z)
+
+
+## A place has just been built: whatever is wrong with it can be put in.
+signal opened(p: Place)
+
+var places: Array[Place] = []
+var focus := Vector3.ZERO
+var sky: SkyDome
+var _t := 0.0
+var _lit := Vector2(-9, -9)
+
+
+func setup(list: Array) -> void:
+	add_to_group("sky")
+	_sound_bus()
+	for d: Dictionary in list:
+		var p := Place.new()
+		p.id = d.id
+		p.d = d
+		places.append(p)
+
+
+func find(id: String) -> Place:
+	for p in places:
+		if p.id == id:
+			return p
+	return null
+
+
+## Everything near the focus is up. For tests, pictures and arriving somewhere.
+func settled() -> bool:
+	return places.all(func(p: Place) -> bool: return p.gap(focus) > BUILD or p.ready)
+
+
+func _process(delta: float) -> void:
+	LifeState.town_clock = fposmod((sky.hour if sky else 10.0) * 3600.0, 86400.0)
+	LifeState.weather = sky.weather if sky else 0
+	_t -= delta
+	if _t > 0.0:
+		return
+	_t = 0.25
+	for p in places:
+		_look(p)
+	if sky and (absf(_lit.x - sky.daylight) > 0.02 or _lit.y != GameState.night):
+		refresh()
+
+
+func _look(p: Place) -> void:
+	var far := p.gap(focus)
+	if p.root == null:
+		if far < BUILD:
+			_build(p)
+		return
+	if not p.ready:
+		return
+	if far > DROP and not p.fire.busy():
+		p.root.queue_free()
+		p.root = null
+		p.ready = false
+		p.near = false
+		p.awake = false
+		if GameState.player and GameState.player.fire_world == p.fire:
+			GameState.player.fire_world = null
+			GameState.player.map_builder = null
+		return
+	var near := far < SEE_IN + (12.0 if p.near else 0.0)
+	if near != p.near or not is_equal_approx(p.glass, GameState.night):
+		p.near = near
+		p.glass = GameState.night
+		p.builder.night = GameState.night
+		p.builder.indoors.visible = near
+		p.builder.show_glass(near)
+	var awake := far < WAKE + (15.0 if p.awake else 0.0) or p.fire.busy()
+	if awake != p.awake:
+		p.awake = awake
+		p.root.process_mode = Node.PROCESS_MODE_INHERIT if awake else Node.PROCESS_MODE_DISABLED
+		if awake:
+			p.fire.start_crowd()
+	var pl := GameState.player
+	if pl and far < 25.0 and pl.fire_world != p.fire:
+		if pl.fire_world and is_instance_valid(pl.fire_world):
+			pl.fire_world.here = false
+		pl.fire_world = p.fire
+		pl.map_builder = p.builder
+		p.fire.here = true
+		Props.set_power(p.fire.power_on)
+
+
+func _build(p: Place) -> void:
+	p.map = moved(JSON.parse_string(FileAccess.get_file_as_string("res://data/life/sites/%s.json" % p.d.plan)), Vector3(p.d.origin[0], p.d.origin[1], p.d.origin[2]))
+	p.map.name = p.d.name
+	p.root = Node3D.new()
+	p.root.name = p.id.to_pascal_case()
+	add_child(p.root)
+	var root := p.root
+	p.system = FireSystem.new()
+	root.add_child(p.system)
+	var b := MapBuilder.new(root, p.system)
+	b.in_town = true
+	b.patient = not GameState.automated
+	b.base = p.d.origin[1]
+	b.origin = Vector3(p.d.origin[0], p.d.origin[1], p.d.origin[2])
+	p.builder = b
+	await b.build(p.map)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_instance_valid(root):
+		return
+	await b.place_devices(get_world_3d().direct_space_state)
+	p.fire = FireWorld.new().setup(p.map, b, GameState.player, 7 if GameState.automated else 0)
+	p.fire.here = false
+	root.add_child(p.fire)
+	b.indoors.visible = false
+	b.show_glass(false)
+	root.process_mode = Node.PROCESS_MODE_DISABLED
+	for body: CollisionObject3D in root.find_children("*", "CollisionObject3D", true, false):
+		body.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
+	p.glass = -1.0
+	p.ready = true
+	_light(p)
+	opened.emit(p)
+	_look(p)
+
+
+## The daylight has changed, or a building's power has: each room's own light goes with it.
+func refresh() -> void:
+	if sky == null:
+		return
+	_lit = Vector2(sky.daylight, GameState.night)
+	for p in places:
+		if p.ready:
+			_light(p)
+
+
+const DAY_FILL := 0.62
+const LAMP_FILL := 0.42
+
+
+func _light(p: Place) -> void:
+	for q: ReflectionProbe in p.builder.mine("room_probes"):
+		var fill := DAY_FILL * sky.daylight * float(q.get_meta("windows", 0.0))
+		if p.builder.power:
+			fill = maxf(LAMP_FILL, fill) + 0.25 * minf(LAMP_FILL, fill)
+		q.ambient_color = Color(0.80, 0.86, 0.95).lerp(Color(0.63, 0.62, 0.60), 1.0 if p.builder.power else 0.0)
+		q.ambient_color_energy = maxf(fill, 0.0035)
+		q.intensity = clampf(fill / LAMP_FILL, 0.02, 1.0)
+
+
+## Alarms have a bus of their own: a short, bright room round them, and a limit on how loud many of them get.
+func _sound_bus() -> void:
+	if AudioServer.get_bus_index("Alarms") >= 0:
+		return
+	AudioServer.add_bus()
+	var i := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(i, "Alarms")
+	AudioServer.set_bus_send(i, "Master")
+	var r := AudioEffectReverb.new()
+	r.room_size = 0.45
+	r.damping = 0.35
+	r.wet = 0.18
+	r.dry = 0.95
+	r.spread = 0.8
+	AudioServer.add_bus_effect(i, r)
+	var l := AudioEffectHardLimiter.new()
+	l.ceiling_db = -1.0
+	AudioServer.add_bus_effect(i, l)
+	AudioServer.set_bus_volume_db(i, GameState.alarm_db)
+
+
+## The plan with everything in it moved to where the building stands.
+static func moved(m: Dictionary, by: Vector3) -> Dictionary:
+	var point := func(p: Array) -> void:
+		p[0] += by.x
+		p[1] += by.y
+		p[2] += by.z
+	var flat := func(r: Array) -> void:
+		for i in r.size():
+			r[i] += by.x if i % 2 == 0 else by.z
+	flat.call(m.site)
+	point.call(m.spawn.pos)
+	for h: Dictionary in m.get("hotspots", []):
+		point.call(h.pos)
+	if m.get("occupancy", {}).has("assembly"):
+		flat.call(m.occupancy.assembly)
+	for k: String in ["paving", "roofs", "stairs", "switchbacks"]:
+		for q: Dictionary in m.get(k, []):
+			flat.call(q.rect)
+			for y: String in ["from", "to"] + (["y"] if k == "roofs" else []):
+				if q.has(y):
+					q[y] += by.y
+	for f: Dictionary in m.floors:
+		f.y = f.get("y", 0.0) + by.y
+		for r: Dictionary in f.rooms:
+			flat.call(r.rect)
+			for l: Array in r.get("wall_lights", []):
+				l[0] += by.x
+				l[2] += by.z
+		for w: Dictionary in f.walls:
+			flat.call(w.a)
+			flat.call(w.b)
+	for p: Dictionary in m.get("props", []):
+		for i in 6:
+			p.box[i] += [by.x, by.y, by.z][i % 3]
+	for d: Dictionary in m.get("devices", []):
+		point.call(d.at)
+		if d.has("label_at"):
+			point.call(d.label_at)
+	return m

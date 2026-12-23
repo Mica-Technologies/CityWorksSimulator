@@ -38,6 +38,8 @@ func _ready() -> void:
 		main.sky.settle()
 		cam.fov = s.get("fov", 65.0)
 		var at := Vector3(s.at[0], 0, s.at[2])
+		if s.has("place"):
+			at = main.premises.find(s.place).at(s.at[0], 0, s.at[2])
 		main.focus_on(at)
 		main.world.refresh()
 		var t := Time.get_ticks_msec()
@@ -46,6 +48,14 @@ func _ready() -> void:
 			if Time.get_ticks_msec() - t > 30000:
 				print("slow to load: ", s.name)
 				break
+		while not main.premises.settled() and Time.get_ticks_msec() - t < 30000:
+			await get_tree().process_frame
+		if s.has("place"):
+			# Heights and places are the building plan's own.
+			var pl: Premises.Place = main.premises.find(s.place)
+			for i in 30:
+				await get_tree().process_frame
+			at = pl.at(s.at[0], s.at[1], s.at[2])
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		for i in 40:
@@ -58,9 +68,12 @@ func _ready() -> void:
 			main.traffic._step()
 			if i % 3 < 2:
 				main.signals.step()
-		at.y = main.world.ground(at, 60.0) + s.at[1]
 		var to := Vector3(s.look[0], 0, s.look[2])
-		to.y = main.world.ground(to, at.y) + s.look[1]
+		if s.has("place"):
+			to = main.premises.find(s.place).at(s.look[0], s.look[1], s.look[2])
+		else:
+			at.y = main.world.ground(at, 60.0) + s.at[1]
+			to.y = main.world.ground(to, at.y) + s.look[1]
 		if s.has("cabinet"):
 			var c: Cabinet3D = main.signals.cabs[main.signals.sites[int(s.cabinet)].id]
 			if s.get("open", true):
