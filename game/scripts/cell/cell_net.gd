@@ -3,7 +3,7 @@ extends RadioNet
 ## The phone carrier's network: its towers, the small cells on street lights, and what a phone gets of them
 ## anywhere in the city. The ground and what is built on it come from the city's radio map.
 
-const EIRP := 16.0                  # what each tone of a sector leaves with, less what a hand and a pocket take, dBm
+const EIRP := 20.0                  # what each tone of a sector leaves with (33 dBm), less what a hand and a pocket take (13 dB)
 const BARS := [-118.0, -108.0, -98.0, -87.0]
 
 var small: Array = []               # {id, street, at, front, pole, breaker, modem}
