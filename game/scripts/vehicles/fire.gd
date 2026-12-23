@@ -190,7 +190,7 @@ func clear() -> void:
 func _process(delta: float) -> void:
 	_due -= delta
 	if engine == null:
-		if _due < 0.0 and game != null and game.started and not GameState.automated:
+		if _due < 0.0 and not traffic.led and game != null and game.started and not GameState.automated:
 			_due = _rng.randf_range(50.0, 90.0) if str(game.jobs.active.get("kind", "")).begins_with("evp") else _rng.randf_range(300.0, 700.0)
 			var near: Array = signals.awake.filter(func(s: SignalSite) -> bool: return not s.evp.is_empty() and s.at.distance_to(traffic.focus) < 260.0)
 			if not near.is_empty():

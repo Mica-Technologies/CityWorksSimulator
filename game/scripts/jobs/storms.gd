@@ -65,7 +65,7 @@ static func state(s: SignalSite) -> String:
 # ---------------------------------------------------------------- the storm
 
 func start(near: Vector3) -> bool:
-	if not active.is_empty():
+	if not active.is_empty() or Party.on and not Party.host:
 		return false
 	active = {"areas": [], "sites": [], "t": 0.0, "bad": 0.0, "nothing": 0.0, "notes": {}, "second": _rng.randf_range(300.0, 540.0), "damage": _rng.randf_range(120.0, 260.0), "burnt": false}
 	game.main.sky.weather = SkyDome.STORM

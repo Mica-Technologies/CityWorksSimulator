@@ -27,6 +27,7 @@ var _hold_done := false
 var _step_t := 0.0
 var _feet := AudioStreamPlayer.new()
 var _torch := SpotLight3D.new()
+var pushed := false                 # something has just been used, for those who play along
 var low := false                    # crouching
 var _eye := EYE
 ## The building the player is in or beside, when it has a life of its own, and what they carry there.
@@ -190,6 +191,7 @@ func use() -> void:
 	if truck or _stun > 0.0:
 		return
 	if target and target.act.is_valid():
+		pushed = true
 		target.act.call()
 
 
@@ -431,6 +433,7 @@ func _hold(delta: float) -> void:
 		if held >= target.hold:
 			_hold_done = true
 			held = 0.0
+			pushed = true
 			target.second.call()
 	elif not down:
 		held = 0.0
