@@ -541,7 +541,7 @@ func _swap(item: Dictionary, type: String, n: Node3D, name_: String) -> void:
 	else:
 		var got := Kit.draw(type)
 		if got.is_empty():
-			GameState.toast.emit("You need a %s. They're on the truck." % Kit.low(type), "warn")
+			GameState.toast.emit("You need a %s. Get one from the truck." % Kit.low(type), "warn")
 			return
 		item.in = true
 		item.bad = got.bad
@@ -1184,7 +1184,7 @@ func _door_inside() -> void:
 		if not site.dusty:
 			return
 		if Kit.draw("filter").is_empty():
-			GameState.toast.emit("You need an air filter. They're on the truck.", "warn")
+			GameState.toast.emit("You need an air filter. Get one from the truck.", "warn")
 			return
 		site.dusty = false
 		_click()
