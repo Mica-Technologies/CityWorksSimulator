@@ -783,6 +783,8 @@ func _think(c: Car) -> void:
 			if g > maxf(-1.0, c.v * c.v / 9.0 - 1.0) and g + GAP - 0.4 < gap:
 				gap = maxf(g, 0.0) + GAP - 0.4
 				lead_v = 0.0
+		if c.want >= 0 and not closed.is_empty() and not c.beacon and barred(l.next[c.want].to):
+			_turn_off(c, l)
 		if closed.has(c.lane) and not c.beacon:
 			var g: float = closed[c.lane] - c.s
 			if g > 0.0 and g < gap:
@@ -975,6 +977,8 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 	if c.want < 0:
 		return true
 	var w: Dictionary = l.next[c.want]
+	if not closed.is_empty() and not c.beacon and barred(w.to):
+		return true
 	var brake := c.v * c.v / (2.0 * 3.0 * maxf(c.grip, 0.3)) + c.v * 0.2
 	if officers.has(l.to):
 		var off: Officer = officers[l.to]
@@ -1096,6 +1100,47 @@ func _anyone(l: Lane, w: Dictionary) -> bool:
 func _full(w: Dictionary, c: Car) -> bool:
 	var q := lane(w.to)
 	return not q.cars.is_empty() and q.cars[-1].v < 2.0 and q.cars[-1].s - q.cars[-1].length < c.length + GAP + 1.0
+
+
+## Whether a street is closed from one side to the other near its beginning, the way this lane goes. Where one direction
+## goes at a time past a work zone it is not.
+func barred(id: int) -> bool:
+	if closed.get(id, INF) > 40.0 or rules.has(id):
+		return false
+	for way: int in 2:
+		var o := lane(id)
+		while (o.left if way == 0 else o.right) >= 0:
+			o = lane(o.left if way == 0 else o.right)
+			if closed.get(o.id, INF) > 40.0:
+				return false
+	return true
+
+
+## The street ahead is closed: another way from this lane, or over to a lane that has one. Who gets to the line without
+## turns off from there, across whoever waits beside it.
+func _turn_off(c: Car, l: Lane) -> void:
+	for i in l.next.size():
+		if not barred(l.next[i].to):
+			c.want = i
+			c.route.erase(l.id)
+			return
+	var left := l.length - c.s
+	for side: int in [l.right, l.left]:
+		if side < 0 or lane(side).next.all(func(w: Dictionary) -> bool: return barred(w.to)):
+			continue
+		if left > 10.0 and _change(c, l, side):
+			c.want = maxi(c.want, 0)
+			return
+		var o := lane(side)
+		if left < 4.0 and c.stopped > 3.0 and (o.cars.is_empty() or o.cars[0].v < 0.3 or o.length - o.cars[0].s > 25.0):
+			var nose := _nose(c)
+			l.cars.erase(c)
+			c.lane = side
+			c.s = o.length - 0.1
+			_hold(c, nose)
+			c.want = _way(c, o)
+			_enter(o, c)
+			return
 
 
 ## Dark or flashing red: stop, then take turns in the order of arrival.

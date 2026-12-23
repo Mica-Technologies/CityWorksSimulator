@@ -44,6 +44,7 @@ func _ready() -> void:
 	_by_hand()
 	_seen_by_loops()
 	_flow()
+	_closed_block()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -281,6 +282,46 @@ func _seen_by_loops() -> void:
 			beside += int(traffic._player_over(s, l, l.length + q.at, q.len))
 	traffic.wheels.clear()
 	check(tried > 50 and seen == tried and beside == 0, "detectors see a player who waits: %d of %d, and %d from the next lane" % [seen, tried, beside])
+
+
+## A whole block is closed past a busy signal: drivers turn off, and nobody stands there for ever.
+func _closed_block() -> void:
+	var l: Traffic.Lane = null
+	for s: SignalSite in signals.sites:
+		for a: Dictionary in s.approaches:
+			var ids: Array = a.lanes.map(func(x: Dictionary) -> int: return int(x.id))
+			var only := ids.filter(func(i: int) -> bool: return traffic.lane(i).next.size() == 1 and traffic.lane(i).next[0].mv == "T")
+			if l == null and not only.is_empty() and ids.size() > 2 and traffic.lane(only[0]).length > 100.0 and world.net.edges[traffic.lane(only[0]).edge].cls == "main":
+				l = traffic.lane(only[0])
+	var to := traffic.lane(l.next[0].to)
+	for i: int in world.net.lanes.size():
+		if int(world.net.lanes[i].e) == to.edge and int(world.net.lanes[i].dir) == int(world.net.lanes[to.id].dir):
+			traffic.closed[i] = 16.0
+	check(traffic.barred(to.id), "a closed block is seen to be closed")
+	signals.focus = l.site.at
+	signals.refresh()
+	traffic.focus = l.site.at
+	traffic.hour = 17.0
+	traffic.populate()
+	var went_in := 0
+	var came := {}
+	var row: Array = l.ap.lanes.map(func(x: Dictionary) -> int: return int(x.id))
+	var worst := 0.0
+	for i in 240 * 60:
+		if i % 2 == 0:
+			signals._process(Traffic.STEP * 2.0)
+		traffic._step()
+		if i % 60 == 0 and i > 60 * 60:
+			went_in = maxi(went_in, to.cars.filter(func(c: Traffic.Car) -> bool: return c.s < 16.0).size())
+			for id: int in row:
+				for c in traffic.lane(id).cars:
+					came[c.uid] = true
+					worst = maxf(worst, c.stopped)
+	print("  past a closed block: %d cars came, and the longest wait is %.0f s" % [came.size(), worst])
+	check(came.size() > 15, "cars come up to a closed block: %d" % came.size())
+	check(went_in == 0, "nobody drives into a closed block: %d" % went_in)
+	check(worst < 200.0, "and nobody waits for ever to: %.0f s" % worst)
+	traffic.closed.clear()
 
 
 ## What an officer says to a bus goes before the signal.

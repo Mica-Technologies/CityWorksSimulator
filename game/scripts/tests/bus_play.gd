@@ -335,10 +335,10 @@ func drive_to(i: int, kind: String) -> void:
 		if c.active.info.get("asking", false) and once("tsp"):
 			await shot("bu_%s_priority" % kind)
 			fast(true)
-		still = still + 1 if b.speed == 0.0 else 0
+		still = still + 1 if absf(b.speed) < 0.1 else 0
 		if still == 3600 and GameState.args.has("steps"):
 			print("      ! stands for a minute at %.0f, %.0f, %.1f beside its line" % [b.global_position.x, b.global_position.z, pilot.off])
-			_near(16.0)
+			_near(24.0)
 		if b.speed == 0.0 and absf(stop - pilot.at) < 8.0 and c.riders.at_stop(i):
 			break
 	if GameState.args.has("steps") and pilot:
