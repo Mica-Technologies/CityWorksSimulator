@@ -132,6 +132,8 @@ const LOOSE := {
 	"filed": [0, {"cycle": 0.0, "splits": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "offset": 0.0}],
 	"bad": ["", null], "fallen": [0, {"way": 0.0, "stage": 1}], "turned": [0, 0.0], "stuck_button": [0, ""], "evp_seen": [0, 0.0], "evp_bad": [0, ""], "leds": [0, true],
 	"open_wire": [0, true], "lifted": [0, true], "grounded": [0, true], "permit": ["", true], "_timer": ["", 0.0],
+	"controls": [null, 0.0], "groups": [null, {"id": 0, "name": "", "scan": true}], "keys": ["", ""],
+	"plain": [null, {"name": "", "receive": 0.0, "send": 0.0, "code": null, "width": 0.0, "power": 0.0, "time_out": 0}],
 	"troubles": ["", ""], "supervisories": ["", ""], "alarm_zones": ["", true], "zones": ["", null],
 }
 const MANY := 600                    # in one of those
@@ -389,7 +391,7 @@ static func state(st: Array) -> bool:
 		"label": return st.size() == 3 and _values(st[1], Show.LABEL, LABEL) and whole(st[2], -1, 8)
 		"omni", "spot": return st.size() == 2 and _values(st[1], Show.LIGHT, LAMP)
 		"hose": return st.size() == 3 and st[1] is PackedVector3Array and st[1].size() <= 2000 and finite(st[1]) and st[2] is Color
-		"fx": return st.size() == 4 and st[1] is Array and st[1].size() == 2 and st[1][0] in ["smoke", "exhaust", "flame", "juice"] and spot(st[1][1]) and st[2] is bool and num(st[3])
+		"fx": return st.size() == 4 and st[1] is Array and st[1].size() == 2 and st[1][0] in ["smoke", "exhaust", "flame", "juice", "steam"] and spot(st[1][1]) and st[2] is bool and num(st[3])
 		"own": return st.size() == 4 and st[1] is String and Show.OWN.has(st[1]) and st[2] is Dictionary and st[3] is Dictionary and _made(st[1], st[2], st[3])
 	return false
 

@@ -371,6 +371,8 @@ func _spoiled(dir: String) -> void:
 	h.power.moved[6] = 8
 	h.radio.net.sites[1].rec.tx.coax.state = "crushed"
 	h.radio.net.radios[7100402].stuck = true
+	h.radio.net.radios[7100403].plug.keys = {}
+	h.radio.net.radios[7100403].plug.controls = [856.0125]
 	h.radio.net.repeaters.values()[0].on = false
 	h.cell.net.sites[0].rec.link.dirt = 13.5
 	h.cell.cells.values()[0].rec.breaker = false

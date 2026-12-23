@@ -153,6 +153,7 @@ func _go() -> void:
 	await _back()
 	await _turnout()
 	_real()
+	_books()
 	await _hostile()
 	await _flood()
 	_end()
@@ -447,6 +448,36 @@ func _turnout() -> void:
 		ok(s.rigs[0].node.visible and s.rigs[0].node.global_transform.is_equal_approx(home) and t.state == "", "and stands in its house again")
 		return
 	ok(false, "a fire station stands, with an engine in it")
+
+
+## As a helper of somebody else who keeps the books: what dispatch gave to me stays on my list, and what I earned is
+## told again when they go before they have confirmed it.
+func _books() -> void:
+	var who_ := Party.who
+	var practice: bool = g.work.practice
+	var open: Array = g.work.open.duplicate()
+	Party.host = false
+	Party.who = {1: {"name": "Host", "trade": g.trade, "since": 5}, 999: {"name": "Alma", "trade": g.trade, "since": 1}, 998: {"name": "Bo", "trade": g.trade, "since": 3}}
+	g.work.practice = false
+	Party._books = {}
+	var b := {"open": [], "money": 100.0, "done_count": 1, "stars_sum": 3, "standing": 50.0}
+	var mine := {"kind": "x", "title": "Mine", "uid": 71, "desk": 4}
+	g.work.open.assign([mine, {"kind": "x", "title": "Old", "uid": 72}])
+	Party._see_books(999, b)
+	ok(g.work.open.size() == 1 and is_same(g.work.open[0], mine) and Party._books.calls.is_empty(), "a call that is only mine stays, and is not said to be taken")
+	g.work.money += 40.0
+	Party._say_books()
+	ok(Party._unsure.get("money") == 40.0, "what I earned is not sure yet")
+	Party.who.erase(999)
+	Party._say_books()
+	ok(Party._books.keeper == 998 and Party._unsure.get("money") == 40.0, "and is told to the next who keeps the books")
+	Party._see_books(998, b.merged({"money": 140.0}, true))
+	ok(Party._unsure.is_empty() and g.work.money == 140.0, "who confirms it")
+	g.work.open.assign(open)
+	g.work.practice = practice
+	Party.who = who_
+	Party._books = {}
+	Party.host = true
 
 
 ## Every kind of message, spoiled, both ways: to the host from a player, and to a player from the host. The city goes on

@@ -1278,7 +1278,12 @@ func _say_books() -> void:
 	for id: int in _books.calls:
 		if not game.work.open.any(func(j: Dictionary) -> bool: return j.get("uid", 0) == id):
 			_tell(_keeper(game.trade), "took", id)
-	_books.calls = game.work.open.map(func(j: Dictionary) -> int: return j.get("uid", 0))
+	_books.calls = _shared_calls()
+
+
+## The calls on the list that everybody in the trade has. What dispatch gave to me alone is not one of them.
+func _shared_calls() -> Array:
+	return game.work.open.filter(func(j: Dictionary) -> bool: return j.has("uid") and not j.has("desk")).map(func(j: Dictionary) -> int: return j.uid)
 
 
 func _see_books(from: int, b: Dictionary) -> void:
@@ -1286,6 +1291,8 @@ func _see_books(from: int, b: Dictionary) -> void:
 		till.numbers(who[from].trade, b, now())
 	if not game.started or from != _keeper(game.trade) or game.work.practice:
 		return
+	# These may have been sent before what is said now has arrived: that is kept until the next ones.
+	_unsure.clear()
 	if not _books.is_empty():
 		_say_books()
 	for f: String in FIELDS + ["standing"]:
@@ -1311,8 +1318,7 @@ func _see_books(from: int, b: Dictionary) -> void:
 			news.append(j)
 	var ring: bool = not _books.is_empty() and news.size() == 1
 	game.work.open = open
-	_unsure.clear()
-	_books = {"calls": open.map(func(j: Dictionary) -> int: return j.get("uid", 0)), "keeper": from}
+	_books = {"calls": _shared_calls(), "keeper": from}
 	for f: String in FIELDS + ["standing"]:
 		_books[f] = b[f]
 	if had.size() != open.size() or not news.is_empty():
