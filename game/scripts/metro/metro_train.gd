@@ -46,6 +46,9 @@ var lit := true
 var state := "run"                  # run, stop, end
 var jerk := 0.0
 var worst := 0.0                    # the hardest start or stop since last asked
+var away := false                   # another player drives it: where it is comes from there
+var keyed := false                  # and whether their key is in
+var goal := 0.0                     # where it should be by what was heard last
 
 
 func tail() -> float:
@@ -129,6 +132,17 @@ func step(dt: float, wet := false) -> void:
 	x = minf(x + (v + next) * 0.5 * dt, path.length)
 	v = next
 	worst = maxf(worst, absf(a) - 0.05 if v > 0.5 and absf(a) > 1.25 else 0.0)
+
+
+## Driven by somebody else: on as it was going, leaning toward where they say it is.
+func follow(dt: float) -> void:
+	for k in 2:
+		doors[k] = move_toward(doors[k], 1.0 if open[k] else 0.0, dt / 2.2)
+	v = maxf(0.0, v + a * dt)
+	goal = minf(goal + v * dt, path.length)
+	var off := goal - x
+	x = goal if absf(off) > 40.0 else x + v * dt + off * minf(1.0, dt * (1.5 if v > 0.0 else 4.0))
+	x = clampf(x, 0.0, path.length)
 
 
 ## The speed that still stops in time for what is ahead, and how hard it takes to stop at the nearest of them: [speed, braking needed, how far].

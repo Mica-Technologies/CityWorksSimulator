@@ -15,6 +15,10 @@ const SKIN := Color(0.60, 0.61, 0.62)
 const DARK := Color(0.05, 0.055, 0.06)
 const INSIDE := Color(0.70, 0.71, 0.69)
 const LIT := 0.55
+const CAB := Color(0.15, 0.165, 0.175)   # inside the cab: dark, so that the eye goes to the track
+const SILL := 0.18                  # beside a window
+const CAB_LIT := 0.20
+const BELOW := 1 << 12              # what is in a tunnel but no part of it: the lamps there light it, the sun does not
 
 static var _shell := {}
 static var _leaf := {}
@@ -37,6 +41,7 @@ var _drawn := [-1.0, -1.0]          # how far open they were last put
 var _odd := 0                       # doors that stuck or are locked shut when they were last built
 var _signs: Array[Label3D] = []
 var _t := 0.0
+var _deep: Array[int] = []           # by car: 1 while it is under a roof
 
 
 static func make(t: MetroTrain, col: Color, m: Metro) -> MetroCars:
@@ -62,6 +67,7 @@ func _ready() -> void:
 		var glass := MetroKit.node(inner, _glass(end))
 		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		glass.visibility_range_end = 90.0
+		_deep.append(-1)
 		leaves.append([])
 		ajar.append([])
 		for side: int in [-1, 1]:
@@ -74,6 +80,7 @@ func _ready() -> void:
 		o.omni_range = 9.0
 		o.light_energy = 1.1
 		o.light_color = Color(0.98, 0.97, 0.92)
+		o.light_specular = 0.0          # or it stands in the windshield as a white ball
 		o.light_cull_mask = 0xFFFFF & ~MetroSquares.LAYER
 		o.distance_fade_enabled = true
 		o.distance_fade_begin = 25.0
@@ -197,6 +204,27 @@ func _slow() -> void:
 		o.visible = t.lit
 	for e in 2:
 		_gauges(cabs[e], e == 0)
+	_shade()
+
+
+## Cars that go under the ground leave the sun and the sky behind, whatever of them the player still sees.
+func _shade() -> void:
+	for i in cars.size():
+		var deep := 1 if train.path.roofed(clampf(train.x - MetroTrain.CAR * (i + 0.5), 0.0, train.path.length)) else 0
+		if deep != _deep[i]:
+			_deep[i] = deep
+			below(cars[i], i)
+
+
+## The same for what has come into a car since.
+func below(n: Node, i: int) -> void:
+	if _deep[i] < 0:
+		return
+	for g: Node in [n] + n.find_children("*", "GeometryInstance3D", true, false):
+		if g is GeometryInstance3D:
+			g.layers = BELOW if _deep[i] else 1
+			if g is MeshInstance3D and g.mesh is ArrayMesh:
+				g.set_instance_shader_parameter("below", float(_deep[i]))
 
 
 func psi() -> float:
@@ -205,23 +233,22 @@ func psi() -> float:
 
 func _gauges(c: Dictionary, head: bool) -> void:
 	var t := train
-	var on: bool = head and (t.ai or metro.key_in(t))
-	(c.beam as SpotLight3D).visible = head and metro.lights_on(t)
-	(c.white as Node3D).visible = head and metro.lights_on(t)
+	var lit := head and metro.lights_on(t)
+	(c.beam as SpotLight3D).visible = lit
+	(c.white as Node3D).visible = lit
 	(c.red as Node3D).visible = not head
 	(c.sign as Label3D).text = "%s  %s" % [metro.net.lines[t.line].letter, metro.net.last(t.line, t.way).name if head else ""]
-	if not on:
-		c.speed.text = ""
-		c.code.text = ""
-		c.more.text = ""
-		c.doors.text = ""
-		return
-	c.speed.text = "%d" % roundi(t.v / MetroNet.MPH)
-	c.code.text = "LIMIT %d" % int(t.code) if t.tripped == "" else "TRIPPED"
-	c.code.modulate = Color(1.0, 0.25, 0.2) if t.over > 0.0 or t.penalty or t.tripped != "" else Color(0.4, 1.0, 0.5)
-	c.more.text = "%s\nBRAKE %d psi\nPOWER %s" % [handle(t), roundi(psi()), "OFF" if t.dead else "600 V"]
-	c.doors.text = "DOORS CLOSED" if t.shut() else "DOOR OPEN"
-	c.doors.modulate = Color(0.4, 1.0, 0.5) if t.shut() else Color(1.0, 0.6, 0.1)
+	if c.desk:
+		(c.desk as MetroCab).show_()
+
+
+## The desk at one end, ready to be worked. Only whoever drives needs it, so it is made when it is first asked for.
+func cab(e: int) -> MetroCab:
+	if cabs[e].desk == null:
+		cabs[e].desk = MetroCab.make(self, e, cabs[e].root)
+		below(cabs[e].desk, 0 if e == 0 else MetroTrain.CARS - 1)
+		cabs[e].desk.show_()
+	return cabs[e].desk
 
 
 static func handle(t: MetroTrain) -> String:
@@ -234,10 +261,16 @@ static func handle(t: MetroTrain) -> String:
 
 # ---------------------------------------------------------------- shapes
 
-static func _side(k: MetroKit, m: float, from: float, to: float, y0: float, y1: float, col: Color, what := MetroKit.METAL) -> void:
+static func _side(k: MetroKit, m: float, from: float, to: float, y0: float, y1: float, col: Color, what := MetroKit.METAL, dark := false) -> void:
 	k.quad(Vector3(m * WIDE, y0, from), Vector3(m * WIDE, y0, to), Vector3(m * WIDE, y1, to), Vector3(m * WIDE, y1, from), col, what, 0.06, Vector3(m, 0, 0))
 	var i := m * (WIDE - 0.09)
-	k.quad(Vector3(i, y0, from), Vector3(i, y0, to), Vector3(i, y1, to), Vector3(i, y1, from), INSIDE, MetroKit.PAINT, LIT, Vector3(-m, 0, 0))
+	k.quad(Vector3(i, y0, from), Vector3(i, y0, to), Vector3(i, y1, to), Vector3(i, y1, from), CAB if dark else INSIDE, MetroKit.PAINT, CAB_LIT if dark else LIT, Vector3(-m, 0, 0))
+
+
+## The walls between the doorways, from the front: [from, to, what]: `cab`, `car` with a window, or none.
+static func _walls(cab: bool) -> Array:
+	var d := MetroTrain.DOORS
+	return ([[-HALF, BULK, "cab"], [BULK, d[0] - DOOR, ""]] if cab else [[-HALF, d[0] - DOOR, "car"]]) + [[d[0] + DOOR, d[1] - DOOR, "car"], [d[1] + DOOR, d[2] - DOOR, "car"], [d[2] + DOOR, HALF, "car"]]
 
 
 ## A car: with `cab`, its front has a cab and a nose; otherwise both ends are open to the next.
@@ -248,21 +281,19 @@ static func _body(cab: bool, col: Color) -> ArrayMesh:
 	var k := MetroKit.new()
 	var front := -HALF
 	# Doorways with walls between, and a window in each wall.
-	var edges := [front]
-	for d: float in MetroTrain.DOORS:
-		edges.append(d - DOOR)
-		edges.append(d + DOOR)
-	edges.append(HALF)
 	for m: float in [-1.0, 1.0]:
-		for i in range(0, edges.size(), 2):
-			var a: float = edges[i]
-			var b: float = edges[i + 1]
-			_side(k, m, a, b, FLOOR - 0.25, FLOOR + 0.62, SKIN)
-			_side(k, m, a, b, FLOOR + 0.62, FLOOR + 0.80, col, MetroKit.PAINT)
-			var w := 0.18
-			_side(k, m, a, a + w, FLOOR + 0.80, HEAD - 0.12, SKIN)
-			_side(k, m, b - w, b, FLOOR + 0.80, HEAD - 0.12, SKIN)
-			_side(k, m, a, b, HEAD - 0.12, ROOF - 0.22, SKIN)
+		for q: Array in _walls(cab):
+			var a: float = q[0]
+			var b: float = q[1]
+			var dark: bool = q[2] == "cab"
+			_side(k, m, a, b, FLOOR - 0.25, FLOOR + 0.62, SKIN, MetroKit.METAL, dark)
+			_side(k, m, a, b, FLOOR + 0.62, FLOOR + 0.80, col, MetroKit.PAINT, dark)
+			_side(k, m, a, b, HEAD - 0.12, ROOF - 0.22, SKIN, MetroKit.METAL, dark)
+			if q[2] == "":
+				_side(k, m, a, b, FLOOR + 0.80, HEAD - 0.12, SKIN)
+			else:
+				_side(k, m, a, a + SILL, FLOOR + 0.80, HEAD - 0.12, SKIN, MetroKit.METAL, dark)
+				_side(k, m, b - SILL, b, FLOOR + 0.80, HEAD - 0.12, SKIN, MetroKit.METAL, dark)
 			# The edges of the wall where the doors slide.
 			for e: Array in [[a, -1.0], [b, 1.0]]:
 				k.quad(Vector3(m * WIDE, FLOOR, e[0]), Vector3(m * (WIDE - 0.09), FLOOR, e[0]), Vector3(m * (WIDE - 0.09), HEAD, e[0]), Vector3(m * WIDE, HEAD, e[0]), SKIN * 0.8, MetroKit.METAL, 0.2, Vector3(0, 0, e[1]))
@@ -272,11 +303,13 @@ static func _body(cab: bool, col: Color) -> ArrayMesh:
 			k.box(Vector3(m * (WIDE - 0.4) - 0.24, FLOOR, d - DOOR), Vector3(m * (WIDE - 0.4) + 0.24, FLOOR + 0.004, d + DOOR), Color(0.75, 0.55, 0.06), MetroKit.DOMES, LIT * 0.8, "dlrfb")
 		# The roof comes round in two bends.
 		k.quad(Vector3(m * WIDE, ROOF - 0.22, front), Vector3(m * WIDE, ROOF - 0.22, HALF), Vector3(m * (WIDE - 0.42), ROOF, HALF), Vector3(m * (WIDE - 0.42), ROOF, front), SKIN * 0.7, MetroKit.METAL, 0.03, Vector3(m, 1, 0))
-		k.quad(Vector3(m * (WIDE - 0.09), ROOF - 0.26, front), Vector3(m * (WIDE - 0.09), ROOF - 0.26, HALF), Vector3(m * 0.8, ROOF - 0.14, HALF), Vector3(m * 0.8, ROOF - 0.14, front), INSIDE, MetroKit.PAINT, LIT, Vector3(-m, -1, 0))
+		for q: Array in ([[front, BULK, CAB, CAB_LIT], [BULK, HALF, INSIDE, LIT]] if cab else [[front, HALF, INSIDE, LIT]]):
+			k.quad(Vector3(m * (WIDE - 0.09), ROOF - 0.26, q[0]), Vector3(m * (WIDE - 0.09), ROOF - 0.26, q[1]), Vector3(m * 0.8, ROOF - 0.14, q[1]), Vector3(m * 0.8, ROOF - 0.14, q[0]), q[2], MetroKit.PAINT, q[3], Vector3(-m, -1, 0))
 		k.box(Vector3(m * 0.62 - 0.09, ROOF - 0.18, (BULK if cab else -8.3)), Vector3(m * 0.62 + 0.09, ROOF - 0.135, 8.3), Color(1, 0.98, 0.92), MetroKit.LAMP, 0.8, "u")
 	k.quad(Vector3(-WIDE + 0.42, ROOF, front), Vector3(WIDE - 0.42, ROOF, front), Vector3(WIDE - 0.42, ROOF, HALF), Vector3(-WIDE + 0.42, ROOF, HALF), SKIN * 0.6, MetroKit.METAL, 0.03, Vector3.UP)
-	k.quad(Vector3(-0.8, ROOF - 0.14, front), Vector3(0.8, ROOF - 0.14, front), Vector3(0.8, ROOF - 0.14, HALF), Vector3(-0.8, ROOF - 0.14, HALF), INSIDE, MetroKit.PAINT, LIT, Vector3.DOWN)
-	k.quad(Vector3(-WIDE, FLOOR, front), Vector3(WIDE, FLOOR, front), Vector3(WIDE, FLOOR, HALF), Vector3(-WIDE, FLOOR, HALF), Color(0.16, 0.18, 0.20), MetroKit.FLOOR, LIT, Vector3.UP)
+	for q: Array in ([[front, BULK, CAB, CAB_LIT], [BULK, HALF, INSIDE, LIT]] if cab else [[front, HALF, INSIDE, LIT]]):
+		k.quad(Vector3(-0.8, ROOF - 0.14, q[0]), Vector3(0.8, ROOF - 0.14, q[0]), Vector3(0.8, ROOF - 0.14, q[1]), Vector3(-0.8, ROOF - 0.14, q[1]), q[2], MetroKit.PAINT, q[3], Vector3.DOWN)
+		k.quad(Vector3(-WIDE, FLOOR, q[0]), Vector3(WIDE, FLOOR, q[0]), Vector3(WIDE, FLOOR, q[1]), Vector3(-WIDE, FLOOR, q[1]), Color(0.16, 0.18, 0.20), MetroKit.FLOOR, q[3], Vector3.UP)
 	k.box(Vector3(-WIDE + 0.1, 0.45, front + 0.3), Vector3(WIDE - 0.1, FLOOR - 0.02, HALF - 0.3), DARK, MetroKit.PAINT, 0.02)
 	# Trucks and wheels.
 	for z: float in [-6.1, 6.1]:
@@ -331,27 +364,28 @@ static func _nose(k: MetroKit, col: Color) -> void:
 		var i := BULK + 0.03 * f
 		for q: Array in [[-WIDE + 0.08, 0.32, FLOOR, ROOF - 0.15], [1.02, WIDE - 0.08, FLOOR, ROOF - 0.15], [0.32, 1.02, FLOOR + 1.98, ROOF - 0.15]]:
 			k.quad(Vector3(q[0], q[2], i), Vector3(q[1], q[2], i), Vector3(q[1], q[3], i), Vector3(q[0], q[3], i), INSIDE * (0.45 if f < 0 else 1.0), MetroKit.PAINT, LIT * (0.4 if f < 0 else 1.0), Vector3(0, 0, f))
-	# The desk, sloped toward the seat.
-	k.box(Vector3(-WIDE + 0.1, FLOOR, z + 0.1), Vector3(WIDE - 0.1, FLOOR + 0.72, z + 0.62), Color(0.11, 0.12, 0.13), MetroKit.PAINT, 0.18)
-	k.quad(Vector3(-WIDE + 0.1, FLOOR + 0.72, z + 0.62), Vector3(WIDE - 0.1, FLOOR + 0.72, z + 0.62), Vector3(WIDE - 0.1, FLOOR + 0.94, z + 0.22), Vector3(-WIDE + 0.1, FLOOR + 0.94, z + 0.22), Color(0.14, 0.15, 0.16), MetroKit.PAINT, 0.2, Vector3(0, 1, 0.5))
-	k.box(Vector3(-0.72, FLOOR + 0.40, -7.86), Vector3(-0.20, FLOOR + 0.50, -7.36), Color(0.10, 0.11, 0.16), MetroKit.PAINT, 0.2)
-	k.box(Vector3(-0.72, FLOOR + 0.50, -7.42), Vector3(-0.20, FLOOR + 1.08, -7.32), Color(0.10, 0.11, 0.16), MetroKit.PAINT, 0.2)
-	k.bar(Vector3(-0.46, FLOOR, -7.6), Vector3(-0.46, FLOOR + 0.4, -7.6), 0.05, Color(0.4, 0.4, 0.4), MetroKit.METAL, 0.15)
+	# A dark frame round the windshield and the side windows, and the wiper.
+	var rubber := Color(0.012, 0.013, 0.014)
+	k.box(Vector3(-WIDE + 0.1, FLOOR + 0.80, z + 0.05), Vector3(WIDE - 0.1, FLOOR + 0.845, z + 0.12), rubber, MetroKit.PAINT, 0.1)
+	k.box(Vector3(-WIDE + 0.1, 2.985, z + 0.05), Vector3(WIDE - 0.1, 3.03, z + 0.12), rubber, MetroKit.PAINT, 0.1)
+	for m: float in [-1.0, 1.0]:
+		k.box(Vector3(minf(m * (WIDE - 0.10), m * (WIDE - 0.18)), FLOOR + 0.80, z + 0.05), Vector3(maxf(m * (WIDE - 0.10), m * (WIDE - 0.18)), 3.03, z + 0.12), rubber, MetroKit.PAINT, 0.1)
+		var x0 := minf(m * (WIDE - 0.05), m * (WIDE - 0.12))
+		var x1 := maxf(m * (WIDE - 0.05), m * (WIDE - 0.12))
+		for q: Array in [[z + SILL - 0.03, BULK - SILL + 0.03, FLOOR + 0.77, FLOOR + 0.82], [z + SILL - 0.03, BULK - SILL + 0.03, HEAD - 0.14, HEAD - 0.09], [z + SILL - 0.03, z + SILL + 0.02, FLOOR + 0.8, HEAD - 0.1], [BULK - SILL - 0.02, BULK - SILL + 0.03, FLOOR + 0.8, HEAD - 0.1], [-7.78, -7.74, FLOOR + 0.8, HEAD - 0.1]]:
+			k.box(Vector3(x0, q[2], q[0]), Vector3(x1, q[3], q[1]), rubber, MetroKit.PAINT, 0.1)
+	k.bar(Vector3(0.10, FLOOR + 0.78, z - 0.03), Vector3(0.62, FLOOR + 1.22, z - 0.03), 0.008, rubber, MetroKit.PAINT, 0.02, 5)
+	k.box(Vector3(0.10, FLOOR + 0.74, z - 0.05), Vector3(0.16, FLOOR + 0.80, z), rubber, MetroKit.PAINT, 0.02)
 
 
 static func _glass(cab: bool) -> ArrayMesh:
 	if _panes.has(cab):
 		return _panes[cab]
 	var k := MetroKit.new()
-	var edges := [-HALF]
-	for d: float in MetroTrain.DOORS:
-		edges.append(d - DOOR)
-		edges.append(d + DOOR)
-	edges.append(HALF)
 	for m: float in [-1.0, 1.0]:
-		for i in range(0, edges.size(), 2):
-			var a: float = edges[i] + 0.18
-			var b: float = edges[i + 1] - 0.18
+		for q: Array in _walls(cab).filter(func(w: Array) -> bool: return w[2] != ""):
+			var a: float = q[0] + SILL
+			var b: float = q[1] - SILL
 			var x := m * (WIDE - 0.045)
 			k.quad(Vector3(x, FLOOR + 0.8, a), Vector3(x, FLOOR + 0.8, b), Vector3(x, HEAD - 0.12, b), Vector3(x, HEAD - 0.12, a), Color.WHITE, 0, 0.0, Vector3(m, 0, 0))
 	if cab:
@@ -402,28 +436,13 @@ static func _knob() -> ArrayMesh:
 
 # ---------------------------------------------------------------- the cabs
 
-## What can be worked at one end, and what it shows. `at` places are in the cab's own space: -Z is out through the windshield.
+## What one end shows to those outside. What is worked there comes with `cab`.
 func _cab(e: int) -> Dictionary:
 	var root := Node3D.new()
 	cars[0 if e == 0 else MetroTrain.CARS - 1].get_node("Shell").add_child(root)
 	var z := -HALF
-	var screen := MetroKit.new()
-	screen.quad(Vector3(-0.80, FLOOR + 0.80, z + 0.56), Vector3(-0.12, FLOOR + 0.80, z + 0.56), Vector3(-0.12, FLOOR + 1.12, z + 0.40), Vector3(-0.80, FLOOR + 1.12, z + 0.40), Color(0.015, 0.02, 0.025), MetroKit.PAINT, 0.05, Vector3(0, 0.4, 1))
-	screen.box(Vector3(-0.82, FLOOR + 0.74, z + 0.36), Vector3(-0.10, FLOOR + 1.12, z + 0.395), Color(0.08, 0.085, 0.09), MetroKit.PAINT, 0.1)
-	screen.box(Vector3(0.18, FLOOR + 0.98, z + 0.24), Vector3(0.86, FLOOR + 1.36, z + 0.28), Color(0.08, 0.085, 0.09), MetroKit.PAINT, 0.1)
-	MetroKit.node(root, screen.mesh())
-	var c := {"root": root}
-	var tilt := -0.46
-	var put := func(text: String, x: float, up: float, h: float, col: Color) -> Label3D:
-		var l := MetroKit.words(root, text, Vector3(x, FLOOR + 0.80 + up, z + 0.565 - up * 0.5), h, col)
-		l.rotation.x = tilt
-		return l
-	c.speed = put.call("", -0.62, 0.17, 0.12, Color(0.92, 0.95, 1.0))
-	c.code = put.call("", -0.62, 0.045, 0.042, Color(0.4, 1.0, 0.5))
-	c.more = put.call("", -0.30, 0.20, 0.032, Color(0.85, 0.88, 0.92))
-	c.doors = put.call("", -0.30, 0.045, 0.032, Color(0.4, 1.0, 0.5))
-	# What the cameras along the platform see.
-	c.monitor = MetroKit.words(root, "", Vector3(0.52, FLOOR + 1.17, z + 0.29), 0.034, Color(0.7, 0.85, 0.8))
+	var c := {"root": root, "desk": null}
+	MetroKit.node(root, MetroCab.desk()).visibility_range_end = 30.0
 	c.sign = MetroKit.words(root, "", Vector3(0, 3.2, z - 0.02), 0.20, Color(1.0, 0.65, 0.2), PI)
 	var lamp := func(col: Color, y: float, power: float) -> Node3D:
 		var n := Node3D.new()
@@ -441,39 +460,6 @@ func _cab(e: int) -> Dictionary:
 	beam.light_color = Color(1.0, 0.95, 0.84)
 	root.add_child(beam)
 	c.beam = beam
-	c.seat = Vector3(-0.46, 0, -7.62)
-	# The things to work. What they do is up to the metro and whoever drives.
-	var w := {}
-	for q: Array in [
-			["seat", Vector3(-0.46, FLOOR + 0.62, -7.58), Vector3(0.56, 0.5, 0.56)],
-			["handle", Vector3(-0.98, FLOOR + 0.92, z + 0.46), Vector3(0.20, 0.26, 0.24)],
-			["key", Vector3(0.02, FLOOR + 0.90, z + 0.44), Vector3(0.16, 0.18, 0.20)],
-			["lights", Vector3(0.24, FLOOR + 0.87, z + 0.44), Vector3(0.14, 0.14, 0.16)],
-			["test", Vector3(0.42, FLOOR + 0.87, z + 0.44), Vector3(0.14, 0.14, 0.16)],
-			["left", Vector3(0.60, FLOOR + 0.87, z + 0.44), Vector3(0.14, 0.14, 0.16)],
-			["right", Vector3(0.78, FLOOR + 0.87, z + 0.44), Vector3(0.14, 0.14, 0.16)],
-			["monitor", Vector3(0.52, FLOOR + 1.17, z + 0.27), Vector3(0.68, 0.38, 0.06)],
-			["radio", Vector3(1.10, FLOOR + 1.02, z + 0.40), Vector3(0.18, 0.32, 0.18)],
-			["speaker", Vector3(-1.18, FLOOR + 1.16, z + 0.34), Vector3(0.16, 0.22, 0.16)],
-			["sheet", Vector3(1.10, FLOOR + 1.40, -7.55), Vector3(0.10, 0.36, 0.28)]]:
-		var u := Usable.make(root, q[1], q[2], metro.says.bind(self, e, q[0]), metro.uses.bind(self, e, q[0]), metro.does.bind(self, e, q[0]))
-		u.reach = 2.2
-		w[q[0]] = u
-	var g := MetroKit.new()
-	g.bar(Vector3(-0.98, FLOOR + 0.80, z + 0.46), Vector3(-0.98, FLOOR + 1.0, z + 0.46), 0.018, Color(0.6, 0.6, 0.6), MetroKit.METAL, 0.2)
-	g.box(Vector3(-1.05, FLOOR + 0.98, z + 0.42), Vector3(-0.91, FLOOR + 1.03, z + 0.50), Color(0.05, 0.05, 0.05), MetroKit.PAINT, 0.15)
-	c.lever = MetroKit.node(root, g.mesh())
-	var b := MetroKit.new()
-	for q: Array in [[0.02, Color(0.6, 0.6, 0.6)], [0.24, Color(0.9, 0.9, 0.8)], [0.42, Color(0.2, 0.4, 0.9)], [0.60, Color(0.1, 0.7, 0.3)], [0.78, Color(0.1, 0.7, 0.3)]]:
-		b.box(Vector3(q[0] - 0.035, FLOOR + 0.80, z + 0.40), Vector3(q[0] + 0.035, FLOOR + 0.90, z + 0.48), q[1], MetroKit.PAINT, 0.3)
-	b.box(Vector3(1.04, FLOOR + 0.88, z + 0.36), Vector3(1.14, FLOOR + 1.14, z + 0.42), Color(0.06, 0.06, 0.065), MetroKit.PAINT, 0.2)
-	b.box(Vector3(-1.24, FLOOR + 1.06, z + 0.30), Vector3(-1.12, FLOOR + 1.26, z + 0.36), Color(0.06, 0.06, 0.065), MetroKit.PAINT, 0.2)
-	b.box(Vector3(1.14, FLOOR + 1.24, -7.67), Vector3(1.16, FLOOR + 1.56, -7.43), Color(0.85, 0.85, 0.80), MetroKit.PAINT, 0.35)
-	MetroKit.node(root, b.mesh())
-	for q: Array in [[0.02, "KEY"], [0.24, "LIGHTS"], [0.42, "TEST"], [0.60, "L DOORS"], [0.78, "R DOORS"]]:
-		var l := MetroKit.words(root, q[1], Vector3(q[0], FLOOR + 0.745, z + 0.63), 0.022, Color(0.85, 0.85, 0.85))
-		l.rotation.x = -0.3
-	c.use = w
 	return c
 
 

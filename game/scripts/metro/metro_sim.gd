@@ -297,7 +297,7 @@ func _leaving(t: MetroTrain) -> bool:
 
 ## Sends a train to the other platform at the end of its line, if that one is free.
 func _other(t: MetroTrain) -> bool:
-	if t.path.legs[-1][0].kind != "main" or t.trip.get("fixed", false):
+	if t.away or t.path.legs[-1][0].kind != "main" or t.trip.get("fixed", false):
 		return false
 	var k: int = 1 - t.path.legs[-1][0].k
 	var e := net.last(t.line, t.way)
@@ -390,6 +390,9 @@ func step(dt: float) -> void:
 	_let_go()
 	_set_ways()
 	for t in trains:
+		if t.away:
+			t.follow(dt)
+			continue
 		_look(t)
 		_tell(t, dt)
 		t.dead = _no_power(t)
@@ -520,6 +523,146 @@ func book(t: MetroTrain, start: float) -> void:
 	t.chain = chain(t.line, t.way, start)
 	t.trip.start = start
 	t.state = "run"
+
+
+## A train somebody drove goes on by the timetable, with a computer at the handle.
+func give_back(t: MetroTrain) -> void:
+	t.ai = true
+	t.away = false
+	skip.erase(t.line + str(t.chain))
+	t.emergency = false
+	t.penalty = false
+	t.tripped = ""
+	t.stuck.clear()
+	t.weak = -1
+	t.alarm = -1
+	t.notch = 0
+	t.trip.erase("hold")
+	t.trip.erase("fixed")
+	var s := t.at_stop()
+	if t.v == 0.0 and not s.is_empty() and s.get("done", false):
+		var i := t.path.stops.find(s)
+		t.trip.i = i
+		t.trip.came = time
+		if i == t.path.stops.size() - 1:
+			t.state = "end"
+			t.rest = maxf(time + 90.0, rest_of(t))
+		else:
+			t.state = "stop"
+	else:
+		t.state = "run"
+		t.open = [false, false]
+
+
+## When a train that has come to the end of the line leaves again.
+func rest_of(t: MetroTrain) -> float:
+	var p: Dictionary = plans[t.line]
+	return float(t.trip.start) + p[t.way].time + p.rest
+
+
+# ---------------------------------------------------------------- a train that another player drives
+
+## All that others need of a train to show it, as plain values.
+func wire(t: MetroTrain, keyed: bool) -> Array:
+	var w := t.path.where(t.x)
+	var from: MetroNet.Track = t.path.legs[0][0]
+	var start: float = t.trip.get("start", INF)
+	return [t.line, t.way, from.id if from.kind == "yard" else "", from.k, t.path.legs[-1][0].k, w[0].id, w[1], t.v, t.a,
+			t.state, start if start < 1e9 else -1.0, int(t.trip.get("i", 0)), int(t.open[0]) + 2 * int(t.open[1]), t.load, keyed, t.stuck, t.cut, t.notch]
+
+
+## What of that is worth telling by itself: where it is only twice a second, and not at all while it stands.
+static func gist(_k: Variant, v: Array) -> Variant:
+	var moves: bool = v[7] > 0.0
+	return [v[1], v[2], v[9], v[10], v[11], v[12], v[14], v[15], v[16], moves, Time.get_ticks_msec() / 500 if moves else 0]
+
+
+func _sound(v: Variant) -> bool:
+	if not v is Array or v.size() < 18 or not net.lines.has(v[0]) or not v[9] in ["yard", "run", "stop", "end"]:
+		return false
+	for i: int in [1, 3, 4, 6, 7, 8, 10, 11, 12, 13, 17]:
+		if not (v[i] is int or v[i] is float) or not is_finite(v[i]):
+			return false
+	if absi(int(v[1])) != 1 or not int(v[3]) in [0, 1] or not int(v[4]) in [0, 1] or not net.tracks.has(v[5]) or absf(v[7]) > 40.0 or absf(v[8]) > 4.0 or not v[14] is bool:
+		return false
+	if v[2] != "" and not (net.tracks.has(v[2]) and net.tracks[v[2]].kind == "yard"):
+		return false
+	for l: Variant in [v[15], v[16]]:
+		if not l is Array or l.size() > 30 or not l.all(func(q: Variant) -> bool: return q is Array and q.size() == 3 and q.all(func(n: Variant) -> bool: return n is int)):
+			return false
+	return true
+
+
+## Puts a train where somebody else says theirs is. `t` is what was made of it before, or null. A train the computer has been
+## driving is taken over as it stands, with whoever is in it.
+func hear(t: MetroTrain, v: Variant) -> MetroTrain:
+	if not _sound(v):
+		return t
+	var way := int(v[1])
+	var start: float = v[10]
+	var c := chain(v[0], way, start) if start >= 0.0 else -1.0
+	if t != null and t.line != v[0]:
+		remove(t)
+		t = null
+	if t == null:
+		for o in trains:
+			if o.ai and c >= 0.0 and o.line == v[0] and is_equal_approx(o.chain, c):
+				t = o
+		if t == null:
+			t = MetroTrain.new()
+			_ids += 1
+			t.id = _ids
+			t.line = v[0]
+			t.x = -1.0
+			trains.append(t)
+		t.ai = false
+		t.away = true
+	if c >= 0.0 and not (is_equal_approx(t.chain, c) and skip.has(t.line + str(c))):
+		skip.erase(t.line + str(t.chain))
+		t.chain = c
+		skip[t.line + str(c)] = true
+		trains.assign(trains.filter(func(o: MetroTrain) -> bool: return not (o.ai and o.line == t.line and is_equal_approx(o.chain, c))))
+	var turned := t.path != null and t.way != way
+	var legs := t.path.legs if t.path else []
+	var yard: String = v[2]
+	if legs.is_empty() or turned or legs[-1][0].k != int(v[4]) or (legs[0][0].id != yard if yard != "" else legs[0][0].kind == "yard" or legs[0][0].k != int(v[3])):
+		t.way = way
+		if yard != "":
+			t.path = net.from_yard(yard, t.line)
+			t.path.slow = slow
+			t.path.limits()
+		else:
+			t.path = _way(t.line, way, int(v[3]), int(v[4]))
+		t.x = -1.0
+	var x := t.path.find(v[5], v[6])
+	if x < 0.0:
+		return t
+	t.goal = x
+	if t.x < 0.0:
+		t.x = x
+	t.v = v[7]
+	t.a = v[8] if t.v > 0.0 else 0.0
+	t.push = t.a
+	var was := t.state
+	var open: Array = t.open
+	t.state = v[9]
+	t.trip = {"start": start if start >= 0.0 else INF, "i": clampi(int(v[11]), 0, t.path.stops.size() - 1), "fixed": true}
+	for i in t.path.stops.size():
+		t.path.stops[i].done = i < t.trip.i or i == t.trip.i and t.state in ["stop", "end"]
+	t.open = [int(v[12]) & 1 > 0, int(v[12]) & 2 > 0]
+	t.load = int(v[13])
+	t.keyed = v[14]
+	t.stuck = v[15]
+	t.cut = v[16]
+	t.notch = clampi(int(v[17]), -4, 4)
+	if turned:
+		t.doors = [t.doors[1], t.doors[0]]
+		happened.emit(t, "turned", null)
+	elif was == "stop" and t.state == "run":
+		happened.emit(t, "left", null)
+	elif open != t.open and (t.open[0] or t.open[1]) and not t.at_stop().is_empty():
+		happened.emit(t, "arrived", t.at_stop().id)
+	return t
 
 
 func remove(t: MetroTrain) -> void:

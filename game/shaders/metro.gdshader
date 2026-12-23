@@ -4,6 +4,7 @@ shader_type spatial;
 #include "common.gdshaderinc"
 varying vec3 wp;
 varying vec3 wn;
+instance uniform float below = 0.0;     // 1 under the ground, where little light comes from all around
 void vertex() {
 	// On a train the pattern goes along with it.
 	wp = VERTEX;
@@ -55,5 +56,6 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = rough;
 	SPECULAR = 0.4;
+	AO = 1.0 - 0.85 * below;
 	EMISSION = kind == 3 ? col * (1.0 + 2.2 * lit) : col * lit * (0.80 + 0.20 * wn.y);
 }

@@ -73,7 +73,7 @@ func _ready() -> void:
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.35
 	_sun.shadow_enabled = true
-	_sun.light_cull_mask = 0xFFFFF & ~MetroSquares.LAYER
+	_sun.light_cull_mask = 0xFFFFF & ~MetroSquares.LAYER & ~MetroCars.BELOW
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	_sun.directional_shadow_split_1 = 0.05
 	_sun.directional_shadow_split_2 = 0.15
@@ -243,7 +243,7 @@ func refresh() -> void:
 		_rain.visible = false
 		_rain_sound.stop()
 		env.ambient_light_color = Color(0.92, 0.90, 0.84)
-		env.ambient_light_energy = 0.10
+		env.ambient_light_energy = 0.50      # for people and things: the metro's own walls take little of it (metro.gdshader)
 		env.fog_density = 0.0008
 		env.fog_light_color = Color(0.02, 0.02, 0.022)
 		lens.auto_exposure_max_sensitivity = 130.0

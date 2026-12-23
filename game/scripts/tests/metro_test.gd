@@ -28,6 +28,7 @@ func _ready() -> void:
 		_by_hand()
 		_service()
 		_signals()
+	_together()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -271,3 +272,62 @@ func _signals() -> void:
 	sim.dead = [[t.path.where(t.x)[0].id, -1e9, 1e9]]
 	drove.call(5.0, func() -> void: t.notch = 4)
 	check(t.v == 0.0, "nor with the power off")
+
+
+## One player drives; for another, whose own timetable runs that train, it is where the first has it.
+func _together() -> void:
+	var a := MetroSim.make(net)
+	var b := MetroSim.make(net)
+	a.populate(36000.0)
+	b.populate(36000.7)
+	var t: MetroTrain = null
+	for q in a.trains:
+		if q.line == "warp" and q.way == 1 and q.state == "stop" and q.trip.i > 0 and q.trip.i < q.path.stops.size() - 3:
+			t = q
+	check(t != null, "a train stands at a station")
+	if t == null:
+		return
+	t.ai = false
+	a.skip[t.line + str(t.chain)] = true
+	var before := b.trains.size()
+	var there := b.hear(null, a.wire(t, true))
+	check(there != null and there.away and not there.ai and b.trains.size() == before, "the train of the timetable is the one that is taken over, and no other comes or goes")
+	b.populate(36000.7)
+	check(there in b.trains and b.trains.filter(func(q: MetroTrain) -> bool: return q.line == t.line and is_equal_approx(q.chain, t.chain)).size() == 1, "nor when the clock jumps")
+	t.open = [false, false]
+	var worst := 0.0
+	var said: Variant = null
+	var times := 0
+	for i in 1500:
+		t.notch = 0 if t.v > 14.0 else (4 if i < 900 else -2)
+		if i >= 900:
+			t.notch = -2
+		t.state = "run" if t.shut() else "stop"
+		a.step(0.1)
+		b.step(0.1)
+		if i % 5 == 0:
+			var v := a.wire(t, true)
+			times += 1
+			said = v
+			there = b.hear(there, v)
+		worst = maxf(worst, absf(there.x - t.x))
+	check(t.v == 0.0 and t.x > 400.0 and times > 0 and said != null, "it runs and stops again")
+	check(worst < 3.0, "it is never more than %.2f m from where it is for its driver" % worst)
+	check(absf(there.x - t.x) < 0.1 and there.v == 0.0, "and stands where it stands")
+	t.open = [false, true]
+	there = b.hear(there, a.wire(t, true))
+	for i in 40:
+		b.step(0.1)
+	check(there.doors[1] == 1.0 and there.doors[0] == 0.0, "its doors open")
+	check(MetroSim.gist(1, a.wire(t, true)) == MetroSim.gist(1, a.wire(t, true)), "while it stands there is nothing new to tell")
+	for bad: Variant in [[], "x", [t.line, 5, "", 0, 0, "warp0", 1.0, 0.0, 0.0, "run", 0.0, 0, 0, 0, true, [], [], 0], [t.line, 1, "", 0, 0, "warp0", NAN, 0.0, 0.0, "run", 0.0, 0, 0, 0, true, [], [], 0]]:
+		check(b.hear(there, bad) == there and there.v == 0.0, "nonsense from the network changes nothing")
+	b.give_back(there)
+	check(there.ai and not there.away and not b.skip.has(there.line + str(there.chain)), "when they give it up the computer goes on with it")
+	# And one that is still in the yard.
+	var y := a.in_yard("yard2", "warp")
+	var z := b.hear(null, a.wire(y, false))
+	check(z != null and z.state == "yard" and absf(z.x - y.x) < 0.1 and z.car(0).origin.distance_to(y.car(0).origin) < 0.1, "a train in the yard is there for the other too")
+	a.book(y, a.departure("warp", -1, a.time + 125.0))
+	z = b.hear(z, a.wire(y, true))
+	check(is_equal_approx(z.chain, y.chain) and b.skip.has("warp" + str(y.chain)), "and has the same run when it goes out")
