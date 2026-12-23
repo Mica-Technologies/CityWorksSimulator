@@ -23,6 +23,7 @@ var _tip := Vector3.ZERO
 
 func _init() -> void:
 	id = "fire"
+	channel = "Fire"
 	title = "Life safety"
 	icon = "alarm"
 	company = COMPANY

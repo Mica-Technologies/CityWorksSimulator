@@ -8,6 +8,7 @@ const RANGE := 130.0
 
 class Walker:
 	var node: Human
+	var seed_ := 0
 	var site: SignalSite
 	var way: Dictionary
 	var pts: Array[Vector3] = []      # the way they go
@@ -37,6 +38,12 @@ func _process(delta: float) -> void:
 		if not _go(w, delta):
 			w.node.queue_free()
 			list.remove_at(i)
+
+
+func clear() -> void:
+	for w in list:
+		w.node.queue_free()
+	list.clear()
 
 
 ## Those in the road, for the cars to stop for.
@@ -91,7 +98,8 @@ func _more() -> void:
 	# They come from the end that is farther off.
 	if w.pts[0].distance_to(signals.focus) < w.pts[-1].distance_to(signals.focus):
 		_turn(w)
-	w.node = Human.make(_rng.randi())
+	w.seed_ = _rng.randi() % 1000000
+	w.node = Human.make(w.seed_)
 	w.node.umbrella = raining and _rng.randf() < 0.7
 	w.node.phone = not w.node.umbrella and _rng.randf() < 0.12
 	# The old and the stout take their time.

@@ -107,6 +107,14 @@ func _draw() -> void:
 			_flag(_to(game.crew.spot(j).at), UI.AMBER)
 		if not game.crew.active.is_empty():
 			_flag(_to(game.crew.spot(game.crew.active).at), UI.RED)
+	for m: Mate in Party.mates.values():
+		var at := _to(m.place())
+		draw_circle(at, 7.0, Color(0.1, 0.1, 0.12))
+		draw_circle(at, 5.0, UI.GREEN)
+		draw_string_outline(font, at + Vector2(11, 5), m.name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.WHITE)
+		draw_string(font, at + Vector2(11, 5), m.name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
+	if game.asked_at != Vector3.INF:
+		_flag(_to(game.asked_at), UI.GREEN)
 	# The truck is square and you are round, so nobody has to tell them by colour.
 	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, Color("0b1420"), true)
 	if game.player.truck == null:

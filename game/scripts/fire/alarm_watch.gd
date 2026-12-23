@@ -13,6 +13,7 @@ const TO_CALL := 25.0               # the operator reads it, and dials
 const LONGEST := 240.0              # an engine that is stuck somewhere gets there on foot
 
 var game: Game
+var held := Callable()               # whether a dispatcher decides about this building
 var minutes := 0.0
 var egress := {}                    # place id: Egress
 var wiring := {}                    # place id: FireWiring
@@ -112,7 +113,10 @@ func _watch(p: Premises.Place, dt: float) -> void:
 		if alarm:
 			_calls[p.id] = {"st": "new", "t": 0.0}
 		elif p.fire.needs_help():
-			_send(p)
+			if held.is_valid() and held.call(p):
+				_calls[p.id] = {"st": "asked", "t": 0.0}
+			else:
+				_send(p)
 		return
 	c.t += dt
 	match c.st:
@@ -131,7 +135,13 @@ func _watch(p: Premises.Place, dt: float) -> void:
 				_calls.erase(p.id)
 		"calling":
 			if c.t >= TO_CALL:
-				_send(p)
+				if held.is_valid() and held.call(p):
+					c.st = "asked"
+				else:
+					_send(p)
+		"asked":
+			if not alarm and not p.fire.sim.burning():
+				_calls.erase(p.id)
 		"coming":
 			var there := game.fire.at_door()
 			if there or c.t > LONGEST or (not c.engine and c.t > 60.0):
@@ -146,8 +156,8 @@ func _watch(p: Premises.Place, dt: float) -> void:
 					c.party.setup(p, game.main.world, e + (p.gate(3.0) - e).limit_length(2.4))
 				arrived.emit(p, hot)
 				if not hot:
-					_note("Engine 4 is at %s." % p.d.name)
-					GameState.toast.emit("Engine 4 is at the door. There is no fire. The captain wants a word with whoever set it off.", "danger")
+					_note("The engine is at %s." % p.d.name)
+					GameState.toast.emit("The engine is at the door. There is no fire. The captain wants a word with whoever set it off.", "danger")
 		"there":
 			var party: Variant = c.get("party")
 			if not p.fire.fd_on_site and (not is_instance_valid(party) or party.done or c.t > 240.0):
@@ -158,8 +168,9 @@ func _watch(p: Premises.Place, dt: float) -> void:
 
 
 func _send(p: Premises.Place) -> void:
-	_note("Engine 4 sent to %s." % p.d.address)
-	GameState.toast.emit("Dispatch: Engine 4, fire alarm, %s." % p.d.address, "danger")
+	_note("Fire department sent to %s." % p.d.address)
+	if GameState.radio == 0 or GameState.captions == 0 or GameState.automated:
+		GameState.toast.emit("Dispatch: fire alarm, %s." % p.d.address, "danger")
 	var far: float = p.gap(game.main.premises.focus)
 	_calls[p.id] = {"st": "coming", "t": 0.0, "engine": far < 220.0 and game.fire.to_address(p.gate(-3.0))}
 	sent.emit(p)

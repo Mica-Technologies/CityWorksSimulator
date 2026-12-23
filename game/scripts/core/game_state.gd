@@ -79,13 +79,19 @@ var player: Player
 var truck: Truck
 var outages: Array = []       # feeders that are down: Vector4(x, z, radius, 1)
 var _away := false            # another window is in front
+var radio := 2               # 0 off, 1 the trade's own channel, 2 every channel
+var radio_db := 0.0
+var captions := 1
+var net_name := ""            # what the others call this player
+var voice := 1               # voices of other players, and one's own while a key is held
+var voice_db := 0.0
 var held_devices := true      # the phone, tablet and desk computer are held up, not drawn over the view
 var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 
 ## Every setting as it is before anybody changes one.
 var fresh := {}
 
-const KEPT := ["held_devices", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["net_name", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:

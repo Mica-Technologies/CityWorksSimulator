@@ -41,6 +41,12 @@ static func _make(name: String, loop: bool) -> AudioStreamWAV:
 	var seconds := 1.0
 	var f := func(_t: float) -> float: return 0.0
 	match name:
+		"telephone":
+			# A desk telephone: two notes in turn, for a second in every three and a half.
+			seconds = 3.5
+			f = func(t: float) -> float:
+				var n := 1010.0 if fmod(t * 18.0, 1.0) < 0.5 else 1265.0
+				return (0.16 * sin(TAU * n * t) + 0.05 * sin(TAU * n * 2.0 * t)) * _gate(t, [[0.0, 1.0]])
 		"horn_code3":
 			seconds = 4.0
 			f = func(t: float) -> float: return _horn(t) * _gate(t, T3)

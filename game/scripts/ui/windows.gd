@@ -45,7 +45,7 @@ func _ready() -> void:
 	GameState.dressed.connect(func() -> void:
 		_dress()
 		# What is open is drawn again in its new colours. A result or a question keeps the old ones until it closes.
-		if open_ in ["tablet", "bins", "paper", "pause", "settings", "title", "lessons", "panel"]:
+		if open_ in ["tablet", "bins", "paper", "pause", "settings", "title", "lessons", "panel", "together"]:
 			show_.call_deferred(open_))
 
 
@@ -94,6 +94,10 @@ func _unhandled_input(e: InputEvent) -> void:
 			return
 	elif open_ in ["day", "phone"]:
 		return
+	elif open_ == "together":
+		if not esc:
+			return
+		game.together.back()
 	elif open_ == "title":
 		if not esc or _asked == "":
 			return
@@ -136,7 +140,7 @@ func show_(what: String) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_back.visible = what != "title"
 	get_viewport().gui_release_focus()
-	get_tree().paused = what in ["pause", "settings"] and game.started
+	get_tree().paused = what in ["pause", "settings"] and game.started and not Party.on
 	match what:
 		"tablet": _tablet()
 		"bins": _bins()
@@ -146,6 +150,7 @@ func show_(what: String) -> void:
 		"pause": _pause()
 		"settings": _settings()
 		"title": _title()
+		"together": game.together.page()
 		"lessons": _lessons()
 	_focus.call_deferred()
 
@@ -292,7 +297,7 @@ func _words(text: String, size := 17, color := UI.TEXT) -> Label:
 
 # ---------------------------------------------------------------- the tablet
 
-const TAB_ICONS := {"Jobs": "report", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound"}
+const TAB_ICONS := {"Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound"}
 
 
 func _tablet() -> void:
@@ -312,7 +317,7 @@ func _tablet() -> void:
 	if game.crew:
 		list = game.crew.tabs()
 	if _tab not in list:
-		_tab = "Jobs"
+		_tab = list[0]
 	v.add_child(_tabs(list, _tab, func(t: String) -> void:
 		_tab = t
 		show_("tablet"), TAB_ICONS))
@@ -966,12 +971,14 @@ func _pause() -> void:
 	a.add_child(_button("Settings", func() -> void:
 		_was = "pause"
 		show_("settings"), false, "sliders"))
+	a.add_child(_button("Play together" if not Party.on else "Who is here", func() -> void: show_("together"), false, "person"))
 	a.add_child(_button("Put me back beside the " + (game.crew.vehicle if game.crew else "truck"), func() -> void:
 		close()
 		game.unstick(), false, "undo"))
 	a.add_child(_button("Save and go to the front page", func() -> void:
 		game.work.save()
 		get_tree().paused = false
+		Party.leave()
 		get_tree().reload_current_scene(), false, "save"))
 	a.add_child(_button("Save and quit", func() -> void:
 		game.work.save()
@@ -1054,6 +1061,7 @@ func _title() -> void:
 	foot.add_child(_button("Settings", func() -> void:
 		_was = "title"
 		show_("settings"), false, "sliders"))
+	foot.add_child(_button("Play together", func() -> void: show_("together"), false, "person"))
 	foot.add_child(_button("Credits", _credits, false, "person"))
 	foot.add_child(_button("Quit", func() -> void: get_tree().quit(), false, "quit"))
 	var ver := UI.label("Version " + str(ProjectSettings.get_setting("application/config/version")), 17, UI.MUTED)
@@ -1066,9 +1074,9 @@ func _title() -> void:
 func _story(trade: String) -> Array:
 	var c: Crew = game.crews.get(trade)
 	var file := c.file() if c else Jobs.FILE
-	if not FileAccess.file_exists(file):
+	if not Saves.has(file):
 		return []
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+	var d: Variant = JSON.parse_string(Saves.read(file))
 	if not d is Dictionary:
 		return []
 	var n := 0
@@ -1098,6 +1106,8 @@ func _front(v: VBoxContainer) -> void:
 	row.add_theme_constant_override("h_separation", 12)
 	row.add_theme_constant_override("v_separation", 12)
 	v.add_child(row)
+	if Party.on:
+		v.add_child(_words(game.together.line(), 18, UI.GREEN))
 	var small := trades.size() > 4
 	for t: String in trades:
 		var p := PanelContainer.new()
@@ -1169,11 +1179,12 @@ func _trade_page(v: VBoxContainer, t: String) -> void:
 		list.append(_button("Continue this career", go.bind("continue"), true, "play"))
 	if fresh:
 		list.append(_button("New here? Start with the guided lessons", _teach.bind(t), true, "book"))
-	list.append(_button("Start a new career", func() -> void:
-		if story.is_empty():
-			go.call("new")
-		else:
-			_confirm_new(), false, "briefcase"))
+	if story.is_empty() or not Party.on or Party.host:
+		list.append(_button("Start a new career", func() -> void:
+			if story.is_empty():
+				go.call("new")
+			else:
+				_confirm_new(), false, "briefcase"))
 	if not fresh:
 		list.append(_button("Guided lessons", _teach.bind(t), false, "book"))
 	list.append(_button("Practice any fault", go.bind("practice"), false, "wrench"))

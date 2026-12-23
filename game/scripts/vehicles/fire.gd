@@ -15,6 +15,7 @@ var _lights: Array = []
 var _siren: AudioStreamPlayer3D
 var _due := 150.0
 var _next: SignalSite
+var goal: SignalSite                # the signal a passing engine is sent through
 var _door := Vector3.INF           # where the engine is going, when it has an address
 var _rng := RandomNumberGenerator.new()
 
@@ -83,6 +84,7 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 				var c := traffic.beacon_car(l.id, Vector3(0, -9999, 0), maxf(6.0, l.length - from + more), "engine")
 				if c != null:
 					engine = c
+					goal = s
 					passed.clear()
 					_next = null
 					return true
@@ -179,6 +181,7 @@ func _before(l: Traffic.Lane) -> Traffic.Lane:
 
 func clear() -> void:
 	engine = null
+	goal = null
 	_door = Vector3.INF
 	_node.visible = false
 	_siren.stop()
@@ -187,7 +190,7 @@ func clear() -> void:
 func _process(delta: float) -> void:
 	_due -= delta
 	if engine == null:
-		if _due < 0.0 and game != null and game.started and not GameState.automated:
+		if _due < 0.0 and not traffic.led and game != null and game.started and not GameState.automated:
 			_due = _rng.randf_range(50.0, 90.0) if str(game.jobs.active.get("kind", "")).begins_with("evp") else _rng.randf_range(300.0, 700.0)
 			var near: Array = signals.awake.filter(func(s: SignalSite) -> bool: return not s.evp.is_empty() and s.at.distance_to(traffic.focus) < 260.0)
 			if not near.is_empty():

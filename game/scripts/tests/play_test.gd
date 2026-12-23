@@ -43,6 +43,15 @@ func _go() -> void:
 		GameState.trade = "fire"
 		await game.begin("practice")
 		await AlarmTest.new(self).call(part)
+	elif part in ["net_host", "net_join"]:
+		await NetTest.new(self).call(part.trim_prefix("net_"))
+	elif part == "dispatch":
+		GameState.trade = "dispatch"
+		await game.begin("practice")
+		await DeviceTest.new(self).console()
+	elif part == "air":
+		await game.begin("practice")
+		await DeviceTest.new(self).air()
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
