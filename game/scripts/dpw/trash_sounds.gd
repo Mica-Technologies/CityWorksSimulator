@@ -69,6 +69,12 @@ static func groan() -> AudioStreamWAV:
 		return tanh(2.2 * (sin(TAU * 58.0 * t + 3.0 * sin(TAU * 1.0 * t)) + 0.6 * sin(TAU * 87.0 * t + 2.0 * sin(TAU * 1.5 * t)) + 0.35 * sin(TAU * 211.0 * t + 5.0 * sin(TAU * 2.0 * t)))) * w * 0.6 + h.low(0.10) * 0.8, true)
 
 
+## The same oil with a load on it: a whine that climbs. Its pitch is turned up as the plates slow.
+static func strain() -> AudioStreamWAV:
+	var h := Hiss.new(14)
+	return _one("strain", 1.0, func(t: float) -> float: return 0.4 * sin(TAU * 520.0 * t + 0.8 * sin(TAU * 26.0 * t)) + 0.25 * sin(TAU * 1040.0 * t + 0.6 * sin(TAU * 39.0 * t)) + 0.12 * sin(TAU * 1560.0 * t) + h.band(0.7) * 0.25, true)
+
+
 static func relief() -> AudioStreamWAV:
 	var h := Hiss.new(2)
 	return _one("relief", 0.9, func(t: float) -> float: return h.band(0.8) * minf(1.0, t * 30.0) * exp(-t * 2.2) + 0.12 * sin(TAU * 1450.0 * t) * exp(-t * 3.0))
@@ -141,6 +147,21 @@ static func smash(how: String, turn := 0) -> AudioStreamWAV:
 			return _many("glass" + n, 1.1, 34, 60 + turn, func(a: float, q: float) -> float: return sin(TAU * (2300.0 + 5200.0 * q) * a) * exp(-a * (22.0 + 30.0 * q)) * 0.7 + h.band(0.95) * exp(-a * 120.0) * 0.5)
 		"wood":
 			return _many("wood" + n, 0.9, 11, 80 + turn, func(a: float, q: float) -> float: return (h.low(0.7) * 1.6 * exp(-a * 90.0) + sin(TAU * (260.0 + 420.0 * q) * a) * exp(-a * 38.0) + 0.5 * sin(TAU * (900.0 + 700.0 * q) * a) * exp(-a * 70.0)) * (0.4 + q))
+		"tin":
+			return _many("tin" + n, 0.7, 22, 110 + turn, func(a: float, q: float) -> float: return (sin(TAU * (700.0 + 1900.0 * q) * a) * exp(-a * 42.0) + h.band(0.8) * exp(-a * 75.0) * 1.3) * (0.3 + q))
+		"wet":
+			return _one("wet" + n, 0.7, func(t: float) -> float: return h.low(0.10 + 0.06 * sin(TAU * (7.0 + turn) * t)) * exp(-t * 5.0) * 2.0 + sin(TAU * (95.0 * t - 40.0 * t * t)) * exp(-t * 16.0) + h.band(0.5) * exp(-t * 34.0) * 1.4)
+		"creak":
+			# Wood or steel giving slowly: a rubbing that sticks and slips, rising.
+			var up := [0.0]
+			return _one("creak" + n, 0.9, func(t: float) -> float:
+				up[0] += (34.0 + 50.0 * t + 16.0 * sin(TAU * (2.0 + turn) * t)) / RATE
+				var a := fmod(up[0], 1.0) / (34.0 + 50.0 * t)
+				return (sin(TAU * (480.0 + 90.0 * turn) * a) + 0.5 * sin(TAU * 1130.0 * a)) * exp(-a * 210.0) * sin(PI * minf(1.0, t / 0.9)))
+		"crack":
+			return _many("crack" + n, 0.35, 3, 130 + turn, func(a: float, q: float) -> float: return (h.low(0.85) * 2.2 * exp(-a * 130.0) + sin(TAU * (340.0 + 300.0 * q) * a) * exp(-a * 46.0)) * (0.6 + q))
+		"twang":
+			return _many("twang" + n, 1.0, 4, 140 + turn, func(a: float, q: float) -> float: return sin(TAU * (240.0 + 420.0 * q) * a + 5.0 * exp(-a * 9.0) * sin(TAU * 31.0 * a)) * exp(-a * 7.0))
 		"metal", "gas", "acid", "paint":
 			return _many("metal" + n, 1.3, 12, 90 + turn, func(a: float, q: float) -> float: return (sin(TAU * (180.0 + 260.0 * q) * a - 90.0 * a * a) * exp(-a * 9.0) + 0.6 * sin(TAU * (620.0 + 900.0 * q) * a) * exp(-a * 14.0) + h.low(0.5) * exp(-a * 60.0)) * (0.3 + q))
 	return _many("soft" + n, 0.9, 9, 70 + turn, func(a: float, q: float) -> float: return h.low(0.12 + 0.1 * q) * exp(-a * 16.0) * 1.6 + 0.6 * sin(TAU * (330.0 + 500.0 * q) * a + 4.0 * sin(TAU * 22.0 * a)) * exp(-a * 12.0) * 0.5)
@@ -171,10 +192,14 @@ static func warm() -> void:
 	if _warming >= 0:
 		return
 	_warming = WorkerThreadPool.add_task(func() -> void:
-		for how: String in ["bag", "card", "glass", "wood", "metal", "soft"]:
+		for how: String in ["bag", "card", "glass", "wood", "metal", "soft", "tin", "wet"]:
 			for i in 3:
 				smash(how, i)
 			drop(how)
+		for how: String in ["creak", "crack", "twang"]:
+			for i in 3:
+				smash(how, i)
+		strain()
 		groan()
 		fire())
 

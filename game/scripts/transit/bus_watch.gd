@@ -23,6 +23,7 @@ var _turn := {}                              # a junction being crossed: {yaw, t
 var _over := false
 var _lost := 0.0
 var _showed := "none"
+var _told := ""                      # and what an officer in the junction said, which goes before it
 var _street := -1                    # the edge and direction it was last seen on
 
 
@@ -121,6 +122,14 @@ func light() -> String:
 	return lane.site.aspect(lane.ap, lane.is_left or (bus.sys.turn < 0 and int(lane.ap.get("leftPhase", 0)) > 0))
 
 
+## What an officer who directs traffic by hand tells this lane: Officer.STOP, GO, HOLD, or "" for nothing.
+func told() -> String:
+	if lane == null or not traffic.officers.has(lane.to):
+		return ""
+	var o: Officer = traffic.officers[lane.to]
+	return o.word(lane, maxf(0.0, left))
+
+
 func _line() -> void:
 	if lane == null:
 		return
@@ -131,12 +140,23 @@ func _line() -> void:
 	# What it showed as the nose came to the line is what counts.
 	if left > 0.0:
 		_showed = light()
+		_told = told()
 	if left > -0.8 or _over or left < -12.0:
 		return
 	_over = true
 	var see := _showed
 	var h := -bus.global_basis.z
-	_turn = {"yaw": atan2(-h.x, -h.z), "t": 0.0, "red": false, "left": _last[-1], "right": _last[1]}
+	_turn = {"yaw": atan2(-h.x, -h.z), "t": 0.0, "red": false, "left": _last[-1], "right": _last[1], "hold": _told == Officer.HOLD}
+	if _told == Officer.STOP:
+		wrong.emit(20, "Drove past an officer's stop signal")
+	elif _told == "":
+		_obeyed(see)
+	crossed.emit(lane)
+	halted = false
+
+
+## Whether the line was passed as the signal or the sign there allows.
+func _obeyed(see: String) -> void:
 	match see:
 		"R":
 			if halted and _last[1] < SIGNAL_FOR and not lane.ap.get("ntor", false):
@@ -149,8 +169,6 @@ func _line() -> void:
 		"none":
 			if lane.stops and not halted:
 				wrong.emit(8, "Did not stop at a stop sign")
-	crossed.emit(lane)
-	halted = false
 
 
 ## A bus stops before every railroad crossing, looks and listens.
@@ -178,6 +196,8 @@ func _corner(delta: float) -> void:
 	if absf(by) > 0.95:
 		if float(_turn.left if by > 0.0 else _turn.right) > SIGNAL_FOR:
 			wrong.emit(4, "Turned without signaling")
+		if by > 0.0 and _turn.hold:
+			wrong.emit(20, "Turned left when the officer was holding left turns")
 		_turn = {}
 	elif _turn.t > 14.0 or (_turn.t > 5.0 and bus.speed > 6.0):
 		if _turn.red:

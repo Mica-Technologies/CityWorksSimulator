@@ -6,6 +6,7 @@ var game: Game
 var fails := 0
 var checks := 0
 var p: Player
+var between := Callable()           # asked before each step of a signal's walk-through
 
 
 func ok(c: bool, what: String) -> void:
@@ -23,6 +24,7 @@ func _ready() -> void:
 
 func _go() -> void:
 	var part: String = GameState.args.auto
+	var watch := LaneWatch.on(game.main.traffic)
 	if part == "menus":
 		await _menus()
 	elif part == "title":
@@ -41,6 +43,8 @@ func _go() -> void:
 		ok(game.windows.open_ == "title", "Escape does the same")
 	elif part == "saving":
 		await SavePlay.new(self).call_()
+	elif part == "resume":
+		await ResumePlay.new(self).call_()
 	elif part.begins_with("radio"):
 		GameState.trade = "radio"
 		await game.begin("practice")
@@ -69,6 +73,10 @@ func _go() -> void:
 		GameState.trade = "road"
 		await game.begin("practice")
 		await RoadPlay.new(self).call(part)
+	elif part.begins_with("zone"):
+		GameState.trade = "zone"
+		await game.begin("practice")
+		await ZonePlay.new(self).call(part)
 	elif part.begins_with("tow"):
 		GameState.trade = "tow"
 		await game.begin("practice")
@@ -125,6 +133,11 @@ func _go() -> void:
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
+	elif part == "perf":
+		var perf := PerfTest.new(self)
+		await perf.title()
+		await game.begin("practice")
+		await perf.call_()
 	elif part == "ride":
 		await game.begin("practice")
 		await RidePlay.new(self).call_()
@@ -133,6 +146,9 @@ func _go() -> void:
 		if DisplayServer.get_name() != "headless":
 			await _drive()
 		await DriveTest.new(self).call_()
+	elif part == "cabs":
+		await game.begin("practice")
+		await CabsPlay.new(self).call_()
 	elif part == "shop":
 		await ShopPlay.new(self).call_()
 	elif part == "bases":
@@ -141,6 +157,8 @@ func _go() -> void:
 	else:
 		await game.begin("practice")
 		await call("_" + part)
+	if is_instance_valid(watch):
+		ok(watch.bad.is_empty(), "nobody meets anybody in a shared lane: %d times %s" % [watch.bad.size(), watch.bad.slice(0, 6)])
 	print("play %s: %d checks, %d failed, fps %d" % [part, checks, fails, Engine.get_frames_per_second()])
 	get_tree().quit(1 if fails else 0)
 
@@ -754,7 +772,8 @@ func _follow(kind: String, want: String) -> void:
 			ok(c.where() != null, "%s: no place for %s" % [kind, st.act])
 		if GameState.args.has("pics"):
 			await pic("walk_%s_%02d" % [kind, n])
-		await _obey(st)
+		if not between.is_valid() or not await between.call(str(st.do)):
+			await _obey(st)
 		await frames(2)
 	if GameState.args.has("only"):
 		print("\n".join(path))

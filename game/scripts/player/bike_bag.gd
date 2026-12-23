@@ -36,7 +36,7 @@ const LIGHT := {
 	"radio": ["plug_order", "plug_scan", "plug_alias", "plug_controls", "wrong_tone", "plug_group", "plug_nac", "plug_id", "plug_key", "bricked", "plug_emergency",
 		"car_coax", "car_whip", "car_fuse", "gps", "door_wire", "door_lock", "air", "fibre_cut"],
 	"cell": ["small_breaker", "small_modem", "breaker", "filter", "gps", "fibre_dirty", "fibre_cut", "audit"],
-	"power": [], "road": [], "sanitation": [], "snow": [],
+	"power": [], "road": [], "sanitation": [], "snow": [], "zone": [],
 }
 ## What most people of a trade put in it in the morning.
 const USUAL := {

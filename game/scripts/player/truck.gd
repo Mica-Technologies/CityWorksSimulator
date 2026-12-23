@@ -2,7 +2,7 @@ class_name Truck
 extends CharacterBody3D
 ## The company's bucket truck: driven, parked, stocked with parts and raised to a signal head.
 
-const SEAT := Vector3(-0.48, 1.98, -1.75)
+const SEAT := Vector3(-0.48, 1.76, -1.72)
 const BASE := 4.4
 const REACH := 13.0
 const ARMS := Vector2(6.4, 7.6)      # the two arms of the boom
@@ -10,7 +10,14 @@ const ARMS := Vector2(6.4, 7.6)      # the two arms of the boom
 var eyes := SEAT                    # where the driver's eyes are
 var speed := 0.0
 var steer := 0.0
-var driver: Player = null
+var driver: Player = null:
+	set(v):
+		driver = v
+		if v and cab == null and CabKit.has(kind):
+			cab = CabKit.fit(self)
+		if cab:
+			cab.seat(v != null)
+var cab: CabKit = null               # its inside, while somebody sits there
 var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
 var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
@@ -20,6 +27,7 @@ var world: World
 var _view: MultiMesh
 var _boom: Node3D
 var _cones: Node3D
+var zone_maker := Callable()                  # lays out a whole work zone instead of the row of cones, or returns null
 var _face := Vector3.FORWARD         # the way the bucket faces
 var _way := Vector3.INF             # where the bucket is going by itself
 var _engine := AudioStreamPlayer3D.new()
@@ -95,6 +103,7 @@ func _ready() -> void:
 ## The life safety technician drives a van: no bucket, no cones, its shelves behind the side and rear doors.
 func be_van() -> void:
 	kind = "service"
+	eyes = CabKit.eye(kind)
 	_view.mesh = Vehicles.mesh("service")
 	_view.set_instance_color(0, Color(0.88, 0.88, 0.86))
 	_shape.size = Vector3(1.98, 1.9, 5.8)
@@ -248,15 +257,21 @@ var hole := Vector3.INF
 
 func set_cones(on: bool) -> void:
 	cones = on
-	if _cones:
+	if _cones is WorkZone:
+		(_cones as WorkZone).clear()
+	elif _cones:
 		_cones.queue_free()
-		_cones = null
+	_cones = null
 	if _closed >= 0:
 		traffic.closed.erase(_closed)
 		_closed = -1
 	if not on:
 		return
 	GameState.deed.emit("cones", null, true)
+	if zone_maker.is_valid():
+		_cones = zone_maker.call()
+		if _cones:
+			return
 	_cones = Node3D.new()
 	_cones.top_level = true
 	add_child(_cones)

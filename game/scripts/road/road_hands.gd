@@ -12,7 +12,7 @@ signal clicked(tool: String, at: Vector3)
 const PUSHED := {"striper": Vector3(0.38, 0, 0.02), "saw": Vector3(0.27, 0, -0.02), "plate": Vector3(0, 0, -0.03)}
 const AHEAD := 1.08                  # how far in front of the player a machine runs
 const WORKS := ["striper", "saw", "plate", "shovel", "blower", "tack", "sealer", "gun", "wire", "driver"]
-const FULL := {"cone": 6, "ahead": 2, "right": 1}
+const FULL := {"cone": 6, "ahead": 2, "right": 1, "drum": 3, "walk": 1, "shoulder": 2, "onelane": 2, "flagger": 2, "merge": 2, "shiftl": 2, "shiftr": 2, "cross": 2, "end": 2}
 const LONG := {"shovel": [-0.52, 0.92], "blower": [-0.40, 0.18], "tack": [-0.48, 0.26], "sealer": [-0.52, 0.34], "gun": [-0.36, 0.30], "wire": [-0.62, 0.50], "driver": [-0.30, 0.60], "template": [-0.60, 0.55], "post": [-0.35, 0.45], "face": [-0.50, 0.55], "scrap": [-0.60, 0.60], "cone": [-0.78, 0.55], "ahead": [-0.50, 0.50], "right": [-0.50, 0.50]}
 const SHARE := {"striper": [0.62, 0.46], "saw": [0.55, 0.175], "plate": [0.50, 0.22]}
 const NOISE := {"striper": "spray", "saw": "saw", "plate": "plate", "blower": "blower", "tack": "spray", "gun": "spray", "sealer": "pour"}
@@ -25,6 +25,8 @@ var load_ := 0.0                     # cubic metres on the shovel
 var heat := 0.0
 var force := false                   # for the tests: the tool is worked
 var on := false
+var room := {}                       # what a crew with nothing else to carry takes at once
+var turned := 0.0                    # the paddle: 0 with STOP to the front, PI with SLOW
 var lying: Array[Node3D] = []        # tools left on the ground
 var head := Vector3.INF              # where the tool meets the road
 var yaw := 0.0
@@ -61,7 +63,7 @@ func _ready() -> void:
 
 
 func most(k: String) -> int:
-	return FULL.get(k, 1)
+	return room.get(k, FULL.get(k, 1))
 
 
 func take(k: String, n := 1) -> void:
@@ -114,7 +116,13 @@ static func thing(parent: Node3D, k: String, n := 1, full := false) -> void:
 				var c := WorkZone.cone()
 				c.position.y = i * 0.055
 				parent.add_child(c)
-		"ahead", "right":
+		"drum", "walk", "paddle":
+			for i in n:
+				var d := ZoneModels.paddle() if k == "paddle" else ZoneModels.thing(k)
+				d.set_meta("thing", true)
+				d.position.y = i * 0.22
+				parent.add_child(d)
+		"ahead", "right", "shoulder", "onelane", "flagger", "merge", "shiftl", "shiftr", "cross", "end":
 			for i in n:
 				var s := Solid.new()
 				s.tube([Vector3(0.12 * i, 0, 0.5), Vector3(0.12 * i, 0, -0.5)], 0.055, "#ef6a0c:0.5", 12)
@@ -216,7 +224,7 @@ func _ground(p: Vector3) -> float:
 
 
 func _unhandled_input(e: InputEvent) -> void:
-	if held == "" and home == null or player.frozen or player.truck or player.bike or _since < 0.12:
+	if held == "" and home == null or held == "paddle" or player.frozen or player.truck or player.bike or _since < 0.12:
 		return
 	var go: bool = (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventKey and e.pressed and not e.echo and e.is_action("use"))
 	if go and (player.target == null or not player.target.act.is_valid()):
@@ -262,7 +270,7 @@ func _physics_process(delta: float) -> void:
 		var q: Array = LONG.get(held, [-0.5, 0.4])
 		var hand := player.cam.global_position + c.x * 0.24 - Vector3(0, 0.22, 0) + c.y * (float(q[0]) + 0.22) - c.z * 0.12
 		var dir := (head - hand).normalized() if head != Vector3.INF else (-c.z - Vector3(0, 0.35, 0)).normalized()
-		if held in ["cone", "face", "template", "scrap", "ahead", "right", "driver", "wire", "post"]:
+		if held in ["cone", "face", "template", "scrap", "ahead", "right", "driver", "wire", "post"] or FULL.has(held):
 			dir = -player.global_basis.z
 		_swing = maxf(0.0, _swing - delta * 2.2)
 		var at := hand + dir * float(q[1])
@@ -271,6 +279,9 @@ func _physics_process(delta: float) -> void:
 		elif held == "driver":
 			at.y += 0.30 * absf(sin(_swing * PI))
 		_node.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP), at)
+		if held == "paddle":
+			# Out at arm's length, where whoever comes sees one face of it.
+			_node.global_transform = Transform3D(player.global_basis.orthonormalized() * Basis(Vector3.UP, turned), player.cam.global_position - player.global_basis.z * 0.55 + player.global_basis.x * 0.46 + Vector3(0, 0.02, 0))
 	if held == "shovel" or held == "driver":
 		# One stroke at a time.
 		if want and _swing <= 0.0 and not (_once and held == "shovel"):

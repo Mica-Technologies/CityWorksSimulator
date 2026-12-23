@@ -12,6 +12,7 @@ var number := 0
 var ridden := false
 var locked := false                  # a gate or a car in the way is told of by the route
 var _lids: Array[Node3D] = []
+var _pile: TrashPile
 var _hold := Transform3D.IDENTITY
 
 
@@ -117,10 +118,29 @@ func taken(t: TrashTruck) -> void:
 	ridden = true
 	_hold = t.rig.forks.global_transform.affine_inverse() * global_transform
 	collision_layer = 0
+	_stow()
+
+
+## What is in it, for when the lids fall open: laid in while it is lifted and nobody can look inside.
+func _stow() -> void:
+	if things.is_empty() or _pile:
+		return
+	var q: Array = YARDS[yards]
+	if has_node("Heap"):
+		get_node("Heap").queue_free()
+	_pile = TrashPile.box(float(q[0]) / 2.0 - 0.05, float(q[1]) / 2.0 - 0.05, 0.14 + float(q[2]) * (0.04 if things.size() < 12 else 0.24))
+	_pile.stow(self, things.slice(maxi(0, things.size() - [6, 9, 13, 16][TrashCrush.level()])), number)
+	if things.size() >= 12:
+		var s := Solid.new()
+		var y := 0.14 + float(q[2]) * 0.24
+		s.span(Vector3(-float(q[0]) / 2.0 + 0.03, y - 0.06, -float(q[1]) / 2.0 + 0.03), Vector3(float(q[0]) / 2.0 - 0.03, y, float(q[1]) / 2.0 - 0.03), "#0b0b0c:0.9", 0.0)
+		s.node(self, 0.0).name = "Under"
 
 
 func ride(t: Transform3D) -> void:
 	global_transform = t * _hold
+	if _pile and _pile.awake and global_basis.y.y > 0.5:
+		_pile.step(1.0 / 60.0)
 	var over := global_basis.y.y
 	for n in _lids:
 		n.rotation.x = clampf(remap(over, 0.2, -0.6, 0.0, 2.2), 0.0, 2.2)
@@ -133,9 +153,23 @@ func set_down() -> void:
 		n.rotation.x = 0.0
 
 
+## Empties it bit by bit: see TrashCart.let_go().
+func let_go() -> Array:
+	var seen := _pile.bodies.map(func(q: TrashPile.Body) -> Node3D: return q.node) if _pile else []
+	_pile = null
+	var out := []
+	for t in pour():
+		out.append([t, null])
+	for i in mini(seen.size(), out.size()):
+		out[out.size() - 1 - i][1] = seen[seen.size() - 1 - i]
+	out.reverse()
+	return out
+
+
 func pour() -> Array:
 	var out := things
 	things = []
-	if has_node("Heap"):
-		get_node("Heap").queue_free()
+	for n: String in ["Heap", "Under"]:
+		if has_node(n):
+			get_node(n).queue_free()
 	return out

@@ -31,7 +31,9 @@ func _ready() -> void:
 
 
 func tables() -> Array:
-	return [["police.posts", _posts, hear], ["police.tally", func() -> Dictionary: return tallies, _hear_tally], ["police.details", details.words, details.hear]]
+	return [["police.posts", _posts, hear, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or Fit.plain(v, 2000) and sound(v))],
+		["police.tally", func() -> Dictionary: return tallies, _hear_tally, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or tally(v))],
+		["police.details", details.words, details.hear]]
 
 
 func _posts() -> Dictionary:
@@ -73,7 +75,7 @@ func sound(v: Variant) -> bool:
 			return false
 	var p: Array = v.post
 	var lanes := traffic.net.lanes.size() as int
-	return (p.is_empty() or p.size() == 2 and p[0] == "node" and p[1] is int or p.size() == 5 and p[0] == "edge" and p[1] is int and p[1] >= 0 and p[1] < traffic.net.edges.size() and p.slice(2).all(Wire.num)) \
+	return (p.is_empty() or p.size() == 2 and p[0] is String and p[0] == "node" and p[1] is int or p.size() == 5 and p[0] is String and p[0] == "edge" and p[1] is int and p[1] >= 0 and p[1] < traffic.net.edges.size() and p.slice(2).all(Wire.num)) \
 		and v.says.all(func(w: Variant) -> bool: return w in ["", Officer.STOP, Officer.GO, Officer.HOLD]) \
 		and v.sees.size() == 3 and v.sees.all(func(b: Variant) -> bool: return b is bool) \
 		and v.waves.keys().all(func(k: Variant) -> bool: return k is int and v.waves[k] is int) \
@@ -243,12 +245,16 @@ func _tally(q: Dictionary) -> Array:
 	return [me.call(), o.passed, snappedf(o.delay, 0.1), o.near, o.scares, o.hits, o.walked, snappedf(o.clash, 0.1), struck, o.longest, snappedf(o.most_wait, 1.0), by[0], by[1], Array(o.queue)]
 
 
+static func tally(v: Variant) -> bool:
+	return v is Array and v.size() == TALLY and v[0] is int and v.slice(1, 13).all(Wire.num) and v[13] is Array and v[13].size() < 100 and v[13].all(Wire.num)
+
+
 func _hear_tally(key: Variant, v: Variant) -> void:
 	if not key is String:
 		return
 	if v == null:
 		tallies.erase(key)
-	elif v is Array and v.size() == TALLY and v[0] is int and v.slice(1, 13).all(Wire.num) and v[13] is Array and v[13].all(Wire.num):
+	elif tally(v):
 		tallies[key] = v
 		if key == str(me.call()) and counted.is_valid():
 			counted.call(v)

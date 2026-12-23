@@ -86,6 +86,29 @@ func take(f: PackedVector2Array, rate: float) -> void:
 		spoke.emit(press(part))
 
 
+## Takes the next `most` samples from everybody who talks, one over the other, as a radio gives them. Where two together
+## are too loud for it they are held down, and not cut off.
+static func mix(held: Dictionary, most: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for id: Variant in held:
+		out.resize(maxi(out.size(), mini(most, held[id].size())))
+	if out.is_empty():
+		return out
+	for id: Variant in held.keys():
+		var l: PackedFloat32Array = held[id]
+		for i in mini(out.size(), l.size()):
+			out[i] += l[i]
+		if l.size() > out.size():
+			held[id] = l.slice(out.size())
+		else:
+			held.erase(id)
+	for i in out.size():
+		var a := absf(out[i])
+		if a > 0.8:
+			out[i] = signf(out[i]) * (0.8 + 0.2 * (1.0 - exp(-(a - 0.8) * 5.0)))
+	return out
+
+
 ## A byte a sample, finer near nothing (mu-law).
 static func press(s: PackedFloat32Array) -> PackedByteArray:
 	var out := PackedByteArray()

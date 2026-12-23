@@ -60,7 +60,9 @@ func steer() -> Array:
 	var here := place(at)
 	off = Vector2(here[0].x - front.x, here[0].z - front.z).length()
 	# The wheels are pointed at a place on the line a little ahead of the front axle.
-	var goal: Vector3 = place(at + 2.4 + bus.speed * 0.55)[0]
+	# Round a corner it is further ahead: the nose swings wide of the axle.
+	var round_ := clampf(absf((place(at)[1] as Vector3).signed_angle_to(place(at + 7.0)[1], Vector3.UP)), 0.0, 0.6)
+	var goal: Vector3 = place(at + 2.4 + bus.speed * 0.55 + round_ * 3.0)[0]
 	var to := bus.global_basis.inverse() * (goal - rear)
 	var far := Vector2(to.x, to.z).length()
 	var want := atan(2.0 * bus._base * (-to.x / far) / far)
@@ -75,9 +77,9 @@ func steer() -> Array:
 		var bend := absf(a.signed_angle_to(b, Vector3.UP)) / 5.0
 		if bend > 0.004:
 			v = minf(v, sqrt(minf(1.3 / bend, 400.0) + 2.0 * 0.9 * maxf(0.0, k * 4.0 - 3.0)))
-	# Off its line it goes no faster than it can get back on.
-	if off > 0.5:
-		v = minf(v, 4.5)
+	# Coming out of a corner wide of its line it goes no faster than it can get back on.
+	if off > 0.5 and absf((-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP)) > 0.16:
+		v = minf(v, 3.2)
 	var nose := at + float(bus.rig.q.front) - bus.rig.nose()
 	var left := stop_at - nose
 	if left < 200.0:

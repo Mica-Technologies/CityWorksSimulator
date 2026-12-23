@@ -26,11 +26,11 @@ func how() -> String:
 	if step.is_empty():
 		return ""
 	match step.act[0]:
-		"notch": return "{forward}  more power    {back}  more brake"
-		"doors": return "Hold %s" % ("{left}" if step.act[1] == "left" else "{right}")
+		"notch": return "{train_power}  more power    {train_brake}  more brake"
+		"doors": return "Hold %s" % ("{train_left}" if step.act[1] == "left" else "{train_right}")
 		"walk": return "{forward} {left} {back} {right}  walk"
 		"ride": return "{forward} {left} {back} {right}  walk through the train"
-		"stand": return "{down}  stand up"
+		"stand": return "{train_stand}  stand up"
 		"wait": return ""
 	return super.how()
 
@@ -38,7 +38,7 @@ func how() -> String:
 func _cab(what: String, e := 0) -> Variant:
 	var t: MetroTrain = crew.train()
 	var m: Metro = crew.metro
-	return m.shown[t].cabs[e].use[what] if t != null and m.shown.has(t) else null
+	return m.shown[t].cab(e).use[what] if t != null and m.shown.has(t) else null
 
 
 ## A step that is one of the cab's own switches.

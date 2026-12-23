@@ -57,7 +57,8 @@ func phone(at: Vector3) -> Dictionary:
 
 
 func shared(name_: String) -> Array:
-	return [[name_ + ".sites", _parts, _part, false, like], [name_ + ".small", _odd_cells, _cell_to]]
+	return [[name_ + ".sites", _parts, _part, false, like, _part_fits], [name_ + ".small", _odd_cells, _cell_to, false, Callable(),
+		func(k: Variant, v: Variant) -> bool: return cells.has(k) and (v == null or v is Array and v.size() == 3 and v.all(Fit.yes))]]
 
 
 func _odd_cells() -> Dictionary:

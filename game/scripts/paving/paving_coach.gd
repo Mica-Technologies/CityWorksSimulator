@@ -35,7 +35,7 @@ func how() -> String:
 
 
 func _cones() -> void:
-	_add("cones", game.truck.cones, ["use"], "Put the cones out.", "The lane stays closed as long as they're up.", "", game.truck._rear)
+	_add("cones", game.truck.cones, ["use"], "Put the signs and cones out.", "Flaggers come along and let cars by one way at a time." if t.big() else "Signs for both directions, then the taper. Drivers go around you for as long as they're up.", "", game.truck._rear)
 
 
 func _on(k: String, over: bool) -> void:

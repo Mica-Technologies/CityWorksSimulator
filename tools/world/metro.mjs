@@ -345,6 +345,13 @@ class Frame {
 		q('-', P(t0, o0, y0), P(t0, o1, y0), P(t0, o1, y1), P(t0, o0, y1), [-1, 0, 0]);
 		q('+', P(t1, o0, y0), P(t1, o1, y0), P(t1, o1, y1), P(t1, o0, y1), [1, 0, 0]);
 	}
+	/** What stops somebody walking, with nothing to see. */
+	hardBox(set, t0, t1, o0, o1, y0, y1) {
+		const P = (t, o, y) => this.P(t, o, y), h = (...q) => this.ink.hard(set, ...q);
+		h(P(t0, o0, y1), P(t1, o0, y1), P(t1, o1, y1), P(t0, o1, y1));
+		for (const o of [o0, o1]) h(P(t0, o, y0), P(t1, o, y0), P(t1, o, y1), P(t0, o, y1));
+		for (const t of [t0, t1]) h(P(t, o0, y0), P(t, o1, y0), P(t, o1, y1), P(t, o0, y1));
+	}
 	/** A level face with openings: seen from above, or from below with `under`. */
 	plate(set, rect, holes, y, look, under = false, hard = true) {
 		for (const [t0, t1, o0, o1] of pieces(rect, holes)) {
@@ -386,7 +393,7 @@ class Frame {
 		const h = w / 2, P = (q, o, y) => this.P(q[0], q[1] + o, q[2] + y);
 		for (const [o0, y0, o1, y1, n] of [[-h, h, h, h, [0, 1, 0]], [-h, -h, h, -h, [0, -1, 0]], [-h, -h, -h, h, this.N(0, -1, 0)], [h, -h, h, h, this.N(0, 1, 0)]]) this.ink.quad(set, P(a, o0, y0), P(b, o0, y0), P(b, o1, y1), P(a, o1, y1), look, n);
 	}
-	label(set, k, t, at, n, more = {}) { const p = this.P(...at); this.ink.at(set, p).labels.push({ k, t, p: p.map(r2), f: [r3(n[0]), r3(n[2])], ...more }); }
+	label(set, k, t, at, n, more = {}) { const p = this.P(...at); this.ink.at(set, p).labels.push({ k, t, p: p.map(r3), f: [r3(n[0]), r3(n[2])], ...more }); }
 }
 
 // Looks: colour, pattern (0 matt, 1 tile, 2 concrete, 3 lit, 4 metal, 5 stones, 6 domes, 7 floor), light of its own.
@@ -452,8 +459,12 @@ function shell(ink, line) {
 	const zone = (s) => line.zones.some((z) => s > z.c0 - 8 && s < z.c1 + 8);
 	let was = line.kindAt(line.from + 1), n = Math.round((line.to - line.from) / STEP);
 	for (let i = 0; i < n; i++) {
-		const s0 = line.from + i * STEP, s1 = s0 + STEP, m = s0 + STEP / 2, a = seen(s0), b = seen(s1), kind = line.kindAt(m), S = inside(m), n0 = [a.r[0], 0, a.r[1]], neg = n0.map((v) => -v);
-		const pool = (s) => T_ + 0.2 * Math.max(0, Math.cos(Math.PI * s / 10)), la = pool(i * STEP), lb = pool((i + 1) * STEP), l4 = [la, lb, lb, la];
+		const g0 = line.from + i * STEP, kind = line.kindAt(g0 + STEP / 2);
+		// A piece that reaches into a station is cut in two there: each side has its own walls and roof, with no gap between.
+		const cuts = [g0, ...line.stations.flatMap((S) => [S.s - HALF_STATION, S.s + HALF_STATION]).filter((s) => s > g0 + 0.01 && s < g0 + STEP - 0.01).sort((p, q) => p - q), g0 + STEP];
+		for (let c = 0; c < cuts.length - 1; c++) {
+		const s0 = cuts[c], s1 = cuts[c + 1], m = (s0 + s1) / 2, a = seen(s0), b = seen(s1), S = inside(m), n0 = [a.r[0], 0, a.r[1]], neg = n0.map((v) => -v);
+		const pool = (s) => T_ + 0.2 * Math.max(0, Math.cos(Math.PI * (s - line.from) / 10)), la = pool(s0), lb = pool(s1), l4 = [la, lb, lb, la];
 		const wa = a.h + 2.25, wb = b.h + 2.25;
 		if (kind !== 'open') {
 			const set = kind === 'box' ? 'd' : 'u', side = S && S.kind === 'side', L = side ? 7.22 : 0;
@@ -469,8 +480,8 @@ function shell(ink, line) {
 			if (kind === 'box' && !S) {
 				ink.quad(set, at(a, -wa, a.y + ROOF), at(b, -wb, b.y + ROOF), at(b, wb, b.y + ROOF), at(a, wa, a.y + ROOF), [...SOOT(0).slice(0, 4), l4.map((v) => v * 0.7)], [0, -1, 0], true);
 				const F = new Frame(ink, a.q.p, a.q.d, a.y);
-				if (i % 4 === 0) for (const k of [1, -1]) F.box('d', -0.5, 0.5, k * wa - 0.06 - k * 0.06, k * wa + 0.06 - k * 0.06, 3.0, 3.12, LAMP, { hard: false });
-				if (!zone(m) && a.h < 2.6 && b.h < 2.6) { F.box('d', -0.16, 0.16, -0.16, 0.16, -0.5, ROOF, [...CONC(0).slice(0, 4), la + 0.03], { skip: 'tu' }); }
+				if (i % 4 === 0 && !c) for (const k of [1, -1]) F.box('d', -0.5, 0.5, k * wa - 0.06 - k * 0.06, k * wa + 0.06 - k * 0.06, 3.0, 3.12, LAMP, { hard: false });
+				if (!c && !zone(m) && a.h < 2.6 && b.h < 2.6) { F.box('d', -0.16, 0.16, -0.16, 0.16, -0.5, ROOF, [...CONC(0).slice(0, 4), la + 0.03], { skip: 'tu' }); }
 				// Cables along the walls.
 				for (const k of [1, -1]) for (const y of [2.1, 2.3, 2.5]) ink.quad('d', at(a, k * (wa - 0.07), a.y + y), at(b, k * (wb - 0.07), b.y + y), at(b, k * (wb - 0.07), b.y + y + 0.09), at(a, k * (wa - 0.07), a.y + y + 0.09), [...DARK(0).slice(0, 4), l4.map((v) => v * 0.8)], k > 0 ? neg : n0);
 			}
@@ -488,9 +499,10 @@ function shell(ink, line) {
 				ink.hard('u', at(a, o, a.y - 0.6), at(b, o1, b.y - 0.6), at(b, o1, b.y + 1.5), at(a, o, a.y + 1.5));
 			}
 		}
+		}
 		if (kind !== was) {
 			// The mouth of the tunnel.
-			if (was === 'box' || kind === 'box') { const c = a, top = c.g + 1.1; for (const m2 of [1, -1]) ink.quad('u', at(c, -wa - 0.3, c.y + ROOF), at(c, wa + 0.3, c.y + ROOF), at(c, wa + 0.3, top), at(c, -wa - 0.3, top), CONC(0), [c.q.d[0] * m2, 0, c.q.d[1] * m2], true); }
+			if (was === 'box' || kind === 'box') { const c = seen(g0), wa = c.h + 2.25, top = c.g + 1.1; for (const m2 of [1, -1]) ink.quad('u', at(c, -wa - 0.3, c.y + ROOF), at(c, wa + 0.3, c.y + ROOF), at(c, wa + 0.3, top), at(c, -wa - 0.3, top), CONC(0), [c.q.d[0] * m2, 0, c.q.d[1] * m2], true); }
 			was = kind;
 		}
 	}
@@ -546,13 +558,15 @@ function station(ink, S, M, lines) {
 			F.box(set, -H, H, Math.min(e, e - inw * 0.03), Math.max(e, e - inw * 0.03), PLATFORM - 0.12, PLATFORM + 0.004, [0.85, 0.85, 0.82, 0, l], { hard: false, skip: '-+' });
 		}
 		for (const m of [1, -1]) F.wall(set, o0, o1, -0.5, PLATFORM, m * H, m, CONC(l * 0.5), [], true);
-		// Benches, bins and the line's own colour on the columns.
-		const mid = island ? 0 : (o0 + o1) / 2 + Math.sign(o0 + o1) * 1.1;
-		for (const t of [-40, -28, 28, 40]) {
-			F.box(set, t - 0.9, t + 0.9, mid - 0.24, mid + 0.24, PLATFORM + 0.42, PLATFORM + 0.47, [0.33, 0.20, 0.10, 0, l]);
-			for (const q of [-0.7, 0.7]) F.box(set, t + q - 0.04, t + q + 0.04, mid - 0.2, mid + 0.2, PLATFORM, PLATFORM + 0.42, DARK(l), { hard: false, skip: 'tu' });
+		// Benches against the wall, or back to back down the middle, bins between them, and a map of the line.
+		const wall = Math.sign(o0 + o1), mid = island ? 0 : wall * 6.82, clear = (t, w) => !S.open || !S.ways.some((q) => { const e = q.mouth < 0 ? 1 : -1; return t + w > Math.min(q.mouth - 2, q.mouth + e * 12) && t - w < Math.max(q.mouth + 2, q.mouth + e * 12); });
+		for (const t of [-41, -35, -28.5, 28.5, 35, 41]) if (clear(t, 1)) bench(F, set, t, mid, wall, l);
+		for (const t of [-31.6, 31.6]) if (clear(t, 0.4)) {
+			F.box(set, t - 0.24, t + 0.24, mid - 0.24, mid + 0.24, PLATFORM, PLATFORM + 0.82, DARK(l));
+			F.box(set, t - 0.27, t + 0.27, mid - 0.27, mid + 0.27, PLATFORM + 0.82, PLATFORM + 0.9, STEEL(l), { hard: false });
+			F.box(set, t - 0.13, t + 0.13, mid - 0.13, mid + 0.13, PLATFORM + 0.9, PLATFORM + 0.904, [0.01, 0.01, 0.01, 0, 0], { hard: false, skip: 'ulr-+' });
 		}
-		F.box(set, 24.2, 24.75, mid - 0.27, mid + 0.27, PLATFORM, PLATFORM + 0.95, DARK(l), { skip: 'u' });
+		for (const t of [-24.6, 24.6]) if (clear(t, 0.8)) lineMap(F, set, t, island ? 0 : wall * 7.17, wall, line, S, col, l);
 	}
 	const rise = S.open ? BRIDGE : MEZZ, topT = 8, run = (rise - PLATFORM) / SLOPE, stairs = [];
 	if (!deep) {
@@ -582,9 +596,10 @@ function station(ink, S, M, lines) {
 	F.plate(set, [-H, H, -W, W], over, ROOF, [0.66, 0.66, 0.63, 2, l * 0.9], true);
 	if (!island) for (const m of [1, -1]) F.wall(set, -H, H, -0.5, ROOF, m * W, -m, TILE(l));
 	for (const m of [1, -1]) {
-		const y0 = 2.75, y1 = 3.25, o = m * (W - 0.03);
+		const y0 = 2.3, y1 = 3.1, o = m * (W - 0.03);
 		F.box(set, -H, H, Math.min(o, o - m * 0.02), Math.max(o, o - m * 0.02), y0, y1, [...col, 1, l * 1.2], { hard: false, skip: 'tu-+' });
-		for (let t = -40; t <= 40; t += 16) F.label(set, 'wall', S.name, [t, o - m * 0.04, 3.0], F.N(0, -m, 0), { c: '#ffffff', h: 0.30 });
+		// Low enough to read from inside a train.
+		for (const t of [-34, 0, 34]) F.label(set, 'wall', S.name, [t, o - m * 0.04, 2.7], F.N(0, -m, 0), { c: '#ffffff', h: 0.48 });
 		// Where the tunnel is narrower than the station.
 		if (!island) for (const e of [1, -1]) F.wall(set, Math.min(m * 4.35, m * W), Math.max(m * 4.35, m * W), -0.5, ROOF, e * H, -e, TILE(l), [], true);
 	}
@@ -603,6 +618,7 @@ function station(ink, S, M, lines) {
 	}
 	if (island) for (const t of [-22, 22]) hang(F, set, t, 0, 3.55, `${ends[0]}`, `${ends[1]}`, l);
 	else for (const m of [1, -1]) for (const t of [-22, 22]) { const o = m * 5.2; F.box(set, t - 0.05, t + 0.05, o - 1.5, o + 1.5, 3.55, 3.95, [0.03, 0.035, 0.04, 4, 0.3], { hard: false }); for (const e of [1, -1]) F.label(set, 'hang', `To ${ends[m > 0 ? 1 : 0]}`, [t + e * 0.06, o, 3.75], F.N(e, 0, 0), { c: '#ffffff', h: 0.2 }); }
+	for (const t of [-31, 31]) for (const m of [1, -1]) nextTrain(F, set, t, m * (island ? 2.0 : 5.0), 3.5, S, m, ROOF);
 	if (deep) return;
 	// ------------------------------------------------ the hall above: from the street to the stairs
 	const Y = rise, C = rise + 2.9, w = island ? 7.5 : 7.2, half = Math.max(17, ...S.ways.map((q) => Math.abs(q.mouth) + 2.6)), doors = (m) => S.ways.filter((q) => Math.sign(q.E) === m).map((q) => [q.mouth - 2.1, q.mouth + 2.1, Y - 0.01, Y + 2.7]);
@@ -662,6 +678,43 @@ function station(ink, S, M, lines) {
 /** Where the paddles of the fare gates are, for the game to open. */
 function gates(S, F, q, y, o) { for (const t of [-1.5, -0.5, 0.5, 1.5]) (S.gates ||= []).push([F.P(q.mouth + t, o, y).map(r2)]); }
 
+/** A bench with a back: along a wall (`m` is the side it is on), or with a seat each way. */
+function bench(F, set, t, o, m, l) {
+	const wood = [0.33, 0.20, 0.10, 0, l];
+	for (const k of m ? [-m] : [1, -1]) {
+		const a = o + k * 0.06, b = o + k * (m ? 0.52 : 0.46);
+		for (let i = 0; i < 3; i++) { const q0 = a + (b - a) * (i + 0.1) / 3, q1 = a + (b - a) * (i + 0.9) / 3; F.box(set, t - 0.95, t + 0.95, Math.min(q0, q1), Math.max(q0, q1), PLATFORM + 0.43, PLATFORM + 0.47, wood, { hard: false }); }
+		for (const y of [0.62, 0.78]) F.box(set, t - 0.95, t + 0.95, Math.min(a, a + k * 0.03), Math.max(a, a + k * 0.03), PLATFORM + y, PLATFORM + y + 0.12, wood, { hard: false });
+	}
+	const lo = m ? Math.min(o, o - m * 0.5) : o - 0.44, hi = m ? Math.max(o, o - m * 0.5) : o + 0.44;
+	for (const q of [-0.8, 0.8]) { F.box(set, t + q - 0.03, t + q + 0.03, lo, hi, PLATFORM, PLATFORM + 0.43, DARK(l), { hard: false, skip: 'tu' }); F.box(set, t + q - 0.03, t + q + 0.03, o - 0.03, o + 0.03, PLATFORM + 0.43, PLATFORM + 0.92, DARK(l), { hard: false, skip: 'u' }); }
+	F.hardBox(set, t - 0.95, t + 0.95, lo, hi, PLATFORM, PLATFORM + 0.9);
+}
+
+/** The stations of the line from one end to the other, on the wall or on a board that stands free. */
+function lineMap(F, set, t, o, m, line, S, col, l) {
+	const y = PLATFORM + 0.75, all = line.stations, pitch = 1.22 / (all.length - 1), top = y + 1.32;
+	F.box(set, t - 0.62, t + 0.62, o - 0.035, o + 0.035, y, y + 1.6, DARK(l), { hard: !m });
+	if (!m) for (const q of [-0.55, 0.55]) F.box(set, t + q - 0.03, t + q + 0.03, o - 0.03, o + 0.03, PLATFORM, y, DARK(l), { skip: 'tu' });
+	for (const k of m ? [-m] : [1, -1]) {
+		// To the left as one looks at it is this way along the platform.
+		const L = -k, at = (x0, x1, y0, y1, out, look) => { const p = o + k * 0.035, q = p + k * out; F.box(set, Math.min(t + L * x0, t + L * x1), Math.max(t + L * x0, t + L * x1), Math.min(p, q), Math.max(p, q), y0, y1, look, { hard: false, skip: k > 0 ? 'tul-+' : 'tur-+' }); };
+		at(-0.58, 0.58, y + 0.04, y + 1.56, 0.003, [0.80, 0.80, 0.77, 0, l * 1.1]);
+		at(-0.58, 0.58, y + 1.40, y + 1.56, 0.006, [...col, 0, l * 1.2]);
+		at(0.42, 0.46, top - 1.22, top, 0.006, [...col, 0, l * 1.2]);
+		all.forEach((q, i) => { const here = q === S, r = here ? 0.042 : 0.026, h = top - i * pitch; at(0.44 - r, 0.44 + r, h - r, h + r, here ? 0.012 : 0.009, here ? [0.95, 0.35, 0.02, 0, l * 1.2] : [0.02, 0.02, 0.02, 0, l]); });
+		F.label(set, 'map', all.map((q) => q.name).join('\n'), [t + L * 0.36, o + k * 0.045, top - 0.61], F.N(0, k, 0), { c: '#1b1e22', h: 0.05, v: r3(pitch) });
+		F.label(set, 'map', `${line.name.toUpperCase()}`, [t + L * 0.54, o + k * 0.045, y + 1.48], F.N(0, k, 0), { c: '#ffffff', h: 0.075, v: 0.1 });
+	}
+}
+
+/** When the next trains come: the game writes it (`next` labels), for the side whose trains go `way`. */
+function nextTrain(F, set, t, o, y, S, way, under) {
+	F.box(set, t - 0.07, t + 0.07, o - 1.4, o + 1.4, y, y + 0.56, [0.015, 0.016, 0.018, 4, 0.2], { hard: false });
+	for (const q of [-1.1, 1.1]) F.box(set, t - 0.02, t + 0.02, o + q - 0.02, o + q + 0.02, y + 0.56, under, STEEL(0.3), { hard: false, skip: 'tu' });
+	for (const e of [1, -1]) F.label(set, 'next', '', [t + e * 0.085, o, y + 0.28], F.N(e, 0, 0), { c: '#ffb040', h: 0.17, s: S.id, way });
+}
+
 /** A board over the platform with a way each side: seen looking one way or the other, each name stays over its own track. */
 function hang(F, set, t, o, y, left, rightName, l) {
 	F.box(set, t - 0.05, t + 0.05, o - 3.4, o + 3.4, y, y + 0.42, [0.03, 0.035, 0.04, 4, l * 0.6], { hard: false });
@@ -712,6 +765,7 @@ function openStation(ink, F, S, M, stairs, col, ends) {
 	}
 	for (const t of [-40, 40]) { F.box('u', t - 0.05, t + 0.05, -1.7, 1.7, PLATFORM + 2.2, PLATFORM + 2.6, [...col, 4, 0.2], { hard: false }); F.box('u', t - 0.05, t + 0.05, -0.06, 0.06, PLATFORM, PLATFORM + 2.2, DARK(0), { skip: 'tu' }); for (const e of [1, -1]) F.label('u', 'hang', S.name, [t + e * 0.06, 0, PLATFORM + 2.4], F.N(e, 0, 0), { c: '#ffffff', h: 0.24 }); }
 	hangOpen(F, a, ends);
+	{ const t = a > 0 ? -26 : 26; for (const m of [1, -1]) nextTrain(F, 'u', t, m * 1.45, PLATFORM + 2.45, S, m, PLATFORM + 3.2); }
 	// Over the tracks and the railroad to the street.
 	const o0 = -1.5, o1 = w.E + 1.4, G = 1.7, end = tc + q * G, far = tc - q * G, lo = tc - G, hi = tc + G;
 	F.plate('u', [lo, hi, o0, o1], [], Y, FLOOR(0.1));

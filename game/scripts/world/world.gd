@@ -5,6 +5,9 @@ extends Node3D
 ## meshes on worker threads; the main thread only adds the finished nodes, a few each frame.
 
 const FAR_KEEP := 1.12
+## The light versions come this many squares wide, joined into one: hundreds of small meshes cost more to call for
+## than to draw. Only near the detailed squares are they apart, so that each can make way for its detailed one.
+const BLOCK := 4
 
 var info: Dictionary
 ## The street network: nodes, edges, lanes and signals, as the builder wrote it.
@@ -29,7 +32,8 @@ static func black_out(lamps: Node) -> void:
 var deep := false                   # nobody up here to see it: only what is right around is kept
 
 var _near := {}        # key -> Node3D, or true while loading
-var _far := {}
+var _far := {}         # block -> Node3D, its squares apart or joined, or true while loading
+var _apart := {}       # square -> its light version, where the block's squares are apart
 var _late := {}        # key -> what changed there meanwhile
 var _done: Array = []  # finished on a thread, waiting to be added
 var _lock := Mutex.new()
@@ -37,7 +41,6 @@ var _plain := {}       # key -> the same for a square that is only solid, round 
 var _far_index := {}   # key -> where its light version is in the file
 var _seen_from := Vector3.INF       # where the focus was when the squares were last gone through
 var _seen_with := Vector3i.ZERO
-var _far_from := Vector3.INF         # and when the light ones were
 var _far_file: FileAccess
 var _far_lock := Mutex.new()
 var _prefabs := {}     # name -> [Mesh, reach]
@@ -50,6 +53,7 @@ var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
 const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0}
+const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
 ## What the power company and the other crews can take down or put up.
 const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
 	"hydrant", "manhole", "sign_stop"]
@@ -78,8 +82,8 @@ func setup(map: Dictionary) -> void:
 		pf.seek(int(at[0]))
 		var m := PackFile.open(pf.get_buffer(int(at[1]))).mesh([], {"flat": "house"} if name.begins_with("house") else {})
 		_prefabs[name] = m
-	for kind: String in ["sedan", "suv", "pickup", "van"]:
-		_prefabs["car_" + kind] = Vehicles.mesh(kind)
+	for kind in PARKED:
+		_prefabs["car_" + kind] = Vehicles.plain(kind)
 
 
 func _exit_tree() -> void:
@@ -100,6 +104,7 @@ func _exit_tree() -> void:
 	_rising.clear()
 	_done.clear()
 	_busy = 0
+	CarView.parked = []
 
 
 func key_at(p: Vector3) -> Vector2i:
@@ -136,6 +141,7 @@ func _process(delta: float) -> void:
 		_look = 0.2
 		refresh()
 		_lamp_shadows()
+		_parked()
 	if GameState.night > 0.05:
 		var t := fposmod(Time.get_ticks_msec() / 1000.0, 3600.0)
 		RenderingServer.global_shader_parameter_set("grid_time", t)
@@ -173,9 +179,13 @@ func relight(k: Vector2i, lines := false) -> void:
 		root.get_node("Lines").mesh = grid.wires(k)
 
 
+static func gone_key(prefab: String, at: Vector3) -> String:
+	return "%s %d %d" % [prefab, roundi(at.x * 4.0), roundi(at.z * 4.0)]
+
+
 ## Takes away something the builder put up, or brings it back: a pole that is broken, a cabinet.
 func set_shown(prefab: String, at: Vector3, on: bool) -> void:
-	var id := "%s %d %d" % [prefab, roundi(at.x * 4.0), roundi(at.z * 4.0)]
+	var id := gone_key(prefab, at)
 	if on:
 		grid.set_hidden(id, [])
 	else:
@@ -184,7 +194,7 @@ func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 	var root: Variant = _near.get(k)
 	if root != null and not root is Node3D:
 		_late.get_or_add(k, {}).get_or_add("props", {})[id] = [prefab, at, on]
-	if root is Node3D and root.has_node(prefab):
+	if root is Node3D and root.has_node(prefab) and root.get_node(prefab) is MultiMeshInstance3D and root.get_node(prefab).has_meta("data"):
 		_hide(root.get_node(prefab), at, on)
 
 
@@ -231,7 +241,53 @@ static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
 	for i in data.size() / 16:
 		var o := i * 16
 		if absf(data[o + 3] - at.x) < 0.3 and absf(data[o + 11] - at.z) < 0.3:
-			mmi.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3(data[o], data[o + 4], data[o + 8]), Vector3(data[o + 1], data[o + 5], data[o + 9]), Vector3(data[o + 2], data[o + 6], data[o + 10])), Vector3(data[o + 3], data[o + 7], data[o + 11])) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+			mmi.multimesh.set_instance_transform(i, _placed(data, o) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+
+
+## The parked cars near the eye are drawn in full, by CarView, and taken out of their square meanwhile.
+var _close_up := {}                 # [square, kind, number] -> what CarView has of it
+var _park_eye := Vector3.INF
+var _park_reach := 0.0
+
+func _parked() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam else focus
+	var reach := CarView.reach(cam)
+	if eye.distance_to(_park_eye) < 2.0 and absf(reach - _park_reach) < 1.0:
+		return
+	_park_eye = eye
+	_park_reach = reach
+	var now := {}
+	var room := {}
+	var at := Vector2(eye.x, eye.z)
+	for k: Vector2i in _near:
+		if not _near[k] is Node3D or not Rect2(k.x * chunk - half, k.y * chunk - half, chunk, chunk).grow(reach).has_point(at):
+			continue
+		for kind: String in PARKED:
+			var mmi: MultiMeshInstance3D = _near[k].get_node_or_null("car_" + kind)
+			if mmi == null:
+				continue
+			var data: PackedFloat32Array = mmi.get_meta("data")
+			for i in data.size() / 16:
+				var o := i * 16
+				if Vector3(data[o + 3], data[o + 7], data[o + 11]).distance_squared_to(eye) > reach * reach or room.get(kind, 0) > CarView.MOST / 2:
+					continue
+				room[kind] = room.get(kind, 0) + 1
+				var id := [k, kind, i]
+				if _close_up.has(id):
+					now[id] = _close_up[id]
+					continue
+				now[id] = [kind, _placed(data, o), Color(data[o + 12], data[o + 13], data[o + 14], data[o + 15])]
+				mmi.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), now[id][1].origin - Vector3(0, 20, 0)))
+	for id: Array in _close_up:
+		if not now.has(id) and _near.get(id[0]) is Node3D:
+			(_near[id[0]].get_node("car_" + id[1]) as MultiMeshInstance3D).multimesh.set_instance_transform(id[2], _close_up[id][1])
+	_close_up = now
+	CarView.parked = now.values()
+
+
+static func _placed(data: PackedFloat32Array, o: int) -> Transform3D:
+	return Transform3D(Basis(Vector3(data[o], data[o + 4], data[o + 8]), Vector3(data[o + 1], data[o + 5], data[o + 9]), Vector3(data[o + 2], data[o + 6], data[o + 10])), Vector3(data[o + 3], data[o + 7], data[o + 11]))
 
 
 ## Only the lamps nearest the player throw shadows, and a lamp keeps its shadow until another is clearly nearer.
@@ -263,7 +319,7 @@ func refresh() -> void:
 	if not foci.list.is_empty() or not _plain.is_empty():
 		_refresh_plain()
 	var r := 1 if deep else GameState.view_chunks
-	var fr := 0 if deep else ceili(far_distance / chunk)
+	var fr := 0 if deep else ceili(far_distance / chunk / BLOCK)
 	# Standing about, there is nothing new: every square within reach is there or on its way.
 	if _seen_from.distance_squared_to(focus) < 64.0 and _seen_with == Vector3i(r, fr, foci.list.size()):
 		return
@@ -271,8 +327,6 @@ func refresh() -> void:
 	if _busy >= 12:
 		return
 	_seen_from = focus
-	if _seen_with != Vector3i(r, fr, foci.list.size()):
-		_far_from = Vector3.INF
 	_seen_with = Vector3i(r, fr, foci.list.size())
 	var at := key_at(focus)
 	var want: Array = []
@@ -286,33 +340,65 @@ func refresh() -> void:
 	for k: Vector2i in _near.keys():
 		if _near[k] is Node3D and _distance(k) > (r + 0.6) * chunk:
 			_leave(k)
-			if _far.get(k) is Node3D:
-				_far[k].visible = true
-	# There are a thousand of the light ones, and out in the haze a few steps make no difference.
-	if _far_from.distance_squared_to(focus) < 1600.0:
-		fr = -1
-	else:
-		_far_from = focus
+			if _apart.has(k):
+				_apart[k].visible = true
+	var mid := Vector2i((Vector2(at) / BLOCK).floor())
 	for j in range(-fr, fr + 1):
 		for i in range(-fr, fr + 1):
-			var k := at + Vector2i(i, j)
-			if not _far.has(k) and _far_index.has(k):
-				var d := _distance(k)
-				if d < far_distance:
-					want.append([d + 300.0, k, false])
-	for k: Vector2i in _far.keys() if fr >= 0 else []:
-		if _far[k] is Node3D and _distance(k) > far_distance * FAR_KEEP:
-			_far[k].queue_free()
+			var k := mid + Vector2i(i, j)
+			var d := _distance(k * BLOCK, BLOCK)
+			if d >= far_distance or _far.has(k) and not _far[k] is Node3D:
+				continue
+			var joined: bool = _far.has(k) and _far[k] is MeshInstance3D
+			if not _far.has(k) and _any(k) or joined and d < (r + 1.0) * chunk or _far.has(k) and not joined and d > (r + 2.0) * chunk:
+				want.append([d + 300.0, k, false])
+	for k: Vector2i in _far.keys():
+		if _far[k] is Node3D and _distance(k * BLOCK, BLOCK) > far_distance * FAR_KEEP:
+			_drop_block(k)
 			_far.erase(k)
 	want.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for w in want:
 		if _busy >= 12:
 			_seen_from = Vector3.INF
-			_far_from = Vector3.INF
 			break
 		_busy += 1
-		(_near if w[2] else _far)[w[1]] = true
-		_tasks.append(WorkerThreadPool.add_task(_load.bind(w[1], w[2]), w[0] < chunk))
+		if w[2]:
+			_near[w[1]] = true
+		elif _far.has(w[1]):
+			_changing[w[1]] = _far[w[1]]     # the old one stays until the new one is there
+			_far[w[1]] = true
+		else:
+			_far[w[1]] = true
+		_tasks.append(WorkerThreadPool.add_task(_load.bind(w[1], w[2], not w[2] and w[0] - 300.0 > (r + 1.5) * chunk), w[0] < chunk))
+
+
+var _changing := {}    # block -> what is shown of it while it is made anew
+
+func _drop_block(k: Vector2i) -> void:
+	var old: Node3D = _changing.get(k) if _changing.has(k) else _far[k]
+	_changing.erase(k)
+	for i in BLOCK * BLOCK:
+		_apart.erase(k * BLOCK + Vector2i(i % BLOCK, i / BLOCK))
+	old.queue_free()
+
+
+func _any(k: Vector2i) -> bool:
+	for i in BLOCK * BLOCK:
+		if _far_index.has(k * BLOCK + Vector2i(i % BLOCK, i / BLOCK)):
+			return true
+	return false
+
+
+## From the focus to the nearest side of a square, or of several.
+func _distance(k: Vector2i, wide := 1) -> float:
+	return _from(k, focus, wide)
+
+
+func _from(k: Vector2i, p: Vector3, wide := 1) -> float:
+	var x := k.x * chunk - half
+	var z := k.y * chunk - half
+	var w := chunk * wide
+	return Vector2(maxf(maxf(x - p.x, p.x - x - w), 0.0), maxf(maxf(z - p.z, p.z - z - w), 0.0)).length()
 
 
 ## A square the player has left. Where somebody else is near, what is solid in it stays.
@@ -341,7 +427,7 @@ func _refresh_plain() -> void:
 		for j in range(-2, 3):
 			for i in range(-2, 3):
 				var k := at + Vector2i(i, j)
-				if _busy < 12 and not _plain.has(k) and not _near.has(k) and _far_index.has(k) and _apart(k, o.at) < PLAIN:
+				if _busy < 12 and not _plain.has(k) and not _near.has(k) and _far_index.has(k) and _from(k, o.at) < PLAIN:
 					_busy += 1
 					_plain[k] = true
 					_tasks.append(WorkerThreadPool.add_task(_load_plain.bind(k)))
@@ -368,19 +454,8 @@ func _load_plain(k: Vector2i) -> void:
 func _gap(k: Vector2i) -> float:
 	var best := INF
 	for o in foci.list:
-		best = minf(best, _apart(k, o.at))
+		best = minf(best, _from(k, o.at))
 	return best
-
-
-## From the focus to the nearest side of a square.
-func _distance(k: Vector2i) -> float:
-	return _apart(k, focus)
-
-
-func _apart(k: Vector2i, p: Vector3) -> float:
-	var x := k.x * chunk - half
-	var z := k.y * chunk - half
-	return Vector2(maxf(maxf(x - p.x, p.x - x - chunk), 0.0), maxf(maxf(z - p.z, p.z - z - chunk), 0.0)).length()
 
 
 func _add_some(n: int) -> void:
@@ -410,8 +485,13 @@ func _add_some(n: int) -> void:
 			_rising.append([k, d[2], d[2].get_meta("solids"), d[2].get_meta("labels").duplicate(), d.size() > 3])
 		else:
 			add_child(d[2])
+			if _changing.has(k):
+				_drop_block(k)
 			_far[k] = d[2]
-			d[2].visible = not (_near.get(k) is Node3D)
+			for c: Node3D in d[2].get_children():
+				var q: Vector2i = c.get_meta("square")
+				_apart[q] = c
+				c.visible = not (_near.get(q) is Node3D)
 
 
 ## Squares that are in the tree, still out of sight, while what is solid in them and their lettering are put in: [square,
@@ -450,29 +530,45 @@ func _in_place(k: Vector2i, node: Node3D, plain: bool) -> void:
 	_near[k] = node
 	_catch_up(k)
 	grass.add(k, node.get_meta("lawns"))
-	if _far.get(k) is Node3D:
-		_far[k].visible = false
+	_park_eye = Vector3.INF
+	if _apart.has(k):
+		_apart[k].visible = false
 
 
 # ---------------------------------------------------------------- on worker threads
 
-func _load(k: Vector2i, near: bool) -> void:
+func _load(k: Vector2i, near: bool, joined: bool) -> void:
 	var node: Node3D = null
 	if _alive:
-		node = _near_node(k) if near else _far_node(k)
+		node = _near_node(k) if near else _far_node(k, joined)
 	_lock.lock()
 	_done.append([k, near, node])
 	_lock.unlock()
 
 
-func _far_node(k: Vector2i) -> Node3D:
-	var at: Array = _far_index[k]
-	_far_lock.lock()
-	_far_file.seek(int(at[0]))
-	var bytes := _far_file.get_buffer(int(at[1]))
-	_far_lock.unlock()
+func _far_node(k: Vector2i, joined: bool) -> Node3D:
+	var root: Node3D = null if joined else Node3D.new()
+	var files: Array[PackFile] = []
+	for i in BLOCK * BLOCK:
+		var q := k * BLOCK + Vector2i(i % BLOCK, i / BLOCK)
+		var at: Array = _far_index.get(q, [])
+		if at.is_empty():
+			continue
+		_far_lock.lock()
+		_far_file.seek(int(at[0]))
+		var bytes := _far_file.get_buffer(int(at[1]))
+		_far_lock.unlock()
+		files.append(PackFile.open(bytes))
+		if not joined:
+			var one := _light_mesh(files[-1].mesh())
+			one.set_meta("square", q)
+			root.add_child(one)
+	return _light_mesh(PackFile.joined(files)) if joined else root
+
+
+static func _light_mesh(m: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = PackFile.open(bytes).mesh()
+	mi.mesh = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
@@ -488,7 +584,7 @@ func _near_node(k: Vector2i) -> Node3D:
 	var flat := MeshInstance3D.new()
 	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "paint_green", "sealant", "wire"]
 	flat.mesh = f.mesh(FLAT)
-	root.set_meta("lawns", Grass.lawns(flat.mesh, f.head.surfaces.map(func(s: Dictionary) -> String: return s.mat).filter(func(m: String) -> bool: return m in FLAT)))
+	root.set_meta("lawns", Grass.lawns(f))
 	flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(flat)
 	var built := MeshInstance3D.new()
@@ -513,6 +609,9 @@ func _near_node(k: Vector2i) -> Node3D:
 		if REACH.has(name):
 			mmi.visibility_range_end = REACH[name] + 140.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if REACH[name] < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if name.begins_with("car_"):
+			mmi.name = name
+			mmi.set_meta("data", data)
 		if name in POSTS:
 			mmi.name = name
 			mmi.set_meta("data", data)

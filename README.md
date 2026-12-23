@@ -31,8 +31,9 @@ While a site is down, your own phone shows it.
 
 **Sanitation.** Four garbage trucks stand in the Public Works Yard: a rear loader, a small old one for tight
 streets, a side loader with an arm and a front loader with forks. Drive a round of real houses, look under the
-lids, throw bags and sofas into the hopper and work the levers while it crushes them, then weigh in and push
-the load out at the transfer station. The hoses, the air and the latches of the trucks are yours to mend.
+lids, throw bags and sofas into the hopper and work the levers while it crushes them: boards snap, bags burst
+and couches fold, and you can watch from beside the truck or through its hopper camera. Then weigh in and push the
+load out at the transfer station. The hoses, the air and the latches of the trucks are yours to mend.
 
 **City bus driver.** Walk round your bus at the garage and write up what is wrong with it, then take it out on one of
 five routes. Roll in close to the curb, open the doors, put the ramp down for a wheelchair, lower the step for somebody
@@ -42,6 +43,11 @@ closed street means a detour, and a bus that will not go on means the parking br
 **Road crew.** Close a lane with signs and cones, then fill a pothole with hot asphalt and press it flat, seal
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
+
+**Work zone crew.** Make the street safe for everybody else. Read the job sheet, set out the signs, the taper and the
+cones, and measure them against the speed limit. Find what the night crew left wrong, take a zone down in the right
+order, or shield a moving crew with the arrow board and the attenuator. Or take the STOP/SLOW paddle: send two
+directions through one lane, with a radio to the far end, and keep both lines short. Cars do what your paddle says.
 
 **Recovery operator.** Drive a flatbed or a wrecker for Hookstone Recovery, on the police rotation. Warn traffic,
 write down the damage, then winch the wreck up the tilted bed and strap it down: wheels roll, drag or slide as
@@ -91,6 +97,10 @@ diesel. The Fuel page on the phone finds the nearest one. If you do run dry, you
 brought out. Settings, Game, Fuel makes it stricter or turns it off.
 
 Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
+
+**What it needs** (estimates, until it has been run on such computers): a graphics chip of about 2020 such as Iris Xe,
+Vega 8 or M1, four cores and 8 GB of memory for 1080p on Low; an RTX 2060, RX 5600 XT or M1 Pro, six cores and 16 GB
+for 1440p on High. [docs/performance.md](docs/performance.md) has the budget behind it and how to measure it.
 
 Built with Godot 4.8.
 
@@ -210,6 +220,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/police` | the traffic detail: hand signals, the patrol car, crash scenes and road details |
 | `game/scripts/engine` | the firefighter: the engine and its pump, hose lines, air packs, the crew and the calls |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
+| `game/scripts/zone` | the work zone crew: layouts by the manual, flagging, the traffic control truck and the trade |
 | `game/scripts/tow` | the tow truck: its bed, winch, straps and wheel-lift, the calls, the impound lot, and the one that comes by itself |
 | `game/scripts/medic` | the paramedic: patients, treatment, the ambulance and the standing orders |
 | `game/scripts/winter` | snow and ice: the snow on every street, the plow truck, route sheets and the trade |

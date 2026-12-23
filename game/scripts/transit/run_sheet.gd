@@ -58,9 +58,15 @@ func skip(from: int, to_: int) -> void:
 		_step()
 
 
+## Whether the bus has come to the next stop. The clock is below nothing on the way to the first one, so the time does
+## not say.
+func here() -> bool:
+	return current().get("state", "") == "here"
+
+
 func arrive(t: float, gap: float) -> void:
 	var s := current()
-	if s.is_empty() or s.came >= 0.0:
+	if s.is_empty() or s.state == "here":
 		return
 	s.came = t
 	s.gap = gap
@@ -72,7 +78,7 @@ func depart(t: float) -> void:
 	if s.is_empty():
 		return
 	s.went = t
-	s.state = "served" if s.came >= 0.0 else "passed"
+	s.state = "served" if s.state == "here" else "passed"
 	_step()
 
 
@@ -137,9 +143,9 @@ func mark(notes: Array, defects := {}) -> int:
 			gaps += s.gap
 			if s.gap > CLOSE:
 				wide += 1
-		if s.timepoint and s.went >= 0.0 and not is_same(s, list[-1]) and s.went < s.t - EARLY:
+		if s.timepoint and s.state in ["served", "passed"] and not is_same(s, list[-1]) and s.went < s.t - EARLY:
 			early += 1
-		if s.timepoint and s.came >= 0.0 and s.came - excused > s.t + LATE:
+		if s.timepoint and s.state in ["served", "here"] and s.came - excused > s.t + LATE:
 			behind += 1
 	add.call(left * 5, 15, "Left %d %s waiting at the stop" % [left, "person" if left == 1 else "people"])
 	add.call(carried * 4, 8, "Drove past the stop %d %s had rung for" % [carried, "rider" if carried == 1 else "riders"])

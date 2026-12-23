@@ -664,7 +664,15 @@ function sideStrips(e, a, b, side, c, kerbed) {
 		face(c.kit.get('kerb'), P.g, P.k0, Q.k0, Q.g, [0, 0], [r[0], 0.05, r[1]]);
 		face(c.kit.get('kerb'), P.k0, P.k1, Q.k1, Q.k0, [1, 0], UPN);
 	}
-	if (e.sec.verge > 0) face(c.kit.get(paved && walk ? 'concrete' : 'grass'), kerbed ? P.k1 : P.g, P.v, Q.v, Q.k1, [0, 0]);
+	if (e.sec.verge > 0) {
+		// Grass, but not under the pad at a bus stop, where it would grow through.
+		const pad = transit?.pad(e, side), t = (s) => Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s || 1))), cut = pad ? [...new Set([0, t(pad[0]), t(pad[1]), 1])].sort((x, y) => x - y) : [0, 1];
+		const p0 = kerbed ? P.k1 : P.g, q0 = Q.k1, along = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
+		for (let i = 0; i < cut.length - 1; i++) {
+			const s = a.s + (b.s - a.s) * (cut[i] + cut[i + 1]) / 2, firm = pad && s > pad[0] && s < pad[1];
+			face(c.kit.get((paved && walk) || firm ? 'concrete' : 'grass'), along(p0, q0, cut[i]), along(P.v, Q.v, cut[i]), along(P.v, Q.v, cut[i + 1]), along(p0, q0, cut[i + 1]), [0, 0]);
+		}
+	}
 	if (e.sec.walk > 0) face(c.kit.get(walk ? 'concrete' : 'grass'), P.v, P.x, Q.x, Q.v, [0, 0]);
 	// Downtown the paving carries on to the building line.
 	const town = e.district === 'downtown' || e.district === 'mill';

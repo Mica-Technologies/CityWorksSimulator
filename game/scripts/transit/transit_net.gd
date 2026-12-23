@@ -13,6 +13,7 @@ var garage := ""
 var stops: Array = []               # {id, name, e, dir, s, p, h, zone, kerb, wait, sign, shelter, bench, timepoint, routes}
 var routes: Array = []              # {number, name, color, bus, dirs: [{to, length, legs, turn, stops: [{stop, d, t, timepoint}]}]}
 var lane_edges := {}                # edges whose curb lane is for buses
+var narrow := {}                    # keys of legs on streets where a long bus cannot get round the corners
 var net: Dictionary
 var _lanes_of := {}                 # edge * 2 + direction -> lane ids, from the middle out
 
@@ -51,6 +52,10 @@ func _read(d: Dictionary, world: Dictionary) -> void:
 			for x: Dictionary in q.stops:
 				x.stop = int(x.stop)
 		routes.append(r)
+	for i in net.edges.size():
+		if net.edges[i].cls == "local":
+			narrow[i * 2] = true
+			narrow[i * 2 + 1] = true
 	for i in net.lanes.size():
 		var l: Dictionary = net.lanes[i]
 		var k := int(l.e) * 2 + int(l.dir)

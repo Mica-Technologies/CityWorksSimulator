@@ -24,6 +24,15 @@ func _ready() -> void:
 	_leave()
 	_voice()
 	_train()
+	_rates()
+	_mix()
+	_parcels()
+	_till()
+	_careers()
+	_board()
+	_took()
+	_mates()
+	await _goodbye()
 	print("net wire: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -36,9 +45,9 @@ func _shapes() -> void:
 	var books := {"open": [{"uid": 5, "title": "Pothole"}], "money": 12.5, "done_count": 2, "stars_sum": 9, "standing": 50.0}
 	var good := {
 		"hello": {"version": "1", "map": "m", "name": "Bo", "trade": ""}, "no": "Full", "chat": "Hi", "trade": "road", "who": who,
-		"welcome": {"who": who, "saves": {}, "sites": Party._pack({}), "clock": [10.0, -1.0, 0, false]},
+		"welcome": {"who": who, "saves": {}, "sites": Party._pack({}), "clock": [10.0, -1.0, 0, []]},
 		"pose": [Vector3.ONE, 0.1, 0.2, false, true, at, "service", 0.0, false, [at, true, 3.0, 0.1, 0.0]],
-		"doing": ["", ""], "clock": [10.0, 600.0, 1, false], "folk": [[7, 3, Vector3.ONE, 0.2, false]],
+		"doing": ["", ""], "clock": [10.0, 600.0, 1, [Vector4(10, 20, 300, 1)]], "folk": [[7, 3, Vector3.ONE, 0.2, false]],
 		"wrecks": [[7, "sedan", 4.7, Color.RED, at]], "train": [0, "freight", 40.0, 1, 77], "site": [3, Party._pack({}), null],
 		"place": ["p1", Party._pack({})], "books": books, "add": ["road", {"money": 10.0, "done_count": 1}], "took": 5,
 		"save": ["road_career.json", "{}"], "task": ["Help", "Elm Street", Vector3.ONE], "desk": ["at", 4, "there"],
@@ -155,7 +164,7 @@ func _leave() -> void:
 	Party._sent["books"] = 5
 	Party._mine[4] = 1.0
 	Party.talk.on = true
-	Party._radio_held.resize(100)
+	Party._radio_held[5] = PackedFloat32Array([0.1])
 	Party.leave()
 	ok(Party._late.is_empty() and Party._books.is_empty() and Party._sent.is_empty() and Party._mine.is_empty() and Party._radio_held.is_empty(), "nothing is left over")
 	ok(not Party.talk.on, "and nobody is still talking")
@@ -189,6 +198,266 @@ func _voice() -> void:
 				jump = maxf(jump, absf(s[k] - s[k - 1]))
 			ok(jump < 0.075, "with no click in them: %.3f" % jump)
 			t.free()
+
+
+## So many of each kind and no more; a computer that was busy finds many at once and thinks no worse of anybody.
+func _rates() -> void:
+	var q := Rates.new()
+	var t := 100.0
+	# Everything a player really sends in a minute, and more, with the host standing still for five seconds in it.
+	var each := {"pose": 15.0, "cars": 60.0, "facts": 4.0, "voice": 25.0, "folk": 5.0, "riders": 5.0, "site": 45.0, "doing": 1.0, "books": 1.0, "scene": 10.0, "moves": 30.0, "place": 25.0, "desk": 5.0}
+	var lost := {}
+	for kind: String in each:
+		var n_ := int(each[kind] * 60.0)
+		for i in n_:
+			var at := t + i / float(each[kind])
+			if at > t + 20.0 and at < t + 25.0:
+				at = t + 25.0
+			if not q.take(7, kind, at):
+				lost[kind] = int(lost.get(kind, 0)) + 1
+	for kind: String in ["facts", "scene", "site", "place", "books", "desk", "doing"]:
+		ok(not lost.has(kind), "no %s of somebody who plays is dropped, though the host stood still: %s" % [kind, lost.get(kind, 0)])
+	ok(not q.far(7), "and they stay")
+	q.clear()
+	var let := 0
+	for i in 20000:
+		let += int(q.take(7, "chat", t + i * 0.001))
+	ok(let < 60, "of twenty thousand messages in twenty seconds %d are read" % let)
+	ok(q.far(7) and q.dropped[7].chat == 20000 - let, "and whoever goes on like that is put out")
+	ok(not q.far(8) and q.take(8, "chat", t + 20.0), "nobody else is")
+	q.clear()
+	for i in 5000:
+		q.take(7, "pose", t)
+	ok(not q.far(7), "five thousand at one moment are one bad moment")
+	for i in 500:
+		q.take(7, "kind %d" % i, t)
+	ok(q._left[7].size() < 5, "kinds that there are none of are counted together")
+	var us := Time.get_ticks_usec()
+	for i in 10000:
+		q.take(9, "pose", t + i * 0.1)
+	print("  counting a message takes %.2f us" % ((Time.get_ticks_usec() - us) / 10000.0))
+	var pose := [Vector3.ONE, 0.1, 0.2, false, true, Transform3D.IDENTITY, "service", 0.0, false, [Transform3D.IDENTITY, true, 3.0, 0.1, 0.0]]
+	us = Time.get_ticks_usec()
+	for i in 10000:
+		Wire.sane("pose", pose)
+	print("  looking over where somebody stands takes %.2f us" % ((Time.get_ticks_usec() - us) / 10000.0))
+
+
+## One byte too many, or too few, or a length that is a lie: nothing comes of it, and at once.
+func _parcels() -> void:
+	var v := [[5, Vector3.ONE, "Elm Street"]]
+	var b := Party._pack(v)
+	ok(Party._unpack(b) == v, "what is packed comes out again")
+	var more := b.duplicate()
+	more.append(0)
+	var us := Time.get_ticks_usec()
+	ok(Party._unpack(more) in [v, null], "a byte too many does not stop the game")
+	ok(Party._unpack(b.slice(0, b.size() - 3)) == null and Party._unpack(PackedByteArray([1, 2])) == null, "nor a few too few")
+	more = b.duplicate()
+	more.encode_u32(0, 0xFFFFFFFF)
+	ok(Party._unpack(more) == null, "nor a length that there cannot be")
+	more.encode_u32(0, 3)
+	ok(Party._unpack(more) == null, "nor one that is too short")
+	var zeros := PackedByteArray()
+	zeros.resize(3 << 20)
+	ok(Party._unpack(Party._pack(zeros)) == null, "nor a small parcel with a great deal in it")
+	ok(Time.get_ticks_usec() - us < 500000, "and all of that takes no time")
+
+
+## Two who talk at once are both heard, at their own speed.
+func _mix() -> void:
+	var a := PackedFloat32Array()
+	var b := PackedFloat32Array()
+	a.resize(1000)
+	a.fill(0.25)
+	b.resize(600)
+	b.fill(0.5)
+	var held := {5: a, 6: b}
+	var one := Talk.mix(held, 400)
+	ok(one.size() == 400 and is_equal_approx(one[0], 0.75) and is_equal_approx(one[399], 0.75), "one over the other, not one after the other")
+	var two := Talk.mix(held, 5000)
+	ok(two.size() == 600 and is_equal_approx(two[100], 0.75) and is_equal_approx(two[599], 0.25) and held.is_empty(), "as long as the one who talks longest, and nothing is left")
+	b.fill(1.0)
+	a.fill(1.0)
+	held = {5: a, 6: b, 7: b}
+	ok(Array(Talk.mix(held, 1000)).max() <= 1.0, "and never louder than the radio can be")
+	ok(Talk.mix({}, 100).is_empty(), "nobody is silence")
+
+
+## The keeper of a trade's books goes without saving: the host has what everybody earned.
+func _till() -> void:
+	Party.host = true
+	Party.on = true
+	Party.who = {1: {"name": "Host", "trade": ""}, 900: {"name": "Alma", "trade": ""}, 20: {"name": "Bo", "trade": ""}}
+	Party._kept = {"road_career.json": JSON.stringify({"money": 10.0, "done": 1, "stars": 3, "stock": {"cone": 4}, "shop": {"now": 700.0, "standing": 50.0}})}
+	Party._takes_up(900, "road")
+	Party._takes_up(20, "road")
+	var books := {"open": [], "money": 250.0, "done_count": 3, "stars_sum": 12, "standing": 55.0}
+	var was := Party.game
+	Party.game = Game.new()
+	Party.game.started = false
+	Party._see_books(20, books)
+	Party.till.write()
+	ok(JSON.parse_string(Party.kept("road_career.json")).money == 10.0, "only whoever keeps the books is asked for them")
+	Party._see_books(900, books)
+	Party._went(900)
+	var d: Dictionary = JSON.parse_string(Party.kept("road_career.json"))
+	ok(d.money == 250.0 and int(d.done) == 3 and int(d.stars) == 12 and d.shop.standing == 55.0, "the pay is in the host's file though the keeper never saved: %s" % d)
+	ok(d.stock.cone == 4 and d.shop.now == 700.0, "and the rest of the career is as it was")
+	var text := JSON.stringify({"money": 300.0, "done": 4, "stars": 15, "shop": {"standing": 56.0}})
+	Party._takes_up(1, "road")
+	Party._see_save(1, "road_career.json", text)
+	ok(JSON.parse_string(Party.kept("road_career.json")).money == 250.0, "one who does not keep them cannot write them")
+	ok(not Party._host_saves("road_career.json", text) and Party._host_saves("water_career.json", text), "not even the host, but trades that nobody else has are the host's")
+	Party._see_save(20, "water_career.json", text)
+	ok(JSON.parse_string(Party.kept("road_career.json")).money == 250.0, "nor somebody else's trade")
+	Party._see_save(20, "road_career.json", text)
+	ok(JSON.parse_string(Party.kept("road_career.json")).money == 300.0, "the keeper does")
+	# Practice keeps no books.
+	Party._takes_up(20, "road", true)
+	ok(Party._keeper("road") == 1 and Party.first("road") == 1, "whoever begins to practice hands them on")
+	Party._takes_up(20, "road", false)
+	ok(Party._keeper("road") == 1, "and does not get them back")
+	Party.game.free()
+	Party.game = was
+	Party.on = false
+	Party.host = false
+	Party.who = {}
+	Party._kept = {}
+	Party.till = Till.new()
+	ok(Till.trade_of("career.json") == "signal" and Till.trade_of("studies.json") == "signal" and Till.trade_of(Till.file_of("water")) == "water" and Till.file_of("signal") == "career.json", "each file has its trade")
+
+
+func _careers() -> void:
+	var good := {"money": 5, "done": 1, "stars": 2, "stock": {"a": 1}, "map": "m", "shop": {"now": 5.0, "standing": 50.0, "orders": [{"type": "a", "n": 1, "due": 5.0}], "today": {}, "week": {}, "record": []}}
+	ok(Fit.career("career.json", JSON.stringify(good)) and Fit.career("career.json", "{}"), "a career is one, a new one too")
+	for q: Array in [["money", "much"], ["stock", [1]], ["shop", 5], ["shop", {"orders": [5]}], ["shop", {"orders": [{"type": "a"}]}], ["shop", {"now": "noon"}], ["shop", {"today": 1}]]:
+		var d := good.duplicate(true)
+		d[q[0]] = q[1]
+		ok(not Fit.career("career.json", JSON.stringify(d)), "%s: %s is none" % q)
+	ok(not Fit.career("career.json", "[]") and not Fit.career("career.json", "{"), "and neither is anything else")
+
+
+## The board of the first dispatcher, all the way in.
+func _board() -> void:
+	var b := DispatchBoard.new()
+	b.add_unit("Line 1", "Line", "", Vector3.ONE)
+	b.open("wires", Vector3(5, 0, 5), "Elm Street", {"Line": {"kind": "wire_down"}})
+	b.request("Alma", "Signal", Vector3.ZERO, "Elm Street", 5)
+	b.answer(b.calls[0])
+	b.ask(b.calls[0], Incidents.ASKS.keys()[0])
+	var good: Dictionary = Party._unpack(Party._pack(b.pack(Party._wrap)))
+	ok(Fit.board(good), "a real board passes")
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	var watch := Spite.watch()
+	var let := 0
+	for i in 4000:
+		var bad_: Variant = Spite.twist(good, r)
+		if Fit.board(bad_):
+			let += 1
+			DispatchBoard.new().unpack(bad_, func(v: Variant) -> Variant: return v)
+	ok(watch.since().is_empty(), "four thousand spoiled ones do no harm (%d were still sound)" % let)
+	OS.remove_logger(watch)
+	ok(Fit.summary({"calls": [[1, "Pothole", "Elm Street", "Routine", ["Road 1"]]], "log": []}) and not Fit.summary({"calls": [[1, "Pothole", 5, "", []]], "log": []}) and not Fit.summary({"calls": [], "log": [5]}), "and so is what everybody may see")
+
+
+## A call that another player has taken is not put back on the list.
+func _took() -> void:
+	var g := Game.new()
+	g.dispatch = DispatchTrade.new()
+	var link := DispatchLink.new(g.dispatch)
+	link.given[4] = {"job": {"uid": 77}, "title": "A", "place": "B", "at": Vector3.ZERO, "state": "told", "active": false, "near": 0.0}
+	link.given[5] = {"job": {"uid": 78}, "title": "A", "place": "B", "at": Vector3.ZERO, "state": "going", "active": true, "near": 0.0}
+	link.taken(77)
+	link.taken(78)
+	ok(not link.given.has(4) and link.given.has(5), "a call somebody else took is theirs, and one in hand is mine")
+	link.free()
+	g.dispatch.free()
+	g.free()
+
+
+## The city is built again under those who stand in it.
+func _mates() -> void:
+	var m := Mate.new()
+	Party.mates[5] = m
+	var gone := Mate.new()
+	Party.mates[6] = gone
+	gone.free()
+	var watch := Spite.watch()
+	Party.game = null
+	ok(Party.mates.is_empty() and m.is_queued_for_deletion() and watch.since().is_empty(), "nobody is left standing in a city that is gone")
+	OS.remove_logger(watch)
+	var made: int = Vehicles._meshes.size()
+	m = Mate.new()
+	add_child(m)
+	m.set_process(false)
+	var pose := [Vector3.ONE, 0.1, 0.2, false, true, Transform3D.IDENTITY, "flying saucer", 0.0, false]
+	m.pose(pose)
+	pose[6] = "sedan;1"
+	m.pose(pose)
+	ok(Vehicles._meshes.size() == made and m.ride.multimesh.mesh == null, "a vehicle there is none of is not made up")
+	m.free()
+
+
+## A relay between two computers that loses what it is told to.
+class Relay:
+	var door := PacketPeerUDP.new()
+	var on_ := PacketPeerUDP.new()
+	var deaf := false
+
+	func _init(from: int, to: int) -> void:
+		door.bind(from, "127.0.0.1")
+		on_.connect_to_host("127.0.0.1", to)
+
+	func go() -> void:
+		while door.get_available_packet_count() > 0:
+			var b := door.get_packet()
+			door.set_dest_address(door.get_packet_ip(), door.get_packet_port())
+			if not deaf:
+				on_.put_packet(b)
+		while on_.get_available_packet_count() > 0:
+			var b := on_.get_packet()
+			if not deaf:
+				door.put_packet(b)
+
+
+## Whoever leaves is gone at once, even when the first goodbye is lost on the way.
+func _goodbye() -> void:
+	var port := 30000 + OS.get_process_id() % 5000
+	var h := ENetMultiplayerPeer.new()
+	ok(h.create_server(port, 7, 4) == OK, "a host")
+	var seen := [0, false]
+	h.peer_connected.connect(func(_i: int) -> void: seen[0] += 1)
+	h.peer_disconnected.connect(func(_i: int) -> void: seen[1] = true)
+	var way := Relay.new(port + 5000, port)
+	var c := ENetMultiplayerPeer.new()
+	c.create_client("127.0.0.1", port + 5000, 4)
+	multiplayer.connected_to_server.disconnect(Party._in)
+	multiplayer.multiplayer_peer = c
+	var pump := func(secs: float, until: Callable) -> bool:
+		var end := Time.get_ticks_msec() + int(secs * 1000.0)
+		while Time.get_ticks_msec() < end:
+			h.poll()
+			way.go()
+			if until.call():
+				return true
+			await get_tree().process_frame
+		return false
+	await pump.call(5.0, func() -> bool: return seen[0] == 1 and c.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED)
+	ok(seen[0] == 1, "somebody comes")
+	way.deaf = true
+	Party.on = true
+	Party.leave()
+	await pump.call(0.25, func() -> bool: return false)
+	ok(not seen[1], "their first goodbye is lost")
+	way.deaf = false
+	var since := Time.get_ticks_msec()
+	ok(await pump.call(3.0, func() -> bool: return seen[1]), "and the next one is heard, after %d ms" % (Time.get_ticks_msec() - since))
+	await pump.call(3.5, func() -> bool: return Party._going.is_empty())
+	ok(Party._going.is_empty(), "and nothing is left of the connection")
+	h.close()
+	multiplayer.connected_to_server.connect(Party._in)
 
 
 ## The train another player sees is the same one, car for car.

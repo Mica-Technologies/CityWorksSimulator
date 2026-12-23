@@ -83,6 +83,7 @@ var _away := false            # another window is in front
 var radio := 2               # 0 off, 1 the trade's own channel, 2 every channel
 var radio_db := 0.0
 var captions := 1
+var hopper_cam := true         # the garbage truck's hopper camera in a corner of the view while it packs
 var needs := 1               # food, drink and rest: 0 off, 1 relaxed, 2 realistic
 var fuel := 1                # fuel in the vehicles: 0 off, 1 relaxed, 2 realistic
 var net_name := ""            # what the others call this player
@@ -94,7 +95,7 @@ var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 ## Every setting as it is before anybody changes one.
 var fresh := {}
 
-const KEPT := ["net_name", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "needs", "fuel", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["net_name", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:
@@ -173,7 +174,9 @@ func save_settings() -> void:
 	var c := ConfigFile.new()
 	for k in KEPT:
 		c.set_value("settings", k, get(k))
-	c.save(FILE)
+	# Beside the old one first: a game that dies while it writes leaves the settings as they were.
+	if c.save(FILE + ".new") == OK:
+		DirAccess.rename_absolute(FILE + ".new", FILE)
 
 
 func apply() -> void:

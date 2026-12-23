@@ -67,8 +67,8 @@ func heard(from: int, d: Array) -> void:
 		"board":
 			if by_desk and from == desk():
 				shown = d[1]
-				var whole: Variant = Party._unpack(d[2]) if follows() and d.size() > 2 else null
-				if whole is Dictionary:
+				var whole: Variant = Party._unpack(d[2], 1 << 22) if follows() and d.size() > 2 else null
+				if Fit.board(whole):
 					t.board.unpack(whole, Party._unwrap)
 					t.log_ = shown.log
 					if t.chosen not in t.board.calls:
@@ -213,6 +213,9 @@ func _heard_at(from: int, n: int, state: String) -> void:
 func _take_in(d: Array) -> void:
 	var j: Dictionary = Party._unwrap(d[2])
 	var n := int(d[1])
+	if not j.is_empty() and not Fit.job(j, t.game.trade, t.game) or given.size() > 40:
+		return
+	_forget(n)
 	var g := {"job": j, "title": str(d[3]), "place": str(d[4]), "at": d[5], "state": "told", "active": false, "near": 0.0}
 	given[n] = g
 	if j.is_empty():
@@ -243,6 +246,24 @@ func _drop(n: int) -> void:
 		GameState.toast.emit("Dispatch called you off: %s." % g.title.to_lower(), "info")
 
 
+## Another player has taken a call off the list. If it is one of these it is theirs now, and is not put back.
+func taken(uid: int) -> void:
+	for n: int in given.keys():
+		var g: Dictionary = given[n]
+		if not g.active and g.state != "done" and g.job.get("uid", 0) == uid:
+			given.erase(n)
+			_tell(n, "no")
+
+
+## The same call once more: the job that came with it the last time goes.
+func _forget(n: int) -> void:
+	if given.has(n) and not given[n].active and not given[n].job.is_empty():
+		var j: Dictionary = given[n].job
+		for i in range(t.game.work.open.size() - 1, -1, -1):
+			if is_same(t.game.work.open[i], j):
+				t.game.work.open.remove_at(i)
+
+
 func _watch(dt: float) -> void:
 	var me := t.game.where()
 	for n: int in given.keys():
@@ -263,7 +284,7 @@ func _watch(dt: float) -> void:
 			# It was in hand and is not any more, and no report came of it.
 			g.state = "no"
 		elif not t.game.work.open.any(func(o: Dictionary) -> bool: return is_same(o, j)):
-			t.game.work.open.push_front(j)      # the shared list was replaced, and this one is only mine
+			t.game.work.open.push_front(j)      # the list was cleared, and this one is only mine
 		if g.state != was:
 			_tell(n, g.state)
 			if g.state == "no":

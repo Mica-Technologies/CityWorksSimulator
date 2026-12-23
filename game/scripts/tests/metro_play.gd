@@ -24,9 +24,15 @@ func call_(part: String) -> void:
 			await job("first")
 			await job("round")
 		"metro_b":
-			for k: String in ["held", "door", "slow", "alarm", "brake", "power"]:
-				await job(k)
-			await red()
+			# --only=held,door plays just those.
+			var only: PackedStringArray = str(GameState.args.get("only", "held,door,slow,alarm,brake,power,red")).split(",")
+			if GameState.args.has("only"):
+				await tour()
+			for k in only:
+				if k == "red":
+					await red()
+				else:
+					await job(k)
 		"metro_turn":
 			await job("round", true)
 		"metro_ways":
@@ -75,6 +81,10 @@ func job(kind: String, short := false) -> void:
 		if not shots.has(last) and last in ["track", "sit_0", "notch", "dwell", "through", "door", "rider"]:
 			shots[last] = true
 			await t.pic("metro_%s_%s" % [kind, last])
+			if last == "notch" and GameState.args.has("only"):
+				await desk(kind)
+		if GameState.args.has("only") and w.seated() and w.train().v > 5.0:
+			await _portal(w.train(), shots)
 		await _do(c)
 	_let_go()
 	Engine.time_scale = 1.0
@@ -92,6 +102,57 @@ func job(kind: String, short := false) -> void:
 	var r := w.close(kind)
 	print("  %s: %d marks, %d stops, the worst %.2f m off, %.0f minutes %s" % [kind, r.total, n, worst, (m.sim.time - began) / 60.0, r.notes])
 	t.ok(r.total >= 90, "%s: %d marks %s" % [kind, r.total, r.notes])
+
+
+## Pictures of the desk from the seat: straight ahead, in a smaller window, and of the switches on both sides.
+func desk(kind: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var was := Engine.time_scale
+	Engine.time_scale = 1.0
+	var yaw: float = m.ride.cars.cars[m.ride.c].global_rotation.y
+	var full := g.get_window().size
+	for q: Array in [["seat", 0.0, -0.12, full], ["seat_720", 0.0, -0.12, Vector2i(1280, 720)], ["left", 0.65, -0.3, full], ["right", -0.6, -0.3, full], ["screen", -0.75, 0.0, full], ["side", -1.4, 0.0, full]]:
+		g.get_window().size = q[3]
+		g.player.face(yaw + q[1], q[2])
+		await t.get_tree().create_timer(0.6).timeout
+		await t.pic("metro_%s_%s" % [kind, q[0]])
+	g.get_window().size = full
+	Engine.time_scale = was
+
+
+## Pictures on the way: in the tunnel, before its mouth, at it and beyond.
+func _portal(tr: MetroTrain, shots: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless" or not tr.path.roofed(tr.x - 60.0) and not shots.has("mouth"):
+		return
+	for q: Array in [["tunnel", 600.0, true], ["before", 180.0, false], ["mouth", 40.0, false], ["out", -30.0, false]]:
+		if shots.has(q[0]) or tr.path.roofed(clampf(tr.x + q[1], 0.0, tr.path.length)) != q[2]:
+			continue
+		shots[q[0]] = true
+		var was := Engine.time_scale
+		Engine.time_scale = 1.0
+		g.player.face(m.ride.cars.cars[m.ride.c].global_rotation.y, -0.12)
+		await t.get_tree().create_timer(0.25).timeout
+		await t.pic("metro_%s" % q[0])
+		Engine.time_scale = was
+
+
+## Pictures of a station from the street down to the platform.
+func tour() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for id: String in ["webster", "crossing"]:
+		var s: MetroNet.Station = m.net.stations[id]
+		var l := _way_down(s, 0)
+		var at := func(p: Vector3, to: Vector3) -> Array: return [p + Vector3(0, 0.05, 0), atan2(p.x - to.x, p.z - to.z)]
+		var side := 5.0 if s.kind == "side" else 3.0
+		var list := [["street", at.call(l[0], l[1])], ["steps", at.call(l[1], l[2])], ["foot", at.call(l[2], l[1])], ["hall", at.call(l[5], l[6])], ["down", at.call(l[6], l[7])],
+			["platform", at.call(s.place(20.0, 1.05, side), s.place(38.0, 1.05, side + 0.4))], ["map", at.call(s.place(24.6, 1.05, 5.0 if s.kind == "side" else 1.9), s.place(24.6, 1.05, 7.0 if s.kind == "side" else 0.0))],
+			["across", at.call(s.place(4.0, 1.05, side), s.place(0.0, 1.05, -side))]]
+		for q: Array in list:
+			await m.put(q[1][0], q[1][1])
+			await t.get_tree().create_timer(1.4).timeout
+			await t.pic("metro_%s_%s" % [id, q[0]])
 
 
 ## What this run is about is over, and there are more stations to come.
@@ -123,7 +184,7 @@ func _jump(tr: MetroTrain) -> void:
 
 # ---------------------------------------------------------------- doing what it says
 
-const MOVES := ["forward", "back", "left", "right", "run", "jump"]
+const MOVES := ["forward", "back", "left", "right", "run", "jump", "train_power", "train_brake", "train_left", "train_right"]
 
 
 func _let_go() -> void:
@@ -147,7 +208,7 @@ func _do(c: MetroCoach) -> void:
 		"doors":
 			await _hold_door(act[1])
 		"stand":
-			await t.key(KEY_C)
+			await t.key(Keys.of("train_stand"))
 		"walk", "board":
 			if same_ % 300 == 599:
 				print("  still walking, at %s to %s, doors %s, in the car %s" % [g.player.global_position, act[1] if act.size() > 1 else (m.doorway(w.train()) if m.doorway(w.train()) != null else g.player.global_position), w.train().doors, m.shown[w.train()].cars[0].global_transform.affine_inverse() * g.player.global_position if m.shown.has(w.train()) else 0])
@@ -168,24 +229,24 @@ func _do(c: MetroCoach) -> void:
 
 ## One press for each notch.
 func _handle(n: int) -> void:
-	Input.action_release("forward")
-	Input.action_release("back")
+	Input.action_release("train_power")
+	Input.action_release("train_brake")
 	var tr := w.train()
 	if tr == null or tr.notch == n:
 		return
-	Input.action_press("forward" if n > tr.notch else "back")
+	Input.action_press("train_power" if n > tr.notch else "train_brake")
 
 
 func _hold_door(side: String) -> void:
 	var tr := w.train()
 	var i := 0 if side == "left" else 1
 	var was: bool = tr.open[i]
-	Input.action_press(side)
+	Input.action_press("train_" + side)
 	for k in 60:
 		await t.frames(1)
 		if tr.open[i] != was:
 			break
-	Input.action_release(side)
+	Input.action_release("train_" + side)
 	await t.frames(2)
 
 
@@ -373,6 +434,12 @@ func ride() -> void:
 		return
 	var tr := c.train
 	var from := g.player.global_position
+	# Another player in the same train, whose own clock has it somewhere else: they are shown in the car all the same.
+	var mate := Mate.new()
+	mate.game = g
+	mate.name_ = "Casey"
+	g.add_child(mate)
+	mate.pose([from + Vector3(25, 0, 0), g.player.rotation.y, 0.0, false, false, Transform3D.IDENTITY, "", 0.0, true, [], m.seat_of()])
 	var stops := 0
 	var seen := ""
 	Engine.time_scale = speed
@@ -392,6 +459,8 @@ func ride() -> void:
 				break
 	Engine.time_scale = 1.0
 	t.ok(stops == 2, "two stops go by")
+	t.ok(mate.global_position.distance_to(g.player.global_position) < 0.3, "somebody who rides along is still beside them, %.1f m off" % mate.global_position.distance_to(g.player.global_position))
+	mate.queue_free()
 	t.ok(from.distance_to(g.player.global_position) > 800.0, "and they have come %.0f m" % from.distance_to(g.player.global_position))
 	var side := 1.0 if tr.open[1] else -1.0
 	for k in 1200:

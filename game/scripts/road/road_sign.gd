@@ -146,19 +146,16 @@ func show_old() -> void:
 
 ## The nearest stop sign of the city to a place: its transform, or null.
 static func nearest(world_: World, at: Vector3, far := 9.0) -> Variant:
-	var mesh: Mesh = world_._prefabs.get("sign_stop")
 	var best: Variant = null
 	for root: Variant in world_._near.values():
-		if not root is Node3D:
+		if not root is Node3D or not root.has_node("sign_stop"):
 			continue
-		for c in (root as Node3D).get_children():
-			if c is MultiMeshInstance3D and c.multimesh.mesh == mesh:
-				for i in c.multimesh.instance_count:
-					var t: Transform3D = c.multimesh.get_instance_transform(i)
-					var d := Vector2(t.origin.x - at.x, t.origin.z - at.z).length()
-					if d < far:
-						far = d
-						best = t
+		var data: PackedFloat32Array = root.get_node("sign_stop").get_meta("data")
+		for o in range(0, data.size(), 16):
+			var d := Vector2(data[o + 3] - at.x, data[o + 11] - at.z).length()
+			if d < far:
+				far = d
+				best = Transform3D(Basis(Vector3(data[o], data[o + 4], data[o + 8]), Vector3(data[o + 1], data[o + 5], data[o + 9]), Vector3(data[o + 2], data[o + 6], data[o + 10])), Vector3(data[o + 3], data[o + 7], data[o + 11]))
 	return best
 
 
@@ -235,6 +232,34 @@ func bolt() -> Usable:
 			if c is Usable and not c.is_queued_for_deletion():
 				return c
 	return null
+
+
+## How far it has got, for the save.
+func kept() -> Dictionary:
+	var d := {"stub": stub != null, "gone": gone, "bolts": bolts, "turned": turned}
+	if post:
+		d.deep = deep
+	if plate:
+		d.way = -plate.global_basis.z
+	return d
+
+
+func keep(d: Dictionary) -> void:
+	if not d.stub:
+		stub.second.call()
+	if d.gone:
+		gone = true
+		fallen.get_parent().queue_free()
+		fallen = null
+	if d.has("deep"):
+		stand_post()
+		deep = d.deep
+		_seat()
+	if d.has("way"):
+		hang(global_position + (d.way as Vector3) * 2.0)
+		turned = d.turned
+		for i in int(d.bolts):
+			bolt().second.call()
 
 
 func done() -> bool:
