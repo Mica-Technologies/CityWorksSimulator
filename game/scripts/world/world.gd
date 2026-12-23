@@ -28,6 +28,8 @@ static func black_out(lamps: Node) -> void:
 		l.visible = not GameState.outages.any(func(o: Vector4) -> bool: return Vector2(l.position.x - o.x, l.position.z - o.y).length() < o.z)
 
 
+var deep := false                   # nobody up here to see it: only what is right around is kept
+
 var _near := {}        # key -> Node3D, or true while loading
 var _far := {}         # block -> Node3D, its squares apart or joined, or true while loading
 var _apart := {}       # square -> its light version, where the block's squares are apart
@@ -176,8 +178,14 @@ func set_shown(prefab: String, at: Vector3, on: bool) -> void:
 func _catch_up(k: Vector2i) -> void:
 	var late: Dictionary = _late.get(k, {})
 	_late.erase(k)
+	# Night may have fallen, or the power failed, while it was on its way.
+	var lamps: Node3D = _near[k].get_node("Lamps")
+	lamps.visible = GameState.night > 0.05
+	black_out(lamps)
 	if late.has("lights"):
 		relight(k, late.lights)
+	elif grid:
+		_near[k].get_node("Lights").get_child(0).visible = GameState.night > 0.05
 	for q: Array in late.get("props", {}).values():
 		if _near[k].has_node(q[0]):
 			_hide(_near[k].get_node(q[0]), q[1], q[2])
@@ -260,7 +268,7 @@ func _lamp_shadows() -> void:
 
 func refresh() -> void:
 	var at := key_at(focus)
-	var r := GameState.view_chunks
+	var r := 1 if deep else GameState.view_chunks
 	var want: Array = []
 	for j in range(-r - 1, r + 2):
 		for i in range(-r - 1, r + 2):
@@ -275,7 +283,7 @@ func refresh() -> void:
 			grass.drop(k)
 			if _apart.has(k):
 				_apart[k].visible = true
-	var fr := ceili(far_distance / chunk / BLOCK)
+	var fr := 0 if deep else ceili(far_distance / chunk / BLOCK)
 	var mid := Vector2i((Vector2(at) / BLOCK).floor())
 	for j in range(-fr, fr + 1):
 		for i in range(-fr, fr + 1):
@@ -334,8 +342,12 @@ func _add_some(n: int) -> void:
 	if _tasks.is_empty() and _done.is_empty():
 		return
 	_lock.lock()
-	var some := _done.slice(0, n)
-	_done = _done.slice(n)
+	# Of the near squares only one in a frame: their ground goes to the physics as well.
+	var some := []
+	while some.size() < n and not _done.is_empty():
+		some.append(_done.pop_front())
+		if some[-1][1]:
+			break
 	_lock.unlock()
 	# The pool keeps a task until somebody has waited for it.
 	for i in range(_tasks.size() - 1, -1, -1):
@@ -450,8 +462,8 @@ func _near_node(k: Vector2i) -> Node3D:
 		root.add_child(mmi)
 	root.set_meta("labels", f.head.get("labels", []))
 	var lamps := Node3D.new()
+	lamps.name = "Lamps"
 	lamps.add_to_group("street_light")
-	lamps.visible = GameState.night > 0.05
 	if grid:
 		var lit := grid.heads(k, _prefabs)
 		lit.name = "Lights"
@@ -482,7 +494,6 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.distance_fade_length = 60.0
 			lamps.add_child(l)
 	root.add_child(lamps)
-	black_out(lamps)
 	var body := StaticBody3D.new()
 	var tri := f.faces()
 	if tri.size() > 0:

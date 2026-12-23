@@ -17,6 +17,12 @@ var hour := 10.0
 var weather := CLEAR
 var daylight := 1.0
 var wetness := 0.0
+## Under the ground, where no sky reaches: 0 or 1.
+var under := 0.0:
+	set(v):
+		if v != under:
+			under = v
+			refresh()
 var snowing := 0.0                  # how hard: 0 is not at all. The snow itself is Winter's
 var slush := 0.0                    # how wet melting snow keeps the ground
 var _snow_shown := 0.0
@@ -29,6 +35,7 @@ var _shown := Vector2(-9, -9)
 var _flash := 0.0
 var _next := 7.0
 var _boom := -1.0
+var _close := false          # the last strike was a near one
 
 
 func _ready() -> void:
@@ -68,6 +75,7 @@ func _ready() -> void:
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.35
 	_sun.shadow_enabled = true
+	_sun.light_cull_mask = 0xFFFFF & ~MetroSquares.LAYER
 	_sun.light_angular_distance = 0.5
 	add_child(_sun)
 	add_child(_rain_sound)
@@ -232,6 +240,17 @@ func refresh() -> void:
 		_rain_sound.play()
 	elif weather < RAIN:
 		_rain_sound.stop()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if under > 0.5 else Environment.AMBIENT_SOURCE_SKY
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if under > 0.5 else Environment.REFLECTION_SOURCE_BG
+	if under > 0.5:
+		_sun.visible = false
+		_rain.visible = false
+		_rain_sound.stop()
+		env.ambient_light_color = Color(0.92, 0.90, 0.84)
+		env.ambient_light_energy = 0.10
+		env.fog_density = 0.0008
+		env.fog_light_color = Color(0.02, 0.02, 0.022)
+		lens.auto_exposure_max_sensitivity = 130.0
 
 
 func night() -> float:
@@ -244,14 +263,15 @@ func _storm(delta: float) -> void:
 		if _next <= 0.0:
 			_next = randf_range(9.0, 28.0)
 			_boom = randf_range(0.4, 4.5)
-			_flash = 0.0 if GameState.reduce_flashing else (1.0 if _boom < 1.4 else 0.5)
+			_close = _boom < 1.4
+			_flash = 0.0 if GameState.reduce_flashing else (1.0 if _close else 0.5)
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 2.4)
 		_mat.set_shader_parameter("flash", _flash * _flash)
 	if _boom > 0.0:
 		_boom -= delta
 		if _boom <= 0.0:
-			_thunder.stream = Sounds.thunder(_flash > 0.3)
+			_thunder.stream = Sounds.thunder(_close)
 			_thunder.stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
 			_thunder.volume_db = -10.0
 			_thunder.play()

@@ -18,6 +18,7 @@ import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, HOUSES } from './prefabs.mjs';
 import { survey, writeRadio } from './radio_map.mjs';
 import { writeCell } from './cell_map.mjs';
+import { planMetro } from './metro.mjs';
 import * as buses from './transit.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
@@ -314,6 +315,13 @@ const lot = (m, f, hw, hd, take = false, v = 2) => {
 	return true;
 };
 for (const p of premises) lot([p.origin[0] + p.size[0] / 2, p.origin[2] + p.size[1] / 2], [0, 1], p.size[0] / 2 + 1.5, p.size[1] / 2 + 1.5, true);
+// The transfer station is built by the game on a lot found by tools/dpw/lots.mjs: nothing else may stand there.
+const DPW = path.join(PLANS, '../../dpw', `${path.basename(OUT)}.json`);
+if (fs.existsSync(DPW)) {
+	const { at, out } = JSON.parse(fs.readFileSync(DPW, 'utf8')).transfer, m = add([at[0], at[2]], mul(out, 8.5 + 32)), f = mul(out, -1);
+	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
+	lot(m, f, 24, 32, true);
+}
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R));
 bikes.ramps(net, drops);
 {
@@ -323,13 +331,30 @@ bikes.ramps(net, drops);
 	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
 	log(`MUTCD: ${signals.reduce((a, s) => a + s.approaches.length, 0)} approaches checked ${JSON.stringify(count)}`);
 	for (const f of found.filter((x, i) => x.level === 'must' || i < 12)) console.log('   ', f.level, f.rule, f.text);
-	if (found.some((f) => f.level === 'must')) process.exitCode = 2;
+	// Before anything is written: the map that is there stays as it was.
+	if (found.some((f) => f.level === 'must')) process.exit(2);
 	if (process.argv.includes('--check')) process.exit();
 }
 for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
+const metro = MAP.metro ? planMetro({ M: MAP.metro, net, roadY, landY, HT, NG, HALF, lot, mark, width, railY, KERB, log }) : null;
 
 const SIDING = [[0.8, 0.8, 0.77], [0.78, 0.74, 0.62], [0.42, 0.5, 0.56], [0.32, 0.38, 0.34], [0.55, 0.52, 0.46], [0.62, 0.57, 0.36], [0.3, 0.34, 0.4], [0.5, 0.18, 0.13], [0.7, 0.72, 0.72], [0.45, 0.4, 0.33]];
 const buildings = [];
+/**
+ * The middle of a tall roof, and the way to it from the stairs at the front, is where a radio or phone site may stand
+ * (site_art.gd, cell_art.gd). Moves a piece of plant to the side of it or behind it. False when there is no room.
+ */
+const beside = (at, w, hw, hd, others) => {
+	const d = w * 0.7, hit = ([a, b]) => (a + w > -4.8 && a - w < 6 && b + d > -7.2 && b - d < 4.5) || (a + w > -4.8 && a - w < -2 && b + d > 0);
+	if (!hit(at)) return true;
+	const left = [-5 - w, at[1]], right_ = [6.2 + w, at[1]], back = [at[0], -7.4 - d];
+	for (const q of at[0] < 0.6 ? [left, right_, back] : [right_, left, back]) {
+		if (Math.abs(q[0]) + w > hw - 0.6 || Math.abs(q[1]) + d > hd - 0.6 || hit(q) || others.some(([a, b, v]) => Math.abs(a - q[0]) < v + w && Math.abs(b - q[1]) < (v + w) * 0.7)) continue;
+		[at[0], at[1]] = q;
+		return true;
+	}
+	return false;
+};
 /**
  * A building as walls for the facade shader. Wall uv: metres along and up; uv2: style and height.
  * Styles: 0 brick downtown, 1 stone, 2 glass office, 3 mill, 4 shop strip, 5 warehouse, 6 big store.
@@ -356,10 +381,13 @@ const building = (m, f, hw, hd, h, style, opts = {}) => {
 		}
 	}
 	// Plant on the roof.
+	const plant = [];
 	if (h > 8 || style >= 4) for (let k = 0; k < clamp((hw * hd) / 60, 1, 6); k++) {
-		const q = corner(R.range(-0.7, 0.7) * hw, R.range(-0.7, 0.7) * hd), w = R.range(0.8, 1.7), y = top + h - 0.5;
-		const kit = new Kit();
-		kit.box([-w, 0, -w * 0.7], [w, R.range(0.9, 1.7), w * 0.7], [0.45, 0.46, 0.46], 0.6, 'u');
+		const at = [R.range(-0.7, 0.7) * hw, R.range(-0.7, 0.7) * hd], w = R.range(0.8, 1.7), high = R.range(0.9, 1.7), y = top + h - 0.5;
+		if (h > 30 && hw > 6 && hd > 6 && !beside(at, w, hw, hd, plant)) continue;
+		plant.push([...at, w]);
+		const q = corner(...at), kit = new Kit();
+		kit.box([-w, 0, -w * 0.7], [w, high, w * 0.7], [0.45, 0.46, 0.46], 0.6, 'u');
 		stamp(c.kit, kit, q, y, f);
 	}
 	c.boxes.push(m[0], (top + h + low) / 2, m[1], hw, (top + h - low) / 2, hd, Math.atan2(-f[0], -f[1]));
@@ -1086,6 +1114,7 @@ const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, ch
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'chunks'), { recursive: true });
 fs.writeFileSync(path.join(OUT, '.gdignore'), '');
+if (metro) await metro.finish(OUT, chunks, CHUNK);
 let bytes = 0, tris = 0, worst = 0;
 const farParts = [], farIndex = {};
 let farOff = 0;
