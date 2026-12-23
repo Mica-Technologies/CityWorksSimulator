@@ -31,6 +31,9 @@ const LIST := [
 	["coach", "Walk me through it", "Tablet and help", KEY_H, 0],
 	["go_on", "Next walk-through step", "Tablet and help", KEY_G, 0],
 	["siren", "Lights, siren, off", "Ambulance", KEY_T, 0],
+	["engine_lights", "Warning lights", "Fire engine", KEY_1, 0],
+	["engine_siren", "Siren: wail, yelp, off", "Fire engine", KEY_2, 0],
+	["engine_horn", "Air horn", "Fire engine", KEY_F, 0],
 	["plow_blade", "Blade down, up", "Snow plow", KEY_R, 0],
 	["plow_press", "Down pressure", "Snow plow", KEY_T, 0],
 	["plow_left", "Throw left", "Snow plow", KEY_COMMA, 0],
@@ -66,9 +69,9 @@ const LIST := [
 	["forks_forward", "Forks forward", "Garbage truck, front arms", KEY_KP_4, 0],
 ]
 ## Groups that are only for one vehicle. The same key may do something else in another one.
-const VEHICLES := ["Ambulance", "Snow plow", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
+const VEHICLES := ["Ambulance", "Fire engine", "Snow plow", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms"]
 ## What does nothing at the wheel, so a key of the plow or the garbage truck may be the same.
-const ON_FOOT := ["run", "crouch", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
+const ON_FOOT := ["run", "crouch", "work", "hands", "keys", "meter", "gauge", "next_key", "down", "mop"]
 
 ## Keys whose own names are long or odd.
 const SHORT := {KEY_COMMA: ",", KEY_PERIOD: ".", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn", KEY_KP_0: "Num 0", KEY_KP_1: "Num 1", KEY_KP_2: "Num 2", KEY_KP_3: "Num 3", KEY_KP_4: "Num 4", KEY_KP_5: "Num 5", KEY_KP_6: "Num 6", KEY_KP_7: "Num 7", KEY_KP_8: "Num 8", KEY_KP_9: "Num 9", KEY_KP_PERIOD: "Num ."}

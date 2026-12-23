@@ -318,6 +318,13 @@ const lot = (m, f, hw, hd, take = false, v = 2) => {
 	return true;
 };
 for (const p of premises) lot([p.origin[0] + p.size[0] / 2, p.origin[2] + p.size[1] / 2], [0, 1], p.size[0] / 2 + 1.5, p.size[1] / 2 + 1.5, true);
+// The transfer station is built by the game on a lot found by tools/dpw/lots.mjs: nothing else may stand there.
+const DPW = path.join(PLANS, '../../dpw', `${path.basename(OUT)}.json`);
+if (fs.existsSync(DPW)) {
+	const { at, out } = JSON.parse(fs.readFileSync(DPW, 'utf8')).transfer, m = add([at[0], at[2]], mul(out, 8.5 + 32)), f = mul(out, -1);
+	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
+	lot(m, f, 24, 32, true);
+}
 const signals = net.signals.map((n) => designSignal(n, net, roadY, R));
 bikes.ramps(net, drops);
 {
@@ -336,6 +343,21 @@ const metro = MAP.metro ? planMetro({ M: MAP.metro, net, roadY, landY, HT, NG, H
 
 const SIDING = [[0.8, 0.8, 0.77], [0.78, 0.74, 0.62], [0.42, 0.5, 0.56], [0.32, 0.38, 0.34], [0.55, 0.52, 0.46], [0.62, 0.57, 0.36], [0.3, 0.34, 0.4], [0.5, 0.18, 0.13], [0.7, 0.72, 0.72], [0.45, 0.4, 0.33]];
 const buildings = [];
+/**
+ * The middle of a tall roof, and the way to it from the stairs at the front, is where a radio or phone site may stand
+ * (site_art.gd, cell_art.gd). Moves a piece of plant to the side of it or behind it. False when there is no room.
+ */
+const beside = (at, w, hw, hd, others) => {
+	const d = w * 0.7, hit = ([a, b]) => (a + w > -4.8 && a - w < 6 && b + d > -7.2 && b - d < 4.5) || (a + w > -4.8 && a - w < -2 && b + d > 0);
+	if (!hit(at)) return true;
+	const left = [-5 - w, at[1]], right_ = [6.2 + w, at[1]], back = [at[0], -7.4 - d];
+	for (const q of at[0] < 0.6 ? [left, right_, back] : [right_, left, back]) {
+		if (Math.abs(q[0]) + w > hw - 0.6 || Math.abs(q[1]) + d > hd - 0.6 || hit(q) || others.some(([a, b, v]) => Math.abs(a - q[0]) < v + w && Math.abs(b - q[1]) < (v + w) * 0.7)) continue;
+		[at[0], at[1]] = q;
+		return true;
+	}
+	return false;
+};
 /**
  * A building as walls for the facade shader. Wall uv: metres along and up; uv2: style and height.
  * Styles: 0 brick downtown, 1 stone, 2 glass office, 3 mill, 4 shop strip, 5 warehouse, 6 big store.
@@ -362,10 +384,13 @@ const building = (m, f, hw, hd, h, style, opts = {}) => {
 		}
 	}
 	// Plant on the roof.
+	const plant = [];
 	if (h > 8 || style >= 4) for (let k = 0; k < clamp((hw * hd) / 60, 1, 6); k++) {
-		const q = corner(R.range(-0.7, 0.7) * hw, R.range(-0.7, 0.7) * hd), w = R.range(0.8, 1.7), y = top + h - 0.5;
-		const kit = new Kit();
-		kit.box([-w, 0, -w * 0.7], [w, R.range(0.9, 1.7), w * 0.7], [0.45, 0.46, 0.46], 0.6, 'u');
+		const at = [R.range(-0.7, 0.7) * hw, R.range(-0.7, 0.7) * hd], w = R.range(0.8, 1.7), high = R.range(0.9, 1.7), y = top + h - 0.5;
+		if (h > 30 && hw > 6 && hd > 6 && !beside(at, w, hw, hd, plant)) continue;
+		plant.push([...at, w]);
+		const q = corner(...at), kit = new Kit();
+		kit.box([-w, 0, -w * 0.7], [w, high, w * 0.7], [0.45, 0.46, 0.46], 0.6, 'u');
 		stamp(c.kit, kit, q, y, f);
 	}
 	c.boxes.push(m[0], (top + h + low) / 2, m[1], hw, (top + h - low) / 2, hd, Math.atan2(-f[0], -f[1]));

@@ -471,11 +471,12 @@ func _process(delta: float) -> void:
 
 func _sit() -> void:
 	var pl := driver
+	# The eyes last: they go along when the player is moved.
+	pl.global_position = global_position
 	var b := rig.global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
 	pl.cam.global_transform = Transform3D(b.orthonormalized(), rig.to_global(rig.eye()) + global_basis.y * 0.002 * sin(Time.get_ticks_msec() * 0.05))
-	pl.global_position = global_position
 	_rim.rotation = Vector3(-0.95, 0, 0)
-	_rim.rotate_object_local(Vector3.BACK, steer * 7.0)
+	_rim.rotate_object_local(Vector3.BACK, smooth.steer * 7.0)
 	# One mirror a frame, turn about.
 	_odd = (_odd + 1) % 4
 	for i in _glasses.size():

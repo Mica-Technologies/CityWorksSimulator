@@ -147,7 +147,7 @@ static func bring(here: String, names: Array) -> void:
 			if f != "settings.cfg" and f.get_extension() != "json":
 				continue
 			found = true
-			if not FileAccess.file_exists(here.path_join(f)):
+			if not Saves.there(here.path_join(f)):
 				DirAccess.copy_absolute(old.path_join(f), here.path_join(f))
 		if found:
 			return
@@ -195,8 +195,13 @@ func apply() -> void:
 	Graphics.apply(get_tree().root)
 
 
+func _exit_tree() -> void:
+	Saves.finish()
+
+
 func _notification(what: int) -> void:
-	if not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+	# Before it is ready it does not know yet whether this is an automated run, which is never slowed down.
+	if is_node_ready() and not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_away = what == NOTIFICATION_APPLICATION_FOCUS_OUT
 		Graphics.limit(not _away)
 		AudioServer.set_bus_mute(0, master_db <= -39.0 or (_away and hush_behind))

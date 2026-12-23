@@ -33,6 +33,7 @@ var use: Usable
 var _yaw := 0.0
 var _push := false
 var _roll := AudioStreamPlayer3D.new()
+var smooth := Smooth.make(self)
 var _clicks := AudioStreamPlayer3D.new()
 var _bell := AudioStreamPlayer3D.new()
 var _helmet: MeshInstance3D
@@ -335,9 +336,11 @@ func carry() -> void:
 
 ## Where the eyes are: a head stays more upright than the bicycle does.
 func eyes(yaw: float, pitch: float) -> Transform3D:
+	# The way it is shown just now, which is a little behind where it steers.
+	var way := Basis(Vector3.UP, rotation.y)
 	var over := Basis(Vector3.BACK, -_look_roll * 0.45)
-	var b := Basis(Vector3.UP, _yaw) * over * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
-	return Transform3D(b.orthonormalized(), global_position + Basis(Vector3.UP, _yaw) * (Basis(Vector3.BACK, -_look_roll) * EYE))
+	var b := way * over * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+	return Transform3D(b.orthonormalized(), global_position + way * (Basis(Vector3.BACK, -_look_roll) * EYE))
 
 
 func _process(delta: float) -> void:

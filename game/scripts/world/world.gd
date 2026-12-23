@@ -84,7 +84,13 @@ func _exit_tree() -> void:
 	_tasks.clear()
 	for d: Array in _done:
 		if d[2]:
+			for b: Node in d[2].get_meta("solids", []):
+				b.free()
 			d[2].free()
+	for q: Array in _rising:
+		for b: Node in q[2]:
+			b.free()
+	_rising.clear()
 	_done.clear()
 	_busy = 0
 
@@ -95,6 +101,13 @@ func key_at(p: Vector3) -> Vector2i:
 
 ## Whether everything close to the focus is in place.
 func settled(ring := 1) -> bool:
+	if _all_there(ring):
+		return true
+	_awaited = Engine.get_process_frames()
+	return false
+
+
+func _all_there(ring: int) -> bool:
 	var k := key_at(focus)
 	for j in range(-ring, ring + 1):
 		for i in range(-ring, ring + 1):
@@ -110,6 +123,7 @@ func idle() -> bool:
 
 func _process(delta: float) -> void:
 	_add_some(3)
+	_rise()
 	_look -= delta
 	if _look <= 0.0:
 		_look = 0.2
@@ -278,19 +292,48 @@ func _add_some(n: int) -> void:
 	for d: Array in some:
 		_busy -= 1
 		var k: Vector2i = d[0]
-		add_child(d[2])
 		if d[1]:
-			_near[k] = d[2]
-			_catch_up(k)
-			grass.add(k, d[2].get_meta("lawns"))
-			# Lettering is laid out on the main thread: fonts are not safe on the others.
-			for l: Dictionary in d[2].get_meta("labels"):
-				d[2].add_child(_label(l))
-			if _far.get(k) is Node3D:
-				_far[k].visible = false
+			d[2].visible = false
+			add_child(d[2])
+			_rising.append([k, d[2], d[2].get_meta("solids"), d[2].get_meta("labels").duplicate()])
 		else:
+			add_child(d[2])
 			_far[k] = d[2]
 			d[2].visible = not (_near.get(k) is Node3D)
+
+
+## Squares that are in the tree, still out of sight, while what is solid in them and their lettering are put in: [square,
+## node, bodies to come, labels to come]. Making a body ready to be hit takes milliseconds and cannot be done on
+## another thread, so it is a piece at a time, and each square a good way ahead of the player.
+var _rising: Array = []
+var _awaited := -9                  # the frame in which somebody last stood waiting for the squares around the player
+const RISE := 1000                  # microseconds in a frame
+
+func _rise() -> void:
+	if _rising.is_empty():
+		return
+	var from := Time.get_ticks_usec()
+	var most := RISE if Engine.get_process_frames() - _awaited > 2 else 30000
+	while not _rising.is_empty() and Time.get_ticks_usec() - from < most:
+		var q: Array = _rising[0]
+		if not q[2].is_empty():
+			q[1].add_child(q[2].pop_back())
+		elif not q[3].is_empty():
+			# Lettering is laid out on the main thread: fonts are not safe on the others.
+			q[1].add_child(_label(q[3].pop_back()))
+		else:
+			_rising.pop_front()
+			_in_place(q[0], q[1])
+
+
+func _in_place(k: Vector2i, node: Node3D) -> void:
+	node.remove_meta("solids")
+	node.visible = true
+	_near[k] = node
+	_catch_up(k)
+	grass.add(k, node.get_meta("lawns"))
+	if _far.get(k) is Node3D:
+		_far[k].visible = false
 
 
 # ---------------------------------------------------------------- on worker threads
@@ -391,15 +434,9 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.distance_fade_length = 60.0
 			lamps.add_child(l)
 	root.add_child(lamps)
+	var solids: Array[StaticBody3D] = _ground(f.faces(), Vector2(k) * chunk - Vector2(half, half))
 	var body := StaticBody3D.new()
-	var tri := f.faces()
-	if tri.size() > 0:
-		var shape := ConcavePolygonShape3D.new()
-		shape.backface_collision = true
-		shape.set_faces(tri)
-		var cs := CollisionShape3D.new()
-		cs.shape = shape
-		body.add_child(cs)
+	solids.append(body)
 	var b := f.boxes()
 	for i in b.size() / 7:
 		var o := i * 7
@@ -417,18 +454,39 @@ func _near_node(k: Vector2i) -> Node3D:
 				_solid(body, at + Vector3(0, 0.78, 0), size, atan2(data[o + 2], data[o + 10]))
 			else:
 				_solid(body, at + Vector3(0, 1.5, 0), Vector3(0.36, 3.0, 0.36), 0.0)
-	root.add_child(body)
+	root.set_meta("solids", solids)
 	return root
+
+
+## What is solid of the ground and the walls, in several bodies by where it is, so that they can be put in one by one.
+const QUARTERS := 3
+func _ground(tri: PackedVector3Array, corner: Vector2) -> Array[StaticBody3D]:
+	var parts: Array[PackedVector3Array] = []
+	parts.resize(QUARTERS * QUARTERS)
+	for i in range(0, tri.size(), 3):
+		var mid := (tri[i] + tri[i + 1] + tri[i + 2]) / 3.0
+		var x := clampi(int((mid.x - corner.x) / chunk * QUARTERS), 0, QUARTERS - 1)
+		var z := clampi(int((mid.z - corner.y) / chunk * QUARTERS), 0, QUARTERS - 1)
+		parts[z * QUARTERS + x].append_array(tri.slice(i, i + 3))
+	var out: Array[StaticBody3D] = []
+	for p in parts:
+		if p.is_empty():
+			continue
+		var shape := ConcavePolygonShape3D.new()
+		shape.backface_collision = true
+		shape.set_faces(p)
+		var body := StaticBody3D.new()
+		body.shape_owner_add_shape(body.create_shape_owner(body), shape)
+		out.append(body)
+	return out
 
 
 func _solid(body: StaticBody3D, at: Vector3, size: Vector3, yaw: float) -> void:
 	var box := BoxShape3D.new()
 	box.size = size
-	var cs := CollisionShape3D.new()
-	cs.shape = box
-	cs.position = at
-	cs.rotation.y = yaw
-	body.add_child(cs)
+	var o := body.create_shape_owner(body)
+	body.shape_owner_set_transform(o, Transform3D(Basis(Vector3.UP, yaw), at))
+	body.shape_owner_add_shape(o, box)
 
 
 ## Lettering: shop signs, street-name blades and speed limits.
