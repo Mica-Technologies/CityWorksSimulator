@@ -10,7 +10,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash"], "police": ["flagger"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash"], "police": ["flagger"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"], "zone": ["onelane"],
 }
 
 var t: Node
@@ -135,19 +135,37 @@ func _run(id: String, k: String, leave: int) -> void:
 			var a := MetroHalf.new(t)
 			a.half = self
 			await a.job(k, true)
+		"zone":
+			var a := ZoneHalf.new(t)
+			a.half = self
+			await a.job(k)
 		"engine":
 			var a := EngineHalf.new(t)
 			a.half = self
 			await a._job(k)
 
 
-## The marks without those for what happened to fall out of a cart: that is another handful every time.
+## The marks without those that go by what others happened to do: how much fell out of a cart, and how long the drivers of
+## that day waited. The streets fill anew when a career is opened, so those are never twice the same.
+const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited"]
+
+
 static func _fair(r: Dictionary) -> int:
 	var n := int(r.get("total", -1))
 	for q: Array in r.get("notes", []):
-		if "left lying in the street" in str(q[1]):
+		if LUCK.any(func(w: String) -> bool: return w in str(q[1])):
 			n -= int(q[0])
 	return n
+
+
+## What a trade has counted so far that no line of its card shows.
+static func _counts(c: Node) -> Array:
+	if c is PoliceTrade and c.post and c.active.kind != "crash":
+		return [c.post.passed, roundi(c.post.delay), c.post.longest, roundi(c.active.info.run), c.placed.size()]
+	if c is ZoneCrew and c.post():
+		var i: Dictionary = c.active.info
+		return [roundi(i.t), i.palms, i.get("worst", c.watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)), i.get("sent", c.watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through))]
+	return []
 
 
 ## The next career has another truck: nobody sits in the one that goes.
@@ -186,6 +204,7 @@ func leave(id: String) -> void:
 	var spent := Kit.spent
 	# A part of the road crew's that was in the hands goes back into the stock.
 	var held: String = c.hands.held if c is RoadCrew else ""
+	var kept := _counts(c)
 	var laid: bool = held == "wire" and c.slots.any(func(q: RoadSlot) -> bool: return q.through("wire") > 0.0)
 	var part: String = c.NEEDS.get(held, "") if held in ["post", "face", "wire"] and not laid else ""
 	if part != "":
@@ -237,6 +256,7 @@ func leave(id: String) -> void:
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
+		t.ok(_counts(c) == kept, "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
 		t.ok(have == parts, "%s at %s: the same parts: %s, now %s" % [kind, id, parts[1], have[1]])
 	if c is Crew:
 		c.helper.turn(true)
@@ -316,6 +336,13 @@ class TrashHalf extends TrashPlay:
 
 
 class PoliceHalf extends PolicePlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class ZoneHalf extends ZonePlay:
 	var half: ResumePlay
 	func obey(st: Dictionary) -> void:
 		if not await half.between(st.id):
