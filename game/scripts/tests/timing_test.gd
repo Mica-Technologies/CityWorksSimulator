@@ -22,6 +22,17 @@ func _ready() -> void:
 	var all := Corridor.find(net, signals)
 	if part == 0:
 		print(all.size(), " streets: ", ", ".join(all.map(func(c: Corridor) -> String: return "%s (%d)" % [c.title(), c.sites.size()])))
+	if part == 0:
+		var arms := 0
+		var damped: Array[int] = []
+		for i in signals.sites.size():
+			for p: Dictionary in signals.sites[i].d.poles:
+				for a: Dictionary in p.arms:
+					arms += 1
+					if SiteView.damped(signals.sites[i].id, signals.sites[i].d, a):
+						damped.append(i)
+		print("%d of %d arms have dampers: signals %s" % [damped.size(), arms, damped])
+		check(damped.size() > arms * 0.05 and damped.size() < arms * 0.10, "five to ten arms in a hundred have dampers")
 	check(all.size() >= 12, "there are streets to time (%d)" % all.size())
 	var better := 0
 	var tried := 0
@@ -38,17 +49,25 @@ func _ready() -> void:
 		c.spoil(was, vols, rng)
 		var t0 := Time.get_ticks_msec()
 		var least := c.least_cycle()
-		var now := c.suggest(maxf(least, was[0].cycle), vols)
+		var plans := c.cycles(maxf(least, was[0].cycle)).map(func(x: float) -> Array: return c.suggest(x, vols))
 		var t1 := Time.get_ticks_msec()
-		for i in now.size():
-			var k := Controller.new()
-			k.prog = c.sites[i].ctl.prog.duplicate(true)
-			k.prog.patterns = [now[i]]
-			check(k.check_plan(1) == "", "%s: the plan for %s runs: %s" % [c.title(), c.sites[i].d.name, k.check_plan(1)])
+		for now: Array in plans:
+			for i in now.size():
+				var k := Controller.new()
+				k.prog = c.sites[i].ctl.prog.duplicate(true)
+				k.prog.patterns = [now[i]]
+				check(k.check_plan(1) == "", "%s: the plan for %s runs: %s" % [c.title(), c.sites[i].d.name, k.check_plan(1)])
 		var bad := CorridorSim.new(c, period, was, vols)
-		bad.run()
-		var good := CorridorSim.new(c, period, now, vols)
-		good.run()
+		var sims := plans.map(func(p: Array) -> CorridorSim: return CorridorSim.new(c, period, p, vols))
+		var work := (sims + [bad]).map(func(s: CorridorSim) -> int: return WorkerThreadPool.add_task(s.run))
+		for id: int in work:
+			WorkerThreadPool.wait_for_task_completion(id)
+		var pick := 0
+		for i in sims.size():
+			if sims[i].result.index < sims[pick].result.index:
+				pick = i
+		var good: CorridorSim = sims[pick]
+		var now: Array = plans[pick]
 		var t2 := Time.get_ticks_msec()
 		tried += 1
 		if good.result.index < bad.result.index:

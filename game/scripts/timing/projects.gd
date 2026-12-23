@@ -163,7 +163,9 @@ func _process(_d: float) -> void:
 			WorkerThreadPool.wait_for_task_completion(q[2])
 			_sims.erase(q)
 			if not active.is_empty() and q[0].c == active.street:
-				active[q[1]] = q[0].result
+				# Of several tries at the best that can be done, the best one counts.
+				if q[1] != "par" or active.par.is_empty() or q[0].result.index < active.par.index:
+					active[q[1]] = q[0].result
 				changed.emit()
 	if not active.is_empty():
 		_follow()
@@ -278,8 +280,8 @@ func finish() -> void:
 	active.par = {}
 	var c: Corridor = active.street
 	_simulate("after", c.current(active.period), truth())
-	var cycle := clampf(ceilf(_webster() / 5.0) * 5.0, c.least_cycle(), 130.0)
-	_simulate("par", c.suggest(cycle, truth()), truth())
+	for cycle: float in c.cycles(_webster()):
+		_simulate("par", c.suggest(cycle, truth()), truth())
 	active.closing = true
 	changed.emit()
 
@@ -312,7 +314,7 @@ func _webster() -> float:
 
 
 func ready_to_mark() -> bool:
-	return not active.is_empty() and active.get("closing", false) and not active.after.is_empty() and not active.par.is_empty()
+	return not active.is_empty() and active.get("closing", false) and not active.after.is_empty() and not active.par.is_empty() and not busy()
 
 
 func mark() -> Dictionary:

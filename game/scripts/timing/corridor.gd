@@ -358,6 +358,16 @@ func suggest(cycle: float, vols: Array, lean := 0.5) -> Array:
 	return best_offsets(plans, lean)
 
 
+## Cycles worth a try from a first guess: on some streets a longer one is what lets a band through.
+func cycles(first: float) -> Array:
+	var out := []
+	for more: float in [0.0, 10.0, 20.0]:
+		var c := clampf(ceilf((first + more) / 5.0) * 5.0, least_cycle(), maxf(130.0, least_cycle()))
+		if c not in out:
+			out.append(c)
+	return out
+
+
 ## Makes plans worse the way years of neglect do: offsets nobody kept up, one signal left on a cycle of its
 ## own, and side streets that get what they were given long ago.
 func spoil(plans: Array, vols: Array, rng: RandomNumberGenerator) -> void:

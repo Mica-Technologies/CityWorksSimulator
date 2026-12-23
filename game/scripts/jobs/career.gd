@@ -114,7 +114,7 @@ func _grow(s: SignalSite, yes := true) -> void:
 # ---------------------------------------------------------------- the clock
 
 func pass_(minutes: float) -> void:
-	if not on():
+	if not on() or today.is_empty():
 		return
 	var was := minute()
 	now += minutes
