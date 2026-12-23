@@ -52,6 +52,9 @@ func take(o: Dictionary) -> void:
 	var c: Corridor = o.street
 	var plans := c.current(o.period)
 	c.spoil(plans, truth(), _rng)
+	# What was there before, on file and in the unit, in case the study is given up.
+	var n: int = Corridor.PERIODS[o.period][1]
+	o.old = c.sites.map(func(s: SignalSite) -> Array: return [s.filed.get(n), s.ctl.prog.patterns[n - 1].duplicate(true) if s.ctl.prog.patterns.size() >= n else null])
 	for i in plans.size():
 		_store(i, plans[i])
 	o.was = plans.duplicate(true)
@@ -63,10 +66,15 @@ func take(o: Dictionary) -> void:
 func give_up() -> void:
 	if active.is_empty():
 		return
-	# The street goes back to the plans it had on file.
-	for s: SignalSite in active.street.sites:
-		s.filed.erase(Corridor.PERIODS[active.period][1])
-		s.reload_program()
+	# The street goes back to the plans it had. Nothing else in the units is touched.
+	var n: int = Corridor.PERIODS[active.period][1]
+	for i in active.old.size():
+		var s: SignalSite = active.street.sites[i]
+		s.filed.erase(n)
+		if active.old[i][0] != null:
+			s.filed[n] = active.old[i][0]
+		if active.old[i][1] != null and s.ctl.prog.patterns.size() >= n:
+			s.ctl.prog.patterns[n - 1] = active.old[i][1]
 	active = {}
 	changed.emit()
 
