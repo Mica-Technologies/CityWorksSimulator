@@ -18,8 +18,10 @@ var storms := Storms.new()
 var career := Career.new()
 var fire := FireRuns.new()
 var watch := AlarmWatch.new()
+var air := Air.new()
 var alarm := FireTrade.new()
 var power := PowerTrade.new()
+var dispatch := DispatchTrade.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
 var trade := "signal"               # the work of this game: "signal", or the id of a crew
@@ -35,6 +37,8 @@ var helper: Node:
 	get: return crew.helper if crew else coach
 var started := false
 var ready_ := false
+var together := Together.new()
+var asked_at := Vector3.INF         # where another player has asked this one to go
 var _moving := false
 var _call_t := 60.0
 var _orbit := 0.0
@@ -94,11 +98,16 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	for c: Crew in [alarm, power]:
+	for c: Crew in [alarm, power, dispatch]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+	air.game = self
+	add_child(air)
+	together.game = self
+	add_child(together)
+	Party.game = self
 	if signal_parts.is_empty():
 		signal_parts = Kit.PARTS
 	Kit.PARTS = signal_parts
@@ -192,11 +201,13 @@ func _begin_crew(c: Crew, how: String) -> void:
 	player.life = c
 	c.begin(how)
 	await go_to_base()
+	c.arrive()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
+	Party.began()
 	windows._tab = "Jobs"
 	windows.close()
-	if not GameState.automated:
+	if not GameState.automated and c.tabs()[0] == "Jobs":
 		windows.show_("tablet")
 
 
@@ -238,6 +249,8 @@ func begin(how: String, at: SignalSite = null) -> void:
 	await arrive(s, false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
+	trade = "signal"
+	Party.began()
 	jobs.fill(s.at)
 	windows._tab = "Jobs"
 	windows.close()
@@ -426,6 +439,10 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	main.traffic.obstacles = []
 	main.traffic.populate()
 	var at: Array = await park.call()
+	# Behind whoever has parked there already.
+	for i in 7:
+		if Party.mates.values().any(func(m: Mate) -> bool: return m.truck_at.origin.distance_to(at[0]) < 8.5):
+			at[0] -= at[1] * 9.0
 	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
 	truck.put(at[0], at[1])
 	var r: Vector3 = at[1].cross(Vector3.UP)
@@ -453,6 +470,10 @@ func unstick() -> void:
 
 ## The clock goes on without the player watching.
 func pass_time(minutes: float) -> void:
+	if Party.on:
+		# With others in the city the clock is everybody's, and a drive takes no time off it.
+		work.minutes += minutes * 0.5 if not work.active.is_empty() else 0.0
+		return
 	signals.clock = fposmod(signals.clock + minutes * 60.0, 86400.0)
 	for s in signals.awake:
 		s.ctl.clock = fposmod(s.ctl.clock + minutes * 60.0, 86400.0)
@@ -468,6 +489,9 @@ func pass_time(minutes: float) -> void:
 
 ## Home for the night, and back at seven or when the phone rings.
 func go_home() -> void:
+	if Party.on and not Party.host:
+		GameState.toast.emit("The day ends for everybody when %s clocks out." % Party.who.get(1, {"name": "the host"}).name, "info")
+		return
 	var j: Dictionary = desk.sleep()
 	if j.is_empty():
 		await next_day()
@@ -485,6 +509,36 @@ func next_day() -> void:
 	windows._tab = "Office"
 	if not GameState.automated:
 		windows.show_("tablet")
+
+
+## Where this player is, for the others.
+func where() -> Vector3:
+	return truck.global_position if player.truck else player.global_position
+
+
+## Letters go into a text box now, and are not keys.
+func typing() -> bool:
+	var f := get_viewport().gui_get_focus_owner()
+	return f is LineEdit or f is TextEdit
+
+
+## The host has ended the day. Whoever has no call in hand starts the next one at the shop.
+func new_day_with_all() -> void:
+	if work.active.is_empty() and not _moving and player.close_up == null:
+		await next_day()
+
+
+## Drives to where another player is.
+func join_mate(id: int) -> void:
+	if Party.mates.has(id):
+		var m: Mate = Party.mates[id]
+		await reach(m.name_, m.place(), true)
+
+
+## Another player asks this one to go somewhere: [what, place, where].
+func sent_task(from: String, d: Array) -> void:
+	asked_at = d[2]
+	GameState.toast.emit("%s asks for you: %s, %s. It is on your map." % [from, str(d[0]).left(80), str(d[1]).left(60)], "info")
 
 
 func practise(kind: String) -> void:
@@ -514,9 +568,12 @@ func _process(delta: float) -> void:
 	for z: float in [-2.4, 0.0, 2.4]:
 		list.append([truck.global_transform * Vector3(0, 0, z), 1.25, absf(truck.speed) < 0.3])
 	list.append_array(crashes.obstacles())
+	list.append_array(Party.obstacles())
 	main.traffic.obstacles = list
+	if asked_at != Vector3.INF and Vector2(asked_at.x - p.x, asked_at.z - p.z).length() < 25.0:
+		asked_at = Vector3.INF
 	_weather_t -= delta
-	if _weather_t < 0.0:
+	if _weather_t < 0.0 and (Party.host or not Party.on):
 		_weather_t = randf_range(1500.0, 5000.0)
 		main.sky.weather = [0, 0, 0, 1, 1, 2, 2, 3][randi() % 8]
 		if main.sky.weather == SkyDome.STORM and not jobs.practice and jobs.done_count >= 3 and jobs.active.is_empty() and not GameState.automated:
@@ -526,7 +583,7 @@ func _process(delta: float) -> void:
 	_call_t -= delta
 	if _call_t < 0.0 and trade == "signal":
 		_call_t = randf_range(100.0, 260.0)
-		if jobs.open.size() < 6:
+		if jobs.open.size() < 6 and not Party.helps():
 			var n := jobs.open.size()
 			jobs.fill(p, n + 1)
 			if jobs.open.size() > n and jobs.active.is_empty():

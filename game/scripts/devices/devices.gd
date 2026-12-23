@@ -149,11 +149,17 @@ func _furnish(p: Premises.Place) -> void:
 	var base: Dictionary = p.map.get("base", {})
 	if base.is_empty():
 		return
+	_desk(p, base.desk, base.face)
+	if base.has("console"):
+		_desk(p, base.console, base.console_face)
+
+
+func _desk(p: Premises.Place, at: Array, face: String) -> void:
 	var d := DeskPc.new()
 	d.game = game
 	# Every desk is modelled facing -Z; the plan says which way this one is turned.
-	d.position = p.at(base.desk[0], base.desk[1], base.desk[2])
-	d.rotation.y = {"n": 0.0, "s": PI, "w": PI / 2.0, "e": -PI / 2.0}[base.face]
+	d.position = p.at(at[0], at[1], at[2])
+	d.rotation.y = {"n": 0.0, "s": PI, "w": PI / 2.0, "e": -PI / 2.0}[face]
 	p.root.add_child(d)
 	desks.append(d)
 	d.tree_exited.connect(func() -> void: desks.erase(d))

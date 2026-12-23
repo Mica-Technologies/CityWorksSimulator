@@ -103,14 +103,13 @@ func level() -> int:
 func save() -> void:
 	if GameState.automated or practice:
 		return
-	var f := FileAccess.open(FILE, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
+	Saves.write(FILE, JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
 
 
 func restore() -> bool:
-	if not FileAccess.file_exists(FILE):
+	if not Saves.has(FILE):
 		return false
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+	var d: Variant = JSON.parse_string(Saves.read(FILE))
 	if not d is Dictionary:
 		return false
 	money = float(d.get("money", money))
@@ -127,6 +126,8 @@ func restore() -> bool:
 
 ## Keeps a few calls on the board, near ones first.
 func fill(near: Vector3, count := 4) -> void:
+	if Party.helps() and not practice:
+		return
 	var tries := 0
 	while open.size() < count and tries < 80:
 		tries += 1
@@ -200,6 +201,7 @@ func take(j: Dictionary) -> void:
 	_ok_t = 0.0
 	Kit.spent = 0.0
 	inject(j)
+	Party.touch(j.site)
 	changed.emit()
 
 
@@ -633,6 +635,7 @@ func _date() -> String:
 
 ## Puts everything at a signal back as it should be, when a job is given up.
 func heal(s: SignalSite) -> void:
+	Party.touch(s)
 	var c := s.cab
 	c.sw = {"controller": true, "stop_time": "AUTO", "flash": false, "police_flash": false, "police_signals": true, "police_manual": false}
 	for k: String in c.breaker:

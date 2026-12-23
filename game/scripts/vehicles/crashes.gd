@@ -15,6 +15,7 @@ var jobs: Jobs
 var peds: Pedestrians
 var events: Array[Dictionary] = []
 var by_chance: bool = not GameState.automated    # tests set crashes off themselves
+var held := Callable()               # whether a crash still waits for a dispatcher to send somebody
 var _pair := {}                     # two cars about to meet: {a, b, site, t}
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -237,7 +238,7 @@ static func _touch(a: Traffic.Car, b: Traffic.Car) -> bool:
 # ---------------------------------------------------------------- the crash itself
 
 func _open(s: SignalSite, how: String) -> Dictionary:
-	var e := {"site": s, "how": how, "t": 0.0, "wrecks": [], "people": [], "bits": [], "police": null, "came": -1.0, "closed": [], "settled": false, "told": false, "pole": -1, "flashed": false, "stay": _rng.randf_range(90.0, 160.0)}
+	var e := {"site": s, "how": how, "t": 0.0, "born": Time.get_ticks_msec() % 1000, "wrecks": [], "people": [], "bits": [], "police": null, "came": -1.0, "closed": [], "settled": false, "told": false, "pole": -1, "flashed": false, "stay": _rng.randf_range(90.0, 160.0)}
 	events.append(e)
 	return e
 
@@ -341,7 +342,7 @@ func _live(e: Dictionary, delta: float) -> void:
 	if e.t > 9.0 and e.people.is_empty():
 		for w: Wreck in e.wrecks:
 			_driver(e, w)
-	if e.t > 22.0 and e.police == null and int(e.t * 2.0) != int((e.t - delta) * 2.0):
+	if e.t > 22.0 and e.police == null and not (held.is_valid() and held.call(e)) and int(e.t * 2.0) != int((e.t - delta) * 2.0):
 		_send_police(e)
 	var c: Traffic.Car = e.police
 	if c != null and e.came < 0.0 and c.stopped > 2.0 and c.pos.distance_to(e.wrecks[0].global_position) < (80.0 if c.stopped < 15.0 else 200.0):    # or on foot from there, sooner or later

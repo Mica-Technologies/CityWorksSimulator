@@ -70,7 +70,7 @@ func _process(delta: float) -> void:
 		return
 	_run(delta)
 	_due -= delta
-	if _due < 0.0 and trains.is_empty() and game != null and game.started and not GameState.automated:
+	if _due < 0.0 and not traffic.led and trains.is_empty() and game != null and game.started and not GameState.automated:
 		var busy: bool = str(game.jobs.active.get("kind", "")).begins_with("rail")
 		_due = _rng.randf_range(70.0, 110.0) if busy else _rng.randf_range(260.0, 620.0)
 		var near := _nearest(traffic.focus)
@@ -87,7 +87,12 @@ func _nearest(p: Vector3) -> Dictionary:
 
 
 ## A train that will be at a crossing in `secs`.
-func send(i: int, kind := "", secs := 44.0, way := 0) -> Dictionary:
+func send(i: int, kind := "", secs := 44.0, way := 0, made := 0) -> Dictionary:
+	# The same number makes the same train, on another player's computer too.
+	if made == 0:
+		made = _rng.randi() % 1000000 + 1
+	var after := _rng.randi()
+	_rng.seed = made
 	if kind == "":
 		kind = "freight" if _rng.randf() < 0.55 else "passenger"
 	if way == 0:
@@ -99,7 +104,7 @@ func send(i: int, kind := "", secs := 44.0, way := 0) -> Dictionary:
 			cars.append(["boxcar", "boxcar", "hopper", "hopper", "tank", "flat"][_rng.randi() % 6])
 	else:
 		cars = ["engine", "coach", "coach", "coach", "coach", "coach"]
-	var t := {"kind": kind, "way": way, "v": 15.6 if kind == "freight" else 22.0, "cars": [], "length": 0.0, "blown": false}
+	var t := {"kind": kind, "way": way, "v": 15.6 if kind == "freight" else 22.0, "cars": [], "length": 0.0, "blown": false, "call": [i, kind, secs, way, made]}
 	t.s = crossings[i].s - way * t.v * secs
 	for k: String in cars:
 		var n := Node3D.new()
@@ -135,8 +140,10 @@ func send(i: int, kind := "", secs := 44.0, way := 0) -> Dictionary:
 	t.roll = _player(t.cars[t.cars.size() / 2][0], Sounds.rain(), 260.0, 9.0)
 	t.roll.pitch_scale = 0.32
 	t.roll.play()
+	_rng.seed = after
 	trains.append(t)
 	_place(t)
+	Party.train(t)
 	return t
 
 
@@ -185,7 +192,8 @@ func _run(delta: float) -> void:
 			trains.erase(t)
 			continue
 		_place(t)
-		_strike(t, delta)
+		if not traffic.led:
+			_strike(t, delta)
 	for x in crossings:
 		_crossing(x, delta)
 	for t in trains:
