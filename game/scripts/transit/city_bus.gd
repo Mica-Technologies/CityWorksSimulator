@@ -231,6 +231,17 @@ func _cab() -> void:
 		mi.position = m[0]
 		mi.visible = false
 		rig.add_child(mi)
+		# The little round one under it, for what is close by.
+		var wide := mat.duplicate() as StandardMaterial3D
+		wide.uv1_scale = Vector3(-1, 0.42, 1)
+		wide.uv1_offset = Vector3(1, 0.50, 0)
+		var under := MeshInstance3D.new()
+		var qu := QuadMesh.new()
+		qu.size = Vector2(0.18, 0.12)
+		under.mesh = qu
+		under.material_override = wide
+		under.position = Vector3(0, -0.29, 0.001)
+		mi.add_child(under)
 		_glasses.append([v, c, m[0], float(m[2]), mi])
 
 
@@ -265,6 +276,10 @@ func _said(what: String) -> void:
 ## What the display by the wheel shows.
 func show_text(text: String, bad := false) -> void:
 	_dash.text = text
+	var most := 1
+	for l in text.split("\n"):
+		most = maxi(most, l.length())
+	_dash.pixel_size = minf(0.00062, 0.29 / (most * 24.0))
 	_dash.modulate = Color(1.0, 0.55, 0.25) if bad else Color(0.62, 0.95, 1.0)
 
 
@@ -466,6 +481,7 @@ func _process(delta: float) -> void:
 	_engine.pitch_scale = 0.60 + absf(speed) / 24.0 + maxf(0.0, felt) * 0.10
 	_engine.volume_db = -9.0 + minf(5.0, absf(speed) * 0.3) + maxf(0.0, felt) * 2.0
 	if driver:
+		eyes = rig.transform * rig.eye()
 		_sit()
 
 

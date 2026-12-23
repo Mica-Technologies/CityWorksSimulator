@@ -84,7 +84,7 @@ func _road() -> void:
 		return
 	if broke != "":
 		var says: String = BusTrade.TROUBLE[broke][0]
-		_add("safe", absf(b.speed) < 0.1, ["key", "{back}  brake"], "Pull over and stop somewhere safe.", says)
+		_add("safe", absf(b.speed) < 0.1, ["key", "{back}  brake"], "Pull over and stop somewhere safe.", says if c.clear_of_corner() else says + " Get clear of the intersection first.")
 		if not s.parked:
 			_press("fix_park", "park", "Set the parking brake.", says)
 		if not s.hazards:
@@ -95,7 +95,7 @@ func _road() -> void:
 		var q: Dictionary = c.riders.asking.question
 		_add("answer", false, ["key", str(int(q.right) + 1), int(q.right)], "Answer the rider: \"%s\"" % q.answers[int(q.right)], "The run sheet has every stop on it.")
 		return
-	if at and row.came < 0.0 or at and not c.riders.settled(i):
+	if at and not c.sheet.here() or at and not c.riders.settled(i):
 		if s.front < 0.98:
 			if not s.front_want:
 				_press("open", "front", "Open the front door.")
@@ -121,7 +121,7 @@ func _road() -> void:
 	if s.hazards:
 		_press("hazards_off", "hazards", "Turn the hazards off.")
 		return
-	var hold := c.sheet.hold(c.active.info.t) if row.came >= 0.0 else 0.0
+	var hold := c.sheet.hold(c.active.info.t) if c.sheet.here() else 0.0
 	if at and hold > 0.0 and i < c.sheet.list.size() - 1:
 		_add("hold", false, ["wait", "Wait"], "Wait %d seconds. This is a timepoint." % ceili(hold), "Somebody who comes for the bus on time has to find it here.")
 		return
@@ -165,17 +165,20 @@ func _road() -> void:
 	elif row.timepoint and c.sheet.next > 0:
 		why = "It is a timepoint, due at %s." % Hud.clock(c.sheet.leave + float(row.t))
 	if at:
-		stop = net_stop(i + 1)
-		_add("go", false, ["drive_on", "{forward}  drive", i + 1], "Pull out for %s." % stop.name, "", "", stop.p)
+		var n := served_after(i)
+		stop = c.net.stops[int(c.sheet.list[n].stop)]
+		_add("go", false, ["drive_on", "{forward}  drive", n], "Pull out for %s." % stop.name, "", "", stop.p)
 	else:
 		_add("to_stop", false, ["drive_on", "{forward}  drive, {back}  brake", i], "%s to %s." % [how_, stop.name], why, "", stop.p)
 
 
-func net_stop(i: int) -> Dictionary:
+## The place on the run sheet of the stop after this one that the bus still goes to.
+func served_after(i: int) -> int:
 	var c := bt()
+	i += 1
 	while i < c.sheet.list.size() - 1 and c.sheet.list[i].skip:
 		i += 1
-	return c.net.stops[int(c.sheet.list[i].stop)]
+	return i
 
 
 func watch_dark() -> bool:
