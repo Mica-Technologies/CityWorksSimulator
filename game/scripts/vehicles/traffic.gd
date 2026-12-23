@@ -659,7 +659,7 @@ func _think(c: Car) -> void:
 	var hold := pow(want / maxf(gap, 0.3), 2.0) if gap < 200.0 else 0.0
 	c.acc = clampf(c.a_max * (free - hold), -7.5, c.a_max)
 	# Room was left to swing out. It takes a slow roll forward to do it.
-	if c.held and c.dodge != 0.0 and absf(c.lat - c.dodge) > 0.15 and c.v < 1.2:
+	if c.held and by.x > gap + 1.0 and c.dodge != 0.0 and absf(c.lat - c.dodge) > 0.15 and c.v < 1.2:
 		c.acc = maxf(c.acc, 0.8)
 
 
@@ -703,6 +703,8 @@ func _make_way(c: Car, stays: PackedVector2Array) -> void:
 		c.dodge = 0.0
 		return
 	var side := Vector3(-c.course.z, 0, c.course.x)
+	if riders.beside(c, side, go):
+		return
 	for a in cars:
 		var to := a.pos - c.pos
 		var ahead := to.dot(c.course)
@@ -1005,6 +1007,8 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	for a: Car in o.cars:
 		if a.s - a.length - s < 3.0 + c.v * 0.3 and s - c.length - a.s < 3.0 + a.v * 0.5:
 			return false
+	if riders.at(along(o.pts, o.cum, s)[0] - c.dir * c.length * 0.3, 5.0 + c.length * 0.5):
+		return false
 	var nose := _nose(c)
 	for i in 3:
 		var there: Array = along(o.pts, o.cum, s)

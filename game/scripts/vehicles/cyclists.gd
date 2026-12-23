@@ -828,6 +828,15 @@ func draw(f: float, delta: float) -> void:
 	_far.visible_instance_count = n
 
 
+## Whether anybody is where a car would swing out to, so far to the right.
+func beside(c: Traffic.Car, side: Vector3, go: float) -> bool:
+	return list.any(func(r: Rider) -> bool:
+		var to := r.pos - c.pos
+		var ahead := to.dot(c.course)
+		var off := to.dot(side)
+		return absf(to.y) < 3.0 and ahead > -c.length * 0.5 - 2.0 and ahead < c.length * 0.5 + 12.0 and off > minf(go, 0.0) - 1.6 and off < maxf(go, 0.0) + 1.6)
+
+
 ## Whether anybody is within so many metres of a place.
 func at(p: Vector3, near: float) -> bool:
 	return list.any(func(r: Rider) -> bool: return r.pos.distance_squared_to(p) < near * near)
