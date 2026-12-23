@@ -284,10 +284,15 @@ func _process(delta: float) -> void:
 		var d := Vector2(s.at.x - me.x, s.at.z - me.z).length()
 		if not s.up and d < NEAR and world.settled(1):
 			_raise(s)
-		elif s.up and d > FAR:
+		elif s.up and d > FAR and not _in_hand(s):
 			_lower(s)
 		if s.up and not s.done:
 			_judge(s)
+
+
+## A cart of this stop is still on the truck or in somebody's hands: put up again, there would be two of it.
+func _in_hand(s: Dictionary) -> bool:
+	return s.elems.any(func(e: Dictionary) -> bool: return is_instance_valid(e.node) and (e.node is TrashCart and e.node.hung or e.node is TrashDumpster and e.node.ridden))
 
 
 ## Takes the round down.

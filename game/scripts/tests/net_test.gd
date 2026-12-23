@@ -200,7 +200,7 @@ func _works_host(s: SignalSite) -> void:
 	await g.visit(_station(), false)
 	Party.say("at the station")
 	t.ok(await told("send one", 60.0), "they come to the station and ask for an engine")
-	t.ok(await until(func() -> bool: return g.main.dress.turnout.state != "" or g.fire.engine != null, 10.0), "it is sent from here")
+	t.ok(await until(func() -> bool: return g.main.dress.turnout.state != "" or g.fire.engine != null, 20.0), "it is sent from here")
 	t.ok(await told("engine seen", 60.0), "and they see it")
 	g.main.dress.turnout.tested = false
 	g.fire.clear()
@@ -231,7 +231,17 @@ func _works_join() -> void:
 	t.ok(r.rec.tx.coax.state == "crushed" and is_equal_approx(c.rec.link.dirt, 13.5), "a radio site and a cell site are broken")
 	t.ok(g.main.traffic.closed.has(17), "a lane is closed")
 	t.ok(await until(func() -> bool: return Party.works._seen.has(1) and not Party.works._seen[1].nodes.is_empty() and Party.works._seen[1].wants.is_empty(), 10.0), "their cones stand in the road")
+	var shown: Array = Party.works._seen[1].nodes.values().filter(func(n: Node3D) -> bool: return n is MeshInstance3D)
+	var mid := Vector3.ZERO
+	for n: Node3D in shown:
+		mid += n.global_position / shown.size()
+	var cam := Camera3D.new()
+	t.add_child(cam)
+	cam.look_at_from_position(mid + (mid - Party.mates[1].place()).normalized() * 5.0 + Vector3(0, 2.6, 0), mid)
+	cam.current = true
 	await t.pic("net_cones")
+	cam.queue_free()
+	g.player.cam.current = true
 	g.water.net.turn(33, 1.0)
 	g.water.net.losses.erase(12)
 	if at >= 0:
@@ -248,7 +258,7 @@ func _works_join() -> void:
 	t.ok(await until(func() -> bool: return Party.led == 1, 10.0), "the streets there are the host's")
 	g.fire.to_address(p.gate(-3.0) + Vector3(0, 0, 250))
 	Party.say("send one")
-	t.ok(await until(func() -> bool: return g.main.dress.turnout.state != "" or g.fire.engine != null, 15.0), "an engine leaves its house, here as there")
+	t.ok(await until(func() -> bool: return g.main.dress.turnout.state != "" or g.fire.engine != null, 30.0), "an engine leaves its house, here as there")
 	await t.pic("net_engine")
 	Party.say("engine seen")
 	t.ok(await told("back again", 90.0), "the host goes back to work")

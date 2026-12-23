@@ -82,7 +82,7 @@ func begin(fresh: bool) -> void:
 			_grow(s, rng.randf() < 0.6)
 	night = false
 	_told = 0
-	game.signals.clock = minute() * 60.0
+	game.signals.set_clock(minute() * 60.0)
 
 
 static func _blank() -> Dictionary:
@@ -252,13 +252,15 @@ func sleep() -> Dictionary:
 			if game.jobs._busy(s) or game.jobs.open.size() >= 7:
 				continue
 			if c.flaw != "" and c.fails >= 0 and c.fails <= day() + k + 1:
-				broke.append([FLAWS[c.flaw], s])
-				c.flaw = ""
+				broke.append([FLAWS[c.flaw], s, c])
 			elif _rng.randf() < 0.002 + 0.012 * c.wear * c.wear:
-				broke.append([_any(s), s])
+				broke.append([_any(s), s, {}])
 	for b: Array in broke:
 		if game.jobs.open.size() < 7 and Jobs.suits(b[0], b[1]) and not game.jobs._busy(b[1]):
 			game.jobs.open.append(game.jobs.make(b[0], b[1]))
+			# Only now is the small fault a big one. With no room on the board it waits for another night.
+			if b[2].has("flaw"):
+				b[2].flaw = ""
 	var ring := on_call and _rng.randf() < 0.6
 	if not ring:
 		return {}
@@ -316,9 +318,7 @@ func morning() -> void:
 
 func _to(at: float) -> void:
 	now = at
-	game.signals.clock = minute() * 60.0
-	for s in game.signals.awake:
-		s.ctl.clock = game.signals.clock
+	game.signals.set_clock(minute() * 60.0)
 
 
 # ---------------------------------------------------------------- between sessions

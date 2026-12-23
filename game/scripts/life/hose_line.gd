@@ -17,10 +17,12 @@ var out := false
 var valve_open := false
 var nozzle_held := false
 var nozzle_at := Vector3.ZERO
+var own_water := false               # fed by a pump of its own, not by the building
 var _pickup: StaticBody3D
 var _mesh: MeshInstance3D
 var _mat: StandardMaterial3D
 var _stretched_msg := 0.0
+var drawn := PackedVector3Array()    # the line as it is to be seen, its end too
 
 
 ## The hose line of a hose cabinet or valve, made the first time it is needed.
@@ -40,9 +42,7 @@ static func is_hose_source(d: Device) -> bool:
 func _ready() -> void:
 	add_to_group("hose_lines")
 	top_level = true
-	_mat = StandardMaterial3D.new()
-	_mat.albedo_color = Color(0.78, 0.12, 0.1)
-	_mat.roughness = 0.8
+	_mat = paint(Color(0.78, 0.12, 0.1))
 	_mesh = MeshInstance3D.new()
 	_mesh.mesh = ImmediateMesh.new()
 	_mesh.material_override = _mat
@@ -65,6 +65,11 @@ func _floor_y(p: Vector3) -> float:
 
 func charged() -> bool:
 	return out and valve_open
+
+
+## What comes out of the nozzle, in the terms of Hands.NOZZLE.
+func nozzle() -> Dictionary:
+	return Hands.NOZZLE
 
 
 # ---------------------------------------------------------------- the cabinet or valve
@@ -140,6 +145,7 @@ func roll_up(force := false) -> void:
 	if force:
 		valve_open = false
 	points.clear()
+	drawn.clear()
 	(_mesh.mesh as ImmediateMesh).clear_surfaces()
 	if not force:
 		_toast("Hose rolled back up")
@@ -257,10 +263,20 @@ func _physics_process(_delta: float) -> void:
 
 ## A round red tube along the line to `end`.
 func _redraw(end: Vector3) -> void:
-	var im := _mesh.mesh as ImmediateMesh
+	drawn = PackedVector3Array(points)
+	drawn.append(end)
+	draw(_mesh.mesh as ImmediateMesh, drawn)
+
+
+static func paint(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.8
+	return m
+
+
+static func draw(im: ImmediateMesh, path: PackedVector3Array) -> void:
 	im.clear_surfaces()
-	var path: Array[Vector3] = points.duplicate()
-	path.append(end)
 	if path.size() < 2:
 		return
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)

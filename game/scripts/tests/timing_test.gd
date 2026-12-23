@@ -21,6 +21,9 @@ func _ready() -> void:
 	signals.setup(net, 36000.0)
 	var all := Corridor.find(net, signals)
 	if part == 0:
+		_clocks(signals)
+		_given_up(all[0])
+	if part == 0:
 		print(all.size(), " streets: ", ", ".join(all.map(func(c: Corridor) -> String: return "%s (%d)" % [c.title(), c.sites.size()])))
 	if part == 0:
 		var arms := 0
@@ -86,3 +89,59 @@ func _ready() -> void:
 	print("timing %d: %d checks, %d failed" % [part, checks, fails])
 	signals.free()
 	get_tree().quit(1 if fails else 0)
+
+
+## Signals that come awake together are run forward one after another, and all come out on the same second.
+func _clocks(signals: Signals) -> void:
+	signals.awake.clear()
+	for s in signals.sites.slice(0, 6):
+		s.awake = true
+		s.catch_up = 300
+		s.ctl.clock = fposmod(signals.clock - 30.0, 86400.0)
+		signals.awake.append(s)
+	for s in signals.awake.duplicate():
+		while s.catch_up > 0:
+			signals.run_ahead(s, 60)
+			signals.step()
+	var off := signals.awake.map(func(s: SignalSite) -> float: return absf(s.ctl.clock - signals.clock))
+	check(off.max() < 0.15, "every signal keeps the city's time after catching up: %s" % [off])
+	signals.awake[0].catch_up = 100
+	signals.set_clock(50000.0)
+	check(absf(signals.awake[0].ctl.clock - 49990.0) < 0.1 and absf(signals.awake[1].ctl.clock - 50000.0) < 0.1, "and after the clock is moved")
+	for s in signals.awake:
+		s.awake = false
+		s.catch_up = 0
+	signals.awake.clear()
+
+
+## A study that is given up leaves the street as it was: an earlier study's plans, and a fault in a unit.
+func _given_up(c: Corridor) -> void:
+	var p := Projects.new()
+	p.streets = [c]
+	var s := c.sites[0]
+	var n: int = Corridor.PERIODS[0][1]
+	s.filed[n] = s.ctl.prog.patterns[n - 1].duplicate(true)
+	s.filed[n].offset = 33.0
+	s.reload_program()
+	var yellow: float = s.ctl.prog.yellow[2]
+	s.ctl.prog.yellow[2] = 3.0
+	var was := c.sites.map(func(q: SignalSite) -> Dictionary: return q.ctl.prog.patterns[n - 1].duplicate(true))
+	p.take(p.make(c, 0))
+	p.try_out()
+	check(p._sims.all(p._wanted), "what is run for a study is wanted")
+	p.active.plans[0].offset += 7.0
+	check(p._wanted(p._sims[0]) and not p._wanted(p._sims[1]), "but not the result for a plan that has been changed since")
+	p.give_up()
+	p.take(p.make(c, 0))
+	check(not p._wanted(p._sims[0]), "nor what was run for the study before")
+	p.give_up()
+	check(s.filed.get(n, {}).get("offset", -1.0) == 33.0 and c.sites[1].filed.is_empty(), "giving up a study keeps the plan of an earlier one on file")
+	check(c.sites.map(func(q: SignalSite) -> Dictionary: return q.ctl.prog.patterns[n - 1]) == was, "and every signal runs what it ran")
+	check(s.ctl.prog.yellow[2] == 3.0, "and it does not mend a unit")
+	for q: Array in p._sims:
+		WorkerThreadPool.wait_for_task_completion(q[2])
+	p._sims.clear()
+	p.free()
+	s.filed.clear()
+	s.reload_program()
+	check(s.ctl.prog.yellow[2] == yellow, "loading the sheet does")
