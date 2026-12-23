@@ -20,9 +20,11 @@ func _ready() -> void:
 	GameState.trade = "fire"
 	Mats.setup()
 	var only: String = GameState.args.get("only", "")
-	for part: String in ["plans", "panel", "sim", "town"]:
+	for part: String in ["plans", "panel", "sim"]:
 		if only == "" or only == part:
 			await call("_" + part)
+	for plan: String in ([GameState.args.plan] if GameState.args.has("plan") else ["factory", "school"]) if only in ["", "town"] else []:
+		await _town(plan)
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -262,8 +264,23 @@ func spent(what: String, times: int, f: Callable) -> float:
 	return each
 
 
-func _town() -> void:
-	var plan: String = GameState.args.get("plan", "school")
+## Everything a technician has to point at can be seen from in front of it, with nothing built over it.
+func _in_sight(plan: String, p: Premises.Place) -> void:
+	var space := get_world_3d().direct_space_state
+	for d: Device in p.builder.devices():
+		if not d.kind() in ["sprinkler", "detector", "detectorstrobe", "pull", "horn", "hornstrobe", "speakerstrobe", "strobe", "panel", "elight", "exitsign"]:
+			continue
+		var out := -d.global_basis.z
+		var from := d.global_position + out * 0.6
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, d.global_position, 3))
+		var what: Object = hit.get("collider")
+		var by := ""
+		if what is Node3D and what != d:
+			by = "%s %s, %s" % [what.name, what.global_position - p.root.global_position, hit.position]
+		check(what == d, "%s: the %s in %s at %s is in the open: %s" % [plan, d.device_id, d.zone, d.global_position, by])
+
+
+func _town(plan: String) -> void:
 	var from := Time.get_ticks_msec()
 	var p := await up(plan)
 	check(p.ready, "%s goes up" % plan)
@@ -280,6 +297,7 @@ func _town() -> void:
 	await frames(30)
 	if GameState.args.has("cost"):
 		print("  %d people, the frame they come in %.1f ms" % [p.fire.crowd.people.size(), first])
+	_in_sight(plan, p)
 	var idle := 0
 	for d: Device in p.builder.devices():
 		idle += int(not d.is_processing())

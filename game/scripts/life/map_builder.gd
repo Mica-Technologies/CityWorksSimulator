@@ -1095,6 +1095,9 @@ func place_devices(space: PhysicsDirectSpaceState3D) -> void:
 				var again := snap_to_surface(space, Vector3(moved.x, at.y, moved.z), normal)
 				if not again.is_empty():
 					hit = again
+			if not d.has("normal"):
+				hit = _apart(space, hit, normal)
+			_hung[_hung_key(hit.position)] = true
 		if hit.is_empty():
 			push_warning("device %s at %s found no surface" % [d.id, at])
 			continue
@@ -1118,6 +1121,39 @@ func place_devices(space: PhysicsDirectSpaceState3D) -> void:
 			# On an exterior wall the plate sits on the brick skin, like the device.
 			_name_plate(dev, d.label, mount_point(hit), hit.normal)
 	pending_devices.clear()
+
+
+## Where something already hangs from a ceiling, by squares this wide.
+var _hung := {}
+const APART := 0.3
+
+
+static func _hung_key(p: Vector3) -> Vector3i:
+	return Vector3i((p / APART).round())
+
+
+func _crowded(p: Vector3) -> bool:
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			if _hung.has(_hung_key(p) + Vector3i(x, 0, z)):
+				return true
+	return false
+
+
+## A detector planned on the very spot of a sprinkler head would sit inside it, where nobody could see or
+## test it: it goes a step to the side, in the same room and on the same ceiling.
+func _apart(space: PhysicsDirectSpaceState3D, hit: Dictionary, normal: Vector3) -> Dictionary:
+	var at: Vector3 = hit.position
+	if not _crowded(at):
+		return hit
+	for step: Vector3 in [Vector3(0.75, 0, 0), Vector3(-0.75, 0, 0), Vector3(0, 0, 0.75), Vector3(0, 0, -0.75)]:
+		var to := at + step
+		if _crowded(to) or _clear_step(to) != to or room_index(to + normal * 0.5) != room_index(at + normal * 0.5):
+			continue
+		var there := snap_to_surface(space, to, normal)
+		if not there.is_empty() and absf(there.position.y - at.y) < 0.02:
+			return there
+	return hit
 
 
 ## A ceiling device's spot moved off any light panel it would sit on: out past the panel's
