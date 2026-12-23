@@ -93,7 +93,7 @@ var _acc := 0.0
 var _seen := 0.0
 var _look := 0.0
 var _rng := RandomNumberGenerator.new()
-var _mm := {}
+var _view := CarView.new()
 var _conflicts := {}
 var _boxes: Array[AnimatableBody3D] = []
 var _beams: Array[SpotLight3D] = []
@@ -125,19 +125,11 @@ func setup(n: Dictionary, s: Signals) -> void:
 	_edge_lanes()
 	add_child(riders)
 	riders.setup(self)
+	add_child(_view)
+	var room := {}
 	for kind: Array in MIX:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.use_custom_data = true
-		mm.mesh = Vehicles.mesh(kind[0])
-		mm.instance_count = 260 if kind[1] > 0.1 else 60
-		mm.visible_instance_count = 0
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.custom_aabb = AABB(Vector3(-6000, -100, -6000), Vector3(12000, 400, 12000))
-		add_child(mi)
-		_mm[kind[0]] = mm
+		room[kind[0]] = CarView.MOST if kind[0] in World.PARKED else 60
+	_view.setup(room)
 	for i in 14:
 		var b := AnimatableBody3D.new()
 		b.sync_to_physics = false
@@ -1159,33 +1151,26 @@ func _sense(s: SignalSite) -> void:
 
 
 func _draw(f: float) -> void:
-	var n := {}
-	for k: String in _mm:
-		n[k] = 0
+	_view.begin(focus)
 	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
 	var close: Array = []
 	for c in cars:
-		var mm: MultiMesh = _mm[c.kind]
-		var i: int = n[c.kind]
-		if i >= mm.instance_count:
-			continue
 		var p := c.old_pos.lerp(c.pos, f)
-		var d := c.old_dir.lerp(c.dir, f)
-		var b := Basis.looking_at(d, Vector3.UP)
-		mm.set_instance_transform(i, Transform3D(b, p))
-		mm.set_instance_color(i, c.paint)
+		var far := p.distance_squared_to(focus)
+		if far > 8100.0 and not _view.seen(p):
+			continue
+		var b := Basis.looking_at(c.old_dir.lerp(c.dir, f), Vector3.UP)
 		var turn := ""
 		if not c.link.is_empty():
 			turn = c.link.mv
-		elif c.want >= 0 and lane(c.lane).length - c.s < 55.0 and c.want < lane(c.lane).next.size():
-			turn = lane(c.lane).next[c.want].mv
-		mm.set_instance_custom_data(i, Color(1.0 if dark else 0.0, 1.0 if c.acc < -0.6 or c.v < 0.2 else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
-		n[c.kind] = i + 1
-		var far := p.distance_squared_to(focus)
+		elif c.want >= 0:
+			var l := lane(c.lane)
+			if l.length - c.s < 55.0 and c.want < l.next.size():
+				turn = l.next[c.want].mv
+		_view.add(c.kind, Transform3D(b, p), c.paint, Color(1.0 if dark else 0.0, 1.0 if c.acc < -0.6 or c.v < 0.2 else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
 		if far < 8100.0:
 			close.append([far, c, p, b])
-	for k: String in _mm:
-		_mm[k].visible_instance_count = n[k]
+	_view.finish()
 	close.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 	for i in _boxes.size():
 		var bx := _boxes[i]

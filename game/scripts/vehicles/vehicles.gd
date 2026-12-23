@@ -77,6 +77,95 @@ static func commit(kit: Dictionary) -> ArrayMesh:
 	return m
 
 
+static var _plain := {}
+static var _whole := {}
+
+## All of a vehicle as one piece, for its shadow.
+static func whole(kind: String) -> ArrayMesh:
+	if not _whole.has(kind):
+		var v := PackedVector3Array()
+		for q: Array in surfaces(kind):
+			var at: PackedVector3Array = q[1][Mesh.ARRAY_VERTEX]
+			if q[1][Mesh.ARRAY_INDEX] == null:
+				v.append_array(at)
+			else:
+				for i: int in q[1][Mesh.ARRAY_INDEX]:
+					v.append(at[i])
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = v
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		m.surface_set_material(0, mat("trim"))
+		_whole[kind] = m
+	return _whole[kind]
+
+
+## The same vehicle for a distance, and for its shadow: one piece with a few hundred faces, where the real one
+## has nine and some thousands. Corners that share a cube a hand wide become one.
+static func plain(kind: String) -> ArrayMesh:
+	if _plain.has(kind):
+		return _plain[kind]
+	const CELL := Vector3(0.24, 0.17, 0.30)
+	var sum := {}               # cube -> [middle of the corners in it, how many]
+	for q: Array in surfaces(kind):
+		for v: Vector3 in q[1][Mesh.ARRAY_VERTEX]:
+			var c := Vector3i((v / CELL).round())
+			var had: Array = sum.get(c, [Vector3.ZERO, 0])
+			sum[c] = [had[0] + v, had[1] + 1]
+	var at := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var index := PackedInt32Array()
+	for q: Array in surfaces(kind):
+		var v: PackedVector3Array = q[1][Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = q[1][Mesh.ARRAY_NORMAL]
+		var ix: PackedInt32Array = q[1][Mesh.ARRAY_INDEX] if q[1][Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+		var m := mat(q[0]) as StandardMaterial3D
+		var c := m.albedo_color.srgb_to_linear() if m else Color(0.72, 0.73, 0.72) if q[0] == "head" else Color(0.26, 0.01, 0.01)
+		var what: float = {"paint": 2.0, "head": 3.0, "tail": 4.0}.get(q[0], m.roughness if m else 0.5)
+		var mine := {}           # cube and side it faces -> its corner here
+		var seen := {}
+		for i in range(0, ix.size(), 3):
+			var a := Vector3i((v[ix[i]] / CELL).round())
+			var b := Vector3i((v[ix[i + 1]] / CELL).round())
+			var d := Vector3i((v[ix[i + 2]] / CELL).round())
+			if a == b or b == d or a == d:
+				continue
+			var turn: Array = [a, b, d] if a < b and a < d else ([b, d, a] if b < d else [d, a, b])
+			if seen.has(turn):
+				continue
+			seen[turn] = true
+			for k in 3:
+				var cube: Vector3i = [a, b, d][k]
+				var face := n[ix[i + k]]
+				var key := [cube, Vector3i((face * 1.2).round())]
+				if not mine.has(key):
+					mine[key] = at.size()
+					at.append(sum[cube][0] / float(sum[cube][1]))
+					normals.append(face)
+					uv.append(Vector2(c.r, c.g))
+					uv2.append(Vector2(c.b, what))
+				index.append(mine[key])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = at
+	arr[Mesh.ARRAY_NORMAL] = normals
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	arr[Mesh.ARRAY_INDEX] = index
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	if not _mats.has("plain"):
+		var s := ShaderMaterial.new()
+		s.shader = load("res://shaders/car_far.gdshader")
+		_mats.plain = s
+	out.surface_set_material(0, _mats.plain)
+	_plain[kind] = out
+	return out
+
+
 ## A copy of a car bent in at `at`, pushed the way `d` by up to `deep` metres.
 ## Works on lists of surfaces, not meshes, so that it can run beside the game.
 static func crumpled(from: Array, at: Vector3, d: Vector3, deep: float, seed_: int) -> Array:

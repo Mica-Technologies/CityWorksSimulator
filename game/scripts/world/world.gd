@@ -42,6 +42,7 @@ var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
 const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0}
+const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
 ## What the power company can take down or put up.
 const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation"]
 
@@ -63,8 +64,8 @@ func setup(map: Dictionary) -> void:
 		pf.seek(int(at[0]))
 		var m := PackFile.open(pf.get_buffer(int(at[1]))).mesh([], {"flat": "house"} if name.begins_with("house") else {})
 		_prefabs[name] = m
-	for kind: String in ["sedan", "suv", "pickup", "van"]:
-		_prefabs["car_" + kind] = Vehicles.mesh(kind)
+	for kind in PARKED:
+		_prefabs["car_" + kind] = Vehicles.plain(kind)
 
 
 func _exit_tree() -> void:
@@ -79,6 +80,7 @@ func _exit_tree() -> void:
 			d[2].free()
 	_done.clear()
 	_busy = 0
+	CarView.parked = []
 
 
 func key_at(p: Vector3) -> Vector2i:
@@ -107,6 +109,7 @@ func _process(delta: float) -> void:
 		_look = 0.2
 		refresh()
 		_lamp_shadows()
+		_parked()
 	if GameState.night > 0.05:
 		var t := fposmod(Time.get_ticks_msec() / 1000.0, 3600.0)
 		RenderingServer.global_shader_parameter_set("grid_time", t)
@@ -152,7 +155,53 @@ static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
 	for i in data.size() / 16:
 		var o := i * 16
 		if absf(data[o + 3] - at.x) < 0.3 and absf(data[o + 11] - at.z) < 0.3:
-			mmi.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3(data[o], data[o + 4], data[o + 8]), Vector3(data[o + 1], data[o + 5], data[o + 9]), Vector3(data[o + 2], data[o + 6], data[o + 10])), Vector3(data[o + 3], data[o + 7], data[o + 11])) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+			mmi.multimesh.set_instance_transform(i, _placed(data, o) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+
+
+## The parked cars near the eye are drawn in full, by CarView, and taken out of their square meanwhile.
+var _close_up := {}                 # [square, kind, number] -> what CarView has of it
+var _park_eye := Vector3.INF
+var _park_reach := 0.0
+
+func _parked() -> void:
+	var cam := get_viewport().get_camera_3d()
+	var eye := cam.global_position if cam else focus
+	var reach := CarView.reach(cam)
+	if eye.distance_to(_park_eye) < 2.0 and absf(reach - _park_reach) < 1.0:
+		return
+	_park_eye = eye
+	_park_reach = reach
+	var now := {}
+	var room := {}
+	var at := Vector2(eye.x, eye.z)
+	for k: Vector2i in _near:
+		if not _near[k] is Node3D or not Rect2(k.x * chunk - half, k.y * chunk - half, chunk, chunk).grow(reach).has_point(at):
+			continue
+		for kind: String in PARKED:
+			var mmi: MultiMeshInstance3D = _near[k].get_node_or_null("car_" + kind)
+			if mmi == null:
+				continue
+			var data: PackedFloat32Array = mmi.get_meta("data")
+			for i in data.size() / 16:
+				var o := i * 16
+				if Vector3(data[o + 3], data[o + 7], data[o + 11]).distance_squared_to(eye) > reach * reach or room.get(kind, 0) > CarView.MOST / 2:
+					continue
+				room[kind] = room.get(kind, 0) + 1
+				var id := [k, kind, i]
+				if _close_up.has(id):
+					now[id] = _close_up[id]
+					continue
+				now[id] = [kind, _placed(data, o), Color(data[o + 12], data[o + 13], data[o + 14], data[o + 15])]
+				mmi.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), now[id][1].origin - Vector3(0, 20, 0)))
+	for id: Array in _close_up:
+		if not now.has(id) and _near.get(id[0]) is Node3D:
+			(_near[id[0]].get_node("car_" + id[1]) as MultiMeshInstance3D).multimesh.set_instance_transform(id[2], _close_up[id][1])
+	_close_up = now
+	CarView.parked = now.values()
+
+
+static func _placed(data: PackedFloat32Array, o: int) -> Transform3D:
+	return Transform3D(Basis(Vector3(data[o], data[o + 4], data[o + 8]), Vector3(data[o + 1], data[o + 5], data[o + 9]), Vector3(data[o + 2], data[o + 6], data[o + 10])), Vector3(data[o + 3], data[o + 7], data[o + 11]))
 
 
 ## Only the lamps nearest the player throw shadows, and a lamp keeps its shadow until another is clearly nearer.
@@ -236,6 +285,7 @@ func _add_some(n: int) -> void:
 		add_child(d[2])
 		if d[1]:
 			_near[k] = d[2]
+			_park_eye = Vector3.INF
 			grass.add(k, d[2].get_meta("lawns"))
 			# Lettering is laid out on the main thread: fonts are not safe on the others.
 			for l: Dictionary in d[2].get_meta("labels"):
@@ -302,6 +352,9 @@ func _near_node(k: Vector2i) -> Node3D:
 		if REACH.has(name):
 			mmi.visibility_range_end = REACH[name] + 140.0
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if REACH[name] < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if name.begins_with("car_"):
+			mmi.name = name
+			mmi.set_meta("data", data)
 		if name in POSTS:
 			mmi.name = name
 			mmi.set_meta("data", data)

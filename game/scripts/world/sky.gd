@@ -8,6 +8,8 @@ const NAMES := ["Clear", "Cloudy", "Rain", "Storm"]
 const SUN := [1.0, 0.16, 0.03, 0.0]
 const SKY := [1.0, 0.86, 0.58, 0.36]
 const COVER := [0.42, 0.80, 1.0, 1.15]
+## How far off things still throw a shadow in the sun, by the setting.
+const SHADED := [90.0, 160.0, 220.0, 320.0]
 
 var env := Environment.new()
 var lens := CameraAttributesPractical.new()
