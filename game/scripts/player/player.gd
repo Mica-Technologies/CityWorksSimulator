@@ -353,7 +353,7 @@ func aim(a: Vector3, d: Vector3) -> void:
 ## A door, a device or an extinguisher says what it is and does in its own way: this puts it in the
 ## words everything else uses.
 func _point_at(c: Node, far: float) -> void:
-	if far > 2.6 and not c.is_in_group("doors"):
+	if far > 2.6 and not c.is_in_group("doors") and not (life and _overhead(c)):
 		return
 	var says: String = c.interaction_text()
 	if says == "":
@@ -378,6 +378,14 @@ func _point_at(c: Node, far: float) -> void:
 		life.offer(c, _thing)
 		if Kit.tool == "meter":
 			reading = life.reading(c)
+
+
+## High on a ceiling or a wall, and nearly straight up: the life safety trade has a long pole for that.
+func _overhead(c: Node) -> bool:
+	if not c is Device:
+		return false
+	var to: Vector3 = c.global_position - cam.global_position
+	return to.y > 1.2 and to.y < 8.6 and Vector2(to.x, to.z).length() < 2.6
 
 
 func _touch(c: Node) -> void:

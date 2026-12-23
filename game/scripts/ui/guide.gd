@@ -33,7 +33,8 @@ ACK stops the buzzer and nothing else. SILENCE stops the horns; the strobes go o
 	["Your tools", """- {hands} bare hands. {use} uses or changes a thing. Hold {work} for longer work: open a detector and blow it clean, or take a horn off its box and look at its wires.
 - {keys} the detector tester, a cup on a pole. Smoke for a smoke detector, warm air for a heat detector.
 - {meter} the meter. Point it at a device to read its terminals.
-- {gauge} the light meter. Point it at the floor to read foot-candles. It counts with the room's lights off."""],
+- {gauge} the light meter. Point it at the floor to read foot-candles. It counts with the room's lights off.
+- A ceiling out of reach, as in a hall or a shop: stand under it and look up. The tester and the changing tool go on a long pole."""],
 	["A horn that stays quiet", """Meter it while the alarm runs.
 - 24 volts and no sound: the horn is dead. Change it.
 - 0 volts: a wire is off, behind this one. The panel says OPEN CIRCUIT and names the circuit.

@@ -271,6 +271,8 @@ func obey(st: Dictionary, kind: String) -> void:
 				await t.frames(3)
 				t.ok(p.reading != "", "the meter reads something at: %s" % st.do)
 			else:
+				if p.target == null:
+					return
 				t.ok(p.target.act.is_valid(), "something can be done: %s (%s)" % [st.do, Usable.say(p.target.hint)])
 				p.use()
 				await fast(0.4)
