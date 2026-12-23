@@ -1,0 +1,306 @@
+class_name ResumePlay
+extends RefCounted
+## Every trade's job left in the middle and taken up again. A job is played by its own walk-through twice from the same
+## start: once without a break, and once with the career saved, everything put away and the career opened again half way.
+## Both have to come to the same marks. No window is needed:
+##   godot --headless --fixed-fps 30 --path game -- --auto=resume --trade=water --only=leak
+## `--only=leak+sewer` takes some kinds, `--at=all` leaves at every step of the way, `--at=dig` at that one, `--once`
+## leaves out the run without a break, `--steps=1` prints the steps.
+
+## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
+const KINDS := {
+	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
+	"medic": ["chest"], "road": ["patch"], "snow": ["hydrants"], "sanitation": ["rear"], "police": ["flagger"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"],
+}
+
+var t: Node
+var game: Game
+var kind := ""
+var n := 0                          # steps so far
+var at := -1                        # the step to leave at
+var name_ := ""                     # or its name
+var always := false
+var broke := 0
+var back := 0                       # times it was taken up where it was
+var last := ""
+var seen := {}
+var got := {}
+
+
+func _init(test: Node) -> void:
+	t = test
+	game = test.game
+
+
+func call_() -> void:
+	SavePlay.aside()
+	var id: String = GameState.args.get("trade", "water")
+	GameState.trade = id
+	await game.begin("new")
+	game.work.finished.connect(func(r: Dictionary) -> void: got = r)
+	var list: Array = str(GameState.args.only).split("+") if GameState.args.has("only") else KINDS[id]
+	var where: String = GameState.args.get("at", "middle")
+	for k: String in list:
+		kind = k
+		var whole := {}
+		if not GameState.args.has("once"):
+			await _run(id, k, -1)
+			whole = got
+		always = where == "all"
+		name_ = where if where not in ["all", "middle"] and not where.is_valid_int() else ""
+		await _run(id, k, int(where) if where.is_valid_int() else maxi(1, n / 2))
+		always = false
+		name_ = ""
+		t.ok(broke > 0, "%s: it was left on the way" % k)
+		if not whole.is_empty():
+			print("  %s: %s marks without a break, %s with %d, taken up %d times" % [k, whole.get("total"), got.get("total"), broke, back])
+			t.ok(got.get("total") == whole.get("total"), "%s: the same marks: %s %s" % [k, whole.get("notes"), got.get("notes")])
+	SavePlay.done()
+
+
+func _run(id: String, k: String, leave: int) -> void:
+	n = 0
+	broke = 0
+	back = 0
+	last = ""
+	seen = {}
+	at = leave
+	got = {}
+	game.started = false
+	await game.begin("new")
+	game.work.practice = true
+	game.work._rng.seed = int(GameState.args.get("seed", 7))
+	match id:
+		"signal":
+			t.between = between
+			await t._follow(k, "nema_p" if k.begins_with("inspect") else "")
+			t.between = Callable()
+		"fire":
+			var a := FireHalf.new(t)
+			a.half = self
+			await a.follow(k)
+		"water":
+			var a := WaterHalf.new(t)
+			a.half = self
+			await a._job(k)
+		"paving":
+			var a := PavingHalf.new(t)
+			a.half = self
+			await a._job(k)
+		"radio":
+			var a := RadioHalf.new(t)
+			a.half = self
+			await a.follow(k)
+		"cell":
+			var a := CellHalf.new(t)
+			a.half = self
+			await a.follow(k)
+		"power":
+			var a := PowerHalf.new(t)
+			a.half = self
+			await a.follow(k)
+		"medic":
+			var a := MedicHalf.new(t)
+			a.half = self
+			await a.follow(k)
+		"road":
+			var a := RoadHalf.new(t)
+			a.half = self
+			await a.job(k)
+		"snow":
+			var a := SnowHalf.new(t)
+			a.half = self
+			await a.job(k)
+		"sanitation":
+			var a := TrashHalf.new(t)
+			a.half = self
+			await a.job(k)
+		"police":
+			var a := PoliceHalf.new(t)
+			a.half = self
+			await a.job(k)
+		"bus":
+			var a := BusHalf.new(t)
+			a.half = self
+			await a.job(k)
+		"metro":
+			var a := MetroHalf.new(t)
+			a.half = self
+			await a.job(k, true)
+		"engine":
+			var a := EngineHalf.new(t)
+			a.half = self
+			await a._job(k)
+
+
+## Asked before every step. True when the game was left here: then the step is worked out again.
+func between(step: String) -> bool:
+	var id := step.get_slice("  ", 0)
+	if id == last:
+		return false
+	last = id
+	if seen.has(id):
+		return false                # a door that came back shut is opened again
+	seen[id] = true
+	n += 1
+	if at < 0 or not always and (broke > 0 or name_ != id and (name_ != "" or n < at)):
+		return false
+	await leave(id)
+	return true
+
+
+## Saves, puts everything away as if the game had been closed, and opens the career again.
+func leave(id: String) -> void:
+	broke += 1
+	if game.windows.busy():
+		game.windows.close()
+	var c: Node = game.work
+	var title: String = c.active.title
+	var was: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
+	var minutes: float = c.minutes
+	var spent := Kit.spent
+	var parts := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
+	c.practice = false
+	game.keeper.forced = true
+	t.ok(game.save_now(), "%s at %s: saved" % [kind, id])
+	game.keeper.forced = false
+	Saves.finish()
+	if GameState.args.has("steps"):
+		print("  -- left at %s, %.1f ms, %d kB" % [id, Saves.cost, FileAccess.get_file_as_string(Saves.at(game.keeper.file())).length() / 1024])
+	c.give_up()
+	c.open.clear()
+	Kit.reset()
+	c.minutes = 99.0
+	Engine.time_scale = 1.0
+	await t.frames(3)
+	game.started = false
+	game.shop_day.from_shop = c is Jobs
+	await game.begin("continue")
+	game.shop_day.from_shop = false
+	c.practice = true
+	if game.windows.busy():
+		game.windows.close()
+	for i in 900:
+		if game.keeper._half.is_empty():
+			break
+		if i == 120 and not c.active.is_empty() and c is Crew:
+			await c.go_to(c.active)
+		await t.frames(1)
+	if c.active.is_empty():
+		var again: Array = c.open.filter(func(j: Dictionary) -> bool: return j.title == title)
+		print("  %s at %s: starts over" % [kind, id])
+		t.ok(GameState.args.has("over") and not again.is_empty(), "%s at %s: taken up where it was left" % [kind, id])
+		if not again.is_empty():
+			c.take(again[0])
+	else:
+		back += 1
+		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
+		# What was open comes back shut.
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock"].any(func(q: String) -> bool: return q in now[i][0]))
+		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
+		t.ok(absf(c.minutes - minutes) < 0.5 and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
+		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
+		t.ok(have == parts, "%s at %s: the same parts: %s, now %s" % [kind, id, parts[1], have[1]])
+	if c is Crew:
+		c.helper.turn(true)
+	else:
+		game.coach.turn(true)
+	await t.frames(4)
+
+
+class FireHalf extends AlarmTest:
+	var half: ResumePlay
+	func obey(st: Dictionary, k: String) -> void:
+		if not await half.between(st.id):
+			await super(st, k)
+
+
+class WaterHalf extends WaterTest:
+	var half: ResumePlay
+	func _do(c: WaterCoach) -> void:
+		if not await half.between(c.step.id):
+			await super(c)
+
+
+class PavingHalf extends PavingTest:
+	var half: ResumePlay
+	func _do(c: PavingCoach, k: String) -> void:
+		if not await half.between(c.step.id):
+			await super(c, k)
+
+
+class RadioHalf extends RadioPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary, k: String) -> void:
+		if not await half.between(st.id):
+			await super(st, k)
+
+
+class CellHalf extends CellPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary, k: String) -> void:
+		if not await half.between(st.id):
+			await super(st, k)
+
+
+class PowerHalf extends PowerTest:
+	var half: ResumePlay
+	func obey(st: Dictionary, k: String) -> void:
+		if not await half.between(st.id):
+			await super(st, k)
+
+
+class MedicHalf extends MedicPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary, k: String) -> void:
+		if not await half.between(st.id):
+			await super(st, k)
+
+
+class RoadHalf extends RoadPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class SnowHalf extends PlowPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class TrashHalf extends TrashPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary, k: String) -> void:
+		if not await half.between(st.id):
+			await super(st, k)
+
+
+class PoliceHalf extends PolicePlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class BusHalf extends BusPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary, k: String) -> void:
+		if not await half.between(st.id):
+			await super(st, k)
+
+
+class MetroHalf extends MetroPlay:
+	var half: ResumePlay
+	func _do(c: MetroCoach) -> void:
+		if not await half.between(c.step.id):
+			await super(c)
+
+
+class EngineHalf extends EnginePlay:
+	var half: ResumePlay
+	func _do(c: EngineCoach, same: int) -> void:
+		if not await half.between(c.step.id):
+			await super(c, same)

@@ -13,6 +13,10 @@ func _enter_tree() -> void:
 		add_child(_ground)
 
 
+func built() -> bool:
+	return at_job
+
+
 func _tidy() -> void:
 	for n: Variant in things.values():
 		if is_instance_valid(n):
