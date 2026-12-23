@@ -40,7 +40,7 @@ static func site(s: SignalSite) -> Dictionary:
 	return {"site": fields(s, SITE_SKIP), "cab": fields(s.cab, CAB_SKIP), "ctl": fields(s.ctl, [])}
 
 
-## Puts it into this copy. True when what stands in the street has to be built again.
+## Puts it into this copy, if it fits: see Fit.site. True when what stands in the street has to be built again.
 static func into_site(s: SignalSite, st: Dictionary) -> bool:
 	var was := _built(s)
 	pour(s, st.site)

@@ -9,16 +9,19 @@ extends RefCounted
 ## to the one who said it too. Until a change of my own has come back I keep to it: it was made after what I hear.
 
 var me := 1
-var tables := {}                     # name: {read, write, stays, gist}
+const MOST := 20000                   # entries in one table, and in what is told at once
+
+var tables := {}                     # name: {read, write, stays, gist, fits}
 var known := {}                      # name: {key: [value, whose, what it was like]}
 var _out := {}                       # name: {key: how many of mine have not come back}
 
 
 ## `read` gives the table as it is now, `write` is (key, value), and a null value takes the entry away: things are as
 ## the map has them. `stays` marks what is kept when the one who did it leaves. `gist` is (key, value) and leaves out
-## what does not matter by itself, as a tenth of a volt.
-func table(name_: String, read: Callable, write: Callable, stays := false, gist := Callable()) -> void:
-	tables[name_] = {"read": read, "write": write, "stays": stays, "gist": gist}
+## what does not matter by itself, as a tenth of a volt. `fits` is (key, value or null) and says whether that may be
+## in the table: `write` and `gist` are never given anything from another computer that does not fit.
+func table(name_: String, read: Callable, write: Callable, stays := false, gist := Callable(), fits := Callable()) -> void:
+	tables[name_] = {"read": read, "write": write, "stays": stays, "gist": gist, "fits": fits if fits.is_valid() else Callable(Fit.fact)}
 	known[name_] = {}
 
 
@@ -85,16 +88,20 @@ func _put(name_: String, k: Variant, v: Variant, whose: int, write := true) -> v
 		known[name_][k] = [v, whose, _like(t, k, v)]
 
 
-static func _sound(c: Variant) -> bool:
-	return c is Array and c.size() >= 3 and c[0] is String and Share.plain(c[1]) and Share.plain(c[2])
+func _sound(c: Variant) -> bool:
+	return c is Array and c.size() >= 3 and c[0] is String and tables.has(c[0]) and _fits(c[0], c[1], c[2])
+
+
+func _fits(name_: String, k: Variant, v: Variant) -> bool:
+	return Fit.fact(k, v) and (v == null or known[name_].has(k) or known[name_].size() < MOST) and (tables[name_].fits as Callable).call(k, v)
 
 
 ## The host is told of something. Gives what everybody has to hear, the host's own latest first:
 ## [[table, key, value, whose], ...].
 func host_takes(from: int, list: Array) -> Array:
 	var out := changes().map(func(c: Array) -> Array: return c + [me])
-	for c: Variant in list:
-		if _sound(c) and tables.has(c[0]):
+	for c: Variant in list.slice(0, MOST):
+		if _sound(c):
 			_put(c[0], c[1], c[2], from)
 			out.append([c[0], c[1], c[2], from])
 	return out
@@ -103,8 +110,8 @@ func host_takes(from: int, list: Array) -> Array:
 ## Somebody else hears from the host.
 func hear(list: Array) -> void:
 	var now := {}
-	for c: Variant in list:
-		if not _sound(c) or c.size() < 4 or not tables.has(c[0]):
+	for c: Variant in list.slice(0, MOST):
+		if not _sound(c) or c.size() < 4 or not c[3] is int:
 			continue
 		var mine: Dictionary = _out.get(c[0], {})
 		if int(c[3]) == me and mine.has(c[1]):
@@ -143,13 +150,15 @@ func snapshot() -> Dictionary:
 func load_(d: Dictionary) -> void:
 	_out.clear()
 	for name_: String in tables:
-		var theirs: Dictionary = d.get(name_, {})
+		var theirs: Dictionary = d[name_] if d.get(name_) is Dictionary else {}
 		for k: Variant in (tables[name_].read.call() as Dictionary).keys():
 			if not theirs.has(k):
 				tables[name_].write.call(k, null)
 		known[name_] = {}
 		for k: Variant in theirs:
-			_put(name_, k, theirs[k][0], int(theirs[k][1]))
+			var q: Variant = theirs[k]
+			if q is Array and q.size() >= 2 and q[1] is int and _fits(name_, k, q[0]):
+				_put(name_, k, q[0], q[1])
 
 
 ## Somebody has left. What they had broken or shut for their work is put right, unless it was done for good.

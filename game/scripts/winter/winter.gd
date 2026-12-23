@@ -290,6 +290,16 @@ func wire() -> Array:
 	return [fall, sleet, temp, field.plain.loose[0], field.plain.ice[0], field.fell] if on else []
 
 
+## Weather that there can be, or none: see `wire`.
+static func fits(d: Variant) -> bool:
+	if not d is Array or not d.is_empty() and d.size() != 6:
+		return false
+	for i: int in d.size():
+		if not Fit.num(d[i], [0.0, 0.0, -60.0, 0.0, 0.0, 0.0][i], [30.0, 10.0, 80.0, 200.0, 20.0, 500.0][i]):
+			return false
+	return true
+
+
 func hear(d: Array) -> void:
 	if d.is_empty():
 		if heard:
