@@ -22,7 +22,7 @@ func snow() -> SnowCrew:
 func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
-			"lever": return "%s  in the cab" % OS.get_keycode_string(PlowTruck.KEYS.filter(func(k: Array) -> bool: return k[1] == step.act[1])[0][0])
+			"lever": return "%s  in the cab" % Keys.title(PlowTruck.KEYS.filter(func(k: Array) -> bool: return k[1] == step.act[1])[0][0])
 			"follow": return "Drive along it, both hands on the wheel"
 	return super()
 

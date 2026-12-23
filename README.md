@@ -34,9 +34,20 @@ streets, a side loader with an arm and a front loader with forks. Drive a round 
 lids, throw bags and sofas into the hopper and work the levers while it crushes them, then weigh in and push
 the load out at the transfer station. The hoses, the air and the latches of the trucks are yours to mend.
 
+**City bus driver.** Walk round your bus at the garage and write up what is wrong with it, then take it out on one of
+five routes. Roll in close to the curb, open the doors, put the ramp down for a wheelchair, lower the step for somebody
+who asks, and leave each timepoint on time and never early. A late bus asks the signals for a few seconds of help. A
+closed street means a detour, and a bus that will not go on means the parking brake, the hazards and a call to the garage.
+
 **Road crew.** Close a lane with signs and cones, then fill a pothole with hot asphalt and press it flat, seal
 cracks, push the line striper, spray crosswalks and words through a template, saw a loop into the road, or put
 a stop sign back up. The lane opens again when the paint is dry.
+
+**Police traffic detail.** When a signal goes dark, stand in the middle and run it with your hands and a whistle:
+stop this street, let that one go, hold the left turns, wave people across. Drivers go by your hand before any
+light, so waving on two streets at once really makes them meet. Cover crash scenes, hear both drivers, measure the
+skids and say what happened. Share one lane past road work with a paddle, stop traffic for trains when the gates are
+out, and see the kids across. No chases, no arrests, no force.
 
 **Firefighter.** You drive and run Engine 4. The tones go, you read the run sheet, gear up and roll, and the signals
 ahead turn green for you. Read the panel, take a hydrant that works, set the pump, pull a line and put the fire out
@@ -115,6 +126,9 @@ These are the keys to begin with. Settings, Controls changes any of them.
 On the work bicycle the walking keys pedal, brake and steer, Shift pedals hard, Space brakes hard, F rings the bell
 and E gets off. Hold F at a parked one to open its supply bag.
 
+In the ambulance, or next to it, T turns on the lights, then the siren. The snow plow and the garbage truck list their own
+keys beside the wheel, and those are in Settings, Controls too.
+
 Up close to a controller the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR,
 Home for MAIN, End for BACK, Page Down for PAGE.
 On the rack unit A to F, Y and N work too.
@@ -181,7 +195,9 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/radio_net`, `game/scripts/radio` | the radio trade with its system and sites, and the dispatcher |
 | `game/scripts/cell` | the cell trade: its network, sites and small cells |
 
+| `game/scripts/transit` | the bus driver: the bus, routes and stops, the timetable, riders, the run sheet, and the other buses |
 | `game/scripts/dpw` | the sanitation trade: trucks, packers, what is thrown away, rounds and the transfer station |
+| `game/scripts/police` | the traffic detail: hand signals, the patrol car, crash scenes and road details |
 | `game/scripts/engine` | the firefighter: the engine and its pump, hose lines, air packs, the crew and the calls |
 | `game/scripts/road` | the road crew: the patch truck, work zones, potholes, paint, saw cuts and signs |
 | `game/scripts/medic` | the paramedic: patients, treatment, the ambulance and the standing orders |

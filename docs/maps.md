@@ -72,12 +72,26 @@ station it looks for ways in that keep clear of the road, driveways, hydrants an
 ground. It stops the build if a station has no way in. It runs after the streets and signals are finished and changes none of
 them. A map that leaves `metro` out has no trains and no operator's trade.
 
+## Buses
+
+A map may have a bus network: `transit` in its settings gives the agency, the street with the bus lane and the routes,
+each with the places it goes by. `tools/world/transit.mjs` finds the way over real lanes, there and back, and puts a stop
+every few hundred meters. A stop is on the far side of its junction where it can be, with 27 m of curb kept clear, off
+driveways, hydrants, crosswalks and tracks. It gets a flag with its routes, and a bench or a shelter where there is room
+and enough people. Timepoints and running times come from the speed limits, the turns and the stops on the way.
+
+The network is written to `transit.json` beside `world.json`: `stops` (street, direction, where the front door goes, where
+people wait) and `routes` (the way as streets and directions, and the stops with meters and seconds from the start).
+`TransitNet` reads it and knows nothing of buses, so rail could use the same file. The garage is a building in `premises`
+named by the agency. A map without `transit` has no bus work.
+
 ## What the folder holds
 
 | File | |
 |---|---|
 | `map.json` | name, region, size, number of signals, local rules and agency names |
 | `world.json` | street network, lanes and the full design of each signal |
+| `transit.json` | bus stops, routes and running times. A map without it has no bus work |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |
 | `cell.json` | where the phone carrier's sites and small cells stand. It needs `radio.json`. `node tools/world/cell_map.mjs <map>` writes it alone. A map without it has no cell trade |
 | `metro.json` | the metro: tracks, blocks, signals, stations and the yard |

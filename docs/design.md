@@ -71,6 +71,12 @@ shows later and never stops a job or costs marks. A break moves the clock but no
 the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
 computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
 
+**An officer's hand.** `Officer` holds one word for each approach of a junction (stop, go, or go with the lefts held)
+and stands in `Traffic.officers` while somebody directs. Drivers, cyclists and walkers ask it before the signal, out to
+as far as the officer can be made out: 230 feet with a vest by day, 46 in the dark without a light. Nothing keeps two
+streets apart but the officer. It counts what drivers lose, near misses and crashes, and with `brain` on it runs the
+junction itself, which is how the dispatcher's officer works. `HandPost` is the same for a paddle or a crossing.
+
 **Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
 cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead
@@ -88,6 +94,17 @@ it, the time to finish crossing may not, and a call over two minutes is dropped.
 from CLEAR_TRACK (a green off the track for `rail_green` seconds) to TRAIN_DWELL (only what does not cross the track)
 and back. If the other direction went first and the left turn off the track was passed by, everything is cleared and
 that side starts again, or its queue would be left on the rails.
+
+**Priority.** A late bus is not a fire engine. `SignalSite.tsp_seen` asks and `Controller._priority()` gives: a green that
+is over by its own timing may stay up to `TSP_HOLD` seconds more, and what stands in the way ends once it has had its
+least green, with nobody left in the road. No phase is left out, no walk, yellow or red is touched, and after it the
+signal runs as always for `TSP_REST` seconds. Preemption, a train and manual control all come first.
+
+**Buses.** `transit_net.gd` holds routes and stops as streets and directions, and `run_sheet.gd` one trip: its times, what
+happened at each stop and the marks. Neither knows of a bus, so a train could run on them. `bus_systems.gd` is the doors,
+ramp, air and brakes, `city_bus.gd` drives, `bus_riders.gd` is everybody who rides, and `bus_watch.gd` is the supervisor on
+the front seat: lanes, lights, tracks, signals. `bus_trade.gd` ties them to the calls. The trip's clock is `info.t`, in real
+seconds from when it is due out. The other buses (`ai_buses.gd`) are cars of the traffic with a route and a list of calls.
 
 **The railroad.** `railway.gd` runs the trains and each crossing's lights, bell and gates. The signal is told 38 seconds
 ahead, the lights start at 30. `Signals._tie` pairs a crossing with the signal its queue would reach. The circuit is

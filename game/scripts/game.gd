@@ -23,7 +23,9 @@ var air := Air.new()
 var alarm := FireTrade.new()
 var power := PowerTrade.new()
 var sanitation := Sanitation.new()
+var bus := BusTrade.new()
 var road := RoadCrew.new()
+var police := PoliceTrade.new()
 var dispatch := DispatchTrade.new()
 var water := WaterTrade.new()
 var radio := RadioTrade.new()
@@ -119,7 +121,7 @@ func _ready() -> void:
 	winter.setup(self)
 	watch.setup(self)
 	main.metro.game = self
-	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, radio, cell, dispatch, engine, medic, metro]:
+	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, radio, cell, dispatch, engine, medic, police, metro]:
 		if c == metro and main.metro.net == null:
 			continue                 # this map has no trains under it
 		crews[c.id] = c
