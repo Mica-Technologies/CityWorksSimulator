@@ -115,9 +115,10 @@ func _go() -> void:
 	ok(Party.open(PORT), "a company opens")
 	await _joins()
 	# The two with a truck of their own come last: nobody goes back to the van from one of those.
-	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]]]:
+	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["snow", ["priority"]], ["engine", ["car_fire", "wires"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]]]:
 		if not GameState.args.has("only") or t[0] in str(GameState.args.only).split(","):
 			await _trade(t[0], t[1])
+	await _sends()
 	await _back()
 	await _turnout()
 	print("share city: %d checks, %d failed" % [checks, fails])
@@ -185,9 +186,26 @@ func _trade(trade: String, which: Array) -> void:
 			Party.works._show.gather(Party.works.roots())
 		print("  %s: %d nodes, %.0f KB so far, %.1f ms to look through, facts: %s" % [name_, guest.shown.nodes.size(), guest.bytes / 1024.0, (Time.get_ticks_usec() - us) / 5000.0, _facts()])
 		ok(_told(), "%s: what is changed in the city is known to them" % name_)
+		if trade == "snow":
+			await _plows()
 		c.give_up()
 		await get_tree().create_timer(0.8).timeout
 		ok(_told(), "%s: and that it is over" % name_)
+
+
+## The snow lies the same for both, and either may plow it.
+func _plows() -> void:
+	var f := g.winter.field
+	var e := int(g.snow.route.jobs[0].e)
+	var t := f.street(e)
+	f.plow(t, 0, -4.0, 4.0, 1)
+	ok(await until(func() -> bool: return guest.facts.get("snow.streets", {}).has(Vector2i(e, 0))), "the other sees what was plowed")
+	ok(guest.facts.get("snow.storm", {}).has(1), "and knows of the winter")
+	var d := f.cells_of(t, 0)
+	d.fill(0.125)
+	guest.say("facts", Party._pack([["snow.streets", Vector2i(e, 0), [7, d]]]))
+	ok(await until(func() -> bool: return t.work[0] == 7), "what they plow is plowed here")
+	ok(absf(t.loose[0] - 0.125) < 0.1 and absf(t.bank[0][0] - 0.125) < 0.01, "and as deep as they left it: %.2f" % t.loose[0])
 
 
 func _same() -> bool:
@@ -226,6 +244,30 @@ func _told() -> bool:
 	return true
 
 
+## The other asks for an engine where the host runs the streets.
+func _sends() -> void:
+	var t: Turnout = g.main.dress.turnout
+	var p: Premises.Place = null
+	for q in g.main.premises.places:
+		if p == null and q.d.plan == "fire_station":
+			p = q
+	t.tested = true
+	await g.visit(p, false)
+	# They know who runs the streets a little before the host does: what they ask for then must not be lost.
+	Party._t["lead"] = Party.now() + 1.5
+	Party.followers = []
+	guest.say("engine", ["to", p.gate(-3.0) + Vector3(0, 0, 250)])
+	await get_tree().create_timer(0.5).timeout
+	ok(t.state == "", "nobody is sent before the host knows whose streets they are")
+	ok(await until(func() -> bool: return t.state == "muster"), "then an engine is sent for the other")
+	ok(await until(func() -> bool: return guest.got.get("station", []).size() > 2), "and they are told of it")
+	guest.say("engine", ["leave", p.gate(-3.0) + Vector3(0, 0, 250)])
+	ok(await until(func() -> bool: return t.state == ""), "and it stays when they have done with it")
+	g.fire.clear()
+	t.drop()
+	t.tested = false
+
+
 ## What the other does.
 func _back() -> void:
 	var r: RadioSite = g.radio.world.net.sites[0]
@@ -240,7 +282,10 @@ func _back() -> void:
 	ok(await until(func() -> bool: return r.rec.tx.coax.state == r.good.tx.coax.state), "and mended")
 	guest.multiplayer.multiplayer_peer.close()
 	id = 0
-	ok(await until(func() -> bool: return Party.who.size() == 1), "they leave")
+	# When the goodbye is lost, on a busy computer, the network takes a while to notice.
+	var since := Time.get_ticks_msec()
+	ok(await until(func() -> bool: return Party.who.size() == 1, 40.0), "they leave")
+	print("  gone after %.1f s" % ((Time.get_ticks_msec() - since) / 1000.0))
 	ok(not g.main.traffic.closed.has(9) and g.main.world.grid.live.count(0) == 0 and g.water.net.hyd_open.is_empty(), "their lane opens, the lights come on and the hydrant is shut")
 	ok(Party.works._viewers.is_empty(), "and nobody is shown anything")
 

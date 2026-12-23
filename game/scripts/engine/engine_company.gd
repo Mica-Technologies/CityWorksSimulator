@@ -36,6 +36,7 @@ var _fan: Node3D
 var _last_reset := Callable()
 var _trail := Vector3.INF
 var _wrong := []
+var _answered := {}                  # buildings that a player's engine has a call at, this one's or another's
 
 
 func _init() -> void:
@@ -62,7 +63,7 @@ func _init() -> void:
 func _wire() -> void:
 	# A building that is ours to answer gets no other engine.
 	var was := game.watch.held
-	game.watch.held = func(p: Premises.Place) -> bool: return mine() and not active.is_empty() and active.get("place") == p or was.is_valid() and was.call(p)
+	game.watch.held = func(p: Premises.Place) -> bool: return mine() and not active.is_empty() and active.get("place") == p or _answered.has(p.id) or was.is_valid() and was.call(p)
 	game.main.premises.opened.connect(func(p: Premises.Place) -> void:
 		if mine() and p.id == home:
 			_house.call_deferred())
@@ -146,19 +147,42 @@ func berth() -> Array:
 	return [p.at(29.0, 0.0, 17.5), Vector3(0, 0, 1)]
 
 
+## The one that stands in the third bay when nobody drives it.
+func _rig_out(out_: bool) -> void:
+	var s: Stage = game.main.dress.stages.get(home)
+	if s == null:
+		return
+	for r: Dictionary in s.rigs:
+		if r.get("player", false) and is_instance_valid(r.node) and r.out != out_:
+			r.node.visible = not out_
+			r.out = out_
+			for c: CollisionShape3D in r.node.find_children("*", "CollisionShape3D", true, false):
+				c.disabled = out_
+
+
+# ---------------------------------------------------------------- what the others in the company see of it
+
+func shared() -> Array:
+	return [["engine.calls", func() -> Dictionary: return _answered, Ledger.into(_answered)]]
+
+
+## A car that burns in the road.
+func in_the_way() -> Array:
+	return [-1.4, 1.4].map(func(z: float) -> Array: return [wreck.global_transform * Vector3(0, 0, z), 1.4, true]) if is_instance_valid(wreck) else []
+
+
+## Somebody else has taken Engine 4 out of its bay.
+func look_on(_delta: float) -> void:
+	if Engine.get_process_frames() % 30 == 0:
+		_rig_out(Party.who.values().any(func(w: Dictionary) -> bool: return w.trade == id))
+
+
 ## The third engine in the station is this one. Gear hangs beside it, and the run sheet comes out by the door.
 func _house() -> void:
 	var p := base()
 	if p == null or not p.ready:
 		return
-	var s: Stage = game.main.dress.stages.get(p.id)
-	if s:
-		for r: Dictionary in s.rigs:
-			if r.get("player", false) and is_instance_valid(r.node):
-				r.node.visible = false
-				r.out = true
-				for c: CollisionShape3D in r.node.find_children("*", "CollisionShape3D", true, false):
-					c.disabled = true
+	_rig_out(true)
 	if is_instance_valid(_rack):
 		return
 	_rack = Usable.make(p.root, p.at(31.2, 0.9, 19.4), Vector3(0.7, 1.6, 0.9), "Turnout gear", _dress, func() -> String: return "Hang it up" if coat else "Put it on")
@@ -599,6 +623,8 @@ func _set_the_scene() -> void:
 	heard = false
 	_wrong = []
 	_hydrants.clear()
+	if active.has("place"):
+		_answered[active.place.id] = true
 	truck.greens = 0
 	truck._asked.clear()
 	truck.pump = EnginePump.new()
@@ -1553,6 +1579,8 @@ func _clear_the_scene() -> void:
 		truck.set_cones(false)
 		truck.set_lights(false)
 	var p := place()
+	if p:
+		_answered.erase(p.id)
 	if p and p.ready:
 		if _last_reset.is_valid() and p.system.event_logged.is_connected(_last_reset):
 			p.system.event_logged.disconnect(_last_reset)

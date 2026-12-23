@@ -517,10 +517,13 @@ func _leaders() -> void:
 		led = of[me()]
 		_cars_at = now()
 		if led:
+			var needed := game.fire.address()
 			game.crashes.clear()
 			game.main.railway.clear()
 			game.fire.clear()
 			game.main.dress.turnout.drop()
+			if needed != Vector3.INF:
+				game.fire.to_address(needed)
 	if led and now() - _cars_at > 3.0:
 		# Nothing comes from them: the streets are ours until something does.
 		_let_go()
