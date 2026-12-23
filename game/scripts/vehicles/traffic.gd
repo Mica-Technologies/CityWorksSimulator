@@ -1029,7 +1029,7 @@ func _shown(o: Lane) -> String:
 ## On the yellow, for the left turn that has waited at the line all through the green: anybody still in its
 ## way, or too close to stop. Those who can stop will.
 func _coming(c: Car, l: Lane, w: Dictionary) -> bool:
-	if _full(w, c) or _blocked(c, w, false):
+	if _full(w, c) or _blocked(c, w, false) or _player_comes(c, l, w):
 		return true
 	for id: int in _into[l.to]:
 		var o := lane(id)
