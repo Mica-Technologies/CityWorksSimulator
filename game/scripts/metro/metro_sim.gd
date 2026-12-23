@@ -468,6 +468,15 @@ func turn(t: MetroTrain) -> void:
 	t.v = 0.0
 	t.push = 0.0
 	t.notch = -4 if not t.ai else 0
+	# The first car is the last one now, and what was on the left is on the right.
+	for q: Array in t.stuck + t.cut:
+		q[0] = MetroTrain.CARS - 1 - q[0]
+		q[1] = -q[1]
+		q[2] = MetroTrain.DOORS.size() - 1 - q[2]
+	if t.weak >= 0:
+		t.weak = MetroTrain.CARS - 1 - t.weak
+	if t.alarm >= 0:
+		t.alarm = MetroTrain.CARS - 1 - t.alarm
 	t.doors = [t.doors[1], t.doors[0]]
 	t.open = [t.open[1], t.open[0]]
 	t.trip = {"start": t.rest if t.rest > time - 1.0 else departure(t.line, t.way, time), "i": 0, "came": time}

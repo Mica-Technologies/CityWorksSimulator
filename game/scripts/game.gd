@@ -30,6 +30,8 @@ var radio := RadioTrade.new()
 var paving := PavingTrade.new()
 var cell := CellTrade.new()
 var metro := MetroTrade.new()
+var snow := SnowCrew.new()
+var winter := Winter.new()
 var shop_day := ShopDay.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
@@ -111,9 +113,11 @@ func _ready() -> void:
 	GameState.stop_sign.connect(storms.sign_)
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
+	add_child(winter)
+	winter.setup(self)
 	watch.setup(self)
 	main.metro.game = self
-	for c: Crew in [alarm, power, water, paving, sanitation, road, radio, cell, dispatch, metro]:
+	for c: Crew in [alarm, power, water, paving, sanitation, road, snow, radio, cell, dispatch, metro]:
 		if c == metro and main.metro.net == null:
 			continue                 # this map has no trains under it
 		crews[c.id] = c
@@ -540,6 +544,7 @@ func pass_time(minutes: float) -> void:
 	storms.pass_(minutes * 60.0)
 	career.pass_(minutes)
 	watch.pass_(minutes)
+	winter.pass_(minutes * 60.0)
 	if crew:
 		crew.pass_(minutes)
 
@@ -628,7 +633,7 @@ func _process(delta: float) -> void:
 	var p := truck.global_position if player.truck else player.global_position
 	main.focus_on(p, -player.cam.global_basis.z)
 	var list: Array = peds.in_road()
-	if player.truck == null and player.bike == null and player.perch.is_empty():
+	if player.truck == null and player.bike == null and player.perch.is_empty() and not main.metro.under:
 		list.append([p, 0.5])
 	list.append_array(bikes.obstacles())
 	for z: float in [-2.4, 0.0, 2.4]:

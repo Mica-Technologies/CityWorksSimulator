@@ -6,6 +6,7 @@ extends Node3D
 
 const SHOW := 280.0
 const STEP := 0.1
+const MOST := 4                     # trains drawn at once
 const ISLAND := 6.0                 # from the middle to the track, where the platform lies between the tracks
 
 var net: MetroNet
@@ -18,7 +19,8 @@ var shown := {}                     # train: MetroCars
 var ride := {}                      # {cars, c, x, z, seat}: aboard, in which car, where in it
 var under := false                  # below ground, and nothing of the street can be seen
 var driver: MetroTrade              # whoever is at the handle
-var _acc := 0.0
+var awake := false
+var _acc := 0.0                     # seconds since the trains were last stepped
 var _t := 0.0
 var _lamps: Array = []              # [signal, node, lens, aspect]
 var _boards: Array[Node3D] = []     # speed boards for work on the track
@@ -54,38 +56,61 @@ func _process(delta: float) -> void:
 		ride = {}
 		game.player.perch = {}
 	driver = game.metro if game.metro.mine() and game.started else null
-	_clock()
-	_acc = minf(_acc + delta, 1.0)
-	while _acc >= STEP:
-		_acc -= STEP
-		sim.step(STEP)
 	var p := game.player
 	var at := p.global_position if game.started else main.world.focus as Vector3
-	_trains(at, delta)
-	if game.started and not game._moving:
-		if ride.is_empty():
-			_board(p)
-			_tracks(p)
-		else:
-			_carry(p, delta)
 	_t -= delta
 	if _t <= 0.0:
 		_t = 0.25
+		_wake(at)
+		_near(at)
 		_below(at)
 		_show_signals(at)
+	if awake:
+		_clock(delta)
+		for t: MetroTrain in shown:
+			shown[t].show_(_acc, delta)
+	if game.started and not game._moving:
+		if not ride.is_empty():
+			_carry(p, delta)
+		elif not shown.is_empty():
+			_board(p)
+			_tracks(p)
 
 
-## The trains go by the game's clock. When that has jumped, they are where the timetable has them then.
-func _clock() -> void:
+## Nobody near a way in, on the open line or aboard: the trains stand still, and are put where the timetable has them when
+## somebody comes. It costs nothing meanwhile.
+func _wake(at: Vector3) -> void:
+	awake = driver != null or not ride.is_empty() or under or squares.near(at, 460.0)
+
+
+## The trains go by the game's clock. When that has jumped, they are where the timetable has them then. It moves ten times a
+## second, too coarse for a train seen close by: they keep their own time and lean toward it.
+func _clock(delta: float) -> void:
 	var now: float = game.signals.clock
 	var gap := fposmod(now - sim.time + 43200.0, 86400.0) - 43200.0
-	if absf(gap) > 3.0 or sim.trains.is_empty():
+	if absf(gap) > 20.0 or sim.trains.is_empty():
 		if not ride.is_empty() and ride.cars.train.ai:
 			get_off()
 		sim.populate(now)
+		_acc = 0.0
+		return
+	_acc += delta * (1.0 + clampf((gap - _acc) * 0.1, -0.05, 0.05)) if absf(gap) < 2.0 else delta + clampf(gap, 0.0, 0.5)
+	var n := 0
+	while _acc >= STEP and n < 12:
+		if n == 0:
+			_conditions()
+		sim.step(STEP)
+		_acc -= STEP
+		n += 1
+	_acc = minf(_acc, STEP)
+
+
+## What the weather and the power company do to the trains.
+func _conditions() -> void:
 	sim.wet = main.sky.wetness > 0.4
+	var out := not GameState.outages.is_empty()
 	for t in sim.trains:
-		t.brown = not GameState.outages.is_empty() and t.path != null and _browned(t)
+		t.brown = out and _browned(t)
 
 
 ## A feeder that is down leaves the trains over it with half their power: the next substation along the line helps out.
@@ -94,21 +119,24 @@ func _browned(t: MetroTrain) -> bool:
 	return GameState.outages.any(func(o: Vector4) -> bool: return Vector2(p.x - o.x, p.z - o.y).length() < o.z)
 
 
-func _trains(at: Vector3, delta: float) -> void:
+## Which trains have to be seen from here.
+func _near(at: Vector3) -> void:
 	for t: MetroTrain in shown.keys():
-		var c: MetroCars = shown[t]
-		if t not in sim.trains or c.global_position.distance_to(at) > 1e9 or _far(t, at) > SHOW + 60.0:
-			if ride.get("cars") == c:
+		if not awake or t not in sim.trains or _far(t, at) > SHOW + 60.0:
+			if ride.get("cars") == shown[t]:
+				if awake and t in sim.trains:
+					continue
 				get_off()
-			c.queue_free()
+			shown[t].queue_free()
 			shown.erase(t)
+	if not awake:
+		return
 	for t in sim.trains:
-		if not shown.has(t) and _far(t, at) < SHOW and shown.size() < 5:
+		if not shown.has(t) and shown.size() < MOST and _far(t, at) < SHOW:
 			var c := MetroCars.make(t, Color(str(net.lines[t.line].color)).srgb_to_linear(), self)
 			add_child(c)
 			shown[t] = c
 	for t: MetroTrain in shown:
-		shown[t].show_(_acc, delta)
 		# Out in the open they are seen from the street; below only from below.
 		shown[t].visible = squares.under or squares.near_way or not t.path.roofed(t.x) or not t.path.roofed(maxf(0.0, t.tail()))
 
@@ -166,6 +194,10 @@ func _below(at: Vector3) -> void:
 func _board(p: Player) -> void:
 	if p.truck or p.bike or not p.perch.is_empty() or p.frozen:
 		return
+	# The way they mean to go: at the side of a train they stand still, however they push.
+	var go := p.global_basis * Vector3(Input.get_axis("left", "right"), 0, Input.get_axis("forward", "back"))
+	if go.length() < 0.1:
+		return
 	for t: MetroTrain in shown:
 		if t.v > 0.05:
 			continue
@@ -178,8 +210,7 @@ func _board(p: Player) -> void:
 			var d := _door(t, i, side, l.z)
 			if d < 0 or t.doors[0 if side < 0 else 1] < 0.7:
 				continue
-			var v := c.cars[i].global_basis.inverse() * p.velocity
-			if v.x * side < -0.2:
+			if (c.cars[i].global_basis.inverse() * go).x * side < -0.4:
 				get_on(c, i, side * 1.12, l.z)
 				return
 
@@ -310,6 +341,11 @@ func get_off(at := Vector3.INF) -> void:
 	p.velocity = Vector3.ZERO
 
 
+## Whether they stand by the seat of a cab: 0 the front one, 1 the other.
+func at_cab(e: int) -> bool:
+	return ride.c == (0 if e == 0 else MetroTrain.CARS - 1) and absf(ride.z) > 6.7 and (ride.z < 0.0) == (e == 0)
+
+
 func sit(e: int) -> void:
 	ride.seat = e
 	ride.c = 0 if e == 0 else MetroTrain.CARS - 1
@@ -329,6 +365,11 @@ func stand_up() -> void:
 	ride.x = 0.55 * m
 	ride.z = -7.55 * m
 	ride.seat = -1
+
+
+## Help at the foot of the view for somebody riding along.
+func hints() -> Array:
+	return [["%s %s" % [Keys.title("forward"), Keys.title("back")], "walk about"], [Keys.title("run"), "walk faster"], [Keys.title("phone"), "phone"]]
 
 
 # ---------------------------------------------------------------- on the tracks

@@ -74,6 +74,14 @@ func _far(k: String, p: Vector3) -> float:
 	return Vector2(maxf(maxf(x - p.x, p.x - x - size), 0.0), maxf(maxf(z - p.z, p.z - z - size), 0.0)).length()
 
 
+## Whether anything of the metro that shows on the street is this near.
+func near(p: Vector3, far: float) -> bool:
+	for k: String in _index.u:
+		if _far(k, p) < far:
+			return true
+	return false
+
+
 func _wanted(s: String, k: String, more := 0.0) -> bool:
 	var d := _far(k, focus)
 	if s == "u":

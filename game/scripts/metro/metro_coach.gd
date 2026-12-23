@@ -48,7 +48,7 @@ func _switch(id: String, done: bool, what: String, do: String, why := "", know :
 
 func _seat(e := 0) -> void:
 	var c := crew as MetroTrade
-	_add("walk_%d" % e, c.aboard() and (c.metro.ride.seat == e or c.metro.ride.c == (0 if e == 0 else MetroTrain.CARS - 1)), ["ride", e], "Walk through to the %s cab." % ("front" if e == 0 else "other"), "", "", _cab("seat", e))
+	_add("walk_%d" % e, c.aboard() and (c.metro.ride.seat == e or c.metro.at_cab(e)), ["ride", e], "Walk through to the %s cab." % ("front" if e == 0 else "other"), "", "", _cab("seat", e))
 	_switch("sit_%d" % e, c.metro.ride.get("seat", -1) == e, "seat", "Sit down in the operator's seat.", "", "", e)
 
 
@@ -67,7 +67,7 @@ func _make() -> void:
 		_end(c, t, j)
 		return
 	if c.turning():
-		_turn(c, t)
+		_turn(c)
 		return
 	_seat()
 	if not c.cab.key:
@@ -79,19 +79,27 @@ func _make() -> void:
 
 
 func _yard(c: MetroTrade, t: MetroTrain, j: Dictionary) -> void:
-	_drive(90.0)
+	if t != null and t.state != "yard":
+		return
+	if not c.aboard():
+		_drive(90.0)
 	_add("sheet", c.did("sheet") > 0, ["use", "sheet"], "Sign on: take the run sheet from the desk.", "It says which train is yours.", "Signed on", c._paper if is_instance_valid(c._paper) else null)
-	if t == null or t.state != "yard":
+	if t == null:
 		return
 	var b: Dictionary = c.depot().board[int(j.yard)]
-	_add("track", c.aboard() or c.game.player.global_position.distance_to(MetroNet.v3(b.p)) < 5.5, ["walk", MetroNet.v3(b.foot)], "Walk to track %d. Go out the door and cross on the walkway." % (int(j.yard) + 1), "Look both ways: trains come in here too.", "", MetroNet.v3(b.p))
+	var to := c.to_train() if not c.aboard() else MetroNet.v3(b.p)
+	if c.game.player.global_position.distance_to(MetroNet.v3(b.p)) < 1.2:
+		_seen.there = true
+	_add("track", c.aboard() or c.game.player.global_position.distance_to(MetroNet.v3(b.p)) < (5.0 if _seen.has("there") else 1.2), ["walk", to], "Walk to track %d. Go out the door and cross on the walkway." % (int(j.yard) + 1), "Look both ways: trains come in here too.", "", to)
 	_add("board", c.aboard(), ["board"], "Step aboard through the open door.", "", "", (c.metro.shown[t].leaves[0][0][0] if c.metro.shown.has(t) else null))
 	_add("cars", j.seen.size() >= MetroTrain.CARS, ["ride", 1], "Walk through all five cars.", "Look for anything broken or left behind.", "All five cars look fine", _cab("seat", 1))
 	_seat()
 	_switch("key", c.cab.key, "key", "Put your key in and set it to forward.", "The cab is dead without it.", "The cab is live")
 	_switch("lights", c.cab.lights, "lights", "Turn the headlights on.")
 	_switch("test", c.cab.tested, "test", "Press the brake test.", "The handle has to be at Brake 4, where it is now.", "Brakes tested")
-	_add("shut", t.shut(), ["doors", "left"], "Close the left doors.", "DOORS CLOSED has to light up, or there is no power.", "Doors closed", _cab("left"))
+	for i in 2:
+		_add("shut_%d" % i, not t.open[i], ["doors", ["left", "right"][i]], "Close the %s doors." % ["left", "right"][i], "DOORS CLOSED has to light up, or there is no power.", "", _cab(["left", "right"][i]))
+	_add("shut", t.shut(), ["wait"], "Wait for DOORS CLOSED.")
 	_switch("control", false, "radio", "Call control on the radio.", "They set the way out of the yard and give you a time.")
 
 
@@ -154,20 +162,14 @@ func _notch(t: MetroTrain, n: int, why: String) -> void:
 	_add("notch", false, ["notch", n], ("Handle to %s." % word) if t.notch != n else "%s. Hold it there." % word, why)
 
 
-func _turn(c: MetroTrade, t: MetroTrain) -> void:
-	_seat_for_key(c)
+func _turn(c: MetroTrade) -> void:
+	if c.cab.key:
+		_seat()
 	_switch("key_out", not c.cab.key, "key", "Take your key out.", "You need it at the other end.")
 	_add("up", c.metro.ride.get("seat", -1) != 0, ["stand"], "Stand up.")
 	_add("through", c.metro.ride.get("c", 0) == MetroTrain.CARS - 1, ["ride", 1], "Walk through the train to the other cab.", "The back becomes the front.", "", _cab("seat", 1))
 	_seat(1)
 	_switch("key_in", false, "key", "Put your key in here.", "", "", 1)
-	if t == null:
-		return
-
-
-func _seat_for_key(c: MetroTrade) -> void:
-	if c.cab.key:
-		_seat()
 
 
 func _end(c: MetroTrade, t: MetroTrain, j: Dictionary) -> void:

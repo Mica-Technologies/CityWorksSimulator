@@ -1,0 +1,472 @@
+class_name MetroPlay
+extends RefCounted
+## A train operator's day done by the walk-through alone: every step is read off the coach and done with the keys and the crosshair.
+## The same is played in a window (--auto=metro, metro_b, metro_ride) and without one (scenes/metro_city_test.tscn).
+
+var t: Node
+var g: Game
+var w: MetroTrade
+var m: Metro
+var speed := 6.0                    # how many times as fast the city goes while a train runs
+var same_ := 0
+
+
+func _init(test: Node) -> void:
+	t = test
+	g = test.game
+	w = g.metro
+	m = g.main.metro
+
+
+func call_(part: String) -> void:
+	match part:
+		"metro":
+			await job("first")
+			await job("round")
+		"metro_b":
+			for k: String in ["held", "door", "slow", "alarm", "brake", "power"]:
+				await job(k)
+			await red()
+		"metro_turn":
+			await job("round", true)
+		"metro_red":
+			await red()
+		"metro_ride":
+			await ride()
+		_:
+			await job(part.trim_prefix("metro_"))
+
+
+## `short`: once under way the train is put near the end of the line, so that turning back can be tried without the long run.
+func job(kind: String, short := false) -> void:
+	Kit.reset()
+	var j := w.make(kind)
+	t.ok(j.get("spot", "") != "", "%s has a place" % kind)
+	w.take(j)
+	await w.go_to(j)
+	var c := w.helper as MetroCoach
+	c.turn(true)
+	Engine.time_scale = speed
+	var last := ""
+	var same := 0
+	var shots := {}
+	var began: float = m.sim.time
+	while m.sim.time - began < 5400.0:
+		await t.frames(1)
+		c.refresh()
+		if c.step.is_empty():
+			continue
+		if c.step.id == "report":
+			break
+		if c.step.id != last:
+			last = c.step.id
+			same = 0
+			if GameState.args.has("steps"):
+				var tr := w.train()
+				print("  %.0f s, frame %d, %s %s: %s%s" % [Time.get_ticks_msec() / 1000.0, Engine.get_process_frames(), Hud.clock(m.sim.time), last, c.step.do, "" if tr == null else "  [x %.1f v %.1f %s]" % [tr.x, tr.v, tr.state]])
+		same += 1
+		same_ = same
+		if short and w.train() and w.train().state == "run" and not w.train().ai and w.train().v > 8.0:
+			var tr := w.train()
+			var leg := int(w.active.info.legs)
+			if tr.trip.i > leg and tr.trip.i < tr.path.stops.size() - 1:
+				_jump(tr)
+		if same > (40 if c.step.act[0] not in ["wait", "notch", "walk", "ride", "board"] else 60000):
+			break
+		if not shots.has(last) and last in ["track", "sit_0", "notch", "dwell", "through", "door", "rider"]:
+			shots[last] = true
+			await t.pic("metro_%s_%s" % [kind, last])
+		await _do(c)
+	_let_go()
+	Engine.time_scale = 1.0
+	t.ok(c.step.get("id", "") == "report", "%s: the walk-through leads to the report (stopped at %s: %s)" % [kind, c.step.get("id", "nothing"), c.step.get("do", "")])
+	var left: Array = w.checks().filter(func(x: Array) -> bool: return not x[1]).map(func(x: Array) -> String: return x[0])
+	t.ok(left.is_empty(), "%s: everything is done %s" % [kind, left])
+	if not left.is_empty():
+		w.give_up()
+		return
+	var worst := 0.0
+	for s: Dictionary in w.active.stops:
+		worst = maxf(worst, absf(s.off))
+	t.ok(worst <= 1.0, "%s: every stop within a meter of the mark, the worst %.2f" % [kind, worst])
+	var n: int = w.active.stops.size()
+	var r := w.close(kind)
+	print("  %s: %d marks, %d stops, the worst %.2f m off, %.0f minutes %s" % [kind, r.total, n, worst, (m.sim.time - began) / 60.0, r.notes])
+	t.ok(r.total >= 90, "%s: %d marks %s" % [kind, r.total, r.notes])
+
+
+## Puts the train a little before the last station of its way, on time.
+func _jump(tr: MetroTrain) -> void:
+	var n := tr.path.stops.size() - 1
+	for i in n:
+		tr.path.stops[i].done = true
+	m.sim.trains.assign(m.sim.trains.filter(func(o: MetroTrain) -> bool: return o == tr or o.line != tr.line))
+	tr.x = tr.path.stops[n].x - 600.0
+	tr.trip.i = n
+	tr.trip.start += m.sim.time + 70.0 - m.sim.due(tr, n, false)
+	m.sim.held.clear()
+	m.sim._occupy()
+
+
+# ---------------------------------------------------------------- doing what it says
+
+const MOVES := ["forward", "back", "left", "right", "run", "jump"]
+
+
+func _let_go() -> void:
+	for a: String in MOVES:
+		Input.action_release(a)
+
+
+func _do(c: MetroCoach) -> void:
+	var s: Dictionary = c.step
+	var act: Array = s.act
+	if act[0] not in ["walk", "ride", "board", "notch"]:
+		_let_go()
+	if same_ % 400 == 1199 and GameState.args.has("steps") and w.train():
+		var tr := w.train()
+		print("  still %s %s: x %.1f v %.2f notch %d limit %d room %.0f %s, aim %s, next %s" % [c.step.id, act, tr.x, tr.v, tr.notch, tr.code, tr.room, tr.why, tr.aim(), tr.next_stop().get("id")])
+	match act[0]:
+		"wait":
+			pass
+		"notch":
+			_handle(int(act[1]))
+		"doors":
+			await _hold_door(act[1])
+		"stand":
+			await t.key(KEY_C)
+		"walk", "board":
+			if same_ % 300 == 599:
+				print("  still walking, at %s to %s, doors %s, in the car %s" % [g.player.global_position, act[1] if act.size() > 1 else _door(), w.train().doors, m.shown[w.train()].cars[0].global_transform.affine_inverse() * g.player.global_position if m.shown.has(w.train()) else 0])
+			_toward(act[1] if act[0] == "walk" else _door())
+		"ride":
+			_through(int(act[1]))
+		"use":
+			if await _aim(c.where()):
+				g.player.use()
+		"hold":
+			if m.ride.is_empty() or await _reach(c.step.at):
+				if await _aim(c.where()) and g.player.target.second.is_valid():
+					g.player.target.second.call()
+		"drive":
+			await w.go_to(w.active)
+
+
+## One press for each notch.
+func _handle(n: int) -> void:
+	Input.action_release("forward")
+	Input.action_release("back")
+	var tr := w.train()
+	if tr == null or tr.notch == n:
+		return
+	Input.action_press("forward" if n > tr.notch else "back")
+
+
+func _hold_door(side: String) -> void:
+	var tr := w.train()
+	var i := 0 if side == "left" else 1
+	var was: bool = tr.open[i]
+	Input.action_press(side)
+	for k in 60:
+		await t.frames(1)
+		if tr.open[i] != was:
+			break
+	Input.action_release(side)
+	await t.frames(2)
+
+
+## The nearest open door of the train.
+func _door() -> Vector3:
+	var c: MetroCars = m.shown.get(w.train())
+	if c == null:
+		return g.player.global_position
+	var side := 1 if w.train().open[1] else -1
+	var best := Vector3.INF
+	for d: float in MetroTrain.DOORS:
+		var q := c.cars[0].global_transform * Vector3(side * 0.6, MetroCars.FLOOR, d)
+		if best == Vector3.INF or q.distance_to(g.player.global_position) < best.distance_to(g.player.global_position):
+			best = q
+	return best
+
+
+func _toward(to: Vector3) -> void:
+	var d := to - g.player.global_position
+	g.player.face(atan2(-d.x, -d.z))
+	Input.action_press("forward")
+
+
+## Along the inside of the train to a cab: to the middle of the aisle first, and in through the cab's doorway.
+func _through(e: int) -> void:
+	if m.ride.is_empty():
+		return
+	var c: MetroCars = m.ride.cars
+	var to := 0 if e == 0 else MetroTrain.CARS - 1
+	var way := -1.0 if e == 0 else 1.0
+	var z: float = m.ride.z
+	var x := 0.0
+	if m.ride.c == to and z * way > 5.2:
+		x = 0.66 * (1.0 if e == 0 else -1.0)
+	var goal := Vector3(x, 0, z + way * 1.2)
+	if absf(m.ride.x - x) > 0.12:
+		goal.z = z + way * 0.05
+	var d := c.cars[m.ride.c].global_basis * (goal - Vector3(m.ride.x, 0, z))
+	g.player.face(atan2(-d.x, -d.z))
+	Input.action_press("forward")
+	Input.action_press("run")
+
+
+## Walks through the train until a thing in it is near enough to work.
+func _reach(what: Variant) -> bool:
+	if not is_instance_valid(what):
+		return false
+	var u := what as Usable
+	for k in 3000:
+		if m.ride.is_empty() or not is_instance_valid(u):
+			break
+		if g.player.global_position.distance_to(u.global_position) < 1.9:
+			_let_go()
+			return true
+		var c: MetroCars = m.ride.cars
+		var car: int = c.cars.find(u.get_parent())
+		var z: float = m.ride.z
+		var to := u.position.z + (car - int(m.ride.c)) * MetroTrain.CAR
+		var x := 0.0
+		# Out of the cab by its doorway.
+		if absf(z) > 6.3 and (m.ride.c == 0 and z < 0.0 or m.ride.c == MetroTrain.CARS - 1 and z > 0.0):
+			x = 0.66 if m.ride.c == 0 else -0.66
+		var goal := Vector3(x - m.ride.x, 0, signf(to - z) * (0.05 if absf(m.ride.x - x) > 0.12 else 1.0))
+		var d := c.cars[m.ride.c].global_basis * goal
+		g.player.face(atan2(-d.x, -d.z))
+		Input.action_press("forward")
+		await t.frames(1)
+	_let_go()
+	return false
+
+
+## Points at something. False when it is not under the crosshair.
+func _aim(at: Variant) -> bool:
+	if not at is Vector3:
+		return false
+	for k in 3:
+		var from := g.player.global_position + Vector3(0, Player.EYE, 0)
+		if m.ride.is_empty() and from.distance_to(at) > 2.2:
+			_toward(at)
+			await t.frames(1)
+			_let_go()
+			return false
+		var d: Vector3 = at - from
+		g.player.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+		await t.get_tree().physics_frame
+		await t.frames(2)
+		var u := g.player.target
+		if u != null and u.global_position.distance_to(at) < 0.5:
+			return true
+	if GameState.args.has("steps") and same_ == 5:
+		var q := PhysicsRayQueryParameters3D.create(g.player.cam.global_position, at, 11, [g.player.get_rid()])
+		var hit := g.player.get_world_3d().direct_space_state.intersect_ray(q)
+		print("  not under the crosshair: at %s from %s, target %s, far %s, in the way %s" % [at, g.player.cam.global_position, g.player.target, g.player.target_far, [hit.get("collider"), hit.get("position"), Usable.say(hit.collider.label) if hit.get("collider") is Usable else ""]])
+	return false
+
+
+# ---------------------------------------------------------------- a red signal passed
+
+func red() -> void:
+	Kit.reset()
+	var j := w.make("first")
+	w.take(j)
+	await w.go_to(j)
+	var tr := w.train()
+	w.deed("sheet")
+	tr.open = [false, false]
+	tr.doors = [0.0, 0.0]
+	var c: MetroCars = await _shown(tr)
+	t.ok(c != null, "the train in the yard is there to see")
+	m.get_on(c, 0, 0.6, -7.5)
+	m.sit(0)
+	w.cab.merge({"key": true, "lights": true, "tested": true}, true)
+	for i in MetroTrain.CARS:
+		j.seen[i] = true
+	# A red signal right in front of the yard, and an operator who does not look.
+	m.sim.book(tr, m.sim.departure("warp", -1, m.sim.time + 125.0))
+	Engine.time_scale = speed
+	for k in 600:
+		await t.frames(1)
+		if tr.room > 200.0:
+			break
+	for b: Dictionary in tr.path.parts:
+		if b.res != "" and b.a > tr.x + 60.0:
+			m.sim.stop_here[b.res] = "test"
+			break
+	for k in 4000:
+		await t.frames(1)
+		w.notch(2)
+		if tr.tripped != "":
+			break
+	t.ok(tr.tripped != "", "a red signal passed trips the train")
+	for k in 600:
+		await t.frames(1)
+		if tr.v == 0.0:
+			break
+	Engine.time_scale = 1.0
+	t.ok(tr.v == 0.0, "and it stops")
+	t.ok(j.deeds.any(func(d: Array) -> bool: return d[0] == "blame" and d[1][0] == MetroTrade.SAFE), "it costs all the marks for safety")
+	await t.pic("metro_red")
+	w.call_control()
+	t.ok(tr.tripped == "", "control lets it go on")
+	w.give_up()
+	t.ok(m.ride.is_empty() or m.ride.cars.train.ai, "giving up leaves nobody at a train's handle")
+
+
+func _shown(tr: MetroTrain) -> MetroCars:
+	for k in 200:
+		if m.shown.has(tr):
+			return m.shown[tr]
+		await t.frames(1)
+	return null
+
+
+# ---------------------------------------------------------------- anybody can ride
+
+func ride() -> void:
+	var s: MetroNet.Station = m.net.stations["webster"]
+	t.ok(g.crew != w, "a technician of another trade rides")
+	await _down(s)
+	await t.pic("metro_street")
+	var door := s.place(5.6, 1.07, 2.2)
+	await m.put(s.place(10.0, 1.07, 0.0), 0.0)
+	t.ok(absf(g.player.global_position.y - s.place(0, 1.05, 0).y) < 0.3, "there is a platform to stand on")
+	t.ok(m.under, "and the city above is put away")
+	await t.pic("metro_platform")
+	Engine.time_scale = speed
+	var c: MetroCars = null
+	var began: float = m.sim.time
+	while c == null and m.sim.time - began < 1000.0:
+		await t.frames(1)
+		for tr: MetroTrain in m.shown:
+			if tr.line == "warp" and tr.state == "stop" and tr.at_stop().get("id", "") == s.id and maxf(tr.doors[0], tr.doors[1]) > 0.95:
+				c = m.shown[tr]
+	Engine.time_scale = 1.0
+	t.ok(c != null, "a train comes")
+	if c == null:
+		return
+	await t.pic("metro_train_in")
+	door = _in(c, g.player.global_position)
+	for k in 1200:
+		_toward(door)
+		await t.frames(1)
+		if not m.ride.is_empty():
+			break
+	_let_go()
+	t.ok(not m.ride.is_empty(), "they walk in by an open door")
+	if m.ride.is_empty():
+		return
+	var tr := c.train
+	var from := g.player.global_position
+	var stops := 0
+	var seen := ""
+	Engine.time_scale = speed
+	began = m.sim.time
+	var pic_ := false
+	while m.sim.time - began < 700.0:
+		await t.frames(1)
+		if tr.v > 12.0 and not pic_:
+			pic_ = true
+			await t.pic("metro_aboard")
+			t.ok(m.squares.settled(g.player.global_position, 10.0), "the tunnel is loaded where the train is")
+		var at := tr.at_stop()
+		if tr.state in ["stop", "end"] and at.id != s.id and at.id != seen and maxf(tr.doors[0], tr.doors[1]) > 0.95:
+			seen = at.id
+			stops += 1
+			if stops == 2:
+				break
+	Engine.time_scale = 1.0
+	t.ok(stops == 2, "two stops go by")
+	t.ok(from.distance_to(g.player.global_position) > 800.0, "and they have come %.0f m" % from.distance_to(g.player.global_position))
+	var side := 1.0 if tr.open[1] else -1.0
+	for k in 1200:
+		if m.ride.is_empty():
+			break
+		var car: Node3D = c.cars[m.ride.c]
+		var z: float = m.ride.z
+		var near: float = MetroTrain.DOORS[0]
+		for d: float in MetroTrain.DOORS:
+			if absf(d - z) < absf(near - z):
+				near = d
+		_toward(car.global_transform * (Vector3(side * 3.0, 0, near) if absf(z - near) < 0.3 else Vector3(0.0, 0, near)))
+		await t.frames(1)
+	_let_go()
+	t.ok(m.ride.is_empty(), "they walk out again")
+	await t.get_tree().create_timer(1.0).timeout
+	var there: MetroNet.Station = m.net.stations[seen]
+	t.ok(absf(there.to_local(g.player.global_position).y - 1.05) < 0.3, "onto the platform at %s" % there.name)
+	await _out(there)
+
+
+func _in(c: MetroCars, p: Vector3) -> Vector3:
+	var side := 1.0 if c.train.open[1] else -1.0
+	var best := Vector3.INF
+	for n in c.cars:
+		for d: float in MetroTrain.DOORS:
+			var q := n.global_transform * Vector3(side * 0.5, MetroCars.FLOOR, d)
+			if q.distance_to(p) < best.distance_to(p):
+				best = q
+	return best
+
+
+## On foot from the street: down the stairs and through a gate to the platform.
+func _down(s: MetroNet.Station) -> void:
+	await g._travel(s.name, MetroNet.v3(s.ways[0].p), true, func() -> Array: return g.kerbside(MetroNet.v3(s.ways[0].p)))
+	var street := MetroNet.v3(s.ways[0].p)
+	g.player.global_position = street + Vector3(0, 0.05, 0)
+	await _walk(_way_down(s, 0), "down from the street at %s" % s.name)
+	t.ok(absf(s.to_local(g.player.global_position).y - 1.05) < 0.4, "they come down to the platform on foot, %s" % s.to_local(g.player.global_position))
+
+
+func _out(s: MetroNet.Station) -> void:
+	var l := _way_down(s, 0)
+	l.reverse()
+	await _walk(l, "up to the street at %s" % s.name)
+	t.ok(not m.under, "and the city is there again")
+
+
+func _way_down(s: MetroNet.Station, i: int) -> Array:
+	var q: Dictionary = s.ways[i]
+	var out := [MetroNet.v3(q.p), MetroNet.v3(q.stair), MetroNet.v3(q.foot), MetroNet.v3(q.hall)]
+	if s.gates.is_empty() or s.steps.is_empty():
+		return out
+	var best: Vector3 = s.gates[0]
+	for e: Vector3 in s.gates:
+		if e.distance_to(out[-1]) < best.distance_to(out[-1]):
+			best = e
+	var l := s.to_local(best)
+	var way := signf(l.x - s.to_local(out[-1]).x)
+	out.append(s.place(l.x - way * 1.6, l.y, l.z))
+	out.append(s.place(l.x + way * 1.6, l.y, l.z))
+	var st: Array = s.steps[0]
+	for e: Array in s.steps:
+		if e[1].distance_to(best) < st[1].distance_to(best):
+			st = e
+	out.append(st[1])
+	out.append(st[0])
+	return out
+
+
+func _walk(l: Array, what: String) -> void:
+	var p := g.player
+	for i in l.size():
+		var to: Vector3 = l[i]
+		var stuck := 0
+		var near := INF
+		while Vector2(to.x - p.global_position.x, to.z - p.global_position.z).length() > 0.35:
+			_toward(to)
+			await t.frames(1)
+			var d := Vector2(to.x - p.global_position.x, to.z - p.global_position.z).length()
+			if d < near - 0.05:
+				near = d
+				stuck = 0
+			stuck += 1
+			if stuck > 200:
+				_let_go()
+				t.ok(false, "%s: stuck %.1f m from point %d of %d, at %s" % [what, d, i + 1, l.size(), p.global_position])
+				return
+	_let_go()

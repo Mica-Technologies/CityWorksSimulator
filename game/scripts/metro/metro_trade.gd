@@ -121,7 +121,7 @@ func _find_place(j: Dictionary) -> void:
 ## Where the operator waits for the train: at the head of it, on its side of the platform.
 func meeting(j: Dictionary) -> Vector3:
 	var s: MetroNet.Station = metro.net.stations[j.from]
-	return s.place(36.0 * int(j.way), 1.07, 3.3 * int(j.way))
+	return s.place(39.0 * int(j.way), 1.07, 3.4 * int(j.way))
 
 
 func turn_up(driven: bool) -> bool:
@@ -135,6 +135,26 @@ func turn_up(driven: bool) -> bool:
 	await metro.put(MetroNet.v3(depot().spawn), atan2(-f.x, -f.z))
 	_furnish()
 	return true
+
+
+## The way on foot from the crew room to a train: out by the door, along the walkway and up beside its first door. The next
+## place on it that has not been reached yet.
+func to_train() -> Vector3:
+	var d: Dictionary = depot()
+	var b: Dictionary = d.board[int(active.yard)]
+	var along := Vector3(d.d[0], 0, d.d[1])
+	var walk := MetroNet.v3(d.walk)
+	var foot := MetroNet.v3(b.foot)
+	var door := MetroNet.v3(d.door)
+	var over := along.cross(Vector3.UP)
+	var list := [door - over * 2.2 * signf(over.dot(walk - MetroNet.v3(d.spawn))), door, walk, foot - along * along.dot(foot - walk), foot, MetroNet.v3(b.p)]
+	var at := game.player.global_position
+	var i: int = active.info.get("way", 0)
+	for k in range(i, list.size()):
+		if Vector2(at.x - list[k].x, at.z - list[k].z).length() < 1.1:
+			i = mini(k + 1, list.size() - 1)
+	active.info.way = i
+	return list[i]
 
 
 func _leave_train() -> void:
@@ -190,10 +210,9 @@ func go_to(j: Dictionary) -> void:
 		var next := _next_train(j)
 		if next and _eta(next, j) > 75.0:
 			game.pass_time((_eta(next, j) - 60.0) / 60.0)
-			metro._clock()
-	var to := s.place(30.0 * int(j.way), 1.07, 0.0)
-	var look := s.r * int(j.way)
-	await metro.put(to, atan2(-look.x, -look.z))
+			metro._clock(0.0)
+	var look := s.r * int(j.way) - s.d * int(j.way)
+	await metro.put(meeting(j), atan2(-look.x, -look.z))
 
 
 # ---------------------------------------------------------------- the scene
@@ -245,6 +264,7 @@ func _clear_the_scene() -> void:
 ## Another operator takes it from here.
 func _hand_over(t: MetroTrain) -> void:
 	t.ai = true
+	metro.sim.skip.erase(t.line + str(t.chain))
 	t.emergency = false
 	t.penalty = false
 	t.tripped = ""
@@ -506,6 +526,7 @@ func _key(t: MetroTrain, e: int) -> void:
 	if t.ai:
 		# Relief: the train is theirs from now on.
 		t.ai = false
+		metro.sim.skip[t.line + str(t.chain)] = true
 		t.trip.erase("hold")
 		t.want = 0.0
 		t.notch = -4
@@ -978,6 +999,11 @@ func card_line(_j: Dictionary) -> String:
 static func _exact(at: float) -> String:
 	var s := int(fposmod(at, 86400.0))
 	return "%d:%02d:%02d" % [(s / 3600 + 11) % 12 + 1, s / 60 % 60, s % 60]
+
+
+## The number at the foot of the view while they drive.
+func dial() -> String:
+	return "%d / %d mph" % [roundi(train().v / MetroNet.MPH), int(train().code)] if mine() and seated() and cab.get("key", false) and not train().ai else ""
 
 
 func hints() -> Array:

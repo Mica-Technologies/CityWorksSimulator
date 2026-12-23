@@ -14,6 +14,7 @@ var _meter := PanelContainer.new()
 var _volts: Label
 var _tools: Array[PanelContainer] = []
 var _tool_names: Array[Label] = []
+var _tools_were := []           # what they last showed
 var _bag: Label
 var _clock: Label
 var _job := PanelContainer.new()
@@ -391,7 +392,9 @@ func _process(delta: float) -> void:
 	var names := [Keys.title("hands") + "  " + str(game.crew.tools[0]), Keys.title("keys") + "  " + str(game.crew.tools[1]), Keys.title("meter") + "  " + str(game.crew.tools[2])] if game.crew else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
 	if game.crew and game.crew.tools.size() > 3:
 		names.append(Keys.title("gauge") + "  " + str(game.crew.tools[3]))
-	for i in _tools.size():
+	# Their looks are laid out anew when set, so only when something is different.
+	var tools_now := [names, Kit.tool, riding, game.crew == null]
+	for i in (_tools.size() if tools_now != _tools_were else 0):
 		if i >= names.size():
 			_tools[i].visible = false
 			continue
@@ -400,6 +403,7 @@ func _process(delta: float) -> void:
 		_tool_names[i].text = names[i]
 		_tool_names[i].add_theme_color_override("font_color", UI.DARK.ON_ACCENT if on else UI.DARK.TEXT)
 		_tools[i].visible = not riding and (game.crew == null or str(game.crew.tools[i]) != "")
+	_tools_were = tools_now
 	var bag := ""
 	for i in Kit.carried.size():
 		bag += ("> " if i == Kit.chosen else "   ") + Kit.title(Kit.carried[i]) + "\n"
@@ -410,6 +414,9 @@ func _process(delta: float) -> void:
 		_speed.text = "%d mph" % roundi(absf(pl.truck.speed) * 2.237)
 	elif pl.bike:
 		_speed.text = "%d mph" % roundi(absf(pl.bike.speed) * 2.237)
+	elif pl.perch.has("metro"):
+		_speed.text = game.metro.dial()
+		_speed.visible = _speed.text != ""
 	var w: Variant = game.helper.where()
 	_mark_at = w if w != null else Vector3.INF
 	_mark.queue_redraw()
@@ -469,6 +476,8 @@ func _slow() -> void:
 			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
 		elif game.crew and not game.crew.hints().is_empty():
 			s = game.crew.hints()
+		elif pl.perch.has("metro"):
+			s = game.main.metro.hints()
 		elif not pl.perch.is_empty():
 			s = [[Keys.title("down"), "come down"], ["%s %s %s %s" % [Keys.title("forward"), Keys.title("left"), Keys.title("back"), Keys.title("right")], "move the bucket"], ["%s %s" % [Keys.title("jump"), Keys.title("crouch")], "up, down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
 		else:

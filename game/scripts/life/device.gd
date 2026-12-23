@@ -535,7 +535,7 @@ func _build_lens_geometry(lo: Vector3, hi: Vector3) -> ArrayMesh:
 				st.add_vertex(verts[i] + norms[i] * 0.0015 * _k)
 		if not any:
 			continue
-		var base: BaseMaterial3D = src.surface_get_material(si)
+		var base := src.surface_get_material(si) as BaseMaterial3D
 		var m := StandardMaterial3D.new()
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.albedo_color = Color.BLACK

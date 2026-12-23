@@ -34,6 +34,7 @@ void fragment() {
 	}
 	col *= 0.90 + 0.18 * texture(noise_tex, (wp.xz + wp.y) * 0.21).r;
 	if (wn.y > 0.7) wetten(wp.xz, col, rough, 0.6);
+	if (snow > 0.0) snowed(wp.xz, wn.y, col, rough);
 	ALBEDO = clamp(col * 0.82, 0.0, 1.0);
 	ROUGHNESS = clamp(rough, 0.02, 1.0);
 	METALLIC = 0.0;
