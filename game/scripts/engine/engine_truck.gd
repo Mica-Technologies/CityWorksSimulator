@@ -6,6 +6,7 @@ extends Truck
 const NOSE := -4.9                   # half of its length, ahead of the middle
 const PANEL := NOSE + 3.76           # where the pump panel begins
 const RANGE := FireRuns.RANGE
+const OWN_LAYER := 1 << 13           # the engine itself, so that its own flashing lights do not turn the cab red
 const ROOM := Vector3(5.0, 1.5, 14.0) # what it needs round it, to work at its sides and behind
 
 signal worked(what: String)          # something on it has been used
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_view.set_instance_transform(0, Transform3D.IDENTITY)
 	_view.set_instance_color(0, Color(0.82, 0.82, 0.80))
 	mi.multimesh = _view
+	mi.layers = OWN_LAYER
 	add_child(mi)
 	var cs := CollisionShape3D.new()
 	_shape = BoxShape3D.new()
@@ -118,6 +120,7 @@ func _lamps() -> void:
 			o.position = q[0] + Vector3(0, 0.3, 0)
 			o.omni_range = 18.0
 			o.light_color = col
+			o.light_cull_mask = 0xFFFFF & ~OWN_LAYER
 			o.visible = false
 			add_child(o)
 		_bar.append([m, q[1], o])
@@ -148,8 +151,18 @@ func _cab() -> void:
 	for e: float in [-0.62, 0.62]:
 		s.span(Vector3(e - 0.26, 0.98, NOSE + 0.98), Vector3(e + 0.26, 1.16, NOSE + 1.48), "seat", 0.05)
 		s.span(Vector3(e - 0.26, 1.10, NOSE + 1.44), Vector3(e + 0.26, 1.90, NOSE + 1.60), "seat", 0.05)
-	s.node(self, 0.1)
+	# The doors under their windows, and the posts that hold the roof.
+	for e: float in [-1.0, 1.0]:
+		s.span(Vector3(e * 1.13, 0.60, NOSE + 0.14), Vector3(e * 1.19, 1.60, NOSE + 1.40), "liner", 0.02)
+		s.span(Vector3(e * 1.09, 1.10, NOSE + 0.62), Vector3(e * 1.14, 1.17, NOSE + 1.10), "trim", 0.015)
+		s.span(Vector3(e * 1.10, 1.56, NOSE + 0.23), Vector3(e * 1.16, 2.74, NOSE + 0.36), "liner", 0.02)
+		s.span(Vector3(e * 1.10, 1.56, NOSE + 1.30), Vector3(e * 1.16, 2.74, NOSE + 1.50), "liner", 0.02)
+		s.span(Vector3(e * 1.10, 2.58, NOSE + 0.30), Vector3(e * 1.16, 2.76, NOSE + 1.40), "liner", 0.02)
+	s.span(Vector3(-1.14, 2.60, NOSE + 0.24), Vector3(1.14, 2.74, NOSE + 0.40), "liner", 0.02)
+	var mi := s.node(self, 0.1)
+	mi.layers = OWN_LAYER
 	var rim := MeshInstance3D.new()
+	rim.layers = OWN_LAYER
 	rim.mesh = TrashModels.steering()
 	rim.position = Vector3(-0.62, 1.62, NOSE + 0.66)
 	rim.rotation.x = -0.75
