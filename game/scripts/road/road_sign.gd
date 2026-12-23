@@ -232,6 +232,34 @@ func bolt() -> Usable:
 	return null
 
 
+## How far it has got, for the save.
+func kept() -> Dictionary:
+	var d := {"stub": stub != null, "gone": gone, "bolts": bolts, "turned": turned}
+	if post:
+		d.deep = deep
+	if plate:
+		d.way = -plate.global_basis.z
+	return d
+
+
+func keep(d: Dictionary) -> void:
+	if not d.stub:
+		stub.second.call()
+	if d.gone:
+		gone = true
+		fallen.get_parent().queue_free()
+		fallen = null
+	if d.has("deep"):
+		stand_post()
+		deep = d.deep
+		_seat()
+	if d.has("way"):
+		hang(global_position + (d.way as Vector3) * 2.0)
+		turned = d.turned
+		for i in int(d.bolts):
+			bolt().second.call()
+
+
 func done() -> bool:
 	return gone and bolts == 2
 

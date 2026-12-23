@@ -391,6 +391,71 @@ func _old_dash(strip: RoadStrip) -> float:
 	return 1.0
 
 
+# ---------------------------------------------------------------- a job half done
+
+const KEPT := {
+	"patches": ["dirt", "tack", "fill", "tight", "heat"], "slots": ["stage", "part", "bead", "stray"], "panels": ["coat", "miss", "loose", "wet", "smeared", "laid"],
+}
+
+
+func built() -> bool:
+	return is_instance_valid(_scene)
+
+
+func pack_job() -> Dictionary:
+	var d := super()
+	if not built():
+		return d
+	d.board = truck.mode
+	d.paint = hands.paint
+	d.spill = [_spill, _bare]
+	# What they hold goes back on the truck, or in the box if it is a part.
+	d.out = hands.lying.map(func(n: Node3D) -> String: return n.get_meta("what", "")) + [hands.held]
+	for k: String in KEPT:
+		d[k] = (get(k) as Array).map(func(o: Object) -> Dictionary: return Unfinished.props(o, KEPT[k]))
+	d.strips = strips.map(func(s: RoadStrip) -> Dictionary: return s.kept())
+	if zone:
+		d.zone = zone.kept()
+	if sign_:
+		d.sign = sign_.kept()
+	return d
+
+
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	if not d.has("board"):
+		return true
+	truck.mode = d.board
+	hands.paint = d.paint
+	_spill = d.spill[0]
+	_bare = d.spill[1]
+	var kept: Array = active.deeds.duplicate(true)
+	for k: String in KEPT:
+		var list: Array = get(k)
+		if list.size() != d[k].size():
+			return false
+		for i in list.size():
+			Unfinished.set_props(list[i], d[k][i])
+			list[i]._stale = true
+	for p in panels:
+		p.lay(p.laid)
+		if p.laid:
+			truck.out("template", true)
+	for i in strips.size():
+		strips[i].keep(d.strips[i])
+	if zone and d.has("zone"):
+		zone.keep(d.zone)
+		for n: Node3D in zone._all():
+			truck.out(n.get_meta("kind"), true)
+	if sign_ and d.has("sign"):
+		sign_.keep(d.sign)
+	active.deeds = kept
+	for k: String in d.out:
+		if k in ["post", "face"] or k == "wire" and not slots.any(func(q: RoadSlot) -> bool: return q.stages.has("wire") and q.through("wire") > 0.0):
+			_refund(NEEDS[k])
+	return true
+
+
 func _clear_the_scene() -> void:
 	hands.reset()
 	hands.home = null

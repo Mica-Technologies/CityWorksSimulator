@@ -65,7 +65,8 @@ static func set_tables(list: Array, saved: Dictionary) -> void:
 static func props(o: Object, names: Array) -> Dictionary:
 	var out := {}
 	for k: String in names:
-		out[k] = _own(o.get(k))
+		var v: Variant = o.get(k)
+		out[k] = squeeze(v) if v is PackedFloat32Array else _own(v)
 	return out
 
 
@@ -74,5 +75,17 @@ static func set_props(o: Object, d: Dictionary) -> void:
 		var now: Variant = o.get(k)
 		if now is Array and (now as Array).is_typed():
 			(now as Array).assign(d[k])
+		elif now is PackedFloat32Array:
+			o.set(k, spread(d[k]))
 		else:
 			o.set(k, _own(d[k]))
+
+
+## A long row of numbers, small enough for the save.
+static func squeeze(a: PackedFloat32Array) -> String:
+	return "" if a.is_empty() else "%d %s" % [a.size(), Marshalls.raw_to_base64(a.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD))]
+
+
+static func spread(s: String) -> PackedFloat32Array:
+	var q := s.split(" ")
+	return PackedFloat32Array() if q.size() < 2 else Marshalls.base64_to_raw(q[1]).decompress(int(q[0]) * 4, FileAccess.COMPRESSION_ZSTD).to_float32_array()

@@ -306,6 +306,21 @@ func clear() -> void:
 	queue_free()
 
 
+## What stands on its mark, and what stands elsewhere, for the save.
+func kept() -> Dictionary:
+	return {
+		"marks": range(marks.size()).filter(func(i: int) -> bool: return marks[i].node != null),
+		"loose": loose.map(func(n: Node3D) -> Array: return [n.get_meta("kind"), n.global_position, -n.global_basis.z]),
+	}
+
+
+func keep(d: Dictionary) -> void:
+	for i: int in d.marks:
+		put(marks[i].kind, marks[i].at, marks[i].face)
+	for q: Array in d.loose:
+		put(q[0], q[1], q[2])
+
+
 # ---------------------------------------------------------------- the marks on the ground
 
 func show_marks(what: String) -> void:
