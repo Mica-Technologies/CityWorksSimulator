@@ -37,6 +37,9 @@ func _ready() -> void:
 
 
 func wait(secs: float) -> void:
+	# What is to be freed goes at the end of a frame, and a long one can use up the whole wait.
+	for i in 3:
+		await get_tree().process_frame
 	await get_tree().create_timer(secs).timeout
 
 
@@ -81,4 +84,31 @@ func _road() -> void:
 
 
 func _sanitation() -> void:
-	pass
+	var c := game.sanitation
+	var s := c.station
+	ok(s != null, "the transfer station stands")
+	# What is tipped is pushed back once the truck has gone: a career of loads leaves no heaps on the floor.
+	var bay := s.place("bay")
+	for load_ in 2:
+		c.truck.put(bay.origin, -bay.basis.z)
+		s.attach(c.truck)
+		var k := c.truck.packer
+		k.kg = 3000.0
+		k.m3 = 5.0
+		k.pto = true
+		k.key = true
+		k.gate = 1.0
+		k.eject = 0.0
+		k.locked = false
+		ok(k.hold("eject", 1.0) == "", "the blade goes out")
+		for i in 60 * 40:
+			k.tick(1.0 / 60.0)
+		k.hold("eject", 0.0)
+		ok(k.kg == 0.0 and s.on_floor > 2900.0, "the load is on the floor: %.0f kg" % s.on_floor)
+	ok(get_tree().get_nodes_in_group("trash_piles").size() == 2, "in two heaps")
+	c.truck.put(s.place("leave").origin, Vector3.FORWARD)
+	for i in 400:
+		s._process(0.1)
+	await wait(0.1)
+	ok(get_tree().get_nodes_in_group("trash_piles").is_empty(), "the loader has pushed both back: %d left" % get_tree().get_nodes_in_group("trash_piles").size())
+	ok(is_instance_valid(s._loader) and s._push.is_empty(), "and stands where it did")
