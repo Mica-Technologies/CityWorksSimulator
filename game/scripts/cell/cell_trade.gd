@@ -403,9 +403,7 @@ func _down(a: CellArt) -> void:
 ## The network runs on while time is skipped: batteries drain, a cabinet cools.
 func pass_(m: float) -> void:
 	super(m)
-	if world.ready_:
-		for i in clampi(int(m * 2.0), 1, 60):
-			world.net.tick(30.0, game.signals.clock / 3600.0)
+	world.go_on(m)
 
 
 func tell(what: String) -> void:

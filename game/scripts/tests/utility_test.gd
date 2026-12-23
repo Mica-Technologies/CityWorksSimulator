@@ -183,10 +183,37 @@ func _power() -> void:
 
 
 func _cell() -> void:
-	await _begin(game.cell)
+	var w := game.cell
+	await _begin(w)
+	_hour(w, w.world)
+	# The generator's test counts once it has been seen to work, whatever the meter says after it is stopped.
+	w.take(w.make("audit"))
+	w._saw("generator", "240 V")
+	w._saw("generator", "0 V")
+	ok(w.checks().any(func(c: Array) -> bool: return "240 V" in c[0] and c[1]), "a yearly visit: a stopped generator does not undo its test")
+	w._saw("dc", "54.0 V")
+	w._saw("dc", "53.8 V")
+	ok(w.seen.dc == "53.8 V", "any other reading is the newest one")
+	w.give_up()
 	var p := game.player.global_position
 	print("  phone bars: %.2f ms" % _cost(10, func() -> void: (game.cell.world.net as CellNet).phone(p)))
 
 
 func _radio() -> void:
 	await _begin(game.radio)
+	_hour(game.radio, game.radio.world)
+
+
+## An hour that is waited out is an hour for the sites as well, and a minute is a minute.
+func _hour(w: Crew, world: RadioWorld) -> void:
+	var s := world.net.sites[0]
+	var was := float(s.rec.clock.hours)
+	var sats: Variant = s.rec.clock.sats
+	s.rec.clock.sats = 0
+	w.pass_(60.0)
+	ok(absf(float(s.rec.clock.hours) - was - 1.0) < 0.01, "%s: an hour goes by at a site: %.2f" % [w.id, float(s.rec.clock.hours) - was])
+	was = float(s.rec.clock.hours)
+	w.pass_(0.1)
+	ok(absf((float(s.rec.clock.hours) - was) * 60.0 - 0.1) < 0.01, "%s: and six seconds are six seconds" % w.id)
+	s.rec.clock.sats = sats
+	s.tick(0.1)
