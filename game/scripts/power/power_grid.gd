@@ -50,6 +50,7 @@ var _image: Image
 var _state: ImageTexture
 var chunk := 200.0
 var half := 5000.0
+var _still: PowerGrid               # as it is now, for the threads; none once something has changed
 
 
 static func open(dir: String, w: World) -> PowerGrid:
@@ -97,6 +98,37 @@ static func open(dir: String, w: World) -> PowerGrid:
 	if ids:
 		RenderingServer.global_shader_parameter_set("grid_ids", ImageTexture.create_from_image(ids))
 	return g
+
+
+## The grid as it is at this moment, which nothing changes any more: squares are built from it on threads while
+## the crews go on working. The same one is given out until `changed` is called.
+func still() -> PowerGrid:
+	if _still == null:
+		var g := PowerGrid.new()
+		g.chunk = chunk
+		g.half = half
+		# Laid once, so shared.
+		g.poles = poles
+		g.tx = tx
+		g.spans = spans
+		g.drops = drops
+		g.secs = secs
+		g._poles_in = _poles_in
+		g._spans_in = _spans_in
+		g._drops_in = _drops_in
+		g.lights = lights.duplicate()
+		g.fault = fault.duplicate()
+		g.live = live.duplicate()
+		g.cut = cut.duplicate()
+		g.extra = extra.duplicate(true)
+		g._lights_in = _lights_in.duplicate()
+		_still = g
+	return _still
+
+
+## Something that is drawn has changed.
+func changed() -> void:
+	_still = null
 
 
 func _file(into: Dictionary, x: float, z: float, i: int) -> void:
@@ -162,9 +194,11 @@ func move_light(i: int, pole: int) -> void:
 	lights[i * LIGHT + 3] = f.x
 	lights[i * LIGHT + 4] = f.z
 	lights[i * LIGHT + 9] = foot.y
-	var list: PackedInt32Array = _lights_in[was]
+	# New lists: a thread may be reading the old ones.
+	var list: PackedInt32Array = _lights_in[was].duplicate()
 	list.remove_at(list.find(i))
 	_lights_in[was] = list
+	_lights_in[key(at)] = _lights_in.get(key(at), PackedInt32Array()).duplicate()
 	_file(_lights_in, at.x, at.z, i)
 	world.relight(was)
 	world.relight(key(at))
@@ -325,6 +359,7 @@ func _work_out() -> void:
 			redo[i] = true
 	if redo.is_empty():
 		return
+	changed()
 	_state.update(_image)
 	var squares := {}
 	for k: Vector2i in world.near_squares():
@@ -362,7 +397,7 @@ func glow(i: int) -> Color:
 	return Color(c, 1.0)
 
 
-## The heads in a square and the light they give. Runs on any thread.
+## The heads in a square and the light they give. On a thread, only from what `still` gives.
 func heads(k: Vector2i, prefabs: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	var lamps := Node3D.new()
@@ -445,7 +480,7 @@ static func cycle(at: Vector3, t: float) -> float:
 
 # ---------------------------------------------------------------- wires
 
-## All the wire over a square, one mesh. Runs on any thread.
+## All the wire over a square, one mesh. On a thread, only from what `still` gives.
 func wires(k: Vector2i) -> ArrayMesh:
 	var v := PackedVector3Array()
 	var uv := PackedVector2Array()

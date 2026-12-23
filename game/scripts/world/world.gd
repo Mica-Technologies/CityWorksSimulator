@@ -121,10 +121,14 @@ func near_squares() -> Array:
 
 
 ## Something about the street lights or the lines of a square has changed: they are made again.
+## One that is still being made is made again when it comes.
 func relight(k: Vector2i, lines := false) -> void:
-	var root: Variant = _near.get(k)
-	if not root is Node3D:
-		return
+	grid.changed()
+	if _near.get(k) is Node3D:
+		_light(_near[k], k, lines)
+
+
+func _light(root: Node3D, k: Vector2i, lines: bool) -> void:
 	var was: Node = root.get_node_or_null("Lights")
 	if was:
 		was.free()
@@ -210,7 +214,7 @@ func refresh() -> void:
 			break
 		_busy += 1
 		(_near if w[2] else _far)[w[1]] = true
-		_tasks.append(WorkerThreadPool.add_task(_load.bind(w[1], w[2]), w[0] < chunk))
+		_tasks.append(WorkerThreadPool.add_task(_load.bind(w[1], w[2], grid.still() if grid and w[2] else null), w[0] < chunk))
 
 
 ## From the focus to the nearest side of a square.
@@ -222,8 +226,12 @@ func _distance(k: Vector2i) -> float:
 
 func _add_some(n: int) -> void:
 	_lock.lock()
-	var some := _done.slice(0, n)
-	_done = _done.slice(n)
+	# Of the near squares only one in a frame: their ground goes to the physics as well.
+	var some := []
+	while some.size() < n and not _done.is_empty():
+		some.append(_done.pop_front())
+		if some[-1][1]:
+			break
 	_lock.unlock()
 	# The pool keeps a task until somebody has waited for it.
 	for i in range(_tasks.size() - 1, -1, -1):
@@ -237,6 +245,7 @@ func _add_some(n: int) -> void:
 		if d[1]:
 			_near[k] = d[2]
 			grass.add(k, d[2].get_meta("lawns"))
+			_catch_up(k, d[2], d[3])
 			# Lettering is laid out on the main thread: fonts are not safe on the others.
 			for l: Dictionary in d[2].get_meta("labels"):
 				d[2].add_child(_label(l))
@@ -247,14 +256,30 @@ func _add_some(n: int) -> void:
 			d[2].visible = not (_near.get(k) is Node3D)
 
 
+## What has changed in a square while it was made: what was taken down, the lines and the lamps, and nightfall.
+func _catch_up(k: Vector2i, root: Node3D, power: PowerGrid) -> void:
+	var lamps := root.get_node("Lamps")
+	lamps.visible = GameState.night > 0.05
+	black_out(lamps)
+	if grid == null:
+		return
+	for h: Array in grid.hidden.values():
+		if key_at(h[1]) == k and root.has_node(h[0]):
+			_hide(root.get_node(h[0]), h[1], false)
+	if power != grid.still():
+		_light(root, k, true)
+	else:
+		root.get_node("Lights").get_child(0).visible = GameState.night > 0.05
+
+
 # ---------------------------------------------------------------- on worker threads
 
-func _load(k: Vector2i, near: bool) -> void:
+func _load(k: Vector2i, near: bool, power: PowerGrid) -> void:
 	var node: Node3D = null
 	if _alive:
-		node = _near_node(k) if near else _far_node(k)
+		node = _near_node(k, power) if near else _far_node(k)
 	_lock.lock()
-	_done.append([k, near, node])
+	_done.append([k, near, node, power])
 	_lock.unlock()
 
 
@@ -270,7 +295,7 @@ func _far_node(k: Vector2i) -> Node3D:
 	return mi
 
 
-func _near_node(k: Vector2i) -> Node3D:
+func _near_node(k: Vector2i, power: PowerGrid) -> Node3D:
 	var f := PackFile.open(FileAccess.get_file_as_bytes(info.dir.path_join("chunks/%d_%d.bin" % [k.x, k.y])))
 	var root := Node3D.new()
 	# What lies flat takes shadows but need not cast them.
@@ -305,23 +330,20 @@ func _near_node(k: Vector2i) -> Node3D:
 		if name in POSTS:
 			mmi.name = name
 			mmi.set_meta("data", data)
-			for h: Array in (grid.hidden.values() if grid else []):
-				if h[0] == name:
-					_hide(mmi, h[1], false)
 		if name.begins_with("light_") or name == "line_arm":
 			mmi.layers = LAMP_LAYER
 		root.add_child(mmi)
 	root.set_meta("labels", f.head.get("labels", []))
 	var lamps := Node3D.new()
+	lamps.name = "Lamps"
 	lamps.add_to_group("street_light")
-	lamps.visible = GameState.night > 0.05
 	if grid:
-		var lit := grid.heads(k, _prefabs)
+		var lit := power.heads(k, _prefabs)
 		lit.name = "Lights"
 		root.add_child(lit)
 		var lines := MeshInstance3D.new()
 		lines.name = "Lines"
-		lines.mesh = grid.wires(k)
+		lines.mesh = power.wires(k)
 		lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(lines)
 	for spec: Array in [] if grid else [["light_cobra", 2.9, 8.9, 32.0, 13.0], ["light_acorn", 0.0, 3.9, 22.0, 9.0]]:
@@ -345,7 +367,6 @@ func _near_node(k: Vector2i) -> Node3D:
 			l.distance_fade_length = 60.0
 			lamps.add_child(l)
 	root.add_child(lamps)
-	black_out(lamps)
 	var body := StaticBody3D.new()
 	var tri := f.faces()
 	if tri.size() > 0:
