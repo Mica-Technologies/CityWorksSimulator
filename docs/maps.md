@@ -59,6 +59,19 @@ Each edge of `world.json` that has a facility carries `bike`: its kind, its side
 and the crosswalk to use where it stops short. A signal may carry `bikes` (faces), `bike` (their parent phases and
 least green) and `stages` (two-stage boxes).
 
+## Metro
+
+`metro` in the map's settings names the agency, the headway in seconds and the lines. Merrimack's are in
+`tools/world/maps/merrimack_metro.mjs`. A line has an id, a name, a letter, a color, the points its track goes through and its
+stations from one end to the other. A station says where it is and whether its platform is an island or at the sides. It can
+be `open` (above ground), or `below` another one, where two lines cross. `tight` allows a station with one way in where the
+street has little room, and `yard` puts the yard and the crew room behind the last station of a line.
+
+`tools/world/metro.mjs` does the rest. It rounds the curves, finds a depth with grades of 4% at most, and digs. For each
+station it looks for ways in that keep clear of the road, driveways, hydrants and crosswalks, and cuts the stairs out of the
+ground. It stops the build if a station has no way in. It runs after the streets and signals are finished and changes none of
+them. A map that leaves `metro` out has no trains and no operator's trade.
+
 ## What the folder holds
 
 | File | |
@@ -67,6 +80,8 @@ least green) and `stages` (two-stage boxes).
 | `world.json` | street network, lanes and the full design of each signal |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |
 | `cell.json` | where the phone carrier's sites and small cells stand. It needs `radio.json`. `node tools/world/cell_map.mjs <map>` writes it alone. A map without it has no cell trade |
+| `metro.json` | the metro: tracks, blocks, signals, stations and the yard |
+| `metro/` | what is drawn and walked on: `u_` squares are seen from the street, `d_` squares only from below |
 | `chunks/` | each 200 m square in full detail |
 | `far.bin` | the light version of every square |
 | `prefabs.bin` | houses, trees and street furniture |
