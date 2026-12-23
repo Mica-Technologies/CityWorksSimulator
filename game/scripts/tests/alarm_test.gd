@@ -115,6 +115,8 @@ func follow(kind: String, flaw := "") -> void:
 			break
 		await obey(st, kind)
 		await t.frames(3)
+	var end: Dictionary = game.fire_coach.step
+	t.ok(not end.is_empty() and end.act[0] == "report", "%s: the walk-through comes to an end, not to %s" % [kind, end.get("id", "nothing")])
 	if game.windows.busy():
 		game.windows.close()
 	await fast(1.0)
@@ -124,8 +126,7 @@ func follow(kind: String, flaw := "") -> void:
 		return
 	t.ok(game.alarm.did("false_alarm") == 0 and game.fire.engine == null, "%s: nobody was called out" % kind)
 	for q: Array in game.alarm.checks():
-		if not q[1]:
-			print("    not done, though it can be filed: %s" % q[0])
+		t.ok(q[1], "%s: the walk-through leaves nothing out: %s" % [kind, q[0]])
 	game.windows._tab = "Jobs"
 	game.windows.show_("tablet")
 	await t.frames(2)
