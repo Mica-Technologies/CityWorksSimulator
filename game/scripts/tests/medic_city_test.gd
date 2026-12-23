@@ -1,6 +1,6 @@
 extends Node3D
-## The ambulance crew's calls in the real city, without a window: every step of the walk-through is done through the
-## call that the player's hands would make, so what is not tested here is pointing at things and how it looks.
+## The ambulance crew's calls in the real city, without a window: every step of the walk-through is pointed at
+## from somewhere a person can stand, and then done through the call that the player's hands would make. What is not tested here is how it looks and feels.
 ##   godot --headless --path game res://scenes/medic_city_test.tscn -- --test --only=chest,crash
 
 var fails := 0
@@ -74,6 +74,10 @@ func _play(kind: String) -> void:
 			check(false, "%s: stuck at %s: %s" % [kind, st.id, st.do])
 			break
 		check(st.do != "" and Keys.fill(w.helper.how()) != "" or st.act[0] == "wait", "%s: says how: %s" % [kind, st.id])
+		if st.get("at") is Usable and not str(st.id).begins_with("look_") and st.id != "self_test":
+			check(await _reachable(st.at), "%s: it can be pointed at: %s" % [kind, st.id])
+		if st.act[0] in ["care", "screen", "page"]:
+			await _on_page(st, kind)
 		await _do(st)
 		await _frames(2)
 	if GameState.args.has("steps"):
@@ -90,6 +94,16 @@ func _play(kind: String) -> void:
 	print("  %s at %s: %s of 100, %d steps, %.1f s" % [kind, last.spot, last.total, n, (Time.get_ticks_msec() - t0) / 1000.0])
 
 
+## The page of a step opens and has a button for it that can be pressed.
+func _on_page(st: Dictionary, kind: String) -> void:
+	var id: String = str(st.id).trim_suffix("_again")
+	w.pages.care(MedicPlay.page_of(id, st.act[0]))
+	await _frames(1)
+	var want := "cpr" if id == "cpr_go" else id
+	check(game.windows._root.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.get_meta("id", "") == want and not b.disabled), "%s: its page has a button for %s" % [kind, id])
+	game.windows.close()
+
+
 var _box: VBoxContainer
 
 
@@ -100,6 +114,41 @@ func _page() -> VBoxContainer:
 	_box = VBoxContainer.new()
 	add_child(_box)
 	return _box
+
+
+## Whether a person could stand somewhere near and have it under the crosshair. They end up where they were.
+func _reachable(u: Usable) -> bool:
+	var p := game.player
+	var was := p.global_position
+	var at := u.global_position
+	var found := false
+	await get_tree().physics_frame
+	for r: float in [1.3, 1.7, 1.0, 2.1, 2.6, 3.0, 5.0, 8.0]:
+		for i in 16:
+			var q := at + Vector3(cos(i * TAU / 16.0) * r, 0, sin(i * TAU / 16.0) * r)
+			q.y = game.main.world.ground(q, at.y - 0.5, at.y + 1.0)
+			var c := CapsuleShape3D.new()
+			c.radius = 0.26
+			c.height = 1.6
+			var s := PhysicsShapeQueryParameters3D.new()
+			s.shape = c
+			s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 1.1, 0))
+			s.collision_mask = 3
+			s.exclude = [p.get_rid()]
+			if not get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty():
+				continue
+			var eye := q + Vector3(0, Player.EYE + 0.05, 0)
+			p.global_position = q + Vector3(0, 0.05, 0)
+			p.target = null
+			p.aim(eye, (at - eye).normalized())
+			if p.target == u:
+				found = true
+				break
+		if found:
+			break
+	p.global_position = was
+	p.target = null
+	return found
 
 
 ## Puts the player somewhere, as if they had walked.
@@ -121,7 +170,12 @@ func _do(st: Dictionary) -> void:
 	elif id.begins_with("look_"):
 		if game.player.perch.is_empty():
 			w.climb_in()
-		(w._cupboards[id.trim_prefix("look_")] as Usable).act.call()
+		await _frames(4)
+		var cup: Usable = w._cupboards[id.trim_prefix("look_")]
+		var eye: Vector3 = game.player.cam.global_position
+		game.player.aim(eye, (cup.global_position - eye).normalized())
+		check(game.player.target == cup, "it can be pointed at from inside: %s (%s)" % [id, Usable.say(game.player.target.label) if game.player.target else "nothing"])
+		cup.act.call()
 	elif id == "self_test":
 		w.self_test()
 	elif id in ["restock", "restock_er"]:

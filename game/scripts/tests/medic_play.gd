@@ -100,7 +100,18 @@ func press(id: String, text := "") -> bool:
 	return false
 
 
-## The page a step is done on, and its button.
+## The page a step of the walk-through is done on.
+static func page_of(id: String, verb: String) -> String:
+	if id == "release" or verb == "page":
+		return "Hospital"
+	if id.begins_with("dx_"):
+		return "Record"
+	if id.begins_with("ask_") or id in ["check_look", "check_fast"]:
+		return "Talk"
+	return "Monitor" if verb == "screen" else "Treat"
+
+
+## Opens a page and presses its button.
 func on_page(page: String, id: String, kind: String) -> void:
 	w.pages.care(page)
 	await t.frames(3)
@@ -131,7 +142,7 @@ func obey(st: Dictionary, kind: String) -> void:
 				p.use()
 				await t.frames(2)
 				t.ok(game.windows.open_ == "care", "%s: the patient's page opens at: %s" % [kind, st.do])
-			await on_page("Hospital" if id == "release" else ("Record" if id.begins_with("dx_") else ("Talk" if id.begins_with("ask_") or id in ["check_look", "check_fast"] else ("Monitor" if verb == "screen" else "Treat"))), "cpr" if id == "cpr_go" else id, kind)
+			await on_page(page_of(id, verb), "cpr" if id == "cpr_go" else id, kind)
 		"wait":
 			if st.at != null and w.active.info.push:
 				await push_to(st)
