@@ -121,7 +121,7 @@ func _pays() -> void:
 	var n := f.pour("gas", 1000.0)
 	check(is_equal_approx(n, 0.75 * f.tank()) and f.level == 1.0, "it stops when it is full")
 	check(f.pour("gas", 1.0) == 0.0, "and takes no more")
-	var r := f.paid("gas", 10.0, 3.0, "Nightjar Fuel")
+	var r := f.paid("gas", 10.0, 3.0, "Duskmere Fuel")
 	check(is_equal_approx(r.cost, 30.0), "ten gallons at three dollars")
 	var g := _new("van", Fuel.RELAXED)
 	check(g.paid("gas", 10.0, 3.0, "x").cost < 30.0, "relaxed: the city has a discount")

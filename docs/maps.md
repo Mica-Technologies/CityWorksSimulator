@@ -39,7 +39,7 @@ The crews' shops and the public safety building are drawn by `node tools/plans/s
 and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store in the same way. Every premises
 with the plan `corner_store` gets its own name over the door, awning and brick from the game. It also writes
 `fuel_station`: the same store at the back of a deeper lot with two driveways. The game adds the canopy, pumps and price
-sign. The first word of its name picks the colors: Nightjar, Quillgate or Fernhollow, all made up.
+sign. The first word of its name picks the colors: Duskmere, Quillgate or Fernhollow, all made up.
 
 ## Bicycles
 

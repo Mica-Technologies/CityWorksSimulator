@@ -5,7 +5,7 @@ extends RefCounted
 
 const PLAN := "fuel_station"
 ## The brands are made up. The first word of a station's name: [paint, trim, what the letters are made of].
-const BRANDS := {"Nightjar": ["#23314f", "#e2a33c", "#f4e9cf"], "Quillgate": ["#1f5b4c", "#e9e4d2", "#f5f2e6"], "Fernhollow": ["#8c2f27", "#f0c95a", "#fbf1d8"]}
+const BRANDS := {"Duskmere": ["#23314f", "#e2a33c", "#f4e9cf"], "Quillgate": ["#1f5b4c", "#e9e4d2", "#f5f2e6"], "Fernhollow": ["#8c2f27", "#f0c95a", "#fbf1d8"]}
 const ISLANDS := [24.0, 33.0]       # z of each
 const PUMPS := [17.5, 28.5]         # x of each pump on it
 const DECK := 4.95                  # clear height: a fire engine and a garbage truck go under
@@ -30,7 +30,7 @@ static func at_plan(p: Premises.Place) -> bool:
 
 
 static func brand(name: String) -> Array:
-	return BRANDS.get(name.get_slice(" ", 0), BRANDS.Nightjar)
+	return BRANDS.get(name.get_slice(" ", 0), BRANDS.Duskmere)
 
 
 static func pumps(p: Premises.Place) -> Array:
