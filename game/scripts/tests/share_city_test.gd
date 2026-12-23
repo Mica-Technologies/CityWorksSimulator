@@ -285,6 +285,10 @@ func _pumps() -> void:
 	await until(func() -> bool: return s.ready and not FuelStation.pumps(s).is_empty())
 	var kind := fu.fuel.takes()
 	var good := FuelStation.pumps(s).filter(func(q: FuelStation.Pump) -> bool: return kind in q.kinds and fu.cannot(q, kind) == "")
+	if not good.is_empty():
+		# Beside a long truck they may stand farther off than the hose reaches.
+		var by: Vector3 = good[0].at + good[0].out * 0.9
+		g.player.global_position = Vector3(by.x, g.player.global_position.y, by.z)
 	ok(not good.is_empty() and fu.take(good[0], kind), "the host takes a nozzle")
 	if fu.nozzle.is_empty():
 		return
@@ -419,7 +423,7 @@ func _trade(trade: String, which: Array) -> void:
 			Party.works._show.gather(Party.works.roots())
 		print("  %s: %d nodes, %.0f KB so far, %.1f ms to look through, facts: %s" % [name_, guest.shown.nodes.size(), guest.bytes / 1024.0, (Time.get_ticks_usec() - us) / 5000.0, _facts()])
 		ok(_told(), "%s: what is changed in the city is known to them" % name_)
-		if trade == "snow":
+		if trade == "snow" and (kind == which[0] or not g.snow.route.jobs.is_empty()):    # some calls have no streets to plow
 			await _plows()
 		if trade == "metro" and kind == which[0]:
 			await _trains()
