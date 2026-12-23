@@ -421,11 +421,11 @@ func _driver(e: Dictionary, w: Wreck) -> void:
 
 func _send_police(e: Dictionary) -> void:
 	var w: Wreck = e.wrecks[0]
-	var best := -1
-	var near := 40.0
-	var from := 0.0
+	var ways := []
 	for q: Array in traffic._near:
 		var l := traffic.lane(q[0])
+		var near := 40.0
+		var from := -1.0
 		# Where along the lane it passes closest. The car has to come up to that point, not start beyond it.
 		for i in l.pts.size() - 1:
 			var p := Geometry3D.get_closest_point_to_segment(w.global_position, l.pts[i], l.pts[i + 1])
@@ -433,12 +433,19 @@ func _send_police(e: Dictionary) -> void:
 			var s: float = l.cum[i] + l.pts[i].distance_to(p)
 			if d < near and s > 55.0:
 				near = d
-				best = l.id
-				from = s - 120.0
-	if best >= 0:
-		e.police = traffic.beacon_car(best, w.global_position, from)
-		if e.police != null:
-			_noise(e, "siren", e.police.pos, -4.0)
+				from = s
+		if from > 0.0:
+			ways.append([near, l.id, from])
+	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	# Where a queue stands in the usual place, from farther back or closer, or by another lane.
+	for way: Array in ways:
+		for back: float in [120.0, 145.0, 170.0, 100.0, 80.0, 60.0]:
+			if way[2] - back < 6.0 and back != 60.0 and back != 120.0:
+				continue
+			e.police = traffic.beacon_car(way[1], w.global_position, way[2] - back)
+			if e.police != null:
+				_noise(e, "siren", e.police.pos, -4.0)
+				return
 
 
 func _beacons(e: Dictionary) -> void:

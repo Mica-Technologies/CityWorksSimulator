@@ -76,10 +76,54 @@ func _more() -> void:
 	w.from = w.a - f * _rng.randf_range(9.0, 15.0)
 	w.to = w.b + f * _rng.randf_range(9.0, 15.0)
 	w.pace = _rng.randf_range(1.15, 1.6)
+	var aside := f.cross(Vector3.UP) * _aside(w, f)
+	w.a += aside
+	w.b += aside
+	w.from += aside
+	w.to += aside
 	_body(w)
 	w.node.position = w.from
 	add_child(w.node)
 	list.append(w)
+
+
+## How far to one side of the middle to walk: somewhere with no post, tree or other person in the way.
+func _aside(w: Walker, f: Vector3) -> float:
+	var half := maxf(0.4, float(w.way.get("w", 3.0)) / 2.0 - 0.35)
+	var best := 0.0
+	var least := 1e9
+	for i in 9:
+		var o := _rng.randf_range(-half, half)
+		var by := f.cross(Vector3.UP) * o
+		var bad := _blocked(w.a + by, w.from + by) + _blocked(w.b + by, w.to + by)
+		for q in list:
+			if q.stage < 2 and q.a.distance_to(w.a + by) < 0.65:
+				bad += 1.0
+		if bad < least:
+			least = bad
+			best = o
+		if bad == 0.0:
+			break
+	return best
+
+
+## What stands between two places on the sidewalk. The place to wait counts most.
+func _blocked(near: Vector3, far: Vector3) -> float:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.collision_mask = 3
+	var box := BoxShape3D.new()
+	q.shape = box
+	var out := 0.0
+	var way := far - near
+	for k in 3:
+		var p := near + way * k / 3.0
+		var to := near + way * (k + 1) / 3.0
+		box.size = Vector3(0.62, 0.8, p.distance_to(to) + 0.5)
+		var mid := (p + to) / 2.0
+		q.transform = Transform3D(Basis.looking_at(way.normalized(), Vector3.UP), Vector3(mid.x, world.ground(mid, near.y, near.y + 1.6) + 1.15, mid.z))
+		if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+			out += 5.0 if k == 0 else 1.0
+	return out
 
 
 func _go(w: Walker, delta: float) -> bool:

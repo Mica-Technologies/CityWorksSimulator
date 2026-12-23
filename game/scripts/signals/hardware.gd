@@ -10,7 +10,6 @@ const RED := Color(1.0, 0.045, 0.02)
 const YELLOW := Color(1.0, 0.50, 0.0)
 const GREEN := Color(0.0, 1.0, 0.42)
 const HAND := Color(1.0, 0.27, 0.03)
-const MAN := Color(0.86, 0.93, 1.0)
 
 static var _mats := {}
 
@@ -158,8 +157,8 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 	tube(kit, body, [at * Vector3(0, spots[0].y + SECTION * 0.5, 0.075), at * Vector3(0, spots[0].y + SECTION * 0.5 + 0.03, 0.075)], [0.04, 0.035], 10)
 
 
-static func _lens(st: SurfaceTool, at: Transform3D, r: float, col: Color, shape: float, n: int, dots: float, square := Vector2.ONE) -> void:
-	var c := Color(shape, n, dots, 0)
+static func _lens(st: SurfaceTool, at: Transform3D, r: float, col: Color, shape: float, n: int, dots: float, square := Vector2.ONE, count := 0) -> void:
+	var c := Color(shape, n, dots, count)
 	for q: Array in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
 		st.set_color(col)
 		st.set_custom(0, c)
@@ -233,10 +232,7 @@ static func _plate(kit: Dictionary, at: Transform3D, type: String, border: bool)
 static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body: String, first: int, count: int) -> void:
 	box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.09)), Vector3(0.235, 0.24, 0.09))
 	box(kit, "dull", at * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.004)), Vector3(0.222, 0.227, 0.006))
-	# Seen from the front: symbols on the left, numbers on the right.
-	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0.112, 0, 0.010)), 0.135, HAND, 3.0, first, 1.0, Vector2(0.80, 1.3))
-	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0.112, 0, 0.0095)), 0.135, MAN, 4.0, first + 1, 1.0, Vector2(0.80, 1.3))
-	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(-0.105, 0, 0.010)), 0.13, HAND, 5.0, count, 1.0, Vector2(0.80, 1.25))
+	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.010)), 0.222, HAND, 3.0, first, 1.0, Vector2.ONE, count)
 	for e: Array in [[0.0, 0.234, 0.235, 0.005], [0.232, 0.0, 0.005, 0.235], [-0.232, 0.0, 0.005, 0.235]]:
 		box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(e[0], e[1], -0.075)), Vector3(e[2], e[3], 0.075))
 

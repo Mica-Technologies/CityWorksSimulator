@@ -721,10 +721,11 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if o.cars.is_empty():
 			continue
 		var a: Car = o.cars[0]
-		if a.waited > c.waited and a.want >= 0 and _cross(w, o.next[a.want]):
+		# The turn passes on when the one whose turn it is cannot use it, for a wreck or a full street.
+		if a.waited > c.waited and c.waited < 12.0 and a.want >= 0 and _cross(w, o.next[a.want]):
 			return true
 		# One street may be flashing yellow and need not stop.
-		if o.site and o.site.aspect(o.ap, false) == "FYB" and o.length - a.s < a.v * 5.0 + 6.0 and a.want >= 0 and _cross(w, o.next[a.want]):
+		if o.site and o.site.aspect(o.ap, false) == "FYB" and a.stopped < 8.0 and o.length - a.s < a.v * 5.0 + 6.0 and a.want >= 0 and _cross(w, o.next[a.want]):
 			return true
 	return false
 
@@ -801,7 +802,8 @@ func _move(c: Car, index: int) -> void:
 	c.old_pos = c.pos
 	c.old_dir = c.dir
 	c.v = maxf(0.0, c.v + c.acc * STEP)
-	if c.v < 0.05 and c.acc <= 0.0:
+	# A police car easing up to a wreck gets ever slower and never quite stops: a crawl counts.
+	if c.v < 0.05 and c.acc <= (0.05 if c.beacon else 0.0):
 		c.v = 0.0
 		c.stopped += STEP
 	else:

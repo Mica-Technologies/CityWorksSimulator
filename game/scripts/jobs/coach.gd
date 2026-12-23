@@ -729,6 +729,8 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 	for q: Array in pol:
 		_add("pol", cab.police_open, ["use", "cab:police"], "Open the police door.")
 		_add("sw", false, ["use", "cab:police:" + q[0]], "Put the police %s switch back to normal." % q[0])
+	if c.m_state == Cabinet.M_FAULT and c.fault in Cabinet.LATCHED:
+		_look_mmu("Read the monitor before you clear it.", "It tripped as well. What it stored is part of the story, and RESET wipes it.")
 	_add("reset", not (c.m_state == Cabinet.M_FAULT and c.fault in Cabinet.LATCHED), ["use", "cab:mmu/reset"], "Press RESET on the monitor.", "You have found the reason and put it right. Now it may be cleared. If the fault is still there it comes straight back, and that tells you something too.")
 	var left := ceili(45.0 - j._ok_t)
 	_add("watch", left <= 0, ["wait"], "Watch it run.%s" % ("  %d seconds to go." % left if left < 45 else ""), "Never drive away from a signal you have only just reset. It flashes a few seconds as it starts, then goes through its movements." if c.healthy() else "It is starting up: a few seconds of flash, then all red, then the first green.")

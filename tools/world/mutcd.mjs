@@ -85,6 +85,11 @@ export function check(sig) {
 		if (p.walk < 7 || p.fdw + p.yellow + p.red < c.len / FT / 3.5 || p.yellow + p.red < 2) out.push({ level: 'must', rule: '4I.06', text: `${sig.name}: pedestrian timing on ${c.phase}` });
 		if (sig.peds.filter((q) => q.leg === c.leg).length !== 2) out.push({ level: 'must', rule: '4I.03', text: `${sig.name}: crosswalk without two heads` });
 	}
+	// 4I.05: posts stand outside the lines of the crosswalk, not in the way of those who use it.
+	for (const c of sig.crosswalks) for (const [e, o] of [[c.a, c.b], [c.b, c.a]]) for (const q of sig.poles) {
+		const L = Math.hypot(e[0] - o[0], e[2] - o[2]), f = [(e[0] - o[0]) / L, (e[2] - o[2]) / L], x = q.p[0] - e[0], z = q.p[2] - e[2];
+		if (Math.abs(x * f[0] + z * f[1]) < 3 && Math.abs(x * f[1] - z * f[0]) < c.w / 2) out.push({ level: 'should', rule: '4I.05', text: `${sig.name}: ${q.kind} in the path of a crosswalk` });
+	}
 	for (const p of Object.values(sig.phases)) if (p.yellow < 3 || p.yellow > 6 || p.red > 6) out.push({ level: 'must', rule: '4F.17', text: `${sig.name}: clearance ${p.yellow}/${p.red}` });
 	return out;
 }

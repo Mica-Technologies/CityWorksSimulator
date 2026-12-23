@@ -374,6 +374,9 @@ func update() -> void:
 		var v := -1.0
 		if site.cab.mode == Cabinet.NORMAL:
 			v = float(site.ctl.countdown(c[1]))
+			# The numbers are in the same module as the hand.
+			if site.lamps[site.ped_lamps[c[2]][0]].bad in ["dead", "out"]:
+				v = -1.0
 		if c[0] < MAX and _digits[c[0]] != v:
 			_digits[c[0]] = v
 			changed = true

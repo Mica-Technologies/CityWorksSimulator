@@ -401,7 +401,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		if (!ph) for (const ap of approaches) if (legs[ap.leg].moves.L === i) ph = ap.phase;
 		if (!ph) return;
 		const length = R1 + L1;
-		crosswalks.push({ leg: i, phase: ph, a: P3(a, 0.15), b: P3(b, 0.15), len: round(length), walk: 7, fdw: Math.ceil(length / FT / 3.5) });
+		crosswalks.push({ leg: i, phase: ph, a: P3(a, 0.15), b: P3(b, 0.15), w: round(Math.abs(end.xw[1] - end.xw[0])), len: round(length), walk: 7, fdw: Math.ceil(length / FT / 3.5) });
 	});
 	for (const c of crosswalks) {
 		const p = phases[c.phase];
@@ -598,7 +598,8 @@ export function designSignal(n, net, ground, R, force = null) {
 			let pole = null, bd = 6.5;
 			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p); if (D < bd) { bd = D; pole = q; } }
 			if (!pole) {
-				const at = add(p, mul(face, -1.3));
+				// Beside the ramp, on the side away from the junction, so that nobody has to walk round it.
+				const at = add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25));
 				pole = { p: P3(at, 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 				poles.push(pole);
 			}

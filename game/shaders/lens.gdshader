@@ -1,7 +1,8 @@
 shader_type spatial;
 // Signal lenses. UV is the place on the lens, -1 to 1. CUSTOM0: r shape (0 ball, 1 left arrow,
-// 2 right arrow, 3 hand, 4 walking person, 5 countdown), g which lamp of the site, b build
-// (0 even, 1 visible points). COLOR is the lit colour.
+// 2 right arrow, 3 a pedestrian face: hand, walking person and countdown), g which lamp of the site,
+// b build (0 even, 1 visible points), a the place of the countdown. On a pedestrian face the walking
+// person is the lamp after the hand. COLOR is the lit colour.
 render_mode cull_disabled;
 #include "common.gdshaderinc"
 uniform float lit[160];
@@ -22,39 +23,53 @@ float arrow(vec2 p) {
 	float notch = -max(dot(vec2(p.x + 0.42, abs(p.y)), normalize(vec2(-1.0, 0.92))), 0.0);
 	return min(d, max(head, notch));
 }
+float box(vec2 p, vec2 half_, float r) {
+	vec2 q = abs(p) - half_ + r;
+	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+// A limb that narrows from ra to rb.
+float limb(vec2 p, vec2 a, vec2 b, float ra, float rb) {
+	vec2 q = p - a, d = b - a;
+	float h = clamp(dot(q, d) / dot(d, d), 0.0, 1.0);
+	return length(q - d * h) - mix(ra, rb, h);
+}
+// Both symbols are about one unit wide and stand from -0.85 to 0.85.
 float hand(vec2 p) {
-	float d = seg(p, vec2(-0.05, -0.55), vec2(0.03, -0.10), 0.27);
-	d = min(d, seg(p, vec2(-0.27, 0.0), vec2(-0.37, 0.52), 0.075));
-	d = min(d, seg(p, vec2(-0.09, 0.1), vec2(-0.12, 0.72), 0.08));
-	d = min(d, seg(p, vec2(0.10, 0.1), vec2(0.13, 0.68), 0.08));
-	d = min(d, seg(p, vec2(0.26, 0.0), vec2(0.36, 0.46), 0.07));
-	d = min(d, seg(p, vec2(-0.22, -0.35), vec2(-0.58, -0.02), 0.08));
+	float d = box(p - vec2(0.05, -0.36), vec2(0.285, 0.34), 0.13);
+	d = min(d, box(p - vec2(0.05, -0.70), vec2(0.20, 0.15), 0.05));
+	d = min(d, limb(p, vec2(-0.165, -0.15), vec2(-0.235, 0.52), 0.068, 0.060));
+	d = min(d, limb(p, vec2(-0.015, -0.10), vec2(-0.045, 0.76), 0.070, 0.062));
+	d = min(d, limb(p, vec2(0.135, -0.10), vec2(0.150, 0.70), 0.070, 0.062));
+	d = min(d, limb(p, vec2(0.272, -0.15), vec2(0.330, 0.44), 0.062, 0.054));
+	d = min(d, limb(p, vec2(-0.12, -0.50), vec2(-0.46, -0.02), 0.100, 0.062));
 	return d;
 }
 float walker(vec2 p) {
-	float d = length(p - vec2(0.02, 0.70)) - 0.135;
-	d = min(d, seg(p, vec2(0.02, 0.38), vec2(0.0, -0.05), 0.13));
-	d = min(d, seg(p, vec2(-0.02, -0.08), vec2(-0.20, -0.42), 0.075));
-	d = min(d, seg(p, vec2(-0.20, -0.42), vec2(-0.12, -0.82), 0.065));
-	d = min(d, seg(p, vec2(0.02, -0.08), vec2(0.22, -0.40), 0.075));
-	d = min(d, seg(p, vec2(0.22, -0.40), vec2(0.40, -0.78), 0.065));
-	d = min(d, seg(p, vec2(0.02, 0.42), vec2(-0.32, 0.12), 0.055));
-	d = min(d, seg(p, vec2(-0.32, 0.12), vec2(-0.44, -0.10), 0.05));
-	d = min(d, seg(p, vec2(0.05, 0.42), vec2(0.30, 0.16), 0.055));
-	d = min(d, seg(p, vec2(0.30, 0.16), vec2(0.42, 0.24), 0.05));
+	float d = length(p - vec2(-0.03, 0.72)) - 0.125;
+	d = min(d, limb(p, vec2(0.02, 0.40), vec2(0.045, 0.02), 0.135, 0.105));
+	d = min(d, limb(p, vec2(0.00, -0.02), vec2(-0.15, -0.38), 0.092, 0.070));
+	d = min(d, limb(p, vec2(-0.15, -0.38), vec2(-0.27, -0.78), 0.070, 0.052));
+	d = min(d, limb(p, vec2(-0.27, -0.79), vec2(-0.40, -0.76), 0.050, 0.040));
+	d = min(d, limb(p, vec2(0.07, -0.02), vec2(0.15, -0.40), 0.092, 0.070));
+	d = min(d, limb(p, vec2(0.15, -0.40), vec2(0.38, -0.70), 0.068, 0.050));
+	d = min(d, limb(p, vec2(0.38, -0.70), vec2(0.33, -0.82), 0.048, 0.038));
+	d = min(d, limb(p, vec2(-0.07, 0.44), vec2(-0.27, 0.16), 0.060, 0.050));
+	d = min(d, limb(p, vec2(-0.27, 0.16), vec2(-0.45, 0.20), 0.048, 0.040));
+	d = min(d, limb(p, vec2(0.11, 0.44), vec2(0.29, 0.17), 0.060, 0.050));
+	d = min(d, limb(p, vec2(0.29, 0.17), vec2(0.35, -0.08), 0.048, 0.040));
 	return d;
 }
 float digit(vec2 p, int n) {
 	int m = int[10](119, 18, 93, 91, 58, 107, 111, 82, 127, 123)[clamp(n, 0, 9)];
 	float d = 9.0;
-	float w = 0.052;
-	if ((m & 64) != 0) d = min(d, seg(p, vec2(-0.2, 0.62), vec2(0.2, 0.62), w));
-	if ((m & 32) != 0) d = min(d, seg(p, vec2(-0.27, 0.54), vec2(-0.27, 0.08), w));
-	if ((m & 16) != 0) d = min(d, seg(p, vec2(0.27, 0.54), vec2(0.27, 0.08), w));
-	if ((m & 8) != 0) d = min(d, seg(p, vec2(-0.2, 0.0), vec2(0.2, 0.0), w));
-	if ((m & 4) != 0) d = min(d, seg(p, vec2(-0.27, -0.08), vec2(-0.27, -0.54), w));
-	if ((m & 2) != 0) d = min(d, seg(p, vec2(0.27, -0.08), vec2(0.27, -0.54), w));
-	if ((m & 1) != 0) d = min(d, seg(p, vec2(-0.2, -0.62), vec2(0.2, -0.62), w));
+	float w = 0.050;
+	if ((m & 64) != 0) d = min(d, seg(p, vec2(-0.12, 0.66), vec2(0.12, 0.66), w));
+	if ((m & 32) != 0) d = min(d, seg(p, vec2(-0.175, 0.58), vec2(-0.175, 0.08), w));
+	if ((m & 16) != 0) d = min(d, seg(p, vec2(0.175, 0.58), vec2(0.175, 0.08), w));
+	if ((m & 8) != 0) d = min(d, seg(p, vec2(-0.12, 0.0), vec2(0.12, 0.0), w));
+	if ((m & 4) != 0) d = min(d, seg(p, vec2(-0.175, -0.08), vec2(-0.175, -0.58), w));
+	if ((m & 2) != 0) d = min(d, seg(p, vec2(0.175, -0.08), vec2(0.175, -0.58), w));
+	if ((m & 1) != 0) d = min(d, seg(p, vec2(-0.12, -0.66), vec2(0.12, -0.66), w));
 	return d;
 }
 
@@ -68,28 +83,44 @@ void fragment() {
 	float d = r - 1.0;
 	if (shape == 1) d = arrow(p);
 	else if (shape == 2) d = arrow(vec2(-p.x, p.y));
-	else if (shape == 3) d = hand(p);
-	else if (shape == 4) d = walker(p);
-	else if (shape == 5) {
-		int v = int(digits[n] + 0.5);
-		on = digits[n] >= 0.0 ? 1.0 : 0.0;
-		d = digit(p - vec2(0.42, 0.0), v % 10);
-		if (v >= 10) d = min(d, digit(p + vec2(0.42, 0.0), v / 10));
+	vec3 c = COLOR.rgb;
+	float ghost = 0.0;
+	if (shape == 3) {
+		// The two symbols share the left half, as in a real module, and the numbers have the right.
+		p *= 1.22;
+		px *= 1.22;
+		float dh = hand(p + vec2(0.56, 0.0)), dw = walker(p + vec2(0.56, 0.0));
+		bool walk = lit[n + 1] > on;
+		d = walk ? dw : dh;
+		on = max(on, lit[n + 1]);
+		if (walk) c = vec3(0.86, 0.93, 1.0);
+		float left = digits[int(what.w + 0.5)];
+		if (p.x > 0.03) {
+			int v = int(max(left, 0.0) + 0.5);
+			c = COLOR.rgb;
+			on = left >= 0.0 ? 1.0 : 0.0;
+			vec2 q = p - vec2(0.56, 0.0);
+			q.x -= q.y * 0.05;
+			d = digit(q - vec2(0.255, 0.0), v % 10);
+			if (v >= 10) d = min(d, digit(q + vec2(0.255, 0.0), v / 10));
+			ghost = 0.0;
+		} else {
+			ghost = clamp(0.5 - min(dh, dw) / px, 0.0, 1.0);
+		}
 	}
 	float face = clamp(0.5 - d / px, 0.0, 1.0);
 	bool round_lens = shape <= 2;
 	if (round_lens && r > 1.0) discard;
 	// Points of light, seen close up; an even disc farther away.
-	vec2 g = p * 11.0;
+	vec2 g = p * (round_lens ? 11.0 : 17.0);
 	g.x += 0.5 * mod(floor(g.y), 2.0);
 	float dots = smoothstep(0.52, 0.22, length(fract(g) - 0.5));
 	float close = smoothstep(0.10, 0.03, px) * what.z;
 	float glow = face * mix(1.0, 0.35 + 1.5 * dots, close);
 	if (shape == 0) glow *= mix(1.0, 0.72, smoothstep(0.55, 1.0, r));
-	vec3 c = COLOR.rgb;
 	// Unlit, a lens is a dark tint of its colour behind a clear cover.
 	vec3 off = round_lens ? c * 0.05 + 0.006 : vec3(0.012);
-	if (!round_lens) off += face * 0.012;
+	if (!round_lens) off += ghost * 0.010;
 	ALBEDO = off * (1.0 - 0.6 * on);
 	ROUGHNESS = 0.22;
 	SPECULAR = 0.5;

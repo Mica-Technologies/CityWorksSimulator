@@ -127,22 +127,49 @@ func begin(how: String, at: SignalSite = null) -> void:
 		windows.show_("tablet")
 
 
-## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass.
+## Where to park at a signal: at the approach nearest the cabinet, half over the kerb to leave room to pass,
+## where nothing else stands.
 func parking(s: SignalSite) -> Array:
 	var c := Vector2(s.d.cabinet.p[0], s.d.cabinet.p[2])
 	var best := []
-	var far := 1e9
+	var least := 1e9
 	for a: Dictionary in s.approaches:
 		var h := Vector2(a.heading[0], a.heading[1])
 		var r := Vector2(-h.y, h.x)
 		var hi := 0.0
 		for l: Dictionary in a.lanes:
 			hi = maxf(hi, l.o)
-		var p := Vector2(a.stop[0], a.stop[2]) + r * (hi + 1.4) - h * 13.0
-		if p.distance_to(c) < far:
-			far = p.distance_to(c)
-			best = [Vector3(p.x, a.stop[1], p.y), Vector3(h.x, 0, h.y)]
+		for back: float in [13.0, 16.0, 19.0, 22.0, 26.0, 30.0, 35.0, 40.0]:
+			var p := Vector2(a.stop[0], a.stop[2]) + r * (hi + 1.4) - h * back
+			var at := Vector3(p.x, a.stop[1], p.y)
+			var cost := p.distance_to(c)
+			if cost < least and _room(s, at, Vector3(h.x, 0, h.y)):
+				least = cost
+				best = [at, Vector3(h.x, 0, h.y)]
+	if best.is_empty():
+		var a: Dictionary = s.approaches[0]
+		best = [Vector3(a.stop[0], a.stop[1], a.stop[2]) - Vector3(a.heading[0], 0, a.heading[1]) * 13.0, Vector3(a.heading[0], 0, a.heading[1])]
 	return best
+
+
+## Whether the truck can stand here: no parked car, tree or post, and no more slope than a kerb gives.
+func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
+	var side := h.cross(Vector3.UP)
+	var y: float = main.world.ground(at, at.y, at.y + 5.0)
+	for z in range(-4, 5):
+		var low := 1e9
+		var high := -1e9
+		for x in range(-4, 5):
+			var g: float = main.world.ground(at + h * z * 0.8 + side * x * 0.3, y - 9.0, y + 5.0)
+			low = minf(low, g)
+			high = maxf(high, g)
+		if high - low > 0.42 or absf(low - y) > 0.8:
+			return false
+	for q: Dictionary in s.d.poles + [s.d.cabinet]:
+		var d := Vector3(q.p[0] - at.x, 0, q.p[2] - at.z)
+		if absf(d.dot(h)) < 4.0 and absf(d.dot(side)) < 1.9:
+			return false
+	return true
 
 
 func arrive(s: SignalSite, driven: bool) -> void:

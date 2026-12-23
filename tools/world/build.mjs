@@ -459,7 +459,7 @@ function sideStrips(e, a, b, side, c, kerbed) {
 	const r = mul(a.r, -side);
 	if (kerbed) {
 		face(c.kit.get('kerb'), P.g, P.k0, Q.k0, Q.g, [0, 0], [r[0], 0.05, r[1]]);
-		face(c.kit.get('kerb'), P.k0, P.k1, Q.k1, Q.k0, [1, 0], UPN, false);
+		face(c.kit.get('kerb'), P.k0, P.k1, Q.k1, Q.k0, [1, 0], UPN);
 	}
 	if (e.sec.verge > 0) face(c.kit.get(paved && walk ? 'concrete' : 'grass'), kerbed ? P.k1 : P.g, P.v, Q.v, Q.k1, [0, 0]);
 	if (e.sec.walk > 0) face(c.kit.get(walk ? 'concrete' : 'grass'), P.v, P.x, Q.x, Q.v, [0, 0]);
@@ -578,7 +578,7 @@ for (const n of net.nodes) {
 		for (let j = 0; j < cols.length - 1; j++) {
 			const a = cols[j], b = cols[j + 1];
 			const q = (S2, p0, p1, q1, q0, nn, uu, hard = true) => { S2.quad(p0, q0, q1, p1, [p0, q0, q1, p1].map((v) => [v[0], v[2]]), uu, nn); if (hard) { solid(c, p0, q0, q1); solid(c, p0, q1, p1); } };
-			if (kerbed) { q(c.kit.get('kerb'), a.g, a.k0, b.k0, b.g, [-a.n[0], 0.05, -a.n[1]], [0, 0]); q(c.kit.get('kerb'), a.k0, a.k1, b.k1, b.k0, UPN, [1, 0], false); }
+			if (kerbed) { q(c.kit.get('kerb'), a.g, a.k0, b.k0, b.g, [-a.n[0], 0.05, -a.n[1]], [0, 0]); q(c.kit.get('kerb'), a.k0, a.k1, b.k1, b.k0, UPN, [1, 0]); }
 			q(c.kit.get(walks ? 'concrete' : 'grass'), kerbed ? a.k1 : a.g, a.x, b.x, kerbed ? b.k1 : b.g, UPN, [0, 0]);
 			const turn = dot(sub([b.f[0], b.f[2]], [a.f[0], a.f[2]]), sub([b.g[0], b.g[2]], [a.g[0], a.g[2]]));
 			if (turn > 0) q(c.kit.get(town ? 'concrete' : 'grass'), a.x, a.f, b.f, b.x, UPN, [town ? 0.4 : 0, 0]);

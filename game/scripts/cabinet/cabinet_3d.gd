@@ -347,6 +347,8 @@ func _try_police() -> void:
 
 func _clear_inside() -> void:
 	if _in and not open:
+		# Forget the levers in here before they go: the breakers are inside, those on the door are marked.
+		_toggles = _toggles.filter(func(t: Array) -> bool: return is_instance_valid(t[0]) and not _in.is_ancestor_of(t[0]) and not t[0].has_meta("inside"))
 		_in.queue_free()
 		_in = null
 		_parts.clear()
@@ -355,7 +357,6 @@ func _clear_inside() -> void:
 		for c in _door.get_children():
 			if c.has_meta("inside"):
 				c.queue_free()
-		_toggles = _toggles.filter(func(t: Array) -> bool: return not t[0].has_meta("inside"))
 
 
 # ---------------------------------------------------------------- inside

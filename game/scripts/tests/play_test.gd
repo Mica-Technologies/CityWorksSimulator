@@ -271,6 +271,94 @@ func _heads() -> void:
 		GameState.remake.emit(s)
 
 
+## Parked at signals all over the map, the truck stands on its wheels.
+func _parking() -> void:
+	var part := int(GameState.args.get("from", 0))
+	var list := game.signals.sites
+	for n in 24:
+		var s: SignalSite = list[(n * 3 + part) * (list.size() - 1) / 71]
+		await game.arrive(s, false)
+		for later in 2:
+			var t := game.truck
+			var worst := 0.0
+			var h := []
+			for x: float in [-0.9, 0.9]:
+				for z: float in [-2.2, 2.2]:
+					var w := t.to_global(Vector3(x, 0, z))
+					var g: float = game.main.world.ground(w, -99.0, w.y + 3.0)
+					h.append(snappedf(w.y - g, 0.01))
+					worst = maxf(worst, absf(w.y - g))
+			var lean: float = rad_to_deg(t.global_basis.y.angle_to(Vector3.UP))
+			ok(worst < 0.14 and lean < 11.0, "%d %s after %d: wheels off the ground by %s, leaning %.1f" % [s.id, s.d.name, later, h, lean])
+			await frames(40)
+
+
+## Nobody waits or walks inside a post, and a crosswalk signal shows each of its three states.
+func _walkers() -> void:
+	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return not s.d.crosswalks.is_empty() and not s.d.peds.is_empty())
+	var shown := false
+	for n in 8:
+		var s: SignalSite = list[n * (list.size() - 1) / 7]
+		await game.arrive(s, false)
+		var seen := 0
+		for i in 400:
+			if seen >= 24:
+				break
+			for w in game.peds.list:
+				w.node.queue_free()
+			game.peds.list.clear()
+			game.peds._more()
+			if game.peds.list.is_empty() or game.peds.list[0].site != s:
+				continue
+			seen += 1
+			var w: Pedestrians.Walker = game.peds.list[0]
+			var gap := 9.0
+			for q: Dictionary in s.d.poles:
+				var at := Vector2(q.p[0], q.p[2])
+				for leg: Array in [[w.from, w.a], [w.a, w.b], [w.b, w.to]]:
+					var c := Geometry2D.get_closest_point_to_segment(at, Vector2(leg[0].x, leg[0].z), Vector2(leg[1].x, leg[1].z))
+					gap = minf(gap, c.distance_to(at))
+			ok(gap > 0.36, "%d %s: someone passes %.2f m from the middle of a pole" % [s.id, s.d.name, gap])
+		if shown or s.d.peds.filter(func(q: Dictionary) -> bool: return s.ctl.prog.ped_use[int(q.phase)]).is_empty():
+			continue
+		shown = true
+		var pj := 0
+		while not s.ctl.prog.ped_use[int(s.d.peds[pj].phase)]:
+			pj += 1
+		var ph := int(s.d.peds[pj].phase)
+		var v: SiteView = game.signals.views[s.id]
+		var f := Vector3(s.d.peds[pj].face[0], 0, s.d.peds[pj].face[1])
+		var pole: Array = s.d.poles[int(s.d.peds[pj].pole)].p
+		var mid := Vector3(pole[0], pole[1] + 2.72, pole[2]) + f * 0.3
+		var eye := Camera3D.new()
+		game.main.add_child(eye)
+		eye.fov = 40.0
+		eye.look_at_from_position(mid + f * 2.0 - Vector3(0, 0.5, 0), mid)
+		eye.make_current()
+		for want: Array in [[Controller.WALK, "walk", 0, 1], [Controller.CLEAR, "clear", 0, 0], [Controller.DONT_WALK, "hand", 1, 0]]:
+			for i in 6000:
+				if i % 50 == 0:
+					s.ctl.ped_button[ph] = 1
+				if s.ctl.ped[ph] == want[0]:
+					break
+				game.signals.step()
+			for i in 15:
+				game.signals.step()
+				if want[1] == "clear" and s.lit(s.ped_lamps[pj][0]):
+					break
+			v.update()
+			var hand := s.lit(s.ped_lamps[pj][0])
+			var man := s.lit(s.ped_lamps[pj][1])
+			ok(man == (want[1] == "walk") and hand == (want[1] != "walk"), "crosswalk %s: hand %s, walk %s" % [want[1], hand, man])
+			ok((s.ctl.countdown(ph) >= 0) == (want[1] == "clear"), "crosswalk %s: countdown %d" % [want[1], s.ctl.countdown(ph)])
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_ped_%s.jpg" % want[1], 0.92)
+		eye.look_at_from_position(mid + f * 16.0 - Vector3(0, 1.1, 0), mid - Vector3(0, 0.6, 0))
+		await pic("ped_far")
+		eye.queue_free()
+		p.cam.make_current()
+
+
 func _until(id: String) -> void:
 	for i in 80:
 		game.coach.refresh()
@@ -508,6 +596,14 @@ func _reach() -> void:
 		await _levers(s, kind, "breaker:")
 		await _reach_all(s, kind, cab(s).find_children("*", "StaticBody3D", true, false).filter(func(n: Node) -> bool: return n is Usable and n not in police), seen)
 		print(kind, ": ", seen.size(), " things: ", ", ".join(seen.keys()).left(900))
+		# Shut and opened again and again: what was inside is gone each time, and nothing may still use it.
+		for i in 4:
+			cab(s).set_open(false)
+			await get_tree().create_timer(1.3).timeout
+			ok(cab(s)._in == null or cab(s).open, "%s: shut, the inside is put away" % kind)
+			cab(s).set_open(true, true)
+			await frames(8)
+		ok(cab(s)._toggles.size() == 9, "%s: nine levers after all that, not %d" % [kind, cab(s)._toggles.size()])
 		cab(s).set_open(false, true)
 		game.jobs.give_up()
 
@@ -979,7 +1075,8 @@ func _crash(sorts: Array) -> void:
 						game.main.traffic._step()
 						game.signals.step()
 				await get_tree().process_frame
-			if not c.events.is_empty():
+			# One of our own making, not one that came about by chance down the road.
+			if not c.events.is_empty() and c.events[0].site == q:
 				s = q
 				break
 		ok(s != null, "a crash of the %s sort comes about" % how)
@@ -1061,7 +1158,30 @@ func _crash(sorts: Array) -> void:
 				await get_tree().process_frame
 		var stuck: Array = game.main.traffic.cars.filter(func(q: Traffic.Car) -> bool: return q.stopped > 90.0 and q.trouble == 0.0 and q.pos.distance_to(s.at) < 150.0)
 		print("%s: %d cars got through in two minutes, %d stuck" % [how, through.size(), stuck.size()])
-		ok(through.size() > 12, "%s: traffic gets past (%d)" % [how, through.size()])
+		if through.size() > 12:
+			ok(true, "%s: traffic gets past" % how)
+		else:
+			# The wreck fills the junction. Then it has to run again once that is cleared away.
+			cam.look_at_from_position(w.global_position + Vector3(0, 40, 0), w.global_position + Vector3(200, 60, 0))
+			e.t = 400.0
+			for i in 600:
+				if not c.events.has(e):
+					break
+				await get_tree().process_frame
+			ok(not c.events.has(e), "%s: the wreck is cleared away" % how)
+			through.clear()
+			for i in 1800:
+				game.main.traffic.obstacles = c.obstacles()
+				game.main.traffic._step()
+				if i % 3 < 2:
+					game.signals.step()
+				for q: Traffic.Car in game.main.traffic.cars:
+					if not q.link.is_empty() and game.signals.by_node.get(q.link.node) == s:
+						through[q] = true
+				if i % 60 == 0:
+					await get_tree().process_frame
+			print("%s: %d cars in the two minutes after it was cleared" % [how, through.size()])
+			ok(through.size() > 20, "%s: traffic runs again once the wreck is gone (%d)" % [how, through.size()])
 		cam.queue_free()
 		p.cam.current = true
 		c.clear()
