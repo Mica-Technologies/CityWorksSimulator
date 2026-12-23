@@ -84,7 +84,7 @@ func card_line(j: Dictionary) -> String:
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), "tablet and phone"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 
 
 func marks() -> Array:

@@ -28,6 +28,7 @@ var water := WaterTrade.new()
 var radio := RadioTrade.new()
 var paving := PavingTrade.new()
 var cell := CellTrade.new()
+var shop_day := ShopDay.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
 var trade := "signal"               # the work of this game: "signal", or the id of a crew
@@ -98,6 +99,8 @@ func _ready() -> void:
 	add_child(career)
 	career.setup(self)
 	jobs.shop = career.pack
+	add_child(shop_day)
+	shop_day.setup(self)
 	add_child(storms)
 	storms.setup(self)
 	storms.changed.connect(windows.stormed)
@@ -256,12 +259,20 @@ func begin(how: String, at: SignalSite = null) -> void:
 		jobs.weigh = Callable()
 	if at:
 		s = at
-	await arrive(s, false)
+	var home_first := shop_day.from_shop and at == null and how in ["new", "continue"]
+	if home_first:
+		await shop_day.start()
+	else:
+		await arrive(s, false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	trade = "signal"
 	Party.began()
 	jobs.fill(s.at)
+	if home_first:
+		windows.close()
+		shop_day.greet()
+		return
 	windows._tab = "Jobs"
 	windows.close()
 	if not GameState.automated:
@@ -317,6 +328,10 @@ func _room(s: SignalSite, at: Vector3, h: Vector3) -> bool:
 func _lot(p: Premises.Place) -> Array:
 	if crew and p.id == crew.home and not crew.berth().is_empty():
 		return crew.berth()
+	if crew == null and shop_day.from_shop and p.id == ShopDay.HOME:
+		var bay := shop_day.berth(p)
+		if not bay.is_empty():
+			return bay
 	# Nose out, toward the street the lot opens on. The paved part in front of the building, middle first.
 	var south: bool = p.map.get("front", "s") != "n"
 	var ahead := Vector3(0, 0, 1 if south else -1)
@@ -526,6 +541,11 @@ func next_day() -> void:
 	upkeep.morning()
 	if crew:
 		await go_to_base()
+	elif shop_day.from_shop:
+		await shop_day.start()
+		windows.close()
+		shop_day.greet()
+		return
 	else:
 		await arrive(career.district[0], false)
 	windows._tab = "Office"

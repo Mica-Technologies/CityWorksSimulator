@@ -88,7 +88,7 @@ func burden() -> float:
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), "tablet"], [Keys.title("torch"), "light"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], ["Right mouse", "look closely"]]
 
 
 # ---------------------------------------------------------------- places
