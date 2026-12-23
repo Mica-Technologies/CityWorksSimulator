@@ -88,6 +88,12 @@ func _pages(signals: Signals) -> void:
 					var c := p.cursor_at()
 					ok(l.size() == p.rows and l.all(func(x: String) -> bool: return x.length() == p.w), "%s page %s keeps its shape" % [kind, at])
 					ok(c.y >= 0 and c.y < p.rows and (p._f.is_empty() or c.z > 0), "%s page %s shows field %d" % [kind, at, k])
+				if kind == "rack" and at in [p.places().timing, "51", "52"] and (p as RackPanel)._used > p.rows:
+					# NEXT goes on down a page that is longer than the screen.
+					p._go(at)
+					var first := p.lines()
+					p.key("PAGE")
+					ok(p.lines() != first and p.path == at, "NEXT turns page %s" % at)
 
 
 ## A pole down at a signal that has a bad splice as well: mending one leaves the other.
