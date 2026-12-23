@@ -558,18 +558,25 @@ func _pictures() -> Dictionary:
 	var mb := func() -> float: return Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
 	var r := {"all": mb.call()}
 	print("PICTURES  all %.0f MB, video %.0f" % [r.all, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+	# The renderer lets go of a picture it no longer needs only when the frame changes its size.
+	var settle := func() -> void:
+		GameState.apply()
+		var vp := t.get_tree().root.get_viewport()
+		var full: float = vp.scaling_3d_scale
+		vp.scaling_3d_scale = 0.5
+		await t.frames(4)
+		vp.scaling_3d_scale = full
+		await t.frames(16)
 	for k: String in Graphics.LEVELS:
 		var was: int = GameState.get(k)
 		if k == "view_chunks":
 			continue
 		var from: float = mb.call()
 		GameState.set(k, 0)
-		GameState.apply()
-		await t.frames(20)
+		await settle.call()
 		r[k] = from - mb.call()
 		GameState.set(k, was)
-		GameState.apply()
-		await t.frames(20)
+		await settle.call()
 		print("PICTURES  %s %d -> 0: %.1f MB, and %.1f back on" % [k.rpad(16), was, r[k], mb.call() - from])
 	t.get_window().size = Vector2i(960, 540)
 	await t.frames(20)

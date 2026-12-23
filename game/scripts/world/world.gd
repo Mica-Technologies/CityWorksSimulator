@@ -95,6 +95,8 @@ func _exit_tree() -> void:
 	for q: Array in _rising:
 		for b: Node in q[2]:
 			b.free()
+		for part: Array in q[4]:
+			part[1].free()
 	_rising.clear()
 	_done.clear()
 	_busy = 0
@@ -399,7 +401,7 @@ func _add_some(n: int) -> void:
 		if d[1]:
 			d[2].visible = false
 			add_child(d[2])
-			_rising.append([k, d[2], d[2].get_meta("solids"), d[2].get_meta("labels").duplicate()])
+			_rising.append([k, d[2], d[2].get_meta("solids"), d[2].get_meta("labels").duplicate(), []])
 		else:
 			add_child(d[2])
 			if _changing.has(k):
@@ -412,7 +414,7 @@ func _add_some(n: int) -> void:
 
 
 ## Squares that are in the tree, still out of sight, while what is solid in them and their lettering are put in: [square,
-## node, bodies to come, labels to come]. Making a body ready to be hit takes milliseconds and cannot be done on
+## node, bodies to come, labels to come, parts of signs to come]. Making a body ready to be hit takes milliseconds and cannot be done on
 ## another thread, so it is a piece at a time, and each square a good way ahead of the player.
 var _rising: Array = []
 var _awaited := -9                  # the frame in which somebody last stood waiting for the squares around the player
@@ -427,11 +429,18 @@ func _rise() -> void:
 		var q: Array = _rising[0]
 		if not q[2].is_empty():
 			q[1].add_child(q[2].pop_back())
+		elif not q[4].is_empty():
+			# A sign goes in a part at a time: a line of letters takes up to a millisecond to lay out.
+			var part: Array = q[4].pop_back()
+			part[0].add_child(part[1])
 		elif not q[3].is_empty():
 			# Lettering is laid out on the main thread: fonts are not safe on the others.
 			var sign_ := _label(q[3].pop_back())
 			sign_.set_meta("lettering", true)
 			sign_.visible = not _bare.any(func(p: Vector3) -> bool: return _over(sign_.position, p))
+			for c in sign_.get_children():
+				sign_.remove_child(c)
+				q[4].append([sign_, c])
 			q[1].add_child(sign_)
 		else:
 			_rising.pop_front()
@@ -566,12 +575,10 @@ func _near_node(k: Vector2i) -> Node3D:
 			lamps.add_child(l)
 	root.add_child(lamps)
 	var solids: Array[StaticBody3D] = _ground(f.faces(), Vector2(k) * chunk - Vector2(half, half))
-	var body := StaticBody3D.new()
-	solids.append(body)
 	var b := f.boxes()
 	for i in b.size() / 7:
 		var o := i * 7
-		_solid(body, Vector3(b[o], b[o + 1], b[o + 2]), Vector3(b[o + 3], b[o + 4], b[o + 5]) * 2.0, b[o + 6])
+		_solid(solids, Vector3(b[o], b[o + 1], b[o + 2]), Vector3(b[o + 3], b[o + 4], b[o + 5]) * 2.0, b[o + 6])
 	for name in ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "pad_one", "tree_maple_a", "tree_maple_b", "tree_oak", "tree_birch", "tree_pine", "shelter"]:
 		if not inst.has(name):
 			continue
@@ -582,15 +589,15 @@ func _near_node(k: Vector2i) -> Node3D:
 			var at := Vector3(data[o + 3], data[o + 7], data[o + 11])
 			if parked:
 				var size := Vector3(1.86, 1.5, Vehicles.LENGTH[name.substr(4)])
-				_solid(body, at + Vector3(0, 0.78, 0), size, atan2(data[o + 2], data[o + 10]))
+				_solid(solids, at + Vector3(0, 0.78, 0), size, atan2(data[o + 2], data[o + 10]))
 			else:
-				_solid(body, at + Vector3(0, 1.5, 0), Vector3(0.36, 3.0, 0.36), 0.0)
+				_solid(solids, at + Vector3(0, 1.5, 0), Vector3(0.36, 3.0, 0.36), 0.0)
 	root.set_meta("solids", solids)
 	return root
 
 
 ## What is solid of the ground and the walls, in several bodies by where it is, so that they can be put in one by one.
-const QUARTERS := 3
+const QUARTERS := 5
 func _ground(tri: PackedVector3Array, corner: Vector2) -> Array[StaticBody3D]:
 	var parts: Array[PackedVector3Array] = []
 	parts.resize(QUARTERS * QUARTERS)
@@ -612,7 +619,15 @@ func _ground(tri: PackedVector3Array, corner: Vector2) -> Array[StaticBody3D]:
 	return out
 
 
-func _solid(body: StaticBody3D, at: Vector3, size: Vector3, yaw: float) -> void:
+## A body with hundreds of boxes takes ten milliseconds to put in, so there are several with some each.
+const BOXES := 24
+
+func _solid(bodies: Array[StaticBody3D], at: Vector3, size: Vector3, yaw: float) -> void:
+	var body: StaticBody3D = null if bodies.is_empty() else bodies[-1]
+	if body == null or not body.has_meta("boxes") or body.get_shape_owners().size() >= BOXES:
+		body = StaticBody3D.new()
+		body.set_meta("boxes", true)
+		bodies.append(body)
 	var box := BoxShape3D.new()
 	box.size = size
 	var o := body.create_shape_owner(body)
