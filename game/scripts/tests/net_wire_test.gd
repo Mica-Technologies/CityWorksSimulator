@@ -23,6 +23,7 @@ func _ready() -> void:
 	_lines()
 	_leave()
 	_voice()
+	_train()
 	print("net wire: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -175,6 +176,22 @@ func _voice() -> void:
 				jump = maxf(jump, absf(s[k] - s[k - 1]))
 			ok(jump < 0.075, "with no click in them: %.3f" % jump)
 			t.free()
+
+
+## The train another player sees is the same one, car for car.
+func _train() -> void:
+	var r := Railway.new()
+	add_child(r)
+	r.pts = [Vector3.ZERO, Vector3(2000, 0, 0)]
+	r.cum = [0.0, 2000.0]
+	r.crossings = [{"s": 1000.0}]
+	r.set_process(false)
+	for k in 4:
+		var a := r.send(0)
+		var c: Array = a.call
+		var b := r.send(c[0], c[1], c[2], c[3], c[4])
+		ok(a.cars.size() == b.cars.size() and range(a.cars.size()).all(func(i: int) -> bool: return a.cars[i][2] == b.cars[i][2] and a.cars[i][0].get_child(0).mesh == b.cars[i][0].get_child(0).mesh), "a %s of %d cars is the same on both sides" % [a.kind, a.cars.size()])
+	r.free()
 
 
 ## Only computers on this network, and only the files that hold a career.
