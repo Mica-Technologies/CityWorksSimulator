@@ -9,7 +9,7 @@ extends RefCounted
 
 const SOFT := ["bag", "bag_white", "bag_leaf", "cans", "pumpkin"]
 const CARD := ["carton", "flats", "mattress"]
-const PAD := {"mattress": 0.05}       # metres a padded thing gives before it moves
+const PAD := {"mattress": 0.05, "carton": 0.02, "flats": 0.02}       # metres a padded thing gives before it moves
 const ROUND := ["bin", "tyre", "propane"]
 ## What is not a plain box: (middle, half) of each of its boxes, as shares of half its size. Its back is at +Z.
 const BITS := {
@@ -26,6 +26,8 @@ var z0 := -1.0
 var z1 := 1.0
 var near := -INF                     # how far they may go, when that is less than the floor
 var far := INF
+var roof := INF                      # the top of the body behind a hopper that is filled from above, and where
+var front := INF                     # that body begins: over the roof nothing goes further back than this
 var back := -INF                     # the wall behind the plate of a side or front loader,
 var deck := INF                      # and the top of that plate: what lies higher stays on it as it goes under
 var grows := false                   # what was made to fit a cart gets its own size back
@@ -83,7 +85,9 @@ class Body:
 	var entering := false            # it is on its way in over the edge
 	var rung := 99                   # how many things there are under it down to the floor; 99 when it hangs in the air
 	var next := 99
+	var air := 9                     # steps since something was under it
 	var tight := 0.0                 # how far it still is inside another, this step
+	var stuck := 0                   # steps in a row it has been well inside another
 	var hooked := 0                  # steps it has been caught in something hollow
 	var late := 0.0                  # for how long
 
@@ -177,7 +181,8 @@ func _sliding(q: Body, dt: float) -> void:
 	q.p = t * q.at.origin
 	q.b = (t.basis * q.at.basis).orthonormalized()
 	q.v = out * q.speed
-	if q.at.origin.y - q.reach(out) > q.mouth:
+	# Out of a dumpster it drops as soon as its middle is well past the edge, out of a cart when all of it is.
+	if q.at.origin.y - q.reach(out) * (0.25 if roof < INF and q.from is TrashDumpster else 1.0) > q.mouth:
 		q.from = null
 		aim(q)
 
@@ -206,10 +211,13 @@ func _past(q: Body) -> bool:
 	return rim.is_empty() and (absf(q.p.x) + q.reach(Vector3.RIGHT) > side + 0.01 or q.p.z - q.reach(Vector3.BACK) < _near(q) - 0.01)
 
 
-func _over_the_edge(q: Body, dt: float) -> void:
+func _over_the_edge(q: Body, from: Vector3, dt: float) -> void:
 	var ey := q.reach(Vector3.UP)
-	if q.p.y - ey < lip:
-		q.p.y = move_toward(q.p.y, lip + ey, 0.12)
+	# Over the body the roof holds it up, elsewhere the edge.
+	var over := q.p.y > roof and q.p.z + q.reach(Vector3.BACK) > front
+	var hold := roof + 0.02 if over else lip
+	if q.p.y - ey < hold:
+		q.p.y = move_toward(q.p.y, hold + ey, 0.12)
 		q.lean += Vector3.UP
 		q.next = 0
 		q.lo = Vector2(-1, -1)
@@ -218,7 +226,12 @@ func _over_the_edge(q: Body, dt: float) -> void:
 	var c := minf(edge(q.p.y + ey * 0.8), far)
 	var ex := minf(q.reach(Vector3.RIGHT), side)
 	var ez := minf(q.reach(Vector3.BACK), (c - a) / 2.0)
-	var push := (1.4 + q.late * 2.0) * dt
+	# It is on its way in, whatever it meets: nothing pushes it further out than it was.
+	if absf(q.p.x) > side - ex and absf(q.p.x) > absf(from.x):
+		q.p.x = from.x
+	if (q.p.z > c - ez and q.p.z > from.z) or (q.p.z < a + ez and q.p.z < from.z):
+		q.p.z = from.z
+	var push := ((2.6 if over else 1.4) + q.late * 2.0) * dt
 	q.p.x = move_toward(q.p.x, clampf(q.p.x, ex - side, side - ex), push)
 	q.p.z = move_toward(q.p.z, clampf(q.p.z, a + ez, c - ez), push)
 
@@ -326,13 +339,13 @@ func step(dt: float) -> void:
 			q.entering = _past(q) and q.late < 3.0
 		if q.entering:
 			_fit(q, side, (minf(edge(q.p.y), far) - _near(q)) / 2.0)
-			_over_the_edge(q, dt)
+			_over_the_edge(q, was[i], dt)
 			if q.lean != Vector3.ZERO:
 				_turn(q, dt)
 		else:
 			# The longer it lies on something, the less it is shaken by what trembles round it.
 			# What has nothing under it falls as it should.
-			q.age = 0.0 if q.next > 13 or q.tight > 0.04 else q.age + dt
+			q.age = 0.0 if q.rung > 98 or q.tight > 0.024 else q.age + dt
 			var calm := 1.0 - 0.85 * clampf((q.age - 0.7) / 1.5, 0.0, 1.0)
 			if calm < 1.0:
 				q.p = was[i] + (q.p - was[i]) * calm
@@ -343,7 +356,11 @@ func step(dt: float) -> void:
 		var v := went / dt
 		# A push apart is not a throw: it only takes from how fast it was going.
 		q.v = Vector3(_least(q.v.x, v.x), _least(q.v.y, v.y), _least(q.v.z, v.z)).limit_length(6.0)
-		q.rung = q.next if q.next < 14 else 99
+		# One that trembles lets go for a step now and then: only a few of them in a row are a fall.
+		q.stuck = q.stuck + 1 if q.tight > 0.024 else maxi(0, q.stuck - 4)
+		q.air = 0 if q.next < 14 else q.air + 1
+		if q.air == 0 or q.air > 3:
+			q.rung = q.next if q.next < 14 else 99
 		if q.lean != Vector3.ZERO:
 			q.touched = true
 			q.v.x *= 0.80
@@ -411,7 +428,7 @@ func _touch(a: Body, pa: Vector3, ha: Vector3, c: Body, pc: Vector3, hc: Vector3
 			m = o.b[axis] * (1.0 if q[axis] >= 0.0 else -1.0)
 			at[axis] = ho[axis] * (1.0 if q[axis] >= 0.0 else -1.0)
 			_over = s.span(m, hs) + gap[axis]
-		_give = s.span(m, hs) * 0.16
+		_give = s.span(m, hs) * (0.16 + 0.14 * clampf(s.load_ / 45.0, 0.0, 1.0))       # a loaded bag is pressed flatter
 		_face = (po + o.b * at).dot(m)
 		_n = m if a.soft else -m
 		return _over > 0.0
@@ -501,9 +518,9 @@ func _meet(a: Body, c: Body, d: Vector3) -> void:
 		_prop(c, a)
 	else:
 		# Two that have come to a stop side by side are jammed between the walls: the one holds the other.
-		if a.v.length_squared() < 0.04 and d.y > 0.0:
+		if a.v.length_squared() < 0.04:
 			a.next = mini(a.next, c.rung + 1)
-		elif c.v.length_squared() < 0.04 and d.y < 0.0:
+		if c.v.length_squared() < 0.04:
 			c.next = mini(c.next, a.rung + 1)
 	var out := over - give
 	if out <= 0.0:
@@ -542,7 +559,12 @@ func _meet(a: Body, c: Body, d: Vector3) -> void:
 		if c.asleep and wa < 1.0:
 			c.asleep = false
 			c.still = 0
-	if over > 0.06 and absf(n.y) < 0.7:
+	if out > 0.018 and (a.stuck > 60 or c.stuck > 60):
+		# It does not come apart by itself: the upper one is worked up out of the other.
+		var u := a if d.y >= 0.0 else c
+		if not u.held and not u.from and not u.asleep:
+			u.p.y += 0.012 if maxi(a.stuck, c.stuck) < 240 else 0.03
+	elif over > 0.06 and absf(n.y) < 0.7:
 		# Wedged between the walls: the upper one gives way upward.
 		var u := a if d.y >= 0.0 else c
 		var o := c if d.y >= 0.0 else a
@@ -629,7 +651,7 @@ func _near(q: Body) -> float:
 ## How far out a thing may reach at a height.
 func edge(y: float) -> float:
 	if rim.is_empty():
-		return z1
+		return front if y > roof else z1
 	for i in range(1, rim.size()):
 		if y < rim[i].x:
 			var u := rim[i - 1]

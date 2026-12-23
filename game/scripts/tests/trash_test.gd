@@ -104,10 +104,11 @@ func _tips() -> void:
 		var worst := 0
 		var things := 0
 		var overs := 0
+		var other := int(GameState.args.get("seed", 0))
 		for n in 24:
 			var r := RandomNumberGenerator.new()
-			r.seed = n * 13 + 5
-			seed(n * 7 + 1)
+			r.seed = (n + other) * 13 + 5
+			seed((n + other) * 7 + 1)
 			if n % 3 == 0 or k.hopper_full() > 1.0:
 				for i in k.hopper:
 					if is_instance_valid(i.node):
@@ -137,6 +138,9 @@ func _tips() -> void:
 				if k.type == "rear":
 					k.press("tip")
 			var packed := false
+			# Sometimes the plate stands half way, with a heap before it.
+			if k.type != "rear" and n % 4 == 1:
+				k.ram = 0.6
 			for q in 1500:
 				if k.type == "side":
 					k.out = 0.4
@@ -164,7 +168,9 @@ func _tips() -> void:
 							print("    %s tip %d: a %s of %.2f, %.3f through the side" % [kind, n, b.kind, b.size, out])
 						cart_far = maxf(cart_far, out)
 						continue
-					var o := _through(c.pile, b)
+					if q < 10 and k.type != "rear" and n % 4 == 1:
+						continue             # the plate was only just put there
+					var o := maxf(_through(c.pile, b), _beside(t, b))
 					if o > 0.05 and overs < 6 and n != int(c.get_meta("told", -1)):
 						c.set_meta("told", n)
 						overs += 1
@@ -194,7 +200,8 @@ func _tips() -> void:
 
 
 ## How far any corner of a thing is out through the steel: past the walls or the back below the edge. The face of the
-## packed waste is no steel: what the plate presses goes up to 0.10 m into it.
+## packed waste is no steel: what the plate presses goes up to 0.10 m into it,
+## and what is crushed already goes in altogether.
 func _through(l: TrashPile, b: TrashPile.Body) -> float:
 	var most := 0.0
 	var give := 0.90 if b.soft else 1.0
@@ -210,8 +217,18 @@ func _through(l: TrashPile, b: TrashPile.Body) -> float:
 			at += b.b * (b.h * Vector3(1 if i & 1 else -1, 1 if i & 2 else -1, 1 if i & 4 else -1))
 		if at.y > l.lip - 0.03:
 			continue
-		most = maxf(most, maxf(absf(at.x) - l.side, maxf(at.z - minf(l.edge(at.y), l.far + 0.10), maxf(l.z0, l.back) - at.z)))
+		most = maxf(most, maxf(absf(at.x) - l.side, maxf(at.z - minf(l.edge(at.y), l.far + (0.10 if b.k < 0.3 else 0.30)), maxf(l.z0, l.back) - at.z)))
 	return most
+
+
+## How far the middle of a thing in the air is beside the hopper of a truck that is filled from above, or over its body.
+func _beside(t: TrashTruck, b: TrashPile.Body) -> float:
+	if t.packer.type == "rear" or b.p.y < float(t.p.top):
+		return 0.0
+	# The mouth of a dumpster hangs a little behind the hopper, high over the roof: from there it still comes forward,
+	# as long as no end of it goes into the roof.
+	var high := b.entering and b.p.y - b.reach(Vector3.UP) * (0.90 if b.soft else 1.0) > float(t.p.top) - 0.05
+	return maxf(absf(b.p.x) - t.rig.crush.pile.side, b.p.z - float(t.p.body[0])) - (0.55 if high else 0.05)
 
 
 func machine(kind: String) -> Packer:

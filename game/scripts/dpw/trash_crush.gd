@@ -126,6 +126,8 @@ func _ready() -> void:
 	pile.grows = true
 	if not rear:
 		pile.deck = _flat + 1.12
+		pile.roof = float(p.top)
+		pile.front = float(p.body[0])
 		pile.back = (-2.62 if p.type == "side" else -2.86) + 0.05
 	pile.lip = float(rig.q.sill.y) + 0.015 if rear else (3.05 if p.type == "side" else 3.30)
 	if rear:
