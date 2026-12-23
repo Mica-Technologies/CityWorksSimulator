@@ -53,7 +53,7 @@ static func fixture_for(room: Dictionary, mount: float) -> String:
 
 
 ## Hang a room's lights. `y` is the ceiling, or the deck over a room open to it.
-func furnish(room: Dictionary, slab: Node3D, y: float, mount: float) -> void:
+func furnish(room: Dictionary, slab: Dictionary, y: float, mount: float) -> void:
 	var r: Array = room.rect
 	var size := Vector2(r[2] - r[0], r[3] - r[1])
 	var spacing: float = room.get("light_spacing", 3.6)
@@ -73,8 +73,7 @@ func furnish(room: Dictionary, slab: Node3D, y: float, mount: float) -> void:
 			span = Vector2i(2, 1) if long_x else Vector2i(1, 2)
 		var origin := Vector2(_tee(r[0], r[2], span.x, n.x), _tee(r[1], r[3], span.y, n.y))
 		grids.append({"rect": r, "y": y, "origin": origin})
-		for m in slab.find_children("*", "MeshInstance3D", true, false):
-			(m as MeshInstance3D).set_instance_shader_parameter("grid_origin", origin)
+		slab.grid = origin
 		for i in spots.size():
 			spots[i] = Vector2(_snap(spots[i].x, (r[0] + r[2]) / 2.0, origin.x, span.x), _snap(spots[i].y, (r[1] + r[3]) / 2.0, origin.y, span.y))
 	if energy > 0.0:
