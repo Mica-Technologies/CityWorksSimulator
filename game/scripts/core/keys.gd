@@ -76,6 +76,7 @@ const LIST := [
 	["trash_eject_in", "Blade in", "Garbage truck", KEY_END, 0],
 	["trash_horn", "Horn", "Garbage truck", KEY_N, 0],
 	["trash_beacon", "Beacon", "Garbage truck", KEY_J, 0],
+	["trash_watch", "Watch the packer", "Garbage truck", KEY_I, 0],
 	["arm_out", "Arm out", "Garbage truck, side arm", KEY_KP_6, 0],
 	["arm_in", "Arm in", "Garbage truck, side arm", KEY_KP_4, 0],
 	["arm_up", "Lift", "Garbage truck, side arm", KEY_KP_8, 0],

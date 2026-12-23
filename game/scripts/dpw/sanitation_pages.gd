@@ -30,5 +30,17 @@ func _trucks(v: VBoxContainer) -> void:
 		go.disabled = k == c.driving or not c.may(k)
 		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(go)
+	var t := c.truck
+	if t and is_instance_valid(t) and c.mine():
+		var see := w._button("Watch the packer", func() -> void:
+			var no := t.watch.why_not()
+			if no != "":
+				GameState.toast.emit(no, "warn")
+				return
+			w.close()
+			t.watch.begin(), false)
+		see.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		b.add_child(see)
+		b.add_child(w._words(Keys.fill("See what goes into the hopper get crushed, from a safe spot by the truck. {trash_watch} does the same."), 17, UI.MUTED))
 	if not crew.practice:
 		b.add_child(w._words("So far: %d routes, %s carts, %.1f tons." % [c.rounds, Hud.money(c.carts), c.tons], 17, UI.MUTED))

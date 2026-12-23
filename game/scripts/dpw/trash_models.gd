@@ -344,13 +344,24 @@ static func tailgate(p: Dictionary) -> ArrayMesh:
 	var x: float = q.x
 	var w: float = p.w
 	for e: float in [-1.0, 1.0]:
-		s.plate(side, e * x, e * (w - 0.055), col)
 		var liner := PackedVector2Array()
 		for v in side:
 			liner.append(v.lerp(Vector2(z + 1.0 * k, y + 0.6), 0.02))
-		s.plate(liner, e * (x - 0.004), e * x, "worn")
+		if e < 0.0:
+			s.plate(side, e * x, e * (w - 0.055), col)
+			s.plate(liner, e * (x - 0.004), e * x, "worn")
+		else:
+			# The curb side has a window of wired glass, level with where the plates press.
+			var o := window_at(p)
+			for part in _round_window(side, o):
+				s.plate(part, x, w - 0.055, col)
+			for part in _round_window(liner, o):
+				s.plate(part, x - 0.004, x, "worn")
+			_window_frame(s, o, x - 0.004, w - 0.03, w - 0.075)
 		# Stiffeners: along the edge and across, with a grab rail and a riding step.
 		for r: Array in [[0.06, y - 0.05, 0.06, t - 0.08], [0.62, y - 0.60 * k, 0.40, t - 0.05], [1.72, y - 0.35 * k, 1.60, t - 0.50]]:
+			if e > 0.0 and r[0] == 0.62:
+				r = [1.22, y - 0.55 * k, 1.16, t - 0.10]     # behind the window, not across it
 			var a := Vector3(e * (w - 0.04), r[1], z + float(r[0]) * k)
 			var b := Vector3(e * (w - 0.04), r[3], z + float(r[2]) * k)
 			var d := (b - a).normalized()
@@ -510,9 +521,22 @@ static func hopper_box(s: Solid, p: Dictionary, z0: float, z1: float, top: float
 	var w := float(p.w) - 0.02
 	var y: float = p.floor
 	var col: String = p.colour
+	var o := window_at(p)
 	for k: float in [-1.0, 1.0]:
-		s.plate(PackedVector2Array([Vector2(z0, y - 0.05), Vector2(z0, top - 0.10), Vector2(z0 + 0.12, top), Vector2(z1, top), Vector2(z1, y - 0.05)]), k * (w - 0.05), k * w, col)
-		s.span(Vector3(k * (w - 0.058), y, z0 + 0.03), Vector3(k * (w - 0.052), top - 0.02, z1), "worn", 0.0)
+		if k < 0.0:
+			s.plate(PackedVector2Array([Vector2(z0, y - 0.05), Vector2(z0, top - 0.10), Vector2(z0 + 0.12, top), Vector2(z1, top), Vector2(z1, y - 0.05)]), k * (w - 0.05), k * w, col)
+			s.span(Vector3(k * (w - 0.058), y, z0 + 0.03), Vector3(k * (w - 0.052), top - 0.02, z1), "worn", 0.0)
+		else:
+			# The curb side has a window of wired glass in it.
+			var a := o.position
+			var b := o.end
+			s.plate(PackedVector2Array([Vector2(z0, y - 0.05), Vector2(z0, top - 0.10), Vector2(z0 + 0.12, top), Vector2(a.x, top), Vector2(a.x, y - 0.05)]), w - 0.05, w, col)
+			s.plate(PackedVector2Array([Vector2(b.x, y - 0.05), Vector2(b.x, top), Vector2(z1, top), Vector2(z1, y - 0.05)]), w - 0.05, w, col)
+			s.plate(PackedVector2Array([Vector2(a.x, y - 0.05), Vector2(a.x, a.y), Vector2(b.x, a.y), Vector2(b.x, y - 0.05)]), w - 0.05, w, col)
+			s.plate(PackedVector2Array([Vector2(a.x, b.y), Vector2(a.x, top), Vector2(b.x, top), Vector2(b.x, b.y)]), w - 0.05, w, col)
+			for q: Array in [[z0 + 0.03, y, a.x, top - 0.02], [b.x, y, z1, top - 0.02], [a.x, y, b.x, a.y], [a.x, b.y, b.x, top - 0.02]]:
+				s.span(Vector3(w - 0.058, q[1], q[0]), Vector3(w - 0.052, q[3], q[2]), "worn", 0.0)
+			_window_frame(s, o, w - 0.055, w + 0.018, w - 0.03)
 		for i in 4:
 			var z := lerpf(z0 + 0.05, z1 - 0.05, i / 3.0)
 			s.span(Vector3(k * w, y, z - 0.03), Vector3(k * (w + 0.03), top - 0.04, z + 0.03), col, 0.01)
@@ -521,6 +545,54 @@ static func hopper_box(s: Solid, p: Dictionary, z0: float, z1: float, top: float
 	s.span(Vector3(-w, y - 0.05, z0 - 0.03), Vector3(w, top - 0.08, z0 + 0.03), col, 0.01)
 	s.span(Vector3(-w + 0.05, y, z0 + 0.03), Vector3(w - 0.05, top - 0.12, z0 + 0.036), "worn", 0.0)
 	s.span(Vector3(-w, y - 0.05, z0), Vector3(w, y, z1), "worn", 0.0)
+
+
+## An outline with a window cut out of it, in four pieces.
+static func _round_window(line: PackedVector2Array, o: Rect2) -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for r: Rect2 in [Rect2(-20, -20, o.position.x + 20, 40), Rect2(o.end.x, -20, 40, 40), Rect2(o.position.x, -20, o.size.x, o.position.y + 20), Rect2(o.position.x, o.end.y, o.size.x, 40)]:
+		out.append_array(Geometry2D.intersect_polygons(line, PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])))
+	return out
+
+
+## The frame round it from x0 to x1, and the wire in the glass at `at`.
+static func _window_frame(s: Solid, o: Rect2, x0: float, x1: float, at: float) -> void:
+	var a := o.position
+	var b := o.end
+	for q: Array in [[a.x - 0.03, a.y - 0.03, b.x + 0.03, a.y + 0.012], [a.x - 0.03, b.y - 0.012, b.x + 0.03, b.y + 0.03], [a.x - 0.03, a.y, a.x + 0.012, b.y], [b.x - 0.012, a.y, b.x + 0.03, b.y]]:
+		s.span(Vector3(x0, q[1], q[0]), Vector3(x1, q[3], q[2]), "trim", 0.004)
+	for i in 5:
+		var z := lerpf(a.x, b.x, (i + 1) / 6.0)
+		s.rod(Vector3(at, a.y, z), Vector3(at, b.y, z), 0.0012, "steel", 4)
+	for i in 5:
+		var h := lerpf(a.y, b.y, (i + 1) / 6.0)
+		s.rod(Vector3(at, h, a.x), Vector3(at, h, b.x), 0.0012, "steel", 4)
+
+
+## The window in the curb side of the hopper, as (z, y): of a rear loader where the plates press, of the others by the
+## body, clear of the arm.
+static func window_at(p: Dictionary) -> Rect2:
+	if p.type == "rear":
+		var k: float = rear(p).k
+		return Rect2(float(p.body[1]) + 0.12 * k, float(p.floor) - 0.36 * k, 0.98 * k, 1.10 * k)
+	var z0 := -2.62 if p.type == "side" else -2.86
+	var z1: float = float(p.body[0]) + 0.04
+	var a := lerpf(z0 + 0.05, z1 - 0.05, 2.0 / 3.0) + 0.07
+	return Rect2(a, float(p.floor) + 0.22, z1 - 0.12 - a, 0.95)
+
+
+static func window(p: Dictionary) -> ArrayMesh:
+	var o := window_at(p)
+	var s := Solid.new()
+	var x := float(p.w) - (0.080 if p.type == "rear" else 0.035)
+	s.span(Vector3(x - 0.006, o.position.y, o.position.x), Vector3(x, o.end.y, o.end.x), "white", 0.0)
+	if p.type == "rear":
+		# It hangs on the tailgate.
+		var q := rear(p)
+		var t := Transform3D(Basis.IDENTITY, Vector3(0, -(q.hinge as Vector2).y, -(q.hinge as Vector2).x))
+		for i in s.v.size():
+			s.v[i] = t * s.v[i]
+	return s.mesh(Solid.glass())
 
 
 static func ram(p: Dictionary) -> ArrayMesh:
