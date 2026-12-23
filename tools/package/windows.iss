@@ -4,11 +4,11 @@
 ; place. Never change it. Saved games are in the player's own folder and are not touched, not even when
 ; the game is removed.
 
-#define Name "Infrastructure Technician Simulator"
-#define Exe "InfrastructureTechnicianSimulator.exe"
+#define Name "City Works Simulator"
+#define Exe "CityWorksSimulator.exe"
 
 [Setup]
-AppId={{6E0B7E0C-5E1B-4C55-9C5B-2F2C8D3C9A41}
+AppId={{3086D3C3-C5E4-4ABD-B8ED-EF47733DE9D8}
 AppName={#Name}
 AppVersion={#Version}
 AppVerName={#Name} {#Version}
@@ -39,7 +39,7 @@ WizardStyle=modern
 Compression=lzma2/normal
 LZMAUseSeparateProcess=yes
 OutputDir={#Out}
-OutputBaseFilename=InfrastructureTechnicianSimulator-{#Version}-windows-{#Arch}-setup
+OutputBaseFilename=CityWorksSimulator-{#Version}-windows-{#Arch}-setup
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked

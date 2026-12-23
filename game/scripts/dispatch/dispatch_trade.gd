@@ -484,7 +484,7 @@ var log_: Array = []
 func marks() -> Array:
 	var out := []
 	for u: Unit in units:
-		out.append([u.at, u.name, {"Police": UI.DARK.ACCENT, "Fire": UI.DARK.RED, "City works": UI.DARK.AMBER}[u.channel]])
+		out.append([u.at, u.name, {"Police": Air.COLOURS.Police, "Fire": UI.DARK.RED, "City works": UI.DARK.AMBER}[u.channel]])
 	return out
 
 
