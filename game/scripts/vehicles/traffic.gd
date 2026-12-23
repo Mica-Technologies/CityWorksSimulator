@@ -1239,6 +1239,28 @@ func _blocked(c: Car, w: Dictionary, moving_only: bool) -> bool:
 			continue
 		if a.s - a.length < a.link.length * 0.8 and _cross(w, a.link):
 			return true
+	return not driven.is_empty() and _player_inside(c, w)
+
+
+## Whether what a player drives is still on its way out of the junction, across where this way goes.
+func _player_inside(c: Car, w: Dictionary) -> bool:
+	var n: Array = net.nodes[w.node].p
+	var mid := Vector2(n[0], n[2])
+	for i in range(0, driven.size(), 3):
+		var at := driven[i]
+		var v := driven[i + 1]
+		if absf(at.y - c.pos.y) > 4.0 or v.normalized().dot(c.dir) > 0.7:
+			continue
+		var a := Vector2(at.x - driven[i + 2].x, at.z - driven[i + 2].z)
+		var b := Vector2(at.x + driven[i + 2].x, at.z + driven[i + 2].z)
+		if Geometry2D.get_closest_point_to_segment(mid, a, b).distance_squared_to(mid) > 100.0:
+			continue
+		b += Vector2(v.x, v.z) * 2.0
+		var pts: PackedVector3Array = w.pts
+		for k in pts.size() - 1:
+			var p := Geometry2D.get_closest_points_between_segments(a, b, Vector2(pts[k].x, pts[k].z), Vector2(pts[k + 1].x, pts[k + 1].z))
+			if p[0].distance_squared_to(p[1]) < 5.8:
+				return true
 	return false
 
 

@@ -166,7 +166,7 @@ func _tell() -> void:
 	b.hit.connect(func(v: float) -> void:
 		var hit := b.get_last_slide_collision()
 		var n: Node = hit.get_collider() if hit else null
-		print("      ! hit at %.1f " % v, n.name if n else "nothing", " (", n.get_parent().get_script().get_global_name() if n and n.get_parent().get_script() else (n.get_parent().get_path() if n else ""), ", ", n.global_position if n else Vector3.ZERO, " layer ", n.collision_layer if n else 0, " shape ", hit.get_collider_shape().global_position if hit and hit.get_collider_shape() is Node3D else hit.get_collider_shape() if hit else null, ") at ", b.to_local(hit.get_position()) if hit else Vector3.ZERO, " ", here.call())
+		print("      ! hit at %.1f " % v, n.name if n else "nothing", " (", n.get_parent().get_script().get_global_name() if n and n.get_parent().get_script() else (n.get_parent().get_path() if n else ""), ", ", n.global_position if n else Vector3.ZERO, " layer ", n.collision_layer if n else 0, " shape ", hit.get_collider_shape().global_position if hit and hit.get_collider_shape() is Node3D else hit.get_collider_shape() if hit else null, ") at ", b.to_local(hit.get_position()) if hit else Vector3.ZERO, " which is ", hit.get_position() if hit else Vector3.ZERO, " ", here.call(), ", heading ", -b.global_basis.z)
 		_near(9.0))
 
 

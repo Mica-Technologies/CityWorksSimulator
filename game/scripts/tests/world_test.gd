@@ -42,6 +42,7 @@ func _ready() -> void:
 	_cleared()
 	_gives_way()
 	_by_hand()
+	_still_inside()
 	_seen_by_loops()
 	_flow()
 	_closed_block()
@@ -262,6 +263,34 @@ func _gives_way() -> void:
 	traffic.driven.clear()
 	check(tried > 10 and seen == tried, "drivers at a stop sign wait for a player who comes: %d of %d" % [seen, tried])
 	check(early == 0 and gone == 0, "but not for one far off or already past: %d, %d" % [early, gone])
+
+
+## A player who is late out of a junction is let out of it, by those with a green arrow too. One who waits at the line,
+## or is well past, holds nobody up.
+func _still_inside() -> void:
+	var tried := 0
+	var held := 0
+	var early := 0
+	for s: SignalSite in signals.sites.slice(0, 40):
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				var l := traffic.lane(int(x.id))
+				for w: Dictionary in l.next:
+					if w.mv != "L":
+						continue
+					# Straight at it, from the leg across.
+					var h := (l.pts[-1] - l.pts[-2]).normalized()
+					var mid: Vector3 = w.pts[w.pts.size() / 2]
+					var c := Traffic.Car.new()
+					c.pos = l.pts[-1] - h * 3.0
+					c.dir = h
+					tried += 1
+					traffic.driven.assign([mid + h * 3.0, -h * 6.0, -h * 6.0])
+					held += int(traffic._blocked(c, w, true))
+					traffic.driven.assign([mid + h * 45.0, -h * 6.0, -h * 6.0])
+					early += int(traffic._blocked(c, w, true))
+	traffic.driven.clear()
+	check(tried > 50 and held > tried * 0.95 and early == 0, "a player still in a junction is let out: %d of %d, and %d held up too early" % [held, tried, early])
 
 
 ## A signal knows that a player waits there: every lane's detector at the line sees what they sit in, and only that lane's.
