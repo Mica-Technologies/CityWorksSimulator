@@ -14,7 +14,12 @@ horn, the loose wire or the worn battery, mend it, and prove it with a real alar
 on their batteries for ninety minutes and measure what reaches the floor. Put the building on test with the monitoring station first, or a fire engine
 comes through the signals for nothing.
 
-This trade has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
+**Radio technician.** You keep the radios of the police, the fire department and the works crews on the air.
+Programs go into portables on the shop's bench, cables and antennas into the vehicles in the yard. Five sites
+with towers stand in the city: find the wet jumper, the dead rectifier or the slipped clock, tell dispatch,
+turn the transmitters off, climb, mend it, and measure it again.
+
+Life safety has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
 
@@ -116,6 +121,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/cabinet` | the cabinet you open, and the controller's front panel |
 | `game/scripts/jobs` | the faults, the calls and the marking |
 | `game/scripts/fire`, `game/scripts/life` | the life safety trade, and the buildings with their fire alarm systems |
+| `game/scripts/radio_net`, `game/scripts/radio` | the radio trade with its system and sites, and the dispatcher |
 | `game/scripts/net` | playing together on the local network |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |

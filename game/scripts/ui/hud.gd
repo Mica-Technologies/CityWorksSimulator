@@ -386,7 +386,7 @@ func _process(delta: float) -> void:
 		_second.visible = false
 		_ring.visible = false
 	_meter.visible = Kit.tool in ["meter", "light"] and pl.truck == null
-	_volts.text = pl.reading if pl.reading != "" else ("0 V" if Kit.tool == "meter" else "-- fc")
+	_volts.text = pl.reading if pl.reading != "" else ("-- fc" if Kit.tool == "light" else (game.crew.idle_reading if game.crew else "0 V"))
 	var names := [Keys.title("hands") + "  " + str(game.crew.tools[0]), Keys.title("keys") + "  " + str(game.crew.tools[1]), Keys.title("meter") + "  " + str(game.crew.tools[2])] if game.crew else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
 	if game.crew and game.crew.tools.size() > 3:
 		names.append(Keys.title("gauge") + "  " + str(game.crew.tools[3]))

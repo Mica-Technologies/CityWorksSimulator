@@ -297,7 +297,7 @@ func _words(text: String, size := 17, color := UI.TEXT) -> Label:
 
 # ---------------------------------------------------------------- the tablet
 
-const TAB_ICONS := {"Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound"}
+const TAB_ICONS := {"Jobs": "report", "Console": "sound", "Map": "map", "Parts": "box", "Timing": "clock", "Office": "briefcase", "Guide": "book", "Phone": "sound", "Sites": "antenna"}
 
 
 func _tablet() -> void:
@@ -1108,7 +1108,7 @@ func _front(v: VBoxContainer) -> void:
 	v.add_child(row)
 	if Party.on:
 		v.add_child(_words(game.together.line(), 18, UI.GREEN))
-	var small := trades.size() > 4
+	var small := trades.size() > 3
 	for t: String in trades:
 		var p := PanelContainer.new()
 		p.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -972,8 +972,10 @@ func _model(p: Dictionary) -> void:
 		var cs := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
 		shape.size = seen
+		if p.model == "workbench":
+			shape.size.y = minf(seen.y, 0.90)    # what stands on it can be reached
 		cs.shape = shape
-		cs.position.y = seen.y / 2.0
+		cs.position.y = shape.size.y / 2.0
 		holder.add_child(cs)
 	var key := "%s %s %s" % [p.model, seen.snappedf(0.001), p.get("opts", {})]
 	if not _models.has(key):

@@ -27,6 +27,7 @@ var tools: Array = ["Hands", "Keys", "Meter"]
 var vehicle := "truck"              # what they call it
 var opinion := "The city's opinion"
 var grant := "From the city for next week"
+var idle_reading := "0 V"           # what the meter shows when it is on nothing
 var remembers := "the city remembers"
 var guide: Array = []               # pages of the field guide: [title, text]
 var helper: CrewCoach
@@ -140,6 +141,11 @@ func offer(_c: Node, _u: Usable) -> void:
 
 func reading(_c: Node) -> String:
 	return ""
+
+
+## What a part of this trade's own things is to the tool in the hand: the part itself, or one that stands for it.
+func through(u: Usable) -> Usable:
+	return u
 
 
 func lessons() -> Dictionary:

@@ -212,6 +212,10 @@ func _process(_delta: float) -> void:
 
 # ---------------------------------------------------------------- the work zone and the bucket
 
+## Where the street is open: no cone stands in it.
+var hole := Vector3.INF
+
+
 func set_cones(on: bool) -> void:
 	cones = on
 	if _cones:
@@ -231,9 +235,11 @@ func set_cones(on: bool) -> void:
 	for i in 9:
 		var z := 5.0 + i * 3.0
 		var x := -1.5 + maxf(0.0, (z - 14.0)) * 0.2
-		_cone(kit, Vector3(x, 0, z))
+		if not hole.is_finite() or _cones.to_global(Vector3(x, 0, z)).distance_to(hole) > 2.4:
+			_cone(kit, Vector3(x, 0, z))
 	for z: float in [2.0, -1.5, -5.0]:
-		_cone(kit, Vector3(-1.75, 0, z))
+		if not hole.is_finite() or _cones.to_global(Vector3(-1.75, 0, z)).distance_to(hole) > 2.4:
+			_cone(kit, Vector3(-1.75, 0, z))
 	var mi := MeshInstance3D.new()
 	mi.mesh = Hardware.commit(kit)
 	_cones.add_child(mi)
