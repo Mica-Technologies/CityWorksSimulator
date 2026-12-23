@@ -399,6 +399,11 @@ func _cabinet() -> void:
 		b.reset()
 		go(b, 200.0)
 		check(b.healthy(), "%s mended runs again: %s" % [f[0], b.fault])
+	b = site(true)
+	go(b, 100.0)
+	b.ls[13].bad = {"R": "open", "Y": "short"}
+	go(b, 100.0)
+	check(b.fault == "CONFLICT" and 13 in b.fault_ch, "a yellow arrow stuck on beside a green across it is a conflict: %s %s" % [b.fault, b.fault_ch])
 	b = site()
 	go(b, 100.0)
 	b.contactor.in = false
