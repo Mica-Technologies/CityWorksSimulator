@@ -302,6 +302,17 @@ func worst(a: PackedFloat32Array, most: bool) -> Vector3:
 	return place(at)
 
 
+## Where the plate is wanted next: the loosest place in the hole, and then whatever still lies loose, beside it too.
+func unpressed() -> Vector3:
+	if pressed() < 0.94:
+		return worst(tight, false)
+	var at := 0
+	for o in N * N:
+		if fill[o] * (1.0 - tight[o]) > fill[at] * (1.0 - tight[at]):
+			at = o
+	return place(at)
+
+
 func full() -> float:
 	return total() / volume
 

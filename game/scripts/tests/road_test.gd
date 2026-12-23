@@ -19,6 +19,7 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	_holes()
+	_by_the_marker()
 	_lines()
 	_slots()
 	_panels()
@@ -66,6 +67,31 @@ func _holes() -> void:
 		c.drop(c.lowest(), RoadCrew.SCOOP, 60.0)
 	_press(c, 25.0)
 	check(c.pressed() < 0.94 and not c.done(), "cold asphalt does not press tight: %.2f" % c.pressed())
+
+
+## Every shape of hole can be filled by doing what the walk-through says, with the plate where its marker is.
+func _by_the_marker() -> void:
+	var bad := []
+	for seed_ in 80:
+		var p := RoadPatch.make(self, Transform3D(Basis.IDENTITY, Vector3(0, 0, 40)), seed_ * 37 + 3, 0.9 + 0.2 * (seed_ % 11) / 10.0)
+		var turns := 0
+		while not p.done() and turns < 120:
+			turns += 1
+			if p.full() < 1.03 and p.layer() <= 0.042:
+				p.drop(p.lowest(), RoadCrew.SCOOP, 150.0)
+			elif p.pressed() < 0.94 or p.layer() > 0.012:
+				var at := p.unpressed()
+				for u in range(-4, 5):
+					for i in 9:
+						p.tamp(p.to_global(Vector3(0.18 * (u % 2), 0, -u * 0.08)), 0.0, STEP)
+				for i in 30:
+					p.tamp(at, 0.0, STEP)
+			else:
+				p.drop(p.lowest(), RoadCrew.SCOOP, 150.0)
+		if not p.done():
+			bad.append("%d: %.2f pressed, %.0f mm loose, %s" % [seed_, p.pressed(), p.layer() * 1000.0, p.level()])
+		p.queue_free()
+	check(bad.is_empty(), "holes that cannot be finished: %s" % [bad])
 
 
 func _path(l: float, bend := 0.0) -> PackedVector3Array:

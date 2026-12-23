@@ -389,7 +389,7 @@ func _step(delta: float) -> void:
 	var now := Vector3(packer.slide, packer.sweep, packer.ram)
 	var moved := now != _was
 	if not moved and not awake:
-		_follow()
+		follow()
 		return
 	_look -= delta
 	if _look <= 0.0:
@@ -419,7 +419,7 @@ func _restless() -> bool:
 
 
 ## The truck drives on with things in the hopper: the shader has to know where it is.
-func _follow() -> void:
+func follow() -> void:
 	if (packer.hopper.is_empty() and pieces.is_empty()) or rig.global_transform == _place:
 		return
 	_place = rig.global_transform
@@ -429,7 +429,7 @@ func _follow() -> void:
 
 
 func _tell() -> void:
-	_follow()
+	follow()
 	var m := material()
 	m.set_shader_parameter("h_rear", rear)
 	m.set_shader_parameter("h_push", _pushing())

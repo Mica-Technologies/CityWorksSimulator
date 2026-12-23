@@ -85,6 +85,7 @@ var radio_db := 0.0
 var captions := 1
 var hopper_cam := true         # the garbage truck's hopper camera in a corner of the view while it packs
 var needs := 1               # food, drink and rest: 0 off, 1 relaxed, 2 realistic
+var fuel := 1                # fuel in the vehicles: 0 off, 1 relaxed, 2 realistic
 var net_name := ""            # what the others call this player
 var voice := 1               # voices of other players, and one's own while a key is held
 var voice_db := 0.0
@@ -94,7 +95,7 @@ var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 ## Every setting as it is before anybody changes one.
 var fresh := {}
 
-const KEPT := ["net_name", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "hopper_cam", "needs", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["net_name", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:
@@ -148,7 +149,7 @@ static func bring(here: String, names: Array) -> void:
 			if f != "settings.cfg" and f.get_extension() != "json":
 				continue
 			found = true
-			if not FileAccess.file_exists(here.path_join(f)):
+			if not Saves.there(here.path_join(f)):
 				DirAccess.copy_absolute(old.path_join(f), here.path_join(f))
 		if found:
 			return
@@ -196,8 +197,13 @@ func apply() -> void:
 	Graphics.apply(get_tree().root)
 
 
+func _exit_tree() -> void:
+	Saves.finish()
+
+
 func _notification(what: int) -> void:
-	if not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+	# Before it is ready it does not know yet whether this is an automated run, which is never slowed down.
+	if is_node_ready() and not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
 		_away = what == NOTIFICATION_APPLICATION_FOCUS_OUT
 		Graphics.limit(not _away)
 		AudioServer.set_bus_mute(0, master_db <= -39.0 or (_away and hush_behind))

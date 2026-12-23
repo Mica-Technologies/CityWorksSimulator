@@ -96,6 +96,7 @@ var _edges_at := {}                         # map square -> edges
 var _on_node := {}                          # node -> cars on a way across it
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
+var _part := 1.0                            # how far the picture is from one step to the next
 var _planned := false
 var _ways := 0
 var _seen := 0.0
@@ -544,6 +545,17 @@ func pull(c: Car) -> void:
 		if _boxes[i].has_meta("car") and _boxes[i].get_meta("car") == c:
 			# Off at once: a box moved away is swept there, and would take the wreck with it.
 			_boxes[i].collision_layer = 0
+
+
+## A truck is about to stand at `at`: cars that are just there are gone, or the two would push each other away.
+func make_room(at: Vector3, heading: Vector3, half := 5.5) -> void:
+	if led:
+		return
+	var side := heading.cross(Vector3.UP)
+	for c: Car in cars.duplicate():
+		var d := c.pos - at
+		if absf(d.dot(heading)) < half + c.length / 2.0 + 0.5 and absf(d.dot(side)) < 2.7 and absf(d.y) < 4.0:
+			pull(c)
 
 
 ## A police car on its way along a lane to `to`, or null when there is no room to put one in yet.
@@ -1343,7 +1355,13 @@ func _sense(s: SignalSite) -> void:
 		q.seen = on or q.get("stuck", false)
 
 
+## Where a car is in this picture, between its last two steps: for whatever is drawn on it or in place of it.
+func shown_at(c: Car) -> Transform3D:
+	return Transform3D(Basis.looking_at(c.old_dir.lerp(c.dir, _part), Vector3.UP), c.old_pos.lerp(c.pos, _part))
+
+
 func _draw(f: float) -> void:
+	_part = f
 	var n := {}
 	for k: String in _mm:
 		n[k] = 0

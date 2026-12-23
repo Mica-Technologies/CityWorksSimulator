@@ -1,6 +1,7 @@
 // The corner store: drinks along one wall, two runs of shelves, a coffee counter at the back and the till by the
 // door. `node tools/plans/stores.mjs` writes game/data/life/sites/corner_store.json. Each store on the map has its
-// own name, brick and awning, which the game puts in: see scripts/needs/upkeep.gd.
+// own name, brick and awning, which the game puts in: see scripts/needs/upkeep.gd. The fuel station is the same store
+// behind a forecourt, fuel_station.json; its canopy, pumps and price sign come from scripts/fuel/fuel_station.gd.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Building, level, protect, plant } from './auto.mjs';
@@ -60,3 +61,25 @@ b.m.front = 's';
 b.m.drives = [[22.6, 3.2]];
 b.write(`${OUT}corner_store.json`);
 console.log('corner_store', b.m.site, b.m.devices.length, 'devices', b.m.props.length, 'props');
+
+// The fuel station: the store at the back of a deeper lot, with a way in at each end so that a truck can drive through.
+{
+	const m = structuredClone(b.m), dx = 9, W2 = 46, D2 = 44, r2 = (v) => Math.round(v * 100) / 100, east = (r) => { for (let i = 0; i < r.length; i += 2) r[i] = r2(r[i] + dx); };
+	Object.assign(m, { name: 'Fuel Station', description: 'A fuel station with gasoline and diesel under a high canopy, and a small store behind it.', site: [0, 0, W2, D2], drives: [[7, 3.5], [39, 3.5]] });
+	m.systems[0].name = 'Fuel Station Alarm';
+	m.spawn.pos = [14 + dx, 0.1, 16.4];
+	m.occupancy.assembly = [6, 17];
+	for (const q of m.hotspots) q.pos[0] = r2(q.pos[0] + dx);
+	for (const f of m.floors) {
+		for (const r of f.rooms) { east(r.rect); for (const l of r.wall_lights || []) l[0] = r2(l[0] + dx); }
+		for (const w of f.walls) { east(w.a); east(w.b); }
+	}
+	for (const r of m.roofs) east(r.rect);
+	for (const p of m.props) { p.box[0] = r2(p.box[0] + dx); p.box[3] = r2(p.box[3] + dx); }
+	for (const d of m.devices) { d.at[0] = r2(d.at[0] + dx); if (d.label_at) d.label_at[0] = r2(d.label_at[0] + dx); }
+	for (const r of m.paving) east(r.rect);
+	m.paving[1].rect = [1, 14.6, W2 - 1, D2 - 0.4];
+	b.m = m;
+	b.write(`${OUT}fuel_station.json`);
+	console.log('fuel_station', m.site, m.devices.length, 'devices', m.props.length, 'props');
+}
