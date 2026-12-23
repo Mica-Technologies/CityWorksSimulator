@@ -1,0 +1,172 @@
+class_name CabsPlay
+extends RefCounted
+## Every vehicle the player can drive, seen from its seat at a stop line: ahead, to both sides and up at the signal, by
+## day and after dark. The parts one expects round a driver have to be there, nothing may stand right before the eyes,
+## and the signal over the street has to be in clear view.
+##   --auto=cabs             all of them
+##   --only=van              one
+##   --quick=1               by day only, and only the view ahead
+
+const ALL := ["bucket", "line", "van", "police", "ambulance", "engine", "road", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
+## Name, turn of the head, and how far up or down. The driver sits on the left, or on the right in a side loader.
+const LOOKS := [["ahead", 0.0, -0.06], ["left", 1.15, -0.12], ["right", -1.15, -0.12], ["dash", 0.0, -0.48]]
+const CLOSE := 0.14                  # metres round the eyes that stay empty
+
+var t: Node
+var game: Game
+var p: Player
+var _heads: Array[Vector3] = []
+
+
+func _init(test: Node) -> void:
+	t = test
+	game = t.game
+	p = t.p
+
+
+static func make(name_: String) -> Truck:
+	match name_:
+		"police": return PoliceCar.make()
+		"engine": return EngineTruck.make(4)
+		"road": return RoadTruck.make()
+		"plow": return PlowTruck.make()
+		"flatbed", "wrecker": return TowTruck.make(name_)
+		"rearhog", "sidekick", "overlord", "packmule": return TrashTruck.make(name_)
+		"forty", "thirty": return CityBus.make(name_)
+	return Truck.new()
+
+
+func call_() -> void:
+	var a := _approach()
+	t.ok(not a.is_empty(), "there is a signal over the street to stop at")
+	if a.is_empty():
+		return
+	var h := Vector3(a.heading[0], 0, a.heading[1]).normalized()
+	var line := Vector3(a.stop[0], a.stop[1], a.stop[2]) + Vector3(-h.z, 0, h.x) * float(a.lanes[0].o)
+	await game._travel("the signal", line, false, func() -> Array: return [line - h * 16.0, h])
+	await t.frames(30)
+	game.crashes.by_chance = false
+	var own: Truck = game.truck
+	own.global_position += Vector3(0, -40, 0)
+	own.set_physics_process(false)
+	for hour: float in ([13.0] if GameState.args.has("quick") else [13.0, 22.5]):
+		game.signals.clock = hour * 3600.0
+		await t.frames(20)
+		for name_: String in ALL:
+			if GameState.args.get("only", name_) == name_:
+				await _one(name_, line, h, hour > 20.0, own)
+
+
+## The approach of a signal near by that has heads across the street, and where those are.
+func _approach() -> Dictionary:
+	var all: Array = game.signals.sites.filter(func(s: SignalSite) -> bool: return s.approaches.size() == 4)
+	all.sort_custom(func(x: SignalSite, y: SignalSite) -> bool: return x.at.distance_squared_to(p.global_position) < y.at.distance_squared_to(p.global_position))
+	for s: SignalSite in all.slice(0, 12):
+		var v: SiteView = game.signals.views.get(s.id)
+		if v == null:
+			continue
+		for a: Dictionary in s.approaches:
+			var h := Vector3(a.heading[0], 0, a.heading[1]).normalized()
+			var stop := Vector3(a.stop[0], a.stop[1], a.stop[2])
+			_heads.clear()
+			for i in v.head_at.size():
+				var at := v.head_at[i]
+				var q: Array = s.d.heads[i].h
+				if Vector2(q[0], q[1]).normalized().dot(Vector2(h.x, h.z)) < -0.9 and (at - stop).dot(h) > 12.0 and at.y - stop.y > 4.5:
+					_heads.append(at)
+			if not _heads.is_empty() and not a.lanes.is_empty():
+				return a
+	return {}
+
+
+func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> void:
+	var v := make(name_)
+	v.traffic = game.main.traffic
+	v.world = game.main.world
+	t.add_child(v)
+	if name_ == "line":
+		v.be_line_truck()
+	elif name_ == "van":
+		v.be_van()
+	elif name_ == "ambulance":
+		AmbulanceRig.fit(v)
+	game.truck = v
+	GameState.truck = v
+	var nose: float = {"police": 2.6, "van": 3.1, "engine": 5.6, "forty": 6.6, "plow": 5.8}.get(name_, 4.6)
+	v.put(line - h * (nose + 1.0), h)
+	await t.frames(4)
+	var before := Time.get_ticks_usec()
+	v.get_in(p)
+	var took := (Time.get_ticks_usec() - before) / 1000.0
+	t.ok(p.truck == v, "%s: at the wheel" % name_)
+	await t.frames(30)
+	var tag := "cab_%s%s" % [name_, "_night" if dark else ""]
+	for l: Array in LOOKS if not GameState.args.has("quick") else LOOKS.slice(0, 1):
+		p.face(l[1], l[2])
+		await t.pic("%s_%s" % [tag, l[0]])
+	var best := _heads[0]
+	var eye := p.cam.global_position
+	var to := v.global_basis.inverse() * (best - eye)
+	p.face(atan2(-to.x, -to.z), clampf(atan2(to.y, Vector2(to.x, to.z).length()), -0.2, 0.5))
+	await t.pic("%s_signal" % tag)
+	if not dark:
+		_check(name_, v, took)
+	v.speed = 0.0
+	v.get_out()
+	t.ok(p.truck == null, "%s: out again" % name_)
+	game.truck = own
+	GameState.truck = own
+	v.queue_free()
+	await t.frames(3)
+
+
+## What is drawn near the eyes, a triangle at a time.
+func _check(name_: String, v: Truck, took: float) -> void:
+	var eye := p.cam.global_position
+	var near := INF
+	var what := ""
+	var blocked := {}
+	var tris := 0
+	var draws := 0
+	var up := v.global_basis.y
+	var roof := false
+	for n: Node in v.find_children("*", "GeometryInstance3D", true, false):
+		var g := n as GeometryInstance3D
+		var m: Mesh = (g as MeshInstance3D).mesh if g is MeshInstance3D else ((g as MultiMeshInstance3D).multimesh.mesh if g is MultiMeshInstance3D else null)
+		if m == null or not g.is_visible_in_tree():
+			continue
+		var into := g.global_transform.affine_inverse()
+		var e := into * eye
+		var inside := v.cab != null and v.cab.is_ancestor_of(n)
+		for i in m.get_surface_count():
+			var arr := m.surface_get_arrays(i)
+			var pts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var at: Variant = arr[Mesh.ARRAY_INDEX]
+			var count: int = at.size() if at else pts.size()
+			var mat := m.surface_get_material(i)
+			var clear := mat == Solid.glass() or mat is BaseMaterial3D and (mat as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+			if inside:
+				tris += count / 3
+				draws += 1
+			for k in range(0, count - 2, 3):
+				var a: Vector3 = pts[at[k]] if at else pts[k]
+				var b: Vector3 = pts[at[k + 1]] if at else pts[k + 1]
+				var c: Vector3 = pts[at[k + 2]] if at else pts[k + 2]
+				# Only the side that is drawn.
+				if (b - a).cross(c - a).dot(e - a) > 0.0:
+					continue
+				var d := minf(e.distance_to((a + b + c) / 3.0), minf(e.distance_to(a), minf(e.distance_to(b), e.distance_to(c))))
+				if d < near:
+					near = d
+					what = str(n.name)
+				if not roof and Geometry3D.segment_intersects_triangle(e, e + into.basis * up * 1.5, a, b, c) != null:
+					roof = true
+				if clear:
+					continue
+				for q in _heads:
+					if not blocked.has(q) and Geometry3D.segment_intersects_triangle(e, into * q, a, b, c) != null:
+						blocked[q] = str(n.name)
+	print("  %s: cab %d triangles, %d draws, %.1f ms to get in, nearest thing %.2f m (%s), %d of %d heads in view" % [name_, tris, draws, took, near, what, _heads.size() - blocked.size(), _heads.size()])
+	t.ok(near > CLOSE, "%s: nothing stands right before the eyes" % name_)
+	t.ok(roof, "%s: there is a roof over the driver" % name_)
+	t.ok(blocked.size() < _heads.size(), "%s: a signal over the street can be seen from the stop line" % name_)

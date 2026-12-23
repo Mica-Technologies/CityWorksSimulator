@@ -220,10 +220,7 @@ static func bucket(kit: Dictionary) -> void:
 	var ax := [-l + 1.1, l - 1.7]
 	# The cab.
 	kit[Vehicles.SHIFT] = v3(0, 0, -l + 1.45)
-	Vehicles.body(kit, {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.10, "solid": true, "cab": true,
-		"belt": [[-1.45, 1.06], [-1.32, 1.17], [-0.50, 1.32], [1.45, 1.36]],
-		"roof": [[-0.52, 1.31], [-0.22, 1.70], [0.10, 2.04], [0.42, 2.115], [1.20, 2.11], [1.45, 2.05]],
-		"screen": [-0.52, 0.06], "back": [1.41, 1.45], "glass": [-0.18, 1.22], "posts": [0.12], "seams": [[0.13, 0.0], [1.27, -0.14]]})
+	Vehicles.body(kit, Vehicles.shape("truck_cab"))
 	kit.erase(Vehicles.SHIFT)
 	Vehicles.block(kit, "glass", v3(-0.62, 1.44, -0.905), v3(0.62, 1.88, -0.893))
 	for s: float in [-1.0, 1.0]:

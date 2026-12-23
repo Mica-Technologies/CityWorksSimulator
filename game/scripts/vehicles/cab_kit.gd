@@ -1,0 +1,342 @@
+class_name CabKit
+extends Node3D
+## The inside of a cab, for whoever sits at its wheel: pillars, headliner and door tops that follow the very outline
+## the outside is made from, a dash with gauges, seats, and a wheel that turns. It is one mesh for each kind of
+## vehicle, made the first time somebody gets in, and it is only there while somebody is. From outside the windows are
+## dark, and the outside alone is enough.
+
+const LAYER := 1 << 13               # its own, so that the lights on the roof do not shine through it
+## `at`: how far along the vehicle its body was moved. `eye`: the driver's, from the middle of the vehicle. `floor`:
+## its height. `wall`: how far behind the eyes the cab ends, 0 for a car with a back seat. `mirror`: [x, y, z] of the
+## tall mirrors on arms, for those that have them.
+const KINDS := {
+	"bucket": {"shape": "truck_cab", "at": -2.35, "eye": Vector3(-0.48, 1.76, -1.72), "floor": 0.90, "wall": 0.74, "mirror": [1.02, 1.66, -2.46]},
+	"ambulance": {"shape": "truck_cab", "at": -2.15, "eye": Vector3(-0.48, 1.76, -1.52), "floor": 0.90, "wall": 0.74, "mirror": [1.02, 1.66, -2.26]},
+	"service": {"shape": "service", "at": 0.0, "eye": Vector3(-0.46, 1.76, -1.06), "floor": 0.80, "wall": 0.62},
+	"police": {"shape": "suv", "at": 0.0, "eye": Vector3(-0.38, 1.40, -0.08), "floor": 0.67, "wall": 0.0},
+	"engine": {"eye": Vector3(-0.62, 2.28, -3.75)},
+}
+
+static var _made := {}
+static var _gauges: ShaderMaterial
+static var _face: QuadMesh
+static var _wheel: ArrayMesh
+
+var truck: Truck
+var _rim := Node3D.new()
+var _dial := MeshInstance3D.new()
+var _light := OmniLight3D.new()
+var _mph := -1.0
+var _fuel := -1.0
+
+
+static func has(kind: String) -> bool:
+	return KINDS.has(kind)
+
+
+static func eye(kind: String) -> Vector3:
+	return KINDS[kind].eye
+
+
+static func fit(t: Truck) -> CabKit:
+	var c := CabKit.new()
+	c.truck = t
+	c.name = "Cab"
+	var made := inside(t.kind)
+	var mi := MeshInstance3D.new()
+	mi.name = "Inside"
+	mi.mesh = made.mesh
+	mi.set_instance_shader_parameter("dirt", 0.08)
+	c.add_child(mi)
+	if _wheel == null:
+		_wheel = TrashModels.steering()
+		_gauges = ShaderMaterial.new()
+		_gauges.shader = load("res://shaders/gauges.gdshader")
+		_face = QuadMesh.new()
+		_face.size = Vector2(0.352, 0.11)
+		_face.material = _gauges
+	c._rim.position = made.rim
+	c._rim.rotation.x = -0.5
+	var w := MeshInstance3D.new()
+	w.name = "Wheel"
+	w.mesh = _wheel
+	c._rim.add_child(w)
+	c.add_child(c._rim)
+	c._dial.name = "Gauges"
+	c._dial.mesh = _face
+	c._dial.position = made.dial
+	c._dial.rotation.x = -0.35
+	c.add_child(c._dial)
+	for g: MeshInstance3D in [mi, w, c._dial]:
+		g.layers = LAYER
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	c._light.position = made.light
+	c._light.omni_range = 2.0
+	c._light.light_specular = 0.0
+	c._light.light_cull_mask = LAYER
+	c._light.light_color = Color(0.93, 0.96, 1.0)
+	c.add_child(c._light)
+	c.seat(false)
+	t.add_child(c)
+	return c
+
+
+## Somebody sits down in it, or has gone.
+func seat(on: bool) -> void:
+	visible = on
+	set_process(on)
+
+
+func _process(_delta: float) -> void:
+	_rim.rotation = Vector3(-0.5, 0, 0)
+	_rim.rotate_object_local(Vector3.BACK, truck.smooth.steer * 6.5)
+	_light.light_energy = lerpf(0.45, 0.05, GameState.night)
+	var mph := roundf(absf(truck.speed) * 2.237 * 4.0) / 4.0
+	if mph != _mph:
+		_mph = mph
+		_dial.set_instance_shader_parameter("mph", mph)
+	if absf(truck.fuel - _fuel) > 0.002:
+		_fuel = truck.fuel
+		_dial.set_instance_shader_parameter("fuel", _fuel)
+
+
+## The mesh of a kind and where its wheel, gauges and light go.
+static func inside(kind: String) -> Dictionary:
+	if not _made.has(kind):
+		_made[kind] = _engine() if kind == "engine" else _build(KINDS[kind])
+	return _made[kind]
+
+
+static func _build(q: Dictionary) -> Dictionary:
+	var s := Solid.new()
+	s.at = Transform3D(Basis.IDENTITY, Vector3(0, 0, q.at))
+	var p := Vehicles.shape(q.shape)
+	var made := Vehicles.rings_of(p)
+	var zs: Array[float] = made[0]
+	var rings: Array = made[1]
+	var e: Vector3 = (q.eye as Vector3) - Vector3(0, 0, q.at)
+	var fl: float = q.floor
+	var walled: bool = float(q.wall) > 0.0
+	var z0: float = p.screen[0]
+	var z1: float = p.screen[1]
+	var zb: float = minf(e.z + float(q.wall), float(p.l) - 0.05) if walled else float(p.back[1])
+	var from := zs.bsearch(z0 - 0.004)
+	var to := zs.bsearch(zb)
+	# The last place is where the wall stands.
+	if walled and zs[to] > zb + 0.004:
+		rings[to] = Vehicles._ring_at(rings, zs, zb)
+		zs[to] = zb
+	_liner(s, p, zs, rings, from, to)
+	var x: float = (rings[from][4] as Vector3).x - 0.05
+	var d: float = (rings[from][4] as Vector3).y - 0.015
+	_doors(s, zs, rings, from, to, fl)
+	# The foot of the windshield, up to the hood.
+	for k in range(4, 8):
+		for m: float in [-1.0, 1.0]:
+			var a: Vector3 = rings[from][k] * Vector3(m, 1, 1)
+			var b: Vector3 = rings[from][k + 1] * Vector3(m, 1, 1)
+			s.use("trim")
+			s.quad(a, b, Vector3(b.x, d - 0.06, b.z), Vector3(a.x, d - 0.06, a.z), Vector3.BACK)
+	var zd := e.z - 0.66
+	_dash(s, x, d, z0, zd, e, fl)
+	# The top of the windshield, its shade, and the lamp over the seats.
+	var top := Vehicles._ring_at(rings, zs, z1)
+	var hy: float = (top[8] as Vector3).y
+	var ly: float = (top[6] as Vector3).y
+	s.span(Vector3(-(top[6] as Vector3).x + 0.01, ly - 0.055, z1 - 0.02), Vector3((top[6] as Vector3).x - 0.01, hy - 0.035, z1 + 0.05), "liner", 0.02)
+	for m: float in [-1.0, 1.0]:
+		var up := Vehicles._ring_at(rings, zs, z1 + 0.13)
+		s.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(e.x * -m, (up[6] as Vector3).y - 0.045, z1 + 0.13)), Vector3(0.24, 0.010, 0.075), "seat", 0.008)
+	var mid := Vehicles._ring_at(rings, zs, e.z)
+	s.box(Vector3(0, (mid[8] as Vector3).y - 0.05, e.z), Vector3(0.09, 0.014, 0.05), "lens", 0.01)
+	# Floor, front and seats.
+	var wide: float = (mid[4] as Vector3).x - 0.03
+	s.span(Vector3(-wide, fl - 0.04, z0 + 0.05), Vector3(wide, fl, zb), "trim", 0.0)
+	s.span(Vector3(-wide, fl, z0 + 0.05), Vector3(wide, d - 0.05, z0 + 0.09), "trim", 0.0)
+	for m: float in [-1.0, 1.0]:
+		TrashModels._seat(s, e.x * m, e.y - 0.72, e.z + 0.07)
+	s.span(Vector3(-0.13, fl, e.z - 0.45), Vector3(0.13, e.y - 0.66, e.z + 0.32), "trim", 0.03)
+	if walled:
+		_wall(s, Vehicles._ring_at(rings, zs, zb - 0.02), zb - 0.02, fl, q.shape == "truck_cab")
+	else:
+		# The back seat, and the shelf from it to the back glass.
+		var y := e.y - 0.66
+		s.span(Vector3(-0.66, fl, e.z + 0.72), Vector3(0.66, y, e.z + 1.24), "seat", 0.05)
+		s.box(Transform3D(Basis(Vector3.RIGHT, -0.18), Vector3(0, y + 0.28, e.z + 1.26)), Vector3(0.68, 0.34, 0.07), "seat", 0.05)
+		for m: float in [-0.38, 0.38]:
+			s.box(Vector3(m, y + 0.68, e.z + 1.35), Vector3(0.12, 0.075, 0.04), "seat", 0.035)
+		s.span(Vector3(-wide, y + 0.40, e.z + 1.30), Vector3(wide, y + 0.43, float(p.l) - 0.12), "trim", 0.0)
+		# The mirror in the middle of the windshield.
+		s.rod(Vector3(0, ly - 0.03, z1 + 0.02), Vector3(0, ly - 0.09, z1 + 0.05), 0.010, "trim", 6)
+		s.box(Vector3(0, ly - 0.115, z1 + 0.055), Vector3(0.125, 0.034, 0.014), "trim", 0.012)
+		s.box(Vector3(0, ly - 0.115, z1 + 0.070), Vector3(0.115, 0.027, 0.002), "chrome", 0.0)
+	_mirrors(s, q, p, zs, rings)
+	var by := Vector3(0, 0, q.at)
+	return {"mesh": s.mesh(), "rim": Vector3(e.x, d + 0.03, e.z - 0.46) + by, "dial": Vector3(e.x, d + 0.052, zd - 0.018) + by, "light": Vector3(0, e.y + 0.12, e.z - 0.15) + by}
+
+
+## The fire engine's: flat front, high seats, square posts. `f` is its nose.
+static func _engine() -> Dictionary:
+	var s := Solid.new()
+	var f := -Vehicles.LENGTH.engine / 2.0
+	var back := f + 1.72
+	var e: Vector3 = KINDS.engine.eye
+	s.span(Vector3(-1.14, 1.30, f + 0.10), Vector3(1.14, 1.60, f + 0.52), "dash", 0.04)
+	s.span(Vector3(-1.12, 1.596, f + 0.10), Vector3(1.12, 1.604, f + 0.46), "#141517:0.98", 0.0)
+	# Gauges under their hood, and the column.
+	s.span(Vector3(e.x - 0.205, 1.56, f + 0.30), Vector3(e.x + 0.205, 1.735, f + 0.455), "trim", 0.03)
+	s.box(Vector3(e.x, 1.735, f + 0.45), Vector3(0.205, 0.010, 0.07), "trim", 0.009)
+	for m: float in [-1.0, 1.0]:
+		s.span(Vector3(e.x + m * 0.180, 1.58, f + 0.40), Vector3(e.x + m * 0.205, 1.735, f + 0.495), "trim", 0.008)
+	s.tube([Vector3(e.x, 1.42, f + 0.45), Vector3(e.x, 1.64, f + 0.64)], 0.036, "trim", 10)
+	# The middle, with the screen and the switches of the lights.
+	s.span(Vector3(-0.22, 1.10, f + 0.50), Vector3(0.22, 1.64, f + 0.74), "trim", 0.03)
+	s.span(Vector3(-0.17, 1.40, f + 0.735), Vector3(0.17, 1.58, f + 0.748), "screen", 0.004)
+	for k in 6:
+		s.span(Vector3(-0.17 + k * 0.058, 1.30, f + 0.735), Vector3(-0.125 + k * 0.058, 1.35, f + 0.752), "red" if k < 2 else "steel", 0.004)
+	s.span(Vector3(-1.14, 0.94, f + 0.08), Vector3(1.14, 0.98, back), "trim", 0.0)
+	s.span(Vector3(-1.14, 0.98, f + 0.08), Vector3(1.14, 1.34, f + 0.12), "trim", 0.0)
+	for k: float in [-1.0, 1.0]:
+		TrashModels._seat(s, e.x * k, 1.42, f + 1.24)
+		# The doors under their windows, and the posts that hold the roof.
+		s.span(Vector3(k * 1.13, 0.60, f + 0.10), Vector3(k * 1.19, 1.60, back), "dash", 0.02)
+		s.span(Vector3(k * 1.12, 1.585, f + 0.12), Vector3(k * 1.20, 1.615, back), "trim", 0.01)
+		s.span(Vector3(k * 1.07, 1.24, f + 0.62), Vector3(k * 1.14, 1.29, f + 1.10), "seat", 0.02)
+		s.box(Vector3(k * 1.115, 1.44, f + 0.70), Vector3(0.012, 0.015, 0.06), "chrome", 0.008)
+		s.tube([Vector3(k * 1.13, 1.58, f + 0.16), Vector3(k * 1.10, 2.68, f + 0.32)], 0.055, "liner", 8)
+		s.span(Vector3(k * 1.09, 1.56, f + 1.30), Vector3(k * 1.17, 2.72, f + 1.50), "liner", 0.02)
+		s.span(Vector3(k * 1.06, 2.58, f + 0.26), Vector3(k * 1.17, 2.72, back), "liner", 0.02)
+		s.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(e.x * k, 2.655, f + 0.47)), Vector3(0.27, 0.010, 0.08), "seat", 0.008)
+		# Bright faces on the mirrors outside.
+		s.span(Vector3(k * 1.41 - 0.085, 1.84, f + 0.061), Vector3(k * 1.41 + 0.085, 2.30, f + 0.064), "chrome", 0.0)
+	s.span(Vector3(-1.12, 2.63, f + 0.22), Vector3(1.12, 2.73, f + 0.34), "liner", 0.02)
+	s.span(Vector3(-1.12, 2.68, f + 0.26), Vector3(1.12, 2.73, back), "liner", 0.0)
+	s.span(Vector3(-1.14, 0.98, back - 0.03), Vector3(1.14, 2.70, back), "liner", 0.0)
+	s.box(Vector3(0, 2.67, e.z), Vector3(0.12, 0.014, 0.06), "lens", 0.01)
+	return {"mesh": s.mesh(), "rim": Vector3(e.x, 1.66, f + 0.655), "dial": Vector3(e.x, 1.668, f + 0.482), "light": Vector3(0, 2.45, f + 0.95)}
+
+
+## Where a point of the outline comes to on the inside.
+static func _in(ring: Array, k: int) -> Vector3:
+	var v: Vector3 = ring[k]
+	var t := 0.04 * clampf(((ring[8] as Vector3).y - (ring[4] as Vector3).y - 0.05) / 0.12, 0.0, 1.0)
+	match k:
+		4: return v + Vector3(-0.05, 0, 0)
+		5: return v + Vector3(-t - 0.004, -t * 0.6, 0)
+		6: return v + Vector3(-t * 0.4, -t, 0)
+	return v + Vector3(0, -t, 0)
+
+
+## Pillars and headliner: everything over the belt line that is not glass, a hand's breadth thinner than outside, with
+## the thickness of it shown wherever it meets a window.
+static func _liner(s: Solid, p: Dictionary, zs: Array[float], rings: Array, from: int, to: int) -> void:
+	var clear := func(i: int, k: int) -> bool:
+		return i >= from and i < to and k >= 4 and k < 8 and Vehicles.pane(p, k, (zs[i] + zs[i + 1]) / 2.0) == "glass"
+	for i in range(from, to):
+		for k in range(4, 8):
+			if clear.call(i, k):
+				continue
+			var a: Vector3 = _in(rings[i], k)
+			var b: Vector3 = _in(rings[i + 1], k)
+			var c: Vector3 = _in(rings[i + 1], k + 1)
+			var d: Vector3 = _in(rings[i], k + 1)
+			var o := (c - a).cross(b - d).normalized()
+			var mid := (a + b + c + d) / 4.0
+			if o.dot(Vector3(0, 1.0, mid.z) - mid) < 0.0:
+				o = -o
+			for m: float in [-1.0, 1.0]:
+				var f := Vector3(m, 1, 1)
+				s.use("liner")
+				s.quad(a * f, b * f, c * f, d * f, o * f)
+				for w: Array in [[i - 1, k, rings[i][k], rings[i][k + 1], a, d, Vector3.FORWARD], [i + 1, k, rings[i + 1][k], rings[i + 1][k + 1], b, c, Vector3.BACK], [i, k - 1, rings[i][k], rings[i + 1][k], a, b, Vector3.DOWN], [i, k + 1, rings[i][k + 1], rings[i + 1][k + 1], d, c, Vector3(-0.8, 0.6, 0)]]:
+					if clear.call(w[0], w[1]):
+						s.quad((w[2] as Vector3) * f, (w[3] as Vector3) * f, (w[5] as Vector3) * f, (w[4] as Vector3) * f, (w[6] as Vector3) * f)
+	# The pillars beside the windshield are rounded.
+	var line := []
+	for i in range(from, to):
+		if zs[i] > float(p.screen[1]) + 0.01:
+			break
+		line.append((_in(rings[i], 5) + _in(rings[i], 6)) / 2.0)
+	for m: float in [-1.0, 1.0]:
+		s.tube(line.map(func(v: Vector3) -> Vector3: return v * Vector3(m, 1, 1)), 0.034, "liner", 8)
+
+
+## The tops of the doors, their insides down to the floor, an armrest and a pull on each.
+static func _doors(s: Solid, zs: Array[float], rings: Array, from: int, to: int, fl: float) -> void:
+	for m: float in [-1.0, 1.0]:
+		var f := Vector3(m, 1, 1)
+		for i in range(from, to):
+			var a: Vector3 = rings[i][4]
+			var b: Vector3 = rings[i + 1][4]
+			var c := b + Vector3(-0.05, 0.0, 0)
+			var d := a + Vector3(-0.05, 0.0, 0)
+			s.use("trim")
+			s.quad(a * f, b * f, c * f, d * f, Vector3.UP)
+			s.quad(d * f, c * f, (c + Vector3(-0.01, -0.09, 0)) * f, (d + Vector3(-0.01, -0.09, 0)) * f, Vector3.LEFT * m)
+			s.use("dash")
+			s.quad((d + Vector3(-0.01, -0.09, 0)) * f, (c + Vector3(-0.01, -0.09, 0)) * f, Vector3((c.x - 0.02) * m, fl, c.z), Vector3((d.x - 0.02) * m, fl, d.z), Vector3.LEFT * m)
+		var z := zs[from] + 0.95
+		var q := Vehicles._ring_at(rings, zs, z)
+		var at: Vector3 = q[4]
+		s.box(Vector3((at.x - 0.085) * m, at.y - 0.20, z), Vector3(0.035, 0.024, 0.22), "seat", 0.02)
+		s.box(Vector3((at.x - 0.072) * m, at.y - 0.12, z - 0.24), Vector3(0.010, 0.014, 0.055), "chrome", 0.008)
+
+
+static func _dash(s: Solid, x: float, d: float, z0: float, zd: float, e: Vector3, fl: float) -> void:
+	s.plate(PackedVector2Array([Vector2(z0, d - 0.34), Vector2(z0, d), Vector2(zd - 0.07, d), Vector2(zd - 0.025, d - 0.012), Vector2(zd, d - 0.045), Vector2(zd - 0.01, d - 0.17), Vector2(zd - 0.09, d - 0.32), Vector2(zd - 0.14, d - 0.34)]), -x, x, "dash")
+	# A soft dark top, so that it does not show in the glass.
+	s.span(Vector3(-x + 0.03, d - 0.004, z0 + 0.03), Vector3(x - 0.03, d + 0.004, zd - 0.08), "#141517:0.98", 0.0)
+	# Gauges under their hood.
+	s.span(Vector3(e.x - 0.205, d - 0.02, zd - 0.20), Vector3(e.x + 0.205, d + 0.112, zd - 0.045), "trim", 0.03)
+	s.box(Vector3(e.x, d + 0.112, zd - 0.06), Vector3(0.205, 0.010, 0.07), "trim", 0.009)
+	for m: float in [-1.0, 1.0]:
+		s.span(Vector3(e.x + m * 0.180, d - 0.01, zd - 0.10), Vector3(e.x + m * 0.205, d + 0.115, zd - 0.005), "trim", 0.008)
+	s.tube([Vector3(e.x, d - 0.12, zd - 0.06), Vector3(e.x, d + 0.02, e.z - 0.48)], 0.036, "trim", 10)
+	for m: float in [-1.0, 1.0]:
+		s.rod(Vector3(e.x, d - 0.01, e.z - 0.53), Vector3(e.x + m * 0.17, d + 0.03, e.z - 0.55), 0.008, "trim", 6)
+	# The middle: radio, knobs, and the tablet on its arm.
+	s.span(Vector3(-0.17, d - 0.33, zd - 0.12), Vector3(0.17, d - 0.03, zd + 0.018), "trim", 0.02)
+	s.span(Vector3(-0.13, d - 0.13, zd + 0.016), Vector3(0.13, d - 0.055, zd + 0.021), "screen", 0.0)
+	for k: float in [-0.10, 0.0, 0.10]:
+		s.rod(Vector3(k, d - 0.20, zd + 0.010), Vector3(k, d - 0.20, zd + 0.038), 0.021, "steel", 10)
+	s.rod(Vector3(0.0, d - 0.01, zd - 0.06), Vector3(0.0, d + 0.07, zd - 0.045), 0.012, "trim", 8)
+	var tab := Transform3D(Basis(Vector3.UP, -0.32) * Basis(Vector3.RIGHT, -0.22), Vector3(0.0, d + 0.095, zd - 0.02))
+	s.box(tab, Vector3(0.128, 0.086, 0.009), "trim", 0.008)
+	s.box(tab.translated_local(Vector3(0, 0, 0.0095)), Vector3(0.114, 0.072, 0.001), "screen", 0.0)
+	# Air at both ends and beside the middle; the glove box.
+	for k: float in [-x + 0.10, -0.245, 0.245, x - 0.10]:
+		if absf(k - e.x) > 0.21 or k == -x + 0.10:
+			s.span(Vector3(k - 0.055, d - 0.115, zd - 0.02), Vector3(k + 0.055, d - 0.055, zd + 0.004), "trim", 0.006)
+	s.span(Vector3(-e.x - 0.17, d - 0.27, zd - 0.045), Vector3(-e.x + 0.17, d - 0.255, zd - 0.022), "trim", 0.0)
+	# Pedals.
+	for k: float in [-0.06, 0.12]:
+		s.box(Transform3D(Basis(Vector3.RIGHT, -0.7), Vector3(e.x + k, fl + 0.12, z0 + 0.22)), Vector3(0.045, 0.055, 0.010), "rubber", 0.006)
+
+
+## What is behind the seats of a truck or a van.
+static func _wall(s: Solid, ring: Array, z: float, fl: float, window: bool) -> void:
+	var line := PackedVector2Array([Vector2((ring[4] as Vector3).x - 0.03, fl)])
+	for k in range(4, 9):
+		line.append(Vector2((ring[k] as Vector3).x - (0.02 if k < 7 else 0.0), (ring[k] as Vector3).y - 0.015))
+	for i in range(line.size() - 2, -1, -1):
+		line.append(line[i] * Vector2(-1, 1))
+	s.wall(line, z + 0.02, z, "liner")
+	if window:
+		s.span(Vector3(-0.60, 1.46, z - 0.012), Vector3(0.60, 1.88, z - 0.002), "trim", 0.0)
+		s.span(Vector3(-0.57, 1.49, z - 0.016), Vector3(0.57, 1.85, z - 0.012), "screen", 0.0)
+
+
+## Bright faces for the door mirrors, and what the tall ones hang from.
+static func _mirrors(s: Solid, q: Dictionary, p: Dictionary, zs: Array[float], rings: Array) -> void:
+	for m: float in [-1.0, 1.0]:
+		if q.has("mirror"):
+			var at := Vector3(float(q.mirror[0]) * m, q.mirror[1], float(q.mirror[2]) - float(q.at))
+			var x := at.x + 0.17 * m
+			s.box(Vector3(x, at.y, at.z + 0.037), Vector3(0.066, 0.168, 0.0015), "chrome", 0.0)
+			s.box(Vector3(x, at.y - 0.29, at.z + 0.018), Vector3(0.036, 0.036, 0.0015), "chrome", 0.0)
+			# A bar in the front corner of the window, from the door to the roof, takes both arms.
+			var o := Vehicles._ring_at(rings, zs, at.z + 0.10)
+			s.tube([Vector3((o[4] as Vector3).x * m, (o[4] as Vector3).y - 0.02, at.z + 0.10), Vector3((o[5] as Vector3).x * m, (o[5] as Vector3).y + 0.01, at.z + 0.10)], 0.020, "trim", 8)
+		else:
+			var at := Vector3((float(p.w) + 0.065) * m, Vehicles._curve(p.belt, float(p.screen[0]) + 0.40) + 0.07, float(p.screen[0]) + 0.42)
+			s.box(at + Vector3(0, 0, 0.0475), Vector3(0.068, 0.049, 0.001), "chrome", 0.0)

@@ -264,6 +264,71 @@ static func _curve(pts: Array, z: float) -> float:
 ## [from, to]; posts and seams (places along it); lean, lamps [front height, rear height], solid (no back glass);
 ## cab (a truck's: it ends square, with nothing on its back).
 static func body(kit: Dictionary, p: Dictionary) -> void:
+	var made := rings_of(p)
+	var zs: Array[float] = made[0]
+	var rings: Array = made[1]
+	var l: float = p.l
+	var w: float = p.w
+	var r: float = p.r
+	var cab: bool = p.get("cab", false)
+	for i in rings.size() - 1:
+		var a: Array = rings[i]
+		var b: Array = rings[i + 1]
+		var z := (zs[i] + zs[i + 1]) / 2.0
+		for k in 8:
+			var key := "paint"
+			var g := 1 if k < 3 else (2 if k < 5 else 3)
+			if k == 2 and (z < -l + 0.30 or (z > l - 0.26 and not cab)):
+				key = "head" if z < 0.0 else "tail"
+				g = 5
+				if z < 0.0 and z < -l + 0.015:
+					key = "paint"
+			elif k >= 4:
+				key = pane(p, k, z)
+				if key == "glass":
+					g = 6 if k == 4 else (7 if z < p.screen[1] else 8)
+			quad(kit, key, a[k], b[k], b[k + 1], a[k + 1], g)
+			quad(kit, key, _mirror(a[k + 1]), _mirror(b[k + 1]), _mirror(b[k]), _mirror(a[k]), g)
+	# The two ends, their outer corners lamps.
+	for e: int in [0, rings.size() - 1]:
+		var q: Array = rings[e]
+		for k in 8:
+			var a: Vector3 = q[k]
+			var b: Vector3 = q[k + 1]
+			var cuts := [1.0, 0.60, 0.0] if k == 2 else [1.0, 0.0]
+			for j in cuts.size() - 1:
+				var key: String = ("head" if e == 0 else "tail") if k == 2 and j == 0 and not (cab and e > 0) else "paint"
+				for s: float in [1.0, -1.0]:
+					var c := [Vector3(a.x * cuts[j] * s, a.y, a.z), Vector3(a.x * cuts[j + 1] * s, a.y, a.z), Vector3(b.x * cuts[j + 1] * s, b.y, b.z), Vector3(b.x * cuts[j] * s, b.y, b.z)]
+					if (e == 0) == (s > 0.0):
+						c.reverse()
+					quad(kit, key, c[0], c[1], c[2], c[3], 4)
+	# Door gaps and handles, on the skin.
+	for q: Array in p.seams:
+		for s: float in [1.0, -1.0]:
+			var a := _ring_at(rings, zs, q[0])
+			var b := _ring_at(rings, zs, q[0] + 0.009)
+			for k in 4:
+				var c := [a[k], b[k], b[k + 1], a[k + 1]]
+				for j in 4:
+					c[j] = Vector3((c[j].x + 0.0025) * s, c[j].y, c[j].z)
+				if s < 0.0:
+					c.reverse()
+				quad(kit, "trim", c[0], c[1], c[2], c[3])
+			if q[1] != 0.0:
+				var h := _ring_at(rings, zs, q[0] + q[1])
+				var at: Vector3 = h[3] + Vector3(-0.004, -0.055, 0)
+				block(kit, "paint", Vector3(at.x * s - 0.016, at.y - 0.014, at.z - 0.085), Vector3(at.x * s + 0.016, at.y + 0.012, at.z + 0.085), 0.02, 0.02, 0.004)
+	# The dark underside and the wells behind the wheels.
+	block(kit, "trim", Vector3(-w + 0.24, p.sill - 0.03, -l + 0.14), Vector3(w - 0.24, minf(0.66, r * 2.0 + 0.04), l - 0.14))
+	for s: float in [1.0, -1.0]:
+		block(kit, "trim", Vector3(s * (w - 0.10) - 0.05, p.sill - 0.015, p.axles[0] + r + 0.05), Vector3(s * (w - 0.10) + 0.05, p.sill + 0.05, l if cab else p.axles[1] - r - 0.05))
+	_face(kit, p, rings)
+
+
+## The outline of a body at each place along it, from the sill to the middle of the roof: [places, outlines]. The
+## inside of a cab is made from the same ones, see CabKit.
+static func rings_of(p: Dictionary) -> Array:
 	var l: float = p.l
 	var w: float = p.w
 	var r: float = p.r
@@ -313,68 +378,19 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 		rings.append([
 			Vector3(hw - 0.035, y0, z), Vector3(hw, minf(y1, belt - 0.03), z), Vector3(hw - 0.004, minf(y2, belt - 0.02), z), Vector3(hw - 0.022, belt - 0.035, z), Vector3(side, belt, z),
 			Vector3(in_ - 0.01 * k, roof - 0.085 * k + lift * 0.3, z), Vector3(in_ - 0.075, roof - 0.018 * k + lift * 0.6, z), Vector3(in_ * 0.55, roof + 0.022 * k + lift, z), Vector3(0, roof + 0.032 * k + lift * 1.15, z)])
-	var posts: Array = p.posts
-	for i in rings.size() - 1:
-		var a: Array = rings[i]
-		var b: Array = rings[i + 1]
-		var z := (zs[i] + zs[i + 1]) / 2.0
-		for k in 8:
-			var key := "paint"
-			var g := 1 if k < 3 else (2 if k < 5 else 3)
-			if k == 2 and (z < -l + 0.30 or (z > l - 0.26 and not cab)):
-				key = "head" if z < 0.0 else "tail"
-				g = 5
-				if z < 0.0 and z < -l + 0.015:
-					key = "paint"
-			elif k == 4 and z > p.glass[0] and z < p.glass[1]:
-				key = "glass"
-				g = 6
-				for q: float in posts:
-					if absf(z - q) < 0.034:
-						key = "trim"
-			elif k >= 6 and z > p.screen[0] and z < p.screen[1]:
-				key = "glass"
-				g = 7
-			elif k >= 6 and z > p.back[0] and z < p.back[1] and not p.get("solid", false):
-				key = "glass"
-				g = 8
-			quad(kit, key, a[k], b[k], b[k + 1], a[k + 1], g)
-			quad(kit, key, _mirror(a[k + 1]), _mirror(b[k + 1]), _mirror(b[k]), _mirror(a[k]), g)
-	# The two ends, their outer corners lamps.
-	for e: int in [0, rings.size() - 1]:
-		var q: Array = rings[e]
-		for k in 8:
-			var a: Vector3 = q[k]
-			var b: Vector3 = q[k + 1]
-			var cuts := [1.0, 0.60, 0.0] if k == 2 else [1.0, 0.0]
-			for j in cuts.size() - 1:
-				var key: String = ("head" if e == 0 else "tail") if k == 2 and j == 0 and not (cab and e > 0) else "paint"
-				for s: float in [1.0, -1.0]:
-					var c := [Vector3(a.x * cuts[j] * s, a.y, a.z), Vector3(a.x * cuts[j + 1] * s, a.y, a.z), Vector3(b.x * cuts[j + 1] * s, b.y, b.z), Vector3(b.x * cuts[j] * s, b.y, b.z)]
-					if (e == 0) == (s > 0.0):
-						c.reverse()
-					quad(kit, key, c[0], c[1], c[2], c[3], 4)
-	# Door gaps and handles, on the skin.
-	for q: Array in p.seams:
-		for s: float in [1.0, -1.0]:
-			var a := _ring_at(rings, zs, q[0])
-			var b := _ring_at(rings, zs, q[0] + 0.009)
-			for k in 4:
-				var c := [a[k], b[k], b[k + 1], a[k + 1]]
-				for j in 4:
-					c[j] = Vector3((c[j].x + 0.0025) * s, c[j].y, c[j].z)
-				if s < 0.0:
-					c.reverse()
-				quad(kit, "trim", c[0], c[1], c[2], c[3])
-			if q[1] != 0.0:
-				var h := _ring_at(rings, zs, q[0] + q[1])
-				var at: Vector3 = h[3] + Vector3(-0.004, -0.055, 0)
-				block(kit, "paint", Vector3(at.x * s - 0.016, at.y - 0.014, at.z - 0.085), Vector3(at.x * s + 0.016, at.y + 0.012, at.z + 0.085), 0.02, 0.02, 0.004)
-	# The dark underside and the wells behind the wheels.
-	block(kit, "trim", Vector3(-w + 0.24, p.sill - 0.03, -l + 0.14), Vector3(w - 0.24, minf(0.66, r * 2.0 + 0.04), l - 0.14))
-	for s: float in [1.0, -1.0]:
-		block(kit, "trim", Vector3(s * (w - 0.10) - 0.05, p.sill - 0.015, p.axles[0] + r + 0.05), Vector3(s * (w - 0.10) + 0.05, p.sill + 0.05, l if cab else p.axles[1] - r - 0.05))
-	_face(kit, p, rings)
+	return [zs, rings]
+
+
+## What a body has over its belt line at a place along it, on the strip `k` of its outline: paint, glass or a post.
+static func pane(p: Dictionary, k: int, z: float) -> String:
+	if k == 4 and z > p.glass[0] and z < p.glass[1]:
+		for q: float in p.posts:
+			if absf(z - q) < 0.034:
+				return "trim"
+		return "glass"
+	if k >= 6 and (z > p.screen[0] and z < p.screen[1] or z > p.back[0] and z < p.back[1] and not p.get("solid", false)):
+		return "glass"
+	return "paint"
 
 
 static func _mirror(v: Vector3) -> Vector3:
@@ -429,10 +445,21 @@ static func _face(kit: Dictionary, p: Dictionary, rings: Array) -> void:
 		block(kit, "trim", Vector3(s * 0.34 - 0.27, belt + 0.035, z), Vector3(s * 0.34 + 0.27, belt + 0.052, z + 0.025))
 
 
-static func _car(kit: Dictionary, kind: String) -> void:
-	var l: float = LENGTH[kind] / 2.0
+## The shapes of the bodies, by kind. "truck_cab" is the cab the bucket truck and the ambulance share.
+static func shape(kind: String) -> Dictionary:
+	var l: float = LENGTH.get(kind, 0.0) / 2.0
 	var p := {}
 	match kind:
+		"truck_cab":
+			p = {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.10, "solid": true, "cab": true,
+				"belt": [[-1.45, 1.06], [-1.32, 1.17], [-0.50, 1.32], [1.45, 1.36]],
+				"roof": [[-0.52, 1.31], [-0.22, 1.70], [0.10, 2.04], [0.42, 2.115], [1.20, 2.11], [1.45, 2.05]],
+				"screen": [-0.52, 0.06], "back": [1.41, 1.45], "glass": [-0.18, 1.22], "posts": [0.12], "seams": [[0.13, 0.0], [1.27, -0.14]]}
+		"service":
+			p = {"l": l, "w": 1.0, "sill": 0.30, "r": 0.36, "axles": [-l + 1.0, l - 1.2], "lean": 0.11, "taper": 0.09, "solid": true,
+				"belt": [[-l, 0.92], [-l + 0.14, 1.06], [-l + 0.74, 1.23], [l, 1.26]],
+				"roof": [[-l + 0.58, 1.20], [-l + 1.05, 1.72], [-l + 1.60, 2.30], [-l + 2.1, 2.42], [l - 0.3, 2.42], [l - 0.08, 2.36], [l, 2.28]],
+				"screen": [-l + 0.58, -l + 1.52], "back": [l - 0.05, l], "glass": [-l + 1.05, -l + 2.32], "posts": [], "seams": [[-l + 1.02, 0.0], [-l + 2.32, -0.14], [-l + 3.5, 0.14]]}
 		"sedan", "police":
 			p = {"l": l, "w": 0.915, "sill": 0.20, "r": 0.335, "axles": [-l + 0.90, l - 1.04], "lean": 0.235,
 				"belt": [[-l, 0.66], [-l + 0.25, 0.755], [-l + 1.25, 0.905], [l - 1.2, 0.985], [l - 0.10, 1.00], [l, 0.96]],
@@ -453,6 +480,12 @@ static func _car(kit: Dictionary, kind: String) -> void:
 				"belt": [[-l, 0.90], [-l + 0.14, 1.00], [-l + 0.80, 1.16], [l, 1.20]],
 				"roof": [[-l + 0.62, 1.13], [-l + 1.05, 1.56], [-l + 1.58, 2.02], [-l + 2.1, 2.125], [l - 0.3, 2.12], [l - 0.08, 2.05], [l, 1.98]],
 				"screen": [-l + 0.62, -l + 1.50], "back": [l - 0.05, l], "glass": [-l + 1.05, -l + 2.22], "posts": [], "seams": [[-l + 1.02, 0.0], [-l + 2.20, -0.14], [-l + 3.35, 0.14]]}
+	return p
+
+
+static func _car(kit: Dictionary, kind: String) -> void:
+	var l: float = LENGTH[kind] / 2.0
+	var p := shape(kind)
 	body(kit, p)
 	_wheels(kit, p.w - 0.135, p.r, p.axles)
 	match kind:
@@ -475,10 +508,7 @@ static func _wheels(kit: Dictionary, x: float, r: float, zs: Array, w := 0.225) 
 static func _service(kit: Dictionary) -> void:
 	var l: float = LENGTH.service / 2.0
 	var ax := [-l + 1.0, l - 1.2]
-	body(kit, {"l": l, "w": 1.0, "sill": 0.30, "r": 0.36, "axles": ax, "lean": 0.11, "taper": 0.09, "solid": true,
-		"belt": [[-l, 0.92], [-l + 0.14, 1.06], [-l + 0.74, 1.23], [l, 1.26]],
-		"roof": [[-l + 0.58, 1.20], [-l + 1.05, 1.72], [-l + 1.60, 2.30], [-l + 2.1, 2.42], [l - 0.3, 2.42], [l - 0.08, 2.36], [l, 2.28]],
-		"screen": [-l + 0.58, -l + 1.52], "back": [l - 0.05, l], "glass": [-l + 1.05, -l + 2.32], "posts": [], "seams": [[-l + 1.02, 0.0], [-l + 2.32, -0.14], [-l + 3.5, 0.14]]})
+	body(kit, shape("service"))
 	_wheels(kit, 0.875, 0.36, ax, 0.235)
 	for s: float in [-1.0, 1.0]:
 		block(kit, "stripe", Vector3(s * 1.0 - 0.006, 0.93, -l + 1.55), Vector3(s * 1.0 + 0.006, 1.03, l - 0.10))

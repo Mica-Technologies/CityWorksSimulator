@@ -40,7 +40,7 @@ func _ready() -> void:
 	GameState.truck = self
 	kind = "police"
 	burns = "cruiser"
-	eyes = Vector3(-0.38, 1.36, -0.10)
+	eyes = CabKit.eye(kind)
 	collision_layer = 2
 	collision_mask = 3
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
