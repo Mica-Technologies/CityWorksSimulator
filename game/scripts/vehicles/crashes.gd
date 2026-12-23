@@ -18,6 +18,7 @@ var by_chance: bool = not GameState.automated    # tests set crashes off themsel
 var slick := Callable()              # how much likelier a crash is at a place, in winter
 var held := Callable()               # whether a crash still waits for a dispatcher to send somebody
 var towing := Callable()             # whether a tow truck is on its way to a crash, or at work there
+var kept := Callable()               # whether somebody is still at work at a crash: it stays until they are done
 var _pair := {}                     # two cars about to meet: {a, b, site, t}
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -404,7 +405,7 @@ func _live(e: Dictionary, delta: float) -> void:
 	var far: float = middle(e).distance_to(traffic.focus)
 	var tow: bool = towing.is_valid() and towing.call(e)
 	var over: bool = (e.came > 0.0 and e.t > e.came + e.stay or e.t > 330.0) and not tow
-	if far > 320.0 or over and _unseen(e):
+	if far > 320.0 or over and _unseen(e) and not (kept.is_valid() and kept.call(e)):
 		_close(e)
 
 

@@ -728,7 +728,7 @@ func _arms() -> void:
 		return
 	_begun()
 	truck.arms(true)
-	GameState.toast.emit("The arms are closed round the tires. Now raise it.", "good")
+	GameState.toast.emit("The arms are closed around the tires. Now raise it.", "good")
 
 
 func hook_on(c: Casualty, eye: String) -> void:
@@ -1157,7 +1157,7 @@ func _ropes() -> void:
 		for i in r.size() - 1:
 			if Geometry3D.get_closest_point_to_segment(me, r[i], r[i + 1]).distance_to(me) < 1.0 and i == r.size() - 2:
 				blame(6, "Stood right beside a tight winch rope")
-		if w.straight > 40.0 and is_instance_valid(w.on) and w.eye in ["front", "rear"] and w.out > 5.0 and not at_yard(truck.global_position):
+		if w.straight > 55.0 and is_instance_valid(w.on) and w.eye in ["front", "rear"] and w.out > 5.0 and not at_yard(truck.global_position):
 			_poor("angle", 4, "Pulled a car from too far to the side")
 
 
@@ -1181,7 +1181,7 @@ func _look() -> void:
 	for c in cases:
 		if not is_instance_valid(c) or papers[c].stored or papers[c].goal != "tow":
 			continue
-		if c.where == "road" and at_yard(c.car.global_position) and c.still() and truck.winch.on != c and c.wheels.all(func(w: Dictionary) -> bool: return w.on == null or not (w.on as Object).has_meta("deck")):
+		if c.where == "road" and at_yard(c.car.global_position) and c.still() and truck.winch.on != c and c.wheels.all(func(w: Dictionary) -> bool: return not Casualty.decked(w)):
 			_wait += 0.15
 			if _wait > 2.5:
 				_wait = 0.0
@@ -1377,7 +1377,7 @@ func _bring_back(d: Dictionary) -> void:
 
 
 const GUIDE := [
-	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring around the place. Press {coach} again to go on alone."""],
+	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring around the place. Press {coach} again to go it alone."""],
 	["Before you touch it", """1. Pull up past the car, with your tail to its nose. For a flat or a lockout, park behind it so the truck shields you. "Skip the drive" parks you well.
 2. Light bar on, vest on. Both are behind the cab.
 3. Three triangles up the road, then four cones that slant across the lane. Marks light up on the ground.
@@ -1389,7 +1389,7 @@ const GUIDE := [
 4. Winch it up slowly. Stay clear of the tight rope.
 5. Four straps, one at each wheel. Hold {work} to ratchet them tight.
 6. Bed down flat, then forward, before you drive."""],
-	["The wheel-lift", """For a second car. Lower the bar, reach out, back it up to the tires, and close the arms round them. Raise it and go. If the wheels left on the road are locked, put them on dollies."""],
+	["The wheel-lift", """For a second car. Lower the bar, reach out, back it up to the tires, and close the arms around them. Raise it and go. If the wheels left on the road are locked, put them on dollies."""],
 	["Car won't start", """- Meter on the battery: under 11 volts is flat. Around 12.6 is fine.
 - Good battery and it cranks? Look at the gas gauge.
 - Good battery, gas in the tank, and just a clunk? That's the starter. It comes with you on the bed.

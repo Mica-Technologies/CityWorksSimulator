@@ -137,6 +137,15 @@ clock; a player gets the job on their own list and is done when their report is 
 sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
 waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
 
+**Patients.** `patient.gd` is a person as plain numbers, stepped once a second. One hidden number says how bad the trouble
+is, from 0 to 1: it grows by itself, a right treatment brings it down after a while and a wrong one pushes it up. Heart
+rate, pressure, oxygen, sugar and the rest follow it a little behind, so nothing is scripted and measuring twice shows
+what a treatment did. `medic_kit.gd` has the conditions, treatments, answers and standing orders as tables. Marks: 35 for
+safety, 20 for the right treatment and nothing else, 20 for the diagnosis, 15 for time and 10 for the record. Patients are
+invented adults, nothing graphic is shown or told, and nobody dies: a heart that does not start again is handed over with
+"resuscitation continues at the hospital". The other ambulances are `ems_runs.gd`, the fire engines' driving with
+another vehicle; anything can ask for one with `game.medic.request_ambulance(at, nature)`.
+
 **Adding a job.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.

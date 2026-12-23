@@ -248,7 +248,7 @@ func _lift(c: Casualty) -> bool:
 			if t.hands.held != "":
 				_back()
 				return false
-			_add("arms", false, ["use"], "Close the arms round the tires.", "", "", tr.get_node("Bar"))
+			_add("arms", false, ["use"], "Close the arms around the tires.", "", "", tr.get_node("Bar"))
 			return false
 		_lever("lift", 1.0, "Raise it.")
 		return false
@@ -300,7 +300,7 @@ func _yard() -> void:
 				return
 			_lever("winch", -1.0, "Let it down on the rope.")
 			return
-		if c.wheels.any(func(q: Dictionary) -> bool: return q.on != null and (q.on as Object).has_meta("deck")):
+		if c.wheels.any(func(q: Dictionary) -> bool: return Casualty.decked(q)):
 			_lever("winch", -1.0, "Let it down on the rope.")
 			return
 		_unhook()

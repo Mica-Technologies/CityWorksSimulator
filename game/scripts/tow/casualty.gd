@@ -219,6 +219,17 @@ func _physics_process(delta: float) -> void:
 		"bed": _bed(delta)
 
 
+## What a wheel stands on, or null. The ground there may have been unloaded since.
+static func base_of(w: Dictionary) -> Object:
+	return w.on if is_instance_valid(w.on) else null
+
+
+## Whether a wheel stands on a truck's bed.
+static func decked(w: Dictionary) -> bool:
+	var o := base_of(w)
+	return o != null and o.has_meta("deck")
+
+
 func _road(delta: float) -> void:
 	if car.freeze:
 		return
@@ -230,8 +241,8 @@ func _road(delta: float) -> void:
 	else:
 		_still = 0.0
 	# With every wheel on it, the car goes with the bed.
-	var on: Object = wheels[0].on
-	if on == null or not on.has_meta("deck") or not wheels.all(func(w: Dictionary) -> bool: return w.on == on):
+	var on := base_of(wheels[0])
+	if on == null or not on.has_meta("deck") or not wheels.all(func(w: Dictionary) -> bool: return is_same(base_of(w), on)):
 		return
 	var d: Node3D = on.get_meta("deck")
 	var len_: float = on.get_meta("long")

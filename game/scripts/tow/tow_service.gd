@@ -90,7 +90,9 @@ func _go(r: Dictionary, delta: float) -> void:
 	if r.done:
 		return
 	var c: Traffic.Car = r.truck
-	if c.stopped > 2.0 and c.pos.distance_to(game.crashes.middle(e)) < (60.0 if c.stopped < 15.0 else 160.0):
+	# Nobody hooks up a car while the medics are still at it.
+	var kept: bool = game.crashes.kept.is_valid() and game.crashes.kept.call(e)
+	if not kept and c.stopped > 2.0 and c.pos.distance_to(game.crashes.middle(e)) < (60.0 if c.stopped < 15.0 else 160.0):
 		c.trouble = 1.0
 		r.work += delta
 		if r.work > EACH:

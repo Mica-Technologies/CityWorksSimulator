@@ -326,7 +326,7 @@ func _bar_name() -> String:
 
 
 func _bar_hint() -> String:
-	return "Take the arms off" if _arms.visible else "Close the arms round the tires"
+	return "Take the arms off" if _arms.visible else "Close the arms around the tires"
 
 
 func _controls() -> void:
