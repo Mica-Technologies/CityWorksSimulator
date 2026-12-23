@@ -360,6 +360,8 @@ static func tailgate(p: Dictionary) -> ArrayMesh:
 			_window_frame(s, o, x - 0.004, w - 0.03, w - 0.075)
 		# Stiffeners: along the edge and across, with a grab rail and a riding step.
 		for r: Array in [[0.06, y - 0.05, 0.06, t - 0.08], [0.62, y - 0.60 * k, 0.40, t - 0.05], [1.72, y - 0.35 * k, 1.60, t - 0.50]]:
+			if e > 0.0 and r[0] == 0.62:
+				r = [1.22, y - 0.55 * k, 1.16, t - 0.10]     # behind the window, not across it
 			var a := Vector3(e * (w - 0.04), r[1], z + float(r[0]) * k)
 			var b := Vector3(e * (w - 0.04), r[3], z + float(r[2]) * k)
 			var d := (b - a).normalized()

@@ -527,9 +527,10 @@ func _lie() -> void:
 				await t.pic("cr_pile_%s_%d_%d" % [kind, part * 100, q])
 			t.ok(tr.rig.crush.pile.worst() < 0.06, "%s at %d%%: %d things, nothing inside another: %.3f m" % [kind, part * 100, n, tr.rig.crush.pile.worst()])
 		if kind in ["packmule", "overlord"]:
-			k.press("pack")
+			var no := k.press("pack")
 			for m in 3:
 				await wait(1.6)
+				print("  %s: %s %s, step %d, slide %.2f, sweep %.2f, ram %.2f, faults %s" % [kind, no, k.cycle, k.step, k.slide, k.sweep, k.ram, k.faults])
 				tr.watch.go(0)
 				await t.pic("cr_pile_%s_sweep_%d" % [kind, m])
 		tr.watch.end()
