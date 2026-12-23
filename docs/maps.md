@@ -34,7 +34,8 @@ knows its transformer. With no list there is one substation.
 
 The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
 `node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs
-and emergency lights come out.
+and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store in the same way. Every premises
+with the plan `corner_store` gets its own name over the door, awning and brick from the game.
 
 ## Bicycles
 
