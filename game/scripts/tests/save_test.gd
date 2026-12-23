@@ -500,7 +500,8 @@ func _trade(c: Crew) -> void:
 	ok(c.open.slice(0, waiting.size()).map(_plain) == waiting, "%s: the same calls, the one in hand first" % c.id)
 	_same(c)
 	if c.id != "dispatch":
-		# It can be taken again, from what was read.
+		# It can be taken again, from what was read. How far it had got is for --auto=resume.
+		game.keeper._half = {}
 		c.take(c.open[0])
 		await get_tree().process_frame
 		ok(not c.active.is_empty() and c.spot(c.active).name != "", "%s: the call can be taken again" % c.id)

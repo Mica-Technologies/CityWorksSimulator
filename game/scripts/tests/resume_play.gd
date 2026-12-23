@@ -266,7 +266,7 @@ func leave(id: String) -> void:
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
-		t.ok(_counts(c) == kept, "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
+		t.ok(str(_counts(c)) == str(kept), "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
 		for f: FlagZone in game.main.traffic.flags.values():
 			if f.rules[0].flagged and not drove:
 				t.ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return not game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + 1.0 and q.s - q.length < r.out)), "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
