@@ -369,6 +369,9 @@ func _lot(p: Premises.Place) -> Array:
 				# Clear of the drives, so that others can get in and out.
 				if p.map.get("drives", []).any(func(d: Array) -> bool: return absf(d[0] - x) < 2.6):
 					cost += 12.0
+				# And not across the way out of the bicycle rack.
+				if bikes.racks.has(p.id) and absf(at.x - bikes.racks[p.id][0].x) < Bikes.SLOTS * Bikes.WIDE / 2.0 + 1.7:
+					cost += 12.0
 				if cost < best:
 					at.y = main.world.ground(at, at.y, at.y + 3.0)
 					q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 1.25, 0))
