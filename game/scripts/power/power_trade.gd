@@ -185,7 +185,7 @@ func do(a: Dictionary) -> void:
 	var part: String = a.get("part", "")
 	if part != "":
 		if not Kit.has(part):
-			GameState.toast.emit("You need %s. It's in the truck's bins." % _a(Kit.low(part)), "warn")
+			GameState.toast.emit("You need %s. It's in the truck's bins." % Kit.a(part), "warn")
 			return
 		Kit.draw(part)
 	active.info.get_or_add("did", {})[a.id] = true
@@ -196,10 +196,6 @@ func do(a: Dictionary) -> void:
 		GameState.toast.emit(a.say, "good" if a.tool != "look" else "info")
 	changed.emit()
 	_look()
-
-
-static func _a(n: String) -> String:
-	return ("an " if n.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + n
 
 
 static func _low(s: String) -> String:

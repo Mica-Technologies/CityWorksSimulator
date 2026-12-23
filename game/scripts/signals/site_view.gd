@@ -671,14 +671,14 @@ func _module(m: Usable, i: int) -> void:
 	m.label = func() -> String: return (name_ if _bulb[i] < 0.5 else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, ""))
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
-			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs a %s from the truck" % Kit.low(type)
+			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
 		return "Take the module out"
 	m.second = func() -> void:
 		var l := site.lamps[i]
 		if l.bad == "out":
 			var got := Kit.draw(type)
 			if got.is_empty():
-				GameState.toast.emit("You need a %s." % Kit.low(type), "warn")
+				GameState.toast.emit("You need %s." % Kit.a(type), "warn")
 				return
 			l.bad = str(got.bad.get("lamp", ""))
 			# What comes from the truck is an LED, also where a bulb was.
@@ -783,11 +783,11 @@ func _pucks() -> void:
 		u.reach = 3.0
 		u.hold = 3.0
 		u.part = "det_puck"
-		u.second_hint = func() -> String: return "Core it out and set a new one" if Kit.has("det_puck") else "Needs a %s from the truck" % Kit.low("det_puck")
+		u.second_hint = func() -> String: return "Core it out and set a new one" if Kit.has("det_puck") else "Needs %s from the truck" % Kit.a("det_puck")
 		u.second = func() -> void:
 			var got := Kit.draw("det_puck")
 			if got.is_empty():
-				GameState.toast.emit("You need a %s from the truck." % Kit.low("det_puck"), "warn")
+				GameState.toast.emit("You need %s from the truck." % Kit.a("det_puck"), "warn")
 				return
 			if not GameState.truck.cones or not GameState.truck.can_reach(mid):
 				GameState.deed.emit("no_cones", site, null)
@@ -824,14 +824,14 @@ func _evp_use(root: Node3D, q: int, at: Transform3D) -> void:
 	u.second_hint = func() -> String:
 		if GameState.player.perch.is_empty():
 			return "Needs the bucket"
-		return "Put in a new detector" if Kit.has("evp_detector") else "Needs a %s from the truck" % Kit.low("evp_detector")
+		return "Put in a new detector" if Kit.has("evp_detector") else "Needs %s from the truck" % Kit.a("evp_detector")
 	u.second = func() -> void:
 		if GameState.player.perch.is_empty():
 			GameState.toast.emit("That's twenty feet up. Go up in the bucket.", "warn")
 			return
 		var got := Kit.draw("evp_detector")
 		if got.is_empty():
-			GameState.toast.emit("You need a %s from the truck." % Kit.low("evp_detector"), "warn")
+			GameState.toast.emit("You need %s from the truck." % Kit.a("evp_detector"), "warn")
 			return
 		GameState.deed.emit("pulled", site, ["evp_detector", "Preemption detector", {"stuck": true} if site.evp_bad.has(q) else {}])
 		site.evp_bad.erase(q)

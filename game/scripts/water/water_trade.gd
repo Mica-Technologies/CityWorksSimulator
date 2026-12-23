@@ -291,7 +291,7 @@ func _dig_hint() -> String:
 	if not s.has("clamped"):
 		if not s.has("clean"):
 			return "Clean the pipe and swab the clamp" if Kit.has("chlorine") else "Needs chlorine and swabs from the truck"
-		return "Tighten the clamp" if Kit.has(c) else "Needs a %s from the truck" % Kit.low(c)
+		return "Tighten the clamp" if Kit.has(c) else "Needs %s from the truck" % Kit.a(c)
 	return "Fill the hole and patch the street" if Kit.has("patch") else "Needs cold patch from the truck"
 
 

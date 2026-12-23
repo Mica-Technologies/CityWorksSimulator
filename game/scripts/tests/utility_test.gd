@@ -272,6 +272,10 @@ func _stands(to: Vector3, it: Vector3) -> bool:
 func _power() -> void:
 	var w := game.power
 	await _begin(w)
+	for q: Array in [["LED driver", "an LED driver"], ["RF warning sign", "an RF warning sign"], ["relay", "a relay"], ["overhead camera", "an overhead camera"], ["25 kVA transformer", "a 25 kVA transformer"]]:
+		ok(Kit.an(q[0]) == q[1], "%s, not %s" % [q[1], Kit.an(q[0])])
+	for type: String in w.parts:
+		ok(not Kit.low(type).contains("led ") and not Kit.low(type).contains("kva"), "short names keep their capitals: " + Kit.low(type))
 	for k: String in w.kinds():
 		var j := {}
 		var ms := _cost(5, func() -> void: j.merge(w.make(k), true))
@@ -446,7 +450,11 @@ func _cell() -> void:
 	w._saw("dc", "54.0 V")
 	w._saw("dc", "53.8 V")
 	ok(w.seen.dc == "53.8 V", "any other reading is the newest one")
-	w.give_up()
+	w.active.info.monitor = true
+	var site: CellArt = w.art()
+	for k: String in CellSite.SECTORS:
+		site.cell.rec.sectors[k].locked = true
+	await _up_and_down(w, site, "sector_a")
 	var p := game.player.global_position
 	print("  phone bars: %.2f ms" % _cost(10, func() -> void: (game.cell.world.net as CellNet).phone(p)))
 
@@ -454,6 +462,24 @@ func _cell() -> void:
 func _radio() -> void:
 	await _begin(game.radio)
 	_hour(game.radio, game.radio.world)
+	var w := game.radio
+	w.take(w.make("dish"))
+	await _up_and_down(w, w.world.sites[w.active.where], "dish")
+
+
+## The mast asks how far up, the ladder brings the player there, and back down to the ground.
+func _up_and_down(w: SiteTrade, a: SiteArt, stop: String) -> void:
+	await w.go_to(w.active)
+	w._ladder(a)
+	ok(game.windows.open_ == "ladder", "%s: the ladder asks how far up" % w.id)
+	game.windows.close()
+	w.climb_to(a, stop)
+	var p := game.player
+	ok(p.perch.get("stop", "") == stop and w.did("climbed") == 1, "%s: up at the %s" % [w.id, stop])
+	if p.perch.has("lower"):
+		p.perch.lower.call()
+	ok(p.perch.is_empty() and p.global_position.distance_to(a.global_position) < 40.0, "%s: down again beside the mast" % w.id)
+	w.give_up()
 
 
 ## An hour that is waited out is an hour for the sites as well, and a minute is a minute.
