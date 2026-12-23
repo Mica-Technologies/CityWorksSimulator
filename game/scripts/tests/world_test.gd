@@ -44,6 +44,8 @@ func _ready() -> void:
 	_gives_way()
 	_by_hand()
 	_still_inside()
+	_sets_off()
+	_own_light()
 	_seen_by_loops()
 	_flow()
 	_closed_block()
@@ -293,6 +295,79 @@ func _still_inside() -> void:
 					early += int(traffic._blocked(c, w, true))
 	traffic.driven.clear()
 	check(tried > 50 and held > tried * 0.95 and early == 0, "a player still in a junction is let out: %d of %d, and %d held up too early" % [held, tried, early])
+
+
+## A player at the line with a green light goes before a left turn from across, but only for a moment when they do not go.
+func _sets_off() -> void:
+	var tried := 0
+	var held := 0
+	var ever := 0
+	var red := 0
+	for s: SignalSite in signals.sites.slice(0, 40):
+		var o := Officer.at(traffic, s)
+		o.start()
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				var l := traffic.lane(int(x.id))
+				var w := {}
+				for y: Dictionary in l.next:
+					if y.mv == "L":
+						w = y
+				var h := (l.pts[-1] - l.pts[-2]).normalized()
+				var across: Traffic.Lane = null
+				for id: int in traffic._into[l.to]:
+					var q := traffic.lane(id)
+					if not w.is_empty() and q.edge != l.edge and not q.is_left and (q.pts[-1] - q.pts[-2]).normalized().dot(h) < -0.8 and q.next.any(func(y: Dictionary) -> bool: return y.mv == "T" and traffic._cross(w, y)):
+						across = q
+				if across == null:
+					continue
+				var c := Traffic.Car.new()
+				c.pos = l.pts[-1] - h * 3.0
+				c.dir = h
+				var g := (across.pts[-1] - across.pts[-2]).normalized()
+				traffic.wheels.assign([across.pts[-1] - g * 7.5, g * 6.0])
+				tried += 1
+				for i in o.says.size():
+					o.says[i] = Officer.STOP
+				red += int(traffic._player_sets_off(l, w))
+				for i in o.says.size():
+					o.says[i] = Officer.GO
+				held += int(traffic._yield(c, l, w, 2.0) and c.polite > 0.0)
+				for i in 330:
+					traffic._yield(c, l, w, 2.0)
+				var was := c.polite
+				traffic._yield(c, l, w, 2.0)
+				ever += int(c.polite != was)
+		o.stop()
+	traffic.wheels.clear()
+	check(tried > 20 and held == tried and red == 0, "a left turn lets a player at a green light go first: %d of %d, and %d at a red one" % [held, tried, red])
+	check(ever == 0, "but not for ever: %d" % ever)
+
+
+## The left signal is on to pull out from a stop too: it does not make the arrow the light of a lane that goes straight on.
+func _own_light() -> void:
+	var bus := CityBus.make("forty", 1)
+	bus.set_physics_process(false)
+	add_child(bus)
+	var w := BusWatch.new()
+	w.bus = bus
+	w.traffic = traffic
+	var tried := 0
+	var wrong := 0
+	for s: SignalSite in signals.sites:
+		for a: Dictionary in s.approaches:
+			if int(a.leftPhase) == 0:
+				continue
+			for x: Dictionary in a.lanes:
+				w.lane = traffic.lane(int(x.id))
+				if w.lane.is_left or w.lane.next.any(func(y: Dictionary) -> bool: return y.mv == "L"):
+					continue
+				tried += 1
+				bus.sys.turn = -1
+				var with := w.light()
+				wrong += int(with != s.aspect(a, false) or with == "GA")
+	bus.free()
+	check(tried > 100 and wrong == 0, "a bus that goes straight on goes by its own light: %d wrong of %d" % [wrong, tried])
 
 
 ## A signal knows that a player waits there: every lane's detector at the line sees what they sit in, and only that lane's.

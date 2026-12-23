@@ -31,6 +31,7 @@ class Car:
 	var stopped := 0.0
 	var waited := 0.0               # at a stop line, since it stopped there
 	var owed := 0.0                 # seconds left in which a left turn that has waited may still finish
+	var polite := 0.0     # seconds it has let a player go first who stands at a green light
 	var pos := Vector3.ZERO
 	var dir := Vector3.FORWARD
 	var steer := Vector3.ZERO       # the front axle, which follows the lane
@@ -1276,6 +1277,12 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		return left < c.v * c.v / 5.0 + 6.0
 	if _blocked(c, w, false) or _player_comes(c, l, w):
 		return true
+	if w.mv == "L" and not wheels.is_empty():
+		if not _player_sets_off(l, w):
+			c.polite = 0.0
+		elif c.polite < 5.0:
+			c.polite += STEP
+			return true
 	for id: int in _into[l.to]:
 		if id == c.lane:
 			continue
@@ -1301,6 +1308,24 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 				continue    # each waits for the other for ever
 			var t := (o.length - a.s) / maxf(a.v, 1.5)
 			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way):
+				return true
+	return false
+
+
+## Whether a player stands at a line across from here, or creeps up to it, with a green light.
+func _player_sets_off(l: Lane, w: Dictionary) -> bool:
+	for id: int in _into[l.to]:
+		var o := lane(id)
+		if o.edge == l.edge or o.site == null or o.is_left:
+			continue
+		var end := o.pts[-1]
+		var h := (end - o.pts[-2]).normalized()
+		for i in range(0, wheels.size(), 2):
+			var to := end - wheels[i] - wheels[i + 1]
+			var ahead := to.dot(h)
+			if ahead < -4.0 or ahead > 12.0 or absf(to.y) > 4.0 or (to - h * ahead).length_squared() > 4.0 or wheels[i + 1].normalized().dot(h) < 0.8:
+				continue
+			if _shown(o) in ["G", "GA"] and o.next.any(func(x: Dictionary) -> bool: return x.mv != "L" and _cross(w, x)):
 				return true
 	return false
 

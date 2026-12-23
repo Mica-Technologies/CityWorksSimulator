@@ -115,11 +115,12 @@ func _measure() -> void:
 	s = lane.length - left
 
 
-## Which light the driver of this lane has: "G", "GA", "Y", "R", "FY", "FR", "FYB", "" for dark, or "none".
+## Which light the driver of this lane has. The left signal is on to pull out from a stop too, so the arrow counts only where
+## the lane goes left: "G", "GA", "Y", "R", "FY", "FR", "FYB", "" for dark, or "none".
 func light() -> String:
 	if lane == null or lane.site == null or lane.ap.is_empty():
 		return "none"
-	return lane.site.aspect(lane.ap, lane.is_left or (bus.sys.turn < 0 and int(lane.ap.get("leftPhase", 0)) > 0))
+	return lane.site.aspect(lane.ap, lane.is_left or (bus.sys.turn < 0 and int(lane.ap.get("leftPhase", 0)) > 0 and lane.next.any(func(w: Dictionary) -> bool: return w.mv == "L")))
 
 
 ## What an officer who directs traffic by hand tells this lane: Officer.STOP, GO, HOLD, or "" for nothing.
