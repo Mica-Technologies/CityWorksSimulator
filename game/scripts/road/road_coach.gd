@@ -39,7 +39,7 @@ func _place(k: String) -> Vector3:
 
 
 static func a(k: String) -> String:
-	return {"striper": "the line striper", "saw": "the saw", "plate": "the plate compactor", "shovel": "the shovel", "blower": "the blower", "tack": "the tack sprayer", "sealer": "the sealant wand", "gun": "the paint gun", "wire": "the loop wire", "face": "a new sign face", "driver": "the post driver", "template": "the template", "post": "a new post", "cone": "the cones", "ahead": "the ROAD WORK AHEAD signs", "right": "the RIGHT LANE CLOSED sign", "scrap": "the broken sign"}.get(k, k)
+	return {"striper": "the line striper", "saw": "the saw", "plate": "the plate compactor", "shovel": "the shovel", "blower": "the blower", "tack": "the tack sprayer", "sealer": "the sealant wand", "gun": "the paint gun", "wire": "the loop wire", "face": "a new sign face", "driver": "the post driver", "template": "the template", "post": "a new post", "cone": "the cones", "onelane": "the ONE LANE ROAD signs", "flagger": "the flagger signs", "merge": "the lane ends sign", "ahead": "the ROAD WORK AHEAD signs", "right": "the RIGHT LANE CLOSED sign", "scrap": "the broken sign"}.get(k, k)
 
 
 ## Gets a tool into the hands, by way of the truck. True when it is there.
@@ -67,7 +67,10 @@ func _make() -> void:
 	var c := road()
 	var h := c.hands
 	var t := c.truck
-	if t.driver == null and crew.far(_job) > 45.0 or t.driver != null and crew.far(_job) > 16.0 or not is_instance_valid(c._scene):
+	if t.driver != null and crew.far(_job) > 16.0 and by_zone(c.zone):
+		_add("out", false, ["press", "{use}  get out"], "Stop by the next mark, off to the side, and get out.")
+		return
+	if t.driver == null and crew.far(_job) > 45.0 and not by_zone(c.zone) or t.driver != null and crew.far(_job) > 16.0 or not is_instance_valid(c._scene):
 		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
 		return
 	if t.driver != null:
@@ -93,13 +96,19 @@ func _make() -> void:
 
 func _set_out() -> void:
 	var z := road().zone
-	for k: String in ["ahead", "right", "cone"]:
-		var m := z.missing(k)
-		if m.is_empty():
-			continue
+	var signs := z.missing("sign")
+	var left := signs if not signs.is_empty() else z.missing()
+	if not left.is_empty():
+		var m: Dictionary = left[0]
+		for q: Dictionary in left:
+			if q.kind == road().hands.held:
+				m = q
+				break
+		var k: String = m.kind
 		if not _hold(k, "Signs go out first: drivers need to know before they get there." if k != "cone" else "Six at a time."):
 			return
-		_add("set_" + k, false, ["put"], {"ahead": "Stand a ROAD WORK AHEAD sign on its mark.", "right": "Stand the RIGHT LANE CLOSED sign on its mark.", "cone": "Set a cone on its mark. %d to go." % m.size()}[k], {"ahead": "One for each direction, behind the curb, facing the cars.", "right": "", "cone": "The slanted row closes the lane little by little."}[k], "", m[0].at + Vector3(0, 0.3, 0))
+		var why := "The slanted row closes the lane little by little." if k == "cone" else ("%s apart on this street, and facing the cars." % ZonePlan.feet(ZonePlan.apart(z.g.mph, z.g.rural)) + far_off(m.at))
+		_add("set_" + k, false, ["put"], "Set a cone on its mark. %d to go." % left.size() if k == "cone" else "Stand the %s sign on its mark." % ZoneModels.short(k), why, "", m.at + Vector3(0, 0.3, 0))
 		return
 	# Something stands where it should not.
 	if not z.loose.is_empty():
@@ -119,7 +128,7 @@ func _tidy() -> void:
 		if c.wet() > 0.0:
 			_add("dry", false, ["wait", "Wait"], "Wait until the paint is dry.", "Fast-drying paint takes about a minute. Before that, the first tire would track it down the street.")
 			return
-		for k: String in ["cone", "ahead", "right"]:
+		for k: String in ["cone", "ahead", "right", "onelane", "flagger", "merge"]:
 			var best: Node3D = null
 			for n: Node3D in c.zone._all():
 				if n.get_meta("kind") == k and (best == null or n.global_position.distance_to(game.player.global_position) < best.global_position.distance_to(game.player.global_position)):

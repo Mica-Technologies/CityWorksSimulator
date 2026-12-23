@@ -25,13 +25,13 @@ static func make(t: Traffic, edge: int, from: float, to: float, before: float) -
 	var o := HandPost.new()
 	o.traffic = t
 	var e: Dictionary = t.net.edges[edge]
-	for side in [1, 0]:
+	for side in [0, 1]:         # those who drive from a to b first: `from` is their end
 		var ids: Array = t._of_edge.get(edge * 2 + side, [])
 		if ids.is_empty():
 			continue
 		var w := {"lanes": {}, "clear": {}, "heading": Vector3.ZERO, "name": ""}
-		var a := spot_(e, from if side == 1 else to)
-		var b := spot_(e, to if side == 1 else from)
+		var a := spot_(e, from if side == 0 else to)
+		var b := spot_(e, to if side == 0 else from)
 		for id: int in ids:
 			var l := t.lane(id)
 			w.lanes[id] = maxf(5.0, along(l, a) - before)

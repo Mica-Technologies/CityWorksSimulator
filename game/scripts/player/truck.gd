@@ -20,6 +20,7 @@ var world: World
 var _view: MultiMesh
 var _boom: Node3D
 var _cones: Node3D
+var zone_maker := Callable()                  # lays out a whole work zone instead of the row of cones, or returns null
 var _face := Vector3.FORWARD         # the way the bucket faces
 var _way := Vector3.INF             # where the bucket is going by itself
 var _engine := AudioStreamPlayer3D.new()
@@ -248,15 +249,21 @@ var hole := Vector3.INF
 
 func set_cones(on: bool) -> void:
 	cones = on
-	if _cones:
+	if _cones is WorkZone:
+		(_cones as WorkZone).clear()
+	elif _cones:
 		_cones.queue_free()
-		_cones = null
+	_cones = null
 	if _closed >= 0:
 		traffic.closed.erase(_closed)
 		_closed = -1
 	if not on:
 		return
 	GameState.deed.emit("cones", null, true)
+	if zone_maker.is_valid():
+		_cones = zone_maker.call()
+		if _cones:
+			return
 	_cones = Node3D.new()
 	_cones.top_level = true
 	add_child(_cones)
