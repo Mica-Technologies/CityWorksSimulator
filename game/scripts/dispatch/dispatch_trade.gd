@@ -426,6 +426,9 @@ func send(c: Dictionary, type: String, who: Array, prio := 0) -> void:
 	for u: Unit in gone:
 		if u.channel == "":
 			_write("City works", "Dispatch", "%s, %s, %s." % [u.name, c.jobs.get(u.kind, {}).get("title", c.title if type == "assist" else Incidents.title(type)).to_lower(), c.place.trim_suffix(".")])
+	# An ambulance is seen in the street too: on its own calls, and wherever somebody is hurt or there is a fire.
+	if type == "fire" or c.facts.has("hurt") or gone.any(func(u: Unit) -> bool: return u.kind == "Medic"):
+		game.medic.request_ambulance(c.at, "fire" if type == "fire" else "crash")
 	helper.saw("send")
 
 
