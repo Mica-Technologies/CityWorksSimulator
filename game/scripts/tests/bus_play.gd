@@ -420,9 +420,11 @@ func _ahead() -> float:
 	var out := INF
 	# Over to one side only when nobody is beside it there.
 	var over: float = (b.global_basis.inverse() * (pilot.place(pilot.at + 9.0)[0] - b.global_position)).x
+	# From a stand it takes a while to get over, so it waits for a longer gap behind.
+	var gap := 4.5 if b.speed < 2.0 else 1.0
 	for a: Traffic.Car in game.main.traffic.cars:
 		var by := b.global_basis.inverse() * (a.pos - b.global_position)
-		if absf(over) > 0.9 and by.x * over > 0.0 and absf(by.x) < 5.0 and by.z > -b.half() - 3.0 and by.z < b.half() + 3.0 + a.v and (a.v > 0.5 or by.z < 2.0):
+		if absf(over) > 0.9 and by.x * over > 0.0 and absf(by.x) < 5.0 and by.z > -b.half() - 3.0 and by.z < b.half() + 3.0 + a.v * gap and (a.v > 0.5 or by.z < 2.0):
 			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + 1.0
 	for a: Traffic.Car in game.main.traffic.cars:
 		var to := b.global_basis.inverse() * (a.pos - b.global_position)
