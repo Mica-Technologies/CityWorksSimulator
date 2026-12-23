@@ -131,6 +131,7 @@ func drive_(kind: String, at: Array = []) -> void:
 	size = kind
 	bus = CityBus.make(kind, FLEET[kind])
 	bus.traffic = game.main.traffic
+	bus.sky = game.main.sky
 	bus.world = game.main.world
 	game.add_child(bus)
 	if not at.is_empty():
@@ -243,7 +244,7 @@ func _close_street(j: Dictionary, q: Dictionary) -> bool:
 		order = order.slice(order.size() / 2) + order.slice(0, order.size() / 2)
 	for i: int in order:
 		var k := TransitNet.key(legs[i])
-		var shut := net.narrow.duplicate()
+		var shut := net.narrow.merged(net.tight)
 		shut[k] = true
 		if net.edge_length(legs[i][0]) < 60.0:
 			continue
@@ -260,7 +261,7 @@ func _close_street(j: Dictionary, q: Dictionary) -> bool:
 			var far := 0.0
 			for g: Array in round_:
 				far += net.edge_length(g[0])
-			if round_.is_empty() or far > 2600.0 or round_.any(func(g: Array) -> bool: return TransitNet.key(g) != TransitNet.key(legs[i - 1]) and TransitNet.key(g) != TransitNet.key(legs[m]) and legs.slice(0, i).any(func(x: Array) -> bool: return TransitNet.key(x) == TransitNet.key(g))):
+			if round_.is_empty() or not net.roomy(round_) or far > 2600.0 or round_.any(func(g: Array) -> bool: return TransitNet.key(g) != TransitNet.key(legs[i - 1]) and TransitNet.key(g) != TransitNet.key(legs[m]) and legs.slice(0, i).any(func(x: Array) -> bool: return TransitNet.key(x) == TransitNet.key(g))):
 				continue
 			# Stops on the blocks that are left out as well.
 			var out := []
@@ -351,6 +352,16 @@ func short_of(s: Dictionary, back: float) -> Array:
 	var at: Vector3 = q[0]
 	at.y = game.main.world.ground(at, at.y, at.y + 2.0)
 	return [at, Vector3(q[1].x, 0, q[1].z).normalized()]
+
+
+## The riders who wait, the barricades of a detour, and the bus with everybody aboard: see Works.
+func scenery() -> Array:
+	return super() + (_things + [riders]).filter(func(n: Variant) -> bool: return is_instance_valid(n) and n is Node3D)
+
+
+## Nobody drives through a barricade.
+func in_the_way() -> Array:
+	return _things.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n is StaticBody3D).map(func(n: Node3D) -> Array: return [n.global_position, 1.6, true])
 
 
 func late_by() -> float:

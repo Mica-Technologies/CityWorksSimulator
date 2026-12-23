@@ -31,8 +31,11 @@ var _stopped := 0.0
 var _jolt := 0.0
 var _rim := MeshInstance3D.new()
 var _dash: Label3D
+var sky: SkyDome                     # what lights the mirrors
+var mirrors := true                 # whether they show anything: only a measurement turns them off
 var _glasses: Array = []             # [viewport, camera, place, turn]
-var _odd := 0
+var _odd := 0                        # which mirror is next
+var _glass_t := 0.0                  # and when, in seconds
 var _spin := 0.0
 var _points := {}
 var _was_turn := 0.0
@@ -41,7 +44,7 @@ var _hiss := false
 
 static func make(size: String, number := 0) -> CityBus:
 	var b := CityBus.new()
-	b.kind = "bus"
+	b.kind = "city_bus"
 	b.burns = "bus"
 	b.fleet = number
 	b.rig = BusRig.make(size)
@@ -217,7 +220,9 @@ func _cab() -> void:
 		add_child(v)
 		var c := Camera3D.new()
 		c.fov = 42.0
-		c.far = 120.0
+		c.far = 100.0
+		v.positional_shadow_atlas_size = 0      # no lamp shadows in there
+		v.mesh_lod_threshold = 4.0
 		v.add_child(c)
 		var mi := MeshInstance3D.new()
 		var qm := QuadMesh.new()
@@ -494,14 +499,20 @@ func _sit() -> void:
 	pl.cam.global_transform = Transform3D(b.orthonormalized(), rig.to_global(rig.eye()) + global_basis.y * 0.002 * sin(Time.get_ticks_msec() * 0.05))
 	_rim.rotation = Vector3(-0.95, 0, 0)
 	_rim.rotate_object_local(Vector3.BACK, smooth.steer * 7.0)
-	# One mirror a frame, turn about.
-	_odd = (_odd + 1) % 4
+	# One mirror at a time, turn about, 30 pictures a second between them and never two frames running.
+	_glass_t -= get_process_delta_time()
+	var next := -1
+	if _glass_t <= 0.0:
+		_glass_t = maxf(_glass_t + 1.0 / 30.0, get_process_delta_time() * 1.5)
+		_odd = 1 - _odd
+		next = _odd
 	for i in _glasses.size():
 		var g: Array = _glasses[i]
 		var see: bool = pl._yaw < (0.6 if i == 0 else 1.7) and pl._yaw > (-1.7 if i == 0 else -0.6)
 		(g[4] as Node3D).visible = see
-		(g[0] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE if see and _odd == i * 2 and GameState.quality > 0 else SubViewport.UPDATE_DISABLED
-		if see:
+		(g[0] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE if see and mirrors and next == i and GameState.quality > 0 else SubViewport.UPDATE_DISABLED
+		if see and next == i:
+			(g[1] as Camera3D).environment = sky.plain() if sky else null
 			(g[1] as Camera3D).global_transform = rig.global_transform * Transform3D(Basis(Vector3.UP, PI + float(g[3])) * Basis(Vector3.RIGHT, -0.12), g[2] + Vector3(signf(g[2].x) * 0.02, 0.0, 0.03))
 	if pl.frozen:
 		return

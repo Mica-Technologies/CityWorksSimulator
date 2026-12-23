@@ -253,6 +253,23 @@ func refresh() -> void:
 		lens.auto_exposure_max_sensitivity = 130.0
 
 
+var _plain: Environment
+var _plain_at := -100000
+
+## The same light and haze without what only shows in a big picture: for mirrors and small screens, which are drawn on
+## their own. It is made afresh every two seconds, as the light changes.
+func plain() -> Environment:
+	if Time.get_ticks_msec() - _plain_at > 2000:
+		_plain_at = Time.get_ticks_msec()
+		_plain = env.duplicate()
+		_plain.ssao_enabled = false
+		_plain.ssil_enabled = false
+		_plain.ssr_enabled = false
+		_plain.volumetric_fog_enabled = false
+		_plain.glow_enabled = false
+	return _plain
+
+
 func night() -> float:
 	return 1.0 - smoothstep(0.14, 0.45, daylight)
 
