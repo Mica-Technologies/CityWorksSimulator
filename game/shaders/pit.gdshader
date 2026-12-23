@@ -13,6 +13,9 @@ uniform float crack = 1.0;
 uniform float clamp_on = 0.0;
 uniform bool round_ = false;
 uniform bool sewer = false;
+uniform bool ragged = false;                  // a hole the traffic made, not a saw
+uniform bool lid = false;                     // the floor is an iron cover
+uniform vec3 floor_color : source_color = vec3(0.0);
 uniform vec3 pipe_color : source_color = vec3(0.16, 0.12, 0.10);
 
 varying vec3 at;
@@ -35,6 +38,7 @@ void fragment() {
 	vec3 d = normalize(at - eye);
 	vec3 p = at;
 	if (round_ && length(p.xz) > half_size.x) discard;
+	if (ragged && length(p.xz / half_size) > 0.72 + 0.26 * noise(p.xz * 6.0 + 3.0)) discard;
 	// To the walls and the floor.
 	float t = (-depth - p.y) / min(d.y, -0.001);
 	vec3 n = vec3(0.0, 1.0, 0.0);
@@ -53,7 +57,7 @@ void fragment() {
 	float g = noise(uv * 9.0) * 0.6 + noise(uv * 31.0) * 0.4;
 	vec3 col;
 	float rough = 0.95, metal = 0.0;
-	if (round_) {
+	if (round_ && sewer) {
 		// Brick, with a channel along the floor.
 		vec2 k = vec2(atan(h.x, h.z) * half_size.x / 0.21, h.y / 0.075);
 		k.x += 0.5 * mod(floor(k.y), 2.0);
@@ -66,8 +70,14 @@ void fragment() {
 		col = y < 0.13 ? vec3(0.045) : (y < 0.42 ? vec3(0.24, 0.21, 0.17) * (0.5 + noise(uv * 46.0)) : vec3(0.15, 0.095, 0.055));
 		col *= 0.65 + 0.6 * g;
 	}
+	if (n.y > 0.5 && floor_color.r > 0.0) col = floor_color * (0.6 + 0.8 * g);
+	if (lid && n.y > 0.5) {
+		vec2 q = fract(h.xz * 14.0) - 0.5;
+		col = vec3(0.075, 0.07, 0.066) * (0.7 + 0.9 * step(0.12, min(abs(q.x), abs(q.y))));
+		rough = 0.55; metal = 0.6;
+	}
 	// The pipe along z.
-	if (!round_) {
+	if (!round_ && pipe_r > 0.001) {
 		vec2 o = p.xy - vec2(0.0, -pipe_y), e = d.xy;
 		float a = dot(e, e), b = dot(o, e);
 		float zc = 0.0;

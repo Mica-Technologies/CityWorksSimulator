@@ -1,5 +1,5 @@
 class_name WaterTrade
-extends Crew
+extends StreetCrew
 ## The water department: breaks in the mains, hydrants, houses with no water, brown water, leaks nobody can
 ## see, and sewers that back up. The water runs as WaterNet has it, so a valve closed by mistake takes water
 ## from somebody, and a main opened too fast makes trouble elsewhere.
@@ -8,16 +8,12 @@ const CLASSES := [["Light blue", 1500.0, Color(0.25, 0.55, 0.85), "AA"], ["Green
 const NEAR := 34.0
 
 var net := WaterNet.new()
-var things := {}                     # what stands at the job, by name
-var at_job := false                  # it has been built
 var dir := {}                        # what is being turned -> +1 to open it, -1 to close it
 var diffuser := {}                   # hydrants with one on
 var _handles := {}                   # Usables at the valves and hydrants near the player
 var _gushes := {}                    # hydrant -> Gush
 var _slow := 0.0
 var _fast := 0.0
-var _ground := Node3D.new()
-var _hidden := []                    # props of the map taken away for the job
 var _ear := AudioStreamPlayer.new()
 var hears := 0.0                     # what the listening stick hears, 0 to 100
 
@@ -60,7 +56,6 @@ func _wire() -> void:
 	_ear.stream = Sounds.hose()
 	_ear.volume_db = -80.0
 	add_child(_ear)
-	add_child(_ground)
 
 
 func outfit() -> void:
@@ -179,11 +174,6 @@ func _pipe() -> int:
 	return active.info.pipe
 
 
-func _drop(at: Vector3) -> Vector3:
-	at.y = game.main.world.ground(at, at.y, at.y + 4.0)
-	return at
-
-
 # ---------------------------------------------------------------- the scene
 
 func _set_the_scene() -> void:
@@ -206,19 +196,10 @@ func _set_the_scene() -> void:
 
 
 func _clear_the_scene() -> void:
-	for n: Variant in things.values():
-		if is_instance_valid(n):
-			n.queue_free()
-	things.clear()
-	for q: Array in _hidden:
-		if is_instance_valid(q[0]):
-			(q[0] as MultiMesh).set_instance_transform(q[1], q[2])
-	_hidden.clear()
+	_tidy()
 	net.reset()
 	diffuser.clear()
 	dir.clear()
-	at_job = false
-	game.truck.hole = Vector3.INF
 	for h: Usable in _handles.values():
 		h.queue_free()
 	_handles.clear()
@@ -258,42 +239,10 @@ func _build() -> void:
 			_stand("ring", ring, net.hydrant_at(i.hyd[0]) + Vector3(0, 0.66, 0))
 
 
-func _stand(name_: String, n: Node3D, at: Vector3) -> Node3D:
-	things[name_] = n
-	add_child(n)
-	n.global_position = at
-	return n
-
-
 func _gush(name_: String, at: Vector3) -> Gush:
 	var g := Gush.new()
 	_stand(name_, g, at + Vector3(0, 0.03, 0))
 	return g
-
-
-func _use(name_: String, at: Vector3, size: Vector3, label: Variant, act := Callable(), hint: Variant = "", second := Callable(), second_hint: Variant = "", hold := 0.0) -> Usable:
-	# A job that has just been closed has nothing more to say.
-	var live := func(what: Variant) -> Variant: return (func() -> String: return "" if active.is_empty() else what.call()) if what is Callable else what
-	var u := Usable.make(_ground, at, size, live.call(label), act, live.call(hint))
-	u.second = second
-	u.second_hint = live.call(second_hint)
-	u.hold = hold
-	u.reach = 3.0
-	things[name_] = u
-	return u
-
-
-## A thing the map put there goes out of sight for the length of the job.
-func _hide(prefab: String, at: Vector3) -> void:
-	var mesh: Mesh = game.main.world._prefabs[prefab]
-	for n: MultiMeshInstance3D in game.main.world.find_children("*", "MultiMeshInstance3D", true, false):
-		if n.multimesh == null or n.multimesh.mesh != mesh:
-			continue
-		for k in n.multimesh.instance_count:
-			var t := n.multimesh.get_instance_transform(k)
-			if Vector2(t.origin.x - at.x, t.origin.z - at.z).length() < 0.5:
-				_hidden.append([n.multimesh, k, t])
-				n.multimesh.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.origin - Vector3(0, 3, 0)))
 
 
 # --- digging
@@ -392,15 +341,6 @@ func _dig() -> void:
 	_noise(i.at, "rattle")
 
 
-func _noise(at: Vector3, what: String) -> void:
-	var a := AudioStreamPlayer3D.new()
-	a.stream = Sounds.small(what)
-	add_child(a)
-	a.global_position = at
-	a.play()
-	a.finished.connect(a.queue_free)
-
-
 func _flooded() -> bool:
 	return net.losses.get(_pipe(), 0.0) > 0.0 and net.fed(_pipe())
 
@@ -439,15 +379,8 @@ func _pit(at: Vector3) -> void:
 	heap.global_rotation.y = m.global_rotation.y
 
 
-## Turned along the street, and as steep as it is there.
 func _lie(n: Node3D) -> void:
-	var d: Vector3 = net.along(_pipe(), active.info.s)[1]
-	var at := n.global_position
-	var r := d.cross(Vector3.UP)
-	var w: World = game.main.world
-	var f := Vector3(d.x * 1.6, w.ground(at + d * 0.8, at.y, at.y + 1.0) - w.ground(at - d * 0.8, at.y, at.y + 1.0), d.z * 1.6).normalized()
-	var x := Vector3(r.x * 1.2, w.ground(at + r * 0.6, at.y, at.y + 1.0) - w.ground(at - r * 0.6, at.y, at.y + 1.0), r.z * 1.2).normalized()
-	n.global_basis = Basis(x, x.cross(-f).normalized() * -1.0 if x.cross(-f).y < 0.0 else x.cross(-f).normalized(), -f).orthonormalized()
+	_lie_on(n, net.along(_pipe(), active.info.s)[1])
 
 
 # --- a house
@@ -577,10 +510,7 @@ func _fit_flange() -> void:
 		return
 	i.step.up = true
 	net.losses.erase(_pipe())
-	for q: Array in _hidden:
-		if is_instance_valid(q[0]):
-			(q[0] as MultiMesh).set_instance_transform(q[1], q[2])
-	_hidden.clear()
+	_unhide()
 	for k: String in ["fallen", "hydrant"]:
 		things[k].queue_free()
 		things.erase(k)
@@ -991,9 +921,9 @@ func _gauge_face() -> void:
 	var key: String = u.info.get("turn", "")
 	if key.begins_with("h"):
 		var h := int(key.substr(1))
-		game.player.reading = "%d psi" % (0 if net.hyd_shut.has(h) else roundi(net.psi(int(net.hydrants[h][5]), net.hydrants[h][1])))
+		idle_reading = "%d psi" % (0 if net.hyd_shut.has(h) else roundi(net.psi(int(net.hydrants[h][5]), net.hydrants[h][1])))
 	elif things.get("meter") == u and active.info.step.has("lid"):
-		game.player.reading = "%d / %d psi" % [roundi(_in()), roundi(_in() if active.info.meter == "good" else 0.0)]
+		idle_reading = "%d / %d psi" % [roundi(_in()), roundi(_in() if active.info.meter == "good" else 0.0)]
 
 
 func card_line(j: Dictionary) -> String:

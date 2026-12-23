@@ -49,6 +49,10 @@ func _go() -> void:
 		await AlarmTest.new(self).call(part)
 	elif part in ["net_host", "net_join"]:
 		await NetTest.new(self).call(part.trim_prefix("net_"))
+	elif part.begins_with("paving"):
+		GameState.trade = "paving"
+		await game.begin("practice")
+		await PavingTest.new(self).call_(part)
 	elif part.begins_with("water"):
 		GameState.trade = "water"
 		await game.begin("practice")

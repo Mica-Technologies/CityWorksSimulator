@@ -1,0 +1,951 @@
+class_name PavingTrade
+extends StreetCrew
+## A paving company in the industrial quarter: whole lanes milled and laid again with the big machines, and the
+## small work between: potholes, trench patches, cracks and sunken manholes. Hot mix does not wait. What is not
+## rolled while it is hot never gets tight, and comes up again in its second winter.
+
+const LOCAL := ["local", "collector", "side", "minor", "industrial"]
+const HOLES := {
+	"pothole": {"size": Vector2(1.1, 1.3), "deep": 0.11, "lifts": 1, "clean": "Blow it out until it is dry", "cut": "Saw the edges square"},
+	"trench": {"size": Vector2(1.7, 2.4), "deep": 0.17, "lifts": 2, "clean": "Dig out the cold patch and tamp the gravel", "cut": "Saw a foot back into sound pavement"},
+}
+const RISERS := {"riser_10": 1.0, "riser_15": 1.5, "riser_20": 2.0}
+
+var lay: Lay
+var rigs := {}                       # kind -> Rig
+var riding: Rig = null
+var lane := -1
+var _dump: MeshInstance3D
+var _dump_s := 0.0
+var _dump_to := 0.0
+var _cone_row: MeshInstance3D
+var _leaving := []
+
+
+func _init() -> void:
+	id = "paving"
+	title = "Paving"
+	icon = "road"
+	company = "Stonewick Paving"
+	home = "paving"
+	blurb = "Milling, paving and rolling, and every pothole in between."
+	pitch = "Drive the milling machine, the sweeper, the tack truck, the paver and the roller, one after the other, down a lane you have closed. Check the mix when it comes, and roll it while it is hot. Between the big jobs there are potholes, trenches, cracks and manholes."
+	channel = "City works"
+	levels = ["Laborer", "Rake hand", "Roller operator", "Screed operator", "Foreman"]
+	tools = ["Hands", "", "Thermometer and gauge"]
+	vehicle = "truck"
+	parts = {
+		"hot_mix": ["Hot mix, from the insulated box", 38, 8], "tack_can": ["Tack coat, can and brush", 16, 6], "joint_seal": ["Joint sealer", 22, 6], "crack_seal": ["Rubber crack sealer, block", 19, 10],
+		"riser_10": ["Manhole riser, 1 inch", 62, 2], "riser_15": ["Manhole riser, 1 1/2 inch", 66, 2], "riser_20": ["Manhole riser, 2 inch", 71, 2],
+		"screed_fuse": ["Fuse, 30 amp", 3, 6], "igniter": ["Screed burner igniter", 58, 2],
+	}
+	guide = [
+		["Mill and fill", "The order never changes. Mill off the worn surface. Sweep it until no dust is left. Spray tack coat and let it break, which means that it goes from brown to black. Lay the mat. Roll it."],
+		["Tack coat", "Tack is the glue between the old pavement and the new. On dust it sticks to the dust. Paved over while it is still brown, it lets the mat slide. It breaks in a few minutes on a warm day."],
+		["The mix", "It leaves the plant at about 325°F and should reach the paver between 285 and 325. Put the thermometer into every load. Below about 250 it will not get tight, however long you roll it: send it back."],
+		["The paver", "Heat the screed before you start, or it drags the mat and tears it. Then keep moving, slowly and steadily. Speed tears the mat, and a stop leaves a bump."],
+		["Rolling", "Fresh behind the screed the mat has about 80 percent of the weight it would have with no air in it. Rolling brings it to between 92 and 97. Every pass over 220°F counts double. Below 175°F it does nothing but break stones. Keep the drums wet, or they pick the mat up."],
+		["The gauge", "Test in three places at least, well apart. Under 92 percent, water gets in. Over 97 there is no room left for the binder on a hot day, and the wheels make ruts."],
+		["Potholes", "Throw-and-roll lasts a month. Cut square edges into sound pavement, dry it, tack the sides, fill in lifts of three inches or less, compact, and seal the joint."],
+		["Cracks", "Blow the crack out until it is dry and clean. The sealer has to be at 380 to 400°F. Colder, it lies on top and peels off with the first plow."],
+		["Manholes", "After an overlay a manhole sits low, and every wheel drops into it. Lay a straightedge across and measure. The riser has to match to a quarter of an inch."],
+		["The screed burners", "No heat with gas in the bottle is electrical. Follow the 12 volts: the battery, the fuse, the igniter. Voltage before the fuse and none after it is the fuse. Voltage at the igniter and no spark is the igniter."],
+	]
+	remembers = "the engineer remembers"
+	idle_reading = "-- °F"
+	helper = PavingCoach.new()
+
+
+func outfit() -> void:
+	game.truck.be_van()
+
+
+func kinds() -> Dictionary:
+	return {
+		"pothole": ["Pothole", ["It took my wheel off. It was full of water, you could not see it.", "The bus hits it every ten minutes and the whole house shakes."], 40, 240, 0, "Water under the surface, and a winter"],
+		"crack": ["Cracks to seal", ["The city wants the cracks on this block closed before the frost gets into them."], 45, 310, 0, "The surface has shrunk with age"],
+		"trench": ["Trench patch", ["The water department dug here in the spring and left a cold patch. It has sunk two inches."], 70, 680, 0, "The backfill settled under a temporary patch"],
+		"manhole": ["Low manhole", ["They paved the street and left the manhole in a hole. Every car goes bang."], 55, 460, 1, "The frame was not raised when the street was paved"],
+		"screed_fuse": ["The screed will not heat", ["The burner on number two paver is dead, and we pave at one o'clock."], 40, 260, 1, "The burner's fuse had blown"],
+		"screed_igniter": ["The screed will not heat", ["We have gas and no flame on number two paver."], 40, 280, 1, "The igniter gave no spark"],
+		"overlay": ["Pave a lane", ["This one gets an inch and a half on top. Sweep it, tack it, lay it, roll it."], 110, 4200, 0, "The surface was worn out"],
+		"mill_fill": ["Mill and pave a lane", ["Take off two inches and put two inches back. The city inspector will be there with a gauge."], 150, 6400, 1, "The surface was worn out"],
+	}
+
+
+func alike(kind: String) -> Array:
+	return ["screed_fuse", "screed_igniter"] if kind.begins_with("screed") else []
+
+
+func big() -> bool:
+	return not active.is_empty() and active.kind in ["overlay", "mill_fill"]
+
+
+func phases() -> Array:
+	return ["mill", "broom", "tack", "paver", "roller"] if active.kind == "mill_fill" else ["broom", "tack", "paver", "roller"]
+
+
+func people() -> Array:
+	return [["Asphalt plant", "Loads leave at 325°F", func() -> void: call_load()]]
+
+
+# ---------------------------------------------------------------- where
+
+func _find_place(j: Dictionary) -> void:
+	if j.kind.begins_with("screed"):
+		var b := base()
+		if b:
+			j.at = b.at(38.0, 0.0, 52.0)
+			j.spot = "Our own yard, number two paver"
+			j.info.merge({"step": {}})
+		return
+	var t: Traffic = game.main.traffic
+	var from := game.player.global_position if game.started else base().at(40, 0, 40)
+	var large: bool = j.kind in ["overlay", "mill_fill"]
+	var covers: Array = game.main.world.net.get("water", {}).get("manholes", [])
+	var pipes: Array = game.main.world.net.get("water", {}).get("pipes", [])
+	for n in 500:
+		var id: int
+		var s: float
+		var info := {"step": {}}
+		if j.kind == "manhole":
+			if covers.is_empty():
+				return
+			var c: Array = covers[_rng.randi() % covers.size()]
+			var at := Vector3(c[0], c[1], c[2])
+			var found := false
+			for q in _lanes_of(int(pipes[int(c[3])].e)):
+				var l := t.lane(q)
+				var near := _near_on(l, at)
+				if near[1] < 1.7 and near[0] > 30.0 and near[0] < l.length - 16.0 and l.right < 0:
+					id = q
+					s = near[0]
+					info.cover = at
+					found = true
+					break
+			if not found:
+				continue
+		else:
+			id = _rng.randi() % t.net.lanes.size()
+			if t.net.lanes[id].turn or t.net.edges[int(t.net.lanes[id].e)].cls not in LOCAL:
+				continue
+			var l := t.lane(id)
+			if l.right >= 0 or l.length < (110.0 if large else 60.0) or not l.rail.is_empty():
+				continue
+			s = 38.0 if large else _rng.randf_range(30.0, l.length - 20.0)
+		var l := t.lane(id)
+		var a := Traffic.along(l.pts, l.cum, s - (30.0 if large else 0.0))
+		var p: Vector3 = a[0]
+		if n < 300 and (p.distance_to(from) > 3400.0 or p.distance_to(from) < 60.0) or open.any(func(o: Dictionary) -> bool: return o.at.distance_to(p) < 150.0):
+			continue
+		if large and covers.any(func(c: Array) -> bool: return absf(c[0] - p.x) < 70.0 and absf(c[2] - p.z) < 70.0 and _on_strip(l, Vector3(c[0], c[1], c[2]), s)):
+			continue
+		j.at = p
+		j.spot = str(t.net.edges[l.edge].name)
+		info.merge({"lane": id, "s": s})
+		j.info.merge(info, true)
+		return
+
+
+func _lanes_of(edge: int) -> Array:
+	var out := []
+	var l: Array = game.main.traffic.net.lanes
+	for i in l.size():
+		if int(l[i].e) == edge and not l[i].turn:
+			out.append(i)
+	return out
+
+
+## [how far along the lane a place is, how far off its middle].
+func _near_on(l: Traffic.Lane, p: Vector3) -> Array:
+	var best := [0.0, INF]
+	for i in l.pts.size() - 1:
+		var q := Geometry3D.get_closest_point_to_segment(p, l.pts[i], l.pts[i + 1])
+		var d := Vector2(q.x - p.x, q.z - p.z).length()
+		if d < best[1]:
+			best = [l.cum[i] + l.pts[i].distance_to(q), d]
+	return best
+
+
+func _on_strip(l: Traffic.Lane, p: Vector3, s: float) -> bool:
+	var q := _near_on(l, p)
+	return q[1] < 2.2 and q[0] > s - 1.0 and q[0] < s + Lay.LONG + 1.0
+
+
+# ---------------------------------------------------------------- the scene
+
+func _set_the_scene() -> void:
+	at_job = false
+	active.info.step = {}
+	active.info.tests = []
+
+
+func _clear_the_scene() -> void:
+	if riding:
+		get_off()
+	for r: Rig in rigs.values() + _leaving:
+		r.queue_free()
+	rigs.clear()
+	_leaving.clear()
+	for n: Node in [lay, _dump, _cone_row]:
+		if n:
+			n.queue_free()
+	lay = null
+	_dump = null
+	_cone_row = null
+	_tidy()
+	if lane >= 0:
+		game.main.traffic.closed.erase(lane)
+		lane = -1
+
+
+func _build() -> void:
+	at_job = true
+	var i: Dictionary = active.info
+	if active.kind.begins_with("screed"):
+		_yard()
+		return
+	var l: Traffic.Lane = game.main.traffic.lane(i.lane)
+	lane = i.lane
+	var a := Traffic.along(l.pts, l.cum, i.s)
+	i.at = _drop(a[0])
+	i.dir = Vector3(a[1].x, 0, a[1].z).normalized()
+	match active.kind:
+		"overlay", "mill_fill":
+			lay = Lay.new()
+			add_child(lay)
+			lay.air = 58.0
+			lay.setup(l.pts, l.cum, i.s, game.main.world)
+			active.at = lay.spot(Lay.LONG / 2.0, 0.0)
+			if active.kind == "overlay":
+				lay.dust.fill(1.0)
+		"pothole", "trench":
+			_hole()
+			_keep_clear()
+		"crack": _cracks(l)
+		"manhole":
+			_cover()
+			_keep_clear()
+
+
+func _keep_clear() -> void:
+	game.truck.hole = active.info.at
+	if game.truck.cones:
+		game.truck.set_cones(true)
+
+
+# --- the big machines
+
+func phase() -> int:
+	var l := phases()
+	for k in l.size():
+		if not done(l[k]):
+			return k
+	return l.size()
+
+
+func done(k: String) -> bool:
+	if lay == null:
+		return false
+	match k:
+		"mill": return Lay.share_of(lay.milled, 0.5) > 0.97
+		"broom": return (active.kind != "mill_fill" or done("mill")) and Lay.share_of(lay.dust, 0.5) < 0.03
+		"tack": return Lay.share_of(lay.tack, 0.5) > 0.97
+		"paver": return Lay.share_of(lay.laid, 0.5) > 0.97
+		"roller": return done("paver") and lay.rolled(2) > 0.97
+	return false
+
+
+func _train(delta: float) -> void:
+	var l := phases()
+	var at := phase()
+	for k in l.size():
+		var name_: String = l[k]
+		var wanted: bool = k == at or name_ == "roller" and at >= k
+		if wanted and not rigs.has(name_):
+			var r := Rig.new()
+			add_child(r)
+			r.setup(name_, lay, self, -8.0, -0.78 if name_ == "roller" else 0.0)
+			rigs[name_] = r
+			r.usable = Usable.make(r, Vector3(0, 1.2, 0), Vector3(2.6, 2.0, maxf(3.0, float(r.spec(3)) - 1.0)), r.spec(0), func() -> void: get_on(r), func() -> String: return "Climb on" if riding == null else "")
+			r.usable.reach = 4.0
+			if name_ == "paver":
+				r.usable.second = call_load
+				r.usable.second_hint = func() -> String: return "Radio the plant for a load" if riding == null and _dump == null and r.mix <= 0.0 else ""
+				var u := Usable.make(r, Vector3(0, 0.75, 3.3), Vector3(3.3, 1.2, 0.7), func() -> String: return "Screed, %d°F" % roundi(r.screed), func() -> void: r.burner = not r.burner, func() -> String: return "Shut the burners off" if r.burner else "Light the burners")
+				u.reach = 3.5
+				r.set_meta("screed", u)
+		elif rigs.has(name_) and k < at and rigs[name_] != riding:
+			# Somebody else takes it on to the next street.
+			_leaving.append(rigs[name_])
+			rigs.erase(name_)
+	for r: Rig in _leaving.duplicate():
+		r.on = false
+		r.v = 3.0
+		r.s += delta * 3.0
+		if r.usable:
+			r.usable.queue_free()
+			r.usable = null
+		if r.s > Lay.LONG + 32.0:
+			_leaving.erase(r)
+			r.queue_free()
+	_feed(delta)
+	# The lane stays closed for as long as the cones are out.
+	var closed: Dictionary = game.main.traffic.closed
+	if game.truck.cones:
+		closed[lane] = minf(float(closed.get(lane, INF)), float(active.info.s) - 26.0)
+	else:
+		closed.erase(lane)
+	if game.truck.cones != (_cone_row != null):
+		if _cone_row:
+			_cone_row.queue_free()
+			_cone_row = null
+		else:
+			var kit := {}
+			for i in 10:
+				game.truck._cone(kit, lay.spot(-10.0 + i * 6.0, -Lay.WIDE / 2.0 - 0.1) + Vector3(0, 0.02, 0))
+			_cone_row = MeshInstance3D.new()
+			_cone_row.mesh = Hardware.commit(kit)
+			add_child(_cone_row)
+
+
+func get_on(r: Rig) -> void:
+	if riding or game.player.truck:
+		return
+	if not game.truck.cones:
+		blame(12, "You took a machine into a street with no cones out")
+	riding = r
+	r.ridden = true
+	r.usable.process_mode = Node.PROCESS_MODE_DISABLED
+	(r.usable as CollisionObject3D).collision_layer = 0
+	game.player.perch = {"at": r.seat(), "site": null, "lower": get_off}
+	var h := lay.heading(r.s)
+	game.player.face(atan2(-h.x, -h.z), -0.25)
+
+
+func get_off() -> void:
+	var r := riding
+	riding = null
+	if r == null:
+		return
+	r.ridden = false
+	if r.usable:
+		r.usable.process_mode = Node.PROCESS_MODE_INHERIT
+		(r.usable as CollisionObject3D).collision_layer = Usable.LAYER
+	game.player.perch = {}
+	var p := lay.spot(r.s, r.x + 2.1)
+	game.player.global_position = _drop(p) + Vector3(0, 0.05, 0)
+	game.player.velocity = Vector3.ZERO
+
+
+func call_load() -> void:
+	if not big() or not at_job or _dump != null or not rigs.has("paver") or rigs.paver.mix > 0.0:
+		GameState.toast.emit("Asphalt plant: tell us when the paver is ready.", "info")
+		return
+	var i: Dictionary = active.info
+	i.loads = int(i.get("loads", 0)) + 1
+	# One load in three has waited in traffic too long. The next one after it never has.
+	i.load_heat = _rng.randf_range(202.0, 236.0) if int(i.loads) == 1 and _rng.randf() < 0.34 else _rng.randf_range(294.0, 322.0)
+	i.erase("read_load")
+	GameState.toast.emit("Asphalt plant: truck on its way.", "info")
+	_dump = MeshInstance3D.new()
+	_dump.mesh = RigModels.mesh("dump")
+	add_child(_dump)
+	_dump_s = Lay.LONG + 26.0
+	_dump_to = rigs.paver.s + 10.0
+	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), "Dump truck, 16 tons", func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
+	u.second = _send_back
+	u.second_hint = func() -> String: return "Send it back to the plant" if i.has("load_heat") else ""
+	u.reach = 4.0
+	u.info.load = true
+	_dump.set_meta("usable", u)
+
+
+func _take_load() -> void:
+	var i: Dictionary = active.info
+	if absf(_dump_s - _dump_to) > 0.1 or not i.has("load_heat"):
+		return
+	if not i.has("read_load"):
+		blame(6, "You took a load without putting the thermometer into it")
+	var r: Rig = rigs.paver
+	r.mix_heat = i.load_heat
+	i.laid_heat = i.load_heat
+	i.erase("load_heat")
+	r.mix = 15.0
+	_dump.mesh = RigModels.mesh("dump_up")
+	_dump_to = r.s + 7.4
+	_noise(_dump.global_position, "clunk")
+
+
+func _send_back() -> void:
+	var i: Dictionary = active.info
+	if not i.has("load_heat"):
+		return
+	if float(i.load_heat) > 270.0:
+		deed("good_load_back")
+	i.erase("load_heat")
+	_dump_to = Lay.LONG + 32.0
+
+
+func _feed(delta: float) -> void:
+	if _dump == null:
+		return
+	var r: Rig = rigs.get("paver")
+	if r and r.mix > 0.0 and not active.info.has("load_heat"):
+		_dump_to = r.s + 7.4
+		if r.mix < 4.5:
+			_dump.mesh = RigModels.mesh("dump")
+			_dump_to = Lay.LONG + 32.0
+	elif r == null:
+		_dump_to = Lay.LONG + 32.0
+	_dump_s = move_toward(_dump_s, _dump_to, delta * 3.4)
+	_dump.global_transform = Transform3D(Basis.looking_at(lay.heading(_dump_s), Vector3.UP), lay.spot(_dump_s, 0.0) + Vector3(0, 0.02, 0))
+	if _dump_s > Lay.LONG + 31.0 and _dump_to > Lay.LONG + 31.0:
+		_dump.queue_free()
+		_dump = null
+
+
+# --- a hole in the street, small or long
+
+func _hole() -> void:
+	var i: Dictionary = active.info
+	var h: Dictionary = HOLES[active.kind]
+	var off: Vector3 = i.dir.cross(Vector3.UP) * (0.4 if active.kind == "pothole" else 0.0)
+	i.at = _drop(i.at + off)
+	i.lift = 0
+	i.heat = 0.0
+	i.dens = Lay.LOOSE
+	_pit(h.size * 0.86, float(h.deep) * 0.8, active.kind == "pothole", Color(0.035, 0.034, 0.033) if active.kind == "trench" else Color(0.11, 0.095, 0.08))
+	if active.kind == "pothole":
+		(things.pit.material_override as ShaderMaterial).set_shader_parameter("water", 0.05)
+		(things.pit.material_override as ShaderMaterial).set_shader_parameter("murk", 0.4)
+	var u := _use("hole", i.at + Vector3(0, 0.1, 0), Vector3(h.size.x + 0.1, 0.35, h.size.y + 0.1), _hole_label, Callable(), "", _hole_work, _hole_hint, 2.2)
+	u.rotation.y = atan2(-i.dir.x, -i.dir.z)
+	var pl := MeshInstance3D.new()
+	pl.mesh = RigModels.mesh("plate")
+	_stand("plate", pl, _drop(i.at + i.dir.cross(Vector3.UP) * (h.size.x / 2.0 + 0.7)))
+	pl.rotation.y = u.rotation.y
+
+
+func _pit(size: Vector2, deep: float, ragged: bool, bottom: Color) -> void:
+	if things.has("pit"):
+		things.pit.queue_free()
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = size
+	m.mesh = pm
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/pit.gdshader")
+	mat.set_shader_parameter("half_size", size / 2.0)
+	mat.set_shader_parameter("depth", deep)
+	mat.set_shader_parameter("pipe_r", 0.0)
+	mat.set_shader_parameter("ragged", ragged)
+	mat.set_shader_parameter("floor_color", bottom)
+	m.material_override = mat
+	_stand("pit", m, active.info.at + Vector3(0, 0.024, 0))
+	_lie_on(m, active.info.dir)
+
+
+func _hole_next() -> String:
+	var i: Dictionary = active.info
+	var s: Dictionary = i.step
+	for k: String in ["cut", "clean", "tack"]:
+		if not s.has(k):
+			return k
+	if int(i.lift) < int(HOLES[active.kind].lifts) or not s.has("filled"):
+		if not s.has("filled"):
+			return "fill"
+	if not s.has("tight"):
+		return "tamp"
+	return "" if s.has("seal") else "seal"
+
+
+func _hole_label() -> String:
+	var i: Dictionary = active.info
+	match _hole_next():
+		"cut": return "Pothole" if active.kind == "pothole" else "Cold patch, sunk two inches"
+		"clean": return "Square edges" + (", and water in it" if active.kind == "pothole" else "")
+		"tack": return "Clean and dry"
+		"fill": return "Tacked" if int(i.lift) == 0 else "First lift, tight"
+		"tamp": return "Hot mix, %d°F" % roundi(i.heat) if Kit.tool == "meter" else "Loose hot mix"
+		"seal": return "Tight, flush with the street"
+	return "New patch"
+
+
+func _hole_hint() -> String:
+	var h: Dictionary = HOLES[active.kind]
+	match _hole_next():
+		"cut": return h.cut
+		"clean": return h.clean
+		"tack": return "Brush tack on the bottom and the sides" if Kit.has("tack_can") else "Needs a can of tack coat from the truck"
+		"fill": return ("Shovel in hot mix" if int(h.lifts) == 1 else "Shovel in lift %d of %d" % [int(active.info.lift) + 1, h.lifts]) if Kit.has("hot_mix") else "Needs hot mix from the truck"
+		"tamp": return "Go over it with the plate"
+		"seal": return "Seal the joint all round" if Kit.has("joint_seal") else "Needs joint sealer from the truck"
+	return ""
+
+
+func _hole_work() -> void:
+	var i: Dictionary = active.info
+	var s: Dictionary = i.step
+	var h: Dictionary = HOLES[active.kind]
+	if not game.truck.cones:
+		blame(8, "You worked in the street with no cones out")
+	match _hole_next():
+		"cut":
+			s.cut = true
+			_pit(h.size, h.deep, false, Color(0.13, 0.11, 0.09))
+			if active.kind == "pothole":
+				(things.pit.material_override as ShaderMaterial).set_shader_parameter("water", 0.07)
+		"clean":
+			s.clean = true
+			_pit(h.size, h.deep, false, Color(0.2, 0.17, 0.14))
+		"tack":
+			if Kit.draw("tack_can").is_empty():
+				return
+			s.tack = true
+			_pit(h.size, h.deep, false, Color(0.018, 0.014, 0.012))
+		"fill":
+			if Kit.draw("hot_mix").is_empty():
+				return
+			s.filled = true
+			i.lift = int(i.lift) + 1
+			i.heat = 292.0
+			i.dens = Lay.LOOSE
+			if int(i.lift) == int(h.lifts):
+				var m := MeshInstance3D.new()
+				var b := BoxMesh.new()
+				b.size = Vector3(h.size.x, 0.09, h.size.y)
+				m.mesh = b
+				var a := StandardMaterial3D.new()
+				a.albedo_color = Color(0.028, 0.027, 0.026)
+				a.roughness = 0.75
+				a.roughness_texture = Mats.grain()
+				m.material_override = a
+				_stand("mix", m, i.at + Vector3(0, 0.022, 0))
+				_lie_on(m, i.dir)
+			else:
+				_pit(h.size, h.deep * 0.5, false, Color(0.03, 0.029, 0.028))
+		"tamp":
+			if float(i.heat) <= 175.0:
+				blame(6, "You compacted a patch that had gone cold")
+			i.dens = float(i.dens) + (0.985 - float(i.dens)) * (0.45 if float(i.heat) > 175.0 else 0.15)
+			i.plates = int(i.get("plates", 0)) + 1
+			things.plate.global_position = i.at + Vector3(0, 0.07, 0)
+			if things.has("mix"):
+				things.mix.scale.y = 1.0 - 0.72 * clampf((float(i.dens) - 0.8) / 0.14, 0.0, 1.0)
+			if float(i.dens) >= 0.92:
+				if int(i.lift) < int(h.lifts):
+					s.erase("filled")
+				else:
+					s.tight = true
+				things.plate.global_position = _drop(i.at + i.dir.cross(Vector3.UP) * (h.size.x / 2.0 + 0.7))
+		"seal":
+			if Kit.draw("joint_seal").is_empty():
+				return
+			s.seal = true
+			var e := MeshInstance3D.new()
+			var st := {}
+			for q: Array in [[Vector3(h.size.x / 2.0, 0, 0), Vector3(0.05, 0.004, h.size.y / 2.0 + 0.05)], [Vector3(0, 0, h.size.y / 2.0), Vector3(h.size.x / 2.0 + 0.05, 0.004, 0.05)]]:
+				for k: float in [-1.0, 1.0]:
+					Hardware.box(st, "black", Transform3D(Basis(), q[0] * k), q[1])
+			e.mesh = Hardware.commit(st)
+			_stand("joint", e, i.at + Vector3(0, 0.036, 0))
+			_lie_on(e, i.dir)
+	_noise(i.at, "rattle")
+
+
+# --- cracks
+
+func _cracks(l: Traffic.Lane) -> void:
+	var i: Dictionary = active.info
+	i.cracks = []
+	i.kettle = 70.0
+	i.lit = false
+	for k in 5:
+		var s: float = float(i.s) + (k - 2) * 2.2
+		var a := Traffic.along(l.pts, l.cum, s)
+		var d := Vector3(a[1].x, 0, a[1].z).normalized()
+		var r := d.cross(Vector3.UP)
+		var pts := []
+		var wild := _rng.randf_range(-0.5, 0.5)
+		for n in 17:
+			var x := lerpf(-1.55, 1.55, n / 16.0)
+			var p: Vector3 = a[0] + r * x + d * (wild * x + _rng.randf_range(-0.07, 0.07) + sin(n * 0.6 + k) * 0.12)
+			p.y = game.main.world.ground(p, p.y, p.y + 1.0)
+			pts.append(p)
+		i.cracks.append({"at": pts[8], "blown": false, "sealed": false})
+		things["pts%d" % k] = null
+		_ribbon(k, pts, 0.018, Color(0.008, 0.008, 0.008), 0.95, 0.014)
+		var n := k
+		var u := _use("crack%d" % k, pts[8] + Vector3(0, 0.1, 0), Vector3(3.2, 0.3, 0.9), func() -> String: return "Crack, sealed" if i.cracks[n].sealed else ("Crack, clean and dry" if i.cracks[n].blown else "Crack, full of sand and seeds"), Callable(), "", func() -> void: _crack_work(n, pts), func() -> String: return "" if i.cracks[n].sealed else ("Blow it out with the hot lance" if not i.cracks[n].blown else ("Fill it" if Kit.has("crack_seal") else "Needs a block of crack sealer from the truck")), 1.3)
+		u.rotation.y = atan2(-d.x, -d.z)
+	var ke := MeshInstance3D.new()
+	ke.mesh = RigModels.mesh("kettle")
+	var away := 7.6 if (game.truck.global_position - i.at).dot(i.dir) < 0.0 else -7.6
+	var at := _drop(i.at + i.dir * away + i.dir.cross(Vector3.UP) * 0.5)
+	_stand("kettle", ke, at)
+	ke.rotation.y = atan2(-i.dir.x, -i.dir.z)
+	_use("kettle_use", at + Vector3(0, 0.9, 0), Vector3(1.5, 1.8, 2.8), func() -> String: return "Sealer kettle, %d°F" % roundi(i.kettle), func() -> void: i.lit = not i.lit, func() -> String: return "Shut the burner off" if i.lit else "Light the burner")
+
+
+func _ribbon(k: int, pts: Array, w: float, c: Color, rough: float, up: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var side := func(n: int) -> Vector3: return ((pts[mini(n + 1, pts.size() - 1)] as Vector3) - (pts[maxi(n - 1, 0)] as Vector3)).normalized().cross(Vector3.UP) * w * (0.75 + 0.5 * absf(sin(n * 2.3)))
+	for n in pts.size() - 1:
+		var a: Vector3 = pts[n]
+		var b: Vector3 = pts[n + 1]
+		var r: Vector3 = side.call(n)
+		var r2: Vector3 = side.call(n + 1)
+		for v: Vector3 in [a - r, b - r2, b + r2, a - r, b + r2, a + r]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v + Vector3(0, up, 0))
+	var m := MeshInstance3D.new()
+	m.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = c
+	mat.roughness = rough
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.material_override = mat
+	if things.get("line%d" % k):
+		things["line%d" % k].queue_free()
+	_stand("line%d" % k, m, Vector3.ZERO)
+
+
+func _crack_work(k: int, pts: Array) -> void:
+	var i: Dictionary = active.info
+	var c: Dictionary = i.cracks[k]
+	if c.sealed:
+		return
+	if not game.truck.cones:
+		blame(8, "You worked in the street with no cones out")
+	if not c.blown:
+		c.blown = true
+		_ribbon(k, pts, 0.026, Color(0.004, 0.004, 0.004), 1.0, 0.014)
+		_noise(c.at, "rattle")
+		return
+	if float(i.kettle) < 370.0:
+		GameState.toast.emit("At %d°F it only drags in strings. It wants 380." % roundi(i.kettle), "warn")
+		deed("cold_seal")
+		return
+	if Kit.draw("crack_seal").is_empty():
+		return
+	c.sealed = true
+	_ribbon(k, pts, 0.055, Color(0.012, 0.012, 0.013), 0.18, 0.018)
+
+
+# --- a manhole that sits low
+
+func _cover() -> void:
+	var i: Dictionary = active.info
+	i.at = _drop(i.cover)
+	i.low = [1.0, 1.5, 2.0][_rng.randi() % 3]
+	_hide("manhole", i.cover)
+	_ring_pit(float(i.low) * 0.0254 + 0.012)
+	_use("cover", i.at + Vector3(0, 0.1, 0), Vector3(1.0, 0.35, 1.0), func() -> String:
+		if Kit.tool == "meter":
+			return "Straightedge: %s" % (_inches(i.low) + " low" if not i.step.has("raised") else ("flush" if absf(float(i.gap)) < 0.26 else _inches(absf(i.gap)) + (" low" if float(i.gap) > 0.0 else " high")))
+		return "Manhole, raised" if i.step.has("raised") else ("Manhole frame, dug free" if i.step.has("free") else "Manhole, low"),
+		func() -> void:
+			if Kit.tool == "meter":
+				i.step["checked" if i.step.has("packed") else "measured"] = true, func() -> String: return "Lay the straightedge across" if Kit.tool == "meter" else "",
+		_cover_work, _cover_hint, 2.4)
+
+
+func _inches(v: float) -> String:
+	return {0.5: "1/2 in", 1.0: "1 in", 1.5: "1 1/2 in", 2.0: "2 in"}.get(v, "%.1f in" % v)
+
+
+func _ring_pit(deep: float) -> void:
+	if things.has("pit"):
+		things.pit.queue_free()
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(0.72, 0.72)
+	m.mesh = pm
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/pit.gdshader")
+	mat.set_shader_parameter("half_size", Vector2(0.35, 0.35))
+	mat.set_shader_parameter("depth", deep)
+	mat.set_shader_parameter("round_", true)
+	mat.set_shader_parameter("lid", true)
+	mat.set_shader_parameter("pipe_r", 0.0)
+	m.material_override = mat
+	_stand("pit", m, active.info.at + Vector3(0, 0.024, 0))
+	_lie_on(m, active.info.dir)
+
+
+func _riser() -> String:
+	for t: String in RISERS:
+		if Kit.has(t):
+			return t
+	return ""
+
+
+func _cover_hint() -> String:
+	var s: Dictionary = active.info.step
+	if not s.has("free"):
+		return "Saw round the frame and dig it free"
+	if not s.has("raised"):
+		return "Set the %s" % Kit.low(_riser()) if _riser() != "" else "Needs a manhole riser from the truck"
+	if absf(float(active.info.gap)) > 0.26 and not s.has("packed"):
+		return "Take the riser out again"
+	if not s.has("packed"):
+		return "Pack hot mix round it" if Kit.has("hot_mix") else "Needs hot mix from the truck"
+	return ""
+
+
+func _cover_work() -> void:
+	var i: Dictionary = active.info
+	var s: Dictionary = i.step
+	if not game.truck.cones:
+		blame(8, "You worked in the street with no cones out")
+	if not s.has("free"):
+		s.free = true
+		var k := {}
+		for n in 24:
+			var a := n * TAU / 24.0
+			Hardware.box(k, "dull", Transform3D(Basis(Vector3.UP, -a), Vector3(cos(a) * 0.45, 0, sin(a) * 0.45)), Vector3(0.09, 0.003, 0.065))
+		var m := MeshInstance3D.new()
+		m.mesh = Hardware.commit(k)
+		_stand("collar", m, i.at + Vector3(0, 0.026, 0))
+		_lie_on(m, i.dir)
+	elif not s.has("raised"):
+		var t := _riser()
+		if t == "" or Kit.draw(t).is_empty():
+			return
+		i.riser = t
+		i.gap = float(i.low) - RISERS[t]
+		s.raised = true
+		if not s.has("measured"):
+			blame(5, "You set a riser without measuring first")
+		_ring_pit(maxf(0.006, float(i.gap) * 0.0254 + 0.006))
+	elif absf(float(i.gap)) > 0.26 and not s.has("packed"):
+		s.erase("raised")
+		Kit.take_out(i.riser, {})
+		deed("wrong_riser")
+		_ring_pit(float(i.low) * 0.0254 + 0.012)
+	elif not s.has("packed"):
+		if Kit.draw("hot_mix").is_empty():
+			return
+		s.packed = true
+	_noise(i.at, "clunk")
+
+
+# --- the paver in the yard
+
+func _yard() -> void:
+	var i: Dictionary = active.info
+	i.at = _drop(active.at)
+	i.dir = Vector3(0, 0, 1)
+	i.lit = false
+	i.heat = 58.0
+	var m := MeshInstance3D.new()
+	m.mesh = RigModels.mesh("paver")
+	_stand("machine", m, i.at)
+	var body := StaticBody3D.new()
+	body.collision_layer = 2
+	var cs := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(2.3, 1.8, 4.6)
+	cs.shape = b
+	cs.position = Vector3(0, 1.0, -0.5)
+	body.add_child(cs)
+	m.add_child(body)
+	var bad: String = active.kind.trim_prefix("screed_")
+	_use("fuse", i.at + Vector3(-1.4, 1.15, 2.9), Vector3(0.5, 0.5, 0.4), func() -> String:
+		var after: float = 0.0 if bad == "fuse" and not i.step.has("new_fuse") else 12.6
+		return "Burner fuse: 12.6 V before it, %.1f V after it" % after if Kit.tool == "meter" else "Screed control box, burner fuse",
+		func() -> void:
+			if Kit.tool == "meter":
+				i.step.read_fuse = true, func() -> String: return "Take both readings" if Kit.tool == "meter" else "",
+		func() -> void: _swap("screed_fuse", "new_fuse", bad == "fuse"), func() -> String: return "Change the fuse" if Kit.has("screed_fuse") else "Needs a 30 amp fuse from the truck", 1.0)
+	_use("igniter", i.at + Vector3(0.0, 0.75, 3.0), Vector3(0.7, 0.6, 0.5), func() -> String:
+		var volts: float = 0.0 if bad == "fuse" and not i.step.has("new_fuse") or not i.lit else 12.5
+		return "Igniter: %.1f V" % volts if Kit.tool == "meter" else "Burner igniter",
+		func() -> void:
+			if Kit.tool == "meter":
+				i.step.read_igniter = i.lit, func() -> String: return "Take the reading" if Kit.tool == "meter" else "",
+		func() -> void: _swap("igniter", "new_igniter", bad == "igniter"), func() -> String: return "Change the igniter" if Kit.has("igniter") else "Needs an igniter from the truck", 1.6)
+	_use("burner", i.at + Vector3(1.4, 1.15, 2.9), Vector3(0.5, 0.5, 0.4), func() -> String: return "Burner switch, %s. Screed %d°F" % ["on" if i.lit else "off", roundi(i.heat)], func() -> void: i.lit = not i.lit, func() -> String: return "Turn it off" if i.lit else "Turn it on")
+
+
+func _swap(part: String, name_: String, right: bool) -> void:
+	var i: Dictionary = active.info
+	if i.lit:
+		blame(6, "You changed a part of the burner with it switched on")
+		i.lit = false
+	if i.step.has(name_) or Kit.draw(part).is_empty():
+		return
+	i.step[name_] = true
+	if not right:
+		deed("needless")
+	_noise(i.at, "clunk")
+
+
+func burns() -> bool:
+	return active.info.lit and active.info.step.has("new_fuse" if active.kind == "screed_fuse" else "new_igniter")
+
+
+# ---------------------------------------------------------------- every frame
+
+func _work(delta: float) -> void:
+	if not active.is_empty() and not at_job and far(active) < 75.0 and game.main.world.settled(1):
+		_build()
+	idle_reading = "-- °F"
+	if active.is_empty() or not at_job:
+		return
+	var i: Dictionary = active.info
+	if big():
+		_train(delta)
+		_ride(delta)
+		_gauge()
+	elif i.has("kettle"):
+		i.kettle = move_toward(float(i.kettle), 388.0 if i.lit else 70.0, delta * (24.0 if i.lit else 1.0))
+	elif active.kind in HOLES:
+		i.heat = 58.0 + (float(i.heat) - 58.0) * exp(-0.0045 * delta) if float(i.heat) > 0.0 else 0.0
+		if Kit.tool == "meter" and game.player.target == things.hole and float(i.heat) > 0.0:
+			idle_reading = "%d°F  %.1f%%" % [roundi(i.heat), float(i.dens) * 100.0]
+	elif active.kind.begins_with("screed"):
+		i.heat = move_toward(float(i.heat), 290.0 if burns() else 58.0, delta * (22.0 if burns() else 1.0))
+
+
+func _ride(delta: float) -> void:
+	if riding == null:
+		return
+	if not is_instance_valid(riding) or game.player.perch.is_empty():
+		riding = null
+		return
+	var typing: bool = game.player.frozen
+	riding.drive(delta, 0.0 if typing else Input.get_axis("back", "forward"), 0.0 if typing else Input.get_axis("left", "right"), Input.is_action_pressed("run"))
+	if not typing and Input.is_action_just_pressed("work"):
+		switch(riding)
+	game.player.perch.at = riding.seat()
+	if riding.kind == "paver" and riding.on and lay.share(lay.laid, 0.5) > 0.0 and did("began") == 0:
+		deed("began")
+		if lay.cured < 0.95:
+			blame(10, "You paved over tack that was still brown")
+		if Lay.share_of(lay.dust, 0.5) > 0.1:
+			blame(8, "You paved over dust")
+
+
+func switch(r: Rig) -> void:
+	if r.kind == "paver" and not r.on:
+		if r.mix <= 0.0:
+			GameState.toast.emit("The hopper is empty. The plant is waiting for your call.", "warn")
+			return
+		if r.screed < 240.0:
+			blame(8, "You started on a cold screed")
+	if r.kind == "tack" and not r.on and Lay.share_of(lay.dust, 0.5) > 0.1:
+		blame(6, "You sprayed tack on dust")
+	r.switch()
+
+
+## The mat, felt with the thermometer and the gauge where the player looks at it.
+func _gauge() -> void:
+	var i: Dictionary = active.info
+	if Kit.tool != "meter":
+		return
+	var u: Usable = game.player.target
+	if u and u.info.has("load") and i.has("load_heat"):
+		idle_reading = "%d°F" % roundi(i.load_heat)
+		if absf(_dump_s - _dump_to) < 0.1:
+			i.read_load = true
+		return
+	if u:
+		return
+	var h: Dictionary = game.player._ray(5.0)
+	if h.is_empty():
+		return
+	var q := lay.find(h.position)
+	var c := lay.cell(q.x, q.y)
+	if c < 0:
+		return
+	if lay.laid[c] < 0.5:
+		idle_reading = "2.0 in" if lay.milled[c] > 0.5 else "-- °F"
+		return
+	idle_reading = "%d°F  %.1f%%" % [roundi(lay.heat[c]), lay.dens[c] * 100.0]
+	if Input.is_action_just_pressed("work"):
+		test(q, c)
+
+
+func test(q: Vector2, c: int) -> void:
+	var l: Array = active.info.tests
+	if l.any(func(o: Array) -> bool: return Vector2(o[0], o[1]).distance_to(q) < 5.0):
+		GameState.toast.emit("Too near the last one. Take the next at least 15 feet away.", "info")
+		return
+	l.append([q.x, q.y, lay.dens[c]])
+	game.hud.toast("Test %d: %.1f percent" % [l.size(), lay.dens[c] * 100.0], "good" if lay.dens[c] >= 0.92 and lay.dens[c] <= 0.97 else "warn")
+	var m := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.10
+	t.outer_radius = 0.13
+	m.mesh = t
+	m.scale.y = 0.1
+	m.material_override = Hardware.mat("white")
+	_stand("test%d" % l.size(), m, _drop(lay.spot(q.x, q.y)) + Vector3(0, 0.05, 0))
+
+
+# ---------------------------------------------------------------- what the job needs
+
+func card_line(j: Dictionary) -> String:
+	if riding:
+		var line := "%s, %d ft/min" % [riding.spec(0), roundi(absf(riding.v) * 197.0)]
+		match riding.kind:
+			"paver": line += ". %.0f tons, screed %d°F" % [riding.mix, roundi(riding.screed)] + (", laying" if riding.on else "")
+			"roller":
+				var c := lay.cell(riding.s, riding.x)
+				line += ". Water %s" % ("on" if riding.on else "off") + (". Here %d°F, %d passes" % [roundi(lay.heat[c]), lay.passes[c]] if c >= 0 and lay.laid[c] > 0.5 else "")
+			_: line += ". %s" % ("Working" if riding.on else "Not working")
+		return line
+	if j.kind == "crack" and at_job:
+		return "Kettle %d°F" % roundi(j.info.kettle)
+	return ""
+
+
+func hints() -> Array:
+	if riding:
+		return [[Keys.title("forward") + " " + Keys.title("back"), "drive"], [Keys.title("left") + " " + Keys.title("right"), "steer"], [Keys.title("work"), (riding.spec(7)[1 if riding.on else 0] as String).to_lower()], [Keys.title("down"), "climb down"]]
+	if Kit.tool == "meter" and big():
+		return [[Keys.title("work"), "keep the reading"]]
+	return []
+
+
+func checks() -> Array:
+	var i: Dictionary = active.info
+	var s: Dictionary = i.get("step", {})
+	match active.kind:
+		"overlay", "mill_fill":
+			var l := [["Swept clean", done("broom") or done("paver")], ["Tacked all over", done("tack")], ["The new mat is down", done("paver")], ["Rolled, every part of it", done("roller")], ["Three density tests", (i.get("tests", []) as Array).size() >= 3]]
+			if active.kind == "mill_fill":
+				l.push_front(["Milled", done("mill")])
+			return l
+		"pothole", "trench": return [["Cut back to sound pavement", s.has("cut")], ["Clean, dry and tacked", s.has("tack")], ["Filled and tight", s.has("tight")], ["The joint is sealed", s.has("seal")]]
+		"crack":
+			var n: int = (i.get("cracks", []) as Array).filter(func(c: Dictionary) -> bool: return c.sealed).size()
+			return [["Every crack is sealed, %d of 5" % n, n == 5], ["The burner is off", at_job and not i.lit]]
+		"manhole": return [["The frame is raised", s.has("raised") and absf(float(i.gap)) < 0.26], ["Packed with hot mix", s.has("packed")], ["Checked with the straightedge", s.has("checked")]]
+		"screed_fuse", "screed_igniter": return [["The screed gets hot", at_job and float(i.heat) > 150.0], ["The burner is off again", at_job and not i.lit and s.has("new_fuse" if active.kind == "screed_fuse" else "new_igniter")]]
+	return []
+
+
+func _craft(notes: Array) -> int:
+	var mark := 40
+	var i: Dictionary = active.info
+	for q: Array in [["cold_seal", 4, "You tried the sealer before it was hot"], ["wrong_riser", 8, "The first riser did not fit"], ["needless", 10, "You changed a good part"], ["good_load_back", 6, "You sent a good load back"]]:
+		if did(q[0]):
+			mark -= q[1] * mini(2, did(q[0]))
+			notes.append([-q[1], q[2]])
+	if big() and lay:
+		if float(i.get("laid_heat", 300.0)) < 250.0:
+			mark -= 15
+			notes.append([-15, "You laid a load that came at %d°F" % roundi(i.laid_heat)])
+		var ok := lay.good()
+		if ok < 0.85:
+			var cost := 8 if ok > 0.6 else 18
+			mark -= cost
+			notes.append([-cost, "Only %d percent of the mat is as tight as it should be" % roundi(ok * 100.0)])
+		if Lay.share_of(lay.torn, 0.3) > 0.08:
+			mark -= 10
+			notes.append([-10, "The mat is torn: a cold screed, too much speed, or dry drums"])
+	return mark

@@ -393,7 +393,7 @@ func _process(delta: float) -> void:
 		_tools[i].add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.ACCENT if on else UI.DARK.SURFACE, 0.95 if on else 0.8), 6, 8))
 		_tool_names[i].text = names[i]
 		_tool_names[i].add_theme_color_override("font_color", UI.DARK.ON_ACCENT if on else UI.DARK.TEXT)
-		_tools[i].visible = pl.truck == null
+		_tools[i].visible = pl.truck == null and (game.crew == null or str(game.crew.tools[i]) != "")
 	var bag := ""
 	for i in Kit.carried.size():
 		bag += ("> " if i == Kit.chosen else "   ") + Kit.title(Kit.carried[i]) + "\n"
@@ -457,12 +457,14 @@ func _slow() -> void:
 			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), "tablet"]]
 		elif pl.close_up:
 			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
-		elif not pl.perch.is_empty():
-			s = [[Keys.title("down"), "come down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
 		elif game.crew and not game.crew.hints().is_empty():
 			s = game.crew.hints()
+		elif not pl.perch.is_empty():
+			s = [[Keys.title("down"), "come down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
 		else:
 			s = [[Keys.title("tablet"), "tablet"], [Keys.title("next_key"), "next key"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+			if game.crew:
+				s.remove_at(1)
 		if not j.is_empty() and not game.helper.on:
 			s.push_front([Keys.title("coach"), "walk me through it"])
 	if s != _hints:
