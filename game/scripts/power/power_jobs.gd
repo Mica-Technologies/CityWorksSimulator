@@ -381,7 +381,7 @@ func _begin_light(j: Dictionary) -> void:
 	match j.kind:
 		"light_lamp":
 			j.acts = _open() + [
-				_a("pulses", "insides", "meter", "Measure the ballast", "Measure what the ballast sends to the lamp.", {"needs": ["open"], "why": "It should put out 52 volts and a sharp pulse every half cycle, to start an arc.", "read": "52 V and starter pulses of 2,500 V. The ballast is trying", "know": "The ballast is good, so the lamp is bad"}),
+				_a("pulses", "insides", "meter", "Measure the ballast", "Measure what the ballast sends to the lamp.", {"needs": ["open"], "why": "It should put out 195 volts and a sharp pulse every half cycle, to start an arc.", "read": "195 V and starter pulses of 2,500 V. The ballast is trying", "know": "The ballast is good, so the lamp is bad"}),
 				_dead_cell(["pulses"]), _mend("fix", "insides", "Change the lamp", "Unscrew the old lamp and put in a new one.", "lamp_hps", "The old one is black at the ends: worn out after 24,000 hours of nights.", "New lamp in")] + _shut(["fix"]) + _prove(["cell_on", "shut"])
 		"light_cycle":
 			j.acts = _open() + [
@@ -389,7 +389,7 @@ func _begin_light(j: Dictionary) -> void:
 				_dead_cell(["volts"]), _mend("fix", "insides", "Change the lamp", "Unscrew the old lamp and put in a new one.", "lamp_hps", "", "New lamp in")] + _shut(["fix"]) + _prove(["cell_on", "shut"])
 		"light_ballast":
 			j.acts = _open() + [
-				_a("pulses", "insides", "meter", "Measure the ballast", "Measure what the ballast sends to the lamp.", {"needs": ["open"], "why": "It should offer 52 volts and a sharp pulse every half cycle.", "read": "0 V, and no pulses. Nothing comes out of the ballast", "know": "121 volts in and nothing out: the ballast"}),
+				_a("pulses", "insides", "meter", "Measure the ballast", "Measure what the ballast sends to the lamp.", {"needs": ["open"], "why": "It should offer 195 volts and a sharp pulse every half cycle.", "read": "0 V, and no pulses. Nothing comes out of the ballast", "know": "121 volts in and nothing out: the ballast"}),
 				_dead_cell(["pulses"]), _mend("fix", "insides", "Change the ballast", "Take out the ballast and its starter and put in new ones.", "ballast", "It smells of burned varnish.", "New ballast in")] + _shut(["fix"]) + _prove(["cell_on", "shut"])
 		"light_driver":
 			j.acts = _open() + [
@@ -712,7 +712,7 @@ func _build_tx_dead(j: Dictionary) -> void:
 func _begin_tx_over(j: Dictionary) -> void:
 	_pole_where(j, ["cutout", "can", "house", "bushing"])
 	j.acts = [GEAR,
-		_a("volts0", "house", "meter", "Measure the house side", "Go up and measure what the houses get.", {"read": "105 V and 106 V, 211 V across, 290 A. The can is rated for 208 A", "know": "105 volts at 290 amps on a can rated for 208", "safe": ["ppe"], "harm": [12, "Measured live wires without gloves"], "why": "Both legs are low, so the neutral isn't the problem. Then check the amps: is it overloaded?"})] + _change(j, "can_50", ["volts0"], false)
+		_a("volts0", "house", "meter", "Measure the house side", "Go up and measure what the houses get.", {"read": "105 V and 106 V, 211 V across, 145 A. The can is rated for 104 A", "know": "105 volts at 145 amps on a can rated for 104", "safe": ["ppe"], "harm": [12, "Measured live wires without gloves"], "why": "Both legs are low, so the neutral isn't the problem. Then check the amps: is it overloaded?"})] + _change(j, "can_50", ["volts0"], false)
 
 
 func _build_tx_over(j: Dictionary) -> void:
@@ -1226,7 +1226,7 @@ func _begin_vault(j: Dictionary) -> void:
 		_a("tape", "tape", "hands", "Set up the barrier", "Set up the barrier around the grate.", {"check": "The hole is blocked off", "why": "It's an open hole in a sidewalk.", "fx": func() -> void: t.piece("barrier", PowerModels.barrier, j.top)}),
 		_a("air", "air", "meter", "Test the air", "Lower the gas tester through the grate, before you open anything.", {"needs": ["tape"], "read": "Oxygen 20.8 %. Gas 0 % of its limit. Carbon monoxide 2 ppm. Good", "why": "Oxygen first, then gas that burns, then gas that poisons. Two breaths of bad air and you don't climb back out.", "check": "The air was tested first"}),
 		_a("blower", "fan_", "hands", "Start the blower", "Set up the blower with its hose down the hole.", {"needs": ["tape"], "why": "The air was good a minute ago.", "check": "The blower ran", "fx": func() -> void: t.piece("blower", PowerModels.blower, _by(j.top, Vector3(1.9, 0, -0.2)))}),
-		_call("ask", "Call operations: going down", "Tell operations you're going down, and who's staying up top.", "Operations: understood. Your partner has the radio and the rope. We're holding this feeder's breaker open for you.", {"needs": ["tape"], "check": "Somebody stays at the top"}),
+		_call("ask", "Call operations: going down", "Tell operations you're going down, and who's staying up top.", "Operations: understood. Your partner has the radio and the rope. We won't switch anything on this feeder until you're out.", {"needs": ["tape"], "check": "Somebody stays at the top"}),
 		_a("down", "grate", "hands", "Climb down", "Open the grate and climb down.", {"needs": ["tape"], "safe": ["air", "blower", "ask"], "harm": [30, "Went into a vault without testing the air, a blower, or anyone at the top"], "fx": func() -> void: _into(j)}),
 		_a("read", "prot", "look", "Look at the protector", "Read the network protector's window.", {"needs": ["down"], "say": "OPEN. It's a big breaker with a mind of its own.", "why": "It opens when power runs backwards, from the street's network into a dead feeder. It closes when the feeder comes back. This one didn't."}),
 		_a("volts", "relay", "meter", "Measure across it", "Measure across it, and what its relay says.", {"needs": ["read"], "safe": ["ppe"], "harm": [20, "Reached into a live protector without suit"], "read": "3.1 V across, feeder ahead: it should close. The relay gives no order", "know": "It should close, but its relay says nothing"}),
