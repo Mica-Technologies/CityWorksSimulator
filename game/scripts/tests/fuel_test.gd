@@ -504,6 +504,9 @@ func _arrive() -> void:
 			var own: Array[RID] = [game.truck.get_rid()]
 			for n in game.truck.find_children("*", "CollisionObject3D", true, false):
 				own.append((n as CollisionObject3D).get_rid())
+			# Cars that only drive by are not in the way.
+			for c in game.main.traffic._boxes:
+				own.append(c.get_rid())
 			q.exclude = own
 			q.transform = game.truck.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.4, 0))
 			var hit := game.get_world_3d().direct_space_state.intersect_shape(q, 1)
