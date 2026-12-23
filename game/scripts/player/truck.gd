@@ -11,6 +11,7 @@ var eyes := SEAT                    # where the driver's eyes are
 var speed := 0.0
 var steer := 0.0
 var driver: Player = null
+var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
 var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
 var raised := false
@@ -33,6 +34,12 @@ var bins: Array[Usable] = []
 var _shape: BoxShape3D
 var _rear: Usable
 var why_not := Callable()           # says why nobody can drive it now, or nothing
+var fuel := 1.0                     # how full its tank is: see Fueling
+var burns := ""                     # which of Fuel.TANKS it has; empty: worked out from what it is
+var dry := false:                   # its engine has stopped for want of fuel, and it rolls to a halt
+	set(v):
+		dry = v
+		_engine.max_db = -80.0 if v else 3.0
 
 
 func _ready() -> void:
@@ -166,6 +173,8 @@ func _physics_process(delta: float) -> void:
 		gas = Input.get_axis("back", "forward")
 		turn = Input.get_axis("right", "left")
 		brake = Input.is_action_pressed("jump")
+	if dry:
+		gas = 0.0
 	drive(delta, gas, turn, brake)
 
 
