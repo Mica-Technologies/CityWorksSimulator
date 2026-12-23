@@ -26,7 +26,7 @@ func _ready() -> void:
 		if a.begins_with("--map="):
 			map_id = a.trim_prefix("--map=")
 	var dir: String = Maps.find(map_id).dir
-	world = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("world.json")))
+	world = Streets.read(dir)
 	net = TransitNet.at(dir, world)
 	check(net != null, "the map has a bus network")
 	if net:
@@ -63,7 +63,7 @@ func _stops() -> void:
 		check((s.wait - s.p).dot(r) > 0.3, name_ + ": people wait on the sidewalk")
 		var l: Dictionary = world.lanes[ids[-1]]
 		var long := 0.0
-		var pts := TransitNet.points(l.p)
+		var pts := Streets.lane(world, ids[-1])
 		for i in pts.size() - 1:
 			long += pts[i].distance_to(pts[i + 1])
 		# Out of the junction on either side, with the whole bus.

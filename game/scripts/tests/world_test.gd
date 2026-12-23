@@ -2,7 +2,8 @@ extends Node3D
 ## Tests of the streets as they load and of what drives on them, without a window:
 ##   godot --headless --path game res://scenes/world_test.tscn -- --test [--map=merrimack]
 ## A square that is changed while it is being made comes out changed, grass is planted once, trains run the whole
-## line, a cleared crash is forgotten, and traffic keeps moving at any frame rate without cars in one another.
+## line, a cleared crash is forgotten, and traffic keeps moving at any frame rate without cars in one another. The
+## city runs round several players at once, far apart or together, and only as much of it as they need.
 
 var fails := 0
 var checks := 0
@@ -46,6 +47,7 @@ func _ready() -> void:
 	_seen_by_loops()
 	_flow()
 	_closed_block()
+	await _others()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -434,3 +436,163 @@ func _overlaps() -> int:
 				if absf(d.dot(a.dir)) < (a.length + b.length) * 0.5 - 0.6 and absf(d.dot(Vector3(-a.dir.z, 0, a.dir.x))) < 1.4 and a.dir.dot(b.dir) > 0.9:
 					n += 1
 	return n
+
+
+# ---------------------------------------------------------------- round several players
+
+func _cars_near(at: Vector3) -> int:
+	return traffic.cars.filter(func(c: Traffic.Car) -> bool: return Vector2(c.pos.x - at.x, c.pos.z - at.z).length() < Traffic.DROP).size()
+
+
+## So many seconds of everything, and what a frame of it took.
+func _run(secs: float) -> float:
+	var took := 0
+	for i in int(secs * 30.0):
+		var t := Time.get_ticks_usec()
+		signals._process(1.0 / 30.0)
+		traffic._process(1.0 / 30.0)
+		took += Time.get_ticks_usec() - t
+	return took / 1000.0 / (secs * 30.0)
+
+
+func _at(id: int, at: Vector3) -> void:
+	world.foci.put(id, at, Vector3.FORWARD)
+
+
+func _plain_ready() -> void:
+	for i in 4000:
+		world._look = 0.0
+		world._process(1.0 / 60.0)
+		if world.idle() and world._rising.is_empty() and not world._plain.is_empty() and world._plain.values().all(func(n: Variant) -> bool: return n is Node3D):
+			return
+		await get_tree().process_frame
+
+
+## Whether there is something to stand on there.
+func _solid_at(at: Vector3) -> bool:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	return world.ground(at, -99.0) > -90.0
+
+
+## No lane is counted for two, and no car is in another.
+func _once(what: String) -> void:
+	var seen := {}
+	var twice := 0
+	for q: Array in traffic.about():
+		twice += int(seen.has(q[0]))
+		seen[q[0]] = true
+	check(twice == 0, "%s: no street is run twice: %d lanes" % [what, twice])
+	var inside := 0
+	for i in 15 * 20:
+		traffic._step()
+		inside += _overlaps()
+	check(inside < 20, "%s: nobody drives through another: %d" % [what, inside])
+
+
+func _others() -> void:
+	traffic.clear()
+	traffic.hour = 17.0
+	# What is solid counts only in a world that is not switched off.
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	world.set_process(false)
+	var foci := world.foci
+	signals.foci = foci
+	traffic.foci = foci
+	# Four busy signals, each a long way from the rest.
+	var at: Array[Vector3] = []
+	for s in signals.sites:
+		if absf(s.at.x) < 4000.0 and absf(s.at.z) < 4000.0 and s.approaches.size() == 4 and at.all(func(p: Vector3) -> bool: return p.distance_to(s.at) > 1800.0):
+			at.append(s.at)
+			if at.size() == 4:
+				break
+	check(at.size() == 4, "four places far apart")
+	world.focus = at[0]
+	signals.focus = at[0]
+	traffic.focus = at[0]
+	await _settle()
+	signals.finish()
+	traffic.populate()
+	var alone := traffic.wanted()
+	var cost := [_run(20.0)]
+	# One other, on the other side of the city.
+	_at(2, at[1])
+	await _plain_ready()
+	cost.append(_run(20.0))
+	check(world.near_square(world.key_at(at[1])) == null and world._plain.get(world.key_at(at[1])) is Node3D, "round another only what is solid is loaded")
+	check(world._plain[world.key_at(at[1])].get_children().all(func(n: Node) -> bool: return n is StaticBody3D), "and nothing that is drawn")
+	check(await _solid_at(at[1]), "and there is ground there")
+	check(world.near_square(world.key_at(at[0])) != null and world.settled(), "the squares here stay")
+	check(signals.nearest(at[1]).awake and not signals.views.has(signals.nearest(at[1]).id), "the signal there runs, and is not drawn")
+	var o: Foci.Other = foci.list[0]
+	check(_cars_near(at[1]) > mini(20, traffic.wanted_by(o) / 2) and o.count <= traffic.wanted_by(o) + 6 and traffic.wanted_by(o) <= Traffic.OTHER, "cars drive there: %d, %d wanted" % [_cars_near(at[1]), traffic.wanted_by(o)])
+	check(traffic._count() <= traffic.wanted() + 2 and traffic.wanted() == alone, "and no more here than before: %d of %d" % [traffic._count(), alone])
+	var shown := 0
+	for k: String in traffic._view._kinds:
+		for what: int in [CarView.REAL, CarView.PLAIN, CarView.FAINT]:
+			var r: CarView.Row = traffic._view._kinds[k][what]
+			shown += r.n
+			if r.n > 0:
+				var space: AABB = r.node.custom_aabb
+				check(space.size.x < 1200.0 and space.size.z < 1200.0 and space.grow(600.0).has_point(at[0]), "%s are drawn where they are: %s" % [k, space])
+	shown -= CarView.parked.size()
+	check(shown <= _cars_near(at[0]) + 20, "only the cars here are drawn: %d of %d" % [shown, traffic.cars.size()])
+	_once("two apart")
+	# The player goes there: the whole squares take the place of the solid ones, and the others stay behind.
+	world.focus = at[1]
+	await _settle()
+	for i in 10:
+		world._look = 0.0
+		world._process(0.1)
+	check(world.near_square(world.key_at(at[1])) != null and not world._plain.has(world.key_at(at[1])), "a solid square gives way to the whole one")
+	check(world.near_square(world.key_at(at[0])) == null and not world._plain.has(world.key_at(at[0])), "the squares left behind are gone")
+	while not world.idle():
+		world._process(0.1)
+		await get_tree().process_frame
+	world.focus = at[0]
+	world.refresh()
+	check(world.near_square(world.key_at(at[1])) == null and world._plain.get(world.key_at(at[1])) is Node3D, "and what is solid stays for the other when the player leaves")
+	check(await _solid_at(at[1]), "with ground to stand on")
+	await _settle()
+	# Four of them.
+	_at(3, at[2])
+	_at(4, at[3])
+	await _plain_ready()
+	cost.append(_run(20.0))
+	for i in 4:
+		check(_cars_near(at[i]) > 10 and signals.nearest(at[i]).awake, "of four, place %d has its cars and its signal: %d" % [i, _cars_near(at[i])])
+	check(traffic.cars.size() <= Traffic.MOST + Traffic.OTHERS + 8, "four players do not have four times the cars: %d" % traffic.cars.size())
+	check(world._plain.size() < 60, "%d squares are solid for them" % world._plain.size())
+	_once("four apart")
+	# All together again: one city's worth.
+	for i in 3:
+		_at(2 + i, at[0] + Vector3(20.0 * i, 0, 10.0))
+	traffic._find_near()
+	check(foci.list.all(func(q: Foci.Other) -> bool: return traffic.wanted_by(q) < 40), "together they share the streets: %s" % [foci.list.map(func(q: Foci.Other) -> int: return traffic.wanted_by(q))])
+	cost.append(_run(20.0))
+	check(traffic.cars.size() <= alone * 1.25 + 4, "and the cars: %d, %d for one alone" % [traffic.cars.size(), alone])
+	_once("four together")
+	for i in 10:
+		world._look = 0.0
+		world._process(0.1)
+	check(world._plain.is_empty(), "nothing is loaded twice")
+	# Half over each other.
+	_at(2, at[0] + Vector3(450, 0, 0))
+	foci.keep([2])
+	_run(10.0)
+	_once("two half over each other")
+	foci.keep([])
+	_run(2.0)
+	# Now somebody else runs the streets: what they tell of is shown, and forgotten when they stop.
+	var told := traffic.riders.say(at[0], 300.0)
+	check(not told.is_empty() and Wire.sane("riders", told), "%d riders can be told of" % (told.size() / Cyclists.PARTS))
+	traffic.led = true
+	traffic.riders.hear(told)
+	traffic._process(0.05)
+	check(traffic.riders.list.size() == told.size() / Cyclists.PARTS and traffic.riders.list[0].pos.distance_to(Vector3(told[3], told[4], told[5])) < 0.01, "and are shown to another")
+	traffic.led = false
+	traffic.settle_in()
+	_run(1.0)
+	check(traffic.riders.list.all(func(r: Cyclists.Rider) -> bool: return r.track != null), "and are gone when these streets are run here again")
+	check(traffic.cars.all(func(c: Traffic.Car) -> bool: return Vector2(c.pos.x - at[0].x, c.pos.z - at[0].z).length() < Traffic.DROP + 40.0), "those of players who left are gone")
+	print("  signals and traffic, ms a frame at 30 a second: alone %.2f, with one other %.2f, with three %.2f, all together %.2f" % cost)

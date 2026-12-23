@@ -779,7 +779,7 @@ func _chunks() -> Dictionary:
 	var put := []
 	for i in 9:
 		var q := k + Vector2i(i % 3 - 1, i / 3 - 1)
-		if not w._far_index.has("%d_%d" % [q.x, q.y]):
+		if not w._far_index.has(q):
 			continue
 		var t0 := Time.get_ticks_usec()
 		var n := w._near_node(q)

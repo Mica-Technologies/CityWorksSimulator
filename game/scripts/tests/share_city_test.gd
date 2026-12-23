@@ -3,6 +3,7 @@ extends Node
 ## connection joins it over the computer's own network. What the host does in each trade has to reach them, and what
 ## they do has to reach the host.
 ##   godot --headless --path game res://scenes/share_city_test.tscn -- --test
+## `--only=far` has the other on the far side of the city instead.
 ## `--only=power,road` runs those trades, and `--only=fire` none of them: it leaves the joining and the fire engine.
 ## `--every` does every kind of job of the trades in `--only`.
 ## `--seed=5 --many=20000` spoils more messages than it does otherwise, and others.
@@ -21,6 +22,20 @@ class Guest:
 
 	func say(kind: String, data: Variant) -> void:
 		_got.rpc_id(1, kind, data)
+
+	var cars := {}                    # number -> where, from all the parts of the last whole round
+	var _round := -1
+	var _coming := {}
+
+	## A round of the traffic comes in several packets, and is over when the next one begins.
+	func _cars(b: PackedByteArray) -> void:
+		if b.decode_u16(0) != _round:
+			_round = b.decode_u16(0)
+			cars = _coming
+			_coming = {}
+		for i in b.decode_u16(4):
+			var o := 6 + i * Wire.CAR
+			_coming[b.decode_u32(o)] = Vector3(b.decode_float(o + 9), b.decode_float(o + 13), b.decode_float(o + 17))
 
 	func hear(l: Array) -> void:
 		for c: Array in l:
@@ -44,6 +59,7 @@ class Guest:
 					facts[k] = {}
 					for q: Variant in all[k]:
 						facts[k][q] = all[k][q][0]
+			"cars": _cars(data)
 			"facts": hear(Party._unpack(data, 1 << 24))
 			"scene":
 				bytes += data.size()
@@ -84,6 +100,7 @@ var g: Game
 var guest := Guest.new()
 var id := 0
 var _pose_t := 0.0
+var there := Vector3.INF             # where the other is; beside the host when it is INF
 var house: Premises.Place = null     # where something was done before anybody came
 var thrown: SignalSite = null
 
@@ -113,7 +130,7 @@ func _go() -> void:
 	add_child(main)
 	await until(func() -> bool: return is_instance_valid(Party.game) and Party.game.ready_, 60.0)
 	g = Party.game
-	GameState.trade = str(GameState.args.get("only", "radio")).get_slice(",", 0).replace("fire", "radio")
+	GameState.trade = str(GameState.args.get("only", "radio")).get_slice(",", 0).replace("fire", "radio").replace("far", "radio")
 	await g.begin("practice")
 	# Something was done before anybody came.
 	g.water.net.turn(33, 0.0)
@@ -128,11 +145,17 @@ func _go() -> void:
 		await get_tree().process_frame
 		Input.action_release("work")
 		g.player.global_transform = stood
-	await until(func() -> bool: return g.main.premises.places.any(func(q: Premises.Place) -> bool: return q.ready and not Share.building(q).doors.is_empty()))
-	for q in g.main.premises.places:
-		# The nearest: one far off may be taken down again before anybody comes.
-		if q.ready and not Share.building(q).doors.is_empty() and (house == null or q.gap(g.where()) < house.gap(g.where())):
+	# The city has to have followed the player back, or it may still take down what is far from the cabinet.
+	await until(func() -> bool: return g.main.premises.focus.distance_to(g.where()) < 1.0)
+	# One that stays: what is up only because the cabinet was near it is taken down again before anybody comes.
+	var stays := func(q: Premises.Place) -> bool: return q.ready and q.gap(g.where()) < Premises.DROP and not Share.building(q).doors.is_empty()
+	ok(await until(func() -> bool: return g.main.premises.places.any(stays), 60.0), "a building stands near the host")
+	for q: Premises.Place in g.main.premises.places.filter(stays):
+		if house == null or q.gap(g.where()) < house.gap(g.where()):
 			house = q
+	if house == null:
+		_end()
+		return
 	house.system.silenced = true
 	for i in 20:
 		if Party.open(port):
@@ -140,6 +163,10 @@ func _go() -> void:
 		port += 1
 	ok(Party.on and Party.host, "a company opens")
 	if not Party.on or not await _joins():
+		_end()
+		return
+	if GameState.args.get("only") == "far":
+		await _far()
 		_end()
 		return
 	# The two with a truck of their own come last: nobody goes back to the van from one of those.
@@ -212,7 +239,7 @@ func _process(delta: float) -> void:
 		return
 	_pose_t = 0.1
 	# They stand a little way from the host, wherever that is.
-	var at := g.player.global_position + Vector3(6, 0, 6)
+	var at := g.player.global_position + Vector3(6, 0, 6) if there == Vector3.INF else there
 	guest._quick.rpc_id(1, "pose", [at, 0.0, 0.0, false, false, Transform3D(Basis.IDENTITY, at + Vector3(4, 0, 0)), "service", 0.0, false])
 
 
@@ -492,6 +519,107 @@ func _turnout() -> void:
 	ok(false, "a fire station stands, with an engine in it")
 
 
+# ---------------------------------------------------------------- far apart
+
+## The cars that are the host's alone, but for buses and whoever has a siren.
+func _own_cars() -> int:
+	var tr: Traffic = g.main.traffic
+	var apart := tr.cars.filter(func(c: Traffic.Car) -> bool: return not c.route.is_empty() or c.beacon)
+	return tr._count() - apart.filter(func(c: Traffic.Car) -> bool: return (tr._theirs[c.lane] if tr._theirs.has(c.lane) else tr.foci.whose(c.pos, tr.focus)) == null).size()
+
+
+## The other is on the far side of the city: the host runs the traffic, the people and the signals there for them, and
+## loads no more of it than what is solid.
+func _far() -> void:
+	var main: Node3D = g.main
+	g.signals.set_clock(17.0 * 3600.0)
+	guest.say("trade", "radio")
+	ok(await until(func() -> bool: return Party.who[id].trade == "radio"), "they take up a trade")
+	var here := g.where()
+	var world: World = main.world
+	var traffic: Traffic = main.traffic
+	await get_tree().create_timer(12.0).timeout
+	await _frames("near each other", 5.0)
+	# A signal with people and cars about it, a long way off.
+	var s: SignalSite = null
+	for q in g.signals.sites:
+		if q.at.distance_to(here) > 2500.0 and q.d.district == "downtown" and q.approaches.size() == 4 and not q.d.crosswalks.is_empty():
+			s = q
+			break
+	if s == null:
+		for q in g.signals.sites:
+			if q.at.distance_to(here) > 2500.0 and q.approaches.size() == 4 and not q.d.crosswalks.is_empty():
+				s = q
+				break
+	ok(not s.awake, "nothing runs there yet")
+	var together := traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.route.is_empty() and not c.beacon).size()
+	there = s.at + Vector3(12, 0, 12)
+	ok(await until(func() -> bool: return id in Party.followers and main.foci.list.size() == 1), "the host runs the streets there")
+	ok(await until(func() -> bool: return s.awake and s.catch_up <= 0, 20.0), "the signal there runs")
+	ok(await until(func() -> bool: return not guest.cars.is_empty() and guest.cars.values().all(func(p: Vector3) -> bool: return p.distance_to(there) < 520.0) and traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_to(there) < 400.0).size() > 12, 20.0), "there are cars there")
+	var was := guest.cars
+	ok(not was.is_empty() and was.values().all(func(p: Vector3) -> bool: return p.distance_to(there) < 520.0), "they are sent the cars round them, and no others: %d" % was.size())
+	ok(await until(func() -> bool:
+		var now := guest.cars
+		return now.keys().any(func(c: int) -> bool: return was.has(c) and now[c].distance_to(was[c]) > 5.0)), "and these drive")
+	var states := {}
+	ok(await until(func() -> bool:
+		var d: Array = guest.got.get("site", [])
+		if not d.is_empty() and d[0] == s.id:
+			states[hash(d[1])] = true
+		return states.size() > 3, 30.0), "they are told what the signal shows, as it changes: %d" % states.size())
+	var ways := Wire.sane("riders", guest.got.get("riders"))
+	var riding: PackedFloat32Array = guest.got.get("riders", PackedFloat32Array())
+	ok(ways and range(0, riding.size(), Cyclists.PARTS).all(func(i: int) -> bool: return Vector3(riding[i + 3], riding[i + 4], riding[i + 5]).distance_to(there) < 320.0), "and of who rides a bicycle near them")
+	ok(await until(func() -> bool: return world._plain.get(world.key_at(there)) is Node3D, 20.0), "what is solid there is loaded")
+	ok(world.near_square(world.key_at(there)) == null, "and nothing else of it")
+	ok(world.ground(there, -99.0) > -90.0, "so that people stand on the ground: %.1f" % world.ground(there, -99.0))
+	ok(not g.signals.views.has(s.id), "the host draws nothing of the signal")
+	ok(await until(func() -> bool: return g.peds.list.any(func(w: Pedestrians.Walker) -> bool: return w.node.position.distance_to(there) < 260.0), 40.0), "people walk there")
+	ok(await until(func() -> bool: return guest.got.get("folk", []).size() > 0), "and they see them")
+	ok(g.peds.list.all(func(w: Pedestrians.Walker) -> bool: return w.node.position.distance_to(there) > 260.0 or not w.node.visible), "the host does not draw those")
+	# The buses keep to a timetable, and what they had round them when they left the host drives on till it is out of
+	# reach. Nothing may come on top of that.
+	var mine := _own_cars()
+	ok(mine <= maxi(traffic.wanted() + 2, together), "the host's own streets are no fuller: %d, %d wanted, %d before they left" % [mine, traffic.wanted(), together])
+	await _frames("far apart", 5.0)
+	# The host goes somewhere else: what the other sees goes on.
+	var before := guest.cars.keys()
+	traffic.populate()
+	await get_tree().create_timer(0.4).timeout
+	var left := before.filter(func(c: int) -> bool: return guest.cars.has(c)).size()
+	ok(left > before.size() * 0.8, "%d of %d stay: filling the host's streets leaves theirs alone" % [left, before.size()])
+	# Those who stop cars themselves run their own.
+	guest.say("trade", "police")
+	ok(await until(func() -> bool: return Party.followers.is_empty() and main.foci.list.is_empty()), "a police officer far away runs their own streets")
+	ok(await until(func() -> bool: return world._plain.is_empty() and not s.awake), "and nothing is kept there for them")
+	guest.say("trade", "radio")
+	ok(await until(func() -> bool: return id in Party.followers), "and not in another trade")
+	# Next to the host.
+	there = Vector3.INF
+	ok(await until(func() -> bool: return main.foci.list.size() == 1 and main.foci.list[0].at.distance_to(g.where()) < 40.0), "they come to the host")
+	await get_tree().create_timer(3.0).timeout
+	ok(traffic.cars.size() <= traffic.wanted() * 1.25 + 8, "two together have the cars of one: %d, %d wanted" % [traffic.cars.size(), traffic.wanted()])
+	ok(world._plain.is_empty(), "and one city's squares")
+	guest.multiplayer.multiplayer_peer.close()
+	id = 0
+	ok(await until(func() -> bool: return Party.who.size() == 1 and main.foci.list.is_empty(), 40.0), "they leave, and nobody else is looked after")
+
+
+## What a frame of all this takes, with nothing drawn.
+func _frames(what: String, secs: float) -> void:
+	var n := 0
+	var worst := 0
+	var from := Time.get_ticks_usec()
+	var last := from
+	while last - from < secs * 1000000.0:
+		await get_tree().process_frame
+		worst = maxi(worst, Time.get_ticks_usec() - last)
+		last = Time.get_ticks_usec()
+		n += 1
+	print("  %s: %.1f ms a frame, %.1f at worst, %d cars, %d signals, %d people, %d riders, %d solid squares, %.0f MB" % [what, (last - from) / 1000.0 / n, worst / 1000.0, g.main.traffic.cars.size(), g.signals.awake.size(), g.peds.list.size(), g.main.traffic.riders.list.size(), g.main.world._plain.size(), OS.get_static_memory_usage() / 1e6])
+
+
 ## As a helper of somebody else who keeps the books: what dispatch gave to me stays on my list, and what I earned is
 ## told again when they go before they have confirmed it.
 func _books() -> void:
@@ -539,7 +667,8 @@ func _hostile() -> void:
 		"clock": Party._clock_now(), "engine": ["to", at], "station": [house.id, 0, "out", Transform3D(Basis.IDENTITY, at), true, true], "train": [0, "freight", 10.0, 1, 60],
 		"site": [thrown.id, Party._pack(Share.site(thrown)), null], "place": [house.id, Party._pack(Share.building(house))],
 		"facts": Party._pack([["water.valves", 33, 0.5], ["streets.closed", 9, 20.0]]), "scene": Party._pack({"all": [[5, 0, Transform3D(Basis.IDENTITY, at), ["omni", {"light_energy": 1.0}]]]}), "moves": Party._pack([[5, Transform3D(Basis.IDENTITY, at)]]),
-		"folk": [[5, 5, at, 0.0, false]], "wrecks": [[5, "sedan", 4.5, Color.RED, Transform3D(Basis.IDENTITY, at)]], "who": Party.who.duplicate(true), "cars": Party._cars_now()[0],
+		"folk": [[5, 5, at, 0.0, false]], "wrecks": [[5, "sedan", 4.5, Color.RED, Transform3D(Basis.IDENTITY, at)]], "who": Party.who.duplicate(true), "cars": Party._cars_now(at)[0],
+		"riders": PackedFloat32Array([5.0, 77.0, 0.0, at.x, at.y, at.z, 1.0, 4.0]),
 		"desk": ["job", 4, Party._wrap(j), "Pothole", "Elm Street", at, 2],
 	}
 	var watch := Spite.watch()

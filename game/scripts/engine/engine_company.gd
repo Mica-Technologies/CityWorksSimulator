@@ -8,6 +8,8 @@ const UNIT := 4
 const CARRY := 2.0                   # seconds to pick somebody up
 const NEAR := 75.0
 const SLIM := Vector3(3.4, 1.5, 11.0)  # the least room it needs, where there is no better
+const HOSE := 61.0                    # the line across behind the cab
+const DEEP := 38.0                    # of it, what a fire may be from the door
 const NEAR_CAR := 42.0                # the crosslay has to get there, and round to the far side
 const WIRE_SAFE := 9.0               # metres from a wire on the ground
 
@@ -567,8 +569,7 @@ func go_to(j: Dictionary) -> void:
 	coat = true
 	if j.has("place"):
 		await game.visit(j.place, true)
-		if not _room_at(truck.global_position, -truck.global_basis.z):
-			_at_the_kerb(j.place.door())
+		_park(j.place)
 	else:
 		await game.reach(spot(j).name, spot(j).at, true)
 		# Short of it, with the engine between the traffic and the work.
@@ -599,6 +600,35 @@ func _behind(j: Dictionary) -> void:
 	_stand_at(_drop(last[0]), last[1])
 
 
+## How much hose it takes to get to the door from an engine that stands there.
+static func _to_door(at: Vector3, d: Vector3, door: Vector3) -> float:
+	var a := at - d * EngineTruck.PANEL + d.cross(Vector3.UP) * -1.55
+	return Vector2(a.x - door.x, a.z - door.z).length()
+
+
+## What the building takes of the hose from its door on, to the farthest fire there can be.
+func _inside(p: Premises.Place) -> float:
+	var l := _fires(p) if p.ready and p.fire.nav_ready() else []
+	return DEEP if l.is_empty() else _way_to(p, l[-1].pos)
+
+
+## The lot is fine when there is room on it and the hose gets to the fire from there. If not, the street is better
+## when it is nearer: some lots are a long way round from the door.
+func _park(p: Premises.Place) -> void:
+	var door := p.door()
+	var room := _room_at(truck.global_position, -truck.global_basis.z)
+	var now := _to_door(truck.global_position, -truck.global_basis.z, door)
+	if room and now + _inside(p) < HOSE - 3.0:
+		return
+	for r: float in [20.0, 35.0, 60.0, 90.0]:
+		var q: Array = game.kerbside(door, r, EngineTruck.ROOM)
+		if not q.is_empty():
+			if not room or _to_door(q[0], q[1], door) < now:
+				game.main.traffic.make_room(q[0], q[1], 7.0)
+				_stand_at(_drop(q[0]), q[1])
+			return
+
+
 func _stand_at(at: Vector3, d: Vector3) -> void:
 	truck.put(at, d)
 	game.player.global_position = _drop(at + d.cross(Vector3.UP) * 3.0) + Vector3(0, 0.05, 0)
@@ -617,8 +647,8 @@ func _room_at(at: Vector3, d: Vector3, size := EngineTruck.ROOM) -> bool:
 	return game.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
-## Stops in the street, as near to a place as there is room, but no nearer than `least`.
-func _at_the_kerb(door: Vector3, least := 0.0) -> void:
+## Stops in the street short of a place, facing it: as near as there is room, but no nearer than `least`.
+func _at_the_kerb(door: Vector3, least: float) -> void:
 	var t: Traffic = game.main.traffic
 	var spots := []
 	for id_ in t.net.lanes.size():
@@ -632,7 +662,7 @@ func _at_the_kerb(door: Vector3, least := 0.0) -> void:
 		while s < l.length - 8.0:
 			var a := Traffic.along(l.pts, l.cum, s)
 			var far_ := (a[0] as Vector3).distance_to(door)
-			if far_ < 90.0 and far_ >= least and (least == 0.0 or (door - (a[0] as Vector3)).dot(a[1]) > 0.0):
+			if far_ < 90.0 and far_ >= least and (door - (a[0] as Vector3)).dot(a[1]) > 0.0:
 				spots.append([far_, a[0], a[1]])
 			s += 4.0
 	spots.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
@@ -708,12 +738,19 @@ func _way_to(p: Premises.Place, at: Vector3) -> float:
 	return Crowd.path_length(way) if way.size() > 1 and Vector2(way[-1].x - at.x, way[-1].z - at.z).length() < 4.0 else INF
 
 
-func _light(p: Premises.Place) -> void:
-	var i := info()
+## Where a fire can start: the three places nearest the door, and none that the hose does not get to.
+func _fires(p: Premises.Place) -> Array:
 	var fw := p.fire
 	var l: Array = fw.hotspots.filter(func(h: Dictionary) -> bool: return h.class == "A" and h.pos.y < p.d.origin[1] + 3.4 and fw.sim.room_at(h.pos) >= 0)
 	l.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _way_to(p, a.pos) < _way_to(p, b.pos))
-	var h: Dictionary = l[0 if practice else _rng.randi() % mini(l.size(), 3)]
+	return l.slice(0, 1) + l.slice(1, 3).filter(func(h: Dictionary) -> bool: return _way_to(p, h.pos) < DEEP)
+
+
+func _light(p: Premises.Place) -> void:
+	var i := info()
+	var fw := p.fire
+	var l := _fires(p)
+	var h: Dictionary = l[0 if practice else _rng.randi() % l.size()]
 	i.origin = h.pos
 	i.room = fw.sim.room_at(h.pos)
 	i.rooms = _around(fw.sim, i.room)

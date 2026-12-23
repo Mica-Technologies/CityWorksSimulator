@@ -1,6 +1,7 @@
 // What the city's radio system needs to know of a finished map: how high the ground is, what is built on
 // it, and a real place for each radio site near where it is wanted. Writes radio.json beside world.json.
 //   node tools/world/radio_map.mjs [map]
+import { readWorld } from './regions.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -18,7 +19,7 @@ const WANT = [
 
 /** A finished map, looked over for places to put a mast: `place(want)` finds one, `block` keeps others off a place. */
 export function survey(dir) {
-	const W = JSON.parse(fs.readFileSync(path.join(dir, 'world.json'))), half = W.half, chunk = W.chunk;
+	const W = readWorld(dir), half = W.half, chunk = W.chunk;
 	const n = Math.round(half * 2 / CELL) + 1, high = new Float32Array(n * n).fill(NaN), roofs = [], blocked = new Uint8Array(n * n), walls = new Uint8Array(n * n), trees = [], lamps = [];
 	let tower = null;
 	const cell = (x, z) => Math.round((z + half) / CELL) * n + Math.round((x + half) / CELL);

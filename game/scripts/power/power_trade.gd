@@ -42,6 +42,7 @@ func _init() -> void:
 	parts = PowerKit.PARTS
 	tools = PowerKit.TOOLS
 	vehicle = "truck"
+	works_within = [Truck.REACH - 2.5, Truck.REACH - 0.5]          # the bucket; some of the work hangs a little beside its place
 	opinion = "What customers think"
 	grant = "From the company for next week"
 	remembers = "people remember"
@@ -184,7 +185,7 @@ func do(a: Dictionary) -> void:
 	var part: String = a.get("part", "")
 	if part != "":
 		if not Kit.has(part):
-			GameState.toast.emit("You need %s. It's in the truck's bins." % _a(Kit.low(part)), "warn")
+			GameState.toast.emit("You need %s. It's in the truck's bins." % Kit.a(part), "warn")
 			return
 		Kit.draw(part)
 	active.info.get_or_add("did", {})[a.id] = true
@@ -195,10 +196,6 @@ func do(a: Dictionary) -> void:
 		GameState.toast.emit(a.say, "good" if a.tool != "look" else "info")
 	changed.emit()
 	_look()
-
-
-static func _a(n: String) -> String:
-	return ("an " if n.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + n
 
 
 static func _low(s: String) -> String:

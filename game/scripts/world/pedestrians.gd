@@ -57,9 +57,15 @@ func in_road() -> Array:
 
 func _more() -> void:
 	var busy: float = Traffic.DEMAND[int(hour) % 24]
-	if list.size() >= int(MOST * clampf(busy, 0.1, 1.0)):
+	# Each place has its own share, or the busiest one would take them all.
+	var place := signals.focus
+	var count := list.size()
+	if not signals.foci.list.is_empty():
+		place = signals.foci.any(signals.focus, Vector3.FORWARD, _rng.randf())[0]
+		count = list.filter(func(w: Walker) -> bool: return w.node.position.distance_to(place) < RANGE * 2.0).size()
+	if count >= int(MOST * clampf(busy, 0.1, 1.0)):
 		return
-	var near := signals.awake.filter(func(s: SignalSite) -> bool: return s.at.distance_to(signals.focus) < RANGE and not s.d.crosswalks.is_empty())
+	var near := signals.awake.filter(func(s: SignalSite) -> bool: return s.at.distance_to(place) < RANGE and not s.d.crosswalks.is_empty())
 	if near.is_empty():
 		return
 	var s: SignalSite = near[_rng.randi() % near.size()]
@@ -67,6 +73,7 @@ func _more() -> void:
 		return
 	var w := Walker.new()
 	w.site = s
+	Streets.walks(world.net, s.d)
 	var ways: Array = s.d.crosswalks.filter(func(c: Dictionary) -> bool: return not c.on[0].is_empty() and not c.on[1].is_empty())
 	if ways.is_empty():
 		return
@@ -96,7 +103,8 @@ func _more() -> void:
 	w.pace = _rng.randf_range(1.15, 1.6)
 	_place(w, line)
 	# They come from the end that is farther off.
-	if w.pts[0].distance_to(signals.focus) < w.pts[-1].distance_to(signals.focus):
+	var who := signals.foci.nearest(w.site.at, signals.focus)
+	if w.pts[0].distance_to(who) < w.pts[-1].distance_to(who):
 		_turn(w)
 	w.seed_ = _rng.randi() % 1000000
 	w.node = Human.make(w.seed_)
@@ -270,16 +278,19 @@ func _go(w: Walker, delta: float) -> bool:
 		w.k += 1
 		if w.k >= w.pts.size():
 			# Out of sight they are gone. In sight they think again and go back.
-			if w.pts[-1].distance_to(signals.focus) > 75.0:
+			if signals.foci.gap(w.pts[-1], signals.focus) > 75.0:
 				return false
 			_turn(w)
-		return w.node.position.distance_to(signals.focus) < RANGE * 2.0
+		return signals.foci.gap(w.node.position, signals.focus) < RANGE * 2.0
 	var f := to / far
 	var v := w.pace * (1.15 if w.stage == 2 else 1.0)
 	w.node.position += f * minf(far, v * delta)
 	w.node.position.y = lerpf(w.node.position.y, world.ground(w.node.position, goal.y, goal.y + 1.6), minf(1.0, delta * 12.0))
 	w.node.basis = w.node.basis.slerp(Basis.looking_at(f, Vector3.UP), minf(1.0, delta * 8.0)).orthonormalized()
-	w.node.walk(v, delta)
+	# Somebody else sees those round them, and moves their arms and legs there.
+	w.node.visible = w.node.position.distance_squared_to(signals.focus) < 4.0 * RANGE * RANGE
+	if w.node.visible:
+		w.node.walk(v, delta)
 	return true
 
 

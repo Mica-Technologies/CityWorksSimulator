@@ -410,7 +410,7 @@ func _rounds() -> void:
 		print("no map, no rounds")
 		return
 	var w := Ground.new()
-	w.net = JSON.parse_string(FileAccess.get_file_as_string(path))
+	w.net = Streets.read(path.get_base_dir())
 	w.info = {"dir": "res://maps/%s" % map_id, "id": map_id}
 	var home := Vector3.ZERO
 	for p: Dictionary in w.net.premises:

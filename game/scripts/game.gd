@@ -442,13 +442,17 @@ func reach(name_: String, to: Vector3, driven: bool) -> void:
 	await _travel(name_, to, driven, func() -> Array: return kerbside(to))
 
 
+const OUT := 14.0                    # how far past a stop line the bucket truck may stand under a head
+
+
 ## The kerb nearest a place where the truck has room: [where, which way it faces]. With `within`, only what is no
-## farther than that over the ground, in the lane beside the parked cars too, or nothing at all.
-func kerbside(to: Vector3, within := 0.0) -> Array:
-	# A bucket has to get there. Some of the work hangs a little beside the place that is asked for, so closer first.
-	if trade == "power" and within <= 0.0:
-		for r: float in [Truck.REACH - 2.5, Truck.REACH - 0.5]:
-			var near := kerbside(to, r)
+## farther than that over the ground, in the lane beside the parked cars too, or nothing at all. Without it, that is
+## tried first with what the crew needs (`Crew.works_within`): a bucket or a hose has to get there.
+## `over_it` takes any lane and on past its end into the crossing: that is where a signal head hangs.
+func kerbside(to: Vector3, within := 0.0, room := Vector3(2.5, 1.4, 8.6), over_it := false) -> Array:
+	if crew and within <= 0.0:
+		for r: float in crew.works_within:
+			var near := kerbside(to, r, room)
 			if not near.is_empty():
 				return near
 	var tight := within > 0.0
@@ -456,7 +460,7 @@ func kerbside(to: Vector3, within := 0.0) -> Array:
 	var best := []
 	var least := 1e9
 	var b := BoxShape3D.new()
-	b.size = Vector3(2.5, 1.4, 8.6)
+	b.size = room
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = b
 	q.collision_mask = 3
@@ -468,7 +472,7 @@ func kerbside(to: Vector3, within := 0.0) -> Array:
 	q.exclude = out
 	for e: Array in t._near:
 		var l := t.lane(e[0])
-		if l.right >= 0 or l.length < 30.0:
+		if (l.right >= 0 or l.length < 30.0) and not over_it:
 			continue
 		for i in l.pts.size() - 1:
 			var p := Geometry3D.get_closest_point_to_segment(to, l.pts[i], l.pts[i + 1])
@@ -478,13 +482,15 @@ func kerbside(to: Vector3, within := 0.0) -> Array:
 			var h := (l.pts[i + 1] - l.pts[i])
 			h.y = 0.0
 			h = h.normalized()
-			for along: float in [9.0, -9.0, 11.0, -11.0, 7.0, -7.0, 5.0, -5.0, 3.0, -3.0, 1.0, -1.0] if tight else [9.0, -9.0, 11.5, -11.5, 14.0, -14.0, 6.0, -6.0, 0.0, 22.0, -22.0]:
+			for along: float in [9.0, -9.0, 11.0, -11.0, 7.0, -7.0, 5.0, -5.0, 3.0, -3.0, 1.0, -1.0, 14.0, -14.0, 18.0, -18.0] if tight else [9.0, -9.0, 11.5, -11.5, 14.0, -14.0, 6.0, -6.0, 0.0, 22.0, -22.0]:
 				var s: float = l.cum[i] + l.pts[i].distance_to(p) + along
-				if s < (5.0 if tight else 12.0) or s > l.length - (5.0 if tight else 12.0):
+				var ends := -OUT if over_it else (5.0 if tight else 12.0)
+				if s < ends or s > l.length - ends:
 					continue
 				# At the curb, or in the lane beside a parked car if a bucket cannot reach otherwise.
-				for over: float in [1.5, -0.6] if tight else [1.5]:
-					var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * over
+				for over: float in [0.0] if over_it else ([1.5, -0.6] if tight else [1.5]):
+					var on := clampf(s, 0.0, l.length)
+					var at: Vector3 = Traffic.along(l.pts, l.cum, on)[0] + h * (s - on) + h.cross(Vector3.UP) * over
 					var cost := d + absf(along) * 0.8 + (8.0 if absf(along) < 7.0 else 0.0) + (12.0 if over < 0.0 else 0.0)
 					if cost >= least or tight and Vector2(at.x - to.x, at.z - to.z).length() > within:
 						continue
@@ -494,6 +500,16 @@ func kerbside(to: Vector3, within := 0.0) -> Array:
 						least = cost
 						best = [at, h]
 	return best if tight or not best.is_empty() else [to + Vector3(4, 0, 4), Vector3.FORWARD]
+
+
+## Brings the truck to where its bucket gets to `to`: at the curb, or in the lane right under it.
+func bring_bucket(name_: String, to: Vector3) -> void:
+	await _travel(name_, to, true, func() -> Array:
+		for q: Array in [[Truck.REACH - 2.5, false], [Truck.REACH - 0.5, false], [Truck.REACH - 0.5, true]]:
+			var at := kerbside(to, q[0], Vector3(2.5, 1.4, 8.6), q[1])
+			if not at.is_empty():
+				return at
+		return kerbside(to))
 
 
 ## Parks at a building and gets out, facing its door.
