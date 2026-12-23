@@ -16,6 +16,7 @@ var cabs := {}              # site id -> Cabinet3D
 var awake: Array[SignalSite] = []
 var clock := 0.0
 var focus := Vector3.ZERO
+var foci := Foci.new()               # others: the signals near them run as well, and are not drawn
 var _acc := 0.0
 var _look := 0.0
 var _pending: Array[SignalSite] = []
@@ -169,7 +170,8 @@ func refresh(all := false) -> void:
 	var busy := false
 	for s in sites:
 		var far := Vector2(s.at.x - focus.x, s.at.z - focus.z).length()
-		if not s.awake and far < WAKE:
+		var gap := far if foci.list.is_empty() else foci.gap(s.at, focus)
+		if not s.awake and gap < WAKE:
 			s.awake = true
 			awake.append(s)
 			s.ctl.clock = clock
@@ -183,7 +185,7 @@ func refresh(all := false) -> void:
 				s.catch_up = 300
 				s.ctl.clock = fposmod(clock - 30.0, 86400.0)
 			_pending.append(s)
-		elif s.awake and far > SLEEP:
+		elif s.awake and gap > SLEEP:
 			s.awake = false
 			awake.erase(s)
 			_pending.erase(s)
