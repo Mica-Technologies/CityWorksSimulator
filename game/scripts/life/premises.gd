@@ -9,7 +9,7 @@ const SEE_IN := 70.0        # nearer than this the rooms show through the glass
 const WAKE := 90.0          # nearer than this people go about their day
 const SPARE := 445.0        # beyond this one is taken down early while the graphics card holds too much
 ## Video memory the game means to stay under at each preset, in MB, at 1920 by 1080.
-const MOST := [900.0, 1200.0, 1500.0, 2000.0]
+const MOST := [900.0, 1200.0, 1600.0, 2000.0]
 
 class Place:
 	var id := ""
