@@ -528,6 +528,10 @@ func _lie() -> void:
 			t.ok(tr.rig.crush.pile.worst() < 0.06, "%s at %d%%: %d things, nothing inside another: %.3f m" % [kind, part * 100, n, tr.rig.crush.pile.worst()])
 		if kind in ["packmule", "overlord"]:
 			var no := k.press("pack")
+			for q in 4000:
+				if k.cycle == "" or (k.step >= 2 if k.type == "rear" else k.ram > 0.3):
+					break
+				await t.get_tree().physics_frame
 			for m in 3:
 				await wait(1.6)
 				print("  %s: %s %s, step %d, slide %.2f, sweep %.2f, ram %.2f, faults %s" % [kind, no, k.cycle, k.step, k.slide, k.sweep, k.ram, k.faults])
