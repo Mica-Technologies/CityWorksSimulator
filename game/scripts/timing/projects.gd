@@ -192,7 +192,7 @@ func valid() -> String:
 		var why := k.check_plan(1)
 		if why != "":
 			return "%s: %s" % [active.street._cross(i), why.to_lower()]
-	return "" if same_cycle() else "The signals must share one cycle, or they drift apart."
+	return "" if same_cycle() else "All the signals need the same cycle, or they drift apart."
 
 
 ## Over the city's network, to every signal that answers.
@@ -265,12 +265,12 @@ func steps() -> Array:
 	var o := active
 	var c: Corridor = o.street
 	return [
-		["Count the traffic at %s" % c._cross(o.busy), o.counted.has(o.busy), "Last year's figures are on file, but traffic has moved. Go to the corner and set up the counter for an hour."],
-		["Make a plan", o.plans != o.was and valid() == "", "Give every signal the same cycle, share the green by the traffic, then line up the greens with the offsets."],
-		["Try it on paper", not o.test.is_empty(), "The simulation runs the real controllers for fifteen minutes. Compare it with the street as it was."],
-		["Send it to the signals", range(o.plans.size()).all(func(i: int) -> bool: return i == o.mute or current_in(i)) and o.plans != o.was, "It goes out over the city's network. A signal takes a cycle or two to come into step."],
-		["Load %s by hand" % c._cross(o.mute), current_in(o.mute) and o.plans != o.was, "Its radio is dead. Open its cabinet and load the plan from the laptop, or key it in at the panel."],
-		["Drive it in the %s" % Corridor.PERIODS[o.period][0].to_lower(), driven(), "From one end to the other in the truck. The run is drawn on the diagram."],
+		["Count the traffic at %s" % c._cross(o.busy), o.counted.has(o.busy), "Last year's counts are on file, but traffic has changed. Go to the corner and set up the counter for an hour."],
+		["Make a plan", o.plans != o.was and valid() == "", "Give every signal the same cycle, split the green to match the traffic, then line up the greens with the offsets."],
+		["Try it on paper", not o.test.is_empty(), "The simulation runs the real controllers for fifteen minutes. Compare it with how the street ran before."],
+		["Send it to the signals", range(o.plans.size()).all(func(i: int) -> bool: return i == o.mute or current_in(i)) and o.plans != o.was, "It goes out over the city's network. Each signal takes a cycle or two to get in step."],
+		["Load %s by hand" % c._cross(o.mute), current_in(o.mute) and o.plans != o.was, "Its radio is dead. Open its cabinet and load the plan from the laptop, or type it in at the panel."],
+		["Drive it in the %s" % Corridor.PERIODS[o.period][0].to_lower(), driven(), "Drive the truck from one end to the other. Your run gets drawn on the diagram."],
 	]
 
 
@@ -323,7 +323,7 @@ func mark() -> Dictionary:
 	var gain: float = o.before.index - o.after.index
 	var most := maxf(o.before.index - o.par.index, 2.0)
 	var delay := roundi(MARKS.delay * clampf(gain / (most * 0.9), 0.0, 1.0))
-	notes.append([delay, "The trip cost, delay and stops together, is %d where it was %d" % [roundi(o.after.index), roundi(o.before.index)] if gain > 0.5 else "The street runs no better than before"])
+	notes.append([delay, "Trip cost (delay plus stops) is %d, down from %d" % [roundi(o.after.index), roundi(o.before.index)] if gain > 0.5 else "The street doesn't run any better than before"])
 	var counted: int = MARKS.count if o.counted.has(o.busy) else 0
 	notes.append([counted, "Counted the busiest signal" if counted else "Used last year's figures at the busiest signal"])
 	var loaded: int = MARKS.load if all_in() else 0
