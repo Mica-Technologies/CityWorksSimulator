@@ -17,16 +17,34 @@ signal plug_in(cab: Cabinet3D)
 signal remake(site: SignalSite)
 
 const FILE := "user://settings.cfg"
-const QUALITY := ["Low", "Medium", "High", "Ultra"]
 const CRASHES := ["Off", "Rare", "Normal", "Often"]
 const HELP := ["Off", "Labels", "Full"]
 
 # --- settings
-var quality := 2
+var quality := 1              # a preset, or Graphics.CUSTOM
+var g_shadows := 1
+var g_lamp_shadows := 0
+var g_ao := 1
+var g_bounce := 0             # light thrown back by what it falls on: off, on, fine
+var g_reflections := 0
+var g_haze := 0
+var g_grass := 1
+var g_clouds := 1
+var g_detail := 1
+var g_eye := 1                # the view adapts to bright and dark
+var g_bloom := 1
+var g_aa := 2
+var upscaler := 0
+var render_scale := 1.0
+var sharpness := 0.6
+var window_mode := 0
+var monitor := -1
+var vsync_mode := 1
+var fps_cap := 0              # which of Graphics.CAPS
+var rest_behind := true       # fewer frames while another window is in front
+var gfx := 0                  # the settings are of this kind; older files knew only a quality
 var view_chunks := 3          # detailed squares out from the player
 var overlay := 0
-var fullscreen := false
-var vsync := true
 var fov := 75.0
 var brightness := 1.0
 var mouse_sensitivity := 1.0
@@ -49,7 +67,7 @@ var truck: Truck
 var outages: Array = []       # feeders that are down: Vector4(x, z, radius, 1)
 var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 
-const KEPT := ["quality", "view_chunks", "overlay", "fullscreen", "vsync", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:
@@ -64,7 +82,10 @@ func _ready() -> void:
 	if args.has("map"):
 		map_id = args.map
 	if args.has("quality"):
-		quality = int(args.quality)
+		Graphics.choose(int(args.quality))
+	for k: String in args:
+		if k.begins_with("set-") and typeof(get(k.substr(4))) != TYPE_NIL:
+			set(k.substr(4), type_convert(args[k], typeof(get(k.substr(4)))))
 	apply()
 
 
@@ -95,6 +116,10 @@ func load_settings() -> void:
 	if c.load(FILE) == OK:
 		for k in KEPT:
 			set(k, c.get_value("settings", k, get(k)))
+		if gfx == 0:
+			Graphics.choose(1)
+			window_mode = 1 if c.get_value("settings", "fullscreen", false) else 0
+	gfx = 1
 
 
 func save_settings() -> void:
@@ -116,10 +141,11 @@ func apply() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	if not automated:
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
-	var vp := get_tree().root
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][quality]
-	vp.scaling_3d_scale = [0.77, 1.0, 1.0, 1.0][quality]
-	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096, 8192][quality], true)
-	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][quality])
+		Graphics.window()
+		Graphics.limit()
+	Graphics.apply(get_tree().root)
+
+
+func _notification(what: int) -> void:
+	if not automated and what in [NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		Graphics.limit(what == NOTIFICATION_APPLICATION_FOCUS_IN)

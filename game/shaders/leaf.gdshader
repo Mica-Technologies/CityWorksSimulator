@@ -17,12 +17,14 @@ void fragment() {
 	float g = abs(UV2.y) / 3.0;
 	vec3 col = pine ? vec3(0.030, 0.062, 0.028) : vec3(g * 0.55, g, g * 0.24);
 	col *= UV2.x * tint.rgb * (0.55 + 0.9 * t.r);
-	col *= 0.70;
-	ALBEDO = col;
+	col *= 0.62;
+	// Some leaves turn their pale side; the whole crown is not one green.
+	col = mix(col, col.grb * vec3(0.95, 1.05, 0.9), pine ? 0.0 : 0.10);
+	ALBEDO = clamp(col, 0.0, 1.0);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.15;
-	BACKLIGHT = col * 0.55;
-	NORMAL = normalize(NORMAL * (FRONT_FACING ? 1.0 : -1.0));
+	BACKLIGHT = col * vec3(1.15, 1.25, 0.5);
+	NORMAL = normalize(NORMAL * (FRONT_FACING ? 1.0 : -1.0) + (detail > 0.5 ? vec3(t.r - 0.5, t.g * 0.7 - 0.3, 0.0) * 0.9 : vec3(0.0)));
 }

@@ -13,6 +13,7 @@ var chunk := 200.0
 var half := 5000.0
 var focus := Vector3.ZERO
 var far_distance := 3200.0
+var grass := Grass.new()
 
 
 ## Lamps under a feeder that is down are out.
@@ -43,6 +44,7 @@ func setup(map: Dictionary) -> void:
 	chunk = map.chunk
 	half = map.half
 	Mats.setup()
+	add_child(grass)
 	UI.warm()
 	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
 	_far_index = net.far
@@ -112,6 +114,7 @@ func refresh() -> void:
 		if _near[k] is Node3D and _distance(k) > (r + 0.6) * chunk:
 			_near[k].queue_free()
 			_near.erase(k)
+			grass.drop(k)
 			if _far.get(k) is Node3D:
 				_far[k].visible = true
 	var fr := ceili(far_distance / chunk)
@@ -157,6 +160,7 @@ func _add_some(n: int) -> void:
 		add_child(d[2])
 		if d[1]:
 			_near[k] = d[2]
+			grass.add(k, d[2].get_meta("lawns"))
 			# Lettering is laid out on the main thread: fonts are not safe on the others.
 			for l: Dictionary in d[2].get_meta("labels"):
 				d[2].add_child(_label(l))
@@ -195,7 +199,9 @@ func _near_node(k: Vector2i) -> Node3D:
 	var root := Node3D.new()
 	# What lies flat takes shadows but need not cast them.
 	var flat := MeshInstance3D.new()
-	flat.mesh = f.mesh(["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "wire"])
+	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "wire"]
+	flat.mesh = f.mesh(FLAT)
+	root.set_meta("lawns", Grass.lawns(flat.mesh, f.head.surfaces.map(func(s: Dictionary) -> String: return s.mat).filter(func(m: String) -> bool: return m in FLAT)))
 	flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(flat)
 	var built := MeshInstance3D.new()

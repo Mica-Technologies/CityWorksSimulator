@@ -874,8 +874,6 @@ func _settings() -> void:
 	_slide(b, "Brightness", "brightness", 0.8, 1.5, 0.05)
 	_slide(b, "Mouse speed", "mouse_sensitivity", 0.2, 3.0, 0.1)
 	_slide(b, "Volume", "master_db", -40, 6, 1)
-	_tick(b, "Full screen", "fullscreen")
-	_tick(b, "Wait for the display (vsync)", "vsync")
 	_tick(b, "Turn the view the other way up and down", "invert_y")
 	_tick(b, "No lightning flashes", "reduce_flashing")
 	_tick(b, "Show frame rate", "overlay")

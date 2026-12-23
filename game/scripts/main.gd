@@ -17,6 +17,7 @@ func focus_on(p: Vector3, facing := Vector3.FORWARD) -> void:
 	traffic.focus = p
 	traffic.facing = facing
 	premises.focus = p
+	world.grass.focus = p
 
 
 func _ready() -> void:
@@ -51,6 +52,8 @@ func _ready() -> void:
 	premises.sky = sky
 	add_child(premises)
 	premises.setup(world.net.get("premises", []))
+	for p in premises.places:
+		world.grass.bare.append(p.rect().grow_individual(0, 0, 0, 0))
 	if GameState.args.has("shot"):
 		loading.queue_free()
 		add_child(load("res://scripts/tests/shots.gd").new())

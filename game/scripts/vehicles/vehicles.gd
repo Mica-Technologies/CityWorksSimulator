@@ -5,7 +5,8 @@ extends RefCounted
 ## the colour of the instance it is drawn as; everything else has its own.
 
 const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8}
-const PAINT := [Color(0.62, 0.64, 0.66), Color(0.05, 0.05, 0.06), Color(0.80, 0.80, 0.78), Color(0.34, 0.03, 0.03), Color(0.05, 0.11, 0.27), Color(0.24, 0.26, 0.28), Color(0.09, 0.16, 0.12), Color(0.40, 0.33, 0.24), Color(0.12, 0.22, 0.34), Color(0.7, 0.7, 0.72)]
+## Whites, blacks and greys are most of what is on the road.
+const PAINT := [Color(0.72, 0.72, 0.7), Color(0.78, 0.78, 0.76), Color(0.7, 0.7, 0.69), Color(0.018, 0.018, 0.021), Color(0.022, 0.023, 0.026), Color(0.014, 0.014, 0.016), Color(0.12, 0.125, 0.13), Color(0.07, 0.075, 0.08), Color(0.17, 0.175, 0.18), Color(0.4, 0.41, 0.42), Color(0.46, 0.47, 0.48), Color(0.2, 0.012, 0.014), Color(0.13, 0.01, 0.012), Color(0.018, 0.04, 0.115), Color(0.03, 0.075, 0.17), Color(0.014, 0.034, 0.024), Color(0.25, 0.21, 0.155), Color(0.1, 0.045, 0.022)]
 
 static var _meshes := {}
 static var _mats := {}
@@ -68,7 +69,7 @@ static func commit(kit: Dictionary) -> ArrayMesh:
 	for key: String in keys:
 		var st: SurfaceTool = kit[key]
 		st.generate_normals()
-		st.commit(m)
+		finish(st, m)
 		m.surface_set_material(m.get_surface_count() - 1, mat(key))
 	return m
 
@@ -126,6 +127,23 @@ static func from_surfaces(list: Array) -> ArrayMesh:
 	return m
 
 
+## Adds what a tool has made to a mesh. Two faces back to back leave a point with no normal, which the renderer turns
+## into a blot of light; such a point looks up.
+static func finish(st: SurfaceTool, m: ArrayMesh) -> void:
+	var a := st.commit_to_arrays()
+	var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+	var bad := false
+	for i in normals.size():
+		if not normals[i].is_finite() or normals[i].length_squared() < 0.25:
+			normals[i] = Vector3.UP
+			bad = true
+	if not bad:
+		st.commit(m)
+		return
+	a[Mesh.ARRAY_NORMAL] = normals
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+
+
 static func _st(kit: Dictionary, key: String) -> SurfaceTool:
 	if not kit.has(key):
 		var st := SurfaceTool.new()
@@ -175,12 +193,25 @@ static func drum(kit: Dictionary, key: String, at: Vector3, r: float, w: float, 
 static func wheel(kit: Dictionary, at: Vector3, r: float, w: float) -> void:
 	var s := signf(at.x)
 	drum(kit, "rubber", at, r, w)
-	drum(kit, "rim", at + Vector3(s * 0.006, 0, 0), r * 0.66, w)
-	for i in 5:
-		var a := TAU * i / 5.0
-		var c := at + Vector3(s * (w / 2.0 + 0.004), sin(a) * r * 0.40, cos(a) * r * 0.40)
-		drum(kit, "trim", c, r * 0.115, 0.012, false, -1.0, 8)
-	drum(kit, "trim", at + Vector3(s * (w / 2.0 + 0.006), 0, 0), r * 0.13, 0.012, false, -1.0, 10)
+	# A dark hollow, the rim round it and five forked spokes across it.
+	drum(kit, "trim", at + Vector3(s * 0.003, 0, 0), r * 0.70, w)
+	var x := at.x + s * (w / 2.0 + 0.010)
+	var on := func(a: float, q: float, out: float) -> Vector3: return Vector3(x + s * out, at.y + sin(a) * q * r, at.z + cos(a) * q * r)
+	for i in 20:
+		var a := TAU * i / 20.0
+		var b := TAU * (i + 1) / 20.0
+		var c := [on.call(a, 0.70, -0.004), on.call(b, 0.70, -0.004), on.call(b, 0.61, 0.003), on.call(a, 0.61, 0.003)]
+		if s > 0.0:
+			c.reverse()
+		quad(kit, "rim", c[0], c[1], c[2], c[3])
+	for i in 10:
+		var a := TAU * (i / 2) / 5.0 + (0.17 if i % 2 else -0.17)
+		var b := TAU * (i / 2) / 5.0 + (0.05 if i % 2 else -0.05)
+		var c := [on.call(b - 0.16, 0.16, 0.006), on.call(b + 0.16, 0.16, 0.006), on.call(a + 0.055, 0.63, 0.0), on.call(a - 0.055, 0.63, 0.0)]
+		if s > 0.0:
+			c.reverse()
+		quad(kit, "rim", c[0], c[1], c[2], c[3])
+	drum(kit, "rim", at + Vector3(s * 0.008, 0, 0), r * 0.17, w, false, -1.0, 10)
 
 
 ## Straight lines through [z, value] points.
@@ -279,43 +310,222 @@ static func cabin(kit: Dictionary, w: float, belt: float, roof: float, z: Array,
 			quad(kit, "paint", Vector3(k[0] * rw, y.call(k[0], hs[i]), zs[i]), Vector3(k[1] * rw, y.call(k[1], hs[i]), zs[i]), Vector3(k[1] * rw, y.call(k[1], hs[i + 1]), zs[i + 1]), Vector3(k[0] * rw, y.call(k[0], hs[i + 1]), zs[i + 1]), 2)
 
 
+## A smooth line through [z, value] points that never overshoots them.
+static func _curve(pts: Array, z: float) -> float:
+	var n := pts.size()
+	if z <= pts[0][0]:
+		return pts[0][1]
+	for i in n - 1:
+		if z > pts[i + 1][0]:
+			continue
+		var h: float = pts[i + 1][0] - pts[i][0]
+		var d: float = (pts[i + 1][1] - pts[i][1]) / h
+		var m := [d, d]
+		for e in 2:
+			var j := i - 1 if e == 0 else i + 1
+			if j < 0 or j >= n - 1:
+				continue
+			var o: float = (pts[j + 1][1] - pts[j][1]) / (pts[j + 1][0] - pts[j][0])
+			m[e] = 0.0 if o * d <= 0.0 else 2.0 * o * d / (o + d)
+		var t: float = (z - pts[i][0]) / h
+		return (2 * t * t * t - 3 * t * t + 1) * pts[i][1] + (t * t * t - 2 * t * t + t) * h * m[0] + (3 * t * t - 2 * t * t * t) * pts[i + 1][1] + (t * t * t - t * t) * h * m[1]
+	return pts[-1][1]
+
+
+## A whole car body in one skin: at each place along it a ring runs from the sill up the door, over the belt line,
+## up the side glass and across the roof. `p`: l, w (halves), sill, r, axles; belt and roof [z, height] lines, the roof
+## only between the foot of the windscreen and that of the back glass; screen [z0, z1], back [z2, z3]; side glass
+## [from, to]; posts and seams (places along it); lean, lamps [front height, rear height], solid (no back glass).
+static func body(kit: Dictionary, p: Dictionary) -> void:
+	var l: float = p.l
+	var w: float = p.w
+	var r: float = p.r
+	var zs: Array[float] = []
+	for i in 37:
+		zs.append(-l + 2.0 * l * i / 36.0)
+	for a: float in p.axles:
+		for k in 11:
+			zs.append(a + (r + 0.05) * cos(PI * k / 10.0))
+	zs.append_array([-l + 0.015, -l + 0.05, -l + 0.11, -l + 0.30, l - 0.015, l - 0.05, l - 0.11, l - 0.26])
+	for q: float in p.screen + p.back + p.glass:
+		zs.append(q)
+	for q: float in p.posts:
+		zs.append_array([q - 0.035, q + 0.035])
+	zs.sort()
+	for i in range(zs.size() - 1, 0, -1):
+		if zs[i] - zs[i - 1] < 0.006:
+			zs.remove_at(i)
+	var top_w: float = p.lean
+	var tallest := 0.0
+	for q: Array in p.roof:
+		tallest = maxf(tallest, q[1])
+	var rings: Array = []
+	for z in zs:
+		var e := maxf(0.0, absf(z) - (l - 0.75)) / 0.75
+		var end := maxf(0.0, absf(z) - (l - 0.11)) / 0.11
+		var hw := w - float(p.get("taper", 0.15)) * pow(e, 2.3) - 0.045 * end * end
+		var belt := _curve(p.belt, z) - 0.05 * end * end
+		var y0: float = float(p.sill) + 0.09 * e * e
+		for a: float in p.axles:
+			var d := absf(z - a)
+			if d < r + 0.05:
+				y0 = maxf(y0, r + sqrt(maxf(0.0, (r + 0.05) * (r + 0.05) - d * d)))
+		var roof := belt
+		if z > p.screen[0] and z < p.back[1]:
+			roof = maxf(belt, _curve(p.roof, z))
+		var k := clampf((roof - belt) / maxf(tallest - belt, 0.01), 0.0, 1.0)
+		var side := hw - 0.055
+		var lift := 0.035 * (1.0 - k)
+		var y1 := maxf(y0 + 0.01, 0.44 + 0.02 * e)
+		var y2 := maxf(y1 + 0.01, lerpf(0.44, belt, 0.62))
+		var in_ := side - top_w * k
+		rings.append([
+			Vector3(hw - 0.035, y0, z), Vector3(hw, minf(y1, belt - 0.03), z), Vector3(hw - 0.004, minf(y2, belt - 0.02), z), Vector3(hw - 0.022, belt - 0.035, z), Vector3(side, belt, z),
+			Vector3(in_ - 0.01 * k, roof - 0.085 * k + lift * 0.3, z), Vector3(in_ - 0.075, roof - 0.018 * k + lift * 0.6, z), Vector3(in_ * 0.55, roof + 0.022 * k + lift, z), Vector3(0, roof + 0.032 * k + lift * 1.15, z)])
+	var posts: Array = p.posts
+	for i in rings.size() - 1:
+		var a: Array = rings[i]
+		var b: Array = rings[i + 1]
+		var z := (zs[i] + zs[i + 1]) / 2.0
+		for k in 8:
+			var key := "paint"
+			var g := 1 if k < 3 else (2 if k < 5 else 3)
+			if k == 2 and (z < -l + 0.30 or z > l - 0.26):
+				key = "head" if z < 0.0 else "tail"
+				g = 5
+				if z < 0.0 and z < -l + 0.015:
+					key = "paint"
+			elif k == 4 and z > p.glass[0] and z < p.glass[1]:
+				key = "glass"
+				g = 6
+				for q: float in posts:
+					if absf(z - q) < 0.034:
+						key = "trim"
+			elif k >= 6 and z > p.screen[0] and z < p.screen[1]:
+				key = "glass"
+				g = 7
+			elif k >= 6 and z > p.back[0] and z < p.back[1] and not p.get("solid", false):
+				key = "glass"
+				g = 8
+			quad(kit, key, a[k], b[k], b[k + 1], a[k + 1], g)
+			quad(kit, key, _mirror(a[k + 1]), _mirror(b[k + 1]), _mirror(b[k]), _mirror(a[k]), g)
+	# The two ends, their outer corners lamps.
+	for e: int in [0, rings.size() - 1]:
+		var q: Array = rings[e]
+		for k in 8:
+			var a: Vector3 = q[k]
+			var b: Vector3 = q[k + 1]
+			var cuts := [1.0, 0.60, 0.0] if k == 2 else [1.0, 0.0]
+			for j in cuts.size() - 1:
+				var key: String = ("head" if e == 0 else "tail") if k == 2 and j == 0 else "paint"
+				for s: float in [1.0, -1.0]:
+					var c := [Vector3(a.x * cuts[j] * s, a.y, a.z), Vector3(a.x * cuts[j + 1] * s, a.y, a.z), Vector3(b.x * cuts[j + 1] * s, b.y, b.z), Vector3(b.x * cuts[j] * s, b.y, b.z)]
+					if (e == 0) == (s > 0.0):
+						c.reverse()
+					quad(kit, key, c[0], c[1], c[2], c[3], 4)
+	# Door gaps and handles, on the skin.
+	for q: Array in p.seams:
+		for s: float in [1.0, -1.0]:
+			var a := _ring_at(rings, zs, q[0])
+			var b := _ring_at(rings, zs, q[0] + 0.009)
+			for k in 4:
+				var c := [a[k], b[k], b[k + 1], a[k + 1]]
+				for j in 4:
+					c[j] = Vector3((c[j].x + 0.0025) * s, c[j].y, c[j].z)
+				if s < 0.0:
+					c.reverse()
+				quad(kit, "trim", c[0], c[1], c[2], c[3])
+			if q[1] != 0.0:
+				var h := _ring_at(rings, zs, q[0] + q[1])
+				var at: Vector3 = h[3] + Vector3(-0.004, -0.055, 0)
+				block(kit, "paint", Vector3(at.x * s - 0.016, at.y - 0.014, at.z - 0.085), Vector3(at.x * s + 0.016, at.y + 0.012, at.z + 0.085), 0.02, 0.02, 0.004)
+	# The dark underside and the wells behind the wheels.
+	block(kit, "trim", Vector3(-w + 0.24, p.sill - 0.03, -l + 0.14), Vector3(w - 0.24, minf(0.66, r * 2.0 + 0.04), l - 0.14))
+	for s: float in [1.0, -1.0]:
+		block(kit, "trim", Vector3(s * (w - 0.10) - 0.05, p.sill - 0.015, p.axles[0] + r + 0.05), Vector3(s * (w - 0.10) + 0.05, p.sill + 0.05, p.axles[1] - r - 0.05))
+	_face(kit, p, rings)
+
+
+static func _mirror(v: Vector3) -> Vector3:
+	return Vector3(-v.x, v.y, v.z)
+
+
+static func _ring_at(rings: Array, zs: Array[float], z: float) -> Array:
+	for i in zs.size() - 1:
+		if z <= zs[i + 1]:
+			var t := clampf((z - zs[i]) / (zs[i + 1] - zs[i]), 0.0, 1.0)
+			var out := []
+			for k in rings[i].size():
+				out.append((rings[i][k] as Vector3).lerp(rings[i + 1][k], t))
+			return out
+	return rings[-1]
+
+
+## Grille, air dam, plates, mirrors and wipers.
+static func _face(kit: Dictionary, p: Dictionary, rings: Array) -> void:
+	var l: float = p.l
+	var q: Array = rings[0]
+	var lo: float = q[2].y
+	var hi: float = q[3].y
+	var x: float = q[2].x * 0.60
+	# Tall cars have tall grilles.
+	var deep := maxf(0.0, (lo - 0.55) * 0.75)
+	lo -= deep
+	block(kit, "trim", Vector3(-x + 0.02, lo - 0.02, -l - 0.010), Vector3(x - 0.02, hi - 0.012, -l + 0.05), 0.012, 0.0, 0.02)
+	var bars := 3 + int(deep / 0.05)
+	for i in bars:
+		var y := lerpf(lo, hi - 0.02, (i + 0.5) / bars)
+		block(kit, "steel", Vector3(-x + 0.05, y - 0.006, -l - 0.016), Vector3(x - 0.05, y + 0.006, -l))
+	block(kit, "trim", Vector3(-0.60, float(p.sill) + 0.05, -l - 0.008), Vector3(0.60, float(p.sill) + 0.17, -l + 0.06), 0.02, 0.0, 0.06)
+	q = rings[-1]
+	var mid: float = (q[1].y + q[2].y) / 2.0
+	block(kit, "white", Vector3(-0.152, mid - 0.075, l - 0.002), Vector3(0.152, mid + 0.077, l + 0.010))
+	block(kit, "trim", Vector3(-0.70, float(p.sill) + 0.05, l - 0.06), Vector3(0.70, float(p.sill) + 0.17, l + 0.008), 0.0, 0.02, 0.05)
+	var belt := _curve(p.belt, float(p.screen[0]) + 0.40)
+	for s: float in [-1.0, 1.0]:
+		var at := Vector3(s * (float(p.w) + 0.065), belt + 0.07, float(p.screen[0]) + 0.42)
+		block(kit, "paint", at - Vector3(0.085, 0.065, 0.055), at + Vector3(0.085, 0.065, 0.04), 0.03, 0.0, 0.02)
+		block(kit, "glass", at + Vector3(-0.07, -0.05, 0.04), at + Vector3(0.07, 0.05, 0.046))
+		block(kit, "trim", at + Vector3(-s * 0.13 - 0.05, -0.075, -0.03), at + Vector3(-s * 0.13 + 0.05, -0.045, 0.03))
+		# Wipers, asleep at the foot of the windscreen.
+		var z: float = float(p.screen[0]) + 0.05
+		block(kit, "trim", Vector3(s * 0.34 - 0.27, belt + 0.035, z), Vector3(s * 0.34 + 0.27, belt + 0.052, z + 0.025))
+
+
 static func _car(kit: Dictionary, kind: String) -> void:
 	var l: float = LENGTH[kind] / 2.0
-	var w := 0.92
-	var r := 0.335
+	var p := {}
 	match kind:
 		"sedan", "police":
-			var ax := [-l + 0.92, l - 1.02]
-			shell(kit, l, w, [[-l, 0.60], [-l + 0.25, 0.74], [-l + 1.3, 0.92], [l - 1.0, 0.98], [l - 0.12, 0.96], [l, 0.80]], 0.21, ax, r)
-			cabin(kit, w, 0.92, 1.45, [-l + 1.22, -l + 2.05, l - 1.50, l - 0.72], 0.22)
-			_ends(kit, l, w, 0.60, 0.72, 0.40)
-			_wheels(kit, w - 0.10, r, ax)
+			p = {"l": l, "w": 0.915, "sill": 0.20, "r": 0.335, "axles": [-l + 0.90, l - 1.04], "lean": 0.235,
+				"belt": [[-l, 0.66], [-l + 0.25, 0.755], [-l + 1.25, 0.905], [l - 1.2, 0.985], [l - 0.10, 1.00], [l, 0.96]],
+				"roof": [[-l + 1.12, 0.88], [-l + 1.62, 1.20], [-l + 2.15, 1.415], [-l + 2.75, 1.455], [l - 1.60, 1.425], [l - 1.05, 1.23], [l - 0.52, 0.99]],
+				"screen": [-l + 1.12, -l + 2.05], "back": [l - 1.52, l - 0.52], "glass": [-l + 1.60, l - 1.02], "posts": [-l + 2.62, l - 1.42], "seams": [[-l + 1.50, 0.0], [-l + 2.60, -0.14], [l - 1.42, -0.14]]}
 		"suv":
-			r = 0.37
-			var ax := [-l + 0.90, l - 0.95]
-			shell(kit, l, w + 0.02, [[-l, 0.74], [-l + 0.2, 0.90], [-l + 1.15, 1.04], [l - 0.2, 1.06], [l, 0.98]], 0.26, ax, r)
-			cabin(kit, w + 0.02, 1.03, 1.72, [-l + 1.05, -l + 1.75, l - 0.42, l - 0.08], 0.17)
-			_ends(kit, l, w, 0.74, 0.92, 0.46)
-			_wheels(kit, w - 0.08, r, ax)
-			for s: float in [-1.0, 1.0]:
-				block(kit, "trim", Vector3(s * 0.62 - 0.02, 1.71, -0.55), Vector3(s * 0.62 + 0.02, 1.76, l - 0.65))
+			p = {"l": l, "w": 0.935, "sill": 0.27, "r": 0.37, "axles": [-l + 0.88, l - 0.96], "lean": 0.18, "taper": 0.12,
+				"belt": [[-l, 0.84], [-l + 0.2, 0.94], [-l + 1.05, 1.05], [l - 0.9, 1.10], [l, 1.08]],
+				"roof": [[-l + 0.98, 1.03], [-l + 1.42, 1.38], [-l + 1.90, 1.66], [-l + 2.5, 1.715], [l - 0.55, 1.69], [l - 0.22, 1.42], [l - 0.03, 1.07]],
+				"screen": [-l + 0.98, -l + 1.82], "back": [l - 0.42, l - 0.03], "glass": [-l + 1.42, l - 0.36], "posts": [-l + 2.42, l - 1.32], "seams": [[-l + 1.34, 0.0], [-l + 2.40, -0.14], [l - 1.34, -0.14]]}
 		"pickup":
-			r = 0.40
-			var ax := [-l + 0.98, l - 1.22]
-			shell(kit, l, w + 0.05, [[-l, 0.84], [-l + 0.18, 1.02], [-l + 1.4, 1.12], [l, 1.12]], 0.33, ax, r, 0.06)
-			cabin(kit, w + 0.04, 1.10, 1.84, [-l + 1.25, -l + 1.90, 0.62, 0.80], 0.17)
-			block(kit, "trim", Vector3(-w + 0.10, 1.128, 0.95), Vector3(w - 0.10, 1.143, l - 0.08))
-			_ends(kit, l, w, 0.80, 0.92, 0.52)
-			_wheels(kit, w - 0.06, r, ax)
+			p = {"l": l, "w": 0.965, "sill": 0.34, "r": 0.40, "axles": [-l + 0.96, l - 1.24], "lean": 0.17, "taper": 0.09,
+				"belt": [[-l, 0.96], [-l + 0.2, 1.05], [-l + 1.3, 1.14], [l, 1.16]],
+				"roof": [[-l + 1.18, 1.12], [-l + 1.62, 1.50], [-l + 2.05, 1.79], [-l + 2.5, 1.845], [0.50, 1.83], [0.68, 1.62], [0.84, 1.14]],
+				"screen": [-l + 1.18, -l + 2.0], "back": [0.56, 0.84], "glass": [-l + 1.62, 0.60], "posts": [-l + 2.55], "seams": [[-l + 1.50, 0.0], [-l + 2.53, -0.14], [0.70, -0.14], [0.92, 0.0]]}
 		"van":
-			r = 0.36
-			var ax := [-l + 0.95, l - 1.1]
-			shell(kit, l, w + 0.06, [[-l, 0.80], [-l + 0.12, 0.98], [-l + 0.85, 1.16], [l, 1.16]], 0.27, ax, r, 0.06)
-			cabin(kit, w + 0.06, 1.15, 2.12, [-l + 0.72, -l + 1.45, l - 0.12, l - 0.03], 0.11, -l + 2.35)
-			_ends(kit, l, w, 0.80, 1.05, 0.48)
-			_wheels(kit, w - 0.05, r, ax)
-	if kind == "police":
-		block(kit, "trim", Vector3(-0.55, 1.46, -0.30), Vector3(0.55, 1.58, 0.0), 0.02, 0.02, 0.02)
+			p = {"l": l, "w": 0.975, "sill": 0.28, "r": 0.36, "axles": [-l + 0.93, l - 1.12], "lean": 0.12, "taper": 0.09, "solid": true,
+				"belt": [[-l, 0.90], [-l + 0.14, 1.00], [-l + 0.80, 1.16], [l, 1.20]],
+				"roof": [[-l + 0.62, 1.13], [-l + 1.05, 1.56], [-l + 1.58, 2.02], [-l + 2.1, 2.125], [l - 0.3, 2.12], [l - 0.08, 2.05], [l, 1.98]],
+				"screen": [-l + 0.62, -l + 1.50], "back": [l - 0.05, l], "glass": [-l + 1.05, -l + 2.22], "posts": [], "seams": [[-l + 1.02, 0.0], [-l + 2.20, -0.14], [-l + 3.35, 0.14]]}
+	body(kit, p)
+	_wheels(kit, p.w - 0.135, p.r, p.axles)
+	match kind:
+		"suv":
+			for s: float in [-1.0, 1.0]:
+				block(kit, "trim", Vector3(s * 0.66 - 0.018, 1.70, -0.45), Vector3(s * 0.66 + 0.018, 1.765, l - 0.70), 0.05, 0.05)
+		"pickup":
+			block(kit, "trim", Vector3(-0.80, 1.185, 0.98), Vector3(0.80, 1.212, l - 0.09))
+		"police":
+			block(kit, "trim", Vector3(-0.55, 1.475, -0.30), Vector3(0.55, 1.59, 0.0), 0.02, 0.02, 0.02)
 
 
 ## Bumpers, grille, lamps, mirrors, plates and handles.
@@ -342,10 +552,11 @@ static func _wheels(kit: Dictionary, x: float, r: float, zs: Array, w := 0.225) 
 static func _service(kit: Dictionary) -> void:
 	var l: float = LENGTH.service / 2.0
 	var ax := [-l + 1.0, l - 1.2]
-	shell(kit, l, 1.0, [[-l, 0.86], [-l + 0.1, 1.04], [-l + 0.8, 1.24], [l, 1.24]], 0.29, ax, 0.36, 0.05)
-	cabin(kit, 1.0, 1.23, 2.45, [-l + 0.66, -l + 1.50, l - 0.09, l - 0.02], 0.12, -l + 2.45)
-	_ends(kit, l, 0.95, 0.86, 1.2, 0.50)
-	_wheels(kit, 0.90, 0.36, ax, 0.235)
+	body(kit, {"l": l, "w": 1.0, "sill": 0.30, "r": 0.36, "axles": ax, "lean": 0.11, "taper": 0.09, "solid": true,
+		"belt": [[-l, 0.92], [-l + 0.14, 1.06], [-l + 0.74, 1.23], [l, 1.26]],
+		"roof": [[-l + 0.58, 1.20], [-l + 1.05, 1.72], [-l + 1.60, 2.30], [-l + 2.1, 2.42], [l - 0.3, 2.42], [l - 0.08, 2.36], [l, 2.28]],
+		"screen": [-l + 0.58, -l + 1.52], "back": [l - 0.05, l], "glass": [-l + 1.05, -l + 2.32], "posts": [], "seams": [[-l + 1.02, 0.0], [-l + 2.32, -0.14], [-l + 3.5, 0.14]]})
+	_wheels(kit, 0.875, 0.36, ax, 0.235)
 	for s: float in [-1.0, 1.0]:
 		block(kit, "stripe", Vector3(s * 1.0 - 0.006, 0.93, -l + 1.55), Vector3(s * 1.0 + 0.006, 1.03, l - 0.10))
 		block(kit, "steel", Vector3(s * 0.78 - 0.02, 2.44, -l + 1.8), Vector3(s * 0.78 + 0.02, 2.62, -l + 1.84))

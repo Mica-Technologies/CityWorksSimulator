@@ -7,9 +7,10 @@ enum { CLEAR, CLOUDY, RAIN, STORM }
 const NAMES := ["Clear", "Cloudy", "Rain", "Storm"]
 const SUN := [1.0, 0.16, 0.03, 0.0]
 const SKY := [1.0, 0.86, 0.58, 0.36]
-const COVER := [0.30, 0.80, 1.0, 1.15]
+const COVER := [0.42, 0.80, 1.0, 1.15]
 
 var env := Environment.new()
+var lens := CameraAttributesPractical.new()
 var hour := 10.0
 var weather := CLEAR
 var daylight := 1.0
@@ -28,8 +29,21 @@ var _boom := -1.0
 func _ready() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
+	we.camera_attributes = lens
+	lens.auto_exposure_min_sensitivity = 55.0
+	lens.auto_exposure_max_sensitivity = 170.0
+	lens.auto_exposure_scale = 0.22
+	lens.auto_exposure_speed = 1.4
 	add_child(we)
 	_mat.shader = load("res://shaders/sky.gdshader")
+	_mat.set_shader_parameter("puff", _puff())
+	var f := FastNoiseLite.new()
+	f.seed = 3
+	f.frequency = 0.012
+	f.fractal_octaves = 5
+	var w := f.get_seamless_image(512, 512, false, false, 0.12, true)
+	w.generate_mipmaps()
+	_mat.set_shader_parameter("wisp", ImageTexture.create_from_image(w))
 	var sky := Sky.new()
 	sky.sky_material = _mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
@@ -37,8 +51,9 @@ func _ready() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.25
-	env.adjustment_contrast = 1.10
+	env.tonemap_exposure = 1.18
+	env.tonemap_agx_contrast = 1.45
+	env.adjustment_contrast = 1.06
 	env.glow_enabled = true
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.02
@@ -62,16 +77,47 @@ func _ready() -> void:
 	GameState.changed.connect(apply_settings)
 
 
+## Heaped shapes in three dimensions, for the clouds.
+static func _puff() -> ImageTexture3D:
+	const N := 48
+	var f := FastNoiseLite.new()
+	f.seed = 11
+	f.noise_type = FastNoiseLite.TYPE_CELLULAR
+	f.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	f.frequency = 0.075
+	f.fractal_octaves = 3
+	f.fractal_gain = 0.45
+	var list := f.get_seamless_image_3d(N, N, N, true, 0.15, true)
+	var t := ImageTexture3D.new()
+	t.create(list[0].get_format(), N, N, N, false, list)
+	return t
+
+
 func apply_settings() -> void:
-	var q := GameState.quality
-	env.ssao_enabled = q >= 1
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 2.2
-	env.ssil_enabled = q >= 3
+	var g := GameState
+	env.ssao_enabled = g.g_ao >= 1
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.4
+	env.ssao_light_affect = 0.12
+	env.ssil_enabled = g.g_bounce >= 1
+	env.ssil_radius = 6.0
+	env.ssil_intensity = 1.1
+	env.ssr_enabled = g.g_reflections >= 1
+	env.ssr_max_steps = 48 if g.g_reflections == 1 else 96
+	env.ssr_fade_in = 0.1
+	env.ssr_fade_out = 2.0
+	env.volumetric_fog_enabled = g.g_haze >= 1
+	env.volumetric_fog_length = 160.0
+	env.volumetric_fog_anisotropy = 0.45
+	env.volumetric_fog_ambient_inject = 0.0
+	env.volumetric_fog_sky_affect = 0.0
+	env.glow_enabled = g.g_bloom >= 1
+	lens.auto_exposure_enabled = g.g_eye >= 1
+	_mat.set_shader_parameter("steps", [0, 20, 32, 48][g.g_clouds])
 	env.adjustment_enabled = true
 	env.adjustment_brightness = GameState.brightness
-	env.adjustment_saturation = 1.08
-	_sun.directional_shadow_max_distance = [90.0, 160.0, 240.0, 340.0][q]
+	env.adjustment_saturation = 1.06
+	_sun.directional_shadow_max_distance = [90.0, 160.0, 220.0, 320.0][g.g_shadows]
 	_shown.x = -9
 
 
@@ -143,7 +189,7 @@ func refresh() -> void:
 	_sun.rotation_degrees = Vector3(-maxf(absf(up), 4.0) if sunny else -48.0, 90.0 - (hour - 6.0) * 13.6 if sunny else 75.0, 0)
 	if sunny:
 		_sun.light_color = Color(1.0, 0.52, 0.27).lerp(Color(1.0, 0.95, 0.86), smoothstep(2.0, 26.0, up))
-		_sun.light_energy = 2.6 * smoothstep(-1.0, 12.0, up) * SUN[weather]
+		_sun.light_energy = 3.1 * smoothstep(-1.0, 12.0, up) * SUN[weather]
 	else:
 		_sun.light_color = Color(0.55, 0.68, 1.0)
 		_sun.light_energy = 0.16 * SUN[weather] * smoothstep(1.0, 8.0, -up)
@@ -153,15 +199,20 @@ func refresh() -> void:
 	_mat.set_shader_parameter("dusk", dusk)
 	_mat.set_shader_parameter("cover", COVER[weather])
 	_mat.set_shader_parameter("gloom", [0.0, 0.12, 0.45, 0.85][weather])
-	_mat.set_shader_parameter("drift", hour * 1.7)
-	env.ambient_light_sky_contribution = lerpf(0.25, 0.75, day)
-	env.ambient_light_color = Color(0.30, 0.33, 0.44).lerp(Color(0.80, 0.86, 0.95), day)
+	_mat.set_shader_parameter("drift", hour * 6.0)
+	env.ambient_light_sky_contribution = lerpf(0.25, 0.55, day)
+	env.ambient_light_color = Color(0.30, 0.33, 0.44).lerp(Color(0.88, 0.89, 0.92), day)
 	env.ambient_light_energy = 0.40 + 0.32 * daylight
 	env.fog_density = [0.00030, 0.00040, 0.0011, 0.0019][weather]
 	env.fog_light_color = Color(0.030, 0.034, 0.048).lerp(Color(0.50, 0.62, 0.78), day).lerp(Color(0.95, 0.62, 0.44), dusk * 0.45) * (0.4 + 0.6 * SKY[weather])
 	env.fog_light_energy = 0.9
+	env.volumetric_fog_density = [0.0010, 0.0014, 0.0030, 0.0045][weather] * (1.0 + 1.5 * dusk)
+	env.volumetric_fog_albedo = Color(0.86, 0.90, 0.96)
 	GameState.night = night()
 	RenderingServer.global_shader_parameter_set("night", GameState.night)
+	RenderingServer.global_shader_parameter_set("day_in", daylight)
+	# At night the eye opens only so far: dark stays dark, and a lit signal stays plain.
+	lens.auto_exposure_max_sensitivity = lerpf(170.0, 95.0, GameState.night)
 	get_tree().call_group("street_light", "set_visible", GameState.night > 0.05)
 	RenderingServer.global_shader_parameter_set("wet", wetness)
 	_rain.emitting = weather >= RAIN

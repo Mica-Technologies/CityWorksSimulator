@@ -8,12 +8,15 @@ var main: Node3D
 func _ready() -> void:
 	main = get_parent()
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(GameState.args.shot))
+	var folk := []
 	var cam := Camera3D.new()
 	cam.far = 6000.0
 	cam.near = 0.05
 	add_child(cam)
 	cam.current = true
+	cam.attributes = main.sky.lens
 	get_window().size = Vector2i(1600, 900)
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	for s: Dictionary in list.duplicate():
 		# "site": a signal by number, seen from an approach: `back` metres before the stop line.
 		if s.has("cabinet"):
@@ -43,7 +46,7 @@ func _ready() -> void:
 		main.focus_on(at)
 		main.world.refresh()
 		var t := Time.get_ticks_msec()
-		while not main.world.settled(GameState.view_chunks - 1) or not main.world.idle():
+		while not main.world.settled(GameState.view_chunks - 2) or not main.world.idle():
 			await get_tree().process_frame
 			if Time.get_ticks_msec() - t > 30000:
 				print("slow to load: ", s.name)
@@ -92,10 +95,45 @@ func _ready() -> void:
 				main.traffic._step()
 				if i % 3 < 2:
 					main.signals.step()
-		for i in 12:
+		for h: Node in folk:
+			h.queue_free()
+		folk.clear()
+		for i in int(s.get("people", 0)):
+			var h := Human.make(i + int(s.get("seed", 0)), str(s.get("role", "")))
+			add_child(h)
+			var way := (to - at).normalized()
+			var p := at + way * (3.0 + (i % 5) * 1.9) + way.cross(Vector3.UP) * (((i * 7) % 11) / 10.0 - 0.5) * (2.5 + (i % 5) * 1.6)
+			h.position = Vector3(p.x, main.world.ground(p, at.y), p.z)
+			h.rotation.y = i * 2.4 if i % 3 else atan2(at.x - p.x, at.z - p.z) + PI
+			h.umbrella = s.get("umbrella", false) and i % 3 > 0
+			h.phone = not h.umbrella and i % 5 == 0
+			for n in 30:
+				if i % 2:
+					h.walk(1.4, 0.05)
+				else:
+					h.stand(0.05)
+			folk.append(h)
+		if s.has("walkers"):
+			var pd := Pedestrians.new()
+			pd.signals = main.signals
+			pd.world = main.world
+			pd.traffic = main.traffic
+			pd.hour = main.sky.hour
+			pd.raining = main.sky.weather >= SkyDome.RAIN
+			add_child(pd)
+			for i in int(float(s.walkers) * 10.0):
+				pd._process(0.1)
+				if i % 3 < 2:
+					main.signals.step()
+			print("walkers ", pd.list.size())
+			folk.append(pd)
+		var gpu := 0.0
+		for i in 60:
 			await get_tree().process_frame
+			if i > 40 and main.world.grass.settled():
+				gpu = maxf(gpu, 0.0) + RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()) / 19.0
 		await RenderingServer.frame_post_draw
 		var im := get_viewport().get_texture().get_image()
 		im.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
-		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  fps ", Engine.get_frames_per_second())
+		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms")
 	get_tree().quit()

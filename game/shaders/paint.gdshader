@@ -18,7 +18,7 @@ void fragment() {
 	vec3 col = color * (0.80 + 0.2 * texture(noise_tex, p * 0.4).r);
 	float rough = 0.7;
 	wetten(p, col, rough, 0.6);
-	ALBEDO = col;
-	ROUGHNESS = rough;
+	ALBEDO = clamp(col, 0.0, 1.0);
+	ROUGHNESS = clamp(rough, 0.02, 1.0);
 	ALPHA = keep * 0.95;
 }

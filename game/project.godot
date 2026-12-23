@@ -59,6 +59,18 @@ wet={
 "type": "float",
 "value": 0.0
 }
+noise_n={
+"type": "sampler2D",
+"value": ""
+}
+detail={
+"type": "float",
+"value": 1.0
+}
+day_in={
+"type": "float",
+"value": 1.0
+}
 noise_tex={
 "type": "sampler2D",
 "value": ""

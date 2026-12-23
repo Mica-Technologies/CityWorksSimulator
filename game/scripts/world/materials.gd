@@ -11,6 +11,7 @@ static func setup() -> void:
 	if _m.has("asphalt"):
 		return
 	RenderingServer.global_shader_parameter_set("noise_tex", _noise())
+	RenderingServer.global_shader_parameter_set("noise_n", _relief())
 	for k in [["asphalt", 0], ["concrete", 1], ["kerb", 2], ["grass", 3], ["ground", 4], ["tactile", 5]]:
 		var m := _shader("land")
 		m.set_shader_parameter("kind", k[1])
@@ -75,34 +76,63 @@ static func _noise() -> ImageTexture:
 	return ImageTexture.create_from_image(out)
 
 
+## Slopes of two reliefs, for surfaces seen up close: packed stones, and soft lumps.
+static func _relief() -> ImageTexture:
+	const N := 512
+	var h: Array[PackedByteArray] = []
+	for spec: Array in [[FastNoiseLite.TYPE_CELLULAR, 0.055, 2], [FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 0.02, 4]]:
+		var f := FastNoiseLite.new()
+		f.seed = 21
+		f.noise_type = spec[0]
+		f.frequency = spec[1]
+		f.fractal_octaves = spec[2]
+		f.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+		var im := f.get_seamless_image(N, N, true, false, 0.12, true)
+		im.convert(Image.FORMAT_L8)
+		h.append(im.get_data())
+	var data := PackedByteArray()
+	data.resize(N * N * 4)
+	for y in N:
+		for x in N:
+			var i := y * N + x
+			var r := y * N + (x + 1) % N
+			var d := ((y + 1) % N) * N + x
+			for k in 2:
+				data[i * 4 + k * 2] = clampi(128 + (h[k][i] - h[k][r]) * (5 if k == 0 else 14), 0, 255)
+				data[i * 4 + k * 2 + 1] = clampi(128 + (h[k][i] - h[k][d]) * (5 if k == 0 else 14), 0, 255)
+	var out := Image.create_from_data(N, N, false, Image.FORMAT_RGBA8, data)
+	out.generate_mipmaps()
+	return ImageTexture.create_from_image(out)
+
+
 ## A card of leaves (or of pine needles along a bough): white shapes, shaded, with holes between.
 static func _leaves(pine: bool) -> ImageTexture:
-	const N := 256
+	const N := 512
 	var im := Image.create(N, N, false, Image.FORMAT_RGBA8)
 	im.fill(Color(0.5, 0.5, 0.5, 0.0))
 	var r := RandomNumberGenerator.new()
 	r.seed = 4
 	if pine:
-		for k in 520:
+		for k in 1500:
 			var y := r.randf_range(0.02, 0.98)
 			var w := 0.06 + 0.42 * y
 			var x := 0.5 + r.randf_range(-w, w)
 			var a := Vector2(x - 0.5, 0.35 + 0.3 * r.randf()).normalized()
 			var c := r.randf_range(0.25, 0.75)
-			for t in 26:
+			for t in 34:
 				var p := Vector2(x, y) * N + a * t * 1.1
 				for o in 2:
 					var q := Vector2i(int(p.x) + o, int(p.y))
 					if q.x >= 0 and q.y >= 0 and q.x < N and q.y < N:
 						im.set_pixelv(q, Color(c, c, c, 1.0))
 	else:
-		for k in 760:
+		for k in 2100:
 			var at := Vector2(r.randf_range(-1, 1), r.randf_range(-1, 1))
 			if at.length() > 0.96:
 				continue
 			var p := (at * 0.46 + Vector2(0.5, 0.5)) * N
 			var ang := r.randf() * TAU
-			var l := r.randf_range(4.5, 8.0)
+			var l := r.randf_range(5.0, 9.0)
 			var c := r.randf_range(0.25, 0.8)
 			for y in range(-int(l), int(l) + 1):
 				for x in range(-int(l), int(l) + 1):
