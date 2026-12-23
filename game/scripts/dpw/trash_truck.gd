@@ -1146,7 +1146,9 @@ func _read_out(delta: float) -> void:
 		_panel.text = "%4d psi\n%3d%% body\n%s" % [int(packer.psi / 10.0) * 10, int(minf(1.0, packer.full()) * 100.0), "STOP" if packer.stop else ("PUMP OFF" if not packer.pto else (packer.cycle.to_upper() if packer.cycle != "" else "READY"))]
 		_needle.rotation.x = -deg_to_rad(lerpf(-130.0, 130.0, clampf(packer.psi / 3000.0, 0.0, 1.0)))
 	if _dash:
-		_dash.text = "%2d mph  %4d rpm\n%5.1f t gross\n%5.1f t load\n%s" % [int(absf(speed) * 2.237), int(packer.rpm + absf(speed) * 45.0), packer.gross() / 1000.0, packer.load_kg() / 1000.0, "  ".join(w.map(func(q: Array) -> String: return q[0])) if not w.is_empty() else ("PUMP ON  %d psi" % int(packer.psi) if packer.pto else "PUMP OFF")]
+		var say := ["%4d rpm" % int(packer.rpm + absf(speed) * 45.0), "%.1f t gross" % (packer.gross() / 1000.0), "%.1f t load" % (packer.load_kg() / 1000.0)]
+		say.append_array(w.map(func(q: Array) -> String: return q[0]) if not w.is_empty() else ["PUMP %d psi" % int(packer.psi) if packer.pto else "PUMP OFF"])
+		_dash.text = "\n".join(say.slice(maxi(0, say.size() - 4)))
 		_dash.modulate = Color(1.0, 0.42, 0.25) if not w.is_empty() else Color(0.55, 0.92, 1.0)
 
 
@@ -1162,13 +1164,14 @@ func _build_cab() -> void:
 	_cab_light.light_color = Color(0.93, 0.96, 1.0)
 	_cab_light.visible = false
 	add_child(_cab_light)
+	eyes = pl.eye
+	DashDials.put(self, self, pl.dash + Vector3(0, 0.003, 0.007), 0.5)
 	_dash = Label3D.new()
 	_dash.font = UI.mono_font()
 	_dash.font_size = 40
-	_dash.pixel_size = 0.00072
+	_dash.pixel_size = 0.00056
 	_dash.outline_size = 0
-	_dash.position = pl.dash + Vector3(0, 0.003, 0.007)
-	_dash.rotation.x = -0.5
+	_dash.transform = TrashModels.readout(p).translated_local(Vector3(0, 0, 0.015))
 	_dash.line_spacing = -4.0
 	_dash.visibility_range_end = 3.0
 	add_child(_dash)
