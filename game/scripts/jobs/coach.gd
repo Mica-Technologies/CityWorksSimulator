@@ -50,6 +50,15 @@ const TELLS := {
 	"split": "The arrow always ended by MAX, at a maximum far below the timing sheet in the door.",
 	"det_card": "Cars stood on the loop and the card's light never came on.",
 	"loop": "One detector light never went out with the lane empty, while the other light on the same card worked. That is a broken loop. The controller now ignores it and serves the phase every cycle until the road can be cut.",
+	"cam_dead": "The card said VIDEO LOSS and held a call on every zone of one street. The other cards had good pictures, so it was that one camera and not the rack.",
+	"cam_dirty": "There was a picture, but grey and smeared. A card that cannot tell a car from the road holds a call, so the street got a green every time.",
+	"cam_aim": "The picture was sharp and showed the wrong place. A card with nothing in its zones never calls, so that street never got a green.",
+	"zones": "The picture was good and the cars were beside the boxes, not in them. Nothing on the arm was wrong. The zones had to be drawn again.",
+	"fish_dead": "Every phase called at once. One camera serves the whole junction here, so when it dies every street is held.",
+	"radar_aim": "The radar followed cars well, but its dots ran beside the lanes on the plan. It was looking a little to one side.",
+	"radar_dead": "NO DATA on one card and good tracks on the others: that one unit was dead, and its card held a call.",
+	"puck_flat": "One line of the hub's list was red: 2.3 volts, last heard eleven days ago. The lane beside it worked.",
+	"puck_hub": "Every sensor went quiet in the same minute. They do not all die together. The hub that listens to them had.",
 	"evp_dead": "The card's own power light was dark, and TEST on its face did nothing. The detectors on the arms can only call through it.",
 	"evp_stuck": "The card showed a call for one phase with no engine on the street. The others on the same card were quiet, so the card was good and that one detector was not.",
 	"rail_stuck": "The controller said TRAIN with no train. The railroad's own circuit had 24 volts on it, so the railroad was saying there was none. The relay between them had let go.",
@@ -243,6 +252,7 @@ func how() -> String:
 		"key": return "Click the key, or use the keyboard"
 		"fetch", "drive", "cones": return "" if pl.truck else "Point at it, E"
 		"lower": return "C"
+		"zones": return "Point at the card, E"
 		"report": return "{tablet}"
 	return ""
 
@@ -348,7 +358,7 @@ func _put_back(c: Cabinet) -> void:
 			_missing("ftr%d" % i, "relay")
 	for i in range(1, 9):
 		if not c.cards[i].in:
-			_missing("det%d" % i, "detector_card")
+			_missing("det%d" % i, _job.site.card_part())
 	for q: Array in [["fl0", "flasher"], ["supply", "supply"], ["ctl", "controller_rack" if c.unit_kind == "rack" else "controller"], ["mmu", "monitor"], ["contactor", "contactor"], ["surge", "surge"], ["evp", "evp_card"], ["link", "rail_relay"]]:
 		if not _item(q[0]).in:
 			_missing(q[0], q[1])
@@ -609,8 +619,8 @@ func _inspect(s: SignalSite, c: Cabinet) -> void:
 	_add("unflash", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS back on AUTO.")
 	if flaw == "det" and early:
 		var n: int = _job.info.card
-		_read("card", "cab:det%d" % n, "Watch the lights on the detector cards.", "Each winks as a car crosses its loop. Card %d never does, with cars standing on it." % n, "Detector card %d sees nothing." % n)
-		_change("det%d" % n, "detector_card", "It fails quietly, and people sit at a red until one of them calls.")
+		_read("card", "cab:det%d" % n, "Watch the lights on the detector cards.", "Each winks as a car comes. Card %d never does, with cars standing there." % n, "Detector card %d sees nothing." % n)
+		_change("det%d" % n, _job.site.card_part(), "It fails quietly, and people sit at a red until one of them calls.")
 	if not seen.has("clock"):
 		_page("time", "clock", "Open the controller's clock page.", "Compare it with the time at the top left of the screen. A few minutes out is enough to spoil the green wave.")
 	if flaw == "drift" and early:
@@ -805,10 +815,100 @@ func _rail_short(s: SignalSite, _c: Cabinet) -> void:
 
 func _det_card(_s: SignalSite, _c: Cabinet) -> void:
 	var n: int = _job.info.card
-	_read("see", "view:near", "Watch the side street or the left turn.", "Cars wait and wait. The controller only gives a green to a movement that asks. The loop in the road does the asking, through a card in the cabinet.")
+	_read("see", "view:near", "Watch the side street or the left turn.", "Cars wait and wait. The controller only gives a green to a movement that asks. Here a %s does the asking, through a card in the cabinet." % Sensors.SEES[_job.site.sees])
 	_open()
-	_read("card", "cab:det%d" % n, "Watch the lights on detector card %d." % n, "A light should come on each time a car stands on its loop. The other cards wink as cars pass. This one stays dark with cars waiting.", "Detector card %d sees nothing." % n)
-	_change("det%d" % n, "detector_card", "The card failed quietly. Nothing trips for this, so people sit at a red until one of them calls.")
+	_read("card", "cab:det%d" % n, "Watch the lights on detector card %d." % n, "A light should come on each time a car stops at the line. The other cards wink as cars pass. This one stays dark with cars waiting.", "Detector card %d sees nothing." % n)
+	_change("det%d" % n, _job.site.card_part(), "The card failed quietly. Nothing trips for this, so people sit at a red until one of them calls.")
+
+
+## Plugs into the card a device feeds, and looks at what it shows.
+func _see_card(i: int, know: String) -> void:
+	var n: int = _job.site.sensors[i].card
+	_open()
+	_add("card", _seen.has("look:card%d" % n), ["use", "cab:det%d" % n], "Plug into card %d and see what it sees." % n, "Each card shows its own street. Look at the picture first, then at the boxes on it.", know)
+
+
+## Up to a device in the bucket.
+func _to_sensor(i: int) -> void:
+	var at: Vector3 = _job.site.sensors[i].at
+	_reach(at, "device")
+	var up: bool = not game.player.perch.is_empty() and game.player.perch.at.distance_to(at) < 3.0
+	_add("up", up, ["use", "view:sensor:%d" % i], "Go up to it in the bucket.", "Point at it from the ground and press {use}.")
+
+
+func _nobody() -> void:
+	_read("see", "view:near", "Watch the side street.", "It gets its green every time, and a long one, with nobody there. The controller is being told that somebody waits.")
+
+
+func _waits() -> void:
+	_read("see", "view:near", "Watch the side street.", "Cars wait and the light never turns for them. The controller gives a green only to those who ask, and nobody is asking for them.")
+
+
+func _cam_dead(_s: SignalSite, _c: Cabinet) -> void:
+	_new_device("NO VIDEO: the camera for this street is dead.")
+
+
+func _radar_dead(_s: SignalSite, _c: Cabinet) -> void:
+	_new_device("NO DATA: the radar for this street is dead.")
+
+
+func _fish_dead(_s: SignalSite, _c: Cabinet) -> void:
+	_new_device("NO VIDEO: the one camera over the junction is dead.")
+
+
+func _puck_hub(_s: SignalSite, _c: Cabinet) -> void:
+	_new_device("Every sensor in the road went quiet at once: the hub is dead.")
+
+
+func _new_device(know: String) -> void:
+	var i: int = _job.info.sensor
+	var q: Dictionary = _job.site.sensors[i]
+	_nobody()
+	_see_card(i, know)
+	_read("safe", "cab:det%d" % q.card, "Nothing comes in from it, and the card holds a call.", "It fails toward a call on purpose. A street that gets a green it does not need is a nuisance. A street that never gets one runs the red.")
+	_fetch(Sensors.TYPES[q.type][1], false)
+	_to_sensor(i)
+	_add("fix", false, ["hold", "view:sensor:%d" % i], "Take the old one down and fit the new one.")
+
+
+func _cam_dirty(_s: SignalSite, _c: Cabinet) -> void:
+	_nobody()
+	_see_card(_job.info.sensor, "The picture is grey and smeared: the glass is dirty.")
+	_to_sensor(_job.info.sensor)
+	_add("fix", false, ["hold", "view:sensor:%d" % _job.info.sensor], "Clean the glass and set the aim.", "Salt and road film. Once a year is about right, and nobody does it once a year.")
+
+
+func _cam_aim(_s: SignalSite, _c: Cabinet) -> void:
+	_waits()
+	_see_card(_job.info.sensor, "The picture is sharp and shows the wrong place: the camera has turned.")
+	_to_sensor(_job.info.sensor)
+	_add("fix", false, ["hold", "view:sensor:%d" % _job.info.sensor], "Set the aim down the lanes and tighten it.")
+
+
+func _radar_aim(_s: SignalSite, _c: Cabinet) -> void:
+	_waits()
+	_see_card(_job.info.sensor, "The radar's cars run beside the lanes: it has been turned.")
+	_to_sensor(_job.info.sensor)
+	_add("fix", false, ["hold", "view:sensor:%d" % _job.info.sensor], "Set the aim and tighten it.")
+
+
+func _zones(s: SignalSite, _c: Cabinet) -> void:
+	var i: int = _job.info.sensor
+	_waits()
+	_see_card(i, "The picture is good. The zones are not where the cars stop.")
+	_add("fix", false, ["zones", "cab:det%d" % s.sensors[i].card], "Move the zones over the lanes, up to the stop line, and save them.", "Plug in again and use the buttons under the picture. A box should turn red when a car stops in it.")
+
+
+func _puck_flat(s: SignalSite, _c: Cabinet) -> void:
+	var i: int = _job.info.det
+	_waits()
+	_see_card(0, "Sensor %d has a flat battery and has gone silent." % (i + 1))
+	_fetch("det_puck", false, "The battery is cast in with it. The whole thing is changed.")
+	var at: Vector3 = _view().puck_at.get(i, s.at)
+	var tr := game.truck
+	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Park the truck by the lane, before the stop line.", "It stands between you and the traffic. Never kneel in a lane without it.")
+	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck.")
+	_add("fix", false, ["hold", "view:puck:%d" % i], "Core out sensor %d and set the new one." % (i + 1), "A four inch hole, a little over two inches deep. Then epoxy over the top.")
 
 
 func _loop(s: SignalSite, _c: Cabinet) -> void:

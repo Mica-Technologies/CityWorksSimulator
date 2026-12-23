@@ -364,14 +364,13 @@ func save() -> void:
 	for s in game.signals.sites:
 		if not s.filed.is_empty():
 			out[str(s.id)] = s.filed
-	var f := FileAccess.open(FILE, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"map": GameState.map_id, "plans": out}))
+	Saves.write(FILE, JSON.stringify({"map": GameState.map_id, "plans": out}))
 
 
 func restore() -> void:
-	if not FileAccess.file_exists(FILE):
+	if not Saves.has(FILE):
 		return
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+	var d: Variant = JSON.parse_string(Saves.read(FILE))
 	if not d is Dictionary or d.get("map", "") != GameState.map_id:
 		return
 	for s in game.signals.sites:

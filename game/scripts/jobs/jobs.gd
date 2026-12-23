@@ -17,6 +17,8 @@ const CAUSES := {
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
 	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "surge": "Lightning had burnt out the surge protector",
 	"evp_dead": "The preemption card had failed", "evp_stuck": "A preemption detector was calling with no engine there",
+	"cam_dead": "A detection camera had failed", "cam_dirty": "A detection camera's glass was dirty", "cam_aim": "A detection camera had been knocked out of aim", "zones": "The camera's zones were not on the lanes",
+	"fish_dead": "The overhead camera had failed", "radar_aim": "A radar had been knocked out of aim", "radar_dead": "A radar had failed", "puck_flat": "A wireless road sensor had a flat battery", "puck_hub": "The radio hub had failed",
 	"rail_stuck": "The railroad interconnect relay had failed open", "rail_short": "The track clearance green was too short",
 	"bike_min": "The minimum green was too short for bicycles",
 }
@@ -40,6 +42,15 @@ const KINDS := {
 	"turned": ["Signal facing the wrong way", ["A truck clipped it. Now it faces the side street."], 50, 480, 1],
 	"det_card": ["Never get a green", ["I sat there for five minutes at eleven at night. It never saw me."], 45, 460, 2],
 	"loop": ["Green for nobody", ["The side street gets a long green every time with no cars on it."], 40, 300, 2],
+	"cam_dirty": ["Green for nobody", ["That side street gets a long green every single time, cars or no cars.", "It has been wasting time on an empty street since the snow and salt."], 45, 340, 1],
+	"cam_dead": ["Green for nobody", ["The main road stops every cycle for a street with nobody on it."], 50, 1320, 1],
+	"cam_aim": ["Never get a green", ["It does not see my car any more. I had to turn right and come back.", "Since the wind on Sunday the side street never gets its turn."], 50, 460, 1],
+	"zones": ["Never get a green", ["They moved the lane lines last week. Now it never sees us.", "We wait and wait. If I creep a car length forward it changes."], 40, 320, 2],
+	"fish_dead": ["Every street gets a full green", ["Every side gets the longest green there is, with nobody there. At midnight!"], 60, 4300, 2],
+	"radar_aim": ["Never get a green", ["A tall truck clipped something on the arm. Our street has not had a green since."], 50, 480, 1],
+	"radar_dead": ["Green for nobody", ["It sits on green for an empty street, every time round."], 55, 3600, 2],
+	"puck_flat": ["One lane never gets a green", ["If you are first in line in that lane you sit there for good. The lane beside it works."], 60, 780, 2],
+	"puck_hub": ["Every street gets a full green", ["Everybody gets a long green, wanted or not. It started all at once."], 60, 2200, 2],
 	"split": ["Left arrow too short", ["Three cars get through on the arrow, then it is red. The queue is out into the road."], 45, 320, 2],
 	"surge": ["Signals dark", ["Lightning hit close by. The street has power again and the signal does not.", "The lights came back on after the storm. The traffic signal did not."], 45, 520, 1],
 	"evp_dead": ["Engine 4 got no green", ["Fire department: we came through there last night with everything on and sat at a red. It used to change for us.", "Our driver says that signal does not see us any more."], 40, 780, 1],
@@ -94,14 +105,13 @@ func level() -> int:
 func save() -> void:
 	if GameState.automated or practice:
 		return
-	var f := FileAccess.open(FILE, FileAccess.WRITE)
-	f.store_string(JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
+	Saves.write(FILE, JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "shop": shop.call() if shop.is_valid() else {}, "map": GameState.map_id}))
 
 
 func restore() -> bool:
-	if not FileAccess.file_exists(FILE):
+	if not Saves.has(FILE):
 		return false
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE))
+	var d: Variant = JSON.parse_string(Saves.read(FILE))
 	if not d is Dictionary:
 		return false
 	money = float(d.get("money", money))
@@ -118,6 +128,8 @@ func restore() -> bool:
 
 ## Keeps a few calls on the board, near ones first.
 func fill(near: Vector3, count := 4) -> void:
+	if Party.helps() and not practice:
+		return
 	var tries := 0
 	while open.size() < count and tries < 80:
 		tries += 1
@@ -155,6 +167,12 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"rail_stuck", "rail_short": return s.d.has("rail")
 		"surge", "contactor": return s.d.cabinet.kind != "rack_332"     # the rack cabinet has no contactor on its panel
 		"split": return s.ctl.prog.in_use[5] or s.ctl.prog.in_use[1]
+		"loop" when s.sees != "loop": return false
+		"cam_dead", "cam_dirty", "cam_aim": return s.sees in ["bullet", "thermal", "hybrid"]
+		"zones": return s.sees in Sensors.PICTURE
+		"fish_dead": return s.sees == "fisheye"
+		"radar_aim", "radar_dead": return s.sees == "radar"
+		"puck_flat", "puck_hub": return s.sees == "puck"
 		"det_card", "loop": return not s.ctl.detectors.is_empty() and s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.phase in [4, 8, 3, 7])
 	return true
 
@@ -186,6 +204,7 @@ func take(j: Dictionary) -> void:
 	_ok_t = 0.0
 	Kit.spent = 0.0
 	inject(j)
+	Party.touch(j.site)
 	changed.emit()
 
 
@@ -210,8 +229,8 @@ func inject(j: Dictionary) -> void:
 				"det":
 					for i in mini(16, s.ctl.detectors.size()):
 						if s.ctl.detectors[i].phase in [3, 4, 7, 8]:
-							c.cards[i / 2 + 1].bad = {"dead": true}
-							j.info.card = i / 2 + 1
+							c.cards[s.card_of(i)].bad = {"dead": true}
+							j.info.card = s.card_of(i)
 							break
 			GameState.remake.emit(s)
 			return
@@ -273,9 +292,23 @@ func inject(j: Dictionary) -> void:
 					p.min_green[q] = 4.0
 		"det_card":
 			for i in s.ctl.detectors.size():
-				if s.ctl.detectors[i].phase in [3, 4, 7, 8] and i < 16:
-					c.cards[i / 2 + 1].bad = {"dead": true}
-					j.info.card = i / 2 + 1
+				if s.ctl.detectors[i].phase in [3, 4, 7, 8] and (i < 16 or s.sees != "loop"):
+					c.cards[s.card_of(i)].bad = {"dead": true}
+					j.info.card = s.card_of(i)
+					break
+		"cam_dead", "cam_dirty", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_hub":
+			# On the side street, where it is noticed.
+			var side := range(s.sensors.size()).filter(func(i: int) -> bool: return s.sensors[i].phase in [4, 8])
+			var i: int = side[_rng.randi() % side.size()] if not side.is_empty() else 0
+			j.info.sensor = i
+			s.sensors[i].bad = {"cam_dirty": "dirty", "cam_aim": "aim", "radar_aim": "aim", "zones": "zones"}.get(j.kind, "dead")
+			if j.kind == "zones":
+				s.sensors[i].shift = Vector2([4.0, 5.0, 6.0][_rng.randi() % 3], [-2.5, 2.5, 3.0][_rng.randi() % 3])
+		"puck_flat":
+			for i in s.ctl.detectors.size():
+				if s.ctl.detectors[i].phase in [3, 4, 7, 8]:
+					s.ctl.detectors[i].flat = true
+					j.info.det = i
 					break
 		"loop":
 			for i in mini(16, s.ctl.detectors.size()):
@@ -348,6 +381,7 @@ func mended(j: Dictionary) -> bool:
 			var d: Dictionary = s.ctl.detectors[j.info.det]
 			# The road is cut another day. Until then the bad loop is ignored and the phase is recalled.
 			return d.failed and (p.recall[d.phase] or p.soft_recall[d.phase])
+		"cam_dead", "cam_dirty", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub": return not s.blind()
 		"turned": return s.turned.is_empty()
 		"button_dead", "button_stuck": return s.stuck_button.is_empty()
 		"splice", "ground": return s.bad_splice < 0
@@ -485,7 +519,7 @@ func _close_inspection(said: String) -> Dictionary:
 		notes.append([-12, "Worked on a wire that was live"])
 	if _did("no_cones") > 0:
 		total -= 8
-		notes.append([-8, "Went up over traffic with no cones out"])
+		notes.append([-8, "Worked over traffic with no cones out"])
 	var worth := [10, 10, 15, 10, 10]
 	var l := checks()
 	for i in 5:
@@ -539,7 +573,7 @@ func close(cause: String) -> Dictionary:
 		notes.append([-18, "Worked on a wire that was live"])
 	if _did("no_cones") > 0:
 		safety -= 12
-		notes.append([-12, "Went up over traffic with no cones out"])
+		notes.append([-12, "Worked over traffic with no cones out"])
 	if _did("track") > 0:
 		safety -= 10
 		notes.append([-10, "Was on the track with a train coming"])
@@ -612,6 +646,7 @@ func _date() -> String:
 
 ## Puts everything at a signal back as it should be, when a job is given up.
 func heal(s: SignalSite) -> void:
+	Party.touch(s)
 	var c := s.cab
 	c.sw = {"controller": true, "stop_time": "AUTO", "flash": false, "police_flash": false, "police_signals": true, "police_manual": false}
 	for k: String in c.breaker:
@@ -632,6 +667,11 @@ func heal(s: SignalSite) -> void:
 	s.stuck_button.clear()
 	s.evp_bad.clear()
 	s.evp_seen.clear()
+	for q in s.sensors:
+		q.bad = ""
+		q.shift = Vector2.ZERO
+	for q in s.ctl.detectors:
+		q.erase("flat")
 	s.bad_splice = -1
 	for d in s.ctl.detectors:
 		d.erase("open_loop")

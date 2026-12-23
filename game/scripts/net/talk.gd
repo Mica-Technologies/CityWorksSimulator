@@ -1,0 +1,90 @@
+class_name Talk
+extends Node
+## The microphone: opened only while the player is in somebody's company and has turned voice on, and sent only
+## while the key is held. Speech is made small enough for any network: 12,000 samples a second, a byte each.
+
+signal spoke(packet: PackedByteArray)
+
+const RATE := 12000
+const PACKET := 480                 # samples: a twenty-fifth of a second
+
+var on := false                     # the key is held
+var level := 0.0                    # how loud, for the light on the screen
+var _mic := AudioStreamPlayer.new()
+var _tap: AudioEffectCapture
+var _left := PackedFloat32Array()
+var _at := 0.0
+var _open := false
+
+
+func open(yes: bool) -> void:
+	if yes == _open:
+		return
+	_open = yes
+	if not yes:
+		_mic.stop()
+		return
+	if _tap == null:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, "Microphone")
+		_tap = AudioEffectCapture.new()
+		_tap.buffer_length = 0.3
+		AudioServer.add_bus_effect(i, _tap)
+		AudioServer.set_bus_mute(i, true)
+		_mic.stream = AudioStreamMicrophone.new()
+		_mic.bus = &"Microphone"
+		add_child(_mic)
+	_mic.play()
+
+
+func _process(_delta: float) -> void:
+	if not _open:
+		return
+	var n := _tap.get_frames_available()
+	if n <= 0:
+		return
+	var f := _tap.get_buffer(n)
+	if not on:
+		level = 0.0
+		_left.clear()
+		return
+	# Down to our own rate, the samples in between averaged.
+	var step := AudioServer.get_mix_rate() / RATE
+	var i := _at
+	while i + step < f.size():
+		var sum := 0.0
+		var a := int(i)
+		var b := maxi(a + 1, int(i + step))
+		for k in range(a, b):
+			sum += f[k].x + f[k].y
+		_left.append(sum / (2.0 * (b - a)))
+		i += step
+	_at = i - f.size()
+	_at = maxf(0.0, _at)
+	while _left.size() >= PACKET:
+		var part := _left.slice(0, PACKET)
+		_left = _left.slice(PACKET)
+		level = 0.0
+		for x in part:
+			level = maxf(level, absf(x))
+		spoke.emit(press(part))
+
+
+## A byte a sample, finer near nothing (mu-law).
+static func press(s: PackedFloat32Array) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(s.size())
+	for i in s.size():
+		var x := clampf(s[i], -1.0, 1.0)
+		out[i] = int(roundf(127.0 * signf(x) * log(1.0 + 255.0 * absf(x)) / log(256.0))) + 128
+	return out
+
+
+static func open_up(b: PackedByteArray) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(b.size())
+	for i in b.size():
+		var y := (b[i] - 128) / 127.0
+		out[i] = signf(y) * (pow(256.0, absf(y)) - 1.0) / 255.0
+	return out

@@ -345,6 +345,8 @@ func wanted() -> int:
 
 
 func populate() -> void:
+	if traffic.led:
+		return
 	look()
 	for i in wanted() * 3:
 		if list.size() >= wanted():
@@ -358,6 +360,7 @@ func clear() -> void:
 			r.bike.queue_free()
 	list.clear()
 	_index()
+	_far.visible_instance_count = 0
 
 
 func _spawn(least: float) -> void:
@@ -515,8 +518,8 @@ func _think(r: Rider) -> void:
 		var turned := c.dir.dot(f)
 		var half := (absf(turned) * c.length + absf(c.dir.dot(side)) * 1.9) * 0.5
 		var wide := (absf(c.dir.dot(side)) * c.length + absf(turned) * 1.9) * 0.5
-		if c.stopped > 6.0 and not r.link.is_empty() and ahead > -half - LONG and ahead - half < 5.0:
-			# Stuck in the middle of the junction, as like as not for this very rider.
+		if c.stopped > 6.0 and (not r.link.is_empty() or turned < -0.3) and ahead > -half - LONG and ahead - half < 5.0:
+			# Stuck in the middle of the junction, or face to face, as like as not for this very rider.
 			var off := to.dot(side) + r.lat
 			blocks.append(Vector2(off, wide + WIDE + 0.25))
 			in_line = in_line or absf(off) < wide + WIDE + 0.15
@@ -739,6 +742,7 @@ func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
 	var side := Vector3(-c.course.z, 0, c.course.x)
 	var pass_ := 0.0
 	var first := 999.0
+	var level := false          # beside one of them already: no way back in yet
 	for r: Rider in about:
 		var to := r.pos - c.pos
 		if to.length_squared() > 1600.0 or absf(to.y) > 3.0:
@@ -760,11 +764,14 @@ func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
 		if along > 0.6 and c.link.is_empty() and ahead > -c.length * 0.5 - 2.0 and ahead < 26.0:
 			var off := across + c.lat
 			var over := off - (WIDE + 1.22 + 0.95)
+			level = level or off > 0.2 and over < 0.0 and ahead < c.length * 0.5 + LONG + 2.0
 			if off > 0.2 and over < -0.12 and ahead < first:
 				first = ahead
 				pass_ = maxf(over, -2.0)
 	if pass_ != 0.0 and (c.dodge == pass_ or l.length - c.s > 45.0 or first < c.length * 0.6) and (absf(c.lat - pass_) < 0.5 or _open(c, l, side)):
 		out.z = pass_
+	elif level and c.lat < -0.2:
+		out.z = c.lat
 	return out
 
 

@@ -111,8 +111,9 @@ func add_trouble(key: String, text: String) -> void:
 
 
 func clear_trouble(key: String) -> void:
-	if troubles.erase(key):
-		log_event("TROUBLE CLEAR  " + key.get_slice(":", 0))
+	if troubles.has(key):
+		log_event("TROUBLE CLEAR  " + str(troubles[key]))
+		troubles.erase(key)
 		_apply()
 
 
@@ -287,7 +288,8 @@ func flash_slow() -> bool:
 
 
 func log_event(text: String) -> void:
-	var stamp := Time.get_time_string_from_system()
+	var t := int(LifeState.town_clock)
+	var stamp := "%02d:%02d:%02d" % [t / 3600, t / 60 % 60, t % 60]
 	events.push_front("%s  %s" % [stamp, text])
 	if events.size() > 60:
 		events.pop_back()

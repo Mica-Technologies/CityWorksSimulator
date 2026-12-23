@@ -11,6 +11,8 @@ const GAP := 2.2
 const LAWFUL := 60
 
 class Car:
+	static var made := 0
+	var uid := 0
 	var lane := 0
 	var link: Dictionary = {}       # the way across a junction it is on, or empty
 	var s := 0.0
@@ -40,7 +42,12 @@ class Car:
 	var course := Vector3.FORWARD    # the way its road goes, whichever way it is steering
 	var beacon := false             # on its way to a crash: everyone makes room
 	var goal := Vector3.ZERO
+	var route := {}                 # lane -> which of its ways, for one that has been told how to go
 	var looked := false            # a bus that has stopped, looked and listened
+
+	func _init() -> void:
+		made += 1
+		uid = made
 
 class Lane:
 	var id := 0
@@ -81,7 +88,9 @@ var _near_sum := 0.0
 var _into := {}                             # node -> lanes that end there
 var _edges_at := {}                         # map square -> edges
 var _on_node := {}                          # node -> cars on a way across it
+var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
+var _seen := 0.0
 var _look := 0.0
 var _rng := RandomNumberGenerator.new()
 var _mm := {}
@@ -407,13 +416,58 @@ func _process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = 1.0
 		_find_near()
-		riders.look()
+		if not led:
+			riders.look()
+	if led:
+		if not riders.list.is_empty():
+			riders.clear()
+		_follow(delta)
+		return
 	_acc = minf(_acc + delta, 0.25)
 	while _acc >= STEP:
 		_acc -= STEP
 		_step()
 	_draw(_acc / STEP)
 	riders.draw(_acc / STEP, delta)
+
+
+## Somebody else's cars: they glide from where they last were to where they are, and are seen by the detectors.
+func _follow(delta: float) -> void:
+	_acc += delta
+	_seen += delta
+	if _seen >= STEP:
+		_seen = 0.0
+		for s in signals.awake:
+			if s.catch_up <= 0:
+				_sense(s)
+	_draw(clampf(_acc / 0.1, 0.0, 1.4))
+
+
+## New places for them have come.
+func shown() -> void:
+	_acc = 0.0
+
+
+func empty_lanes() -> void:
+	for l: Lane in _lanes.values():
+		if not l.cars.is_empty():
+			l.cars.clear()
+
+
+## The cars are ours to drive again: those in a lane drive on, those half way across a junction are let go.
+func settle_in() -> void:
+	_acc = 0.0
+	_on_node.clear()
+	for c: Car in cars.duplicate():
+		if not c.link.is_empty() or c.trouble > 0.0 or c.beacon or c.lane < 0:
+			lane(c.lane).cars.erase(c)
+			cars.erase(c)
+			continue
+		c.steer = c.pos + c.dir * c.length * 0.32
+		c.rear = c.pos - c.dir * c.length * 0.26
+		if c.want < 0 or c.want >= lane(c.lane).next.size():
+			c.want = _choose(lane(c.lane))
+	beacons.clear()
 
 
 func _step() -> void:
@@ -761,6 +815,11 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 					return false
 				return not (w.mv == "L" and left < 3.0 and c.stopped > 2.0) or _coming(c, l, w)
 			"R":
+				# Caught ahead of the cones, with the lane closed behind: waved on when there is a gap.
+				if closed.has(l.id) and c.s > closed[l.id] + 20.0 and left < 40.0:
+					if c.v < 0.3:
+						c.waited += STEP
+					return c.waited < 2.0 or _anyone(l, w) or _blocked(c, w, false)
 				if c.owed > 0.0:
 					c.owed -= STEP
 					return _coming(c, l, w)
@@ -966,7 +1025,7 @@ func _move(c: Car, index: int) -> void:
 		c.lane = w.to
 		_hold(c, nose)
 		var l := lane(c.lane)
-		c.want = _choose(l) if not c.beacon else _straight(l)
+		c.want = _choose(l) if not c.beacon else int(c.route.get(l.id, _straight(l)))
 		c.looked = false
 		_enter(l, c)
 	_place(c)
@@ -1075,7 +1134,16 @@ func _place(c: Car) -> void:
 		c.course = c.dir.lerp(front[1], 0.5).normalized()
 
 
-## Loops in the road under the cars.
+## The lanes that come up to a signal, and those that leave it.
+func lanes_near(s: SignalSite) -> Array:
+	var out := []
+	for a: Dictionary in s.approaches:
+		for l: Dictionary in a.lanes:
+			out.append(int(l.id))
+	return out
+
+
+## Whether a car is over each place that is watched. What the cabinet makes of it is up to Sensors.
 func _sense(s: SignalSite) -> void:
 	for q in s.ctl.detectors:
 		var l := lane(q.lane)
@@ -1087,7 +1155,7 @@ func _sense(s: SignalSite) -> void:
 				break
 			if c.s < a:
 				break
-		q.on = on or q.get("stuck", false)
+		q.seen = on or q.get("stuck", false)
 
 
 func _draw(f: float) -> void:

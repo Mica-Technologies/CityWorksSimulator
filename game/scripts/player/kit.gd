@@ -4,10 +4,13 @@ extends RefCounted
 ## bad load switch moved to another socket takes its fault along.
 
 const CARRY := 6
-const PARTS := {
+static var PARTS := {
 	"load_switch": ["Load switch", 45, 6], "flasher": ["Flasher", 38, 2], "relay": ["Flash transfer relay", 24, 4],
 	"supply": ["Cabinet power supply", 420, 1], "controller": ["Shelf controller", 2900, 1], "controller_rack": ["Rack controller, 2070", 3300, 1], "monitor": ["Malfunction monitor", 1150, 1],
-	"contactor": ["Signal contactor", 85, 1], "surge": ["Surge protector", 160, 1], "detector_card": ["Loop detector card", 180, 3],
+	"contactor": ["Signal contactor", 85, 1], "surge": ["Surge protector", 160, 1], "detector_card": ["Detector card", 180, 3],
+	"video_card": ["Video detector card", 1450, 1], "radar_card": ["Radar card", 980, 1], "hub_card": ["Radio hub card", 1100, 1],
+	"det_camera": ["Detection camera", 890, 1], "det_thermal": ["Thermal camera", 2900, 1], "det_hybrid": ["Camera and radar unit", 3400, 1], "det_fisheye": ["Overhead camera", 3800, 1],
+	"det_radar": ["Radar unit", 3100, 1], "det_puck": ["Wireless road sensor", 420, 4], "det_hub": ["Radio hub", 1650, 1], "det_motion": ["Motion unit", 540, 1],
 	"evp_card": ["Preemption card", 640, 1], "evp_detector": ["Preemption detector", 310, 1], "rail_relay": ["Railroad interconnect relay", 58, 1],
 	"led_red_ball": ["Red ball LED module", 62, 3], "led_yellow_ball": ["Yellow ball LED module", 66, 2], "led_green_ball": ["Green ball LED module", 78, 3],
 	"led_red_arrow": ["Red arrow LED module", 64, 2], "led_yellow_arrow": ["Yellow arrow LED module", 66, 2], "led_green_arrow": ["Green arrow LED module", 72, 2],
@@ -18,7 +21,8 @@ const KEYS := ["No. 2 cabinet key", "Police panel key", "P-17 padlock key"]
 const TOOLS := ["hands", "keys", "meter"]
 
 static var carried: Array[Dictionary] = []
-static var stock := {}
+static var stock := {}              # what the vehicle has: only the parts of this trade
+static var sorts: Array = []        # the parts of this trade; empty for all in the table
 static var chosen := 0
 static var tool := "hands"
 static var key := 0
@@ -28,7 +32,7 @@ static var spent := 0.0
 static func reset() -> void:
 	carried.clear()
 	stock.clear()
-	for k: String in PARTS:
+	for k: String in PARTS if sorts.is_empty() else sorts:
 		stock[k] = PARTS[k][2]
 	chosen = 0
 	tool = "hands"

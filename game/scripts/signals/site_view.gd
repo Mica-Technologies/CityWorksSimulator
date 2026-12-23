@@ -8,6 +8,8 @@ const MAX := 160
 var site: SignalSite
 var poles: Array[Node3D] = []
 var head_at: Array[Vector3] = []        # the middle of each head, for reaching it
+var sensor_at := {}                     # by device that watches the traffic: {at, out}
+var puck_at := {}                       # by detector: the lid in the road
 var button_at: Array[Vector3] = []
 var uses := {}                          # the things to point at, by name, for the walk-through
 var _mat := ShaderMaterial.new()
@@ -63,6 +65,9 @@ func build() -> void:
 		_pole(pi, dots)
 	if d.style == "span":
 		_spans(dots)
+	if site.sees == "puck":
+		# The road can be felt for only once this is in the world.
+		ready.connect(_pucks, CONNECT_ONE_SHOT)
 	update()
 
 
@@ -126,6 +131,9 @@ func _pole(pi: int, dots: float) -> void:
 			Hardware.pedestal(kit, "alu" if _key == "galv" else _key, h)
 	for ai in p.arms.size():
 		_arm(root, kit, p, p.arms[ai], r)
+	for i in site.sensors.size():
+		if site.sensors[i].pole == pi:
+			_sensor(root, kit, i, r)
 	for hi in d.heads.size():
 		var q: Dictionary = d.heads[hi]
 		if q.mount == "span" or int(q.pole) != pi:
@@ -338,8 +346,6 @@ func _arm(root: Node3D, kit: Dictionary, p: Dictionary, a: Dictionary, r: float)
 		# At the very tip on some, over the last head on others.
 		var u: float = a.len - (0.12 if site.id % 2 else 0.75)
 		Hardware.damper(kit, dir * u + Vector3(0, a.y, 0), dir, 0.058)
-	if a.get("camera", false):
-		Hardware.camera(kit, top.call(a.len * 0.62), "galv" if _key == "galv" else "black")
 	if "evp" in p.extras:
 		Hardware.evp(kit, top.call(a.len * 0.8))
 		_evp_use(root, int(a.phase), top.call(a.len * 0.8))
@@ -638,6 +644,119 @@ func _module(m: Usable, i: int) -> void:
 
 
 ## The detector for fire engines on the arm. From the bucket it can be changed.
+## A device that watches the traffic, on its pole or arm.
+func _sensor(root: Node3D, kit: Dictionary, i: int, r: float) -> void:
+	var q: Dictionary = site.sensors[i]
+	var at: Vector3 = q.at - root.position
+	var way: Vector3 = q.out
+	# One that has been knocked looks past the road.
+	var f := Transform3D(Basis.looking_at(way.rotated(Vector3.UP, 0.62 if q.bad == "aim" else 0.0), Vector3.UP), at)
+	if q.bad == "aim":
+		f.basis = f.basis * Basis(Vector3.RIGHT, 0.22)
+	var foot: Vector3 = (q.foot as Vector3) - root.position if q.has("foot") else at * Vector3(0, 1, 0) + (at * Vector3(1, 0, 1)).normalized() * (r + 0.01)
+	if q.type == "fisheye":
+		foot.y = at.y - 2.3
+		if site.d.style == "ornamental":
+			# Clear of the globe on top of the pole.
+			var off: Vector3 = way * 0.42
+			Hardware.tube(kit, _key, [Vector3(0, foot.y + 0.08, 0), off + Vector3(0, foot.y + 0.08, 0)], [0.03, 0.03], 8)
+			foot += off
+	Sensors.draw(kit, q, int(site.d.detection.make), f, foot, _key)
+	sensor_at[i] = {"at": q.at, "out": way}
+	_sensor_use(root, i, at)
+
+
+func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
+	var q: Dictionary = site.sensors[i]
+	var part: String = Sensors.TYPES[q.type][1]
+	var u := Usable.make(root, at, Vector3(0.44, 0.44, 0.44), q.name)
+	uses["sensor:%d" % i] = u
+	u.reach = 22.0
+	u.part = part
+	u.hint = func() -> String:
+		if not GameState.player.perch.is_empty():
+			return ""
+		return "Go up in the bucket" if GameState.truck.can_reach(q.at) else "Bring the truck closer to go up"
+	u.act = func() -> void:
+		if GameState.player.perch.is_empty():
+			if GameState.truck.can_reach(q.at):
+				GameState.truck.raise(q.at, q.out, site)
+			else:
+				GameState.toast.emit("The boom reaches 40 feet. Bring the truck closer.", "warn")
+	u.hold = 1.8
+	var glass: bool = q.type in Sensors.PICTURE
+	u.second_hint = func() -> String:
+		if GameState.player.perch.is_empty():
+			return ""
+		if Kit.has(part):
+			return "Fit the new %s" % Kit.low(part)
+		return "Clean the glass and set the aim" if glass else "Set the aim and tighten it"
+	u.second = func() -> void:
+		if GameState.player.perch.is_empty():
+			return
+		if GameState.player.perch.at.distance_to(q.at) > 4.0:
+			GameState.toast.emit("It is out of reach from here.", "warn")
+			return
+		if Kit.has(part):
+			var got := Kit.draw(part)
+			GameState.deed.emit("pulled", site, [part, q.name, {"dead": true} if q.bad == "dead" else {}])
+			if q.bad in ["dead", "dirty", "aim"]:
+				q.bad = ""
+			GameState.deed.emit("fitted", site, [part, q.name, got])
+			GameState.toast.emit("New one fitted, aimed and plugged in.", "good")
+		else:
+			var was: String = q.bad
+			if q.bad in ["dirty", "aim"]:
+				q.bad = ""
+			GameState.deed.emit("aimed", site, "sensor:%d" % i)
+			GameState.toast.emit("Aim set and bolts tight." if not glass else "Glass wiped, aim set, bolts tight.", "good" if was != "dead" else "info")
+		_noise("drill", u.global_position)
+		GameState.remake.emit(site)
+
+
+## The lids of the wireless sensors, set in the lanes.
+func _pucks() -> void:
+	for i in site.ctl.detectors.size():
+		var det: Dictionary = site.ctl.detectors[i]
+		var mid := det_point(det, 0.0, 0.5 if det.mode == "pulse" else 0.55)
+		var u := Usable.make(self, mid, Vector3(0.7, 0.24, 0.7), "Wireless sensor %d, in the lane" % (i + 1))
+		uses["puck:%d" % i] = u
+		puck_at[i] = mid
+		u.reach = 3.0
+		u.hold = 3.0
+		u.part = "det_puck"
+		u.second_hint = func() -> String: return "Core it out and set a new one" if Kit.has("det_puck") else "Needs a %s from the truck" % Kit.low("det_puck")
+		u.second = func() -> void:
+			var got := Kit.draw("det_puck")
+			if got.is_empty():
+				GameState.toast.emit("You need a %s from the truck." % Kit.low("det_puck"), "warn")
+				return
+			if not GameState.truck.cones or not GameState.truck.can_reach(mid):
+				GameState.deed.emit("no_cones", site, null)
+				GameState.toast.emit("You knelt in a live lane with no cones and no truck behind you.", "danger")
+			GameState.deed.emit("pulled", site, ["det_puck", "Wireless sensor", {"flat": true} if det.get("flat", false) else {}])
+			det.flat = false
+			GameState.deed.emit("fitted", site, ["det_puck", "Wireless sensor", got])
+			GameState.toast.emit("New sensor set in epoxy. It has found the hub.", "good")
+			_noise("drill", u.global_position)
+
+
+## A point of a detector's zone on the road: across the lane from its middle, and along it from the stop line's end.
+func det_point(det: Dictionary, across: float, along: float, shift := Vector2.ZERO) -> Vector3:
+	var a: Dictionary = site.approaches[det.approach]
+	var h := Vector3(a.heading[0], 0, a.heading[1])
+	var o := 0.0
+	for l: Dictionary in a.lanes:
+		if int(l.id) == int(det.lane):
+			o = l.o
+	var p := Vector3(a.stop[0], a.stop[1], a.stop[2]) + h.cross(Vector3.UP) * (o + across + shift.y) + h * (float(det.at) + float(det.len) * along + shift.x)
+	if is_inside_tree():
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 9, 0), p - Vector3(0, 9, 0), 1))
+		if not hit.is_empty():
+			p.y = hit.position.y
+	return p
+
+
 func _evp_use(root: Node3D, q: int, at: Transform3D) -> void:
 	var u := Usable.make(root, at * Vector3(0, 0.12, 0), Vector3(0.3, 0.34, 0.34), "Preemption detector, phase %d" % q)
 	uses["evp:%d" % q] = u

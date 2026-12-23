@@ -39,6 +39,22 @@ func _go() -> void:
 		game.windows.show_("lessons")
 		await key(KEY_ESCAPE)
 		ok(game.windows.open_ == "title", "Escape does the same")
+	elif part.begins_with("alarm"):
+		GameState.trade = "fire"
+		await game.begin("practice")
+		await AlarmTest.new(self).call(part)
+	elif part in ["net_host", "net_join"]:
+		await NetTest.new(self).call(part.trim_prefix("net_"))
+	elif part == "dispatch":
+		GameState.trade = "dispatch"
+		await game.begin("practice")
+		await DeviceTest.new(self).console()
+	elif part == "air":
+		await game.begin("practice")
+		await DeviceTest.new(self).air()
+	elif part == "devices":
+		await game.begin("practice")
+		await DeviceTest.new(self).call_()
 	else:
 		await game.begin("practice")
 		await call("_" + part)
@@ -293,6 +309,8 @@ func _walk(n: int) -> void:
 			continue
 		for want: String in (["nema_p", "rack_332"] if i % 4 == 0 else (["nema_p"] if i % 4 != 2 else ["nema_m"])):
 			if Jobs.suits(kinds[i], game.signals.sites.filter(func(q: SignalSite) -> bool: return q.d.cabinet.kind == want)[0]) or kinds[i] != "contactor":
+				if not game.signals.sites.any(func(q: SignalSite) -> bool: return Jobs.suits(kinds[i], q) and q.d.cabinet.kind == want and q.d.style != "post"):
+					want = ""
 				await _follow(kinds[i], "nema_p" if kinds[i].begins_with("rail") else want)
 
 
@@ -307,6 +325,55 @@ func _walk_bike() -> void:
 			game.jobs.give_up()
 		ok(not game.jobs.active.is_empty() and "bicycle" in game.jobs.active.text, "the call is about the bicycle signal")
 		await _follow("led", "")
+
+
+## Every way of seeing traffic: the device in the street, its card, and what the card shows, right and wrong.
+func _detect() -> void:
+	var cam := Camera3D.new()
+	add_child(cam)
+	for kind: String in ["loop", "bullet", "thermal", "hybrid", "fisheye", "radar", "puck", "motion"]:
+		if GameState.args.has("only") and GameState.args.only != kind:
+			continue
+		var list := game.signals.sites.filter(func(q: SignalSite) -> bool: return q.sees == kind)
+		ok(list.size() >= 5, "%d signals see by %s" % [list.size(), kind])
+		var s: SignalSite = list[list.size() / 2]
+		await game.arrive(s, true)
+		var v: SiteView = game.signals.views[s.id]
+		await fast(30)
+		if not s.sensors.is_empty():
+			var q: Dictionary = s.sensors[0]
+			ok(v.uses.has("sensor:0"), "%s can be pointed at" % q.name)
+			cam.fov = 30.0
+			cam.look_at_from_position(q.at + q.out * 3.0 + q.out.cross(Vector3.UP) * 2.0 + Vector3(0, 0.3, 0), q.at - Vector3(0, 0.3, 0))
+			cam.make_current()
+			await pic("dev_" + kind)
+			p.cam.make_current()
+		var bads: Array = {"bullet": ["", "dirty", "aim", "zones", "dead"], "radar": ["", "aim"]}.get(kind, [""])
+		for bad: String in bads:
+			if not s.sensors.is_empty():
+				s.sensors[0].bad = bad
+				s.sensors[0].shift = Vector2(5, 2.5) if bad == "zones" else Vector2.ZERO
+			GameState.detector.emit(s, 1)
+			for i in 200:
+				game.main.traffic._step()
+				if i % 3 < 2:
+					game.signals.step()
+			await frames(30)
+			ok(game.windows.open_ == "detector", "the %s card shows its page" % kind)
+			await pic("see_%s%s" % [kind, "_" + bad if bad != "" else ""])
+			game.windows.close()
+			await frames(2)
+		if not s.sensors.is_empty():
+			s.sensors[0].bad = ""
+			s.sensors[0].shift = Vector2.ZERO
+		await stand(s, 0.9)
+		cab(s).set_open(true, true)
+		await frames(10)
+		var u: Usable = cab(s).uses.det1
+		cam.fov = 45.0
+		cam.look_at_from_position(u.global_position - cab(s).global_basis.z * 0.62 + Vector3(0.0, 0.12, 0.0), u.global_position - cab(s).global_basis.x * -0.12)
+		cam.make_current()
+		await pic("card_" + kind)
 
 
 ## The lessons page, and the start of every lesson, with pictures of the steps that matter.
@@ -556,15 +623,35 @@ func _obey(st: Dictionary) -> void:
 				ok(Kit.load_up(st.act[2]), "takes a %s" % st.act[2])
 			else:
 				Kit.put_back(0)
-		"cones": game.truck.set_cones(not game.truck.cones)
+		"cones":
+			game.truck.set_cones(not game.truck.cones)
+			if game.truck.cones:
+				for i in 900:
+					game.main.traffic._step()
 		"lower": game.truck.lower()
+		"zones":
+			var i: int = game.jobs.active.info.sensor
+			GameState.detector.emit(game.jobs.active.site, int(id.trim_prefix("cab:det")))
+			await frames(20)
+			game.windows.close()
+			game.jobs.active.site.sensors[i].shift = Vector2.ZERO
+			ok(Sensors.save_zones(game.jobs.active.site, i), "the zones are on the lanes")
+			GameState.deed.emit("zones_set", game.jobs.active.site, i)
 		"wait": await fast(2)
 		"drive":
 			var j := game.jobs.active
 			var v: SiteView = game.signals.views[j.site.id]
 			var at: Vector3
 			var h := Vector3(0, 0, 1)
-			if j.kind == "pole":
+			if j.info.has("sensor"):
+				var q: Dictionary = j.site.sensors[j.info.sensor]
+				h = -q.out
+				at = q.at * Vector3(1, 0, 1) + h * -5.0
+			elif j.kind == "puck_flat":
+				var ap: Dictionary = j.site.approaches[j.site.ctl.detectors[j.info.det].approach]
+				h = Vector3(ap.heading[0], 0, ap.heading[1])
+				at = v.puck_at[j.info.det] * Vector3(1, 0, 1) + h * -7.0
+			elif j.kind == "pole":
 				at = v.poles[j.info.pole].global_position + Vector3(4.5, 0, 4.5)
 			else:
 				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[j.site.dead_lamps()[0]].head)
@@ -583,6 +670,9 @@ func _obey(st: Dictionary) -> void:
 				_: p.use()
 			if id in ["cab:door", "cab:police"]:
 				await frames(60)
+			if game.windows.open_ == "detector":
+				await frames(20)
+				game.windows.close()
 
 
 ## Stands somewhere a person could, and points at the place the ring is round.
@@ -2069,6 +2159,14 @@ func _bikes_cost() -> void:
 			ri.draw(1.0, 0.016)
 			b += Time.get_ticks_usec() - t1
 		out.append("%d riders, %d close: step %.2f ms, draw %.2f ms" % [ri.list.size(), ri.list.filter(func(r: Cyclists.Rider) -> bool: return r.bike != null).size(), a / 50000.0, b / 50000.0])
+	ri.populate()
+	await frames(3)
+	ok(not ri.list.is_empty(), "riders come back")
+	game.main.traffic.led = true
+	await frames(5)
+	ri.populate()
+	ok(ri.list.is_empty() and ri._far.visible_instance_count == 0, "no riders while another computer runs the cars")
+	game.main.traffic.led = false
 	print("frame: ", out, " whole frame %.2f ms with nobody, %.2f ms with riders" % [sum[0], sum[26]])
 	ok(sum[26] - sum[0] < 1.5, "riders cost less than 1.5 ms a frame (%.2f)" % (sum[26] - sum[0]))
 
@@ -2110,7 +2208,9 @@ func _bikes() -> void:
 	var gone := 0
 	var stuck := 0
 	var pics := {}
-	for id: int in [117, 20, 119, 40, 6, 203]:
+	var trail := {}
+	for id: int in (Array(GameState.args.sites.split_floats(",")) if GameState.args.has("sites") else [117, 20, 119, 40, 6, 203]):
+		trail.clear()
 		var s: SignalSite = game.signals.sites[id]
 		await game.arrive(s, true)
 		game.main.sky.hour = 17.0
@@ -2148,13 +2248,21 @@ func _bikes() -> void:
 						if r.track.site:
 							var q := r.track.site.ctl
 							print("    around %s lat %.1f aside %.1f; %s sees %s, phase %s, calls %s, on %s %s, clear %s" % [r.around, r.lat, r.aside, r.track.site.d.name, r.track.site.aspect(r.track.ap, false) if not r.track.ap.is_empty() else "-", r.track.ap.get("phase"), q.call, q.phase, q.iv, ri._clear(r, r.want) if not r.want.is_empty() else true])
+							print("    near: ", game.main.traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_to(r.pos) < 12.0).map(func(c: Traffic.Car) -> Array: return [c.kind, snappedf((c.pos - r.pos).dot(r.course), 0.1), snappedf((c.pos - r.pos).dot(Vector3(-r.course.z, 0, r.course.x)), 0.1), snappedf(c.stopped, 1.0), c.lane]), game.main.traffic.obstacles.map(func(o: Array) -> Array: return [snappedf((o[0] - r.pos).dot(r.course), 0.1), snappedf((o[0] - r.pos).dot(Vector3(-r.course.z, 0, r.course.x)), 0.1), o[1]]))
 					r.stopped = 0.0
 				for c in tr.cars:
+					if c.pos.distance_squared_to(r.pos) < 400.0:
+						var tk := [r, c]
+						if not trail.has(tk):
+							trail[tk] = []
+						trail[tk].append("%d: car s %.1f v %.1f a %.1f lat %.1f lane %d want %d | rider s %.1f v %.1f %s ahead %.1f side %.1f" % [i, c.s, c.v, c.acc, c.lat, c.lane, c.want, r.s, r.v, r.link.get("mv", "lane"), (r.pos - c.pos).dot(c.dir), (r.pos - c.pos).dot(Vector3(-c.dir.z, 0, c.dir.x))])
 					if _hit(r, c):
 						var key := [r, c]
 						hits[key] = hits.get(key, 0) + 1
 						if hits[key] == 1 and hits.size() < 14:
 							print("  hit: %s %s s %.1f v %.1f / %s %s v %.1f lat %.1f dodge %.1f stopped %.0f, %.0f m from %d; rider lat %.1f %s at %s, car at %s going %s s %.1f lane %d" % [r.track.kind, r.link.get("mv", "lane"), r.s, r.v, c.kind, c.link.get("mv", "lane"), c.v, c.lat, c.dodge, c.stopped, r.pos.distance_to(s.at), id, r.lat, r.around, r.pos, c.pos, c.dir, c.s, c.lane])
+							for q: String in trail[key].slice(-48):
+								print("      ", q)
 			if i % 120 == 0:
 				await get_tree().process_frame
 			if i in [900, 1800, 2700]:

@@ -92,6 +92,29 @@ func _draw() -> void:
 		if s == chosen or scale_ > 0.75:
 			draw_string_outline(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
 			draw_string(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.1, 0.1, 0.12))
+	for q in game.main.premises.places:
+		var p := _to(q.at(q.d.size[0] / 2.0, 0.0, q.d.size[1] / 2.0))
+		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(0.1, 0.1, 0.12))
+		draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), Color("b23a30"))
+		if scale_ > 0.28 or q.d.get("trade", "") == game.trade or game.trade == "fire":
+			draw_string_outline(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.WHITE)
+			draw_string(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
+	if game.crew:
+		for m: Array in game.crew.marks():
+			draw_circle(_to(m[0]), 5.5, Color(0.1, 0.1, 0.12))
+			draw_circle(_to(m[0]), 4.0, m[2])
+		for j: Dictionary in game.crew.open:
+			_flag(_to(game.crew.spot(j).at), UI.AMBER)
+		if not game.crew.active.is_empty():
+			_flag(_to(game.crew.spot(game.crew.active).at), UI.RED)
+	for m: Mate in Party.mates.values():
+		var at := _to(m.place())
+		draw_circle(at, 7.0, Color(0.1, 0.1, 0.12))
+		draw_circle(at, 5.0, UI.GREEN)
+		draw_string_outline(font, at + Vector2(11, 5), m.name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.WHITE)
+		draw_string(font, at + Vector2(11, 5), m.name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
+	if game.asked_at != Vector3.INF:
+		_flag(_to(game.asked_at), UI.GREEN)
 	# The truck is square and you are round, so nobody has to tell them by colour.
 	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, Color("0b1420"), true)
 	if game.player.truck == null:

@@ -60,6 +60,12 @@ var _crowd_hour := -1.0
 var _crowd_pending := false
 var _nav_region: RID
 var nav_map: RID
+## Work is under way here: the building stays up however far away the player goes.
+var held := false
+## The people inside know that the alarm is being tested, and stay where they are.
+var people_told := false
+## The fire department comes only when somebody sends it (AlarmWatch), not by itself after a while.
+var city_sends := false
 ## The player is at this building (always so when it is the only one).
 var here := true
 var _devices: Array = []
@@ -271,7 +277,7 @@ func _exit_tree() -> void:
 
 ## Something is going on that must not stop when the player drives away.
 func busy() -> bool:
-	return _fd_timer >= 0.0 or fd_on_site or sim.burning() or _alarm_any() or sim.vent_time > 0.0
+	return held or _fd_timer >= 0.0 or fd_on_site or sim.burning() or _alarm_any() or sim.vent_time > 0.0
 
 
 ## The baked floor plan is in the navigation map: a point on the first room's floor belongs to it.
@@ -823,7 +829,7 @@ func _tick() -> void:
 	_tick_devices()
 	_fire_department()
 	_power_step()
-	crowd.step(_alarm_any(), fd_on_site, _devices)
+	crowd.step(_alarm_any() and not (people_told and not sim.burning()), fd_on_site, _devices)
 	for e in crowd.events:
 		_toast(e)
 	crowd.events.clear()
@@ -882,7 +888,10 @@ func _fire_department() -> void:
 				if d.fdc_connected and not d.fdc_by_player:
 					d.fdc_connected = false
 					had_line = true
+			_fd_came = false if city_sends else _fd_came
 			_toast("The fire department has left.%s" % (" Put the caps back on the fire department connection." if had_line else ""))
+		return
+	if city_sends:
 		return
 	var alarm := crowd != null and crowd.called_911
 	if alarm and not incident.is_empty() and incident.get("called", -1.0) < 0.0:
@@ -907,10 +916,24 @@ func _fire_department() -> void:
 		_siren.volume_db = lerpf(-30.0, -12.0, 1.0 - maxf(_fd_timer, 0.0) / SIREN_LEAD)
 	if _fd_timer > 0.0:
 		return
+	fd_arrive()
+
+
+## A fire nobody's panel has reported: someone telephones, or a passer-by sees the smoke.
+func needs_help() -> bool:
+	return not fd_on_site and sim.burning() and (crowd != null and crowd.called_911 or _fire_time >= FIRE_DEPT_UNREPORTED)
+
+
+func fd_arrive() -> void:
+	var burning := sim.burning()
 	_fd_timer = -1.0
 	_fd_came = true
 	fd_on_site = true
 	_siren.stop()
+	if not burning and (incident.is_empty() or incident.restored):
+		# Nothing is on fire. They walk through once, and go.
+		sim.ventilate(45.0)
+		return
 	sim.ventilate(600.0)
 	for d in _fdcs():
 		if not d.fdc_connected:

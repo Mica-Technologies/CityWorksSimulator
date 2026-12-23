@@ -15,6 +15,8 @@ var _lights: Array = []
 var _siren: AudioStreamPlayer3D
 var _due := 150.0
 var _next: SignalSite
+var goal: SignalSite                # the signal a passing engine is sent through
+var _door := Vector3.INF           # where the engine is going, when it has an address
 var _rng := RandomNumberGenerator.new()
 
 
@@ -82,10 +84,89 @@ func send(s: SignalSite, phase: int, far := 385.0) -> bool:
 				var c := traffic.beacon_car(l.id, Vector3(0, -9999, 0), maxf(6.0, l.length - from + more), "engine")
 				if c != null:
 					engine = c
+					goal = s
 					passed.clear()
 					_next = null
 					return true
 	return false
+
+
+## An engine to a building, from as far off as there are streets in use. Of the ways there it takes the one
+## with the most signals that can see its emitter, and it stops at the drive.
+func to_address(door: Vector3) -> bool:
+	if engine != null:
+		if engine in traffic.cars:
+			traffic.pull(engine)
+		clear()
+	var ways := []
+	for q: Array in traffic._near:
+		var l := traffic.lane(q[0])
+		var near := 30.0
+		var from := -1.0
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(door, l.pts[i], l.pts[i + 1])
+			var d := Vector2(p.x - door.x, p.z - door.z).length()
+			if d < near:
+				near = d
+				from = l.cum[i] + l.pts[i].distance_to(p)
+		if from > 20.0:
+			ways.append([near, l, from])
+	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	if ways.is_empty():
+		return false
+	var into := {}                     # lane -> what leads into it: [lane, which of its ways]
+	for q: Array in traffic._near:
+		var o := traffic.lane(q[0])
+		for i in o.next.size():
+			into.get_or_add(o.next[i].to, []).append([o, i])
+	for way: Array in ways.slice(0, 3):
+		var goal: Vector3 = Traffic.along(way[1].pts, way[1].cum, way[2])[0]
+		# Every way back from the door: [lane, metres from its start to the door, the route, signals that see it].
+		var open := [[way[1], way[2], {}, 0]]
+		var starts := []
+		var n := 0
+		while n < open.size() and n < 1500:
+			var q: Array = open[n]
+			n += 1
+			for back: float in [6.0, 60.0, 120.0]:
+				var there: Vector3 = Traffic.along(q[0].pts, q[0].cum, back)[0]
+				if back < q[0].length - 20.0 and q[1] - back > 70.0 and there.distance_to(traffic.focus) < Traffic.DROP - 25.0:
+					starts.append([q[3] * 1000.0 - absf(q[1] - back - 420.0), q, back])
+			if q[1] > 700.0:
+				continue
+			for w: Array in into.get(q[0].id, []):
+				var o: Traffic.Lane = w[0]
+				if q[2].has(o.id) or o.id == way[1].id:
+					continue
+				var route: Dictionary = q[2].duplicate()
+				route[o.id] = w[1]
+				var sees: bool = o.site != null and o.site.evp.has(int(o.ap.get("phase", 0)))
+				open.append([o, q[1] + o.length, route, q[3] + int(sees)])
+		starts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		for s: Array in starts.slice(0, 12):
+			var c := traffic.beacon_car(s[1][0].id, goal, s[2], "engine")
+			if c != null:
+				c.route = s[1][2]
+				c.want = int(c.route.get(c.lane, c.want))
+				engine = c
+				_door = goal
+				passed.clear()
+				_next = null
+				return true
+	return false
+
+
+## The engine sent to an address stands in front of it.
+func at_door() -> bool:
+	return engine != null and _door != Vector3.INF and engine.v < 0.4 and engine.pos.distance_to(_door) < 24.0
+
+
+## It goes home, with its lights off, as any other vehicle.
+func leave() -> void:
+	if engine != null and engine in traffic.cars:
+		engine.beacon = false
+		traffic.beacons.erase(engine)
+	clear()
 
 
 ## The lane that leads straight into this one.
@@ -100,6 +181,8 @@ func _before(l: Traffic.Lane) -> Traffic.Lane:
 
 func clear() -> void:
 	engine = null
+	goal = null
+	_door = Vector3.INF
 	_node.visible = false
 	_siren.stop()
 
@@ -107,7 +190,7 @@ func clear() -> void:
 func _process(delta: float) -> void:
 	_due -= delta
 	if engine == null:
-		if _due < 0.0 and game != null and game.started and not GameState.automated:
+		if _due < 0.0 and not traffic.led and game != null and game.started and not GameState.automated:
 			_due = _rng.randf_range(50.0, 90.0) if str(game.jobs.active.get("kind", "")).begins_with("evp") else _rng.randf_range(300.0, 700.0)
 			var near: Array = signals.awake.filter(func(s: SignalSite) -> bool: return not s.evp.is_empty() and s.at.distance_to(traffic.focus) < 260.0)
 			if not near.is_empty():
@@ -120,7 +203,9 @@ func _process(delta: float) -> void:
 		return
 	_node.visible = true
 	_node.global_transform = Transform3D(Basis.looking_at(engine.dir, Vector3.UP), engine.pos)
-	if not _siren.playing:
+	if at_door():
+		_siren.stop()
+	elif not _siren.playing:
 		_siren.play()
 	var t := Time.get_ticks_msec() / 1000.0
 	for q: Array in _lights:
