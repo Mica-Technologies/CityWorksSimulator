@@ -42,6 +42,12 @@ with how worn each is, orders, overtime and nights on call. A worn signal grows 
 reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
 It is saved with the rest in `career.json`, and does nothing in practice.
 
+**The signal shop.** A working day of the signal trade starts and ends there (`shop_day.gd`); practice, lessons and tests
+start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own, `shelf`, apart from the truck's
+`Kit.stock`: morning deliveries go there and a courier's go to the truck. The test bench (`test_bench.gd`) is a real
+`SignalSite` and `Cabinet3D` copied from one in the street, with made-up traffic. A part keeps its fault when it is put
+in a socket, so the bench shows what the street did.
+
 **Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
 cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
 and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead
@@ -73,9 +79,22 @@ goes on file in `SignalSite.filed`, so it outlives a repair.
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
 
+**Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
+them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is
+chosen, the walk-through and the ring round the next thing to touch. Amber is a clear yellow and is kept for warnings,
+red for danger and green for what is right, so none of the three is ever decoration. Real things keep their real
+colors: signs, lamps and vehicles, and blue for the police.
+
 **World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player.
 At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
 must stand off more than that.
+
+**Dispatch.** `incidents.gd` lists every kind of call: who is needed, in which order, how urgent it is and which kinds of
+job of each trade are behind it. The job is made by the trade itself, with its own place and its own words. `dispatch_board.gd`
+keeps the calls and units and knows nothing of the city, so it can be tested alone. The city's own crews drive and work by the
+clock; a player gets the job on their own list and is done when their report is in (`dispatch_link.gd`). Marks start at 100. A crew
+sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
+waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
 
 **Adding a job.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a

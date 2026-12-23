@@ -346,7 +346,7 @@ func reset() -> void:
 func turn_board() -> void:
 	mode = MODES[(MODES.find(mode) + 1) % MODES.size()]
 	_air.stream = TrashSounds.air()
-	GameState.toast.emit({"off": "The board is dark.", "caution": "Four corners flash: caution. For a street with one lane each way.", "left": "Arrow to the left: pass on the left.", "right": "Arrow to the right: pass on the right."}[mode], "info")
+	GameState.toast.emit({"off": "The board is off.", "caution": "Four corners flash: caution. For a street with one lane each way.", "left": "Arrow to the left: pass on the left.", "right": "Arrow to the right: pass on the right."}[mode], "info")
 
 
 func _word(text: String, at: Vector3, turn: float, high: float, col := Color(0.95, 0.94, 0.90), font := 0) -> void:

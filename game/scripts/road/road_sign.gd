@@ -205,7 +205,7 @@ func hang(from: Vector3) -> void:
 		n.visible = false
 		var u := Usable.make(plate, at, Vector3(0.12, 0.12, 0.10), "Bolt hole", Callable(), "")
 		u.reach = 3.2
-		u.second_hint = "Put the bolt in and pull it tight"
+		u.second_hint = "Put the bolt in and tighten it"
 		u.hold = 0.8
 		u.second = func() -> void:
 			n.visible = true

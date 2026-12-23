@@ -638,7 +638,7 @@ func touches(at: Vector3) -> bool:
 
 func interaction_text() -> String:
 	if home.shell:
-		return "Locked: this building is not part of the game you started"
+		return "Locked: this building isn't part of the game you started"
 	match style:
 		SLIDE:
 			return ""

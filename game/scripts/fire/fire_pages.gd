@@ -56,7 +56,7 @@ func _calls(v: VBoxContainer) -> void:
 	if not t.practice:
 		return
 	b.add_child(UI.label("Practice an inspection", 20, UI.TEXT, true))
-	b.add_child(w._words("The whole system, device by device. One thing may be wrong, or nothing.", 17, UI.MUTED))
+	b.add_child(w._words("The whole system, device by device. There may be one thing wrong, or nothing at all.", 17, UI.MUTED))
 	var ins := HFlowContainer.new()
 	b.add_child(ins)
 	for k: Array in [["inspect", "Fire alarm, yearly"], ["el_month", "Emergency lights, monthly"], ["el_year", "Emergency lights, ninety minutes"]]:
@@ -64,7 +64,7 @@ func _calls(v: VBoxContainer) -> void:
 			t.take(t.make(k[0]))
 			again()))
 	b.add_child(UI.label("Practice a fault", 20, UI.TEXT, true))
-	b.add_child(w._words("Pick one, and press %s at any time to be walked through it step by step. The guided lessons start from the beginning." % Keys.title("coach"), 17, UI.MUTED))
+	b.add_child(w._words("Pick one, and press %s any time to be walked through it step by step. The guided lessons start from the beginning." % Keys.title("coach"), 17, UI.MUTED))
 	var learn := w._button("Guided lessons", func() -> void: w.show_("lessons"))
 	learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	b.add_child(learn)
@@ -126,7 +126,7 @@ func _active(b: VBoxContainer) -> void:
 	done.disabled = not t.ready_to_close()
 	b.add_child(done)
 	if done.disabled:
-		b.add_child(w._words("The report can be filed when the checks above are done." if not FireTrade.round_(j.kind) else "The report can be filed when more than half is done, the panel is normal and the building is back in service. What you leave out counts against the inspection.", 17, UI.MUTED))
+		b.add_child(w._words("You can file the report once everything above is done." if not FireTrade.round_(j.kind) else "You can file the report once more than half is done, the panel is normal and the building is back in service. Anything you skip counts against the inspection.", 17, UI.MUTED))
 
 
 func causes() -> Array:
@@ -161,13 +161,13 @@ func _file() -> void:
 		v.add_child(w._words("What gave it away: " + tell, 17))
 	v.add_child(UI.label("Invoice $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
 	if r.level > r.was:
-		v.add_child(UI.label("Promoted to %s. New kinds of call will come in." % FireTrade.LEVELS[r.level], 19, UI.GREEN))
+		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % FireTrade.LEVELS[r.level], 19, UI.GREEN))
 	if lesson != "":
 		if lesson not in GameState.learned:
 			GameState.learned.append(lesson)
 			GameState.save_settings()
 		v.add_child(w._button("On to the next lesson", func() -> void: w.show_("lessons"), true))
-	v.add_child(w._button("Carry on" if lesson == "" else "Practise on my own", func() -> void:
+	v.add_child(w._button("Continue" if lesson == "" else "Practice on my own", func() -> void:
 		game.alarm.fill()
 		go("Jobs"), lesson == ""))
 	w._focus.call_deferred()
@@ -183,18 +183,18 @@ func _phone(v: VBoxContainer) -> void:
 	var list: Array = game.main.premises.places.filter(func(p: Premises.Place) -> bool: return is_same(p, game.alarm.active.get("place")) or watch.on_test(p.id) or watch.state(p.id) != "" or p.gap(me) < 40.0)
 	list.sort_custom(func(a: Premises.Place, c: Premises.Place) -> bool: return is_same(a, game.alarm.active.get("place")) and not is_same(c, a))
 	if list.is_empty():
-		b.add_child(w._words("Take a call first. The station wants to know which building it is about."))
+		b.add_child(w._words("Take a call first. The station needs to know which building it's about."))
 	for p: Premises.Place in list:
 		b.add_child(UI.label("Monitoring station", 24, UI.TEXT, true))
 		var on := watch.on_test(p.id)
 		var st := watch.state(p.id)
 		b.add_child(w._words("%s, %s" % [p.d.name, p.d.address], 18))
-		b.add_child(w._words({"calling": "An alarm has just come in. The operator is about to call the fire department.", "coming": "Engine 4 is on its way.", "there": "Engine 4 is at the building."}.get(st, "On test until %s. Alarms are written down and nobody is called." % Hud.clock(watch.until(p.id)) if on else "In service. An alarm here sends Engine 4."), 18, UI.RED if st in ["calling", "coming", "there"] else (UI.AMBER if on else UI.GREEN)))
+		b.add_child(w._words({"calling": "An alarm just came in. The operator is about to call the fire department.", "coming": "Engine 4 is on its way.", "there": "Engine 4 is at the building."}.get(st, "On test until %s. Alarms are logged and nobody is called." % Hud.clock(watch.until(p.id)) if on else "In service. An alarm here sends Engine 4."), 18, UI.RED if st in ["calling", "coming", "there"] else (UI.AMBER if on else UI.GREEN)))
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		b.add_child(row)
 		if st == "calling":
-			row.add_child(w._button("It is a false alarm. Send nobody", func() -> void:
+			row.add_child(w._button("It's a false alarm. Don't send anyone", func() -> void:
 				watch.cancel(p)
 				again(), true))
 		if on:
@@ -212,14 +212,14 @@ func _phone(v: VBoxContainer) -> void:
 				again(), st != "calling"), "test"))
 		b.add_child(UI.label("Front desk, %s" % p.d.name, 24, UI.TEXT, true))
 		var told: bool = p.ready and p.fire.people_told
-		b.add_child(w._words("They know it is a test, and stay at their desks." if told else ("They have not been told. If the horns sound, everybody walks out." if p.ready else "Tell them when you are there."), 18, UI.GREEN if told else UI.MUTED))
-		var tell := _id(w._button("Tell them you are testing" if not told else "Tell them you have finished", func() -> void:
+		b.add_child(w._words("They know it's a test and will stay at their desks." if told else ("They haven't been told. If the horns sound, everybody walks out." if p.ready else "Tell them when you're there."), 18, UI.GREEN if told else UI.MUTED))
+		var tell := _id(w._button("Tell them you're testing" if not told else "Tell them you're finished", func() -> void:
 			game.alarm.tell_people(p, not told)
 			again()), "people")
 		tell.disabled = not p.ready
 		tell.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(tell)
-	b.add_child(UI.label("What the station wrote down", 20, UI.TEXT, true))
+	b.add_child(UI.label("The station's log", 20, UI.TEXT, true))
 	if watch.log.is_empty():
 		b.add_child(w._words("Nothing yet.", 17, UI.MUTED))
 	for q: Array in watch.log:
@@ -243,7 +243,7 @@ func _map(v: VBoxContainer) -> void:
 	m.centre((a + at) / 2.0, clampf(420.0 / maxf(300.0, a.distance_to(at)), 0.06, 0.9))
 	var row := HBoxContainer.new()
 	v.add_child(row)
-	row.add_child(w._words("%s, %s. The round mark is you, the square one is the van. Drag to move, wheel to zoom." % [p.d.name, p.d.address], 17, UI.MUTED))
+	row.add_child(w._words("%s, %s. You're the round marker, the van is the square one. Drag to move, scroll to zoom." % [p.d.name, p.d.address], 17, UI.MUTED))
 	if far(p) > 60.0:
 		row.add_child(w._button("Drive there now", func() -> void:
 			w.close()
@@ -259,7 +259,7 @@ func _office(v: VBoxContainer) -> void:
 	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(what)
 	what.add_child(UI.label("%s, week %d" % [t.weekday(), t.day() / 7 + 1], 24, UI.TEXT, true))
-	what.add_child(w._words("The shift is 7:00 AM to 3:30 PM.%s" % (" You are on call tonight." if t.on_call else (" Out on call." if t.night else " Somebody else is on call tonight.")), 17, UI.AMBER if t.on_call else UI.MUTED))
+	what.add_child(w._words("The shift is 7:00 AM to 3:30 PM.%s" % (" You're on call tonight." if t.on_call else (" Out on call." if t.night else " Someone else is on call tonight.")), 17, UI.AMBER if t.on_call else UI.MUTED))
 	var why := t.can_leave()
 	var out := w._button("Clock out" if not t.night else "Go home to bed", func() -> void:
 		if t.night:
@@ -273,7 +273,7 @@ func _office(v: VBoxContainer) -> void:
 	var up: int = FireTrade.STEPS[t.level() + 1] - t.done_count if t.level() + 1 < FireTrade.STEPS.size() else 0
 	w._facts(b, [
 		["Grade", FireTrade.LEVELS[t.level()] + (", %d more jobs to the next" % up if up > 0 else "")],
-		["What customers think", "%d of 100. It sets the weekly money." % roundi(t.standing)],
+		["What customers think", "%d of 100. It sets your weekly budget." % roundi(t.standing)],
 		["Shop account", "$" + Hud.money(t.money)],
 		["Today", "%d calls, %d inspections, %d calls waiting%s" % [t.today.calls, t.today.inspections, t.open.size(), ", %d minutes of overtime" % roundi(t.today.over) if t.today.over >= 1.0 else ""]],
 	])
@@ -281,7 +281,7 @@ func _office(v: VBoxContainer) -> void:
 		b.add_child(UI.label("On order", 20, UI.TEXT, true))
 		for o: Dictionary in t.orders:
 			b.add_child(w._words("%d x %s, %s" % [o.n, Kit.low(o.type), t.when(o.due)], 17, UI.MUTED))
-	b.add_child(UI.label("Buildings in your care", 20, UI.TEXT, true))
+	b.add_child(UI.label("Your buildings", 20, UI.TEXT, true))
 	for p in game.main.premises.places:
 		var row := w._card(b)
 		var c := VBoxContainer.new()

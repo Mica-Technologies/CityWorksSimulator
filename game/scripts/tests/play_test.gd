@@ -77,12 +77,18 @@ func _go() -> void:
 		GameState.trade = "dispatch"
 		await game.begin("practice")
 		await DeviceTest.new(self).console()
+	elif part == "dispatch_b":
+		GameState.trade = "dispatch"
+		await game.begin("practice")
+		await DispatchPlay.new(self).trades()
 	elif part == "air":
 		await game.begin("practice")
 		await DeviceTest.new(self).air()
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
+	elif part == "shop":
+		await ShopPlay.new(self).call_()
 	elif part == "bases":
 		await game.begin("practice")
 		await BaseTest.new(self).call_()
