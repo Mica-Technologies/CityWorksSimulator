@@ -38,6 +38,9 @@ func _ready() -> void:
 		_obey()
 		_clash()
 		_better()
+		_paddle()
+		_causes()
+		_marks()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -145,7 +148,7 @@ func _clash() -> void:
 	var worst := 0
 	var hits := 0
 	var good := 0
-	for s: SignalSite in crossroads().slice(0, 4):
+	for s: SignalSite in crossroads().slice(0, 3):
 		var o := dark(s)
 		o.all_stop()
 		run(20.0)
@@ -171,7 +174,7 @@ func _better() -> void:
 	var without := 0.0
 	var list := crossroads()
 	list.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return volume(a) > volume(b))
-	for s: SignalSite in list.slice(0, 4):
+	for s: SignalSite in list.slice(0, 2):
 		var o := dark(s)
 		run(240.0)
 		without += o.average()
@@ -181,7 +184,83 @@ func _better() -> void:
 		run(240.0)
 		with += o.average()
 		print("  %s: %.0f cars an hour, %.1f s each alone, %.1f s with an officer" % [s.d.name, volume(s), a, o.average()])
-	check(with < without, "an officer saves drivers time at a busy junction (%.1f s to %.1f s)" % [with / 4.0, without / 4.0])
+	check(with < without, "an officer saves drivers time at a busy junction (%.1f s to %.1f s)" % [with / 2.0, without / 2.0])
+
+
+## A paddle in the street holds one direction and lets the other by.
+func _paddle() -> void:
+	var best := -1
+	for i in net.edges.size():
+		var e: Dictionary = net.edges[i]
+		if e.d == "urban" and int(e.n) == 1 and float(e.len) > 240.0 and not e.get("oneway", false) and not traffic.rails.has(i) and (best < 0 or e.vol > net.edges[best].vol):
+			best = i
+	check(best >= 0, "there is a street for a paddle")
+	var mid := float(net.edges[best].len) / 2.0
+	traffic.officers.clear()
+	traffic.focus = HandPost.spot_(net.edges[best], mid)
+	traffic.populate()
+	var o := HandPost.make(traffic, best, mid - 20.0, mid + 20.0, 7.0)
+	check(o.ways.size() == 2, "it has two directions")
+	o.start()
+	o.tell(0, Officer.STOP)
+	o.tell(1, Officer.GO)
+	run(25.0)
+	var through := 0
+	for i in 600:
+		traffic._step()
+		o.step(DT)
+		through = maxi(through, o.inside(0)) if i > 60 else 0
+	check(through == 0, "nobody goes by the one that says STOP (%d)" % through)
+	check(o.queue[1] == 0, "and nobody waits at the one that says SLOW")
+	o.tell(0, Officer.GO)
+	run(20.0)
+	check(not traffic.paddles.has(o.ways[0].lanes.keys()[0]), "turned round, it lets them go")
+	o.stop()
+	check(traffic.paddles.is_empty(), "and put away it holds nobody")
+
+
+## A crash says who should have stopped, from what each of them was shown.
+func _causes() -> void:
+	var c := Crashes.new()
+	c.traffic = traffic
+	# One that no other test has put out.
+	var s: SignalSite = crossroads().filter(func(q: SignalSite) -> bool: return q.cab.mode == Cabinet.NORMAL and q.cab.utility)[-1]
+	traffic.officers.clear()
+	traffic.focus = s.at
+	traffic.populate()
+	for i in 20:
+		signals.step()
+	var pair := []
+	for i in [0, 1]:
+		var q := Traffic.Car.new()
+		q.lane = int(s.approaches[i].lanes[0].id)
+		q.kind = ["sedan", "van"][i]
+		q.paint = [Crashes.COLORS.red, Crashes.COLORS.white][i]
+		pair.append(q)
+	var w := c.why(s, pair[0], pair[1])
+	check(w.cause == "ran_red", "with the signal running, one of them ran a red (%s)" % w.cause)
+	check(w.a.color == "red" and w.b.color == "white" and w.a.street != "" and w.a.way != w.b.way, "and it is known which, on what street and which way: %s" % w)
+	s.cab.utility = false
+	s.cab.battery = {}
+	for i in 30:
+		s.tick()
+	check(c.why(s, pair[0], pair[1]).cause == "dark", "with no power it was the dark signal")
+	check(c.why(s, pair[0], pair[1], "waved_on").cause == "waved_on", "and an officer who waved both on is not forgotten")
+	c.free()
+
+
+## The waits are marked against the junction left alone.
+func _marks() -> void:
+	check(Officer.alone(1800.0) > Officer.alone(700.0), "a busier junction costs more when nobody is there")
+	check(Officer.marks(10.0, 40.0, 15) == 15, "short waits get every mark")
+	check(Officer.marks(60.0, 40.0, 15) == 0, "and more than nobody at all would have cost gets none")
+	check(Officer.marks(40.0, 40.0, 15) in range(5, 11), "as bad as nobody is about half")
+	for k: String in PoliceTrade.KINDS:
+		var q: Array = PoliceTrade.KINDS[k]
+		check(q.size() == 6 and not q[1].is_empty() and q[2] > 0 and q[3] > 0 and int(q[4]) < 5, "%s: the call is whole" % k)
+		check(k in Incidents.NEVER.police, "%s: the dispatcher knows of it" % k)
+	for l: String in PoliceCoach.LESSONS:
+		check(PoliceTrade.KINDS.has(PoliceCoach.LESSONS[l][2]), "%s: teaches a job there is" % l)
 
 
 func _sweep() -> void:

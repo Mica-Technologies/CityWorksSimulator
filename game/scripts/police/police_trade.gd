@@ -85,6 +85,10 @@ func _wire() -> void:
 	hands.set_down.connect(_put)
 	hands.process_mode = Node.PROCESS_MODE_DISABLED
 	GameState.deed.connect(_heard)
+	# The roll call is on a computer in the officers' own room as well.
+	game.main.premises.opened.connect(func(p: Premises.Place) -> void:
+		if p.id == home and mine():
+			game.devices._desk(p, [38.8, 0.76, 45.0], "n"))
 
 
 func _heard(what: String, _s: Variant, info: Variant) -> void:
@@ -232,7 +236,7 @@ func _set_the_scene() -> void:
 		var o := Officer.at(t, s)
 		o.met = game.crashes.meet
 		post = o
-		active.info.alone = Officer.alone(game.storms.volume(s))
+		active.info.alone = Officer.alone(game.storms.volume(s)) + (50.0 if active.kind == "letout" else 0.0)
 		if active.kind == "dark" or active.get("truth", "") == "dark":
 			_saved = {"utility": s.cab.utility, "battery": s.cab.battery}
 			s.cab.utility = false
@@ -243,7 +247,7 @@ func _set_the_scene() -> void:
 		var e: Dictionary = t.net.edges[active.edge]
 		var s := _along_edge(e, x.at)
 		post = HandPost.make(t, active.edge, s, s, Railway.STOP + 1.0)
-		active.info.alone = 45.0
+		active.info.alone = 60.0
 	elif active.kind == "flagger":
 		post = HandPost.make(t, active.edge, float(active.s) - 22.0, float(active.s) + 22.0, 7.0)
 		active.info.alone = 60.0
@@ -302,16 +306,36 @@ func _clear_the_scene() -> void:
 func go_to(j: Dictionary) -> void:
 	await game._travel(spot(j).name, spot(j).at, true, func() -> Array:
 		if is_same(j, active):
+			_again()
 			_raise()
 		if j.has("site"):
 			return _by_signal(j.site)
 		if j.kind == "flagger":
 			return [WorkZone.spot(game.main.world, game.main.world.net.edges[j.edge], float(j.s) - 40.0, 2.6), WorkZone.heading(game.main.world.net.edges[j.edge], float(j.s) - 40.0)]
+		if j.kind == "gates":
+			# Half up on the verge, short of the crossing, so that nobody has to go round it.
+			var e: Dictionary = game.main.world.net.edges[j.edge]
+			var s := _along_edge(e, j.at) - 26.0
+			return [WorkZone.spot(game.main.world, e, s, WorkZone.find_kerb(game.main.world, e, s, 1.0) + 0.5), WorkZone.heading(e, s)]
 		if j.kind == "disabled" and _broken:
 			# In the lane behind it, for its lights to be seen first.
 			var d: Vector3 = _broken.dir
 			return [_broken.pos - d * 17.0, d]
 		return game.kerbside(j.at))
+
+
+## The streets have been filled anew on the way here: what stood in them is gone.
+func _again() -> void:
+	if active.kind == "crash" and not active.info.hauled and (event.is_empty() or event not in game.crashes.events):
+		event = {}
+		_staged = false
+	elif active.kind == "disabled" and not active.info.hauled and (_broken == null or _broken not in game.main.traffic.cars):
+		for k: String in ["driver", "talk"]:
+			if things.has(k):
+				things[k].queue_free()
+				things.erase(k)
+		_broken = null
+		_staged = false
 
 
 ## At a signal the car stands at the curb of an approach; at a crash it stands between the crash and the traffic.
@@ -325,7 +349,7 @@ func _by_signal(s: SignalSite) -> Array:
 				best = d
 				a = q
 		var h := Vector3(a.heading[0], 0, a.heading[1])
-		return [Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * 9.0, h]
+		return [Vector3(a.stop[0], a.stop[1], a.stop[2]) - h * (34.0 if active.truth == "too_close" else 15.0), h]
 	return game.parking(s)
 
 
@@ -406,7 +430,7 @@ func _break_down() -> void:
 	for i in range(t.cars.size() - 1, -1, -1):
 		if t.cars[i].pos.distance_to(active.at) < 34.0:
 			t._remove(i)
-	_broken = t.pour(best, s)
+	_broken = t.pour(best, s, true)
 	if _broken == null:
 		return
 	_broken.v = 0.0
@@ -434,6 +458,7 @@ func grab(what: String) -> void:
 	if hands.held == what:
 		car.out(what, -1)
 		hands.take("")
+		_marks_reach()
 		return
 	if hands.held != "":
 		GameState.toast.emit("Your hands are full. Put it back first.", "warn")
@@ -443,6 +468,7 @@ func grab(what: String) -> void:
 		return
 	car.out(what, 1)
 	hands.take(what)
+	_marks_reach()
 	if what == "paddle" and post:
 		hands.turn_paddle(post.says[0] != Officer.GO)
 
@@ -517,7 +543,7 @@ func stand() -> Vector3:
 func _off_road(x: Dictionary) -> Vector3:
 	var e: Dictionary = game.main.traffic.net.edges[active.edge]
 	var s := _along_edge(e, x.at)
-	return WorkZone.spot(game.main.world, e, s - Railway.STOP + 1.0, 0.6) - x.at
+	return WorkZone.spot(game.main.world, e, s - Railway.STOP + 1.0, WorkZone.find_kerb(game.main.world, e, s - Railway.STOP, 1.0) - 0.4) - x.at
 
 
 func reach_() -> float:
@@ -567,8 +593,19 @@ func _work(delta: float) -> void:
 	if _broken:
 		for k: float in [-0.3, 0.0, 0.3]:
 			(game.main.traffic.obstacles as Array).append([_broken.pos + _broken.dir * _broken.length * k, 0.95, true, _broken])
+	if car.driver == null and car.lights != "off" and active.kind in ["crash", "disabled", "flagger"] and _staged:
+		# Room to work behind a car with its lights on, and on the marks in the road.
+		(game.main.traffic.obstacles as Array).append([car.global_position + car.global_basis.z * 6.2, 1.7, true])
+		if active.info.has("begin") and not active.info.hauled:
+			for at: Vector3 in active.info.begin.values():
+				(game.main.traffic.obstacles as Array).append([at, 1.6, true])
 	for n in placed:
 		(game.main.traffic.obstacles as Array).append([n.global_position, 0.3, true])
+	if directing:
+		# Drivers go round somebody who stands still and directs them, where they would wait for anybody else.
+		for o: Array in game.main.traffic.obstacles:
+			if o.size() == 2 and o[1] == 0.5 and (o[0] as Vector3).distance_squared_to(game.player.global_position) < 0.1:
+				o.append(true)
 	if post:
 		_post(delta)
 	match active.kind:
@@ -603,6 +640,10 @@ func _post(delta: float) -> void:
 			post.step(delta)
 	if directing and post.orders > 0:
 		active.info.run += delta
+	elif not directing and post is Officer and active.kind == "letout" and active.site.cab.sw.police_manual and not active.info.over and far(active) < 60.0:
+		# Run by the button on the cord instead: the same minutes and the same waits count.
+		active.info.run += delta
+		post.step(delta)
 	if post is Officer and not active.info.over:
 		if post.hits > 0:
 			blame(25, "Waved on two streets at once, and two cars met")
@@ -634,7 +675,7 @@ func _leave_post() -> void:
 
 
 func _look() -> void:
-	if not _staged and active.kind not in ["dark", "school", "letout", "radar", "gates"] and far(active) < 200.0:
+	if not _staged and not game._moving and active.kind not in ["dark", "school", "letout", "radar", "gates"] and far(active) < 200.0:
 		_raise()
 	if not event.is_empty():
 		_scene()
@@ -686,7 +727,7 @@ func _share(delta: float) -> void:
 			if mine_:
 				_turn = "mine"
 				_turn_t = 0.0
-			elif post.inside(0) == 0 and (post.queue[1] > 0 or _turn_t > 10.0):
+			elif post.inside(0) == 0 and (_turn_t > 10.0 or post.queue[1] > 0 and active.info.get("last", "") != "his"):
 				_turn = "his"
 				_turn_t = 0.0
 				post.tell(1, Officer.GO)
@@ -698,7 +739,11 @@ func _share(delta: float) -> void:
 					active.info.last = "mine"
 					active.info.turns += 1
 		"his":
-			if mine_:
+			if mine_ and _turn_t < 2.0:
+				# Both at the same moment: they give way.
+				_turn_t = 9.0
+				post.queue[1] = 0
+			elif mine_:
 				blame(20, "Sent cars into the one lane while the other end was using it")
 			if _turn_t > 22.0 or _turn_t > 8.0 and post.queue[1] == 0:
 				post.tell(1, Officer.STOP)
@@ -738,8 +783,11 @@ func _trains() -> void:
 	var x: Dictionary = r.crossings[active.x]
 	var due := r.due(x)
 	if _train.is_empty():
-		if r.trains.is_empty():
-			_train = r.send(active.x, "passenger" if active.info.trains % 2 == 0 else "freight", 42.0)
+		# The slow one comes last, and all of them the same way: nobody meets on the one track.
+		active.info.gap = float(active.info.get("gap", 30.0)) + get_process_delta_time()
+		if due > 900.0 and active.info.gap > 25.0:
+			_train = r.send(active.x, "freight" if active.info.trains == TRAINS - 1 else "passenger", 42.0, int(active.info.get("way", 0)))
+			active.info.way = _train.way
 			active.info.met_ = false
 			GameState.toast.emit("Dispatch: a train will be at your crossing in about 40 seconds.", "warn")
 		return
@@ -752,6 +800,7 @@ func _trains() -> void:
 		active.info.met_ = true
 	if active.info.met_ and due > 900.0:
 		_train = {}
+		active.info.gap = 0.0
 		active.info.trains += 1
 		if active.info.trains >= TRAINS:
 			active.info.over = true
@@ -859,14 +908,51 @@ func _scene() -> void:
 			chalk.mesh = s.mesh()
 			_stand("chalk%d" % k, chalk, _drop(from))
 			_use("start%d" % k, from + Vector3(0, 0.1, 0), Vector3(0.7, 0.5, 0.7), "Where the %s began to skid" % label(k), _roll_from.bind(k), func() -> String: return "Start the measuring wheel" if hands.held == "wheel" else "Bring the measuring wheel")
+		# A car that is nudged takes its place along.
+		(things["car%d" % k] as Usable).global_transform = Transform3D(w.global_basis, w.global_position + Vector3(0, 0.8, 0))
+	_marks_reach()
 	for k in mini(2, event.people.size()):
 		var n: Node3D = event.people[k]
 		if is_instance_valid(n) and not things.has("who%d" % k):
+			if k == 1 and is_instance_valid(event.people[0]) and n.global_position.distance_to(event.people[0].global_position) < 1.5:
+				# Not one inside the other.
+				n.global_position = _drop(event.people[0].global_position + event.wrecks[1].global_basis.z * 1.6)
 			_use("who%d" % k, n.global_position + Vector3(0, 1.0, 0), Vector3(0.8, 1.9, 0.8), "Driver of the %s" % label(k), talk.bind(k), func() -> String: return "Ask if they are hurt" if not active.info.talked.has(k) else ("Ask what happened" if active.info.talked[k] == 1 else ""))
 
 
-## Where a car's tires locked.
+## The marks are in nobody's way until there is something to measure them with.
+func _marks_reach() -> void:
+	for k in 2:
+		if things.has("start%d" % k):
+			(things["start%d" % k] as Usable).collision_layer = Usable.LAYER if hands.held == "wheel" else 0
+
+
+## Where a car's tires locked. When a car has come to rest on top of the place, as far back along the skid as it can be
+## got at.
 func _begins(k: int) -> Vector3:
+	if active.info.has("begin") and active.info.begin.has(k):
+		return active.info.begin[k]
+	var at := _first_mark(k)
+	var own: Vector3 = event.wrecks[k].global_position
+	var back := (at - own) * Vector3(1, 0, 1)
+	back = back.normalized() if back.length() > 0.3 else (event.wrecks[k].global_basis.z as Vector3)
+	for i in 30:
+		var under := false
+		for w: Wreck in event.wrecks:
+			var q := w.to_local(at)
+			under = under or absf(q.x) < 1.9 and absf(q.z) < w.length / 2.0 + 0.8
+		if not under:
+			break
+		at += back * 0.5
+	at = _drop(at)
+	if event.settled:
+		if not active.info.has("begin"):
+			active.info.begin = {}
+		active.info.begin[k] = at
+	return at
+
+
+func _first_mark(k: int) -> Vector3:
 	var w: Wreck = event.wrecks[k]
 	var best := w.global_position + w.global_basis.z * 4.0
 	var most := 0.0
@@ -883,6 +969,13 @@ func true_length(k: int) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
+## How far along a skid the player stands, from its start.
+func _along_skid(k: int) -> float:
+	var a := _begins(k)
+	var d: Vector3 = (event.wrecks[k].global_position - a) * Vector3(1, 0, 1)
+	return (game.player.global_position - a).dot(d.normalized())
+
+
 func _roll_from(k: int) -> void:
 	if hands.held != "wheel":
 		GameState.toast.emit("The measuring wheel is in the back of the car.", "warn")
@@ -890,6 +983,7 @@ func _roll_from(k: int) -> void:
 	hands.rolled = 0.0
 	hands.rolling = true
 	active.info.from = k
+	active.info.stood = _along_skid(k)
 	GameState.toast.emit("The wheel is at zero. Walk it straight to the %s." % label(k), "info")
 
 
@@ -897,8 +991,8 @@ func _roll_to(k: int) -> void:
 	if not hands.rolling or active.info.get("from", -1) != k:
 		return
 	hands.rolling = false
-	# From the mark to the car's side, and half of the car besides.
-	var got := hands.rolled + 1.2
+	# The wheel itself starts on the mark and ends at the car, wherever its owner stands: only a crooked walk adds to it.
+	var got := hands.rolled + float(active.info.stood) + true_length(k) - _along_skid(k)
 	active.info.measured[k] = got
 	if not active.info.has("lengths"):
 		active.info.lengths = {}

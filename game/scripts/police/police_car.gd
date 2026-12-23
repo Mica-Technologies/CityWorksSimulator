@@ -10,12 +10,12 @@ const LIGHTS_SAY := {"off": "off", "scene": "on", "run": "on, with the siren"}
 const BOARD := ["", "<<<", ">>>", "SLOW\nDOWN", "CRASH\nAHEAD"]
 ## [place on the tray, size to point at, name, how many]
 const GEAR := {
-	"cone": [Vector3(-0.42, 0.30, 0.34), Vector3(0.36, 0.60, 0.36), "Cones", 8],
-	"flare": [Vector3(0.02, 0.10, 0.34), Vector3(0.40, 0.20, 0.34), "LED flares", 8],
-	"stop": [Vector3(0.44, 0.18, 0.34), Vector3(0.36, 0.40, 0.36), "Portable stop signs", 4],
-	"wheel": [Vector3(-0.42, 0.18, -0.06), Vector3(0.36, 0.40, 0.32), "Measuring wheel", 1],
-	"paddle": [Vector3(0.02, 0.10, -0.06), Vector3(0.40, 0.24, 0.32), "STOP/SLOW paddle", 1],
-	"vest": [Vector3(0.44, 0.12, -0.06), Vector3(0.36, 0.26, 0.32), "Reflective vest", 1],
+	"cone": [Vector3(-0.42, 0.34, -0.06), Vector3(0.36, 0.60, 0.36), "Cones", 8],
+	"flare": [Vector3(0.02, 0.05, 0.36), Vector3(0.40, 0.12, 0.32), "LED flares", 8],
+	"stop": [Vector3(0.44, 0.24, -0.06), Vector3(0.36, 0.40, 0.36), "Portable stop signs", 4],
+	"wheel": [Vector3(0.02, 0.24, -0.06), Vector3(0.40, 0.40, 0.32), "Measuring wheel", 1],
+	"paddle": [Vector3(-0.42, 0.05, 0.36), Vector3(0.36, 0.12, 0.32), "STOP/SLOW paddle", 1],
+	"vest": [Vector3(0.44, 0.05, 0.36), Vector3(0.36, 0.12, 0.32), "Reflective vest", 1],
 }
 
 var lights := "off"

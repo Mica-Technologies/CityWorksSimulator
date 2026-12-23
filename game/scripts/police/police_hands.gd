@@ -67,6 +67,11 @@ static func thing(k: String) -> Node3D:
 				# A stop sign on a weighted foot, five feet to its lower edge folded out.
 				s.box(Vector3(0, 0.03, 0), Vector3(0.26, 0.03, 0.26), "rubber", 0.02)
 				s.rod(Vector3(0, 0.05, 0), Vector3(0, 1.95, 0), 0.022, "steel", 10)
+			"vest":
+				# Folded.
+				s.box(Vector3(0, 0.03, 0), Vector3(0.15, 0.028, 0.13), "#c8e020:0.8", 0.02)
+				for x: float in [-0.08, 0.08]:
+					s.box(Vector3(x, 0.059, 0), Vector3(0.022, 0.001, 0.125), "#dfe3e4:0.25", 0.001)
 			"wheel":
 				s.turned(Vector3(-0.012, 0.16, 0), Vector3.RIGHT, [Vector2(0.16, 0.0), Vector2(0.16, 0.024), Vector2(0.135, 0.024), Vector2(0.135, 0.0)], "rubber", 28)
 				s.rod(Vector3(0, 0.16, 0), Vector3(0, 1.0, 0.42), 0.012, "yellow", 8)

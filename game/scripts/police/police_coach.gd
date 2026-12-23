@@ -131,7 +131,8 @@ func _pack() -> void:
 
 func _stand_there(do: String, why: String) -> bool:
 	var c := police()
-	if c.directing:
+	if c.directing and (c.post is Officer or _seen.has("stood") or game.player.global_position.distance_to(c.stand()) < 2.5):
+		_seen.stood = true
 		return true
 	_add("stand", false, ["press", "Walk there"], do, why, "", c.stand() + Vector3(0, 1.0, 0))
 	return false
@@ -252,9 +253,7 @@ func _paddle() -> void:
 		else:
 			_wait("mine", "Let your line through.")
 		return
-	if c.lane_free() and c._turn_t < 0.0:
-		_tell(0, "go", "The other end is holding and the lane is empty.")
-	elif c.lane_free() and c.active.info.get("last", "") == "his":
+	if c.lane_free() and c.active.info.get("last", "") == "his":
 		_tell(0, "go", "The other end is holding and the lane is empty.")
 	else:
 		_wait("his", "Hold STOP while the other end has the lane.", "Watch for its last car.")
@@ -266,10 +265,10 @@ func _gates() -> void:
 	var c := police()
 	var due := c.train_due()
 	var o: HandPost = c.post
-	if o.says[0] == "" or o.says[1] == "" or due < 28.0:
+	if o.says[0] == "" or o.says[1] == "" or due < 20.0:
 		for i in o.says.size():
-			if o.says[i] != Officer.STOP and (due < 28.0 or o.says[i] == ""):
-				_tell(i, "stop" if due < 28.0 else "go", "The train is %d seconds away." % maxi(0, int(due)) if due < 28.0 else "No train is close, so let them go for now.")
+			if o.says[i] != Officer.STOP and (due < 20.0 or o.says[i] == ""):
+				_tell(i, "stop" if due < 20.0 else "go", "The train is %d seconds away." % maxi(0, int(due)) if due < 20.0 else "No train is close, so let them go for now.")
 				return
 		_wait("train", "Keep both sides stopped until the last car is by.")
 		return

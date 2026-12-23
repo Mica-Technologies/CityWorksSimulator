@@ -33,7 +33,49 @@ func police() -> void:
 	await view("po_gear", y.to_global(Vector3(-1.6, 2.2, 5.6)), y.to_global(Vector3(0, 0.95, 2.6)))
 	y.set_open(false)
 	y.set_lights("off")
+	await _page("Jobs", "roll_call")
 	await job("dark")
+	await _alone()
+
+
+## An officer nobody plays: sent to a dark junction, seen there, and gone when the signal is back.
+func _alone() -> void:
+	var s: SignalSite = null
+	for q in game.signals.awake:
+		if q.approaches.size() == 4 and (s == null or q.at.distance_to(p.global_position) < s.at.distance_to(p.global_position)):
+			s = q
+	t.ok(s != null, "there is a signal near by")
+	if s == null:
+		return
+	var battery: Variant = s.cab.battery
+	s.cab.utility = false
+	s.cab.battery = {}
+	await wait(1.0)
+	t.ok(c.details.send_to(s.at), "an officer can be sent to a dark signal")
+	await wait(20.0)
+	var q: Dictionary = c.details.list.get(s.id, {})
+	t.ok(not q.is_empty() and is_instance_valid(q.figure) and q.officer.orders > 3, "stands in the middle and directs")
+	if not q.is_empty():
+		await view("po_alone", s.at + Vector3(9, 4, 9), s.at + Vector3(0, 1, 0))
+	s.cab.utility = true
+	s.cab.battery = battery
+	for i in 60:
+		await wait(1.0)
+		if c.details.list.is_empty():
+			break
+	t.ok(c.details.list.is_empty() and game.main.traffic.officers.is_empty(), "and leaves once the signal runs again")
+
+
+## One page of the tablet, with whatever is on it.
+func _page(tab: String, name_: String) -> void:
+	game.windows.show_("tablet")
+	game.windows._tab = tab
+	game.windows.show_("tablet")
+	await t.frames(3)
+	t.ok(game.windows.visible, "%s: the %s page opens" % [name_, tab])
+	await pic("po_" + name_)
+	game.windows.close()
+	await t.frames(2)
 
 
 func police_b() -> void:
@@ -132,6 +174,8 @@ func job(k: String) -> void:
 	var said: String = c.active.get("truth", "") if k == "crash" else ""
 	if k == "crash":
 		t.ok(said in c.choices(), "crash: the cause can be picked")
+	if GameState.args.has("steps") and c.post:
+		print("    %d through, %.1f s each, lines %s" % [c.post.passed, c.post.average(), c.post.queue])
 	var r := c.close(said)
 	print("  %s: %d of 100, %d stars, %.1f minutes %s" % [k, r.total, r.stars, r.minutes, r.notes])
 	t.ok(r.total >= 75, "%s: by the walk-through it is good work (%d)" % [k, r.total])
@@ -166,13 +210,13 @@ func from_(at: Vector3) -> Vector3:
 func press(at: Vector3, second := false) -> void:
 	var from := from_(at)
 	var hit := false
-	for i in 4:
+	for i in 8:
 		await stand_by(at, from)
 		p._find()
-		hit = p.target != null and (p.target.second if second else p.target.act).is_valid()
+		hit = p.target != null and (p.target == c.helper.step.at if c.helper.step.get("at") is Usable else p.target.global_position.distance_to(at) < 1.1) and (p.target.second if second else p.target.act).is_valid()
 		if hit:
 			break
-		from = at + (from - at).rotated(Vector3.UP, PI / 2.0)
+		from = at + (from - at).rotated(Vector3.UP, PI / 4.0)
 	t.ok(hit, "%s: something to press at %s, found %s" % [kind, c.helper.step.id, Usable.say(p.target.label) if p.target else "nothing"])
 	if hit:
 		(p.target.second if second else p.target.act).call()
@@ -248,12 +292,7 @@ func obey(st: Dictionary) -> void:
 		"tow":
 			c.request_tow(c.scene_at())
 		"write":
-			if not blind:
-				game.windows.show_("tablet")
-				game.windows._tab = "Report"
-				game.windows.show_("tablet")
-				await once("report")
-				game.windows.close()
+			await _page("Report", "report_%s" % kind)
 			c.write_up()
 		_:
 			t.ok(false, "%s: nobody knows how to do %s" % [kind, id])

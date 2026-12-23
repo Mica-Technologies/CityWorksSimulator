@@ -542,9 +542,10 @@ func beacon_car(id: int, to: Vector3, from: float, kind := "police") -> Car:
 
 
 ## One more car at the start of a lane, for a crowd that all leaves at once. False when there is no room yet.
-func pour(id: int, from := 6.0) -> Car:
+## `there` puts it in a gap the caller has made, with others behind it.
+func pour(id: int, from := 6.0, there := false) -> Car:
 	var l := lane(id)
-	if not l.cars.is_empty() and l.cars[-1].s - l.cars[-1].length < from + 9.0:
+	if not there and not l.cars.is_empty() and l.cars[-1].s - l.cars[-1].length < from + 9.0:
 		return null
 	var c := Car.new()
 	c.lane = id
@@ -571,7 +572,8 @@ func _straight(l: Lane) -> int:
 
 
 ## Where a car has to stop for the railroad: metres ahead, or a great many. Everybody stops for the lights;
-## most do not drive on to the track unless there is room for them past it, and the rest do.
+## most do not drive on to the track unless there is room for them past it, and the rest do. With dead gates and an
+## officer there nobody does.
 func _track(c: Car, l: Lane, ahead: Car) -> float:
 	var x: Dictionary = l.rail.x
 	var left: float = l.rail.at - Railway.STOP - c.s
@@ -585,7 +587,7 @@ func _track(c: Car, l: Lane, ahead: Car) -> float:
 		if c.stopped > 2.0 and left < 3.0:
 			c.looked = true
 		return left
-	if ahead != null and left < 30.0 and fmod(c.pace * 1000.0, 1.0) < 0.85:
+	if ahead != null and left < 30.0 and (x.has("failed") or fmod(c.pace * 1000.0, 1.0) < 0.85):
 		var room: float = ahead.s - ahead.length - (l.rail.at + Railway.CLEAR)
 		if room > -Railway.STOP * 2.0 and room < c.length + GAP + 0.5 and ahead.v < 3.5:
 			return left
