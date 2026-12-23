@@ -2,10 +2,10 @@
 // geometry (kerb returns, crosswalks, stop lines), traffic control, lane paths and signal layouts.
 // An edge runs from node a to b. Direction 0 is a to b, on the right of the centre line; direction 1
 // is b to a, on its left. Lateral offsets are measured to the right of a->b.
-import { check } from './mutcd.mjs';
+import { check, buttonAt, buttonOk } from './mutcd.mjs';
 import * as bikes from './bikes.mjs';
 import { detection } from './loops.mjs';
-import { Path, add, sub, mul, dist, lerp, clamp, norm, right, meet, smooth, hash2, dot } from './util.mjs';
+import { Path, add, sub, mul, dist, lerp, clamp, norm, right, meet, smooth, hash2, dot, len } from './util.mjs';
 
 const FT = 0.3048;
 
@@ -197,7 +197,7 @@ export function buildNetwork(plan) {
 		const urban = ['downtown', 'urban', 'mill'].includes(n.district);
 		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || (urban && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
 		const stops = l.in && (n.ctl === 'signal' || l.stops);
-		end.stop = stops ? (end.xw ? end.xw[1] + (l.e.cls === 'industrial' ? 1.7 : 1.2) : l.cut + 1.2) : 0;
+		end.stop = stops ? (end.xw ? end.xw[1] + (l.e.cls === 'industrial' ? 1.7 : 1.25) : l.cut + 1.25) : 0;
 		if (bikes.box(l.e, end, n, l)) { end.box = true; end.stop += bikes.SETBACK; }
 		if (end.xw && n.ctl === 'signal') end.style = ['downtown', 'mill'].includes(n.district) || l.e.sec.n > 1 ? 'continental' : 'lines';
 		else end.style = 'lines';
@@ -449,6 +449,28 @@ export function designSignal(n, net, ground, R, force = null) {
 		return add(c.centre, mul(inward, -(c.r - back)));
 	};
 	
+	// A post keeps out of the way of people going to and from a crosswalk (4A.07): the nearest free place to
+	// `p` that is off the pavement, and `least` metres beyond the stop line `s2` when it carries an arm.
+	const inPath = (p) => crosswalks.some((c) => [[c.a, c.b], [c.b, c.a]].some(([e, o]) => {
+		const f = norm([e[0] - o[0], e[2] - o[2]]), q = [p[0] - e[0], p[1] - e[2]];
+		return Math.abs(dot(q, f)) < 3.05 && Math.abs(q[0] * f[1] - q[1] * f[0]) < c.w / 2 + 0.2;
+	}));
+	const offRoad = (p, by) => legs.every((l) => {
+		const q = sub(p, n.p), a = dot(q, l.d), o = dot(q, right(l.d)), s = l.end === 0 ? a : l.e.len - a;
+		return a < 0 || Math.abs(o) > width(l.e, clamp(s, 0, l.e.len), (o > 0) === (l.end === 0) ? 1 : -1) + by;
+	}) && n.corners.every((c) => {
+		if (!c || !c.centre) return true;
+		const q = sub(p, c.centre), out = norm(sub(c.apex, c.centre));
+		return dot(q, out) < c.r * 0.7 || len(q) < c.r - by || len(sub(p, c.apex)) > len(sub(c.centre, c.apex));
+	});
+	const settle = (p, s2 = null, h = null, least = 0) => {
+		if (!inPath(p)) return p;
+		for (let r = 0.3; r < 4.6; r += 0.3) for (let k = 0; k < 16; k++) {
+			const q = add(p, [Math.cos(k * Math.PI / 8) * r, Math.sin(k * Math.PI / 8) * r]);
+			if (!inPath(q) && offRoad(q, 0.9) && (!s2 || dot(sub(q, s2), h) >= least)) return q;
+		}
+		return p;
+	};
 	const armH = 6.0;                                   // 17 ft clear under a four-section face with its plate
 	const faces = (ap) => {
 		// MUTCD 11th Ed. 4D.05 to 4D.08 and 4F: two faces for the through movement at least 8 ft apart,
@@ -493,9 +515,9 @@ export function designSignal(n, net, ground, R, force = null) {
 	const used = new Map();
 	const sidePole = (ci) => {
 		if (used.has(ci)) return used.get(ci);
-		const p = cornerPoint(ci, 1.5);
-		if (!p) return null;
-		const pole = { p: P3(p, 0.15), kind: 'pedestal', corner: ci, arms: [], extras: [] };
+		const c0 = cornerPoint(ci, 1.5);
+		if (!c0) return null;
+		const p = settle(c0), pole = { p: P3(p, 0.15), kind: 'pedestal', corner: ci, arms: [], extras: [] };
 		poles.push(pole);
 		used.set(ci, pole);
 		return pole;
@@ -520,13 +542,13 @@ export function designSignal(n, net, ground, R, force = null) {
 		const pts = [];
 		n.corners.forEach((c, ci) => {
 			const p = cornerPoint(ci, 2.4);
-			if (p) pts.push({ ci, p });
+			if (p) pts.push({ ci, p: settle(p) });
 			else {
 				// Straight kerb across the top of a T: a pole facing each side of the stem.
 				const l = legs[c.i], m = legs[c.j];
 				const w1 = width(l.e, l.end === 0 ? l.cut : l.e.len - l.cut, l.end === 0 ? 1 : -1) + 2.4;
-				pts.push({ ci, p: add(add(n.p, mul(l.d, l.cut + 2)), mul(right(l.d), w1)) });
-				pts.push({ ci, p: add(add(n.p, mul(m.d, m.cut + 2)), mul(right(m.d), -w1)) });
+				pts.push({ ci, p: settle(add(add(n.p, mul(l.d, l.cut + 2)), mul(right(l.d), w1))) });
+				pts.push({ ci, p: settle(add(add(n.p, mul(m.d, m.cut + 2)), mul(right(m.d), -w1))) });
 			}
 		});
 		const start = poles.length;
@@ -565,12 +587,15 @@ export function designSignal(n, net, ground, R, force = null) {
 			// No nearer than 44 ft from the stop line, where a head this high can still be seen.
 			const short = 13.5 - dot(sub(at, s2), h);
 			if (short > 0) at = add(at, mul(h, short));
+			at = settle(at, s2, h, 13.5);
 			const q = sub(at, s2);
 			const f = faces(ap);
 			const reach = dot(q, rgt) - Math.min(...f.map((x) => x.o)) + 0.6;
 			const post = style === 'post';
 			pole = { p: P3(at, 0.15), kind: post ? 'post' : 'mast', corner: ci, arms: [], extras: [], h: 7.4 };
-			const shared = ci !== null && used.has(ci) ? used.get(ci) : null;
+			let shared = ci !== null && used.has(ci) ? used.get(ci) : null;
+			// A pole that is there already will do, if it is not too near for faces as high as these.
+			if (shared && !post && dot(sub([shared.p[0], shared.p[2]], s2), h) < 13.4) shared = null;
 			if (shared && !post && shared.kind === 'mast' && shared.arms.length < 2) pole = shared;
 			else if (shared && post) pole = shared;
 			else { poles.push(pole); if (ci !== null) used.set(ci, pole); }
@@ -591,7 +616,7 @@ export function designSignal(n, net, ground, R, force = null) {
 				if (!other) {
 					// No corner on the left: a post of its own across from the approach.
 					const far = crossing(s2, h) + 1.8;
-					other = { p: P3(add(add(s2, mul(h, far)), mul(rgt, Math.min(...ap.lanes.map((L) => L.o)) - 3.4)), 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
+					other = { p: P3(settle(add(add(s2, mul(h, far)), mul(rgt, Math.min(...ap.lanes.map((L) => L.o)) - 3.4))), 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 					poles.push(other);
 				}
 				if (other) heads.push({ type: ap.leftPhase ? 'doghouse' : 'ball3', phase: ap.leftPhase || ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.indexOf(other), y: 3.6 });
@@ -608,7 +633,7 @@ export function designSignal(n, net, ground, R, force = null) {
 			if (ap.thru && (ap.mph >= 40 || ap.lanes.length > 3)) heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: pi, y: 3.7, extra: true });
 			// Farther than 180 ft: another face on the near side, by the stop line.
 			if (dot(q, h) > 54) {
-				const near = { p: P3(add(add(s2, mul(h, 1.5)), mul(rgt, Math.max(...ap.lanes.map((L) => L.o)) + 4)), 0.15), kind: 'post', corner: null, arms: [], extras: [], h: 4.4 };
+				const near = { p: P3(settle(add(add(s2, mul(h, 1.5)), mul(rgt, Math.max(...ap.lanes.map((L) => L.o)) + 4))), 0.15), kind: 'post', corner: null, arms: [], extras: [], h: 4.4 };
 				poles.push(near);
 				heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.length - 1, y: 3.6, extra: true });
 			}
@@ -619,21 +644,21 @@ export function designSignal(n, net, ground, R, force = null) {
 	}
 
 	// Pedestrian heads and buttons at both ends of each crosswalk.
-	const peds = [];
+	const peds = [], button = !(district === 'downtown' && legs.every((l) => l.e.cls !== 'major'));
 	for (const c of crosswalks) {
 		const a = [c.a[0], c.a[2]], b = [c.b[0], c.b[2]], d = norm(sub(b, a));
 		for (const [p, face] of [[a, d], [b, mul(d, -1)]]) {
-			// The nearest pole to this end, or a pedestal of its own.
+			// The nearest pole to this end where the button is in reach (4I.05), or a pedestal of its own.
 			let pole = null, bd = 6.5;
-			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p); if (D < bd) { bd = D; pole = q; } }
+			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p); if (D < bd && (!button || buttonOk(...buttonAt(q.p, c, { face }), c))) { bd = D; pole = q; } }
 			if (!pole) {
 				// Beside the ramp, on the side away from the junction, so that nobody has to walk round it.
-				const at = add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25));
+				const at = settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25)));
 				pole = { p: P3(at, 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 				poles.push(pole);
 			}
 			// It faces across the street, to someone on the other side.
-			peds.push({ phase: c.phase, pole: poles.indexOf(pole), face: face.map(round4), leg: c.leg, button: !(district === 'downtown' && legs.every((l) => l.e.cls !== 'major')) });
+			peds.push({ phase: c.phase, pole: poles.indexOf(pole), face: face.map(round4), leg: c.leg, button });
 		}
 	}
 	const ride = bikes.signal(n, { legs, approaches, crosswalks, phases, poles, P3, crossing, width });
@@ -661,7 +686,8 @@ export function designSignal(n, net, ground, R, force = null) {
 	cab.kind = old ? (style === 'post' ? 'nema_m' : R() < 0.5 ? 'nema_m' : 'nema_p') : major ? (R() < 0.8 ? 'nema_p' : 'rack_332') : 'nema_p';
 	const names = [legs[first].e.name, (legs[rest[0]] || legs[second]).e.name];
 	const bad = check({ ...ride, legs, name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases });
-	// Where a box of wire cannot hold the heads properly, arms can.
+	// Where posts at the corners or a box of wire cannot hold the heads properly, arms can.
+	if (style === 'post' && bad.some((b) => b.rule === '4D.07')) return designSignal(n, net, ground, () => 0.5, 'ornamental');
 	if (style === 'span' && bad.some((b) => b.level === 'must')) return designSignal(n, net, ground, () => 0.5, 'galvanized');
 	return { id: n.sig, node: n.id, mutcd: bad, ...ride, p: P3(n.p), name: `${names[0]} at ${names[1]}`, district, style, era: round(era), phases, approaches, crosswalks, poles, heads, spans, peds, cabinet: cab, detection: detection(n, style, era, Math.max(...approaches.map((a) => a.mph)), district), coordinated: major && district !== 'rural' };
 }

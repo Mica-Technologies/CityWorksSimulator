@@ -46,6 +46,13 @@ static func _bus(root: Node3D, at: Vector3, k: float) -> void:
 
 ## RIGHT LANE, BUSES AND RIGHT TURNS ONLY.
 static func lane(root: Node3D) -> void:
-	SignArt.plate(root, 0.61, 0.76, Color(0.93, 0.94, 0.93), BLACK)
-	for q: Array in [["RIGHT LANE", 0.23, 0.075], ["BUSES AND", 0.08, 0.075], ["RIGHT TURNS", -0.07, 0.075], ["ONLY", -0.23, 0.10]]:
-		SignArt.text(root, q[0], q[2], BLACK, Vector3(0, q[1], 0.005), 0.54)
+	SignArt.plate(root, 0.762, 1.067, Color(0.93, 0.94, 0.93), BLACK)
+	for q: Array in [["RIGHT LANE", 0.34, 0.10], ["BUSES AND", 0.13, 0.10], ["RIGHT TURNS", -0.08, 0.10], ["ONLY", -0.32, 0.14]]:
+		SignArt.text(root, q[0], q[2], BLACK, Vector3(0, q[1], 0.005), 0.68)
+
+
+## BUS LANE ENDS: from here the lane is everybody's.
+static func lane_ends(root: Node3D) -> void:
+	SignArt.plate(root, 0.762, 1.067, Color(0.93, 0.94, 0.93), BLACK)
+	for q: Array in [["BUS", 0.30, 0.16], ["LANE", 0.02, 0.16], ["ENDS", -0.28, 0.16]]:
+		SignArt.text(root, q[0], q[2], BLACK, Vector3(0, q[1], 0.005), 0.68)

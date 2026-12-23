@@ -28,6 +28,16 @@ const run = (name, args, minutes = 12) => new Promise((done) => {
 		done(ok);
 	});
 });
+// The parts that are plain Node, with nothing of the game's: quick, so they go first.
+const plain = (name, file) => new Promise((done) => {
+	const p = spawn(process.execPath, [path.join(root, file)], { stdio: ['ignore', 'pipe', 'pipe'] });
+	let text = '';
+	for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text += d; });
+	p.on('error', (e) => { text += e; });
+	p.on('close', (code) => { console.log(`${code === 0 ? 'ok  ' : 'FAIL'}  ${name}`); if (code !== 0) console.log(text); done(code === 0); });
+});
+let bad = 0;
+if (!(await plain('mutcd', 'tools/world/mutcd_test.mjs'))) bad++;
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) process.exit(1);
@@ -68,7 +78,6 @@ jobs.push(['radio', ['res://scenes/radio_test.tscn', '--', '--test']]);
 jobs.push(['radio-system', ['res://scenes/radio_net_test.tscn', '--', '--test']]);
 jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
 for (const p of ['radio,cell,paving,water', 'power,sanitation,road', 'snow,engine']) jobs.push(['share-city-' + p.split(',')[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
-let bad = 0;
 await Promise.all(Array.from({ length: wide }, async () => { while (jobs.length) if (!(await run(...jobs.shift()))) bad++; }));
 console.log(bad ? `${bad} failed` : 'all passed');
 process.exit(bad ? 1 : 0);
