@@ -177,6 +177,11 @@ func marks() -> Array:
 	return []
 
 
+## Streets to color on the map: [PackedVector3Array, color].
+func ribbons() -> Array:
+	return []
+
+
 ## What is written under the time on the job card.
 func card_line(_j: Dictionary) -> String:
 	return ""
