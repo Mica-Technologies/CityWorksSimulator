@@ -8,9 +8,18 @@ node tools/test.mjs
 ```
 
 This loads every script and then runs almost everything that needs no screen, several at a time. It takes the path to
-Godot and how many to run at once, in that order; it always runs all of them. Otherwise it looks for `GODOT` in the
-environment, then for `godot` on the path. What each test printed is in `export/test-logs`. The same command runs on
-GitHub for every pull request.
+Godot and how many to run at once, in that order. Otherwise it looks for `GODOT` in the environment, then for `godot`
+on the path. What each test printed is in `export/test-logs`. Nothing is tried twice.
+
+| | |
+|---|---|
+| `--list` | names every part, and runs nothing |
+| `--only=fuel,metro` | only the parts whose names begin so |
+| `--shard=2/6` | one share of six |
+
+The same command runs on GitHub for every pull request, in shares on several computers: see [releasing](releasing.md).
+What there is of some kinds is read from the scripts themselves, so a new one is run without a change to the tool: the
+trades of `share_city_test`, the kinds of tow and medical call, and the trades of `--auto=resume`.
 
 For one test, use its line from the tables below. There are two kinds:
 
@@ -133,7 +142,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 What a trade shares is checked on every other computer before it is used, so anything new has to be made known, or
 the others don't see it. `share_city_test.tscn` finds what is missing and names it:
 
-1. Add the trade to `TRADES` at the top of `share_city_test.gd`, and to the list in `tools/test.mjs`. The test fails for a trade that is not there. One with a
+1. Add the trade to `TRADES` at the top of `share_city_test.gd`. The test fails for a trade that is not there. One with a
    truck of its own goes near the end.
 2. End each table in the trade's `shared()` with a function `(key, value or null) -> bool` that says what belongs in it.
    The test fails for a table without one.
@@ -179,11 +188,12 @@ Two more take pictures and test nothing: `--gear=<file>` for vehicles, people an
 
 | | |
 |---|---|
-| `bus_city_test`, `medic_city_test` | whole calls in the city, without a window |
-| `utility_test` with `--places` | needed after a change to the map |
-| `tow_test --city=` for the kinds other than `crash`, `battery`, `illegal` and `stuck` | `--city=all` in it sets every kind up |
-| `building_count` | prints numbers and has nothing to fail |
-| everything started with `--auto=` | needs a screen, apart from the few that say otherwise |
+| `utility_test` with `--places` | the whole sweep, needed after a change to the map |
+| `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then |
+| `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
+| `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
+| `--auto=resume` for a trade whose job starts over after a save | it joins by itself once the trade has a `pack_job`. `--list` names those that are waiting |
+| everything else started with `--auto=` | needs a screen, apart from the few that say otherwise |
 
 ## Good to know
 

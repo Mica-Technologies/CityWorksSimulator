@@ -1,0 +1,48 @@
+# Puts the built map in game/maps: from the cache when nothing it is made of has changed, else by building it.
+# What it is made of is in the key below. If tools/world starts to read something else, add it there, or an
+# old map is taken for a new one.
+name: Build the map
+description: Restores game/maps from the cache, or builds it and keeps it
+inputs:
+  needed:
+    description: Set to false to only make sure that the cache has it, without fetching it
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Find the map in the cache
+      id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: game/maps
+        key: map-merrimack-${{ hashFiles('tools/world/**', 'tools/plans/**', 'game/data/life/sites/**', 'game/data/dpw/**') }}-v1
+        lookup-only: ${{ inputs.needed == 'false' }}
+
+    # Fails when a signal, a sign or a marking breaks a Standard of the MUTCD, or a house rule.
+    - name: Build the map
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        free=$(awk '/^MemAvailable/ { print int($2 / 1024) }' /proc/meminfo)
+        echo "$free MB of memory are free"
+        if [ "$free" -lt 6000 ]; then
+          echo "::error title=Not enough memory for the map::Building it takes about 5 GB and this runner has $free MB free. Use a runner with 16 GB."
+          exit 1
+        fi
+        node --max-old-space-size=12000 tools/world/build.mjs merrimack || {
+          code=$?
+          # 134: Node gave up for lack of memory. 137: the system stopped it for the same reason.
+          if [ "$code" = 134 ] || [ "$code" = 137 ]; then
+            echo "::error title=The map build ran out of memory::It stopped with $code, and had $free MB when it began."
+          fi
+          exit "$code"
+        }
+
+    # At once, not at the end of the job: a test that fails later must not lose the map.
+    - name: Keep the map
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: game/maps
+        key: ${{ steps.cache.outputs.cache-primary-key }}
