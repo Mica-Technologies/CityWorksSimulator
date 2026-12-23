@@ -66,6 +66,8 @@ var held := false
 var people_told := false
 ## The fire department comes only when somebody sends it (AlarmWatch), not by itself after a while.
 var city_sends := false
+## The emergency lights and exit signs, each with its battery and lamps.
+var egress: Egress
 ## The player is at this building (always so when it is the only one).
 var here := true
 var _devices: Array = []
@@ -657,6 +659,8 @@ func set_power(on: bool, cause := "") -> void:
 		l.visible = on
 	if here:
 		Props.set_power(on)
+	if egress and not egress.lights:
+		egress.switch_lights(false)
 	builder.power = on
 	get_tree().call_group("sky", "refresh")
 	if not incident.is_empty() and not incident.restored:
@@ -699,6 +703,9 @@ func _power_step() -> void:
 				set_power(false, "fire in the %s" % sim.rooms[ri].name.to_lower())
 				_toast("The power has gone out: fire in the %s" % sim.rooms[ri].name.to_lower())
 				return
+	elif egress:
+		if crowd:
+			crowd.dark = dark_rooms()
 	elif _power_off_at >= 0.0 and sim.time - _power_off_at < EMERGENCY_BATTERY:
 		if sim.time - _power_off_at >= WEAK_BATTERY and _devices.any(func(d): return is_instance_valid(d) and d.battery_low and d.emergency_lit):
 			batteries_changed()

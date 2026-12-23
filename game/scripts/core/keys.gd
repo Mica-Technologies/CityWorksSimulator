@@ -16,6 +16,7 @@ const LIST := [
 	["hands", "Bare hands", "Working", KEY_1, 0],
 	["keys", "Keys", "Working", KEY_2, 0],
 	["meter", "Meter", "Working", KEY_3, 0],
+	["gauge", "Light meter", "Working", KEY_4, 0],
 	["next_key", "Next key, put down", "Working", KEY_Q, 0],
 	["down", "Come down in the bucket", "Working", KEY_C, 0],
 	["torch", "Flashlight", "Working", KEY_L, 0],

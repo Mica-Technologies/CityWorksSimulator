@@ -20,6 +20,7 @@ class Place:
 	var near := false
 	var awake := false
 	var glass := -1.0
+	var lamps_off := false      # somebody has turned the rooms' lights off
 
 	func rect() -> Rect2:
 		return Rect2(d.origin[0], d.origin[2], d.size[0], d.size[1])
@@ -122,6 +123,7 @@ func _look(p: Place) -> void:
 func _build(p: Place) -> void:
 	p.map = moved(JSON.parse_string(FileAccess.get_file_as_string("res://data/life/sites/%s.json" % p.d.plan)), Vector3(p.d.origin[0], p.d.origin[1], p.d.origin[2]))
 	p.map.name = p.d.name
+	Egress.dress(p.map, p.id)
 	p.root = Node3D.new()
 	p.root.name = p.id.to_pascal_case()
 	add_child(p.root)
@@ -172,9 +174,10 @@ const LAMP_FILL := 0.42
 func _light(p: Place) -> void:
 	for q: ReflectionProbe in p.builder.mine("room_probes"):
 		var fill := DAY_FILL * sky.daylight * float(q.get_meta("windows", 0.0))
-		if p.builder.power:
+		var lamps := p.builder.power and not p.lamps_off
+		if lamps:
 			fill = maxf(LAMP_FILL, fill) + 0.25 * minf(LAMP_FILL, fill)
-		q.ambient_color = Color(0.80, 0.86, 0.95).lerp(Color(0.63, 0.62, 0.60), 1.0 if p.builder.power else 0.0)
+		q.ambient_color = Color(0.80, 0.86, 0.95).lerp(Color(0.63, 0.62, 0.60), 1.0 if lamps else 0.0)
 		q.ambient_color_energy = maxf(fill, 0.0035)
 		q.intensity = clampf(fill / LAMP_FILL, 0.02, 1.0)
 

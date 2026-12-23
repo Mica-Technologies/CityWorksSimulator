@@ -74,11 +74,12 @@ func _calls(v: VBoxContainer) -> void:
 		return
 	b.add_child(UI.label("Practice an inspection", 20, UI.TEXT, true))
 	b.add_child(w._words("The whole system, device by device. One thing may be wrong, or nothing.", 17, UI.MUTED))
-	var ins := w._button("Inspect the building", func() -> void:
-		t.take(t.inspection())
-		_again())
-	ins.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var ins := HFlowContainer.new()
 	b.add_child(ins)
+	for k: Array in [["inspect", "Fire alarm, yearly"], ["el_month", "Emergency lights, monthly"], ["el_year", "Emergency lights, ninety minutes"]]:
+		ins.add_child(w._button(k[1], func() -> void:
+			t.take(t.make(k[0]))
+			_again()))
 	b.add_child(UI.label("Practice a fault", 20, UI.TEXT, true))
 	b.add_child(w._words("Pick one, and press %s at any time to be walked through it step by step. The guided lessons start from the beginning." % Keys.title("coach"), 17, UI.MUTED))
 	var learn := w._button("Guided lessons", func() -> void: w.show_("lessons"))
@@ -86,6 +87,8 @@ func _calls(v: VBoxContainer) -> void:
 	b.add_child(learn)
 	var grid := HFlowContainer.new()
 	for k: String in FireFaults.KINDS:
+		if t.places(k).is_empty():
+			continue
 		grid.add_child(w._button(FireFaults.CAUSES[k], func() -> void:
 			t.take(t.make(k))
 			_again()))
@@ -119,8 +122,8 @@ func _active(b: VBoxContainer) -> void:
 	for c: Array in t.checks():
 		b.add_child(UI.check(c[0], c[1]))
 	b.add_child(UI.label("Service report", 20, UI.TEXT, true))
-	b.add_child(w._words("What was the cause?" if j.kind != "inspect" else "What did you find?", 17, UI.MUTED))
-	if _choices.is_empty() or (j.kind if j.kind != "inspect" else "none") not in _choices:
+	b.add_child(w._words("What was the cause?" if not FireTrade.round_(j.kind) else "What did you find?", 17, UI.MUTED))
+	if _choices.is_empty() or (j.kind if not FireTrade.round_(j.kind) else "none") not in _choices:
 		_choices = t.choices()
 		_cause = ""
 	var group := ButtonGroup.new()
@@ -142,12 +145,12 @@ func _active(b: VBoxContainer) -> void:
 	done.disabled = not t.ready_to_close()
 	b.add_child(done)
 	if done.disabled:
-		b.add_child(w._words("The report can be filed when the checks above are done." if j.kind != "inspect" else "The report can be filed when at least half is done, the panel is normal and the building is back in service. What you leave out counts against the inspection.", 17, UI.MUTED))
+		b.add_child(w._words("The report can be filed when the checks above are done." if not FireTrade.round_(j.kind) else "The report can be filed when more than half is done, the panel is normal and the building is back in service. What you leave out counts against the inspection.", 17, UI.MUTED))
 
 
 func _file() -> void:
 	if _cause == "":
-		GameState.toast.emit("Pick the cause first." if game.alarm.active.kind != "inspect" else "Say what you found first.", "warn")
+		GameState.toast.emit("Pick the cause first." if not FireTrade.round_(game.alarm.active.kind) else "Say what you found first.", "warn")
 		return
 	var lesson := game.fire_coach.lesson
 	var r := game.alarm.close(_cause)
@@ -160,8 +163,9 @@ func _file() -> void:
 	v.add_child(UI.stars(r.stars, r.total))
 	for n: Array in r.notes:
 		v.add_child(w._words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
-	if FireCoach.TELLS.has(r.kind):
-		v.add_child(w._words("What gave it away: " + FireCoach.TELLS[r.kind], 17))
+	var tell: String = FireCoach.TELLS.get(r.kind, EgressWork.TELLS.get(r.kind, ""))
+	if tell != "":
+		v.add_child(w._words("What gave it away: " + tell, 17))
 	v.add_child(UI.label("Invoice $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. New kinds of call will come in." % FireTrade.LEVELS[r.level], 19, UI.GREEN))
@@ -234,7 +238,7 @@ func _map(v: VBoxContainer) -> void:
 	var m := StreetMap.new(game)
 	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(m)
-	var p: Premises.Place = game.main.premises.places[0]
+	var p: Premises.Place = game.alarm.active.get("place", game.main.premises.places[0])
 	var a := game.player.global_position
 	var at: Vector3 = p.at(p.d.size[0] / 2.0, 0.0, p.d.size[1] / 2.0)
 	m.centre((a + at) / 2.0, clampf(420.0 / maxf(300.0, a.distance_to(at)), 0.06, 0.9))
@@ -285,14 +289,21 @@ func _office(v: VBoxContainer) -> void:
 		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(c)
 		c.add_child(UI.label(p.d.name, 21, UI.TEXT, true))
-		var n := t.days_to_inspection()
-		c.add_child(w._words("%s. Yearly inspection %s." % [p.d.address, "due in %d days" % n if n > 1 else "due now"], 17, UI.MUTED if n > 30 else UI.AMBER))
-		if t.active.is_empty():
-			var go := w._button("Inspect", func() -> void:
-				t.take(t.inspection(p))
-				_go("Jobs"))
-			go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			row.add_child(go)
+		c.add_child(w._words(p.d.address, 17, UI.MUTED))
+		for k: Array in [["inspect", "Fire alarm, yearly", 30], ["el_month", "Emergency lights, monthly", 5], ["el_year", "Emergency lights, ninety minutes", 30]]:
+			if not FireFaults.can(p, k[0]):
+				continue
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 12)
+			c.add_child(line)
+			var n := t.days_to(p, k[0])
+			line.add_child(w._words("%s: %s." % [k[1], "due in %d day%s" % [n, "" if n == 1 else "s"] if n > 0 else "due now"], 17, UI.MUTED if n > k[2] else UI.AMBER))
+			if t.active.is_empty():
+				var go := w._button("Do it now", func() -> void:
+					t.take(t.inspection(p, k[0]))
+					_go("Jobs"))
+				go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				line.add_child(go)
 	b.add_child(UI.label("Service record", 20, UI.TEXT, true))
 	if t.record.is_empty():
 		b.add_child(w._words("Nothing yet.", 17, UI.MUTED))

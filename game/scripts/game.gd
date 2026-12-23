@@ -158,7 +158,7 @@ func _fire_lesson(id: String) -> void:
 		windows.close()
 		alarm.practice = true
 		alarm.give_up()
-		await visit(main.premises.places[0], false)
+		await visit(alarm.places(FireCoach.LESSONS[id][2])[0], false)
 	Kit.reset()
 	alarm.take(alarm.make(FireCoach.LESSONS[id][2]))
 	await get_tree().process_frame
@@ -182,7 +182,7 @@ func _begin_fire(how: String) -> void:
 	truck.be_van()
 	player.life = alarm
 	alarm.begin(how)
-	await visit(main.premises.places[0], false)
+	await visit(alarm.home(), false)
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	started = true
 	windows._tab = "Jobs"
@@ -375,6 +375,9 @@ func pass_time(minutes: float) -> void:
 	storms.pass_(minutes * 60.0)
 	career.pass_(minutes)
 	watch.pass_(minutes)
+	for e: Variant in watch.egress.values():
+		if is_instance_valid(e):
+			e.pass_(minutes)
 	if trade == "fire":
 		alarm.pass_(minutes)
 
@@ -392,7 +395,7 @@ func next_day() -> void:
 	windows.close()
 	desk.morning()
 	if trade == "fire":
-		await visit(main.premises.places[0], false)
+		await visit(alarm.home(), false)
 	else:
 		await arrive(career.district[0], false)
 	windows._tab = "Office"

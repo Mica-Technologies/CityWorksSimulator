@@ -124,6 +124,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			Kit.tool = "keys"
 		elif e.is_action("meter"):
 			Kit.tool = "meter"
+		elif e.is_action("gauge") and life:
+			Kit.tool = "light"
 		elif e.is_action("next_key"):
 			if hands.held != Hands.Held.NONE:
 				hands.drop()
@@ -299,6 +301,8 @@ func _find() -> void:
 	if close_up and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		d = cam.project_ray_normal(get_viewport().get_mouse_position())
 	aim(a, d)
+	if life and Kit.tool == "light":
+		reading = life.lux(a, d)
 	if target != was:
 		held = 0.0
 		_hold_done = false

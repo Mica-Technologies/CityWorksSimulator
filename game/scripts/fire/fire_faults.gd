@@ -18,8 +18,22 @@ const KINDS := {
 	"nac_open": ["Panel beeping", ["Beeping again. A man was here hanging pictures yesterday, if that matters.", "The alarm box says something about a circuit."], 50, 360, 2],
 	"detector_dusty": ["False alarms", ["Third false alarm this week. The fire department says the next one comes with a bill.", "It goes off for no reason. We are all sick of standing in the car park."], 50, 380, 2],
 	"ground": ["Panel beeping, on and off", ["It beeps when it rains, or when someone slams a door. The last technician could not find anything."], 70, 520, 2],
+	"el_breaker": ["All the exit signs are dark", ["None of our exit signs are lit, and it is not the power. The lights are on.", "The EXIT signs went out on Tuesday. All of them."], 35, 230, 0],
+	"ex_blocked": ["Fire inspector's letter", ["We got a letter from the fire inspector. One of our exit signs cannot be seen, it says."], 25, 170, 0],
+	"el_lamp": ["Emergency light half dark", ["During the storm one of the emergency lights only worked on one side."], 35, 230, 0],
+	"ex_dark": ["Exit sign not lit", ["One of the EXIT signs is dark. The one beside it is fine.", "You can't read one of our exit signs in the evening."], 35, 230, 1],
+	"ex_missing": ["Exit sign gone", ["Somebody took an exit sign down, for a dormitory wall I suppose. There are wires hanging out."], 35, 280, 1],
+	"el_charger": ["Emergency light keeps dying", ["You people changed the battery in the spring. It is dead again."], 45, 310, 1],
+	"el_aim": ["Dark spot in the power cut", ["When the power went, one stretch of floor was pitch dark, though the lamp was on. I nearly fell."], 40, 250, 1],
+	"ex_arrow": ["Exit sign points the wrong way", ["The architect walked through and says one of the signs sends people the wrong way."], 35, 230, 1],
+	"el_90": ["Failed the ninety minute test", ["Our own people did the yearly test. One light gave up before the end. They wrote down which."], 45, 290, 2],
+	"el_switched": ["Emergency light comes on every night", ["When we lock up and turn the lights off, one of the emergency lights comes on. By morning it is dead."], 60, 420, 2],
 }
 const CAUSES := {
+	"el_breaker": "The breaker of the exit and emergency lights was off", "ex_blocked": "Something hung in front of an exit sign",
+	"el_lamp": "A lamp head had failed", "ex_dark": "An exit sign's light strip had failed", "ex_missing": "An exit sign had been taken down",
+	"el_charger": "A charger board had failed", "el_aim": "A lamp head had been knocked out of aim", "ex_arrow": "An exit sign's arrow pointed the wrong way",
+	"el_90": "A battery did not last ninety minutes", "el_switched": "An emergency light was wired to the light switch",
 	"pull_latched": "A pull station had been left pulled", "ac_power": "The panel's breaker was off", "ext_used": "An extinguisher had been used",
 	"elight_battery": "An emergency light's battery was worn out", "valve_closed": "The sprinkler valve had been shut", "batteries": "The panel's standby batteries were worn out",
 	"device_missing": "A detector had been taken down", "zone_disabled": "A zone had been left disabled", "head_fused": "A sprinkler head had opened",
@@ -29,8 +43,44 @@ const CAUSES := {
 ## What a yearly inspection may turn up.
 const FOUND := {
 	"none": "Nothing was wrong", "batteries": "The panel's standby batteries were worn out", "nac_dead": "A horn strobe did not sound",
-	"ext_used": "An extinguisher was empty", "elight_battery": "An emergency light's battery was worn out", "detector_dead": "A smoke detector did not answer to smoke",
+	"ext_used": "An extinguisher was empty", "detector_dead": "A smoke detector did not answer to smoke",
 }
+
+
+## What a building must have for a kind of fault to happen there.
+const NEEDS := {"pull_latched": "pull", "valve_closed": "valve", "head_fused": "valve", "ext_used": "mounts", "device_missing": "smoke", "zone_disabled": "smoke", "detector_dusty": "smoke",
+	"nac_dead": "hornstrobe", "nac_open": "hornstrobe", "ground": "pull", "ac_power": "panel", "batteries": "panel", "inspect": "panel"}
+static var _has := {}
+
+
+## Whether a kind of call can come from a building, by its plan: it need not be standing yet.
+static func can(p: Premises.Place, kind: String) -> bool:
+	if not _has.has(p.d.plan):
+		var has := {}
+		var m: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/life/sites/%s.json" % p.d.plan))
+		for d: Dictionary in m.get("devices", []):
+			var k: String = Catalogue.get_device(d.id).get("kind", "")
+			has[k] = true
+			if k == "detector" and Catalogue.sensing(d.id) == "smoke":
+				has.smoke = true
+			if d.id.begins_with("fire_extinguisher") or d.id.begins_with("extinguisher_"):
+				has.mounts = true
+			if k == "elight":
+				has.lights = true
+			if k == "exitsign":
+				has.signs = true
+		for q: Dictionary in m.get("props", []):
+			if q.get("model", "") == "panelboard":
+				has.board = true
+		_has[p.d.plan] = has
+	var has: Dictionary = _has[p.d.plan]
+	if kind in ["ac_power", "el_breaker", "el_switched", "el_year"] and not has.has("board"):
+		return false
+	if kind in ["el_month", "el_year"]:
+		return has.has("lights") and has.has("signs")
+	if Egress.KINDS.has(kind):
+		return Egress.can(has, kind) and has.has("panel")
+	return has.has(NEEDS.get(kind, "panel")) and has.has("panel")
 
 
 static func of_kind(p: Premises.Place, kinds: Array) -> Array:
@@ -56,6 +106,8 @@ static func mounts(p: Premises.Place) -> Array:
 
 ## Breaks something. Says what, and where.
 static func plant(p: Premises.Place, w: FireWiring, kind: String, rng: RandomNumberGenerator) -> Dictionary:
+	if Egress.KINDS.has(kind):
+		return p.fire.egress.plant(kind, rng)
 	var f := {"type": kind}
 	var pick := func(list: Array) -> Device: return list[rng.randi() % list.size()]
 	match kind:
@@ -70,9 +122,6 @@ static func plant(p: Premises.Place, w: FireWiring, kind: String, rng: RandomNum
 			f.dev = pick.call(mounts(p))
 			f.dev.ext_charge = 0.15
 			f.dev.ext_pin_in = false
-		"elight_battery":
-			f.dev = pick.call(p.builder.devices().filter(func(d: Device) -> bool: return d.is_emergency_light()))
-			f.dev.set_battery_low(true)
 		"valve_closed":
 			f.dev = of_kind(p, ["valve"])[0]
 			f.dev.interact(null)
@@ -117,6 +166,8 @@ static func plant(p: Premises.Place, w: FireWiring, kind: String, rng: RandomNum
 
 
 static func fixed(p: Premises.Place, w: FireWiring, f: Dictionary) -> bool:
+	if Egress.KINDS.has(f.type):
+		return p.fire.egress.fixed(f)
 	var d: Device = f.dev if f.has("dev") and is_instance_valid(f.dev) else null
 	match f.type:
 		"none": return true
@@ -124,7 +175,6 @@ static func fixed(p: Premises.Place, w: FireWiring, f: Dictionary) -> bool:
 		"ac_power": return w.breaker
 		"batteries": return not w.worn
 		"ext_used": return d == null or not d.ext_used()
-		"elight_battery": return d == null or not d.battery_low
 		"valve_closed": return d.valve_open
 		"zone_disabled": return not p.system.zone_option(f.zone, "disabled")
 		"device_missing": return there(p, f) != null
@@ -156,8 +206,6 @@ static func heal(p: Premises.Place, w: FireWiring) -> void:
 	for d: Device in p.builder.devices():
 		if d.has_meta("dusty"):
 			d.remove_meta("dusty")
-		if d.battery_low:
-			d.set_battery_low(false)
 		if Hands.is_extinguisher_mount(d) and d.ext_used():
 			d.recharge()
 		if d.kind() == "sprinkler":
@@ -170,6 +218,7 @@ static func heal(p: Premises.Place, w: FireWiring) -> void:
 			d.latched = false
 	for z: String in p.system.program.zones.keys():
 		p.system.set_zone_option(z, "disabled", false)
+	p.fire.egress.heal()
 	p.fire._pull_device_state()
 	w.step()
 	p.system.reset()

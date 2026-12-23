@@ -119,7 +119,7 @@ func _ready() -> void:
 	row.add_theme_constant_override("separation", 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(row)
-	for i in 3:
+	for i in 4:
 		var p := PanelContainer.new()
 		var l := UI.label("", 18, UI.DARK.TEXT)
 		p.add_child(l)
@@ -385,12 +385,15 @@ func _process(delta: float) -> void:
 		_act.visible = false
 		_second.visible = false
 		_ring.visible = false
-	_meter.visible = Kit.tool == "meter" and pl.truck == null
-	_volts.text = pl.reading if pl.reading != "" else "0 V"
+	_meter.visible = Kit.tool in ["meter", "light"] and pl.truck == null
+	_volts.text = pl.reading if pl.reading != "" else ("0 V" if Kit.tool == "meter" else "-- fc")
 	var fire := game.trade == "fire"
-	var names := [Keys.title("hands") + "  " + FireKit.TOOLS[0], Keys.title("keys") + "  " + FireKit.TOOLS[1], Keys.title("meter") + "  " + FireKit.TOOLS[2]] if fire else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
-	for i in 3:
-		var on: bool = Kit.tool == Kit.TOOLS[i]
+	var names := [Keys.title("hands") + "  " + FireKit.TOOLS[0], Keys.title("keys") + "  " + FireKit.TOOLS[1], Keys.title("meter") + "  " + FireKit.TOOLS[2], Keys.title("gauge") + "  " + FireKit.TOOLS[3]] if fire else [Keys.title("hands") + "  Hands", Keys.title("keys") + "  " + Kit.KEYS[Kit.key], Keys.title("meter") + "  Meter"]
+	for i in _tools.size():
+		if i >= names.size():
+			_tools[i].visible = false
+			continue
+		var on: bool = Kit.tool == (Kit.TOOLS[i] if i < 3 else "light")
 		_tools[i].add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.ACCENT if on else UI.DARK.SURFACE, 0.95 if on else 0.8), 6, 8))
 		_tool_names[i].text = names[i]
 		_tool_names[i].add_theme_color_override("font_color", UI.DARK.ON_ACCENT if on else UI.DARK.TEXT)

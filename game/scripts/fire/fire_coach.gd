@@ -15,6 +15,10 @@ const LESSONS := {
 	"fa_water": ["Sprinklers", "A fused head, the valve, and a waterflow test.", "head_fused"],
 	"fa_dust": ["False alarms", "The event list, and what dust does.", "detector_dusty"],
 	"fa_ground": ["Ground fault", "Lifting circuits one by one.", "ground"],
+	"fa_exit": ["Exit signs", "Breaker 6, and what every sign must do.", "el_breaker"],
+	"fa_lamp": ["Emergency lights", "TEST, batteries, chargers and lamps.", "el_charger"],
+	"fa_aim": ["Light on the floor", "The light meter, and a head that looks at the ceiling.", "el_aim"],
+	"fa_ninety": ["Ninety minutes", "The yearly test of the emergency lights.", "el_year"],
 	"fa_year": ["Yearly inspection", "The whole system, in order.", "inspect"],
 }
 ## What gave each fault away.
@@ -23,7 +27,7 @@ const TELLS := {
 	"ac_power": "AC POWER FAILURE on the panel while the lights were on. Only its own breaker could be off.",
 	"batteries": "The batteries showed 26 volts at rest. Under load they fell below 20. A resting voltage says very little.",
 	"ext_used": "The needle was in the red and the pin was gone. An extinguisher that has been used at all has to be changed.",
-	"elight_battery": "It looked fine on the wall. With TEST pressed its lamps died at once.",
+	"elight_battery": "It looked fine on the wall. With TEST pressed its lamps went dark in seconds.",
 	"valve_closed": "A supervisory signal is not a fault in the wiring. It is a sprinkler valve that is not open.",
 	"device_missing": "OPEN CIRCUIT, and the name of a room. There was an empty base on the ceiling.",
 	"zone_disabled": "The panel said ZONE DISABLED. Smoke in that room showed on the screen and rang nothing.",
@@ -116,8 +120,11 @@ func where() -> Variant:
 		"site": return p.at(p.d.size[0] / 2.0, 1.5, 24.0)
 		"panel": return _panel().global_position if _panel() else null
 		"breaker": return game.alarm._breaker.global_position if is_instance_valid(game.alarm._breaker) else null
-		"base": return _job.fault.pos
+		"base": return _job.fault.get("pos")
 		"spot": return step.at
+		"breaker6": return game.alarm._six.global_position if is_instance_valid(game.alarm._six) else null
+		"lights": return game.alarm._switch.global_position if is_instance_valid(game.alarm._switch) else null
+		"cover": return game.alarm._cover.global_position if is_instance_valid(game.alarm._cover) else null
 		"bins":
 			var tr := game.truck
 			var near := Vector3.INF
@@ -138,11 +145,21 @@ func how() -> String:
 		"hold": return "{hands} for bare hands, point at it, hold {work}"
 		"tester": return "{keys} for the tester, point at it, {use}"
 		"meter": return "{meter} for the meter, then point at it"
+		"look": return "Look up at it from the floor"
+		"light": return "{gauge} for the light meter, point it at the floor"
 		"panel": return "{use} at the panel, then %s" % step.act[2]
 		"phone": return "{tablet}, then Phone"
 		"fetch": return "Point at the van's doors, {use}"
 		"report": return "{tablet}"
 	return ""
+
+
+## The floor in front of a lamp, where its light should fall.
+func floor_by(u: Egress.Unit) -> Vector3:
+	var p: Premises.Place = _job.place
+	var a := u.pos + u.normal * 1.7
+	var hit := p.root.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, a + Vector3.DOWN * 6.0, 1))
+	return hit.position if not hit.is_empty() else a
 
 
 func _panel() -> Device:
@@ -191,7 +208,7 @@ func _finish(reset := true) -> void:
 			if d.latched:
 				_add("key", false, ["use", "dev"], "Reset the %s with its key." % _place_of(d), "A pull station stays down until somebody comes with the key. Until then the panel will not reset.", "", d)
 		_add("reset", not s.in_alarm and s.troubles.keys().all(func(k: String) -> bool: return not k.begins_with("missing")), ["panel", "panel", "RESET"], "Reset the panel.", "It lets go of every detector and looks at the building afresh. The green light alone means normal.")
-	if _job.kind != "inspect":
+	if not FireTrade.round_(_job.kind):
 		_add("sign", _job.info.get("signed", false), ["panel", "panel", "Sign the log book"], "Sign the log book in the panel.", "Date, what you did, your name. The fire inspector reads it, and so does the next technician.")
 	_add("restore", not game.watch.on_test(p.id), ["phone", "", "restore"], "Call the station again. Put the building back in service.", "Forget this and a real fire tonight goes on a list instead of to the firehouse.", "Station: in service")
 	_add("report", false, ["report"], "Everything is done. Open the tablet and file the report.", "Pick what was really wrong.")
@@ -201,6 +218,9 @@ func _make() -> void:
 	var p: Premises.Place = _job.place
 	if p.gap(game.player.global_position) > 60.0 or not game.alarm.set_up():
 		_add("go", false, ["go", "site"], "Go to %s, %s." % [p.d.name, p.d.address], "The box at the top left says how far and which way. The tablet ({tablet}) can skip the drive.")
+		return
+	if Egress.KINDS.has(_job.kind) or EgressWork.ROUNDS.has(_job.kind):
+		EgressWork.coach(self, _job.place.fire.egress, _job.fault)
 		return
 	call("_" + _job.kind, p, game.watch.wiring[p.id], _job.fault)
 
@@ -413,9 +433,9 @@ func _inspect(p: Premises.Place, w: FireWiring, f: Dictionary) -> void:
 	var near := func(l: Array) -> Array:
 		l.sort_custom(func(a: Device, b: Device) -> bool: return a.global_position.distance_squared_to(me) < b.global_position.distance_squared_to(me))
 		return l
-	var hand: Array = near.call((FireFaults.mounts(p) + FireFaults.of_kind(p, ["elight"])).filter(func(d: Device) -> bool: return not _job.tried.has(d)))
+	var hand: Array = near.call(FireFaults.mounts(p).filter(func(d: Device) -> bool: return not _job.tried.has(d)))
 	if not hand.is_empty():
-		_add("hand_%d" % hand.size(), false, ["use", "dev"], ("Check the %s." if hand[0].kind() != "elight" else "Press TEST: the %s.") % _place_of(hand[0]), "%d of these left." % hand.size(), "", hand[0])
+		_add("hand_%d" % hand.size(), false, ["use", "dev"], "Check the %s." % _place_of(hand[0]), "%d of these left." % hand.size(), "", hand[0])
 		return
 	_mend_flaw(w, f)
 	var valve: Device = FireFaults.of_kind(p, ["valve"])[0]

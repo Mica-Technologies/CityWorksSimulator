@@ -30,13 +30,16 @@ var night := false
 var today := {}
 var week := {}
 var record := []                    # what was done where: the newest first
-var inspected := -300.0             # the day of the last yearly inspection
+var visits := {}                    # "place kind": the day of the last round of that kind there
 var _rng := RandomNumberGenerator.new()
 var _t := 0.0
 var _call_t := 60.0
 var _told := 0
 var _base: Node3D                   # the empty base of a detector that is gone
 var _breaker: Usable
+var _six: Usable                    # breaker 6, exit and emergency lights
+var _switch: Usable                 # the switch for the rooms' lights
+var _cover: Usable
 var _last := ""
 var _pole: Node3D                   # the detector tester: a pole with a cup on its end
 var _cup_mat: StandardMaterial3D
@@ -108,7 +111,7 @@ func begin(how: String) -> void:
 		orders = []
 		on_call = false
 		record = []
-		inspected = -300.0
+		visits = {}
 		today = Career._blank()
 		week = Career._blank()
 	if today.is_empty():
@@ -127,7 +130,7 @@ func save() -> void:
 		return
 	var f := FileAccess.open(FILE, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"money": money, "done": done_count, "stars": stars_sum, "stock": Kit.stock, "map": GameState.map_id,
-		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record, "inspected": inspected}}))
+		"shop": {"now": now, "standing": standing, "orders": orders, "on_call": on_call, "today": today, "week": week, "record": record, "visits": visits}}))
 
 
 func restore() -> bool:
@@ -153,7 +156,7 @@ func restore() -> bool:
 	today = Career._blank().merged(s.get("today", {}), true)
 	week = Career._blank().merged(s.get("week", {}), true)
 	record = s.get("record", [])
-	inspected = float(s.get("inspected", -300.0))
+	visits = s.get("visits", {})
 	return true
 
 
@@ -163,29 +166,68 @@ func fill(_near := Vector3.ZERO, count := 3) -> void:
 	var tries := 0
 	while open.size() < count and tries < 60:
 		tries += 1
-		var ids := FireFaults.KINDS.keys().filter(func(k: String) -> bool: return FireFaults.KINDS[k][4] <= level() and k != _last and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		var ids := FireFaults.KINDS.keys().filter(func(k: String) -> bool: return FireFaults.KINDS[k][4] <= level() and k != _last and not places(k).is_empty() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
 		if ids.is_empty():
 			break
 		open.append(make(ids[_rng.randi() % ids.size()]))
-	if not practice and level() > 0 and days_to_inspection() < 1 and not open.any(func(j: Dictionary) -> bool: return j.kind == "inspect"):
-		open.append(inspection())
+	if not practice and level() > 0:
+		for p in game.main.premises.places:
+			for k: String in EVERY:
+				if open.size() < count + 2 and FireFaults.can(p, k) and days_to(p, k) < 1 and not open.any(func(j: Dictionary) -> bool: return j.kind == k and j.place == p) and not (active.get("kind", "") == k and active.place == p):
+					open.append(inspection(p, k))
 	changed.emit()
 
 
-func days_to_inspection() -> int:
-	return ceili(365.0 - (day() - inspected))
+## The rounds the calendar asks for, and every how many days.
+const EVERY := {"inspect": 365, "el_month": 30, "el_year": 365}
+
+
+static func round_(kind: String) -> bool:
+	return EVERY.has(kind)
+
+
+## Days until a round is due. Each building came into the shop's care at a time of its own.
+func days_to(p: Premises.Place, kind: String) -> int:
+	var key := p.id + " " + kind
+	var first: int = -(absi(hash(key)) % int(EVERY[kind] * 0.8)) - (0 if kind != "el_month" else 6)
+	return ceili(EVERY[kind] - (day() - float(visits.get(key, first))))
+
+
+## The buildings a kind of call can come from.
+func places(kind: String) -> Array:
+	return game.main.premises.places.filter(func(p: Premises.Place) -> bool: return FireFaults.can(p, kind))
+
+
+func _where(kind: String) -> Premises.Place:
+	var l := places(kind)
+	if l.is_empty():
+		return game.main.premises.places[0]
+	if practice:
+		var me := game.player.global_position
+		l.sort_custom(func(a: Premises.Place, b: Premises.Place) -> bool: return a.gap(me) < b.gap(me))
+		return l[0]
+	return l[_rng.randi() % l.size()]
+
+
+## The shop, or the first building in its care.
+func home() -> Premises.Place:
+	for p in game.main.premises.places:
+		if p.d.plan == "life_shop":
+			return p
+	return game.main.premises.places[0]
 
 
 func make(kind: String, p: Premises.Place = null) -> Dictionary:
-	if kind == "inspect":
-		return inspection(p)
+	if round_(kind):
+		return inspection(p, kind)
 	var k: Array = FireFaults.KINDS[kind]
-	return {"kind": kind, "place": p if p else game.main.premises.places[0], "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": k[2], "pay": float(k[3]), "deeds": [], "info": {}, "tried": {}, "proved": {}}
+	return {"kind": kind, "place": p if p else _where(kind), "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": k[2], "pay": float(k[3]), "deeds": [], "info": {}, "tried": {}, "proved": {}}
 
 
-func inspection(p: Premises.Place = null) -> Dictionary:
-	var j := {"kind": "inspect", "place": p if p else game.main.premises.places[0], "title": "Yearly inspection", "text": "Our certificate runs out this month. The insurers want the whole system tested, and it in writing.", "limit": 75, "pay": 640.0, "deeds": [], "info": {}, "tried": {}, "proved": {}}
-	var flaws: Array = FireFaults.FOUND.keys()
+func inspection(p: Premises.Place = null, kind := "inspect") -> Dictionary:
+	var r: Array = ["Yearly inspection", "Our certificate runs out this month. The insurers want the whole fire alarm tested, and it in writing.", 75, 640.0, FireFaults.FOUND.keys()] if kind == "inspect" else EgressWork.ROUNDS[kind]
+	var j := {"kind": kind, "place": p if p else _where(kind), "title": r[0], "text": r[1], "limit": r[2], "pay": r[3], "deeds": [], "info": {}, "tried": {}, "proved": {}}
+	var flaws: Array = r[4].filter(func(k: String) -> bool: return not Egress.KINDS.has(k) or FireFaults.can(j.place, k))
 	j.info.flaw = flaws[_rng.randi() % flaws.size()]
 	return j
 
@@ -204,14 +246,99 @@ func take(j: Dictionary) -> void:
 
 ## The building has been put up: what is wrong with it goes in, and the breaker gets its handle.
 func _opened(p: Premises.Place) -> void:
-	_breaker = Usable.make(p.root, p.at(26.8, 1.35, 10.47), Vector3(1.1, 0.9, 0.10), "Electrical panel", func() -> void: _throw(p), func() -> String: return _breaker_says(p))
+	p.fire.egress.tested.connect(func(u: Egress.Unit, good: bool) -> void:
+		if mine() and not active.is_empty() and active.place == p:
+			EgressWork.finished(self, u, good))
+	for q: Dictionary in p.map.get("props", []):
+		if q.get("model", "") == "panelboard":
+			_handles(p, q)
+			break
 	if not active.is_empty() and active.place == p:
 		_plant()
 
 
+## The breakers on the front of an electrical panel, and the switch for all the lights beside them.
+func _handles(p: Premises.Place, q: Dictionary) -> void:
+	var out: Vector3 = MapBuilder.FACES[q.face]
+	var lo := Vector3(q.box[0], q.box[1], q.box[2])
+	var hi := Vector3(q.box[3], q.box[4], q.box[5])
+	var mid := (lo + hi) / 2.0 + out * (absf(out.x) * (hi.x - lo.x) + absf(out.z) * (hi.z - lo.z)) / 2.0 + out * 0.02
+	var wide := Vector3(absf(out.x) * 0.10 + absf(out.z) * 0.8, 0.22, absf(out.z) * 0.10 + absf(out.x) * 0.8)
+	var e := p.fire.egress
+	var hands := func(says: String) -> Callable: return func() -> String: return says if mine() else ""
+	mid.y = lo.y + 1.60
+	_six = Usable.make(p.root, mid, wide, "Breaker 6, EXIT AND EMERGENCY LIGHTS", func() -> void:
+		if mine():
+			e.breaker = not e.breaker
+			deed("six", e.breaker)
+			e._run(0.0, 0.0)
+			GameState.toast.emit("120 volts to every exit sign and emergency light." if e.breaker else "Every exit sign and emergency light runs on its battery.", "good" if e.breaker else "warn"), func() -> String: return "" if not mine() else ("Turn it off" if e.breaker else "It is off. Turn it on"))
+	_six.second = func() -> void:
+		if mine() and not e.breaker:
+			game.pass_time(90.0)
+			GameState.toast.emit("Ninety minutes later.", "info")
+	_six.second_hint = func() -> String: return "Wait ninety minutes" if mine() and not e.breaker else ""
+	_six.hold = 1.0
+	mid.y = lo.y + 1.34
+	_breaker = Usable.make(p.root, mid, wide, "Breaker 14, FIRE ALARM", func() -> void: _throw(p), func() -> String: return _breaker_says(p))
+	mid.y = lo.y + 1.08
+	_switch = Usable.make(p.root, mid, wide, "Lights, whole building", func() -> void:
+		if mine():
+			e.switch_lights(not e.lights)
+			deed("lights", e.lights), func() -> String: return "" if not mine() else ("Turn them off" if e.lights else "Turn them on"))
+
+
+## Where an exit sign was: a plate, two screws and a pair of capped wires.
+func _hang_bracket(p: Premises.Place, u: Egress.Unit) -> void:
+	_base = Node3D.new()
+	p.root.add_child(_base)
+	MapBuilder.orient(_base, u.pos, u.normal)
+	var plate := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(0.11, 0.11, 0.004)
+	plate.mesh = b
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.60, 0.61, 0.62)
+	m.metallic = 0.8
+	m.roughness = 0.45
+	plate.material_override = m
+	_base.add_child(plate)
+	for i in 2:
+		var wire := MeshInstance3D.new()
+		var c := CapsuleMesh.new()
+		c.radius = 0.004
+		c.height = 0.13
+		wire.mesh = c
+		var wm := StandardMaterial3D.new()
+		wm.albedo_color = [Color(0.05, 0.05, 0.06), Color(0.85, 0.85, 0.83)][i]
+		wire.material_override = wm
+		wire.position = Vector3(0.018 * (i * 2 - 1), -0.055, -0.022)
+		wire.rotation = Vector3(-0.35, 0, 0.3 * (i * 2 - 1))
+		_base.add_child(wire)
+	Usable.make(_base, Vector3.ZERO, Vector3(0.34, 0.26, 0.16), "Bracket of an exit sign", func() -> void:
+		if Kit.draw("exit_sign").is_empty():
+			GameState.toast.emit("You need an exit sign from the van.", "warn")
+			return
+		p.fire.egress.hang(u)
+		_base.queue_free()
+		_base = null
+		deed("fitted", "exit_sign")
+		GameState.toast.emit("The new sign is up and lit. Press TEST.", "good"), func() -> String: return "Hang the new sign" if Kit.has("exit_sign") else "The sign is gone. It needs a new one from the van")
+
+
+## The light meter: what falls on the surface in front of it.
+func lux(a: Vector3, d: Vector3) -> String:
+	for p in game.main.premises.places:
+		if p.ready and p.gap(a) < 12.0:
+			var q := PhysicsRayQueryParameters3D.create(a, a + d * 4.0, 1)
+			var hit: Dictionary = p.root.get_world_3d().direct_space_state.intersect_ray(q)
+			return EgressWork.measure(self, p.fire.egress, p, hit.position, hit.normal) if not hit.is_empty() else ""
+	return ""
+
+
 func _plant() -> void:
 	var p: Premises.Place = active.place
-	var kind: String = active.kind if active.kind != "inspect" else active.info.flaw
+	var kind: String = active.kind if not round_(active.kind) else active.info.flaw
 	p.fire.held = true
 	wiring().loaded = ""
 	active.fault = FireFaults.plant(p, wiring(), kind, _rng)
@@ -219,6 +346,15 @@ func _plant() -> void:
 		game.watch.excuse(p)
 	if kind == "device_missing":
 		_hang_base(p, active.fault)
+	if kind == "ex_missing":
+		_hang_bracket(p, active.fault.unit)
+	if kind == "ex_blocked":
+		var u: Egress.Unit = active.fault.unit
+		_cover = Usable.make(u.cover, Vector3.ZERO, Vector3(1.25, 0.36, 0.05), "A banner", func() -> void:
+			u.cover.queue_free()
+			u.cover = null
+			deed("uncovered")
+			GameState.toast.emit("The banner is down. The front desk will hang it somewhere else.", "good"), "Take it down. It hides an exit sign")
 	active.was = p.system.troubles.size() + p.system.supervisories.size()
 
 
@@ -288,6 +424,13 @@ func offer(c: Node, u: Usable) -> void:
 	if not mine() or not c is Device:
 		return
 	var d := c as Device
+	if d.egress and d.egress.of(d):
+		EgressWork.offer(self, d.egress.of(d), d.egress, u)
+		return
+	if Kit.tool == "light":
+		u.act = Callable()
+		u.hint = ""
+		return
 	var part := FireKit.part_for(d)
 	var held := part != "" and Kit.has(part)
 	if Kit.tool == "keys":
@@ -338,10 +481,6 @@ func offer(c: Node, u: Usable) -> void:
 			else:
 				u.act = _look_at.bind(d)
 				u.hint = "Checked. Look again" if active.get("tried", {}).has(d) else "Check the gauge, the pin and the seal"
-		"elight":
-			if d.battery_failed_test:
-				u.act = _battery.bind(d)
-				u.hint = "Fit the new battery" if held else "It failed its test. It needs a battery from the van"
 
 
 ## The name of a device's circuit, "" when it has none.
@@ -360,6 +499,8 @@ func of(d: Device) -> FireWiring:
 func reading(c: Node) -> String:
 	if not mine() or not c is Device:
 		return ""
+	if c.egress and c.egress.of(c):
+		return c.egress.reading(c.egress.of(c))
 	var w := of(c)
 	return w.reading(c) if w else ""
 
@@ -534,9 +675,6 @@ func _look() -> void:
 					active.info.shut = true
 				elif active.info.get("shut", false):
 					active.proved[d] = true
-			"elight":
-				if d.emergency_lit and d._test_timer > 1.0:
-					active.proved[d] = true
 			"horn", "hornstrobe", "speaker", "speakerstrobe":
 				if loud and Vector2(d.global_position.x - me.x, d.global_position.z - me.z).length() < NEAR:
 					active.tried[d] = true
@@ -635,6 +773,7 @@ func _process(delta: float) -> void:
 		return
 	_t = 0.15
 	_look()
+	EgressWork.step(self, active.place.fire.egress)
 	if active.kind == "detector_dusty":
 		_dust(0.15)
 
@@ -675,7 +814,6 @@ func _test() -> Array:
 			return ["The new detector tested", n != null and proved(n)]
 		"detector_dusty": return ["That detector tested with smoke", proved(d)]
 		"nac_dead", "nac_open": return ["Heard it sound in an alarm", proved(d)]
-		"elight_battery": return ["Its TEST button pressed again", proved(d)]
 		"valve_closed", "head_fused": return ["Waterflow tested at the riser", FireFaults.of_kind(p, ["riser"]).any(proved)]
 		"ground": return ["That circuit tested in an alarm", proved(d)]
 	return []
@@ -694,32 +832,36 @@ func checks() -> Array:
 	var p: Premises.Place = active.place
 	var w := wiring()
 	var list := []
-	if active.kind == "inspect":
+	if active.kind in EgressWork.ROUNDS:
+		list = EgressWork.rows(self, p.fire.egress)
+	elif active.kind == "inspect":
 		var det := FireFaults.of_kind(p, ["detector"])
 		var pull := FireFaults.of_kind(p, ["pull"])
 		var horn := FireFaults.sounders(p)
-		var hand := FireFaults.mounts(p) + p.builder.devices().filter(func(d: Device) -> bool: return d.kind() == "elight")
+		var hand := FireFaults.mounts(p)
 		var water := FireFaults.of_kind(p, ["riser", "valve"])
 		list.append(["Detectors tested, %d of %d" % [_count(det, active.tried), det.size()], _count(det, active.tried) >= det.size(), true])
 		list.append(["Pull stations tested, %d of %d" % [_count(pull, active.proved), pull.size()], _count(pull, active.proved) >= pull.size(), true])
 		list.append(["Horns and strobes looked at in alarm, %d of %d" % [_count(horn, active.tried), horn.size()], _count(horn, active.tried) >= horn.size(), true])
-		list.append(["Extinguishers and emergency light, %d of %d" % [_count(hand, active.tried), hand.size()], _count(hand, active.tried) >= hand.size(), true])
+		list.append(["Extinguishers checked, %d of %d" % [_count(hand, active.tried), hand.size()], _count(hand, active.tried) >= hand.size(), true])
 		list.append(["Waterflow and valve switch tested", _count(water, active.proved) >= water.size(), true])
 		list.append(["Panel batteries load-tested", w.loaded != "" or proved("batteries"), true])
 	else:
 		list.append(["The fault is put right", FireFaults.fixed(p, w, active.fault)])
+		if Egress.KINDS.has(active.kind):
+			list.append_array(EgressWork.rows(self, p.fire.egress))
 		var t := _test()
 		if not t.is_empty():
 			list.append(t)
 		list.append(["Log book signed at the panel", active.info.get("signed", false), true])
-	list.append(["Panel normal, building back in service", normal(p) and not game.watch.on_test(p.id) and FireFaults.of_kind(p, ["riser"]).all(func(d: Device) -> bool: return not d.test_valve_open)])
+	list.append(["Panel normal, breakers and lights on, in service", p.fire.egress.breaker and p.fire.egress.lights and wiring().breaker and normal(p) and not game.watch.on_test(p.id) and FireFaults.of_kind(p, ["riser"]).all(func(d: Device) -> bool: return not d.test_valve_open)])
 	return list
 
 
 func ready_to_close() -> bool:
 	var l := checks()
 	# An inspection may leave things out, and pays for it. One that has hardly begun is not a report.
-	if active.get("kind") == "inspect" and l.filter(func(x: Array) -> bool: return x[1]).size() < 4:
+	if round_(active.get("kind", "")) and l.filter(func(x: Array) -> bool: return x[1]).size() <= l.size() / 2:
 		return false
 	return set_up() and l.all(func(x: Array) -> bool: return x[1] or x.size() > 2)
 
@@ -728,6 +870,10 @@ func ready_to_close() -> bool:
 func choices() -> Array:
 	if active.kind == "inspect":
 		return FireFaults.FOUND.keys()
+	if active.kind == "el_year":
+		return ["none", "el_90", "elight_battery", "el_lamp", "el_charger"]
+	if active.kind == "el_month":
+		return EgressWork.ROUNDS.el_month[4]
 	var out := [active.kind]
 	var rest := FireFaults.CAUSES.keys().filter(func(k: String) -> bool: return k != active.kind)
 	while out.size() < 4:
@@ -766,8 +912,8 @@ func close(said: String) -> Dictionary:
 	var most := 5
 	if care < 18:
 		most = 2
-	if active.kind == "inspect":
-		var worth := [9, 5, 6, 5, 5, 5]
+	if round_(active.kind):
+		var worth: Array = {"inspect": [9, 5, 6, 5, 5, 5], "el_month": [22, 13], "el_year": [13, 13, 9]}[active.kind]
 		var l := checks()
 		for i in worth.size():
 			if l[i][1]:
@@ -789,7 +935,7 @@ func close(said: String) -> Dictionary:
 			notes.append([-15, "Missed: %s" % cause(flaw).to_lower()])
 	else:
 		var right := 20
-		if did("panel") == 0:
+		if did("panel") == 0 and not Egress.KINDS.has(active.kind):
 			right -= 8
 			notes.append([-8, "Never looked at the panel"])
 		var waste: int = active.deeds.filter(func(d: Array) -> bool: return d[0] == "changed" and not d[1]).size()
@@ -821,9 +967,9 @@ func close(said: String) -> Dictionary:
 		done_count += 1
 		stars_sum += stars
 		today.money += pay - Kit.spent - bill
-		if active.kind == "inspect":
+		if round_(active.kind):
 			today.inspections += 1
-			inspected = day()
+			visits[p.id + " " + active.kind] = day()
 			today.found += int(active.info.flaw != "none" and said == active.info.flaw)
 		else:
 			today.calls += 1
@@ -952,7 +1098,7 @@ func clock_out() -> Dictionary:
 func sleep() -> Dictionary:
 	if not on_call or _rng.randf() > 0.6:
 		return {}
-	var j := make(["pull_latched", "head_fused", "detector_dusty"][_rng.randi() % 3])
+	var j := make(["pull_latched", "head_fused", "detector_dusty", "el_breaker"][_rng.randi() % 3])
 	j.at = (day() + 1) * 1440.0 + _rng.randf_range(60.0, 285.0)
 	return j
 

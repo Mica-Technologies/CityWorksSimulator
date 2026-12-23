@@ -14,6 +14,7 @@ const LONGEST := 240.0              # an engine that is stuck somewhere gets the
 
 var game: Game
 var minutes := 0.0
+var egress := {}                    # place id: Egress
 var wiring := {}                    # place id: FireWiring
 var log := []                       # [time of day in seconds, text], the newest first
 var _until := {}                    # place id: on test until this minute
@@ -29,6 +30,10 @@ func setup(g: Game) -> void:
 func _opened(p: Premises.Place) -> void:
 	wiring[p.id] = FireWiring.new(p)
 	p.fire.city_sends = true
+	p.lamps_off = false
+	var e := Egress.new().setup(p)
+	p.root.add_child(e)
+	egress[p.id] = e
 	_calls.erase(p.id)
 
 

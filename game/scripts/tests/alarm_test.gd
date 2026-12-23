@@ -35,21 +35,28 @@ func alarm() -> void:
 
 
 func alarm_b() -> void:
-	await kinds(FireFaults.KINDS.keys().slice(7) + ["inspect"])
+	await kinds(FireFaults.KINDS.keys().slice(7).filter(func(k: String) -> bool: return not Egress.KINDS.has(k) or k == "elight_battery") + ["inspect"])
+
+
+## Emergency lights and exit signs: every kind of fault, and both rounds.
+func alarm_d() -> void:
+	await egress_facts()
+	await kinds(Egress.KINDS.keys() + ["el_month", "el_year"])
 
 
 func kinds(list: Array) -> void:
 	for k: String in list:
 		if GameState.args.has("only") and GameState.args.only != k:
 			continue
-		for i in (FireFaults.FOUND.size() if k == "inspect" and GameState.args.has("all") else 1):
-			await follow(k, FireFaults.FOUND.keys()[i if GameState.args.has("all") else 3])
+		var flaws: Array = FireFaults.FOUND.keys() if k == "inspect" else (EgressWork.ROUNDS[k][4] if FireTrade.round_(k) else [""])
+		for i in (flaws.size() if GameState.args.has("all") else 1):
+			await follow(k, flaws[i if GameState.args.has("all") else (3 if flaws.size() > 3 else 0)])
 
 
 ## One call, from taking it to the report, by the walk-through alone.
 func follow(kind: String, flaw := "") -> void:
 	var j := game.alarm.make(kind)
-	if flaw != "" and kind == "inspect":
+	if flaw != "":
 		j.info.flaw = flaw
 	Kit.reset()
 	game.alarm.take(j)
@@ -59,7 +66,7 @@ func follow(kind: String, flaw := "") -> void:
 	await t.frames(4)
 	var last := ""
 	var same := 0
-	for n in 160:
+	for n in 260:
 		game.fire_coach.refresh()
 		var st: Dictionary = game.fire_coach.step
 		if st.is_empty() or st.act[0] == "report":
@@ -86,7 +93,7 @@ func follow(kind: String, flaw := "") -> void:
 	await t.frames(2)
 	if kind in ["nac_dead", "inspect"]:
 		await t.pic("fa_%s_report" % kind)
-	t.ok(press("", kind if kind != "inspect" else flaw), "%s: the cause can be picked" % kind)
+	t.ok(press("", kind if flaw == "" else flaw), "%s: the cause can be picked" % kind)
 	t.ok(press("File the report"), "%s: the report can be filed" % kind)
 	await t.frames(3)
 	t.ok(game.windows.open_ == "result" and game.alarm.active.is_empty(), "%s: it is filed" % kind)
@@ -151,6 +158,25 @@ func obey(st: Dictionary, kind: String) -> void:
 			t.ok(Kit.load_up(st.act[2]), "takes a %s" % st.act[2])
 			while Kit.carried.size() > 4:
 				Kit.put_back(0)
+		"look":
+			var d: Vector3 = c.where()
+			await gaze(d, st.do)
+		"light":
+			var d: Vector3 = c.where()
+			Kit.tool = "light"
+			for i in 16:
+				var q := d + Vector3(cos(i * TAU / 16.0) * 0.9, 0, sin(i * TAU / 16.0) * 0.9)
+				if clear(q):
+					break
+			await t.frames(2)
+			var to := d - p.cam.global_position
+			p.face(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+			await t.frames(6)
+			t.ok("fc" in p.reading, "the light meter reads the floor: %s" % p.reading)
+			print("    light on the floor: %s" % p.reading)
+			if not shots.has(kind + verb):
+				shots[kind + verb] = true
+				await t.pic("fa_%s_light" % kind)
 		"walk":
 			var d: Vector3 = c.where()
 			stand(d, 2.0)
@@ -199,7 +225,7 @@ func obey(st: Dictionary, kind: String) -> void:
 				return
 			if verb == "tester":
 				await t.frames(30)
-			if pics and kind in ["nac_dead", "detector_dusty", "device_missing", "ac_power", "ext_used", "head_fused"] and not shots.has(kind + verb):
+			if pics and kind in ["elight_battery", "el_charger", "el_aim", "el_switched", "ex_arrow", "ex_missing", "ex_blocked", "el_breaker", "el_month", "nac_dead", "detector_dusty", "device_missing", "ac_power", "ext_used", "head_fused"] and not shots.has(kind + verb):
 				shots[kind + verb] = true
 				await t.frames(8)
 				await t.pic("fa_%s_%s" % [kind, verb])
@@ -218,6 +244,40 @@ func obey(st: Dictionary, kind: String) -> void:
 
 var shots := {}
 var pressed_shot := false
+
+
+## Stands where a person could look up at something on the wall, and looks.
+func gaze(at: Vector3, what: String) -> void:
+	for r: float in [2.4, 1.6, 3.2, 1.0]:
+		for i in 24:
+			var q := at + Vector3(cos(i * TAU / 24.0) * r, 0, sin(i * TAU / 24.0) * r)
+			if not clear(q):
+				continue
+			await t.frames(2)
+			var to := at - p.cam.global_position
+			p.face(atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()))
+			await t.frames(3)
+			await fast(0.4)
+			game.fire_coach.refresh()
+			if game.fire_coach.step.get("id", "") != _step.id:
+				return
+	t.ok(false, "cannot see it: %s" % what)
+
+
+func clear(q: Vector3) -> bool:
+	q.y = at_().d.origin[1] + 0.05
+	var s := PhysicsShapeQueryParameters3D.new()
+	var c := CapsuleShape3D.new()
+	c.radius = 0.26
+	c.height = 1.7
+	s.shape = c
+	s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 0.98, 0))
+	s.collision_mask = 3
+	if not p.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty():
+		return false
+	p.global_position = q
+	p.velocity = Vector3.ZERO
+	return true
 
 
 func stand(at: Vector3, r: float) -> bool:
@@ -286,8 +346,47 @@ func right(u: Usable) -> bool:
 	match st.act[1]:
 		"panel": return u.info.get("of") is Device and u.info.of.kind() == "panel"
 		"breaker": return u == game.alarm._breaker
+		"breaker6": return u == game.alarm._six
+		"lights": return u == game.alarm._switch
+		"cover": return u == game.alarm._cover
 		"base": return u.get_parent() == game.alarm._base
 	return true
+
+
+## The building as it stands: a sign at every way out, no path without one, and light enough on the floor of
+## every way out when the power is gone.
+func egress_facts() -> void:
+	var pl := at_()
+	var e := pl.fire.egress
+	t.ok(e.units.size() >= 12, "lights and signs hang: %d" % e.units.size())
+	for x: Dictionary in pl.fire.crowd.exits:
+		t.ok(e.signs().any(func(u: Egress.Unit) -> bool: return Vector2(u.pos.x - x.inside.x, u.pos.z - x.inside.z).length() < 2.2), "a sign over the way out at %s" % (x.inside - pl.at(0, 0, 0)))
+	game.signals.clock = 22.5 * 3600.0
+	await t.frames(20)
+	pl.fire.set_power(false, "a test")
+	await t.frames(20)
+	t.ok(e.units.all(func(u: Egress.Unit) -> bool: return u.lit), "all of them run on their batteries")
+	var worst := 99.0
+	var sum := 0.0
+	var n := 0
+	for q: Array in [[17.5, 17.0], [19.0, 17.0], [21.0, 17.0], [23.0, 17.0], [25.0, 17.0], [27.0, 17.0], [29.0, 17.0], [16.0, 17.2], [14.5, 18.5], [13.8, 20.0], [13.6, 21.5], [13.5, 23.0]]:
+		var fc := e.level(pl.at(q[0], 0.02, q[1]), Vector3.UP)
+		worst = minf(worst, fc)
+		sum += fc
+		n += 1
+	print("  on the way out in the dark: %.2f fc on average, %.2f at the worst" % [sum / n, worst])
+	t.ok(sum / n >= 1.0 and worst >= 0.1, "light enough on the way out: %.2f, %.2f" % [sum / n, worst])
+	for q: Array in [["corridor", 18.2, 17.0, 29.0, 16.9], ["lobby", 16.3, 17.0, 13.0, 23.0], ["east", 26.0, 17.3, 29.8, 16.9]]:
+		clear(pl.at(q[1], 0, q[2]))
+		await t.frames(2)
+		var to: Vector3 = pl.at(q[3], 1.5, q[4]) - p.cam.global_position
+		p.face(atan2(-to.x, -to.z), 0.05)
+		await t.pic("fa_dark_%s" % q[0])
+	pl.fire.set_power(true)
+	await t.frames(4)
+	t.ok(not e.units.any(func(u: Egress.Unit) -> bool: return u.lit), "and go off when it comes back")
+	game.signals.clock = 10.0 * 3600.0
+	await t.frames(10)
 
 
 # ---------------------------------------------------------------- the rest
