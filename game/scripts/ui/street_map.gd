@@ -92,6 +92,15 @@ func _draw() -> void:
 		if s == chosen or scale_ > 0.75:
 			draw_string_outline(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 6, Color.WHITE)
 			draw_string(font, p + Vector2(11, 5), s.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.1, 0.1, 0.12))
+	for q in game.main.premises.places:
+		var p := _to(q.at(q.d.size[0] / 2.0, 0.0, q.d.size[1] / 2.0))
+		draw_rect(Rect2(p - Vector2(8, 8), Vector2(16, 16)), Color(0.1, 0.1, 0.12))
+		draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), Color("b23a30"))
+		if game.alarm.mine():
+			if game.alarm.active.get("place") == q:
+				_flag(p, UI.RED)
+			draw_string_outline(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color.WHITE)
+			draw_string(font, p + Vector2(14, 5), q.d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
 	# The truck is square and you are round, so nobody has to tell them by colour.
 	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, Color("0b1420"), true)
 	if game.player.truck == null:

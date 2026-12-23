@@ -4,7 +4,7 @@ extends RefCounted
 ## bad load switch moved to another socket takes its fault along.
 
 const CARRY := 6
-const PARTS := {
+static var PARTS := {
 	"load_switch": ["Load switch", 45, 6], "flasher": ["Flasher", 38, 2], "relay": ["Flash transfer relay", 24, 4],
 	"supply": ["Cabinet power supply", 420, 1], "controller": ["Shelf controller", 2900, 1], "controller_rack": ["Rack controller, 2070", 3300, 1], "monitor": ["Malfunction monitor", 1150, 1],
 	"contactor": ["Signal contactor", 85, 1], "surge": ["Surge protector", 160, 1], "detector_card": ["Detector card", 180, 3],
@@ -20,7 +20,8 @@ const KEYS := ["No. 2 cabinet key", "Police panel key", "P-17 padlock key"]
 const TOOLS := ["hands", "keys", "meter"]
 
 static var carried: Array[Dictionary] = []
-static var stock := {}
+static var stock := {}              # what the vehicle has: only the parts of this trade
+static var sorts: Array = []        # the parts of this trade; empty for all in the table
 static var chosen := 0
 static var tool := "hands"
 static var key := 0
@@ -30,7 +31,7 @@ static var spent := 0.0
 static func reset() -> void:
 	carried.clear()
 	stock.clear()
-	for k: String in PARTS:
+	for k: String in PARTS if sorts.is_empty() else sorts:
 		stock[k] = PARTS[k][2]
 	chosen = 0
 	tool = "hands"

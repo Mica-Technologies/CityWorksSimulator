@@ -1,12 +1,19 @@
 # Infrastructure Technician Simulator
 
-Pick a trade and look after the working parts of a New England city, on a map 10 km across. One trade is
-in the game so far, and more are on the way: fire alarms next.
+Pick a trade and look after the working parts of a New England city, on a map 10 km across. Two trades are
+in the game so far, and more are on the way. Each has its own career, and both work in one city.
 
 **Signal technician.** You are the technician and the engineer for a company that looks after the metro's
 traffic signals, all 255 of them. Calls come in. You drive out, open the cabinet with the
 right key, read the monitor, meter the circuits, change the bad part or the bad timing, watch it run,
 lock up and file the report.
+
+**Life safety technician.** You look after the fire alarm and the sprinklers of the buildings in your care.
+Read the panel, find the pulled handle, the dead horn, the loose wire or the worn battery, mend it, and
+prove it with a real alarm. Put the building on test with the monitoring station first, or a fire engine
+comes through the signals for nothing. So far there is one building.
+
+This trade has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
 
@@ -93,6 +100,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/signals` | controller, cabinet, monitor, heads and poles |
 | `game/scripts/cabinet` | the cabinet you open, and the controller's front panel |
 | `game/scripts/jobs` | the faults, the calls and the marking |
+| `game/scripts/fire`, `game/scripts/life` | the life safety trade, and the buildings with their fire alarm systems |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |
 | `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [releasing](docs/releasing.md) |
@@ -100,7 +108,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 ## Credits
 
 Made by [mica-alex](https://github.com/mica-alex), with device models by
-[AngelWingsPanda](https://github.com/AngelWingsPanda) in the fire alarm trade to come. The typefaces are Barlow
+[AngelWingsPanda](https://github.com/AngelWingsPanda) in the life safety trade. The typefaces are Barlow
 Semi Condensed, Atkinson Hyperlegible Next and B612 Mono, each under the SIL Open Font License: the texts are
 in `game/fonts`.
 
