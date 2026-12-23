@@ -125,7 +125,7 @@ func card_line(j: Dictionary) -> String:
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), "tablet and phone"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 
 
 # ---------------------------------------------------------------- where the work is
@@ -216,6 +216,11 @@ func _clear_the_scene() -> void:
 		art().restore()
 	else:
 		small().restore()
+	Party.works.put_back("cell")
+
+
+func shared() -> Array:
+	return world.shared("cell")
 
 
 # ---------------------------------------------------------------- hands, laptop, meters

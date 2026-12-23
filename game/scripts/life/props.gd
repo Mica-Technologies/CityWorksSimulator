@@ -116,6 +116,7 @@ class Parts:
 	var rng := RandomNumberGenerator.new()
 	## Moves everything added after it (to turn or repeat a part).
 	var at := Transform3D.IDENTITY
+	var _words := []      # lettering: [arrays, material]
 
 	func _st(mat: String) -> SurfaceTool:
 		if not surfaces.has(mat):
@@ -231,13 +232,25 @@ class Parts:
 				p.append(Vector3(outline[idx[i + k]].x, outline[idx[i + k]].y, z))
 			tri(mat, p, [n, n, n])
 
+	## Raised lettering, as Remodel._text.
+	func letter(mat: String, words: String, cap: float, where: Vector3, depth := 0.0006, turn := Basis.IDENTITY) -> void:
+		var arrays := Remodel.letters(words, cap, depth)
+		if arrays.is_empty():
+			return
+		# It reads from +Z: turned to face -Z, then set in place.
+		var to := Transform3D(turn * Basis(Vector3.UP, PI), where)
+		arrays[Mesh.ARRAY_VERTEX] = to * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		arrays[Mesh.ARRAY_NORMAL] = Transform3D(to.basis, Vector3.ZERO) * (arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+		arrays[Mesh.ARRAY_TANGENT] = null
+		_words.append([arrays, mat])
+
 	func mesh(builder: MapBuilder) -> ArrayMesh:
-		var out := ArrayMesh.new()
+		var parts := []
 		for m in surfaces:
-			var st: SurfaceTool = surfaces[m]
-			st.set_material(Props.material(m, builder))
-			st.commit(out)
-		return out
+			parts.append([(surfaces[m] as SurfaceTool).commit_to_arrays(), Props.material(m, builder), m])
+		for w: Array in _words:
+			parts.append([w[0], Props.material(w[1], builder), w[1]])
+		return Plain.mesh(parts)
 
 
 static func build(model: String, s: Vector3, o: Dictionary, builder: MapBuilder) -> ArrayMesh:
@@ -249,11 +262,10 @@ static func build(model: String, s: Vector3, o: Dictionary, builder: MapBuilder)
 		Equipment.make(model, k, s, o)
 	else:
 		Callable(Props, "_" + model).call(k, s, o)
-	var m := k.mesh(builder)
 	if model == "shop_sign":
 		var text := String(o.get("text", ""))
-		Remodel._text(m, text, minf(s.y * 0.6, s.x * 0.88 / maxf(text.length(), 1.0)), Vector3(0, s.y / 2.0, -s.z / 2.0 - 0.01), material("cream", builder), 0.03)
-	return m
+		k.letter("cream", text, minf(s.y * 0.6, s.x * 0.88 / maxf(text.length(), 1.0)), Vector3(0, s.y / 2.0, -s.z / 2.0 - 0.01), 0.03)
+	return k.mesh(builder)
 
 
 # ---------------------------------------------------------------- chairs
@@ -725,7 +737,7 @@ static func _mat(k: Parts, s: Vector3, _o: Dictionary) -> void:
 
 
 ## A striped shop awning on a wall behind it (+Z), sloping down to a scalloped valance.
-static func _awning(k: Parts, s: Vector3, _o: Dictionary) -> void:
+static func _awning(k: Parts, s: Vector3, o: Dictionary) -> void:
 	var n := maxi(3, int(round(s.x / 0.22)))
 	if n % 2 == 0:
 		n += 1
@@ -734,7 +746,7 @@ static func _awning(k: Parts, s: Vector3, _o: Dictionary) -> void:
 	for i in n:
 		var x0 := -s.x / 2 + s.x * i / n
 		var x1 := x0 + s.x / n
-		var mat := "napkin" if i % 2 == 0 else "linen"
+		var mat: String = o.get("cloth", "napkin") if i % 2 == 0 else "linen"
 		var a := Vector3(x0, 0.2, -hz)
 		var b := Vector3(x1, 0.2, -hz)
 		var c := Vector3(x1, s.y, hz)

@@ -167,7 +167,7 @@ func card_line(j: Dictionary) -> String:
 
 
 func hints() -> Array:
-	return [[Keys.title("tablet"), "tablet and phone"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 
 
 # ---------------------------------------------------------------- where the work is
@@ -262,6 +262,15 @@ func _clear_the_scene() -> void:
 	if is_instance_valid(shop):
 		shop.queue_free()
 	shop = null
+	Party.works.put_back("radio")
+
+
+func shared() -> Array:
+	return world.shared("radio")
+
+
+func scenery() -> Array:
+	return [shop] if is_instance_valid(shop) else []
 
 
 # ---------------------------------------------------------------- hands, test set, meter

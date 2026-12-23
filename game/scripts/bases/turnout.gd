@@ -22,6 +22,8 @@ var _s := 0.0
 var _v := 0.0
 var _start := []                    # [lane, how far along it, the route, where to]
 var _trail := PackedFloat32Array()
+var _shown := false                 # somebody else plays this one out, and we are shown it
+var _to := Transform3D.IDENTITY
 
 
 ## The station that answers a call at `door`, if its building stands and the player is there to see it.
@@ -52,10 +54,7 @@ func go(from: Stage, start: Array) -> bool:
 	_lay_path()
 	state = "muster"
 	_t = MUSTER
-	_door = null
-	for d: Node in from.root.get_children():
-		if d is BayDoor and absf(d.position.x - rig.node.position.x) < 1.0 and (_door == null or d.position.z > _door.position.z):
-			_door = d
+	_door = _door_of(from)
 	if _door:
 		_door.want = true
 	return true
@@ -117,7 +116,54 @@ func drop() -> void:
 		_door.want = false
 	rig = {}
 	state = ""
+	_shown = false
 	fire.rolling = null
+
+
+# ---------------------------------------------------------------- for others in the city
+
+## How it stands, for those who are shown it: [station, which engine, state, where, door open, siren].
+func seen() -> Array:
+	if state == "" or _shown or not is_instance_valid(rig.get("node")):
+		return []
+	return [_stage.place.id, _stage.rigs.find(rig), state, rig.node.global_transform, _door != null and _door.want, fire.wail]
+
+
+## Shows what somebody else plays out. Nothing: it is over.
+func follow(d: Array) -> void:
+	if d.size() < 6 or not dress.stages.has(d[0]) or int(d[1]) < 0 or int(d[1]) >= dress.stages[d[0]].rigs.size():
+		if _shown:
+			drop()
+		return
+	var from: Stage = dress.stages[d[0]]
+	var r: Dictionary = from.rigs[int(d[1])]
+	if not _shown or not is_same(r, rig):
+		drop()
+		_shown = true
+		_stage = from
+		rig = r
+		_door = _door_of(from)
+		_to = rig.node.global_transform
+	var was := state
+	state = d[2]
+	rig.out = state != "muster"
+	rig.node.visible = state != "away"
+	_solid(state != "away")
+	fire.rolling = rig.node if state in ["muster", "out"] else null
+	fire.wail = d[5]
+	if _door:
+		_door.want = d[4]
+	_to = d[3]
+	if was == "away" or was == "":
+		rig.node.global_transform = _to
+
+
+func _door_of(from: Stage) -> BayDoor:
+	var out: BayDoor = null
+	for d: Node in from.root.get_children():
+		if d is BayDoor and absf(d.position.x - rig.node.position.x) < 1.0 and (out == null or d.position.z > out.position.z):
+			out = d
+	return out
 
 
 func _solid(on: bool) -> void:
@@ -131,7 +177,11 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(rig.node) or not dress.stages.has(_stage.place.id):
 		rig = {}
 		state = ""
+		_shown = false
 		fire.rolling = null
+		return
+	if _shown:
+		rig.node.global_transform = rig.node.global_transform.interpolate_with(_to, 1.0 - exp(-delta * 10.0))
 		return
 	_t -= delta
 	match state:
