@@ -32,6 +32,12 @@ is not in normal operation and threefold where its clearances are too short.
 **Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
 turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
 
+**The work bicycle.** `work_bike.gd` is power on the pedals against drag, rolling and the slope; the bars turn only as
+far as a rider would lean. It feels for the ground under each wheel and just ahead, so a kerb is ridden up and stairs
+are a wall. `bikes.gd` keeps it and puts whoever rides one, here or in another player's game, among the guests of
+`cyclists.gd`, where cars and detectors look. `bike_bag.gd` holds what fits in the bag (`SIZES`) and which calls need
+no more than that (`LIGHT`): a new small part or call goes in there.
+
 **Walk-through.** `coach.gd` holds, for each fault, the steps of the diagnosis in order. Each step tests the real
 state of the signal and what the player has done, and the first one not done is shown. So it can be switched on in
 the middle of a call, and it follows a player who goes their own way. It says what a reading means before it says
