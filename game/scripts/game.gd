@@ -19,6 +19,7 @@ var career := Career.new()
 var fire := FireRuns.new()
 var watch := AlarmWatch.new()
 var alarm := FireTrade.new()
+var power := PowerTrade.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
 var trade := "signal"               # the work of this game: "signal", or the id of a crew
@@ -93,7 +94,7 @@ func _ready() -> void:
 	GameState.plug_in.connect(storms.plug)
 	add_child(watch)
 	watch.setup(self)
-	for c: Crew in [alarm]:
+	for c: Crew in [alarm, power]:
 		crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
@@ -369,12 +370,12 @@ func kerbside(to: Vector3) -> Array:
 			var h := (l.pts[i + 1] - l.pts[i])
 			h.y = 0.0
 			h = h.normalized()
-			for along: float in [9.0, -9.0, 14.0, -14.0, 0.0, 22.0, -22.0]:
+			for along: float in [9.0, -9.0, 11.5, -11.5, 14.0, -14.0, 6.0, -6.0, 0.0, 22.0, -22.0]:
 				var s: float = l.cum[i] + l.pts[i].distance_to(p) + along
 				if s < 12.0 or s > l.length - 12.0:
 					continue
 				var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0] + h.cross(Vector3.UP) * 1.5
-				var cost := d + absf(along) * 0.8 + (8.0 if along == 0.0 else 0.0)
+				var cost := d + absf(along) * 0.8 + (8.0 if absf(along) < 7.0 else 0.0)
 				if cost >= least:
 					continue
 				at.y = main.world.ground(at, at.y, at.y + 2.0)

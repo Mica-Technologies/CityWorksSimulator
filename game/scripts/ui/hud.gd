@@ -458,7 +458,7 @@ func _slow() -> void:
 		elif pl.close_up:
 			s = [["Right click", "step back"]] + ([["Keyboard", "digits, arrows, Enter and Backspace work the keys"]] if pl.close_up.info.get("keys", false) else [])
 		elif not pl.perch.is_empty():
-			s = [[Keys.title("down"), "come down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
+			s = [[Keys.title("down"), "come down"], ["%s %s %s %s" % [Keys.title("forward"), Keys.title("left"), Keys.title("back"), Keys.title("right")], "move the bucket"], ["%s %s" % [Keys.title("jump"), Keys.title("crouch")], "up, down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
 		elif game.crew and not game.crew.hints().is_empty():
 			s = game.crew.hints()
 		else:

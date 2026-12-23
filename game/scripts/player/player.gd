@@ -342,6 +342,8 @@ func aim(a: Vector3, d: Vector3) -> void:
 		var c := cabinet_of(u)
 		if c:
 			reading = c.site.cab.reading(u.info.probe.call())
+	elif Kit.tool == "meter" and u.info.has("reading"):
+		reading = u.info.reading.call()
 
 
 ## A door, a device or an extinguisher says what it is and does in its own way: this puts it in the

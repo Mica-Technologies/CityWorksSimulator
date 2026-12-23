@@ -5,6 +5,7 @@ extends CharacterBody3D
 const SEAT := Vector3(-0.48, 1.98, -1.75)
 const BASE := 4.4
 const REACH := 13.0
+const ARMS := Vector2(6.4, 7.6)      # the two arms of the boom
 
 var speed := 0.0
 var steer := 0.0
@@ -16,6 +17,8 @@ var world: World
 var _view: MultiMesh
 var _boom: Node3D
 var _cones: Node3D
+var _face := Vector3.FORWARD         # the way the bucket faces
+var _way := Vector3.INF             # where the bucket is going by itself
 var _engine := AudioStreamPlayer3D.new()
 var _beacon := OmniLight3D.new()
 var _heads: Array[SpotLight3D] = []
@@ -97,6 +100,15 @@ func be_van() -> void:
 	_rear.hint = "Look for a part"
 	_rear.act = func() -> void: GameState.open_bins.emit()
 	bins.append(_rear)
+
+
+## The power company's: another color, and lockers for the gear at the back corners.
+func be_line_truck() -> Array[Usable]:
+	_view.set_instance_color(0, Color(0.05, 0.17, 0.22))
+	var out: Array[Usable] = []
+	for s: float in [-1.0, 1.0]:
+		out.append(Usable.make(self, Vector3(s * 1.17, 1.25, 2.55), Vector3(0.14, 1.1, 0.95), "Gear locker"))
+	return out
 
 
 func put(at: Vector3, heading: Vector3) -> void:
@@ -207,6 +219,8 @@ func _process(_delta: float) -> void:
 	for l in _heads:
 		l.visible = dark and driver != null
 	_beacon.visible = cones or raised
+	if raised:
+		_ride(_delta)
 	_beacon.light_energy = 6.0 if fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.25 else 0.0
 
 
@@ -274,26 +288,117 @@ func raise(head: Vector3, out: Vector3, site: SignalSite) -> void:
 	p.global_position = at
 	var look := -out
 	p.face(atan2(-look.x, -look.z), -0.08)
-	if _boom:
-		_boom.queue_free()
-	_boom = Node3D.new()
-	_boom.top_level = true
-	add_child(_boom)
-	var kit := {}
-	var foot := global_transform * Vector3(0, 2.2, 0.6)
-	var b := at + out * 0.55 + Vector3(0, 0.5, 0)
-	var knee := (foot + b) / 2.0 + Vector3(0, 2.2, 0) + out * 1.2
-	Hardware.tube(kit, "white", [foot, knee], [0.15, 0.13], 10)
-	Hardware.tube(kit, "white", [knee, b], [0.12, 0.09], 10)
-	Hardware.tube(kit, "dull", [knee - Vector3(0, 0, 0.14), knee + Vector3(0, 0, 0.14)], [0.19, 0.19], 14)
-	var f := Transform3D(Basis.looking_at(look, Vector3.UP), at)
-	for w: Array in [[0.0, -0.40, 0.42, 0.012], [0.0, 0.40, 0.42, 0.012], [-0.42, 0.0, 0.012, 0.40], [0.42, 0.0, 0.012, 0.40]]:
-		Hardware.box(kit, "white", f * Transform3D(Basis.IDENTITY, Vector3(w[0], 0.48, w[1])), Vector3(w[2], 0.50, w[3]))
-	Hardware.box(kit, "dull", f * Transform3D(Basis.IDENTITY, Vector3(0, -0.02, 0)), Vector3(0.42, 0.02, 0.40))
-	var mi := MeshInstance3D.new()
-	mi.mesh = Hardware.commit(kit)
-	_boom.add_child(mi)
+	_face = look
+	_way = Vector3.INF
+	_pose()
 	GameState.deed.emit("raised", site, null)
+
+
+## Takes the bucket to a place in the air by itself, from where it is or from the back of the truck. `out` is the
+## way the thing there faces. The player can take the levers at any time.
+func bring(p: Vector3, out: Vector3) -> void:
+	var to := p + out * 0.95 - Vector3(0, 1.30, 0)
+	if not raised:
+		raise(global_transform * Vector3(0, 3.4, 3.4), global_basis.z, null)
+	_face = -out
+	_way = to
+
+
+func moving() -> bool:
+	return _way != Vector3.INF
+
+
+## The bucket under way: by itself, or by the keys that walk, jump and crouch.
+func _ride(delta: float) -> void:
+	var p: Player = GameState.player
+	var at: Vector3 = p.perch.at
+	var by := Vector3.ZERO
+	if not p.frozen and p.close_up == null and (not GameState.automated or GameState.args.has("auto")):
+		var w := Vector2(Input.get_axis("left", "right"), Input.get_axis("forward", "back"))
+		by = (p.basis * Vector3(w.x, 0, w.y)).normalized() * minf(1.0, w.length()) + Vector3.UP * (Input.get_action_strength("jump") - Input.get_action_strength("crouch"))
+	if by != Vector3.ZERO:
+		_way = Vector3.INF
+		at += by * delta * 1.1
+		# It slides round a pole.
+		for q: Vector3 in world.grid.poles_near(at) if world.grid else []:
+			var o := Vector3(at.x - q.x, 0, at.z - q.z)
+			if o.length() < 0.72 and at.y < q.y + 11.8:
+				at += o.normalized() * (0.72 - o.length())
+	elif moving():
+		# Up first, then across.
+		var goal := _way
+		var flat := Vector2(goal.x - at.x, goal.z - at.z).length()
+		if flat > 1.6 and at.y < goal.y - 0.4:
+			goal = Vector3(at.x + (goal.x - at.x) * 0.25, goal.y, at.z + (goal.z - at.z) * 0.25)
+		at = at.move_toward(goal, delta * 2.8)
+		if at.distance_to(_way) < 0.01:
+			_way = Vector3.INF
+	else:
+		return
+	var foot := global_transform * Vector3(0, 2.2, 0.6)
+	var arm := (at + Vector3(0, 0.5, 0)) - foot
+	if arm.length() > ARMS.x + ARMS.y - 0.3:
+		if moving():
+			_way = Vector3.INF
+		at = foot + arm.normalized() * (ARMS.x + ARMS.y - 0.31) - Vector3(0, 0.5, 0)
+	at.y = clampf(at.y, global_position.y + 0.7, global_position.y + 13.5)
+	p.perch.at = at
+	_pose()
+
+
+## Sets the boom to where the bucket is: two arms of fixed length and the elbow between them.
+func _pose() -> void:
+	if _boom == null:
+		_boom = Node3D.new()
+		_boom.top_level = true
+		add_child(_boom)
+		for i in 4:
+			var mi := MeshInstance3D.new()
+			mi.mesh = _boom_part(i)
+			_boom.add_child(mi)
+	var at: Vector3 = GameState.player.perch.at
+	var foot := global_transform * Vector3(0, 2.2, 0.6)
+	var hand := at - _face * 0.55 + Vector3(0, 0.5, 0)
+	var way := hand - foot
+	var d := clampf(way.length(), 1.2, ARMS.x + ARMS.y - 0.02)
+	var u := way.normalized()
+	var a := (ARMS.x * ARMS.x - ARMS.y * ARMS.y + d * d) / (2.0 * d)
+	var side := u.cross(Vector3.UP)
+	side = side.normalized() if side.length() > 0.05 else global_basis.x
+	var knee := foot + u * a + side.cross(u) * sqrt(maxf(0.0, ARMS.x * ARMS.x - a * a))
+	_boom.get_child(0).global_transform = _between(foot, knee, side)
+	_boom.get_child(1).global_transform = _between(knee, hand, side)
+	_boom.get_child(2).global_transform = Transform3D(Basis(side, u, side.cross(u)), knee)
+	_boom.get_child(3).global_transform = Transform3D(Basis.looking_at(_face, Vector3.UP), at)
+
+
+static func _between(a: Vector3, b: Vector3, side: Vector3) -> Transform3D:
+	var y := (b - a).normalized()
+	return Transform3D(Basis(side, y, side.cross(y)), a)
+
+
+static func _boom_part(i: int) -> ArrayMesh:
+	var kit := {}
+	match i:
+		0:
+			Hardware.box(kit, "white", Transform3D(Basis.IDENTITY, Vector3(0, ARMS.x / 2.0, 0)), Vector3(0.12, ARMS.x / 2.0, 0.14))
+			Hardware.tube(kit, "dull", [Vector3(0, 0.3, 0.2), Vector3(0, 2.6, 0.2)], [0.055, 0.055], 10)
+			Hardware.tube(kit, "bare", [Vector3(0, 2.6, 0.2), Vector3(0, 3.5, 0.17)], [0.03, 0.03], 10)
+		1:
+			# The last arm is fiberglass: it does not carry current to the ground.
+			Hardware.box(kit, "white", Transform3D(Basis.IDENTITY, Vector3(0, 1.4, 0)), Vector3(0.10, 1.4, 0.12))
+			Hardware.box(kit, "yellow", Transform3D(Basis.IDENTITY, Vector3(0, 2.8 + (ARMS.y - 2.8) / 2.0, 0)), Vector3(0.08, (ARMS.y - 2.8) / 2.0, 0.10))
+		2: Hardware.tube(kit, "dull", [Vector3(-0.19, 0, 0), Vector3(0.19, 0, 0)], [0.2, 0.2], 16)
+		3:
+			for w: Array in [[0.0, -0.40, 0.42, 0.012], [0.0, 0.40, 0.42, 0.012], [-0.42, 0.0, 0.012, 0.40], [0.42, 0.0, 0.012, 0.40]]:
+				Hardware.box(kit, "white", Transform3D(Basis.IDENTITY, Vector3(w[0], 0.48, w[1])), Vector3(w[2], 0.50, w[3]))
+				Hardware.box(kit, "yellow", Transform3D(Basis.IDENTITY, Vector3(w[0], 0.97, w[1])), Vector3(w[2] + 0.012, 0.03, w[3] + 0.012))
+			Hardware.box(kit, "dull", Transform3D(Basis.IDENTITY, Vector3(0, -0.02, 0)), Vector3(0.42, 0.02, 0.40))
+			# The levers.
+			Hardware.box(kit, "charcoal", Transform3D(Basis.IDENTITY, Vector3(0.30, 1.0, -0.33)), Vector3(0.09, 0.05, 0.07))
+			for x: float in [0.25, 0.30, 0.35]:
+				Hardware.tube(kit, "red", [Vector3(x, 1.05, -0.33), Vector3(x, 1.12, -0.33)], [0.008, 0.012], 8)
+	return Hardware.commit(kit)
 
 
 func lower() -> void:

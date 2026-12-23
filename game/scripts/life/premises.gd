@@ -74,6 +74,7 @@ func _process(delta: float) -> void:
 	_t = 0.25
 	for p in places:
 		_look(p)
+	_nearest_probes()
 	if sky and (absf(_lit.x - sky.daylight) > 0.02 or _lit.y != GameState.night):
 		refresh()
 
@@ -155,6 +156,20 @@ func _build(p: Place) -> void:
 	_look(p)
 
 
+## The renderer has room for 64 rooms' reflections at once and crashes on one more. Where big buildings stand
+## together there are more than that in view, so only the nearest rooms keep theirs.
+func _nearest_probes() -> void:
+	var all := []
+	for p in places:
+		if p.ready and p.near:
+			for q: ReflectionProbe in p.builder.mine("room_probes"):
+				all.append([q.global_position.distance_squared_to(focus), q])
+	if all.size() > MOST_PROBES:
+		all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in all.size():
+		(all[i][1] as ReflectionProbe).visible = i < MOST_PROBES
+
+
 ## The daylight has changed, or a building's power has: each room's own light goes with it.
 func refresh() -> void:
 	if sky == null:
@@ -165,6 +180,7 @@ func refresh() -> void:
 			_light(p)
 
 
+const MOST_PROBES := 56
 const DAY_FILL := 0.62
 const LAMP_FILL := 0.42
 

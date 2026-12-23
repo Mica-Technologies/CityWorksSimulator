@@ -13,7 +13,11 @@ Read the panel, find the pulled handle, the dead horn, the loose wire or the wor
 prove it with a real alarm. Put the building on test with the monitoring station first, or a fire engine
 comes through the signals for nothing. So far there is one building.
 
-This trade has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
+**Power company.** You keep the lights on at Millrace Power. Work out how much is dark and why: a fuse, a transformer,
+a wire on the road, a cable under it. Open the line, tag it, test it and ground it before you touch it. The
+street lights are yours too, all ten thousand of them, up in the bucket or down in the pole.
+
+The life safety trade has flashing lights and loud horns. Settings, Comfort, Less flashing holds the lights still.
 
 Built with Godot 4.8.
 
@@ -101,6 +105,7 @@ newer installer: it replaces the old version and keeps your career and settings.
 | `game/scripts/cabinet` | the cabinet you open, and the controller's front panel |
 | `game/scripts/jobs` | the faults, the calls and the marking |
 | `game/scripts/fire`, `game/scripts/life` | the life safety trade, and the buildings with their fire alarm systems |
+| `game/scripts/power` | the power company: the grid, the street lights and the trade |
 | `game/scripts/player` | walking, tools, parts, the bucket truck |
 | `game/scripts/vehicles`, `game/scripts/world` | traffic, and the map as it loads around you |
 | `docs` | [design](docs/design.md), [maps](docs/maps.md), [testing](docs/testing.md), [releasing](docs/releasing.md) |

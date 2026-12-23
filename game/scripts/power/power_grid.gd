@@ -116,6 +116,60 @@ func pole_at(i: int) -> Vector3:
 	return Vector3(poles[i * POLE], poles[i * POLE + 1], poles[i * POLE + 2])
 
 
+## The feet of the poles close to a place.
+func poles_near(p: Vector3) -> Array:
+	var out := []
+	for i: int in _poles_in.get(key(p), PackedInt32Array()):
+		var q := pole_at(i)
+		if absf(q.x - p.x) < 2.0 and absf(q.z - p.z) < 2.0:
+			out.append(q)
+	return out
+
+
+## The prefabs that make up a pole.
+func pole_parts(i: int) -> Array:
+	var r := role(i)
+	var out := ["pole_utility" if three(i) else "pole_single"]
+	if r & R_TX:
+		out.append(can_prefab(tx_of_pole(i)))
+	for q: Array in [[R_LIGHT, "line_arm"], [R_FUSE, "line_fuse"], [R_RECLOSER, "line_recloser"], [R_TIE, "line_tie"], [R_RISER, "line_riser"], [R_CAP, "line_cap"]]:
+		if r & int(q[0]):
+			out.append(q[1])
+	return out
+
+
+func tx_of_pole(i: int) -> int:
+	return int(poles[i * POLE + 8])
+
+
+func can_prefab(t: int) -> String:
+	return "line_tx_big" if tx_kva(t) > 60.0 else "line_tx"
+
+
+## A place on a pole, from its foot: x along the crossarm, y up, z back from the street.
+func on_pole(i: int, p: Vector3) -> Vector3:
+	return pole_at(i) + Basis.looking_at(pole_front(i), Vector3.UP) * p
+
+
+## Moves a street light from its pole to another.
+func move_light(i: int, pole: int) -> void:
+	var was := key(light_at(i))
+	var foot := pole_at(pole)
+	var f := pole_front(pole)
+	var at := foot + f * 2.4 + Vector3(0, 8.82, 0)
+	for n: int in 3:
+		lights[i * LIGHT + n] = at[n]
+	lights[i * LIGHT + 3] = f.x
+	lights[i * LIGHT + 4] = f.z
+	lights[i * LIGHT + 9] = foot.y
+	var list: PackedInt32Array = _lights_in[was]
+	list.remove_at(list.find(i))
+	_lights_in[was] = list
+	_file(_lights_in, at.x, at.z, i)
+	world.relight(was)
+	world.relight(key(at))
+
+
 ## Out from the pole, toward the street.
 func pole_front(i: int) -> Vector3:
 	return Vector3(poles[i * POLE + 3], 0, poles[i * POLE + 4])

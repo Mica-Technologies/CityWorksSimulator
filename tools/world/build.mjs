@@ -534,14 +534,14 @@ for (const q of yards) {
 	S.quad(way[0], way[1], way[2], way[3], way.map((v) => [v[0], v[2]]), [0.6, 0], UPN);
 	solid(c, way[0], way[1], way[2]); solid(c, way[0], way[2], way[3]);
 	// Crushed stone, level, with a low curb of earth round it.
-	const T = c.kit.get('flat'), stone = [0.27, 0.265, 0.255], a = YARD[0], b = YARD[1];
+	const T = c.kit.get('flat'), stone = [0.19, 0.187, 0.18], a = YARD[0], b = YARD[1];
 	for (let i = -a; i < a; i += a / 4) for (let j = -b; j < b; j += b / 6) { const t = 0.94 + 0.12 * hash2(Math.round(i * 7), Math.round(j * 7), 5), n = [at(i, j + b / 6), at(i + a / 4, j + b / 6), at(i + a / 4, j), at(i, j)]; T.quad(n[0], n[1], n[2], n[3], Array(4).fill([stone[0] * t, stone[1] * t]), [stone[2] * t, 0.97], UPN); }
 	solid(c, at(-a, b), at(a, b), at(a, -b)); solid(c, at(-a, b), at(a, -b), at(-a, -b));
 	for (const [o, u, v, z] of [[[-a, b], [a, b], [0, 1], 0], [[a, b], [a, -b], [1, 0], 1], [[a, -b], [-a, -b], [0, -1], 2], [[-a, -b], [-a, b], [-1, 0], 3]]) { void z; const n = [r[0] * v[0] + f[0] * v[1], 0, r[1] * v[0] + f[1] * v[1]]; T.quad(at(...o), at(...u), at(...u, -1.6), at(...o, -1.6), Array(4).fill([0.3, 0.29]), [0.27, 0.95], n); T.quad(at(...u), at(...o), at(...o, -1.6), at(...u, -1.6), Array(4).fill([0.3, 0.29]), [0.27, 0.95], n); }
 	put('substation', m, y, f);
 	const box = (x, z, u, hx, hy, hz) => { const v = at(x, z, u); c.boxes.push(v[0], v[1], v[2], hx, hy, hz, Math.atan2(-f[0], -f[1])); };
 	for (const [x, z, hx, hz] of [[-a, 0, 0.06, b], [a, 0, 0.06, b], [0, -b, a, 0.06], [-(a + 3.2) / 2, b, (a - 3.2) / 2, 0.06], [(a + 3.2) / 2, b, (a - 3.2) / 2, 0.06]]) box(x, z, 1.2, hx, 1.2, hz);
-	for (const x of [-9, 9]) box(x, -6, 2, 2.6, 2, 1.9);
+	for (const x of [-9, 9]) box(x, -6, 2, 2.1, 2, 1.9);
 	box(13, 17, 1.8, 7.5, 1.8, 2.6);
 	houseBox(c.far, add(add(m, mul(r, 13)), mul(f, 17)), 5, 5, y, 3.6);
 	void L;

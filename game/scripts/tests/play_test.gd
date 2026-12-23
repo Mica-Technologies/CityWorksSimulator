@@ -43,6 +43,10 @@ func _go() -> void:
 		GameState.trade = "fire"
 		await game.begin("practice")
 		await AlarmTest.new(self).call(part)
+	elif part.begins_with("power"):
+		GameState.trade = "power"
+		await game.begin("practice")
+		await PowerTest.new(self).run(part)
 	elif part == "devices":
 		await game.begin("practice")
 		await DeviceTest.new(self).call_()
