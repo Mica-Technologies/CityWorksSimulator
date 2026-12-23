@@ -18,7 +18,10 @@ var lane := -1
 var _dump: MeshInstance3D
 var _dump_s := 0.0
 var _dump_to := 0.0
-var _cone_row: MeshInstance3D
+const BEHIND := 25.0                          # the closed lane begins this far before the strip: the truck stands there
+const ROOM := [60.0, 60.0]                    # before a small job and after it, for its cones
+const AWAY := 24.0                            # how far past the strip the machines and the trucks turn off
+var _ways := []                               # the cones that stand, for the cars
 var _leaving := []
 
 
@@ -105,7 +108,7 @@ func _find_place(j: Dictionary) -> void:
 	var large: bool = j.kind in ["overlay", "mill_fill"]
 	var covers: Array = game.main.world.net.get("water", {}).get("manholes", [])
 	var pipes: Array = game.main.world.net.get("water", {}).get("pipes", [])
-	for n in 500:
+	for n in 2000:
 		var id: int
 		var s: float
 		var info := {"step": {}}
@@ -118,7 +121,7 @@ func _find_place(j: Dictionary) -> void:
 			for q in _lanes_of(int(pipes[int(c[3])].e)):
 				var l := t.lane(q)
 				var near := _near_on(l, at)
-				if near[1] < 1.7 and near[0] > 30.0 and near[0] < l.length - 16.0 and l.right < 0:
+				if near[1] < 1.7 and near[0] > ROOM[0] and near[0] < l.length - ROOM[1] and l.right < 0:
 					id = q
 					s = near[0]
 					info.cover = at
@@ -131,13 +134,19 @@ func _find_place(j: Dictionary) -> void:
 			if t.net.lanes[id].turn or t.net.edges[int(t.net.lanes[id].e)].cls not in LOCAL:
 				continue
 			var l := t.lane(id)
-			if l.right >= 0 or l.length < (110.0 if large else 60.0) or not l.rail.is_empty():
+			if l.right >= 0 or l.length < ROOM[0] + ROOM[1] or not l.rail.is_empty():
 				continue
-			s = 38.0 if large else _rng.randf_range(30.0, l.length - 20.0)
+			s = _rng.randf_range(ROOM[0], l.length - ROOM[1])
+			if large:
+				s = _strip_at(l, n < 1200)
+				if s < 0.0:
+					continue
 		var l := t.lane(id)
-		var a := Traffic.along(l.pts, l.cum, s - (30.0 if large else 0.0))
+		var a := Traffic.along(l.pts, l.cum, s - (BEHIND - 5.0 if large else 0.0))
 		var p: Vector3 = a[0]
 		if n < 300 and (p.distance_to(from) > 3400.0 or p.distance_to(from) < 60.0) or open.any(func(o: Dictionary) -> bool: return o.at.distance_to(p) < 150.0):
+			continue
+		if not large and not _has_room(l, s, 10.0 if j.kind == "crack" else 5.0):
 			continue
 		if large and covers.any(func(c: Array) -> bool: return absf(c[0] - p.x) < 70.0 and absf(c[2] - p.z) < 70.0 and _on_strip(l, Vector3(c[0], c[1], c[2]), s)):
 			continue
@@ -146,6 +155,38 @@ func _find_place(j: Dictionary) -> void:
 		info.merge({"lane": id, "s": s})
 		j.info.merge(info, true)
 		return
+
+
+## Where on a lane a strip can begin, with the signs, the tapers and the two flaggers on the same street; or -1.
+func _strip_at(l: Traffic.Lane, buffer: bool) -> float:
+	var t: Traffic = game.main.traffic
+	var e: Dictionary = t.net.edges[l.edge]
+	if e.get("oneway", false) or l.left >= 0 or t.lane(l.id).right >= 0:
+		return -1.0
+	var g := _closure(e, 1.0, INF if buffer else 0.0)
+	if not buffer:
+		g.buffer = 15.0
+	var lo := ZonePlan.before(g)
+	var hi := float(e.len) - ZonePlan.after(g)
+	if hi < lo:
+		return -1.0
+	var side := 1.0 if float(t.net.lanes[l.id].dir) <= 0.0 else -1.0
+	var u := _rng.randf_range(lo, hi)
+	var p: Array = TrashRoute.on(e, u if side > 0.0 else float(e.len) - u)
+	g = _closure(e, 1.0, u)
+	if ZoneStreet.of(t.net, l.edge).refuses(g, u if side > 0.0 else float(e.len) - u, side, ZoneStreet.stops(game.main.world.info.dir)) != "":
+		return -1.0
+	return FlagZone.along(l, Vector3(p[0].x, 0, p[0].y)) + BEHIND
+
+
+## Whether the signs and cones of a small job fit there, with the truck on either side of it.
+func _has_room(l: Traffic.Lane, s: float, half: float) -> bool:
+	var t: Traffic = game.main.traffic
+	var e: Dictionary = t.net.edges[l.edge]
+	var side := 1.0 if float(t.net.lanes[l.id].dir) <= 0.0 else -1.0
+	var p: Vector3 = Traffic.along(l.pts, l.cum, s - half - 9.0)[0]
+	var g := _small(e, half * 2.0 + 18.0)
+	return ZoneStreet.of(t.net, l.edge).refuses(g, float(TrashRoute.beside(e, Vector2(p.x, p.z))[0]), side, ZoneStreet.stops(game.main.world.info.dir)) == ""
 
 
 func _lanes_of(edge: int) -> Array:
@@ -190,16 +231,17 @@ func _clear_the_scene() -> void:
 		r.queue_free()
 	rigs.clear()
 	_leaving.clear()
-	for n: Node in [lay, _dump, _cone_row]:
+	for n: Node in [lay, _dump]:
 		if n:
 			n.queue_free()
 	lay = null
 	_dump = null
-	_cone_row = null
 	_tidy()
-	if lane >= 0:
-		game.main.traffic.closed.erase(lane)
-		lane = -1
+	lane = -1
+	if game.truck.zone_maker.is_valid():
+		game.truck.zone_maker = Callable()
+		if game.truck.cones:
+			game.truck.set_cones(false)
 
 
 func _build() -> void:
@@ -229,12 +271,91 @@ func _build() -> void:
 		"manhole":
 			_cover()
 			_keep_clear()
+	game.truck.zone_maker = _signs
+	if game.truck.cones:
+		game.truck.set_cones(true)
 
 
 func _keep_clear() -> void:
 	game.truck.hole = active.info.at
-	if game.truck.cones:
-		game.truck.set_cones(true)
+
+
+# --- the signs and cones
+
+## The work zone, as the manual has it for this street: signs for both ways, a taper, and cones past the work and the
+## truck. A lane that is paved is closed for hours, so two flaggers let the cars by one way at a time.
+func _signs() -> Node3D:
+	_ways = []
+	if active.is_empty() or not at_job or lane < 0:
+		return null
+	var t: Traffic = game.main.traffic
+	var l := t.lane(lane)
+	var e: Dictionary = t.net.edges[l.edge]
+	var side := 1.0 if float(t.net.lanes[lane].dir) <= 0.0 else -1.0
+	var here := func(s: float) -> float:
+		var p: Vector3 = Traffic.along(l.pts, l.cum, s)[0]
+		return float(TrashRoute.beside(e, Vector2(p.x, p.z))[0])
+	var s0 := float(active.info.s)
+	if big():
+		var g := _closure(e, side, here.call(s0 - BEHIND))
+		var z := ZoneSite.lay(game.main, game.main.world, t, l.edge, side, here.call(s0 - BEHIND), g)
+		z.staffed = true
+		z.fill()
+		z.leave_be()
+		_ways = z.obstacles()
+		return z
+	var a := s0 - (10.0 if active.kind == "crack" else 5.0)
+	var b := s0 + (10.0 if active.kind == "crack" else 5.0)
+	var by := _near_on(l, game.truck.global_position)
+	if by[1] < 3.5 and absf(by[0] - s0) < 26.0:
+		a = minf(a, by[0] - 5.5)
+		b = maxf(b, by[0] + 5.5)
+	var g := _small(e, b - a)
+	var from: float = here.call(a)
+	ZonePlan.buffered(g, from if side > 0.0 else float(e.len) - from)
+	var z := ZoneSite.lay(game.main, game.main.world, t, l.edge, side, from, g)
+	z.staffed = true
+	z.fill()
+	z.leave_be()
+	_ways = z.obstacles()
+	return z
+
+
+## The closure for a strip, with as much of a buffer as the street has room for.
+static func _closure(e: Dictionary, side: float, from: float) -> Dictionary:
+	var g := ZonePlan.shape("flag", e.cls, int(e.mph), e.d == "rural", BEHIND + Lay.LONG + AWAY + 5.0, 0.0)
+	return ZonePlan.buffered(g, from if side > 0.0 else float(e.len) - from)
+
+
+## And for a small job. It is over in an hour, so nobody is told where it ends.
+static func _small(e: Dictionary, long: float) -> Dictionary:
+	var g := ZonePlan.shape(ZonePlan.two_way(e, long), e.cls, int(e.mph), e.d == "rural", long, 0.0)
+	g.over = false
+	return g
+
+
+func in_the_way() -> Array:
+	return _ways if game.truck.cones else []
+
+
+func go_to(j: Dictionary) -> void:
+	if not j.kind in ["overlay", "mill_fill"] or not j.info.has("lane"):
+		await super(j)
+		return
+	# In the closed lane, behind the machines.
+	var l: Traffic.Lane = game.main.traffic.lane(j.info.lane)
+	var a := Traffic.along(l.pts, l.cum, float(j.info.s) - BEHIND + 5.0)
+	var h := Vector3(a[1].x, 0, a[1].z).normalized()
+	await game._travel(spot(j).name, j.at, true, func() -> Array: return [a[0] + h.cross(Vector3.UP) * 1.5, h])
+
+
+func _flag(delta: float) -> void:
+	if not game.truck.cones:
+		return
+	(game.main.traffic.obstacles as Array).append_array(_ways)
+	var z := game.truck._cones as ZoneSite
+	if z:
+		z.mind(delta)
 
 
 # --- the big machines
@@ -289,34 +410,17 @@ func _train(delta: float) -> void:
 		if r.usable:
 			r.usable.queue_free()
 			r.usable = null
-		if r.s > Lay.LONG + 32.0:
+		if r.s > Lay.LONG + AWAY:
 			_leaving.erase(r)
 			r.queue_free()
 	_feed(delta)
-	# The lane stays closed for as long as the cones are out.
-	var closed: Dictionary = game.main.traffic.closed
-	if game.truck.cones:
-		closed[lane] = minf(float(closed.get(lane, INF)), float(active.info.s) - 26.0)
-	else:
-		closed.erase(lane)
-	if game.truck.cones != (_cone_row != null):
-		if _cone_row:
-			_cone_row.queue_free()
-			_cone_row = null
-		else:
-			var kit := {}
-			for i in 10:
-				game.truck._cone(kit, lay.spot(-10.0 + i * 6.0, -Lay.WIDE / 2.0 - 0.1) + Vector3(0, 0.02, 0))
-			_cone_row = MeshInstance3D.new()
-			_cone_row.mesh = Hardware.commit(kit)
-			add_child(_cone_row)
 
 
 func get_on(r: Rig) -> void:
 	if riding or game.player.truck:
 		return
 	if not game.truck.cones:
-		blame(12, "You took a machine into a street with no cones out")
+		blame(12, "You took a machine into a street with no signs or cones out")
 	riding = r
 	r.ridden = true
 	r.usable.process_mode = Node.PROCESS_MODE_DISABLED
@@ -359,7 +463,7 @@ func call_load() -> void:
 	_dump = MeshInstance3D.new()
 	_dump.mesh = RigModels.mesh("dump")
 	add_child(_dump)
-	_dump_s = Lay.LONG + 26.0
+	_dump_s = Lay.LONG + AWAY - 6.0
 	_dump_to = rigs.paver.s + 10.0
 	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), "Dump truck, 16 tons", func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
 	u.second = _send_back
@@ -392,7 +496,7 @@ func _send_back() -> void:
 	if float(i.load_heat) > 270.0:
 		deed("good_load_back")
 	i.erase("load_heat")
-	_dump_to = Lay.LONG + 32.0
+	_dump_to = Lay.LONG + AWAY
 
 
 func _feed(delta: float) -> void:
@@ -403,12 +507,12 @@ func _feed(delta: float) -> void:
 		_dump_to = r.s + 7.4
 		if r.mix < 4.5:
 			_dump.mesh = RigModels.mesh("dump")
-			_dump_to = Lay.LONG + 32.0
+			_dump_to = Lay.LONG + AWAY
 	elif r == null:
-		_dump_to = Lay.LONG + 32.0
+		_dump_to = Lay.LONG + AWAY
 	_dump_s = move_toward(_dump_s, _dump_to, delta * 3.4)
 	_dump.global_transform = Transform3D(Basis.looking_at(lay.heading(_dump_s), Vector3.UP), lay.spot(_dump_s, 0.0) + Vector3(0, 0.02, 0))
-	if _dump_s > Lay.LONG + 31.0 and _dump_to > Lay.LONG + 31.0:
+	if _dump_s > Lay.LONG + AWAY - 1.0 and _dump_to > Lay.LONG + AWAY - 1.0:
 		_dump.queue_free()
 		_dump = null
 
@@ -497,7 +601,7 @@ func _hole_work() -> void:
 	var s: Dictionary = i.step
 	var h: Dictionary = HOLES[active.kind]
 	if not game.truck.cones:
-		blame(8, "You worked in the street with no cones out")
+		blame(8, "You worked in the street with no signs or cones out")
 	match _hole_next():
 		"cut":
 			s.cut = true
@@ -626,7 +730,7 @@ func _crack_work(k: int, pts: Array) -> void:
 	if c.sealed:
 		return
 	if not game.truck.cones:
-		blame(8, "You worked in the street with no cones out")
+		blame(8, "You worked in the street with no signs or cones out")
 	if not c.blown:
 		c.blown = true
 		_ribbon(k, pts, 0.026, Color(0.004, 0.004, 0.004), 1.0, 0.014)
@@ -707,7 +811,7 @@ func _cover_work() -> void:
 	var i: Dictionary = active.info
 	var s: Dictionary = i.step
 	if not game.truck.cones:
-		blame(8, "You worked in the street with no cones out")
+		blame(8, "You worked in the street with no signs or cones out")
 	if not s.has("free"):
 		s.free = true
 		var k := {}
@@ -804,6 +908,7 @@ func _work(delta: float) -> void:
 	if active.is_empty() or not at_job:
 		return
 	var i: Dictionary = active.info
+	_flag(delta)
 	if big():
 		_train(delta)
 		_ride(delta)

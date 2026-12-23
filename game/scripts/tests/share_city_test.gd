@@ -143,7 +143,7 @@ func _go() -> void:
 		_end()
 		return
 	# The two with a truck of their own come last: nobody goes back to the van from one of those.
-	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["snow", ["priority"]], ["engine", ["car_fire", "wires"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]], ["police", ["dark", "disabled"]]]:
+	for t: Array in [["radio", []], ["cell", []], ["paving", []], ["water", ["break"]], ["power", ["squirrel", "pole_hit"]], ["snow", ["priority"]], ["engine", ["car_fire", "wires"]], ["sanitation", ["trash"]], ["road", ["pothole", "crosswalk"]], ["zone", ["inspect", "flag"]], ["police", ["dark", "disabled"]]]:
 		if not GameState.args.has("only") or t[0] in str(GameState.args.only).split(","):
 			await _trade(t[0], t[1])
 		if id == 0:

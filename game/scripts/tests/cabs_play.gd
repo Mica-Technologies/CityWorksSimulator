@@ -7,7 +7,7 @@ extends RefCounted
 ##   --only=van              one
 ##   --quick=1               by day only, and only the view ahead
 
-const ALL := ["bucket", "line", "van", "police", "ambulance", "engine", "road", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
+const ALL := ["bucket", "line", "van", "police", "ambulance", "engine", "road", "zone", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
 ## Name, turn of the head, and how far up or down. The driver sits on the left, or on the right in a side loader.
 const LOOKS := [["ahead", 0.0, -0.06], ["left", 1.15, -0.12], ["right", -1.15, -0.12], ["dash", 0.0, -0.48]]
 const CLOSE := 0.14                  # metres round the eyes that stay empty
@@ -29,6 +29,7 @@ static func make(name_: String) -> Truck:
 		"police": return PoliceCar.make()
 		"engine": return EngineTruck.make(4)
 		"road": return RoadTruck.make()
+		"zone": return ZoneTruck.new()
 		"plow": return PlowTruck.make()
 		"flatbed", "wrecker": return TowTruck.make(name_)
 		"rearhog", "sidekick", "overlord", "packmule": return TrashTruck.make(name_)
