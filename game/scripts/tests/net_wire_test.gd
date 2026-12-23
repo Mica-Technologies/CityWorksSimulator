@@ -20,6 +20,7 @@ func _ready() -> void:
 	_packed()
 	_home()
 	_first()
+	_lines()
 	print("net wire: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -117,6 +118,18 @@ func _first() -> void:
 	ok(Party.first("power") == 0, "nobody in a trade is nobody")
 	Party.host = false
 	Party.who = {}
+
+
+## Two players walking apart: the one who runs the streets keeps sending for as long as the other listens.
+func _lines() -> void:
+	var at := {1: Vector3.ZERO, 50: Vector3(380, 0, 0)}
+	Party.followers = []
+	ok(Party._lines(at)[50] == 0, "too far apart to begin with")
+	Party.followers = [50]
+	ok(Party._lines(at)[50] == 1, "but not to go on with")
+	at[50].x = 440.0
+	ok(Party._lines(at)[50] == 0, "until they are farther still")
+	Party.followers = []
 
 
 ## Only computers on this network, and only the files that hold a career.

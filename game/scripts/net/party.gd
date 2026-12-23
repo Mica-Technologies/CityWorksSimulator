@@ -487,17 +487,8 @@ func _leaders() -> void:
 	var at := {me(): game.where()}
 	for id: int in mates:
 		at[id] = mates[id].place()
-	var ids := at.keys()
-	ids.sort()
-	var of := {}
-	for id: int in ids:
-		of[id] = 0
-		for q: int in ids:
-			if q >= id:
-				break
-			if of[q] == 0 and at[q].distance_to(at[id]) < (FAR if id == me() and led == q else NEAR):
-				of[id] = q
-				break
+	var of := _lines(at)
+	var ids := of.keys()
 	var was := followers
 	followers = ids.filter(func(id: int) -> bool: return of[id] == me())
 	for id: int in followers:
@@ -521,6 +512,25 @@ func _leaders() -> void:
 		peds.clear()
 	peds.set_process(led == 0)
 	game.crashes.set_process(led == 0)
+
+
+## Who runs the streets for each, or 0, from where everybody is. Whoever is led already stays led a little
+## farther than it takes to begin with. Both sides hold to that, or the one who leads stops sending while the
+## other still waits, and the traffic there stands still.
+func _lines(at: Dictionary) -> Dictionary:
+	var ids := at.keys()
+	ids.sort()
+	var of := {}
+	for id: int in ids:
+		of[id] = 0
+		for q: int in ids:
+			if q >= id:
+				break
+			var held := id == me() and led == q or q == me() and id in followers
+			if of[q] == 0 and at[q].distance_to(at[id]) < (FAR if held else NEAR):
+				of[id] = q
+				break
+	return of
 
 
 func _let_go() -> void:
