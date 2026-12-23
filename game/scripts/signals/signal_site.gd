@@ -37,11 +37,14 @@ var leds := {}                      # lamps that were bulbs and have been change
 var filed := {}                     # pattern number -> the plan a timing study put on file
 var dusty := true                   # the filter in the door wants changing
 var notes: Array = []               # the log book in the door pouch
+var _good := PackedByteArray()      # by circuit: 1 where a lamp of it works
+var _good_at := -1.0                # when that was worked out
 
 
 func _init(design: Dictionary, now: float) -> void:
 	d = design
 	id = int(d.id)
+	_good.resize(51)
 	at = Vector3(d.p[0], d.p[1], d.p[2])
 	approaches = d.approaches
 	cab = Cabinet.new(ctl)
@@ -366,9 +369,9 @@ func bike_aspect() -> String:
 
 func _shown(ph: int, _ap: Dictionary, _arrow: bool) -> String:
 	# Red wins if two are lit; nothing lit at all is dark.
-	for c: Array in [[0, "R"], [1, "Y"], [2, "G"]]:
-		if cab.volts[ph * 3 + c[0]] > 60.0 and _any_lamp(ph * 3 + c[0]):
-			return c[1]
+	for c in 3:
+		if cab.volts[ph * 3 + c] > 60.0 and _any_lamp(ph * 3 + c):
+			return "RYG"[c]
 	return ""
 
 
@@ -376,11 +379,15 @@ func _any_lamp(circuit: int) -> bool:
 	return cab.lamp[circuit] == 1 and _any_lamp_ok(circuit)
 
 
+## Every car at the line asks this every frame, so it is worked out once for each tenth of a second.
 func _any_lamp_ok(circuit: int) -> bool:
-	for l in lamps:
-		if l.circuit == circuit and l.bad != "dead" and l.bad != "out":
-			return true
-	return false
+	if _good_at != cab.t:
+		_good_at = cab.t
+		_good.fill(0)
+		for l in lamps:
+			if l.bad != "dead" and l.bad != "out":
+				_good[l.circuit] = 1
+	return _good[circuit] == 1
 
 
 func may_walk(phase: int) -> bool:
