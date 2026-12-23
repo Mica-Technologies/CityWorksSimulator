@@ -13,6 +13,7 @@ All of these need the map to be built first. `godot` is the console build of God
 | Working life | `--auto=shift`: every inspection by the walk-through, a day with overtime, orders, the phone at night, saving, and six weeks of care against six of neglect |
 | Storms | `--auto=storm`: a whole storm by hand, with the generator, the signs, a signal struck by lightning and the clearing up; and a storm nobody works |
 | Menus | `--auto=menus`: every page in dark and light and at the largest size. Text stands out from what is behind it, nothing runs off the screen, every page works from the keyboard, and a changed key takes effect |
+| Phone, tablet and desk computer | `--auto=devices`: the tablet by the truck, the phone away from it and the computer at the shop, worked with a pointer and the keys. The other tests get the same pages over the whole view unless started with `--devices` |
 | Trains | `--auto=rail_0` to `rail_3`: sixteen trains at each crossing at the evening peak. With the right timing no car is struck and nobody passes the lights; the count with a short track green is printed beside it |
 | Detectors | `--auto=detect`: finds one signal of every kind, looks at its device and card, and opens its screen with traffic running |
 | The water trade | `--auto=water`, `water_b`, `water_c` and `water_d`: which mains lose their water when a valve closes, and every kind of call from taking it to the report by the walk-through alone (`--only=` one kind, `--steps` to print each step, `--pics` for pictures) |
