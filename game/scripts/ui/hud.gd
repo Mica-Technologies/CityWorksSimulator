@@ -190,7 +190,8 @@ func _ready() -> void:
 	_hands.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_hands.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hands.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_hands.offset_bottom = -26
+	# Over the row of keys, like the speed.
+	_hands.offset_bottom = -76
 	_hands.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_root.add_child(_hands)
 	_debug = _line(17, UI.DARK.MUTED)
