@@ -7,6 +7,7 @@ extends Node3D
 
 const RANGE := 300.0
 const DROP := 380.0
+const SHOWN := 420.0         # farther off than this they are near somebody else, not the player here
 const NEAR := 85.0          # within this they are people; beyond it, small shapes
 const WIDE := 0.32
 const LONG := 0.9           # from the middle to either end
@@ -33,6 +34,8 @@ class Track:
 	var rail := -1.0                # where along it the track of the railroad is
 
 class Rider:
+	static var made := 0
+	var uid := 0
 	var track: Track
 	var link: Dictionary = {}
 	var want: Dictionary = {}
@@ -76,6 +79,9 @@ var _to_node := {}
 var _cross := {}
 var _rng := RandomNumberGenerator.new()
 var _far: MultiMesh
+var _shows: MultiMeshInstance3D
+var _told := {}                      # those another player's computer runs: its number for each -> Rider
+var _since := 0.0
 
 
 func setup(t: Traffic) -> void:
@@ -89,7 +95,7 @@ func setup(t: Traffic) -> void:
 	_far.visible_instance_count = 0
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = _far
-	mi.custom_aabb = AABB(Vector3(-6000, -100, -6000), Vector3(12000, 400, 12000))
+	_shows = mi
 	add_child(mi)
 
 
@@ -128,9 +134,7 @@ func track(id: int) -> Track:
 	t.node = int(e.a if back else e.b)
 	if e.get("bike") != null:
 		t.kind = e.bike.k
-		var p: Array = e.bike.t[back]
-		for i in p.size() / 3:
-			t.pts.append(Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]))
+		t.pts = Streets.bike(traffic.net, t.edge, back).duplicate()
 		t.cross = int(e.bike.cross[back])
 	elif _plain(e) > 0.0:
 		# To the right in the last lane.
@@ -321,16 +325,14 @@ func _finish(way: Dictionary, node: int) -> void:
 
 # ---------------------------------------------------------------- who is about
 
-## Looks up the streets near the player.
+## Looks up the streets near the player, and near the others whose streets are run from here.
 func look() -> void:
 	_near.clear()
 	_sum = 0.0
-	var k := Vector2i(floori(traffic.focus.x / 200.0), floori(traffic.focus.z / 200.0))
 	var seen := {}
-	for j in range(-1, 2):
-		for i in range(-1, 2):
-			for e: int in traffic._edges_at.get(k + Vector2i(i, j), []):
-				seen[e] = true
+	_streets(traffic.focus, seen)
+	for o in traffic.foci.list:
+		_streets(o.at, seen)
 	for e: int in seen:
 		var ed: Dictionary = traffic.net.edges[e]
 		var w: float = float(ed.len) * (float(DRAW[ed.bike.k]) if ed.get("bike") != null else _plain(ed))
@@ -339,10 +341,18 @@ func look() -> void:
 			_sum += w
 
 
+func _streets(at: Vector3, seen: Dictionary) -> void:
+	var k := Vector2i(floori(at.x / 200.0), floori(at.z / 200.0))
+	for j in range(-1, 2):
+		for i in range(-1, 2):
+			for e: int in traffic._edges_at.get(k + Vector2i(i, j), []):
+				seen[e] = true
+
+
 ## Fewer in the rain and at night than cars are.
 func wanted() -> int:
 	var h := traffic.hour
-	return mini(roundi(_sum / 130.0 * traffic.demand() * (0.3 if raining else 1.0) * (1.0 if h > 6.0 and h < 21.0 else 0.6)), 26)
+	return mini(roundi(_sum / 130.0 * traffic.demand() * (0.3 if raining else 1.0) * (1.0 if h > 6.0 and h < 21.0 else 0.6)), 26 + 12 * mini(traffic.foci.list.size(), 3))
 
 
 func populate() -> void:
@@ -382,9 +392,7 @@ func _spawn(least: float) -> void:
 ## Puts a rider on a track, unless it is too near to appear or somebody is there.
 func add(t: Track, s: float, least := 0.0) -> Rider:
 	var at: Vector3 = Traffic.along(t.pts, t.cum, s)[0]
-	var away := Vector2(at.x - traffic.focus.x, at.z - traffic.focus.z)
-	var d := away.length()
-	if least > 0.0 and (d > RANGE or d < least or d < 220.0 and away.normalized().dot(Vector2(traffic.facing.x, traffic.facing.z)) > 0.35):
+	if least > 0.0 and (traffic.foci.gap(at, traffic.focus) > RANGE or not traffic.foci.unseen(at, traffic.focus, traffic.facing, least, 220.0)):
 		return null
 	for r in list:
 		if r.pos.distance_squared_to(at) < 25.0:
@@ -450,7 +458,7 @@ static func _put(d: Dictionary, k: int, r: Rider) -> void:
 func step() -> void:
 	for i in range(list.size() - 1, -1, -1):
 		var r := list[i]
-		var d := Vector2(r.pos.x - traffic.focus.x, r.pos.z - traffic.focus.z).length()
+		var d := traffic.foci.gap(r.pos, traffic.focus)
 		if d > DROP or r.want.is_empty() and r.link.is_empty() and r.v < 0.2 and (d > 120.0 or r.stopped > 12.0):
 			if r.bike:
 				r.bike.queue_free()
@@ -872,12 +880,19 @@ func over(l: Traffic.Lane, from: float, long: float) -> bool:
 
 func draw(f: float, delta: float) -> void:
 	var n := 0
+	var low := Vector3.INF
+	var high := -Vector3.INF
 	var night := GameState.night > 0.05
 	for r in list:
 		var p := r.old_pos.lerp(r.pos, f)
 		var d := r.old_dir.lerp(r.dir, f).normalized()
 		var at := Transform3D(Basis.looking_at(d, Vector3.UP), p)
 		var far := p.distance_to(traffic.focus)
+		if far > SHOWN:
+			if r.bike:
+				r.bike.queue_free()
+				r.bike = null
+			continue
 		if far < NEAR and r.bike == null:
 			r.bike = Bicycle.make(r.kind, r.seed_)
 			add_child(r.bike)
@@ -892,7 +907,68 @@ func draw(f: float, delta: float) -> void:
 			_far.set_instance_transform(n, at)
 			_far.set_instance_color(n, r.top)
 			n += 1
+			low = low.min(p)
+			high = high.max(p)
 	_far.visible_instance_count = n
+	if n > 0:
+		_shows.custom_aabb = AABB(low, high - low).grow(3.0)
+
+
+# ---------------------------------------------------------------- another player's
+
+const PARTS := 8
+const TELL := 40
+const TOLD := 0.2                   # seconds between two words of them
+
+## Those near a place, as the other computer is told of them: PARTS numbers each, so that all fit in one packet.
+func say(at: Vector3, near: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for r in list:
+		if r.pos.distance_squared_to(at) < near * near and out.size() < PARTS * TELL:
+			if r.uid == 0:
+				Rider.made = Rider.made % 1000000 + 1
+				r.uid = Rider.made
+			out.append_array([r.uid, r.seed_, Bicycle.KINDS.keys().find(r.kind), r.pos.x, r.pos.y, r.pos.z, atan2(r.dir.x, r.dir.z), r.v])
+	return out
+
+
+func hear(l: PackedFloat32Array) -> void:
+	_since = 0.0
+	var now := {}
+	for i in range(0, l.size(), PARTS):
+		var r: Rider = _told.get(int(l[i]))
+		var at := Vector3(l[i + 3], l[i + 4], l[i + 5])
+		var dir := Vector3(sin(l[i + 6]), 0, cos(l[i + 6]))
+		if r == null:
+			r = Rider.new()
+			r.seed_ = int(l[i + 1])
+			r.kind = Bicycle.KINDS.keys()[int(l[i + 2])]
+			r.top = Look.of(r.seed_).top
+			r.pos = at
+			r.dir = dir
+		r.old_pos = r.pos
+		r.old_dir = r.dir
+		r.acc = l[i + 7] - r.v
+		r.v = l[i + 7]
+		r.pos = at
+		r.dir = dir
+		now[int(l[i])] = r
+	_told = now
+
+
+## They glide from where they last were to where they are.
+func follow(delta: float) -> void:
+	if list.is_empty() and _told.is_empty():
+		return
+	_since += delta
+	if _since > 3.0:
+		_told.clear()
+	for r in list:
+		if r.bike and not r in _told.values():
+			r.bike.queue_free()
+			r.bike = null
+	list.assign(_told.values())
+	draw(minf(_since / TOLD, 1.2), delta)
 
 
 ## Whether anybody is where a car would swing out to, so far to the right.

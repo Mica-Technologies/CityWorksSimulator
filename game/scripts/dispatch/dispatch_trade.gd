@@ -46,6 +46,7 @@ func _init() -> void:
 	pages = DispatchPages.new()
 	helper = DispatchCoach.new()
 	guide = [
+		["Stuck?", "Press {coach} and you'll be walked through a call: what to do next, and why. Press {coach} again to go it alone.\nEverything is on the console. Sit down at it with {use}, or press {tablet} to have it with you.\nThe quick keys: {desk_answer} answers the next call, {desk_emergency}, {desk_urgent} and {desk_routine} set how urgent it is, and {desk_send} sends the units you chose.\nNot sure who should go? Once you've said what it is, the right crews move to the top of the list, closest first."],
 		["The first minute", "A call can ring for %d seconds. Pick up, listen, and find out where it is: without that you can't send anybody. One or two questions change what you send. Don't ask them all while somebody waits. Aim to have a unit moving within a minute." % int(Incidents.ANSWER)],
 		["How urgent is it?", "Emergency: somebody is hurt or about to be. Fires, bad crashes, live wires. Aim for a unit on the road in 60 seconds. Urgent: it's dangerous or getting worse, but nobody is hurt. Dark signals, water in the street, no power, a stop sign down. 90 seconds. Routine: it can wait its turn. A street light, a pothole, missed trash. 150 seconds. Crews drive faster to an emergency, but don't call everything one."],
 		["Police and fire", "Crash: one police unit. Somebody hurt: an engine as well, for the medics on it. Fire alarm: an engine and a ladder. Building fire: two engines, a ladder, and police for the road. Wires down: an engine to keep people away, and a line crew."],
@@ -308,8 +309,9 @@ func _patch(at: Vector3, kind: String) -> Dictionary:
 		var q: Dictionary = t.net.lanes[i]
 		if q.turn or t.net.edges[int(q.e)].cls not in PavingTrade.LOCAL:
 			continue
-		# Far off by its first point alone: a lane is unpacked for good, and there are thousands in a city.
-		if Vector2(q.p[0] - at.x, q.p[2] - at.z).length() > float(t.net.edges[int(q.e)].len) + 90.0:
+		# Far off by where its street begins alone: a lane is unpacked for good, and there are thousands in a city.
+		var e: Dictionary = t.net.edges[int(q.e)]
+		if Vector2(e.pts[0] - at.x, e.pts[1] - at.z).length() > float(e.len) + 110.0:
 			continue
 		var l := t.lane(i)
 		if l.right >= 0 or l.length < 60.0 or not l.rail.is_empty() or l.pts[0].distance_to(at) > l.length + 60.0:

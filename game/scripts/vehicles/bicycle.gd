@@ -34,6 +34,7 @@ var _front: MeshInstance3D
 var _wheels: Array[MeshInstance3D] = []
 var _crank: MeshInstance3D
 var _lamps: MeshInstance3D
+var _rest := Vector3(0, 0.035, 0)      # where a palm is on a grip: how far out, up and back
 var _foot := 0.0            # 1 with a foot on the ground
 var _seat := 0.9
 var _stand: MeshInstance3D
@@ -302,6 +303,20 @@ static func _lights(kit: Dictionary) -> void:
 	Hardware.box(kit, "bike_red", Transform3D(Basis.IDENTITY, Vector3(0, 0.70, 0.40)), Vector3(0.020, 0.025, 0.012))
 
 
+## Puts the player on it. They see themselves from the neck down: their head is where they look out of.
+func seat_me(on: bool) -> void:
+	if on and who == null:
+		who = Human.make(1, "worker")
+		who.look.tall = 1.0
+		who.look.sleeve = 1.0
+		_rest = Vector3(-0.045, -0.005, 0.035)
+		_lean.add_child(who)
+		who.skel.set_bone_pose_scale(Human.HEAD, Vector3.ONE * 0.001)
+	if who:
+		who.visible = on
+		who.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+
 ## Left on its stand, leaning on it a little.
 func park() -> void:
 	_lean.rotation.z = 0.10
@@ -343,7 +358,7 @@ func ride(delta: float, v: float, push: bool, lean: float, bars: float, night: b
 	var grips: Array[Vector3] = []
 	for i in 2:
 		var side := -1.0 if i == 0 else 1.0
-		grips.append(_front.transform * (Vector3(side * p.bars[2], p.bars[0] + 0.035, -p.bars[1] - (0.05 if kind == "road" else 0.0)) - Vector3(0, R, -p.base)))
+		grips.append(_front.transform * (Vector3(side * (p.bars[2] + _rest.x), p.bars[0] + _rest.y, _rest.z - p.bars[1] - (0.05 if kind == "road" else 0.0)) - Vector3(0, R, -p.base)))
 	who.ride(delta, hip, float(p.back) * lerpf(1.0, 0.55, f), grips, feet, f)
 	if child:
 		child.sit(delta, 0.03)

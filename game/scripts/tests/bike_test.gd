@@ -237,7 +237,7 @@ func _ground() -> void:
 
 func _streets() -> void:
 	var map := Maps.find(GameState.map_id)
-	var net: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	var net: Dictionary = Streets.read(map.dir)
 	var signals := Signals.new()
 	add_child(signals)
 	signals.setup(net, 36000.0)

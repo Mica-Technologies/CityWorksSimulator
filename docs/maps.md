@@ -8,7 +8,7 @@ choice. It looks beside the project, beside the program, and in the player's own
 1. Copy `tools/world/maps/merrimack.mjs` to `tools/world/maps/<id>.mjs`.
 2. Change the plan: size, river and freeway (leave either out if there is none), arterials, the grid of
    districts, street names, and the list of settings it exports by default.
-3. Build it: `node --max-old-space-size=12000 tools/world/build.mjs <id>`. It writes `game/maps/<id>/`.
+3. Build it: `node tools/world/build.mjs <id>`. It writes `game/maps/<id>/`.
 4. The build checks every signal, sign and pavement marking against the MUTCD and stops, before it
    writes anything, on any Standard that is broken. Guidance that is not met is listed. See
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
@@ -36,10 +36,10 @@ knows its transformer. With no list there is one substation.
 
 The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
 `node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs
-and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store in the same way. Every premises
-with the plan `corner_store` gets its own name over the door, awning and brick from the game. It also writes
-`fuel_station`: the same store at the back of a deeper lot with two driveways. The game adds the canopy, pumps and price
-sign. The first word of its name picks the colors: Nightjar, Quillgate or Fernhollow, all made up.
+and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store and
+the fuel station in the same way. A store gets its name over the door, its awning and its brick from the game. The fuel
+station is the same store at the back of a deeper lot with two driveways, and the game adds the canopy, the pumps and the
+price sign. The first word of a station's name picks its colors: Nightjar, Quillgate or Fernhollow, all made up.
 
 ## Bicycles
 
@@ -51,7 +51,7 @@ speed and its traffic:
 | lane | half of the minor arterials, and of the busier collectors in town |
 | buffered | a third of the minor arterials: a hatched strip beside the lane |
 | protected | streets named in `bikes.protected`: a strip and posts between the lane and the parked cars |
-| path | the street named in `bikes.path`: two ways behind a kerb, on the side `bikes.towards` points to |
+| path | the street named in `bikes.path`: two ways behind a curb, on the side `bikes.towards` points to |
 | shared | half of the quiet side streets at 25 mph: marks in the lane, no lane of its own |
 
 A map that leaves `bikes` out has no path and no protected street, and still gets the rest. The build puts in the
@@ -94,7 +94,8 @@ named by the agency. A map without `transit` has no bus work.
 | File | |
 |---|---|
 | `map.json` | name, region, size, number of signals, local rules and agency names |
-| `world.json` | street network, lanes and the full design of each signal |
+| `world.json` | street network, what each lane leads to and the full design of each signal. Read whole when the game opens |
+| `regions.bin` | how every lane and turn runs, the lines of bicycle ways and the walks at crosswalks, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
 | `transit.json` | bus stops, routes and running times. A map without it has no bus work |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |
 | `cell.json` | where the phone carrier's sites and small cells stand. It needs `radio.json`. `node tools/world/cell_map.mjs <map>` writes it alone. A map without it has no cell trade |
@@ -130,3 +131,28 @@ Guidance in the 11th Edition, held as a must here. The build stops on these too,
 | 4I.06 | Time to clear a crosswalk at 3.5 ft/s |
 | 4I.06 | A walk of at least 7 s |
 | 9E.09 | A shared-lane mark well clear of the curb, and none at 40 mph or more |
+
+## A larger map
+
+Only what is near a player is loaded, drawn and run, and the build holds one row of squares at a time. So the frame does not
+get slower with the size of the map. Today's is 10 by 10 km: 290 MB on disk, a build of 1.4 GB of memory and about a minute.
+This is what is left to do first.
+
+For twice the area (14 by 14 km):
+
+- **Disk and time.** About 580 MB and two minutes. A download of that size needs a thought. `chunks/` is most of it.
+- **What is read whole.** `world.json` (signals 1.6 MB, lanes 1.3, streets 0.8, water mains 0.8) and `grid.json` (2.1 MB) grow with
+  the area, and so does the time to start. Every signal is made at the start, because dispatch, jobs and the map look through all
+  of them. Water mains and the grid could go by region next, the way lanes do now.
+- **Lists that are gone through whole.** `Signals.refresh` looks at every signal twice a second. It wants the squares that
+  `Traffic` uses for streets.
+
+For four times the area (20 by 20 km), all of that and:
+
+- **Precision.** Past 8 km from the middle a position is only good to a millimeter: thin layers flicker and hands shake. The
+  origin has to move with the player. Everything that keeps a place as it is (jobs, saves, what goes over the network, shaders
+  that read world positions) would have to say which origin it means. This is the largest piece of work.
+- **Lane numbers over the network** are 16 bits, up to 32,767. There are 7,935 lanes now, so four times as many is just under it.
+- **The far view.** `far.bin` is one file with an index in `world.json`: 120 MB, which is fine, but the index should go into it.
+- **The plan.** River, freeway, rail and districts of a map are drawn for its size. A larger one needs a plan of its own, and
+  the build looks through all streets for some checks, so its time grows faster than the area.

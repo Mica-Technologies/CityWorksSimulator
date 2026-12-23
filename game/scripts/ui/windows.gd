@@ -649,6 +649,10 @@ func _calls(v: VBoxContainer) -> void:
 			row.add_child(_button(game.bikes.skip(), func() -> void:
 				close()
 				game.arrive(j.site, true)))
+		elif game.truck.too_high.distance_to(j.site.at) < 90.0 and not game.truck.can_reach(game.truck.too_high) and not game.bikes.by_bike():
+			row.add_child(_button("Move the truck there", func() -> void:
+				close()
+				game.bring_bucket(j.site.d.name, game.truck.too_high)))
 		row.add_child(_button("Stop the walk-through" if game.coach.on else "Walk me through it", func() -> void:
 			game.coach.turn(not game.coach.on)
 			if game.coach.on:
@@ -1043,10 +1047,15 @@ func _pause() -> void:
 		c.add_child(_words("\"%s\"" % j.text, 18))
 		for q: Array in game.work.checks():
 			c.add_child(UI.check(q[0], q[1]))
+		var after := game.keeper.promise()
+		if after != "":
+			c.add_child(_words(after, 18, UI.AMBER if "starts over" in after or "won't" in after else UI.MUTED))
 	c.add_child(_words(Keys.fill("{use}  use     {work}  longer work     {tablet}  tablet     {torch}  flashlight"), 17, UI.MUTED))
 
 
 # ---------------------------------------------------------------- the front page
+
+var _about: Label                   # what the trade in question is, below the cards
 
 const SIGNAL := ["Traffic signals", "signal", "Cabinets, timing and the heads over the road, at %d intersections.", "Open cabinets with the right key, read the monitor, trace the fault and fix it. Retime a street. Head out in the storm."]
 
@@ -1141,6 +1150,7 @@ func _short() -> bool:
 ## The way back to work, and every trade under the heading of its kind. There are more than fit: they scroll,
 ## and the foot stays. With little height all of it scrolls.
 func _front(v: VBoxContainer) -> void:
+	var page := v
 	var list: VBoxContainer = _scroll(v) if _short() else null
 	if list:
 		v = list
@@ -1153,6 +1163,9 @@ func _front(v: VBoxContainer) -> void:
 		b.custom_minimum_size.y = 58
 		v.add_child(b)
 		v.add_child(_words("%s. %s  %s" % [_trades().get(GameState.trade, SIGNAL)[0], last[0] + ".", last[1]], 18, UI.MUTED))
+		var left := game.keeper.waiting(game.crews.get(GameState.trade))
+		if left != "":
+			v.add_child(_words(left, 18, UI.TEXT))
 	else:
 		v.add_child(_words("Choose your trade. They all work in the same city, and each has its own career.", 20))
 	var trades := _trades()
@@ -1172,6 +1185,18 @@ func _front(v: VBoxContainer) -> void:
 			var title := UI.label(g, 19, UI.MUTED, true)
 			list.add_child(title)
 			_cards(list, view, title, groups[g], small, last.is_empty())
+	# So many cards have no room for words: what the one under the mouse or the keyboard is about stands below them.
+	_about = null
+	if small:
+		_about = _words("", 18)
+		_about.custom_minimum_size.y = 54
+		page.add_child(_about)
+		_tell_about(GameState.trade if trades.has(GameState.trade) else "signal")
+
+
+func _tell_about(t: String) -> void:
+	if is_instance_valid(_about):
+		_about.text = "%s. %s" % [_trades()[t][0], _blurb(t)]
 
 
 ## The cards of one kind of trade.
@@ -1205,6 +1230,9 @@ func _cards(list: VBoxContainer, view: ScrollContainer, title: Label, of: Array,
 			_asked = t
 			show_("title"), fresh and t == "signal")
 		c.add_child(open)
+		p.mouse_entered.connect(_tell_about.bind(t))
+		open.mouse_entered.connect(_tell_about.bind(t))
+		open.focus_entered.connect(_tell_about.bind(t))
 		# The keyboard brings the whole card into view, name and all, once the page has its size.
 		open.focus_entered.connect(func() -> void:
 			await get_tree().process_frame
@@ -1265,6 +1293,9 @@ func _trade_page(v: VBoxContainer, t: String) -> void:
 		v.add_child(_words(shut, 18, UI.AMBER))
 	if not story.is_empty():
 		v.add_child(UI.label("%s. %s" % story, 19))
+		var left := game.keeper.waiting(game.crews.get(t))
+		if left != "":
+			v.add_child(_words(left, 18, UI.MUTED))
 		list.append(_button("Continue this career", go.bind("continue"), true, "play"))
 	if fresh:
 		list.append(_button("New here? Start with the guided lessons", _teach.bind(t), true, "book"))
@@ -1339,4 +1370,7 @@ func _confirm_new() -> void:
 
 
 func _settings() -> void:
-	_hold.add_child(SettingsPage.new(func() -> void: show_(_was)))
+	var tools := {SIGNAL[0]: ["Hands", "Keys", "Meter"]}
+	for c: Crew in game.crews.values():
+		tools[c.title] = c.tools
+	_hold.add_child(SettingsPage.new(func() -> void: show_(_was), tools))
