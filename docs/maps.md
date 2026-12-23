@@ -25,6 +25,28 @@ Buildings the player can go into are optional too: `premises`, a list of `{ id, 
 door, number }`. The build finds each a level lot beside a street that runs east and west, levels it, keeps other
 buildings and trees off it and makes the drive. `plan` is a file in `game/data/life/sites`.
 
+## Bicycles
+
+`tools/world/bikes.mjs` gives streets their bicycle lanes. The kind follows from the class of the street, its
+speed and its traffic:
+
+| Kind | Where |
+|---|---|
+| lane | half of the minor arterials, and of the busier collectors in town |
+| buffered | a third of the minor arterials: a hatched strip beside the lane |
+| protected | streets named in `bikes.protected`: a strip and posts between the lane and the parked cars |
+| path | the street named in `bikes.path`: two ways behind a kerb, on the side `bikes.towards` points to |
+| shared | half of the quiet side streets at 25 mph: marks in the lane, no lane of its own |
+
+A map that leaves `bikes` out has no path and no protected street, and still gets the rest. The build puts in the
+dotted lines and green through junctions, boxes, two-stage turn boxes, detector marks and signs, and it widens the
+street where it has to. At a signal where no street leaves on its side the path gets bicycle faces. At the others it
+ends before the junction, and riders cross with the walk sign, because a green bicycle there would meet turning cars.
+
+Each edge of `world.json` that has a facility carries `bike`: its kind, its side, the line a rider follows each way,
+and the crosswalk to use where it stops short. A signal may carry `bikes` (faces), `bike` (their parent phases and
+least green) and `stages` (two-stage boxes).
+
 ## What the folder holds
 
 | File | |

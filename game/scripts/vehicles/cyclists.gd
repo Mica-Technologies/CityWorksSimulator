@@ -42,6 +42,7 @@ class Rider:
 	var lat := 0.0
 	var aside := 0.0                # how far to the right of its line it means to be
 	var around := false             # on its way round something that stays put
+	var walks := false              # by way of the sidewalk, since the cars left no room
 	var cruise := 5.0
 	var kind := "city"
 	var seed_ := 0
@@ -504,6 +505,8 @@ func _think(r: Rider) -> void:
 			if g < free:
 				free = g
 				lead = maxf(0.0, o.v * o.dir.dot(f))
+	var in_line := false
+	var blocks: Array[Vector2] = []     # how far to the side of its line each thing is, and the room it needs
 	for c in traffic.cars:
 		var to := c.pos - r.pos
 		if to.length_squared() > 400.0 or absf(to.y) > 3.0:
@@ -512,14 +515,17 @@ func _think(r: Rider) -> void:
 		var turned := c.dir.dot(f)
 		var half := (absf(turned) * c.length + absf(c.dir.dot(side)) * 1.9) * 0.5
 		var wide := (absf(c.dir.dot(side)) * c.length + absf(turned) * 1.9) * 0.5
+		if c.stopped > 6.0 and not r.link.is_empty() and ahead > -half - LONG and ahead - half < 5.0:
+			# Stuck in the middle of the junction, as like as not for this very rider.
+			var off := to.dot(side) + r.lat
+			blocks.append(Vector2(off, wide + WIDE + 0.25))
+			in_line = in_line or absf(off) < wide + WIDE + 0.15
 		if ahead > 0.0 and ahead - half < 12.0 and absf(to.dot(side)) < wide + WIDE + 0.12:
 			var g := maxf(0.0, ahead - half - LONG - 0.8)
 			if g < free:
 				free = g
 				lead = maxf(0.0, c.v * turned)
 	r.aside = 0.0
-	var in_line := false
-	var blocks: Array[Vector2] = []     # how far to the side of its line each thing is, and the room it needs
 	for o: Array in traffic.obstacles:
 		var to: Vector3 = o[0] - r.pos
 		if to.length_squared() > 225.0 or absf(to.y) > 3.0:
@@ -533,10 +539,11 @@ func _think(r: Rider) -> void:
 			blocks.append(Vector2(across + r.lat, size + WIDE + 0.35))
 			in_line = in_line or absf(across + r.lat) < size + WIDE + 0.3
 	r.around = in_line and (r.around or r.stopped > 3.0)
+	r.walks = r.around and (r.walks or r.stopped > 30.0)
 	if r.around:
 		# The nearest line that is clear of them all.
 		for k in 41:
-			var x := (k + 1) / 2 * (0.2 if k % 2 else -0.2)
+			var x := (k + 1) / 2 * (0.2 if k % 2 else -0.2) if not r.walks else k * 0.1
 			if not blocks.any(func(b: Vector2) -> bool: return absf(b.x - x) < b.y):
 				r.aside = x
 				break

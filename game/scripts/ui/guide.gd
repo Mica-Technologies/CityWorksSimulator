@@ -104,6 +104,12 @@ The timing sheet in the door pouch has the approved values."""],
 - A light that never goes out: a stuck card, or a loop that has gone open. If the light stays on with a good card, the loop is at fault.
 - Until a broken loop is cut in again: set that detector to FAILED (shelf 6-1, rack 5-1), and give its phase MIN or SOFT recall (shelf 2-3, rack 1-2) so that it is still served.
 - A push button that is stuck brings the walk every cycle. One that is dead never does."""],
+	["Bicycles", """- The path by the river has signals of its own: a small face beside the stop line, a larger one across the street, and a sign that says who they are for. Their lights show a bicycle.
+- They hang on an output channel of their own, one of 13 to 16. The CHANNELS page says which. They are green with phases 2 and 6, and the monitor watches them like any other face.
+- A dead module changes like one in a car signal, but from the walk: no bucket. Take a bicycle module, not a ball.
+- A rider needs longer than a car to get going and across. BIKE MN on the phase times page is the least green once a rider has been seen. The database check says when it is too short.
+- The small bicycle on the road with lines round it marks where to wait to be seen.
+- Green boxes ahead of the cars let riders wait in front. Nobody turns right on red there. A box off to the side is for a left turn in two stages: over with one green, on with the next."""],
 	["In the bucket", """- Put the truck within 40 feet of the head and set out cones first.
 - Aim at a lens and hold F to take a module out. Fit the new one the same way.
 - A head knocked round can be aimed again by hand: hold F on its body.

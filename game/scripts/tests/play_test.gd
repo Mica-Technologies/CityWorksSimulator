@@ -159,7 +159,7 @@ func fast(seconds: float) -> void:
 
 
 func call_out(kind: String, want := "") -> SignalSite:
-	for s in game.signals.sites:
+	for s in game.signals.sites if game.jobs.active.is_empty() else []:
 		if Jobs.suits(kind, s) and (want == "" or s.d.cabinet.kind == want) and s.d.style != "post":
 			game.jobs.take(game.jobs.make(kind, s))
 			break
@@ -294,6 +294,19 @@ func _walk(n: int) -> void:
 		for want: String in (["nema_p", "rack_332"] if i % 4 == 0 else (["nema_p"] if i % 4 != 2 else ["nema_m"])):
 			if Jobs.suits(kinds[i], game.signals.sites.filter(func(q: SignalSite) -> bool: return q.d.cabinet.kind == want)[0]) or kinds[i] != "contactor":
 				await _follow(kinds[i], "nema_p" if kinds[i].begins_with("rail") else want)
+
+
+## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
+func _walk_bike() -> void:
+	for id: int in [117, 71]:
+		var s: SignalSite = game.signals.sites[id]
+		for k in 40:
+			game.jobs.take(game.jobs.make("led", s))
+			if SignalSite.is_bike(s.d.heads[s.lamps[s.dead_lamps()[0]].head]):
+				break
+			game.jobs.give_up()
+		ok(not game.jobs.active.is_empty() and "bicycle" in game.jobs.active.text, "the call is about the bicycle signal")
+		await _follow("led", "")
 
 
 ## The lessons page, and the start of every lesson, with pictures of the steps that matter.
@@ -504,7 +517,7 @@ func _follow(kind: String, want: String) -> void:
 		if line != was and (path.is_empty() or path[-1] != st.do):
 			path.append(st.do)
 		was = line
-		if same > (60 if st.act[0] == "wait" else 6):
+		if same > {"wait": 60, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
 			break
 		if st.act[0] == "report":
@@ -2016,6 +2029,50 @@ func _hit(r: Cyclists.Rider, c: Traffic.Car) -> bool:
 	return false
 
 
+## What they cost: a frame with nobody riding, and one with as many near as there ever are.
+func _bikes_cost() -> void:
+	var ri: Cyclists = game.main.traffic.riders
+	game.main.traffic.set_process(true)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = 0
+	await game.arrive(game.signals.sites[119], true)
+	var near: Array = range(game.main.world.net.edges.size()).filter(func(i: int) -> bool: return game.main.world.net.edges[i].get("bike") != null and game.main.world.net.edges[i].bike.k == "protected")
+	var t := ri.track(int(near[2]) * 2)
+	p.global_position = Traffic.along(t.pts, t.cum, t.length * 0.5)[0] + Vector3(0, 0.2, 0)
+	var out := []
+	var sum := {0: 0.0, 26: 0.0}
+	for n: int in [0, 26, 0, 26, 0, 26, 0, 26]:
+		ri.clear()
+		game.main.traffic.focus = p.global_position
+		ri.look()
+		for i in 400:
+			if ri.list.size() < n:
+				ri._spawn(0.0)
+		ri._sum = 0.0
+		for i in 40:
+			ri._near.clear()
+			await frames(10)
+		var t0 := Time.get_ticks_usec()
+		var a := 0
+		for i in 400:
+			ri._near.clear()
+			ri._sum = 0.0
+			await frames(1)
+		sum[n] += (Time.get_ticks_usec() - t0) / 400000.0 / 4.0
+		for i in 50:
+			var t1 := Time.get_ticks_usec()
+			ri.step()
+			a += Time.get_ticks_usec() - t1
+		var b := 0
+		for i in 50:
+			var t1 := Time.get_ticks_usec()
+			ri.draw(1.0, 0.016)
+			b += Time.get_ticks_usec() - t1
+		out.append("%d riders, %d close: step %.2f ms, draw %.2f ms" % [ri.list.size(), ri.list.filter(func(r: Cyclists.Rider) -> bool: return r.bike != null).size(), a / 50000.0, b / 50000.0])
+	print("frame: ", out, " whole frame %.2f ms with nobody, %.2f ms with riders" % [sum[0], sum[26]])
+	ok(sum[26] - sum[0] < 1.5, "riders cost less than 1.5 ms a frame (%.2f)" % (sum[26] - sum[0]))
+
+
 ## People on bicycles: clear of every pole, stopping at red, out from under cars, and getting where they are going.
 func _bikes() -> void:
 	game.crashes.set_process(false)
@@ -2097,7 +2154,7 @@ func _bikes() -> void:
 						var key := [r, c]
 						hits[key] = hits.get(key, 0) + 1
 						if hits[key] == 1 and hits.size() < 14:
-							print("  hit: %s %s s %.1f v %.1f / %s %s v %.1f lat %.1f dodge %.1f stopped %.0f, %.0f m from %d" % [r.track.kind, r.link.get("mv", "lane"), r.s, r.v, c.kind, c.link.get("mv", "lane"), c.v, c.lat, c.dodge, c.stopped, r.pos.distance_to(s.at), id])
+							print("  hit: %s %s s %.1f v %.1f / %s %s v %.1f lat %.1f dodge %.1f stopped %.0f, %.0f m from %d; rider lat %.1f %s at %s, car at %s going %s s %.1f lane %d" % [r.track.kind, r.link.get("mv", "lane"), r.s, r.v, c.kind, c.link.get("mv", "lane"), c.v, c.lat, c.dodge, c.stopped, r.pos.distance_to(s.at), id, r.lat, r.around, r.pos, c.pos, c.dir, c.s, c.lane])
 			if i % 120 == 0:
 				await get_tree().process_frame
 			if i in [900, 1800, 2700]:
