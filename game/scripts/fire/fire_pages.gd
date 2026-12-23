@@ -89,7 +89,7 @@ func _active(b: VBoxContainer) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	if far(j.place) > 60.0:
-		row.add_child(w._button("Skip the drive", func() -> void:
+		row.add_child(w._button(game.bikes.skip(), func() -> void:
 			w.close()
 			game.visit(j.place, true)))
 	row.add_child(w._button("Call the station", go.bind("Phone"), false, "sound"))

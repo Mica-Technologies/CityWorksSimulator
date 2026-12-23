@@ -11,7 +11,6 @@ var game: Game
 var bike := WorkBike.new()
 var racks := {}                     # place id -> [where, the way out of it]
 var home := ""                      # the shop it belongs to
-var _trade := ""
 var _me := Cyclists.Rider.new()
 var _others := {}                   # another player's id -> their Cyclists.Rider
 var _t := 0.0
@@ -129,9 +128,19 @@ func bring_home() -> void:
 		_stand()
 
 
-## Stands it beside whoever has just come somewhere on it.
+## Stands it beside whoever has just come somewhere on it. At its own shop it goes in the rack, and they get off there.
 func leave_at(at: Vector3, heading: Vector3) -> void:
+	var p: Premises.Place = game.main.premises.find(home)
+	if p and p.ready and racks.has(home) and p.gap(at) < 2.0:
+		_stand()
+		game.player.global_position = bike.beside()
+		return
 	bike.put(at, heading)
+
+
+## What the button that leaves out the way there is called.
+func skip() -> String:
+	return "Skip the ride" if by_bike() else "Skip the drive"
 
 
 ## Whether a trip from here goes by bicycle: riding it, or standing by it with the truck somewhere else.
@@ -151,6 +160,9 @@ func to_truck() -> void:
 func at_stock() -> bool:
 	if bike.global_position.distance_to(game.truck.global_position) < 12.0:
 		return true
+	# Where the parts room is kept count of, it is the truck's own parts that go in the bag.
+	if game.shop_day.on() and not game.shop_day.truck_in():
+		return false
 	var p: Premises.Place = game.main.premises.find(home)
 	return p != null and p.gap(bike.global_position) < 6.0
 
@@ -164,14 +176,6 @@ func says(j: Dictionary) -> String:
 ## A bicycle on its stand in the road is something to go round.
 func obstacles() -> Array:
 	return [] if bike.stowed or bike.rider else [[bike.global_position, 0.6, true]]
-
-
-func _process(delta: float) -> void:
-	if game == null or not game.started:
-		return
-	if _trade != game.trade:
-		_trade = game.trade
-		bring_home()
 
 
 func _physics_process(delta: float) -> void:

@@ -97,7 +97,7 @@ func _active(b: VBoxContainer) -> void:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
 	if crew.far(j) > 60.0:
-		row.add_child(w._button("Skip the drive", func() -> void:
+		row.add_child(w._button(game.bikes.skip(), func() -> void:
 			w.close()
 			crew.go_to(j)))
 	for a: Array in crew.actions(j):

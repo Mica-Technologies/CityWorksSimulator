@@ -46,7 +46,7 @@ static func low(type: String) -> String:
 
 
 static func title(item: Dictionary) -> String:
-	return PARTS[item.type][0] + ("" if item.new else " (taken out)")
+	return PARTS[item.type][0] + ("" if item.new else (" (taken out)" if not item.has("tested") else (" (tested, good)" if item.tested else " (tested, bad)")))
 
 
 static func load_up(type: String) -> bool:

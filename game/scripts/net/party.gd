@@ -368,6 +368,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			if host and str(data[0]).get_extension() == "json" and str(data[0]) == str(data[0]).get_file():
 				Saves.write("user://" + str(data[0]), str(data[1]))
 		"task": game.sent_task(_name(from), data)
+		"desk": game.dispatch.link.heard(from, data)
 
 
 func _name(id: int) -> String:
@@ -614,7 +615,7 @@ func _clock(d: Array) -> void:
 
 ## I have changed something at this signal: for a moment I am right about it, and everybody is told.
 func touch(s: SignalSite) -> void:
-	if on and s:
+	if on and s and s.id >= 0:
 		_mine[s.id] = now() + 1.6
 		_dirty[s.id] = true
 
@@ -1003,6 +1004,8 @@ func _say_books() -> void:
 	if not helps():
 		var open := []
 		for j: Dictionary in game.work.open:
+			if j.has("desk"):
+				continue        # dispatch gave it to me alone
 			if not j.has("uid"):
 				j.uid = randi()
 			var w: Variant = _wrap(j)

@@ -462,7 +462,7 @@ func _slow() -> void:
 	var s := []
 	if GameState.help >= 1:
 		if pl.truck:
-			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), "tablet"]]
+			s = [[Keys.title("forward") + " " + Keys.title("back"), "drive, brake"], [Keys.title("jump"), "hard brake"], [Keys.title("use"), "get out"], [Keys.title("tablet"), game.devices.at_hand()]]
 		elif pl.bike:
 			s = [[Keys.title("forward") + " " + Keys.title("back"), "pedal, brake"], [Keys.title("run"), "pedal hard"], [Keys.title("work"), "bell"], [Keys.title("use"), "get off"], [Keys.title("phone"), "phone"]]
 		elif pl.close_up:
@@ -472,7 +472,7 @@ func _slow() -> void:
 		elif not pl.perch.is_empty():
 			s = [[Keys.title("down"), "come down"], ["%s %s %s %s" % [Keys.title("forward"), Keys.title("left"), Keys.title("back"), Keys.title("right")], "move the bucket"], ["%s %s" % [Keys.title("jump"), Keys.title("crouch")], "up, down"], ["%s %s %s" % [Keys.title("hands"), Keys.title("keys"), Keys.title("meter")], "tools"], ["Wheel", "choose a part"]]
 		else:
-			s = [[Keys.title("tablet"), "tablet"], [Keys.title("next_key"), "next key"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
+			s = [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("next_key"), "next key"], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 			if game.crew:
 				s.remove_at(1)
 		if not j.is_empty() and not game.helper.on:

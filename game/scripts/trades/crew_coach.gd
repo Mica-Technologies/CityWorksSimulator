@@ -97,7 +97,7 @@ func _add(id: String, done: bool, act: Array, do: String, why := "", know := "",
 
 ## Drives up, if they are not there yet.
 func _drive(near := 45.0) -> void:
-	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you straight there.", "", crew.spot(_job).at)
+	_add("drive", crew.far(_job) < near, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"%s\" on the job page takes you straight there." % game.bikes.skip(), "", crew.spot(_job).at)
 
 
 ## Takes a part from the vehicle, unless it is in the bag or already fitted.
