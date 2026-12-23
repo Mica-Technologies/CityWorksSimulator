@@ -8,6 +8,7 @@ const RUN := 5.2
 const EYE := 1.68
 
 var cam := Camera3D.new()
+var smooth := Smooth.make(self, false)
 var truck: Truck = null             # when driving
 var bike: WorkBike = null           # when riding
 var perch := {}                     # when in the bucket: {at, site}
@@ -267,7 +268,6 @@ func _physics_process(delta: float) -> void:
 	_climb(want, delta)
 	move_and_slide()
 	var pace := Vector2(velocity.x, velocity.z).length()
-	_bob += pace * delta * 1.75
 	_step_t += pace * delta
 	if _step_t > (1.5 if not fast else 2.1) and is_on_floor():
 		_step_t = 0.0
@@ -307,6 +307,9 @@ func _process(delta: float) -> void:
 	else:
 		if close_up:
 			step_back()
+		if not perch.is_empty():
+			global_position = perch.at    # the bucket moves in every picture
+		_bob += Vector2(velocity.x, velocity.z).length() * delta * 1.75
 		_eye = lerpf(_eye, 0.95 if low else EYE, minf(1.0, delta * 9.0))
 		var rest := global_transform * Transform3D(Basis(Vector3.RIGHT, _pitch), Vector3(sin(_bob) * 0.018, _eye + absf(cos(_bob)) * 0.022 - 0.02, 0))
 		cam.global_transform = _from.interpolate_with(rest, k) if _blend < 1.0 else rest
@@ -319,9 +322,10 @@ func _process(delta: float) -> void:
 
 
 func _ride() -> void:
+	# The eyes last: they go along when the player is moved.
+	global_position = truck.global_position
 	var b := truck.global_basis * Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _pitch)
 	cam.global_transform = Transform3D(b.orthonormalized(), truck.global_transform * truck.eyes)
-	global_position = truck.global_position
 
 
 func _find() -> void:

@@ -39,6 +39,8 @@ func _go() -> void:
 		game.windows.show_("lessons")
 		await key(KEY_ESCAPE)
 		ok(game.windows.open_ == "title", "Escape does the same")
+	elif part == "saving":
+		await SavePlay.new(self).call_()
 	elif part.begins_with("radio"):
 		GameState.trade = "radio"
 		await game.begin("practice")
@@ -89,6 +91,10 @@ func _go() -> void:
 		GameState.trade = GameState.args.get("trade", GameState.trade)
 		await game.begin("practice")
 		await NeedsPlay.new(self).call_()
+	elif part == "fuel":
+		GameState.trade = GameState.args.get("trade", GameState.trade)
+		await game.begin("practice")
+		await FuelPlay.new(self).call_()
 	elif part.begins_with("paving"):
 		GameState.trade = "paving"
 		await game.begin("practice")
@@ -118,6 +124,11 @@ func _go() -> void:
 	elif part == "ride":
 		await game.begin("practice")
 		await RidePlay.new(self).call_()
+	elif part == "drive":
+		await game.begin("practice")
+		if DisplayServer.get_name() != "headless":
+			await _drive()
+		await DriveTest.new(self).call_()
 	elif part == "shop":
 		await ShopPlay.new(self).call_()
 	elif part == "bases":
@@ -1181,16 +1192,13 @@ func _input_() -> void:
 	# Saving and restoring a career.
 	GameState.automated = false
 	game.jobs.practice = false
-	var had := FileAccess.file_exists(Jobs.FILE)
-	if had:
-		print("a career is saved here already: left alone")
-	else:
-		game.jobs.money = 4321.0
-		game.jobs.done_count = 5
-		game.jobs.save()
-		game.jobs.money = 0.0
-		ok(game.jobs.restore() and game.jobs.money == 4321.0 and game.jobs.done_count == 5, "a career comes back")
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(Jobs.FILE))
+	SavePlay.aside()
+	game.jobs.money = 4321.0
+	game.jobs.done_count = 5
+	game.jobs.save()
+	game.jobs.money = 0.0
+	ok(game.jobs.restore() and game.jobs.money == 4321.0 and game.jobs.done_count == 5, "a career comes back")
+	SavePlay.done()
 	GameState.automated = true
 
 
@@ -2016,13 +2024,15 @@ func _drive() -> void:
 	p.global_position = game.truck.global_position + game.truck.global_basis.x * -2.0
 	game.truck.get_in(p)
 	var from := game.truck.global_position
-	var low := 999.0
+	# Through any car in the way, which is none of its fault.
+	game.truck.collision_mask = 1
+	Input.action_press("forward")
 	for i in 240:
-		game.truck.drive(1.0 / 60.0, 1.0, 0.0, false)
 		await get_tree().physics_frame
-		low = minf(low, Engine.get_frames_per_second())
 		if i == 150:
 			await pic("drive")
+	Input.action_release("forward")
+	game.truck.collision_mask = 3
 	print("drove %.0f m, %.0f mph" % [from.distance_to(game.truck.global_position), game.truck.speed * 2.237])
 	ok(from.distance_to(game.truck.global_position) > 15.0, "the truck drives")
 	game.truck.speed = 0.0
