@@ -11,6 +11,7 @@ const CRAWL := 2.2                  # metres a second: slower than this they may
 const TABLE := 16.0                 # a sit-down lunch
 const SHOPS := {"cooler": "drinks", "gondola": "food", "kitchenette": "hot", "checkout": "till"}
 const CLOTHS := ["napkin", "green", "blue", "terracotta"]
+const STORES := ["corner_store", "fuel_station"]
 const WALLS := ["brick", "brick_tan", "brick_brown"]
 
 var game: Game
@@ -231,7 +232,7 @@ func _far(p: Premises.Place) -> float:
 func nearest() -> Premises.Place:
 	var out: Premises.Place = null
 	for p: Premises.Place in game.main.premises.places:
-		if p.d.plan == "corner_store" and (out == null or _far(p) < _far(out)):
+		if p.d.plan in STORES and (out == null or _far(p) < _far(out)):
 			out = p
 	return out
 
@@ -511,7 +512,7 @@ static func paint(p: Premises.Place) -> void:
 ## What can be had in a building that has just been built.
 func _fit(p: Premises.Place) -> void:
 	_things = _things.filter(func(u: Variant) -> bool: return is_instance_valid(u))
-	var store: bool = p.d.plan == "corner_store"
+	var store: bool = p.d.plan in STORES
 	for q: Dictionary in p.map.get("props", []):
 		var u: Usable = null
 		var m: String = q.get("model", "")

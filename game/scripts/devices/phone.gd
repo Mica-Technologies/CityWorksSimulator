@@ -11,7 +11,7 @@ extends Handheld
 
 const SCREEN := Vector2(0.0665, 0.144)
 const PIXELS := Vector2i(430, 932)
-const APPS := [["Jobs", "report"], ["Map", "map"], ["Messages", "message"], ["Calls", "phone"], ["Weather", "cloud"], ["Money", "wallet"], ["You", "person"], ["Camera", "camera"], ["Light", "lightbulb"]]
+const APPS := [["Jobs", "report"], ["Map", "map"], ["Messages", "message"], ["Calls", "phone"], ["Weather", "cloud"], ["Money", "wallet"], ["You", "person"], ["Fuel", "fuel"], ["Camera", "camera"], ["Light", "lightbulb"]]
 
 ## Newest first: {from, text, at, unread}.
 static var inbox: Array[Dictionary] = []
@@ -171,6 +171,7 @@ func show_app(name_: String) -> void:
 		"Weather": _weather(v)
 		"Money": _money(v)
 		"You": _you(v)
+		"Fuel": _fuel(v)
 		"Camera": _camera(v)
 	# The bar at the foot: a long press-free way home, as on a real one.
 	var foot := Button.new()
@@ -301,7 +302,7 @@ func _home(v: VBoxContainer) -> void:
 	g.add_theme_constant_override("v_separation", 18)
 	v.add_child(g)
 	for q: Array in APPS:
-		if q[0] == "You" and not game.upkeep.on():
+		if q[0] == "You" and not game.upkeep.on() or q[0] == "Fuel" and not game.fueling.on():
 			continue
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -462,6 +463,12 @@ func _you(v: VBoxContainer) -> void:
 	_title(v, "You")
 	if game.upkeep.on():
 		NeedsPage.you(game.upkeep, _scroll(v), show_app.bind("You"), put_away, true)
+
+
+func _fuel(v: VBoxContainer) -> void:
+	_title(v, "Fuel")
+	if game.fueling.on():
+		FuelPage.show(game.fueling, _scroll(v), put_away)
 
 
 func _camera(v: VBoxContainer) -> void:

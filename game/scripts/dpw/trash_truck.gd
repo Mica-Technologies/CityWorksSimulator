@@ -28,7 +28,6 @@ var p: Dictionary
 var fleet := 0
 var dirt := 0.35
 var wear := 0.0
-var fuel := 1.0
 var beacon_on := false
 var backing := false
 var route_node: Node3D              # where loose things are put; the truck's parent when not set
@@ -807,8 +806,6 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	# The heavier it is, the longer it takes to go and to stop.
 	var heavy := packer.gross() / float(p.kg)
 	var most := top_speed()
-	if fuel <= 0.0:
-		gas = 0.0
 	if packer.air < 60.0:
 		brake = true
 	if brake:
@@ -850,7 +847,6 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			wear += absf(speed) * 0.01
 		speed *= 0.2
 	packer.speed = absf(speed)
-	fuel = maxf(0.0, fuel - delta * (0.000006 + absf(speed) * 0.0000016) * heavy)
 	spin -= speed * delta / TrashModels.TYRE
 	for w in rig.wheels:
 		var e := 1.0

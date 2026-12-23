@@ -742,13 +742,12 @@ func _bring_back(d: Dictionary) -> void:
 		truck.wear = float(state[driving].wear)
 
 
-## A night in the workshop: washed, greased, filled up.
+## A night in the workshop: washed and greased.
 func morning() -> void:
 	super()
 	for k: String in state:
 		state[k].wear = maxf(0.05, float(state[k].wear) - 0.06)
 	truck.wear = float(state[driving].wear)
-	truck.fuel = 1.0
 	if active.is_empty():
 		truck.packer.kg = 0.0
 		truck.packer.m3 = 0.0
