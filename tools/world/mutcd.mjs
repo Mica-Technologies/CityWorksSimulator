@@ -33,7 +33,7 @@ export function check(sig) {
 		const thruLanes = ap.lanes.filter((l) => l.mv.includes('T'));
 		const main = f.filter((q) => (ap.thru ? CIRCULAR.has(q.type) : true) && !q.extra);
 		// 4D.05: two primary faces for the through (or major turning) movement.
-		if (main.length < 2 && !(ap.lanes.length === 1 && !ap.thru)) say('must', '4D.05', ap, `${main.length} primary faces`);
+		if (main.length < 2) say('must', '4D.05', ap, `${main.length} primary faces`);
 		// Table 4D-1.
 		const n = thruLanes.length;
 		if (fast && ap.thru) {
@@ -43,7 +43,7 @@ export function check(sig) {
 		// 4D.07: one face within 20 degrees of the approach, seen from 10 ft behind the stop line,
 		// and the same one 40 to 180 ft beyond it.
 		const near = f.some((q) => q.along < 30);          // then farther than 180 ft is allowed
-		const good = main.filter((q) => q.along >= 40 && (q.along <= 180 || near) && Math.abs(q.o - mid) / FT <= (q.along + 10) * Math.tan(20.5 * Math.PI / 180));
+		const good = main.filter((q) => q.along >= 40 && (q.along <= 180 || near) && Math.abs(q.o - mid) / FT <= (q.along + 10) * Math.tan(20 * Math.PI / 180));
 		if (!good.length) say('must', '4D.07/08', ap, `no face in the cone: ${main.map((q) => `${q.along.toFixed(0)} ft on, ${((q.o - mid) / FT).toFixed(0)} ft over`).join('; ')}`);
 		else if (good.length < 2 && ap.lanes.length > 1) say('should', '4D.07', ap, 'only one face in the cone');
 		// Massachusetts: overhead faces for three lanes or two through lanes (4D.05, 06A), and no through face
@@ -54,7 +54,7 @@ export function check(sig) {
 		const s = [...f].filter((q) => !q.extra).sort((a, b) => a.o - b.o);
 		for (let i = 1; i < s.length; i++) {
 			const gap = (s[i].o - s[i - 1].o - (s[i - 1].type === 'doghouse' ? 0.18 : 0) - (s[i].type === 'doghouse' ? 0.18 : 0)) / FT;
-			if (gap < 7.95) say(CIRCULAR.has(s[i].type) && CIRCULAR.has(s[i - 1].type) ? 'must' : 'should', '4D.07', ap, `faces ${gap.toFixed(1)} ft apart (${s[i - 1].type}, ${s[i].type})`);
+			if (gap < 7.995) say(CIRCULAR.has(s[i].type) && CIRCULAR.has(s[i - 1].type) ? 'must' : 'should', '4D.07', ap, `faces ${gap.toFixed(1)} ft apart (${s[i - 1].type}, ${s[i].type})`);
 		}
 		const posts = main.filter((q) => q.mount === 'post');
 		if (ap.thru && main.length === posts.length && !(posts.some((q) => q.o > Math.max(...os)) && posts.some((q) => q.o < Math.min(...os)))) say('must', '4D.07', ap, 'post faces not one each side');
@@ -62,6 +62,7 @@ export function check(sig) {
 			const half = SIZE[q.type][0] / 2;
 			if (q.mount !== 'post' && (q.cy - half) / FT < 15) say('must', '4D.09', ap, `${q.type} ${((q.cy - half) / FT).toFixed(1)} ft over the road`);
 			if (q.mount === 'post' && (q.cy - 0.52) / FT < 8) say('must', '4D.09', ap, 'post face under 8 ft');
+			if (q.mount === 'post' && (q.cy + 0.52) / FT > 19) say('must', '4D.09', ap, 'post face over 19 ft');
 			const top = (q.cy + half) / FT, lim = q.along >= 53 ? 25.6 : 21 + (q.along - 40) * 4.6 / 13;
 			if (q.mount !== 'post' && q.along >= 40 && top > lim + 0.05) say('should', '4D.09', ap, `top at ${top.toFixed(1)} ft, ${q.along.toFixed(0)} ft away`);
 			if (q.along > 180 && !near) say('must', '4D.08', ap, `face ${q.along.toFixed(0)} ft away and none on the near side`);
