@@ -881,7 +881,7 @@ func _process(delta: float) -> void:
 	_cab_light.light_energy = lerpf(0.55, 0.06, GameState.night)
 	if driver:
 		_sit()
-		_dash.text = "%2d mph\n%s\nLIGHTS %s" % [int(absf(speed) * 2.237), "BED OUT" if not flat() else ("LOADED" if not cargo.is_empty() else "EMPTY"), "ON" if lights else "OFF"]
+		_dash.text = "%2d mph  FUEL %d%%\n%s\nLIGHTS %s" % [int(absf(speed) * 2.237), roundi(fuel * 100.0), "BED OUT" if not flat() else ("LOADED" if not cargo.is_empty() else "EMPTY"), "ON" if lights else "OFF"]
 
 
 func _sit() -> void:

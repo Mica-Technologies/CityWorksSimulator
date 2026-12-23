@@ -526,7 +526,7 @@ func _process(delta: float) -> void:
 	_cab_light.light_energy = lerpf(0.55, 0.06, GameState.night)
 	if driver:
 		_sit()
-		_dash.text = "%2d mph %s\nSALT %d\n%s" % [int(absf(speed) * 2.237), {"up": "UP", "float": "FLT", "press": "DWN"}[blade], RATES[rate] if spreading else 0, "%d lb" % int(hopper)]
+		_dash.text = "%2d mph %s\nFUEL %d%%\nSALT %d\n%s" % [int(absf(speed) * 2.237), {"up": "UP", "float": "FLT", "press": "DWN"}[blade], roundi(fuel * 100.0), RATES[rate] if spreading else 0, "%d lb" % int(hopper)]
 
 
 func _levers(delta: float) -> void:

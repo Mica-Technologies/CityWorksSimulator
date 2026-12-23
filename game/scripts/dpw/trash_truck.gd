@@ -1146,7 +1146,7 @@ func _read_out(delta: float) -> void:
 		_panel.text = "%4d psi\n%3d%% body\n%s" % [int(packer.psi / 10.0) * 10, int(minf(1.0, packer.full()) * 100.0), "STOP" if packer.stop else ("PUMP OFF" if not packer.pto else (packer.cycle.to_upper() if packer.cycle != "" else "READY"))]
 		_needle.rotation.x = -deg_to_rad(lerpf(-130.0, 130.0, clampf(packer.psi / 3000.0, 0.0, 1.0)))
 	if _dash:
-		_dash.text = "%2d mph  %4d rpm\n%5.1f t gross\n%5.1f t load\n%s" % [int(absf(speed) * 2.237), int(packer.rpm + absf(speed) * 45.0), packer.gross() / 1000.0, packer.load_kg() / 1000.0, "  ".join(w.map(func(q: Array) -> String: return q[0])) if not w.is_empty() else ("PUMP ON  %d psi" % int(packer.psi) if packer.pto else "PUMP OFF")]
+		_dash.text = "%2d mph  %4d rpm\nFUEL %3d%%\n%5.1f t gross\n%5.1f t load\n%s" % [int(absf(speed) * 2.237), int(packer.rpm + absf(speed) * 45.0), roundi(fuel * 100.0), packer.gross() / 1000.0, packer.load_kg() / 1000.0, "  ".join(w.map(func(q: Array) -> String: return q[0])) if not w.is_empty() else ("PUMP ON  %d psi" % int(packer.psi) if packer.pto else "PUMP OFF")]
 		_dash.modulate = Color(1.0, 0.42, 0.25) if not w.is_empty() else Color(0.55, 0.92, 1.0)
 
 

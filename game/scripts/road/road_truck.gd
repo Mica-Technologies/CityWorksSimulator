@@ -536,7 +536,7 @@ func _process(delta: float) -> void:
 	_cab_light.light_energy = lerpf(0.55, 0.06, GameState.night)
 	if driver:
 		_sit()
-		_dash.text = "%2d mph\nBOARD %s\nBOX %s" % [int(absf(speed) * 2.237), mode.to_upper(), "%d F" % int(HOT_AT * 1.8 + 32.0) if hot else "EMPTY"]
+		_dash.text = "%2d mph  FUEL %d%%\nBOARD %s\nBOX %s" % [int(absf(speed) * 2.237), roundi(fuel * 100.0), mode.to_upper(), "%d F" % int(HOT_AT * 1.8 + 32.0) if hot else "EMPTY"]
 
 
 func _sit() -> void:

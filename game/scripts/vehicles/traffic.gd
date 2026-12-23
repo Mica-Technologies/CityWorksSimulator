@@ -800,6 +800,11 @@ func _think(c: Car) -> void:
 			var a: Car = c.link.cars[i - 1]
 			gap = a.s - a.length - c.s
 			lead_v = a.v
+		elif c.link.has("hold"):
+			# In at a fuel station, see FuelGuests: to the pump, and then to the edge of the street.
+			if c.link.hold < 900.0:
+				gap = maxf(0.3, c.link.hold - c.s + GAP - 0.4)
+				lead_v = 0.0
 		else:
 			var q := lane(c.link.to)
 			if not q.cars.is_empty():
@@ -881,6 +886,8 @@ func _think(c: Car) -> void:
 		top = minf(top, FlagZone.CRAWL)
 	elif rule and rule.beside(c.s):
 		c.dodge = 0.0
+	elif c.link.has("hold"):
+		c.dodge = 0.0       # no way round anything between the pumps
 	elif not c.beacon:
 		_make_way(c, stays)
 		if c.dodge != 0.0:
@@ -1264,7 +1271,7 @@ func _move(c: Car, index: int) -> void:
 		w.cars.erase(c)
 		_on_node[w.node].erase(c)
 		c.link = {}
-		c.s -= w.length
+		c.s += float(w.get("enter", 0.0)) - w.length
 		c.lane = w.to
 		_hold(c, nose)
 		var l := lane(c.lane)

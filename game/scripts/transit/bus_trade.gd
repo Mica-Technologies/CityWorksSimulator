@@ -745,7 +745,7 @@ func _show() -> void:
 	if p in ["out", "run"]:
 		var s := sheet.current()
 		var late := behind()
-		out.append("%s  %s" % [sheet.number, Hud.clock(sheet.leave + active.info.t)])
+		out.append("%s  %s  FUEL %d%%" % [sheet.number, Hud.clock(sheet.leave + active.info.t), roundi(bus.fuel * 100.0)])
 		out.append("Next: " + str(s.name).replace(" at ", "\nat "))
 		out.append("Due %s%s" % [Hud.clock(sheet.leave + float(s.t)), " TP" if s.timepoint else ""])
 		var hold := sheet.hold(active.info.t)
@@ -760,7 +760,7 @@ func _show() -> void:
 			out.append("STOP REQUESTED")
 		bus.rig.sign_(sheet.number, sheet.to, str(s.name))
 	elif p in ["lay", "end"]:
-		out.append("NOT IN SERVICE")
+		out.append("NOT IN SERVICE  FUEL %d%%" % roundi(bus.fuel * 100.0))
 		bus.rig.sign_("", "NOT IN SERVICE")
 	bus.show_text("\n".join(out), bad)
 
