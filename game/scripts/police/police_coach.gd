@@ -299,7 +299,7 @@ func _scene() -> void:
 		return
 	if not i.hauled and c._most_out() < PoliceTrade.FLARES:
 		if _hold("flare", "They warn drivers before they reach your car."):
-			_add("set", false, ["put"], "Lay a flare on the road. %d to go." % (PoliceTrade.FLARES - c._most_out()), "In a slant, so that it leads them round.", "", _behind(c._most_out()))
+			_add("set", false, ["put"], "Lay a flare on the road. %d to go." % (PoliceTrade.FLARES - c._most_out()), "In a slant, so it leads them around.", "", _behind(c._most_out()))
 		return
 	if c.hands.held != "" and not (c.hands.held == "wheel" and c.active.kind == "crash" and i.measured.size() < 2):
 		if not i.hauled:

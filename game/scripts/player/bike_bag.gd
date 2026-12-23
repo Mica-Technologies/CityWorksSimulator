@@ -127,10 +127,10 @@ static func clear_hands() -> String:
 	var room := ROOM - used()
 	for q in Kit.carried:
 		if size(q.type) == 0:
-			return "The %s will not fit in the bike's bag. Put it back in the truck, or drive." % Kit.low(q.type)
+			return "The %s won't fit in the bike's bag. Put it back in the truck, or drive." % Kit.low(q.type)
 		room -= size(q.type)
 	if room < 0:
-		return "The bike's bag is too full for what you are carrying."
+		return "The bike's bag is too full for what you're carrying."
 	while not Kit.carried.is_empty():
 		stow(0)
 	return ""

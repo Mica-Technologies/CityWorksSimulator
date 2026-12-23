@@ -95,7 +95,7 @@ const TREAT := {
 	"collar": ["Hold the neck still and fit a collar", "collar", "splints", "Your partner holds the head still while the collar goes on.", 25, "Before anybody moves them"],
 	"cold": ["Cold pack on the injury", "cold", "splints", "The cold pack is on.", 8, "20 minutes, over a cloth"],
 	"cool": ["Cool them down", "cold", "splints", "Cold packs at the neck, armpits and groin, and the windows open.", 20, "Until they are under 102 °F"],
-	"blanket": ["Warm them up", "blanket", "splints", "Wet jacket off, warm blanket round them. Gently.", 15, "Handle gently"],
+	"blanket": ["Warm them up", "blanket", "splints", "Wet jacket off, warm blanket around them. Gently.", 15, "Handle gently"],
 	"snack": ["Give them something to drink and eat", "snack", "drugs", "They sip it slowly.", 15, "Only if they are wide awake"],
 	"stand": ["Help them up", "", "", "Bend your knees, on three. They are up, and steady on their feet.", 15, "Only when nothing hurts"],
 	"pads": ["Put the pads on", "pads", "monitor", "The pads are on the chest. The monitor looks at the rhythm.", 12, "One on the right, one on the left side"],
@@ -154,20 +154,20 @@ static func bag_name(g: String) -> String:
 
 static func guide() -> Array:
 	return [
-		["Standing orders: please read", "These orders are the game's own. They are made simple so that they can be played, and they are not medical training. If somebody near you needs help, call your local emergency number."],
-		["Every call", "1. Is the scene safe? Look before you walk in, and put gloves on.\n2. Airway, breathing, pulse. Fix what is wrong there before anything else.\n3. Ask what happened. Three good questions find most of it.\n4. Vital signs: heart rhythm, blood pressure, oxygen, breathing. Measure them again after you treat.\n5. Decide what it is, treat it by the orders below, then decide: hospital, or home."],
-		["Oxygen", "Give oxygen when it reads under 94%. At 94% or more it does nothing for anybody. If they hardly breathe at all, a mask will not help: breathe for them with the bag."],
+		["Standing orders: please read", "These orders are the game's own. They're kept simple so they can be played, and they aren't medical training. If somebody near you needs help, call your local emergency number."],
+		["Every call", "1. Is the scene safe? Look before you walk in, and put gloves on.\n2. Airway, breathing, pulse. Fix what's wrong there before anything else.\n3. Ask what happened. Three good questions find most of it.\n4. Vital signs: heart rhythm, blood pressure, oxygen, breathing. Measure them again after you treat.\n5. Decide what it is, treat it by the orders below, then decide: hospital or home."],
+		["Oxygen", "Give oxygen when it reads under 94%. At 94% or more it doesn't help anybody. If they're hardly breathing at all, a mask won't help: breathe for them with the bag."],
 		["Chest pain", "Sit them up. Aspirin to chew, 4 small tablets, once. Take a 12-lead: raised ST segments mean a heart attack. Tell Millyard General to have the heart team ready, and go with lights and siren."],
-		["Trouble breathing", "Sit them up, never flat. A wheeze and known asthma: start the nebulizer. It works in a minute or two. Then the hospital, without the siren if they are better."],
+		["Trouble breathing", "Sit them up, never flat. A wheeze and known asthma: start the nebulizer. It works in a minute or two. Then the hospital, without the siren if they're better."],
 		["Allergic reaction", "Hives with a swollen face, a wheeze or a low blood pressure is a severe one. Epinephrine, one auto-injector in the outer thigh, right away. It can come back when it wears off, so they always go to the hospital."],
-		["Low blood sugar", "Under 70 is low. If they are awake enough to swallow: glucose gel, one tube. If not, never put anything in the mouth: dextrose in a vein. When they are wide awake and over 70, and have eaten, they may stay at home."],
+		["Low blood sugar", "Under 70 is low. If they're awake enough to swallow: glucose gel, one tube. If not, never put anything in the mouth: dextrose in a vein. Once they're wide awake, over 70 and have eaten, they can stay home."],
 		["Stroke", "Smile, both arms up, say a sentence. If any of the three is wrong, think stroke. Check the blood sugar, because low sugar looks the same. Find out when they were last well. Nothing in the box treats it, and aspirin can harm. Time is everything: lights and siren, stroke team ready."],
 		["Overdose", "Very slow breathing and tiny pupils. Breathe for them with the bag, then naloxone, one spray. Take them in even if they wake up: it wears off before the pills do."],
-		["Heart stopped", "No breathing and no pulse: compressions at once, hard and fast, and hardly ever stop. Pads on. If the monitor advises a shock, everybody lets go, then shock, then straight back to compressions for a minute and a half before you look again. Breathe for them with the bag. Nobody touches the patient when you shock."],
+		["Heart stopped", "No breathing and no pulse: compressions right away, hard and fast, and hardly ever stop. Pads on. If the monitor advises a shock, everybody lets go, then shock, then straight back to compressions for a minute and a half before you look again. Breathe for them with the bag. Nobody touches the patient when you shock."],
 		["Injuries", "Press on bleeding, then wrap it tight. Splint a break as you find it, with the joints above and below. After a crash or a hard fall with a sore neck, hold the head still and fit a collar before anybody moves."],
-		["Too hot, too cold", "Over 103 °F and confused is heat stroke: cool them now, cold packs and fluid. Under 95 °F: blanket, and gentle hands. Never the wrong way round."],
-		["Lights and siren", "{siren} in the cab goes from off to lights, to lights and siren. The emitter on the roof asks for the green at signals that have a detector, as the fire engines' do. A signal that is dark cannot help you. Use them when minutes matter, and not otherwise: most patients ride better without."],
-		["At the hospital", "Call ahead, so that the right people are waiting. At the emergency entrance, roll the stretcher to the nurse and give your handover. Then clean the stretcher, put on a fresh sheet, restock from the cart, and file the patient care report."],
+		["Too hot, too cold", "Over 103 °F and confused is heat stroke: cool them now, cold packs and fluid. Under 95 °F: blanket, and gentle hands. Never mix those two up."],
+		["Lights and siren", "{siren} in the cab goes from off to lights, to lights and siren. The emitter on the roof asks for the green at signals that have a detector, as the fire engines' do. A dark signal can't help you. Use them when minutes matter, and only then: most patients ride better without."],
+		["At the hospital", "Call ahead, so the right people are waiting. At the emergency entrance, roll the stretcher to the nurse and give your handover. Then clean the stretcher, put on a fresh sheet, restock from the cart, and file the patient care report."],
 	]
 
 

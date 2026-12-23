@@ -39,7 +39,7 @@ var _bare := 0.0
 
 func _init() -> void:
 	id = "road"
-	title = "Road Crew"
+	title = "Road crew"
 	icon = "cone"
 	group = "Streets and signals"
 	company = "City Highway Division"
