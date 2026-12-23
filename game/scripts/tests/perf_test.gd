@@ -876,7 +876,7 @@ func _sites() -> Dictionary:
 			t.add_child(n)
 			return n)
 		while not time.call("pole", v.more):
-			pass
+			OS.delay_usec(3000)              # as between two frames
 		var c: Cabinet3D = time.call("cabinet", func() -> Cabinet3D:
 			var n := Cabinet3D.new(s)
 			t.add_child(n)
@@ -888,6 +888,7 @@ func _sites() -> Dictionary:
 		if not took[k].is_empty():
 			took[k].sort()
 			r[k + "_ms"] = took[k][took[k].size() / 2]
+			r[k + "_ms_99"] = took[k][int(took[k].size() * 0.99)]
 			r[k + "_ms_max"] = took[k][-1]
 	print("PERF a signal: %s" % [r])
 	return r
