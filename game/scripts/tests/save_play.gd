@@ -43,6 +43,8 @@ func call_() -> void:
 	game.truck.put(game.truck.global_position + Vector3(300, 0, 200), Vector3.RIGHT)
 	var at := game.truck.global_position
 	t.ok(game.save_now(), "saved")
+	# Two saves so close together may be written as one, the newer: then the copy before is from the shop.
+	Saves.finish()
 	t.ok(game.save_now(), "and once more, so that there is one before it")
 	Saves.finish()
 	t.ok(FileAccess.file_exists(Saves.at(FILE) + ".old"), "the one before is kept")

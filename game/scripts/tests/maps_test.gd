@@ -191,6 +191,9 @@ func _there_and_back() -> void:
 	game.keeper.forced = true
 	ok(game.save_now(), "and the water crew")
 
+	await _same_map()
+	if game == null:
+		return
 	if not await _open_city(OTHER):
 		return
 	ok(not game.crews.has("snow") and not game.crews.has("tow") and game.windows._trades().keys() == ["signal", "power", "water", "road", "dispatch", "zone"], "the other map has its own trades: %s" % [game.windows._trades().keys()])
@@ -235,6 +238,54 @@ func _there_and_back() -> void:
 	Saves.finish()
 	d = Saves.open(Jobs.FILE)
 	ok(not d.has("maps"), "a new career begins with nothing on any map")
+
+
+## Out to the title page and back in on the same map, as a player does: once with a save of this game, and once with the
+## same career as the version before wrote it. The city is opened anew each time.
+func _same_map() -> void:
+	for v: int in [Saves.VERSION, 2]:
+		game.keeper.forced = true
+		game.fueling.forced = true
+		await _carry_on("snow", "new")
+		var c := game.snow
+		c.money = 3333.0
+		c.done_count = 4                    # not the first morning, when every tank is full
+		c.truck.hopper = 3100.0
+		c.truck.tank = 55.0
+		c.truck.load_ = "sand"
+		# Off to somewhere else in the city, and turned round.
+		game.truck.put(game.truck.global_position + Vector3(300, 0, 200), Vector3(3, 0, -4).normalized())
+		var at := game.truck.global_position
+		var turned := game.truck.global_rotation.y
+		for i in 60:
+			await get_tree().process_frame
+		game.fueling.fuel.level = 0.37
+		ok(game.save_now(), "version %d: saved" % v)
+		game.keeper.forced = false
+		Saves.finish()
+		var f := dir.path_join("snow_career.json")
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(f))
+		ok(not d.has("maps") and d.has("where"), "version %d: with nothing on other maps a save has the shape it always had" % v)
+		d.v = v
+		var w := FileAccess.open(f, FileAccess.WRITE)
+		w.store_string(JSON.stringify(d))
+		w.close()
+		if not await _open_city(Maps.FIRST):
+			game = null
+			return
+		game.keeper.forced = true
+		game.fueling.forced = true
+		await _carry_on("snow")
+		for i in 60:
+			await get_tree().process_frame
+		var t := game.truck
+		ok(Vector2(t.global_position.x - at.x, t.global_position.z - at.z).length() < 1.0, "version %d: the truck is where it was left: %s, not %s" % [v, t.global_position, at])
+		ok(absf(angle_difference(t.global_rotation.y, turned)) < 0.02, "version %d: and faces the same way" % v)
+		c = game.snow
+		ok(c.money == 3333.0 and c.truck.hopper == 3100.0 and c.truck.tank == 55.0 and c.truck.load_ == "sand", "version %d: with its load: %s %s %s" % [v, c.truck.hopper, c.truck.tank, c.truck.load_])
+		ok(game.fueling._live and absf(game.fueling.fuel.level - 0.37) < 0.01, "version %d: and its fuel: %.3f" % [v, game.fueling.fuel.level])
+		game.keeper.forced = false
+		game.fueling.forced = false
 
 
 ## The front page and the page of a trade have the list of maps, but not while others are here.
