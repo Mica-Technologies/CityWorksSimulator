@@ -49,18 +49,18 @@ class Rule:
 			return flagged and s > hold - 20.0 and s < out
 		return s > a - 30.0 and s <= a or s >= b and s < b + 25.0
 
-	## How far ahead a driver has to stop, or a great many. `s` is below zero for one who has yet to turn into the lane.
-	func gap(c: Traffic.Car, s := c.s) -> float:
+	## How far ahead a driver has to stop, or a great many.
+	func gap(c: Traffic.Car) -> float:
 		if not flagged:
 			return 999.0
-		var left := hold - s
+		var left := hold - c.s
 		if left < -0.5 or left > 120.0:
 			return 999.0
 		if stop:
 			# Too late for them: the one behind stops.
-			return 999.0 if late(c, s) and not other.own and other.inside == 0 else maxf(left, 0.0)
+			return 999.0 if late(c) and not other.own and other.inside == 0 else maxf(left, 0.0)
 		# One lane, one way at a time. Who comes to it when it is empty takes it, and the others wait for the last of them.
-		if own and other.queue > 0 and held_ > 25.0 and (turns or not other.stop) and not late(c, s):
+		if own and other.queue > 0 and held_ > 25.0 and (turns or not other.stop) and not late(c):
 			return maxf(left, 0.0)
 		if other.own or other.inside > 0:
 			return maxf(left, 0.0)
@@ -72,8 +72,8 @@ class Rule:
 		return 999.0
 
 	## Too close and too fast to stop any more: as good as inside.
-	func late(c: Traffic.Car, s := c.s) -> bool:
-		var left := hold - s
+	func late(c: Traffic.Car) -> bool:
+		var left := hold - c.s
 		return c.v > 4.0 and left > -0.6 and left < c.v * c.v / 8.0 - 1.0
 
 	func look(l: Traffic.Lane, dt: float) -> void:
