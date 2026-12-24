@@ -972,7 +972,8 @@ const chains = [], lamps = [];
 for (const e of net.edges) {
 	if (e.cls === 'ramp') continue;
 	const D = e.district, town = D === 'downtown' || D === 'mill', a = (e.ends[0].xw ? e.ends[0].xw[1] : e.ends[0].cut || 0) + 3.5, b = e.len - (e.ends[1].xw ? e.ends[1].xw[1] : e.ends[1].cut || 0) - 3.5;
-	const spot = (s, side, o) => { const w = width(e, s, side), p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (w + o))); return p; };
+	// Lamps, poles and trees stand further back at a bus stop: the tail of a bus swings out over the curb as it leaves.
+	const spot = (s, side, o) => { if (o < 1 && transit?.zone(e, s - 4, s + 4, side > 0 ? 0 : 1)) o += 0.9; const w = width(e, s, side), p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (w + o))); return p; };
 	const foot = (s, side) => (e.rural ? 1.6 : 0.6), facing = (s, side) => mul(right(e.path.dir(s)), -side);
 	const free = (s, side, r) => !(e.rail && Math.abs(s - e.rail.s) < 9 + r) && !(e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + r) && !isBridge(e.path.at(s));
 	const topY = (p) => roadY(p) + (e.rural ? 0 : KERB);
