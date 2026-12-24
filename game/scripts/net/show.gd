@@ -46,6 +46,9 @@ static func _name_all() -> void:
 	for kind: String in TrashRig._cache:
 		for k: String in TrashRig._cache[kind]:
 			_names[TrashRig._cache[kind][k]] = "@trash:%s:%s" % [kind, k]
+	for k: String in TowModels._c:
+		if TowModels._c[k] is Mesh:
+			_names[TowModels._c[k]] = "@tow:%s" % k
 	_names[Solid.material()] = "@solid:"
 	# In a hopper it knows where the plates are, and there is one of it for the player's own truck. Others get the other.
 	_names[TrashCrush.material()] = "@pile:"
@@ -64,6 +67,7 @@ static func by_name(n: String) -> Resource:
 		"@radio": return RadioArt.mat(k)
 		"@rig": return RigModels.mesh(k) if k in ["mill", "broom", "tack", "paver", "roller", "dump", "dump_up", "kettle", "plate"] else null
 		"@trash": return TrashRig.parts(k.get_slice(":", 0)).get(k.get_slice(":", 1)) if TrashModels.SPEC.has(k.get_slice(":", 0)) else null
+		"@tow": return TowModels.named(k)
 		"@solid": return Solid.material()
 		"@pile": return TrashPile.material()
 		"@glass": return Solid.glass()

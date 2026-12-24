@@ -6,6 +6,7 @@ extends RefCounted
 
 const P := {"cab": "long", "type": "tow", "l": 4.10, "w": 1.16, "top": 2.9, "body": [-0.95, 5.25], "floor": 1.16, "axles": [-3.05, 2.35]}
 const LONG := 6.2                    # the bed
+const TOOLS := ["broom", "absorbent", "skates", "dolly", "jump", "jack", "can", "kit", "triangle", "spare", "vest", "strap"]
 static var _c := {}
 
 
@@ -13,6 +14,17 @@ static func cab() -> Array[ArrayMesh]:
 	if not _c.has("cab"):
 		_c.cab = TrashModels.cab(P)
 	return _c.cab
+
+
+## What another player's game asks for by its name, or null.
+static func named(k: String) -> ArrayMesh:
+	match k:
+		"flatbed", "wrecker": return frame(k)
+		"bed": return bed()
+		"hook": return hook()
+		"boomtrue", "boomfalse": return boom(k == "boomtrue")
+		"bartrue", "barfalse": return bar(k == "bartrue")
+	return tool(k.trim_prefix("t_")) if k.begins_with("t_") and k.trim_prefix("t_") in TOOLS else null
 
 
 static func _stripes(s: Solid, x0: float, x1: float, y0: float, y1: float, z: float) -> void:

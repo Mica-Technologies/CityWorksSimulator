@@ -13,6 +13,8 @@ signal dropped(tool: String)
 const WORKS := ["broom", "absorbent"]
 const FULL := {"cone": 6, "triangle": 3}
 
+const BULKY := ["cone", "triangle", "skates", "dolly", "spare", "jack"]
+
 var player: Player
 var held := ""
 var count := 0
@@ -172,6 +174,9 @@ func _physics_process(delta: float) -> void:
 	head = aim()
 	var c := player.cam.global_basis
 	var hand := player.cam.global_position + c.x * 0.26 - Vector3(0, 0.55, 0) - Vector3(c.z.x, 0, c.z.z).normalized() * 0.45
+	if held in BULKY:
+		# Carried low and to the side, or there is nothing else to see.
+		hand += c.x * 0.20 - Vector3(0, 0.40, 0) - Vector3(c.z.x, 0, c.z.z).normalized() * 0.15
 	var want := (Input.is_action_pressed("work") and not GameState.automated or force) and not player.frozen and player.truck == null and held in WORKS and _since > 0.1
 	_swing += delta * 5.0 if want else 0.0
 	if held == "broom":

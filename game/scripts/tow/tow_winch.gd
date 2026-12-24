@@ -72,6 +72,8 @@ func attach(c: Casualty, which: String) -> void:
 func release() -> void:
 	if is_instance_valid(on):
 		on.pull = Vector3.ZERO
+		on.lead = Vector3.INF
+		on.held = false
 	on = null
 	tension = 0.0
 	state = "hand"
@@ -137,6 +139,9 @@ func _physics_process(delta: float) -> void:
 		else:
 			_stall = 0.0
 		var stretch := l - out
+		if stretch > 5.0:
+			return    # the truck has been put somewhere else, and the car follows in a moment
+		on.held = stretch <= 0.0 and (way == 0.0 or on.car.linear_velocity.length() > 0.4)
 		if stretch > 0.0:
 			var damp := 2.0 * 0.25 * sqrt(STIFF * on.car.mass)
 			tension = clampf(STIFF * stretch + damp * clampf(rate, -1.0, 1.0), 0.0, STALL * 1.4)
@@ -147,6 +152,11 @@ func _physics_process(delta: float) -> void:
 		var to := (p[p.size() - 2] - p[p.size() - 1]).normalized()
 		on.pull = to * tension
 		on.pull_at = on.eye(eye)
+		on.lead = Vector3.INF
+		var bed: Array = roller.call()
+		if not bed.is_empty() and eye == "front":
+			var h: Vector3 = (bed[0] as Transform3D).affine_inverse() * p[p.size() - 1]
+			on.lead = (bed[0] as Transform3D) * Vector3(0.0, h.y, maxf(h.z - 3.0, 0.3))
 		if tension > 1500.0:
 			var line := -on.car.global_basis.z * (1.0 if eye == "front" else -1.0)
 			straight = rad_to_deg(acos(clampf(Vector3(line.x, 0, line.z).normalized().dot(Vector3(to.x, 0, to.z).normalized()), -1.0, 1.0)))

@@ -20,6 +20,7 @@ var _dents := 0
 var _form: Array = []               # its surfaces as they now are
 var _todo: Array = []               # dents still to be worked in
 var _task := -1
+var blows: Array = []               # every dent as it was asked for, so that it can be made again
 var worst_at := Vector3.ZERO        # the middle of the damage, in its own space
 var care: Object                    # somebody is hauling it: a Casualty, which says how it rolls and drags
 var _slick := PhysicsMaterial.new()
@@ -165,8 +166,26 @@ func dent(at: Vector3, push: Vector3, hard: float) -> void:
 	d.y *= 0.2
 	if worst_at == Vector3.ZERO:
 		worst_at = p
-	_todo.append([p, d.normalized(), clampf(hard * 0.055, 0.15, 0.70), int(hard * 100.0)])
+	blows.append([p, d.normalized(), clampf(hard * 0.055, 0.15, 0.70), int(hard * 100.0)])
+	_todo.append(blows[-1])
 	if p.z < -length * 0.25 and hard > 5.0 and steam == null:
+		_steam()
+	_lamps()
+
+
+## How it is bent, and the same bends made in another car of its kind.
+func bends() -> Dictionary:
+	return {"blows": blows.duplicate(true), "damage": damage, "worst": worst_at, "steam": steam != null}
+
+
+func bend(d: Dictionary) -> void:
+	blows = (d.blows as Array).duplicate(true)
+	_todo.append_array(blows)
+	_dents = blows.size()
+	damage = d.damage
+	worst_at = d.worst
+	age = 10.0
+	if d.steam and steam == null:
 		_steam()
 	_lamps()
 
