@@ -261,6 +261,11 @@ static func judge(g: Dictionary, things: Array, ends := []) -> Dictionary:
 	return {"ok": notes.is_empty(), "notes": notes, "rows": rows}
 
 
+## How near and how far signs may stand from each other, as parts of what `apart` says.
+const NEAR := 0.85
+const FAR := 2.5
+
+
 static func _signs(g: Dictionary, things: Array, way: int, off: Callable, rows: Array) -> void:
 	var want := signs(g, way)
 	var a := apart(g.mph, g.rural)
@@ -290,11 +295,11 @@ static func _signs(g: Dictionary, things: Array, way: int, off: Callable, rows: 
 		var t: Dictionary = here[i]
 		var next: float = here[i + 1].u if i + 1 < here.size() else base
 		var gap := (next - float(t.u)) * way
-		var right := gap > a * 0.85 and gap < a * 2.5
+		var right := gap > a * NEAR and gap < a * FAR
 		rows.append(["%s to %s%s" % [ZoneModels.short(t.kind), ZoneModels.short(here[i + 1].kind) if i + 1 < here.size() else ("the flagger" if g.app == "flag" else "the first cone"), side], feet(gap), feet(a), right])
-		if gap <= a * 0.85:
+		if gap <= a * NEAR:
 			off.call(6, "Signs too close together: %s where it should be %s" % [feet(gap), feet(a)])
-		elif gap >= a * 2.5:
+		elif gap >= a * FAR:
 			off.call(4, "A sign too far out: %s where %s would do" % [feet(gap), feet(a)])
 		if float(t.off) > 0.6:
 			off.call(8, "A sign facing the wrong way")

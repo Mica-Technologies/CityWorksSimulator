@@ -119,6 +119,26 @@ func marks() -> Array:
 
 # ---------------------------------------------------------------- finding work
 
+## Other trades who work beside a street, and what they are called in a request.
+const ASKERS := {"water": "The water crew", "power": "The line crew", "cell": "The cell technician"}
+
+
+## Now and then the work is for a call another trade has open, where that is beside a street.
+func fill(near := Vector3.ZERO, count := 3) -> void:
+	if not practice and not Party.helps() and open.size() < count and level() >= int(KINDS.shoulder[4]) and not open.any(func(j: Dictionary) -> bool: return j.kind == "shoulder"):
+		var wants := []
+		for k: String in ASKERS:
+			if game.crews.has(k):
+				for j: Dictionary in game.crews[k].open:
+					var s: Dictionary = game.crews[k].spot(j)
+					if s.name != "":
+						wants.append([s.at, ASKERS[k]])
+		if not wants.is_empty() and _rng.randf() < 0.5:
+			var q: Array = wants[_rng.randi() % wants.size()]
+			request(q[0], q[1])
+	super(near, count)
+
+
 ## Another trade wants a zone where it is about to work: puts it on this crew's list. {} when nothing there fits.
 func request(at: Vector3, who: String) -> Dictionary:
 	_wanted_at = at
@@ -654,6 +674,10 @@ func _stand_post(dt: float) -> void:
 		GameState.toast.emit("Dispatch: \"Ambulance coming up on your end. Can you get them through?\"", "warn")
 	if r.siren:
 		i.siren += dt
+		# What is up to the flagger: the road not asked for, given away, or free and still at STOP.
+		var far := watch.rules[1 - end]
+		if not far.stop and not watch.asked or r.stop and far.stop and far.inside == 0:
+			i.lag = float(i.get("lag", 0.0)) + dt
 	var wrong := ZonePlan.post(zone.g, end, q[0], q[1])
 	if wrong == "lane" and r.near > 0:
 		blame(12, "Stood in the lane with cars still moving")
@@ -826,8 +850,12 @@ func _craft(notes: Array) -> int:
 			var w: float = q[0].worst
 			if w > FlagZone.LONGEST:
 				bad.append([mini(16, 4 + int((w - FlagZone.LONGEST) / 8.0)), "Somebody waited %d:%02d at %s" % [int(w) / 60, int(w) % 60, q[1]]])
-		if i.siren > 40.0:           # clearing the lane and the cars in front of it takes most of that
-			bad.append([mini(16, int(float(i.siren) - 40.0) / 2 + 4), "The ambulance was held up for %d seconds" % int(i.siren)])
+		# How long the lane takes to clear, and the corner past it, is nobody's fault.
+		var lag := float(i.get("lag", 0.0))
+		if lag > 12.0:
+			bad.append([mini(16, int(lag - 12.0) / 2 + 4), "The ambulance was held up for %d seconds that you could have saved" % int(lag)])
+		elif i.siren > 0.0:
+			notes.append([0, "The ambulance went through first"])
 		if i.palms == 0:
 			bad.append([4, "Never raised a hand to stop anybody. Drivers look for the palm"])
 		notes.append([0, "%d cars through" % int(i.through)])

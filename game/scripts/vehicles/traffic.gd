@@ -30,6 +30,8 @@ class Car:
 	var acc := 0.0
 	var stopped := 0.0
 	var waited := 0.0               # at a stop line, since it stopped there
+	var behind := {}                # the way across a junction its tail is still on
+	var goes := false               # it has stopped, looked, and is on its way over the line
 	var owed := 0.0                 # seconds left in which a left turn that has waited may still finish
 	var polite := 0.0     # seconds it has let a player go first who stands at a green light
 	var pos := Vector3.ZERO
@@ -76,6 +78,22 @@ class Lane:
 	var dets: Array = []
 	var rail: Dictionary = {}      # {x: the level crossing on it, at: where along it the track is}
 
+## A stretch where one way has the lane of the other, to get round what stands in its own. Those who come wait before it.
+class Pass:
+	const ASK := 8.0                 # after so long somebody lets them go
+	const TURN := 22.0               # and after so long it is the others' turn
+	var lane := 0                    # of those who go round
+	var a := 0.0                     # from here to there, along it
+	var b := 0.0
+	var over: Array = []             # the lanes they use: [lane, where those who come in it stop, where they are past]
+	var cars: Array = []             # who is over there, or on the way
+	var asked := 0.0                 # how long somebody has wanted to
+	var seen := 0.0                  # since they last did
+	var had := 0.0                   # how long it has been theirs
+	var others := false              # somebody waits to come through
+	var rest := 0.0                  # left of the time in which it is theirs
+
+
 var net: Dictionary
 var signals: Signals
 var focus := Vector3.ZERO
@@ -92,8 +110,10 @@ var rails := {}                             # edge -> the level crossing on it
 var bus_lanes := {}                         # lanes for buses, and for whoever turns right out of them
 var closed := {}                            # lane id -> s from which it is closed (cones)
 var officers := {}                          # node -> the Officer who directs traffic there by hand
+var walks := {}                             # street -> [from, to, half its width] of a sidewalk that is closed there
 var paddles := {}                           # lane id -> s where somebody holds a STOP paddle or a hand up
 var flags := {}                             # name -> FlagZone: where people share a lane, or move over, past some work
+var passes: Array[Pass] = []                # where somebody is on the wrong side of the street, to get by something
 var rules := {}                             # lane id -> the FlagZone.Rule for it
 var _lanes := {}
 var _near: Array = []                       # [lane id, weight]
@@ -101,6 +121,7 @@ var _near_sum := 0.0
 var _theirs := {}                           # lane id -> which of the others it is run for; null for the player here
 var _into := {}                             # node -> lanes that end there
 var _edges_at := {}                         # map square -> edges
+var _tails: Array[Car] = []                  # long ones that are out of a junction but for their tail
 var _on_node := {}                          # node -> cars on a way across it
 var wheels: Array[Vector3] = []             # and all they sit in, moving or not, two for each: middle, and way, half its length ahead
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
@@ -421,6 +442,8 @@ func _move_on() -> void:
 
 func clear() -> void:
 	cars.clear()
+	passes.clear()
+	_tails.clear()
 	_planned = false
 	beacons.clear()
 	riders.clear()
@@ -461,6 +484,12 @@ func _spawn(nearest_allowed: float, o: Foci.Other = null) -> bool:
 				return false
 	# No faster than it could stop behind whoever is next, or at the line.
 	var v := minf(l.speed * 0.8, sqrt(6.0 * maxf(l.length - s, 1.0)))
+	for c in cars:
+		if c.pos.distance_squared_to(at) < 144.0:
+			return false             # in the lane beside, still half in this one, or just coming into it
+	for c: Car in _on_node.get(_begins(l), []):
+		if c.link.to == id and c.link.length - c.s + s < 14.0 + c.v:
+			return false
 	for c: Car in l.cars:
 		if absf(c.s - s) < 14.0 or c.s > s and c.s - c.length - s < 5.0 + c.v or c.s < s and s - c.s < 14.0 + c.v:
 			return false
@@ -470,6 +499,9 @@ func _spawn(nearest_allowed: float, o: Foci.Other = null) -> bool:
 		return false
 	if rules.has(id) and s > rules[id].hold - 25.0 and s < rules[id].out + 12.0:
 		return false
+	for p in passes:
+		if p.over.any(func(q: Array) -> bool: return q[0] == id and s > float(q[1]) - 40.0 and s < float(q[2]) + 10.0):
+			return false
 	add_car(id, s, -1, v)
 	return true
 
@@ -630,6 +662,10 @@ func _leave() -> void:
 ## The second half: everybody moves.
 func _go() -> void:
 	_planned = false
+	if not passes.is_empty():
+		_passes()
+	if not _tails.is_empty():
+		_tails = _tails.filter(func(c: Car) -> bool: return c.link.is_empty() and c.s < c.length + 1.0 and c in cars)
 	for i in range(cars.size() - 1, -1, -1):
 		_move(cars[i], i)
 	riders.step()
@@ -653,6 +689,8 @@ func _remove(i: int) -> void:
 		_on_node[c.link.node].erase(c)
 	cars.remove_at(i)
 	beacons.erase(c)
+	for p in passes:
+		p.cars.erase(c)
 
 
 ## Takes a car out of the traffic, to become something else.
@@ -677,13 +715,25 @@ func make_room(at: Vector3, heading: Vector3, half := 5.5) -> void:
 			pull(c)
 
 
+## Whether one more can be put into a lane, with its nose at `s`: not on top of anybody, nor before somebody who could not
+## stop any more, in the lane or on the way over the junction into it.
+func room_for(l: Lane, s: float, length: float) -> bool:
+	var tail := s - length
+	for c: Car in l.cars:
+		if c.s - c.length < s + 2.0 and c.s + 2.0 + _stops_in(c, false) > tail:
+			return false
+	for c: Car in _on_node.get(_begins(l), []):
+		if c.link.to == l.id and c.link.length - c.s + tail < 2.0 + _stops_in(c, false):
+			return false
+	return true
+
+
 ## A police car on its way along a lane to `to`, or null when there is no room to put one in yet.
 func beacon_car(id: int, to: Vector3, from: float, kind := "police") -> Car:
 	var l := lane(id)
 	var best := maxf(6.0, from)
-	for c: Car in l.cars:
-		if absf(c.s - best) < 9.0:
-			return null
+	if not room_for(l, best, Vehicles.LENGTH[kind]):
+		return null
 	var c := Car.new()
 	c.lane = id
 	c.s = best
@@ -814,7 +864,7 @@ func _think(c: Car) -> void:
 	var lead_v := 99.0
 	var rule: FlagZone.Rule = null if rules.is_empty() or not c.link.is_empty() else rules.get(c.lane)
 	var aim := 0.0                       # what lies ahead is seen from where it is going to be
-	if rule and rule.over(c.s):
+	if rule and rule.over(c.s) and not rule.stands(c):
 		# A long one is still on its way over when its nose is there.
 		aim = rule.lat - c.lat - (c.pos - c.steer - c.dir * c.length * 0.18).dot(Vector3(-c.course.z, 0, c.course.x))
 	var top := l.speed * c.pace
@@ -830,7 +880,7 @@ func _think(c: Car) -> void:
 		var i := l.cars.find(c)
 		if c.beacon:
 			# Past those that have pulled over.
-			while i > 0 and l.cars[i - 1].lat > 1.2:
+			while i > 0 and _clear_of(c, l.cars[i - 1]):
 				i -= 1
 		while i > 0 and l.cars[i - 1].trouble > 0.0:
 			i -= 1    # not a queue, but something to go round
@@ -849,7 +899,7 @@ func _think(c: Car) -> void:
 			# First in line: what the junction says, and whoever is just past it.
 			var left := l.length - c.s
 			if left < 90.0:
-				var stop := _must_stop(c, l, left) or riders.in_way(c, l, left) if not c.beacon else c.want < 0 or left < 12.0 and _blocked(c, l.next[c.want], false)
+				var stop := _must_stop(c, l, left) or riders.in_way(c, l, left) if not c.beacon else _heeds(c, l, left)
 				if stop:
 					if left - 0.4 + GAP < gap:
 						gap = left - 0.4 + GAP
@@ -915,6 +965,25 @@ func _think(c: Car) -> void:
 				lead_v = a.v
 		if c.link.mv in ["L", "R"]:
 			top = 6.2 if c.link.mv == "L" else 4.8
+	if not passes.is_empty():
+		var g := _let_by(c)
+		if g + GAP - 0.4 < gap:
+			gap = maxf(g, 0.0) + GAP - 0.4
+			lead_v = 0.0
+	# The tail of one from the same lane that goes another way, and is not out of this one's yet.
+	var on: Dictionary = c.link if not c.link.is_empty() else (l.next[c.want] if c.want >= 0 and c.want < l.next.size() and l.length - c.s < 25.0 else {})
+	if not on.is_empty():
+		for a: Car in _on_node.get(on.node, []):
+			if a.link.from == on.from and a.link.to != on.to and a.trouble == 0.0 and (c.link.is_empty() or a.s > c.s):
+				var end := a.pos - a.dir * a.length * 0.5
+				for k in range(1, on.pts.size()):
+					var q := Geometry3D.get_closest_point_to_segment(end, on.pts[k - 1], on.pts[k])
+					if Vector2(q.x - end.x, q.z - end.z).length() < 1.95 + (0.25 if a.length > 7.0 or c.length > 7.0 else 0.0):
+						var g: float = on.cum[k - 1] + q.distance_to(on.pts[k - 1]) - (c.s if not c.link.is_empty() else c.s - l.length)
+						if g > -1.0 and g < gap:
+							gap = maxf(g, 0.3)
+							lead_v = a.v
+						break
 	# Whoever leans into its path from beside: round something, or with its tail not yet in the turn lane.
 	var beside: Array = []
 	if c.link.is_empty():
@@ -945,11 +1014,29 @@ func _think(c: Car) -> void:
 			if to.length_squared() > see * see or absf(to.y) > 3.0 or a.dir.dot(c.course) < 0.6:
 				continue
 			var ahead := to.dot(c.course)
-			if ahead > 0.5 and absf(to.dot(Vector3(-c.course.z, 0, c.course.x))) < (2.05 if a.length < 7.0 and c.length < 7.0 else 2.3):
+			var way_ := Vector3(-c.course.z, 0, c.course.x)
+			# By its middle or by its tail, whichever is nearer.
+			var off_ := minf(absf(to.dot(way_)), absf((a.rear - c.pos).dot(way_)))
+			if off_ >= 2.05 and off_ < 4.0 and ahead > 0.5 and c.link.is_empty() and maxf(a.length, c.length) > 7.0:
+				# A long one still stands aslant, and the lane bends: by the lane itself, at the end of it.
+				var q: Array = along(l.pts, l.cum, c.s + ahead - (a.length + c.length) * 0.5)
+				off_ = minf(off_, absf((a.pos - a.dir * a.length * 0.5 - q[0]).dot(Vector3(-q[1].z, 0, q[1].x))))
+			if ahead > 0.5 and off_ < (2.05 if a.length < 7.0 and c.length < 7.0 else 2.3):
 				var g := maxf(0.3, ahead - (a.length + c.length) * 0.5)
 				if g < gap:
 					gap = g
 					lead_v = a.v
+	# The end of a long one that has turned in close before the line.
+	if not _tails.is_empty() and c.link.is_empty() and l.length - c.s < 14.0:
+		for a in _tails:
+			if a.behind.node != l.to or a.lane == c.lane:
+				continue
+			for back: float in [0.5, 0.25]:
+				var to := a.pos - a.dir * a.length * back - c.pos
+				var ahead := to.dot(c.course) - c.length * 0.5
+				if ahead > -1.0 and absf(to.dot(Vector3(-c.course.z, 0, c.course.x))) < 2.3 and maxf(0.3, ahead - 1.3) < gap:
+					gap = maxf(0.3, ahead - 1.3)
+					lead_v = 0.0
 	# People on bicycles: room behind them, and room beside them when there is a chance to go by.
 	var by := riders.room(c, l)
 	if by.x < gap:
@@ -957,7 +1044,7 @@ func _think(c: Car) -> void:
 		lead_v = by.y
 	# The player, on foot or in the van; and wrecks, which drivers find a way round.
 	c.held = false
-	var stays := PackedVector2Array()    # how far to the side each is, and its radius
+	var stays := PackedVector3Array()    # how far to the side each is, its radius, and how far ahead
 	for o: Array in obstacles:
 		var to: Vector3 = o[0] - c.pos
 		var obstacle_r: float = o[1]
@@ -971,7 +1058,12 @@ func _think(c: Car) -> void:
 			if still and rule and c.s <= rule.a and ahead > rule.a - c.s:
 				continue    # cones past where it swings out
 			if still and ahead > -c.length and ahead < (22.0 if c.link.is_empty() else 15.0) and off < 12.0:
-				stays.append(Vector2(across, obstacle_r))
+				stays.append(Vector3(across, obstacle_r, ahead))
+			if still and rule and ahead > 0.0 and off < 1.1 + obstacle_r and obstacle_r < 0.5 and rule.over(c.s):
+				# Along a street that bends, a cone ahead of it is not a cone in its way.
+				var by_: Array = along(l.pts, l.cum, FlagZone.along(l, o[0]))
+				if absf((o[0] - by_[0]).dot(Vector3(-by_[1].z, 0, by_[1].x)) - rule.lat) > 0.95 + obstacle_r:
+					continue
 			if ahead > 0.0 and off < 1.1 + obstacle_r:
 				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + (GAP - 3.0 if still else 0.0)
 				if g < gap:
@@ -983,41 +1075,82 @@ func _think(c: Car) -> void:
 		if g > -25.0 and g < gap:
 			gap = maxf(g, 0.4)
 			lead_v = 0.0
-	if rule and rule.over(c.s):
+	if rule and rule.stands(c):
+		c.dodge = 0.0
+	elif rule and rule.over(c.s):
 		c.dodge = rule.lat
 		top = minf(top, FlagZone.CRAWL)
-	elif rule and rule.beside(c.s):
+	elif rule and rule.beside(c.s) and not c.beacon:
+		c.dodge = 1.7 if c.lat > 0.6 and _passed_by(c) < 30.0 else 0.0
+	elif c.beacon:
+		# Over to the left while there is somebody on the right who has made room.
 		c.dodge = 0.0
+		if c.link.is_empty():
+			for a in l.cars:
+				if a != c and a.lat > 0.6 and a.s > c.s - c.length - 3.0 and a.s - a.length < c.s + 25.0:
+					c.dodge = -0.7
+					break
 	elif c.link.has("hold"):
 		c.dodge = 0.0       # no way round anything between the pumps
-	elif not c.beacon:
+	else:
 		_make_way(c, stays)
 		if c.dodge != 0.0:
 			top = minf(top, 3.6)
 		elif by.z != 0.0:
 			c.dodge = by.z
-			top = minf(top, 11.0)
+			# From a stop close behind them it creeps out first.
+			top = minf(top, 1.2 if c.v < 3.0 and absf(c.lat - by.z) > 0.5 else 11.0)
+		elif c.length > 9.0 and not c.link.is_empty() and c.link.mv == "L" and c.s < c.link.length * 0.6:
+			c.dodge = 1.8 if lane(c.link.from).right < 0 else 0.6        # wide, so that its tail does not cut the corner over whoever waits there
 		elif not c.calls.is_empty() and c.link.is_empty() and rule == null and c.calls[0][0] == c.lane and float(c.calls[0][1]) - c.s < 22.0:
 			c.dodge = 0.7       # in to the kerb
+	if c.dodge == 1.7 and _passed_by(c) < 30.0:
+		top = minf(top, 1.5)         # over to the side, and all but standing until it is by
 	var free := 1.0 - pow(c.v / maxf(top, 0.1), 4.0)
 	var want := GAP + maxf(0.0, c.v * 1.35 + c.v * (c.v - lead_v) / (2.0 * sqrt(c.a_max * 2.2 * c.grip)))
 	var hold := pow(want / maxf(gap, 0.3), 2.0) if gap < 200.0 else 0.0
 	c.acc = clampf(c.a_max * (free - hold), -7.5 * maxf(c.grip, 0.3), c.a_max * maxf(c.grip, 0.4))
 	# Room was left to swing out. It takes a slow roll forward to do it.
-	if c.held and by.x > gap + 1.0 and c.dodge != 0.0 and absf(c.lat - c.dodge) > 0.15 and c.v < 1.2:
+	if c.held and by.x > gap + 1.0 and c.v < 1.2 and (absf(c.lat - c.dodge) > 0.1 or absf((_nose(c) - c.pos).dot(Vector3(-c.course.z, 0, c.course.x))) > 0.3) and (c.dodge != 0.0 or c.link.is_empty() and _in_the_way(c, stays).is_empty()):
 		c.acc = maxf(c.acc, 0.8)
 
 
-## Moves over within the road: round a wreck, or out of the way of a siren.
-func _make_way(c: Car, stays: PackedVector2Array) -> void:
+## Whether the whole of a car stands far enough to the right to be passed: its tail comes over after its nose.
+func _clear_of(c: Car, a: Car) -> bool:
+	if a.lat < 0.6:
+		return false
+	var side := Vector3(-c.course.z, 0, c.course.x)
+	var need := (1.15 if a.length > 7.0 else 0.95) + (1.15 if c.length > 7.0 else 0.95) + 0.15
+	return minf((a.steer - c.pos).dot(side), (a.rear - c.pos).dot(side)) > need
+
+
+## How far behind somebody with a siren is, in the same lane. Less than nothing while it goes by, until all of it has.
+func _passed_by(c: Car) -> float:
+	var out := 999.0
+	if beacons.is_empty() or not c.link.is_empty():
+		return out
 	for b in beacons:
-		if b.trouble == 0.0 and b != c and b.lane == c.lane and c.link.is_empty() and b.link.is_empty() and b.s < c.s and c.s - b.s < 60.0:
-			c.dodge = 1.7
-			return
+		if b.trouble == 0.0 and b != c and b.lane == c.lane and b.link.is_empty() and b.s - b.length < c.s + 2.0:
+			out = minf(out, c.s - b.s)
+	return out
+
+
+## Moves over within the road: round a wreck, or out of the way of a siren.
+func _make_way(c: Car, stays: PackedVector3Array) -> void:
+	if _passed_by(c) < 60.0:
+		c.dodge = 1.7
+		return
 	if stays.is_empty():
 		c.dodge = 0.0
 		return
-	if c.v > 5.0 or c.dodge != 0.0 and c.stopped < 3.0:
+	if c.link.is_empty():
+		stays = _in_the_way(c, stays)
+		if stays.is_empty():
+			c.dodge = 0.0        # past it, and back before whatever stands on the other side
+			return
+	if c.dodge == 0.0 and c.v > 5.0:
+		return
+	if c.dodge != 0.0 and c.stopped < 3.0 and (not c.link.is_empty() or _fits(stays, c.dodge - c.lat)):
 		return
 	# The nearest clear path, if it stays on the road and nobody is coming.
 	# Not over the kerb; in the middle of a junction there is more room.
@@ -1028,18 +1161,13 @@ func _make_way(c: Car, stays: PackedVector2Array) -> void:
 		var x := (k + 1) / 2 * (0.4 if k % 2 == 0 else -0.4)
 		if k > 0 and (c.lat + x < least or c.lat + x > most):
 			continue
-		var clear_ := true
-		for q in stays:
-			if absf(q.x - x) < q.y + 1.25:
-				clear_ = false
-				break
-		if clear_:
+		if _fits(stays, x):
 			go = x
 			break
 	if go > 90.0:
 		c.dodge = 0.0
 		return
-	if go == 0.0:
+	if go == 0.0 and c.lat == c.dodge:
 		return
 	# A lane on that side is the better way, when there is room in it.
 	var l := lane(c.lane)
@@ -1055,9 +1183,208 @@ func _make_way(c: Car, stays: PackedVector2Array) -> void:
 		var ahead := to.dot(c.course)
 		if a != c and a.dir.dot(c.dir) > 0.5 and ahead > -7.0 - a.v * 1.5 and ahead < 5.0 and absf(to.dot(side) - go) < 1.9 and absf(to.dot(side)) > 1.5:
 			return
-		if a != c and ahead > 0.0 and ahead < 30.0 and a.v > 0.5 and a.dir.dot(c.dir) < -0.5 and absf(to.dot(side) - go) < 2.3:
+		if a != c and not c.link.is_empty() and ahead > 0.0 and ahead < 30.0 and a.v > 0.5 and a.dir.dot(c.dir) < -0.5 and absf(to.dot(side) - go) < 2.3:
 			return
+	if c.link.is_empty() and c.lat + go < 0.0 and not take(c, l, c.lat + go, _reach(c, l)):
+		return
 	c.dodge = c.lat + go
+
+
+func _fits(stays: PackedVector3Array, x: float) -> bool:
+	for q in stays:
+		if absf(q.x - x) < q.y + 1.25:
+			return false
+	return true
+
+
+## What a driver has to go round at one go: whatever stands in the lane itself, from the nearest on for as long as there is
+## no room to come back between, and what stands beside that. Nothing once the tail is by.
+func _in_the_way(c: Car, stays: PackedVector3Array) -> PackedVector3Array:
+	var here := []
+	for q in stays:
+		if absf(q.x + c.lat) < q.y + 1.1 and q.z > -c.length * 0.5 - q.y - 0.5:
+			here.append(q)
+	if here.is_empty():
+		return PackedVector3Array()
+	here.sort_custom(func(p: Vector3, q: Vector3) -> bool: return p.z - p.y < q.z - q.y)
+	var a: float = here[0].z - here[0].y
+	var b := a
+	for q: Vector3 in here:
+		if q.z - q.y > b + 16.0 and b > a:
+			break
+		b = maxf(b, q.z + q.y)
+	var out := PackedVector3Array()
+	for q in stays:
+		if q.z + q.y > maxf(a - 5.0, -c.length * 0.5 - 0.5) and q.z - q.y < b + 5.0:
+			out.append(q)
+	return out
+
+
+# ---------------------------------------------------------------- over the middle, one way at a time
+
+## How far ahead what stands in the lane goes on: a wreck, the truck that has come for it, and the cones round both.
+func _reach(c: Car, l: Lane) -> float:
+	var at := []
+	for o: Array in obstacles:
+		if o.size() < 3 or not o[2] or (o[0] as Vector3).distance_squared_to(c.pos) > 22500.0:
+			continue
+		var s := FlagZone.along(l, o[0])
+		var p: Vector3 = along(l.pts, l.cum, s)[0]
+		if s > c.s - c.length and Vector2(p.x - o[0].x, p.z - o[0].z).length() < 1.3 + float(o[1]):
+			at.append([s - float(o[1]), s + float(o[1])])
+	at.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	var far := c.s + 4.0
+	for q: Array in at:
+		if q[0] < far + 16.0:
+			far = maxf(far, q[1])
+	return far - c.s
+
+
+## A driver means to be `x` to the right of the lane, less than nothing being to the left, until `far` meters on. True when
+## that keeps to its own side, or when the other side is free and is now held for it.
+func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
+	var here: Array = along(l.pts, l.cum, c.s)
+	var side := Vector3(-here[1].z, 0, here[1].x)
+	var a := c.s - c.length - 2.0
+	var b := c.s + far + c.length * 1.5 + 15.0       # its tail has to be by before it comes back, and that takes a while
+	var rule: FlagZone.Rule = rules.get(l.id)
+	if rule and rule.flagged and a < rule.out and b > rule.hold:
+		# The paddles say whose the street is there. Whoever is in it has all of it, but goes round nobody who rides along.
+		if c.s > rule.hold + 0.5:
+			return stands
+		b = maxf(rule.hold, c.s + 1.0)
+	var from: Vector3 = along(l.pts, l.cum, maxf(a, 0.0))[0]
+	var to: Vector3 = along(l.pts, l.cum, minf(b, l.length))[0]
+	var over := []
+	for k in 2:
+		for id: int in _of_edge.get(l.edge * 2 + k, []):
+			var o := lane(id)
+			if float(net.lanes[id].dir) == float(net.lanes[l.id].dir):
+				continue
+			var p: Vector3 = along(o.pts, o.cum, FlagZone.along(o, here[0]))[0]
+			if x - 1.15 < (p - here[0]).dot(side) + 1.3:
+				over.append([id, FlagZone.along(o, to), FlagZone.along(o, from)])
+	if over.is_empty():
+		return true
+	var mine: Pass = null
+	var theirs: Pass = null
+	for p in passes:
+		if p.lane == l.id and p.a < b and p.b > a:
+			mine = p
+		elif (not p.cars.is_empty() or p.asked > Pass.ASK) and p.over.any(func(q: Array) -> bool: return q[0] == l.id and q[1] < b and q[2] > a):
+			theirs = p
+	if mine == null:
+		mine = Pass.new()
+		mine.lane = l.id
+		mine.a = a
+		mine.b = b
+		mine.over = over
+		passes.append(mine)
+	mine.seen = 0.0
+	if c in mine.cars and b < mine.b + 2.0:
+		return true
+	if mine.rest > 0.0:
+		return false
+	if c not in mine.cars and theirs and (not theirs.cars.is_empty() or theirs.asked > mine.asked):
+		theirs.others = true
+		return false             # those who come have it, or have waited longer
+	var i := l.cars.find(c)
+	# One who is out there already asks for more when it takes longer than it looked, and has until near the end without.
+	var no: bool = c in mine.cars and c.s + c.length + 6.0 < mine.b
+	if c in mine.cars:
+		pass
+	elif i > 0 and l.cars[i - 1] not in mine.cars and l.cars[i - 1].s < c.s + far and (stands or l.cars[i - 1].v < 2.0):
+		return false             # not before the one in front
+	if c not in mine.cars:
+		# Nor with nowhere to come back in, as past somebody who waits in a line themselves.
+		var room := INF
+		for e: Car in l.cars:
+			if e in mine.cars:
+				room -= e.length + GAP
+			elif e.s > c.s + far and e.v < 1.5:
+				room = minf(room, e.s - e.length - c.s - far)
+		if room < c.length + GAP + 1.0:
+			return false
+	if mine.cars.is_empty():
+		mine.a = a
+		mine.b = b
+		mine.over = over
+	elif c not in mine.cars and mine.had > Pass.TURN and mine.others and (i + 1 >= l.cars.size() or l.cars[i + 1] not in mine.cars):
+		return false
+	for q: Array in over:
+		var o := lane(q[0])
+		for e: Car in o.cars:
+			if e.v < 0.5 and e.s < float(q[1]) + 1.5:
+				continue         # it waits already
+			if e.s - e.length < float(q[2]) and e.s > float(q[1]) - 0.3 - _stops_in(e, mine.asked < Pass.ASK):
+				return no
+		for e: Car in _on_node.get(_begins(o), []):
+			if e.link.to == o.id and e.link.length - e.s + float(q[1]) < _stops_in(e, mine.asked < Pass.ASK):
+				return no
+	mine.a = minf(mine.a, a)
+	mine.b = maxf(mine.b, b)
+	for q: Array in over:
+		for r: Array in mine.over:
+			if r[0] == q[0]:
+				r[1] = minf(r[1], q[1])
+				r[2] = maxf(r[2], q[2])
+	if c not in mine.cars:
+		mine.cars.append(c)
+	return true
+
+
+## The junction a lane comes out of.
+func _begins(o: Lane) -> int:
+	var d: Dictionary = net.lanes[o.id]
+	return int(net.edges[o.edge].a if float(d.dir) <= 0.0 else net.edges[o.edge].b)
+
+
+func _stops_in(e: Car, polite: bool) -> float:
+	return e.v * e.v / (5.0 * maxf(e.grip, 0.3)) + e.v * (3.0 if polite else 0.4) + (3.0 if e.v > 0.5 else 0.0)
+
+
+## How far a driver has to where somebody is coming round something on this side, or a great many.
+func _let_by(c: Car) -> float:
+	var out := 999.0
+	var id: int = c.lane if c.link.is_empty() else int(c.link.to)
+	if c.dodge < -0.3 or c.lat < -0.3:
+		for p in passes:
+			if c in p.cars:
+				return out           # it has the street, and must get back to its own side first
+	var rule: FlagZone.Rule = rules.get(id)
+	for p in passes:
+		if p.cars.is_empty() and p.asked < Pass.ASK:
+			continue
+		for q: Array in p.over:
+			if q[0] != id or rule and rule.flagged and q[1] > rule.hold and q[1] < rule.out - 2.0:
+				continue         # or it is the paddles that say so there, as for one from before they came
+			var g: float = float(q[1]) - c.s if c.link.is_empty() else c.link.length - c.s + float(q[1])
+			if g > (-2.5 if c.v < 2.0 else -0.5) and (not p.cars.is_empty() or g > c.v * c.v / 5.0 and (p.had < Pass.TURN or not p.others)):
+				out = minf(out, g)
+				p.others = p.others or c.v < 0.5 and g < 5.0
+	return out
+
+
+## Who is back on their own side, and which stretches nobody wants any more.
+func _passes() -> void:
+	for i in range(passes.size() - 1, -1, -1):
+		var p := passes[i]
+		p.seen += STEP
+		p.asked += STEP
+		p.cars = p.cars.filter(func(c: Car) -> bool: return c.lane == p.lane and c.link.is_empty() and (c.lat < -0.3 or c.dodge < -0.3))
+		if p.cars.is_empty():
+			if p.rest > 0.0:
+				p.rest -= STEP
+				p.asked = 0.0
+			elif p.had > 0.0:
+				# It goes to those who waited, before anybody asks again.
+				p.rest = 6.0 if p.others else 0.1
+				p.had = 0.0
+				p.others = false
+			if p.seen > 1.0 and p.rest <= 0.0:
+				passes.remove_at(i)
+		else:
+			p.had += STEP
 
 
 var _tail_v := 0.0
@@ -1078,8 +1405,35 @@ func _tail(w: Dictionary) -> float:
 
 
 func _must_stop(c: Car, l: Lane, left: float) -> bool:
+	c.goes = false
 	if c.want < 0:
 		return true
+	var stay := _told(c, l, left)
+	var w: Dictionary = l.next[c.want]
+	# One who can still stop lets whoever has started go first.
+	var trusts: bool = officers.has(l.to) and officers[l.to].crossed(officers[l.to].index(l))
+	var brake := c.v * c.v / (6.0 * maxf(c.grip, 0.3)) + c.v * 0.2
+	if not stay and not trusts and left < 25.0 and (c.v < 3.0 or left > brake) and _started(c, l, w):
+		stay = true
+	c.goes = left < maxf(3.0 if w.mv == "L" or l.stops else 6.0, brake) and not stay
+	return stay
+
+
+## One with a siren waits for no signal, but for whoever is in its way or has started and could not stop any more.
+func _heeds(c: Car, l: Lane, left: float) -> bool:
+	c.goes = false
+	if c.want < 0:
+		return true
+	var w: Dictionary = l.next[c.want]
+	var brake := c.v * c.v / (6.0 * maxf(c.grip, 0.3)) + c.v * 0.2
+	if left < 25.0 and (c.v < 3.0 or left > brake) and _started(c, l, w) or left < maxf(12.0, brake + 2.0) and _blocked(c, w, false):
+		return true
+	c.goes = left < maxf(6.0, brake)
+	return false
+
+
+## What the sign, the signal or whoever stands there tells it, and whoever else is about.
+func _told(c: Car, l: Lane, left: float) -> bool:
 	var w: Dictionary = l.next[c.want]
 	if not closed.is_empty() and not c.beacon and barred(w.to):
 		return true
@@ -1140,10 +1494,24 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 			return true
 		if c.v < 0.3:
 			c.waited += STEP
-		return c.waited < 1.0 or _yield(c, l, w, left)
-	if w.mv == "L" and l.next.size() > 1:
+		return c.waited < 1.0 or _full(w, c) or _yield(c, l, w, left)
+	# Nobody stops across a corner that others want to turn at.
+	if left < 25.0 and net.nodes[l.to].legs.size() > 2 and _full(w, c):
+		return true
+	if w.mv == "L" and (l.next.size() > 1 or net.lanes[l.id].turn):
 		return _yield(c, l, w, left)
 	return left < 20.0 and _blocked(c, w, false)
+
+
+## Somebody first in another line who is on the way over already, though not yet past it.
+func _started(c: Car, l: Lane, w: Dictionary) -> bool:
+	for id: int in _into[l.to]:
+		if id == c.lane or not _lanes.has(id):
+			continue
+		var o: Lane = _lanes[id]
+		if not o.cars.is_empty() and o.cars[0].goes and o.cars[0].want >= 0 and o.cars[0].want < o.next.size() and _cross(w, o.next[o.cars[0].want], c.length > 7.0 or o.cars[0].length > 7.0):
+			return true
+	return false
 
 
 ## Told by hand. It goes before whatever the signal or the sign says, and a driver who is waved on trusts it: with a
@@ -1184,7 +1552,9 @@ func _coming(c: Car, l: Lane, w: Dictionary) -> bool:
 		if o.edge == l.edge or o.cars.is_empty():
 			continue
 		var a: Car = o.cars[0]
-		if a.want >= 0 and a.v > 3.0 and (a.run >= 0.0 or o.length - a.s < a.v * a.v / 6.0 + a.v * 0.2) and _cross(w, o.next[a.want]):
+		if a.want >= 0 and a.want < o.next.size() and o.site != null and o.length - a.s < 8.0 + a.v * 4.0 and _shown(o) in ["G", "GA"] and _cross(w, o.next[a.want]):
+			return true              # theirs has just turned green
+		if a.want >= 0 and a.v > 3.0 and (a.run >= 0.0 or o.length - a.s < a.v * a.v / 6.0 + a.v * 0.5 + 3.0) and _cross(w, o.next[a.want]):
 			return true
 	return false
 
@@ -1203,7 +1573,19 @@ func _anyone(l: Lane, w: Dictionary) -> bool:
 
 func _full(w: Dictionary, c: Car) -> bool:
 	var q := lane(w.to)
-	return not q.cars.is_empty() and q.cars[-1].v < 2.0 and q.cars[-1].s - q.cars[-1].length < c.length + GAP + 1.0
+	# The last one that stands, and those behind it who are rolling up to it.
+	var room := 0.0
+	var i := q.cars.size() - 1
+	while i >= 0 and q.cars[i].v > 2.0:
+		room -= q.cars[i].length + GAP
+		i -= 1
+	if i < 0:
+		return false
+	room += q.cars[i].s - q.cars[i].length
+	for a: Car in _on_node.get(w.node, []):
+		if a != c and a.link.to == w.to:
+			room -= a.length + GAP       # it is on its way there already
+	return room < c.length + GAP + 1.0
 
 
 ## Whether a street is closed from one side to the other near its beginning, the way this lane goes. Where one direction
@@ -1295,7 +1677,9 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 			continue
 		var d: Dictionary = net.lanes[id]
 		var o := lane(id)
-		if o.cars.is_empty() or int(d.e) == l.edge:
+		if int(d.e) == l.edge:
+			continue
+		if o.cars.is_empty() and (o.stops or o.length > 75.0):
 			continue
 		if o.site != null:
 			var see := _shown(o)
@@ -1314,8 +1698,13 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 			if way.mv == "L" and w.mv == "L" and a.v < 0.8:
 				continue    # each waits for the other for ever
 			var t := (o.length - a.s) / maxf(a.v, 1.5)
-			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way):
+			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way, c.length > 7.0 or a.length > 7.0):
 				return true
+		if o.length < 75.0 and not o.stops and not o.next.is_empty():
+			# A short block: whoever comes into it from the junction before is close as well.
+			for a: Car in _on_node.get(_begins(o), []):
+				if a.link.to == o.id and (a.link.length - a.s + o.length) / maxf(a.v, 1.5) < 5.0 and a.v > 0.8 and o.next.any(func(q: Dictionary) -> bool: return q.mv == "T" and _cross(w, q, c.length > 7.0 or a.length > 7.0)):
+					return true
 	return false
 
 
@@ -1361,11 +1750,19 @@ func _player_comes(c: Car, l: Lane, w: Dictionary) -> bool:
 ## Somebody still on a way that crosses this one.
 func _blocked(c: Car, w: Dictionary, moving_only: bool) -> bool:
 	for a: Car in _on_node.get(w.node, []):
-		if a == c or a.link.from == c.lane or a.trouble > 0.0 or a.stopped > 15.0:
+		if a == c or a.link.from == c.lane or a.trouble > 0.0:
+			continue
+		if a.stopped > 15.0:
+			# Stuck there: past it, where it leaves room.
+			if _on(w, a):
+				return true
 			continue
 		if moving_only and a.link.mv == "L" and w.mv == "T" and a.s < a.link.length * 0.35 and a.v < 1.0:
 			continue
-		if a.s - a.length < a.link.length * 0.8 and _cross(w, a.link):
+		if a.s - a.length < a.link.length * (0.8 if a.length < 7.0 else 1.0) and _cross(w, a.link, c.length > 7.0 or a.length > 7.0):
+			return true
+	for a in _tails:
+		if a.behind.node == w.node and a.lane != c.lane and _on(w, a):
 			return true
 	return not driven.is_empty() and _player_inside(c, w)
 
@@ -1392,24 +1789,34 @@ func _player_inside(c: Car, w: Dictionary) -> bool:
 	return false
 
 
-## Whether two ways across a junction come within a car's width of each other.
-func _cross(a: Dictionary, b: Dictionary) -> bool:
+## Whether a car stands on a way.
+func _on(w: Dictionary, a: Car) -> bool:
+	for p: Vector3 in [a.steer + a.dir * a.length * 0.18, a.pos, a.pos - a.dir * a.length * 0.5]:
+		for k in range(1, w.pts.size()):
+			var q := Geometry3D.get_closest_point_to_segment(p, w.pts[k - 1], w.pts[k])
+			if Vector2(q.x - p.x, q.z - p.z).length() < (2.0 if a.length < 7.0 else 2.3):
+				return true
+	return false
+
+
+## Whether two ways across a junction come within a car's width of each other, or a bus's, which swings out to turn left.
+func _cross(a: Dictionary, b: Dictionary, wide := false) -> bool:
 	if a.to == b.to:
 		return true
-	var key: int = int(a.n) << 32 | int(b.n)
+	var key: int = int(a.n) << 32 | int(b.n) << 1 | int(wide)
 	if _conflicts.has(key):
 		return _conflicts[key]
 	var hit := false
 	for i in a.pts.size() - 1:
 		for j in b.pts.size() - 1:
 			var p := Geometry2D.get_closest_points_between_segments(Vector2(a.pts[i].x, a.pts[i].z), Vector2(a.pts[i + 1].x, a.pts[i + 1].z), Vector2(b.pts[j].x, b.pts[j].z), Vector2(b.pts[j + 1].x, b.pts[j + 1].z))
-			if p[0].distance_to(p[1]) < 1.9:
+			if p[0].distance_to(p[1]) < (1.9 if not wide else (4.2 if a.mv == "L" and b.mv == "L" else 3.15)):
 				hit = true
 				break
 		if hit:
 			break
 	_conflicts[key] = hit
-	_conflicts[int(b.n) << 32 | int(a.n)] = hit
+	_conflicts[int(b.n) << 32 | int(a.n) << 1 | int(wide)] = hit
 	return hit
 
 
@@ -1424,9 +1831,11 @@ func _move(c: Car, index: int) -> void:
 	else:
 		c.stopped = 0.0
 	c.s += c.v * STEP
+	if c.link.is_empty() and rules.has(c.lane):
+		rules[c.lane].keep(c)
 	var was := c.lat
 	# Sideways only as it rolls.
-	c.lat = move_toward(c.lat, c.dodge, STEP * (minf(c.v * 0.22, 1.3) if c.dodge == 0.0 else minf(c.v * 0.7, 1.6)))
+	c.lat = move_toward(c.lat, c.dodge, STEP * (minf(c.v * (0.22 if not c.held else 0.4), 1.3) if c.dodge == 0.0 else minf(c.v * 0.7, 1.6)))
 	c.lat_v = (c.lat - was) / STEP
 	if c.link.is_empty():
 		var l := lane(c.lane)
@@ -1441,6 +1850,7 @@ func _move(c: Car, index: int) -> void:
 			c.s -= l.length
 			_hold(c, nose)
 			c.waited = 0.0
+			c.goes = false
 			w.cars.append(c)
 			if not _on_node.has(w.node):
 				_on_node[w.node] = []
@@ -1462,6 +1872,9 @@ func _move(c: Car, index: int) -> void:
 		w.cars.erase(c)
 		_on_node[w.node].erase(c)
 		c.link = {}
+		if c.length > 7.0:
+			c.behind = w
+			_tails.append(c)
 		c.s += float(w.get("enter", 0.0)) - w.length
 		c.lane = w.to
 		_hold(c, nose)
@@ -1517,7 +1930,17 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 	for i in 3:
 		var there: Array = along(o.pts, o.cum, s)
 		s = clampf(s + (nose - there[0]).dot(there[1]), 0.0, o.length - 0.5)
-	for a: Car in o.cars:
+	# Those in it, those not yet all the way out of it, and those about to turn into it.
+	var there_: Array = o.cars
+	for id: int in [o.left, o.right]:
+		if id >= 0 and id != l.id:
+			there_ = there_ + lane(id).cars.filter(func(a: Car) -> bool: return a.lat < -0.8 if id == o.right else a.lat > 0.8)
+	there_ = there_ + l.cars.filter(func(a: Car) -> bool: return a != c and (a.lat < -0.8 if side == l.left else a.lat > 0.8))
+	if s < 25.0:
+		for a: Car in _on_node.get(_begins(o), []):
+			if a.link.to == o.id and s - c.length - (a.s - a.link.length) < 4.0 + a.v:
+				return false
+	for a: Car in there_:
 		# Room to brake in as well, for whichever comes up on the other.
 		if a.s - a.length - s < 3.0 + c.v * 0.3 + maxf(0.0, c.v * c.v - a.v * a.v) / 14.0 and s - c.length - a.s < 3.0 + a.v * 0.5 + maxf(0.0, a.v * a.v - c.v * c.v) / 14.0:
 			return false

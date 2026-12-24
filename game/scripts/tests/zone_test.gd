@@ -218,6 +218,10 @@ func _street() -> void:
 	var z := _site(t, "flag")
 	check(z.flags != null and t.rules.size() == 2, "the lanes have their rules")
 	check(z.judged().ok, "it stands as it should: %s" % [z.judged().notes])
+	var cone: Node3D = z.marks.filter(func(m: Dictionary) -> bool: return m.kind == "cone")[2].node
+	z.knock(cone)
+	z._pointed(cone)
+	check(z.things().all(func(q: Dictionary) -> bool: return not q.down and q.off < 0.1), "a cone stood up again faces nobody, and need not")
 	var f := z.flags
 	check(f.rules[0].hold < f.rules[0].a and f.rules[0].b < f.rules[0].out and f.rules[1].hold > 0.0, "in this order: %.0f %.0f %.0f %.0f" % [f.rules[0].hold, f.rules[0].a, f.rules[0].b, f.rules[0].out])
 	for r in f.rules:

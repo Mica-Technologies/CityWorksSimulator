@@ -4,6 +4,7 @@ extends WorkZone
 ## snaps to them unless the walk-through is on: each sign and cone stands where it is put, and is measured there. Cones
 ## that stand change what the cars do: they close the lane, share it or move over.
 
+const NOWHERE := -99.0               # the ground is not there: too far from the player
 const KEY := "zone"                  # begins the name of its rule in the traffic
 
 var g := {}                          # the closure, as ZonePlan.shape gives it
@@ -26,6 +27,8 @@ var _stale := true:
 var _ways := []                      # what cars keep clear of, until something is moved
 var _judged := {}
 var _things := []
+var _hangs := []                     # things still to be set down on the ground
+var _settle: Timer
 
 
 static func lay(parent: Node3D, world_: Node3D, traffic_: Traffic, i: int, side_: float, s0: float, shape: Dictionary, ends_ := []) -> ZoneSite:
@@ -51,7 +54,8 @@ static func lay(parent: Node3D, world_: Node3D, traffic_: Traffic, i: int, side_
 ## A place by the plan's own numbers.
 func at_(u: float, x: float) -> Vector3:
 	var p: Vector2 = street.place(from + side * u, side * x)[0]
-	return Vector3(p.x, world.ground(Vector3(p.x, 0, p.y)), p.y)
+	var y: float = world.ground(Vector3(p.x, 0, p.y), NOWHERE)
+	return Vector3(p.x, y if y > NOWHERE else street.height(traffic, from + side * u), p.y)
 
 
 func ahead_(u := 0.0) -> Vector3:
@@ -86,7 +90,17 @@ func fill() -> void:
 func _stand(kind: String, at: Vector3, face: Vector3, m := {}) -> Node3D:
 	var n := ZoneModels.thing(kind)
 	add_child(n)
-	at.y = world.ground(at, at.y)
+	var y: float = world.ground(at, NOWHERE)
+	if y > NOWHERE:
+		at.y = y
+	else:
+		_hangs.append(n)
+		if _settle == null:
+			_settle = Timer.new()
+			_settle.wait_time = 0.4
+			_settle.autostart = true
+			_settle.timeout.connect(_land)
+			add_child(_settle)
 	n.global_transform = Transform3D(Basis.looking_at(face, Vector3.UP), at)
 	n.set_meta("kind", kind)
 	if m.is_empty():
@@ -102,6 +116,22 @@ func _stand(kind: String, at: Vector3, face: Vector3, m := {}) -> Node3D:
 		u.hold = 0.5
 	_stale = true
 	return n
+
+
+## What was put up where the ground had not been laid yet is set down on it once it has. Nothing runs after the last one.
+func _land() -> void:
+	for i in range(_hangs.size() - 1, -1, -1):
+		if not is_instance_valid(_hangs[i]) or _hangs[i].is_queued_for_deletion():
+			_hangs.remove_at(i)
+			continue
+		var n: Node3D = _hangs[i]
+		var y: float = world.ground(n.global_position, NOWHERE)
+		if y > NOWHERE:
+			n.global_position.y = y + (0.17 if n.has_meta("down") else 0.0)
+			_hangs.remove_at(i)
+	if _hangs.is_empty():
+		_settle.queue_free()
+		_settle = null
 
 
 func _pointed(n: Node3D) -> void:
@@ -214,6 +244,12 @@ func closed() -> bool:
 ## What the cars do about it, once the cones stand.
 func _shut() -> void:
 	_ways = []
+	if g.app == "walk":
+		# Those on foot cross at the corner once both barricades stand.
+		if closed():
+			traffic.walks[index] = [at_(0.0, g.walk), at_(g.long, g.walk), float(g.wide) / 2.0]
+		else:
+			traffic.walks.erase(index)
 	var is_closed: bool = closed() and g.app != "walk"
 	if is_closed and lane < 0:
 		lane = FlagZone.lane_on(traffic, index, side, at_(0.0, float(g.middle) + float(g.lane) * (1.5 if g.many else 0.5)))
@@ -268,6 +304,8 @@ func _open() -> void:
 	if lane >= 0 and g.app == "lane":
 		traffic.closed.erase(lane)
 	lane = -1
+	if g.app == "walk":
+		traffic.walks.erase(index)
 	if flags:
 		FlagZone.part(traffic, "%s%d" % [KEY, index])
 		flags = null
@@ -309,7 +347,7 @@ func things() -> Array:
 			if n.get_meta("kind") == "end":
 				way = -way           # it is for those who have come past
 		var f := -n.global_basis.z
-		out.append({"kind": n.get_meta("kind"), "u": q[0], "x": q[1], "way": way, "off": absf(Vector2(f.x, f.z).angle_to(Vector2(-ahead_(q[0]).x, -ahead_(q[0]).z) * way)), "down": n.has_meta("down"), "node": n})
+		out.append({"kind": n.get_meta("kind"), "u": q[0], "x": q[1], "way": way, "off": 0.0 if n.get_meta("kind") in ["cone", "drum"] else absf(Vector2(f.x, f.z).angle_to(Vector2(-ahead_(q[0]).x, -ahead_(q[0]).z) * way)), "down": n.has_meta("down"), "node": n})
 	return out
 
 

@@ -1,0 +1,162 @@
+extends Node
+## No two cars in one place, anywhere: the traffic of the city by itself, without a window or the city around it.
+##   godot --headless --path game res://scenes/pass_test.tscn -- --test
+## Downtown for minutes on several seeds, and streets where something stands in the way (a wreck, a parked truck, a tow
+## scene) and cars from both ends have to get by. --only=downtown or blocked, --seeds=, --minutes=, --say lists each.
+
+var fails := 0
+var checks := 0
+var net: Dictionary
+var signals: Signals
+var traffic: Traffic
+var watch: LaneWatch
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		fails += 1
+		print("FAIL  ", what)
+
+
+func _ready() -> void:
+	var map: Dictionary = Maps.find(GameState.map_id)
+	net = Streets.read(map.dir)
+	signals = Signals.new()
+	add_child(signals)
+	signals.setup(net, 36000.0)
+	traffic = Traffic.new()
+	add_child(traffic)
+	traffic.setup(net, signals)
+	signals.set_process(false)
+	traffic.set_process(false)
+	watch = LaneWatch.on(traffic)
+	watch.set_physics_process(false)
+	var only: String = GameState.args.get("only", "")
+	if only in ["", "downtown"]:
+		_downtown()
+	if only in ["", "blocked"]:
+		_blocked()
+	print("%d checks, %d failed" % [checks, fails])
+	get_tree().quit(1 if fails > 0 else 0)
+
+
+func start(at: Vector3, seed_: int, hour := 17.0) -> void:
+	seed(seed_)
+	traffic.focus = at
+	traffic.hour = hour
+	traffic._rng.seed = seed_
+	signals.awake.clear()
+	for q in signals.sites:
+		if q.at.distance_to(at) < 450.0:
+			signals.awake.append(q)
+	traffic.populate()
+	watch.again()
+
+
+func run(secs: float, each := Callable()) -> void:
+	for i in int(secs / Traffic.STEP):
+		if i * 10 / 15 != (i - 1) * 10 / 15 or i == 0:
+			signals.step()
+		traffic.obstacles = []
+		if each.is_valid():
+			each.call(i * Traffic.STEP)
+		traffic._step()
+		watch.look()
+		watch.everywhere()
+
+
+func _downtown() -> void:
+	var busy := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "downtown")
+	for k in int(GameState.args.get("seeds", 4)):
+		var s: SignalSite = busy[(k * 7) % busy.size()]
+		start(s.at, k + 1)
+		var n := traffic.cars.size()
+		run(20.0)                    # cars put in at once may start too close
+		watch.again()
+		var t := Time.get_ticks_msec()
+		run(60.0 * float(GameState.args.get("minutes", 4)))
+		if GameState.args.has("say"):
+			for q: String in watch.bad:
+				print("   ", q)
+		check(watch.bad.is_empty(), "downtown at %s, seed %d: %d cars, %d times: %s" % [s.d.name, k + 1, n, watch.bad.size(), watch.bad.slice(0, 4)])
+		print("  %s: %d cars, %d touched, %d ms" % [s.d.name, traffic.cars.size(), watch.bad.size(), Time.get_ticks_msec() - t])
+
+
+## A street of one lane each way with something standing in it: [name, [[along, across, radius], ...]], across being to the
+## right of the lane it is in and "far" for the other lane.
+const THINGS := [
+	["a wreck", [[0.0, 0.0, 1.25, false]]],
+	["a truck by the curb", [[-3.0, 0.7, 1.2, false], [0.0, 0.7, 1.2, false], [3.0, 0.7, 1.2, false]]],
+	["a tow scene", [[-14.0, 0.6, 0.3, false], [-8.0, 0.2, 0.3, false], [-2.0, 0.0, 1.25, false], [3.0, 0.0, 1.25, false], [9.0, 0.0, 1.25, false], [14.0, 0.0, 1.25, false]]],
+	["something on each side", [[0.0, 0.0, 1.25, false], [34.0, 0.0, 1.25, true]]],
+]
+
+
+func _blocked() -> void:
+	var streets := []
+	for i in net.edges.size():
+		var e: Dictionary = net.edges[i]
+		if int(e.n) == 1 and e.cls in ["collector", "local", "minor"] and float(e.len) > 170.0 and float(e.len) < 420.0 and e.d != "rural" and not e.get("oneway", false):
+			streets.append(i)
+	for k in int(GameState.args.get("seeds", 4)):
+		if GameState.args.has("only_seed") and k + 1 != int(GameState.args.only_seed):
+			continue
+		for q: Array in THINGS:
+			if GameState.args.has("thing") and not str(q[0]).contains(str(GameState.args.thing)):
+				continue
+			var i: int = streets[(k * 977 + 131) % streets.size()]
+			var e: Dictionary = net.edges[i]
+			var mid: Array = TrashRoute.on(e, float(e.len) / 2.0)
+			var ways := []
+			for side: float in [1.0, -1.0]:
+				ways.append(FlagZone.lane_on(traffic, i, side, Vector3(mid[0].x, 0, mid[0].y)))
+			start(Vector3(mid[0].x, 0, mid[0].y), k + 1)
+			var there := []
+			for o: Array in q[1]:
+				var l := traffic.lane(ways[1 if o[3] else 0])
+				var s := FlagZone.along(l, Vector3(mid[0].x, 0, mid[0].y)) + float(o[0]) * (-1.0 if o[3] else 1.0)
+				var at: Array = Traffic.along(l.pts, l.cum, s)
+				there.append([at[0] + Vector3(-at[1].z, 0, at[1].x) * float(o[1]), o[2], true])
+			for c in traffic.cars.duplicate():
+				if there.any(func(o: Array) -> bool: return c.pos.distance_to(o[0]) < 22.0):
+					traffic._remove(traffic.cars.find(c))
+			var seen := [{}, {}]
+			var next := [0.0, 2.0]
+			var long := [0.0]
+			var last := []
+			var told := [0]
+			run(60.0 * float(GameState.args.get("minutes", 4)), func(at: float) -> void:
+				traffic.obstacles = there.duplicate()
+				for w in 2:
+					var l := traffic.lane(ways[w])
+					var m := FlagZone.along(l, Vector3(mid[0].x, 0, mid[0].y))
+					if at > next[w]:
+						next[w] = at + traffic._rng.randf_range(5.0, 14.0)
+						if not l.cars.any(func(c: Traffic.Car) -> bool: return c.s - c.length < 26.0) and not traffic._on_node.get(traffic._begins(l), []).any(func(c: Traffic.Car) -> bool: return c.link.to == l.id):
+							traffic.add_car(ways[w], 7.0)
+					for c: Traffic.Car in l.cars:
+						if c.s > m - 60.0 and c.s < m:
+							seen[w][c.uid] = seen[w].get(c.uid, false)
+						elif c.s - c.length > m + 24.0 and seen[w].get(c.uid) == false:
+							seen[w][c.uid] = true
+						if c.s < m:
+							long[0] = maxf(long[0], c.stopped)
+				if GameState.args.has("trace"):
+					# The last seconds before two of them touch.
+					last.append("   %5.1f %s | %s" % [at, traffic.passes.map(func(p: Traffic.Pass) -> String: return "lane %d %.0f-%.0f over %s: %d in, asked %.0f had %.0f %s" % [p.lane, p.a, p.b, p.over, p.cars.size(), p.asked, p.had, p.others]), ways.map(func(id: int) -> Array: return traffic.lane(id).cars.map(func(c: Traffic.Car) -> String: return "%.0f/%.1f/%.1f%s" % [c.s, c.v, c.lat, "h" if c.held else ""]))])
+					if last.size() > 60:
+						last.remove_at(0)
+					if watch.bad.size() > told[0]:
+						told[0] = watch.bad.size()
+						for t in last.size():
+							if t % 6 == 0:
+								print(last[t]))
+			var through := seen.map(func(d: Dictionary) -> int: return d.values().count(true))
+			var name_ := "%s on %s, seed %d" % [q[0], e.name, k + 1]
+			print("  %s: %s through, longest wait %.0f s, %d touched" % [name_, through, long[0], watch.bad.size()])
+			if GameState.args.has("say"):
+				for b: String in watch.bad:
+					print("     ", b)
+			check(watch.bad.is_empty(), "%s: %d times %s" % [name_, watch.bad.size(), watch.bad.slice(0, 4)])
+			check(through[0] > 5 and through[1] > 5, "%s: both ways get by: %s" % [name_, through])

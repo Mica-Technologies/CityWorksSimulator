@@ -6,6 +6,7 @@ extends Node
 var bad := 0
 var n := 0
 var game: Game
+var watch: LaneWatch
 
 
 func ok(c: bool, what: String) -> void:
@@ -30,7 +31,13 @@ func _ready() -> void:
 	if game and game.ready_:
 		await game.begin("practice")
 		game.player.frozen = false
-		var watch := LaneWatch.on(game.main.traffic)
+		var seed_ := int(GameState.args.get("seed", 1))
+		seed(seed_)
+		game.main.traffic._rng.seed = seed_
+		FlagZone.dice = seed_
+		if game.crews.has(trade):
+			game.crews[trade]._rng.seed = seed_
+		watch = LaneWatch.on(game.main.traffic)
 		await call("_" + trade)
 		await _skip()
 		ok(watch.bad.is_empty(), "nobody meets anybody in a shared lane: %d times %s" % [watch.bad.size(), watch.bad.slice(0, 6)])
@@ -85,9 +92,18 @@ func _paving_zones() -> void:
 			Engine.time_scale = 3.0
 			for r in z.flags.rules:
 				r.rate = 6.0             # some come both ways, whatever street it is
-			await wait(90.0)
+			# Both have had their turn: the longer the work, the longer that takes. A turn is 40 s and then as long again
+			# as the last car needs to get by, and nobody waits through more than one of those.
+			var turn := 45.0 + (z.flags.rules[0].out - z.flags.rules[0].hold) / 5.0
+			var past := 0.0
+			while past < 3.0 * turn and not z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1):
+				await wait(3.0)
+				past += 3.0
 			Engine.time_scale = 1.0
-			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1), "%s: the paddles turn" % name_)
+			if past >= 3.0 * turn:
+				print("  %s:%s" % [name_, watch.stuck(z.flags)])
+			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.worst < 2.0 * turn), "%s: nobody waits for more than one turn of the others: %.0f and %.0f s of %.0f" % [name_, z.flags.rules[0].worst, z.flags.rules[1].worst, 2.0 * turn])
+			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1), "%s: the paddles turn, and both ways get through: %s" % [name_, z.flags.rules.map(func(r: FlagZone.Rule) -> String: return "%d through, %d waiting, %d near, %s, hold %.0f" % [r.through, r.queue, r.near, "STOP" if r.stop else "SLOW", r.hold])])
 		else:
 			ok(int(z.edge.mph) <= 25 and int(z.edge.vol) <= ZonePlan.QUIET, "%s: taking turns, on a quiet street" % name_)
 		game.truck.set_cones(false)
@@ -365,6 +381,8 @@ func _zone() -> void:
 				streets[j.edge] = true
 		ok(streets.size() > 2, "%s: places on %d streets" % [k, streets.size()])
 	for k: String in GameState.args.get("only", "walk,shoulder,shoulder,onelane,shift,lane,inspect,inspect,inspect,takedown,mobile,flag,flag_busy").split(","):
+		if k == "walk":
+			_walkers()
 		await _zone_job(k, true)
 	await _by_hand()
 	# A zone for somebody else.
@@ -375,6 +393,68 @@ func _zone() -> void:
 		got = got or not j.is_empty()
 	ok(got, "another crew can ask for one")
 	c.open.clear()
+	var had: Array = game.crews.water.open.duplicate()
+	var was := c.practice
+	c.practice = false
+	got = false
+	for i in 60:
+		var e: Dictionary = game.main.world.net.edges[(i * 97) % game.main.world.net.edges.size()]
+		game.crews.water.open.assign([{"kind": "x", "spot": "Here", "at": Vector3(e.pts[0], 0, e.pts[1])}])
+		c.open.clear()
+		c.fill(Vector3.ZERO, 1)
+		got = got or c.open.any(func(j: Dictionary) -> bool: return str(j.text).begins_with("The water crew"))
+	c.practice = was
+	ok(got, "and now and then one has, for a call it has open")
+	game.crews.water.open.assign(had)
+	c.open.clear()
+
+
+## Those on foot, where a sidewalk is closed: some would have gone along it, there is another way for them, and one who is
+## on it already when the barricades go up turns back before the first.
+func _walkers() -> void:
+	var p := game.peds
+	var t: Traffic = game.main.traffic
+	var s: SignalSite = null
+	for q in game.main.signals.sites:
+		if q.d.district == "downtown" and q.d.crosswalks.size() > 2:
+			s = q
+			break
+	Streets.walks(game.main.world.net, s.d)
+	var w := Pedestrians.Walker.new()
+	w.site = s
+	var way: Dictionary = s.d.crosswalks.filter(func(c: Dictionary) -> bool: return not c.on[0].is_empty() and not c.on[1].is_empty())[0]
+	var line: Array = way.on[0][0]
+	var a := p._v(line[-2])
+	var b := p._v(line[-1])
+	t.walks[-1] = [a.lerp(b, 0.4), a.lerp(b, 0.7), 1.5]
+	var over := 0
+	var by := 0
+	for i in 80:
+		if p._draw_up(w):
+			if p._shut(w):
+				over += 1
+			else:
+				by += 1
+	ok(over > 0 and by > 0, "a closed sidewalk: %d would have used it, and %d ways lead round it" % [over, by])
+	t.walks.clear()
+	w.way = way
+	w.cross = -1
+	var on := (a - b).normalized()
+	w.pts = [b - on * 12.0, a + on * 12.0]
+	w.node = Human.make(3)
+	w.node.position = w.pts[0]
+	p.add_child(w.node)
+	var least := 1e9
+	for i in 600:
+		if i == 10:
+			t.walks[-1] = [a.lerp(b, 0.4), a.lerp(b, 0.7), 1.5]
+		if not p._go(w, 0.1):
+			break
+		least = minf(least, p._over(w.node.position, w.node.position) if i > 10 else 1e9)
+	ok(least > 1e6, "who comes to the barricade turns back, and does not go through")
+	ok(w.k == 1 and w.pts[1].distance_to(b - on * 12.0) < 0.1 or w.node.position.distance_to(b - on * 12.0) < 13.0, "and is on the way back")
+	w.node.queue_free()
+	t.walks.clear()
 
 
 func _node_at(c: ZoneCrew, at: Vector3) -> Node3D:
@@ -414,11 +494,12 @@ func _zone_job(k: String, swap := false) -> void:
 		ok(not c.zone.judged().ok and c.zone.judged().notes.size() > 1, "%s: something is wrong with it: %s" % [name_, c.zone.judged().notes])
 	var last := ""
 	var same := 0
-	var end := Time.get_ticks_msec() + 100000
+	var gone := 0.0                  # by the clock of the game: a slow computer takes longer, and that is all
 	# Faster than the traffic can be stepped, it would fall behind the clock.
 	Engine.time_scale = 3.0 if k.begins_with("flag") else 5.0
-	while Time.get_ticks_msec() < end:
+	while gone < 900.0:
 		await get_tree().process_frame
+		gone += get_process_delta_time()
 		c.helper.refresh()
 		var s: Dictionary = c.helper.step
 		if s.is_empty():

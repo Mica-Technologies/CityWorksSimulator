@@ -17,21 +17,21 @@ There is no release yet. `next` is where work comes together, and `main` follows
 
 ## Known to be wrong
 
-- **The first run on GitHub failed.** Four tests of the whole set did not pass, and they block a pre-release:
+- **The first run on GitHub failed.** Two of its tests still need a look, and they block a pre-release:
 
   | Test | What it said |
   |---|---|
-  | `street-paving` | the flaggers' paddles did not turn at one trench job |
-  | `street-zone-flag_busy` | on a busy street people waited too long, an ambulance was held up, and the job got 76 marks |
   | `saving-power` | a script error in `Truck.be_van` when a game begins in a trade with a van. Every check of the saving itself passed |
   | `utilities` | squares of the map were made while the street lights changed |
 
 - **The recovery operator's crash call** gets stuck in a window when the cones go out (`--auto=tow`).
-- **Inspecting a work zone** fails in a window: there is nothing to press where the walk-through points (`--auto=zone`).
+- **Inspecting a work zone** (`--auto=zone`) failed in a window, with nothing to press where the walk-through points. That is
+  mended, but nobody has seen it pass in a window yet.
 - **Memory.** Video memory stays within its budget on a round of the buildings, and ends a little over it on Low and High after a
   dozen trades in one game. Whether 8 GB of memory is enough on Low has not been tried.
   [performance.md](performance.md) has the numbers.
-- **Cars drive through some obstacles** other than the ones they are told of.
+- **Cars drive through some obstacles** other than the ones they are told of. At a busy junction two of them can still brush
+  past each other now and then, most often a bus or a truck that turns.
 - **A call left half done starts over** for the firefighter and the tow truck, and for everybody but the host while playing
   together.
 
@@ -51,8 +51,7 @@ And these have no test that can answer for them:
 
 ## Not there yet
 
-- **Work zones:** no pilot car. People on foot don't take the detour around a closed sidewalk. Other trades could ask for a
-  zone as a job (`ZoneCrew.request`), but none does.
+- **Work zones:** no pilot car.
 - **Dispatcher:** most of the crews the computer sends exist on the console only. Nobody sees them in the street, and what
   they mend was never broken there.
 - **Fuel:** drivers at the pumps stay in their cars, other players don't see a hose, and in a shared company cars visit
