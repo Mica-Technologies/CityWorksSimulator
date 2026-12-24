@@ -684,6 +684,8 @@ func _site() -> SignalSite:
 func _take(w: Wreck, goal: String) -> Casualty:
 	var c := Casualty.of(w)
 	cases.append(c)
+	# What drives by moves as it is told, and nothing stops it: one that cuts the corner would shove the car off its line.
+	game.main.traffic.let_be(w)
 	var i := Vehicles.PAINT.find(w.view.get_instance_color(0))
 	var colour := 0
 	for k in Vehicles.PAINT.size():
