@@ -58,7 +58,9 @@ static func yard(s: Stage) -> void:
 	s.put(q[0], q[1], q[2])
 	s.k.box("concrete", Vector3(-1.5, 0, -0.42), Vector3(1.5, 0.14, 0.42), 0.02)
 	_pump(s.k, "#d8d6cc", "#4a4f54", false, true)
-	s.block(q[0], q[1], q[2], Vector3(1.1, 1.75, 0.6))
+	var size := Vector3(1.1, 1.75, 0.6)
+	s.block(q[0], q[1], q[2], size)
+	s.stood.append(["pump", Transform3D(Basis(Vector3.UP, deg_to_rad(q[2])), Vector3(q[0], 0, q[1])), size])
 	for e: float in [-1.0, 1.0]:
 		var o := Vector3(e * 1.35, 0, -0.1).rotated(Vector3.UP, deg_to_rad(q[2]))
 		s.stand("bollard", float(q[0]) + o.x, float(q[1]) + o.z, 0.0, Vector3(0.2, 1.05, 0.2))

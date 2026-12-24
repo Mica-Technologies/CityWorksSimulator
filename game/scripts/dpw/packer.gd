@@ -5,12 +5,14 @@ extends RefCounted
 ## happens through `said`, and TrashRig and TrashTruck show it.
 
 ## what: "break", "burst", "absorb", "bounce", "stall", "relief", "full", "jam", "step", "done", "dump", "empty",
-## "smoke", "fire", "locked", "unlatched", "spill", "tip", "drop".
+## "smoke", "fire", "locked", "unlatched", "spill", "tip", "drop", "no_room".
 signal said(what: String, info: Variant)
 
 const LOOSE := 590.0                 # kilograms in a cubic metre once pressed
 const IDLE := 650.0
 const FAST := 1200.0
+const OVERFULL := 1.35               # the plate gets no more than a little beyond this under it
+const HOPPER_FULL := "The hopper is full. Run the packer first, then tip."
 
 var spec: Dictionary
 var type := "rear"
@@ -53,6 +55,8 @@ var heat := 0.0                      # a fire in the load, 0 to 1
 var faults := {}
 var tipping := false                 # a cart is on the tipper
 var on_forks := 0.0                  # weight on the forks or in the arm
+var coming := 0.0                    # cubic metres in the cart or dumpster that hangs there, set from outside
+var heaped := Callable()             # how high what lies in the hopper reaches, 1 being its edge
 var stalled := 0.0
 var cycles := 0
 var last_cycle := 0.0
@@ -60,6 +64,7 @@ var res := 0.0                       # how hard it is working, 0 to 1 and over
 var _t := 0.0
 var _hiss := 0.0
 var _said_full := false
+var _said_room := false
 var _rng := RandomNumberGenerator.new()
 
 
@@ -103,10 +108,37 @@ func hopper_full() -> float:
 	return v / float(spec.hopper)
 
 
+static func loose(kind: String, size: Vector3) -> float:
+	return float(TrashItem.KINDS[kind].get("m3", size.x * size.y * size.z * 0.7))
+
+
+## Whether so many cubic metres more would come over the edge, or be more than the plate can get under. Into the open
+## top of the other two trucks things fall as they like, and chairs and tables pile up long before the room is used.
+func no_room(more: float) -> bool:
+	if hopper.size() < 3:
+		return false
+	if type == "rear":
+		return hopper_full() + more / float(spec.hopper) > OVERFULL
+	# Loose, it stands about twice as high as it measures.
+	var share := more / float(spec.hopper)
+	return hopper_full() + share > 1.0 or (heaped.is_valid() and float(heaped.call()) + share * 2.0 > 0.9)
+
+
+## Whether a lever moved this way would empty what hangs there into a hopper that cannot take it.
+func _spills(l: String) -> bool:
+	if coming <= 0.0:
+		return false
+	match l:
+		"forks": return arms > 0.5 and forks >= 0.55 and no_room(coming)
+		"arms": return forks > 0.6 and arms >= 0.80 and no_room(coming)
+		"up": return type == "side" and up >= 0.55 and no_room(coming)
+	return false
+
+
 ## Puts a thing in the hopper. `size` in metres; `node` is what shows it, if anything does.
 func add(kind: String, weight: float, size: Vector3, node: Node3D = null, x := NAN, along := NAN) -> Dictionary:
 	var d: Dictionary = TrashItem.KINDS[kind]
-	var vol := float(d.get("m3", size.x * size.y * size.z * 0.7))
+	var vol := loose(kind, size)
 	var half := maxf(0.06, pow(size.x * size.y * size.z, 1.0 / 3.0) / 2.0)
 	var i := {"kind": kind, "kg": weight, "m3": vol, "size": size, "half": half, "c": 0.0, "need": int(d.get("need", 1)), "broken": false, "node": node, "lift": 0.0, "dir": Vector3.UP, "spin": Vector3(_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU), "squeezed": 0.0}
 	var w := (1.0 if type == "rear" else 1.12) - minf(half, 0.6)
@@ -211,6 +243,8 @@ func why_not(what: String) -> String:
 		"tip":
 			if type != "rear":
 				return "This truck has no tipper."
+			if no_room(coming):
+				return HOPPER_FULL
 	return ""
 
 
@@ -227,6 +261,10 @@ func hold(lever: String, v: float) -> String:
 		if gate > 0.02:
 			return "The tailgate is up. The packer is locked out."
 		cycle = ""
+	if v > 0.0 and _spills(lever):
+		held.erase(lever)
+		return HOPPER_FULL
+	_said_room = false
 	held[lever] = v
 	return ""
 
@@ -474,6 +512,11 @@ func _levers(delta: float, v: float) -> void:
 		if l == "up" and d > 0.0 and out > 0.12 and up > 0.60:
 			continue
 		if l == "out" and d > 0.0 and up > 0.66:
+			continue
+		if d > 0.0 and _spills(l):
+			if not _said_room:
+				_said_room = true
+				said.emit("no_room", null)
 			continue
 		if l == "eject" and d > 0.0:
 			res = maxf(res, 0.55 * smoothstep(0.0, 0.5, full()))
