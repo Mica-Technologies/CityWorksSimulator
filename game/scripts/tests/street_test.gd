@@ -378,6 +378,8 @@ func _zone() -> void:
 				streets[j.edge] = true
 		ok(streets.size() > 2, "%s: places on %d streets" % [k, streets.size()])
 	for k: String in GameState.args.get("only", "walk,shoulder,shoulder,onelane,shift,lane,inspect,inspect,inspect,takedown,mobile,flag,flag_busy").split(","):
+		if k == "walk":
+			_walkers()
 		await _zone_job(k, true)
 	await _by_hand()
 	# A zone for somebody else.
@@ -388,6 +390,54 @@ func _zone() -> void:
 		got = got or not j.is_empty()
 	ok(got, "another crew can ask for one")
 	c.open.clear()
+
+
+## Those on foot, where a sidewalk is closed: some would have gone along it, there is another way for them, and one who is
+## on it already when the barricades go up turns back before the first.
+func _walkers() -> void:
+	var p := game.peds
+	var t: Traffic = game.main.traffic
+	var s: SignalSite = null
+	for q in game.main.signals.sites:
+		if q.d.district == "downtown" and q.d.crosswalks.size() > 2:
+			s = q
+			break
+	Streets.walks(game.main.world.net, s.d)
+	var w := Pedestrians.Walker.new()
+	w.site = s
+	var way: Dictionary = s.d.crosswalks.filter(func(c: Dictionary) -> bool: return not c.on[0].is_empty() and not c.on[1].is_empty())[0]
+	var line: Array = way.on[0][0]
+	var a := p._v(line[-2])
+	var b := p._v(line[-1])
+	t.walks[-1] = [a.lerp(b, 0.4), a.lerp(b, 0.7), 1.5]
+	var over := 0
+	var by := 0
+	for i in 80:
+		if p._draw_up(w):
+			if p._shut(w):
+				over += 1
+			else:
+				by += 1
+	ok(over > 0 and by > 0, "a closed sidewalk: %d would have used it, and %d ways lead round it" % [over, by])
+	t.walks.clear()
+	w.way = way
+	w.cross = -1
+	var on := (a - b).normalized()
+	w.pts = [b - on * 12.0, a + on * 12.0]
+	w.node = Human.make(3)
+	w.node.position = w.pts[0]
+	p.add_child(w.node)
+	var least := 1e9
+	for i in 600:
+		if i == 10:
+			t.walks[-1] = [a.lerp(b, 0.4), a.lerp(b, 0.7), 1.5]
+		if not p._go(w, 0.1):
+			break
+		least = minf(least, p._over(w.node.position, w.node.position) if i > 10 else 1e9)
+	ok(least > 1e6, "who comes to the barricade turns back, and does not go through")
+	ok(w.k == 1 and w.pts[1].distance_to(b - on * 12.0) < 0.1 or w.node.position.distance_to(b - on * 12.0) < 13.0, "and is on the way back")
+	w.node.queue_free()
+	t.walks.clear()
 
 
 func _node_at(c: ZoneCrew, at: Vector3) -> Node3D:

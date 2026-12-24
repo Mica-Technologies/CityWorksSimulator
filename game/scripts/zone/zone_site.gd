@@ -211,6 +211,12 @@ func closed() -> bool:
 ## What the cars do about it, once the cones stand.
 func _shut() -> void:
 	_ways = []
+	if g.app == "walk":
+		# Those on foot cross at the corner once both barricades stand.
+		if closed():
+			traffic.walks[index] = [at_(0.0, g.walk), at_(g.long, g.walk), float(g.wide) / 2.0]
+		else:
+			traffic.walks.erase(index)
 	var is_closed: bool = closed() and g.app != "walk"
 	if is_closed and lane < 0:
 		lane = FlagZone.lane_on(traffic, index, side, at_(0.0, float(g.middle) + float(g.lane) * (1.5 if g.many else 0.5)))
@@ -265,6 +271,8 @@ func _open() -> void:
 	if lane >= 0 and g.app == "lane":
 		traffic.closed.erase(lane)
 	lane = -1
+	if g.app == "walk":
+		traffic.walks.erase(index)
 	if flags:
 		FlagZone.part(traffic, "%s%d" % [KEY, index])
 		flags = null

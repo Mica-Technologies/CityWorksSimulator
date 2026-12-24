@@ -108,6 +108,7 @@ var rails := {}                             # edge -> the level crossing on it
 var bus_lanes := {}                         # lanes for buses, and for whoever turns right out of them
 var closed := {}                            # lane id -> s from which it is closed (cones)
 var officers := {}                          # node -> the Officer who directs traffic there by hand
+var walks := {}                             # street -> [from, to, half its width] of a sidewalk that is closed there
 var paddles := {}                           # lane id -> s where somebody holds a STOP paddle or a hand up
 var flags := {}                             # name -> FlagZone: where people share a lane, or move over, past some work
 var passes: Array[Pass] = []                # where somebody is on the wrong side of the street, to get by something
