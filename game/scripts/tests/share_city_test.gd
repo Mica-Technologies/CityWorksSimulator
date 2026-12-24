@@ -6,11 +6,12 @@ extends Node
 ## `--only=far` has the other on the far side of the city instead.
 ## `--only=power,road` runs those trades, and `--only=fire` none of them: it leaves the joining and the fire engine.
 ## `--every` does every kind of job of the trades in `--only`.
-## `--seed=5 --many=20000` spoils more messages than it does otherwise, and others.
+## `--seed=5 --many=20000` spoils more messages than it does otherwise, and others. `--calls=3000`: as many calls of each trade.
 
 ## The trades that are gone through, and what of each when nothing more is asked for. A new trade belongs in here: see
-## "Adding a trade" in docs/testing.md. Those with a truck of their own come last: nobody goes back to the van from one.
-const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "snow": ["priority"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "medic": ["chest", "stroke"], "zone": ["inspect", "flag"], "police": ["dark", "disabled"]}
+## "Adding a trade" in docs/testing.md. Those with a truck of their own come last: nobody goes back to
+## the van from one, and the ambulance is made of it.
+const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "police": ["dark", "disabled"]}
 ## Those that put nothing in the street and have no tables, and those that are still to come.
 const WITHOUT := ["fire", "dispatch"]
 const TO_COME := ["bus", "tow"]
@@ -193,7 +194,7 @@ func _go() -> void:
 	await _sends()
 	await _back()
 	await _turnout()
-	_real()
+	await _real()
 	_books()
 	await _hostile()
 	await _flood()
@@ -482,8 +483,10 @@ func _plows() -> void:
 ## The other directs traffic at the next signal, where the host runs the cars.
 func _by_hand(but: SignalSite) -> void:
 	var s: SignalSite = null
-	for q in g.signals.awake:
-		if q != but and q.approaches.size() == 4 and (s == null or q.at.distance_to(g.where()) < s.at.distance_to(g.where())):
+	var others := g.signals.awake.filter(func(q: SignalSite) -> bool: return q != but and q.approaches.size() >= 3)
+	# Where the call is by itself, the nearest there is.
+	for q: SignalSite in others if not others.is_empty() else g.signals.sites:
+		if q != but and q.approaches.size() >= 3 and (s == null or q.at.distance_to(g.where()) < s.at.distance_to(g.where())):
 			s = q
 	ok(s != null, "there is another signal near by")
 	if s == null:
@@ -543,7 +546,7 @@ func _real() -> void:
 				for q: String in Fit.unknown(got, t, g):
 					ok(false, "Fit._how_many does not say what the number %s is" % q)
 				_wrong(got, t)
-	_spoiled_calls()
+	await _spoiled_calls()
 	var i := 0
 	for kind: String in Jobs.KINDS:
 		var l := g.signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
@@ -598,10 +601,16 @@ func _spoiled_calls() -> void:
 		var kinds := c.kinds().keys()
 		if t == "dispatch" or kinds.is_empty():
 			continue
-		for i in 150:
-			var j := c.make(kinds[i % kinds.size()])
+		var made: Array[Dictionary] = []
+		for i in int(GameState.args.get("calls", 300)):
+			var n: int = i % (kinds.size() * 3)
+			if n == made.size():
+				made.append(c.make(kinds[n % kinds.size()]))
+			var j: Dictionary = made[n]
 			if j.has("no_place"):
 				continue
+			if i % 500 == 499:
+				await get_tree().process_frame
 			var bad: Variant = Party._unwrap(bytes_to_var(var_to_bytes(Spite.twist(Party._wrap(j), r))))
 			var us := Time.get_ticks_usec()
 			if Fit.job(bad, t, g):

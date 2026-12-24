@@ -302,7 +302,9 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 		return false
 	var where: Variant = j.get("where")
 	if trade in ["cell", "radio"]:
-		return where == null or where is String and j.has("spot") and (c.world.sites.has(where) or trade == "cell" and c.world.cells.has(where))
+		if not j.has("where"):
+			return trade == "radio" or j.has("no_place")
+		return where is String and j.has("spot") and (c.world.sites.has(where) or trade == "cell" and c.world.cells.has(where))
 	return where == null or not where is Dictionary or where.values().all(spot)
 
 
