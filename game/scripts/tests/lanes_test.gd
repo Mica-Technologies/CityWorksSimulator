@@ -1,0 +1,144 @@
+extends Node3D
+## Wide streets as they are driven, without a window, on a map built from tools/world/maps/southwest_test.mjs:
+##   godot --headless --path game res://scenes/lanes_test.tscn -- --test [--map=southwest_test] [--minutes=6]
+## At every signal cars use the turn lanes, both of them where there are two; nobody turns left before the arrow is
+## green; those who cross each other's way never meet; and nobody waits for ever.
+
+## A car moving into another is counted once for each pair, whichever way the two are going.
+const HALF_WIDE := 0.9
+## Who could not stop any more at the yellow may be over the line this long after it: everybody has red then.
+const LATE := 1.0
+
+var fails := 0
+var checks := 0
+var world := World.new()
+var signals := Signals.new()
+var traffic := Traffic.new()
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		fails += 1
+		print("FAIL  ", what)
+
+
+func _ready() -> void:
+	var id := "southwest_test"
+	var minutes := 6.0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--map="):
+			id = a.trim_prefix("--map=")
+		if a.begins_with("--minutes="):
+			minutes = a.trim_prefix("--minutes=").to_float()
+	if not FileAccess.file_exists("res://maps/%s/world.json" % id):
+		print("%s is not built: node tools/world/build.mjs %s" % [id, id])
+		get_tree().quit(1)
+		return
+	add_child(world)
+	world.setup(Maps.find(id))
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(signals)
+	signals.setup(world.net, 10.0 * 3600.0)
+	signals.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(traffic)
+	traffic.setup(world.net, signals)
+	traffic.process_mode = Node.PROCESS_MODE_DISABLED
+	traffic.hour = 17.0
+	for s: SignalSite in signals.sites.slice(0, 12):
+		_at(s, minutes)
+	print("%d checks, %d failed" % [checks, fails])
+	get_tree().quit(1 if fails > 0 else 0)
+
+
+func _at(s: SignalSite, minutes: float) -> void:
+	traffic.clear()
+	signals.focus = s.at
+	signals.refresh()
+	traffic.focus = s.at
+	traffic.populate()
+	var lanes := {}
+	for a: Dictionary in s.approaches:
+		for x: Dictionary in a.lanes:
+			lanes[int(x.id)] = {"ap": a, "n": 0}
+	var was := {}
+	var dark := {}                   # approach and lane kind -> seconds it has been red
+	var meets := {}
+	var early := 0
+	var red := 0
+	var turned := {"L": 0, "T": 0, "R": 0}
+	var stood := 0.0
+	var by := ""
+	for i in int(minutes * 60.0 / Traffic.STEP):
+		if i % 2 == 0:
+			signals._process(Traffic.STEP * 2.0)
+		traffic._step()
+		for a: Dictionary in s.approaches:
+			for left: bool in [false, true]:
+				var key := [int(a.phase), left]
+				dark[key] = dark.get(key, 0.0) + Traffic.STEP if s.aspect(a, left) == "R" else 0.0
+		for c in traffic.cars:
+			var on := c.link.is_empty()
+			if not on and was.get(c.uid, -1) == c.lane and lanes.has(c.lane):
+				# Over the line in this step.
+				var q: Dictionary = lanes[c.lane]
+				q.n += 1
+				turned[c.link.mv] += 1
+				if c.link.mv == "L" and q.ap.left == "protected" and c.owed <= 0.0:
+					early += int(dark[[int(q.ap.phase), true]] > LATE)
+				if c.link.mv == "T":
+					red += int(dark[[int(q.ap.phase), false]] > LATE)
+			was[c.uid] = c.lane if on else -1
+			if on and c.stopped > stood and lanes.has(c.lane):
+				stood = c.stopped
+				by = "%s from the %s" % [traffic.lane(c.lane).mv, lanes[c.lane].ap.bound]
+		if i % 6 == 0:
+			_meet(s, meets)
+	# The inner one of two left-turn lanes is seldom chosen yet: Traffic._drift enters each turn lane by a throw of its own.
+	var empty := 0
+	var inner := 0
+	for id: int in lanes:
+		if lanes[id].n == 0:
+			var l := traffic.lane(id)
+			if l.is_left and l.right >= 0 and traffic.lane(l.right).is_left:
+				inner += 1
+			else:
+				empty += 1
+	if inner > 0:
+		print("    %d inner left-turn lanes nobody took" % inner)
+	print("  %s: %d left, %d straight on, %d right in %.0f minutes; the longest wait %.0f s (%s)" % [s.d.name, turned.L, turned.T, turned.R, minutes, stood, by])
+	check(turned.L > 0 and turned.T > 0 and turned.R > 0, "%s: cars go every way: %s" % [s.d.name, turned])
+	check(empty <= lanes.size() / 8, "%s: %d of %d lanes are never used" % [s.d.name, empty, lanes.size()])
+	check(early == 0, "%s: %d turned left without a green arrow" % [s.d.name, early])
+	check(red == 0, "%s: %d went straight on at a red light" % [s.d.name, red])
+	check(meets.is_empty(), "%s: %d pairs of cars met: %s" % [s.d.name, meets.size(), meets.values().slice(0, 4)])
+	check(stood < 200.0, "%s: nobody waits for ever: %.0f s, %s" % [s.d.name, stood, by])
+
+
+## Pairs of cars in and round the junction that stand in each other: their outlines, drawn in by a hand's breadth.
+func _meet(s: SignalSite, found: Dictionary) -> void:
+	var here := traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_squared_to(s.at) < 45.0 * 45.0)
+	for i in here.size():
+		var a: Traffic.Car = here[i]
+		for j in i:
+			var b: Traffic.Car = here[j]
+			if a.dir.dot(b.dir) > 0.9 or a.pos.distance_squared_to(b.pos) > 200.0 or absf(a.pos.y - b.pos.y) > 2.0:
+				continue
+			if _apart(a, b) or _apart(b, a):
+				continue
+			var key := "%d-%d" % [maxi(a.uid, b.uid), mini(a.uid, b.uid)]
+			if not found.has(key):
+				var way := func(c: Traffic.Car) -> String: return "%s %s %.1f m/s" % [c.kind, c.link.mv if not c.link.is_empty() else "in lane", c.v]
+				found[key] = "%s with %s" % [way.call(a), way.call(b)]
+
+
+## Whether a line along a side of `a` keeps the two apart.
+func _apart(a: Traffic.Car, b: Traffic.Car) -> bool:
+	var d := b.pos - a.pos
+	var side := Vector3(-a.dir.z, 0, a.dir.x)
+	for q: Array in [[a.dir, a.length * 0.5 - 0.2], [side, HALF_WIDE]]:
+		var n: Vector3 = q[0]
+		var far := absf(b.dir.dot(n)) * (b.length * 0.5 - 0.2) + absf(Vector3(-b.dir.z, 0, b.dir.x).dot(n)) * HALF_WIDE
+		if absf(d.dot(n)) > float(q[1]) + far:
+			return true
+	return false

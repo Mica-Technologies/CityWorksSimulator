@@ -579,7 +579,9 @@ func _map() -> void:
 			if not s.cab.healthy():
 				bad += 1
 				print("   ", d.name, ": ", s.cab.fault, " ", s.cab.fault_ch)
-		check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
+		# They stand along a path of their own, where a map has one.
+		if w.edges.any(func(e: Dictionary) -> bool: return e.get("bike") is Dictionary and e.bike.k == "path"):
+			check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
 		check(traps.is_empty(), "%s: no yellow trap (%d: %s)" % [m.name, traps.size(), traps])
 		check(bad == 0, "%s: every signal runs without a fault (%d bad)" % [m.name, bad])
 		print("%s: %d signals, %.0f us a tick with cabinet" % [m.name, w.signals.size(), float(us) / n])
