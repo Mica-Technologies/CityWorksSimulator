@@ -30,6 +30,7 @@ class Car:
 	var acc := 0.0
 	var stopped := 0.0
 	var waited := 0.0               # at a stop line, since it stopped there
+	var behind := {}                # the way across a junction its tail is still on
 	var goes := false               # it has stopped, looked, and is on its way over the line
 	var owed := 0.0                 # seconds left in which a left turn that has waited may still finish
 	var pos := Vector3.ZERO
@@ -119,6 +120,7 @@ var _near_sum := 0.0
 var _theirs := {}                           # lane id -> which of the others it is run for; null for the player here
 var _into := {}                             # node -> lanes that end there
 var _edges_at := {}                         # map square -> edges
+var _tails: Array[Car] = []                  # long ones that are out of a junction but for their tail
 var _on_node := {}                          # node -> cars on a way across it
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
@@ -439,6 +441,7 @@ func _move_on() -> void:
 func clear() -> void:
 	cars.clear()
 	passes.clear()
+	_tails.clear()
 	_planned = false
 	beacons.clear()
 	riders.clear()
@@ -659,6 +662,8 @@ func _go() -> void:
 	_planned = false
 	if not passes.is_empty():
 		_passes()
+	if not _tails.is_empty():
+		_tails = _tails.filter(func(c: Car) -> bool: return c.link.is_empty() and c.s < c.length + 1.0 and c in cars)
 	for i in range(cars.size() - 1, -1, -1):
 		_move(cars[i], i)
 	riders.step()
@@ -1052,7 +1057,8 @@ func _think(c: Car) -> void:
 			top = minf(top, 3.6)
 		elif by.z != 0.0:
 			c.dodge = by.z
-			top = minf(top, 11.0)
+			# From a stop close behind them it creeps out first.
+			top = minf(top, 1.2 if c.v < 3.0 and absf(c.lat - by.z) > 0.5 else 11.0)
 		elif c.length > 9.0 and not c.link.is_empty() and c.link.mv == "L" and c.s < c.link.length * 0.6:
 			c.dodge = 1.8 if lane(c.link.from).right < 0 else 0.6        # wide, so that its tail does not cut the corner over whoever waits there
 		elif not c.calls.is_empty() and c.link.is_empty() and rule == null and c.calls[0][0] == c.lane and float(c.calls[0][1]) - c.s < 22.0:
@@ -1236,8 +1242,10 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 		theirs.others = true
 		return false             # those who come have it, or have waited longer
 	var i := l.cars.find(c)
+	# One who is out there already asks for more when it takes longer than it looked, and has until near the end without.
+	var no: bool = c in mine.cars and c.s + c.length + 6.0 < mine.b
 	if c in mine.cars:
-		pass                     # it takes longer than it looked
+		pass
 	elif i > 0 and l.cars[i - 1] not in mine.cars and l.cars[i - 1].s < c.s + far and (stands or l.cars[i - 1].v < 2.0):
 		return false             # not before the one in front
 	if mine.cars.is_empty():
@@ -1252,10 +1260,10 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 			if e.v < 0.5 and e.s < float(q[1]) + 1.5:
 				continue         # it waits already
 			if e.s - e.length < float(q[2]) and e.s > float(q[1]) - 0.3 - _stops_in(e, mine.asked < Pass.ASK):
-				return false
+				return no
 		for e: Car in _on_node.get(_begins(o), []):
 			if e.link.to == o.id and e.link.length - e.s + float(q[1]) < _stops_in(e, mine.asked < Pass.ASK):
-				return false
+				return no
 	mine.a = minf(mine.a, a)
 	mine.b = maxf(mine.b, b)
 	for q: Array in over:
@@ -1470,7 +1478,7 @@ func _coming(c: Car, l: Lane, w: Dictionary) -> bool:
 		var a: Car = o.cars[0]
 		if a.want >= 0 and a.want < o.next.size() and o.site != null and o.length - a.s < 8.0 + a.v * 4.0 and _shown(o) in ["G", "GA"] and _cross(w, o.next[a.want]):
 			return true              # theirs has just turned green
-		if a.want >= 0 and a.v > 3.0 and (a.run >= 0.0 or o.length - a.s < a.v * a.v / 6.0 + a.v * 0.2) and _cross(w, o.next[a.want]):
+		if a.want >= 0 and a.v > 3.0 and (a.run >= 0.0 or o.length - a.s < a.v * a.v / 6.0 + a.v * 0.5 + 3.0) and _cross(w, o.next[a.want]):
 			return true
 	return false
 
@@ -1606,6 +1614,9 @@ func _blocked(c: Car, w: Dictionary, moving_only: bool) -> bool:
 			continue
 		if a.s - a.length < a.link.length * 0.8 and _cross(w, a.link, c.length > 7.0 or a.length > 7.0):
 			return true
+	for a in _tails:
+		if a.behind.node == w.node and a.lane != c.lane and _on(w, a):
+			return true
 	return false
 
 
@@ -1614,7 +1625,7 @@ func _on(w: Dictionary, a: Car) -> bool:
 	for p: Vector3 in [a.steer + a.dir * a.length * 0.18, a.pos, a.pos - a.dir * a.length * 0.5]:
 		for k in range(1, w.pts.size()):
 			var q := Geometry3D.get_closest_point_to_segment(p, w.pts[k - 1], w.pts[k])
-			if Vector2(q.x - p.x, q.z - p.z).length() < 2.0:
+			if Vector2(q.x - p.x, q.z - p.z).length() < (2.0 if a.length < 7.0 else 2.3):
 				return true
 	return false
 
@@ -1692,6 +1703,9 @@ func _move(c: Car, index: int) -> void:
 		w.cars.erase(c)
 		_on_node[w.node].erase(c)
 		c.link = {}
+		if c.length > 7.0:
+			c.behind = w
+			_tails.append(c)
 		c.s -= w.length
 		c.lane = w.to
 		_hold(c, nose)
