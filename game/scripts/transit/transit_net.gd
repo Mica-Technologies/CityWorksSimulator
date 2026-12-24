@@ -14,6 +14,7 @@ var stops: Array = []               # {id, name, e, dir, s, p, h, zone, kerb, wa
 var routes: Array = []              # {number, name, color, bus, dirs: [{to, length, legs, turn, stops: [{stop, d, t, timepoint}]}]}
 var lane_edges := {}                # edges whose curb lane is for buses
 var narrow := {}                    # keys of legs on streets where a long bus cannot get round the corners
+var tight := {}                     # (leg, next leg) as keys: corners a long bus cannot get round in its own lane
 var net: Dictionary
 var _lanes_of := {}                 # edge * 2 + direction -> lane ids, from the middle out
 
@@ -52,6 +53,8 @@ func _read(d: Dictionary, world: Dictionary) -> void:
 			for x: Dictionary in q.stops:
 				x.stop = int(x.stop)
 		routes.append(r)
+	for x: Array in d.get("tight", []):
+		tight[Vector2i(int(x[0]), int(x[1]))] = true
 	for i in net.edges.size():
 		if net.edges[i].cls == "local":
 			narrow[i * 2] = true
@@ -184,7 +187,7 @@ func line(way: Array) -> PackedVector3Array:
 
 
 ## The quickest way from one leg to another over whole streets, both included. `shut` holds keys of legs that are
-## closed. Empty when there is none.
+## closed, and so are pairs of them, as in `tight`. Empty when there is none.
 func way(from: Array, to: Array, shut := {}) -> Array:
 	var goal := key(to)
 	var cost := {key(from): 0.0}
@@ -204,12 +207,12 @@ func way(from: Array, to: Array, shut := {}) -> Array:
 			for x: Dictionary in net.lanes[id].next:
 				var l: Dictionary = net.lanes[into(x)]
 				var k := int(l.e) * 2 + int(l.dir)
-				if k == (q[1] ^ 1) or shut.has(k):
+				if k == (q[1] ^ 1) or shut.has(k) or shut.has(Vector2i(q[1], k)):
 					continue
 				var e: Dictionary = net.edges[int(l.e)]
 				if e.cls == "ramp":
 					continue
-				var c: float = q[0] + float(e.len) * {"main": 1.0, "major": 1.0, "minor": 1.05, "collector": 1.15, "core": 1.9, "side": 2.6, "industrial": 2.4}.get(e.cls, 9.0) + {"L": 90.0, "R": 60.0}.get(x.mv, 0.0)
+				var c: float = q[0] + float(e.len) * {"main": 1.0, "major": 1.0, "minor": 1.05, "collector": 1.15, "core": 1.9, "side": 2.6, "industrial": 2.4}.get(e.cls, 9.0) + {"L": 90.0, "R": 60.0}.get(x.mv, 0.0) + (500.0 if tight.has(Vector2i(q[1], k)) else 0.0)
 				if c < cost.get(k, INF):
 					cost[k] = c
 					back[k] = q[1]
@@ -224,6 +227,14 @@ func way(from: Array, to: Array, shut := {}) -> Array:
 			break
 		k = back[k]
 	return out
+
+
+## Whether a long bus gets round every corner of a way.
+func roomy(way_: Array) -> bool:
+	for i in range(1, way_.size()):
+		if tight.has(Vector2i(key(way_[i - 1]), key(way_[i]))):
+			return false
+	return true
 
 
 ## The leg somebody at a place is on, going the way they face.

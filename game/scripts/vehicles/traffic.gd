@@ -33,6 +33,7 @@ class Car:
 	var behind := {}                # the way across a junction its tail is still on
 	var goes := false               # it has stopped, looked, and is on its way over the line
 	var owed := 0.0                 # seconds left in which a left turn that has waited may still finish
+	var polite := 0.0     # seconds it has let a player go first who stands at a green light
 	var pos := Vector3.ZERO
 	var dir := Vector3.FORWARD
 	var steer := Vector3.ZERO       # the front axle, which follows the lane
@@ -122,6 +123,7 @@ var _into := {}                             # node -> lanes that end there
 var _edges_at := {}                         # map square -> edges
 var _tails: Array[Car] = []                  # long ones that are out of a junction but for their tail
 var _on_node := {}                          # node -> cars on a way across it
+var wheels: Array[Vector3] = []             # and all they sit in, moving or not, two for each: middle, and way, half its length ahead
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
@@ -700,14 +702,16 @@ func pull(c: Car) -> void:
 			_boxes[i].collision_layer = 0
 
 
-## A truck is about to stand at `at`: cars that are just there are gone, or the two would push each other away.
+## A truck is about to stand at `at`: cars that are just there are gone, or the two would push each other away. So are
+## those that come up behind it too fast to stop.
 func make_room(at: Vector3, heading: Vector3, half := 5.5) -> void:
 	if led:
 		return
 	var side := heading.cross(Vector3.UP)
 	for c: Car in cars.duplicate():
 		var d := c.pos - at
-		if absf(d.dot(heading)) < half + c.length / 2.0 + 0.5 and absf(d.dot(side)) < 2.7 and absf(d.y) < 4.0:
+		var stop := 3.0 + c.v * 0.6 + c.v * c.v / 5.0 if c.dir.dot(heading) > 0.5 and d.dot(heading) < 0.0 else 0.0
+		if absf(d.dot(heading)) < half + c.length / 2.0 + 0.5 + stop and absf(d.dot(side)) < 2.7 and absf(d.y) < 4.0:
 			pull(c)
 
 
@@ -926,6 +930,8 @@ func _think(c: Car) -> void:
 			if g > maxf(-1.0, c.v * c.v / 9.0 - 1.0) and g + GAP - 0.4 < gap:
 				gap = maxf(g, 0.0) + GAP - 0.4
 				lead_v = 0.0
+		if c.want >= 0 and not closed.is_empty() and not c.beacon and barred(l.next[c.want].to):
+			_turn_off(c, l)
 		if closed.has(c.lane) and not c.beacon:
 			var g: float = closed[c.lane] - c.s
 			if g > 0.0 and g < gap:
@@ -1403,6 +1409,8 @@ func _heeds(c: Car, l: Lane, left: float) -> bool:
 ## What the sign, the signal or whoever stands there tells it, and whoever else is about.
 func _told(c: Car, l: Lane, left: float) -> bool:
 	var w: Dictionary = l.next[c.want]
+	if not closed.is_empty() and not c.beacon and barred(w.to):
+		return true
 	var brake := c.v * c.v / (2.0 * 3.0 * maxf(c.grip, 0.3)) + c.v * 0.2
 	if officers.has(l.to):
 		var off: Officer = officers[l.to]
@@ -1554,6 +1562,47 @@ func _full(w: Dictionary, c: Car) -> bool:
 	return room < c.length + GAP + 1.0
 
 
+## Whether a street is closed from one side to the other near its beginning, the way this lane goes. Where one direction
+## goes at a time past a work zone it is not.
+func barred(id: int) -> bool:
+	if closed.get(id, INF) > 40.0 or rules.has(id):
+		return false
+	for way: int in 2:
+		var o := lane(id)
+		while (o.left if way == 0 else o.right) >= 0:
+			o = lane(o.left if way == 0 else o.right)
+			if closed.get(o.id, INF) > 40.0:
+				return false
+	return true
+
+
+## The street ahead is closed: another way from this lane, or over to a lane that has one. Who gets to the line without
+## turns off from there, across whoever waits beside it.
+func _turn_off(c: Car, l: Lane) -> void:
+	for i in l.next.size():
+		if not barred(l.next[i].to):
+			c.want = i
+			c.route.erase(l.id)
+			return
+	var left := l.length - c.s
+	for side: int in [l.right, l.left]:
+		if side < 0 or lane(side).next.all(func(w: Dictionary) -> bool: return barred(w.to)):
+			continue
+		if left > 10.0 and _change(c, l, side):
+			c.want = maxi(c.want, 0)
+			return
+		var o := lane(side)
+		if left < 4.0 and c.stopped > 3.0 and (o.cars.is_empty() or o.cars[0].v < 0.3 or o.length - o.cars[0].s > 25.0):
+			var nose := _nose(c)
+			l.cars.erase(c)
+			c.lane = side
+			c.s = o.length - 0.1
+			_hold(c, nose)
+			c.want = _way(c, o)
+			_enter(o, c)
+			return
+
+
 ## Dark or flashing red: stop, then take turns in the order of arrival.
 func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 	if left > 3.0 and c.waited == 0.0:
@@ -1591,6 +1640,12 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		return left < c.v * c.v / 5.0 + 6.0
 	if _blocked(c, w, false) or _player_comes(c, l, w):
 		return true
+	if w.mv == "L" and not wheels.is_empty():
+		if not _player_sets_off(l, w):
+			c.polite = 0.0
+		elif c.polite < 5.0:
+			c.polite += STEP
+			return true
 	for id: int in _into[l.to]:
 		if id == c.lane:
 			continue
@@ -1627,8 +1682,26 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 	return false
 
 
+## Whether a player stands at a line across from here, or creeps up to it, with a green light.
+func _player_sets_off(l: Lane, w: Dictionary) -> bool:
+	for id: int in _into[l.to]:
+		var o := lane(id)
+		if o.edge == l.edge or o.site == null or o.is_left:
+			continue
+		var end := o.pts[-1]
+		var h := (end - o.pts[-2]).normalized()
+		for i in range(0, wheels.size(), 2):
+			var to := end - wheels[i] - wheels[i + 1]
+			var ahead := to.dot(h)
+			if ahead < -4.0 or ahead > 12.0 or absf(to.y) > 4.0 or (to - h * ahead).length_squared() > 4.0 or wheels[i + 1].normalized().dot(h) < 0.8:
+				continue
+			if _shown(o) in ["G", "GA"] and o.next.any(func(x: Dictionary) -> bool: return x.mv != "L" and _cross(w, x)):
+				return true
+	return false
+
+
 ## Whether somebody a player drives comes through where this way goes, and need not wait for this car: from ahead, for
-## a left turn, and from everywhere for a car with a stop sign. One that slows down to stop does not count for long.
+## a left turn, and from everywhere for a car with a stop sign or one that turns on red. One that slows down to stop does not count for long.
 func _player_comes(c: Car, l: Lane, w: Dictionary) -> bool:
 	for i in range(0, driven.size(), 3):
 		var at := driven[i]
@@ -1636,10 +1709,10 @@ func _player_comes(c: Car, l: Lane, w: Dictionary) -> bool:
 		if absf(at.y - c.pos.y) > 4.0 or at.distance_squared_to(c.pos) > 10000.0:
 			continue
 		var same := v.normalized().dot(c.dir)
-		if same > 0.7 or same > -0.5 and not (l.stops and l.site == null):
+		if same > 0.7 or same > -0.5 and w.mv != "R" and not (l.stops and l.site == null):
 			continue
 		var a := Vector2(at.x, at.z) - Vector2(driven[i + 2].x, driven[i + 2].z)
-		var b := Vector2(at.x, at.z) + Vector2(driven[i + 2].x, driven[i + 2].z) + Vector2(v.x, v.z) * (5.0 if w.mv == "L" else 4.2)
+		var b := Vector2(at.x, at.z) + Vector2(driven[i + 2].x, driven[i + 2].z) + Vector2(v.x, v.z) * ((5.5 + maxf(0.0, c.length - 5.0) * 0.25) if w.mv == "L" else 4.2)
 		var pts: PackedVector3Array = w.pts
 		for k in pts.size() - 1:
 			var p := Geometry2D.get_closest_points_between_segments(a, b, Vector2(pts[k].x, pts[k].z), Vector2(pts[k + 1].x, pts[k + 1].z))
@@ -1665,6 +1738,28 @@ func _blocked(c: Car, w: Dictionary, moving_only: bool) -> bool:
 	for a in _tails:
 		if a.behind.node == w.node and a.lane != c.lane and _on(w, a):
 			return true
+	return not driven.is_empty() and _player_inside(c, w)
+
+
+## Whether what a player drives is still on its way out of the junction, across where this way goes.
+func _player_inside(c: Car, w: Dictionary) -> bool:
+	var n: Array = net.nodes[w.node].p
+	var mid := Vector2(n[0], n[2])
+	for i in range(0, driven.size(), 3):
+		var at := driven[i]
+		var v := driven[i + 1]
+		if absf(at.y - c.pos.y) > 4.0 or v.normalized().dot(c.dir) > 0.7:
+			continue
+		var a := Vector2(at.x - driven[i + 2].x, at.z - driven[i + 2].z)
+		var b := Vector2(at.x + driven[i + 2].x, at.z + driven[i + 2].z)
+		if Geometry2D.get_closest_point_to_segment(mid, a, b).distance_squared_to(mid) > 100.0:
+			continue
+		b += Vector2(v.x, v.z) * 2.0
+		var pts: PackedVector3Array = w.pts
+		for k in pts.size() - 1:
+			var p := Geometry2D.get_closest_points_between_segments(a, b, Vector2(pts[k].x, pts[k].z), Vector2(pts[k + 1].x, pts[k + 1].z))
+			if p[0].distance_squared_to(p[1]) < 5.8:
+				return true
 	return false
 
 
@@ -1831,7 +1926,9 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 		if absf(to.y) > 4.0 or to.length_squared() > 1600.0 or x.size() > 3 and x[3] == c:
 			continue
 		var ahead: float = to.dot(here[1])
-		if absf(to.dot(Vector3(-here[1].z, 0, here[1].x))) < 1.2 + float(x[1]) and ahead > -c.length - 4.0 - fast * 0.6 and ahead < 5.0 + c.v * 0.5:
+		# A bus reaches further each way from its middle than a van.
+		var more := maxf(0.0, wheels[1].length() - 3.6) if wheels.size() > 1 and wheels[0].distance_squared_to(x[0]) < 1.0 else 0.0
+		if absf(to.dot(Vector3(-here[1].z, 0, here[1].x))) < 1.2 + float(x[1]) and ahead > -c.length - 4.0 - fast * 0.6 - more and ahead < 5.0 + c.v * 0.5 + more:
 			return false
 	if riders.at(along(o.pts, o.cum, s)[0] - c.dir * c.length * 0.3, 5.0 + c.length * 0.5):
 		return false
@@ -1922,7 +2019,23 @@ func _sense(s: SignalSite) -> void:
 				break
 		if not on and not riders.guests.is_empty():
 			on = riders.over(l, a, q.len)
+		if not on and not wheels.is_empty():
+			on = _player_over(s, l, a, q.len)
 		q.seen = on or q.get("stuck", false)
+
+
+## Whether what a player drives is over a place in a lane.
+func _player_over(s: SignalSite, l: Lane, a: float, long: float) -> bool:
+	for i in range(0, wheels.size(), 2):
+		var at := wheels[i]
+		if absf(at.x - s.at.x) > 130.0 or absf(at.z - s.at.z) > 130.0 or absf(at.y - s.at.y) > 8.0:
+			continue
+		var half := wheels[i + 1].length()
+		var way := wheels[i + 1] / half
+		var d := point(l.pts, l.cum, clampf(a + long * 0.5, 0.0, l.length)) - at
+		if absf(d.dot(way)) < half + long * 0.5 and absf(d.x * way.z - d.z * way.x) < 1.5:
+			return true
+	return false
 
 
 ## Where a car is in this picture, between its last two steps: for whatever is drawn on it or in place of it.

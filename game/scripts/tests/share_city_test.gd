@@ -11,10 +11,10 @@ extends Node
 ## The trades that are gone through, and what of each when nothing more is asked for. A new trade belongs in here: see
 ## "Adding a trade" in docs/testing.md. Those with a truck of their own come last: nobody goes back to
 ## the van from one, and the ambulance is made of it.
-const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "police": ["dark", "disabled"], "tow": ["rollover", "crash"]}
+const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "police": ["dark", "disabled"], "tow": ["rollover", "crash"], "bus": ["short", "detour"]}
 ## Those that put nothing in the street and have no tables, and those that are still to come.
 const WITHOUT := ["fire", "dispatch"]
-const TO_COME := ["bus"]
+const TO_COME := []
 
 ## Several of these run side by side: each has a port of its own, or they would join each other.
 var port := 25100 + OS.get_process_id() % 4000
@@ -452,6 +452,8 @@ func _trade(trade: String, which: Array) -> void:
 		ok(_told(), "%s: what is changed in the city is known to them" % name_)
 		if trade == "snow" and (kind == which[0] or not g.snow.route.jobs.is_empty()):    # some calls have no streets to plow
 			await _plows()
+		if trade == "bus" and kind == "short":
+			await _riders(c)
 		if trade == "metro" and kind == which[0]:
 			await _trains()
 		if trade == "sanitation" and kind == which[0]:
@@ -480,6 +482,26 @@ func _plows() -> void:
 	guest.say("facts", Party._pack([["snow.streets", Vector2i(e, 0), [7, d]]]))
 	ok(await until(func() -> bool: return t.work[0] == 7), "what they plow is plowed here")
 	ok(absf(t.loose[0] - 0.125) < 0.1 and absf(t.bank[0][0] - 0.125) < 0.01, "and as deep as they left it: %.2f" % t.loose[0])
+
+
+## The bus others see is the one that is driven, with whoever sits in it.
+func _riders(c: BusTrade) -> void:
+	var was: int = Party.works._show._was.size()
+	var r := Passenger.make(3, "")
+	c.bus.rig.add_child(r)
+	r.position = Vector3(0.6, 0.9, 1.0)
+	ok(await until(func() -> bool: return Party.works._show._was.size() > was and _same()), "bus: somebody who gets on is seen aboard by the other")
+	var many: int = Party.works._show._was.size() - was
+	var far := func() -> float:
+		var near := INF
+		for n: Variant in guest.shown.nodes.values():
+			if is_instance_valid(n) and n is Node3D and not n is Label3D:
+				near = minf(near, n.global_position.distance_to(c.bus.rig.to_global(Vector3(0.6, 0.9, 1.0))))
+		return near
+	print("  a rider is %d nodes" % many)
+	c.bus.global_position += -c.bus.global_basis.z * 3.0
+	ok(await until(func() -> bool: return far.call() < 1.3), "bus: and goes along when it drives: %.2f m" % far.call())
+	r.queue_free()
 
 
 ## The bed slides back and tilts with a car on it, on the hook: the other sees every part where it is.

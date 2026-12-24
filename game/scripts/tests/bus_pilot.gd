@@ -62,7 +62,20 @@ func steer() -> Array:
 	# The wheels are pointed at a place on the line a little ahead of the front axle.
 	# Round a corner it is further ahead: the nose swings wide of the axle.
 	var round_ := clampf(absf((place(at)[1] as Vector3).signed_angle_to(place(at + 7.0)[1], Vector3.UP)), 0.0, 0.6)
-	var goal: Vector3 = place(at + 2.4 + bus.speed * 0.55 + round_ * 3.0)[0]
+	var goal: Vector3 = place(at + 2.4 + bus.speed * 0.55 + round_ * 1.5)[0]
+	# In a left turn it keeps to the inside, or the nose goes over the far curb.
+	var bend_ := (here[1] as Vector3).signed_angle_to(place(at + 7.0)[1], Vector3.UP)
+	if bend_ > 0.0:
+		goal -= (here[1] as Vector3).cross(Vector3.UP) * 3.0 * minf(bend_, 1.0)
+	# And back on to its line when it is beside it, or it comes out of a turn wide, where cars are parked.
+	var right := (here[1] as Vector3).cross(Vector3.UP)
+	# Less so in a right turn, where the rear wheels need the room to the curb.
+	var more := 1.0
+	if bend_ < -0.08:
+		more = 0.2
+	elif (-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP) > 0.05 and bus.speed < 6.0:
+		more = 2.0
+	goal -= right * clampf((front - (here[0] as Vector3)).dot(right), -1.5, 1.5) * more
 	var to := bus.global_basis.inverse() * (goal - rear)
 	var far := Vector2(to.x, to.z).length()
 	var want := atan(2.0 * bus._base * (-to.x / far) / far)
@@ -76,9 +89,10 @@ func steer() -> Array:
 		var b: Vector3 = place(s + 5.0)[1]
 		var bend := absf(a.signed_angle_to(b, Vector3.UP)) / 5.0
 		if bend > 0.004:
-			v = minf(v, sqrt(minf(1.3 / bend, 400.0) + 2.0 * 0.9 * maxf(0.0, k * 4.0 - 3.0)))
+			# A corner is taken at a walk, or the wheel cannot keep up.
+			v = minf(v, sqrt(minf(1.3 / bend if bend < 0.06 else 4.4, 400.0) + 2.0 * 0.9 * maxf(0.0, k * 4.0 - 3.0)))
 	# Coming out of a corner wide of its line it goes no faster than it can get back on.
-	if off > 0.5 and absf((-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP)) > 0.16:
+	if off > 0.35 and absf((-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP)) > 0.07:
 		v = minf(v, 3.2)
 	var nose := at + float(bus.rig.q.front) - bus.rig.nose()
 	var left := stop_at - nose
@@ -88,7 +102,8 @@ func steer() -> Array:
 			v = 0.0
 	var pedal := 0.0
 	if v < 0.05:
-		pedal = -0.6
+		# At a stand the same pedal would back it up.
+		pedal = -0.6 if bus.speed > 0.05 else 0.0
 	elif bus.speed > v + 0.25:
 		pedal = -clampf((bus.speed - v) * 0.9, 0.15, 0.85)
 	else:
