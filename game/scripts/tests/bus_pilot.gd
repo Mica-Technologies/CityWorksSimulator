@@ -73,7 +73,7 @@ func steer() -> Array:
 	var more := 1.0
 	if bend_ < -0.08:
 		more = 0.2
-	elif (-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP) > 0.05 and bus.speed < 4.0:
+	elif (-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP) > 0.05 and bus.speed < 6.0:
 		more = 2.0
 	goal -= right * clampf((front - (here[0] as Vector3)).dot(right), -1.5, 1.5) * more
 	var to := bus.global_basis.inverse() * (goal - rear)
@@ -92,7 +92,7 @@ func steer() -> Array:
 			# A corner is taken at a walk, or the wheel cannot keep up.
 			v = minf(v, sqrt(minf(1.3 / bend if bend < 0.06 else 4.4, 400.0) + 2.0 * 0.9 * maxf(0.0, k * 4.0 - 3.0)))
 	# Coming out of a corner wide of its line it goes no faster than it can get back on.
-	if off > 0.5 and absf((-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP)) > 0.16:
+	if off > 0.35 and absf((-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP)) > 0.07:
 		v = minf(v, 3.2)
 	var nose := at + float(bus.rig.q.front) - bus.rig.nose()
 	var left := stop_at - nose
