@@ -1263,6 +1263,7 @@ func spawn_device(id: String, pos: Vector3, normal: Vector3, sound := 0, sys: Fi
 	dev.zone = zone_at(pos)
 	(indoors if indoors and room_index(pos) >= 0 else root).add_child(dev)
 	orient(dev, pos, normal)
+	root.set_meta("devices", null)      # the list of them that Share keeps is an old one now
 	return dev
 
 

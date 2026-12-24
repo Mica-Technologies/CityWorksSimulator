@@ -402,7 +402,7 @@ func unpack_job(d: Dictionary) -> bool:
 		truck.take_out(n.get_meta("kind"), true)
 	Unfinished.set_props(truck, d.truck)
 	truck.arms(d.arms)
-	_drive_off(truck.global_position)
+	_drive_off(truck.global_position, 60.0)        # they were on their way through an empty street
 	truck._pose()
 	hands.vest = d.vest
 	truck._show.vest.visible = not hands.vest
@@ -425,10 +425,10 @@ func unpack_job(d: Dictionary) -> bool:
 
 
 ## Takes away who drives where something is put back.
-func _drive_off(at: Vector3) -> void:
+func _drive_off(at: Vector3, far_ := 9.0) -> void:
 	var t: Traffic = game.main.traffic
 	for i in range(t.cars.size() - 1, -1, -1):
-		if t.cars[i].pos.distance_to(at) < 9.0 and t.cars[i].trouble == 0.0:
+		if t.cars[i].pos.distance_to(at) < far_ and t.cars[i].trouble == 0.0:
 			t._remove(i)
 
 

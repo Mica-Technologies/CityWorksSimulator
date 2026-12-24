@@ -132,7 +132,7 @@ func _where(c: EngineCoach) -> String:
 	var p := g.player
 	var to: Variant = c.where()
 	var l := ["STUCK at %s after %s" % [c.step.get("id", "nothing"), c.step.get("act", [])], "at %s" % e.spot(e.active).name,
-		"player %s, pointing at %s" % [p.global_position.snappedf(0.01), p.target.name_ if p.target and p.target.name_ is String else p.target],
+		"player %s, pointing at %s" % [p.global_position.snappedf(0.01), p.target.name_ if p.target and "name_" in p.target else p.target],
 		"engine %s, %.1f m off" % [e.truck.global_position.snappedf(0.01), e.truck.global_position.distance_to(p.global_position)]]
 	if to is Vector3:
 		var eye := p.cam.global_position

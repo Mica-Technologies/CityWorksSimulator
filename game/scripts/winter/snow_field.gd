@@ -606,6 +606,46 @@ func put_block(t: Street, b: int, work: int, d: PackedFloat32Array) -> void:
 	t.dirty = true
 
 
+# ---------------------------------------------------------------- for the save
+
+const CELLS := ["loose", "pack", "ice", "wet", "salt", "brine", "grit", "dose", "passes", "work", "upto"]
+
+
+## The storm so far, and the streets somebody has worked on. All the others are like the plain ones again.
+func kept() -> Dictionary:
+	var d := Unfinished.props(self, ["fell", "hours", "used", "lb_brine", "_clock"])
+	d.plain = Unfinished.props(plain, CELLS)
+	d.streets = {}
+	for all: Dictionary in [streets, corners]:
+		for t: Street in all.values():
+			if t.worked:
+				var q := Unfinished.props(t, CELLS)
+				q.bank = t.bank.map(func(a: PackedFloat32Array) -> String: return Unfinished.squeeze(a))
+				d.streets[t.e if t.node < 0 else -1 - t.node] = q
+	return d
+
+
+func keep(d: Dictionary) -> void:
+	_queue.clear()
+	Unfinished.set_props(self, {"fell": d.fell, "hours": d.hours, "used": d.used, "lb_brine": d.lb_brine, "_clock": d._clock})
+	Unfinished.set_props(plain, d.plain)
+	for all: Dictionary in [streets, corners]:
+		for t: Street in all.values():
+			_like_the_rest(t)
+			t.dirty = true
+	for e: int in d.streets:
+		var t := named(e)
+		if t == null:
+			continue
+		var q: Dictionary = d.streets[e].duplicate()
+		for side in 2:
+			t.bank[side] = Unfinished.spread(q.bank[side])
+		q.erase("bank")
+		Unfinished.set_props(t, q)
+		t.worked = true
+		t.dirty = true
+
+
 # ---------------------------------------------------------------- what it is like to drive on
 
 ## 1 is a dry road, and about 0.15 is wet ice.

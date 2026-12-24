@@ -420,6 +420,51 @@ func _spoil(rng: RandomNumberGenerator) -> void:
 	zone._stale = true
 
 
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return is_instance_valid(_scene)
+
+
+func pack_job() -> Dictionary:
+	var d := {"job": Unfinished.slim(active), "city": {}, "stock": truck.stock.duplicate(), "mode": truck.mode, "tma": truck.tma}
+	if d.stock.has(hands.held):
+		d.stock[hands.held] = int(d.stock[hands.held]) + hands.count
+	if zone:
+		d.zone = zone.kept()
+	if post():
+		var i: Dictionary = d.job.info
+		i.on = false
+		i.back = 0.0
+		i.away = 0.0
+		i.worst = watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)
+		i.sent = watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through)
+		i.siren_due = watch.called()
+	return d
+
+
+## What was carried is on the truck. Somebody has held the paddle meanwhile, and hands it over again.
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	if zone:
+		zone.stay()
+	var i: Dictionary = active.info
+	truck.stock = d.stock.duplicate()
+	for k: String in truck.stock:
+		truck._fill(k)
+	truck.mode = d.mode
+	truck.tma = d.tma
+	if zone and d.has("zone"):
+		zone.keep(d.zone)
+		if watch and zone.flags != watch:
+			watch = zone.flags
+		if i.get("out", false) and active.kind != "inspect" and _men.is_empty():
+			_move_in()
+	elif active.app == "mobile" and int(i.get("spot", 0)) > 0:
+		_gang.global_position += _drop(at_(SPOTS[mini(int(i.spot), SPOTS.size() - 1)], 7.0)) - _drop(at_(SPOTS[0], 7.0))
+	return true
+
+
 func _clear_the_scene() -> void:
 	hands.reset()
 	hands.home = null
@@ -507,11 +552,16 @@ func _placed(_kind: String, _left: int) -> void:
 		if active.kind == "inspect":
 			return
 		GameState.toast.emit("Everything on the sheet is out.", "good")
-		var rng := RandomNumberGenerator.new()
-		rng.seed = active.seed
-		_people(rng, 6.0, 2)
-		if zone.flags and zone.g.app == "flag":
-			_flaggers()
+		_move_in()
+
+
+## The crew it is for comes to work in it.
+func _move_in() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = active.seed
+	_people(rng, 6.0, 2)
+	if zone.flags and zone.g.app == "flag":
+		_flaggers()
 
 
 # ---------------------------------------------------------------- with the paddle
@@ -577,11 +627,17 @@ func _stand_post(dt: float) -> void:
 			watch.rules[k].look(game.main.traffic.lane(watch.rules[k].lane), dt)
 	if not i.on:
 		watch.think(dt)
-		if float(i.t) <= 0.0 and hands.held == "paddle" and game.player.truck == null and absf(float(q[0]) - p.x) < 7.0 and ZonePlan.post(zone.g, end, q[0], q[1]) == "":
+		if float(i.t) < float(DUTY[active.kind]) and hands.held == "paddle" and game.player.truck == null and absf(float(q[0]) - p.x) < 7.0 and ZonePlan.post(zone.g, end, q[0], q[1]) == "":
 			i.on = true
 			for k in 2:
-				watch.rules[k].worst = 0.0
-				watch.rules[k].through = 0
+				watch.rules[k].worst = i.get("worst", [0.0, 0.0])[k]
+				watch.rules[k].through = i.get("sent", [0, 0])[k]
+			i.erase("worst")
+			i.erase("sent")
+			if i.get("siren_due", false):
+				i.erase("siren_due")
+				watch.siren_way = end
+				watch.sirens += 1
 			if end < _men.size():
 				_men[end].queue_free()
 				_men[end] = null

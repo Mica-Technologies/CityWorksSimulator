@@ -261,6 +261,11 @@ func step(traffic: Traffic, dt: float) -> void:
 			_amb = null
 
 
+## Whether an ambulance is still on its way through.
+func called() -> bool:
+	return sirens > _sent or _amb != null
+
+
 ## One more car, from around the corner where that can be.
 func _send(traffic: Traffic, i: int) -> void:
 	var r := rules[i]

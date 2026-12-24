@@ -239,6 +239,112 @@ func _set_the_scene() -> void:
 		metro.boards([["warp0", from, from + 330.0, 15]])
 
 
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return true
+
+
+## Where the train stands in the yard, along its way out.
+static func _berthed(t: MetroTrain) -> float:
+	return t.path.legs[0][0].length - 157.0 if t.path.legs[0][0].kind == "yard" else -INF
+
+
+## The other trains run on by the clock, so one that is between stations when the game is left stands at the last platform
+## again, or in the yard. The time that takes is not held against anybody.
+func pack_job() -> Dictionary:
+	var d := {"job": Unfinished.slim(active), "city": {}, "cab": cab.duplicate()}
+	var t := train()
+	if t == null or t.ai:
+		return d
+	var own: Dictionary = d.job
+	d.wire = metro.sim.wire(t, cab.key)
+	d.rest = t.rest
+	d.wire[17] = -4
+	if t.state == "run":
+		var i := -1
+		for k in t.path.stops.size():
+			if t.path.stops[k].get("done", false):
+				i = k
+		var at: float = t.path.stops[i].x if i >= 0 else _berthed(t)
+		if i < 0 and at < 0.0:
+			return {}
+		var w := t.path.where(at)
+		d.wire[5] = w[0].id
+		d.wire[6] = w[1]
+		d.wire[7] = 0.0
+		d.wire[8] = 0.0
+		d.wire[11] = maxi(i, 0)
+		if i >= 0:
+			d.wire[9] = "stop"
+			d.wire[12] = 2 if t.path.stops[i].side > 0 else 1
+		own.excused += metro.sim.time - float(active.get("stood", metro.sim.time))
+		own.looked = false
+		if active.kind in FAULTS and active.stage in [2, 3]:
+			own.stage = 1
+			d.wire[15] = []
+			for k: String in ["from", "red", "wait", "door"] + (["car"] if active.kind == "alarm" else []):
+				own.info.erase(k)
+	d.ride = [metro.ride.c, metro.ride.x, metro.ride.z, metro.ride.seat] if aboard() else []
+	return d
+
+
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	cab = d.cab.duplicate()
+	if not d.has("wire"):
+		return true
+	if train():
+		metro.sim.remove(train())
+	metro.awake = true
+	metro._clock(0.0)
+	var t := metro.sim.hear(null, d.wire)
+	if t == null:
+		return false
+	t.away = false
+	t.ai = false
+	t.keyed = false
+	t.rest = d.rest
+	t.doors = t.open.map(func(yes: bool) -> float: return 1.0 if yes else 0.0)
+	active.t = t
+	metro.sim.trains.assign(metro.sim.trains.filter(func(o: MetroTrain) -> bool: return o == t or not o.ai or not metro.sim._touch(o, t)))
+	metro.sim._occupy()
+	if active.kind == "brake" and active.stage == 1:
+		t.weak = int(active.info.get("car", -1))
+	elif active.kind == "held" and active.stage in [2, 3]:
+		metro.sim.stop_here[active.info.red.res] = "track circuit"
+	elif active.kind == "held" and active.stage == 4:
+		_past_the_red(t)
+	elif active.kind == "power" and active.stage in [2, 3]:
+		metro.sim.dead = [["warp0", -1e9, 1e9]]
+	if t.state == "yard" and d.ride.is_empty():
+		active.info.way = 0
+	else:
+		_board_again(t, d.ride if not d.ride.is_empty() else [0, 0.0, -6.0, -1])
+	return true
+
+
+## Back in the train, once the tunnel round it is there.
+func _board_again(t: MetroTrain, at: Array) -> void:
+	var on := t.car(int(at[0]))
+	await metro.put(on * Vector3(at[1], MetroCars.FLOOR, at[2]), on.basis.get_euler().y)
+	if t != train():
+		return
+	metro.awake = true
+	metro._near(game.player.global_position)
+	if not metro.shown.has(t):
+		return
+	metro.get_on(metro.shown[t], int(at[0]), at[1], at[2])
+	if int(at[3]) >= 0:
+		metro.sit(int(at[3]))
+	if active.stage == 2 and active.kind == "door" and not t.stuck.is_empty():
+		active.info.door = t.stuck[0]
+		_door_fix(t)
+	elif active.stage == 2 and active.kind == "alarm":
+		t.alarm = int(active.info.car)
+		_alarm_fix(t)
+
+
 func _clear_the_scene() -> void:
 	metro.sim.stop_here.clear()
 	metro.sim.dead.clear()
@@ -762,6 +868,8 @@ func call_control() -> void:
 # ---------------------------------------------------------------- what the operator does with the train
 
 func _watch_train(t: MetroTrain) -> void:
+	if t.v == 0.0 and (t.state == "stop" or t.x <= _berthed(t) + 0.5):
+		active.stood = metro.sim.time
 	if t.v > 0.05:
 		if t.state == "stop":
 			_left(t)
