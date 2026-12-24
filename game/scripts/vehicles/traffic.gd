@@ -1225,6 +1225,12 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 	var side := Vector3(-here[1].z, 0, here[1].x)
 	var a := c.s - c.length - 2.0
 	var b := c.s + far + c.length * 1.5 + 15.0       # its tail has to be by before it comes back, and that takes a while
+	var rule: FlagZone.Rule = rules.get(l.id)
+	if rule and rule.flagged and a < rule.out and b > rule.hold:
+		# The paddles say whose the street is there. Whoever is in it has all of it, but goes round nobody who rides along.
+		if c.s > rule.hold + 0.5:
+			return stands
+		b = maxf(rule.hold, c.s + 1.0)
 	var from: Vector3 = along(l.pts, l.cum, maxf(a, 0.0))[0]
 	var to: Vector3 = along(l.pts, l.cum, minf(b, l.length))[0]
 	var over := []
@@ -1313,12 +1319,13 @@ func _let_by(c: Car) -> float:
 		for p in passes:
 			if c in p.cars:
 				return out           # it has the street, and must get back to its own side first
+	var rule: FlagZone.Rule = rules.get(id)
 	for p in passes:
 		if p.cars.is_empty() and p.asked < Pass.ASK:
 			continue
 		for q: Array in p.over:
-			if q[0] != id:
-				continue
+			if q[0] != id or rule and rule.flagged and q[1] > rule.hold and q[1] < rule.out - 2.0:
+				continue         # or it is the paddles that say so there, as for one from before they came
 			var g: float = float(q[1]) - c.s if c.link.is_empty() else c.link.length - c.s + float(q[1])
 			if g > (-2.5 if c.v < 2.0 else -0.5) and (not p.cars.is_empty() or g > c.v * c.v / 5.0 and (p.had < Pass.TURN or not p.others)):
 				out = minf(out, g)

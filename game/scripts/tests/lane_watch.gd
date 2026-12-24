@@ -90,7 +90,13 @@ func stuck(f: FlagZone) -> String:
 				var ahead := to.dot(c.course)
 				if ahead > 0.0 and ahead < 9.0 and absf(to.dot(Vector3(-c.course.z, 0, c.course.x))) < 2.2:
 					out += ", something %.1f ahead and %.1f right, %.2f wide" % [ahead, to.dot(Vector3(-c.course.z, 0, c.course.x)), o[1]]
-			out += ")"
+			for a: Cyclists.Rider in traffic.riders.list:
+				var to := a.pos - c.pos
+				if to.length() < 14.0 and to.dot(c.course) > 0.0:
+					out += ", a bicycle %.1f ahead and %.1f right, %.1f m/s, still for %.0f s" % [to.dot(c.course), to.dot(Vector3(-c.course.z, 0, c.course.x)), a.v, a.stopped]
+			if traffic._let_by(c) < 20.0:
+				out += ", lets somebody by in %.1f" % traffic._let_by(c)
+			out += ", steers for %.2f at %.2f)" % [c.dodge, c.lat]
 	return out
 
 
