@@ -312,7 +312,7 @@ func drive_to(i: int, kind: String) -> void:
 			var near := pilot.find(s.p)
 			var here := pilot.place(near)
 			if Vector2(here[0].x - s.p.x, here[0].z - s.p.z).length() < 12.0:
-				var over: float = (s.p - here[0]).dot(here[1].cross(Vector3.UP)) - BusRig.W - 0.30
+				var over: float = (s.p - here[0]).dot(here[1].cross(Vector3.UP)) - BusRig.W - 0.38
 				pilot.pull = [near - 27.0, near - 12.0, over, near + 2.0]
 			pilot.at = pilot.find(b.global_transform * Vector3(0, 0, float(b.rig.q.front)), 0.0, 400.0)
 		var stop := INF
@@ -412,6 +412,7 @@ func _crossing() -> bool:
 
 
 var _faced := 0.0
+var _let := 0.0                      # seconds it has stood waiting for a gap to pull out into
 
 ## The back of whoever is in front.
 func _ahead() -> float:
@@ -420,12 +421,16 @@ func _ahead() -> float:
 	var out := INF
 	# Over to one side only when nobody is beside it there.
 	var over: float = (b.global_basis.inverse() * (pilot.place(pilot.at + 9.0)[0] - b.global_position)).x
-	# From a stand it takes a while to get over, so it waits for a longer gap behind.
-	var gap := 4.5 if b.speed < 2.0 else 1.0
+	# From a stand it takes a while to get over, so it waits for a longer gap behind, and stands still until there is one.
+	var stands := b.speed < 0.3
+	var gap := (3.0 if _let < 45.0 else 1.5) if stands else 1.0
+	var beside := false
 	for a: Traffic.Car in game.main.traffic.cars:
 		var by := b.global_basis.inverse() * (a.pos - b.global_position)
 		if absf(over) > 0.9 and by.x * over > 0.0 and absf(by.x) < 5.0 and by.z > -b.half() - 3.0 and by.z < b.half() + 3.0 + a.v * gap and (a.v > 0.5 or by.z < 2.0):
-			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + 1.0
+			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + (0.0 if stands else 1.0)
+			beside = true
+	_let = _let + 1.0 / 60.0 if beside and stands else (_let if stands else 0.0)
 	for a: Traffic.Car in game.main.traffic.cars:
 		var to := b.global_basis.inverse() * (a.pos - b.global_position)
 		var far := -to.z + b.rig.nose()
@@ -438,8 +443,9 @@ func _ahead() -> float:
 			var there: Vector3 = pilot.place(s)[0]
 			if Vector2(there.x - a.pos.x, there.z - a.pos.z).length() < 2.4 and s > pilot.at + 3.2:
 				out = minf(out, s - a.length * 0.5 - 3.0)
-		elif far > 0.0 and far < 9.0 and absf(to.x) < 2.3 and _faced < 8.0:
-			# Nose to nose while it swings round a corner: it stops, and lets the other go first.
+		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0:
+			# Nose to nose while it swings round a corner, or somebody who turns across and is not out of the way yet: it
+			# stops, and lets the other go first.
 			out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5)
 			_faced += 1.0 / 60.0 if b.speed == 0.0 else 0.0
 			met = true

@@ -70,7 +70,12 @@ func steer() -> Array:
 	# And back on to its line when it is beside it, or it comes out of a turn wide, where cars are parked.
 	var right := (here[1] as Vector3).cross(Vector3.UP)
 	# Less so in a right turn, where the rear wheels need the room to the curb.
-	goal -= right * clampf((front - (here[0] as Vector3)).dot(right), -1.5, 1.5) * (0.2 if bend_ < -0.08 else 1.0)
+	var more := 1.0
+	if bend_ < -0.08:
+		more = 0.2
+	elif (-bus.global_basis.z).signed_angle_to(here[1], Vector3.UP) > 0.05 and bus.speed < 4.0:
+		more = 2.0
+	goal -= right * clampf((front - (here[0] as Vector3)).dot(right), -1.5, 1.5) * more
 	var to := bus.global_basis.inverse() * (goal - rear)
 	var far := Vector2(to.x, to.z).length()
 	var want := atan(2.0 * bus._base * (-to.x / far) / far)
@@ -97,7 +102,8 @@ func steer() -> Array:
 			v = 0.0
 	var pedal := 0.0
 	if v < 0.05:
-		pedal = -0.6
+		# At a stand the same pedal would back it up.
+		pedal = -0.6 if bus.speed > 0.05 else 0.0
 	elif bus.speed > v + 0.25:
 		pedal = -clampf((bus.speed - v) * 0.9, 0.15, 0.85)
 	else:
