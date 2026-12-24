@@ -81,6 +81,7 @@ class Lane:
 ## A stretch where one way has the lane of the other, to get round what stands in its own. Those who come wait before it.
 class Pass:
 	const ASK := 8.0                 # after so long somebody lets them go
+	const GIVE_UP := 30.0            # when they still have not gone by then, the others drive on
 	const TURN := 22.0               # and after so long it is the others' turn
 	var lane := 0                    # of those who go round
 	var a := 0.0                     # from here to there, along it
@@ -1388,6 +1389,10 @@ func _passes() -> void:
 				p.rest = 6.0 if p.others else 0.1
 				p.had = 0.0
 				p.others = false
+			elif p.asked > Pass.GIVE_UP:
+				# They were let go and could not, for want of room to swing out or to come back: the street is not kept for them.
+				p.asked = 0.0
+				p.rest = 6.0
 			if p.seen > 1.0 and p.rest <= 0.0:
 				passes.remove_at(i)
 		else:
@@ -2104,12 +2109,15 @@ static func spread(half: float) -> Array[float]:
 func _where(at: Vector3, half: Vector3) -> Array:
 	var way := half.normalized()
 	var past := [null, 0.0]      # out in a junction, past the line of this lane
+	var been := {}
 	for q: Array in about():
-		var l := lane(q[0])
-		# Turn lanes are not in the list.
-		for id: int in [l.id, l.left, l.right]:
-			if id < 0:
-				continue
+		# Turn lanes are not in the list, so it goes by the side of the street.
+		var d: Dictionary = net.lanes[q[0]]
+		var side := int(d.e) * 2 + (1 if float(d.dir) > 0 else 0)
+		if been.has(side):
+			continue
+		been[side] = true
+		for id: int in _of_edge[side]:
 			var o := lane(id)
 			var end := o.pts[-1] - at
 			if absf(end.y) > 12.0 or end.length_squared() > 14400.0:

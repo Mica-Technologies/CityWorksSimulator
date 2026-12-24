@@ -738,7 +738,7 @@ func _process(delta: float) -> void:
 	if not player.truck:
 		main.traffic.moved(0)
 	for z: float in Traffic.spread(long):
-		list.append([truck.global_transform * Vector3(0, 0, z), 1.25, stands])
+		list.append([truck.global_transform * Vector3(0, 0, z), 1.35 if truck is CityBus else 1.25, stands])
 	list.append_array(crashes.obstacles())
 	list.append_array(Party.obstacles(delta))
 	list.append_array(FuelGuests.obstacles())

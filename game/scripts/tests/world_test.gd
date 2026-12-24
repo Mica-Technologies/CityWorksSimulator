@@ -502,6 +502,13 @@ func _waits_too() -> void:
 				waits = traffic.in_line(0, at[0] + way * q[2], (at[1] as Vector3) * 6.1, 0.0, 0.1)
 			if waits != q[4]:
 				bad.append("%s, %s" % [s.d.name, q[0]])
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				var o := traffic.lane(int(x.id))
+				if o.length > 25.0:
+					var here: Array = traffic.along(o.pts, o.cum, o.length - 7.0)
+					if traffic._where(here[0], (here[1] as Vector3) * 6.1)[0] != o:
+						bad.append("%s, %s %s is not known" % [s.d.name, a.bound, x.mv])
 	traffic.moved(0)
 	check(tried > 20 and bad.is_empty(), "others wait behind a player who waits, and go round one who has parked: %d of %d signals: %s" % [bad.size(), tried, bad.slice(0, 6)])
 
