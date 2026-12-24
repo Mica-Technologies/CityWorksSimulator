@@ -91,7 +91,7 @@ func _calls() -> void:
 	var w := net.key_up(7100461)
 	var s := net.key_up(7100470)
 	ok(w.result == "busy" and w.wait == 1, "with five calls up the sixth waits")
-	ok(s.result == "busy" and s.wait == 1, "the radio shop goes ahead of public works")
+	ok(s.result == "busy" and s.wait == 1, "the radio works goes ahead of public works")
 	net.key_down(7100403)
 	for i in 3:
 		net.tick(1.0)

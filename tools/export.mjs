@@ -1,5 +1,5 @@
 // Builds the game: node tools/export.mjs [target] [path to the Godot console program]
-// Targets: windows-x64 (the default), windows-arm64, linux-x64, linux-arm64, macos-arm64.
+// Targets: windows-x64 (the default), windows-arm64, linux-x64, linux-arm64, macos-universal.
 // The maps are too large for the program file, so they go beside it in maps/, or inside the Mac app.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { findGodot } from './godot.mjs';
 const NAME = 'CityWorksSimulator';
 const TARGETS = {
 	'windows-x64': ['Windows x64', NAME + '.exe'], 'windows-arm64': ['Windows arm64', NAME + '.exe'],
-	'linux-x64': ['Linux x64', NAME], 'linux-arm64': ['Linux arm64', NAME], 'macos-arm64': ['macOS arm64', NAME + '.zip'],
+	'linux-x64': ['Linux x64', NAME], 'linux-arm64': ['Linux arm64', NAME], 'macos-universal': ['macOS', NAME + '.zip'],
 };
 const target = process.argv[2] || 'windows-x64', godot = findGodot(process.argv[3]);
 if (!TARGETS[target]) { console.error(`No such target: ${target}. There are ${Object.keys(TARGETS).join(', ')}.`); process.exit(1); }

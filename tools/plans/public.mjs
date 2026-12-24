@@ -1,4 +1,4 @@
-// Police and fire headquarters: three fire bays, the police floor, the city's radio shop and, upstairs, the
+// Police and fire headquarters: three fire bays, the police floor, the city's radio shop, Kilocycle Radio Works, and, upstairs, the
 // dispatch floor. `node tools/plans/public.mjs` writes game/data/life/sites/public_safety.json.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,8 +8,8 @@ const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../game/
 const B = [7, 12, 43, 46], flat = { collide: false }, bare = { floor: 'concrete', ceiling: 'none' };
 const b = new Building({
 	name: 'Public Safety Building', site: [0, 0, 45, 60], alarm: 'Public Safety Building Alarm', spawn: { pos: [27, 0.1, 44], yaw: 0 },
-	description: 'Police and fire headquarters, with the dispatch floor upstairs and the city radio shop at the back.',
-	occupancy: { open: 0, close: 24, staff: 14, work_rooms: ['Apparatus Bay', 'Watch Room', 'Front Desk', 'Report Writing', 'Dispatch Floor', 'Radio Shop', 'Day Room', 'Detectives', 'Booking'], visit_rooms: ['Public Lobby'], visitors_per_hour: 2, visit_minutes: 12, assembly: [27, 56] },
+	description: 'Police and fire headquarters, with the dispatch floor upstairs and Kilocycle Radio Works at the back.',
+	occupancy: { open: 0, close: 24, staff: 14, work_rooms: ['Apparatus Bay', 'Watch Room', 'Front Desk', 'Report Writing', 'Dispatch Floor', 'Radio Works', 'Day Room', 'Detectives', 'Booking'], visit_rooms: ['Public Lobby'], visitors_per_hour: 2, visit_minutes: 12, assembly: [27, 56] },
 });
 const hall = { circulation: true, ceiling_height: 2.75 };
 // Only the engine bay is open to its roof: what is under the second floor has a ceiling.
@@ -19,7 +19,7 @@ const G = level(b, 0, 4.2, {
 		'Apparatus Bay': [7, 26, 23, 46, { ...bare, ceiling_height: 6.6, light_spacing: 5 }],
 		'Turnout Gear': [7, 20, 11.5, 26, { ...bare, light_spacing: 4 }], Decontamination: [11.5, 20, 14.5, 26, { floor: 'tile' }], 'Air Pack Room': [14.5, 20, 17.5, 26, { ...bare, light_spacing: 3 }],
 		'Stair W': [17.5, 20, 21, 26, { ceiling: 'none', floor: 'concrete' }], Passage: [21, 12, 23, 26, hall],
-		'Radio Shop': [7, 12, 17, 20, { ...bare, light_spacing: 3.4 }], 'Radio Shop Link': [17, 18, 21, 20, { ...bare, light_spacing: 3 }], 'Radio Equipment': [17, 12, 21, 18, { ...bare, light_spacing: 3 }],
+		'Radio Works': [7, 12, 17, 20, { ...bare, light_spacing: 3.4 }], 'Radio Works Link': [17, 18, 21, 20, { ...bare, light_spacing: 3 }], 'Radio Equipment': [17, 12, 21, 18, { ...bare, light_spacing: 3 }],
 		'Cell 1': [23, 12, 25.5, 14.75, { ...bare, light_spacing: 2 }], 'Cell 2': [25.5, 12, 28, 14.75, { ...bare, light_spacing: 2 }], 'Cell 3': [28, 12, 30.5, 14.75, { ...bare, light_spacing: 2 }], 'Cell 4': [30.5, 12, 33, 14.75, { ...bare, light_spacing: 2 }],
 		'Custody Store': [33, 12, 36, 14.75, { ...bare, light_spacing: 3 }], 'Custody Corridor': [23, 14.75, 36, 16.75, hall],
 		'Interview 1': [23, 16.75, 28, 20.4, { floor: 'carpet' }], 'Interview 2': [23, 20.4, 28, 24, { floor: 'carpet' }], Booking: [28, 16.75, 36, 24], 'Sally Port': [36, 12, 43, 24, { ...bare, light_spacing: 4 }],
@@ -27,7 +27,7 @@ const G = level(b, 0, 4.2, {
 		'Corridor A': [23, 32, 43, 34, hall], 'Watch Room': [23, 34, 28, 40, { floor: 'carpet' }], Hall: [28, 34, 30, 40, hall], Briefing: [30, 34, 43, 40, { floor: 'carpet' }],
 		'Public Lobby': [23, 40, 31, 46, { floor: 'tile_dark', win: [2.2, 0.4, 2.7] }], 'Front Desk': [31, 40, 37, 46, { floor: 'carpet' }], 'Report Writing': [37, 40, 43, 46, { floor: 'carpet' }],
 	},
-	open: [['Radio Shop', 'Radio Shop Link']],
+	open: [['Radio Works', 'Radio Works Link']],
 	doors: [
 		...[9.67, 15, 20.33].map((x) => [x, 46, 3.9, 'bay', { h: 4.4, color: 'red' }]), [22, 26, 1.2],
 		[9.2, 26, 1.8, 'opening'], [13, 26, 0.95], [16, 26, 0.95], [19.25, 26, 0.95], [22, 12, 1.0], [21, 19, 0.95], [23, 25, 1.4, 'opening'],
@@ -129,7 +129,7 @@ b.model('shop_sign', [23.6, 3.25, 46.18], [30.4, 4.05, 46.26], 's', { ...flat, t
 protect(b, G, { B, pull: 'pull_wedgeline' });
 protect(b, U, { B, pull: 'pull_wedgeline' });
 plant(b, G, { panel: ['Watch Room', 'n', 26.2], annunciator: ['Public Lobby', 's', 25.2], riser: [35.4, 12.7], B, fdc: 38 });
-G.g.side('fire_extinguisher_abc', 'Apparatus Bay', 'w', 30, 1.1); G.g.side('fire_extinguisher_abc', 'Corridor A', 'n', 37.6, 1.1); G.g.side('fire_extinguisher_abc', 'Radio Shop', 'n', 15.4, 1.1);
+G.g.side('fire_extinguisher_abc', 'Apparatus Bay', 'w', 30, 1.1); G.g.side('fire_extinguisher_abc', 'Corridor A', 'n', 37.6, 1.1); G.g.side('fire_extinguisher_abc', 'Radio Works', 'n', 15.4, 1.1);
 U.g.side('fire_extinguisher_k', 'Day Room', 'n', 11.6 + 1.6, 1.1); U.g.side('fire_extinguisher_abc', 'Corridor C', 's', 34, 1.1); U.g.side('fire_extinguisher_co2', 'Dispatch Electronics', 'n', 28.6, 1.1);
 b.hot('Day room stove (cooking oil)', 7.65, Y + 1.0, 18.5, 'K');
 b.hot('Bunk room bedding', 10.4, Y + 0.6, 13.2);

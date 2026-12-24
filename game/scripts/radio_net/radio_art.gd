@@ -7,7 +7,7 @@ extends RefCounted
 const MM := 0.001
 ## Body in mm, and where its live screen is on the face.
 const MODELS := {
-	"TB-41": {"name": "Tarnbrook TB-41", "size": Vector3(60, 135, 35), "screen": Rect2(9.5, 38, 41, 35), "for": "police, fire and the radio shop", "watts": 3.0},
+	"TB-41": {"name": "Tarnbrook TB-41", "size": Vector3(60, 135, 35), "screen": Rect2(9.5, 38, 41, 35), "for": "police, fire and the radio works", "watts": 3.0},
 	"TB-38": {"name": "Tarnbrook TB-38", "size": Vector3(70, 140, 45), "screen": Rect2(12, 22, 46, 35), "for": "fire ground and works crews", "watts": 3.0},
 	"QT-5": {"name": "Quillmere QT-5", "size": Vector3(65, 115, 35), "screen": Rect2(12, 17, 41, 21), "for": "plain repeaters", "watts": 4.0},
 }
