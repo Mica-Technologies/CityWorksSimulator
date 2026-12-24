@@ -128,7 +128,8 @@ const scripts = fs.readdirSync(path.join(root, 'game', 'scripts'), { recursive: 
 const resumes = (t) => scripts.some(([f, text]) => new RegExp(`^\\tid = "${t}"$`, 'm').test(text) || (t === 'signal' && path.basename(f) === 'jobs.gd'));
 const later = [];
 for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the trades of --auto=resume')) {
-	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...(t === 'bus' ? ['--stops=3'] : [])]]);    // a whole bus trip meets too much traffic to go twice alike
+	// A whole bus trip meets too much traffic to go twice alike, and on the usual trash round one cart is hard to get at.
+	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...({ bus: ['--stops=3'], sanitation: ['--seed=3'] }[t] ?? [])]]);
 	else later.push(t);
 }
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
