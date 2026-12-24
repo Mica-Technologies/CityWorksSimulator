@@ -4,6 +4,7 @@
 import { add, mul, right, dot, clamp } from './util.mjs';
 import { width, centre } from './network.mjs';
 import { packOf, checkStreets } from './rules.mjs';
+import { planDivided, checkDivided } from './divided.mjs';
 
 const FT = 0.3048, IN = 0.0254;
 
@@ -18,6 +19,10 @@ export const SIGNS = {
 	'R3-11': plate(30, 42, 2.68), 'R3-12c': plate(30, 42, 2.68), 'R3-17': plate(24, 18, 2.4),
 	'R10-6a': plate(24, 30, 2.53), 'R3-7bP': plate(24, 12, 1.99), 'R10-11': plate(24, 30, 2.53), 'R10-22': plate(12, 18, 2.38), 'R10-40a': plate(12, 21, 2.85),
 	'W10-1': plate(36, 36, 2.72), 'W10-2': plate(36 * Math.SQRT2, 36 * Math.SQRT2, 2.82),
+	'R3-2': plate(24, 24, 2.45), 'R3-2 36': plate(36, 36, 2.6), 'R3-27': plate(24, 24, 2.45), 'R3-27 36': plate(36, 36, 2.6),
+	'R4-7': plate(24, 30, 2.53), 'R4-7c': plate(18, 30, 2.53), 'R6-1': plate(36, 12, 2.3), 'R6-1 48': plate(48, 18, 2.38),
+	// Four feet up, which leaves room for a sign over it.
+	'OM3-L': plate(12, 36, 1.68),
 	bus: plate(18, 26, 2.48),
 };
 /** Table 2C-3, for a place where one may have to stop: feet of warning by speed. */
@@ -51,7 +56,7 @@ export function plan({ net, crossings, roadY, isBridge, taken, keep, KERB, log =
 	};
 	const put = (code, e, s, side, facing, more = {}) => {
 		const z = SIGNS[code], lo = e.st ? e.st[0].s : 0.5, hi = e.st ? e.st[e.st.length - 1].s : e.len - 0.5;
-		for (const t of more.fixed ? [0, 0.6, 1.2, -0.3, 1.8, 2.4, 3, 3.6] : [0, 2, -2, 4, -4, 7, -7, 11, -11, 15, 20]) {
+		for (const t of more.close ? [0, 0.6, 1.2, 1.8, 2.4, 3, 3.6, 4.5, 5.5] : more.fixed ? [0, 0.6, 1.2, -0.3, 1.8, 2.4, 3, 3.6] : [0, 2, -2, 4, -4, 7, -7, 11, -11, 15, 20]) {
 			const q = clamp(s + t * facing, lo, hi), off = offset(e, q, side, z.w), p = add(e.path.at(q), mul(right(e.path.dir(q)), side * (width(e, q, side) + off)));
 			if (taken(p, 0.9) || (e.drives || []).some((d) => d.side === side && Math.abs(d.s - q) < d.hw + 0.6)) continue;
 			if (isBridge(p) || (!more.rail && e.rail && Math.abs(q - e.rail.s) < 9)) continue;
@@ -74,6 +79,8 @@ export function plan({ net, crossings, roadY, isBridge, taken, keep, KERB, log =
 		if (!(l.e.sec.verge > 1) && l.e.sec.walk > 0) q.up += 0.18;
 		signs.push({ ...q, code: 'R1-3P', up: q.up - q.h / 2 - 0.02 - SIGNS['R1-3P'].h / 2, w: SIGNS['R1-3P'].w, h: SIGNS['R1-3P'].h, under: true });
 	}
+
+	planDivided({ net, SIGNS, signs, roadY, taken, keep, beside: put, KERB });
 
 	// Speed limits: where the number changes, at the edge of the city, and after each big intersection.
 	for (const e of net.edges) {
@@ -130,8 +137,13 @@ export function check({ net, crossings, signs, line = LINE, words = [], busLanes
 
 	// ------------------------------------------------ every sign: how high it hangs, how far from the lane
 	for (const q of [...signs, ...hung]) {
-		const low = q.up - q.h / 2, rural = q.e?.rural, need = q.under ? 6 : 7;
-		if (low < (rural ? need - 2 : need) * FT - 0.004) say('must', '2A.15', q.where || at(q.e), `${q.code} hangs ${ft(low)} ft up`);
+		const low = q.up - q.h / 2, rural = q.e?.rural, mark = q.code.startsWith('OM'), need = mark ? 4 : q.under ? 6 : 7;
+		if (low < (rural && !mark ? need - 2 : need) * FT - 0.004) say(mark ? 'should' : 'must', mark ? '2C.70' : '2A.15', q.where || at(q.e), `${q.code} hangs ${ft(low)} ft up`);
+		// In a median: a foot from the curb on both sides, whether it stands along it or across it.
+		if (q.median !== undefined) {
+			const room = (q.median - q.w * Math.abs(dot(q.f, q.e.path.dir(q.s)))) / 2;
+			if (room < FT - 0.01) say('should', '2A.16', at(q.e), `${q.code} is ${ft(room)} ft from the curb of the median`);
+		}
 		if (!q.e || q.off === undefined) continue;
 		const clear = q.off - q.w / 2, lane = clear + width(q.e, q.s, q.side) - centre(q.e, q.s) - q.e.sec.n * q.e.sec.w;
 		if (rural ? lane < 12 * FT - 0.01 : clear < FT - 0.01) say('should', '2A.16', at(q.e), `${q.code} is ${ft(rural ? lane : clear)} ft from the ${rural ? 'traveled way' : 'curb'}`);
@@ -209,6 +221,6 @@ export function check({ net, crossings, signs, line = LINE, words = [], busLanes
 		if (!q.word) say('must', '3E.03', at(q.e), 'bus lane without its words');
 		if (q.last && !q.ends) say('must', '2G.07', at(q.e), 'no sign where the bus lane ends');
 	}
-	return [...out, ...checkStreets({ net, crossings, signs }, pack)];
+	return [...out, ...checkDivided({ net, signs }), ...checkStreets({ net, crossings, signs }, pack)];
 }
 

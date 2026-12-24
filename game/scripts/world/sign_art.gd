@@ -183,6 +183,101 @@ static func _arrow(root: Node3D, at: Vector3, length: float, turn := 0.0) -> voi
 		_bar(a, Vector3(s * length * 0.15, length * 0.3, 0), Vector2(length * 0.14, length * 0.46), INK, s * 0.72)
 
 
+## The signs of a street with a median, by their numbers in the manual: `t` which one, `w` and `h` its size in metres, `d`
+## which way a one-way arrow points, 1 to the right.
+static func divided(root: Node3D, l: Dictionary) -> void:
+	var w: float = l.w
+	var h: float = l.h
+	var z := 0.005
+	match l.t:
+		"R3-2", "R3-27":
+			plate(root, w, h, WHITE, INK)
+			if l.t == "R3-2":
+				_bar(root, Vector3(w * 0.12, -h * 0.13, z), Vector2(w * 0.1, h * 0.32))
+				_bar(root, Vector3(-w * 0.01, h * 0.05, z), Vector2(w * 0.34, h * 0.1))
+				for s: float in [-1.0, 1.0]:
+					_bar(root, Vector3(-w * 0.17, h * 0.05 + s * h * 0.05, z), Vector2(w * 0.2, h * 0.08), INK, s * 0.75)
+			else:
+				_arrow(root, Vector3(0, 0, z), h * 0.62)
+			_ring(root, w * 0.44, z + 0.002)
+			_bar(root, Vector3(0, 0, z + 0.002), Vector2(w * 0.8, h * 0.085), RED, -PI / 4.0)
+		"R4-7", "R4-7c":
+			plate(root, w, h, WHITE, INK)
+			# The end of the median, and the way round it on the right.
+			_bar(root, Vector3(-w * 0.2, -h * 0.16, z), Vector2(w * 0.24, h * 0.42))
+			_bar(root, Vector3(-w * 0.09, -h * 0.33, z), Vector2(w * 0.1, h * 0.2))
+			_bar(root, Vector3(w * 0.06, -h * 0.13, z), Vector2(w * 0.11, h * 0.4), INK, -0.72)
+			_bar(root, Vector3(w * 0.26, h * 0.14, z), Vector2(w * 0.11, h * 0.24))
+			for s: float in [-1.0, 1.0]:
+				_bar(root, Vector3(w * 0.26 + s * w * 0.08, h * 0.27, z), Vector2(w * 0.1, h * 0.19), INK, s * 0.72)
+		"R6-1":
+			var s := -1.0 if int(l.get("d", 1)) < 0 else 1.0
+			plate(root, w, h, INK, WHITE)
+			_bar(root, Vector3(-s * w * 0.06, 0, z), Vector2(w * 0.72, h * 0.5), WHITE)
+			_wedge(root, Vector3(s * w * 0.3, 0, z), Vector2(s * w * 0.16, h * 0.8), WHITE)
+			text(root, "ONE WAY", h * 0.36, INK, Vector3(-s * w * 0.04, 0, z + 0.003), w * 0.62)
+		"OM3-L":
+			plate(root, w, h, Color(0.95, 0.68, 0.0))
+			# Stripes that fall to the right, the side to pass on.
+			for i in range(-1, 6):
+				_stripe(root, w, h, h * 0.5 - i * w * 0.5, w * 0.25, z)
+
+
+const RED := Color(0.75, 0.02, 0.02)
+
+
+static func _flat(root: Node3D, mesh: Mesh, at: Vector3, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = at
+	mi.material_override = paint(color)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 140.0
+	root.add_child(mi)
+
+
+## A flat shape from a row of corners that bulges nowhere inward, facing +Z.
+static func _shape(points: PackedVector2Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(1, points.size() - 1):
+		var a := points[i]
+		var b := points[i + 1]
+		for v: Vector2 in ([points[0], a, b] if (a - points[0]).cross(b - points[0]) < 0.0 else [points[0], b, a]):
+			st.set_normal(Vector3(0, 0, 1))
+			st.add_vertex(Vector3(v.x, v.y, 0))
+	return st.commit()
+
+
+static func _wedge(root: Node3D, at: Vector3, size: Vector2, color: Color) -> void:
+	_flat(root, _shape(PackedVector2Array([Vector2(0, size.y / 2.0), Vector2(size.x, 0), Vector2(0, -size.y / 2.0)])), at, color)
+
+
+static func _ring(root: Node3D, r: float, z: float) -> void:
+	var m := TorusMesh.new()
+	m.inner_radius = r * 0.82
+	m.outer_radius = r
+	m.rings = 24
+	m.ring_segments = 4
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.rotation.x = PI / 2.0
+	mi.scale = Vector3(1, 0.02, 1)
+	mi.position.z = z
+	mi.material_override = paint(RED)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 140.0
+	root.add_child(mi)
+
+
+## One black stripe across a marker, cut off at its edges: `top` its upper corner on the left, `deep` how high it is there.
+static func _stripe(root: Node3D, w: float, h: float, top: float, deep: float, z: float) -> void:
+	var q := PackedVector2Array([Vector2(-w / 2.0, top), Vector2(w / 2.0, top - w), Vector2(w / 2.0, top - w - deep), Vector2(-w / 2.0, top - deep)])
+	var plate_ := PackedVector2Array([Vector2(-w / 2.0, h / 2.0), Vector2(w / 2.0, h / 2.0), Vector2(w / 2.0, -h / 2.0), Vector2(-w / 2.0, -h / 2.0)])
+	for part in Geometry2D.intersect_polygons(q, plate_):
+		_flat(root, _shape(part), Vector3(0, 0, z), INK)
+
+
 ## The signs a street with bicycles has, by their numbers in the manual.
 static func bike(root: Node3D, kind: String) -> void:
 	var z := 0.005

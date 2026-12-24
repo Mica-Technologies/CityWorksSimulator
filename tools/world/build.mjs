@@ -1101,6 +1101,7 @@ for (const q of signs) {
 	const label = (k, up, f, t = '', more = {}) => chunkAt(q.p).labels.push({ k, t, p: [q.p[0], q.y + up, q.p[1]].map(r2), f: f.map(r3), ...more });
 	if (q.code.startsWith('R2-1')) { put('sign_post', q.p, q.y, q.f); label('speed', q.up, q.f, q.text, q.code === 'R2-1' ? {} : { big: 1 }); }
 	else if (q.code === 'R1-3P') label('allway', q.up, q.f);
+	else if (/^(R3-2|R4-7|R6-1|OM3)/.test(q.code)) { if (q.post !== false) put('sign_post', q.p, q.y, q.f); label('sign', q.up, q.f, q.code.split(' ')[0], { p: [q.p[0] + q.f[0] * 0.02, q.y + q.up, q.p[1] + q.f[1] * 0.02].map(r3), w: r3(q.w), h: r3(q.h), ...(q.dir && { d: q.dir }) }); }
 	else if (q.code.startsWith('R1-1')) {
 		put(q.code === 'R1-1' ? 'sign_stop' : 'sign_stop_wide', q.p, q.y + q.up - signing.SIGNS[q.code].up, q.f);
 		const n = q.node, i = n.legs.indexOf(q.leg), top = q.up + q.h / 2 + 0.12;

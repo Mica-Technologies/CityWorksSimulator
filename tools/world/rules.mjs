@@ -30,6 +30,7 @@ export const PACKS = {
 		rules: { 'CA 4F.17': 'must', 'CA 4F.01': 'must', 'CA 4D.09': 'should', 'CA 4I.06': 'should', 'CA 3C.02': 'should', 'CA 7C.01': 'must', 'CA 7B.03': 'must', 'CA 8B.04': 'must', 'CA 8C.03': 'must' },
 		unread: [
 			'2B.04, 2B.06, 2B.21: STOP on both sides of a wide one-way street, none at signals, limits from measured speeds (draft)',
+			'2B.26, 2B.39: U-turn signs, and Keep Right at every opening of a median that is wide enough for it (draft)',
 			'9E.01, 9E.09: bicycle lanes dotted 50 to 200 ft before a right turn, no curbs along them, shared-lane marks only up to 30 mph (draft)',
 			'3B.02, 3B.05, 3B.07, 3B.21, 3B.23: raised markers, two-way left lanes, chevrons at exits, STOP on the road, arrows on ramps (chapter read as a final draft)',
 			'3A.03, 3A.04: a black line inside double yellow lines, and lines 6 in wide, on state highways (read, but the build has no state highways yet)',

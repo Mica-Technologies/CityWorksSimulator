@@ -50,10 +50,15 @@ one in the median beyond.
 Where a smaller street meets a median without a signal, nobody crosses it. A node of the plan says how with `opening`: `closed` (the
 median runs on, right turns only) or `left_in` (a lane to turn left in from the big street). Put cross streets at signals.
 
+The build puts up the signs of such a street (`tools/world/divided.mjs`) and stops when one is missing: Keep Right with a striped
+marker under it at each end of a median that is 1.07 m wide or more; on two corners of a crossing with a narrower one, ONE WAY; and
+where the median has no way out, a sign against turning left and, with a street opposite, one against going straight on.
+There is no RIGHT TURN ONLY sign: that one may only hang over the road (2B.28).
+
 `alley` is a class of its own: 6 m wide, no walk, no curb and no lines, with poles and bins along it. No house faces it.
 
 `tools/world/maps/southwest_test.mjs` is a small district with all of this, turned 25 degrees. It is there to test the tools and is
-not part of the game. Build it with `node tools/world/build.mjs southwest_test`. `node tools/world/lanes_test.mjs <id>` checks the
+not part of the game: `playable: false` in its settings keeps it out of the list of maps and out of releases. Build it with `node tools/world/build.mjs southwest_test`. `node tools/world/lanes_test.mjs <id>` checks the
 lanes of any plan in a few seconds, without a build.
 
 Buildings the player can go into are optional too: `premises`, a list of `{ id, plan, name, near, districts, size,
