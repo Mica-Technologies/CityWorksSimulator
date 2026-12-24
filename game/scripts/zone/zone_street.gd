@@ -121,10 +121,14 @@ static func stops(dir: String) -> Array:
 	return _stops[dir]
 
 
+## What a shorter closure, or another place on the street, can put right.
+const TIGHT := ["no room for the signs", "too short"]
+
+
 ## With as much of a buffer as there is room for, counting the signs that have to stand before it.
 func buffered(g: Dictionary, s: float, side: float) -> Dictionary:
 	ZonePlan.buffered(g, s if side > 0.0 else float(pieces[0][0].len) - s)
-	while float(g.buffer) > 0.0 and refuses(g, s, side, []) == "no room for the signs":
+	while float(g.buffer) > 0.0 and refuses(g, s, side, []) in TIGHT:
 		g.buffer = maxf(0.0, float(g.buffer) - 3.0)
 	return g
 

@@ -6,6 +6,7 @@ extends Node
 var bad := 0
 var n := 0
 var game: Game
+var watch: LaneWatch
 
 
 func ok(c: bool, what: String) -> void:
@@ -36,7 +37,7 @@ func _ready() -> void:
 		FlagZone.dice = seed_
 		if game.crews.has(trade):
 			game.crews[trade]._rng.seed = seed_
-		var watch := LaneWatch.on(game.main.traffic)
+		watch = LaneWatch.on(game.main.traffic)
 		await call("_" + trade)
 		await _skip()
 		ok(watch.bad.is_empty(), "nobody meets anybody in a shared lane: %d times %s" % [watch.bad.size(), watch.bad.slice(0, 6)])
@@ -99,6 +100,8 @@ func _paving_zones() -> void:
 				await wait(3.0)
 				past += 3.0
 			Engine.time_scale = 1.0
+			if past >= 3.0 * turn:
+				print("  %s:%s" % [name_, watch.stuck(z.flags)])
 			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.worst < 2.0 * turn), "%s: nobody waits for more than one turn of the others: %.0f and %.0f s of %.0f" % [name_, z.flags.rules[0].worst, z.flags.rules[1].worst, 2.0 * turn])
 			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1), "%s: the paddles turn, and both ways get through: %s" % [name_, z.flags.rules.map(func(r: FlagZone.Rule) -> String: return "%d through, %d waiting, %d near, %s, hold %.0f" % [r.through, r.queue, r.near, "STOP" if r.stop else "SLOW", r.hold])])
 		else:

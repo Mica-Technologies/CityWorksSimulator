@@ -314,7 +314,18 @@ func _signs() -> Node3D:
 		b = maxf(b, by[0] + 5.5)
 	var g := _small(e, b - a)
 	var from: float = here.call(a)
-	ZoneStreet.of(t.net, l.edge).buffered(g, from, side)
+	var street := ZoneStreet.of(t.net, l.edge)
+	street.buffered(g, from, side)
+	# Where its signs would come to stand in a crossing or too far out, it begins earlier or goes on longer.
+	for i in range(1, 49 if street.refuses(g, from, side, []) in ZoneStreet.TIGHT else 1):
+		var more := Vector2(i % 7, i / 7) * 3.0
+		var q := _small(e, b - a + more.x + more.y)
+		var start := from - side * more.x
+		street.buffered(q, start, side)
+		if street.refuses(q, start, side, []) == "":
+			g = q
+			from = start
+			break
 	var z := ZoneSite.lay(game.main, game.main.world, t, l.edge, side, from, g)
 	z.staffed = true
 	z.fill()

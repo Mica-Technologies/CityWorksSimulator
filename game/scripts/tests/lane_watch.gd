@@ -7,6 +7,7 @@ var traffic: Traffic
 var bad := []                        # what went wrong: [text], each pair of cars once
 var most := 0.0                      # the longest any flagged way has stood
 var _was := {}
+var _long := {}
 var _seen := {}
 
 
@@ -29,6 +30,9 @@ func look() -> void:
 		for r in f.rules:
 			all.append_array(traffic.lane(r.lane).cars)
 			most = maxf(most, r.wait)
+			if r.wait > 100.0 and not _long.has(r):
+				_long[r] = true
+				print("  somebody has waited long:%s" % stuck(f))
 		for i in 2:
 			var r := f.rules[i]
 			var facing := traffic.lane(r.other.lane).cars.filter(func(c: Traffic.Car) -> bool: return c.s > r.other.hold + 1.0 and c.s - c.length < r.other.out)
@@ -64,6 +68,24 @@ func how(c: Traffic.Car) -> String:
 		var l := traffic.lane(c.link.from)
 		where += ", " + ("signal " + l.site.aspect(l.ap, c.link.mv == "L" and l.is_left) if l.site != null and not l.ap.is_empty() else ("stop sign" if l.stops else "no sign")) + (", ran it" if c.run >= 0.0 else "")
 	return "%s, %.1f m/s%s%s" % [where, c.v, ", %.1f over" % c.lat if absf(c.lat) > 0.2 else "", ", siren" if c.beacon else ""]
+
+
+## Who is in the shared lane, and what stands before each: for when nobody gets through.
+func stuck(f: FlagZone) -> String:
+	var out := ""
+	for r in f.rules:
+		out += " [%s, let %s, early %s%s%s]" % ["STOP" if r.stop else "SLOW", r.let.keys(), r.early.keys(), ", full" if r.full else "", ", its turn" if r.own else ""]
+		for c: Traffic.Car in traffic.lane(r.lane).cars:
+			if c.s < r.hold - 9.0 or c.s - c.length > r.out + 40.0:
+				continue
+			out += " %d %s (%s, len %.1f, still for %.0f s" % [c.uid, c.kind, how(c), c.length, c.stopped]
+			for o: Array in traffic.obstacles:
+				var to: Vector3 = o[0] - c.pos
+				var ahead := to.dot(c.course)
+				if ahead > 0.0 and ahead < 9.0 and absf(to.dot(Vector3(-c.course.z, 0, c.course.x))) < 2.2:
+					out += ", something %.1f ahead and %.1f right, %.2f wide" % [ahead, to.dot(Vector3(-c.course.z, 0, c.course.x)), o[1]]
+			out += ")"
+	return out
 
 
 func again() -> void:

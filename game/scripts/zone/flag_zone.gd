@@ -7,6 +7,7 @@ extends RefCounted
 
 signal said(text: String)
 
+const CLEAR := 1.5                   # from the middle of a car to a cone
 const CRAWL := 9.0                   # 20 mph past the work
 const LONGEST := 90.0                # more than this in a line is too long to wait
 const COLOURS := {"white": Color(0.9, 0.9, 0.9), "black": Color(0.05, 0.05, 0.06), "gray": Color(0.40, 0.41, 0.43), "silver": Color(0.65, 0.66, 0.68), "red": Color(0.55, 0.06, 0.05), "blue": Color(0.08, 0.17, 0.42), "green": Color(0.10, 0.28, 0.16), "tan": Color(0.60, 0.50, 0.36)}
@@ -242,17 +243,18 @@ static func make(traffic: Traffic, z: ZoneSite) -> FlagZone:
 				r.a = r.hold + 1.0
 				r.b = here.call(to - 9.0)
 				r.lat = -2.0 * half - shove
-				# Where the street bends the cones do not follow the lane to the inch. By all of them, by the lane itself.
-				for m: Dictionary in z.marks:
-					if m.kind in ["cone", "drum"]:
-						var s := along(l, m.at)
-						if s > r.a and s < r.b:
-							var at: Array = Traffic.along(l.pts, l.cum, s)
-							r.lat = minf(r.lat, (m.at - at[0]).dot(Vector3(-at[1].z, 0, at[1].x)) - 1.45)
-			elif shove > 0.0:
+			else:
 				r.a = r.hold + 1.0
 				r.b = here.call(from + 2.0)
 				r.lat = shove
+			# Where the street bends the cones do not follow the lane to the inch. By all of them, by the lane itself.
+			for m: Dictionary in z.marks:
+				if m.kind in ["cone", "drum"]:
+					var s := along(l, m.at)
+					if s > r.a and s < r.b:
+						var at: Array = Traffic.along(l.pts, l.cum, s)
+						var x: float = (m.at - at[0]).dot(Vector3(-at[1].z, 0, at[1].x))
+						r.lat = minf(r.lat, x - CLEAR) if i == 0 else clampf(x + CLEAR, r.lat, 1.3)
 		else:
 			r.a = here.call(from - 10.0 if i == 0 else to + 10.0)
 			r.b = here.call(to - 6.0 if i == 0 else from + 6.0)
