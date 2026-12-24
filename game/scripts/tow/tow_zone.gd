@@ -104,12 +104,12 @@ func _fit() -> void:
 		var x: float = (o[0] - at[0]).dot(Vector3(-at[1].z, 0, at[1].x))
 		if absf(x) < 3.0:
 			r.lat = clampf(x - float(o[1]) - 1.2, -4.6, r.lat)
-			if s + float(o[1]) + 6.0 > r.b:
+			var end := s + float(o[1])
+			if end + 14.0 > r.out:
 				# It stands farther on than the cones say: the others wait farther back as well.
-				var more := s + float(o[1]) + 6.0 - r.b
-				r.b += more
-				r.out += more
-				o_.hold = maxf(3.0, o_.hold - more)
+				o_.hold = maxf(3.0, o_.hold - (end + 14.0 - r.out))
+				r.out = end + 14.0
+			r.b = maxf(r.b, minf(end + 6.0, l.length - o_.hold - 7.0))
 
 
 func _part() -> void:
@@ -159,6 +159,8 @@ func _rule() -> FlagZone:
 	a.out = here.call(la, to + side * 14.0)
 	b.hold = maxf(3.0, here.call(lb, to + side * 17.0))
 	b.out = here.call(lb, first - side * 9.0)
+	# Back in its lane before the line where the others wait.
+	a.b = minf(a.b, maxf(here.call(la, to + side * 1.0), la.length - b.hold - 7.0))
 	for r in f.rules:
 		r.turns = true
 		r.stop = false
