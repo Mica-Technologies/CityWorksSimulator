@@ -883,7 +883,7 @@ func _think(c: Car) -> void:
 			# First in line: what the junction says, and whoever is just past it.
 			var left := l.length - c.s
 			if left < 90.0:
-				var stop := _must_stop(c, l, left) or riders.in_way(c, l, left) if not c.beacon else c.want < 0 or left < 12.0 and _blocked(c, l.next[c.want], false)
+				var stop := _must_stop(c, l, left) or riders.in_way(c, l, left) if not c.beacon else _heeds(c, l, left)
 				if stop:
 					if left - 0.4 + GAP < gap:
 						gap = left - 0.4 + GAP
@@ -1366,6 +1366,19 @@ func _must_stop(c: Car, l: Lane, left: float) -> bool:
 		stay = true
 	c.goes = left < maxf(3.0 if w.mv == "L" or l.stops else 6.0, brake) and not stay
 	return stay
+
+
+## One with a siren waits for no signal, but for whoever is in its way or has started and could not stop any more.
+func _heeds(c: Car, l: Lane, left: float) -> bool:
+	c.goes = false
+	if c.want < 0:
+		return true
+	var w: Dictionary = l.next[c.want]
+	var brake := c.v * c.v / (6.0 * maxf(c.grip, 0.3)) + c.v * 0.2
+	if left < 25.0 and (c.v < 3.0 or left > brake) and _started(c, l, w) or left < maxf(12.0, brake + 2.0) and _blocked(c, w, false):
+		return true
+	c.goes = left < maxf(6.0, brake)
+	return false
 
 
 ## What the sign, the signal or whoever stands there tells it, and whoever else is about.
