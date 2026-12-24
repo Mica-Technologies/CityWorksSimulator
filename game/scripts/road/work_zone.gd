@@ -43,7 +43,7 @@ static func heading(e: Dictionary, s: float) -> Vector3:
 ## How far the kerb stands from the middle of the street, felt for with the ground.
 static func find_kerb(world_: Node3D, e: Dictionary, s: float, side_: float) -> float:
 	# By the kind of street; where the ground says otherwise, by a little, that counts.
-	var about: float = {"major": 9.4, "minor": 4.9, "collector": 4.5}.get(e.cls, 4.2)
+	var about: float = {"main": 10.65, "major": 9.4, "minor": 4.9, "collector": 4.5, "core": 5.7, "side": 5.3, "industrial": 4.7, "ramp": 6.2}.get(e.cls, 4.2)
 	var was := spot(world_, e, s, side_ * (about - 0.9)).y
 	for i in 40:
 		var x := about - 0.85 + i * 0.05

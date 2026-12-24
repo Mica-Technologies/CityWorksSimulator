@@ -45,6 +45,7 @@ var kind := "bucket"                # or "service", the van of a trade that stay
 var bins: Array[Usable] = []
 var _shape: BoxShape3D
 var _rear: Usable
+var whole := false                  # others are shown it part by part, for its bed or boom moves: see Works
 var why_not := Callable()           # says why nobody can drive it now, or nothing
 var fuel := 1.0                     # how full its tank is: see Fueling
 var burns := ""                     # which of Fuel.TANKS it has; empty: worked out from what it is

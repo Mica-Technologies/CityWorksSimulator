@@ -11,10 +11,10 @@ extends Node
 ## The trades that are gone through, and what of each when nothing more is asked for. A new trade belongs in here: see
 ## "Adding a trade" in docs/testing.md. Those with a truck of their own come last: nobody goes back to
 ## the van from one, and the ambulance is made of it.
-const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "police": ["dark", "disabled"]}
+const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "police": ["dark", "disabled"], "tow": ["rollover", "crash"]}
 ## Those that put nothing in the street and have no tables, and those that are still to come.
 const WITHOUT := ["fire", "dispatch"]
-const TO_COME := ["bus", "tow"]
+const TO_COME := ["bus"]
 
 ## Several of these run side by side: each has a port of its own, or they would join each other.
 var port := 25100 + OS.get_process_id() % 4000
@@ -458,6 +458,8 @@ func _trade(trade: String, which: Array) -> void:
 			await _hopper()
 		var odd := _refused()
 		ok(odd.is_empty(), "%s: another player's game takes all of it: %s" % [name_, odd])
+		if trade == "tow" and kind == "crash":
+			await _loaded(c)
 		if trade == "police" and kind == "dark":
 			await _by_hand(j.site)
 		c.give_up()
@@ -478,6 +480,36 @@ func _plows() -> void:
 	guest.say("facts", Party._pack([["snow.streets", Vector2i(e, 0), [7, d]]]))
 	ok(await until(func() -> bool: return t.work[0] == 7), "what they plow is plowed here")
 	ok(absf(t.loose[0] - 0.125) < 0.1 and absf(t.bank[0][0] - 0.125) < 0.01, "and as deep as they left it: %.2f" % t.loose[0])
+
+
+## The bed slides back and tilts with a car on it, on the hook: the other sees every part where it is.
+func _loaded(c: TowTrade) -> void:
+	var t := c.truck
+	var has := func(n: Node3D) -> bool:
+		var q: Node3D = guest.shown.nodes.get(int(n.get_instance_id()))
+		return q != null and q.global_position.distance_to(n.global_position) < 0.05
+	ok(await until(func() -> bool: return has.call(t.bed)), "the other sees the bed of the truck")
+	var d := c.pack_job()
+	d.cases[0].is.where = "bed"
+	d.cases[0].is.u = 3.0
+	d.cases[0].is.x = 0.0
+	d.cases[0].is.straps = [2, 2, 2, 2]
+	d.rope = [0, "front", 3.0, false]
+	c.unpack_job(d)
+	t = c.truck
+	t.slide = TowTruck.FAR
+	t.tilt = 8.0
+	t._pose()
+	await get_tree().create_timer(1.0).timeout
+	ok(await until(func() -> bool: return has.call(t.bed)), "and that it has slid back")
+	var car := c.first().car
+	ok(await until(func() -> bool: return has.call(car)), "and the car on it")
+	ok(await until(func() -> bool: return has.call(t.winch._hook)), "on the hook")
+	var line := t.winch._rope.filter(func(m: MeshInstance3D) -> bool: return m.visible)
+	ok(not line.is_empty() and await until(func() -> bool: return line.all(has)), "with the line to it: %d pieces" % line.size())
+	ok(await until(_same), "and all of the rest, %.0f KB so far" % (guest.bytes / 1024.0))
+	var odd := _refused()
+	ok(odd.is_empty(), "their game takes all of it: %s" % [odd])
 
 
 ## The other directs traffic at the next signal, where the host runs the cars.

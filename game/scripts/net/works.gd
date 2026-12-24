@@ -295,7 +295,7 @@ func roots() -> Array:
 		return out               # nobody is in the company yet, or there is none
 	var t := _for.truck
 	if is_instance_valid(t):    # there is none before the first trade is taken up
-		if not Vehicles.LENGTH.has(t.kind):
+		if t.whole or not Vehicles.LENGTH.has(t.kind):
 			out.append(t)
 		for k: String in ["_cones", "_boom"]:
 			if is_instance_valid(t.get(k)):

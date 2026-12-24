@@ -6,16 +6,22 @@ extends RefCounted
 
 static func dress(t: TowTrade, c: Casualty) -> void:
 	var l := c.half()
-	var h := c.car.body_height
 	for q: Array in [["front", Vector3(0, 0.72, -l - 0.04), Vector3(1.5, 0.34, 0.16)], ["rear", Vector3(0, 0.95, l + 0.04), Vector3(1.5, 0.30, 0.16)], ["left", Vector3(-0.96, 0.92, 0.55), Vector3(0.14, 0.42, 0.9)], ["right", Vector3(0.96, 0.92, 0.10), Vector3(0.14, 0.42, 1.8)]]:
 		var k: String = q[0]
-		var u := Usable.make(c, q[1], q[2], {"front": "Front of the car", "rear": "Back of the car", "left": "Left side", "right": "Right side"}[k], func() -> void: t.note(c, k), func() -> String: return "" if t.papers[c].seen.has(k) else "Write down the damage")
+		var u := Usable.make(c, q[1], q[2], {"front": "Front of the car", "rear": "Back of the car", "left": "Left side", "right": "Right side"}[k], func() -> void:
+			if hooked(t, c, k):
+				t.hook_on(c, k)
+			else:
+				t.note(c, k), func() -> String:
+			if hooked(t, c, k):
+				return "Take the hook off"
+			return "" if t.papers[c].seen.has(k) else "Write down the damage")
 		u.reach = 3.6
 		u.name = k
-	var p := Usable.make(c, Vector3(0, 0.66, l + 0.10), Vector3(0.42, 0.22, 0.12), func() -> String: return "Plate" + (": " + str(t.papers[c].plate) if t.papers[c].seen.has("plate") else ""), func() -> void: t.note(c, "plate"), func() -> String: return "" if t.papers[c].seen.has("plate") else "Write it down")
+	var p := Usable.make(c, Vector3(0, 0.66, l + 0.16), Vector3(0.42, 0.24, 0.16), func() -> String: return "Plate" + (": " + str(t.papers[c].plate) if t.papers[c].seen.has("plate") else ""), func() -> void: t.note(c, "plate"), func() -> String: return "" if t.papers[c].seen.has("plate") else "Write it down")
 	p.reach = 3.6
 	p.name = "plate"
-	var v := Usable.make(c, Vector3(-0.60, 1.10, -l * 0.40), Vector3(0.34, 0.22, 0.34), "VIN, at the foot of the windshield", func() -> void: t.note(c, "vin"), func() -> String: return "" if t.papers[c].seen.has("vin") else "Write it down")
+	var v := Usable.make(c, Vector3(-0.80, 1.12, -l * 0.42), Vector3(0.32, 0.26, 0.36), "VIN, at the foot of the windshield", func() -> void: t.note(c, "vin"), func() -> String: return "" if t.papers[c].seen.has("vin") else "Write it down")
 	v.reach = 3.0
 	v.name = "vin"
 	for k: String in ["front", "rear", "left", "right"]:
@@ -53,7 +59,11 @@ static func dress(t: TowTrade, c: Casualty) -> void:
 	cap.hold = 3.0
 	cap.reach = 3.0
 	cap.name = "cap"
-	h += 0.0
+
+
+## The hook sits under the bumper, where the bed can hide it: the end of the car above it will do as well.
+static func hooked(t: TowTrade, c: Casualty, k: String) -> bool:
+	return t.hands.held == "" and t.papers[c].seen.has(k) and t.truck.winch.state == "on" and t.truck.winch.on == c and t.truck.winch.eye == k
 
 
 static func _fix(t: TowTrade) -> Dictionary:
@@ -128,11 +138,7 @@ static func _press(t: TowTrade, c: Casualty, i: int) -> void:
 		for w in c.wheels:
 			if c.locked(w):
 				w.skate = true
-				var mi := MeshInstance3D.new()
-				mi.mesh = TowModels.tool("skates")
-				mi.scale = Vector3(1, 0.35, 1)
-				mi.position = Vector3(w.at.x, 0.0, w.at.z)
-				c.add_child(mi)
+				_skid(c, w)
 		t.hands.give()
 		t.hands.hit("shovel", -8.0)
 	elif t.hands.held == "dolly":
@@ -213,6 +219,26 @@ static func _spare(t: TowTrade, c: Casualty, _off: bool) -> void:
 	mi.position = Vector3(w.at.x + signf(w.at.x) * 0.85, 0.10, w.at.z + 0.75)
 	mi.rotation.z = PI / 2.0
 	c.add_child(mi)
+
+
+static func _skid(c: Casualty, w: Dictionary) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = TowModels.tool("skates")
+	mi.scale = Vector3(1, 0.35, 1)
+	mi.position = Vector3(w.at.x, 0.0, w.at.z)
+	c.add_child(mi)
+
+
+## Everything that shows on a car that is taken up again half done.
+static func show_all(t: TowTrade, c: Casualty) -> void:
+	show_straps(c)
+	for w in c.wheels:
+		if w.skate:
+			_skid(c, w)
+	if t.active.kind == "flat":
+		if _fix(t).get("off", false):
+			_spare(t, c, true)
+		t._sag(c)
 
 
 ## Yellow webbing over each tire, down to the bed.
