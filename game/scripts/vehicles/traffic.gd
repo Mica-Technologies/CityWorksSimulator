@@ -1095,10 +1095,10 @@ func _think(c: Car) -> void:
 				var by_: Array = along(l.pts, l.cum, FlagZone.along(l, o[0]))
 				if absf((o[0] - by_[0]).dot(Vector3(-by_[1].z, 0, by_[1].x)) - rule.lat) > 0.95 + obstacle_r:
 					continue
-			if still and ahead > 0.0 and absf(across) < 0.95 + obstacle_r:
+			if still and not street and ahead > 0.0 and absf(across) < 0.95 + obstacle_r:
 				bump = minf(bump, ahead - obstacle_r - c.length * 0.5)
 			if ahead > 0.0 and off < 1.1 + obstacle_r:
-				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + (GAP - 4.5 if still else 0.0)
+				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + (GAP - (3.0 if street else 4.5) if still else 0.0)
 				if g < gap:
 					c.held = still
 					gap = g
