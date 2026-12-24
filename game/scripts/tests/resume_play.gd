@@ -195,7 +195,7 @@ func _play(id: String, k: String) -> void:
 ## that day waited. The streets fill anew when a career is opened, so those are never twice the same.
 const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited", "Stepped into a lane", "without the vest"]
 ## And a bus is out in it the whole way: what it meets there is never the same twice.
-const BUS_LUCK := ["Hit something", "Ran the wheels over", "A rough ride", " late at ", "Took "]
+const BUS_LUCK := ["Hit something", "Braked hard", "Ran the wheels over", "A rough ride", " late at ", "Took "]
 
 
 static func _fair(r: Dictionary) -> int:
