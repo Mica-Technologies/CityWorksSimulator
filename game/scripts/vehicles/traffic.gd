@@ -2074,7 +2074,7 @@ func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -
 		q[0] += delta
 		q[1] = 0.0
 		# Whatever is wrong with the detectors, nobody is forgotten for good.
-		if q[0] > FORGOTTEN and not led and l.site.ctl.prog.in_use[int(l.ap.phase)]:
+		if q[0] > FORGOTTEN and left > -1.0 and not led and l.site.ctl.prog.in_use[int(l.ap.phase)]:
 			l.site.ctl.place_call(int(l.ap.leftPhase) if l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase))
 		return true
 	q[0] = 0.0
@@ -2085,7 +2085,9 @@ func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -
 			return true
 	# A left turn waits for a gap longer than others need to set off.
 	q[1] += delta
-	return left < 30.0 and (l.site != null or l.stops) and q[1] < (45.0 if l.is_left else 20.0)
+	if left < 30.0 and (l.site != null or l.stops):
+		return q[1] < (45.0 if l.is_left else 20.0)
+	return q[1] < 6.0            # those in front have only just moved off
 
 
 ## Whoever it was has got out, or gone.
@@ -2101,6 +2103,7 @@ static func spread(half: float) -> Array[float]:
 ## The lane somebody stands in, going its way, and how far their nose is from its line.
 func _where(at: Vector3, half: Vector3) -> Array:
 	var way := half.normalized()
+	var past := [null, 0.0]      # out in a junction, past the line of this lane
 	for q: Array in about():
 		var l := lane(q[0])
 		# Turn lanes are not in the list.
@@ -2115,7 +2118,12 @@ func _where(at: Vector3, half: Vector3) -> Array:
 			var here: Array = along(o.pts, o.cum, s)
 			if (here[1] as Vector3).dot(way) > 0.85 and Vector2(here[0].x - at.x, here[0].z - at.z).length() < 1.6 and absf(here[0].y - at.y) < 4.0:
 				return [o, o.length - s - half.length()]
-	return [null, 0.0]
+			if past[0] == null and (o.site != null or o.stops) and end.length_squared() < 900.0:
+				var on := (o.pts[-1] - o.pts[-2]).normalized()
+				var beyond := -end.dot(on)
+				if beyond > 0.0 and beyond < 25.0 and absf(end.x * on.z - end.z * on.x) < 8.0 and way.dot(on) > -0.2:
+					past = [o, -beyond - half.length()]
+	return past
 
 
 ## Whether what a player drives is over a place in a lane.

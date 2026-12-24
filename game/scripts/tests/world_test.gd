@@ -49,6 +49,7 @@ func _ready() -> void:
 	_cuts_in()
 	_seen_by_loops()
 	_well_back()
+	_waits_too()
 	_flow()
 	_closed_block()
 	await _others()
@@ -475,6 +476,34 @@ func _well_back() -> void:
 			s.rail.call = true
 	print("  12 m back from the line: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
 	check(tried > 200 and late.is_empty(), "whoever waits 12 m back from the line gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
+
+
+## Others go round a player who has parked in the street, but not round one who waits there as they do themselves.
+func _waits_too() -> void:
+	var bad := PackedStringArray()
+	var tried := 0
+	for s: SignalSite in signals.sites.slice(0, 60):
+		var l: Traffic.Lane = null
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				if l == null and traffic.lane(int(x.id)).length > 90.0 and traffic.lane(int(x.id)).cars.is_empty():
+					l = traffic.lane(int(x.id))
+		if l == null:
+			continue
+		tried += 1
+		traffic.focus = s.at
+		traffic._find_near()
+		var way := (l.pts[-1] - l.pts[-2]).normalized()
+		for q: Array in [["at the line", l.length - 7.0, 0.0, 5.0, true], ["out in the junction", l.length, 8.0, 5.0, true], ["behind a queue that has gone", l.length - 70.0, 0.0, 3.0, true], ["parked", l.length - 70.0, 0.0, 10.0, false]]:
+			var at: Array = traffic.along(l.pts, l.cum, q[1])
+			traffic.moved(0)
+			var waits := false
+			for i in int(q[3] * 10.0):
+				waits = traffic.in_line(0, at[0] + way * q[2], (at[1] as Vector3) * 6.1, 0.0, 0.1)
+			if waits != q[4]:
+				bad.append("%s, %s" % [s.d.name, q[0]])
+	traffic.moved(0)
+	check(tried > 20 and bad.is_empty(), "others wait behind a player who waits, and go round one who has parked: %d of %d signals: %s" % [bad.size(), tried, bad.slice(0, 6)])
 
 
 ## A whole block is closed past a busy signal: drivers turn off, and nobody stands there for ever.
