@@ -150,5 +150,20 @@ func _held() -> void:
 	var was := c.active
 	c.active = {"place": p}
 	check(game._in_use(p), "a building with a job in it is in use")
+	var many := func() -> int: return game.main.premises.places.filter(func(q: Premises.Place) -> bool: return q.ready).size()
+	game.main.premises.set_process(false)
+	var stood: Vector3 = game.main.premises.focus
+	game.main.premises.focus = p.at(0, 0, 0) + Vector3(-500, 0, 0)
+	var had: int = many.call()
+	for i in 12:
+		game.main.premises._ease(1.0e6)
+	check(p.ready, "over the limit it stays too, with a job in it")
 	c.active = was
+	game.main.premises._ease(10.0)
+	check(p.ready, "and under the limit nothing is taken down early")
+	for i in 12:
+		game.main.premises._ease(1.0e6)
+	check(not p.ready and many.call() < had, "over the limit it goes once the job is done")
+	game.main.premises.focus = stood
+	game.main.premises.set_process(true)
 	check(not game._in_use(p), "and otherwise not")
