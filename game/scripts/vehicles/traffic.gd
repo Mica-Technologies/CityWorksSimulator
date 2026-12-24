@@ -1016,11 +1016,27 @@ func _think(c: Car) -> void:
 			var ahead := to.dot(c.course)
 			var way_ := Vector3(-c.course.z, 0, c.course.x)
 			# By its middle or by its tail, whichever is nearer.
-			if ahead > 0.5 and minf(absf(to.dot(way_)), absf((a.rear - c.pos).dot(way_))) < (2.05 if a.length < 7.0 and c.length < 7.0 else 2.3):
+			var off_ := minf(absf(to.dot(way_)), absf((a.rear - c.pos).dot(way_)))
+			if off_ >= 2.05 and off_ < 4.0 and ahead > 0.5 and c.link.is_empty() and maxf(a.length, c.length) > 7.0:
+				# A long one still stands aslant, and the lane bends: by the lane itself, at the end of it.
+				var q: Array = along(l.pts, l.cum, c.s + ahead - (a.length + c.length) * 0.5)
+				off_ = minf(off_, absf((a.pos - a.dir * a.length * 0.5 - q[0]).dot(Vector3(-q[1].z, 0, q[1].x))))
+			if ahead > 0.5 and off_ < (2.05 if a.length < 7.0 and c.length < 7.0 else 2.3):
 				var g := maxf(0.3, ahead - (a.length + c.length) * 0.5)
 				if g < gap:
 					gap = g
 					lead_v = a.v
+	# The end of a long one that has turned in close before the line.
+	if not _tails.is_empty() and c.link.is_empty() and l.length - c.s < 14.0:
+		for a in _tails:
+			if a.behind.node != l.to or a.lane == c.lane:
+				continue
+			for back: float in [0.5, 0.25]:
+				var to := a.pos - a.dir * a.length * back - c.pos
+				var ahead := to.dot(c.course) - c.length * 0.5
+				if ahead > -1.0 and absf(to.dot(Vector3(-c.course.z, 0, c.course.x))) < 2.3 and maxf(0.3, ahead - 1.3) < gap:
+					gap = maxf(0.3, ahead - 1.3)
+					lead_v = 0.0
 	# People on bicycles: room behind them, and room beside them when there is a chance to go by.
 	var by := riders.room(c, l)
 	if by.x < gap:
@@ -1279,6 +1295,16 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 		pass
 	elif i > 0 and l.cars[i - 1] not in mine.cars and l.cars[i - 1].s < c.s + far and (stands or l.cars[i - 1].v < 2.0):
 		return false             # not before the one in front
+	if c not in mine.cars:
+		# Nor with nowhere to come back in, as past somebody who waits in a line themselves.
+		var room := INF
+		for e: Car in l.cars:
+			if e in mine.cars:
+				room -= e.length + GAP
+			elif e.s > c.s + far and e.v < 1.5:
+				room = minf(room, e.s - e.length - c.s - far)
+		if room < c.length + GAP + 1.0:
+			return false
 	if mine.cars.is_empty():
 		mine.a = a
 		mine.b = b
@@ -1483,7 +1509,7 @@ func _started(c: Car, l: Lane, w: Dictionary) -> bool:
 		if id == c.lane or not _lanes.has(id):
 			continue
 		var o: Lane = _lanes[id]
-		if not o.cars.is_empty() and o.cars[0].goes and o.cars[0].want >= 0 and o.cars[0].want < o.next.size() and _cross(w, o.next[o.cars[0].want]):
+		if not o.cars.is_empty() and o.cars[0].goes and o.cars[0].want >= 0 and o.cars[0].want < o.next.size() and _cross(w, o.next[o.cars[0].want], c.length > 7.0 or o.cars[0].length > 7.0):
 			return true
 	return false
 
@@ -1672,12 +1698,12 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 			if way.mv == "L" and w.mv == "L" and a.v < 0.8:
 				continue    # each waits for the other for ever
 			var t := (o.length - a.s) / maxf(a.v, 1.5)
-			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way):
+			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way, c.length > 7.0 or a.length > 7.0):
 				return true
 		if o.length < 75.0 and not o.stops and not o.next.is_empty():
 			# A short block: whoever comes into it from the junction before is close as well.
 			for a: Car in _on_node.get(_begins(o), []):
-				if a.link.to == o.id and (a.link.length - a.s + o.length) / maxf(a.v, 1.5) < 5.0 and a.v > 0.8 and o.next.any(func(q: Dictionary) -> bool: return q.mv == "T" and _cross(w, q)):
+				if a.link.to == o.id and (a.link.length - a.s + o.length) / maxf(a.v, 1.5) < 5.0 and a.v > 0.8 and o.next.any(func(q: Dictionary) -> bool: return q.mv == "T" and _cross(w, q, c.length > 7.0 or a.length > 7.0)):
 					return true
 	return false
 
@@ -1733,7 +1759,7 @@ func _blocked(c: Car, w: Dictionary, moving_only: bool) -> bool:
 			continue
 		if moving_only and a.link.mv == "L" and w.mv == "T" and a.s < a.link.length * 0.35 and a.v < 1.0:
 			continue
-		if a.s - a.length < a.link.length * 0.8 and _cross(w, a.link, c.length > 7.0 or a.length > 7.0):
+		if a.s - a.length < a.link.length * (0.8 if a.length < 7.0 else 1.0) and _cross(w, a.link, c.length > 7.0 or a.length > 7.0):
 			return true
 	for a in _tails:
 		if a.behind.node == w.node and a.lane != c.lane and _on(w, a):
@@ -1773,7 +1799,7 @@ func _on(w: Dictionary, a: Car) -> bool:
 	return false
 
 
-## Whether two ways across a junction come within a car's width of each other.
+## Whether two ways across a junction come within a car's width of each other, or a bus's, which swings out to turn left.
 func _cross(a: Dictionary, b: Dictionary, wide := false) -> bool:
 	if a.to == b.to:
 		return true
@@ -1784,7 +1810,7 @@ func _cross(a: Dictionary, b: Dictionary, wide := false) -> bool:
 	for i in a.pts.size() - 1:
 		for j in b.pts.size() - 1:
 			var p := Geometry2D.get_closest_points_between_segments(Vector2(a.pts[i].x, a.pts[i].z), Vector2(a.pts[i + 1].x, a.pts[i + 1].z), Vector2(b.pts[j].x, b.pts[j].z), Vector2(b.pts[j + 1].x, b.pts[j + 1].z))
-			if p[0].distance_to(p[1]) < (2.9 if wide else 1.9):
+			if p[0].distance_to(p[1]) < (1.9 if not wide else (4.2 if a.mv == "L" and b.mv == "L" else 3.15)):
 				hit = true
 				break
 		if hit:
