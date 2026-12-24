@@ -146,6 +146,39 @@ func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 	return n
 
 
+## Everything that is out, for the save: [kind, where, whether it lies on its side, the mark it stands for].
+func kept() -> Dictionary:
+	return {"all": _all().map(func(n: Node3D) -> Array:
+		var k := -1
+		for i in marks.size():
+			if marks[i].node == n:
+				k = i
+		return [n.get_meta("kind"), n.global_transform, n.has_meta("down"), k])}
+
+
+func keep(d: Dictionary) -> void:
+	for n: Node3D in _all():
+		n.queue_free()
+	loose.clear()
+	for m in marks:
+		m.node = null
+	for q: Array in d.all:
+		var n := _stand(q[0], q[1].origin, Vector3.FORWARD, {} if int(q[3]) < 0 else marks[int(q[3])])
+		n.global_transform = q[1]
+		if q[2]:
+			n.set_meta("down", true)
+	_shut()
+	stay()
+	# The city has filled again meanwhile, with cars on both sides of cones that were not there yet.
+	empty_lane(true)
+
+
+## Whoever put the city's own tables back from a save has taken its rules off the street.
+func stay() -> void:
+	if flags:
+		FlagZone.join(traffic, "%s%d" % [KEY, index], flags)
+
+
 func take_node(n: Node3D) -> void:
 	super(n)
 	_stale = true

@@ -43,6 +43,26 @@ static func site(s: SignalSite) -> Dictionary:
 	return {"site": fields(s, SITE_SKIP), "cab": fields(s.cab, CAB_SKIP), "ctl": fields(s.ctl, [])}
 
 
+## What of a thing is not as it is in another of the same make: far less than all of it, and sooner found.
+static func apart(o: Object, new_: Object, skip: Array) -> Dictionary:
+	var out := {}
+	for k: String in _names(o, skip):
+		var v: Variant = o.get(k)
+		if v != new_.get(k) and plain(v):
+			out[k] = v
+	return out
+
+
+static var _known := {}
+
+
+static func _names(o: Object, skip: Array) -> Array:
+	var s: Script = o.get_script()
+	if not _known.has(s):
+		_known[s] = o.get_property_list().filter(func(p: Dictionary) -> bool: return int(p.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE and p.name not in skip).map(func(p: Dictionary) -> String: return p.name)
+	return _known[s]
+
+
 ## Puts it into this copy, if it fits: see Fit.site. True when what stands in the street has to be built again.
 static func into_site(s: SignalSite, st: Dictionary) -> bool:
 	var was := _built(s)
@@ -169,7 +189,7 @@ static func into_building(p: Premises.Place, st: Dictionary) -> void:
 static func _devices(p: Premises.Place) -> Array:
 	if not p.root.has_meta("devices"):
 		p.root.set_meta("devices", p.root.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Device))
-	return p.root.get_meta("devices").filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	return p.root.get_meta("devices").filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.is_queued_for_deletion())
 
 
 static func _doors(p: Premises.Place) -> Array:
