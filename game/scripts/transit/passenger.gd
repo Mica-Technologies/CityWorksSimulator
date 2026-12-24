@@ -7,6 +7,7 @@ enum { WAITING, BOARDING, PAYING, ASKING, FINDING, RIDING, LEAVING, GONE }
 
 const PACE := 1.15
 
+var who := 0                        # the number they are made from
 var human: Human
 var chair: MeshInstance3D
 var state := WAITING
@@ -26,6 +27,7 @@ var _v := 0.0
 
 static func make(seed_: int, need_ := "") -> Passenger:
 	var r := Passenger.new()
+	r.who = seed_
 	r.need = need_
 	r.human = Human.make(seed_)
 	if need_ == "kneel":

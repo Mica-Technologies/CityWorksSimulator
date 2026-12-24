@@ -490,6 +490,34 @@ static func barricade(text: String) -> StaticBody3D:
 	return root
 
 
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return true
+
+
+func pack_job() -> Dictionary:
+	var d := {"job": Unfinished.slim(active), "city": {}}
+	d.sys = Unfinished.props(bus.sys, ["air", "heat", "bell", "hazards", "faults", "defects"])
+	if sheet:
+		d.sheet = sheet.kept()
+		d.leave = sheet.leave - game.signals.clock
+		d.riders = riders.kept()
+	return d
+
+
+## The bus stands with its doors shut and the parking brake on. Those who were on it sit where they sat.
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	Unfinished.set_props(bus.sys, d.sys)
+	if sheet:
+		sheet.keep(d.sheet)
+		sheet.leave = game.signals.clock + float(d.leave)
+		riders.keep(d.riders)
+	path = []
+	return true
+
+
 func _clear_the_scene() -> void:
 	if sheet and phase() == "done":
 		trips += 1

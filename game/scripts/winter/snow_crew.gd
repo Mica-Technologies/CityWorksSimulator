@@ -425,6 +425,7 @@ func _raise() -> void:
 		n.rotation.y = k * 1.3
 		var u := _use("dig%d" % k, at + Vector3(0, 0.35, 0), Vector3(1.5, 0.9, 1.5), "Snow over the hydrant" if k == 0 else "Bank between the hydrant and the street", Callable(), "", _dig.bind(k), func() -> String: return "Dig" if shovel else "You need the shovel from the truck", 0.7)
 		u.reach = 3.2
+		_show_heap(k)
 
 
 func _dig(k: int) -> void:
@@ -434,15 +435,20 @@ func _dig(k: int) -> void:
 		GameState.toast.emit("The shovel hangs on the right side of the truck.", "warn")
 		return
 	active.info.bites[k] -= 1
+	_noise(things["heap%d" % k].global_position, "rattle")
+	_show_heap(k)
+	if int(active.info.bites[k]) <= 0:
+		GameState.toast.emit("There's the hydrant." if k == 0 else "Clear through to the street.", "good")
+
+
+func _show_heap(k: int) -> void:
 	var left := float(active.info.bites[k]) / BITES
 	var n: Node3D = things["heap%d" % k]
 	n.scale = Vector3(lerpf(0.75, 1.0, left), maxf(0.02, left), lerpf(0.75, 1.0, left))
-	_noise(n.global_position, "rattle")
-	if left <= 0.0:
+	if left <= 0.0 and things.has("dig%d" % k):
 		n.visible = false
 		things["dig%d" % k].queue_free()
 		things.erase("dig%d" % k)
-		GameState.toast.emit("There's the hydrant." if k == 0 else "Clear through to the street.", "good")
 
 
 func _grab(what: String) -> void:
@@ -470,6 +476,41 @@ func _drop_shovel() -> void:
 	if is_instance_valid(_in_hand):
 		_in_hand.queue_free()
 	_in_hand = null
+
+
+# ---------------------------------------------------------------- a job half done
+
+## The streets are there from the start: only the heaps on a hydrant wait for the ground.
+func built() -> bool:
+	return true
+
+
+func pack_job() -> Dictionary:
+	var d := {"job": Unfinished.slim(active), "city": {}}
+	if not game.winter.on or game.winter.heard:
+		return {}
+	d.field = game.winter.field.kept()
+	d.truck = Unfinished.props(truck, ["angle", "rate", "two", "load_", "hopper", "tank", "thrown", "sanded", "gallons"])
+	d.slides = [slid, would, _slid_at]
+	d.felled = _felled.map(func(q: Array) -> Array: return [q[0], q[1].rotation.y])
+	return d
+
+
+## The blade is up and the spreader off, and the shovel hangs on the truck.
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	game.winter.field.keep(d.field)
+	Unfinished.set_props(truck, d.truck)
+	slid = d.slides[0]
+	would = d.slides[1]
+	_slid_at = d.slides[2]
+	for q: Array in d.felled:
+		_fell(q[0], q[1])
+	if at_job:
+		for k in 2:
+			_show_heap(k)
+	game.winter._white()
+	return true
 
 
 func _clear_the_scene() -> void:
@@ -665,16 +706,20 @@ func _jolted(what: String, fast: float) -> void:
 	for b: Array in truck.boxes:
 		if b[1] or _felled.any(func(q: Array) -> bool: return q[0] == b[0]):
 			continue
-		game.main.world.set_shown("mailbox", b[0], false)
-		var n := MeshInstance3D.new()
-		n.mesh = game.main.world._prefabs["mailbox"]
-		game.main.add_child(n)
-		n.global_position = b[0] + Vector3(0, 0.08, 0)
-		n.rotation = Vector3(0, _rng.randf() * TAU, 1.45)
-		_felled.append([b[0], n])
+		_fell(b[0], _rng.randf() * TAU)
 		_noise(b[0], "clunk")
 	deed("mailbox")
 	blame(5, "Knocked over a mailbox")
+
+
+func _fell(at: Vector3, yaw: float) -> void:
+	game.main.world.set_shown("mailbox", at, false)
+	var n := MeshInstance3D.new()
+	n.mesh = game.main.world._prefabs["mailbox"]
+	game.main.add_child(n)
+	n.global_position = at + Vector3(0, 0.08, 0)
+	n.rotation = Vector3(0, yaw, 1.45)
+	_felled.append([at, n])
 
 
 func _look() -> void:

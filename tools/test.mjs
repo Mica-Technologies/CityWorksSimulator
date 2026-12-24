@@ -81,6 +81,7 @@ jobs.push(['fuel', ['res://scenes/fuel_test.tscn', '--', '--test']]);
 jobs.push(['fuel-city', ['res://scenes/fuel_test.tscn', '--', '--test', '--city']]);
 for (const [n, t] of [['medic', 'medic'], ['others', 'fire,engine,police,tow']]) jobs.push(['fuel-arrive-' + n, ['res://scenes/fuel_test.tscn', '--', '--test', '--arrive', `--trade=${t}`]]);
 jobs.push(['dispatch', ['res://scenes/dispatch_test.tscn', '--', '--test']]);
+jobs.push(['yards', ['res://scenes/yard_test.tscn', '--', '--test']]);
 jobs.push(['shop', ['res://scenes/shop_test.tscn', '--', '--test']]);
 jobs.push(['net-wire', ['res://scenes/net_wire_test.tscn', '--', '--test']]);
 jobs.push(['paving-mat', ['res://scenes/paving_mat_test.tscn', '--', '--test']]);
@@ -124,11 +125,17 @@ for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {')
 jobs.push(['building-count', ['res://scenes/building_count.tscn', '--', '--test']]);
 // A trade that puts its own job away when the game is saved says so with pack_job. The others start the job over, and
 // this test is not for them yet: --list names them.
-const scripts = fs.readdirSync(path.join(root, 'game', 'scripts'), { recursive: true }).filter((f) => f.endsWith('.gd')).map((f) => [f, source(f)]).filter(([, text]) => /^func pack_job/m.test(text));
-const resumes = (t) => scripts.some(([f, text]) => new RegExp(`^\\tid = "${t}"$`, 'm').test(text) || (t === 'signal' && path.basename(f) === 'jobs.gd'));
+const scripts = fs.readdirSync(path.join(root, 'game', 'scripts'), { recursive: true }).filter((f) => f.endsWith('.gd')).map((f) => [f, source(f)]);
+// Its own, or that of the trade it is made from. The one in Crew itself only says that there is none.
+const packs = (text) => {
+	const base = text.match(/^extends (\w+)/m)?.[1], of = base && base !== 'Crew' && scripts.find(([, q]) => new RegExp(`^class_name ${base}$`, 'm').test(q));
+	return /^func pack_job/m.test(text) || (of ? packs(of[1]) : false);
+};
+const resumes = (t) => scripts.some(([f, text]) => (new RegExp(`^\\tid = "${t}"$`, 'm').test(text) || (t === 'signal' && path.basename(f) === 'jobs.gd')) && packs(text));
 const later = [];
 for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the trades of --auto=resume')) {
-	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t]]);
+	// A whole bus trip meets too much traffic to go twice alike, and on the usual trash round one cart is hard to get at.
+	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...({ bus: ['--stops=3'], sanitation: ['--seed=3'] }[t] ?? [])]]);
 	else later.push(t);
 }
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.

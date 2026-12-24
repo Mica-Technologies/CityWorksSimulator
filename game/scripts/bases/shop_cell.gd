@@ -36,7 +36,7 @@ func fit(s: Stage) -> void:
 	s.stand("generator:2.4", 30.6, 2.6, 0.0, Vector3(1.1, 1.5, 2.6))
 	s.stand("shelter:3.0:2.7:2.2", 26.2, 2.2, 180.0, Vector3(3.9, 2.8, 2.3))
 	s.stand("reel_trailer:yard_white", 2.4, 10.6, 180.0, Vector3(2.3, 2.0, 4.4))
-	s.stand("vehicle:van:#e4e6e8", 10.2, 7.0, -90.0, Vector3(2.0, 2.2, 5.6))
+	s.stand("vehicle:van:#e4e6e8", 10.6, 7.0, -90.0, Vector3(2.0, 2.2, 5.6))
 	s.stand("pallets:6", 12.6, 12.9, 4.0, Vector3(1.2, 0.85, 1.0))
 	s.stand("pipes:3.6:0.05:10:3:galv", 6.8, 12.8, 0.0, Vector3(3.6, 0.5, 1.2))
 	for x: float in [21.8, 27.0]:

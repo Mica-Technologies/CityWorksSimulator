@@ -13,6 +13,7 @@ var game: Game
 var p: Player
 var c: BusTrade
 var pics := DisplayServer.get_name() != "headless"
+var least := 80                       # marks for work that counts as good
 var pilot: BusPilot
 var _way: Array = []
 var _stood := 0.0
@@ -132,7 +133,7 @@ func job(kind: String) -> void:
 		t.ok(c.did("priority") > 0, "a late bus asked a signal for help")
 	var r := c.close("")
 	print("  %s: %d of 100, %d stars, %.1f of %d minutes %s" % [kind, r.total, r.stars, r.minutes, j.limit, r.notes])
-	t.ok(r.total >= 80, "%s: by the walk-through it is good work (%d)" % [kind, r.total])
+	t.ok(r.total >= least, "%s: by the walk-through it is good work (%d)" % [kind, r.total])
 	t.ok(c.active.is_empty() and c.sheet == null and c.riders == null, "%s: it is filed and put away" % kind)
 	t.ok(game.main.traffic.closed.is_empty(), "%s: the street is open again" % kind)
 
