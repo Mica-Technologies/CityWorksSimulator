@@ -118,6 +118,7 @@ func _ready() -> void:
 	for k: String in args:
 		if k.begins_with("set-") and typeof(get(k.substr(4))) != TYPE_NIL:
 			set(k.substr(4), type_convert(args[k], typeof(get(k.substr(4)))))
+	Graphics.rooms(get_tree().root)
 	apply()
 
 

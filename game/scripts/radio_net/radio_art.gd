@@ -169,14 +169,25 @@ static func even(r: float, n: int) -> Array:
 	return out
 
 
+static var _made := {}
+
+## The sites are built alike: a piece that has been made before, at any of them, is the same mesh again.
 static func commit(kit: Dictionary) -> ArrayMesh:
-	var m := ArrayMesh.new()
+	var form := []
+	var id := []
 	for key: String in kit:
 		var st: SurfaceTool = kit[key]
 		st.generate_normals()
-		Vehicles.finish(st, m)
-		m.surface_set_material(m.get_surface_count() - 1, mat(key))
-	return m
+		var a := Vehicles.arrays(st)
+		form.append([key, a])
+		id.append_array([key, a[Mesh.ARRAY_VERTEX].size(), hash(a[Mesh.ARRAY_VERTEX]), hash(a[Mesh.ARRAY_INDEX])])
+	if not _made.has(id):
+		var m := ArrayMesh.new()
+		for q: Array in form:
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1])
+			m.surface_set_material(m.get_surface_count() - 1, mat(q[0]))
+		_made[id] = m
+	return _made[id]
 
 
 static func put(parent: Node3D, kit: Dictionary, far := 0.0) -> MeshInstance3D:
