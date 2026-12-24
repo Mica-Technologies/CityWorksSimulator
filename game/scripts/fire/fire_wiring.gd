@@ -110,7 +110,7 @@ func _say(key: String, yes: bool, text: String) -> void:
 
 
 func ac_volts() -> float:
-	return 120.4 if breaker and place.fire.power_on else 0.0
+	return 120.4 if breaker and place.fire and place.fire.power_on else 0.0
 
 
 ## At rest a worn pair looks nearly as good as a new one. Under load it does not.

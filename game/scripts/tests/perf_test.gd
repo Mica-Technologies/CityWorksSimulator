@@ -5,7 +5,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "room_fire"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "room_fire", "crush", "work_zone", "metro_desk"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -58,7 +58,11 @@ func call_() -> void:
 	var preset := Graphics.matches()
 	if a.get("only") == "visit":
 		out.visit = await _visit()
-	for s: String in list if not a.get("only") in ["chunks", "visit"] else []:
+	if a.get("only") == "pictures":
+		out.pictures = await _pictures()
+	if a.get("only") == "back":
+		out.back = await _back()
+	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back"] else []:
 		t.ok(has_method("_" + s), "there is a scene called " + s)
 		if not has_method("_" + s):
 			continue
@@ -123,6 +127,17 @@ func _trade(id: String) -> void:
 	for c: Crew in game.crews.values():
 		c.give_up()
 	game.truck.set_cones(false)
+	if game.truck.get_script() != Truck:
+		# Nobody changes trades in the middle of a game, so a crew only ever expects the plain truck there.
+		var old := game.truck
+		game.truck = Truck.new()
+		GameState.truck = game.truck
+		game.truck.traffic = game.main.traffic
+		game.truck.world = game.main.world
+		game.add_child(game.truck)
+		game.truck.global_transform = old.global_transform
+		game.truck._basis_y = old.global_rotation.y
+		old.queue_free()
 	if id == "signal":
 		GameState.trade = "signal"
 		p.life = null
@@ -442,6 +457,74 @@ func _metro_ride() -> bool:
 	return w.seated() and w.train().v > 9.0
 
 
+## Behind the rear loader in its yard, with a full hopper that is packed over and over.
+func _crush() -> bool:
+	await _trade("sanitation")
+	_set_time(10.0)
+	var play := TrashPlay.new(t)
+	var tr: TrashTruck = game.sanitation.truck
+	var k := tr.packer
+	if k.type != "rear":
+		return false
+	if not k.pto:
+		k.press("pto")
+	k.throttle = true
+	k.kg = 1500.0
+	k.m3 = 3.2
+	await play.stand_by(tr.to_global(Vector3(0.4, 1.0, 5.0)), tr.to_global(Vector3(1.4, 0.0, 6.6)))
+	var n := 0
+	for kind: String in ["bag", "bag_white", "carton", "bag", "bottles", "chair", "bag_white", "bag", "bin", "bag"]:
+		var i := TrashItem.make(kind, n * 7 + 2)
+		tr._loose().add_child(i)
+		i.global_position = tr.to_global(Vector3(-0.55 + 0.36 * (n % 4), 1.4, 5.4))
+		tr.toss(i)
+		n += 1
+		for q in 40:
+			await t.get_tree().physics_frame
+	k.press("pack")
+	return k.hopper.size() > 5
+
+
+## Beside a street with a whole flagging zone on it, and both flaggers at work.
+func _work_zone() -> bool:
+	await _trade("zone")
+	_set_time(10.0)
+	var c := game.zone
+	Kit.reset()
+	var j := c.make("flag")
+	if not j.has("edge"):
+		return false
+	c.take(j)
+	await c.go_to(j)
+	if not await _until(func() -> bool: return c.zone != null and c.zone.flags != null, 20.0):
+		return false
+	var from := c.at_(-14.0, float(c.zone.g.kerb) + 1.6)
+	var to := c.at_(20.0, 0.0) - from
+	from.y = game.main.world.ground(from) + 0.1
+	_stand(from, atan2(-to.x, -to.z), -0.03)
+	return true
+
+
+## At the desk of a train that stands in a station, where the platform cameras draw their pictures.
+func _metro_desk() -> bool:
+	if not await _metro_ride():
+		return false
+	var w := game.metro
+	var c := w.helper as MetroCoach
+	var play := MetroPlay.new(t)
+	Engine.time_scale = 4.0
+	var end := Time.get_ticks_msec() + 90000
+	while Time.get_ticks_msec() < end and not (w.train().v == 0.0 and not w.train().at_stop().is_empty()):
+		await t.frames(1)
+		c.refresh()
+		if not c.step.is_empty():
+			play.same_ += 1
+			await play._do(c)
+	Engine.time_scale = 1.0
+	_each = Callable()
+	return w.train().v == 0.0
+
+
 ## Behind the plow with snow coming down: along the street the job begins in.
 func _snow_storm() -> bool:
 	await _trade("snow")
@@ -505,9 +588,7 @@ func _room_fire() -> bool:
 # ---------------------------------------------------------------- memory
 
 ## One building after another, all over the city: what is held must level off and not climb with every visit.
-const ROUND := ["hospital", "school", "mall", "factory", "hotel", "apartments", "retail", "restaurant", "headquarters", "signals", "dpw", "power", "bus", "station_2", "life", "metro", "store_1", "city_school", "midrise", "hospital"]
-## Video memory each preset may hold, in MB, whatever has been visited.
-const VIDEO_MOST := [900.0, 1200.0, 1500.0, 2000.0]
+const ROUND := ["hospital", "school", "mall", "factory", "hotel", "apartments", "retail", "restaurant", "headquarters", "signals", "dpw", "power", "bus", "station_2", "life", "metro", "store_1", "city_school", "midrise", "fuel_4", "store_2", "hospital", "street"]
 
 func _visit() -> Array:
 	var rows := []
@@ -524,10 +605,13 @@ func _visit() -> Array:
 		print("VISIT %s video %5.0f (pictures %5.0f, shapes %5.0f)  memory %5.0f  held %5.0f  %d buildings up, %d nodes, %d resources" % [id.rpad(14), m.video_mb, m.texture_mb, m.buffer_mb, m.static_mb, m.get("held_mb", 0.0), m.up, m.nodes, m.resources])
 		if GameState.args.has("held"):
 			_held()
-	_set_time(11.0)
+	await _corner(20, 11.0)
 	await note.call("street")
-	for id: String in ROUND:
-		if id == "metro":
+	var round_: Array = str(GameState.args.places).split(",") if GameState.args.has("places") else ROUND
+	for id: String in round_:
+		if id == "street":
+			await _corner(20, 11.0)
+		elif id == "metro":
 			await _metro_station()
 		else:
 			var pl: Premises.Place = game.main.premises.find(id)
@@ -538,11 +622,81 @@ func _visit() -> Array:
 			var d := pl.door()
 			p.global_position = d + (pl.at(pl.d.size[0] / 2.0, 0.0, pl.d.size[1] / 2.0) - d).normalized() * 3.0 + Vector3(0, 0.1, 0)
 		await note.call(id)
-	var most: float = VIDEO_MOST[clampi(Graphics.matches(), 0, 3)]
+	var most: float = Premises.MOST[clampi(Graphics.matches(), 0, 3)]
 	var top: float = rows.map(func(m: Dictionary) -> float: return m.video_mb).max()
 	if DisplayServer.get_name() != "headless":
 		t.ok(top < most, "video memory stays under %.0f MB, %.0f at most" % [most, top])
 	return rows
+
+
+## What the pictures the renderer keeps for itself take, by turning one thing off at a time. Those are most of what a
+## high preset holds: the frame in several layers, the shadows, the light that is thrown back.
+func _pictures() -> Dictionary:
+	await _corner(20, 21.0)
+	await _loaded()
+	var mb := func() -> float: return Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
+	var r := {"all": mb.call()}
+	print("PICTURES  all %.0f MB, video %.0f" % [r.all, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+	# The renderer lets go of a picture it no longer needs only when the frame changes its size.
+	var settle := func() -> void:
+		GameState.apply()
+		var vp := t.get_tree().root.get_viewport()
+		var full: float = vp.scaling_3d_scale
+		vp.scaling_3d_scale = 0.5
+		await t.frames(4)
+		vp.scaling_3d_scale = full
+		await t.frames(16)
+	for k: String in Graphics.LEVELS:
+		var was: int = GameState.get(k)
+		if k == "view_chunks":
+			continue
+		var from: float = mb.call()
+		GameState.set(k, 0)
+		await settle.call()
+		r[k] = from - mb.call()
+		GameState.set(k, was)
+		await settle.call()
+		print("PICTURES  %s %d -> 0: %.1f MB, and %.1f back on" % [k.rpad(16), was, r[k], mb.call() - from])
+	t.get_window().size = Vector2i(960, 540)
+	await t.frames(20)
+	r.quarter = mb.call()
+	t.get_window().size = Vector2i(1920, 1080)
+	await t.frames(20)
+	print("PICTURES  in a window a quarter the size: %.0f MB" % r.quarter)
+	for v: Viewport in t.get_tree().root.find_children("*", "SubViewport", true, false):
+		print("PICTURES  screen %s of %s" % [v.size, v.get_parent().name])
+	return r
+
+
+## What it does to the frames when a building goes up in the distance: the first time, and again after it was taken down.
+func _back() -> Dictionary:
+	var pl: Premises.Place = game.main.premises.find(str(GameState.args.get("places", "hotel")))
+	_set_time(11.0)
+	var mid := pl.at(pl.d.size[0] / 2.0, 0.0, pl.d.size[1] / 2.0)
+	var out_ := (Vector3(0, mid.y, 0) - mid).normalized()
+	var r := {}
+	for what: String in ["first", "again"]:
+		p.global_position = mid + out_ * 900.0 + Vector3(0, 40, 0)
+		p.velocity = Vector3.ZERO
+		p.process_mode = Node.PROCESS_MODE_DISABLED
+		await _wait(1.0)
+		await _loaded()
+		t.ok(not pl.ready, "it is down from far away")
+		var on := 900.0
+		while pl.gap(p.global_position) > Premises.BUILD + 8.0:
+			on -= 4.0
+			p.global_position = mid + out_ * on + Vector3(0, 40, 0)
+		await _wait(1.0)
+		await _loaded()
+		p.global_position -= out_ * 14.0
+		var began := Time.get_ticks_msec()
+		r[what] = await _watch(float(GameState.args.get("seconds", 12.0)))
+		t.ok(await _until(func() -> bool: return pl.ready, 60.0), "it is up")
+		print("BACK %s %s: a frame %.1f ms, slowest hundredth %.1f, worst %.1f, %d over 33 ms, up within %.1f s" % [pl.id, what, r[what].frame_ms, r[what].low1_ms, r[what].worst_ms, r[what].over_33ms, (Time.get_ticks_msec() - began) / 1000.0])
+		p.global_position = mid + out_ * 60.0
+		await _wait(2.0)
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	return r
 
 
 ## Whose shapes are held: everything in the tree that is drawn, each mesh counted once, by the part of the game it is in.
@@ -801,7 +955,7 @@ func _sites() -> Dictionary:
 			t.add_child(n)
 			return n)
 		while not time.call("pole", v.more):
-			pass
+			OS.delay_usec(3000)              # as between two frames
 		var c: Cabinet3D = time.call("cabinet", func() -> Cabinet3D:
 			var n := Cabinet3D.new(s)
 			t.add_child(n)
@@ -813,6 +967,7 @@ func _sites() -> Dictionary:
 		if not took[k].is_empty():
 			took[k].sort()
 			r[k + "_ms"] = took[k][took[k].size() / 2]
+			r[k + "_ms_99"] = took[k][int(took[k].size() * 0.99)]
 			r[k + "_ms_max"] = took[k][-1]
 	print("PERF a signal: %s" % [r])
 	return r
@@ -911,14 +1066,22 @@ func _draws() -> void:
 	for k: Vector2i in w.grass._tiles:
 		if w.grass._tiles[k] is Node:
 			add.call("grass", w.grass._tiles[k])
+	if game.truck is TrashTruck and game.truck.rig:
+		for n: Node in game.truck.rig.things.get_children():
+			if n is Node3D:
+				add.call("things in the hopper", n)
+		for q in game.truck.rig.crush.pieces:
+			if is_instance_valid(q.node):
+				add.call("pieces in the hopper", q.node)
 	add.call("the sun", game.main.sky._sun)
 	var base := await _count()
 	var rows := []
 	for k: String in parts:
 		if parts[k].is_empty():
 			continue
-		for n: Node3D in parts[k]:
-			n.visible = false
+		for n: Variant in parts[k]:
+			if is_instance_valid(n):
+				n.visible = false
 		var now := await _count()
 		for n: Variant in parts[k]:
 			if is_instance_valid(n):
