@@ -141,7 +141,11 @@ for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the tr
 	// A whole bus trip meets too much traffic to go twice alike, and on the usual trash round one cart is hard to get at.
 	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...({ bus: ['--stops=3'], sanitation: ['--seed=3'] }[t] ?? [])]]);
 	else later.push(t);
+	// Two jobs in one day, the second taken where the first one ended.
+	jobs.push(['again-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=' + t, ...({ bus: ['--stops=3'], sanitation: ['--seed=3'] }[t] ?? [])]]);
 }
+// And a run on the metro the morning after one that was left in the yard and taken up again.
+jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
 if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
 

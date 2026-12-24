@@ -6,6 +6,9 @@ extends RefCounted
 ##   godot --headless --fixed-fps 30 --path game -- --auto=resume --trade=water --only=leak
 ## `--only=leak+sewer` takes some kinds, `--at=all` leaves at every step of the way, `--at=dig` at that one, `--once`
 ## leaves out the run without a break, `--steps=1` prints the steps.
+## `--again` tries something else: that the next job can be taken and done when one is finished, in the same day, from where
+## the first one ended. With `--at=4` the first is left there and taken up on the way, and
+## with `--night` they sign off after it and do the next one in the morning.
 
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
@@ -40,6 +43,9 @@ func call_() -> void:
 	game.work.finished.connect(func(r: Dictionary) -> void: got = r)
 	var list: Array = str(GameState.args.only).split("+") if GameState.args.has("only") else KINDS[id]
 	var where: String = GameState.args.get("at", "middle")
+	if GameState.args.has("again"):
+		await _twice(id, list[0], list[-1], where)
+		list = []
 	for k: String in list:
 		kind = k
 		var whole := {}
@@ -58,7 +64,28 @@ func call_() -> void:
 	SavePlay.done()
 
 
-func _run(id: String, k: String, leave: int) -> void:
+## One job and then the next, the way a day goes.
+func _twice(id: String, first: String, second: String, where: String) -> void:
+	kind = first
+	name_ = where if where != "middle" and not where.is_valid_int() else ""
+	await _run(id, first, int(where) if where != "middle" else -1)
+	t.ok(got.get("kind", "") == first, "%s, the first of the day, is finished and in the books" % first)
+	t.ok(where == "middle" or back > 0, "%s: it was left on the way and taken up" % first)
+	name_ = ""
+	if GameState.args.has("night"):
+		game.work.practice = false
+		game.desk.clock_out()
+		await game.next_day()
+		game.work.practice = true
+		t.ok(game.work.active.is_empty() and not game.windows.busy(), "a new morning with nothing begun")
+	kind = second
+	_afresh(-1)
+	await _play(id, second)
+	t.ok(got.get("kind", "") == second and int(got.get("total", 0)) > 0, "%s, the next one, is taken and finished after it" % second)
+	print("  %s after %s: %s marks" % [second, first, got.get("total")])
+
+
+func _afresh(leave: int) -> void:
 	n = 0
 	broke = 0
 	back = 0
@@ -66,6 +93,10 @@ func _run(id: String, k: String, leave: int) -> void:
 	seen = {}
 	at = leave
 	got = {}
+
+
+func _run(id: String, k: String, leave: int) -> void:
+	_afresh(leave)
 	_out()
 	game.started = false
 	# What falls and rolls falls the same way in both.
@@ -73,6 +104,10 @@ func _run(id: String, k: String, leave: int) -> void:
 	await game.begin("new")
 	game.work.practice = true
 	game.work._rng.seed = int(GameState.args.get("seed", 7))
+	await _play(id, k)
+
+
+func _play(id: String, k: String) -> void:
 	match id:
 		"signal":
 			t.between = between
