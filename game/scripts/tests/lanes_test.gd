@@ -1,7 +1,7 @@
 extends Node3D
 ## Wide streets as they are driven, without a window, on a map built from tools/world/maps/southwest_test.mjs:
 ##   godot --headless --path game res://scenes/lanes_test.tscn -- --test [--map=southwest_test] [--minutes=6]
-## At every signal cars use the turn lanes, both of them where there are two; nobody turns left before the arrow is
+## At every signal cars go every way and use every lane that goes straight on; nobody turns left before the arrow is
 ## green; those who cross each other's way never meet; and nobody waits for ever.
 
 ## A car moving into another is counted once for each pair, whichever way the two are going.
@@ -87,28 +87,38 @@ func _at(s: SignalSite, minutes: float) -> void:
 				if c.link.mv == "L" and q.ap.left == "protected" and c.owed <= 0.0:
 					early += int(dark[[int(q.ap.phase), true]] > LATE)
 				if c.link.mv == "T":
-					red += int(dark[[int(q.ap.phase), false]] > LATE)
+					var since: float = dark[[int(q.ap.phase), false]]
+					if since > LATE:
+						red += 1
+						print("    a %s went straight on from the %s %.1f s into the red, at %.1f m/s of %.1f" % [c.kind, q.ap.bound, since, c.v, traffic.lane(c.lane).speed])
 			was[c.uid] = c.lane if on else -1
 			if on and c.stopped > stood and lanes.has(c.lane):
 				stood = c.stopped
 				by = "%s from the %s" % [traffic.lane(c.lane).mv, lanes[c.lane].ap.bound]
 		if i % 6 == 0:
 			_meet(s, meets)
-	# The inner one of two left-turn lanes is seldom chosen yet: Traffic._drift enters each turn lane by a throw of its own.
+	# How many drivers turn, and from which of two lanes, is Traffic's to choose: a quiet turn lane is only told of.
 	var empty := 0
-	var inner := 0
+	var quiet := 0
+	var fed := {}
+	for l: Dictionary in world.net.lanes:
+		for w: Dictionary in l.get("next", []):
+			for to in w.to:
+				fed[int(to)] = true
 	for id: int in lanes:
 		if lanes[id].n == 0:
-			var l := traffic.lane(id)
-			if l.is_left and l.right >= 0 and traffic.lane(l.right).is_left:
-				inner += 1
-			else:
+			# On a quiet street, or one that comes in over the edge of the map, it is chance whether anybody appears.
+			var busy: bool = float(world.net.edges[traffic.lane(id).edge].vol) >= 20000.0 and fed.has(id)
+			if busy and traffic.lane(id).next.any(func(w: Dictionary) -> bool: return w.mv == "T"):
 				empty += 1
-	if inner > 0:
-		print("    %d inner left-turn lanes nobody took" % inner)
+				print("    nobody took lane %d, %s from the %s" % [id, traffic.lane(id).mv, lanes[id].ap.bound])
+			else:
+				quiet += 1
+	if quiet > 0:
+		print("    %d turn lanes or quiet lanes nobody took" % quiet)
 	print("  %s: %d left, %d straight on, %d right in %.0f minutes; the longest wait %.0f s (%s)" % [s.d.name, turned.L, turned.T, turned.R, minutes, stood, by])
 	check(turned.L > 0 and turned.T > 0 and turned.R > 0, "%s: cars go every way: %s" % [s.d.name, turned])
-	check(empty <= lanes.size() / 8, "%s: %d of %d lanes are never used" % [s.d.name, empty, lanes.size()])
+	check(empty == 0, "%s: %d lanes that go straight on are never used" % [s.d.name, empty])
 	check(early == 0, "%s: %d turned left without a green arrow" % [s.d.name, early])
 	check(red == 0, "%s: %d went straight on at a red light" % [s.d.name, red])
 	check(meets.is_empty(), "%s: %d pairs of cars met: %s" % [s.d.name, meets.size(), meets.values().slice(0, 4)])

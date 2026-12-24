@@ -165,7 +165,8 @@ export function buildNetwork(plan) {
 			else if (has('T') && has('R')) end.lanes[end.lanes.length - 1].mv = 'TR';
 		} else {
 			if (wide && e.sec.strip === 'park') { end.os = bikes.endStrip(e) ?? 0.5; end.L = 14; end.T = 5; }
-			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: all || 'T' });
+			// Of three and more the ones in the middle only go on: nobody turns across the lane beside them.
+			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: k && k < e.sec.n - 1 && has('T') ? 'T' : all || 'T' });
 			if (e.sec.n > 1) {
 				end.lanes[0].mv = e.sec.c > 0 && has('L') ? 'T' : all.replace('R', '') || 'T';
 				end.lanes[e.sec.n - 1].mv = all.replace('L', '') || 'T';

@@ -1,6 +1,6 @@
 // Checks the lanes of a map's plan, without building it: `node tools/world/lanes_test.mjs [map]`. That lanes beside
 // each other leave room, that every lane leads on, that two lanes that go straight on do not become one inside a junction,
-// that those who have a green arrow or a green light together keep apart, and that no lane touches a median.
+// that nobody turns across the lane beside theirs, that those who have a green arrow or a green light together keep apart, and that no lane touches a median.
 // Prints counts for each junction as well.
 import { buildNetwork, designSignal, pocket } from './network.mjs';
 import { across, nose } from './medians.mjs';
@@ -41,6 +41,10 @@ for (const n of net.nodes) for (const l of n.legs) {
 		if (into[key]) say('merge', `${where(l.e)}: lanes ${into[key]} and ${L.k + 1} go straight on into one`);
 		into[key] = L.k + 1;
 	}
+}
+// Nobody turns across a lane beside theirs that goes straight on.
+for (const e of net.edges) for (const L of e.lanes) for (const l of L) for (const [mv, over] of [['L', L.slice(0, l.k)], ['R', L.slice(l.k + 1)]]) {
+	if (l.next.some((w) => w.mv === mv) && over.some((q) => q.next.some((w) => w.mv === 'T'))) say('across', `${where(e)}: lane ${l.k + 1} (${l.mv}) turns across one that goes straight on`);
 }
 const kinds = {};
 for (const n of net.signals) {

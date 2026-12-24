@@ -102,5 +102,5 @@ export default {
 	radio: [{ id: 'central', name: 'Central', kind: 'roof', at: P(400, 0), height: 32 }],
 	cell: [{ id: 'mirador', name: 'Mirador', kind: 'roof', at: P(400, -300), height: 30 }],
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
-	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Lariat Power', transit: '' },
+	agency: { state: 'State Highway Department', city: 'City of Mesa Quieta', power: 'Lariat Power', transit: '' },
 };
