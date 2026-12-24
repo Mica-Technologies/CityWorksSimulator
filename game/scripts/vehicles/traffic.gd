@@ -708,6 +708,12 @@ func pull(c: Car) -> void:
 			_boxes[i].collision_layer = 0
 
 
+## Nobody who drives by pushes this body.
+func let_be(body: PhysicsBody3D) -> void:
+	for b in _boxes:
+		body.add_collision_exception_with(b)
+
+
 ## A truck is about to stand at `at`: cars that are just there are gone, or the two would push each other away. So are
 ## those that come up behind it too fast to stop.
 func make_room(at: Vector3, heading: Vector3, half := 5.5) -> void:
