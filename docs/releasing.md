@@ -7,7 +7,9 @@
 | `node tools/smoke.mjs export/<target> [version]` | starts that build with no window and checks that the map opens |
 | `node tools/package.mjs <target> <version>` | makes its installers in `export/packages`, on a machine of that kind |
 
-Targets are `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64` and `macos-arm64`. There is none for Intel Macs.
+Targets are `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64` and `macos-universal`. The last is for
+Apple silicon and Intel in one. **Intel Macs are untested:** that half has only been started without a window, on Apple
+silicon through Rosetta, and nobody has seen it draw.
 
 ## Cut a pre-release
 
@@ -25,8 +27,28 @@ gh workflow run build-release-pre-release.yml --ref main -f kind=pre-release
 | `pre-release` | the tests, then all of that, then a tag and a GitHub pre-release. From any branch |
 | `release` | the same as a full release. From `main` only |
 
-The first of the three commands is not needed: a pre-release runs the same tests. It is the quicker way to find
-out whether they pass.
+A pre-release runs the tests again itself. The first two commands are how to find out beforehand, without publishing.
+
+### Before `kind=pre-release`
+
+All of this on the commit that is to go out:
+
+- [ ] **Test Build** is green: every row of the table on `Build & Test`, not most of them.
+- [ ] A **dry run** is green: five **Build** jobs and five **Check and package** jobs.
+- [ ] Somebody has installed one of the dry run's packages and played it in a window. No job looks at a picture.
+- [ ] `CHANGELOG.md` says what is new, and the README's "Not done yet" is still true.
+- [ ] `config/version` in `game/project.godot` is the version it is on its way to, such as `0.1.0-dev`.
+
+It publishes a tag, and a GitHub release marked **Pre-release** with 14 packages for the five targets,
+`SHA256SUMS.txt`, and notes that say which file to take. [What goes out](#what-goes-out) lists the kinds. Nothing
+is signed with a paid certificate: [what is not signed](#what-is-not-signed) says what a player sees at the first
+start on each system.
+
+Afterwards:
+
+- [ ] The release has 15 files and the **Pre-release** label.
+- [ ] One downloaded in a browser installs and starts. Only a download shows the warnings that players get.
+- [ ] The README and the changelog no longer say that nothing is out.
 
 ## What the jobs do
 
@@ -34,9 +56,9 @@ out whether they pass.
 
 | Job | | About |
 |---|---|---|
-| Map | builds the map, and keeps it in the cache until something it is made of changes | 2 min, or 20 s from the cache |
-| Tests 1 to 8 | each runs an eighth of the tests | 8 min |
-| Export and start the Linux game | | 2 min |
+| Map | builds the map, and keeps it in the cache until something it is made of changes | 1 min, or less from the cache |
+| Tests 1 to 8 | each runs an eighth of the tests | 6 to 10 min |
+| Export and start the Linux game | | 1 min |
 | Build & Test | passes when all the others did. Its page has a table of every test, with the lines that say what went wrong. This is the check to require once pull requests are required | under 1 min |
 
 **Build Release/Pre-Release** goes on from there:
@@ -45,11 +67,11 @@ out whether they pass.
 |---|---|---|
 | Choose the version | see below | under 1 min |
 | Build | exports the game, once for each target, all on Linux | 3 min |
-| Check and package | on a machine of the target's own kind: starts the game, makes the installers, installs twice (the second is an upgrade) and starts the installed game | 5 to 15 min |
+| Check and package | on a machine of the target's own kind: starts the game, makes the installers, installs twice (the second is an upgrade) and starts the installed game | 3 min |
 | Publish | writes the checksums and the notes, tags, uploads to a draft, checks every file, and only then publishes. If it fails, it takes the draft and the tag away again | 5 to 10 min |
 
-Together about 10 minutes for the tests and 25 to 40 for a pre-release. These are estimates, reckoned from the first
-run on GitHub, where the tests shared one runner and took 34 minutes, until the jobs have run as they are now.
+The tests take 11 minutes in all and a dry run 6. A pre-release is both, one after the other, and the publishing: about
+25 minutes. All but the publishing is measured.
 
 A test runs once. There is no second try for one that fails: a test that passes only now and then has a fault, in
 the game or in itself, and a second try would hide it. When a runner breaks down, use **Re-run failed jobs**.
@@ -93,7 +115,7 @@ node tools/package.mjs <target> 0.1.0-pre.1
 | | Target | Also needed for the installers |
 |---|---|---|
 | Windows | `windows-x64`, or `windows-arm64` on Arm | Inno Setup 6 |
-| Mac | `macos-arm64` | Apple's command line tools (`xcode-select --install`) |
+| Mac | `macos-universal` | Apple's command line tools (`xcode-select --install`) |
 | Linux | `linux-x64`, or `linux-arm64` on Arm | `dpkg-deb` and `rpmbuild` (on Debian and Ubuntu, the package `rpm`), and a network to fetch the AppImage tools |
 
 A game built like this says it is the version in `game/project.godot`. Only the workflow puts the real one in.
