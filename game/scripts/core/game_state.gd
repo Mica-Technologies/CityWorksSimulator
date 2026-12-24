@@ -158,7 +158,7 @@ static func bring(here: String, names: Array) -> void:
 
 func load_settings() -> void:
 	var c := ConfigFile.new()
-	if c.load(FILE) == OK:
+	if c.load(FILE) == OK or c.load(FILE + ".new") == OK:
 		for k in KEPT:
 			set(k, c.get_value("settings", k, get(k)))
 		if gfx == 0:
@@ -170,14 +170,17 @@ func load_settings() -> void:
 func save_settings() -> void:
 	apply()
 	changed.emit()
-	if automated:
-		return
+	if not automated:
+		write_settings(FILE)
+
+
+func write_settings(path: String) -> void:
 	var c := ConfigFile.new()
 	for k in KEPT:
 		c.set_value("settings", k, get(k))
 	# Beside the old one first: a game that dies while it writes leaves the settings as they were.
-	if c.save(FILE + ".new") == OK:
-		DirAccess.rename_absolute(FILE + ".new", FILE)
+	if c.save(path + ".new") == OK:
+		DirAccess.rename_absolute(path + ".new", path)
 
 
 func apply() -> void:

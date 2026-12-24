@@ -89,6 +89,8 @@ func common(work: Node) -> Dictionary:
 	var busy: bool = not work.active.is_empty()
 	var out := {"stock": BikeBag.kept(busy), "bag": _things(BikeBag.items, busy), "hands": _things(Kit.carried, busy), "map": GameState.map_id, "city": city(),
 		"calls": work.open.map(pack_job.bind(work is Jobs)).filter(func(j: Dictionary) -> bool: return not j.is_empty()), "where": where()}
+	if work is Jobs:
+		out.signals = JSON.from_native(work.left())
 	if busy:
 		if not work.as_taken.is_empty():
 			out.held = work.as_taken
@@ -105,6 +107,8 @@ func half(work: Node) -> Dictionary:
 		d = {"own": work.pack_job(), "done": _done(work)}
 		if d.own.is_empty():
 			return {}
+		if work is Crew and not work.built():
+			d.own.job.bare = true
 	else:
 		# Nothing could be done at it yet.
 		d = {"own": _half.own, "done": _half.done}
@@ -148,6 +152,8 @@ func bring_back(work: Node, d: Dictionary) -> void:
 		_held = held
 		work.open.append(held)
 	_half = _native(d.get("half"))
+	if work is Jobs:
+		work.put_left(_native(d.get("signals")))
 	if work is Crew and d.has("left"):
 		Unfinished.set_tables(work.shared(), _native(d.left))
 	for q: Variant in d.get("calls", []):
@@ -168,7 +174,7 @@ func _take_up() -> void:
 	var d := _half
 	_half = {}
 	var work: Node = game.work
-	if d.is_empty() or Party.on or not work.active.is_empty() or not d.has_all(["own", "done", "minutes", "spent", "used", "stock", "bag", "hands"]):
+	if d.is_empty() or not _mine() or not work.active.is_empty() or not d.has_all(["own", "done", "minutes", "spent", "used", "stock", "bag", "hands"]):
 		return
 	var j := _held
 	if j.is_empty() and work is Jobs:
@@ -208,6 +214,11 @@ func _take_up() -> void:
 		_over()
 
 
+## Alone in the city, or the host of a company who keeps this trade's books: the save is this player's own work then.
+func _mine(c: Crew = game.crew) -> bool:
+	return not Party.on or Party.host and Party._keeper(c.id if c else "signal") == Party.me()
+
+
 ## The scene stands: everything that was done at it is done again.
 func _finish() -> void:
 	var work: Node = game.work
@@ -233,6 +244,9 @@ func _finish() -> void:
 		return
 	if _where.get("cones", false) and _spot(_where.get("truck")).size() > 0 and game.truck.global_position.distance_to(_spot(_where.truck)[0]) < 3.0:
 		game.truck.set_cones(true)
+		var z := game.truck.get("_cones") as ZoneSite
+		if z:
+			z.empty_lane(true)
 	_back()
 	work.changed.emit()
 
@@ -359,23 +373,42 @@ func go_back() -> bool:
 	var w := _where
 	var t := _spot(w.get("truck"))
 	var p: Premises.Place = game.crew.base() if game.crew else game.main.premises.find(ShopDay.HOME)
-	if t.is_empty() or Party.on or p == null or p.gap(t[0]) < OUT:
+	if not _mine() or p == null:
 		return false
-	await game._travel("Back where you left off", t[0], false, func() -> Array: return t)
+	var out := not t.is_empty() and p.gap(t[0]) >= OUT
+	if out:
+		await game._travel("Back where you left off", t[0], false, func() -> Array: return t)
+	# Off on the bicycle, with the truck left standing where it was.
+	var b := _rode()
+	if b.is_empty():
+		return out
+	var cover := LoadingScreen.new()
+	game.add_child(cover)
+	cover.say("Back where you left off", 0.4)
+	await game.settle(b[0])
+	game.player.global_position = b[0] + Vector3.UP * 0.1
+	game.player.velocity = Vector3.ZERO
+	cover.queue_free()
 	return true
+
+
+## Where the player was on the bicycle when the game was left, or [].
+func _rode() -> Array:
+	var b := _spot(_where.get("bike")) if _where.get("riding", false) else []
+	var home: Premises.Place = game.main.premises.find(game.bikes.home)
+	return b if not b.is_empty() and home and home.gap(b[0]) >= OUT else []
 
 
 ## The bicycle, once it has been put in its rack: out again if it was out.
 func bike_back() -> void:
 	var b := _spot(_where.get("bike"))
 	var home: Premises.Place = game.main.premises.find(game.bikes.home)
-	if b.is_empty() or Party.on or home == null or home.gap(b[0]) < OUT:
+	if b.is_empty() or not _mine() or home == null or home.gap(b[0]) < OUT:
 		return
+	game.bikes.leave_at(b[0], b[1])
 	if _where.get("riding", false):
-		var t := game.truck.global_transform
-		game.bikes.leave_at(t * Vector3(2.2, 0, 1.6), -t.basis.z)
-	else:
-		game.bikes.leave_at(b[0], b[1])
+		game.player.global_position = game.bikes.bike.beside()
+		game.player.velocity = Vector3.ZERO
 
 
 ## [place, the way it faces], or [] when it is no place in this city.
@@ -413,13 +446,13 @@ func promise() -> String:
 	if work.active.is_empty() or work.practice:
 		return ""
 	var whole := not half(work).is_empty()
-	if work.as_taken.is_empty() and (not whole or Party.on):
+	if work.as_taken.is_empty() and (not whole or not _mine()):
 		return "If you leave now, this call won't be kept."
 	if not whole:
 		return "If you leave now, this call goes back on your list and starts over."
-	if Party.on:
-		return "If you leave now, this call starts over when you next play together. Calls are only picked up halfway when you play alone."
-	return "If you leave now, you can pick this call up right where you left it. If you play together next time, it starts over."
+	if not _mine():
+		return "If you leave now, this call starts over when you next play together. Only the host can pick one up halfway."
+	return "If you leave now, you can pick this call up right where you left it."
 
 
 ## The same for a career that is about to be opened: the call it was left in, or "".
@@ -430,7 +463,7 @@ func waiting(c: Crew) -> String:
 	var whole := not _native(d.get("half")).is_empty()
 	var j: Variant = d.get("held", {})
 	var kept: bool = j is Dictionary and not j.is_empty()
-	if not kept and (not whole or Party.on):
+	if not kept and (not whole or not _mine(c)):
 		return ""
 	if kept and j.has("all"):
 		j = _native(j.all)
@@ -440,9 +473,9 @@ func waiting(c: Crew) -> String:
 	var title: String = str(j.get("title", "")) if j is Dictionary else ""
 	if title == "":
 		return ""
-	if whole and not Party.on:
+	if whole and _mine(c):
 		return "You were in the middle of a call: %s. You'll pick it up right where you left it." % title.to_lower()
-	return "You were in the middle of a call: %s. It starts over%s." % [title.to_lower(), ", because calls aren't picked up halfway while you play together" if whole else ""]
+	return "You were in the middle of a call: %s. It starts over%s." % [title.to_lower(), ", because only the host can pick up a call halfway while you play together" if whole else ""]
 
 
 func file() -> String:

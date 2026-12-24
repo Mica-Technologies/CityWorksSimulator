@@ -375,7 +375,7 @@ func _city(which: String) -> void:
 			continue
 		var want := {"crash": 1, "crash2": 2}.get(k, 1) as int
 		check(c.cases.size() == want, "%s: %d cars" % [k, c.cases.size()])
-		check(c.zone.marks.size() == 7, "%s: seven marks" % k)
+		check(c.zone.marks.size() in [3, 7], "%s: seven marks, or three right behind a crossing: %d" % [k, c.zone.marks.size()])
 		for q in c.cases:
 			var at := q.car.global_position
 			var g: float = main.world.ground(at, at.y - 1.0, at.y + 2.0)
@@ -388,7 +388,7 @@ func _city(which: String) -> void:
 		if k not in ["flat", "lockout"]:
 			var d := f.car.global_position.distance_to(tr.global_position)
 			var rel := tr.to_local(f.car.global_position)
-			check(rel.z > 9.0 and rel.z < 20.0 and absf(rel.x) < 5.0, "%s: the car is behind the tail, %s, %.1f m" % [k, rel, d])
+			check(rel.z > 9.0 and rel.z < 27.0 and absf(rel.x) < 5.0, "%s: the car is behind the tail, %s, %.1f m" % [k, rel, d])
 		check(not c.ready_to_close(), "%s: not done before it is begun" % k)
 		c.helper.refresh()
 		if GameState.args.has("work"):

@@ -295,11 +295,12 @@ func roots() -> Array:
 		return out               # nobody is in the company yet, or there is none
 	var t := _for.truck
 	if is_instance_valid(t):    # there is none before the first trade is taken up
-		if not Vehicles.LENGTH.has(t.kind):
+		if t.whole or not Vehicles.LENGTH.has(t.kind):
 			out.append(t)
 		for k: String in ["_cones", "_boom"]:
 			if is_instance_valid(t.get(k)):
 				out.append(t.get(k))
+	out.append_array(_for.fueling.scenery())
 	var c: Crew = _for.crews.get(_for.trade)
 	if c:
 		out.append_array(c.scenery())
@@ -310,7 +311,7 @@ func _scenes() -> void:
 	var l := roots()
 	var at := [_for.where()]
 	for n: Node3D in l:
-		if is_instance_valid(n) and n.is_inside_tree():
+		if is_instance_valid(n) and n.is_inside_tree() and not n.has_meta("hose"):
 			at.append(n.global_position)
 	var near := []
 	for id: int in Party.mates:

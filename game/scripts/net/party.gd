@@ -40,7 +40,7 @@ var till := Till.new()               # the careers, on the host's computer
 var refused := 0                     # messages that were not as they should be
 var _out := {}                       # those who are being put out: nothing more is heard from them
 var _going: Array = []               # connections that are being closed: [the peer, until when]
-var _unsure := {}                    # what I have earned that the keeper of the books has not confirmed
+var earned := Earned.new()             # what I have earned while somebody else keeps the books
 var _kept := {}                      # careers a test would have written
 var radio_from := ""                 # who is on the radio now
 var _radio_t := 0.0
@@ -190,7 +190,7 @@ func leave(why := "") -> void:
 	_no_mates()
 	talk.open(false)
 	talk.on = false
-	for d: Dictionary in [_mine, _sent, _utility, _late, _parts, _t, _out, _unsure]:
+	for d: Dictionary in [_mine, _sent, _utility, _late, _parts, _t, _out]:
 		d.clear()
 	rates.clear()
 	till = Till.new()
@@ -378,16 +378,27 @@ func _tell(to: int, kind: String, data: Variant) -> void:
 	if not on or to == me():
 		return
 	if to == 0:
-		_got.rpc(kind, data)
-	elif to in multiplayer.get_peers():
+		if _out.is_empty():
+			_got.rpc(kind, data)
+		for id in _others():
+			_got.rpc_id(id, kind, data)
+	elif to in multiplayer.get_peers() and (kind == "no" or not _out.has(to)):
 		_got.rpc_id(to, kind, data)
 
 
 func _toss(to: int, kind: String, data: Variant) -> void:
 	if to == 0:
-		_quick.rpc(kind, data)
+		if _out.is_empty():
+			_quick.rpc(kind, data)
+		for id in _others():
+			_quick.rpc_id(id, kind, data)
 	elif to in multiplayer.get_peers() and not _out.has(to):
 		_quick.rpc_id(to, kind, data)
+
+
+## Everybody but those who are being put out, while there are any: a connection that is closing takes nothing more.
+func _others() -> Array:
+	return [] if _out.is_empty() else Array(multiplayer.get_peers()).filter(func(id: int) -> bool: return not _out.has(id))
 
 
 @rpc("any_peer", "call_remote", "reliable", 1)
@@ -463,8 +474,9 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"books": _see_books(from, data)
 		"add":
 			if data[0] == game.trade and _keeper(game.trade) == me() and who[from].trade == game.trade and not game.work.practice:
-				for f: String in data[1]:
-					_holder(f).set(f, _holder(f).get(f) + data[1][f])
+				var add := earned.take(data[1], data[2])
+				for f: String in add:
+					_holder(f).set(f, _holder(f).get(f) + add[f])
 		"took":
 			if who.has(from) and who[from].trade == game.trade:
 				game.dispatch.link.taken(data)
@@ -534,12 +546,15 @@ func _hello(from: int, d: Dictionary) -> void:
 	changed.emit()
 
 
-## The buildings that stand here, for somebody who comes: what was done in them before is known to nobody else.
+## The buildings that stand here and those that did, for somebody who comes: what was done in them before is known to
+## nobody else.
 func _places_now() -> Dictionary:
 	var out := _late.duplicate()
 	for p in game.main.premises.places:
 		if p.ready:
 			out[p.id] = Share.building(p)
+		elif not p.kept.is_empty() and not out.has(p.id):
+			out[p.id] = Share.taken_down(p)
 	return out
 
 
@@ -727,7 +742,7 @@ func _let_go() -> void:
 func _say_pose() -> void:
 	var p := game.player
 	var t := game.truck
-	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind, t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
+	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
 
 
 func _pose(from: int, d: Array) -> void:
@@ -759,7 +774,7 @@ func began() -> void:
 	if on:
 		_say_trade()
 		_books = {}
-		_unsure = {}
+		earned.start()
 		_day = game.desk.day() if game.trade != "dispatch" or game.desk.has_method("day") else -1
 		changed.emit()
 
@@ -1220,6 +1235,8 @@ func _holder(f: String) -> Object:
 
 
 static func _wrap(v: Variant) -> Variant:
+	if typeof(v) == TYPE_OBJECT and not is_instance_valid(v):
+		return null                  # a job may still hold a car or a model that has gone
 	if v is SignalSite:
 		return ["@s", v.id]
 	if v is Premises.Place:
@@ -1256,6 +1273,10 @@ func _say_books() -> void:
 	if game.work.practice:
 		return
 	if not helps():
+		if not _books.is_empty():
+			# The keeper has gone, and it is me now: what I earned is in the numbers I have.
+			_books = {}
+			earned.start()
 		var open := []
 		for j: Dictionary in game.work.open:
 			if j.has("desk"):
@@ -1265,7 +1286,7 @@ func _say_books() -> void:
 			var w: Variant = _wrap(j)
 			if Share.plain(w):
 				open.append(w)
-		var b := {"open": open, "standing": game.desk.standing}
+		var b := {"open": open, "standing": game.desk.standing, "taken": earned.taken}
 		for f: String in FIELDS:
 			b[f] = game.work.get(f)
 		var h := hash(b)
@@ -1288,14 +1309,13 @@ func _say_books() -> void:
 		if absf(d) > 0.001:
 			add[f] = int(d) if f in ["done_count", "stars_sum"] else d
 			_books[f] = _holder(f).get(f)
-	for f: String in add:
-		_unsure[f] = _unsure.get(f, 0) + add[f]
-	if _books.get("keeper", 0) != _keeper(game.trade):
-		# The one who kept the books has gone, and may have told nobody of the last of it.
-		_books.keeper = _keeper(game.trade)
-		add = _unsure.duplicate()
-	if not add.is_empty():
-		_tell(_keeper(game.trade), "add", [game.trade, add])
+	earned.earn(add)
+	# Whoever kept the books may have gone, and have told nobody of the last of it. The next one may not know yet that
+	# it is them, so it is said until it is in the books.
+	var next: bool = _books.get("keeper", 0) != _keeper(game.trade)
+	_books.keeper = _keeper(game.trade)
+	if not add.is_empty() or (next or _every("add again", 2.0)) and not earned.owed().is_empty():
+		_tell(_keeper(game.trade), "add", [game.trade, earned.mark, earned.mine])
 	for id: int in _books.calls:
 		if not game.work.open.any(func(j: Dictionary) -> bool: return j.get("uid", 0) == id):
 			_tell(_keeper(game.trade), "took", id)
@@ -1312,12 +1332,13 @@ func _see_books(from: int, b: Dictionary) -> void:
 		till.numbers(who[from].trade, b, now())
 	if not game.started or from != _keeper(game.trade) or game.work.practice:
 		return
-	# These may have been sent before what is said now has arrived: that is kept until the next ones.
-	_unsure.clear()
 	if not _books.is_empty():
 		_say_books()
+	# They may have been sent before my last has arrived there: that comes on top.
+	earned.hear(b.get("taken", {}))
+	var owed := earned.owed()
 	for f: String in FIELDS + ["standing"]:
-		_holder(f).set(f, b[f])
+		_holder(f).set(f, b[f] + owed.get(f, 0))
 	var had := {}
 	for j: Dictionary in game.work.open:
 		had[j.get("uid", 0)] = j
@@ -1341,7 +1362,7 @@ func _see_books(from: int, b: Dictionary) -> void:
 	game.work.open = open
 	_books = {"calls": _shared_calls(), "keeper": from}
 	for f: String in FIELDS + ["standing"]:
-		_books[f] = b[f]
+		_books[f] = _holder(f).get(f)
 	if had.size() != open.size() or not news.is_empty():
 		game.work.changed.emit()
 	if ring:

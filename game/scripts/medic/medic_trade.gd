@@ -444,6 +444,60 @@ func _set_the_scene() -> void:
 	partner.visible = false
 
 
+# ---------------------------------------------------------------- a job half done
+
+const STATE := ["s", "began", "t", "given", "times", "now", "least", "waiting", "rhythm", "stopped", "back", "flow", "pressed", "shocks", "good", "takes", "_low"]
+
+
+func built() -> bool:
+	return at_job or active.kind == "rig" or active.info.stage != "scene"
+
+
+func pack_job() -> Dictionary:
+	var d := {"job": Unfinished.slim(active), "city": {}, "short": short_.duplicate()}
+	if patient:
+		d.patient = Unfinished.props(patient, STATE)
+		d.helping = helping
+		d.mode = ambulance.mode
+		d.cot = cot.global_transform
+		if body:
+			d.pose = [body.pose, body.raised]
+	return d
+
+
+## The patient is as they were, with the bags beside them. The stretcher stands where it was let go of.
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	short_ = d.short.duplicate()
+	var i: Dictionary = active.info
+	if patient == null:
+		return true
+	i.push = false
+	Unfinished.set_props(patient, d.patient)
+	helping = d.helping
+	ambulance.set_mode(d.mode)
+	if i.stage in ["aboard", "there"] and body == null:
+		_somebody()
+	if body:
+		if at_job:
+			active.at = body.global_position
+		if d.has("pose"):
+			body.raised = d.pose[1]
+			body.set_pose(d.pose[0])
+	if i.get("scene", false) and things.has("scene"):
+		(things.scene as Usable).collision_layer = 0
+	for g: String in i.gear:
+		if i.gear[g] == "here" and body:
+			_put_down(g)
+	_shape_cot(i.low)
+	if i.cot == "out":
+		ambulance.doors = true
+		cot.global_transform = d.cot
+		cot.global_position = _floor(cot.global_position + Vector3(0, 0.3, 0))
+	_place_all()
+	return true
+
+
 func _clear_the_scene() -> void:
 	_tidy()
 	for n: Variant in [body, partner, bystander, nurse]:
@@ -508,6 +562,7 @@ func _build() -> void:
 	if p and (not p.ready or how == "inside" and (p.fire.crowd == null or p.fire.crowd.exits.is_empty())):
 		return
 	at_job = true
+	active.at = active.get_or_add("came_to", active.at)
 	var from := Vector3.INF
 	var tries := []
 	var sides := [0.0, 1.2, -1.2, 2.4, -2.4, 3.6, -3.6]
@@ -582,13 +637,8 @@ func _build() -> void:
 			break
 	at = _floor(at)
 	active.at = at
-	body = PatientBody.make(patient, active.seed, "firefighter" if active.kind == "standby" else ("worker" if active.kind == "worker" else ""))
-	add_child(body)
+	_somebody()
 	body.global_transform = Transform3D(Basis.looking_at(_face, Vector3.UP), at)
-	body.set_pose(patient.c.pose)
-	for z: String in PatientBody.ZONES:
-		_wire_zone(z)
-	body.live(false)
 	var u := _use("scene", at + Vector3(0, 0.8, 0), Vector3(2.0, 1.7, 2.0), "The scene", scene_safe, "Is it safe to go in?")
 	u.reach = 30.0
 	# Somebody who saw it, or who called.
@@ -606,6 +656,15 @@ func _build() -> void:
 	if active.kind == "standby" and p and game.fire.engine == null:
 		game.fire.to_address(p.gate())
 	changed.emit()
+
+
+func _somebody() -> void:
+	body = PatientBody.make(patient, active.seed, "firefighter" if active.kind == "standby" else ("worker" if active.kind == "worker" else ""))
+	add_child(body)
+	body.set_pose(patient.c.pose)
+	for z: String in PatientBody.ZONES:
+		_wire_zone(z)
+	body.live(false)
 
 
 ## Room for somebody on the ground: nothing solid, and level enough. `from` is a place it has to be seen from,

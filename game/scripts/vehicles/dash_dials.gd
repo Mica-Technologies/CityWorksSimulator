@@ -28,6 +28,7 @@ static func put(t: Truck, on: Node3D, at: Vector3, tilt: float) -> DashDials:
 	d.rotation.x = -tilt
 	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	d.visibility_range_end = 8.0
+	d.set_meta("unseen", true)       # by other players: it is for whoever drives
 	on.add_child(d)
 	d.set_process(t.driver != null)
 	t.dials = d

@@ -63,6 +63,6 @@ don't get too attached to your career, although a newer version is meant to keep
 ### Good to know
 
 - Windows and macOS warn you the first time you start it, because the builds aren't signed with a paid certificate
-- A call you leave half done is taken up where it was in signals, power, water, the road crew, radio and cell. In the other
-  trades, and when you play together, it starts over
+- A call you leave half done is taken up where it was, except for the firefighter and the tow truck, where it starts over.
+  When you play together, only the host picks theirs up halfway
 - It hasn't been tried on a computer with 8 GB of memory, and may be too much for one

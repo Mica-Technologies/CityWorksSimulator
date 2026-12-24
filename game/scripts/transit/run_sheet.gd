@@ -6,6 +6,7 @@ extends RefCounted
 const EARLY := 30.0                 # leaving a timepoint more than this ahead of time is running early
 const LATE := 300.0                 # and more than this behind is late
 const PRIORITY := 60.0              # behind by this much, a bus may ask the signals for help
+const HAPPENED := ["state", "came", "went", "gap", "missed", "carried", "skip", "timepoint"]
 const CLOSE := 0.45                 # metres from the kerb that anybody can step across
 
 var number := ""
@@ -169,6 +170,22 @@ func rows() -> Array:
 			"skipped": how = "not served"
 			"here": how = "at the stop"
 		return [s.name, leave + s.t, how, s.timepoint])
+
+
+## What came of each stop, for the save.
+func kept() -> Dictionary:
+	return {"next": next, "excused": excused, "list": list.map(func(s: Dictionary) -> Dictionary:
+		var q := {}
+		for k: String in HAPPENED:
+			q[k] = s[k]
+		return q)}
+
+
+func keep(d: Dictionary) -> void:
+	next = int(d.next)
+	excused = float(d.excused)
+	for i in mini(list.size(), d.list.size()):
+		list[i].merge(d.list[i], true)
 
 
 func pack() -> Dictionary:

@@ -140,6 +140,33 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 | The map against the MUTCD, without writing it | `node tools/world/build.mjs merrimack 603 --check` (about half a minute; `--all` lists every place) |
 | The MUTCD checks themselves | `node tools/world/mutcd_test.mjs`: a good intersection and good streets pass, and each rule broken on purpose is found at its own level |
 
+## Adding a trade
+
+What a trade shares is checked on every other computer before it is used, so anything new has to be made known, or
+the others don't see it. `share_city_test.tscn` finds what is missing and names it:
+
+1. Add the trade to `TRADES` at the top of `share_city_test.gd`. The test fails for a trade that is not there. One with a
+   truck of its own goes near the end.
+2. End each table in the trade's `shared()` with a function `(key, value or null) -> bool` that says what belongs in it.
+   The test fails for a table without one.
+3. Run `godot --headless --path game res://scenes/share_city_test.tscn -- --test --only=<trade> --every`. It takes every
+   kind of job, and "another player's game takes all of it" fails with what was turned away and why, such as
+   `Fit.LOOSE: "notes" is 0 long here and 2 there`. These are the usual ones:
+
+| It says | Add |
+| --- | --- |
+| `Fit.LOOSE` | the name of a list or table that grows and shrinks, with a sample of what is in it |
+| `Fit.RANGE` | how far a whole number may go that something is looked up by |
+| `Fit._how_many` | how many streets, poles or pipes there are, for a number in a job. A number that nothing is looked up by goes in `Fit.FREE` |
+| `Show.OWN`, `Fit._made` | a script that draws itself: what it needs, and what that has to be like. `Shown._own` makes it |
+| `TrashFx.STREAMS` | a new kind of smoke, steam or spray |
+
+4. Spoil its messages: `--only=<trade> --seed=5 --many=8000`. Nothing may stop, and every refusal has to be quick.
+
+What only one player should see, such as the inside of the cab they sit in, gets `set_meta("unseen", true)`. What is
+drawn anew all the time, such as a hanging hose, gets a `hose` meta with its points, so that it isn't sent as a new shape
+each time.
+
 ## Every run and every scene
 
 **`--auto=`**, all of them:

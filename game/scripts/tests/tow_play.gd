@@ -120,14 +120,16 @@ func once(what: String) -> void:
 
 func job(k: String) -> void:
 	kind = k
-	if GameState.args.has("seed"):
-		c._rng.seed = int(GameState.args.seed)
+	var seed_ := int(GameState.args.get("seed", randi() % 1000))
+	c._rng.seed = seed_
+	print("  %s: --seed=%d" % [k, seed_])
 	var j := c.make(k)
 	t.ok(c.spot(j).name != "", "%s: there is a place for it" % k)
 	if c.spot(j).name == "":
 		return
 	print("  %s: %s" % [k, c.spot(j).name])
 	c.take(j)
+	var watch := TowWatch.on(c)
 	c.helper.turn(true)
 	await t.frames(4)
 	var last := ""
@@ -148,6 +150,9 @@ func job(k: String) -> void:
 			break
 		await obey(st)
 	await wait(0.4)
+	print("  %s: %d cars came by" % [k, watch.passed.size()])
+	t.ok(watch.bad.is_empty(), "%s: no car drives through another or through the scene: %s" % [k, watch.bad])
+	watch.queue_free()
 	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [k, c.checks()])
 	if not c.ready_to_close():
 		c.give_up()
@@ -159,12 +164,18 @@ func job(k: String) -> void:
 
 
 func stand_by(at: Vector3, from: Vector3) -> void:
-	from.y = game.main.world.ground(from, at.y - 2.0, at.y + 2.0) + 0.05
+	# On the street, and not on the roof of a parked car.
+	var low: float = game.main.world.ground(at, at.y - 1.5, at.y + 0.1)
+	from.y = game.main.world.ground(from, low, low + 0.9) + 0.05
 	p.global_position = from
 	p.velocity = Vector3.ZERO
 	var d := at - from - Vector3(0, p.cam.position.y, 0)
 	p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 	await t.get_tree().physics_frame
+	await t.get_tree().physics_frame
+	# Between two cars there is hardly room to stand: look again from where that left them.
+	d = at - p.global_position - Vector3(0, p.cam.position.y, 0)
+	p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 	await t.get_tree().physics_frame
 
 
@@ -176,13 +187,19 @@ func point(st: Dictionary, at: Vector3) -> Usable:
 	elif st.id.begins_with("get_") or st.id.begins_with("put_") or st.id.begins_with("lever") or st.id in ["bar", "vest"]:
 		var q := c.truck.to_local(at)
 		out = c.truck.global_basis.x * signf(q.x if absf(q.x) > 0.3 else 1.0)
+		if st.id.begins_with("lever"):
+			at += out * 0.08         # the face of it: from close by, the lever above it is in the way
 	elif st.id == "form":
 		out = Vector3.BACK
+	if st.id == "arms":
+		# The car hides the middle of the bar. Its ends stick out on both sides.
+		at += c.truck.global_basis.x * 1.15
+		out = c.truck.global_basis.x
 	for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, PI]:
-		for far: float in [1.5, 2.1]:
+		for far: float in [1.5, 2.1, 0.9]:
 			await stand_by(at, at + out.normalized().rotated(Vector3.UP, turn) * far)
 			p._find()
-			if p.target and (st.at is Vector3 and p.target.global_position.distance_to(at) < 0.5 or p.target == st.at):
+			if p.target and (st.at is Vector3 and p.target.global_position.distance_to(at) < 0.2 or st.at is Object and p.target == st.at or st.id == "off_" + str(p.target.name)):
 				return p.target
 	return null
 
@@ -214,6 +231,26 @@ func obey(st: Dictionary) -> void:
 			return
 		"clear", "rolls":
 			await wait(3.0)
+			return
+		"line_up":
+			var way := c.parking()
+			c._drive_off(way[0])
+			c.truck.put(way[0], way[1])
+			await wait(0.5)
+			return
+		"crooked":
+			# Rope out, and the truck in line with it again.
+			var out: float = c.truck.winch.out + 9.0
+			c.truck.pull("winch", -1.0)
+			for i in 60 * 40:
+				await t.get_tree().physics_frame
+				if c.truck.winch.out >= out:
+					break
+			c.truck.let_go()
+			var way := c.parking()
+			c._drive_off(way[0])
+			c.truck.put(way[0], way[1])
+			await wait(0.5)
 			return
 		"back":
 			# Backed up by hand: the bar against the front tires.
@@ -250,7 +287,12 @@ func obey(st: Dictionary) -> void:
 		await once(id)
 		return
 	if id.begins_with("mess_"):
-		await stand_by(at, at - c.ahead_() * 1.3)
+		# From wherever around it the head of the broom comes down on it.
+		for turn: float in [0.0, PI, 1.6, -1.6, 0.8, -0.8]:
+			await stand_by(at, at - c.ahead_().rotated(Vector3.UP, turn) * 1.3)
+			var head := c.hands.aim()
+			if head != Vector3.INF and Vector2(head.x - at.x, head.z - at.z).length() < 0.4:
+				break
 		c.hands.force = true
 		await wait(0.7)
 		await once(id)
@@ -258,6 +300,10 @@ func obey(st: Dictionary) -> void:
 		await t.frames(1)
 		return
 	var u := await point(st, at)
+	for i in 4:
+		if u == null and id.begins_with("note_"):
+			await wait(8.0)          # somebody has pulled up right behind it
+			u = await point(st, at)
 	if u == null and st.at is Usable:
 		t.ok(false, "%s: %s can be pointed at (it sees %s)" % [kind, id, Usable.say(p.target.label) if p.target else "nothing"])
 		u = st.at
