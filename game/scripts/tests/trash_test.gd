@@ -33,8 +33,11 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
 			map_id = a.trim_prefix("--map=")
-		if a == "--only=tips":
-			await _tips()
+		if a in ["--only=tips", "--only=full"]:
+			if a == "--only=tips":
+				await _tips()
+			else:
+				await _brimful()
 			print("%d checks, %d failed" % [checks, fails])
 			get_tree().quit(1 if fails > 0 else 0)
 			return
@@ -48,6 +51,7 @@ func _ready() -> void:
 	_tables()
 	_rounds()
 	await _litter()
+	await _brimful()
 	await _tips()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -75,6 +79,106 @@ func _litter() -> void:
 		await get_tree().physics_frame
 	check(bag.global_position.y < 0.4, "and it is loose again when somebody comes back")
 	r.queue_free()
+
+
+## With the levers and nothing else: a hopper that is full takes no more until the packer has run, the driver is told
+## so, and what lies in it never stands above the edge.
+func _brimful() -> void:
+	var was := GameState.quality
+	GameState.quality = 2
+	var loads := {"front": ["armchair", "bag", "bookcase", "table", "chair", "dresser", "bag", "washer", "chair", "bag_white"], "side": ["bag", "bag_leaf", "bin", "bag", "chair", "bag_white"], "rear": ["bag", "bag_leaf", "bin", "bag", "chair", "bag_white"]}
+	for kind: String in TrashModels.KINDS:
+		var t := TrashTruck.make(kind, 1)
+		add_child(t)
+		t.set_physics_process(false)
+		t.set_process(false)
+		await get_tree().process_frame
+		var k := t.packer
+		var pile := t.rig.crush.pile
+		t.rig.crush.always = true
+		k.pto = true
+		k.throttle = true
+		var refused := 0
+		var tipped := 0
+		var high := 0.0
+		for n in 12:
+			# A dumpster of furniture now and then, and what is in them on a round.
+			var odd: bool = k.type == "front" and n % 4 == 1
+			var list: Array = (["bag", "bag_white", "carton", "bag", "bag_leaf", "bag", "bag_white", "flats", "bag", "wood"] if k.type == "front" and not odd else loads[k.type]).map(func(w: String) -> Array: return [w, 12.0])
+			var box: Node3D
+			if k.type == "front":
+				k.forks = 0.0
+				k.arms = 0.0
+				t.rig.pose()
+				var d := TrashDumpster.make(6, list, n)
+				add_child(d)
+				d.global_transform = t.rig.forks.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, -0.69, -float(TrashDumpster.YARDS[6][1]) / 2.0 - 0.25))
+				t.dumpster = d
+				d.taken(t)
+				k.on_forks = d.weight()
+				box = d
+			else:
+				var d := TrashCart.make("96", "trash", list, n)
+				add_child(d)
+				k.up = 0.0
+				k.out = 0.1
+				k.grip = 1.0
+				t.hook(d)
+				box = d
+			var told := false
+			for go in 3:
+				var no := ""
+				if k.type == "rear":
+					no = k.press("tip")
+				elif k.type == "side":
+					no = k.hold("up", 1.0)
+				else:
+					no = k.hold("arms", 1.0)
+					for q in 600:
+						t._physics_process(STEP)
+					k.held.clear()
+					no = k.hold("forks", 1.0)
+				var before := k.hopper.size()
+				for q in 420:
+					t._physics_process(STEP)
+				k.held.clear()
+				if box.things.is_empty():
+					break
+				check(k.no_room(k.coming) and k.hopper.size() == before, "%s: only a full hopper keeps it hanging there" % kind)
+				if not told:
+					refused += 1
+				told = true
+				no = k.hold("forks" if k.type == "front" else "up", 1.0) if k.type != "rear" else k.press("tip")
+				check(no == Packer.HOPPER_FULL, "%s: the driver is told why: %s" % [kind, no])
+				k.held.clear()
+				no = k.press("pack")
+				check(no == "", "%s: and can pack with it up there: %s" % [kind, no])
+				for q in 2400:
+					t._physics_process(STEP)
+					if k.cycle == "":
+						break
+			check(box.things.is_empty(), "%s: after packing load %d goes in" % [kind, n])
+			tipped += 1
+			for q in 300:
+				t._physics_process(STEP)
+			if k.type != "rear":
+				# One dumpster of nothing but furniture stands over the edge by itself. No round has one.
+				if not odd:
+					high = maxf(high, t.heaped())
+				if GameState.args.has("list"):
+					print("    load %d of %.1f cubic metres: %d things in there, %.2f of the way up" % [n, k.coming, pile.bodies.size(), t.heaped()], pile.bodies.filter(func(b: TrashPile.Body) -> bool: return b.p.y + b.reach(Vector3.UP) > pile.lip).map(func(b: TrashPile.Body) -> String: return "%s %s asleep %s" % [b.kind, b.p, not pile.awake]))
+			t.cart = null
+			t.dumpster = null
+			k.tipping = false
+			k.tip = 0.0
+			box.queue_free()
+			await get_tree().process_frame
+		check(refused > 0, "%s: it was full at least once" % kind)
+		check(high < 1.15, "%s: the heap stays about inside the edge: %.2f of the way up" % [kind, high])
+		print("  %s: %d loads, %d times full, the heap %.2f of the way up at most, %.2f of the body" % [kind, tipped, refused, high, k.full()])
+		t.queue_free()
+		await get_tree().process_frame
+	GameState.quality = was
 
 
 ## Carts and dumpsters emptied into every truck, many times over: nothing leaves the cart but by its mouth, nothing
