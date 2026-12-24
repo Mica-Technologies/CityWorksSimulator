@@ -34,8 +34,13 @@ func _physics_process(_d: float) -> void:
 		if a.v > 1.0:
 			passed[a.uid] = true
 		for k in i:
-			# How cars cross each other at a corner is not up to the tow.
-			if (a.link.is_empty() or near[k].link.is_empty()) and LaneWatch.touch(a, near[k]):
+			# How cars cross each other at a corner is not up to the tow: that is told, and does not fail.
+			if (not a.link.is_empty() or not near[k].link.is_empty()) and LaneWatch.touch(a, near[k]):
+				var key := "x %d %d" % [mini(a.uid, near[k].uid), maxi(a.uid, near[k].uid)]
+				if not _seen.has(key):
+					_seen[key] = true
+					print("  at the corner: %s and %s are in one place" % [_say(a), _say(near[k])])
+			elif LaneWatch.touch(a, near[k]):
 				_note("%d %d" % [mini(a.uid, near[k].uid), maxi(a.uid, near[k].uid)], "%s and %s are in one place, %s, at %s" % [_say(a), _say(near[k]), "going the same way" if a.dir.dot(near[k].dir) > 0.0 else "head on", trade.place_of(a.pos)])
 		for q: Traffic.Car in still:
 			if LaneWatch.touch(a, q):

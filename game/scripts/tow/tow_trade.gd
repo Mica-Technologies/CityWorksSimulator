@@ -402,6 +402,7 @@ func unpack_job(d: Dictionary) -> bool:
 		truck.take_out(n.get_meta("kind"), true)
 	Unfinished.set_props(truck, d.truck)
 	truck.arms(d.arms)
+	_drive_off(truck.global_position)
 	truck._pose()
 	hands.vest = d.vest
 	truck._show.vest.visible = not hands.vest
@@ -421,6 +422,14 @@ func unpack_job(d: Dictionary) -> bool:
 	if not cases.is_empty() and not at_yard(cases[0].car.global_position):
 		_people(RandomNumberGenerator.new())
 	return true
+
+
+## Takes away who drives where something is put back.
+func _drive_off(at: Vector3) -> void:
+	var t: Traffic = game.main.traffic
+	for i in range(t.cars.size() - 1, -1, -1):
+		if t.cars[i].pos.distance_to(at) < 9.0 and t.cars[i].trouble == 0.0:
+			t._remove(i)
 
 
 func _uncase(q: Dictionary) -> void:
@@ -445,10 +454,7 @@ func _uncase(q: Dictionary) -> void:
 			# It lies as it lay, and whoever has driven into the empty place meanwhile is gone.
 			wr.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 			wr.freeze = true
-			var t: Traffic = game.main.traffic
-			for i in range(t.cars.size() - 1, -1, -1):
-				if t.cars[i].pos.distance_to(at.origin) < 9.0 and t.cars[i].trouble == 0.0:
-					t._remove(i)
+			_drive_off(at.origin)
 		"bed":
 			c.deck = truck.bed
 			c.long = TowModels.LONG
