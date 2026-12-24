@@ -87,6 +87,7 @@ jobs.push(['net-wire', ['res://scenes/net_wire_test.tscn', '--', '--test']]);
 jobs.push(['paving-mat', ['res://scenes/paving_mat_test.tscn', '--', '--test']]);
 for (const t of ['paving', 'road', 'sanitation', 'police']) jobs.push(['street-' + t, ['res://scenes/street_test.tscn', '--', '--test', '--trade=' + t]]);
 for (const p of ['when,signal,fire,water,paving,radio,cell', 'power,dispatch,medic,road,snow,sanitation,engine,police,bus,zone,metro,tow']) jobs.push(['saving-' + p.split(',')[0], ['res://scenes/save_test.tscn', '--', '--test', `--only=${p}`]]);
+jobs.push(['saving-play', ['--', '--auto=saving']]);
 jobs.push(['medic', ['res://scenes/medic_test.tscn', '--', '--test']]);
 jobs.push(['utilities', ['res://scenes/utility_test.tscn', '--', '--test']]);
 // That a truck can stand where its work is within reach, wherever the map puts it: a part of the city each time.
@@ -104,6 +105,9 @@ for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,m
 jobs.push(['world', ['res://scenes/world_test.tscn', '--', '--test']]);
 jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--test']]);
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
+// A small town of its own beside the city, built below: see tools/world/maps/testflat.mjs.
+const TOWN = path.join(root, '.tmp', 'maps');
+jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
 jobs.push(['smooth', ['res://scenes/smooth_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
@@ -204,5 +208,7 @@ if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mut
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();
 const todo = lots[share - 1].jobs;
+// The build stops at anything in it that breaks a Standard of the MUTCD, as it does for the city.
+if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] });
 await Promise.all(Array.from({ length: wide }, async () => { while (todo.length) await run(...todo.shift()); }));
 finish();

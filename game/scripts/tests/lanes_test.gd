@@ -97,7 +97,10 @@ func _at(s: SignalSite, minutes: float) -> void:
 				q.n += 1
 				turned[c.link.mv] += 1
 				if c.link.mv == "L" and q.ap.left == "protected" and c.owed <= 0.0:
-					early += int(dark[[int(q.ap.phase), true]] > LATE)
+					var after: float = dark[[int(q.ap.phase), true]]
+					if after > LATE:
+						early += 1
+						print("    a %s turned left from the %s %.1f s into the red, at %.1f m/s" % [c.kind, q.ap.bound, after, c.v])
 				if c.link.mv == "T":
 					var since: float = dark[[int(q.ap.phase), false]]
 					if since > LATE:

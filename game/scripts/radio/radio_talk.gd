@@ -139,6 +139,8 @@ func count(channel: String, key: String, n: int) -> Array:
 
 
 func lack(voice: String, text: String) -> void:
+	if not bank.places:
+		return
 	var what := "%s: %s" % [voice, text]
 	if what not in missing:
 		missing.append(what)

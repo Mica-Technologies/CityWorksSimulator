@@ -8,7 +8,7 @@ class_name Saves
 
 const HOME := "user://"
 ## What this game writes. Add 1 when an older save needs changing before it can be read, and a step to STEPS.
-const VERSION := 2
+const VERSION := 3
 
 static var away: Variant = null           # {file name: text} while in another's company, else null
 static var sent := Callable()             # tells them: (file name, text)
@@ -121,7 +121,7 @@ static func _parse(text: String) -> Dictionary:
 static func migrate(d: Dictionary) -> Dictionary:
 	if d.is_empty():
 		return d
-	var steps: Array[Callable] = [_from_1]
+	var steps: Array[Callable] = [_from_1, _from_2]
 	for v in range(maxi(1, int(d.get("v", 1))), VERSION):
 		steps[v - 1].call(d)
 	d.v = VERSION
@@ -136,6 +136,12 @@ static func _from_1(d: Dictionary) -> void:
 		for o: Variant in s.orders:
 			if o is Dictionary and not o.has("rush"):
 				o.rush = false
+
+
+## When there was one map only. A career says now which one it stands in; what it left on others is in its `maps`.
+static func _from_2(d: Dictionary) -> void:
+	if d.has("shop") and not d.has("map"):
+		d.map = str(d.get("city", Maps.FIRST)).get_slice(" ", 0)
 
 
 # ---------------------------------------------------------------- writing

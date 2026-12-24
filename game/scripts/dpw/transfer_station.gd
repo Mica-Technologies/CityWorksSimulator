@@ -10,7 +10,6 @@ signal tipped(kg: float)                       # some of the load has come out o
 signal spilled(kg: float)                      # or somewhere else on the lot
 signal ticket(t: Dictionary)                   # {gross, empty, net, ton}
 
-const NAME := "Merrimack Transfer Station"
 const PER_TON := 74.0
 const WIDE := 46.0
 const DEEP := 64.0
@@ -42,6 +41,10 @@ var _push := {}                                # the pile being pushed: {node, f
 var _lamps: Array[Light3D] = []
 var _hum := AudioStreamPlayer3D.new()
 var _beep := AudioStreamPlayer3D.new()
+
+
+static func title() -> String:
+	return Maps.city() + " Transfer Station"
 
 
 ## Where this map's station stands, or nothing.
@@ -349,7 +352,7 @@ func _scale_and_gatehouse(body: StaticBody3D) -> void:
 	b.span(at + Vector3(-2.5, 1.0, -0.05), at + Vector3(2.5, 2.4, 0.05), "#1d4a38:0.5:0:0.5", 0.02)
 	b.node(self, 0.25)
 	_lettering(self, "TRANSFER STATION", at + Vector3(0, 1.98, 0.056), 0.40)
-	_lettering(self, "CITY OF MERRIMACK   SOLID WASTE\nALL TRUCKS STOP ON THE SCALE", at + Vector3(0, 1.42, 0.056), 0.17)
+	_lettering(self, "CITY OF %s   SOLID WASTE\nALL TRUCKS STOP ON THE SCALE" % Maps.city().to_upper(), at + Vector3(0, 1.42, 0.056), 0.17)
 
 
 func _lamp(col: Color) -> MeshInstance3D:

@@ -131,10 +131,14 @@ func _ready() -> void:
 	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, tow, radio, cell, dispatch, engine, medic, police, zone, metro]:
 		if c == metro and main.metro.net == null:
 			continue                 # this map has no trains under it
-		crews[c.id] = c
+		# One that the map does not offer is there for the others, who call on it, and never on the list.
+		if Maps.offers(c.id):
+			crews[c.id] = c
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+	if not crews.has(GameState.trade):
+		GameState.trade = "signal"
 	add_child(tow_service)
 	tow_service.setup(self)
 	add_child(bikes)
@@ -234,6 +238,7 @@ func _crew_lesson(c: Crew, id: String) -> void:
 func _begin_crew(c: Crew, how: String) -> void:
 	windows.close()
 	windows.open_ = "wait"
+	keeper.elsewhere = {}
 	trade = c.id
 	jobs.practice = true
 	jobs.open.clear()
@@ -275,6 +280,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 		return
 	windows.close()
 	windows.open_ = "wait"
+	keeper.elsewhere = {}
 	jobs.practice = how == "practice"
 	if how == "continue":
 		jobs.restore()

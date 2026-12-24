@@ -400,7 +400,7 @@ func save() -> void:
 
 
 func restore() -> bool:
-	var d := Saves.open(file())
+	var d := Keeper.open(file())
 	if d.is_empty():
 		return false
 	money = float(d.get("money", money))

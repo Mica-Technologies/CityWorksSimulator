@@ -1,6 +1,6 @@
 class_name PowerTrade
 extends Crew
-## The line technician's work at Millrace Power: street lights, fuses, transformers, wires on the road, buried
+## The line technician's work at the power company: street lights, fuses, transformers, wires on the road, buried
 ## cable and the substations. A job is a list of acts, each done to a thing in the street with one of the
 ## three tools; PowerJobs lists them. What must come first, what is dangerous before it, what the report asks
 ## for and what the walk-through says all come from that one list.
@@ -33,9 +33,9 @@ func _init() -> void:
 	title = "Power company"
 	icon = "bolt"
 	group = "Utilities"
-	company = "Millrace Power"
+	company = Maps.agency("power", "The power company")
 	blurb = "Lines, transformers and street lights, overhead and under the street."
-	pitch = "You're a line technician at Millrace Power. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too."
+	pitch = "You're a line technician at %s. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too." % company
 	home = "power"
 	levels = ["Groundhand", "Apprentice", "Line technician", "Lead technician", "Troubleshooter"]
 	steps = [0, 4, 10, 18, 30]
@@ -249,7 +249,7 @@ func _call(q: Dictionary) -> void:
 func people() -> Array:
 	var out := []
 	for q: Dictionary in calls():
-		out.append([q.hint, "Millrace Power operations" if not q.has("who") else q.who, _call.bind(q)])
+		out.append([q.hint, company + " operations" if not q.has("who") else q.who, _call.bind(q)])
 	return out
 
 

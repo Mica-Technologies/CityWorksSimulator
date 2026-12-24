@@ -255,7 +255,7 @@ func _stations() -> void:
 		if d.plan != FuelStation.PLAN:
 			continue
 		n += 1
-		check(FuelStation.BRANDS.has(str(d.name).get_slice(" ", 0)), "%s has its colors" % d.name)
+		check(Maps.here().fuel.has(str(d.name).get_slice(" ", 0)), "%s has its colors" % d.name)
 	if n == 0:
 		print("This map has no fuel stations: build it again to test them.")
 	else:

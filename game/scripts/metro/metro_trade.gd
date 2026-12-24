@@ -39,7 +39,7 @@ func _init() -> void:
 	title = "Metro train operator"
 	group = "Transit"
 	icon = "train"
-	company = "Spindle Rapid Transit"
+	company = Maps.agency("metro", "City Metro")
 	blurb = "Drive the trains under the city, stop by stop and on time."
 	pitch = "Sign on at the yard, check your train and take it out. Watch the signals, stop at the mark, open the right doors and leave on time. When something breaks between stations, it's up to you."
 	channel = "Metro control"

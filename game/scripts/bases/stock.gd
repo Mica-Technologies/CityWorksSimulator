@@ -243,7 +243,7 @@ static func _sign(k: StockKit, a: PackedStringArray) -> void:
 		"street":
 			k.sheet("sheet_white", "sheet_white", _rect(0.91, 0.23, 0.02), 0.0)
 			k.flat("sheet_green", _rect(0.89, 0.21, 0.015), z)
-			k.text("sheet_white", word(a, 2, "Elm St"), 0.115, v3(0, 0, z * 1.6), 0.78)
+			k.text("sheet_white", word(a, 2, "Main St"), 0.115, v3(0, 0, z * 1.6), 0.78)
 		"blank":
 			k.sheet("body_alu", "body_alu", _rect(0.61, 0.76), 0.0)
 
@@ -261,7 +261,7 @@ static func _stroke(a: Vector2, b: Vector2, w: float) -> PackedVector2Array:
 	return PackedVector2Array([a + t, b + t, b - t, a - t])
 
 
-const SIGNS := ["sign:stop", "sign:warn", "sign:speed:30", "sign:lane", "sign:yield", "sign:keep", "sign:ped", "sign:speed:25", "sign:oneway", "sign:nopark", "sign:detour", "sign:street:Elm St", "sign:street:Mill St", "sign:blank"]
+const SIGNS := ["sign:stop", "sign:warn", "sign:speed:30", "sign:lane", "sign:yield", "sign:keep", "sign:ped", "sign:speed:25", "sign:oneway", "sign:nopark", "sign:detour", "street 0", "street 3", "sign:blank"]
 
 
 ## Signs stood on edge in a slotted rack, like records.
@@ -280,6 +280,8 @@ static func _sign_rack(k: StockKit, a: PackedStringArray) -> void:
 	var i := 0
 	while x < h - 0.06:
 		var s: String = SIGNS[k.rng.randi() % SIGNS.size()]
+		if s.begins_with("street "):
+			s = "sign:street:" + Maps.street(int(s))
 		var tall: float = 0.47 if s.begins_with("sign:stop") else (0.55 if s.contains("warn") or s.contains("ped") else (0.42 if s.contains("yield") or s.contains("lane") else 0.40))
 		if s.contains("oneway") or s.contains("street") or s.contains("nopark"):
 			tall = 0.24

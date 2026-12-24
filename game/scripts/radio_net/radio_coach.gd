@@ -142,7 +142,7 @@ func _make() -> void:
 
 
 func _shop() -> void:
-	_add("drive", is_instance_valid(trade.shop) and crew.far(_job) < 60.0, ["drive"], "Go to Kilocycle Radio Works, at the back of headquarters.", "{map} shows the way. \"Skip the drive\" on the job page takes you straight there.", "", crew.base().at(14.0, 1.0, 6.0))
+	_add("drive", is_instance_valid(trade.shop) and crew.far(_job) < 60.0, ["drive"], "Go to %s, at the back of headquarters." % trade.company, "{map} shows the way. \"Skip the drive\" on the job page takes you straight there.", "", crew.base().at(14.0, 1.0, 6.0))
 	if not is_instance_valid(trade.shop):
 		_add("wait", false, ["wait"], "Wait a moment for the shop.")
 		return

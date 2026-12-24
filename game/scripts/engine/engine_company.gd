@@ -435,7 +435,7 @@ func people() -> Array:
 		out.append([m.name_, "Your partner. " + ("With you" if m.order == "follow" else "Holding"), func() -> void: _tell(m)])
 		out.append([mates[1].name_, "At the pump. Can take the hydrant for you", func() -> void: command(mates[1], "hydrant")])
 	if not active.is_empty() and active.kind == "wires":
-		out.append(["Millrace Power", "Opens the line and tells you when it's dead", call_power])
+		out.append([Maps.agency("power", "The power company"), "Opens the line and tells you when it's dead", call_power])
 	return out
 
 
@@ -1338,7 +1338,7 @@ func call_power() -> void:
 		return
 	i.called = i.t
 	deed("called")
-	GameState.toast.emit("Millrace Power: \"We see it. Keep everybody back. We'll open the line and call you when it is dead.\"", "info")
+	GameState.toast.emit("%s: \"We see it. Keep everybody back. We'll open the line and call you when it is dead.\"" % Maps.agency("power", "The power company"), "info")
 
 
 # ---------------------------------------------------------------- every frame
@@ -1384,7 +1384,7 @@ func _work(delta: float) -> void:
 	if i.has("called") and i.get("live", false) and i.t - float(i.called) > (6.0 if GameState.automated else 45.0):
 		i.live = false
 		deed("dead")
-		GameState.toast.emit("Millrace Power: \"The line is open and grounded. It is dead. Thank you, Engine %d.\"" % UNIT, "good")
+		GameState.toast.emit("%s: \"The line is open and grounded. It is dead. Thank you, Engine %d.\"" % [Maps.agency("power", "The power company"), UNIT], "good")
 	if things.has("arc") and is_instance_valid(things.arc):
 		var spit: bool = i.get("live", false) and (fmod(i.t, 2.3) < 0.18)
 		(things.arc as OmniLight3D).light_energy = (0.8 if i.get("live", false) else 0.0) if GameState.reduce_flashing else (4.0 if spit else 0.0)

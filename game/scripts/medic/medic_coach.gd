@@ -167,7 +167,7 @@ func _away(i: Dictionary, p: Patient) -> void:
 		_add("cot_load", false, ["hands"], "Put the stretcher in.", "", "", rear)
 		return
 	if i.stage == "aboard":
-		_add("team_" + str(p.c.tell), i.get("told", "") != "", ["page", "{tablet}, then \"Call Millyard General\""], "Call the hospital: %s." % str(MedicKit.TEAMS[p.c.tell]).to_lower(), "The right people should be at the door when you get there.")
+		_add("team_" + str(p.c.tell), i.get("told", "") != "", ["page", "{tablet}, then \"Call %s\"" % MedicTrade.hospital()], "Call the hospital: %s." % str(MedicKit.TEAMS[p.c.tell]).to_lower(), "The right people should be at the door when you get there.")
 		_add("go_" + str(p.c.go[0]), false, ["page", "{tablet}, then \"To the hospital\""], "Go to the hospital, %s." % ("with lights and siren" if p.c.go[0] == "hot" else "without the siren"), "", "", crew.spot(_job).at)
 		return
 	if i.stage == "there":

@@ -15,6 +15,7 @@ var offer := {}
 var active := {}
 var _rng := RandomNumberGenerator.new()
 var _run := {}
+var _elsewhere := {}               # the plans on other maps, as they were saved
 var _sims: Array = []           # [CorridorSim, what it is for, task id, the study]
 
 
@@ -379,6 +380,8 @@ func save() -> void:
 		if not s.filed.is_empty():
 			out[str(s.id)] = s.filed
 	var d := {"map": GameState.map_id, "plans": out}
+	if not _elsewhere.is_empty():
+		d.maps = _elsewhere
 	if not active.is_empty():
 		d.study = _pack()
 	Saves.save(FILE, d)
@@ -414,6 +417,7 @@ func _unpack(d: Dictionary) -> void:
 
 ## A new career begins with nobody's studies on file.
 func forget() -> void:
+	_elsewhere = {}
 	for s in game.signals.sites:
 		if not s.filed.is_empty():
 			s.filed.clear()
@@ -422,8 +426,9 @@ func forget() -> void:
 
 
 func restore() -> void:
-	var d := Saves.open(FILE)
-	if d.is_empty() or d.get("map", "") != GameState.map_id:
+	var d := Keeper.open(FILE)
+	_elsewhere = d.get("maps", {})
+	if d.is_empty():
 		return
 	for s in game.signals.sites:
 		var got: Dictionary = d.get("plans", {}).get(str(s.id), {})

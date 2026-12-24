@@ -310,7 +310,7 @@ func people() -> Array:
 	var out := []
 	for k: String in Incidents.UNITS:
 		var trade := Incidents.trade_of(k)
-		if trade != "" and trade != t.game.trade:
+		if trade != "" and trade != t.game.trade and Maps.offers(trade):
 			out.append(["Dispatch: %s" % Incidents.agency_of(k).to_lower(), "Ask for %s where you are" % Incidents.UNITS[k][1], ask_for.bind(trade)])
 	return out
 

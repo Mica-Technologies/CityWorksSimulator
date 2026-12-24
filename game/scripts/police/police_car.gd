@@ -117,7 +117,7 @@ func _marks() -> void:
 	for e: float in [-1.0, 1.0]:
 		_word("POLICE", Vector3(e * 0.945, 0.90, 0.35), PI / 2.0 * e, 0.17, Color(0.08, 0.19, 0.42))
 		_word("TRAFFIC UNIT", Vector3(e * 0.945, 0.58, 0.35), PI / 2.0 * e, 0.055, Color(0.08, 0.19, 0.42))
-		_word("CITY OF MERRIMACK", Vector3(e * 0.945, 0.51, 0.35), PI / 2.0 * e, 0.036, Color(0.12, 0.12, 0.14))
+		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 0.945, 0.51, 0.35), PI / 2.0 * e, 0.036, Color(0.12, 0.12, 0.14))
 		_word("T4", Vector3(e * 0.945, 0.92, -1.60), PI / 2.0 * e, 0.085, Color(0.12, 0.12, 0.14))
 	_text = Label3D.new()
 	_text.font = UI.mono_font()

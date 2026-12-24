@@ -1168,6 +1168,7 @@ func _front(v: VBoxContainer) -> void:
 			v.add_child(_words(left, 18, UI.TEXT))
 	else:
 		v.add_child(_words("Choose your trade. They all work in the same city, and each has its own career.", 20))
+	_map_picker(v)
 	var trades := _trades()
 	if Party.on:
 		v.add_child(_words(game.together.line(), 18, UI.GREEN))
@@ -1252,6 +1253,30 @@ func _blurb(t: String) -> String:
 	return s % int(game.main.map.signals) if "%d" in s else s
 
 
+## Where to play, when there is more than one map here. False when there is nothing to choose, and while others are in the
+## same company, who are all on the one map.
+func _map_picker(v: VBoxContainer) -> bool:
+	var maps := Maps.all()
+	if maps.size() < 2 or Party.on:
+		return false
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	row.add_child(UI.label("Where to play", 18, UI.MUTED))
+	var o := OptionButton.new()
+	o.name = "Maps"
+	for i in maps.size():
+		o.add_item("%s, %s" % [maps[i].name, maps[i].region])
+		if maps[i].id == game.main.map.id:
+			o.select(i)
+	o.item_selected.connect(func(i: int) -> void:
+		GameState.map_id = maps[i].id
+		GameState.save_settings()
+		get_tree().reload_current_scene())
+	row.add_child(o)
+	return true
+
+
 func _trade_page(v: VBoxContainer, t: String) -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
@@ -1267,19 +1292,7 @@ func _trade_page(v: VBoxContainer, t: String) -> void:
 	v.add_child(_words(what[3], 19))
 	if t in ["fire", "engine"]:
 		v.add_child(_flashing())
-	var maps := Maps.all()
-	if maps.size() > 1:
-		var o := OptionButton.new()
-		for i in maps.size():
-			o.add_item(maps[i].name)
-			if maps[i].id == game.main.map.id:
-				o.select(i)
-		o.item_selected.connect(func(i: int) -> void:
-			GameState.map_id = maps[i].id
-			GameState.save_settings()
-			get_tree().reload_current_scene())
-		v.add_child(o)
-	else:
+	if not _map_picker(v):
 		v.add_child(_words("%s, %s" % [game.main.map.name, game.main.map.region], 18, UI.MUTED))
 	var story := _story(t)
 	var fresh := story.is_empty() and not GameState.learned.any(func(id: String) -> bool: return _lessons_of(t).has(id))
@@ -1354,7 +1367,7 @@ func _credits() -> void:
 	var b := _scroll(v)
 	for p: Array in Guide.CREDITS:
 		b.add_child(UI.label(p[0], 22, UI.TEXT, true))
-		b.add_child(_words(p[1], 18, UI.MUTED))
+		b.add_child(_words(p[1].replace("{city}", Maps.city()), 18, UI.MUTED))
 
 
 func _confirm_new() -> void:

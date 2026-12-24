@@ -70,7 +70,7 @@ func _build() -> void:
 		RadioArt.slab(kit, "silver", RadioArt.at(-0.345, 0, -0.018), Vector3(0.014, 0.05, 0.008), 0.006, 0.002)
 		for i in 5:
 			Hardware.box(kit, "rack", RadioArt.at(-0.19, -0.20 - i * 0.022, -0.0125), Vector3(0.09, 0.004, 0.001)))
-	var l := SignArt.text(_door, CellWorld.CARRIER.to_upper(), 0.026, Color(0.03, 0.12, 0.30), Vector3(-0.19, 0.22, -0.0135), 0.3, true)
+	var l := SignArt.text(_door, CellWorld.carrier().to_upper(), 0.026, Color(0.03, 0.12, 0.30), Vector3(-0.19, 0.22, -0.0135), 0.3, true)
 	l.visibility_range_end = 20.0
 	l = SignArt.text(_door, "SMALL CELL %s" % str(rec.id).trim_prefix("s"), 0.022, Color(0.05, 0.05, 0.06), Vector3(-0.19, 0.15, -0.0135), 0.3, true)
 	l.visibility_range_end = 14.0

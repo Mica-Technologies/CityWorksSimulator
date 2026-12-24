@@ -47,7 +47,7 @@ func _init() -> void:
 	id = "bus"
 	title = "City bus driver"
 	icon = "bus"
-	company = "Loomline Transit"
+	company = Maps.agency("bus", "City Transit")
 	group = "Transit"
 	blurb = "Forty feet of bus, a timetable, and people who need to get to work."
 	pitch = "You drive for the city's bus company. Walk around your bus at the garage and write up what's wrong with it, then take it out on a real route. Pull in close to the curb, let people on and off, put the ramp down when somebody needs it, and leave each timepoint on time, never early."
@@ -68,7 +68,6 @@ func _wire() -> void:
 	panel.crew = self
 	add_child(panel)
 	if net:
-		company = net.agency
 		for e: int in net.lane_edges:
 			for d in 2:
 				var list := net.lanes([e, d])

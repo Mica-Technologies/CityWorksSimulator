@@ -4,7 +4,6 @@ extends Crew
 ## working days round it. It answers to the same names as Jobs and Career do for the signal trade, so the
 ## tablet and the job card can show either.
 
-const COMPANY := "Lanternfield Life Safety"
 const FILE := "user://fire_career.json"
 const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Life safety specialist"]
 const STEPS := [0, 4, 10, 18, 30]
@@ -28,9 +27,9 @@ func _init() -> void:
 	title = "Life safety"
 	icon = "alarm"
 	group = "Emergency services"
-	company = COMPANY
+	company = Maps.agency("fire", "Life Safety Service")
 	blurb = "Fire alarms, sprinklers and emergency lights in the city's buildings."
-	pitch = "You're a life safety technician at Lanternfield Life Safety. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 rolls for nothing."
+	pitch = "You're a life safety technician at %s. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 rolls for nothing." % company
 	home = "life"
 	levels = LEVELS
 	steps = STEPS

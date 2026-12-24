@@ -70,7 +70,10 @@ var traffic_density := 1.0
 var crashes := 2              # how often traffic crashes: off, rare, normal, often
 ## Help: 0 none, 1 names on parts, 2 names, hints and worked-out values.
 var help := 2
-var map_id := "merrimack"
+var map_id := Maps.FIRST:
+	set(v):
+		map_id = v
+		Maps.playing = v
 var walk := false             # the walk-through is on for every call
 var learned: Array = []       # lessons finished
 

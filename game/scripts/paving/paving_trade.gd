@@ -31,7 +31,7 @@ func _init() -> void:
 	title = "Paving"
 	icon = "road"
 	group = "Streets and signals"
-	company = "Stonewick Paving"
+	company = Maps.agency("paving", "Paving contractor")
 	home = "paving"
 	blurb = "Milling, paving and rolling, and every pothole in between."
 	pitch = "Drive the milling machine, the sweeper, the tack truck, the paver and the roller, one after the other, down a lane you have closed. Check the mix when it arrives, and roll it while it's hot. Between the big jobs there are potholes, trenches, cracks and manholes."

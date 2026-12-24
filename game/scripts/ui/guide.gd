@@ -5,7 +5,7 @@ extends RefCounted
 ## Who and what the game has to thank, for the front page.
 const CREDITS := [
 	["Made by", "mica-alex, with AngelWingsPanda. This game grew out of two: a signal engineer's and a fire alarm technician's."],
-	["The city", "Merrimack isn't a real place. Its streets, buildings, plates and brands are made up, and any likeness to a real company or product is chance."],
+	["The city", "{city} isn't a real place. Its streets, buildings, plates and brands are made up, and any likeness to a real company or product is chance."],
 	["Engine", "Godot Engine, by Juan Linietsky, Ariel Manzur and the Godot contributors. MIT license. Physics by Jolt, by Jorrit Rouwe. MIT license. FSR by Advanced Micro Devices. MIT license."],
 	["Lettering", "Barlow Semi Condensed by Jeremy Tribby. Atkinson Hyperlegible Next by the Braille Institute. B612 Mono by the B612 project, for Airbus. All three under the SIL Open Font License 1.1; the licenses are in the fonts folder of the source."],
 	["License", "Free software under the GNU General Public License, version 3. You may use it, study it, share it and change it. It comes without any warranty."],

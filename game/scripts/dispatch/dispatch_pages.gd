@@ -251,11 +251,13 @@ class Console extends HBoxContainer:
 			var groups := HFlowContainer.new()
 			b.add_child(groups)
 			for g: String in Incidents.GROUPS:
+				if not Incidents.GROUPS[g].any(Incidents.fits):
+					continue
 				groups.add_child(_chip(g, pages._group == g, func() -> void: pages._group = g))
 			if pages._group != "":
 				var types := HFlowContainer.new()
 				b.add_child(types)
-				for k: String in Incidents.GROUPS[pages._group]:
+				for k: String in Incidents.GROUPS[pages._group].filter(Incidents.fits):
 					types.add_child(_chip(Incidents.title(k), pages._type == k, func() -> void: pages._type = k))
 		b.add_child(UI.label("How urgent is it?", 19, UI.TEXT, true))
 		var how := HFlowContainer.new()

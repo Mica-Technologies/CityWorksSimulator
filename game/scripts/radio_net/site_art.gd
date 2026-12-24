@@ -152,7 +152,7 @@ func _bare() -> bool:
 
 ## What the notice on the fence calls the site, and whose it is.
 func _notice() -> Array:
-	return ["RADIO SITE %d" % site.number, "Kilocycle Radio Works"]
+	return ["RADIO SITE %d" % site.number, Maps.agency("radio", "City Radio Shop")]
 
 
 func _yard() -> void:

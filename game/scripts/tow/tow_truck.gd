@@ -492,8 +492,9 @@ func reset() -> void:
 func _words() -> void:
 	var pl := TrashModels.places(P)
 	var ink := Color(0.42, 0.05, 0.04)
+	var name_ := Maps.agency("tow", "Towing company").to_upper()
 	for e: float in [-1.0, 1.0]:
-		for q: Array in [["HOOKSTONE", 1.46, 0.10], ["RECOVERY", 1.34, 0.062], ["ON CALL DAY AND NIGHT", 1.24, 0.036], [str(number), 1.08, 0.10]]:
+		for q: Array in [[name_.get_slice(" ", 0), 1.46, 0.10], [name_.substr(name_.find(" ") + 1), 1.34, 0.062], ["ON CALL DAY AND NIGHT", 1.24, 0.036], [str(number), 1.08, 0.10]]:
 			var l := Label3D.new()
 			l.text = q[0]
 			l.font = UI.sign_font(0)

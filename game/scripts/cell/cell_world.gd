@@ -3,12 +3,15 @@ extends RadioWorld
 ## The phone carrier's network as it stands in the city: its towers with the way up to each, and the small cells
 ## on the street lights. What the network does, every phone in the city shows in its bars.
 
-const CARRIER := "Greywether Wireless"
-
 var cells := {}                     # id -> SmallCell
 var _was := {}
 var _asked := 0
 var _said := {}
+
+
+## The carrier's name on this map.
+static func carrier() -> String:
+	return Maps.agency("cell", "The phone company")
 
 
 func _init() -> void:

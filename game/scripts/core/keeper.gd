@@ -11,9 +11,13 @@ extends Node
 const EVERY := 150.0                # seconds between saves when nothing else asks for one
 const SOON := 20.0                  # after something small has changed
 const OVER := "You were in the middle of a call: %s. It's back on your list, ready to start over."
+## What a save holds that belongs to the map the player was on. The rest goes along: money, days, parts, trucks.
+const HERE := ["city", "calls", "where", "signals", "held", "half", "left", "plans", "study"]
+const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot"]
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game
+var elsewhere := {}                 # what this career left on other maps: id -> what `turn` put aside
 var forced := false                 # a test has turned it on
 var _due := EVERY
 var _guest := false                 # the career is kept in somebody else's company
@@ -84,11 +88,52 @@ func _notification(what: int) -> void:
 
 # ---------------------------------------------------------------- what every trade saves the same way
 
+## A career as it is on the map that is played.
+static func open(path: String) -> Dictionary:
+	return turn(Saves.open(path), GameState.map_id)
+
+
+## Puts aside what belongs to the map a career was last on, under `maps`, and takes out what it left on this one.
+static func turn(d: Dictionary, id: String) -> Dictionary:
+	var was := str(d.get("map", id))
+	if was == id:
+		return d
+	var all: Dictionary = d.get_or_add("maps", {})
+	var shop: Dictionary = d.get_or_add("shop", {}) if d.has("shop") else {}
+	var out := {"shop": {}}
+	for k: String in HERE:
+		if d.has(k):
+			out[k] = d[k]
+			d.erase(k)
+	for k: String in HERE_SHOP:
+		if shop.has(k):
+			out.shop[k] = shop[k]
+			shop.erase(k)
+	if out.has("half"):
+		out.stock = d.get("stock", {}).duplicate()
+	all[was] = out
+	var back: Dictionary = all.get(id, {})
+	all.erase(id)
+	d.map = id
+	shop.merge(back.get("shop", {}), true)
+	for k: String in HERE:
+		if back.has(k):
+			d[k] = back[k]
+	# Parts were used or bought in the meantime. The job that was left half done has to know.
+	var half_: Variant = back.get("half")
+	if half_ is Dictionary and half_.get("stock") is Dictionary:
+		for k: String in half_.stock:
+			half_.stock[k] = maxi(0, int(half_.stock[k]) + int(d.get("stock", {}).get(k, 0)) - int(back.get("stock", {}).get(k, 0)))
+	return d
+
+
 ## The parts, the calls and where the truck is. `work` is the trade's Jobs or Crew.
 func common(work: Node) -> Dictionary:
 	var busy: bool = not work.active.is_empty()
 	var out := {"stock": BikeBag.kept(busy), "bag": _things(BikeBag.items, busy), "hands": _things(Kit.carried, busy), "map": GameState.map_id, "city": city(),
 		"calls": work.open.map(pack_job.bind(work is Jobs)).filter(func(j: Dictionary) -> bool: return not j.is_empty()), "where": where()}
+	if not elsewhere.is_empty():
+		out.maps = elsewhere
 	if work is Jobs:
 		out.signals = JSON.from_native(work.left())
 	if busy:
@@ -142,6 +187,7 @@ func bring_back(work: Node, d: Dictionary) -> void:
 	_resumed = ""
 	_held = {}
 	_half = {}
+	elsewhere = d.get("maps", {})
 	# Another city, or this one built again: the same numbers are other streets now.
 	if d.get("city", "") != city():
 		return
@@ -457,7 +503,7 @@ func promise() -> String:
 
 ## The same for a career that is about to be opened: the call it was left in, or "".
 func waiting(c: Crew) -> String:
-	var d := Saves.open(file_of(c))
+	var d := open(file_of(c))
 	if d.is_empty() or d.get("city", "") != city():
 		return ""
 	var whole := not _native(d.get("half")).is_empty()

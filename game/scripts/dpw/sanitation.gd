@@ -315,7 +315,7 @@ func spot(j: Dictionary) -> Dictionary:
 					return {"name": s.address, "at": s.at}
 			"station":
 				if station:
-					return {"name": TransferStation.NAME + ", " + station.street, "at": station.place("gate").origin}
+					return {"name": TransferStation.title() + ", " + station.street, "at": station.place("gate").origin}
 			"fire":
 				return {"name": "a clear place, away from houses", "at": truck.global_position}
 	return super(j)
@@ -345,7 +345,7 @@ func go_to(j: Dictionary) -> void:
 			var s := route.next()
 			await game._travel(s.address, s.at, true, func() -> Array: return at_stop(s))
 		"station":
-			await game._travel(TransferStation.NAME, station.global_position, true, func() -> Array:
+			await game._travel(TransferStation.title(), station.global_position, true, func() -> Array:
 				var q := station.place("gate")
 				return [q.origin, -q.basis.z])
 		"yard", "end": await game.visit(base(), true)
@@ -725,7 +725,7 @@ func marks() -> Array:
 	if base():
 		out.append([base().at(27.0, 0.0, 32.0), "Public Works Yard", Color("3a7a4a")])
 	if station:
-		out.append([station.global_position, TransferStation.NAME, Color("3a7a4a")])
+		out.append([station.global_position, TransferStation.title(), Color("3a7a4a")])
 	if route:
 		for s in route.stops:
 			out.append([s.at, "", Color("5a6a60") if s.done else (Color("c04030") if s.missed else Color("e0a020"))])

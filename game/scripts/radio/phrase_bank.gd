@@ -7,19 +7,22 @@ extends RefCounted
 const DIR := "res://sounds/dispatch"
 
 var phrases: Dictionary = {}
+var places := false                 # there are recordings of this map's streets
 var _files := {}                    # bank -> the open file
 var _heads := {}                    # bank -> what every clip in it begins with
 var _clips := {}                    # voice -> text -> [bank, from, size, seconds]
 
 
-## Opens the phrases that every map shares, and the street names of this one.
-func open(map_id: String) -> bool:
+## Opens the phrases that every map shares, and the street names of this one. A map without any has "" for a voice: then
+## the dispatcher leaves the places out.
+func open(voice: String) -> bool:
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("phrases.json")))
 	if not d is Dictionary:
 		push_warning("The dispatcher has no phrases.")
 		return false
 	phrases = d
-	return _bank("general") and _bank(map_id)
+	places = voice != ""
+	return _bank("general") and (voice == "" or _bank(voice))
 
 
 func _bank(id: String) -> bool:

@@ -6,7 +6,7 @@ extends Node
 
 var fails := 0
 var checks := 0
-var map_id := "merrimack"
+var map_id := GameState.map_id
 var world: Dictionary
 var log_: Array[Dictionary] = []    # {t, c, who, text, secs, priority}
 var now := 0.0

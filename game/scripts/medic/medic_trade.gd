@@ -41,7 +41,7 @@ func _init() -> void:
 	group = "Emergency services"
 	company = "City Ambulance"
 	blurb = "Lights, siren and a steady hand: from the call to the hospital door."
-	pitch = "You ride the city's ambulance out of Fire Station 4. Find out what's wrong, measure it, treat it by the standing orders, and take people to Millyard General. It's a game, not medical training."
+	pitch = "You ride the city's ambulance out of Fire Station 4. Find out what's wrong, measure it, treat it by the standing orders, and take people to %s. It's a game, not medical training." % hospital()
 	channel = "Fire"
 	home = "station_4"
 	levels = ["Trainee", "EMT", "Paramedic", "Senior paramedic", "Field supervisor"]
@@ -362,6 +362,10 @@ func _place_in(j: Dictionary, how: String) -> bool:
 	return false
 
 
+static func hospital() -> String:
+	return Maps.agency("hospital", "the hospital")
+
+
 ## The emergency entrance of the hospital: where the ambulance backs in, the nurse waits, and the cart stands.
 func er() -> Dictionary:
 	var p: Premises.Place = game.main.premises.find("hospital")
@@ -374,7 +378,7 @@ func er() -> Dictionary:
 
 func spot(j: Dictionary) -> Dictionary:
 	if is_same(j, active) and not active.is_empty() and active.info.get("stage", "") in ["aboard", "there", "given"]:
-		return {"name": "Millyard General, emergency entrance" if er().name == "Millyard General" else str(er().name), "at": er().bay}
+		return {"name": hospital() + ", emergency entrance" if er().name == hospital() else str(er().name), "at": er().bay}
 	return super(j)
 
 
@@ -1297,7 +1301,7 @@ func _place_all() -> void:
 func call_ahead(team: String) -> void:
 	active.info.told = team
 	_spend(15.0)
-	GameState.toast.emit("Millyard General: \"Copy. %s, five minutes out. We'll be at the door.\"" % ("No special team" if team == "none" else MedicKit.TEAMS[team] + " is on the way down"), "good")
+	GameState.toast.emit("%s: \"Copy. %s, five minutes out. We'll be at the door.\"" % [hospital(), "No special team" if team == "none" else MedicKit.TEAMS[team] + " is on the way down"], "good")
 	changed.emit()
 
 
@@ -1312,7 +1316,7 @@ func transport(hot: bool) -> void:
 	var e := er()
 	var slow := dark_between(game.truck.global_position, e.bay)
 	var before := minutes
-	await game._travel("Millyard General" if e.name == "Millyard General" else str(e.name), e.bay, true, func() -> Array: return [e.bay, e.face])
+	await game._travel(str(e.name), e.bay, true, func() -> Array: return [e.bay, e.face])
 	if hot and minutes > before:
 		minutes -= (minutes - before) * 0.3
 	if slow > 0:
@@ -1547,7 +1551,7 @@ func actions(_j: Dictionary) -> Array:
 	if i.stage in ["scene", "aboard", "there"] and i.get("scene", false):
 		out.append(["Patient", func() -> void: pages.care("Record"), false])
 	if i.stage in ["scene", "aboard"] and i.get("told", "") == "" and (i.on or i.stage == "aboard"):
-		out.append(["Call Millyard General", func() -> void: pages.care("Hospital"), i.stage == "aboard"])
+		out.append(["Call " + hospital(), func() -> void: pages.care("Hospital"), i.stage == "aboard"])
 	if i.stage == "aboard":
 		for hot: bool in [true, false]:
 			out.append(["To the hospital, %s" % ("lights and siren" if hot else "no siren"), func() -> void:
@@ -1559,7 +1563,7 @@ func actions(_j: Dictionary) -> Array:
 func people() -> Array:
 	if active.is_empty() or active.kind == "rig" or active.info.stage not in ["scene", "aboard"]:
 		return []
-	return [["Millyard General", "Emergency department", func() -> void: pages.care("Hospital")]]
+	return [[hospital(), "Emergency department", func() -> void: pages.care("Hospital")]]
 
 
 func _work(delta: float) -> void:
