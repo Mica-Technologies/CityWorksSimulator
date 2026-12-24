@@ -352,7 +352,7 @@ func _send(traffic: Traffic, i: int) -> void:
 			continue
 		var l := traffic.lane(q[0])
 		var at: Vector3 = Traffic.along(l.pts, l.cum, q[2])[0]
-		if at.distance_to(traffic.focus) < 95.0 or l.cars.any(func(c: Traffic.Car) -> bool: return c.s > float(q[2]) - 14.0 and c.s - c.length < float(q[2]) + 14.0):
+		if at.distance_to(traffic.focus) < 95.0 or l.cars.any(func(c: Traffic.Car) -> bool: return c.s > float(q[2]) - 14.0 and c.s - c.length < float(q[2]) + 14.0) or not traffic.room_for(l, q[2], 12.0):
 			continue
 		traffic.add_car(q[0], q[2], q[1])
 		return

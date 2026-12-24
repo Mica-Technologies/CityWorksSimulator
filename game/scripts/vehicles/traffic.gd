@@ -711,13 +711,25 @@ func make_room(at: Vector3, heading: Vector3, half := 5.5) -> void:
 			pull(c)
 
 
+## Whether one more can be put into a lane, with its nose at `s`: not on top of anybody, nor before somebody who could not
+## stop any more, in the lane or on the way over the junction into it.
+func room_for(l: Lane, s: float, length: float) -> bool:
+	var tail := s - length
+	for c: Car in l.cars:
+		if c.s - c.length < s + 2.0 and c.s + 2.0 + _stops_in(c, false) > tail:
+			return false
+	for c: Car in _on_node.get(_begins(l), []):
+		if c.link.to == l.id and c.link.length - c.s + tail < 2.0 + _stops_in(c, false):
+			return false
+	return true
+
+
 ## A police car on its way along a lane to `to`, or null when there is no room to put one in yet.
 func beacon_car(id: int, to: Vector3, from: float, kind := "police") -> Car:
 	var l := lane(id)
 	var best := maxf(6.0, from)
-	for c: Car in l.cars:
-		if c.s > best - 9.0 and c.s - c.length < best + 2.0:
-			return null
+	if not room_for(l, best, Vehicles.LENGTH[kind]):
+		return null
 	var c := Car.new()
 	c.lane = id
 	c.s = best
