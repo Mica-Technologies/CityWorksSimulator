@@ -53,30 +53,39 @@ func _plan() -> void:
 func share(yes: bool) -> void:
 	if _next and traffic.closed.has(_next.rules[0].lane):
 		# Closed since: the lane beside it is the one they are left with.
-		if turns:
-			FlagZone.part(traffic, "%s%d" % [KEY, index])
-			turns = null
-		_next = null
-	if yes == (turns != null) or many or index < 0:
-		return
+		_part()
 	if not yes:
-		FlagZone.part(traffic, "%s%d" % [KEY, index])
-		turns = null
-		_next = null
+		if _next:
+			_part()
+		return
+	if turns or many or index < 0:
 		return
 	if _next == null:
 		_next = _rule()
 	if _next == null:
 		index = -1                       # this street has no such lanes
 		return
-	var within := _next.rules.map(func(r: FlagZone.Rule) -> Array: return traffic.lane(r.lane).cars.filter(func(c: Traffic.Car) -> bool: return c.s > r.hold - 30.0 and c.s - c.length < r.out))
+	var within := _next.rules.map(func(r: FlagZone.Rule) -> Array: return traffic.lane(r.lane).cars.filter(func(c: Traffic.Car) -> bool: return (c.s > r.hold + 0.6 or r.late(c)) and c.s - c.length < r.out))
+	var b := _next.rules[1]
 	if not within[0].is_empty() and not within[1].is_empty():
 		if within[0].any(func(c: Traffic.Car) -> bool: return c.pos.distance_to(traffic.focus) < 90.0):
+			# Those who come the other way wait at once, until the road between is empty.
+			b.stop = true
+			traffic.rules[b.lane] = b
 			return
 		for c: Traffic.Car in within[0]:
 			traffic._remove(traffic.cars.find(c))        # nobody is near enough to see them go
+	b.stop = false
 	turns = _next
 	FlagZone.join(traffic, "%s%d" % [KEY, index], turns)
+
+
+func _part() -> void:
+	FlagZone.part(traffic, "%s%d" % [KEY, index])
+	if _next and traffic.rules.get(_next.rules[1].lane) == _next.rules[1]:
+		traffic.rules.erase(_next.rules[1].lane)
+	turns = null
+	_next = null
 
 
 func _rule() -> FlagZone:

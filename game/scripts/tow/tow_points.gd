@@ -6,7 +6,6 @@ extends RefCounted
 
 static func dress(t: TowTrade, c: Casualty) -> void:
 	var l := c.half()
-	var h := c.car.body_height
 	for q: Array in [["front", Vector3(0, 0.72, -l - 0.04), Vector3(1.5, 0.34, 0.16)], ["rear", Vector3(0, 0.95, l + 0.04), Vector3(1.5, 0.30, 0.16)], ["left", Vector3(-0.96, 0.92, 0.55), Vector3(0.14, 0.42, 0.9)], ["right", Vector3(0.96, 0.92, 0.10), Vector3(0.14, 0.42, 1.8)]]:
 		var k: String = q[0]
 		var u := Usable.make(c, q[1], q[2], {"front": "Front of the car", "rear": "Back of the car", "left": "Left side", "right": "Right side"}[k], func() -> void:
@@ -19,7 +18,7 @@ static func dress(t: TowTrade, c: Casualty) -> void:
 			return "" if t.papers[c].seen.has(k) else "Write down the damage")
 		u.reach = 3.6
 		u.name = k
-	var p := Usable.make(c, Vector3(0, 0.66, l + 0.10), Vector3(0.42, 0.22, 0.12), func() -> String: return "Plate" + (": " + str(t.papers[c].plate) if t.papers[c].seen.has("plate") else ""), func() -> void: t.note(c, "plate"), func() -> String: return "" if t.papers[c].seen.has("plate") else "Write it down")
+	var p := Usable.make(c, Vector3(0, 0.66, l + 0.16), Vector3(0.42, 0.24, 0.16), func() -> String: return "Plate" + (": " + str(t.papers[c].plate) if t.papers[c].seen.has("plate") else ""), func() -> void: t.note(c, "plate"), func() -> String: return "" if t.papers[c].seen.has("plate") else "Write it down")
 	p.reach = 3.6
 	p.name = "plate"
 	var v := Usable.make(c, Vector3(-0.80, 1.12, -l * 0.42), Vector3(0.32, 0.26, 0.36), "VIN, at the foot of the windshield", func() -> void: t.note(c, "vin"), func() -> String: return "" if t.papers[c].seen.has("vin") else "Write it down")
@@ -60,7 +59,6 @@ static func dress(t: TowTrade, c: Casualty) -> void:
 	cap.hold = 3.0
 	cap.reach = 3.0
 	cap.name = "cap"
-	h += 0.0
 
 
 ## The hook sits under the bumper, where the bed can hide it: the end of the car above it will do as well.

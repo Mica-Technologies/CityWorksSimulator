@@ -569,14 +569,16 @@ func _car(kind: String, at: Vector3, dir: Vector3) -> Wreck:
 func _find_room() -> void:
 	var was: float = active.s
 	var box := BoxShape3D.new()
-	box.size = Vector3(5.6, 1.4, 5.6)
+	box.size = Vector3(5.6, 1.4, 12.0)       # with the way it is pulled out, ahead of it
 	var q := PhysicsShapeQueryParameters3D.new()
 	q.shape = box
 	q.collision_mask = 1
-	for u: float in [0.0, 5.0, -5.0, 10.0, -10.0, 15.0, -15.0]:
+	for u: float in [0.0, 5.0, -5.0, 10.0, -10.0, 15.0, -15.0, 20.0, -20.0]:
 		active.s = was + u
+		if active.s < 14.0 or active.s > float(edge().len) - 14.0:
+			continue
 		var kerb := WorkZone.find_kerb(game.main.world, edge(), clampf(active.s, 3.0, float(edge().len) - 3.0), active.side)
-		q.transform = Transform3D(Basis.looking_at(ahead_()), at_(0.0, kerb + 1.4) + Vector3(0, 1.4, 0))
+		q.transform = Transform3D(Basis.looking_at(ahead_()), at_(3.2, kerb + 1.4) + Vector3(0, 1.4, 0))
 		if game.main.world.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
 			active.at = at_(0.0, 0.0) * Vector3(1, 0, 1)
 			return
