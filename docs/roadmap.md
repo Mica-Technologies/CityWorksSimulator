@@ -31,7 +31,6 @@ There is no release yet. `next` is where work comes together, and `main` follows
 - **Memory.** Video memory stays within its budget on a round of the buildings, and ends a little over it on Low and High after a
   dozen trades in one game. Whether 8 GB of memory is enough on Low has not been tried.
   [performance.md](performance.md) has the numbers.
-- **Trash can fall outside the truck.** What drops into the hopper sometimes goes over the left edge.
 - **Cars drive through some obstacles** other than the ones they are told of.
 - **A call left half done starts over** for the firefighter and the tow truck, and for everybody but the host while playing
   together.
