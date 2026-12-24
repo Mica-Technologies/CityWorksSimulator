@@ -97,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [windows-x64, windows-arm64, linux-x64, linux-arm64, macos-arm64]
+        target: [windows-x64, windows-arm64, linux-x64, linux-arm64, macos-universal]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -161,7 +161,8 @@ jobs:
           - { target: windows-arm64, os: windows-11-arm }
           - { target: linux-x64, os: ubuntu-latest }
           - { target: linux-arm64, os: ubuntu-24.04-arm }
-          - { target: macos-arm64, os: macos-latest }
+          # For Apple silicon and Intel in one. This runner starts it as Apple silicon: the Intel half is not tried.
+          - { target: macos-universal, os: macos-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -276,13 +277,15 @@ jobs:
           |---|---|
           | Windows | the \`-windows-x64-setup.exe\` |
           | Windows on an Arm processor | the \`-windows-arm64-setup.exe\` |
-          | Mac with Apple silicon (M1 or later) | the \`-macos-arm64.dmg\`, or the \`.pkg\` |
+          | Mac | the \`-macos-universal.dmg\`, or the \`.pkg\` |
           | Debian, Ubuntu, Linux Mint | the \`-linux-x64.deb\` |
           | Fedora, openSUSE | the \`-linux-x64.rpm\` |
           | Steam Deck, or any other Linux | the \`-linux-x64.AppImage\` |
 
           For Linux on an Arm processor, take the same kind of file with \`arm64\` in its name. The \`.zip\` and
-          \`.tar.gz\` files run from any folder with nothing installed. Intel Macs are not supported.
+          \`.tar.gz\` files run from any folder with nothing installed.
+
+          The Mac files are for Apple silicon (M1 or later) and for Intel. Nobody has tried the game on an Intel Mac yet.
 
           \`SHA256SUMS.txt\` has the checksum of each file.
 

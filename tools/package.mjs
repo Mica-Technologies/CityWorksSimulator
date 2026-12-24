@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 const [target, version] = process.argv.slice(2);
-if (!/^(windows|linux|macos)-(x64|arm64)$/.test(target || '') || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version || '')) { console.error('node tools/package.mjs <target> <version>'); process.exit(1); }
+if (!/^((windows|linux)-(x64|arm64)|macos-universal)$/.test(target || '') || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version || '')) { console.error('node tools/package.mjs <target> <version>'); process.exit(1); }
 const NAME = 'CityWorksSimulator', TITLE = 'City Works Simulator', ID = 'city-works-simulator';
 const ABOUT = 'Pick a trade and keep a whole city working', HOME = 'https://github.com/Mica-Technologies/CityWorksSimulator';
 const root = path.resolve(import.meta.dirname, '..'), from = path.join(root, 'export', target), out = path.join(root, 'export', 'packages'), here = path.join(root, 'tools', 'package');

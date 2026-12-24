@@ -27,7 +27,7 @@ don't get too attached to your career, although a newer version is meant to keep
 
 - **Power company:** outages, wires down, transformers, underground cable and ten thousand street lights, worked in a safe order
 - **Water:** leaks, main breaks, valves, hydrants and sewers, with every house on a pipe you can shut
-- **Radio technician:** radios on the bench, antennas in the vehicles, and five tower sites to keep on the air
+- **Radio technician:** at Kilocycle Radio Works, radios on the bench, antennas in the vehicles, and five tower sites to keep on the air
 - **Cell technician:** eight cell sites and two dozen small cells. When one is down, your own phone shows it
 
 ### Public works
@@ -65,4 +65,5 @@ don't get too attached to your career, although a newer version is meant to keep
 - Windows and macOS warn you the first time you start it, because the builds aren't signed with a paid certificate
 - A call you leave half done is taken up where it was, except for the firefighter and the tow truck, where it starts over.
   When you play together, only the host picks theirs up halfway
+- The Mac version is made for Intel Macs too, but it hasn't been tried on one
 - It hasn't been tried on a computer with 8 GB of memory, and may be too much for one

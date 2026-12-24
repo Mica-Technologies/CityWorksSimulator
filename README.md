@@ -41,8 +41,8 @@ line, tag it, test it and ground it before you touch it. All ten thousand street
 **Water.** Everything is under the street. Find the leak by ear, shut the right valves, dig, clamp the pipe, bring the water
 back slowly and flush it clear. Test hydrants, and clear sewers.
 
-**Radio technician.** Keep the radios of the police, the fire department and the works crews on the air. Program portables on
-the bench, fit the vehicles in the yard, and climb the towers of five sites.
+**Radio technician.** At Kilocycle Radio Works you keep the radios of the police, the fire department and the works crews on
+the air. Program portables on the bench, fit the vehicles in the yard, and climb the towers of five sites.
 
 **Cell technician.** Keep the bars on every phone in the city, from eight cell sites and two dozen small cells on street
 lights. Lock the sector, put on the harness, climb, and fix what the storm turned. While a site is down, your own phone shows it.
@@ -108,6 +108,22 @@ Nobody has run it on a modest computer yet, so this is part measurement and part
 | Memory in the computer | 16 GB to be safe. On Low, 8 GB may be enough with nothing else large open, but nobody has tried it |
 
 [docs/performance.md](docs/performance.md) has all the numbers and how to take your own.
+
+## Which file to download
+
+There's nothing to download yet. Once there's a release, take this from the
+[releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases):
+
+| Your computer | File |
+|---|---|
+| Windows | `-windows-x64-setup.exe`, or `-windows-arm64-setup.exe` on an Arm processor |
+| Mac, macOS 11 or later | `-macos-universal.dmg` |
+| Debian, Ubuntu, Linux Mint | `-linux-x64.deb` |
+| Fedora, openSUSE | `-linux-x64.rpm` |
+| Steam Deck, or any other Linux | `-linux-x64.AppImage` |
+
+Intel Macs are untested: the Mac file is made for them too, but nobody has played it on one. Windows and macOS warn you at
+the first start, and [releasing](docs/releasing.md#what-is-not-signed) says what to choose.
 
 ## Run it from source
 
@@ -196,7 +212,8 @@ If others can't find the host, let the game through the host's firewall on priva
 
 ## Not done yet
 
-- There is no release to download, and four of the automatic tests fail on GitHub.
+- There is no release to download.
+- Nobody has tried it on an Intel Mac.
 - Some of the newest work has only been tested without a window, and playing together hasn't been tried on two real computers.
 - A call you leave half done starts over for the firefighter, the tow truck driver and anybody who joins somebody else's game. Your career is always kept.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
