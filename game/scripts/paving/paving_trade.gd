@@ -313,7 +313,7 @@ func _signs() -> Node3D:
 		b = maxf(b, by[0] + 5.5)
 	var g := _small(e, b - a)
 	var from: float = here.call(a)
-	ZonePlan.buffered(g, from if side > 0.0 else float(e.len) - from)
+	ZoneStreet.of(t.net, l.edge).buffered(g, from, side)
 	var z := ZoneSite.lay(game.main, game.main.world, t, l.edge, side, from, g)
 	z.staffed = true
 	z.fill()

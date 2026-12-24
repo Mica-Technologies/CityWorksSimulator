@@ -157,7 +157,7 @@ class Rule:
 			wait = 0.0
 		if queue == 0:
 			wait = 0.0
-		else:
+		elif not other.siren:            # nobody minds waiting for an ambulance
 			wait += dt
 			worst = maxf(worst, wait)
 
