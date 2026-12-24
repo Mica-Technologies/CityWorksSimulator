@@ -17,11 +17,11 @@ const WANT = [
 ];
 const SMALL = 26, APART = 230;
 
-export function writeCell(dir, districtAt, map = survey(dir)) {
+export function writeCell(dir, districtAt, map = survey(dir), want = WANT) {
 	const { W, ground, place, block, lamps, tower } = map;
 	const radio = JSON.parse(fs.readFileSync(path.join(dir, 'radio.json'))).sites, sites = [];
 	for (const s of radio) block(s.p[0], s.p[2], 30);
-	for (const w of WANT) { const s = place({ ...w, not: radio.map((q) => [q.p[0], q.p[2]]) }); block(s.p[0], s.p[2], 30); sites.push(s); }
+	for (const w of want) { const s = place({ ...w, not: radio.map((q) => [q.p[0], q.p[2]]) }); block(s.p[0], s.p[2], 30); sites.push(s); }
 	if (tower) {
 		// The cabinets stand beside the tower's door: the middle of the plot is 4.2 m to its left and 2.4 m before it.
 		const turn = Math.atan2(-tower.f[0], -tower.f[1]), co = Math.cos(turn), si = Math.sin(turn), at = (x, z) => [tower.p[0] + (x + 4.2) * co + (z - 2.4) * si, tower.p[2] - (x + 4.2) * si + (z - 2.4) * co];
@@ -42,7 +42,7 @@ export function writeCell(dir, districtAt, map = survey(dir)) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	const id = process.argv[2] || 'merrimack', map = (await import(`./maps/${id}.mjs`)).default, out = writeCell(path.resolve(import.meta.dirname, '../../game/maps', id), map.districtAt);
+	const id = process.argv[2] || 'merrimack', map = (await import(`./maps/${id}.mjs`)).default, out = writeCell(path.resolve(import.meta.dirname, '../../game/maps', id), map.districtAt, undefined, map.cell);
 	for (const s of out.sites) console.log(s.id.padEnd(8), s.kind.padEnd(9), s.p.map((v) => v.toFixed(1)).join(', '), ' ground', s.ground.toFixed(1), ' height', s.height.toFixed(1), s.half || '');
 	console.log(out.small.length, 'small cells:', out.small.map((s) => `${s.street} ${s.pole}`).join('; '));
 }

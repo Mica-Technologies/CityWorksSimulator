@@ -8,7 +8,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const STEP = 50, CELL = 5, LOT = 9.5;
-/** Where the sites are wanted, x and z in metres, and what stands there. */
+/** Where the sites are wanted, x and z in metres, and what stands there, unless the map has a list of its own (`radio`). */
 const WANT = [
 	{ id: 'central', name: 'Central', kind: 'roof', at: [700, -100], height: 32 },
 	{ id: 'northwest', name: 'Northwest', kind: 'lattice', at: [-2150, -4000], height: 45 },
@@ -101,8 +101,8 @@ export function survey(dir) {
 	return { W, half, ground, place, block, lamps, tower };
 }
 
-export function writeRadio(dir, districtAt, map = survey(dir)) {
-	const { half, ground, place } = map, sites = WANT.map(place);
+export function writeRadio(dir, districtAt, map = survey(dir), want = WANT) {
+	const { half, ground, place } = map, sites = want.map(place);
 	const m = Math.round(half * 2 / STEP) + 1, h = Buffer.alloc(m * m * 2);
 	let cover = '';
 	const letter = { downtown: 'D', urban: 'U', mill: 'M', industrial: 'I', office: 'O', retail: 'T', suburb: 'S', rural: 'R' };
@@ -118,5 +118,5 @@ export function writeRadio(dir, districtAt, map = survey(dir)) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const id = process.argv[2] || 'merrimack', map = (await import(`./maps/${id}.mjs`)).default;
-	for (const s of writeRadio(path.resolve(import.meta.dirname, '../../game/maps', id), map.districtAt)) console.log(s.id.padEnd(10), s.kind.padEnd(9), s.p.map((v) => v.toFixed(1)).join(', '), ' ground', s.ground.toFixed(1), ' height', s.height.toFixed(1), s.half || '');
+	for (const s of writeRadio(path.resolve(import.meta.dirname, '../../game/maps', id), map.districtAt, undefined, map.radio)) console.log(s.id.padEnd(10), s.kind.padEnd(9), s.p.map((v) => v.toFixed(1)).join(', '), ' ground', s.ground.toFixed(1), ' height', s.height.toFixed(1), s.half || '');
 }

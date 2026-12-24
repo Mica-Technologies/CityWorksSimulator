@@ -1,0 +1,106 @@
+// A small district to try the street forms of the second map on: wide divided arterials 800 m apart with 3 and 4 lanes
+// each way, collectors 400 m apart, blocks of 100 m with alleys behind half of them, a freeway with a diamond interchange
+// and a railroad on the level. All of it is turned by TURN, so that nothing may count on north and south.
+// Every name is invented. It is a test for the build, not a part of the game, and no build makes it unless asked by name.
+import { Path, add, mul, dist, right, noise, lerp, smooth, spline } from '../util.mjs';
+
+/** The name on the map's cover, in this one place. */
+const NAME = 'Southwest Test District';
+const HALF = 1200, TURN = 25 * Math.PI / 180, END = 1040, FWY_HALF = 19;
+const C = Math.cos(TURN), S = Math.sin(TURN);
+/** From the district's own grid, u to the "east" and v to the "south", to the map; and back. */
+const P = (u, v) => [u * C - v * S, u * S + v * C];
+const back = ([x, z]) => [x * C + z * S, -x * S + z * C];
+
+const MEDIAN = { median: true, c: 2.15, w: 3.3 };
+/** The big streets by where they lie: across the grid (`v`) or down it (`u`). */
+const BIG = [
+	{ u: -400, name: 'Ocotillo Avenue', set: { ...MEDIAN, n: 3, mph: 35, vol: 30000 } },
+	{ u: 400, name: 'Mirador Boulevard', set: { ...MEDIAN, n: 4, mph: 35, vol: 38000, lefts: 2, c: 2.5 } },
+	{ v: -400, name: 'Saltbrush Road', set: { ...MEDIAN, n: 3, mph: 45, vol: 26000, w: 3.5 } },
+	{ v: 400, name: 'Tres Pozos Road', set: { ...MEDIAN, n: 3, mph: 45, vol: 32000, w: 3.5, lefts: 2 } },
+];
+const LOCAL = ['Agate Street', 'Bajada Street', 'Cinder Street', 'Dune Street', 'Ember Street', 'Fresnal Street', 'Gypsum Street', 'Halite Street'];
+const FREEWAY = [[840, -2200], [800, -900], [800, 900], [760, 2200]].map((p) => P(...p));
+const RAIL = [[-640, -2000], [-900, 2000]].map((p) => P(...p));
+
+function makePlan(seed) {
+	const nodes = [], edges = [], at = new Map();
+	const node = (p, more = {}) => { nodes.push({ id: nodes.length, p, legs: [], ...more }); return nodes.length - 1; };
+	const cross = (u, v, more) => { const k = `${u},${v}`; if (!at.has(k)) at.set(k, node(P(u, v))); Object.assign(nodes[at.get(k)], more); return at.get(k); };
+	const edge = (a, b, cls, name, more = {}) => { edges.push({ id: edges.length, a, b, cls, name, pts: more.pts || [nodes[a].p, nodes[b].p], ...more }); nodes[a].legs.push(edges.length - 1); nodes[b].legs.push(edges.length - 1); };
+	/** A street through the places in `list`, down the grid at u or across it at v. */
+	const street = (q, list, cls, name, more) => { const id = list.map((t) => (q.u !== undefined ? cross(q.u, t) : cross(t, q.v))); for (let i = 1; i < id.length; i++) edge(id[i - 1], id[i], cls, name, more); };
+
+	// What meets the big streets between their signals: `left_in` lets people turn in through the median.
+	const small = [-200, 200], quiet = [-100, 100];
+	for (const b of BIG) {
+		const down = b.u !== undefined, between = down ? small : [...small, ...quiet];
+		const ts = [-END, -400, 0, 400, END, ...between, ...(b.v === 400 ? [708, 892] : [])].sort((p, q) => p - q);
+		for (const t of ts) {
+			const id = down ? cross(b.u, t) : cross(t, b.v);
+			if (Math.abs(t) === END) nodes[id].gate = true;
+			if (small.includes(t)) nodes[id].opening = 'left_in';
+			if (quiet.includes(t)) nodes[id].opening = 'closed';
+		}
+		street(b, ts, 'major', b.name, { set: b.set });
+	}
+	// Collectors through the middle, each on past the big streets for a block.
+	street({ u: 0 }, [-560, -400, -200, 0, 200, 400, 720], 'collector', 'Paloverde Drive');
+	street({ v: 0 }, [-560, -400, -200, -150, -100, 0, 100, 150, 200, 400, 560], 'collector', 'Yucca Flat Drive');
+	// Houses: a street across each quarter, and three down it, one of them to the big street with an opening, one with none.
+	let k = 0;
+	for (const s of [-1, 1]) for (const t of [-1, 1]) {
+		const alleys = s === t, mids = alleys ? [50, 150, 250, 350] : [], down = [100, 200, 300];
+		street({ v: t * 200 }, [0, ...[...mids, ...down].sort((p, q) => p - q), 400].map((u) => u * s), 'local', ['Marl Street', 'Tuff Street'][(t + 1) / 2]);
+		for (const u of down) street({ u: s * u }, [0, 200, u === 300 ? 350 : 400].map((v) => v * t).filter((v) => u !== 300 || v), 'local', LOCAL[k++ % LOCAL.length]);
+		// Alleys from the street across the quarter to the collector; those that would come out too near a corner stop short.
+		for (const u of mids) street({ u: s * u }, u === 150 ? [0, 200 * t] : [40 * t, 200 * t], 'alley', '');
+	}
+	// The other side of an opening: a short street out of the grid.
+	for (const u of small) street({ u }, [-400, -520], 'local', 'Caliche Court');
+
+	// The diamond: on each side of the freeway a ramp up to the street and one down from it.
+	const F = new Path(FREEWAY), near = (p) => { let best = 0, d = 1e9; for (let s = 0; s < F.length; s += 1) { const q = dist(F.at(s), p); if (q < d) { d = q; best = s; } } return best; };
+	for (const u of [708, 892]) for (const off of [true, false]) {
+		const id = cross(u, 400), n = nodes[id].p, s0 = near(n), way = F.dir(s0), out = mul(right(way), dist(add(F.at(s0), right(way)), n) < dist(F.at(s0), n) ? 1 : -1);
+		// Traffic keeps right: on the right of the way the line runs it goes with it.
+		const withLine = out[0] * right(way)[0] + out[1] * right(way)[1] > 0, towards = withLine === off ? -1 : 1;
+		const lane = (d, o) => add(F.at(s0 + towards * d), mul(out, o));
+		const pts = spline([n, add(n, mul(way, towards * 38)), lane(140, FWY_HALF + 34), lane(250, FWY_HALF + 7), lane(330, FWY_HALF - 2.5)]);
+		const e = node(pts[pts.length - 1], { merge: off ? 'off' : 'on', gate: true });
+		if (off) edge(e, id, 'ramp', 'Exit 12', { oneway: true, ramp: 'off', pts: pts.slice().reverse() });
+		else edge(id, e, 'ramp', 'Lariat Freeway ramp', { oneway: true, ramp: 'on', pts });
+	}
+	return { nodes, edges, districtAt, seed };
+}
+
+function districtAt(p) {
+	const [u, v] = back(p);
+	if (u > 480 && u < 1120) return 'industrial';
+	if (v > 470 && Math.abs(u) < 330) return 'rural';
+	if (Math.abs(u) > 480 || Math.abs(v) > 480) return 'suburb';
+	return u > 330 ? 'retail' : 'urban';
+}
+
+/** A plain that falls gently toward the "southwest". */
+function hill(x, z) {
+	const [u, v] = back([x, z]);
+	return 72 + u * 0.004 - v * 0.005 + (noise(x / 600, z / 600, 5) - 0.5) * 5 + lerp(0, 3, smooth(900, 1600, Math.hypot(x, z)));
+}
+
+export default {
+	id: 'southwest_test', name: NAME, region: 'Southwest', about: 'Wide streets, alleys and a freeway, to try the tools on.',
+	seed: 12, half: HALF, pack: 'ca',
+	makePlan, districtAt, hill,
+	freeway: { path: FREEWAY, half: FWY_HALF, name: 'Lariat Freeway' },
+	rail: { path: RAIL, name: 'Dry Lake & Coast' },
+	substations: [{ id: 'A', name: 'Lariat Substation', near: P(60, 620) }],
+	// Next to a school crosswalks are yellow; and where many old people cross they are given longer.
+	schools: [P(0, 0)], slow: [P(400, 0)],
+	trees: 0.004,
+	radio: [{ id: 'central', name: 'Central', kind: 'roof', at: P(400, 0), height: 32 }],
+	cell: [{ id: 'mirador', name: 'Mirador', kind: 'roof', at: P(400, -300), height: 30 }],
+	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
+	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Lariat Power', transit: '' },
+};

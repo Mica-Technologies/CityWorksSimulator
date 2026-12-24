@@ -3,6 +3,7 @@
 // stops the build before anything is written; `should` is Guidance. Signals are in mutcd.mjs.
 import { add, mul, right, dot, clamp } from './util.mjs';
 import { width, centre } from './network.mjs';
+import { packOf, checkStreets } from './rules.mjs';
 
 const FT = 0.3048, IN = 0.0254;
 
@@ -35,7 +36,7 @@ const before = (net, e, end) => {
 	return o ? o.e : null;
 };
 /** Local streets, and half of the small ones downtown, have no line down the middle. */
-export const marked = (e, chance) => !(e.cls === 'local' || (e.cls === 'side' && chance < 0.5));
+export const marked = (e, chance) => !(e.cls === 'local' || e.cls === 'alley' || (e.cls === 'side' && chance < 0.5));
 
 /**
  * Where each sign goes. `taken(p, r)` says whether a post stands there already, `keep(p)` takes the place.
@@ -64,7 +65,8 @@ export function plan({ net, crossings, roadY, isBridge, taken, keep, KERB, log =
 
 	// STOP on the right, in advance of the crosswalk; ALL WAY under it where every street stops.
 	for (const n of net.nodes) if (n.ctl === 'stop' && n.legs.length > 2) for (const l of n.legs) {
-		if (!l.stops || !l.in) continue;
+		// Out of an alley one stops before the sidewalk as out of a driveway, without a sign.
+		if (!l.stops || !l.in || l.e.cls === 'alley') continue;
 		const E = l.e.ends[l.end], out = l.end === 0 ? 1 : -1, s = l.end === 0 ? E.stop + 0.2 : l.e.len - E.stop - 0.2;
 		const q = put(lanesIn(l) > 1 ? 'R1-1 36' : 'R1-1', l.e, s, -out, out, { fixed: true, node: n, leg: l, rail: true });
 		if (!q || !n.legs.every((k) => k.stops || !k.in)) continue;
@@ -75,7 +77,7 @@ export function plan({ net, crossings, roadY, isBridge, taken, keep, KERB, log =
 
 	// Speed limits: where the number changes, at the edge of the city, and after each big intersection.
 	for (const e of net.edges) {
-		if (e.cls === 'ramp') continue;
+		if (e.cls === 'ramp' || e.cls === 'alley') continue;
 		for (const end of e.oneway ? [0] : [0, 1]) {
 			const n = net.nodes[end === 0 ? e.a : e.b], from = before(net, e, end), change = from && from.cls !== 'ramp' && from.sec.mph !== e.sec.mph;
 			if (!change && n.ctl !== 'gate' && !(n.ctl === 'signal' && e.arterial && e.len > 90)) continue;
@@ -120,7 +122,7 @@ export function plan({ net, crossings, roadY, isBridge, taken, keep, KERB, log =
 }
 
 /** Everything the plan, the paint and the lettering put beside the streets, against the manual. */
-export function check({ net, crossings, signs, line = LINE, words = [], busLanes = [], unmarked = [], hung = [] }) {
+export function check({ net, crossings, signs, line = LINE, words = [], busLanes = [], unmarked = [], hung = [], pack = packOf() }) {
 	const out = [], at = (e) => `${e.name || 'a street'}${e.district ? ` (${e.district})` : ''}`;
 	const say = (level, rule, where, text) => out.push({ level, rule, text: `${where}: ${text}` });
 	const ft = (v) => (v / FT).toFixed(1);
@@ -139,7 +141,7 @@ export function check({ net, crossings, signs, line = LINE, words = [], busLanes
 	for (const n of net.nodes) if (n.ctl === 'stop' && n.legs.length > 2) {
 		const all = n.legs.every((l) => l.stops || !l.in);
 		for (const l of n.legs) {
-			if (!l.stops || !l.in) continue;
+			if (!l.stops || !l.in || l.e.cls === 'alley') continue;
 			const q = signs.find((k) => k.leg === l && k.code.startsWith('R1-1')), E = l.e.ends[l.end];
 			if (!q) { say('must', '2B.18', place(n), `no STOP sign on ${l.e.name}`); continue; }
 			const d = l.end === 0 ? q.s : l.e.len - q.s, side = l.end === 0 ? -1 : 1;
@@ -156,7 +158,7 @@ export function check({ net, crossings, signs, line = LINE, words = [], busLanes
 
 	// ------------------------------------------------ speed limits
 	for (const e of net.edges) {
-		if (e.cls === 'ramp') continue;
+		if (e.cls === 'ramp' || e.cls === 'alley') continue;
 		if (e.sec.mph % 5) say('must', '2B.21', at(e), `a speed limit of ${e.sec.mph}`);
 		for (const end of e.oneway ? [0] : [0, 1]) {
 			const n = net.nodes[end === 0 ? e.a : e.b], from = before(net, e, end), q = signs.find((k) => k.e === e && k.end === end && k.code.startsWith('R2-1'));
@@ -207,6 +209,6 @@ export function check({ net, crossings, signs, line = LINE, words = [], busLanes
 		if (!q.word) say('must', '3E.03', at(q.e), 'bus lane without its words');
 		if (q.last && !q.ends) say('must', '2G.07', at(q.e), 'no sign where the bus lane ends');
 	}
-	return out;
+	return [...out, ...checkStreets({ net, crossings, signs }, pack)];
 }
 

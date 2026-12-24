@@ -4,6 +4,7 @@
 // `house` is Guidance that stops the build all the same, and says that it is.
 import { check, kinematic, HOUSE } from './mutcd.mjs';
 import * as signs from './signs.mjs';
+import { packOf } from './rules.mjs';
 import { Path } from './util.mjs';
 
 let bad = 0, n = 0;
@@ -107,5 +108,33 @@ street('a busy street without a center line', 'must', '3B.02', (t) => { t.unmark
 street('a bus lane without its sign', 'must', '2G.03', (t) => { t.busLanes[0].sign = false; });
 street('a bus lane without its words', 'must', '3E.03', (t) => { t.busLanes[0].word = false; });
 street('a bus lane that just stops', 'must', '2G.07', (t) => { t.busLanes[0].ends = false; });
+
+// What California adds, on the same signal and streets. Merrimack's pack must not ask for any of it.
+const CA = packOf('ca');
+const onCa = (what, level, rule, change) => { const s = signal(); change(s); expect(what, check(s, CA), level, rule); expect(`${what}, elsewhere`, check(s).filter((f) => f.rule.startsWith('CA'))); };
+expect('a good signal in California', check(signal(), CA));
+onCa('a 25 mph street timed for 32', 'must', 'CA 4F.17', (s) => { s.approaches[0].mph = 25; const [y] = kinematic(32, 80); s.phases[2].v85 = 32; s.phases[2].yellow = Math.ceil(y * 10) / 10; });
+onCa('a U-turn into those with a green arrow', 'must', 'CA 4F.01', (s) => { s.approaches[0].rightArrow = true; s.approaches.push({ ...s.approaches[0], heading: [-1, 0], rightArrow: false, uturn: true }); });
+onCa('an arm 16 ft up', 'should', 'CA 4D.09', (s) => { s.poles[0].arms[0].y = 16 * FT + 0.55; });
+onCa('no more time where people walk slowly', 'should', 'CA 4I.06', (s) => { s.slow = true; s.crosswalks[0].len = 3.4 * FT * (10 + s.phases[4].yellow + s.phases[4].red); });
+{
+	const s = signal();
+	s.poles[0].arms = [{ dir: [-1, 0], y: 6 }];
+	expect('the rules of Massachusetts stay there', check(s, CA).filter((f) => f.rule.startsWith('MA')));
+}
+const streetCa = (what, level, rule, change) => { const t = { ...town(), pack: { ...CA } }; change(t); expect(what, signs.check(t), level, rule); };
+expect('good streets in California', signs.check({ ...town(), pack: CA }));
+const walked = (t, k, paint) => { const l = t.net.nodes[0].legs[k]; l.e.ends[0].xw = [6.7, 9.8]; l.e.ends[0].stop = 11.05; l.e.ends[0].paint = paint; return l; };
+streetCa('a white crosswalk beside a school', 'must', 'CA 7C.01', (t) => { t.net.nodes[0].school = true; walked(t, 0, undefined); });
+streetCa('a yellow one that nothing stops traffic for', 'must', 'CA 7B.03', (t) => { t.net.nodes[0].school = true; walked(t, 1, 'paint_yellow').stops = false; });
+streetCa('lines of a crosswalk 11.8 in wide', 'must', 'CA 7C.01', (t) => { t.pack.walkLine = 0.3; });
+streetCa('a stop line at the track 23.6 in wide', 'must', 'CA 8C.03', (t) => { t.pack.railStop = 0.6; });
+streetCa('a STOP sign at gates', 'must', 'CA 8B.04', (t) => { t.crossings[0].e = t.net.edges[0]; t.signs.push({ ...t.signs.find((q) => q.code === 'R1-1'), e: t.net.edges[0], s: 192 }); });
+{
+	// The signs of so fast a street are another matter.
+	const t = { ...town(), pack: CA }, l = walked(t, 1, undefined);
+	l.stops = false; l.e.vol = 20000; l.e.sec.mph = 45; l.e.sec.n = 3;
+	expect('a crosswalk across a fast, wide, busy street', signs.check(t).filter((f) => f.rule.startsWith('CA')), 'should', 'CA 3C.02');
+}
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

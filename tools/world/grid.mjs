@@ -16,7 +16,7 @@ export function findYards({ net, want, lot, width, roadY, HT, HR, NG, STEP, HALF
 	for (const w of want) {
 		let best = null;
 		for (const e of net.edges) {
-			if (e.cls === 'ramp' || e.rail || e.len < 70 || ['downtown', 'mill'].includes(e.district)) continue;
+			if (e.cls === 'ramp' || e.cls === 'alley' || e.rail || e.len < 70 || ['downtown', 'mill'].includes(e.district)) continue;
 			for (const side of [1, -1]) for (let s = (e.ends[0].cut || 0) + 26; s < e.len - (e.ends[1].cut || 0) - 26; s += 5) {
 				const p = e.path.at(s), far = dist(p, w.near) / 260;
 				if (far > 9 || (best && far > best.cost)) continue;
