@@ -598,9 +598,6 @@ func hand_in() -> void:
 func _work(delta: float) -> void:
 	if bus == null or not is_instance_valid(bus):
 		return
-	var list: Array = game.main.traffic.obstacles
-	for z: float in [-bus.half() + 1.3, 0.0, bus.half() - 1.3]:
-		list.append([bus.global_transform * Vector3(0, 0, z), 1.35, absf(bus.speed) < 0.3])
 	if active.is_empty():
 		return
 	if bus.driver:

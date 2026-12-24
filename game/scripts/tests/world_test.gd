@@ -48,6 +48,8 @@ func _ready() -> void:
 	_own_light()
 	_cuts_in()
 	_seen_by_loops()
+	_well_back()
+	_waits_too()
 	_flow()
 	_closed_block()
 	await _others()
@@ -426,6 +428,89 @@ func _seen_by_loops() -> void:
 			beside += int(traffic._player_over(s, l, l.length + q.at, q.len))
 	traffic.wheels.clear()
 	check(tried > 50 and seen == tried and beside == 0, "detectors see a player who waits: %d of %d, and %d from the next lane" % [seen, tried, beside])
+
+
+## Somebody who stops well short of the line, with nobody else in the street, gets a green within one cycle at any signal.
+func _well_back() -> void:
+	var tried := 0
+	var late := PackedStringArray()
+	var slowest := 0.0
+	var since := Time.get_ticks_msec()
+	for s: SignalSite in signals.sites:
+		# No train either: one that an earlier test has left on a crossing keeps its street closed.
+		var train: bool = not s.rail.is_empty() and s.rail.call
+		if train:
+			s.rail.call = false
+		s.ctl.power_up()
+		for q in s.ctl.detectors:
+			q.seen = false
+		for i in 600:
+			s.tick()
+		var most := 0.0
+		for p in range(1, 9):
+			if s.ctl.prog.in_use[p]:
+				most += float(s.ctl.prog.max1[p]) + float(s.ctl.prog.yellow[p]) + float(s.ctl.prog.red[p])
+		most = maxf(most, s.ctl.cycle)
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				var l := traffic.lane(int(x.id))
+				if l.length < 25.0 or l.ap == null or l.ap.is_empty():
+					continue
+				var at: Array = traffic.along(l.pts, l.cum, l.length - 12.0 - 3.6)
+				traffic.wheels.assign([at[0], (at[1] as Vector3) * 3.6])
+				tried += 1
+				var secs := 0.0
+				while secs < most + 1.0 and s.aspect(l.ap, l.is_left) not in ["G", "GA", "FY"]:
+					traffic._sense(s)
+					s.tick()
+					secs += 0.1
+				slowest = maxf(slowest, secs)
+				if secs > most:
+					late.append("%s, %s %s" % [s.d.name, a.bound, x.mv])
+				# It drives off, and the signal goes back to rest.
+				traffic.wheels.clear()
+				for i in 300:
+					traffic._sense(s)
+					s.tick()
+		if train:
+			s.rail.call = true
+	print("  12 m back from the line: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
+	check(tried > 200 and late.is_empty(), "whoever waits 12 m back from the line gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
+
+
+## Others go round a player who has parked in the street, but not round one who waits there as they do themselves.
+func _waits_too() -> void:
+	var bad := PackedStringArray()
+	var tried := 0
+	for s: SignalSite in signals.sites.slice(0, 60):
+		var l: Traffic.Lane = null
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				if l == null and traffic.lane(int(x.id)).length > 90.0 and traffic.lane(int(x.id)).cars.is_empty():
+					l = traffic.lane(int(x.id))
+		if l == null:
+			continue
+		tried += 1
+		traffic.focus = s.at
+		traffic._find_near()
+		var way := (l.pts[-1] - l.pts[-2]).normalized()
+		for q: Array in [["at the line", l.length - 7.0, 0.0, 5.0, true], ["out in the junction", l.length, 8.0, 5.0, true], ["behind a queue that has gone", l.length - 70.0, 0.0, 3.0, true], ["parked", l.length - 70.0, 0.0, 10.0, false]]:
+			var at: Array = traffic.along(l.pts, l.cum, q[1])
+			traffic.moved(0)
+			var waits := false
+			for i in int(q[3] * 10.0):
+				waits = traffic.in_line(0, at[0] + way * q[2], (at[1] as Vector3) * 6.1, 0.0, 0.1)
+			if waits != q[4]:
+				bad.append("%s, %s" % [s.d.name, q[0]])
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				var o := traffic.lane(int(x.id))
+				if o.length > 25.0:
+					var here: Array = traffic.along(o.pts, o.cum, o.length - 7.0)
+					if traffic._where(here[0], (here[1] as Vector3) * 6.1)[0] != o:
+						bad.append("%s, %s %s is not known" % [s.d.name, a.bound, x.mv])
+	traffic.moved(0)
+	check(tried > 20 and bad.is_empty(), "others wait behind a player who waits, and go round one who has parked: %d of %d signals: %s" % [bad.size(), tried, bad.slice(0, 6)])
 
 
 ## A whole block is closed past a busy signal: drivers turn off, and nobody stands there for ever.

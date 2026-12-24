@@ -628,7 +628,7 @@ func _time_ped(r: int, p: int) -> void:
 		return
 	ped_t[p] += TICK
 	if ped[p] == WALK and ped_t[p] >= prog.walk[p] - 0.01:
-		var rest: bool = prog.rest_walk[p] and not _conflicting_call(p) and not manual
+		var rest: bool = prog.rest_walk[p] and not _conflicting_call(p) and not manual and not _left_owed()
 		# In step with its neighbours, the walk has to be over and cleared by the time the side street may go.
 		if not _free() and p in prog.coordinated and cycle - lc <= prog.ped_clear[p] + 0.5:
 			rest = false
@@ -734,6 +734,29 @@ func _other_group() -> int:
 	return -1
 
 
+## Why a ring may be cleared together with the other one, for a left turn that is not gone back to by itself, or 0. The green
+## that could go on beside that turn has nobody waiting against it, and still has to end, or the turn would wait for ever.
+func _may_clear(r: int) -> int:
+	var why := _ready(r)
+	if why > 0 or iv[r] != GREEN or manual or pre > 0 or rail_st != NO_TRAIN:
+		return why
+	var p := phase[r]
+	if green_t[r] < _initial(p) - 0.01 or ped[p] != DONT_WALK or _conflicting_call(p):
+		return 0
+	why = _due(r, p)
+	return why if why > 0 else (2 if green_t[r] >= _max(p) - 0.01 else 0)
+
+
+## Whether a left turn waits on this side that both directions have to be cleared for.
+func _left_owed() -> bool:
+	for r in 2:
+		if iv[r] == GREEN:
+			var b := _earlier(r)
+			if b > 0 and prog.no_backup[b]:
+				return true
+	return false
+
+
 func _resolve() -> void:
 	var cross := _other_group()
 	# The officer's button steps through the streets, but never to the one a train has closed.
@@ -755,12 +778,12 @@ func _resolve() -> void:
 					# turning on yellow: clear everything, then start this side of the barrier again.
 					var all_ready := true
 					for x in 2:
-						all_ready = all_ready and _ready(x) > 0
+						all_ready = all_ready and _may_clear(x) > 0
 					if all_ready:
 						pending = group
 						for x in 2:
 							if iv[x] == GREEN:
-								_end(x, 0, _ready(x))
+								_end(x, 0, _may_clear(x))
 							elif iv[x] == IDLE:
 								at_barrier[x] = true
 				elif b > 0:

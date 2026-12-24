@@ -83,6 +83,11 @@ func facing() -> Vector3:
 	return -(truck_at if driving else _walk.goal).basis.z
 
 
+## From the middle of what they drive to either end.
+func half() -> float:
+	return 6.1 if _kind == "city_bus" else 3.6
+
+
 func pose(p: Array) -> void:
 	_to = p[0]
 	_walk.aim(Transform3D(Basis(Vector3.UP, p[1]), _to))

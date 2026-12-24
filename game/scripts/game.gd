@@ -732,26 +732,31 @@ func _process(delta: float) -> void:
 	if player.truck == null and player.bike == null and player.perch.is_empty() and not main.metro.under:
 		list.append([p, 0.5])
 	list.append_array(bikes.obstacles())
-	for z: float in [-2.4, 0.0, 2.4]:
-		list.append([truck.global_transform * Vector3(0, 0, z), 1.25, absf(truck.speed) < 0.3])
+	var long: float = truck.half() if truck is CityBus else 3.6
+	var working: bool = truck.cones or truck is CityBus and truck.sys.hazards
+	var stands: bool = absf(truck.speed) < 0.3 and not (player.truck and not working and main.traffic.in_line(0, truck.global_position, -truck.global_basis.z * long, truck.speed, delta))
+	if not player.truck:
+		main.traffic.moved(0)
+	for z: float in Traffic.spread(long):
+		list.append([truck.global_transform * Vector3(0, 0, z), 1.35 if truck is CityBus else 1.25, stands])
 	list.append_array(crashes.obstacles())
-	list.append_array(Party.obstacles())
+	list.append_array(Party.obstacles(delta))
 	list.append_array(FuelGuests.obstacles())
 	list.append_array(main.dress.turnout.obstacles())
 	main.traffic.obstacles = list
 	main.traffic.driven.clear()
 	main.traffic.wheels.clear()
 	if player.truck:
-		main.traffic.wheels.append_array([truck.global_position, -truck.global_basis.z * (truck.half() if truck is CityBus else 3.6)])
+		main.traffic.wheels.append_array([truck.global_position, -truck.global_basis.z * long])
 	for m: Mate in Party.mates.values():
 		if is_instance_valid(m) and m.driving:
-			main.traffic.wheels.append_array([m.truck_at.origin, -m.truck_at.basis.z.normalized() * 3.6])
+			main.traffic.wheels.append_array([m.truck_at.origin, -m.truck_at.basis.z.normalized() * m.half()])
 	# One that sets off is soon faster: others reckon with that. One that slows down counts for what it does.
 	var pace := maxf(truck.speed, 4.0) if player.truck and truck.speed > 0.3 and truck.speed >= _pace else (truck.speed if player.truck else 0.0)
 	_pace = truck.speed if player.truck else 0.0
 	if player.truck and absf(pace) > 1.5:
 		var ahead := -truck.global_basis.z
-		main.traffic.driven.append_array([truck.global_position, ahead * pace, ahead * (truck.half() if truck is CityBus else 3.6)])
+		main.traffic.driven.append_array([truck.global_position, ahead * pace, ahead * long])
 	if asked_at != Vector3.INF and Vector2(asked_at.x - p.x, asked_at.z - p.z).length() < 25.0:
 		asked_at = Vector3.INF
 	_weather_t -= delta
