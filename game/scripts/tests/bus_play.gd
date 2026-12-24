@@ -261,6 +261,7 @@ func obey(st: Dictionary, kind: String) -> void:
 			if st.act[0] == "drive_home" and once("home"):
 				await shot("bu_%s_empty" % kind)
 			await c.go_to(c.active)
+			_for = -1
 			await t.frames(4)
 			if st.act[0] == "drive_home":
 				var q := c.berth()
@@ -277,6 +278,7 @@ func obey(st: Dictionary, kind: String) -> void:
 					t.ok(b.speed > 1.0, "%s: it pulls out" % kind)
 					await shot("bu_%s_gate" % kind)
 				await c.go_to(c.active)
+				_for = -1
 				await t.frames(6)
 				return
 			await drive_to(i, kind)
@@ -290,8 +292,11 @@ func drive_to(i: int, kind: String) -> void:
 	var from := c.sheet.next
 	var secs := 0.0
 	var still := 0
-	pilot = null
-	_way = []
+	# On the way to the same stop still, it keeps to its line, also in the middle of a junction.
+	if _for != i:
+		pilot = null
+		_way = []
+	_for = i
 	# So long that only a bus that is stuck takes longer: a detour of two kilometers has a lot of corners and lights.
 	var limit := 600.0
 	while secs < limit:
@@ -301,7 +306,7 @@ func drive_to(i: int, kind: String) -> void:
 			break
 		if c.path.is_empty() or c.watch.lane == null:
 			# In the middle of a junction it goes on along its line.
-			if pilot == null or b.speed == 0.0 and secs > 60.0:
+			if pilot == null:
 				_give("forward", "back", 0.0)
 				continue
 		var now := c.path.map(func(g: Array) -> int: return TransitNet.key(g))
@@ -412,6 +417,7 @@ func _crossing() -> bool:
 
 
 var _faced := 0.0
+var _for := -1                       # the stop it is on its way to
 var _let := 0.0                      # seconds it has stood waiting for a gap to pull out into
 
 ## The back of whoever is in front.
@@ -449,6 +455,13 @@ func _ahead() -> float:
 			out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5)
 			_faced += 1.0 / 60.0 if b.speed == 0.0 else 0.0
 			met = true
+		# Somebody on a way across who will be in front in a moment.
+		if not a.link.is_empty() and a.v > 1.0 and far > -2.0 and far < 26.0 and absf(a.dir.dot(-b.global_basis.z)) < 0.8:
+			for t_: float in [0.5, 1.0, 1.6]:
+				var p := b.global_basis.inverse() * (a.pos + a.dir * a.v * t_ - b.global_position)
+				var f := -p.z + b.rig.nose()
+				if absf(p.x) < 2.6 and f > 0.0 and f < 22.0:
+					out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + maxf(0.0, f - 4.0))
 	if not met:
 		_faced = maxf(0.0, _faced - 1.0 / 60.0)
 	return out
