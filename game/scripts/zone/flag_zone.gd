@@ -28,11 +28,14 @@ class Rule:
 	var held_ := 0.0                 # for how long
 	var rate := 0.0                  # extra cars a minute
 	var other: Rule
+	var pocket := -1                 # a turn lane in the middle beside this one, which the others drive over as well
+	var shift := 0.0                 # what a place in it is short of the same place in this lane
 	# What is seen of the cars.
 	var queue := 0
 	var near := 0                    # rolling up to it
 	var inside := 0
 	var past := 0                    # through, and waiting at the next corner: no more are sent than get away there
+	var asks := 0.0                  # somebody waits before the corner behind it
 	var full := false                # no room past it for one more: it would have to stop in the shared lane
 	var wait := 0.0                  # of the one in front
 	var worst := 0.0
@@ -46,6 +49,13 @@ class Rule:
 
 	func over(s: float) -> bool:
 		return s > a and s < b
+
+	## Whether a car is over to the side here, or on its way there. Before the line only when the lane is theirs.
+	func swings(c: Traffic.Car) -> bool:
+		return over(c.s) and (c.s > hold or let.has(c.uid) or own and not other.own and other.let.is_empty())
+
+	func at(c: Traffic.Car) -> float:
+		return c.s if pocket < 0 or c.lane != pocket else c.s + shift
 
 	## Just before it swings out, and just after: straight in its lane, whatever stands there.
 	func beside(s: float) -> bool:
@@ -66,10 +76,11 @@ class Rule:
 
 	## After a car has moved: back to the line with one that may not be past it.
 	func keep(c: Traffic.Car) -> void:
-		if not flagged or c.s <= hold + 0.4 or c.s - c.length >= out or enter(c):
+		var s := at(c)
+		if not flagged or s <= hold + 0.4 or s - c.length >= out or enter(c):
 			return
-		if c.s - hold < 0.4 + maxf(1.0, c.v * Traffic.STEP * 2.0):
-			c.s = hold + 0.4
+		if s - hold < 0.4 + maxf(1.0, c.v * Traffic.STEP * 2.0) and s - c.s < hold:
+			c.s = hold + 0.4 - s + c.s
 			c.v = 0.0
 		else:
 			let[c.uid] = true        # it was there before, or came from another lane
@@ -80,25 +91,32 @@ class Rule:
 	func stands(c: Traffic.Car) -> bool:
 		return early.has(c.uid) and not other.let.is_empty()
 
-	## How far ahead a driver has to stop, or a great many.
-	func gap(c: Traffic.Car) -> float:
+	## Whether nobody may come in this way just now. One who asks from beyond the corner is waited for like those in line.
+	func shut() -> bool:
+		if not flagged or not (stop or other.own or other.inside > 0 or not other.let.is_empty()):
+			return false
+		asks = 1.0
+		return true
+
+	## How far ahead a driver has to stop, or a great many. `s` is where it is, below zero for one still in the junction.
+	func gap(c: Traffic.Car, s: float) -> float:
 		if not flagged:
 			return 999.0
 		if stands(c):
 			return 0.0
-		var left := hold - c.s
+		var left := hold - s
 		if left < -0.5 or left > 120.0:
 			return 999.0
 		if stop:
 			# Too late for them: the one behind stops.
-			if late(c) and not other.own and other.inside == 0 and other.let.is_empty():
+			if late(c, s) and not other.own and other.inside == 0 and other.let.is_empty():
 				own = true
 				return 999.0
 			return maxf(left, 0.0)
 		# One lane, one way at a time. Who comes to it when it is empty takes it, and the others wait for the last of them.
-		if own and (other.queue > 0 and held_ > 25.0 or other.siren and not siren) and (turns or not other.stop) and not late(c):
+		if own and (other.queue > 0 and held_ > 25.0 or other.siren and not siren) and (turns or not other.stop) and not late(c, s):
 			return maxf(left, 0.0)
-		if other.own or other.inside > 0 or not other.let.is_empty() or full and not late(c) and not c.beacon:
+		if other.own or other.inside > 0 or not other.let.is_empty() or full and not late(c, s) and not c.beacon:
 			return maxf(left, 0.0)
 		if not own and left < 45.0:
 			own = true
@@ -108,11 +126,11 @@ class Rule:
 		return 999.0
 
 	## Too close and too fast to stop any more: as good as inside.
-	func late(c: Traffic.Car) -> bool:
-		var left := hold - c.s
+	func late(c: Traffic.Car, s: float) -> bool:
+		var left := hold - s
 		return c.v > 4.0 and left > -0.6 and left < c.v * c.v / (8.0 * maxf(c.grip, 0.3)) - 1.0
 
-	func look(l: Traffic.Lane, dt: float) -> void:
+	func look(l: Traffic.Lane, dt: float, beside_: Array = [], coming := 0) -> void:
 		t += dt
 		held_ += dt
 		queue = 0
@@ -124,25 +142,30 @@ class Rule:
 		var sent := 0
 		var newest: Traffic.Car = null
 		var in_ := {}
-		for c: Traffic.Car in l.cars:
-			if c.s > hold - 0.4 and (c.s > hold + 0.6 or not stop and c.v > 0.5):
+		for c: Traffic.Car in l.cars if beside_.is_empty() else l.cars + beside_:
+			var s := at(c)
+			if s > hold - 0.4 and (s > hold + 0.6 or not stop and c.v > 0.5):
 				sent += 1
 				room -= c.length + 2.6
-			if c.s > hold + 0.6 or let.has(c.uid):
-				if c.s - c.length < out:
+			if s > hold + 0.6 or let.has(c.uid):
+				if s - c.length < out:
 					in_[c.uid] = true
 					inside += 1
 					newest = c
 				elif c.v < 3.0:
 					past += 1
-			elif late(c) and (own or stop and not other.own):
+			elif late(c, s) and (own or stop and not other.own):
 				inside += 1
-			elif c.v < 1.2 and hold - c.s < 8.0 + queue * 9.5:
+			elif c.v < 1.2 and hold - s < 8.0 + queue * 9.5:
 				queue += 1
-			elif hold - c.s < 90.0:
+			elif hold - s < 90.0:
 				near += 1
-			if c.beacon and c.s < hold + 0.6 and hold - c.s < 70.0:
+			if c.beacon and s < hold + 0.6 and hold - s < 70.0:
 				siren = true
+		inside += coming             # out of the junction there is no line left for them to wait at
+		if asks > 0.0:
+			asks -= dt
+			queue = maxi(queue, 1)
 		full = room < 8.0 and sent >= 2
 		let = in_
 		if other.let.is_empty() or let.is_empty():
@@ -269,12 +292,14 @@ static func join(traffic: Traffic, key: String, f: FlagZone) -> void:
 	traffic.flags[key] = f
 	for r in f.rules:
 		traffic.rules[r.lane] = r
+		if r.pocket >= 0:
+			traffic.rules[r.pocket] = r
 	# Whoever is in there already. Those whose own lane it is go first, and the others stand until they are by.
 	for i in [1, 0]:
 		var r := f.rules[i]
 		if r.flagged:
-			for c: Traffic.Car in traffic.lane(r.lane).cars:
-				if c.s > r.hold + 0.4 and c.s - c.length < r.out:
+			for c: Traffic.Car in traffic.lane(r.lane).cars + (traffic.lane(r.pocket).cars if r.pocket >= 0 else []):
+				if r.at(c) > r.hold + 0.4 and r.at(c) - c.length < r.out:
 					r.let[c.uid] = true
 					if i == 0 and not r.other.let.is_empty():
 						r.early[c.uid] = true
@@ -289,6 +314,8 @@ static func part(traffic: Traffic, key: String) -> void:
 	for r in f.rules:
 		if traffic.rules.get(r.lane) == r:
 			traffic.rules.erase(r.lane)
+		if r.pocket >= 0 and traffic.rules.get(r.pocket) == r:
+			traffic.rules.erase(r.pocket)
 
 
 static func describe(c: Traffic.Car) -> String:
@@ -310,7 +337,7 @@ static func describe(c: Traffic.Car) -> String:
 func step(traffic: Traffic, dt: float) -> void:
 	for i in 2:
 		var r := rules[i]
-		r.look(traffic.lane(r.lane), dt)
+		r.look(traffic.lane(r.lane), dt, traffic.lane(r.pocket).cars if r.pocket >= 0 else [], traffic.turning_into(r.lane) if r.flagged and r.turns and r.hold < 8.0 else 0)
 		if r.rate > 0.0:
 			r.next -= dt
 			if r.next <= 0.0:

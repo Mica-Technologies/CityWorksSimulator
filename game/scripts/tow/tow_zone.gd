@@ -60,6 +60,8 @@ func share(yes: bool) -> void:
 		if _next:
 			_part()
 		return
+	if turns:
+		_fit()
 	if turns or many or index < 0:
 		return
 	if _next == null:
@@ -67,7 +69,7 @@ func share(yes: bool) -> void:
 	if _next == null:
 		index = -1                       # this street has no such lanes
 		return
-	var within := _next.rules.map(func(r: FlagZone.Rule) -> Array: return traffic.lane(r.lane).cars.filter(func(c: Traffic.Car) -> bool: return (c.s > r.hold + 0.6 or r.late(c)) and c.s - c.length < r.out))
+	var within := _next.rules.map(func(r: FlagZone.Rule) -> Array: return (traffic.lane(r.lane).cars + (traffic.lane(r.pocket).cars if r.pocket >= 0 else [])).filter(func(c: Traffic.Car) -> bool: return (r.at(c) > r.hold + 0.6 or r.late(c, r.at(c))) and r.at(c) - c.length < r.out))
 	var b := _next.rules[1]
 	if not within[0].is_empty() and not within[1].is_empty():
 		if within[0].any(func(c: Traffic.Car) -> bool: return c.pos.distance_to(traffic.focus) < 90.0):
@@ -83,6 +85,31 @@ func share(yes: bool) -> void:
 	_next.rules[0].own = not b.own and not within[0].is_empty()
 	turns = _next
 	FlagZone.join(traffic, "%s%d" % [KEY, index], turns)
+
+
+## Far enough over for what really stands there: the truck backs up, and what it hauls comes round.
+func _fit() -> void:
+	var r := turns.rules[0]
+	if not r.flagged:
+		return
+	var o_ := turns.rules[1]
+	var l := traffic.lane(r.lane)
+	for o: Array in traffic.obstacles:
+		if o.size() < 3 or not o[2] or (o[0] as Vector3).distance_squared_to(l.pts[0]) > 90000.0:
+			continue
+		var s := FlagZone.along(l, o[0])
+		if s < r.a or s > r.out + 12.0:
+			continue
+		var at: Array = Traffic.along(l.pts, l.cum, s)
+		var x: float = (o[0] - at[0]).dot(Vector3(-at[1].z, 0, at[1].x))
+		if absf(x) < 3.0:
+			r.lat = clampf(x - float(o[1]) - 1.2, -4.6, r.lat)
+			if s + float(o[1]) + 6.0 > r.b:
+				# It stands farther on than the cones say: the others wait farther back as well.
+				var more := s + float(o[1]) + 6.0 - r.b
+				r.b += more
+				r.out += more
+				o_.hold = maxf(3.0, o_.hold - more)
 
 
 func _part() -> void:
@@ -113,13 +140,24 @@ func _rule() -> FlagZone:
 	var here := func(l: Traffic.Lane, s: float) -> float: return FlagZone.along(l, spot(world, edge, s, 0.0))
 	var half := absf(TowTrade.along(edge, Traffic.along(la.pts, la.cum, here.call(la, mid))[0]).y)
 	a.lat = minf(0.0, middle - CLEAR - half)
-	a.flagged = half + a.lat < 1.2       # else there is room on this side of the line
+	# Those who wait to turn left stand in the middle, right where the others go by. So does a second lane that begins there.
+	var near := -2.0                     # the middle of the nearest lane of those who come the other way
+	var mid_lane := -1
+	for id: int in traffic._of_edge.get(index * 2 + (0 if -side > 0.0 else 1), []):
+		var x := TowTrade.along(edge, traffic.lane(id).pts[-1]).y * side
+		if id != b.lane and x > near and not traffic.rules.has(id):
+			near = x
+			mid_lane = id
+	a.flagged = half + a.lat < maxf(1.2, near + 2.2)       # else there is room on this side of the line
+	if a.flagged and mid_lane >= 0:
+		b.pocket = mid_lane
+		b.shift = lb.length - traffic.lane(mid_lane).length
 	b.flagged = a.flagged
 	a.hold = maxf(3.0, here.call(la, first - side * 9.0))
-	a.a = a.hold + 0.5
-	a.b = here.call(la, to + side * 1.0)
-	a.out = here.call(la, to + side * 9.0)
-	b.hold = maxf(3.0, here.call(lb, to + side * 12.0))
+	a.a = a.hold + 0.5 if a.hold > 6.0 else -1.0        # right behind a corner they come out of it already over
+	a.b = here.call(la, to + side * 6.0)            # by with its tail before it comes back
+	a.out = here.call(la, to + side * 14.0)
+	b.hold = maxf(3.0, here.call(lb, to + side * 17.0))
 	b.out = here.call(lb, first - side * 9.0)
 	for r in f.rules:
 		r.turns = true
