@@ -325,11 +325,14 @@ static func _commit(kits: Array) -> ArrayMesh:
 		for key: String in q[0]:
 			var st: SurfaceTool = q[0][key]
 			st.generate_normals()
-			var part := ArrayMesh.new()
-			Vehicles.finish(st, part)
-			var a := part.surface_get_arrays(0)
-			var to: Array = sums.get_or_add("lamp" if key == "lens" else "flat", [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedVector2Array()])
+			var a := Vehicles.arrays(st)
+			var to: Array = sums.get_or_add("lamp" if key == "lens" else "flat", [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedVector2Array(), PackedInt32Array()])
 			var tone: Array = TONES.get(key, [1.0, 1.0, 1.0, 0.4])
+			var from: int = to[0].size()
+			var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+			for i in ix.size():
+				ix[i] += from
+			to[4] = (to[4] as PackedInt32Array) + ix
 			to[0] = (to[0] as PackedVector3Array) + by * (a[Mesh.ARRAY_VERTEX] as PackedVector3Array)
 			to[1] = (to[1] as PackedVector3Array) + Transform3D(by.basis, Vector3.ZERO) * (a[Mesh.ARRAY_NORMAL] as PackedVector3Array)
 			var uv := PackedVector2Array()
@@ -346,6 +349,7 @@ static func _commit(kits: Array) -> ArrayMesh:
 		a[Mesh.ARRAY_NORMAL] = sums[name][1]
 		a[Mesh.ARRAY_TEX_UV] = sums[name][2]
 		a[Mesh.ARRAY_TEX_UV2] = sums[name][3]
+		a[Mesh.ARRAY_INDEX] = sums[name][4]
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		m.surface_set_material(m.get_surface_count() - 1, Mats.of(name))
 	return m

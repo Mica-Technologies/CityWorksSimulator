@@ -36,6 +36,7 @@ static func stand(net_: CellNet, id: String) -> CellArt:
 	a._mast()
 	a._rf_sign()
 	a.refresh()
+	a._rest(true)
 	return a
 
 
@@ -548,7 +549,9 @@ func _process(delta: float) -> void:
 		return
 	var d := cam.global_position.distance_to(to_global(Vector3(3.9, 1.0, 0.75)))
 	_spin = d < 8.0 and _nodes.cab_r.rotation.y != 0.0
-	if d < 40.0 or absf(cam.global_position.y - site.pos.y) > 8.0 and d < 60.0:
+	var near := d < 40.0 or absf(cam.global_position.y - site.pos.y) > 8.0 and d < 60.0
+	_rest(not near)
+	if near:
 		refresh()
 
 

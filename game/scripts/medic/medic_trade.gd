@@ -385,6 +385,18 @@ func dark_between(a: Vector3, b: Vector3) -> int:
 		return s.cab.mode == Cabinet.DARK and Vector2(p.x - s.at.x, p.z - s.at.z).length() < 130.0).size()
 
 
+## A building is reached at its lot, however far inside the patient is.
+func far(j: Dictionary) -> float:
+	if j.has("place") and not (is_same(j, active) and active.info.get("stage", "") in ["aboard", "there", "given"]):
+		return j.place.gap(game.player.global_position)
+	return super(j)
+
+
+## How near counts as there: the street in front of a lot, or a walk from the place itself.
+func close_by(j: Dictionary) -> float:
+	return 20.0 if j.has("place") else 45.0
+
+
 func go_to(j: Dictionary) -> void:
 	if j.kind == "rig":
 		await game.go_to_base(true)
@@ -395,7 +407,11 @@ func go_to(j: Dictionary) -> void:
 	if not game.player.perch.is_empty():
 		climb_out()
 	var slow := dark_between(game.where(), spot(j).at)
-	await super(j)
+	# Into the lot of a building: from the street it can be a long way to carry everything.
+	if j.has("place"):
+		await game.visit(j.place, true)
+	else:
+		await super(j)
 	if slow > 0:
 		pass_(slow * 1.4)
 		GameState.toast.emit("%d signal%s on the way %s dark. That cost you time." % [slow, "" if slow == 1 else "s", "was" if slow == 1 else "were"], "warn")
