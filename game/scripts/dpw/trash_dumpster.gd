@@ -140,7 +140,8 @@ func _stow() -> void:
 func ride(t: Transform3D) -> void:
 	global_transform = t * _hold
 	if _pile and _pile.awake and global_basis.y.y > 0.5:
-		_pile.step(1.0 / 60.0)
+		for i in 2:
+			_pile.step(1.0 / 60.0)
 	var over := global_basis.y.y
 	for n in _lids:
 		n.rotation.x = clampf(remap(over, 0.2, -0.6, 0.0, 2.2), 0.0, 2.2)
@@ -155,6 +156,11 @@ func set_down() -> void:
 
 ## Empties it bit by bit: see TrashCart.let_go().
 func let_go() -> Array:
+	if _pile:
+		# What does not go under the lids is one of those that nobody sees.
+		for q in _pile.bodies:
+			if q.p.y + q.reach(Vector3.UP) > 0.14 + float(YARDS[yards][2]):
+				q.node.visible = false
 	var seen := _pile.bodies.map(func(q: TrashPile.Body) -> Node3D: return q.node) if _pile else []
 	_pile = null
 	var out := []

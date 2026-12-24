@@ -107,10 +107,27 @@ func _route() -> void:
 	if t.driver == null and not h.busy() and far > 24.0:
 		_add("in", false, ["use"], "Get in and drive to %s." % s.address, "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
 		return
+	if t.p.type != "rear" and t.driver != null and h.item == null and h.cart == null and _full(k):
+		return
 	match t.p.type:
 		"rear": _by_hand(s, far, h)
 		"side": _by_arm(s, h)
 		"front": _by_forks(s)
+
+
+## The other two are packed from the cab: before the next one is picked up, or with it hanging over a full hopper.
+func _full(k: Packer) -> bool:
+	var t := san().truck
+	var box: Node3D = t.dumpster if t.dumpster else t.cart
+	var hangs: bool = is_instance_valid(box) and not box.things.is_empty()
+	if box and not hangs or (k.cycle != "pack" and not k.no_room(k.coming if hangs else 0.0)):
+		return false
+	_pump(true, "It pumps the oil that moves the plate.")
+	if t.dumpster:
+		_add("up", k.arms > 0.92, ["key", "arms", 1], "Arms up, all the way.", "Look up first. Wires are what these trucks snag.")
+	_add("pack", k.cycle == "pack", ["key", "pack"], "Run the packer before you tip any more in.", "The hopper is full. Another load would come over the edge.")
+	_add("packing", false, ["wait", "Watch it work"], "Let the cycle finish.", "The plate pushes it all into the body.")
+	return true
 
 
 func _by_hand(s: Dictionary, far: float, h: TrashHands) -> void:

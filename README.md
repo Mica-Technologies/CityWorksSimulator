@@ -102,10 +102,10 @@ Nobody has run it on a modest computer yet, so this is part measurement and part
 
 | | |
 |---|---|
-| Measured, on an Apple M5 Pro | the game holds up to 3.3 GB of memory on Low, 3.6 GB on Medium and 4.3 GB on High, graphics memory with it |
+| Measured, on an Apple M5 Pro | the game holds up to 3.6 GB of memory on Low, 3.7 GB on Medium and 4.4 GB on High after a long tour of the city. That includes graphics memory: up to 0.9, 1.2 and 1.7 GB |
 | Estimate for 1080p on Low | a graphics chip of about 2020 (Iris Xe, Vega 8, M1) and four cores |
 | Estimate for 1440p on High | an RTX 2060, RX 5600 XT or M1 Pro, and six cores |
-| Memory in the computer | 16 GB to be safe. 8 GB is what we aim for, but it hasn't been tried and is probably too little today |
+| Memory in the computer | 16 GB to be safe. On Low, 8 GB may be enough with nothing else large open, but nobody has tried it |
 
 [docs/performance.md](docs/performance.md) has all the numbers and how to take your own.
 
@@ -199,7 +199,7 @@ If others can't find the host, let the game through the host's firewall on priva
 - There is no release to download, and four of the automatic tests fail on GitHub.
 - Some of the newest work has only been tested without a window, and playing together hasn't been tried on two real computers.
 - In most trades a call you leave half done starts over when you come back. Your career is always kept.
-- Low and High use more graphics memory than they should.
+- Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
 
 [docs/roadmap.md](docs/roadmap.md) has the whole list.
 

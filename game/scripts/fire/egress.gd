@@ -165,7 +165,7 @@ func own() -> Array:
 
 
 func mains(u: Unit) -> bool:
-	return place.fire.power_on and breaker and (u.hot or lights)
+	return place.fire != null and place.fire.power_on and breaker and (u.hot or lights)
 
 
 # ---------------------------------------------------------------- time

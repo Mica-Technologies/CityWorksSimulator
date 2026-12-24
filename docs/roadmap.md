@@ -26,9 +26,9 @@ There is no release yet. `next` is where work comes together, and `main` follows
   | `utilities` | squares of the map were made while the street lights changed |
 
 - **The recovery operator's crash call** gets stuck in a window when the cones go out (`--auto=tow`).
-- **Memory.** Low and High hold more video memory than they should, and 8 GB of memory is probably too little.
+- **Memory.** Video memory stays within its budget on a round of the buildings, and ends a little over it on Low and High after a
+  dozen trades in one game. Whether 8 GB of memory is enough on Low has not been tried.
   [performance.md](performance.md) has the numbers.
-- **Trash can fall outside the truck.** What drops into the hopper sometimes goes over the left edge.
 - **Cars drive through some obstacles** other than the ones they are told of. They no longer drive through each other.
 - **A call left half done starts over** in most trades. Only signals, power, water, the road crew, radio and cell take it up
   where it was, and none does while playing together.
@@ -52,7 +52,8 @@ And these have no test that can answer for them:
 - **Work zones:** no pilot car.
 - **Dispatcher:** most of the crews the computer sends exist on the console only. Nobody sees them in the street, and what
   they mend was never broken there.
-- **Fuel:** traffic drives past the stations and never stops at one.
+- **Fuel:** drivers at the pumps stay in their cars, other players don't see a hose, and in a shared company cars visit
+  only the stations near the host.
 - **Playing together:** you see another player's work but can't share every step of it. You can fix their valve or their radio
   site, not roll their asphalt.
 
