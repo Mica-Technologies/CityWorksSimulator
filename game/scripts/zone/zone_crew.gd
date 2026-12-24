@@ -119,6 +119,26 @@ func marks() -> Array:
 
 # ---------------------------------------------------------------- finding work
 
+## Other trades who work beside a street, and what they are called in a request.
+const ASKERS := {"water": "The water crew", "power": "The line crew", "cell": "The cell technician"}
+
+
+## Now and then the work is for a call another trade has open, where that is beside a street.
+func fill(near := Vector3.ZERO, count := 3) -> void:
+	if not practice and not Party.helps() and open.size() < count and level() >= int(KINDS.shoulder[4]) and not open.any(func(j: Dictionary) -> bool: return j.kind == "shoulder"):
+		var wants := []
+		for k: String in ASKERS:
+			if game.crews.has(k):
+				for j: Dictionary in game.crews[k].open:
+					var s: Dictionary = game.crews[k].spot(j)
+					if s.name != "":
+						wants.append([s.at, ASKERS[k]])
+		if not wants.is_empty() and _rng.randf() < 0.5:
+			var q: Array = wants[_rng.randi() % wants.size()]
+			request(q[0], q[1])
+	super(near, count)
+
+
 ## Another trade wants a zone where it is about to work: puts it on this crew's list. {} when nothing there fits.
 func request(at: Vector3, who: String) -> Dictionary:
 	_wanted_at = at

@@ -390,6 +390,20 @@ func _zone() -> void:
 		got = got or not j.is_empty()
 	ok(got, "another crew can ask for one")
 	c.open.clear()
+	var had: Array = game.crews.water.open.duplicate()
+	var was := c.practice
+	c.practice = false
+	got = false
+	for i in 60:
+		var e: Dictionary = game.main.world.net.edges[(i * 97) % game.main.world.net.edges.size()]
+		game.crews.water.open.assign([{"kind": "x", "spot": "Here", "at": Vector3(e.pts[0], 0, e.pts[1])}])
+		c.open.clear()
+		c.fill(Vector3.ZERO, 1)
+		got = got or c.open.any(func(j: Dictionary) -> bool: return str(j.text).begins_with("The water crew"))
+	c.practice = was
+	ok(got, "and now and then one has, for a call it has open")
+	game.crews.water.open.assign(had)
+	c.open.clear()
 
 
 ## Those on foot, where a sidewalk is closed: some would have gone along it, there is another way for them, and one who is
