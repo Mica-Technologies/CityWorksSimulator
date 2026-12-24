@@ -517,7 +517,28 @@ func _make_room() -> void:
 	for i in range(t.cars.size() - 1, -1, -1):
 		var d: Vector3 = t.cars[i].pos - mid
 		if absf(d.dot(f)) < 40.0 and d.length() < 46.0 and t.cars[i].dir.dot(f) > 0.6 and t.cars[i].trouble == 0.0:
-			t._remove(i)
+			t.pull(t.cars[i])
+	_clear_road()
+
+
+## Nobody drives where a car is put down, straight on or on a turn, nor comes up to it too fast to stop: whoever is on
+## top of it there would press it into the ground.
+func _clear_road() -> void:
+	var t: Traffic = game.main.traffic
+	if t.led:
+		return
+	for q in cases:
+		if not is_instance_valid(q) or q.where != "road":
+			continue
+		var at := q.car.global_position
+		var long := q.car.global_basis.z * q.half()
+		for c: Traffic.Car in t.cars.duplicate():
+			if absf(c.pos.y - at.y) > 4.0 or c.pos.distance_squared_to(at) > 3600.0:
+				continue
+			var nose := c.pos + c.dir * (c.length / 2.0 + 0.5 + c.v * 0.6 + c.v * c.v / 5.0)
+			var two := Geometry3D.get_closest_points_between_segments(at - long, at + long, c.pos - c.dir * c.length / 2.0, nose)
+			if Vector2(two[0].x - two[1].x, two[0].z - two[1].z).length() < 2.5:
+				t.pull(c)
 
 
 ## The car the truck deals with first: the one farthest ahead.
@@ -649,6 +670,7 @@ func raise_() -> void:
 			active.info.fix = {"hood": false, "clamps": 0, "gas": false, "key": "", "runs": false, "open": active.kind != "lockout", "seen": false, "nuts": 0, "up": 0.0, "off": false, "on": false, "tight": 0}
 	_people(r)
 	_zone()
+	_clear_road()
 
 
 func _site() -> SignalSite:
@@ -662,6 +684,8 @@ func _site() -> SignalSite:
 func _take(w: Wreck, goal: String) -> Casualty:
 	var c := Casualty.of(w)
 	cases.append(c)
+	# What drives by moves as it is told, and nothing stops it: one that cuts the corner would shove the car off its line.
+	game.main.traffic.let_be(w)
 	var i := Vehicles.PAINT.find(w.view.get_instance_color(0))
 	var colour := 0
 	for k in Vehicles.PAINT.size():
