@@ -314,9 +314,9 @@ func _aim(at: Variant) -> bool:
 	for k in 3:
 		var from := g.player.global_position + Vector3(0, Player.EYE, 0)
 		if m.ride.is_empty() and from.distance_to(at) > 2.2:
+			# The key stays down until the next look: a person is only moved 60 times a second, and one let go of after a
+			# single picture would never be seen where more than that are drawn.
 			_toward(at)
-			await t.frames(1)
-			_let_go()
 			return false
 		var d: Vector3 = at - from
 		g.player.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
