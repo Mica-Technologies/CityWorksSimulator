@@ -34,9 +34,12 @@ class Guest:
 	var cars := {}                    # number -> where, from all the parts of the last whole round
 	var _round := -1
 	var _coming := {}
+	var keep: Variant = null          # every packet of them, while this is a list
 
 	## A round of the traffic comes in several packets, and is over when the next one begins.
 	func _cars(b: PackedByteArray) -> void:
+		if keep != null:
+			keep.append(b)
 		if b.decode_u16(0) != _round:
 			_round = b.decode_u16(0)
 			cars = _coming
@@ -838,6 +841,10 @@ func _far() -> void:
 	ok(await until(func() -> bool:
 		var now := guest.cars
 		return now.keys().any(func(c: int) -> bool: return was.has(c) and now[c].distance_to(was[c]) > 5.0)), "and these drive")
+	guest.keep = []
+	await get_tree().create_timer(4.0).timeout
+	var rounds: Array = guest.keep
+	guest.keep = null
 	var states := {}
 	ok(await until(func() -> bool:
 		var d: Array = guest.got.get("site", [])
@@ -880,6 +887,53 @@ func _far() -> void:
 	guest.multiplayer.multiplayer_peer.close()
 	id = 0
 	ok(await until(func() -> bool: return Party.who.size() == 1 and main.foci.list.is_empty(), 40.0), "they leave, and nobody else is looked after")
+	await _cab()
+	_replay(rounds)
+
+
+## The inside of a cab is for whoever sits in it: the others get the truck without it.
+func _cab() -> void:
+	g.truck.get_in(g.player)
+	await get_tree().process_frame
+	var cab: Node3D = g.truck.cab
+	ok(cab != null and cab.is_visible_in_tree(), "the inside of the cab is there for the driver")
+	var sent := Show.new().gather([g.truck])
+	ok(cab != null and not sent.is_empty() and not sent.keys().any(func(q: int) -> bool: return q == int(cab.get_instance_id()) or cab.is_ancestor_of(instance_from_id(q))), "and the others are not sent it: %d parts" % sent.size())
+
+
+## What the other was sent, put through the game as it is when it is the one who joins: the cars have to get from round
+## to round there as well, in what is kept of them and in what is drawn.
+func _replay(rounds: Array) -> void:
+	var tr: Traffic = g.main.traffic
+	tr.led = true
+	Party.host = false
+	Party.led = 1
+	Party.set_process(false)
+	tr.set_process(false)
+	Party.rates.clear()
+	Party._take(1, "cars", rounds[0])
+	var first := {}
+	var drawn := {}
+	for b: PackedByteArray in rounds:
+		Party.rates.clear()
+		Party._take(1, "cars", b)
+		if b.decode_u16(0) == rounds[0].decode_u16(0):
+			continue
+		tr._follow(0.1)
+		for c in tr.cars:
+			if not first.has(c.uid):
+				first[c.uid] = c.pos
+				drawn[c.uid] = tr.shown_at(c).origin
+	var stay := tr.cars.filter(func(c: Traffic.Car) -> bool: return first.has(c.uid))
+	var moved := stay.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_to(first[c.uid]) > 3.0 and tr.shown_at(c).origin.distance_to(drawn[c.uid]) > 3.0).size()
+	ok(Party._cars.size() > 12 and stay.size() > 12, "whoever joins has the cars: %d" % Party._cars.size())
+	ok(moved > 3, "and sees them drive: %d of %d in %d packets" % [moved, stay.size(), rounds.size()])
+	Party.host = true
+	Party.led = 0
+	Party.set_process(true)
+	tr.set_process(true)
+	tr.led = false
+	tr.settle_in()
 
 
 ## What a frame of all this takes, with nothing drawn.
