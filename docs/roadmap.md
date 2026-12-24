@@ -25,8 +25,6 @@ There is no release yet. `next` is where work comes together, and `main` follows
   | `utilities` | squares of the map were made while the street lights changed |
 
 - **The recovery operator's crash call** gets stuck in a window when the cones go out (`--auto=tow`).
-- **Inspecting a work zone** (`--auto=zone`) failed in a window, with nothing to press where the walk-through points. That is
-  mended, but nobody has seen it pass in a window yet.
 - **Memory.** Video memory stays within its budget on a round of the buildings, and ends a little over it on Low and High after a
   dozen trades in one game. Whether 8 GB of memory is enough on Low has not been tried.
   [performance.md](performance.md) has the numbers.
@@ -40,7 +38,7 @@ There is no release yet. `next` is where work comes together, and `main` follows
 These have tests that nobody has seen pass in a window since the last changes to them:
 
 - the view from the seat of every vehicle: `cabs`
-- `tow_b`, `tow_c`, `zone_b`, `paving` to `paving_c`, all the `road` runs, `police`, `police_c`, `bus_b` and `trash_crush`
+- `tow_b`, `tow_c`, `paving_b`, `paving_c`, the `road` runs after the first, `police`, `police_c`, `bus_b` and `trash_crush`
 - `metro`, `saving`, `walkers`, `parking`, `fuel` in trades other than the first, and `perf --only=visit` on every preset
 
 And these have no test that can answer for them:
