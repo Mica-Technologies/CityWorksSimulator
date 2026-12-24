@@ -1,6 +1,6 @@
 extends Node3D
 ## Wide streets as they are driven, without a window, on a map built from tools/world/maps/southwest_test.mjs:
-##   godot --headless --path game res://scenes/lanes_test.tscn -- --test [--map=southwest_test] [--minutes=6]
+##   godot --headless --path game res://scenes/lanes_test.tscn -- --test [--map=southwest_test] [--minutes=6] [--seed=1] [--at=<part of a signal's name>]
 ## At every signal cars go every way and use every lane that goes straight on; nobody turns left before the arrow is
 ## green; those who cross each other's way never meet; and nobody waits for ever.
 
@@ -26,11 +26,19 @@ func check(ok: bool, what: String) -> void:
 func _ready() -> void:
 	var id := "southwest_test"
 	var minutes := 6.0
+	var seed_ := 1
+	var only := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
 			id = a.trim_prefix("--map=")
 		if a.begins_with("--minutes="):
 			minutes = a.trim_prefix("--minutes=").to_float()
+		if a.begins_with("--seed="):
+			seed_ = a.trim_prefix("--seed=").to_int()
+		if a.begins_with("--at="):
+			only = a.trim_prefix("--at=")
+	# The same cars on every run.
+	seed(seed_)
 	if not FileAccess.file_exists("res://maps/%s/world.json" % id):
 		print("%s is not built: node tools/world/build.mjs %s" % [id, id])
 		get_tree().quit(1)
@@ -45,7 +53,7 @@ func _ready() -> void:
 	traffic.setup(world.net, signals)
 	traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	traffic.hour = 17.0
-	for s: SignalSite in signals.sites.slice(0, 12):
+	for s: SignalSite in signals.sites.filter(func(x: SignalSite) -> bool: return only == "" or x.d.name.contains(only)).slice(0, 12):
 		_at(s, minutes)
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -53,8 +61,10 @@ func _ready() -> void:
 
 func _at(s: SignalSite, minutes: float) -> void:
 	traffic.clear()
+	traffic._rng.seed = randi()
 	signals.focus = s.at
 	signals.refresh()
+	signals.finish()
 	traffic.focus = s.at
 	traffic.populate()
 	var lanes := {}
@@ -71,6 +81,8 @@ func _at(s: SignalSite, minutes: float) -> void:
 	var by := ""
 	for i in int(minutes * 60.0 / Traffic.STEP):
 		if i % 2 == 0:
+			# Those further off that wake up are up to date at once, not when there is time: that would differ from run to run.
+			signals.finish()
 			signals._process(Traffic.STEP * 2.0)
 		traffic._step()
 		for a: Dictionary in s.approaches:
