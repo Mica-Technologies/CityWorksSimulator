@@ -79,6 +79,15 @@ static func apply(vp: Viewport) -> void:
 	RenderingServer.global_shader_parameter_set("detail", float(g.g_detail))
 
 
+## How large the pictures of the rooms are that shiny things indoors show. The renderer sets room aside for all of them
+## when a world is made, so this comes before anything is in it, and a change of preset counts from the next start.
+static func rooms(vp: Window) -> void:
+	if GameState.quality > 0 or DisplayServer.get_name() == "headless":
+		return
+	ProjectSettings.set_setting("rendering/reflections/reflection_atlas/reflection_size", 64)
+	vp.world_3d = World3D.new()
+
+
 static func window() -> void:
 	var g := GameState
 	DisplayServer.window_set_vsync_mode([DisplayServer.VSYNC_DISABLED, DisplayServer.VSYNC_ENABLED, DisplayServer.VSYNC_ADAPTIVE, DisplayServer.VSYNC_MAILBOX][g.vsync_mode])

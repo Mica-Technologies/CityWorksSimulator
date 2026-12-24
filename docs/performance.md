@@ -10,8 +10,8 @@ much there is to spend, what is spent now, and how to find out.
 | Least | integrated graphics of about 2020 (Iris Xe, Vega 8, M1), four cores, 8 GB of memory | 1080p, Low, 60 frames a second |
 | Good | a middling graphics card with 6 GB of its own (RTX 2060, RX 5600 XT, M1 Pro), six cores, 16 GB | 1440p, High, 60 frames a second |
 
-These are targets, not findings. Nobody has run it on either of them yet, and as things stand 8 GB of memory is probably
-too little: see [Memory](#memory-as-buildings-are-visited). The budgets below are estimates of what the first computer can
+These are targets, not findings. Nobody has run it on either of them yet, and whether 8 GB of memory is enough is still an
+estimate: see [Memory](#memory-as-buildings-are-visited). The budgets below are estimates of what the first computer can
 do, reasoned from its share of the work: about a tenth of the graphics power and half the speed on one core of the computer
 the numbers were taken on. Correct them when somebody has measured.
 
@@ -41,79 +41,125 @@ about 100 draws and 0.2 ms of script where it is at work, and nothing at all whe
 
 ## What it costs now
 
-Measured on an Apple M5 Pro that was doing other work as well: read the times as a hint, and the counts as the truth. Both
-tables were taken before buildings were taken down behind the player, one place after another in a single run, so their
-video memory climbs from line to line. The figures under [Memory](#memory-as-buildings-are-visited) are the ones to go by.
-Six places have joined the benchmark since and aren't in the tables: `downtown_drive`, `bus_cab`, `metro_station`,
-`metro_ride`, `snow_storm` and `room_fire`.
+Measured on an Apple M5 Pro that was doing a lot of other work as well: read the times as a hint, and the counts as the truth.
+All of a table comes from one run through all the places, so the memory is that of a game that has been all over the city. Low and Medium were
+taken a few merges before High, on the map as it was before its last rebuild.
 
 At Low and 1080p:
 
-| Place | Draws | of them shadows | Triangles | Nodes | Memory, MB | Video memory, MB | Scripts, ms | Drawing, ms | Graphics card, ms |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `downtown_evening` | 1,493 | 206 | 2.2 M | 21,800 | 816 | 678 | 2.4 | 1.5 | 5.5 |
-| `arterial_drive` | 879 | 122 | 1.2 M | 13,393 | 765 | 678 | 0.9 | 1.1 | 4.5 |
-| `hospital` | 2,252 | 882 | 3.3 M | 22,788 | 935 | 1,197 | 3.9 | 5.3 | 17.5 |
-| `mall` | 1,872 | 621 | 3.4 M | 16,002 | 870 | 1,261 | 1.9 | 2.9 | 9.1 |
-| `school` | 2,134 | 768 | 4.5 M | 22,753 | 904 | 1,357 | 1.3 | 2.2 | 6.9 |
-| `shop` | 1,802 | 399 | 2.4 M | 22,367 | 1,096 | 1,421 | 1.4 | 1.9 | 5.3 |
-| `tablet` | 810 | 211 | 1.0 M | 12,943 | 972 | 1,581 | 0.7 | 0.9 | 3.5 |
-| `phone` | 779 | 206 | 1.0 M | 12,952 | 972 | 1,581 | 0.8 | 1.0 | 2.6 |
-| `storm` | 1,240 | 0 | 1.5 M | 21,298 | 1,037 | 1,581 | 2.1 | 1.9 | 5.8 |
-| `bucket_night` | 930 | 82 | 1.5 M | 13,326 | 805 | 1,117 | 1.2 | 1.6 | 9.8 |
-| `paving` | 1,064 | 134 | 1.4 M | 12,873 | 853 | 1,133 | 1.6 | 1.9 | 9.2 |
-| `radio_site` | 1,818 | 76 | 2.2 M | 28,108 | 1,217 | 1,805 | 2.2 | 2.2 | 3.8 |
-| `console` | 1,766 | 301 | 2.3 M | 28,498 | 1,228 | 1,805 | 3.0 | 2.2 | 5.2 |
-| `yard` | 1,365 | 345 | 1.9 M | 14,924 | 1,189 | 1,837 | 1.3 | 1.7 | 4.1 |
+| Place | Draws | of them shadows | Triangles | Nodes | Memory, MB | Video memory, MB | Scripts, ms | Drawing, ms | Graphics card, ms | Worst frame, ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `arterial_drive` | 833 | 96 | 1.2 M | 10,210 | 868 | 630 | 0.7 | 1.0 | 2.3 | 34 |
+| `bucket_night` | 822 | 104 | 1.6 M | 13,690 | 1,129 | 807 | 0.9 | 1.3 | 2.4 | 7 |
+| `bus_cab` | 1,745 | 225 | 2.2 M | 14,251 | 1,213 | 807 | 2.1 | 2.5 | 4.4 | 12 |
+| `console` | 1,642 | 337 | 2.2 M | 26,778 | 1,290 | 807 | 3.1 | 1.9 | 4.8 | 14 |
+| `crush` | 1,478 | 246 | 1.9 M | 15,348 | 1,314 | 919 | 1.4 | 1.9 | 3.3 | 17 |
+| `downtown_drive` | 1,468 | 192 | 2.1 M | 14,646 | 1,211 | 807 | 1.8 | 2.0 | 3.4 | 16 |
+| `downtown_evening` | 1,725 | 185 | 2.0 M | 20,072 | 928 | 598 | 1.8 | 1.6 | 3.1 | 10 |
+| `hospital` | 2,254 | 878 | 3.3 M | 22,673 | 1,034 | 775 | 1.5 | 2.4 | 9.0 | 14 |
+| `mall` | 1,886 | 625 | 3.4 M | 15,634 | 965 | 775 | 1.3 | 1.9 | 7.1 | 11 |
+| `metro_desk` | 904 | 223 | 1.3 M | 11,949 | 1,240 | 887 | 1.6 | 1.3 | 3.4 | 9 |
+| `metro_ride` | 953 | 300 | 1.1 M | 11,418 | 1,201 | 807 | 1.4 | 1.5 | 3.1 | 9 |
+| `metro_station` | 320 | 0 | 0.3 M | 11,298 | 1,191 | 807 | 1.3 | 0.8 | 1.9 | 8 |
+| `paving` | 663 | 113 | 0.9 M | 11,022 | 1,111 | 807 | 0.8 | 0.9 | 2.2 | 34 |
+| `phone` | 762 | 219 | 1.0 M | 9,836 | 1,038 | 807 | 0.6 | 0.8 | 2.5 | 6 |
+| `radio_site` | 1,401 | 95 | 2.0 M | 25,870 | 1,273 | 807 | 2.1 | 1.5 | 3.3 | 10 |
+| `room_fire` | 1,443 | 347 | 2.2 M | 30,057 | 1,425 | 919 | 3.0 | 2.1 | 6.1 | 17 |
+| `school` | 2,106 | 768 | 4.5 M | 19,404 | 980 | 775 | 1.4 | 2.2 | 7.6 | 19 |
+| `shop` | 1,851 | 415 | 2.3 M | 21,807 | 1,177 | 775 | 1.4 | 1.8 | 4.8 | 58 |
+| `snow_storm` | 1,605 | 323 | 2.0 M | 14,331 | 1,277 | 807 | 1.9 | 1.9 | 4.1 | 37 |
+| `storm` | 1,498 | 0 | 1.5 M | 20,148 | 1,113 | 807 | 2.1 | 2.3 | 3.8 | 36 |
+| `tablet` | 799 | 216 | 1.0 M | 9,836 | 1,038 | 807 | 0.6 | 0.8 | 1.9 | 10 |
+| `work_zone` | 1,425 | 175 | 2.3 M | 13,027 | 1,245 | 887 | 1.0 | 1.8 | 3.8 | 8 |
+| `yard` | 1,375 | 346 | 1.9 M | 15,221 | 1,274 | 807 | 1.3 | 1.7 | 3.4 | 9 |
 
 At Medium and High:
 
-| Place | Draws, Medium | Triangles, Medium | Draws, High | Triangles, High | Video memory, High, MB |
-|---|---:|---:|---:|---:|---:|
-| `downtown_evening` | 1,834 | 3.2 M | 2,136 | 4.3 M | 1,321 |
-| `arterial_drive` | 1,256 | 2.2 M | 1,404 | 2.7 M | 1,353 |
-| `hospital` | 2,842 | 3.8 M | 3,391 | 5.2 M | 1,840 |
-| `mall` | 2,402 | 4.3 M | 3,015 | 5.7 M | 1,904 |
-| `school` | 2,904 | 6.1 M | 3,468 | 7.6 M | 2,000 |
-| `shop` | 2,348 | 3.7 M | 2,635 | 5.0 M | 2,064 |
-| `tablet` | 988 | 1.6 M | 1,151 | 1.9 M | 2,128 |
-| `phone` | 994 | 1.9 M | 1,143 | 2.3 M | 2,128 |
-| `storm` | 1,408 | 2.0 M | 1,894 | 7.1 M | 2,096 |
-| `bucket_night` | 1,419 | 3.0 M | 1,772 | 5.2 M | 1,695 |
-| `paving` | 1,489 | 2.7 M | 1,829 | 4.0 M | 1,776 |
-| `radio_site` | 2,335 | 3.5 M | 2,462 | 4.3 M | 2,224 |
-| `console` | 2,075 | 3.9 M | 2,332 | 5.4 M | 2,224 |
-| `yard` | 1,754 | 2.6 M | 2,064 | 3.5 M | 2,256 |
+| Place | Draws, Medium | Triangles, Medium | Video memory, Medium, MB | Draws, High | Triangles, High | Video memory, High, MB |
+|---|---:|---:|---:|---:|---:|---:|
+| `arterial_drive` | 1,158 | 2.1 M | 694 | 1,236 | 2.7 M | 1,289 |
+| `bucket_night` | 1,385 | 3.1 M | 935 | 1,614 | 4.2 M | 1,578 |
+| `bus_cab` | 2,324 | 4.0 M | 1,063 | 2,576 | 5.1 M | 1,594 |
+| `console` | 2,085 | 3.8 M | 935 | 2,419 | 5.1 M | 1,578 |
+| `crush` | 1,887 | 2.8 M | 1,192 | 2,125 | 4.1 M | 1,706 |
+| `downtown_drive` | 1,792 | 3.3 M | 1,063 | 1,987 | 4.1 M | 1,594 |
+| `downtown_evening` | 2,121 | 3.2 M | 686 | 2,450 | 4.4 M | 1,265 |
+| `hospital` | 2,845 | 3.8 M | 903 | 3,386 | 5.3 M | 1,546 |
+| `mall` | 2,425 | 4.3 M | 903 | 3,004 | 5.7 M | 1,546 |
+| `metro_desk` | 1,336 | 2.1 M | 1,192 | 1,626 | 2.3 M | 1,706 |
+| `metro_ride` | 1,326 | 1.7 M | 1,063 | 1,400 | 1.9 M | 1,594 |
+| `metro_station` | 324 | 0.3 M | 1,063 | 325 | 0.3 M | 1,594 |
+| `paving` | 934 | 1.6 M | 935 | 999 | 2.5 M | 1,578 |
+| `phone` | 975 | 1.8 M | 935 | 1,092 | 2.3 M | 1,578 |
+| `radio_site` | 1,806 | 3.2 M | 935 | 2,137 | 4.2 M | 1,578 |
+| `room_fire` | 1,891 | 3.4 M | 1,192 | 2,135 | 4.3 M | 1,706 |
+| `school` | 2,855 | 6.0 M | 903 | 3,417 | 7.5 M | 1,546 |
+| `shop` | 2,417 | 3.7 M | 903 | 2,717 | 4.9 M | 1,546 |
+| `snow_storm` | 2,183 | 3.2 M | 1,079 | 2,446 | 4.3 M | 1,594 |
+| `storm` | 1,712 | 2.0 M | 935 | 2,237 | 8.3 M | 1,578 |
+| `tablet` | 967 | 1.5 M | 935 | 1,136 | 2.1 M | 1,578 |
+| `work_zone` | 1,941 | 3.6 M | 1,192 | 2,091 | 4.3 M | 1,706 |
+| `yard` | 1,755 | 2.6 M | 1,063 | 2,093 | 3.6 M | 1,594 |
 
-Over the budget still: triangles inside the hospital, the mall and the school, and in many places outdoors; video memory
-on Low and High; shadow draws in the hospital. The first sight of a new kind of material can stop
-the picture for a third of a second or more while its shader is made.
+Over the budget still, at Low: triangles inside the hospital, the mall and the school and in many places outdoors, shadow
+draws in the hospital, the game's own memory from `bus_cab` on in a run that has been everywhere, and video
+memory at the end of that run. The first sight of a new kind of
+material can stop the picture for a third of a second or more while its shader is made.
+
+Pictures inside the picture cost their surroundings again each time they are drawn, shadows too:
+
+| | How often | Draws each time, at High |
+|---|---|---:|
+| The platform cameras on the metro driver's desk | 5 a second, while the train stands in a station | 790 |
+| The camera at the back of a garbage truck | 15 to 24 a second, from the driver's seat | about 500 |
+
+What was looked at and costs little: the inside of a cab is three draws, only for the vehicle the player sits in. The signs
+and cones of a work zone share their shapes. A hopper being packed, with up to 50 torn pieces in it, adds about 100 draws for
+the shadows of the pieces, at High and above only.
 
 ## Memory as buildings are visited
 
-`--auto=perf --only=visit` goes to twenty buildings all over the city, waits at each and notes what is held. It fails
-when video memory passes the budget. A building is taken down 560 metres from its lot, unless there is a job, a fire,
-an alarm or another player at it; how it was left is kept as plain values (`life/kept.gd`) and put back.
+`--auto=perf --only=visit` goes to twenty-two buildings all over the city and back to the street, waits at each and notes
+what is held. It fails when video memory passes the budget. A building is taken down 560 metres from its lot, or earlier
+when video memory runs over: then the one nobody has been at for longest goes first. It stays if there is a job, a fire, an
+alarm or another player at it. How it was left is kept as plain values (`life/kept.gd`) and put back.
 
-| Preset | Budget, MB | In the street at first | After the first building | The most of all | Before: the last building |
+| Preset | Budget, MB | In the street at first | After the first building | The most of all | Before any of this: the last building |
 |---|---:|---:|---:|---:|---:|
-| Low | 900 | 671 | 928 | **960** | 2,029 and rising |
-| Medium | 1,200 | 806 | 1,063 | 1,127 | not measured |
-| High | 1,500 | 1,449 | 1,706 | **1,770** | 2,704 and rising |
+| Low | 900 | 502 | 775 | 807 | 2,029 and rising |
+| Medium | 1,200 | 758 | 1,031 | 1,063 | not measured |
+| High | 1,600 | 1,273 | 1,546 | 1,578 | 2,704 and rising |
 
-It levels off now, but Low and High are over their budgets still, and the run fails on them.
+On this round all three are within their budgets and level. **The full benchmark goes further**: twenty-three places and a dozen
+trades in one game, each with its own vehicles, tools and people. There video memory reached 919 MB at Low, 1,192 at Medium and
+1,706 at High, so Low and High end a little over. A player with one trade doesn't get there. The budget for High was 1,500 until it was clear what the picture itself takes.
+At High that is about 825 MB: 238 for smooth edges (MSAA 4x), 122 for the sun's shadows, 33 for those of lamps, and
+the rest for the layers of a frame at 1080p and the pictures of rooms that shiny things show. On a card with 6 GB there is
+room for it. MSAA 2x or smaller shadows are the first things to give up if there is not. At Low the pictures of rooms
+are half as wide, which saves 128 MB.
 
 All that the system says the game holds, graphics memory with it (`held` in the log), on a Mac where nothing
 presses it to give any back:
 
-| Preset | In the street | The most of all, before | The most of all, now |
+| Preset | In the street | The most of all, at first | The most of all, now |
 |---|---:|---:|---:|
-| Low | 1,953 | 4,474 | 3,287 |
-| Medium | 2,319 | not measured | 3,554 |
-| High | 3,241 | 5,176 | 4,283 |
+| Low | 2,317 | 4,474 | 3,248 |
+| Medium | 2,442 | not measured | 3,624 |
+| High | 2,972 | 5,176 | 4,241 |
 
-So about 3.3 GB on Low and 4.3 GB on High. That is too much still for a computer with 8 GB, and it goes on rising slowly: some
-200 MB of the engine's own memory over the twenty visits has not been found yet. Nobody has tried it on 8 GB.
+In the full benchmark it reached 3,596 MB at Low, 3,669 at Medium and 4,388 at High.
+
+The engine's own memory doesn't leak: it takes some 40 MB for each new kind of place, once, and is flat on a second visit.
+What the system holds is well above the engine's own and the video memory together, and climbs slowly before it levels: the
+rest is what the system and the graphics driver keep for later.
+
+These are numbers from the editor's build of the engine. Some 390 MB of it is there before the map is, most of it scripts, and
+the map's `world.json` is 180 MB once it is read. An exported game may well hold less, but nobody has measured one. **Nobody has
+tried it on 8 GB either.** An integrated graphics chip takes its video memory from the same 8 GB, and the system wants about 3 for
+itself, so that 3.2 to 3.6 GB on Low fits, with nothing else large open, is an estimate and not a finding.
+
+Coming back to a building that was taken down is no worse than going there the first time (`--only=back`): for the hotel at Low
+three frames over 33 ms the first time and one the second, the longest 49 and 52 ms.
 
 ## Measuring
 
@@ -122,9 +168,9 @@ godot --path game -- --auto=perf --quality=0
 node tools/perf.mjs low
 ```
 
-It visits twenty places, each with its own hour, weather and seed, waits for everything to be there and watches for
+It visits twenty-three places, each with its own hour, weather and seed, waits for everything to be there and watches for
 ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `medium` and `high` are the labels unless
-`--label=` says otherwise. A run takes about eight minutes. `--quick=1` does three places in about one.
+`--label=` says otherwise. A run takes about eight minutes, longer on High. `--quick=1` does three places in about one.
 
 | Option | |
 |---|---|
@@ -133,7 +179,9 @@ ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `
 | `--seconds=30` | how long to watch |
 | `--who=1` | which scripts take the time |
 | `--draws=1` | which parts of the scene the draws and triangles belong to, by hiding them one after another |
-| `--only=visit` | twenty buildings in turn, and what is held after each; `--held=1` says whose shapes they are |
+| `--only=visit` | twenty-two buildings in turn, and what is held after each; `--held=1` says whose shapes they are, `--places=hotel,street` picks some |
+| `--only=back` | the frames while a building goes up the first time and again; `--places=` says which |
+| `--only=pictures` | how much video memory each graphics setting takes, by turning it off |
 | `--only=chunks` | how long the pieces of a map square and of a signal take |
 | `--pics=1` | a picture of each place in `.tmp/a/` |
 

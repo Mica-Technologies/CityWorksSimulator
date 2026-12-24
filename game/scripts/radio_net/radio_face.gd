@@ -42,8 +42,19 @@ func show_data(d: Dictionary) -> void:
 		return
 	data = d.duplicate(true)
 	queue_redraw()
-	if port:
+	if port and not _asleep:
 		port.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+var _asleep := false
+
+## Out of sight a face holds no picture: it is drawn again when somebody comes near.
+func rest(on: bool) -> void:
+	if on == _asleep or port == null:
+		return
+	_asleep = on
+	port.size = Vector2i(2, 2) if on else Vector2i(size)
+	port.render_target_update_mode = SubViewport.UPDATE_DISABLED if on else SubViewport.UPDATE_ONCE
 
 
 ## A flat piece facing -Z that shows part of a face (`area` in mm of the whole), glowing or printed.

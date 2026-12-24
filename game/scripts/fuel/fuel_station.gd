@@ -5,7 +5,7 @@ extends RefCounted
 
 const PLAN := "fuel_station"
 ## The brands are made up. The first word of a station's name: [paint, trim, what the letters are made of].
-const BRANDS := {"Nightjar": ["#23314f", "#e2a33c", "#f4e9cf"], "Quillgate": ["#1f5b4c", "#e9e4d2", "#f5f2e6"], "Fernhollow": ["#8c2f27", "#f0c95a", "#fbf1d8"]}
+const BRANDS := {"Duskmere": ["#23314f", "#e2a33c", "#f4e9cf"], "Quillgate": ["#1f5b4c", "#e9e4d2", "#f5f2e6"], "Fernhollow": ["#8c2f27", "#f0c95a", "#fbf1d8"]}
 const ISLANDS := [24.0, 33.0]       # z of each
 const PUMPS := [17.5, 28.5]         # x of each pump on it
 const DECK := 4.95                  # clear height: a fire engine and a garbage truck go under
@@ -23,6 +23,8 @@ class Pump:
 	var place: Premises.Place
 	var show: Label3D
 	var uses := {}                  # kind: Usable
+	var hung := {}                  # kind: the nozzle in its boot with its hose, there while nobody has taken it
+	var from := {}                  # kind: where in the world its hose comes out of the pump
 
 
 static func at_plan(p: Premises.Place) -> bool:
@@ -30,7 +32,7 @@ static func at_plan(p: Premises.Place) -> bool:
 
 
 static func brand(name: String) -> Array:
-	return BRANDS.get(name.get_slice(" ", 0), BRANDS.Nightjar)
+	return BRANDS.get(name.get_slice(" ", 0), BRANDS.Duskmere)
 
 
 static func pumps(p: Premises.Place) -> Array:
@@ -144,18 +146,14 @@ static func _pump(k: StockKit, paint: String, trim: String, both: bool, post := 
 		k.box("gloss_black", Vector3(-0.22, 1.30, -0.252), Vector3(0.22, 1.60, -0.238), 0.004)
 		k.box("dark", Vector3(-0.10, 1.06, -0.250), Vector3(0.10, 1.22, -0.238), 0.003)
 		for q: Array in [[0.38, "ink", "GAS"], [-0.38, "sheet_green", "DIESEL"]]:
-			# The nozzle in its boot, and the hose that hangs from the top.
+			# The boot. Its nozzle and hose are a node of their own, so that they can be taken: see `_hang`.
 			var x: float = q[0]
 			k.box("dark", Vector3(x - 0.075, 1.02, -0.262), Vector3(x + 0.075, 1.42, -0.238), 0.008)
-			k.box(q[1], Vector3(x - 0.035, 1.14, -0.34), Vector3(x + 0.035, 1.36, -0.262), 0.012)
-			k.rod("worn", Vector3(x, 1.14, -0.30), Vector3(x, 1.02, -0.285), 0.012)
-			k.pipe("jacket", [Vector3(x, 1.34, -0.31), Vector3(x + signf(x) * 0.10, 0.62, -0.36), Vector3(x + signf(x) * 0.17, 0.42, -0.30), Vector3(x + signf(x) * 0.17, 1.0, -0.12), Vector3(x + signf(x) * 0.15, 1.74, -0.05)], 0.016)
-			k.text(q[1] if q[1] != "ink" else "ink", q[2], 0.05, Vector3(x, 1.50, -0.246), 0.17)
+			k.text(q[1], q[2], 0.05, Vector3(x, 1.50, -0.246), 0.17)
 		k.at = keep
 	if post:
-		# The plug for the electric van hangs on the side.
-		k.box("#3f7fb5", Vector3(0.52, 0.95, -0.10), Vector3(0.60, 1.30, 0.10), 0.015)
-		k.pipe("jacket", [Vector3(0.57, 0.98, -0.06), Vector3(0.62, 0.45, -0.10), Vector3(0.58, 0.40, 0.04), Vector3(0.56, 0.95, 0.06)], 0.014)
+		# What the plug for the electric van hangs on, at the side.
+		k.box("dark", Vector3(-0.53, 0.95, 0.02), Vector3(-0.50, 1.30, 0.20), 0.006)
 
 
 static func _charger(s: Stage, c: Array) -> void:
@@ -164,8 +162,7 @@ static func _charger(s: Stage, c: Array) -> void:
 	s.k.box("sheet_white", Vector3(-0.36, 0.14, -0.22), Vector3(0.36, 1.95, 0.22), 0.03)
 	s.k.box(c[0], Vector3(-0.37, 1.70, -0.23), Vector3(0.37, 1.97, 0.23), 0.03)
 	s.k.box("gloss_black", Vector3(-0.2, 1.3, -0.236), Vector3(0.2, 1.6, -0.22), 0.004)
-	s.k.box("#3f7fb5", Vector3(-0.05, 0.98, -0.32), Vector3(0.05, 1.18, -0.22), 0.012)
-	s.k.pipe("jacket", [Vector3(0, 1.0, -0.29), Vector3(0.12, 0.45, -0.34), Vector3(0.24, 0.42, -0.30), Vector3(0.28, 1.0, -0.23)], 0.018)
+	s.k.box("dark", Vector3(-0.07, 0.96, -0.235), Vector3(0.07, 1.20, -0.218), 0.004)
 	s.k.text(c[2], "CHARGE", 0.09, Vector3(0, 1.80, -0.236), 0.6)
 	s.block(CHARGER.x, CHARGER.z, 90.0, Vector3(0.8, 1.95, 0.5))
 	_face(s, Vector3(CHARGER.x, 0.14, CHARGER.z), 90.0, ["electric"], false)
@@ -202,6 +199,49 @@ static func _face(s: Stage, foot: Vector3, yaw: float, kinds: Array, home: bool)
 	p.kinds = kinds
 	p.home = home
 	p.place = s.place
+	var base := Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), s.place.at(foot.x, 0.0, foot.z))
+	for kind: String in kinds:
+		var where := kind if kind != "electric" else ("post" if home else "charger")
+		var h := _hang(where)
+		var mi := MeshInstance3D.new()
+		mi.mesh = h[0]
+		mi.transform = base
+		mi.visibility_range_end = 70.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		s.root.add_child(mi)
+		p.hung[kind] = mi
+		p.from[kind] = base * (h[1] as Vector3)
 	var l: Array = s.root.get_meta("pumps", [])
 	l.append(p)
 	s.root.set_meta("pumps", l)
+
+
+static var _hung := {}
+
+
+## A nozzle in its boot and the hose it hangs on, seen from the foot of its pump, and where that hose begins. One mesh
+## of each for every pump there is.
+static func _hang(where: String) -> Array:
+	if _hung.has(where):
+		return _hung[where]
+	var kit := {}
+	var hose := []
+	match where:
+		"gas", "diesel":
+			var x := 0.38 if where == "gas" else -0.38
+			var e := signf(x)
+			Hardware.box(kit, "black" if where == "gas" else "w_green", Transform3D(Basis.IDENTITY, Vector3(x, 1.25, -0.302)), Vector3(0.024, 0.11, 0.034))
+			Hardware.tube(kit, "bare", [Vector3(x, 1.15, -0.30), Vector3(x, 1.02, -0.285)], [0.012, 0.012], 10)
+			hose = [Vector3(x, 1.34, -0.325), Vector3(x + e * 0.04, 0.95, -0.37), Vector3(x + e * 0.10, 0.60, -0.37), Vector3(x + e * 0.15, 0.44, -0.32), Vector3(x + e * 0.17, 0.52, -0.24), Vector3(x + e * 0.17, 1.0, -0.12), Vector3(x + e * 0.15, 1.74, -0.05)]
+		"post":
+			Hardware.box(kit, "blue", Transform3D(Basis.IDENTITY, Vector3(-0.565, 1.13, 0.11)), Vector3(0.035, 0.13, 0.05))
+			hose = [Vector3(-0.57, 1.01, 0.11), Vector3(-0.63, 0.55, 0.06), Vector3(-0.62, 0.42, 0.10), Vector3(-0.58, 0.50, 0.19), Vector3(-0.505, 0.90, 0.215)]
+		"charger":
+			Hardware.box(kit, "blue", Transform3D(Basis.IDENTITY, Vector3(0, 1.08, -0.27)), Vector3(0.045, 0.10, 0.04))
+			hose = [Vector3(0, 0.99, -0.28), Vector3(0.10, 0.50, -0.34), Vector3(0.17, 0.40, -0.34), Vector3(0.24, 0.48, -0.30), Vector3(0.28, 1.0, -0.225)]
+	var rs := []
+	rs.resize(hose.size())
+	rs.fill(0.016)
+	Hardware.tube(kit, "black", hose, rs, 8)
+	_hung[where] = [Hardware.commit(kit), hose[-1]]
+	return _hung[where]

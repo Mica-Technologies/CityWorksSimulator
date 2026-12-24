@@ -95,9 +95,27 @@ func _station(s: Premises.Place) -> void:
 	g.player.global_position = from
 	var to := s.at(20.0, 0.0, 24.0) - from
 	g.player.face(atan2(-to.x, -to.z))
+	for x: FuelGuests in FuelGuests.all:
+		if x.place == s and await _until(func() -> bool: return x.lane != -1, 5.0):
+			for i in 10:
+				if x.list.size() < 2:
+					x._seed(4.0)
 	await t.frames(40)
 	await _pic("fuel_station")
+	# The price sign, from the sidewalk on the other side of the driveway.
+	from = s.at(8.5, 0.0, 47.0)
+	from.y = g.main.world.ground(from, from.y - 4.0, from.y + 4.0) + 0.1
+	g.player.global_position = from
+	to = s.at(1.9, 0.0, 41.8) - from
+	g.player.face(atan2(-to.x, -to.z), 0.28)
+	await t.frames(20)
+	await _pic("fuel_sign")
 	var clock: float = g.signals.clock
+	g.player.global_position = s.at(37.0, 0.3, 41.0)
+	to = s.at(20.0, 0.0, 27.0) - g.player.global_position
+	g.player.face(atan2(-to.x, -to.z), 0.08)
+	await t.frames(20)
+	await _pic("fuel_canopy")
 	g.signals.clock = 21.5 * 3600.0
 	await t.frames(60)
 	await _pic("fuel_station_night")
@@ -114,6 +132,15 @@ func _station(s: Premises.Place) -> void:
 	t.ok(not fu.nozzle.is_empty(), "the nozzle is in the hand")
 	await _pic("fuel_nozzle")
 	var side := g.truck.global_basis.x * fu.fuel.side()
+	# The filler on its truck, from a few steps back.
+	var off := fu.filler.global_position + side * 2.3 + g.truck.global_basis.z * 1.2
+	off.y = g.main.world.ground(off, off.y - 2.0, off.y) + 0.1
+	g.player.global_position = off
+	await t.frames(12)
+	var d := fu.filler.global_position - g.player.cam.global_position
+	g.player.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+	await t.frames(5)
+	await _pic("fuel_side")
 	if await _at(fu.filler, side, "the filler"):
 		g.player.use()
 	await _until(func() -> bool: return float(fu.nozzle.get("gal", 0.0)) > 3.0, 8.0)
