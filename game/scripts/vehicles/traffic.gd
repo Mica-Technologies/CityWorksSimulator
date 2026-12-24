@@ -1342,7 +1342,7 @@ func _player_comes(c: Car, l: Lane, w: Dictionary) -> bool:
 		if same > 0.7 or same > -0.5 and w.mv != "R" and not (l.stops and l.site == null):
 			continue
 		var a := Vector2(at.x, at.z) - Vector2(driven[i + 2].x, driven[i + 2].z)
-		var b := Vector2(at.x, at.z) + Vector2(driven[i + 2].x, driven[i + 2].z) + Vector2(v.x, v.z) * (5.0 if w.mv == "L" else 4.2)
+		var b := Vector2(at.x, at.z) + Vector2(driven[i + 2].x, driven[i + 2].z) + Vector2(v.x, v.z) * ((5.5 + maxf(0.0, c.length - 5.0) * 0.25) if w.mv == "L" else 4.2)
 		var pts: PackedVector3Array = w.pts
 		for k in pts.size() - 1:
 			var p := Geometry2D.get_closest_points_between_segments(a, b, Vector2(pts[k].x, pts[k].z), Vector2(pts[k + 1].x, pts[k + 1].z))
