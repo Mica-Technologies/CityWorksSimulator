@@ -8,7 +8,7 @@ const STEP := 1.0 / 60.0
 
 var fails := 0
 var checks := 0
-var map_id := "merrimack"
+var map_id := GameState.map_id
 var world := {}
 var net: TransitNet
 

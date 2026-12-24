@@ -237,7 +237,7 @@ func _next(b: VBoxContainer) -> void:
 		_flow(b).add_child(_b("release", "They can stay here", func() -> void:
 			t.release()
 			w.close()))
-	b.add_child(UI.label("Call Millyard General", 22, UI.TEXT, true))
+	b.add_child(UI.label("Call " + MedicTrade.hospital(), 22, UI.TEXT, true))
 	if i.get("told", "") != "":
 		b.add_child(w._words("They know you're coming. %s." % MedicKit.TEAMS[i.told], 17, UI.GREEN))
 	else:

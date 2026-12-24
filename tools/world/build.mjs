@@ -17,6 +17,7 @@ import { buildWater } from './water.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, HOUSES } from './prefabs.mjs';
+import { outOf, writeSettings } from './settings.mjs';
 import { survey, writeRadio } from './radio_map.mjs';
 import { writeCell } from './cell_map.mjs';
 import { planMetro } from './metro.mjs';
@@ -31,7 +32,7 @@ const seed = Number(process.argv.slice(3).find((a) => /^\d+$/.test(a)) || MAP.se
 // A map without a river or a freeway keeps them out of reach.
 const NONE = () => 1e6, HALF = MAP.half, districtAt = MAP.districtAt, hill = MAP.hill;
 const riverX = MAP.river?.x || NONE, RIVER_HALF = MAP.river?.half || 0, fwyX = MAP.freeway?.x || NONE, FWY_HALF = MAP.freeway?.half || 0;
-const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../game/maps', MAP.id);
+const OUT = outOf(MAP.id);
 const CHUNK = 200, NC = (HALF * 2) / CHUNK, KERB = 0.15, WATER = MAP.river?.water;
 
 const plan = MAP.makePlan(seed);
@@ -1200,12 +1201,11 @@ const world = {
 const regionBytes = writeRegions(OUT, world);
 fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify(world));
 if (grid) { fs.writeFileSync(path.join(OUT, 'grid.json'), JSON.stringify(grid.data)); png(path.join(OUT, 'grid.png'), grid.size, grid.size, grid.img); }
-fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({ format: 1, id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, seed, half: HALF, chunk: CHUNK, signals: signals.length, rules: MAP.rules, agency: MAP.agency, freeway: MAP.freeway?.name || '' }, null, '\t'));
-// Where the radio sites stand, and the ground that shades them.
-const seen = survey(OUT);
-writeRadio(OUT, districtAt, seen);
-// And the phone carrier's.
-writeCell(OUT, districtAt, seen);
+writeSettings(OUT, MAP, { seed, chunk: CHUNK, signals: signals.length });
+// Where the radio sites stand, and the ground that shades them. And the phone carrier's.
+const seen = MAP.radio ? survey(OUT) : null;
+if (seen) writeRadio(OUT, MAP, seen);
+if (seen && MAP.cell) writeCell(OUT, MAP, seen);
 if (transit) buses.write(OUT, transitCtx, transit);
 // The map the phone shows.
 const M = 2048, img = new Uint8Array(M * M * 3), mk = M / (HALF * 2);
