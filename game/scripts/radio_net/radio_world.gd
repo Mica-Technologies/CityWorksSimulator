@@ -42,7 +42,7 @@ func setup(g: Game) -> void:
 			var way := _way(a)
 			game.main.world.grass.bare.append(Rect2(Vector2(way[0].x, way[0].z), Vector2.ZERO).expand(Vector2(way[1].x, way[1].z)).grow(TRACK + 0.3))
 	net.enroll(CONSOLE, "DISPATCH", "all")
-	net.enroll(MINE, "KILOCYCLE", "shop")
+	net.enroll(MINE, Maps.short("radio", "City Radio Shop"), "shop")
 	_crews()
 	remember()
 	game.air.reach = reach

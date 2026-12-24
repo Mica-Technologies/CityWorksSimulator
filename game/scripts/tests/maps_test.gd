@@ -1,0 +1,339 @@
+extends Node
+## More than one map, with no screen: the names, trades and colors come from the map, and a career that goes to another
+## map and back has lost nothing. The other map is a small town made for this: tools/world/maps/testflat.mjs.
+##   node tools/world/build.mjs testflat --out=.tmp/maps/testflat
+##   godot --headless --path game res://scenes/maps_test.tscn -- --test --maps=<this folder>/.tmp/maps
+## Every save here is made up, and everything it writes is in a folder of its own. `--only=files` opens no city.
+
+const OTHER := "testflat"
+const TOWN := "Tarrowby"
+
+var bad := 0
+var n := 0
+var game: Game
+var main: Node
+var dir := ""
+
+
+func ok(c: bool, what: String) -> void:
+	n += 1
+	if not c:
+		bad += 1
+		print("FAIL ", what)
+
+
+func _ready() -> void:
+	dir = OS.get_temp_dir().path_join("city_works_maps_test_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(dir)
+	Saves.folder = dir
+	_settings()
+	_turning()
+	_old_save()
+	if GameState.args.get("only", "") != "files":
+		await _there_and_back()
+	Saves.finish()
+	Saves.folder = Saves.HOME
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	DirAccess.remove_absolute(dir)
+	print("maps: %d checks, %d failed" % [n, bad])
+	get_tree().quit(1 if bad else 0)
+
+
+func _on(id: String) -> void:
+	GameState.map_id = id
+
+
+# ---------------------------------------------------------------- what a map says about itself
+
+func _settings() -> void:
+	var ids := Maps.all().map(func(m: Dictionary) -> String: return m.id)
+	ok(Maps.FIRST in ids and OTHER in ids, "both maps are found: %s" % [ids])
+	_on(Maps.FIRST)
+	ok(Maps.city() == "Merrimack" and MedicTrade.hospital() == "Millyard General" and Maps.agency("power", "") == "Millrace Power", "the first map has its own names")
+	ok(Maps.offers("snow") and Maps.here().trades.size() == 18, "and every trade")
+	ok(["Duskmere", "Quillgate", "Fernhollow"].all(func(q: String) -> bool: return Maps.here().fuel.has(q)), "and its fuel brands")
+	ok(Incidents.CALLS.keys().all(Incidents.fits), "and every type of call")
+	_on(OTHER)
+	ok(Maps.city() == TOWN and MedicTrade.hospital() == "Tarrowby Clinic" and Maps.agency("power", "") == "Skerrin Electric" and TransferStation.title() == "Tarrowby Transfer Station", "the other map has others")
+	ok(Maps.agency("tow", "Towing company") == "Towing company", "a name that a map lacks is a plain one")
+	ok(not Maps.offers("snow") and not Maps.offers("metro") and Maps.offers("road"), "and fewer trades")
+	ok(Incidents.fits("pothole") and Incidents.fits("crash_angle") and Incidents.fits("flash") and not Incidents.fits("sick") and not Incidents.fits("tow_away") and not Incidents.fits("water_main"), "and only the calls that somebody there can answer")
+	ok(Maps.here().climate.high > 100.0 and FuelStation.brand("Wicklebrook Fuel")[0] == "#6b3f1d" and FuelStation.brand("Nobody")[0] == FuelStation.PLAIN[0], "and its own weather and colors")
+	var was := Maps._open
+	Maps._open = {"id": OTHER, "name": "Old Town"}
+	ok(Maps.offers("snow") and Maps.city() == "Old Town", "a map built before there were such settings has every trade")
+	Maps._open = was
+
+
+# ---------------------------------------------------------------- saves
+
+## Made up, as the game before this one wrote it.
+func _made_up() -> Dictionary:
+	return {"v": 2, "money": 812.0, "done": 6, "stars": 25, "map": Maps.FIRST, "city": "merrimack 1 2 3", "stock": {"relay": 5, "filter": 2}, "bag": [], "hands": [],
+		"calls": [{"kind": "led", "site": 3}], "where": {"truck": [10.0, 60.0, 20.0, 0.5], "cones": false}, "signals": {"7": "changed"}, "held": {"kind": "card", "site": 4},
+		"half": {"own": {}, "stock": {"relay": 4, "filter": 2}}, "shop": {"now": 900.0, "standing": 71.0, "care": {"7": {"wear": 0.5, "flaw": "", "fails": 1}}, "leds": {"7": [0, 1]}, "shelf": {"a": 1}, "tank": 300.0}}
+
+
+func _turning() -> void:
+	var d := Keeper.turn(_made_up(), Maps.FIRST)
+	ok(d == _made_up(), "on the map it was saved on nothing changes")
+	d = Keeper.turn(d, OTHER)
+	ok(d.map == OTHER and not ["city", "calls", "where", "signals", "held", "half"].any(func(k: String) -> bool: return d.has(k)) and not d.shop.has("care") and not d.shop.has("leds"), "on another map it has no calls yet, and nothing is changed there")
+	ok(d.money == 812.0 and d.stock.relay == 5 and d.shop.now == 900.0 and d.shop.shelf == {"a": 1} and d.shop.tank == 300.0, "but the money, the day, the parts and what is in the truck come along")
+	ok(Fit.career("career.json", JSON.stringify(d)), "the host takes such a save")
+	var odd := d.duplicate(true)
+	odd.maps = {"x": 5}
+	ok(not Fit.career("career.json", JSON.stringify(odd)), "but not one with nonsense for a map")
+	# Work there: calls of its own, and two relays gone.
+	d.calls = [{"kind": "ped", "site": 1}]
+	d.city = "testflat 1 2 3"
+	d.shop.care = {"1": {"wear": 0.1, "flaw": "", "fails": 0}}
+	d.stock.relay = 3
+	d.money = 900.0
+	d = JSON.parse_string(JSON.stringify(d))
+	d = Keeper.turn(d, Maps.FIRST)
+	var old := _made_up()
+	ok(["city", "calls", "where", "signals", "held"].all(func(k: String) -> bool: return JSON.stringify(d[k]) == JSON.stringify(JSON.parse_string(JSON.stringify(old[k])))), "back again, the calls, the truck and the signals are as they were")
+	ok(d.shop.care.has("7") and not d.shop.care.has("1") and d.shop.leds.has("7") and d.money == 900.0, "so is the wear, with the money made elsewhere")
+	ok(int(d.stock.relay) == 3 and int(d.half.stock.relay) == 2 and int(d.half.stock.filter) == 2, "and the job in hand knows of the parts used elsewhere: %s" % [d.half.stock])
+	ok(d.maps.keys() == [OTHER] and d.maps[OTHER].calls.size() == 1, "what was left there is kept too")
+	d = Keeper.turn(d, OTHER)
+	ok(d.calls[0].kind == "ped" and d.shop.care.has("1") and d.maps.keys() == [Maps.FIRST], "and there when the player goes there again")
+
+
+func _old_save() -> void:
+	_on(Maps.FIRST)
+	var old := _made_up()
+	var f := FileAccess.open(dir.path_join("career.json"), FileAccess.WRITE)
+	f.store_string(JSON.stringify(old))
+	f.close()
+	var d := Keeper.open(Jobs.FILE)
+	old.v = Saves.VERSION
+	ok(JSON.stringify(d, "", true) == JSON.stringify(JSON.parse_string(JSON.stringify(old)), "", true).replace("\"v\":%.1f" % Saves.VERSION, "\"v\":%d" % Saves.VERSION), "an older save opens with everything in its place")
+	old = _made_up()
+	old.erase("map")
+	old.erase("v")
+	ok(Saves.migrate(old).map == Maps.FIRST, "one from before a save named its map belongs to the first")
+	old.erase("map")
+	old.erase("city")
+	old.v = 1
+	ok(Saves.migrate(old).map == Maps.FIRST, "and so does one that says nothing of a city")
+	DirAccess.remove_absolute(dir.path_join("career.json"))
+
+
+# ---------------------------------------------------------------- there and back
+
+func _open_city(id: String) -> bool:
+	if main:
+		game.keeper.forced = false
+		Saves.finish()
+		main.queue_free()
+		game = null
+		await get_tree().process_frame
+		await get_tree().process_frame
+		Kit.reset()
+	_on(id)
+	main = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child.call_deferred(main)
+	var end := Time.get_ticks_msec() + 120000
+	while Time.get_ticks_msec() < end and (game == null or not game.ready_):
+		await get_tree().process_frame
+		for c in main.get_children():
+			if c is Game:
+				game = c
+	ok(game != null and game.ready_ and game.main.map.id == id, "%s opens" % id)
+	return game != null and game.ready_
+
+
+func _carry_on(trade: String, how := "continue") -> void:
+	GameState.trade = trade
+	game.started = false
+	await game.begin(how)
+
+
+func _calls() -> Array:
+	return game.work.open.map(func(j: Dictionary) -> String: return var_to_str(Keeper.pack_job(j, game.crew == null)))
+
+
+func _there_and_back() -> void:
+	GameState.trade = "signal"
+	if not await _open_city(Maps.FIRST):
+		return
+	ok(game.crews.has("snow") and game.windows._trades().size() == 18, "the first map has all the trades: %d" % game.windows._trades().size())
+	ok(_words_on(game.road.truck).any(func(t: String) -> bool: return t == "CITY OF MERRIMACK") if game.road.truck else true, "and its name on the trucks")
+	_chooser()
+	# A signal technician with a job half done, a light changed to LEDs, and a street with plans of its own.
+	await _carry_on("signal", "new")
+	var jobs := game.jobs
+	jobs.money = 4321.0
+	jobs.done_count = 12
+	var sig: SignalSite = game.signals.sites[5]
+	sig.leds[0] = true
+	game.career.care[sig.id] = {"wear": 0.4, "flaw": "", "fails": 2}
+	sig.filed[2] = sig.ctl.prog.patterns[2].duplicate() if sig.ctl.prog.patterns.size() > 2 and sig.ctl.prog.patterns[2] is Dictionary else {"cycle": 90.0}
+	game.projects.save()
+	jobs.take(jobs.open[0])
+	Kit.draw("load_switch")
+	jobs.active.deeds.append(["looked", "monitor"])
+	jobs.minutes = 11.0
+	var in_hand: int = jobs.active.site.id
+	var waiting := _calls()
+	var spare := int(BikeBag.kept().load_switch)
+	game.truck.put(game.truck.global_position + Vector3(400, 0, 0), Vector3.FORWARD)
+	var at := game.truck.global_position
+	game.keeper.forced = true
+	ok(game.save_now(), "saved on the first map")
+	# A water crew with a list of its own.
+	game.keeper.forced = false
+	await _carry_on("water", "new")
+	var water := _calls()
+	game.keeper.forced = true
+	ok(game.save_now(), "and the water crew")
+
+	await _same_map()
+	if game == null:
+		return
+	if not await _open_city(OTHER):
+		return
+	ok(not game.crews.has("snow") and not game.crews.has("tow") and game.windows._trades().keys() == ["signal", "power", "water", "road", "dispatch", "zone"], "the other map has its own trades: %s" % [game.windows._trades().keys()])
+	ok(game.snow != null and game.snow.is_inside_tree(), "a trade it lacks is still there for the others to call on")
+	ok(game.radio.world.ready_ == false and not Maps.offers("radio"), "with no radio sites the radio trade is not offered")
+	ok(_warmest() > 95.0, "it is hot there: %.0f" % _warmest())
+	await _carry_on("signal")
+	jobs = game.jobs
+	ok(jobs.money == 4321.0 and jobs.done_count == 12, "the career goes along")
+	ok(jobs.active.is_empty() and jobs.open.all(func(j: Dictionary) -> bool: return j.site in game.signals.sites) and not jobs.open.is_empty(), "with calls of this town")
+	ok(game.signals.sites.all(func(s: SignalSite) -> bool: return s.leds.is_empty() and s.filed.is_empty()) and float(game.career.care.get(sig.id, {"wear": 0.0}).wear) != 0.4, "and nothing changed here yet")
+	jobs.money = 5000.0
+	var here := _calls()
+	game.keeper.forced = true
+	ok(game.save_now(), "saved in the other town")
+	game.projects.save()
+	game.keeper.forced = false
+	await _dispatch()
+	ok(_refusals(), "a player on another map is told which one to choose")
+
+	if not await _open_city(Maps.FIRST):
+		return
+	await _carry_on("signal")
+	jobs = game.jobs
+	ok(jobs.money == 5000.0, "back home with the money made elsewhere")
+	ok(not jobs.active.is_empty() and jobs.active.site.id == in_hand and jobs._did("looked") == 1 and absf(jobs.minutes - 11.0) < 0.2, "the job in hand goes on where it was")
+	ok(_calls().slice(0, waiting.size()) == waiting, "the same calls wait")
+	ok(int(BikeBag.kept().load_switch) == spare, "with the same parts")
+	ok(game.signals.sites[5].leds.has(0) and int(game.career.care.get(game.signals.sites[5].id, {"fails": 0}).fails) == 2, "the light is still an LED, and the wear is known")
+	ok(game.signals.sites[5].filed.has(2), "the plans that were filed are in use")
+	var w: Array = game.keeper._where.get("truck", [])
+	ok(w.size() == 4 and Vector2(w[0] - at.x, w[2] - at.z).length() < 1.0, "and the truck is where it was left")
+	game.keeper.forced = true
+	ok(game.save_now(), "saved again")
+	Saves.finish()
+	var d: Dictionary = Saves.open(Jobs.FILE)
+	ok(d.maps.keys() == [OTHER] and d.maps[OTHER].calls.size() == here.size(), "what waits in the other town is in the save")
+	game.keeper.forced = false
+	await _carry_on("water")
+	ok(_calls().slice(0, water.size()) == water, "the water crew, who never left, have their own calls")
+	await _carry_on("signal", "new")
+	Saves.finish()
+	d = Saves.open(Jobs.FILE)
+	ok(not d.has("maps"), "a new career begins with nothing on any map")
+
+
+## Out to the title page and back in on the same map, as a player does: once with a save of this game, and once with the
+## same career as the version before wrote it. The city is opened anew each time.
+func _same_map() -> void:
+	for v: int in [Saves.VERSION, 2]:
+		game.keeper.forced = true
+		game.fueling.forced = true
+		await _carry_on("snow", "new")
+		var c := game.snow
+		c.money = 3333.0
+		c.done_count = 4                    # not the first morning, when every tank is full
+		c.truck.hopper = 3100.0
+		c.truck.tank = 55.0
+		c.truck.load_ = "sand"
+		# Off to somewhere else in the city, and turned round.
+		game.truck.put(game.truck.global_position + Vector3(300, 0, 200), Vector3(3, 0, -4).normalized())
+		var at := game.truck.global_position
+		var turned := game.truck.global_rotation.y
+		for i in 60:
+			await get_tree().process_frame
+		game.fueling.fuel.level = 0.37
+		ok(game.save_now(), "version %d: saved" % v)
+		game.keeper.forced = false
+		Saves.finish()
+		var f := dir.path_join("snow_career.json")
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(f))
+		ok(not d.has("maps") and d.has("where"), "version %d: with nothing on other maps a save has the shape it always had" % v)
+		d.v = v
+		var w := FileAccess.open(f, FileAccess.WRITE)
+		w.store_string(JSON.stringify(d))
+		w.close()
+		if not await _open_city(Maps.FIRST):
+			game = null
+			return
+		game.keeper.forced = true
+		game.fueling.forced = true
+		await _carry_on("snow")
+		for i in 60:
+			await get_tree().process_frame
+		var t := game.truck
+		ok(Vector2(t.global_position.x - at.x, t.global_position.z - at.z).length() < 1.0, "version %d: the truck is where it was left: %s, not %s" % [v, t.global_position, at])
+		ok(absf(angle_difference(t.global_rotation.y, turned)) < 0.02, "version %d: and faces the same way" % v)
+		c = game.snow
+		ok(c.money == 3333.0 and c.truck.hopper == 3100.0 and c.truck.tank == 55.0 and c.truck.load_ == "sand", "version %d: with its load: %s %s %s" % [v, c.truck.hopper, c.truck.tank, c.truck.load_])
+		ok(game.fueling._live and absf(game.fueling.fuel.level - 0.37) < 0.01, "version %d: and its fuel: %.3f" % [v, game.fueling.fuel.level])
+		game.keeper.forced = false
+		game.fueling.forced = false
+
+
+## The front page and the page of a trade have the list of maps, but not while others are here.
+func _chooser() -> void:
+	var w := game.windows
+	var lists := func() -> Array: return w.find_children("Maps*", "OptionButton", true, false).filter(func(o: Node) -> bool: return not o.is_queued_for_deletion())
+	w._asked = ""
+	w.show_("title")
+	var l: Array = lists.call()
+	ok(l.size() == 1 and l[0].item_count == Maps.all().size() and l[0].get_item_text(l[0].selected).begins_with("Merrimack Valley"), "the front page has the list of maps, at this one: %d" % l.size())
+	w._asked = "water"
+	w.show_("title")
+	ok(lists.call().size() == 1, "and so has the page of a trade")
+	Party.on = true
+	w.show_("title")
+	ok(lists.call().is_empty(), "but nobody goes elsewhere while they play with others")
+	Party.on = false
+	w._asked = ""
+	w.show_("title")
+
+
+func _warmest() -> float:
+	return Needs.warmth(15.0, 0)
+
+
+func _words_on(root: Node) -> Array:
+	return root.find_children("*", "Label3D", true, false).map(func(l: Label3D) -> String: return l.text)
+
+
+## Whatever rings on the dispatch floor is for somebody who works in this town.
+func _dispatch() -> void:
+	await _carry_on("dispatch", "practice")
+	var c := game.dispatch
+	ok(c.units.all(func(u: DispatchTrade.Unit) -> bool: return u.kind in ["Police", "Engine", "Ladder", "Signal", "Line", "Water", "Road"]), "only the crews of this town are on the board: %s" % [c.units.map(func(u: DispatchTrade.Unit) -> String: return u.name)])
+	var seen := {}
+	for i in 60:
+		var q := c.ring_in()
+		if q.is_empty():
+			continue
+		seen[q.kind] = true
+		for u: String in q.jobs:
+			ok(Incidents.serves(u), "%s: %s works here" % [q.kind, u])
+		c.calls.clear()
+	ok(seen.keys().all(Incidents.fits) and seen.size() > 5, "calls that can be answered here: %s" % [seen.keys()])
+	ok(c.job("tow", ["stuck"]).is_empty() and c.job("medic", ["chest"]).is_empty(), "and no work for a trade there is not")
+
+
+func _refusals() -> bool:
+	var a := Party._other_map({"map": "merrimack 1 2 3", "city": "Merrimack Valley"})
+	var b := Party._other_map({"map": OTHER + " 9 9 9", "city": "Tarrowby Flats"})
+	return "Tarrowby Flats" in a and "Merrimack Valley" in a and "different" in b and "Tarrowby Flats" in b

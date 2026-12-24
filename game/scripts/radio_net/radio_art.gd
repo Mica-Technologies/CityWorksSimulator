@@ -588,7 +588,7 @@ static func desk() -> Node3D:
 static func show_desk(d: Node3D, net: RadioNet, time := "10:42:07") -> void:
 	var tiles := []
 	for g: int in [1001, 1011, 1012, 2001, 2011, 3001, 4001, 9001]:
-		var t := {"name": RadioNet.GROUPS[g][0], "state": "", "who": ""}
+		var t := {"name": RadioNet.group_name(g), "state": "", "who": ""}
 		for c in net.calls:
 			if c.group == g and c.talking:
 				t.state = "urgent" if c.urgent else "talk"
@@ -599,7 +599,7 @@ static func show_desk(d: Node3D, net: RadioNet, time := "10:42:07") -> void:
 	var last := []
 	for i in range(net.log_.size() - 1, maxi(-1, net.log_.size() - 14), -1):
 		var l: Dictionary = net.log_[i]
-		last.append(["%d:%02d" % [int(l.at) / 60, int(l.at) % 60], l.alias, RadioNet.GROUPS[l.group][0]])
+		last.append(["%d:%02d" % [int(l.at) / 60, int(l.at) % 60], l.alias, RadioNet.group_name(l.group)])
 	var where := []
 	for s in net.sites:
 		var a := s.alarms()
@@ -612,7 +612,7 @@ static func show_desk(d: Node3D, net: RadioNet, time := "10:42:07") -> void:
 		if rows.any(func(r: Dictionary) -> bool: return r.who == l.alias) or not net.radios.has(l.radio):
 			continue
 		var v := net.voter(l.radio)
-		rows.append({"who": l.alias, "group": RadioNet.GROUPS[l.group][0], "levels": ids.map(func(k: String) -> float: return v.table.get(k, -200.0)), "pick": ids.find(v.picked)})
+		rows.append({"who": l.alias, "group": RadioNet.group_name(l.group), "levels": ids.map(func(k: String) -> float: return v.table.get(k, -200.0)), "pick": ids.find(v.picked)})
 		if rows.size() == 9:
 			break
 	d.get_meta("voter").show_data({"rows": rows, "names": net.sites.map(func(s: RadioSite) -> String: return s.title)})
