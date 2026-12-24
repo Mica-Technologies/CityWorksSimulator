@@ -145,9 +145,11 @@ func _muster() -> void:
 				var s: SignalSite = game.signals.sites[(beat * 23 + 7) % game.signals.sites.size()]
 				beat += 1
 				board.add_unit(n, kind, c, s.at)
-			else:
+			elif Incidents.serves(kind):
 				board.add_unit(n, kind, c, at.call(homes.get(n, homes.get(kind, "headquarters"))))
 	for n: String in Incidents.CREWS:
+		if not Incidents.serves(Incidents.CREWS[n][0]):
+			continue
 		board.add_unit(n, Incidents.CREWS[n][0], "", at.call(Incidents.CREWS[n][1]))
 
 
@@ -185,12 +187,13 @@ func _follow(delta: float) -> void:
 ## Kinds of call that may come in now: one group of trades is as likely as another.
 func _pick() -> String:
 	if not game.storms.active.is_empty() and _rng.randf() < 0.5:
-		return ["wires", "feeder", "dark", "dark_feeder"][_rng.randi() % 4]
+		var l: Array = ["wires", "feeder", "dark", "dark_feeder"].filter(Incidents.fits)
+		return l[_rng.randi() % l.size()]
 	if _rng.randf() < 0.07:
 		return "none"
 	var groups := {}
 	for g: String in Incidents.GROUPS:
-		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4)
+		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return Incidents.fits(k) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
 		if not can.is_empty():
 			groups[g] = can
 	var l: Array = groups.values()[_rng.randi() % groups.size()]
@@ -225,6 +228,8 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 		var sites: Array = game.signals.sites
 		if kind == "crash_train":
 			sites = sites.filter(func(s: SignalSite) -> bool: return not s.rail.is_empty())
+			if sites.is_empty():
+				return ring_in("flash")          # no railroad here
 		var s: SignalSite = sites[_rng.randi() % sites.size()]
 		return _new(kind, s.at, s.d.name, false)
 	# The first crew's own job says where it is. What the others do there is found close by.
@@ -257,6 +262,8 @@ func _address(p: Premises.Place) -> String:
 
 ## A real job of a trade, of one of these kinds: anywhere, or near a place, or in one building. Empty when there is none.
 func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null) -> Dictionary:
+	if not Maps.offers(trade):
+		return {}
 	var table: Dictionary = Jobs.KINDS if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
 	of = of.filter(func(k: String) -> bool: return table.has(k))
 	of.shuffle()

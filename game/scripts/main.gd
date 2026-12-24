@@ -32,6 +32,7 @@ func _ready() -> void:
 		push_error("No maps found. Build one with: node tools/world/build.mjs")
 		get_tree().quit(1)
 		return
+	GameState.map_id = map.id        # one that has been taken off this computer gives way to another
 	var loading := LoadingScreen.new()
 	add_child(loading)
 	loading.say("Opening " + map.name, 0.05)
