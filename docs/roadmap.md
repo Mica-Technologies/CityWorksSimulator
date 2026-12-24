@@ -17,8 +17,7 @@ There is no release yet. `next` is where work comes together, and `main` follows
 
 ## Known to be wrong
 
-- **The first run on GitHub failed.** Two of its tests still need a look, and they block a
-  pre-release:
+- **The first run on GitHub failed.** Two of its tests still need a look, and they block a pre-release:
 
   | Test | What it said |
   |---|---|
@@ -26,10 +25,13 @@ There is no release yet. `next` is where work comes together, and `main` follows
   | `utilities` | squares of the map were made while the street lights changed |
 
 - **The recovery operator's crash call** gets stuck in a window when the cones go out (`--auto=tow`).
+- **Inspecting a work zone** (`--auto=zone`) failed in a window, with nothing to press where the walk-through points. That is
+  mended, but nobody has seen it pass in a window yet.
 - **Memory.** Video memory stays within its budget on a round of the buildings, and ends a little over it on Low and High after a
   dozen trades in one game. Whether 8 GB of memory is enough on Low has not been tried.
   [performance.md](performance.md) has the numbers.
-- **Cars drive through some obstacles** other than the ones they are told of. They no longer drive through each other.
+- **Cars drive through some obstacles** other than the ones they are told of. At a busy junction two of them can still brush
+  past each other now and then, most often a bus or a truck that turns.
 - **A call left half done starts over** for the firefighter and the tow truck, and for everybody but the host while playing
   together.
 
