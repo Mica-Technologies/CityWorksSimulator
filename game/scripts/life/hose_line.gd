@@ -275,7 +275,7 @@ static func paint(c: Color) -> StandardMaterial3D:
 	return m
 
 
-static func draw(im: ImmediateMesh, path: PackedVector3Array) -> void:
+static func draw(im: ImmediateMesh, path: PackedVector3Array, r := RADIUS) -> void:
 	im.clear_surfaces()
 	if path.size() < 2:
 		return
@@ -291,8 +291,8 @@ static func draw(im: ImmediateMesh, path: PackedVector3Array) -> void:
 		for s in sides:
 			var a0 := TAU * s / sides
 			var a1 := TAU * (s + 1) / sides
-			var o0 := (side * cos(a0) + Vector3.UP * sin(a0)) * RADIUS
-			var o1 := (side * cos(a1) + Vector3.UP * sin(a1)) * RADIUS
+			var o0 := (side * cos(a0) + Vector3.UP * sin(a0)) * r
+			var o1 := (side * cos(a1) + Vector3.UP * sin(a1)) * r
 			var n0 := o0.normalized()
 			var n1 := o1.normalized()
 			for v in [[a + o0, n0], [b + o0, n0], [b + o1, n1], [a + o0, n0], [b + o1, n1], [a + o1, n1]]:

@@ -50,6 +50,12 @@ func _like(t: Dictionary, k: Variant, v: Variant) -> int:
 	return hash((t.gist as Callable).call(k, v) if (t.gist as Callable).is_valid() else v)
 
 
+## The tables that say nothing of what belongs in them, for the tests. Anything plain is let into those, and `write`
+## gets it.
+func open_to_all() -> Array:
+	return tables.keys().filter(func(k: String) -> bool: return tables[k].fits == Callable(Fit.fact))
+
+
 static func _copy(v: Variant) -> Variant:
 	return v.duplicate(true) if v is Dictionary or v is Array else v
 
