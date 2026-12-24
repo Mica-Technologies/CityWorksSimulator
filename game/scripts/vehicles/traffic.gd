@@ -1453,7 +1453,10 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 			return true
 		if c.v < 0.3:
 			c.waited += STEP
-		return c.waited < 1.0 or _yield(c, l, w, left)
+		return c.waited < 1.0 or _full(w, c) or _yield(c, l, w, left)
+	# Nobody stops across a corner that others want to turn at.
+	if left < 25.0 and net.nodes[l.to].legs.size() > 2 and _full(w, c):
+		return true
 	if w.mv == "L" and (l.next.size() > 1 or net.lanes[l.id].turn):
 		return _yield(c, l, w, left)
 	return left < 20.0 and _blocked(c, w, false)
@@ -1529,9 +1532,15 @@ func _anyone(l: Lane, w: Dictionary) -> bool:
 
 func _full(w: Dictionary, c: Car) -> bool:
 	var q := lane(w.to)
-	if q.cars.is_empty() or q.cars[-1].v > 2.0:
+	# The last one that stands, and those behind it who are rolling up to it.
+	var room := 0.0
+	var i := q.cars.size() - 1
+	while i >= 0 and q.cars[i].v > 2.0:
+		room -= q.cars[i].length + GAP
+		i -= 1
+	if i < 0:
 		return false
-	var room: float = q.cars[-1].s - q.cars[-1].length
+	room += q.cars[i].s - q.cars[i].length
 	for a: Car in _on_node.get(w.node, []):
 		if a != c and a.link.to == w.to:
 			room -= a.length + GAP       # it is on its way there already

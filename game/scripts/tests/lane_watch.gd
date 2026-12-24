@@ -75,7 +75,13 @@ func stuck(f: FlagZone) -> String:
 	var out := ""
 	for r in f.rules:
 		out += " [%s, let %s, early %s%s%s]" % ["STOP" if r.stop else "SLOW", r.let.keys(), r.early.keys(), ", full" if r.full else "", ", its turn" if r.own else ""]
-		for c: Traffic.Car in traffic.lane(r.lane).cars:
+		var l := traffic.lane(r.lane)
+		if not l.cars.is_empty() and l.length - l.cars[0].s < 20.0:
+			var c: Traffic.Car = l.cars[0]
+			out += " at the corner %s %s for %.0f s, to %s, shown %s, %s;" % [c.kind, how(c), c.stopped, l.next[c.want].mv if c.want >= 0 else "nowhere", l.site.aspect(l.ap, l.is_left) if l.site != null and not l.ap.is_empty() else ("a stop sign" if l.stops else "nothing"), "full beyond" if c.want >= 0 and traffic._full(l.next[c.want], c) else "room beyond"]
+			for a: Traffic.Car in traffic._on_node.get(l.to, []):
+				out += " in it %s %s for %.0f s;" % [a.kind, how(a), a.stopped]
+		for c: Traffic.Car in l.cars:
 			if c.s < r.hold - 9.0 or c.s - c.length > r.out + 40.0:
 				continue
 			out += " %d %s (%s, len %.1f, still for %.0f s" % [c.uid, c.kind, how(c), c.length, c.stopped]
