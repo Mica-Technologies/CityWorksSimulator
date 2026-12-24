@@ -205,6 +205,15 @@ func _bus_cab() -> bool:
 	return game.truck is CityBus and await _rails(_straight_way(game.main.traffic, 420.0, "downtown"), 9.0)
 
 
+## And with nothing in the mirrors, to see what they take.
+func _bus_blind() -> bool:
+	var ok: bool = await _bus_cab()
+	if ok:
+		(game.truck as CityBus).mirrors = false
+		_after = func() -> void: (game.truck as CityBus).mirrors = true
+	return ok
+
+
 func _rails(way: Array, speed: float) -> bool:
 	if way.is_empty():
 		return false

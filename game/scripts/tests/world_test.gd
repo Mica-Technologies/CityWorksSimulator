@@ -43,7 +43,13 @@ func _ready() -> void:
 	_cleared()
 	_gives_way()
 	_by_hand()
+	_still_inside()
+	_sets_off()
+	_own_light()
+	_cuts_in()
+	_seen_by_loops()
 	_flow()
+	_closed_block()
 	await _others()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -262,6 +268,204 @@ func _gives_way() -> void:
 	traffic.driven.clear()
 	check(tried > 10 and seen == tried, "drivers at a stop sign wait for a player who comes: %d of %d" % [seen, tried])
 	check(early == 0 and gone == 0, "but not for one far off or already past: %d, %d" % [early, gone])
+
+
+## A player who is late out of a junction is let out of it, by those with a green arrow too. One who waits at the line,
+## or is well past, holds nobody up.
+func _still_inside() -> void:
+	var tried := 0
+	var held := 0
+	var early := 0
+	for s: SignalSite in signals.sites.slice(0, 40):
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				var l := traffic.lane(int(x.id))
+				for w: Dictionary in l.next:
+					if w.mv != "L":
+						continue
+					# Straight at it, from the leg across.
+					var h := (l.pts[-1] - l.pts[-2]).normalized()
+					var mid: Vector3 = w.pts[w.pts.size() / 2]
+					var c := Traffic.Car.new()
+					c.pos = l.pts[-1] - h * 3.0
+					c.dir = h
+					tried += 1
+					traffic.driven.assign([mid + h * 3.0, -h * 6.0, -h * 6.0])
+					held += int(traffic._blocked(c, w, true))
+					traffic.driven.assign([mid + h * 45.0, -h * 6.0, -h * 6.0])
+					early += int(traffic._blocked(c, w, true))
+	traffic.driven.clear()
+	check(tried > 50 and held > tried * 0.95 and early == 0, "a player still in a junction is let out: %d of %d, and %d held up too early" % [held, tried, early])
+
+
+## A player at the line with a green light goes before a left turn from across, but only for a moment when they do not go.
+func _sets_off() -> void:
+	var tried := 0
+	var held := 0
+	var ever := 0
+	var red := 0
+	for s: SignalSite in signals.sites.slice(0, 40):
+		var o := Officer.at(traffic, s)
+		o.start()
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				var l := traffic.lane(int(x.id))
+				var w := {}
+				for y: Dictionary in l.next:
+					if y.mv == "L":
+						w = y
+				var h := (l.pts[-1] - l.pts[-2]).normalized()
+				var across: Traffic.Lane = null
+				for id: int in traffic._into[l.to]:
+					var q := traffic.lane(id)
+					if not w.is_empty() and q.edge != l.edge and not q.is_left and (q.pts[-1] - q.pts[-2]).normalized().dot(h) < -0.8 and q.next.any(func(y: Dictionary) -> bool: return y.mv == "T" and traffic._cross(w, y)):
+						across = q
+				if across == null:
+					continue
+				var c := Traffic.Car.new()
+				c.pos = l.pts[-1] - h * 3.0
+				c.dir = h
+				var g := (across.pts[-1] - across.pts[-2]).normalized()
+				traffic.wheels.assign([across.pts[-1] - g * 7.5, g * 6.0])
+				tried += 1
+				for i in o.says.size():
+					o.says[i] = Officer.STOP
+				red += int(traffic._player_sets_off(l, w))
+				for i in o.says.size():
+					o.says[i] = Officer.GO
+				held += int(traffic._yield(c, l, w, 2.0) and c.polite > 0.0)
+				for i in 330:
+					traffic._yield(c, l, w, 2.0)
+				var was := c.polite
+				traffic._yield(c, l, w, 2.0)
+				ever += int(c.polite != was)
+		o.stop()
+	traffic.wheels.clear()
+	check(tried > 20 and held == tried and red == 0, "a left turn lets a player at a green light go first: %d of %d, and %d at a red one" % [held, tried, red])
+	check(ever == 0, "but not for ever: %d" % ever)
+
+
+## The left signal is on to pull out from a stop too: it does not make the arrow the light of a lane that goes straight on.
+func _own_light() -> void:
+	var bus := CityBus.make("forty", 1)
+	bus.set_physics_process(false)
+	add_child(bus)
+	var w := BusWatch.new()
+	w.bus = bus
+	w.traffic = traffic
+	var tried := 0
+	var wrong := 0
+	for s: SignalSite in signals.sites:
+		for a: Dictionary in s.approaches:
+			if int(a.leftPhase) == 0:
+				continue
+			for x: Dictionary in a.lanes:
+				w.lane = traffic.lane(int(x.id))
+				if w.lane.is_left or w.lane.next.any(func(y: Dictionary) -> bool: return y.mv == "L"):
+					continue
+				tried += 1
+				bus.sys.turn = -1
+				var with := w.light()
+				wrong += int(with != s.aspect(a, false) or with == "GA")
+	bus.free()
+	check(tried > 100 and wrong == 0, "a bus that goes straight on goes by its own light: %d wrong of %d" % [wrong, tried])
+
+
+## Nobody moves over right in front of a bus: it reaches further ahead of its middle than a van does.
+func _cuts_in() -> void:
+	var tried := 0
+	var bus := 0
+	var van := 0
+	for i in world.net.lanes.size():
+		if tried >= 20:
+			break
+		var l := traffic.lane(i)
+		if l.right < 0 or l.length < 120.0 or not l.cars.is_empty() or not traffic.lane(l.right).cars.is_empty():
+			continue
+		var o := traffic.lane(l.right)
+		var k := [0, 0]
+		for n in 2:
+			var c := Traffic.Car.new()
+			c.lane = l.id
+			c.s = 60.0
+			var q: Array = traffic.along(l.pts, l.cum, 60.0)
+			c.dir = q[1]
+			c.pos = q[0] - c.dir * c.length * 0.5
+			traffic._hold(c, q[0])
+			l.cars.append(c)
+			var beside: Array = traffic.along(o.pts, o.cum, clampf(60.0 * o.length / l.length, 0.0, o.length))
+			var at: Vector3 = beside[0] - beside[1] * 10.5
+			traffic.obstacles = [[at, 1.8, false]]
+			traffic.wheels.assign([at, (beside[1] as Vector3) * (6.1 if n == 0 else 3.6)])
+			k[n] = int(traffic._change(c, l, l.right))
+			l.cars.erase(c)
+			o.cars.erase(c)
+		tried += 1
+		bus += k[0]
+		van += k[1]
+	traffic.obstacles = []
+	traffic.wheels.clear()
+	check(tried > 10 and bus == 0 and van > 0, "nobody cuts in right in front of a bus: %d of %d, and %d for a van" % [bus, tried, van])
+
+
+## A signal knows that a player waits there: every lane's detector at the line sees what they sit in, and only that lane's.
+func _seen_by_loops() -> void:
+	var tried := 0
+	var seen := 0
+	var beside := 0
+	for s: SignalSite in signals.sites.slice(0, 40):
+		for q in s.ctl.detectors:
+			var l := traffic.lane(q.lane)
+			if float(q.at) < -12.0 or l.pts.size() < 2 or not l.cars.is_empty():
+				continue
+			var h := (l.pts[-1] - l.pts[-2]).normalized()
+			tried += 1
+			traffic.wheels.assign([l.pts[-1] - h * 4.5, h * 3.6])
+			seen += int(traffic._player_over(s, l, l.length + q.at, q.len))
+			traffic.wheels[0] += h.cross(Vector3.UP) * 3.3
+			beside += int(traffic._player_over(s, l, l.length + q.at, q.len))
+	traffic.wheels.clear()
+	check(tried > 50 and seen == tried and beside == 0, "detectors see a player who waits: %d of %d, and %d from the next lane" % [seen, tried, beside])
+
+
+## A whole block is closed past a busy signal: drivers turn off, and nobody stands there for ever.
+func _closed_block() -> void:
+	var l: Traffic.Lane = null
+	for s: SignalSite in signals.sites:
+		for a: Dictionary in s.approaches:
+			var ids: Array = a.lanes.map(func(x: Dictionary) -> int: return int(x.id))
+			var only := ids.filter(func(i: int) -> bool: return traffic.lane(i).next.size() == 1 and traffic.lane(i).next[0].mv == "T")
+			if l == null and not only.is_empty() and ids.size() > 2 and traffic.lane(only[0]).length > 100.0 and world.net.edges[traffic.lane(only[0]).edge].cls == "main":
+				l = traffic.lane(only[0])
+	var to := traffic.lane(l.next[0].to)
+	for i: int in world.net.lanes.size():
+		if int(world.net.lanes[i].e) == to.edge and int(world.net.lanes[i].dir) == int(world.net.lanes[to.id].dir):
+			traffic.closed[i] = 16.0
+	check(traffic.barred(to.id), "a closed block is seen to be closed")
+	signals.focus = l.site.at
+	signals.refresh()
+	traffic.focus = l.site.at
+	traffic.hour = 17.0
+	traffic.populate()
+	var went_in := 0
+	var came := {}
+	var row: Array = l.ap.lanes.map(func(x: Dictionary) -> int: return int(x.id))
+	var worst := 0.0
+	for i in 240 * 60:
+		if i % 2 == 0:
+			signals._process(Traffic.STEP * 2.0)
+		traffic._step()
+		if i % 60 == 0 and i > 60 * 60:
+			went_in = maxi(went_in, to.cars.filter(func(c: Traffic.Car) -> bool: return c.s < 16.0).size())
+			for id: int in row:
+				for c in traffic.lane(id).cars:
+					came[c.uid] = true
+					worst = maxf(worst, c.stopped)
+	print("  past a closed block: %d cars came, and the longest wait is %.0f s" % [came.size(), worst])
+	check(came.size() > 15, "cars come up to a closed block: %d" % came.size())
+	check(went_in == 0, "nobody drives into a closed block: %d" % went_in)
+	check(worst < 200.0, "and nobody waits for ever to: %.0f s" % worst)
+	traffic.closed.clear()
 
 
 ## What an officer says to a bus goes before the signal.

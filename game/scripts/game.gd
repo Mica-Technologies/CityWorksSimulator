@@ -57,6 +57,7 @@ var started := false
 var ready_ := false
 var together := Together.new()
 var asked_at := Vector3.INF         # where another player has asked this one to go
+var _pace := 0.0                     # how fast the truck went when traffic was last told of it
 var upkeep := Upkeep.new()
 var fueling := Fueling.new()
 var keeper := Keeper.new()
@@ -572,7 +573,7 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 			at[0] -= at[1] * 9.0
 	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
 	if not by_bike:
-		main.traffic.make_room(at[0], at[1])
+		main.traffic.make_room(at[0], at[1], truck.half() if truck is CityBus else 5.5)
 		truck.put(at[0], at[1])
 	var r: Vector3 = at[1].cross(Vector3.UP)
 	var p: Vector3 = at[0] + r * 2.4 + at[1] * 2.0
@@ -733,9 +734,18 @@ func _process(delta: float) -> void:
 	list.append_array(main.dress.turnout.obstacles())
 	main.traffic.obstacles = list
 	main.traffic.driven.clear()
-	if player.truck and absf(truck.speed) > 1.5:
+	main.traffic.wheels.clear()
+	if player.truck:
+		main.traffic.wheels.append_array([truck.global_position, -truck.global_basis.z * (truck.half() if truck is CityBus else 3.6)])
+	for m: Mate in Party.mates.values():
+		if is_instance_valid(m) and m.driving:
+			main.traffic.wheels.append_array([m.truck_at.origin, -m.truck_at.basis.z.normalized() * 3.6])
+	# One that sets off is soon faster: others reckon with that. One that slows down counts for what it does.
+	var pace := maxf(truck.speed, 4.0) if player.truck and truck.speed > 0.3 and truck.speed >= _pace else (truck.speed if player.truck else 0.0)
+	_pace = truck.speed if player.truck else 0.0
+	if player.truck and absf(pace) > 1.5:
 		var ahead := -truck.global_basis.z
-		main.traffic.driven.append_array([truck.global_position, ahead * truck.speed, ahead * (truck.half() if truck is CityBus else 3.6)])
+		main.traffic.driven.append_array([truck.global_position, ahead * pace, ahead * (truck.half() if truck is CityBus else 3.6)])
 	if asked_at != Vector3.INF and Vector2(asked_at.x - p.x, asked_at.z - p.z).length() < 25.0:
 		asked_at = Vector3.INF
 	_weather_t -= delta
