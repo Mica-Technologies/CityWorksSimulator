@@ -23,6 +23,39 @@ in the tools. A map in another region would want its own there.
 A railroad is optional: export `rail: { x, name }`, where `x(z)` is the track. The build finds the streets it
 crosses, levels them, and marks them; the game adds the gates and ties in the nearest signal.
 
+A railroad or a freeway may also be `path`, a list of points in any direction, in place of `x(z)`. It is best drawn on past
+the edges of the map. The build refuses a track that crosses a street more than about 25 degrees off square. The freeway
+is always in a cut, and every street goes over it.
+
+`radio` and `cell` list where those sites are wanted, as in `radio_map.mjs` and `cell_map.mjs`. `trees` is the chance of a tree on
+each 10 m of open ground, for a dry place. `schools` and `slow` are lists of places: beside a school crosswalks may have to be
+yellow, and near the others people are given longer to cross. What they do depends on the rule pack, below.
+
+## Wide streets and alleys
+
+A street of the plan can change its class with `set`, for example
+`{ median: true, n: 3, w: 3.3, c: 2.15, mph: 35, vol: 30000, lefts: 2 }`:
+
+| | |
+|---|---|
+| `n`, `w` | lanes each way, and the width of one |
+| `median`, `c` | a raised median, and half its width. The game finds the whole width in the street's `median` in `world.json` |
+| `lefts` | how many left-turn lanes it wants at a signal. A second one is laid only where the street turned into has two lanes for it, and widens the median there to 7.6 m |
+| `mph`, `vol` | its speed limit, and cars a day |
+
+Keep the class `major` for them: much of the game goes by the class. Left turns across three lanes or more, and from two
+lanes at once, get a green arrow of their own. Where the arm for them would be over 65 ft long, their faces hang from a short
+one in the median beyond.
+
+Where a smaller street meets a median without a signal, nobody crosses it. A node of the plan says how with `opening`: `closed` (the
+median runs on, right turns only) or `left_in` (a lane to turn left in from the big street). Put cross streets at signals.
+
+`alley` is a class of its own: 6 m wide, no walk, no curb and no lines, with poles and bins along it. No house faces it.
+
+`tools/world/maps/southwest_test.mjs` is a small district with all of this, turned 25 degrees. It is there to test the tools and is
+not part of the game. Build it with `node tools/world/build.mjs southwest_test`. `node tools/world/lanes_test.mjs <id>` checks the
+lanes of any plan in a few seconds, without a build.
+
 Buildings the player can go into are optional too: `premises`, a list of `{ id, plan, name, near, districts, size,
 door, number }`. The build finds each a level lot beside a street that runs east and west, levels it, keeps other
 buildings and trees off it and makes the drives. `plan` is a file in `game/data/life/sites`, which also says how
@@ -106,6 +139,25 @@ named by the agency. A map without `transit` has no bus work.
 | `prefabs.bin` | houses, trees and street furniture |
 | `grid.json`, `grid.png` | the power grid: poles, transformers and street lights, and which transformer feeds each spot |
 | `map.png` | the drawn map for the tablet |
+
+## Rules by region
+
+`pack` in a map's settings picks what is added to the federal manual, from `tools/world/rules.mjs`. A pack only ever adds:
+the federal rules and the house rules run on every map. Without a `pack` it is `ma`, which is Merrimack's.
+
+| Pack `ca` | |
+|---|---|
+| CA 4F.17, must | yellow for the limit and 7 mph, and 10 at 25 mph and below. Left turns are timed as 25 mph |
+| CA 4F.01, must | no U-turn against a green arrow to the right |
+| CA 7C.01, must | yellow crosswalks beside a school, and lines at least 12 in wide |
+| CA 7B.03, must | no yellow crosswalk without a STOP sign or a signal, as its signs are not drawn |
+| CA 8B.04, must | no STOP sign at a crossing with gates |
+| CA 8C.03, must | stop lines 24 in wide at a railroad |
+| CA 4D.09, should | signal housings 17 ft over the road |
+| CA 4I.06, should | 2.8 ft/s where many who cross are slow (`slow`) |
+| CA 3C.02, should | no plain crosswalk across a fast, wide and busy street |
+
+`unread` in the same file lists what was found in drafts only, or not read, and is not checked.
 
 ## What the MUTCD check rests on
 
