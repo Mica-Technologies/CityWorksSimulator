@@ -150,6 +150,20 @@ static func unit_of(trade: String) -> String:
 	return ""
 
 
+## Whether a map with these trades has this type of call: everybody who is needed is there, and the work can be done.
+static func fits(kind: String) -> bool:
+	for s: Dictionary in CALLS[kind].steps:
+		for u: String in s:
+			if not serves(u):
+				return false
+	return CALLS[kind].get("jobs", {}).values().all(func(j: Array) -> bool: return Maps.offers(j[0]))
+
+
+## Whether this map has a kind of unit. There are always police and fire engines, also where they are nobody's trade.
+static func serves(unit_kind: String) -> bool:
+	return unit_kind == "Engine" or trade_of(unit_kind) == "" or Maps.offers(trade_of(unit_kind))
+
+
 static func agency_of(unit_kind: String) -> String:
 	for a: String in AGENCIES:
 		if unit_kind in AGENCIES[a]:

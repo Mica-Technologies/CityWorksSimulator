@@ -49,7 +49,7 @@ func _init() -> void:
 	group = "Public works"
 	title = "Recovery operator"
 	icon = "hook"
-	company = "Hookstone Recovery"
+	company = Maps.agency("tow", "Towing company")
 	blurb = "Clear crashes, help stranded drivers and run the impound lot."
 	pitch = "You drive for a towing company on the police rotation. Winch wrecked cars onto the flatbed, strap them down and get the lane open. Jump dead batteries, change tires, pull cars out of the mud, tow the one on the hydrant, and look after the impound lot."
 	home = "tow"
@@ -1517,7 +1517,7 @@ func hints() -> Array:
 
 
 func marks() -> Array:
-	return [[base().at(16.0, 0.0, 40.0), "Hookstone Recovery", Color("b03a2a")]] if base() else []
+	return [[base().at(16.0, 0.0, 40.0), company, Color("b03a2a")]] if base() else []
 
 
 # ---------------------------------------------------------------- the marks

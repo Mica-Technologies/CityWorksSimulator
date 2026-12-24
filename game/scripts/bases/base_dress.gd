@@ -22,10 +22,14 @@ func _ready() -> void:
 	add_child(turnout)
 
 
-## A fire station's sign carries its own number.
+## The map's own names go on a shop's signs, in their order, and a fire station's carries its own number.
 func before(p: Premises.Place) -> void:
 	if p.d.plan in Upkeep.STORES:
 		Upkeep.paint(p)
+	var signs: Array = Maps.here().get("signs", {}).get(p.id, []).duplicate()
+	for q: Dictionary in p.map.props if not signs.is_empty() else []:
+		if q.get("model", "") == "shop_sign" and not signs.is_empty():
+			q.opts.text = signs.pop_front()
 	if p.d.plan == "fire_station":
 		for q: Dictionary in p.map.props:
 			if str(q.get("opts", {}).get("text", "")).begins_with("STATION "):

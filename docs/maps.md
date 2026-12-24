@@ -14,8 +14,43 @@ choice. It looks beside the project, beside the program, and in the player's own
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
 5. Run the `map` part of the engine test. It covers every map it finds.
 
-Nothing in the game names a map or a place, so no game code changes. A saved career belongs to the
-company, not to the map.
+No game code changes: what differs from map to map is in its settings, below. The one exception is the metro
+operator's jobs, which name the stations and lines of Merrimack.
+
+## What the game reads of a map
+
+These settings go into `map.json`, and the game reads them through `Maps` (`core/maps.gd`). After a change to them alone,
+`node tools/world/settings.mjs <id>` writes that one file again. All of them may be left out, except the companies in
+`agency` whose trades the map has.
+
+| Setting | |
+|---|---|
+| `city` | the city's name, on trucks, signs and in the credits. Without it, `name` |
+| `trades` | the trades the map offers. Without it, all of them. A trade also needs what it works on: `radio`, `cell`, `transit` or `metro` |
+| `agency` | who does what: `state`, `city`, `hospital`, and the company of a trade by the trade's id |
+| `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
+| `climate` | the coolest and the warmest of a clear day, in °F |
+| `middle` | where the signal technician's district is, x and z in meters |
+| `signStreets` | four street names for the signs in the sign shop |
+| `fuel` | the fuel brands' colors, by the first word of a station's name |
+| `signs` of one of the `premises` | the words on its signs, in the order they have in its plan |
+| `radio`, `cell` | where the radio sites and the phone carrier's towers are wanted |
+
+A trade that is not offered is on no list: not on the front page, not at the dispatcher's desk, and no call needs it.
+Its vehicles may still pass by.
+
+## Saved careers
+
+A career belongs to the company and goes along to any map: money, days, parts, and what is in a truck. What belongs to a
+place stays with its map: open calls, the job in hand, where the truck stands, and what was changed in the street.
+`Keeper.turn` puts that aside, under `maps` in the save, when a career is opened on another map, and takes it out again
+when the player is back. What belongs to a place is in `Keeper.HERE` and `Keeper.HERE_SHOP`: a trade that saves something
+new of that kind adds its name there.
+
+## The map for the tests
+
+`tools/world/maps/testflat.mjs` is a small town with other names and fewer trades. `tools/test.mjs` builds it into
+`.tmp/maps`, never into `game/maps`, so it is in no release. `--maps=<folder>` makes the game look there too.
 
 What is New England's and not the map's: the house and building styles, the trees and the signal styles
 in the tools. A map in another region would want its own there.
@@ -39,7 +74,7 @@ The crews' shops and the public safety building are drawn by `node tools/plans/s
 and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store and
 the fuel station in the same way. A store gets its name over the door, its awning and its brick from the game. The fuel
 station is the same store at the back of a deeper lot with two driveways, and the game adds the canopy, the pumps and the
-price sign. The first word of a station's name picks its colors: Duskmere, Quillgate or Fernhollow, all made up.
+price sign. The first word of a station's name picks its colors from the map's `fuel`, all made up.
 
 ## Bicycles
 
@@ -93,7 +128,7 @@ named by the agency. A map without `transit` has no bus work.
 
 | File | |
 |---|---|
-| `map.json` | name, region, size, number of signals, local rules and agency names |
+| `map.json` | name, region, size, number of signals, and [what the game reads of a map](#what-the-game-reads-of-a-map) |
 | `world.json` | street network, what each lane leads to and the full design of each signal. Read whole when the game opens |
 | `regions.bin` | how every lane and turn runs, the lines of bicycle ways and the walks at crosswalks, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
 | `transit.json` | bus stops, routes and running times. A map without it has no bus work |

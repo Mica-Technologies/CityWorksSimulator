@@ -340,7 +340,7 @@ func _came(id: int) -> void:
 
 
 func _in() -> void:
-	_tell(1, "hello", {"version": _version(), "map": _map_mark(), "name": name_, "trade": ""})
+	_tell(1, "hello", {"version": _version(), "map": _map_mark(), "city": _map_name(), "name": name_, "trade": ""})
 
 
 func _went(id: int) -> void:
@@ -508,6 +508,14 @@ func _name(id: int) -> String:
 	return str(who.get(id, {"name": "Somebody"}).name)
 
 
+## Why somebody on another map cannot come in, for them to read.
+func _other_map(d: Dictionary) -> String:
+	if str(d.map).get_slice(" ", 0) == game.main.map.id:
+		return "You're both in %s, but your copies of it are different. Get the same version of the game, and try again." % _map_name()
+	var there := str(d.get("city", "")).strip_edges().left(40)
+	return "The host is playing in %s, and you're in %s. Choose %s on the title page, then join again. If it isn't on your list, you don't have that map yet." % [_map_name(), there if there != "" else "another city", _map_name()]
+
+
 func _hello(from: int, d: Dictionary) -> void:
 	# Once is enough: every welcome reads and sends all the careers.
 	if not host or who.has(from):
@@ -516,7 +524,7 @@ func _hello(from: int, d: Dictionary) -> void:
 		_tell(from, "no", "The host is on version %s and you have %s. You both need the same one." % [_version(), d.version])
 		return
 	if d.map != _map_mark():
-		_tell(from, "no", "The host's city is different from yours. You both need the same map.")
+		_tell(from, "no", _other_map(d))
 		return
 	var n := str(d.name).strip_edges().left(20)
 	var taken := who.values().map(func(w: Dictionary) -> String: return w.name)

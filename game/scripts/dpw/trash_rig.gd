@@ -419,7 +419,7 @@ func _words() -> void:
 	var by: Array = (p.name as String).split(" ")
 	for e: float in [-1.0, 1.0]:
 		var turn := PI / 2.0 * e
-		_word(self, "CITY OF MERRIMACK", Vector3(e * w, y + 0.42, mid), turn, 0.20, ink)
+		_word(self, "CITY OF " + Maps.city().to_upper(), Vector3(e * w, y + 0.42, mid), turn, 0.20, ink)
 		_word(self, "SOLID WASTE", Vector3(e * w, y + 0.12, mid), turn, 0.15, ink)
 		_word(self, (by[0] as String).to_upper(), Vector3(e * w, float(p.floor) + 0.38, float(p.body[1]) - 0.75), turn, 0.11, ink, 2)
 		_word(self, " ".join(by.slice(1)), Vector3(e * w, float(p.floor) + 0.22, float(p.body[1]) - 0.75), turn, 0.075, ink, 2)
