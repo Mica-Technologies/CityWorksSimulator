@@ -4,8 +4,8 @@ extends RefCounted
 ## each crew's own yard, where it is free. Everything that stands still is one mesh.
 
 const PLAN := "fuel_station"
-## The brands are made up. The first word of a station's name: [paint, trim, what the letters are made of].
-const BRANDS := {"Duskmere": ["#23314f", "#e2a33c", "#f4e9cf"], "Quillgate": ["#1f5b4c", "#e9e4d2", "#f5f2e6"], "Fernhollow": ["#8c2f27", "#f0c95a", "#fbf1d8"]}
+## [paint, trim, what the letters are made of] for a station whose name the map gives no colors.
+const PLAIN := ["#23314f", "#e2a33c", "#f4e9cf"]
 const ISLANDS := [24.0, 33.0]       # z of each
 const PUMPS := [17.5, 28.5]         # x of each pump on it
 const DECK := 4.95                  # clear height: a fire engine and a garbage truck go under
@@ -31,8 +31,9 @@ static func at_plan(p: Premises.Place) -> bool:
 	return p.d.plan == PLAN or YARDS.has(p.d.plan) or str(p.d.plan).begins_with("base_")
 
 
+## The brands are the map's, and made up. They go by the first word of a station's name.
 static func brand(name: String) -> Array:
-	return BRANDS.get(name.get_slice(" ", 0), BRANDS.Duskmere)
+	return Maps.here().get("fuel", {}).get(name.get_slice(" ", 0), PLAIN)
 
 
 static func pumps(p: Premises.Place) -> Array:

@@ -218,7 +218,7 @@ func _words() -> void:
 	var pl := TrashModels.places(P)
 	var ink := Color(0.10, 0.12, 0.14)
 	for e: float in [-1.0, 1.0]:
-		_word("CITY OF MERRIMACK", Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
+		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
 		_word("SNOW & ICE", Vector3(e * 1.028, 1.30, float(pl.front) + 0.56), PI / 2.0 * e, 0.052, ink)
 		_word(str(number), Vector3(e * 1.028, 1.10, float(pl.front) + 0.56), PI / 2.0 * e, 0.12, ink)
 	_word("KEEP BACK 200 FEET", Vector3(0, 0.735, 3.104), 0.0, 0.055)

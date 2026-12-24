@@ -57,7 +57,8 @@ func weekday() -> String:
 
 ## The shop's own streets: the signals nearest to the yard.
 func begin(fresh: bool) -> void:
-	var home := Vector3.ZERO
+	var mid: Array = Maps.here().get("middle", [0, 0])
+	var home := Vector3(mid[0], 0, mid[1])
 	var list := game.signals.sites.duplicate()
 	list.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return a.at.distance_squared_to(home) < b.at.distance_squared_to(home))
 	district.assign(list.slice(0, DISTRICT))

@@ -18,7 +18,7 @@ func fit(s: Stage) -> void:
 	for i in wall.size():
 		s.stamp(wall[i], 22.2 + i * 1.02, 26.17, 180.0, 2.55)
 	for i in 3:
-		s.stamp("sign:street:%s" % ["Elm St", "Canal St", "Granite St"][i], 23.2 + i * 1.3, 26.17, 180.0, 1.72)
+		s.stamp("sign:street:%s" % Maps.street(i), 23.2 + i * 1.3, 26.17, 180.0, 1.72)
 	s.stamp("sign:warn", 23.3, 26.62, 180.0, 0.93)
 	s.stand("spill:7:ivory", 31.2, 26.85, 0.0, Vector3(1.2, 0.95, 1.0))
 	s.stand("spill:4:ivory", 32.7, 26.85, 0.0, Vector3(1.2, 0.6, 1.0))

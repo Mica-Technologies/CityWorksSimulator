@@ -4,13 +4,23 @@ extends RefCounted
 ## files the world builder wrote beside it; adding a map means adding a folder. See docs/maps.md.
 
 const FORMAT := 1
+const FIRST := "merrimack"          # where a new player starts, and where every career was before there were more maps
+
+static var playing := FIRST          # the id of the one that is played: GameState.map_id, which is saved with the settings
+static var _open := {}               # what it says about itself
+static var _of := ""                 # and whose that is
+
+
+## `--maps=<folder>`: one more place to look, for the tests.
+static func _asked() -> Array:
+	return Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return a.begins_with("--maps=")).map(func(a: String) -> String: return a.trim_prefix("--maps="))
 
 
 ## Where map folders may be: beside the project while developing, beside the program when installed
 ## (inside the app on a Mac), and in the player's own folder for maps added later.
 static func roots() -> PackedStringArray:
 	var here := OS.get_executable_path().get_base_dir()
-	return [ProjectSettings.globalize_path("res://maps"), here.path_join("maps"), here.path_join("../Resources/maps").simplify_path(), ProjectSettings.globalize_path("user://maps")]
+	return _asked() + [ProjectSettings.globalize_path("res://maps"), here.path_join("maps"), here.path_join("../Resources/maps").simplify_path(), ProjectSettings.globalize_path("user://maps")]
 
 
 static func all() -> Array[Dictionary]:
@@ -32,6 +42,40 @@ static func read(dir: String) -> Dictionary:
 		info.dir = dir
 		return info
 	return {}
+
+
+## The map that is played, with what it says about itself: its names, trades, weather and colors. See docs/maps.md.
+static func here() -> Dictionary:
+	if _of != playing:
+		_of = playing
+		_open = find(playing)
+	return _open
+
+
+static func city() -> String:
+	return str(here().get("city", here().get("name", "the city")))
+
+
+## Who does something here: a trade's company goes by the trade's id. `plain` is for a map that has no name for it.
+static func agency(what: String, plain: String) -> String:
+	return str(here().get("agency", {}).get(what, plain))
+
+
+## The first word of a company's name in capitals, as it is on the side of a truck.
+static func short(what: String, plain: String) -> String:
+	return agency(what, plain).get_slice(" ", 0).to_upper()
+
+
+## A street of the city, for the signs in the sign shops.
+static func street(i: int) -> String:
+	var l: Array = here().get("streets", [])
+	return str(l[i % l.size()]) if not l.is_empty() else "Main St"
+
+
+## Whether this map has a trade. A map that says nothing about it has all of them.
+static func offers(trade: String) -> bool:
+	var l: Array = here().get("trades", [])
+	return l.is_empty() or trade in l
 
 
 static func find(id: String) -> Dictionary:

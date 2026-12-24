@@ -462,7 +462,14 @@ static func career(file: String, text: String) -> bool:
 	if text.length() >= Wire.SAVE or j.parse(text) != OK:
 		return false
 	var d: Variant = j.data
-	if not d is Dictionary or not plain(d, 200000):
+	if not d is Dictionary:
+		return false
+	# What was left on other maps is a career's worth each.
+	var maps: Variant = d.get("maps", {})
+	if not maps is Dictionary or maps.size() > 20 or not maps.values().all(func(q: Variant) -> bool: return q is Dictionary and q.get("shop", {}) is Dictionary and _amounts(q.get("stock", {})) and plain(q, 200000)):
+		return false
+	d.erase("maps")
+	if not plain(d, 200000):
 		return false
 	if not file.ends_with("career.json"):
 		return true

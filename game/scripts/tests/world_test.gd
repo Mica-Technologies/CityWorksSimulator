@@ -21,7 +21,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _ready() -> void:
-	var id := "merrimack"
+	var id := GameState.map_id
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
 			id = a.trim_prefix("--map=")

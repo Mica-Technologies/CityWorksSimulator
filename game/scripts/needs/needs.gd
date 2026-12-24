@@ -88,7 +88,8 @@ func woken() -> void:
 
 ## The air outdoors, in degrees Fahrenheit: warmest in the middle of the afternoon.
 static func warmth(hour: float, weather: int) -> float:
-	return 71.0 + 13.0 * cos((hour - 15.0) / 24.0 * TAU) - [0.0, 5.0, 11.0, 14.0][clampi(weather, 0, 3)]
+	var c: Dictionary = Maps.here().get("climate", {"low": 58.0, "high": 84.0})
+	return (c.high + c.low) / 2.0 + (c.high - c.low) / 2.0 * cos((hour - 15.0) / 24.0 * TAU) - [0.0, 5.0, 11.0, 14.0][clampi(weather, 0, 3)]
 
 
 static func dark(hour: float) -> bool:
