@@ -1177,13 +1177,16 @@ func _train_to(id: int, t: Dictionary) -> void:
 
 
 ## What cars should keep clear of: the others and their trucks.
-func obstacles() -> Array:
+func obstacles(delta := 0.0) -> Array:
 	var out := []
 	for m: Mate in mates.values():
 		if not m.driving and not m.wheels.riding:
 			out.append([m.global_position, 0.5])
-		for z: float in [-2.4, 0.0, 2.4]:
-			out.append([m.ride.global_transform * Vector3(0, 0, z), 1.25, not m.driving or m.speed < 0.3])
+		if not m.driving:
+			game.main.traffic.moved(m.id)
+		var stands: bool = not m.driving or m.speed < 0.3 and not game.main.traffic.in_line(m.id, m.ride.global_position, -m.ride.global_basis.z.normalized() * m.half(), m.speed, delta)
+		for z: float in Traffic.spread(m.half()):
+			out.append([m.ride.global_transform * Vector3(0, 0, z), 1.25, stands])
 	out.append_array(works.obstacles())
 	return out
 

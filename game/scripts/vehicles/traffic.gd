@@ -123,6 +123,7 @@ var _into := {}                             # node -> lanes that end there
 var _edges_at := {}                         # map square -> edges
 var _tails: Array[Car] = []                  # long ones that are out of a junction but for their tail
 var _on_node := {}                          # node -> cars on a way across it
+var _stood := {}                            # who drives -> [seconds at a red light, seconds with nothing to wait for, their lane or null, how far to its line]
 var wheels: Array[Vector3] = []             # and all they sit in, moving or not, two for each: middle, and way, half its length ahead
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
@@ -1057,7 +1058,7 @@ func _think(c: Car) -> void:
 			var still: bool = o.size() > 2 and o[2]
 			if still and rule and c.s <= rule.a and ahead > rule.a - c.s:
 				continue    # cones past where it swings out
-			if still and ahead > -c.length and ahead < (22.0 if c.link.is_empty() else 15.0) and off < 12.0:
+			if still and ahead > (-c.length if c.link.is_empty() else -c.length * 0.5 - obstacle_r - 1.0) and ahead < (22.0 if c.link.is_empty() else 15.0) and off < 12.0:
 				stays.append(Vector3(across, obstacle_r, ahead))
 			if still and rule and ahead > 0.0 and off < 1.1 + obstacle_r and obstacle_r < 0.5 and rule.over(c.s):
 				# Along a street that bends, a cone ahead of it is not a cone in its way.
@@ -2050,6 +2051,67 @@ func _sense(s: SignalSite) -> void:
 		q.seen = on or q.get("stuck", false)
 
 
+## Whether a player at the wheel waits in the street as others do: at a red light, behind somebody who stands, or for a
+## moment at a green one or a stop sign. Nobody goes round one who does, as they go round a truck that is parked.
+func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -> bool:
+	if absf(speed) >= 0.3:
+		_stood.erase(who)
+		return false
+	if not _stood.has(who):
+		_stood[who] = [0.0, 0.0] + _where(at, half)
+	var q: Array = _stood[who]
+	var l: Lane = q[2]
+	if l == null:
+		return false
+	var left: float = q[3]
+	if l.site != null and left < 30.0 and _shown(l) in ["R", "Y"]:
+		q[0] += delta
+		q[1] = 0.0
+		# Whatever is wrong with the detectors, nobody is forgotten for good.
+		if q[0] > FORGOTTEN and not led and l.site.ctl.prog.in_use[int(l.ap.phase)]:
+			l.site.ctl.place_call(int(l.ap.leftPhase) if l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase))
+		return true
+	q[0] = 0.0
+	var mine: float = l.length - left
+	for c in l.cars:
+		if c.v < 1.0 and c.s - c.length > mine - 1.0 and c.s - c.length < mine + 12.0:
+			q[1] = 0.0
+			return true
+	# A left turn waits for a gap longer than others need to set off.
+	q[1] += delta
+	return left < 30.0 and (l.site != null or l.stops) and q[1] < (45.0 if l.is_left else 20.0)
+
+
+## Whoever it was has got out, or gone.
+func moved(who: int) -> void:
+	_stood.erase(who)
+
+
+## Where along something this long from its middle to either end others have to mind it, a circle at each.
+static func spread(half: float) -> Array[float]:
+	return SPREAD if half < 4.0 else (SPREAD_30 if half < 5.5 else SPREAD_40)
+
+
+## The lane somebody stands in, going its way, and how far their nose is from its line.
+func _where(at: Vector3, half: Vector3) -> Array:
+	var way := half.normalized()
+	for q: Array in about():
+		var l := lane(q[0])
+		# Turn lanes are not in the list.
+		for id: int in [l.id, l.left, l.right]:
+			if id < 0:
+				continue
+			var o := lane(id)
+			var end := o.pts[-1] - at
+			if absf(end.y) > 12.0 or end.length_squared() > 14400.0:
+				continue
+			var s := FlagZone.along(o, at)
+			var here: Array = along(o.pts, o.cum, s)
+			if (here[1] as Vector3).dot(way) > 0.85 and Vector2(here[0].x - at.x, here[0].z - at.z).length() < 1.6 and absf(here[0].y - at.y) < 4.0:
+				return [o, o.length - s - half.length()]
+	return [null, 0.0]
+
+
 ## Whether what a player drives is over a place in a lane.
 func _player_over(s: SignalSite, l: Lane, a: float, long: float) -> bool:
 	for i in range(0, wheels.size(), 2):
@@ -2059,7 +2121,9 @@ func _player_over(s: SignalSite, l: Lane, a: float, long: float) -> bool:
 		var half := wheels[i + 1].length()
 		var way := wheels[i + 1] / half
 		var d := point(l.pts, l.cum, clampf(a + long * 0.5, 0.0, l.length)) - at
-		if absf(d.dot(way)) < half + long * 0.5 and absf(d.x * way.z - d.z * way.x) < 1.5:
+		# Not everybody drives right up to the line: a player who stops well short of it is seen too.
+		var short := SHORT if long > 5.0 else 0.0
+		if d.dot(way) > -half - long * 0.5 and d.dot(way) < half + long * 0.5 + short and absf(d.x * way.z - d.z * way.x) < 1.5:
 			return true
 	return false
 
@@ -2069,6 +2133,11 @@ func shown_at(c: Car) -> Transform3D:
 	return Transform3D(Basis.looking_at(c.old_dir.lerp(c.dir, _part), Vector3.UP), c.old_pos.lerp(c.pos, _part))
 
 
+const SPREAD: Array[float] = [-2.4, 0.0, 2.4]
+const SPREAD_30: Array[float] = [-3.5, -1.2, 1.2, 3.5]
+const SPREAD_40: Array[float] = [-4.9, -2.4, 0.0, 2.4, 4.9]
+const SHORT := 8.0          # how much further back than the detectors at a line reach a player is seen
+const FORGOTTEN := 120.0    # seconds at a red light after which a player is given a green in any case
 const SHOWN := DROP + 60.0
 
 func _draw(f: float) -> void:
