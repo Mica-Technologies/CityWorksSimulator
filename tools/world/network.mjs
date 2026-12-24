@@ -401,8 +401,15 @@ export function designSignal(n, net, ground, R, force = null) {
 	if (legs[first].in) thruOf[first] = 2;
 	if (legs[second].in) thruOf[second] = 6;
 	const minor = rest.filter((i) => legs[i].in).sort((a, b) => (['northbound', 'eastbound'].includes(bound(heading(legs[a]))) ? 0 : 1) - (['northbound', 'eastbound'].includes(bound(heading(legs[b]))) ? 0 : 1));
-	// A side street with one approach runs on 4; opposing ones on 4 and 8. Skewed extras share 8.
+	// A side street with one approach runs on 4; opposing ones on 4 and 8.
 	minor.forEach((i, k) => { thruOf[i] = k === 0 ? 4 : 8; });
+	// Of three, only two can lie opposite each other, and they share 4. The third would drive across them or into the same
+	// street, so it has a green of its own: 3, in the same ring, with nobody in the other.
+	if (minor.length === 3) {
+		const facing = minor.find((i) => minor.includes(legs[i].moves.T) && legs[legs[i].moves.T].moves.T === i);
+		if (facing === undefined) throw new Error(`three side streets and no two that face each other at ${n.p}`);
+		for (const i of minor) thruOf[i] = i === facing || i === legs[facing].moves.T ? 4 : 3;
+	}
 	const leftOf = { 2: 5, 6: 1, 4: 7, 8: 3 };
 	const district = n.district;
 	const era = R();
@@ -448,7 +455,10 @@ export function designSignal(n, net, ground, R, force = null) {
 			const q = L.pts[L.pts.length - 1];
 			return { id: L.id, mv: L.mv, o: round(dot(sub([q[0], q[1]], stop), rgt)), phase: L.mv === 'L' && lp ? lp : ph };
 		});
+		const shared = phases[ph];
 		phases[ph] = { kind: 'thru', leg: i, mph, v85, width: Math.round(across / FT), yellow: y, red: r, minGreen: e.sec.n > 1 ? 12 : e.cls === 'minor' ? 10 : 7, passage: 2.5, max1: e.sec.n > 1 ? 45 : e.cls === 'minor' ? 35 : 25, recall: ph === 2 || ph === 6 ? 'min' : 'none' };
+		// Two approaches on one phase: it is long enough for either.
+		if (shared) for (const k of ['v85', 'width', 'yellow', 'red', 'minGreen', 'max1']) phases[ph][k] = Math.max(phases[ph][k], shared[k]);
 		if (lp) phases[lp] = { kind: 'left', leg: i, mph: 25, v85: 25, width: 0, yellow: 3.0, red: 1.5, minGreen: 5, passage: 2.0, max1: 18, recall: 'none', mode: left };
 		// Loops: long ones at the stop line for every lane, and advance ones on faster approaches.
 		const detectors = [];
@@ -469,13 +479,15 @@ export function designSignal(n, net, ground, R, force = null) {
 		const R1 = width(l.e, s, l.end === 0 ? 1 : -1), L1 = width(l.e, s, l.end === 0 ? -1 : 1);
 		const a = add(add(n.p, mul(l.d, at)), mul(right(l.d), R1)), b = add(add(n.p, mul(l.d, at)), mul(right(l.d), -L1));
 		// People crossing this leg walk beside the street that crosses it: with the approach that has
-		// this leg on its right, or failing that on its left.
+		// this leg on its right, or failing that on its left. Only even phases have a walk.
 		let ph = 0;
 		for (const ap of approaches) {
 			const m = legs[ap.leg].moves;
-			if (m.R === i) ph = ap.phase;
+			if (m.R === i && ap.phase % 2 === 0) ph = ap.phase;
 		}
-		if (!ph) for (const ap of approaches) if (legs[ap.leg].moves.L === i) ph = ap.phase;
+		if (!ph) for (const ap of approaches) if (legs[ap.leg].moves.L === i && ap.phase % 2 === 0) ph = ap.phase;
+		// With three side streets one of them is nobody's first turn. People cross it with the main street beside them.
+		if (!ph && minor.length === 3) ph = (approaches.find((ap) => ap.phase % 4 === 2 && dot(l.d, right(ap.heading)) > 0) || {}).phase || 0;
 		if (!ph) return;
 		const length = R1 + L1;
 		// Where the sidewalk goes on from each end: out along this street, and round the corner to the next.
