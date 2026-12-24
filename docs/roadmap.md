@@ -30,7 +30,6 @@ There is no release yet. `next` is where work comes together, and `main` follows
 - **Inspecting a work zone** fails in a window: there is nothing to press where the walk-through points (`--auto=zone`).
 - **Memory.** Low and High hold more video memory than they should, and 8 GB of memory is probably too little.
   [performance.md](performance.md) has the numbers.
-- **Trash can fall outside the truck.** What drops into the hopper sometimes goes over the left edge.
 - **Cars drive through some obstacles** other than the ones they are told of.
 - **A call left half done starts over** in most trades. Only signals, power, water, the road crew, radio and cell take it up
   where it was, and none does while playing together.

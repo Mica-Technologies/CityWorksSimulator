@@ -85,6 +85,7 @@ static func make(kind_: String, number := 0) -> TrashTruck:
 	t.fleet = number
 	t.p = TrashModels.SPEC[kind_]
 	t.packer = Packer.new(kind_, number + 1)
+	t.packer.heaped = t.heaped
 	t.dirt = 0.72 if kind_ == "packmule" else 0.34
 	return t
 
@@ -427,8 +428,8 @@ func _put_in() -> void:
 		trouble.emit("near")
 		_tell("The plates are moving. Wait, or press STOP.")
 		return
-	if packer.hopper_full() > 1.6:
-		_tell("The hopper is overfull. Run the packer first.")
+	if packer.no_room(Packer.loose(i.kind, i.size)):
+		_tell("The hopper is full. Run the packer first.")
 		return
 	h.give()
 	toss(i)
@@ -521,6 +522,22 @@ func hook(c: TrashCart) -> void:
 	reached_at = packer.out
 	c.hang(true)
 	packer.on_forks = c.weight()
+	packer.coming = _coming()
+
+
+## What the cart or the dumpster that hangs there would put into the hopper, cubic metres.
+func _coming() -> float:
+	var out := 0.0
+	var list: Array = dumpster.things if dumpster else (cart.things if is_instance_valid(cart) else [])
+	for t: Array in list:
+		out += Packer.loose(t[0], TrashItem.KINDS[t[0]].size)
+	return out
+
+
+## How high the heap in the hopper reaches, 1 being the edge.
+func heaped() -> float:
+	var pile: TrashPile = rig.crush.pile
+	return (pile.top() - float(p.floor)) / (pile.lip - float(p.floor))
 
 
 ## Where a cart hangs on the tipper or in the arm.
@@ -769,6 +786,7 @@ func _said(what: String, info: Variant) -> void:
 			GameState.toast.emit("The plate stopped and the needle is up. Something is wedged.", "warn")
 			trouble.emit("jam")
 		"full": GameState.toast.emit("It won't take any more. Time for the transfer station.", "warn")
+		"no_room": _tell(Packer.HOPPER_FULL)
 		"nearly_full": GameState.toast.emit("The body is full.", "info")
 		"locked": play("clang", -2.0, 1.1)
 		"unlatched":
@@ -1028,6 +1046,7 @@ func _g(at: Vector3, top: float) -> float:
 
 func _physics_process(delta: float) -> void:
 	super(delta)
+	packer.coming = _coming() if cart or dumpster else 0.0
 	packer.tick(delta)
 	rig.pose()
 	rig.crush.step(delta)
