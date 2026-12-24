@@ -141,9 +141,25 @@ func refuses(g: Dictionary, s: float, side: float, stops_: Array) -> String:
 		return "too short"
 	var a := from() + 5.0
 	var b := to() - 5.0
-	for m: Dictionary in ZonePlan.lay(g, [], func(u: float, way: int) -> float: return (clear(s + side * u, -way * side) - s) * side):
+	var marks := ZonePlan.lay(g, [], func(u: float, way: int) -> float: return (clear(s + side * u, -way * side) - s) * side)
+	var most := ZonePlan.apart(g.mph, g.rural) * ZonePlan.FAR
+	for way: int in [1, -1] if ZonePlan.both(g) else [1]:
+		var last := INF
+		for m: Dictionary in marks:
+			if m.way != way or m.kind == "end" or m.kind not in ZonePlan.FACED:
+				continue
+			var at := s + side * float(m.u)
+			if at < a or at > b:
+				return "no room for the signs"
+			# Where one corner follows on another there may be no place for a sign that is near enough.
+			if last != INF and absf(float(m.u) - last) > most - 0.5:
+				return "no room for the signs"
+			last = m.u
+		if last != INF and absf(ZonePlan.first(g, way) - last) > most - 0.5:
+			return "no room for the signs"
+	for m: Dictionary in marks:
 		var at := s + side * float(m.u)
-		if (at < a or at > b) and m.kind != "end":
+		if (at < a or at > b) and m.kind not in ZonePlan.FACED:
 			return "no room for the signs"
 	for p: Vector3 in stops_:
 		var q := measure(p)
