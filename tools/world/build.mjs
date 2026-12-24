@@ -1279,7 +1279,7 @@ const world = {
 const regionBytes = writeRegions(OUT, world);
 fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify(world));
 if (grid) { fs.writeFileSync(path.join(OUT, 'grid.json'), JSON.stringify(grid.data)); png(path.join(OUT, 'grid.png'), grid.size, grid.size, grid.img); }
-fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({ format: 1, id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, seed, half: HALF, chunk: CHUNK, signals: signals.length, rules: MAP.rules, agency: MAP.agency, freeway: MAP.freeway?.name || '' }, null, '\t'));
+fs.writeFileSync(path.join(OUT, 'map.json'), JSON.stringify({ format: 1, id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about, seed, half: HALF, chunk: CHUNK, signals: signals.length, rules: MAP.rules, agency: MAP.agency, freeway: MAP.freeway?.name || '', ...(MAP.playable === false && { playable: false }) }, null, '\t'));
 // Where the radio sites stand, and the ground that shades them.
 const seen = survey(OUT);
 writeRadio(OUT, districtAt, seen, MAP.radio);

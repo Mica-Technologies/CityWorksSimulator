@@ -536,7 +536,7 @@ func _every_cycle(s: SignalSite) -> void:
 
 
 func _map() -> void:
-	for m: Dictionary in Maps.all():
+	for m: Dictionary in Maps.all(true):
 		var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.dir + "/world.json"))
 		var bad := 0
 		var bikes := 0
@@ -579,8 +579,9 @@ func _map() -> void:
 			if not s.cab.healthy():
 				bad += 1
 				print("   ", d.name, ": ", s.cab.fault, " ", s.cab.fault_ch)
-		# They stand along a path of their own, where a map has one.
-		if w.edges.any(func(e: Dictionary) -> bool: return e.get("bike") is Dictionary and e.bike.k == "path"):
+		if not m.get("playable", true) and not w.edges.any(func(e: Dictionary) -> bool: return e.get("bike") is Dictionary and e.bike.k == "path"):
+			print("%s: a test map without a bicycle path, so bicycle signals are not looked for" % m.name)
+		else:
 			check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
 		check(traps.is_empty(), "%s: no yellow trap (%d: %s)" % [m.name, traps.size(), traps])
 		check(bad == 0, "%s: every signal runs without a fault (%d bad)" % [m.name, bad])

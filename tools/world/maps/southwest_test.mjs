@@ -91,6 +91,8 @@ function hill(x, z) {
 
 export default {
 	id: 'southwest_test', name: NAME, region: 'Southwest', about: 'Wide streets, alleys and a freeway, to try the tools on.',
+	// Not in the game's list of maps, nor in a release.
+	playable: false,
 	seed: 12, half: HALF, pack: 'ca',
 	makePlan, districtAt, hill,
 	freeway: { path: FREEWAY, half: FWY_HALF, name: 'Lariat Freeway' },

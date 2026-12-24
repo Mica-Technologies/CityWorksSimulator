@@ -13,14 +13,16 @@ static func roots() -> PackedStringArray:
 	return [ProjectSettings.globalize_path("res://maps"), here.path_join("maps"), here.path_join("../Resources/maps").simplify_path(), ProjectSettings.globalize_path("user://maps")]
 
 
-static func all() -> Array[Dictionary]:
+## The maps a player may choose from. One that is only there to test the tools with says `playable: false`, and is left
+## out unless `hidden` asks for it as well.
+static func all(hidden := false) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for root in roots():
 		if not DirAccess.dir_exists_absolute(root):
 			continue
 		for d in DirAccess.get_directories_at(root):
 			var info := read(root.path_join(d))
-			if not info.is_empty() and not out.any(func(m: Dictionary) -> bool: return m.id == info.id):
+			if not info.is_empty() and (hidden or info.get("playable", true)) and not out.any(func(m: Dictionary) -> bool: return m.id == info.id):
 				out.append(info)
 	return out
 
@@ -34,9 +36,10 @@ static func read(dir: String) -> Dictionary:
 	return {}
 
 
+## By its id, hidden or not. An id that is not there gives a map to play on.
 static func find(id: String) -> Dictionary:
-	var list := all()
-	for m in list:
+	for m in all(true):
 		if m.id == id:
 			return m
+	var list := all()
 	return list[0] if not list.is_empty() else {}
