@@ -436,6 +436,10 @@ func _well_back() -> void:
 	var slowest := 0.0
 	var since := Time.get_ticks_msec()
 	for s: SignalSite in signals.sites:
+		# No train either: one that an earlier test has left on a crossing keeps its street closed.
+		var train: bool = not s.rail.is_empty() and s.rail.call
+		if train:
+			s.rail.call = false
 		s.ctl.power_up()
 		for q in s.ctl.detectors:
 			q.seen = false
@@ -467,6 +471,8 @@ func _well_back() -> void:
 				for i in 300:
 					traffic._sense(s)
 					s.tick()
+		if train:
+			s.rail.call = true
 	print("  12 m back from the line: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
 	check(tried > 200 and late.is_empty(), "whoever waits 12 m back from the line gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 6)])
 
