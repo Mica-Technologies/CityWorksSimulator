@@ -474,7 +474,7 @@ func _well_back() -> void:
 		if train:
 			s.rail.call = true
 	print("  12 m back from the line: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
-	check(tried > 200 and late.is_empty(), "whoever waits 12 m back from the line gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 6)])
+	check(tried > 200 and late.is_empty(), "whoever waits 12 m back from the line gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
 
 
 ## A whole block is closed past a busy signal: drivers turn off, and nobody stands there for ever.

@@ -2127,10 +2127,16 @@ func _player_over(s: SignalSite, l: Lane, a: float, long: float) -> bool:
 		var half := wheels[i + 1].length()
 		var way := wheels[i + 1] / half
 		var d := point(l.pts, l.cum, clampf(a + long * 0.5, 0.0, l.length)) - at
-		# Not everybody drives right up to the line: a player who stops well short of it is seen too.
-		var short := SHORT if long > 5.0 else 0.0
-		if d.dot(way) > -half - long * 0.5 and d.dot(way) < half + long * 0.5 + short and absf(d.x * way.z - d.z * way.x) < 1.5:
-			return true
+		var ahead := d.dot(way) - half - long * 0.5
+		if ahead < 0.0:
+			if d.dot(way) > -half - long * 0.5 and absf(d.x * way.z - d.z * way.x) < 1.5:
+				return true
+		elif ahead < SHORT and long > 5.0:
+			# Not everybody drives right up to the line: a player who stops well short of it is seen too, by the lane they
+			# are in, since a street may bend there.
+			var here: Array = along(l.pts, l.cum, FlagZone.along(l, at))
+			if (here[1] as Vector3).dot(way) > 0.8 and Vector2(here[0].x - at.x, here[0].z - at.z).length() < 1.5:
+				return true
 	return false
 
 
