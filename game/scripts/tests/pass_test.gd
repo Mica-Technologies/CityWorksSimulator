@@ -21,7 +21,7 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	var map: Dictionary = Maps.find(GameState.map_id)
-	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	net = Streets.read(map.dir)
 	signals = Signals.new()
 	add_child(signals)
 	signals.setup(net, 36000.0)
@@ -124,6 +124,8 @@ func _blocked() -> void:
 			var seen := [{}, {}]
 			var next := [0.0, 2.0]
 			var long := [0.0]
+			var last := []
+			var told := [0]
 			run(60.0 * float(GameState.args.get("minutes", 4)), func(at: float) -> void:
 				traffic.obstacles = there.duplicate()
 				for w in 2:
@@ -131,7 +133,7 @@ func _blocked() -> void:
 					var m := FlagZone.along(l, Vector3(mid[0].x, 0, mid[0].y))
 					if at > next[w]:
 						next[w] = at + traffic._rng.randf_range(5.0, 14.0)
-						if not l.cars.any(func(c: Traffic.Car) -> bool: return c.s - c.length < 26.0):
+						if not l.cars.any(func(c: Traffic.Car) -> bool: return c.s - c.length < 26.0) and not traffic._on_node.get(traffic._begins(l), []).any(func(c: Traffic.Car) -> bool: return c.link.to == l.id):
 							traffic.add_car(ways[w], 7.0)
 					for c: Traffic.Car in l.cars:
 						if c.s > m - 60.0 and c.s < m:
@@ -140,8 +142,16 @@ func _blocked() -> void:
 							seen[w][c.uid] = true
 						if c.s < m:
 							long[0] = maxf(long[0], c.stopped)
-				if GameState.args.has("trace") and fmod(at, 5.0) < 0.05:
-					print("   %4.0f %s | %s" % [at, traffic.passes.map(func(p: Traffic.Pass) -> String: return "lane %d %.0f-%.0f over %s: %d in, asked %.0f had %.0f %s" % [p.lane, p.a, p.b, p.over, p.cars.size(), p.asked, p.had, p.others]), ways.map(func(id: int) -> Array: return traffic.lane(id).cars.map(func(c: Traffic.Car) -> String: return "%.0f/%.1f/%.1f%s" % [c.s, c.v, c.lat, "h" if c.held else ""]))]))
+				if GameState.args.has("trace"):
+					# The last seconds before two of them touch.
+					last.append("   %5.1f %s | %s" % [at, traffic.passes.map(func(p: Traffic.Pass) -> String: return "lane %d %.0f-%.0f over %s: %d in, asked %.0f had %.0f %s" % [p.lane, p.a, p.b, p.over, p.cars.size(), p.asked, p.had, p.others]), ways.map(func(id: int) -> Array: return traffic.lane(id).cars.map(func(c: Traffic.Car) -> String: return "%.0f/%.1f/%.1f%s" % [c.s, c.v, c.lat, "h" if c.held else ""]))])
+					if last.size() > 60:
+						last.remove_at(0)
+					if watch.bad.size() > told[0]:
+						told[0] = watch.bad.size()
+						for t in last.size():
+							if t % 6 == 0:
+								print(last[t]))
 			var through := seen.map(func(d: Dictionary) -> int: return d.values().count(true))
 			var name_ := "%s on %s, seed %d" % [q[0], e.name, k + 1]
 			print("  %s: %s through, longest wait %.0f s, %d touched" % [name_, through, long[0], watch.bad.size()])

@@ -97,7 +97,7 @@ class Rule:
 		# One lane, one way at a time. Who comes to it when it is empty takes it, and the others wait for the last of them.
 		if own and (other.queue > 0 and held_ > 25.0 or other.siren and not siren) and (turns or not other.stop) and not late(c):
 			return maxf(left, 0.0)
-		if other.own or other.inside > 0 or not other.let.is_empty() or full and not late(c):
+		if other.own or other.inside > 0 or not other.let.is_empty() or full and not late(c) and not c.beacon:
 			return maxf(left, 0.0)
 		if not own and left < 45.0:
 			own = true

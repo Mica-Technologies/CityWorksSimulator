@@ -790,7 +790,7 @@ func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
 				first = ahead
 				# It rides on meanwhile.
 				var top := minf(11.0, l.speed * c.pace)
-				long = (first + c.length + 5.0 + pow(maxf(top - c.v, 0.0), 2.0) / 4.0) * top / maxf(top - r.v, 2.5)
+				long = (first + c.length + 10.0 + pow(maxf(top - c.v, 0.0), 2.0) / 4.0) * top / maxf(top - r.v, 2.5)
 				pass_ = maxf(over, -2.0)
 	if pass_ != 0.0 and (c.dodge == pass_ or l.length - c.s > 45.0 or first < c.length * 0.6) and (absf(c.lat - pass_) < 0.5 or _open(c, l, side) and _beyond(c, l, long)) and traffic.take(c, l, pass_, long, false):
 		out.z = pass_

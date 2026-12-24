@@ -91,9 +91,16 @@ func _paving_zones() -> void:
 			Engine.time_scale = 3.0
 			for r in z.flags.rules:
 				r.rate = 6.0             # some come both ways, whatever street it is
-			await wait(90.0)
+			# Both have had their turn: the longer the work, the longer that takes. A turn is 40 s and then as long again
+			# as the last car needs to get by, and nobody waits through more than one of those.
+			var turn := 45.0 + (z.flags.rules[0].out - z.flags.rules[0].hold) / 5.0
+			var past := 0.0
+			while past < 3.0 * turn and not z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1):
+				await wait(3.0)
+				past += 3.0
 			Engine.time_scale = 1.0
-			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1), "%s: the paddles turn" % name_)
+			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.worst < 2.0 * turn), "%s: nobody waits for more than one turn of the others: %.0f and %.0f s of %.0f" % [name_, z.flags.rules[0].worst, z.flags.rules[1].worst, 2.0 * turn])
+			ok(z.flags.rules.all(func(r: FlagZone.Rule) -> bool: return r.through > 1), "%s: the paddles turn, and both ways get through: %s" % [name_, z.flags.rules.map(func(r: FlagZone.Rule) -> String: return "%d through, %d waiting, %d near, %s, hold %.0f" % [r.through, r.queue, r.near, "STOP" if r.stop else "SLOW", r.hold])])
 		else:
 			ok(int(z.edge.mph) <= 25 and int(z.edge.vol) <= ZonePlan.QUIET, "%s: taking turns, on a quiet street" % name_)
 		game.truck.set_cones(false)
