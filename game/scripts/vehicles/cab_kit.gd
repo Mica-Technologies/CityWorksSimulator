@@ -26,6 +26,9 @@ var _dial: DashDials
 var _light := OmniLight3D.new()
 
 
+func _init() -> void:
+	set_meta("unseen", true)         # it is for whoever sits in it: another player sees the outside, see Show
+
 static func has(kind: String) -> bool:
 	return KINDS.has(kind)
 

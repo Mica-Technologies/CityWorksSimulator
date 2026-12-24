@@ -234,6 +234,7 @@ func obey(st: Dictionary) -> void:
 			return
 		"line_up":
 			var way := c.parking()
+			c._drive_off(way[0])
 			c.truck.put(way[0], way[1])
 			await wait(0.5)
 			return
@@ -247,6 +248,7 @@ func obey(st: Dictionary) -> void:
 					break
 			c.truck.let_go()
 			var way := c.parking()
+			c._drive_off(way[0])
 			c.truck.put(way[0], way[1])
 			await wait(0.5)
 			return
