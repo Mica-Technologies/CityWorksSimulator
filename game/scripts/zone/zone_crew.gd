@@ -620,7 +620,7 @@ func _stand_post(dt: float) -> void:
 		i.siren += dt
 		# What is up to the flagger: the road not asked for, given away, or free and still at STOP.
 		var far := watch.rules[1 - end]
-		if not far.stop and not watch.asked or r.stop and far.stop and (watch.granted or far.inside == 0):
+		if not far.stop and not watch.asked or r.stop and far.stop and far.inside == 0:
 			i.lag = float(i.get("lag", 0.0)) + dt
 	var wrong := ZonePlan.post(zone.g, end, q[0], q[1])
 	if wrong == "lane" and r.near > 0:

@@ -406,7 +406,10 @@ func think(dt: float, mine := -1) -> void:
 			_nagged = 30.0
 			said.emit("Mine are stopped. Last one is the %s, then it's yours." % far.last_name if far.inside > 0 else "Mine are stopped. It's yours.")
 	elif granted:
-		if me.stop and me.inside == 0:
+		if me.siren and not far.siren:
+			granted = false
+			said.emit("Hold on, you've got a siren coming. Keep the road, I'll wait.")
+		elif me.stop and me.inside == 0:
 			show_(1 - mine, false, true)
 			_nagged = 30.0
 	elif far.siren and _nagged <= 15.0:
