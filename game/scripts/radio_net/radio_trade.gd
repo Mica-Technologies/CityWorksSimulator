@@ -85,7 +85,7 @@ func _init() -> void:
 	title = "Radio technician"
 	icon = "antenna"
 	group = "Utilities"
-	company = "Merrimack radio shop"
+	company = "Kilocycle Radio Works"
 	blurb = "Towers, repeaters and radios: how the police, the fire department and the works crews talk."
 	pitch = "You keep the city's radio system on the air, from a shop beside the dispatch floor. Five sites send every call at once. When one goes deaf, somebody out there calls for help and nobody hears. Measure first, tell dispatch before a site goes off, climb only with the transmitters down, and leave a reading that proves it's fixed."
 	home = "headquarters"
@@ -150,7 +150,7 @@ func marks() -> Array:
 	for s in world.net.sites:
 		out.append([s.pos, s.title + " radio site", Color("2c6e9b")])
 	if base():
-		out.append([base().at(22.0, 0.0, 6.0), "Radio shop", Color("2c6e9b")])
+		out.append([base().at(22.0, 0.0, 6.0), "Kilocycle Radio Works", Color("2c6e9b")])
 	return out
 
 
@@ -174,7 +174,7 @@ func _find_place(j: Dictionary) -> void:
 			return
 		j.target = all[_rng.randi() % all.size()]
 		var r: Dictionary = world.net.radios[j.target]
-		j.spot = "Radio shop, %s" % (("the portable of %s" % r.alias.trim_suffix(" P").capitalize()) if not f.has("car") else r.alias.capitalize())
+		j.spot = "Kilocycle Radio Works, %s" % (("the portable of %s" % r.alias.trim_suffix(" P").capitalize()) if not f.has("car") else r.alias.capitalize())
 		return
 	# Nobody digs up a roof, and it has no gate to break.
 	if j.kind in ["fibre_cut", "door_lock"]:

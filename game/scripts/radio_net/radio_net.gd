@@ -33,7 +33,7 @@ const INDOORS := {"": 0.0, "car": 8.0, "house": 8.0, "office": 12.0, "shop": 12.
 const GROUPS := {
 	1001: ["DISPATCH", 2, "police"], 1011: ["TAC 1", 3, "police"], 1012: ["TAC 2", 3, "police"], 1013: ["TAC 3", 3, "police"],
 	2001: ["FIRE", 2, "fire"], 2011: ["FIREGROUND", 2, "fire"], 3001: ["EMS", 2, "fire"],
-	4001: ["PUBLIC WORKS", 6, "works"], 5001: ["TRANSIT", 7, "transit"], 6001: ["EVENTS", 8, "all"], 9001: ["RADIO SHOP", 5, "shop"],
+	4001: ["PUBLIC WORKS", 6, "works"], 5001: ["TRANSIT", 7, "transit"], 6001: ["EVENTS", 8, "all"], 9001: ["KILOCYCLE", 5, "shop"],
 }
 ## The plain repeaters: one channel each and no computer.
 const REPEATERS := {

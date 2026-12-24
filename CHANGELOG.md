@@ -27,7 +27,7 @@ don't get too attached to your career, although a newer version is meant to keep
 
 - **Power company:** outages, wires down, transformers, underground cable and ten thousand street lights, worked in a safe order
 - **Water:** leaks, main breaks, valves, hydrants and sewers, with every house on a pipe you can shut
-- **Radio technician:** radios on the bench, antennas in the vehicles, and five tower sites to keep on the air
+- **Radio technician:** at Kilocycle Radio Works, radios on the bench, antennas in the vehicles, and five tower sites to keep on the air
 - **Cell technician:** eight cell sites and two dozen small cells. When one is down, your own phone shows it
 
 ### Public works

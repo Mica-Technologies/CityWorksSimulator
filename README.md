@@ -41,8 +41,8 @@ line, tag it, test it and ground it before you touch it. All ten thousand street
 **Water.** Everything is under the street. Find the leak by ear, shut the right valves, dig, clamp the pipe, bring the water
 back slowly and flush it clear. Test hydrants, and clear sewers.
 
-**Radio technician.** Keep the radios of the police, the fire department and the works crews on the air. Program portables on
-the bench, fit the vehicles in the yard, and climb the towers of five sites.
+**Radio technician.** At Kilocycle Radio Works you keep the radios of the police, the fire department and the works crews on
+the air. Program portables on the bench, fit the vehicles in the yard, and climb the towers of five sites.
 
 **Cell technician.** Keep the bars on every phone in the city, from eight cell sites and two dozen small cells on street
 lights. Lock the sector, put on the harness, climb, and fix what the storm turned. While a site is down, your own phone shows it.
