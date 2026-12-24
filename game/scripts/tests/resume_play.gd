@@ -133,6 +133,9 @@ func _run(id: String, k: String, leave: int) -> void:
 		"bus":
 			var a := BusHalf.new(t)
 			a.half = self
+			# How well it is driven through the traffic is bus_city_test's to say.
+			a.least = 0
+			a.speed = 2.0
 			await a.job(k)
 		"metro":
 			var a := MetroHalf.new(t)
