@@ -382,6 +382,8 @@ func _city(which: String) -> void:
 			check(absf(at.y - g) < (0.3 if k != "rollover" else 1.4), "%s: a %s stands on the ground, %.2f off, tilt %.2f" % [k, q.car.kind, at.y - g, q.car.global_basis.y.y])
 			check(q.over() == (k == "rollover"), "%s: the right way up" % k)
 			check(c.place_of(at).y < c.zone.kerb + 3.0, "%s: %s from the middle, curb at %.1f" % [k, c.place_of(at), c.zone.kerb])
+		if k == "pole":
+			await _driven_over(game)
 		var tr := c.truck
 		var f: Casualty = c.first()
 		print("  %s: truck %s, cars %s" % [k, c.place_of(tr.global_position), c.cases.map(func(q: Casualty) -> Vector2: return c.place_of(q.car.global_position))])
@@ -402,6 +404,72 @@ func _city(which: String) -> void:
 		check(c.cases.is_empty() and c.zone == null and game.crashes.events.is_empty(), "%s: given up, and it is gone" % k)
 
 
+
+
+## The scene comes up while somebody drives by right there: they may not end up on top of the car.
+func _driven_over(game: Game) -> void:
+	var c := game.tow
+	var t: Traffic = game.main.traffic
+	var at := c.cases[0].car.global_position
+	# It would come up again by itself before anybody is there.
+	c.process_mode = Node.PROCESS_MODE_DISABLED
+	c._drop_scene()
+	await steps(3)
+	# The turn at the crossing that comes closest to it.
+	var near := 9.0
+	var on: Traffic.Lane = null
+	var turn := -1
+	var s := 0.0
+	for i in t.net.lanes.size():
+		var l := t.lane(i)
+		if l.pts.is_empty() or l.pts[-1].distance_to(at) > 60.0:
+			continue
+		for n in l.next.size():
+			var w: Dictionary = l.next[n]
+			for k in int(w.length):
+				var d: float = (Traffic.along(w.pts, w.cum, float(k))[0] as Vector3).distance_to(at)
+				if d < near:
+					near = d
+					on = l
+					turn = n
+					s = k
+	check(on != null and near < 3.0, "pole: cars turn close by it, %.1f m" % near)
+	if on == null:
+		c.process_mode = Node.PROCESS_MODE_INHERIT
+		c.raise_()
+		return
+	var link: Dictionary = on.next[turn]
+	for other: Traffic.Car in t.cars.duplicate():
+		if other.pos.distance_to(at) < 12.0:
+			t.pull(other)
+	var o := Traffic.Car.new()
+	o.kind = "suv"
+	o.length = Vehicles.LENGTH.suv
+	o.lane = on.id
+	o.want = turn
+	o.link = link
+	o.s = s + o.length / 2.0 - 1.0
+	o.v = 0.5
+	t._place(o)
+	o.old_pos = o.pos
+	o.old_dir = o.dir
+	t.cars.append(o)
+	link.cars.append(o)
+	if not t._on_node.has(link.node):
+		t._on_node[link.node] = []
+	t._on_node[link.node].append(o)
+	await steps(6)
+	check(o in t.cars and o.pos.distance_to(at) < 5.0, "pole: somebody drives by, %.1f m off" % o.pos.distance_to(at))
+	check(c.cases.is_empty(), "pole: the scene is not up yet")
+	c.process_mode = Node.PROCESS_MODE_INHERIT
+	c.raise_()
+	var low := 0.0
+	for i in 90:
+		await get_tree().physics_frame
+		var q := c.cases[0].car.global_position
+		low = minf(low, q.y - game.main.world.ground(q, q.y - 1.0, q.y + 2.0))
+	check(o not in t.cars, "pole: who drove there is gone")
+	check(low > -0.1 and c.cases[0].car.global_position.distance_to(at) < 0.3, "pole: nobody presses it into the ground: %.2f at the lowest, %.2f m moved" % [low, c.cases[0].car.global_position.distance_to(at)])
 
 
 ## The job done by the steps of the walk-through, each through the same call the player's hands make. (Whether every
