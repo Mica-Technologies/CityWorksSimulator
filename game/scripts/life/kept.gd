@@ -61,6 +61,8 @@ static func put(p: Premises.Place, was: Dictionary) -> void:
 			var q: Array = was.devs[k]
 			by[k] = p.builder.spawn_device(q[1], q[2], q[3], q[4], p.system)
 	p.root.remove_meta("devices")
+	if p.root.has_meta("named"):
+		p.root.remove_meta("named")
 	for k: String in by:
 		var d: Device = by[k]
 		var q: Array = was.devs[k]

@@ -1104,7 +1104,8 @@ func hints() -> Array:
 ## The train somebody drives runs as they drive it, for everybody: with its doors, and with whoever rides along.
 func shared() -> Array:
 	var m: Metro = game.main.metro
-	return [["metro.trains", _trains_now, m.hear, false, MetroSim.gist]] if m.net else []
+	return [["metro.trains", _trains_now, m.hear, false, MetroSim.gist, func(k: Variant, v: Variant) -> bool:
+		return k is int and (v == null or (m.heard_.has(k) or m.heard_.size() < 16) and m.sim._sound(v))]] if m.net else []
 
 
 func _trains_now() -> Dictionary:

@@ -253,9 +253,11 @@ lists its nodes for players nearby and `shown.gd` puts them up there. A new trad
 nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
 Nothing another computer sends is used before it has been checked: `rates.gd` drops what comes too fast (and the host
 disconnects whoever goes on), `wire.gd` checks each message, and `fit.gd` what was packed in it, against our own copy of
-the same thing. A table in `shared()` can end with a function that says which keys and values belong in it; without one,
-anything plain and small is let in, so a trade whose tables are looked up by number should have one. Only the host's
-computer writes the company's careers: whoever keeps a trade's books sends them there (`till.gd`).
+the same thing. A table in `shared()` ends with a function that says which keys and values belong in it, and the test asks for one.
+A call that comes from another player is looked through as well: its street, pole or pipe has to be one this city has.
+See "Adding a trade" in [testing](testing.md). Only the host's computer writes the company's careers: whoever keeps a
+trade's books sends them there (`till.gd`). The others in the trade never say "add ten" but all they have earned so far
+(`earned.gd`), so nothing is lost or counted twice when the keeper leaves.
 One player's computer runs the cars for everybody nearby. An officer who directs traffic on another one is told of there
 by `police_share.gd`: a second officer says the same words to those cars, and the count of who waited and who met comes back.
 
