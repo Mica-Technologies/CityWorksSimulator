@@ -242,6 +242,13 @@ static func make(traffic: Traffic, z: ZoneSite) -> FlagZone:
 				r.a = r.hold + 1.0
 				r.b = here.call(to - 9.0)
 				r.lat = -2.0 * half - shove
+				# Where the street bends the cones do not follow the lane to the inch. By all of them, by the lane itself.
+				for m: Dictionary in z.marks:
+					if m.kind in ["cone", "drum"]:
+						var s := along(l, m.at)
+						if s > r.a and s < r.b:
+							var at: Array = Traffic.along(l.pts, l.cum, s)
+							r.lat = minf(r.lat, (m.at - at[0]).dot(Vector3(-at[1].z, 0, at[1].x)) - 1.45)
 			elif shove > 0.0:
 				r.a = r.hold + 1.0
 				r.b = here.call(from + 2.0)
