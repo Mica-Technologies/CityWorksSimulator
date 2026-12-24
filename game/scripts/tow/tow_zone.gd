@@ -42,6 +42,8 @@ func _plan() -> void:
 		return
 	# All three beyond the slant of the cones, and closer together where the street begins just behind.
 	var slant := minf(9.0, room - 5.0)
+	# Toward the curb, where drivers see them and can still go by: only the cones move them over.
+	x = side * (lane_ - 0.5)
 	for k: float in [0.0, 0.45, 1.0]:
 		_mark("triangle", from - d * lerpf(minf(13.0, slant + 1.5), minf(room, 42.0), k), x, d)
 	for i in 4:
@@ -76,6 +78,9 @@ func share(yes: bool) -> void:
 		for c: Traffic.Car in within[0]:
 			traffic._remove(traffic.cars.find(c))        # nobody is near enough to see them go
 	b.stop = false
+	# Whoever cannot stop any more has the road.
+	b.own = not within[1].is_empty()
+	_next.rules[0].own = not b.own and not within[0].is_empty()
 	turns = _next
 	FlagZone.join(traffic, "%s%d" % [KEY, index], turns)
 
@@ -98,7 +103,7 @@ func _rule() -> FlagZone:
 		if r.lane < 0 or traffic.rules.has(r.lane):
 			return null
 	var first := from                    # what is met first, coming up behind it
-	for m in marks:
+	for m: Dictionary in marks.filter(func(q: Dictionary) -> bool: return q.kind == "cone"):
 		var p: float = TowTrade.along(edge, m.at).x
 		first = minf(first, p) if side > 0.0 else maxf(first, p)
 	var a := f.rules[0]

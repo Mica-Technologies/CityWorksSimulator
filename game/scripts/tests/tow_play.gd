@@ -120,8 +120,9 @@ func once(what: String) -> void:
 
 func job(k: String) -> void:
 	kind = k
-	if GameState.args.has("seed"):
-		c._rng.seed = int(GameState.args.seed)
+	var seed_ := int(GameState.args.get("seed", randi() % 1000))
+	c._rng.seed = seed_
+	print("  %s: --seed=%d" % [k, seed_])
 	var j := c.make(k)
 	t.ok(c.spot(j).name != "", "%s: there is a place for it" % k)
 	if c.spot(j).name == "":
