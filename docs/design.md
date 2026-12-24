@@ -156,7 +156,16 @@ no more than that (`LIGHT`): a new small part or call goes in there.
 closure, and `judge` measures what really stands against the same numbers. `ZoneSite` puts it in the street. A lane that both
 ways share, or a shift, is a `FlagZone`: one rule for each of the two lanes says where cars stop, where they swing over
 and where they are clear, and `Traffic` looks a rule up by lane. With no zone out that is one check for each car. Any
-trade can lay a `ZoneSite`, as paving does, and `ZoneCrew.request` asks for one to be set out as a job.
+trade can lay a `ZoneSite`, as paving does, and `ZoneCrew.request` asks for one to be set out as a job; now and then the
+crew's list has one for a call the water, power or cell trade has open. A closed sidewalk goes into `Traffic.walks`, and
+`Pedestrians` choose a way over the crosswalk instead.
+
+**One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
+the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around
+what stands in a lane works the same way without a zone: whoever has to cross the middle of the street, past a wreck, a
+parked truck or a bicycle, first takes that stretch with `Traffic.take`, and those who come the other way stop before it.
+After a while it is their turn. With nobody over the line there is nothing to look up. At a junction, one who has started
+(`Car.goes`) goes before one who hasn't. `LaneWatch` checks all of it by the boxes of the cars.
 
 **Towing.** The wrecks are the crash's own rigid bodies. `Casualty` gives each four wheels that roll, are locked, are
 flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it takes to move a car follows from the

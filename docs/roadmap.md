@@ -17,21 +17,19 @@ There is no release yet. `next` is where work comes together, and `main` follows
 
 ## Known to be wrong
 
-- **The first run on GitHub failed.** Four tests of the whole set did not pass, and they block a pre-release:
+- **The first run on GitHub failed.** Two of its tests still need a look, and they block a
+  pre-release:
 
   | Test | What it said |
   |---|---|
-  | `street-paving` | the flaggers' paddles did not turn at one trench job |
-  | `street-zone-flag_busy` | on a busy street people waited too long, an ambulance was held up, and the job got 76 marks |
   | `saving-power` | a script error in `Truck.be_van` when a game begins in a trade with a van. Every check of the saving itself passed |
   | `utilities` | squares of the map were made while the street lights changed |
 
 - **The recovery operator's crash call** gets stuck in a window when the cones go out (`--auto=tow`).
-- **Inspecting a work zone** fails in a window: there is nothing to press where the walk-through points (`--auto=zone`).
 - **Memory.** Low and High hold more video memory than they should, and 8 GB of memory is probably too little.
   [performance.md](performance.md) has the numbers.
 - **Trash can fall outside the truck.** What drops into the hopper sometimes goes over the left edge.
-- **Cars drive through some obstacles** other than the ones they are told of.
+- **Cars drive through some obstacles** other than the ones they are told of. They no longer drive through each other.
 - **A call left half done starts over** in most trades. Only signals, power, water, the road crew, radio and cell take it up
   where it was, and none does while playing together.
 
@@ -51,8 +49,7 @@ And these have no test that can answer for them:
 
 ## Not there yet
 
-- **Work zones:** no pilot car. People on foot don't take the detour around a closed sidewalk. Other trades could ask for a
-  zone as a job (`ZoneCrew.request`), but none does.
+- **Work zones:** no pilot car.
 - **Dispatcher:** most of the crews the computer sends exist on the console only. Nobody sees them in the street, and what
   they mend was never broken there.
 - **Fuel:** traffic drives past the stations and never stops at one.

@@ -332,8 +332,13 @@ A 12-foot lane: 125 feet at 25 mph, 180 at 30, 245 at 35, 320 at 40, 540 at 45.
 - {work} turns the paddle, {use} is your free hand, {next_key} is the radio.
 - Two directions, one lane: yours go only when the far end shows STOP and their last car is past you. Tell each other which car is the last.
 - Try not to keep anybody longer than a minute and a half.
-- An ambulance goes first. Clear the lane for it."""],
+- An ambulance goes first. If the far end has the road, ask for it back right away, and turn to SLOW as soon as the lane is empty."""],
+	["Taking turns", """One lane, one way at a time. A car that finds others coming through waits at the line, even if somebody shows it SLOW by mistake.
+- Watch the corner past the work. If cars are lined up there, stop yours early. A car with no room to leave would sit in the shared lane and hold up both ends.
+- Send a line, not a trickle. Every change of direction costs the time it takes the last car to drive out.
+- On a quiet street at 25 mph, with a short job and a clear view through it, drivers can take turns without a flagger."""],
 	["Sidewalks", """- People turn around only if they have to. Tell them at the corner, where they can still cross.
+- With both barricades up, people cross at the corner and take the other side.
 - At the work, a barricade across the whole sidewalk, with a low rail for people who use a cane.
 - Signs go beside the walk, not on it."""],
 	["Shadow truck", """- In the crew's lane, behind them. Arrow board to the left, attenuator down.
