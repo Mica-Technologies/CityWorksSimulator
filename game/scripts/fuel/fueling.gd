@@ -11,6 +11,7 @@ const HOSE := 4.7                   # metres from the pump to the filler
 const LEASH := 7.0                  # how far somebody can walk off with the nozzle
 const JUMP := 45.0                  # farther than a truck goes between two looks: the drive was skipped
 const MILE := 1609.0
+const SEATED := ["metro", "dispatch"]      # they work from a train and from a desk: their van is always ready
 const ROUND := 1.3                  # streets are not straight
 
 var game: Game
@@ -51,7 +52,7 @@ func _ready() -> void:
 
 
 func on() -> bool:
-	return GameState.fuel > 0 and game.started and (forced or not GameState.automated and not game.work.practice)
+	return GameState.fuel > 0 and game.trade not in SEATED and game.started and (forced or not GameState.automated and not game.work.practice)
 
 
 # ---------------------------------------------------------------- between sessions
@@ -111,16 +112,26 @@ static func sort_of(t: Truck, trade: String) -> String:
 static func filler_at(t: Truck, sort: String) -> Vector3:
 	var side: int = Fuel.TANKS[sort][6]
 	if t is TrashTruck:
-		return Vector3(side * 1.20, 0.95, float((t as TrashTruck).p.axles[0]) + 1.45)
+		# On the tank behind the step. A side loader's arm hangs before all of it but the front end.
+		var p := (t as TrashTruck).p
+		return Vector3(side * 1.162, 0.75, float(p.axles[0]) + (1.02 if (t as TrashTruck).kind == "sidekick" else 1.50))
+	if t is PlowTruck:
+		return Vector3(side * 1.162, 0.75, -0.55)
 	if t is RoadTruck:
-		return Vector3(side * 1.20, 0.95, float(RoadTruck.P.axles[0]) + 1.0)
+		return Vector3(side * 1.162, 0.75, float(RoadTruck.P.axles[0]) + 1.55)
+	if t is TowTruck:
+		return Vector3(side * 1.162, 0.75, float(TowTruck.P.axles[0]) + 1.55)
 	if t is EngineTruck:
-		return Vector3(side * 1.31, 0.80, 3.3)
+		return Vector3(side * 1.24, 0.80, 3.5)
 	if t is CityBus:
-		return Vector3(side * (BusRig.W + 0.05), 1.35, (t as CityBus).half() - 2.2)
+		return Vector3(side * 1.29, 1.05, (t as CityBus).half() - 1.4)      # under the windows, behind the rear wheel
 	if sort == "cruiser":
-		return Vector3(side * 0.98, 0.90, 1.50)
-	return Vector3(side * {"service": 1.05, "ambulance": 1.20}.get(t.kind, 1.13), 0.74, -0.85)
+		return Vector3(side * 0.94, 0.90, 1.50)
+	if t.kind == "ambulance":
+		return Vector3(side * 1.21, 0.80, -0.35)
+	if t.kind == "service":
+		return Vector3(side * 1.012, 0.74, -0.85)
+	return Vector3(side * 1.165, 0.83, -0.55)
 
 
 ## [whether machinery runs off the engine, how much harder than an empty truck on a dry road it works].
@@ -333,13 +344,15 @@ func price(p: Premises.Place, kind := "") -> float:
 
 func _fit(p: Premises.Place) -> void:
 	_uses = _uses.filter(func(u: Variant) -> bool: return is_instance_valid(u))
+	if p.d.plan == FuelStation.PLAN:
+		FuelGuests.fit(p, game.main.traffic)
 	for q: FuelStation.Pump in FuelStation.pumps(p):
 		var right := q.out.cross(Vector3.UP)
 		for i in q.kinds.size():
 			var kind: String = q.kinds[i]
 			# Gasoline hangs at the left as somebody faces the pump, diesel at the right, the plug on the pump's side.
 			var x: float = 0.0 if q.kinds.size() == 1 else [0.38, -0.38, -0.60][i]
-			var u := Usable.make(p.root, q.at - right * -x - q.out * 0.02, Vector3(0.20, 0.55, 0.20), _nozzle_name.bind(q, kind), _nozzle_use.bind(q, kind), _nozzle_hint.bind(q, kind))
+			var u := Usable.make(p.root, q.at + right * x - q.out * (0.37 if x == -0.60 else 0.02), Vector3(0.20, 0.55, 0.20), _nozzle_name.bind(q, kind), _nozzle_use.bind(q, kind), _nozzle_hint.bind(q, kind))
 			u.second = fill_now.bind(q, kind)
 			u.second_hint = func() -> String: return "Fill it up and skip the wait" if nozzle.is_empty() or nozzle.pump == q else ""
 			u.hold = 0.5
@@ -352,7 +365,7 @@ func _fit(p: Premises.Place) -> void:
 		q.show.pixel_size = 0.0011
 		q.show.outline_size = 0
 		q.show.modulate = Color(0.75, 1.0, 0.8)
-		q.show.position = q.at + Vector3(0, 0.25, 0) + q.out * 0.004
+		q.show.position = q.at + Vector3(0, 0.10, 0) + q.out * 0.004
 		q.show.rotation.y = atan2(q.out.x, q.out.z)
 		q.show.visibility_range_end = 9.0
 		q.show.text = "FREE" if q.home else "READY"
@@ -393,6 +406,7 @@ func take(q: FuelStation.Pump, kind: String) -> bool:
 		return false
 	nozzle = {"pump": q, "kind": kind, "inn": false, "flow": false, "gal": 0.0, "each": price(q.place, kind)}
 	_short = false
+	(q.hung[kind] as Node3D).visible = false
 	_hand = FuelHud.nozzle(kind)
 	p.cam.add_child(_hand)
 	_hose = MeshInstance3D.new()
@@ -539,6 +553,8 @@ func hang_up() -> void:
 			x.queue_free()
 	_hand = null
 	_hose = null
+	if is_instance_valid(n.pump.hung[n.kind]):
+		n.pump.hung[n.kind].visible = true
 	if is_instance_valid(n.pump.show):
 		n.pump.show.text = "FREE" if n.pump.home else "READY"
 	if float(n.gal) < 0.05:
@@ -669,7 +685,10 @@ static func receipt(r: Dictionary) -> String:
 
 
 ## Beside a pump that fits, for whoever skips the drive to a station: [where, which way it faces], or nothing.
+## Not for a call there: the pumps are left free.
 func bay(p: Premises.Place) -> Array:
+	if game.crew and is_same(game.crew.active.get("place"), p):
+		return []
 	return room(p) if _live and p.d.plan == FuelStation.PLAN and is_instance_valid(game.truck) else []
 
 
@@ -689,6 +708,8 @@ func room(p: Premises.Place) -> Array:
 	# The outer lanes first: there is more room to pull out of those.
 	var list := FuelStation.pumps(p).filter(func(m: FuelStation.Pump) -> bool: return kind in m.kinds)
 	for m: FuelStation.Pump in list:
+		if FuelGuests.taken(m.at, 9.0):
+			continue
 		var h := Vector3.UP.cross(-m.out * side)
 		var at := m.at + m.out * (absf(f.x) + 1.55) + h * f.z
 		at.y = game.main.world.ground(at, p.d.origin[1], p.d.origin[1] + 3.0)
@@ -711,7 +732,7 @@ func _string(q: FuelStation.Pump) -> void:
 	if b.distance_squared_to(_drawn) < 0.0004:
 		return
 	_drawn = b
-	var a := q.at + Vector3(0, 0.36, 0) - q.out * 0.1
+	var a: Vector3 = q.from[nozzle.kind]
 	var low := minf(a.y, b.y) - 0.35
 	var mid := Vector3((a.x + b.x) / 2.0, maxf(q.at.y - 1.1, low), (a.z + b.z) / 2.0)
 	_hose.mesh = FuelHud.hose(a, mid, b)

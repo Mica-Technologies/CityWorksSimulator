@@ -4,7 +4,7 @@ extends CanvasLayer
 ## and its hose.
 
 const HELD := Transform3D(Basis(Vector3(0.968, 0, 0.251), Vector3(0, 1, 0), Vector3(-0.251, 0, 0.968)), Vector3(0.22, -0.24, -0.44))
-const TAIL := Vector3(0, -0.10, 0.16)
+const TAIL := Vector3(0, -0.077, 0.137)
 
 var of: Fueling
 var _root := Control.new()
@@ -98,8 +98,8 @@ static func nozzle(kind: String) -> Node3D:
 	var grip := {"gas": "black", "diesel": "w_green", "electric": "blue"}
 	Hardware.tube(kit, "bare", [Vector3(0, 0.0, -0.05), Vector3(0, 0.0, -0.14), Vector3(0, -0.035, -0.22)], [0.012, 0.012, 0.011], 12)
 	Hardware.box(kit, grip[kind], Transform3D(Basis.IDENTITY, Vector3(0, 0, 0)), Vector3(0.022, 0.028, 0.06))
-	Hardware.box(kit, grip[kind], Transform3D(Basis(Vector3.RIGHT, -0.55), Vector3(0, -0.045, 0.085)), Vector3(0.017, 0.022, 0.065))
-	Hardware.box(kit, "bare", Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(0, -0.075, 0.03)), Vector3(0.008, 0.004, 0.06))
+	Hardware.box(kit, grip[kind], Transform3D(Basis(Vector3.RIGHT, 0.55), Vector3(0, -0.045, 0.085)), Vector3(0.017, 0.022, 0.065))
+	Hardware.box(kit, "bare", Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(0, -0.068, 0.045)), Vector3(0.008, 0.004, 0.06))
 	var mi := MeshInstance3D.new()
 	mi.mesh = Hardware.commit(kit)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
