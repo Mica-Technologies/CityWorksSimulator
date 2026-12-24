@@ -193,6 +193,8 @@ func _draw_way(z: float) -> Array:
 
 ## A free pump with nobody and nothing in the way of it: {z, x}, or nothing.
 func _free() -> Dictionary:
+	if place.root == null:
+		return {}                    # it has just been taken down
 	var spots := []
 	for z: float in FuelStation.ISLANDS:
 		for e: float in [-2.1, 2.1]:
