@@ -133,7 +133,10 @@ for (const e of net.edges) {
 	const up = e.ramp === 'off' ? e.len : 0, A = net.nodes[e.ramp === 'off' ? e.b : e.a].p, B = e.path.at(e.len - up);
 	const y1 = roadY(A), y0 = fwyY(B[1]) + 0.02;
 	e.y = (s) => { const d = Math.abs(s - up); return lerp(y1, y0, smooth(26, e.len - 60, d)); };
-	for (const s of e.path.stations(0, e.len, 4)) {
+	// From the top down, so that what lies lower has the last word and the bank of the part above does not bury it.
+	const from = e.path.stations(0, e.len, 4);
+	if (up) from.reverse();
+	for (const s of from) {
 		if (Math.abs(s - up) < 20) continue;
 		const p = e.path.at(s), y = e.y(s);
 		splat(p, y, 7.5, 12, (k, w) => { if (Math.abs(k % NG * STEP - HALF - fwyX(Math.floor(k / NG) * STEP - HALF)) > FWY_HALF + 1) HT[k] = lerp(HT[k], y - 0.12, w); });
@@ -207,6 +210,13 @@ for (const n of net.nodes) for (const c of n.corners || []) {
 for (let k = 0; k < HT.length; k++) if (cover[k] && Math.abs(HT[k] - HR[k]) < 0.6) HT[k] -= 0.45;
 const landY = (x, z) => sample(HT, x, z);
 log('terrain');
+// Where a ramp runs beside the freeway the ground is the freeway's, and may stand over it: down there, and nowhere else.
+const onRamps = function* () { for (const e of net.edges) if (e.cls === 'ramp') for (const s of e.path.stations(0, e.len, 2)) for (const o of [-3.4, -1.7, 0, 1.7, 3.4]) { const p = e.path.offset(s, o); yield [e, s, p, landY(...p) - e.y(s)]; } };
+for (const [, , p, over] of onRamps()) if (over > -0.03) {
+	const i = Math.floor((p[0] + HALF) / STEP), j = Math.floor((p[1] + HALF) / STEP);
+	for (const k of [j * NG + i, j * NG + i + 1, (j + 1) * NG + i, (j + 1) * NG + i + 1]) HT[k] -= over + 0.05;
+}
+for (const [e, s, , over] of onRamps()) if (over > 0) throw new Error(`${e.name}: the ground is ${over.toFixed(2)} m over the ramp, ${s.toFixed(0)} m along it`);
 
 // ================================================================ chunks
 const chunks = new Map();
