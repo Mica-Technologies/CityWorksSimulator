@@ -46,6 +46,7 @@ func _ready() -> void:
 	_still_inside()
 	_sets_off()
 	_own_light()
+	_cuts_in()
 	_seen_by_loops()
 	_flow()
 	_closed_block()
@@ -368,6 +369,43 @@ func _own_light() -> void:
 				wrong += int(with != s.aspect(a, false) or with == "GA")
 	bus.free()
 	check(tried > 100 and wrong == 0, "a bus that goes straight on goes by its own light: %d wrong of %d" % [wrong, tried])
+
+
+## Nobody moves over right in front of a bus: it reaches further ahead of its middle than a van does.
+func _cuts_in() -> void:
+	var tried := 0
+	var bus := 0
+	var van := 0
+	for i in world.net.lanes.size():
+		if tried >= 20:
+			break
+		var l := traffic.lane(i)
+		if l.right < 0 or l.length < 120.0 or not l.cars.is_empty() or not traffic.lane(l.right).cars.is_empty():
+			continue
+		var o := traffic.lane(l.right)
+		var k := [0, 0]
+		for n in 2:
+			var c := Traffic.Car.new()
+			c.lane = l.id
+			c.s = 60.0
+			var q: Array = traffic.along(l.pts, l.cum, 60.0)
+			c.dir = q[1]
+			c.pos = q[0] - c.dir * c.length * 0.5
+			traffic._hold(c, q[0])
+			l.cars.append(c)
+			var beside: Array = traffic.along(o.pts, o.cum, clampf(60.0 * o.length / l.length, 0.0, o.length))
+			var at: Vector3 = beside[0] - beside[1] * 10.5
+			traffic.obstacles = [[at, 1.8, false]]
+			traffic.wheels.assign([at, (beside[1] as Vector3) * (6.1 if n == 0 else 3.6)])
+			k[n] = int(traffic._change(c, l, l.right))
+			l.cars.erase(c)
+			o.cars.erase(c)
+		tried += 1
+		bus += k[0]
+		van += k[1]
+	traffic.obstacles = []
+	traffic.wheels.clear()
+	check(tried > 10 and bus == 0 and van > 0, "nobody cuts in right in front of a bus: %d of %d, and %d for a van" % [bus, tried, van])
 
 
 ## A signal knows that a player waits there: every lane's detector at the line sees what they sit in, and only that lane's.

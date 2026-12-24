@@ -1529,7 +1529,9 @@ func _change(c: Car, l: Lane, side: int) -> bool:
 		if absf(to.y) > 4.0 or to.length_squared() > 1600.0 or x.size() > 3 and x[3] == c:
 			continue
 		var ahead: float = to.dot(here[1])
-		if absf(to.dot(Vector3(-here[1].z, 0, here[1].x))) < 1.2 + float(x[1]) and ahead > -c.length - 4.0 - fast * 0.6 and ahead < 5.0 + c.v * 0.5:
+		# A bus reaches further each way from its middle than a van.
+		var more := maxf(0.0, wheels[1].length() - 3.6) if wheels.size() > 1 and wheels[0].distance_squared_to(x[0]) < 1.0 else 0.0
+		if absf(to.dot(Vector3(-here[1].z, 0, here[1].x))) < 1.2 + float(x[1]) and ahead > -c.length - 4.0 - fast * 0.6 - more and ahead < 5.0 + c.v * 0.5 + more:
 			return false
 	if riders.at(along(o.pts, o.cum, s)[0] - c.dir * c.length * 0.3, 5.0 + c.length * 0.5):
 		return false
