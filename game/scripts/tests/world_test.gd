@@ -496,7 +496,8 @@ func _waits_too() -> void:
 		var way := (l.pts[-1] - l.pts[-2]).normalized()
 		for q: Array in [["at the line", l.length - 7.0, 0.0, 5.0, true], ["out in the junction", l.length, 8.0, 5.0, true], ["behind a queue that has gone", l.length - 70.0, 0.0, 3.0, true], ["parked", l.length - 70.0, 0.0, 10.0, false]]:
 			var at: Array = traffic.along(l.pts, l.cum, q[1])
-			traffic.moved(0)
+			# It stood in a yard before it drove here, and that is forgotten.
+			traffic.in_line(0, Vector3(0, -900, 0), Vector3(0, 0, 6.1), 0.0, 0.1)
 			var waits := false
 			for i in int(q[3] * 10.0):
 				waits = traffic.in_line(0, at[0] + way * q[2], (at[1] as Vector3) * 6.1, 0.0, 0.1)
