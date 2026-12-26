@@ -70,6 +70,37 @@ static func mesh(parts: Array) -> ArrayMesh:
 	return out
 
 
+static var _one := Mutex.new()       # one thread at a time: see First
+
+## A mesh out of `parts`, each [arrays, material, name], with simpler versions of itself, which the engine takes when it is small
+## on the screen. That takes some milliseconds for each ten thousand triangles, and may be done on another thread: so it is given
+## the numbers. To read them from a mesh a thread has to ask the renderer, which may be waiting for the thread.
+static func lighter(parts: Array) -> ArrayMesh:
+	_one.lock()
+	var made := ImporterMesh.new()
+	for q: Array in parts:
+		var st := SurfaceTool.new()
+		st.create_from_arrays(q[0])
+		st.index()
+		made.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, q[1], q[2])
+	var out := with_lods(made)
+	_one.unlock()
+	return out
+
+
+## For the count of what is drawn (see shots.gd) it notes them: for each surface [how far it is off in metres, triangles].
+static func with_lods(made: ImporterMesh) -> ArrayMesh:
+	_one.lock()
+	made.generate_lods(60.0, 25.0, [])
+	var all := []
+	for i in made.get_surface_count():
+		all.append(range(made.get_surface_lod_count(i)).map(func(l: int) -> Array: return [made.get_surface_lod_size(i, l), made.get_surface_lod_indices(i, l).size() / 3]))
+	var out := made.get_mesh()
+	out.set_meta("lods", all)
+	_one.unlock()
+	return out
+
+
 ## A mesh keeps a colour in whole steps of 1/255 and drops what is over: just past the nearest one is that one.
 static func _whole(c: Color) -> Color:
 	return Color((roundf(c.r * 255.0) + 0.25) / 255.0, (roundf(c.g * 255.0) + 0.25) / 255.0, (roundf(c.b * 255.0) + 0.25) / 255.0)

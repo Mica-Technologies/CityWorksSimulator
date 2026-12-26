@@ -127,6 +127,8 @@ with them, counted without a screen (`tools/low_views.json`):
   Below High the simple one also throws the shadow of the other.
 - **Parked cars** get theirs from `Vehicles.plain`.
 - **People** carry simpler versions of themselves, and the engine picks one by how large they are on the screen.
+- **The vehicles that stand in the bays and the yard of a base** carry simpler versions the same way (`Plain.lighter`), worked out on
+  another thread. The furniture does not: that would add some milliseconds for each kind while a building goes up.
 - **On Low**, small things on the walls of a building are drawn to 21 or 35 metres instead of 30 or 50. With sun shadows on Low, nothing under a
   roof throws one.
 

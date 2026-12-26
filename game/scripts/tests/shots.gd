@@ -174,18 +174,18 @@ func _tally(what: String, cam: Camera3D) -> int:
 		if (g.visibility_range_end > 0.0 and away > g.visibility_range_end) or away < g.visibility_range_begin:
 			continue
 		if not sizes.has(m):
-			var n := 0
-			for i in m.get_surface_count():
+			sizes[m] = range(m.get_surface_count()).map(func(i: int) -> int:
 				var a := m.surface_get_arrays(i)
-				n += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] else a[Mesh.ARRAY_VERTEX].size()) / 3
-			sizes[m] = n
-		var size: int = sizes[m]
+				return (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] else a[Mesh.ARRAY_VERTEX].size()) / 3)
 		var near := box.get_center() - (box.get_center() - eye).limit_length(box.size.length() / 2.0)
-		if m.has_meta("lods"):
-			for l: Array in m.get_meta("lods"):
+		var size := 0
+		for i in m.get_surface_count():
+			var one: int = sizes[m][i]
+			for l: Array in (m.get_meta("lods")[i] if m.has_meta("lods") else []):
 				# As the engine picks: how wide its error is on the screen, in pixels.
 				if l[0] * g.global_basis.get_scale().x / maxf(0.01, eye.distance_to(near) * 2.0 * tan(deg_to_rad(cam.fov / 2.0)) * 16.0 / 9.0) * 1600.0 < get_viewport().mesh_lod_threshold:
-					size = l[1]
+					one = l[1]
+			size += one
 		var n := size * many
 		var seen: bool = g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and planes.all(func(q: Plane) -> bool: return q.distance_to(box.get_support(-q.normal)) < 0.0)
 		var shade: bool = g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and eye.distance_to(near) < main.sky._sun.directional_shadow_max_distance
