@@ -234,16 +234,18 @@ func _bake_navigation() -> void:
 	var map_rid := nav_map
 	NavigationServer3D.map_set_cell_size(map_rid, nm.cell_size)
 	NavigationServer3D.map_set_cell_height(map_rid, nm.cell_height)
+	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _baked.bind(nm))
+
+
+## The region comes to the map with its mesh. One that stands there empty and is given its mesh while the engine still
+## works out the empty one on its other thread keeps the empty one for good (Godot 4.8).
+func _baked(nm: NavigationMesh) -> void:
 	var region := NavigationRegion3D.new()
 	region.name = "Navigation"
-	add_child(region)
-	region.set_navigation_map(nav_map)
-	_nav_region = region.get_rid()
-	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, _baked.bind(region, nm))
-
-
-func _baked(region: NavigationRegion3D, nm: NavigationMesh) -> void:
 	region.navigation_mesh = nm
+	region.set_navigation_map(nav_map)
+	add_child(region)
+	_nav_region = region.get_rid()
 
 
 ## Fills the building for the chosen time of day when Sim starts (and again when the time of
@@ -294,7 +296,7 @@ func busy() -> bool:
 
 ## The baked floor plan is in the navigation map: a point on the first room's floor belongs to it.
 func nav_ready() -> bool:
-	if sim.rooms.is_empty() or NavigationServer3D.map_get_iteration_id(nav_map) == 0:
+	if sim.rooms.is_empty() or not _nav_region.is_valid() or NavigationServer3D.map_get_iteration_id(nav_map) == 0:
 		return false
 	var r: Dictionary = sim.rooms[0]
 	var p := Vector3((r.rect[0] + r.rect[2]) / 2.0, r.floor_y, (r.rect[1] + r.rect[3]) / 2.0)
