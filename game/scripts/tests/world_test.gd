@@ -52,17 +52,78 @@ func _ready() -> void:
 	_sets_off()
 	_own_light()
 	_cuts_in()
+	_facing_lefts()
 	_seen_by_loops()
 	_well_back()
 	_waits_too()
 	_flow()
 	_closed_block()
+	await _set_down()
 	if small:
 		print("  a small map: two and four players far apart are left out, as no four places are far enough from each other")
 	else:
 		await _others()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## A signal is drawn from further off than its street. What lies in the pavement or stands on it is at its height all the
+## same once the street has come: wireless sensors, and the folding stop signs of a dark signal.
+func _set_down() -> void:
+	var t := Truck.new()
+	t.world = world
+	GameState.truck = t
+	world.process_mode = Node.PROCESS_MODE_INHERIT     # or nothing here is solid
+	var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.sees == "puck")
+	list.append_array(signals.sites.filter(func(s: SignalSite) -> bool: return s.sees != "puck"))
+	var tried := 0
+	var early := 0
+	var worst := 0.0
+	var off: Array = []
+	for s: SignalSite in list:
+		if tried >= 5 or signals.views.has(s.id) or world.near_square(world.key_at(s.at)) != null:
+			continue
+		tried += 1
+		signals.focus = s.at
+		signals.refresh(true)
+		var v: SiteView = signals.views[s.id]
+		v._stop_boards()
+		var was := _heights(v)
+		world.focus = s.at
+		await _settle()
+		for look in 3:
+			for i in 3:
+				await get_tree().physics_frame
+			signals.refresh()
+		var now := _heights(v)
+		for i in now.size():
+			early += int(absf(was[i][1] - was[i][2]) > 0.02 or absf(was[i][1] - now[i][2]) > 0.02)
+			worst = maxf(worst, now[i][2] - was[i][1])
+			if absf(now[i][1] - now[i][2]) > 0.02:
+				off.append("%s, %s by %.2f m" % [s.d.name, now[i][0], now[i][1] - now[i][2]])
+	print("  drawn before the street: %d of what is on the pavement at %d signals was not at its height, the lowest %.2f m under it" % [early, tried, worst])
+	check(tried > 0 and off.is_empty(), "sensors and stop signs are at the height of the street once it is there: %d are not: %s" % [off.size(), off.slice(0, 8)])
+	for id: int in signals.views.keys():
+		signals.views[id].queue_free()
+		if signals.cabs.has(id):
+			signals.cabs[id].queue_free()
+	signals.views.clear()
+	signals.cabs.clear()
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	GameState.truck = null
+	t.free()
+
+
+## What is on the pavement of a signal: its name, the height it is at, and the height of what is under it.
+func _heights(v: SiteView) -> Array:
+	var out: Array = []
+	for i: int in v.puck_at:
+		var det: Dictionary = v.site.ctl.detectors[i]
+		out.append(["sensor %d" % (i + 1), v.uses["puck:%d" % i].position.y, v.det_point(det, 0.0, 0.5 if det.mode == "pulse" else 0.55).y])
+	for i in v._boards.size():
+		var n: Node3D = v._boards[i][0].get_parent()
+		out.append(["stop sign %d" % (i + 1), n.position.y, world.ground(n.position, v.site.at.y, v.site.at.y + 3.0)])
+	return out
 
 
 ## Lets the threads finish, without taking anything over from them.
@@ -467,26 +528,29 @@ func _well_back() -> void:
 				var l := traffic.lane(int(x.id))
 				if l.length < 25.0 or l.ap == null or l.ap.is_empty():
 					continue
-				var at: Array = traffic.along(l.pts, l.cum, l.length - 12.0 - 3.6)
-				traffic.wheels.assign([at[0], (at[1] as Vector3) * 3.6])
-				tried += 1
-				var secs := 0.0
-				while secs < most + 1.0 and s.aspect(l.ap, l.is_left) not in ["G", "GA", "FY"]:
-					traffic._sense(s)
-					s.tick()
-					secs += 0.1
-				slowest = maxf(slowest, secs)
-				if secs > most:
-					late.append("%s, %s %s" % [s.d.name, a.bound, x.mv])
-				# It drives off, and the signal goes back to rest.
-				traffic.wheels.clear()
-				for i in 300:
-					traffic._sense(s)
-					s.tick()
+				# And a bus that has stopped with its nose past the line, at some of them: that takes a while.
+				for back: float in [12.0, -2.0, -5.0] if s.d.name == "Union Street at Lowell Street" or s.id % 10 == 0 else [12.0]:
+					var half := 3.6 if back > 0.0 else 6.1
+					var at: Array = traffic.along(l.pts, l.cum, l.length - back - half)
+					traffic.wheels.assign([at[0], (at[1] as Vector3) * half])
+					tried += 1
+					var secs := 0.0
+					while secs < most + 1.0 and s.aspect(l.ap, l.is_left) not in ["G", "GA", "FY"]:
+						traffic._sense(s)
+						s.tick()
+						secs += 0.1
+					slowest = maxf(slowest, secs)
+					if secs > most:
+						late.append("%s, %s %s, %.0f m" % [s.d.name, a.bound, x.mv, back])
+					# It drives off, and the signal goes back to rest.
+					traffic.wheels.clear()
+					for i in 300:
+						traffic._sense(s)
+						s.tick()
 		if train:
 			s.rail.call = true
-	print("  12 m back from the line: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
-	check(tried > (signals.sites.size() * 8 if small else 200) and late.is_empty(), "whoever waits 12 m back from the line gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
+	print("  12 m back from the line, and past it: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
+	check(tried > (signals.sites.size() * 8 if small else 200) and late.is_empty(), "whoever waits 12 m back from the line, or just past it, gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
 
 
 ## Others go round a player who has parked in the street, but not round one who waits there as they do themselves.
@@ -507,7 +571,8 @@ func _waits_too() -> void:
 		var way := (l.pts[-1] - l.pts[-2]).normalized()
 		for q: Array in [["at the line", l.length - 7.0, 0.0, 5.0, true], ["out in the junction", l.length, 8.0, 5.0, true], ["behind a queue that has gone", l.length - 70.0, 0.0, 3.0, true], ["parked", l.length - 70.0, 0.0, 10.0, false]]:
 			var at: Array = traffic.along(l.pts, l.cum, q[1])
-			traffic.moved(0)
+			# It stood in a yard before it drove here, and that is forgotten.
+			traffic.in_line(0, Vector3(0, -900, 0), Vector3(0, 0, 6.1), 0.0, 0.1)
 			var waits := false
 			for i in int(q[3] * 10.0):
 				waits = traffic.in_line(0, at[0] + way * q[2], (at[1] as Vector3) * 6.1, 0.0, 0.1)
@@ -575,6 +640,56 @@ func _closed_block() -> void:
 		# With three lanes the one in the middle has no lane beside it that turns off: Traffic._turn_off looks no further.
 		print("  a small map without a long block of a main street: how long they wait at a closed block is not checked")
 	traffic.closed.clear()
+
+
+## Two who want to turn left at a light and face each other, with somebody who goes straight on behind each: both get away.
+func _facing_lefts() -> void:
+	var tried := 0
+	var gone := 0
+	var slow := 0.0
+	var way_in := func(l: Traffic.Lane) -> Vector3: return (l.pts[-1] - l.pts[-2]).normalized()
+	var hour := traffic.hour
+	traffic.hour = 3.0
+	for s: SignalSite in signals.sites:
+		if tried >= 12:
+			break
+		var two: Array[Traffic.Lane] = []
+		for a: Dictionary in s.approaches:
+			if a.lanes.size() != 1:
+				continue
+			var l := traffic.lane(int(a.lanes[0].id))
+			var mvs := l.next.map(func(w: Dictionary) -> String: return w.mv)
+			if l.length > 60.0 and mvs.has("L") and mvs.has("T") and (two.is_empty() or way_in.call(l).dot(way_in.call(two[0])) < -0.9):
+				two.append(l)
+		if two.size() != 2:
+			continue
+		tried += 1
+		traffic.clear()
+		signals.focus = s.at
+		signals.refresh()
+		traffic.focus = s.at
+		# A signal that has just been set up is dark for a while.
+		for i in 60 * 15:
+			signals._process(Traffic.STEP)
+		var first: Array[Traffic.Car] = []
+		for l in two:
+			for k in 3:
+				var way := l.next.find_custom(func(w: Dictionary) -> bool: return w.mv == ("L" if k == 0 else "T"))
+				var c := traffic.add_car(l.id, l.length - 0.4 - k * 6.8, way, 0.0)
+				c.length = 4.6
+				if k == 0:
+					first.append(c)
+		var secs := 0.0
+		while secs < 200.0 and first.any(func(c: Traffic.Car) -> bool: return c.link.is_empty() and c.lane in [two[0].id, two[1].id]):
+			signals._process(Traffic.STEP)
+			traffic._step()
+			secs += Traffic.STEP
+		gone += int(secs < 200.0)
+		slow = maxf(slow, secs)
+	traffic.clear()
+	traffic.hour = hour
+	print("  facing each other to turn left: %d of %d pairs away, the slowest after %.0f s" % [gone, tried, slow])
+	check(tried > 0 and gone == tried, "two who face each other to turn left do not wait for ever: %d of %d" % [gone, tried])
 
 
 ## What an officer says to a bus goes before the signal.

@@ -14,6 +14,8 @@ var pace := 0.0
 var age := 0.0
 var damage := 0.0
 var steam: GPUParticles3D
+var came := Vector3.FORWARD        # the way it was driving when it left the traffic
+var began := Vector3.ZERO           # and where that was
 var marks: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
 var _last := Vector3.ZERO
 var _dents := 0
@@ -39,6 +41,8 @@ static func of(c: Traffic.Car) -> Wreck:
 	w.view.set_instance_color(0, c.paint)
 	w.transform = Transform3D(Basis.looking_at(c.dir, Vector3.UP), c.pos + Vector3(0, 0.03, 0))
 	w.linear_velocity = c.dir * c.v
+	w.came = c.dir
+	w.began = c.pos
 	w._last = w.linear_velocity
 	return w
 
@@ -201,7 +205,7 @@ func _process(_delta: float) -> void:
 		var t: Array = _todo.pop_front()
 		if _form.is_empty():
 			_form = Vehicles.surfaces(kind)
-		_task = WorkerThreadPool.add_task(func() -> void: _form = Vehicles.crumpled(_form, t[0], t[1], t[2], t[3]))
+		_task = WorkerThreadPool.add_task(First.of("wreck", func() -> void: _form = Vehicles.crumpled(_form, t[0], t[1], t[2], t[3])))
 
 
 func _exit_tree() -> void:

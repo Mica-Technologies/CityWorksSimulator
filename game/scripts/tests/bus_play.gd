@@ -6,6 +6,9 @@ extends RefCounted
 ## the pedals and the wheel. --steps prints every step, --only=<kind> plays one kind,
 ## --stops=<n> plays the shortest trips it can find.
 
+const ROUND := 9.0                   # seconds a bus takes from the line until its tail is out of the way of those who come
+const LOOK := 0.25                   # seconds that are driven from one drawn frame to the next, at most
+
 var speed := 6.0 if DisplayServer.get_name() != "headless" else 14.0
 
 var t: Node
@@ -19,6 +22,12 @@ var _way: Array = []
 var _stood := 0.0
 var _rail := false
 var _went := {}
+var _clears := 0.0                   # seconds it has waited on green for the junction to clear
+var _yellow := 0.0                   # seconds it has seen this yellow
+var _through := false                # it is going on over the line on this yellow
+var _drawn := 0                      # the drawn frame it is in, how many steps that has had, and how long the last one was
+var _steps := 0
+var _late := 0.0
 
 
 func _init(test: Node) -> void:
@@ -345,6 +354,9 @@ func drive_to(i: int, kind: String) -> void:
 			await shot("bu_%s_priority" % kind)
 			fast(true)
 		still = still + 1 if absf(b.speed) < 0.1 else 0
+		if still == 120 and c.watch.left < 3.0 and c.watch.left > 0.0 and c.watch.light() == "R":
+			var parked: bool = game.main.traffic.obstacles.any(func(o: Array) -> bool: return o.size() > 2 and o[2] and (o[0] as Vector3).distance_to(b.global_position) < b.half())
+			t.ok(not parked, "%s: at a red light the bus counts as waiting, not as parked" % kind)
 		if still == 3600 and GameState.args.has("steps"):
 			print("      ! stands for a minute at %.0f, %.0f, %.1f beside its line" % [b.global_position.x, b.global_position.z, pilot.off])
 			_near(24.0)
@@ -367,6 +379,18 @@ func _give(plus: String, minus: String, k: float) -> void:
 func _light() -> float:
 	var w := c.watch
 	var b := c.bus
+	# The game measures once a drawn frame, and a slow machine draws one for every second that is driven. By that the line would
+	# seem to move on ahead of the nose, so it is measured again for every step.
+	w._measure()
+	if Engine.get_process_frames() != _drawn:
+		_drawn = Engine.get_process_frames()
+		_late = _steps / 60.0
+		_steps = 0
+		# Lights and cars stand still within a drawn frame, so with --fixed-fps it goes no faster than a few looks a second allow.
+		if _late > LOOK * 1.1:
+			speed = maxf(1.0, speed * LOOK / _late)
+			fast(true)
+	_steps += 1
 	if w.lane == null:
 		return INF
 	var nose := pilot.at + float(b.rig.q.front) - b.rig.nose()
@@ -378,7 +402,8 @@ func _light() -> float:
 			if b.speed == 0.0 and to < 14.0 and not w.lane.rail.x.closed:
 				_rail = true
 			return nose + to - 7.0
-	if w.left > 90.0 or w.left < -0.3:
+	# Past the line it goes on, but not from a stand just over it while the light is red.
+	if w.left > 90.0 or w.left < -0.8 or w.left < -0.3 and (b.speed > 0.5 or w.light() != "R"):
 		_stood = 0.0
 		return INF
 	var see := w.light()
@@ -387,27 +412,71 @@ func _light() -> float:
 	var left: bool = not q.is_empty() and q[0] == "Left" and q[2] < 90.0
 	if b.speed == 0.0 and w.left < 12.0:
 		_stood += 1.0 / 60.0
+	_yellow = _yellow + 1.0 / 60.0 if see == "Y" else 0.0
+	_through = _through and see == "Y"
 	match w.told():
 		Officer.STOP: return line
 		Officer.GO: see = "G"
 		Officer.HOLD: see = "R" if left else "G"
+	# On a new green whoever is still on the way out from the street across goes first.
+	if see in ["G", "GA", "FY"] and b.speed < 1.0 and w.left > 0.0 and _clears < 15.0 and _still_out():
+		_clears += 1.0 / 60.0
+		return line
+	if see == "R":
+		_clears = 0.0
 	match see:
 		"R": return line
-		"Y": return line if w.left > b.speed * b.speed / 3.8 else INF
+		"Y":
+			# On if it cannot stop with ease and is there before the red. The light may have changed a drawn frame ago.
+			var ends: float = w.lane.site.ctl.prog.yellow[int(w.lane.ap.phase)] - _yellow - _late
+			# Once it has made up its mind to go it does not stop for the length of one drawn frame.
+			_through = w.left <= b.speed * b.speed / 3.8 and (w.left < 0.0 or w.left < b.speed * ends + (4.0 if _through else 0.0))
+			return INF if _through else line
 		"G", "FY":
 			return line if left and w.left < 40.0 and _oncoming() else INF
 		"", "FR":
 			return line if _stood < 2.5 or _crossing() and _stood < 20.0 else INF
 		"none":
+			# To the left on a street without either: those who come the other way go first.
+			if left and not w.lane.stops and w.left < 40.0 and (_oncoming() or _stood < 40.0 and _may_come()):
+				return line
 			return line if w.lane.stops and (_stood < 1.5 or _crossing() and _stood < 40.0) else INF
 	return INF
+
+
+## Whether somebody from the street across is in the junction yet.
+func _still_out() -> bool:
+	var l := c.watch.lane
+	var way := -c.bus.global_basis.z
+	return game.main.traffic.cars.any(func(a: Traffic.Car) -> bool:
+		if a.link.is_empty() or a.link.node != l.to or a.link.mv == "R" or a.link.length - a.s < 1.0:
+			return false
+		var from: PackedVector3Array = a.link.pts
+		return absf((from[1] - from[0]).normalized().dot(way)) < 0.6)
 
 
 func _oncoming() -> bool:
 	var b := c.bus
 	return game.main.traffic.cars.any(func(a: Traffic.Car) -> bool:
 		var to := b.global_basis.inverse() * (a.pos - b.global_position)
-		return a.dir.dot(-b.global_basis.z) < -0.6 and -to.z > 0.0 and -to.z < 75.0 and absf(to.x) < 16.0 and a.v > 1.0)
+		return a.dir.dot(-b.global_basis.z) < -0.6 and -to.z > 0.0 and -to.z < maxf(75.0, a.v * ROUND) and absf(to.x) < 16.0 and a.v > 1.0)
+
+
+## Somebody across who stands at the corner or in it, and would set off straight on just as the bus does.
+func _may_come() -> bool:
+	var l := c.watch.lane
+	var way := -c.bus.global_basis.z
+	for a: Traffic.Car in game.main.traffic.cars:
+		if a.dir.dot(way) > -0.6 or a.stopped > 20.0:
+			continue
+		if not a.link.is_empty():
+			if a.link.node == l.to and a.link.mv != "L":
+				return true
+			continue
+		var o: Traffic.Lane = game.main.traffic.lane(a.lane)
+		if o.to == l.to and o.length - a.s < 12.0 and a.want >= 0 and a.want < o.next.size() and o.next[a.want].mv != "L":
+			return true
+	return false
 
 
 func _crossing() -> bool:
@@ -435,7 +504,8 @@ func _ahead() -> float:
 	for a: Traffic.Car in game.main.traffic.cars:
 		var by := b.global_basis.inverse() * (a.pos - b.global_position)
 		if absf(over) > 0.7 and by.x * over > 0.0 and absf(by.x) < 5.0 and by.z > -b.half() - 3.0 and by.z < b.half() + 3.0 + a.v * gap and (a.v > 0.5 or by.z < 2.0):
-			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + (0.0 if stands else 1.0)
+			# Under way it slows down for that gently: whoever stands in the aisle should not fall over.
+			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + (0.0 if stands else maxf(1.0, b.speed * b.speed / 3.0))
 			beside = true
 	_let = _let + 1.0 / 60.0 if beside and stands else (_let if stands else 0.0)
 	for a: Traffic.Car in game.main.traffic.cars:
@@ -443,7 +513,8 @@ func _ahead() -> float:
 		var far := -to.z + b.rig.nose()
 		if far > 0.0 and far < 70.0 and absf(to.x) < 2.5 + (0.4 if a.kind in ["bus", "truck"] else 0.0) and a.dir.dot(-b.global_basis.z) > -0.3:
 			# Somebody driving on leaves more room than somebody who has stopped.
-			out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 3.6 + a.v * a.v / 8.0)
+			# Cars are moved on once a drawn frame: it keeps far enough behind not to run into one before that.
+			out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 3.6 + a.v * a.v / 8.0 - b.speed * _late)
 		elif far > -2.0 and far < 32.0 and absf(to.x) < 32.0 and a.dir.dot(-b.global_basis.z) > -0.7:
 			# Round the corner, where the line goes.
 			var s := pilot.find(a.pos, pilot.at + 3.0, 32.0)
