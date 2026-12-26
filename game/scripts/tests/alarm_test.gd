@@ -274,7 +274,7 @@ func obey(st: Dictionary, kind: String) -> void:
 					p.target.second.call()
 			elif verb == "meter":
 				await t.frames(3)
-				t.ok(p.reading != "", "the meter reads something at: %s" % st.do)
+				t.ok(p.reading != "", "the meter reads something at: %s (%s)" % [st.do, "" if p.reading != "" else _in_the_way(u)])
 			else:
 				if p.target == null:
 					return
@@ -387,6 +387,14 @@ func aim(what: String, at: Vector3) -> Usable:
 					return p.target
 	t.ok(false, "cannot point at it: %s" % what)
 	return null
+
+
+## What the crosshair is on instead.
+func _in_the_way(u: Usable) -> String:
+	var from := p.cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - p.cam.global_basis.z * 30.0, 3 | Usable.LAYER, [p.get_rid()])
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+	return "%s with the %s, on %s at %.2f m, meant %s, player at %s moving %s" % [Usable.say(p.target.label) if p.target else "nothing", Kit.tool, hit.collider.get_path() if not hit.is_empty() else "nothing", from.distance_to(hit.position) if not hit.is_empty() else 0.0, u.info.get("of"), p.global_position, p.velocity]
 
 
 ## The crosshair is on what the walk-through means.

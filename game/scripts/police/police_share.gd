@@ -21,6 +21,9 @@ var counted := Callable()            # told what came of this player's own words
 var me := func() -> int: return Party.me()
 var leads := func(id: int) -> bool: return Party.led == 0 and id in Party.followers
 var rows := {}                       # "2" -> {d: what they say, post, up, run, ...}
+var sirens := {}                     # "2" -> the vehicle of theirs whose siren is on
+var _ways := {}                      # "2" -> its RightOfWay, while their streets are run from here
+var where := func(id: int) -> Variant: return Party.mates[id].truck_at if Party.mates.has(id) and is_instance_valid(Party.mates[id]) else null
 var tallies := {}                    # "2" -> what came of it: see _tally
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -33,6 +36,7 @@ func _ready() -> void:
 func tables() -> Array:
 	return [["police.posts", _posts, hear, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or Fit.plain(v, 2000) and sound(v))],
 		["police.tally", func() -> Dictionary: return tallies, _hear_tally, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or tally(v))],
+		["sirens", _sounding, _hear_siren, false, Callable(), func(k: Variant, v: Variant) -> bool: return Fit.word(k, 20) and (v == null or siren(v))],
 		["police.details", details.words, details.hear, false, Callable(), details.fits]]
 
 
@@ -44,6 +48,51 @@ func _posts() -> Dictionary:
 	if not own.is_empty():
 		out[str(me.call())] = own
 	return out
+
+
+# ---------------------------------------------------------------- sirens
+
+## Drivers pull over for the siren of a player whose streets somebody else runs, too: it is told of here.
+func _sounding() -> Dictionary:
+	var out := sirens.duplicate()
+	if RightOfWay.sounding != "":
+		out[str(me.call())] = RightOfWay.sounding
+	return out
+
+
+static func siren(v: Variant) -> bool:
+	return v is String and v in ["police", "engine", "ambulance"]
+
+
+func _hear_siren(key: Variant, v: Variant) -> void:
+	if not key is String or key == str(me.call()):
+		return
+	if siren(v):
+		sirens[key] = v
+	else:
+		sirens.erase(key)
+		if _ways.has(key):
+			_ways[key].off(traffic)
+			_ways.erase(key)
+	_rest()
+
+
+func _make_way(delta: float) -> void:
+	for key: String in sirens:
+		var at: Variant = where.call(int(key)) if not traffic.led and leads.call(int(key)) else null
+		if at == null:
+			if _ways.has(key):
+				_ways[key].off(traffic)
+				_ways.erase(key)
+			continue
+		if not _ways.has(key):
+			_ways[key] = RightOfWay.new(sirens[key], {"engine": 9.9, "ambulance": 7.2}.get(sirens[key], 4.7))
+			_ways[key].own = false
+		_ways[key].step(delta, true, traffic, at, 0.0)
+
+
+func _rest() -> void:
+	set_process(not rows.is_empty() or not sirens.is_empty())
 
 
 # ---------------------------------------------------------------- what others say
@@ -63,7 +112,7 @@ func hear(key: Variant, v: Variant) -> void:
 		if not rows.has(key):
 			rows[key] = {"d": v, "post": _make(v.post), "up": false, "run": false, "waves": v.waves.duplicate(), "kids": v.kids, "train": v.train, "scene": [], "car": null, "gates": -1, "dark": {}, "pour": 0.0, "hits": rail.hits if rail else 0}
 		_say(rows[key], v)
-	set_process(not rows.is_empty())
+	_rest()
 
 
 ## Whether a row is made as they all are. It comes from another computer.
@@ -170,6 +219,8 @@ func _tow(q: Dictionary) -> void:
 # ---------------------------------------------------------------- where the streets are run from here
 
 func _process(delta: float) -> void:
+	if not sirens.is_empty():
+		_make_way(delta)
 	_t -= delta
 	var count := _t <= 0.0
 	if count:

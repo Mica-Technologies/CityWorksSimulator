@@ -187,7 +187,7 @@ func obey(st: Dictionary, kind: String) -> void:
 				p.perch.lower.call()
 				await t.frames(3)
 			if id.begins_with("cot_") and w.active.info.push:
-				w._cot_act() if id != "cot_load" and id != "cot_load2" else w.load_()
+				w._cot_act() if id not in ["cot_load", "cot_load2", "cot_load3"] else w.load_()
 				return
 			var u := await aim(st, st.at)
 			if u == null:
@@ -224,7 +224,7 @@ func stands(q: Vector3) -> bool:
 
 ## Walks with the stretcher in front until the step is done.
 func push_to(st: Dictionary) -> void:
-	var to: Vector3 = (st.at as Node3D).global_position if st.id != "cot_back" and st.id != "cot_back2" else game.truck.global_transform * Vector3(0, 0, 4.9)
+	var to: Vector3 = (st.at as Node3D).global_position if st.id not in ["cot_back", "cot_back2", "cot_back3"] else game.truck.global_transform * Vector3(0, 0, 4.9)
 	for i in 16:
 		var a := i * TAU / 16.0
 		var q := to + Vector3(cos(a), 0, sin(a)) * 3.1

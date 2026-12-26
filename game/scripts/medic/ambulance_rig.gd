@@ -9,17 +9,15 @@ var truck: Truck
 var mode := 0
 var doors := false                   # the rear doors are to be open
 var lit := false                     # somebody is in the back
-var ghost: Traffic.Car               # what other drivers make way for
 var _doors: Array[Node3D] = []
 var _open := 0.0
 var _lights: Array = []
 var _siren := AudioStreamPlayer3D.new()
 var _lamp := OmniLight3D.new()
-var _t := 0.0
 var _next: SignalSite
 var shine := Callable()              # what the signals' detectors see of its lights: (where, which way) -> [[signal, seen]]
 var held := 0                        # signals that did not see it coming
-var _lane := -1
+var _way := RightOfWay.new("ambulance", 7.2)
 
 
 ## Puts it on the truck the player drives.
@@ -94,8 +92,6 @@ func set_mode(m: int) -> void:
 		_siren.stop()
 	elif not GameState.automated:
 		_siren.play()
-	if mode == 0:
-		_drop_ghost()
 
 
 func next_mode() -> void:
@@ -104,13 +100,8 @@ func next_mode() -> void:
 
 
 func _exit_tree() -> void:
-	_drop_ghost()
-
-
-func _drop_ghost() -> void:
-	if ghost and truck and truck.traffic:
-		truck.traffic.beacons.erase(ghost)
-	ghost = null
+	if is_instance_valid(truck):
+		_way.off(truck.traffic)
 
 
 func _process(delta: float) -> void:
@@ -125,6 +116,7 @@ func _process(delta: float) -> void:
 		if q[2] != null:
 			q[2].visible = mode > 0
 			q[2].light_energy = (6.0 if on else 0.0) * (1.0 if GameState.night > 0.2 else 0.3)
+	_way.step(delta, mode == 2 and truck.driver != null, truck.traffic, truck.global_transform, truck.speed)
 	if mode == 0 or truck.traffic == null:
 		return
 	if shine.is_valid() and truck.driver:
@@ -133,35 +125,3 @@ func _process(delta: float) -> void:
 				_next = q[0]
 				if not q[1] and not (q[0] as SignalSite).evp.is_empty():
 					held += 1
-	_t -= delta
-	if mode == 2 and _t <= 0.0:
-		_t = 0.25
-		_lead()
-
-
-## The traffic makes way for a car that is not there: it goes along the lane the ambulance is in.
-func _lead() -> void:
-	var tr := truck.traffic
-	var near := 4.0
-	var best := -1
-	var at := 0.0
-	var h := -truck.global_basis.z
-	for q: Array in tr._near:
-		var l := tr.lane(q[0])
-		for i in l.pts.size() - 1:
-			var p := Geometry3D.get_closest_point_to_segment(truck.global_position, l.pts[i], l.pts[i + 1])
-			var d := Vector2(p.x - truck.global_position.x, p.z - truck.global_position.z).length()
-			if d < near and (l.pts[i + 1] - l.pts[i]).normalized().dot(h) > 0.7:
-				near = d
-				best = l.id
-				at = l.cum[i] + l.pts[i].distance_to(p)
-	if best < 0:
-		_drop_ghost()
-		return
-	if ghost == null:
-		ghost = Traffic.Car.new()
-		ghost.kind = "ambulance"
-	ghost.lane = best
-	ghost.s = at
-	if ghost not in tr.beacons:
-		tr.beacons.append(ghost)

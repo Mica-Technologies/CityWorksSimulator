@@ -174,10 +174,53 @@ func _zones(kind: String, times: int) -> void:
 	ok(found == times and streets.size() > 3, "%s: %d of %d places found, on %d streets, as %s" % [kind, found, times, streets.size(), apps])
 
 
+## The tow truck asked for before anything else is done. Nobody is asked to leave people unheard, and what cannot be done
+## any more once the cars are gone costs marks, but the report can still be written.
+func _early_tow(k: String) -> void:
+	var c := game.police
+	var j := c.make(k)
+	ok(j.has("spot"), "%s has a place" % k)
+	if not j.has("spot"):
+		return
+	c.take(j)
+	await c.go_to(j)
+	var people := ["talk"] if k == "disabled" else ["who0", "who1"]
+	for i in 200:
+		if people.all(func(q: String) -> bool: return c.things.has(q)):
+			break
+		await wait(0.1)
+	ok(people.all(func(q: String) -> bool: return c.things.has(q)), "%s: the people are out of their cars" % k)
+	c.request_tow(c.scene_at())
+	ok(c.active.info.tow < 0.0, "%s: no tow before anybody has been asked if they are all right" % k)
+	for q: String in people:
+		(c.things[q] as Usable).act.call()
+	c.request_tow(c.scene_at())
+	ok(c.active.info.tow >= 0.0, "%s: then it comes" % k)
+	c.active.info.towing = PoliceTrade.TOW_WAIT
+	Engine.time_scale = 6.0
+	for i in 100:
+		if c.active.info.hauled:
+			break
+		await wait(0.5)
+	Engine.time_scale = 1.0
+	ok(c.active.info.hauled, "%s: towed" % k)
+	if c.active.info.hurt >= 0 and k == "crash":
+		c.request_ambulance(c.active.at, "neck pain after a crash")
+		c.active.info.ambulance = PoliceTrade.AMBULANCE
+	ok(c.can_write(), "%s: the report can still be written: %s" % [k, c.checks()])
+	c.write_up()
+	ok(c.ready_to_close(), "%s: and filed" % k)
+	var r := c.close(j.get("truth", ""))
+	ok(r.total <= 90 and r.notes.any(func(q: Array) -> bool: return int(q[0]) < 0 and "flares" in q[1]), "%s: what was left out costs marks: %d %s" % [k, r.total, r.notes])
+	await wait(0.1)
+
+
 ## The road work detail of the police, with cars from both ends for minutes: first with nobody at the near end yet, then
 ## with somebody who turns the paddle, and once at the wrong moment.
 func _police() -> void:
 	var c := game.police
+	for k: String in ["disabled", "crash"]:
+		await _early_tow(k)
 	for n_ in int(GameState.args.get("times", 1)):
 		var j := c.make("flagger")
 		ok(j.has("edge"), "there is a street for a road work detail")

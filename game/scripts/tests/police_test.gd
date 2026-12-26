@@ -44,6 +44,8 @@ func _ready() -> void:
 		_keys()
 		_radar()
 		_together()
+		_siren()
+		_speed()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -302,6 +304,78 @@ func _radar() -> void:
 					by[c.uid] = true
 		check(from.size() >= 2 and by.size() >= PoliceTrade.SPEEDS, "%s: twelve cars go by in %d s (%d), %.0f m up" % [e.name, int(secs), by.size(), traffic.lane(from[0][0]).pts[0].y])
 		print("  %s: %d cars in %d s" % [e.name, by.size(), int(secs)])
+
+
+## Drivers pull over for the patrol car's siren, for the light bar alone they do not, and for the siren of another player
+## whose streets are run from here they do as well.
+func _siren() -> void:
+	for o: Officer in traffic.officers.values():
+		o.stop()
+	var l: Traffic.Lane = null
+	for i in net.lanes.size():
+		if l == null and traffic.lane(i).length > 150.0 and not net.lanes[i].turn and traffic.lane(i).right < 0:
+			l = traffic.lane(i)
+	traffic.focus = l.pts[0]
+	traffic.populate()
+	var ahead := func() -> Traffic.Car:
+		for i in range(traffic.cars.size() - 1, -1, -1):
+			traffic._remove(i)
+		return traffic.pour(l.id, 60.0, true)
+	var behind := func(c: Traffic.Car) -> Transform3D:
+		var q := Traffic.along(l.pts, l.cum, maxf(1.0, c.s - 22.0))
+		return Transform3D(Basis.looking_at(q[1], Vector3.UP), q[0])
+	var car := PoliceCar.make()
+	add_child(car)
+	car.set_process(false)
+	car.set_physics_process(false)
+	car.traffic = traffic
+	car.driver = Player.new()
+	var over := {}
+	for how: String in ["scene", "run"]:
+		var c: Traffic.Car = ahead.call()
+		car.set_lights(how)
+		var most := 0.0
+		for i in int(5.0 / DT):
+			car.global_transform = behind.call(c)
+			car._process(DT)
+			traffic._step()
+			most = maxf(most, c.lat)
+		over[how] = most
+	check(over.scene < 0.5 and over.run > 1.2, "a driver pulls over for the siren behind them, not for the lights alone: %.1f and %.1f m" % [over.run, over.scene])
+	car.set_lights("off")
+	car._process(DT)
+	check(traffic.beacons.is_empty() and RightOfWay.sounding == "", "and nobody does once it is off")
+	car.driver.free()
+	car.driver = null
+	car.queue_free()
+	# The same with the siren on another player's computer.
+	var host := PoliceShare.new()
+	host.traffic = traffic
+	host.sites = signals.sites
+	host.details = PoliceDetails.new()
+	host.me = func() -> int: return 1
+	host.leads = func(id: int) -> bool: return id == 2
+	var c: Traffic.Car = ahead.call()
+	host.where = func(_id: int) -> Variant: return behind.call(c)
+	host._hear_siren("2", "ambulance")
+	var far := 0.0
+	for i in int(5.0 / DT):
+		host._process(DT)
+		traffic._step()
+		far = maxf(far, c.lat)
+	check(far > 1.2, "a driver pulls over for another player's siren: %.1f m" % far)
+	host._hear_siren("2", null)
+	check(traffic.beacons.is_empty(), "until it stops")
+	check(not PoliceShare.siren("tank") and not PoliceShare.siren(3), "and only a siren that there is counts")
+	host.details.free()
+	host.free()
+
+
+## The least speed of a car from its skid.
+func _speed() -> void:
+	check(PoliceTrade.skid_speed(60.0 * 0.3048, "dry") == 33, "sixty feet of skid on a dry road is 33 mph or more: %d" % PoliceTrade.skid_speed(60.0 * 0.3048, "dry"))
+	check(PoliceTrade.skid_speed(20.0, "wet") < PoliceTrade.skid_speed(20.0, "dry"), "and the same skid on a wet one takes less")
+	check(PoliceTrade.skid_speed(0.0, "snowy") == 0, "no skid says nothing")
 
 
 ## An officer on one computer and the streets on another, with only what goes over the network between them.

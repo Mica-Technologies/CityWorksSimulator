@@ -30,6 +30,7 @@ var _gate := Node3D.new()
 var _show := {}
 var _gear: Array[Usable] = []
 var _siren := AudioStreamPlayer3D.new()
+var _clear_way := RightOfWay.new()
 
 
 static func make() -> PoliceCar:
@@ -309,7 +310,12 @@ func get_out() -> void:
 		set_lights("scene")
 
 
-func _process(_delta: float) -> void:
+func _exit_tree() -> void:
+	_clear_way.off(traffic)
+
+
+func _process(delta: float) -> void:
+	_clear_way.step(delta, lights == "run" and driver != null, traffic, global_transform, speed)
 	var dark := GameState.night > 0.1
 	for l in _heads:
 		l.visible = dark and driver != null
