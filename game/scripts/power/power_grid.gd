@@ -19,7 +19,7 @@ const HEADS := [
 	["Lumenaut Flatfish 54", false, 54, 0.0, 31.0, 11.0, Color(0.92, 0.96, 1.0)],
 	["Old Mill Globe 100", true, 100, 0.0, 22.0, 9.0, Color(1.0, 0.71, 0.36)],
 	["Old Mill Globe LED", false, 42, 0.0, 22.0, 9.0, Color(1.0, 0.88, 0.72)],
-	["Brandvik Yardkeeper 400", true, 400, 0.0, 38.0, 14.0, Color(1.0, 0.68, 0.30)],
+	["Brundholt Yardkeeper 400", true, 400, 0.0, 38.0, 14.0, Color(1.0, 0.68, 0.30)],
 ]
 
 var world: World

@@ -723,7 +723,7 @@ func _rack_controller() -> void:
 			_text(n, k[0], x, y, z + 4.2, 4.2 if str(k[0]).length() > 1 else 7.5, ink, k[4] - 3.0)
 		_text(n, "BRELLOW", fx.call(92), fy.call(112), z, 11, Color(0.10, 0.22, 0.16))
 		_text(n, "2070-L", fx.call(152), fy.call(112.5), z, 8, ink)
-		_text(n, "TRAVERSE 6.2", fx.call(216), fy.call(113), z, 4.5, ink)
+		_text(n, "WAYFLINT 6.2", fx.call(216), fy.call(113), z, 4.5, ink)
 		# Below: status lights, the auxiliary switch, ports and fuses.
 		_led(st, fx.call(60), fy.call(136), z + 0.9, 2.4, Hardware.GREEN, LED.ctl)
 		_text(n, "ACTIVE", fx.call(60), fy.call(143), z, 3.2, ink)
@@ -844,7 +844,7 @@ func _shelf_controller() -> void:
 		for q: Array in [[409, 198, "AC 1A"], [409, 222, "24V 3/4A"]]:
 			Hardware.tube(kit, "dull", [_p(fx.call(q[0]), fy.call(q[1]), z), _p(fx.call(q[0]), fy.call(q[1]), z + 12)], [0.007, 0.006], 14)
 			_text(n, q[2], fx.call(q[0]) - 2, fy.call(q[1] - 10), z + 0.6, 3.6, Color(0.85, 0.85, 0.85))
-		_text(n, "ARDMORE", fx.call(120), fy.call(28), z + 0.6, 15, Color(0.88, 0.90, 0.95))
+		_text(n, "ORDMERE", fx.call(120), fy.call(28), z + 0.6, 15, Color(0.88, 0.90, 0.95))
 		_text(n, "T6-140", fx.call(120), fy.call(48), z + 0.6, 10, Color(0.62, 0.76, 0.98))
 		for k: Array in KEYS:
 			var x: float = fx.call(k[2])
@@ -903,7 +903,7 @@ func _monitor() -> void:
 	_part("mmu", item, "monitor", func(n: Node3D, kit: Dictionary, st: SurfaceTool) -> void:
 		_b(kit, "charcoal", o[0], o[1], o[2], 114, h, 198)
 		_b(kit, "bare", o[0] + 1, o[1] + 1, z - 2, 112, h - 2, 2)
-		_text(n, "HALVERN MM-16", o[0] + 57, top - 9, z + 0.6, 7)
+		_text(n, "HOLVANE MM-16", o[0] + 57, top - 9, z + 0.6, 7)
 		for i in 5:
 			var x: float = o[0] + 13.0 + i * 22.0
 			_led(st, x, top - 66, z + 0.8, 2.4, [Hardware.GREEN, Hardware.RED, Hardware.RED, Hardware.YELLOW, Hardware.YELLOW][i], LED.mmu + i)
