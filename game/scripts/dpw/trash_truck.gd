@@ -21,6 +21,7 @@ const KEYS := [["trash_pto", "pto", 0, "Pump"], ["trash_pack", "pack", 0, "Pack"
 const KEYS_SIDE := [["arm_out", "out", 1, "Arm out"], ["arm_in", "out", -1, "Arm in"], ["arm_up", "up", 1, "Lift"], ["arm_down", "up", -1, "Lower"], ["arm_grip", "grip", 1, "Grip"], ["arm_let_go", "grip", -1, "Let go"]]
 const KEYS_FRONT := [["arms_up", "arms", 1, "Arms up"], ["arms_down", "arms", -1, "Arms down"], ["forks_back", "forks", 1, "Forks back"], ["forks_forward", "forks", -1, "Forks forward"]]
 const MUST := 0.35
+const HEAPS := 1.9                   # cubic metres of things, by the boxes round them, that fill a front loader's hopper to the edge
 
 var packer: Packer
 var rig: TrashRig
@@ -72,6 +73,7 @@ var _leaks: Array[Decal] = []
 var _slab: TrashSlab
 var _falling: Array = []             # what still has to slide out of the cart or dumpster over the hopper
 var _from: Node3D
+var _sweep := 0.0                    # side: seconds until the packer sweeps in what a cart has left
 var _drip := 0.0
 var _hang := 0.0
 var _miss := false
@@ -573,6 +575,8 @@ func _pour_cart() -> void:
 	_hang = 0.0
 	# Heaped carts drop the last bag on the road.
 	_miss = over and p.type == "side"
+	if p.type == "side" and packer.auto_pack:
+		_sweep = 1.2
 	if _miss:
 		trouble.emit("spill")
 	packer.on_forks = cart.weight()
@@ -688,14 +692,17 @@ func _forks() -> void:
 				break
 	elif dumpster:
 		dumpster.ride(rig.forks.global_transform)
-		if packer.arms > 0.9 and packer.forks > 0.72 and not dumpster.things.is_empty():
-			_all_out()
-			_falling = dumpster.let_go()
+		if packer.arms > 0.9 and packer.forks > 0.72 and not dumpster.things.is_empty() and packer.cycle == "" and _falling.is_empty() and not packer.no_room(packer.coming):
+			# As much as comes to lie below the edge. The rest hangs there until the packer has made room.
+			_falling = dumpster.let_go(maxf(0.0, 0.95 - heaped()) * HEAPS)
 			_from = dumpster
 			_drip = 0.0
 			_hang = 0.0
 			packer.on_forks = dumpster.weight()
-			tipped.emit(dumpster)
+			if dumpster.things.is_empty():
+				tipped.emit(dumpster)
+			else:
+				_tell("The hopper is full and there's more to come. Run the packer, and the rest will follow.")
 			play("clang", 0.0, 0.8)
 		if packer.arms <= 0.02 and packer.held.get("arms", 0.0) <= 0.0:
 			dumpster.set_down()
@@ -1054,6 +1061,10 @@ func _physics_process(delta: float) -> void:
 	match p.type:
 		"side": _arm(delta)
 		"front": _forks()
+	if _sweep > 0.0 and _falling.is_empty():
+		_sweep -= delta
+		if _sweep <= 0.0 and packer.cycle == "":
+			packer.press("pack")
 	if not _falling.is_empty():
 		if not is_instance_valid(_from) or _from.global_basis.y.y > -0.05:
 			_all_out()

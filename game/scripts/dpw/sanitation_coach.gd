@@ -120,7 +120,8 @@ func _full(k: Packer) -> bool:
 	var t := san().truck
 	var box: Node3D = t.dumpster if t.dumpster else t.cart
 	var hangs: bool = is_instance_valid(box) and not box.things.is_empty()
-	if box and not hangs or (k.cycle != "pack" and not k.no_room(k.coming if hangs else 0.0)):
+	# The side loader sweeps by itself, and its driver goes on meanwhile.
+	if box and not hangs or not (k.cycle == "pack" and t.p.type == "front" or k.no_room(k.coming if hangs else 0.0)):
 		return false
 	_pump(true, "It pumps the oil that moves the plate.")
 	if t.dumpster:

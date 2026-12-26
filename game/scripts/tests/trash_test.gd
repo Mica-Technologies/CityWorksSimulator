@@ -40,6 +40,7 @@ func _ready() -> void:
 				await _tips()
 			else:
 				await _brimful()
+				await _sweeps()
 			print("%d checks, %d failed" % [checks, fails])
 			get_tree().quit(1 if fails > 0 else 0)
 			return
@@ -54,6 +55,7 @@ func _ready() -> void:
 	_rounds()
 	await _litter()
 	await _brimful()
+	await _sweeps()
 	await _tips()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -100,7 +102,9 @@ func _brimful() -> void:
 		t.rig.crush.always = true
 		k.pto = true
 		k.throttle = true
+		k.auto_pack = false
 		var refused := 0
+		var parts := 0
 		var tipped := 0
 		var high := 0.0
 		for n in 12:
@@ -128,7 +132,7 @@ func _brimful() -> void:
 				t.hook(d)
 				box = d
 			var told := false
-			for go in 3:
+			for go in 5:
 				var no := ""
 				if k.type == "rear":
 					no = k.press("tip")
@@ -146,7 +150,18 @@ func _brimful() -> void:
 				k.held.clear()
 				if box.things.is_empty():
 					break
-				check(k.no_room(k.coming) and k.hopper.size() == before, "%s: only a full hopper keeps it hanging there" % kind)
+				if k.type == "front":
+					for q in 300:
+						t._physics_process(STEP)
+						if not pile.awake and t._falling.is_empty():
+							break
+					high = maxf(high, t.heaped())
+					parts += 1
+					if GameState.args.has("list"):
+						print("    load %d, a part of it: %d things, %d left in the dumpster, %.2f of the way up, asleep %s" % [n, pile.bodies.size(), box.things.size(), t.heaped(), not pile.awake])
+				if box.things.is_empty():
+					break                # it had only waited for the heap to settle
+				check(k.no_room(k.coming) and (k.hopper.size() == before or k.type == "front"), "%s: only a full hopper keeps it hanging there" % kind)
 				if not told:
 					refused += 1
 				told = true
@@ -164,9 +179,7 @@ func _brimful() -> void:
 			for q in 300:
 				t._physics_process(STEP)
 			if k.type != "rear":
-				# One dumpster of nothing but furniture stands over the edge by itself. No round has one.
-				if not odd:
-					high = maxf(high, t.heaped())
+				high = maxf(high, t.heaped())
 				if GameState.args.has("list"):
 					print("    load %d of %.1f cubic metres: %d things in there, %.2f of the way up" % [n, k.coming, pile.bodies.size(), t.heaped()], pile.bodies.filter(func(b: TrashPile.Body) -> bool: return b.p.y + b.reach(Vector3.UP) > pile.lip).map(func(b: TrashPile.Body) -> String: return "%s %s asleep %s" % [b.kind, b.p, not pile.awake]))
 			t.cart = null
@@ -176,11 +189,46 @@ func _brimful() -> void:
 			box.queue_free()
 			await get_tree().process_frame
 		check(refused > 0, "%s: it was full at least once" % kind)
+		check(k.type != "front" or parts > 0, "%s: a dumpster of furniture goes in by parts" % kind)
 		check(high < 1.15, "%s: the heap stays about inside the edge: %.2f of the way up" % [kind, high])
 		print("  %s: %d loads, %d times full, the heap %.2f of the way up at most, %.2f of the body" % [kind, tipped, refused, high, k.full()])
 		t.queue_free()
 		await get_tree().process_frame
 	GameState.quality = was
+
+
+## The side loader sweeps by itself once a cart is empty, so that nothing waits in the hopper for the next one.
+func _sweeps() -> void:
+	var t := TrashTruck.make("sidekick", 1)
+	add_child(t)
+	t.set_physics_process(false)
+	t.set_process(false)
+	await get_tree().process_frame
+	var k := t.packer
+	t.rig.crush.always = true
+	k.pto = true
+	for n in 5:
+		var d := TrashCart.make("96", "trash", ["bag", "bag_leaf", "carton", "bag"].map(func(w: String) -> Array: return [w, 9.0]), n)
+		add_child(d)
+		k.up = 0.0
+		k.out = 0.1
+		k.grip = 1.0
+		t.hook(d)
+		var no := k.hold("up", 1.0)
+		check(no == "", "side loader, cart %d: the arm goes up: %s" % [n, no])
+		var ran := false
+		for q in 60 * 24:
+			t._physics_process(STEP)
+			ran = ran or k.cycle == "pack"
+			if ran and k.cycle == "":
+				break
+		k.held.clear()
+		check(d.things.is_empty() and ran and k.cycle == "" and k.hopper.is_empty(), "side loader, cart %d: swept in without a word: %d things left" % [n, k.hopper.size()])
+		t.cart = null
+		d.queue_free()
+		await get_tree().process_frame
+	t.queue_free()
+	await get_tree().process_frame
 
 
 ## Carts and dumpsters emptied into every truck, many times over: nothing leaves the cart but by its mouth, nothing
@@ -201,6 +249,7 @@ func _tips() -> void:
 		c.always = true
 		k.pto = true
 		k.throttle = true
+		k.auto_pack = false
 		var far := 0.0
 		var who := ""
 		var cart_far := 0.0
@@ -215,7 +264,7 @@ func _tips() -> void:
 			var r := RandomNumberGenerator.new()
 			r.seed = (n + other) * 13 + 5
 			seed((n + other) * 7 + 1)
-			if n % 3 == 0 or k.hopper_full() > 1.0:
+			if n % 3 == 0 or k.hopper_full() > 1.0 or (k.type == "front" and k.no_room(2.5)):
 				for i in k.hopper:
 					if is_instance_valid(i.node):
 						i.node.queue_free()
