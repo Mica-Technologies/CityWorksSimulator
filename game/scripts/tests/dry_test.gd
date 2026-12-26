@@ -117,6 +117,11 @@ func _in_order(k: String) -> void:
 	Kit.reset()
 	var j := w.make(k)
 	ok(w.spot(j).name != "", "%s has a place" % k)
+	ok(Fit.unknown(j, "power", game).is_empty() and Fit._in_city(j, "power", game), "%s: another player's game takes it" % k)
+	for q: Array in [["loop", w.grid().loops.size()], ["loop", -1], ["bad", 99], ["bad", 1.5]]:
+		var wrong := j.duplicate()
+		wrong[q[0]] = q[1]
+		ok(not Fit._in_city(wrong, "power", game), "%s: but not with %s %s" % [k, q[0], q[1]])
 	w.take(j)
 	await _stand(w)
 	ok(w.things.has("gear_door"), "%s: the scene is there" % k)
