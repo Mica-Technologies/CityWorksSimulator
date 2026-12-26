@@ -180,7 +180,7 @@ func _yard() -> void:
 	RadioArt.slab(kit, "unit", _at(g.x - 0.70, 1.02, g.z - 0.502), Vector3(0.22, 0.17, 0.012), 0.01, 0.004)
 	RadioArt.slab(kit, "rack", _at(g.x - 0.70, 0.52, g.z - 0.502), Vector3(0.22, 0.14, 0.008), 0.01, 0.003)
 	_solid(self, g + Vector3(0, 0.85, 0), Vector3(2.4, 1.7, 0.98))
-	_text(self, "LUNDMARCH", 0.075, Color(0.05, 0.05, 0.06), g + Vector3(0.0, 1.38, -0.508), 0.0, 40.0)
+	_text(self, "LUNDVARRE", 0.075, Color(0.05, 0.05, 0.06), g + Vector3(0.0, 1.38, -0.508), 0.0, 40.0)
 	_text(self, "LG-25", 0.05, Color(0.05, 0.05, 0.06), g + Vector3(-0.62, 1.30, -0.508), 0.0, 25.0)
 	_lamp(self, "gen_run", g + Vector3(-0.60, 1.10, -0.516), 0.006)
 	_lamp(self, "gen_fail", g + Vector3(-0.66, 1.10, -0.516), 0.006)
@@ -397,7 +397,7 @@ func _shelter() -> void:
 		RadioArt.slab(ak, "putty", _at(x, y + 0.08, z1 + 0.503), Vector3(0.46, 0.20, 0.006), 0.01, 0.003)
 		Hardware.box(ak, "galv", _at(x, y + 1.075, z1 + 0.28), Vector3(0.58, 0.012, 0.30))
 		_solid(self, Vector3(x, y, z1 + 0.25), Vector3(1.1, 2.1, 0.5))
-		_text(self, "PELLCROFT WP-36", 0.034, Color(0.05, 0.05, 0.06), Vector3.ZERO, 0.0, 14.0).transform = _at(x, y + 0.20, z1 + 0.511)
+		_text(self, "PELLANDRE WP-36", 0.034, Color(0.05, 0.05, 0.06), Vector3.ZERO, 0.0, 14.0).transform = _at(x, y + 0.20, z1 + 0.511)
 		_use(self, "air%d" % (i + 1), Vector3(x, y + 0.08, z1 + 0.53), Vector3(0.94, 0.42, 0.10), func() -> String: return "Air conditioner %d: %s" % [i + 1, "cooling" if site.cooling(i + 1) and int(site.rec.air.lead) == i + 1 else "standing by" if site.cooling(i + 1) else "fan only, no cooling"], "Change its capacitor", "replace", "", "", "capacitor%d" % (i + 1))
 	RadioArt.put(self, ak, 160.0)
 	# The clock's antenna on the roof.
@@ -738,7 +738,7 @@ func _walls_inside() -> void:
 	for c: Array in [[-1.55, 1.85], [-0.95, 1.85], [-0.42, 1.64]]:
 		Hardware.tube(kit, "conduit", [on.call(c[1], c[0], 0.03), on.call(2.84, c[0], 0.03)], [0.013, 0.013], 10)
 	RadioArt.put(_inside, kit, 35.0)
-	var tags := [["PANEL A", 1.80, -1.55, 0.112], ["LUNDMARCH LT-200", 1.79, -0.95, 0.162], ["LEAD UNIT", 1.60, -0.42, 0.072], ["SITE LOG", 1.47, -0.12, 0.0365]]
+	var tags := [["PANEL A", 1.80, -1.55, 0.112], ["LUNDVARRE LT-200", 1.79, -0.95, 0.162], ["LEAD UNIT", 1.60, -0.42, 0.072], ["SITE LOG", 1.47, -0.12, 0.0365]]
 	for t: Array in tags:
 		var l := _text(_inside, t[0], 0.022 if t[0] != "LEAD UNIT" else 0.016, Color(0.05, 0.05, 0.06), Vector3.ZERO, 0.0, 6.0)
 		l.transform = Transform3D(Basis(Vector3.UP, PI / 2.0), on.call(t[1], t[2], t[3]))
