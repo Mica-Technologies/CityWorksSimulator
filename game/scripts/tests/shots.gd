@@ -1,7 +1,8 @@
 extends Node
 ## Takes pictures for checking the look of things: --shot=<file.json>, a list of
 ## {name, at: [x, up, z] (up above the ground), look: [x, up, z], hour, weather, fov}.
-## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to.
+## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
+## than --most=<thousands> of them fails.
 
 var main: Node3D
 
@@ -10,6 +11,7 @@ func _ready() -> void:
 	main = get_parent()
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(GameState.args.shot))
 	var folk := []
+	var over := 0
 	var cam := Camera3D.new()
 	cam.far = 6000.0
 	cam.near = 0.05
@@ -134,18 +136,21 @@ func _ready() -> void:
 			if i > 40 and main.world.grass.settled():
 				gpu = maxf(gpu, 0.0) + RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()) / 19.0
 		if GameState.args.has("tally"):
-			_tally(s.name, cam)
+			var n := _tally(s.name, cam)
+			if n > int(GameState.args.get("most", 1000000000)):
+				print("FAIL %s: %d thousand triangles, and %s are the most there may be" % [s.name, n, GameState.args.most])
+				over += 1
 			continue
 		await RenderingServer.frame_post_draw
 		var im := get_viewport().get_texture().get_image()
 		im.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
-		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms  video ", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), " MB")
-	get_tree().quit()
+		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms")
+	get_tree().quit(1 if over else 0)
 
 
 ## What is in front of the camera and near enough to be drawn, with its shadows, the most first. Of a square's many
 ## copies all count, as they do for the renderer. The shadows are a guess: whatever may throw one near by, once.
-func _tally(what: String, cam: Camera3D) -> void:
+func _tally(what: String, cam: Camera3D) -> int:
 	var names := {}
 	for k: String in main.world._prefabs:
 		names[main.world._prefabs[k]] = k
@@ -169,18 +174,18 @@ func _tally(what: String, cam: Camera3D) -> void:
 		if (g.visibility_range_end > 0.0 and away > g.visibility_range_end) or away < g.visibility_range_begin:
 			continue
 		if not sizes.has(m):
-			var n := 0
-			for i in m.get_surface_count():
+			sizes[m] = range(m.get_surface_count()).map(func(i: int) -> int:
 				var a := m.surface_get_arrays(i)
-				n += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] else a[Mesh.ARRAY_VERTEX].size()) / 3
-			sizes[m] = n
-		var size: int = sizes[m]
+				return (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] else a[Mesh.ARRAY_VERTEX].size()) / 3)
 		var near := box.get_center() - (box.get_center() - eye).limit_length(box.size.length() / 2.0)
-		if m.has_meta("lods"):
-			for l: Array in m.get_meta("lods"):
+		var size := 0
+		for i in m.get_surface_count():
+			var one: int = sizes[m][i]
+			for l: Array in (m.get_meta("lods")[i] if m.has_meta("lods") else []):
 				# As the engine picks: how wide its error is on the screen, in pixels.
 				if l[0] * g.global_basis.get_scale().x / maxf(0.01, eye.distance_to(near) * 2.0 * tan(deg_to_rad(cam.fov / 2.0)) * 16.0 / 9.0) * 1600.0 < get_viewport().mesh_lod_threshold:
-					size = l[1]
+					one = l[1]
+			size += one
 		var n := size * many
 		var seen: bool = g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and planes.all(func(q: Plane) -> bool: return q.distance_to(box.get_support(-q.normal)) < 0.0)
 		var shade: bool = g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and eye.distance_to(near) < main.sky._sun.directional_shadow_max_distance
@@ -206,3 +211,4 @@ func _tally(what: String, cam: Camera3D) -> void:
 	print("tally ", what, "  ", all / 1000, "k")
 	for k: String in keys.slice(0, 14):
 		print("    %-52s %6d of them  %6dk seen  %6dk in shadows" % [k, by[k][0], by[k][1] / 1000, by[k][2] / 1000])
+	return all / 1000
