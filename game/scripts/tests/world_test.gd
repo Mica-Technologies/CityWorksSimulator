@@ -689,6 +689,9 @@ func _facing_lefts() -> void:
 	traffic.clear()
 	traffic.hour = hour
 	print("  facing each other to turn left: %d of %d pairs away, the slowest after %.0f s" % [gone, tried, slow])
+	if small and tried == 0:
+		print("  a small map without a light where two lanes face each other: this is not checked")
+		return
 	check(tried > 0 and gone == tried, "two who face each other to turn left do not wait for ever: %d of %d" % [gone, tried])
 
 
