@@ -23,6 +23,7 @@ var _rail := false
 var _went := {}
 var _clears := 0.0                   # seconds it has waited on green for the junction to clear
 var _yellow := 0.0                   # seconds it has seen this yellow
+var _through := false                # it is going on over the line on this yellow
 var _drawn := 0                      # the drawn frame it is in, how many steps that has had, and how long the last one was
 var _steps := 0
 var _late := 0.0
@@ -411,6 +412,7 @@ func _light() -> float:
 	if b.speed == 0.0 and w.left < 12.0:
 		_stood += 1.0 / 60.0
 	_yellow = _yellow + 1.0 / 60.0 if see == "Y" else 0.0
+	_through = _through and see == "Y"
 	match w.told():
 		Officer.STOP: return line
 		Officer.GO: see = "G"
@@ -426,12 +428,17 @@ func _light() -> float:
 		"Y":
 			# On if it cannot stop with ease and is there before the red. The light may have changed a drawn frame ago.
 			var ends: float = w.lane.site.ctl.prog.yellow[int(w.lane.ap.phase)] - _yellow - _late
-			return INF if w.left <= b.speed * b.speed / 3.8 and (w.left < 0.0 or w.left < b.speed * ends) else line
+			# Once it has made up its mind to go it does not stop for the length of one drawn frame.
+			_through = w.left <= b.speed * b.speed / 3.8 and (w.left < 0.0 or w.left < b.speed * ends + (4.0 if _through else 0.0))
+			return INF if _through else line
 		"G", "FY":
 			return line if left and w.left < 40.0 and _oncoming() else INF
 		"", "FR":
 			return line if _stood < 2.5 or _crossing() and _stood < 20.0 else INF
 		"none":
+			# To the left on a street without either: those who come the other way go first.
+			if left and not w.lane.stops and w.left < 40.0 and _oncoming():
+				return line
 			return line if w.lane.stops and (_stood < 1.5 or _crossing() and _stood < 40.0) else INF
 	return INF
 
