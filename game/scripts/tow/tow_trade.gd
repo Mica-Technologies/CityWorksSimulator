@@ -963,7 +963,7 @@ func hook_on(c: Casualty, eye: String) -> void:
 	var w := truck.winch
 	if w.state == "on" and w.on == c and w.eye == eye:
 		if hands.held != "":
-			say("Your hands are full.")
+			say("Your hands are full. Put that back first.")
 			return
 		if w.tension > 900.0:
 			say("The rope is tight. Let some out first.")
@@ -1018,7 +1018,7 @@ func _begun() -> void:
 func _reach(n: Node3D) -> void:
 	var k: String = n.get_meta("kind")
 	if hands.held != "" and hands.held != k:
-		say("Your hands are full.")
+		say("Your hands are full. Put that back first.")
 		return
 	if hands.held == k and hands.count >= int(TowHands.FULL[k]):
 		say("That's as many as you can carry.")

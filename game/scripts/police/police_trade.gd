@@ -699,7 +699,7 @@ func _stand_out(what: String, at: Vector3, turned: Basis) -> void:
 func pick_up(n: Node3D) -> void:
 	var k: String = n.get_meta("what")
 	if hands.held != "" and hands.held != k:
-		GameState.toast.emit("Your hands are full.", "warn")
+		GameState.toast.emit("Your hands are full. Put it back first.", "warn")
 		return
 	# They stack: what is in the hand already goes back in the count.
 	if hands.held == k:
@@ -782,7 +782,7 @@ func say(word: String) -> void:
 				if post._legs[k] == i:
 					_waves[k] = int(_waves.get(k, 0)) + 1
 		if n == 0:
-			GameState.toast.emit("There is no crosswalk on that side.", "warn")
+			GameState.toast.emit("There's no crosswalk on that side. Look at one of the others.", "warn")
 		elif post.moving(i):
 			blame(12, "Waved people out in front of cars that had been told to go")
 		return

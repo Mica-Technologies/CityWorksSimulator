@@ -102,7 +102,7 @@ func weight() -> float:
 
 
 func interaction_text() -> String:
-	return "%d-yard dumpster, %s" % [yards, "empty" if things.is_empty() else "%.0f kg" % weight()]
+	return "%d-yard dumpster, %s" % [yards, "empty" if things.is_empty() else "%.0f lb" % (weight() * 2.2046)]
 
 
 ## Whether forks at `t` are in its pockets.

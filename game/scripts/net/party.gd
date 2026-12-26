@@ -84,7 +84,7 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(_came)
 	multiplayer.peer_disconnected.connect(_went)
 	multiplayer.connected_to_server.connect(_in)
-	multiplayer.connection_failed.connect(func() -> void: leave("Nobody answered at that address."))
+	multiplayer.connection_failed.connect(func() -> void: leave("Nobody answered at that address. Check it, and that the host's company is open."))
 	multiplayer.server_disconnected.connect(func() -> void: leave("The host closed the company."))
 	GameState.remake.connect(func(s: SignalSite) -> void:
 		if _applying != Engine.get_process_frames():
@@ -166,7 +166,7 @@ func join(address: String, port := PORT) -> bool:
 		return false
 	var p := ENetMultiplayerPeer.new()
 	if p.create_client(address, port, 4) != OK:
-		trouble = "That address didn't work."
+		trouble = "That address didn't work. Check it and try again."
 		changed.emit()
 		return false
 	multiplayer.multiplayer_peer = p
@@ -513,7 +513,7 @@ func _other_map(d: Dictionary) -> String:
 	if str(d.map).get_slice(" ", 0) == game.main.map.id:
 		return "You're both in %s, but your copies of it are different. Get the same version of the game, and try again." % _map_name()
 	var there := str(d.get("city", "")).strip_edges().left(40)
-	return "The host is playing in %s, and you're in %s. Choose %s on the title page, then join again. If it isn't on your list, you don't have that map yet." % [_map_name(), there if there != "" else "another city", _map_name()]
+	return "The host is playing in %s, and you're in %s. Choose %s in the main menu, then join again. If it isn't on your list, you don't have that map yet." % [_map_name(), there if there != "" else "another city", _map_name()]
 
 
 func _hello(from: int, d: Dictionary) -> void:

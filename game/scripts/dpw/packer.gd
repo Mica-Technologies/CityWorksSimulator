@@ -186,7 +186,7 @@ func press(b: String) -> String:
 			return ""
 		"pto":
 			if speed > 4.0 and not pto:
-				return "The pump won't engage above 15 km/h."
+				return "The pump won't engage above 9 mph. Slow down first."
 			pto = not pto
 			if not pto:
 				cycle = ""
@@ -225,16 +225,16 @@ func why_not(what: String) -> String:
 	if not pto:
 		return "The pump is off. Switch it on in the cab."
 	if faults.has("hose") and oil < 0.35:
-		return "There's no oil left to move anything."
+		return "There's no oil left to move anything. Fix the leak and fill the tank first."
 	match what:
 		"pack", "reverse":
 			if gate > 0.02:
-				return "The tailgate is up. The packer is locked out."
+				return "The packer is locked out while the tailgate is up. Lower it first."
 			if type == "front" and arms > 0.15 and arms < 0.75:
-				return "The arms are in the way of the lid switch."
+				return "The arms are in the way of the lid. Move them all the way up or down first."
 		"gate":
 			if not key:
-				return "The tailgate needs its key turned."
+				return "The tailgate is locked. Turn its key first."
 			if speed > 0.5:
 				return "Stop the truck first."
 		"eject":
@@ -259,7 +259,7 @@ func hold(lever: String, v: float) -> String:
 		return no
 	if lever in ["slide", "sweep", "ram"]:
 		if gate > 0.02:
-			return "The tailgate is up. The packer is locked out."
+			return "The packer is locked out while the tailgate is up. Lower it first."
 		cycle = ""
 	if v > 0.0 and _spills(lever):
 		held.erase(lever)

@@ -587,7 +587,7 @@ func _process(delta: float) -> void:
 			on_floor = 0.0
 			weighed.emit("out", kg)
 			ticket.emit(t)
-	var text := "%5d kg" % int(kg * (0.0 if _still == 0.0 and not _done else (1.0 if _done or _still > 0.9 else _still / 0.9)))
+	var text := "%5d lb" % (roundi(kg * 2.2046 * (0.0 if _still == 0.0 and not _done else (1.0 if _done or _still > 0.9 else _still / 0.9)) / 20.0) * 20)
 	if text != _shown:
 		_shown = text
 		get_tree().set_group("scale_figures", "text", text)

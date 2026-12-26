@@ -265,7 +265,7 @@ func start_crowd(force := false) -> void:
 		crowd.enabled = LifeState.people
 		crowd.start(crowd.busy_time() if LifeState.start_hour == LifeState.BUSY else LifeState.start_hour * 3600.0)
 		if crowd.enabled and crowd.has_people() and not crowd.open_now():
-			_toast("%s: the building is closed (%s). Press ] to speed up the day." % [crowd.clock_text(), crowd.hours_text().to_lower()])
+			_toast("%s: the building is closed (%s)." % [crowd.clock_text(), crowd.hours_text().to_lower()])
 
 
 ## In a town every building keeps the town's time.
@@ -542,7 +542,7 @@ func _track_incident() -> void:
 	incident.water_damage = sim.water_damage - incident.water0
 	if incident.out >= 0.0 and not burning and aftermath().all(func(a): return a[1]):
 		incident.restored = true
-		_toast("Building restored after the fire. The incident report is in the Esc menu.")
+		_toast("The building is back in order after the fire.")
 
 
 ## What the technician must put right after a fire: [what, done].

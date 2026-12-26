@@ -244,7 +244,7 @@ func words() -> String:
 func interaction_text() -> String:
 	if tagged:
 		return words() + ", tagged: not taken"
-	return "[E] Take the handle: %s%s" % [words(), ", empty" if empty else ", %.0f kg" % weight()]
+	return "[E] Take the handle: %s%s" % [words(), ", empty" if empty else ", %.0f lb" % (weight() * 2.2046)]
 
 
 func interact(p: Player) -> void:

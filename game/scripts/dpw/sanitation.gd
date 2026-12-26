@@ -250,7 +250,7 @@ func choose(kind: String) -> String:
 	elif not active.is_empty() and active.kind in REPAIRS:
 		no = "Fix this one first."
 	elif TrashHands.of(game.player).busy():
-		no = "Your hands are full."
+		no = "Your hands are full. Put down what you hold first."
 	if no != "":
 		GameState.toast.emit(no, "warn")
 		return no
@@ -480,7 +480,7 @@ func _listen() -> void:
 	station.ticket.connect(_ticket)
 	station.weighed.connect(func(which: String, kg: float) -> void:
 		if which == "in":
-			GameState.toast.emit("Weighed in at %s kg. Go to a door, back in and tip." % Hud.money(kg), "good")
+			GameState.toast.emit("Weighed in at %s lb. Go to a door, back in and tip." % Hud.money(roundf(kg * 2.2046 / 20.0) * 20.0), "good")
 			deed("weighed"))
 	station.spilled.connect(func(kg: float) -> void:
 		if not active.is_empty() and kg > 0.0 and not active.info.get("burning", false):
@@ -704,7 +704,7 @@ func checks() -> Array:
 
 func card_line(_j: Dictionary) -> String:
 	var k := truck.packer
-	return "Truck %d: %d%% full, %.1f t on board%s" % [NUMBER[driving], int(minf(1.0, k.full()) * 100.0), k.load_kg() / 1000.0, ", OVER WEIGHT" if k.overweight() else ""]
+	return "Truck %d: %d%% full, %.1f tons on board%s" % [NUMBER[driving], int(minf(1.0, k.full()) * 100.0), k.load_kg() / 907.0, ", OVER WEIGHT" if k.overweight() else ""]
 
 
 func hints() -> Array:
@@ -847,7 +847,7 @@ Tag it, leave it, go on. A blue cart on a trash day belongs to the next truck.""
 - Want to see it crush? Press {trash_watch} by the truck to watch from a safe spot. In the cab, the hopper camera comes up while you pack.
 - Sofas, fridges and tires spring back. Give them a second cycle.
 - If the needle is at the top and nothing moves, something is wedged. REVERSE, then STOP, then clear it with your hands from the sill."""],
-	["Arm and forks", """- The arm works on the curb side. Stop with the cart level with it, a good meter away. Out, close the belts, in a little, up. Down again, open, in. The truck won't drive with the arm out.
+	["Arm and forks", """- The arm works on the curb side. Stop with the cart level with it, three or four feet away. Out, close the belts, in a little, up. Down again, open, in. The truck won't drive with the arm out.
 - Front loader: forks level at the pockets, creep in straight, arms up. Look for wires first. Don't shake it: at the top, tip the forks back and it empties."""],
 	["Transfer station", """- Stop on the scale, all wheels on it, until it beeps and the light is green.
 - Drive around and back in at a free door. The spotter waves you in.

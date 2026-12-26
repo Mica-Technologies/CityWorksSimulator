@@ -439,7 +439,7 @@ func _booting(act: Array, why: String) -> String:
 
 func _reach(at: Vector3, what: String) -> void:
 	var tr := game.truck
-	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. W and S drive and brake, Space stops. The boom has to reach it.")
+	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {forward} and {back} drive and brake, {jump} stops. The boom has to reach it.")
 	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.")
 
 

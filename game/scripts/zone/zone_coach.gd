@@ -63,7 +63,7 @@ func _make() -> void:
 		_mobile()
 		return
 	if not is_instance_valid(c._scene) or t.driver == null and crew.far(_job) > 60.0 and not by_zone(c.zone):
-		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
+		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
 		return
 	if t.driver != null:
 		_add("out", crew.far(_job) > 60.0 and not by_zone(c.zone), ["press", "{use}  get out"], "Stop out of the way of traffic and get out.")

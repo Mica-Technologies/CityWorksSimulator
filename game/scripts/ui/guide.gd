@@ -15,7 +15,7 @@ const CREDITS := [
 ## The field guide of the life safety trade.
 const FIRE := [
 	["Stuck?", """Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone. {go_on} moves on from a step you only need to read.
-The guided lessons on the front page cover one kind of problem at a time."""],
+The guided lessons in the main menu cover one kind of problem at a time."""],
 	["Every call", """1. Read the panel in the electrical room. It names what is wrong and where.
 2. Before anything that could sound the alarm: call the monitoring station to go on test, then tell the front desk. Both are under Phone.
 3. Find it and fix it. Parts are on the van's shelves.
@@ -76,7 +76,7 @@ Do the quiet work first and save the noise for the end, all in one go. Then rese
 
 const PAGES := [
 	["Stuck?", """Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone. {go_on} moves on from a step you only need to read.
-The guided lessons on the front page start from the beginning: what's in the cabinet, then one kind of problem at a time.
+The guided lessons in the main menu start from the beginning: what's in the cabinet, then one kind of problem at a time.
 All flash isn't one single fault. It's what every serious fault looks like from the street. The monitor's screen says which one it is."""],
 	["Every call", """1. Look before you touch. Note what each approach shows.
 2. Park clear of the signal. Set out cones if you'll be in the road or in the bucket.
