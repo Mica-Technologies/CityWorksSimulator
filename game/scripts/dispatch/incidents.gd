@@ -7,18 +7,19 @@ extends RefCounted
 ## Agencies in the order the console shows them, each with its kinds of unit.
 const AGENCIES := {
 	"Police": ["Police"], "Fire": ["Engine", "Ladder"], "Signals": ["Signal"], "Power": ["Line"], "Water": ["Water"], "Road crew": ["Road"],
-	"Paving": ["Paving"], "Sanitation": ["Sanitation"], "Towing": ["Tow"], "City radio": ["Radio"], "Cell carrier": ["Cell"], "Life safety": ["Safety"], "Ambulance": ["Medic"],
+	"Paving": ["Paving"], "Sanitation": ["Sanitation"], "Street sweeping": ["Sweeper"], "Towing": ["Tow"], "City radio": ["Radio"], "Cell carrier": ["Cell"], "Life safety": ["Safety"], "Ambulance": ["Medic"],
 }
 ## kind of unit: [the trade that is, a one, with "a", what it is called on the console]
 const UNITS := {
 	"Police": ["", "a police unit"], "Engine": ["engine", "an engine"], "Ladder": ["", "a ladder"], "Signal": ["signal", "a signal crew"], "Line": ["power", "a line crew"],
-	"Water": ["water", "a water crew"], "Road": ["road", "a road crew"], "Paving": ["paving", "a paving crew"], "Sanitation": ["sanitation", "a sanitation crew"], "Tow": ["tow", "a tow truck"],
+	"Water": ["water", "a water crew"], "Road": ["road", "a road crew"], "Paving": ["paving", "a paving crew"], "Sanitation": ["sanitation", "a sanitation crew"], "Sweeper": ["sweep", "a sweeper crew"], "Tow": ["tow", "a tow truck"],
 	"Radio": ["radio", "a radio technician"], "Cell": ["cell", "a cell technician"], "Safety": ["fire", "a life safety technician"], "Medic": ["medic", "an ambulance"],
 }
 ## The crews that have no voice on the radio: their jobs go to the screen in the truck. name: [kind, premises]
 const CREWS := {
 	"Water 1": ["Water", "water"], "Water 2": ["Water", "water"], "Road 1": ["Road", "dpw"], "Road 2": ["Road", "dpw"], "Paving 1": ["Paving", "paving"],
 	"Sanitation 1": ["Sanitation", "dpw"], "Sanitation 2": ["Sanitation", "dpw"], "Radio 1": ["Radio", "headquarters"], "Cell 1": ["Cell", "cell"], "Cell 2": ["Cell", "cell"],
+	"Sweeper 1": ["Sweeper", "dpw"], "Sweeper 2": ["Sweeper", "dpw"],
 	"Tow 1": ["Tow", "tow"], "Tow 2": ["Tow", "tow"],
 	"Safety 1": ["Safety", "life"], "Safety 2": ["Safety", "life"], "Medic 1": ["Medic", "station_4"], "Medic 2": ["Medic", "hospital"],
 }
@@ -33,7 +34,7 @@ const GROUPS := {
 	"Fire": ["alarm", "fire", "wires", "car_fire", "lift"],
 	"Signals": ["dark", "flash", "button", "timing", "rail", "dark_feeder"],
 	"Power": ["feeder", "voltage", "street_light", "station"],
-	"Water": ["water_main", "hydrant", "tap", "sewer"],
+	"Water": ["water_main", "hydrant", "tap", "sewer", "flooded", "drain"],
 	"Streets": ["pothole", "sign_down", "worn", "sunk", "blocked", "pickup", "truck_down", "stranded", "tow_away", "wreck"],
 	"Radio, phones": ["radio_site", "radio_set", "cell_down", "cell_weak"],
 	"Buildings": ["false_alarm", "sprinkler", "panel", "exits"],
@@ -80,6 +81,8 @@ const CALLS := {
 	"sign_down": {"title": "Stop sign down", "says": ["Somebody drove over the stop sign and kept going.", "The stop sign is lying in the grass. Nobody is stopping."], "steps": [{"Road": 1}], "minutes": [12.0], "urgent": 2, "level": 0, "jobs": {"Road": ["road", ["signdown"]]}},
 	"worn": {"title": "Cracks or worn paint", "says": {"cracks": ["The road in front of my house is coming apart. There are cracks all over it."], "*": ["You can't see the lines on this road anymore.", "The paint is gone. My kids cross here."]}, "steps": [{"Road": 1}], "minutes": [16.0], "urgent": 3, "level": 1, "jobs": {"Road": ["road", ["cracks", "crosswalk", "centre", "lanes"]]}},
 	"sunk": {"title": "Sunken patch or manhole", "says": {"manhole": ["They paved the street and left the manhole way too low. Every car that hits it goes bang."], "*": ["Where they dug up the street last spring, it's sinking. There's a real drop now."]}, "steps": [{"Paving": 1}], "minutes": [20.0], "urgent": 3, "level": 0, "jobs": {"Paving": ["paving", ["trench", "manhole"]]}},
+	"flooded": {"title": "Street flooded", "says": ["The street is under water! A car just went through and it came up over the bumper.", "There's a big pool where the road dips, and people keep driving into it."], "steps": [{"Sweeper": 1}], "minutes": [28.0], "urgent": 2, "level": 1, "jobs": {"Sweeper": ["sweep", ["flood"]]}},
+	"drain": {"title": "Storm drain blocked", "says": ["The storm drain on my corner is covered in leaves, and the water is starting to back up.", "None of the drains on our street are working. The gutters are full to the curb."], "steps": [{"Sweeper": 1}], "minutes": [18.0], "urgent": 3, "level": 0, "jobs": {"Sweeper": ["sweep", ["drains"]]}},
 	"blocked": {"title": "Trash blocking the street", "says": ["Somebody dumped sofas in the street. I can't get my car past.", "It's moving day and the whole street is full of furniture. A bus is stuck behind it."], "steps": [{"Sanitation": 1}], "minutes": [16.0], "urgent": 2, "level": 0, "jobs": {"Sanitation": ["sanitation", ["bulky"]]}},
 	"pickup": {"title": "Missed trash pickup", "says": {"recycling": ["Nobody took the blue carts. They took the trash and left those."], "dumpsters": ["The dumpsters behind the stores are overflowing. They should have been emptied yesterday."], "*": ["You never took our trash. The whole street still has its carts out."]}, "steps": [{"Sanitation": 1}], "minutes": [18.0], "urgent": 3, "level": 0, "jobs": {"Sanitation": ["sanitation", ["trash", "recycling", "dumpsters"]]}},
 	"truck_down": {"title": "Garbage truck broken down", "from": "radio", "steps": [{"Sanitation": 1}], "minutes": [14.0], "urgent": 3, "level": 1, "jobs": {"Sanitation": ["sanitation", ["jam", "latch", "slow", "hose", "stow", "air"]]}},
@@ -114,7 +117,7 @@ const NEVER := {
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie"],
 	"tow": [],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
-	"sweep": ["route", "leaves", "curve", "spill", "drains", "flood"],
+	"sweep": ["route", "leaves", "curve", "spill"],
 	"metro": ["first", "relief", "trip", "door", "held", "round", "weft", "alarm", "slow", "brake", "power"],
 	"medic": ["rig", "crash", "standby"],
 	"bus": ["inspect", "short", "run", "late", "detour", "breakdown", "full"],
@@ -122,13 +125,13 @@ const NEVER := {
 	"zone": ["walk", "shoulder", "flag", "inspect", "onelane", "shift", "lane", "takedown", "flag_busy", "mobile"],
 }
 ## Types that are as good as each other for a call: what it is can only be told on the spot.
-const ALIKE := [["dark_feeder", "feeder"], ["dark_feeder", "dark"], ["wires", "pole_power"], ["cell_down", "cell_weak"], ["false_alarm", "panel"], ["sick", "injury"]]
+const ALIKE := [["dark_feeder", "feeder"], ["dark_feeder", "dark"], ["wires", "pole_power"], ["cell_down", "cell_weak"], ["false_alarm", "panel"], ["sick", "injury"], ["flooded", "drain"]]
 
 ## Questions that can be asked, and what each may bring out, by the kind of call or the first word of it.
 const ASKS := {
 	"hurt": ["Is anybody hurt?", {"crash": ["Yes! She's holding her neck. She can't get out.", "No, they're all walking around."], "alarm": ["No. We're all outside."], "fire": ["I think somebody is still up there!", "Everybody's out, I think."], "wires": ["A man went near it. He's on the ground!", "No, nobody has touched it."], "pole_power": ["He's awake. He can't get out with the wires there."],
 		"pothole": ["No. Just my wheel."], "hydrant": ["No, just wet."], "sign_down": ["Not yet."], "light_down": ["No, nobody was under it."], "sick": ["Not hurt. Sick."], "injury": ["Just the one person."]}],
-	"road": ["Is the road blocked?", {"crash": ["Completely. Nothing is getting through.", "They've pulled over to the side."], "dark": ["People are treating it like a free-for-all."], "wires": ["Yes, it's right across."], "water_main": ["Yes. The pavement is buckling. Cars are turning around."], "hydrant": ["There's a lake, but you can drive through it."], "blocked": ["Yes. Nothing can get by."], "pothole": ["No, people drive around it."], "sunk": ["No, but everybody slows down for it."], "sewer": ["No."], "light_down": ["Just the sidewalk."]}],
+	"road": ["Is the road blocked?", {"crash": ["Completely. Nothing is getting through.", "They've pulled over to the side."], "dark": ["People are treating it like a free-for-all."], "wires": ["Yes, it's right across."], "water_main": ["Yes. The pavement is buckling. Cars are turning around."], "hydrant": ["There's a lake, but you can drive through it."], "blocked": ["Yes. Nothing can get by."], "pothole": ["No, people drive around it."], "sunk": ["No, but everybody slows down for it."], "sewer": ["No."], "flooded": ["Yes. It's curb to curb."], "drain": ["No, you can still drive through it."], "light_down": ["Just the sidewalk."]}],
 	"wires": ["Are there wires down?", {"crash": ["Yes, there are wires hanging!", "Wires? No, I don't see any."], "alarm": ["No."], "fire": ["No, nothing like that."], "pole_power": ["Yes, on the car!"], "feeder": ["Not that I can see."], "light_down": ["There are some sticking out of the bottom of it."]}],
 	"smoke": ["Do you see smoke or flames?", {"alarm": ["I can smell something burning on the second floor.", "No. Just the noise."], "fire": ["Yes! Black smoke, a lot of it!"], "wires": ["Just sparks."], "crash": ["No, just steam."], "false_alarm": ["No. The firefighters already looked."], "panel": ["No, it just beeps."]}],
 	"power": ["Are the houses and street lights dark too?", {"dark_feeder": ["Yes. The whole street is dark."], "dark": ["No. Everything else has power."], "flash": ["No, they're fine."], "feeder": ["Yes, everything."], "voltage": ["No, just my house."], "street_light": ["The houses are fine."], "false_alarm": ["No, we have power."], "exits": ["No. The other lights work."]}],

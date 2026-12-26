@@ -163,6 +163,11 @@ func _lies() -> void:
 
 func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
 	from.y = game.main.world.ground(from, at.y - 1.0, at.y + 2.0) + 0.05
+	# Whoever drives round the sweeper just now goes by first: nobody steps out into a car.
+	for i in 60:
+		if not game.main.traffic.cars.any(func(q: Traffic.Car) -> bool: return Vector2(q.pos.x - from.x, q.pos.z - from.z).length() < q.length / 2.0 + 1.5):
+			break
+		await wait(0.25)
 	p.global_position = from
 	p.velocity = Vector3.ZERO
 	var d := at - from - Vector3(0, p.cam.position.y, 0)
@@ -171,13 +176,6 @@ func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
 	await t.get_tree().physics_frame
 	p._find()
 	if p.target == null:
-		if Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length() > 0.2:
-			var by := PhysicsShapeQueryParameters3D.new()
-			by.shape = SphereShape3D.new()
-			(by.shape as SphereShape3D).radius = 1.2
-			by.transform.origin = from + Vector3(0, 0.9, 0)
-			by.exclude = [p.get_rid()]
-			print("      pushed off %s by one of %s, truck at %.1f m/s" % [from, p.get_world_3d().direct_space_state.intersect_shape(by, 8).map(func(q: Dictionary) -> String: return "%s %s" % [q.collider, q.collider.get_parent().name]), c.truck.speed])
 		# What stands at the far end of a street finds its place once the ground there has come.
 		await wait(0.5)
 		p._find()
@@ -223,6 +221,9 @@ func obey(st: Dictionary) -> void:
 		await press(at, at + out * 1.9 + Vector3(0.05, 0, 0.0), id)
 		if id.begins_with("set_"):
 			await once("up_" + str(c.active.items[k].k))
+			if kind == "flood" and s.info().get("closed", false) and not seen.has("turned"):
+				seen.turned = true
+				await _turned_away()
 		return
 	match id:
 		"rake", "muck", "pile", "spread", "suck":
@@ -572,3 +573,41 @@ func sweep_look() -> void:
 	await eye.call("night", Vector3(-3.6, 2.0, 8.4), Vector3(0, 1.4, 1.0), 50.0)
 	await eye.call("night_front", Vector3(4.6, 1.8, -8.0), Vector3(0, 1.2, -2.0), 50.0)
 	t.ok(y._parts.size() > 8, "all of it is there")
+
+
+## A bus on its route and a car, sent at the closed street from either end: each finds another way, and nobody is left
+## standing at the barricades.
+func _turned_away() -> void:
+	var tr: Traffic = game.main.traffic
+	var here := c.storm.lanes(c.active.edge, 0) + c.storm.lanes(c.active.edge, 1)
+	var sent := []
+	for end in 2:
+		var into := c.storm.lanes(c.active.edge, end)
+		for l: int in tr.net.lanes.size():
+			var way := range(tr.lane(l).next.size()).filter(func(i: int) -> bool: return tr.lane(l).next[i].to in into)
+			if way.is_empty() or l in here or tr.lane(l).length < 60.0:
+				continue
+			for i in range(tr.cars.size() - 1, -1, -1):
+				if tr.cars[i].lane == l:
+					tr._remove(i)
+			var bus := tr.put_bus(l, tr.lane(l).length - 45.0, {l: way[0]}, [])
+			var car := tr.add_car(l, tr.lane(l).length - 25.0, way[0], 4.0)
+			for q: Traffic.Car in [bus, car]:
+				if q:
+					sent.append([q, l, end])
+			break
+	t.ok(sent.size() == 4, "flood: a bus and a car come at each end (%d)" % sent.size())
+	var went := {}
+	var in_ := 0
+	for n in 240:
+		await wait(0.5)
+		for q: Traffic.Car in tr.cars:
+			if q.lane in here:
+				in_ += 1
+		for q: Array in sent:
+			if not q[0] in tr.cars or q[0].lane != q[1]:
+				went[q[0].uid] = true
+		if went.size() == sent.size() and n > 30:
+			break
+	t.ok(in_ == 0, "flood: nobody drives into the closed street (%d)" % in_)
+	t.ok(went.size() == sent.size(), "flood: they all found another way: %d of %d, the rest at %s" % [went.size(), sent.size(), sent.filter(func(q: Array) -> bool: return not went.has(q[0].uid)).map(func(q: Array) -> String: return "%s, %.0f m short" % [q[0].kind, tr.lane(q[1]).length - q[0].s])])

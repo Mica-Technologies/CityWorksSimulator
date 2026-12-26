@@ -226,7 +226,7 @@ each of them is stands in the job as plain numbers, and what lies in the street 
 player needs nothing else. The drains are the ones the map has. A street floods if its lane runs down to a low point between
 two junctions. An end counts as closed with both its barricades up; its lanes then go into `Traffic.closed`, and drivers
 choose another way. `flood_pond.gd` lays the water on the ground there is, at one level, and it falls by being lowered. The mud
-it leaves is dirt like any other, on a part of the street.
+it leaves is dirt like any other, on a part of the street. A flooded street and a blocked drain also ring in at the dispatch desk while it is wet, and go to Sweeper 1 or 2.
 
 **Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
 a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
