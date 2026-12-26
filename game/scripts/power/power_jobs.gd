@@ -10,6 +10,7 @@ const GEAR := {"id": "ppe", "on": "locker", "tool": "hands", "hint": "Put on the
 
 var about := Vector3.INF             # find the next place near here, not near the player: for dispatch
 var t: PowerTrade
+var loops := PowerLoops.new()
 var g: PowerGrid:
 	get: return t.grid()
 
@@ -87,6 +88,9 @@ func _roles(i: int) -> int:
 
 
 func place(j: Dictionary) -> void:
+	if PowerLoops.KINDS.has(j.kind):
+		loops.place(j)
+		return
 	var i := -1
 	match j.kind:
 		"light_lamp", "light_day", "light_cycle", "light_ballast": i = _light(func(q: int) -> bool: return g.amber(q) and g.mount(q) < 2)
@@ -238,7 +242,7 @@ func _recloser_pole(hit: bool) -> int:
 
 ## A green cabinet with two more of the same line not far away.
 func _pads() -> int:
-	return _pick(g.n_tx, func(q: int) -> bool: return g.tx_kind(q) == 1 and _ring(q).size() == 3, g.tx_at)
+	return _pick(g.n_tx, func(q: int) -> bool: return g.tx_kind(q) == 1 and _ring(q).size() == 3 and not g.in_loop(q), g.tx_at)
 
 
 func _ring(i: int) -> Array:
@@ -324,12 +328,18 @@ func begin(j: Dictionary) -> void:
 	if j.has("light"):
 		_begin_light(j)
 		return
+	if j.has("loop"):
+		loops.begin(j)
+		return
 	call("_begin_" + str(j.kind), j)
 
 
 func build(j: Dictionary) -> void:
 	if j.has("light"):
 		_build_light(j)
+		return
+	if j.has("loop"):
+		loops.build(j)
 		return
 	call("_build_" + str(j.kind), j)
 

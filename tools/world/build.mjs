@@ -13,6 +13,7 @@ import { buildNetwork, designSignal, width, centre, strip, rightLane } from './n
 import * as bikes from './bikes.mjs';
 import { drawLoops } from './loops.mjs';
 import { findYards, buildGrid, YARD } from './grid.mjs';
+import { buried, layLoops } from './ugrid.mjs';
 import { buildWater } from './water.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
@@ -985,6 +986,9 @@ for (const e of net.edges) {
 		if (R() < 0.4 && b > a + 16) put('bench', spot(a + 12, -1, 1.4), topY(spot(a + 12, -1, 1.4)), mul(facing(a, -1), 1));
 	} else if (e.cls === 'major' && !e.rural) {
 		for (let s = a, side = 1; s < b; s += 34, side = -side) if (free(s, side, 1) && clear(spot(s, side, 0.7), 4)) { put('light_cobra', spot(s, side, 0.7), topY(spot(s, side, 0.7)), facing(s, side)); lamps.push({ t: 'cobra', p: spot(s, side, 0.7), y: topY(spot(s, side, 0.7)), f: facing(s, side), e: e.id, reach: 2.5, up: 9.32 }); }
+	} else if (buried(MAP, e)) {
+		// The lines are under the ground here, and the lamps stand on steel poles.
+		for (let s = a, side = 1; s < b; s += 46, side = -side) if (free(s, side, 1) && clear(spot(s, side, 0.7), 4)) { const p = spot(s, side, 0.7); put('light_cobra', p, topY(p), facing(s, side)); lamps.push({ t: 'cobra', p, y: topY(p), f: facing(s, side), e: e.id, reach: 2.5, up: 9.32 }); }
 	} else {
 		// Wooden poles down one side, wired from one to the next; every third carries a lamp.
 		const side = hash2(e.name.charCodeAt(0), e.name.length, 4) < 0.5 ? 1 : -1, ps = [];
@@ -1009,7 +1013,22 @@ for (const e of net.edges) {
 	if (['major', 'main'].includes(e.cls) && R() < 0.16 && b - a > 30 && !e.rural && !transit) { const s = b - 12, w = e.sec.verge + e.sec.walk + 1.3; if (free(s, 1, 3) && lot(spot(s, 1, w), facing(s, 1), 1.8, 0.8)) { put('shelter', spot(s, 1, w), topY(spot(s, 1, w)), facing(s, 1)); } }
 }
 // ================================================================ the power grid
+const loops = layLoops({
+	net, MAP, put, log,
+	// Beside the sidewalk, clear of driveways, signs and hydrants.
+	spot: (e, s, side, o, hw) => {
+		if (s < 4 || s > e.len - 4 || isBridge(e.path.at(s)) || (e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + hw + 0.6)) return null;
+		const p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (width(e, s, side) + e.sec.verge + e.sec.walk + o))), f = mul(right(e.path.dir(s)), -side);
+		// The strip along a street counts as the street's own (1): only what stands on a lot (2) is in the way.
+		for (const [i, j] of [[0, 0], [hw, hw], [-hw, hw], [hw, -hw], [-hw, -hw]]) { const q = add(add(p, mul(right(f), i)), mul(f, j)); if (occ[oi(q[1]) * NO + oi(q[0])] === 2) return null; }
+		if (hydrants.some((h) => dist(h.p, p) < 2.5) || !clear(p, 2.5)) return null;
+		mark(p, 0.8, 2);
+		return { p, y: roadY(p) + KERB - 0.02, f };
+	},
+});
+for (const q of loops.gear) chunkAt(q.p).boxes.push(q.p[0], q.y + 0.73, q.p[1], 0.96, 0.73, 0.8, Math.atan2(-q.f[0], -q.f[1]));
 const grid = yards.length ? buildGrid({
+	buried: loops,
 	net, yards, chains, lamps, houses, buildings, signals, HALF, log, put,
 	premises: premises.map((q) => ({ p: [q.origin[0] + (q.box[0] + q.box[2]) / 2, q.origin[2] + (q.box[1] + q.box[3]) / 2], f: [0, q.north ? -1 : 1], hw: (q.box[2] - q.box[0]) / 2, hd: (q.box[3] - q.box[1]) / 2, h: q.box[4] + 1, d: 'site', id: q.id })),
 	// A free spot in the sidewalk of a street, or a free one behind the buildings, taken at once.
@@ -1180,7 +1199,7 @@ spill.close();
 save(path.join(OUT, 'far.bin'), Buffer.concat(farParts));
 const pf = {}, pfParts = [];
 let pfOff = 0;
-for (const [name, s] of Object.entries(prefabs())) { const b = await pack({ surfaces: s }); pf[name] = [pfOff, b.length]; pfOff += b.length; pfParts.push(b); }
+for (const [name, s] of Object.entries(prefabs(MAP))) { const b = await pack({ surfaces: s }); pf[name] = [pfOff, b.length]; pfOff += b.length; pfParts.push(b); }
 save(path.join(OUT, 'prefabs.bin'), Buffer.concat(pfParts));
 
 const flat = (pts, y) => pts.flatMap((p) => [r2(p[0]), r2(y(p)), r2(p[1])]);

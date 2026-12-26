@@ -284,3 +284,17 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 **A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.
+
+## Sources for buried lines and wet hydrants
+
+Facts and sizes only; no text or drawing was taken over.
+
+- Wet-barrel hydrants: AWWA C503. Full of water at all times, a valve of its own at each outlet, for places without frost.
+  That they break at a flange and have a gate valve of their own in the street is in
+  [San Diego's specification 15118](https://www.sandiego.gov/sites/default/files/legacy/mwwd/business/cwpspecs/pdf/15118.pdf).
+- Pad-mounted cabinets: utilities ask for about 10 ft clear in front of the doors and 3 ft at the sides and back, as in
+  [PG&E's document 051122](https://www.pge.com/content/dam/pge/docs/account/service-requests/051122-r-22-clearances-and-location-requirements-for-enclosures-pads-and-underground-equipment.pdf).
+  Ours have their doors to the street.
+- Isolate, tag, test, then ground before touching: OSHA 29 CFR 1910.269.
+- Not from a source, but from general knowledge of the trade: the order of switching in a loop, 60 m between cabinets,
+  and the number of cabinets in a loop.

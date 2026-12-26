@@ -1,0 +1,98 @@
+class_name DryPlay
+extends RefCounted
+## Buried lines and wet hydrants played through by the walk-throughs, with the crosshair, like `power` and `water`. It needs
+## the small dry town: see dry_test.gd. `dry` does the power company's kinds, `dry_water` the hydrants, and `dry_look`
+## only takes pictures of a street. `--only=loop` does one kind.
+##   godot --path game -- --auto=dry --map=testdry --maps=<this folder>/.tmp/dry
+
+var t: Node
+var g: Game
+
+
+func _init(test: Node) -> void:
+	t = test
+	g = test.game
+
+
+func run(part: String) -> void:
+	t.ok(PowerLoops.here() and WetHydrants.here(), "this is the dry town")
+	if not PowerLoops.here():
+		return
+	match part:
+		"dry_water":
+			GameState.trade = "water"
+			await g.begin("practice")
+			var w := WaterTest.new(t)
+			for k: String in ["hydrant_hit", "hydrant_seat", "flow_test"]:
+				if GameState.args.get("only", k) == k:
+					await w._job(k)
+		"dry_look":
+			await _look()
+			await _open()
+		_:
+			GameState.trade = "power"
+			await g.begin("practice")
+			var w := PowerTest.new(t)
+			for k: String in PowerLoops.KINDS:
+				if GameState.args.get("only", k) == k:
+					await w.follow(k)
+
+
+## From where a person stands, what is new in the street.
+func _look() -> void:
+	GameState.trade = "power"
+	await g.begin("practice")
+	var grid := g.power.grid()
+	var l: Dictionary = grid.loops[grid.loops.size() / 2]
+	var f := Vector3(l.gear[0][3], 0, l.gear[0][4])
+	var pad := Vector3(l.gear[0][0], l.gear[0][1], l.gear[0][2])
+	var one := int(l.tx[1])
+	var side := f.cross(Vector3.UP)
+	var hyd := g.water.net.hydrants_near(pad, 200.0)
+	hyd.sort_custom(func(a: int, b: int) -> bool: return g.water.net.hydrant_at(a).distance_to(pad) < g.water.net.hydrant_at(b).distance_to(pad))
+	for q: Array in [["dry_gear", pad, f * 4.5 + side * 2.0, 0.7], ["dry_pad", grid.tx_at(one), grid.tx_front(one) * 3.2 + side * 1.2, 0.5], ["dry_street", grid.tx_at(one), grid.tx_front(one) * 9.0 - side * 24.0, 0.9],
+		["dry_hydrant", g.water.net.hydrant_at(hyd[0]), Vector3(1.3, 0, 1.4), 0.45]]:
+		var at: Vector3 = q[1] + q[2]
+		await g.settle(at)
+		at.y = g.main.world.ground(at, at.y, at.y + 3.0)
+		var p := g.player
+		p.global_position = at + Vector3(0, 0.05, 0)
+		p.velocity = Vector3.ZERO
+		await t.frames(4)
+		var d: Vector3 = q[1] + Vector3(0, q[3], 0) - p.cam.global_position
+		p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+		await t.frames(30)
+		await t.pic(q[0])
+
+
+## The work itself, seen from in front of the open cabinets.
+func _open() -> void:
+	var w := g.power
+	for q: Array in [["loop", ["gear_open"], "gear_fuse", 1.7], ["loop", ["ground_in", "ground_out"], "out", 1.6], ["elbow", ["see"], "in", 1.5], ["elbow", ["ground_in"], "in", 1.5], ["pad_tx", ["hot"], "can", 1.6], ["dig_in", ["ppe"], "digger", 6.0], ["dig_in", ["splice"], "cable", 2.4]]:
+		var j := w.make(q[0])
+		w.take(j)
+		await w.go_to(j)
+		await t.frames(20)
+		while not w.next().is_empty():
+			var a := w.next()
+			if a.get("part", "") != "":
+				Kit.reset()
+				Kit.load_up(a.part)
+			w.do(a)
+			if q[1].any(func(s: String) -> bool: return a.id.begins_with(s)):
+				break
+		var on: String = q[2] if w.things.has(q[2]) else q[2] + str(int(j.bad) - (1 if q[0] == "loop" else 0))
+		var u: Usable = w.things[on]
+		var out: Vector3 = u.info.out.rotated(Vector3.UP, 0.9 if q[0] == "dig_in" else 0.25)
+		var at: Vector3 = u.global_position + out * float(q[3])
+		at.y = g.main.world.ground(at, at.y, at.y + 1.0)
+		w.helper.turn(false)
+		g.player.global_position = at + Vector3(0, 0.05, 0)
+		g.player.velocity = Vector3.ZERO
+		await t.frames(4)
+		var d := u.global_position - g.player.cam.global_position
+		g.player.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+		await t.get_tree().create_timer(4.0).timeout
+		await t.pic("dry_%s_%s" % [q[0], q[2]] + ("_g" if q[1][0].begins_with("ground") else ""))
+		w.give_up()
+		await t.frames(10)

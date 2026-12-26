@@ -27,6 +27,7 @@ var subs: Array
 var feeders: Array
 var secs: Array
 var ties: Array
+var loops: Array = []               # of buried lines, where a map has them: {name, tx: its cabinets in a row, open: which is left open, gear: a place at either end}
 var poles := PackedFloat32Array()
 var tx := PackedFloat32Array()
 var lights := PackedFloat32Array()
@@ -66,6 +67,7 @@ static func open(dir: String, w: World) -> PowerGrid:
 	g.feeders = d.feeders
 	g.secs = d.secs
 	g.ties = d.ties
+	g.loops = d.get("loops", [])
 	g.poles = PackedFloat32Array(d.poles)
 	g.tx = PackedFloat32Array(d.tx)
 	g.lights = PackedFloat32Array(d.lights)
@@ -209,6 +211,11 @@ func tx_kind(i: int) -> int:
 
 func tx_kva(i: int) -> float:
 	return tx[i * TX + 6]
+
+
+## Whether a cabinet is one of a loop of houses.
+func in_loop(i: int) -> bool:
+	return loops.any(func(l: Dictionary) -> bool: return i >= int(l.tx[0]) and i <= int(l.tx[-1]))
 
 
 func tx_sec(i: int) -> int:

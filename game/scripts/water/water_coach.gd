@@ -51,7 +51,7 @@ func _own(h: int, shut: bool, done: bool, why: String) -> void:
 func _flush(h: int, clear: bool, why: String) -> void:
 	var at := n.hydrant_at(h) + Vector3(0, 0.45, 0)
 	_add("diffuser", clear or t.diffuser.has(h), ["hands"], "Put the diffuser on the hydrant.", "Without it the jet digs up the lawn across the street.", "", at)
-	_add("run", clear or float(n.hyd_open.get(h, 0.0)) >= 1.0, ["turn"], "Open the hydrant all the way, slowly.", why, "", at)
+	_add("run", clear or float(n.hyd_open.get(h, 0.0)) >= 1.0, ["turn"], "Open the valve of its big outlet all the way, slowly." if t.wet else "Open the hydrant all the way, slowly.", why, "", at)
 	_add("clear", clear, ["wait", "Watch the color"], "Let it run until it's clear.", "", "", at)
 
 
@@ -77,9 +77,11 @@ func _make() -> void:
 			var h: int = i.hyd[0]
 			var hit: bool = j.kind == "hydrant_hit"
 			var mended := s.has("up") or s.has("seat")
-			_own(h, true, mended, "It's the small lid in the road in front of the hydrant. Only the hydrant loses water, nobody else does.")
+			_own(h, true, mended, "It's the small lid in the road in front of the hydrant. " + ("Nothing else stops it: this kind has water right up to its outlets." if t.wet else "Only the hydrant loses water, nobody else does."))
+			if not hit and t.wet:
+				_add("bleed", mended or s.has("bled"), ["hands"], "Take a cap off and let the hydrant drain.", "It's still full, and a full one under pressure throws the valve at you.", "", n.hydrant_at(h) + Vector3(0, 0.45, 0))
 			_fetch("flange_kit" if hit else "hydrant_valve", mended)
-			_add("mend", mended, ["hold"], "Install the breakaway kit and stand the hydrant up." if hit else "Change the hydrant's main valve.", "The flange is made to break, so the parts below stay whole." if hit else "A pebble or a worn rubber seal is keeping it from closing.", "", n.hydrant_at(h) + Vector3(0, 0.3 if hit else 0.45, 0))
+			_add("mend", mended, ["hold"], ("Put in new bolts and a gasket, and stand the hydrant up." if t.wet else "Install the breakaway kit and stand the hydrant up.") if hit else ("Change the valve of the outlet that drips." if t.wet else "Change the hydrant's main valve."), ("The bolts are hollow and made to snap, so the pipe below stays whole." if t.wet else "The flange is made to break, so the parts below stay whole.") if hit else ("Its rubber seal is worn. The other outlet keeps its own valve." if t.wet else "A pebble or a worn rubber seal is keeping it from closing."), "", n.hydrant_at(h) + Vector3(0, 0.3 if hit else 0.45, 0))
 			_own(h, false, false, "A hydrant with its valve shut looks fine, but gives nothing on the day of a fire.")
 			if hit:
 				_gauge("after", h, t._proved(h), "Put the gauge on it.")

@@ -2,7 +2,7 @@
 // Each is modelled about its foot with its front to -Z. A colour of null takes the instance's own.
 import { Kit } from './mesh.mjs';
 import { rng } from './util.mjs';
-import { LINE } from './line_prefabs.mjs';
+import { LINE, BURIED } from './line_prefabs.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
@@ -185,6 +185,21 @@ function stopSign(k, R, up) {
 	for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
 	k.tube([[0, up, -0.008], [0, up, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
 }
+/** Water stands right up to the outlets, and each has a valve of its own on the far side of the barrel. */
+function wetHydrant(k) {
+	const c = [0.78, 0.58, 0.05], cap = [0.75, 0.74, 0.7], stem = [0.35, 0.33, 0.3];
+	// The flange with the bolts that are made to break, the barrel, and a low round top with nothing to turn on it.
+	k.tube([[0, 0, 0], [0, 0.05, 0]], 0.17, stem, 0.6, 12);
+	for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; k.tube([[Math.cos(a) * 0.145, 0.05, Math.sin(a) * 0.145], [Math.cos(a) * 0.145, 0.085, Math.sin(a) * 0.145]], 0.016, GALV, 0.4, 6); }
+	k.tube([[0, 0.05, 0], [0, 0.09, 0], [0, 0.10, 0], [0, 0.72, 0], [0, 0.79, 0], [0, 0.82, 0]], [0.16, 0.16, 0.105, 0.105, 0.085, 0.03], c, 0.5, 14);
+	// A 4 inch outlet toward the street and a 2 1/2 inch one above it, each with its stem behind.
+	for (const [y, r] of [[0.42, 0.072], [0.62, 0.05]]) {
+		k.tube([[0, y, 0], [0, y, -0.17]], r, c, 0.5, 12);
+		k.tube([[0, y, -0.17], [0, y, -0.225]], r * 1.12, cap, 0.5, 12);
+		k.tube([[0, y, 0], [0, y, 0.15]], r * 0.8, c, 0.5, 10);
+		k.b(-0.017, y - 0.017, 0.15, 0.017, y + 0.017, 0.20, stem, 0.5);
+	}
+}
 const G = {
 	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
 	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
@@ -231,9 +246,15 @@ const G = {
 	},
 };
 
-export function prefabs() {
+/** What only some maps have, by their settings. A wet-barrel hydrant goes by the name of the other kind: a map has one or the other. */
+const only = (MAP) => ({
+	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
+	...(MAP?.power?.underground ? BURIED : {}),
+});
+
+export function prefabs(MAP) {
 	const out = {};
-	for (const [name, f] of Object.entries(G)) { const k = new P(); f(k); out[name] = k.s; }
+	for (const [name, f] of Object.entries({ ...G, ...only(MAP) })) { const k = new P(); f(k); out[name] = k.s; }
 	return out;
 }
 /** Footprints of the houses, for placing them: half width and half depth in metres, and centre shift. */

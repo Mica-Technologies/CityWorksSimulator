@@ -52,6 +52,8 @@ new of that kind adds its name there.
 `tools/world/maps/testflat.mjs` is a small town with other names and fewer trades. `tools/test.mjs` builds it into
 `.tmp/maps`, never into `game/maps`, so it is in no release. `--maps=<folder>` makes the game look there too.
 
+`tools/world/maps/testdry.mjs` is the same town with the power and water of a hot, dry city, built into `.tmp/dry`.
+
 What is New England's and not the map's: the house and building styles, the trees and the signal styles
 in the tools. A map in another region would want its own there.
 
@@ -68,6 +70,16 @@ is left out if no lot fits. `trade` names the crew that works out of it.
 for each and lays the grid from there: feeders along the main streets on poles, or under them in the center, a fuse
 where each street leaves the line, transformers, and a wire to each house. Every window, signal and street light
 knows its transformer. With no list there is one substation.
+
+`power: { underground: ['suburb'], volts: 7200 }` buries the lines of the streets in those districts
+(`tools/world/ugrid.mjs`). `overhead`, a list of street names, keeps the older ones among them on poles. Each such street gets loops of four to seven green cabinets behind the sidewalk, about 60 m
+apart, with a switchgear cabinet at both ends, pull boxes half way and an open point in the middle. The street has steel
+light poles and no wires. `volts` is what one of those cables carries to ground, and is only for the words. A map with
+such loops has four more kinds of power job, in `game/scripts/power/power_loops.gd`; one without them has none, and its
+files don't change.
+
+`water: { hydrants: 'wet' }` is for places where it never freezes: the hydrants stand full of water, with a valve at each
+outlet, and the work on them differs (`game/scripts/water/wet_hydrants.gd`). Left out, they are the dry kind.
 
 The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
 `node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs

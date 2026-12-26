@@ -8,6 +8,7 @@ const CLASSES := [["Light blue", 1500.0, Color(0.25, 0.55, 0.85), "AA"], ["Green
 const NEAR := 34.0
 
 var net := WaterNet.new()
+var wet := WetHydrants.here()         # hydrants that stand full of water, where it never freezes
 var dir := {}                        # what is being turned -> +1 to open it, -1 to close it
 var diffuser := {}                   # hydrants with one on
 var _handles := {}                   # Usables at the valves and hydrants near the player
@@ -51,6 +52,8 @@ func _init() -> void:
 	idle_reading = "0 psi"
 	remembers = "the neighbors remember"
 	helper = WaterCoach.new()
+	if wet:
+		WetHydrants.fit(self)
 
 
 func _wire() -> void:
@@ -66,7 +69,7 @@ func outfit() -> void:
 
 
 func kinds() -> Dictionary:
-	return {
+	var all := {
 		"hydrant_hit": ["Hydrant knocked over", ["A car took out the hydrant. There's water shooting higher than the houses.", "Police dispatch: car against a hydrant, water in the street, nobody hurt."], 60, 1350, 0, "A vehicle broke the hydrant at its breakaway flange"],
 		"curb_shut": ["No water in a house", ["Nothing comes out of any faucet. The neighbors have water.", "We just moved in and there's no water at all."], 35, 170, 0, "The curb valve was closed"],
 		"meter_stuck": ["No water in a house", ["The water stopped overnight. Nothing in the kitchen, nothing upstairs.", "It went to a trickle and then it stopped."], 45, 260, 0, "The meter had seized"],
@@ -79,6 +82,8 @@ func kinds() -> Dictionary:
 		"sewer": ["Sewer backing up", ["It's coming up through the floor drain. Please hurry.", "The manhole in front of us is bubbling."], 60, 880, 1, "Grease and rags blocked the sewer"],
 		"leak": ["Missing water", ["The night flow in this district is up by ninety gallons a minute, and nobody has reported water.", "The meter reader hears hissing in this street, and it's dry as a bone."], 90, 2900, 2, "A joint in the main was leaking below the frost"],
 	}
+	return all.merged(WetHydrants.KINDS, true) if wet else all
+
 
 
 func alike(kind: String) -> Array:
@@ -244,7 +249,7 @@ func _build() -> void:
 			down.mesh = game.main.world._prefabs.hydrant
 			_stand("fallen", down, i.at + Vector3(net.hydrants[h][3], 0.12, net.hydrants[h][4]) * -0.9)
 			down.rotation = Vector3(0.2, 0.7, PI / 2 - 0.1)
-			_use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return "Install the breakaway kit and stand it up" if Kit.has("flange_kit") else "Needs a hydrant breakaway kit from the truck", 2.5)
+			_use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return ("Put in new bolts and stand it up" if wet else "Install the breakaway kit and stand it up") if Kit.has("flange_kit") else ("Needs break-off bolts and a gasket from the truck" if wet else "Needs a hydrant breakaway kit from the truck"), 2.5)
 		"curb_shut", "meter_stuck": _service()
 		"sewer": _sewer()
 		"flow_test":
@@ -553,6 +558,9 @@ func _new_seat(h: int) -> void:
 	if not net.hyd_shut.has(h):
 		blame(8, "You opened a hydrant with the water on")
 		return
+	if wet and not active.info.step.has("bled"):
+		GameState.toast.emit("It's still full, and under pressure. Take a cap off and let it drain first.", "warn")
+		return
 	if Kit.draw("hydrant_valve").is_empty():
 		return
 	active.info.step.seat = true
@@ -743,14 +751,21 @@ func _hyd_hint(h: int) -> String:
 	match Kit.tool:
 		"meter": return "Write it down"
 		"keys": return "Turn the other way"
+	if _to_bleed(h):
+		return "Take a cap off and let it drain"
 	return "Take the diffuser off" if diffuser.has(h) else "Put the diffuser on"
+
+
+## A wet hydrant that is about to lose a valve, with its water off: what is in it has to go first.
+func _to_bleed(h: int) -> bool:
+	return wet and Kit.tool == "hands" and not active.is_empty() and active.kind == "hydrant_seat" and h == active.info.hyd[0] and net.hyd_shut.has(h) and not active.info.step.has("bled")
 
 
 func _hyd_second(h: int) -> String:
 	if Kit.tool == "keys":
 		return _turn_hint("h%d" % h, net.hyd_open.get(h, 0.0), 14)
 	if not active.is_empty() and active.kind == "hydrant_seat" and h == active.info.hyd[0] and not active.info.step.has("seat") and Kit.tool == "hands":
-		return "Hold: change the main valve" if Kit.has("hydrant_valve") else "Needs a hydrant main valve from the truck"
+		return ("Hold: change the outlet valve" if wet else "Hold: change the main valve") if Kit.has("hydrant_valve") else ("Needs a hydrant outlet valve from the truck" if wet else "Needs a hydrant main valve from the truck")
 	return "Needs the valve key"
 
 
@@ -767,7 +782,10 @@ func _hyd_use(h: int) -> void:
 			game.hud.toast("%d psi%s" % [roundi(q), ", %d gallons a minute" % (roundi(f / 10.0) * 10) if f > 50.0 else (" with the next one running" if others else ", nothing running")], "info")
 		"keys": dir["h%d" % h] = -float(dir.get("h%d" % h, -1.0 if net.hyd_open.get(h, 0.0) > 0.5 else 1.0))
 		_:
-			if diffuser.has(h):
+			if _to_bleed(h):
+				active.info.step.bled = true
+				GameState.toast.emit("It gurgles, spits, and runs dry.", "good")
+			elif diffuser.has(h):
 				diffuser.erase(h)
 			else:
 				diffuser[h] = true
@@ -1081,7 +1099,7 @@ func checks() -> Array:
 				l.push_front(["Leak marked", i.has("mark") or s.has("dug")])
 			return l
 		"hydrant_hit": return [["Water off", s.has("up") or net.hyd_shut.has(i.hyd[0])], ["Hydrant standing again", s.has("up")], ["Its valve open", s.has("up") and _all_open()], ["Pressure checked", s.has("up") and _proved(i.hyd[0])]]
-		"hydrant_seat": return [["New main valve in", s.has("seat")], ["Hydrant's own valve open", s.has("seat") and _all_open()], ["Dry when shut", s.has("seat") and net.hyd_open.is_empty()]]
+		"hydrant_seat": return [["New outlet valve in" if wet else "New main valve in", s.has("seat")], ["Hydrant's own valve open", s.has("seat") and _all_open()], ["Dry when shut", s.has("seat") and net.hyd_open.is_empty()]]
 		"curb_shut", "meter_stuck": return [["Water after the meter", s.has("good") and i.meter == "good" and i.curb > 0.98], ["Lid back on", s.has("shut") and not s.has("lid")]]
 		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and _proved()], ["Hydrants shut", _all_shut()]]
 		"rusty": return [["Water running clear", _clean()], ["Hydrants shut", _all_shut()]]
