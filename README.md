@@ -8,7 +8,7 @@ Nothing is a quick-time event. A signal cabinet is a circuit you can put a meter
 patient gets better or worse by what you do. New to a trade, or stuck? Press H on any job and you'll be walked through it:
 what to do next, why, and a ring around the spot. Or leave it off and work it out yourself.
 
-The game isn't finished, but there's a first pre-release to try: [get it here](#get-it), or
+The game isn't finished, but there are pre-releases to try: [get it here](#get-it), or
 [run it from source](#run-it-from-source).
 [Where things stand](docs/roadmap.md) says what works, what doesn't and what comes next.
 
@@ -225,7 +225,10 @@ If others can't find the host, let the game through the host's firewall on priva
 - A call you leave half done starts over for the firefighter, and for anybody who joins somebody else's game. The dispatcher's
   open calls are gone when you come back. In the other trades you pick up where you left off, and your career is always kept.
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car.
-- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose and block the corner. Backing up a little should let the car go on.
+- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
+  and block the corner. Backing up a little should let the car go on.
+- At some signals, the wireless sensors in the road and the pull boxes can lie under the pavement, where you can't get at them.
+- Once in a while the game crashes while the city is loading. If it does, start it again.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
 
 [docs/roadmap.md](docs/roadmap.md) has the whole list.
