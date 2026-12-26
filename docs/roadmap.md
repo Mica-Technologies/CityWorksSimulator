@@ -1,6 +1,6 @@
 # Where things stand
 
-Last updated 2026-12-23. What is in the game, what is known to be wrong, what nobody has tried yet, and what comes next.
+Last updated 2026-12-26. What is in the game, what is known to be wrong, what nobody has tried yet, and what comes next.
 
 There is no release yet. `next` is where work comes together, and `main` follows it once the tests have passed.
 
@@ -17,20 +17,14 @@ There is no release yet. `next` is where work comes together, and `main` follows
 
 ## Known to be wrong
 
-- **The first run on GitHub failed.** Two of its tests still need a look, and they block a pre-release:
-
-  | Test | What it said |
-  |---|---|
-  | `saving-power` | a script error in `Truck.be_van` when a game begins in a trade with a van. Every check of the saving itself passed |
-  | `utilities` | squares of the map were made while the street lights changed |
-
 - **Memory.** Video memory stays within its budget on a round of the buildings, and ends a little over it on Low and High after a
   dozen trades in one game. Whether 8 GB of memory is enough on Low has not been tried.
   [performance.md](performance.md) has the numbers.
 - **Cars drive through some obstacles** other than the ones they are told of. At a busy junction two of them can still brush
   past each other now and then, most often a bus or a truck that turns.
 - **A call left half done starts over** for the firefighter, and for everybody but the host while playing
-  together.
+  together. The dispatcher's open calls aren't kept at all. Two moments start over in other trades too: a load that is
+  burning in a garbage truck, and a crash whose cars are still sliding when the police officer leaves.
 
 ## Not tried yet
 
@@ -58,11 +52,10 @@ And these have no test that can answer for them:
 
 ## Next
 
-1. **Fix the four failing tests**, then the two that get stuck in a window.
-2. **Load the city around every player**, so that people who play together can be far apart. This is being worked on.
-3. **A larger map.** It waits for the step above, and for the memory to come down.
-4. **The first pre-release.** `node tools/test.mjs` passes, the played runs have been gone through once, and then the release
+1. **The first pre-release.** `node tools/test.mjs` passes, the played runs have been gone through once, and then the release
    workflow on GitHub ([releasing.md](releasing.md)). [CHANGELOG.md](../CHANGELOG.md) has what goes in the notes.
+2. **See the runs above pass in a window**, and try playing together on two real computers.
+3. **A larger map.** It waits for the memory to come down.
 
 **Recordings.** Every line the dispatcher can say is recorded, street and building names too, and the `radio` test fails when
 one is missing. So whoever adds a line, a street or a building lists the new lines, and they are recorded together with
