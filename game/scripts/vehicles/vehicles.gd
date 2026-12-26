@@ -107,15 +107,17 @@ static func whole(kind: String) -> ArrayMesh:
 
 
 ## The same vehicle for a distance, and for its shadow: one piece with a few hundred faces, where the real one
-## has nine and some thousands. Corners that share a cube a hand wide become one.
-static func plain(kind: String) -> ArrayMesh:
-	if _plain.has(kind):
-		return _plain[kind]
-	const CELL := Vector3(0.24, 0.17, 0.30)
+## has nine and some thousands. Corners that share a cube a hand wide become one; `far` takes larger ones, for a
+## car a few streets off.
+static func plain(kind: String, far := false) -> ArrayMesh:
+	var as_ := kind + ("~far" if far else "")
+	if _plain.has(as_):
+		return _plain[as_]
+	var cell := Vector3(0.62, 0.36, 0.72) if far else Vector3(0.24, 0.17, 0.30)
 	var sum := {}               # cube -> [middle of the corners in it, how many]
 	for q: Array in surfaces(kind):
 		for v: Vector3 in q[1][Mesh.ARRAY_VERTEX]:
-			var c := Vector3i((v / CELL).round())
+			var c := Vector3i((v / cell).round())
 			var had: Array = sum.get(c, [Vector3.ZERO, 0])
 			sum[c] = [had[0] + v, had[1] + 1]
 	var at := PackedVector3Array()
@@ -133,9 +135,9 @@ static func plain(kind: String) -> ArrayMesh:
 		var mine := {}           # cube and side it faces -> its corner here
 		var seen := {}
 		for i in range(0, ix.size(), 3):
-			var a := Vector3i((v[ix[i]] / CELL).round())
-			var b := Vector3i((v[ix[i + 1]] / CELL).round())
-			var d := Vector3i((v[ix[i + 2]] / CELL).round())
+			var a := Vector3i((v[ix[i]] / cell).round())
+			var b := Vector3i((v[ix[i + 1]] / cell).round())
+			var d := Vector3i((v[ix[i + 2]] / cell).round())
 			if a == b or b == d or a == d:
 				continue
 			var turn: Array = [a, b, d] if a < b and a < d else ([b, d, a] if b < d else [d, a, b])
@@ -167,7 +169,7 @@ static func plain(kind: String) -> ArrayMesh:
 		s.shader = load("res://shaders/car_far.gdshader")
 		_mats.plain = s
 	out.surface_set_material(0, _mats.plain)
-	_plain[kind] = out
+	_plain[as_] = out
 	return out
 
 

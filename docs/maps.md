@@ -100,7 +100,12 @@ A building that can be gone into is the same inside on every map. Outside, `outs
 what takes the place of the brick in its plan. The signal styles in the tools are still New England's.
 
 A model called `name~far` in a style's list is drawn in place of `name` in the squares that are not close by, sooner with less surface
-detail in the settings. Give one to what stands about in hundreds and costs the most triangles.
+detail in the settings. Give one to what stands about in hundreds and costs the most triangles. The houses of both styles have them,
+and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`). The game makes its own
+for parked cars.
+
+A drive never takes the place of a STOP or ONE WAY sign: `H.driveway` lays none there, and a lot asks `H.clearOfSigns` first, so that it
+is built where its drive has room.
 
 A railroad is optional: export `rail: { x, name }`, where `x(z)` is the track. The build finds the streets it
 crosses, levels them, and marks them; the game adds the gates and ties in the nearest signal.

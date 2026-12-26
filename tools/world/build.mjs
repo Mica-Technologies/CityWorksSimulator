@@ -506,9 +506,17 @@ if (MAP.resorts || MAP.footbridges || net.nodes.some((n) => n.portal)) landmarks
 
 const houses = [];
 const order = { main: 0, core: 1, major: 2, minor: 3, side: 4, industrial: 5, collector: 6, local: 7, alley: 8, ramp: 9 };
+/**
+ * Whether a drive `hw` to each side of `s` leaves `room` at both ends of the street, past the line where cars stop: the STOP and
+ * ONE WAY signs stand there, and they come before any drive.
+ */
+const clearOfSigns = (e, s, hw, room) => [0, 1].every((end) => (end ? e.len - s : s) - hw > (e.ends[end].stop || e.ends[end].cut || 0) + room);
 // What a style of its own has to work with: see styles/southwest.mjs.
 const lend = {
-	R, lot, put, building, carPark, driveway, patch, car, stamp, chunkAt, roadY, landY, houses, width, KERB, damp, land: landAt,
+	R, lot, put, building, carPark, patch, clearOfSigns,
+	/** No drive is laid where a sign has to stand. A lot asks `clearOfSigns` first, so that it does not end up without one. */
+	driveway: (e, s, side, hw, ...more) => clearOfSigns(e, s, hw, 1) && driveway(e, s, side, hw, ...more),
+	car, stamp, chunkAt, roadY, landY, houses, width, KERB, damp, land: landAt,
 	/** How far off the water is; under 0 in it. */
 	water: (p) => (waters ? waters.gap(p) : Math.abs(p[0] - riverX(p[1])) - RIVER_HALF),
 	/** `level` is how much the size may vary: rows of palms are planted alike. */

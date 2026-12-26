@@ -339,7 +339,7 @@ func _box_mesh(size: Vector3) -> BoxMesh:
 static func fade_far(mi: MeshInstance3D) -> void:
 	var size := mi.get_aabb().size[mi.get_aabb().size.max_axis_index()]
 	if size < 1.6:
-		mi.visibility_range_end = 30.0 if size < 0.6 else 50.0
+		mi.visibility_range_end = (30.0 if size < 0.6 else 50.0) * (0.7 if GameState.g_detail == 0 else 1.0)
 		mi.visibility_range_end_margin = 3.0
 
 

@@ -66,6 +66,8 @@ function lots(H, e, side, start, stop) {
 	}
 	void lot; void put;
 }
+/** The drive to a lot is `x` along it: whether that keeps off the signs at the corners. */
+const canDrive = ({ H, e, s }, x, hw) => H.clearOfSigns(e, s + x, hw, 6);
 const clearOf = ({ H, f, at, s, stop }, hw, o, hd, slack = 5) => { const m = at(o + hd, hw); return s + hw * 2 < stop + slack && H.lot(m, f, hw - 0.3, hd - 0.4) ? m : null; };
 /** Gravel, colored stone or a small lawn on one piece of ground. `lawn` is the chance of grass. */
 const yard = (q, m, hw, hd, lawn, tone = q.H.R()) => q.H.patch(m, q.f, hw, hd, 'grass', 0.03, q.H.R() < lawn ? -1 : tone, q.over, 0);
@@ -144,7 +146,7 @@ function pool(H, m, f, y) {
 /** Shops side by side under one covered walk, or one large store, behind their parking. */
 function strip(q, wide) {
 	const { H, e, s, side, at, f, walk } = q, { R } = H, large = wide && R() < 0.4, hw = large ? R.range(24, 36) : R.range(12, wide ? 27 : 18), hd = large ? R.range(15, 22) : R.range(6.5, 8.5), front = large ? 40 : wide ? 27 : 19;
-	const m = clearOf(q, hw, front, hd);
+	const m = canDrive(q, hw, 3.8) && clearOf(q, hw, front, hd);
 	if (!m) return 6;
 	H.lot(m, f, hw, hd, true);
 	const h = large ? R.range(7.5, 9.5) : 6.1, top = H.building(m, f, hw, hd, h, large ? 10 : 8, large ? { name: R.pick(BIG), sign: h - 1.5 } : {}), tiles = R() < 0.6;
@@ -171,7 +173,7 @@ function block(q, small) {
 function motel(q) {
 	const { H, e, s, side, at, f, d, walk } = q, { R } = H, hw = R.range(17, 23), hd = 4, front = 25;
 	const m = at(front + hd, hw + 2);
-	if (s + hw * 2 + 4 > q.stop + 4 || !H.lot(at((front + hd * 2) / 2 + 2.2, hw + 2), f, hw + 1.5, (front + hd * 2) / 2 - 2.2)) return 5;
+	if (s + hw * 2 + 4 > q.stop + 4 || !canDrive(q, hw + 7, 3.6) || !H.lot(at((front + hd * 2) / 2 + 2.2, hw + 2), f, hw + 1.5, (front + hd * 2) / 2 - 2.2)) return 5;
 	H.lot(m, f, hw, hd, true);
 	const h = 6.1, top = H.building(m, f, hw, hd, h, 14, {}), kit = (n) => (k) => { gallery(k, n, hd, h); coping(k, n, hd, h, TILE); };
 	H.dress(m, f, top, kit(hw), true);
@@ -193,7 +195,7 @@ function motel(q) {
 }
 /** Offices of a few floors on watered ground. */
 function offices(q) {
-	const { H, e, s, side, at, f, walk } = q, { R } = H, hw = R.range(17, 28), hd = R.range(9, 13), m = s + hw * 2 + 7 < q.stop - 3 ? clearOf(q, hw, 14, hd) : null;
+	const { H, e, s, side, at, f, walk } = q, { R } = H, hw = R.range(17, 28), hd = R.range(9, 13), m = canDrive(q, hw * 2 + 3.4, 3.2) && s + hw * 2 + 7 < q.stop - 3 ? clearOf(q, hw, 14, hd) : null;
 	if (!m) return 7;
 	H.lot(m, f, hw, hd, true);
 	const h = R.int(3, 7) * 3.7 + 1, top = H.building(m, f, hw, hd, h, 11, {});
@@ -207,7 +209,7 @@ function offices(q) {
 }
 /** A warehouse of concrete panels with its loading doors to the street. */
 function shed(q, port) {
-	const { H, e, s, side, at, f, walk } = q, { R } = H, hw = port ? R.range(28, 48) : R.range(17, 34), hd = R.range(14, port ? 26 : 22), front = 24, m = clearOf(q, hw, front, hd);
+	const { H, e, s, side, at, f, walk } = q, { R } = H, hw = port ? R.range(28, 48) : R.range(17, 34), hd = R.range(14, port ? 26 : 22), front = 24, m = canDrive(q, hw * 0.6, 5) && clearOf(q, hw, front, hd);
 	if (!m) return 8;
 	H.lot(m, f, hw, hd, true);
 	const h = R.range(8, port ? 13 : 10.5), top = H.building(m, f, hw, hd, h, 9, {});
@@ -225,7 +227,7 @@ function shed(q, port) {
 }
 /** Shipping boxes in stacks behind a fence, with a gantry over them. */
 function stacks(q) {
-	const { H, e, s, side, at, f, d, walk } = q, { R } = H, cols = R.int(2, 4), hw = cols * 6.6 + 4, hd = 24, m = clearOf(q, hw, 5, hd);
+	const { H, e, s, side, at, f, d, walk } = q, { R } = H, cols = R.int(2, 4), hw = cols * 6.6 + 4, hd = 24, m = canDrive(q, hw, 5) && clearOf(q, hw, 5, hd);
 	if (!m) return 8;
 	H.lot(m, f, hw, hd, true);
 	H.patch(m, f, hw, hd, 'asphalt', 0.045, 0.75);
@@ -248,7 +250,7 @@ function resort(q) {
 	const { H, e, s, side, at, f, d, walk } = q, { R } = H, room = q.stop - s;
 	for (const hw of [72, 58, 44]) {
 		const deep = 46, m = at(4 + deep, hw + 1);
-		if (hw * 2 + 2 > room + 4 || !H.lot(m, f, hw - 0.5, deep - 0.5)) continue;
+		if (hw * 2 + 2 > room + 4 || !canDrive(q, hw - 19, 3.8) || !canDrive(q, hw + 21, 3.8) || !H.lot(m, f, hw - 0.5, deep - 0.5)) continue;
 		H.lot(m, f, hw, deep, true);
 		const tone = hash2(Math.round(m[0]), Math.round(m[1]), 5), h = Math.round(R.range(15, 27)) * 3.3 + 1.6, pd = 17, pm = at(34 + pd, hw + 1), ph = 10.5, name = RESORTS[hotels++ % RESORTS.length], lit = [0.60, 0.44, 0.20];
 		const top = H.building(pm, f, hw - 5, pd, ph, 10, { key: tone });
@@ -405,21 +407,21 @@ function inside(H, edges, HALF) {
 /** A quay crane as a few beams: its boom over the water is what one sees of a port from anywhere. */
 function quayFar(k) { const c = [0.36, 0.40, 0.42]; for (const x of [-8, 8]) for (const z of [-9, 9]) k.b(x - 0.7, 0, z - 0.7, x + 0.7, 36, z + 0.7, c, 0.6, ''); k.b(-1.6, 35, -56, 1.6, 38, 24, c, 0.6, ''); k.b(-0.7, 38, -8, 0.7, 58, -6, c, 0.6, ''); }
 const UP = [0, 1, 0];
-function farBox(kit, m, f, hw, hd, y, h, c, roof = c) {
+function farBox(kit, m, f, hw, hd, y, h, c, roof = c, open = false) {
 	const S = kit.get('flat'), r = right(f), q = (a, b, u) => { const p = add(add(m, mul(r, a * hw)), mul(f, b * hd)); return [p[0], y + u, p[1]]; }, uv = (k) => Array(4).fill([k[0], k[1]]);
 	S.quad(q(1, 1, h), q(-1, 1, h), q(-1, 1, -1), q(1, 1, -1), uv(c), [c[2], 0.9], [f[0], 0, f[1]]);
 	S.quad(q(-1, -1, h), q(1, -1, h), q(1, -1, -1), q(-1, -1, -1), uv(c), [c[2], 0.9], [-f[0], 0, -f[1]]);
 	S.quad(q(1, -1, h), q(1, 1, h), q(1, 1, -1), q(1, -1, -1), uv(c), [c[2], 0.9], [r[0], 0, r[1]]);
 	S.quad(q(-1, 1, h), q(-1, -1, h), q(-1, -1, -1), q(-1, 1, -1), uv(c), [c[2], 0.9], [-r[0], 0, -r[1]]);
-	S.quad(q(-1, 1, h), q(1, 1, h), q(1, -1, h), q(-1, -1, h), uv(roof), [roof[2], 0.95], UP);
+	if (!open) S.quad(q(-1, 1, h), q(1, 1, h), q(1, -1, h), q(-1, -1, h), uv(roof), [roof[2], 0.95], UP);
 }
 function farHouse(kit, m, f, hw, hd, y, [, , , eaves, rise, roof], color) {
 	const c = color.map((v) => v * 0.9);
-	farBox(kit, m, f, hw, hd, y, eaves, c, rise ? roof : roof);
+	farBox(kit, m, f, hw, hd, y, eaves, c, roof, rise > 0);
 	if (!rise) return;
 	const S = kit.get('flat'), r = right(f), q = (a, b, u) => { const p = add(add(m, mul(r, a)), mul(f, b)); return [p[0], y + u, p[1]]; }, uv = Array(4).fill([roof[0], roof[1]]), e = 0.4, in_ = Math.max(0, hw - hd);
 	const L = q(-in_, 0, eaves + rise), M = q(in_, 0, eaves + rise), A = q(-hw - e, hd + e, eaves), B = q(hw + e, hd + e, eaves), C = q(hw + e, -hd - e, eaves), D = q(-hw - e, -hd - e, eaves);
-	for (const [g, o] of [[[A, B, M, L], [f[0], 2, f[1]]], [[C, D, L, M], [-f[0], 2, -f[1]]], [[B, C, M, M], [r[0], 2, r[1]]], [[D, A, L, L], [-r[0], 2, -r[1]]]]) { const n = faceNormal(...g), t = n[1] < 0 ? [g[0], g[3], g[2], g[1]] : g, l = Math.hypot(...o); S.quad(t[0], t[1], t[2], t[3], uv, [roof[2], 0.95], o.map((v) => v / l)); }
+	for (const [g, o] of [[[A, B, M, L], [f[0], 2, f[1]]], [[C, D, L, M], [-f[0], 2, -f[1]]], [[B, C, M], [r[0], 2, r[1]]], [[D, A, L], [-r[0], 2, -r[1]]]]) { const n = faceNormal(g[0], g[1], g[2], g[3] || g[2]), t = n[1] < 0 ? [g[0], ...g.slice(1).reverse()] : g, l = Math.hypot(...o), k = t.map((p) => S.vert(p, o.map((v) => v / l), uv[0], [roof[2], 0.95])); S.tri(k[0], k[1], k[2]); if (k[3] !== undefined) S.tri(k[0], k[2], k[3]); }
 }
 
 export default {
@@ -467,8 +469,8 @@ export default {
 		const palm = kind.startsWith('tree_palm'), H = { tree_palm_tall_a: 17, tree_palm_tall_b: 13, tree_palm_date: 8.4, tree_palm_small: 3.6, tree_cottonwood: 13, tree_yucca_a: 5.2, tree_yucca_b: 3.8 }[kind] || 5.4, h = H * s;
 		const lump = (y0, high, w, tone) => {
 			const top = L.vert([x, y0 + high, z], [0, 1, 0], [sh, tone]), bot = L.vert([x, y0, z], [0, -1, 0], [sh * 0.6, tone]);
-			const ring = [0, 1, 2, 3, 4].map((q) => { const a = q * 1.2566 + k; return L.vert([x + Math.cos(a) * w, y0 + high * 0.5, z + Math.sin(a) * w], [Math.cos(a) * 0.9, 0.4, Math.sin(a) * 0.9], [sh, tone]); });
-			for (let q = 0; q < 5; q++) { L.tri(top, ring[q], ring[(q + 1) % 5]); L.tri(bot, ring[(q + 1) % 5], ring[q]); }
+			const ring = [0, 1, 2, 3].map((q) => { const a = q * Math.PI / 2 + k; return L.vert([x + Math.cos(a) * w, y0 + high * 0.5, z + Math.sin(a) * w], [Math.cos(a) * 0.9, 0.4, Math.sin(a) * 0.9], [sh, tone]); });
+			for (let q = 0; q < 4; q++) { L.tri(top, ring[q], ring[(q + 1) % 4]); L.tri(bot, ring[(q + 1) % 4], ring[q]); }
 		};
 		if (!palm) return lump(y + h * 0.42, h * 0.62, (kind === 'tree_cottonwood' ? 4.6 : kind.startsWith('tree_yucca') ? 1.3 : 3.0) * s * g, 0.12);
 		const w = kind === 'tree_palm_date' ? 0.34 : 0.2;

@@ -90,6 +90,7 @@ func setup(map: Dictionary) -> void:
 		_beyond(_prefabs.backdrop)
 	for kind in PARKED:
 		_prefabs["car_" + kind] = Vehicles.plain(kind)
+		_prefabs["car_%s~far" % kind] = Vehicles.plain(kind, true)
 
 
 ## The land past the edge of the map. Its shader draws it nearer than it is, so it is never to be left out for being far away.
@@ -257,7 +258,14 @@ static func _hide(mmi: MultiMeshInstance3D, at: Vector3, on: bool) -> void:
 	for i in data.size() / 16:
 		var o := i * 16
 		if absf(data[o + 3] - at.x) < 0.3 and absf(data[o + 11] - at.z) < 0.3:
-			mmi.multimesh.set_instance_transform(i, _placed(data, o) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+			_move(mmi, i, _placed(data, o) if on else Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at - Vector3(0, 20, 0)))
+
+
+## Moves one of many, and its simpler version with it.
+static func _move(mmi: MultiMeshInstance3D, i: int, to: Transform3D) -> void:
+	mmi.multimesh.set_instance_transform(i, to)
+	if mmi.has_meta("far"):
+		(mmi.get_meta("far") as MultiMesh).set_instance_transform(i, to)
 
 
 ## The parked cars near the eye are drawn in full, by CarView, and taken out of their square meanwhile.
@@ -294,10 +302,10 @@ func _parked() -> void:
 					now[id] = _close_up[id]
 					continue
 				now[id] = [kind, _placed(data, o), Color(data[o + 12], data[o + 13], data[o + 14], data[o + 15])]
-				mmi.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), now[id][1].origin - Vector3(0, 20, 0)))
+				_move(mmi, i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), now[id][1].origin - Vector3(0, 20, 0)))
 	for id: Array in _close_up:
 		if not now.has(id) and _near.get(id[0]) is Node3D:
-			(_near[id[0]].get_node("car_" + id[1]) as MultiMeshInstance3D).multimesh.set_instance_transform(id[2], _close_up[id][1])
+			_move(_near[id[0]].get_node("car_" + id[1]), id[2], _close_up[id][1])
 	_close_up = now
 	CarView.parked = now.values()
 
@@ -642,6 +650,7 @@ func _near_node(k: Vector2i) -> Node3D:
 			var mm2 := _many(plain, data)
 			var off := MultiMeshInstance3D.new()
 			off.multimesh = mm2
+			mmi.set_meta("far", mm2)
 			off.visibility_range_begin = PLAINER[clampi(GameState.g_detail, 0, PLAINER.size() - 1)]
 			mmi.visibility_range_end = off.visibility_range_begin
 			if REACH.has(name):
@@ -669,6 +678,9 @@ func _near_node(k: Vector2i) -> Node3D:
 					_hide(mmi, h[1], false)
 		if name.begins_with("light_") or name == "line_arm":
 			mmi.layers = LAMP_LAYER
+			if plain != null:
+				for c: MultiMeshInstance3D in root.get_children().slice(-2 if GameState.g_detail < 2 else -1):
+					c.layers = LAMP_LAYER
 		root.add_child(mmi)
 	root.set_meta("labels", f.head.get("labels", []))
 	var lamps := Node3D.new()
