@@ -66,6 +66,6 @@ don't get too attached to your career, although a newer version is meant to keep
 - Leave a call half done and you pick it up where you left it, in nearly every trade. The firefighter's calls start over, and
   the dispatcher comes back to a quiet desk. When you play together, only the host picks theirs up halfway
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car
-- On a long bus trip, a car squeezing past can nudge your bus on from its stop, and now and then two drivers end up nose to nose at a stop sign and block the corner
+- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose and block the corner. Backing up a little should let the car go on
 - The Mac version is made for Intel Macs too, but it hasn't been tried on one
 - It hasn't been tried on a computer with 8 GB of memory, and may be too much for one
