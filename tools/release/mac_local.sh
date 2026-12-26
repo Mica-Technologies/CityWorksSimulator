@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# The way out when GitHub has no Mac free: packages the Mac build of a release run on a Mac at hand, and publishes the
-# run with it. Only for a Mac with Apple silicon, Node 24 and `gh` signed in. See docs/releasing.md.
+# The way out when GitHub has no Mac free: the run publishes its Windows and Linux files without the Mac's, and this makes
+# those on a Mac at hand and adds them to the release. Only for a Mac with Apple silicon, Node 24 and `gh` signed in. See
+# docs/releasing.md.
 #
-#   tools/release/mac_local.sh <run id>             does all but publish, and says what it would publish
-#   tools/release/mac_local.sh <run id> --publish   publishes, with what the first left ready or from the start
+#   tools/release/mac_local.sh <run id>             makes and checks the Mac files, and says what it would do with them
+#   tools/release/mac_local.sh <run id> --publish   adds them, made already or not
 #   --install                                       also installs the .pkg into /Applications, twice, as the workflow
 #                                                   does. It asks for your password. Without it the .pkg is only unpacked
 #                                                   and the game inside it started.
 #
-# Nothing of the workflow is written down again here. The steps are read from the workflow as it was at the run's own
-# commit, by name, and run in a fresh checkout of that commit: .tmp/release/<run id>/src.
+# How they are made is not written down again here. The steps are read from the workflow as it was at the run's own
+# commit, by name, and run in a fresh checkout of that commit: .tmp/release/<run id>/src. The 12 files of the release are
+# not fetched or sent again: GitHub knows the checksum of each.
 set -euo pipefail
 die() { echo "mac_local: $*" >&2; exit 1; }
 run="" publish="" install=""
@@ -25,7 +27,7 @@ done
 [ "$(uname -s) $(uname -m)" = "Darwin arm64" ] || die "this needs a Mac with Apple silicon"
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-export GH_REPO GITHUB_REPOSITORY GITHUB_SHA TAG VERSION KIND TARGET=macos-universal RUNNER_OS=macOS GITHUB_STEP_SUMMARY=/dev/null
+export GH_REPO GITHUB_REPOSITORY GITHUB_SHA TAG VERSION TARGET=macos-universal RUNNER_OS=macOS GITHUB_STEP_SUMMARY=/dev/null
 GH_REPO="$(cd "$root" && gh repo view --json nameWithOwner --jq .nameWithOwner)"
 GITHUB_REPOSITORY="$GH_REPO"
 api="repos/$GH_REPO/actions"
@@ -41,9 +43,39 @@ job() { awk -F'\t' -v n="$1" -v c="$2" '$2 == n { print $c }' <<<"$jobs"; }
 log="$(gh api --allow-escape-sequences "$api/jobs/$(job 'Choose the version' 1)/logs")"
 VERSION="$(sed -nE 's/^[^ ]+ Building ([0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+\.g[0-9a-f]+)?)[[:space:]]*$/\1/p' <<<"$log" | sort -u)"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+\.g[0-9a-f]+)?$ ]] || die "the run does not say which version it is: '$VERSION'"
-TAG="v$VERSION" KIND=release
-[[ "$VERSION" != *-pre.* ]] || KIND=pre-release
-echo "Run $run: $TAG ($KIND), commit $GITHUB_SHA"
+TAG="v$VERSION" name="CityWorksSimulator-$VERSION"
+echo "Run $run: $TAG, commit $GITHUB_SHA"
+
+rest="$(for t in linux-arm64.AppImage linux-arm64.deb linux-arm64.rpm linux-arm64.tar.gz linux-x64.AppImage linux-x64.deb linux-x64.rpm \
+  linux-x64.tar.gz windows-arm64-setup.exe windows-arm64.zip windows-x64-setup.exe windows-x64.zip; do echo "$name-$t"; done)"
+macs="$name-$TARGET.dmg
+$name-$TARGET.pkg"
+
+# "<checksum>  <name>" of every file that the release has now, as GitHub reckoned it.
+assets() {
+  gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | select(.state == "uploaded") | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | LC_ALL=C sort -k2
+}
+
+# What can never come right stops this at once. What may come right in a while stops only --publish.
+not_yet=""
+if said="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>&1)"; then
+  [ "$said" = false ] || not_yet="the release is still a draft: the run is not through with it"
+  now="$(gh release view "$TAG" --json assets --jq '.assets[].name' | LC_ALL=C sort)"
+  ! grep -q -- '-macos-' <<<"$now" || die "nothing to do: $TAG has its Mac files already: $(grep -- '-macos-' <<<"$now" | tr '\n' ' ')"
+  at="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+  [ "$at" = "$GITHUB_SHA" ] || die "$TAG is for another commit: $at, and the run was for $GITHUB_SHA"
+  [ -n "$not_yet" ] || [ "$now" = "$(LC_ALL=C sort <<<"$rest
+SHA256SUMS.txt")" ] || die "$TAG does not have the 12 Windows and Linux files and their checksums, and nothing else: $now"
+elif [[ "$said" == *"release not found"* ]]; then
+  not_yet="there is no release $TAG. The run makes it, once its tests and its Windows and Linux packages have passed"
+else
+  die "could not ask for the release: $said"
+fi
+if [ "$(gh api "$api/runs/$run" --jq .status)" != completed ]; then not_yet="the run is still going, and may make the Mac files itself"; fi
+[ -z "$publish" ] || [ -z "$not_yet" ] || die "not published: $not_yet"
+if [ "$(job "$mac" 4)" != 0 ] && [ "$(job "$mac" 3)" = failure ]; then
+  echo "WARNING: GitHub had a Mac for this run, and the job failed on it. Read its log before you publish what passes here." >&2
+fi
 
 # Runs a step of the workflow by its name, as GitHub does.
 step() {
@@ -87,64 +119,58 @@ if [ -z "$publish" ] || [ -n "$install" ] || [ ! -f "$work/ready" ]; then
     rm -rf "$work/pkg"
   fi
 
-  # ---- as "Publish", up to the tag
-  for t in windows-x64 windows-arm64 linux-x64 linux-arm64; do
-    if [ "$(job "Check and package ($t)" 3)" != success ]; then
-      echo "The Mac packages are good. The run has no $t yet, so there is nothing to publish: start this again later."
-      ls -l "$src/export/packages"
-      exit 0
-    fi
-  done
-  echo "==> Take the other packages: 3.4 GB, so some minutes"
-  pids=()
-  for t in windows-x64 windows-arm64 linux-x64 linux-arm64; do
-    gh run download "$run" -n "package-$t" -D "$work/take/$t" &
-    pids+=($!)
-  done
-  for p in "${pids[@]}"; do wait "$p" || die "a package could not be fetched: start this again"; done
-  mkdir "$src/out"
-  mv "$work"/take/*/* "$src/export/packages"/* "$src/out/"
-  step "Write the checksums and the notes"
+  mkdir "$work/new"
+  mv "$made.dmg" "$made.pkg" "$work/new/"
+  (cd "$work/new" && sha256sum "$name-$TARGET".* > "$work/new.sums")
   touch "$work/ready"
 fi
+(cd "$work/new" && sha256sum --quiet -c "$work/new.sums") || die "a Mac file has changed since it was made"
 
-(cd "$src/out" && sha256sum --quiet -c SHA256SUMS.txt) || die "a file has changed since its checksum was written"
-want="$(for t in windows-x64:-setup.exe windows-x64:.zip windows-arm64:-setup.exe windows-arm64:.zip macos-universal:.dmg macos-universal:.pkg \
-  linux-x64:.deb linux-x64:.rpm linux-x64:.AppImage linux-x64:.tar.gz linux-arm64:.deb linux-arm64:.rpm linux-arm64:.AppImage linux-arm64:.tar.gz; do
-  echo "CityWorksSimulator-$VERSION-${t%%:*}${t#*:}"; done; echo SHA256SUMS.txt)"
-[ "$(ls "$src/out" | sort)" = "$(sort <<<"$want")" ] || die "these are not the 14 packages and their checksums: $(ls "$src/out")"
-
-# Whether the run itself is as good as one that would have published: everything passed but the Mac that never came.
-no=""
-[ "$(gh api "$api/runs/$run" --jq .status)" = completed ] || no="$no
-  the run is still going, and may publish by itself"
-[ "$(job 'Test / Build & Test' 3)" = success ] || no="$no
-  the tests did not pass in it, or it was a dry run"
-[ "$(job "$mac" 3) $(job "$mac" 4)" = "cancelled 0" ] || no="$no
-  its Mac job is '$(job "$mac" 3)' with $(job "$mac" 4) steps: this is only for one that never got a Mac"
-bad="$(awk -F'\t' -v m="$mac" '$2 != m && $2 != "Publish" && $3 != "success" { print "\n  " $2 ": " $3 }' <<<"$jobs")"
-no="$no$bad"
-if said="$(gh release view "$TAG" --json url --jq .url 2>&1)"; then no="$no
-  there is a release already: $said"
-elif [[ "$said" != *"release not found"* ]]; then no="$no
-  could not find out whether there is a release: $said"; fi
-[ -z "$(git -C "$src" ls-remote origin "refs/tags/$TAG")" ] || no="$no
-  the tag $TAG is there already"
-
-if [ -z "$publish" ]; then
-  echo "Would tag $GITHUB_SHA as $TAG, and publish it as a $KIND with these files and notes:"
-  ls -l "$src/out"
-  cat "$src/notes.md"
-  [ -z "$no" ] && echo "All is ready. To publish: $0 $run --publish" || echo "Not now, though:$no"
+if [ -n "$not_yet" ]; then
+  echo "The Mac files are good:"
+  cat "$work/new.sums"
+  echo "Not to be published now, though: $not_yet"
   exit 0
 fi
-[ -z "$no" ] || die "not published:$no"
-step "Tag it"
-# From here on a stop of any kind takes the draft and the tag away again.
-trap 'step "Take back a release that was not finished"' EXIT
+
+# ---- the checksums: the release's own 12 lines, which have to be true of the files that are there, and two more
+rm -rf "$work/old" "$work/sums"
+mkdir "$work/old" "$work/sums"
+gh release download "$TAG" -p SHA256SUMS.txt -D "$work/old"
+LC_ALL=C sort -k2 "$work/old/SHA256SUMS.txt" > "$work/12"
+[ "$(cut -c67- "$work/12")" = "$rest" ] || die "the release's SHA256SUMS.txt does not list its 12 files"
+there="$(assets)"
+diff "$work/12" <(grep -v '  SHA256SUMS.txt$' <<<"$there") || die "a file of the release is not the one in its SHA256SUMS.txt"
+cat "$work/12" "$work/new.sums" | LC_ALL=C sort -k2 > "$work/sums/SHA256SUMS.txt"
+
+# ---- the notes, without the line that says the Mac files are to come, and the empty one after it
+gh release view "$TAG" --json body --jq .body | tr -d '\r' > "$work/old/notes.md"
+awk '/<!-- mac-later -->/ { skip = 1; next } skip && !NF { skip = 0; next } { skip = 0; print }' "$work/old/notes.md" > "$work/notes.md"
+
+if [ -z "$publish" ]; then
+  echo "Would add these to $TAG:"
+  ls -l "$work/new"
+  echo "and put this in place of its SHA256SUMS.txt:"
+  cat "$work/sums/SHA256SUMS.txt"
+  echo "and change its notes like this:"
+  diff "$work/old/notes.md" "$work/notes.md" || true
+  echo "To do it: $0 $run --publish"
+  exit 0
+fi
+
+# Until all of it is done, a stop of any kind puts the release back as it was.
+undo() {
+  echo "mac_local: stopped halfway: putting the release back as it was" >&2
+  while read -r f; do gh release delete-asset "$TAG" "$f" --yes 2>/dev/null || true; done <<<"$macs"
+  gh release upload "$TAG" "$work/old/SHA256SUMS.txt" --clobber
+  gh release edit "$TAG" --notes-file "$work/old/notes.md"
+}
+trap undo EXIT
 trap 'exit 130' INT TERM HUP
-step "Create the draft"
-step "Upload and verify the files"
-step "Publish the release"
+upload() { (cd "$src" && bash .github/scripts/upload-release-assets.sh "$TAG" "$@"); }
+upload "$work/new"/*
+upload "$work/sums/SHA256SUMS.txt"
+diff "$work/sums/SHA256SUMS.txt" <(assets | grep -v '  SHA256SUMS.txt$') || die "what is on the release is not what it should be"
+gh release edit "$TAG" --notes-file "$work/notes.md"
 trap - EXIT
 gh release view "$TAG" --json url,isPrerelease,isDraft,assets --jq '"\(.url)  pre-release: \(.isPrerelease), draft: \(.isDraft), \(.assets | length) files"'

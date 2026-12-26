@@ -13,7 +13,8 @@
 # tests, so it can be used while a test is failing. The installers are at the foot of the run's page.
 #
 # Order: test, build every platform, start each build on a machine of its own kind, and only then tag
-# and publish. A build that fails anywhere leaves no tag and no release behind.
+# and publish. A build that fails anywhere leaves no tag and no release behind. The one exception is the Mac
+# package: without it the rest is published, and the notes say that the Mac files are still to come.
 name: Build Release/Pre-Release
 
 on:
@@ -162,10 +163,6 @@ jobs:
           - { target: windows-arm64, os: windows-11-arm }
           - { target: linux-x64, os: ubuntu-latest }
           - { target: linux-arm64, os: ubuntu-24.04-arm }
-          # When GitHub has no Mac free for 15 minutes this ends as cancelled, with no steps. "Re-run failed jobs"
-          # goes on from there, and publishes: see docs/releasing.md. No other label helps, they all run short.
-          # For Apple silicon and Intel in one. This runner starts it as Apple silicon: the Intel half is not tried.
-          - { target: macos-universal, os: macos-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -174,7 +171,7 @@ jobs:
     env:
       TARGET: ${{ matrix.target }}
       VERSION: ${{ needs.version.outputs.version }}
-    steps:
+    steps: &package
       - name: Checkout code
         uses: actions/checkout@v7
 
@@ -186,7 +183,7 @@ jobs:
       - name: Take the build
         uses: actions/download-artifact@v8
         with:
-          name: build-${{ matrix.target }}
+          name: build-${{ env.TARGET }}
           path: packed
 
       - name: Unpack it
@@ -236,17 +233,39 @@ jobs:
       - name: Hand over the package
         uses: actions/upload-artifact@v7
         with:
-          name: package-${{ matrix.target }}
+          name: package-${{ env.TARGET }}
           path: export/packages/
           compression-level: 0
           retention-days: 7
           overwrite: true
 
-  # Only after everything above has passed, the tests too. The one job that may write to the repository.
+  # The same steps on a Mac, as a job of its own: GitHub often has none free, and after 15 minutes this ends as
+  # cancelled, with no steps. The rest is published without it, and tools/release/mac_local.sh adds the Mac files
+  # later: see docs/releasing.md. No other label helps, they all run short.
+  # For Apple silicon and Intel in one. This runner starts it as Apple silicon: the Intel half is not tried.
+  package-mac:
+    name: Check and package (macos-universal)
+    needs: [version, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: macos-universal
+      VERSION: ${{ needs.version.outputs.version }}
+    steps: *package
+
+  # Only after the tests and every Windows and Linux package have passed. It waits for the Mac job too, but goes on
+  # without it when that fails or never gets a Mac. !cancelled() is about the whole run: stop that, and nothing is
+  # published. The one job that may write to the repository.
   publish:
     name: Publish
-    needs: [version, test, package]
-    if: ${{ inputs.kind != 'dry-run' }}
+    needs: [version, test, package, package-mac]
+    if: >-
+      ${{ !cancelled() && inputs.kind != 'dry-run' && needs.version.result == 'success' &&
+      needs.test.result == 'success' && needs.package.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -256,6 +275,7 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
       KIND: ${{ inputs.kind }}
+      MAC: ${{ needs.package-mac.result }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -272,6 +292,15 @@ jobs:
       - name: Write the checksums and the notes
         run: |
           set -euo pipefail
+          # All 14, or the 12 without the Mac's. Any other number is a mistake.
+          # An earlier attempt of this run may have left Mac files behind: they count only if its job passed now.
+          if [ "$MAC" = "success" ]; then want=2; else want=0; rm -f out/*-macos-universal.*; fi
+          macs=$(find out -name '*-macos-universal.*' | wc -l)
+          if [ "$macs" -ne "$want" ] || [ "$(find out -type f | wc -l)" -ne $((12 + want)) ]; then
+            echo "::error::The Mac job was $MAC, and these are not the packages to publish then"
+            ls -l out
+            exit 1
+          fi
           (cd out && sha256sum CityWorksSimulator* > SHA256SUMS.txt && cat SHA256SUMS.txt)
           cat > notes.md <<NOTES
           ## Which file do I download?
@@ -300,6 +329,12 @@ jobs:
           NOTES
           if [ "$KIND" != "release" ]; then
             printf '\nThis is a pre-release: a look at work in progress, and not guaranteed to be stable.\n' >> notes.md
+          fi
+          # mac_local.sh takes this line out again, and knows it by the comment.
+          if [ "$want" -eq 0 ]; then
+            { echo '**The Mac files are still to come.** The Windows and Linux files are all here. <!-- mac-later -->'; echo; cat notes.md; } > with-line.md
+            mv with-line.md notes.md
+            echo "::warning::Published without the Mac files. Add them with tools/release/mac_local.sh, see docs/releasing.md"
           fi
 
       # As in the mod template: an empty draft, then every file uploaded and checked one at a time, and
