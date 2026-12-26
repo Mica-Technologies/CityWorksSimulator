@@ -2,7 +2,7 @@ extends Node
 ## No two cars in one place, anywhere: the traffic of the city by itself, without a window or the city around it.
 ##   godot --headless --path game res://scenes/pass_test.tscn -- --test
 ## Downtown for minutes on several seeds, and streets where something stands in the way (a wreck, a parked truck, a tow
-## scene) and cars from both ends have to get by. --only=downtown or blocked, --seeds=, --minutes=, --say lists each.
+## scene) and cars from both ends have to get by. --only=downtown, blocked or corner, --seeds=, --minutes=, --say lists each.
 
 var fails := 0
 var checks := 0
@@ -37,6 +37,8 @@ func _ready() -> void:
 		_downtown()
 	if only in ["", "blocked"]:
 		_blocked()
+	if only in ["", "corner"]:
+		_corner()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -160,3 +162,66 @@ func _blocked() -> void:
 					print("     ", b)
 			check(watch.bad.is_empty(), "%s: %d times %s" % [name_, watch.bad.size(), watch.bad.slice(0, 4)])
 			check(through[0] > 5 and through[1] > 5, "%s: both ways get by: %s" % [name_, through])
+
+
+## A bus stands at a corner without a signal, and whoever goes round it has the other side of the street right from that corner
+## on. Nobody starts while somebody is on the way in there, and nobody is let in while somebody is round it.
+func _corner() -> void:
+	var tried := 0
+	var bad := []
+	for i in net.lanes.size():
+		if tried >= 20:
+			break
+		var l := traffic.lane(i)
+		if l.site != null or l.length < 80.0 or int(net.edges[l.edge].n) > 1 or l.left >= 0 or l.right >= 0 or net.edges[l.edge].get("oneway", false) or net.nodes[l.to].legs.size() != 4:
+			continue
+		var on := l.next.filter(func(w: Dictionary) -> bool: return w.mv == "T")
+		if on.size() != 1:
+			continue
+		# The lane the other way, and one that leads into it.
+		var o: Traffic.Lane = null
+		var from: Traffic.Lane = null
+		var way := -1
+		for id: int in traffic._into[l.to]:
+			var f := traffic.lane(id)
+			for k in f.next.size():
+				if f.next[k].mv == "T" and traffic.lane(f.next[k].to).edge == l.edge:
+					from = f
+					way = k
+					o = traffic.lane(f.next[k].to)
+		if o == null:
+			continue
+		tried += 1
+		var tell := func(what: String, ok: bool) -> void:
+			if not ok:
+				bad.append("lane %d: %s" % [i, what])
+		for k in 4:
+			traffic.clear()
+			traffic.obstacles = []
+			for j in 5:
+				var at: Array = Traffic.along(l.pts, l.cum, l.length - 0.5 - j * 2.45)
+				traffic.obstacles.append([at[0], 1.35, true])
+			var c := traffic.add_car(l.id, l.length - 16.0, 0, 0.0)
+			var a: Traffic.Car = null
+			if k == 1:
+				a = traffic.add_car(o.id, 1.0, 0, 0.0)
+			elif k == 2:
+				a = traffic.add_car(from.id, from.length - 0.5, way, 5.0)
+				for n in 45:
+					if a.link.is_empty():
+						traffic._move(a, traffic.cars.find(a))
+				if a.link.is_empty():
+					continue
+				a.v = 0.0
+			var goes := traffic.take(c, l, -3.0, traffic._reach(c, l))
+			if k == 0:
+				tell.call("it goes round when nobody is there", goes)
+			elif k < 3:
+				tell.call("it waits for one who %s" % ["stands where the street begins", "is still in the junction"][k - 1], not goes)
+			else:
+				a = traffic.add_car(from.id, from.length - 4.0, way, 0.0)
+				tell.call("and nobody is let in while it is out there", goes and traffic._full(from.next[way], a))
+	traffic.clear()
+	traffic.obstacles = []
+	check(tried > 5 and bad.is_empty(), "round a bus at a corner, one way at a time: %d corners, %d times: %s" % [tried, bad.size(), bad.slice(0, 4)])
+	print("  round a bus at a corner: %d corners" % tried)

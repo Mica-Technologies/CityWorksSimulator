@@ -135,7 +135,7 @@ func _drawn(plan: Array[Callable]) -> ArrayMesh:
 	if _hurry:
 		_draw_all(plan, out)
 	else:
-		_task = WorkerThreadPool.add_task(_draw_all.bind(plan, out))
+		_task = WorkerThreadPool.add_task(First.of("signal", _draw_all.bind(plan, out)))
 		_waits = true
 		await _go_on
 	var m := ArrayMesh.new()

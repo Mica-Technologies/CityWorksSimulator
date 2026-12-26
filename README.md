@@ -8,7 +8,8 @@ Nothing is a quick-time event. A signal cabinet is a circuit you can put a meter
 patient gets better or worse by what you do. New to a trade, or stuck? Press H on any job and you'll be walked through it:
 what to do next, why, and a ring around the spot. Or leave it off and work it out yourself.
 
-The game isn't finished, and there's no release yet. You can [run it from source](#run-it-from-source) today.
+The game isn't finished, but there's a first pre-release to try: [get it here](#get-it), or
+[run it from source](#run-it-from-source).
 [Where things stand](docs/roadmap.md) says what works, what doesn't and what comes next.
 
 Everybody and everything in it is invented: the city, the companies, the makes and models. It's a game, not training. Never
@@ -109,10 +110,10 @@ Nobody has run it on a modest computer yet, so this is part measurement and part
 
 [docs/performance.md](docs/performance.md) has all the numbers and how to take your own.
 
-## Which file to download
+## Get it
 
-There's nothing to download yet. Once there's a release, take this from the
-[releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases):
+Go to the [releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases), open the newest one
+and take the file for your computer from its Assets. For now they're all pre-releases, on the way to version 0.1.0:
 
 | Your computer | File |
 |---|---|
@@ -122,8 +123,14 @@ There's nothing to download yet. Once there's a release, take this from the
 | Fedora, openSUSE | `-linux-x64.rpm` |
 | Steam Deck, or any other Linux | `-linux-x64.AppImage` |
 
-Intel Macs are untested: the Mac file is made for them too, but nobody has played it on one. Windows and macOS warn you at
-the first start, and [releasing](docs/releasing.md#what-is-not-signed) says what to choose.
+The builds aren't signed with a paid certificate, so Windows and macOS stop you at the first start. On Windows choose **More
+info**, then **Run anyway**. On a Mac try to open it once, then go to **System Settings, Privacy & Security** and choose
+**Open Anyway**. An `.AppImage` has to be allowed to run first (`chmod +x`).
+[Releasing](docs/releasing.md#what-is-not-signed) has more about it.
+
+To upgrade, run the newer installer over the old version. Your career and settings are kept.
+
+Intel Macs are untested: the Mac file is made for them too, but nobody has played it on one.
 
 ## Run it from source
 
@@ -212,13 +219,13 @@ If others can't find the host, let the game through the host's firewall on priva
 
 ## Not done yet
 
-- There is no release to download.
+- There are only pre-releases to download, and they have rough edges.
 - Nobody has tried it on an Intel Mac.
 - Some of the newest work has only been tested without a window, and playing together hasn't been tried on two real computers.
 - A call you leave half done starts over for the firefighter, and for anybody who joins somebody else's game. The dispatcher's
   open calls are gone when you come back. In the other trades you pick up where you left off, and your career is always kept.
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car.
-- On a long bus trip, a car squeezing past can nudge your bus on from its stop, and now and then two drivers end up nose to nose at a stop sign and block the corner.
+- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose and block the corner. Backing up a little should let the car go on.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
 
 [docs/roadmap.md](docs/roadmap.md) has the whole list.
