@@ -418,6 +418,10 @@ export default {
 	style: 'southwest',
 	makePlan, districtAt, landAt, damp, ridge, hill,
 	waters: [HARBOR, ...WASHES],
+	// The height of the water past the edge of the map, south of the harbor.
+	sea: SEA,
+	// No shop drives at two places beside the railroad, where the warning signs stand.
+	clear: [{ at: [-736, 802], r: 14 }, { at: add(warp([-767, 4560]), [0, -17]), r: 14 }],
 	freeway: { path: FREEWAY, half: FWY_HALF, name: 'Smoketree Freeway' },
 	rail: { path: RAIL, name: 'Saltpan & Harbor' },
 	spurs: [{ path: SPUR, name: 'Wharf spur', cars: [[700, 'flat', 'flat', 'flat', 'flat', 'boxcar'], [1300, 'tank', 'tank', 'hopper', 'hopper'], [2100, 'flat', 'flat', 'flat', 'boxcar', 'boxcar'], [2900, 'hopper', 'hopper', 'flat', 'flat']] }],
@@ -439,6 +443,10 @@ export default {
 		{ id: 'A', name: 'Acequia Substation', near: [-1700, 300] },
 		{ id: 'C', name: 'Candela Substation', near: [2200, 600] },
 		{ id: 'R', name: 'Moonrise Substation', near: [3300, 2300] },
+		// Hotels take a lot of power: the corridor has five.
+		{ id: 'E', name: 'Encore Substation', near: [3200, 1100] },
+		{ id: 'K', name: 'Switchback Substation', near: [1850, 1900] },
+		{ id: 'L', name: 'Lantern Substation', near: [2350, 3500] },
 		{ id: 'F', name: 'Foothill Substation', near: [5000, 1500] },
 		{ id: 'B', name: 'Borax Wells Substation', near: [-200, -4300] },
 	],
@@ -457,6 +465,8 @@ export default {
 		'Signal 1': 'signals', 'Signal 2': 'signals', 'Line 5': 'power', 'Line 7': 'power', 'Water 1': 'water', 'Water 2': 'water', 'Road 1': 'dpw', 'Road 2': 'dpw', 'Paving 1': 'paving', 'Sanitation 1': 'dpw', 'Sanitation 2': 'dpw',
 		'Radio 1': 'headquarters', 'Cell 1': 'cell', 'Cell 2': 'cell', 'Tow 1': 'tow', 'Tow 2': 'tow', 'Safety 1': 'life', 'Safety 2': 'life', 'Medic 1': 'station_4', 'Medic 2': 'hospital', 'Medic 3': 'station_3',
 	},
+	// Carts in the alleys of the old city, a third one for yard waste, and dumpsters behind the shops.
+	trash: { alleys: true, carts: ['trash', 'recycling', 'green'], malls: true },
 	yours: { Engine: 'Engine 4', Medic: 'Medic 1', Signal: 'Signal 1' },
 	livery: { bus: ['#f3ead6', '#2c6e73', '#d9772b'], police: ['#7a2e1d', '#e0b45a', '#2b2320'], ambulance: ['#d9572b', '#2c6e73'], engine: '#c8641e' },
 	signStreets: ['Main St', 'Salina Ave', 'Molino Rd', 'Candela Mile'],
