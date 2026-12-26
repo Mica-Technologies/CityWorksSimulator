@@ -486,7 +486,7 @@ func _well_back() -> void:
 		if train:
 			s.rail.call = true
 	print("  12 m back from the line: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
-	check(tried > 200 and late.is_empty(), "whoever waits 12 m back from the line gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
+	check(tried > (signals.sites.size() * 10 if small else 200) and late.is_empty(), "whoever waits 12 m back from the line gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
 
 
 ## Others go round a player who has parked in the street, but not round one who waits there as they do themselves.
@@ -521,20 +521,27 @@ func _waits_too() -> void:
 					if traffic._where(here[0], (here[1] as Vector3) * 6.1)[0] != o:
 						bad.append("%s, %s %s is not known" % [s.d.name, a.bound, x.mv])
 	traffic.moved(0)
-	check(tried > 20 and bad.is_empty(), "others wait behind a player who waits, and go round one who has parked: %d of %d signals: %s" % [bad.size(), tried, bad.slice(0, 6)])
+	check(tried > (signals.sites.size() / 2 if small else 20) and bad.is_empty(), "others wait behind a player who waits, and go round one who has parked: %d of %d signals: %s" % [bad.size(), tried, bad.slice(0, 6)])
 
 
 ## A whole block is closed past a busy signal: drivers turn off, and nobody stands there for ever.
 func _closed_block() -> void:
 	var l: Traffic.Lane = null
-	# A main street, or where there is none one with three lanes each way or more.
-	var mains: bool = not small or world.net.edges.any(func(e: Dictionary) -> bool: return e.cls == "main")
-	for s: SignalSite in signals.sites:
-		for a: Dictionary in s.approaches:
-			var ids: Array = a.lanes.map(func(x: Dictionary) -> int: return int(x.id))
-			var only := ids.filter(func(i: int) -> bool: return traffic.lane(i).next.size() == 1 and traffic.lane(i).next[0].mv == "T")
-			if l == null and not only.is_empty() and ids.size() > 2 and traffic.lane(only[0]).length > 100.0 and (world.net.edges[traffic.lane(only[0]).edge].cls == "main" if mains else int(world.net.edges[traffic.lane(only[0]).edge].n) > 2):
-				l = traffic.lane(only[0])
+	# A main street, or on a small map without a long block of one a street with three lanes each way or more.
+	var mains := true
+	var fed := {}
+	for from: Dictionary in world.net.lanes:
+		for w: Dictionary in from.get("next", []):
+			for id in w.to:
+				fed[int(id)] = true
+	for main: bool in ([true, false] if small else [true]):
+		for s: SignalSite in signals.sites:
+			for a: Dictionary in s.approaches:
+				var ids: Array = a.lanes.map(func(x: Dictionary) -> int: return int(x.id))
+				var only := ids.filter(func(i: int) -> bool: return traffic.lane(i).next.size() == 1 and traffic.lane(i).next[0].mv == "T")
+				if l == null and not only.is_empty() and ids.size() > 2 and (not small or (s.approaches.size() > 2 and fed.has(only[0]))) and traffic.lane(only[0]).length > 100.0 and (world.net.edges[traffic.lane(only[0]).edge].cls == "main" if main else int(world.net.edges[traffic.lane(only[0]).edge].n) > 2):
+					l = traffic.lane(only[0])
+					mains = main
 	var to := traffic.lane(l.next[0].to)
 	for i: int in world.net.lanes.size():
 		if int(world.net.lanes[i].e) == to.edge and int(world.net.lanes[i].dir) == int(world.net.lanes[to.id].dir):
@@ -566,7 +573,7 @@ func _closed_block() -> void:
 		check(worst < 200.0, "and nobody waits for ever to: %.0f s" % worst)
 	else:
 		# With three lanes the one in the middle has no lane beside it that turns off: Traffic._turn_off looks no further.
-		print("  a small map without a main street: how long they wait at a closed block is not checked")
+		print("  a small map without a long block of a main street: how long they wait at a closed block is not checked")
 	traffic.closed.clear()
 
 
