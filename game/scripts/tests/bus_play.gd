@@ -437,7 +437,7 @@ func _light() -> float:
 			return line if _stood < 2.5 or _crossing() and _stood < 20.0 else INF
 		"none":
 			# To the left on a street without either: those who come the other way go first.
-			if left and not w.lane.stops and w.left < 40.0 and _oncoming():
+			if left and not w.lane.stops and w.left < 40.0 and (_oncoming() or _stood < 40.0 and _may_come()):
 				return line
 			return line if w.lane.stops and (_stood < 1.5 or _crossing() and _stood < 40.0) else INF
 	return INF
@@ -459,6 +459,23 @@ func _oncoming() -> bool:
 	return game.main.traffic.cars.any(func(a: Traffic.Car) -> bool:
 		var to := b.global_basis.inverse() * (a.pos - b.global_position)
 		return a.dir.dot(-b.global_basis.z) < -0.6 and -to.z > 0.0 and -to.z < 75.0 and absf(to.x) < 16.0 and a.v > 1.0)
+
+
+## Somebody across who stands at the corner or in it, and would set off straight on just as the bus does.
+func _may_come() -> bool:
+	var l := c.watch.lane
+	var way := -c.bus.global_basis.z
+	for a: Traffic.Car in game.main.traffic.cars:
+		if a.dir.dot(way) > -0.6 or a.stopped > 20.0:
+			continue
+		if not a.link.is_empty():
+			if a.link.node == l.to and a.link.mv != "L":
+				return true
+			continue
+		var o: Traffic.Lane = game.main.traffic.lane(a.lane)
+		if o.to == l.to and o.length - a.s < 12.0 and a.want >= 0 and a.want < o.next.size() and o.next[a.want].mv != "L":
+			return true
+	return false
 
 
 func _crossing() -> bool:
