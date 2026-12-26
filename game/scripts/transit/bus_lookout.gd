@@ -86,6 +86,18 @@ func see(who: int, at: Vector3, v: Vector3, dir: Vector3, long: float, wide: flo
 			why = "ahead"
 
 
+## Whether somebody stands or drives right ahead, no farther off than `most` metres.
+func behind_somebody(most: float) -> bool:
+	var h := -bus.global_basis.z
+	var r := h.cross(Vector3.UP)
+	var nose := bus.global_transform * Vector3(0, 0, bus.rig.nose())
+	for c: Traffic.Car in traffic.cars:
+		var d := c.pos - nose
+		if d.dot(h) > 0.0 and d.dot(h) - c.length * 0.5 < most and absf(d.dot(r)) < BusRig.W + 0.6 and absf(d.y) < 4.0:
+			return true
+	return false
+
+
 ## Whether a gentle stop would not have done just now, through no fault of the driver.
 func forced() -> bool:
 	return _now - _when < KEEP

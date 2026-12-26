@@ -18,6 +18,7 @@ const PRETRIP := ["inspect", "short", "run", "full"]     # the others had their 
 const HOMEWARD := ["short", "run", "full"]              # their driver takes the bus back to the garage
 const LENGTH := {"short": 5, "run": 8, "late": 7, "detour": 8, "breakdown": 7}
 const FLEET := {"forty": 2114, "thirty": 1406}
+const JAM := 45.0                    # seconds of standing in a line of cars that belong to any trip
 const LONG_FAULT := 480.0            # seconds a mechanic takes to come out and fix it
 const TROUBLE := {
 	"door": ["The front door won't shut all the way.", "a door that won't shut"],
@@ -44,6 +45,7 @@ var _things: Array[Node3D] = []
 var _slow := 0.0
 var _off := 0.0
 var _was := -1
+var _stood := 0.0                    # how long it has been waiting in a line of cars
 var _called := -1                    # the last stop that was called out
 var _hint := ""                     # what the driver was last told about the way the bus stands at a stop
 
@@ -691,6 +693,7 @@ func _work(delta: float) -> void:
 			riders.raining = game.peds.raining
 		_follow(0.25)
 		_call_out()
+		wait_in_line(0.25)
 		_ask()
 		_show()
 	if p == "end":
@@ -899,6 +902,25 @@ func may_pass() -> bool:
 	if sheet == null or sheet.finished() or sheet.here() or sheet.next == 0 or sheet.next == sheet.list.size() - 1 or sheet.current().timepoint:
 		return false
 	return riders.waiting(sheet.next).is_empty() and riders.due_off(sheet.next).is_empty()
+
+
+## A driver can't help a jam: past the first while, standing behind others counts neither as late nor as slow work.
+func wait_in_line(delta: float) -> void:
+	if phase() != "run" or sheet.here() or bus.driver == null or bus.speed > 1.0 or bus.sys.parked or not bus.sys.shut():
+		_stood = 0.0
+		return
+	if bus.speed > 0.3 or not (lookout.behind_somebody(14.0) or watch.left < 14.0 and watch.light() == "R"):
+		return
+	_stood += delta
+	if _stood <= JAM:
+		return
+	sheet.excused += delta
+	var had := float(active.info.get("jam", 0.0))
+	active.info.jam = had + delta
+	if had == 0.0:
+		GameState.toast.emit("You're stuck in traffic. Dispatch can see it, and the wait doesn't count against you.", "info")
+	if int(active.info.jam / 60.0) > int(had / 60.0):
+		active.limit += 1
 
 
 ## The next stop is called out once the bus is on its way to it, when somebody is aboard to hear it.

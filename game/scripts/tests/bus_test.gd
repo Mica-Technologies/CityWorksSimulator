@@ -38,6 +38,7 @@ func _ready() -> void:
 	_at_the_line()
 	_whose_doing()
 	_where_it_stands()
+	_stuck()
 	await _shoved()
 	if net:
 		_ride()
@@ -379,6 +380,42 @@ func _whose_doing() -> void:
 		b.driver = null
 		b.queue_free()
 	peds.free()
+
+
+## Ten minutes behind a line of cars are not the driver's, but standing on an open road is.
+func _stuck() -> void:
+	if net == null:
+		return
+	for jam: bool in [true, false]:
+		var b := _bus("forty")
+		var c := BusTrade.new()
+		c.bus = b
+		c.sheet = _sheet()
+		c.sheet.arrive(0.0, 0.1)
+		c.sheet.depart(0.0)
+		c.watch = BusWatch.new()
+		c.watch.bus = b
+		c.lookout = BusLookout.new()
+		c.lookout.bus = b
+		c.lookout.traffic = Traffic.new()
+		var a := Traffic.Car.new()
+		a.pos = b.global_transform * Vector3(0, 0, b.rig.nose() - (6.0 if jam else 60.0))
+		c.lookout.traffic.cars.append(a)
+		c.active = {"kind": "late", "limit": 20, "deeds": [], "info": {"began": true, "hits": 0}}
+		for i in 2400:
+			c.wait_in_line(0.25)
+		while not c.sheet.finished():
+			c.sheet.arrive(float(c.sheet.current().t) + 590.0, 0.1)
+			c.sheet.depart(float(c.sheet.current().t) + 600.0)
+		var notes := []
+		c.sheet.mark(notes)
+		var late := notes.any(func(q: Array) -> bool: return int(q[0]) < 0 and "late at" in str(q[1]))
+		check(late != jam and (int(c.active.limit) > 27) == jam, "%s: %s, %d minutes allowed" % ["in a jam" if jam else "standing on an open road", notes, c.active.limit])
+		c.lookout.traffic.free()
+		c.free()
+		b.driver.free()
+		b.driver = null
+		b.queue_free()
 
 
 ## With the doors open where nobody can use them, the driver hears what is wrong.
