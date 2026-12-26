@@ -21,6 +21,7 @@ var _way: Array = []
 var _stood := 0.0
 var _rail := false
 var _went := {}
+var _clears := 0.0                   # seconds it has waited on green for the junction to clear
 var _yellow := 0.0                   # seconds it has seen this yellow
 var _drawn := 0                      # the drawn frame it is in, how many steps that has had, and how long the last one was
 var _steps := 0
@@ -411,6 +412,12 @@ func _light() -> float:
 		Officer.STOP: return line
 		Officer.GO: see = "G"
 		Officer.HOLD: see = "R" if left else "G"
+	# On a new green whoever is still on the way out from the street across goes first.
+	if see in ["G", "GA", "FY"] and b.speed < 1.0 and w.left > 0.0 and _clears < 15.0 and _still_out():
+		_clears += 1.0 / 60.0
+		return line
+	if see == "R":
+		_clears = 0.0
 	match see:
 		"R": return line
 		"Y":
@@ -424,6 +431,17 @@ func _light() -> float:
 		"none":
 			return line if w.lane.stops and (_stood < 1.5 or _crossing() and _stood < 40.0) else INF
 	return INF
+
+
+## Whether somebody from the street across is in the junction yet.
+func _still_out() -> bool:
+	var l := c.watch.lane
+	var way := -c.bus.global_basis.z
+	return game.main.traffic.cars.any(func(a: Traffic.Car) -> bool:
+		if a.link.is_empty() or a.link.node != l.to or a.link.mv == "R" or a.link.length - a.s < 1.0:
+			return false
+		var from: PackedVector3Array = a.link.pts
+		return absf((from[1] - from[0]).normalized().dot(way)) < 0.6)
 
 
 func _oncoming() -> bool:
