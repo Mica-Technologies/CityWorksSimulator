@@ -73,6 +73,7 @@ static func tile_at(p: Vector3) -> Vector2i:
 ## The lawns among the surfaces of a map square, by tile. Runs on a worker thread.
 static func lawns(f: PackFile) -> Dictionary:
 	var out := {}
+	var dry := Scenery.dry()
 	for s: Dictionary in f.head.surfaces:
 		if not s.mat in ["ground", "grass"]:
 			continue
@@ -84,7 +85,11 @@ static func lawns(f: PackFile) -> Dictionary:
 			var p := v[ix[i]]
 			var q := v[ix[i + 1]]
 			var r := v[ix[i + 2]]
-			if s.mat == "ground":
+			if dry:
+				# There only what is watered is green: it is marked with less than nothing (land.gdshader).
+				if uv[ix[i]].x + uv[ix[i + 1]].x + uv[ix[i + 2]].x > -1.5:
+					continue
+			elif s.mat == "ground":
 				# Not the woods' floor, nor the yards that are paved or gravel.
 				var k := uv[ix[i]] + uv[ix[i + 1]] + uv[ix[i + 2]]
 				if k.x > 1.0 or k.y > 0.6:

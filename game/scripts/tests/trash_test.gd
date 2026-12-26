@@ -12,7 +12,8 @@ class Ground:
 	var info: Dictionary
 
 	func key_at(p: Vector3) -> Vector2i:
-		return Vector2i(floori((p.x + 5000.0) / 200.0), floori((p.z + 5000.0) / 200.0))
+		var half: float = info.get("half", 5000.0)
+		return Vector2i(floori((p.x + half) / 200.0), floori((p.z + half) / 200.0))
 
 
 var fails := 0
@@ -30,14 +31,16 @@ func check(ok: bool, what: String) -> void:
 
 
 func _ready() -> void:
+	map_id = GameState.args.get("map", map_id)
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--map="):
-			map_id = a.trim_prefix("--map=")
-		if a in ["--only=tips", "--only=full"]:
-			if a == "--only=tips":
+		if a in ["--only=tips", "--only=full", "--only=rounds"]:
+			if a == "--only=rounds":
+				_rounds()
+			elif a == "--only=tips":
 				await _tips()
 			else:
 				await _brimful()
+				await _sweeps()
 			print("%d checks, %d failed" % [checks, fails])
 			get_tree().quit(1 if fails > 0 else 0)
 			return
@@ -52,6 +55,7 @@ func _ready() -> void:
 	_rounds()
 	await _litter()
 	await _brimful()
+	await _sweeps()
 	await _tips()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -98,7 +102,9 @@ func _brimful() -> void:
 		t.rig.crush.always = true
 		k.pto = true
 		k.throttle = true
+		k.auto_pack = false
 		var refused := 0
+		var parts := 0
 		var tipped := 0
 		var high := 0.0
 		for n in 12:
@@ -126,7 +132,7 @@ func _brimful() -> void:
 				t.hook(d)
 				box = d
 			var told := false
-			for go in 3:
+			for go in 5:
 				var no := ""
 				if k.type == "rear":
 					no = k.press("tip")
@@ -144,7 +150,18 @@ func _brimful() -> void:
 				k.held.clear()
 				if box.things.is_empty():
 					break
-				check(k.no_room(k.coming) and k.hopper.size() == before, "%s: only a full hopper keeps it hanging there" % kind)
+				if k.type == "front":
+					for q in 300:
+						t._physics_process(STEP)
+						if not pile.awake and t._falling.is_empty():
+							break
+					high = maxf(high, t.heaped())
+					parts += 1
+					if GameState.args.has("list"):
+						print("    load %d, a part of it: %d things, %d left in the dumpster, %.2f of the way up, asleep %s" % [n, pile.bodies.size(), box.things.size(), t.heaped(), not pile.awake])
+				if box.things.is_empty():
+					break                # it had only waited for the heap to settle
+				check(k.no_room(k.coming) and (k.hopper.size() == before or k.type == "front"), "%s: only a full hopper keeps it hanging there" % kind)
 				if not told:
 					refused += 1
 				told = true
@@ -162,9 +179,7 @@ func _brimful() -> void:
 			for q in 300:
 				t._physics_process(STEP)
 			if k.type != "rear":
-				# One dumpster of nothing but furniture stands over the edge by itself. No round has one.
-				if not odd:
-					high = maxf(high, t.heaped())
+				high = maxf(high, t.heaped())
 				if GameState.args.has("list"):
 					print("    load %d of %.1f cubic metres: %d things in there, %.2f of the way up" % [n, k.coming, pile.bodies.size(), t.heaped()], pile.bodies.filter(func(b: TrashPile.Body) -> bool: return b.p.y + b.reach(Vector3.UP) > pile.lip).map(func(b: TrashPile.Body) -> String: return "%s %s asleep %s" % [b.kind, b.p, not pile.awake]))
 			t.cart = null
@@ -174,11 +189,46 @@ func _brimful() -> void:
 			box.queue_free()
 			await get_tree().process_frame
 		check(refused > 0, "%s: it was full at least once" % kind)
+		check(k.type != "front" or parts > 0, "%s: a dumpster of furniture goes in by parts" % kind)
 		check(high < 1.15, "%s: the heap stays about inside the edge: %.2f of the way up" % [kind, high])
 		print("  %s: %d loads, %d times full, the heap %.2f of the way up at most, %.2f of the body" % [kind, tipped, refused, high, k.full()])
 		t.queue_free()
 		await get_tree().process_frame
 	GameState.quality = was
+
+
+## The side loader sweeps by itself once a cart is empty, so that nothing waits in the hopper for the next one.
+func _sweeps() -> void:
+	var t := TrashTruck.make("sidekick", 1)
+	add_child(t)
+	t.set_physics_process(false)
+	t.set_process(false)
+	await get_tree().process_frame
+	var k := t.packer
+	t.rig.crush.always = true
+	k.pto = true
+	for n in 5:
+		var d := TrashCart.make("96", "trash", ["bag", "bag_leaf", "carton", "bag"].map(func(w: String) -> Array: return [w, 9.0]), n)
+		add_child(d)
+		k.up = 0.0
+		k.out = 0.1
+		k.grip = 1.0
+		t.hook(d)
+		var no := k.hold("up", 1.0)
+		check(no == "", "side loader, cart %d: the arm goes up: %s" % [n, no])
+		var ran := false
+		for q in 60 * 24:
+			t._physics_process(STEP)
+			ran = ran or k.cycle == "pack"
+			if ran and k.cycle == "":
+				break
+		k.held.clear()
+		check(d.things.is_empty() and ran and k.cycle == "" and k.hopper.is_empty(), "side loader, cart %d: swept in without a word: %d things left" % [n, k.hopper.size()])
+		t.cart = null
+		d.queue_free()
+		await get_tree().process_frame
+	t.queue_free()
+	await get_tree().process_frame
 
 
 ## Carts and dumpsters emptied into every truck, many times over: nothing leaves the cart but by its mouth, nothing
@@ -199,6 +249,7 @@ func _tips() -> void:
 		c.always = true
 		k.pto = true
 		k.throttle = true
+		k.auto_pack = false
 		var far := 0.0
 		var who := ""
 		var cart_far := 0.0
@@ -213,7 +264,7 @@ func _tips() -> void:
 			var r := RandomNumberGenerator.new()
 			r.seed = (n + other) * 13 + 5
 			seed((n + other) * 7 + 1)
-			if n % 3 == 0 or k.hopper_full() > 1.0:
+			if n % 3 == 0 or k.hopper_full() > 1.0 or (k.type == "front" and k.no_room(2.5)):
 				for i in k.hopper:
 					if is_instance_valid(i.node):
 						i.node.queue_free()
@@ -678,16 +729,45 @@ func _rounds() -> void:
 		return
 	var w := Ground.new()
 	w.net = Streets.read(path.get_base_dir())
-	w.info = {"dir": "res://maps/%s" % map_id, "id": map_id}
+	w.info = Maps.read("res://maps/%s" % map_id)
+	Maps.playing = map_id
+	var ways: Dictionary = w.info.get("trash", {})
 	var home := Vector3.ZERO
 	for p: Dictionary in w.net.premises:
 		if p.id == "dpw":
 			home = Vector3(p.origin[0], 0, p.origin[2])
-	check(home != Vector3.ZERO, "there is a works yard")
+	check(home != Vector3.ZERO or not Maps.offers("sanitation"), "there is a works yard")
+	# A district that is only there for the tools has neither yard nor station: its rounds begin at one side.
+	if home == Vector3.ZERO:
+		home = Vector3(600, 0, 600)
 	var lot := TransferStation.lot(map_id)
-	check(not lot.is_empty() and lot.edge < w.net.edges.size() and w.net.edges[lot.edge].name == lot.street, "the transfer station has its lot on %s" % lot.get("street", "?"))
+	check(not Maps.offers("sanitation") or not lot.is_empty() and lot.edge < w.net.edges.size() and w.net.edges[lot.edge].name == lot.street, "the transfer station has its lot on %s" % lot.get("street", "?"))
 	var seen := {}
+	var many := int(GameState.args.get("many", 60))
+	var alley := 0
+	var yards := 0
 	for kind: String in Sanitation.ROUNDS:
+		if kind == "green" and not (ways.get("carts", []) as Array).has("green"):
+			continue
+		for type: String in {"recycling": ["side"], "green": ["rear", "side"], "dumpsters": ["front"], "trash": ["rear", "side"]}.get(kind, ["rear"]):
+			var stops := 0
+			var short := 0
+			for n in many:
+				var r := TrashRoute.new()
+				if not r.plan(w, home, kind, Sanitation.SHAPE[kind][1], n * 131 + 7, type):
+					short += 1
+				for s in r.stops:
+					stops += 1
+					if s.has("yard"):
+						yards += 1
+						seen["dumpster take"] = true
+						continue
+					alley += int(w.net.edges[s.edge].cls == "alley")
+					var no := r.in_the_way(s, type)
+					check(no == "", "%s by %s, seed %d: %s is in the way at %s" % [kind, type, n * 131 + 7, no, s.address])
+				r.free()
+			check(short == 0, "%s by %s: %d of %d rounds came out too short" % [kind, type, short, many])
+			print("  %s by %s: %d stops, all clear of poles, trees, drives, cars and hydrants" % [kind, type, stops])
 		for n in 8:
 			var r := TrashRoute.new()
 			var type: String = {"recycling": "side", "dumpsters": "front"}.get(kind, "rear")
@@ -695,9 +775,12 @@ func _rounds() -> void:
 			check(r.plan(w, home, kind, want, n * 77 + 5, type), "%s %d: a round" % [kind, n])
 			check(r.stops.size() >= want - 3, "%s %d: %d stops of %d" % [kind, n, r.stops.size(), want])
 			for s in r.stops:
+				if s.has("yard"):
+					continue
 				check(not s.elems.is_empty() and s.elems.any(func(e: Dictionary) -> bool: return e.want != "leave"), "%s: something to do at %s" % [kind, s.address])
 				var far := absf(TrashRoute.beside(w.net.edges[s.edge], Vector2(s.at.x, s.at.z))[1])
-				check(far > TrashRoute.KERB and far < TrashRoute.KERB + 1.2, "%s: %.1f m from the middle of the street" % [s.address, far])
+				var kerb := r._kerb(s.edge)
+				check(far > kerb and far < kerb + 1.2, "%s: %.1f m from the middle of the street" % [s.address, far])
 				check((s.house - s.at).dot(s.r) > 2.0, "%s: on the side of its house" % s.address)
 				for e: Dictionary in s.elems:
 					seen["%s %s" % [e.what, e.want]] = true
@@ -706,6 +789,10 @@ func _rounds() -> void:
 			check(again.stops.size() == r.stops.size() and again.start.at == r.start.at and str(again.stops[-1].elems) == str(r.stops[-1].elems), "%s %d: the same seed, the same round" % [kind, n])
 			again.free()
 			r.free()
+	if ways.has("alleys") or ways.has("malls"):
+		print("  %d stops in alleys, %d behind shops" % [alley, yards])
+		check(alley > 0 or not ways.get("alleys", false), "some carts stand in an alley")
+		check(yards > 0 or not ways.get("malls", false), "some dumpsters stand behind the shops")
 	for q: String in ["cart take", "cart tag", "cart leave", "bag take", "sofa take", "fridge tag", "dumpster take"]:
 		check(seen.has(q), "in all those rounds there is a %s" % q)
 	w.free()

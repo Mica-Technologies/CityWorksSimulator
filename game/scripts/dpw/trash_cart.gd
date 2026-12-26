@@ -6,7 +6,7 @@ extends RigidBody3D
 const KINDS := {"96": {"name": "96-gallon cart", "w": 0.34, "d": 0.40, "h": 1.06, "kg": 20.0, "m3": 0.36}, "64": {"name": "64-gallon cart", "w": 0.30, "d": 0.34, "h": 0.96, "kg": 15.0, "m3": 0.24}}
 
 var kind := "96"
-var stream := "trash"               # or "recycling"
+var stream := "trash"               # or "recycling" or "green", for yard waste
 var things: Array = []              # [kind, kg] of what is in it
 var stop: Dictionary = {}
 var number := 0
@@ -62,8 +62,12 @@ func _ready() -> void:
 	cs.shape = b
 	cs.position.y = float(d.h) / 2.0
 	add_child(cs)
-	var col := {"trash": "#24432f:0.55:0:0.8", "recycling": "#1e4a86:0.55:0:0.8"}[stream] as String
-	var key := kind + stream
+	var col := {"trash": "#24432f:0.55:0:0.8", "recycling": "#1e4a86:0.55:0:0.8", "green": "#2f6b35:0.55:0:0.8"}[stream] as String
+	# With a third cart for yard waste, green is that one's and the trash goes in a gray one.
+	var three: bool = stream == "trash" and (Maps.here().get("trash", {}).get("carts", []) as Array).has("green")
+	if three:
+		col = "#34373a:0.55:0:0.8"
+	var key := kind + stream + ("3" if three else "")
 	if not _made.has(key):
 		_made[key] = _build(d, col)
 	var mi := MeshInstance3D.new()
@@ -238,7 +242,7 @@ func _process(delta: float) -> void:
 
 
 func words() -> String:
-	return ("Recycling cart" if stream == "recycling" else "Trash cart") + " %04d" % number
+	return {"recycling": "Recycling cart", "green": "Yard waste cart"}.get(stream, "Trash cart") + " %04d" % number
 
 
 func interaction_text() -> String:
@@ -263,7 +267,7 @@ func wrong() -> String:
 		var d: Dictionary = TrashItem.KINDS[t[0]]
 		if d.has("no"):
 			return t[0]
-		if stream == "recycling" and d.get("stream", "") != "recycling":
+		if stream == "recycling" and d.get("stream", "") != "recycling" or stream == "green" and not d.has("green"):
 			return t[0]
 	return ""
 

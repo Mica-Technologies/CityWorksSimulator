@@ -6,7 +6,7 @@ extends RefCounted
 ## end of the hopper, the slabs on the tipping floor and the bales. TrashCrush moves the pieces.
 
 ## Those that are drawn from their parts, whole or broken.
-const MADE := ["chair", "dresser", "wood", "sofa", "armchair", "fridge", "washer", "tv", "bottles", "table", "bookcase", "pallet", "bicycle", "bin", "pumpkin"]
+const MADE := ["chair", "dresser", "wood", "sofa", "armchair", "fridge", "washer", "tv", "bottles", "table", "bookcase", "pallet", "bicycle", "bin", "pumpkin", "branches"]
 ## How each stuff takes the blade: how far it squashes (0 to 1), and how much squeezing (metres) before it snaps.
 const GIVES := {"wood": [0.0, 0.05], "metal": [0.85, 9.0], "soft": [0.80, 9.0], "foam": [0.85, 9.0], "glass": [0.0, 0.02], "card": [0.80, 9.0], "spring": [0.70, 9.0], "wet": [0.75, 9.0], "plastic": [0.70, 9.0]}
 const PALE := "#d9bb86:0.9:0:0.1"
@@ -285,6 +285,22 @@ static func _list(k: String, n: int) -> Array:
 				var c := ["#c29a62:0.85:0:0.5", "#a8804c:0.88:0:0.5", "#d3b27c:0.85:0:0.4", "#6f7f86:0.7:0:0.5"][r.randi() % 4] as String
 				var at := Transform3D(Basis(Vector3.UP, r.randf_range(-0.12, 0.12)) * Basis(Vector3.BACK, r.randf_range(-0.03, 0.03)), Vector3(r.randf_range(-0.12, 0.12), -h.y + 0.022 + (i / 4) * 0.07, -h.z + 0.06 + (i % 4) * 0.085))
 				slab.call(at, Vector3(l, [0.019, 0.030][i % 2], [0.044, 0.036][i % 2]), c, 0.003)
+		"branches":
+			for i in 11:
+				var l := h.x * r.randf_range(0.62, 1.0)
+				var c := ["#5a4632:0.9:0:0.5", "#6b5840:0.9:0:0.5", "#4c4a34:0.9:0:0.5"][r.randi() % 3] as String
+				var thick := r.randf_range(0.010, 0.022)
+				var bend := r.randf_range(-0.05, 0.05)
+				var stick := func(s: Solid, _l: bool) -> void:
+					s.tube([Vector3(-l, 0, 0), Vector3(-l * 0.2, bend, 0.01), Vector3(l * 0.4, bend * 0.6, -0.01), Vector3(l, 0, 0)], [thick, thick * 0.9, thick * 0.7, thick * 0.35], c, 6)
+					# Twigs with a few dry leaves on them.
+					for q in 3:
+						var x := l * (0.25 + 0.25 * q)
+						var tip := Vector3(x + 0.09, 0.05 * (1 if q % 2 else -1), 0.05 * (q - 1))
+						s.tube([Vector3(x, bend * 0.5, 0), tip], 0.004, c, 4)
+						s.box(_t(tip.x, tip.y, tip.z, Basis(Vector3(1, 0.4, 0.2).normalized(), q + i)), Vector3(0.030, 0.001, 0.014), ["#5f6b2c:0.9", "#8a7a34:0.9", "#7c5a26:0.9"][(q + i) % 3], 0.0)
+				var at := Transform3D(Basis(Vector3.UP, r.randf_range(-0.10, 0.10) + (PI if i % 3 == 0 else 0.0)) * Basis(Vector3.BACK, r.randf_range(-0.05, 0.05)), Vector3(r.randf_range(-0.08, 0.08), -h.y + 0.03 + (i / 4) * 0.085, -h.z + 0.07 + (i % 4) * 0.075))
+				out.append(["wood", at, Vector3(l, thick, thick), stick])
 		"sofa", "armchair":
 			_couch(out, h, z, n, k == "sofa", r)
 		"fridge":
