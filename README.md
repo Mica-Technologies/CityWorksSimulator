@@ -218,6 +218,7 @@ If others can't find the host, let the game through the host's firewall on priva
 - A call you leave half done starts over for the firefighter, and for anybody who joins somebody else's game. The dispatcher's
   open calls are gone when you come back. In the other trades you pick up where you left off, and your career is always kept.
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car.
+- On a long bus trip, a car squeezing past can nudge your bus on from its stop, and now and then two drivers end up nose to nose at a stop sign and block the corner.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
 
 [docs/roadmap.md](docs/roadmap.md) has the whole list.
