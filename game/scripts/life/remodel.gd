@@ -230,7 +230,7 @@ static func _commit(st: SurfaceTool, m: Material, mesh: ArrayMesh) -> void:
 
 # ---------------------------------------------------------------- devices
 
-## Tessmark Trivant: a photoelectric smoke detector, 135 mm across and 51 mm deep.
+## Tessmark Triveldt: a photoelectric smoke detector, 135 mm across and 51 mm deep.
 ## A wide thin base flange, a drum about two thirds as wide with smoke vents all round its
 ## side, a flat centre disk, and a small LED window on the rim (green blink in standby).
 static func _trivant(_variant: String, _o: Dictionary) -> ArrayMesh:
@@ -429,7 +429,7 @@ static func _heat(_variant: String, _o: Dictionary) -> ArrayMesh:
 
 # ---------------------------------------------------------------- C-49 horn strobe
 
-## Corvane C-49: a horn (or speaker) strobe of the classic rectangular kind, about
+## Corvessin C-49: a horn (or speaker) strobe of the classic rectangular kind, about
 ## 146 x 102 mm: a tall clear prismatic lens over a chrome reflector at one side, a slotted grille,
 ## and F I R E stacked down the other side. The vertical version has the lens across the top and
 ## FIRE along the bottom.
@@ -519,7 +519,7 @@ static func _horn_front(mesh: ArrayMesh, z_face: float) -> void:
 
 # ---------------------------------------------------------------- pull stations
 
-## Corvane Crossbar (a T-bar single-action station) and Wedgeline (the same
+## Corvessin Crossbar (a T-bar single-action station) and Wedgeline (the same
 ## housing with a chevron handle): 95 x 127 mm, red with white raised lettering, a white handle in
 ## a dark recess reading PULL DOWN. Pulled: the handle drops and stands out, and a yellow
 ## ACTIVATED strip shows above it.
