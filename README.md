@@ -227,7 +227,6 @@ If others can't find the host, let the game through the host's firewall on priva
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car.
 - If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
   and block the corner. Backing up a little should let the car go on.
-- At some signals, the wireless sensors in the road and the pull boxes can lie under the pavement, where you can't get at them.
 - Once in a while the game crashes while the city is loading. If it does, start it again.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
 

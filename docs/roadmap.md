@@ -25,8 +25,6 @@ tests have passed.
 - **The game can crash while the city loads.** It is rare, and rarer since the first pre-release, but not ruled out: the engine
   can trip over itself when two threads run the same untyped line for the first time.
   [testing.md](testing.md#good-to-know) says how to keep new work clear of it.
-- **Wireless sensors and pull boxes can lie under the pavement** at some signals, out of reach. It happens where the signal is
-  drawn before the street under it has loaded: they take their height too early.
 - **A left turn across an oncoming car can lock a corner.** Seen on the long detour trip, at corners without a signal: the bus
   turns, a car that comes the other way stops right at its nose, too close to steer round it, and the street behind each fills
   up. Backing up a little should let the car go on. Cars should stop further back from a player in a junction, so that they
