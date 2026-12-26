@@ -114,7 +114,7 @@ func refresh() -> void:
 		if _tasks.size() >= 6:
 			break
 		_in[q[1]] = true
-		_tasks.append(WorkerThreadPool.add_task(_load.bind(q[1]), q[0] < 60.0))
+		_tasks.append(WorkerThreadPool.add_task(First.of("metro", _load.bind(q[1])), q[0] < 60.0))
 
 
 ## Whether what is around a place is there to stand on.
