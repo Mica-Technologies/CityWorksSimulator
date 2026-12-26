@@ -197,6 +197,7 @@ static func _disc(r: float, up := 0.0, n := 20) -> Array:
 	return l
 
 
+static var _face: SystemFont         # its own: a test without the game running cannot load the shop kit
 static var _type := {}               # letters and words -> [corners, how wide]
 
 ## Lettering that looks along +Z of `by`, its middle there and `high` metres tall.
@@ -214,7 +215,11 @@ static func _text(kit: Dictionary, say: String, high: float, by: Transform3D, co
 static func _word(say: String) -> Array:
 	if not _type.has(say):
 		var m := TextMesh.new()
-		m.font = StockKit._letters()
+		if _face == null:
+			_face = SystemFont.new()
+			_face.font_names = PackedStringArray(["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"])
+			_face.font_weight = 700
+		m.font = _face
 		m.font_size = 64
 		m.pixel_size = 1.0 / (0.70 * 64.0)
 		m.depth = 0.0
