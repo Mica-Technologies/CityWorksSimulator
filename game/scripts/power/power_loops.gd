@@ -26,7 +26,8 @@ const TELLS := {
 const GUIDE := ["Loops and green cabinets", """In the newer streets the lines are buried. Each green cabinet feeds a handful of houses, and the cable goes on from one to the next. There's switchgear with a fuse at either end, and one spot in the middle where the loop is left open.
 - FIND IT: look into a cabinet near the middle. Red means the fault is farther on, white means it's behind you. Halve what's left and look again.
 - CUT IT OUT: pull the elbow at both ends of the bad cable, park them, tag them, test and ground.
-- BRING THEM BACK: close the open point for the houses beyond it, and put a new fuse in for the ones before it.
+- BRING THEM BACK: close the open point for the houses beyond it, and put a new fuse in for the ones before it. Both ends hang on the same feeder and the same phase, so you can close it with both sides live.
+- GIVE IT BACK: grounds off, everybody clear, call operations. Only then does anything go live again.
 An elbow is a plug for thousands of volts. Use the stick, stand to one side, and pull it straight out in one go.
 Lock every cabinet you opened. Kids play around them."""]
 
@@ -237,6 +238,12 @@ func _plug(j: Dictionary, n: int, which: String, needs: Array, safe: Array, do: 
 		"why": "Push it home until it snaps. Half on, it burns.", "fx": func() -> void: _elbow(j, n, which, "on")}.merged(more, true))
 
 
+## The clearance goes back once the grounds are off and everybody is clear, and not before. Only then may it be made live.
+func _clear(needs: Array, what: String, answer: String) -> Dictionary:
+	return jobs._call("clear_off", "Call operations: grounds off, everybody clear", "Tell operations %s, the grounds are off and everybody's clear." % what, answer, {"needs": needs, "check": "Operations knew you were clear",
+		"why": "Until you say so, they have to think your hands are on it. That goes for you too: nothing goes live before this call."})
+
+
 func _close_loop(j: Dictionary, needs: Array, safe: Array, back: Array, more := {}) -> Array:
 	var n: int = j.ring.size() - 1
 	return [_unlock(j, n, needs, "Go to %s, where the loop is left open, and unlock it." % _name(j.ring[n]), {"why": "Every loop has one. The cable from this side is parked there all year, for a day like this."}),
@@ -352,10 +359,11 @@ func _begin_elbow(j: Dictionary) -> void:
 		PowerJobs._a("mend", "in%d" % b, "hold", "Change the elbow", "Cut the burned elbow off, strip the cable back to clean copper and fit the new one.", {"needs": ["ask"], "safe": ["test", "ground_in%d" % b, "ppe"], "harm": PowerJobs.LIVE, "bare": PowerJobs.BARE, "place": nm, "part": "elbow", "check": "New elbow on",
 			"why": "Clean hands and a little grease. One hair of dirt under the rubber, and you'll be back next summer.", "fx": func() -> void: _elbow(j, b, "in", "on")}),
 		PowerJobs._a("unground", "in%d" % b, "stick", "Take the ground off", "Take the ground off: the elbow first, the cabinet's end last.", {"needs": ["mend"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": nm, "check": "Ground off", "fx": func() -> void: t.gone("ground_in%d" % b)}),
-		_plug(j, b + 1, "in", ["pull_in%d" % (b + 1)], ["mend", "unground"], "Put the elbow at %s back on." % _name(j.ring[b + 1]), {"say": "The houses are back on.", "check": "The houses have power", "fx": func() -> void:
+		_clear(["unground"], "the elbow's new", "Operations: all clear at %s. Go ahead and bring it back." % nm),
+		_plug(j, b + 1, "in", ["pull_in%d" % (b + 1)], ["mend", "unground", "clear_off"], "Put the elbow at %s back on." % _name(j.ring[b + 1]), {"say": "The houses are back on.", "check": "The houses have power", "fx": func() -> void:
 			_elbow(j, b + 1, "in", "on")
 			_light(j, [j.ring[b]])}),
-		_plug(j, b - 1, "out", ["pull_out%d" % (b - 1)], ["mend", "unground"], "And the one at %s." % _name(j.ring[b - 1])),
+		_plug(j, b - 1, "out", ["pull_out%d" % (b - 1)], ["mend", "unground", "clear_off"], "And the one at %s." % _name(j.ring[b - 1])),
 	] + _open_loop(j, ["plug_in%d" % (b + 1), "plug_out%d" % (b - 1)])
 	j.acts += [_lock(j, b + 1, ["plug_in%d" % (b + 1)]), _lock(j, b, ["plug_in%d" % (b + 1)]), _lock(j, b - 1, ["plug_out%d" % (b - 1)]),
 		jobs._call("tell", "Call operations: the loop is back to normal", "Tell operations it's mended, and that the loop is open where it was.", "Operations: thanks. The loop is back to normal.", {"needs": ["reopen"], "skip": [4, "Never told operations"]})]
@@ -385,10 +393,11 @@ func _begin_pad_tx(j: Dictionary) -> void:
 		PowerJobs._a("swap", "can%d" % b, "hold", "Change the transformer", "Unbolt it, swing it off its pad with the truck's winch, and set the bigger one down in its place.", {"needs": ["ask"], "safe": off + ["apart", "test", "ground%d" % b, "ppe"], "harm": PowerJobs.LIVE, "bare": PowerJobs.BARE, "place": nm, "part": "pad_can", "check": "New transformer on the pad",
 			"why": "It weighs half a ton with its oil. Keep your feet out from under it.", "fx": func() -> void: t.gone("ground%d" % b)}),
 		PowerJobs._a("join", "house%d" % b, "hold", "Connect the house cables", "Connect the house cables again: the neutral first.", {"needs": ["swap"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": nm, "check": "House cables connected"}),
-		_plug(j, b, "in", ["pull_in%d" % b], ["swap", "join"], "Put the elbow of the cable that comes in back on.", {"check": "The houses have power", "say": "A hum, and the air conditioners start up again.", "fx": func() -> void:
+		_clear(["join"], "the new one's on its pad", "Operations: all clear at %s. Go ahead and bring it back." % nm),
+		_plug(j, b, "in", ["pull_in%d" % b], ["swap", "join", "clear_off"], "Put the elbow of the cable that comes in back on.", {"check": "The houses have power", "say": "A hum, and the air conditioners start up again.", "fx": func() -> void:
 			_elbow(j, b, "in", "on")
 			_light(j, [j.ring[b]])}),
-		_plug(j, b, "out", ["pull_out%d" % b], ["swap"], "And the other one."),
+		_plug(j, b, "out", ["pull_out%d" % b], ["swap", "join", "clear_off"], "And the other one."),
 		PowerJobs._a("volts", "house%d" % b, "meter", "Measure the house side", "Measure what the houses are getting.", {"needs": ["plug_in%d" % b], "safe": ["ppe"], "harm": [12, "Measured live wires without gloves"], "place": nm, "read": "121 V and 121 V, 242 V across. Good", "check": "House voltage measured"}),
 	] + _open_loop(j, ["plug_in%d" % b, "plug_out%d" % b])
 	j.acts += [_lock(j, b, ["volts", "plug_out%d" % b]),
@@ -414,11 +423,11 @@ func _begin_dig_in(j: Dictionary) -> void:
 			t.piece("digger", LoopModels.digger.bind(true), j.dig * Transform3D(Basis.IDENTITY, Vector3(0, 0, 1.3)))
 			_driver(j, 1.3)}),
 		PowerJobs._a("splice", "cable", "hold", "Splice the cable", "Cut out the torn piece and splice a new one in.", {"needs": ["clear"], "safe": ["test", "ppe"], "harm": PowerJobs.LIVE, "bare": PowerJobs.BARE, "place": "the hole", "part": "cable_splice", "check": "Cable spliced", "why": "Two splices and a length of new cable, with the ground wires joined on the outside.", "fx": func() -> void: t.piece("cable", LoopModels.cable.bind(true), j.dig)}),
-		jobs._call("back_in", "Call operations: the cable is whole again", "Tell operations it's spliced, and that you're putting it back in.", "Operations: go ahead. Grounds off first.", {"needs": ["splice"]}),
-		PowerJobs._a("off_a", "out%d" % (b - 1), "stick", "Take the ground off", "Take the ground off at %s: the elbow first, the cabinet's end last." % a, {"needs": ["back_in"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": a, "fx": func() -> void: t.gone("ground_out%d" % (b - 1))}),
-		PowerJobs._a("off_b", "in%d" % b, "stick", "Take the ground off", "And at %s." % c, {"needs": ["back_in"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": c, "check": "Grounds off", "fx": func() -> void: t.gone("ground_in%d" % b)}),
-		_plug(j, b, "in", ["back_in"], ["off_a", "off_b"], "Put the elbow at %s back on." % c),
-		_plug(j, b - 1, "out", ["back_in"], ["off_a", "off_b"], "Then the one at %s." % a, {"check": "The cable is back in the loop"}),
+		PowerJobs._a("off_a", "out%d" % (b - 1), "stick", "Take the ground off", "Take the ground off at %s: the elbow first, the cabinet's end last." % a, {"needs": ["splice"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": a, "fx": func() -> void: t.gone("ground_out%d" % (b - 1))}),
+		PowerJobs._a("off_b", "in%d" % b, "stick", "Take the ground off", "And at %s." % c, {"needs": ["splice"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": c, "check": "Grounds off", "fx": func() -> void: t.gone("ground_in%d" % b)}),
+		_clear(["off_a", "off_b"], "the cable's spliced", "Operations: all clear on that cable. Go ahead and put it back in."),
+		_plug(j, b, "in", ["splice"], ["off_a", "off_b", "clear_off"], "Put the elbow at %s back on." % c),
+		_plug(j, b - 1, "out", ["splice"], ["off_a", "off_b", "clear_off"], "Then the one at %s." % a, {"check": "The cable is back in the loop"}),
 	] + _open_loop(j, ["plug_in%d" % b, "plug_out%d" % (b - 1), "fuse_in"])
 	j.acts += [_lock(j, b, ["plug_in%d" % b]), _lock(j, b - 1, ["plug_out%d" % (b - 1)]), _gear_lock(["fuse_in"]),
 		jobs._call("tell", "Call operations: the loop is back to normal", "Tell operations the loop is whole, and open where it was.", "Operations: thanks. I'll have a word with that contractor about calling 811.", {"needs": ["reopen"], "skip": [4, "Never told operations"]})]

@@ -201,6 +201,18 @@ func _astray() -> void:
 	ok(not w.did_act("fuse_in") and w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "nobody closes in on the bad cable")
 	game.player._stun = 0.0
 	w.give_up()
+	# Made live again before operations had heard that everybody was clear.
+	for k: String in ["elbow", "pad_tx", "dig_in"]:
+		w.take(w.make(k))
+		await _stand(w)
+		while not w.next().is_empty() and w.next().id != "clear_off":
+			_step(w)
+		ok(w.next().get("id", "") == "clear_off" and w.pieces.keys().all(func(q: String) -> bool: return not q.begins_with("ground")), "%s: the grounds are off before the clearance goes back: %s" % [k, w.pieces.keys()])
+		var plug: String = w.acts().filter(func(a: Dictionary) -> bool: return a.id.begins_with("plug"))[0].id
+		w.do(w.act_of(plug))
+		ok(not w.did_act(plug) and w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "%s: nothing goes live before that" % k)
+		game.player._stun = 0.0
+		w.give_up()
 	# A digger's cable, cut into before it was grounded.
 	w.take(w.make("dig_in"))
 	await _stand(w)

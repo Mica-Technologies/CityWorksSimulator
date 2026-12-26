@@ -295,6 +295,15 @@ Facts and sizes only; no text or drawing was taken over.
 - Pad-mounted cabinets: utilities ask for about 10 ft clear in front of the doors and 3 ft at the sides and back, as in
   [PG&E's document 051122](https://www.pge.com/content/dam/pge/docs/account/service-requests/051122-r-22-clearances-and-location-requirements-for-enclosures-pads-and-underground-equipment.pdf).
   Ours have their doors to the street.
-- Isolate, tag, test, then ground before touching: OSHA 29 CFR 1910.269.
-- Not from a source, but from general knowledge of the trade: the order of switching in a loop, 60 m between cabinets,
-  and the number of cabinets in a loop.
+- Loops: the [Underground Distribution System Design Guide](https://www.cooperative.com/programs-services/bts/Documents/Reports/03-08UnderDistSystemDesignGuide.pdf)
+  of the rural electric cooperatives (2008). The loop is open at one place; the bad stretch is taken off at both ends and
+  the open place closed, so that everybody has power before the repair (section 1). Both ends have to hang on the same
+  feeder and the same phase. The bad stretch lies between the last indicator that tripped and the first that did not
+  (section 3). Its example has 13 transformers for 75 lots, about six customers each, and a cabinet takes eight house
+  cables at most. Our cabinets have up to seven customers. It gives no distance in feet: our 60 m follow from three
+  lots or so on each side of the street.
+- The order for the clearance: OSHA [29 CFR 1910.269](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.269)
+  (m)(3) and (n)(5) and (6). Ask, open and tag, test, ground with the ground's own end first. Afterwards the grounds come
+  off, line end first, then the crew reports that everybody is clear, and only then does the power go back on.
+- Not from a source, but from general knowledge of the trade: looking into the middle cabinet first, pulling the far
+  elbow of a bad cable before the near one, and four to seven cabinets to a loop.
