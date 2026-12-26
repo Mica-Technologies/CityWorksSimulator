@@ -450,6 +450,15 @@ export default {
 		state: 'State Highway Department', city: 'City of Mesa Quieta', hospital: 'Tinaja General',
 		power: 'Calderita Power', paving: 'Slatewren Paving', tow: 'Burrowgate Towing', cell: 'Palefinch Wireless', fire: 'Emberlatch Life Safety', radio: 'Skywicket Radio Works', bus: 'Tumblewheel Transit',
 	},
+	// Who is on the radio, and where each works out of. An engine has the number of its station; number 6 is alone in the highway town.
+	units: {
+		'Unit 12': '', 'Unit 14': '', 'Unit 17': '', 'Unit 21': '', 'Unit 23': '', 'Unit 31': '',
+		'Engine 1': 'headquarters', 'Engine 2': 'station_2', 'Engine 3': 'station_3', 'Engine 4': 'station_4', 'Engine 5': 'station_5', 'Engine 6': 'station_6', 'Ladder 2': 'headquarters', 'Ladder 3': 'station_3',
+		'Signal 1': 'signals', 'Signal 2': 'signals', 'Line 5': 'power', 'Line 7': 'power', 'Water 1': 'water', 'Water 2': 'water', 'Road 1': 'dpw', 'Road 2': 'dpw', 'Paving 1': 'paving', 'Sanitation 1': 'dpw', 'Sanitation 2': 'dpw',
+		'Radio 1': 'headquarters', 'Cell 1': 'cell', 'Cell 2': 'cell', 'Tow 1': 'tow', 'Tow 2': 'tow', 'Safety 1': 'life', 'Safety 2': 'life', 'Medic 1': 'station_4', 'Medic 2': 'hospital', 'Medic 3': 'station_3',
+	},
+	yours: { Engine: 'Engine 4', Medic: 'Medic 1', Signal: 'Signal 1' },
+	livery: { bus: ['#f3ead6', '#2c6e73', '#d9772b'], police: ['#7a2e1d', '#e0b45a', '#2b2320'], ambulance: ['#d9572b', '#2c6e73'], engine: '#c8641e' },
 	signStreets: ['Main St', 'Salina Ave', 'Molino Rd', 'Candela Mile'],
 	fuel: { Cinderjack: ['#7a2e1d', '#f2b45a', '#fff1d6'], Palofuego: ['#1f4a57', '#e8a13a', '#f7ecd4'], Drywell: ['#4a3b63', '#d9cfa8', '#f6f1df'] },
 	// The ids are the ones the trades look for: see docs/maps.md. `signs` are the words on a building, in its plan's order. The city's own shops are in the old city, and the
