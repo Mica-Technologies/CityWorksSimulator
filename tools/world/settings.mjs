@@ -6,14 +6,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Every trade there is. A map offers all of them, or those in its own `trades`. */
-export const TRADES = ['signal', 'fire', 'power', 'water', 'paving', 'sanitation', 'bus', 'road', 'snow', 'tow', 'radio', 'cell', 'dispatch', 'engine', 'medic', 'police', 'zone', 'metro'];
+export const TRADES = ['signal', 'fire', 'power', 'water', 'paving', 'sanitation', 'bus', 'road', 'snow', 'sweep', 'tow', 'radio', 'cell', 'dispatch', 'engine', 'medic', 'police', 'zone', 'metro'];
 /** What a trade cannot do without, by its name in the map's settings. */
 const NEEDS = { radio: 'radio', cell: 'cell', bus: 'transit', metro: 'metro' };
 /** The fewest that a trade's lessons and calls work with: they compare one site with its neighbors, and run a train between stations. */
 const FEWEST = 3;
 /** Units the calls cannot do without: the first word of a unit's name says what it is. The other trades need one of their own. */
 const CREWS = { Unit: 2, Engine: 2, Ladder: 1, Signal: 1, Line: 1 };
-const CREW_OF = { water: 'Water', road: 'Road', paving: 'Paving', sanitation: 'Sanitation', radio: 'Radio', cell: 'Cell', tow: 'Tow', fire: 'Safety', medic: 'Medic' };
+const CREW_OF = { water: 'Water', road: 'Road', paving: 'Paving', sanitation: 'Sanitation', sweep: 'Sweeper', radio: 'Radio', cell: 'Cell', tow: 'Tow', fire: 'Safety', medic: 'Medic' };
 /** Trades that a company with a name of its own does: `agency` has to give it. */
 const COMPANIES = ['power', 'paving', 'tow', 'cell', 'fire', 'radio', 'bus', 'metro'];
 

@@ -168,6 +168,8 @@ hour three times, Realistic six times: a full bucket truck goes 107 miles or 53.
 | Patch truck | diesel | 50 | 7 | 0.9 | 1.4 | right |
 | Traffic control truck | diesel | 50 | 8 | 0.9 | 1.2 | right |
 | Plow | diesel | 70 | 5 | 1 | 1.6 | left |
+| Street sweeper | diesel | 50 | 5 | 1 | 2.4 | right |
+| Vacuum truck | diesel | 50 | 5 | 1 | 2.6 | right |
 | Garbage truck | diesel | 70 | 3.8 | 1 | 2.6 | right |
 | Fire engine | diesel | 65 | 4.5 | 1.2 | 7 | left |
 | Bus | diesel | 120 | 4.5 | 1.1 | 1.1 | right |
@@ -217,6 +219,36 @@ nobody plows, by how many cars it has, and the marking compares with those too. 
 clock. `snow_sheet.gd` draws it from a small picture of the cells. Where a turn lane opens, the lanes swing out;
 `straight` and `real` convert between the road as it is and the strips.
 
+**Sweeping.** `dirt_field.gd` keeps what lies along a curb: four strips and two metres to a cell, one byte for the dirt and one
+for how wet the road is. Only the streets of a job have any, and how they looked before is worked out from their number, so
+saves and other players only need the bytes. `dirt_sheet.gd` draws a film and the scraps on it from those same bytes, two draws
+to 60 m of curb, near the player only. `sweep_route.gd` gives the line of the truck, which swings out round the cars left
+on a posted day; `dirt_work.gd` takes the other parked cars of the map away for the length of the job. The gutter is picked up by
+the broom and the rest by the head, and each less the faster the truck goes.
+
+**Storm work.** `storm_work.gd` is the part done on foot by the same crew: blocked drains, a flooded street, a spill. How far
+each of them is stands in the job as plain numbers, and what lies in the street is built from those, so a save or another
+player needs nothing else. The drains are the ones the map has. A street floods if its lane runs down to a low point between
+two junctions. An end counts as closed with both its barricades up; its lanes then go into `Traffic.closed`, and drivers
+choose another way. `flood_pond.gd` lays the water on the ground there is, at one level, and it falls by being lowered. The mud
+it leaves is dirt like any other, on a part of the street. A flooded street and a blocked drain also ring in at the dispatch desk while it is wet, and go to Sweeper 1 or 2.
+
+Blocked drains are done with the vacuum truck (`vac_truck.gd`, a sweeper by its class and `vac_body.gd` by its looks). It takes
+the place of the sweeper when such a job is taken, each keeps what is in its tanks, and the sweeper comes back with the next job.
+Its boom follows the tube in the player's hands, always round over the curb, and it does not drive until the boom is back in its
+rest. The last drain of a row has its pipe blocked as well, which takes the jetting hose and water.
+
+**The small sweeper** (`compact_truck.gd`, `compact_body.gd`) comes out the same way for bike lanes, alleys and plazas. It is 1.3 m wide
+on a wheelbase of its own, and what a `RoadTruck` has otherwise is a handful of its variables: axles, tyre, track, top speed, where
+the driver sits. A bike lane is swept where the map's riders keep to, so the curb is right on streets that were widened for it, for the
+big sweeper too, which is never sent behind posts. Alleys are edges of the class `alley`. A plaza is laid out in rows: each is a line
+with two sides, numbered on from where the streets end, 64 to a place, so routes, saves and other players treat it as a street.
+A map names one with `"plaza": [x, z, x, z]` on a place, from its corner. Without that it is a large paved court of the building's
+plan, less what stands on it. A kind of job that a city has no place for is not offered there.
+
+**Getting out.** `Truck.foot_at()` finds the nearest free ground beside the door: the driver's side first, then farther back, then
+the other side. It takes no place in a wall, in a car or where one will be within two seconds. With no room at all the driver stays in.
+
 **Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
 a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
 it, a little before the call, and keeps the city's own engines away. The sprinklers are the ones the life safety technician
@@ -256,6 +288,36 @@ keeps the calls and units and knows nothing of the city, so it can be tested alo
 clock; a player gets the job on their own list and is done when their report is in (`dispatch_link.gd`). Marks start at 100. A crew
 sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
 waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
+
+### The vehicle model standard
+
+The street sweeper (`sweep_body.gd` on the cab in `duty_cab.gd`) is what the other trucks are to be brought up to. What makes
+it better than the ones before it:
+
+- **Proportions first.** Wheelbase, tires, the height of the cab and of the body are those of the real type, in metres, before
+  any part is drawn. The side view alone has to say what the truck is for.
+- **Curved sheet metal.** The hood, the fenders and the windshield are surfaces (`DutyCab.grid`), and every sheet has a rounded
+  edge that catches the light. Plain boxes are for boxes.
+- **The parts people know.** A grille with a surround, lamps set into the fenders, a bumper with a plate, clearance lights, door
+  mirrors on tubes and round ones on the fenders, wipers, a step with holes, a handrail, door seams and hinges, a fuel tank with
+  straps, a silencer, mud flaps, marker lamps, reflective tape, chevrons, a beacon in its cage.
+- **What works, moves.** Each working part is a mesh of its own with its pivot where the real one is: brooms turn and come down,
+  the head drops and its hoses stretch, the hopper tips on rams that point at each other, the door swings, the arrow bar runs.
+- **The cab is a workplace.** Gauges, a screen, and a switch with a lamp for each key the driver has.
+- **One look for the city.** White, an orange stripe, the city's name from the map, a seal and a unit number of our own. Makers
+  and models are invented.
+
+How it is kept cheap:
+
+| | |
+|---|---|
+| Near | one mesh for each part that moves and one for all that does not, with one material. Lamps that burn together are one mesh. At most 90,000 triangles and 60 meshes |
+| Shadow | near by the plain shape throws it, a little smaller than the truck. The real parts do only while the hopper is up or the boom is out |
+| Far, from 65 m | one plain mesh of under 1,000 triangles in the same colours |
+| Inside | switches and small print stop at 3 to 4 m. The camera behind draws ten small pictures a second, and only while backing up |
+| Seen whole at Low | at most 70 draws and 90,000 triangles, shadow and all, and 0.1 ms of script |
+
+`--auto=sweep_look` takes its picture from every side, at work, tipping and at night, and prints the counts, `--auto=sweep_vac_look` does it for the vacuum truck and `--auto=sweep_small_look` for the small one.
 
 ## Playing together
 

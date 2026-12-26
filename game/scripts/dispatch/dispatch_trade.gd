@@ -186,13 +186,14 @@ func _follow(delta: float) -> void:
 ## Kinds of call that may come in now: one group of trades is as likely as another.
 func _pick() -> String:
 	if not game.storms.active.is_empty() and _rng.randf() < 0.5:
-		var l: Array = ["wires", "feeder", "dark", "dark_feeder"].filter(Incidents.fits)
+		var l: Array = ["wires", "feeder", "dark", "dark_feeder", "flooded", "drain"].filter(Incidents.fits)
 		return l[_rng.randi() % l.size()]
 	if _rng.randf() < 0.07:
 		return "none"
+	var wet: bool = game.main.sky.weather >= SkyDome.RAIN or game.main.sky.wetness > 0.4
 	var groups := {}
 	for g: String in Incidents.GROUPS:
-		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return Incidents.fits(k) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
+		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return Incidents.fits(k) and (wet or k not in ["flooded", "drain"]) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
 		if not can.is_empty():
 			groups[g] = can
 	var l: Array = groups.values()[_rng.randi() % groups.size()]

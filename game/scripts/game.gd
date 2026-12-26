@@ -37,6 +37,7 @@ var cell := CellTrade.new()
 var metro := MetroTrade.new()
 var medic := MedicTrade.new()
 var snow := SnowCrew.new()
+var sweep := SweepCrew.new()
 var zone := ZoneCrew.new()
 var winter := Winter.new()
 var shop_day := ShopDay.new()
@@ -129,7 +130,7 @@ func _ready() -> void:
 	winter.setup(self)
 	watch.setup(self)
 	main.metro.game = self
-	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, tow, radio, cell, dispatch, engine, medic, police, zone, metro]:
+	for c: Crew in [alarm, power, water, paving, sanitation, bus, road, snow, sweep, tow, radio, cell, dispatch, engine, medic, police, zone, metro]:
 		if c == metro and main.metro.net == null:
 			continue                 # this map has no trains under it
 		# One that the map does not offer is there for the others, who call on it, and never on the list.
