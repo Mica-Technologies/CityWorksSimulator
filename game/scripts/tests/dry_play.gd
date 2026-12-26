@@ -1,7 +1,8 @@
 class_name DryPlay
 extends RefCounted
 ## Buried lines and wet hydrants played through by the walk-throughs, with the crosshair, like `power` and `water`. It needs
-## the small dry town: see dry_test.gd. `dry` does the power company's kinds, `dry_water` the hydrants, and `dry_look`
+## the small dry town: see dry_test.gd. `dry` does the power company's kinds, `dry_water` the hydrants and the valves between
+## pressure zones, and `dry_look`
 ## only takes pictures of a street. `--only=loop` does one kind.
 ##   godot --path game -- --auto=dry --map=testdry --maps=<this folder>/.tmp/dry
 
@@ -23,12 +24,13 @@ func run(part: String) -> void:
 			GameState.trade = "water"
 			await g.begin("practice")
 			var w := WaterTest.new(t)
-			for k: String in ["hydrant_hit", "hydrant_seat", "flow_test"]:
+			for k: String in ["hydrant_hit", "hydrant_seat", "flow_test", "prv_high", "prv_low"]:
 				if GameState.args.get("only", k) == k:
 					await w._job(k)
 		"dry_look":
 			await _look()
 			await _open()
+			await _water()
 		_:
 			GameState.trade = "power"
 			await g.begin("practice")
@@ -96,3 +98,46 @@ func _open() -> void:
 		await t.pic("dry_%s_%s" % [q[0], q[2]] + ("_g" if q[1][0].begins_with("ground") else ""))
 		w.give_up()
 		await t.frames(10)
+
+
+## The tank, a vault shut and open, and the pilot from above.
+func _water() -> void:
+	var w := g.water
+	GameState.trade = "water"
+	await g.begin("practice")
+	var net := w.net
+	var tank := Vector3(net.tower.p[0], net.tower.p[1], net.tower.p[2])
+	await _see("dry_tank", tank, Vector3(34, 0, 12), 5.0)
+	var j := w.make("prv_high")
+	w.take(j)
+	await w.go_to(j)
+	await t.frames(20)
+	w.helper.turn(false)
+	var q: Dictionary = net.stations[j.info.prv]
+	var f := Vector3(q.f[0], 0, q.f[1])
+	var r := Vector3(-f.z, 0, f.x)
+	await _see("dry_vault", j.info.at, f * 3.4 + r * 1.4, 0.2)
+	g.truck.set_cones(true)
+	ZoneValves._hatch(w)
+	await _see("dry_vault_open", j.info.at, f * 2.2 + r * 0.4, 0.0)
+	await _see("dry_vault_side", j.info.at, r * 4.0 + f * 1.2, 0.3)
+	Kit.tool = "meter"
+	ZoneValves._look(w)
+	await _see("dry_vault_gauges", (w.things.prv as Node3D).global_position, f * 1.5, 0.0)
+	Kit.tool = "keys"
+	await _see("dry_vault_pilot", (w.things.gate_screw as Node3D).global_position, f * 1.5, 0.0)
+	w.give_up()
+
+
+## A picture of a place from beside it, standing on whatever ground is there.
+func _see(name_: String, of: Vector3, from: Vector3, up: float) -> void:
+	var at := of + from
+	await g.settle(at)
+	at.y = g.main.world.ground(at, at.y, at.y + 3.0)
+	g.player.global_position = at + Vector3(0, 0.05, 0)
+	g.player.velocity = Vector3.ZERO
+	await t.frames(4)
+	var d := of + Vector3(0, up, 0) - g.player.cam.global_position
+	g.player.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+	await t.frames(30)
+	await t.pic(name_)

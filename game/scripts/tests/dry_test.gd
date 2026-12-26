@@ -48,6 +48,7 @@ func _ready() -> void:
 		for k: String in ZoneValves.KINDS:
 			await _station(k)
 		await _station_astray()
+		await _by_hand()
 	print("dry: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -398,6 +399,26 @@ func _again(w: WaterTrade, k: String, after: String) -> void:
 	game.truck.cones = true
 	ok(was == [w.active.info.step, w.active.info.gates, w.net.valve_set, w.active.deeds.size()], "%s: as it was after %s: %s" % [k, after, [w.active.info.step, w.active.info.gates, w.net.valve_set]])
 	ok(w.things.has("vault") == w.active.info.step.has("open"), "%s: and the hatch as it was after %s" % [k, after])
+
+
+## Both of them by the walk-through alone: go to where it points, look at it, take the tool it names, and use it or hold
+## the key. So everything has to be where the crosshair finds it.
+func _by_hand() -> void:
+	var w := game.water
+	w.set_process(true)
+	for k: String in ZoneValves.KINDS:
+		await WaterTest.new(self)._job(k)
+	w.set_process(false)
+
+
+func frames(many: int) -> void:
+	for i in many:
+		await get_tree().process_frame
+
+
+## Nothing is drawn here.
+func pic(_name: String) -> void:
+	await frames(1)
 
 
 func _station_astray() -> void:
