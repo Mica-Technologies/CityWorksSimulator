@@ -13,6 +13,7 @@ var ridden := false
 var locked := false                  # a gate or a car in the way is told of by the route
 var _lids: Array[Node3D] = []
 var _pile: TrashPile
+var _rest: Array = []                # what is left in it after a part has slid out, as let_go() gives it
 var _hold := Transform3D.IDENTITY
 
 
@@ -102,7 +103,7 @@ func weight() -> float:
 
 
 func interaction_text() -> String:
-	return "%d-yard dumpster, %s" % [yards, "empty" if things.is_empty() else "%.0f kg" % weight()]
+	return "%d-yard dumpster, %s" % [yards, "empty" if things.is_empty() else "%s lb" % Hud.money(weight() * TransferStation.LB)]
 
 
 ## Whether forks at `t` are in its pockets.
@@ -152,10 +153,37 @@ func set_down() -> void:
 	collision_layer = Usable.LAYER | 2
 	for n in _lids:
 		n.rotation.x = 0.0
+	# What is still in it is laid in anew when it is lifted again.
+	for e: Array in _rest:
+		if is_instance_valid(e[1]):
+			e[1].queue_free()
+	_rest = []
 
 
-## Empties it bit by bit: see TrashCart.let_go().
-func let_go() -> Array:
+## How much room things take up as they lie: the boxes round them, cubic metres.
+static func bulk(kind: String) -> float:
+	var z: Vector3 = TrashItem.KINDS[kind].size
+	return z.x * z.y * z.z
+
+
+## Empties it bit by bit: see TrashCart.let_go(). Once `most` cubic metres are out, but for one thing at least, the
+## others stay where they are.
+func let_go(most := INF) -> Array:
+	var out := _rest if not _rest.is_empty() else _all()
+	_rest = []
+	var sum := 0.0
+	for i in out.size():
+		sum += bulk(out[i][0][0])
+		if i > 0 and sum > most:
+			_rest = out.slice(i)
+			out = out.slice(0, i)
+			break
+	things = _rest.map(func(e: Array) -> Array: return e[0])
+	things.reverse()
+	return out
+
+
+func _all() -> Array:
 	if _pile:
 		# What does not go under the lids is one of those that nobody sees.
 		for q in _pile.bodies:

@@ -641,7 +641,7 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 	u.hint = func() -> String:
 		if rides or not GameState.player.perch.is_empty():
 			return ""
-		return "Go up in the bucket" if GameState.truck.can_reach(head_at[hi]) else "Bring the truck closer to go up"
+		return GameState.truck.up_hint(head_at[hi])
 	u.act = func() -> void:
 		if GameState.player.perch.is_empty() and not rides:
 			if GameState.truck.can_reach(head_at[hi]):
@@ -772,7 +772,7 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 	u.hint = func() -> String:
 		if not GameState.player.perch.is_empty():
 			return ""
-		return "Go up in the bucket" if GameState.truck.can_reach(q.at) else "Bring the truck closer to go up"
+		return GameState.truck.up_hint(q.at)
 	u.act = func() -> void:
 		if GameState.player.perch.is_empty():
 			if GameState.truck.can_reach(q.at):
@@ -1009,7 +1009,7 @@ func _stump(root: Node3D, pi: int) -> void:
 	uses["stump:%d" % pi] = u
 	u.reach = 3.2
 	u.hold = 5.0
-	u.second_hint = func() -> String: return "Set the new pole with the boom" if GameState.truck.can_reach(root.global_position) else "Bring the truck closer"
+	u.second_hint = func() -> String: return "Set the new pole with the boom" if GameState.truck.can_reach(root.global_position) else ("This takes the bucket truck" if GameState.truck.kind == "crew" else "Bring the truck closer")
 	u.second = func() -> void:
 		if not GameState.truck.can_reach(root.global_position):
 			return
