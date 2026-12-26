@@ -78,6 +78,17 @@ the game or in itself, and a second try would hide it. When a runner breaks down
 
 ### When a job fails
 
+- **The Mac job is cancelled after 15 minutes, with no steps:** GitHub had no Mac free. Its page says "not acquired by
+  Runner of type hosted". Nothing is wrong with the build, and nothing was published. Run that job again:
+
+  ```
+  gh run rerun <run id> --failed
+  ```
+
+  This runs the Mac job, and after it the ones that wait for it, Publish too. The rest keep their results, so the
+  version and the commit stay the same and the tests are not repeated. It may take several goes, minutes or hours
+  apart. The builds are kept for 7 days. Do not start a new run instead: it needs a Mac just the same. If the job has
+  steps, and one of them is red, that is a real failure. Read it first.
 - **A test:** open the run and read the table. The whole log of each part is in the `test-logs-` files below it.
 - **Not enough memory for the map:** building it takes about 1.5 GB. The runners of a public repository have 16 GB,
   those of a private one 7 or 8.

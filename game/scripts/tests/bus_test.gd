@@ -35,6 +35,7 @@ func _ready() -> void:
 		_plans()
 	_systems()
 	_marks()
+	_at_the_line()
 	if net:
 		_ride()
 		# A body moves by the length of a physics step only inside one.
@@ -271,6 +272,42 @@ func _bus(size: String) -> CityBus:
 
 
 ## A whole trip with people, the bus put at each stop: on, off, the ramp, the step and a question.
+## A bus before a light that shows what the test says.
+class Watch extends BusWatch:
+	var shows := "R"
+
+	func light() -> String:
+		return shows
+
+	func told() -> String:
+		return ""
+
+
+## The mark for a red light is for whoever drives off on red, not for whoever stopped a little over the line.
+func _at_the_line() -> void:
+	var b := _bus("forty")
+	# How far the nose is from the line, how fast it goes, and what the light shows.
+	for q: Array in [
+		["stops short, goes on green", [[3.0, 2.0, "R"], [0.7, 0.0, "R"], [0.7, 0.0, "G"], [0.2, 1.0, "G"], [-1.0, 2.0, "G"]], 0],
+		["stops just over the line, goes on green", [[3.0, 2.0, "R"], [-0.4, 0.0, "R"], [-0.4, 0.0, "G"], [-0.6, 0.8, "G"], [-1.0, 1.2, "G"]], 0],
+		["stops just over the line, goes on red", [[3.0, 2.0, "Y"], [-0.4, 0.0, "Y"], [-0.4, 0.0, "R"], [-0.6, 0.8, "R"], [-1.0, 1.2, "R"]], 1],
+		["over the line on yellow, and it turns red behind it", [[3.0, 9.0, "Y"], [0.3, 9.0, "Y"], [-0.5, 9.0, "R"], [-1.5, 9.0, "R"]], 0],
+		["through on red", [[3.0, 9.0, "R"], [0.3, 9.0, "R"], [-1.5, 9.0, "R"]], 1]]:
+		var w := Watch.new()
+		w.bus = b
+		w.lane = Traffic.Lane.new()
+		var got := [0]
+		w.wrong.connect(func(n: int, _what: String) -> void: got[0] += 1 if n == 20 else 0)
+		for x: Array in q[1]:
+			w.left = x[0]
+			b.speed = x[1]
+			w.shows = x[2]
+			w._line()
+		check(got[0] == q[2], "%s: marked %d times for a red light, not %d" % [q[0], got[0], q[2]])
+	b.speed = 0.0
+	b.queue_free()
+
+
 func _ride() -> void:
 	var r := net.route("1")
 	var b := _bus("forty")

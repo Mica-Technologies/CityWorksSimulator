@@ -138,8 +138,8 @@ func _line() -> void:
 		halted = true
 	if left > 1.0:
 		_over = false
-	# What it showed as the nose came to the line is what counts.
-	if left > 0.0:
+	# What it showed as the nose came to the line is what counts, or as it set off again from a stand just over it.
+	if left > 0.0 or bus.speed < 0.25 and left > -0.8 and not _over:
 		_showed = light()
 		_told = told()
 	if left > -0.8 or _over or left < -12.0:
