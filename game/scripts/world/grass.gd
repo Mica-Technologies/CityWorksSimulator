@@ -171,7 +171,7 @@ func _process(delta: float) -> void:
 				return
 			_made += 1
 			_tiles[k] = _made
-			_tasks.append(WorkerThreadPool.add_task(_plant.bind(k, tri, THICK[level], _bare_in(k), _made)))
+			_tasks.append(WorkerThreadPool.add_task(First.of("grass", _plant.bind(k, tri, THICK[level], _bare_in(k), _made))))
 
 
 ## The tiles `r` away from one, nearest things first.

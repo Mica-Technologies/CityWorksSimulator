@@ -97,7 +97,7 @@ func near(at: Vector3) -> void:
 		for x in range(a.x, b.x + 1):
 			var r := "%d_%d" % [x, z]
 			if not _has.has(r) and net.at.has(r):
-				_has[r] = WorkerThreadPool.add_task(_read.bind(r))
+				_has[r] = WorkerThreadPool.add_task(First.of("streets", _read.bind(r)))
 
 
 # ---------------------------------------------------------------- the regions

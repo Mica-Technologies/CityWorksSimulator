@@ -371,7 +371,7 @@ func refresh() -> void:
 			_far[w[1]] = true
 		else:
 			_far[w[1]] = true
-		_tasks.append(WorkerThreadPool.add_task(_load.bind(w[1], w[2], not w[2] and w[0] - 300.0 > (r + 1.5) * chunk), w[0] < chunk))
+		_tasks.append(WorkerThreadPool.add_task(First.of("near" if w[2] else "far", _load.bind(w[1], w[2], not w[2] and w[0] - 300.0 > (r + 1.5) * chunk)), w[0] < chunk))
 
 
 var _changing := {}    # block -> what is shown of it while it is made anew
@@ -432,7 +432,7 @@ func _refresh_plain() -> void:
 				if _busy < 12 and not _plain.has(k) and not _near.has(k) and _far_index.has(k) and _from(k, o.at) < PLAIN:
 					_busy += 1
 					_plain[k] = true
-					_tasks.append(WorkerThreadPool.add_task(_load_plain.bind(k)))
+					_tasks.append(WorkerThreadPool.add_task(First.of("plain", _load_plain.bind(k))))
 	for k: Vector2i in _plain.keys():
 		# Once the whole square is here there is no need of this one.
 		if _plain[k] is Node3D and (_near.get(k) is Node3D or _gap(k) > PLAIN_KEEP):

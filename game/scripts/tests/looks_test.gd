@@ -33,8 +33,51 @@ func _ready() -> void:
 		_limb()
 		await _walls()
 		_title()
+		await _people()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## People are made beside the game by one thread, never two at once, whoever comes and goes meanwhile. Of other work for
+## threads the first of its kind goes by itself. The engine can come down when two threads begin the same lines together.
+func _people() -> void:
+	var all: Array[Human] = []
+	for i in 40:
+		var h := Human.make(i * 31, ["", "worker", "police", "office"][i % 4])
+		all.append(h)
+		add_child(h)
+		if i % 5 == 0:
+			await get_tree().process_frame
+	for i in range(0, 40, 4):
+		remove_child(all[i])            # gone before they were made, and back later
+	for i in range(1, 40, 8):
+		all[i].free()
+	await get_tree().process_frame
+	for i in range(0, 40, 4):
+		add_child(all[i])
+	var left := all.filter(func(h: Variant) -> bool: return is_instance_valid(h))
+	var by := Time.get_ticks_msec() + 30000
+	while not left.all(func(h: Human) -> bool: return h.ready_) and Time.get_ticks_msec() < by:
+		await get_tree().process_frame
+	check(left.size() == 35 and left.all(func(h: Human) -> bool: return h.ready_), "everybody who is there has been made")
+	check(Human.alone, "and by one thread at a time")
+	for h: Human in left:
+		h.free()
+	Human.settle()
+	var lock := Mutex.new()
+	var log_ := []
+	var work := func(i: int) -> void:
+		lock.lock()
+		log_.append([i, true])
+		lock.unlock()
+		OS.delay_msec(20)
+		lock.lock()
+		log_.append([i, false])
+		lock.unlock()
+	var ids := range(12).map(func(i: int) -> int: return WorkerThreadPool.add_task(First.of("test", work.bind(i)), true))
+	for id: int in ids:
+		WorkerThreadPool.wait_for_task_completion(id)
+	check(log_.size() == 24 and log_[0][0] == log_[1][0] and not log_[1][1], "the first of a kind is through before another begins: %s" % [log_.slice(0, 4)])
 
 
 ## Faces of a mesh: finite, with unit normals that agree with their winding, and more out than in. Returns how many.
