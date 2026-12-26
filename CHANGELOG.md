@@ -57,13 +57,14 @@ don't get too attached to your career, although a newer version is meant to keep
 - A phone, a tablet and a desk computer, held in your hands
 - Food, drink and rest, and fuel for your truck. Each can be off, relaxed or realistic
 - A work bicycle at every shop
-- Playing together: up to eight people on your home network, in one trade or several
+- Playing together: up to eight people on your home network, in one trade or several, side by side or across town
 - Settings for graphics, sound, text size, light or dark menus, less flashing, and every key
 
 ### Good to know
 
 - Windows and macOS warn you the first time you start it, because the builds aren't signed with a paid certificate
-- A call you leave half done is taken up where it was, except for the firefighter and the tow truck, where it starts over.
-  When you play together, only the host picks theirs up halfway
+- Leave a call half done and you pick it up where you left it, in nearly every trade. The firefighter's calls start over, and
+  the dispatcher comes back to a quiet desk. When you play together, only the host picks theirs up halfway
+- Cars still drive through some things, and a bus or a truck that turns can brush past another car
 - The Mac version is made for Intel Macs too, but it hasn't been tried on one
 - It hasn't been tried on a computer with 8 GB of memory, and may be too much for one
