@@ -23,6 +23,14 @@ Nothing new to do in this one: it fixes trouble found in the first.
 - **Signal work:** the wireless sensors in the road could lie under the pavement, where you couldn't get at them, and a
   folding stop sign could stand too low. It happened when you drove up to a signal from far off. They sit at road height now
 
+### Easier to follow
+
+- When something won't work, the message says what to do about it: put something back first, lower the tailgate, drive the
+  truck closer
+- Hints name the keys you've set, not the ones the game comes with
+- Pounds, feet and Fahrenheit everywhere, except on test instruments
+- The guide on the tablet covers more calls, and every trade's guide has pages on fuel, food, the bicycle and playing together
+
 ### Still wrong
 
 - If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
