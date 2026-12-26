@@ -172,7 +172,8 @@ func _street_side() -> void:
 			var mine: Array = s.d.heads.filter(func(q: Dictionary) -> bool: return int(q.get("leg", -1)) == int(a.leg))
 			if a.get("left", "") == "protected":
 				ok(mine.filter(func(q: Dictionary) -> bool: return int(q.phase) == int(a.leftPhase)).size() >= 2, "%s %s: two arrows at least for the left turn" % [s.d.name, a.bound])
-			ok(mine.filter(func(q: Dictionary) -> bool: return int(q.phase) == int(a.phase)).size() >= 2, "%s %s: two faces at least" % [s.d.name, a.bound])
+			# On the stem of a T the arrows run on the phase of the left turn, so it is the movement that counts.
+			ok(mine.filter(func(q: Dictionary) -> bool: return int(q.phase) == int(a.phase) or int(q.get("thru", -1)) == int(a.phase)).size() >= 2, "%s %s: two faces at least" % [s.d.name, a.bound])
 
 
 ## No word of the other map's hardware is left, on a part, in the guide or in what gave a fault away.
