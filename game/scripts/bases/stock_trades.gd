@@ -161,7 +161,7 @@ static func _poles_wood(k: StockKit, a: PackedStringArray) -> void:
 
 ## The bed of a truck that sets poles: an auger and a boom on the bucket truck's chassis.
 static func _derrick(k: StockKit, _a: PackedStringArray) -> void:
-	k.vehicle("bucket", Color(0.88, 0.66, 0.12))
+	k.vehicle("bucket:up,bare,plain", Color(0.88, 0.66, 0.12))
 	k.turn("yard_white", v3(0, 1.80, 1.9), [[0.0, 0.0], [0.40, 0.0], [0.40, 0.16], [0.30, 0.42], [0.0, 0.42]], 18)
 	k.bar("yard_white", v3(0, 2.42, 2.3), v3(0, 2.62, -3.3), 0.30, 0.34)
 	k.bar("yard_yellow", v3(0, 2.61, -2.6), v3(0, 2.64, -3.7), 0.22, 0.26)

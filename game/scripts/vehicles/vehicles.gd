@@ -4,7 +4,7 @@ extends RefCounted
 ## wheel arches cut into it and a glasshouse on top. Nose along -Z, wheels on y = 0. The paint takes
 ## the colour of the instance it is drawn as; everything else has its own.
 
-const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2, "ambulance": 7.2, "tow": 9.4}
+const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "crew": 5.9, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2, "ambulance": 7.2, "tow": 9.4}
 ## Whites, blacks and greys are most of what is on the road.
 const PAINT := [Color(0.72, 0.72, 0.7), Color(0.78, 0.78, 0.76), Color(0.7, 0.7, 0.69), Color(0.018, 0.018, 0.021), Color(0.022, 0.023, 0.026), Color(0.014, 0.014, 0.016), Color(0.12, 0.125, 0.13), Color(0.07, 0.075, 0.08), Color(0.17, 0.175, 0.18), Color(0.4, 0.41, 0.42), Color(0.46, 0.47, 0.48), Color(0.2, 0.012, 0.014), Color(0.13, 0.01, 0.012), Color(0.018, 0.04, 0.115), Color(0.03, 0.075, 0.17), Color(0.014, 0.034, 0.024), Color(0.25, 0.21, 0.155), Color(0.1, 0.045, 0.022)]
 
@@ -36,6 +36,11 @@ static func mat(key: String) -> Material:
 		"rim": m.albedo_color = Color(0.55, 0.56, 0.58); m.roughness = 0.32; m.metallic = 0.75
 		"steel": m.albedo_color = Color(0.52, 0.54, 0.55); m.roughness = 0.45; m.metallic = 0.5
 		"trim": m.albedo_color = Color(0.028, 0.028, 0.031); m.roughness = 0.62
+		"livery":
+			var s := ShaderMaterial.new()
+			s.shader = load("res://shaders/livery.gdshader")
+			_mats[key] = s
+			return s
 		"head", "tail":
 			var s := ShaderMaterial.new()
 			s.shader = load("res://shaders/car_lamp.gdshader")
@@ -55,9 +60,11 @@ static func mat(key: String) -> Material:
 
 static func mesh(kind: String) -> ArrayMesh:
 	if not _meshes.has(kind):
+		if Fleet.has(kind):
+			_meshes[kind] = Fleet.mesh(kind)
+			return _meshes[kind]
 		var kit := {}
 		match kind:
-			"bucket": Coachwork.bucket(kit)
 			"service": _service(kit)
 			"bus": Coachwork.bus(kit)
 			"truck": Coachwork.box_truck(kit)
@@ -90,6 +97,8 @@ static func whole(kind: String) -> ArrayMesh:
 	if not _whole.has(kind):
 		var v := PackedVector3Array()
 		for q: Array in surfaces(kind):
+			if q[0] == "livery":
+				continue             # flat on the rest
 			var at: PackedVector3Array = q[1][Mesh.ARRAY_VERTEX]
 			if q[1][Mesh.ARRAY_INDEX] == null:
 				v.append_array(at)
@@ -111,11 +120,14 @@ static func whole(kind: String) -> ArrayMesh:
 static func plain(kind: String) -> ArrayMesh:
 	if _plain.has(kind):
 		return _plain[kind]
-	const CELL := Vector3(0.24, 0.17, 0.30)
+	# The city's own have more small parts than the others.
+	var cell := Vector3(0.24, 0.17, 0.30) if not Fleet.has(kind) else Vector3(0.38, 0.28, 0.48)
 	var sum := {}               # cube -> [middle of the corners in it, how many]
 	for q: Array in surfaces(kind):
+		if q[0] == "livery":
+			continue
 		for v: Vector3 in q[1][Mesh.ARRAY_VERTEX]:
-			var c := Vector3i((v / CELL).round())
+			var c := Vector3i((v / cell).round())
 			var had: Array = sum.get(c, [Vector3.ZERO, 0])
 			sum[c] = [had[0] + v, had[1] + 1]
 	var at := PackedVector3Array()
@@ -124,6 +136,8 @@ static func plain(kind: String) -> ArrayMesh:
 	var uv2 := PackedVector2Array()
 	var index := PackedInt32Array()
 	for q: Array in surfaces(kind):
+		if q[0] == "livery":
+			continue
 		var v: PackedVector3Array = q[1][Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = q[1][Mesh.ARRAY_NORMAL]
 		var ix: PackedInt32Array = q[1][Mesh.ARRAY_INDEX] if q[1][Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
@@ -133,9 +147,9 @@ static func plain(kind: String) -> ArrayMesh:
 		var mine := {}           # cube and side it faces -> its corner here
 		var seen := {}
 		for i in range(0, ix.size(), 3):
-			var a := Vector3i((v[ix[i]] / CELL).round())
-			var b := Vector3i((v[ix[i + 1]] / CELL).round())
-			var d := Vector3i((v[ix[i + 2]] / CELL).round())
+			var a := Vector3i((v[ix[i]] / cell).round())
+			var b := Vector3i((v[ix[i + 1]] / cell).round())
+			var d := Vector3i((v[ix[i + 2]] / cell).round())
 			if a == b or b == d or a == d:
 				continue
 			var turn: Array = [a, b, d] if a < b and a < d else ([b, d, a] if b < d else [d, a, b])
@@ -153,6 +167,17 @@ static func plain(kind: String) -> ArrayMesh:
 					uv.append(Vector2(c.r, c.g))
 					uv2.append(Vector2(c.b, what))
 				index.append(mine[key])
+	if Fleet.has(kind) and not kind.contains("plain"):
+		var col := Fleet.paint(0)
+		for q: Array in Fleet.far_stripe(kind):
+			var first := at.size()
+			for c: Vector2 in [Vector2(q[2], q[3]), Vector2(q[2], q[4]), Vector2(float(q[2]) + 0.12, q[4]), Vector2(float(q[2]) + 0.12, q[3])]:
+				at.append(Vector3(float(q[0]) * float(q[1]), c.x, c.y))
+				normals.append(Vector3(q[0], 0, 0))
+				uv.append(Vector2(col.r, col.g))
+				uv2.append(Vector2(col.b, 0.4))
+			for k: int in ([0, 1, 2, 0, 2, 3] if q[0] > 0.0 else [0, 2, 1, 0, 3, 2]):
+				index.append(first + k)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = at
@@ -373,6 +398,8 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 			var g := 1 if k < 3 else (2 if k < 5 else 3)
 			if k == 2 and (z < -l + 0.30 or (z > l - 0.26 and not cab)):
 				key = "head" if z < 0.0 else "tail"
+				if z < 0.0 and p.get("masked", false):
+					key = "paint"         # it has a front of its own
 				g = 5
 				if z < 0.0 and z < -l + 0.015:
 					key = "paint"
@@ -390,7 +417,7 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 			var b: Vector3 = q[k + 1]
 			var cuts := [1.0, 0.60, 0.0] if k == 2 else [1.0, 0.0]
 			for j in cuts.size() - 1:
-				var key: String = ("head" if e == 0 else "tail") if k == 2 and j == 0 and not (cab and e > 0) else "paint"
+				var key: String = ("head" if e == 0 else "tail") if k == 2 and j == 0 and not (cab and e > 0) and not (e == 0 and p.get("masked", false)) else "paint"
 				for s: float in [1.0, -1.0]:
 					var c := [Vector3(a.x * cuts[j] * s, a.y, a.z), Vector3(a.x * cuts[j + 1] * s, a.y, a.z), Vector3(b.x * cuts[j + 1] * s, b.y, b.z), Vector3(b.x * cuts[j] * s, b.y, b.z)]
 					if (e == 0) == (s > 0.0):
@@ -530,7 +557,7 @@ static func _face(kit: Dictionary, p: Dictionary, rings: Array) -> void:
 	var belt := _curve(p.belt, float(p.screen[0]) + 0.40)
 	for s: float in [-1.0, 1.0]:
 		var at := Vector3(s * (float(p.w) + 0.065), belt + 0.07, float(p.screen[0]) + 0.42)
-		block(kit, "paint", at - Vector3(0.085, 0.065, 0.055), at + Vector3(0.085, 0.065, 0.04), 0.03, 0.0, 0.02)
+		block(kit, p.get("mirrors", "paint"), at - Vector3(0.085, 0.065, 0.055), at + Vector3(0.085, 0.065, 0.04), 0.03, 0.0, 0.02)
 		block(kit, "glass", at + Vector3(-0.07, -0.05, 0.04), at + Vector3(0.07, 0.05, 0.046))
 		block(kit, "trim", at + Vector3(-s * 0.13 - 0.05, -0.075, -0.03), at + Vector3(-s * 0.13 + 0.05, -0.045, 0.03))
 		# Wipers, asleep at the foot of the windscreen.
@@ -538,11 +565,13 @@ static func _face(kit: Dictionary, p: Dictionary, rings: Array) -> void:
 		block(kit, "trim", Vector3(s * 0.34 - 0.27, belt + 0.035, z), Vector3(s * 0.34 + 0.27, belt + 0.052, z + 0.025))
 
 
-## The shapes of the bodies, by kind. "truck_cab" is the cab the bucket truck and the ambulance share.
+## The shapes of the bodies, by kind. "truck_cab" is the ambulance's, "fleet_cab" the bucket truck's.
 static func shape(kind: String) -> Dictionary:
 	var l: float = LENGTH.get(kind, 0.0) / 2.0
 	var p := {}
 	match kind:
+		"fleet_cab": return Fleet.shape(false)
+		"crew": return Fleet.shape(true)
 		"truck_cab":
 			p = {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.10, "solid": true, "cab": true,
 				"belt": [[-1.45, 1.06], [-1.32, 1.17], [-0.50, 1.32], [1.45, 1.36]],
