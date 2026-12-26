@@ -158,7 +158,7 @@ func try_out() -> void:
 
 func _simulate(what: String, plans: Array, vols: Array) -> void:
 	var sim := CorridorSim.new(active.street, active.period, plans.duplicate(true), vols)
-	_sims.append([sim, what, WorkerThreadPool.add_task(sim.run), active])
+	_sims.append([sim, what, WorkerThreadPool.add_task(First.of("study", sim.run)), active])
 
 
 func _exit_tree() -> void:

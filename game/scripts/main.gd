@@ -88,3 +88,7 @@ func _ready() -> void:
 		return
 	await game.title()
 	loading.queue_free()
+
+
+func _exit_tree() -> void:
+	Human.settle()
