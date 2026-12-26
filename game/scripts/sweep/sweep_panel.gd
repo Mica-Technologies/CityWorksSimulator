@@ -82,7 +82,7 @@ func _process(delta: float) -> void:
 	if t is VacTruck:
 		_line.text = "Boom in its rest" if (t as VacTruck).rested() else "Wait for the boom"
 	else:
-		_line.text = "Brooms up" if not t.brooms else ("Brooms down" if v < 0.5 else "%d mph. %s" % [roundi(v * 2.237), "Too fast, you're leaving a trail" if v > SweeperTruck.GOOD + 1.0 else ("Good speed" if far > 12.0 else ("%.1f ft off the curb" % far))])
+		_line.text = "Brooms up" if not t.brooms else ("Brooms down" if v < 0.5 else "%d mph. %s" % [roundi(v * 2.237), "Too fast, you're leaving a trail" if v > t.good + 1.0 else ("Good speed" if far > 12.0 else ("%.1f ft off the curb" % far))])
 	for q: Array in [["hopper", t.load_ / t.room], ["tank", t.tank / t.cask]]:
 		_bars[q[0]].value = clampf(q[1], 0.0, 1.0)
 		# One is bad when it is full, the other when it is empty.

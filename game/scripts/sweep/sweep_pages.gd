@@ -17,14 +17,14 @@ func _route(v: VBoxContainer) -> void:
 		b.add_child(w._words("No route yet. Take a job and its curbs are listed here."))
 		return
 	b.add_child(UI.label("Route sheet", 24, UI.TEXT, true))
-	b.add_child(w._words("%.1f miles of curb. On the map, orange still needs sweeping and green is done." % c.route.miles(), 17, UI.MUTED))
+	b.add_child(w._words(("%.1f miles to sweep. On" if c.active.get("kind", "") in SweepCrew.SMALL else "%.1f miles of curb. On the map, orange still needs sweeping and green is done.") % c.route.miles(), 17, UI.MUTED))
 	for j: Dictionary in c.route.jobs:
 		var stays := c.route.curb(j).stays.size()
-		var text := "%s, %s side: %d%% swept" % [j.name, _side(c, j), int(c.route.share(j) * 100.0)]
+		var text := ("%s, %s half of a row: %d%% swept" if c.active.kind == "plaza" else "%s, %s side: %d%% swept") % [j.name, _side(c, j), int(c.route.share(j) * 100.0)]
 		if stays > 0:
 			text += ", %d parked car%s to go around" % [stays, "" if stays == 1 else "s"]
 		b.add_child(UI.check(text, not c.route.left(j)))
-	b.add_child(w._words("The hopper has %.1f of %.0f cubic yards in it, and there is water for about %.1f miles." % [c.truck.load_ * 1.308, c.truck.room * 1.308, c.truck.tank / SweeperTruck.DRINKS / 1609.0], 17, UI.MUTED))
+	b.add_child(w._words("The hopper has %.1f of %.0f cubic yards in it, and there is water for about %.1f miles." % [c.truck.load_ * 1.308, c.truck.room * 1.308, c.truck.tank / c.truck.sip / 1609.0], 17, UI.MUTED))
 
 
 ## Which side of the street a curb is on, by the compass.

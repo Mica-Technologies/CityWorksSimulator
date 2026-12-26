@@ -7,6 +7,8 @@ const LESSONS := {
 	"sw_route": ["Sweep a street", "Broom, head, fan and water, then along the curb and around the cars that didn't move.", "route"],
 	"sw_leaves": ["Leaf season", "A hopper fills fast. Learn when to go back and tip it out.", "leaves"],
 	"sw_curve": ["After the storm", "Sand on a curve is like marbles. Clear it, both sides.", "curve"],
+	"sw_bikes": ["Room for bikes", "The small sweeper, a narrow lane, and glass nobody wants to ride over.", "bikes"],
+	"sw_plaza": ["After the fair", "No curb to follow here. Up one row and down the next.", "plaza"],
 	"sw_spill": ["Oil on the road", "Soak it up with granules, then vacuum it with the hand hose.", "spill"],
 	"sw_drains": ["Open the drains", "Rake a grate clear in the rain and see the water go down.", "drains"],
 	"sw_flood": ["A street under water", "Close both ends, let the water out, clean up the mud, open it again.", "flood"],
@@ -40,7 +42,7 @@ func _lever(what: String, ready: bool, do: String, why := "") -> bool:
 func _seated() -> bool:
 	if sweep().truck.driver:
 		return true
-	_add("in", false, ["use"], "Get in the %s." % sweep().truck.called(), "", "", sweep().truck.to_global(Vector3(-1.10, 1.55, -2.02)))
+	_add("in", false, ["use"], "Get in the %s." % sweep().truck.called(), "", "", sweep().truck.to_global(sweep().truck.door(-1.0)))
 	return false
 
 
@@ -92,19 +94,30 @@ func _make() -> void:
 			return
 		if not _lever("head", not t.head, "Lift the pickup head."):
 			return
-		_add("line", false, ["follow"], "Line up at the start of this curb, going the way traffic goes.", "The curb goes on your right, where the big broom is.", "", from)
+		if c.active.kind == "plaza":
+			_add("line", false, ["follow"], "Line up at the start of this row.", "The rows run the long way, so there's less turning.", "", from)
+		elif c.active.kind == "alley":
+			_add("line", false, ["follow"], "Line up along this side of the alley.", "One side up, the other side back.", "", from)
+		elif c.active.kind == "bikes":
+			_add("line", false, ["follow"], "Line up with the bike lane, going the way traffic goes.", "It's tight in there, so be straight before you go in.", "", from)
+		else:
+			_add("line", false, ["follow"], "Line up at the start of this curb, going the way traffic goes.", "The curb goes on your right, where the big broom is.", "", from)
 		return
 	if not _seated():
 		return
-	if not _lever("brooms", t.brooms, "Put the brooms down.", "They dig the dirt out of the gutter."):
+	var small := t is CompactTruck
+	if not _lever("brooms", t.brooms, "Put the brooms down.", "They pull everything in toward the middle." if small else "They dig the dirt out of the gutter."):
 		return
-	if not _lever("head", t.head, "Lower the pickup head.", "It runs right on the road, as wide as the truck."):
+	if not _lever("head", t.head, "Lower the pickup head.", "It runs right on the ground, between the wheels." if small else "It runs right on the road, as wide as the truck."):
 		return
 	if not _lever("fan", t.fan, "Turn on the fan.", "It pulls everything up into the hopper."):
 		return
 	if not c.raining() and not _lever("water", t.water, "Turn on the water.", "It keeps the dust down."):
 		return
-	var next := c.route.along(j, at[0] + 9.0)
+	var next := c.route.along(j, at[0] + (5.0 if small else 9.0))
+	if small:
+		_add("follow", false, ["follow"], {"plaza": "Follow the row at 5 to 7 mph.", "alley": "Follow this side at 5 to 7 mph."}.get(c.active.kind, "Follow the bike lane at 5 to 7 mph."), {"plaza": "Overlap the last row a little, so nothing is left between them."}.get(c.active.kind, "Stay about a foot off the edge. Both brooms reach past the wheels."), "", next[0])
+		return
 	var parked: bool = Array(c.route.curb(j).stays).any(func(s: float) -> bool:
 		var d: float = (s - c.route.curb(j).s0 if int(j.side) == 0 else c.route.curb(j).s1 - s) - at[0]
 		return d > -4.0 and d < 30.0)
@@ -232,7 +245,7 @@ func _need() -> float:
 	for j: Dictionary in c.route.jobs:
 		if c.route.left(j):
 			m += c.route.length(j)
-	return minf(m * SweeperTruck.DRINKS * 1.15, 150.0)
+	return minf(m * sweep().truck.sip * 1.15, minf(150.0, sweep().truck.cask * 0.9))
 
 
 func _levers_off(why := "") -> bool:
@@ -284,4 +297,4 @@ func _finish() -> void:
 	if not sweep().truck.stowed():
 		if not _seated() or not _levers_off():
 			return
-	_report({"flood": "The street is open and dry.", "drains": "The water has somewhere to go again.", "spill": "People can brake there again.", "curve": "Nobody will slide off there now."}.get(c.active.kind, "The gutters are clean and the pile stays in the yard."))
+	_report({"flood": "The street is open and dry.", "drains": "The water has somewhere to go again.", "spill": "People can brake there again.", "curve": "Nobody will slide off there now.", "bikes": "People can ride there again.", "plaza": "You'd never know there was a fair.", "alley": "You can walk through there again."}.get(c.active.kind, "The gutters are clean and the pile stays in the yard."))

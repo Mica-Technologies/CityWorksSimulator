@@ -371,7 +371,7 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 			return _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)) or _no("Fit._in_city: the sheet of a street job")
 		"sweep":
 			var there := func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)
-			if not _all(j.get("sheet", []), 200, there):
+			if not _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), 1 << 30) and g.sweep.real(int(q.e)) and plain(q)):
 				return _no("Fit._in_city: the sheet of a street job")
 			if not _all(j.get("drains", []), 20, func(q: Variant) -> bool: return there.call(q) and _nth(q.get("side"), 2) and num(q.get("s"), 0.0, MAP) and q.get("at") is Vector3 and spot(q.at) and num(q.get("muck"), 0, 100)):
 				return _no("Fit._in_city: a storm drain")

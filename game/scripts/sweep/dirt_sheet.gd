@@ -21,8 +21,7 @@ func lay(curb: DirtField.Curb, field: DirtField, world: World, piece: int, piece
 	c = curb
 	var a := lerpf(c.s0, c.s1, float(piece) / pieces)
 	var b := lerpf(c.s0, c.s1, float(piece + 1) / pieces)
-	var lp := Streets.lane(field.net, field.index.lane_of(c.e, c.side, 0))
-	var whole := field.index.street(c.e)
+	var whole := Vector2(c.s0 - c.run.x, c.s1 + c.run.y)
 	var rows := maxi(1, ceili((b - a) / ROW))
 	var at := PackedVector3Array()
 	var st := SurfaceTool.new()
@@ -31,11 +30,11 @@ func lay(curb: DirtField.Curb, field: DirtField, world: World, piece: int, piece
 		var s := lerpf(a, b, float(i) / rows)
 		var u := (s - c.s0) / maxf(c.s1 - c.s0, 0.01)
 		# The lane runs the whole street, and the dirt perhaps only a part of it.
-		var v_ := clampf((s - whole.s0) / maxf(whole.s1 - whole.s0, 0.01), 0.0, 1.0)
-		var y: float = lp[clampi(int((v_ if c.side == 0 else 1.0 - v_) * (lp.size() - 1)), 0, lp.size() - 1)].y
+		var v_ := clampf((s - whole.x) / maxf(whole.y - whole.x, 0.01), 0.0, 1.0)
+		var y := field.height(c.e, c.side, v_ if c.side == 0 else 1.0 - v_)
 		# Well out on the road, which falls toward the gutter: nothing of it lies on top of the curb, should that be nearer than
 		# it is said to be, as it is on the inside of a curve.
-		var road := field.place(c, s, 2.3)
+		var road := field.place(c, s, 2.3 if c.base > 1.0 else 1.3)
 		var low := world.ground(Vector3(road.x, 0, road.y), -99.0, y + 1.2)
 		if low < -90.0:
 			return false

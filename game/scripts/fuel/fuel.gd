@@ -35,6 +35,7 @@ const TANKS := {
 	"plow": ["plow", "diesel", 70.0, 5.0, 1.0, 1.6, -1],
 	"sweeper": ["street sweeper", "diesel", 50.0, 5.0, 1.0, 2.4, 1],
 	"vacuum": ["vacuum truck", "diesel", 50.0, 5.0, 1.0, 2.6, 1],
+	"compact": ["small sweeper", "diesel", 18.0, 10.0, 0.5, 1.1, 1],
 	"trash": ["garbage truck", "diesel", 70.0, 3.8, 1.0, 2.6, 1],
 	"engine": ["fire engine", "diesel", 65.0, 4.5, 1.2, 7.0, -1],
 	"bus": ["bus", "diesel", 120.0, 4.5, 1.1, 1.1, 1],

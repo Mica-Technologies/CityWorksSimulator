@@ -8,6 +8,9 @@ const KINDS := {
 	"route": ["Sweep a street", ["It's sweeping day on this street. The signs went up Monday, so most of the cars should be gone.", "The gutters on this one are full of sand and trash. It's posted for today."], 18, 240, 0, "Sweep a posted street"],
 	"leaves": ["Leaf pickup", ["Everybody raked their leaves into the gutter. Get them before it rains and they end up in the drains.", "The leaves on this street are up to the curb. It'll take more than one load."], 26, 320, 1, "Pick up leaves"],
 	"curve": ["Sand on a curve", ["The storm washed sand all over a curve, and somebody on a motorcycle almost went down on it.", "There's gravel across the road on a curve. Cars are sliding wide."], 12, 210, 0, "Clear sand off a curve"],
+	"bikes": ["Clear a bike lane", ["There's glass and gravel all over the bike lane, and people are swinging out into traffic to get around it.", "I got a flat in the bike lane again. Nobody has swept it since winter."], 18, 230, 0, "Clear a bike lane"],
+	"plaza": ["Sweep a plaza", ["There was a fair out front yesterday, and there are cups and confetti all over the pavement.", "The wind blew everybody's trash across the plaza. Can you get it clean before people show up?"], 20, 240, 0, "Sweep a plaza"],
+	"alley": ["Sweep an alley", ["The alley behind us is full of cardboard and broken pallets, and now it's starting to smell.", "Trash day was windy. Half of it is still lying in the alley."], 16, 220, 0, "Sweep an alley"],
 	"spill": ["Oil spill", ["A truck blew a hose and left oil all over the lane. Soak it up before somebody slides on it.", "There's a puddle of oil in the road, right where people brake."], 10, 190, 0, "Clean up an oil spill"],
 	"drains": ["Blocked storm drains", ["It's pouring, and the water is standing in the street. The drains must be covered with leaves.", "People have to wade to their cars out here. Can somebody open the storm drains?"], 16, 260, 1, "Open blocked drains in the rain"],
 	"flood": ["Flooded street", ["The low spot on this street is under water, and somebody is going to drive into it. Close it off.", "The street is flooded, and cars keep turning in and backing out. We need it closed until the water is gone."], 24, 420, 2, "Close a flooded street"],
@@ -18,7 +21,11 @@ const ROUTES := {
 	"route": ["street", [["side", "core"], ["collector", "minor", "local"]], 330.0],
 	"leaves": ["leaves", [["local", "collector"]], 260.0],
 	"curve": ["sand", [], 0.0],
+	"bikes": ["grit", [], 300.0],
+	"plaza": ["party", [], 0.0],
+	"alley": ["alley", [["alley"]], 260.0],
 }
+const SMALL := ["bikes", "plaza", "alley"]      # done with the small sweeper
 const DOCK := Vector3(22.0, 0, 9.2)          # in the yard: where the truck stands to be tipped out and to take water
 const PIPE_AT := Vector3(22.0, 0, 6.3)
 const OPEN := Rect2(12.4, 6.9, 18.0, 7.6)    # the open part of the yard round it, where a pile may lie
@@ -33,6 +40,7 @@ const GUIDE := [
 	["The vacuum truck", "Somebody brings it out for blocked drains and takes the sweeper home, so there's nothing to fetch. Take the suction tube at the panel on the right side: the boom swings out over the curb and follows you, and the blower starts. Hold the tube in the basin until it's empty.\nFor a blocked pipe, take the jetting hose off the reel at the front bumper and feed it in. It washes the sand back into the basin, so go over that once more with the tube.\nPut everything back and let the boom come to rest before you drive. It only takes clean water from the pipe in the yard, and it's tipped out there like the sweeper."],
 	["Flooded streets", "Close it before you do anything else. Six inches of water can take the steering away, and a foot can float a car. Set up the barricades from the side of the road at both ends, with the sign ahead of them, so nobody turns in. Then rake the drain clear. When the water is gone, sweep up the mud, and only then take the barricades down."],
 	["Spills", "Shake granules over all of it, starting at the edges, and give them a minute. They turn dark when they're full. Then vacuum them up. Never wash oil down a drain."],
+	["The small sweeper", "Bike lanes, alleys and plazas are too tight for the big truck, so somebody brings the small one out. It works the same way: brooms, head, fan, water. You sit in the middle, and it reaches as far to the left as to the right.\nKeep about a foot off the curb. Behind a row of posts there's just room for it, so line up before you go in, and go straight.\nOn a plaza, go up one row and back down the next, and overlap them a little. Direction doesn't matter there.\nIt only holds a yard and a half and sixty gallons, so check both before you leave the yard."],
 	["Posted days", "Signs go up a few days ahead, and most people move their car. Go around the ones who didn't: ease out early, come back in once you're past. Nobody expects you to sweep under a parked car."],
 	["The hopper", "It holds about seven yards. When it's full the fan has nowhere to put anything, so go and tip it out. In the yard, stop in the open with nothing behind you, lift the brooms and the head, and raise the hopper. Leaves fill it fast."],
 ]
@@ -45,7 +53,7 @@ var storm: StormWork
 var miles := 0.0                     # of curb swept since the first day
 var yards := 0.0                     # cubic yards picked up
 var filling := false
-var _kept := {"sweeper": [0.0, SweeperTruck.TANK], "vacuum": [0.0, VacTruck.CLEAN]}      # what was in each truck when it was last out
+var _kept := {"sweeper": [0.0, SweeperTruck.TANK], "vacuum": [0.0, VacTruck.CLEAN], "compact": [0.0, CompactTruck.DRUM]}      # what was in each truck when it was last out
 var _pipe: Node3D
 var _piles: Array = []               # [the pile, how much is in it]
 var _next := {}
@@ -88,8 +96,21 @@ func _wire() -> void:
 			blame(4 if float(info) < 6.0 else 8, "Hit something with the %s" % vehicle))
 
 
+var _real := {}                      # the kinds there is a place for in this city
+
 func kinds() -> Dictionary:
-	return KINDS
+	if _real.is_empty():
+		if game == null or game.main == null or game.main.world == null:
+			return KINDS
+		_real = KINDS.duplicate()
+		var net: Dictionary = game.main.world.net
+		if not net.edges.any(func(d: Dictionary) -> bool: return d.cls == "alley"):
+			_real.erase("alley")
+		if not net.edges.any(func(d: Dictionary) -> bool: return d.get("bike") and DirtField.LANES.has(d.bike.k)):
+			_real.erase("bikes")
+		if not net.get("premises", []).any(func(d: Dictionary) -> bool: return DirtField.court(d).size != Vector2.ZERO):
+			_real.erase("plaza")
+	return _real
 
 
 func alike(_kind: String) -> Array:
@@ -107,7 +128,7 @@ func outfit() -> void:
 
 ## The truck for a job: only the vacuum truck has a tube that goes down a basin and water to wash a pipe out.
 static func rig(kind: String) -> String:
-	return "vacuum" if kind == "drains" else "sweeper"
+	return "vacuum" if kind == "drains" else ("compact" if kind in SMALL else "sweeper")
 
 
 ## The truck that is out goes, and the other one stands there instead. What is in their tanks stays in each of them.
@@ -119,7 +140,7 @@ func _bring_out(which: String) -> void:
 			return
 		storm.put_away()
 		_kept[truck.kind] = [truck.load_, truck.tank]
-	truck = (VacTruck.make() if which == "vacuum" else SweeperTruck.make()) as SweeperTruck
+	truck = {"vacuum": VacTruck.make, "compact": CompactTruck.make}.get(which, SweeperTruck.make).call() as SweeperTruck
 	vehicle = truck.called()
 	truck.traffic = game.main.traffic
 	truck.world = game.main.world
@@ -185,10 +206,15 @@ func _hear(k: Vector2i, v: Variant) -> void:
 
 ## A stretch of a curb that there is, and as many cells as it can have.
 func _fits(k: Variant, v: Variant) -> bool:
-	var edges: Array = game.main.world.net.edges
-	if not k is Vector2i or k.x < 0 or k.x >= edges.size() * 2 or k.y < 0 or k.y > int(float(edges[k.x / 2].len) / DirtField.LONG / DirtField.BLOCK) + 1:
+	if not k is Vector2i or not real(k.x / 2) or k.x < 0 or k.y < 0 or k.y > int(float(work.open().edge(k.x / 2).len) / DirtField.LONG / DirtField.BLOCK) + 1:
 		return false
 	return v == null or v is Array and v.size() == 5 and v[4] is Vector2 and v[4].is_finite() and Fit.whole(v[0], 0, 1 << 30) and v[1] is String and DirtField.KINDS.has(v[1]) and v[2] is Array and v[2].size() < 60 and v[2].all(func(s: Variant) -> bool: return Fit.num(s, 0.0, 20000.0)) and v[3] is PackedByteArray and v[3].size() <= DirtField.BLOCK * DirtField.M * 2
+
+
+## Whether there is such a street, or such a row of a plaza.
+func real(e: int) -> bool:
+	var net: Dictionary = game.main.world.net
+	return e >= 0 and e < net.edges.size() + net.get("premises", []).size() * 64 and not work.open().edge(e).is_empty()
 
 
 func scenery() -> Array:
@@ -237,7 +263,7 @@ func _may_tip() -> String:
 	var a := base().at(0, 0, 0)
 	var x := base().at(1, 0, 0) - a
 	var z := base().at(0, 0, 1) - a
-	var p := truck.to_global(Vector3(0, 0, 4.8)) - a
+	var p := truck.to_global(Vector3(0, 0, truck.spill)) - a
 	if not OPEN.has_point(Vector2(p.dot(x), p.dot(z))):
 		return "Something is in the way behind you. Turn the truck so the pile lands in the open."
 	return ""
@@ -297,13 +323,17 @@ func _find_place(j: Dictionary) -> void:
 		return
 	var q: Array = ROUTES[j.kind]
 	var f := work.open()
-	var l := SweepRoute.plan(f.index, _home(), _rng, q[1], q[2])
+	var l: Array
+	match j.kind:
+		"bikes": l = SweepRoute.plan_lanes(f.index, _home(), _rng, q[2])
+		"plaza": l = SweepRoute.plan_plaza(f.net, _rng)
+		_: l = SweepRoute.plan(f.index, _home(), _rng, q[1], q[2])
 	if l.is_empty():
 		return
 	j.sheet = l.map(func(e: int) -> Dictionary: return {"e": e})
-	var p: Array = TrashRoute.on(f.net.edges[l[0]], float(f.net.edges[l[0]].len) / 2.0)
-	j.at = Vector3(p[0].x, Streets.lane(f.net, f.index.lane_of(l[0], 0, 0))[0].y, p[0].y)
-	j.spot = f.net.edges[l[0]].name
+	var p: Array = TrashRoute.on(f.edge(l[0]), float(f.edge(l[0]).len) / 2.0)
+	j.at = Vector3(p[0].x, f.height(l[0], 0, 0.0), p[0].y)
+	j.spot = f.called(l[0])
 
 
 # ---------------------------------------------------------------- setting it up
@@ -314,7 +344,7 @@ func _set_the_scene() -> void:
 	if truck.kind != which:
 		_bring_out(which)
 		if game.started:
-			GameState.toast.emit("This one needs the vacuum truck. Somebody from the yard swapped it for the sweeper." if which == "vacuum" else "The sweeper is back. Somebody took the vacuum truck to the yard.", "info")
+			GameState.toast.emit({"vacuum": "This one needs the vacuum truck. Somebody from the yard brought it out.", "compact": "The big sweeper won't fit there. Somebody from the yard brought you the small one."}.get(which, "The big sweeper is back. Somebody took the other truck to the yard."), "info")
 	truck.reset()
 	_clear_piles()
 	filling = false
@@ -404,7 +434,7 @@ func _clear_the_scene() -> void:
 
 
 func _more() -> Dictionary:
-	return {"miles": miles, "yards": yards, "hopper": _inside("sweeper")[0], "tank": _inside("sweeper")[1], "vacuum": _inside("vacuum")}
+	return {"miles": miles, "yards": yards, "hopper": _inside("sweeper")[0], "tank": _inside("sweeper")[1], "vacuum": _inside("vacuum"), "compact": _inside("compact")}
 
 
 func _inside(which: String) -> Array:
@@ -415,8 +445,10 @@ func _bring_back(d: Dictionary) -> void:
 	miles = float(d.get("miles", 0.0))
 	yards = float(d.get("yards", 0.0))
 	var v: Array = d.get("vacuum", [0.0, VacTruck.CLEAN])
+	var s: Array = d.get("compact", [0.0, CompactTruck.DRUM])
 	_kept = {"sweeper": [clampf(float(d.get("hopper", 0.0)), 0.0, SweeperTruck.HOPPER), clampf(float(d.get("tank", SweeperTruck.TANK)), 0.0, SweeperTruck.TANK)],
-		"vacuum": [clampf(float(v[0]), 0.0, VacTruck.DEBRIS), clampf(float(v[1]), 0.0, VacTruck.CLEAN)]}
+		"vacuum": [clampf(float(v[0]), 0.0, VacTruck.DEBRIS), clampf(float(v[1]), 0.0, VacTruck.CLEAN)],
+		"compact": [clampf(float(s[0]), 0.0, CompactTruck.BIN), clampf(float(s[1]), 0.0, CompactTruck.DRUM)]}
 	if truck:
 		truck.load_ = _kept[truck.kind][0]
 		truck.tank = _kept[truck.kind][1]
@@ -436,7 +468,7 @@ func todo() -> Array:
 	var j := route.next(truck.global_position, -truck.global_basis.z)
 	if j.is_empty():
 		return ["tip" if truck.load_ > 0.05 else "", {}]
-	if truck.load_ > truck.room - 0.25:
+	if truck.load_ > truck.room - minf(0.25, truck.room * 0.08):
 		return ["tip", j]
 	if truck.tank < 6.0 and not raining():
 		return ["water", j]
@@ -564,7 +596,7 @@ func checks() -> Array:
 	if storm.on():
 		var l := storm.checks()
 		return l + [["Hopper empty", truck.load_ < 0.05], ["Brooms up, hopper down, everything off", truck.stowed()]] if active.kind == "flood" else l
-	return [["Both curbs swept: %d%%" % int(route.progress() * 100.0), not route.jobs.any(func(j: Dictionary) -> bool: return route.left(j))],
+	return [["%s swept: %d%%" % [{"plaza": "The whole plaza", "alley": "Both sides", "bikes": "The bike lanes"}.get(active.kind, "Both curbs"), int(route.progress() * 100.0)], not route.jobs.any(func(j: Dictionary) -> bool: return route.left(j))],
 		["Hopper empty", truck.load_ < 0.05],
 		["Brooms up, hopper down, everything off", truck.stowed()]]
 
@@ -607,7 +639,7 @@ func _craft(notes: Array) -> int:
 		return roundi(n_)
 	var got := route.progress()
 	var n := 32.0 * clampf(got / 0.94, 0.0, 1.0)
-	notes.append([0, "%.1f miles of curb, %.1f cubic yards" % [truck.swept / 1609.0, truck.picked * 1.308]])
+	notes.append([0, ("%.1f miles swept, %.1f cubic yards" if active.kind in SMALL else "%.1f miles of curb, %.1f cubic yards") % [truck.swept / 1609.0, truck.picked * 1.308]])
 	if got < 0.94:
 		notes.append([roundi(n) - 32, "Left %d%% of the dirt in the street" % roundi((1.0 - got) * 100.0)])
 	# Going over the same curb again and again costs time, water and brooms.

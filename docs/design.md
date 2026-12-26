@@ -234,6 +234,14 @@ the place of the sweeper when such a job is taken, each keeps what is in its tan
 Its boom follows the tube in the player's hands, always round over the curb, and it does not drive until the boom is back in its
 rest. The last drain of a row has its pipe blocked as well, which takes the jetting hose and water.
 
+**The small sweeper** (`compact_truck.gd`, `compact_body.gd`) comes out the same way for bike lanes, alleys and plazas. It is 1.3 m wide
+on a wheelbase of its own, and what a `RoadTruck` has otherwise is a handful of its variables: axles, tyre, track, top speed, where
+the driver sits. A bike lane is swept where the map's riders keep to, so the curb is right on streets that were widened for it, for the
+big sweeper too, which is never sent behind posts. Alleys are edges of the class `alley`. A plaza is laid out in rows: each is a line
+with two sides, numbered on from where the streets end, 64 to a place, so routes, saves and other players treat it as a street.
+A map names one with `"plaza": [x, z, x, z]` on a place, from its corner. Without that it is a large paved court of the building's
+plan, less what stands on it. A kind of job that a city has no place for is not offered there.
+
 **Getting out.** `Truck.foot_at()` finds the nearest free ground beside the door: the driver's side first, then farther back, then
 the other side. It takes no place in a wall, in a car or where one will be within two seconds. With no room at all the driver stays in.
 
@@ -305,7 +313,7 @@ How it is kept cheap:
 | Inside | switches and small print stop at 3 to 4 m. The camera behind draws ten small pictures a second, and only while backing up |
 | Seen whole at Low | at most 70 draws and 90,000 triangles, shadow and all, and 0.1 ms of script |
 
-`--auto=sweep_look` takes its picture from every side, at work, tipping and at night, and prints the counts, and `--auto=sweep_vac_look` does it for the vacuum truck.
+`--auto=sweep_look` takes its picture from every side, at work, tipping and at night, and prints the counts, `--auto=sweep_vac_look` does it for the vacuum truck and `--auto=sweep_small_look` for the small one.
 
 ## Playing together
 

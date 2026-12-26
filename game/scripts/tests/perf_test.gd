@@ -5,7 +5,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "flood", "drains", "room_fire", "crush", "work_zone", "metro_desk"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "small_sweeper", "flood", "drains", "room_fire", "crush", "work_zone", "metro_desk"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -558,12 +558,12 @@ func _snow_storm() -> bool:
 
 
 ## Along a curb full of leaves with everything running, and the leaves always there again.
-func _sweeper() -> bool:
+func _sweeper(what := "leaves") -> bool:
 	await _trade("sweep")
 	var w := game.sweep
 	Kit.reset()
-	w._rng.seed = 4
-	w.take(w.make("leaves"))
+	w._rng.seed = 4 if what == "leaves" else 8
+	w.take(w.make(what))
 	await w.go_to(w.active)
 	if w.route == null or w.route.jobs.is_empty():
 		return false
@@ -579,17 +579,22 @@ func _sweeper() -> bool:
 	var fresh := w.route.curb(j).cells.duplicate()
 	var s := [0.0]
 	_each = func(d: float) -> void:
-		s[0] += d * 4.0
+		s[0] += d * minf(4.0, y.good)
 		if s[0] > l:
 			s[0] = 0.0
 			w.route.curb(j).cells = fresh.duplicate()
-		y.load_ = minf(y.load_, 4.0)
-		y.tank = 200.0
+		y.load_ = minf(y.load_, y.room * 0.7)
+		y.tank = y.cask * 0.8
 		var at := w.route.along(j, s[0])
 		y.global_transform = Transform3D(Basis.looking_at(at[1], Vector3.UP), at[0])
 		y.speed = 4.0
 		y.work()
 	return p.truck != null and w.work.on()
+
+
+## The small one in a lane for bicycles behind posts, downtown.
+func _small_sweeper() -> bool:
+	return await _sweeper("bikes")
 
 
 ## A street under water in the rain, both ends of it closed, and the hose in the hand.

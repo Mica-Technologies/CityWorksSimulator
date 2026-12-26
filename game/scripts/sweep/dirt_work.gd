@@ -85,7 +85,7 @@ func _near(here: Vector3) -> bool:
 	var found := false
 	var now := Time.get_ticks_msec()
 	for c: DirtField.Curb in field.curbs.values():
-		var d: Dictionary = field.net.edges[c.e]
+		var d: Dictionary = field.edge(c.e)
 		if p.distance_to(Vector2(d.pts[0], d.pts[1])) > float(d.len) + FAR:
 			continue
 		var n := _pieces(c)
@@ -202,7 +202,7 @@ func _should_go(at: Vector3) -> bool:
 	for c: DirtField.Curb in field.curbs.values():
 		if not DirtField.KINDS[c.kind].posted:
 			continue
-		var q := TrashRoute.beside(field.net.edges[c.e], Vector2(at.x, at.z))
+		var q := TrashRoute.beside(field.edge(c.e), Vector2(at.x, at.z))
 		if (0 if q[1] >= 0.0 else 1) != c.side or q[0] < c.s0 - 1.0 or q[0] > c.s1 + 1.0 or absf(q[1]) > c.at[c.cell(q[0])] + 0.4 or absf(q[1]) < c.at[c.cell(q[0])] - 2.7:
 			continue
 		return not Array(c.stays).any(func(s: float) -> bool: return absf(s - q[0]) < 1.0)
@@ -218,7 +218,7 @@ func _send_cars_off() -> void:
 			continue
 		var changed := []
 		_away[k] = [root, changed]
-		if not field.curbs.values().any(func(c: DirtField.Curb) -> bool: return DirtField.KINDS[c.kind].posted and k in _squares(field.net.edges[c.e])):
+		if not field.curbs.values().any(func(c: DirtField.Curb) -> bool: return DirtField.KINDS[c.kind].posted and k in _squares(field.edge(c.e))):
 			continue
 		for kind: String in World.PARKED:
 			var mmi: MultiMeshInstance3D = root.get_node_or_null("car_" + kind)

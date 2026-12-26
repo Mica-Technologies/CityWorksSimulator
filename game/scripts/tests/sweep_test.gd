@@ -30,6 +30,7 @@ func _ready() -> void:
 	_line()
 	_racks()
 	_vac()
+	_small()
 	_plans()
 	_shift()
 	_kept()
@@ -209,6 +210,98 @@ func _rack(hooks: Dictionary) -> void:
 						check(AABB(hooks[o][0] - big / 2.0, big).intersects_segment(from, at) == null, "the %s is not behind the %s for an eye at %.1f m" % [k, o, eye])
 
 
+## The small sweeper by itself, what it is counted at, and one job of each of its kinds: the curb is where the lane for
+## bicycles ends, a plaza is swept row by row, and each is clean after one pass a side.
+func _small() -> void:
+	var tris := func(m: Mesh) -> int:
+		var n := 0
+		for s in m.get_surface_count():
+			var a := m.surface_get_arrays(s)
+			n += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+		return n
+	var y := CompactTruck.new()
+	add_child(y)
+	y.set_physics_process(false)
+	y.set_process(false)
+	var sum := 0
+	var many := 0
+	var widest := 0.0
+	for q: MeshInstance3D in y.find_children("*", "MeshInstance3D", true, false):
+		if q.mesh and q.visibility_range_begin <= 0.0 and q != y._shade:
+			sum += tris.call(q.mesh)
+			many += 1
+			var b := y.global_transform.affine_inverse() * q.global_transform * q.get_aabb()
+			widest = maxf(widest, maxf(absf(b.position.x), absf(b.end.x)))
+	var far: int = tris.call(CompactBody.far())
+	print("  small sweeper: %d triangles in %d meshes, %d from far away, %.2f m to its widest" % [sum, many, far, widest])
+	check(sum <= 90000 and many <= 60 and far < 1000, "it keeps to the standard: %d in %d, %d" % [sum, many, far])
+	check(y.cask == CompactTruck.DRUM and y.room == CompactTruck.BIN and y.hooks().is_empty(), "it holds what a small one holds")
+	for d in 2:
+		check(CompactBody.SEAT.eye.y < CompactBody.ROOF - 0.25, "the driver's head is under the roof")
+	for q: MeshInstance3D in y._wheels.map(func(w: Node3D) -> Node: return w.get_child(0)):
+		var b := y.global_transform.affine_inverse() * q.global_transform * q.get_aabb()
+		check(absf(b.position.y) < 0.02 and absf(b.end.x) < 0.66 and absf(b.position.x) < 0.66, "a wheel stands on the road, under the truck: %s" % b)
+	y.free()
+	var f := DirtField.new(index)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var seen := {}
+	for n in 24:
+		var l := SweepRoute.plan_lanes(index, _home(), rng, 300.0)
+		check(not l.is_empty(), "there is a lane for bicycles to sweep")
+		for e: int in l:
+			seen[net.edges[e].bike.k] = e
+	check(seen.has("protected") and seen.size() > 1, "some behind posts, some not: %s" % [seen.keys()])
+	for k: String in seen:
+		_pass(f, seen[k], "grit", k)
+		var c: DirtField.Curb = f.curbs[Vector2i(seen[k], 0)]
+		var rider := Streets.bike(net, seen[k], 0)
+		var p := rider[rider.size() / 2]
+		var q := f.find(Vector2(p.x, p.z))
+		check(not q.is_empty() and absf(q[2] - float(DirtField.LANES[k])) < 0.1, "%s: riders keep to the middle of what is swept: %s" % [k, q.slice(1)])
+		check(c.base + CompactBody.W < float({"lane": 1.6, "buffered": 1.6, "protected": 1.8}[k]) and c.base - CompactBody.W > 0.2, "%s: the truck has room in it" % k)
+	var plaza := SweepRoute.plan_plaza(net, rng)
+	check(plaza.size() >= 2 and plaza.size() < 64, "the city has a plaza of %d rows" % plaza.size())
+	for e: int in plaza:
+		_pass(f, e, "party", "plaza")
+	check(f.edge(net.edges.size() + net.premises.size() * 64 + 3).is_empty(), "and no rows where there is no plaza")
+	if plaza.size() >= 2:
+		var a := f.edge(plaza[0])
+		var b := f.edge(plaza[1])
+		check(absf(Vector2(a.pts[0], a.pts[1]).distance_to(Vector2(b.pts[0], b.pts[1])) - DirtField.ROW * 2.0) < 0.01, "its rows lie side by side")
+	# The big sweeper never goes behind posts.
+	for n in 60:
+		for e: int in SweepRoute.plan(index, _home(), rng, [["side", "core"]], 330.0):
+			check(not SweepRoute._posts(net.edges[e]), "a truck is not sent behind posts")
+	# An alley, as a map with alleys has them: one street is made one for the time.
+	var e := _a("local")
+	var was: Dictionary = net.edges[e]
+	net.edges[e] = was.merged({"cls": "alley", "name": ""}, true)
+	var g := DirtField.new(SnowField.new(net))
+	check(g.called(e).begins_with("the alley off "), "an alley is called %s" % g.called(e))
+	_pass(g, e, "alley", "alley")
+	net.edges[e] = was
+
+
+## Both sides of a street or a row, once each.
+func _pass(f: DirtField, e: int, what: String, name_: String) -> void:
+	for side in 2:
+		f.lay(e, side, what)
+	for side in 2:
+		var y := CompactTruck.new()
+		add_child(y)
+		y.set_physics_process(false)
+		y.set_process(false)
+		y.dirt = f
+		for k: String in ["brooms", "head", "fan", "water"]:
+			y.push(k)
+		_along(y, f, {"e": e, "side": side, "name": ""}, 3.2)
+		var c: DirtField.Curb = f.curbs[Vector2i(e, side)]
+		check(f.share(c) > 0.93, "%s, side %d: one pass cleans it: %.2f" % [name_, side, f.share(c)])
+		check(y.against == 0.0 and y.trail == 0.0, "%s, side %d: nothing to say about how: %.0f, %.0f" % [name_, side, y.against, y.trail])
+		y.free()
+
+
 ## The vacuum truck by itself: what it weighs on a computer, how its boom goes, and that it only moves with everything in.
 func _vac() -> void:
 	var y := VacTruck.new()
@@ -271,7 +364,7 @@ func _vac() -> void:
 
 
 func _plans() -> void:
-	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return not SweepCrew.ROUTES[k][1].is_empty()):
+	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty()):
 		var q: Array = SweepCrew.ROUTES[kind]
 		var names := {}
 		var least := 1e9
@@ -300,7 +393,7 @@ func _plans() -> void:
 
 ## The truck goes over sheets as its driver would: the next side, along it, the next.
 func _shift() -> void:
-	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return not SweepCrew.ROUTES[k][1].is_empty()):
+	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty()):
 		var trips := 0
 		for n in 6:
 			var rng := RandomNumberGenerator.new()

@@ -47,6 +47,14 @@ func sweep_small() -> void:
 			await job(k)
 
 
+## What the small sweeper is for: a lane for bicycles, and a plaza.
+func sweep_tight() -> void:
+	for k: String in ["bikes", "plaza", "alley"]:
+		if c.kinds().has(k) and (not GameState.args.has("only") or k in str(GameState.args.only)):
+			await job(k)
+			t.ok(c.truck is CompactTruck, "%s: the small sweeper was brought out" % k)
+
+
 func fast(on: bool) -> void:
 	Engine.time_scale = SPEED if on else 1.0
 	Engine.physics_ticks_per_second = int(60 * SPEED) if on else 60
@@ -139,6 +147,14 @@ func job(k: String) -> void:
 	t.ok(c.active.is_empty() and not c.work.on() and c.work._sheets.is_empty(), "%s: it is filed, and nothing of it is left" % k)
 
 
+## A place beside the curb of a job.
+func _by(q: DirtField.Curb, s: float, x: float) -> Vector3:
+	var f := c.work.field
+	var p := f.place(q, s, x)
+	var u := (s - q.s0 + q.run.x) / maxf(q.s1 - q.s0 + q.run.x + q.run.y, 0.01)
+	return Vector3(p.x, f.height(q.e, q.side, u if q.side == 0 else 1.0 - u), p.y)
+
+
 ## The dirt is there to be seen, on the road and not under it.
 func _lies() -> void:
 	c.work.settle()
@@ -148,7 +164,7 @@ func _lies() -> void:
 		var q: DirtField.Curb = c.work._sheets[k].c
 		var pieces := c.work._pieces(q)
 		var s := lerpf(q.s0, q.s1, (k.z + 0.5) / pieces)
-		var at := c.storm.by_curb(k.x, k.y, s, 1.0)
+		var at := _by(q, s, 1.0)
 		var box: AABB = (c.work._sheets[k].get_child(0) as MeshInstance3D).get_aabb()
 		worst = maxf(worst, maxf(box.position.y - at.y, at.y - box.end.y))
 		n += 1
@@ -156,8 +172,8 @@ func _lies() -> void:
 	var j: Dictionary = c.route.jobs[0]
 	var q := c.route.curb(j)
 	var mid := (q.s0 + q.s1) / 2.0 if q.part != Vector2.ZERO else q.s0 + 25.0
-	var f := c.storm.way(j.e, j.side, mid)
-	var to := c.storm.by_curb(j.e, j.side, mid, 1.5)
+	var f: Vector3 = c.route.along(j, mid - q.s0 if int(j.side) == 0 else q.s1 - mid)[1]
+	var to := _by(q, mid, 1.5)
 	await view("sw_%s_dirt" % kind, to - f * 9.0 + Vector3(f.z, 0, -f.x) * 3.0 + Vector3(0, 3.2, 0), to)
 
 
@@ -568,6 +584,43 @@ func sweep_vac_look() -> void:
 	y.push("tip")
 	await wait(9.0)
 	await eye.call("tip", Vector3(7.0, 2.8, 9.0), Vector3(0, 2.0, 2.2), 50.0)
+	c.give_up()
+
+
+## The small sweeper from every side, at work, inside and tipping.
+func sweep_small_look() -> void:
+	c._rng.seed = 8
+	c.take(c.make("bikes"))
+	await c.go_to(c.active)
+	var y := c.truck
+	if y.driver:
+		y.get_out()
+	await wait(0.5)
+	var eye := func(name_: String, from: Vector3, to: Vector3, fov := 42.0) -> void: await view("small_look_" + name_, y.to_global(from), y.to_global(to), fov)
+	await eye.call("front", Vector3(2.6, 1.6, -5.6), Vector3(0, 0.95, -1.0))
+	await eye.call("left", Vector3(-5.6, 1.5, -0.2), Vector3(0, 0.95, -0.2))
+	await eye.call("right", Vector3(5.6, 1.5, -0.2), Vector3(0, 0.95, -0.2))
+	await eye.call("rear", Vector3(-1.9, 1.7, 5.0), Vector3(0, 1.0, 1.0))
+	await eye.call("above", Vector3(3.2, 4.2, 3.6), Vector3(0, 0.9, 0.0))
+	y.get_in(p)
+	for k: String in ["brooms", "head", "fan", "water"]:
+		y.push(k)
+	await wait(2.0)
+	await eye.call("work", Vector3(3.0, 1.5, -4.4), Vector3(0.2, 0.4, -1.2), 50.0)
+	p.face(0.0, -0.35)
+	await wait(0.3)
+	await pic("small_look_seat")
+	p.face(-0.6, -0.55)
+	await wait(0.3)
+	await pic("small_look_switches")
+	p.face(0.0, -0.08)
+	y.reset()
+	await wait(2.0)
+	y.may_tip = Callable()
+	y.push("tip")
+	await wait(9.0)
+	await eye.call("tip", Vector3(4.2, 1.9, 4.6), Vector3(0, 1.2, 0.8), 50.0)
+	t.ok(y is CompactTruck, "the small sweeper is out")
 	c.give_up()
 
 

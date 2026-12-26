@@ -66,6 +66,13 @@ var _turning := 0
 var _braking := true
 var _backing := false
 var _wheelbase := 4.5
+## What another chassis has otherwise.
+var axles: Array = P.axles
+var tyre := TrashModels.TYRE
+var wheel_x := 1.16 - 0.155
+var track := 0.95                    # half of it, where it feels for the ground
+var top_speed := 24.0
+var beside := Vector3(-1.75, 0, float(TrashModels.places(P).front) + 0.6)      # where the driver steps down
 
 
 static func make() -> RoadTruck:
@@ -81,6 +88,19 @@ func holds() -> Dictionary:
 	return HOLDS
 
 
+## Where the driver's eyes, the wheel and the dials are, and the screen beside them.
+func seat() -> Dictionary:
+	return TrashModels.places(P)
+
+
+func readout() -> Transform3D:
+	return TrashModels.readout(P)
+
+
+func _wheel(back: bool) -> Mesh:
+	return TrashModels.wheel(back)
+
+
 func _bed() -> Mesh:
 	return RoadModels.bed()
 
@@ -93,7 +113,7 @@ func _ready() -> void:
 	process_priority = 10
 	if kind == "bucket":
 		kind = "road"
-	_wheelbase = float(P.axles[1]) - float(P.axles[0])
+	_wheelbase = float(axles[1]) - float(axles[0])
 	stock = holds().duplicate()
 	var c := _cab()
 	_mesh(self, c[0], 0.35)
@@ -102,7 +122,7 @@ func _ready() -> void:
 	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	room.set_instance_shader_parameter("indoors", 1.0)
 	_mesh(self, _bed(), 0.5)
-	var pl := TrashModels.places(P)
+	var pl := seat()
 	_rim.position = pl.rim
 	_rim.basis = Basis(Vector3.RIGHT, -0.75)
 	add_child(_rim)
@@ -110,10 +130,10 @@ func _ready() -> void:
 	for i in 2:
 		for e: float in [-1.0, 1.0]:
 			var w := Node3D.new()
-			w.position = Vector3(e * (1.16 - 0.155), TrashModels.TYRE, P.axles[i])
+			w.position = Vector3(e * wheel_x, tyre, axles[i])
 			w.set_meta("front", i == 0)
 			add_child(w)
-			var mi := _mesh(w, TrashModels.wheel(i == 1), 0.6)
+			var mi := _mesh(w, _wheel(i == 1), 0.6)
 			if e < 0.0:
 				mi.rotation.y = PI
 			_wheels.append(w)
@@ -427,7 +447,7 @@ func get_out() -> void:
 	if absf(speed) > 1.0:
 		GameState.toast.emit("Stop first.", "warn")
 		return
-	var at := foot_at(Vector3(-1.75, 0, float(TrashModels.places(P).front) + 0.6))
+	var at := foot_at(beside)
 	if at == Vector3.INF:
 		return
 	var pl := driver
@@ -454,13 +474,13 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	elif gas != 0.0 and signf(gas) != signf(speed) and absf(speed) > 0.4:
 		speed = move_toward(speed, 0.0, delta * 6.0)
 	elif gas != 0.0:
-		var top := 24.0 if gas > 0.0 else 3.6
+		var top := top_speed if gas > 0.0 else 3.6
 		speed = move_toward(speed, gas * top, delta * 2.7 * (1.0 - 0.80 * clampf(absf(speed) / top, 0.0, 1.0)))
 	else:
 		speed = move_toward(speed, 0.0, delta * 0.9)
 	steer = move_toward(steer, turn * lerpf(0.66, 0.06, clampf(absf(speed) / 22.0, 0.0, 1.0)), delta * (0.9 if turn != 0.0 else 1.7))
 	_basis_y += speed / _wheelbase * tan(steer) * delta
-	var slip := speed / _wheelbase * tan(steer) * float(P.axles[1])
+	var slip := speed / _wheelbase * tan(steer) * float(axles[1])
 	_settle(minf(1.0, delta * 9.0))
 	velocity = -global_basis.z * speed - global_basis.x * slip
 	velocity.y = 0.0
@@ -473,7 +493,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			GameState.toast.emit("You hit something.", "warn")
 			GameState.deed.emit("bump", null, speed)
 		speed *= 0.2
-	spin -= speed * delta / TrashModels.TYRE
+	spin -= speed * delta / tyre
 	for w in _wheels:
 		w.rotation = Vector3(spin, steer if w.get_meta("front") else 0.0, 0)
 	_turning = 1 if turn > 0.1 else (2 if turn < -0.1 else 0)
@@ -483,18 +503,18 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 func _settle(k: float) -> void:
 	var yaw := Basis(Vector3.UP, _basis_y)
 	var o := global_position
-	var f0: float = P.axles[0]
-	var f1: float = P.axles[1]
+	var f0: float = axles[0]
+	var f1: float = axles[1]
 	var y0 := o.y + 1.4
-	var a := _g(o + yaw * Vector3(0.95, 0, f0), y0)
-	var b := _g(o + yaw * Vector3(-0.95, 0, f0), y0)
-	var c := _g(o + yaw * Vector3(0.95, 0, f1), y0)
-	var d := _g(o + yaw * Vector3(-0.95, 0, f1), y0)
+	var a := _g(o + yaw * Vector3(track, 0, f0), y0)
+	var b := _g(o + yaw * Vector3(-track, 0, f0), y0)
+	var c := _g(o + yaw * Vector3(track, 0, f1), y0)
+	var d := _g(o + yaw * Vector3(-track, 0, f1), y0)
 	var front := (a + b) / 2.0
 	var back := (c + d) / 2.0
 	_y = lerpf(o.y, lerpf(front, back, -f0 / (f1 - f0)), k)
 	var ahead := yaw * Vector3(0, 0, f0 - f1) + Vector3(0, front - back, 0)
-	var side := yaw * Vector3(1.9, 0, 0) + Vector3(0, (a - b + c - d) / 2.0, 0)
+	var side := yaw * Vector3(track * 2.0, 0, 0) + Vector3(0, (a - b + c - d) / 2.0, 0)
 	_tilt = Basis.looking_at(ahead.normalized(), side.cross(ahead).normalized())
 	global_basis = global_basis.orthonormalized().slerp(_tilt, k) if k < 1.0 else _tilt
 	global_position.y = _y
@@ -551,7 +571,7 @@ func _sit() -> void:
 	# The eyes last: they go along when the player is moved.
 	pl.global_position = global_position
 	var b := global_basis * Basis(Vector3.UP, pl._yaw) * Basis(Vector3.RIGHT, pl._pitch)
-	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(TrashModels.places(P).eye) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
+	pl.cam.global_transform = Transform3D(b.orthonormalized(), to_global(seat().eye) + global_basis.y * 0.003 * sin(Time.get_ticks_msec() * 0.05))
 	pl.target = null
 	_rim.rotation = Vector3(-0.75, 0, 0)
 	_rim.rotate_object_local(Vector3.BACK, smooth.steer * 6.5)

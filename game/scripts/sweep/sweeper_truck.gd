@@ -27,6 +27,12 @@ var load_ := 0.0                     # cubic metres in the hopper
 var tank := TANK
 var room := HOPPER                   # what the hopper holds
 var cask := TANK                     # and the water tank
+var sip := DRINKS
+var good := GOOD
+var arm := ARM
+var reach := HEAD                    # and to the other side
+var wide := 1.16                     # half of the truck
+var spill := 4.8                     # how far behind it the pile lands
 var may_tip := Callable()            # why it cannot be tipped out here, or ""
 var guard := false                   # somebody works in the street beside it, on foot
 var raining := false                 # and so there is no dust
@@ -136,10 +142,10 @@ func _fit_out() -> void:
 		var a := Node3D.new()
 		a.position = Vector3(e * SweepBody.BROOM.x, 0, SweepBody.BROOM.z)
 		add_child(a)
-		var arm := _mesh(a, SweepBody.arm(), 0.6)
+		var arm_ := _mesh(a, SweepBody.arm(), 0.6)
 		if e < 0.0:
-			arm.rotation.y = PI
-			arm.scale.z = -1.0
+			arm_.rotation.y = PI
+			arm_.scale.z = -1.0
 		var b := Node3D.new()
 		a.add_child(b)
 		_mesh(b, SweepBody.broom(), 0.6)
@@ -172,9 +178,13 @@ func _solids() -> void:
 
 
 func _racks() -> void:
-	var pl := TrashModels.places(P)
 	for e: float in [-1.0, 1.0]:
-		Usable.make(self, Vector3(e * 1.10, 1.55, float(pl.front) + 0.56), Vector3(0.14, 1.5, 0.95), "Driver's door" if e < 0.0 else "Passenger door", func() -> void: get_in(GameState.player), "Get in and drive")
+		Usable.make(self, door(e), Vector3(0.14, 1.5, 0.95), "Driver's door" if e < 0.0 else "Passenger door", func() -> void: get_in(GameState.player), "Get in and drive")
+
+
+## Where a door is taken hold of: -1 is the driver's.
+func door(e: float) -> Vector3:
+	return Vector3(e * 1.10, 1.55, float(seat().front) + 0.56)
 
 
 func _words() -> void:
@@ -243,7 +253,7 @@ func _spot(parent: Node3D, at: Vector3, turn: Vector3, reach: float, wide: float
 
 func _lights() -> void:
 	_shell()
-	var pl := TrashModels.places(P)
+	var pl := seat()
 	_cab_light.position = Vector3(0, 2.50, float(pl.front) + 0.9)
 	_cab_light.omni_range = 2.4
 	_cab_light.light_specular = 0.0
@@ -258,7 +268,7 @@ func _lights() -> void:
 	_dash.pixel_size = 0.00092
 	_dash.outline_size = 0
 	_dash.modulate = Color(0.55, 0.92, 1.0)
-	_dash.transform = TrashModels.readout(P).translated_local(Vector3(0, 0, 0.020))
+	_dash.transform = readout().translated_local(Vector3(0, 0, 0.020))
 	_dash.visibility_range_end = 3.0
 	add_child(_dash)
 
@@ -350,7 +360,7 @@ func _shadows() -> void:
 ## And a second wheel at the right, for whoever would rather look down at the curb.
 func _panel() -> void:
 	var list := keys()
-	var pl := TrashModels.places(P)
+	var pl := seat()
 	var box := Node3D.new()
 	box.transform = Transform3D(Basis(Vector3.RIGHT, 0.25), pl.box)
 	add_child(box)
@@ -385,6 +395,8 @@ func _panel() -> void:
 		d.visibility_range_end = 4.0
 		box.add_child(d)
 		_rockers.append(n)
+	if pl.side == 0.0:
+		return      # one seat, in the middle
 	var w := _mesh(self, TrashModels.steering(), 0.1)
 	w.transform = Transform3D(Basis(Vector3.RIGHT, -0.75), Vector3(-pl.rim.x, pl.rim.y, pl.rim.z))
 	w.visibility_range_end = 20.0
@@ -406,7 +418,7 @@ func _camera() -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_texture = _port.get_texture()
 	_rear_view.material_override = m
-	_rear_view.transform = TrashModels.readout(P).translated_local(Vector3(0, 0, 0.0195))
+	_rear_view.transform = readout().translated_local(Vector3(0, 0, 0.0195))
 	_rear_view.visible = false
 	add_child(_rear_view)
 
@@ -507,7 +519,7 @@ func work() -> void:
 		_done = []
 		return
 	var c: DirtField.Curb = under[0]
-	var way: Vector2 = TrashRoute.on(dirt.net.edges[c.e], under[1])[1]
+	var way: Vector2 = TrashRoute.on(dirt.edge(c.e), under[1])[1]
 	var with := way.dot(f) * (1.0 if c.side == 0 else -1.0)
 	if absf(with) < 0.5:
 		return
@@ -520,24 +532,24 @@ func work() -> void:
 	_done = [c, i]
 	var pace := absf(speed)
 	# The broom only throws it before the head, and the head only takes what the fan pulls.
-	var pull := (0.97 - 0.62 * clampf((pace - GOOD - 0.6) / 5.0, 0.0, 1.0)) if fan else 0.12
+	var pull := (0.97 - 0.62 * clampf((pace - good - 0.6) / 5.0, 0.0, 1.0)) if fan else 0.12
 	var spray := water and tank > 0.0
 	# Going against the traffic the curb is on its left, where the broom does not reach as far.
 	var x: float = under[2]
-	var x0 := x - (ARM if with > 0.0 else HEAD)
-	var x1 := x + (HEAD if with > 0.0 else ARM)
+	var x0 := x - (arm if with > 0.0 else reach)
+	var x1 := x + (reach if with > 0.0 else arm)
 	var got := 0.0
 	var k := from
 	while true:
 		got += dirt.sweep(c, k, x0, x1, pull if brooms and head else (0.10 if brooms else 0.0), pull if head else 0.0, spray, room - load_ - got)
 		swept += c.long()
 		if spray:
-			tank = maxf(0.0, tank - DRINKS * c.long())
+			tank = maxf(0.0, tank - sip * c.long())
 		elif got > 0.0 and not raining:
 			dusty += c.long()
-		if pace > GOOD + 1.8 and head:
+		if pace > good + 1.8 and head:
 			trail += c.long()
-		if with < 0.0:
+		if with < 0.0 and not DirtField.KINDS[c.kind].get("open", false):
 			against += c.long()
 		if k == i:
 			break
@@ -565,7 +577,7 @@ func _process(delta: float) -> void:
 	_beacon.light_energy *= 0.3
 	_move(delta)
 	_empty(delta)
-	_hum(_roar, fan and (driver != null or guard), 0.9 + 0.1 * absf(speed) / GOOD, -7.0)
+	_hum(_roar, fan and (driver != null or guard), 0.9 + 0.1 * absf(speed) / good, -7.0)
 	if driver:
 		_dash.text = _readout()
 
@@ -601,12 +613,12 @@ func _empty(delta: float) -> void:
 		if load_ < 0.02:
 			m3 += load_
 			load_ = 0.0
-		poured.emit(m3, to_global(Vector3(0, 0, 4.8)))
+		poured.emit(m3, to_global(Vector3(0, 0, spill)))
 
 
 ## From its side to the curb, in feet. 99 where there is none to sweep.
 func curb_feet() -> float:
-	return maxf(0.0, (float(under[2]) - 1.16) / 0.3048) if not under.is_empty() else 99.0
+	return maxf(0.0, (float(under[2]) - wide) / 0.3048) if not under.is_empty() else 99.0
 
 
 func _hum(a: AudioStreamPlayer3D, on: bool, pitch: float, db: float) -> void:
