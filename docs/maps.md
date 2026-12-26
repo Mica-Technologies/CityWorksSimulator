@@ -97,6 +97,10 @@ There is no RIGHT TURN ONLY sign: that one may only hang over the road (2B.28).
 not part of the game: `playable: false` in its settings keeps it out of the list of maps and out of releases. Build it with `node tools/world/build.mjs southwest_test`. `node tools/world/lanes_test.mjs <id>` checks the
 lanes of any plan in a few seconds, without a build.
 
+`tools/world/maps/mesaquieta.mjs` is the second region, Mesa Quieta: 12 by 12 km of made-up Southwest with a port and an old city, a
+resort corridor with suburbs, and a highway town. It is being drawn and is `playable: false`. Its harbor and washes are placeholders, marked
+so in the file. A big street there keeps its number of lanes from end to end, as the build cannot end a lane.
+
 Buildings the player can go into are optional too: `premises`, a list of `{ id, plan, name, near, districts, size,
 door, number }`. The build finds each a level lot beside a street that runs east and west, levels it, keeps other
 buildings and trees off it and makes the drives. `plan` is a file in `game/data/life/sites`, which also says how
