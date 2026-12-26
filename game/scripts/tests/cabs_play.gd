@@ -7,7 +7,7 @@ extends RefCounted
 ##   --only=van,bike         some
 ##   --quick=1               by day only, and only the view ahead
 
-const ALL := ["bucket", "crew", "line", "van", "police", "ambulance", "engine", "road", "zone", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
+const ALL := ["bucket", "crew", "line", "van", "police", "parking", "ambulance", "engine", "road", "zone", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
 ## Name, turn of the head, and how far up or down. The driver sits on the left, or on the right in a side loader.
 const LOOKS := [["ahead", 0.0, -0.06], ["left", 1.15, -0.12], ["right", -1.15, -0.12], ["dash", 0.0, -0.48]]
 const CLOSE := 0.14                  # metres round the eyes that stay empty
@@ -27,6 +27,7 @@ func _init(test: Node) -> void:
 static func make(name_: String) -> Truck:
 	match name_:
 		"police": return PoliceCar.make()
+		"parking": return ParkingCar.make()
 		"engine": return EngineTruck.make(4)
 		"road": return RoadTruck.make()
 		"zone": return ZoneTruck.new()
@@ -101,7 +102,7 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 		AmbulanceRig.fit(v)
 	game.truck = v
 	GameState.truck = v
-	var nose: float = {"police": 2.6, "van": 3.1, "crew": 3.4, "engine": 5.6, "forty": 6.6, "plow": 5.8}.get(name_, 4.6)
+	var nose: float = {"police": 2.6, "parking": 2.2, "van": 3.1, "crew": 3.4, "engine": 5.6, "forty": 6.6, "plow": 5.8}.get(name_, 4.6)
 	v.put(line - h * (nose + 1.0), h)
 	await t.frames(4)
 	var before := Time.get_ticks_usec()
@@ -148,7 +149,7 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	v.speed = 0.0
 	v.get_out()
 	t.ok(v.cab == null or not v.cab.is_visible_in_tree(), "%s: from outside its inside is not drawn" % name_)
-	p.global_position = v.global_transform * Vector3(-4.0, 0.3, -5.0 if name_ != "police" else -3.5)
+	p.global_position = v.global_transform * Vector3(-4.0, 0.3, -5.0 if name_ not in ["police", "parking"] else -3.5)
 	var see := v.global_transform * Vector3(0, 1.8, -2.0) - p.global_position
 	p.face(atan2(-see.x, -see.z), 0.0)
 	await t.frames(12)

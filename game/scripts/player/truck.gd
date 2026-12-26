@@ -119,12 +119,17 @@ func shown() -> String:
 	return Fleet.tidy(kind + ":" + ",".join(["up" if raised else "", "bare" if cones else "", "left" if _bays[0] else "", "right" if _bays[1] else "", "plain" if plain else ""]))
 
 
+## Whether its lamps flash.
+func working() -> bool:
+	return cones or raised
+
+
 ## Puts the body on it that goes with what is out, up or open, and lights its lamps while it works.
 func _redress() -> void:
 	if not Fleet.has(kind) or _view == null:
 		return
 	_view.mesh = Vehicles.mesh(shown())
-	var on := cones or raised
+	var on := working()
 	if on and _strobes == null:
 		_strobes = MeshInstance3D.new()
 		_strobes.name = "Lamps"
@@ -375,10 +380,12 @@ func _process(_delta: float) -> void:
 	var dark := GameState.night > 0.1
 	for l in _heads:
 		l.visible = dark and driver != null
-	_beacon.visible = cones or raised
+	_beacon.visible = working()
+	if _beacon.visible:
+		Fleet.calm(GameState.reduce_flashing)
 	if raised:
 		_ride(_delta)
-	_beacon.light_energy = 6.0 if fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.25 else 0.0
+	_beacon.light_energy = 2.0 if GameState.reduce_flashing else 6.0 if fmod(Time.get_ticks_msec() / 1000.0, 0.9) < 0.25 else 0.0
 
 
 # ---------------------------------------------------------------- the work zone and the bucket

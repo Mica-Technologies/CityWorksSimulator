@@ -31,7 +31,7 @@ static func fit(t: Truck) -> AmbulanceRig:
 	var kit := {}
 	Ambulance.build(kit, false)
 	Ambulance.inside(kit)
-	t._view.mesh = Vehicles.commit(kit)
+	t._view.mesh = Fleet._commit(kit)
 	t._view.set_instance_color(0, Color(0.86, 0.87, 0.86))
 	# The solid part takes in the box, so that a look from inside starts inside it.
 	t._shape.size = Vector3(2.15, 2.3, 7.2)
@@ -56,22 +56,19 @@ func _ready() -> void:
 		n.add_child(mi)
 		add_child(n)
 		_doors.append(n)
-		for q: Array in [["AMBULANCE", 2.62, 0.18], ["CITY MEDICAL 1", 1.35, 0.13]]:
+		for q: Array in [["MEDIC 1", 1.02, 0.10]]:
 			var l := Label3D.new()
 			l.text = q[0]
 			l.font = UI.display_font()
 			l.font_size = 64
 			l.pixel_size = q[2] / 64.0
-			l.modulate = Color("0f6f78") if q[1] > 2.0 else Color.WHITE
+			l.modulate = Color("0f6f78")
 			l.outline_size = 0
-			l.position = Vector3(s * (Ambulance.W + 0.012), q[1], 1.2 if q[1] > 2.0 else 2.9)
+			l.position = Vector3(s * (Ambulance.W + 0.012), q[1], 0.95)
 			l.rotation.y = s * PI / 2.0
 			l.double_sided = false
 			l.shaded = true
 			l.visibility_range_end = 90.0
-			if q[1] < 2.0:
-				l.position.z = -0.02
-				l.pixel_size *= 0.8
 			add_child(l)
 	for q: Array in Ambulance.lamps():
 		_lights.append(Ambulance.lamp(self, q))

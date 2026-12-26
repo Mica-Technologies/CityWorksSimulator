@@ -4,7 +4,7 @@ extends RefCounted
 ## wheel arches cut into it and a glasshouse on top. Nose along -Z, wheels on y = 0. The paint takes
 ## the colour of the instance it is drawn as; everything else has its own.
 
-const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "crew": 5.9, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2, "ambulance": 7.2, "tow": 9.4}
+const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "crew": 5.9, "parking": 3.95, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2, "ambulance": 7.2, "tow": 9.4}
 ## Whites, blacks and greys are most of what is on the road.
 const PAINT := [Color(0.72, 0.72, 0.7), Color(0.78, 0.78, 0.76), Color(0.7, 0.7, 0.69), Color(0.018, 0.018, 0.021), Color(0.022, 0.023, 0.026), Color(0.014, 0.014, 0.016), Color(0.12, 0.125, 0.13), Color(0.07, 0.075, 0.08), Color(0.17, 0.175, 0.18), Color(0.4, 0.41, 0.42), Color(0.46, 0.47, 0.48), Color(0.2, 0.012, 0.014), Color(0.13, 0.01, 0.012), Color(0.018, 0.04, 0.115), Color(0.03, 0.075, 0.17), Color(0.014, 0.034, 0.024), Color(0.25, 0.21, 0.155), Color(0.1, 0.045, 0.022)]
 
@@ -63,6 +63,9 @@ static func mesh(kind: String) -> ArrayMesh:
 		if Fleet.has(kind):
 			_meshes[kind] = Fleet.mesh(kind)
 			return _meshes[kind]
+		if kind == "police":
+			_meshes[kind] = Cruiser.mesh()
+			return _meshes[kind]
 		var kit := {}
 		match kind:
 			"service": _service(kit)
@@ -71,7 +74,10 @@ static func mesh(kind: String) -> ArrayMesh:
 			"tow": _tow(kit)
 			"engine": Rigs.engine(kit)
 			"ladder": Rigs.ladder(kit)
-			"ambulance": load("res://scripts/medic/ambulance.gd").build(kit)       # by its path: a test without the game running has no GameState
+			"ambulance":
+				load("res://scripts/medic/ambulance.gd").build(kit)       # by its path: a test without the game running has no GameState
+				_meshes[kind] = Fleet._commit(kit)
+				return _meshes[kind]
 			_: _car(kit, kind)
 		_meshes[kind] = commit(kit)
 	return _meshes[kind]
@@ -118,10 +124,20 @@ static func whole(kind: String) -> ArrayMesh:
 ## The same vehicle for a distance, and for its shadow: one piece with a few hundred faces, where the real one
 ## has nine and some thousands. Corners that share a cube a hand wide become one.
 static func plain(kind: String) -> ArrayMesh:
-	if _plain.has(kind):
-		return _plain[kind]
-	# The city's own have more small parts than the others.
-	var cell := Vector3(0.24, 0.17, 0.30) if not Fleet.has(kind) else Vector3(0.38, 0.28, 0.48)
+	if not _plain.has(kind):
+		# Those with many small parts need larger cubes to stay below what one from afar may cost.
+		var cell := Vector3(0.24, 0.17, 0.30) if not Fleet.has(kind) or kind.begins_with("parking") else Vector3(0.38, 0.28, 0.48)
+		var m := _coarse(kind, cell)
+		while m.surface_get_array_index_len(0) >= FAR * 3 and cell.x < 0.8:
+			cell *= 1.18
+			m = _coarse(kind, cell)
+		_plain[kind] = m
+	return _plain[kind]
+
+
+const FAR := 1000                    # faces
+
+static func _coarse(kind: String, cell: Vector3) -> ArrayMesh:
 	var sum := {}               # cube -> [middle of the corners in it, how many]
 	for q: Array in surfaces(kind):
 		if q[0] == "livery":
@@ -167,8 +183,8 @@ static func plain(kind: String) -> ArrayMesh:
 					uv.append(Vector2(c.r, c.g))
 					uv2.append(Vector2(c.b, what))
 				index.append(mine[key])
-	if Fleet.has(kind) and not kind.contains("plain"):
-		var col := Fleet.paint(0)
+	if not kind.contains("plain"):
+		var col := Fleet.paint(0) if Fleet.has(kind) else Color.html(Cruiser.BLUE).srgb_to_linear()
 		for q: Array in Fleet.far_stripe(kind):
 			var first := at.size()
 			for c: Vector2 in [Vector2(q[2], q[3]), Vector2(q[2], q[4]), Vector2(float(q[2]) + 0.12, q[4]), Vector2(float(q[2]) + 0.12, q[3])]:
@@ -192,7 +208,6 @@ static func plain(kind: String) -> ArrayMesh:
 		s.shader = load("res://shaders/car_far.gdshader")
 		_mats.plain = s
 	out.surface_set_material(0, _mats.plain)
-	_plain[kind] = out
 	return out
 
 
@@ -572,9 +587,10 @@ static func shape(kind: String) -> Dictionary:
 	match kind:
 		"fleet_cab": return Fleet.shape(false)
 		"crew": return Fleet.shape(true)
+		"parking": return Fleet.small()
 		"truck_cab":
-			p = {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.10, "solid": true, "cab": true,
-				"belt": [[-1.45, 1.06], [-1.32, 1.17], [-0.50, 1.32], [1.45, 1.36]],
+			p = {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.07, "solid": true, "cab": true, "masked": true,
+				"belt": [[-1.45, 1.07], [-1.35, 1.18], [-0.50, 1.32], [1.45, 1.36]],
 				"roof": [[-0.52, 1.31], [-0.22, 1.70], [0.10, 2.04], [0.42, 2.115], [1.20, 2.11], [1.45, 2.05]],
 				"screen": [-0.52, 0.06], "back": [1.41, 1.45], "glass": [-0.18, 1.22], "posts": [0.12], "seams": [[0.13, 0.0], [1.27, -0.14]]}
 		"service":
@@ -582,7 +598,8 @@ static func shape(kind: String) -> Dictionary:
 				"belt": [[-l, 0.92], [-l + 0.14, 1.06], [-l + 0.74, 1.23], [l, 1.26]],
 				"roof": [[-l + 0.58, 1.20], [-l + 1.05, 1.72], [-l + 1.60, 2.30], [-l + 2.1, 2.42], [l - 0.3, 2.42], [l - 0.08, 2.36], [l, 2.28]],
 				"screen": [-l + 0.58, -l + 1.52], "back": [l - 0.05, l], "glass": [-l + 1.05, -l + 2.32], "posts": [], "seams": [[-l + 1.02, 0.0], [-l + 2.32, -0.14], [-l + 3.5, 0.14]]}
-		"sedan", "police":
+		"police": return Cruiser.shape()
+		"sedan":
 			p = {"l": l, "w": 0.915, "sill": 0.20, "r": 0.335, "axles": [-l + 0.90, l - 1.04], "lean": 0.235,
 				"belt": [[-l, 0.66], [-l + 0.25, 0.755], [-l + 1.25, 0.905], [l - 1.2, 0.985], [l - 0.10, 1.00], [l, 0.96]],
 				"roof": [[-l + 1.12, 0.88], [-l + 1.62, 1.20], [-l + 2.15, 1.415], [-l + 2.75, 1.455], [l - 1.60, 1.425], [l - 1.05, 1.23], [l - 0.52, 0.99]],
@@ -616,8 +633,6 @@ static func _car(kit: Dictionary, kind: String) -> void:
 				block(kit, "trim", Vector3(s * 0.66 - 0.018, 1.70, -0.45), Vector3(s * 0.66 + 0.018, 1.765, l - 0.70), 0.05, 0.05)
 		"pickup":
 			block(kit, "trim", Vector3(-0.80, 1.185, 0.98), Vector3(0.80, 1.212, l - 0.09))
-		"police":
-			block(kit, "trim", Vector3(-0.55, 1.475, -0.30), Vector3(0.55, 1.59, 0.0), 0.02, 0.02, 0.02)
 
 
 static func _wheels(kit: Dictionary, x: float, r: float, zs: Array, w := 0.225) -> void:

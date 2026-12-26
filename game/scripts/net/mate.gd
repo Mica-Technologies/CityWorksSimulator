@@ -117,13 +117,14 @@ func pose(p: Array) -> void:
 		ride.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
 		ride.multimesh.set_instance_color(0, Fleet.colour(_kind))
 		# Its lamps flash while its cones are out or its bucket is up.
-		var at_work := Fleet.has(_kind) and (_kind.contains("up") or _kind.contains("bare"))
+		var at_work := Fleet.flashes(_kind)
 		if _strobes == null and at_work:
 			_strobes = MeshInstance3D.new()
 			_strobes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			ride.add_child(_strobes)
 		if _strobes:
 			_strobes.visible = at_work
+			Fleet.calm(GameState.reduce_flashing)
 			_strobes.mesh = Fleet.lamps(_kind.get_slice(":", 0)) if at_work else null
 		_drive.jump(truck_at)
 		ride.global_transform = truck_at
