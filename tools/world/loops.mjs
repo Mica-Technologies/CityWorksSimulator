@@ -13,7 +13,7 @@ export function detection(n, style, era, mph, district) {
 	if (style === 'post') kind = pick([['loop', 0.78], ['puck', 0.22]]);
 	else if (style === 'span') kind = pick([['loop', 0.6], ['puck', 0.14], ['fisheye', 0.12], ['motion', 0.14]]);
 	else if (style === 'galvanized' && era < 0.25) kind = pick([['loop', 0.5], ['bullet', 0.26], ['fisheye', 0.12], ['puck', 0.12]]);
-	else if (style === 'west') kind = pick([['bullet', 0.36], ['loop', 0.24], ['radar', 0.18], ['hybrid', 0.12], ['thermal', 0.10]]);
+	else if (style === 'west') kind = pick([['bullet', 0.32], ['loop', 0.24], ['radar', 0.16], ['hybrid', 0.10], ['thermal', 0.08], ['puck', 0.10]]);
 	else kind = pick([['bullet', 0.25], ['fisheye', 0.21], ['loop', 0.17], ['radar', 0.14], ['hybrid', 0.09], ['thermal', 0.06], ['puck', 0.08]]);
 	if (kind === 'radar' && mph < 35) kind = 'fisheye';
 	const shape = w < 0.34 ? 'square' : w < 0.62 ? 'quad' : w < 0.82 ? 'round' : 'diamond';

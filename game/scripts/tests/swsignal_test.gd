@@ -27,12 +27,15 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	ok(SignalGear.west(), "the map asks for this set")
-	if signals.sites.all(func(s: SignalSite) -> bool: return s.rail.is_empty()):
-		# The crossings of the small map are too far from its signals. One is given a track, so that the relay for it is tried too.
-		var d: Dictionary = net.signals[0].duplicate(true)
-		d.name = "Made-up crossing"
-		d.rail = {"x": 0, "phase": int(d.approaches[0].phase), "omit": [], "room": 20.0, "green": 16.0}
-		signals.sites.append(SignalSite.new(d, 36000.0))
+	# What the small map has no signal for gets a made-up one.
+	var real := signals.sites.duplicate()
+	for kind: String in Jobs.kinds():
+		if not signals.sites.any(func(s: SignalSite) -> bool: return Jobs.suits(kind, s)):
+			var made := MadeUp.site(kind, real, 36000.0)
+			ok(made != null and Jobs.suits(kind, made), "a signal can be made up for " + kind)
+			if made:
+				signals.sites.append(made)
+				print("made up for ", kind)
 	ok(signals.sites.all(func(s: SignalSite) -> bool: return s.d.style == "west" and s.d.cabinet.kind == "rack_west" and s.cab.unit_kind == "rack"), "every signal has it")
 	Kit.PARTS = SignalGear.parts(Kit.PARTS)
 	Kit.reset()
@@ -78,9 +81,7 @@ func _kinds() -> void:
 			jobs.heal(s)
 			_run(s, 900)
 			ok(s.cab.healthy(), "%s healed at %s" % [kind, s.d.name])
-	# This small map has no such signal. A new kind that suits nothing has to be looked at.
-	print("no signal here can have: ", ", ".join(none))
-	ok(none.all(func(k: String) -> bool: return k in ["fish_dead", "puck_flat", "puck_hub", "bike_min", "cam_dirty", "cam_dead", "cam_aim", "zones", "radar_dead", "radar_aim"]), "only ways of seeing traffic are missing: %s" % [none])
+	ok(none.is_empty(), "every kind of call can be had here: %s" % [none])
 
 
 ## Each channel that is in use, with its red gone and then with a green that stays on.
@@ -196,7 +197,7 @@ func _words() -> void:
 
 ## The cabinet and the street hardware as they stand, with a ray from where a person could be to everything there is.
 func _pointed() -> void:
-	for sees: String in ["loop", "bullet", "radar", "hybrid", "thermal"]:
+	for sees: String in ["loop", "bullet", "radar", "hybrid", "thermal", "fisheye", "puck"]:
 		var list := signals.sites.filter(func(q: SignalSite) -> bool: return q.sees == sees)
 		list.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return int(a.d.cabinet.bbs) * 2 + int(not a.rail.is_empty()) > int(b.d.cabinet.bbs) * 2 + int(not b.rail.is_empty()))
 		if not list.is_empty():

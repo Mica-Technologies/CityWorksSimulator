@@ -300,7 +300,7 @@ What was looked up, and where:
 | A 24 by 67 by 30 in cabinet: controller, input file, output file with the monitor beside it, power assembly with the flashers, the 24 volt supply, the signal bus relay and the breakers, a police panel | The state's Transportation Electrical Equipment Specifications (TEES) 2020 with its errata, chapter 7, and a cabinet maker's public data sheet for the size |
 | Batteries that run the signal for two hours or more, an inverter, a bypass switch of its own, a cabinet of its own on the side | TEES 2020, chapter 4 |
 
-What is this project's own choice: how many signals have batteries (two in three), the mix of loops, video and radar, four batteries
+What is this project's own choice: how many signals have batteries (two in three), the mix of loops, video, radar and wireless sensors, four batteries
 in a row, where the meter pedestal stands, and dampers on no arm. Nothing was found that is particular to Nevada.
 
 Made simpler than it is: the relays and the field terminals are at the back of a real one, behind a second door. Here everything is

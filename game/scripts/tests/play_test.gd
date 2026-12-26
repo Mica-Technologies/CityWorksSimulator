@@ -507,10 +507,16 @@ func _west(n: int) -> void:
 	for i in kinds.size():
 		if i % 3 != n or (GameState.args.has("only") and GameState.args.only != kinds[i]):
 			continue
-		if game.signals.sites.any(func(q: SignalSite) -> bool: return Jobs.suits(kinds[i], q)):
-			await _follow(kinds[i], "rack_west")
-		else:
-			print("no signal on this map can have: ", kinds[i])
+		if not game.signals.sites.any(func(q: SignalSite) -> bool: return Jobs.suits(kinds[i], q)):
+			# In the place of the one it is made from, before anybody has been there.
+			var made := MadeUp.site(kinds[i], game.signals.sites.filter(func(q: SignalSite) -> bool: return not game.signals.views.has(q.id)), game.signals.clock)
+			ok(made != null, "a signal can be made up for " + kinds[i])
+			if made == null:
+				continue
+			game.signals.sites[game.signals.sites.find_custom(func(q: SignalSite) -> bool: return q.id == made.id)] = made
+			game.signals.by_node[int(made.d.node)] = made
+			print("made up for ", kinds[i])
+		await _follow(kinds[i], "rack_west")
 
 
 func _west_look() -> void:
@@ -789,6 +795,7 @@ func _follow(kind: String, want: String) -> void:
 		was = line
 		if same > {"wait": 60, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
+			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
 			break
 		if st.act[0] == "report":
 			break
@@ -869,11 +876,20 @@ func _obey(st: Dictionary) -> void:
 			if u == null:
 				return
 			match verb:
-				"hold": u.second.call()
+				"hold":
+					u.second.call()
+					if id.begins_with("view:evp:"):
+						# A hand is seconds over this. A controller that had given up on the old detector hears TEST only after
+						# a moment with no call at all.
+						await fast(1)
 				"meter": await frames(3)
 				_: p.use()
 			if id in ["cab:door", "cab:police", "cab:bbs_door"]:
+				# A door takes its time to swing, however many frames that is.
+				var swing := get_tree().create_timer(1.0)
 				await frames(60)
+				if swing.time_left > 0.0:
+					await swing.timeout
 			if game.windows.open_ == "detector":
 				await frames(20)
 				game.windows.close()
