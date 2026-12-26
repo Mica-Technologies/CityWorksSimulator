@@ -191,6 +191,8 @@ func _fillers() -> void:
 		add_child(t)
 		if name_ == "line":
 			t.be_line_truck()
+		elif name_ == "crew":
+			t.be_pickup()
 		elif name_ == "van":
 			t.be_van()
 		elif name_ == "ambulance":

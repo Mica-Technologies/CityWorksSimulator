@@ -626,6 +626,43 @@ func _span(v: PackedVector3Array, uv: PackedVector2Array, a: int, b: int, all_th
 			_wire(v, uv, f + Vector3(0, w[0], 0), g + Vector3(0, w[0], 0), w[1], w[2], 6)
 
 
+## How high the lowest wire hangs within `reach` of a place, above the sea; INF where there is none. Wires that are down
+## for a while count as well.
+func low_wire(at: Vector3, reach: float) -> float:
+	var low := INF
+	var k := key(at)
+	for x in range(-1, 2):
+		for z in range(-1, 2):
+			var c := k + Vector2i(x, z)
+			for i: int in _poles_in.get(c, PackedInt32Array()):
+				if int(poles[i * POLE + 9]) >= 0:
+					low = minf(low, _over(at, reach, pole_at(i) + Vector3(0, 6.8, 0), pole_at(int(poles[i * POLE + 9])) + Vector3(0, 6.8, 0), 0.021))
+			for s: int in _spans_in.get(c, PackedInt32Array()):
+				low = minf(low, _over(at, reach, pole_at(spans[s * 2]) + Vector3(0, 6.8, 0), pole_at(spans[s * 2 + 1]) + Vector3(0, 6.8, 0), 0.021))
+			for d: int in _drops_in.get(c, PackedInt32Array()):
+				low = minf(low, _over(at, reach, pole_at(int(drops[d * 4])) + Vector3(0, 8.7, 0), Vector3(drops[d * 4 + 1], drops[d * 4 + 2], drops[d * 4 + 3]), 0.035))
+	return low
+
+
+## The same for one wire from a to b.
+static func _over(at: Vector3, reach: float, a: Vector3, b: Vector3, sag: float) -> float:
+	var way := Vector2(b.x - a.x, b.z - a.z)
+	var long := way.length()
+	if long < 0.1:
+		return INF
+	var from := Vector2(at.x - a.x, at.z - a.z)
+	var along := from.dot(way) / long
+	var off := absf(from.cross(way)) / long
+	if off > reach or along < -reach or along > long + reach:
+		return INF
+	var half_ := sqrt(reach * reach - off * off)
+	var low := INF
+	for s: float in [along - half_, along, along + half_]:
+		var t := clampf(s / long, 0.0, 1.0)
+		low = minf(low, lerpf(a.y, b.y, t) - 4.0 * sag * a.distance_to(b) * t * (1.0 - t))
+	return low
+
+
 static func _wire(v: PackedVector3Array, uv: PackedVector2Array, a: Vector3, b: Vector3, sag: float, w: float, n: int) -> void:
 	var up := Vector3(0, w, 0)
 	var deep := sag * a.distance_to(b)
