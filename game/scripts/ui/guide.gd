@@ -164,7 +164,7 @@ Count first, try it on paper, load it, then drive it at the time of day it's for
 	["The shop", """A working day starts and ends at the signal shop.
 - The computer on your desk has the day's calls, the inspections that are due and the parts on order.
 - The parts room has the shop's stock. Fill up the truck before you leave. Morning deliveries go on the shelf here; a courier finds you at the truck.
-- The keys to Truck 1 hang on the board by the door to the office.
+- The keys to Truck 1 hang on the board by the door to the office. Hold {work} there to change between the bucket truck and the pickup. The pickup has no bucket.
 - The test bench is a whole cabinet with no street behind it. Hold {work} on a socket to put a part you took out on test, and let it run for thirty seconds. The head on the wall shows what phase 2 is doing.
 - The console beside it changes the wiring, for the other controller or other detector cards. It also plays the cars, and tests LED modules.
 - Not every part that comes back is bad. A good one goes back on the shelf. A bad one goes back to its maker, for a quarter of its price.

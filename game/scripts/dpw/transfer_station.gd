@@ -15,6 +15,7 @@ const WIDE := 46.0
 const DEEP := 64.0
 const SCALE := Vector3(-15.5, 0.0, -14.5)       # the middle of the scale: 21 x 3.4 metres
 const DOORS := [-1.5, 7.0, 15.5]
+const LB := 2.2046                             # pounds in a kilogram
 const FRONT := -38.0                           # where the building starts
 const X0 := -7.0
 const X1 := 21.5
@@ -41,6 +42,11 @@ var _push := {}                                # the pile being pushed: {node, f
 var _lamps: Array[Light3D] = []
 var _hum := AudioStreamPlayer3D.new()
 var _beep := AudioStreamPlayer3D.new()
+
+
+## As the scale shows it, in steps of twenty.
+static func pounds(kg: float) -> int:
+	return roundi(kg * LB / 20.0) * 20
 
 
 static func title() -> String:
@@ -587,7 +593,7 @@ func _process(delta: float) -> void:
 			on_floor = 0.0
 			weighed.emit("out", kg)
 			ticket.emit(t)
-	var text := "%5d lb" % (roundi(kg * 2.2046 * (0.0 if _still == 0.0 and not _done else (1.0 if _done or _still > 0.9 else _still / 0.9)) / 20.0) * 20)
+	var text := "%5d lb" % pounds(kg * (0.0 if _still == 0.0 and not _done else (1.0 if _done or _still > 0.9 else _still / 0.9)))
 	if text != _shown:
 		_shown = text
 		get_tree().set_group("scale_figures", "text", text)

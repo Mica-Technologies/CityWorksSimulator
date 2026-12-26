@@ -157,7 +157,7 @@ func file(said: String) -> void:
 		v.add_child(w._words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
 	if crew.helper.tells.has(r.kind):
 		v.add_child(w._words("What gave it away: " + str(crew.helper.tells[r.kind]), 17))
-	v.add_child(UI.label("Pay $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
+	v.add_child(UI.label("Pay $%s    Parts $%s%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), "    Bill $%s" % Hud.money(r.bill) if r.bill > 0.0 else "", int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % crew.levels[r.level], 19, UI.GREEN))
 	if lesson != "":

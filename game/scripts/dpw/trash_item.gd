@@ -129,7 +129,7 @@ func words() -> String:
 func interaction_text() -> String:
 	if tagged:
 		return "%s, tagged: not taken" % words()
-	var w := "%s, %.0f lb" % [words(), kg * 2.2046]
+	var w := "%s, %.0f lb" % [words(), kg * TransferStation.LB]
 	if KINDS[kind].has("no"):
 		w += " (%s)" % ("not ours to take")
 	elif KINDS[kind].get("bulky", false):

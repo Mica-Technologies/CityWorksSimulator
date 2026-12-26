@@ -12,6 +12,13 @@ const KERB := 4.2                    # from the middle of a neighbourhood street
 const NEAR := 120.0
 const FAR := 190.0
 const LITTER := 30.0                 # how far from its stop loose trash still belongs there
+## Half the width on the ground of what stands along a street, by how its name begins; what is not here lies flat or hangs
+## in the air. A tree is its trunk.
+const ROUND := {"tree": 0.32, "pole": 0.24, "light": 0.22, "sign": 0.12, "hydrant": 0.25, "mailbox": 0.32, "bin": 0.38, "bench": 0.95, "shelter": 2.2, "pad": 1.1, "car": 1.0, "bush": 0.5}
+const WAY := 2                       # how a round is planned: one begun in the first way is planned that way again, or its save would not fit
+## Where a dumpster goes on its way over the cab, and how high its top is there: [meters back from its place, height].
+const SWING := [[0.0, 5.0], [1.5, 7.2], [3.0, 8.0], [4.5, 8.0], [5.8, 7.8]]
+const RUN_UP := 19.0                 # a truck at its dumpster, from the pockets to its tail and a bit
 const WRONG := ["propane", "battery", "paint", "tv"]
 
 var world: Node3D
@@ -22,8 +29,10 @@ var stops: Array[Dictionary] = []     # in the order they are met
 var start := {}                       # {at, heading}
 var streets: Array[String] = []
 var rng := RandomNumberGenerator.new()
+var planned := WAY
 var _t := 0.0
 static var _houses := {}              # map square -> [[at, edge, along, side]]
+static var _things := {}              # map square -> [[where, half its width, name]]
 static var _edges_at := {}
 static var _nodes := {}
 static var _of := ""
@@ -36,6 +45,7 @@ static func _index(net_: Dictionary, map: String) -> void:
 		return
 	_of = map
 	_houses = {}
+	_things = {}
 	_edges_at = {}
 	_nodes = {}
 	for i in net_.edges.size():
@@ -85,12 +95,24 @@ static func houses(world_: Node3D, key: Vector2i) -> Array:
 		return _houses[key]
 	var out := []
 	_houses[key] = out
+	var stand := []
+	_things[key] = stand
 	var path: String = world_.info.dir.path_join("chunks/%d_%d.bin" % [key.x, key.y])
 	if not FileAccess.file_exists(path):
 		return out
 	var inst := PackFile.open(FileAccess.get_file_as_bytes(path)).instances()
 	for name_: String in inst:
 		if not name_.begins_with("house_"):
+			var wide: float = ROUND.get(name_.get_slice("_", 0), 0.0)
+			if wide > 0.0:
+				var d: PackedFloat32Array = inst[name_]
+				for i in d.size() / 16:
+					var at := Vector2(d[i * 16 + 3], d[i * 16 + 11])
+					if name_.begins_with("car"):
+						var way := Vector2(d[i * 16 + 2], d[i * 16 + 10]).normalized() * 1.5
+						stand.append([at + way, wide, name_])
+						stand.append([at - way, wide, name_])
+					stand.append([at, wide, name_])
 			continue
 		var d: PackedFloat32Array = inst[name_]
 		for i in d.size() / 16:
@@ -144,12 +166,24 @@ func plan(world_: Node3D, home: Vector3, kind_: String, count: int, seed_: int, 
 	for attempt in 14:
 		if from.is_empty():
 			return false
-		var way := [[from[rng.randi() % from.size()], rng.randf() < 0.5]]
+		var on_ := [[from[rng.randi() % from.size()], rng.randf() < 0.5]]
 		stops.clear()
 		streets.clear()
-		if _walk(way, count, truck_type) >= count:
-			return true
+		if _walk(on_, count, truck_type) >= count:
+			break
+	if planned < WAY:
+		_clear_up(truck_type)
 	return stops.size() >= maxi(3, count - 3)
+
+
+## A round of the first way has stops with things in the way: moves those that nobody has touched to where nothing is.
+func _clear_up(truck_type: String) -> void:
+	for s in stops:
+		if s.done or s.missed or s.elems.any(func(e: Dictionary) -> bool: return e.got != "" or e.has("gone")) or in_the_way(s, truck_type) == "":
+			continue
+		if _place(s, truck_type):
+			for e: Dictionary in s.elems:
+				e.erase("place")
 
 
 func _walk(way: Array, count: int, truck_type: String) -> int:
@@ -176,7 +210,10 @@ func _walk(way: Array, count: int, truck_type: String) -> int:
 			if absf(float(h[2]) - last) < (26.0 if kind == "dumpsters" else 13.0) or rng.randf() < (0.5 if kind in ["bulky", "dumpsters"] else 0.15):
 				continue
 			last = h[2]
-			stops.append(_stop(e, ahead, h, truck_type))
+			var s := _stop(e, ahead, h, truck_type)
+			if planned >= WAY and not _place(s, truck_type):
+				continue
+			stops.append(s)
 			if not ed.name in streets:
 				streets.append(ed.name)
 		# On to the next street: not back the way it came, best where it has not been.
@@ -214,6 +251,115 @@ func _stop(e: int, ahead: bool, h: Array, truck_type: String) -> Dictionary:
 		"elems": [], "up": false, "done": false, "missed": false, "blocked": "", "number": number}
 	_fill(s, truck_type)
 	return s
+
+
+## Everything that stands within reach of a stop, in the stop's own measures: [along, across, half its width, name].
+func _round_about(at: Vector3, t: Vector3, r: Vector3, far: float) -> Array:
+	var out := []
+	var keys := {}
+	for q: Vector2 in [Vector2(-far, -far), Vector2(far, -far), Vector2(-far, far), Vector2(far, far)]:
+		keys[world.key_at(at + Vector3(q.x, 0, q.y))] = true
+	for key: Vector2i in keys:
+		houses(world, key)
+		for q: Array in _things[key]:
+			var d := Vector2(q[0].x - at.x, q[0].y - at.z)
+			var along := d.dot(Vector2(t.x, t.z))
+			var across := d.dot(Vector2(r.x, r.z))
+			if absf(along) < far and absf(across) < far:
+				out.append([along, across, q[1], q[2]])
+	return out
+
+
+## Half the room a thing takes up along the street and across it.
+static func _half(e: Dictionary) -> Vector2:
+	match e.what:
+		"cart":
+			return Vector2(TrashCart.KINDS[e.size].w, TrashCart.KINDS[e.size].d)
+		"dumpster":
+			# It stands with its pockets along the street.
+			return Vector2(float(TrashDumpster.YARDS[e.yards][1]) / 2.0, float(TrashDumpster.YARDS[e.yards][0]) / 2.0 + 0.14)
+	var z: Vector3 = TrashItem.KINDS[e.what].size
+	return Vector2(z.x, z.z) / 2.0
+
+
+## What is in the way of a stop as it stands now, in words; "" when nothing is. Nothing may stand in anything, the cart
+## has to have room for whoever takes it by the handle, the arm a way in, the forks a straight run, and nobody's drive
+## or hydrant is shut off.
+func in_the_way(s: Dictionary, truck_type: String) -> String:
+	var ed: Dictionary = net.edges[s.edge]
+	var near := _round_about(s.at, s.t, s.r, 14.0)
+	var way: float = 1.0 if s.ahead else -1.0
+	var from_start: float = s.along if s.ahead else float(ed.len) - float(s.along)
+	for e: Dictionary in s.elems:
+		var h := _half(e)
+		var x: float = e.along
+		var y: float = e.across
+		if from_start + x - h.x < 8.0 or float(ed.len) - from_start - x - h.x < 8.0:
+			return "the corner"
+		if e.what == "dumpster":
+			if from_start + x < RUN_UP + 9.0:
+				return "the corner"
+			if world.get("grid") and _under_wires(s, x, y):
+				return "a wire over %s" % e.what
+		var room: Array[Rect2] = [Rect2(x - h.x, y - h.y, h.x * 2.0, h.y * 2.0).grow(0.15)]
+		var works: bool = e.want != "leave"
+		if works and e.what != "dumpster":
+			# Whoever takes it stands behind it.
+			room.append(Rect2(x - 0.4, y, 0.8, 1.4))
+		if works and truck_type == "side":
+			room.append(Rect2(x - 0.75, -2.2, 1.5, 2.2 + y))
+		if e.what == "dumpster":
+			# The truck comes straight up behind it.
+			room.append(Rect2(x - 15.0, y - 1.4, 15.0, 2.8))
+		for q: Array in near:
+			var clear: float = 1.4 if q[3] == "hydrant" else 0.0
+			for r in room:
+				if Vector2(clampf(q[0], r.position.x, r.end.x), clampf(q[1], r.position.y, r.end.y)).distance_to(Vector2(q[0], q[1])) < float(q[2]) + clear:
+					return "%s at %s" % [q[3], e.what]
+		var drives: Array = ed.get("drives", [])
+		for i in range(0, drives.size() - 2, 3):
+			if (float(drives[i]) > 0.0) == bool(s.ahead) and absf(float(drives[i + 1]) - (float(s.along) + x * way)) < float(drives[i + 2]) + h.x + 0.3:
+				return "a drive at %s" % e.what
+	return ""
+
+
+## Would a dumpster, or the arms that lift it, come near a wire?
+func _under_wires(s: Dictionary, x: float, y: float) -> bool:
+	for q: Array in SWING:
+		var at: Vector3 = s.at + s.t * (x - float(q[0])) + s.r * y
+		# The house's own ground: what is loaded of the street must not change the round.
+		at.y = (s.house as Vector3).y
+		if world.grid.low_wire(at, 1.4) < at.y + float(q[1]) + 0.3:
+			return true
+	return false
+
+
+## Moves a stop along its street to the nearest place where nothing is in the way. False when there is none before the
+## next house.
+func _place(s: Dictionary, truck_type: String) -> bool:
+	s.slid = 0.0
+	for n in 31:
+		var to := s.duplicate()
+		_along(to, 0.8 * ceili(n / 2.0) * (1.0 if n % 2 else -1.0))
+		if in_the_way(to, truck_type) != "" or stops.any(func(o: Dictionary) -> bool: return not is_same(o, s) and o.edge == s.edge and o.ahead == s.ahead and absf(float(o.along) - float(to.along)) < 8.0):
+			continue
+		s.merge(to, true)
+		if s.blocked != "" and _shuts_off(s):
+			s.blocked = ""
+		return true
+	return false
+
+
+## Would the car parked at a stop stand before a drive or a hydrant?
+func _shuts_off(s: Dictionary) -> bool:
+	var long: float = Vehicles.LENGTH[s.blocked] / 2.0
+	if _round_about(s.at, s.t, s.r, 9.0).any(func(q: Array) -> bool: return q[3] == "hydrant" and absf(q[0] - 0.4) < long + 1.5):
+		return true
+	var drives: Array = net.edges[s.edge].get("drives", [])
+	for i in range(0, drives.size() - 2, 3):
+		if (float(drives[i]) > 0.0) == bool(s.ahead) and absf(float(drives[i + 1]) - float(s.along)) < float(drives[i + 2]) + long + 0.4:
+			return true
+	return false
 
 
 # ---------------------------------------------------------------- what is put out
@@ -325,22 +471,24 @@ func _raise(s: Dictionary) -> void:
 	s.at.y = world.ground(s.at, 0.0)
 	_hold(s, false)
 	var space := get_world_3d().direct_space_state
-	# Moved along the kerb until nothing stands in the way: a tree, a post, a drive with a car in it.
-	if not s.has("slid"):
-		s.slid = 0.0
+	# The place was picked with the round, clear of all that belongs to the map. What has come since, a car that was left
+	# there or a hole in the street, is only seen now.
+	if not s.has("stood"):
+		s.stood = true
 		var q := PhysicsShapeQueryParameters3D.new()
 		var b := BoxShape3D.new()
 		b.size = Vector3(3.4 if kind != "bulky" else 5.0, 1.0, 1.3)
 		q.shape = b
 		q.collision_mask = 1 | 2
-		for slide: float in [0.0, 2.0, -2.0, 4.0, -4.0, 6.0, -6.0, 8.0]:
+		for n in 21:
 			var to := s.duplicate()
-			_along(to, slide)
-			var at: Vector3 = to.at
-			at.y = world.ground(at, s.at.y)
-			q.transform = Transform3D(Basis(Vector3.UP, atan2(to.r.x, to.r.z)), at + Vector3(0, 0.95, 0))
+			_along(to, 0.8 * ceili(n / 2.0) * (1.0 if n % 2 else -1.0))
+			if n > 0 and in_the_way(to, truck.p.type if truck else "rear") != "":
+				continue
+			to.at.y = world.ground(to.at, s.at.y)
+			q.transform = Transform3D(Basis(Vector3.UP, atan2(to.r.x, to.r.z)), to.at + Vector3(0, 0.95, 0))
 			if space.intersect_shape(q, 1).is_empty():
-				_along(s, slide)
+				s.merge(to, true)
 				break
 	var yaw := atan2(s.r.x, s.r.z)            # local -Z faces the street
 	for e: Dictionary in s.elems:
@@ -460,7 +608,7 @@ func kept() -> Dictionary:
 	var out := []
 	for s in stops:
 		var d := {"done": s.done, "missed": s.missed, "elems": []}
-		if s.has("slid"):
+		if s.has("stood"):
 			d.stand = [s.slid, s.along, s.t, s.r, s.at]
 		for e: Dictionary in s.elems:
 			var q := {}
@@ -482,12 +630,12 @@ func kept() -> Dictionary:
 	for i in get_children():
 		if i is TrashItem and not i.has_meta("elem") and not i.is_queued_for_deletion():
 			loose.append([i.kind, i.seed_, i.kg, i.global_transform, stops.find_custom(func(s: Dictionary) -> bool: return is_same(s, i.stop)), i.has_meta("left")])
-	return {"stops": out, "loose": loose}
+	return {"way": planned, "stops": out, "loose": loose}
 
 
 ## False when it is another round than the one that was saved.
 func keep(d: Dictionary) -> bool:
-	if d.stops.size() != stops.size():
+	if int(d.get("way", 1)) != planned or d.stops.size() != stops.size():
 		return false
 	for n in stops.size():
 		var s := stops[n]
@@ -499,6 +647,7 @@ func keep(d: Dictionary) -> bool:
 		s.done = q.done
 		s.missed = q.missed
 		if q.has("stand"):
+			s.stood = true
 			s.slid = q.stand[0]
 			s.along = q.stand[1]
 			s.t = q.stand[2]
@@ -507,6 +656,8 @@ func keep(d: Dictionary) -> bool:
 		for k in s.elems.size():
 			(s.elems[k] as Dictionary).erase("place")
 			(s.elems[k] as Dictionary).merge(q.elems[k], true)
+	if planned < WAY:
+		_clear_up(truck.p.type)
 	for q: Array in d.loose:
 		var i := TrashItem.make(q[0], q[1], q[2])
 		if int(q[4]) >= 0:
@@ -567,6 +718,7 @@ func _judge(s: Dictionary) -> void:
 	if litter(s.at + s.t * float(s.get("slid", 0.0)), 9.0).any(func(i: TrashItem) -> bool: return i.stop == s):
 		return
 	s.done = true
+	s.missed = false                   # they went back for it
 	stop_done.emit(s)
 
 

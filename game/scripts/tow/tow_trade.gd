@@ -13,6 +13,7 @@ const KINDS := {
 	"starter": ["Car won't start", ["I turn the key and get one clunk. That's all.", "It was fine this morning. Now nothing happens."], 34, 260, 1, "Bad starter"],
 	"lockout": ["Keys locked in the car", ["I can see my keys. They're on the seat. The doors are locked.", "I shut the door and heard it lock. My phone's in there too. I'm borrowing this one."], 16, 120, 1, "Keys locked in the car"],
 	"bike": ["Car in the bike lane", ["It's been in the bike lane since last night. Riders are going out into traffic.", "Third complaint today. Same car, same bike lane."], 32, 240, 1, "Car in the bike lane"],
+	"blocking": ["Car in the way", ["Sweeper can't get past it, and the owner's nowhere to be found.", "It has a ticket on the windshield and it's still sitting there. They want it gone."], 32, 240, 0, "Car in the way"],
 	"stuck": ["Stuck in the mud", ["I pulled over to let somebody by and went right off the edge.", "The wheels just spin. The more I try, the deeper it goes."], 24, 230, 1, "Stuck in the mud"],
 	"rollover": ["Car on its side", ["Single car, on its side off the road. Driver walked away.", "It's lying on its side in the grass. Nobody hurt, thank God."], 40, 430, 2, "Car on its side"],
 	"crash2": ["Two cars to clear", ["Rear-ender, and neither one drives. Bring the flatbed, you'll need both ends of it.", "Two cars to come in, one truck. Lane's closed until you're done."], 48, 560, 2, "Two cars to clear"],
@@ -250,6 +251,69 @@ func _find_place(j: Dictionary) -> void:
 				if _straight(e, u, side):
 					_put(j, i, side, u)
 					return
+
+
+# ---------------------------------------------------------------- calls from other trades, see TowService.request_car
+
+## Another player has sent for a car to be towed. `caller` is [who, their number for it].
+func called(car: Dictionary, caller: Array) -> void:
+	if open.any(func(j: Dictionary) -> bool: return j.get("caller", []) == caller) or active.get("caller", []) == caller:
+		return
+	var j := job_for(car)
+	if j.is_empty():
+		game.tow_service._say(caller[0], caller[1], "no")
+		return
+	j.caller = caller
+	open.push_front(j)
+	ring(j)
+	changed.emit()
+
+
+## They do not need it any more, or have waited too long.
+func called_off(caller: Array) -> void:
+	var was := open.size()
+	open.assign(open.filter(func(j: Dictionary) -> bool: return j.get("caller", []) != caller))
+	if open.size() < was:
+		GameState.toast.emit("A tow call was taken care of without you.", "info")
+		changed.emit()
+
+
+## A job for one car that stands on some street, or {} where there is no street near it.
+func job_for(car: Dictionary) -> Dictionary:
+	var net: Dictionary = game.main.world.net
+	var best := -1
+	var near := 16.0
+	for i in net.edges.size():
+		var e: Dictionary = net.edges[i]
+		var q := along(e, car.at)
+		var p: Array = TrashRoute.on(e, clampf(q.x, 0.0, float(e.len)))
+		var d := Vector2(p[0].x - car.at.x, p[0].y - car.at.z).length()
+		if d < near:
+			near = d
+			best = i
+	if best < 0:
+		return {}
+	var e: Dictionary = net.edges[best]
+	var q := along(e, car.at)
+	var j := make("blocking")
+	j.erase("hydrant")
+	_put(j, best, 1.0 if q.y >= 0.0 else -1.0, clampf(q.x, 8.0, float(e.len) - 8.0))
+	j.car = car.duplicate()
+	if car.why != "":
+		j.text = car.why.trim_suffix(".") + "."
+	return j
+
+
+## Whether the car of this job points against the traffic on its side of the street.
+func backward() -> bool:
+	return active.has("car") and (active.car.way as Vector3).dot(ahead_()) < 0.0
+
+
+## How the call is getting on, for whoever made it.
+func _tell_caller(state: String) -> void:
+	if active.has("caller") and active.info.get("told", "") != state:
+		active.info.told = state
+		game.tow_service._say(int(active.caller[0]), int(active.caller[1]), state)
 
 
 func _find_signal(j: Dictionary) -> void:
@@ -566,6 +630,8 @@ func parking() -> Array:
 	var c := first()
 	var q := place_of(c.car.global_position)
 	var room := zone.kerb - 1.45
+	if backward():
+		return [at_(q.x - c.half() - 11.8, minf(q.y, room)), -ahead_()]
 	if active.kind in ["flat", "lockout"]:
 		return [at_(q.x - c.half() - 9.5, minf(q.y, room)), ahead_()]
 	var nose := q.x + absf(c.car.global_basis.z.dot(ahead_())) * c.half() + (1.0 if c.over() else 0.0)
@@ -588,6 +654,7 @@ func _set_the_scene() -> void:
 	_touched = {}
 	_wait = 0.0
 	_again = false
+	_tell_caller("coming")
 
 
 func _car(kind: String, at: Vector3, dir: Vector3) -> Wreck:
@@ -671,7 +738,9 @@ func raise_() -> void:
 			c.wheels[1].bad = true
 		_:
 			var x := kerb - 1.15
-			var wr := _car(kind, at_(0.0, x) + Vector3(0, 0.05, 0), f)
+			var wr := _car(kind if not active.has("car") else str(active.car.kind), at_(0.0, x) + Vector3(0, 0.05, 0), f)
+			if active.has("car"):
+				_as_told(wr)
 			var c := _take(wr, "fix" if active.kind in FIX else "tow")
 			if active.kind == "flat":
 				var n := 1 if r.randf() < 0.5 else 3
@@ -682,6 +751,15 @@ func raise_() -> void:
 	_people(r)
 	_zone()
 	_clear_road()
+
+
+## The very car somebody sent for, where they have it. Theirs goes.
+func _as_told(wr: Wreck) -> void:
+	var at: Vector3 = active.car.at
+	at.y = game.main.world.ground(at, at.y - 1.0, at.y + 2.0) + 0.05
+	wr.global_transform = Transform3D(Basis.looking_at(active.car.way), at)
+	wr.view.set_instance_color(0, active.car.paint)
+	_tell_caller("hooked")
 
 
 func _site() -> SignalSite:
@@ -703,7 +781,7 @@ func _take(w: Wreck, goal: String) -> Casualty:
 		if Vector3(Vehicles.PAINT[k].r, Vehicles.PAINT[k].g, Vehicles.PAINT[k].b).distance_to(Vector3(w.view.get_instance_color(0).r, w.view.get_instance_color(0).g, w.view.get_instance_color(0).b)) < 0.01:
 			colour = k
 			break
-	papers[c] = {"plate": _plate(), "vin": _vin(), "seen": {}, "goal": goal, "colour": COLOURS[colour if i < 0 else i], "paint": Vehicles.PAINT[colour if i < 0 else i], "keys": active.kind not in ["illegal", "bike"], "stored": false}
+	papers[c] = {"plate": active.car.plate if active.has("car") and active.car.plate != "" else _plate(), "vin": _vin(), "seen": {}, "goal": goal, "colour": COLOURS[colour if i < 0 else i], "paint": Vehicles.PAINT[colour if i < 0 else i], "keys": active.kind not in ["illegal", "bike", "blocking"], "stored": false}
 	c.slid.connect(_slid.bind(c))
 	truck.know(c)
 	TowPoints.dress(self, c)
@@ -732,7 +810,7 @@ func _sag(c: Casualty) -> void:
 
 
 func _people(r: RandomNumberGenerator) -> void:
-	if active.kind in ["illegal", "bike", "pole", "crash", "crash2"]:
+	if active.kind in ["illegal", "bike", "blocking", "pole", "crash", "crash2"]:
 		return
 	var c := cases[0]
 	var q := place_of(c.car.global_position)
@@ -765,6 +843,8 @@ func _zone() -> void:
 		hi = maxf(hi, q.x + c.half())
 	if active.kind in ["flat", "lockout"]:
 		lo -= 16.5
+	elif backward():
+		lo -= 17.0
 	else:
 		hi += 17.0
 	var s0: float = active.s
@@ -858,6 +938,8 @@ func _drop_scene() -> void:
 
 
 func _clear_the_scene() -> void:
+	# Taken in, or given up: then somebody else sees to it.
+	_tell_caller("done" if active.info.get("told", "") == "hooked" else "no")
 	if active.info.has("dark"):
 		var s := _site()
 		s.cab.breaker.signal = true
@@ -1189,7 +1271,7 @@ func stall(i: int) -> Vector3:
 func _store(c: Casualty) -> void:
 	var p: Dictionary = papers[c]
 	p.stored = true
-	var why: String = {"illegal": "Parked on a hydrant", "bike": "Parked in a bike lane", "starter": "Would not start"}.get(active.kind, "Crash")
+	var why: String = active.car.why if active.has("car") else {"blocking": "In the way of the street sweeper", "illegal": "Parked on a hydrant", "bike": "Parked in a bike lane", "starter": "Would not start"}.get(active.kind, "Crash")
 	if lot.size() >= LOT:
 		lot.pop_back()
 	lot.push_front({"plate": p.plate, "vin": p.vin, "kind": c.car.kind, "colour": p.colour, "paint": (p.paint as Color).to_html(false), "why": why, "day": day(), "notes": p.seen.duplicate(), "open": true, "hold": active.kind == "pole", "owner": NAMES[_rng.randi() % NAMES.size()], "visit": {}})
@@ -1550,7 +1632,7 @@ func marks() -> Array:
 # ---------------------------------------------------------------- the marks
 
 ## Minutes a lane may stay blocked before it costs anything.
-const OPEN_BY := {"crash": 16.0, "crash2": 28.0, "pole": 20.0, "illegal": 18.0, "bike": 18.0, "starter": 20.0}
+const OPEN_BY := {"crash": 16.0, "crash2": 28.0, "pole": 20.0, "illegal": 18.0, "bike": 18.0, "blocking": 18.0, "starter": 20.0}
 
 
 func _craft(notes: Array) -> int:

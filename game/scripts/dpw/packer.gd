@@ -13,6 +13,7 @@ const IDLE := 650.0
 const FAST := 1200.0
 const OVERFULL := 1.35               # the plate gets no more than a little beyond this under it
 const HOPPER_FULL := "The hopper is full. Run the packer first, then tip."
+const HOPPER_BUSY := "The packer is still clearing the hopper. Give it a moment."
 
 var spec: Dictionary
 var type := "rear"
@@ -37,7 +38,7 @@ var locked := true
 var held := {}                       # levers held now: name -> -1 to 1
 var cycle := ""                      # "", "pack" or "reverse"
 var step := 0
-var auto_pack := true                # side: packs by itself after a cart
+var auto_pack := true                # side: sweeps the hopper by itself after every cart
 # What it reads.
 var psi := 0.0
 var rpm := IDLE
@@ -115,7 +116,8 @@ static func loose(kind: String, size: Vector3) -> float:
 ## Whether so many cubic metres more would come over the edge, or be more than the plate can get under. Into the open
 ## top of the other two trucks things fall as they like, and chairs and tables pile up long before the room is used.
 func no_room(more: float) -> bool:
-	if hopper.size() < 3:
+	# Two or three things that came back up are no reason to wait, unless they are large.
+	if hopper.size() < 3 and (type == "rear" or not heaped.is_valid() or float(heaped.call()) < 0.5):
 		return false
 	if type == "rear":
 		return hopper_full() + more / float(spec.hopper) > OVERFULL
@@ -186,7 +188,7 @@ func press(b: String) -> String:
 			return ""
 		"pto":
 			if speed > 4.0 and not pto:
-				return "The pump won't engage above 9 mph. Slow down first."
+				return "The pump won't switch on above 9 mph. Slow down first."
 			pto = not pto
 			if not pto:
 				cycle = ""
@@ -196,9 +198,6 @@ func press(b: String) -> String:
 			return ""
 		"key":
 			key = not key
-			return ""
-		"auto":
-			auto_pack = not auto_pack
 			return ""
 		"pack", "reverse":
 			var no := why_not(b)
@@ -244,7 +243,7 @@ func why_not(what: String) -> String:
 			if type != "rear":
 				return "This truck has no tipper."
 			if no_room(coming):
-				return HOPPER_FULL
+				return HOPPER_BUSY if cycle == "pack" else HOPPER_FULL
 	return ""
 
 
@@ -263,7 +262,7 @@ func hold(lever: String, v: float) -> String:
 		cycle = ""
 	if v > 0.0 and _spills(lever):
 		held.erase(lever)
-		return HOPPER_FULL
+		return HOPPER_BUSY if cycle == "pack" else HOPPER_FULL
 	_said_room = false
 	held[lever] = v
 	return ""
