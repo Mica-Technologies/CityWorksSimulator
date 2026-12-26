@@ -84,7 +84,7 @@ func planned() -> Array:
 	var out := ["rig"]
 	if h < 11.0 or h > 19.0 or wet or game.winter.on:
 		out.append("heat")
-	if h > 9.0 and h < 19.0 and not wet and not game.winter.on:
+	if h > 9.0 and h < 19.0 and not wet and not game.winter.on or not Maps.offers("snow"):
 		out.append("cold")
 	if h < 7.0 or h > 17.0:
 		out.append("worker")

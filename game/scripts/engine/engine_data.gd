@@ -59,8 +59,9 @@ const GUIDE := [
 ]
 
 
+## No pipe freezes in a city that has no winter: one without a snow crew.
 static func causes(kind: String) -> Array:
-	return CAUSES.get(kind, {}).keys()
+	return CAUSES.get(kind, {}).keys().filter(func(k: String) -> bool: return k != "frozen" or Maps.offers("snow"))
 
 
 static func says(key: String) -> String:
