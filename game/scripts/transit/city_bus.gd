@@ -99,6 +99,24 @@ static func chime() -> AudioStreamWAV:
 	return TrashSounds._one("stop_bell", 0.9, func(t: float) -> float: return (sin(TAU * 1318.0 * t) * exp(-t * 5.0) + 0.7 * sin(TAU * 1046.0 * maxf(0.0, t - 0.16)) * (exp(-(t - 0.16) * 5.0) if t > 0.16 else 0.0)) * minf(1.0, t * 200.0) * 0.55)
 
 
+## Before a stop is called out: two soft notes, lower than the bell of those who want to get off.
+static func gong() -> AudioStreamWAV:
+	return TrashSounds._one("stop_gong", 0.75, func(t: float) -> float: return (sin(TAU * 784.0 * t) * exp(-t * 6.0) + (0.9 * sin(TAU * 622.0 * (t - 0.24)) * exp(-(t - 0.24) * 6.0) if t > 0.24 else 0.0)) * minf(1.0, t * 120.0) * 0.4)
+
+
+## The farebox takes a card, or coins fall into it.
+static func paid(coins: bool) -> AudioStreamWAV:
+	if not coins:
+		return TrashSounds._one("fare_card", 0.22, func(t: float) -> float: return sin(TAU * (1760.0 if t < 0.09 else 2349.0) * t) * (0.35 if fmod(t, 0.11) < 0.085 else 0.0) * minf(1.0, t * 300.0))
+	return TrashSounds._one("fare_coins", 1.1, func(t: float) -> float:
+		var out := 0.0
+		for k in 5:
+			var u := t - 0.17 * k - 0.03 * (k % 2)
+			if u > 0.0:
+				out += (sin(TAU * (4100.0 + 370.0 * k) * u) + 0.6 * sin(TAU * (6300.0 - 240.0 * k) * u)) * exp(-u * 26.0)
+		return out * 0.3)
+
+
 func _sounds() -> void:
 	_engine.stream = Sounds.motor()
 	_engine.unit_size = 5.0
@@ -113,6 +131,8 @@ func _sounds() -> void:
 	_sound("ramp", TrashSounds.reverse(), rig.front_door(), 3.0, 40.0)
 	_sound("beep", TrashSounds.reverse(), Vector3(0, 1.0, half()), 6.0, 80.0)
 	_sound("horn", Sounds.horn(0.7), Vector3(0, 1.0, -half()), 14.0, 220.0)
+	_sound("card", paid(false), rig.farebox() + Vector3(0, 1.1, -0.28), 1.5, 12.0)
+	_sound("coins", paid(true), rig.farebox() + Vector3(0, 1.0, -0.28), 1.5, 12.0)
 	_sound("click", Sounds.small("clunk"), rig.eye() + Vector3(0, -0.6, -0.5), 1.5, 10.0)
 
 

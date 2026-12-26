@@ -21,6 +21,7 @@ var pause := 0.0
 var patience := 0.0
 var told := false                   # they have asked for the ramp or the step
 var home := Vector3.ZERO            # where they wait
+var dry := false                    # and that is under a roof
 var look_at_ := Vector3.FORWARD
 var _v := 0.0
 
@@ -63,6 +64,17 @@ static func _wheelchair() -> Solid:
 	return s
 
 
+## How they pay: "card", "phone", "coins" or "pass", each always the same way.
+func pays() -> String:
+	var n := who * 7 % 20
+	return "card" if n < 7 else ("phone" if n < 12 else ("coins" if n < 17 else "pass"))
+
+
+## Seconds that takes.
+func fare() -> float:
+	return {"card": 1.1, "phone": 1.4, "coins": 3.0, "pass": 1.2}[pays()]
+
+
 func on_wheels() -> bool:
 	return chair != null
 
@@ -103,3 +115,8 @@ func act(delta: float) -> void:
 		human.walk(_v, delta)
 	else:
 		human.stand(delta)
+		if state == PAYING and not human.phone:
+			# The right hand goes out to the farebox.
+			var k := 1.0 - exp(-delta * 8.0)
+			human._to(Human.ARM_R, 0.95, 0.0, 0.05, k)
+			human._to(Human.FORE_R, 0.45, 0.2, 0.0, k)

@@ -41,6 +41,7 @@ func _ready() -> void:
 	await _shoved()
 	if net:
 		_ride()
+		_signs()
 		# A body moves by the length of a physics step only inside one.
 		await get_tree().physics_frame
 		_drive()
@@ -524,6 +525,75 @@ func _ride() -> void:
 	b.driver.free()
 	b.driver = null
 	b.queue_free()
+
+
+## Rain at the stops, how people pay, what is called out, and the signs of a detour.
+func _signs() -> void:
+	var ways := {}
+	for i in 200:
+		var r := Passenger.new()
+		r.who = i
+		ways[r.pays()] = int(ways.get(r.pays(), 0)) + 1
+		check(r.fare() > 0.5 and r.fare() < 4.0, "paying takes a moment")
+		r.free()
+	check(ways.size() == 4 and ways.card > ways["pass"], "people pay in different ways: %s" % ways)
+	var b := _bus("forty")
+	var s := RunSheet.of(net, net.route("1"), 0, 0, 6)
+	var p := BusRiders.new()
+	p.bus = b
+	p.net = net
+	p.sheet = s
+	p.raining = true
+	add_child(p)
+	p.set_process(false)
+	var stop: Dictionary = net.stops[s.list[0].stop]
+	var had: Variant = stop.get("shade")
+	stop.shade = stop.wait + Vector3(3, 0, 3)
+	b.put(stop.p - stop.h * 90.0, stop.h)
+	for k in 5:
+		p._come(3, "", 0, k)
+	p.tick(STEP)
+	check(p.people.slice(0, 3).all(func(r: Passenger) -> bool: return r.dry and not r.human.umbrella and r.home.distance_to(stop.shade) < 1.3), "the first three stand under the roof, without umbrellas")
+	check(p.people.slice(3).all(func(r: Passenger) -> bool: return r.human.umbrella), "the others put theirs up")
+	p.raining = false
+	p.tick(STEP)
+	check(not p.people.any(func(r: Passenger) -> bool: return r.human.umbrella), "and shut them when it stops")
+	# Somebody who got off walks on, and does not vanish in front of the driver.
+	b.put(stop.p, stop.h)
+	var off := p.people[0]
+	off.state = Passenger.LEAVING
+	off.path = [off.position + Vector3(1.0, 0, 0)]
+	for k in 600:
+		p.tick(STEP)
+	check(off in p.people, "somebody who got off is still there while the bus is")
+	b.put(stop.p + stop.h * 120.0, stop.h)
+	for k in 5:
+		p.tick(STEP)
+	check(off not in p.people, "and gone once it has left")
+	stop.erase("shade")
+	if had != null:
+		stop.shade = had
+	p.queue_free()
+	b.driver.free()
+	b.driver = null
+	b.queue_free()
+	# What is called out has a recording wherever the map has one for the street.
+	var v := BusVoice.new()
+	check(v.parts("Elm St at Bridge St").is_empty() and v.call_out("Elm St at Bridge St") == "Next stop: Elm St at Bridge St.", "without recordings the words are still there")
+	v.bank = PhraseBank.new()
+	if v.bank.open(map_id):
+		var dumb := net.stops.filter(func(x: Dictionary) -> bool: return v.parts(x.name).is_empty()).map(func(x: Dictionary) -> String: return x.name)
+		print("  %d of %d stops are called out by voice; not: %s" % [net.stops.size() - dumb.size(), net.stops.size(), dumb])
+		check(dumb.size() * 5 < net.stops.size(), "nearly every stop can be said")
+	v.free()
+	# Each turn of a detour has its sign.
+	for r: Dictionary in net.routes:
+		var legs: Array = r.dirs[0].legs
+		var list := BusTrade.detour_signs(net, legs)
+		var turns := 0
+		for i in legs.size() - 1:
+			turns += 1 if net.turn(legs[i], legs[i + 1]) in ["L", "R"] else 0
+		check(list.size() == turns + 1 and list[-1][1] == "", "route %s: a sign for each of %d turns, and one at the end" % [r.number, turns])
 
 
 ## Drives every route each way, alone on the road, and pulls in at every stop.

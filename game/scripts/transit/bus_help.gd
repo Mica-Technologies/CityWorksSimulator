@@ -72,6 +72,12 @@ static func _on(s: BusSystems, what: String) -> bool:
 	return false
 
 
+## The bus itself says something.
+func tell(text: String) -> void:
+	_said.text = text
+	_left = 4.0
+
+
 ## Somebody aboard says something.
 func say(text: String) -> void:
 	_said.text = "\"%s\"" % text

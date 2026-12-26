@@ -15,6 +15,7 @@ const KINDS := {
 	"full": ["A whole trip, end to end", ["All the way across town, every stop.", "End to end on this one. Keep to the timepoints."], 44, 460, 3, "A whole trip"],
 }
 const PRETRIP := ["inspect", "short", "run", "full"]     # the others had their walk-around this morning
+const HOMEWARD := ["short", "run", "full"]              # their driver takes the bus back to the garage
 const LENGTH := {"short": 5, "run": 8, "late": 7, "detour": 8, "breakdown": 7}
 const FLEET := {"forty": 2114, "thirty": 1406}
 const LONG_FAULT := 480.0            # seconds a mechanic takes to come out and fix it
@@ -28,6 +29,7 @@ var net: TransitNet
 var bus: CityBus
 var watch: BusWatch
 var lookout: BusLookout
+var voice: BusVoice
 var riders: BusRiders
 var sheet: RunSheet
 var panel: BusHelp
@@ -42,6 +44,7 @@ var _things: Array[Node3D] = []
 var _slow := 0.0
 var _off := 0.0
 var _was := -1
+var _called := -1                    # the last stop that was called out
 var _hint := ""                     # what the driver was last told about the way the bus stands at a stop
 
 
@@ -158,6 +161,10 @@ func drive_(kind: String, at: Array = []) -> void:
 	lookout.bus = bus
 	lookout.traffic = game.main.traffic
 	lookout.peds = game.peds
+	voice = BusVoice.new()
+	voice.bank = game.air.desk.talk.bank
+	voice.position = Vector3(0, 2.2, bus.rig.nose() + 1.8)
+	bus.rig.add_child(voice)
 	bus.rig.sign_("", "NOT IN SERVICE")
 	_fill_yard()
 
@@ -218,6 +225,9 @@ func _plan(j: Dictionary) -> bool:
 	var long := mini(mini(n, most), LENGTH.get(j.kind, n))
 	var a := _rng.randi_range(0, n - long)
 	j.merge({"route": r.number, "dir": dir, "a": a, "b": a + long - 1, "to": q.to, "bus": r.bus}, true)
+	# A bus that goes home before the end of the route says where it stops, as its sign does.
+	if j.kind in HOMEWARD and int(j.b) < n - 1:
+		j.to = net.stops[int(q.stops[j.b].stop)].name
 	var legs := trip_legs(q, a, a + long - 1)
 	if legs.size() < 2:
 		return false
@@ -311,7 +321,7 @@ func phase() -> String:
 
 ## Whether the trip ends at the garage, or with somebody who takes over in the street.
 func pulls_in() -> bool:
-	return active.kind in ["short", "run", "full"]
+	return active.kind in HOMEWARD
 
 
 func next_stop() -> Dictionary:
@@ -413,6 +423,8 @@ func _set_the_scene() -> void:
 		return
 	var r := net.route(active.route)
 	sheet = RunSheet.of(net, r, active.dir, active.a, active.b)
+	sheet.to = active.to
+	_called = -1
 	active.limit = ceili((sheet.list[-1].t + late_by() + longer()) / 60.0) + (17 if active.kind in PRETRIP else 13) + (8 if active.kind == "breakdown" else 0)
 	if active.has("shut"):
 		_shut_street()
@@ -420,6 +432,7 @@ func _set_the_scene() -> void:
 	riders.bus = bus
 	riders.net = net
 	riders.sheet = sheet
+	riders.raining = game.peds.raining
 	riders.plan_trip(active.seed, 0.8 if active.kind == "short" else 1.0, helper.lesson != "" or active.has("sure"))
 	game.main.add_child(riders)
 	riders.boarded.connect(func(_r: Passenger) -> void:
@@ -479,6 +492,42 @@ func _shut_street() -> void:
 		game.main.add_child(b)
 		b.global_transform = Transform3D(Basis.looking_at(h, Vector3.UP), at)
 		_things.append(b)
+	_sign_the_detour()
+	for i: int in active.skips:
+		var s: Dictionary = net.stops[int(sheet.list[i].stop)]
+		if s.has("sign"):
+			_post(StopArt.covered, s.sign + Vector3.UP * StopArt.UP, s.h)
+
+
+## DETOUR signs with an arrow before every turn of the way round, and one where it ends.
+func _sign_the_detour() -> void:
+	for q: Array in detour_signs(net, active.round):
+		var l: Traffic.Lane = game.main.traffic.lane(net.lanes(q[0])[-1])
+		var at := Traffic.along(l.pts, l.cum, clampf(l.length - 32.0, l.length * 0.4, l.length) if q[1] != "" else minf(30.0, l.length * 0.5))
+		var h := Vector3(at[1].x, 0, at[1].z).normalized()
+		var p: Vector3 = at[0] + h.cross(Vector3.UP) * 2.35
+		p.y = game.main.world.ground(p, p.y, p.y + 2.0)
+		_post(StopArt.detour.bind(q[1]), p, h)
+
+
+## Where the way round needs a sign: [leg, "L" or "R" for the turn at its end], and [leg, ""] where it is over.
+static func detour_signs(n: TransitNet, round_: Array) -> Array:
+	var out := []
+	for i in round_.size() - 1:
+		var mv := n.turn(round_[i], round_[i + 1])
+		if mv in ["L", "R"]:
+			out.append([round_[i], mv])
+	if not round_.is_empty():
+		out.append([round_[-1], ""])
+	return out
+
+
+func _post(art: Callable, at: Vector3, h: Vector3) -> void:
+	var n := Node3D.new()
+	art.call(n)
+	game.main.add_child(n)
+	n.global_transform = Transform3D(Basis.looking_at(h, Vector3.UP), at)
+	_things.append(n)
 
 
 ## A Type 3 barricade across one lane, its boards striped and lit.
@@ -634,7 +683,10 @@ func _work(delta: float) -> void:
 	_slow -= delta
 	if _slow <= 0.0:
 		_slow = 0.25
+		if riders:
+			riders.raining = game.peds.raining
 		_follow(0.25)
+		_call_out()
 		_ask()
 		_show()
 	if p == "end":
@@ -813,6 +865,14 @@ func _ask() -> void:
 	l.site.tsp_seen[int(l.ap.phase)] = 1.5
 	active.info.asking = true
 	deed("priority")
+
+
+## The next stop is called out once the bus is on its way to it, when somebody is aboard to hear it.
+func _call_out() -> void:
+	if phase() != "run" or sheet.here() or _called == sheet.next or bus.speed < 4.0 or riders.asking or riders.aboard().is_empty():
+		return
+	_called = sheet.next
+	panel.tell(voice.call_out(str(sheet.current().name), sheet.next == sheet.list.size() - 1))
 
 
 ## What the driver's display shows.

@@ -11,6 +11,7 @@ signal unhelped(need: String)                # the ramp or the step was asked fo
 const NEAR := 230.0                          # they are put at a stop when the bus is this close
 const RING := 190.0                          # and ring this far before theirs
 const MOST := 22
+const OFF := 70.0                            # those who got off are taken away once the bus is this far
 
 const QUESTIONS := [
 	{"text": "Does this bus go downtown?", "kind": "downtown"},
@@ -24,6 +25,7 @@ var sheet: RunSheet
 var people: Array[Passenger] = []
 var plan: Array = []                         # by stop: [{seed, dest, need, ask}]
 var asking: Passenger
+var raining := false
 var served := -1                             # the stop where the doors are open now
 var _rng := RandomNumberGenerator.new()
 var _shown := {}
@@ -126,6 +128,8 @@ func tick(delta: float) -> void:
 		_move(r, delta)
 		if r.state == Passenger.GONE:
 			continue
+		# Umbrellas are up in the rain, but not under a roof, and they are shut on the way in.
+		r.human.umbrella = raining and not r.dry and not r.on_wheels() and r.who % 10 < 7 and (r.get_parent() != bus.rig or r.position.x > BusRig.W + 0.6)
 		r.act(delta)
 		if r.get_parent() != bus.rig:
 			continue
@@ -151,7 +155,7 @@ func _appear() -> void:
 		_shown[i] = true
 		var k := 0
 		for p: Dictionary in plan[i]:
-			if people.size() >= MOST:
+			if people.size() - people.filter(func(r: Passenger) -> bool: return r.state == Passenger.LEAVING).size() >= MOST:
 				break
 			var r := _come(p.seed, p.need, i, k)
 			r.dest = p.dest
@@ -170,6 +174,10 @@ func _come(seed_: int, need: String, i: int, k: int) -> Passenger:
 	var h: Vector3 = stop.h
 	var in_ := h.cross(Vector3.UP)
 	r.home = stop.wait - h * (0.75 * k + 0.2 * sin(k * 5.0)) + in_ * 0.22 * sin(k * 3.1)
+	# In the rain the first three stand under the roof of the shelter.
+	if raining and k < 3 and stop.has("shade"):
+		r.dry = true
+		r.home = stop.shade + h * (k - 1) * 1.0 - in_ * 0.15
 	r.global_position = r.home
 	r.look_at_ = (-in_ - h * 0.6).normalized()
 	r.turn_to(r.look_at_)
@@ -319,6 +327,7 @@ func _board(r: Passenger) -> bool:
 			r.seat.standing = true
 	r.seat.who = r
 	r.state = Passenger.BOARDING
+	r.dry = false
 	_into(r, bus.rig)
 	var y := bus.rig.to_local(net.stops[sheet.list[served].stop].wait).y
 	var d := bus.rig.front_door()
@@ -368,12 +377,17 @@ func _move(r: Passenger, delta: float) -> void:
 		Passenger.BOARDING:
 			if r.go(delta):
 				r.state = Passenger.PAYING
-				r.pause = 1.5 if r.from % 3 else 2.4
-				bus.play("click", -4.0, 2.4)
+				r.pause = r.fare()
+				r.human.phone = r.pays() == "phone"
+				if r.pays() == "coins":
+					bus.play("coins", -6.0)
 		Passenger.PAYING:
 			r.pause -= delta
 			r.turn_to(Vector3(-1, 0, -0.4), delta * 5.0)
 			if r.pause <= 0.0:
+				r.human.phone = false
+				if r.pays() in ["card", "phone"]:
+					bus.play("card", -8.0)
 				if r.question.is_empty():
 					_find(r)
 				else:
@@ -395,11 +409,15 @@ func _move(r: Passenger, delta: float) -> void:
 			if not r.go(delta):
 				return
 			if r.get_parent() != bus.rig:
-				_gone(r)
+				# They stay about until the bus is far enough off for nobody to see them go.
+				if r.global_position.distance_to(bus.global_position) > OFF:
+					_gone(r)
 				return
 			_into(r, self)
 			var h := -bus.global_basis.z
-			r.path = [r.position + Vector3(h.x, 0, h.z).normalized() * (13.0 if r.dest % 2 == 0 else -13.0)]
+			h = Vector3(h.x, 0, h.z).normalized()
+			# Each to a place of their own along the sidewalk.
+			r.path = [r.position + h * (6.0 + r.who % 6 * 1.7) * (1.0 if r.who / 6 % 2 == 0 else -1.0) + h.cross(Vector3.UP) * 0.3 * (r.who % 3 - 1)]
 			alighted.emit(r)
 
 
