@@ -918,6 +918,8 @@ func _obey(st: Dictionary) -> void:
 			at.y = j.site.at.y + 0.2
 			game.truck.put(at, h)
 		"use", "look", "hold", "meter":
+			if id.begins_with("view:puck:"):
+				await _road_clear(game.signals.views[game.jobs.active.site.id].puck_at[int(id.get_slice(":", 2))])
 			var u := await _aim_at(id)
 			if u == null:
 				return
@@ -939,6 +941,31 @@ func _obey(st: Dictionary) -> void:
 			if game.windows.open_ == "detector":
 				await frames(20)
 				game.windows.close()
+
+
+## Waits until no car stands over a place in the road, as anybody would: those who were at the light when the cones went
+## out leave with the next green. One that is there for good is a fault.
+func _road_clear(at: Vector3) -> void:
+	var over := PhysicsShapeQueryParameters3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(1.6, 1.0, 1.6)
+	over.shape = b
+	over.transform.origin = at + Vector3(0, 0.9, 0)
+	over.collision_mask = 2
+	for i in 240:
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if not p.get_world_3d().direct_space_state.intersect_shape(over).any(func(h: Dictionary) -> bool: return h.collider.has_meta("car")):
+			if i > 0:
+				print("  waited %d s for the car over the sensor" % i)
+			return
+		# A second: ten steps of the signals, fifteen of the traffic.
+		for k in 5:
+			for q in 2:
+				game.signals.step()
+			for q in 3:
+				game.main.traffic._step()
+	ok(false, "the car over %s leaves within a few minutes" % at)
 
 
 ## Stands somewhere a person could, and points at the place the ring is round.
