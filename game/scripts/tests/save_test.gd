@@ -285,6 +285,11 @@ func _signal() -> void:
 	# With no working day at the shop, as in a test, the start is at a signal: the way back is asked for here.
 	game.keeper._where = {"truck": [at.x, at.y, at.z, 0.0]}
 	ok(await game.keeper.go_back() and Vector2(game.truck.global_position.x - at.x, game.truck.global_position.z - at.z).length() < 1.0, "signal: the truck is where it was left")
+	# Out with the pickup: that is what stands there again.
+	game.keeper._where = {"truck": [at.x, at.y, at.z, 0.0], "pickup": true}
+	ok(await game.keeper.go_back() and game.truck.kind == "crew" and game.keeper.where().get("pickup", false) and not game.truck.can_reach(game.truck.global_position), "signal: the pickup is where it was left")
+	await game.bring_bucket("the bucket truck", at)
+	ok(game.truck.kind == "bucket" and not game.keeper.where().has("pickup"), "signal: and the bucket truck comes when it is asked for")
 	# A study.
 	var pro := game.projects
 	pro.offer = {}
