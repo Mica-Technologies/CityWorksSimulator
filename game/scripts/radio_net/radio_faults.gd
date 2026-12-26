@@ -74,7 +74,7 @@ const LIST := {
 		"breaks": [["air.1.cap", 4.0], ["air.temp", 39.6]], "gone": [["air.1.cap", ">", 36.0]],
 		"seen": "HIGH TEMPERATURE. Then the channels go off, the last one first.",
 		"find": "The fan runs but the compressor is silent. Its capacitor is swollen.",
-		"reads": {"capacitance": "4 microfarads of 40", "temperature": "39 C"},
+		"reads": {"capacitance": "4 microfarads of 40", "temperature": "103 °F"},
 		"fix": "Throw the lead switch to the other unit first. Then change the capacitor with the power off.", "proof": "75 °F and falling."},
 	"rectifier": {"title": "Rectifiers dead, on battery", "on": "site", "level": 3, "up": false, "spare": "rectifier",
 		"breaks": [["power.rectifiers.2.ok", false], ["power.rectifiers.3.ok", false], ["power.charge", 0.86]], "gone": [["power.rectifiers.2.ok", "=", true], ["power.rectifiers.3.ok", "=", true]],
