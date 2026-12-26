@@ -1327,15 +1327,10 @@ func _begins(k: int) -> Vector3:
 	if active.info.has("begin") and active.info.begin.has(k):
 		return active.info.begin[k]
 	var at := _first_mark(k)
-	var own: Vector3 = event.wrecks[k].global_position
-	var back := (at - own) * Vector3(1, 0, 1)
-	back = back.normalized() if back.length() > 0.3 else (event.wrecks[k].global_basis.z as Vector3)
-	for i in 30:
-		var under := false
-		for w: Wreck in event.wrecks:
-			var q := w.to_local(at)
-			under = under or absf(q.x) < 1.9 and absf(q.z) < w.length / 2.0 + 0.8
-		if not under:
+	# Back down its own lane. Straight away from the car could be sideways, over the curb and into a wall.
+	var back := _came_from(k)
+	for i in 40:
+		if not _covered(at):
 			break
 		at += back * 0.5
 	at = _drop(at)
@@ -1346,9 +1341,30 @@ func _begins(k: int) -> Vector3:
 	return at
 
 
+func _came_from(k: int) -> Vector3:
+	return (-(event.wrecks[k] as Wreck).came * Vector3(1, 0, 1)).normalized()
+
+
+## Whether a car or anything else stands where the wheel would be set down.
+func _covered(at: Vector3) -> bool:
+	for w: Wreck in event.wrecks:
+		var q := w.to_local(at)
+		if absf(q.x) < 1.9 and absf(q.z) < w.length / 2.0 + 0.8:
+			return true
+	var b := BoxShape3D.new()
+	b.size = Vector3(0.7, 1.0, 0.7)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = b
+	q.collision_mask = 3
+	q.exclude = [game.player.get_rid()]
+	q.transform = Transform3D(Basis.IDENTITY, _drop(at) + Vector3(0, 0.85, 0))
+	return not game.main.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
 func _first_mark(k: int) -> Vector3:
 	var w: Wreck = event.wrecks[k]
-	var best := w.global_position + w.global_basis.z * 4.0
+	# One that was only nudged has left none: then it is where it stood.
+	var best := w.began
 	var most := 0.0
 	for line in w.marks:
 		if not line.is_empty() and line[0].distance_to(w.global_position) > most:

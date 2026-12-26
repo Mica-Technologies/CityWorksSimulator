@@ -100,7 +100,7 @@ jobs.push(['tow-layout', ['--fixed-fps', '30', 'res://scenes/tow_test.tscn', '--
 for (const k of some(listed('tow/tow_trade.gd', 'const KINDS := {'), 'the kinds of tow call')) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
 jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);
 for (const p of ['first', 'relief', 'door', 'held', 'alarm', 'slow', 'brake', 'power', 'weft', 'turn', 'red', 'ride', 'ways']) jobs.push(['metro-' + p, ['--fixed-fps', '10', 'res://scenes/metro_city_test.tscn', '--', '--test', `--part=metro_${p}`]]);
-for (const [p, n] of [['downtown', 5], ['blocked', 3]]) jobs.push(['pass-' + p, ['res://scenes/pass_test.tscn', '--', '--test', `--only=${p}`, `--seeds=${n}`]]);
+for (const [p, n] of [['downtown', 5], ['blocked', 3], ['corner', 1]]) jobs.push(['pass-' + p, ['res://scenes/pass_test.tscn', '--', '--test', `--only=${p}`, `--seeds=${n}`]]);
 jobs.push(['zone', ['res://scenes/zone_test.tscn', '--', '--test']]);
 for (const p of ['walk,shoulder,onelane,shift,lane', 'inspect,inspect,takedown,mobile', 'flag', 'flag_busy']) jobs.push(['street-zone-' + p.split(',')[0], ['res://scenes/street_test.tscn', '--', '--test', '--trade=zone', `--only=${p}`]]);
 jobs.push(['world', ['res://scenes/world_test.tscn', '--', '--test']]);
@@ -113,6 +113,7 @@ jobs.push(['smooth', ['res://scenes/smooth_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
 jobs.push(['police', ['res://scenes/police_test.tscn', '--', '--test']]);
+jobs.push(['skids', ['res://scenes/skid_test.tscn', '--', '--test']]);
 for (let p = 0; p < 4; p++) jobs.push(['timing-' + p, ['res://scenes/timing_test.tscn', '--', '--test', `--part=${p}`]]);
 for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn', '--', '--test', `--part=${p}`, '--parts=6']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
@@ -125,8 +126,10 @@ jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
 const sharing = 'tests/share_city_test.gd', shared = listed(sharing, 'const TRADES := {');
 if (!shared.length) shared.push(...listed(sharing, 'for t: Array in ['));
 for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['fire'], ['far']]) jobs.push(['share-city-' + p[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
-// Only the first of its two parts: how bus_b goes depends on the cars that happen to be in the way, so it fails now and then.
 jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
+// A trip round a closed street, the longest there is. It does not come through every time yet, so it has to be asked for.
+const BY_NAME = ['bus-city-detour'];
+jobs.push(['bus-city-detour', ['--fixed-fps', '30', 'res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus_b', '--only=detour']]);
 for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {'), 'the kinds of medical call'), 'others'], 4)) jobs.push(['medic-city-' + p[0], ['res://scenes/medic_city_test.tscn', '--', '--test', `--only=${p}`]]);
 jobs.push(['building-count', ['res://scenes/building_count.tscn', '--', '--test']]);
 // A trade that puts its own job away when the game is saved says so with pack_job. The others start the job over, and
@@ -154,7 +157,7 @@ if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', [
 const times = fs.existsSync(TIMES) ? JSON.parse(fs.readFileSync(TIMES, 'utf8')) : {};
 const wanted = flags.only ? flags.only.split(',').filter(Boolean) : null;
 if (wanted) for (const w of wanted) if (!jobs.some(([n]) => n.startsWith(w))) { console.error(`No part begins with "${w}". --list names them all.`); process.exit(1); }
-const every = jobs.filter(([n]) => !wanted || wanted.some((w) => n.startsWith(w)));
+const every = jobs.filter(([n]) => BY_NAME.includes(n) ? wanted?.includes(n) : !wanted || wanted.some((w) => n.startsWith(w)));
 // The longest first, each to the share with the least to do so far: every computer works this out alike, and the
 // shares end together. One that nobody has timed counts as a minute.
 const lots = Array.from({ length: shares }, () => ({ jobs: [], seconds: 0 })), long = ([n]) => times[n] ?? 60;
@@ -190,6 +193,7 @@ if ('report' in flags || 'learn' in flags) {
 }
 if ('list' in flags) {
 	lots.forEach((l, i) => { if (shares === 1 || i === share - 1) console.log(`${l.jobs.map(([n]) => n).join('\n')}\n${l.jobs.length} parts, about ${Math.round(l.seconds / 60)} minutes of one processor's work`); });
+	console.log(`Only when asked for by its whole name: ${BY_NAME.join(', ')}.`);
 	if (later.length) console.log(`Not among them: --auto=resume for ${later.join(', ')}, whose jobs start over after a save.`);
 	process.exit(0);
 }
