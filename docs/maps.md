@@ -93,20 +93,8 @@ Streets that lie more than about 100 m apart leave ground between them that no l
 `retail`, `office` and `downtown` the style fills it (`inside` in `tools/world/styles/southwest.mjs`): halls, more towers, pools and
 lawns, parking; or fields of containers, tanks and sheds, and the rest paved. Where `port` meets the water, cranes stand along it.
 
-For Mesa Quieta (`mesaquieta.mjs`) the settings are these, beside `style: 'southwest'`, and `landAt, damp, ridge, sea: SEA` in its
-default export. They use what the file has already:
-
-```js
-export function landAt(p) {
-	const [x, z] = p, kind = districtAt(p);
-	if (z < -3700) return kind === 'rural' ? 'rural' : 'highway';
-	if (x > -4700 && x < CITY_X[5] && z >= 4000 && z < 5800) return 'port';
-	const i = between(EAST_X, x), j = between(EAST_Z, z);
-	return i >= 0 && j >= 0 && EAST[j][i] === 'resort' ? 'resort' : kind;
-}
-export const damp = ([x, z]) => Math.max(...WASHES.map((w, k) => { const b = WASH_BOX[k]; return x < b[0] - 40 || z < b[1] - 40 || x > b[2] + 40 || z > b[3] + 40 ? 0 : 0.5 * (1 - smooth(w.half * 0.7, w.half * 1.7, nearest(w.path, x, z))); }));
-export const ridge = (a) => { const off = Math.abs(Math.atan2(Math.sin(a - 2.25), Math.cos(a - 2.25))); return smooth(0.62, 1.05, off) * (1 + 0.45 * Math.max(0, -Math.sin(a))); };
-```
+For Mesa Quieta that is `style: 'southwest'` and `landAt, damp, ridge, sea: SEA` in the default export of `mesaquieta.mjs`. Without
+`sea` the gap in its mountains shows bare plain where the open water should be.
 
 A building that can be gone into is the same inside on every map. Outside, `outside` and `edge` in `game/scripts/world/scenery.gd` say
 what takes the place of the brick in its plan. The signal styles in the tools are still New England's.
