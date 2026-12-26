@@ -2,9 +2,9 @@
 
 What changed for players, newest first.
 
-## First pre-release (not out yet)
+## First pre-release, on the way to 0.1.0
 
-The first version anybody can install. Expect rough edges: [where things stand](docs/roadmap.md) lists the known ones. Please
+The first version anybody can install: get it from the [releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases). Expect rough edges: [where things stand](docs/roadmap.md) lists the known ones. Please
 don't get too attached to your career, although a newer version is meant to keep it.
 
 ### The city

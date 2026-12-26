@@ -2,7 +2,7 @@
 
 Last updated 2026-12-26. What is in the game, what is known to be wrong, what nobody has tried yet, and what comes next.
 
-There is no release yet. `next` is where work comes together, and `main` follows it once the tests have passed.
+The first pre-release is out, on the [releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases). `next` is where work comes together, and `main` follows it once the tests have passed.
 
 ## What is in
 
@@ -13,7 +13,7 @@ There is no release yet. `next` is where work comes together, and `main` follows
 - **Shared systems**: working days, saving, food, drink and rest, fuel, a work bicycle for every crew, a phone, a tablet and
   a desk computer, weather and storms, crashes, a spoken dispatcher.
 - **Playing together**: up to eight people on a local network.
-- **Installers** for Windows, macOS and Linux can be built. None has been published.
+- **Installers** for Windows, macOS and Linux.
 
 ## Known to be wrong
 
@@ -52,10 +52,8 @@ And these have no test that can answer for them:
 
 ## Next
 
-1. **The first pre-release.** `node tools/test.mjs` passes, the played runs have been gone through once, and then the release
-   workflow on GitHub ([releasing.md](releasing.md)). [CHANGELOG.md](../CHANGELOG.md) has what goes in the notes.
-2. **See the runs above pass in a window**, and try playing together on two real computers.
-3. **A larger map.** It waits for the memory to come down.
+1. **See the runs above pass in a window**, and try playing together on two real computers.
+2. **A larger map.** It waits for the memory to come down.
 
 **Recordings.** Every line the dispatcher can say is recorded, street and building names too, and the `radio` test fails when
 one is missing. So whoever adds a line, a street or a building lists the new lines, and they are recorded together with
