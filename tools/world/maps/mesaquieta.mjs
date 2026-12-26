@@ -93,6 +93,28 @@ export function districtAt([x, z]) {
 	return 'rural';
 }
 
+/** The same for the style alone, which knows more kinds of land than the game does. */
+export function landAt(p) {
+	const [x, z] = p, d = districtAt(p);
+	if (x < CITY_X[5] && z >= 4000 && z < 5800 && d === 'industrial') return 'port';
+	if (z < TOWN.z1 + 60 && d !== 'rural') return 'highway';
+	const i = between(EAST_X, x), j = between(EAST_Z, z);
+	// The hotels stand along both sides of the Mile. Behind them come shops and offices, by turns.
+	if (i >= 0 && j >= 0 && EAST[j][i] === 'resort') return Math.abs(x - EAST_X[1]) < 500 ? 'resort' : (i + Math.floor(z / 400)) % 3 ? 'retail' : 'office';
+	return d;
+}
+/** Green along the washes, where the water stays longest: in the hills, and less of it down in the city. */
+export const damp = ([x, z]) => {
+	let most = 0;
+	for (const w of WASHES) most = Math.max(most, (1 - smooth(w.half * 0.35, w.half * 1.1, nearest(w.path, x, z))) * lerp(0.7, 0.25, smooth(-1200, 0, z)));
+	return most;
+};
+/** Mountains past the edge all round but in the south-west, where the sea is. The angle runs from east by south. */
+export const ridge = (a) => {
+	const t = ((a * 180) / Math.PI + 360) % 360, sea = smooth(78, 100, t) * (1 - smooth(172, 192, t));
+	return (1 - sea) * (0.65 + 0.6 * Math.max(0, -Math.sin(a)));
+};
+
 // ---------------------------------------------------------------- the lie of the land
 
 const nearest = (path, x, z) => {
@@ -149,16 +171,18 @@ const TRACKS = ['Ballast', 'Boxcar', 'Brakeman', 'Caboose', 'Coupler', 'Fishplat
 
 // ---------------------------------------------------------------- the street plan
 
-const MEDIAN = { median: true, c: 2.15, w: 3.3 };
-/** Classes of big street, by what they are for. */
+// The median leaves a nose beside a left-turn lane that is wide enough for a sign with a foot to spare on both sides.
+const MEDIAN = { median: true, c: 2.22, w: 3.3 };
+/** Classes of big street, by what they are for. `vol`, cars a day, is also how many the game puts on them round a player: it
+ * stays at the low end of what such streets carry, as big streets lie closer together here than on the first map. */
 const BIG = {
-	avenue: { ...MEDIAN, n: 3, mph: 35, vol: 27000 },
-	boulevard: { ...MEDIAN, n: 2, mph: 35, vol: 21000 },
-	plain: { n: 2, w: 3.3, c: 1.65, mph: 35, vol: 18000 },
-	mile: { ...MEDIAN, n: 4, c: 2.5, lefts: 2, mph: 35, vol: 40000 },
-	cross: { ...MEDIAN, n: 3, c: 2.5, lefts: 2, mph: 45, vol: 31000, w: 3.5 },
-	parkway: { ...MEDIAN, n: 3, c: 2.45, mph: 45, vol: 24000, w: 3.5 },
-	docks: { ...MEDIAN, n: 3, w: 3.7, mph: 35, vol: 24000 },
+	avenue: { ...MEDIAN, n: 3, mph: 35, vol: 21000 },
+	boulevard: { ...MEDIAN, n: 2, mph: 35, vol: 16500 },
+	plain: { n: 2, w: 3.3, c: 1.65, mph: 35, vol: 14500 },
+	mile: { ...MEDIAN, n: 4, c: 2.5, lefts: 2, mph: 35, vol: 32000 },
+	cross: { ...MEDIAN, n: 3, c: 2.5, lefts: 2, mph: 45, vol: 24000, w: 3.5 },
+	parkway: { ...MEDIAN, n: 3, c: 2.45, mph: 45, vol: 19000, w: 3.5 },
+	docks: { ...MEDIAN, n: 3, w: 3.7, mph: 35, vol: 19000 },
 };
 const CITY_NS = [['Pedernal Avenue', 'plain'], ['Salina Avenue', 'boulevard'], ['Golondrina Avenue', 'plain'], ['Tejado Avenue', 'avenue'], ['Yunque Avenue', 'plain'], ['Roundhouse Road', 'avenue']];
 /** Streets across: the ones on the west side and east of the freeway are the same street, with more room out there. */
@@ -189,6 +213,8 @@ export function makePlan(seed) {
 		if (z !== 1600 && z !== 3200) ew(z, CITY_X[5], EAST_X[0], 'major', ACROSS[z], big('parkway'));
 	}
 	// Collectors half way between the big streets. Downtown they are its main streets.
+	// Two of the nine are too quiet for signals of their own, which keeps the old city at five or six to the square kilometer.
+	const CALM = { set: { vol: 3000 } };
 	const midX = CITY_X.slice(0, 4).map((x, i) => (x + CITY_X[i + 1]) / 2), midZ = CITY_Z.slice(0, 5).map((z) => z + 400);
 	const spanish = (() => { let k = 0; return () => { const n = `${WAYS[(k + Math.floor(k / SPANISH.length)) % 4]} ${SPANISH[(k * 7 + 3) % SPANISH.length]}`; k++; return n; }; })();
 	const cityRows = [134, 267, 534, 667];
@@ -198,11 +224,11 @@ export function makePlan(seed) {
 	midX.forEach((x, i) => {
 		const name = spanish();
 		if (i === 2) { ns(x, 0, 4000, 'main', name, { set: {}, arterial: true }); return; }
-		for (let j = 0; j < 5; j++) ns(x, CITY_Z[j], CITY_Z[j + 1], 'collector', name);
+		for (let j = 0; j < 5; j++) ns(x, CITY_Z[j], CITY_Z[j + 1], 'collector', name, i === 0 ? CALM : {});
 	});
 	midZ.forEach((z, j) => {
 		const name = `${NUMBERS[j * 3 + 1]} Street`;
-		for (let i = 0; i < 4; i++) ew(z, CITY_X[i], CITY_X[i + 1], core(i, j) ? 'core' : 'collector', name);
+		for (let i = 0; i < 4; i++) ew(z, CITY_X[i], CITY_X[i + 1], core(i, j) ? 'core' : 'collector', name, j === 3 ? CALM : {});
 		// By the railroad there are yards: a street on each side of the track, and none across it but the big ones.
 		ew(z, CITY_X[4], -1040, 'industrial', `${TRACKS[j]} Street`, { set: { vol: 2400 } });
 		ew(z, -600, CITY_X[5], 'industrial', `${TRACKS[j + 5]} Street`, { set: { vol: 2400 } });
@@ -230,10 +256,12 @@ export function makePlan(seed) {
 	}
 
 	// ------------------------------------------------------------ the port
-	ew(4560, -4070, -600, 'industrial', 'Longshore Way');
+	// Trucks from every gate come out on Longshore Way, so it has signals where the gate streets cross it.
+	const gate = { set: { vol: 9000 } };
+	ew(4560, -4070, -600, 'industrial', 'Longshore Way', { set: { vol: 9000 } });
 	ew(4960, -4070, -1340, 'industrial', 'Capstan Way');
 	ns(-600, 4000, 4560, 'industrial', 'Tie Plate Avenue');
-	[[-4070, 'Bollard Street', 4000, 5400], [-3260, 'Hawser Street', 4000, 5560], [-2640, 'Dunnage Street', 4560, 5560], [-1640, 'Fairlead Street', 4000, 5600]].forEach(([x, n, a, b]) => ns(x, a, b, 'industrial', n));
+	[[-4070, 'Bollard Street', 4000, 5400], [-3260, 'Hawser Street', 4000, 5560], [-2640, 'Dunnage Street', 4560, 5560], [-1640, 'Fairlead Street', 4000, 5600]].forEach(([x, n, a, b]) => ns(x, a, b, 'industrial', n, gate));
 
 	// ------------------------------------------------------------ the resort corridor and the suburbs
 	const wide = { 0: 'parkway', 800: 'cross', 1600: 'parkway', 2400: 'cross', 3200: 'parkway', 4000: 'cross', 4800: 'parkway' };
@@ -252,7 +280,7 @@ export function makePlan(seed) {
 			continue;
 		}
 		// A walled suburb: two ways in, a street inside that joins them round a corner, and dead ends off it.
-		const jog = 70 + r() * 60, up = xm - jog, down = xm + jog, quiet = (i + j) % 2 === 0, set = { vol: quiet ? 2600 : 5200 };
+		const jog = 70 + r() * 60, up = xm - jog, down = xm + jog, quiet = i !== 3 || j !== 1, set = { vol: quiet ? 2600 : 5200 };
 		const spine = sandy(), more = { set, turns: true };
 		ns(up, z0, z0 + 400, 'collector', spine, more);
 		ns(down, z0 + 400, z0 + 800, 'collector', spine, more);
@@ -366,9 +394,9 @@ export default {
 	// Not in the list of maps, nor in a release, until it is ready to play on.
 	playable: false,
 	seed: 702, half: HALF, pack: 'ca',
-	// PLACEHOLDER: the key of the style pack. Until the build knows it the houses and trees are New England's.
+	// Plaster, tile, palms and gravel: see docs/maps.md. A build that does not know the style yet makes New England's houses.
 	style: 'southwest',
-	makePlan, districtAt, hill,
+	makePlan, districtAt, landAt, damp, ridge, hill,
 	river: { x: harborX, half: BASIN, water: SEA, bed: SEA - 9, bank: SEA + 2.6 },
 	freeway: { path: FREEWAY, half: FWY_HALF, name: 'Smoketree Freeway' },
 	rail: { path: RAIL, name: 'Saltpan & Harbor' },
