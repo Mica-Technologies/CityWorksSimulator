@@ -7,16 +7,18 @@ const KEY := "tow"
 const CLEAR := 1.6                   # from the edge of what is closed to the middle of a car that goes by
 
 var index := -1                      # of the street
+var inner := false                   # it is the lane beside the median that is closed
 var turns: FlagZone
 var _next: FlagZone                  # the same, until whoever is in there has come through
 
-static func lay(parent: Node3D, world_: Node3D, traffic_: Traffic, e: Dictionary, side_: float, a: float, b: float, wide := false, across := NAN) -> TowZone:
+static func lay(parent: Node3D, world_: Node3D, traffic_: Traffic, e: Dictionary, side_: float, a: float, b: float, wide := false, across := NAN, inner_ := false) -> TowZone:
 	var z := TowZone.new()
 	z.world = world_
 	z.traffic = traffic_
 	z.edge = e
 	z.side = side_
 	z.many = wide
+	z.inner = inner_
 	z.middle = across
 	z.from = minf(a, b) if side_ > 0.0 else maxf(a, b)
 	z.to = maxf(a, b) if side_ > 0.0 else minf(a, b)
@@ -30,6 +32,11 @@ func _plan() -> void:
 	kerb = WorkZone.find_kerb(world, edge, clampf((from + to) / 2.0, 3.0, float(edge.len) - 3.0), side)
 	# Where cars park along the curb, the lane begins farther out.
 	var lane_ := kerb - (2.3 if edge.cls in ["main", "core", "side"] else 0.0)
+	var in_ := -1.0                      # from the lane's edge, the way that is off the road
+	if inner:
+		lane_ = float(edge.median) / 2.0
+		middle = lane_ + float(edge.w) + 0.2
+		in_ = 1.0
 	if is_nan(middle):
 		middle = maxf(0.4, lane_ - 2.6) if not many else lane_ - 3.9
 	var x := side * lerpf(middle, lane_, 0.5)
@@ -37,18 +44,27 @@ func _plan() -> void:
 	if room < 8.0:
 		# Right behind it is the crossing: one row across the lane is all there is room for.
 		_mark("triangle", from, x, d)
-		_mark("cone", from, side * (lane_ - 0.45), d)
+		_mark("cone", from, side * (lane_ + in_ * 0.45), d)
 		_mark("cone", from, side * middle, d)
 		return
-	# All three beyond the slant of the cones, and closer together where the street begins just behind.
+	# All three beyond the slant of the cones. The first is as far off as it takes to stop at the speed of the street, or
+	# where the street begins.
 	var slant := minf(9.0, room - 5.0)
 	# Toward the curb, where drivers see them and can still go by: only the cones move them over.
-	x = side * (lane_ - 0.5)
+	x = side * (lane_ + in_ * 0.5)
 	for k: float in [0.0, 0.45, 1.0]:
-		_mark("triangle", from - d * lerpf(minf(13.0, slant + 1.5), minf(room, 42.0), k), x, d)
+		_mark("triangle", from - d * lerpf(minf(13.0, slant + 1.5), minf(room, maxf(42.0, ZonePlan.sight(int(edge.get("mph", 25))))), k), x, d)
 	for i in 4:
 		var k := i / 3.0
-		_mark("cone", from - d * lerpf(slant, 0.5, k), side * lerpf(lane_ - 0.45, middle, k), d)
+		_mark("cone", from - d * lerpf(slant, 0.5, k), side * lerpf(lane_ + in_ * 0.45, middle, k), d)
+
+
+func _closes() -> float:
+	return (float(edge.median) + float(edge.w)) / 2.0 if inner else super()
+
+
+func _between() -> Array:
+	return [float(edge.median) / 2.0, middle] if inner else super()
 
 
 ## Whether drivers have to go round it. Nobody drives into the other lane while somebody comes the other way.
