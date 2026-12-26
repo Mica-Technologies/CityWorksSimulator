@@ -4,7 +4,7 @@ class_name DesertFaults
 ## The places, the fuse of the street and the line between two poles are those of PowerJobs' limb on the line.
 
 const KINDS := {
-	"pole_fire": ["Pole on fire", ["It's barely raining and the pole across the street is on fire! Just the top of it.", "Fire dispatch: smoke and sparks from the top of a pole. Engine 4 is keeping its hoses off it until you say so."], 95, 1180, 2, "Dust on the insulator, wet from a drizzle, had carried current into the wood"],
+	"pole_fire": ["Pole on fire", ["It's barely raining and the pole across the street is on fire! Just the top of it.", "Fire dispatch: smoke and sparks from the top of a pole. The engine crew is keeping their hoses off it until you say so."], 95, 1180, 2, "Dust on the insulator, wet from a drizzle, had carried current into the wood"],
 	"balloon": ["A street without power", ["There was a flash and a bang, and now the whole street's out. There's something shiny up in the wires.", "We had a birthday party, and one of the balloons got away. I'm so sorry. The lights went out."], 60, 540, 1, "A foil balloon in the wires had blown the street's fuse"],
 }
 ## Kinds that every map has, told the way they are there.
