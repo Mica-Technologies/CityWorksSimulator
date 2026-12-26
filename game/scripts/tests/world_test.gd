@@ -456,26 +456,29 @@ func _well_back() -> void:
 				var l := traffic.lane(int(x.id))
 				if l.length < 25.0 or l.ap == null or l.ap.is_empty():
 					continue
-				var at: Array = traffic.along(l.pts, l.cum, l.length - 12.0 - 3.6)
-				traffic.wheels.assign([at[0], (at[1] as Vector3) * 3.6])
-				tried += 1
-				var secs := 0.0
-				while secs < most + 1.0 and s.aspect(l.ap, l.is_left) not in ["G", "GA", "FY"]:
-					traffic._sense(s)
-					s.tick()
-					secs += 0.1
-				slowest = maxf(slowest, secs)
-				if secs > most:
-					late.append("%s, %s %s" % [s.d.name, a.bound, x.mv])
-				# It drives off, and the signal goes back to rest.
-				traffic.wheels.clear()
-				for i in 300:
-					traffic._sense(s)
-					s.tick()
+				# And a bus that has stopped with its nose past the line, at some of them: that takes a while.
+				for back: float in [12.0, -2.0, -5.0] if s.d.name == "Union Street at Lowell Street" or s.id % 10 == 0 else [12.0]:
+					var half := 3.6 if back > 0.0 else 6.1
+					var at: Array = traffic.along(l.pts, l.cum, l.length - back - half)
+					traffic.wheels.assign([at[0], (at[1] as Vector3) * half])
+					tried += 1
+					var secs := 0.0
+					while secs < most + 1.0 and s.aspect(l.ap, l.is_left) not in ["G", "GA", "FY"]:
+						traffic._sense(s)
+						s.tick()
+						secs += 0.1
+					slowest = maxf(slowest, secs)
+					if secs > most:
+						late.append("%s, %s %s, %.0f m" % [s.d.name, a.bound, x.mv, back])
+					# It drives off, and the signal goes back to rest.
+					traffic.wheels.clear()
+					for i in 300:
+						traffic._sense(s)
+						s.tick()
 		if train:
 			s.rail.call = true
-	print("  12 m back from the line: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
-	check(tried > 200 and late.is_empty(), "whoever waits 12 m back from the line gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
+	print("  12 m back from the line, and past it: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
+	check(tried > 200 and late.is_empty(), "whoever waits 12 m back from the line, or just past it, gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
 
 
 ## Others go round a player who has parked in the street, but not round one who waits there as they do themselves.
@@ -496,7 +499,8 @@ func _waits_too() -> void:
 		var way := (l.pts[-1] - l.pts[-2]).normalized()
 		for q: Array in [["at the line", l.length - 7.0, 0.0, 5.0, true], ["out in the junction", l.length, 8.0, 5.0, true], ["behind a queue that has gone", l.length - 70.0, 0.0, 3.0, true], ["parked", l.length - 70.0, 0.0, 10.0, false]]:
 			var at: Array = traffic.along(l.pts, l.cum, q[1])
-			traffic.moved(0)
+			# It stood in a yard before it drove here, and that is forgotten.
+			traffic.in_line(0, Vector3(0, -900, 0), Vector3(0, 0, 6.1), 0.0, 0.1)
 			var waits := false
 			for i in int(q[3] * 10.0):
 				waits = traffic.in_line(0, at[0] + way * q[2], (at[1] as Vector3) * 6.1, 0.0, 0.1)
