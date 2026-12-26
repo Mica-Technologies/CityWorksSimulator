@@ -35,6 +35,8 @@ func _ready() -> void:
 		_plans()
 	_systems()
 	_marks()
+	_at_the_line()
+	await _shoved()
 	if net:
 		_ride()
 		# A body moves by the length of a physics step only inside one.
@@ -271,6 +273,88 @@ func _bus(size: String) -> CityBus:
 
 
 ## A whole trip with people, the bus put at each stop: on, off, the ramp, the step and a question.
+## A bus before a light that shows what the test says.
+class Watch extends BusWatch:
+	var shows := "R"
+
+	func light() -> String:
+		return shows
+
+	func told() -> String:
+		return ""
+
+
+## The mark for a red light is for whoever drives off on red, not for whoever stopped a little over the line.
+func _at_the_line() -> void:
+	var b := _bus("forty")
+	# How far the nose is from the line, how fast it goes, and what the light shows.
+	for q: Array in [
+		["stops short, goes on green", [[3.0, 2.0, "R"], [0.7, 0.0, "R"], [0.7, 0.0, "G"], [0.2, 1.0, "G"], [-1.0, 2.0, "G"]], 0],
+		["stops just over the line, goes on green", [[3.0, 2.0, "R"], [-0.4, 0.0, "R"], [-0.4, 0.0, "G"], [-0.6, 0.8, "G"], [-1.0, 1.2, "G"]], 0],
+		["stops just over the line, goes on red", [[3.0, 2.0, "Y"], [-0.4, 0.0, "Y"], [-0.4, 0.0, "R"], [-0.6, 0.8, "R"], [-1.0, 1.2, "R"]], 1],
+		["over the line on yellow, and it turns red behind it", [[3.0, 9.0, "Y"], [0.3, 9.0, "Y"], [-0.5, 9.0, "R"], [-1.5, 9.0, "R"]], 0],
+		["through on red", [[3.0, 9.0, "R"], [0.3, 9.0, "R"], [-1.5, 9.0, "R"]], 1]]:
+		var w := Watch.new()
+		w.bus = b
+		w.lane = Traffic.Lane.new()
+		var got := [0]
+		w.wrong.connect(func(n: int, _what: String) -> void: got[0] += 1 if n == 20 else 0)
+		for x: Array in q[1]:
+			w.left = x[0]
+			b.speed = x[1]
+			w.shows = x[2]
+			w._line()
+		check(got[0] == q[2], "%s: marked %d times for a red light, not %d" % [q[0], got[0], q[2]])
+	b.speed = 0.0
+	b.queue_free()
+
+
+## Another vehicle that touches one a player has stopped does not push it along.
+func _shoved() -> void:
+	var makes := {"a bus": func() -> Truck: return CityBus.make("forty", 1), "a truck": func() -> Truck: return Truck.new(), "a tow truck": func() -> Truck: return TowTruck.make(), "a garbage truck": func() -> Truck: return TrashTruck.make("rearhog", 1), "a road truck": func() -> Truck: return RoadTruck.make(), "a snow plow": func() -> Truck: return PlowTruck.make()}
+	var who := Player.new()
+	var flat := World.new()
+	flat.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(flat)
+	var car := AnimatableBody3D.new()
+	car.sync_to_physics = false
+	car.collision_layer = 2
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(1.9, 1.5, 4.6)
+	car.add_child(shape)
+	add_child(car)
+	for name_: String in makes:
+		var b: Truck = makes[name_].call()
+		add_child(b)
+		b.set_process(false)
+		b.set_physics_process(false)
+		b.collision_mask |= 2
+		b.driver = who
+		if "world" in b:
+			b.set("world", flat)
+		b.global_position = Vector3(0, 0.0, 400.0)
+		for i in 3:
+			await get_tree().physics_frame
+		var was := b.global_position
+		var box: AABB = AABB()
+		for c in b.find_children("*", "CollisionShape3D", false, false):
+			box = box.merge(c.transform * (c.shape as Shape3D).get_debug_mesh().get_aabb())
+		# With its nose half a meter into the back of it.
+		car.global_position = was + Vector3(0.6, 0.95, box.end.z + 2.3 - 0.5)
+		for i in 20:
+			await get_tree().physics_frame
+			b.drive(STEP, 0.0, 0.0, false)
+		var went := Vector2(b.global_position.x - was.x, b.global_position.z - was.z).length()
+		check(went < 0.01, "%s that stands is not pushed along by a car: %.2f m" % [name_, went])
+		b.driver = null
+		b.queue_free()
+		await get_tree().physics_frame
+	who.free()
+	flat.queue_free()
+	car.queue_free()
+
+
 func _ride() -> void:
 	var r := net.route("1")
 	var b := _bus("forty")
