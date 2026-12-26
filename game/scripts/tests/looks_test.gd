@@ -141,7 +141,10 @@ func _fleet() -> void:
 			sound("a badge", flat, true)
 			check(Array(flat.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]).all(func(n: Vector3) -> bool: return n.x * s > 0.9), "a badge looks out from its side of the truck")
 		sound("lamps", Fleet.lamps(kind))
-		print("%s: %d triangles far off" % [kind, sound(kind + " far off", Vehicles.plain(kind), true)])
+		for say: String in ["", ":up,bare", ":left,right", ":plain"]:
+			var few := sound(kind + say + " far off", Vehicles.plain(kind + say), true)
+			print("%s%s: %d triangles far off" % [kind, say, few])
+			check(few < 1000, "%s%s: %d triangles far off" % [kind, say, few])
 	for i in Fleet.PIECES:
 		sound("boom %d" % i, Fleet.boom(i))
 	check(Fleet.tidy("bucket:right,up,nonsense,up") == "bucket:up,right", "what is not known of a truck is left out")

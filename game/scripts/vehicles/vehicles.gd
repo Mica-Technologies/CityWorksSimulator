@@ -121,7 +121,7 @@ static func plain(kind: String) -> ArrayMesh:
 	if _plain.has(kind):
 		return _plain[kind]
 	# The city's own have more small parts than the others.
-	var cell := Vector3(0.24, 0.17, 0.30) if not Fleet.has(kind) else Vector3(0.36, 0.26, 0.46)
+	var cell := Vector3(0.24, 0.17, 0.30) if not Fleet.has(kind) else Vector3(0.38, 0.28, 0.48)
 	var sum := {}               # cube -> [middle of the corners in it, how many]
 	for q: Array in surfaces(kind):
 		if q[0] == "livery":
