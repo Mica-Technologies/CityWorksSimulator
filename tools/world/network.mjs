@@ -469,6 +469,7 @@ export function designSignal(n, net, ground, R, force = null) {
 	if (force) style = force;
 	// Between corners there is nothing to stretch a wire from.
 	if (n.crossing && ['span', 'post'].includes(style)) style = 'galvanized';
+	const west = style === 'west';                      // the hardware of the Southwest: a map's `equipment` asks for it
 	const old = style === 'span' || style === 'post' || (style === 'galvanized' && era < 0.25);
 
 	const crossing = (p, d) => {
@@ -780,9 +781,9 @@ export function designSignal(n, net, ground, R, force = null) {
 				for (const x of beside.faces) heads.push({ ...x, thru: ap.phase, leg: ap.leg, h, mount: 'arm', pole: poles.length - 1, arm: 0, u: round(o - x.o) });
 			}
 			// A supplemental head low on the pole for wide or fast approaches.
-			if (ap.thru && (ap.mph >= 40 || ap.lanes.length > 3)) heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: pi, y: 3.7, extra: true });
-			// Farther than 180 ft: another face on the near side, by the stop line.
-			if (dot(q, h) > 54) {
+			if (ap.thru && (west || ap.mph >= 40 || ap.lanes.length > 3)) heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: pi, y: 3.7, extra: true });
+			// Farther than 180 ft, on the arm or in the median beyond: another face on the near side, by the stop line.
+			if (Math.max(dot(q, h), beside ? dot(sub(beside.at, s2), h) : 0) > 54) {
 				const near = { p: P3(settle(add(add(s2, mul(h, 1.5)), mul(rgt, Math.max(...ap.lanes.map((L) => L.o)) + 4))), 0.15), kind: 'post', corner: null, arms: [], extras: [], h: 4.4 };
 				poles.push(near);
 				heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.length - 1, y: 3.6, extra: true });
@@ -790,7 +791,20 @@ export function designSignal(n, net, ground, R, force = null) {
 			if (!old) pole.extras.push('evp');
 		}
 		// Luminaires on the taller poles outside the core.
-		if (style === 'galvanized') for (const p of poles) if (p.kind === 'mast' && p.corner !== null) p.lum = true;
+		if (style === 'galvanized' || west) for (const p of poles) if (p.kind === 'mast' && p.corner !== null) p.lum = true;
+		// Where left turns have a green of their own, one more arrow low on the far left, for whoever waits behind a truck.
+		if (west) for (const ap of approaches) if (ap.left === 'protected') {
+			const h = ap.heading, s2 = [ap.stop[0], ap.stop[2]];
+			let lb = null, ld = 1e9;
+			n.corners.forEach((c, k) => {
+				const p = cornerPoint(k, 1.5);
+				if (!p) return;
+				const w = sub(p, s2), al = dot(w, h), ac = dot(w, right(h));
+				if (al > 12 && ac < 0 && -ac < ld) { ld = -ac; lb = k; }
+			});
+			const other = lb !== null ? sidePole(lb) : null;
+			if (other) heads.push({ type: 'arrow3', phase: ap.leftPhase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.indexOf(other), y: 3.7, extra: true });
+		}
 	}
 
 	// Pedestrian heads and buttons at both ends of each crosswalk.
@@ -834,6 +848,14 @@ export function designSignal(n, net, ground, R, force = null) {
 	});
 	if (!cab) cab = { p: P3(add(n.p, mul(right(legs[0].d), width(legs[0].e, 0, 1) + 4)), 0.1), face: right(legs[0].d).map(round4), corner: 0 };
 	cab.kind = old ? (style === 'post' ? 'nema_m' : R() < 0.5 ? 'nema_m' : 'nema_p') : major ? (R() < 0.8 ? 'nema_p' : 'rack_332') : 'nema_p';
+	if (west) {
+		// Every cabinet is the tall one with a rack. The meter stands in a pedestal of its own a few steps along the walk,
+		// and two in three have batteries in a cabinet at the side.
+		const away = right(cab.face), out = dot(away, sub([cab.p[0], cab.p[2]], n.p)) > 0 ? 1 : -1;
+		cab.kind = 'rack_west';
+		cab.service = P3(add([cab.p[0], cab.p[2]], mul(away, out * 2.6)), 0.1);
+		cab.bbs = hash2(n.id, 23, 41) < 0.67;
+	}
 	const names = [legs[first].e.name, n.crossing || (legs[rest[0]] || legs[second]).e.name];
 	const bad = check({ ...ride, legs, name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow }, net.pack);
 	// Where posts at the corners or a box of wire cannot hold the heads properly, arms can.

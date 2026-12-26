@@ -19,6 +19,8 @@ const COMPANIES = ['power', 'paving', 'tow', 'cell', 'fire', 'radio', 'bus', 'me
 
 /** What a map can paint its own way, and how many colors each takes: see Maps.livery. 0 is for words, numbers and names. */
 const LIVERY = { bus: 3, police: 3, ambulance: 2, engine: 1, police_clothes: 2, fire_clothes: 2, medic_clothes: 2, medical: 0, fleet: 0, works: 4, works_words: 0, works_seal: 0 };
+/** The signal hardware a map can ask for, and the style it is built in. Without `equipment` each signal has its own, by its street. */
+export const EQUIPMENT = { southwest: 'west' };
 
 export function settings(MAP, { seed, chunk, signals }) {
 	const trades = (MAP.trades || TRADES).filter((t) => !NEEDS[t] || MAP[NEEDS[t]]), agency = MAP.agency || {};
@@ -57,11 +59,13 @@ export function settings(MAP, { seed, chunk, signals }) {
 	}
 	const unknown = [...Object.keys(MAP.trash || {}).filter((k) => !['alleys', 'carts', 'malls'].includes(k)), ...(MAP.trash?.carts || []).filter((k) => !['trash', 'recycling', 'green'].includes(k))];
 	if (unknown.length) throw new Error(`${MAP.id}: trash knows no ${unknown.join(', ')}`);
+	if (MAP.equipment && !EQUIPMENT[MAP.equipment]) throw new Error(`${MAP.id}: there is no signal equipment called ${MAP.equipment}`);
 	const signs = Object.fromEntries((MAP.premises || []).filter((p) => p.signs).map((p) => [p.id, p.signs]));
 	return {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
 		...(units ? { units, yours } : {}), ...(MAP.bases ? { bases } : {}), ...(MAP.livery ? { livery: MAP.livery } : {}),
+		...(MAP.equipment && { equipment: MAP.equipment }),
 		...(MAP.playable === false && { playable: false }),
 		...(MAP.trash && { trash: MAP.trash }),
 	};

@@ -38,6 +38,13 @@ static func mat(key: String) -> Material:
 			m.emission_enabled = true
 			m.emission = Color(0.95, 0.72, 0.02)
 			m.emission_energy_multiplier = 0.10
+		"lit_green":
+			# A street-name sign with a lamp in it.
+			m.albedo_color = Color(0.0, 0.22, 0.11)
+			m.roughness = 0.35
+			m.emission_enabled = true
+			m.emission = Color(0.0, 0.30, 0.14)
+			m.emission_energy_multiplier = 0.55
 		"concrete": m.albedo_color = Color(0.36, 0.355, 0.34); m.roughness = 0.95
 		"wood": m.albedo_color = Color(0.155, 0.115, 0.08); m.roughness = 0.95
 		"cable": m.albedo_color = Color(0.018, 0.018, 0.019); m.roughness = 0.75
@@ -378,3 +385,14 @@ static func evp(kit: Dictionary, at: Transform3D) -> void:
 static func button(kit: Dictionary, at: Transform3D) -> void:
 	box(kit, "yellow", at * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.03)), Vector3(0.062, 0.115, 0.03))
 	tube(kit, "alu", [at * Vector3(0, -0.02, -0.055), at * Vector3(0, -0.02, -0.075)], [0.028, 0.026], 14)
+
+
+## An accessible one: a big button with a raised arrow on it, and the holes its ticking and its voice come out of.
+static func accessible_button(kit: Dictionary, at: Transform3D) -> void:
+	box(kit, "black", at * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.03)), Vector3(0.066, 0.125, 0.03))
+	tube(kit, "alu", [at * Vector3(0, -0.03, -0.058), at * Vector3(0, -0.03, -0.072)], [0.034, 0.032], 18)
+	box(kit, "yellow", at * Transform3D(Basis.IDENTITY, Vector3(0.004, -0.03, -0.0735)), Vector3(0.016, 0.004, 0.0015))
+	for s: float in [-1.0, 1.0]:
+		box(kit, "yellow", at * Transform3D(Basis(Vector3.BACK, s * 0.75), Vector3(-0.012, -0.03 + s * 0.006, -0.0735)), Vector3(0.010, 0.0035, 0.0015))
+	for i in 3:
+		box(kit, "dull", at * Transform3D(Basis.IDENTITY, Vector3(0, 0.06 + i * 0.014, -0.0605)), Vector3(0.030, 0.002, 0.0008))

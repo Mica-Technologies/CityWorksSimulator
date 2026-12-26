@@ -112,6 +112,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 |---|---|
 | The streets load and live | `godot --headless --path game res://scenes/world_test.tscn -- --test`: what changes in a square while it loads, grass planted once, trains over the whole line, and two minutes of traffic at 24, 60 and 144 frames a second. Then two and four players, far apart, half over each other and together: each has ground, cars and a signal, no street is run twice, and squares left behind go. The suite runs it a second time on the small dry town (`world-testdry`), which asks for less where the city's numbers cannot be reached |
 | Wide streets | `node tools/world/lanes_test.mjs southwest_test`: lanes leave each other room, lead on and keep off the medians, and those with a green arrow or light together stay apart. Then `node tools/world/build.mjs southwest_test` and `godot --headless --path game res://scenes/lanes_test.tscn -- --test`: six minutes at each of its 20 signals (no more than 40 on a larger map), where cars turn from their lanes, wait for the arrow and never meet, and at a crosswalk between two corners people get to walk. Each run is the same as the last; `--seed=` gives another, `--at=` only the signals with that in their name. It fails on some signals still: a car or two comes over the line more than 1 s after the light went red, and now and then one changes into the lane to turn left so late and so fast that it cannot stop for its red arrow. Both are in `Traffic`, not in the lanes or the signals |
+| Signal hardware of the Southwest | `node tools/world/build.mjs southwest_test`, then `godot --headless --path game res://scenes/swsignal_test.tscn -- --test`: every fault that map can have shows and is mended, the monitor names the channel, the battery backup, a card and a light for every detector, everything in the cabinet can be pointed at, and no part goes by its name on the other map. With `--cost`, only what a signal costs to draw (`--map=merrimack` for the first map). `--auto=west_0` to `west_2` with `--map=southwest_test`: every kind of call by the walk-through alone, also with `--headless`. `--auto=west_look`: pictures |
 | Cars move as cars do | `--auto=cars_a` to `cars_d`: nobody spins, slides, jumps or drives through another, with and without a wreck |
 | Bicycles | `--auto=bikes`: many riders for four minutes at each of six signals. No line they follow passes through a pole, nobody rides through a red, is hit by a car or waits for ever. `--auto=bikes_cost` compares a frame with riders and without |
 | The street is in order | `--auto=parking` (with `--from=0`, `1` and `2`): the truck stands on its wheels at 72 signals. `--auto=walkers`: nobody walks through a pole, and a crosswalk signal shows hand, countdown and walk. `--auto=reach` also throws every switch and checks its lever against the label |
@@ -179,7 +180,7 @@ each time.
 | | |
 |---|---|
 | Menus and the game itself | `menus`, `title`, `devices`, `needs`, `fuel`, `saving`, `resume`, `ride`, `perf` |
-| Signals | `ls`, `input_`, `rack`, `led`, `pole`, `reach`, `board`, `drive`, `night`, `walk_0` to `walk_5`, `walk_bike`, `lesson`, `heads`, `detect`, `shop`, `shift`, `storm`, `study`, `fire`, `rail_0` to `rail_3` |
+| Signals | `ls`, `input_`, `rack`, `led`, `pole`, `reach`, `board`, `drive`, `night`, `walk_0` to `walk_5`, `walk_bike`, `lesson`, `heads`, `detect`, `shop`, `shift`, `storm`, `study`, `fire`, `rail_0` to `rail_3`, and with `--map=southwest_test` `west_0` to `west_2` and `west_look` |
 | Traffic and people | `flow_a` to `flow_c`, `cars_a` to `cars_d`, `crash_a`, `crash_a2`, `crash_a3`, `crash_r`, `crash_p`, `crash_auto`, `pole_a` to `pole_c`, `parking`, `walkers`, `bikes`, `bikes_cost`, `cabs`, `bases` |
 | Paving, roads and work zones | `paving` to `paving_c`, `road`, `road_sign`, `road_paint`, `road_cut`, `road_more`, `road_day`, `zone`, `zone_b` |
 | Utilities | `power` to `power_e`, `power_look`, `water` to `water_d`, `radio_a` to `radio_e`, `radio_look`, `cell` to `cell_e`, `cell_look` |
@@ -202,6 +203,7 @@ within some percent of what the renderer counts. The scenes `radio_net_shots` an
 | `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
 | `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
 | `--auto=resume` for a trade whose job starts over after a save | it joins by itself once the trade has a `pack_job`. `--list` names those that are waiting |
+| `lanes_test` and `swsignal_test` | they need `southwest_test`, which has to be built first |
 | everything else started with `--auto=` | needs a screen, apart from the few that say otherwise |
 
 ## Good to know

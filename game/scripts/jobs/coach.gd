@@ -263,6 +263,11 @@ func how() -> String:
 # ---------------------------------------------------------------- building the list
 
 func _add(id: String, done: bool, act: Array, do: String, why := "", know := "") -> void:
+	if SignalGear.west():
+		var here: Array = SignalGear.STEPS.get(id, ["", ""])
+		do = SignalGear.say(do if here[0] == "" else here[0])
+		why = SignalGear.say(why if here[1] == "" else here[1])
+		know = SignalGear.say(know)
 	_plan.append({"id": id, "done": done, "act": act, "do": do, "why": why, "know": know})
 
 
@@ -331,7 +336,7 @@ func _item(id: String) -> Dictionary:
 	if id.begins_with("ls"): return c.ls[int(id)]
 	if id.begins_with("ftr"): return c.ftr[int(id)]
 	if id.begins_with("det"): return c.cards[int(id)]
-	return {"evp": c.evp, "link": c.link, "fl0": c.flasher, "supply": c.supply, "ctl": c.unit, "mmu": c.mmu, "contactor": c.contactor, "surge": c.surge}[id]
+	return {"evp": c.evp, "link": c.link, "fl0": c.flasher, "supply": c.supply, "ctl": c.unit, "mmu": c.mmu, "contactor": c.contactor, "surge": c.surge, "bbs": c.bbs}[id]
 
 
 func _fetch(type: String, done: bool, many := "") -> void:
@@ -368,6 +373,10 @@ func _put_back(c: Cabinet) -> void:
 	for q: Array in [["fl0", "flasher"], ["supply", "supply"], ["ctl", "controller_rack" if c.unit_kind == "rack" else "controller"], ["mmu", "monitor"], ["contactor", "contactor"], ["surge", "surge"], ["evp", "evp_card"], ["link", "rail_relay"]]:
 		if not _item(q[0]).in:
 			_missing(q[0], q[1])
+	if not c.bbs.in:
+		_missing("bbs", "bbs")
+	if c.bypass:
+		_add("bbs_on", false, ["use", "cab:bypass"], "Turn the backup's switch back to NORMAL.", "In BYPASS the batteries can't help when the power goes out.")
 	if not c.mmu.card:
 		_add("card_in", false, ["hold", "cab:card"], "Reseat the monitor's program card.")
 
@@ -923,9 +932,22 @@ func _loop(s: SignalSite, _c: Cabinet) -> void:
 	var ph := int(d.phase)
 	_read("see", "view:near", "Watch the side street.", "It gets a green with nobody there, every time. The controller thinks a car is waiting.")
 	_open()
-	_read("card", "cab:det%d" % (i / 2 + 1), "Light %d on this card never goes out." % (i + 1), "The lane is empty and it still says car. A broken loop does that: the card fails toward a call so nobody gets forgotten. The other light on the same card comes and goes, so the card is good.", "Detector %d calls all the time, and its card works: the loop is broken." % (i + 1))
+	_read("card", "cab:det%d" % s.card_of(i), "Light %d on this card never goes out." % (i + 1 if s.by_phase.is_empty() else (s.light_of(i) - 1) % 2 + 1), "The lane is empty and it still says car. A broken loop does that: the card fails toward a call so nobody gets forgotten. The other light on the same card comes and goes, so the card is good.", "Detector %d calls all the time, and its card works: the loop is broken." % (i + 1))
 	_enter("off", "detectors", "DET %d OFF" % (i + 1), "", d.failed, "Mark detector %d as FAILED in the controller." % (i + 1), "A new loop means cutting the road, and that's a job for another day. Until then the controller shouldn't listen to this one.", "The broken loop is ignored.")
 	_enter("rec", "options", "MIN RECALL %d" % ph, "", s.ctl.prog.recall[ph] or s.ctl.prog.soft_recall[ph], "Put phase %d on MIN RECALL." % ph, "With no detector it can't ask for a green. Recall gives it a short one every cycle.")
+
+
+## Only where the backup has a cabinet of its own: see SignalGear.
+func _bbs(_s: SignalSite, c: Cabinet) -> void:
+	_read("see", "view:near", "Look at the signal.", "It runs like any other, and it will until the power goes out. The alarm is about what happens then: with dead batteries this corner goes dark in the same second as the street lights.")
+	_add("open_b", c.bbs_open, ["use", "cab:bbs_door"], "Open the battery cabinet on the side of the big one.")
+	_read("says", "cab:bbs_unit", "The screen says BATTERY FAULT.", "The inverter tests its batteries by itself every week. It lets them carry the load for a moment and watches the voltage. This set fell flat.", "The backup says BATTERY FAULT.")
+	_add("string", _seen.has("v:string") or not c.bbs.in, ["meter", "cab:bbs"], "Meter the battery string.", "Never change four batteries on a screen's word. Four 12 volt batteries in a row, on charge, should read about 54 volts.", "31 volts on the string: at least one battery is dead.")
+	var good: bool = c.bbs.in and c.bbs.bad.is_empty()
+	_fetch("bbs", good, "All four go together. One old battery ruins three new ones.")
+	_add("bypass", c.bypass or good, ["use", "cab:bypass"], "Turn the switch to BYPASS.", "The signal now runs straight from the street, and the batteries are cut off from the inverter. Nothing on the street changes.")
+	_add("pull", not c.bbs.in or good, ["hold", "cab:bbs"], "Take the old batteries out.", "They weigh about sixty pounds each. Lift with your legs.")
+	_add("fit", good, ["hold", "cab:bbs"], "Put the new set in and connect it.", "Red to plus, black to minus, and the short jumpers between them.")
 
 
 # ---------------------------------------------------------------- the end of every call
@@ -967,5 +989,6 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 	if game.truck.cones:
 		_add("cones_in", false, ["cones", "truck:cones"], "Pick up the cones.")
 	_add("shut", not cab.open and cab.locked, ["use", "cab:door"], "Close and lock the cabinet.")
+	_add("shut_b", not c.bbs_open, ["use", "cab:bbs_door"], "Close the battery cabinet.")
 	_add("shut_p", not cab.police_open, ["use", "cab:police"], "Close the police door.")
-	_add("report", false, ["report"], "File the report on the tablet.", "What gave it away: " + TELLS[_job.kind] if TELLS.has(_job.kind) else "Say what you found, or that nothing was wrong.")
+	_add("report", false, ["report"], "File the report on the tablet.", "What gave it away: " + SignalGear.tell(_job.kind) if SignalGear.tell(_job.kind) != "" else "Say what you found, or that nothing was wrong.")

@@ -495,6 +495,80 @@ func _walk(n: int) -> void:
 				await _follow(kinds[i], "nema_p" if kinds[i].begins_with("rail") else want)
 
 
+## The same with the hardware of the Southwest: start it with --map=southwest_test. `west_look` takes the pictures.
+func _west_0() -> void: await _west(0)
+func _west_1() -> void: await _west(1)
+func _west_2() -> void: await _west(2)
+
+
+## A signal that is drawn before the street under it is there has its pull boxes and sensors in the pavement all the same.
+func _west_boxes() -> void:
+	var w: World = game.main.world
+	var tried := 0
+	var pucks := 0
+	# Those with sensors first, while nothing near them has been drawn.
+	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.sees == "puck")
+	list.append_array(game.signals.sites.filter(func(s: SignalSite) -> bool: return s.sees != "puck"))
+	for s: SignalSite in list:
+		if game.signals.views.has(s.id) or w.near_square(w.key_at(s.at)) != null:
+			continue
+		p.global_position = s.at + Vector3(6, 1, 6)
+		await frames(3)      # what is far from the player is put away again
+		if game.signals.views.has(s.id) or w.near_square(w.key_at(s.at)) != null:
+			continue
+		var v := SiteView.new(s)
+		game.signals.add_child(v)
+		game.signals.views[s.id] = v
+		await get_tree().create_timer(1.0).timeout
+		while not w.settled():
+			await frames(1)
+		await get_tree().create_timer(1.5).timeout
+		ok(game.signals.views.get(s.id) == v, "%s is still as it was drawn" % s.d.name)
+		if game.signals.views.get(s.id) != v:
+			continue
+		var off: Array = []
+		for pi: int in s.d.poles.size():
+			var u: Usable = v.uses.get("handhole:%d" % pi)
+			if u and s.d.poles[pi].kind == "mast":
+				tried += 1
+				var by: float = u.get_parent().global_position.y - w.ground(u.global_position, -1.0, s.d.poles[pi].p[1] + 1.5)
+				if absf(by) > 0.02:
+					off.append("%d by %.2f m" % [pi, by])
+		for i: int in v.puck_at:
+			pucks += 1
+			var det: Dictionary = s.ctl.detectors[i]
+			var by: float = v.puck_at[i].y - v.det_point(det, 0.0, 0.5 if det.mode == "pulse" else 0.55).y
+			if absf(by) > 0.02:
+				off.append("sensor %d by %.2f m" % [i, by])
+		ok(off.is_empty(), "what is in the pavement at %s is at its height: %s" % [s.d.name, off])
+		ok(v.loose.is_empty(), "nothing at %s waits for its street any more" % s.d.name)
+	ok(tried > 24 and pucks > 0, "%d pull boxes and %d sensors looked at" % [tried, pucks])
+
+
+func _west(n: int) -> void:
+	if n == 0 and not GameState.args.has("only"):
+		await _west_boxes()
+	ok(SignalGear.west(), "this map has the other set of equipment")
+	var kinds := Jobs.kinds().keys()
+	for i in kinds.size():
+		if i % 3 != n or (GameState.args.has("only") and GameState.args.only != kinds[i]):
+			continue
+		if not game.signals.sites.any(func(q: SignalSite) -> bool: return Jobs.suits(kinds[i], q)):
+			# In the place of the one it is made from, before anybody has been there.
+			var made := MadeUp.site(kinds[i], game.signals.sites.filter(func(q: SignalSite) -> bool: return not game.signals.views.has(q.id)), game.signals.clock)
+			ok(made != null, "a signal can be made up for " + kinds[i])
+			if made == null:
+				continue
+			game.signals.sites[game.signals.sites.find_custom(func(q: SignalSite) -> bool: return q.id == made.id)] = made
+			game.signals.by_node[int(made.d.node)] = made
+			print("made up for ", kinds[i])
+		await _follow(kinds[i], "rack_west")
+
+
+func _west_look() -> void:
+	await WestLook.new(self).run()
+
+
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
 func _walk_bike() -> void:
 	for id: int in [117, 71]:
@@ -767,6 +841,7 @@ func _follow(kind: String, want: String) -> void:
 		was = line
 		if same > {"wait": 60, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
+			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
 			break
 		if st.act[0] == "report":
 			break
@@ -843,18 +918,54 @@ func _obey(st: Dictionary) -> void:
 			at.y = j.site.at.y + 0.2
 			game.truck.put(at, h)
 		"use", "look", "hold", "meter":
+			if id.begins_with("view:puck:"):
+				await _road_clear(game.signals.views[game.jobs.active.site.id].puck_at[int(id.get_slice(":", 2))])
 			var u := await _aim_at(id)
 			if u == null:
 				return
 			match verb:
-				"hold": u.second.call()
+				"hold":
+					u.second.call()
+					if id.begins_with("view:evp:"):
+						# A hand is seconds over this. A controller that had given up on the old detector hears TEST only after
+						# a moment with no call at all.
+						await fast(1)
 				"meter": await frames(3)
 				_: p.use()
-			if id in ["cab:door", "cab:police"]:
+			if id in ["cab:door", "cab:police", "cab:bbs_door"]:
+				# A door takes its time to swing, however many frames that is.
+				var swing := get_tree().create_timer(1.0)
 				await frames(60)
+				if swing.time_left > 0.0:
+					await swing.timeout
 			if game.windows.open_ == "detector":
 				await frames(20)
 				game.windows.close()
+
+
+## Waits until no car stands over a place in the road, as anybody would: those who were at the light when the cones went
+## out leave with the next green. One that is there for good is a fault.
+func _road_clear(at: Vector3) -> void:
+	var over := PhysicsShapeQueryParameters3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(1.6, 1.0, 1.6)
+	over.shape = b
+	over.transform.origin = at + Vector3(0, 0.9, 0)
+	over.collision_mask = 2
+	for i in 240:
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if not p.get_world_3d().direct_space_state.intersect_shape(over).any(func(h: Dictionary) -> bool: return h.collider.has_meta("car")):
+			if i > 0:
+				print("  waited %d s for the car over the sensor" % i)
+			return
+		# A second: ten steps of the signals, fifteen of the traffic.
+		for k in 5:
+			for q in 2:
+				game.signals.step()
+			for q in 3:
+				game.main.traffic._step()
+	ok(false, "the car over %s leaves within a few minutes" % at)
 
 
 ## Stands somewhere a person could, and points at the place the ring is round.
@@ -893,6 +1004,10 @@ func _aim_at(id: String) -> Usable:
 			p.aim(eye, (at - eye).normalized())
 			if p.target != u:
 				continue
+			# Feet on the ground first. The body moves 60 times a second and frames may come faster, and an eye that
+			# still sinks misses a small button.
+			for i in 8:
+				await get_tree().physics_frame
 			await frames(2)
 			var d := at - p.cam.global_position
 			p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))

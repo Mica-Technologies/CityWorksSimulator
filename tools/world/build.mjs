@@ -18,7 +18,7 @@ import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, r
 import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, P as Shape } from './prefabs.mjs';
 import { styleOf, strays } from './styles.mjs';
-import { outOf, writeSettings } from './settings.mjs';
+import { EQUIPMENT, outOf, writeSettings } from './settings.mjs';
 import { survey, writeRadio } from './radio_map.mjs';
 import { writeCell } from './cell_map.mjs';
 import { planMetro } from './metro.mjs';
@@ -383,7 +383,7 @@ if (fs.existsSync(DPW)) {
 	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
 	lot(m, f, 24, 32, true);
 }
-const signals = net.signals.map((n) => designSignal(n, net, roadY, R));
+const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
 bikes.ramps(net, drops);
 {
 	// Every approach is checked against the MUTCD. A broken Standard stops the build.
@@ -396,7 +396,7 @@ bikes.ramps(net, drops);
 	// Before anything is written: the map that is there stays as it was.
 	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
-for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
+for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); if (s.cabinet.service) mark([s.cabinet.service[0], s.cabinet.service[2]], 1.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
 const metro = MAP.metro ? planMetro({ M: MAP.metro, net, roadY, landY, HT, NG, HALF, lot, mark, width, railY, KERB, log }) : null;
 
 const SIDING = LOOK.siding;
