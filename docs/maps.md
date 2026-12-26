@@ -278,6 +278,9 @@ more than 100 psi. A wide steel tank on high ground in the top zone takes the pl
 their mains are not joined, except at a few vaults with a reducing valve, on the largest mains; high ground that has no
 higher zone beside it gets a pump station. The build prints the mains and the pressures of each. A map with zones has two more water jobs
 (`game/scripts/water/zone_valves.gd`); one without them has one tower and one zone, and its files don't change.
+`trunk` in the same setting lists streets that have a main out in the country too, where others have none, for a town that lies
+apart from the rest: without one, whatever has no way to the tank is dry. Only the stretches that lead from one main to
+another get it, and none of them has hydrants. A trunk down a grade may have a zone to itself.
 The phone carrier hangs its antennas on the water tower. Beside a tank, `tools/world/cell_map.mjs` puts up a pole of its own
 for them, so the map has nothing to add; it needs a free lot of about 20 m within 700 m of the tank.
 
