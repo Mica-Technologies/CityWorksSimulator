@@ -662,6 +662,9 @@ func _clear(r: Rider, w: Dictionary) -> bool:
 	for c: Traffic.Car in traffic._on_node.get(r.track.node, []):
 		if c.trouble > 0.0 or c.stopped > 4.0 or c.s - c.length > c.link.length * 0.85:
 			continue
+		# Whoever has come up behind a rider in the turn box waits for the rider.
+		if c.v < 1.0 and not r.link.is_empty() and traffic.lane(c.link.from).edge == int(w.edge):
+			continue
 		if crosses(c.link, w):
 			return false
 	return true
