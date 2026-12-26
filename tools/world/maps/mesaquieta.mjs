@@ -12,7 +12,7 @@ const FWY_HALF = 19;
 const STORES = ['downtown', 'urban', 'suburb', 'retail', 'office', 'industrial'];
 const ANY = ['urban', 'office', 'suburb', 'industrial', 'retail'];
 const CIVIC = ['urban', 'downtown', 'office', 'retail'], TOWNLY = ['urban', 'suburb', 'downtown', 'retail'];
-const STORE_NAMES = [['Moth and Lantern Market', -2500, 1500], ['Tin Thimble Market', -3900, 900], ['Buttonhook Corner Store', -3300, 3000], ['Six Nopales Market', -1700, 700], ['Night Lizard Market', 2300, 1500], ['Crooked Yucca Market', 3900, 700], ['Tumblecup Corner Store', 4400, 2900], ['Orecart Market', -900, -4700]];
+const STORE_NAMES = [['Moth and Lantern Market', -2500, 1500], ['Tin Thimble Market', -3900, 900], ['Buttonhook Corner Store', -3300, 3000], ['Six Nopales Market', -1700, 700], ['Drowsy Lizard Market', 2300, 1500], ['Crooked Yucca Market', 3900, 700], ['Tumblecup Corner Store', 4400, 2900], ['Orecart Market', -900, -4700]];
 const FUEL_NAMES = [['Cinderjack Fuel', -1700, 2100], ['Palofuego Fuel', -3500, 1300], ['Drywell Truck Stop', -1500, 4500], ['Cinderjack Fuel East', 2200, 2800], ['Palofuego Fuel Corridor', 3200, 500], ['Drywell Fuel', 4600, 1700], ['Cinderjack Fuel High Desert', -700, -4400], ['Drywell Fuel South', 3900, 4500]];
 
 const wave = (t, amp, length, phase) => amp * Math.sin((t / length) * Math.PI * 2 + phase);
@@ -35,18 +35,17 @@ const FREEWAY = spline([[1240, -6300], [1150, -4900], [1010, -3300], [760, -1900
 /** The freight line comes up from the docks between two big streets and leaves west along the foot of the hills. */
 const RAIL = spline([[-930, 6300], [-880, 5000], [-820, 4300], [-820, 2400], [-820, 700], [-830, 60], [-960, -330], [-1330, -610], [-2000, -690], [-3600, -740], [-6300, -900]], 120);
 
-// PLACEHOLDER until the build knows water in other shapes than one line down the map: the harbor is the south end of
-// a `river` that is out of reach everywhere else. Its real outline is HARBOR below, which nothing reads yet.
-const QUAY = 5070, BASIN = 205;
-export const harborX = (z) => (z > QUAY ? -2860 + wave(z - QUAY, 26, 2600, 0) : 1e6);
-/** Shore and basin as they are meant to be: the ship channel, two slips and the open water south-west of them. */
-export const HARBOR = [[-6000, 5560], [-4720, 5480], [-4300, 5700], [-3100, 5720], [-3100, 5070], [-2620, 5070], [-2620, 5480], [-1950, 5480], [-1950, 5180], [-1700, 5180], [-1700, 5860], [-1150, 6000], [-6000, 6000]];
-
-// PLACEHOLDER as well: washes are hollows in the ground, and every street follows its bed down and up again. The first
-// one is to become a lined channel from the middle of the map to the sea.
+/** The harbor lies south of its wharf, which runs from the edge of the map to just short of the railroad. */
+const WHARF = 5430, HARBOR = { kind: 'harbor', name: 'Slackwater Basin', path: [[-6150, WHARF], [-1330, WHARF]], quay: [1960, 4780], out: 620 };
+/** Tracks behind the wharf, where freight cars wait for a ship. They leave the railroad on a wide curve. */
+const SPUR = [...spline([[-884, 5060], [-890, 5110], [-908, 5165], [-945, 5225], [-1000, 5280], [-1075, 5322], [-1170, 5346], [-1300, 5352]], 12), [-4300, 5352]];
+/** What carries the rain, drawn the way it runs. Tinaja Wash comes down from the foothills and is a lined channel through the city. */
 export const WASHES = [
-	{ name: 'Tinaja Wash', half: 46, deep: 1.7, path: spline([[-5200, -3300], [-3900, -2500], [-2500, -1900], [-1200, -1500], [-250, -1000], [230, -350], [290, 800], [250, 2400], [300, 3900], [120, 5000], [-250, 6300]], 60) },
-	{ name: 'Smoketree Wash', half: 36, deep: 1.3, path: spline([[5300, -2700], [4300, -2300], [3000, -1900], [1900, -1500], [1250, -1150], [420, -700], [230, -350]], 60) },
+	{ kind: 'wash', name: 'Tinaja Wash', how: { 'Old Grade Road': 'dip' }, path: spline([[-5200, -3300], [-3900, -2500], [-2500, -1900], [-1200, -1500], [-250, -1000], [215, -390]], 140) },
+	{ kind: 'channel', name: 'Tinaja Channel', path: spline([[230, -350], [275, 200], [290, 800], [250, 2400], [290, 3900], [120, 5000], [-250, 6300]], 140) },
+	// It goes under the freeway in pipes, from here to the head of the channel.
+	{ kind: 'wash', name: 'Smoketree Wash', half: 9, path: spline([[5300, -2700], [4300, -2300], [3000, -1900], [1900, -1500], [1130, -1090]], 140) },
+	{ kind: 'wash', name: 'Alkali Wash', half: 10, how: { '*': 'dip' }, path: spline([[-2900, -5500], [-2690, -5000], [-2620, -4400], [-2380, -3750]], 140) },
 ];
 
 /** The roads that wind through the hills, by the places they go through. The ground is gentler beside them. */
@@ -106,7 +105,7 @@ export function landAt(p) {
 /** Green along the washes, where the water stays longest: in the hills, and less of it down in the city. */
 export const damp = ([x, z]) => {
 	let most = 0;
-	for (const w of WASHES) most = Math.max(most, (1 - smooth(w.half * 0.35, w.half * 1.1, nearest(w.path, x, z))) * lerp(0.7, 0.25, smooth(-1200, 0, z)));
+	for (const w of WASHES) most = Math.max(most, (1 - smooth(w.half ? w.half * 2 : 30, 75, nearest(w.path, x, z))) * lerp(0.7, 0.25, smooth(-1200, 0, z)));
 	return most;
 };
 /** Mountains past the edge all round but in the south-west, where the sea is. The angle runs from east by south. */
@@ -128,12 +127,14 @@ const nearest = (path, x, z) => {
 };
 const box = (path, room) => [Math.min(...path.map((p) => p[0])) - room, Math.min(...path.map((p) => p[1])) - room, Math.max(...path.map((p) => p[0])) + room, Math.max(...path.map((p) => p[1])) + room];
 const BENDS = [GRADE, TANKS].map((q) => spline(q.map(warp), 60));
-const WASH_BOX = WASHES.map((w) => box(w.path, w.half));
+/** How far to each side of a wash the land leans toward it. */
+const VALLEY = 300;
+const WASH_BOX = WASHES.map((w) => box(w.path, VALLEY));
 
 /** The sea, in the map's own heights. radio_map.mjs puts no mast on ground under 45, so the whole map lies this high. */
 const SEA = 44;
 /** A coast plain, a long gentle slope to the east, and north of it the grade up to the high desert. */
-function hill(x, z) {
+function land(x, z) {
 	const inland = Math.max(0, 5100 - Math.max(z, -900));
 	let y = SEA + 3.2 + inland * 0.0075 + clamp(x - 1000, 0, 4600) * 0.0035;
 	// 2.3 km at about 5.5 %, then a high plain that hardly slopes.
@@ -149,11 +150,21 @@ function hill(x, z) {
 	let rise = Math.max(west * 210, foothills * 190, east * 120, north * 260) * lerp(0.6, 0.45 + 0.55 * noise(x / 640, z / 640, 21) + 0.35 * Math.abs(noise(x / 210, z / 210, 22) - 0.5), rough);
 	rise *= pass(z + 860, 90, 420) * pass(z + 4670, 90, 420) * pass(z + 3300, 90, 480) * pass(z, 70, 300) * pass(z - 2400, 70, 300) * pass(z - 4000, 70, 300);
 	y += rise;
+	return y;
+}
+/** The height of the land along each wash, made to fall all the way: water does not run uphill. */
+const RUNS = WASHES.map((w) => { let low = 1e9; return w.path.map(([x, z], i) => { low = Math.min(low - (i ? 0.1 : 0), land(x, z)); return low; }); });
+function hill(x, z) {
+	let y = land(x, z);
 	for (const [k, w] of WASHES.entries()) {
 		const b = WASH_BOX[k];
 		if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) continue;
-		const d = nearest(w.path, x, z);
-		if (d < w.half) y -= w.deep * (0.5 + 0.5 * Math.cos((d / w.half) * Math.PI));
+		let best = 1e18, run = 0;
+		for (let i = 0; i + 1 < w.path.length; i++) {
+			const [ax, az] = w.path[i], bx = w.path[i + 1][0] - ax, bz = w.path[i + 1][1] - az, t = clamp(((x - ax) * bx + (z - az) * bz) / (bx * bx + bz * bz), 0, 1), d = Math.hypot(x - ax - bx * t, z - az - bz * t);
+			if (d < best) { best = d; run = lerp(RUNS[k][i], RUNS[k][i + 1], t); }
+		}
+		y = lerp(run, y, smooth(20, VALLEY, best));
 	}
 	return y;
 }
@@ -164,7 +175,7 @@ function hill(x, z) {
 const SPANISH = ['Acequia', 'Adobe', 'Alondra', 'Brisa', 'Cantera', 'Cosecha', 'Farol', 'Golondrina', 'Herradura', 'Lagartija', 'Molino', 'Nopal', 'Olvido', 'Pedernal', 'Salina', 'Tejado', 'Tinaja', 'Veleta', 'Yunque', 'Candela'];
 const WAYS = ['Calle', 'Camino', 'Vereda', 'Paseo'];
 const NUMBERS = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth', 'Thirteenth', 'Fourteenth', 'Fifteenth', 'Sixteenth', 'Seventeenth', 'Eighteenth', 'Nineteenth', 'Twentieth'];
-const DESERT = ['Agave', 'Bajada', 'Bursage', 'Caliche', 'Catclaw', 'Chuparosa', 'Creosote', 'Dust Devil', 'Ironwood', 'Jackrabbit', 'Ocotillo', 'Playa', 'Roadrunner', 'Saltbush', 'Smoketree', 'Verdin', 'Brittlebush', 'Cholla', 'Datura', 'Ephedra', 'Fairy Duster', 'Globemallow', 'Hopsage', 'Indigo Bush', 'Jojoba', 'Kestrel', 'Lupine', 'Night Lizard', 'Paloverde', 'Quartzite', 'Rabbitbrush', 'Sand Verbena', 'Tortoise', 'Yucca', 'Thistle', 'Gecko', 'Desert Willow', 'Windmill', 'Sandstone', 'Dry Creek', 'Cactus Wren', 'Flatrock', 'Long Shadow', 'Moonstone', 'Nighthawk', 'Red Bluff', 'Sidewinder', 'Tumbleweed', 'Whiptail', 'Burrowing Owl'];
+const DESERT = ['Agave', 'Bajada', 'Bursage', 'Caliche', 'Catclaw', 'Chuparosa', 'Creosote', 'Dust Devil', 'Ironwood', 'Jackrabbit', 'Ocotillo', 'Playa', 'Roadrunner', 'Saltbush', 'Smoketree', 'Verdin', 'Brittlebush', 'Cholla', 'Datura', 'Ephedra', 'Fairy Duster', 'Globemallow', 'Hopsage', 'Indigo Bush', 'Jojoba', 'Kestrel', 'Lupine', 'Night Lizard', 'Paloverde', 'Quartzite', 'Rabbitbrush', 'Sand Verbena', 'Tortoise', 'Yucca', 'Thistle', 'Gecko', 'Desert Willow', 'Mudstone', 'Sandstone', 'Dry Creek', 'Cactus Wren', 'Flatrock', 'Long Shadow', 'Moonstone', 'Nighthawk', 'Red Bluff', 'Sidewinder', 'Tumbleweed', 'Whiptail', 'Burrowing Owl'];
 const DESERT_ENDS = ['Way', 'Trail', 'Street', 'Lane'];
 const MINING = ['Adit', 'Borax', 'Carbide', 'Drift', 'Gangue', 'Headframe', 'Hopper', 'Orecart', 'Pickaxe', 'Powderhouse', 'Tailings', 'Winze', 'Lantern', 'Crosscut', 'Dynamo', 'Flume', 'Galena', 'Hoist', 'Ledge', 'Mule Team', 'Prospect Pit', 'Timberman', 'Vein', 'Windlass', 'Stamp Mill', 'Ore Bin', 'Shaker', 'Muck'];
 const TRACKS = ['Ballast', 'Boxcar', 'Brakeman', 'Caboose', 'Coupler', 'Fishplate', 'Highball', 'Roundhouse', 'Semaphore', 'Switchstand'];
@@ -257,13 +268,15 @@ export function makePlan(seed) {
 
 	// ------------------------------------------------------------ the port
 	// Trucks from every gate come out on Longshore Way, so it has signals where the gate streets cross it.
-	const gate = { set: { vol: 9000 } };
-	ew(4560, -4070, -600, 'industrial', 'Longshore Way', { set: { vol: 9000 } });
+	const gate = { set: { vol: 9000, r: 18 } }, GATES = 5260;
+	ew(4560, -4070, -600, 'industrial', 'Longshore Way', gate);
 	ew(4960, -4070, -1340, 'industrial', 'Capstan Way');
 	ns(-600, 4000, 4560, 'industrial', 'Tie Plate Avenue');
-	[[-4070, 'Bollard Street', 4000, 5400], [-3260, 'Hawser Street', 4000, 5560], [-2640, 'Dunnage Street', 4560, 5560], [-1640, 'Fairlead Street', 4000, 5600]].forEach(([x, n, a, b]) => ns(x, a, b, 'industrial', n, gate));
+	[[-4070, 'Bollard Street', 4000, GATES], [-3260, 'Hawser Street', 4000, GATES], [-2640, 'Dunnage Street', 4560, GATES], [-1640, 'Fairlead Street', 4000, GATES]].forEach(([x, n, a, b]) => ns(x, a, b, 'industrial', n, gate));
 
 	// ------------------------------------------------------------ the resort corridor and the suburbs
+	// Half way along three of the long blocks people cross the Mile at a light of their own.
+	const WALKS = [[1000, 'Lantern Walk'], [2200, 'Comet Walk'], [3400, 'Fern Walk']];
 	const wide = { 0: 'parkway', 800: 'cross', 1600: 'parkway', 2400: 'cross', 3200: 'parkway', 4000: 'cross', 4800: 'parkway' };
 	EAST_X.forEach((x, i) => ns(x, 0, i === 1 || i === 3 ? HALF : i === 2 ? 4800 : 4000, 'major', EAST_NS[i][0], big(EAST_NS[i][1])));
 	for (const z of EAST_Z) ew(z, z === 4800 ? EAST_X[1] : EAST_X[0], z === 0 || z === 2400 || z === 4000 ? HALF : z === 4800 ? EAST_X[3] : EAST_X[4], 'major', { 1600: 'Ironwood Road', 3200: 'Catclaw Road' }[z] || ACROSS[z], big(wide[z]));
@@ -295,8 +308,10 @@ export function makePlan(seed) {
 
 	// ------------------------------------------------------------ the highway town
 	const highway = (mph) => ({ set: { n: 2, w: 3.5, c: 1.8, mph, vol: 14000 }, arterial: true });
+	// In the middle of the town cars park along it, and it has a lane to turn left.
+	const slow = { set: { mph: 25, vol: 14000, close: true }, arterial: true };
 	const steps = [-HALF, -5570, -5290, -4930, -4410, -4050, -3770, -3560], marks = [55, 45, 35, 25, 35, 45, 55];
-	marks.forEach((mph, k) => ns(MAIN, steps[k], steps[k + 1], 'major', mph === 55 ? 'State Highway' : 'Main Street', highway(mph)));
+	marks.forEach((mph, k) => ns(MAIN, steps[k], steps[k + 1], mph === 25 ? 'main' : 'major', mph === 55 ? 'State Highway' : 'Main Street', mph === 25 ? slow : highway(mph)));
 	const cols = Math.round((TOWN.x1 - TOWN.x0) / TOWN.w);
 	let mine = 0;
 	const dug = (end) => `${MINING[mine++ % MINING.length]} ${end}`;
@@ -320,6 +335,7 @@ export function makePlan(seed) {
 	const splits = lines.map(() => new Set());
 	for (const [i, l] of lines.entries()) {
 		splits[i].add(l.from); splits[i].add(l.to);
+		if (l.name === 'Candela Mile') for (const [z] of WALKS) splits[i].add(z);
 		for (const m of lines) if (m.down !== l.down && m.c >= l.from - 0.5 && m.c <= l.to + 0.5 && l.c >= m.from - 0.5 && l.c <= m.to + 0.5) splits[i].add(Math.abs(m.c - l.from) < 0.5 ? l.from : Math.abs(m.c - l.to) < 0.5 ? l.to : m.c);
 	}
 	// The ramps of the diamonds come out on the big streets a little to each side of the freeway.
@@ -339,6 +355,10 @@ export function makePlan(seed) {
 		const cuts = [...splits[i]].sort((a, b) => a - b), ids = cuts.map((t) => (l.down ? cross(l.c, t) : cross(t, l.c)));
 		for (let k = 1; k < ids.length; k++) edge(ids[k - 1], ids[k], l.cls, l.name, { ...l.more, ...(l.more.set && { set: { ...l.more.set } }) });
 	});
+
+	for (const [z, name] of WALKS) nodes[cross(EAST_X[1], z)].crossing = name;
+	// Each street down to the wharf ends at the gate of a terminal.
+	for (const x of [-4070, -3260, -2640, -1640]) Object.assign(nodes[cross(x, GATES)], { gate: true, portal: 'terminal' });
 
 	// ------------------------------------------------------------ the roads that wind
 	const wind = (pts, cls, name, more) => {
@@ -397,9 +417,20 @@ export default {
 	// Plaster, tile, palms and gravel: see docs/maps.md. A build that does not know the style yet makes New England's houses.
 	style: 'southwest',
 	makePlan, districtAt, landAt, damp, ridge, hill,
-	river: { x: harborX, half: BASIN, water: SEA, bed: SEA - 9, bank: SEA + 2.6 },
+	waters: [HARBOR, ...WASHES],
 	freeway: { path: FREEWAY, half: FWY_HALF, name: 'Smoketree Freeway' },
 	rail: { path: RAIL, name: 'Saltpan & Harbor' },
+	spurs: [{ path: SPUR, name: 'Wharf spur', cars: [[700, 'flat', 'flat', 'flat', 'flat', 'boxcar'], [1300, 'tank', 'tank', 'hopper', 'hopper'], [2100, 'flat', 'flat', 'flat', 'boxcar', 'boxcar'], [2900, 'hopper', 'hopper', 'flat', 'flat']] }],
+	// Hotels on the Mile, by the side of the street they stand on.
+	resorts: [
+		{ street: 'Candela Mile', near: [2600, 600], name: 'The Gilded Fern', rooms: 24 },
+		{ street: 'Candela Mile', near: [2800, 600], name: 'Confetti Row', rooms: 16 },
+		{ street: 'Candela Mile', near: [2600, 1400], name: 'The Slow Comet', rooms: 28 },
+		{ street: 'Candela Mile', near: [2800, 1400], name: 'Lampwick Hotel', rooms: 12 },
+		{ street: 'Candela Mile', near: [2600, 2600], name: 'Velvet Tortoise Resort', rooms: 20 },
+		{ street: 'Candela Mile', near: [2800, 3000], name: 'The Second Moon', rooms: 26 },
+	],
+	footbridges: [{ street: 'Candela Mile', near: [2700, 1880] }, { street: 'Candela Mile', near: [2700, 3480] }],
 	trees: 0.003,
 	substations: [
 		{ id: 'H', name: 'Harbor Substation', near: [-2000, 4300] },
@@ -439,7 +470,7 @@ export default {
 		{ id: 'station_4', plan: 'fire_station', name: 'Fire Station 4', near: [-2900, 700], districts: ANY, number: 128, apart: 1500, signs: ['STATION 4', 'FIRE DEPARTMENT'] },
 		{ id: 'station_5', plan: 'fire_station', name: 'Fire Station 5', near: [4600, 3300], districts: ANY, number: 330, apart: 1500, optional: true, signs: ['STATION 5', 'FIRE DEPARTMENT'] },
 		{ id: 'station_6', plan: 'fire_station', name: 'Fire Station 6', near: [-600, -4600], districts: TOWNLY, number: 90, apart: 1500, optional: true, signs: ['STATION 6', 'FIRE DEPARTMENT'] },
-		{ id: 'office', plan: 'small_office', name: 'Harwell Associates', near: [-1700, 600], districts: ANY, number: 140 },
+		{ id: 'office', plan: 'small_office', name: 'Quillstone Associates', near: [-1700, 600], districts: ANY, number: 140 },
 		{ id: 'restaurant', plan: 'restaurant', name: 'Copper Ladle Grill', near: [-1900, 1300], districts: ANY, number: 18, signs: ['COPPER LADLE GRILL'] },
 		{ id: 'retail', plan: 'retail', name: 'Sandglass Home Goods', near: [-1700, 1100], districts: ANY, number: 900, signs: ['AISLE 1', 'AISLE 1', 'AISLE 2', 'AISLE 2', 'AISLE 3', 'AISLE 3', 'AISLE 4', 'AISLE 4', 'AISLE 5', 'AISLE 5', 'CUSTOMER SERVICE', 'SANDGLASS HOME GOODS'] },
 		{ id: 'midrise', plan: 'midrise', name: '200 Candela', near: [-2400, 1900], districts: CIVIC, number: 201, signs: ['200 CANDELA'] },

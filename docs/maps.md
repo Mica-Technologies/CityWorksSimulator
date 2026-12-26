@@ -101,8 +101,7 @@ not part of the game: `playable: false` in its settings keeps it out of the list
 lanes of any plan in a few seconds, without a build.
 
 `tools/world/maps/mesaquieta.mjs` is the second region, Mesa Quieta: 12 by 12 km of made-up Southwest with a port and an old city, a
-resort corridor with suburbs, and a highway town. It is being drawn and is `playable: false`. Its harbor and washes are placeholders, marked
-so in the file. A big street there keeps its number of lanes from end to end, as the build cannot end a lane.
+resort corridor with suburbs, and a highway town. It is being drawn and is `playable: false`. A big street there keeps its number of lanes from end to end, as the build cannot end a lane.
 
 ## Channels, washes, ditches and harbors
 
