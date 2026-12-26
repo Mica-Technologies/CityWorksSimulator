@@ -40,10 +40,20 @@ static func heading(e: Dictionary, s: float) -> Vector3:
 	return Vector3(p[1].x, 0, p[1].y)
 
 
+## By the kind of street, as the map is built: [half the turn lane in the middle, the width of a lane, what is beyond the
+## lanes, lanes each way].
+const SECTION := {"main": [1.65, 3.3, 2.4, 2], "major": [1.8, 3.5, 0.6, 2], "minor": [0.0, 3.4, 1.5, 1], "collector": [0.0, 3.3, 1.2, 1], "core": [0.0, 3.3, 2.4, 1], "side": [0.0, 3.1, 2.2, 1], "industrial": [0.0, 3.7, 1.0, 1], "ramp": [-2.1, 4.2, 2.0, 1], "alley": [0.0, 2.7, 0.3, 1]}
+
+## Where the curb of a street should be, with as many lanes and as wide a median as this one has.
+static func about_(e: Dictionary) -> float:
+	var q: Array = SECTION.get(e.cls, [0.0, 3.0, 1.2, 1])
+	return (float(e.median) / 2.0 if e.has("median") else float(q[0])) + int(e.get("n", q[3])) * float(e.get("w", q[1])) + float(q[2])
+
+
 ## How far the kerb stands from the middle of the street, felt for with the ground.
 static func find_kerb(world_: Node3D, e: Dictionary, s: float, side_: float) -> float:
 	# By the kind of street; where the ground says otherwise, by a little, that counts.
-	var about: float = {"main": 10.65, "major": 9.4, "minor": 4.9, "collector": 4.5, "core": 5.7, "side": 5.3, "industrial": 4.7, "ramp": 6.2}.get(e.cls, 4.2)
+	var about := about_(e)
 	var was := spot(world_, e, s, side_ * (about - 0.9)).y
 	for i in 40:
 		var x := about - 0.85 + i * 0.05
@@ -228,17 +238,12 @@ func _all() -> Array:
 ## The lane closes when the cones stand, and opens when they go.
 func _shut() -> void:
 	if closed() and lane < 0:
-		var mid := spot(world, edge, from, side * (kerb - 2.0))
-		var best := 2.6
-		for q: Array in traffic._near:
-			var l := traffic.lane(q[0])
-			for i in l.pts.size() - 1:
-				var p := Geometry3D.get_closest_point_to_segment(mid, l.pts[i], l.pts[i + 1])
-				var d := Vector2(p.x - mid.x, p.z - mid.z).length()
-				if d < best and (l.pts[i + 1] - l.pts[i]).dot(heading(edge, from) * side) > 0.0:
-					best = d
-					lane = l.id
-					_from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - taper(edge, many) - 5.0)
+		# Where it begins; right behind a corner, where the lane itself begins.
+		var far := absf(to - from)
+		var gone := 0.0
+		while lane < 0 and gone <= far:
+			_find_lane(from + side * gone)
+			gone += 3.0
 		# With one lane each way nobody is held: they go round when nothing comes.
 		if lane >= 0 and many:
 			traffic.closed[lane] = _from
@@ -247,15 +252,40 @@ func _shut() -> void:
 		lane = -1
 
 
+func _find_lane(s: float) -> void:
+	var mid := spot(world, edge, s, side * _closes())
+	var way := heading(edge, s) * side
+	var best := 2.6
+	for q: Array in traffic._near:
+		var l := traffic.lane(q[0])
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(mid, l.pts[i], l.pts[i + 1])
+			var d := Vector2(p.x - mid.x, p.z - mid.z).length()
+			if d < best and (l.pts[i + 1] - l.pts[i]).dot(way) > 0.0:
+				best = d
+				lane = l.id
+				_from = maxf(4.0, l.cum[i] + l.pts[i].distance_to(p) - taper(edge, many) - 5.0)
+
+
+## How far from the middle of the street the lane is that the cones close.
+func _closes() -> float:
+	return kerb - 2.0
+
+
+## And what lies behind them, from here to there.
+func _between() -> Array:
+	return [minf(middle, kerb - 1.0), kerb]
+
+
 ## What cars must keep clear of: the cones, and between them the lane they close.
 func obstacles() -> Array:
 	var out := _all().map(func(n: Node3D) -> Array: return [n.global_position, 0.35, true])
 	if lane >= 0:
 		if _fill.is_empty():
-			var inner := minf(middle, kerb - 1.0)
-			var r := (kerb - inner) / 2.0 - 0.15
+			var w := _between()
+			var r: float = (w[1] - w[0]) / 2.0 - 0.15
 			for i in int(absf(to - from) / 3.0) + 4:
-				_fill.append([spot(world, edge, from + side * (i * 3.0 - 2.0), side * (kerb + inner) / 2.0), r, true])
+				_fill.append([spot(world, edge, from + side * (i * 3.0 - 2.0), side * (w[0] + w[1]) / 2.0), r, true])
 		out.append_array(_fill)
 	return out
 
