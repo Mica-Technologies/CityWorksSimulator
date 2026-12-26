@@ -7,7 +7,7 @@ extends RefCounted
 ##   --only=van,bike         some
 ##   --quick=1               by day only, and only the view ahead
 
-const ALL := ["bucket", "line", "van", "police", "ambulance", "engine", "road", "zone", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
+const ALL := ["bucket", "crew", "line", "van", "police", "ambulance", "engine", "road", "zone", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
 ## Name, turn of the head, and how far up or down. The driver sits on the left, or on the right in a side loader.
 const LOOKS := [["ahead", 0.0, -0.06], ["left", 1.15, -0.12], ["right", -1.15, -0.12], ["dash", 0.0, -0.48]]
 const CLOSE := 0.14                  # metres round the eyes that stay empty
@@ -93,13 +93,15 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	t.add_child(v)
 	if name_ == "line":
 		v.be_line_truck()
+	elif name_ == "crew":
+		v.be_pickup()
 	elif name_ == "van":
 		v.be_van()
 	elif name_ == "ambulance":
 		AmbulanceRig.fit(v)
 	game.truck = v
 	GameState.truck = v
-	var nose: float = {"police": 2.6, "van": 3.1, "engine": 5.6, "forty": 6.6, "plow": 5.8}.get(name_, 4.6)
+	var nose: float = {"police": 2.6, "van": 3.1, "crew": 3.4, "engine": 5.6, "forty": 6.6, "plow": 5.8}.get(name_, 4.6)
 	v.put(line - h * (nose + 1.0), h)
 	await t.frames(4)
 	var before := Time.get_ticks_usec()
