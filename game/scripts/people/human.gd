@@ -85,7 +85,7 @@ static var _in := 0
 
 
 ## One thread makes them all, one after the other: two that work out the same line for the first time at the same moment
-## can bring the engine down (see First), and a few people are made in less time than anybody would notice.
+## can bring the engine down (see First). One takes some 20 ms, so forty who come at once are all there within a second.
 func _ask() -> void:
 	_order = Order.new()
 	_order.look = look
