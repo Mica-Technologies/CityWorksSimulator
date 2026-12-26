@@ -8,6 +8,8 @@ Nothing new to do in this one: it fixes trouble found in the first.
 
 ### Fixed
 
+- **Firefighter and medic:** on a slower computer a building could be left with nowhere to walk inside, so nobody moved about
+  in it and no fire or patient call there ever began. Every building gets its floor now
 - The game could crash while the city was loading. That was rare, and should be much rarer now, but it can still happen
 - When you play together and somebody's truck stops on top of you while you're on foot, it no longer shoves you into the
   street. If you ever fall through the ground, you're put back on it
