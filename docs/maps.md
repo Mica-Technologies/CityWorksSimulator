@@ -57,6 +57,9 @@ says how many clips that is.
 | `ambulance` | two colors: band and thin line |
 | `medical` | the words on the ambulance, before its number |
 | `engine` | the color of the fire engines |
+| `works` | four colors for the city's own trucks: the stripe, the letters and the rim of the seal, the seal's ground, and what is on it |
+| `works_words` | the words over the seal and under it: `['CITY OF {CITY}', 'PUBLIC WORKS']` |
+| `works_seal` | what is on the seal: `'mill'` or `'mesa'` |
 | `police_clothes`, `fire_clothes`, `medic_clothes` | two colors: top and trousers |
 
 `node tools/world/settings_test.mjs` checks that the build refuses what a map may not say.

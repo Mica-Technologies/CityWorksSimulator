@@ -39,6 +39,8 @@ refused({ ...town, yours: { Engine: 'Engine 70' }, units: { ...town.units, 'Engi
 refused({ ...town, bases: { dpw: 'nowhere' } }, /no building/, 'a part for no building');
 refused({ ...town, bases: { ...town.bases, power: 'street_yard' } }, /a power too/, 'a part that has a building already');
 refused({ ...town, livery: { police: ['#112233'] } }, /takes 3 colors/, 'one color for three');
+ok(settings({ ...town, livery: { works: ['#112233', '#112233', '#112233', '#112233'], works_words: ['TOWN OF {CITY}', 'STREETS'], works_seal: 'mesa' } }, built).livery.works_seal === 'mesa', 'the paint of the city\'s own trucks');
+refused({ ...town, livery: { works: ['#112233'] } }, /takes 4 colors/, 'one color for the city\'s trucks');
 refused({ ...town, livery: { trains: '#112233' } }, /no livery called/, 'a livery nobody wears');
 console.log(`map settings: ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

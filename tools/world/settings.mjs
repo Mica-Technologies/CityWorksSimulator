@@ -17,8 +17,8 @@ const CREW_OF = { water: 'Water', road: 'Road', paving: 'Paving', sanitation: 'S
 /** Trades that a company with a name of its own does: `agency` has to give it. */
 const COMPANIES = ['power', 'paving', 'tow', 'cell', 'fire', 'radio', 'bus', 'metro'];
 
-/** What a map can paint its own way, and how many colors each takes: see Maps.livery. The last two are words and numbers. */
-const LIVERY = { bus: 3, police: 3, ambulance: 2, engine: 1, police_clothes: 2, fire_clothes: 2, medic_clothes: 2, medical: 0, fleet: 0 };
+/** What a map can paint its own way, and how many colors each takes: see Maps.livery. 0 is for words, numbers and names. */
+const LIVERY = { bus: 3, police: 3, ambulance: 2, engine: 1, police_clothes: 2, fire_clothes: 2, medic_clothes: 2, medical: 0, fleet: 0, works: 4, works_words: 0, works_seal: 0 };
 
 export function settings(MAP, { seed, chunk, signals }) {
 	const trades = (MAP.trades || TRADES).filter((t) => !NEEDS[t] || MAP[NEEDS[t]]), agency = MAP.agency || {};
