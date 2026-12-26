@@ -64,6 +64,11 @@ class Rider:
 	var bars := 0.0
 	var bike: Bicycle
 	var top := Color.WHITE
+	var cars: Array[Traffic.Car] = []    # those near it, as of when they were last looked up
+	var beat := 0                        # steps until that is due again
+	var of := -1                         # how many there were in all
+
+const NOBODY := []
 
 var traffic: Traffic
 var walkers: Pedestrians
@@ -520,7 +525,16 @@ func _think(r: Rider) -> void:
 				lead = maxf(0.0, o.v * o.dir.dot(f))
 	var in_line := false
 	var blocks: Array[Vector2] = []     # how far to the side of its line each thing is, and the room it needs
-	for c in traffic.cars:
+	# Who could be near it soon is looked up three times a second, or when there is one car more or less.
+	r.beat -= 1
+	if r.beat < 0 or r.of != traffic.cars.size():
+		r.beat = 2 + r.uid % 3       # not all of them in one step
+		r.of = traffic.cars.size()
+		r.cars.clear()
+		for c in traffic.cars:
+			if c.pos.distance_squared_to(r.pos) < 1225.0:
+				r.cars.append(c)
+	for c: Traffic.Car in r.cars:
 		var to := c.pos - r.pos
 		if to.length_squared() > 400.0 or absf(to.y) > 3.0:
 			continue
@@ -751,12 +765,20 @@ func _place(r: Rider) -> void:
 ## For a car on its way: [room to a rider in its path, that rider's pace, how far to move over to go by].
 func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
 	var out := Vector3(999.0, 0.0, 0.0)
+	var street := c.link.is_empty()
 	if list.is_empty() and guests.is_empty():
 		return out
-	var about: Array = _on_edge.get(l.edge, []) if c.link.is_empty() else _on_edge.get(traffic.lane(c.link.to).edge, []) + _on_node.get(c.link.node, [])
-	if c.link.is_empty() and l.length - c.s < 25.0:
-		about = about + _on_node.get(l.to, [])
-	about = about + guests
+	var about: Array = _on_edge.get(l.edge if street else traffic.lane(c.link.to).edge, NOBODY)
+	var corner: Array = NOBODY
+	if not street:
+		corner = _on_node.get(c.link.node, NOBODY)
+	elif l.length - c.s < 25.0:
+		corner = _on_node.get(l.to, NOBODY)
+	# Put together only when there is somebody: this is asked for every car in every step.
+	if not corner.is_empty():
+		about = about + corner
+	if not guests.is_empty():
+		about = about + guests
 	if about.is_empty():
 		return out
 	var side := Vector3(-c.course.z, 0, c.course.x)
@@ -769,8 +791,12 @@ func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
 		if to.length_squared() > 1600.0 or absf(to.y) > 3.0:
 			continue
 		var ahead := to.dot(c.course)
+		if ahead < -c.length * 0.5 - 2.0:
+			continue
 		var across := to.dot(side)
-		if not c.link.is_empty():
+		if absf(across) > 8.0 + absf(c.lat) and street:
+			continue
+		if not street:
 			# In a turn the nose is not where the middle is heading.
 			across = minf(absf(across), absf(to.dot(Vector3(-c.dir.z, 0, c.dir.x))))
 		var along := r.dir.dot(c.course)
@@ -782,7 +808,7 @@ func room(c: Traffic.Car, l: Traffic.Lane) -> Vector3:
 				out.x = g
 				out.y = maxf(0.0, r.v * along)
 		# In the lane with it: there have to be four feet between them to go by.
-		if along > 0.6 and c.link.is_empty() and ahead > -c.length * 0.5 - 2.0 and ahead < 26.0:
+		if along > 0.6 and street and ahead > -c.length * 0.5 - 2.0 and ahead < 26.0:
 			var off := across + c.lat
 			var over := off - (WIDE + 1.22 + 0.95)
 			level = level or off > 0.2 and over < 0.0 and ahead < c.length * 0.5 + LONG + 2.0
