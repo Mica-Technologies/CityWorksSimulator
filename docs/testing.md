@@ -194,7 +194,7 @@ Two more take pictures and test nothing: `--gear=<file>` for vehicles, people an
 | | |
 |---|---|
 | `utility_test` with `--places` | the whole sweep, needed after a change to the map: the suite looks at one square in forty |
-| `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then |
+| `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then. The tool runs its trip round a closed street with `--only=bus-city-detour`, by that whole name only, because two faults still stop the bus now and then: it is pushed past its stop while it stands there, or cars lock the corner it waits at |
 | `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
 | `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
 | `--auto=resume` for a trade whose job starts over after a save | it joins by itself once the trade has a `pack_job`. `--list` names those that are waiting |
