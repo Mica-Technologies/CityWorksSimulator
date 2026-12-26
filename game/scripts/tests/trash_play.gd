@@ -102,7 +102,7 @@ func job(kind: String) -> void:
 	await t.frames(4)
 	var last := ""
 	var same := 0
-	for n in 900:
+	for n in 1800:
 		c.helper.refresh()
 		var st: Dictionary = c.helper.step
 		if st.is_empty() or st.id == "report":
@@ -369,7 +369,7 @@ func obey(st: Dictionary, kind: String) -> void:
 			if game.fire.at_door() and not c.active.info.has("enginepic"):
 				c.active.info.enginepic = true
 				var at: Vector3 = c.active.info.dump
-				await view("sa_engine", at + truck.global_basis.x * 9.0 + truck.global_basis.z * 9.0 + Vector3(0, 3.5, 0), at + Vector3(0, 1.0, 0), 62.0)
+				await view("sa_engine", at - truck.global_basis.x * 4.5 + truck.global_basis.z * 11.0 + Vector3(0, 3.5, 0), at + Vector3(0, 1.0, 0), 62.0)
 			return
 		"soap":
 			pass
