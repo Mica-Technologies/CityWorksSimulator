@@ -31,6 +31,8 @@ func _ready() -> void:
 	_old_save()
 	_whose()
 	_colors()
+	_unfit()
+	_nothing()
 	if GameState.args.get("only", "") != "files":
 		await _there_and_back()
 	Saves.finish()
@@ -70,6 +72,47 @@ func _settings() -> void:
 	Maps._open = {"id": OTHER, "name": "Old Town"}
 	ok(Maps.offers("snow") and Maps.city() == "Old Town", "a map built before there were such settings has every trade")
 	Maps._open = was
+
+
+## A map that another version made, or that is not all there, is named and never opened.
+func _unfit() -> void:
+	_on(Maps.FIRST)
+	var good := Maps.all().size()
+	ok(Maps.shut().is_empty(), "every map here can be opened: %s" % [Maps.shut()])
+	var made := func(id: String, text: String, files: Array) -> void:
+		DirAccess.make_dir_recursive_absolute(dir.path_join("maps").path_join(id))
+		for f: String in ["map.json"] + files:
+			var w := FileAccess.open(dir.path_join("maps").path_join(id).path_join(f), FileAccess.WRITE)
+			w.store_string(text if f == "map.json" else "x")
+			w.close()
+	made.call("later", '{"format": 9, "id": "later", "name": "Later Town"}', Maps.FILES)
+	made.call("early", '{"format": 0, "id": "early", "name": "Early Town"}', Maps.FILES)
+	made.call("half", '{"format": 1, "id": "half", "name": "Half Town", "region": "Nowhere"}', ["world.json"])
+	made.call("torn", '{"format": 1, "id": "to', [])
+	made.call("plain", '{"format": 1}', Maps.FILES)
+	Maps.also = [dir.path_join("maps")]
+	ok(Maps.all().size() == good + 1 and Maps.titled(Maps.find("plain")) == "plain", "a map that says little of itself is still a map, and the others are not offered: %s" % [Maps.all().map(func(m: Dictionary) -> String: return m.id)])
+	var why := {}
+	for q: Array in Maps.shut():
+		why[q[0]] = q[1]
+	ok(why.size() == 4 and "damaged" in why["torn"] and "newer" in why["Later Town"] and "older" in why["Early Town"] and "missing" in why["Half Town"], "each with the reason: %s" % [why])
+	ok(Maps.find("later").id == Maps.FIRST and Maps.find("gone").id == Maps.FIRST, "the first map is opened in its place")
+	ok(Maps.name_of("half") == "Half Town" and Maps.name_of(OTHER) == "Tarrowby Flats" and Maps.name_of("gone") == "another city", "and it can still be spoken of")
+	Maps.also = []
+	for id: String in ["later", "early", "half", "torn", "plain"]:
+		for f in DirAccess.get_files_at(dir.path_join("maps").path_join(id)):
+			DirAccess.remove_absolute(dir.path_join("maps").path_join(id).path_join(f))
+		DirAccess.remove_absolute(dir.path_join("maps").path_join(id))
+	DirAccess.remove_absolute(dir.path_join("maps"))
+
+
+## With no map at all there is a page that says so, and a way out.
+func _nothing() -> void:
+	var l := LoadingScreen.new()
+	add_child(l)
+	l.stop("There is nothing.")
+	ok(l.find_children("*", "Button", true, false).size() == 1 and l._what.text == "There is nothing." and not l._bar.visible, "without a map the player is told, and can quit")
+	l.free()
 
 
 ## A map paints its vehicles its own way, and the first one's come back as they were.
@@ -281,6 +324,11 @@ func _there_and_back() -> void:
 		return
 	if not await _open_city(OTHER):
 		return
+	var line := game.keeper.waiting(null)
+	ok(line.begins_with("You were last in Merrimack Valley.") and not "middle of a call" in line, "the front page says where the career was, and that its calls wait there: %s" % line)
+	game.windows._asked = "signal"
+	game.windows.show_("title")
+	ok(not game.windows.find_children("Maps*", "OptionButton", true, false).is_empty(), "and the page of the trade opens in the other town")
 	ok(not game.crews.has("snow") and not game.crews.has("bus") and game.windows._trades().keys() == ["signal", "fire", "power", "water", "road", "tow", "dispatch", "engine", "police", "zone"], "the other map has its own trades: %s" % [game.windows._trades().keys()])
 	ok(game.snow != null and game.snow.is_inside_tree(), "a trade it lacks is still there for the others to call on")
 	ok(game.radio.world.ready_ == false and not Maps.offers("radio"), "with no radio sites the radio trade is not offered")
@@ -302,6 +350,11 @@ func _there_and_back() -> void:
 
 	if not await _open_city(Maps.FIRST):
 		return
+	line = game.keeper.waiting(null)
+	ok(line.begins_with("You were last in Tarrowby Flats.") and "You were in the middle of a call" in line and "right where you left it" in line, "at home it speaks of the job in hand too: %s" % line)
+	game.windows._asked = "signal"
+	game.windows._confirm_new()
+	ok(game.windows.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return "calls you left in other cities" in l.text), "who starts over is told that it goes for other cities too")
 	await _carry_on("signal")
 	jobs = game.jobs
 	ok(jobs.money == 5000.0, "back home with the money made elsewhere")
@@ -464,6 +517,14 @@ func _chooser() -> void:
 	w.show_("title")
 	ok(lists.call().is_empty(), "but nobody goes elsewhere while they play with others")
 	Party.on = false
+	var said := func() -> String: return " ".join(w.find_children("*", "Label", true, false).filter(func(l_: Node) -> bool: return not l_.is_queued_for_deletion()).map(func(l_: Label) -> String: return l_.text))
+	w._asked = ""
+	w.show_("title")
+	ok(Maps.here().about in said.call() and not "for now" in said.call(), "it says what the city is like")
+	game.main.missed = "gone"
+	w.show_("title")
+	ok("isn't on this computer any more. You're in Merrimack Valley for now" in said.call(), "and that the last map is gone, when it is")
+	game.main.missed = ""
 	w._asked = ""
 	w.show_("title")
 

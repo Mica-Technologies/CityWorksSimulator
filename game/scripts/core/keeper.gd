@@ -501,10 +501,22 @@ func promise() -> String:
 	return "If you leave now, you can pick this call up right where you left it."
 
 
-## The same for a career that is about to be opened: the call it was left in, or "".
+## The same for a career that is about to be opened: where it was last, and the call it was left in, or "".
 func waiting(c: Crew) -> String:
-	var d := open(file_of(c))
-	if d.is_empty() or d.get("city", "") != city():
+	var d := Saves.open(file_of(c))
+	if d.is_empty():
+		return ""
+	var was := str(d.get("map", GameState.map_id))
+	if was != GameState.map_id:
+		var here := _in_hand(turn(d, GameState.map_id), c)
+		return "You were last in %s. Your money, grade and parts come along, and your calls there wait until you're back.%s" % [Maps.name_of(was), " " + here if here != "" else ""]
+	if d.get("city", "") != city() and (d.has("held") or d.has("half") or not d.get("calls", []).is_empty()):
+		return "The map has changed since you last played. Your career is all here, but you'll have new calls."
+	return _in_hand(d, c)
+
+
+func _in_hand(d: Dictionary, c: Crew) -> String:
+	if d.get("city", "") != city():
 		return ""
 	var whole := not _native(d.get("half")).is_empty()
 	var j: Variant = d.get("held", {})

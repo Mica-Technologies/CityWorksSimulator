@@ -140,6 +140,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 | What | Command |
 |---|---|
 | The map against the MUTCD, without writing it | `node tools/world/build.mjs merrimack 603 --check` (about half a minute; `--all` lists every place) |
+| Careers of released versions | `godot --headless --path game res://scenes/old_saves_test.tscn -- --test`: every trade's career from each release in `game/scripts/tests/saves` opens, goes on and is saved again with nothing lost. How to add those of the next release is at the top of `old_saves_test.gd` |
 | What a map may say | `node tools/world/settings_test.mjs`: too few sites or stations, units with no building, a livery nobody wears: the build refuses each and says why |
 | The MUTCD checks themselves | `node tools/world/mutcd_test.mjs`: a good intersection and good streets pass, and each rule broken on purpose is found at its own level |
 

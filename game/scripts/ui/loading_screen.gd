@@ -38,6 +38,20 @@ func _ready() -> void:
 	v.add_child(_bar)
 
 
+## There is nothing to open: says why, with a way out.
+func stop(why: String) -> void:
+	_bar.hide()
+	_what.text = why
+	_what.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_what.custom_minimum_size.x = 690
+	var b := Button.new()
+	b.text = "Quit"
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.pressed.connect(func() -> void: get_tree().quit())
+	_bar.get_parent().add_child(b)
+	b.grab_focus()
+
+
 func say(what: String, done: float) -> void:
 	_what.text = what
 	_bar.value = done
