@@ -15,7 +15,7 @@ const LITTER := 30.0                 # how far from its stop loose trash still b
 ## Half the width on the ground of what stands along a street, by how its name begins; what is not here lies flat or hangs
 ## in the air. A tree is its trunk.
 const ROUND := {"tree": 0.32, "pole": 0.24, "light": 0.22, "sign": 0.12, "hydrant": 0.25, "mailbox": 0.32, "bin": 0.38, "bench": 0.95, "shelter": 2.2, "pad": 1.1, "car": 1.0, "bush": 0.5}
-const WAY := 2                       # how places are found: a round that was saved with another way starts over
+const WAY := 2                       # how a round is planned: one begun in the first way is planned that way again, or its save would not fit
 ## Where a dumpster goes on its way over the cab, and how high its top is there: [meters back from its place, height].
 const SWING := [[0.0, 5.0], [1.5, 7.2], [3.0, 8.0], [4.5, 8.0], [5.8, 7.8]]
 const RUN_UP := 19.0                 # a truck at its dumpster, from the pockets to its tail and a bit
@@ -29,6 +29,7 @@ var stops: Array[Dictionary] = []     # in the order they are met
 var start := {}                       # {at, heading}
 var streets: Array[String] = []
 var rng := RandomNumberGenerator.new()
+var planned := WAY
 var _t := 0.0
 static var _houses := {}              # map square -> [[at, edge, along, side]]
 static var _things := {}              # map square -> [[where, half its width, name]]
@@ -165,12 +166,24 @@ func plan(world_: Node3D, home: Vector3, kind_: String, count: int, seed_: int, 
 	for attempt in 14:
 		if from.is_empty():
 			return false
-		var way := [[from[rng.randi() % from.size()], rng.randf() < 0.5]]
+		var on_ := [[from[rng.randi() % from.size()], rng.randf() < 0.5]]
 		stops.clear()
 		streets.clear()
-		if _walk(way, count, truck_type) >= count:
-			return true
+		if _walk(on_, count, truck_type) >= count:
+			break
+	if planned < WAY:
+		_clear_up(truck_type)
 	return stops.size() >= maxi(3, count - 3)
+
+
+## A round of the first way has stops with things in the way: moves those that nobody has touched to where nothing is.
+func _clear_up(truck_type: String) -> void:
+	for s in stops:
+		if s.done or s.missed or s.elems.any(func(e: Dictionary) -> bool: return e.got != "" or e.has("gone")) or in_the_way(s, truck_type) == "":
+			continue
+		if _place(s, truck_type):
+			for e: Dictionary in s.elems:
+				e.erase("place")
 
 
 func _walk(way: Array, count: int, truck_type: String) -> int:
@@ -198,7 +211,7 @@ func _walk(way: Array, count: int, truck_type: String) -> int:
 				continue
 			last = h[2]
 			var s := _stop(e, ahead, h, truck_type)
-			if not _place(s, truck_type):
+			if planned >= WAY and not _place(s, truck_type):
 				continue
 			stops.append(s)
 			if not ed.name in streets:
@@ -328,7 +341,7 @@ func _place(s: Dictionary, truck_type: String) -> bool:
 	for n in 31:
 		var to := s.duplicate()
 		_along(to, 0.8 * ceili(n / 2.0) * (1.0 if n % 2 else -1.0))
-		if in_the_way(to, truck_type) != "" or stops.any(func(o: Dictionary) -> bool: return o.edge == s.edge and o.ahead == s.ahead and absf(float(o.along) - float(to.along)) < 8.0):
+		if in_the_way(to, truck_type) != "" or stops.any(func(o: Dictionary) -> bool: return not is_same(o, s) and o.edge == s.edge and o.ahead == s.ahead and absf(float(o.along) - float(to.along)) < 8.0):
 			continue
 		s.merge(to, true)
 		if s.blocked != "" and _shuts_off(s):
@@ -617,12 +630,12 @@ func kept() -> Dictionary:
 	for i in get_children():
 		if i is TrashItem and not i.has_meta("elem") and not i.is_queued_for_deletion():
 			loose.append([i.kind, i.seed_, i.kg, i.global_transform, stops.find_custom(func(s: Dictionary) -> bool: return is_same(s, i.stop)), i.has_meta("left")])
-	return {"way": WAY, "stops": out, "loose": loose}
+	return {"way": planned, "stops": out, "loose": loose}
 
 
 ## False when it is another round than the one that was saved.
 func keep(d: Dictionary) -> bool:
-	if int(d.get("way", 1)) != WAY or d.stops.size() != stops.size():
+	if int(d.get("way", 1)) != planned or d.stops.size() != stops.size():
 		return false
 	for n in stops.size():
 		var s := stops[n]
@@ -643,6 +656,8 @@ func keep(d: Dictionary) -> bool:
 		for k in s.elems.size():
 			(s.elems[k] as Dictionary).erase("place")
 			(s.elems[k] as Dictionary).merge(q.elems[k], true)
+	if planned < WAY:
+		_clear_up(truck.p.type)
 	for q: Array in d.loose:
 		var i := TrashItem.make(q[0], q[1], q[2])
 		if int(q[4]) >= 0:

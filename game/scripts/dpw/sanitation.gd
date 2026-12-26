@@ -295,6 +295,7 @@ func _find_place(j: Dictionary) -> void:
 	var r := TrashRoute.new()
 	var type: String = TrashModels.SPEC[driving].type if fits(j.kind, driving) else TrashModels.SPEC[SHAPE[j.kind][2]].type
 	j.type = type
+	j.way = TrashRoute.WAY
 	if r.plan(game.main.world, base().at(27.0, 0.0, 60.0), j.kind, SHAPE[j.kind][1], j.seed, type):
 		j.at = r.start.at
 		j.heading = r.start.heading
@@ -379,6 +380,7 @@ func _set_the_scene() -> void:
 		return
 	route = TrashRoute.new()
 	route.truck = truck
+	route.planned = int(active.get("way", 1))
 	game.main.add_child(route)
 	truck.route_node = route
 	if not route.plan(game.main.world, base().at(27.0, 0.0, 60.0), active.kind, SHAPE[active.kind][1], active.seed, active.type):
