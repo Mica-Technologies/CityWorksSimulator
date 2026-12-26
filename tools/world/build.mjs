@@ -980,6 +980,8 @@ function medianMarks(e, from, to) {
 			dashes(e, Math.min(a, b), Math.max(a, b), o, LW);
 			if (solid) run(first, first + solid, (s) => c(s) + k * e.sec.w);
 		}
+		// Where the street ends, every lane of it has to turn: twice an arrow says which way.
+		if (E.fan && E.stop) for (let k = 0; k < e.sec.n; k++) for (const d of [first + 5, first + 30]) arrow(e, at(d), c(at(d)) + (k + 0.5) * e.sec.w, dir, E.lanes[E.lefts + k].mv);
 		if (E.rw && E.stop) {
 			run(first, tail, (s) => c(s) + e.sec.n * e.sec.w, 0.15);
 			for (const d of [first + 5, tail - 5]) arrow(e, at(d), c(at(d)) + e.sec.n * e.sec.w + E.rw / 2, dir, 'R');

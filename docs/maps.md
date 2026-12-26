@@ -83,6 +83,9 @@ Keep the class `major` for them: much of the game goes by the class. Left turns 
 lanes at once, get a green arrow of their own. Where the arm for them would be over 65 ft long, their faces hang from a short
 one in the median beyond.
 
+Where such a street ends at a T, as many of its lanes turn right as the other street has lanes to take them, and the rest turn left. The
+build refuses one with more lanes than that street has room for, both ways together.
+
 Where a smaller street meets a median without a signal, nobody crosses it. A node of the plan says how with `opening`: `closed` (the
 median runs on, right turns only) or `left_in` (a lane to turn left in from the big street). Put cross streets at signals.
 

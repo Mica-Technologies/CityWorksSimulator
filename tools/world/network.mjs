@@ -169,9 +169,14 @@ export function buildNetwork(plan) {
 			end.os = bikes.endStrip(e) ?? end.os;
 			end.L = store; end.T = taper;
 			const two = e.sec.median && e.sec.lefts > 1 && n.legs[M.L].e.sec.n > 1;
-			if (two) { end.c = Math.max(TWO, e.sec.c); end.lanes.push({ mv: 'L', left: true }); }
-			end.lanes.push({ mv: 'L', left: true });
-			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: has('T') ? 'T' : 'R' });
+			// A wide street that ends here: no more lanes turn right than there are lanes to turn into, and the others turn left.
+			end.fan = !!e.sec.median && !has('T') && has('R');
+			const rights = end.fan ? Math.min(e.sec.n, n.legs[M.R].e.sec.n) : e.sec.n, extra = e.sec.n - rights, room = n.legs[M.L].e.sec.n - extra;
+			if (room < 0) throw new Error(`${e.name} ends with ${e.sec.n} lanes at ${n.legs[M.L].e.name}, which has room for ${e.sec.n + room}`);
+			const pockets = extra ? Math.min(room, two ? 2 : 1) : two ? 2 : 1;
+			if (pockets > 1) end.c = Math.max(TWO, e.sec.c);
+			for (let k = 0; k < pockets; k++) end.lanes.push({ mv: 'L', left: true });
+			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: has('T') ? 'T' : k < extra ? 'L' : 'R' });
 			const big = e.sec.n > 1 && has('T') && has('R') && ['major', 'ramp'].includes(n.legs[M.R].e.cls);
 			if (big) { end.rw = 3.3; end.lanes.push({ mv: 'R', rightLane: true }); }
 			else if (has('T') && has('R')) end.lanes[end.lanes.length - 1].mv = 'TR';
@@ -394,7 +399,8 @@ function buildLanes(nodes, edges) {
 				if (o === undefined) continue;
 				const out = n.legs[o], outs = out.e.lanes[out.dirOut];
 				const N = out.e.sec.n;
-				const base = mv === 'L' ? Math.min(l.e.ends[l.end].lefts > 1 ? L.k : 0, N - 1) : mv === 'R' ? N - 1 : Math.min(L.base, N - 1);
+				const E = l.e.ends[l.end];
+				const base = mv === 'L' ? Math.min(E.lefts > 1 || E.fan ? L.k : 0, N - 1) : mv === 'R' ? (E.fan ? Math.max(0, N - E.lanes.length + L.k) : N - 1) : Math.min(L.base, N - 1);
 				// Every approach lane of the next edge that starts in that lane can be entered from here.
 				const targets = outs.filter((x) => x.base === base);
 				if (!targets.length) continue;
