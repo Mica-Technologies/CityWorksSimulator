@@ -6,6 +6,10 @@ extends CrewCoach
 const LESSONS := {
 	"sw_route": ["Sweep a street", "Broom, head, fan and water, then along the curb and around the cars that didn't move.", "route"],
 	"sw_leaves": ["Leaf season", "A hopper fills fast. Learn when to go back and tip it out.", "leaves"],
+	"sw_curve": ["After the storm", "Sand on a curve is like marbles. Clear it, both sides.", "curve"],
+	"sw_spill": ["Oil on the road", "Soak it up with granules, then vacuum it with the hand hose.", "spill"],
+	"sw_drains": ["Open the drains", "Rake a grate clear in the rain and see the water go down.", "drains"],
+	"sw_flood": ["A street under water", "Close both ends, let the water out, clean up the mud, open it again.", "flood"],
 }
 
 
@@ -51,6 +55,12 @@ func _make() -> void:
 	var c := sweep()
 	var t := c.truck
 	if c.route == null:
+		return
+	if c.storm.on() and c.storm.stage() not in ["", "sweep"]:
+		_storm(c, c.storm)
+		return
+	if c.storm.on() and c.storm.held != "":
+		_hang_up(c.storm)
 		return
 	var q := c.todo()
 	var j: Dictionary = q[1]
@@ -99,6 +109,103 @@ func _make() -> void:
 		var d: float = (s - c.route.curb(j).s0 if int(j.side) == 0 else c.route.curb(j).s1 - s) - at[0]
 		return d > -4.0 and d < 30.0)
 	_add("follow", false, ["follow"], "Ease out around the parked car, then come back to the curb." if parked else "Follow the curb at 5 to 10 mph.", "Somebody didn't move for sweeping day. Leave what's under it." if parked else "Stay about a foot and a half off it. Any faster and you leave a trail.", "", next[0])
+
+
+## Work on foot. The truck stands by it with its lights on.
+func _storm(c: SweepCrew, s: StormWork) -> void:
+	var t := c.truck
+	if not s.build():
+		_add("drive", false, ["drive"], "Drive to %s." % c.active.spot, "", "", s.stand()[0])
+		return
+	match s.stage():
+		"close", "open": _closure(c, s)
+		"drains": _drain(c, s)
+		"spread":
+			if not _beside(c, s, c.active.at, "Stop just short of the spill.", "The sweeper keeps traffic off you while you're out there."):
+				return
+			if not _fetch_tool(s, "sack", "Take a sack of granules.", "They lie on the right side, under the hand hose."):
+				return
+			_add("spread", false, ["hold"], "Shake granules over the oil until it's covered.", "They soak it up, and people can brake on them.", "", s._n.get("spill"))
+		"soak": _add("soak", false, ["wait", "Wait"], "Give it a minute to soak in.", "Too soon and the oil stays on the road.")
+		"suck":
+			if not _beside(c, s, c.active.at, "Bring the sweeper closer.") or not _fetch_tool(s, "hose", "Take the hand hose.", "It hangs on the right side. The fan starts by itself."):
+				return
+			_add("suck", false, ["hold"], "Vacuum up the granules.", "Never wash oil down a drain. It comes out in the river.", "", s._n.get("spill"))
+
+
+## The truck near enough, and the player out of it.
+func _beside(c: SweepCrew, s: StormWork, at: Vector3, do: String, why := "") -> bool:
+	var t := c.truck
+	var to: Vector3 = s.stand()[0]
+	if Vector2(t.global_position.x - at.x, t.global_position.z - at.z).length() > StormWork.REACH:
+		if t.driver == null and t.global_position.distance_to(to) > 60.0:
+			_add("drive", false, ["drive"], "Drive to %s." % c.active.spot, "\"%s\" on the job page takes you there." % game.bikes.skip(), "", to)
+			return false
+		if not _seated():
+			return false
+		_add("stand", false, ["follow"], do, why, "", to)
+		return false
+	return _on_foot()
+
+
+func _fetch_tool(s: StormWork, k: String, do: String, why := "") -> bool:
+	if s.held == k:
+		return true
+	_add("get_" + k, false, ["use"], do, why, "", s.crew.truck.to_global(StormWork.RACK[k][0]))
+	return false
+
+
+func _hang_up(s: StormWork) -> void:
+	_add("back_" + s.held, false, ["use"], "Hang the hose up." if s.held == "hose" else "Put the %s back on the sweeper." % s.held, "The fan stops when it's on its hook." if s.held == "hose" else "", "", s.crew.truck.to_global(StormWork.RACK[s.held][0]))
+
+
+func _drain(c: SweepCrew, s: StormWork) -> void:
+	var i := s.at_drain()
+	var d: Dictionary = s.info().drains[i]
+	var flood: bool = c.active.kind == "flood"
+	if not _beside(c, s, c.active.drains[i].at, "Pull up just short of the drain.", "Water is standing over it." if flood else "The sweeper keeps traffic off you while you're out there."):
+		return
+	if int(d.rake) > 0:
+		if _fetch_tool(s, "rake", "Take the rake.", "It hangs on the right side, away from traffic."):
+			_add("rake", false, ["hold"], "Rake the leaves off the grate.", "The drain is fine. It just can't breathe.", "", s._n.get("drain%d" % i))
+		return
+	if int(d.muck) > 0:
+		if _fetch_tool(s, "hose", "Take the hand hose.", "The grate is clear and the water still stands, so the basin is full of sand."):
+			_add("muck", false, ["hold"], "Hold the hose in the basin until it's empty.", "", "", s._n.get("drain%d" % i))
+		return
+	if int(d.pile) > 0:
+		if _fetch_tool(s, "hose", "Take the hand hose.", "What you raked off would wash right back."):
+			_add("pile", false, ["hold"], "Vacuum up the leaves.", "", "", s._n.get("suck%d" % i))
+		return
+	_add("falls", false, ["wait", "Wait"], "Wait while the water runs off.")
+
+
+func _closure(c: SweepCrew, s: StormWork) -> void:
+	var i := s.next_item()
+	if i < 0:
+		return
+	var q: Dictionary = c.active.items[i]
+	if s.held in ["rake", "hose", "sack"]:
+		_hang_up(s)
+		return
+	if s.item >= 0:
+		_add("set_%s" % q.k, false, ["use"], "Set it up on the ring." if q.k != "ahead" else "Set the sign up on the ring, facing the drivers.", "" if q.k != "ahead" else "They have to know before they get here.", "", s._n.get("spot%d" % i))
+		return
+	var at: Vector3 = q.at if s.info().up[i] else q.home
+	if game.player.global_position.distance_to(at) > 75.0:
+		if c.truck.driver == null and c.truck.global_position.distance_to(at) > 75.0:
+			_add("drive", false, ["drive"], "Drive to %s." % c.active.spot, "\"%s\" on the job page takes you there." % game.bikes.skip(), "", at)
+			return
+		_add("end", false, ["follow"], "Now the other end of the street.", "Go around the block, or let the job page take you. Never drive through the water." if s.stage() == "close" else "\"To the other end of the street\" on the job page takes you there.", "", at)
+		return
+	if c.truck.driver and not _levers_off("You're done sweeping here."):
+		return
+	if not _on_foot():
+		return
+	if s.stage() == "close":
+		_add("take_%s" % q.k, false, ["use"], "Take the sign from the side of the road." if q.k == "ahead" else "Take a barricade from the side of the road.", "They were dropped off here before the storm." if q.k == "ahead" else "One on each side, so nobody can squeeze by.", "", s._n.get("grab%d" % i))
+	else:
+		_add("down_%s" % q.k, false, ["use"], "Take the sign down." if q.k == "ahead" else "Move the barricade back to the side of the road.", "The street is clean. Let people through.", "", s._n.get("grab%d" % i))
 
 
 ## Gallons for what is left, with some over.
@@ -151,7 +258,8 @@ func _water() -> void:
 
 
 func _finish() -> void:
+	var c := sweep()
 	if not sweep().truck.stowed():
 		if not _seated() or not _levers_off():
 			return
-	_report("The gutters are clean and the pile stays in the yard.")
+	_report({"flood": "The street is open and dry.", "drains": "The water has somewhere to go again.", "spill": "People can brake there again.", "curve": "Nobody will slide off there now."}.get(c.active.kind, "The gutters are clean and the pile stays in the yard."))

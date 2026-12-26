@@ -52,8 +52,9 @@ lights. Lock the sector, put on the harness, climb, and fix what the storm turne
 **Sanitation.** Four garbage trucks: a rear loader, a small old one for tight streets, one with an arm and one with forks.
 Drive a round of real houses, throw bags and sofas into the hopper and work the levers while it crushes them.
 
-**Street sweeping.** Sweep a posted street with the brooms, the head, the fan and the water on, go round the cars that never moved,
-and tip the hopper out in the yard. In the fall, do it with leaves up to the curb.
+**Sweeping and storm work.** Sweep a posted street with the brooms, the head, the fan and the water on, go round the cars that never moved,
+and tip the hopper out in the yard. In the fall, do it with leaves up to
+the curb. In a storm, rake out the drains, close a street that is under water, and clean up the mud it leaves.
 
 **Snow and ice.** Load salt at the yard, then plow a street from the middle out. Lay brine before a storm, take the ice off a
 hill, dig out a hydrant, or work a whole storm from a route sheet. Cars slide until you've been there.

@@ -95,7 +95,7 @@ func _ready() -> void:
 		kind = "road"
 	_wheelbase = float(P.axles[1]) - float(P.axles[0])
 	stock = holds().duplicate()
-	var c := RoadModels.cab()
+	var c := _cab()
 	_mesh(self, c[0], 0.35)
 	_mesh(self, c[1], -1.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var room := _mesh(self, c[2], 0.12)
@@ -136,6 +136,11 @@ func _ready() -> void:
 	_steam = TrashFx.stream(self, Vector3(0, 1.35, 3.30), "steam", Vector3(0.3, 0.05, 0.1))
 	_steam.amount_ratio = 0.25
 	_steam.emitting = false
+
+
+## The paint, the glass and the room of its cab.
+func _cab() -> Array[ArrayMesh]:
+	return RoadModels.cab()
 
 
 func _mesh(parent: Node3D, m: Mesh, dirt: float) -> MeshInstance3D:

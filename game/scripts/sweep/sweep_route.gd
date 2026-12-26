@@ -51,7 +51,7 @@ func miles() -> float:
 func along(j: Dictionary, s: float) -> Array:
 	var c := curb(j)
 	var l := c.s1 - c.s0
-	var u := clampf(s, 0.5, l - 0.5)
+	var u := clampf(s, 0.5 - (c.run.x if c.side == 0 else c.run.y), l - 0.5 + (c.run.y if c.side == 0 else c.run.x))
 	var a := _spot(c, u - 0.5)
 	var b := _spot(c, u + 0.5)
 	var d := (b - a).normalized()
@@ -83,7 +83,8 @@ func nearest(j: Dictionary, at: Vector3) -> Array:
 ## Where to begin a side: far enough back that the brooms are down when it gets there, unless the street ends there.
 func run_up(j: Dictionary) -> Array:
 	var e: Dictionary = net.edges[int(j.e)]
-	return along(j, -8.0 if net.nodes[int(e.a if int(j.side) == 0 else e.b)].legs.size() > 1 else 1.0)
+	var c := curb(j)
+	return along(j, -8.0 if (c.run.x if c.side == 0 else c.run.y) > 8.0 or net.nodes[int(e.a if int(j.side) == 0 else e.b)].legs.size() > 1 else 1.0)
 
 
 func share(j: Dictionary) -> float:

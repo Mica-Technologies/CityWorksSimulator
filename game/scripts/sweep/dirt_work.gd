@@ -138,14 +138,12 @@ func parked(e: int, side: int) -> Array:
 	var d: Dictionary = field.net.edges[e]
 	var t := field.index.street(e)
 	var out := []
-	for k: Vector2i in _squares(d):
-		var inst := _cars(k)
-		for v: Vector3 in inst:
-			var q := TrashRoute.beside(d, Vector2(v.x, v.z))
-			var x := absf(q[1])
-			var curb: float = SnowField.half(d.cls) + t.shift[side][t.cell(q[0])]
-			if (0 if q[1] >= 0.0 else 1) == side and q[0] > t.s0 + 16.0 and q[0] < t.s1 - 16.0 and x > curb - 2.6 and x < curb + 0.3:
-				out.append(q[0])
+	for v: Vector3 in things_by(d, World.PARKED.map(func(q: String) -> String: return "car_" + q)):
+		var q := TrashRoute.beside(d, Vector2(v.x, v.z))
+		var x := absf(q[1])
+		var curb: float = SnowField.half(d.cls) + t.shift[side][t.cell(q[0])]
+		if (0 if q[1] >= 0.0 else 1) == side and q[0] > t.s0 + 16.0 and q[0] < t.s1 - 16.0 and x > curb - 2.6 and x < curb + 0.3:
+			out.append(q[0])
 	out.sort()
 	return out
 
@@ -161,20 +159,31 @@ func stayed(e: int, side: int) -> PackedFloat32Array:
 	return out
 
 
-var _where := {}                     # map square -> where its parked cars stand
+var _where := {}                     # map square -> where the map put its parked cars and its storm drains
 
-func _cars(k: Vector2i) -> Array:
+func _there(k: Vector2i) -> Dictionary:
 	if not _where.has(k):
-		var out := []
+		var out := {}
 		var path: String = str(game.main.world.info.dir).path_join("chunks/%d_%d.bin" % [k.x, k.y])
 		if FileAccess.file_exists(path):
 			var inst := PackFile.open(FileAccess.get_file_as_bytes(path)).instances()
-			for kind: String in World.PARKED:
-				var data: PackedFloat32Array = inst.get("car_" + kind, PackedFloat32Array())
+			for kind: String in World.PARKED.map(func(q: String) -> String: return "car_" + q) + ["basin"]:
+				var data: PackedFloat32Array = inst.get(kind, PackedFloat32Array())
+				var l := []
 				for i in data.size() / 16:
-					out.append(Vector3(data[i * 16 + 3], data[i * 16 + 7], data[i * 16 + 11]))
+					l.append(Vector3(data[i * 16 + 3], data[i * 16 + 7], data[i * 16 + 11]))
+				out[kind] = l
 		_where[k] = out
 	return _where[k]
+
+
+## Whatever of that the map has near a street.
+func things_by(d: Dictionary, kinds: Array) -> Array:
+	var out := []
+	for k: Vector2i in _squares(d):
+		for kind: String in kinds:
+			out.append_array(_there(k).get(kind, []))
+	return out
 
 
 func _squares(d: Dictionary) -> Array:

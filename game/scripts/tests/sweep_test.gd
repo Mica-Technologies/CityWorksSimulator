@@ -190,7 +190,7 @@ func _home() -> Vector2:
 
 
 func _plans() -> void:
-	for kind: String in SweepCrew.ROUTES:
+	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return not SweepCrew.ROUTES[k][1].is_empty()):
 		var q: Array = SweepCrew.ROUTES[kind]
 		var names := {}
 		var least := 1e9
@@ -219,7 +219,7 @@ func _plans() -> void:
 
 ## The truck goes over sheets as its driver would: the next side, along it, the next.
 func _shift() -> void:
-	for kind: String in SweepCrew.ROUTES:
+	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return not SweepCrew.ROUTES[k][1].is_empty()):
 		var trips := 0
 		for n in 6:
 			var rng := RandomNumberGenerator.new()
@@ -270,6 +270,15 @@ func _kept() -> void:
 	h.put_block(o, 0, 9, PackedByteArray([1, 2, 3]))
 	h.put_block(o, 99, 9, PackedByteArray())
 	check(o.work[0] == c.work[0], "a block of the wrong size is not taken")
+	# What a storm leaves lies on a part of a street only, and that comes back the same.
+	var m := f.lay(e, 1, "mud", PackedFloat32Array(), Vector2(30.0, 70.0))
+	check(absf(m.s0 - 30.0) < 0.1 and absf(m.s1 - 70.0) < 0.1 and m.n == 20, "mud lies from 30 to 70 metres")
+	check(m.cells[0] < m.cells[(m.n / 2) * DirtField.M * 2], "and thins out toward its ends")
+	f.sweep(m, 4, -0.2, 2.8, 0.97, 0.97, true)
+	var back := DirtField.new(index)
+	back.keep(str_to_var(var_to_str(f.kept())))
+	var q: DirtField.Curb = back.curbs[Vector2i(e, 1)]
+	check(q.cells == m.cells and q.part == m.part and q.s0 == m.s0, "mud half swept comes back as it was")
 
 
 func _tables() -> void:

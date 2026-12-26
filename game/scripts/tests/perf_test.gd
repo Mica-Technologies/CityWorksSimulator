@@ -5,7 +5,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "room_fire", "crush", "work_zone", "metro_desk"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "flood", "room_fire", "crush", "work_zone", "metro_desk"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -590,6 +590,29 @@ func _sweeper() -> bool:
 		y.speed = 4.0
 		y.work()
 	return p.truck != null and w.work.on()
+
+
+## A street under water in the rain, both ends of it closed, and the hose in the hand.
+func _flood() -> bool:
+	await _trade("sweep")
+	var w := game.sweep
+	w.give_up()
+	Kit.reset()
+	w._rng.seed = 4
+	w.take(w.make("flood"))
+	await w.go_to(w.active)
+	for i in w.active.items.size():
+		w.active.info.up[i] = true
+	w.storm._all_items()
+	w.storm._shut()
+	await w.go_to(w.active)
+	w.storm.grab("hose")
+	var at := w.storm.focus()
+	var from := at + w.storm.way(w.active.edge, 0, w.active.s) * 9.0
+	p.global_position = Vector3(from.x, at.y + 0.3, from.z)
+	var d := at - p.global_position
+	p.face(atan2(-d.x, -d.z), -0.12)
+	return w.storm._up and w.storm.stage() == "drains"
 
 
 ## A room on fire with the line charged and the nozzle open.

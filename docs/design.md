@@ -221,6 +221,13 @@ to 60 m of curb, near the player only. `sweep_route.gd` gives the line of the tr
 on a posted day; `dirt_work.gd` takes the other parked cars of the map away for the length of the job. The gutter is picked up by
 the broom and the rest by the head, and each less the faster the truck goes.
 
+**Storm work.** `storm_work.gd` is the part done on foot by the same crew: blocked drains, a flooded street, a spill. How far
+each of them is stands in the job as plain numbers, and what lies in the street is built from those, so a save or another
+player needs nothing else. The drains are the ones the map has. A street floods if its lane runs down to a low point between
+two junctions. An end counts as closed with both its barricades up; its lanes then go into `Traffic.closed`, and drivers
+choose another way. `flood_pond.gd` lays the water on the ground there is, at one level, and it falls by being lowered. The mud
+it leaves is dirt like any other, on a part of the street.
+
 **Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
 a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
 it, a little before the call, and keeps the city's own engines away. The sprinklers are the ones the life safety technician
@@ -260,6 +267,36 @@ keeps the calls and units and knows nothing of the city, so it can be tested alo
 clock; a player gets the job on their own list and is done when their report is in (`dispatch_link.gd`). Marks start at 100. A crew
 sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
 waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
+
+### The vehicle model standard
+
+The street sweeper (`sweep_body.gd` on the cab in `duty_cab.gd`) is what the other trucks are to be brought up to. What makes
+it better than the ones before it:
+
+- **Proportions first.** Wheelbase, tires, the height of the cab and of the body are those of the real type, in metres, before
+  any part is drawn. The side view alone has to say what the truck is for.
+- **Curved sheet metal.** The hood, the fenders and the windshield are surfaces (`DutyCab.grid`), and every sheet has a rounded
+  edge that catches the light. Plain boxes are for boxes.
+- **The parts people know.** A grille with a surround, lamps set into the fenders, a bumper with a plate, clearance lights, door
+  mirrors on tubes and round ones on the fenders, wipers, a step with holes, a handrail, door seams and hinges, a fuel tank with
+  straps, a silencer, mud flaps, marker lamps, reflective tape, chevrons, a beacon in its cage.
+- **What works, moves.** Each working part is a mesh of its own with its pivot where the real one is: brooms turn and come down,
+  the head drops and its hoses stretch, the hopper tips on rams that point at each other, the door swings, the arrow bar runs.
+- **The cab is a workplace.** Gauges, a screen, and a switch with a lamp for each key the driver has.
+- **One look for the city.** White, an orange stripe, the city's name from the map, a seal and a unit number of our own. Makers
+  and models are invented.
+
+How it is kept cheap:
+
+| | |
+|---|---|
+| Near | one mesh for each part that moves and one for all that does not, with one material. Lamps that burn together are one mesh. At most 90,000 triangles and 60 meshes |
+| Shadow | near by the plain shape throws it, a little smaller than the truck. The real parts do only while the hopper is up |
+| Far, from 65 m | one plain mesh of under 1,000 triangles in the same colours |
+| Inside | switches and small print stop at 3 to 4 m. The camera behind draws ten small pictures a second, and only while backing up |
+| Seen whole at Low | at most 70 draws and 90,000 triangles, shadow and all, and 0.1 ms of script |
+
+`--auto=sweep_look` takes its picture from every side, at work, tipping and at night, and prints the counts.
 
 ## Playing together
 

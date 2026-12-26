@@ -22,6 +22,8 @@ const OUT := 4.15                   # and when it goes round a parked car
 const KINDS := {
 	"street": {"m3": 0.0048, "across": [0.95, 0.62, 0.34, 0.15], "high": 0.02, "posted": true, "color": "584f41", "bits": [["6a5232", 4, 0.07, 0.05], ["d8d5cb", 2, 0.12, 0.08], ["9a2f22", 1, 0.07, 0.07], ["35506e", 1, 0.10, 0.05], ["3d2f20", 2, 0.16, 0.012]]},
 	"leaves": {"m3": 0.0125, "across": [1.0, 0.85, 0.55, 0.25], "high": 0.13, "thick": 20.0, "posted": true, "color": "4b3a24", "bits": [["b0641c", 3, 0.10, 0.08], ["8a3b16", 2, 0.09, 0.08], ["c08c2a", 2, 0.10, 0.08], ["6d4a22", 3, 0.10, 0.07]]},
+	"sand": {"m3": 0.0140, "across": [1.0, 0.95, 0.75, 0.45], "high": 0.05, "thick": 7.0, "posted": false, "color": "6e5f49", "bits": [["7d7467", 5, 0.05, 0.05], ["5d564c", 3, 0.07, 0.06], ["4a3a26", 2, 0.14, 0.012]]},
+	"mud": {"m3": 0.0160, "across": [1.0, 0.95, 0.80, 0.48], "high": 0.05, "thick": 10.0, "posted": false, "color": "3f3222", "bits": [["2f2417", 4, 0.16, 0.014], ["5a4226", 3, 0.09, 0.07], ["d8d5cb", 1, 0.11, 0.08], ["6a5232", 2, 0.09, 0.06]]},
 }
 
 class Curb:
@@ -30,6 +32,8 @@ class Curb:
 	var kind := "street"
 	var s0 := 0.0
 	var s1 := 0.0
+	var part := Vector2.ZERO        # from where to where, when it isn't the whole street
+	var run := Vector2.ZERO         # how far the street goes on before and after that
 	var n := 1
 	var cells := PackedByteArray()  # dirt and wet, for each strip of each cell
 	var at := PackedFloat32Array()  # how far the curb is from the middle of the street, by cell
@@ -80,7 +84,9 @@ static func fresh(c: Curb, i: int, k: int) -> int:
 	var a := _dice(c, int(u), 9)
 	var b := _dice(c, int(u) + 1, 9)
 	var drift := lerpf(a, b, smoothstep(0.0, 1.0, u - floorf(u)))
-	return int(255.0 * clampf(float(KINDS[c.kind].across[k]) * (0.55 + 0.45 * drift + 0.22 * (_dice(c, i, k) - 0.5)), 0.0, 1.0))
+	# What the water left thins out toward both ends of it.
+	var ends := 1.0 if c.part == Vector2.ZERO else smoothstep(0.0, 4.0, minf(i, c.n - 1 - i) + _dice(c, i, k) * 1.5)
+	return int(255.0 * ends * clampf(float(KINDS[c.kind].across[k]) * (0.55 + 0.45 * drift + 0.22 * (_dice(c, i, k) - 0.5)), 0.0, 1.0))
 
 
 ## Cubic metres in a full cell of one strip.
@@ -96,8 +102,8 @@ static func _sum(across: Array) -> float:
 	return s
 
 
-## Lays dirt along one side of a street. `stays`: where cars are left, along it.
-func lay(e: int, side: int, kind: String, stays := PackedFloat32Array()) -> Curb:
+## Lays dirt along one side of a street, or only a part of it. `stays`: where cars are left, along it.
+func lay(e: int, side: int, kind: String, stays := PackedFloat32Array(), part := Vector2.ZERO) -> Curb:
 	var t := index.street(e)
 	var c := Curb.new()
 	c.e = e
@@ -105,7 +111,12 @@ func lay(e: int, side: int, kind: String, stays := PackedFloat32Array()) -> Curb
 	c.kind = kind
 	c.s0 = t.s0
 	c.s1 = t.s1
-	c.n = maxi(1, roundi((t.s1 - t.s0) / LONG))
+	if part.y > part.x:
+		c.part = part
+		c.s0 = clampf(part.x, t.s0, t.s1 - 4.0)
+		c.s1 = clampf(part.y, c.s0 + 4.0, t.s1)
+		c.run = Vector2(c.s0 - t.s0, t.s1 - c.s1)
+	c.n = maxi(1, roundi((c.s1 - c.s0) / LONG))
 	c.stays = stays
 	c.cells.resize(c.n * M * 2)
 	c.at.resize(c.n)
@@ -245,14 +256,14 @@ func put_block(c: Curb, b: int, work: int, d: PackedByteArray) -> void:
 
 func kept() -> Array:
 	return curbs.values().filter(func(c: Curb) -> bool: return c.mine).map(func(c: Curb) -> Array:
-		return [c.e, c.side, c.kind, Array(c.stays), Marshalls.raw_to_base64(c.cells.compress(FileAccess.COMPRESSION_ZSTD)), Array(c.work)])
+		return [c.e, c.side, c.kind, Array(c.stays), Marshalls.raw_to_base64(c.cells.compress(FileAccess.COMPRESSION_ZSTD)), Array(c.work), c.part])
 
 
 func keep(l: Array) -> void:
 	for q: Array in l:
 		var c: Curb = curbs.get(Vector2i(int(q[0]), int(q[1])))
 		if c == null or c.kind != str(q[2]):
-			c = lay(int(q[0]), int(q[1]), str(q[2]), PackedFloat32Array(q[3]))
+			c = lay(int(q[0]), int(q[1]), str(q[2]), PackedFloat32Array(q[3]), q[6] if q.size() > 6 else Vector2.ZERO)
 		var d := Marshalls.base64_to_raw(str(q[4])).decompress(c.cells.size(), FileAccess.COMPRESSION_ZSTD)
 		if d.size() == c.cells.size():
 			c.cells = d

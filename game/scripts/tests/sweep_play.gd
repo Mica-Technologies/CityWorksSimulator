@@ -34,6 +34,19 @@ func sweep_b() -> void:
 	await job("leaves")
 
 
+## The storm: `sweep_storm` opens drains and closes a flooded street, `sweep_small` clears a curve and soaks up a spill.
+func sweep_storm() -> void:
+	for k: String in ["drains", "flood"]:
+		if not GameState.args.has("only") or k in str(GameState.args.only):
+			await job(k)
+
+
+func sweep_small() -> void:
+	for k: String in ["curve", "spill"]:
+		if not GameState.args.has("only") or k in str(GameState.args.only):
+			await job(k)
+
+
 func fast(on: bool) -> void:
 	Engine.time_scale = SPEED if on else 1.0
 	Engine.physics_ticks_per_second = int(60 * SPEED) if on else 60
@@ -102,7 +115,7 @@ func job(k: String) -> void:
 		var st: Dictionary = c.helper.step
 		if st.is_empty() or st.id == "report":
 			break
-		var key: String = st.id + str(st.do) + str(c.route.progress()) + "%.1f" % c.truck.load_
+		var key: String = st.id + str(st.do) + str(c.route.progress()) + "%.1f" % c.truck.load_ + str(c.active.info)
 		if GameState.args.has("steps") and st.id + str(st.do) != last.left(len(st.id + str(st.do))):
 			print("    %s: %s | %s" % [st.id, Keys.fill(st.do), Keys.fill(c.helper.how())])
 		same = same + 1 if key == last else 0
@@ -118,10 +131,34 @@ func job(k: String) -> void:
 		c.give_up()
 		return
 	await pic("sw_%s_done" % k)
+	if k == "flood":
+		t.ok(game.main.traffic.closed.is_empty(), "flood: every lane is open again")
 	var r := c.close("")
 	print("  %s: %d of 100, %d stars, %.1f minutes %s" % [k, r.total, r.stars, r.minutes, r.notes])
 	t.ok(r.total >= 80, "%s: by the walk-through it is good work (%d)" % [k, r.total])
 	t.ok(c.active.is_empty() and not c.work.on() and c.work._sheets.is_empty(), "%s: it is filed, and nothing of it is left" % k)
+
+
+## The dirt is there to be seen, on the road and not under it.
+func _lies() -> void:
+	c.work.settle()
+	var worst := 0.0
+	var n := 0
+	for k: Vector3i in c.work._sheets:
+		var q: DirtField.Curb = c.work._sheets[k].c
+		var pieces := c.work._pieces(q)
+		var s := lerpf(q.s0, q.s1, (k.z + 0.5) / pieces)
+		var at := c.storm.by_curb(k.x, k.y, s, 1.0)
+		var box: AABB = (c.work._sheets[k].get_child(0) as MeshInstance3D).get_aabb()
+		worst = maxf(worst, maxf(box.position.y - at.y, at.y - box.end.y))
+		n += 1
+	t.ok(n > 0 and worst < 0.35, "%s: the dirt lies on the road: %d pieces, %.2f m off" % [kind, n, worst])
+	var j: Dictionary = c.route.jobs[0]
+	var q := c.route.curb(j)
+	var mid := (q.s0 + q.s1) / 2.0 if q.part != Vector2.ZERO else q.s0 + 25.0
+	var f := c.storm.way(j.e, j.side, mid)
+	var to := c.storm.by_curb(j.e, j.side, mid, 1.5)
+	await view("sw_%s_dirt" % kind, to - f * 9.0 + Vector3(f.z, 0, -f.x) * 3.0 + Vector3(0, 3.2, 0), to)
 
 
 func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
@@ -133,7 +170,15 @@ func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
 	await t.get_tree().physics_frame
 	await t.get_tree().physics_frame
 	p._find()
+	if p.target == null:
+		# What stands at the far end of a street finds its place once the ground there has come.
+		await wait(0.5)
+		p._find()
 	var hit := p.target != null and (p.target.second if second else p.target.act).is_valid()
+	if not hit:
+		var ray := PhysicsRayQueryParameters3D.create(p.cam.global_position, p.cam.global_position - p.cam.global_basis.z * 6.0, 0xffffffff, [p.get_rid()])
+		var met := p.get_world_3d().direct_space_state.intersect_ray(ray)
+		print("      stood at %s, meant %s, aimed at %s, met %s at %s" % [p.global_position, from, at, met.get("collider"), met.get("position")])
 	t.ok(hit, "%s: something to press at %s: %s" % [kind, what, Usable.say(p.target.label) if p.target else "nothing"])
 	await once(what)
 	if hit:
@@ -149,6 +194,9 @@ func obey(st: Dictionary) -> void:
 	elif st.at is Node3D:
 		at = st.at.global_position
 	var y := c.truck
+	if id.begins_with("lever_") and not c.route.jobs.is_empty() and not seen.has(kind + "dirt"):
+		seen[kind + "dirt"] = true
+		await _lies()
 	if id.begins_with("lever_"):
 		var e := InputEventKey.new()
 		e.physical_keycode = Keys.of(SweeperTruck.KEYS.filter(func(k: Array) -> bool: return k[1] == st.act[1])[0][0])
@@ -158,15 +206,46 @@ func obey(st: Dictionary) -> void:
 		if st.act[1] != "tip":
 			await once(id)
 		return
+	var s := c.storm
+	if id.begins_with("get_") or id.begins_with("back_"):
+		await press(at, y.to_global(Vector3(2.5, 0, y.to_local(at).z + (0.2 if y.to_local(at).z > 0.0 else -0.2))), id)
+		return
+	if id.begins_with("take_") or id.begins_with("set_") or id.begins_with("down_"):
+		var k := s.next_item()
+		var out: Vector3 = c.active.items[k].face if s.info().up[k] or s.item >= 0 else -c.active.items[k].home_face
+		await press(at, at + out * 1.9 + Vector3(0.05, 0, 0.0), id)
+		if id.begins_with("set_"):
+			await once("up_" + str(c.active.items[k].k))
+		return
 	match id:
-		"drive", "line":
+		"rake", "muck", "pile", "spread", "suck":
+			var e: int = c.active.edge if c.active.has("edge") else c.active.drains[s.at_drain()].e
+			var side: int = c.active.side if c.active.has("side") else c.active.drains[maxi(s.at_drain(), 0)].side
+			var f := s.way(e, side, c.active.s if c.active.has("s") else c.active.drains[s.at_drain()].s)
+			await press(at, at + Vector3(f.z, 0, -f.x) * 1.3 - f * 1.1, id, true)
+			await wait(0.5)
+			await once(id + "2")
+			if not seen.has(kind + "scene" + id):
+				seen[kind + "scene" + id] = true
+				await view("sw_%s_scene_%s" % [kind, id], at + Vector3(f.z, 0, -f.x) * 5.0 + f * 6.0 + Vector3(0, 2.6, 0), at)
+		"falls", "soak":
+			await wait(3.0)
+			await once(id)
+		"end": await c.go_stand(1 - s.near_end())
+		"drive", "line", "stand":
 			var in_ := y.driver != null
 			await c.go_to(c.active)
 			if in_ and y.driver == null:
 				y.get_in(p)
 			await wait(0.3)
-		"in": await press(at, y.to_global(Vector3(-2.6, 0, -2.02)), id)
+		"in": await press(at, y.to_global(Vector3(-2.0, 0, -2.02)), id)
 		"out":
+			for i in 300:
+				if absf(y.speed) < 0.1:
+					break
+				Input.action_press("jump")
+				await t.get_tree().physics_frame
+			Input.action_release("jump")
 			y.get_out()
 			await t.frames(2)
 		"yard":
@@ -382,3 +461,107 @@ func curbs_() -> void:
 	print("  curbs: %d places and %d driveways, off by %.2f to %.2f m, half within %.2f; %d parked cars gone, %d of them solid, %d stayed" % [off.size(), drives, off[0], off[-1], absf(off[off.size() / 2]), gone, solid, stay])
 	t.ok(off.size() > 60 and drives < off.size() / 5 and off.filter(func(x: float) -> bool: return absf(x) < 0.25).size() > off.size() * 0.95, "the curb is where the dirt is")
 	t.ok(gone > 0 and solid == gone, "parked cars that should have moved are gone, and nobody runs into them")
+
+
+## Where on this map a storm has work, and that all of it can be reached: `sweep_places`, some of each kind.
+func sweep_places() -> void:
+	print("  %d streets with a low point, %d with a curve" % [c.storm.lows().size(), c.storm.bends().size()])
+	t.ok(c.storm.lows().size() > 5 and c.storm.bends().size() > 5, "there are places enough")
+	for k: String in ["flood", "drains", "spill", "curve"]:
+		for n in int(GameState.args.get("many", 6)):
+			c._rng.seed = n * 31 + 5
+			c.take(c.make(k))
+			if c.spot(c.active).name == "":
+				t.ok(false, "%s %d: a place" % [k, n])
+				continue
+			await c.go_to(c.active)
+			var world: World = game.main.world
+			if k == "curve":
+				t.ok(c.route.jobs.size() == 2, "curve %d at %s: both sides" % [n, c.active.spot])
+			else:
+				t.ok(c.storm.build(), "%s %d at %s: it stands" % [k, n, c.active.spot])
+				for q: Dictionary in c.active.get("drains", []):
+					var road := world.ground(q.at, -99.0, q.at.y + 1.5)
+					t.ok(absf(road - q.at.y) < 0.35, "%s %d: the drain lies in the street: %.2f" % [k, n, road - q.at.y])
+				t.ok(k == "flood" or c.truck.global_position.distance_to(c.storm.focus()) < StormWork.REACH, "%s %d: the hose reaches from where the truck stands" % [k, n])
+			if k == "flood":
+				var r: Vector2 = c.active.info.reach
+				print("    %s: water from %.0f to %.0f of %.0f m, %d things to set up" % [c.active.spot, r.x, r.y, game.main.world.net.edges[c.active.edge].len, c.active.items.size()])
+				t.ok(r.y - r.x < 75.0 and r.y - r.x > 16.0, "flood %d: a pond, not a lake" % n)
+				for end in 2:
+					t.ok(c.active.items.filter(func(q: Dictionary) -> bool: return q.end == end and q.k != "ahead").size() == 2, "flood %d: two barricades at end %d" % [n, end])
+				for i in c.active.items.size():
+					var q: Dictionary = c.active.items[i]
+					for w: Vector3 in [q.at, q.home]:
+						if world.ground(w, -99.0) < -90.0:
+							continue
+						var g := world.ground(w, -99.0, w.y + 6.0)
+						t.ok(absf(g - w.y) < 0.8, "flood %d: %s %d stands on the ground: %.2f" % [n, q.k, i, g - w.y])
+			c.give_up()
+			t.ok(game.main.traffic.closed.is_empty(), "%s %d: nothing is left of it" % [k, n])
+
+
+## The truck from all sides: standing, at work, tipping, at night. For the eye: `sweep_look`.
+func sweep_look() -> void:
+	c._rng.seed = 4
+	c.take(c.make("route"))
+	await c.go_to(c.active)
+	var y := c.truck
+	if y.driver:
+		y.get_out()
+	await wait(0.5)
+	var tris := 0
+	var n := 0
+	for m: MeshInstance3D in y.find_children("*", "MeshInstance3D", true, false):
+		n += 1
+		var some := 0
+		for i in m.mesh.get_surface_count():
+			var a: Array = m.mesh.surface_get_arrays(i)
+			some += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] else a[Mesh.ARRAY_VERTEX].size()) / 3
+		if m.visibility_range_begin == 0.0:
+			tris += some
+		else:
+			print("    from far away: %d triangles" % some)
+	print("  the sweeper: %d meshes, %d triangles near by" % [n, tris])
+	var eye := func(name_: String, from: Vector3, to: Vector3, fov := 42.0) -> void: await view("sw_look_" + name_, y.to_global(from), y.to_global(to), fov)
+	await eye.call("front", Vector3(3.6, 1.9, -8.6), Vector3(0, 1.35, -2.6))
+	await eye.call("left", Vector3(-9.6, 1.9, -0.6), Vector3(0, 1.45, -0.4))
+	await eye.call("right", Vector3(9.6, 2.2, -0.6), Vector3(0, 1.45, -0.4))
+	await eye.call("rear", Vector3(-2.6, 2.0, 8.2), Vector3(0, 1.5, 2.6))
+	await eye.call("above", Vector3(5.5, 6.0, 6.5), Vector3(0, 1.4, 0.0))
+	await eye.call("side_close", Vector3(3.6, 1.6, -0.9), Vector3(0.9, 0.95, -0.6), 60.0)
+	y.brooms = true
+	y.head = true
+	y.water = true
+	y.fan = true
+	y.get_in(p)
+	await wait(2.0)
+	await eye.call("work", Vector3(4.6, 1.5, -5.2), Vector3(0.8, 0.8, -1.2), 50.0)
+	await eye.call("broom", Vector3(2.9, 0.9, -3.2), Vector3(1.0, 0.35, -1.4), 55.0)
+	await pic("sw_look_cab")
+	p.face(-0.55, -0.62)
+	await pic("sw_look_console")
+	p.face(0.0, -0.08)
+	y.brooms = false
+	y.head = false
+	y.water = false
+	y._backing = true
+	y.load_ = 3.0
+	y.may_tip = Callable()
+	y.tip = true
+	await wait(4.5)
+	await eye.call("tip", Vector3(5.6, 2.6, 7.4), Vector3(0, 2.0, 1.4), 50.0)
+	await wait(1.5)
+	await eye.call("tip_side", Vector3(9.0, 2.4, 1.0), Vector3(0, 2.0, 0.6), 50.0)
+	y.tip = false
+	await wait(7.0)
+	await eye.call("far", Vector3(0.4, 3.0, -72.0), Vector3(0, 1.4, 0.0), 10.0)
+	await eye.call("near", Vector3(0.4, 2.8, -60.0), Vector3(0, 1.4, 0.0), 12.0)
+	game.signals.clock = 21.5 * 3600.0
+	game.main.sky.hour = 21.5
+	y.brooms = true
+	y.head = true
+	await wait(2.0)
+	await eye.call("night", Vector3(-3.6, 2.0, 8.4), Vector3(0, 1.4, 1.0), 50.0)
+	await eye.call("night_front", Vector3(4.6, 1.8, -8.0), Vector3(0, 1.2, -2.0), 50.0)
+	t.ok(y._parts.size() > 8, "all of it is there")

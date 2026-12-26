@@ -11,7 +11,7 @@ extends Node
 ## The trades that are gone through, and what of each when nothing more is asked for. A new trade belongs in here: see
 ## "Adding a trade" in docs/testing.md. Those with a truck of their own come last: nobody goes back to
 ## the van from one, and the ambulance is made of it.
-const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "sweep": ["route"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "police": ["dark", "disabled"], "tow": ["rollover", "crash"], "bus": ["short", "detour"]}
+const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "sweep": ["route", "flood"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "police": ["dark", "disabled"], "tow": ["rollover", "crash"], "bus": ["short", "detour"]}
 ## Those that put nothing in the street and have no tables, and those that are still to come.
 const WITHOUT := ["fire", "dispatch"]
 const TO_COME := []
@@ -498,13 +498,13 @@ func _sweeps() -> void:
 	ok(guest.facts["sweep.streets"][c.key(0)][3] == f.block(c, 0), "and how clean it is")
 	var d := f.block(c, 0)
 	d.fill(0)
-	guest.say("facts", Party._pack([["sweep.streets", c.key(0), [70, c.kind, Array(c.stays), d]]]))
+	guest.say("facts", Party._pack([["sweep.streets", c.key(0), [70, c.kind, Array(c.stays), d, c.part]]]))
 	ok(await until(func() -> bool: return c.work[0] == 70), "what they sweep is swept here")
 	ok(c.cells[0] == 0 and c.cells[2] == 0, "and as clean as they left it")
 	# Somebody else's street, which this player has no job in.
 	var e := int(g.main.world.net.edges.find_custom(func(q: Dictionary) -> bool: return q.cls == "local" and float(q.len) > 150.0 and float(q.len) < 160.0))
 	var o := DirtField.new(f.index).lay(e, 0, "leaves")
-	guest.say("facts", Party._pack([["sweep.streets", Vector2i(e * 2, 0), [3, "leaves", [], o.cells.slice(0, DirtField.BLOCK * DirtField.M * 2)]]]))
+	guest.say("facts", Party._pack([["sweep.streets", Vector2i(e * 2, 0), [3, "leaves", [], o.cells.slice(0, DirtField.BLOCK * DirtField.M * 2), Vector2.ZERO]]]))
 	ok(await until(func() -> bool: return f.curbs.has(Vector2i(e, 0))), "their street is dirty here too")
 	ok(not f.curbs[Vector2i(e, 0)].mine and g.sweep.route.jobs.size() < f.curbs.size(), "and is theirs")
 	guest.say("facts", Party._pack([["sweep.streets", Vector2i(e * 2, 0), null]]))

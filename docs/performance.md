@@ -113,6 +113,10 @@ Pictures inside the picture cost their surroundings again each time they are dra
 | The platform cameras on the metro driver's desk | 5 a second, while the train stands in a station | 790 |
 | The camera at the back of a garbage truck | 15 to 24 a second, from the driver's seat | about 500 |
 
+The two places of the street sweeping trade were measured on their own, at Low, after the tables above were taken: `sweeper`
+1,045 draws, 2.2 M triangles and 1.7 ms of script, `flood` 938 draws and 1.5 M triangles. The truck in them is 23 draws from its
+seat and 68 from outside.
+
 What was looked at and costs little: the inside of a cab is three draws, only for the vehicle the player sits in. The signs
 and cones of a work zone share their shapes. A hopper being packed, with up to 50 torn pieces in it, adds about 100 draws for
 the shadows of the pieces, at High and above only.
@@ -168,7 +172,7 @@ godot --path game -- --auto=perf --quality=0
 node tools/perf.mjs low
 ```
 
-It visits twenty-three places, each with its own hour, weather and seed, waits for everything to be there and watches for
+It visits twenty-five places, each with its own hour, weather and seed, waits for everything to be there and watches for
 ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `medium` and `high` are the labels unless
 `--label=` says otherwise. A run takes about eight minutes, longer on High. `--quick=1` does three places in about one.
 
