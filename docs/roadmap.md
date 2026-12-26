@@ -20,6 +20,7 @@ There is no release yet. `next` is where work comes together, and `main` follows
 - **Memory.** Video memory stays within its budget on a round of the buildings, and ends a little over it on Low and High after a
   dozen trades in one game. Whether 8 GB of memory is enough on Low has not been tried.
   [performance.md](performance.md) has the numbers.
+- **A standing bus can be nudged along, and a stop-sign corner can lock.** Seen only on the long detour trip, about two runs in ten: a car going round a bus at its stop pushes it past the sign, or a pickup beside the bus and an oncoming car stand nose to nose. `bus-city-detour` plays that trip and stays out of the suite until both are fixed.
 - **Cars drive through some obstacles** other than the ones they are told of. At a busy junction two of them can still brush
   past each other now and then, most often a bus or a truck that turns.
 - **A call left half done starts over** for the firefighter, and for everybody but the host while playing
