@@ -535,5 +535,5 @@ static func far() -> ArrayMesh:
 		s.span(Vector3(-0.70, 2.18, 3.09), Vector3(0.70, 2.27, 3.13), "black", 0.0)
 		s.span(Vector3(-1.10, 0.04, HEAD_Z - 0.36), Vector3(1.10, 0.24, HEAD_Z + 0.36), "black", 0.0)
 		for k: float in [-1.0, 1.0]:
-			s.rod(Vector3(k * 0.93, 0.20, HEAD_Z), Vector3(k * 0.93, 1.16, 0.40), 0.15, "black", 8)
+			s.rod(Vector3(k * 0.93, 0.20, HEAD_Z), Vector3(k * 0.93, 1.16, 0.40), 0.15, "black", 6)
 			s.turned(Vector3(k * BROOM.x * 0.88, 0.05, BROOM.z), Vector3.UP, [Vector2(0.52, 0.0), Vector2(0.38, 0.28), Vector2(0.0, 0.30)], "#4b463d:0.8", 10, true))

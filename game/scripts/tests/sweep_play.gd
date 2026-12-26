@@ -357,6 +357,7 @@ func follow() -> void:
 
 func sweep_day() -> void:
 	await _swap()
+	await _get_out()
 	kind = "day"
 	var y := c.truck
 	y.get_in(p)
@@ -568,6 +569,65 @@ func sweep_vac_look() -> void:
 	await wait(9.0)
 	await eye.call("tip", Vector3(7.0, 2.8, 9.0), Vector3(0, 2.0, 2.2), 50.0)
 	c.give_up()
+
+
+## Out of the truck and never into a car: at the door if that is free, or further back, or on the other side.
+func _get_out() -> void:
+	c._rng.seed = 4
+	c.take(c.make("route"))
+	await c.go_to(c.active)
+	var y := c.truck
+	if y.driver == null:
+		y.get_in(p)
+	var tr: Traffic = game.main.traffic
+	var had := tr.cars.duplicate()
+	var door := Vector3(-1.75, 0, float(TrashModels.places(RoadTruck.P).front) + 0.6)
+	# Cars that are only there for as long as it is asked, so that none of them is driven anywhere.
+	var with := func(l: Array) -> Vector3:
+		tr.cars.clear()
+		for q: Array in l:
+			var car := Traffic.Car.new()
+			car.pos = y.to_global(q[0])
+			car.dir = (y.global_basis * (q[1] as Vector3)).normalized()
+			car.length = q[2]
+			car.v = q[3]
+			tr.cars.append(car)
+		var at := y.foot_at(door)
+		tr.cars.assign(had)
+		return y.to_local(at) if at != Vector3.INF else at
+	await t.get_tree().physics_frame
+	var at: Vector3 = with.call([])
+	t.ok(absf(at.x - door.x) < 0.2 and absf(at.z - door.z) < 0.2, "with nobody about it is at the door: %s" % at)
+	at = with.call([[Vector3(-2.7, 0, -2.0), Vector3.FORWARD, 4.7, 1.0]])
+	t.ok(at.x < 0.0 and at.z > 0.5 and at.z < 4.0, "beside a car at the door it is further back: %s" % at)
+	at = with.call([[Vector3(-2.7, 0, 9.0), Vector3.FORWARD, 4.7, 8.0]])
+	t.ok(at.x > 1.0, "in the path of a car that is about to squeeze by it is the other side: %s" % at)
+	at = with.call([[Vector3(-3.0, 0, 0.0), Vector3.BACK, 11.8, 0.0]])
+	t.ok(at.x > 1.0, "and so it is with a bus all along it: %s" % at)
+	at = with.call([[Vector3(-4.6, 0, 9.0), Vector3.FORWARD, 4.7, 12.0]])
+	t.ok(at.x < 0.0 and absf(at.z - door.z) < 0.2, "a car in the next lane changes nothing: %s" % at)
+	at = with.call([[Vector3(-2.7, 0, 0.0), Vector3.FORWARD, 11.8, 1.0], [Vector3(2.7, 0, 0.0), Vector3.FORWARD, 11.8, 1.0]])
+	t.ok(at == Vector3.INF, "with cars on both sides nobody gets out")
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.3, 2.4, 3.0)
+	cs.shape = box
+	wall.add_child(cs)
+	game.main.add_child(wall)
+	wall.global_transform = y.global_transform * Transform3D(Basis.IDENTITY, Vector3(-1.75, 1.2, door.z))
+	await t.get_tree().physics_frame
+	await t.get_tree().physics_frame
+	at = with.call([])
+	t.ok(at.x < 0.0 and at.z - door.z > 1.6, "past a wall at the door: %s" % at)
+	wall.queue_free()
+	await t.frames(2)
+	y.speed = 0.0
+	y.get_out()
+	t.ok(p.truck == null and y.driver == null, "and then the player is out")
+	c.give_up()
+	await t.frames(2)
 
 
 ## The truck from all sides: standing, at work, tipping, at night. For the eye: `sweep_look`.

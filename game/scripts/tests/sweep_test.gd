@@ -223,9 +223,9 @@ func _vac() -> void:
 			for i in n.mesh.get_surface_count():
 				var a := n.mesh.surface_get_arrays(i)
 				tris += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
-	print("  vacuum truck: %d triangles in %d meshes" % [tris, meshes])
+	print("  vacuum truck: %d triangles in %d meshes, %d from far away (the sweeper %d)" % [tris, meshes, VacBody.far().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3, SweepBody.far().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3])
 	check(tris < 90000 and meshes <= 60, "the vacuum truck keeps to what a vehicle may cost: %d triangles, %d meshes" % [tris, meshes])
-	check(VacBody.far().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3 < 1100, "and is plain from far away: %d" % (VacBody.far().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3))
+	check(VacBody.far().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3 < 1000 and SweepBody.far().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3 < 1000, "and is plain from far away, as the sweeper is: %d" % (VacBody.far().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3))
 	check(y.rested() and y.stowed() and y.tank == VacTruck.CLEAN, "it comes out with the boom in its rest and full of water")
 	# Whoever holds the tube stands ahead at the curb, behind it, or on the other side of the street.
 	for at: Vector3 in [Vector3(1.6, 1.4, -7.2), Vector3(3.5, 1.4, 1.0), Vector3(1.8, 1.4, 6.0), Vector3(-3.0, 1.4, -6.0)]:

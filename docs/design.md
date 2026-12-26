@@ -234,6 +234,9 @@ the place of the sweeper when such a job is taken, each keeps what is in its tan
 Its boom follows the tube in the player's hands, always round over the curb, and it does not drive until the boom is back in its
 rest. The last drain of a row has its pipe blocked as well, which takes the jetting hose and water.
 
+**Getting out.** `Truck.foot_at()` finds the nearest free ground beside the door: the driver's side first, then farther back, then
+the other side. It takes no place in a wall, in a car or where one will be within two seconds. With no room at all the driver stays in.
+
 **Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
 a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
 it, a little before the call, and keeps the city's own engines away. The sprinklers are the ones the life safety technician

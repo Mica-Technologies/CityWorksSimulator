@@ -364,8 +364,12 @@ func built() -> bool:
 func pack_job() -> Dictionary:
 	if route == null:
 		return {}
+	var how := Unfinished.props(truck, ["load_", "tank", "dusty", "trail", "against", "swept", "picked", "brooms", "head", "fan", "water"])
+	# The hose is back on its hook when this is taken up again, and there it is switched off.
+	if storm.held == "hose":
+		how.fan = false
 	return {"job": Unfinished.slim(active), "city": {}, "curbs": work.field.kept(),
-		"truck": Unfinished.props(truck, ["load_", "tank", "dusty", "trail", "against", "swept", "picked", "brooms", "head", "fan", "water"]),
+		"truck": how,
 		"piles": _piles.map(func(q: Array) -> Array: return [q[0].global_position, q[1]])}
 
 
