@@ -718,6 +718,7 @@ func _judge(s: Dictionary) -> void:
 	if litter(s.at + s.t * float(s.get("slid", 0.0)), 9.0).any(func(i: TrashItem) -> bool: return i.stop == s):
 		return
 	s.done = true
+	s.missed = false                   # they went back for it
 	stop_done.emit(s)
 
 
