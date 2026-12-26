@@ -439,6 +439,10 @@ func _set_the_scene() -> void:
 		carried += 1
 		active.info.rode = int(active.info.get("rode", 0)) + 1)
 	riders.spoke.connect(func(text: String) -> void: panel.say(text))
+	riders.caught.connect(func(_r: Passenger) -> void:
+		active.info.held = true
+		panel.say("Oh, thank you so much for waiting!"))
+	riders.alighted.connect(_goodbye)
 	riders.unhelped.connect(func(need: String) -> void: blame(8 if need == "ramp" else 4, "Left somebody without the ramp" if need == "ramp" else "Did not lower the step for somebody who asked"))
 	bus.rig.sign_(active.route, active.to)
 	if active.kind == "breakdown":
@@ -843,9 +847,26 @@ func progress() -> float:
 		return 0.0
 	var i := sheet.next
 	var d: float = sheet.list[i].d
-	var p: Vector3 = net.stops[int(sheet.list[i].stop)].p
-	var to := Vector2(p.x - bus.global_position.x, p.z - bus.global_position.z).length()
+	var to := to_stop()
 	return maxf(d - to, sheet.list[i - 1].d if i > 0 else -to)
+
+
+## Metres to the next stop, by the way the bus goes there: round a corner or a closed street it is farther than it looks.
+func to_stop() -> float:
+	var s := next_stop()
+	var straight := Vector2(s.p.x - bus.global_position.x, s.p.z - bus.global_position.z).length()
+	if watch.lane == null:
+		return straight
+	var far := watch.left
+	var goal := TransitNet.key([s.e, s.dir])
+	for k in path.size():
+		if TransitNet.key(path[k]) == goal:
+			if k == 0:
+				return straight
+			return maxf(straight, far + (float(s.s) if s.dir == 0 else net.edge_length(s.e) - float(s.s)))
+		if k > 0:
+			far += net.edge_length(path[k][0])
+	return straight
 
 
 func behind() -> float:
@@ -865,6 +886,19 @@ func _ask() -> void:
 	l.site.tsp_seen[int(l.ap.phase)] = 1.5
 	active.info.asking = true
 	deed("priority")
+
+
+## Now and then somebody who gets off by the front says so.
+func _goodbye(r: Passenger) -> void:
+	if r.who % 3 == 0 and riders.asking == null and bus.to_local(r.global_position).z < bus.rig.front_door().z + 1.5:
+		panel.say(["Thanks, driver!", "Have a good one!", "Thank you. Drive safe!"][r.who / 3 % 3])
+
+
+## Whether the bus may go by the next stop: nobody waits there, nobody has rung, and it is no timepoint.
+func may_pass() -> bool:
+	if sheet == null or sheet.finished() or sheet.here() or sheet.next == 0 or sheet.next == sheet.list.size() - 1 or sheet.current().timepoint:
+		return false
+	return riders.waiting(sheet.next).is_empty() and riders.due_off(sheet.next).is_empty()
 
 
 ## The next stop is called out once the bus is on its way to it, when somebody is aboard to hear it.
@@ -1013,6 +1047,9 @@ func _craft(notes: Array) -> int:
 	var saves := int(i.get("saves", 0))
 	if saves > 0:
 		notes.append([0, "Stopped hard for somebody else's mistake %s. That doesn't count against you" % ("once" if saves == 1 else "%d times" % saves)])
+	if i.get("held", false):
+		notes.append([2, "Waited for somebody who was running for the bus"])
+		n += 2
 	var rode := int(i.get("rode", 0))
 	if rode > 0:
 		notes.append([0, "Carried %d %s" % [rode, "rider" if rode == 1 else "riders"]])

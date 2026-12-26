@@ -42,6 +42,8 @@ func _ready() -> void:
 	if net:
 		_ride()
 		_signs()
+		_runs()
+		_how_far()
 		# A body moves by the length of a physics step only inside one.
 		await get_tree().physics_frame
 		_drive()
@@ -525,6 +527,79 @@ func _ride() -> void:
 	b.driver.free()
 	b.driver = null
 	b.queue_free()
+
+
+## Somebody runs for the bus: aboard when it waits, and nobody's fault when it does not.
+func _runs() -> void:
+	for waits: bool in [true, false]:
+		var b := _bus("forty")
+		var s := RunSheet.of(net, net.route("1"), 0, 0, 6)
+		var p := BusRiders.new()
+		p.bus = b
+		p.net = net
+		p.sheet = s
+		p.plan = s.list.map(func(_x: Dictionary) -> Array: return [])
+		p._runner = 1
+		add_child(p)
+		p.set_process(false)
+		var got := {"caught": 0, "said": ""}
+		p.caught.connect(func(_x: Passenger) -> void: got.caught += 1)
+		p.spoke.connect(func(text: String) -> void: got.said += text)
+		s.arrive(0.0, 0.2)
+		s.depart(10.0)
+		var stop: Dictionary = net.stops[s.list[1].stop]
+		var d := b.rig.front_door()
+		b.put(stop.p - stop.h.cross(Vector3.UP) * (BusRig.W + 0.2) + stop.h * (d.z - 0.5), stop.h)
+		b.speed = 0.0
+		b.sys.press("front")
+		var t := 0.0
+		while t < 40.0 and not (waits and t > 6.0 and p.settled(1)) and not (not waits and t > 6.0):
+			b.sys.tick(STEP)
+			p.tick(STEP)
+			t += STEP
+			if t > 4.0 and t < 4.3:
+				p.settled(1)
+		check(got.said.contains("Hold the bus"), "somebody comes running, and calls out")
+		if waits:
+			check(got.caught == 1 and t < 25.0, "and is aboard after %.0f s" % t)
+		else:
+			check(not p.settled(1) and p.leave_stop(1) == [0, 0], "a bus that does not wait has left nobody who stood there")
+		p.queue_free()
+		b.driver.free()
+		b.driver = null
+		b.queue_free()
+
+
+## How late the bus is goes by the way it drives, not by how the crow flies.
+func _how_far() -> void:
+	var worst := 0.0
+	var corners := 0
+	for r: Dictionary in net.routes:
+		var q: Dictionary = r.dirs[0]
+		var c := BusTrade.new()
+		c.net = net
+		c.bus = _bus("forty")
+		c.sheet = RunSheet.of(net, r, 0)
+		c.watch = BusWatch.new()
+		c.watch.bus = c.bus
+		for i in range(1, c.sheet.list.size()):
+			var from: Dictionary = net.stops[int(c.sheet.list[i - 1].stop)]
+			c.path = c.trip_legs(q, i - 1, i)
+			if c.path.size() < 2:
+				continue
+			c.sheet.next = i
+			c.bus.put(from.p, from.h)
+			c.watch.lane = Traffic.Lane.new()
+			c.watch.left = net.edge_length(from.e) - float(from.s) if from.dir == 0 else float(from.s)
+			var off := absf(c.progress() - float(c.sheet.list[i - 1].d))
+			corners += 1
+			worst = maxf(worst, off)
+		c.bus.driver.free()
+		c.bus.driver = null
+		c.bus.queue_free()
+		c.free()
+	print("  from stop to stop over %d stretches the way is known within %.0f m" % [corners, worst])
+	check(corners > 20 and worst < 40.0, "the bus knows how far it has come, also round corners: %.0f m out at worst" % worst)
 
 
 ## Rain at the stops, how people pay, what is called out, and the signs of a detour.

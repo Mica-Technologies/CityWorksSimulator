@@ -6,6 +6,7 @@ extends Node3D
 enum { WAITING, BOARDING, PAYING, ASKING, FINDING, RIDING, LEAVING, GONE }
 
 const PACE := 1.15
+const RUN := 3.1                    # after a bus that is about to go
 
 var who := 0                        # the number they are made from
 var human: Human
@@ -21,6 +22,8 @@ var pause := 0.0
 var patience := 0.0
 var told := false                   # they have asked for the ramp or the step
 var home := Vector3.ZERO            # where they wait
+var runs := false                   # late for the bus, and running for it
+var caught := false                 # and they made it to the door
 var dry := false                    # and that is under a roof
 var look_at_ := Vector3.FORWARD
 var _v := 0.0
@@ -84,7 +87,7 @@ func go(delta: float) -> bool:
 	if path.is_empty():
 		_v = move_toward(_v, 0.0, delta * 4.0)
 		return true
-	_v = move_toward(_v, PACE * (0.62 if need != "" else 1.0), delta * 3.0)
+	_v = move_toward(_v, (RUN if runs else PACE * (0.62 if need != "" else 1.0)), delta * 3.0)
 	var left := _v * delta
 	while left > 0.0 and not path.is_empty():
 		var d := path[0] - position
