@@ -9,6 +9,7 @@ const DROP := 470.0
 const STEP := 1.0 / 15.0
 const GAP := 2.2
 const LAWFUL := 60
+const WATCHED := 170.0                      # metres from somebody within which every driver thinks in every step
 const MOST := 240                           # cars round the player here
 const OTHERS := 240                         # and round all the others together, where theirs are not the same streets
 const OTHER := 140                          # but no more than this for one of them
@@ -52,6 +53,9 @@ class Car:
 	var route := {}                 # lane -> which of its ways, for one that has been told how to go
 	var calls: Array = []           # stops of a bus on a route: [lane, metres along], the next one first
 	var grip := 1.0                 # of its tyres: less on snow and ice
+	var lit := -1                  # the step in which its lamps were last seen to
+	var lamps := Color(0, 0, 0, 0)  # headlights, brake lights, left and right blinker
+	var skipped := false            # it did not think in the last step
 	var looked := false            # a bus that has stopped, looked and listened
 
 	func _init() -> void:
@@ -78,6 +82,8 @@ class Lane:
 	var is_left := false
 	var dets: Array = []
 	var rail: Dictionary = {}      # {x: the level crossing on it, at: where along it the track is}
+	var seen: Array[String] = ["", ""]     # what its signal showed when somebody last looked, and for a left turn
+	var seen_at: Array[float] = [-1.0, -1.0]     # and what the clock of its cabinet said then
 
 ## A stretch where one way has the lane of the other, to get round what stands in its own. Those who come wait before it.
 class Pass:
@@ -131,8 +137,14 @@ var driven: Array[Vector3] = []             # what players drive that moves, thr
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
 var _beat := 0
+var _thinking := false                      # the drivers are at it: nobody changes anything meanwhile
+var _standing := {}                         # square of CELL metres -> those of the obstacles that can be near a car in it
 var _part := 1.0                            # how far the picture is from one step to the next
-var _planned := false
+var _planned := false                       # the drivers have begun to think of the next step
+var _steps := 0                             # how many there have been, or pictures from another player's computer
+var _next := 0                              # and this one has the next turn
+var _turn := 0                              # which half of those far off may leave it this time
+var _since := STEP                          # seconds since the one who thinks now did so before
 var _ways := 0
 var _seen := 0.0
 var _look := 0.0
@@ -584,9 +596,9 @@ func _process(delta: float) -> void:
 	while _acc >= STEP:
 		_acc -= STEP
 		_step()
-	# Half a step ahead of the move, so that the work of one step is spread over two frames.
-	if _acc > STEP * 0.5 and not _planned:
-		_plan()
+	# Between two steps the drivers think, some in each frame, so that no frame has all the work of a step in it.
+	if _acc > 0.0:
+		_think_on(minf(1.0, _acc / maxf(STEP - delta, 0.001)))
 	_draw(_acc / STEP)
 	riders.draw(_acc / STEP, delta)
 
@@ -605,6 +617,7 @@ func _follow(delta: float) -> void:
 
 ## New places for them have come.
 func shown() -> void:
+	_steps += 1
 	_acc = 0.0
 
 
@@ -636,14 +649,71 @@ func settle_in() -> void:
 
 
 func _step() -> void:
-	if not _planned:
-		_plan()
+	_plan()
 	_go()
+
+
+const CELL := 40.0                           # metres, as far as a driver looks for what stands in the street
+const NOTHING: Array = []
+
+## Every obstacle in its square and in those round it, so that a driver need not look at all there are.
+func _sort_out() -> void:
+	_standing.clear()
+	for o: Array in obstacles:
+		var at: Vector3 = o[0]
+		var k := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+		for x in range(k.x - 1, k.x + 2):
+			for z in range(k.y - 1, k.y + 2):
+				var q := Vector2i(x, z)
+				if _standing.has(q):
+					_standing[q].append(o)
+				else:
+					_standing[q] = [o]
+
+
+## What the signal of a lane shows. Many ask in the same step, and it changes only as the clock of its cabinet goes on.
+func _aspect(l: Lane, left: bool) -> String:
+	if not _thinking:
+		return l.site.aspect(l.ap, left)
+	var i := int(left)
+	if l.seen_at[i] != l.site.cab.t:
+		l.seen_at[i] = l.site.cab.t
+		l.seen[i] = l.site.aspect(l.ap, left)
+	return l.seen[i]
 
 
 ## The first half of a step: who comes and goes, and what each driver wants.
 func _plan() -> void:
+	_think_on(1.0)
+
+
+## So much of it, from 0 to 1.
+func _think_on(part: float) -> void:
+	if not _planned:
+		_begin()
+	var upto := ceili(cars.size() * part)
+	_thinking = true
+	while _next < upto:
+		var c := cars[_next]
+		_next += 1
+		# Far from everybody each thinks every other time, half of them in one step and half in the next.
+		_since = STEP
+		if c.beacon or c.run >= 0.0 or c.trouble > 0.0 or rules.has(c.lane) or foci.gap(c.pos, focus) < WATCHED:
+			c.skipped = false
+		elif c.uid & 1 == _turn and not c.skipped:
+			c.skipped = true
+			continue
+		elif c.skipped:
+			c.skipped = false
+			_since = STEP * 2.0
+		_think(c)
+	_thinking = false
+
+
+func _begin() -> void:
 	_planned = true
+	_next = 0
+	_turn ^= 1
 	_leave()
 	if _count() < wanted():
 		for i in 2:
@@ -653,8 +723,7 @@ func _plan() -> void:
 			for i in 8 if o.fresh > 0.0 else 2:
 				_spawn(0.0 if o.fresh > 0.0 else 150.0, o)
 		o.fresh -= STEP
-	for c in cars:
-		_think(c)
+	_sort_out()
 
 
 ## Those that are far from everybody go. Three times a second is soon enough to see it.
@@ -670,6 +739,7 @@ func _leave() -> void:
 ## The second half: everybody moves.
 func _go() -> void:
 	_planned = false
+	_steps += 1
 	if not passes.is_empty():
 		_passes()
 	if not _tails.is_empty():
@@ -933,7 +1003,7 @@ func _think(c: Car) -> void:
 				elif left + 2.0 < gap:
 					gap = left + 2.0
 					lead_v = 0.0
-		if c.beacon and l.site != null and l.length - c.s < 60.0 and l.site.aspect(l.ap) not in ["G", "GA"]:
+		if c.beacon and l.site != null and l.length - c.s < 60.0 and _aspect(l, false) not in ["G", "GA"]:
 			# Through a red with care: slow enough to stop for whoever has not heard.
 			top = minf(top, sqrt(16.0 + 2.0 * 1.6 * (l.length - c.s)))
 		if not c.calls.is_empty():
@@ -1078,7 +1148,7 @@ func _think(c: Car) -> void:
 	c.held = false
 	var bump := 99.0                     # to what it would drive into if it rolled on straight
 	var stays := PackedVector3Array()    # how far to the side each is, its radius, and how far ahead
-	for o: Array in obstacles:
+	for o: Array in _standing.get(Vector2i(floori(c.pos.x / CELL), floori(c.pos.z / CELL)), NOTHING):
 		var to: Vector3 = o[0] - c.pos
 		var obstacle_r: float = o[1]
 		if o.size() > 3 and o[3] == c:
@@ -1532,7 +1602,7 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 		if said != "":
 			return _directed(c, l, w, left, brake, off, said)
 	if l.site != null and not l.ap.is_empty():
-		var see := l.site.aspect(l.ap, w.mv == "L" and l.is_left)
+		var see := _aspect(l, w.mv == "L" and l.is_left)
 		if see in ["G", "FY", "Y"] and w.mv == "L" and left < 3.0 and c.stopped > 2.0:
 			c.owed = 2.0
 		match see:
@@ -1558,15 +1628,15 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 				# Caught ahead of the cones, with the lane closed behind: waved on when there is a gap.
 				if closed.has(l.id) and c.s > closed[l.id] + 20.0 and left < 40.0:
 					if c.v < 0.3:
-						c.waited += STEP
+						c.waited += _since
 					return c.waited < 2.0 or _anyone(l, w) or _blocked(c, w, false)
 				if c.owed > 0.0:
-					c.owed -= STEP
+					c.owed -= _since
 					return _coming(c, l, w)
 				# Right on red after a stop, through a gap.
 				if w.mv == "R" and left < 2.5 and not l.ap.get("ntor", false) and l.site.ctl.prog.in_use[int(l.ap.phase)]:
 					if c.v < 0.3:
-						c.waited += STEP
+						c.waited += _since
 					return c.waited < 1.5 or _yield(c, l, w, left)
 				return true
 			"FYB":
@@ -1581,7 +1651,7 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 		if left > 3.0 and c.waited == 0.0:
 			return true
 		if c.v < 0.3:
-			c.waited += STEP
+			c.waited += _since
 		return c.waited < 1.0 or _full(w, c) or _yield(c, l, w, left)
 	# Nobody stops across a corner that others want to turn at.
 	if left < 25.0 and net.nodes[l.to].legs.size() > 2 and _full(w, c):
@@ -1607,7 +1677,7 @@ func _started(c: Car, l: Lane, w: Dictionary) -> bool:
 func _directed(c: Car, l: Lane, w: Dictionary, left: float, brake: float, off: Officer, said: String) -> bool:
 	if said == Officer.STOP or said == Officer.HOLD and w.mv == "L":
 		if c.owed > 0.0:
-			c.owed -= STEP
+			c.owed -= _since
 			return _coming(c, l, w)
 		return left >= brake or c.v <= 3.0
 	if w.mv == "L" and left < 3.0 and c.stopped > 2.0:
@@ -1627,7 +1697,7 @@ func _shown(o: Lane) -> String:
 		var said: String = officers[o.to].word(o)
 		if said != "":
 			return "R" if said == Officer.STOP or said == Officer.HOLD and o.is_left else "G"
-	return o.site.aspect(o.ap, o.is_left)
+	return _aspect(o, o.is_left)
 
 
 ## On the yellow, for the left turn that has waited at the line all through the green: anybody still in its
@@ -1742,7 +1812,7 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 	if left > 3.0 and c.waited == 0.0:
 		return true
 	if c.v < 0.3:
-		c.waited += STEP
+		c.waited += _since
 	if c.waited < 1.2 or _blocked(c, w, false):
 		return true
 	for id: int in _into[l.to]:
@@ -1763,7 +1833,7 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if a.waited > c.waited and c.waited < 12.0 and a.want >= 0 and _cross(w, o.next[a.want]):
 			return true
 		# One street may be flashing yellow and need not stop.
-		if o.site and o.site.aspect(o.ap, false) == "FYB" and a.stopped < 8.0 and o.length - a.s < a.v * 5.0 + 6.0 and a.want >= 0 and _cross(w, o.next[a.want]):
+		if o.site and _aspect(o, false) == "FYB" and a.stopped < 8.0 and o.length - a.s < a.v * 5.0 + 6.0 and a.want >= 0 and _cross(w, o.next[a.want]):
 			return true
 	return false
 
@@ -1778,7 +1848,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if not _player_sets_off(l, w):
 			c.polite = 0.0
 		elif c.polite < 5.0:
-			c.polite += STEP
+			c.polite += _since
 			return true
 	for id: int in _into[l.to]:
 		if id == c.lane:
@@ -2321,50 +2391,71 @@ const IDLE := 120.0         # seconds of free road that a player at a line may l
 const FORGOTTEN := 120.0    # seconds at a red light after which a player is given a green in any case
 const SHOWN := DROP + 60.0
 
+## Its brake lights and blinkers, which change with what its driver does and not from one picture to the next.
+func _light(c: Car) -> void:
+	var turn := ""
+	var off := false
+	if not c.link.is_empty():
+		off = c.link.has("off")
+		turn = c.link.mv if not off else ""
+	elif c.want >= 0:
+		var l := lane(c.lane)
+		if l.length - c.s < 55.0 and c.want < l.next.size():
+			turn = l.next[c.want].mv
+	c.lamps.g = 1.0 if (c.acc < -0.6 or c.v < 0.2) and not off else 0.0
+	c.lamps.b = 1.0 if turn == "L" or c.trouble > 0.0 else 0.0
+	c.lamps.a = 1.0 if turn == "R" or c.trouble > 0.0 else 0.0
+
+
 func _draw(f: float) -> void:
 	_part = f
 	_view.begin(focus)
 	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
-	var close: Array = []
+	# Those within 90 metres: how far, so that they can be put in order, and then where each stands.
+	var order := PackedVector2Array()
+	var near: Array[Car] = []
+	var stand: Array[Transform3D] = []
 	for c in cars:
 		var p := c.old_pos.lerp(c.pos, f)
 		var far := p.distance_squared_to(focus)
 		# Round somebody else, or where nobody here could see it.
-		if far > SHOWN * SHOWN or far > 8100.0 and not _view.seen(p):
+		if far > 8100.0 and (far > SHOWN * SHOWN or not _view.seen(p)):
 			continue
-		var b := Basis.looking_at(c.old_dir.lerp(c.dir, f), Vector3.UP)
-		var turn := ""
-		if not c.link.is_empty():
-			turn = c.link.mv if not c.link.has("off") else ""
-		elif c.want >= 0:
-			var l := lane(c.lane)
-			if l.length - c.s < 55.0 and c.want < l.next.size():
-				turn = l.next[c.want].mv
-		_view.add(c.kind, Transform3D(b, p), c.paint, Color(1.0 if dark else 0.0, 1.0 if (c.acc < -0.6 or c.v < 0.2) and not c.link.has("off") else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
+		var at := Transform3D(Basis.looking_at(c.old_dir.lerp(c.dir, f), Vector3.UP), p)
+		if c.lit != _steps:
+			c.lit = _steps
+			_light(c)
+		c.lamps.r = 1.0 if dark else 0.0
+		_view.add(c.kind, at, c.paint, c.lamps)
 		if far < 8100.0:
-			close.append([far, c, p, b])
+			order.append(Vector2(far, near.size()))
+			near.append(c)
+			stand.append(at)
 	_view.finish()
-	close.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	order.sort()
 	for i in _boxes.size():
 		var bx := _boxes[i]
-		if i < close.size() and close[i][0] < 2500.0:
-			var c: Car = close[i][1]
+		if i < order.size() and order[i].x < 2500.0:
+			var c := near[int(order[i].y)]
+			var at := stand[int(order[i].y)]
 			# Its size only when that changes: the physics makes the box anew each time.
 			var size := Vector3(1.9 if c.length < 6.5 else 2.4, 1.5 if c.length < 6.5 else 2.8, c.length)
 			var box: BoxShape3D = _shapes[i]
 			if box.size != size:
 				box.size = size
-			bx.transform = Transform3D(close[i][3], close[i][2] + Vector3(0, 0.95, 0))
+			bx.transform = Transform3D(at.basis, at.origin + Vector3(0, 0.95, 0))
 			# One that has just come from another car waits a moment, for the same reason.
 			bx.collision_layer = 2 if bx.has_meta("car") and bx.get_meta("car") == c else 0
 			bx.set_meta("car", c)
 		else:
-			bx.collision_layer = 0
-			bx.set_meta("car", null)
-			bx.position = Vector3(0, -500.0 - i * 5.0, 0)
+			if bx.collision_layer != 0 or bx.has_meta("car"):
+				bx.collision_layer = 0
+				bx.set_meta("car", null)
+				bx.position = Vector3(0, -500.0 - i * 5.0, 0)
 	for i in _beams.size():
 		var l := _beams[i]
-		l.visible = dark and i < close.size()
+		l.visible = dark and i < order.size()
 		if l.visible:
-			var c: Car = close[i][1]
-			l.transform = Transform3D(close[i][3] * Basis(Vector3.RIGHT, -0.05), close[i][2] + Vector3(0, 0.7, 0) + c.dir * (c.length * 0.5 + 0.1))
+			var c := near[int(order[i].y)]
+			var at := stand[int(order[i].y)]
+			l.transform = Transform3D(at.basis * Basis(Vector3.RIGHT, -0.05), at.origin + Vector3(0, 0.7, 0) + c.dir * (c.length * 0.5 + 0.1))
