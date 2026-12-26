@@ -31,9 +31,9 @@ tests have passed.
   can get by. `bus-city-detour` plays that trip and stays out of the suite until it is fixed.
 - **Cars drive through some obstacles** other than the ones they are told of. At a busy junction two of them can still brush
   past each other now and then, most often a bus or a truck that turns.
-- **A call left half done starts over** for the firefighter, and for everybody but the host while playing
-  together. The dispatcher's open calls aren't kept at all. Two moments start over in other trades too: a load that is
-  burning in a garbage truck, and a crash whose cars are still sliding when the police officer leaves.
+- **A call left half done starts over** for everybody but the host while playing together. Two moments start over when
+  playing alone too: a load that is burning in a garbage truck, and a crash whose cars are still sliding when the police
+  officer leaves.
 
 ## Not tried yet
 

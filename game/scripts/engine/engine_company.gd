@@ -39,6 +39,8 @@ var _burn: AudioStreamPlayer3D
 var _fan: Node3D
 var _last_reset := Callable()
 var _trail := Vector3.INF
+var _fresh := {}                     # the building as it was when the trouble began
+var _shell: Traffic.Car              # what burns in the road
 var _wrong := []
 var _answered := {}                  # buildings that a player's engine has a call at, this one's or another's
 
@@ -726,11 +728,40 @@ func _plant() -> void:
 		if text.begins_with("RESET") and not active.is_empty():
 			blame(10, "Reset an alarm system that had operated")
 	p.system.event_logged.connect(_last_reset)
+	same_dice("trouble")
 	match active.kind:
 		"room_fire": _light(p)
 		"false_alarm": _ring_out(p)
 		"pipe": _break_pipe(p)
 		"medical": _somebody(_quiet_room(p), Vector3.INF, false)
+	_fresh = Kept.take(p)
+
+
+# ---------------------------------------------------------------- a run half done
+
+func built() -> bool:
+	return set_up()
+
+
+func pack_job() -> Dictionary:
+	return EngineKept.pack(self)
+
+
+func unpack_job(d: Dictionary) -> bool:
+	var planted := info().has("planted")
+	super(d)
+	if planted:
+		info().planted = true
+	info().get_or_add("people", [])
+	EngineKept.unpack(self, d)
+	return true
+
+
+func unpack_far(d: Dictionary) -> bool:
+	super(d)
+	info().get_or_add("people", [])
+	EngineKept.near_to_hand(self, d)
+	return true
 
 
 func _way_to(p: Premises.Place, at: Vector3) -> float:
@@ -933,8 +964,16 @@ func _scene() -> void:
 	l = l.slice(0, 4)
 	i.near_hydrants = l
 	if not l.is_empty() and l.size() > 1 and active.kind == "room_fire" and (i.get("dead", _rng.randf() < 0.3)):
-		net().hyd_shut[l[0]] = true
 		i.planted_dead = l[0]
+	_lay_out()
+
+
+## What stands at the scene: the hydrants to be used, and what has happened in the street.
+func _lay_out() -> void:
+	var i := info()
+	var l: Array = i.near_hydrants
+	if i.has("planted_dead"):
+		net().hyd_shut[i.planted_dead] = true
 	for k in l.size():
 		var h: int = l[k]
 		_hydrants["hyd%d" % k] = h
@@ -1032,6 +1071,10 @@ func _set_fan() -> void:
 	if not out():
 		blame(8, "Blew air in before the fire was knocked down")
 	deed("fan")
+	_stand_fan()
+
+
+func _stand_fan() -> void:
 	_fan = Node3D.new()
 	var k := Solid.new()
 	k.turned(Vector3(0, 0.38, 0), Vector3.BACK, [Vector2(0.34, -0.12), Vector2(0.36, 0.0), Vector2(0.34, 0.12), Vector2(0.31, 0.12), Vector2(0.31, -0.12), Vector2(0.34, -0.12)], "red", 28)
@@ -1173,6 +1216,10 @@ func lux(a: Vector3, d: Vector3) -> String:
 	for w: Dictionary in info().people:
 		if w.state == "down" and is_instance_valid(w.node) and Geometry3D.get_closest_point_to_segment(w.node.global_position + Vector3.UP * 0.3, a, at).distance_to(w.node.global_position + Vector3.UP * 0.3) < 0.9:
 			return "Somebody is there"
+	# The room they stand in has been looked at too, when the view goes out through its door.
+	var here := s.room_at(a)
+	if here >= 0 and a.distance_to(at) > 1.5:
+		info().tic[here] = true
 	var ri := s.room_at(at)
 	if ri < 0:
 		return _degrees(c)
@@ -1193,8 +1240,10 @@ static func _degrees(c: float) -> String:
 
 func _burn_car() -> void:
 	var i := info()
+	same_dice("car")
 	car = CarFire.new()
 	var c := Traffic.Car.new()
+	_shell = c
 	c.kind = ["sedan", "suv", "sedan"][_rng.randi() % 3]
 	c.length = Vehicles.LENGTH[c.kind]
 	c.paint = Color(0.055, 0.050, 0.048)   # scorched before anybody got here
@@ -1230,10 +1279,7 @@ func _burn_car() -> void:
 			return
 		car.hood = true
 		deed("hood")
-		_hood_up(c)
-		# Out of the way of what is under it.
-		(things.hood as Usable).collision_layer = 0
-		(things.under as Usable).collision_layer = Usable.LAYER
+		_open_hood()
 		_noise(hood, "crash"), func() -> String: return "Force the hood" if Kit.tool == "keys" and not car.hood else "", 2.0)
 	_use("bystander", _drop(active.at - (i.dir as Vector3) * 11.0 + side * 3.2) + Vector3(0, 1.1, 0), Vector3(0.7, 1.7, 0.7), "The driver", func() -> void:
 		deed("asked")
@@ -1248,6 +1294,13 @@ func _burn_car() -> void:
 	(things.under as Usable).collision_layer = 0
 	for u: Usable in [things.hood, things.under]:
 		u.rotation.y = atan2((i.dir as Vector3).x, (i.dir as Vector3).z)
+
+
+func _open_hood() -> void:
+	_hood_up(_shell)
+	# Out of the way of what is under it.
+	(things.hood as Usable).collision_layer = 0
+	(things.under as Usable).collision_layer = Usable.LAYER
 
 
 ## The hood stands open on its hinges, with what is left of the engine under it.
@@ -1307,29 +1360,38 @@ func _tape(q: int, at: Vector3) -> void:
 	if not i.get("tape", false) or i.get_or_add("tapes", {}).has(q):
 		return
 	i.tapes[q] = at
+	_post(q, at)
+	if i.tapes.size() == 3:
+		_ribbon()
+		deed("taped")
+
+
+func _post(q: int, at: Vector3) -> void:
 	var k := Solid.new()
 	k.rod(Vector3.ZERO, Vector3(0, 1.1, 0), 0.02, "yellow", 8)
 	k.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.16, 0.0), Vector2(0.14, 0.05), Vector2(0.0, 0.06)], "black", 16)
 	var n := Node3D.new()
 	k.node(n, 0.1)
 	_stand("post%d" % q, n, at)
-	if i.tapes.size() == 3:
-		var s := Solid.new()
-		for a in 3:
-			var from: Vector3 = i.tapes[a] - i.wire + Vector3(0, 1.0, 0)
-			var to: Vector3 = i.tapes[(a + 1) % 3] - i.wire + Vector3(0, 1.0, 0)
-			var mid := (from + to) / 2.0 - Vector3(0, 0.12, 0)
-			var side := (to - from).cross(Vector3.UP).normalized()
-			var wide := Vector3(0, 0.038, 0)
-			s.use("yellow")
-			# A flat ribbon that sags a little, with a face each way.
-			for q2: Array in [[from, mid], [mid, to]]:
-				s.quad(q2[0] - wide, q2[1] - wide, q2[1] + wide, q2[0] + wide, side)
-				s.quad(q2[1] - wide, q2[0] - wide, q2[0] + wide, q2[1] + wide, -side)
-		var m := Node3D.new()
-		s.node(m, 0.0)
-		_stand("tape", m, i.wire)
-		deed("taped")
+
+
+func _ribbon() -> void:
+	var i := info()
+	var s := Solid.new()
+	for a in 3:
+		var from: Vector3 = i.tapes[a] - i.wire + Vector3(0, 1.0, 0)
+		var to: Vector3 = i.tapes[(a + 1) % 3] - i.wire + Vector3(0, 1.0, 0)
+		var mid := (from + to) / 2.0 - Vector3(0, 0.12, 0)
+		var side := (to - from).cross(Vector3.UP).normalized()
+		var wide := Vector3(0, 0.038, 0)
+		s.use("yellow")
+		# A flat ribbon that sags a little, with a face each way.
+		for q2: Array in [[from, mid], [mid, to]]:
+			s.quad(q2[0] - wide, q2[1] - wide, q2[1] + wide, q2[0] + wide, side)
+			s.quad(q2[1] - wide, q2[0] - wide, q2[0] + wide, q2[1] + wide, -side)
+	var m := Node3D.new()
+	s.node(m, 0.0)
+	_stand("tape", m, i.wire)
 
 
 func call_power() -> void:

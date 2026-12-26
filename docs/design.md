@@ -118,11 +118,16 @@ in a socket, so the bench shows what the street did.
 **Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
 place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
 up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
+`VERSION` counts the format and goes up when an older game could not read a new save, or a new game an old one as it is;
+a key that is only added needs neither. `by` beside it is the version of the game that wrote the save, which the front page
+names when it refuses one. When calls can't be brought back, because the city was built anew or a call no longer exists,
+the player is told once they are back at work (`Keeper.CHANGED`, `Keeper.LOST`).
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got in every trade but the firefighter's and the tow truck's. A few things nobody can put back
-start the call over there too, such as a crash that is being cleared or a load that is on fire.
+is saved as far as it has got in every trade, and the dispatcher's board with every open call on it
+(`DispatchBoard.resume`). A few things nobody can put back still start the call over: a crash whose cars are sliding, or a
+garbage load that is on fire.
 The host of a company goes on with theirs; the others start over. The
 trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
 was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no

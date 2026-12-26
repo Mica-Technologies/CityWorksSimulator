@@ -197,7 +197,6 @@ Two more take pictures and test nothing: `--gear=<file>` for vehicles, people an
 | `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then. The tool runs its trip round a closed street with `--only=bus-city-detour`, by that whole name only |
 | `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
 | `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
-| `--auto=resume` for a trade whose job starts over after a save | it joins by itself once the trade has a `pack_job`. `--list` names those that are waiting |
 | everything else started with `--auto=` | needs a screen, apart from the few that say otherwise |
 
 ## Good to know
