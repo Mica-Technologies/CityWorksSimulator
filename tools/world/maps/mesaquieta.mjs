@@ -416,6 +416,8 @@ export default {
 	seed: 702, half: HALF, pack: 'ca',
 	// Plaster, tile, palms and gravel: see docs/maps.md. A build that does not know the style yet makes New England's houses.
 	style: 'southwest',
+	// Signal poles, cabinets and heads of the kind that is put up in the Southwest.
+	equipment: 'southwest',
 	makePlan, districtAt, landAt, damp, ridge, hill,
 	waters: [HARBOR, ...WASHES],
 	// The height of the water past the edge of the map, south of the harbor.
@@ -450,6 +452,16 @@ export default {
 		{ id: 'F', name: 'Foothill Substation', near: [5000, 1500] },
 		{ id: 'B', name: 'Borax Wells Substation', near: [-200, -4300] },
 	],
+	// The walled neighborhoods have their lines in the ground. The old streets of the highway town keep theirs on poles.
+	power: { desert: true, underground: ['suburb'], overhead: ['Main Street', 'Assay Street', 'Tramway Street', 'Headgate Street', ...MINING.flatMap((n) => [`${n} Street`, `${n} Avenue`])], volts: 7200 },
+	// The city's water comes down from the high desert in a main along the Old Grade, which is what `trunk` says: the streets
+	// out in the country that have one all the same. It loses its pressure in steps on the way. The big planted streets,
+	// which have the most to water, get reclaimed water for it.
+	water: {
+		hydrants: 'wet', trunk: ['Old Grade Road', 'State Highway', 'Main Street'],
+		zones: [{ name: 'Harbor', upTo: 72 }, { name: 'Mesa', upTo: 108 }, { name: 'Lower Grade', upTo: 140 }, { name: 'Upper Grade', upTo: 175 }, { name: 'High Desert' }],
+		reclaimed: ['Candela Mile', 'Moonrise Drive', 'Smoketree Road', 'Foothill Edge Road'],
+	},
 	voice: '', climate: { low: 66, high: 101 }, middle: [-1800, 1700],
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
 	// No snow and no metro. MARK: 'sweep' (flood and sweep) goes in here when its trade is in the game.
@@ -468,7 +480,7 @@ export default {
 	// Carts in the alleys of the old city, a third one for yard waste, and dumpsters behind the shops.
 	trash: { alleys: true, carts: ['trash', 'recycling', 'green'], malls: true },
 	yours: { Engine: 'Engine 4', Medic: 'Medic 1', Signal: 'Signal 1' },
-	livery: { bus: ['#f3ead6', '#2c6e73', '#d9772b'], police: ['#7a2e1d', '#e0b45a', '#2b2320'], ambulance: ['#d9572b', '#2c6e73'], engine: '#c8641e' },
+	livery: { bus: ['#f3ead6', '#2c6e73', '#d9772b'], police: ['#7a2e1d', '#e0b45a', '#2b2320'], ambulance: ['#d9572b', '#2c6e73'], engine: '#c8641e', works: ['#2c6e73', '#5a2a1c', '#f3ead6', '#d9772b'], works_words: ['CITY OF {CITY}', 'PUBLIC WORKS'], works_seal: 'mesa' },
 	signStreets: ['Main St', 'Salina Ave', 'Molino Rd', 'Candela Mile'],
 	fuel: { Cinderjack: ['#7a2e1d', '#f2b45a', '#fff1d6'], Palofuego: ['#1f4a57', '#e8a13a', '#f7ecd4'], Drywell: ['#4a3b63', '#d9cfa8', '#f6f1df'] },
 	// The ids are the ones the trades look for: see docs/maps.md. `signs` are the words on a building, in its plan's order. The city's own shops are in the old city, and the

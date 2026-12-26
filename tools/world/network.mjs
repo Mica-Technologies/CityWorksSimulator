@@ -608,7 +608,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		}
 		return p;
 	};
-	const armH = 6.0;                                   // 17 ft clear under a four-section face with its plate
+	const armH = net.pack.armH;                         // clear under a four-section face with its plate
 	const faces = (ap) => {
 		// MUTCD 11th Ed. 4D.05 to 4D.08 and 4F: two faces for the through movement at least 8 ft apart,
 		// one over each through lane; a turn lane's own face over that lane; a doghouse on the lane
