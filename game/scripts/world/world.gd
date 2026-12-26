@@ -53,7 +53,9 @@ var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
 const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0,
-	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 130.0, "scrub_rocks": 150.0}
+	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
+## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
+const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
 ## What the power company and the other crews can take down or put up.
 const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
@@ -95,7 +97,6 @@ func _beyond(m: Mesh) -> void:
 	var mi := _light_mesh(m)
 	mi.name = "Beyond"
 	mi.custom_aabb = AABB(Vector3(-half, -500.0, -half) * 4.0, Vector3(half, 1000.0, half) * 8.0)
-	mi.set_instance_shader_parameter("clear_to", far_distance - 500.0)
 	add_child(mi)
 
 
@@ -588,6 +589,18 @@ func _far_node(k: Vector2i, joined: bool) -> Node3D:
 	return _light_mesh(PackFile.joined(files)) if joined else root
 
 
+## Made anew from its numbers each time: a copy of one that is there has to ask the renderer for them, and a thread
+## that asks waits for the main one, which may be waiting for the thread.
+static func _many(mesh: Mesh, data: PackedFloat32Array) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = data.size() / 16
+	mm.buffer = data
+	return mm
+
+
 static func _light_mesh(m: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
@@ -620,17 +633,31 @@ func _near_node(k: Vector2i) -> Node3D:
 		if not _prefabs.has(name):
 			continue
 		var data: PackedFloat32Array = inst[name]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = _prefabs[name]
-		mm.instance_count = data.size() / 16
-		mm.buffer = data
+		var mm := _many(_prefabs[name], data)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		if REACH.has(name):
+		# Some things have a simpler version for the squares farther off, which takes the place of the other as a whole.
+		var plain: Mesh = _prefabs.get(name + "~far")
+		if plain != null:
+			var mm2 := _many(plain, data)
+			var off := MultiMeshInstance3D.new()
+			off.multimesh = mm2
+			off.visibility_range_begin = PLAINER[clampi(GameState.g_detail, 0, PLAINER.size() - 1)]
+			mmi.visibility_range_end = off.visibility_range_begin
+			if REACH.has(name):
+				off.visibility_range_end = REACH[name] + 140.0
+			root.add_child(off)
+			if GameState.g_detail < 2:
+				# The simple one throws the shadow of the other too: there it is hard to tell them apart.
+				var shade := MultiMeshInstance3D.new()
+				shade.multimesh = mm2
+				shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+				shade.visibility_range_end = mmi.visibility_range_end
+				root.add_child(shade)
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif REACH.has(name):
 			mmi.visibility_range_end = REACH[name] + 140.0
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if REACH[name] < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if REACH[name] < 115.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if name.begins_with("car_"):
 			mmi.name = name
 			mmi.set_meta("data", data)
@@ -775,6 +802,8 @@ func _label(l: Dictionary) -> Node3D:
 				root.scale = Vector3(1.25, 1.2, 1.0)
 		"allway":
 			SignArt.all_way(root)
+		"sign":
+			SignArt.divided(root, l)
 		"bike":
 			SignArt.bike(root, l.t)
 		"stop":

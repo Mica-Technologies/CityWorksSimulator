@@ -107,6 +107,7 @@ jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--te
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 // A small town of its own beside the city, built below: see tools/world/maps/testflat.mjs.
 const TOWN = path.join(root, '.tmp', 'maps');
+jobs.push(['world-testdry', ['res://scenes/world_test.tscn', '--', '--test', '--map=testdry', `--maps=${TOWN}`]]);
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
 jobs.push(['smooth', ['res://scenes/smooth_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
@@ -212,5 +213,6 @@ if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scene
 const todo = lots[share - 1].jobs;
 // The build stops at anything in it that breaks a Standard of the MUTCD, as it does for the city.
 if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] });
+if (todo.some(([n]) => n === 'world-testdry') && !done.some((r) => r.name === 'map-testdry')) await run('map-testdry', [path.join(root, 'tools/world/build.mjs'), 'testdry', `--out=${path.join(TOWN, 'testdry')}`], { program: process.execPath, before: [] });
 await Promise.all(Array.from({ length: wide }, async () => { while (todo.length) await run(...todo.shift()); }));
 finish();

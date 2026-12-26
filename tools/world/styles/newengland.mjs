@@ -14,7 +14,8 @@ export default {
 	facades: [0, 1, 2, 3, 4, 5, 6], roof: (style) => style === 5 || style === 6 ? [0.52, 0.52, 0.5] : [0.17, 0.165, 0.16], fill: [0, 0, 1],
 	tones: {},
 	trees: { street: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_maple_a'], wood: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_pine', 'tree_birch', 'tree_pine', 'tree_oak'], town: ['tree_maple_a', 'tree_maple_b'] },
-	lots: null, avenue: null, wild: null, far: null, backdrop: null, walls: null,
+	resort: { low: 1, high: 2 }, site: [0.45, 0.25, 0.18],
+	lots: null, inside: null, alley: ['bin'], avenue: null, wild: null, far: null, backdrop: null, walls: null,
 	soil: (p, D) => [wood(p, D), town(D)], verge: () => [0, 0],
 	overview: { town: [205, 198, 188], wood: [150, 173, 140], field: [186, 199, 165], suburb: [204, 212, 190], rest: [208, 206, 198] },
 };

@@ -15,6 +15,8 @@ export const PIECES = {
 	prefabs: 'models by name', homes: 'footprints of the houses by name', siding: 'colors of houses', shops: 'names over small shops', big: 'names over large stores',
 	facades: 'the styles of wall its buildings may have (facade.gdshader)', roof: 'color of a flat roof by style of wall', fill: 'walls of the small buildings that close a gap downtown',
 	tones: 'colors of the trees by name, where they are not as modelled', trees: 'trees by where they stand: street, wood, town', lots: 'lays out the lots along one side of a street, or null for the plain way', avenue: 'plants the trees along a street, or null',
+	resort: 'walls of a resort that the map names: low part, tower, and a key for both, or undefined to draw one', site: 'color of a building one can go into, from far off',
+	alley: 'the bin along an alley', inside: 'puts something on the ground in the middle of large blocks, or null',
 	wild: 'what grows on one free spot of ten meters, or null', soil: 'what the ground is at a place: two numbers for land.gdshader', verge: 'the same for the strip beside a street',
 	far: 'a tree from far off, or null for a round one', backdrop: 'land past the edge of the map, or null', overview: 'colors of the drawn map', walls: 'what fences are made of, or null',
 };

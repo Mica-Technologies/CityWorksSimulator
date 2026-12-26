@@ -28,6 +28,9 @@ function roof(kit, x0, x1, y, z0, z1, pitch, { over = 0.5, hip = 1, col = TILE, 
 	const v = y - 0.16;
 	face(kit, [[X0, v, Z0], [X1, v, Z0], [X1, v, Z1], [X0, v, Z1]], FOAM, 0.9, [0, -1, 0]);
 }
+/** Set while a house is made for far off: windows and doors are then one flat face each. */
+let simple = false;
+const afar = (make) => (k) => { simple = true; make(k); simple = false; };
 /** A window set in plaster: a dark frame, glass, and a plain band round it where `band`. */
 function pane(kit, x, y, z, w, h, side = 'f', band = false) {
 	const put = (a, b0, c, d, e, f, col, r) => {
@@ -36,15 +39,21 @@ function pane(kit, x, y, z, w, h, side = 'f', band = false) {
 		else if (side === 'l') kit.b(z - f, y + b0, x + a, z - c, y + e, x + d, col, r);
 		else kit.b(z + c, y + b0, x + a, z + f, y + e, x + d, col, r);
 	};
+	if (simple) {
+		const [a, b, h1] = [x - w / 2, x + w / 2, y + h], t = side === 'f' || side === 'l' ? z - 0.05 : z + 0.05, across = side === 'l' || side === 'r', at = (u, v) => (across ? [t, v, u] : [u, v, t]);
+		face(kit, [at(a, y), at(b, y), at(b, h1), at(a, h1)], GLASS, 0.1, side === 'f' ? [0, 0, -1] : side === 'b' ? [0, 0, 1] : [side === 'l' ? -1 : 1, 0, 0]);
+		return;
+	}
 	if (band) put(-w / 2 - 0.16, -0.16, 0, w / 2 + 0.16, h + 0.16, 0.045, TRIM, 0.9);
 	put(-w / 2, 0, 0, w / 2, h, 0.055, FRAME, 0.5);
 	put(-w / 2 + 0.05, 0.05, 0.05, w / 2 - 0.05, h - 0.05, 0.066, GLASS, 0.06);
 	if (w > 1.3) put(-0.025, 0.05, 0.05, 0.025, h - 0.05, 0.075, FRAME, 0.5);
 }
 const DOORS = [[0.24, 0.10, 0.05], [0.08, 0.14, 0.16], [0.30, 0.07, 0.05], [0.12, 0.16, 0.09]];
-const door = (kit, x, y, z, c) => { kit.b(x - 0.54, y, z - 0.03, x + 0.54, y + 2.2, z, TRIM, 0.8); kit.b(x - 0.46, y, z - 0.07, x + 0.46, y + 2.1, z - 0.03, c, 0.5); };
+const door = (kit, x, y, z, c) => { if (simple) { face(kit, [[x - 0.46, y, z - 0.05], [x + 0.46, y, z - 0.05], [x + 0.46, y + 2.1, z - 0.05], [x - 0.46, y + 2.1, z - 0.05]], c, 0.5, [0, 0, -1]); return; } kit.b(x - 0.54, y, z - 0.03, x + 0.54, y + 2.2, z, TRIM, 0.8); kit.b(x - 0.46, y, z - 0.07, x + 0.46, y + 2.1, z - 0.03, c, 0.5); };
 /** A garage door in panels. */
 function garage(kit, x0, x1, y0, h, z, c = [0.66, 0.62, 0.54]) {
+	if (simple) { face(kit, [[x0, y0, z - 0.05], [x1, y0, z - 0.05], [x1, y0 + h, z - 0.05], [x0, y0 + h, z - 0.05]], c, 0.6, [0, 0, -1]); return; }
 	kit.b(x0 - 0.12, y0, z - 0.03, x1 + 0.12, y0 + h + 0.12, z, TRIM, 0.85);
 	for (let i = 0; i < 4; i++) kit.b(x0, y0 + (h / 4) * i + 0.02, z - 0.07, x1, y0 + (h / 4) * (i + 1), z - 0.03, c, 0.6);
 }
@@ -56,8 +65,8 @@ function parapet(kit, x0, x1, y, z0, z1, high = 0.5, cap = TRIM) {
 	kit.b(x0, y - 0.05, z0, x1, y, z1, [0.36, 0.34, 0.30], 0.95);
 	for (const [a, b, c, d] of [[x0, z0, x1, z0 + t], [x0, z1 - t, x1, z1], [x0, z0, x0 + t, z1], [x1 - t, z0, x1, z1]]) { kit.b(a, y, b, c, y + high, d, OWN, 0.9); kit.b(a - 0.04, y + high, b - 0.04, c + 0.04, y + high + 0.07, d + 0.04, cap, 0.85, ''); }
 }
-const cooler = (kit, x, y, z) => { kit.b(x - 0.55, y, z - 0.5, x + 0.55, y + 0.25, z + 0.5, METAL, 0.5); kit.b(x - 0.48, y + 0.25, z - 0.43, x + 0.48, y + 1.05, z + 0.43, [0.55, 0.53, 0.47], 0.7); for (let i = 0; i < 4; i++) kit.b(x - 0.4, y + 0.36 + i * 0.16, z - 0.45, x + 0.4, y + 0.42 + i * 0.16, z - 0.42, DARK, 0.7); };
-const solar = (kit, x, y, z, k) => { for (let i = 0; i < 3; i++) face(kit, [[x + i * 1.08, y, z], [x + i * 1.08 + 1.02, y, z], [x + i * 1.08 + 1.02, y + 1.6 * k, z + 1.6], [x + i * 1.08, y + 1.6 * k, z + 1.6]], [0.02, 0.028, 0.06], 0.16, [0, 1, -0.2]); };
+const cooler = (kit, x, y, z) => { if (simple) return; kit.b(x - 0.55, y, z - 0.5, x + 0.55, y + 0.25, z + 0.5, METAL, 0.5); kit.b(x - 0.48, y + 0.25, z - 0.43, x + 0.48, y + 1.05, z + 0.43, [0.55, 0.53, 0.47], 0.7); for (let i = 0; i < 4; i++) kit.b(x - 0.4, y + 0.36 + i * 0.16, z - 0.45, x + 0.4, y + 0.42 + i * 0.16, z - 0.42, DARK, 0.7); };
+const solar = (kit, x, y, z, k) => { if (simple) return; for (let i = 0; i < 3; i++) face(kit, [[x + i * 1.08, y, z], [x + i * 1.08 + 1.02, y, z], [x + i * 1.08 + 1.02, y + 1.6 * k, z + 1.6], [x + i * 1.08, y + 1.6 * k, z + 1.6]], [0.02, 0.028, 0.06], 0.16, [0, 1, -0.2]); };
 
 /** A bungalow of the old grid: one storey, a porch with heavy posts, a low roof. */
 function bungalow(kit, k) {
@@ -157,52 +166,55 @@ function fan(kit, at, d, up, l, w, droop, shade) {
 	const row = [[at, 0.06, 0.03], [mid, 0.62, 0.55], [tip, 1, 1]].map(([p, k, v]) => [-1, 1].map((q) => s.vert(p.map((c, i) => c + r[i] * q * w * k), n, [0.5 + q * 0.48 * (0.12 + 0.88 * v), v], [shade, -0.13])));
 	for (let i = 0; i < 2; i++) { const [a, b] = row[i], [c, e] = row[i + 1]; s.tri(a, b, e); s.tri(a, e, c); }
 }
-/** A long feather that arches over: three pieces, wide in the middle. */
-function feather(kit, at, d, l, rise, w, shade) {
+/** A long feather that arches over: three pieces, wide in the middle. `step` 2 leaves every other one out. */
+function feather(kit, at, d, l, rise, w, shade, step = 1) {
 	const s = kit.get('leaf'), r = [-d[1], 0, d[0]], rows = [];
-	for (let k = 0; k <= 4; k++) {
+	for (let k = 0; k <= 4; k += step) {
 		const t = k / 4, x = l * t * (1 - 0.18 * t), y = rise * l * (1.55 * t - 1.75 * t * t), q = w * [0.10, 0.85, 1, 0.8, 0.12][k], c = [at[0] + d[0] * x, at[1] + y, at[2] + d[1] * x];
 		rows.push([-1, 0, 1].map((m) => s.vert(c.map((v, i) => v + r[i] * m * q - (i === 1 ? Math.abs(m) * q * 0.45 : 0)), [d[0] * 0.3 + r[0] * m * 0.45, 0.85, d[1] * 0.3 + r[2] * m * 0.45], [0.5 + m * 0.30, 0.5 + 0.45 * t], [shade, -0.13])));
 	}
-	for (let k = 0; k < 4; k++) for (const m of [0, 1]) { const [a, b, c, e] = [rows[k][m], rows[k][m + 1], rows[k + 1][m + 1], rows[k + 1][m]]; s.tri(a, b, c); s.tri(a, c, e); }
+	for (let k = 0; k + 1 < rows.length; k++) for (const m of [0, 1]) { const [a, b, c, e] = [rows[k][m], rows[k][m + 1], rows[k + 1][m + 1], rows[k + 1][m]]; s.tri(a, b, c); s.tri(a, c, e); }
 }
+// The last argument of the plants below makes the version for far off (see `~far` under PREFABS): fewer leaves, each larger.
 /** The tall, thin palm along old streets: a ball of fans over a skirt of dead ones. */
-function palmTall(kit, seed, H) {
+function palmTall(kit, seed, H, far = false) {
 	const r = rng(seed), lean = r.range(-0.5, 0.5);
-	kit.tube([[0, -0.4, 0], [0, 0.5, 0], [lean * 0.3, H * 0.5, 0.1], [lean, H, 0]], [0.42, 0.27, 0.19, 0.17], [0.30, 0.25, 0.195], 0.95, 8, false, 'bark');
-	kit.tube([[lean, H - 2.3, 0], [lean, H - 1.5, 0], [lean, H - 0.1, 0]], [0.28, 0.72, 0.34], SKIRT, 1, 9, true);
-	for (let i = 0; i < 26; i++) { const a = i * 2.39996, up = 1.9 - 2.8 * (i / 26); fan(kit, [lean, H - 0.1, 0], [Math.cos(a), Math.sin(a)], up, r.range(1.5, 1.95), r.range(0.62, 0.8), 0.12 + 0.2 * (i / 26), r.range(1.0, 1.7)); }
+	kit.tube([[0, -0.4, 0], [0, 0.5, 0], [lean * 0.3, H * 0.5, 0.1], [lean, H, 0]], [0.42, 0.27, 0.19, 0.17], [0.30, 0.25, 0.195], 0.95, far ? 4 : 8, false, 'bark');
+	kit.tube([[lean, H - 2.3, 0], [lean, H - 1.5, 0], [lean, H - 0.1, 0]], [0.28, 0.72, 0.34], SKIRT, 1, far ? 5 : 9, true);
+	const n = far ? 12 : 26;
+	for (let i = 0; i < n; i++) { const a = i * 2.39996, up = 1.9 - 2.8 * (i / n); fan(kit, [lean, H - 0.1, 0], [Math.cos(a), Math.sin(a)], up, r.range(1.5, 1.95), r.range(0.62, 0.8) * (far ? 1.7 : 1), 0.12 + 0.2 * (i / n), r.range(1.0, 1.7)); }
 }
 /** The stout palm with long feathers, set out in rows before hotels. */
-function palmDate(kit, seed, H, l = 4.2) {
+function palmDate(kit, seed, H, far = false, l = 4.2) {
 	const r = rng(seed);
-	kit.tube([[0, -0.4, 0], [0, 0.4, 0], [0.05, H * 0.6, 0], [0, H - 0.4, 0], [0, H + 0.1, 0]], [0.44, 0.30, 0.25, 0.27, 0.38], [0.27, 0.205, 0.14], 0.95, 9, false, 'bark');
-	for (let i = 0; i < 27; i++) { const a = i * 2.39996, t = i / 27; feather(kit, [0, H + 0.1, 0], [Math.cos(a), Math.sin(a)], l * r.range(0.85, 1.05), 0.95 - 0.95 * t, 0.42, r.range(1.0, 1.7)); }
+	kit.tube([[0, -0.4, 0], [0, 0.4, 0], [0.05, H * 0.6, 0], [0, H - 0.4, 0], [0, H + 0.1, 0]], [0.44, 0.30, 0.25, 0.27, 0.38], [0.27, 0.205, 0.14], 0.95, far ? 4 : 9, false, 'bark');
+	const n = far ? 13 : 22;
+	for (let i = 0; i < n; i++) { const a = i * 2.39996, t = i / n; feather(kit, [0, H + 0.1, 0], [Math.cos(a), Math.sin(a)], l * r.range(0.85, 1.05), 0.95 - 0.95 * t, far ? 0.75 : 0.48, r.range(1.0, 1.7), far ? 2 : 1); }
 }
 /** A small one with an arching crown, for yards and planting strips. */
-function palmSmall(kit, seed) {
+function palmSmall(kit, seed, far = false) {
 	const r = rng(seed);
 	for (const [x, z, H] of [[0, 0, 3.7], [0.55, 0.35, 2.6]]) {
-		kit.tube([[x, -0.3, z], [x * 1.3, H * 0.5, z], [x * 1.7, H, z * 1.4]], [0.15, 0.095, 0.085], [0.32, 0.285, 0.22], 0.9, 6, false, 'bark');
-		for (let i = 0; i < 11; i++) { const a = i * 2.39996 + x; feather(kit, [x * 1.7, H, z * 1.4], [Math.cos(a), Math.sin(a)], r.range(1.7, 2.2), 1.0 - 0.8 * (i / 11), 0.30, r.range(1.1, 1.8)); }
+		kit.tube([[x, -0.3, z], [x * 1.3, H * 0.5, z], [x * 1.7, H, z * 1.4]], [0.15, 0.095, 0.085], [0.32, 0.285, 0.22], 0.9, far ? 3 : 6, false, 'bark');
+		for (let i = 0; i < 11; i += far ? 2 : 1) { const a = i * 2.39996 + x; feather(kit, [x * 1.7, H, z * 1.4], [Math.cos(a), Math.sin(a)], r.range(1.7, 2.2), 1.0 - 0.8 * (i / 11), far ? 0.5 : 0.30, r.range(1.1, 1.8), far ? 2 : 1); }
 	}
 }
 /** A small desert tree: several stems from the ground under a thin, wide crown. */
-function desertTree(kit, seed, { H, R, bark, col, cards, size, t }) {
+function desertTree(kit, seed, { H, R, bark, col, cards, size, t }, far = false) {
 	const r = rng(seed);
 	for (let i = 0; i < 5; i++) {
 		const a = (i / 5) * Math.PI * 2 + r() * 0.8, l = R * r.range(0.45, 0.8), c = Math.cos(a), s = Math.sin(a);
-		kit.tube([[c * 0.08, -0.3, s * 0.08], [c * l * 0.3, H * 0.3, s * l * 0.3], [c * l * 0.62, H * 0.56, s * l * 0.62], [c * l, H * r.range(0.72, 0.86), s * l]], [t, t * 0.75, t * 0.5, 0.02], bark, 0.9, 6, false, 'bark');
+		kit.tube([[c * 0.08, -0.3, s * 0.08], [c * l * 0.3, H * 0.3, s * l * 0.3], [c * l * 0.62, H * 0.56, s * l * 0.62], [c * l, H * r.range(0.72, 0.86), s * l]], [t, t * 0.75, t * 0.5, 0.02], bark, 0.9, far ? 3 : 6, false, 'bark');
 	}
-	leaves(kit, r, [0, H * 0.72, 0], [R, H * 0.27, R], cards, size, col);
+	leaves(kit, r, [0, H * 0.72, 0], [R, H * 0.27, R], far ? cards * 0.45 : cards, far ? size * 1.45 : size, col);
 }
 /** A yucca that has grown into a tree: thick arms that fork, each ending in a ball of spikes. */
-function yuccaTree(kit, seed, H) {
+function yuccaTree(kit, seed, H, far = false) {
 	const r = rng(seed), bark = [0.25, 0.20, 0.15];
-	const ball = (p, k) => { for (let i = 0; i < 12; i++) { const a = i * 2.39996; fan(kit, p, [Math.cos(a), Math.sin(a)], 2.2 - 3.0 * (i / 12), 0.62 * k, 0.30 * k, 0, r.range(1.3, 2.2)); } };
+	const ball = (p, k) => { const n = far ? 5 : 12; for (let i = 0; i < n; i++) { const a = i * 2.39996; fan(kit, p, [Math.cos(a), Math.sin(a)], 2.2 - 3.0 * (i / n), 0.62 * k, (far ? 0.5 : 0.30) * k, 0, r.range(1.3, 2.2)); } };
 	const arm = (p, a, tilt, l, t, left) => {
 		const q = [p[0] + Math.cos(a) * l * tilt, p[1] + l * Math.sqrt(1 - tilt * tilt), p[2] + Math.sin(a) * l * tilt];
-		kit.tube([p, [(p[0] + q[0]) / 2 + Math.cos(a) * 0.1, (p[1] + q[1]) / 2 - 0.05, (p[2] + q[2]) / 2 + Math.sin(a) * 0.1], q], [t, t * 0.9, t * 0.82], bark, 0.98, 6, false, 'bark');
+		kit.tube([p, [(p[0] + q[0]) / 2 + Math.cos(a) * 0.1, (p[1] + q[1]) / 2 - 0.05, (p[2] + q[2]) / 2 + Math.sin(a) * 0.1], q], [t, t * 0.9, t * 0.82], bark, 0.98, far ? 4 : 6, false, 'bark');
 		if (!left) return ball(q, r.range(0.9, 1.2));
 		const n = left > 1 ? 3 : 2;
 		for (let i = 0; i < n; i++) arm(q, a + (i - (n - 1) / 2) * 2.0 + r.range(-0.4, 0.4), r.range(0.45, 0.8), l * r.range(0.55, 0.75), t * 0.8, left - 1);
@@ -224,9 +236,9 @@ function creosote(kit, seed, n, R) {
 	}
 }
 /** Tufts of dry grass and low gray brush in one piece. Its color comes with each instance. */
-function drygrass(kit, seed, n, R) {
+function drygrass(kit, seed, n, R, blades = 4, wide = 1) {
 	const r = rng(seed);
-	for (let i = 0; i < n; i++) { const a = i * 2.39996 + r(), q = R * Math.sqrt((i + 0.3) / n), p = [Math.cos(a) * q, -0.03, Math.sin(a) * q], k = r.range(0.7, 1.3); for (let c = 0; c < 4; c++) { const b = c * 1.571 + r(); fan(kit, p, [Math.cos(b), Math.sin(b)], 1.7, 0.42 * k, 0.24 * k, 0.05, r.range(1.0, 1.6)); } }
+	for (let i = 0; i < n; i++) { const a = i * 2.39996 + r(), q = R * Math.sqrt((i + 0.3) / n), p = [Math.cos(a) * q, -0.03, Math.sin(a) * q], k = r.range(0.7, 1.3); for (let c = 0; c < blades; c++) { const b = c * 6.283 / blades + r(); fan(kit, p, [Math.cos(b), Math.sin(b)], 1.7, 0.42 * k, 0.24 * k * wide, 0.05, r.range(1.0, 1.6)); } }
 }
 /** A stiff rosette: agave in the yards, yucca in the wild. */
 function rosette(kit, seed, n, l) {
@@ -260,14 +272,17 @@ function rocks(kit, seed, list) {
 	}
 }
 
+const PALOVERDE = { H: 5.6, R: 3.0, bark: [0.22, 0.24, 0.10], col: [0.23, 0.26, 0.08], cards: 40, size: 0.95, t: 0.13 };
+const MESQUITE = { H: 5.0, R: 3.5, bark: [0.13, 0.10, 0.08], col: [0.14, 0.19, 0.06], cards: 44, size: 1.15, t: 0.17 };
+
 export const PREFABS = {
 	house_bungalow_a: (k) => bungalow(k, 0), house_bungalow_b: (k) => bungalow(k, 1),
 	house_desert_a: (k) => ranch(k, 0), house_desert_b: (k) => ranch(k, 1), house_desert_c: (k) => ranch(k, 2),
 	house_tile_a: (k) => tiled(k, 0), house_tile_b: (k) => tiled(k, 1), house_tile_c: (k) => tiled(k, 2),
 	house_flats_a: (k) => boxflats(k, 0), house_flats_b: (k) => boxflats(k, 1), house_mobile: (k) => mobile(k),
 	tree_palm_tall_a: (k) => palmTall(k, 3, 17), tree_palm_tall_b: (k) => palmTall(k, 8, 13), tree_palm_date: (k) => palmDate(k, 5, 8.4), tree_palm_small: (k) => palmSmall(k, 6),
-	tree_paloverde: (k) => desertTree(k, 4, { H: 5.6, R: 3.0, bark: [0.22, 0.24, 0.10], col: [0.23, 0.26, 0.08], cards: 40, size: 0.95, t: 0.13 }),
-	tree_mesquite: (k) => desertTree(k, 9, { H: 5.0, R: 3.5, bark: [0.13, 0.10, 0.08], col: [0.14, 0.19, 0.06], cards: 44, size: 1.15, t: 0.17 }),
+	tree_paloverde: (k) => desertTree(k, 4, PALOVERDE),
+	tree_mesquite: (k) => desertTree(k, 9, MESQUITE),
 	tree_cottonwood: (k) => tree(k, 'oak', 21), tree_yucca_a: (k) => yuccaTree(k, 2, 5.2), tree_yucca_b: (k) => yuccaTree(k, 11, 3.8),
 	scrub_creosote_a: (k) => creosote(k, 3, 6, 4.2), scrub_creosote_b: (k) => creosote(k, 7, 4, 3.0), scrub_grass: (k) => drygrass(k, 5, 11, 3.6),
 	scrub_yucca: (k) => rosette(k, 4, 22, 0.75), scrub_pads: (k) => pads(k, 6), scrub_rocks: (k) => rocks(k, 9, [[0, 0, 0.75], [1.1, 0.5, 0.45], [-0.7, 0.9, 0.34], [0.5, -0.95, 0.26]]),
@@ -298,19 +313,48 @@ export const PREFABS = {
 	},
 	dumpster: (k) => { k.b(-0.95, 0.12, -0.75, 0.95, 1.2, 0.75, OWN, 0.6); k.b(-0.97, 1.2, -0.78, 0, 1.27, 0.78, DARK, 0.6, ''); k.b(0.01, 1.2, -0.78, 0.97, 1.27, 0.78, DARK, 0.6, ''); for (const s of [-1, 1]) k.b(s * 0.95 - 0.08, 0.72, -0.5, s * 0.95 + 0.08, 0.86, 0.5, DARK, 0.6, ''); },
 	/** A shipping box, 40 ft long along x. */
-	container: (k) => { k.b(-6.1, 0, -1.22, 6.1, 2.59, 1.22, OWN, 0.6); for (let i = 0; i < 20; i++) for (const s of [-1, 1]) k.b(-5.9 + i * 0.6, 0.18, s * 1.235 - 0.02, -5.62 + i * 0.6, 2.42, s * 1.235 + 0.02, OWN, 0.68); for (const x of [-0.3, 0.3]) k.b(6.1, 0.1, x - 0.02, 6.14, 2.5, x + 0.02, METAL, 0.4); },
+	container: (k) => { k.b(-6.1, 0, -1.22, 6.1, 2.59, 1.22, OWN, 0.6);
+		// Its folds: strips that stand a little off the side, each with one edge in the shade.
+		for (let i = 0; i < 20; i++) for (const s of [-1, 1]) { const x = -5.9 + i * 0.6, z = s * 1.25; face(k, [[x, 0.18, z], [x + 0.28, 0.18, z], [x + 0.28, 2.42, z], [x, 2.42, z]], OWN, 0.68, [0, 0, s]); face(k, [[x + 0.28, 0.18, z], [x + 0.36, 0.18, s * 1.221], [x + 0.36, 2.42, s * 1.221], [x + 0.28, 2.42, z]], OWN, 0.68, [1, 0, 0]); }
+		 for (const x of [-0.3, 0.3]) k.b(6.1, 0.1, x - 0.02, 6.14, 2.5, x + 0.02, METAL, 0.4); },
 	/** A gantry over the stacks: rows of boxes pass between its legs. */
 	crane_yard: (k) => {
-		const c = [0.13, 0.30, 0.42], W = 12, H = 17;
+		const c = OWN, W = 12, H = 17;
 		for (const x of [-W, W]) for (const z of [-4, 4]) { k.b(x - 0.45, 1.2, z - 0.4, x + 0.45, H, z + 0.4, c, 0.5); for (const q of [-1.1, 1.1]) k.tube([[x - 0.3, 0.8, z + q], [x + 0.3, 0.8, z + q]], 0.8, DARK, 0.85, 12); }
 		for (const x of [-W, W]) { k.b(x - 0.4, 1.2, -5.4, x + 0.4, 2.0, 5.4, c, 0.5, ''); k.b(x - 0.4, H, -4.6, x + 0.4, H + 0.8, 4.6, c, 0.5, ''); }
 		for (const z of [-3.4, 3.4]) k.b(-W - 1.5, H + 0.8, z - 0.45, W + 1.5, H + 2.2, z + 0.45, c, 0.5, '');
 		k.b(2, H + 2.2, -3.6, 6.5, H + 4.2, 3.6, [0.55, 0.55, 0.52], 0.6); k.b(-1.6, H - 2.4, -1.2, 0.4, H, 1.2, [0.62, 0.62, 0.58], 0.5, ''); k.b(-1.62, H - 1.9, -1.22, 0.42, H - 0.8, 1.22, GLASS, 0.1);
 		k.b(1.5, 9.6, -1.2, 7.5, 9.9, 1.2, [0.62, 0.44, 0.07], 0.5, ''); for (const [x, z] of [[2.4, -1], [6.6, -1], [2.4, 1], [6.6, 1]]) k.tube([[x, 9.9, z], [x, H + 0.8, z]], 0.025, DARK, 0.5, 4, false);
 	},
+	/** A crane at a wharf, its boom out over the water ahead (-z): the tallest thing in a port. */
+	crane_quay: (k) => {
+		const c = [0.40, 0.44, 0.46], t = 0.75, H = 35;
+		for (const x of [-8, 8]) for (const z of [-9, 9]) { k.b(x - t, 1.6, z - t, x + t, H, z + t, c, 0.5); k.b(x - 1.1, 0, z - 3.2, x + 1.1, 1.8, z + 3.2, DARK, 0.7); }
+		for (const x of [-8, 8]) { for (const y of [12, H - 1.4]) k.b(x - 0.6, y, -9, x + 0.6, y + 1.4, 9, c, 0.5, ''); k.tube([[x, 13, 9], [x, H - 1, -9]], 0.4, c, 0.5, 6, false); }
+		for (const z of [-9, 9]) k.b(-8, H - 1.4, z - 0.7, 8, H + 0.4, z + 0.7, c, 0.5, '');
+		// The boom: two beams tied together, with the cab and the spreader hanging from it.
+		for (const x of [-1.9, 1.9]) k.b(x - 0.45, H + 0.4, -58, x + 0.45, H + 2.6, 26, c, 0.5, '');
+		for (let z = -57; z <= 25; z += 7) k.b(-1.9, H + 0.6, z - 0.2, 1.9, H + 1.1, z + 0.2, c, 0.5, '');
+		for (const x of [-2.4, 2.4]) { k.tube([[x * 3, H, -8.6], [x * 0.5, 60, -7]], 0.5, c, 0.5, 6, false); k.tube([[x * 0.5, 60, -7], [x * 0.8, H + 2.6, -50]], 0.17, c, 0.5, 5, false); k.tube([[x * 0.5, 60, -7], [x * 0.8, H + 2.6, -26]], 0.17, c, 0.5, 5, false); k.tube([[x * 0.5, 60, -7], [x * 0.8, H + 2.6, 24]], 0.2, c, 0.5, 5, false); }
+		k.b(-1.5, 59.4, -7.6, 1.5, 60.4, -6.4, c, 0.5, '');
+		k.b(-3.4, H + 2.6, 10, 3.4, H + 7.4, 22, [0.62, 0.62, 0.58], 0.6); k.b(-1.2, H - 3, -20, 1.2, H - 0.2, -17.4, [0.62, 0.62, 0.58], 0.5, ''); k.b(-1.22, H - 2.6, -20.05, 1.22, H - 1.3, -18.4, GLASS, 0.1, '');
+		k.b(-1.2, 17.4, -34, 1.2, 17.9, -22, [0.62, 0.44, 0.07], 0.5, ''); for (const [x, z] of [[-1, -32], [1, -32], [-1, -24], [1, -24]]) k.tube([[x, 17.9, z], [x, H + 0.4, z]], 0.03, DARK, 0.5, 4, false);
+	},
 	/** The post and frame of a tall sign beside the road. Its words come from the map. */
 	pylon: (k) => { for (const x of [-1.1, 1.1]) k.b(x - 0.16, -0.5, -0.16, x + 0.16, 6.4, 0.16, METAL, 0.5); k.b(-3.1, 6.0, -0.3, 3.1, 8.6, 0.3, [0.10, 0.23, 0.25], 0.5, ''); k.b(-3.2, 8.6, -0.36, 3.2, 8.76, 0.36, [0.62, 0.30, 0.09], 0.5, ''); k.b(-3.2, 5.84, -0.36, 3.2, 6.0, 0.36, [0.62, 0.30, 0.09], 0.5, ''); },
 };
+/**
+ * `name~far` is drawn in place of `name` in the squares that are not close by (world.gd). Only for what stands about in
+ * hundreds and costs the most; the outline has to stay the same.
+ */
+Object.assign(PREFABS, {
+	'tree_palm_tall_a~far': (k) => palmTall(k, 3, 17, true), 'tree_palm_tall_b~far': (k) => palmTall(k, 8, 13, true), 'tree_palm_date~far': (k) => palmDate(k, 5, 8.4, true), 'tree_palm_small~far': (k) => palmSmall(k, 6, true),
+	'tree_paloverde~far': (k) => desertTree(k, 4, PALOVERDE, true), 'tree_mesquite~far': (k) => desertTree(k, 9, MESQUITE, true),
+	'tree_yucca_a~far': (k) => yuccaTree(k, 2, 5.2, true), 'tree_yucca_b~far': (k) => yuccaTree(k, 11, 3.8, true),
+	'scrub_grass~far': (k) => drygrass(k, 5, 11, 3.6, 2, 1.5),
+	...Object.fromEntries(Object.entries(PREFABS).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [k + '~far', afar(make)])),
+	'container~far': (k) => k.b(-6.1, 0, -1.24, 6.1, 2.59, 1.24, OWN, 0.66),
+});
 
 /** Footprints of the houses, as HOUSES in prefabs.mjs: half width and half depth in meters, and the shift of the middle; then what is seen of them from far off: height of the walls, rise of the roof, and its color. */
 export const HOMES = {

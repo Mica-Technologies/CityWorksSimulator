@@ -4,10 +4,15 @@ extends RefCounted
 ## What is built and what grows there is the builder's part (tools/world/styles.mjs), under the same names.
 
 ## dry: desert ground and sky, 0 or 1. haze: of the fog, by the weather. cover: of the clouds. sun: its strength.
+## outside, edge: what the walls and the rims of the roofs are made of, where the plan of a building one can go into says
+## brick. Its rooms are the same everywhere.
 ## dust: the color of the air when it is dull without rain, or null. weather: what the days are drawn from.
 const LOOKS := {
-	"newengland": {"dry": 0.0, "haze": [0.00030, 0.00040, 0.0011, 0.0019], "cover": [0.42, 0.80, 1.0, 1.15], "sun": 1.0, "dust": null, "weather": [0, 0, 0, 1, 1, 2, 2, 3]},
-	"southwest": {"dry": 1.0, "haze": [0.00007, 0.00042, 0.0009, 0.0016], "cover": [0.16, 0.50, 1.0, 1.15], "sun": 1.0, "dust": Color(0.66, 0.56, 0.44), "weather": [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 3]},
+	"newengland": {"dry": 0.0, "haze": [0.00030, 0.00040, 0.0011, 0.0019], "cover": [0.42, 0.80, 1.0, 1.15], "sun": 1.0, "dust": null, "weather": [0, 0, 0, 1, 1, 2, 2, 3],
+		"outside": {}, "edge": {}},
+	"southwest": {"dry": 1.0, "haze": [0.00007, 0.00042, 0.0009, 0.0016], "cover": [0.16, 0.50, 1.0, 1.15], "sun": 1.0, "dust": Color(0.66, 0.56, 0.44), "weather": [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 3],
+		"outside": {"brick": "stucco_sand", "brick_tan": "stucco_cream", "brick_brown": "stucco_clay", "block": "stucco_cream"},
+		"edge": {"brick": "stucco_trim", "brick_tan": "stucco_trim", "brick_brown": "stucco_trim", "block": "stucco_trim", "precast": "stucco_trim"}},
 }
 const FIRST := "newengland"
 

@@ -7,12 +7,13 @@ import { add, mul, dist, right, clamp, lerp, smooth, noise, hash2 } from '../uti
 
 const PLASTER = [[0.72, 0.60, 0.42], [0.62, 0.46, 0.30], [0.80, 0.74, 0.62], [0.52, 0.34, 0.22], [0.70, 0.52, 0.38], [0.46, 0.42, 0.31], [0.76, 0.67, 0.48], [0.56, 0.52, 0.45], [0.64, 0.40, 0.28], [0.82, 0.78, 0.70]];
 const BLOCK = [[0.50, 0.43, 0.34], [0.46, 0.38, 0.30], [0.54, 0.48, 0.40]];
-const SHOPS = ['Ocotillo Tacos', 'Dry Wash Laundry', 'Sundial Dental', 'Bajada Tire', 'Roadrunner Cafe', 'Ironwood Barber', 'Mirador Pharmacy', 'Desert Bloom Florist', 'Caliche Hardware', 'Agave Nails', 'Lariat Pawn', 'Long Shadow Books', 'Cinder Cone Pizza', 'Tinaja Tea', 'Playa Music', 'Saltbush Vet', 'Dust Devil Donuts', 'Noon Whistle Diner', 'Paloverde Optical', 'Quail Run Realty', 'Copper Lizard Tattoo', 'Smoketree Noodles', 'Yucca Yoga', 'Alkali Auto Glass', 'Three Wells Insurance', 'Candela Bakery', 'Jackrabbit Phones', 'Sandstone Credit'];
-const BIG = ['Mesa Basket', 'Bighorn Outfitters', 'Casa Verano Home', 'Sunfall Furniture', 'Wide Sky Market', 'Tumbleweed Toys', 'Tres Pozos Foods', 'Gadget Arroyo'];
-const RESORTS = ['THE GILDED FERN', 'AFTERGLOW', 'PAPER LANTERN', 'MOONRISE BAY', 'VELVET MESA', 'THE LONG NOON', 'STARLIT PALMS'];
-const MOTELS = ['Sidewinder Motel', 'Blue Agave Motor Inn', 'Last Shade Motel', 'High Lonesome Lodge', 'Two Buttes Motel'];
+const SHOPS = ['Three Nopales Tacos', 'Dry Wash Laundry', 'Noonmark Dental', 'Bajada Tire', 'Crooked Fork Cafe', 'Clip and Cactus Barber', 'Blue Cupboard Pharmacy', 'Nightstem Florist', 'Bent Hinge Hardware', 'Ten Thorns Nails', 'Loose Spur Pawn', 'Bookworm Gulch', 'Kiln & Cinder Pizza', 'Tinaja Tea', 'Dry Reed Music', 'Saltbush Vet', 'Dizzy Dust Donuts', 'Eleven Spoons Diner', 'Far Mesa Optical', 'Sixpost Realty', 'Inkwell Lizard Tattoo', 'Smoketree Noodles', 'Slow Dune Yoga', 'Alkali Auto Glass', 'Three Wells Insurance', 'Warm Adobe Bakery', 'Long Ear Phones', 'Brickwren Credit'];
+const BIG = ['Mesa Basket', 'Far Cairn Outfitters', 'Casa Verano Home', 'Sunfall Furniture', 'Wide Hat Market', 'Tin Burro Toys', 'Tres Pozos Foods', 'Gadget Arroyo'];
+const RESORTS = ['THE GILDED FERN', 'THE LAST EMBER', 'PAPER COMET', 'THE TIN MOON', 'VELVET BURRO', 'THE LONG NOON', 'COPPER SPARROW', 'THE NINTH WAVELET', 'QUARTZ PARASOL', 'THE SLOW COMET', 'LANTERN & THIMBLE', 'HALF PAST GOLD', 'THE MARBLE LIZARD', 'TANGERINE HOUR'];
+const MOTELS = ['Slow Lizard Motel', 'Half Cactus Motor Inn', 'Last Shade Motel', 'Ninth Lantern Lodge', 'Lost Thimble Motel'];
 const TILE = [0.40, 0.165, 0.085], CREAM = [0.72, 0.66, 0.55], CONC = [0.47, 0.44, 0.39], DARK = [0.075, 0.07, 0.066], CAP = [0.50, 0.40, 0.29];
 const PALMS = ['tree_palm_tall_a', 'tree_palm_tall_b', 'tree_palm_tall_a'], SHADE = ['tree_paloverde', 'tree_mesquite', 'tree_paloverde'], SCRAP = [10.5, 4.3, 4.6];
+const CRANES = [[0.13, 0.30, 0.42], [0.52, 0.36, 0.08], [0.46, 0.46, 0.44], [0.13, 0.30, 0.42], [0.40, 0.13, 0.08]];
 const BOXES = [[0.36, 0.10, 0.07], [0.09, 0.19, 0.33], [0.45, 0.24, 0.07], [0.12, 0.27, 0.19], [0.50, 0.49, 0.46], [0.28, 0.14, 0.10], [0.17, 0.30, 0.36], [0.55, 0.44, 0.16]];
 
 // -------------------------------------------------------------- what is added to the plain walls of a building
@@ -49,7 +50,7 @@ function lots(H, e, side, start, stop) {
 		const at = (o, along = 0) => add(add(p, mul(out, walk + o)), mul(d, along));
 		/** The height of the ground there: from the sidewalk it falls away over the first meters (sideStrips in build.mjs). */
 		const over = (v) => H.roadY(v) + Math.max(0, 0.18 - 0.038 * Math.max(0, (v[0] - p[0]) * out[0] + (v[1] - p[1]) * out[1] - walk));
-		const L = H.land(at(12, 6)), q = { H, e, s, side, stop, at, f, d, out, walk, over };
+		const L = H.land(at(12, 6)), q = { H, e, s, side, start, stop, at, f, d, out, walk, over };
 		if (L === 'suburb' && big) s += barrier(q);
 		else if (L === 'suburb') s += home(q, ['house_tile_a', 'house_tile_b', 'house_tile_c', 'house_tile_a', 'house_desert_b'], 6.5, true);
 		else if (L === 'urban' && !big) s += R() < 0.13 ? home(q, ['house_flats_a', 'house_flats_b'], 4.5, false) : home(q, ['house_bungalow_a', 'house_bungalow_b', 'house_bungalow_a', 'house_desert_c'], 5.5, false);
@@ -104,10 +105,10 @@ function home(q, kinds, set, walled) {
 	H.houses.push({ p: c, a: add(add(m, mul(f, hd - 0.6)), mul(right(f), hw * 0.55)), y: y + eaves });
 	H.box(m, y + eaves / 2 - 0.4, f, hw - 0.4, eaves / 2 + 0.6, hd - 1.2);
 	farHouse(H.chunkAt(m).far, m, f, hw - 0.6, hd - 1.2, y, HOMES[kind], color);
-	// The drive: to the garage, under the flats or the carport, or past the side of the house.
-	const x = garage ? (kind.endsWith('b') ? 2.5 : -2.5) : flats ? 0 : carport ? 5.8 : hw + 1.6, wide = garage ? 2.6 : flats ? 5.6 : 1.7, long = set + (garage ? 0.5 : flats ? 5.2 : 6), ds = s + W + side * x - (garage || flats || carport ? 0 : 1.3);
+	// The drive stays clear of the place for a STOP sign: to the garage, under the flats or the carport, or past the side of the house.
+	const x = garage ? (kind.endsWith('b') ? 2.5 : -2.5) : flats ? 0 : carport ? 5.8 : hw + 1.6, wide = garage ? 2.6 : flats ? 5.6 : 1.7, long = set + (garage ? 0.5 : flats ? 5.2 : 6), ds = s + W + side * x - (garage || flats || carport ? 0 : 1.3), reach = wide + 0.3;
 	const dm = add(add(e.path.at(ds), [0, 0]), mul(q.out, walk + long / 2));
-	if (ds > e.st[0].s + 3 && ds < stop + 2) {
+	if (ds - reach > Math.max(q.start - 1.5, (e.ends[0].stop || 0) + 1.4) && ds + reach < Math.min(stop + 1.5, e.len - (e.ends[1].stop || 0) - 1.4)) {
 		H.patch(dm, f, wide, long / 2, flats ? 'asphalt' : 'concrete', 0.05, R.range(0.3, 0.9), q.over);
 		lot(dm, f, wide, long / 2, true);
 		H.driveway(e, ds, side, wide + 0.3, walk + 0.3, 'concrete');
@@ -192,7 +193,7 @@ function motel(q) {
 }
 /** Offices of a few floors on watered ground. */
 function offices(q) {
-	const { H, e, s, side, at, f, walk } = q, { R } = H, hw = R.range(17, 28), hd = R.range(9, 13), m = clearOf(q, hw, 14, hd);
+	const { H, e, s, side, at, f, walk } = q, { R } = H, hw = R.range(17, 28), hd = R.range(9, 13), m = s + hw * 2 + 7 < q.stop - 3 ? clearOf(q, hw, 14, hd) : null;
 	if (!m) return 7;
 	H.lot(m, f, hw, hd, true);
 	const h = R.int(3, 7) * 3.7 + 1, top = H.building(m, f, hw, hd, h, 11, {});
@@ -216,7 +217,7 @@ function shed(q, port) {
 		H.lot(pm, f, hw, front / 2 - 1.6, true);
 		H.patch(pm, f, hw, front / 2 - 1.2, 'concrete', 0.04, 0.3, q.over);
 		H.driveway(e, s + hw * 0.6, side, 5, walk + 1.2, 'concrete');
-		for (let x = 5; x < hw * 1.3; x += 5.4) if (R() < 0.35) { const c = at(front - 7.2, x); H.put('container', c, H.roadY(c) + 1.15, right(f), 1, R.pick(BOXES)); H.box(c, H.roadY(c) + 1.9, right(f), 6.1, 1.9, 1.22); }
+		for (let x = 5; x < hw * 1.3; x += 5.4) if (R() < 0.35) { const c = at(front - 7.2, x); H.put('container', c, H.roadY(c) + 0.05, right(f), 1, R.pick(BOXES)); H.box(c, H.roadY(c) + 1.3, right(f), 6.1, 1.3, 1.22); }
 		for (let k = 0; k < 4; k++) if (R() < 0.6) H.car(at(front - 5, hw * 1.45 + k * 3), f);
 	}
 	for (let x = 3; x < hw * 2; x += R.range(9, 18)) if (Math.abs(x - hw * 0.6) > 8) planting(H, q, 0.7, x);
@@ -236,10 +237,12 @@ function stacks(q) {
 		if (n) { H.box(p, y + n * 1.3, f, 6.1, n * 1.3, 1.22); farBox(H.chunkAt(p).far, p, f, 6.1, 1.22, y, n * 2.6, R.pick(BOXES)); }
 	}
 	const g = at(26, hw + R.range(-6, 6));
-	H.put('crane_yard', g, H.roadY(g), d);
+	if (R() < 0.6) H.put('crane_yard', g, H.roadY(g), d, 1, R.pick(CRANES));
 	for (const [a, b] of [[at(3.6, 0.3), at(3.6, hw - 6)], [at(3.6, hw + 6), at(3.6, hw * 2 - 0.3)]]) wall(H, a, b, 2.2, BLOCK[2]);
 	return hw * 2 + 8;
 }
+/** Hotels take the names in turn, so that no two of the same stand side by side. */
+let hotels = 0;
 /** One hotel to a block: a low hall with a deep roof before its doors, a tower over it, parking decks behind, palms and lawns. */
 function resort(q) {
 	const { H, e, s, side, at, f, d, walk } = q, { R } = H, room = q.stop - s;
@@ -247,7 +250,7 @@ function resort(q) {
 		const deep = 46, m = at(4 + deep, hw + 1);
 		if (hw * 2 + 2 > room + 4 || !H.lot(m, f, hw - 0.5, deep - 0.5)) continue;
 		H.lot(m, f, hw, deep, true);
-		const tone = hash2(Math.round(m[0]), Math.round(m[1]), 5), h = Math.round(R.range(15, 27)) * 3.3 + 1.6, pd = 17, pm = at(34 + pd, hw + 1), ph = 10.5, name = R.pick(RESORTS), lit = [0.60, 0.44, 0.20];
+		const tone = hash2(Math.round(m[0]), Math.round(m[1]), 5), h = Math.round(R.range(15, 27)) * 3.3 + 1.6, pd = 17, pm = at(34 + pd, hw + 1), ph = 10.5, name = RESORTS[hotels++ % RESORTS.length], lit = [0.60, 0.44, 0.20];
 		const top = H.building(pm, f, hw - 5, pd, ph, 10, { key: tone });
 		H.dress(pm, f, top, (k) => { coping(k, hw - 5, pd, ph, lit, 0.2, 0.7); porte(k, pd, 13, CREAM); k.b(-15, 0, -pd - 0.25, 15, 6.2, -pd, [0.05, 0.07, 0.08], 0.08); for (let x = -15; x <= 15; x += 3) k.b(x - 0.12, 0, -pd - 0.45, x + 0.12, 6.2, -pd, lit, 0.4); }, true);
 		// The tower: one slab, two of different height, or three wings that meet.
@@ -264,14 +267,143 @@ function resort(q) {
 		for (const x of [-20, 20]) { H.patch(at(5, hw + 1 + x), f, 3.6, 5, 'asphalt', 0.05, 0.25, q.over); H.driveway(e, s + hw + 1 + x, side, 3.8, walk + 0.4, 'asphalt'); }
 		for (const x of [-1, 1]) { const w = (hw - 25) / 2; if (w > 3) { H.patch(at(12.5, hw + 1 + x * (24.5 + w)), f, w, 11.5, 'grass', 0.045, -1, q.over, 0); for (let k = 0; k < 9; k++) planting(H, q, R.range(24.5, 31), hw + 1 + x * R.range(20, hw - 5)); } }
 		H.patch(at(5, hw + 1), f, 15.8, 4.6, 'grass', 0.045, -1, q.over, 0);
-		for (let x = 4; x < hw * 2; x += 9) for (const o of [2.6, 23]) if (Math.abs(Math.abs(x - hw - 1) - 20) > 5 && (o < 10 || Math.abs(x - hw - 1) > 26)) H.tree(at(o, x), ['tree_palm_date'], undefined, 0.12);
+		for (let x = 5; x < hw * 2; x += 12) for (const o of [2.6, 23]) if (Math.abs(Math.abs(x - hw - 1) - 20) > 5 && (o < 10 || Math.abs(x - hw - 1) > 26)) H.tree(at(o, x), ['tree_palm_date'], undefined, 0.12);
 		for (let k = 0; k < 7; k++) if (R() < 0.6) H.car(at(15 + R.pick([-3.6, 3.6]), hw - 17 + k * 6), mul(d, R() < 0.5 ? 1 : -1));
 		return hw * 2 + 6;
 	}
 	return strip(q, true);
 }
 
+// -------------------------------------------------------------- inside large blocks
+/** What may stand on ground no street reaches, by the kind of land: half its size, how often, and how it is put up. The largest that fits comes first. */
+const FILL = {
+	resort: [[46, 40, 0.8, hall], [40, 28, 0.9, wing], [36, 24, 0.7, decks], [32, 26, 0.75, garden], [24, 15, 0.45, parked]],
+	port: [[58, 34, 0.6, field], [44, 24, 0.45, plainShed], [30, 30, 0.4, tanks], [30, 20, 0.6, plainShed], [20, 20, 0.7, field], [24, 15, 0.4, parked]],
+	industrial: [[36, 22, 0.7, plainShed], [30, 30, 0.35, tanks], [24, 16, 0.75, plainShed], [24, 15, 0.7, parked], [16, 9, 0.6, parked]],
+	retail: [[44, 30, 0.6, store], [44, 28, 0.9, parked], [24, 15, 0.8, parked]],
+	office: [[24, 11, 0.7, tallOffice], [40, 21, 0.8, parked], [24, 15, 0.8, parked], [12, 12, 0.7, grove]],
+	downtown: [[24, 11, 0.4, decks], [24, 15, 0.8, parked], [14, 9, 0.8, parked]],
+};
+const around = (H, m, f) => ({ H, f, at: (a, b) => add(add(m, mul(right(f), a)), mul(f, b)) });
+function hall(H, m, f) {
+	const { R } = H, h = R.range(22, 30), top = H.building(m, f, 42, 34, h, 10, { key: 0.8 }), lit = [0.60, 0.44, 0.20];
+	// A round roof over a square hall, and a lit canopy along the front.
+	H.dress(m, f, top, (k) => { coping(k, 42, 34, h, lit, 0.4, 1.2); const n = 12, y = (i) => h + Math.sin(i / n * Math.PI) * 9, x = (i) => -Math.cos(i / n * Math.PI) * 41; for (let i = 0; i < n; i++) { face(k, [[x(i), y(i), -33], [x(i + 1), y(i + 1), -33], [x(i + 1), y(i + 1), 33], [x(i), y(i), 33]], [0.50, 0.50, 0.48], 0.45, [0, 1, 0]); for (const s of [-1, 1]) face(k, [[x(i), h - 0.6, s * 33], [x(i + 1), h - 0.6, s * 33], [x(i + 1), y(i + 1), s * 33], [x(i), y(i), s * 33]], CREAM, 0.8, [0, 0, s]); } k.b(-26, 5.2, -40, 26, 6.4, -33.8, lit, 0.5, ''); for (let i = -24; i <= 24; i += 8) k.b(i - 0.5, 0, -39.4, i + 0.5, 5.2, -38.4, CREAM, 0.8); }, true);
+}
+function wing(H, m, f) {
+	const { R } = H, key = R(), low = H.building(m, f, 38, 20, 7.6, 10, { key }), h = R.int(8, 19) * 3.3 + 1.6, lit = [0.60, 0.44, 0.20];
+	H.dress(m, f, low, (k) => coping(k, 38, 20, 7.6, lit, 0.2, 0.6));
+	H.dress(m, f, H.building(m, f, R.range(22, 34), 8.5, h, 12, { key }), (k) => coping(k, 22, 8.5, h, lit, 0.3, 1.2), true);
+	const q = around(H, m, f); for (let x = -36; x <= 36; x += 9) H.tree(q.at(x, 24), ['tree_palm_date'], undefined, 0.12);
+}
+function decks(H, m, f, hw, hd) { const h = H.R.int(3, 6) * 3.15 + 1; H.building(m, f, hw - 1.5, hd - 1.5, h, 13, {}); }
+/** Water to swim in, lawns, palms and rows of little shades. */
+function garden(H, m, f, hw, hd) {
+	const { R } = H, q = around(H, m, f), y = H.roadY(m) + 0.06;
+	H.patch(m, f, hw, hd, 'grass', 0.045, -1, H.roadY, 0);
+	H.patch(m, f, 19, 13, 'concrete', 0.075, 0.2);
+	const kit = new P(), pale = [0.60, 0.56, 0.48], blue = [0.05, 0.30, 0.36];
+	for (const [a, b, w, d] of [[-7, 0, 9, 4], [6, 4, 7, 5.5], [8, -6, 6, 3]]) { kit.b(a - w - 0.5, -0.3, b - d - 0.5, a + w + 0.5, 0.16, b + d + 0.5, pale, 0.9); kit.b(a - w, -0.2, b - d, a + w, 0.18, b + d, blue, 0.08); }
+	for (let a = -17; a <= 17; a += 3.4) for (const b of [-11.6, 11.6]) { kit.b(a - 0.04, 0, b - 0.04, a + 0.04, 2.3, b + 0.04, pale, 0.8); const c = Math.round(a) % 2 ? [0.62, 0.30, 0.16] : [0.70, 0.64, 0.52]; for (const s of [[1, 0], [0, 1], [-1, 0], [0, -1]]) face(kit, [[a, 2.7, b], [a + (s[0] - s[1]) * 1.3, 2.25, b + (s[1] + s[0]) * 1.3], [a + (s[0] + s[1]) * 1.3, 2.25, b + (s[1] - s[0]) * 1.3], [a, 2.7, b]], c, 0.95, [s[0], 2, s[1]]); }
+	H.stamp(H.chunkAt(m).kit, kit, m, y, f);
+	for (let k = 0; k < 14; k++) { const t = k / 14 * Math.PI * 2; H.tree(q.at(Math.cos(t) * (hw - 4), Math.sin(t) * (hd - 4)), k % 3 ? ['tree_palm_date'] : PALMS, undefined, 0.15); }
+	for (let k = 0; k < 16; k++) { const v = q.at(R.range(-hw + 2, hw - 2), (R() < 0.5 ? -1 : 1) * R.range(15, hd - 1)); H.put(R() < 0.5 ? 'bush' : 'agave', v, H.roadY(v), [1, 0], R.range(0.7, 1.2), [0.85, 1, 0.8]); }
+}
+function parked(H, m, f, hw, hd) {
+	const q = around(H, m, f);
+	H.carPark(m, f, hw, hd);
+	for (let a = -hw + 5; a < hw; a += 16) H.tree(q.at(a, hd - 0.6), H.land(m) === 'resort' ? ['tree_palm_date'] : SHADE, undefined, 0.12);
+}
+function grove(H, m, f, hw, hd) {
+	H.patch(m, f, hw, hd, 'grass', 0.045, -1, H.roadY, 0);
+	for (const [a, b] of [[-0.6, -0.6], [0.6, -0.5], [-0.5, 0.6], [0.55, 0.6], [0, 0]]) H.tree(add(add(m, mul(right(f), a * hw)), mul(f, b * hd)), PALMS, undefined, 0.15);
+}
+/** A field of shipping boxes under cranes: what a port mostly is. */
+function field(H, m, f, hw, hd) {
+	const { R } = H, q = around(H, m, f);
+	H.patch(m, f, hw, hd, 'asphalt', 0.045, 0.75);
+	for (let a = -hw + 7; a <= hw - 7; a += 13.4) for (let b = -hd + 3; b <= hd - 3; b += 2.75) {
+		if (Math.abs(Math.round(b / 2.75)) % 7 === 6) continue;
+		const p = q.at(a, b), n = Math.round(clamp(noise(p[0] / 16, p[1] / 16, 8) * 6.5 - 0.6, 0, 5)), y = H.roadY(p) + 0.05;
+		for (let k = 0; k < n; k++) H.put('container', p, y + k * 2.6, f, 1, R.pick(BOXES));
+		if (n) { H.box(p, y + n * 1.3, f, 6.1, n * 1.3, 1.22); farBox(H.chunkAt(p).far, p, f, 6.1, 1.22, y, n * 2.6, R.pick(BOXES)); }
+	}
+	// One color to a yard, and not a crane over every row.
+	const own = R.pick(CRANES);
+	for (let a = -hw + 13; a < hw; a += 26.8) if (R() < 0.45) { const g = q.at(a, R.range(-0.7, 0.7) * hd); H.put('crane_yard', g, H.roadY(g), right(f), 1, own); }
+}
+/** Round tanks inside a low bank. */
+function tanks(H, m, f, hw, hd) {
+	const { R } = H, kit = new P(), y = H.roadY(m), n = 20, q = around(H, m, f);
+	for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+		if (R() < 0.15) continue;
+		const x = a * 14, z = b * 14, r = R.range(8, 11.5), h = R.range(9, 14), c = R.pick([[0.66, 0.64, 0.58], [0.60, 0.55, 0.46], [0.70, 0.69, 0.66]]), at = (i, s = r) => [x + Math.cos(i / n * Math.PI * 2) * s, z + Math.sin(i / n * Math.PI * 2) * s];
+		for (let i = 0; i < n; i++) { const [A, B] = [at(i), at(i + 1)], o = [(A[0] + B[0]) / 2 - x, 0, (A[1] + B[1]) / 2 - z]; face(kit, [[A[0], -0.5, A[1]], [B[0], -0.5, B[1]], [B[0], h, B[1]], [A[0], h, A[1]]], c, 0.6, o); face(kit, [[A[0], h, A[1]], [B[0], h, B[1]], [x, h + 1.3, z], [x, h + 1.3, z]], c.map((v) => v * 0.9), 0.7, [0, 1, 0]); }
+		H.box(q.at(x, -z), y + h / 2, f, r * 0.8, h / 2, r * 0.8);
+	}
+	for (const [x0, z0, x1, z1] of [[-hw + 1, -hd + 1, hw - 1, -hd + 1.5], [-hw + 1, hd - 1.5, hw - 1, hd - 1], [-hw + 1, -hd + 1, -hw + 1.5, hd - 1], [hw - 1.5, -hd + 1, hw - 1, hd - 1]]) kit.b(x0, -0.5, z0, x1, 1.1, z1, CONC, 0.95);
+	const c = H.chunkAt(m); H.stamp(c.kit, kit, m, y, f); H.stamp(c.far, kit, m, y, f);
+}
+function plainShed(H, m, f, hw, hd) {
+	const { R } = H, h = R.range(8, 12), top = H.building(m, f, hw - 2, hd - 6, h, 9, {}), q = around(H, m, f);
+	H.dress(m, f, top, (k) => coping(k, hw - 2, hd - 6, h, [0.44, 0.42, 0.38], 0.05, 0.1));
+	for (let a = -hw + 5; a < hw - 4; a += 5.4) if (R() < 0.35) { const c = q.at(a, hd + 0.4); H.put('container', c, H.roadY(c) + 0.05, right(f), 1, R.pick(BOXES)); H.box(c, H.roadY(c) + 1.3, right(f), 6.1, 1.3, 1.22); }
+}
+function store(H, m, f) { const h = H.R.range(8, 10.5), top = H.building(m, f, 40, 26, h, 10, { name: H.R.pick(BIG), sign: h - 1.6 }); H.dress(m, f, top, (k) => { coping(k, 40, 26, h); k.b(-9, 4.2, -29.4, 9, 4.8, -26, CREAM, 0.9, ''); for (const x of [-8, 8]) k.b(x - 0.8, 0, -29.2, x + 0.8, h + 1, -26, CAP, 0.9, 'u'); }, true); }
+function tallOffice(H, m, f) { const h = H.R.int(4, 9) * 3.7 + 1; H.dress(m, f, H.building(m, f, 22, 9.5, h, 11, {}), (k) => coping(k, 22, 9.5, h, CREAM, 0.35, 0.5), true); }
+
+/** The middle of each block that is larger than two rows of lots, and the wharf along the water. */
+function inside(H, edges, HALF) {
+	const { R } = H, near = new Map(), cell = 100, STEP = 12;
+	for (const e of edges) if (e.cls !== 'alley') for (let s = 0; s < e.len; s += 15) { const p = e.path.at(s), k = `${Math.floor(p[0] / cell)},${Math.floor(p[1] / cell)}`; if (!near.has(k)) near.set(k, []); near.get(k).push([p, e, s]); }
+	const street = (p) => { let best = null, d = 1e9; const i = Math.floor(p[0] / cell), j = Math.floor(p[1] / cell); for (let r = 0; r < 4 && !best; r++) for (let a = i - r - 1; a <= i + r + 1; a++) for (let b = j - r - 1; b <= j + r + 1; b++) for (const q of near.get(`${a},${b}`) || []) { const v = dist(q[0], p); if (v < d) { d = v; best = q; } } return best && { d, f: right(best[1].path.dir(best[2])) }; };
+	const spots = [];
+	for (let x = -HALF + 40; x < HALF - 40; x += STEP) for (let z = -HALF + 40; z < HALF - 40; z += STEP) { const L = H.land([x, z]); if (FILL[L]) spots.push([[x, z], L]); }
+	// Cranes that load ships, along the edge of deep water, looking out over it.
+	const cranes = [];
+	for (const [p, L] of spots) {
+		const g = H.water(p);
+		if (L !== 'port' || g < 16 || g > 32 || cranes.some((q) => dist(q, p) < 62)) continue;
+		const n = [H.water([p[0] + 4, p[1]]) - H.water([p[0] - 4, p[1]]), H.water([p[0], p[1] + 4]) - H.water([p[0], p[1] - 4])], l = Math.hypot(...n);
+		if (l < 4) continue;
+		const f = mul(n, -1 / l);
+		if (!H.lot(p, f, 10, 11)) continue;
+		H.lot(p, f, 11, 12, true); H.patch(p, f, 11, 12, 'concrete', 0.05, 0.7);
+		const y = H.roadY(p); H.put('crane_quay', p, y, f); cranes.push(p);
+		for (const [a, b] of [[-8, -9], [8, -9], [-8, 9], [8, 9]]) H.box(add(add(p, mul(right(f), a)), mul(f, b)), y + 14, f, 0.9, 14, 0.9);
+		const far = new P(); quayFar(far); H.stamp(H.chunkAt(p).far, far, p, y, f);
+	}
+	for (const [p, L] of spots) {
+		if (!H.lot(p, [0, 1], 6, 6)) continue;
+		const w = street(p);
+		if (!w || w.d < 34 || H.water(p) < 50) continue;
+		for (const [hw, hd, often, put] of FILL[L]) {
+			if (hash2(Math.round(p[0]), Math.round(p[1]), hw + hd) > often) continue;
+			const f = hash2(Math.round(p[0]), Math.round(p[1]), 7) < 0.5 ? w.f : mul(w.f, -1);
+			if (!H.lot(p, f, hw + 2, hd + 2) || H.land(add(p, mul(right(f), hw))) !== L || H.land(add(p, mul(right(f), -hw))) !== L) continue;
+			// A lot for cars asks for its own ground.
+			if (put !== parked) H.lot(p, f, hw + 1.5, hd + 1.5, true);
+			put(H, p, f, hw, hd);
+			break;
+		}
+	}
+	// What is left between them is one paved yard, or at the hotels lawns and squares that run into each other, with palms in groups.
+	for (const [spot, L] of spots) for (const [a, b] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) {
+		const p = add(spot, [a, b]);
+		if (L === 'downtown' || !H.lot(p, [0, 1], 1.5, 1.5)) continue;
+		const w = street(p);
+		if (!w || w.d < 30 || H.water(p) < 12) continue;
+		const green = L === 'resort' && noise(p[0] / 75, p[1] / 75, 14) > 0.56, half = STEP / 4 + 0.02;
+		if (green) H.patch(p, [0, 1], half, half, 'grass', 0.03, -1, H.roadY, 0);
+		else H.patch(p, [0, 1], half, half, L === 'port' || L === 'resort' ? 'concrete' : 'asphalt', 0.02, 0.7 + 0.25 * noise(p[0] / 90, p[1] / 90, 14));
+		if (L !== 'port' && noise(p[0] / 40, p[1] / 40, 23) > (green ? 0.5 : 0.7) && R() < 0.14) H.tree(add(p, [R.range(-3, 3), R.range(-3, 3)]), L === 'resort' ? ['tree_palm_date', ...PALMS] : SHADE, undefined, 0.15);
+	}
+	return cranes.length;
+}
+
 // -------------------------------------------------------------- from far off
+/** A quay crane as a few beams: its boom over the water is what one sees of a port from anywhere. */
+function quayFar(k) { const c = [0.36, 0.40, 0.42]; for (const x of [-8, 8]) for (const z of [-9, 9]) k.b(x - 0.7, 0, z - 0.7, x + 0.7, 36, z + 0.7, c, 0.6, ''); k.b(-1.6, 35, -56, 1.6, 38, 24, c, 0.6, ''); k.b(-0.7, 38, -8, 0.7, 58, -6, c, 0.6, ''); }
 const UP = [0, 1, 0];
 function farBox(kit, m, f, hw, hd, y, h, c, roof = c) {
 	const S = kit.get('flat'), r = right(f), q = (a, b, u) => { const p = add(add(m, mul(r, a * hw)), mul(f, b * hd)); return [p[0], y + u, p[1]]; }, uv = (k) => Array(4).fill([k[0], k[1]]);
@@ -295,12 +427,13 @@ export default {
 	facades: [7, 8, 9, 10, 11, 12, 13, 14], roof: (style) => style === 9 || style === 10 ? [0.40, 0.385, 0.355] : [0.31, 0.29, 0.255], fill: [7, 7, 7],
 	trees: { street: SHADE, wood: ['tree_mesquite', 'tree_paloverde'], town: ['tree_palm_date', 'tree_palm_tall_b'] },
 	tones: { tree_palm_tall_a: [1.7, 1.15, 0.9], tree_palm_tall_b: [1.6, 1.15, 0.9], tree_palm_date: [1.8, 1.25, 1.1], tree_palm_small: [1.8, 1.35, 1.0], tree_yucca_a: [2.0, 1.2, 1.2], tree_yucca_b: [2.0, 1.2, 1.2] },
-	lots,
+	resort: { low: 10, high: 12, key: 0.8 }, site: [0.62, 0.5, 0.36],
+	lots, inside, alley: ['cart', [0.07, 0.12, 0.15]],
 	/** Palms at an even distance along the large streets and some of the old ones, small trees elsewhere: only what somebody waters. */
 	avenue(H, e, a, b, { spot, free, clear, topY }) {
 		const L = H.land(e.path.at(e.len / 2)), { R } = H, big = ['major', 'main', 'minor'].includes(e.cls), old = L === 'urban' && hash2(e.name.length, e.name.charCodeAt(1), 6) < 0.6;
 		if (e.sec.verge < 0.9 && e.sec.walk < 3) return;
-		const palms = L === 'resort' ? ['tree_palm_date'] : big || old ? PALMS : null, step = L === 'resort' ? 11 : palms ? 17 : 0;
+		const palms = L === 'resort' ? ['tree_palm_date'] : big || old ? PALMS : null, step = L === 'resort' ? 13 : palms ? 17 : 0;
 		if (L === 'rural' || L === 'port' || (L === 'highway' && !big)) return;
 		for (const side of [1, -1]) for (let s = a + 6; s < b - 4; s += step || R.range(18, 40)) {
 			const o = e.sec.verge > 0.9 ? e.sec.verge / 2 + 0.15 : 0.85;
@@ -313,7 +446,7 @@ export default {
 	wild(H, [x, z], i, j, L) {
 		const { R } = H, k = hash2(i, j, 3), t = hash2(i, j, 9), open = L === 'rural', damp = H.damp([x, z]), y = H.landY(x, z), turn = [Math.cos(t * 6.28), Math.sin(t * 6.28)], free = (r) => H.lot([x, z], [1, 0], r, r);
 		const low = (name, tint, r = 1.6, size = R.range(0.8, 1.25)) => { if (free(r)) H.put(name, [x, z], y, turn, size, tint); };
-		if (damp > 0.3 && k < damp * 0.5) { if (free(2.5)) H.tree([x, z], t < 0.6 ? ['tree_cottonwood'] : ['tree_mesquite']); return; }
+		if (damp > 0.3 && k < damp * 0.5) { if (free(2.5)) H.tree([x, z], t < 0.6 && damp > 0.6 ? ['tree_cottonwood'] : ['tree_mesquite']); return; }
 		const full = open ? 0.42 + 0.5 * smooth(0.25, 0.7, noise(x / 130, z / 130, 41)) : 0.13, high = smooth(0.45, 0.6, noise(x / 320, z / 320, 57)) * (open ? 1 : 0);
 		if (k > full) { if (open && t < 0.05) low('scrub_rocks', [1, 1, 1], 1.6, R.range(0.8, 2.6)); return; }
 		const g = R.range(0.8, 1.15);
@@ -346,21 +479,33 @@ export default {
 	 * The plain goes on past the edge of the map and rises into bare mountains: one ring of mesh, drawn once. The shader brings it
 	 * within what the eye sees without moving it on the screen (mountain.gdshader), so it stands right from anywhere on the map.
 	 */
-	backdrop({ HALF, landY, seed, ridge = () => 1 }) {
-		const kit = new P(), S = kit.get('mountain'), N = 288, out = [0, 250, 800, 1600, 2300, 2900, 3500, 4200, 5000, 6200, 8000], rows = [], plain = (landY(-HALF, -HALF) + landY(HALF, HALF) + landY(-HALF, HALF) + landY(HALF, -HALF)) / 4;
+	backdrop({ HALF, landY, seed, ridge = () => 1, sea }) {
+		const kit = new P(), S = kit.get('mountain'), N = 480, out = [-1, 0, 250, 800, 1600, 2300, 2900, 3500, 4200, 5000, 6200, 8000], rows = [];
+		const edge = (a) => { const c = Math.cos(a), s = Math.sin(a), e = HALF / Math.max(Math.abs(c), Math.abs(s)); return landY(clamp(c * e, -HALF, HALF), clamp(s * e, -HALF, HALF)); };
+		// How high the land is all round, and in each direction for some way along the edge: hills at the edge do not go on for ever.
+		const round = Array.from({ length: N }, (_, i) => edge(i / N * Math.PI * 2)), plain = round.slice().sort((a, b) => a - b)[N / 4], broad = round.map((_, i) => { let t = 0; for (let k = -30; k <= 30; k++) t += Math.min(round[(i + k + N) % N], plain + 60); return t / 61; });
 		const high = (x, z, o) => {
 			const a = Math.atan2(z, x), some = ridge(a) * lerp(0.45, 1.25, noise(Math.cos(a) * 1.7 + 9, Math.sin(a) * 1.7 + 9, seed));
 			let r = 0, w = 1, q = 1;
 			for (let k = 0; k < 4; k++) { r += w * (1 - Math.abs(noise(x / 1900 * q + k * 7, z / 1900 * q, seed + k) * 2 - 1)); w *= 0.48; q *= 2.1; }
-			return Math.pow(r / 1.9, 2.1) * some * 1150 * smooth(1300, 4400, o) + smooth(0, 2600, o) * 55;
+			return Math.pow(r / 1.9, 2.1) * some * 1150 * smooth(1300, 4400, o) + smooth(0, 2600, o) * 55 * Math.min(1, ridge(a) * 3);
 		};
-		const place = (i, o) => { const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = lerp(HALF / Math.max(Math.abs(c), Math.abs(s)), HALF * 1.2, smooth(0, 1500, o)) + o, x = c * e, z = s * e, b = landY(clamp(x, -HALF, HALF), clamp(z, -HALF, HALF)); return [x, lerp(b, plain, smooth(0, 2000, o)) - (o ? 0 : 0.8) + high(x, z, o), z]; };
-		for (const o of out) rows.push(Array.from({ length: N + 1 }, (_, i) => place(i % N, o)));
-		const ids = rows.map((r, j) => r.map((p, i) => { const a = rows[j][(i + 1) % N], b = rows[j][(i + N - 1) % N], c = rows[Math.min(j + 1, rows.length - 1)][i], d = rows[Math.max(j - 1, 0)][i], n = faceNormal(a, c, b, d), k = n[1] < 0 ? -1 : 1; return S.vert(p, n.map((v) => v * k), [0, 0], [0, 0]); }));
-		for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < N; i++) { S.tri(ids[j][i], ids[j + 1][i + 1], ids[j][i + 1]); S.tri(ids[j][i], ids[j + 1][i], ids[j + 1][i + 1]); }
+		// Where there are no mountains and the map names a sea, there is water to the horizon.
+		const wet = (a, o) => (sea === undefined ? 0 : smooth(0.12, 0.02, ridge(a)) * smooth(0, 250, o));
+		const place = (i, o) => {
+			const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = lerp(HALF / Math.max(Math.abs(c), Math.abs(s)), HALF * 1.2, smooth(0, 1500, o)) + Math.max(o, 0), x = c * e, z = s * e;
+			// The first row hangs down from the edge, so that nothing is seen through between two points of it.
+			if (o < 0) return [x, round[i] - 90, z];
+			const y = lerp(lerp(round[i], broad[i], smooth(0, 800, o)), plain, smooth(500, 3000, o)) - (o ? 0 : 0.8) + high(x, z, o);
+			return [x, lerp(y, sea ?? 0, wet(a, o)), z];
+		};
+		for (const o of out) rows.push(Array.from({ length: N }, (_, i) => place(i, o)));
+		const ids = rows.map((r, j) => r.map((p, i) => { const l = Math.max(j, 1), a = rows[l][(i + 1) % N], b = rows[l][(i + N - 1) % N], c = rows[Math.min(l + 1, rows.length - 1)][i], d = rows[Math.max(l - 1, 1)][i], n = faceNormal(a, c, b, d), k = n[1] < 0 ? -1 : 1; return S.vert(p, n.map((v) => v * k), [0, 0], [0, wet((i / N) * Math.PI * 2, out[j])]); }));
+		for (let j = 0; j + 1 < rows.length; j++) for (let i = 0; i < N; i++) { const e = (i + 1) % N; S.tri(ids[j][i], ids[j + 1][e], ids[j][e]); S.tri(ids[j][i], ids[j + 1][i], ids[j + 1][e]); }
 		// Under the map itself a rough copy of its ground, a little low: it shows only where the squares are too far off to be loaded.
-		const C = 20, w = HALF * 2 / C, low = [];
-		for (let j = 0; j <= C; j++) for (let i = 0; i <= C; i++) { let y = Infinity; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) y = Math.min(y, landY(clamp(-HALF + (i + a / 2) * w, -HALF, HALF), clamp(-HALF + (j + b / 2) * w, -HALF, HALF))); low.push(S.vert([-HALF + i * w, y - 4, -HALF + j * w], [0, 1, 0], [0, 0], [1, 0])); }
+		// Each point is as low as the lowest ground in the four fields round it, so the copy never comes through the real one.
+		const C = Math.min(60, Math.round(HALF / 100)), w = HALF * 2 / C, low = [];
+		for (let j = 0; j <= C; j++) for (let i = 0; i <= C; i++) { let y = Infinity; for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) y = Math.min(y, landY(clamp(-HALF + (i + a / 4) * w, -HALF, HALF), clamp(-HALF + (j + b / 4) * w, -HALF, HALF))); low.push(S.vert([-HALF + i * w, y - 4, -HALF + j * w], [0, 1, 0], [0, 0], [1, 0])); }
 		for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) { const k = j * (C + 1) + i; S.tri(low[k], low[k + 1], low[k + C + 2]); S.tri(low[k], low[k + C + 2], low[k + C + 1]); }
 		return kit.s;
 	},

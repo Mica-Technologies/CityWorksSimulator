@@ -534,9 +534,25 @@ func _every_cycle(s: SignalSite) -> void:
 		if c.prog.in_use[p] and c.detectors.any(func(q: Dictionary) -> bool: return q.phase == p):
 			check(served.get(p, 0) >= 5, "%s: phase %d is served in every cycle, not %d of 6" % [s.d.name, p, served.get(p, 0)])
 
+	# And while it finds its way back into step, from 40 s behind: nobody who waits is passed by, cycle after cycle.
+	c.lc = fposmod(c.lc - 40.0, c.cycle)
+	var last := {}
+	var worst := {}
+	for i in int(secs * 10.0):
+		for q in c.detectors:
+			q.on = true
+		c.tick()
+		for p in [3, 4, 7, 8]:
+			if c._is_green(p):
+				last[p] = i * 0.1
+			worst[p] = maxf(worst.get(p, 0.0), i * 0.1 - last.get(p, 0.0))
+	for p in [3, 4, 7, 8]:
+		if c.prog.in_use[p] and c.detectors.any(func(q: Dictionary) -> bool: return q.phase == p):
+			check(worst[p] < c.cycle * 2.2, "%s: phase %d waits %.0f s of a %.0f s cycle while it gets back into step" % [s.d.name, p, worst[p], c.cycle])
+
 
 func _map() -> void:
-	for m: Dictionary in Maps.all():
+	for m: Dictionary in Maps.all(true):
 		var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.dir + "/world.json"))
 		var bad := 0
 		var bikes := 0
@@ -579,7 +595,10 @@ func _map() -> void:
 			if not s.cab.healthy():
 				bad += 1
 				print("   ", d.name, ": ", s.cab.fault, " ", s.cab.fault_ch)
-		check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
+		if not m.get("playable", true) and not w.edges.any(func(e: Dictionary) -> bool: return e.get("bike") is Dictionary and e.bike.k == "path"):
+			print("%s: a test map without a bicycle path, so bicycle signals are not looked for" % m.name)
+		else:
+			check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
 		check(traps.is_empty(), "%s: no yellow trap (%d: %s)" % [m.name, traps.size(), traps])
 		check(bad == 0, "%s: every signal runs without a fault (%d bad)" % [m.name, bad])
 		print("%s: %d signals, %.0f us a tick with cabinet" % [m.name, w.signals.size(), float(us) / n])
