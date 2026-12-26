@@ -35,12 +35,14 @@ func _ready() -> void:
 	ok(game != null and game.ready_ and Maps.here().get("id", "") == "testdry", "the dry town opens")
 	if game and game.ready_ and Maps.here().get("id", "") == "testdry":
 		_grid()
+		_high()
 		await _begin(game.power)
 		_calls()
 		for k: String in PowerLoops.KINDS.keys() + DesertFaults.KINDS.keys():
 			for i in 4:
 				await _in_order(k)
 			await _taken_up(k)
+		await _shops()
 		await _astray()
 		await _begin(game.water)
 		await _hydrants()
@@ -50,6 +52,8 @@ func _ready() -> void:
 		await _station_astray()
 		await _by_hand()
 		await _purple()
+		await _boxes()
+		await _big_mains()
 	print("dry: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -436,6 +440,8 @@ func _by_hand() -> void:
 			was = w._rng.state
 		w._rng.state = was
 		await WaterTest.new(self)._job("cross_check")
+	for k: String in StreetBoxes.KINDS:
+		await WaterTest.new(self)._job(k)
 	w.set_process(false)
 
 
@@ -572,4 +578,198 @@ func _step_purple(w: WaterTrade) -> String:
 		"hands":
 			if id.begins_with("hour"): PurplePipe._wait(w)
 			else: PurplePipe._tap(w, k)
+	return id
+
+
+# ---------------------------------------------------------------- a valve that sticks, and a meter box
+
+func _boxes() -> void:
+	var w := game.water
+	ok("valve_frozen" in Incidents.NEVER.water and Incidents.call_for("water", "meter_box") == "tap", "one is on the yearly round, and the other is phoned in")
+	for k: String in StreetBoxes.KINDS:
+		Kit.reset()
+		game.truck.cones = false
+		var j := w.make(k)
+		ok(j.has("spot") and Fit.unknown(j, "water", game).is_empty() and Fit._in_city(j, "water", game), "%s has a place, and another player's game takes it" % k)
+		w.take(j)
+		await _at(w)
+		ok(not w.ready_to_close(), "%s: not done before it is begun" % k)
+		var last := ""
+		var did := 0
+		for i in 60:
+			var id := _step_box(w)
+			if id == "report" or id == last:
+				ok(id == "report", "%s: stuck at %s" % [k, id])
+				break
+			last = id
+			did += 1
+			var held: Dictionary = JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native(w.pack_job()))))
+			var was := [w.active.info.step.duplicate(), w.active.info.gates.duplicate(), w.net.open.duplicate(), _drawn(w)]
+			var call_ := w.as_taken
+			w.give_up()
+			ok(w.net.open.is_empty(), "%s: put away, the valve is as it was" % k)
+			w.take(game.keeper.unpack_job(w, call_))
+			await _at(w)
+			ok(w.unpack_job(held), "%s: it is taken up after %s" % [k, id])
+			await frames(1)
+			game.truck.cones = true
+			ok(was == [w.active.info.step, w.active.info.gates, w.net.open, _drawn(w)], "%s: as it was after %s: %s" % [k, id, [w.active.info.step, w.net.open, _drawn(w)]])
+		ok(did >= (11 if k == "valve_frozen" else 9) and w.ready_to_close(), "%s: done in %d steps: %s" % [k, did, w.checks()])
+		ok(not w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "%s: nothing in the right order costs: %s" % [k, w.active.deeds])
+		w.give_up()
+	# Forced where it stops, and turned through the sand.
+	Kit.reset()
+	w.take(w.make("valve_frozen"))
+	await _at(w)
+	game.truck.cones = true
+	Kit.tool = "keys"
+	StreetBoxes.turning(w, "xstem", 9.0, false)
+	ok(w.net.open.is_empty(), "no key gets hold of it through a lid")
+	_step_box(w)
+	Kit.tool = "keys"
+	StreetBoxes.turning(w, "xstem", 9.0, false)
+	ok(w.net.open.is_empty(), "or through the sand")
+	_step_box(w)
+	_step_box(w)
+	var stuck := w.net.opening(StreetBoxes.valve(w))
+	w.dir["xstem"] = -1.0
+	StreetBoxes.turning(w, "xstem", 3.0, false)
+	ok(is_equal_approx(w.net.opening(StreetBoxes.valve(w)), stuck) and _blamed(w) == 1, "forcing it only bends the stem")
+	ok(w.net.fed(w._pipe()), "nobody is without water meanwhile")
+	w.give_up()
+	# Reaching in, and loosening it with the water on.
+	w.take(w.make("meter_box"))
+	await _at(w)
+	Kit.tool = "hands"
+	StreetBoxes._box_use(w)
+	ok(_blamed(w) == 1 and w.active.info.step.has("off"), "a hand goes in there before an eye: that costs")
+	StreetBoxes._box_hold(w)
+	ok(not w.active.info.step.has("bailed"), "it can't be bailed while it leaks")
+	w.active.info.gates.stop = 0.0
+	StreetBoxes._box_hold(w)
+	w.active.info.gates.stop = 1.0
+	Kit.load_up("meter_gaskets")
+	StreetBoxes._box_hold(w)
+	ok(_blamed(w) == 2 and not w.active.info.step.has("sealed"), "nor sealed with its valve open")
+	w.give_up()
+
+
+func _blamed(w: WaterTrade) -> int:
+	return w.active.deeds.filter(func(d: Array) -> bool: return d[0] == "blame").size()
+
+
+## The big streets have big mains, and the truck can carry a clamp for them.
+func _big_mains() -> void:
+	var w := game.water
+	var most := 0
+	for i in w.net.pipes.size():
+		most = maxi(most, int(w.net.pipes[i].d))
+	ok(most == 24, "the biggest main is 24 inches: %d" % most)
+	for d: float in Maps.here().water.mains.values():
+		ok(w.parts.has("clamp_%d" % int(d)), "there is a clamp for %d inches" % int(d))
+	var seen := {}
+	for i in 60:
+		var j := w.make("break")
+		if j.info.has("pipe"):
+			seen[int(w.net.pipes[int(j.info.pipe)].d)] = j
+	ok(seen.keys().all(func(d: int) -> bool: return w.parts.has("clamp_%d" % d)), "every main that breaks can be mended: %s" % [seen.keys()])
+	ok(seen.keys().any(func(d: int) -> bool: return d > 12), "a big one breaks too: %s" % [seen.keys()])
+
+
+# ---------------------------------------------------------------- the high line, and the lines of shops and works
+
+func _high() -> void:
+	var g := game.power.grid()
+	var h: Dictionary = g.high
+	ok(h.get("kv", 0) == 69 and h.spans.size() >= 20, "a high line runs to the substations")
+	if h.is_empty():
+		return
+	# Every substation hangs on it, by way of the poles.
+	var ends := {0: true}
+	for again in h.spans.size():
+		var was := ends.size()
+		for s in h.spans.size() / 2:
+			if ends.has(int(h.spans[s * 2])) or ends.has(int(h.spans[s * 2 + 1])):
+				ends[int(h.spans[s * 2])] = true
+				ends[int(h.spans[s * 2 + 1])] = true
+		if ends.size() == was:
+			break
+	ok(ends.size() == h.at.size() / 6, "it is one line: %d of %d" % [ends.size(), h.at.size() / 6])
+	ok(range(g.subs.size()).all(func(i: int) -> bool: return g.high_at(i).origin.distance_to(Vector3(g.subs[i].p[0], g.subs[i].p[1], g.subs[i].p[2])) < 30.0), "it begins in the yards")
+	var tall := range(g.n_poles).filter(func(i: int) -> bool: return g.role(i) & PowerGrid.R_HIGH != 0)
+	ok(tall.size() == range(h.at.size() / 6).filter(func(i: int) -> bool: return int(h.at[i * 6 + 5]) == 0).size() and tall.size() > 5, "%d wooden poles carry it" % tall.size())
+	ok(tall.all(func(i: int) -> bool: return "pole_high" in g.pole_parts(i)), "and are taller for it")
+	for s in h.spans.size() / 2:
+		var p := g.high_hooks(int(h.spans[s * 2]))
+		var q := g.high_hooks(int(h.spans[s * 2 + 1]))
+		var long: float = p[0].distance_to(q[0])
+		if long > 140.0:
+			ok(false, "span %d is %.0f m long" % [s, long])
+	var k := g.key(g.high_at(int(h.spans[0])).origin)
+	var with := g.wires(k)
+	var kept := g._high_in
+	g._high_in = {}
+	var without := g.wires(k)
+	g._high_in = kept
+	ok(with != null and (without == null or with.get_faces().size() > without.get_faces().size()), "its wires are drawn")
+	for i in g.subs.size():
+		for j in i:
+			var a: Array = g.subs[i].p
+			var b: Array = g.subs[j].p
+			ok(Vector2(a[0] - b[0], a[2] - b[2]).length() > 700.0, "%s and %s are well apart" % [g.subs[i].name, g.subs[j].name])
+
+
+func _shops() -> void:
+	var w := game.power
+	var g := w.grid()
+	for i in 12:
+		for k: String in ["pole_fire", "pole_hit"]:
+			var j := w.make(k)
+			ok(not j.has("pole") or not w.jobs._tall(int(j.pole)), "%s: never a pole that carries the high line" % k)
+	var works := 0
+	for i in 8:
+		Kit.reset()
+		var j := w.make("cable")
+		ok(j.has("tx"), "there are cabinets of shops and works to mend")
+		if not j.has("tx"):
+			return
+		works += 1 if game.main.world.net.edges[int(g.tx[int(j.tx) * PowerGrid.TX + 9])].d == "industrial" else 0
+		ok(not g.in_loop(int(j.tx)) and g.customers(int(j.tx)) > 0, "somebody hangs on it, and it is no loop of houses")
+		w.take(j)
+		await _stand(w)
+		for n in 60:
+			var a := _step(w)
+			if a.is_empty() or not w.did_act(a.id):
+				break
+		ok(w.ready_to_close(), "cable: done: %s" % [w.checks()])
+		ok(not JSON.stringify(w.acts().map(func(a: Dictionary) -> String: return str(a.get("why", "")))).contains("7,970"), "cable: it says the voltage they have here")
+		w.close("cable")
+	ok(works > 0, "one of them was in a street of works: %d" % works)
+
+
+## What stands there, by name.
+func _drawn(w: WaterTrade) -> Array:
+	var l := w.things.keys()
+	l.sort()
+	return l
+
+
+func _step_box(w: WaterTrade) -> String:
+	var c: WaterCoach = w.helper
+	c.on = true
+	c._job = w.active
+	c.refresh()
+	var id: String = c.step.get("id", "")
+	Kit.tool = {"turn": "keys", "hook": "keys", "gauge": "meter"}.get(c.step.act[0], "hands")
+	var box: bool = w.active.kind == "meter_box"
+	match c.step.act[0]:
+		"use": game.truck.cones = true
+		"fetch": Kit.load_up(id.substr(4))
+		"turn": StreetBoxes.turning(w, "xstop" if box else "xstem", 90.0, false)
+		"hold":
+			if box: StreetBoxes._box_hold(w)
+			else: StreetBoxes._scoop(w)
+		"hands", "hook", "gauge":
+			if box: StreetBoxes._box_use(w)
+			else: StreetBoxes._valve_use(w)
 	return id

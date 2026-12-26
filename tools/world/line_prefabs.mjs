@@ -192,6 +192,27 @@ export const LINE = {
 		for (const [x, z] of [[-20, -26], [20, -8], [-20, 22], [20, 24]]) k.tube([[x, -0.2, z], [x, 9, z]], [0.09, 0.05], GALV, 0.45, 8);
 	},
 };
+/** Only for maps with a high line: posts on a taller pole, one above the other, over whatever hangs on it below. */
+export const HIGH_AT = [14.3, 16.1, 17.9];
+function posts(k, r) {
+	for (const [i, y] of HIGH_AT.entries()) {
+		const s = i % 2 ? 1 : -1;
+		b(k, -0.07, y - 0.16, Math.min(s * r * 0.6, s * (r + 0.05)), 0.07, y + 0.16, Math.max(s * r * 0.6, s * (r + 0.05)), GALV, 0.5);
+		const p = [], q = [];
+		for (let n = 0; n < 8; n++) { const z = r + 0.05 + n * 0.09; p.push([0, y, s * z], [0, y, s * (z + 0.03)], [0, y, s * (z + 0.07)]); q.push(0.05, 0.1, 0.05); }
+		k.tube(p, q, GLAZE, 0.25, 8);
+		k.tube([[-0.09, y, s * 0.86], [0.09, y, s * 0.86]], 0.035, GALV, 0.4, 6);
+	}
+}
+export const HIGH_LINE = {
+	// It stands round the pole that is there already.
+	pole_high: (k) => { k.tube([[0, -1, 0], [0, 18.6, 0]], [0.215, 0.13], WOOD, 0.95, 8); posts(k, 0.13); b(k, -0.075, 2.1, -0.225, 0.075, 2.3, -0.2, YELLOW, 0.5); },
+	pole_steel: (k) => {
+		k.tube([[0, -0.4, 0], [0, 0.25, 0]], 0.5, CONC, 0.9, 14);
+		k.tube([[0, 0.25, 0], [0, 0.29, 0]], 0.4, [0.45, 0.40, 0.36], 0.6, 12); k.tube([[0, 0.25, 0], [0, 18.8, 0]], [0.29, 0.13], [0.45, 0.40, 0.36], 0.6, 12);
+		posts(k, 0.14); b(k, -0.1, 1.9, -0.30, 0.1, 2.15, -0.275, YELLOW, 0.5);
+	},
+};
 /** Only for maps with buried lines: the switchgear at the end of a loop, and the lid of a pull box, flush with the ground. */
 export const BURIED = {
 	pad_gear: (k) => {

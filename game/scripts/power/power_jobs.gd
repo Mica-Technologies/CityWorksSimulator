@@ -84,7 +84,7 @@ func _pole_curb(i: int) -> bool:
 
 
 func _roles(i: int) -> int:
-	return g.role(i)
+	return g.role(i) & ~PowerGrid.R_HIGH
 
 
 func place(j: Dictionary) -> void:
@@ -111,7 +111,7 @@ func place(j: Dictionary) -> void:
 		"squirrel", "tx_dead", "tx_over":
 			i = _pole(func(q: int) -> bool: return _roles(q) == PowerGrid.R_TX and g.customers(g.tx_of_pole(q)) in range(4, 16) and g.tx_kva(g.tx_of_pole(q)) <= 60.0)
 		"neutral": i = _pick(g.drops.size() / 4, func(d: int) -> bool: return _calm(int(g.poles[int(g.drops[d * 4]) * PowerGrid.POLE + 5])) and g.pole_at(int(g.drops[d * 4])).distance_to(Vector3(g.drops[d * 4 + 1], g.pole_at(int(g.drops[d * 4])).y, g.drops[d * 4 + 3])) < 26.0 and _pole_curb(int(g.drops[d * 4])), func(d: int) -> Vector3: return g.pole_at(int(g.drops[d * 4])))
-		"tree", "wire_down", "balloon", "pole_fire": i = _tap_pole()
+		"tree", "wire_down", "balloon", "pole_fire": i = _tap_pole(j.kind == "pole_fire")
 		"recloser", "pole_hit": i = _recloser_pole(j.kind == "pole_hit")
 		"cable": i = _pads()
 		"vault": i = _pick(g.n_tx, func(q: int) -> bool: return g.tx_kind(q) == 2, g.tx_at)
@@ -178,13 +178,13 @@ func _row(i: int) -> Array:
 
 
 ## Where a street leaves the main line through a fuse, with at least two spans of its own after it.
-func _tap_pole() -> int:
+func _tap_pole(whole := false) -> int:
 	var fine := []
 	for s: int in g.secs.size():
 		var q: Dictionary = g.secs[s]
 		if q.kind == "tap" and int(q.pole) >= 0 and int(q.n) in range(12, 90) and g.role(int(q.pole)) & PowerGrid.R_FUSE and _calm(int(g.poles[int(q.pole) * PowerGrid.POLE + 5])):
 			fine.append(s)
-	return _near(fine, func(s: int) -> bool: return _pole_curb(int(g.secs[s].pole)) and not _span_of(s).is_empty())
+	return _near(fine, func(s: int) -> bool: return _pole_curb(int(g.secs[s].pole)) and not _span_of(s).is_empty() and not (whole and _tall(int(g.secs[s].pole))))
 
 
 ## The first pole of one of these parts of the line, where `good` says so. That takes longer to find out than all
@@ -237,12 +237,17 @@ func _recloser_pole(hit: bool) -> int:
 		var q: Dictionary = g.secs[s]
 		if q.kind == "recloser" and int(q.pole) >= 0 and _calm(int(g.poles[int(q.pole) * PowerGrid.POLE + 5])):
 			fine.append(s)
-	return _near(fine, func(s: int) -> bool: return _pole_curb(int(g.secs[s].pole)) and (not hit or not _span_of(s).is_empty()))
+	return _near(fine, func(s: int) -> bool: return _pole_curb(int(g.secs[s].pole)) and (not hit or (not _span_of(s).is_empty() and not _tall(int(g.secs[s].pole)))))
+
+
+## A pole that carries the high line as well is never the one that comes down: that takes another crew.
+func _tall(i: int) -> bool:
+	return g.role(i) & PowerGrid.R_HIGH != 0
 
 
 ## A green cabinet with two more of the same line not far away.
 func _pads() -> int:
-	return _pick(g.n_tx, func(q: int) -> bool: return g.tx_kind(q) == 1 and _ring(q).size() == 3 and not g.in_loop(q), g.tx_at)
+	return _pick(g.n_tx, func(q: int) -> bool: return g.tx_kind(q) == 1 and g.customers(q) > 0 and _ring(q).size() == 3 and not g.in_loop(q), g.tx_at)
 
 
 func _ring(i: int) -> Array:
@@ -683,9 +688,9 @@ func _begin_squirrel(j: Dictionary) -> void:
 	j.acts = [GEAR,
 		_a("see", "cutout", "look", "Look at the fuse", "Look up at the fuse on the pole.", {"why": "The tube is hanging down: the link in it blew and let it drop, the way it's designed to.", "say": "The fuse tube hangs open.", "know": "The transformer's fuse is open", "bring": "link_10"}),
 		_a("animal", "animal", "look", "Look at it", "Look at what's lying at the foot of the pole.", {"why": "It ran along the can and touched the top of it. That's the most common cause of an outage there is.", "say": "A squirrel. It never felt a thing.", "know": "A squirrel bridged the bushing", "skip": [5, "Never looked for what blew the fuse"]}),
-		_a("take", "cutout", "stick", "Take the tube out and tag it", "Lift the fuse tube out with the hot stick, and hang your tag in its place.", {"needs": ["see"], "safe": ["ppe"], "harm": [20, "Worked on a cutout without gloves or suit"], "why": "The top of the cutout is still live: 7,970 volts. The stick keeps you two meters from it, and the tag keeps anyone from closing it on you.", "bring": "guard", "check": "Fuse out and tagged", "fx": func() -> void: _tagged(j.pole)}),
+		_a("take", "cutout", "stick", "Take the tube out and tag it", "Lift the fuse tube out with the hot stick, and hang your tag in its place.", {"needs": ["see"], "safe": ["ppe"], "harm": [20, "Worked on a cutout without gloves or suit"], "why": "The top of the cutout is still live: %s volts. The stick keeps you two meters from it, and the tag keeps anyone from closing it on you." % PowerLoops.volts(), "bring": "guard", "check": "Fuse out and tagged", "fx": func() -> void: _tagged(j.pole)}),
 		_tester(),
-		_a("test", "bushing", "meter", "Test that it's dead", "Now test the high side of the can. Is it dead?", {"needs": ["take", "tester"], "safe": ["ppe"], "harm": BARE, "read": "0 V on the can, and the tester still finds the line. It's dead", "why": "The house wires are still on it. If somebody down there starts a generator, its 240 volts come out up here as 7,970.", "check": "It tested dead"}),
+		_a("test", "bushing", "meter", "Test that it's dead", "Now test the high side of the can. Is it dead?", {"needs": ["take", "tester"], "safe": ["ppe"], "harm": BARE, "read": "0 V on the can, and the tester still finds the line. It's dead", "why": "The house wires are still on it. If somebody down there starts a generator, its 240 volts come out up here as %s." % PowerLoops.volts(), "check": "It tested dead"}),
 		_a("windings", "bushing", "meter", "Test the windings", "Test the transformer before you power it back up.", {"needs": ["test"], "safe": ["ppe"], "harm": BARE, "read": "41 ohms high side, no path to the case. The transformer is good", "why": "If it's what blew the fuse, a new link will blow too, right in your face.", "skip": [8, "Closed in on a transformer that was never tested"]}),
 		_ground_can(j, ["test"], "You'll have both hands on it next. If anything makes it live now, the current goes to ground and not through you."),
 		_a("guard", "bushing", "hold", "Put on an animal guard", "Put a guard over the top of the can.", {"needs": ["see"], "safe": ["take", "test", "ground", "ppe"], "harm": LIVE, "bare": BARE, "part": "guard", "why": "Or you'll be back here in a month.", "check": "Animal guard on top of the can", "fx": func() -> void: t.piece("guard", PowerModels.guard, _by(_at_pole(j.pole), _can_at() + Vector3(0, 1.08, 0)))}),
@@ -729,7 +734,7 @@ func _change(j: Dictionary, part: String, needs: Array, open: bool, more: Array 
 			_out(j, [], [g.tx_of_pole(j.pole)])})]
 	return fuse + [
 		_tester(),
-		_a("apart", "house", "hold", "Take the house wires off", "Take the house wires off the can and cap them.", {"needs": ["take"], "safe": ["ppe"], "harm": [25, "Handled house wires without gloves"], "why": "Somebody on this street has a generator. Through this can, its 240 volts come out at the top as 7,970."}),
+		_a("apart", "house", "hold", "Take the house wires off", "Take the house wires off the can and cap them.", {"needs": ["take"], "safe": ["ppe"], "harm": [25, "Handled house wires without gloves"], "why": "Somebody on this street has a generator. Through this can, its 240 volts come out at the top as %s." % PowerLoops.volts()}),
 		_a("test", "bushing", "meter", "Test that it's dead", "Now test the high side of the can. Is it dead?", {"needs": ["take", "tester"], "safe": ["ppe"], "harm": BARE, "read": "0 V on the can, and the tester still finds the line. It's dead", "why": "The live side first, then here, then the live side once more. Now you know it's the can that's dead, and not the tester.", "check": "It tested dead"})] + more + [
 		_ground_can(j, ["test"], "If anything makes it live now, the current goes to ground and not through you."),
 		_a("down", "can", "hold", "Unbolt it and lower it", "Unbolt the old can, take the ground off it and lower it on the winch.", {"needs": ["take"], "safe": ["apart", "test", "ground", "ppe"], "harm": LIVE, "bare": BARE, "why": "It's a hundred and fifty kilos of steel and oil.", "fx": func() -> void:
@@ -893,7 +898,7 @@ func _begin_wire_down(j: Dictionary) -> void:
 		g.set_cut(key, "")
 		t.game.main.world.relight(g.key(g.pole_at(a)), true)
 	j.acts = [GEAR,
-		_a("see", "down", "look", "Look, and keep away", "Look at the wire from here. Don't go near it.", {"why": "The houses still have lights, so this line never tripped. The wire on the road is live, 7,970 volts, and so is the ground around it.", "say": "The wire hums on the asphalt. It's LIVE.", "know": "The wire is live: the houses still have light"}),
+		_a("see", "down", "look", "Look, and keep away", "Look at the wire from here. Don't go near it.", {"why": "The houses still have lights, so this line never tripped. The wire on the road is live, %s volts, and so is the ground around it." % PowerLoops.volts(), "say": "The wire hums on the asphalt. It's LIVE.", "know": "The wire is live: the houses still have light"}),
 		_a("people", "people", "hands", "Set up the barrier", "Get the people back and set up the barrier.", {"needs": ["see"], "why": "Ten meters. Shuffle, don't stride: there may be a thousand volts between your feet.", "check": "People kept back", "fx": func() -> void: t.piece("barrier", PowerModels.barrier, j.barrier)}),
 		_call("ask", "Call operations: I'm opening the fuse", "Tell operations what's down and what you're going to open.", "Operations: understood. Nobody closes anything on that feeder until you call. The clearance is yours.", {"needs": ["see"], "check": "Operations gave you the clearance"}),
 		_a("take", "cutout", "stick", "Open it, take the tube and tag it", "Go to the fuse of this street. Open it with the stick, take the tube out and tag it.", {"needs": ["ask"], "safe": ["ppe"], "harm": [20, "Opened a cutout without gloves or suit"], "place": g.pole_name(j.pole), "why": "Dry asphalt barely conducts, so there wasn't enough current to blow it. That's why a wire on a road can lie there live for an hour.", "check": "Fuse open and tagged", "fx": func() -> void:
@@ -1173,12 +1178,12 @@ func _begin_cable(j: Dictionary) -> void:
 		j.where["spot%d" % n] = j.spots[n]
 	var hear := ["A dull knock, 38", "A hard thump underfoot, 94: it's here", "A dull knock, 41"]
 	j.acts = [GEAR,
-		_a("a_open", "a_door", "hands", "Unlock the cabinet", "Unlock %s and open its doors." % nm[0], {"why": "A five-sided bolt and a padlock. Inside, everything on the left is 7,970 volts and everything on the right 120.", "fx": func() -> void: _open_pad(j, 0)}),
+		_a("a_open", "a_door", "hands", "Unlock the cabinet", "Unlock %s and open its doors." % nm[0], {"why": "A five-sided bolt and a padlock. Inside, everything on the left is %s volts and everything on the right 120." % PowerLoops.volts(), "fx": func() -> void: _open_pad(j, 0)}),
 		_a("a_flag", "a_flag", "hands", "Look at the fault indicator", "Look at the little window on the cable that leaves it.", {"needs": ["a_open"], "say": "RED. The fault current went through here.", "know": "The fault went past the first cabinet", "why": "It turns red when more than 450 amps have passed."}),
 		_a("b_open", "b_door", "hands", "Unlock the cabinet", "Now %s, the next one along." % nm[1], {"needs": ["a_flag"], "place": nm[1], "fx": func() -> void: _open_pad(j, 1)}),
 		_a("b_flag", "b_flag", "hands", "Look at the fault indicator", "Now check its window.", {"needs": ["b_open"], "place": nm[1], "say": "White. Nothing went through here.", "know": "It didn't reach the second, so it's between them", "why": "Red here and white there: the bad piece is in between."}),
 		_call("ask", "Call operations: the cable between the two", "Tell operations which piece is bad, and ask for the clearance.", "Operations: agreed. The clearance is yours. The far end can be fed from the open point at %s." % nm[2], {"needs": ["b_flag"], "check": "Operations gave you the clearance"}),
-		_a("b_pull", "b_elbow", "stick", "Pull the elbow and park it", "Pull the cable's elbow off here with the stick, park it, and tag it.", {"needs": ["ask"], "safe": ["ppe"], "harm": [25, "Pulled an elbow without gloves or suit"], "place": nm[1], "why": "An elbow is a plug for 7,970 volts. Straight out, fast. Then onto the parking stand.", "fx": func() -> void: _elbow(j, 1, false)}),
+		_a("b_pull", "b_elbow", "stick", "Pull the elbow and park it", "Pull the cable's elbow off here with the stick, park it, and tag it.", {"needs": ["ask"], "safe": ["ppe"], "harm": [25, "Pulled an elbow without gloves or suit"], "place": nm[1], "why": "An elbow is a plug for %s volts. Straight out, fast. Then onto the parking stand." % PowerLoops.volts(), "fx": func() -> void: _elbow(j, 1, false)}),
 		_a("a_pull", "a_elbow", "stick", "Pull the elbow and park it", "Do the same at the other end, %s." % nm[0], {"needs": ["ask"], "safe": ["ppe"], "harm": [25, "Pulled an elbow without gloves or suit"], "place": nm[0], "check": "The bad cable is off at both ends and tagged", "fx": func() -> void: _elbow(j, 0, false)}),
 		_a("switch", "c_switch", "stick", "Close the open point", "Go to %s and close the open point." % nm[2], {"needs": ["ask"], "safe": ["a_pull", "b_pull", "ppe"], "harm": [30, "Closed in on the bad cable"], "bare": BARE, "place": nm[2], "why": "The loop stays open here all year for a day like this. Now everybody is fed from the other side.", "check": "Everybody has power from the other side", "say": "The buildings light up. You can dig in peace.", "fx": func() -> void: _back()}),
 		_a("test", "a_elbow", "meter", "Test that the cable is dead", "Back at %s: test the cable you took off." % nm[0], {"needs": ["a_pull", "b_pull"], "safe": ["ppe"], "harm": BARE, "place": nm[0], "read": "Tester works. On the cable: no voltage, and 0.05 megohm to ground", "check": "The cable was tested dead", "know": "The cable has 0.05 megohm to ground: it's failed"}),
@@ -1194,7 +1199,7 @@ func _begin_cable(j: Dictionary) -> void:
 
 
 func _pad_kind(i: int) -> bool:
-	return g.tx_kva(i) > 100.0
+	return g.tx_kva(i) > 160.0
 
 
 func _pad_front(i: int) -> Dictionary:

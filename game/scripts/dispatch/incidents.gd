@@ -110,7 +110,7 @@ const CALLS := {
 }
 ## Work that nobody telephones about: planned, or part of something else. {trade: kinds}
 const NEVER := {
-	"signal": [], "fire": [], "water": ["flow_test", "cross_check"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
+	"signal": [], "fire": [], "water": ["flow_test", "cross_check", "valve_frozen"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie"],
 	"tow": [],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
@@ -123,7 +123,7 @@ const NEVER := {
 ## Work that only some maps have, and the calls it comes in as: {type of call: {kind of unit: kinds of its work}}.
 const SOME := {
 	"feeder": {"Line": ["loop", "pad_tx", "balloon"]}, "voltage": {"Line": ["elbow"]}, "wires": {"Line": ["dig_in", "car_pad", "pole_fire"]},
-	"tap": {"Water": ["prv_high", "prv_low"]},
+	"tap": {"Water": ["prv_high", "prv_low", "meter_box"]},
 }
 ## Types that are as good as each other for a call: what it is can only be told on the spot.
 const ALIKE := [["dark_feeder", "feeder"], ["dark_feeder", "dark"], ["wires", "pole_power"], ["cell_down", "cell_weak"], ["false_alarm", "panel"], ["sick", "injury"]]

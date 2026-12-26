@@ -54,7 +54,7 @@ export function sortZones(MAP, net, pipes, heightOf) {
 }
 
 /** The stations between the patches, from the one the tank feeds outward. `spot(e, s, side, o, hw)` takes a place or gives null. */
-export function joinZones({ net, pipes, sorted, from, spot, put, log }) {
+export function joinZones({ net, pipes, sorted, from, spot, put, solid, log }) {
 	const { at, patches, zones } = sorted, stations = [], done = new Set([from]), queue = [from];
 	while (queue.length) {
 		const c = queue.shift(), near = new Map();
@@ -69,7 +69,8 @@ export function joinZones({ net, pipes, sorted, from, spot, put, log }) {
 				let q = null, s = 0;
 				for (const d of [16, 24, 32, 44, 58]) for (const side of [1, -1]) if (!q && e.len > d * 2) { s = first ? (e.ends[0].cut || 0) + d : e.len - (e.ends[1].cut || 0) - d; q = spot(e, s, side, 1.5, 2.3); }
 				if (!q) continue;
-				put('prv_vault', q.p, q.y, q.f);
+				put(lower ? 'prv_vault' : 'pump_station', q.p, q.y, q.f);
+				if (!lower) solid?.(q.p, q.y + 0.85, 1.5, 0.85, 0.65, q.f);
 				// The valve ahead of it and the one behind it, to work on it with the water off.
 				for (const k of [2, -2]) put('valve_box', [q.p[0] - q.f[1] * k, q.p[1] + q.f[0] * k], q.y, q.f);
 				got.push(p);

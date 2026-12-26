@@ -325,6 +325,10 @@ Facts and sizes only; no text or drawing was taken over.
 - A car in a cabinet: [Duke Energy's sheet for first responders](https://safety.duke-energy.com/firstresponders/wp-content/uploads/2025/01/14974_duke_fr_email).
   People in the car stay in it unless they can drive off, and nobody goes near until the utility gives the all clear.
   The sheet asks for 100 ft; our barrier stands closer, so that it fits on the sidewalk. The order of the switching is ours.
+- The high line: [Great River Energy](https://greatriverenergy.com/?p=3106) gives 50 to 70 ft for single poles at 69 kV. Ours
+  are 61 ft. The length of the spans, the three posts over the wires that were there and the way through the streets are ours.
+- Not from a source, but from general knowledge of the trade: working a seized valve back and forth, counting its turns, and
+  looking for spiders before reaching into a meter box. The three places where the valve stops are ours.
 - Not from a source: how far the pressure of a zone falls with one of its stations shut (`WaterNet.LOST_FEED`), the turns of
   the valves in a vault, and backing the pilot off before the water comes back.
 - Not from a source, but from general knowledge of the trade: looking into the middle cabinet first, pulling the far
