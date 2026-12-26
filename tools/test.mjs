@@ -162,7 +162,7 @@ for (const j of [...every].sort((a, b) => long(b) - long(a) || (a[0] < b[0] ? -1
 	lot.jobs.push(j);
 	lot.seconds += long(j);
 }
-const FIRST = ['mutcd', 'import', 'scripts'];
+const FIRST = ['mutcd', 'map-testdry', 'styles', 'import', 'scripts'];
 
 if ('report' in flags || 'learn' in flags) {
 	const dir = flags.report || flags.learn;
@@ -204,6 +204,8 @@ const finish = () => {
 };
 // Plain Node, with nothing of the game's: quick, so it goes first. One share does it for all.
 if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mutcd_test.mjs')], { program: process.execPath, before: [] });
+// With the small dry town, which has one of everything the style of the Southwest can put up.
+if (share === 1 && !wanted && await run('map-testdry', [path.join(root, 'tools/world/build.mjs'), 'testdry', `--out=${path.join(TOWN, 'testdry')}`], { program: process.execPath, before: [] })) await run('styles', [path.join(root, 'tools/world/styles_test.mjs'), path.join(TOWN, 'testdry')], { program: process.execPath, before: [] });
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();

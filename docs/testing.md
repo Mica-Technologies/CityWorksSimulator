@@ -139,6 +139,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 | What | Command |
 |---|---|
 | The map against the MUTCD, without writing it | `node tools/world/build.mjs merrimack 603 --check` (about half a minute; `--all` lists every place) |
+| Styles of maps | `node tools/world/build.mjs testdry --out=.tmp/maps/testdry`, then `node tools/world/styles_test.mjs .tmp/maps/testdry`: every style has every piece the build asks for, none leans on another's models, walls or names, models face outward, and the small dry town uses all of its own style and nothing else |
 | The MUTCD checks themselves | `node tools/world/mutcd_test.mjs`: a good intersection and good streets pass, and each rule broken on purpose is found at its own level |
 
 ## Adding a trade

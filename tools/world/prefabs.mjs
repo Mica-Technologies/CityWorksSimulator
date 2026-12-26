@@ -8,7 +8,7 @@ const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
 const WOOD = [0.235, 0.185, 0.14], GALV = [0.56, 0.58, 0.59], BLACK = [0.022, 0.022, 0.024];
 
-class P extends Kit {
+export class P extends Kit {
 	b(x0, y0, z0, x1, y1, z1, c, rough = 0.8, skip = 'u') { this.box([x0, y0, z0], [x1, y1, z1], c || [1, 1, 1], c ? rough : 2 + rough, skip); }
 	/** A wall face with lap siding lines comes from the shader; here just its window. */
 	window(x, y, z, w, h, side = 'f', shutters = null) {
@@ -131,7 +131,7 @@ function triple(kit, k) {
 
 const LEAF = { maple: [0.13, 0.235, 0.055], oak: [0.115, 0.195, 0.05], birch: [0.2, 0.29, 0.085], bush: [0.075, 0.15, 0.045] };
 /** A broadleaf tree: a forked trunk under a cloud of leaf cards whose light falls as on a ball. */
-function tree(kit, kind, seed) {
+export function tree(kit, kind, seed) {
 	const r = rng(seed), bark = kind === 'birch' ? [0.62, 0.6, 0.56] : [0.16, 0.125, 0.095];
 	const H = { maple: 10.5, oak: 13, birch: 9.5 }[kind], R = { maple: 3.6, oak: 5, birch: 2.5 }[kind], t = { maple: 0.2, oak: 0.3, birch: 0.12 }[kind];
 	const fork = H * 0.3;
@@ -142,7 +142,7 @@ function tree(kit, kind, seed) {
 	}
 	leaves(kit, r, [0, H * 0.66, 0], [R, H * 0.37, R], kind === 'oak' ? 62 : 48, R * 0.52, LEAF[kind]);
 }
-function leaves(kit, r, c, e, n, size, col) {
+export function leaves(kit, r, c, e, n, size, col) {
 	const s = kit.get('leaf');
 	for (let i = 0; i < n; i++) {
 		// Even points on a ball, pulled in at random so the crown has depth and gaps.
@@ -185,13 +185,17 @@ function stopSign(k, R, up) {
 	for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
 	k.tube([[0, up, -0.008], [0, up, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
 }
-const G = {
+/** What belongs to New England: the houses, the trees and the bush beside the door. */
+export const NEWENGLAND = {
 	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
 	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
 	house_ranch_a: (k) => ranch(k, 0), house_ranch_b: (k) => ranch(k, 1),
 	house_triple_a: (k) => triple(k, 0), house_triple_b: (k) => triple(k, 2),
 	tree_maple_a: (k) => tree(k, 'maple', 3), tree_maple_b: (k) => tree(k, 'maple', 8), tree_oak: (k) => tree(k, 'oak', 5), tree_birch: (k) => tree(k, 'birch', 9), tree_pine: (k) => pine(k, 4),
 	bush: (k) => leaves(k, rng(12), [0, 0.55, 0], [0.75, 0.62, 0.75], 14, 0.55, LEAF.bush),
+};
+/** What stands in any region, unless a style has its own by the same name. */
+const COMMON = {
 	...LINE,
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
@@ -231,9 +235,10 @@ const G = {
 	},
 };
 
-export function prefabs() {
+/** All that a map of a style may put up. `own` is the style's: see styles.mjs. */
+export function prefabs(own) {
 	const out = {};
-	for (const [name, f] of Object.entries(G)) { const k = new P(); f(k); out[name] = k.s; }
+	for (const [name, f] of Object.entries({ ...own, ...COMMON, ...own })) { const k = new P(); f(k); out[name] = k.s; }
 	return out;
 }
 /** Footprints of the houses, for placing them: half width and half depth in metres, and centre shift. */
