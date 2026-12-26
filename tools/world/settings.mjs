@@ -68,6 +68,8 @@ export function settings(MAP, { seed, chunk, signals }) {
 		...(MAP.equipment && { equipment: MAP.equipment }),
 		...(MAP.playable === false && { playable: false }),
 		...(MAP.trash && { trash: MAP.trash }),
+		// Only where a map gives them: how its power and its water are laid.
+		power: MAP.power, water: MAP.water,
 	};
 }
 

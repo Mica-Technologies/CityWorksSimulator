@@ -103,7 +103,7 @@ const CALLS := {
 }
 ## Work that nobody telephones about: planned, or part of something else. {trade: kinds}
 const NEVER := {
-	"signal": [], "fire": [], "water": ["flow_test"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
+	"signal": [], "fire": [], "water": ["flow_test", "cross_check"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie"],
 	"tow": [],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
@@ -112,6 +112,11 @@ const NEVER := {
 	"bus": ["inspect", "short", "run", "late", "detour", "breakdown", "full"],
 	"police": ["dark", "school", "disabled", "radar", "crash", "flagger", "letout", "gates"],
 	"zone": ["walk", "shoulder", "flag", "inspect", "onelane", "shift", "lane", "takedown", "flag_busy", "mobile"],
+}
+## Work that only some maps have, and the calls it comes in as: {type of call: {kind of unit: kinds of its work}}.
+const SOME := {
+	"feeder": {"Line": ["loop", "pad_tx", "balloon"]}, "voltage": {"Line": ["elbow"]}, "wires": {"Line": ["dig_in", "car_pad", "pole_fire"]},
+	"tap": {"Water": ["prv_high", "prv_low"]},
 }
 ## Types that are as good as each other for a call: what it is can only be told on the spot.
 const ALIKE := [["dark_feeder", "feeder"], ["dark_feeder", "dark"], ["wires", "pole_power"], ["cell_down", "cell_weak"], ["false_alarm", "panel"], ["sick", "injury"]]
@@ -205,6 +210,9 @@ static func reply(c: Dictionary, what: String) -> String:
 ## What the caller says first.
 static func words(kind: String, job: Dictionary, rng: RandomNumberGenerator) -> String:
 	var s: Variant = CALLS[kind].get("says", [])
+	# Work that only some maps have is told in its own words.
+	if SOME.get(kind, {}).values().any(func(l: Array) -> bool: return job.get("kind", "") in l):
+		return str(job.text)
 	if s is Dictionary:
 		s = s.get(job.get("kind", ""), s["*"])
 	if s.is_empty():
@@ -212,12 +220,17 @@ static func words(kind: String, job: Dictionary, rng: RandomNumberGenerator) -> 
 	return s[rng.randi() % s.size()]
 
 
+## The kinds of work of a unit on a type of call: those every map has, and those of some, which `kinds` of the trade then has.
+static func work(kind: String, u: String) -> Array:
+	return CALLS[kind].jobs[u][1] + SOME.get(kind, {}).get(u, [])
+
+
 ## The kind of call a job of a trade would come in as, or "" when nobody telephones about it.
 static func call_for(trade: String, job: String) -> String:
 	for k: String in CALLS:
 		var j: Dictionary = CALLS[k].get("jobs", {})
 		for u: String in j:
-			if j[u][0] == trade and job in j[u][1]:
+			if j[u][0] == trade and (job in j[u][1] or job in SOME.get(k, {}).get(u, [])):
 				return k
 	return ""
 
