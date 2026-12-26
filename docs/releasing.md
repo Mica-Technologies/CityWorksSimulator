@@ -89,6 +89,25 @@ the game or in itself, and a second try would hide it. When a runner breaks down
   version and the commit stay the same and the tests are not repeated. It may take several goes, minutes or hours
   apart. The builds are kept for 7 days. Do not start a new run instead: it needs a Mac just the same. If the job has
   steps, and one of them is red, that is a real failure. Read it first.
+  **Still no Mac?** With a Mac of your own (Apple silicon, Node 24, `gh` signed in) the run can be finished there:
+
+  ```
+  tools/release/mac_local.sh <run id>
+  tools/release/mac_local.sh <run id> --publish
+  ```
+
+  The first takes the Mac build that the run made, and does what the Mac job does, with the steps of the workflow
+  as they were at the run's commit. It fetches the other packages, writes the checksums and the notes, and says what
+  it would publish. The second tags and publishes that, and takes the draft and the tag away again if it is stopped. It
+  refuses while the run is going, when anything but the Mac job failed, when the Mac job did get a Mac, or when the
+  release or its tag is there. Do not run the job again on GitHub at the same time.
+
+  One thing differs: the `.pkg` is unpacked and its game started, not installed. `--install` installs it into
+  `/Applications` twice, as the workflow does, and asks for your password.
+
+  This is only for the Mac, because its packages can only be made on one. Windows and Linux runners have not run short.
+  If they did, the same steps work by hand on such a computer, in a checkout of the run's commit: put the run's
+  `build-<target>` into `export/<target>`, then `node tools/smoke.mjs`, `node tools/package.mjs` and an install.
 - **A test:** open the run and read the table. The whole log of each part is in the `test-logs-` files below it.
 - **Not enough memory for the map:** building it takes about 1.5 GB. The runners of a public repository have 16 GB,
   those of a private one 7 or 8.
