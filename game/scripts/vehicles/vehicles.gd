@@ -36,6 +36,11 @@ static func mat(key: String) -> Material:
 		"rim": m.albedo_color = Color(0.55, 0.56, 0.58); m.roughness = 0.32; m.metallic = 0.75
 		"steel": m.albedo_color = Color(0.52, 0.54, 0.55); m.roughness = 0.45; m.metallic = 0.5
 		"trim": m.albedo_color = Color(0.028, 0.028, 0.031); m.roughness = 0.62
+		"livery":
+			var s := ShaderMaterial.new()
+			s.shader = load("res://shaders/livery.gdshader")
+			_mats[key] = s
+			return s
 		"head", "tail":
 			var s := ShaderMaterial.new()
 			s.shader = load("res://shaders/car_lamp.gdshader")
@@ -48,7 +53,6 @@ static func mat(key: String) -> Material:
 		"yellow": m.albedo_color = Color(0.92, 0.60, 0.05); m.roughness = 0.4
 		"engine_red": m.albedo_color = Color(0.50, 0.018, 0.022); m.roughness = 0.24; m.clearcoat_enabled = true; m.clearcoat_roughness = 0.1
 		"hose_white": m.albedo_color = Color(0.74, 0.71, 0.60); m.roughness = 0.95
-		"livery": m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = false; m.roughness = 0.38
 		"cloth": m.albedo_color = Color(0.09, 0.095, 0.10); m.roughness = 0.95
 	_mats[key] = m
 	return m
@@ -116,11 +120,14 @@ static func whole(kind: String) -> ArrayMesh:
 static func plain(kind: String) -> ArrayMesh:
 	if _plain.has(kind):
 		return _plain[kind]
-	const CELL := Vector3(0.24, 0.17, 0.30)
+	# The city's own have more small parts than the others.
+	var cell := Vector3(0.24, 0.17, 0.30) if not Fleet.has(kind) else Vector3(0.36, 0.26, 0.46)
 	var sum := {}               # cube -> [middle of the corners in it, how many]
 	for q: Array in surfaces(kind):
+		if q[0] == "livery":
+			continue
 		for v: Vector3 in q[1][Mesh.ARRAY_VERTEX]:
-			var c := Vector3i((v / CELL).round())
+			var c := Vector3i((v / cell).round())
 			var had: Array = sum.get(c, [Vector3.ZERO, 0])
 			sum[c] = [had[0] + v, had[1] + 1]
 	var at := PackedVector3Array()
@@ -129,6 +136,8 @@ static func plain(kind: String) -> ArrayMesh:
 	var uv2 := PackedVector2Array()
 	var index := PackedInt32Array()
 	for q: Array in surfaces(kind):
+		if q[0] == "livery":
+			continue
 		var v: PackedVector3Array = q[1][Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = q[1][Mesh.ARRAY_NORMAL]
 		var ix: PackedInt32Array = q[1][Mesh.ARRAY_INDEX] if q[1][Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
@@ -138,9 +147,9 @@ static func plain(kind: String) -> ArrayMesh:
 		var mine := {}           # cube and side it faces -> its corner here
 		var seen := {}
 		for i in range(0, ix.size(), 3):
-			var a := Vector3i((v[ix[i]] / CELL).round())
-			var b := Vector3i((v[ix[i + 1]] / CELL).round())
-			var d := Vector3i((v[ix[i + 2]] / CELL).round())
+			var a := Vector3i((v[ix[i]] / cell).round())
+			var b := Vector3i((v[ix[i + 1]] / cell).round())
+			var d := Vector3i((v[ix[i + 2]] / cell).round())
 			if a == b or b == d or a == d:
 				continue
 			var turn: Array = [a, b, d] if a < b and a < d else ([b, d, a] if b < d else [d, a, b])
@@ -158,6 +167,17 @@ static func plain(kind: String) -> ArrayMesh:
 					uv.append(Vector2(c.r, c.g))
 					uv2.append(Vector2(c.b, what))
 				index.append(mine[key])
+	if Fleet.has(kind) and not kind.contains("plain"):
+		var col := Fleet.paint(0)
+		for q: Array in Fleet.far_stripe(kind):
+			var first := at.size()
+			for c: Vector2 in [Vector2(q[2], q[3]), Vector2(q[2], q[4]), Vector2(float(q[2]) + 0.12, q[4]), Vector2(float(q[2]) + 0.12, q[3])]:
+				at.append(Vector3(float(q[0]) * float(q[1]), c.x, c.y))
+				normals.append(Vector3(q[0], 0, 0))
+				uv.append(Vector2(col.r, col.g))
+				uv2.append(Vector2(col.b, 0.4))
+			for k: int in ([0, 1, 2, 0, 2, 3] if q[0] > 0.0 else [0, 2, 1, 0, 3, 2]):
+				index.append(first + k)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = at
@@ -378,6 +398,8 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 			var g := 1 if k < 3 else (2 if k < 5 else 3)
 			if k == 2 and (z < -l + 0.30 or (z > l - 0.26 and not cab)):
 				key = "head" if z < 0.0 else "tail"
+				if z < 0.0 and p.get("masked", false):
+					key = "paint"         # it has a front of its own
 				g = 5
 				if z < 0.0 and z < -l + 0.015:
 					key = "paint"
@@ -395,7 +417,7 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 			var b: Vector3 = q[k + 1]
 			var cuts := [1.0, 0.60, 0.0] if k == 2 else [1.0, 0.0]
 			for j in cuts.size() - 1:
-				var key: String = ("head" if e == 0 else "tail") if k == 2 and j == 0 and not (cab and e > 0) else "paint"
+				var key: String = ("head" if e == 0 else "tail") if k == 2 and j == 0 and not (cab and e > 0) and not (e == 0 and p.get("masked", false)) else "paint"
 				for s: float in [1.0, -1.0]:
 					var c := [Vector3(a.x * cuts[j] * s, a.y, a.z), Vector3(a.x * cuts[j + 1] * s, a.y, a.z), Vector3(b.x * cuts[j + 1] * s, b.y, b.z), Vector3(b.x * cuts[j] * s, b.y, b.z)]
 					if (e == 0) == (s > 0.0):
