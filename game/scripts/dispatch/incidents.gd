@@ -123,6 +123,7 @@ const NEVER := {
 ## Work that only some maps have, and the calls it comes in as: {type of call: {kind of unit: kinds of its work}}.
 const SOME := {
 	"feeder": {"Line": ["loop", "pad_tx"]}, "voltage": {"Line": ["elbow"]}, "wires": {"Line": ["dig_in"]},
+	"tap": {"Water": ["prv_high", "prv_low"]},
 }
 ## Types that are as good as each other for a call: what it is can only be told on the spot.
 const ALIKE := [["dark_feeder", "feeder"], ["dark_feeder", "dark"], ["wires", "pole_power"], ["cell_down", "cell_weak"], ["false_alarm", "panel"], ["sick", "injury"]]

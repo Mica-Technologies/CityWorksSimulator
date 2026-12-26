@@ -37,7 +37,9 @@ export function layLoops({ net, MAP, spot, put, log }) {
 		let last = -1e9;
 		for (const [k, p] of places.entries()) {
 			if ((k - last) * 20 < APART - 5) continue;
-			const q = spot(p.e, p.s, p.side, 0.95, 0.75);
+			// A driveway may only take up a few metres of it.
+			let q = null;
+			for (const d of [0, 5, -5, 9, -9]) q ||= spot(p.e, p.s + d, p.side, 0.95, 0.75);
 			if (!q) continue;
 			row_.push({ ...q, e: p.e.id, k, at: p });
 			last = k;
@@ -47,7 +49,7 @@ export function layLoops({ net, MAP, spot, put, log }) {
 			const part = row_.slice(from, from + n);
 			from += n;
 			const ends = [part[0], part.at(-1)].map((c, i) => {
-				for (const d of [6, 9, 12, -9]) { const q = spot(c.at.e, c.at.s + d * (i ? 1 : -1) * (c.at.side === side ? 1 : -1), c.at.side, 1.35, 1.2); if (q) return q; }
+				for (const d of [6, 9, 12, -9, 15, -12, 18]) { const q = spot(c.at.e, c.at.s + d * (i ? 1 : -1) * (c.at.side === side ? 1 : -1), c.at.side, 1.35, 1.2); if (q) return q; }
 				return null;
 			});
 			if (!ends[0] || !ends[1]) continue;

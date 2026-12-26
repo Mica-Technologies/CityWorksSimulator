@@ -285,7 +285,7 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.
 
-## Sources for buried lines and wet hydrants
+## Sources for buried lines, wet hydrants and pressure zones
 
 Facts and sizes only; no text or drawing was taken over.
 
@@ -305,5 +305,14 @@ Facts and sizes only; no text or drawing was taken over.
 - The order for the clearance: OSHA [29 CFR 1910.269](https://www.osha.gov/laws-regs/regulations/standardnumber/1910/1910.269)
   (m)(3) and (n)(5) and (6). Ask, open and tag, test, ground with the ground's own end first. Afterwards the grounds come
   off, line end first, then the crew reports that everybody is clear, and only then does the power go back on.
+- Pressure zones: the [Uniform Design and Construction Standards](https://www.lvvwd.com/assets/pdf/udacs-2025.pdf) of the
+  water agencies around Las Vegas (2025), 2.01: 45 to 100 psi at rest, and at least 20 psi on the day of a fire. The build
+  gives the highest ground of a zone 45 psi.
+- Reducing valves: [Singer's troubleshooting charts](https://www.singervalve.com/hubfs/Whitepapers/Singer-Valve-Troubleshooting-Charts.pdf)
+  and the [AWWA Pacific Northwest section's slides](https://pnws-awwa.org/wp-content/uploads/2024/06/Hands-On-With-Hydraulic-Control-Valves-Part-3-Troubleshooting.pdf).
+  A torn diaphragm or a clogged strainer keeps the valve from closing; a pilot that can't let water out of the cover keeps it
+  from opening. Turning the screw in raises the pressure, and the two gauges are read while it is set.
+- Not from a source: how far the pressure of a zone falls with one of its stations shut (`WaterNet.LOST_FEED`), the turns of
+  the valves in a vault, and backing the pilot off before the water comes back.
 - Not from a source, but from general knowledge of the trade: looking into the middle cabinet first, pulling the far
   elbow of a bad cable before the near one, and four to seven cabinets to a loop.

@@ -44,6 +44,10 @@ func _ready() -> void:
 		await _astray()
 		await _begin(game.water)
 		await _hydrants()
+		_zones()
+		for k: String in ZoneValves.KINDS:
+			await _station(k)
+		await _station_astray()
 	print("dry: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -278,3 +282,159 @@ func _at(w: WaterTrade) -> void:
 	await game.settle(w.active.at)
 	if not w.at_job:
 		w._build()
+
+
+# ---------------------------------------------------------------- pressure zones
+
+func _zones() -> void:
+	var net := game.water.net
+	ok(net.zones.size() == 2 and net.stations.size() >= 2 and net.tower.has("tank"), "a lower and an upper zone, a tank and stations between them: %d" % net.stations.size())
+	ok(range(net.pipes.size()).all(func(p: int) -> bool: return net.fed(p)), "every main has water")
+	var psi := net.hydrants.map(func(h: Array) -> float: return net.static_psi(int(h[5]), h[1]))
+	ok(psi.min() >= 40.0 and psi.max() <= 100.0, "hydrants stand between %d and %d psi" % [psi.min(), psi.max()])
+	for s in net.stations.size():
+		ok(net.ahead_of(s) > net.behind(s) + 12.0 and _between(net.behind(s), 45.0, 80.0), "station %d takes %d psi down to %d" % [s, net.ahead_of(s), net.behind(s)])
+	# Mains of two zones meet at a corner and are not joined there, but for the stations.
+	for s in net.stations.size():
+		net.set_station(s, 0.0)
+	var low := range(net.pipes.size()).filter(func(p: int) -> bool: return int(net.pipes[p].z) == 0)
+	ok(low.all(func(p: int) -> bool: return not net.fed(p)), "with every station shut the lower town is dry")
+	ok(range(net.pipes.size()).all(func(p: int) -> bool: return p in low or net.fed(p)), "and the upper one is not")
+	net.reset()
+	ok(low.all(func(p: int) -> bool: return net.fed(p)), "they open again")
+	# What another player's game says of a station: one that is here, and a pressure that can be.
+	var table: Array = game.water.shared().filter(func(q: Array) -> bool: return q[0] == "water.stations")[0]
+	ok(table[5].call(0, 0.0) and table[5].call(1, 9.0) and table[5].call(0, null), "others can be told of a station")
+	ok(not table[5].call(net.stations.size(), 1.0) and not table[5].call(0, 99.0) and not table[5].call("0", 1.0) and not table[5].call(0, "open"), "but not of one that is not here, or of nonsense")
+	table[2].call(0, 9.0)
+	ok(net.static_psi(int(net.stations[0].b), net.stations[0].p[1]) > net.behind(0) + 12.0, "and what they say of it changes the mains here")
+	table[2].call(0, null)
+	ok(net.valve_set.is_empty(), "until it is put right")
+
+
+func _mains(w: WaterTrade) -> float:
+	return w.net.static_psi(w._pipe(), w.net.stations[w.active.info.prv].p[1])
+
+
+## What the walk-through says next, done as the player would.
+func _step_water(w: WaterTrade) -> String:
+	var c: WaterCoach = w.helper
+	c.on = true
+	c._job = w.active
+	c.refresh()
+	var id: String = c.step.get("id", "")
+	Kit.tool = {"turn": "keys", "gauge": "meter"}.get(c.step.act[0] if id != "" else "", "hands")
+	match id:
+		"cones": game.truck.cones = true
+		"street", "after_street": w._hyd_use(w.active.info.hyd[0])
+		"hatch", "shut": ZoneValves._hatch(w)
+		"gas", "look", "bleed", "after": ZoneValves._look(w)
+		"in_c": ZoneValves.turned(w, "pin", 0.0)
+		"out_c": ZoneValves.turned(w, "pout", 0.0)
+		"in_o": ZoneValves.turned(w, "pin", 1.0)
+		"out_o": ZoneValves.turned(w, "pout", 1.0)
+		"set": ZoneValves.turned(w, "pscrew", w.active.info.gates.screw + 0.02)
+		"mend": ZoneValves._fix(w)
+		_:
+			if not id.begins_with("get_"):
+				return ""
+			Kit.load_up(ZoneValves.NEEDS[w.active.kind])
+	return id
+
+
+func _station(k: String) -> void:
+	var w := game.water
+	ok(Incidents.call_for("water", k) != "" and w.parts.has(ZoneValves.NEEDS[k]), "%s comes in as a call, and the truck carries its part" % k)
+	for halves: bool in [false, true]:
+		Kit.reset()
+		game.truck.cones = false
+		var j := w.make(k)
+		ok(j.has("spot") and j.info.has("prv"), "%s has a place" % k)
+		ok(Fit.unknown(j, "water", game).is_empty() and Fit._in_city(j, "water", game), "%s: another player's game takes it" % k)
+		var wrong: Dictionary = j.duplicate(true)
+		wrong.info.prv = 99
+		ok(not Fit._in_city(wrong, "water", game), "%s: but not a station that is not there" % k)
+		w.take(j)
+		await _at(w)
+		ok(w.at_job and w.things.has("prv"), "%s: the scene is there" % k)
+		var want := ZoneValves.wants(w)
+		var now := _mains(w)
+		ok(now > want + 15.0 if k == "prv_high" else now < want - 6.0, "%s: the mains stand at %d psi, not %d" % [k, now, want])
+		ok(not w.ready_to_close(), "%s: not done before it is begun" % k)
+		var last := ""
+		var did := 0
+		for n_ in 80:
+			var id := _step_water(w)
+			w._run_water(0.1)
+			w._hold_handles()
+			if id == "":
+				break
+			if id != last:
+				did += 1
+				if halves:
+					await _again(w, k, id)
+			last = id
+		ok(did >= 14, "%s: %d steps" % [k, did])
+		ok(w.ready_to_close(), "%s: then it is done, after %s: %s" % [k, last, w.checks()])
+		ok(absf(_mains(w) - want) <= ZoneValves.CLOSE, "%s: the zone has its %d psi: %d" % [k, want, _mains(w)])
+		ok(not w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "%s: nothing in the right order costs: %s" % [k, w.active.deeds])
+		if halves:
+			w.give_up()
+		else:
+			var r := w.close(k)
+			ok(r.total >= 95, "%s: %s" % [k, r])
+		ok(w.net.valve_set.is_empty(), "%s: the city is as it was" % k)
+
+
+## Written down as a save is, put away, and taken up again.
+func _again(w: WaterTrade, k: String, after: String) -> void:
+	var held: Dictionary = JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native(w.pack_job()))))
+	var was := [w.active.info.step.duplicate(), w.active.info.gates.duplicate(), w.net.valve_set.duplicate(), w.active.deeds.size()]
+	var call_ := w.as_taken
+	w.give_up()
+	w.take(game.keeper.unpack_job(w, call_))
+	await _at(w)
+	ok(w.unpack_job(held), "%s: it is taken up after %s" % [k, after])
+	game.truck.cones = true
+	ok(was == [w.active.info.step, w.active.info.gates, w.net.valve_set, w.active.deeds.size()], "%s: as it was after %s: %s" % [k, after, [w.active.info.step, w.active.info.gates, w.net.valve_set]])
+	ok(w.things.has("vault") == w.active.info.step.has("open"), "%s: and the hatch as it was after %s" % [k, after])
+
+
+func _station_astray() -> void:
+	var w := game.water
+	var blames := func() -> int: return w.active.deeds.filter(func(d: Array) -> bool: return d[0] == "blame").size()
+	Kit.reset()
+	w.take(w.make("prv_high"))
+	await _at(w)
+	game.truck.cones = true
+	Kit.load_up("prv_diaphragm")
+	Kit.tool = "hands"
+	ZoneValves._fix(w)
+	ok(not w.active.info.step.has("fixed"), "nothing is mended through a closed hatch")
+	ZoneValves._hatch(w)
+	ZoneValves._fix(w)
+	ok(blames.call() == 1 and not w.active.info.step.has("fixed"), "nobody reaches in before the air is tested")
+	Kit.tool = "meter"
+	ZoneValves._look(w)
+	Kit.tool = "hands"
+	ZoneValves.turned(w, "pin", 0.0)
+	ZoneValves._look(w)
+	ok(blames.call() == 2 and not w.active.info.step.has("bled"), "one valve closed is not enough")
+	ZoneValves.turned(w, "pout", 0.0)
+	ZoneValves._fix(w)
+	ok(blames.call() == 3 and not w.active.info.step.has("fixed"), "nor is a vault with the pressure still in it")
+	ok(w.net.fed(w._pipe()) and _mains(w) < ZoneValves.wants(w), "the other stations feed the zone, and it sags")
+	ZoneValves._look(w)
+	ZoneValves._fix(w)
+	ok(w.active.info.step.has("fixed"), "then it is mended")
+	ZoneValves.turned(w, "pin", 1.0)
+	ZoneValves.turned(w, "pout", 1.0)
+	ZoneValves.turned(w, "pscrew", 1.5)
+	Kit.tool = "meter"
+	ZoneValves._look(w)
+	ok(_mains(w) > ZoneValves.wants(w) + 10.0 and not ZoneValves.proved(w), "a pilot turned in too far gives too much: %d psi" % _mains(w))
+	ZoneValves.turned(w, "pscrew", 1.0)
+	ok(not ZoneValves.proved(w), "and set right it has to be read again")
+	ZoneValves._look(w)
+	ok(ZoneValves.proved(w), "then it counts")
+	w.give_up()

@@ -325,6 +325,7 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 		"water.pipe": return water.pipes.size()
 		"water.hyd": return water.hydrants.size()
 		"water.shut": return water.valves.size()
+		"water.prv": return water.stations.size()
 		"paving.lane", "engine.lane": return g.main.traffic.net.lanes.size()
 		"metro.yard": return g.main.metro.net.data.depot.board.size()
 		"police.x": return g.main.railway.crossings.size()

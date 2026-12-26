@@ -200,6 +200,26 @@ function wetHydrant(k) {
 		k.b(-0.017, y - 0.017, 0.15, 0.017, y + 0.017, 0.20, stem, 0.5);
 	}
 }
+/** A wide steel tank on the ground, 22 m across, with a ladder in its cage and a vent on top. */
+function waterTank(k) {
+	const c = [0.62, 0.52, 0.39], rim = [0.5, 0.42, 0.31];
+	k.tube([[0, -1.2, 0], [0, 0.15, 0]], 11.5, CONC, 0.9, 40);
+	k.tube([[0, 0.15, 0], [0, 9.6, 0]], 11, c, 0.55, 40);
+	k.tube([[0, 9.6, 0], [0, 9.8, 0], [0, 11.2, 0]], [11.1, 11.1, 0.4], c, 0.6, 40);
+	for (const y of [2.5, 4.9, 7.3]) k.tube([[0, y, 0], [0, y + 0.05, 0]], 11.03, rim, 0.6, 40);
+	k.tube([[0, 11.1, 0], [0, 11.7, 0], [0, 11.75, 0]], [0.35, 0.35, 0.6], rim, 0.5, 12);
+	for (const x of [-0.22, 0.22]) k.tube([[x, 0.4, -11.2], [x, 10.6, -11.2]], 0.025, GALV, 0.4, 5);
+	for (let y = 0.6; y < 10.4; y += 0.6) k.b(-0.22, y, -11.22, 0.22, y + 0.03, -11.18, GALV, 0.4, '');
+	// The way in, and the pipe that fills it.
+	k.tube([[2.6, 1.1, -10.9], [2.6, 1.1, -11.25]], 0.42, rim, 0.5, 16);
+	k.tube([[-2.6, -0.2, -12.3], [-2.6, 0.9, -12.3], [-2.6, 1.1, -12.1], [-2.6, 1.1, -10.9]], 0.2, [0.13, 0.27, 0.45], 0.5, 10);
+}
+/** The lid of a valve vault: a slab with two steel leaves, and the pipe it breathes through. */
+function prvVault(k) {
+	k.b(-1.3, -0.3, -1.0, 1.3, 0.06, 1.0, CONC, 0.9);
+	for (const s of [-1, 1]) { k.b(Math.min(s * 0.02, s * 0.86), 0.06, -0.58, Math.max(s * 0.02, s * 0.86), 0.075, 0.58, [0.42, 0.43, 0.43], 0.5); k.b(s * 0.3 - 0.06, 0.075, -0.5, s * 0.3 + 0.06, 0.085, -0.47, [0.2, 0.2, 0.2], 0.5); }
+	k.tube([[1.12, 0.05, 0.8], [1.12, 0.95, 0.8], [1.12, 1.08, 0.72], [1.12, 1.08, 0.58], [1.12, 0.98, 0.5]], 0.055, [0.13, 0.27, 0.45], 0.5, 10);
+}
 const G = {
 	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
 	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
@@ -250,6 +270,7 @@ const G = {
 const only = (MAP) => ({
 	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
 	...(MAP?.power?.underground ? BURIED : {}),
+	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault } : {}),
 });
 
 export function prefabs(MAP) {

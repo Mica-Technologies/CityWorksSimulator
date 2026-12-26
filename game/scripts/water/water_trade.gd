@@ -9,6 +9,7 @@ const NEAR := 34.0
 
 var net := WaterNet.new()
 var wet := WetHydrants.here()         # hydrants that stand full of water, where it never freezes
+var zoned := ZoneValves.here()        # more than one pressure zone, with stations between them
 var dir := {}                        # what is being turned -> +1 to open it, -1 to close it
 var diffuser := {}                   # hydrants with one on
 var _handles := {}                   # Usables at the valves and hydrants near the player
@@ -54,6 +55,8 @@ func _init() -> void:
 	helper = WaterCoach.new()
 	if wet:
 		WetHydrants.fit(self)
+	if zoned:
+		ZoneValves.fit(self)
 
 
 func _wire() -> void:
@@ -82,7 +85,11 @@ func kinds() -> Dictionary:
 		"sewer": ["Sewer backing up", ["It's coming up through the floor drain. Please hurry.", "The manhole in front of us is bubbling."], 60, 880, 1, "Grease and rags blocked the sewer"],
 		"leak": ["Missing water", ["The night flow in this district is up by ninety gallons a minute, and nobody has reported water.", "The meter reader hears hissing in this street, and it's dry as a bone."], 90, 2900, 2, "A joint in the main was leaking below the frost"],
 	}
-	return all.merged(WetHydrants.KINDS, true) if wet else all
+	if wet:
+		all.merge(WetHydrants.KINDS, true)
+	if zoned:
+		all.merge(ZoneValves.KINDS)
+	return all
 
 
 
@@ -146,6 +153,9 @@ func _find_place(j: Dictionary) -> void:
 		return
 	var from := game.player.global_position if game.started else base().at(40, 0, 40)
 	var kind: String = j.kind
+	if ZoneValves.KINDS.has(kind):
+		ZoneValves.find(self, j)
+		return
 	for t in 400:
 		var p := _rng.randi() % net.pipes.size()
 		var q: Dictionary = net.pipes[p]
@@ -211,6 +221,7 @@ func _set_the_scene() -> void:
 		"rusty": net.dirt[p] = 1.0
 		"hydrant_hit": net.broken[i.hyd[0]] = 1200.0
 		"hydrant_seat": net.hyd_open[i.hyd[0]] = 0.12
+		"prv_high", "prv_low": ZoneValves.scene(self)
 
 
 func _clear_the_scene() -> void:
@@ -252,6 +263,7 @@ func _build() -> void:
 			_use("hydrant", i.at + Vector3(0, 0.25, 0), Vector3(0.5, 0.6, 0.5), "Broken hydrant flange", Callable(), "", _fit_flange, func() -> String: return ("Put in new bolts and stand it up" if wet else "Install the breakaway kit and stand it up") if Kit.has("flange_kit") else ("Needs break-off bolts and a gasket from the truck" if wet else "Needs a hydrant breakaway kit from the truck"), 2.5)
 		"curb_shut", "meter_stuck": _service()
 		"sewer": _sewer()
+		"prv_high", "prv_low": ZoneValves.build(self)
 		"flow_test":
 			var ring := MeshInstance3D.new()
 			var m := TorusMesh.new()
@@ -837,16 +849,21 @@ func _work(delta: float) -> void:
 			now = _g(n)
 			turns = 21
 		"c": now = active.info.curb
-	var way: float = dir.get(key, -1.0 if now > 0.5 else 1.0)
+		"p":
+			now = active.info.gates[key.substr(1)]
+			turns = ZoneValves.FAST[key.substr(1)]
+	var way: float = dir.get(key, 1.0 if key == "pscrew" else (-1.0 if now > 0.5 else 1.0))
 	dir[key] = way
-	var to := clampf(now + way * delta * (7.5 if quick else 3.4) / turns, 0.0, 1.0)
-	if to <= 0.0 or to >= 1.0:
+	var least := ZoneValves.least(key)
+	var most := ZoneValves.most(key)
+	var to := clampf(now + way * delta * (7.5 if quick else 3.4) / turns, least, most)
+	if to <= least or to >= most:
 		# It is home: letting go and holding again turns it back.
 		_held_at_end = true
 		dir.erase(key)
 	if to == now:
 		return
-	if quick and key[0] in ["v", "h"] and (to < 0.35 or way > 0.0 and to < 0.5):
+	if quick and (key[0] in ["v", "h"] or key in ["pin", "pout"]) and (to < 0.35 or way > 0.0 and to < 0.5):
 		_fast += delta
 		if _fast > 0.7:
 			blame(6, "You turned it too fast, and the pressure wave shook the mains")
@@ -880,6 +897,7 @@ func _work(delta: float) -> void:
 			if to <= 0.0 or to >= 1.0:
 				game.hud.toast("%s, 21 turns." % ("Closed" if to <= 0.0 else "Open"), "info")
 		"c": active.info.curb = to
+		"p": ZoneValves.turned(self, key, to)
 
 
 var _seat_t := 0.0
@@ -1022,6 +1040,8 @@ func unpack_job(d: Dictionary) -> bool:
 			_lift_cover(k)
 	if i.has("class"):
 		_paint(i["class"])
+	if i.has("prv") and s.has("open"):
+		ZoneValves._lift(self)
 	return true
 
 
@@ -1046,7 +1066,7 @@ func shared() -> Array:
 		["water.torn", func() -> Dictionary: return net.broken, Ledger.into(net.broken), false, Callable(), Fit.at_most(hydrants, func(v: Variant) -> bool: return Fit.num(v, 0.0, 20000.0))],
 		["water.brown", func() -> Dictionary: return net.dirt, Ledger.into(net.dirt), false, Ledger.steps(0.1), Fit.at_most(pipes, Fit.share_of)],
 		["water.diffusers", func() -> Dictionary: return diffuser, Ledger.into(diffuser), false, Callable(), Fit.at_most(hydrants, Fit.yes)],
-	]
+	] + ([] if not zoned else [["water.stations", func() -> Dictionary: return net.valve_set, func(s: int, to: Variant) -> void: net.set_station(s, 1.0 if to == null else float(to)), false, Ledger.steps(0.02), Fit.at_most(func() -> int: return net.stations.size(), func(v: Variant) -> bool: return Fit.num(v, 0.0, 9.0))]])
 
 
 ## A hydrant runs on every computer by itself.
@@ -1102,6 +1122,7 @@ func checks() -> Array:
 		"hydrant_seat": return [["New outlet valve in" if wet else "New main valve in", s.has("seat")], ["Hydrant's own valve open", s.has("seat") and _all_open()], ["Dry when shut", s.has("seat") and net.hyd_open.is_empty()]]
 		"curb_shut", "meter_stuck": return [["Water after the meter", s.has("good") and i.meter == "good" and i.curb > 0.98], ["Lid back on", s.has("shut") and not s.has("lid")]]
 		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and _proved()], ["Hydrants shut", _all_shut()]]
+		"prv_high", "prv_low": return ZoneValves.checks(self)
 		"rusty": return [["Water running clear", _clean()], ["Hydrants shut", _all_shut()]]
 		"flow_test": return [["Static pressure", _gauged(i.hyd[0], false)], ["Residual, with the next one running", _gauged(i.hyd[0], true)], ["The flow of the next one", active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and d[1][2] > 300.0)], ["Hydrants shut", _all_shut()], ["Top painted the right color", i.has("class")]]
 		"sewer": return [["Line running", s.has("clear")], ["Every cover back on", s.has("clear") and not s.has("open0") and not s.has("open1") and not s.has("open2")]]

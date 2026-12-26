@@ -52,7 +52,7 @@ new of that kind adds its name there.
 `tools/world/maps/testflat.mjs` is a small town with other names and fewer trades. `tools/test.mjs` builds it into
 `.tmp/maps`, never into `game/maps`, so it is in no release. `--maps=<folder>` makes the game look there too.
 
-`tools/world/maps/testdry.mjs` is the same town with the power and water of a hot, dry city, built into `.tmp/dry`.
+`tools/world/maps/testdry.mjs` is the same town, half of it 30 m higher, with the power and water of a hot, dry city, built into `.tmp/dry`.
 
 What is New England's and not the map's: the house and building styles, the trees and the signal styles
 in the tools. A map in another region would want its own there.
@@ -80,6 +80,14 @@ files don't change.
 
 `water: { hydrants: 'wet' }` is for places where it never freezes: the hydrants stand full of water, with a valve at each
 outlet, and the work on them differs (`game/scripts/water/wet_hydrants.gd`). Left out, they are the dry kind.
+
+`water: { zones: [{ name: 'Lower', upTo: 70 }, { name: 'Upper' }] }` cuts the water into pressure zones, from the lowest up
+(`tools/world/wzones.mjs`). `upTo` is the height in metres of the highest ground a zone serves; the last one needs none. A
+main belongs to the zone that the middle of its street lies in. Keep the steps to about 30 m, or the bottom of a zone gets
+more than 100 psi. A wide steel tank on high ground in the top zone takes the place of the water tower. Where two zones meet,
+their mains are not joined, except at a few vaults with a reducing valve, on the largest mains; high ground that has no
+higher zone beside it gets a pump station. The build prints the mains and the pressures of each. A map with zones has two more water jobs
+(`game/scripts/water/zone_valves.gd`); one without them has one tower and one zone, and its files don't change.
 
 The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
 `node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs

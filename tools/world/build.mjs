@@ -1013,18 +1013,19 @@ for (const e of net.edges) {
 	if (['major', 'main'].includes(e.cls) && R() < 0.16 && b - a > 30 && !e.rural && !transit) { const s = b - 12, w = e.sec.verge + e.sec.walk + 1.3; if (free(s, 1, 3) && lot(spot(s, 1, w), facing(s, 1), 1.8, 0.8)) { put('shelter', spot(s, 1, w), topY(spot(s, 1, w)), facing(s, 1)); } }
 }
 // ================================================================ the power grid
+// Beside the sidewalk, clear of driveways, signs and hydrants.
+const byWalk = (e, s, side, o, hw) => {
+	if (s < 4 || s > e.len - 4 || isBridge(e.path.at(s)) || (e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + hw + 0.6)) return null;
+	const p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (width(e, s, side) + e.sec.verge + e.sec.walk + o))), f = mul(right(e.path.dir(s)), -side);
+	// The strip along a street counts as the street's own (1): only what stands on a lot (2) is in the way.
+	for (const [i, j] of [[0, 0], [hw, hw], [-hw, hw], [hw, -hw], [-hw, -hw]]) { const q = add(add(p, mul(right(f), i)), mul(f, j)); if (occ[oi(q[1]) * NO + oi(q[0])] === 2) return null; }
+	if (hydrants.some((h) => dist(h.p, p) < 2.5) || !clear(p, 2.5)) return null;
+	mark(p, 0.8, 2);
+	return { p, y: roadY(p) + KERB - 0.02, f };
+};
 const loops = layLoops({
 	net, MAP, put, log,
-	// Beside the sidewalk, clear of driveways, signs and hydrants.
-	spot: (e, s, side, o, hw) => {
-		if (s < 4 || s > e.len - 4 || isBridge(e.path.at(s)) || (e.drives || []).some((d) => d.side === side && Math.abs(d.s - s) < d.hw + hw + 0.6)) return null;
-		const p = add(e.path.at(s), mul(right(e.path.dir(s)), side * (width(e, s, side) + e.sec.verge + e.sec.walk + o))), f = mul(right(e.path.dir(s)), -side);
-		// The strip along a street counts as the street's own (1): only what stands on a lot (2) is in the way.
-		for (const [i, j] of [[0, 0], [hw, hw], [-hw, hw], [hw, -hw], [-hw, -hw]]) { const q = add(add(p, mul(right(f), i)), mul(f, j)); if (occ[oi(q[1]) * NO + oi(q[0])] === 2) return null; }
-		if (hydrants.some((h) => dist(h.p, p) < 2.5) || !clear(p, 2.5)) return null;
-		mark(p, 0.8, 2);
-		return { p, y: roadY(p) + KERB - 0.02, f };
-	},
+	spot: byWalk,
 });
 for (const q of loops.gear) chunkAt(q.p).boxes.push(q.p[0], q.y + 0.73, q.p[1], 0.96, 0.73, 0.8, Math.atan2(-q.f[0], -q.f[1]));
 const grid = yards.length ? buildGrid({
@@ -1162,7 +1163,7 @@ for (const e of net.edges) {
 }
 log('ground and woods');
 
-const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, chunkAt, isBridge, hydrants, manholes, KERB, HALF, log });
+const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, chunkAt, isBridge, hydrants, manholes, KERB, HALF, log, MAP, spot: byWalk });
 
 // ================================================================ write it all
 fs.rmSync(OUT, { recursive: true, force: true });
