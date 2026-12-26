@@ -352,6 +352,9 @@ func drive_to(i: int, kind: String) -> void:
 			await shot("bu_%s_priority" % kind)
 			fast(true)
 		still = still + 1 if absf(b.speed) < 0.1 else 0
+		if still == 120 and c.watch.left < 3.0 and c.watch.left > 0.0 and c.watch.light() == "R":
+			var parked: bool = game.main.traffic.obstacles.any(func(o: Array) -> bool: return o.size() > 2 and o[2] and (o[0] as Vector3).distance_to(b.global_position) < b.half())
+			t.ok(not parked, "%s: at a red light the bus counts as waiting, not as parked" % kind)
 		if still == 3600 and GameState.args.has("steps"):
 			print("      ! stands for a minute at %.0f, %.0f, %.1f beside its line" % [b.global_position.x, b.global_position.z, pilot.off])
 			_near(24.0)

@@ -735,7 +735,8 @@ func _process(delta: float) -> void:
 	var long: float = truck.half() if truck is CityBus else 3.6
 	var working: bool = truck.cones or truck is CityBus and truck.sys.hazards
 	var stands: bool = absf(truck.speed) < 0.3 and not (player.truck and not working and main.traffic.in_line(0, truck.global_position, -truck.global_basis.z * long, truck.speed, delta))
-	if not player.truck:
+	# Once it drives, where it stood last is forgotten, or a stop at the kerb would count at every light after it.
+	if not player.truck or absf(truck.speed) >= 0.3:
 		main.traffic.moved(0)
 	for z: float in Traffic.spread(long):
 		list.append([truck.global_transform * Vector3(0, 0, z), 1.35 if truck is CityBus else 1.25, stands])
