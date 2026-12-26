@@ -1,0 +1,285 @@
+extends Node3D
+## Tests of street sweeping, without a window:
+##   godot --headless --path game res://scenes/sweep_test.tscn -- --test
+## Dirt lies along the curbs of the map, brooms, head, fan, water and speed each do their part, and the line round a parked
+## car keeps clear of it. Then the truck sweeps whole streets of the city by their sheet, side by side.
+
+var fails := 0
+var checks := 0
+var net: Dictionary
+var index: SnowField
+
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
+	if not ok:
+		fails += 1
+		print("FAIL  ", what)
+
+
+func _ready() -> void:
+	var map: Variant = Streets.read(str(Maps.here().dir))
+	if not map is Dictionary:
+		print("FAIL  the map can't be read. Build it first: see docs/maps.md")
+		get_tree().quit(1)
+		return
+	net = map
+	index = SnowField.new(net)
+	_dirt()
+	_brooms()
+	_line()
+	_plans()
+	_shift()
+	_kept()
+	_tables()
+	print("%d checks, %d failed" % [checks, fails])
+	get_tree().quit(1 if fails > 0 else 0)
+
+
+## A street of a class with two ways, long enough.
+func _a(cls: String, long := 120.0) -> int:
+	for e in net.edges.size():
+		if net.edges[e].cls == cls and float(net.edges[e].len) > long and net.edges[e].d != "rural" and index.lane_of(e, 0, 0) >= 0 and index.lane_of(e, 1, 0) >= 0:
+			return e
+	return -1
+
+
+func _dirt() -> void:
+	var f := DirtField.new(index)
+	for kind: String in DirtField.KINDS:
+		var c := f.lay(_a("local"), 0, kind)
+		var all := f.left_on(c)
+		var each := all / (c.s1 - c.s0)
+		check(absf(each / float(DirtField.KINDS[kind].m3) - 1.0) < 0.15, "%s: %.4f m3 a metre lie there" % [kind, each])
+		check(f.share(c) == 0.0, "%s: none of it is swept" % kind)
+		var gutter := 0
+		var outer := 0
+		for i in c.n:
+			gutter += c.cells[i * DirtField.M * 2]
+			outer += c.cells[(i * DirtField.M + 3) * 2]
+		check(gutter > outer * 2, "%s: most of it is in the gutter" % kind)
+	for side in 2:
+		var c := f.lay(_a("core"), side, "street")
+		var s := (c.s0 + c.s1) / 2.0
+		for x: float in [0.0, 1.6, 2.8]:
+			var q := f.find(f.place(c, s, x))
+			check(not q.is_empty() and q[0] == c and absf(q[1] - s) < 0.6 and absf(q[2] - x) < 0.1, "a place %.1f m from the curb is found again: %s" % [x, q])
+	check(f.find(Vector2(9000, 9000)).is_empty(), "there is nothing out in the woods")
+
+
+func _brooms() -> void:
+	var f := DirtField.new(index)
+	var e := _a("local")
+	var run := func(speed: float, set_: Array, x := 1.6) -> SweeperTruck:
+		f.curbs.clear()
+		f._last = Vector2i(-1, 0)
+		f.lay(e, 0, "street")
+		return _drive(f, {"e": e, "side": 0, "name": ""}, speed, set_, x)
+	var all := ["brooms", "head", "fan", "water"]
+	var c := func() -> DirtField.Curb: return f.curbs[Vector2i(e, 0)]
+	var y: SweeperTruck = run.call(4.0, all)
+	var good := f.share(c.call())
+	check(good > 0.93, "one pass at 9 mph cleans it: %.2f" % good)
+	check(y.picked > 0.2 and absf(y.load_ - y.picked) < 0.001 and y.tank < SweeperTruck.TANK - 10.0, "it is in the hopper, and water is used: %.2f m3, %.0f gallons left" % [y.picked, y.tank])
+	check(absf(y.swept - (c.call().s1 - c.call().s0)) < 12.0, "%.0f m of curb" % y.swept)
+	check(y.dusty == 0.0 and y.trail == 0.0 and y.against == 0.0, "nothing to say about how")
+	y.free()
+	y = run.call(9.0, all)
+	check(f.share(c.call()) < good - 0.3 and y.trail > 60.0, "at 20 mph it leaves a trail: %.2f" % f.share(c.call()))
+	y.free()
+	y = run.call(4.0, ["brooms", "head", "water"])
+	check(f.share(c.call()) < 0.25, "without the fan little is picked up: %.2f" % f.share(c.call()))
+	y.free()
+	y = run.call(4.0, ["head", "fan", "water"])
+	var no_broom := f.share(c.call())
+	check(no_broom < 0.75 and no_broom > 0.3 and c.call().cells[c.call().n / 2 * DirtField.M * 2] > 80, "without the broom the gutter stays full: %.2f" % no_broom)
+	y.free()
+	y = run.call(4.0, ["brooms", "head", "fan"])
+	check(f.share(c.call()) > 0.9 and y.dusty > 60.0, "without water it is clean, and dusty: %.0f m" % y.dusty)
+	y.free()
+	y = run.call(4.0, all, 2.6)
+	check(f.share(c.call()) < 0.75, "a yard too far out it misses the gutter: %.2f" % f.share(c.call()))
+	y.free()
+	y = run.call(4.0, [])
+	check(f.share(c.call()) == 0.0 and y.picked == 0.0, "driving by does nothing")
+	y.free()
+	# A full hopper takes no more.
+	f.curbs.clear()
+	f.lay(e, 0, "leaves")
+	y = _truck(f, all)
+	y.load_ = SweeperTruck.HOPPER - 0.1
+	var told := [0]
+	y.full.connect(func() -> void: told[0] += 1)
+	_along(y, f, {"e": e, "side": 0, "name": ""}, 4.0, 1.6)
+	check(y.load_ <= SweeperTruck.HOPPER and told[0] >= 1 and f.share(c.call()) < 0.5, "a full hopper takes no more: %.2f" % f.share(c.call()))
+	y.free()
+	# The road is wet behind it, and dries.
+	check(c.call().damp, "the road is wet behind it")
+	for i in 60:
+		f.dry(c.call(), 7)
+	check(not c.call().damp, "and dries")
+
+
+func _truck(f: DirtField, set_: Array) -> SweeperTruck:
+	var y := SweeperTruck.new()
+	add_child(y)
+	y.set_physics_process(false)
+	y.set_process(false)
+	y.dirt = f
+	for k: String in set_:
+		y.push(k)
+	return y
+
+
+func _drive(f: DirtField, j: Dictionary, speed: float, set_: Array, x: float) -> SweeperTruck:
+	var y := _truck(f, set_)
+	_along(y, f, j, speed, x)
+	return y
+
+
+## Along one side from before its start to past its end, so far from the curb, or on the line of the route.
+func _along(y: SweeperTruck, f: DirtField, j: Dictionary, speed: float, x := -1.0) -> void:
+	var r := SweepRoute.new(f)
+	y.speed = speed
+	y._last = Vector3.INF
+	var l := r.length(j)
+	var s := -8.0
+	while s < l + 8.0:
+		var q := r.along(j, s)
+		var right := Vector3(-q[1].z, 0, q[1].x)
+		y.global_position = q[0] - right * (x - DirtField.BASE if x > 0.0 else 0.0)
+		y.global_basis = Basis.looking_at(q[1])
+		y.work()
+		s += speed / 15.0
+
+
+## Round a parked car the truck keeps clear of it, and comes back to the curb.
+func _line() -> void:
+	var f := DirtField.new(index)
+	var e := _a("side")
+	var t := index.street(e)
+	var mid := (t.s0 + t.s1) / 2.0
+	for side in 2:
+		var c := f.lay(e, side, "street", PackedFloat32Array([mid]))
+		var r := SweepRoute.new(f)
+		var j := {"e": e, "side": side, "name": ""}
+		var near := 1e9
+		var steep := 0.0
+		var was: Vector3 = r.along(j, 0.0)[1]
+		var car := f.place(c, mid, 1.2)
+		var way: Vector2 = TrashRoute.on(net.edges[e], mid)[1]
+		for i in int(r.length(j) * 2.0):
+			var q := r.along(j, i * 0.5)
+			steep = maxf(steep, was.angle_to(q[1]))
+			was = q[1]
+			# The corners of the truck and the reach of its broom, against the car as a box.
+			for p: Vector2 in [Vector2(-4.1, 1.16), Vector2(-0.37, SweeperTruck.ARM), Vector2(3.1, 1.16), Vector2(1.4, 1.16)]:
+				var at: Vector3 = q[0] - q[1] * p.x + Vector3(-q[1].z, 0, q[1].x) * p.y
+				var d := Vector2(at.x, at.z) - car
+				var a := absf(d.dot(way)) - 2.4
+				var b := absf(d.dot(Vector2(-way.y, way.x))) - 0.95
+				near = minf(near, Vector2(maxf(a, 0.0), maxf(b, 0.0)).length() if a > 0.0 or b > 0.0 else -minf(-a, -b))
+		check(near > 0.10, "side %d: the truck passes the car %.2f m off" % [side, near])
+		check(steep < 0.12, "side %d: and never turns hard: %.2f" % [side, steep])
+		check(absf(DirtField.off(c, mid + 20.0) - DirtField.BASE) < 0.01 and c.free.count(1) > 6 and c.free.count(1) < 16, "side %d: then it is back at the curb: %d cells left out" % [side, c.free.count(1)])
+
+
+func _home() -> Vector2:
+	var yard: Dictionary = net.premises.filter(func(p: Dictionary) -> bool: return p.id == "dpw")[0]
+	return Vector2(yard.origin[0], yard.origin[2])
+
+
+func _plans() -> void:
+	for kind: String in SweepCrew.ROUTES:
+		var q: Array = SweepCrew.ROUTES[kind]
+		var names := {}
+		var least := 1e9
+		var most := 0.0
+		for n in 40:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = n * 13 + 1
+			var l := SweepRoute.plan(index, _home(), rng, q[1], q[2])
+			check(not l.is_empty(), "%s %d: there is a street" % [kind, n])
+			if l.is_empty():
+				continue
+			var f := DirtField.new(index)
+			var r := SweepRoute.new(f)
+			for e: int in l:
+				r.add(e)
+			for j: Dictionary in r.jobs:
+				f.lay(j.e, j.side, q[0])
+				check(index.hill(j.e) < SnowRoute.HILL and int(net.edges[j.e].n) == 1, "%s %d: it is flat, with one lane each way" % [kind, n])
+			check(r.jobs.size() == l.size() * 2, "%s %d: both sides of it" % [kind, n])
+			names[r.jobs[0].name] = true
+			least = minf(least, r.miles())
+			most = maxf(most, r.miles())
+		print("  %s: %d different streets of 40, %.2f to %.2f miles of curb" % [kind, names.size(), least, most])
+		check(names.size() > 12 and least > 0.1 and most < 1.0, "%s: a job's worth, and not always the same" % kind)
+
+
+## The truck goes over sheets as its driver would: the next side, along it, the next.
+func _shift() -> void:
+	for kind: String in SweepCrew.ROUTES:
+		var trips := 0
+		for n in 6:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = n * 7 + 3
+			var q: Array = SweepCrew.ROUTES[kind]
+			var f := DirtField.new(index)
+			var r := SweepRoute.new(f)
+			for e: int in SweepRoute.plan(index, _home(), rng, q[1], q[2]):
+				r.add(e)
+			for j: Dictionary in r.jobs:
+				f.lay(j.e, j.side, q[0])
+			var y := _truck(f, ["brooms", "head", "fan", "water"])
+			var passes := 0
+			while passes < 40:
+				var j := r.next(y.global_position, -y.global_basis.z)
+				if j.is_empty():
+					break
+				if y.load_ > SweeperTruck.HOPPER - 0.25:
+					y.load_ = 0.0
+					trips += 1
+				passes += 1
+				_along(y, f, j, 4.0)
+			check(passes <= r.jobs.size() + 3 and r.progress() > 0.93, "%s %d: %d sides take %d passes, and %.0f%% is swept" % [kind, n, r.jobs.size(), passes, r.progress() * 100.0])
+			check(y.trail == 0.0 and y.against == 0.0 and y.dusty == 0.0, "%s %d: done right" % [kind, n])
+			y.free()
+		if kind == "leaves":
+			check(trips >= 3, "leaves take more than one hopper more often than not: %d of 6" % trips)
+		else:
+			check(trips == 0, "a posted street fits in one hopper")
+
+
+func _kept() -> void:
+	var f := DirtField.new(index)
+	var e := _a("side")
+	var c := f.lay(e, 0, "street", PackedFloat32Array([50.0]))
+	f.sweep(c, 3, -0.2, 2.8, 0.97, 0.97, true)
+	var saved: Array = str_to_var(var_to_str(f.kept()))
+	var g := DirtField.new(index)
+	g.keep(saved)
+	var d: DirtField.Curb = g.curbs[Vector2i(e, 0)]
+	check(d.cells == c.cells and d.work == c.work and d.stays == c.stays, "a street half swept comes back as it was")
+	var h := DirtField.new(index)
+	var o := h.lay(e, 0, "street", PackedFloat32Array([50.0]))
+	check(o.cells != c.cells, "a new one is dirty")
+	for b in c.work.size():
+		h.put_block(o, b, c.work[b], f.block(c, b))
+	check(o.cells == c.cells, "and block by block somebody else has it the same")
+	h.put_block(o, 0, 9, PackedByteArray([1, 2, 3]))
+	h.put_block(o, 99, 9, PackedByteArray())
+	check(o.work[0] == c.work[0], "a block of the wrong size is not taken")
+
+
+func _tables() -> void:
+	var c := SweepCrew.new()
+	for k: String in SweepCrew.KINDS:
+		var q: Array = SweepCrew.KINDS[k]
+		check(q.size() == 6 and q[1].size() >= 2 and q[2] > 5 and q[3] > 100 and q[4] < c.levels.size(), "%s is described" % k)
+	for l: String in SweepCoach.LESSONS:
+		check(SweepCrew.KINDS.has(SweepCoach.LESSONS[l][2]), "lesson %s is a job there is" % l)
+	for k: Array in SweeperTruck.KEYS:
+		check(Keys.of(k[0]) != 0 and Keys.taken(Keys.of(k[0]), k[0]) == "", "%s has a key of its own" % k[1])
+	c.helper.free()
+	c.free()

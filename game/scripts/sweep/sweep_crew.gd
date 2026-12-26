@@ -1,0 +1,489 @@
+class_name SweepCrew
+extends StreetCrew
+## Sweeping and storm work: the street maintenance side of Public Works. A sweeper from the same yard as the road crew
+## goes along the curbs on their posted day, takes the leaves in the fall, and is tipped out in the yard.
+
+const KINDS := {
+	"route": ["Sweep a street", ["It's sweeping day on this street. The signs went up Monday, so most of the cars should be gone.", "The gutters on this one are full of sand and trash. It's posted for today."], 18, 240, 0, "Sweep a posted street"],
+	"leaves": ["Leaf pickup", ["Everybody raked their leaves into the gutter. Get them before it rains and they end up in the drains.", "The leaves on this street are up to the curb. It'll take more than one load."], 26, 320, 1, "Pick up leaves"],
+}
+## What each is swept from: [what lies there, the streets it can be, those with parked cars first, how many metres of them].
+const ROUTES := {
+	"route": ["street", [["side", "core"], ["collector", "minor", "local"]], 330.0],
+	"leaves": ["leaves", [["local", "collector"]], 260.0],
+}
+const DOCK := Vector3(22.0, 0, 9.2)          # in the yard: where the truck stands to be tipped out and to take water
+const PIPE_AT := Vector3(22.0, 0, 6.3)
+const OPEN := Rect2(12.4, 6.9, 18.0, 7.6)    # the open part of the yard round it, where a pile may lie
+const FILLS := 20.0                          # gallons a second
+const GUIDE := [
+	["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page puts you at the start of the next curb, and \"Back to the yard\" takes you back to tip out or get water. The keys for the brooms and the fan are listed beside the wheel.\n{map} shows which curbs are left.\nIf you can't get out of a spot, press Esc and choose \"Put me back by the sweeper\"."],
+	["What does what", "The steel broom on the right digs the dirt out of the gutter and throws it in front of the pickup head. The head blows air down on one side and sucks it up on the other, and the fan carries everything into the hopper. You need all three: broom down, head down, fan on."],
+	["Keep to the curb", "Drive with traffic, with the curb on your right. Stay about a foot and a half off it: closer and you scrub the tires, farther and the broom misses the gutter, which is where most of the dirt is."],
+	["Speed", "Sweep at 5 to 10 mph. Faster and the broom skips and the head leaves a trail behind you. A second pass takes longer than going slowly once."],
+	["Water", "Keep the water on whenever it's dry out. Without it you leave the sand behind but blow the fine dust into everybody's windows. A full tank does about a mile of curb."],
+	["Posted days", "Signs go up a few days ahead, and most people move their car. Go around the ones who didn't: ease out early, come back in once you're past. Nobody expects you to sweep under a parked car."],
+	["The hopper", "It holds about seven yards. When it's full the fan has nowhere to put anything, so go and tip it out. In the yard, stop in the open with nothing behind you, lift the brooms and the head, and raise the hopper. Leaves fill it fast."],
+]
+
+var truck: SweeperTruck
+var route: SweepRoute
+var panel: SweepPanel
+var work: DirtWork
+var miles := 0.0                     # of curb swept since the first day
+var yards := 0.0                     # cubic yards picked up
+var filling := false
+var _pipe: Node3D
+var _piles: Array = []               # [the pile, how much is in it]
+var _next := {}
+var _next_t := 0.0
+var _heard := {}                     # Vector2i(edge * 2 + side, block) -> [how often it was worked on, what it is, the cars left, how it is]
+
+
+func _init() -> void:
+	id = "sweep"
+	title = "Street sweeping"
+	icon = "broom"
+	group = "Public works"
+	company = "City Highway Division"
+	blurb = "Sweep the gutters on posted days and tip the sweeper out."
+	pitch = "You keep the streets clean and the storm drains open. Run a sweeper along the curb with the brooms down and the water on, ease around the cars that didn't move, watch the hopper fill, and tip it out in the yard."
+	home = "dpw"
+	levels = ["Laborer", "Sweeper operator", "Senior operator", "Street foreman", "Street superintendent"]
+	parts = {}
+	tools = ["Hands", "Keys", "Flashlight"]
+	vehicle = "sweeper"
+	opinion = "What people say about the streets"
+	guide = GUIDE
+	helper = SweepCoach.new()
+	pages = SweepPages.new()
+
+
+func _wire() -> void:
+	work = DirtWork.new()
+	work.game = game
+	add_child(work)
+	panel = SweepPanel.new()
+	panel.crew = self
+	add_child(panel)
+	GameState.deed.connect(func(what: String, _s: Variant, info: Variant) -> void:
+		if mine() and what == "bump":
+			blame(4 if float(info) < 6.0 else 8, "Hit something with the sweeper"))
+
+
+func kinds() -> Dictionary:
+	return KINDS
+
+
+func alike(_kind: String) -> Array:
+	return []
+
+
+func tabs() -> Array:
+	return ["Jobs", "Route", "Map", "Guide"] if practice else ["Jobs", "Route", "Map", "Office", "Guide"]
+
+
+func outfit() -> void:
+	var old := game.truck
+	truck = SweeperTruck.make() as SweeperTruck
+	truck.traffic = game.main.traffic
+	truck.world = game.main.world
+	truck.may_tip = _may_tip
+	game.add_child(truck)
+	truck.global_transform = old.global_transform
+	truck._basis_y = old.global_rotation.y
+	game.truck = truck
+	GameState.truck = truck
+	old.set_cones(false)
+	old.queue_free()
+	truck.full.connect(func() -> void: GameState.toast.emit("The hopper is full. Head back to the yard and tip it out.", "warn"))
+	truck.dry_.connect(func() -> void: GameState.toast.emit("Out of water. Fill up at the yard.", "warn"))
+	truck.poured.connect(_pour)
+	_yard()
+
+
+func berth() -> Array:
+	var b := base()
+	return [b.at(37.5, 0.0, 4.0), Vector3.RIGHT] if b else []
+
+
+# ---------------------------------------------------------------- what the others in the company see of it
+
+func shared() -> Array:
+	return [["sweep.streets", _streets_now, _hear, false, func(_k: Vector2i, v: Array) -> int: return v[0], _fits]]
+
+
+func _streets_now() -> Dictionary:
+	if work == null or work.field == null:
+		return _heard
+	for c: DirtField.Curb in work.field.curbs.values():
+		for b in c.work.size():
+			var k := c.key(b)
+			# Of somebody else's street only what was swept here is news.
+			if c.work[b] > _heard[k][0] if _heard.has(k) else c.mine or c.work[b] > 0:
+				_heard[k] = [c.work[b], c.kind, Array(c.stays), work.field.block(c, b)]
+	return _heard
+
+
+func _hear(k: Vector2i, v: Variant) -> void:
+	var at := Vector2i(k.x / 2, k.x % 2)
+	if v == null:
+		_heard.erase(k)
+		var gone: DirtField.Curb = work.field.curbs.get(at) if work.field else null
+		if gone and not gone.mine:
+			for b in gone.work.size():
+				_heard.erase(gone.key(b))
+			work.drop(at)
+		return
+	_heard[k] = v
+	var f := work.open()
+	if not f.curbs.has(at):
+		f.lay(at.x, at.y, v[1], PackedFloat32Array(v[2])).mine = false
+		work.begin()
+	f.put_block(f.curbs[at], k.y, v[0], v[3])
+
+
+## A stretch of a curb that there is, and as many cells as it can have.
+func _fits(k: Variant, v: Variant) -> bool:
+	var edges: Array = game.main.world.net.edges
+	if not k is Vector2i or k.x < 0 or k.x >= edges.size() * 2 or k.y < 0 or k.y > int(float(edges[k.x / 2].len) / DirtField.LONG / DirtField.BLOCK) + 1:
+		return false
+	return v == null or v is Array and v.size() == 4 and Fit.whole(v[0], 0, 1 << 30) and v[1] is String and DirtField.KINDS.has(v[1]) and v[2] is Array and v[2].size() < 60 and v[2].all(func(s: Variant) -> bool: return Fit.num(s, 0.0, 20000.0)) and v[3] is PackedByteArray and v[3].size() <= DirtField.BLOCK * DirtField.M * 2
+
+
+func scenery() -> Array:
+	return super().filter(func(n: Node) -> bool: return n != work) + ([_pipe] + _piles.map(func(q: Array) -> Node: return q[0])).filter(func(n: Variant) -> bool: return is_instance_valid(n))
+
+
+# ---------------------------------------------------------------- the yard
+
+func _yard() -> void:
+	if is_instance_valid(_pipe) or base() == null:
+		return
+	_pipe = Node3D.new()
+	game.main.add_child(_pipe)
+	var mi := MeshInstance3D.new()
+	mi.mesh = SweepModels.standpipe()
+	_pipe.add_child(mi)
+	_pipe.global_position = _on_lot(PIPE_AT)
+	var to := base().at(PIPE_AT.x, 0, PIPE_AT.z + 1.0) - base().at(PIPE_AT.x, 0, PIPE_AT.z)
+	_pipe.global_basis = Basis.looking_at(-Vector3(to.x, 0, to.z).normalized())
+	Usable.make(_pipe, Vector3(0, 1.1, 0.15), Vector3(0.8, 1.3, 0.8), "Water for the sweeper", _fill, func() -> String:
+		if not mine():
+			return ""
+		return "Shut it off" if filling else ("Fill the tank" if in_yard() else "Park the sweeper beside it first")).reach = 3.2
+
+
+func _on_lot(p: Vector3) -> Vector3:
+	var at := base().at(p.x, p.y, p.z)
+	at.y = game.main.world.ground(at, at.y, at.y + 2.5)
+	return at
+
+
+## Where the truck stands to be tipped out: [place, the way it faces].
+func dock() -> Array:
+	return [_on_lot(DOCK), (base().at(1, 0, 0) - base().at(0, 0, 0)).normalized()]
+
+
+func in_yard() -> bool:
+	return base() != null and Vector2(truck.global_position.x - dock()[0].x, truck.global_position.z - dock()[0].z).length() < 4.5 and absf(truck.speed) < 0.2
+
+
+func _may_tip() -> String:
+	if truck.load_ < 0.05:
+		return "There's nothing in the hopper."
+	if not in_yard():
+		return "Tip it out in the yard, in the open space by the water pipe."
+	var a := base().at(0, 0, 0)
+	var x := base().at(1, 0, 0) - a
+	var z := base().at(0, 0, 1) - a
+	var p := truck.to_global(Vector3(0, 0, 4.8)) - a
+	if not OPEN.has_point(Vector2(p.dot(x), p.dot(z))):
+		return "Something is in the way behind you. Turn the truck so the pile lands in the open."
+	return ""
+
+
+func _fill() -> void:
+	if not mine():
+		return
+	if not filling and not in_yard():
+		GameState.toast.emit("The hose doesn't reach. Park beside the water pipe.", "warn")
+		return
+	filling = not filling
+
+
+## It lands behind the truck, and the pile grows.
+func _pour(m3: float, at: Vector3) -> void:
+	for q: Array in _piles:
+		if is_instance_valid(q[0]) and Vector2(q[0].global_position.x - at.x, q[0].global_position.z - at.z).length() < 1.6:
+			q[1] += m3
+			_size(q)
+			return
+	_heap(at, m3)
+	_noise(at, "fall")
+
+
+func _heap(at: Vector3, m3: float) -> void:
+	var n := MeshInstance3D.new()
+	n.mesh = SweepModels.pile(_piles.size() % 3)
+	game.main.add_child(n)
+	at.y = game.main.world.ground(at, at.y, at.y + 2.0)
+	n.global_position = at
+	_piles.append([n, m3])
+	_size(_piles[-1])
+
+
+func _size(q: Array) -> void:
+	(q[0] as Node3D).scale = Vector3.ONE * clampf(pow(float(q[1]) / 1.9, 1.0 / 3.0), 0.15, 1.9)
+
+
+func _clear_piles() -> void:
+	for q: Array in _piles:
+		if is_instance_valid(q[0]):
+			q[0].queue_free()
+	_piles.clear()
+
+
+# ---------------------------------------------------------------- finding work
+
+func _home() -> Vector2:
+	var at: Vector3 = base().at(27.0, 0.0, 30.0) if base() else Vector3.ZERO
+	return Vector2(at.x, at.z)
+
+
+func _find_place(j: Dictionary) -> void:
+	var q: Array = ROUTES[j.kind]
+	var f := work.open()
+	var l := SweepRoute.plan(f.index, _home(), _rng, q[1], q[2])
+	if l.is_empty():
+		return
+	j.sheet = l.map(func(e: int) -> Dictionary: return {"e": e})
+	var p: Array = TrashRoute.on(f.net.edges[l[0]], float(f.net.edges[l[0]].len) / 2.0)
+	j.at = Vector3(p[0].x, Streets.lane(f.net, f.index.lane_of(l[0], 0, 0))[0].y, p[0].y)
+	j.spot = f.net.edges[l[0]].name
+
+
+# ---------------------------------------------------------------- setting it up
+
+func _set_the_scene() -> void:
+	active.info = {}
+	truck.reset()
+	_clear_piles()
+	filling = false
+	_lay()
+	_next = {}
+
+
+func _lay() -> void:
+	var f := work.open()
+	work.end(true)
+	route = SweepRoute.new(f)
+	for s: Dictionary in active.get("sheet", []):
+		route.add(int(s.e))
+	var what: String = ROUTES[active.kind][0]
+	for j: Dictionary in route.jobs:
+		f.lay(int(j.e), int(j.side), what, work.stayed(int(j.e), int(j.side)) if DirtField.KINDS[what].posted else PackedFloat32Array())
+	truck.dirt = f
+	work.begin()
+
+
+# ---------------------------------------------------------------- a job half done
+
+## The curbs are there from the start.
+func built() -> bool:
+	return true
+
+
+func pack_job() -> Dictionary:
+	if route == null:
+		return {}
+	return {"job": Unfinished.slim(active), "city": {}, "curbs": work.field.kept(),
+		"truck": Unfinished.props(truck, ["load_", "tank", "dusty", "trail", "against", "swept", "picked", "brooms", "head", "fan", "water"]),
+		"piles": _piles.map(func(q: Array) -> Array: return [q[0].global_position, q[1]])}
+
+
+## The hopper is down.
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	work.field.keep(d.curbs)
+	Unfinished.set_props(truck, d.truck)
+	for q: Array in d.piles:
+		_heap(q[0], q[1])
+	work.begin()
+	return true
+
+
+func _clear_the_scene() -> void:
+	miles += truck.swept / 1609.0
+	yards += truck.picked * 1.308
+	_tidy()
+	_clear_piles()
+	truck.reset()
+	truck.dirt = null
+	truck.under = []
+	route = null
+	_next = {}
+	filling = false
+	work.end(true)
+	for k: Vector2i in _heard.keys():
+		if not work.field.curbs.has(Vector2i(k.x / 2, k.x % 2)):
+			_heard.erase(k)
+
+
+func _more() -> Dictionary:
+	return {"miles": miles, "yards": yards, "hopper": truck.load_ if truck else 0.0, "tank": truck.tank if truck else SweeperTruck.TANK}
+
+
+func _bring_back(d: Dictionary) -> void:
+	miles = float(d.get("miles", 0.0))
+	yards = float(d.get("yards", 0.0))
+	if truck:
+		truck.load_ = clampf(float(d.get("hopper", 0.0)), 0.0, SweeperTruck.HOPPER)
+		truck.tank = clampf(float(d.get("tank", SweeperTruck.TANK)), 0.0, SweeperTruck.TANK)
+
+
+# ---------------------------------------------------------------- getting there
+
+## What to do next: "water", "tip", "sweep" or nothing, and the side of the street it is about.
+func todo() -> Array:
+	if route == null:
+		return ["", {}]
+	var j := route.next(truck.global_position, -truck.global_basis.z)
+	if j.is_empty():
+		return ["tip" if truck.load_ > 0.05 else "", {}]
+	if truck.load_ > SweeperTruck.HOPPER - 0.25:
+		return ["tip", j]
+	if truck.tank < 6.0 and not raining():
+		return ["water", j]
+	return ["sweep", j]
+
+
+func raining() -> bool:
+	return game.main.sky.weather >= SkyDome.RAIN
+
+
+func spot(j: Dictionary) -> Dictionary:
+	if is_same(j, active) and not _next.is_empty() and route:
+		return {"name": _next.name, "at": route.along(_next, 0.0)[0]}
+	return super(j)
+
+
+func go_to(j: Dictionary) -> void:
+	if not is_same(j, active) or route == null:
+		await super(j)
+		return
+	var q := todo()
+	if q[0] in ["tip", "water"]:
+		await to_yard()
+		return
+	_next = q[1]
+	if _next.is_empty():
+		await super(j)
+		return
+	var p := route.run_up(_next)
+	await game._travel(_next.name, p[0], true, func() -> Array:
+		_make_room(p[0])
+		return p)
+	work.settle()
+
+
+func to_yard() -> void:
+	await game._travel("Public Works Yard", dock()[0], true, func() -> Array: return dock())
+
+
+## Whoever would be where the truck now stands has gone by already.
+func _make_room(at: Vector3) -> void:
+	var t: Traffic = game.main.traffic
+	for i in range(t.cars.size() - 1, -1, -1):
+		if t.cars[i].pos.distance_to(at) < 22.0:
+			t._remove(i)
+
+
+func arrive() -> void:
+	work.settle()
+
+
+func actions(_j: Dictionary) -> Array:
+	if active.is_empty() or in_yard():
+		return []
+	return [["Back to the yard", func() -> void:
+		game.windows.close()
+		to_yard(), false]]
+
+
+# ---------------------------------------------------------------- while it goes on
+
+func _work(delta: float) -> void:
+	if filling:
+		truck.tank = minf(SweeperTruck.TANK, truck.tank + delta * FILLS)
+		if truck.tank >= SweeperTruck.TANK or not in_yard():
+			filling = false
+			GameState.toast.emit("The water tank is full." if truck.tank >= SweeperTruck.TANK else "The hose came off when the truck moved.", "good" if truck.tank >= SweeperTruck.TANK else "warn")
+	if active.is_empty() or route == null:
+		return
+	truck.raining = raining()
+	if truck.dusty > 40.0:
+		blame(6, "Swept with no water and left everyone in a cloud of dust")
+	if truck.against > 25.0:
+		blame(8, "Swept against the traffic")
+	if truck.trail > 60.0:
+		blame(4, "Swept too fast and left a trail")
+
+
+func _look() -> void:
+	_next_t -= 0.15
+	if _next_t <= 0.0:
+		_next_t = 0.6
+		_next = todo()[1]
+
+
+# ---------------------------------------------------------------- how it stands
+
+func checks() -> Array:
+	if route == null:
+		return []
+	return [["Both curbs swept: %d%%" % int(route.progress() * 100.0), not route.jobs.any(func(j: Dictionary) -> bool: return route.left(j))],
+		["Hopper empty", truck.load_ < 0.05],
+		["Brooms up, hopper down, everything off", truck.stowed()]]
+
+
+func card_line(_j: Dictionary) -> String:
+	return "Hopper %d%%. Water %d gal" % [roundi(truck.load_ / SweeperTruck.HOPPER * 100.0), int(truck.tank)]
+
+
+func hints() -> Array:
+	return [[Keys.title("tablet"), "tablet"], [Keys.title("coach"), "walk me through"], [Keys.title("torch"), "light"]]
+
+
+func marks() -> Array:
+	return [[base().at(DOCK.x, 0.0, DOCK.z), "Sweeper yard", Color("dfe6ee")]] if base() else []
+
+
+## The curbs on the map: orange is still to sweep, green is done.
+func ribbons() -> Array:
+	var out := []
+	if route == null:
+		return out
+	for j: Dictionary in route.jobs:
+		var pts := PackedVector3Array()
+		var l := route.length(j)
+		for i in maxi(2, ceili(l / 20.0)):
+			pts.append(route.along(j, l * i / maxi(1, ceili(l / 20.0) - 1))[0])
+		out.append([pts, Color("ff7a1a") if route.left(j) else UI.GREEN])
+	return out
+
+
+# ---------------------------------------------------------------- the marks
+
+func _craft(notes: Array) -> int:
+	var got := route.progress()
+	var n := 32.0 * clampf(got / 0.94, 0.0, 1.0)
+	notes.append([0, "%.1f miles of curb, %.1f cubic yards" % [truck.swept / 1609.0, truck.picked * 1.308]])
+	if got < 0.94:
+		notes.append([roundi(n) - 32, "Left %d%% of the dirt in the street" % roundi((1.0 - got) * 100.0)])
+	# Going over the same curb again and again costs time, water and brooms.
+	var whole := route.jobs.reduce(func(a: float, j: Dictionary) -> float: return a + route.length(j), 0.0) as float
+	var over := clampf((truck.swept / maxf(whole, 1.0) - 1.25) / 0.75, 0.0, 1.0)
+	if over > 0.1:
+		notes.append([-roundi(8.0 * over), "Went over the same curb more than once"])
+	return roundi(n + 8.0 * (1.0 - over))

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Every trade there is. A map offers all of them, or those in its own `trades`. */
-export const TRADES = ['signal', 'fire', 'power', 'water', 'paving', 'sanitation', 'bus', 'road', 'snow', 'tow', 'radio', 'cell', 'dispatch', 'engine', 'medic', 'police', 'zone', 'metro'];
+export const TRADES = ['signal', 'fire', 'power', 'water', 'paving', 'sanitation', 'bus', 'road', 'snow', 'sweep', 'tow', 'radio', 'cell', 'dispatch', 'engine', 'medic', 'police', 'zone', 'metro'];
 /** What a trade cannot do without, by its name in the map's settings. */
 const NEEDS = { radio: 'radio', cell: 'cell', bus: 'transit', metro: 'metro' };
 /** Trades that a company with a name of its own does: `agency` has to give it. */

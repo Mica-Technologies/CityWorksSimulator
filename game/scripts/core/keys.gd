@@ -58,6 +58,11 @@ const LIST := [
 	["plow_wide", "One lane or two", "Snow plow", KEY_N, 0],
 	["plow_sand", "Salt or sand mix", "Snow plow", KEY_J, 0],
 	["plow_brine", "Brine", "Snow plow", KEY_I, 0],
+	["sweep_brooms", "Brooms down, up", "Street sweeper", KEY_R, 0],
+	["sweep_head", "Pickup head down, up", "Street sweeper", KEY_T, 0],
+	["sweep_fan", "Fan", "Street sweeper", KEY_Y, 0],
+	["sweep_water", "Water", "Street sweeper", KEY_U, 0],
+	["sweep_tip", "Tip the hopper", "Street sweeper", KEY_O, 0],
 	["bus_front", "Front door", "Bus", KEY_O, 0],
 	["bus_rear", "Rear door", "Bus", KEY_I, 0],
 	["bus_kneel", "Kneel", "Bus", KEY_K, 0],
@@ -111,7 +116,7 @@ const LIST := [
 	["train_stand", "Stand up", "Metro train", KEY_C, 0],
 ]
 ## Groups that are only for one vehicle. The same key may do something else in another one.
-const VEHICLES := ["Ambulance", "Patrol car", "Fire engine", "Snow plow", "Bus", "Tow truck", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms", "Metro train"]
+const VEHICLES := ["Ambulance", "Patrol car", "Fire engine", "Snow plow", "Street sweeper", "Bus", "Tow truck", "Garbage truck", "Garbage truck, side arm", "Garbage truck, front arms", "Metro train"]
 ## Those whose keys also work from beside the vehicle.
 const BESIDE := ["Ambulance", "Tow truck"]
 ## What does nothing at the wheel, so a key of the plow, the bus or the garbage truck may be the same.

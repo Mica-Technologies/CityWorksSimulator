@@ -13,7 +13,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash"], "police": ["flagger"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"], "zone": ["onelane"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sweep": ["route"], "sanitation": ["trash"], "police": ["flagger"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"], "zone": ["onelane"],
 }
 
 var t: Node
@@ -150,6 +150,10 @@ func _play(id: String, k: String) -> void:
 			await a.job(k)
 		"snow":
 			var a := SnowHalf.new(t)
+			a.half = self
+			await a.job(k)
+		"sweep":
+			var a := SweepHalf.new(t)
 			a.half = self
 			await a.job(k)
 		"sanitation":
@@ -379,6 +383,13 @@ class RoadHalf extends RoadPlay:
 
 
 class SnowHalf extends PlowPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class SweepHalf extends SweepPlay:
 	var half: ResumePlay
 	func obey(st: Dictionary) -> void:
 		if not await half.between(st.id):

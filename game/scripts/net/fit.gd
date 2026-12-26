@@ -367,8 +367,8 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 				if not _all(l, 400, func(q: Variant) -> bool: return q is Array and q.size() == 2 and _nth(q[0], g.main.world.net.edges.size()) and _nth(q[1], 2)):
 					return _no("Fit._in_city: the streets of a bus trip, \"%s\"" % k)
 			return not j.has("route") or j.route is String and num(j.get("a")) and num(j.get("b")) and j.get("legs") is Array and _all(j.get("skips", []), 100, func(i: Variant) -> bool: return _nth(i, 1000)) and j.b >= j.a and j.get("bus") is String and j.bus == g.bus.net.route(j.route).get("bus") or _no("Fit._in_city: a bus trip that no route has")
-		"snow":
-			return _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)) or _no("Fit._in_city: the sheet of a storm")
+		"snow", "sweep":
+			return _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)) or _no("Fit._in_city: the sheet of a street job")
 		"metro":
 			var m: MetroNet = g.main.metro.net
 			return m.lines.has(j.get("line")) and num(j.get("way"), -1, 1) and m.stations.has(j.get("from")) and m.stations.has(j.get("to")) or _no("Fit._in_city: a trip of the metro from %s to %s" % [_brief(j.get("from")), _brief(j.get("to"))])

@@ -219,7 +219,7 @@ func _words() -> void:
 	for q: String in Keys.USES:
 		check(InputMap.has_action(q), "%s is a key" % q)
 	var named := {}
-	for q: Array in PlowTruck.KEYS + TowTruck.KEYS + TrashTruck.KEYS + TrashTruck.KEYS_SIDE + TrashTruck.KEYS_FRONT:
+	for q: Array in PlowTruck.KEYS + SweeperTruck.KEYS + TowTruck.KEYS + TrashTruck.KEYS + TrashTruck.KEYS_SIDE + TrashTruck.KEYS_FRONT:
 		check(InputMap.has_action(q[0]) and not named.has(q[0]), "%s can be changed in the settings" % q[0])
 		named[q[0]] = true
 	var own := GameState.binds

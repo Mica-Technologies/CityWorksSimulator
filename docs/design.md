@@ -164,6 +164,7 @@ hour three times, Realistic six times: a full bucket truck goes 107 miles or 53.
 | Patch truck | diesel | 50 | 7 | 0.9 | 1.4 | right |
 | Traffic control truck | diesel | 50 | 8 | 0.9 | 1.2 | right |
 | Plow | diesel | 70 | 5 | 1 | 1.6 | left |
+| Street sweeper | diesel | 50 | 5 | 1 | 2.4 | right |
 | Garbage truck | diesel | 70 | 3.8 | 1 | 2.6 | right |
 | Fire engine | diesel | 65 | 4.5 | 1.2 | 7 | left |
 | Bus | diesel | 120 | 4.5 | 1.1 | 1.1 | right |
@@ -212,6 +213,13 @@ Only streets near the player or already worked on have cells. Every other street
 nobody plows, by how many cars it has, and the marking compares with those too. A storm runs ten times as fast as the
 clock. `snow_sheet.gd` draws it from a small picture of the cells. Where a turn lane opens, the lanes swing out;
 `straight` and `real` convert between the road as it is and the strips.
+
+**Sweeping.** `dirt_field.gd` keeps what lies along a curb: four strips and two metres to a cell, one byte for the dirt and one
+for how wet the road is. Only the streets of a job have any, and how they looked before is worked out from their number, so
+saves and other players only need the bytes. `dirt_sheet.gd` draws a film and the scraps on it from those same bytes, two draws
+to 60 m of curb, near the player only. `sweep_route.gd` gives the line of the truck, which swings out round the cars left
+on a posted day; `dirt_work.gd` takes the other parked cars of the map away for the length of the job. The gutter is picked up by
+the broom and the rest by the head, and each less the faster the truck goes.
 
 **Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
 a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights

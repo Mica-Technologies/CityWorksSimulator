@@ -5,7 +5,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "room_fire", "crush", "work_zone", "metro_desk"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "sweeper", "room_fire", "crush", "work_zone", "metro_desk"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -555,6 +555,41 @@ func _snow_storm() -> bool:
 		y.global_transform = Transform3D(Basis.looking_at(at[1], Vector3.UP), at[0])
 		y.speed = 9.0
 	return p.truck != null and game.winter.on
+
+
+## Along a curb full of leaves with everything running, and the leaves always there again.
+func _sweeper() -> bool:
+	await _trade("sweep")
+	var w := game.sweep
+	Kit.reset()
+	w._rng.seed = 4
+	w.take(w.make("leaves"))
+	await w.go_to(w.active)
+	if w.route == null or w.route.jobs.is_empty():
+		return false
+	var j: Dictionary = w.route.jobs[0]
+	var l := w.route.length(j)
+	var y := w.truck
+	if y.driver == null:
+		y.get_in(p)
+	y.set_physics_process(false)
+	for k: String in ["brooms", "head", "fan", "water"]:
+		if not y.get(k):
+			y.push(k)
+	var fresh := w.route.curb(j).cells.duplicate()
+	var s := [0.0]
+	_each = func(d: float) -> void:
+		s[0] += d * 4.0
+		if s[0] > l:
+			s[0] = 0.0
+			w.route.curb(j).cells = fresh.duplicate()
+		y.load_ = minf(y.load_, 4.0)
+		y.tank = 200.0
+		var at := w.route.along(j, s[0])
+		y.global_transform = Transform3D(Basis.looking_at(at[1], Vector3.UP), at[0])
+		y.speed = 4.0
+		y.work()
+	return p.truck != null and w.work.on()
 
 
 ## A room on fire with the line charged and the nozzle open.
