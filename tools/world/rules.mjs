@@ -14,6 +14,8 @@ export const PACKS = {
 		name: 'Federal and Massachusetts',
 		// On to the posted limit where there has been no speed study, mph.
 		over: () => 7,
+		// How high a mast arm hangs, m: 17 ft clear under the lowest face.
+		armH: 6.0,
 		slowWalk: WALK, railStop: 0.6, walkLine: 0.3, schoolWalk: null,
 		rules: { 'MA 4D.05 (unverified)': 'should', 'MA 4D.07 (unverified)': 'must', 'MA 4H.01 (unverified)': 'must' },
 		unread: [],
@@ -24,6 +26,8 @@ export const PACKS = {
 		// Yellow for a left turn of its own, taken as an approach at 25 mph.
 		left: true,
 		slowWalk: 2.8,
+		// The same 17 ft (CA 4D.09), and a hair more for faces that are rounded down.
+		armH: 6.02,
 		// Stop lines at a railroad crossing 24 in wide (8C.03), the lines of a crosswalk at least 12 in (7C.01).
 		railStop: 0.61, walkLine: 0.305,
 		schoolWalk: 'paint_yellow',
