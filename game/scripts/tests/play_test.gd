@@ -501,7 +501,44 @@ func _west_1() -> void: await _west(1)
 func _west_2() -> void: await _west(2)
 
 
+## A signal that is drawn before the street under it is there has its pull boxes on the pavement all the same.
+func _west_boxes() -> void:
+	var w: World = game.main.world
+	var tried := 0
+	for s: SignalSite in game.signals.sites:
+		if game.signals.views.has(s.id) or w.near_square(w.key_at(s.at)) != null:
+			continue
+		p.global_position = s.at + Vector3(6, 1, 6)
+		await frames(3)      # what is far from the player is put away again
+		if game.signals.views.has(s.id) or w.near_square(w.key_at(s.at)) != null:
+			continue
+		var v := SiteView.new(s)
+		game.signals.add_child(v)
+		game.signals.views[s.id] = v
+		await get_tree().create_timer(1.0).timeout
+		while not w.settled():
+			await frames(1)
+		await get_tree().create_timer(1.5).timeout
+		ok(game.signals.views.get(s.id) == v, "%s is still as it was drawn" % s.d.name)
+		if game.signals.views.get(s.id) != v:
+			continue
+		var off: Array = []
+		for pi: int in s.d.poles.size():
+			var u: Usable = v.uses.get("handhole:%d" % pi)
+			if u and s.d.poles[pi].kind == "mast":
+				tried += 1
+				var by: float = u.get_parent().global_position.y - w.ground(u.global_position, -1.0, s.d.poles[pi].p[1] + 1.5)
+				if absf(by) > 0.02:
+					off.append("%d by %.2f m" % [pi, by])
+		ok(off.is_empty(), "the pull boxes at %s lie on the pavement: %s" % [s.d.name, off])
+		if tried > 24:
+			break
+	ok(tried > 24, "%d pull boxes looked at" % tried)
+
+
 func _west(n: int) -> void:
+	if n == 0 and not GameState.args.has("only"):
+		await _west_boxes()
 	ok(SignalGear.west(), "this map has the other set of equipment")
 	var kinds := Jobs.kinds().keys()
 	for i in kinds.size():
@@ -931,6 +968,10 @@ func _aim_at(id: String) -> Usable:
 			p.aim(eye, (at - eye).normalized())
 			if p.target != u:
 				continue
+			# Feet on the ground first. The body moves 60 times a second and frames may come faster, and an eye that
+			# still sinks misses a small button.
+			for i in 8:
+				await get_tree().physics_frame
 			await frames(2)
 			var d := at - p.cam.global_position
 			p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))

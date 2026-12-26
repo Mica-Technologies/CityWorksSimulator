@@ -965,18 +965,37 @@ func _pull_box(root: Node3D, pi: int) -> void:
 	var away := -_inward(site.d.poles[pi])
 	away.y = 0.0
 	var at := away.normalized() * 0.95
-	if GameState.truck and GameState.truck.world:
-		var p := root.position + at
-		at.y = GameState.truck.world.ground(p, root.position.y, root.position.y + 1.5) - root.position.y
 	var n := Node3D.new()
 	n.transform = Transform3D(Basis.looking_at(away, Vector3.UP), at)
 	root.add_child(n)
+	if GameState.truck and GameState.truck.world:
+		loose.append([n, root.position.y, false])
+		set_down()
 	var mi := MeshInstance3D.new()
 	mi.mesh = _lid
 	mi.visibility_range_end = 60.0
 	n.add_child(mi)
 	SignArt.text(n, "TRAFFIC SIGNAL", 0.034, Color(0.12, 0.12, 0.12), Vector3(0, 0.0275, 0.0), 0.5).rotation = Vector3(-PI / 2.0, PI, 0)
 	_splices(Usable.make(n, Vector3(0, 0.06, 0), Vector3(0.72, 0.14, 0.48), "Pull box"), pi)
+
+
+## Pull boxes that are not yet known to lie on the pavement, each with the height of its pole's foot and whether the
+## street has been there for one look.
+var loose: Array = []
+
+## A signal may be drawn before the street under it is there, and what a ray meets then is nothing, or the rough ground
+## below. So a box is set down when its street is there, and once more at the next look, when that is solid for certain.
+func set_down() -> void:
+	var w: World = GameState.truck.world
+	for q: Array in loose.duplicate():
+		var n: Node3D = q[0]
+		var at: Vector3 = n.get_parent().position + n.position
+		if not w.in_place(at, 40.0):
+			continue
+		n.position.y = w.ground(at, q[1], q[1] + 1.5) - q[1]
+		if q[2]:
+			loose.erase(q)
+		q[2] = true
 
 
 func _handhole(root: Node3D, pi: int, r: float) -> void:
