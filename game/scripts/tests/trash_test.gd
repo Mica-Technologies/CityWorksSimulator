@@ -61,6 +61,32 @@ func _ready() -> void:
 	get_tree().quit(1 if fails > 0 else 0)
 
 
+## A round begun before places were picked with the round goes on from its save, and what nobody touched is moved clear.
+func _old_rounds(w: Node3D, home: Vector3) -> void:
+	var t := TrashTruck.make("rearhog", 1)
+	for n in 12:
+		var a := TrashRoute.new()
+		a.planned = 1
+		check(a.plan(w, home, "trash", 9, n * 31 + 2, "rear"), "old round %d: planned" % n)
+		a.stops[0].done = true
+		a.stops[0].elems[0].got = "take"
+		var d := a.kept()
+		d.erase("way")
+		var b := TrashRoute.new()
+		b.planned = 1
+		b.truck = t
+		b.plan(w, home, "trash", 9, n * 31 + 2, "rear")
+		check(b.keep(d) and b.stops[0].done and b.next().n == 2 and b.stops.size() == a.stops.size(), "old round %d: goes on at its second house" % n)
+		var left := b.stops.filter(func(s: Dictionary) -> bool: return not s.done and b.in_the_way(s, "rear") != "").size()
+		check(left == 0, "old round %d: %d stops still have something in the way" % [n, left])
+		var c := TrashRoute.new()
+		c.plan(w, home, "trash", 9, n * 31 + 2, "rear")
+		check(not c.keep(d), "old round %d: is not taken for a new one" % n)
+		for r: TrashRoute in [a, b, c]:
+			r.free()
+	t.free()
+
+
 ## A bag that fell out must not fall through the world when the street under it is put away.
 func _litter() -> void:
 	var r := TrashRoute.new()
@@ -793,6 +819,7 @@ func _rounds() -> void:
 		print("  %d stops in alleys, %d behind shops" % [alley, yards])
 		check(alley > 0 or not ways.get("alleys", false), "some carts stand in an alley")
 		check(yards > 0 or not ways.get("malls", false), "some dumpsters stand behind the shops")
+	_old_rounds(w, home)
 	for q: String in ["cart take", "cart tag", "cart leave", "bag take", "sofa take", "fridge tag", "dumpster take"]:
 		check(seen.has(q), "in all those rounds there is a %s" % q)
 	w.free()

@@ -215,7 +215,9 @@ If others can't find the host, let the game through the host's firewall on priva
 - There is no release to download.
 - Nobody has tried it on an Intel Mac.
 - Some of the newest work has only been tested without a window, and playing together hasn't been tried on two real computers.
-- A call you leave half done starts over for the firefighter, the tow truck driver and anybody who joins somebody else's game. Your career is always kept.
+- A call you leave half done starts over for the firefighter, and for anybody who joins somebody else's game. The dispatcher's
+  open calls are gone when you come back. In the other trades you pick up where you left off, and your career is always kept.
+- Cars still drive through some things, and a bus or a truck that turns can brush past another car.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
 
 [docs/roadmap.md](docs/roadmap.md) has the whole list.
