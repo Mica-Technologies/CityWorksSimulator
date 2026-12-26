@@ -1456,7 +1456,7 @@ func request_tow(at: Vector3) -> void:
 	active.info.tow = 0.0
 	if active.kind == "crash" and not game.main.traffic.led:
 		game.tow_service.request_tow(at)
-	GameState.toast.emit("Harborside Towing: we're on the way.", "info")
+	GameState.toast.emit("Tidewrack Towing: we're on the way.", "info")
 
 
 func _timers(delta: float) -> void:
@@ -1704,11 +1704,11 @@ func actions(_j: Dictionary) -> Array:
 
 
 func people() -> Array:
-	return [["Harborside Towing", "Tows whatever cannot drive away", func() -> void:
+	return [["Tidewrack Towing", "Tows whatever cannot drive away", func() -> void:
 		if active.get("kind", "") in ["crash", "disabled"] and _staged:
 			request_tow(scene_at())
 		else:
-			GameState.toast.emit("\"Harborside Towing. Call us when you have something to haul.\"", "info")],
+			GameState.toast.emit("\"Tidewrack Towing. Call us when you have something to haul.\"", "info")],
 		["Dispatch, ambulance desk", "For anybody who is hurt", func() -> void:
 		if active.get("kind", "") == "crash" and active.info.hurt >= 0 and active.info.talked.has(active.info.hurt):
 			request_ambulance(scene_at(), "neck pain after a crash")

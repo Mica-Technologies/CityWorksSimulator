@@ -444,8 +444,8 @@ const carPark = (m, f, hw, hd) => {
 	return true;
 };
 
-const SHOPS = ['Granite State Pizza', 'Elm City Bakery', 'Riverbend Books', 'Mill Yard Cafe', 'Nutfield Pharmacy', 'Beacon Hardware', 'Northway Tire', 'Lucky Noodle', 'Harbor Fish Fry', 'Corner Laundromat', 'Bright Dental', 'Summit Insurance', 'Tandoor House', 'Olde Town Barber', 'Quick Lube', 'Union Credit', 'Maple Donuts', 'Pine Tree Realty', 'Stone Arch Tavern', 'Stitch & Sew', 'Vista Eye Care', 'Bay State Vapor', 'Paws & Claws', 'Seven Stars Market', 'Cedar Florist', 'Copper Kettle', 'City Music', 'Falcon Gym', 'Pho Palace', 'Vinyl Revival'];
-const BIG = ['HomeNook', 'ValueBarn', 'Fair Basket', 'Craft Depot', 'Big Lake Sports', 'Market Square', 'Furniture Loft', 'Wirewell'];
+const SHOPS = ['Granite State Pizza', 'Elm City Bakery', 'Quillfeather Books', 'Mill Yard Cafe', 'Mortar Row Pharmacy', 'Latchpin Hardware', 'Treadwick Tire', 'Lucky Noodle', 'Harbor Fish Fry', 'Corner Laundromat', 'Incisory Dental', 'Summit Insurance', 'Tandoor House', 'Olde Town Barber', 'Quick Lube', 'Union Credit', 'Sprinklewick Donuts', 'Pine Tree Realty', 'Stone Arch Tavern', 'Stitch & Sew', 'Squintwell Eye Care', 'Puffinmoor Vapor', 'Paws & Claws', 'Seven Stars Market', 'Cedar Florist', 'Kettlemoor Kitchen', 'City Music', 'Falcon Gym', 'Pho Palace', 'Groovemoor Records'];
+const BIG = ['Homethistle', 'ValueBarn', 'Fair Basket', 'Gluepot Crafts', 'Big Lake Sports', 'Market Square', 'Sofamoor', 'Voltwhistle'];
 const trees = { street: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_maple_a'], wood: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_pine', 'tree_birch', 'tree_pine', 'tree_oak'] };
 const tree = (p, kinds, y = landY(p[0], p[1])) => { const s = R.range(0.72, 1.18), g = R.range(0.8, 1.15), a = R() * 6.28; put(R.pick(kinds), p, y - 0.05, [Math.cos(a), Math.sin(a)], [s, s * R.range(0.9, 1.12), s], [g * R.range(0.9, 1.15), g, g * 0.9]); (chunkAt(p).far.trees ||= []).push([...p, y, s]); };
 
