@@ -284,7 +284,7 @@ func in_the_way(s: Dictionary, truck_type: String) -> String:
 		if from_start + x - h.x < 8.0 or float(ed.len) - from_start - x - h.x < 8.0:
 			return "the corner"
 		if e.what == "dumpster":
-			if from_start + x < RUN_UP + 5.0:
+			if from_start + x < RUN_UP + 9.0:
 				return "the corner"
 			if world.get("grid") and _under_wires(s, x, y):
 				return "a wire over %s" % e.what
