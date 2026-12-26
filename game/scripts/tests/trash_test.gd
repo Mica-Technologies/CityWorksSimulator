@@ -12,7 +12,8 @@ class Ground:
 	var info: Dictionary
 
 	func key_at(p: Vector3) -> Vector2i:
-		return Vector2i(floori((p.x + 5000.0) / 200.0), floori((p.z + 5000.0) / 200.0))
+		var half: float = info.get("half", 5000.0)
+		return Vector2i(floori((p.x + half) / 200.0), floori((p.z + half) / 200.0))
 
 
 var fails := 0
@@ -30,9 +31,8 @@ func check(ok: bool, what: String) -> void:
 
 
 func _ready() -> void:
+	map_id = GameState.args.get("map", map_id)
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--map="):
-			map_id = a.trim_prefix("--map=")
 		if a in ["--only=tips", "--only=full", "--only=rounds"]:
 			if a == "--only=rounds":
 				_rounds()
@@ -729,18 +729,27 @@ func _rounds() -> void:
 		return
 	var w := Ground.new()
 	w.net = Streets.read(path.get_base_dir())
-	w.info = {"dir": "res://maps/%s" % map_id, "id": map_id}
+	w.info = Maps.read("res://maps/%s" % map_id)
+	Maps.playing = map_id
+	var ways: Dictionary = w.info.get("trash", {})
 	var home := Vector3.ZERO
 	for p: Dictionary in w.net.premises:
 		if p.id == "dpw":
 			home = Vector3(p.origin[0], 0, p.origin[2])
-	check(home != Vector3.ZERO, "there is a works yard")
+	check(home != Vector3.ZERO or not Maps.offers("sanitation"), "there is a works yard")
+	# A district that is only there for the tools has neither yard nor station: its rounds begin at one side.
+	if home == Vector3.ZERO:
+		home = Vector3(600, 0, 600)
 	var lot := TransferStation.lot(map_id)
-	check(not lot.is_empty() and lot.edge < w.net.edges.size() and w.net.edges[lot.edge].name == lot.street, "the transfer station has its lot on %s" % lot.get("street", "?"))
+	check(not Maps.offers("sanitation") or not lot.is_empty() and lot.edge < w.net.edges.size() and w.net.edges[lot.edge].name == lot.street, "the transfer station has its lot on %s" % lot.get("street", "?"))
 	var seen := {}
 	var many := int(GameState.args.get("many", 60))
+	var alley := 0
+	var yards := 0
 	for kind: String in Sanitation.ROUNDS:
-		for type: String in {"recycling": ["side"], "dumpsters": ["front"], "trash": ["rear", "side"]}.get(kind, ["rear"]):
+		if kind == "green" and not (ways.get("carts", []) as Array).has("green"):
+			continue
+		for type: String in {"recycling": ["side"], "green": ["rear", "side"], "dumpsters": ["front"], "trash": ["rear", "side"]}.get(kind, ["rear"]):
 			var stops := 0
 			var short := 0
 			for n in many:
@@ -749,6 +758,11 @@ func _rounds() -> void:
 					short += 1
 				for s in r.stops:
 					stops += 1
+					if s.has("yard"):
+						yards += 1
+						seen["dumpster take"] = true
+						continue
+					alley += int(w.net.edges[s.edge].cls == "alley")
 					var no := r.in_the_way(s, type)
 					check(no == "", "%s by %s, seed %d: %s is in the way at %s" % [kind, type, n * 131 + 7, no, s.address])
 				r.free()
@@ -761,9 +775,12 @@ func _rounds() -> void:
 			check(r.plan(w, home, kind, want, n * 77 + 5, type), "%s %d: a round" % [kind, n])
 			check(r.stops.size() >= want - 3, "%s %d: %d stops of %d" % [kind, n, r.stops.size(), want])
 			for s in r.stops:
+				if s.has("yard"):
+					continue
 				check(not s.elems.is_empty() and s.elems.any(func(e: Dictionary) -> bool: return e.want != "leave"), "%s: something to do at %s" % [kind, s.address])
 				var far := absf(TrashRoute.beside(w.net.edges[s.edge], Vector2(s.at.x, s.at.z))[1])
-				check(far > TrashRoute.KERB and far < TrashRoute.KERB + 1.2, "%s: %.1f m from the middle of the street" % [s.address, far])
+				var kerb := r._kerb(s.edge)
+				check(far > kerb and far < kerb + 1.2, "%s: %.1f m from the middle of the street" % [s.address, far])
 				check((s.house - s.at).dot(s.r) > 2.0, "%s: on the side of its house" % s.address)
 				for e: Dictionary in s.elems:
 					seen["%s %s" % [e.what, e.want]] = true
@@ -772,6 +789,10 @@ func _rounds() -> void:
 			check(again.stops.size() == r.stops.size() and again.start.at == r.start.at and str(again.stops[-1].elems) == str(r.stops[-1].elems), "%s %d: the same seed, the same round" % [kind, n])
 			again.free()
 			r.free()
+	if ways.has("alleys") or ways.has("malls"):
+		print("  %d stops in alleys, %d behind shops" % [alley, yards])
+		check(alley > 0 or not ways.get("alleys", false), "some carts stand in an alley")
+		check(yards > 0 or not ways.get("malls", false), "some dumpsters stand behind the shops")
 	for q: String in ["cart take", "cart tag", "cart leave", "bag take", "sofa take", "fridge tag", "dumpster take"]:
 		check(seen.has(q), "in all those rounds there is a %s" % q)
 	w.free()

@@ -19,10 +19,13 @@ export function settings(MAP, { seed, chunk, signals }) {
 	if (!trades.includes('signal')) throw new Error(`${MAP.id}: every map has the signal trade`);
 	const nameless = COMPANIES.filter((t) => trades.includes(t) && !agency[t]);
 	if (nameless.length) throw new Error(`${MAP.id}: agency gives no name for ${nameless.join(', ')}`);
+	const unknown = [...Object.keys(MAP.trash || {}).filter((k) => !['alleys', 'carts', 'malls'].includes(k)), ...(MAP.trash?.carts || []).filter((k) => !['trash', 'recycling', 'green'].includes(k))];
+	if (unknown.length) throw new Error(`${MAP.id}: trash knows no ${unknown.join(', ')}`);
 	const signs = Object.fromEntries((MAP.premises || []).filter((p) => p.signs).map((p) => [p.id, p.signs]));
 	return {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '',
+		...(MAP.trash && { trash: MAP.trash }),
 	};
 }
 
