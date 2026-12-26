@@ -216,6 +216,28 @@ static func divided(root: Node3D, l: Dictionary) -> void:
 			_bar(root, Vector3(-s * w * 0.06, 0, z), Vector2(w * 0.72, h * 0.5), WHITE)
 			_wedge(root, Vector3(s * w * 0.3, 0, z), Vector2(s * w * 0.16, h * 0.8), WHITE)
 			text(root, "ONE WAY", h * 0.36, INK, Vector3(-s * w * 0.04, 0, z + 0.003), w * 0.62)
+		"R1-2":
+			# A red triangle on its point, white inside.
+			for q: Array in [[1.0, RED, 0.0], [0.94, WHITE, 0.001], [0.9, RED, 0.002], [0.5, WHITE, 0.003]]:
+				var k: float = q[0]
+				# Every one keeps the same middle, a third of the way down from the flat side.
+				_flat(root, _shape(PackedVector2Array([Vector2(-w * 0.5 * k, h / 6.0 + h / 3.0 * k), Vector2(w * 0.5 * k, h / 6.0 + h / 3.0 * k), Vector2(0, h / 6.0 - h * 2.0 / 3.0 * k)])), Vector3(0, 0, q[2] + 0.002), q[1])
+			text(root, "YIELD", h * 0.15, WHITE, Vector3(0, h * 0.405, z + 0.002), w * 0.6)
+		"R15-1":
+			for q: Array in [[-PI / 4.0, 0.0, "RAIL      ROAD"], [PI / 4.0, 0.012, "CROSSING"]]:
+				var b := Node3D.new()
+				b.position.z = q[1]
+				b.rotation.z = q[0]
+				root.add_child(b)
+				plate(b, w, h, WHITE, INK, 0.0, true)
+				text(b, q[2], h * 0.57, INK, Vector3(0, 0, z), w * 0.88)
+		"W8-18":
+			var b := Node3D.new()
+			b.rotation.z = PI / 4.0
+			root.add_child(b)
+			plate(b, w / sqrt(2.0), h / sqrt(2.0), Color(0.98, 0.74, 0.02), INK)
+			for i in 3:
+				text(root, ["ROAD", "MAY", "FLOOD"][i], h * 0.125, INK, Vector3(0, h * (0.17 - i * 0.17), z), w * 0.62)
 		"OM3-L":
 			plate(root, w, h, Color(0.95, 0.68, 0.0))
 			# Stripes that fall to the right, the side to pass on.
