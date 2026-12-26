@@ -1,5 +1,5 @@
 // Checks the lanes of a map's plan, without building it: `node tools/world/lanes_test.mjs [map]`. That lanes beside
-// each other leave room, that every lane leads on, that two lanes that go straight on do not become one inside a junction,
+// each other leave room, that every lane leads on, that two lanes do not become one inside a junction,
 // that nobody turns across the lane beside theirs, that those who have a green arrow or a green light together keep apart, and that no lane touches a median.
 // Prints counts for each junction as well.
 import { buildNetwork, designSignal, pocket } from './network.mjs';
@@ -36,9 +36,11 @@ for (const e of net.edges) for (const dir of [0, 1]) {
 }
 for (const n of net.nodes) for (const l of n.legs) {
 	const into = {};
-	for (const L of l.in ? l.e.lanes[l.dirIn] : []) for (const w of L.next) if (w.mv === 'T') {
-		const key = `${w.out}:${net.lanes[w.to[0]].base}`;
-		if (into[key]) say('merge', `${where(l.e)}: lanes ${into[key]} and ${L.k + 1} go straight on into one`);
+	for (const L of l.in ? l.e.lanes[l.dirIn] : []) for (const w of L.next) {
+		const key = `${w.mv}:${w.out}:${net.lanes[w.to[0]].base}`;
+		const text = `${where(l.e)}: lanes ${into[key]} and ${L.k + 1} ${{ L: 'turn left', T: 'go straight on', R: 'turn right' }[w.mv]} into one`;
+		// Streets of two lanes without a median still do this where they end: told of, and no failure yet.
+		if (into[key]) { if (w.mv === 'T' || l.e.sec.median) say('merge', text); else console.log(`  known: ${text}`); }
 		into[key] = L.k + 1;
 	}
 }

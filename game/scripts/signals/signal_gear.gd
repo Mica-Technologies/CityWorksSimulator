@@ -29,6 +29,7 @@ const WORDS := [
 	["handholes", "pull boxes"], ["handhole", "pull box"], ["Handhole", "Pull box"],
 	["on the door is ON", "on the power assembly is ON"], ["The switch on the door", "The switch on the power assembly"], ["The one on the door", "The one on the power assembly"],
 	["Switch STOP TIME on the door", "Switch STOP TIME on the power assembly"], ["in flash from the door", "in flash from the power assembly"],
+	["Rack cabinets, and some converted shelf cabinets, hold a 2070:", "Every cabinet here holds the same one:"],
 	["The box on the cabinet's side shows", "The battery cabinet on its side shows"],
 ]
 

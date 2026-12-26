@@ -18,6 +18,10 @@ const FT = 0.3048;
  * width, and `lefts` is how many left-turn lanes it wants at signals: they are cut out of the median, one beside the other,
  * each `POCKET` wide, and leave a nose beside them. Where a smaller street meets it without a signal the median runs on
  * (`opening: 'closed'` at the node, as when nothing is said) or lets people turn in from it (`'left_in'`); nobody crosses.
+ *
+ * `strip: 'angle'` in `set` is parking at 45 degrees, nose to the curb: `os` about 5.2. `close: true` lets
+ * parking at the curb come up to 20 ft from the corners of a street of short blocks. `r` there makes wider corners, for trucks.
+ * A node with two legs and `crossing: 'a name'` is a signal for people on foot in the middle of a block.
  */
 export const SECTIONS = {
 	main: { n: 2, w: 3.3, c: 1.65, os: 2.4, strip: 'park', verge: 0, walk: 3.8, mph: 30, vol: 19000, r: 6 },
@@ -79,6 +83,12 @@ export function buildNetwork(plan) {
 	for (const n of nodes) {
 		if (n.gate) { n.ctl = 'gate'; continue; }
 		if (n.legs.length === 1) { n.ctl = 'bulb'; continue; }
+		if (n.legs.length === 2 && n.crossing) {
+			// Nothing but a crosswalk with a signal of its own: it goes before every other, and stays away from them.
+			const v = n.legs.reduce((t, l) => t + l.e.vol * 0.5, 0);
+			Object.assign(n, { majorLegs: [0, 1], volumes: [Math.round(v), 0], signal: true, score: 1e7 + v });
+			continue;
+		}
 		if (n.legs.length === 2) { n.ctl = 'free'; continue; }
 		// Volumes entering on the bigger and the smaller street, as an engineer would for a warrant.
 		const v = n.legs.map((l) => (l.in ? l.e.vol * (l.e.oneway ? 1 : 0.5) : 0));
@@ -98,6 +108,8 @@ export function buildNetwork(plan) {
 		const core = ['downtown', 'mill'].includes(n.district);
 		const m = n.legs.filter((_, i) => !n.majorLegs.includes(i)).map((l) => l.e.cls);
 		n.signal = (majorV > 7000 && minorV > 1600) || (core && majorV > 5600 && minorV > 1200 && m.some((c) => c !== 'local')) || m.includes('ramp');
+		// Where nobody comes out of the side street, as at a ramp that only leads away, there is nothing to signal.
+		if (minorV === 0) n.signal = false;
 		n.score = majorV + minorV * 2 + (m.includes('ramp') ? 1e6 : 0) + (n.major ? 1e5 : 0);
 		n.ctl = 'stop';
 	}
@@ -153,18 +165,25 @@ export function buildNetwork(plan) {
 			end.rw = 2.4; end.L = store; end.T = taper; end.split = true;
 		} else if (wide && has('L') && (has('T') || has('R'))) {
 			end.c = e.sec.c > 0 ? e.sec.c : e.cls === 'core' ? 1.5 : 1.6;
-			end.os = e.sec.strip === 'park' ? 0.5 : e.sec.c > 0 ? e.sec.os : 0.6;
+			end.os = ['park', 'angle'].includes(e.sec.strip) ? 0.5 : e.sec.c > 0 ? e.sec.os : 0.6;
 			end.os = bikes.endStrip(e) ?? end.os;
 			end.L = store; end.T = taper;
 			const two = e.sec.median && e.sec.lefts > 1 && n.legs[M.L].e.sec.n > 1;
-			if (two) { end.c = Math.max(TWO, e.sec.c); end.lanes.push({ mv: 'L', left: true }); }
-			end.lanes.push({ mv: 'L', left: true });
-			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: has('T') ? 'T' : 'R' });
+			// A wide street that ends here: no more lanes turn right than there are lanes to turn into, and the others turn left.
+			end.fan = !!e.sec.median && !has('T') && has('R');
+			const rights = end.fan ? Math.min(e.sec.n, n.legs[M.R].e.sec.n) : e.sec.n, extra = e.sec.n - rights, room = n.legs[M.L].e.sec.n - extra;
+			if (room < 0) throw new Error(`${e.name} ends with ${e.sec.n} lanes at ${n.legs[M.L].e.name}, which has room for ${e.sec.n + room}`);
+			const pockets = extra ? Math.min(room, two ? 2 : 1) : two ? 2 : 1;
+			if (pockets > 1) end.c = Math.max(TWO, e.sec.c);
+			for (let k = 0; k < pockets; k++) end.lanes.push({ mv: 'L', left: true });
+			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: has('T') ? 'T' : k < extra ? 'L' : 'R' });
 			const big = e.sec.n > 1 && has('T') && has('R') && ['major', 'ramp'].includes(n.legs[M.R].e.cls);
 			if (big) { end.rw = 3.3; end.lanes.push({ mv: 'R', rightLane: true }); }
 			else if (has('T') && has('R')) end.lanes[end.lanes.length - 1].mv = 'TR';
 		} else {
 			if (wide && e.sec.strip === 'park') { end.os = bikes.endStrip(e) ?? 0.5; end.L = 14; end.T = 5; }
+			// Parking at an angle stops well before the corner, where it would hide people.
+			if (e.sec.strip === 'angle') { end.os = 0.5; end.L = 9; end.T = 6; }
 			// Of three and more the ones in the middle only go on: nobody turns across the lane beside them.
 			for (let k = 0; k < e.sec.n; k++) end.lanes.push({ mv: k && k < e.sec.n - 1 && has('T') ? 'T' : all || 'T' });
 			if (e.sec.n > 1) {
@@ -200,7 +219,7 @@ export function buildNetwork(plan) {
 			const c = { i, j: (i + 1) % k, th };
 			if (th < 2.9) {
 				const t = meet(p, l.d, q, m.d), u = meet(q, m.d, p, l.d);
-				const r = Math.min(Math.max(SECTIONS[l.e.cls].r, 0), Math.max(SECTIONS[m.e.cls].r, 0), 14) + (Math.min(l.e.sec.n, m.e.sec.n) > 1 ? 2 : 0);
+				const r = Math.min(l.e.sec.r, m.e.sec.r, l.e.set?.r && m.e.set?.r ? 24 : 14) + (Math.min(l.e.sec.n, m.e.sec.n) > 1 ? 2 : 0);
 				const T = r / Math.tan(th / 2);
 				Object.assign(c, { r, ti: t + T, tj: u + T, apex: add(p, mul(l.d, t)) });
 				c.centre = add(add(p, mul(l.d, c.ti)), mul(right(l.d), r));
@@ -217,7 +236,7 @@ export function buildNetwork(plan) {
 		end.cut = l.cut;
 		end.leg = l;
 		// Crosswalks where there are sidewalks to join: every leg at a signal, stopped legs in town.
-		const walk = l.e.sec.walk > 0 && n.legs.length > 2;
+		const walk = l.e.sec.walk > 0 && (n.legs.length > 2 || (n.crossing && l === n.legs[0]));
 		const urban = ['downtown', 'urban', 'mill'].includes(n.district);
 		end.xw = walk && l.e.cls !== 'ramp' && (n.ctl === 'signal' || (urban && l.stops)) ? [l.cut + 0.7, l.cut + (n.ctl === 'signal' ? 3.7 : 3.1)] : null;
 		const stops = l.in && (n.ctl === 'signal' || l.stops);
@@ -380,7 +399,8 @@ function buildLanes(nodes, edges) {
 				if (o === undefined) continue;
 				const out = n.legs[o], outs = out.e.lanes[out.dirOut];
 				const N = out.e.sec.n;
-				const base = mv === 'L' ? Math.min(l.e.ends[l.end].lefts > 1 ? L.k : 0, N - 1) : mv === 'R' ? N - 1 : Math.min(L.base, N - 1);
+				const E = l.e.ends[l.end];
+				const base = mv === 'L' ? Math.min(E.lefts > 1 || E.fan ? L.k : 0, N - 1) : mv === 'R' ? (E.fan ? Math.max(0, N - E.lanes.length + L.k) : N - 1) : Math.min(L.base, N - 1);
 				// Every approach lane of the next edge that starts in that lane can be entered from here.
 				const targets = outs.filter((x) => x.base === base);
 				if (!targets.length) continue;
@@ -447,6 +467,8 @@ export function designSignal(n, net, ground, R, force = null) {
 	else if (major) style = era < 0.64 ? 'galvanized' : era < 0.92 ? 'black' : 'span';
 	else style = era < 0.45 ? 'galvanized' : era < 0.74 ? 'black' : 'span';
 	if (force) style = force;
+	// Between corners there is nothing to stretch a wire from.
+	if (n.crossing && ['span', 'post'].includes(style)) style = 'galvanized';
 	const west = style === 'west';                      // the hardware of the Southwest: a map's `equipment` asks for it
 	const old = style === 'span' || style === 'post' || (style === 'galvanized' && era < 0.25);
 
@@ -525,6 +547,8 @@ export function designSignal(n, net, ground, R, force = null) {
 		if (!ph) for (const ap of approaches) if (legs[ap.leg].moves.L === i && ap.phase % 2 === 0) ph = ap.phase;
 		// With three side streets one of them is nobody's first turn. People cross it with the main street beside them.
 		if (!ph && minor.length === 3) ph = (approaches.find((ap) => ap.phase % 4 === 2 && dot(l.d, right(ap.heading)) > 0) || {}).phase || 0;
+		// In the middle of a block people have a phase to themselves, which nothing but the button calls.
+		if (n.crossing) { ph = 4; phases[4] = { kind: 'ped', leg: i, mph: 25, v85: 25, width: 0, yellow: 3, red: 1, minGreen: 7, passage: 0, max1: 10, recall: 'none' }; }
 		if (!ph) return;
 		const length = R1 + L1;
 		// Where the sidewalk goes on from each end: out along this street, and round the corner to the next.
@@ -832,7 +856,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		cab.service = P3(add([cab.p[0], cab.p[2]], mul(away, out * 2.6)), 0.1);
 		cab.bbs = hash2(n.id, 23, 41) < 0.67;
 	}
-	const names = [legs[first].e.name, (legs[rest[0]] || legs[second]).e.name];
+	const names = [legs[first].e.name, n.crossing || (legs[rest[0]] || legs[second]).e.name];
 	const bad = check({ ...ride, legs, name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow }, net.pack);
 	// Where posts at the corners or a box of wire cannot hold the heads properly, arms can.
 	if (style === 'post' && bad.some((b) => b.rule === '4D.07')) return designSignal(n, net, ground, () => 0.5, 'ornamental');

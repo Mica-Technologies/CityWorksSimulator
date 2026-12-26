@@ -188,7 +188,7 @@ func _words() -> void:
 		said.append(SignalGear.tell(k))
 		ok(Dispatcher.SIGNAL_CALLS.has(k), "the desk has a line for " + k)
 	for t in said:
-		for w: String in ["load switch", "malfunction", "handhole", "detector rack", "contactor", "on the door"]:
+		for w: String in ["load switch", "malfunction", "handhole", "detector rack", "contactor", "on the door", "2070"]:
 			ok(w not in t.to_lower(), "\"%s\" is not what it is called here: %s" % [w, t.left(90)])
 	ok(Kit.PARTS.has("bbs") and Kit.stock.has("bbs"), "the truck carries batteries")
 
