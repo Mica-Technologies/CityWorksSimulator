@@ -34,7 +34,7 @@ A pre-release runs the tests again itself. The first two commands are how to fin
 All of this on the commit that is to go out:
 
 - [ ] **Test Build** is green: every row of the table on `Build & Test`, not most of them.
-- [ ] A **dry run** is green: five **Build** jobs and five **Check and package** jobs.
+- [ ] A **dry run** is green: five **Build** jobs and five **Check and package** jobs. Only the Mac's may lack a runner.
 - [ ] Somebody has installed one of the dry run's packages and played it in a window. No job looks at a picture.
 - [ ] `CHANGELOG.md` says what is new, and the README's "Not done yet" is still true.
 - [ ] `config/version` in `game/project.godot` is the version it is on its way to, such as `0.1.0-dev`.
@@ -46,7 +46,9 @@ start on each system.
 
 Afterwards:
 
-- [ ] The release has 15 files and the **Pre-release** label.
+- [ ] The release has 15 files, or 13 and a line in the notes that the Mac files are still to come. Then add them:
+      see [When a job fails](#when-a-job-fails).
+- [ ] It has the **Pre-release** label.
 - [ ] One downloaded in a browser installs and starts. Only a download shows the warnings that players get.
 - [ ] The README and the changelog no longer say that nothing is out.
 
@@ -68,7 +70,7 @@ Afterwards:
 | Choose the version | see below | under 1 min |
 | Build | exports the game, once for each target, all on Linux | 3 min |
 | Check and package | on a machine of the target's own kind: starts the game, makes the installers, installs twice (the second is an upgrade) and starts the installed game | 3 min |
-| Publish | writes the checksums and the notes, tags, uploads to a draft, checks every file, and only then publishes. If it fails, it takes the draft and the tag away again | 5 to 10 min |
+| Publish | when the tests and the Windows and Linux packages have passed, with or without the Mac's: writes the checksums and the notes, tags, uploads to a draft, checks every file, and only then publishes. If it fails, it takes the draft and the tag away again | 5 to 10 min |
 
 The tests take 11 minutes in all and a dry run 6. A pre-release is both, one after the other, and the publishing: about
 25 minutes. All but the publishing is measured.
@@ -78,17 +80,37 @@ the game or in itself, and a second try would hide it. When a runner breaks down
 
 ### When a job fails
 
-- **The Mac job is cancelled after 15 minutes, with no steps:** GitHub had no Mac free. Its page says "not acquired by
-  Runner of type hosted". Nothing is wrong with the build, and nothing was published. Run that job again:
+- **The Mac job is cancelled after 15 minutes, with no steps:** GitHub had no Mac free, which is common. Its page says
+  "not acquired by Runner of type hosted". Nothing is wrong with the build. A `pre-release` or `release` run waits for
+  that, then publishes the 12 Windows and Linux files and their checksums, and the notes say that the Mac files are
+  still to come. The run is shown as failed all the same.
+
+  Add the Mac files from a Mac of your own (Apple silicon, Node 24, `gh` signed in), once the run has ended:
 
   ```
-  gh run rerun <run id> --failed
+  tools/release/mac_local.sh <run id>
+  tools/release/mac_local.sh <run id> --publish
   ```
 
-  This runs the Mac job, and after it the ones that wait for it, Publish too. The rest keep their results, so the
-  version and the commit stay the same and the tests are not repeated. It may take several goes, minutes or hours
-  apart. The builds are kept for 7 days. Do not start a new run instead: it needs a Mac just the same. If the job has
-  steps, and one of them is red, that is a real failure. Read it first.
+  The first takes the Mac build that the run made, and does what the Mac job does, with the steps of the workflow
+  as they were at the run's commit. It says what it would add, and changes nothing. The second adds the `.dmg` and the
+  `.pkg` to the release, puts a `SHA256SUMS.txt` of all 14 files in place of the one there, and takes the line about
+  the Mac files out of the notes. The other 12 files are neither fetched nor sent. If it is stopped halfway, it puts the
+  release back as it was. It refuses when there is no release for the run, when that has Mac files already or is for
+  another commit, and when a file there is not the one in its checksums. The builds are kept for 7 days.
+
+  One thing differs from the workflow: the `.pkg` is unpacked and its game started, not installed. `--install`
+  installs it into `/Applications` twice, as the workflow does, and asks for your password.
+
+  Do not use **Re-run failed jobs** on a run that has published. Publish would run again too, and stop at the tag that
+  is there already. That does no harm, but adds no Mac files.
+
+  This is only for the Mac, because its packages can only be made on one. Windows and Linux runners have not run short,
+  and nothing is published without their packages: run the failed job again, and Publish follows. To check such a
+  package by hand on a computer of its kind, in a checkout of the run's commit, put the run's `build-<target>` into
+  `export/<target>`, then use `node tools/smoke.mjs`, `node tools/package.mjs` and install it.
+- **The Mac job fails at one of its steps:** the rest is published in the same way, but this is a real failure. Read
+  its log before you add Mac files made elsewhere.
 - **A test:** open the run and read the table. The whole log of each part is in the `test-logs-` files below it.
 - **Not enough memory for the map:** building it takes about 1.5 GB. The runners of a public repository have 16 GB,
   those of a private one 7 or 8.
