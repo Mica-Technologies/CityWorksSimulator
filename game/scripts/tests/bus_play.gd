@@ -6,6 +6,7 @@ extends RefCounted
 ## the pedals and the wheel. --steps prints every step, --only=<kind> plays one kind,
 ## --stops=<n> plays the shortest trips it can find.
 
+const ROUND := 9.0                   # seconds a bus takes from the line until its tail is out of the way of those who come
 const LOOK := 0.25                   # seconds that are driven from one drawn frame to the next, at most
 
 var speed := 6.0 if DisplayServer.get_name() != "headless" else 14.0
@@ -458,7 +459,7 @@ func _oncoming() -> bool:
 	var b := c.bus
 	return game.main.traffic.cars.any(func(a: Traffic.Car) -> bool:
 		var to := b.global_basis.inverse() * (a.pos - b.global_position)
-		return a.dir.dot(-b.global_basis.z) < -0.6 and -to.z > 0.0 and -to.z < 75.0 and absf(to.x) < 16.0 and a.v > 1.0)
+		return a.dir.dot(-b.global_basis.z) < -0.6 and -to.z > 0.0 and -to.z < maxf(75.0, a.v * ROUND) and absf(to.x) < 16.0 and a.v > 1.0)
 
 
 ## Somebody across who stands at the corner or in it, and would set off straight on just as the bus does.
