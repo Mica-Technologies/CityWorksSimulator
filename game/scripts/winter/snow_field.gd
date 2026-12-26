@@ -141,10 +141,10 @@ func _init(n: Dictionary) -> void:
 		_nodes.get_or_add(square(Vector2(net.nodes[i].p[0], net.nodes[i].p[2])), []).append(i)
 	for i in net.get("lanes", []).size():
 		var l: Dictionary = net.lanes[i]
-		var p: Array = l.p
 		if not l.turn:
 			_lane[Vector3i(int(l.e), int(l.dir), int(l.b))] = i
-			_hill[int(l.e)] = absf(float(p[1]) - float(p[-2])) / maxf(10.0, float(net.edges[int(l.e)].len))
+			var up: float = net.edges[int(l.e)].get("rise", 0.0) if not l.has("p") else absf(float(l.p[1]) - float(l.p[-2]))
+			_hill[int(l.e)] = up / maxf(10.0, float(net.edges[int(l.e)].len))
 	plain = Street.new()
 	plain.make(1, FLOWS.size())
 	for k in FLOWS.size():
@@ -236,10 +236,9 @@ func street(e: int) -> Street:
 		var id := lane_of(e, side, 0)
 		if id < 0:
 			continue
-		var p: Array = net.lanes[id].p
 		var most := {}
-		for i in p.size() / 3:
-			var b := beside(d, Vector2(p[i * 3], p[i * 3 + 2]))
+		for p in Streets.lane(net, id):
+			var b := beside(d, Vector2(p.x, p.z))
 			most[b[0]] = maxf(0.0, absf(b[1]) - t.first)
 		var at := most.keys()
 		at.sort()
@@ -605,6 +604,46 @@ func put_block(t: Street, b: int, work: int, d: PackedFloat32Array) -> void:
 	t.work[b] = work
 	t.worked = true
 	t.dirty = true
+
+
+# ---------------------------------------------------------------- for the save
+
+const CELLS := ["loose", "pack", "ice", "wet", "salt", "brine", "grit", "dose", "passes", "work", "upto"]
+
+
+## The storm so far, and the streets somebody has worked on. All the others are like the plain ones again.
+func kept() -> Dictionary:
+	var d := Unfinished.props(self, ["fell", "hours", "used", "lb_brine", "_clock"])
+	d.plain = Unfinished.props(plain, CELLS)
+	d.streets = {}
+	for all: Dictionary in [streets, corners]:
+		for t: Street in all.values():
+			if t.worked:
+				var q := Unfinished.props(t, CELLS)
+				q.bank = t.bank.map(func(a: PackedFloat32Array) -> String: return Unfinished.squeeze(a))
+				d.streets[t.e if t.node < 0 else -1 - t.node] = q
+	return d
+
+
+func keep(d: Dictionary) -> void:
+	_queue.clear()
+	Unfinished.set_props(self, {"fell": d.fell, "hours": d.hours, "used": d.used, "lb_brine": d.lb_brine, "_clock": d._clock})
+	Unfinished.set_props(plain, d.plain)
+	for all: Dictionary in [streets, corners]:
+		for t: Street in all.values():
+			_like_the_rest(t)
+			t.dirty = true
+	for e: int in d.streets:
+		var t := named(e)
+		if t == null:
+			continue
+		var q: Dictionary = d.streets[e].duplicate()
+		for side in 2:
+			t.bank[side] = Unfinished.spread(q.bank[side])
+		q.erase("bank")
+		Unfinished.set_props(t, q)
+		t.worked = true
+		t.dirty = true
 
 
 # ---------------------------------------------------------------- what it is like to drive on

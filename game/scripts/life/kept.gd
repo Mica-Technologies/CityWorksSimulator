@@ -4,7 +4,7 @@ class_name Kept
 ## one as went into it. The people are not here: who they are goes by the building's seed, and where they are by
 ## the time of day.
 
-const UNIT_SKIP := ["id", "pos", "normal", "sign", "heads", "smart", "drawn", "state", "turned", "lit", "faces_of"]
+const UNIT_SKIP := ["id", "pos", "normal", "sign", "heads", "smart", "drawn", "state", "turned", "lit", "faces_of", "spots"]
 const SIM := ["water_on", "pumped", "water_damage", "vent_time", "time"]
 
 
@@ -61,6 +61,8 @@ static func put(p: Premises.Place, was: Dictionary) -> void:
 			var q: Array = was.devs[k]
 			by[k] = p.builder.spawn_device(q[1], q[2], q[3], q[4], p.system)
 	p.root.remove_meta("devices")
+	if p.root.has_meta("named"):
+		p.root.remove_meta("named")
 	for k: String in by:
 		var d: Device = by[k]
 		var q: Array = was.devs[k]

@@ -1,5 +1,9 @@
 # Design
 
+How the game thinks, and where in the code to look. What is still missing is in [roadmap.md](roadmap.md).
+
+## The idea
+
 **The idea.** A signal is a machine with a reason for everything it does. The game lets the player find
 the reason, with the tools a technician has.
 
@@ -10,9 +14,22 @@ every signal on the map, and why a fault behaves properly in ways nobody planned
 **Faults are physical.** A job breaks one thing: an output, a wire, a part, a value, a switch. The job
 is done when the signal is right again, whichever way the player got there.
 
-**Marking.** Out of 100: safety 35, right repair 20, true cause 20, time 15, records 10. Reading the
+**Marking.** The signal trade's, which most of the others follow. Out of 100: safety 35, right repair 20, true cause 20, time 15, records 10. Reading the
 monitor before resetting it, killing a circuit before touching it and putting cones out all count.
 Good parts changed without need cost marks. A serious safety mistake caps the stars.
+
+**Walk-through.** `coach.gd` holds, for each fault, the steps of the diagnosis in order. Each step tests the real
+state of the signal and what the player has done, and the first one not done is shown. So it can be switched on in
+the middle of a call, and it follows a player who goes their own way. It says what a reading means before it says
+what to do about it. The lessons are practice calls with it switched on.
+
+**Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
+them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is
+chosen, the walk-through and the ring around the next thing to touch. Amber is a clear yellow and is kept for warnings,
+red for danger and green for what is right, so none of the three is ever decoration. Real things keep their real
+colors: signs, lamps and vehicles, and blue for the police.
+
+## Signals
 
 **Signals.** Mast arms are the rule. Span wire is for older signals and the outskirts, posts for small
 downtown corners. Lefts are protected, flashing-arrow or doghouse by the road and its age.
@@ -20,98 +37,12 @@ downtown corners. Lefts are protected, flashing-arrow or doghouse by the road an
 **Cabinets.** Three kinds: a large and a small NEMA cabinet and a 332 rack. One set of parts serves all;
 a table says where each goes. Makers' names are invented.
 
+**Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
+bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
+
 **Controllers.** `FrontPanel` is the shelf unit; `RackPanel` extends it and shares its fields, so both edit the
 same program. A new model needs a menu table, `places()`, its pages, and a face in `cabinet_3d.gd`. Its spare is
 a part of its own in `kit.gd`.
-
-**Crashes.** `crashes.gd` finds two cars, or a car and a pole, that are already placed to meet, and has the
-driver not react. At the moment of contact each becomes a `Wreck`, a rigid body, so what follows is physics: a car
-pushed into a third takes it along, and a pole falls because it was hit. The chance goes up sixfold where a signal
-is not in normal operation and threefold where its clearances are too short.
-
-**Towing.** The wrecks are the crash's own rigid bodies. `Casualty` gives each four wheels that roll, are locked, are
-flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it takes to move a car follows from the
-wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
-truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
-
-**Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
-turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
-
-**Drawing cars.** `car_view.gd` draws every car, driving or parked. Near the eye it is the real mesh, with a copy in one
-piece for its shadow; farther off it is `Vehicles.plain`, the same shape with its corners pulled together on a grid. A new
-kind of car needs nothing more than its real mesh. Squares of the map far from the player come in blocks of sixteen.
-
-**The work bicycle.** `work_bike.gd` is power on the pedals against drag, rolling and the slope; the bars turn only as
-far as a rider would lean. It feels for the ground under each wheel and just ahead, so a kerb is ridden up and stairs
-are a wall. `bikes.gd` keeps it and puts whoever rides one, here or in another player's game, among the guests of
-`cyclists.gd`, where cars and detectors look. `bike_bag.gd` holds what fits in the bag (`SIZES`) and which calls need
-no more than that (`LIGHT`): a new small part or call goes in there.
-
-**Walk-through.** `coach.gd` holds, for each fault, the steps of the diagnosis in order. Each step tests the real
-state of the signal and what the player has done, and the first one not done is shown. So it can be switched on in
-the middle of a call, and it follows a player who goes their own way. It says what a reading means before it says
-what to do about it. The lessons are practice calls with it switched on.
-
-**The working life.** `career.gd` keeps the calendar in minutes since the first Monday, the 28 signals of the district
-with how worn each is, orders, overtime and nights on call. A worn signal grows a small fault (`FLAWS`) that nothing
-reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
-It is saved with the rest in `career.json`, and does nothing in practice.
-
-**Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
-place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
-up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
-`Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
-player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
-calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got where its trade can put all of it back: signals, water, power, roads, radio and cell. The
-trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
-was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
-`pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
-A trade adds its own with `_more` and `_bring_back`. What a sanitation truck has in it stays in that truck when another
-is taken, until the night shift empties it. A test writes to memory (`Saves.away`) or to a folder of its own
-(`Saves.folder`); `Saves` itself refuses to write a player's folder in one.
-
-**The signal shop.** A working day of the signal trade starts and ends there (`shop_day.gd`); practice, lessons and tests
-start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own, `shelf`, apart from the truck's
-`Kit.stock`: morning deliveries go there and a courier's go to the truck. The test bench (`test_bench.gd`) is a real
-`SignalSite` and `Cabinet3D` copied from one in the street, with made-up traffic. A part keeps its fault when it is put
-in a socket, so the bench shows what the street did.
-
-
-**Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
-a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
-it, a little before the call, and keeps the city's own engines away. The sprinklers are the ones the life safety technician
-looks after, so a valve left shut makes a bigger fire. `engine_pump.gd` turns pressure into flow: friction goes by the square
-of the flow, a tank lasts five minutes on one line, and a hydrant gives what `water_net.gd` says it gives, which may be
-nothing. A stream has a strength from its flow, and fog cools the smoke more than it wets the fuel. Air, pump, car fire and
-marks are plain numbers and are tested without the city. Nobody dies in the game: people are brought out, and a player who
-runs out of air is pulled out by their partner. Marks are the signal trade's: 35, 20, 20, 15 and 10.
-
-**Needs.** `needs.gd` holds water, food and energy as plain numbers, stepped by the minute from how hard the technician
-works, the heat and the hour. `upkeep.gd` ties it to the player without knowing the trade: it reads the clock and how
-they move, and sets two numbers on the player, how fast they run and how long handwork takes. Being low is told first,
-shows later and never stops a job or costs marks. A break moves the clock but not the time on the call. The wallet is
-the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
-computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
-
-**Fuel.** `fuel.gd` holds one tank as plain numbers: what a mile, an idle hour and running machinery take, the wrong
-fuel, prices and help. `fueling.gd` looks at the truck twice a second and works every frame only while a nozzle is out.
-It works out the kind of tank from the truck's class; a new kind of truck names its line of `Fuel.TANKS` in
-`Truck.burns`. `Truck.dry` takes the gas pedal away and nothing else, so the truck still rolls, steers and brakes.
-Machinery never takes the last 4%, so nobody is left up in a bucket. `fuel_station.gd` draws the forecourt, and the
-pump in each yard, as one mesh. Levels are kept per trade in `fuel_<trade>_career.json`, with the host's in a shared
-company. Practice and test runs have none of it unless a test sets `Fueling.forced`.
-
-**An officer's hand.** `Officer` holds one word for each approach of a junction (stop, go, or go with the lefts held)
-and stands in `Traffic.officers` while somebody directs. Drivers, cyclists and walkers ask it before the signal, out to
-as far as the officer can be made out: 230 feet with a vest by day, 46 in the dark without a light. Nothing keeps two
-streets apart but the officer. It counts what drivers lose, near misses and crashes, and with `brain` on it runs the
-junction itself, which is how the dispatcher's officer works. `HandPost` is the same for a paddle or a crossing.
-
-**Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
-cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
-and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead
-signal, against the number who would have with nobody there.
 
 **Detection.** `tools/world/loops.mjs` picks what each signal finds cars with, by its age, street and district, and
 cuts the loops and sensors into the road. `sensors.gd` draws the devices and decides what a broken one tells the
@@ -131,12 +62,6 @@ is over by its own timing may stay up to `TSP_HOLD` seconds more, and what stand
 least green, with nobody left in the road. No phase is left out, no walk, yellow or red is touched, and after it the
 signal runs as always for `TSP_REST` seconds. Preemption, a train and manual control all come first.
 
-**Buses.** `transit_net.gd` holds routes and stops as streets and directions, and `run_sheet.gd` one trip: its times, what
-happened at each stop and the marks. Neither knows of a bus, so a train could run on them. `bus_systems.gd` is the doors,
-ramp, air and brakes, `city_bus.gd` drives, `bus_riders.gd` is everybody who rides, and `bus_watch.gd` is the supervisor on
-the front seat: lanes, lights, tracks, signals. `bus_trade.gd` ties them to the calls. The trip's clock is `info.t`, in real
-seconds from when it is due out. The other buses (`ai_buses.gd`) are cars of the traffic with a route and a list of calls.
-
 **The railroad.** `railway.gd` runs the trains and each crossing's lights, bell and gates. The signal is told 38 seconds
 ahead, the lights start at 30. `Signals._tie` pairs a crossing with the signal its queue would reach. The circuit is
 closed with no train, so a broken one looks like a train. Drivers stop for the lights; about one in seven will
@@ -147,14 +72,139 @@ bands, fair splits. `corridor_sim.gd` runs a street on a worker thread with the 
 programs, so a plan that works on paper works in the road. `projects.gd` is the study itself. A plan that is loaded
 goes on file in `SignalSite.filed`, so it outlives a repair.
 
-**Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
-bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.
+**Storms.** `storms.gd` takes a feeder down and every signal on it with it: `Cabinet.utility` goes false, and what the
+cabinet does then follows from its battery, the generator and the transfer switch (`Cabinet.source()`). Street lights
+and windows inside the circle go out through two shader globals. The score is the number of drivers who met a dead
+signal, against the number who would have with nobody there.
+
+## Traffic and the city
+
+**World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player. How the lanes run
+is stored by the square kilometer (`streets.gd`): ask `Streets.lane` and `Streets.way`, which wait for the file if they must.
+At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
+must stand off more than that.
+
+**Driving.** A car's nose follows its lane, its front axle follows the nose and its rear axle is drawn along behind. So it
+turns only as it rolls. Moving over is an offset from the lane that changes only while it rolls, too.
+
+**Drawing cars.** `car_view.gd` draws every car, driving or parked. Near the eye it is the real mesh, with a copy in one
+piece for its shadow; farther off it is `Vehicles.plain`, the same shape with its corners pulled together on a grid. A new
+kind of car needs nothing more than its real mesh. Squares of the map far from the player come in blocks of sixteen.
+
+**Crashes.** `crashes.gd` finds two cars, or a car and a pole, that are already placed to meet, and has the
+driver not react. At the moment of contact each becomes a `Wreck`, a rigid body, so what follows is physics: a car
+pushed into a third takes it along, and a pole falls because it was hit. The chance goes up sixfold where a signal
+is not in normal operation and threefold where its clearances are too short.
+
+**An officer's hand.** `Officer` holds one word for each approach of a junction (stop, go, or go with the lefts held)
+and stands in `Traffic.officers` while somebody directs. Drivers, cyclists and walkers ask it before the signal, out to
+as far as the officer can be made out: 230 feet with a vest by day, 46 in the dark without a light. Nothing keeps two
+streets apart but the officer. It counts what drivers lose, near misses and crashes, and with `brain` on it runs the
+junction itself, which is how the dispatcher's officer works. `HandPost` is the same for a paddle or a crossing.
+
+## The working day
+
+**The working life.** `career.gd` keeps the calendar in minutes since the first Monday, the 28 signals of the district
+with how worn each is, orders, overtime and nights on call. A worn signal grows a small fault (`FLAWS`) that nothing
+reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
+It is saved with the rest in `career.json`, and does nothing in practice.
+
+**The signal shop.** A working day of the signal trade starts and ends there (`shop_day.gd`); practice, lessons and tests
+start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own, `shelf`, apart from the truck's
+`Kit.stock`: morning deliveries go there and a courier's go to the truck. The test bench (`test_bench.gd`) is a real
+`SignalSite` and `Cabinet3D` copied from one in the street, with made-up traffic. A part keeps its fault when it is put
+in a socket, so the bench shows what the street did.
+
+**Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
+place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
+up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
+`Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
+player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
+calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
+is saved as far as it has got in every trade but the firefighter's and the tow truck's. A few things nobody can put back
+start the call over there too, such as a crash that is being cleared or a load that is on fire.
+The host of a company goes on with theirs; the others start over. The
+trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
+was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
+`pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
+Scenes that are built by chance are built from the same dice again (`Crew.same_dice`), so only what has changed in them is
+written down. A signal too is saved as what differs from the day it was built (`Share.apart`), and so is every signal
+that was left changed with no job there (`Jobs.left`).
+A trade adds its own with `_more` and `_bring_back`. What a sanitation truck has in it stays in that truck when another
+is taken, until the night shift empties it. A test writes to memory (`Saves.away`) or to a folder of its own
+(`Saves.folder`); `Saves` itself refuses to write a player's folder in one.
+
+**Needs.** `needs.gd` holds water, food and energy as plain numbers, stepped by the minute from how hard the technician
+works, the heat and the hour. `upkeep.gd` ties it to the player without knowing the trade: it reads the clock and how
+they move, and sets two numbers on the player, how fast they run and how long handwork takes. Being low is told first,
+shows later and never stops a job or costs marks. A break moves the clock but not the time on the call. The wallet is
+the technician's own and is no part of the shop's account. Each player keeps theirs in `needs.json` on their own
+computer. Practice and test runs have none of it unless a test sets `Upkeep.forced`.
+
+**Fuel.** `fuel.gd` holds one tank as plain numbers: what a mile, an idle hour and running machinery take, the wrong
+fuel, prices and help. `fueling.gd` looks at the truck twice a second and works every frame only while a nozzle is out.
+It works out the kind of tank from the truck's class; a new kind of truck names its line of `Fuel.TANKS` in
+`Truck.burns`. `Truck.dry` takes the gas pedal away and nothing else, so the truck still rolls, steers and brakes.
+Machinery never takes the last 4%, so nobody is left up in a bucket. `fuel_station.gd` draws the forecourt, and the
+pump in each yard, as one mesh, with the nozzles apart so that they can be taken. Levels are kept per trade in
+`fuel_<trade>_career.json`, with the host's in a shared company. Practice and test runs have none of it unless a test
+sets `Fueling.forced`.
+
+The figures are what such vehicles commonly take, for a city that is a few miles across. Relaxed counts each mile and
+hour three times, Realistic six times: a full bucket truck goes 107 miles or 53. An electric one is in kilowatt hours.
+
+| Vehicle | Takes | Tank, gal | Miles a gallon | Gal an hour, idling | With its machinery | Filler |
+|---|---|---|---|---|---|---|
+| Van | gas | 26 | 13 | 0.5 | 0.5 | right |
+| Electric van | electric | 105 | 1.9 | 1.5 | 1.5 | right |
+| Cruiser | gas | 19 | 15 | 0.5 | 0.5 | left |
+| Ambulance | diesel | 40 | 9 | 0.8 | 0.8 | left |
+| Bucket truck | diesel | 40 | 8 | 0.8 | 1.8 | left |
+| Tow truck | diesel | 50 | 8 | 0.8 | 1.6 | right |
+| Patch truck | diesel | 50 | 7 | 0.9 | 1.4 | right |
+| Traffic control truck | diesel | 50 | 8 | 0.9 | 1.2 | right |
+| Plow | diesel | 70 | 5 | 1 | 1.6 | left |
+| Garbage truck | diesel | 70 | 3.8 | 1 | 2.6 | right |
+| Fire engine | diesel | 65 | 4.5 | 1.2 | 7 | left |
+| Bus | diesel | 120 | 4.5 | 1.1 | 1.1 | right |
+
+A gallon of gasoline is about $3.29 and of diesel $3.89, up to 18 cents either way by station, and a kilowatt hour is
+$0.44. Relaxed pays 60% of that. Fuel brought out costs $95 more than what is in it, a tank drained before the engine was
+started $160, and after $320. The metro operator and the dispatcher don't drive for a living: their van needs none.
+
+**Cars at the pumps.** `fuel_guests.gd` stands in each station that is built, so only near a player, and looks round four
+times a second. Up to three of the traffic's own cars turn in there. Each stays one of the traffic's cars, on a way across
+the lot made like a way across a junction, so braking, drawing and what other players see need nothing new. The hooks in
+`traffic.gd` are the way's `hold` (where along it to wait), `enter` (where in the lane it comes back) and `off` (parked, so
+its lights are out). While one is turning in or out, `game.gd` gives the street its outline as something in the way.
+
+**The work bicycle.** `work_bike.gd` is power on the pedals against drag, rolling and the slope; the bars turn only as
+far as a rider would lean. It feels for the ground under each wheel and just ahead, so a curb is ridden up and stairs
+are a wall. `bikes.gd` keeps it and puts whoever rides one, here or in another player's game, among the guests of
+`cyclists.gd`, where cars and detectors look. `bike_bag.gd` holds what fits in the bag (`SIZES`) and which calls need
+no more than that (`LIGHT`): a new small part or call goes in there.
+
+## The other trades
 
 **Work zones.** `zone_plan.gd` is the manual as numbers: for a street's class and speed it gives every sign and cone of a
 closure, and `judge` measures what really stands against the same numbers. `ZoneSite` puts it in the street. A lane that both
 ways share, or a shift, is a `FlagZone`: one rule for each of the two lanes says where cars stop, where they swing over
 and where they are clear, and `Traffic` looks a rule up by lane. With no zone out that is one check for each car. Any
-trade can lay a `ZoneSite`, as paving does, and `ZoneCrew.request` asks for one to be set out as a job.
+trade can lay a `ZoneSite`, as paving does, and `ZoneCrew.request` asks for one to be set out as a job; now and then the
+crew's list has one for a call the water, power or cell trade has open. A closed sidewalk goes into `Traffic.walks`, and
+`Pedestrians` choose a way over the crosswalk instead.
+
+**One way at a time.** A shared lane belongs to one direction. `FlagZone.Rule.enter` is asked in the step that moves a car over
+the line, and says no while anybody from the other side is still in there, so it holds however long a step is. Going around
+what stands in a lane works the same way without a zone: whoever has to cross the middle of the street, past a wreck, a
+parked truck or a bicycle, first takes that stretch with `Traffic.take`, and those who come the other way stop before it.
+After a while it is their turn. With nobody over the line there is nothing to look up. At a junction, one who has started
+(`Car.goes`) goes before one who hasn't. `LaneWatch` checks all of it by the boxes of the cars.
+
+**Towing.** The wrecks are the crash's own rigid bodies. `Casualty` gives each four wheels that roll, are locked, are
+flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it takes to move a car follows from the
+wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
+truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
 
 **Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
 `snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
@@ -163,44 +213,14 @@ nobody plows, by how many cars it has, and the marking compares with those too. 
 clock. `snow_sheet.gd` draws it from a small picture of the cells. Where a turn lane opens, the lanes swing out;
 `straight` and `real` convert between the road as it is and the strips.
 
-**Metro.** `metro_sim.gd` steps the trains, blocks, signals and doors ten times a second as plain data, and knows nothing of
-the scene. The timetable is not written down: one train is run alone over each line, and the others are spread over that. So
-the whole metro follows from the clock. With nobody near a way in it stands still and costs nothing, and is put where the
-timetable has it when somebody comes. A block holds one train. The cab's limit comes from how much is clear ahead, and a train
-over it brakes by itself. `metro_cars.gd` draws the few trains nearby. `metro_squares.gd` loads tunnels and stations on worker
-threads, around the player and ahead of the train, and below ground the city above is put away. A rider's place is kept in
-the car, not in the city, so walking about in a moving train never fights the physics. A new line needs only an entry in the
-map's settings; see [maps](maps.md).
-
-**Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
-transformers, broken parts. `ledger.gd` finds what has changed in them and sends only that, by way of the host, whose
-order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
-lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
-nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
-Nothing another computer sends is used before it has been checked: `rates.gd` drops what comes too fast (and the host
-disconnects whoever goes on), `wire.gd` checks each message, and `fit.gd` what was packed in it, against our own copy of
-the same thing. A table in `shared()` can end with a function that says which keys and values belong in it; without one,
-anything plain and small is let in, so a trade whose tables are looked up by number should have one. Only the host's
-computer writes the company's careers: whoever keeps a trade's books sends them there (`till.gd`).
-One player's computer runs the cars for everybody nearby. An officer who directs traffic on another one is told of there
-by `police_share.gd`: a second officer says the same words to those cars, and the count of who waited and who met comes back.
-
-**Look.** A work zone: safety orange on asphalt gray. `ui.gd` holds the dark and the light palette, and every color in
-them reads at 4.5 to 1 or better on all three surfaces. The accent, orange, marks the way on: the main button, what is
-chosen, the walk-through and the ring round the next thing to touch. Amber is a clear yellow and is kept for warnings,
-red for danger and green for what is right, so none of the three is ever decoration. Real things keep their real
-colors: signs, lamps and vehicles, and blue for the police.
-
-**World.** Generated ahead of time, stored in 200 m squares, read on worker threads around the player.
-At the edge of the map a position is only good to half a millimetre. Lettering and other thin layers
-must stand off more than that.
-
-**Dispatch.** `incidents.gd` lists every kind of call: who is needed, in which order, how urgent it is and which kinds of
-job of each trade are behind it. The job is made by the trade itself, with its own place and its own words. `dispatch_board.gd`
-keeps the calls and units and knows nothing of the city, so it can be tested alone. The city's own crews drive and work by the
-clock; a player gets the job on their own list and is done when their report is in (`dispatch_link.gd`). Marks start at 100. A crew
-sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
-waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
+**Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
+a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
+it, a little before the call, and keeps the city's own engines away. The sprinklers are the ones the life safety technician
+looks after, so a valve left shut makes a bigger fire. `engine_pump.gd` turns pressure into flow: friction goes by the square
+of the flow, a tank lasts five minutes on one line, and a hydrant gives what `water_net.gd` says it gives, which may be
+nothing. A stream has a strength from its flow, and fog cools the smoke more than it wets the fuel. Air, pump, car fire and
+marks are plain numbers and are tested without the city. Nobody dies in the game: people are brought out, and a player who
+runs out of air is pulled out by their partner. Marks are the signal trade's: 35, 20, 20, 15 and 10.
 
 **Patients.** `patient.gd` is a person as plain numbers, stepped once a second. One hidden number says how bad the trouble
 is, from 0 to 1: it grows by itself, a right treatment brings it down after a while and a wrong one pushes it up. Heart
@@ -211,6 +231,56 @@ invented adults, nothing graphic is shown or told, and nobody dies: a heart that
 "resuscitation continues at the hospital". The other ambulances are `ems_runs.gd`, the fire engines' driving with
 another vehicle; anything can ask for one with `game.medic.request_ambulance(at, nature)`.
 
-**Adding a job.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
+**Buses.** `transit_net.gd` holds routes and stops as streets and directions, and `run_sheet.gd` one trip: its times, what
+happened at each stop and the marks. Neither knows of a bus, so a train could run on them. `bus_systems.gd` is the doors,
+ramp, air and brakes, `city_bus.gd` drives, `bus_riders.gd` is everybody who rides, and `bus_watch.gd` is the supervisor on
+the front seat: lanes, lights, tracks, signals. `bus_trade.gd` ties them to the calls. The trip's clock is `info.t`, in real
+seconds from when it is due out. The other buses (`ai_buses.gd`) are cars of the traffic with a route and a list of calls.
+
+**Metro.** `metro_sim.gd` steps the trains, blocks, signals and doors ten times a second as plain data, and knows nothing of
+the scene. The timetable is not written down: one train is run alone over each line, and the others are spread over that. So
+the whole metro follows from the clock. With nobody near a way in it stands still and costs nothing, and is put where the
+timetable has it when somebody comes. A block holds one train. The cab's limit comes from how much is clear ahead, and a train
+over it brakes by itself. `metro_cars.gd` draws the few trains nearby. `metro_squares.gd` loads tunnels and stations on worker
+threads, around the player and ahead of the train, and below ground the city above is put away. A rider's place is kept in
+the car, not in the city, so walking about in a moving train never fights the physics. A new line needs only an entry in the
+map's settings; see [maps](maps.md).
+
+**Dispatch.** `incidents.gd` lists every kind of call: who is needed, in which order, how urgent it is and which kinds of
+job of each trade are behind it. The job is made by the trade itself, with its own place and its own words. `dispatch_board.gd`
+keeps the calls and units and knows nothing of the city, so it can be tested alone. The city's own crews drive and work by the
+clock; a player gets the job on their own list and is done when their report is in (`dispatch_link.gd`). Marks start at 100. A crew
+sent to a job that is not theirs costs 12, a wrong priority 8 or 18, a wrong type 10, and slow answers, extra units, crews kept
+waiting and a second job for a busy player cost too. A trade that gets a new kind of job adds it to `CALLS` or `NEVER`; the test says so.
+
+## Playing together
+
+**Playing together.** Each trade lists what it changes in the city as tables in `shared()`: shut valves, dark
+transformers, broken parts. `ledger.gd` finds what has changed in them and sends only that, by way of the host, whose
+order counts; someone who joins gets all of it. What stands in the street because of a job is `scenery()`: `show.gd`
+lists its nodes for players nearby and `shown.gd` puts them up there. A new trade needs those two functions and
+nothing in `net/`. Only shapes and paint are ever made from what comes over the network.
+Nothing another computer sends is used before it has been checked: `rates.gd` drops what comes too fast (and the host
+disconnects whoever goes on), `wire.gd` checks each message, and `fit.gd` what was packed in it, against our own copy of
+the same thing. A table in `shared()` ends with a function that says which keys and values belong in it, and the test asks for one.
+A call that comes from another player is looked through as well: its street, pole or pipe has to be one this city has.
+See "Adding a trade" in [testing](testing.md). Only the host's computer writes the company's careers: whoever keeps a
+trade's books sends them there (`till.gd`). The others in the trade never say "add ten" but all they have earned so far
+(`earned.gd`), so nothing is lost or counted twice when the keeper leaves.
+One player's computer runs the cars for everybody nearby. An officer who directs traffic on another one is told of there
+by `police_share.gd`: a second officer says the same words to those cars, and the count of who waited and who met comes back.
+
+The host runs the streets for everybody, wherever they are: `foci.gd` lists where the others stand, and the world, the
+signals and the traffic keep the city going round each of them. Round another player the host loads only what is solid,
+and draws nothing. Streets that two players share are run once, and the others have 240 cars between them. Police,
+paramedics and bus drivers stop or direct cars themselves, so far from the host their own computer runs their streets.
+
+## Adding to it
+
+**A new trade** is a `Crew` (`trades/crew.gd`): its title, group and words for the title page, its jobs, its base and its
+report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scenery()` for other players, its kinds of job in
+`incidents.gd` for the dispatcher, a line in `Fuel.TANKS` for its truck, and a run in `play_test.gd`.
+
+**A new fault in a signal.** In `jobs.gd`: a line in `KINDS` and `CAUSES`, a case in `suits`, `inject` and
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.

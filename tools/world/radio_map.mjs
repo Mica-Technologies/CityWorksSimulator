@@ -1,24 +1,16 @@
 // What the city's radio system needs to know of a finished map: how high the ground is, what is built on
 // it, and a real place for each radio site near where it is wanted. Writes radio.json beside world.json.
 //   node tools/world/radio_map.mjs [map]
+import { readWorld } from './regions.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const STEP = 50, CELL = 5, LOT = 9.5;
-/** Where the sites are wanted, x and z in metres, and what stands there. */
-const WANT = [
-	{ id: 'central', name: 'Central', kind: 'roof', at: [700, -100], height: 32 },
-	{ id: 'northwest', name: 'Northwest', kind: 'lattice', at: [-2150, -4000], height: 45 },
-	{ id: 'northeast', name: 'Northeast', kind: 'monopole', at: [3000, -3000], height: 45 },
-	{ id: 'southwest', name: 'Southwest', kind: 'lattice', at: [-1750, 3400], height: 45 },
-	{ id: 'southeast', name: 'Southeast', kind: 'lattice', at: [3400, 2450], height: 45 },
-];
-
 /** A finished map, looked over for places to put a mast: `place(want)` finds one, `block` keeps others off a place. */
 export function survey(dir) {
-	const W = JSON.parse(fs.readFileSync(path.join(dir, 'world.json'))), half = W.half, chunk = W.chunk;
+	const W = readWorld(dir), half = W.half, chunk = W.chunk;
 	const n = Math.round(half * 2 / CELL) + 1, high = new Float32Array(n * n).fill(NaN), roofs = [], blocked = new Uint8Array(n * n), walls = new Uint8Array(n * n), trees = [], lamps = [];
 	let tower = null;
 	const cell = (x, z) => Math.round((z + half) / CELL) * n + Math.round((x + half) / CELL);
@@ -100,8 +92,9 @@ export function survey(dir) {
 	return { W, half, ground, place, block, lamps, tower };
 }
 
-export function writeRadio(dir, districtAt, map = survey(dir)) {
-	const { half, ground, place } = map, sites = WANT.map(place);
+/** `MAP.radio` says where the sites are wanted, x and z in metres, and what stands there. */
+export function writeRadio(dir, MAP, map = survey(dir)) {
+	const { half, ground, place } = map, { districtAt } = MAP, sites = MAP.radio.map(place);
 	const m = Math.round(half * 2 / STEP) + 1, h = Buffer.alloc(m * m * 2);
 	let cover = '';
 	const letter = { downtown: 'D', urban: 'U', mill: 'M', industrial: 'I', office: 'O', retail: 'T', suburb: 'S', rural: 'R' };
@@ -117,5 +110,5 @@ export function writeRadio(dir, districtAt, map = survey(dir)) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const id = process.argv[2] || 'merrimack', map = (await import(`./maps/${id}.mjs`)).default;
-	for (const s of writeRadio(path.resolve(import.meta.dirname, '../../game/maps', id), map.districtAt)) console.log(s.id.padEnd(10), s.kind.padEnd(9), s.p.map((v) => v.toFixed(1)).join(', '), ' ground', s.ground.toFixed(1), ' height', s.height.toFixed(1), s.half || '');
+	for (const s of writeRadio(path.resolve(import.meta.dirname, '../../game/maps', id), map)) console.log(s.id.padEnd(10), s.kind.padEnd(9), s.p.map((v) => v.toFixed(1)).join(', '), ' ground', s.ground.toFixed(1), ' height', s.height.toFixed(1), s.half || '');
 }

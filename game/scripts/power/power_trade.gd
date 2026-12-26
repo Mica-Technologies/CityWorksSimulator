@@ -1,6 +1,6 @@
 class_name PowerTrade
 extends Crew
-## The line technician's work at Millrace Power: street lights, fuses, transformers, wires on the road, buried
+## The line technician's work at the power company: street lights, fuses, transformers, wires on the road, buried
 ## cable and the substations. A job is a list of acts, each done to a thing in the street with one of the
 ## three tools; PowerJobs lists them. What must come first, what is dangerous before it, what the report asks
 ## for and what the walk-through says all come from that one list.
@@ -33,15 +33,16 @@ func _init() -> void:
 	title = "Power company"
 	icon = "bolt"
 	group = "Utilities"
-	company = "Millrace Power"
+	company = Maps.agency("power", "The power company")
 	blurb = "Lines, transformers and street lights, overhead and under the street."
-	pitch = "You're a line technician at Millrace Power. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too."
+	pitch = "You're a line technician at %s. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too." % company
 	home = "power"
 	levels = ["Groundhand", "Apprentice", "Line technician", "Lead technician", "Troubleshooter"]
 	steps = [0, 4, 10, 18, 30]
 	parts = PowerKit.PARTS
 	tools = PowerKit.TOOLS
 	vehicle = "truck"
+	works_within = [Truck.REACH - 2.5, Truck.REACH - 0.5]          # the bucket; some of the work hangs a little beside its place
 	opinion = "What customers think"
 	grant = "From the company for next week"
 	remembers = "people remember"
@@ -184,7 +185,7 @@ func do(a: Dictionary) -> void:
 	var part: String = a.get("part", "")
 	if part != "":
 		if not Kit.has(part):
-			GameState.toast.emit("You need %s. It's in the truck's bins." % _a(Kit.low(part)), "warn")
+			GameState.toast.emit("You need %s. It's in the truck's bins." % Kit.a(part), "warn")
 			return
 		Kit.draw(part)
 	active.info.get_or_add("did", {})[a.id] = true
@@ -195,10 +196,6 @@ func do(a: Dictionary) -> void:
 		GameState.toast.emit(a.say, "good" if a.tool != "look" else "info")
 	changed.emit()
 	_look()
-
-
-static func _a(n: String) -> String:
-	return ("an " if n.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + n
 
 
 static func _low(s: String) -> String:
@@ -252,7 +249,7 @@ func _call(q: Dictionary) -> void:
 func people() -> Array:
 	var out := []
 	for q: Dictionary in calls():
-		out.append([q.hint, "Millrace Power operations" if not q.has("who") else q.who, _call.bind(q)])
+		out.append([q.hint, company + " operations" if not q.has("who") else q.who, _call.bind(q)])
 	return out
 
 

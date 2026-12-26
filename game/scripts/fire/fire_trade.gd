@@ -4,7 +4,6 @@ extends Crew
 ## working days round it. It answers to the same names as Jobs and Career do for the signal trade, so the
 ## tablet and the job card can show either.
 
-const COMPANY := "Lanternfield Life Safety"
 const FILE := "user://fire_career.json"
 const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Life safety specialist"]
 const STEPS := [0, 4, 10, 18, 30]
@@ -19,6 +18,7 @@ var _cover: Usable
 var _pole: Node3D                   # the detector tester: a pole with a cup on its end
 var _cup_mat: StandardMaterial3D
 var _tip := Vector3.ZERO
+var _fresh := {}                    # the building as it was when the fault had just gone in: see FireKept
 
 
 func _init() -> void:
@@ -27,9 +27,9 @@ func _init() -> void:
 	title = "Life safety"
 	icon = "alarm"
 	group = "Emergency services"
-	company = COMPANY
+	company = Maps.agency("fire", "Life Safety Service")
 	blurb = "Fire alarms, sprinklers and emergency lights in the city's buildings."
-	pitch = "You're a life safety technician at Lanternfield Life Safety. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 rolls for nothing."
+	pitch = "You're a life safety technician at %s. Read the panel, find what's wrong in the building, fix it, and prove it with a real alarm. Tell the monitoring station first, or Engine 4 rolls for nothing." % company
 	home = "life"
 	levels = LEVELS
 	steps = STEPS
@@ -275,6 +275,7 @@ func _plant() -> void:
 	var kind: String = active.kind if not round_(active.kind) else active.info.flaw
 	p.fire.held = true
 	wiring().loaded = ""
+	same_dice("fault")
 	active.fault = FireFaults.plant(p, wiring(), kind, _rng)
 	if kind == "pull_latched":
 		game.watch.excuse(p)
@@ -290,6 +291,40 @@ func _plant() -> void:
 			deed("uncovered")
 			GameState.toast.emit("The banner is down. The front desk will hang it somewhere else.", "good"), "Take it down. It's blocking an exit sign")
 	active.was = p.system.troubles.size() + p.system.supervisories.size()
+	_fresh = Kept.take(p)
+
+
+func clear_base() -> void:
+	if is_instance_valid(_base):
+		_base.queue_free()
+	_base = null
+
+
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return set_up()
+
+
+func pack_job() -> Dictionary:
+	var j := Unfinished.slim(active)
+	for k: String in ["fault"] + FireKept.LISTS:
+		j.erase(k)
+	var d := {"job": j, "city": {}}
+	if set_up():
+		d.house = FireKept.pack(self, _fresh)
+		d.house.fitted = {"device_missing": not is_instance_valid(_base), "ex_missing": not is_instance_valid(_base), "ex_blocked": not is_instance_valid(_cover)}.get(active.kind, false)
+	return d
+
+
+func unpack_job(d: Dictionary) -> bool:
+	# Left before the building stood: there is only the call.
+	if d.has("house"):
+		FireKept.unpack(self, d.house)
+	var was: int = active.was
+	super(d)
+	active.was = d.job.get("was", was)
+	return true
 
 
 func _hang_base(p: Premises.Place, f: Dictionary) -> void:
@@ -533,7 +568,7 @@ func _look_at(d: Device) -> void:
 func _extinguisher(d: Device) -> void:
 	var part := FireKit.part_for(d)
 	if Kit.draw(part).is_empty():
-		GameState.toast.emit("You need a %s from the van." % Kit.low(part), "warn")
+		GameState.toast.emit("You need %s from the van." % Kit.a(part), "warn")
 		return
 	d.recharge()
 	Kit.take_out(part, {"empty": true})

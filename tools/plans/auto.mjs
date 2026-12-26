@@ -60,7 +60,7 @@ export function level(b, y, height, { rooms, doors = [], open = [], outside = 'b
 }
 
 /** The fire alarm, sprinklers, exit signs and emergency lights of a level drawn above. */
-export function protect(b, L, { pull = 'pull_crossbar', horn = 'c49_hornstrobe_red', white = 'c49_hornstrobe_white', B, heat = /kitchen|garage|bay|gear|elect|plant|shop|store|cover/i } = {}) {
+export function protect(b, L, { pull = 'pull_crossbar', horn = 'c49_hornstrobe_red', white = 'c49_hornstrobe_white', B, heat = /kitchen|garage|bay|gear|elect|plant|shop|radio works|store|cover/i } = {}) {
 	const { g, R, walls, exits } = L;
 	const free = (q, side, m, room = 0.7) => walls.every((w) => {
 		const c = { n: q.r[1], s: q.r[3], w: q.r[0], e: q.r[2] }[side], v = side === 'e' || side === 'w';

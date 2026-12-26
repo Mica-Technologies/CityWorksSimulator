@@ -41,7 +41,7 @@ func _init() -> void:
 	group = "Emergency services"
 	company = "City Ambulance"
 	blurb = "Lights, siren and a steady hand: from the call to the hospital door."
-	pitch = "You ride the city's ambulance out of Fire Station 4. Find out what is wrong, measure it, treat it by the standing orders, and take people to Millyard General. It is a game, not medical training."
+	pitch = "You ride the city's ambulance out of Fire Station 4. Find out what's wrong, measure it, treat it by the standing orders, and take people to %s. It's a game, not medical training." % hospital()
 	channel = "Fire"
 	home = "station_4"
 	levels = ["Trainee", "EMT", "Paramedic", "Senior paramedic", "Field supervisor"]
@@ -155,7 +155,7 @@ func outfit() -> void:
 	t._rear.act = _rear
 	var i := 0
 	for c: String in MedicKit.CUPBOARDS:
-		var u := Usable.make(t, Vector3(-0.70, 2.28, Ambulance.FRONT + 0.45 + i * 0.72), Vector3(0.12, 0.9, 0.62), MedicKit.CUPBOARDS[c][0], look_in.bind(c), func() -> String: return "Look through it" if _rig_open(c) else "See what is left")
+		var u := Usable.make(t, Vector3(-0.70, 2.28, Ambulance.FRONT + 0.45 + i * 0.72), Vector3(0.12, 0.9, 0.62), MedicKit.CUPBOARDS[c][0], look_in.bind(c), func() -> String: return "Look through it" if _rig_open(c) else "See what's left")
 		u.reach = 3.4
 		u.hold = 1.0
 		if c == "monitor":
@@ -362,6 +362,10 @@ func _place_in(j: Dictionary, how: String) -> bool:
 	return false
 
 
+static func hospital() -> String:
+	return Maps.agency("hospital", "the hospital")
+
+
 ## The emergency entrance of the hospital: where the ambulance backs in, the nurse waits, and the cart stands.
 func er() -> Dictionary:
 	var p: Premises.Place = game.main.premises.find("hospital")
@@ -374,7 +378,7 @@ func er() -> Dictionary:
 
 func spot(j: Dictionary) -> Dictionary:
 	if is_same(j, active) and not active.is_empty() and active.info.get("stage", "") in ["aboard", "there", "given"]:
-		return {"name": "Millyard General, emergency entrance" if er().name == "Millyard General" else str(er().name), "at": er().bay}
+		return {"name": hospital() + ", emergency entrance" if er().name == hospital() else str(er().name), "at": er().bay}
 	return super(j)
 
 
@@ -383,6 +387,18 @@ func dark_between(a: Vector3, b: Vector3) -> int:
 	return game.signals.sites.filter(func(s: SignalSite) -> bool:
 		var p := Geometry3D.get_closest_point_to_segment(s.at, a, b)
 		return s.cab.mode == Cabinet.DARK and Vector2(p.x - s.at.x, p.z - s.at.z).length() < 130.0).size()
+
+
+## A building is reached at its lot, however far inside the patient is.
+func far(j: Dictionary) -> float:
+	if j.has("place") and not (is_same(j, active) and active.info.get("stage", "") in ["aboard", "there", "given"]):
+		return j.place.gap(game.player.global_position)
+	return super(j)
+
+
+## How near counts as there: the street in front of a lot, or a walk from the place itself.
+func close_by(j: Dictionary) -> float:
+	return 20.0 if j.has("place") else 45.0
 
 
 func go_to(j: Dictionary) -> void:
@@ -395,7 +411,11 @@ func go_to(j: Dictionary) -> void:
 	if not game.player.perch.is_empty():
 		climb_out()
 	var slow := dark_between(game.where(), spot(j).at)
-	await super(j)
+	# Into the lot of a building: from the street it can be a long way to carry everything.
+	if j.has("place"):
+		await game.visit(j.place, true)
+	else:
+		await super(j)
 	if slow > 0:
 		pass_(slow * 1.4)
 		GameState.toast.emit("%d signal%s on the way %s dark. That cost you time." % [slow, "" if slow == 1 else "s", "was" if slow == 1 else "were"], "warn")
@@ -426,6 +446,60 @@ func _set_the_scene() -> void:
 	add_child(partner)
 	partner.global_position = game.truck.global_transform * Vector3(2.2, 0, -1.0)
 	partner.visible = false
+
+
+# ---------------------------------------------------------------- a job half done
+
+const STATE := ["s", "began", "t", "given", "times", "now", "least", "waiting", "rhythm", "stopped", "back", "flow", "pressed", "shocks", "good", "takes", "_low"]
+
+
+func built() -> bool:
+	return at_job or active.kind == "rig" or active.info.stage != "scene"
+
+
+func pack_job() -> Dictionary:
+	var d := {"job": Unfinished.slim(active), "city": {}, "short": short_.duplicate()}
+	if patient:
+		d.patient = Unfinished.props(patient, STATE)
+		d.helping = helping
+		d.mode = ambulance.mode
+		d.cot = cot.global_transform
+		if body:
+			d.pose = [body.pose, body.raised]
+	return d
+
+
+## The patient is as they were, with the bags beside them. The stretcher stands where it was let go of.
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	short_ = d.short.duplicate()
+	var i: Dictionary = active.info
+	if patient == null:
+		return true
+	i.push = false
+	Unfinished.set_props(patient, d.patient)
+	helping = d.helping
+	ambulance.set_mode(d.mode)
+	if i.stage in ["aboard", "there"] and body == null:
+		_somebody()
+	if body:
+		if at_job:
+			active.at = body.global_position
+		if d.has("pose"):
+			body.raised = d.pose[1]
+			body.set_pose(d.pose[0])
+	if i.get("scene", false) and things.has("scene"):
+		(things.scene as Usable).collision_layer = 0
+	for g: String in i.gear:
+		if i.gear[g] == "here" and body:
+			_put_down(g)
+	_shape_cot(i.low)
+	if i.cot == "out":
+		ambulance.doors = true
+		cot.global_transform = d.cot
+		cot.global_position = _floor(cot.global_position + Vector3(0, 0.3, 0))
+	_place_all()
+	return true
 
 
 func _clear_the_scene() -> void:
@@ -492,6 +566,7 @@ func _build() -> void:
 	if p and (not p.ready or how == "inside" and (p.fire.crowd == null or p.fire.crowd.exits.is_empty())):
 		return
 	at_job = true
+	active.at = active.get_or_add("came_to", active.at)
 	var from := Vector3.INF
 	var tries := []
 	var sides := [0.0, 1.2, -1.2, 2.4, -2.4, 3.6, -3.6]
@@ -566,13 +641,8 @@ func _build() -> void:
 			break
 	at = _floor(at)
 	active.at = at
-	body = PatientBody.make(patient, active.seed, "firefighter" if active.kind == "standby" else ("worker" if active.kind == "worker" else ""))
-	add_child(body)
+	_somebody()
 	body.global_transform = Transform3D(Basis.looking_at(_face, Vector3.UP), at)
-	body.set_pose(patient.c.pose)
-	for z: String in PatientBody.ZONES:
-		_wire_zone(z)
-	body.live(false)
 	var u := _use("scene", at + Vector3(0, 0.8, 0), Vector3(2.0, 1.7, 2.0), "The scene", scene_safe, "Is it safe to go in?")
 	u.reach = 30.0
 	# Somebody who saw it, or who called.
@@ -590,6 +660,15 @@ func _build() -> void:
 	if active.kind == "standby" and p and game.fire.engine == null:
 		game.fire.to_address(p.gate())
 	changed.emit()
+
+
+func _somebody() -> void:
+	body = PatientBody.make(patient, active.seed, "firefighter" if active.kind == "standby" else ("worker" if active.kind == "worker" else ""))
+	add_child(body)
+	body.set_pose(patient.c.pose)
+	for z: String in PatientBody.ZONES:
+		_wire_zone(z)
+	body.live(false)
 
 
 ## Room for somebody on the ground: nothing solid, and level enough. `from` is a place it has to be seen from,
@@ -909,7 +988,7 @@ func check(what: String) -> String:
 	_first(what)
 	var said := MedicKit.finds(what, patient.kind)
 	if patient.back:
-		said = {"pulse": "There is a pulse. Weak, but it is there.", "breathing": "A breath now and then. Keep helping with the bag."}.get(what, said)
+		said = {"pulse": "There's a pulse. Weak, but it's there.", "breathing": "A breath now and then. Keep helping with the bag."}.get(what, said)
 	elif patient.kind == "overdose" and patient.s < 0.4 and what == "breathing":
 		said = "Breathing on their own again."
 	elif patient.kind in ["asthma", "allergy"] and patient.s < 0.3 and what == "breathing":
@@ -956,7 +1035,7 @@ func _note(what: String) -> void:
 
 func _use_up(part: String) -> bool:
 	if Kit.stock.get(part, 0) <= 0:
-		GameState.toast.emit("There is no %s left. The rig check would have found that." % Kit.low(part), "warn")
+		GameState.toast.emit("There's no %s left. The rig check would have caught that." % Kit.low(part), "warn")
 		deed("missing", part)
 		return false
 	Kit.stock[part] -= 1
@@ -976,13 +1055,13 @@ func treat(what: String) -> bool:
 		GameState.toast.emit("The %s is still in the ambulance." % MedicKit.GEAR[t[2]], "warn")
 		return false
 	if what == "stand" and patient.c.pose == "lie":
-		GameState.toast.emit("They cannot stand.", "warn")
+		GameState.toast.emit("They can't stand.", "warn")
 		return false
 	if t[1] != "" and not _use_up(t[1]):
 		return false
 	_touch()
 	if what in ["glucose", "snack", "aspirin"] and not patient.can_swallow():
-		blame(15, "Put something in the mouth of somebody who could not swallow")
+		blame(15, "Put something in the mouth of somebody who couldn't swallow")
 		patient.s = minf(1.0, patient.s + 0.1)
 		return false
 	patient.give(what)
@@ -1030,12 +1109,12 @@ func shock() -> void:
 		blame(35, "Gave a shock while somebody was touching the patient")
 		stand_clear()
 	if not patient.shockable():
-		blame(6, "Gave a shock that could not help")
+		blame(6, "Gave a shock that couldn't help")
 		return
 	_noise(body.global_position, "clunk")
 	var early := patient.good > 0 and patient.pressed < Patient.CPR_ROUND
 	if patient.shock():
-		GameState.toast.emit("The heart is beating again! Weak, but there is a pulse.", "good")
+		GameState.toast.emit("The heart is beating again! Weak, but there's a pulse.", "good")
 	elif early:
 		GameState.toast.emit("No change. It was too soon: the heart needs a minute and a half of compressions first.", "warn")
 	else:
@@ -1222,7 +1301,7 @@ func _place_all() -> void:
 func call_ahead(team: String) -> void:
 	active.info.told = team
 	_spend(15.0)
-	GameState.toast.emit("Millyard General: \"Copy. %s, five minutes out. We'll be at the door.\"" % ("No special team" if team == "none" else MedicKit.TEAMS[team] + " is on the way down"), "good")
+	GameState.toast.emit("%s: \"Copy. %s, five minutes out. We'll be at the door.\"" % [hospital(), "No special team" if team == "none" else MedicKit.TEAMS[team] + " is on the way down"], "good")
 	changed.emit()
 
 
@@ -1237,7 +1316,7 @@ func transport(hot: bool) -> void:
 	var e := er()
 	var slow := dark_between(game.truck.global_position, e.bay)
 	var before := minutes
-	await game._travel("Millyard General" if e.name == "Millyard General" else str(e.name), e.bay, true, func() -> Array: return [e.bay, e.face])
+	await game._travel(str(e.name), e.bay, true, func() -> Array: return [e.bay, e.face])
 	if hot and minutes > before:
 		minutes -= (minutes - before) * 0.3
 	if slow > 0:
@@ -1255,7 +1334,7 @@ func _arrived() -> void:
 	ambulance.set_mode(0)
 	i.stage = "there"
 	i.t_in = minutes
-	GameState.toast.emit("You are at the emergency entrance.", "info")
+	GameState.toast.emit("You're at the emergency entrance.", "info")
 	changed.emit()
 
 
@@ -1415,7 +1494,7 @@ func score(said: String, notes: Array) -> Dictionary:
 	var sent: bool = i.stage != "released"
 	if sent and i.get("hot", false) and "hot" not in c.go:
 		safety -= 5
-		take_off.call(5, "Lights and siren for somebody who did not need them")
+		take_off.call(5, "Lights and siren for somebody who didn't need them")
 	# The right treatment, and nothing else.
 	var care := 20
 	for g: Array in wants():
@@ -1455,7 +1534,7 @@ func score(said: String, notes: Array) -> Dictionary:
 		time -= late.call(float(i.get("t_in", minutes)) - float(i.get("t_left", minutes)), 12.0, "%d minutes to the hospital; the target was %d")
 	# The patient care report.
 	var records := 10
-	for q: Array in [[vitals() < 1, 4, "The report has no full set of vital signs"], [vitals() == 1 and patient.kind != "lift", 2, "Vital signs were taken only once"], [i.asked.size() < 3, 2, "Asked fewer than three questions"], [sent and i.get("told", "") == "", 2, "The hospital did not know you were coming"]]:
+	for q: Array in [[vitals() < 1, 4, "The report has no full set of vital signs"], [vitals() == 1 and patient.kind != "lift", 2, "Vital signs were taken only once"], [i.asked.size() < 3, 2, "Asked fewer than three questions"], [sent and i.get("told", "") == "", 2, "The hospital didn't know you were coming"]]:
 		if q[0]:
 			records -= q[1]
 			take_off.call(q[1], q[2])
@@ -1472,7 +1551,7 @@ func actions(_j: Dictionary) -> Array:
 	if i.stage in ["scene", "aboard", "there"] and i.get("scene", false):
 		out.append(["Patient", func() -> void: pages.care("Record"), false])
 	if i.stage in ["scene", "aboard"] and i.get("told", "") == "" and (i.on or i.stage == "aboard"):
-		out.append(["Call Millyard General", func() -> void: pages.care("Hospital"), i.stage == "aboard"])
+		out.append(["Call " + hospital(), func() -> void: pages.care("Hospital"), i.stage == "aboard"])
 	if i.stage == "aboard":
 		for hot: bool in [true, false]:
 			out.append(["To the hospital, %s" % ("lights and siren" if hot else "no siren"), func() -> void:
@@ -1484,7 +1563,7 @@ func actions(_j: Dictionary) -> Array:
 func people() -> Array:
 	if active.is_empty() or active.kind == "rig" or active.info.stage not in ["scene", "aboard"]:
 		return []
-	return [["Millyard General", "Emergency department", func() -> void: pages.care("Hospital")]]
+	return [[hospital(), "Emergency department", func() -> void: pages.care("Hospital")]]
 
 
 func _work(delta: float) -> void:

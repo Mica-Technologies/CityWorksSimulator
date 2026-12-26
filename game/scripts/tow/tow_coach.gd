@@ -103,6 +103,8 @@ func _make() -> void:
 		_add("ring", t.active.info.has("rung"), ["press", "{tablet}, then Call the signal shop"], "Call the signal shop before you touch anything.", "The pole is cracked and there are live wires in it.")
 		_add("clear", false, ["wait", "Wait"], "Wait until they say the power is off.", "Stay away from the pole.")
 		return
+	if t.cases.is_empty():
+		return
 	match t.papers[t.cases[0]].goal:
 		"fix": _fix()
 		"free": _free()
@@ -123,7 +125,8 @@ func _tow() -> void:
 	for c in t.cases:
 		for k: String in ["front", "rear", "left", "right", "plate", "vin"]:
 			if not t.papers[c].seen.has(k) and c.where == "road":
-				if not c.over() or k in ["plate", "vin", "front", "rear"] or true:
+				# What lies against the ground is looked over once the car is on its wheels.
+				if not c.over() or c.to_global(c.get_node(k).position).y - c.car.global_position.y > -0.3:
 					_add("note_" + k, false, ["use"], {"plate": "Write down the plate.", "vin": "Write down the VIN.", "front": "Write down the damage in front.", "rear": "Look over the back.", "left": "Look over the left side.", "right": "Look over the right side."}[k], "Before you hook up. Then nobody can say you did it." if k == "front" else "", "", _on(c, k))
 					return
 	var bed := tr.aboard()
@@ -155,7 +158,7 @@ func _load(c: Casualty) -> bool:
 	if tr.sort != "flatbed":
 		return _lift(c)
 	if c.where == "bed":
-		if c.tight() == 4 or c.u - c.half() < 0.80 or tr.flat():
+		if c.tight() == 4 or c.u - c.half() < 0.80 or w.on == c and w.out < 0.65 or tr.flat():
 			if tr.tilt > 0.0:
 				_lever("tilt", -1.0, "Lower the bed level.", "Keep the hook on. It holds the car.")
 				return false
@@ -176,8 +179,23 @@ func _load(c: Casualty) -> bool:
 		return false
 	if not _upright(c):
 		return false
+	if w.on == c and w.eye != "front":
+		return _unhook()
+	var nose := tr.to_local(c.car.to_global(c.eye("front")))
+	# The more road there is between them, the farther off to the side it may stand: it is steered in on the way.
+	if tr.slide < 0.05 and w.state == "home" and absf(nose.x) > 0.42 * maxf(nose.z - 8.5, 1.5):
+		_add("line_up", false, ["press", "{use} at the driver's door"], "Move the truck so its tail points straight at the car.", "From off to the side it comes up crooked and slips off the bed.", "", c)
+		return false
+	if tr.slide < TowTruck.FAR - 0.02:
+		_lever("slide", 1.0, "Slide the bed all the way back.", "All the way back makes a gentle ramp.")
+		return false
+	if not tr.down_():
+		_lever("tilt", 1.0, "Tilt the bed until the tail is on the road.")
+		return false
+	if w.on != c:
+		return _hook(c, "front", "Hook the front tow eye.")
 	if c.park and t.papers[c].keys:
-		_add("neutral", false, ["use"], "Shift it into neutral.", "In park, the front wheels stay locked.", "", _on(c, "door"))
+		_add("neutral", false, ["use"], "Shift it into neutral.", "In park, the front wheels stay locked. The rope is on, so it can't roll away.", "", _on(c, "door"))
 		return false
 	if c.dragging() > 0:
 		if _hold("skates", "Locked wheels don't roll. They drag, and the rope takes the load."):
@@ -187,16 +205,6 @@ func _load(c: Casualty) -> bool:
 					n = i
 			_add("skates", false, ["use"], "Put the skates under the locked wheels.", "", "", _on(c, "wheel_%d" % n))
 		return false
-	if w.on == c and w.eye != "front":
-		return _unhook()
-	if tr.slide < TowTruck.FAR - 0.02:
-		_lever("slide", 1.0, "Slide the bed all the way back.", "All the way back makes a gentle ramp.")
-		return false
-	if not tr.down_():
-		_lever("tilt", 1.0, "Tilt the bed until the tail is on the road.")
-		return false
-	if w.on != c:
-		return _hook(c, "front", "Hook the front tow eye.")
 	if w.out < 0.9:
 		_add("crooked", false, ["press", "Let out rope, then drive ahead a little"], "It's coming up crooked. Let it back down and line up the truck with it.", "The tail has to point straight at the car.", "", c)
 		return false
@@ -240,15 +248,24 @@ func _lift(c: Casualty) -> bool:
 		return false
 	if tr.winch.state != "home" and tr.winch.on == c:
 		return _unhook()
-	if c.park and t.papers[c].keys:
-		_add("neutral", false, ["use"], "Shift this one into neutral.", "Its back wheels have to roll.", "", _on(c, "door"))
-		return false
 	if tr.under() == c:
 		if not tr.armed():
 			if t.hands.held != "":
 				_back()
 				return false
 			_add("arms", false, ["use"], "Close the arms around the tires.", "", "", tr.get_node("Bar"))
+			return false
+		if c.park and t.papers[c].keys:
+			_add("neutral", false, ["use"], "Shift this one into neutral.", "Its back wheels have to roll. The arms hold it now, so it stays put.", "", _on(c, "door"))
+			return false
+		# Whatever still won't roll once it hangs by the bar needs something under it.
+		for i: int in [2, 3] if c.meets(tr.bar())[1] > 0.0 else [0, 1]:
+			if c.locked(c.wheels[i]) and not c.dolly:
+				if _hold("dolly", "One of its trailing wheels is locked and would drag all the way in."):
+					_add("dolly", false, ["use"], "Put the trailing wheels on the dollies.", "", "", _on(c, "wheel_%d" % i))
+				return false
+		if t.hands.held != "":
+			_back()
 			return false
 		_lever("lift", 1.0, "Raise it.")
 		return false

@@ -42,7 +42,7 @@ var _wanted_at := Vector3.INF
 
 func _init() -> void:
 	id = "zone"
-	title = "Work Zone Crew"
+	title = "Work zone crew"
 	icon = "paddle"
 	company = "City Traffic Control"
 	blurb = "Signs, tapers and the STOP/SLOW paddle, so everybody else can work."
@@ -118,6 +118,26 @@ func marks() -> Array:
 
 
 # ---------------------------------------------------------------- finding work
+
+## Other trades who work beside a street, and what they are called in a request.
+const ASKERS := {"water": "The water crew", "power": "The line crew", "cell": "The cell technician"}
+
+
+## Now and then the work is for a call another trade has open, where that is beside a street.
+func fill(near := Vector3.ZERO, count := 3) -> void:
+	if not practice and not Party.helps() and open.size() < count and level() >= int(KINDS.shoulder[4]) and not open.any(func(j: Dictionary) -> bool: return j.kind == "shoulder"):
+		var wants := []
+		for k: String in ASKERS:
+			if game.crews.has(k):
+				for j: Dictionary in game.crews[k].open:
+					var s: Dictionary = game.crews[k].spot(j)
+					if s.name != "":
+						wants.append([s.at, ASKERS[k]])
+		if not wants.is_empty() and _rng.randf() < 0.5:
+			var q: Array = wants[_rng.randi() % wants.size()]
+			request(q[0], q[1])
+	super(near, count)
+
 
 ## Another trade wants a zone where it is about to work: puts it on this crew's list. {} when nothing there fits.
 func request(at: Vector3, who: String) -> Dictionary:
@@ -420,6 +440,51 @@ func _spoil(rng: RandomNumberGenerator) -> void:
 	zone._stale = true
 
 
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return is_instance_valid(_scene)
+
+
+func pack_job() -> Dictionary:
+	var d := {"job": Unfinished.slim(active), "city": {}, "stock": truck.stock.duplicate(), "mode": truck.mode, "tma": truck.tma}
+	if d.stock.has(hands.held):
+		d.stock[hands.held] = int(d.stock[hands.held]) + hands.count
+	if zone:
+		d.zone = zone.kept()
+	if post():
+		var i: Dictionary = d.job.info
+		i.on = false
+		i.back = 0.0
+		i.away = 0.0
+		i.worst = watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)
+		i.sent = watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through)
+		i.siren_due = watch.called()
+	return d
+
+
+## What was carried is on the truck. Somebody has held the paddle meanwhile, and hands it over again.
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	if zone:
+		zone.stay()
+	var i: Dictionary = active.info
+	truck.stock = d.stock.duplicate()
+	for k: String in truck.stock:
+		truck._fill(k)
+	truck.mode = d.mode
+	truck.tma = d.tma
+	if zone and d.has("zone"):
+		zone.keep(d.zone)
+		if watch and zone.flags != watch:
+			watch = zone.flags
+		if i.get("out", false) and active.kind != "inspect" and _men.is_empty():
+			_move_in()
+	elif active.app == "mobile" and int(i.get("spot", 0)) > 0:
+		_gang.global_position += _drop(at_(SPOTS[mini(int(i.spot), SPOTS.size() - 1)], 7.0)) - _drop(at_(SPOTS[0], 7.0))
+	return true
+
+
 func _clear_the_scene() -> void:
 	hands.reset()
 	hands.home = null
@@ -507,11 +572,16 @@ func _placed(_kind: String, _left: int) -> void:
 		if active.kind == "inspect":
 			return
 		GameState.toast.emit("Everything on the sheet is out.", "good")
-		var rng := RandomNumberGenerator.new()
-		rng.seed = active.seed
-		_people(rng, 6.0, 2)
-		if zone.flags and zone.g.app == "flag":
-			_flaggers()
+		_move_in()
+
+
+## The crew it is for comes to work in it.
+func _move_in() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = active.seed
+	_people(rng, 6.0, 2)
+	if zone.flags and zone.g.app == "flag":
+		_flaggers()
 
 
 # ---------------------------------------------------------------- with the paddle
@@ -577,11 +647,17 @@ func _stand_post(dt: float) -> void:
 			watch.rules[k].look(game.main.traffic.lane(watch.rules[k].lane), dt)
 	if not i.on:
 		watch.think(dt)
-		if float(i.t) <= 0.0 and hands.held == "paddle" and game.player.truck == null and absf(float(q[0]) - p.x) < 7.0 and ZonePlan.post(zone.g, end, q[0], q[1]) == "":
+		if float(i.t) < float(DUTY[active.kind]) and hands.held == "paddle" and game.player.truck == null and absf(float(q[0]) - p.x) < 7.0 and ZonePlan.post(zone.g, end, q[0], q[1]) == "":
 			i.on = true
 			for k in 2:
-				watch.rules[k].worst = 0.0
-				watch.rules[k].through = 0
+				watch.rules[k].worst = i.get("worst", [0.0, 0.0])[k]
+				watch.rules[k].through = i.get("sent", [0, 0])[k]
+			i.erase("worst")
+			i.erase("sent")
+			if i.get("siren_due", false):
+				i.erase("siren_due")
+				watch.siren_way = end
+				watch.sirens += 1
 			if end < _men.size():
 				_men[end].queue_free()
 				_men[end] = null
@@ -598,6 +674,10 @@ func _stand_post(dt: float) -> void:
 		GameState.toast.emit("Dispatch: \"Ambulance coming up on your end. Can you get them through?\"", "warn")
 	if r.siren:
 		i.siren += dt
+		# What is up to the flagger: the road not asked for, given away, or free and still at STOP.
+		var far := watch.rules[1 - end]
+		if not far.stop and not watch.asked or r.stop and far.stop and far.inside == 0:
+			i.lag = float(i.get("lag", 0.0)) + dt
 	var wrong := ZonePlan.post(zone.g, end, q[0], q[1])
 	if wrong == "lane" and r.near > 0:
 		blame(12, "Stood in the lane with cars still moving")
@@ -770,8 +850,12 @@ func _craft(notes: Array) -> int:
 			var w: float = q[0].worst
 			if w > FlagZone.LONGEST:
 				bad.append([mini(16, 4 + int((w - FlagZone.LONGEST) / 8.0)), "Somebody waited %d:%02d at %s" % [int(w) / 60, int(w) % 60, q[1]]])
-		if i.siren > 40.0:           # clearing the lane and the cars in front of it takes most of that
-			bad.append([mini(16, int(float(i.siren) - 40.0) / 2 + 4), "The ambulance was held up for %d seconds" % int(i.siren)])
+		# How long the lane takes to clear, and the corner past it, is nobody's fault.
+		var lag := float(i.get("lag", 0.0))
+		if lag > 12.0:
+			bad.append([mini(16, int(lag - 12.0) / 2 + 4), "The ambulance was held up for %d seconds that you could have saved" % int(lag)])
+		elif i.siren > 0.0:
+			notes.append([0, "The ambulance went through first"])
 		if i.palms == 0:
 			bad.append([4, "Never raised a hand to stop anybody. Drivers look for the palm"])
 		notes.append([0, "%d cars through" % int(i.through)])

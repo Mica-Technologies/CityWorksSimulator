@@ -10,6 +10,9 @@ const DEVICE := ["latched", "battery_low", "battery_failed_test", "valve_open", 
 const SYSTEM := ["in_alarm", "acknowledged", "silenced", "drill", "storm", "voice_evac_index", "events", "troubles", "ac_power", "supervisories", "off_normal_acknowledged", "program", "alarm_zones"]
 
 
+const BY_DEVICE := ["troubles", "supervisories"]
+
+
 ## Whether a value is only numbers, words, lists and tables.
 static func plain(v: Variant) -> bool:
 	match typeof(v):
@@ -38,6 +41,26 @@ static func fields(o: Object, skip: Array) -> Dictionary:
 
 static func site(s: SignalSite) -> Dictionary:
 	return {"site": fields(s, SITE_SKIP), "cab": fields(s.cab, CAB_SKIP), "ctl": fields(s.ctl, [])}
+
+
+## What of a thing is not as it is in another of the same make: far less than all of it, and sooner found.
+static func apart(o: Object, new_: Object, skip: Array) -> Dictionary:
+	var out := {}
+	for k: String in _names(o, skip):
+		var v: Variant = o.get(k)
+		if v != new_.get(k) and plain(v):
+			out[k] = v
+	return out
+
+
+static var _known := {}
+
+
+static func _names(o: Object, skip: Array) -> Array:
+	var s: Script = o.get_script()
+	if not _known.has(s):
+		_known[s] = o.get_property_list().filter(func(p: Dictionary) -> bool: return int(p.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE and p.name not in skip).map(func(p: Dictionary) -> String: return p.name)
+	return _known[s]
 
 
 ## Puts it into this copy, if it fits: see Fit.site. True when what stands in the street has to be built again.
@@ -103,11 +126,45 @@ static func building(p: Premises.Place) -> Dictionary:
 	var sys := {}
 	for k: String in SYSTEM:
 		sys[k] = p.system.get(k)
+	for k: String in BY_DEVICE:
+		sys[k] = _named(sys[k], p, 0)
 	return {"sys": sys, "devs": devs, "doors": _doors(p).map(func(d: Door) -> bool: return d.is_open)}
 
 
+## The same of one that has been taken down, from what was kept of it.
+static func taken_down(p: Premises.Place) -> Dictionary:
+	var sys := {}
+	for k: String in SYSTEM:
+		sys[k] = p.kept.sys[k]
+	return {"sys": sys, "devs": p.kept.devs.values().map(func(q: Array) -> Array: return q[0]), "doors": p.kept.doors}
+
+
+## The panel's lists go by the number each device has, and that is another one on every computer. Between them they go
+## by where the device hangs. `way` 0 is out, 1 is in.
+static func _named(l: Dictionary, p: Premises.Place, way: int) -> Dictionary:
+	if not l.keys().any(func(k: Variant) -> bool: return str(k).contains(":")):
+		return l
+	if not p.root.has_meta("named"):
+		var to := {}
+		var back := {}
+		for d: Device in _devices(p):
+			to[str(d.get_instance_id())] = "=" + Kept.key(d, p)
+			back["=" + Kept.key(d, p)] = str(d.get_instance_id())
+		p.root.set_meta("named", [to, back])
+	var by: Dictionary = p.root.get_meta("named")[way]
+	var out := {}
+	for k: Variant in l:
+		var s := str(k)
+		var i := s.find(":") + 1
+		out[s.left(i) + by[s.substr(i)] if by.has(s.substr(i)) else k] = l[k]
+	return out
+
+
 static func into_building(p: Premises.Place, st: Dictionary) -> void:
-	pour(p.system, st.sys)
+	var sys: Dictionary = st.sys.duplicate()
+	for k: String in BY_DEVICE:
+		if sys.get(k) is Dictionary:
+			sys[k] = _named(sys[k], p, 1)
 	var l := _devices(p)
 	for i in mini(l.size(), st.devs.size()):
 		var d: Device = l[i]
@@ -121,6 +178,8 @@ static func into_building(p: Premises.Place, st: Dictionary) -> void:
 	for i in mini(doors.size(), st.doors.size()):
 		if (doors[i] as Door).is_open != st.doors[i]:
 			(doors[i] as Door).toggle()
+	# After the devices: a valve that is turned tells the panel of it, and the lists that came have it as well.
+	pour(p.system, sys)
 	p.system.changed.emit()
 	for d: Device in l:
 		if d.is_system_device():
@@ -130,7 +189,7 @@ static func into_building(p: Premises.Place, st: Dictionary) -> void:
 static func _devices(p: Premises.Place) -> Array:
 	if not p.root.has_meta("devices"):
 		p.root.set_meta("devices", p.root.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Device))
-	return p.root.get_meta("devices").filter(func(n: Variant) -> bool: return is_instance_valid(n))
+	return p.root.get_meta("devices").filter(func(n: Variant) -> bool: return is_instance_valid(n) and not n.is_queued_for_deletion())
 
 
 static func _doors(p: Premises.Place) -> Array:

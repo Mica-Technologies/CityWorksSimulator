@@ -523,13 +523,13 @@ export default {
 		{ id: 'store_8', plan: 'corner_store', name: 'Pennywhistle Market', near: [1300, -2700], districts: STORES, number: 164, apart: 900, optional: true },
 		{ id: 'tow', plan: 'base_tow', name: 'Hookstone Recovery', near: [-900, 2700], districts: ['industrial', 'urban'], number: 415, optional: true },
 		// Fuel stations, for the trucks: gasoline, diesel and a charger, with a store behind the pumps.
-		{ id: 'fuel_1', plan: 'fuel_station', name: 'Nightjar Fuel', near: [-1500, 700], districts: STORES, number: 305, apart: 1500, optional: true },
+		{ id: 'fuel_1', plan: 'fuel_station', name: 'Duskmere Fuel', near: [-1500, 700], districts: STORES, number: 305, apart: 1500, optional: true },
 		{ id: 'fuel_2', plan: 'fuel_station', name: 'Quillgate Fuel Stop', near: [900, -1700], districts: STORES, number: 260, apart: 1500, optional: true },
 		{ id: 'fuel_3', plan: 'fuel_station', name: 'Fernhollow Fuel', near: [2500, 100], districts: STORES, number: 1210, apart: 1500, optional: true },
-		{ id: 'fuel_4', plan: 'fuel_station', name: 'Nightjar Fuel South', near: [1100, 2500], districts: STORES, number: 72, apart: 1500, optional: true },
+		{ id: 'fuel_4', plan: 'fuel_station', name: 'Duskmere Fuel South', near: [1100, 2500], districts: STORES, number: 72, apart: 1500, optional: true },
 		{ id: 'fuel_5', plan: 'fuel_station', name: 'Fernhollow Fuel West', near: [-3300, -1500], districts: STORES, number: 540, apart: 1500, optional: true },
 		{ id: 'fuel_6', plan: 'fuel_station', name: 'Quillgate Truck Stop', near: [-1500, 3300], districts: STORES, number: 815, apart: 1500, optional: true },
-		{ id: 'fuel_7', plan: 'fuel_station', name: 'Nightjar Fuel East', near: [3300, 2600], districts: STORES, number: 390, apart: 1500, optional: true },
+		{ id: 'fuel_7', plan: 'fuel_station', name: 'Duskmere Fuel East', near: [3300, 2600], districts: STORES, number: 390, apart: 1500, optional: true },
 	],
 	// Where the power company takes its power from the transmission lines. Each finds a free lot near its place.
 	substations: [
@@ -538,7 +538,6 @@ export default {
 		{ id: 'S', name: 'South Yard Substation', near: [400, 3000] },
 		{ id: 'W', name: 'West Ridge Substation', near: [-2700, 500] },
 	],
-	// What the game reads: driving side, clearance practice, and what a dark signal means here.
 	// Optional: streets with a bicycle facility chosen by hand: a two-way path on the river side, and a
 	// downtown street with lanes behind its parked cars. The rest is chosen by class, speed and volume.
 	bikes: { path: 'Canal Street', towards: riverX, protected: ['South Fern Avenue'] },
@@ -555,6 +554,40 @@ export default {
 			{ number: '12', name: 'Union Loop', color: '#c2912b', bus: 'thirty', ends: ['Lowell Street', 'Valley Street'], via: [[0, -1130], [960, -1130], [960, 1090], [1960, 1090]] },
 		],
 	},
+	// What the game reads: see docs/maps.md, "What the game reads of a map".
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
-	agency: { state: 'State Highway Department', city: 'City Traffic Division', power: 'Millrace Power', transit: 'Loomline Transit' },
+	city: 'Merrimack',
+	// Who does what here. A trade's company goes by the trade's id.
+	agency: {
+		state: 'State Highway Department', city: 'City Traffic Division', hospital: 'Millyard General',
+		power: 'Millrace Power', paving: 'Stonewick Paving', tow: 'Hookstone Recovery', cell: 'Greywether Wireless', fire: 'Lanternfield Life Safety', radio: 'Kilocycle Radio Works',
+		bus: 'Loomline Transit', metro: 'Spindle Rapid Transit',
+	},
+	// The coolest and the warmest of a clear day, in degrees Fahrenheit.
+	climate: { low: 58, high: 84 },
+	// Street signs in the sign shop.
+	signStreets: ['Elm St', 'Canal St', 'Granite St', 'Mill St'],
+	// Fuel brands, all made up. The first word of a station's name: paint, trim, what the letters are made of.
+	fuel: { Duskmere: ['#23314f', '#e2a33c', '#f4e9cf'], Quillgate: ['#1f5b4c', '#e9e4d2', '#f5f2e6'], Fernhollow: ['#8c2f27', '#f0c95a', '#fbf1d8'] },
+	// Optional: where the city's radio sites are wanted, x and z in metres, and what stands there.
+	radio: [
+		{ id: 'central', name: 'Central', kind: 'roof', at: [700, -100], height: 32 },
+		{ id: 'northwest', name: 'Northwest', kind: 'lattice', at: [-2150, -4000], height: 45 },
+		{ id: 'northeast', name: 'Northeast', kind: 'monopole', at: [3000, -3000], height: 45 },
+		{ id: 'southwest', name: 'Southwest', kind: 'lattice', at: [-1750, 3400], height: 45 },
+		{ id: 'southeast', name: 'Southeast', kind: 'lattice', at: [3400, 2450], height: 45 },
+	],
+	// Optional, and only with radio: the phone carrier's towers, and how many small cells there are out from a place.
+	cell: {
+		small: 26, middle: [700, 0],
+		sites: [
+			{ id: 'mill', name: 'Mill District', kind: 'roof', at: [900, -350], height: 30 },
+			{ id: 'north', name: 'North End', kind: 'monopole', at: [400, -2300], height: 38 },
+			{ id: 'east', name: 'East Gate', kind: 'monopole', at: [2500, 800], height: 38 },
+			{ id: 'west', name: 'West Hill', kind: 'lattice', at: [-2300, -700], height: 42 },
+			{ id: 'south', name: 'South End', kind: 'monopole', at: [700, 2150], height: 38 },
+			{ id: 'far', name: 'Farrow Road', kind: 'lattice', at: [-2700, 1900], height: 42 },
+			{ id: 'ridge', name: 'Ridge', kind: 'monopole', at: [2900, -1400], height: 38 },
+		],
+	},
 };

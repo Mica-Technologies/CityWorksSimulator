@@ -32,7 +32,7 @@ var _text := Label.new()
 func _ready() -> void:
 	add_child(desk)
 	add_child(radio)
-	desk.setup(GameState.map_id, facts)
+	desk.setup(str(Maps.here().get("voice", GameState.map_id)), facts)
 	radio.listen(desk)
 	radio.heard.connect(_caption)
 	radio.finished.connect(func() -> void: create_tween().tween_property(_box, "modulate:a", 0.0, 0.8))

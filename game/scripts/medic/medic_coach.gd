@@ -80,8 +80,8 @@ func _rig() -> void:
 func _reach(i: Dictionary) -> void:
 	var c: Dictionary = t.patient.c
 	if not i.has("t_there"):
-		_add("lights_on", t.ambulance.mode > 0 or int(c.pri) > 1 or crew.far(_job) < 45.0, ["press", "{siren}, in the cab or next to it"], "Turn on the lights and siren.", "Minutes count on this one. Signals with a detector give you the green.", "", game.truck)
-		_drive()
+		_add("lights_on", t.ambulance.mode > 0 or int(c.pri) > 1 or crew.far(_job) < t.close_by(_job), ["press", "{siren}, in the cab or next to it"], "Turn on the lights and siren.", "Minutes count on this one. Signals with a detector give you the green.", "", game.truck)
+		_drive(t.close_by(_job))
 	_add("gloves", i.get("gloves", false), ["use"], "Put gloves on.", "Always, before you touch anybody. They are in the box on the ambulance's side.", "", _near(["gloves", "gloves_l"]))
 	for g: String in c.gear:
 		_add("take_" + g, i.gear.has(g), ["use"], "Take the %s." % MedicKit.GEAR[g], "", "", _near([g, g + "_l"]))
@@ -152,7 +152,7 @@ func _away(i: Dictionary, p: Patient) -> void:
 		_add("pack", i.get("packed", false), ["hands"], "Pack up your bags.", "", "", t.to_pack())
 		return
 	if i.stage == "scene":
-		_add("cot_out", i.cot == "out", ["hands"], "Take the stretcher out.", "It is behind the rear doors.", "", rear)
+		_add("cot_out", i.cot == "out", ["hands"], "Take the stretcher out.", "It's behind the rear doors.", "", rear)
 		if not i.on:
 			var by: bool = i.cot == "out" and t.cot.global_position.distance_to(t.body.global_position) < 2.8
 			_add("cot_push", by or i.push, ["hands"], "Push the stretcher to the patient.", "", "", t.cot_use)
@@ -167,7 +167,7 @@ func _away(i: Dictionary, p: Patient) -> void:
 		_add("cot_load", false, ["hands"], "Put the stretcher in.", "", "", rear)
 		return
 	if i.stage == "aboard":
-		_add("team_" + str(p.c.tell), i.get("told", "") != "", ["page", "{tablet}, then \"Call Millyard General\""], "Call the hospital: %s." % str(MedicKit.TEAMS[p.c.tell]).to_lower(), "The right people should be at the door when you get there.")
+		_add("team_" + str(p.c.tell), i.get("told", "") != "", ["page", "{tablet}, then \"Call %s\"" % MedicTrade.hospital()], "Call the hospital: %s." % str(MedicKit.TEAMS[p.c.tell]).to_lower(), "The right people should be at the door when you get there.")
 		_add("go_" + str(p.c.go[0]), false, ["page", "{tablet}, then \"To the hospital\""], "Go to the hospital, %s." % ("with lights and siren" if p.c.go[0] == "hot" else "without the siren"), "", "", crew.spot(_job).at)
 		return
 	if i.stage == "there":

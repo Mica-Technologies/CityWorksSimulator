@@ -1,5 +1,5 @@
 class_name RadioTrade
-extends Crew
+extends SiteTrade
 ## The radio technician's work: the city's five radio sites, the radios of the police, the fire department and
 ## the works crews, and the sets in their vehicles. A job breaks one thing in the system (see RadioFaults);
 ## everything heard and measured follows from that.
@@ -77,9 +77,6 @@ const BENCH := Vector3(9.9, 0.9, 19.12)
 
 var world := RadioWorld.new()
 var shop: RadioShop
-var seen := {}                      # what was measured on this job before the repair, and after: probe -> reading
-var after := {}
-var _lens: Usable                   # stands for a part while an instrument is in the hand
 var _bench: RadioBench
 
 
@@ -88,7 +85,7 @@ func _init() -> void:
 	title = "Radio technician"
 	icon = "antenna"
 	group = "Utilities"
-	company = "Merrimack radio shop"
+	company = Maps.agency("radio", "City Radio Shop")
 	blurb = "Towers, repeaters and radios: how the police, the fire department and the works crews talk."
 	pitch = "You keep the city's radio system on the air, from a shop beside the dispatch floor. Five sites send every call at once. When one goes deaf, somebody out there calls for help and nobody hears. Measure first, tell dispatch before a site goes off, climb only with the transmitters down, and leave a reading that proves it's fixed."
 	home = "headquarters"
@@ -96,6 +93,7 @@ func _init() -> void:
 	parts = RadioKit.PARTS
 	tools = RadioKit.TOOLS
 	vehicle = "van"
+	works_within = [16.0, 25.0]
 	opinion = "What the crews think"
 	remembers = "dispatch remembers"
 	guide = GUIDE
@@ -104,11 +102,7 @@ func _init() -> void:
 
 
 func _wire() -> void:
-	game.add_child(world)
-	world.setup(game)
-	_lens = Usable.new()
-	_lens.collision_layer = 0
-	add_child(_lens)
+	_open_sites()
 	for k: String in world.sites:
 		var a: SiteArt = world.sites[k]
 		a.allow = _allow.bind(k)
@@ -122,9 +116,8 @@ func _wire() -> void:
 			_dress())
 
 
-func outfit() -> void:
-	super()
-	world.wake(true)
+func sites() -> RadioWorld:
+	return world
 
 
 func kinds() -> Dictionary:
@@ -157,7 +150,7 @@ func marks() -> Array:
 	for s in world.net.sites:
 		out.append([s.pos, s.title + " radio site", Color("2c6e9b")])
 	if base():
-		out.append([base().at(22.0, 0.0, 6.0), "Radio shop", Color("2c6e9b")])
+		out.append([base().at(22.0, 0.0, 6.0), company, Color("2c6e9b")])
 	return out
 
 
@@ -165,10 +158,6 @@ func card_line(j: Dictionary) -> String:
 	if j.has("where"):
 		return "Dispatch: %s" % ("knows you're working there" if j.info.get("told", false) and not j.info.get("back", false) else ("knows you're done" if j.info.get("back", false) else "hasn't been told"))
 	return ""
-
-
-func hints() -> Array:
-	return [[Keys.title("tablet"), game.devices.at_hand()], [Keys.title("torch"), "light"], [Keys.title("crouch"), "crouch"], ["Right mouse", "look closely"]]
 
 
 # ---------------------------------------------------------------- where the work is
@@ -185,7 +174,7 @@ func _find_place(j: Dictionary) -> void:
 			return
 		j.target = all[_rng.randi() % all.size()]
 		var r: Dictionary = world.net.radios[j.target]
-		j.spot = "Radio shop, %s" % (("the portable of %s" % r.alias.trim_suffix(" P").capitalize()) if not f.has("car") else r.alias.capitalize())
+		j.spot = "%s, %s" % [company, (("the portable of %s" % r.alias.trim_suffix(" P").capitalize()) if not f.has("car") else r.alias.capitalize())]
 		return
 	# Nobody digs up a roof, and it has no gate to break.
 	if j.kind in ["fibre_cut", "door_lock"]:
@@ -264,17 +253,6 @@ func _clear_the_scene() -> void:
 		shop.queue_free()
 	shop = null
 	Party.works.put_back("radio")
-
-
-## What was measured so far goes along: it is what the work is proved with.
-func pack_job() -> Dictionary:
-	return _as_it_stands().merged({"seen": seen, "after": after})
-
-
-func unpack_job(d: Dictionary) -> bool:
-	seen = d.seen.duplicate()
-	after = d.after.duplicate()
-	return super(d)
 
 
 func shared() -> Array:
@@ -357,7 +335,7 @@ func _allow(part: String, action: String, where: String) -> String:
 	match [RadioKit.plain(part), action]:
 		["ladder", "climb"]:
 			if active.is_empty() or active.get("where", "") != where:
-				return "There is no work for you up there."
+				return "There's no work for you up there."
 			if s.powered() and active.kind != "dish":
 				return "The antennas up there send 500 watts. Turn the site off at its breaker first."
 		["breaker", "turn"]:
@@ -379,8 +357,7 @@ func _allow(part: String, action: String, where: String) -> String:
 	if need == "":
 		return ""
 	if Kit.draw(need).is_empty():
-		var n := Kit.low(need)
-		return "You need %s from the van." % (("an " if n.left(1) in ["a", "e", "i", "o", "u"] else "a ") + n)
+		return "You need %s from the van." % Kit.a(need)
 	_changed(part)
 	return ""
 
@@ -396,9 +373,7 @@ func _changed(part: String) -> void:
 
 
 func _worked(part: String, action: String, text: String, _where: String) -> void:
-	if text != "":
-		GameState.toast.emit(text, "warn" if text.begins_with("You need") or " first" in text else "info")
-	deed("did", [part, action])
+	_did_part(part, action, text)
 
 
 ## Work on the bench or at a vehicle's back.
@@ -435,7 +410,7 @@ func _shop(part: String, action: String) -> void:
 		"replace":
 			var need := RadioKit.needs(part, action)
 			if Kit.draw(need).is_empty():
-				GameState.toast.emit("You need a %s from the van." % Kit.low(need), "warn")
+				GameState.toast.emit("You need %s from the van." % Kit.a(need), "warn")
 				return
 			_changed(part)
 			match part:
@@ -446,30 +421,12 @@ func _shop(part: String, action: String) -> void:
 		"sign": _sign("The tag is on it: what was wrong, what you did, the date." if not r.has("car") else "The work order is written up.")
 
 
-func _sign(says: String) -> void:
-	if active.is_empty():
-		return
-	if not fixed():
-		GameState.toast.emit("There's nothing to write yet.", "info")
-		return
-	active.info.signed = true
-	GameState.toast.emit(says, "good")
-
-
 # ---------------------------------------------------------------- up the tower
 
 func _ladder(a: SiteArt) -> void:
-	game.windows.show_("ladder")
-	var v := game.windows._panel("How far up?", 560, 0)
-	v.add_child(game.windows._words("Two lanyards, and always keep one clipped on.", 18, UI.MUTED))
-	for k: String in CLIMBS:
-		if a.stops.has(k):
-			var b := game.windows._button(CLIMBS[k] + (", %d ft up" % roundi(float(a.stops[k].y) * 3.281) if a.stops[k].y > 1.0 else ", at the foot of the mast"), func() -> void:
-				game.windows.close()
-				climb_to(a, k))
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.set_meta("id", k)
-			v.add_child(b)
+	var stops := CLIMBS.keys().filter(func(k: String) -> bool: return a.stops.has(k)).map(func(k: String) -> Array:
+		return [k, CLIMBS[k] + (", %d ft up" % _feet(a.stops[k].y) if a.stops[k].y > 1.0 else ", at the foot of the mast")])
+	_ask_height("How far up?", stops, func(stop: String) -> void: climb_to(a, stop))
 
 
 func climb_to(a: SiteArt, stop: String) -> void:
@@ -481,27 +438,11 @@ func climb_to(a: SiteArt, stop: String) -> void:
 	if stop == "beacon":
 		out = Vector3(1, 0, 0)
 	var eye := at + out * 1.2 + Vector3(0, 0.25, 0)
-	var p := game.player
-	p.perch = {"at": a.to_global(eye - Vector3(0, Player.EYE, 0)), "site": null, "stop": stop, "lower": _down.bind(a)}
-	p.global_position = p.perch.at
-	p.velocity = Vector3.ZERO
-	var look := a.to_global(at) - a.to_global(eye)
-	p.face(atan2(-look.x, -look.z), atan2(look.y, Vector2(look.x, look.z).length()))
-	deed("climbed", stop)
+	_clip_on(stop, a.to_global(eye), a.to_global(at), _down.bind(a))
 
 
 func _down(a: SiteArt) -> void:
-	var p := game.player
-	p.perch = {}
-	p.global_position = a.to_global(Vector3(-1.6, 0.1, -1.4))
-	p.velocity = Vector3.ZERO
-	game.pass_time(3.0)
-
-
-## The system runs on while time is skipped: batteries drain, a shelter cools.
-func pass_(m: float) -> void:
-	super(m)
-	world.go_on(m)
+	_back_down(a.to_global(Vector3(-1.6, 0.1, -1.4)))
 
 
 # ---------------------------------------------------------------- the telephone
@@ -569,21 +510,6 @@ func checks() -> Array:
 		list.append(["Tried on the air with dispatch", ok and active.info.get("tried", false)])
 		list.append(["Tag written" if not world.net.radios[active.target].has("car") else "Work order written", active.info.get("signed", false), true])
 	return list
-
-
-func _craft(notes: Array) -> int:
-	var n := 40
-	if did("blind") > 0:
-		n -= 12
-		notes.append([-8, "Changed parts before measuring anything"])
-	var waste := did("waste")
-	if waste > 0:
-		n -= mini(18, waste * 6)
-		notes.append([-roundi(mini(18, waste * 6) * 0.625), "%d good part%s replaced for no reason" % [waste, "" if waste == 1 else "s"]])
-	if not active.info.get("signed", false):
-		n -= 12
-		notes.append([-8, "Left no notes for the next technician"])
-	return n
 
 
 func close(said: String) -> Dictionary:

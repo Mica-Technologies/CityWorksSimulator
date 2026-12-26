@@ -10,6 +10,7 @@ var premises: Premises
 var dress: BaseDress
 var metro := Metro.new()
 var map: Dictionary
+var foci := Foci.new()               # where the city runs besides: see Party
 
 
 ## Moves the middle of everything that follows the player.
@@ -31,6 +32,7 @@ func _ready() -> void:
 		push_error("No maps found. Build one with: node tools/world/build.mjs")
 		get_tree().quit(1)
 		return
+	GameState.map_id = map.id        # one that has been taken off this computer gives way to another
 	var loading := LoadingScreen.new()
 	add_child(loading)
 	loading.say("Opening " + map.name, 0.05)
@@ -39,12 +41,15 @@ func _ready() -> void:
 	sky = SkyDome.new()
 	add_child(sky)
 	world = World.new()
+	world.foci = foci
 	add_child(world)
 	world.setup(map)
 	signals = Signals.new()
+	signals.foci = foci
 	add_child(signals)
 	signals.setup(world.net, sky.hour * 3600.0)
 	traffic = Traffic.new()
+	traffic.foci = foci
 	add_child(traffic)
 	traffic.setup(world.net, signals)
 	railway = Railway.new()
@@ -58,7 +63,7 @@ func _ready() -> void:
 	premises.dress = dress
 	add_child(dress)
 	add_child(premises)
-	premises.setup(world.net.get("premises", []))
+	premises.setup(world.net.get("premises", []), world.net.get("edges", []))
 	for p in premises.places:
 		world.grass.bare.append(p.rect().grow_individual(0, 0, 0, 0))
 	if GameState.args.has("shot"):

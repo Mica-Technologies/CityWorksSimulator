@@ -108,22 +108,26 @@ class Console extends HBoxContainer:
 		if not all.is_empty():
 			all[0].grab_focus()
 
-	## Short cuts, so that no hand has to leave the keyboard: A answers, 1 2 3 set the priority, S sends.
+	## Short cuts, so that no hand has to leave the keyboard. They are in the settings with all the other keys.
 	func _unhandled_key_input(e: InputEvent) -> void:
 		if not (e is InputEventKey and e.pressed and not e.echo) or not is_visible_in_tree():
 			return
 		var t := pages.crew as DispatchTrade
-		match (e as InputEventKey).physical_keycode:
-			KEY_A:
-				var l := t.calls.filter(func(c: Dictionary) -> bool: return c.state == "ringing")
-				if l.is_empty():
-					return
-				t.answer(l[0])
-			KEY_1: _set_prio(1)
-			KEY_2: _set_prio(2)
-			KEY_3: _set_prio(3)
-			KEY_S: _send()
-			_: return
+		if e.is_action("desk_answer"):
+			var l := t.calls.filter(func(c: Dictionary) -> bool: return c.state == "ringing")
+			if l.is_empty():
+				return
+			t.answer(l[0])
+		elif e.is_action("desk_emergency"):
+			_set_prio(1)
+		elif e.is_action("desk_urgent"):
+			_set_prio(2)
+		elif e.is_action("desk_routine"):
+			_set_prio(3)
+		elif e.is_action("desk_send"):
+			_send()
+		else:
+			return
 		get_viewport().set_input_as_handled()
 
 	func _set_prio(n: int) -> void:
@@ -140,9 +144,9 @@ class Console extends HBoxContainer:
 		_follow(c)
 		var who := t.units.filter(func(u: DispatchTrade.Unit) -> bool: return pages._picked.has(u.name) and u.ready())
 		if pages._type == "":
-			GameState.toast.emit("Pick what it is first.", "warn")
+			GameState.toast.emit("Choose what it is first.", "warn")
 		elif pages._prio == 0:
-			GameState.toast.emit("Pick how urgent it is first.", "warn")
+			GameState.toast.emit("Choose how urgent it is first.", "warn")
 		elif who.is_empty():
 			GameState.toast.emit("Pick who goes first.", "warn")
 		else:
@@ -247,11 +251,13 @@ class Console extends HBoxContainer:
 			var groups := HFlowContainer.new()
 			b.add_child(groups)
 			for g: String in Incidents.GROUPS:
+				if not Incidents.GROUPS[g].any(Incidents.fits):
+					continue
 				groups.add_child(_chip(g, pages._group == g, func() -> void: pages._group = g))
 			if pages._group != "":
 				var types := HFlowContainer.new()
 				b.add_child(types)
-				for k: String in Incidents.GROUPS[pages._group]:
+				for k: String in Incidents.GROUPS[pages._group].filter(Incidents.fits):
 					types.add_child(_chip(Incidents.title(k), pages._type == k, func() -> void: pages._type = k))
 		b.add_child(UI.label("How urgent is it?", 19, UI.TEXT, true))
 		var how := HFlowContainer.new()

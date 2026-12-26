@@ -238,6 +238,24 @@ func break_(what: String, n := 0) -> void:
 				k.locked = false
 
 
+## How far a repair has got, for the save.
+func kept() -> Dictionary:
+	var d := Unfinished.props(self, ["bar", "shut", "soaked", "bad", "soaped"])
+	if _puddle.visible:
+		d.puddle = _puddle.global_transform
+	return d
+
+
+func keep(d: Dictionary) -> void:
+	d = d.duplicate()
+	if d.has("puddle"):
+		_puddle.global_transform = d.puddle
+		_grit.global_transform = _puddle.global_transform.translated(Vector3(0, 0.006, 0))
+		_puddle.visible = true
+		d.erase("puddle")
+	Unfinished.set_props(self, d)
+
+
 func _fill() -> void:
 	if truck.packer.oil > 0.8:
 		return

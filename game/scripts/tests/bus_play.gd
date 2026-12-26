@@ -13,6 +13,7 @@ var game: Game
 var p: Player
 var c: BusTrade
 var pics := DisplayServer.get_name() != "headless"
+var least := 80                       # marks for work that counts as good
 var pilot: BusPilot
 var _way: Array = []
 var _stood := 0.0
@@ -132,15 +133,30 @@ func job(kind: String) -> void:
 		t.ok(c.did("priority") > 0, "a late bus asked a signal for help")
 	var r := c.close("")
 	print("  %s: %d of 100, %d stars, %.1f of %d minutes %s" % [kind, r.total, r.stars, r.minutes, j.limit, r.notes])
-	t.ok(r.total >= 80, "%s: by the walk-through it is good work (%d)" % [kind, r.total])
+	t.ok(r.total >= least, "%s: by the walk-through it is good work (%d)" % [kind, r.total])
 	t.ok(c.active.is_empty() and c.sheet == null and c.riders == null, "%s: it is filed and put away" % kind)
 	t.ok(game.main.traffic.closed.is_empty(), "%s: the street is open again" % kind)
+
+
+## Frames that take long, and what was being done.
+var _timed := false
+
+func _slow() -> void:
+	var was := [Time.get_ticks_usec()]
+	t.get_tree().process_frame.connect(func() -> void:
+		var now := Time.get_ticks_usec()
+		if now - was[0] > 250000:
+			print("      . a frame of %d ms " % ((now - was[0]) / 1000), "with \"%s\", at %.1f m/s" % [c.helper.step.get("id", ""), c.bus.speed if c.bus else 0.0])
+		was[0] = now)
 
 
 ## What went wrong on the way, and where.
 func _tell() -> void:
 	var b := c.bus
 	var here := func() -> String: return "at %.0f, %.0f, %.1f m/s, wheel %.2f, %.0f m to the line" % [b.global_position.x, b.global_position.z, b.speed, b.steer, c.watch.left]
+	if not _timed:
+		_timed = true
+		_slow()
 	var told := {}
 	c.watch.wrong.connect(func(_n: int, text: String) -> void:
 		if told.has(text) and Time.get_ticks_msec() - told[text] < 3000:
@@ -151,10 +167,16 @@ func _tell() -> void:
 	b.hit.connect(func(v: float) -> void:
 		var hit := b.get_last_slide_collision()
 		var n: Node = hit.get_collider() if hit else null
-		print("      ! hit at %.1f " % v, n.name if n else "nothing", " (", n.get_parent().get_script().get_global_name() if n and n.get_parent().get_script() else (n.get_parent().get_path() if n else ""), ", ", n.global_position if n else Vector3.ZERO, ") at ", b.to_local(hit.get_position()) if hit else Vector3.ZERO, " ", here.call())
-		for a: Traffic.Car in game.main.traffic.cars:
-			if a.pos.distance_to(b.to_global(Vector3(0, 0, b.rig.nose()))) < 9.0:
-				print("          near: ", a.kind, " %.1f m/s, across %.2f, " % [a.v, a.dir.dot(-b.global_basis.z)], b.to_local(a.pos), " in a turn" if not a.link.is_empty() else "", ", my light ", c.watch._showed))
+		print("      ! hit at %.1f " % v, n.name if n else "nothing", " (", n.get_parent().get_script().get_global_name() if n and n.get_parent().get_script() else (n.get_parent().get_path() if n else ""), ", ", n.global_position if n else Vector3.ZERO, " layer ", n.collision_layer if n else 0, " shape ", hit.get_collider_shape().global_position if hit and hit.get_collider_shape() is Node3D else hit.get_collider_shape() if hit else null, ") at ", b.to_local(hit.get_position()) if hit else Vector3.ZERO, " which is ", hit.get_position() if hit else Vector3.ZERO, " ", here.call(), ", heading ", -b.global_basis.z)
+		_near(9.0))
+
+
+## Who is close to the front of the bus.
+func _near(reach: float) -> void:
+	var b := c.bus
+	for a: Traffic.Car in game.main.traffic.cars:
+		if a.pos.distance_to(b.to_global(Vector3(0, 0, b.rig.nose()))) < reach:
+			print("          near: ", a.kind, " %.1f m/s, across %.2f, " % [a.v, a.dir.dot(-b.global_basis.z)], b.to_local(a.pos), " in a turn" if not a.link.is_empty() else "", " stopped %.0f s, dodge %.1f, held %s, trouble %.0f, lane %d, calls %d" % [a.stopped, a.dodge, a.held, a.trouble, a.lane, a.calls.size()], ", my light ", c.watch._showed)
 
 
 func once(name_: String) -> bool:
@@ -240,6 +262,7 @@ func obey(st: Dictionary, kind: String) -> void:
 			if st.act[0] == "drive_home" and once("home"):
 				await shot("bu_%s_empty" % kind)
 			await c.go_to(c.active)
+			_for = -1
 			await t.frames(4)
 			if st.act[0] == "drive_home":
 				var q := c.berth()
@@ -256,6 +279,7 @@ func obey(st: Dictionary, kind: String) -> void:
 					t.ok(b.speed > 1.0, "%s: it pulls out" % kind)
 					await shot("bu_%s_gate" % kind)
 				await c.go_to(c.active)
+				_for = -1
 				await t.frames(6)
 				return
 			await drive_to(i, kind)
@@ -268,26 +292,33 @@ func drive_to(i: int, kind: String) -> void:
 	fast(true)
 	var from := c.sheet.next
 	var secs := 0.0
-	pilot = null
-	_way = []
-	while secs < 600.0:
+	var still := 0
+	# On the way to the same stop still, it keeps to its line, also in the middle of a junction.
+	if _for != i:
+		pilot = null
+		_way = []
+	_for = i
+	# So long that only a bus that is stuck takes longer: a detour of two kilometers has a lot of corners and lights.
+	var limit := 600.0
+	while secs < limit:
 		await t.get_tree().physics_frame
 		secs += 1.0 / 60.0
 		if c.trouble() != "" and secs > 1.0 and (b.speed == 0.0 or c.clear_of_corner()) or c.riders.asking != null:
 			break
 		if c.path.is_empty() or c.watch.lane == null:
 			# In the middle of a junction it goes on along its line.
-			if pilot == null or b.speed == 0.0 and secs > 60.0:
+			if pilot == null:
 				_give("forward", "back", 0.0)
 				continue
 		var now := c.path.map(func(g: Array) -> int: return TransitNet.key(g))
 		if pilot == null or not now.is_empty() and (now[0] not in _way or _way.slice(_way.find(now[0])) != now):
 			pilot = BusPilot.new(b, c.net.line(c.path))
 			_way = now
+			limit = maxf(limit, 600.0 + 0.25 * (pilot.cum[-1] - 1000.0))
 			var near := pilot.find(s.p)
 			var here := pilot.place(near)
 			if Vector2(here[0].x - s.p.x, here[0].z - s.p.z).length() < 12.0:
-				var over: float = (s.p - here[0]).dot(here[1].cross(Vector3.UP)) - BusRig.W - 0.30
+				var over: float = (s.p - here[0]).dot(here[1].cross(Vector3.UP)) - BusRig.W - 0.38
 				pilot.pull = [near - 27.0, near - 12.0, over, near + 2.0]
 			pilot.at = pilot.find(b.global_transform * Vector3(0, 0, float(b.rig.q.front)), 0.0, 400.0)
 		var stop := INF
@@ -313,6 +344,10 @@ func drive_to(i: int, kind: String) -> void:
 		if c.active.info.get("asking", false) and once("tsp"):
 			await shot("bu_%s_priority" % kind)
 			fast(true)
+		still = still + 1 if absf(b.speed) < 0.1 else 0
+		if still == 3600 and GameState.args.has("steps"):
+			print("      ! stands for a minute at %.0f, %.0f, %.1f beside its line" % [b.global_position.x, b.global_position.z, pilot.off])
+			_near(24.0)
 		if b.speed == 0.0 and absf(stop - pilot.at) < 8.0 and c.riders.at_stop(i):
 			break
 	if GameState.args.has("steps") and pilot:
@@ -320,7 +355,7 @@ func drive_to(i: int, kind: String) -> void:
 	for a: String in ["forward", "back", "left", "right", "jump"]:
 		Input.action_release(a)
 	fast(false)
-	t.ok(secs < 600.0, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left])
+	t.ok(secs < limit, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left])
 
 
 func _give(plus: String, minus: String, k: float) -> void:
@@ -382,16 +417,27 @@ func _crossing() -> bool:
 		return absf(a.dir.dot(-b.global_basis.z)) < 0.7 and -to.z > 6.0 and -to.z < 40.0 and absf(to.x) < 35.0 and a.v > 1.0)
 
 
+var _faced := 0.0
+var _for := -1                       # the stop it is on its way to
+var _let := 0.0                      # seconds it has stood waiting for a gap to pull out into
+
 ## The back of whoever is in front.
 func _ahead() -> float:
+	var met := false
 	var b := c.bus
 	var out := INF
 	# Over to one side only when nobody is beside it there.
 	var over: float = (b.global_basis.inverse() * (pilot.place(pilot.at + 9.0)[0] - b.global_position)).x
+	# From a stand it takes a while to get over, so it waits for a longer gap behind, and stands still until there is one.
+	var stands := b.speed < 0.3
+	var gap := (3.0 if _let < 45.0 else 1.5) if stands else 1.0
+	var beside := false
 	for a: Traffic.Car in game.main.traffic.cars:
 		var by := b.global_basis.inverse() * (a.pos - b.global_position)
-		if absf(over) > 0.9 and by.x * over > 0.0 and absf(by.x) < 5.0 and by.z > -b.half() - 3.0 and by.z < b.half() + 3.0 + a.v and (a.v > 0.5 or by.z < 2.0):
-			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + 1.0
+		if absf(over) > 0.7 and by.x * over > 0.0 and absf(by.x) < 5.0 and by.z > -b.half() - 3.0 and by.z < b.half() + 3.0 + a.v * gap and (a.v > 0.5 or by.z < 2.0):
+			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + (0.0 if stands else 1.0)
+			beside = true
+	_let = _let + 1.0 / 60.0 if beside and stands else (_let if stands else 0.0)
 	for a: Traffic.Car in game.main.traffic.cars:
 		var to := b.global_basis.inverse() * (a.pos - b.global_position)
 		var far := -to.z + b.rig.nose()
@@ -404,4 +450,19 @@ func _ahead() -> float:
 			var there: Vector3 = pilot.place(s)[0]
 			if Vector2(there.x - a.pos.x, there.z - a.pos.z).length() < 2.4 and s > pilot.at + 3.2:
 				out = minf(out, s - a.length * 0.5 - 3.0)
+		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0:
+			# Nose to nose while it swings round a corner, or somebody who turns across and is not out of the way yet: it
+			# stops, and lets the other go first.
+			out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5)
+			_faced += 1.0 / 60.0 if b.speed == 0.0 else 0.0
+			met = true
+		# Somebody on a way across who will be in front in a moment.
+		if not a.link.is_empty() and a.v > 1.0 and far > -2.0 and far < 26.0 and absf(a.dir.dot(-b.global_basis.z)) < 0.8:
+			for t_: float in [0.5, 1.0, 1.6]:
+				var p := b.global_basis.inverse() * (a.pos + a.dir * a.v * t_ - b.global_position)
+				var f := -p.z + b.rig.nose()
+				if absf(p.x) < 2.6 and f > 0.0 and f < 22.0:
+					out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + maxf(0.0, f - 4.0))
+	if not met:
+		_faced = maxf(0.0, _faced - 1.0 / 60.0)
 	return out

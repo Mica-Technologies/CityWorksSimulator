@@ -8,6 +8,8 @@ const UNIT := 4
 const CARRY := 2.0                   # seconds to pick somebody up
 const NEAR := 75.0
 const SLIM := Vector3(3.4, 1.5, 11.0)  # the least room it needs, where there is no better
+const HOSE := 61.0                    # the line across behind the cab
+const DEEP := 38.0                    # of it, what a fire may be from the door
 const NEAR_CAR := 42.0                # the crosslay has to get there, and round to the far side
 const WIRE_SAFE := 9.0               # metres from a wire on the ground
 
@@ -50,7 +52,7 @@ func _init() -> void:
 	home = "station_%d" % UNIT
 	channel = "Fire"
 	blurb = "Drive the engine, run the pump, and take the hose in."
-	pitch = "You drive and run Engine %d, out of Station %d. When the tones go, gear up and roll: the signals ahead turn green for you. Read the panel, find a hydrant that works, pull a line and put the fire out. Most calls are not fires, and those you have to get to the bottom of too." % [UNIT, UNIT]
+	pitch = "You drive and run Engine %d, out of Station %d. When the tones go, gear up and roll: the signals ahead turn green for you. Read the panel, find a hydrant that works, pull a line and put the fire out. Most calls aren't fires, and you have to get to the bottom of those too." % [UNIT, UNIT]
 	levels = ["Recruit", "Firefighter", "Driver-operator", "Lieutenant", "Captain"]
 	tools = ["Hands", "Irons", "Voltage detector", "Thermal camera"]
 	vehicle = "engine"
@@ -114,7 +116,7 @@ func outfit() -> void:
 ## Why the engine cannot leave: hose is out, or it is pumping.
 func _stuck() -> String:
 	if lines.values().any(func(l: EngineLine) -> bool: return l.out):
-		return "There is still hose on the ground."
+		return "There's still hose on the ground."
 	if truck.pump.engaged:
 		return "The pump is still engaged."
 	if info().get("fan", "") == "hand":
@@ -286,7 +288,7 @@ func _attack() -> void:
 		return
 	if _out("attack"):
 		if truck.pump.line_gate and truck.pump.psi > 5.0:
-			GameState.toast.emit("It is still charged. Shut Crosslay 1 at the panel first.", "warn")
+			GameState.toast.emit("It's still charged. Shut Crosslay 1 at the panel first.", "warn")
 			return
 		_line("attack").roll_up(true)
 		return
@@ -353,7 +355,7 @@ func _mask() -> void:
 		GameState.toast.emit("You need an air pack from the engine.", "warn")
 		return
 	pack.mask = not pack.mask
-	GameState.toast.emit("Mask on. You are on air." if pack.mask else "Mask off.", "info")
+	GameState.toast.emit("Mask on. You're on air." if pack.mask else "Mask off.", "info")
 
 
 func _worked(what: String) -> void:
@@ -433,7 +435,7 @@ func people() -> Array:
 		out.append([m.name_, "Your partner. " + ("With you" if m.order == "follow" else "Holding"), func() -> void: _tell(m)])
 		out.append([mates[1].name_, "At the pump. Can take the hydrant for you", func() -> void: command(mates[1], "hydrant")])
 	if not active.is_empty() and active.kind == "wires":
-		out.append(["Millrace Power", "Opens the line and tells you when it is dead", call_power])
+		out.append([Maps.agency("power", "The power company"), "Opens the line and tells you when it's dead", call_power])
 	return out
 
 
@@ -567,8 +569,7 @@ func go_to(j: Dictionary) -> void:
 	coat = true
 	if j.has("place"):
 		await game.visit(j.place, true)
-		if not _room_at(truck.global_position, -truck.global_basis.z):
-			_at_the_kerb(j.place.door())
+		_park(j.place)
 	else:
 		await game.reach(spot(j).name, spot(j).at, true)
 		# Short of it, with the engine between the traffic and the work.
@@ -599,6 +600,35 @@ func _behind(j: Dictionary) -> void:
 	_stand_at(_drop(last[0]), last[1])
 
 
+## How much hose it takes to get to the door from an engine that stands there.
+static func _to_door(at: Vector3, d: Vector3, door: Vector3) -> float:
+	var a := at - d * EngineTruck.PANEL + d.cross(Vector3.UP) * -1.55
+	return Vector2(a.x - door.x, a.z - door.z).length()
+
+
+## What the building takes of the hose from its door on, to the farthest fire there can be.
+func _inside(p: Premises.Place) -> float:
+	var l := _fires(p) if p.ready and p.fire.nav_ready() else []
+	return DEEP if l.is_empty() else _way_to(p, l[-1].pos)
+
+
+## The lot is fine when there is room on it and the hose gets to the fire from there. If not, the street is better
+## when it is nearer: some lots are a long way round from the door.
+func _park(p: Premises.Place) -> void:
+	var door := p.door()
+	var room := _room_at(truck.global_position, -truck.global_basis.z)
+	var now := _to_door(truck.global_position, -truck.global_basis.z, door)
+	if room and now + _inside(p) < HOSE - 3.0:
+		return
+	for r: float in [20.0, 35.0, 60.0, 90.0]:
+		var q: Array = game.kerbside(door, r, EngineTruck.ROOM)
+		if not q.is_empty():
+			if not room or _to_door(q[0], q[1], door) < now:
+				game.main.traffic.make_room(q[0], q[1], 7.0)
+				_stand_at(_drop(q[0]), q[1])
+			return
+
+
 func _stand_at(at: Vector3, d: Vector3) -> void:
 	truck.put(at, d)
 	game.player.global_position = _drop(at + d.cross(Vector3.UP) * 3.0) + Vector3(0, 0.05, 0)
@@ -617,8 +647,8 @@ func _room_at(at: Vector3, d: Vector3, size := EngineTruck.ROOM) -> bool:
 	return game.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
-## Stops in the street, as near to a place as there is room, but no nearer than `least`.
-func _at_the_kerb(door: Vector3, least := 0.0) -> void:
+## Stops in the street short of a place, facing it: as near as there is room, but no nearer than `least`.
+func _at_the_kerb(door: Vector3, least: float) -> void:
 	var t: Traffic = game.main.traffic
 	var spots := []
 	for id_ in t.net.lanes.size():
@@ -632,7 +662,7 @@ func _at_the_kerb(door: Vector3, least := 0.0) -> void:
 		while s < l.length - 8.0:
 			var a := Traffic.along(l.pts, l.cum, s)
 			var far_ := (a[0] as Vector3).distance_to(door)
-			if far_ < 90.0 and far_ >= least and (least == 0.0 or (door - (a[0] as Vector3)).dot(a[1]) > 0.0):
+			if far_ < 90.0 and far_ >= least and (door - (a[0] as Vector3)).dot(a[1]) > 0.0:
 				spots.append([far_, a[0], a[1]])
 			s += 4.0
 	spots.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
@@ -708,12 +738,19 @@ func _way_to(p: Premises.Place, at: Vector3) -> float:
 	return Crowd.path_length(way) if way.size() > 1 and Vector2(way[-1].x - at.x, way[-1].z - at.z).length() < 4.0 else INF
 
 
-func _light(p: Premises.Place) -> void:
-	var i := info()
+## Where a fire can start: the three places nearest the door, and none that the hose does not get to.
+func _fires(p: Premises.Place) -> Array:
 	var fw := p.fire
 	var l: Array = fw.hotspots.filter(func(h: Dictionary) -> bool: return h.class == "A" and h.pos.y < p.d.origin[1] + 3.4 and fw.sim.room_at(h.pos) >= 0)
 	l.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _way_to(p, a.pos) < _way_to(p, b.pos))
-	var h: Dictionary = l[0 if practice else _rng.randi() % mini(l.size(), 3)]
+	return l.slice(0, 1) + l.slice(1, 3).filter(func(h: Dictionary) -> bool: return _way_to(p, h.pos) < DEEP)
+
+
+func _light(p: Premises.Place) -> void:
+	var i := info()
+	var fw := p.fire
+	var l := _fires(p)
+	var h: Dictionary = l[0 if practice else _rng.randi() % l.size()]
 	i.origin = h.pos
 	i.room = fw.sim.room_at(h.pos)
 	i.rooms = _around(fw.sim, i.room)
@@ -1029,7 +1066,7 @@ func offer(c: Node, u: Usable) -> void:
 		return
 	var d: Variant = c.get("door")
 	if d is Door and d.has_meta("jammed") and not d.is_open:
-		u.act = func() -> void: GameState.toast.emit("It is jammed. Take the irons to it.", "warn")
+		u.act = func() -> void: GameState.toast.emit("It's jammed. Take the irons to it.", "warn")
 		u.hint = "Jammed" if Kit.tool != "keys" else ""
 		if Kit.tool == "keys":
 			u.act = Callable()
@@ -1301,7 +1338,7 @@ func call_power() -> void:
 		return
 	i.called = i.t
 	deed("called")
-	GameState.toast.emit("Millrace Power: \"We see it. Keep everybody back. We'll open the line and call you when it is dead.\"", "info")
+	GameState.toast.emit("%s: \"We see it. Keep everybody back. We'll open the line and call you when it is dead.\"" % Maps.agency("power", "The power company"), "info")
 
 
 # ---------------------------------------------------------------- every frame
@@ -1347,7 +1384,7 @@ func _work(delta: float) -> void:
 	if i.has("called") and i.get("live", false) and i.t - float(i.called) > (6.0 if GameState.automated else 45.0):
 		i.live = false
 		deed("dead")
-		GameState.toast.emit("Millrace Power: \"The line is open and grounded. It is dead. Thank you, Engine %d.\"" % UNIT, "good")
+		GameState.toast.emit("%s: \"The line is open and grounded. It is dead. Thank you, Engine %d.\"" % [Maps.agency("power", "The power company"), UNIT], "good")
 	if things.has("arc") and is_instance_valid(things.arc):
 		var spit: bool = i.get("live", false) and (fmod(i.t, 2.3) < 0.18)
 		(things.arc as OmniLight3D).light_energy = (0.8 if i.get("live", false) else 0.0) if GameState.reduce_flashing else (4.0 if spit else 0.0)
@@ -1574,7 +1611,7 @@ func checks() -> Array:
 			l.append(["Hose racked and hydrant shut", packed()])
 			return l
 		"false_alarm":
-			return [scene, ["Panel read", did("panel") > 0], ["Found what set it off", did("clue") > 0], ["No heat round it", i.get("rooms", []).all(func(ri: int) -> bool: return i.tic.has(ri))], ["Handed over at the panel", did("handed") > 0]]
+			return [scene, ["Panel read", did("panel") > 0], ["Found what set it off", did("clue") > 0], ["No heat around it", i.get("rooms", []).all(func(ri: int) -> bool: return i.tic.has(ri))], ["Handed over at the panel", did("handed") > 0]]
 		"pipe":
 			return [scene, ["Panel read", did("panel") > 0], ["Water found, and no fire with it", did("clue") > 0 and i.tic.has(i.get("room", -1))], ["Water shut off", sim() != null and i.get("planted", false) and sim().flowing_heads() == 0], ["Handed over at the panel", did("handed") > 0]]
 		"medical":
@@ -1608,7 +1645,7 @@ func wrongs() -> Array:
 		if i.has("water_at") and i.has("scene_at") and float(i.water_at) - float(i.scene_at) > 360.0:
 			l.append([5, "It took %d minutes to get water on the fire" % int((float(i.water_at) - float(i.scene_at)) / 60.0)])
 		if active.kind == "room_fire" and i.get("impaired", false) and did("valve_noted") == 0:
-			l.append([4, "The sprinkler valve was shut, and the report does not say so"])
+			l.append([4, "The sprinkler valve was shut, and the report doesn't say so"])
 		if did("hard") > 0:
 			l.append([3, "Too much pressure on the line"])
 	if active.kind != "medical" and i.has("drove") and not i.get("ran_hot", false):
@@ -1629,7 +1666,7 @@ func close(said: String) -> Dictionary:
 		r.true_cause = cause(i.cause)
 	var m := EngineMarks.sum(r)
 	if i.get("left_shut", false):
-		m.notes.append([0, "The sprinklers had been left shut before this run. That is why it got so big"])
+		m.notes.append([0, "The sprinklers had been left shut before this run. That's why it got so big"])
 	if did("rescued") > 0:
 		m.notes.append([0, "%d brought out alive" % did("rescued")])
 	return _book(said, m.total, m.stars, m.notes)

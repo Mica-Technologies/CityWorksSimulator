@@ -8,7 +8,7 @@ const STEP := 1.0 / 60.0
 
 var fails := 0
 var checks := 0
-var map_id := "merrimack"
+var map_id := GameState.map_id
 var world := {}
 var net: TransitNet
 
@@ -26,7 +26,7 @@ func _ready() -> void:
 		if a.begins_with("--map="):
 			map_id = a.trim_prefix("--map=")
 	var dir: String = Maps.find(map_id).dir
-	world = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("world.json")))
+	world = Streets.read(dir)
 	net = TransitNet.at(dir, world)
 	check(net != null, "the map has a bus network")
 	if net:
@@ -63,7 +63,7 @@ func _stops() -> void:
 		check((s.wait - s.p).dot(r) > 0.3, name_ + ": people wait on the sidewalk")
 		var l: Dictionary = world.lanes[ids[-1]]
 		var long := 0.0
-		var pts := TransitNet.points(l.p)
+		var pts := Streets.lane(world, ids[-1])
 		for i in pts.size() - 1:
 			long += pts[i].distance_to(pts[i + 1])
 		# Out of the junction on either side, with the whole bus.
@@ -132,7 +132,7 @@ func _plans() -> void:
 			var keys: Array = j.legs.map(func(g: Array) -> int: return TransitNet.key(g))
 			if j.has("shut"):
 				check(TransitNet.key(j.shut) not in keys, "the detour leaves out the closed street")
-				check(not keys.any(func(k: int) -> bool: return net.narrow.has(k)), "and keeps to streets a bus can turn in")
+				check(not keys.any(func(k: int) -> bool: return net.narrow.has(k)) and net.roomy(j.round), "and keeps to streets and corners a bus can turn in")
 				round_ = maxf(round_, c._cost(j.round))
 				for n: int in j.skips:
 					sheet.skip(n, n)

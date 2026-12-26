@@ -204,7 +204,7 @@ export function planMetro(ctx) {
 		for (let s = l.from; s < l.to; s += 5) if (l.kindAt(s) === 'box') { deep = Math.max(deep, l.land(s) - l.y(s)); high = Math.min(high, l.land(s) - l.y(s)); }
 		log(`${l.name}: ${((l.stations[l.stations.length - 1].s - l.stations[0].s) / 1000).toFixed(2)} km between the ends, ${l.stations.length} stations, ${l.stations.map((S) => `${S.name} ${(S.ways.length ? low(S.c) - S.y : 0).toFixed(0)}`).join(', ')}; ${high.toFixed(1)} to ${deep.toFixed(1)} m under the ground`);
 	}
-	return { finish: (out, chunks, size) => finish({ ...ctx, lines, holes, ways }, out, chunks, size) };
+	return { finish: (out, size) => finish({ ...ctx, lines, holes, ways }, out, size), opener: (size) => opener(holes, HALF, size) };
 }
 
 /** From a point to the middle of a street. */
@@ -403,9 +403,8 @@ const STONES = [0.33, 0.32, 0.30, 5, 0], TIE = [0.17, 0.13, 0.10, 0, 0];
 const rgb = (h) => [1, 3, 5].map((i) => ((parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2));
 const S_ = 0.52, T_ = 0.05;
 
-async function finish(ctx, OUT, chunks, size) {
-	const { M, lines, holes, HALF, log } = ctx, ink = new Ink(HALF, size);
-	cut(chunks, holes, HALF, size);
+async function finish(ctx, OUT, size) {
+	const { M, lines, HALF, log } = ctx, ink = new Ink(HALF, size);
 	const tracks = [];
 	for (const line of lines) { line.tracks = layTracks(line); tracks.push(...line.tracks); }
 	for (const line of lines) { shell(ink, line); for (const S of line.stations) station(ink, S, M, lines); }
@@ -863,8 +862,9 @@ function yard(ink, S, M) {
 }
 
 // ================================================================ openings in the ground
-/** Takes a convex piece out of the ground and the paving, as it is drawn and as it is walked on. */
-function cut(chunks, holes, HALF, size) {
+/** Takes convex pieces out of the ground and the paving, as they are drawn and as they are walked on: a function that does
+ * it to one square, once that square is finished. */
+function opener(holes, HALF, size) {
 	const by = new Map();
 	for (const h of holes) {
 		const c = h.reduce((a, p) => add(a, mul(p, 1 / h.length)), [0, 0]);
@@ -897,9 +897,9 @@ function cut(chunks, holes, HALF, size) {
 		for (const { ring, box } of list) parts = parts.flatMap((t) => { if (apart(t, box, ix, iz)) return [t]; const r = outside(t, ring, ix, iz); if (!r.hit) return [t]; hit = true; return r.out; });
 		return hit ? parts : null;
 	};
-	for (const [k, list] of by) {
-		const c = chunks.get(k);
-		if (!c) continue;
+	return (k, c) => {
+		const list = by.get(k);
+		if (!list) return;
 		for (const mat of ['ground', 'concrete', 'grass', 'asphalt']) {
 			const S = c.kit.s[mat];
 			if (!S) continue;
@@ -918,6 +918,6 @@ function cut(chunks, holes, HALF, size) {
 			for (const p of parts) for (let q = 1; q < p.length - 1; q++) out.push(...p[0], ...p[q], ...p[q + 1]);
 		}
 		c.faces = out;
-	}
+	};
 }
 void mix; void mph;

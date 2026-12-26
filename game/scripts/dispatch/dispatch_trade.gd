@@ -46,6 +46,7 @@ func _init() -> void:
 	pages = DispatchPages.new()
 	helper = DispatchCoach.new()
 	guide = [
+		["Stuck?", "Press {coach} and you'll be walked through a call: what to do next, and why. Press {coach} again to go it alone.\nEverything is on the console. Sit down at it with {use}, or press {tablet} to have it with you.\nThe quick keys: {desk_answer} answers the next call, {desk_emergency}, {desk_urgent} and {desk_routine} set how urgent it is, and {desk_send} sends the units you chose.\nNot sure who should go? Once you've said what it is, the right crews move to the top of the list, closest first."],
 		["The first minute", "A call can ring for %d seconds. Pick up, listen, and find out where it is: without that you can't send anybody. One or two questions change what you send. Don't ask them all while somebody waits. Aim to have a unit moving within a minute." % int(Incidents.ANSWER)],
 		["How urgent is it?", "Emergency: somebody is hurt or about to be. Fires, bad crashes, live wires. Aim for a unit on the road in 60 seconds. Urgent: it's dangerous or getting worse, but nobody is hurt. Dark signals, water in the street, no power, a stop sign down. 90 seconds. Routine: it can wait its turn. A street light, a pothole, missed trash. 150 seconds. Crews drive faster to an emergency, but don't call everything one."],
 		["Police and fire", "Crash: one police unit. Somebody hurt: an engine as well, for the medics on it. Fire alarm: an engine and a ladder. Building fire: two engines, a ladder, and police for the road. Wires down: an engine to keep people away, and a line crew."],
@@ -144,9 +145,11 @@ func _muster() -> void:
 				var s: SignalSite = game.signals.sites[(beat * 23 + 7) % game.signals.sites.size()]
 				beat += 1
 				board.add_unit(n, kind, c, s.at)
-			else:
+			elif Incidents.serves(kind):
 				board.add_unit(n, kind, c, at.call(homes.get(n, homes.get(kind, "headquarters"))))
 	for n: String in Incidents.CREWS:
+		if not Incidents.serves(Incidents.CREWS[n][0]):
+			continue
 		board.add_unit(n, Incidents.CREWS[n][0], "", at.call(Incidents.CREWS[n][1]))
 
 
@@ -184,12 +187,13 @@ func _follow(delta: float) -> void:
 ## Kinds of call that may come in now: one group of trades is as likely as another.
 func _pick() -> String:
 	if not game.storms.active.is_empty() and _rng.randf() < 0.5:
-		return ["wires", "feeder", "dark", "dark_feeder"][_rng.randi() % 4]
+		var l: Array = ["wires", "feeder", "dark", "dark_feeder"].filter(Incidents.fits)
+		return l[_rng.randi() % l.size()]
 	if _rng.randf() < 0.07:
 		return "none"
 	var groups := {}
 	for g: String in Incidents.GROUPS:
-		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4)
+		var can: Array = Incidents.GROUPS[g].filter(func(k: String) -> bool: return Incidents.fits(k) and (int(KINDS[k].level) <= level() or practice and _rng.randf() < 0.4))
 		if not can.is_empty():
 			groups[g] = can
 	var l: Array = groups.values()[_rng.randi() % groups.size()]
@@ -224,6 +228,8 @@ func ring_in(kind := "", tries := 0) -> Dictionary:
 		var sites: Array = game.signals.sites
 		if kind == "crash_train":
 			sites = sites.filter(func(s: SignalSite) -> bool: return not s.rail.is_empty())
+			if sites.is_empty():
+				return ring_in("flash")          # no railroad here
 		var s: SignalSite = sites[_rng.randi() % sites.size()]
 		return _new(kind, s.at, s.d.name, false)
 	# The first crew's own job says where it is. What the others do there is found close by.
@@ -256,6 +262,8 @@ func _address(p: Premises.Place) -> String:
 
 ## A real job of a trade, of one of these kinds: anywhere, or near a place, or in one building. Empty when there is none.
 func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null) -> Dictionary:
+	if not Maps.offers(trade):
+		return {}
 	var table: Dictionary = Jobs.KINDS if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
 	of = of.filter(func(k: String) -> bool: return table.has(k))
 	of.shuffle()
@@ -308,8 +316,9 @@ func _patch(at: Vector3, kind: String) -> Dictionary:
 		var q: Dictionary = t.net.lanes[i]
 		if q.turn or t.net.edges[int(q.e)].cls not in PavingTrade.LOCAL:
 			continue
-		# Far off by its first point alone: a lane is unpacked for good, and there are thousands in a city.
-		if Vector2(q.p[0] - at.x, q.p[2] - at.z).length() > float(t.net.edges[int(q.e)].len) + 90.0:
+		# Far off by where its street begins alone: a lane is unpacked for good, and there are thousands in a city.
+		var e: Dictionary = t.net.edges[int(q.e)]
+		if Vector2(e.pts[0] - at.x, e.pts[1] - at.z).length() > float(e.len) + 110.0:
 			continue
 		var l := t.lane(i)
 		if l.right >= 0 or l.length < 60.0 or not l.rail.is_empty() or l.pts[0].distance_to(at) > l.length + 60.0:

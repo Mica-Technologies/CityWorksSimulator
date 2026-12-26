@@ -21,6 +21,7 @@ const OWN := {
 const LABEL := ["text", "font_size", "pixel_size", "modulate", "outline_size", "outline_modulate", "billboard", "shaded", "double_sided", "alpha_cut", "no_depth_test", "horizontal_alignment", "vertical_alignment", "width", "autowrap_mode", "line_spacing", "visibility_range_end"]
 const LIGHT := ["light_color", "light_energy", "omni_range", "omni_attenuation", "spot_range", "spot_angle", "spot_attenuation"]
 const PAINT := ["dirt", "burn", "crush", "crush_dir", "crush_seed"]
+const LAIN := ["give", "sag", "flat_a", "flat_b", "flat_c", "flat_d"]     # and for trash that lies in a pile: see TrashPile
 ## What may be made on somebody else's word.
 const KINDS := ["PrimitiveMesh", "BaseMaterial3D", "Gradient", "GradientTexture1D", "GradientTexture2D", "NoiseTexture2D", "FastNoiseLite", "Curve", "CurveTexture"]
 const BIGGEST := 1024                # pixels across; a larger picture is left out
@@ -45,8 +46,13 @@ static func _name_all() -> void:
 	for kind: String in TrashRig._cache:
 		for k: String in TrashRig._cache[kind]:
 			_names[TrashRig._cache[kind][k]] = "@trash:%s:%s" % [kind, k]
+	for k: String in TowModels._c:
+		if TowModels._c[k] is Mesh:
+			_names[TowModels._c[k]] = "@tow:%s" % k
 	_names[Solid.material()] = "@solid:"
-	_names[TrashCrush.material()] = "@solid:"
+	# In a hopper it knows where the plates are, and there is one of it for the player's own truck. Others get the other.
+	_names[TrashCrush.material()] = "@pile:"
+	_names[TrashPile.material()] = "@pile:"
 	_names[Solid.glass()] = "@glass:"
 	_names[Mats.grain()] = "@grain:"
 	_names[Crashes.soft()] = "@soft:"
@@ -61,7 +67,9 @@ static func by_name(n: String) -> Resource:
 		"@radio": return RadioArt.mat(k)
 		"@rig": return RigModels.mesh(k) if k in ["mill", "broom", "tack", "paver", "roller", "dump", "dump_up", "kettle", "plate"] else null
 		"@trash": return TrashRig.parts(k.get_slice(":", 0)).get(k.get_slice(":", 1)) if TrashModels.SPEC.has(k.get_slice(":", 0)) else null
+		"@tow": return TowModels.named(k)
 		"@solid": return Solid.material()
+		"@pile": return TrashPile.material()
 		"@glass": return Solid.glass()
 		"@grain": return Mats.grain()
 		"@soft": return Crashes.soft()
@@ -122,7 +130,9 @@ static func own(n: Node) -> String:
 
 func _state(n: Node3D) -> Array:
 	if n is HoseLine:
-		return ["hose", n.drawn, n._mat.albedo_color] if n.drawn.size() > 1 else []
+		return ["hose", n.drawn, n._mat.albedo_color, HoseLine.RADIUS] if n.drawn.size() > 1 else []
+	if n.has_meta("hose"):
+		return ["hose"] + n.get_meta("hose")
 	if n is GPUParticles3D:
 		return ["fx", n.get_meta("fx"), n.emitting, snappedf(n.amount_ratio, 0.1)] if n.has_meta("fx") else []
 	var c := own(n)
@@ -144,6 +154,11 @@ func _state(n: Node3D) -> Array:
 			var v: Variant = n.get_instance_shader_parameter(p)
 			if v != null:
 				paint[p] = v
+		if n.material_override is ShaderMaterial and (n.material_override == TrashPile.material() or n.material_override == TrashCrush.material()):
+			for p: String in LAIN:
+				var v: Variant = n.get_instance_shader_parameter(p)
+				if v is Vector4 and v != Vector4.ZERO or v is float:
+					paint[p] = v.snappedf(0.01) if v is Vector4 else v
 		return ["mesh", key(n.mesh), key(n.material_override), over, paint, n.cast_shadow, n.visibility_range_end]
 	if n is MultiMeshInstance3D:
 		var m: MultiMesh = n.multimesh

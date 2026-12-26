@@ -57,9 +57,15 @@ func in_road() -> Array:
 
 func _more() -> void:
 	var busy: float = Traffic.DEMAND[int(hour) % 24]
-	if list.size() >= int(MOST * clampf(busy, 0.1, 1.0)):
+	# Each place has its own share, or the busiest one would take them all.
+	var place := signals.focus
+	var count := list.size()
+	if not signals.foci.list.is_empty():
+		place = signals.foci.any(signals.focus, Vector3.FORWARD, _rng.randf())[0]
+		count = list.filter(func(w: Walker) -> bool: return w.node.position.distance_to(place) < RANGE * 2.0).size()
+	if count >= int(MOST * clampf(busy, 0.1, 1.0)):
 		return
-	var near := signals.awake.filter(func(s: SignalSite) -> bool: return s.at.distance_to(signals.focus) < RANGE and not s.d.crosswalks.is_empty())
+	var near := signals.awake.filter(func(s: SignalSite) -> bool: return s.at.distance_to(place) < RANGE and not s.d.crosswalks.is_empty())
 	if near.is_empty():
 		return
 	var s: SignalSite = near[_rng.randi() % near.size()]
@@ -67,9 +73,45 @@ func _more() -> void:
 		return
 	var w := Walker.new()
 	w.site = s
+	Streets.walks(world.net, s.d)
+	# Where a sidewalk is closed they come another way: over the street at the corner.
+	for i in 6:
+		if not _draw_up(w):
+			return
+		if not _shut(w):
+			break
+		if i == 5:
+			return
+	_set_out(w)
+
+
+## Whether the way leads over a sidewalk that is closed.
+func _shut(w: Walker) -> bool:
+	if traffic == null or traffic.walks.is_empty():
+		return false
+	for k in w.pts.size() - 1:
+		if k != w.cross and _over(w.pts[k], w.pts[k + 1]) < 1e6:
+			return true
+	return false
+
+
+## How far along from one place to another a closed sidewalk begins, or a great many.
+func _over(from: Vector3, to: Vector3) -> float:
+	var out := 1e9
+	for q: Array in traffic.walks.values():
+		var c := Geometry2D.get_closest_points_between_segments(Vector2(from.x, from.z), Vector2(to.x, to.z), Vector2(q[0].x, q[0].z), Vector2(q[1].x, q[1].z))
+		if c[0].distance_to(c[1]) < float(q[2]):
+			out = minf(out, minf(Vector2(from.x, from.z).distance_to(Vector2(q[0].x, q[0].z)), Vector2(from.x, from.z).distance_to(Vector2(q[1].x, q[1].z))))
+	return out
+
+
+## Chooses which way somebody goes at this junction. False where there is none.
+func _draw_up(w: Walker) -> bool:
+	var s := w.site
+	w.cross = -1
 	var ways: Array = s.d.crosswalks.filter(func(c: Dictionary) -> bool: return not c.on[0].is_empty() and not c.on[1].is_empty())
 	if ways.is_empty():
-		return
+		return false
 	w.way = ways[_rng.randi() % ways.size()]
 	var over := _rng.randf() < 0.6
 	var end := _rng.randi() % 2
@@ -79,7 +121,7 @@ func _more() -> void:
 	var j := _rng.randi() % there.size()
 	if not over:
 		if here.size() < 2:
-			return
+			return false
 		j = 1 - i
 	var line: Array[Vector3] = []
 	for q: Array in here[i]:
@@ -95,8 +137,13 @@ func _more() -> void:
 		line.append(Vector3(q[0], q[1], q[2]))
 	w.pace = _rng.randf_range(1.15, 1.6)
 	_place(w, line)
+	return true
+
+
+func _set_out(w: Walker) -> void:
 	# They come from the end that is farther off.
-	if w.pts[0].distance_to(signals.focus) < w.pts[-1].distance_to(signals.focus):
+	var who := signals.foci.nearest(w.site.at, signals.focus)
+	if w.pts[0].distance_to(who) < w.pts[-1].distance_to(who):
 		_turn(w)
 	w.seed_ = _rng.randi() % 1000000
 	w.node = Human.make(w.seed_)
@@ -135,6 +182,13 @@ func group(s: SignalSite, k: int, n: int, end: int) -> int:
 
 func _v(a: Array) -> Vector3:
 	return Vector3(a[0], a[1], a[2])
+
+
+## Turns round where they stand.
+func _back(w: Walker) -> void:
+	var at := w.k
+	_turn(w)
+	w.k = clampi(w.pts.size() - at, 1, w.pts.size() - 1)
 
 
 ## The same way from the other end.
@@ -270,16 +324,23 @@ func _go(w: Walker, delta: float) -> bool:
 		w.k += 1
 		if w.k >= w.pts.size():
 			# Out of sight they are gone. In sight they think again and go back.
-			if w.pts[-1].distance_to(signals.focus) > 75.0:
+			if signals.foci.gap(w.pts[-1], signals.focus) > 75.0:
 				return false
 			_turn(w)
-		return w.node.position.distance_to(signals.focus) < RANGE * 2.0
+		return signals.foci.gap(w.node.position, signals.focus) < RANGE * 2.0
+	if w.stage == 0 and traffic != null and not traffic.walks.is_empty() and _over(w.node.position, goal) < 4.0 and _over(w.node.position, w.node.position) > 1e6:
+		# Barricades have gone up ahead: back to the corner.
+		_back(w)
+		return true
 	var f := to / far
 	var v := w.pace * (1.15 if w.stage == 2 else 1.0)
 	w.node.position += f * minf(far, v * delta)
 	w.node.position.y = lerpf(w.node.position.y, world.ground(w.node.position, goal.y, goal.y + 1.6), minf(1.0, delta * 12.0))
 	w.node.basis = w.node.basis.slerp(Basis.looking_at(f, Vector3.UP), minf(1.0, delta * 8.0)).orthonormalized()
-	w.node.walk(v, delta)
+	# Somebody else sees those round them, and moves their arms and legs there.
+	w.node.visible = w.node.position.distance_squared_to(signals.focus) < 4.0 * RANGE * RANGE
+	if w.node.visible:
+		w.node.walk(v, delta)
 	return true
 
 

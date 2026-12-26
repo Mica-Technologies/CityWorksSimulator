@@ -63,7 +63,7 @@ func _defects(v: VBoxContainer) -> void:
 	var b := w._scroll(v)
 	b.add_child(UI.label("Defect card, bus %d" % c.bus.fleet, 24, UI.TEXT, true))
 	if c.active.is_empty() or c.active.kind not in BusTrade.PRETRIP:
-		b.add_child(w._words("This bus had its walk-around this morning. There is nothing to write." if not c.active.is_empty() else "Take a trip or an inspection first.", 18))
+		b.add_child(w._words("This bus had its walk-around this morning. There's nothing to write." if not c.active.is_empty() else "Take a trip or an inspection first.", 18))
 		return
 	var i: Dictionary = c.active.info
 	if i.get("handed", false):

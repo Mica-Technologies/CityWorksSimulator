@@ -93,14 +93,15 @@ static func _arch(z: float, r: float, y0: float, z0: float, z1: float, top: floa
 	return out
 
 
-static func _mirrors(s: Solid, w: float, z: float, y: float) -> void:
+## The arms go to the pillar beside the windshield: its foot is at `z` less 0.13, and it leans back by `lean` on the way up.
+static func _mirrors(s: Solid, w: float, z: float, y: float, lean: float) -> void:
 	for k: float in [-1.0, 1.0]:
 		var x := k * (w + 0.26)
-		s.tube([Vector3(k * w, y + 0.36, z + 0.22), Vector3(x, y + 0.40, z), Vector3(x, y - 0.42, z), Vector3(k * w, y - 0.38, z + 0.22)], 0.014, "trim", 8)
+		s.tube([Vector3(k * (w - 0.065), y + 0.36, z - 0.13 + lean * 0.85), Vector3(x, y + 0.40, z), Vector3(x, y - 0.42, z), Vector3(k * (w - 0.03), y - 0.38, z - 0.11)], 0.014, "trim", 8)
 		s.box(Vector3(x, y + 0.08, z), Vector3(0.105, 0.215, 0.045), "trim", 0.035)
-		s.box(Vector3(x, y + 0.08, z + 0.046), Vector3(0.088, 0.195, 0.003), "chrome", 0.002)
+		s.box(Vector3(x, y + 0.08, z + 0.046), Vector3(0.088, 0.195, 0.003), "mirror", 0.002)
 		s.box(Vector3(x, y - 0.25, z), Vector3(0.10, 0.085, 0.045), "trim", 0.035)
-		s.box(Vector3(x, y - 0.25, z + 0.046), Vector3(0.083, 0.068, 0.003), "chrome", 0.002)
+		s.box(Vector3(x, y - 0.25, z + 0.046), Vector3(0.083, 0.068, 0.003), "mirror", 0.002)
 
 
 static func _seat(s: Solid, x: float, y: float, z: float) -> void:
@@ -108,7 +109,7 @@ static func _seat(s: Solid, x: float, y: float, z: float) -> void:
 	s.box(Vector3(x, y, z), Vector3(0.25, 0.075, 0.25), "seat", 0.06, 3)
 	s.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(x, y + 0.42, z + 0.27)), Vector3(0.24, 0.37, 0.06), "seat", 0.055, 3)
 	s.box(Transform3D(Basis(Vector3.RIGHT, 0.14), Vector3(x, y + 0.85, z + 0.335)), Vector3(0.13, 0.08, 0.045), "seat", 0.04, 2)
-	s.box(Vector3(x - 0.02, y + 0.42, z + 0.19), Vector3(0.022, 0.40, 0.006), "#8a1a16:0.8", 0.0)
+	s.box(Vector3(x - 0.02, y + 0.42, z + 0.19), Vector3(0.022, 0.40, 0.006), "#2b2c2f:0.8", 0.0)
 
 
 ## The cabs. Returns the paint of the outside, the glass and the inside.
@@ -127,34 +128,35 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 	var roof := 2.86 if low else 2.66
 	var lean := 0.17 if low else 0.24
 	var ax: float = p.axles[0]
+	var post := f + (1.36 if low else 1.17)      # behind the driver's shoulder, not beside their eyes
+	var back := f + (1.50 if low else 1.42)      # and what is behind it: glass in a low cab, the wall in the other
 	# Sides: the door and the panel round the wheel, then pillars and rails over them.
 	for k: float in [-1.0, 1.0]:
 		var line := _arch(ax, 0.63, sill, f + 0.02, b, belt) if low else PackedVector2Array([Vector2(f, sill), Vector2(f, belt), Vector2(b, belt), Vector2(b, sill)])
 		s.plate(line, k * (w - 0.05), k * w, paint)
 		s.box(Vector3(k * (w - 0.025), belt, (f + b) / 2.0), Vector3(0.028, 0.022, (b - f) / 2.0 - 0.01), "trim", 0.01)
 		var top := w - 0.07
-		for q: Array in [[f + 0.03, f + 0.03 + lean, 0.055], [f + (0.98 if low else 0.95), f + (1.00 if low else 0.96), 0.045], [b - 0.05, b - 0.05, 0.05]]:
+		for q: Array in [[f + 0.03, f + 0.03 + lean, 0.055], [post, post + 0.01, 0.045], [b - 0.05, b - 0.05, 0.05]]:
 			s.tube([Vector3(k * (w - 0.03), belt, q[0]), Vector3(k * top, roof - 0.10, q[1])], q[2], paint, 10)
-		if low:
-			s.span(Vector3(k * (w - 0.055), belt, f + 1.03), Vector3(k * (w - 0.01), roof - 0.1, f + 1.18), paint, 0.01)
+		s.span(Vector3(k * (w - 0.055), belt, post + 0.02), Vector3(k * (w - 0.05), roof - 0.1, back), paint, 0.0)
 		s.box(Vector3(k * (top - 0.005), roof - 0.10, (f + lean + b) / 2.0), Vector3(0.05, 0.05, (b - f - lean) / 2.0), paint, 0.03)
 		# Side glass.
 		g.use("screen")
 		var gx := k * (w - 0.045)
 		var tx := k * (top - 0.02)
-		g.quad(Vector3(gx, belt, f + 0.05), Vector3(gx, belt, f + 0.96), Vector3(tx, roof - 0.12, f + 0.96), Vector3(tx, roof - 0.12, f + 0.05 + lean), Vector3.RIGHT * k)
+		g.quad(Vector3(gx, belt, f + 0.05), Vector3(gx, belt, post), Vector3(tx, roof - 0.12, post), Vector3(tx, roof - 0.12, f + 0.05 + lean), Vector3.RIGHT * k)
 		if low:
-			g.quad(Vector3(gx, belt, f + 1.18), Vector3(gx, belt, b - 0.08), Vector3(tx, roof - 0.12, b - 0.08), Vector3(tx, roof - 0.12, f + 1.18), Vector3.RIGHT * k)
+			g.quad(Vector3(gx, belt, back), Vector3(gx, belt, b - 0.08), Vector3(tx, roof - 0.12, b - 0.08), Vector3(tx, roof - 0.12, back), Vector3.RIGHT * k)
 		# Door seams, handle, grab rail and the low step.
 		var d0 := f + 0.10
-		var d1 := f + (1.02 if low else 1.0)
+		var d1 := post + 0.03
 		for z: float in [d0, d1]:
 			s.span(Vector3(k * w - k * 0.002, sill + (0.55 if low else 0.05), z - 0.006), Vector3(k * w + k * 0.0015, belt - 0.02, z + 0.006), "#0a0a0b:0.9", 0.0)
 		s.box(Vector3(k * (w + 0.012), belt - 0.17, d1 - 0.13), Vector3(0.012, 0.020, 0.075), "trim", 0.008)
 		s.tube([Vector3(k * w, belt - 0.42, d1 + 0.08), Vector3(k * (w + 0.06), belt - 0.38, d1 + 0.08), Vector3(k * (w + 0.06), roof - 0.36, d1 + 0.08), Vector3(k * (w - 0.03), roof - 0.32, d1 + 0.08)], 0.014, "chrome", 8)
-		s.span(Vector3(k * (w - 0.24), 0.36, d0 + (0.80 if low else 0.1)), Vector3(k * (w + 0.02), 0.42, d1 + 0.12), "steel", 0.01)
+		s.span(Vector3(k * (w - 0.24), 0.36, d0 + (0.80 if low else 0.1)), Vector3(k * (w + 0.02), 0.42, f + 1.13), "steel", 0.01)
 		if not low:
-			s.span(Vector3(k * (w - 0.24), 0.66, d0 + 0.1), Vector3(k * (w + 0.02), 0.72, d1), "steel", 0.01)
+			s.span(Vector3(k * (w - 0.24), 0.66, d0 + 0.1), Vector3(k * (w + 0.02), 0.72, f + 1.0), "steel", 0.01)
 			s.span(Vector3(k * 0.62, 0.36, d0 + 0.2), Vector3(k * 0.66, 1.0, d0 + 0.28), "frame", 0.01)
 	# Roof with a drip edge, five marker lamps and an air horn.
 	s.box(Vector3(0, roof - 0.045, (f + lean + b) / 2.0 - 0.02), Vector3(w - 0.05, 0.065, (b - f - lean) / 2.0 + 0.04), paint, 0.055, 2)
@@ -209,7 +211,7 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 			s.rod(Vector3(k * 0.80, 1.02, -l + 0.16), Vector3(k * 0.80, 1.02, -l + 0.02), 0.125, "chrome", 20)
 		s.box(Vector3(0, 0.62, -l - 0.06), Vector3(1.10, 0.14, 0.05), "worn", 0.02)
 		s.turned(Vector3(-0.83, 1.30, -l + 0.95), Vector3.UP, [Vector2(0.0, 0.26), Vector2(0.13, 0.25), Vector2(0.15, 0.20), Vector2(0.13, 0.15), Vector2(0.13, -0.16), Vector2(0.0, -0.18)], "chrome", 20)
-	_mirrors(s, w, f + 0.16, belt + 0.42)
+	_mirrors(s, w, f + 0.16, belt + 0.42, lean)
 	# Inside: floor, dash, wheel, seats, liners.
 	var side := 1.0 if p.type == "side" else -1.0     # where the driver sits
 	var sx := side * (0.58 if low else 0.50)
@@ -220,25 +222,42 @@ static func cab(p: Dictionary) -> Array[ArrayMesh]:
 	i.box(Vector3(0, belt - 0.30, f + 0.26), Vector3(w - 0.07, 0.17, 0.20), "dash", 0.06, 2)
 	i.box(Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(sx, belt - 0.11, f + 0.40)), Vector3(0.24, 0.10, 0.05), "dash", 0.03)
 	i.box(Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(sx, belt - 0.079, f + 0.454)), Vector3(0.205, 0.072, 0.004), "screen", 0.0)
-	i.tube([Vector3(sx, fl + 0.05, f + 0.30), Vector3(sx, belt - 0.16, f + 0.60)], 0.035, "trim", 10)
+	i.tube([Vector3(sx, fl + 0.05, f + 0.30), Vector3(sx, belt - 0.085, f + 0.595)], 0.035, "trim", 10)
 	_seat(i, sx, fl + 0.40, f + 1.12)
 	_seat(i, -sx, fl + 0.40, f + 1.12)
 	for k: float in [-1.0, 1.0]:
-		i.box(Vector3(k * (w - 0.075), (fl + belt) / 2.0 + 0.02, (f + b) / 2.0 - 0.45), Vector3(0.022, (belt - fl) / 2.0 - 0.06, 0.42), "dash", 0.015)
+		i.box(Vector3(k * (w - 0.075), (fl + belt) / 2.0 + 0.02, (f + b) / 2.0), Vector3(0.022, (belt - fl) / 2.0 - 0.01, (b - f) / 2.0 - 0.07), "dash", 0.015)
 		i.box(Vector3(k * (w - 0.12), fl + 0.36, (f + b) / 2.0 - 0.40), Vector3(0.035, 0.03, 0.24), "seat", 0.02)
 		i.tube([Vector3(k * (w - 0.075), belt + 0.02, f + 0.08), Vector3(k * (w - 0.14), roof - 0.14, f + 0.08 + lean)], 0.05, "liner", 8)
-		i.span(Vector3(k * (w - 0.12), belt, f + 0.96), Vector3(k * (w - 0.07), roof - 0.14, f + 1.20), "liner", 0.01)
+		i.span(Vector3(k * (w - 0.12), belt, post - 0.02), Vector3(k * (w - 0.07), roof - 0.14, back), "liner", 0.01)
 	i.span(Vector3(-w + 0.10, roof - 0.15, f + lean), Vector3(w - 0.10, roof - 0.115, b - 0.05), "liner", 0.01)
-	i.span(Vector3(-w + 0.06, fl, b - 0.075), Vector3(w - 0.06, belt + 0.16, b - 0.06), "liner", 0.0)
+	i.span(Vector3(-w + 0.06, fl, b - 0.075), Vector3(w - 0.06, belt + 0.205, b - 0.06), "liner", 0.0)
+	i.span(Vector3(-0.45, belt + 0.615, b - 0.075), Vector3(0.45, roof - 0.12, b - 0.062), "liner", 0.0)
 	for k: float in [-1.0, 1.0]:
-		i.span(Vector3(k * 0.45, belt + 0.16, b - 0.075), Vector3(k * (w - 0.08), roof - 0.12, b - 0.062), "liner", 0.0)
-	i.box(Vector3(sx + 0.02, roof - 0.20, f + lean + 0.10), Vector3(0.27, 0.055, 0.008), "seat", 0.006)
+		i.span(Vector3(k * 0.45, belt + 0.20, b - 0.075), Vector3(k * (w - 0.08), roof - 0.12, b - 0.062), "liner", 0.0)
+	i.box(Transform3D(Basis(Vector3.RIGHT, 0.12), Vector3(sx + 0.02, roof - 0.168, f + lean + 0.15)), Vector3(0.27, 0.008, 0.075), "seat", 0.006)
 	# The machine's box beside the driver.
 	var cx := sx - side * 0.42
 	i.box(Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(cx, belt - 0.22, f + 0.66)), Vector3(0.135, 0.075, 0.20), "trim", 0.03)
 	i.box(Vector3(cx, belt - 0.42, f + 0.70), Vector3(0.05, 0.16, 0.06), "trim", 0.02)
 	i.box(Transform3D(Basis(Vector3.UP, side * 0.25) * Basis(Vector3.RIGHT, -0.10), Vector3(sx - side * 0.40, belt + 0.10, f + 0.36)), Vector3(0.155, 0.105, 0.018), "trim", 0.014)
+	if p.type in ["rear", "side", "front"]:
+		# What the packer says, by the pillar.
+		var on := readout(p)
+		i.box(on, Vector3(0.115, 0.075, 0.012), "trim", 0.010)
+		i.box(on.translated_local(Vector3(0, 0, 0.0125)), Vector3(0.106, 0.066, 0.001), "screen", 0.0)
+		i.rod(on.origin + Vector3(0, -0.06, -0.01), on.origin + Vector3(0, -0.30, -0.04), 0.012, "trim", 8)
 	return [s.mesh(), g.mesh(Solid.glass()), i.mesh()]
+
+
+## The small screen that says how the machine stands: a garbage truck has it by the pillar, for its camera has the
+## screen in the middle; on the others it is that one.
+static func readout(p: Dictionary) -> Transform3D:
+	var q := places(p)
+	var side: float = q.side
+	if p.type in ["rear", "side", "front"]:
+		return Transform3D(Basis(Vector3.UP, -side * 0.35) * Basis(Vector3.RIGHT, -0.25), Vector3((q.rim as Vector3).x + side * 0.345, float(q.belt) + 0.10, float(q.front) + 0.40))
+	return Transform3D(Basis(Vector3.UP, side * 0.25) * Basis(Vector3.RIGHT, -0.10), q.screen)
 
 
 ## Where the driver's eyes, the steering wheel, the control box and the screen are.
@@ -248,7 +267,7 @@ static func places(p: Dictionary) -> Dictionary:
 	var side := 1.0 if p.type == "side" else -1.0
 	var sx := side * (0.58 if low else 0.50)
 	var belt := 1.78 if low else 1.72
-	return {"eye": Vector3(sx, (2.30 if low else 2.27), f + 1.05), "rim": Vector3(sx, belt - 0.17, f + 0.66), "box": Vector3(sx - side * 0.42, belt - 0.14, f + 0.66), "screen": Vector3(sx - side * 0.40, belt + 0.10, f + 0.36), "side": side, "front": f, "belt": belt, "w": 1.16 if low else 1.02, "dash": Vector3(sx, belt - 0.077, f + 0.4565)}
+	return {"eye": Vector3(sx, (2.30 if low else 2.13), f + 1.05), "rim": Vector3(sx, belt - 0.075, f + 0.61), "box": Vector3(sx - side * 0.42, belt - 0.14, f + 0.66), "screen": Vector3(sx - side * 0.40, belt + 0.10, f + 0.36), "side": side, "front": f, "belt": belt, "w": 1.16 if low else 1.02, "dash": Vector3(sx, belt - 0.077, f + 0.4565)}
 
 
 static func steering() -> ArrayMesh:
@@ -575,7 +594,7 @@ static func window_at(p: Dictionary) -> Rect2:
 	if p.type == "rear":
 		var k: float = rear(p).k
 		return Rect2(float(p.body[1]) + 0.12 * k, float(p.floor) - 0.36 * k, 0.98 * k, 1.10 * k)
-	var z0 := -2.62 if p.type == "side" else -2.86
+	var z0 := hopper_front(p)
 	var z1: float = float(p.body[0]) + 0.04
 	var a := lerpf(z0 + 0.05, z1 - 0.05, 2.0 / 3.0) + 0.07
 	return Rect2(a, float(p.floor) + 0.22, z1 - 0.12 - a, 0.95)
@@ -605,8 +624,21 @@ static func ram(p: Dictionary) -> ArrayMesh:
 	s.box(Vector3(0, 0.05, -0.06), Vector3(w, 0.05, 0.07), "yellow", 0.015)
 	for e in 4:
 		s.box(Vector3(-w + 0.25 + e * (2.0 * w - 0.5) / 3.0, h / 2.0, 0.012), Vector3(0.05, h / 2.0 - 0.08, 0.016), "steel", 0.008)
-	s.span(Vector3(-w, h - 0.02, -1.30), Vector3(w, h + 0.02, -0.05), "worn", 0.0)
 	return s.mesh()
+
+
+## The cover that is drawn out behind that plate, from the hopper's front wall: a metre of it, from z = 0 toward -Z,
+## to be made as long as the plate has gone. Nothing stiff fits there, for the driver sits on the other side of the wall.
+static func cover(p: Dictionary) -> ArrayMesh:
+	var s := Solid.new()
+	var w := float(p.w) - 0.10
+	s.span(Vector3(-w, 1.03, -1.0), Vector3(w, 1.07, 0.0), "worn", 0.0)
+	return s.mesh()
+
+
+## Where the hopper of a side or front loader begins.
+static func hopper_front(p: Dictionary) -> float:
+	return -2.62 if p.type == "side" else -2.86
 
 
 static func back_door(p: Dictionary) -> ArrayMesh:
@@ -707,7 +739,7 @@ static func hull(p: Dictionary) -> ArrayMesh:
 				s.tube([Vector3(k * (w - 0.24), t - 0.02, z0), Vector3(k * (w - 0.24), t + 0.02, z0 + 0.2), Vector3(k * (w - 0.24), t + 0.02, z1 - 0.1)], 0.020, "hose", 8)
 				s.box(Vector3(k * (w - 0.26), t - 0.03, z1 - 0.06), Vector3(0.10, 0.09, 0.07), "frame", 0.02)
 		"side":
-			hopper_box(s, p, -2.62, z0 + 0.04, 3.05)
+			hopper_box(s, p, hopper_front(p), z0 + 0.04, 3.05)
 			s.sheet([Vector2(z0 - 0.02, 3.05), Vector2(z0 + 0.06, t - 0.03)], -w + 0.05, w - 0.05, 0.03, p.colour)
 			# The arm's own frame, under the hopper.
 			for z: float in [-1.95, -1.35]:
@@ -715,7 +747,7 @@ static func hull(p: Dictionary) -> ArrayMesh:
 			s.span(Vector3(0.30, 0.60, -1.78), Vector3(1.16, 0.84, -1.52), "yellow", 0.02)
 			s.span(Vector3(-1.16, 1.24, -2.86), Vector3(-0.55, 2.10, -2.66), "trim", 0.03)
 		"front":
-			hopper_box(s, p, -2.86, z0 + 0.04, 3.30)
+			hopper_box(s, p, hopper_front(p), z0 + 0.04, 3.30)
 			s.sheet([Vector2(z0 - 0.02, 3.30), Vector2(z0 + 0.10, t - 0.03)], -w + 0.05, w - 0.05, 0.03, p.colour)
 			# A shield over the cab for what misses, and the arms' bearings.
 			s.sheet([Vector2(-2.86, 3.30), Vector2(-3.02, 3.02), Vector2(-3.6, 2.98)], -w + 0.10, w - 0.10, 0.02, p.colour)

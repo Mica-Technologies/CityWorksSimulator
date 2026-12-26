@@ -4,7 +4,10 @@ extends RefCounted
 
 const INCH := 0.0254
 const GREEN := Color(0.0, 0.29, 0.16)
+const BARE := Color(0.60, 0.62, 0.63)       # the aluminium of the back
 static var _mats := {}
+static var _plates := {}
+static var _sheet: ShaderMaterial
 
 
 static func paint(c: Color) -> StandardMaterial3D:
@@ -20,26 +23,54 @@ static func paint(c: Color) -> StandardMaterial3D:
 	return _mats[c]
 
 
-## A plate w x h metres in the XY plane, facing +Z, with a border.
+## A plate w x h metres in the XY plane, facing +Z, with a border. It is one mesh: the border, the face inside it, and
+## the bare aluminium of the edges and the back, unless both sides are lettered.
 static func plate(root: Node3D, w: float, h: float, face: Color, border := Color.TRANSPARENT, z := 0.0, both := false) -> void:
 	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = Vector3(w, h, 0.004)
-	mi.mesh = b
+	mi.mesh = _plate(w, h, face, border, both)
 	mi.position.z = z
-	mi.material_override = paint(border if border.a > 0.0 else face)
+	mi.material_override = _sheeting()
 	mi.visibility_range_end = 260.0
 	root.add_child(mi)
-	if border.a > 0.0:
-		for s: float in ([1.0, -1.0] if both else [1.0]):
-			var q := MeshInstance3D.new()
-			var m := BoxMesh.new()
-			m.size = Vector3(w - 0.022, h - 0.022, 0.001)
-			q.mesh = m
-			q.position.z = z + s * 0.0024
-			q.material_override = paint(face)
-			q.visibility_range_end = 200.0
-			root.add_child(q)
+
+
+static func _sheeting() -> ShaderMaterial:
+	if _sheet == null:
+		_sheet = ShaderMaterial.new()
+		_sheet.shader = load("res://shaders/sign.gdshader")
+	return _sheet
+
+
+static func _plate(w: float, h: float, face: Color, border: Color, both: bool) -> ArrayMesh:
+	var key := [w, h, face, border, both]
+	if _plates.has(key):
+		return _plates[key]
+	var t := SurfaceTool.new()
+	t.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rect := func(c: Color, n: Vector3, a: Vector3, b: Vector3, d: Vector3, e: Vector3) -> void:
+		t.set_color(c)
+		t.set_normal(n)
+		for p: Vector3 in [a, b, d, a, d, e]:
+			t.add_vertex(p)
+	var x := w / 2.0
+	var y := h / 2.0
+	var k := 0.002
+	for s: float in [1.0, -1.0]:
+		var bare := s < 0.0 and not both
+		var n := Vector3(0, 0, s)
+		if bare or border.a <= 0.0:
+			rect.call(BARE if bare else face, n, Vector3(-x * s, y, k * s), Vector3(x * s, y, k * s), Vector3(x * s, -y, k * s), Vector3(-x * s, -y, k * s))
+			continue
+		var u := x - 0.011
+		var v := y - 0.011
+		rect.call(face, n, Vector3(-u * s, v, k * s), Vector3(u * s, v, k * s), Vector3(u * s, -v, k * s), Vector3(-u * s, -v, k * s))
+		for q: Array in [[-x, x, v, y], [-x, x, -y, -v], [-x, -u, -v, v], [u, x, -v, v]]:
+			rect.call(border, n, Vector3((q[0] if s > 0.0 else q[1]), q[3], k * s), Vector3((q[1] if s > 0.0 else q[0]), q[3], k * s), Vector3((q[1] if s > 0.0 else q[0]), q[2], k * s), Vector3((q[0] if s > 0.0 else q[1]), q[2], k * s))
+	for s: float in [1.0, -1.0]:
+		rect.call(BARE, Vector3(s, 0, 0), Vector3(x * s, y, k * s), Vector3(x * s, y, -k * s), Vector3(x * s, -y, -k * s), Vector3(x * s, -y, k * s))
+		rect.call(BARE, Vector3(0, s, 0), Vector3(-x * s, y * s, -k), Vector3(x * s, y * s, -k), Vector3(x * s, y * s, k), Vector3(-x * s, y * s, k))
+	_plates[key] = t.commit()
+	return _plates[key]
 
 
 static func text(root: Node3D, t: String, height: float, color: Color, at: Vector3, max_w := 0.0, back := false) -> Label3D:

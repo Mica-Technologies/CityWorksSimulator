@@ -6,12 +6,12 @@ extends Crew
 ## A trip's clock is `info.t`: seconds from when it is due out of its first stop.
 
 const KINDS := {
-	"inspect": ["Look over the spare bus", ["The spare has to be ready by the afternoon. Go round it and write up what you find.", "Nobody has looked at this one since last week. Give it a proper walk-around."], 12, 160, 0, "Walk-around"],
+	"inspect": ["Look over the spare bus", ["The spare has to be ready by the afternoon. Walk around it and write up what you find.", "Nobody has looked at this one since last week. Give it a proper walk-around."], 12, 160, 0, "Walk-around"],
 	"short": ["First trip out", ["A short trip on the 12, with a small bus. A good one to start on.", "The 12 needs a driver for a few stops. Take it easy and stay close to the curb."], 24, 240, 0, "A short trip"],
 	"run": ["Take a trip", ["You have the next trip out. The run sheet is on the desk.", "This trip has no driver yet. Look the bus over and take it out."], 34, 320, 1, "A regular trip"],
 	"late": ["Catch up a late trip", ["This trip is four minutes behind and people are waiting. The signals will help you a little.", "The driver before you got held up. Take over and get it back on time, without rushing."], 30, 360, 1, "A late trip"],
 	"detour": ["A street on the route is closed", ["Road work has closed part of the route. The detour is on your run sheet.", "They are digging up the street. Follow the detour and skip the stops on it."], 34, 380, 2, "A detour"],
-	"breakdown": ["The bus that keeps coming back", ["The shop could not find anything wrong with it. If it acts up again, stop and call.", "The last driver said this one felt odd. Keep an eye on the dash."], 36, 400, 2, "A breakdown on the road"],
+	"breakdown": ["The bus that keeps coming back", ["The shop couldn't find anything wrong with it. If it acts up again, stop and call.", "The last driver said this one felt odd. Keep an eye on the dash."], 36, 400, 2, "A breakdown on the road"],
 	"full": ["A whole trip, end to end", ["All the way across town, every stop.", "End to end on this one. Keep to the timepoints."], 44, 460, 3, "A whole trip"],
 }
 const PRETRIP := ["inspect", "short", "run", "full"]     # the others had their walk-around this morning
@@ -19,7 +19,7 @@ const LENGTH := {"short": 5, "run": 8, "late": 7, "detour": 8, "breakdown": 7}
 const FLEET := {"forty": 2114, "thirty": 1406}
 const LONG_FAULT := 480.0            # seconds a mechanic takes to come out and fix it
 const TROUBLE := {
-	"door": ["The front door will not shut all the way.", "a door that will not shut"],
+	"door": ["The front door won't shut all the way.", "a door that won't shut"],
 	"air": ["The buzzer sounds and the air is dropping.", "low air"],
 	"hot": ["The engine is running hot.", "a hot engine"],
 }
@@ -47,10 +47,10 @@ func _init() -> void:
 	id = "bus"
 	title = "City bus driver"
 	icon = "bus"
-	company = "Loomline Transit"
+	company = Maps.agency("bus", "City Transit")
 	group = "Transit"
 	blurb = "Forty feet of bus, a timetable, and people who need to get to work."
-	pitch = "You drive for the city's bus company. Walk round your bus at the garage and write up what is wrong with it, then take it out on a real route. Pull in close to the curb, let people on and off, put the ramp down when somebody needs it, and leave each timepoint on time, never early."
+	pitch = "You drive for the city's bus company. Walk around your bus at the garage and write up what's wrong with it, then take it out on a real route. Pull in close to the curb, let people on and off, put the ramp down when somebody needs it, and leave each timepoint on time, never early."
 	home = "bus"
 	levels = ["Student operator", "Operator", "Regular operator", "Senior operator", "Line instructor"]
 	tools = ["Hands", "Flashlight", "Tire gauge"]
@@ -68,7 +68,6 @@ func _wire() -> void:
 	panel.crew = self
 	add_child(panel)
 	if net:
-		company = net.agency
 		for e: int in net.lane_edges:
 			for d in 2:
 				var list := net.lanes([e, d])
@@ -243,7 +242,7 @@ func _close_street(j: Dictionary, q: Dictionary) -> bool:
 		order = order.slice(order.size() / 2) + order.slice(0, order.size() / 2)
 	for i: int in order:
 		var k := TransitNet.key(legs[i])
-		var shut := net.narrow.duplicate()
+		var shut := net.narrow.merged(net.tight)
 		shut[k] = true
 		if net.edge_length(legs[i][0]) < 60.0:
 			continue
@@ -260,7 +259,7 @@ func _close_street(j: Dictionary, q: Dictionary) -> bool:
 			var far := 0.0
 			for g: Array in round_:
 				far += net.edge_length(g[0])
-			if round_.is_empty() or far > 2600.0 or round_.any(func(g: Array) -> bool: return TransitNet.key(g) != TransitNet.key(legs[i - 1]) and TransitNet.key(g) != TransitNet.key(legs[m]) and legs.slice(0, i).any(func(x: Array) -> bool: return TransitNet.key(x) == TransitNet.key(g))):
+			if round_.is_empty() or not net.roomy(round_) or far > 2600.0 or round_.any(func(g: Array) -> bool: return TransitNet.key(g) != TransitNet.key(legs[i - 1]) and TransitNet.key(g) != TransitNet.key(legs[m]) and legs.slice(0, i).any(func(x: Array) -> bool: return TransitNet.key(x) == TransitNet.key(g))):
 				continue
 			# Stops on the blocks that are left out as well.
 			var out := []
@@ -351,6 +350,16 @@ func short_of(s: Dictionary, back: float) -> Array:
 	var at: Vector3 = q[0]
 	at.y = game.main.world.ground(at, at.y, at.y + 2.0)
 	return [at, Vector3(q[1].x, 0, q[1].z).normalized()]
+
+
+## The riders who wait, the barricades of a detour, and the bus with everybody aboard: see Works.
+func scenery() -> Array:
+	return super() + (_things + [riders]).filter(func(n: Variant) -> bool: return is_instance_valid(n) and n is Node3D)
+
+
+## Nobody drives through a barricade.
+func in_the_way() -> Array:
+	return _things.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n is StaticBody3D).map(func(n: Node3D) -> Array: return [n.global_position, 1.6, true])
 
 
 func late_by() -> float:
@@ -480,6 +489,34 @@ static func barricade(text: String) -> StaticBody3D:
 	return root
 
 
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return true
+
+
+func pack_job() -> Dictionary:
+	var d := {"job": Unfinished.slim(active), "city": {}}
+	d.sys = Unfinished.props(bus.sys, ["air", "heat", "bell", "hazards", "faults", "defects"])
+	if sheet:
+		d.sheet = sheet.kept()
+		d.leave = sheet.leave - game.signals.clock
+		d.riders = riders.kept()
+	return d
+
+
+## The bus stands with its doors shut and the parking brake on. Those who were on it sit where they sat.
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	Unfinished.set_props(bus.sys, d.sys)
+	if sheet:
+		sheet.keep(d.sheet)
+		sheet.leave = game.signals.clock + float(d.leave)
+		riders.keep(d.riders)
+	path = []
+	return true
+
+
 func _clear_the_scene() -> void:
 	if sheet and phase() == "done":
 		trips += 1
@@ -534,7 +571,7 @@ func hand_in() -> void:
 	if active.is_empty() or active.kind not in PRETRIP or active.info.get("handed", false):
 		return
 	if not walked():
-		GameState.toast.emit("You have not looked at everything yet.", "warn")
+		GameState.toast.emit("You haven't looked at everything yet.", "warn")
 		return
 	var had: Array = active.info.had
 	var card: Dictionary = active.info.card
@@ -547,7 +584,7 @@ func hand_in() -> void:
 	if not had.is_empty():
 		game.pass_time(6.0)
 	if not missed.is_empty():
-		GameState.toast.emit("The shop found something you did not write up: %s. It is fixed now." % str(BusSystems.DEFECTS[missed[0]][2]).to_lower(), "warn")
+		GameState.toast.emit("The shop found something you didn't write up: %s. It's fixed now." % str(BusSystems.DEFECTS[missed[0]][2]).to_lower(), "warn")
 	elif not had.is_empty():
 		GameState.toast.emit("Good catch. The shop has fixed it.", "good")
 	else:
@@ -561,9 +598,6 @@ func hand_in() -> void:
 func _work(delta: float) -> void:
 	if bus == null or not is_instance_valid(bus):
 		return
-	var list: Array = game.main.traffic.obstacles
-	for z: float in [-bus.half() + 1.3, 0.0, bus.half() - 1.3]:
-		list.append([bus.global_transform * Vector3(0, 0, z), 1.35, absf(bus.speed) < 0.3])
 	if active.is_empty():
 		return
 	if bus.driver:
@@ -602,7 +636,7 @@ func _stops() -> void:
 			sheet.arrive(t, maxf(0.0, b.x))
 			active.info.began = true
 			if i > 0 and sheet.list[i].gap > RunSheet.CLOSE:
-				GameState.toast.emit("That is a long step to the curb.", "warn")
+				GameState.toast.emit("That's a long step to the curb.", "warn")
 		elif b.y > 16.0 and b.y < 90.0 and absf(b.x) < 16.0 and i > 0 and not last:
 			var bell := riders.due_off(i).size()
 			var left := riders.waiting(i).size()
@@ -805,7 +839,7 @@ func clear_of_corner() -> bool:
 func call_garage() -> void:
 	var k := trouble()
 	if k == "":
-		GameState.toast.emit("Garage: \"Nothing on our side. %s\"" % ("Carry on, you are doing fine." if not active.is_empty() else "Come by the desk for a trip."), "info")
+		GameState.toast.emit("Garage: \"Nothing on our side. %s\"" % ("Carry on, you're doing fine." if not active.is_empty() else "Come by the desk for a trip."), "info")
 		return
 	if absf(bus.speed) > 0.1 or not bus.sys.parked:
 		GameState.toast.emit("Garage: \"Stop somewhere safe and set the parking brake, then call me back.\"", "warn")
@@ -820,7 +854,7 @@ func call_garage() -> void:
 	sheet.excused += LONG_FAULT
 	game.pass_time(LONG_FAULT / 60.0)
 	deed("called")
-	GameState.toast.emit("The mechanic came out and fixed %s. You are 8 minutes behind, and dispatch knows why." % TROUBLE[k][1], "good")
+	GameState.toast.emit("The mechanic came out and fixed %s. You're 8 minutes behind, and dispatch knows why." % TROUBLE[k][1], "good")
 
 
 # ---------------------------------------------------------------- for the menus
@@ -829,7 +863,7 @@ func checks() -> Array:
 	var i: Dictionary = active.info
 	var out := []
 	if active.kind in PRETRIP:
-		out.append(["Walk round the bus: %d of %d looked at" % [i.seen.size(), BusSystems.POINTS.size()], walked()])
+		out.append(["Walk around the bus: %d of %d looked at" % [i.seen.size(), BusSystems.POINTS.size()], walked()])
 		out.append(["Give the defect card to the shop", i.get("handed", false)])
 	if sheet:
 		out.append(["Drive the trip: %d of %d stops" % [mini(sheet.next, sheet.list.size()), sheet.list.size()], sheet.finished()])
@@ -889,12 +923,13 @@ func card_line(_j: Dictionary) -> String:
 
 
 const GUIDE := [
-	["The walk-around", "Before a bus goes out, its driver walks round it: windshield, lights, tires, ramp, doors, mirrors. The extinguisher and the seats are checked from inside. Look at each one, then write what is wrong on the defect card and give it to the shop. A clean card is fine when nothing is wrong. A card with a guess on it is not."],
-	["At the wheel", "The bus turns about its back axle. Go farther into the junction than you would in a car, then turn, and watch the back wheels in the mirror. Ease on to the brake: people are standing. A door that is open, a ramp that is out or a front that is down holds the brakes, so nobody can drive off with one."],
-	["Serving a stop", "Signal right, roll in along the curb and stop with the front door by the sign, no more than a hand's width from the curb. Open the front door for people getting on and the back for people getting off. When everybody has settled, close up, signal left, look in the mirror and go."],
-	["The ramp and the step", "Somebody in a wheelchair needs the ramp: open the front door and fold it out. Somebody who finds the step high will ask you to lower the front. Do either before they have to ask, if you can see they need it."],
-	["The timetable", "Some stops are timepoints. Never leave one early: the person who runs for the bus on time has to find it there. A minute or two behind is normal. If you are more than a minute late the bus asks the signals for a longer or an earlier green. They help a little. They do not stop for you as they do for a fire engine."],
-	["Railroad tracks and dark signals", "A bus stops at every railroad crossing, before the line, even with nothing coming. Look, listen, then go. A signal with no lights is a stop sign for everybody: stop, take your turn, go when it is clear."],
-	["When it breaks down", "Three things take a bus out of service at once: a door that will not shut, low air, and a hot engine. Stop somewhere safe, set the parking brake, turn on the hazards and call the garage. Nobody blames you for the delay."],
+	["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\nThe Run page of the tablet ({tablet}) has your stops and times, and Defects is the card for the shop. {map} shows the route.\nIf the bus won't go on, stop somewhere safe, set the parking brake with {bus_park}, turn on the hazards with {bus_hazards} and call the garage with {bus_call}. It's also under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the bus\"."],
+	["The walk-around", "Before a bus goes out, its driver walks around it: windshield, lights, tires, ramp, doors, mirrors. The extinguisher and the seats are checked from inside. Look at each one, then write what's wrong on the defect card and give it to the shop. A clean card is fine when nothing is wrong. A guess isn't."],
+	["At the wheel", "The bus pivots on its back axle. Go farther into the junction than you would in a car, then turn, and watch the back wheels in the mirror. Ease onto the brake: people are standing. The brakes hold while a door is open, the ramp is out or the front is down, so nobody can drive off like that."],
+	["Serving a stop", "Signal right, roll in along the curb and stop with the front door by the sign, no more than a hand's width from the curb. Open the front door for people getting on and the back for people getting off. Once everybody's settled, close up, signal left, look in the mirror and go."],
+	["The ramp and the step", "Somebody in a wheelchair needs the ramp: open the front door and fold it out. Somebody who has trouble with the step will ask you to lower the front. If you can see they need it, do it before they have to ask."],
+	["The timetable", "Some stops are timepoints. Never leave one early: somebody who shows up on time should find the bus there. A minute or two behind is normal. If you're more than a minute late, the bus asks the signals for a longer or an earlier green. They help a little, but they don't clear the way like they do for a fire engine."],
+	["Railroad tracks and dark signals", "A bus stops at every railroad crossing, before the line, even with nothing coming. Look, listen, then go. A dark signal is a stop sign for everybody: stop, take your turn, go when it's clear."],
+	["When it breaks down", "Three things take a bus out of service right away: a door that won't shut, low air, and a hot engine. Stop somewhere safe, set the parking brake, turn on the hazards and call the garage. Nobody blames you for the delay."],
 	["The end of the trip", "Set the parking brake and walk through the bus before you leave it. People fall asleep. Then take it back to the garage, or leave it to the driver who relieves you."],
 ]

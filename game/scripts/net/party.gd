@@ -40,7 +40,7 @@ var till := Till.new()               # the careers, on the host's computer
 var refused := 0                     # messages that were not as they should be
 var _out := {}                       # those who are being put out: nothing more is heard from them
 var _going: Array = []               # connections that are being closed: [the peer, until when]
-var _unsure := {}                    # what I have earned that the keeper of the books has not confirmed
+var earned := Earned.new()             # what I have earned while somebody else keeps the books
 var _kept := {}                      # careers a test would have written
 var radio_from := ""                 # who is on the radio now
 var _radio_t := 0.0
@@ -190,7 +190,7 @@ func leave(why := "") -> void:
 	_no_mates()
 	talk.open(false)
 	talk.on = false
-	for d: Dictionary in [_mine, _sent, _utility, _late, _parts, _t, _out, _unsure]:
+	for d: Dictionary in [_mine, _sent, _utility, _late, _parts, _t, _out]:
 		d.clear()
 	rates.clear()
 	till = Till.new()
@@ -203,6 +203,8 @@ func leave(why := "") -> void:
 	_let_go()
 	led = 0
 	followers = []
+	if is_instance_valid(game):
+		game.main.foci.keep([])
 	Saves.away = null
 	Saves.ours = Callable()
 	works.left(was_in)
@@ -338,7 +340,7 @@ func _came(id: int) -> void:
 
 
 func _in() -> void:
-	_tell(1, "hello", {"version": _version(), "map": _map_mark(), "name": name_, "trade": ""})
+	_tell(1, "hello", {"version": _version(), "map": _map_mark(), "city": _map_name(), "name": name_, "trade": ""})
 
 
 func _went(id: int) -> void:
@@ -376,16 +378,27 @@ func _tell(to: int, kind: String, data: Variant) -> void:
 	if not on or to == me():
 		return
 	if to == 0:
-		_got.rpc(kind, data)
-	elif to in multiplayer.get_peers():
+		if _out.is_empty():
+			_got.rpc(kind, data)
+		for id in _others():
+			_got.rpc_id(id, kind, data)
+	elif to in multiplayer.get_peers() and (kind == "no" or not _out.has(to)):
 		_got.rpc_id(to, kind, data)
 
 
 func _toss(to: int, kind: String, data: Variant) -> void:
 	if to == 0:
-		_quick.rpc(kind, data)
+		if _out.is_empty():
+			_quick.rpc(kind, data)
+		for id in _others():
+			_quick.rpc_id(id, kind, data)
 	elif to in multiplayer.get_peers() and not _out.has(to):
 		_quick.rpc_id(to, kind, data)
+
+
+## Everybody but those who are being put out, while there are any: a connection that is closing takes nothing more.
+func _others() -> Array:
+	return [] if _out.is_empty() else Array(multiplayer.get_peers()).filter(func(id: int) -> bool: return not _out.has(id))
 
 
 @rpc("any_peer", "call_remote", "reliable", 1)
@@ -447,6 +460,9 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"folk":
 			if from == led:
 				_see_folk(data)
+		"riders":
+			if from == led:
+				game.main.traffic.riders.hear(data)
 		"wrecks":
 			if from == led:
 				_see_wrecks(data)
@@ -458,8 +474,9 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"books": _see_books(from, data)
 		"add":
 			if data[0] == game.trade and _keeper(game.trade) == me() and who[from].trade == game.trade and not game.work.practice:
-				for f: String in data[1]:
-					_holder(f).set(f, _holder(f).get(f) + data[1][f])
+				var add := earned.take(data[1], data[2])
+				for f: String in add:
+					_holder(f).set(f, _holder(f).get(f) + add[f])
 		"took":
 			if who.has(from) and who[from].trade == game.trade:
 				game.dispatch.link.taken(data)
@@ -491,6 +508,14 @@ func _name(id: int) -> String:
 	return str(who.get(id, {"name": "Somebody"}).name)
 
 
+## Why somebody on another map cannot come in, for them to read.
+func _other_map(d: Dictionary) -> String:
+	if str(d.map).get_slice(" ", 0) == game.main.map.id:
+		return "You're both in %s, but your copies of it are different. Get the same version of the game, and try again." % _map_name()
+	var there := str(d.get("city", "")).strip_edges().left(40)
+	return "The host is playing in %s, and you're in %s. Choose %s on the title page, then join again. If it isn't on your list, you don't have that map yet." % [_map_name(), there if there != "" else "another city", _map_name()]
+
+
 func _hello(from: int, d: Dictionary) -> void:
 	# Once is enough: every welcome reads and sends all the careers.
 	if not host or who.has(from):
@@ -499,7 +524,7 @@ func _hello(from: int, d: Dictionary) -> void:
 		_tell(from, "no", "The host is on version %s and you have %s. You both need the same one." % [_version(), d.version])
 		return
 	if d.map != _map_mark():
-		_tell(from, "no", "The host's city is different from yours. You both need the same map.")
+		_tell(from, "no", _other_map(d))
 		return
 	var n := str(d.name).strip_edges().left(20)
 	var taken := who.values().map(func(w: Dictionary) -> String: return w.name)
@@ -529,12 +554,15 @@ func _hello(from: int, d: Dictionary) -> void:
 	changed.emit()
 
 
-## The buildings that stand here, for somebody who comes: what was done in them before is known to nobody else.
+## The buildings that stand here and those that did, for somebody who comes: what was done in them before is known to
+## nobody else.
 func _places_now() -> Dictionary:
 	var out := _late.duplicate()
 	for p in game.main.premises.places:
 		if p.ready:
 			out[p.id] = Share.building(p)
+		elif not p.kept.is_empty() and not out.has(p.id):
+			out[p.id] = Share.taken_down(p)
 	return out
 
 
@@ -644,6 +672,7 @@ func _leaders() -> void:
 	var ids := of.keys()
 	var was := followers
 	followers = ids.filter(func(id: int) -> bool: return of[id] == me())
+	game.main.foci.keep(followers)
 	for id: int in followers:
 		if id not in was:
 			for t: Dictionary in game.main.railway.trains:
@@ -671,7 +700,11 @@ func _leaders() -> void:
 	game.crashes.set_process(led == 0)
 
 
-## Who runs the streets for each, or 0, from where everybody is. Whoever is led already stays led a little
+## These trades stop cars, direct them or drive among them on their own computer, as far as nobody else is near.
+const APART := ["police", "medic", "bus"]
+
+## Who runs the streets for each, or 0, from where everybody is. The host does it for everybody, however far off, but
+## for the trades above: those only when somebody is near. Whoever is led already stays led a little
 ## farther than it takes to begin with. Both sides hold to that, or the one who leads stops sending while the
 ## other still waits, and the traffic there stands still.
 func _lines(at: Dictionary) -> Dictionary:
@@ -682,6 +715,9 @@ func _lines(at: Dictionary) -> Dictionary:
 		of[id] = 0
 		for q: int in ids:
 			if q >= id:
+				break
+			if q == 1 and who.get(q, {}).get("trade", "") != "" and who.get(id, {}).get("trade", "") not in [""] + APART:
+				of[id] = q
 				break
 			var held := id == me() and led == q or q == me() and id in followers
 			if of[q] == 0 and at[q].distance_to(at[id]) < (FAR if held else NEAR):
@@ -714,7 +750,7 @@ func _let_go() -> void:
 func _say_pose() -> void:
 	var p := game.player
 	var t := game.truck
-	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind, t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
+	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
 
 
 func _pose(from: int, d: Array) -> void:
@@ -746,7 +782,7 @@ func began() -> void:
 	if on:
 		_say_trade()
 		_books = {}
-		_unsure = {}
+		earned.start()
 		_day = game.desk.day() if game.trade != "dispatch" or game.desk.has_method("day") else -1
 		changed.emit()
 
@@ -847,10 +883,15 @@ func _streets() -> void:
 				_say_site(0, s)
 	if followers.is_empty():
 		return
+	for id: int in followers:
+		if mates.has(id):
+			game.main.foci.put(id, mates[id].place(), mates[id].facing())
 	if _every("cars", 0.1):
-		for b: PackedByteArray in _cars_now():
-			for id: int in followers:
-				_toss(id, "cars", b)
+		_round = (_round + 1) % 60000
+		for id: int in followers:
+			if mates.has(id):
+				for b: PackedByteArray in _cars_now(mates[id].place()):
+					_toss(id, "cars", b)
 	if _every("folk", 0.2):
 		var l := []
 		for w in game.peds.list:
@@ -861,9 +902,13 @@ func _streets() -> void:
 				if is_instance_valid(w):
 					r.append([w.get_instance_id(), w.kind, w.length, w.view.get_instance_color(0), w.global_transform])
 		for id: int in followers:
-			_toss(id, "folk", l)
+			if not mates.has(id):
+				continue
+			var at: Vector3 = mates[id].place()
+			_toss(id, "folk", l.filter(func(w: Array) -> bool: return w[2].distance_to(at) < 300.0))
+			_toss(id, "riders", game.main.traffic.riders.say(at, 300.0))
 			if not r.is_empty() or _sent.get("wrecks", 0) > 0:
-				_toss(id, "wrecks", r)
+				_toss(id, "wrecks", r.filter(func(w: Array) -> bool: return w[4].origin.distance_to(at) < 500.0))
 		_sent.wrecks = r.size()
 	if _every("near", 0.3):
 		_sent.round = int(_sent.get("round", 0)) + 1
@@ -953,10 +998,9 @@ func _see_place(d: Array) -> void:
 # ---------------------------------------------------------------- the traffic of whoever leads
 
 ## In parts small enough for one packet each: which round, which part of how many, then the cars.
-func _cars_now() -> Array:
+func _cars_now(at: Vector3) -> Array:
 	var out := []
-	var all: Array = game.main.traffic.cars
-	_round = (_round + 1) % 60000
+	var all: Array = game.main.traffic.cars.filter(func(c: Traffic.Car) -> bool: return c.pos.distance_squared_to(at) < 250000.0)
 	var parts := maxi(1, ceili(all.size() / 30.0))
 	for i in parts:
 		var b := StreamPeerBuffer.new()
@@ -1141,13 +1185,16 @@ func _train_to(id: int, t: Dictionary) -> void:
 
 
 ## What cars should keep clear of: the others and their trucks.
-func obstacles() -> Array:
+func obstacles(delta := 0.0) -> Array:
 	var out := []
 	for m: Mate in mates.values():
 		if not m.driving and not m.wheels.riding:
 			out.append([m.global_position, 0.5])
-		for z: float in [-2.4, 0.0, 2.4]:
-			out.append([m.ride.global_transform * Vector3(0, 0, z), 1.25, not m.driving or m.speed < 0.3])
+		if not m.driving:
+			game.main.traffic.moved(m.id)
+		var stands: bool = not m.driving or m.speed < 0.3 and not game.main.traffic.in_line(m.id, m.ride.global_position, -m.ride.global_basis.z.normalized() * m.half(), m.speed, delta)
+		for z: float in Traffic.spread(m.half()):
+			out.append([m.ride.global_transform * Vector3(0, 0, z), 1.25, stands])
 	out.append_array(works.obstacles())
 	return out
 
@@ -1199,6 +1246,8 @@ func _holder(f: String) -> Object:
 
 
 static func _wrap(v: Variant) -> Variant:
+	if typeof(v) == TYPE_OBJECT and not is_instance_valid(v):
+		return null                  # a job may still hold a car or a model that has gone
 	if v is SignalSite:
 		return ["@s", v.id]
 	if v is Premises.Place:
@@ -1235,6 +1284,10 @@ func _say_books() -> void:
 	if game.work.practice:
 		return
 	if not helps():
+		if not _books.is_empty():
+			# The keeper has gone, and it is me now: what I earned is in the numbers I have.
+			_books = {}
+			earned.start()
 		var open := []
 		for j: Dictionary in game.work.open:
 			if j.has("desk"):
@@ -1244,7 +1297,7 @@ func _say_books() -> void:
 			var w: Variant = _wrap(j)
 			if Share.plain(w):
 				open.append(w)
-		var b := {"open": open, "standing": game.desk.standing}
+		var b := {"open": open, "standing": game.desk.standing, "taken": earned.taken}
 		for f: String in FIELDS:
 			b[f] = game.work.get(f)
 		var h := hash(b)
@@ -1267,14 +1320,13 @@ func _say_books() -> void:
 		if absf(d) > 0.001:
 			add[f] = int(d) if f in ["done_count", "stars_sum"] else d
 			_books[f] = _holder(f).get(f)
-	for f: String in add:
-		_unsure[f] = _unsure.get(f, 0) + add[f]
-	if _books.get("keeper", 0) != _keeper(game.trade):
-		# The one who kept the books has gone, and may have told nobody of the last of it.
-		_books.keeper = _keeper(game.trade)
-		add = _unsure.duplicate()
-	if not add.is_empty():
-		_tell(_keeper(game.trade), "add", [game.trade, add])
+	earned.earn(add)
+	# Whoever kept the books may have gone, and have told nobody of the last of it. The next one may not know yet that
+	# it is them, so it is said until it is in the books.
+	var next: bool = _books.get("keeper", 0) != _keeper(game.trade)
+	_books.keeper = _keeper(game.trade)
+	if not add.is_empty() or (next or _every("add again", 2.0)) and not earned.owed().is_empty():
+		_tell(_keeper(game.trade), "add", [game.trade, earned.mark, earned.mine])
 	for id: int in _books.calls:
 		if not game.work.open.any(func(j: Dictionary) -> bool: return j.get("uid", 0) == id):
 			_tell(_keeper(game.trade), "took", id)
@@ -1291,12 +1343,13 @@ func _see_books(from: int, b: Dictionary) -> void:
 		till.numbers(who[from].trade, b, now())
 	if not game.started or from != _keeper(game.trade) or game.work.practice:
 		return
-	# These may have been sent before what is said now has arrived: that is kept until the next ones.
-	_unsure.clear()
 	if not _books.is_empty():
 		_say_books()
+	# They may have been sent before my last has arrived there: that comes on top.
+	earned.hear(b.get("taken", {}))
+	var owed := earned.owed()
 	for f: String in FIELDS + ["standing"]:
-		_holder(f).set(f, b[f])
+		_holder(f).set(f, b[f] + owed.get(f, 0))
 	var had := {}
 	for j: Dictionary in game.work.open:
 		had[j.get("uid", 0)] = j
@@ -1320,7 +1373,7 @@ func _see_books(from: int, b: Dictionary) -> void:
 	game.work.open = open
 	_books = {"calls": _shared_calls(), "keeper": from}
 	for f: String in FIELDS + ["standing"]:
-		_books[f] = b[f]
+		_books[f] = _holder(f).get(f)
 	if had.size() != open.size() or not news.is_empty():
 		game.work.changed.emit()
 	if ring:

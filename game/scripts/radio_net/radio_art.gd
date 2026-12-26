@@ -7,7 +7,7 @@ extends RefCounted
 const MM := 0.001
 ## Body in mm, and where its live screen is on the face.
 const MODELS := {
-	"TB-41": {"name": "Tarnbrook TB-41", "size": Vector3(60, 135, 35), "screen": Rect2(9.5, 38, 41, 35), "for": "police, fire and the radio shop", "watts": 3.0},
+	"TB-41": {"name": "Tarnbrook TB-41", "size": Vector3(60, 135, 35), "screen": Rect2(9.5, 38, 41, 35), "for": "police, fire and the radio works", "watts": 3.0},
 	"TB-38": {"name": "Tarnbrook TB-38", "size": Vector3(70, 140, 45), "screen": Rect2(12, 22, 46, 35), "for": "fire ground and works crews", "watts": 3.0},
 	"QT-5": {"name": "Quillmere QT-5", "size": Vector3(65, 115, 35), "screen": Rect2(12, 17, 41, 21), "for": "plain repeaters", "watts": 4.0},
 }
@@ -169,14 +169,25 @@ static func even(r: float, n: int) -> Array:
 	return out
 
 
+static var _made := {}
+
+## The sites are built alike: a piece that has been made before, at any of them, is the same mesh again.
 static func commit(kit: Dictionary) -> ArrayMesh:
-	var m := ArrayMesh.new()
+	var form := []
+	var id := []
 	for key: String in kit:
 		var st: SurfaceTool = kit[key]
 		st.generate_normals()
-		Vehicles.finish(st, m)
-		m.surface_set_material(m.get_surface_count() - 1, mat(key))
-	return m
+		var a := Vehicles.arrays(st)
+		form.append([key, a])
+		id.append_array([key, a[Mesh.ARRAY_VERTEX].size(), hash(a[Mesh.ARRAY_VERTEX]), hash(a[Mesh.ARRAY_INDEX])])
+	if not _made.has(id):
+		var m := ArrayMesh.new()
+		for q: Array in form:
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1])
+			m.surface_set_material(m.get_surface_count() - 1, mat(q[0]))
+		_made[id] = m
+	return _made[id]
 
 
 static func put(parent: Node3D, kit: Dictionary, far := 0.0) -> MeshInstance3D:
@@ -577,7 +588,7 @@ static func desk() -> Node3D:
 static func show_desk(d: Node3D, net: RadioNet, time := "10:42:07") -> void:
 	var tiles := []
 	for g: int in [1001, 1011, 1012, 2001, 2011, 3001, 4001, 9001]:
-		var t := {"name": RadioNet.GROUPS[g][0], "state": "", "who": ""}
+		var t := {"name": RadioNet.group_name(g), "state": "", "who": ""}
 		for c in net.calls:
 			if c.group == g and c.talking:
 				t.state = "urgent" if c.urgent else "talk"
@@ -588,7 +599,7 @@ static func show_desk(d: Node3D, net: RadioNet, time := "10:42:07") -> void:
 	var last := []
 	for i in range(net.log_.size() - 1, maxi(-1, net.log_.size() - 14), -1):
 		var l: Dictionary = net.log_[i]
-		last.append(["%d:%02d" % [int(l.at) / 60, int(l.at) % 60], l.alias, RadioNet.GROUPS[l.group][0]])
+		last.append(["%d:%02d" % [int(l.at) / 60, int(l.at) % 60], l.alias, RadioNet.group_name(l.group)])
 	var where := []
 	for s in net.sites:
 		var a := s.alarms()
@@ -601,7 +612,7 @@ static func show_desk(d: Node3D, net: RadioNet, time := "10:42:07") -> void:
 		if rows.any(func(r: Dictionary) -> bool: return r.who == l.alias) or not net.radios.has(l.radio):
 			continue
 		var v := net.voter(l.radio)
-		rows.append({"who": l.alias, "group": RadioNet.GROUPS[l.group][0], "levels": ids.map(func(k: String) -> float: return v.table.get(k, -200.0)), "pick": ids.find(v.picked)})
+		rows.append({"who": l.alias, "group": RadioNet.group_name(l.group), "levels": ids.map(func(k: String) -> float: return v.table.get(k, -200.0)), "pick": ids.find(v.picked)})
 		if rows.size() == 9:
 			break
 	d.get_meta("voter").show_data({"rows": rows, "names": net.sites.map(func(s: RadioSite) -> String: return s.title)})

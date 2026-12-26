@@ -67,7 +67,9 @@ func _ready() -> void:
 	var c := RoadModels.cab()
 	_mesh(self, c[0], 0.45)
 	_mesh(self, c[1], -1.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mesh(self, c[2], 0.12).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var room := _mesh(self, c[2], 0.12)
+	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	room.set_instance_shader_parameter("indoors", 1.0)
 	_mesh(self, PlowModels.bed(), 0.55)
 	var pl := TrashModels.places(P)
 	_rim.position = pl.rim
@@ -184,14 +186,15 @@ func _lights() -> void:
 	_cab_light.light_color = Color(0.93, 0.96, 1.0)
 	_cab_light.visible = false
 	add_child(_cab_light)
+	eyes = pl.eye
+	DashDials.put(self, self, pl.dash + Vector3(0, 0.003, 0.007), 0.5)
 	_dash = Label3D.new()
 	_dash.font = UI.mono_font()
 	_dash.font_size = 40
-	_dash.pixel_size = 0.00062
+	_dash.pixel_size = 0.00086
 	_dash.outline_size = 0
 	_dash.modulate = Color(0.55, 0.92, 1.0)
-	_dash.position = pl.dash + Vector3(0, 0.003, 0.007)
-	_dash.rotation.x = -0.5
+	_dash.transform = TrashModels.readout(P).translated_local(Vector3(0, 0, 0.020))
 	_dash.visibility_range_end = 3.0
 	add_child(_dash)
 
@@ -215,7 +218,7 @@ func _words() -> void:
 	var pl := TrashModels.places(P)
 	var ink := Color(0.10, 0.12, 0.14)
 	for e: float in [-1.0, 1.0]:
-		_word("CITY OF MERRIMACK", Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
+		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
 		_word("SNOW & ICE", Vector3(e * 1.028, 1.30, float(pl.front) + 0.56), PI / 2.0 * e, 0.052, ink)
 		_word(str(number), Vector3(e * 1.028, 1.10, float(pl.front) + 0.56), PI / 2.0 * e, 0.12, ink)
 	_word("KEEP BACK 200 FEET", Vector3(0, 0.735, 3.104), 0.0, 0.055)
@@ -270,7 +273,7 @@ func push(what: String) -> void:
 			spreading = not spreading
 		"sand":
 			if hopper > 0.0:
-				GameState.toast.emit("There is still %s in the hopper. The loader fills it with one or the other." % ("salt" if load_ == "salt" else "sand mix"), "warn")
+				GameState.toast.emit("There's still %s in the hopper. The loader fills it with one or the other." % ("salt" if load_ == "salt" else "sand mix"), "warn")
 				return
 			load_ = "sand" if load_ == "salt" else "salt"
 			GameState.toast.emit("The loader will fill it with %s." % ("salt" if load_ == "salt" else "sand mix"), "info")
@@ -524,7 +527,7 @@ func _process(delta: float) -> void:
 	_cab_light.light_energy = lerpf(0.55, 0.06, GameState.night)
 	if driver:
 		_sit()
-		_dash.text = "%2d mph %s\nSALT %d\n%s" % [int(absf(speed) * 2.237), {"up": "UP", "float": "FLT", "press": "DWN"}[blade], RATES[rate] if spreading else 0, "%d lb" % int(hopper)]
+		_dash.text = "BLADE %s\nSALT %d\n%s" % [{"up": "UP", "float": "FLT", "press": "DWN"}[blade], RATES[rate] if spreading else 0, "%d lb" % int(hopper)]
 
 
 func _levers(delta: float) -> void:

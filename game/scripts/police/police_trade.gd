@@ -70,12 +70,12 @@ var _rail_hits := 0
 
 func _init() -> void:
 	id = "police"
-	title = "Police Traffic Detail"
+	title = "Police traffic detail"
 	icon = "shield"
 	group = "Emergency services"
 	company = "City Police, Traffic Unit"
 	blurb = "Dark signals, crash scenes and road details, run by hand."
-	pitch = "You are the traffic unit of the city police. When a signal is dark you stand in the middle and run it with your hands and a whistle, and drivers go by what you say. Keep crash scenes safe, find out what happened, share one lane past road work, and stop traffic for trains when the gates are out. Safety and courtesy are the whole job."
+	pitch = "You're the traffic unit of the city police. When a signal goes dark, you stand in the middle and run it with your hands and a whistle, and drivers do what you tell them. Keep crash scenes safe, find out what happened, share one lane past road work, and stop traffic for trains when the gates are out. Safety and courtesy are the whole job."
 	channel = "Police"
 	home = "headquarters"
 	levels = ["Traffic officer", "Senior traffic officer", "Crash investigator", "Traffic sergeant", "Traffic lieutenant"]
@@ -343,6 +343,85 @@ static func _along_edge(e: Dictionary, p: Vector3) -> float:
 	return out
 
 
+# ---------------------------------------------------------------- a job half done
+
+const COUNTS := ["says", "delay", "passed", "longest", "orders"]
+const AT_LIGHTS := ["near", "scares", "hits", "clash", "walked", "walk_clash", "most_wait"]
+const SWITCHES := ["police_flash", "police_manual", "police_signals"]
+
+
+func built() -> bool:
+	return active.kind in ["dark", "school", "letout", "radar", "gates"] or _staged or bool(active.info.get("hauled", false))
+
+
+## Two cars that met lie as they fell, and that is not written down: until they are towed, a crash starts over.
+func pack_job() -> Dictionary:
+	if active.kind == "crash" and _staged and not active.info.hauled:
+		return {}
+	var d := {"job": Unfinished.slim(active), "city": {}, "vest": vest, "gear": [], "lights": car.lights, "board": car.board}
+	d.car = car.stock.duplicate()
+	if hands.held != "":
+		d.car[hands.held] = int(d.car[hands.held]) + 1
+	for n in placed:
+		d.gear.append([n.get_meta("what"), n.global_transform])
+	if post:
+		d.post = Unfinished.props(post, COUNTS + (AT_LIGHTS if post is Officer else []))
+	if active.has("site"):
+		d.panel = SWITCHES.map(func(k: String) -> bool: return bool(active.site.cab.sw.get(k, k == "police_signals")))
+	return d
+
+
+## The street fills anew, so whoever had the one lane has left it, and a train that was on its way is sent again.
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	var i: Dictionary = active.info
+	vest = d.vest
+	car.reset()
+	for k: String in d.car:
+		car.stock[k] = int(d.car[k])
+		car._fill(k)
+	car.set_lights(d.lights)
+	car.board = d.board
+	car._text.text = d.board
+	for q: Array in d.gear:
+		_stand_out(q[0], q[1].origin, q[1].basis)
+	if post and d.has("post"):
+		Unfinished.set_props(post, d.post)
+	if d.has("panel"):
+		for k in SWITCHES.size():
+			active.site.cab.sw[SWITCHES[k]] = d.panel[k]
+	if active.kind == "gates":
+		_train = {}
+		i.met_ = false
+		if i.over:
+			game.main.railway.crossings[active.x].erase("failed")
+	elif active.kind == "flagger":
+		if i.over:
+			_open_up()
+			if things.has("root"):
+				things.root.queue_free()
+				things.erase("root")
+		else:
+			post.says[1] = Officer.STOP
+	elif active.kind == "dark" and i.over and not _saved.is_empty():
+		lighten(active.site, _saved)
+		active.site.cab.utility = true
+		_saved = {}
+		_dark = -1
+	if i.hauled:
+		_staged = true
+		at_job = true
+		if _broken:
+			if _broken in game.main.traffic.cars:
+				game.main.traffic._remove(game.main.traffic.cars.find(_broken))
+			_broken = null
+		for k: String in ["driver", "talk"]:
+			if things.has(k):
+				things[k].queue_free()
+				things.erase(k)
+	return true
+
+
 func _clear_the_scene() -> void:
 	if post:
 		post.stop()
@@ -442,7 +521,7 @@ func _by_signal(s: SignalSite) -> Array:
 
 ## Builds what stands there, once there is ground to put it on.
 func _raise() -> void:
-	if _staged or active.is_empty():
+	if _staged or active.is_empty() or active.info.hauled:
 		return
 	var w: World = game.main.world
 	if w.ground(active.at, -99.0) < -90.0:
@@ -585,22 +664,26 @@ func _put(what: String, at: Vector3, face: Vector3) -> void:
 	if active.is_empty():
 		GameState.toast.emit("Take a job first. Gear stays in the car until then.", "warn")
 		return
-	var n := PoliceHands.thing(what)
-	add_child(n)
-	n.global_position = at
-	n.global_basis = Basis.looking_at(-face, Vector3.UP)
-	n.set_meta("what", what)
-	placed.append(n)
+	_stand_out(what, at, Basis.looking_at(-face, Vector3.UP))
 	_noise(at, "clunk")
-	var size: Vector3 = {"cone": Vector3(0.4, 0.8, 0.4), "flare": Vector3(0.45, 0.35, 0.45), "stop": Vector3(0.8, 2.3, 0.5)}[what]
-	var u := Usable.make(n, Vector3(0, size.y / 2.0, 0), size, {"cone": "Cone", "flare": "LED flare", "stop": "Stop sign"}[what], func() -> void: pick_up(n), "Pick it up")
-	u.reach = 3.0
 	# Flares and cones go out by the handful: the next one is in the hand at once.
 	hands.take("")
 	if what in ["cone", "flare"] and int(car.stock[what]) > int(PoliceCar.GEAR[what][3]) - 4:
 		car.out(what, 1)
 		hands.take(what)
 	deed("put", what)
+
+
+func _stand_out(what: String, at: Vector3, turned: Basis) -> void:
+	var n := PoliceHands.thing(what)
+	add_child(n)
+	n.global_position = at
+	n.global_basis = turned
+	n.set_meta("what", what)
+	placed.append(n)
+	var size: Vector3 = {"cone": Vector3(0.4, 0.8, 0.4), "flare": Vector3(0.45, 0.35, 0.45), "stop": Vector3(0.8, 2.3, 0.5)}[what]
+	var u := Usable.make(n, Vector3(0, size.y / 2.0, 0), size, {"cone": "Cone", "flare": "LED flare", "stop": "Stop sign"}[what], func() -> void: pick_up(n), "Pick it up")
+	u.reach = 3.0
 
 
 func pick_up(n: Node3D) -> void:
@@ -1641,7 +1724,7 @@ func marks() -> Array:
 
 
 const GUIDE := [
-	["Stuck?", """Press {coach} on any job and somebody walks you through it: the next thing to do, why, and a ring round the place. Press {coach} again to go on alone."""],
+	["Stuck?", """Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone."""],
 	["Hand signals", """Stand where every driver can see you, in the middle if you can. Look down the street you mean, then give the word. A whistle goes with it.
 - {police_stop}: stop. An arm straight out, palm up. One long blast.
 - {police_go}: go. The arm bends and beckons. Two short blasts.

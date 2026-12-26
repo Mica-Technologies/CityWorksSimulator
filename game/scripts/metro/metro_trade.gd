@@ -39,7 +39,7 @@ func _init() -> void:
 	title = "Metro train operator"
 	group = "Transit"
 	icon = "train"
-	company = "Spindle Rapid Transit"
+	company = Maps.agency("metro", "City Metro")
 	blurb = "Drive the trains under the city, stop by stop and on time."
 	pitch = "Sign on at the yard, check your train and take it out. Watch the signals, stop at the mark, open the right doors and leave on time. When something breaks between stations, it's up to you."
 	channel = "Metro control"
@@ -52,10 +52,11 @@ func _init() -> void:
 	remembers = "riders remember"
 	helper = MetroCoach.new()
 	guide = [
+		["Stuck?", "Press {coach} on any job and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone.\n\"Skip the drive\" on the job page takes you there. You work with your hands and the cab, so there are no tools to carry. {train_stand} gets you out of the seat.\nWhen something is wrong with the signals, the power or the time, ask Metro control: it's under Calls on your phone ({phone}).\nIf you can't get out of a spot, press Esc and choose \"Put me back by the van\"."],
 		["The handle", "One handle does it all. Forward gives power, 1 to 4. The middle is coast. Back gives brakes, 1 to 4. Brake 2 is a comfortable stop from any speed; Brake 4 is as hard as a normal stop gets. {train_stop} is the emergency brake: people fall over, so save it for emergencies."],
-		["Signals and the cab limit", "The line is cut into blocks, and only one train may be in each. Green: at least two blocks are clear. Yellow: the next signal is red. Red: stop. The LIMIT in the cab counts all that for you and never goes above what the curve allows. Stay over it for more than a few seconds and the train brakes by itself. Pass a red signal and it trips: the emergency brake comes on and you have to call control."],
+		["Signals and the cab limit", "The line is cut into blocks, and only one train may be in each. Green: at least two blocks are clear. Yellow: the next signal is red. Red: stop. The LIMIT in the cab works all that out for you and never goes above what the curve allows. Stay over it for more than a few seconds and the train brakes by itself. Pass a red signal and it trips: the emergency brake comes on and you have to call control."],
 		["Stopping at the mark", "Stop with the cab at the yellow S5 board, within 3 feet. Begin with Brake 2 when the display says so, ease to Brake 1 near the end, and let it roll the last few feet."],
-		["Doors", "Look which side the platform is on before you touch a door button. Opening the side over the tracks is the worst mistake an operator can make. Before you close, look at the platform cameras. The train will not take power until every door is shut."],
+		["Doors", "Check which side the platform is on before you touch a door button. Opening the side over the tracks is the worst mistake an operator can make. Before you close, look at the platform cameras. The train won't take power until every door is shut."],
 		["Time", "The display on your job card shows when to leave. Never leave early: people plan around it. A minute late is better than a second early."],
 		["Turning back", "At the end of the line, take your key out, walk through the train to the other cab and put it in there. The back is now the front."],
 		["When something goes wrong", "A door that won't close: find the one with the amber light and lock it out of use. A rider's alarm: go on to the next station, never stop in the tunnel. Brakes dragging: read the gauge in each car and cut out the one that stays up. Power gone: coast, stop if you have to, and call control. Then write it up on the run sheet."],
@@ -236,6 +237,112 @@ func _set_the_scene() -> void:
 		var a: MetroNet.Station = metro.net.stations["canal"]
 		var from: float = float(a.at[0][1]) + 260.0
 		metro.boards([["warp0", from, from + 330.0, 15]])
+
+
+# ---------------------------------------------------------------- a job half done
+
+func built() -> bool:
+	return true
+
+
+## Where the train stands in the yard, along its way out.
+static func _berthed(t: MetroTrain) -> float:
+	return t.path.legs[0][0].length - 157.0 if t.path.legs[0][0].kind == "yard" else -INF
+
+
+## The other trains run on by the clock, so one that is between stations when the game is left stands at the last platform
+## again, or in the yard. The time that takes is not held against anybody.
+func pack_job() -> Dictionary:
+	var d := {"job": Unfinished.slim(active), "city": {}, "cab": cab.duplicate()}
+	var t := train()
+	if t == null or t.ai:
+		return d
+	var own: Dictionary = d.job
+	d.wire = metro.sim.wire(t, cab.key)
+	d.rest = t.rest
+	d.wire[17] = -4
+	if t.state == "run":
+		var i := -1
+		for k in t.path.stops.size():
+			if t.path.stops[k].get("done", false):
+				i = k
+		var at: float = t.path.stops[i].x if i >= 0 else _berthed(t)
+		if i < 0 and at < 0.0:
+			return {}
+		var w := t.path.where(at)
+		d.wire[5] = w[0].id
+		d.wire[6] = w[1]
+		d.wire[7] = 0.0
+		d.wire[8] = 0.0
+		d.wire[11] = maxi(i, 0)
+		if i >= 0:
+			d.wire[9] = "stop"
+			d.wire[12] = 2 if t.path.stops[i].side > 0 else 1
+		own.excused += metro.sim.time - float(active.get("stood", metro.sim.time))
+		own.looked = false
+		if active.kind in FAULTS and active.stage in [2, 3]:
+			own.stage = 1
+			d.wire[15] = []
+			for k: String in ["from", "red", "wait", "door"] + (["car"] if active.kind == "alarm" else []):
+				own.info.erase(k)
+	d.ride = [metro.ride.c, metro.ride.x, metro.ride.z, metro.ride.seat] if aboard() else []
+	return d
+
+
+func unpack_job(d: Dictionary) -> bool:
+	super(d)
+	cab = d.cab.duplicate()
+	if not d.has("wire"):
+		return true
+	if train():
+		metro.sim.remove(train())
+	metro.awake = true
+	metro._clock(0.0)
+	var t := metro.sim.hear(null, d.wire)
+	if t == null:
+		return false
+	t.away = false
+	t.ai = false
+	t.keyed = false
+	t.rest = d.rest
+	t.doors = t.open.map(func(yes: bool) -> float: return 1.0 if yes else 0.0)
+	active.t = t
+	metro.sim.trains.assign(metro.sim.trains.filter(func(o: MetroTrain) -> bool: return o == t or not o.ai or not metro.sim._touch(o, t)))
+	metro.sim._occupy()
+	if active.kind == "brake" and active.stage == 1:
+		t.weak = int(active.info.get("car", -1))
+	elif active.kind == "held" and active.stage in [2, 3]:
+		metro.sim.stop_here[active.info.red.res] = "track circuit"
+	elif active.kind == "held" and active.stage == 4:
+		_past_the_red(t)
+	elif active.kind == "power" and active.stage in [2, 3]:
+		metro.sim.dead = [["warp0", -1e9, 1e9]]
+	if t.state == "yard" and d.ride.is_empty():
+		active.info.way = 0
+	else:
+		_board_again(t, d.ride if not d.ride.is_empty() else [0, 0.0, -6.0, -1])
+	return true
+
+
+## Back in the train, once the tunnel round it is there.
+func _board_again(t: MetroTrain, at: Array) -> void:
+	var on := t.car(int(at[0]))
+	await metro.put(on * Vector3(at[1], MetroCars.FLOOR, at[2]), on.basis.get_euler().y)
+	if t != train():
+		return
+	metro.awake = true
+	metro._near(game.player.global_position)
+	if not metro.shown.has(t):
+		return
+	metro.get_on(metro.shown[t], int(at[0]), at[1], at[2])
+	if int(at[3]) >= 0:
+		metro.sit(int(at[3]))
+	if active.stage == 2 and active.kind == "door" and not t.stuck.is_empty():
+		active.info.door = t.stuck[0]
+		_door_fix(t)
+	elif active.stage == 2 and active.kind == "alarm":
+		t.alarm = int(active.info.car)
+		_alarm_fix(t)
 
 
 func _clear_the_scene() -> void:
@@ -596,7 +703,7 @@ func _close(t: MetroTrain, i: int) -> void:
 		t.stuck = [active.info.door]
 		active.stage = 2
 		active.info.from = metro.sim.time
-		GameState.toast.emit("The doors are not all closed.", "warn")
+		GameState.toast.emit("The doors aren't all closed.", "warn")
 		_door_fix(t)
 
 
@@ -761,6 +868,8 @@ func call_control() -> void:
 # ---------------------------------------------------------------- what the operator does with the train
 
 func _watch_train(t: MetroTrain) -> void:
+	if t.v == 0.0 and (t.state == "stop" or t.x <= _berthed(t) + 0.5):
+		active.stood = metro.sim.time
 	if t.v > 0.05:
 		if t.state == "stop":
 			_left(t)
@@ -995,7 +1104,8 @@ func hints() -> Array:
 ## The train somebody drives runs as they drive it, for everybody: with its doors, and with whoever rides along.
 func shared() -> Array:
 	var m: Metro = game.main.metro
-	return [["metro.trains", _trains_now, m.hear, false, MetroSim.gist]] if m.net else []
+	return [["metro.trains", _trains_now, m.hear, false, MetroSim.gist, func(k: Variant, v: Variant) -> bool:
+		return k is int and (v == null or (m.heard_.has(k) or m.heard_.size() < 16) and m.sim._sound(v))]] if m.net else []
 
 
 func _trains_now() -> Dictionary:

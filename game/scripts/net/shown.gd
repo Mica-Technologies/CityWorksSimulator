@@ -170,7 +170,7 @@ func _dress(n: Node3D, st: Array) -> bool:
 				if m.mesh and i < m.mesh.get_surface_count():
 					m.set_surface_override_material(i, _find(st[3][i]) as Material)
 			for p: String in st[4]:
-				if p in Show.PAINT:
+				if p in Show.PAINT or p in Show.LAIN:
 					m.set_instance_shader_parameter(p, st[4][p])
 			m.cast_shadow = st[5]
 			m.visibility_range_end = st[6]
@@ -199,7 +199,7 @@ func _dress(n: Node3D, st: Array) -> bool:
 				if st[1].has(k):
 					n.set(k, st[1][k])
 		"hose":
-			HoseLine.draw((n as MeshInstance3D).mesh as ImmediateMesh, st[1])
+			HoseLine.draw((n as MeshInstance3D).mesh as ImmediateMesh, st[1], st[3])
 		"fx":
 			(n as GPUParticles3D).amount_ratio = clampf(st[3], 0.0, 1.0)
 			(n as GPUParticles3D).emitting = st[2]

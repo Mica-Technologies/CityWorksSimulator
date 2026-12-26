@@ -17,7 +17,7 @@ func check(ok: bool, what: String) -> void:
 
 
 func _ready() -> void:
-	var map: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://maps/merrimack/world.json"))
+	var map: Variant = Streets.read(str(Maps.here().dir))
 	if not map is Dictionary:
 		print("FAIL  the map can't be read. Build it first: see docs/maps.md")
 		get_tree().quit(1)

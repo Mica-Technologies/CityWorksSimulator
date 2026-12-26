@@ -30,6 +30,7 @@ func _ready() -> void:
 	_files()
 	_versions()
 	_old_names()
+	_settings()
 	if not only.has("files"):
 		await _city()
 	Saves.finish()
@@ -144,6 +145,24 @@ func _old_names() -> void:
 	ok(_text("New Name/fire_career.json") == "", "but not over one that has only its copy left")
 
 
+func _settings() -> void:
+	var f := dir.path_join("settings.cfg")
+	var was := GameState.voice_db
+	GameState.voice_db = -11.0
+	GameState.write_settings(f)
+	GameState.voice_db = -12.0
+	GameState.write_settings(f)
+	var c := ConfigFile.new()
+	ok(c.load(f) == OK and c.get_value("settings", "voice_db") == -12.0 and _text("settings.cfg.new") == "", "new settings take the place of the old ones, with nothing left over")
+	# No room beside it: a folder is in the way.
+	DirAccess.make_dir_absolute(f + ".new")
+	GameState.voice_db = -13.0
+	GameState.write_settings(f)
+	ok(c.load(f) == OK and c.get_value("settings", "voice_db") == -12.0, "settings that cannot be written leave the old ones as they were")
+	DirAccess.remove_absolute(f + ".new")
+	GameState.voice_db = was
+
+
 ## Whatever asks for it, a test does not write where the careers are.
 func _nothing_real(before: Dictionary) -> void:
 	GameState.args.saves = "1"
@@ -180,8 +199,8 @@ func _city() -> void:
 		await _signal()
 	if only.is_empty() or only.has("when"):
 		await _when()
-	# Those with a truck of their own come last: it takes the place of the van.
-	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone", "metro"]:
+	# Those with a truck of their own come last: it takes the place of the van, which the metro has standing by.
+	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "metro", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone"]:
 		if game.crews.has(id) and (only.is_empty() or only.has(id)):
 			await _trade(game.crews[id])
 	for id: String in game.crews:
@@ -227,6 +246,7 @@ func _signal() -> void:
 	game.truck.put(game.truck.global_position + Vector3(400, 0, 0), Vector3.FORWARD)
 	var at := game.truck.global_position
 	_cost("signal")
+	ok("right where you left it" in game.keeper.promise() and "right where you left it" in game.keeper.waiting(null), "signal: the player is told that it goes on")
 	var now := game.career.now
 	jobs.give_up()
 	jobs.open.clear()
@@ -241,6 +261,8 @@ func _signal() -> void:
 	ok(game.career.orders.size() == 2 and game.career.orders[0].rush, "signal: what is on order")
 	ok(absf(game.career.now - now) < 1.0, "signal: the time of day")
 	ok(BikeBag.has("relay") and BikeBag.kept() == stock and Kit.used == {"load_switch": 1} and is_equal_approx(Kit.spent, 45.0), "signal: every part is somewhere, one of them in the bag and one in the signal")
+	await _company(id)
+	await _left_changed(id)
 	# Something about it cannot be put back: then it starts over, with every part.
 	jobs.give_up()
 	jobs.open.clear()
@@ -287,6 +309,63 @@ func _signal() -> void:
 	game.started = false
 	await game.begin("continue")
 	ok(game.career.day() > day and not game.career.turned_in and is_equal_approx(floorf(game.career.minute()), Career.START), "signal: the game was closed after clocking out, and it is the next morning")
+
+
+## The host of a company goes on with the job in hand. Somebody else keeps the books: then it is not the host's to go on with.
+func _company(id: int) -> void:
+	var jobs := game.jobs
+	for other: bool in [false, true]:
+		jobs.active = {}
+		jobs.open.clear()
+		Kit.reset()
+		game.started = false
+		Party.on = true
+		Party.host = true
+		Party.who = {1: {"name": "Host", "trade": ""}}
+		if other:
+			Party.who[900] = {"name": "Alma", "trade": ""}
+			Party._takes_up(900, "signal")
+		await game.begin("continue")
+		if other:
+			ok(jobs.active.is_empty(), "signal: but not when somebody else keeps the books")
+		else:
+			ok(not jobs.active.is_empty() and jobs.active.site.id == id and jobs._did("looked") == 1, "signal: the host of a company goes on with the job in hand too")
+		Party.on = false
+		Party.host = false
+		Party.who = {}
+	jobs.active = {}
+	jobs.open.clear()
+	Kit.reset()
+	game.started = false
+	await game.begin("continue")
+
+
+## Signals that were changed with no job there: they stay as the technician left them.
+func _left_changed(id: int) -> void:
+	var jobs := game.jobs
+	var near := game.signals.awake.filter(func(s: SignalSite) -> bool: return s.id != id and s.visited and not jobs.open.any(func(j: Dictionary) -> bool: return j.site == s))
+	ok(not near.is_empty(), "signal: another one is near")
+	if near.is_empty():
+		return
+	var s: SignalSite = near[0]
+	var t := Time.get_ticks_usec()
+	var before: Dictionary = jobs.left().duplicate(true)
+	print("signal: %.2f ms to look over %d signals" % [(Time.get_ticks_usec() - t) / 1000.0, game.signals.awake.size()])
+	ok(not before.has(s.id), "signal: one that nobody has touched is not written down: %s" % str(before).left(300))
+	s.cab.sw.flash = true
+	s.cab.ls[2].in = false
+	s.ctl.prog.min_green[2] = 23.0
+	s.ctl.detectors[0].delay = 7.0
+	var d: Variant = JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native(jobs.left()))))
+	ok(d.has(s.id) and str(d).length() < 40000, "signal: one that was changed is")
+	jobs.heal(s)
+	s.ctl.detectors[0].delay = 0.0
+	jobs.put_left(d)
+	ok(s.cab.sw.flash and not s.cab.ls[2].in and s.ctl.prog.min_green[2] == 23.0 and s.ctl.detectors[0].delay == 7.0, "signal: and comes back changed")
+	var n := SignalSite.new(s.d, 0.0)
+	jobs.heal(s)
+	s.ctl.detectors[0].delay = n.ctl.detectors[0].delay
+	ok(not jobs.left().has(s.id), "signal: put right again, it is forgotten")
 
 
 ## When it is saved, and coming back to a truck and a bicycle that were left in the street.
@@ -354,6 +433,15 @@ func _when() -> void:
 	ok(Vector2(game.truck.global_position.x - at.x, game.truck.global_position.z - at.z).length() < 1.0 and game.player.global_position.distance_to(at) < 8.0, "the truck is where it was left, and the player beside it")
 	ok(Vector2(game.bikes.bike.global_position.x - bike.x, game.bikes.bike.global_position.z - bike.z).length() < 1.0, "and so is the bicycle")
 	ok(c.night, "still out on call")
+	# The same, but the player was riding it, a good way from the truck.
+	var far := bike + Vector3(150, 0, 0)
+	for riding: bool in [true, false]:
+		game.keeper._where = {"truck": [at.x, at.y, at.z, 0.0], "bike": [far.x, far.y, far.z, 0.0], "riding": riding}
+		await game.keeper.go_back()
+		game.keeper.bike_back()
+		ok(game.bikes.bike.global_position.distance_to(far) < 6.0 and Vector2(game.truck.global_position.x - at.x, game.truck.global_position.z - at.z).length() < 1.0, "a bicycle that was ridden stands where the player got to, and the truck where it was left")
+		ok((game.player.global_position.distance_to(far) < 6.0) == riding, "and the player is beside the one of the two they were with")
+	game.keeper._where = {}
 	ok(said.any(func(t: String) -> bool: return "damaged" in t), "a damaged save is said, once the player can read it")
 	game.keeper.forced = true
 	await game.next_day()
@@ -391,6 +479,9 @@ func _trade(c: Crew) -> void:
 	else:
 		_fit(c)
 	_cost(c.id)
+	if c.id != "dispatch":
+		var whole := not game.keeper.half(c).is_empty()
+		ok(("right where" if whole else "starts over") in game.keeper.promise() and c.active.title.to_lower() in game.keeper.waiting(c) and ("right where" if whole else "starts over") in game.keeper.waiting(c), "%s: the player is told what becomes of the call: %s %s" % [c.id, game.keeper.promise(), game.keeper.waiting(c)])
 	var saved := _text(c.file().get_file())
 	ok(JSON.parse_string(saved) is Dictionary, "%s: it is a whole file" % c.id)
 	# Everything else, and then the career again.
@@ -409,11 +500,14 @@ func _trade(c: Crew) -> void:
 	ok(c.open.slice(0, waiting.size()).map(_plain) == waiting, "%s: the same calls, the one in hand first" % c.id)
 	_same(c)
 	if c.id != "dispatch":
-		# It can be taken again, from what was read.
+		# It can be taken again, from what was read. How far it had got is for --auto=resume.
+		game.keeper._half = {}
 		c.take(c.open[0])
 		await get_tree().process_frame
 		ok(not c.active.is_empty() and c.spot(c.active).name != "", "%s: the call can be taken again" % c.id)
 		c.give_up()
+	if c.id == "water":
+		_left_open(c)
 	# A save from before there were versions.
 	var old: Dictionary = JSON.parse_string(saved)
 	for k: String in ["v", "calls", "held", "bag", "hands", "where", "city"]:
@@ -444,6 +538,27 @@ func _fit(c: Crew) -> void:
 			c.shift = {"calls": 3, "stars": 12, "late": 1}
 			c.log_ = [{"n": 4, "title": "Alarm", "place": "Mill Street", "stars": 4, "why": "Quick"}]
 		"power": c.swapped = {3: 1}
+
+
+## A valve and a hydrant that were left open or shut with no job in hand.
+func _left_open(c: WaterTrade) -> void:
+	var v: int = c.net.valves.size() / 2
+	var h: int = c.net.hydrants.size() / 2
+	c.net.turn(v, 0.4)
+	c.net.hyd_open[h] = 0.5
+	c.net.hyd_shut[h + 1] = true
+	game.keeper.forced = true
+	ok(c.active.is_empty() and game.save_now(), "water: saved with no job in hand")
+	game.keeper.forced = false
+	Saves.finish()
+	c.net.turn(v, 1.0)
+	c.net.hyd_open.erase(h)
+	c.net.hyd_shut.erase(h + 1)
+	c.begin("continue")
+	ok(is_equal_approx(c.net.open.get(v, 1.0), 0.4) and c.net.hyd_open.get(h) == 0.5 and c.net.hyd_shut.get(h + 1) == true, "water: a valve and two hydrants are as they were left: %s %s %s" % [c.net.open, c.net.hyd_open, c.net.hyd_shut])
+	c.net.turn(v, 1.0)
+	c.net.hyd_open.clear()
+	c.net.hyd_shut.clear()
 
 
 func _unset(c: Crew) -> void:

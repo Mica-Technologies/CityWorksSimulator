@@ -59,7 +59,7 @@ func farebox() -> Vector3:
 
 
 func eye() -> Vector3:
-	return Vector3(-0.74, 1.99, nose() + 1.46)
+	return Vector3(-0.74, 1.90, nose() + 1.41)
 
 
 func floor_at(z: float) -> float:
@@ -300,7 +300,7 @@ func _mirrors(n: float) -> void:
 		s.tube([Vector3(k * (W - 0.05), 2.45, n + (0.05 if k > 0.0 else 0.30)), Vector3(at.x, 2.42, at.z), at + Vector3(0, 0.18, 0)], 0.018, "trim", 8)
 		s.box(at, Vector3(0.115, 0.20, 0.035), "trim", 0.03)
 		s.box(at + Vector3(0, -0.29, 0), Vector3(0.105, 0.075, 0.035), "trim", 0.03)
-		s.box(at + Vector3(0, -0.29, 0.034), Vector3(0.09, 0.06, 0.003), "chrome", 0.002)
+		s.box(at + Vector3(0, -0.29, 0.034), Vector3(0.09, 0.06, 0.003), "mirror", 0.002)
 	s.node(self, 0.2)
 
 
@@ -372,7 +372,7 @@ func _letters(n: float, l: float) -> void:
 	_signs = [_text(Vector3(0, 2.62, n - 0.006), PI, 0.20, led, UI.mono_font()), _text(Vector3(W + 0.004, 2.45, n + 2.15), PI / 2.0, 0.10, led, UI.mono_font()), _text(Vector3(0, 2.14, l + 0.016), 0.0, 0.20, led, UI.mono_font())]
 	for k: float in [-1.0, 1.0]:
 		var t := _text(Vector3(k * (W + 0.004), 2.62, 0.4), k * PI / 2.0, 0.17, Color(0.05, 0.32, 0.36), UI.sign_font(0))
-		t.text = "LOOMLINE"
+		t.text = Maps.short("bus", "City Transit")
 		t.shaded = true
 	_next = _text(Vector3(0.28, 2.56, n + 0.215), 0.0, 0.055, led, UI.mono_font())
 	_bell = _text(Vector3(0.28, 2.46, n + 0.215), 0.0, 0.055, Color(1.0, 0.14, 0.08), UI.mono_font())

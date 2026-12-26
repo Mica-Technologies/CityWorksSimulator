@@ -7,7 +7,7 @@ extends RefCounted
 const MORE := 420.0                  # how far it is followed past each corner
 const PAST := 4.0                    # no sign nearer than this to a corner's stop line
 
-var pieces: Array = []               # [edge, from, to, 1 when it runs the same way or -1, how much wider it is]
+var pieces: Array = []               # [edge, from, to, 1 when it runs the same way or -1, how much wider it is, its number]
 var gaps: Array = []                 # [from, to]: the corners
 static var _stops := {}
 
@@ -15,7 +15,7 @@ static var _stops := {}
 static func of(net: Dictionary, index: int) -> ZoneStreet:
 	var z := ZoneStreet.new()
 	var e: Dictionary = net.edges[index]
-	z.pieces.append([e, 0.0, float(e.len), 1, 0.0])
+	z.pieces.append([e, 0.0, float(e.len), 1, 0.0, index])
 	z._follow(net, index, 1)
 	z._follow(net, index, -1)
 	return z
@@ -50,7 +50,7 @@ func _follow(net: Dictionary, index: int, dir: int) -> void:
 		var e: Dictionary = net.edges[at]
 		var same := (int(on.end) == 0) == (dir > 0)
 		var to := s + float(e.len) * dir
-		pieces.append([e, minf(s, to), maxf(s, to), 1 if same else -1, half(e) - half(pieces[0][0])])
+		pieces.append([e, minf(s, to), maxf(s, to), 1 if same else -1, half(e) - half(pieces[0][0]), at])
 		end = 1 - int(on.end)
 		s = to
 		gone += float(e.len)
@@ -75,6 +75,21 @@ func place(s: float, x: float) -> Array:
 	var at: Array = TrashRoute.on(p[0], s - float(p[1]) if p[3] > 0 else float(p[2]) - s)
 	var d: Vector2 = at[1] * float(p[3])
 	return [at[0] + Vector2(-d.y, d.x) * (x + signf(x) * float(p[4])), d]
+
+
+## How high the street lies there, by its lanes: the ground itself is only there near the player.
+func height(traffic: Traffic, s: float) -> float:
+	var p: Array = pieces[0]
+	for q: Array in pieces:
+		if s >= float(q[1]) and s <= float(q[2]):
+			p = q
+			break
+	for side in 2:
+		for id: int in traffic._of_edge.get(int(p[5]) * 2 + side, []):
+			var l := traffic.lane(id)
+			var at: Vector2 = place(s, 0.0)[0]
+			return Traffic.along(l.pts, l.cum, FlagZone.along(l, Vector3(at.x, 0, at.y)))[0].y
+	return 0.0
 
 
 ## [s, x] of a place.
@@ -106,6 +121,18 @@ static func stops(dir: String) -> Array:
 	return _stops[dir]
 
 
+## What a shorter closure, or another place on the street, can put right.
+const TIGHT := ["no room for the signs", "too short"]
+
+
+## With as much of a buffer as there is room for, counting the signs that have to stand before it.
+func buffered(g: Dictionary, s: float, side: float) -> Dictionary:
+	ZonePlan.buffered(g, s if side > 0.0 else float(pieces[0][0].len) - s)
+	while float(g.buffer) > 0.0 and refuses(g, s, side, []) in TIGHT:
+		g.buffer = maxf(0.0, float(g.buffer) - 3.0)
+	return g
+
+
 ## Why a closure cannot begin at `s` for whoever drives the way of `side`, or "". It has to lie within the block, its signs
 ## within what leads straight up to it, and it may close neither a bus stop nor a bike lane.
 func refuses(g: Dictionary, s: float, side: float, stops_: Array) -> String:
@@ -118,9 +145,25 @@ func refuses(g: Dictionary, s: float, side: float, stops_: Array) -> String:
 		return "too short"
 	var a := from() + 5.0
 	var b := to() - 5.0
-	for m: Dictionary in ZonePlan.lay(g, [], func(u: float, way: int) -> float: return (clear(s + side * u, -way * side) - s) * side):
+	var marks := ZonePlan.lay(g, [], func(u: float, way: int) -> float: return (clear(s + side * u, -way * side) - s) * side)
+	var most := ZonePlan.apart(g.mph, g.rural) * ZonePlan.FAR
+	for way: int in [1, -1] if ZonePlan.both(g) else [1]:
+		var last := INF
+		for m: Dictionary in marks:
+			if m.way != way or m.kind == "end" or m.kind not in ZonePlan.FACED:
+				continue
+			var at := s + side * float(m.u)
+			if at < a or at > b:
+				return "no room for the signs"
+			# Where one corner follows on another there may be no place for a sign that is near enough.
+			if last != INF and absf(float(m.u) - last) > most - 0.5:
+				return "no room for the signs"
+			last = m.u
+		if last != INF and absf(ZonePlan.first(g, way) - last) > most - 0.5:
+			return "no room for the signs"
+	for m: Dictionary in marks:
 		var at := s + side * float(m.u)
-		if (at < a or at > b) and m.kind != "end":
+		if (at < a or at > b) and m.kind not in ZonePlan.FACED:
 			return "no room for the signs"
 	for p: Vector3 in stops_:
 		var q := measure(p)

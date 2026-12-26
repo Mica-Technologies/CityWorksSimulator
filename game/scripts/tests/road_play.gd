@@ -150,7 +150,7 @@ func stand_by(at: Vector3, from: Vector3) -> void:
 func press(at: Vector3, from: Vector3, what: String) -> void:
 	var hit := false
 	# Somebody may be driving by just there.
-	for i in 5:
+	for i in 8:
 		await stand_by(at, from)
 		p._find()
 		hit = p.target != null and p.target.act.is_valid()
@@ -158,7 +158,8 @@ func press(at: Vector3, from: Vector3, what: String) -> void:
 			break
 		await wait(2.0)
 		if i % 2 == 1:
-			from = at * 2.0 - from if what.begins_with("in_") else from
+			# Or stand there: from each side in turn.
+			from = at + (from - at).rotated(Vector3.UP, PI if i % 4 == 1 else PI / 2.0) if what.begins_with("in_") else from
 	t.ok(hit, "%s: something to press at %s: %s" % [kind, what, Usable.say(p.target.label) if p.target else "nothing"])
 	if hit:
 		p.target.act.call()

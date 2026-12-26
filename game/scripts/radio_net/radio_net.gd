@@ -66,6 +66,11 @@ var _cover := ""
 var _slow := 0.0
 
 
+## What a talkgroup is called on a radio's screen. The radio shop's own has the name of the company.
+static func group_name(g: int) -> String:
+	return GROUPS[g][0] if g != 9001 else Maps.short("radio", GROUPS[g][0])
+
+
 # ---------------------------------------------------------------- the map
 
 ## Reads what tools/world/radio_map.mjs wrote for a map. False, and flat ground, when it is not there.
@@ -346,7 +351,7 @@ static func template(use: String, number: int, alias: String) -> Dictionary:
 	for g: int in GROUPS:
 		var who: String = GROUPS[g][2]
 		if use == "shop" or who == use or who == "all" or (use == "fire" and g == 1001) or (use == "police" and g == 2001):
-			list.append({"id": g, "name": GROUPS[g][0], "scan": int(GROUPS[g][1]) <= 3 or who == use})
+			list.append({"id": g, "name": group_name(g), "scan": int(GROUPS[g][1]) <= 3 or who == use})
 	var plain: Array = []
 	for k: String in REPEATERS:
 		if use == "shop" or k == use or use == "works":
@@ -528,7 +533,7 @@ func _clear_one(span: Array) -> int:
 
 
 func _grant(r: Dictionary, group: int, ch: int, span: Array, urgent: bool, m: String) -> Dictionary:
-	var c := {"id": _next, "group": group, "name": GROUPS[group][0], "channel": ch, "sites": span, "mode": m, "started": clock, "hang": 0.0, "held": 0, "talking": false}
+	var c := {"id": _next, "group": group, "name": group_name(group), "channel": ch, "sites": span, "mode": m, "started": clock, "hang": 0.0, "held": 0, "talking": false}
 	_next += 1
 	calls.append(c)
 	_free_place(r.id)
@@ -598,7 +603,7 @@ func tick(delta: float, time_of_day := -1.0) -> void:
 		var ch := _open_channel(span)
 		if ch:
 			queue.erase(q)
-			calls.append({"id": _next, "group": q.group, "name": GROUPS[q.group][0], "channel": ch, "sites": span, "mode": mode_of(site(st.site)), "started": clock, "hang": HOLD, "held": q.radio, "talking": false, "radio": 0, "priority": q.priority, "bits": 0.0, "jammed": false})
+			calls.append({"id": _next, "group": q.group, "name": group_name(q.group), "channel": ch, "sites": span, "mode": mode_of(site(st.site)), "started": clock, "hang": HOLD, "held": q.radio, "talking": false, "radio": 0, "priority": q.priority, "bits": 0.0, "jammed": false})
 			_next += 1
 			call_back.emit(q.radio, q.group)
 	_slow += delta

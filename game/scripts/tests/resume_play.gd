@@ -6,11 +6,14 @@ extends RefCounted
 ##   godot --headless --fixed-fps 30 --path game -- --auto=resume --trade=water --only=leak
 ## `--only=leak+sewer` takes some kinds, `--at=all` leaves at every step of the way, `--at=dig` at that one, `--once`
 ## leaves out the run without a break, `--steps=1` prints the steps.
+## `--again` tries something else: that the next job can be taken and done when one is finished, in the same day, from where
+## the first one ended. With `--at=4` the first is left there and taken up on the way, and
+## with `--night` they sign off after it and do the next one in the morning.
 
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["rear"], "police": ["flagger"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash"], "police": ["flagger"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"], "zone": ["onelane"],
 }
 
 var t: Node
@@ -40,6 +43,9 @@ func call_() -> void:
 	game.work.finished.connect(func(r: Dictionary) -> void: got = r)
 	var list: Array = str(GameState.args.only).split("+") if GameState.args.has("only") else KINDS[id]
 	var where: String = GameState.args.get("at", "middle")
+	if GameState.args.has("again"):
+		await _twice(id, list[0], list[-1], where)
+		list = []
 	for k: String in list:
 		kind = k
 		var whole := {}
@@ -54,11 +60,32 @@ func call_() -> void:
 		t.ok(broke > 0, "%s: it was left on the way" % k)
 		if not whole.is_empty():
 			print("  %s: %s marks without a break, %s with %d, taken up %d times" % [k, whole.get("total"), got.get("total"), broke, back])
-			t.ok(got.get("total") == whole.get("total"), "%s: the same marks: %s %s" % [k, whole.get("notes"), got.get("notes")])
+			t.ok(_fair(got) == _fair(whole), "%s: the same marks: %s %s" % [k, whole.get("notes"), got.get("notes")])
 	SavePlay.done()
 
 
-func _run(id: String, k: String, leave: int) -> void:
+## One job and then the next, the way a day goes.
+func _twice(id: String, first: String, second: String, where: String) -> void:
+	kind = first
+	name_ = where if where != "middle" and not where.is_valid_int() else ""
+	await _run(id, first, int(where) if where != "middle" else -1)
+	t.ok(got.get("kind", "") == first, "%s, the first of the day, is finished and in the books" % first)
+	t.ok(where == "middle" or back > 0, "%s: it was left on the way and taken up" % first)
+	name_ = ""
+	if GameState.args.has("night"):
+		game.work.practice = false
+		game.desk.clock_out()
+		await game.next_day()
+		game.work.practice = true
+		t.ok(game.work.active.is_empty() and not game.windows.busy(), "a new morning with nothing begun")
+	kind = second
+	_afresh(-1)
+	await _play(id, second)
+	t.ok(got.get("kind", "") == second and int(got.get("total", 0)) > 0, "%s, the next one, is taken and finished after it" % second)
+	print("  %s after %s: %s marks" % [second, first, got.get("total")])
+
+
+func _afresh(leave: int) -> void:
 	n = 0
 	broke = 0
 	back = 0
@@ -66,10 +93,21 @@ func _run(id: String, k: String, leave: int) -> void:
 	seen = {}
 	at = leave
 	got = {}
+
+
+func _run(id: String, k: String, leave: int) -> void:
+	_afresh(leave)
+	_out()
 	game.started = false
+	# What falls and rolls falls the same way in both.
+	seed(7)
 	await game.begin("new")
 	game.work.practice = true
 	game.work._rng.seed = int(GameState.args.get("seed", 7))
+	await _play(id, k)
+
+
+func _play(id: String, k: String) -> void:
 	match id:
 		"signal":
 			t.between = between
@@ -78,7 +116,10 @@ func _run(id: String, k: String, leave: int) -> void:
 		"fire":
 			var a := FireHalf.new(t)
 			a.half = self
-			await a.follow(k)
+			if not a.at_().ready:
+				await game.visit(a.at_(), false)
+			var flaws: Array = FireFaults.FOUND.keys() if k == "inspect" else (EgressWork.ROUNDS[k][4] if FireTrade.round_(k) else [""])
+			await a.follow(k, flaws[mini(3, flaws.size() - 1)])
 		"water":
 			var a := WaterHalf.new(t)
 			a.half = self
@@ -112,6 +153,11 @@ func _run(id: String, k: String, leave: int) -> void:
 			a.half = self
 			await a.job(k)
 		"sanitation":
+			# In practice the truck changes by itself when the job is taken; in a career the call was planned for it.
+			game.work.practice = false
+			if Sanitation.SHAPE.has(k):
+				game.work.drive_(Sanitation.SHAPE[k][2])
+			game.work.practice = true
 			var a := TrashHalf.new(t)
 			a.half = self
 			await a.job(k)
@@ -119,18 +165,67 @@ func _run(id: String, k: String, leave: int) -> void:
 			var a := PoliceHalf.new(t)
 			a.half = self
 			await a.job(k)
+		"tow":
+			var a := TowHalf.new(t)
+			a.half = self
+			await a.job(k)
 		"bus":
 			var a := BusHalf.new(t)
 			a.half = self
+			# How well it is driven through the traffic is bus_city_test's to say.
+			a.least = 0
+			a.speed = 2.0
 			await a.job(k)
 		"metro":
 			var a := MetroHalf.new(t)
 			a.half = self
+			a.speed = 1.0
 			await a.job(k, true)
+		"zone":
+			var a := ZoneHalf.new(t)
+			a.half = self
+			await a.job(k)
 		"engine":
 			var a := EngineHalf.new(t)
 			a.half = self
 			await a._job(k)
+
+
+## The marks without those that go by what others happened to do: how much fell out of a cart, and how long the drivers of
+## that day waited. The streets fill anew when a career is opened, so those are never twice the same.
+const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited", "Stepped into a lane", "without the vest"]
+## And a bus is out in it the whole way: what it meets there is never the same twice.
+const BUS_LUCK := ["Hit something", "Braked hard", "Ran the wheels over", "A rough ride", " late at ", "Took "]
+
+
+static func _fair(r: Dictionary) -> int:
+	var n := int(r.get("total", -1))
+	for q: Array in r.get("notes", []):
+		if (LUCK + (BUS_LUCK if GameState.trade == "bus" else [])).any(func(w: String) -> bool: return w in str(q[1])):
+			n -= int(q[0])
+	return n
+
+
+## What a trade has counted so far that no line of its card shows.
+static func _counts(c: Node) -> Array:
+	if c is PoliceTrade and c.post and c.active.kind != "crash":
+		return [c.post.passed, roundi(c.post.delay), c.post.longest, roundi(c.active.info.run), c.placed.size(), c.vest]
+	if c is PoliceTrade and not c.active.is_empty():
+		return [c.placed.size(), c.vest]
+	if c is BusTrade and c.sheet:
+		return [c.sheet.kept(), c.riders.kept().people.size(), c.active.deeds.size()]
+	if c is ZoneCrew and c.watch and (c.post() or c.active.info.has("sent")):
+		var i: Dictionary = c.active.info
+		return [roundi(i.t), i.palms, (i.get("worst", c.watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)) as Array).map(func(w: float) -> int: return roundi(w)), i.get("sent", c.watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through))]
+	return []
+
+
+## The next career has another truck: nobody sits in the one that goes.
+func _out() -> void:
+	if is_instance_valid(game.player.truck):
+		game.player.truck.speed = 0.0
+		game.player.truck.get_out()
+	game.player.truck = null
 
 
 ## Asked before every step. True when the game was left here: then the step is worked out again.
@@ -161,6 +256,7 @@ func leave(id: String) -> void:
 	var spent := Kit.spent
 	# A part of the road crew's that was in the hands goes back into the stock.
 	var held: String = c.hands.held if c is RoadCrew else ""
+	var kept := _counts(c)
 	var laid: bool = held == "wire" and c.slots.any(func(q: RoadSlot) -> bool: return q.through("wire") > 0.0)
 	var part: String = c.NEEDS.get(held, "") if held in ["post", "face", "wire"] and not laid else ""
 	if part != "":
@@ -169,6 +265,8 @@ func leave(id: String) -> void:
 	if part != "":
 		parts[0] = parts[0].duplicate()
 		parts[0][part] = int(parts[0].get(part, 0)) + 1
+	# Some of what a trade does cannot be written down: then the call is back on the list, whole.
+	var over: bool = GameState.args.has("over") or c.pack_job().is_empty()
 	c.practice = false
 	game.keeper.forced = true
 	t.ok(game.save_now(), "%s at %s: saved" % [kind, id])
@@ -176,6 +274,7 @@ func leave(id: String) -> void:
 	Saves.finish()
 	if GameState.args.has("steps"):
 		print("  -- left at %s, %.1f ms, %d kB" % [id, Saves.cost, FileAccess.get_file_as_string(Saves.at(game.keeper.file())).length() / 1024])
+	_out()
 	c.give_up()
 	c.open.clear()
 	Kit.reset()
@@ -200,17 +299,21 @@ func leave(id: String) -> void:
 	if c.active.is_empty():
 		var again: Array = c.open.filter(func(j: Dictionary) -> bool: return j.title == title)
 		print("  %s at %s: starts over" % [kind, id])
-		t.ok(GameState.args.has("over") and not again.is_empty(), "%s at %s: taken up where it was left" % [kind, id])
+		t.ok(over and not again.is_empty(), "%s at %s: taken up where it was left" % [kind, id])
 		if not again.is_empty():
 			c.take(again[0])
 	else:
 		back += 1
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
-		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck"].any(func(q: String) -> bool: return q in now[i][0]))
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck", "in the car", "Pump off"].any(func(q: String) -> bool: return q in now[i][0]))
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
+		t.ok(str(_counts(c)) == str(kept), "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
+		for f: FlagZone in game.main.traffic.flags.values():
+			if f.rules[0].flagged and not drove:
+				t.ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return not game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + 1.0 and q.s - q.length < r.out)), "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
 		t.ok(have == parts, "%s at %s: the same parts: %s, now %s" % [kind, id, parts[1], have[1]])
 	if c is Crew:
 		c.helper.turn(true)
@@ -290,6 +393,20 @@ class TrashHalf extends TrashPlay:
 
 
 class PoliceHalf extends PolicePlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class TowHalf extends TowPlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class ZoneHalf extends ZonePlay:
 	var half: ResumePlay
 	func obey(st: Dictionary) -> void:
 		if not await half.between(st.id):

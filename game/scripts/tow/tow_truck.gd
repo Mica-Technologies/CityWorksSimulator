@@ -89,6 +89,7 @@ func _ready() -> void:
 	process_priority = 10
 	process_physics_priority = 5
 	kind = "tow"
+	whole = true
 	stock = HOLDS.duplicate()
 	if sort == "wrecker":
 		number = 31
@@ -96,7 +97,9 @@ func _ready() -> void:
 	var c := TowModels.cab()
 	_mesh(self, c[0], 0.3)
 	_mesh(self, c[1], -1.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mesh(self, c[2], 0.12).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var room := _mesh(self, c[2], 0.12)
+	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	room.set_instance_shader_parameter("indoors", 1.0)
 	_mesh(self, TowModels.frame(sort), 0.45)
 	var pl := TrashModels.places(P)
 	_rim.position = pl.rim
@@ -265,14 +268,15 @@ func _lights() -> void:
 	_cab_light.light_color = Color(0.93, 0.96, 1.0)
 	_cab_light.visible = false
 	add_child(_cab_light)
+	eyes = pl.eye
+	DashDials.put(self, self, pl.dash + Vector3(0, 0.003, 0.007), 0.5)
 	_dash = Label3D.new()
 	_dash.font = UI.mono_font()
 	_dash.font_size = 40
-	_dash.pixel_size = 0.00072
+	_dash.pixel_size = 0.00092
 	_dash.outline_size = 0
 	_dash.modulate = Color(0.55, 0.92, 1.0)
-	_dash.position = pl.dash + Vector3(0, 0.003, 0.007)
-	_dash.rotation.x = -0.5
+	_dash.transform = TrashModels.readout(P).translated_local(Vector3(0, 0, 0.020))
 	_dash.visibility_range_end = 3.0
 	add_child(_dash)
 
@@ -302,11 +306,11 @@ func _racks() -> void:
 	Usable.make(self, Vector3(1.05, 1.55, -1.32), Vector3(0.16, 0.60, 0.30), "Hi-vis vest", func() -> void: wanted.emit("vest"), "Put it on, or hang it up")
 	_show.vest = _mesh(self, TowModels.tool("vest"), 0.1)
 	_show.vest.position = Vector3(1.05, 1.28, -1.32)
-	Usable.make(self, _bar.position, Vector3(2.1, 0.40, 0.7), _bar_name, func() -> void: wanted.emit("arms"), _bar_hint).name = "Bar"
+	Usable.make(self, _bar.position, Vector3(2.5, 0.40, 0.7), _bar_name, func() -> void: wanted.emit("arms"), _bar_hint).name = "Bar"
 	var hk := Usable.make(bed, Vector3(0, 0.22, 0.42), Vector3(0.70, 0.44, 0.44), _hook_name, func() -> void: wanted.emit("hook"), _hook_hint)
 	hk.reach = 4.2
 	hk.name = "Hook"
-	bins.append(Usable.make(self, Vector3(1.0, 0.72, 2.0), Vector3(0.3, 0.3, 0.3), "Supplies", func() -> void: GameState.open_bins.emit(), "See what is left"))
+	bins.append(Usable.make(self, Vector3(1.0, 0.72, 2.0), Vector3(0.3, 0.3, 0.3), "Supplies", func() -> void: GameState.open_bins.emit(), "See what's left"))
 
 
 func switch(what: String) -> void:
@@ -322,7 +326,7 @@ func _hook_name() -> String:
 
 
 func _hook_hint() -> String:
-	return {"home": "Pull it out", "hand": "Hang it back up", "on": "It is on the car"}[winch.state]
+	return {"home": "Pull it out", "hand": "Hang it back up", "on": "It's on the car"}[winch.state]
 
 
 func _bar_name() -> String:
@@ -488,8 +492,9 @@ func reset() -> void:
 func _words() -> void:
 	var pl := TrashModels.places(P)
 	var ink := Color(0.42, 0.05, 0.04)
+	var name_ := Maps.agency("tow", "Towing company").to_upper()
 	for e: float in [-1.0, 1.0]:
-		for q: Array in [["HOOKSTONE", 1.46, 0.10], ["RECOVERY", 1.34, 0.062], ["ON CALL DAY AND NIGHT", 1.24, 0.036], [str(number), 1.08, 0.10]]:
+		for q: Array in [[name_.get_slice(" ", 0), 1.46, 0.10], [name_.substr(name_.find(" ") + 1), 1.34, 0.062], ["ON CALL DAY AND NIGHT", 1.24, 0.036], [str(number), 1.08, 0.10]]:
 			var l := Label3D.new()
 			l.text = q[0]
 			l.font = UI.sign_font(0)
@@ -618,6 +623,11 @@ func _machines(delta: float) -> void:
 	if winch.way != 0.0 and winch.free:
 		winch.way = 0.0
 		_stop("The clutch is out. Lock the drum first.")
+	if winch.way < 0.0 and winch.state == "on" and winch.on.where == "road" and sort == "flatbed" and (tilt < 1.0 or not down_()):
+		var h := bed.global_transform.affine_inverse() * winch.hook_at()
+		if h.z < TowModels.LONG + 1.6 and h.z > 0.0:
+			winch.way = 0.0
+			_stop("It's right behind the bed. That's as close as it can come while the bed is up.")
 	if levers.has("slide"):
 		var w: float = levers.slide
 		if sort == "flatbed" and tilt > 1.0 and w > 0.0 and down_():
@@ -639,7 +649,7 @@ func _machines(delta: float) -> void:
 	if levers.has("reach"):
 		reach_ = clampf(reach_ + float(levers.reach) * 0.4 * delta, 0.0, REACH_OUT) if lifted() == null else reach_
 		if lifted():
-			_stop("There is a car in the wheel-lift.")
+			_stop("There's a car in the wheel-lift.")
 	if levers.has("lift"):
 		var w: float = levers.lift
 		up = clampf(up + w * 0.16 * delta, 0.07, 0.55)
@@ -879,7 +889,7 @@ func _process(delta: float) -> void:
 	_cab_light.light_energy = lerpf(0.55, 0.06, GameState.night)
 	if driver:
 		_sit()
-		_dash.text = "%2d mph\n%s\nLIGHTS %s" % [int(absf(speed) * 2.237), "BED OUT" if not flat() else ("LOADED" if not cargo.is_empty() else "EMPTY"), "ON" if lights else "OFF"]
+		_dash.text = "%s\nLIGHTS %s" % ["BED OUT" if not flat() else ("LOADED" if not cargo.is_empty() else "EMPTY"), "ON" if lights else "OFF"]
 
 
 func _sit() -> void:

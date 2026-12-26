@@ -81,6 +81,11 @@ func build() -> void:
 ## Goes on putting it up for a millisecond or so. True when there is nothing left to put up.
 func more() -> bool:
 	_from = Time.get_ticks_usec()
+	if _task >= 0:
+		if not _hurry and not WorkerThreadPool.is_task_completed(_task):
+			return false
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
 	if _waits:
 		_waits = false
 		_go_on.emit()
@@ -121,6 +126,39 @@ func _breath() -> void:
 		await _go_on
 
 
+var _task := -1
+
+## The mesh of all that is on the list. Most of the work of a signal is in this, thousands of corners at a time, so it
+## is done on another thread unless somebody is waiting for it.
+func _drawn(plan: Array[Callable]) -> ArrayMesh:
+	var out := []
+	if _hurry:
+		_draw_all(plan, out)
+	else:
+		_task = WorkerThreadPool.add_task(_draw_all.bind(plan, out))
+		_waits = true
+		await _go_on
+	var m := ArrayMesh.new()
+	for q: Array in out:
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[1])
+		m.surface_set_material(m.get_surface_count() - 1, Hardware.mat(q[0]))
+	return m
+
+
+static func _draw_all(plan: Array[Callable], out: Array) -> void:
+	var kit := {}
+	for c in plan:
+		c.call(kit)
+	for key: String in kit:
+		(kit[key] as SurfaceTool).generate_normals()
+		out.append([key, Vehicles.arrays(kit[key])])
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+
+
 func _pole(pi: int, dots: float) -> void:
 	var d := site.d
 	var p: Dictionary = d.poles[pi]
@@ -131,7 +169,7 @@ func _pole(pi: int, dots: float) -> void:
 	if site.fallen.has(pi) and site.fallen[pi].stage == 2:
 		_stump(root, pi)
 		return
-	var kit := {}
+	var plan: Array[Callable] = []   # what it is made of: drawn all at once, on another thread
 	var lens := SurfaceTool.new()
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 	lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
@@ -145,46 +183,46 @@ func _pole(pi: int, dots: float) -> void:
 				longest = maxf(longest, a.len)
 			r = clampf(0.13 + longest * 0.0045, 0.15, 0.21)
 			if d.style == "ornamental":
-				Hardware.pole(kit, _key, 6.6, 0.125, 0.10, false)
-				Hardware.ornamental_base(kit, _key)
-				Hardware.tube(kit, _key, [Vector3(0, 6.6, 0), Vector3(0, 6.75, 0)], [0.06, 0.13], 12)
-				Hardware.tube(kit, "globe", [Vector3(0, 6.75, 0), Vector3(0, 6.95, 0), Vector3(0, 7.25, 0), Vector3(0, 7.45, 0)], [0.12, 0.2, 0.19, 0.08], 12)
-				Hardware.tube(kit, _key, [Vector3(0, 7.45, 0), Vector3(0, 7.55, 0), Vector3(0, 7.72, 0)], [0.10, 0.06, 0.012], 10)
+				plan.append(Hardware.pole.bind(_key, 6.6, 0.125, 0.10, false))
+				plan.append(Hardware.ornamental_base.bind(_key))
+				plan.append(Hardware.tube.bind(_key, [Vector3(0, 6.6, 0), Vector3(0, 6.75, 0)], [0.06, 0.13], 12))
+				plan.append(Hardware.tube.bind("globe", [Vector3(0, 6.75, 0), Vector3(0, 6.95, 0), Vector3(0, 7.25, 0), Vector3(0, 7.45, 0)], [0.12, 0.2, 0.19, 0.08], 12))
+				plan.append(Hardware.tube.bind(_key, [Vector3(0, 7.45, 0), Vector3(0, 7.55, 0), Vector3(0, 7.72, 0)], [0.10, 0.06, 0.012], 10))
 				_lamp(root, Vector3(0, 7.1, 0), 30.0, 11.0)
 				r = 0.115
 			elif p.get("lum", false):
-				Hardware.pole(kit, _key, 9.6, r, 0.09)
+				plan.append(Hardware.pole.bind(_key, 9.6, r, 0.09))
 				var dir := _inward(p)
-				Hardware.tube(kit, _key, [Vector3(0, 9.3, 0), dir * 1.2 + Vector3(0, 9.9, 0), dir * 2.8 + Vector3(0, 10.1, 0)], [0.045, 0.04, 0.03], 8)
+				plan.append(Hardware.tube.bind(_key, [Vector3(0, 9.3, 0), dir * 1.2 + Vector3(0, 9.9, 0), dir * 2.8 + Vector3(0, 10.1, 0)], [0.045, 0.04, 0.03], 8))
 				var f := Transform3D(Basis.looking_at(dir, Vector3.UP), dir * 3.1 + Vector3(0, 10.09, 0))
-				Hardware.box(kit, "galv", f, Vector3(0.13, 0.045, 0.32))
-				Hardware.box(kit, "globe", f * Transform3D(Basis.IDENTITY, Vector3(0, -0.048, -0.06)), Vector3(0.10, 0.006, 0.20))
+				plan.append(Hardware.box.bind("galv", f, Vector3(0.13, 0.045, 0.32)))
+				plan.append(Hardware.box.bind("globe", f * Transform3D(Basis.IDENTITY, Vector3(0, -0.048, -0.06)), Vector3(0.10, 0.006, 0.20)))
 				_lamp(root, dir * 3.1 + Vector3(0, 9.7, 0), 34.0, 14.0)
 			else:
-				Hardware.pole(kit, _key, h, r, r * 0.72)
+				plan.append(Hardware.pole.bind(_key, h, r, r * 0.72))
 		"strain":
 			if _rng.randf() < 0.35:
-				Hardware.tube(kit, "wood", [Vector3(0, -0.5, 0), Vector3(0, 10.6, 0)], [0.17, 0.115], 14)
+				plan.append(Hardware.tube.bind("wood", [Vector3(0, -0.5, 0), Vector3(0, 10.6, 0)], [0.17, 0.115], 14))
 			else:
-				Hardware.pole(kit, "galv", 9.1, 0.17, 0.11)
+				plan.append(Hardware.pole.bind("galv", 9.1, 0.17, 0.11))
 		"bike":
 			# A pipe set in the walk beside the path.
 			r = 0.045
-			Hardware.tube(kit, "galv", [Vector3(0, -0.4, 0), Vector3(0, h, 0), Vector3(0, h + 0.02, 0)], [r, r, 0.02], 12)
-			Hardware.tube(kit, "galv", [Vector3(0, -0.05, 0), Vector3(0, 0.05, 0), Vector3(0, 0.07, 0)], [0.075, 0.075, 0.05], 12)
+			plan.append(Hardware.tube.bind("galv", [Vector3(0, -0.4, 0), Vector3(0, h, 0), Vector3(0, h + 0.02, 0)], [r, r, 0.02], 12))
+			plan.append(Hardware.tube.bind("galv", [Vector3(0, -0.05, 0), Vector3(0, 0.05, 0), Vector3(0, 0.07, 0)], [0.075, 0.075, 0.05], 12))
 		"post", "pedestal":
 			var has_head := false
 			for q: Dictionary in d.heads:
 				has_head = has_head or (q.get("pole", -1) == pi and q.mount == "post")
 			h = 4.35 if has_head else 3.1
 			r = 0.057
-			Hardware.pedestal(kit, "alu" if _key == "galv" else _key, h)
+			plan.append(Hardware.pedestal.bind("alu" if _key == "galv" else _key, h))
 	for ai in p.arms.size():
 		await _breath()
-		_arm(root, kit, p, p.arms[ai], r)
+		_arm(root, plan, p, p.arms[ai], r)
 	for i in site.sensors.size():
 		if site.sensors[i].pole == pi:
-			_sensor(root, kit, i, r)
+			_sensor(root, plan, i, r)
 	for hi in d.heads.size():
 		var q: Dictionary = d.heads[hi]
 		if q.mount == "span" or int(q.pole) != pi:
@@ -193,7 +231,7 @@ func _pole(pi: int, dots: float) -> void:
 		var fwd := Vector3(q.h[0], 0, q.h[1])
 		var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3.ZERO)
 		if SignalSite.is_bike(q):
-			_bike_head(root, kit, lens, hi, frame, fwd, r)
+			_bike_head(root, plan, lens, hi, frame, fwd, r)
 			lenses += 1
 			continue
 		if q.mount == "post":
@@ -201,19 +239,19 @@ func _pole(pi: int, dots: float) -> void:
 			var side: Vector3 = frame.basis.x * (-1.0 if q.get("extra", false) or q.type == "ball3" else 1.0)
 			frame.origin = Vector3(0, q.y, 0) + side * (r + 0.27) - fwd * 0.02
 			for y: float in [0.56, -0.56]:
-				Hardware.tube(kit, _look.body, [Vector3(0, q.y + y, 0), Vector3(0, q.y + y, 0) + side * (r + 0.27) + fwd * 0.075], [0.021, 0.021], 8)
+				plan.append(Hardware.tube.bind(_look.body, [Vector3(0, q.y + y, 0), Vector3(0, q.y + y, 0) + side * (r + 0.27) + fwd * 0.075], [0.021, 0.021], 8))
 		else:
 			var a: Dictionary = p.arms[int(q.arm)]
 			var y: float = Hardware.swept_y(q.u, a.len, a.y) if d.style == "ornamental" else a.y
 			var on := Vector3(a.dir[0], 0, a.dir[1]) * float(q.u) + Vector3(0, y, 0)
 			frame.origin = on - fwd * 0.30
-			_bracket(kit, on, frame, Hardware.layout(q.type), fwd)
+			_bracket(plan, on, frame, Hardware.layout(q.type), fwd)
 		var turn: float = site.turned.get(hi, 0.0)
 		frame.basis = frame.basis.rotated(Vector3.UP, turn + _rng.randf_range(-0.02, 0.02))
 		var look := _look.duplicate()
 		if q.mount == "post":
 			look.plate = "none"
-		Hardware.head(kit, lens, frame, q.type, look, site.head_lamps[hi][0], dots)
+		plan.append(Hardware.head.bind(lens, frame, q.type, look, site.head_lamps[hi][0], dots))
 		lenses += 1
 		head_at[hi] = root.position + frame.origin
 		_head_use(root, hi, frame, fwd)
@@ -225,16 +263,16 @@ func _pole(pi: int, dots: float) -> void:
 		var fwd := Vector3(q.face[0], 0, q.face[1])
 		var frame := Transform3D(Basis.looking_at(fwd, Vector3.UP), Vector3(0, 2.72, 0) + fwd * (r + 0.24))
 		var slot: int = site.lamps.size() + pj
-		Hardware.ped_head(kit, lens, frame, _look.body, site.ped_lamps[pj][0], slot)
+		plan.append(Hardware.ped_head.bind(lens, frame, _look.body, site.ped_lamps[pj][0], slot))
 		_count_of.append([slot, int(q.phase), pj])
 		for y: float in [0.16, -0.16]:
-			Hardware.tube(kit, _look.body, [Vector3(0, 2.72 + y, 0), Vector3(0, 2.72 + y, 0) + fwd * (r + 0.08)], [0.02, 0.02], 8)
+			plan.append(Hardware.tube.bind(_look.body, [Vector3(0, 2.72 + y, 0), Vector3(0, 2.72 + y, 0) + fwd * (r + 0.08)], [0.02, 0.02], 8))
 		lenses += 1
 		_ped_use(root, pj, frame)
 		if q.get("button", false):
 			# The button faces back along the crosswalk, to someone standing at the kerb.
 			var b := Transform3D(Basis.looking_at(fwd.rotated(Vector3.UP, 0.5), Vector3.UP), Vector3(0, 1.07, 0) + fwd.rotated(Vector3.UP, 0.5) * r)
-			Hardware.button(kit, b)
+			plan.append(Hardware.button.bind(b))
 			var plate := Node3D.new()
 			plate.transform = b * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.28, -0.015))
 			SignArt.plate(plate, 0.23, 0.38, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
@@ -247,7 +285,7 @@ func _pole(pi: int, dots: float) -> void:
 			_button_use(root, pj, b)
 	await _breath()
 	var mi := MeshInstance3D.new()
-	mi.mesh = Hardware.commit(kit)
+	mi.mesh = await _drawn(plan)
 	mi.visibility_range_end = 900.0
 	root.add_child(mi)
 	await _breath()
@@ -273,19 +311,19 @@ func _pole(pi: int, dots: float) -> void:
 
 
 ## A bicycle face strapped to the front of its pipe, with the sign that says whose it is.
-func _bike_head(root: Node3D, kit: Dictionary, lens: SurfaceTool, hi: int, frame: Transform3D, fwd: Vector3, r: float) -> void:
+func _bike_head(root: Node3D, plan: Array[Callable], lens: SurfaceTool, hi: int, frame: Transform3D, fwd: Vector3, r: float) -> void:
 	var q: Dictionary = site.d.heads[hi]
 	var big: bool = q.type == "bike20"
 	frame.origin = Vector3(0, q.y, 0) - fwd * (r + (0.135 if big else 0.10))
 	for y: float in ([0.3, -0.3] if big else [0.15, -0.15]):
-		Hardware.box(kit, "galv", Transform3D(frame.basis, Vector3(0, float(q.y) + y, 0) - fwd * 0.02), Vector3(0.05, 0.012, r + 0.015))
-	Hardware.bike_head(kit, lens, frame, q.type, "black" if _look.body == "black" else "yellow", site.head_lamps[hi][0])
+		plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, Vector3(0, float(q.y) + y, 0) - fwd * 0.02), Vector3(0.05, 0.012, r + 0.015)))
+	plan.append(Hardware.bike_head.bind(lens, frame, q.type, "black" if _look.body == "black" else "yellow", site.head_lamps[hi][0]))
 	if big:
 		var s := Node3D.new()
 		SignArt.bike(s, "R10-40a")
 		s.transform = Transform3D(Basis.looking_at(fwd, Vector3.UP), Vector3(0, float(q.y), 0) - frame.basis.x * 0.34 - fwd * 0.06)
 		root.add_child(s)
-		Hardware.box(kit, "galv", Transform3D(frame.basis, Vector3(0, float(q.y), 0) - frame.basis.x * 0.2 - fwd * 0.05), Vector3(0.2, 0.012, 0.004))
+		plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, Vector3(0, float(q.y), 0) - frame.basis.x * 0.2 - fwd * 0.05), Vector3(0.2, 0.012, 0.004)))
 	head_at[hi] = root.position + frame.origin
 	_head_use(root, hi, frame, fwd)
 
@@ -380,13 +418,13 @@ static func damped(id: int, d: Dictionary, a: Dictionary) -> bool:
 	return hash("%d %.2f %.2f %.1f" % [id, a.dir[0], a.dir[1], a.len]) % 100 < 15
 
 
-func _arm(root: Node3D, kit: Dictionary, p: Dictionary, a: Dictionary, r: float) -> void:
+func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: float) -> void:
 	var d := site.d
 	var dir := Vector3(a.dir[0], 0, a.dir[1])
 	if d.style == "ornamental":
-		Hardware.swept_arm(kit, _key, dir, a.len, a.y, r)
+		plan.append(Hardware.swept_arm.bind(_key, dir, a.len, a.y, r))
 	else:
-		Hardware.arm(kit, _key, dir, a.len, a.y, r * 0.85, d.style == "black")
+		plan.append(Hardware.arm.bind(_key, dir, a.len, a.y, r * 0.85, d.style == "black"))
 	# Toward the traffic it faces.
 	var fwd := Vector3.ZERO
 	for ap: Dictionary in d.approaches:
@@ -400,9 +438,9 @@ func _arm(root: Node3D, kit: Dictionary, p: Dictionary, a: Dictionary, r: float)
 	if damped(site.id, d, a):
 		# At the very tip on some, over the last head on others.
 		var u: float = a.len - (0.12 if site.id % 2 else 0.75)
-		Hardware.damper(kit, dir * u + Vector3(0, a.y, 0), dir, 0.058)
+		plan.append(Hardware.damper.bind(dir * u + Vector3(0, a.y, 0), dir, 0.058))
 	if "evp" in p.extras:
-		Hardware.evp(kit, top.call(a.len * 0.8))
+		plan.append(Hardware.evp.bind(top.call(a.len * 0.8)))
 		_evp_use(root, int(a.phase), top.call(a.len * 0.8))
 	# The street name, between the pole and the first head.
 	if a.get("street", "") != "":
@@ -422,18 +460,18 @@ func _arm(root: Node3D, kit: Dictionary, p: Dictionary, a: Dictionary, r: float)
 
 
 ## A vertical pipe behind the head with an elbow at each end, saddled to the arm.
-func _bracket(kit: Dictionary, on: Vector3, frame: Transform3D, spots: Array[Vector2], _fwd: Vector3) -> void:
+func _bracket(plan: Array[Callable], on: Vector3, frame: Transform3D, spots: Array[Vector2], _fwd: Vector3) -> void:
 	var key := "galv" if _key == "galv" else "black"
 	var top := spots[0].y + 0.20
 	var bottom := spots[-1].y - 0.20
 	var back := frame * Vector3(0, 0, 0.22)
-	Hardware.tube(kit, key, [back + Vector3(0, top, 0), back + Vector3(0, bottom, 0)], [0.024, 0.024], 8)
+	plan.append(Hardware.tube.bind(key, [back + Vector3(0, top, 0), back + Vector3(0, bottom, 0)], [0.024, 0.024], 8))
 	for y: float in [top, bottom]:
-		Hardware.tube(kit, key, [back + Vector3(0, y, 0), frame * Vector3(0, y, 0.075), frame * Vector3(0, y - signf(y) * 0.04, 0.075)], [0.024, 0.024, 0.03], 8)
-	Hardware.box(kit, key, Transform3D(frame.basis, on), Vector3(0.06, 0.10, 0.10))
+		plan.append(Hardware.tube.bind(key, [back + Vector3(0, y, 0), frame * Vector3(0, y, 0.075), frame * Vector3(0, y - signf(y) * 0.04, 0.075)], [0.024, 0.024, 0.03], 8))
+	plan.append(Hardware.box.bind(key, Transform3D(frame.basis, on), Vector3(0.06, 0.10, 0.10)))
 	# The cable loops from the arm to the top of the head.
 	var s := frame.basis.x * 0.16
-	Hardware.tube(kit, "cable", [on + s, on + s - Vector3(0, 0.22, 0) + frame.basis.z * -0.02, back + s * 0.6 + Vector3(0, top * 0.55, 0), back + Vector3(0, top - 0.05, 0)], [0.009, 0.009, 0.009, 0.009], 6)
+	plan.append(Hardware.tube.bind("cable", [on + s, on + s - Vector3(0, 0.22, 0) + frame.basis.z * -0.02, back + s * 0.6 + Vector3(0, top * 0.55, 0), back + Vector3(0, top - 0.05, 0)], [0.009, 0.009, 0.009, 0.009], 6))
 
 
 func _spans(dots: float) -> void:
@@ -449,7 +487,7 @@ func _spans(dots: float) -> void:
 		var wire := func(u: float) -> Vector3:
 			var f := u / length
 			return a.lerp(b, f) - Vector3(0, 4.0 * sag * f * (1.0 - f), 0)
-		var kit := {}
+		var plan: Array[Callable] = []   # what it is made of: drawn all at once, on another thread
 		var lens := SurfaceTool.new()
 		lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 		lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
@@ -458,7 +496,7 @@ func _spans(dots: float) -> void:
 		for i in 17:
 			pts.append(wire.call(length * i / 16.0))
 			rs.append(0.011)
-		Hardware.tube(kit, "cable", pts, rs, 6)
+		plan.append(Hardware.tube.bind("cable", pts, rs, 6))
 		var n := 0
 		for hi in d.heads.size():
 			var q: Dictionary = d.heads[hi]
@@ -470,9 +508,9 @@ func _spans(dots: float) -> void:
 			var frame := Transform3D(Basis.looking_at(-fwd, Vector3.UP), Vector3(on.x, site.at.y + 6.0, on.z))
 			frame.basis = frame.basis.rotated(Vector3.UP, float(site.turned.get(hi, 0.0)) + _rng.randf_range(-0.05, 0.05))
 			var spots := Hardware.layout(q.type)
-			Hardware.head(kit, lens, frame, q.type, _look, site.head_lamps[hi][0], dots)
-			Hardware.tube(kit, _look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8)
-			Hardware.box(kit, "galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06))
+			plan.append(Hardware.head.bind(lens, frame, q.type, _look, site.head_lamps[hi][0], dots))
+			plan.append(Hardware.tube.bind(_look.body, [frame * Vector3(0, spots[0].y + 0.17, 0.075), Vector3(on.x, on.y, on.z) + frame.basis.z * 0.075], [0.022, 0.022], 8))
+			plan.append(Hardware.box.bind("galv", Transform3D(frame.basis, on + frame.basis.z * 0.04), Vector3(0.05, 0.05, 0.06)))
 			head_at[hi] = frame.origin
 			_head_use(self, hi, frame, fwd)
 			n += 1
@@ -480,12 +518,12 @@ func _spans(dots: float) -> void:
 		if n > 0:
 			var t0 := Vector3(a.x, site.at.y + 5.25, a.z)
 			var t1 := Vector3(b.x, site.at.y + 5.25, b.z)
-			Hardware.tube(kit, "cable", [t0, (t0 + t1) / 2.0 - Vector3(0, 0.12, 0), t1], [0.004, 0.004, 0.004], 5)
+			plan.append(Hardware.tube.bind("cable", [t0, (t0 + t1) / 2.0 - Vector3(0, 0.12, 0), t1], [0.004, 0.004, 0.004], 5))
 		await _breath()
 		var root := Node3D.new()
 		add_child(root)
 		var mi := MeshInstance3D.new()
-		mi.mesh = Hardware.commit(kit)
+		mi.mesh = await _drawn(plan)
 		root.add_child(mi)
 		await _breath()
 		if n > 0:
@@ -609,7 +647,7 @@ func _head_use(root: Node3D, hi: int, frame: Transform3D, fwd: Vector3) -> void:
 			if GameState.truck.can_reach(head_at[hi]):
 				GameState.truck.raise(head_at[hi], -fwd, site)
 			else:
-				GameState.toast.emit("The boom reaches 40 feet. Bring the truck closer.", "warn")
+				GameState.truck.fall_short(head_at[hi])
 	if absf(site.turned.get(hi, 0.0)) > 0.01:
 		u.label = name_ + ", turned out of line"
 		u.second_hint = func() -> String: return "Aim it again" if not GameState.player.perch.is_empty() else ""
@@ -671,14 +709,14 @@ func _module(m: Usable, i: int) -> void:
 	m.label = func() -> String: return (name_ if _bulb[i] < 0.5 else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, ""))
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
-			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs a %s from the truck" % Kit.low(type)
+			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
 		return "Take the module out"
 	m.second = func() -> void:
 		var l := site.lamps[i]
 		if l.bad == "out":
 			var got := Kit.draw(type)
 			if got.is_empty():
-				GameState.toast.emit("You need a %s." % Kit.low(type), "warn")
+				GameState.toast.emit("You need %s." % Kit.a(type), "warn")
 				return
 			l.bad = str(got.bad.get("lamp", ""))
 			# What comes from the truck is an LED, also where a bulb was.
@@ -703,7 +741,7 @@ func _module(m: Usable, i: int) -> void:
 
 ## The detector for fire engines on the arm. From the bucket it can be changed.
 ## A device that watches the traffic, on its pole or arm.
-func _sensor(root: Node3D, kit: Dictionary, i: int, r: float) -> void:
+func _sensor(root: Node3D, plan: Array[Callable], i: int, r: float) -> void:
 	var q: Dictionary = site.sensors[i]
 	var at: Vector3 = q.at - root.position
 	var way: Vector3 = q.out
@@ -717,9 +755,9 @@ func _sensor(root: Node3D, kit: Dictionary, i: int, r: float) -> void:
 		if site.d.style == "ornamental":
 			# Clear of the globe on top of the pole.
 			var off: Vector3 = way * 0.42
-			Hardware.tube(kit, _key, [Vector3(0, foot.y + 0.08, 0), off + Vector3(0, foot.y + 0.08, 0)], [0.03, 0.03], 8)
+			plan.append(Hardware.tube.bind(_key, [Vector3(0, foot.y + 0.08, 0), off + Vector3(0, foot.y + 0.08, 0)], [0.03, 0.03], 8))
 			foot += off
-	Sensors.draw(kit, q, int(site.d.detection.make), f, foot, _key)
+	plan.append(Sensors.draw.bind(q, int(site.d.detection.make), f, foot, _key))
 	sensor_at[i] = {"at": q.at, "out": way}
 	_sensor_use(root, i, at)
 
@@ -740,7 +778,7 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 			if GameState.truck.can_reach(q.at):
 				GameState.truck.raise(q.at, q.out, site)
 			else:
-				GameState.toast.emit("The boom reaches 40 feet. Bring the truck closer.", "warn")
+				GameState.truck.fall_short(q.at)
 	u.hold = 1.8
 	var glass: bool = q.type in Sensors.PICTURE
 	u.second_hint = func() -> String:
@@ -783,11 +821,11 @@ func _pucks() -> void:
 		u.reach = 3.0
 		u.hold = 3.0
 		u.part = "det_puck"
-		u.second_hint = func() -> String: return "Core it out and set a new one" if Kit.has("det_puck") else "Needs a %s from the truck" % Kit.low("det_puck")
+		u.second_hint = func() -> String: return "Core it out and set a new one" if Kit.has("det_puck") else "Needs %s from the truck" % Kit.a("det_puck")
 		u.second = func() -> void:
 			var got := Kit.draw("det_puck")
 			if got.is_empty():
-				GameState.toast.emit("You need a %s from the truck." % Kit.low("det_puck"), "warn")
+				GameState.toast.emit("You need %s from the truck." % Kit.a("det_puck"), "warn")
 				return
 			if not GameState.truck.cones or not GameState.truck.can_reach(mid):
 				GameState.deed.emit("no_cones", site, null)
@@ -824,14 +862,14 @@ func _evp_use(root: Node3D, q: int, at: Transform3D) -> void:
 	u.second_hint = func() -> String:
 		if GameState.player.perch.is_empty():
 			return "Needs the bucket"
-		return "Put in a new detector" if Kit.has("evp_detector") else "Needs a %s from the truck" % Kit.low("evp_detector")
+		return "Put in a new detector" if Kit.has("evp_detector") else "Needs %s from the truck" % Kit.a("evp_detector")
 	u.second = func() -> void:
 		if GameState.player.perch.is_empty():
 			GameState.toast.emit("That's twenty feet up. Go up in the bucket.", "warn")
 			return
 		var got := Kit.draw("evp_detector")
 		if got.is_empty():
-			GameState.toast.emit("You need a %s from the truck." % Kit.low("evp_detector"), "warn")
+			GameState.toast.emit("You need %s from the truck." % Kit.a("evp_detector"), "warn")
 			return
 		GameState.deed.emit("pulled", site, ["evp_detector", "Preemption detector", {"stuck": true} if site.evp_bad.has(q) else {}])
 		site.evp_bad.erase(q)

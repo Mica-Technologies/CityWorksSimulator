@@ -7,7 +7,27 @@ const MAP := 20000.0                 # metres from the middle of the city: nothi
 const WORDS := 4000                  # characters in one text
 const DEEP := 14                     # tables in tables
 
+## Why the last thing was turned away, and what to teach this file when it was one of our own: for the tests.
+static var why := ""
 static var _left := 0                # how many more values may still come, while one thing is looked through
+
+
+static func _no(text: String) -> bool:
+	why = text
+	return false
+
+
+## A value for one of those: what came may be of any size.
+static func _brief(v: Variant) -> String:
+	return "a %s" % type_string(typeof(v)) if v is Array or v is Dictionary or v is String and v.length() > 80 else str(v).left(200)
+
+
+## For the tests: something the game made itself, as another player gets it. "" when they take it, or why they do not.
+static func refuses(check: Callable, what: Array) -> String:
+	why = ""
+	if check.callv(bytes_to_var(var_to_bytes(what))):
+		return ""
+	return why if why != "" else "Fit.%s turns it away" % check.get_method()
 
 
 # ---------------------------------------------------------------- plain values
@@ -167,9 +187,9 @@ static func _like(v: Variant, ours: Variant, name_: String, deep: int) -> bool:
 		if not (v is int or v is float and is_finite(v)):
 			return false
 		var r: Variant = RANGE.get(name_.trim_prefix("*"))
-		return r == null or t == TYPE_FLOAT or v is int and v >= r[0] and v <= r[1]
+		return r == null or t == TYPE_FLOAT or v is int and v >= r[0] and v <= r[1] or _no("Fit.RANGE: \"%s\" is %s, and only %s is let in" % [name_, _brief(v), r])
 	if typeof(v) != t:
-		return false
+		return _no("\"%s\" is a %s here and a %s there" % [name_, type_string(t), type_string(typeof(v))])
 	match t:
 		TYPE_DICTIONARY:
 			if LOOSE.has(name_) and LOOSE[name_][0] != null:
@@ -178,18 +198,18 @@ static func _like(v: Variant, ours: Variant, name_: String, deep: int) -> bool:
 					return false
 				for k: Variant in v:
 					if typeof(k) != typeof(sample[0]) or not _like(k, sample[0], name_, deep + 1) or not _like(v[k], sample[1], "", deep + 1):
-						return false
+						return _no("Fit.LOOSE: what is in \"%s\" is not as it says there: %s" % [name_, _brief(v[k])])
 				return true
 			for k: Variant in ours:
 				if not v.has(k):
-					return false
+					return _no("Fit.LOOSE: \"%s\" has no \"%s\" there. A table that grows and shrinks has to be named" % [name_, k])
 				var inner := str(k)
 				if not _like(v[k], ours[k], inner, deep + 1) or SAME.has(name_ + "." + inner) and v[k] != ours[k]:
 					return false
 			if v.size() > ours.size():
 				# Something may have been noted down that is not there from the start, but only by name.
 				if ours.is_empty() or v.size() > ours.size() + 40 or ours.keys()[0] is int:
-					return false
+					return _no("Fit.LOOSE: \"%s\" has more in it there. A table that grows and shrinks has to be named" % name_)
 				for k: Variant in v:
 					if not ours.has(k) and not ((k is String or k is StringName) and k.length() < 200 and _plain(v[k], deep + 1)):
 						return false
@@ -200,10 +220,10 @@ static func _like(v: Variant, ours: Variant, name_: String, deep: int) -> bool:
 					return false
 				for x: Variant in v:
 					if not _like(x, LOOSE[name_][1], "*" + name_, deep + 1):
-						return false
+						return _no("Fit.LOOSE: what is in \"%s\" is not as it says there: %s" % [name_, _brief(x)])
 				return true
 			if v.size() != ours.size():
-				return false
+				return _no("Fit.LOOSE: \"%s\" is %d long here and %d there. A list that grows and shrinks has to be named" % [name_, ours.size(), v.size()])
 			for i: int in v.size():
 				if not _like(v[i], ours[i], name_, deep + 1):
 					return false
@@ -275,13 +295,110 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 		return false
 	var c: Crew = g.crews.get(trade)
 	if c == null:
-		return trade == "signal" and Jobs.KINDS.has(j.kind) and j.get("site") is SignalSite
+		return trade == "signal" and Jobs.KINDS.has(j.kind) and j.get("site") is SignalSite and _in_city(j, trade, g)
 	if not c.kinds().has(j.kind) or trade == "fire" and not j.get("place") is Premises.Place:
+		return false
+	if not _in_city(j, trade, g):
 		return false
 	var where: Variant = j.get("where")
 	if trade in ["cell", "radio"]:
-		return where == null or where is String and j.has("spot") and (c.world.sites.has(where) or trade == "cell" and c.world.cells.has(where))
+		if not j.has("where"):
+			return trade == "radio" or j.has("no_place")
+		return where is String and j.has("spot") and (c.world.sites.has(where) or trade == "cell" and c.world.cells.has(where))
 	return where == null or not where is Dictionary or where.values().all(spot)
+
+
+## What the whole numbers in a job are, by the trade and their name: how many of those there are here. A job is looked
+## at with these before a crew takes it over, for it is looked up by them. `null` is a number that nothing is looked up by.
+static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
+	var grid: PowerGrid = g.main.world.grid
+	var water: WaterNet = g.water.net
+	match what:
+		"power.light": return grid.n_lights
+		"power.pole": return grid.n_poles
+		"power.tx": return grid.n_tx
+		"power.drop": return grid.drops.size() / 4
+		"power.sub": return grid.subs.size()
+		"power.tie": return grid.ties.size()
+		"water.pipe": return water.pipes.size()
+		"water.hyd": return water.hydrants.size()
+		"water.shut": return water.valves.size()
+		"paving.lane", "engine.lane": return g.main.traffic.net.lanes.size()
+		"metro.yard": return g.main.metro.net.data.depot.board.size()
+		"police.x": return g.main.railway.crossings.size()
+		"tow.pole":
+			var s: SignalSite = Party._site(int(j.site)) if num(j.get("site")) else null
+			return s.d.poles.size() if s else 0
+		"bus.a", "bus.b":
+			var r: Dictionary = g.bus.net.route(j.route if j.get("route") is String else "")
+			return r.dirs[j.dir].stops.size() if not r.is_empty() and _nth(j.get("dir"), r.dirs.size()) else 0
+		"bus.dir", "zone.end": return 2
+		"signal.card", "signal.det", "signal.sensor", "signal.pole", "signal.phase":
+			var s: SignalSite = j.site
+			return {"card": s.cab.cards.size(), "det": s.ctl.detectors.size(), "sensor": s.sensors.size(), "pole": s.d.poles.size(), "phase": 9}[what.get_slice(".", 1)]
+	if what.get_slice(".", 1) == "edge":
+		return g.main.world.net.edges.size()
+	return null
+
+
+## One that comes out of a save may have become 12.0.
+static func _nth(v: Variant, n: int) -> bool:
+	return num(v, 0, n - 1) and is_equal_approx(v, roundf(v))
+
+
+## Whether every place and number in a job that came from somewhere else is one this city has.
+static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
+	for d: Dictionary in [j, j.info]:
+		for key: Variant in d:
+			var v: Variant = d[key]
+			if v is Object or not (key is String or key is StringName):
+				continue
+			var k := str(key)
+			for i: Variant in v if v is Array and k in ["hyd", "shut"] and trade == "water" else [v]:
+				var n: Variant = _how_many("%s.%s" % [trade, k], j, g)
+				if n != null and not _nth(i, n):
+					return _no("Fit._how_many: there is no %s.%s %s here" % [trade, k.left(40), _brief(i)])
+			if k in ["at", "front", "dir", "cover", "heading"] and v is Vector3 and not spot(v) or k in ["s", "side", "across", "along", "lane_x", "pole_x"] and not num(v, -MAP, MAP):
+				return _no("\"%s\" of a job is %s" % [k, _brief(v)])
+	match trade:
+		"bus":
+			for k: String in ["legs", "round", "shut"]:
+				var l: Variant = [j[k]] if k == "shut" and j.has(k) else j.get(k, [])
+				if not _all(l, 400, func(q: Variant) -> bool: return q is Array and q.size() == 2 and _nth(q[0], g.main.world.net.edges.size()) and _nth(q[1], 2)):
+					return _no("Fit._in_city: the streets of a bus trip, \"%s\"" % k)
+			return not j.has("route") or j.route is String and num(j.get("a")) and num(j.get("b")) and j.get("legs") is Array and _all(j.get("skips", []), 100, func(i: Variant) -> bool: return _nth(i, 1000)) and j.b >= j.a and j.get("bus") is String and j.bus == g.bus.net.route(j.route).get("bus") or _no("Fit._in_city: a bus trip that no route has")
+		"snow":
+			return _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)) or _no("Fit._in_city: the sheet of a storm")
+		"metro":
+			var m: MetroNet = g.main.metro.net
+			return m.lines.has(j.get("line")) and num(j.get("way"), -1, 1) and m.stations.has(j.get("from")) and m.stations.has(j.get("to")) or _no("Fit._in_city: a trip of the metro from %s to %s" % [_brief(j.get("from")), _brief(j.get("to"))])
+		"cell": return not j.has("sector") or j.sector in CellSite.SECTORS or _no("Fit._in_city: a sector of a cell site")
+		"radio":
+			var r: RadioNet = g.radio.world.net
+			return not j.has("target") or j.target is int and r.radios.has(j.target) or j.target is String and (r.repeaters.has(j.target) or g.radio.world.sites.has(j.target)) or _no("Fit._in_city: there is no radio %s" % _brief(j.target))
+		"tow": return not j.has("site") or num(j.site) and Party._site(int(j.site)) != null or _no("Fit._in_city: a signal that is not here")
+		"medic", "road":
+			for k: String in ["house", "out"]:
+				if j.has(k) and not (j[k] is Array and j[k].size() == 2 and num(j[k][0], -MAP, MAP) and num(j[k][1], -MAP, MAP)):
+					return _no("Fit._in_city: \"%s\" of a job" % k)
+		"zone": return not j.has("app") or j.app is String and ZoneCrew.APPS.values().any(func(l: Array) -> bool: return j.app in l) or _no("Fit._in_city: there is no closure %s" % _brief(j.app))
+		"sanitation": return not j.has("type") or TrashModels.SPEC.values().any(func(q: Dictionary) -> bool: return j.type is String and j.type == q.type) or _no("Fit._in_city: there is no garbage truck %s" % _brief(j.type))
+	return true
+
+
+## The whole numbers of a job that this file says nothing about, so that a new trade is not forgotten: for the tests.
+## Those in FREE are only a seed or a count.
+const FREE := ["seed", "way", "legs", "uid", "limit", "desk", "site", "target", "pay"]
+
+
+static func unknown(j: Dictionary, trade: String, g: Game) -> Array:
+	var out := []
+	for d: Dictionary in [j, j.info]:
+		for key: Variant in d:
+			var k := str(key)
+			if d[key] is int and k not in FREE and _how_many("%s.%s" % [trade, k], j, g) == null:
+				out.append("%s.%s" % [trade, k])
+	return out
 
 
 const UNIT := [TYPE_STRING, TYPE_STRING, TYPE_STRING, TYPE_VECTOR3, TYPE_VECTOR3, TYPE_STRING, TYPE_FLOAT, TYPE_INT, TYPE_BOOL, TYPE_BOOL, TYPE_FLOAT, TYPE_INT]
@@ -345,7 +462,14 @@ static func career(file: String, text: String) -> bool:
 	if text.length() >= Wire.SAVE or j.parse(text) != OK:
 		return false
 	var d: Variant = j.data
-	if not d is Dictionary or not plain(d, 200000):
+	if not d is Dictionary:
+		return false
+	# What was left on other maps is a career's worth each.
+	var maps: Variant = d.get("maps", {})
+	if not maps is Dictionary or maps.size() > 20 or not maps.values().all(func(q: Variant) -> bool: return q is Dictionary and q.get("shop", {}) is Dictionary and _amounts(q.get("stock", {})) and plain(q, 200000)):
+		return false
+	d.erase("maps")
+	if not plain(d, 200000):
 		return false
 	if not file.ends_with("career.json"):
 		return true
@@ -390,10 +514,10 @@ static func state(st: Array) -> bool:
 			return st[8].size() <= 5000 * 20 and finite(st[8])
 		"label": return st.size() == 3 and _values(st[1], Show.LABEL, LABEL) and whole(st[2], -1, 8)
 		"omni", "spot": return st.size() == 2 and _values(st[1], Show.LIGHT, LAMP)
-		"hose": return st.size() == 3 and st[1] is PackedVector3Array and st[1].size() <= 2000 and finite(st[1]) and st[2] is Color
-		"fx": return st.size() == 4 and st[1] is Array and st[1].size() == 2 and st[1][0] in ["smoke", "exhaust", "flame", "juice", "steam"] and spot(st[1][1]) and st[2] is bool and num(st[3])
+		"hose": return st.size() == 4 and st[1] is PackedVector3Array and st[1].size() <= 2000 and finite(st[1]) and st[2] is Color and num(st[3], 0.001, 1.0)
+		"fx": return st.size() == 4 and st[1] is Array and st[1].size() == 2 and (st[1][0] in TrashFx.STREAMS or _no("TrashFx.STREAMS has no \"%s\"" % _brief(st[1][0]))) and spot(st[1][1]) and st[2] is bool and num(st[3])
 		"own": return st.size() == 4 and st[1] is String and Show.OWN.has(st[1]) and st[2] is Dictionary and st[3] is Dictionary and _made(st[1], st[2], st[3])
-	return false
+	return _no("Fit.state knows no \"%s\", which Show._state sends" % _brief(st[0]))
 
 
 static func _over(d: Variant) -> bool:
@@ -401,7 +525,12 @@ static func _over(d: Variant) -> bool:
 
 
 static func _paint(d: Variant) -> bool:
-	return d is Dictionary and d.keys().all(func(p: Variant) -> bool: return p in Show.PAINT and (spot(d[p]) if p == "crush_dir" else num(d[p])))
+	if not d is Dictionary:
+		return false
+	for p: Variant in d:
+		if not (p in Show.PAINT or p in Show.LAIN) or not (spot(d[p]) if p == "crush_dir" else (d[p] is Vector4 and d[p].is_finite() if p is String and p.begins_with("flat_") else num(d[p]))):
+			return _no("Fit._paint: \"%s\" is %s" % [_brief(p), _brief(d[p])])
+	return true
 
 
 ## What each of these is like, and the most it may be where it is a number.
@@ -426,10 +555,11 @@ static func _values(d: Variant, names: Array, rule: Dictionary) -> bool:
 static func _made(what: String, live: Dictionary, made: Dictionary) -> bool:
 	for k: String in Show.OWN[what][0]:
 		if not made.has(k):
-			return false
+			return _no("Show.OWN: a %s was sent without \"%s\"" % [what, k])
 	for k: String in Show.OWN[what][1] + Show.OWN[what][2]:
 		if not live.has(k):
-			return false
+			return _no("Show.OWN: a %s was sent without \"%s\"" % [what, k])
+	why = "Fit._made: a %s is not as it says there" % what
 	match what:
 		"Human": return made.seed_ is int and word(made.role, 40) and live.umbrella is bool
 		"Gush": return made.up is bool and num(live.power, 0.0, 10.0) and num(live.brown, 0.0, 10.0)
@@ -455,7 +585,7 @@ static func _made(what: String, live: Dictionary, made: Dictionary) -> bool:
 				if not _floats(live[k], MAT):
 					return false
 			return true
-	return false
+	return _no("Fit._made has no rule for %s, which is in Show.OWN" % what)
 
 
 static func _strokes(l: Variant) -> bool:
@@ -531,14 +661,14 @@ static func _surface(s: Variant) -> bool:
 	# Nothing here is made with values of its own at the points, or with bones.
 	for i in range(Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_INDEX):
 		if a[i] != null:
-			return false
+			return _no("Fit._surface: a shape with list %d of Mesh.ArrayType, which nothing else has" % i)
 	var idx: Variant = a[Mesh.ARRAY_INDEX]
 	return idx == null or idx is PackedInt32Array and not idx.is_empty() and idx.size() <= POINTS * 6 and (s[0] != Mesh.PRIMITIVE_TRIANGLES or idx.size() % 3 == 0) and _within(idx, 0, n - 1)
 
 
 static func _image(q: Variant) -> bool:
 	if not (q is Array and q.size() == 5 and whole(q[0], 1, Show.BIGGEST) and whole(q[1], 1, Show.BIGGEST) and q[2] is bool and q[3] is int and DOT.has(q[3]) and q[4] is PackedByteArray):
-		return false
+		return _no("Fit._image: a picture too large, or of a kind that Fit.DOT does not have")
 	var w: int = q[0]
 	var h: int = q[1]
 	var sum := w * h

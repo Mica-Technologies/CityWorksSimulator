@@ -23,15 +23,16 @@ static func sane(kind: String, d: Variant) -> bool:
 		"who": return d is Dictionary and d.size() <= 64 and d.keys().all(func(id: Variant) -> bool: return id is int and d[id] is Dictionary and _keys(d[id], {"name": TYPE_STRING, "trade": TYPE_STRING}))
 		"pose": return _pose(d)
 		"doing": return _list(d, 2, 4) and d[0] is String and d[1] is String and d[0].length() < 300 and d[1].length() < 300
-		"clock": return _list(d, 4, 12) and num(d[0]) and num(d[1]) and Fit.whole(d[2], 0, 3) and _outages(d[3]) and (d.size() < 5 or Winter.fits(d[4]))
+		"clock": return _list(d, 4, 12) and Fit.num(d[0], 0.0, 86400.0) and Fit.num(d[1], -1.0, 1e8) and Fit.whole(d[2], 0, 3) and _outages(d[3]) and (d.size() < 5 or Winter.fits(d[4]))
 		"cars": return d is PackedByteArray and d.size() >= 6 and d.size() <= PACKET and d[3] > 0 and d[2] < d[3]
 		"folk": return _list(d, 0, WALKERS) and d.all(_walker)
+		"riders": return _riders(d)
 		"wrecks": return _list(d, 0, WRECKS) and d.all(_wreck)
 		"train": return _list(d, 5, 8) and num(d[0]) and d[1] in ["freight", "passenger"] and num(d[2]) and absf(d[2]) < 3600.0 and num(d[3]) and absi(int(d[3])) == 1 and Fit.num(d[4], 1, 1e7)
 		"site": return _list(d, 3, 4) and d[0] is int and packed(d[1]) and (d[2] == null or _list(d[2], 2, 4) and d[2][0] is bool and d[2][1] is bool)
 		"place": return _list(d, 2, 3) and d[0] is String and packed(d[1])
 		"books": return _books(d)
-		"add": return _list(d, 2, 3) and d[0] is String and d[1] is Dictionary and d[1].keys().all(func(f: Variant) -> bool: return f in SUMS and Fit.num(d[1][f], -1e6, 1e6))
+		"add": return _list(d, 3, 3) and d[0] is String and d[1] is int and Earned.count(d[2])
 		"took": return d is int
 		"save": return _list(d, 2, 2) and d[0] is String and d[1] is String and is_save(d[0]) and d[1].length() < SAVE
 		"task": return _list(d, 3, 4) and Fit.word(d[0]) and Fit.word(d[1]) and spot(d[2])
@@ -57,8 +58,9 @@ static func _outages(d: Variant) -> bool:
 	return _list(d, 0, 60) and d.all(func(o: Variant) -> bool: return o is Vector4 and o.is_finite() and absf(o.z) < FAR)
 
 
+## With an end to it: adding to a number that is huge changes nothing, and what counts up to it never gets there.
 static func num(v: Variant) -> bool:
-	return v is int or v is float and is_finite(v)
+	return Fit.num(v)
 
 
 static func spot(v: Variant) -> bool:
@@ -111,6 +113,18 @@ static func _walker(w: Variant) -> bool:
 	return _list(w, 5, 8) and w[0] is int and num(w[1]) and spot(w[2]) and num(w[3]) and w[4] is bool
 
 
+static func _riders(l: Variant) -> bool:
+	if not l is PackedFloat32Array or l.size() % Cyclists.PARTS != 0 or l.size() > Cyclists.PARTS * Cyclists.TELL:
+		return false
+	for i in l.size():
+		if not is_finite(l[i]) or absf(l[i]) > (1.0e7 if i % Cyclists.PARTS < 2 else FAR):
+			return false
+	for i in range(0, l.size(), Cyclists.PARTS):
+		if l[i + 2] < 0.0 or l[i + 2] >= Bicycle.KINDS.size() or absf(l[i + 7]) > 40.0:
+			return false
+	return true
+
+
 static func _wreck(w: Variant) -> bool:
 	return _list(w, 5, 8) and w[0] is int and w[1] is String and Vehicles.LENGTH.has(w[1]) and num(w[2]) and w[2] > 0.5 and w[2] < 40.0 and w[3] is Color and stand(w[4])
 
@@ -121,7 +135,7 @@ static func _books(d: Variant) -> bool:
 	for f: String in SUMS:
 		if not num(d.get(f)):
 			return false
-	return d.open.all(func(j: Variant) -> bool: return j is Dictionary and j.get("uid") is int and j.get("title") is String) and Fit.plain(d.open, 200000)
+	return Earned.sound(d.get("taken", {})) and d.open.all(func(j: Variant) -> bool: return j is Dictionary and j.get("uid") is int and j.get("title") is String) and Fit.plain(d.open, 200000)
 
 
 static func _desk(d: Array) -> bool:

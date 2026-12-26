@@ -22,7 +22,7 @@ func check(ok: bool, what: String) -> void:
 
 func _ready() -> void:
 	var map: Dictionary = Maps.find(GameState.map_id)
-	net = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("world.json")))
+	net = Streets.read(map.dir)
 	signals = Signals.new()
 	add_child(signals)
 	signals.setup(net, 36000.0)
@@ -357,7 +357,13 @@ func _together() -> void:
 		theirs.tell(i, Officer.GO)
 	tell.call()
 	go.call(25.0)
-	check(theirs.passed > was and theirs.passed == o.passed and absf(theirs.delay - o.delay) < 8.0, "waved on they go, and the count comes back (%d of %d, %.0f s of %.0f s)" % [theirs.passed, o.passed, theirs.delay, o.delay])
+	# The count comes a few times a second, and grows by every car that waits in between: looked at just after it has come.
+	var told_of := theirs.delay
+	for i in 60:
+		if theirs.delay != told_of:
+			break
+		go.call(DT)
+	check(theirs.passed > was and theirs.passed == o.passed and absf(theirs.delay - o.delay) < 5.0, "waved on they go, and the count comes back (%d of %d, %.0f s of %.0f s)" % [theirs.passed, o.passed, theirs.delay, o.delay])
 	row.waves = {0: 1}
 	tell.call()
 	go.call(1.0)

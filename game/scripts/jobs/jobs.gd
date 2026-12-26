@@ -87,6 +87,9 @@ var keeper: Keeper
 var _rng := RandomNumberGenerator.new()
 var kept := {}                      # the career as it was saved
 var _ok_t := 0.0
+var _news := {}                     # see _new_one
+var _look_t := 0.0
+var _left := {}                     # signals that are not as they were built: see left
 var _t := 0.0
 
 
@@ -111,7 +114,7 @@ func save() -> void:
 
 
 func restore() -> bool:
-	var d := Saves.open(FILE)
+	var d := Keeper.open(FILE)
 	if d.is_empty():
 		return false
 	money = float(d.get("money", money))
@@ -221,7 +224,89 @@ func take_up(j: Dictionary) -> void:
 
 ## The call in hand as it stands: all there is to know about the signal, and what has been done.
 func pack_job() -> Dictionary:
-	return {"job": Unfinished.slim(active), "site": Share.site(active.site), "ok": _ok_t}
+	var s: SignalSite = active.site
+	var n := _new_one(s)
+	var d := {"site": Share.apart(s, n, Share.SITE_SKIP), "cab": Share.apart(s.cab, n.cab, Share.CAB_SKIP), "ctl": Share.apart(s.ctl, n.ctl, [])}
+	return {"job": Unfinished.slim(active), "site": d, "ok": _ok_t}
+
+
+## The same signal as it was on the day it was built. Only what differs from that is worth writing down.
+func _new_one(s: SignalSite) -> SignalSite:
+	if not _news.has(s.id):
+		_news[s.id] = SignalSite.new(s.d, 0.0)
+	return _news[s.id]
+
+
+## One at a time of those near the player, so that a save has none left to make.
+func _get_ready() -> void:
+	if practice or keeper == null:
+		return
+	for s: SignalSite in signals.awake:
+		if not _news.has(s.id):
+			_new_one(s)
+			return
+	for id: int in _news.keys() if _news.size() > signals.awake.size() else []:
+		if not signals.site(id).awake and (active.is_empty() or active.site.id != id):
+			_news.erase(id)
+
+
+# What somebody can have left changed at a signal without a job there: parts, switches, wires and the program.
+const LEFT := {
+	"site": ["fallen", "turned", "stuck_button", "bad_splice", "evp_bad", "leds", "sensors", "filed", "lamps"],
+	"cab": ["generator", "inlet", "breaker", "sw", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
+	"ctl": ["prog", "clock_error"],
+}
+const DETECTOR := ["phase", "delay", "extend", "mode", "flat", "open_loop"]
+
+
+static func _parts(s: SignalSite) -> Dictionary:
+	return {"site": s, "cab": s.cab, "ctl": s.ctl}
+
+
+## Every signal that is not as it was built, by its number. Only those near the player can have changed since the last
+## time. One with a call open has its trouble from the call.
+func left() -> Dictionary:
+	var busy := {}
+	for j: Dictionary in open + ([active] if not active.is_empty() else []):
+		busy[j.site.id] = true
+	for s: SignalSite in signals.awake:
+		_left.erase(s.id)
+		if busy.has(s.id) or not s.visited:
+			continue
+		var n := _parts(_new_one(s))
+		var d := {}
+		for k: String in LEFT:
+			var o: Object = _parts(s)[k]
+			for q: String in LEFT[k]:
+				var v: Variant = o.get(q)
+				if v != n[k].get(q) and Share.plain(v):
+					d.get_or_add(k, {})[q] = v.duplicate(true) if v is Dictionary or v is Array else v
+		var loops := s.ctl.detectors.map(func(q: Dictionary) -> Array: return DETECTOR.map(func(k: String) -> Variant: return q.get(k)))
+		if loops != n.ctl.detectors.map(func(q: Dictionary) -> Array: return DETECTOR.map(func(k: String) -> Variant: return q.get(k))):
+			d.loops = loops
+		if not d.is_empty():
+			_left[s.id] = d
+	return _left
+
+
+func put_left(all: Dictionary) -> void:
+	_left = {}
+	for id: int in all:
+		var s: SignalSite = signals.site(id)
+		if s == null:
+			continue
+		var d: Dictionary = all[id]
+		_left[id] = d
+		var to := _parts(s)
+		for k: String in to:
+			Share.pour(to[k], d.get(k, {}).duplicate(true))
+		var l: Array = d.get("loops", [])
+		for i in mini(l.size(), s.ctl.detectors.size()):
+			for k in DETECTOR.size():
+				if l[i][k] != null:
+					s.ctl.detectors[i][DETECTOR[k]] = l[i][k]
+		if s.visited:
+			GameState.remake.emit(s)
 
 
 ## The cabinet comes back shut and locked, as everything does that has a door.
@@ -229,7 +314,11 @@ func unpack_job(d: Dictionary) -> bool:
 	var s: SignalSite = active.site
 	Unfinished.lay_over(active, d.job)
 	s.visited = true
-	Share.into_site(s, d.site)
+	var n := _new_one(s)
+	var full := {"site": Share.fields(n, Share.SITE_SKIP), "cab": Share.fields(n.cab, Share.CAB_SKIP), "ctl": Share.fields(n.ctl, [])}.duplicate(true)
+	for k: String in full:
+		full[k].merge(d.site[k], true)
+	Share.into_site(s, full)
 	_ok_t = float(d.ok)
 	if _did("door_open") > 0 and _did("door_closed") == 0:
 		active.deeds.append(["door_closed", null])
@@ -501,6 +590,10 @@ func _look() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_look_t += delta
+	if _look_t > 0.5:
+		_look_t = 0.0
+		_get_ready()
 	if active.is_empty():
 		return
 	minutes += delta / 60.0

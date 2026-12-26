@@ -1,5 +1,5 @@
 // Builds the game: node tools/export.mjs [target] [path to the Godot console program]
-// Targets: windows-x64 (the default), windows-arm64, linux-x64, linux-arm64, macos-arm64.
+// Targets: windows-x64 (the default), windows-arm64, linux-x64, linux-arm64, macos-universal.
 // The maps are too large for the program file, so they go beside it in maps/, or inside the Mac app.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { findGodot } from './godot.mjs';
 const NAME = 'CityWorksSimulator';
 const TARGETS = {
 	'windows-x64': ['Windows x64', NAME + '.exe'], 'windows-arm64': ['Windows arm64', NAME + '.exe'],
-	'linux-x64': ['Linux x64', NAME], 'linux-arm64': ['Linux arm64', NAME], 'macos-arm64': ['macOS arm64', NAME + '.zip'],
+	'linux-x64': ['Linux x64', NAME], 'linux-arm64': ['Linux arm64', NAME], 'macos-universal': ['macOS', NAME + '.zip'],
 };
 const target = process.argv[2] || 'windows-x64', godot = findGodot(process.argv[3]);
 if (!TARGETS[target]) { console.error(`No such target: ${target}. There are ${Object.keys(TARGETS).join(', ')}.`); process.exit(1); }
@@ -22,6 +22,9 @@ if (!fs.existsSync(path.join(root, 'game', '.godot'))) for (let i = 0; i < 2; i+
 const r = spawnSync(godot, ['--headless', '--path', path.join(root, 'game'), '--export-release', preset, made], { encoding: 'utf8', maxBuffer: 1 << 28 });
 if (r.status || !fs.existsSync(made)) { console.error(r.stdout, r.stderr); process.exit(1); }
 const size = fs.statSync(made).size;
+// The dispatcher's recordings are no resources of Godot's: without the filter in the preset they are left out, and
+// nobody hears of it until the radio stays silent.
+const missing = (file) => { const has = fs.readFileSync(file); return fs.readdirSync(path.join(root, 'game/sounds/dispatch')).filter((f) => !has.includes(`sounds/dispatch/${f}`)); };
 let dir = out;
 if (target.startsWith('macos')) {
 	const u = spawnSync('unzip', ['-q', made, '-d', out], { encoding: 'utf8' });
@@ -29,9 +32,17 @@ if (target.startsWith('macos')) {
 	fs.rmSync(made);
 	dir = path.join(out, fs.readdirSync(out).find((f) => f.endsWith('.app')), 'Contents', 'Resources');
 }
+const without = missing(target.startsWith('macos') ? path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.pck'))) : made);
+if (without.length) { console.error(`Left out of the build: ${without.join(', ')}. See include_filter in game/export_presets.cfg.`); process.exit(1); }
 for (const f of ['README.md', 'LICENSE']) fs.copyFileSync(path.join(root, f), path.join(out, f));
 spawnSync(godot, ['--headless', '--path', path.join(root, 'game'), '-s', path.join(root, 'tools', 'package', 'notices.gd'), '--', path.join(out, 'THIRD-PARTY.txt')]);
 if (!fs.existsSync(path.join(out, 'THIRD-PARTY.txt'))) { console.error('The licences were not written.'); process.exit(1); }
+// Only the app itself goes into the Mac installers, so it has to carry the licences inside.
+if (dir !== out) for (const f of ['LICENSE', 'THIRD-PARTY.txt']) fs.copyFileSync(path.join(out, f), path.join(dir, f));
 // The maps folder may be a link to one that is shared with another checkout.
 fs.cpSync(fs.realpathSync(maps), path.join(dir, 'maps'), { recursive: true });
+if (target.startsWith('macos') && process.platform === 'darwin') {
+	const s = spawnSync(process.execPath, [path.join(root, 'tools/package/sign.mjs'), out], { stdio: 'inherit' });
+	if (s.status !== 0) process.exit(1);
+}
 console.log(`${target}: ${(size / 1e6).toFixed(0)} MB, with ${fs.readdirSync(maps).length} map(s), in ${path.relative(root, out)}`);

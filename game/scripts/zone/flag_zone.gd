@@ -7,6 +7,7 @@ extends RefCounted
 
 signal said(text: String)
 
+const CLEAR := 1.5                   # from the middle of a car to a cone
 const CRAWL := 9.0                   # 20 mph past the work
 const LONGEST := 90.0                # more than this in a line is too long to wait
 const COLOURS := {"white": Color(0.9, 0.9, 0.9), "black": Color(0.05, 0.05, 0.06), "gray": Color(0.40, 0.41, 0.43), "silver": Color(0.65, 0.66, 0.68), "red": Color(0.55, 0.06, 0.05), "blue": Color(0.08, 0.17, 0.42), "green": Color(0.10, 0.28, 0.16), "tan": Color(0.60, 0.50, 0.36)}
@@ -22,14 +23,20 @@ class Rule:
 	var stop := true                 # what the paddle shows
 	var turns := false               # nobody flags: drivers take turns by themselves
 	var own := false                 # this way has the shared lane. Never both, whatever the paddles say.
+	var let := {}                    # who has been let into it (by uid) and is not out yet. A car gets past `hold` only by `enter`.
+	var early := {}                  # who was in there already when it was closed to the others, and stands until they are out
 	var held_ := 0.0                 # for how long
 	var rate := 0.0                  # extra cars a minute
 	var other: Rule
+	var pocket := -1                 # a turn lane in the middle beside this one, which the others drive over as well
+	var shift := 0.0                 # what a place in it is short of the same place in this lane
 	# What is seen of the cars.
 	var queue := 0
 	var near := 0                    # rolling up to it
 	var inside := 0
 	var past := 0                    # through, and waiting at the next corner: no more are sent than get away there
+	var asks := 0.0                  # somebody waits before the corner behind it
+	var full := false                # no room past it for one more: it would have to stop in the shared lane
 	var wait := 0.0                  # of the one in front
 	var worst := 0.0
 	var through := 0
@@ -43,26 +50,73 @@ class Rule:
 	func over(s: float) -> bool:
 		return s > a and s < b
 
+	## Whether a car is over to the side here, or on its way there. Before the line only when the lane is theirs.
+	func swings(c: Traffic.Car) -> bool:
+		return over(c.s) and (c.s > hold or let.has(c.uid) or own and not other.own and other.let.is_empty())
+
+	func at(c: Traffic.Car) -> float:
+		return c.s if pocket < 0 or c.lane != pocket else c.s + shift
+
 	## Just before it swings out, and just after: straight in its lane, whatever stands there.
 	func beside(s: float) -> bool:
 		if a == b:
 			return flagged and s > hold - 20.0 and s < out
 		return s > a - 30.0 and s <= a or s >= b and s < b + 25.0
 
-	## How far ahead a driver has to stop, or a great many.
-	func gap(c: Traffic.Car) -> float:
+	## Whether a car may go past `hold`, asked in the step that takes it there. The lane goes to one way at a time, and it
+	## is the other's only once every one of these is out: that does not depend on how long a step is.
+	func enter(c: Traffic.Car) -> bool:
+		if let.has(c.uid):
+			return true
+		if other.own or not other.let.is_empty() or stop and c.v < 4.0:
+			return false
+		own = true
+		let[c.uid] = true
+		return true
+
+	## After a car has moved: back to the line with one that may not be past it.
+	func keep(c: Traffic.Car) -> void:
+		var s := at(c)
+		if not flagged or s <= hold + 0.4 or s - c.length >= out or enter(c):
+			return
+		if s - hold < 0.4 + maxf(1.0, c.v * Traffic.STEP * 2.0) and s - c.s < hold:
+			c.s = hold + 0.4 - s + c.s
+			c.v = 0.0
+		else:
+			let[c.uid] = true        # it was there before, or came from another lane
+			if not other.let.is_empty():
+				early[c.uid] = true
+
+	## One that has to stand where it is until those who come the other way are out.
+	func stands(c: Traffic.Car) -> bool:
+		return early.has(c.uid) and not other.let.is_empty()
+
+	## Whether nobody may come in this way just now. One who asks from beyond the corner is waited for like those in line.
+	func shut() -> bool:
+		if not flagged or not (stop or other.own or other.inside > 0 or not other.let.is_empty()):
+			return false
+		asks = 1.0
+		return true
+
+	## How far ahead a driver has to stop, or a great many. `s` is where it is, below zero for one still in the junction.
+	func gap(c: Traffic.Car, s: float) -> float:
 		if not flagged:
 			return 999.0
-		var left := hold - c.s
+		if stands(c):
+			return 0.0
+		var left := hold - s
 		if left < -0.5 or left > 120.0:
 			return 999.0
 		if stop:
 			# Too late for them: the one behind stops.
-			return 999.0 if late(c) and not other.own and other.inside == 0 else maxf(left, 0.0)
-		# One lane, one way at a time. Who comes to it when it is empty takes it, and the others wait for the last of them.
-		if own and other.queue > 0 and held_ > 25.0 and (turns or not other.stop) and not late(c):
+			if late(c, s) and not other.own and other.inside == 0 and other.let.is_empty():
+				own = true
+				return 999.0
 			return maxf(left, 0.0)
-		if other.own or other.inside > 0:
+		# One lane, one way at a time. Who comes to it when it is empty takes it, and the others wait for the last of them.
+		if own and (other.queue > 0 and held_ > 25.0 or other.siren and not siren) and (turns or not other.stop) and not late(c, s):
+			return maxf(left, 0.0)
+		if other.own or other.inside > 0 or not other.let.is_empty() or full and not late(c, s) and not c.beacon:
 			return maxf(left, 0.0)
 		if not own and left < 45.0:
 			own = true
@@ -72,11 +126,11 @@ class Rule:
 		return 999.0
 
 	## Too close and too fast to stop any more: as good as inside.
-	func late(c: Traffic.Car) -> bool:
-		var left := hold - c.s
-		return c.v > 4.0 and left > -0.6 and left < c.v * c.v / 8.0 - 1.0
+	func late(c: Traffic.Car, s: float) -> bool:
+		var left := hold - s
+		return c.v > 4.0 and left > -0.6 and left < c.v * c.v / (8.0 * maxf(c.grip, 0.3)) - 1.0
 
-	func look(l: Traffic.Lane, dt: float) -> void:
+	func look(l: Traffic.Lane, dt: float, beside_: Array = [], coming := 0) -> void:
 		t += dt
 		held_ += dt
 		queue = 0
@@ -84,25 +138,41 @@ class Rule:
 		inside = 0
 		past = 0
 		siren = false
+		var room := l.length - out
+		var sent := 0
 		var newest: Traffic.Car = null
-		for c: Traffic.Car in l.cars:
-			if c.s > hold + 0.6:
-				if c.s - c.length < out:
+		var in_ := {}
+		for c: Traffic.Car in l.cars if beside_.is_empty() else l.cars + beside_:
+			var s := at(c)
+			if s > hold - 0.4 and (s > hold + 0.6 or not stop and c.v > 0.5):
+				sent += 1
+				room -= c.length + 2.6
+			if s > hold + 0.6 or let.has(c.uid):
+				if s - c.length < out:
+					in_[c.uid] = true
 					inside += 1
 					newest = c
 				elif c.v < 3.0:
 					past += 1
-			elif late(c) and (own or stop and not other.own):
+			elif late(c, s) and (own or stop and not other.own):
 				inside += 1
-			elif c.v < 1.2 and hold - c.s < 8.0 + queue * 9.5:
+			elif c.v < 1.2 and hold - s < 8.0 + queue * 9.5:
 				queue += 1
-			elif hold - c.s < 90.0:
+			elif hold - s < 90.0:
 				near += 1
-			if c.beacon and c.s < hold + 0.6 and hold - c.s < 70.0:
+			if c.beacon and s < hold + 0.6 and hold - s < 70.0:
 				siren = true
+		inside += coming             # out of the junction there is no line left for them to wait at
+		if asks > 0.0:
+			asks -= dt
+			queue = maxi(queue, 1)
+		full = room < 8.0 and sent >= 2
+		let = in_
+		if other.let.is_empty() or let.is_empty():
+			early.clear()
 		if inside > 0 and not other.own:
 			own = true
-		elif own and inside == 0 and (stop or queue + near == 0 or held_ > 30.0 and other.queue > 0):       # those on their way have had time to brake
+		elif own and inside == 0 and (stop or queue + near == 0 or full and other.queue > 0 or held_ > 30.0 and other.queue > 0 or other.siren and not siren):       # those on their way have had time to brake
 			own = false
 		if newest and newest.uid != last and newest.s - hold < 30.0:
 			last = newest.uid
@@ -111,7 +181,7 @@ class Rule:
 			wait = 0.0
 		if queue == 0:
 			wait = 0.0
-		else:
+		elif not other.siren:            # nobody minds waiting for an ambulance
 			wait += dt
 			worst = maxf(worst, wait)
 
@@ -129,7 +199,11 @@ var _nagged := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
+static var dice := 0                 # for the tests: what the cars that turn up are drawn from
+
 func _init() -> void:
+	if dice != 0:
+		_rng.seed = dice
 	rules[0].other = rules[1]
 	rules[1].other = rules[0]
 
@@ -192,10 +266,18 @@ static func make(traffic: Traffic, z: ZoneSite) -> FlagZone:
 				r.a = r.hold + 1.0
 				r.b = here.call(to - 9.0)
 				r.lat = -2.0 * half - shove
-			elif shove > 0.0:
+			else:
 				r.a = r.hold + 1.0
 				r.b = here.call(from + 2.0)
 				r.lat = shove
+			# Where the street bends the cones do not follow the lane to the inch. By all of them, by the lane itself.
+			for m: Dictionary in z.marks:
+				if m.kind in ["cone", "drum"]:
+					var s := along(l, m.at)
+					if s > r.a and s < r.b:
+						var at: Array = Traffic.along(l.pts, l.cum, s)
+						var x: float = (m.at - at[0]).dot(Vector3(-at[1].z, 0, at[1].x))
+						r.lat = minf(r.lat, x - CLEAR) if i == 0 else clampf(x + CLEAR, r.lat, 1.3)
 		else:
 			r.a = here.call(from - 10.0 if i == 0 else to + 10.0)
 			r.b = here.call(to - 6.0 if i == 0 else from + 6.0)
@@ -210,6 +292,18 @@ static func join(traffic: Traffic, key: String, f: FlagZone) -> void:
 	traffic.flags[key] = f
 	for r in f.rules:
 		traffic.rules[r.lane] = r
+		if r.pocket >= 0:
+			traffic.rules[r.pocket] = r
+	# Whoever is in there already. Those whose own lane it is go first, and the others stand until they are by.
+	for i in [1, 0]:
+		var r := f.rules[i]
+		if r.flagged:
+			for c: Traffic.Car in traffic.lane(r.lane).cars + (traffic.lane(r.pocket).cars if r.pocket >= 0 else []):
+				if r.at(c) > r.hold + 0.4 and r.at(c) - c.length < r.out:
+					r.let[c.uid] = true
+					if i == 0 and not r.other.let.is_empty():
+						r.early[c.uid] = true
+			r.own = not r.let.is_empty() and not r.other.own
 
 
 static func part(traffic: Traffic, key: String) -> void:
@@ -220,6 +314,8 @@ static func part(traffic: Traffic, key: String) -> void:
 	for r in f.rules:
 		if traffic.rules.get(r.lane) == r:
 			traffic.rules.erase(r.lane)
+		if r.pocket >= 0 and traffic.rules.get(r.pocket) == r:
+			traffic.rules.erase(r.pocket)
 
 
 static func describe(c: Traffic.Car) -> String:
@@ -241,24 +337,34 @@ static func describe(c: Traffic.Car) -> String:
 func step(traffic: Traffic, dt: float) -> void:
 	for i in 2:
 		var r := rules[i]
-		r.look(traffic.lane(r.lane), dt)
+		r.look(traffic.lane(r.lane), dt, traffic.lane(r.pocket).cars if r.pocket >= 0 else [], traffic.turning_into(r.lane) if r.flagged and r.turns and r.hold < 8.0 else 0)
 		if r.rate > 0.0:
 			r.next -= dt
 			if r.next <= 0.0:
 				r.next = 60.0 / r.rate * _rng.randf_range(0.35, 1.65)
-				if r.queue < 10 and r.past < 5:
+				# Never so many that the line reaches back into the corner: then nobody gets away at either end.
+				if r.queue + r.near < clampi(int((r.hold - 14.0) / 8.5), 2, 10) and r.past < 5:
 					_send(traffic, i)
 	if sirens > _sent and _amb == null:
 		var r := rules[siren_way]
+		if traffic.lane(r.lane).cars.any(func(c: Traffic.Car) -> bool: return c.s - c.length < 20.0):
+			return               # not on top of somebody
 		_amb = traffic.beacon_car(r.lane, Vector3(1e6, 0, 1e6), 6.0, "ambulance")
 		if _amb:
 			_sent += 1
 	elif _amb:
 		var r := rules[siren_way]
-		if _amb.lane != r.lane or _amb.s > r.out + 12.0 or _amb not in traffic.cars:
+		var amb := _amb
+		var by := traffic.lane(r.lane).cars.any(func(c: Traffic.Car) -> bool: return c != amb and c.lat > 0.3 and c.s > amb.s - amb.length - 3.0 and c.s - c.length < amb.s + 3.0)
+		if _amb.lane != r.lane or _amb.s > r.out + 12.0 and not by or _amb not in traffic.cars:
 			_amb.beacon = false
 			traffic.beacons.erase(_amb)
 			_amb = null
+
+
+## Whether an ambulance is still on its way through.
+func called() -> bool:
+	return sirens > _sent or _amb != null
 
 
 ## One more car, from around the corner where that can be.
@@ -280,7 +386,7 @@ func _send(traffic: Traffic, i: int) -> void:
 			continue
 		var l := traffic.lane(q[0])
 		var at: Vector3 = Traffic.along(l.pts, l.cum, q[2])[0]
-		if at.distance_to(traffic.focus) < 95.0 or l.cars.any(func(c: Traffic.Car) -> bool: return c.s > float(q[2]) - 14.0 and c.s - c.length < float(q[2]) + 14.0):
+		if at.distance_to(traffic.focus) < 95.0 or l.cars.any(func(c: Traffic.Car) -> bool: return c.s > float(q[2]) - 14.0 and c.s - c.length < float(q[2]) + 14.0) or not traffic.room_for(l, q[2], 12.0):
 			continue
 		traffic.add_car(q[0], q[2], q[1])
 		return
@@ -312,11 +418,14 @@ func think(dt: float, mine := -1) -> void:
 		var o := rules[1 - turn]
 		if clearing:
 			if r.inside == 0 and o.inside == 0 and r.t > 1.5:
-				if r.queue + r.near == 0 or o.queue > 0:
+				if o.siren or not r.siren and (r.queue + r.near == 0 or o.queue > 0):
 					turn = 1 - turn
 				show_(turn, false, true)
 				clearing = false
-		elif o.queue > 0 and (r.t > 10.0 and r.queue + r.near == 0 or r.t > 40.0):
+		elif o.siren and not r.siren and r.t > 3.0:
+			show_(turn, true)        # somebody with a siren goes first
+			clearing = true
+		elif o.queue > 0 and (not r.siren or r.full) and (r.t > 10.0 and (r.queue + r.near == 0 or r.full) or r.t > 40.0):
 			show_(turn, true)
 			clearing = true
 		return
@@ -324,16 +433,22 @@ func think(dt: float, mine := -1) -> void:
 	var me := rules[mine]
 	_nagged -= dt
 	if not far.stop:
-		if asked or far.t > 12.0 and far.queue + far.near == 0 or far.t > 50.0 and me.queue > 0:
+		if asked or me.siren and not far.siren and far.t > 8.0 or far.t > 12.0 and (far.queue + far.near == 0 or far.full and me.queue > 0) or far.t > 50.0 and me.queue > 0:
 			show_(1 - mine, true)
 			asked = false
 			granted = false
 			_nagged = 30.0
 			said.emit("Mine are stopped. Last one is the %s, then it's yours." % far.last_name if far.inside > 0 else "Mine are stopped. It's yours.")
 	elif granted:
-		if me.stop and me.inside == 0:
+		if me.siren and not far.siren:
+			granted = false
+			said.emit("Hold on, you've got a siren coming. Keep the road, I'll wait.")
+		elif me.stop and me.inside == 0:
 			show_(1 - mine, false, true)
 			_nagged = 30.0
+	elif far.siren and _nagged <= 15.0:
+		_nagged = 35.0
+		said.emit("There's one with a siren on at my end. Can I have the road?")
 	elif far.queue > 0 and far.wait > 40.0 and _nagged <= 0.0:
 		_nagged = 35.0
 		said.emit("I've got %d waiting down here. Can I have the road?" % far.queue)
@@ -405,4 +520,18 @@ static func table(traffic: Traffic) -> Array:
 			else:
 				var f := FlagZone.new()
 				if f.hear(v, traffic.net.lanes.size()):
-					join(traffic, k, f)]
+					join(traffic, k, f), false, Callable(), func(k: Variant, v: Variant) -> bool:
+			return Fit.word(k, 60) and (v == null or fits(v, traffic.net.lanes.size()))]
+
+
+## Whether what another computer says is made as `tell` makes it.
+static func fits(d: Variant, lanes: int) -> bool:
+	if not (d is Array and d.size() == 4 and Fit.num(d[0], 0, 1000) and Fit.num(d[1], 0, 1)):
+		return false
+	for q: Variant in d.slice(2):
+		if not (q is Array and q.size() == 11 and Fit.whole(q[0], 0, lanes - 1)):
+			return false
+		for i in range(1, 11):
+			if not (q[i] is bool if i in [6, 7, 8, 10] else Fit.num(q[i], -20000.0, 20000.0)):
+				return false
+	return true

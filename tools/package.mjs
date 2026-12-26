@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 const [target, version] = process.argv.slice(2);
-if (!/^(windows|linux|macos)-(x64|arm64)$/.test(target || '') || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version || '')) { console.error('node tools/package.mjs <target> <version>'); process.exit(1); }
+if (!/^((windows|linux)-(x64|arm64)|macos-universal)$/.test(target || '') || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version || '')) { console.error('node tools/package.mjs <target> <version>'); process.exit(1); }
 const NAME = 'CityWorksSimulator', TITLE = 'City Works Simulator', ID = 'city-works-simulator';
 const ABOUT = 'Pick a trade and keep a whole city working', HOME = 'https://github.com/Mica-Technologies/CityWorksSimulator';
 const root = path.resolve(import.meta.dirname, '..'), from = path.join(root, 'export', target), out = path.join(root, 'export', 'packages'), here = path.join(root, 'tools', 'package');
@@ -33,15 +33,21 @@ if (system === 'windows') {
 
 if (system === 'macos') {
 	const app = fs.readdirSync(from).find((f) => f.endsWith('.app'));
+	sh(process.execPath, [path.join(here, 'sign.mjs'), from]);
 	const disk = path.join(work, 'disk'), tree = path.join(work, 'tree'), plist = path.join(work, 'parts.plist');
 	fs.mkdirSync(disk); fs.mkdirSync(tree);
 	sh('ditto', [path.join(from, app), path.join(disk, app)]);
 	sh('ditto', [path.join(from, app), path.join(tree, app)]);
 	fs.symlinkSync('/Applications', path.join(disk, 'Applications'));
-	sh('hdiutil', ['create', '-quiet', '-volname', TITLE, '-srcfolder', disk, '-fs', 'HFS+', '-format', 'UDZO', '-ov', path.join(out, base + '.dmg')]);
+	// hdiutil is refused now and then while macOS is still looking through the new files.
+	const image = ['create', '-quiet', '-volname', TITLE, '-srcfolder', disk, '-fs', 'HFS+', '-format', 'UDZO', '-ov', path.join(out, base + '.dmg')];
+	for (let n = 0; n < 3 && spawnSync('hdiutil', image, { stdio: 'inherit' }).status !== 0; n++) spawnSync('sleep', ['10']);
+	sh('hdiutil', ['verify', '-quiet', path.join(out, base + '.dmg')]);
 	// Not relocatable: an upgrade goes to Applications, never to some other copy of the app that macOS remembers.
 	sh('pkgbuild', ['--analyze', '--root', tree, plist]);
 	sh('plutil', ['-replace', '0.BundleIsRelocatable', '-bool', 'NO', plist]);
+	// And whatever is there is replaced: a pre-release and its release have the same number to macOS.
+	sh('plutil', ['-replace', '0.BundleIsVersionChecked', '-bool', 'NO', plist]);
 	sh('pkgbuild', ['--root', tree, '--component-plist', plist, '--install-location', '/Applications', '--identifier', 'com.micatechnologies.cityworks', '--version', numeric, path.join(out, base + '.pkg')]);
 }
 

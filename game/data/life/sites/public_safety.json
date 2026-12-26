@@ -1,6 +1,6 @@
 {
  "name": "Public Safety Building",
- "description": "Police and fire headquarters, with the dispatch floor upstairs and the city radio shop at the back.",
+ "description": "Police and fire headquarters, with the dispatch floor upstairs and Kilocycle Radio Works at the back.",
  "site": [
   0,
   0,
@@ -76,7 +76,7 @@
    "Front Desk",
    "Report Writing",
    "Dispatch Floor",
-   "Radio Shop",
+   "Radio Works",
    "Day Room",
    "Detectives",
    "Booking"
@@ -206,7 +206,7 @@
      "circulation": true
     },
     {
-     "name": "Radio Shop",
+     "name": "Radio Works",
      "rect": [
       7,
       12,
@@ -217,7 +217,7 @@
      "ceiling_height": 3.4
     },
     {
-     "name": "Radio Shop Link",
+     "name": "Radio Works Link",
      "rect": [
       17,
       18,

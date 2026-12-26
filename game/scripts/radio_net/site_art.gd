@@ -66,6 +66,7 @@ static func build(net_: RadioNet, id: String) -> SiteArt:
 	a._mast()
 	a._parts()
 	a.refresh()
+	a._rest(true)
 	return a
 
 
@@ -151,7 +152,7 @@ func _bare() -> bool:
 
 ## What the notice on the fence calls the site, and whose it is.
 func _notice() -> Array:
-	return ["RADIO SITE %d" % site.number, "City Radio Shop"]
+	return ["RADIO SITE %d" % site.number, Maps.agency("radio", "City Radio Shop")]
 
 
 func _yard() -> void:
@@ -1408,10 +1409,16 @@ func _process(delta: float) -> void:
 		return
 	var near := cam.global_position.distance_to(to_global(MID)) < 40.0
 	_inside.visible = near
+	_rest(not near)
 	if near:
 		refresh()
 	elif _lamps.has("beacon"):
 		_flash()
+
+
+func _rest(on: bool) -> void:
+	for f: RadioFace in _faces.values():
+		f.rest(on)
 
 
 func _flash() -> void:

@@ -11,6 +11,7 @@ var body: StaticBody3D
 var draws := 0
 var points := 0
 var live := true
+var stood := []                     # [name, where it stands on the plan, its size]: for the test of the yards
 var rigs := []                      # {node, kind, x, z, out}: what stands in the bays and may leave
 var screens := []                   # [SubViewport, what is drawn in it, the material of its glass]
 var _zones := []                    # [name, kit, indoors, reach]
@@ -68,6 +69,7 @@ func stamp(name: String, x: float, z: float, yaw := 0.0, y := 0.0) -> void:
 func stand(name: String, x: float, z: float, yaw: float, size: Vector3, y := 0.0) -> void:
 	stamp(name, x, z, yaw, y)
 	block(x, z, yaw, size, y)
+	stood.append([name, Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(x, y, z)), size])
 
 
 func block(x: float, z: float, yaw: float, size: Vector3, y := 0.0) -> void:

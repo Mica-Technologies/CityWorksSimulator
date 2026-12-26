@@ -163,13 +163,13 @@ func _process(delta: float) -> void:
 	if _lean != to:
 		_fold(move_toward(_lean, to, delta / DOWN))
 	if driver:
-		_dash.text = "%2d mph\nBOARD %s\nTMA %s" % [int(absf(speed) * 2.237), mode.to_upper(), "DOWN" if tma else "UP"]
+		_dash.text = "BOARD %s\nTMA %s" % [mode.to_upper(), "DOWN" if tma else "UP"]
 
 
 func _words() -> void:
 	var pl := TrashModels.places(P)
 	var ink := Color(0.10, 0.12, 0.14)
 	for e: float in [-1.0, 1.0]:
-		_word("CITY OF MERRIMACK", Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
+		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
 		_word("TRAFFIC CONTROL", Vector3(e * 1.028, 1.30, float(pl.front) + 0.56), PI / 2.0 * e, 0.048, ink)
 		_word(str(number), Vector3(e * 1.028, 1.10, float(pl.front) + 0.56), PI / 2.0 * e, 0.12, ink)

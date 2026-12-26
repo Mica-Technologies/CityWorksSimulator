@@ -36,6 +36,15 @@ func near(kinds := ["nema_p"]) -> SignalSite:
 	return g.signals.sites[0]
 
 
+## The cars round the player: number -> where.
+func _near_cars() -> Dictionary:
+	var out := {}
+	for c: Traffic.Car in g.main.traffic.cars:
+		if c.pos.distance_to(g.where()) < 500.0:
+			out[c.uid] = c.pos
+	return out
+
+
 func host() -> void:
 	Party.name_ = "Alma"
 	t.ok(Party.open(), "a company opens on the network")
@@ -96,14 +105,18 @@ func join() -> void:
 	var s := near()
 	await g.arrive(s, false)
 	Party.say("near you")
-	t.ok(await until(func() -> bool: return Party.led == 1 and g.main.traffic.led and not Party._cars.is_empty(), 15.0), "the traffic is the host's")
+	t.ok(await until(func() -> bool: return Party.led == 1 and g.main.traffic.led and g.main.traffic.cars.size() > 3, 15.0), "the traffic is the host's")
 	t.ok(await until(func() -> bool: return heard.any(func(x: String) -> bool: return x.begins_with("cars "))), "the host says how many cars it has")
-	var a := {}
-	for c in g.main.traffic.cars:
-		a[c.uid] = c.pos
+	# The host runs our streets from the moment we join, so the first cars to come may still be those of the place we left.
+	print("  on arrival %d cars, %d of them near" % [g.main.traffic.cars.size(), _near_cars().size()])
+	t.ok(await until(func() -> bool: return _near_cars().size() > 3, 10.0), "there are cars round us: %d" % _near_cars().size())
+	var a := _near_cars()
 	await t.get_tree().create_timer(3.0).timeout
-	var moved: int = g.main.traffic.cars.filter(func(c: Traffic.Car) -> bool: return a.has(c.uid) and c.pos.distance_to(a[c.uid]) > 3.0).size()
-	t.ok(moved > 3, "%d of %d cars have driven on" % [moved, g.main.traffic.cars.size()])
+	var b := _near_cars()
+	var stay := b.keys().filter(func(id: int) -> bool: return a.has(id))
+	var moved := stay.filter(func(id: int) -> bool: return b[id].distance_to(a[id]) > 3.0).size()
+	t.ok(stay.size() > a.size() / 2, "%d of the %d cars are still there" % [stay.size(), a.size()])
+	t.ok(moved > 3, "%d of %d cars have driven on" % [moved, stay.size()])
 	t.ok(Party.now() - Party._cars_at < 1.0, "and the news of them keeps coming")
 	var m: Mate = Party.mates[1]
 	g.player.face(atan2(-(m.global_position.x - g.player.global_position.x), -(m.global_position.z - g.player.global_position.z)))
@@ -148,9 +161,8 @@ func join() -> void:
 	g.jobs.give_up()
 	var p: Premises.Place = g.main.premises.find("headquarters")
 	await g.visit(p, false)
-	t.ok(await until(func() -> bool: return not g.main.traffic.led, 10.0), "away from the host the streets are run here")
-	await t.get_tree().create_timer(2.0).timeout
-	t.ok(g.main.traffic.cars.size() > 3, "and there is traffic: %d" % g.main.traffic.cars.size())
+	t.ok(await until(func() -> bool: return g.main.traffic.led and g.main.traffic.cars.size() > 3, 20.0), "away from the host the streets are still the host's, and there is traffic: %d" % g.main.traffic.cars.size())
+	t.ok(await until(func() -> bool: return g.main.traffic.cars.size() > 3 and g.main.traffic.cars.all(func(c: Traffic.Car) -> bool: return c.pos.distance_to(g.where()) < 700.0), 5.0), "all of it round here")
 	var d: Door = Share._doors(p)[0]
 	for x: Door in Share._doors(p):
 		if not x.closer and not x._self_closing:

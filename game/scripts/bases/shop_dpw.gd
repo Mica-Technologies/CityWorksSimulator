@@ -18,7 +18,7 @@ func fit(s: Stage) -> void:
 	for i in wall.size():
 		s.stamp(wall[i], 22.2 + i * 1.02, 26.17, 180.0, 2.55)
 	for i in 3:
-		s.stamp("sign:street:%s" % ["Elm St", "Canal St", "Granite St"][i], 23.2 + i * 1.3, 26.17, 180.0, 1.72)
+		s.stamp("sign:street:%s" % Maps.street(i), 23.2 + i * 1.3, 26.17, 180.0, 1.72)
 	s.stamp("sign:warn", 23.3, 26.62, 180.0, 0.93)
 	s.stand("spill:7:ivory", 31.2, 26.85, 0.0, Vector3(1.2, 0.95, 1.0))
 	s.stand("spill:4:ivory", 32.7, 26.85, 0.0, Vector3(1.2, 0.6, 1.0))
@@ -48,14 +48,16 @@ func fit(s: Stage) -> void:
 		s.solid(x + 2.0, 0.8, x + 2.6, 5.2, 1.9)
 		s.solid(x - 2.6, 0.7, x + 2.6, 1.3, 1.9)
 		x += 4.65
-	s.stand("rolloff:5.8:1.5:yard_green:scrap", 29.2, 3.8, 180.0, Vector3(2.6, 1.6, 5.9))
-	s.stand("rolloff:5.8:1.9:yard_blue", 32.4, 3.8, 180.0, Vector3(2.6, 2.0, 5.9))
-	s.stand("rolloff:5.0:1.3:rusty:millings", 35.6, 3.5, 180.0, Vector3(2.6, 1.4, 5.2))
+	# The crews' trucks park along the east side, from (33, 2) to (45, 21), with room behind them. The loader goes from
+	# the shed to (17, 13). What stands about keeps clear of both: bins and a truck are in a row before the shop.
+	s.stand("rolloff:5.8:1.5:yard_green:scrap", 12.8, 19.7, 180.0, Vector3(2.6, 1.6, 5.9))
+	s.stand("rolloff:5.8:1.9:yard_blue", 16.6, 19.7, 180.0, Vector3(2.6, 2.0, 5.9))
+	s.stand("rolloff:5.0:1.3:rusty:millings", 20.4, 19.7, 180.0, Vector3(2.6, 1.4, 5.2))
 	# Blades and hoppers wait for the snow along the west fence.
 	for i in 4:
 		s.stand(["plow:3.2:yard_orange", "plow:3.2:yard_yellow", "plow:2.8:yard_orange", "plow:3.2:yard_orange"][i], 1.6, 12.6 + i * 3.5, -90.0, Vector3(3.2, 1.05, 1.3))
 	for i in 2:
-		s.stand("spreader:3.2", 5.8 + i * 2.6, 14.4, 180.0, Vector3(1.9, 1.7, 3.8))
+		s.stand("spreader:3.2", 5.6 + i * 3.2, 19.4, 180.0, Vector3(1.9, 1.7, 3.8))
 	for i in 6:
 		for j in 2:
 			s.stamp("barrel", 5.0 + i * 0.8, 24.2 + j * 0.8, i * 31.0)
@@ -67,8 +69,8 @@ func fit(s: Stage) -> void:
 	s.solid(19.0, 24.8, 24.5, 25.65, 1.1)
 	for i in 3:
 		s.stand("jersey:3.0", 27.0 + i * 3.1, 25.0, 0.0, Vector3(3.0, 0.8, 0.6))
-	s.stand("sweeper_broom", 13.4, 14.0, 200.0, Vector3(1.6, 0.9, 1.4))
-	s.stand("dump_truck:yard_orange", 20.0, 15.0, -90.0, Vector3(2.6, 2.7, 7.5))
-	s.stand("vehicle:pickup:#d8742a", 42.6, 4.2, 180.0, Vector3(2.0, 1.7, 5.6))
+	s.stand("sweeper_broom", 28.0, 21.6, 200.0, Vector3(1.6, 0.9, 1.4))
+	s.stand("dump_truck:yard_orange", 24.6, 19.4, 180.0, Vector3(2.6, 2.7, 7.5))
+	s.stand("vehicle:pickup:#d8742a", 28.6, 4.2, 180.0, Vector3(2.0, 1.7, 5.6))
 	for q: float in [40.4, 45.6]:
 		s.stand("bollard", q, 25.3, 0.0, Vector3(0.2, 1.05, 0.2))

@@ -50,7 +50,7 @@ func _shop(s: Stage) -> void:
 	# West wall: small parts, then the signs.
 	s.stand("bin_wall:1.3:1.75", 16.17, 20.5, -90.0, Vector3(1.3, 1.75, 0.25))
 	s.stand("sign_rack:1.9", 16.66, 29.65, 90.0, Vector3(1.9, 1.1, 0.9))
-	var old := [["sign:stop", 27.6, 3.2], ["sign:warn", 28.65, 3.2], ["sign:speed:25", 29.6, 3.2], ["sign:ped", 30.6, 3.2], ["sign:yield", 31.6, 3.15], ["sign:oneway", 32.6, 3.35], ["sign:nopark", 33.45, 3.2], ["sign:street:Canal St", 32.6, 2.95], ["sign:keep", 34.2, 3.2]]
+	var old := [["sign:stop", 27.6, 3.2], ["sign:warn", 28.65, 3.2], ["sign:speed:25", 29.6, 3.2], ["sign:ped", 30.6, 3.2], ["sign:yield", 31.6, 3.15], ["sign:oneway", 32.6, 3.35], ["sign:nopark", 33.45, 3.2], ["sign:street:" + Maps.street(1), 32.6, 2.95], ["sign:keep", 34.2, 3.2]]
 	for q: Array in old:
 		s.stamp(q[0], 16.17, q[1], -90.0, q[2])
 	s.stamp("ladder:3.2", 16.5, 34.6, -90.0)

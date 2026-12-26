@@ -206,7 +206,13 @@ static func fade(colours: Array) -> GradientTexture1D:
 
 
 ## A steady stream: "smoke", "flame", "exhaust", "juice" or "steam". Turn it with `emitting` and `amount_ratio`.
+## What goes up or runs down without end. Another player's game makes the same from the name, and takes no other.
+const STREAMS := ["smoke", "exhaust", "flame", "juice", "steam"]
+
+
 static func stream(parent: Node3D, at: Vector3, kind: String, box := Vector3(0.3, 0.1, 0.3)) -> GPUParticles3D:
+	if kind not in STREAMS:
+		push_error("TrashFx.STREAMS has no \"%s\": other players will not see it" % kind)
 	var p := GPUParticles3D.new()
 	var m := ParticleProcessMaterial.new()
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX

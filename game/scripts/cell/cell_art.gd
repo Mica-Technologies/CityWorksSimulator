@@ -36,6 +36,7 @@ static func stand(net_: CellNet, id: String) -> CellArt:
 	a._mast()
 	a._rf_sign()
 	a.refresh()
+	a._rest(true)
 	return a
 
 
@@ -44,7 +45,7 @@ func _bare() -> bool:
 
 
 func _notice() -> Array:
-	return ["CELL SITE G%03d" % (110 + site.number * 7), CellWorld.CARRIER]
+	return ["CELL SITE G%03d" % (110 + site.number * 7), CellWorld.carrier()]
 
 
 # ---------------------------------------------------------------- on the ground
@@ -98,7 +99,7 @@ func _cabinet(key: String, name_: String, hinge: float) -> Node3D:
 	for i in 6:
 		Hardware.box(dk, "rack", _at(mid, 0.26 + i * 0.03, -0.0148), Vector3(0.26, 0.005, 0.001))
 	RadioArt.put(d, dk, 260.0)
-	_text(d, CellWorld.CARRIER.to_upper(), 0.052, Color(0.03, 0.12, 0.30), Vector3(mid, 1.80, -0.016), 0.7, 40.0)
+	_text(d, CellWorld.carrier().to_upper(), 0.052, Color(0.03, 0.12, 0.30), Vector3(mid, 1.80, -0.016), 0.7, 40.0)
 	_text(d, name_, 0.036, Color(0.05, 0.05, 0.06), Vector3(mid, 1.70, -0.016), 0.7, 25.0)
 	_solid(d, Vector3(mid, 1.05, 0), Vector3(WIDE * 2 - 0.02, TALL, 0.03))
 	_use(d, key, Vector3(mid, 1.05, 0), Vector3(WIDE * 2 - 0.02, TALL - 0.04, 0.07), name_.capitalize(), func() -> String: return "Shut it" if _nodes[key].rotation.y != 0.0 else "Open it", "swing")
@@ -548,7 +549,9 @@ func _process(delta: float) -> void:
 		return
 	var d := cam.global_position.distance_to(to_global(Vector3(3.9, 1.0, 0.75)))
 	_spin = d < 8.0 and _nodes.cab_r.rotation.y != 0.0
-	if d < 40.0 or absf(cam.global_position.y - site.pos.y) > 8.0 and d < 60.0:
+	var near := d < 40.0 or absf(cam.global_position.y - site.pos.y) > 8.0 and d < 60.0
+	_rest(not near)
+	if near:
 		refresh()
 
 

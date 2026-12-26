@@ -5,6 +5,7 @@ instance uniform vec3 crush_dir = vec3(0.0, 1.0, 0.0);
 instance uniform float crush_seed = 0.0;
 instance uniform float dirt : hint_range(0.0, 1.0) = 0.35;
 instance uniform float soot : hint_range(0.0, 1.0) = 0.0;
+instance uniform float indoors : hint_range(0.0, 1.0) = 0.0;     // the inside of a cab: dark after dark, whatever the sky gives
 instance uniform float glow : hint_range(0.0, 1.0) = 0.0;
 #ifdef HOPPER
 // In the hopper nothing goes through the steel: every corner that would end up behind a plate, under the floor or in
@@ -164,9 +165,21 @@ void fragment() {
 	}
 	float r2 = rough;
 	wetten(p, col, r2, 0.35);
-	ALBEDO = col;
+	ALBEDO = col * (1.0 - 0.74 * indoors * night);
 	ROUGHNESS = clamp(r2, 0.03, 1.0);
 	METALLIC = metal * (1.0 - g) * (1.0 - chip);
-	SPECULAR = 0.5;
+	SPECULAR = 0.5 * (1.0 - 0.8 * indoors * night);
+	if (metal > 1.5) {
+		// A mirror nobody pays a camera for: the sky, a dim line of trees and the road, by the way it looks.
+		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+		float trees = 0.02 + 0.13 * texture(noise_tex, vec2(atan(r.x, r.z) * 0.9, 0.37)).r;
+		vec3 sky = mix(vec3(0.34, 0.41, 0.47), vec3(0.13, 0.21, 0.33), smoothstep(0.0, 0.5, r.y));
+		vec3 land = mix(vec3(0.115, 0.12, 0.12), vec3(0.06, 0.063, 0.066), 1.0 - smoothstep(-0.4, 0.0, r.y));
+		land = mix(vec3(0.035, 0.05, 0.032), land, 1.0 - smoothstep(-0.035, 0.0, r.y));
+		ALBEDO = vec3(0.0);
+		METALLIC = 0.0;
+		SPECULAR = 0.0;
+		EMISSION = mix(land, sky, smoothstep(trees - 0.012, trees + 0.012, r.y)) * mix(0.8, 0.05, night);
+	} else
 	EMISSION = vec3(1.0, 0.28, 0.03) * glow * smoothstep(0.35, 0.7, fine + broad * 0.4) * 6.0;
 }
