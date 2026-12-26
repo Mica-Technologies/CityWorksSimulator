@@ -47,6 +47,7 @@ func _ready() -> void:
 	_sets_off()
 	_own_light()
 	_cuts_in()
+	_facing_lefts()
 	_seen_by_loops()
 	_well_back()
 	_waits_too()
@@ -555,6 +556,56 @@ func _closed_block() -> void:
 	check(went_in == 0, "nobody drives into a closed block: %d" % went_in)
 	check(worst < 200.0, "and nobody waits for ever to: %.0f s" % worst)
 	traffic.closed.clear()
+
+
+## Two who want to turn left at a light and face each other, with somebody who goes straight on behind each: both get away.
+func _facing_lefts() -> void:
+	var tried := 0
+	var gone := 0
+	var slow := 0.0
+	var way_in := func(l: Traffic.Lane) -> Vector3: return (l.pts[-1] - l.pts[-2]).normalized()
+	var hour := traffic.hour
+	traffic.hour = 3.0
+	for s: SignalSite in signals.sites:
+		if tried >= 12:
+			break
+		var two: Array[Traffic.Lane] = []
+		for a: Dictionary in s.approaches:
+			if a.lanes.size() != 1:
+				continue
+			var l := traffic.lane(int(a.lanes[0].id))
+			var mvs := l.next.map(func(w: Dictionary) -> String: return w.mv)
+			if l.length > 60.0 and mvs.has("L") and mvs.has("T") and (two.is_empty() or way_in.call(l).dot(way_in.call(two[0])) < -0.9):
+				two.append(l)
+		if two.size() != 2:
+			continue
+		tried += 1
+		traffic.clear()
+		signals.focus = s.at
+		signals.refresh()
+		traffic.focus = s.at
+		# A signal that has just been set up is dark for a while.
+		for i in 60 * 15:
+			signals._process(Traffic.STEP)
+		var first: Array[Traffic.Car] = []
+		for l in two:
+			for k in 3:
+				var way := l.next.find_custom(func(w: Dictionary) -> bool: return w.mv == ("L" if k == 0 else "T"))
+				var c := traffic.add_car(l.id, l.length - 0.4 - k * 6.8, way, 0.0)
+				c.length = 4.6
+				if k == 0:
+					first.append(c)
+		var secs := 0.0
+		while secs < 200.0 and first.any(func(c: Traffic.Car) -> bool: return c.link.is_empty() and c.lane in [two[0].id, two[1].id]):
+			signals._process(Traffic.STEP)
+			traffic._step()
+			secs += Traffic.STEP
+		gone += int(secs < 200.0)
+		slow = maxf(slow, secs)
+	traffic.clear()
+	traffic.hour = hour
+	print("  facing each other to turn left: %d of %d pairs away, the slowest after %.0f s" % [gone, tried, slow])
+	check(tried > 0 and gone == tried, "two who face each other to turn left do not wait for ever: %d of %d" % [gone, tried])
 
 
 ## What an officer says to a bus goes before the signal.
