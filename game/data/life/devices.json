@@ -13,12 +13,12 @@
 		{
 			"id": "pull_crossbar",
 			"kind": "pull",
-			"name": "Corvane Crossbar Pull Station"
+			"name": "Corvessin Crossbar Pull Station"
 		},
 		{
 			"id": "pull_wedgeline",
 			"kind": "pull",
-			"name": "Corvane Wedgeline Pull Station"
+			"name": "Corvessin Wedgeline Pull Station"
 		},
 		{
 			"id": "c49_hornstrobe_red",
@@ -34,13 +34,13 @@
 				"Steady"
 			],
 			"lens": true,
-			"name": "Corvane C-49 Horn Strobe (Red)"
+			"name": "Corvessin C-49 Horn Strobe (Red)"
 		},
 		{
 			"id": "c49_speakerstrobe_red",
 			"kind": "speakerstrobe",
 			"lens": true,
-			"name": "Corvane C-49 Speaker Strobe (Red)"
+			"name": "Corvessin C-49 Speaker Strobe (Red)"
 		},
 		{
 			"id": "c49_hornstrobe_white",
@@ -56,13 +56,13 @@
 				"Steady"
 			],
 			"lens": true,
-			"name": "Corvane C-49 Horn Strobe (White)"
+			"name": "Corvessin C-49 Horn Strobe (White)"
 		},
 		{
 			"id": "c49_speakerstrobe_white",
 			"kind": "speakerstrobe",
 			"lens": true,
-			"name": "Corvane C-49 Speaker Strobe (White)"
+			"name": "Corvessin C-49 Speaker Strobe (White)"
 		},
 		{
 			"id": "c49_horn_red",
@@ -77,7 +77,7 @@
 				"March time",
 				"Steady"
 			],
-			"name": "Corvane C-49 Horn (Red)"
+			"name": "Corvessin C-49 Horn (Red)"
 		},
 		{
 			"id": "c49_outdoor_red",
@@ -93,7 +93,7 @@
 				"Steady"
 			],
 			"lens": true,
-			"name": "Corvane C-49 Horn Strobe (Weatherproof)"
+			"name": "Corvessin C-49 Horn Strobe (Weatherproof)"
 		},
 		{
 			"id": "beacon_red",
@@ -110,7 +110,7 @@
 		{
 			"id": "smoke_trivant",
 			"kind": "detector",
-			"name": "Tessmark Trivant Smoke Detector"
+			"name": "Tessmark Triveldt Smoke Detector"
 		},
 		{
 			"id": "heat_ts56",
