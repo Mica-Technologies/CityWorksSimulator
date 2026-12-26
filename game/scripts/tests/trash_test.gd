@@ -33,8 +33,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
 			map_id = a.trim_prefix("--map=")
-		if a in ["--only=tips", "--only=full"]:
-			if a == "--only=tips":
+		if a in ["--only=tips", "--only=full", "--only=rounds"]:
+			if a == "--only=rounds":
+				_rounds()
+			elif a == "--only=tips":
 				await _tips()
 			else:
 				await _brimful()
@@ -687,7 +689,22 @@ func _rounds() -> void:
 	var lot := TransferStation.lot(map_id)
 	check(not lot.is_empty() and lot.edge < w.net.edges.size() and w.net.edges[lot.edge].name == lot.street, "the transfer station has its lot on %s" % lot.get("street", "?"))
 	var seen := {}
+	var many := int(GameState.args.get("many", 60))
 	for kind: String in Sanitation.ROUNDS:
+		for type: String in {"recycling": ["side"], "dumpsters": ["front"], "trash": ["rear", "side"]}.get(kind, ["rear"]):
+			var stops := 0
+			var short := 0
+			for n in many:
+				var r := TrashRoute.new()
+				if not r.plan(w, home, kind, Sanitation.SHAPE[kind][1], n * 131 + 7, type):
+					short += 1
+				for s in r.stops:
+					stops += 1
+					var no := r.in_the_way(s, type)
+					check(no == "", "%s by %s, seed %d: %s is in the way at %s" % [kind, type, n * 131 + 7, no, s.address])
+				r.free()
+			check(short == 0, "%s by %s: %d of %d rounds came out too short" % [kind, type, short, many])
+			print("  %s by %s: %d stops, all clear of poles, trees, drives, cars and hydrants" % [kind, type, stops])
 		for n in 8:
 			var r := TrashRoute.new()
 			var type: String = {"recycling": "side", "dumpsters": "front"}.get(kind, "rear")

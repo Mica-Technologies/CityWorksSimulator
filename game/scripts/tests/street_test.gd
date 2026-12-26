@@ -336,9 +336,58 @@ func _carts() -> void:
 	ok(c.route == null, "the round is over")
 
 
+## What is put out stands on the ground beside the street, and somebody on foot can get at it: `--rounds=` of every kind.
+func _curbs() -> void:
+	var c := game.sanitation
+	var p := game.player
+	var hands := TrashHands.of(p)
+	for go in int(GameState.args.get("rounds", 1)):
+		for kind: String in ["trash", "recycling", "bulky", "dumpsters"]:
+			var type: String = {"recycling": "side", "dumpsters": "front"}.get(kind, "rear")
+			var r := TrashRoute.new()
+			game.main.add_child(r)
+			r.set_process(false)
+			r.truck = c.truck
+			ok(r.plan(game.main.world, c.base().at(27.0, 0.0, 60.0), kind, Sanitation.SHAPE[kind][1], 900 + go * 17 + int(GameState.args.get("seed", 1)), type), "%s: a round" % kind)
+			for s in r.stops:
+				p.global_position = s.at + s.r * 3.0 + Vector3(0, 60.0, 0)
+				p.frozen = true
+				for i in 900:
+					await get_tree().process_frame
+					game.main.world.focus = s.at
+					if i > 4 and game.main.world.settled(1):
+						break
+				r._raise(s)
+				await get_tree().physics_frame
+				await get_tree().physics_frame
+				var road: float = game.main.world.ground(s.at - s.r * 2.5, -99.0)
+				for e: Dictionary in s.elems:
+					var n: Node3D = e.node
+					ok(absf(n.global_position.y - road) < 1.3, "%s at %s stands on the ground: %.1f m over the street" % [e.what, s.address, n.global_position.y - road])
+					if e.want == "leave":
+						continue
+					var from: Vector3 = n.global_position + (s.r * 0.95 if e.what != "dumpster" else -s.t * 2.4)
+					from.y = game.main.world.ground(from, -99.0) + 1.62
+					ok(absf(from.y - 1.62 - road) < 1.5, "there is ground to stand on at %s" % s.address)
+					p.global_position = from - Vector3(0, 1.62, 0)
+					p.target = null
+					var at: Vector3 = n.global_position + Vector3(0, 0.0 if n is TrashItem else 0.8, 0)
+					p.aim(from, (at - from).normalized())
+					ok(p._target() == n, "%s at %s can be pointed at" % [e.what, s.address])
+				r._lower(s)
+			r.queue_free()
+	p.frozen = false
+	if c.truck.driver:
+		c.truck.get_out()
+	p.global_position = c.truck.global_position + c.truck.global_basis.x * 3.0
+	await wait(0.5)
+	ok(hands != null and not hands.busy(), "with empty hands again")
+
+
 func _sanitation() -> void:
 	await _levers()
 	await _carts()
+	await _curbs()
 	var c := game.sanitation
 	var s := c.station
 	ok(s != null, "the transfer station stands")
