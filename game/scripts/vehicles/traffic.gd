@@ -155,7 +155,7 @@ var _boxes: Array[AnimatableBody3D] = []
 var _shapes: Array[BoxShape3D] = []
 var _beams: Array[SpotLight3D] = []
 
-const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["engine", 0.0], ["tow", 0.0], ["ambulance", 0.0]]
+const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.15], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["crew", 0.01], ["engine", 0.0], ["tow", 0.0], ["ambulance", 0.0]]
 const DEMAND := [0.10, 0.06, 0.05, 0.05, 0.08, 0.22, 0.55, 0.95, 1.0, 0.75, 0.68, 0.72, 0.80, 0.78, 0.84, 0.98, 1.08, 1.10, 0.85, 0.62, 0.48, 0.38, 0.27, 0.17]
 
 
@@ -540,7 +540,7 @@ func add_car(id: int, s: float, want := -1, v := -1.0) -> Car:
 			break
 	c.length = Vehicles.LENGTH[c.kind]
 	c.paint = Vehicles.PAINT[_rng.randi() % Vehicles.PAINT.size()]
-	if c.kind in ["bus", "bucket", "police"]:
+	if c.kind in ["bus", "bucket", "crew", "police"]:
 		c.paint = Color(0.82, 0.82, 0.80)
 	c.a_max = _rng.randf_range(1.5, 2.3) * (0.6 if c.length > 7.0 else 1.0)
 	c.pace = _rng.randf_range(0.94, 1.14)

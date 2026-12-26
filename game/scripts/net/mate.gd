@@ -10,6 +10,7 @@ var name_ := ""
 var trade := ""
 var body: Human
 var ride := MultiMeshInstance3D.new()
+var _strobes: MeshInstance3D
 var wheels: MateBike
 var voice := AudioStreamPlayer3D.new()
 var tag := Label3D.new()
@@ -105,14 +106,25 @@ func pose(p: Array) -> void:
 		_kind = p[6]
 		ride.multimesh.instance_count = 0
 		# A truck with moving parts of its own comes with their work: see Works.
-		if not Vehicles.LENGTH.has(_kind):
+		if Fleet.has(_kind):
+			_kind = Fleet.tidy(_kind)
+		if not Vehicles.LENGTH.has(_kind.get_slice(":", 0)):
 			_drive.jump(truck_at)
 			ride.global_transform = truck_at
 			return
 		ride.multimesh.mesh = Vehicles.mesh(_kind)
 		ride.multimesh.instance_count = 1
 		ride.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
-		ride.multimesh.set_instance_color(0, Color(0.84, 0.84, 0.82))
+		ride.multimesh.set_instance_color(0, Fleet.colour(_kind))
+		# Its lamps flash while its cones are out or its bucket is up.
+		var at_work := Fleet.has(_kind) and (_kind.contains("up") or _kind.contains("bare"))
+		if _strobes == null and at_work:
+			_strobes = MeshInstance3D.new()
+			_strobes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ride.add_child(_strobes)
+		if _strobes:
+			_strobes.visible = at_work
+			_strobes.mesh = Fleet.lamps(_kind.get_slice(":", 0)) if at_work else null
 		_drive.jump(truck_at)
 		ride.global_transform = truck_at
 	if _new or _to.distance_to(global_position) > 12.0:
