@@ -12,6 +12,9 @@ const NEEDS = { radio: 'radio', cell: 'cell', bus: 'transit', metro: 'metro' };
 /** Trades that a company with a name of its own does: `agency` has to give it. */
 const COMPANIES = ['power', 'paving', 'tow', 'cell', 'fire', 'radio', 'bus', 'metro'];
 
+/** The signal hardware a map can ask for, and the style it is built in. Without `equipment` each signal has its own, by its street. */
+export const EQUIPMENT = { southwest: 'west' };
+
 export function settings(MAP, { seed, chunk, signals }) {
 	const trades = (MAP.trades || TRADES).filter((t) => !NEEDS[t] || MAP[NEEDS[t]]), agency = MAP.agency || {};
 	const odd = trades.filter((t) => !TRADES.includes(t));
@@ -19,10 +22,12 @@ export function settings(MAP, { seed, chunk, signals }) {
 	if (!trades.includes('signal')) throw new Error(`${MAP.id}: every map has the signal trade`);
 	const nameless = COMPANIES.filter((t) => trades.includes(t) && !agency[t]);
 	if (nameless.length) throw new Error(`${MAP.id}: agency gives no name for ${nameless.join(', ')}`);
+	if (MAP.equipment && !EQUIPMENT[MAP.equipment]) throw new Error(`${MAP.id}: there is no signal equipment called ${MAP.equipment}`);
 	const signs = Object.fromEntries((MAP.premises || []).filter((p) => p.signs).map((p) => [p.id, p.signs]));
 	return {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '',
+		...(MAP.equipment && { equipment: MAP.equipment }),
 		...(MAP.playable === false && { playable: false }),
 	};
 }

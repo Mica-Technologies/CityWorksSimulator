@@ -264,7 +264,7 @@ func _address(p: Premises.Place) -> String:
 func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null) -> Dictionary:
 	if not Maps.offers(trade):
 		return {}
-	var table: Dictionary = Jobs.KINDS if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
+	var table: Dictionary = Jobs.kinds() if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
 	of = of.filter(func(k: String) -> bool: return table.has(k))
 	of.shuffle()
 	for kind: String in of:

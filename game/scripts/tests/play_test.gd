@@ -495,6 +495,28 @@ func _walk(n: int) -> void:
 				await _follow(kinds[i], "nema_p" if kinds[i].begins_with("rail") else want)
 
 
+## The same with the hardware of the Southwest: start it with --map=southwest_test. `west_look` takes the pictures.
+func _west_0() -> void: await _west(0)
+func _west_1() -> void: await _west(1)
+func _west_2() -> void: await _west(2)
+
+
+func _west(n: int) -> void:
+	ok(SignalGear.west(), "this map has the other set of equipment")
+	var kinds := Jobs.kinds().keys()
+	for i in kinds.size():
+		if i % 3 != n or (GameState.args.has("only") and GameState.args.only != kinds[i]):
+			continue
+		if game.signals.sites.any(func(q: SignalSite) -> bool: return Jobs.suits(kinds[i], q)):
+			await _follow(kinds[i], "rack_west")
+		else:
+			print("no signal on this map can have: ", kinds[i])
+
+
+func _west_look() -> void:
+	await WestLook.new(self).run()
+
+
 ## A dark light in a bicycle signal: found, fetched and changed from the walk, with no bucket.
 func _walk_bike() -> void:
 	for id: int in [117, 71]:
@@ -850,7 +872,7 @@ func _obey(st: Dictionary) -> void:
 				"hold": u.second.call()
 				"meter": await frames(3)
 				_: p.use()
-			if id in ["cab:door", "cab:police"]:
+			if id in ["cab:door", "cab:police", "cab:bbs_door"]:
 				await frames(60)
 			if game.windows.open_ == "detector":
 				await frames(20)

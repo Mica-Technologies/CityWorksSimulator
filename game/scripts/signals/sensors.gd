@@ -119,7 +119,7 @@ static func filter(s: SignalSite) -> void:
 		var d: Dictionary = s.ctl.detectors[i]
 		if d.has("seen"):
 			d.on = d.seen
-		if s.sees == "loop" and i >= 16:
+		if i >= s.carded():
 			continue
 		var card: Dictionary = s.cab.cards[s.card_of(i)]
 		if not card.in or card.bad.has("dead"):

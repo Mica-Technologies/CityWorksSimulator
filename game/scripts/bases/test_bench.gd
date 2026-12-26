@@ -22,7 +22,7 @@ const FAULTS := {
 	"supply": {"dead": "no 24 volts", "low": "24 volts is low"}, "flasher": {"1": "circuit 1 doesn't flash", "2": "circuit 2 doesn't flash"},
 	"relay": {"normal": "no contact in normal", "flash": "no contact in flash", "weld": "contacts are welded"},
 	"contactor": {"open": "doesn't pull in"}, "surge": {"short": "burned through, trips the breaker", "dead": "used up"},
-	"detector_card": {"dead": "doesn't see the car", "stuck": "calls with no car"}, "evp_card": {"dead": "no answer to TEST"}, "rail_relay": {"open": "doesn't close"},
+	"detector_card": {"dead": "doesn't see the car", "stuck": "calls with no car"}, "evp_card": {"dead": "no answer to TEST"}, "bbs": {"dead": "31 volts, one battery is dead"}, "rail_relay": {"open": "doesn't close"},
 	"led": {"dead": "no light", "dim": "less than half the light"},
 }
 
@@ -82,7 +82,7 @@ func _exit_tree() -> void:
 static func pattern(list: Signals, n: int) -> SignalSite:
 	var best: SignalSite = null
 	for s in list.sites:
-		if s.d.cabinet.kind != "nema_p" or s.sees not in SETUPS[n][2] or s.d.has("rail") or s.d.has("bike"):
+		if s.d.cabinet.kind not in ["nema_p", "rack_west"] or s.sees not in SETUPS[n][2] or s.d.has("rail") or s.d.has("bike"):
 			continue
 		if best == null or best.evp.is_empty() and not s.evp.is_empty():
 			best = s
@@ -105,10 +105,12 @@ func wire(n: int) -> bool:
 	d.name = "Test bench"
 	d.coordinated = false
 	d.style = "galvanized"
+	d.cabinet.erase("service")
+	d.cabinet.erase("bbs")
 	d.cabinet.p = [at.x, at.y, at.z]
 	d.cabinet.face = [0.0, 1.0]
 	site = SignalSite.new(d, signals.clock)
-	site.cab.unit_kind = SETUPS[n][1]
+	site.cab.unit_kind = SETUPS[n][1] if d.cabinet.kind == "nema_p" else "rack"
 	site.cab.battery = {}
 	site.dusty = false
 	site.awake = true
