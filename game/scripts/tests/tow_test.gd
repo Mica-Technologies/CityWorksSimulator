@@ -351,6 +351,11 @@ func _city(which: String) -> void:
 	var c := game.tow
 	check(game.truck is TowTruck and c.at_yard(game.truck.global_position), "the truck stands in the yard, %s" % game.truck.global_position)
 	check(c.lot.size() == 3, "there are cars in the lot")
+	if GameState.args.has("layout"):
+		if c.truck == null:
+			c._take_truck("flatbed")             # a map with no tow yard of its own
+		await _layouts(game, which)
+		return
 	if which in ["all", "service"]:
 		await _service(game)
 	for k: String in TowTrade.KINDS:
@@ -404,6 +409,144 @@ func _city(which: String) -> void:
 		check(c.cases.is_empty() and c.zone == null and game.crashes.events.is_empty(), "%s: given up, and it is gone" % k)
 
 
+
+
+## Whether a person finds room to stand and a clear line to all that the walk-through asks them to point at, in many
+## places: --city=<kind, or all> --layout --seeds=20
+func _layouts(game: Game, which: String) -> void:
+	var c := game.tow
+	for k: String in TowTrade.KINDS:
+		if which not in ["all", k]:
+			continue
+		for n in int(GameState.args.get("seeds", "8")):
+			var seed_ := int(GameState.args.get("first", "1")) + n
+			c._rng.seed = seed_
+			var j := c.make(k)
+			if GameState.args.has("wide"):
+				_on_a_wide_street(game, j)
+			if c.spot(j).name == "":
+				continue
+			c.take(j)
+			await c.go_to(j)
+			if not c.ready_():
+				check(false, "%s, seed %d: it is set up" % [k, seed_])
+				c.give_up()
+				continue
+			await steps(30)
+			for m in c.zone.marks:
+				c.zone.put(m.kind, m.at, m.face)
+			game.main.traffic.clear()
+			game.player.global_position.y += 60.0        # out of its own way
+			await steps(3)
+			var hidden := []
+			for q: Array in _asked(c):
+				if not _can_reach(game, q[1]):
+					hidden.append(q[0])
+			check(hidden.is_empty(), "%s, seed %d: no room to stand and point at %s, at %s" % [k, seed_, hidden, c.cases.map(func(q: Casualty) -> Array: return [q.car.kind, c.place_of(q.car.global_position).snappedf(0.1), snappedf(q.half(), 0.1)])])
+			await _closed_right(game, "%s, seed %d" % [k, seed_])
+			c.give_up()
+			await steps(3)
+
+
+## Puts a job on a street of many lanes with a median, or on a ramp with --wide=ramp.
+func _on_a_wide_street(game: Game, j: Dictionary) -> void:
+	var c := game.tow
+	var net: Dictionary = game.main.world.net
+	if j.kind in ["crash", "crash2"] and GameState.args.wide != "ramp":
+		for i in 60:
+			if j.get("edge", -1) >= 0 and net.edges[j.edge].has("median") and (GameState.args.wide != "inner" or j.get("inner", false)):
+				return
+			c._find_signal(j)
+		return
+	var list := range(net.edges.size()).filter(func(i: int) -> bool: return net.edges[i].cls == "ramp" if GameState.args.wide == "ramp" else net.edges[i].has("median") and float(net.edges[i].len) > 130.0)
+	for i in 40:
+		var e: int = list[c._rng.randi() % list.size()]
+		var side := 1.0 if GameState.args.wide == "ramp" or c._rng.randf() < 0.5 else -1.0
+		var s := c._rng.randf_range(50.0, float(net.edges[e].len) - 50.0)
+		if c._straight(net.edges[e], s, side):
+			c._put(j, e, side, s)
+			return
+
+
+## The cones close every lane that the car or the truck stands in, and no other, and nobody who comes by touches them.
+func _closed_right(game: Game, what: String) -> void:
+	var c := game.tow
+	var t: Traffic = game.main.traffic
+	var e := c.edge()
+	var xs := c.cases.map(func(q: Casualty) -> float: return c.place_of(q.car.global_position).y) + [c.place_of(c.truck.global_position).y]
+	if int(e.n) > 1:
+		for i in t.net.lanes.size():
+			var l := t.lane(i)
+			if l.edge != int(c.active.edge) or t.net.lanes[i].turn:
+				continue
+			var q := TowTrade.along(e, Traffic.along(l.pts, l.cum, l.length * 0.5)[0])
+			var dir: float = signf((l.pts[-1] - l.pts[0]).dot(c.ahead_()))
+			var x := q.y * float(c.active.side)
+			if dir < 0.0:
+				check(not t.closed.has(i), "%s: the other direction stays open" % what)
+			elif not t.closed.has(i):
+				check(xs.all(func(y: float) -> bool: return absf(y - x) > 2.3), "%s: a car or the truck stands in an open lane at %.1f: %s, on a street of class %s with %d lanes, curb at %.1f" % [what, x, xs, e.cls, e.n, c.zone.kerb])
+	for m: Dictionary in c.zone.marks:
+		var x := c.place_of(m.at).y
+		check(x > float(e.get("median", 0.0)) / 2.0 and x < c.zone.kerb + 0.2, "%s: a %s on its side of the street, at %.1f of %.1f" % [what, m.kind, x, c.zone.kerb])
+	if not GameState.args.has("soak"):
+		return
+	game.player.global_position = c.at_(-6.0, c.zone.kerb + 1.5) + Vector3(0, 0.2, 0)
+	t.populate()
+	c._make_room()
+	var watch := TowWatch.on(c)
+	await steps(60 * int(GameState.args.soak))
+	print("  %s: %d came by, class %s, %d lanes" % [what, watch.passed.size(), e.cls, e.n])
+	check(watch.bad.is_empty(), "%s: nobody drives through another or the scene: %s" % [what, watch.bad])
+	watch.queue_free()
+
+
+## [what, the thing] for all that can be asked for before the first car moves.
+func _asked(c: TowTrade) -> Array:
+	var out := []
+	for q in c.cases:
+		var names := ["front", "rear", "left", "right", "plate", "vin"] if c.papers[q].goal == "tow" else {"battery": ["hood"], "fuel": ["door", "hood", "cap"], "lockout": ["door"], "flat": ["wheel_%d" % int(c.active.info.get("wheel", 1))], "stuck": ["eye_front"]}.get(c.active.kind, []) as Array
+		if c.active.kind == "starter":
+			names += ["door", "hood"]
+		if q.over():
+			names = names.filter(func(k: String) -> bool: return q.to_global(q.get_node(k).position).y - q.car.global_position.y > -0.3)
+		elif c.papers[q].goal == "tow" and q == c.first():
+			names += ["door", "eye_front"]
+			for i in 4:
+				if q.wheels[i].bad:
+					names.append("wheel_%d" % i)
+		for k: String in names:
+			out.append(["%s of the %s %d" % [k, q.car.kind, c.cases.find(q)], q.get_node(k)])
+	for n: Node3D in c.zone._all():
+		for u in n.get_children():
+			if u is Usable:
+				out.append([n.get_meta("kind"), u])
+	return out
+
+
+func _can_reach(game: Game, u: Usable) -> bool:
+	var space := game.get_world_3d().direct_space_state
+	var body := CapsuleShape3D.new()
+	body.radius = 0.28
+	body.height = 1.70
+	var at := u.global_position
+	for turn in 16:
+		for far: float in [0.5, 0.8, 1.1, 1.5, 2.0, 2.6]:
+			var p := at + Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 16.0) * far
+			p.y = game.main.world.ground(p, -99.0, at.y + 0.6)
+			if p.y < at.y - 2.2:
+				continue
+			var stands := PhysicsShapeQueryParameters3D.new()
+			stands.shape = body
+			stands.transform.origin = p + Vector3(0, 0.98, 0)
+			stands.collision_mask = 3
+			if not space.intersect_shape(stands, 1).is_empty():
+				continue
+			var eye := p + Vector3(0, Player.EYE, 0)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + (at - eye).normalized() * 5.0, 3 | Usable.LAYER))
+			if not hit.is_empty() and hit.collider == u and eye.distance_to(hit.position) <= u.reach:
+				return true
+	return false
 
 
 ## The scene comes up while somebody drives by right there: they may not end up on top of the car.

@@ -6,7 +6,7 @@ extends RefCounted
 const KINDS := ["rearhog", "sidekick", "overlord", "packmule"]
 ## w and l are halves; kg is empty weight; cycle is one whole pack in seconds; hz is the front of the body.
 const SPEC := {
-	"rearhog": {"name": "Drummock RearHog 25", "chassis": "Hollenrook HR low cab", "type": "rear", "cab": "low", "l": 4.80, "w": 1.24, "top": 3.42, "body": [-2.22, 2.77], "floor": 1.18, "m3": 19.1, "hopper": 3.0,
+	"rearhog": {"name": "Drumhollin RearHog 25", "chassis": "Hollenrook HR low cab", "type": "rear", "cab": "low", "l": 4.80, "w": 1.24, "top": 3.42, "body": [-2.22, 2.77], "floor": 1.18, "m3": 19.1, "hopper": 3.0,
 		"kg": 15400.0, "payload": 8000.0, "cycle": 17.0, "psi": 2500.0, "axles": [-3.50, 1.05, 2.38], "colour": "green", "price": 0, "note": "Twenty-five yards, loaded by hand and by a cart tipper at the back. Takes everything: bags, sofas, fridges."},
 	"sidekick": {"name": "Marrowby SideReach 28", "chassis": "Hollenrook HR low cab", "type": "side", "cab": "low", "l": 4.90, "w": 1.24, "top": 3.62, "body": [-0.75, 4.30], "floor": 1.18, "m3": 21.4, "hopper": 3.06,
 		"kg": 15900.0, "payload": 9000.0, "cycle": 13.0, "psi": 2500.0, "axles": [-3.60, 1.35, 2.68], "colour": "blue", "price": 0, "note": "One person and a joystick. The arm reaches eight feet to the curb and empties a cart in eight seconds."},
