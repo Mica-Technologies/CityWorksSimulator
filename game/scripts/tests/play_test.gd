@@ -501,11 +501,15 @@ func _west_1() -> void: await _west(1)
 func _west_2() -> void: await _west(2)
 
 
-## A signal that is drawn before the street under it is there has its pull boxes on the pavement all the same.
+## A signal that is drawn before the street under it is there has its pull boxes and sensors in the pavement all the same.
 func _west_boxes() -> void:
 	var w: World = game.main.world
 	var tried := 0
-	for s: SignalSite in game.signals.sites:
+	var pucks := 0
+	# Those with sensors first, while nothing near them has been drawn.
+	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.sees == "puck")
+	list.append_array(game.signals.sites.filter(func(s: SignalSite) -> bool: return s.sees != "puck"))
+	for s: SignalSite in list:
 		if game.signals.views.has(s.id) or w.near_square(w.key_at(s.at)) != null:
 			continue
 		p.global_position = s.at + Vector3(6, 1, 6)
@@ -530,10 +534,15 @@ func _west_boxes() -> void:
 				var by: float = u.get_parent().global_position.y - w.ground(u.global_position, -1.0, s.d.poles[pi].p[1] + 1.5)
 				if absf(by) > 0.02:
 					off.append("%d by %.2f m" % [pi, by])
-		ok(off.is_empty(), "the pull boxes at %s lie on the pavement: %s" % [s.d.name, off])
-		if tried > 24:
-			break
-	ok(tried > 24, "%d pull boxes looked at" % tried)
+		for i: int in v.puck_at:
+			pucks += 1
+			var det: Dictionary = s.ctl.detectors[i]
+			var by: float = v.puck_at[i].y - v.det_point(det, 0.0, 0.5 if det.mode == "pulse" else 0.55).y
+			if absf(by) > 0.02:
+				off.append("sensor %d by %.2f m" % [i, by])
+		ok(off.is_empty(), "what is in the pavement at %s is at its height: %s" % [s.d.name, off])
+		ok(v.loose.is_empty(), "nothing at %s waits for its street any more" % s.d.name)
+	ok(tried > 24 and pucks > 0, "%d pull boxes and %d sensors looked at" % [tried, pucks])
 
 
 func _west(n: int) -> void:

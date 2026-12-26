@@ -572,8 +572,8 @@ func _stop_boards() -> void:
 		var n := Node3D.new()
 		add_child(n)
 		var at := Vector3(a.stop[0], a.stop[1], a.stop[2]) + r * (hi + 2.25) - h * 0.8
-		at.y = GameState.truck.world.ground(at, site.at.y, site.at.y + 3.0) if GameState.truck else a.stop[1]
-		n.position = at
+		_on_pavement(at, func() -> void:
+			n.position = Vector3(at.x, GameState.truck.world.ground(at, site.at.y, site.at.y + 3.0) if GameState.truck else a.stop[1], at.z))
 		n.basis = Basis.looking_at(h, Vector3.UP)
 		var board := Node3D.new()
 		n.add_child(board)
@@ -843,10 +843,11 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 func _pucks() -> void:
 	for i in site.ctl.detectors.size():
 		var det: Dictionary = site.ctl.detectors[i]
-		var mid := det_point(det, 0.0, 0.5 if det.mode == "pulse" else 0.55)
-		var u := Usable.make(self, mid, Vector3(0.7, 0.24, 0.7), "Wireless sensor %d, in the lane" % (i + 1))
+		var u := Usable.make(self, Vector3.ZERO, Vector3(0.7, 0.24, 0.7), "Wireless sensor %d, in the lane" % (i + 1))
 		uses["puck:%d" % i] = u
-		puck_at[i] = mid
+		_on_pavement(det_point(det, 0.0, 0.5), func() -> void:
+			puck_at[i] = det_point(det, 0.0, 0.5 if det.mode == "pulse" else 0.55)
+			u.position = puck_at[i])
 		u.reach = 3.0
 		u.hold = 3.0
 		u.part = "det_puck"
@@ -856,7 +857,7 @@ func _pucks() -> void:
 			if got.is_empty():
 				GameState.toast.emit("You need %s from the truck." % Kit.a("det_puck"), "warn")
 				return
-			if not GameState.truck.cones or not GameState.truck.can_reach(mid):
+			if not GameState.truck.cones or not GameState.truck.can_reach(puck_at[i]):
 				GameState.deed.emit("no_cones", site, null)
 				GameState.toast.emit("You knelt in a live lane with no cones and no truck behind you.", "danger")
 			GameState.deed.emit("pulled", site, ["det_puck", "Wireless sensor", {"flat": true} if det.get("flat", false) else {}])
@@ -968,9 +969,10 @@ func _pull_box(root: Node3D, pi: int) -> void:
 	var n := Node3D.new()
 	n.transform = Transform3D(Basis.looking_at(away, Vector3.UP), at)
 	root.add_child(n)
-	if GameState.truck and GameState.truck.world:
-		loose.append([n, root.position.y, false])
-		set_down()
+	var foot := root.position.y
+	_on_pavement(root.position + at, func() -> void:
+		if GameState.truck and GameState.truck.world:
+			n.position.y = GameState.truck.world.ground(root.position + at, foot, foot + 1.5) - foot)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _lid
 	mi.visibility_range_end = 60.0
@@ -979,23 +981,26 @@ func _pull_box(root: Node3D, pi: int) -> void:
 	_splices(Usable.make(n, Vector3(0, 0.06, 0), Vector3(0.72, 0.14, 0.48), "Pull box"), pi)
 
 
-## Pull boxes that are not yet known to lie on the pavement, each with the height of its pole's foot and whether the
+## What lies or stands on the pavement and may not be at its height yet: where it is, what puts it there, and whether the
 ## street has been there for one look.
 var loose: Array = []
 
-## A signal may be drawn before the street under it is there, and what a ray meets then is nothing, or the rough ground
-## below. So a box is set down when its street is there, and once more at the next look, when that is solid for certain.
+## Puts something on the pavement. A signal may be drawn before the street under it is there, and what a ray meets then is
+## nothing, or the rough ground below. So it is put there again when the street has come, and once more at the next look,
+## when that is solid for certain.
+func _on_pavement(at: Vector3, place: Callable) -> void:
+	place.call()
+	if GameState.truck and GameState.truck.world:
+		loose.append([at, place, false])
+
+
 func set_down() -> void:
-	var w: World = GameState.truck.world
 	for q: Array in loose.duplicate():
-		var n: Node3D = q[0]
-		var at: Vector3 = n.get_parent().position + n.position
-		if not w.in_place(at, 40.0):
-			continue
-		n.position.y = w.ground(at, q[1], q[1] + 1.5) - q[1]
-		if q[2]:
-			loose.erase(q)
-		q[2] = true
+		if GameState.truck.world.in_place(q[0], 40.0):
+			q[1].call()
+			if q[2]:
+				loose.erase(q)
+			q[2] = true
 
 
 func _handhole(root: Node3D, pi: int, r: float) -> void:
