@@ -6,6 +6,6 @@ import flat from './testflat.mjs';
 export default {
 	...flat,
 	id: 'testdry', name: 'Tarrowby Dry', about: 'The same level blocks, with buried lines and wet hydrants.',
-	power: { underground: ['suburb'], overhead: ['Pellam Street'], volts: 7200 },
+	power: { underground: ['suburb'], overhead: ['Marker Street', 'Third Avenue'], volts: 7200 },
 	water: { hydrants: 'wet' },
 };

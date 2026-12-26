@@ -80,6 +80,9 @@ func _grid() -> void:
 		for i: float in l.tx:
 			fed += g.customers(int(i))
 	ok(fed > 150, "they feed the houses there: %d" % fed)
+	# The older streets kept their poles, so the work on those is still there too.
+	for k: String in ["squirrel", "tx_dead", "tx_over"]:
+		ok(game.power.spot(game.power.make(k)).name != "", "%s has a place on the older streets" % k)
 
 
 static func _between(x: float, a: float, b: float) -> bool:
