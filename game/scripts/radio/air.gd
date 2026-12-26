@@ -138,7 +138,7 @@ func _new_calls() -> void:
 		var key := "%s %d" % [j.kind, j.site.id]
 		now[key] = true
 		if not _calls.has(key) and game.started and j.kind != "inspect" and _calls.size() > 0:
-			desk.signal_call(j.kind, j.site.d.name, "Signal 1")
+			desk.signal_call(j.kind, j.site.d.name, Maps.yours("Signal"))
 	var a: Dictionary = game.jobs.active
 	if not a.is_empty():
 		now["%s %d" % [a.kind, a.site.id]] = true

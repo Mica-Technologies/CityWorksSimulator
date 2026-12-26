@@ -33,6 +33,8 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	GameState.map_id = map.id        # one that has been taken off this computer gives way to another
+	if Vehicles.repaint():
+		StockKit.forget()
 	var loading := LoadingScreen.new()
 	add_child(loading)
 	loading.say("Opening " + map.name, 0.05)

@@ -9,8 +9,7 @@ const W := 1.2                      # half the width of the box
 const FRONT := -0.62                # the box begins here
 const FLOOR := 0.80
 const TOP := 2.96
-const TEAL := "col:0f6f78"
-const LIME := "col:b7cf1c"
+const COLORS := ["#0f6f78", "#b7cf1c"]     # band and line, unless the map says otherwise
 const INSIDE := "col:d7dcd8"
 const PAD := "col:27434c"
 const COT := Vector3(-0.12, 0.84, 1.95)      # where the stretcher stands inside
@@ -40,8 +39,8 @@ static func build(kit: Dictionary, shut := true) -> void:
 		var x := s * W
 		Vehicles.block(kit, "white", Vector3(minf(x, x - s * 0.05), 0.62, FRONT), Vector3(maxf(x, x - s * 0.05), TOP - 0.06, L - 0.05))
 		var e := func(key: String, z0: float, z1: float, y0: float, y1: float, out := 0.004) -> void: Vehicles.block(kit, key, Vector3(x - (out if s < 0.0 else 0.0), y0, z0), Vector3(x + (out if s > 0.0 else 0.0), y1, z1))
-		e.call(TEAL, FRONT + 0.01, L - 0.06, 1.18, 1.52)
-		e.call(LIME, FRONT + 0.01, L - 0.06, 1.10, 1.17)
+		e.call(_col(0), FRONT + 0.01, L - 0.06, 1.18, 1.52)
+		e.call(_col(1), FRONT + 0.01, L - 0.06, 1.10, 1.17)
 		# Lockers low down, a window high up, and handles.
 		for z: float in [-0.5, 2.62]:
 			e.call("trim", z, z + 0.80, 0.86, 0.875, 0.006)
@@ -72,6 +71,10 @@ static func build(kit: Dictionary, shut := true) -> void:
 			door(kit, s, Vector3(s * W, 0, L - 0.05))
 
 
+static func _col(i: int) -> String:
+	return "col:" + str(Maps.livery("ambulance", COLORS)[i]).trim_prefix("#")
+
+
 ## One rear door, hinged at `at`; it reaches to the middle.
 static func door(kit: Dictionary, s: float, at: Vector3) -> void:
 	var b := func(key: String, x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> void: Vehicles.block(kit, key, at + Vector3(minf(-s * x0, -s * x1), y0, z0), at + Vector3(maxf(-s * x0, -s * x1), y1, z1))
@@ -79,7 +82,7 @@ static func door(kit: Dictionary, s: float, at: Vector3) -> void:
 	b.call("glass", 0.22, W - 0.20, 1.78, 2.42, 0.045, 0.052)
 	b.call("steel", W - 0.12, W - 0.06, 1.35, 1.55, 0.045, 0.085)
 	for i in 5:
-		b.call(LIME if i % 2 == 0 else "engine_red", 0.03, W - 0.03, FLOOR - 0.06 + i * 0.16, FLOOR + 0.10 + i * 0.16, 0.045, 0.050)
+		b.call(_col(1) if i % 2 == 0 else "engine_red", 0.03, W - 0.03, FLOOR - 0.06 + i * 0.16, FLOOR + 0.10 + i * 0.16, 0.045, 0.050)
 
 
 static func inside(kit: Dictionary) -> void:

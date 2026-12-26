@@ -24,7 +24,7 @@ func _init() -> void:
 	icon = "drop"
 	group = "Utilities"
 	company = "City Water Works"
-	home = "water"
+	home = Maps.at("water")
 	blurb = "Water mains, hydrants, meters and sewers under %d km of streets."
 	pitch = "Everything you take care of is under the street. Shut the right valves with a key as tall as you are, dig, clamp the pipe, bring the water back slowly, and flush it clear. Find leaks by ear, test hydrants, and clear sewers."
 	channel = "City works"

@@ -81,7 +81,7 @@ func _run(line: String, way: int) -> Dictionary:
 
 
 func dwell(id: String) -> float:
-	return LONG_DWELL if id.begins_with("crossing") else DWELL
+	return LONG_DWELL if net.meets(id) else DWELL
 
 
 ## When a train that left the end of the line at `start` leaves (or reaches) its stop number i.
@@ -187,7 +187,7 @@ func _way(line: String, way: int, from: int, to: int, yard := "") -> MetroPath:
 
 ## People on a train at this hour.
 func crowd(line: String) -> int:
-	return int(lerpf(12.0, 190.0, busy()) * (1.0 if line == "warp" else 0.75))
+	return int(lerpf(12.0, 190.0, busy()) * (1.0 if line == net.main else 0.75))
 
 
 ## 0 in the small hours, 1 at the height of the rush.

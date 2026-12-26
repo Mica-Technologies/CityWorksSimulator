@@ -52,8 +52,8 @@ func _init() -> void:
 	group = "Utilities"
 	company = CellWorld.carrier()
 	blurb = "Towers, small cells, fiber and batteries: the bars on every phone in the city."
-	pitch = "You keep the phone network of %s on the air. Eight big sites and two dozen small cells on street lights, each with radios, fiber, batteries and a story. When one goes down, the bars go with it, on your own phone too. Tell the network desk, read the site on the laptop, lock the sector, wear your harness and your RF monitor, climb, fix it, and prove it with a reading." % CellWorld.carrier()
-	home = "cell"
+	pitch = "You keep the phone network of %s on the air. {Sites} big sites and {small} small cells on street lights, each with radios, fiber, batteries and a story. When one goes down, the bars go with it, on your own phone too. Tell the network desk, read the site on the laptop, lock the sector, wear your harness and your RF monitor, climb, fix it, and prove it with a reading." % CellWorld.carrier()
+	home = Maps.at("cell")
 	levels = ["Trainee", "Field technician I", "Field technician II", "Tower technician", "Lead technician"]
 	parts = CellKit.PARTS
 	tools = CellKit.TOOLS
@@ -69,6 +69,8 @@ func _init() -> void:
 
 func _wire() -> void:
 	_open_sites()
+	var n: int = world.cells.size()
+	pitch = pitch.format({"Sites": RadioNet.count(world.net.sites.size()).capitalize(), "small": RadioNet.count(n) if n < 12 else ("a dozen" if n < 18 else RadioNet.count(roundi(n / 12.0)) + " dozen")})
 	for k: String in world.sites:
 		var a: CellArt = world.sites[k]
 		a.allow = _allow.bind(k)

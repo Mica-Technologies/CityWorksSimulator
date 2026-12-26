@@ -15,13 +15,6 @@ const UNITS := {
 	"Water": ["water", "a water crew"], "Road": ["road", "a road crew"], "Paving": ["paving", "a paving crew"], "Sanitation": ["sanitation", "a sanitation crew"], "Tow": ["tow", "a tow truck"],
 	"Radio": ["radio", "a radio technician"], "Cell": ["cell", "a cell technician"], "Safety": ["fire", "a life safety technician"], "Medic": ["medic", "an ambulance"],
 }
-## The crews that have no voice on the radio: their jobs go to the screen in the truck. name: [kind, premises]
-const CREWS := {
-	"Water 1": ["Water", "water"], "Water 2": ["Water", "water"], "Road 1": ["Road", "dpw"], "Road 2": ["Road", "dpw"], "Paving 1": ["Paving", "paving"],
-	"Sanitation 1": ["Sanitation", "dpw"], "Sanitation 2": ["Sanitation", "dpw"], "Radio 1": ["Radio", "headquarters"], "Cell 1": ["Cell", "cell"], "Cell 2": ["Cell", "cell"],
-	"Tow 1": ["Tow", "tow"], "Tow 2": ["Tow", "tow"],
-	"Safety 1": ["Safety", "life"], "Safety 2": ["Safety", "life"], "Medic 1": ["Medic", "station_4"], "Medic 2": ["Medic", "hospital"],
-}
 const PRIORITY := {1: "Emergency", 2: "Urgent", 3: "Routine"}
 const TARGET := {1: 60.0, 2: 90.0, 3: 150.0}     # seconds from the call to a unit on the road
 const ANSWER := 12.0                # seconds a call may ring
@@ -132,6 +125,11 @@ const ASKS := {
 	"smoke": ["Do you see smoke or flames?", {"alarm": ["I can smell something burning on the second floor.", "No. Just the noise."], "fire": ["Yes! Black smoke, a lot of it!"], "wires": ["Just sparks."], "crash": ["No, just steam."], "false_alarm": ["No. The firefighters already looked."], "panel": ["No, it just beeps."]}],
 	"power": ["Are the houses and street lights dark too?", {"dark_feeder": ["Yes. The whole street is dark."], "dark": ["No. Everything else has power."], "flash": ["No, they're fine."], "feeder": ["Yes, everything."], "voltage": ["No, just my house."], "street_light": ["The houses are fine."], "false_alarm": ["No, we have power."], "exits": ["No. The other lights work."]}],
 }
+
+
+## The crews that have no voice on the radio: their jobs go to the screen in the truck.
+static func crews() -> Array:
+	return Maps.units().keys().filter(func(n: String) -> bool: return n.get_slice(" ", 0) not in ["Unit", "Engine", "Ladder", "Signal", "Line"])
 
 
 static func title(kind: String) -> String:

@@ -4,7 +4,7 @@ extends CrewCoach
 ## What it says is worked out from the train itself, so it is right wherever the train is.
 
 const LESSONS := {
-	"metro_first": ["Your first train", "Check a train in the yard, take it out and run four stations to Canal Landing.", "first"],
+	"metro_first": ["Your first train", "Check a train in the yard, take it out and run {count} stations to {first}.", "first"],
 	"metro_stops": ["Stops, doors and time", "Take over a train downtown and bring it to the end of the line on time.", "relief"],
 	"metro_door": ["A door that won't close", "Find the door, lock it out of use and get going again.", "door"],
 	"metro_red": ["A signal stuck at red", "Wait, call control and pass it the safe way.", "held"],
