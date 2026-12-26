@@ -3,7 +3,7 @@ extends Truck
 ## A transit bus that is driven: how it goes, stops and swings round a corner, what the driver sees and presses, and
 ## what everybody aboard feels of it. Its machinery is a BusSystems and its looks a BusRig.
 
-signal jolted(what: String, how: float)      # "brake", "corner", "start": enough to throw somebody who stands
+signal jolted(what: String, how: float)      # "brake", "corner", "hit": enough to throw somebody who stands
 signal inspected(point: String)              # looked at on the walk-around
 signal called                                # the handset was picked up
 signal hit(speed: float)
@@ -18,6 +18,7 @@ var sys := BusSystems.new()
 var rig: BusRig
 var fleet := 0
 var pedal := 0.0
+var hard := false                   # the brake is floored
 var load_kg := 0.0
 var felt := 0.0                     # how hard it is pulling or braking now, smoothed, m/s2
 var swing := 0.0                    # and how hard it goes round, m/s2
@@ -336,6 +337,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 		swing = 0.0
 		return
 	var before := speed
+	hard = brake
 	var heavy := 1.0 + load_kg / float(rig.q.kg)
 	var no := sys.held()
 	_stopped = _stopped + delta if absf(speed) < 0.05 else 0.0
@@ -386,7 +388,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			GameState.deed.emit("bump", null, speed)
 			hit.emit(absf(speed))
 			play("thud", 2.0, 0.8)
-			jolted.emit("brake", 8.0)
+			jolted.emit("hit", 8.0)
 		speed *= 0.2
 		before = speed
 	_feel(delta, (speed - before) / maxf(delta, 0.001), speed * yaw)

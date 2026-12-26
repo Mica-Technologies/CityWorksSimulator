@@ -27,6 +27,7 @@ const TROUBLE := {
 var net: TransitNet
 var bus: CityBus
 var watch: BusWatch
+var lookout: BusLookout
 var riders: BusRiders
 var sheet: RunSheet
 var panel: BusHelp
@@ -41,6 +42,7 @@ var _things: Array[Node3D] = []
 var _slow := 0.0
 var _off := 0.0
 var _was := -1
+var _hint := ""                     # what the driver was last told about the way the bus stands at a stop
 
 
 func _init() -> void:
@@ -81,7 +83,11 @@ func _wire() -> void:
 			_fill_yard())
 	GameState.deed.connect(func(what: String, _s: Variant, info: Variant) -> void:
 		if what == "bump" and mine() and not active.is_empty():
-			blame(8 if float(info) < 6.0 else 15, "Hit something with the bus"))
+			# Somebody drove in front of a bus that was already braking for them.
+			if lookout.forced() and (bus.pedal > 0.0 or bus.hard):
+				_not_mine()
+			else:
+				blame(8 if float(info) < 6.0 else 15, "Hit something with the bus"))
 
 
 func kinds() -> Dictionary:
@@ -148,6 +154,10 @@ func drive_(kind: String, at: Array = []) -> void:
 	watch.bus = bus
 	watch.traffic = game.main.traffic
 	watch.wrong.connect(blame)
+	lookout = BusLookout.new()
+	lookout.bus = bus
+	lookout.traffic = game.main.traffic
+	lookout.peds = game.peds
 	bus.rig.sign_("", "NOT IN SERVICE")
 	_fill_yard()
 
@@ -273,6 +283,10 @@ func _close_street(j: Dictionary, q: Dictionary) -> bool:
 			j.shut = legs[i]
 			j.skips = out
 			j.round = round_
+			var short := 0.0
+			for g: Array in legs.slice(i - 1, m + 1):
+				short += net.edge_length(g[0])
+			j.longer = maxf(0.0, far - short) / 7.5
 			j.legs = legs.slice(0, i - 1) + round_ + legs.slice(m + 1)
 			return true
 	return false
@@ -366,6 +380,11 @@ func late_by() -> float:
 	return 240.0 if active.kind == "late" else 0.0
 
 
+## What the way round a closed street costs, seconds.
+func longer() -> float:
+	return float(active.get("longer", 0.0))
+
+
 # ---------------------------------------------------------------- the scene
 
 func _set_the_scene() -> void:
@@ -394,7 +413,7 @@ func _set_the_scene() -> void:
 		return
 	var r := net.route(active.route)
 	sheet = RunSheet.of(net, r, active.dir, active.a, active.b)
-	active.limit = ceili((sheet.list[-1].t + late_by()) / 60.0) + (17 if active.kind in PRETRIP else 13) + (8 if active.kind == "breakdown" else 0)
+	active.limit = ceili((sheet.list[-1].t + late_by() + longer()) / 60.0) + (17 if active.kind in PRETRIP else 13) + (8 if active.kind == "breakdown" else 0)
 	if active.has("shut"):
 		_shut_street()
 	riders = BusRiders.new()
@@ -403,7 +422,9 @@ func _set_the_scene() -> void:
 	riders.sheet = sheet
 	riders.plan_trip(active.seed, 0.8 if active.kind == "short" else 1.0, helper.lesson != "" or active.has("sure"))
 	game.main.add_child(riders)
-	riders.boarded.connect(func(_r: Passenger) -> void: carried += 1)
+	riders.boarded.connect(func(_r: Passenger) -> void:
+		carried += 1
+		active.info.rode = int(active.info.get("rode", 0)) + 1)
 	riders.spoke.connect(func(text: String) -> void: panel.say(text))
 	riders.unhelped.connect(func(need: String) -> void: blame(8 if need == "ramp" else 4, "Left somebody without the ramp" if need == "ramp" else "Did not lower the step for somebody who asked"))
 	bus.rig.sign_(active.route, active.to)
@@ -425,7 +446,7 @@ func _send_out() -> void:
 			break
 	active.info.t = late_by() - far / 7.5 - 60.0
 	active.info.lead = -active.info.t
-	sheet.excused = late_by()
+	sheet.excused = late_by() + longer()
 	sheet.leave = game.signals.clock - active.info.t
 
 
@@ -602,6 +623,7 @@ func _work(delta: float) -> void:
 		return
 	if bus.driver:
 		watch.tick(delta)
+		lookout.tick(delta)
 	if sheet == null:
 		return
 	var p := phase()
@@ -637,6 +659,8 @@ func _stops() -> void:
 			active.info.began = true
 			if i > 0 and sheet.list[i].gap > RunSheet.CLOSE:
 				GameState.toast.emit("That's a long step to the curb.", "warn")
+		elif bus.speed == 0.0 and (bus.sys.front > 0.9 or bus.sys.rear > 0.9):
+			_say_where(b)
 		elif b.y > 16.0 and b.y < 90.0 and absf(b.x) < 16.0 and i > 0 and not last:
 			var bell := riders.due_off(i).size()
 			var left := riders.waiting(i).size()
@@ -656,6 +680,29 @@ func _stops() -> void:
 		sheet.list[i].missed = q[0]
 		sheet.list[i].carried = q[1]
 		sheet.depart(t)
+
+
+## The doors are open near a stop, but nobody can use them from there: the driver hears why.
+func _say_where(b: Vector2) -> void:
+	var say := where(b)
+	if say != "" and say != _hint:
+		GameState.toast.emit(say, "warn")
+	_hint = say
+
+
+## What is wrong with the way the bus stands at a stop: x from the curb, y past the sign, see CityBus.beside.
+static func where(b: Vector2) -> String:
+	if absf(b.x) > 9.0 or b.y < -45.0 or b.y > 16.0:
+		return ""
+	if b.y >= 5.0:
+		return "You're past the sign, and nobody can reach the door. Close up and back up a little."
+	if b.y <= -17.0:
+		return "The stop is a little farther on. Close up and pull forward to the sign."
+	if b.x >= 1.8:
+		return "You're too far from the curb for them to get on. Close up and pull in closer."
+	if b.x <= -0.7:
+		return "The bus is up on the curb. Close up and straighten out by the sign."
+	return ""
 
 
 ## How far past the sign it stood while it served the stop.
@@ -802,12 +849,25 @@ func _show() -> void:
 func _jolted(what: String, how: float) -> void:
 	if riders == null or active.is_empty() or phase() != "run":
 		return
-	if riders.standing() > 0:
+	# A hit is marked as one, and not as a hard stop too.
+	if what != "hit" and lookout.forced() and what == "brake":
+		_not_mine()
+		return
+	if riders.standing() > 0 and what != "hit":
 		blame(6, {"brake": "Braked hard with people standing", "corner": "Took a corner too fast with people standing"}.get(what, "A rough ride"))
 	if not riders.aboard().is_empty():
 		active.info.hits += 1
 		if how > 1.0 and int(active.info.hits) % 2 == 1:
 			panel.say(["Whoa! Easy!", "Careful up there!"][_rng.randi() % 2])
+
+
+## A hard stop that saved somebody costs nothing, and the driver is told so.
+func _not_mine() -> void:
+	active.info.saves = int(active.info.get("saves", 0)) + 1
+	if int(active.info.saves) == 1:
+		GameState.toast.emit({"cut": "That driver cut you off. The hard stop isn't on you.", "ahead": "The one ahead slammed on the brakes. The hard stop isn't on you.", "walk": "They stepped right out in front of you. The hard stop isn't on you."}.get(lookout.why, ""), "info")
+	if not riders.aboard().is_empty():
+		panel.say(["Good stop! Where did they come from?", "Wow. Nice save, driver."][_rng.randi() % 2])
 
 
 # ---------------------------------------------------------------- when it breaks
@@ -890,6 +950,12 @@ func _craft(notes: Array) -> int:
 		notes.append([-more, "A rough ride: %d hard stops or corners" % i.hits])
 	elif int(i.hits) == 0:
 		notes.append([0, "A smooth ride"])
+	var saves := int(i.get("saves", 0))
+	if saves > 0:
+		notes.append([0, "Stopped hard for somebody else's mistake %s. That doesn't count against you" % ("once" if saves == 1 else "%d times" % saves)])
+	var rode := int(i.get("rode", 0))
+	if rode > 0:
+		notes.append([0, "Carried %d %s" % [rode, "rider" if rode == 1 else "riders"]])
 	if i.get("rude", false):
 		notes.append([-2, "Gave a rider the wrong answer"])
 		n -= 2
