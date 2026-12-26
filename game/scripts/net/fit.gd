@@ -323,6 +323,7 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 		"water.pipe": return water.pipes.size()
 		"water.hyd": return water.hydrants.size()
 		"water.shut": return water.valves.size()
+		"sweep.hydrant": return water.hydrants.size()
 		"paving.lane", "engine.lane": return g.main.traffic.net.lanes.size()
 		"metro.yard": return g.main.metro.net.data.depot.board.size()
 		"police.x": return g.main.railway.crossings.size()
@@ -370,6 +371,10 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 		"snow":
 			return _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)) or _no("Fit._in_city: the sheet of a street job")
 		"sweep":
+			if j.info.has("fill") and not (HydrantFill.fits(j.info.fill) and j.info.has("hydrant")):
+				return _no("Fit._in_city: water from a hydrant")
+			if not _all(j.get("bad", []), 9, func(q: Variant) -> bool: return q is String and YardWork.ROUND.has(q)):
+				return _no("Fit._in_city: what is wrong with a sweeper")
 			var there := func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)
 			if not _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), 1 << 30) and g.sweep.real(int(q.e)) and plain(q)):
 				return _no("Fit._in_city: the sheet of a street job")

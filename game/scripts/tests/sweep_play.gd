@@ -13,6 +13,7 @@ var p: Player
 var c: SweepCrew
 var kind := ""
 var seen := {}
+var called := false                  # for water, instead of the yard
 
 
 func _init(test: Node) -> void:
@@ -45,6 +46,260 @@ func sweep_small() -> void:
 	for k: String in ["curve", "spill"]:
 		if not GameState.args.has("only") or k in str(GameState.args.only):
 			await job(k)
+
+
+## What there is to do when nobody sweeps, and the drains before a storm: `sweep_yard`.
+func sweep_yard() -> void:
+	for k: String in ["service", "pretrip", "inlets", "thaw"]:
+		if k not in c.planned() and (not GameState.args.has("only") or k in str(GameState.args.only)):
+			await job(k)
+
+
+## The tank runs out on a street, and a water crew opens a hydrant. Then what goes wrong with that: `sweep_water`.
+func sweep_water() -> void:
+	c.truck.tank = 9.0
+	await job("route")
+	t.ok(called and c.truck.tank > 60.0, "it was filled at a hydrant: %.0f gallons left" % c.truck.tank)
+	kind = "water"
+	called = false
+	c.take(c.make("route"))
+	await c.go_to(c.active)
+	var y := c.truck
+	y.tank = y.cask
+	t.ok(not c.hydrant.call_() and not c.hydrant.on(), "with a full tank nobody is sent")
+	y.tank = 0.0
+	y.push("water")
+	t.ok(not y.water, "an empty tank sprays nothing")
+	t.ok(c.people().size() == 1 and c.actions(c.active).any(func(a: Array) -> bool: return a[0] == "Call for a hydrant"), "it can be asked for on the phone and on the job page")
+	c.people()[0][2].call()
+	t.ok(c.hydrant.step() == "called" and c.todo()[0] == "hydrant" and c.spot(c.active).name == c.hydrant.street(), "a crew is on the way to %s" % c.hydrant.street())
+	t.ok(not c.hydrant.call_(), "and is asked for once")
+	var i := c.hydrant.info()
+	c.pass_(2.0)
+	await c.go_fill()
+	await wait(28.0)
+	t.ok(c.hydrant.step() == "fitting" or c.hydrant.step() == "hook", "they come although somebody watches: %s" % c.hydrant.step())
+	await wait(11.0)
+	t.ok(c.hydrant.step() == "hook" and c.hydrant._n.has("rig") and c.hydrant._n.has("van") and i.flow == 0.0, "the meter and the backflow preventer are on before any water runs")
+	if y.driver:
+		y.get_out()
+	c.hydrant._at_rig()
+	t.ok(not i.hose, "nothing to hook up without the hose")
+	c.hydrant._take()
+	t.ok(c.hydrant.held, "the hose is in the hands")
+	c.hydrant._at_rig()
+	t.ok(i.hose and not c.hydrant.held, "hooked up")
+	await wait(1.0)
+	var some: float = i.flow
+	await wait(2.0)
+	t.ok(some > 0.02 and some < 0.5 and i.flow > some and i.flow < 0.9, "it is opened slowly: %.2f, then %.2f" % [some, i.flow])
+	await wait(6.0)
+	var gal := y.tank
+	t.ok(gal > 20.0 and gal < y.cask, "it fills: %.0f gallons" % gal)
+	# Half full, the game is closed and opened again.
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(JSON.from_native(c.pack_job())))
+	var back: Dictionary = JSON.to_native(kept)
+	t.ok(HydrantFill.fits(back.job.info.fill) and int(back.job.info.hydrant) == int(c.active.info.hydrant) and absf(back.truck.tank - y.tank) < 0.01, "a fill half done is written down")
+	y.global_position += -y.global_basis.z * 2.5
+	for n in 40:
+		if not i.hose:
+			break
+		await wait(0.1)
+	t.ok(not i.hose and c.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame" and "hose" in d[1][1]), "driving off with the hose on is blamed")
+	c.hydrant._take()
+	y.global_position += y.global_basis.z * 2.5
+	c.hydrant._at_rig()
+	await wait(2.0)
+	c.hydrant._at_rig()
+	t.ok(i.full, "that's enough, says the driver")
+	c.hydrant._at_rig()
+	t.ok(c.hydrant.on(), "the hose stays on while there is pressure on it")
+	await wait(7.0)
+	c.hydrant._at_rig()
+	t.ok(not c.hydrant.on() and not c.active.info.has("hydrant") and y.tank > gal, "closed, and the hose is off")
+	y.tank = 0.0
+	t.ok(c.hydrant.call_(), "another one")
+	y.tank = y.cask
+	await wait(0.3)
+	t.ok(not c.hydrant.on(), "filled at the yard meanwhile, and the crew goes home")
+	c.give_up()
+	await t.frames(3)
+	t.ok(c.hydrant._n.is_empty() and not c.hydrant.is_processing(), "nothing of it is left, and nothing runs")
+	var got := 0
+	for n in 12:
+		var j := c.make("route")
+		if c.hydrant.pick(j.at) >= 0:
+			got += 1
+	t.ok(got >= 11, "there is a hydrant to pull up to from almost anywhere: %d of 12" % got)
+	c.truck.tank = c.truck.cask
+
+
+## No sweeping in the rain: the list, a street that is called off, and what parking enforcement asks: `sweep_rain`.
+func sweep_rain() -> void:
+	kind = "rain"
+	var sky: SkyDome = game.main.sky
+	var ids := func() -> Array: return c.open.map(func(j: Dictionary) -> String: return j.kind)
+	game._weather_t = 1.0e6
+	sky.weather = SkyDome.CLEAR
+	c._off_t = 0.0
+	c._watch_sky(0.1)
+	c.open.clear()
+	c.fill()
+	t.ok(c.open.size() == 3 and ids.call().all(func(k: String) -> bool: return k in SweepCrew.DRY) and c.notice() == "", "a dry day has routes and the like: %s" % [ids.call()])
+	t.ok(SweepDays.sweeping(game) and SweepDays.today(game).size() > 20, "%d curbs are due" % SweepDays.today(game).size())
+	for w: int in [SkyDome.RAIN, SkyDome.STORM]:
+		sky.weather = w
+		c._off_t = 0.0
+		c._watch_sky(0.1)
+		t.ok(c.open.size() >= 2 and ids.call().all(func(k: String) -> bool: return k in SweepCrew.WET + YardWork.KINDS), "%s: other work: %s" % [SkyDome.NAMES[w], ids.call()])
+		t.ok("no route" in c.notice() and not SweepDays.sweeping(game) and SweepDays.today(game).is_empty(), "the list says why: %s" % c.notice())
+	game.windows._tab = "Jobs"
+	game.windows.show_("tablet")
+	await t.frames(6)
+	t.ok(game.windows.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return c.notice() in l.text), "on the page")
+	await pic("sw_rain_jobs")
+	game.windows.close()
+	# In snow there is only the yard.
+	game.winter.begin({"fall": 1.0, "deep": 3.0, "temp": 25.0})
+	await t.frames(4)
+	c._off_t = 0.0
+	c._watch_sky(0.1)
+	t.ok(SweepDays.off(game) == "snow" and c.open.size() >= 1 and ids.call().all(func(k: String) -> bool: return k in YardWork.KINDS), "in snow the sweeper stays in the yard: %s" % [ids.call()])
+	game.winter.end()
+	await t.frames(2)
+	# A drizzle stops nobody, and wets the street enough.
+	sky.weather = SkyDome.CLOUDY
+	sky.drizzle = true
+	sky.settle()
+	c._off_t = 0.0
+	c._watch_sky(0.1)
+	t.ok(SweepDays.sweeping(game) and c.damp() and "drizzling" in c.notice() and ids.call().all(func(k: String) -> bool: return k in SweepCrew.DRY), "a drizzle doesn't stop it: %s" % [ids.call()])
+	c.take(c.make("route"))
+	c.truck.tank = 0.0
+	t.ok(c.todo()[0] == "sweep", "and nobody needs water for it")
+	var e: int = c.active.sheet[0].e
+	var side: int = c.active.sheet[0].side
+	t.ok(SweepDays.due(game, e, side) and SweepDays.on_sign(game, e, side).day == c.day() % 7, "the street is posted for today: %s" % SweepDays.on_sign(game, e, side))
+	t.ok(c.active.sheet.all(func(q: Dictionary) -> bool: return SweepDays.on_sign(game, q.e, q.side).day == c.day() % 7) and c.route.jobs.size() == c.active.sheet.size(), "and so is every other side on the sheet: %d" % c.route.jobs.size())
+	sky.drizzle = false
+	sky.settle()
+	t.ok(c.todo()[0] == "water", "dry again, it does")
+	c.truck.tank = c.truck.cask
+	await _parked()
+	# The rain catches it halfway.
+	t.ok(not c.can_call_off(), "in the dry nothing is called off")
+	sky.weather = SkyDome.RAIN
+	c._off_t = 0.0
+	c._watch_sky(0.1)
+	t.ok(not SweepDays.due(game, e, side) and c.can_call_off() and c.actions(c.active).any(func(a: Array) -> bool: return a[0] == "Call off the rest of this street"), "in the rain it can be")
+	var pay: float = c.active.pay
+	c.truck.load_ = 0.0
+	c.call_off()
+	t.ok(c.active.pay < pay and c.ready_to_close() and c.todo()[0] == "", "then it is over: %s" % [c.checks()])
+	var r := c.close("")
+	t.ok(r.total >= 95, "and no marks are lost: %s" % [r])
+	# On a real career day what was posted for yesterday is gone.
+	sky.weather = SkyDome.CLEAR
+	c.open.clear()
+	c.open.append(c.make("route"))
+	var mon: float = c.now
+	c.morning()
+	t.ok(c.open.all(func(j: Dictionary) -> bool: return j.kind != "route" or SweepDays.on_sign(game, j.sheet[0].e, j.sheet[0].side).day == c.day() % 7), "yesterday's street is off the list")
+	# When the hours on the last signs of the day are over, no more routes are given out.
+	game.signals.clock = 15.5 * 3600.0
+	c.open.clear()
+	c.open.append(c.make("route"))
+	c._off_t = 0.0
+	c._watch_sky(0.1)
+	t.ok(not c.suits("route") and ids.call().all(func(k: String) -> bool: return k != "route"), "late in the afternoon no street is posted any more: %s" % [ids.call()])
+	c._to(mon)
+
+
+## Where the game thinks the curb is, there is one in the built map, all the way to the signals: `sweep_curbs`.
+func sweep_curbs() -> void:
+	kind = "curbs"
+	var f := c.work.open()
+	var world: World = game.main.world
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for cls: String in ["core", "minor", "collector", "side", "local"]:
+		var l := range(f.net.edges.size()).filter(func(e: int) -> bool: return f.net.edges[e].cls == cls and int(f.net.edges[e].n) == 1 and f.net.edges[e].d != "rural" and f.index.hill(e) < SnowRoute.HILL and (cls in ["side", "local"] or f.net.nodes[int(f.net.edges[e].b)].ctl == "signal"))
+		var some := 0
+		var good := 0
+		for n in 6:
+			var e: int = l[rng.randi() % l.size()]
+			var t_ := f.index.street(e)
+			var there := c.storm.by_curb(e, 0, t_.s1 - 12.0, 3.0)
+			await game._travel("", there, false, func() -> Array: return [there, c.storm.way(e, 0, t_.s1 - 12.0)])
+			await t.frames(4)
+			var bad := ""
+			for side in 2:
+				for k in 12:
+					var s := t_.s1 - 2.0 - k * 4.0
+					if s < t_.s0 + 2.0:
+						break
+					var a := c.storm.by_curb(e, side, s, 0.35)
+					var b := c.storm.by_curb(e, side, s, -0.35)
+					var up := world.ground(b, -99.0, a.y + 1.5) - world.ground(a, -99.0, a.y + 1.5)
+					some += 1
+					# Where a driveway comes out the curb is cut down.
+					if up > 0.05 and up < 0.35:
+						good += 1
+					else:
+						bad += " %d/%.0f:%.2f" % [side, t_.s1 - s, up]
+			if bad != "" and GameState.args.has("steps"):
+				print("    %s %d %s:%s" % [cls, e, f.net.edges[e].name, bad])
+		t.ok(good > some * 0.85, "%s: there is a curb where it should be: %d of %d" % [cls, good, some])
+
+
+## Cars at the curb, as parking enforcement asks for them.
+func _parked() -> void:
+	var w := c.work
+	var some := 0
+	var right := 0
+	var clock: float = game.signals.clock
+	var signs := SweepDays.signs(game)
+	for k: Vector2i in SweepDays.today(game):
+		game.signals.clock = (float(signs[k][1]) + 0.5) * 3600.0
+		for s: float in w.parked(k.x, k.y).filter(func(q: float) -> bool: return q > signs[k][3] and q < signs[k][4]).slice(0, 2):
+			some += 1
+			if SweepDays.blocks(game, _car(k, s)):
+				right += 1
+		if some > 60:
+			break
+	t.ok(some > 10 and right > some * 0.9, "cars parked against the sign are in the way: %d of %d" % [right, some])
+	var e: int = c.active.sheet[0].e
+	var side: int = c.active.sheet[0].side
+	var q := SweepDays.on_sign(game, e, side)
+	var half: float = (q.s0 + q.s1) / 2.0
+	var at := _car(Vector2i(e, side), half)
+	game.signals.clock = (q.from + 0.5) * 3600.0
+	t.ok(SweepDays.in_hours(game, e, side) and SweepDays.blocks(game, at) and SweepDays.in_the_way(game, at), "a car on the route is, at %.1f o'clock" % (q.from + 0.5))
+	t.ok(not SweepDays.blocks(game, c.storm.by_curb(e, side, half, -5.0)), "one in a driveway isn't")
+	game.signals.clock = (q.to + 0.1) * 3600.0
+	t.ok(not SweepDays.blocks(game, at) and SweepDays.in_the_way(game, at), "after the hours on the sign nobody gets a ticket, though the sweeper is still coming")
+	game.signals.clock = (q.from + 0.5) * 3600.0
+	t.ok(SweepDays.now(game).is_empty() and Vector2i(e, side) in SweepDays.on_route(game), "it is on the sheet, and nobody is sweeping yet")
+	var curb := c.route.curb(c.route.jobs[0])
+	for i in curb.n:
+		w.field.sweep(curb, i, -0.2, 2.8, 0.9, 0.9, true)
+	var here := SweepDays.now(game)
+	t.ok(here.size() == 1 and here[0].e == e and here[0].side == side and here[0].mine, "then it says where the broom is: %s" % [here])
+	t.ok(not SweepDays.in_the_way(game, at), "and behind it a car is not in the way any more")
+	var from := Time.get_ticks_usec()
+	for i in 100:
+		SweepDays.blocks(game, at)
+	print("  one car asked about: %.3f ms" % ((Time.get_ticks_usec() - from) / 100000.0))
+	SweepDays._of = ""
+	from = Time.get_ticks_usec()
+	SweepDays.signs(game)
+	print("  the signs of the city read, once: %.1f ms, %d sides" % [(Time.get_ticks_usec() - from) / 1000.0, signs.size()])
+	game.signals.clock = clock
+	await t.frames(1)
+
+
+func _car(k: Vector2i, s: float) -> Vector3:
+	return c.storm.by_curb(k.x, k.y, s, 1.1)
 
 
 ## What the small sweeper is for: a lane for bicycles, and a plaza.
@@ -195,12 +450,25 @@ func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
 		# What stands at the far end of a street finds its place once the ground there has come.
 		await wait(0.5)
 		p._find()
+	# A post in the way: a step to the side, as anybody would.
+	var off := (from - at).cross(Vector3.UP).normalized()
+	for by: float in [0.5, -0.5, 0.9, -0.9]:
+		if p.target != null:
+			break
+		p.global_position = from + off * by
+		d = at - p.global_position - Vector3(0, p.cam.position.y, 0)
+		p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+		await t.get_tree().physics_frame
+		await t.get_tree().physics_frame
+		p._find()
 	var hit := p.target != null and (p.target.second if second else p.target.act).is_valid()
 	if not hit:
 		var ray := PhysicsRayQueryParameters3D.create(p.cam.global_position, p.cam.global_position - p.cam.global_basis.z * 6.0, 0xffffffff, [p.get_rid()])
 		var met := p.get_world_3d().direct_space_state.intersect_ray(ray)
 		print("      stood at %s, meant %s, aimed at %s, met %s at %s" % [p.global_position, from, at, met.get("collider"), met.get("position")])
 	t.ok(hit, "%s: something to press at %s: %s" % [kind, what, Usable.say(p.target.label) if p.target else "nothing"])
+	if hit and GameState.args.has("steps"):
+		print("      %s" % Usable.say(p.target.label))
 	await once(what)
 	if hit:
 		(p.target.second if second else p.target.act).call()
@@ -241,8 +509,15 @@ func obey(st: Dictionary) -> void:
 				seen.turned = true
 				await _turned_away()
 		return
+	if id.begins_with("round_") or id.begins_with("yard_"):
+		var l := y.to_local(at)
+		var out := Vector3(signf(l.x) * 1.6, 0, 0) if absf(l.x) > 0.8 and absf(l.z) < 4.0 or absf(l.x) > 1.0 else Vector3(0, 0, signf(l.z) * 1.6)
+		if id in ["yard_hose", "yard_hang"]:
+			out = y.to_local(y.global_position + c._pipe.global_basis.z * 1.6 + c._pipe.global_basis.x * 0.3)
+		await press(at, at + y.global_basis * out, id, st.act[0] == "hold")
+		return
 	match id:
-		"rake", "muck", "pile", "jet", "spread", "suck":
+		"rake", "look", "muck", "pile", "jet", "spread", "suck":
 			var e: int = c.active.edge if c.active.has("edge") else c.active.drains[s.at_drain()].e
 			var side: int = c.active.side if c.active.has("side") else c.active.drains[maxi(s.at_drain(), 0)].side
 			var f := s.way(e, side, c.active.s if c.active.has("s") else c.active.drains[s.at_drain()].s)
@@ -256,7 +531,7 @@ func obey(st: Dictionary) -> void:
 			await wait(3.0)
 			await once(id)
 		"end": await c.go_stand(1 - s.near_end())
-		"drive", "line", "stand":
+		"drive", "line", "stand", "at_hydrant":
 			var in_ := y.driver != null
 			await c.go_to(c.active)
 			if in_ and y.driver == null:
@@ -272,6 +547,17 @@ func obey(st: Dictionary) -> void:
 			Input.action_release("jump")
 			y.get_out()
 			await t.frames(2)
+		"yard" when kind == "route" and c.todo()[0] == "water" and not called:
+			called = c.hydrant.call_()
+			t.ok(called, "a water crew was asked for")
+		"crew", "filling":
+			await wait(4.0)
+			await once(id)
+		"fill_hose", "hook_up", "unhook":
+			var side := y.global_basis.x
+			var ahead := -y.global_basis.z
+			await press(at, at + side * 1.5 if id == "fill_hose" else at - ahead * 1.4 + side * 0.25, id)
+			await view("sw_water_" + id, y.to_global(Vector3(5.5, 2.4, -7.5)), y.to_global(Vector3(1.0, 0.7, -0.6)))
 		"yard":
 			var in_ := y.driver != null
 			await c.to_yard()
@@ -291,6 +577,16 @@ func obey(st: Dictionary) -> void:
 		_:
 			t.ok(false, "%s: nobody knows how to do %s" % [kind, id])
 			await t.frames(2)
+
+
+## What the truck has run into, so that it can be found.
+func _what(k: KinematicCollision3D) -> String:
+	var n := k.get_collider() as CollisionObject3D
+	if n == null:
+		return str(k.get_collider())
+	var o := n.shape_find_owner(k.get_collider_shape_index())
+	var form := n.shape_owner_get_shape(o, 0)
+	return "%s of %s: %s %s at %s" % [n.name, n.get_parent().name, form.get_class(), form.get("size"), (n.global_transform * n.shape_owner_get_transform(o)).origin.snappedf(0.1)]
 
 
 ## Drives the curb to its end, with the wheel and the pedals.
@@ -329,6 +625,11 @@ func follow() -> void:
 					game.main.traffic._remove(k)
 					held = 0
 				break
+		if c.hydrant._left != Vector3.INF and c.hydrant._n.has("van"):
+			# The water crew pulls out first.
+			var v := y.to_local(c.hydrant._n.van.global_position)
+			if v.z < 0.0 and v.z > -14.0:
+				ahead = true
 		Input.action_release("left")
 		Input.action_release("right")
 		if turn > 0.02:
@@ -350,7 +651,7 @@ func follow() -> void:
 		if y.get_slide_collision_count() > 0:
 			bumps += 1
 			if bumps == 1:
-				print("      touched %s at %.0f of %.0f m, %.1f m off the line, it stands at %s" % [y.get_last_slide_collision().get_collider(), q[0], l, q[1], y.to_local(y.get_last_slide_collision().get_position()).snappedf(0.1)])
+				print("      touched %s at %.0f of %.0f m, %.1f m off the line, it stands at %s" % [_what(y.get_last_slide_collision()), q[0], l, q[1], y.to_local(y.get_last_slide_collision().get_position()).snappedf(0.1)])
 		if GameState.args.has("trace") and i % 120 == 0:
 			print("        %.0f of %.0f m, %.1f m off, %.1f m/s, wheel %.2f, held %s" % [q[0], l, q[1], y.speed, turn, ahead])
 		if i == 60 * 9 and not seen.has(kind + "driving"):

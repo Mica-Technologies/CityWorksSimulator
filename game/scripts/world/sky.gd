@@ -15,6 +15,7 @@ var env := Environment.new()
 var lens := CameraAttributesPractical.new()
 var hour := 10.0
 var weather := CLEAR
+var drizzle := false                 # under clouds: a fine rain that only wets the street
 var daylight := 1.0
 var wetness := 0.0
 ## Under the ground, where no sky reaches: 0 or 1.
@@ -177,10 +178,10 @@ static func sun_height(h: float) -> float:
 
 
 func _process(delta: float) -> void:
-	var goal := 1.0 if weather >= RAIN else slush
+	var goal := 1.0 if weather >= RAIN else (maxf(slush, 0.55) if drizzling() else slush)
 	wetness = move_toward(wetness, goal, delta * (0.05 if goal > wetness else 0.012))
 	RenderingServer.global_shader_parameter_set("wet", wetness)
-	if absf(hour - _shown.x) > 0.02 or _shown.y != weather or absf(snowing - _snow_shown) > 0.05:
+	if absf(hour - _shown.x) > 0.02 or _shown.y != _kind() or absf(snowing - _snow_shown) > 0.05:
 		refresh()
 	var cam := get_viewport().get_camera_3d()
 	if cam:
@@ -188,14 +189,23 @@ func _process(delta: float) -> void:
 	_storm(delta)
 
 
+func drizzling() -> bool:
+	return drizzle and weather == CLOUDY and snowing <= 0.0
+
+
+## The weather as one number, so that a drizzle that begins is seen.
+func _kind() -> float:
+	return weather + (0.5 if drizzling() else 0.0)
+
+
 ## Shows the hour and weather now, with the ground already wet or dry: for pictures and tests.
 func settle() -> void:
-	wetness = 1.0 if weather >= RAIN else 0.0
+	wetness = 1.0 if weather >= RAIN else (0.55 if drizzling() else 0.0)
 	refresh()
 
 
 func refresh() -> void:
-	_shown = Vector2(hour, weather)
+	_shown = Vector2(hour, _kind())
 	_snow_shown = snowing
 	var up := sun_height(hour)
 	var day := smoothstep(-6.0, 14.0, up)
@@ -231,9 +241,9 @@ func refresh() -> void:
 	lens.auto_exposure_max_sensitivity = lerpf(170.0, 95.0, GameState.night)
 	get_tree().call_group("street_light", "set_visible", GameState.night > 0.05)
 	RenderingServer.global_shader_parameter_set("wet", wetness)
-	_rain.emitting = weather >= RAIN
-	_rain.visible = weather >= RAIN
-	_rain.amount_ratio = 1.0 if weather == STORM else 0.5
+	_rain.emitting = weather >= RAIN or drizzling()
+	_rain.visible = _rain.emitting
+	_rain.amount_ratio = 1.0 if weather == STORM else (0.5 if weather == RAIN else 0.1)
 	if weather >= RAIN and not _rain_sound.playing:
 		_rain_sound.stream = Sounds.rain()
 		_rain_sound.volume_db = -16.0

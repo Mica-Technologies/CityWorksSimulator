@@ -34,8 +34,10 @@ var reach := HEAD                    # and to the other side
 var wide := 1.16                     # half of the truck
 var spill := 4.8                     # how far behind it the pile lands
 var may_tip := Callable()            # why it cannot be tipped out here, or ""
+var inlet := Vector3(1.18, 1.05, -0.80)      # where the fill hose goes on, away from the traffic
+var propped := false                 # the safety prop is under the hopper
 var guard := false                   # somebody works in the street beside it, on foot
-var raining := false                 # and so there is no dust
+var raining := false                 # the street is wet by itself, so there is no dust
 var under := []                      # what DirtField.find says of the curb beside it
 var dusty := 0.0                     # metres swept with no water
 var trail := 0.0                     # and too fast
@@ -442,6 +444,7 @@ func reset() -> void:
 	picked = 0.0
 	mode = "off"
 	guard = false
+	propped = false
 	_done = []
 
 
@@ -457,7 +460,7 @@ func push(what: String) -> void:
 		"fan": fan = not fan
 		"water":
 			if not water and tank <= 0.0:
-				GameState.toast.emit("The water tank is empty. Fill it at the yard.", "warn")
+				GameState.toast.emit("The water tank is empty. Call for a hydrant on the job page, or fill up at the yard.", "warn")
 				return
 			water = not water
 		"tip":
@@ -470,6 +473,9 @@ func push(what: String) -> void:
 				if why != "":
 					GameState.toast.emit(why, "warn")
 					return
+			elif propped:
+				GameState.toast.emit("The safety prop is still under the hopper. Take it out first.", "warn")
+				return
 			tip = not tip
 	_air.play()
 

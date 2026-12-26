@@ -25,6 +25,7 @@ func _name_it() -> void:
 	reach = 1.02
 	wide = CompactBody.W
 	spill = 2.7
+	inlet = Vector3(0.68, 0.86, -0.30)
 	axles = [CompactBody.AXLE, CompactBody.REAR]
 	tyre = CompactBody.TYRE
 	wheel_x = 0.52

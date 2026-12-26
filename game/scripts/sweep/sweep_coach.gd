@@ -11,6 +11,9 @@ const LESSONS := {
 	"sw_plaza": ["After the fair", "No curb to follow here. Up one row and down the next.", "plaza"],
 	"sw_spill": ["Oil on the road", "Soak it up with granules, then vacuum it with the hand hose.", "spill"],
 	"sw_drains": ["Open the drains", "Rake a grate clear in the rain and see the water go down.", "drains"],
+	"sw_inlets": ["Before the storm", "Look into the drains while it's still dry, and empty the ones that are full.", "inlets"],
+	"sw_service": ["A rainy day", "Wash out the hopper, change the brooms and the filter, and use the safety prop.", "service"],
+	"sw_pretrip": ["Once around the truck", "Seven things to look at before a sweeper goes out.", "pretrip"],
 	"sw_flood": ["A street under water", "Close both ends, let the water out, clean up the mud, open it again.", "flood"],
 }
 
@@ -58,6 +61,9 @@ func _make() -> void:
 	var t := c.truck
 	if c.route == null:
 		return
+	if c.yard.on():
+		_yard_work(c, c.yard)
+		return
 	if c.storm.on() and c.storm.stage() not in ["", "sweep"]:
 		_storm(c, c.storm)
 		return
@@ -73,7 +79,10 @@ func _make() -> void:
 	if q[0] == "tip" or c.in_yard() and t.load_ > 2.0:
 		_tip()
 		return
-	if q[0] == "water" or c.in_yard() and not j.is_empty() and t.tank < minf(_need(), t.cask - 1.0):
+	if q[0] == "hydrant":
+		_hydrant(c, c.hydrant)
+		return
+	if q[0] == "water" or c.in_yard() and not j.is_empty() and t.tank < minf(_need(), t.cask - 1.0) and not c.damp():
 		_water()
 		return
 	if q[0] == "":
@@ -112,7 +121,7 @@ func _make() -> void:
 		return
 	if not _lever("fan", t.fan, "Turn on the fan.", "It pulls everything up into the hopper."):
 		return
-	if not c.raining() and not _lever("water", t.water, "Turn on the water.", "It keeps the dust down."):
+	if not c.damp() and not _lever("water", t.water, "Turn on the water.", "It keeps the dust down."):
 		return
 	var next := c.route.along(j, at[0] + (5.0 if small else 9.0))
 	if small:
@@ -193,7 +202,10 @@ func _drain(c: SweepCrew, s: StormWork) -> void:
 		return
 	if int(d.rake) > 0:
 		if _fetch_tool(s, "rake", "Take the rake.", "It hangs on the right side, away from traffic."):
-			_add("rake", false, ["hold"], "Rake the leaves off the grate.", "The drain is fine. It just can't breathe.", "", s._n.get("drain%d" % i))
+			_add("rake", false, ["hold"], "Rake the leaves off the grate.", "The first hard rain would wash all of it onto the drain." if c.active.kind == "inlets" else "The drain is fine. It just can't breathe.", "", s._n.get("drain%d" % i))
+		return
+	if int(d.get("look", 0)) > 0:
+		_add("look", false, ["hold"], "Look down into the basin.", "A clear grate doesn't help when the basin under it is full.", "", s._n.get("drain%d" % i))
 		return
 	if int(d.muck) > 0:
 		if _fetch_tool(s, "hose", "Take the suction tube at the panel on the right side." if vac else "Take the hand hose.", "The boom swings out and follows you, and the blower starts." if vac else "The grate is clear and the water still stands, so the basin is full of sand."):
@@ -281,12 +293,88 @@ func _tip() -> void:
 func _water() -> void:
 	var c := sweep()
 	if not c.in_yard():
-		_add("yard", false, ["follow"], "Drive back to the yard for water.", "\"Back to the yard\" on the job page takes you there.", "", c.dock()[0])
+		_add("yard", false, ["follow"], "Drive back to the yard for water.", "Or choose \"Call for a hydrant\" on the job page, and a water crew opens one near you.", "", c.dock()[0])
 		return
 	if not _on_foot():
 		return
 	_add("tap", c.filling, ["use"], "Turn on the water at the pipe.", "This street takes about %d gallons." % roundi(_need()) if not c.truck is VacTruck else "The jetting hose uses about a hundred gallons on a pipe.", "", c._pipe.to_global(Vector3(0, 1.1, 0.15)))
 	_add("pour", false, ["wait", "Wait"], "Wait while the tank fills.")
+
+
+## A water crew opens a hydrant for the sweeper.
+func _hydrant(c: SweepCrew, h: HydrantFill) -> void:
+	var t := c.truck
+	var step_ := h.step()
+	if step_ in ["called", "fitting", "hook"] and not h._near():
+		if t.driver == null and t.global_position.distance_to(h.at()) > 60.0:
+			_add("drive", false, ["drive"], "Drive to the hydrant on %s." % h.street(), "The water crew meets you there.", "", h.stand()[0])
+			return
+		if not _seated() or not _lever("brooms", not t.brooms, "Lift the brooms to drive there.") or not _lever("head", not t.head, "Lift the pickup head."):
+			return
+		_add("at_hydrant", false, ["follow"], "Stop with the hydrant beside your right door.", "The fill hose is only about twenty feet long.", "", h.stand()[0])
+		return
+	match step_:
+		"called": _add("crew", false, ["wait", "Wait"], "Wait for the water crew.", "Only they may open a hydrant.")
+		"fitting": _add("crew", false, ["wait", "Wait"], "Wait while they put the meter and the backflow preventer on.", "It keeps what's in your tank out of the drinking water.")
+		"hook":
+			if not _on_foot():
+				return
+			if not h.held:
+				_add("fill_hose", false, ["use"], "Take the end of the fill hose.", "It's on the right side, behind the cab.", "", h._n.get("inlet"))
+				return
+			_add("hook_up", false, ["use"], "Hook it up to the backflow preventer.", "", "", h._n.get("hook"))
+		"filling": _add("filling", false, ["wait", "Wait"], "Wait while the tank fills.", "They open it slowly, so the pressure in the mains doesn't jump.")
+		"closing": _add("filling", false, ["wait", "Wait"], "Wait until the hydrant is closed.", "Slowly again. Water that stops all at once hits the pipes like a hammer.")
+		"unhook":
+			if _on_foot():
+				_add("unhook", false, ["use"], "Take the hose off and roll it up.", "Never drive with it on.", "", h._n.get("hook"))
+
+
+## The sweeper itself is the job.
+func _yard_work(c: SweepCrew, y: YardWork) -> void:
+	var t := c.truck
+	var n := y.next()
+	if n[0] == "":
+		if c.active.kind == "service" and not t.stowed():
+			if _seated():
+				_levers_off()
+			return
+		_report("It's ready for its next route.")
+		return
+	if c.active.kind == "service" and not c.in_yard() or c.base().gap(t.global_position) > 1.0:
+		if _seated():
+			_add("yard", false, ["follow"], "Park the sweeper beside the water pipe in the yard.", "\"Back to the yard\" on the job page takes you there.", "", c.dock()[0])
+		return
+	match n[0]:
+		"raise":
+			if t.tip:
+				_add("lowering", false, ["wait", "Wait"], "Wait until it's all the way up.")
+			elif _seated() and _levers_off():
+				_lever("tip", false, "Raise the hopper all the way.", "The last load goes out, and then you can get at the inside.")
+			return
+		"empties":
+			_add("pouring", false, ["wait", "Wait"], "Wait while it empties.")
+			return
+		"lower":
+			if _seated() and _lever("tip", not t.tip, "Lower the hopper."):
+				_add("lowering", false, ["wait", "Wait"], "Wait until the hopper is all the way down.")
+			return
+	if not _on_foot():
+		return
+	var at: Variant = n[1]
+	if c.active.kind == "pretrip":
+		var q: Array = YardWork.ROUND[n[0]]
+		var bad := y._stage(n[0]) == 1
+		_add("round_" + str(n[0]) + ("_fix" if bad else ""), false, ["hold"], "%s." % q[5] if bad else "Look over the %s." % str(q[2]).to_lower(), q[4] if bad else "", "", at)
+		return
+	match n[0]:
+		"prop": _add("yard_prop", false, ["hold"], "Set the safety prop under the hopper.", "If a hose bursts, the hopper comes down. The prop is what keeps it off you.", "", at)
+		"hose": _add("yard_hose", false, ["use"], "Take the wash-down hose from the water pipe.", "", "", at)
+		"rinse": _add("yard_rinse", false, ["hold"], "Wash out the inside of the hopper.", "Wet dirt that sits in there rusts it through.", "", at)
+		"hang": _add("yard_hang", false, ["use"], "Hang the hose back up.", "", "", at)
+		"unprop": _add("yard_unprop", false, ["hold"], "Take the safety prop out.", "", "", at)
+		"right", "left": _add("yard_broom_%s%d" % [n[0], int(y.info()[n[0]])], false, ["hold"], ["Take the worn broom off the %s side.", "Put the new broom on the %s side."][int(y.info()[n[0]])] % n[0], "Short bristles only push the dirt around.", "", at)
+		"filter": _add("yard_filter", false, ["hold"], "Put a clean dust filter in.", "It's behind the cab on the right, up high. A full one chokes the fan.", "", at)
 
 
 func _finish() -> void:
@@ -297,4 +385,4 @@ func _finish() -> void:
 	if not sweep().truck.stowed():
 		if not _seated() or not _levers_off():
 			return
-	_report({"flood": "The street is open and dry.", "drains": "The water has somewhere to go again.", "spill": "People can brake there again.", "curve": "Nobody will slide off there now.", "bikes": "People can ride there again.", "plaza": "You'd never know there was a fair.", "alley": "You can walk through there again."}.get(c.active.kind, "The gutters are clean and the pile stays in the yard."))
+	_report({"flood": "The street is open and dry.", "inlets": "Let it rain.", "thaw": "That was the last of the winter.", "drains": "The water has somewhere to go again.", "spill": "People can brake there again.", "curve": "Nobody will slide off there now.", "bikes": "People can ride there again.", "plaza": "You'd never know there was a fair.", "alley": "You can walk through there again."}.get(c.active.kind, "The gutters are clean and the pile stays in the yard."))

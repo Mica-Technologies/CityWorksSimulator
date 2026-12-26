@@ -242,6 +242,20 @@ with two sides, numbered on from where the streets end, 64 to a place, so routes
 A map names one with `"plaza": [x, z, x, z]` on a place, from its corner. Without that it is a large paved court of the building's
 plan, less what stands on it. A kind of job that a city has no place for is not offered there.
 
+**Water for a sweeper.** The tank lasts about a mile of curb, and sweeping dry is possible but raises dust and costs marks.
+`hydrant_fill.gd` is the other way to fill up besides the yard: `pick` finds a hydrant a truck can stand beside, and the steps are
+"called", "fitting" (the meter and the backflow preventer), "hook", "filling", "closing" and "unhook". Where it is follows from
+plain numbers in the job, so a save resumes in the middle of it. Somebody in the water trade is asked first, through the tables
+`sweep.asks` and `sweep.helps`: they put the fittings on and turn the hydrant a quarter at a time. Without one a crew comes by itself.
+`DirtField.curb_of` says how far the curb is from the middle of a street, with the parking that ends before a turn lane.
+
+**Days without sweeping.** `sweep_days.gd` says whether anybody sweeps in this weather (`off`, `sweeping`, `why`), which curbs are due
+(`today`, `due`, `on_sign`) and whether a parked car is in the way of it (`blocks`, `curb_at`). It needs no job, and parking enforcement
+asks there too, so nobody is ticketed on a day that is called off. The day of a street follows from its name, so its signs say the same to
+everybody. In rain and snow `SweepCrew.suits` leaves the routes off the list and `notice` says why; open drains, flooded streets and the
+sweeper itself (`yard_work.gd`: washing it out, new brooms, looking it over) are what is left. A drizzle stops nobody, and nobody
+needs water in it. A route that the rain catches can be called off, and what was swept is paid.
+
 **Getting out.** `Truck.foot_at()` finds the nearest free ground beside the door: the driver's side first, then farther back, then
 the other side. It takes no place in a wall, in a car or where one will be within two seconds. With no room at all the driver stays in.
 

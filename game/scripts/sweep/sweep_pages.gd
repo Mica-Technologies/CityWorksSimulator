@@ -14,7 +14,7 @@ func _route(v: VBoxContainer) -> void:
 	var c := crew as SweepCrew
 	var b := w._scroll(v)
 	if c.route == null or c.route.jobs.is_empty():
-		b.add_child(w._words("No route yet. Take a job and its curbs are listed here."))
+		b.add_child(w._words(SweepDays.why(game) if SweepDays.off(game) != "" and c.active.is_empty() else ("There are no curbs to sweep on this job." if not c.active.is_empty() else "No route yet. Take a job and its curbs are listed here.")))
 		return
 	b.add_child(UI.label("Route sheet", 24, UI.TEXT, true))
 	b.add_child(w._words(("%.1f miles to sweep. On" if c.active.get("kind", "") in SweepCrew.SMALL else "%.1f miles of curb. On the map, orange still needs sweeping and green is done.") % c.route.miles(), 17, UI.MUTED))
