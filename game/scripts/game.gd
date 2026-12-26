@@ -512,6 +512,10 @@ func kerbside(to: Vector3, within := 0.0, room := Vector3(2.5, 1.4, 8.6), over_i
 
 ## Brings the truck to where its bucket gets to `to`: at the curb, or in the lane right under it.
 func bring_bucket(name_: String, to: Vector3) -> void:
+	if player.truck:
+		truck.speed = 0.0
+		truck.get_out()
+	truck.be_bucket()
 	await _travel(name_, to, true, func() -> Array:
 		for q: Array in [[Truck.REACH - 2.5, false], [Truck.REACH - 0.5, false], [Truck.REACH - 0.5, true]]:
 			var at := kerbside(to, q[0], Vector3(2.5, 1.4, 8.6), q[1])

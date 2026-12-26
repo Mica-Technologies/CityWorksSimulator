@@ -88,7 +88,7 @@ const CALLS := {
 	"truck_down": {"title": "Garbage truck broken down", "from": "radio", "steps": [{"Sanitation": 1}], "minutes": [14.0], "urgent": 3, "level": 1, "jobs": {"Sanitation": ["sanitation", ["jam", "latch", "slow", "hose", "stow", "air"]]}},
 
 	"stranded": {"title": "Car broken down", "steps": [{"Tow": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Tow": ["tow", ["battery", "fuel", "starter", "flat", "lockout", "stuck"]]}},
-	"tow_away": {"title": "Car to tow away", "steps": [{"Tow": 1}], "minutes": [16.0], "urgent": 3, "level": 0, "jobs": {"Tow": ["tow", ["illegal", "bike"]]}},
+	"tow_away": {"title": "Car to tow away", "steps": [{"Tow": 1}], "minutes": [16.0], "urgent": 3, "level": 0, "jobs": {"Tow": ["tow", ["illegal", "bike", "blocking"]]}},
 	"wreck": {"title": "Wreck to clear", "from": "radio", "steps": [{"Tow": 1}], "minutes": [20.0], "urgent": 2, "level": 1, "jobs": {"Tow": ["tow", ["crash", "crash2", "rollover", "pole"]]}},
 
 	"radio_site": {"title": "Radio site trouble", "from": "alarm", "steps": [{"Radio": 1}], "minutes": [24.0], "urgent": 2, "level": 0,

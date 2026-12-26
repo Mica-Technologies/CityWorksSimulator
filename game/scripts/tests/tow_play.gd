@@ -31,7 +31,7 @@ func tow() -> void:
 
 
 func tow_b() -> void:
-	for k: String in ["battery", "flat", "illegal", "stuck"]:
+	for k: String in ["battery", "flat", "illegal", "blocking", "stuck"]:
 		await _one(k)
 
 
