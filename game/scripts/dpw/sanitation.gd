@@ -836,7 +836,7 @@ const GUIDE := [
 	["Carts and hands", """- {use} takes a cart by its handle. {use} again lets go.
 - {mop} opens the lid. Look before you tip.
 - Point at the tipper with the cart in your hands and press {use}: it hooks on, goes up, and comes back down on its own. Take the cart back to the curb.
-- Bags and boxes: {use} picks up, {use} again throws. {next_key} puts down. Over 26 kg you drag it.
+- Bags and boxes: {use} picks up, {use} again throws. {next_key} puts down. Over 57 pounds you drag it.
 - Hold {work} on a cart or an item to tie a tag on it."""],
 	["What can't go in", """- Propane tanks burst when they're crushed. Car batteries burn. Wet paint runs out all over the street. Screens go to the city's electronics day.
 - Bags in a recycling cart spoil the load.

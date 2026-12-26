@@ -353,7 +353,7 @@ func _tablet() -> void:
 		"Map": _map_page(v)
 		"Guide":
 			var b := _scroll(v)
-			for p: Array in game.crew.guide if game.crew else GuideDetectors.with(Guide.PAGES):
+			for p: Array in (game.crew.guide if game.crew else GuideDetectors.with(Guide.PAGES)) + Guide.shared(game):
 				b.add_child(UI.label(p[0], 24, UI.TEXT, true))
 				b.add_child(_words(Keys.fill(p[1])))
 

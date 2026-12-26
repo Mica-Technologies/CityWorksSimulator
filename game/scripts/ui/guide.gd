@@ -74,6 +74,31 @@ In a big building three teams share the work. The card tracks your part."""],
 Do the quiet work first and save the noise for the end, all in one go. Then reset, key by key, and go back in service. Write down what you found, even if it's nothing."""],
 ]
 
+## What is the same in every trade. Fuel and food are only there while they are turned on.
+const FUEL := ["Fuel", """Fill up for free at your own yard. At a fuel station the company card pays: park with your filler toward the pump, turn off the engine, get out, and use the nozzle that fits. The label on the filler says which.
+The Fuel page on your phone ({phone}) shows how much is left and where the nearest station is. If you run dry, coast to the curb and have some brought out from there."""]
+const FOOD := ["Food, drink and breaks", """You get hungry, thirsty and tired. It slows you down, but it never stops you.
+- Pack your lunch and fill your thermos in the break room. A corner store or a fuel station sells more, out of your own pocket.
+- {snack} has what helps the most. You can carry two things, and the rest stays in the cooler in your truck.
+- Take a break in the truck or in a break room, from the You page on your phone ({phone})."""]
+const BICYCLE := ["The bicycle", """There's a work bicycle at your shop, for calls that fit in its bag. The call says whether it does.
+Pack the bag at the shop or beside your truck. {forward} pedals, {back} brakes, {left} and {right} steer, {run} pedals hard and {jump} brakes hard. {work} rings the bell and {use} gets off."""]
+const TOGETHER := ["Playing together", """Up to eight people on one home network can share the city. Choose Play together in the main menu, or press Esc during a game. The host's computer keeps the company.
+In one trade you share the calls. In different ones each has their own work in the same city, and somebody at the dispatch desk can send a job to your phone and tablet."""]
+
+
+## The pages every trade has at the end of its guide. A dispatcher has no truck.
+static func shared(game: Game) -> Array:
+	var out := []
+	if game.trade != "dispatch":
+		if game.fueling.on():
+			out.append(FUEL)
+		out.append(BICYCLE)
+	if game.upkeep.on():
+		out.append(FOOD)
+	return out + [TOGETHER]
+
+
 const PAGES := [
 	["Stuck?", """Press {coach} on any call and you'll be walked through it: what to do next, why, and a ring around the spot. Press {coach} again to go it alone. {go_on} moves on from a step you only need to read.
 The guided lessons in the main menu start from the beginning: what's in the cabinet, then one kind of problem at a time.

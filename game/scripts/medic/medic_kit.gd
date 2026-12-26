@@ -168,6 +168,8 @@ static func guide() -> Array:
 		["Injuries", "Press on bleeding, then wrap it tight. Splint a break as you find it, with the joints above and below. After a crash or a hard fall with a sore neck, hold the head still and fit a collar before anybody moves."],
 		["Too hot, too cold", "Over 103 °F and confused is heat stroke: cool them now, cold packs and fluid. Under 95 °F: blanket, and gentle hands. Never mix those two up."],
 		["Lights and siren", "{siren} in the cab goes from off to lights, to lights and siren. The emitter on the roof asks for the green at signals that have a detector, as the fire engines' do. A dark signal can't help you. Use them when minutes matter, and only then: most patients ride better without."],
+		["The rig check", "Look through every cupboard, run the monitor's self-test and restock from the supply cart. Whatever is missing now is missing when somebody needs it."],
+		["Standing by at a fire", "Firefighters come out hot and worn out. Look the one they send you over like any patient, and cool them down. Confused, or over 103 °F, is heat stroke."],
 		["At the hospital", "Call ahead, so the right people are waiting. At the emergency entrance, roll the stretcher to the nurse and give your handover. Then clean the stretcher, put on a fresh sheet, restock from the cart, and file the patient care report."],
 	]
 
