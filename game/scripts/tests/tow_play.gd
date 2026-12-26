@@ -301,13 +301,14 @@ func obey(st: Dictionary) -> void:
 		return
 	var u := await point(st, at)
 	for i in 4:
-		if u == null and id.begins_with("note_"):
-			await wait(8.0)          # somebody has pulled up right behind it
+		if u == null and (id.begins_with("note_") or id.begins_with("in_")):
+			print("    %s: waits for %s to drive on" % [id, _what_is_at(at)])
+			await wait(8.0)          # somebody has pulled up right behind it, or stands over it
 			u = await point(st, at)
 	if u == null and st.at is Usable:
 		t.ok(false, "%s: %s can be pointed at (it sees %s)" % [kind, id, Usable.say(p.target.label) if p.target else "nothing"])
 		u = st.at
-	t.ok(u != null, "%s: something to press for %s" % [kind, id])
+	t.ok(u != null, "%s: something to press for %s at %s, where there is %s" % [kind, id, c.place_of(at).snappedf(0.1), _what_is_at(at)])
 	if u == null:
 		return
 	await once(id)
@@ -318,6 +319,12 @@ func obey(st: Dictionary) -> void:
 	else:
 		u.act.call()
 	await wait(0.15)
+
+
+## Who drives or stands within reach of a place, for the messages.
+func _what_is_at(at: Vector3) -> String:
+	var near: Array = game.main.traffic.cars.filter(func(q: Traffic.Car) -> bool: return q.pos.distance_to(at) < 5.0)
+	return ", ".join(near.map(func(q: Traffic.Car) -> String: return "a %s (%.1f m/s, %.1f m off)" % [q.kind, q.v, q.pos.distance_to(at)])) if not near.is_empty() else "nobody"
 
 
 func _use() -> InputEventKey:
