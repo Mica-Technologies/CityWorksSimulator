@@ -199,6 +199,7 @@ func _go() -> void:
 	await _turnout()
 	await _real()
 	_books()
+	await _on_top()
 	await _hostile()
 	await _flood()
 	_end()
@@ -988,6 +989,45 @@ func _books() -> void:
 	Party.host = true
 
 
+## Another player's truck that comes to stand right where the player is does not push them into the ground, and is
+## solid again once they are clear of it. Whoever is under the ground all the same is put back on it.
+func _on_top() -> void:
+	var p := g.player
+	var at := p.global_position
+	Party.who[7777] = {"name": "Mallory", "trade": "road"}
+	for q: Array in [[Vector3.ZERO, 0.0], [Vector3(0.7, 0, 0), 0.0], [Vector3(0, 0, 3.2), 0.0], [Vector3(0.4, 0, 1.0), 1.1]]:
+		var there := Transform3D(Basis(Vector3.UP, q[1]), at + q[0])
+		Party._take(7777, "pose", [at, 0.0, 0.0, false, true, there, "service", 0.0, false, []])
+		var low_ := 0.0
+		for i in 60:
+			await get_tree().physics_frame
+			low_ = maxf(low_, p.global_position.distance_to(at))
+		ok(low_ < 0.15, "a truck put down on the player, %s off, moves them %.2f m" % [q[0], low_])
+		var block: PhysicsBody3D = Party.mates[7777]._block
+		there.origin += Vector3(40, 0, 0)
+		Party._take(7777, "pose", [there.origin, 0.0, 0.0, false, true, there, "service", 0.0, false, []])
+		for i in 20:
+			await get_tree().physics_frame
+		ok(not block.get_rid() in p._through, "and it is solid to them again when it has gone")
+		for side: float in [1.0, -1.0]:
+			var from := Transform3D(p.global_basis, there.origin + there.basis.x * 2.0 * side + Vector3(0, 0.3, 0))
+			var step := there.basis.x * -0.05 * side
+			var gone := 0
+			while gone < 30 and not p.test_move(from.translated(step * gone), step):
+				gone += 1
+			ok(gone > 8 and gone < 18, "so that they walk into its side, %s off: after %.2f m" % [q[0], gone * 0.05])
+		p.global_position = at
+	for deep: float in [1.9, 12.0]:
+		p.global_position = at - Vector3(0, deep, 0)
+		p.velocity = Vector3.ZERO
+		await get_tree().create_timer(2.0).timeout
+		ok(absf(p.global_position.y - at.y) < 0.3, "a player %.0f m under the ground is put back on it: %.2f m off" % [deep, p.global_position.y - at.y])
+		p.global_position = at
+		p.velocity = Vector3.ZERO
+	Party._went(7777)
+	await get_tree().physics_frame
+
+
 ## Every kind of message, spoiled, both ways: to the host from a player, and to a player from the host. The city goes on
 ## through all of it.
 func _hostile() -> void:
@@ -1019,6 +1059,7 @@ func _hostile() -> void:
 	var worst := 0
 	var slow := ""
 	var where_ := g.player.global_position
+	var sunk := 0.0
 	for as_host: bool in [true, false]:
 		Party.host = as_host
 		if not as_host:
@@ -1048,13 +1089,17 @@ func _hostile() -> void:
 				slow = kind
 			if i % 25 == 0:
 				await get_tree().process_frame
-		await get_tree().create_timer(1.0).timeout
+				sunk = maxf(sunk, where_.y - g.player.global_position.y)
+		for i in 60:
+			await get_tree().physics_frame
+			sunk = maxf(sunk, where_.y - g.player.global_position.y)
 		var l := watch.since()
 		for e: String in l.slice(0, 12):
 			print("      ", e)
 		ok(l.is_empty(), "%d spoiled messages do %s no harm (%d kinds of error)" % [many, "the host" if as_host else "a player", l.size()])
 	print("  the slowest took %.1f ms, a %s" % [worst / 1000.0, slow])
 	ok(is_instance_valid(g) and Party.on and g.started and g.player.global_position.distance_to(where_) < 20.0, "and the game goes on")
+	ok(sunk < 0.3, "and the player never sinks into the ground: %.2f m" % sunk)
 	ok(Party._kept.keys().all(func(f: String) -> bool: return Till.trade_of(f) == "signal" or g.crews.has(Till.trade_of(f))), "nothing is written that is no career: %s" % [Party._kept.keys()])
 	Party.host = true
 	Party._went(7777)

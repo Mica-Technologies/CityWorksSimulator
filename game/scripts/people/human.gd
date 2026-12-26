@@ -14,7 +14,7 @@ var seed_ := 0                       # what the look was made from
 var role := ""
 var skel := Skeleton3D.new()
 var ready_ := false
-var _task := -1
+var _order: Order
 var _mesh: ArrayMesh
 var _at: Array[Vector3] = []
 var _phase := 0.0
@@ -51,13 +51,84 @@ func _ready() -> void:
 		_mesh = _build(look, _at)
 		_show()
 	else:
-		_task = WorkerThreadPool.add_task(func() -> void: _mesh = _build(look, _at))
+		_ask()
+
+
+func _enter_tree() -> void:
+	if is_node_ready() and not ready_ and _order == null:
+		_ask()                       # they were taken away before they were made
 
 
 func _exit_tree() -> void:
-	if _task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_task)
-		_task = -1
+	if _order:
+		_lock.lock()
+		_orders.erase(_order)
+		_lock.unlock()
+		_order = null
+
+
+# ---------------------------------------------------------------- made beside the game
+
+## One of them to make. It knows nothing of the node, which may be gone before it is done.
+class Order:
+	var look: Look
+	var at: Array[Vector3]
+	var mesh: ArrayMesh
+	var done := false                # read and written with the lock
+
+static var _lock := Mutex.new()
+static var _orders: Array[Order] = []
+static var _making := false          # a thread is at it
+static var _thread := -1
+static var alone := true             # there were never two at once: for the test
+static var _in := 0
+
+
+## One thread makes them all, one after the other: two that work out the same line for the first time at the same moment
+## can bring the engine down (see First). One takes some 20 ms, so forty who come at once are all there within a second.
+func _ask() -> void:
+	_order = Order.new()
+	_order.look = look
+	_order.at = _at
+	_lock.lock()
+	_orders.append(_order)
+	var start := not _making
+	_making = true
+	_lock.unlock()
+	if start:
+		if _thread >= 0:
+			WorkerThreadPool.wait_for_task_completion(_thread)      # it has nothing left to do
+		_thread = WorkerThreadPool.add_task(_make_all)
+
+
+static func _make_all() -> void:
+	while true:
+		_lock.lock()
+		if _orders.is_empty():
+			_making = false
+			_lock.unlock()
+			return
+		var o: Order = _orders.pop_front()
+		_in += 1
+		if _in > 1:
+			alone = false
+		_lock.unlock()
+		var m := _build(o.look, o.at)
+		_lock.lock()
+		_in -= 1
+		o.mesh = m
+		o.done = true
+		_lock.unlock()
+
+
+## Before the game goes: nobody else is made.
+static func settle() -> void:
+	_lock.lock()
+	_orders.clear()
+	_lock.unlock()
+	if _thread >= 0:
+		WorkerThreadPool.wait_for_task_completion(_thread)
+		_thread = -1
 
 
 func _show() -> void:
@@ -743,10 +814,14 @@ static func _strap(s: Skin_, _k: Look, pts: Array, col: Color) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
-		WorkerThreadPool.wait_for_task_completion(_task)
-		_task = -1
-		_show()
+	if _order:
+		_lock.lock()
+		var done := _order.done
+		_lock.unlock()
+		if done:
+			_mesh = _order.mesh
+			_order = null
+			_show()
 
 
 ## Turns a joint toward a pose: x forward and back, y round, z out to the side.

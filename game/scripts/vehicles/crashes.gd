@@ -536,6 +536,15 @@ func middle(e: Dictionary) -> Vector3:
 
 # ---------------------------------------------------------------- afterwards
 
+## The marks tires leave, in every step the cars slide: a slow picture would miss a short skid altogether.
+func _physics_process(_delta: float) -> void:
+	for e in events:
+		if not e.settled:
+			for w: Wreck in e.wrecks:
+				if is_instance_valid(w):
+					w.scrub(func(p: Vector3) -> float: return world.ground(p, p.y, p.y + 0.8))
+
+
 func _live(e: Dictionary, delta: float) -> void:
 	e.t += delta
 	var s: SignalSite = e.site
@@ -550,7 +559,6 @@ func _live(e: Dictionary, delta: float) -> void:
 				_struck(w, mid, (w.global_position - mid).normalized(), 3.2, null, e)
 	for w: Wreck in e.wrecks:
 		w._lamps()
-		w.scrub(func(p: Vector3) -> float: return world.ground(p, p.y, p.y + 0.8))
 		rest = rest and w.at_rest()
 	if not e.settled and (rest and e.t > 1.0 or e.t > 9.0):
 		e.settled = true

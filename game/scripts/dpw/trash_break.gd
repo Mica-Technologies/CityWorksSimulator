@@ -49,7 +49,7 @@ static func want(kind: String, seed_: int) -> void:
 	if _task.has(k) or _has(_parts, k):
 		return
 	Solid.material()
-	_task[k] = WorkerThreadPool.add_task(_make.bind(kind, posmod(seed_, 4), k))
+	_task[k] = WorkerThreadPool.add_task(First.of("trash", _make.bind(kind, posmod(seed_, 4), k)))
 
 
 static func parts(kind: String, seed_: int) -> Array:
@@ -723,7 +723,7 @@ static func pressed(name_: String, half: Vector3, face: int, more: int, n: int, 
 		if not _task.has(k) and not _has(_walls, k):
 			Solid.material()
 			TrashFx.waste()
-			_task[k] = WorkerThreadPool.add_task(_press.bind(k, half, face, more, n))
+			_task[k] = WorkerThreadPool.add_task(First.of("trash", _press.bind(k, half, face, more, n)))
 		return null
 	_finish(k)
 	if not _has(_walls, k):
