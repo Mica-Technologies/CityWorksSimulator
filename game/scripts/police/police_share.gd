@@ -142,11 +142,16 @@ func site_at(node: int) -> SignalSite:
 	return null
 
 
+## From ["edge", which, where the one end is, the other, how far before them cars stop].
+static func hand_post(t: Traffic, p: Array) -> HandPost:
+	return HandPost.make(t, p[1], p[2], p[3], p[4])
+
+
 func _make(p: Array) -> RefCounted:
 	if p.is_empty():
 		return null
 	if p[0] == "edge":
-		return HandPost.make(traffic, p[1], p[2], p[3], p[4])
+		return hand_post(traffic, p)
 	var s := site_at(p[1])
 	if s == null:
 		return null

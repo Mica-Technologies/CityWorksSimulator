@@ -286,8 +286,7 @@ func _set_the_scene() -> void:
 		post = HandPost.make(t, active.edge, s, s, Railway.STOP + 1.0)
 		active.info.alone = 60.0
 	elif active.kind == "flagger":
-		var g := _closure(t.net.edges[active.edge])
-		post = HandPost.make(t, active.edge, float(active.s) + IN + ZonePlan.start(g), float(active.s) + IN + ZonePlan.finish(g), ZonePlan.LINE)
+		post = PoliceShare.hand_post(t, _ends())
 		active.info.alone = 60.0
 	elif active.kind == "radar":
 		_stream = [4.5, _far_off(t, active.edge, active.at)]
@@ -557,6 +556,13 @@ const IN := -2.5                     # where their work begins, from the place o
 ## One lane for both directions, past a crew with their truck and the officer's car behind it.
 static func _closure(e: Dictionary) -> Dictionary:
 	return ZonePlan.shape("flag", e.cls, int(e.mph), false, 34.0, 0.0)
+
+
+## Where the lane they share begins and ends, and how far before it cars stop. Another computer that runs these streets is
+## told the same: with other lines there, whoever waits would count as being in the lane, and no turn would ever come.
+func _ends() -> Array:
+	var g := _closure(game.main.traffic.net.edges[active.edge])
+	return ["edge", active.edge, float(active.s) + IN + ZonePlan.start(g), float(active.s) + IN + ZonePlan.finish(g), ZonePlan.LINE]
 
 
 ## The lane is shared by the same rule as at every other work zone: the paddles say who may come, and nobody comes to it
@@ -1158,7 +1164,7 @@ func _told_of() -> Dictionary:
 		var s := _along_edge(game.main.traffic.net.edges[active.edge], active.at)
 		at = ["edge", active.edge, s, s, Railway.STOP + 1.0]
 	elif post:
-		at = ["edge", active.edge, float(active.s) - 22.0, float(active.s) + 22.0, 7.0]
+		at = _ends()
 	var near := far(active) < 200.0
 	return {"by": Party.me(), "post": at, "on": directing, "counts": not directing and active.kind == "letout" and bool(active.site.cab.sw.police_manual) and not active.info.over,
 		"says": Array(post.says) if post else [], "sees": [vest, bool(game.player._torch.visible), GameState.night > 0.35], "at": game.player.global_position.snapped(Vector3.ONE * 0.5) if directing else Vector3.ZERO,

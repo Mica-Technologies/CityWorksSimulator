@@ -236,6 +236,11 @@ func _police() -> void:
 			continue
 		var f := c._zone.flags
 		ok(c._zone.judged().ok, "%s: as the manual has it %s" % [name_, c._zone.judged().notes])
+		# With the streets run on another computer the cars stop at the same lines there. Farther in, they would be in the lane.
+		var there := PoliceShare.hand_post(game.main.traffic, c._told_of().post)
+		for i in 2:
+			var here_: float = c.post.ways[i].lanes.values()[0]
+			ok(absf(float(there.ways[i].lanes.values()[0]) - here_) < 1.0, "%s: they stop at the same line for the others in the company, end %d: %.1f and %.1f" % [name_, i, there.ways[i].lanes.values()[0], here_])
 		for i in 2:
 			ok(is_equal_approx(c.post.ways[i].lanes.values()[0], f.rules[i].hold), "%s: they stop where the paddle is, end %d" % [name_, i])
 			f.rules[i].rate = 7.0
