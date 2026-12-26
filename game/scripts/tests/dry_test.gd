@@ -49,6 +49,7 @@ func _ready() -> void:
 			await _station(k)
 		await _station_astray()
 		await _by_hand()
+		await _purple()
 	print("dry: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -408,6 +409,13 @@ func _by_hand() -> void:
 	w.set_process(true)
 	for k: String in ZoneValves.KINDS:
 		await WaterTest.new(self)._job(k)
+	# One strip where the two are apart, and one where they are not: the dice are thrown until they fall that way.
+	for crossed: bool in [false, true]:
+		var was := w._rng.state
+		while w.make("cross_check").info.crossed != crossed:
+			was = w._rng.state
+		w._rng.state = was
+		await WaterTest.new(self)._job("cross_check")
 	w.set_process(false)
 
 
@@ -459,3 +467,89 @@ func _station_astray() -> void:
 	ZoneValves._look(w)
 	ok(ZoneValves.proved(w), "then it counts")
 	w.give_up()
+
+
+# ---------------------------------------------------------------- reclaimed water
+
+func _purple() -> void:
+	var w := game.water
+	var net := w.net
+	ok(net.strips.size() >= 5, "there are strips with both kinds of water: %d" % net.strips.size())
+	var raw: Dictionary = game.main.world.net.water.purple
+	for m: Dictionary in raw.mains:
+		var of: Array = net.pipes.filter(func(p: Dictionary) -> bool: return p.e == m.e)
+		ok(of.size() == 1 and absf(float(of[0].o) - float(m.o)) >= 3.04, "%s: the purple main keeps 10 ft from the drinking water" % net.edges[int(m.e)].name)
+	ok("cross_check" in Incidents.NEVER.water and w.parts.has("pipe_caps"), "it is work nobody telephones about")
+	for crossed: bool in [false, true]:
+		var j := w.make("cross_check")
+		ok(j.has("spot") and Fit.unknown(j, "water", game).is_empty() and Fit._in_city(j, "water", game), "a check has a place, and another player's game takes it")
+		var wrong: Dictionary = j.duplicate(true)
+		wrong.info.strip = 999
+		ok(not Fit._in_city(wrong, "water", game), "but not at a strip that is not there")
+		j.info.crossed = crossed
+		w.take(j)
+		await _at(w)
+		var last := ""
+		for i in 60:
+			var id := _step_purple(w)
+			if id == "report" or id == last:
+				ok(id == "report", "crossed %s: stuck at %s" % [crossed, id])
+				break
+			last = id
+			# Put away and taken up again after every step.
+			var held: Dictionary = JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native(w.pack_job()))))
+			var was := [w.active.info.step.duplicate(), w.active.info.gates.duplicate()]
+			var call_ := w.as_taken
+			w.give_up()
+			w.take(game.keeper.unpack_job(w, call_))
+			await _at(w)
+			ok(w.unpack_job(held) and was == [w.active.info.step, w.active.info.gates], "it is as it was after %s" % id)
+		ok(w.ready_to_close() and w.active.info.step.has("cut") == crossed, "crossed %s: done: %s" % [crossed, w.checks()])
+		ok(not w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "and nothing in the right order costs")
+		w.give_up()
+	# What proves nothing: no hour, the other one off as well, or a cut with the water on.
+	var j := w.make("cross_check")
+	j.info.crossed = true
+	w.take(j)
+	await _at(w)
+	PurplePipe.turned(w, "qpurple", 0.0)
+	Kit.tool = "hands"
+	PurplePipe._tap(w, "purple")
+	Kit.tool = "meter"
+	PurplePipe._tap(w, "purple")
+	ok(not w.active.info.step.has("found") and not w.active.info.step.has("clear_purple"), "a reading at once proves nothing")
+	PurplePipe.turned(w, "qblue", 0.0)
+	Kit.tool = "hands"
+	PurplePipe._wait(w)
+	ok(not w.active.info.step.has("hour_purple"), "nor an hour with both of them off")
+	PurplePipe.turned(w, "qblue", 1.0)
+	PurplePipe._wait(w)
+	Kit.tool = "meter"
+	PurplePipe._tap(w, "purple")
+	ok(w.active.info.step.has("found") and not w.ready_to_close(), "an hour with one on finds it")
+	Kit.load_up("pipe_caps")
+	Kit.tool = "hands"
+	PurplePipe._cut(w)
+	ok(not w.active.info.step.has("cut") and w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "nobody cuts it with the water on")
+	w.give_up()
+
+
+func _step_purple(w: WaterTrade) -> String:
+	var c: WaterCoach = w.helper
+	c.on = true
+	c._job = w.active
+	c.refresh()
+	var id: String = c.step.get("id", "")
+	Kit.tool = {"turn": "keys", "gauge": "meter"}.get(c.step.act[0], "hands")
+	var k := id.get_slice("_", 1)
+	match c.step.act[0]:
+		"turn": PurplePipe.turned(w, "q" + (("blue" if id.begins_with("on_blue") else "purple") if id.begins_with("on_") else k), 1.0 if id.begins_with("on_") else 0.0)
+		"fetch": Kit.load_up(id.substr(4))
+		"gauge": PurplePipe._tap(w, "blue" if id == "on" else k)
+		"hold":
+			if id == "cut": PurplePipe._cut(w)
+			else: PurplePipe._flush(w)
+		"hands":
+			if id.begins_with("hour"): PurplePipe._wait(w)
+			else: PurplePipe._tap(w, k)
+	return id

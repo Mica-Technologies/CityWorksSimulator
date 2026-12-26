@@ -10,6 +10,7 @@ const NEAR := 34.0
 var net := WaterNet.new()
 var wet := WetHydrants.here()         # hydrants that stand full of water, where it never freezes
 var zoned := ZoneValves.here()        # more than one pressure zone, with stations between them
+var purple := PurplePipe.here()       # reclaimed water beside the drinking water
 var dir := {}                        # what is being turned -> +1 to open it, -1 to close it
 var diffuser := {}                   # hydrants with one on
 var _handles := {}                   # Usables at the valves and hydrants near the player
@@ -57,6 +58,8 @@ func _init() -> void:
 		WetHydrants.fit(self)
 	if zoned:
 		ZoneValves.fit(self)
+	if purple:
+		PurplePipe.fit(self)
 
 
 func _wire() -> void:
@@ -89,6 +92,8 @@ func kinds() -> Dictionary:
 		all.merge(WetHydrants.KINDS, true)
 	if zoned:
 		all.merge(ZoneValves.KINDS)
+	if purple:
+		all.merge(PurplePipe.KINDS)
 	return all
 
 
@@ -156,6 +161,9 @@ func _find_place(j: Dictionary) -> void:
 	if ZoneValves.KINDS.has(kind):
 		ZoneValves.find(self, j)
 		return
+	if kind == "cross_check":
+		PurplePipe.find(self, j)
+		return
 	for t in 400:
 		var p := _rng.randi() % net.pipes.size()
 		var q: Dictionary = net.pipes[p]
@@ -222,6 +230,7 @@ func _set_the_scene() -> void:
 		"hydrant_hit": net.broken[i.hyd[0]] = 1200.0
 		"hydrant_seat": net.hyd_open[i.hyd[0]] = 0.12
 		"prv_high", "prv_low": ZoneValves.scene(self)
+		"cross_check": PurplePipe.scene(self)
 
 
 func _clear_the_scene() -> void:
@@ -264,6 +273,7 @@ func _build() -> void:
 		"curb_shut", "meter_stuck": _service()
 		"sewer": _sewer()
 		"prv_high", "prv_low": ZoneValves.build(self)
+		"cross_check": PurplePipe.build(self)
 		"flow_test":
 			var ring := MeshInstance3D.new()
 			var m := TorusMesh.new()
@@ -852,6 +862,7 @@ func _work(delta: float) -> void:
 		"p":
 			now = active.info.gates[key.substr(1)]
 			turns = ZoneValves.FAST[key.substr(1)]
+		"q": now = active.info.gates[key.substr(1)]
 	var way: float = dir.get(key, 1.0 if key == "pscrew" else (-1.0 if now > 0.5 else 1.0))
 	dir[key] = way
 	var least := ZoneValves.least(key)
@@ -898,6 +909,7 @@ func _work(delta: float) -> void:
 				game.hud.toast("%s, 21 turns." % ("Closed" if to <= 0.0 else "Open"), "info")
 		"c": active.info.curb = to
 		"p": ZoneValves.turned(self, key, to)
+		"q": PurplePipe.turned(self, key, to)
 
 
 var _seat_t := 0.0
@@ -1123,6 +1135,7 @@ func checks() -> Array:
 		"curb_shut", "meter_stuck": return [["Water after the meter", s.has("good") and i.meter == "good" and i.curb > 0.98], ["Lid back on", s.has("shut") and not s.has("lid")]]
 		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and _proved()], ["Hydrants shut", _all_shut()]]
 		"prv_high", "prv_low": return ZoneValves.checks(self)
+		"cross_check": return PurplePipe.checks(self)
 		"rusty": return [["Water running clear", _clean()], ["Hydrants shut", _all_shut()]]
 		"flow_test": return [["Static pressure", _gauged(i.hyd[0], false)], ["Residual, with the next one running", _gauged(i.hyd[0], true)], ["The flow of the next one", active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and d[1][2] > 300.0)], ["Hydrants shut", _all_shut()], ["Top painted the right color", i.has("class")]]
 		"sewer": return [["Line running", s.has("clear")], ["Every cover back on", s.has("clear") and not s.has("open0") and not s.has("open1") and not s.has("open2")]]

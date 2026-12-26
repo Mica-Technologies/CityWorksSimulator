@@ -24,7 +24,7 @@ func run(part: String) -> void:
 			GameState.trade = "water"
 			await g.begin("practice")
 			var w := WaterTest.new(t)
-			for k: String in ["hydrant_hit", "hydrant_seat", "flow_test", "prv_high", "prv_low"]:
+			for k: String in ["hydrant_hit", "hydrant_seat", "flow_test", "prv_high", "prv_low", "cross_check"]:
 				if GameState.args.get("only", k) == k:
 					await w._job(k)
 		"dry_look":
@@ -127,6 +127,11 @@ func _water() -> void:
 	Kit.tool = "keys"
 	await _see("dry_vault_pilot", (w.things.gate_screw as Node3D).global_position, f * 1.5, 0.0)
 	w.give_up()
+	var s: Dictionary = net.strips[0]
+	f = Vector3(s.f[0], 0, s.f[1])
+	r = Vector3(-f.z, 0, f.x)
+	await _see("dry_purple", Vector3(s.p[0], s.p[1], s.p[2]), f * 3.6 - r * 1.2, 0.4)
+	await _see("dry_purple_near", Vector3(s.p[0], s.p[1], s.p[2]) - r * 0.6, f * 1.6, 0.6)
 
 
 ## A picture of a place from beside it, standing on whatever ground is there.

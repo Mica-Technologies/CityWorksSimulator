@@ -93,6 +93,7 @@ func _make() -> void:
 				_valve(v, false, false, "Its turn count shows it was left closed." if n.opening(v) <= 0.0 else "It's nearly shut. You can't tell until water runs.")
 			_gauge("after", h, t._all_open() and t._proved(), "Put the gauge on the hydrant again.")
 		"prv_high", "prv_low": ZoneValves.steps(self)
+		"cross_check": PurplePipe.steps(self)
 		"rusty":
 			_flush(i.hyd[0], t._clean(), "Fast water carries the rust out.")
 			_shut_hydrant(i.hyd[0], false)

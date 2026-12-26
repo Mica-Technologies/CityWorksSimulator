@@ -28,6 +28,7 @@ var broken := {}                     # hydrants knocked over -> gallons a minute
 var dirt := {}                       # pipe -> how brown its water is, 0 to 1
 var zones: Array = []                # {name, head: how high its water would stand}; none where one tower serves all
 var stations: Array = []             # {k: "prv" or "pump", p, f, n: node, a: main it takes from, b: main it feeds, s}
+var strips: Array = []               # {p, f, pipe, s}: where reclaimed water comes up beside the drinking water of `pipe`
 var valve_set := {}                  # station -> pressure behind it, as a share of what it is set for, where that is not 1
 var _at := {}                        # node -> pipes there
 var _hyds := {}                      # pipe -> hydrants on it
@@ -50,6 +51,7 @@ func setup(net: Dictionary) -> void:
 	edges = net.edges
 	zones = w.get("zones", [])
 	stations = w.get("stations", [])
+	strips = w.get("purple", {}).get("strips", [])
 	for s in stations.size():
 		_links.get_or_add(int(stations[s].n), []).append(s)
 	for i in pipes.size():

@@ -91,6 +91,11 @@ higher zone beside it gets a pump station. The build prints the mains and the pr
 The phone carrier hangs its antennas on the water tower. Beside a tank, `tools/world/cell_map.mjs` puts up a pole of its own
 for them, so the map has nothing to add; it needs a free lot of about 20 m within 700 m of the tank.
 
+`water: { reclaimed: ['Harrow Street'] }` lays a purple main under those streets (`tools/world/purple.mjs`): on the other
+side from the drinking water and at least 10 ft from it, with purple valve boxes. Streets too narrow for that are left out,
+and the build says how many. Along each stands a strip of planting with a sign, where the sprinklers have the one kind of
+water and a drinking fountain the other. The crew's check that the two don't meet is in `game/scripts/water/purple_pipe.gd`.
+
 The crews' shops and the public safety building are drawn by `node tools/plans/shops.mjs` and
 `node tools/plans/public.mjs`: rooms, doors and furniture go in, and walls, windows, alarms, sprinklers, exit signs
 and emergency lights come out. `node tools/plans/stores.mjs` draws the corner store and

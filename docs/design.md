@@ -285,7 +285,7 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.
 
-## Sources for buried lines, wet hydrants and pressure zones
+## Sources for buried lines, wet hydrants, pressure zones and purple pipe
 
 Facts and sizes only; no text or drawing was taken over.
 
@@ -312,6 +312,11 @@ Facts and sizes only; no text or drawing was taken over.
   and the [AWWA Pacific Northwest section's slides](https://pnws-awwa.org/wp-content/uploads/2024/06/Hands-On-With-Hydraulic-Control-Valves-Part-3-Troubleshooting.pdf).
   A torn diaphragm or a clogged strainer keeps the valve from closing; a pilot that can't let water out of the cover keeps it
   from opening. Turning the screw in raises the pressure, and the two gauges are read while it is set.
+- Reclaimed water: the two halves of the check, with at least an hour each, are in
+  [San Luis Obispo County's procedure](https://www.slocounty.ca.gov/departments/health-agency/public-health/environmental-health-services/forms-documents/reference-materials/drinking-water-protection-reference-documents/cross-connection-reference-materials/cross-connection-test-procedures).
+  Every four years, and "do not drink" signs: [San Diego County's manual](https://www.sandiegocounty.gov/content/dam/sdc/deh/lwqd/recycled%20water%20manual-all.pdf).
+  Purple pipe: California Health and Safety Code 116815. The 10 ft between the mains: [San Jose's notes](https://sanjoseca.gov/home/showpublisheddocument/107573/638373665858100000).
+  In the game one person does the check; there it takes a certified specialist. The pressures and the flushing afterwards are ours.
 - Not from a source: how far the pressure of a zone falls with one of its stations shut (`WaterNet.LOST_FEED`), the turns of
   the valves in a vault, and backing the pilot off before the water comes back.
 - Not from a source, but from general knowledge of the trade: looking into the middle cabinet first, pulling the far

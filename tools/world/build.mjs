@@ -15,6 +15,7 @@ import { drawLoops } from './loops.mjs';
 import { findYards, buildGrid, YARD } from './grid.mjs';
 import { buried, layLoops } from './ugrid.mjs';
 import { buildWater } from './water.mjs';
+import { layPurple } from './purple.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, HOUSES } from './prefabs.mjs';
@@ -1164,6 +1165,8 @@ for (const e of net.edges) {
 log('ground and woods');
 
 const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, chunkAt, isBridge, hydrants, manholes, KERB, HALF, log, MAP, spot: byWalk });
+const purple = layPurple({ MAP, net, pipes: water.pipes, width, onRoad, isBridge, spot: byWalk, put, log, solid: (p, y, w, h, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, w, Math.atan2(-f[0], -f[1])) });
+if (purple) water.purple = purple;
 
 // ================================================================ write it all
 fs.rmSync(OUT, { recursive: true, force: true });

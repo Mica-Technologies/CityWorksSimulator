@@ -10,5 +10,5 @@ export default {
 	id: 'testdry', name: 'Tarrowby Dry', about: 'The same blocks in a lower and an upper town, with buried lines and wet hydrants.',
 	power: { underground: ['suburb'], overhead: ['Marker Street', 'Third Avenue'], volts: 7200 },
 	hill: (x) => 60 + 30 * smooth(0, 400, x),
-	water: { hydrants: 'wet', zones: [{ name: 'Lower', upTo: 70 }, { name: 'Upper' }] },
+	water: { hydrants: 'wet', zones: [{ name: 'Lower', upTo: 70 }, { name: 'Upper' }], reclaimed: ['Harrow Street', 'Level Avenue', 'Seventh Avenue'] },
 };
