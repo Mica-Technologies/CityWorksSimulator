@@ -15,6 +15,9 @@ Nothing new to do in this one: it fixes trouble found in the first.
   and nudge a bus on from its stop
 - Drivers no longer pull out around a stopped vehicle at a corner while somebody is coming the other way. They used to meet
   nose to nose and wait for each other for good
+- A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
+  room to steer, or backs up a little, and then goes around you
+- Drivers no longer swing out over the middle of the street right in front of you to get around something
 - **Police traffic detail:** the ring where a skid began could lie over the curb or against a wall, where the measuring wheel
   couldn't get at it, and the call couldn't be finished. It's down the car's own lane now. Tire marks no longer have pieces
   missing when the game runs slowly
@@ -23,8 +26,6 @@ Nothing new to do in this one: it fixes trouble found in the first.
 
 ### Still wrong
 
-- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
-  and block the corner. Backing up a little should let the car go on
 - What the first pre-release says under [good to know](#good-to-know) still goes for this one
 
 ## First pre-release, on the way to 0.1.0
