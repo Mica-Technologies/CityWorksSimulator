@@ -8,6 +8,8 @@ extends Node3D
 const HALF_WIDE := 0.9
 ## Who could not stop any more at the yellow may be over the line this long after it: everybody has red then.
 const LATE := 1.0
+## No more signals than this on a large map.
+const MOST := 40
 
 var fails := 0
 var checks := 0
@@ -53,7 +55,10 @@ func _ready() -> void:
 	traffic.setup(world.net, signals)
 	traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	traffic.hour = 17.0
-	for s: SignalSite in signals.sites.filter(func(x: SignalSite) -> bool: return only == "" or x.d.name.contains(only)).slice(0, 12):
+	var sites := signals.sites.filter(func(x: SignalSite) -> bool: return only == "" or x.d.name.contains(only))
+	if sites.size() > MOST:
+		print("  only the first %d of %d signals" % [MOST, sites.size()])
+	for s: SignalSite in sites.slice(0, MOST):
 		_at(s, minutes)
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -79,7 +84,17 @@ func _at(s: SignalSite, minutes: float) -> void:
 	var turned := {"L": 0, "T": 0, "R": 0}
 	var stood := 0.0
 	var by := ""
+	# A crosswalk between two corners has a phase that only its button calls: somebody presses it every minute and a half.
+	var alone := -1 if s.d.approaches.any(func(a: Dictionary) -> bool: return int(a.phase) == 4) or not s.ctl.prog.ped_use[4] or s.approaches.size() > 2 else 4
+	var walks := 0
+	var walking := false
 	for i in int(minutes * 60.0 / Traffic.STEP):
+		if alone > 0:
+			if i % int(90.0 / Traffic.STEP) == 0:
+				s.ctl.ped_button[alone] = 1
+			var now: bool = s.ctl.ped[alone] == Controller.WALK
+			walks += int(now and not walking)
+			walking = now
 		if i % 2 == 0:
 			# Those further off that wake up are up to date at once, not when there is time: that would differ from run to run.
 			signals.finish()
@@ -132,7 +147,15 @@ func _at(s: SignalSite, minutes: float) -> void:
 	if quiet > 0:
 		print("    %d turn lanes or quiet lanes nobody took" % quiet)
 	print("  %s: %d left, %d straight on, %d right in %.0f minutes; the longest wait %.0f s (%s)" % [s.d.name, turned.L, turned.T, turned.R, minutes, stood, by])
-	check(turned.L > 0 and turned.T > 0 and turned.R > 0, "%s: cars go every way: %s" % [s.d.name, turned])
+	if alone > 0:
+		print("  %s: %d walks" % [s.d.name, walks])
+		check(walks >= int(minutes / 1.5) - 1, "%s: people get to walk: %d times" % [s.d.name, walks])
+	# At a crosswalk between two corners there is only straight on.
+	var ways: Dictionary = {}
+	for id: int in lanes:
+		for w: Dictionary in traffic.lane(id).next:
+			ways[w.mv] = true
+	check(ways.keys().all(func(mv: String) -> bool: return turned.get(mv, 1) > 0), "%s: cars go every way: %s" % [s.d.name, turned])
 	check(empty == 0, "%s: %d lanes that go straight on are never used" % [s.d.name, empty])
 	check(early == 0, "%s: %d turned left without a green arrow" % [s.d.name, early])
 	check(red == 0, "%s: %d went straight on at a red light" % [s.d.name, red])

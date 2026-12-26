@@ -159,5 +159,24 @@ median('a Keep Right sign that looks away', 'must', '2B.39', (t) => { const q = 
 median('a marker 8 in wide', 'must', '2C.70', (t) => { first(t, (q) => q.code === 'OM3-L').w = 0.2; });
 median('a marker 2 ft up', 'should', '2C.70', (t) => { first(t, (q) => q.code === 'OM3-L').up = 1.07; });
 
+// A track that only signs guard, a street through a wash and a signal between two corners.
+const guarded = () => {
+	const net = buildNetwork({ ...SW.makePlan(SW.seed), bikes: SW.bikes, pack: SW.pack }), taken = [], [one, two] = ['Berth One', 'Drayage Road'].map((name) => net.edges.find((e) => e.name === name));
+	const crossings = [one, two].map((e) => { const s = e.len * 0.6; return (e.rail = { e, s, p: e.path.at(s), passive: true }); }), dip = net.edges.find((e) => e.name === 'Yucca Flat Drive');
+	const waters = [{ how: 'dip', e: dip, s: dip.len * 0.4, w: { name: 'Test Wash', top: 32, half: 12 } }];
+	return { net, crossings, waters, signs: signs.plan({ net, crossings, waters, roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) }) };
+};
+const track = (what, level, rule, change) => { const t = guarded(); change(t); expect(what, signs.check(t).filter((f) => /^(8|2B.03|2C.34|3B.19|4D)/.test(f.rule)), level, rule); };
+expect('a good crossing without lights', signs.check(guarded()).filter((f) => f.level === 'must' || /^(8B|2C.34|4D|3B.19)/.test(f.rule)));
+track('an approach without its crossbuck', 'must', '8B.03', (t) => without(t, (q) => q.code === 'R15-1'));
+track('a crossbuck without YIELD', 'must', '8B.04', (t) => without(t, (q) => q.code === 'R1-2'));
+track('YIELD on a post of its own, away from the crossbuck', 'must', '8B.04', (t) => { const q = first(t, (k) => k.code === 'R1-2'); q.p = [q.p[0] + 9, q.p[1]]; });
+track('a crossbuck on the left', 'must', '8B.04', (t) => { first(t, (q) => q.code === 'R15-1').side *= -1; });
+track('YIELD for one lane before two', 'must', '2B.03', (t) => { first(t, (q) => q.code === 'R1-2 36').w = 30 * 0.0254; });
+track('a crossing without lights and without a warning', 'must', '8B.06', (t) => { t.crossings[0].signs = []; });
+track('a wash that nothing warns of', 'should', '2C.34', (t) => without(t, (q) => q.code === 'W8-18'));
+track('a yield line of small triangles', 'should', '3B.19', (t) => { t.line = { ...signs.LINE, yield: { base: 0.2, gap: 0.2 } }; });
+track('a crosswalk signal 200 ft from another', 'should', '4D.01', (t) => { const a = t.net.nodes.find((k) => k.crossing), b = t.net.nodes.find((k) => k.ctl === 'signal' && k !== a); a.p = [b.p[0] + 60, b.p[1]]; });
+
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

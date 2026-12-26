@@ -9,7 +9,7 @@ import { planDivided, checkDivided } from './divided.mjs';
 const FT = 0.3048, IN = 0.0254;
 
 /** Widths of the lines in metres (3A.04, 3B.19): every painter takes them from here. */
-export const LINE = { normal: 0.11, wide: 0.22, dash: [3.05, 12.2], dots: [0.91, 3.66], stop: 0.6, stopSign: 0.4, letters: 2.4 };
+export const LINE = { normal: 0.11, wide: 0.22, dash: [3.05, 12.2], dots: [0.91, 3.66], stop: 0.6, stopSign: 0.4, letters: 2.4, yield: { base: 0.45, gap: 0.22 } };
 
 /** Inches across and high, and how far up the middle hangs when its bottom has to be 7 ft up (2A.15). */
 const plate = (w, h, up) => ({ w: w * IN, h: h * IN, up });
@@ -18,6 +18,8 @@ export const SIGNS = {
 	'R2-1': plate(24, 30, 2.53), 'R2-1 36': plate(30, 36, 2.6),
 	'R3-11': plate(30, 42, 2.68), 'R3-12c': plate(30, 42, 2.68), 'R3-17': plate(24, 18, 2.4),
 	'R10-6a': plate(24, 30, 2.53), 'R3-7bP': plate(24, 12, 1.99), 'R10-11': plate(24, 30, 2.53), 'R10-22': plate(12, 18, 2.38), 'R10-40a': plate(12, 21, 2.85),
+	// At a crossing without lights: the crossbuck, and under it YIELD, larger where there are more lanes. A street that dips through a wash.
+	'R15-1': plate(48, 9, 3.62), 'R1-2': plate(30, 26, 2.5), 'R1-2 36': plate(36, 31, 2.55), 'W8-18': plate(36 * Math.SQRT2, 36 * Math.SQRT2, 2.82),
 	'W10-1': plate(36, 36, 2.72), 'W10-2': plate(36 * Math.SQRT2, 36 * Math.SQRT2, 2.82),
 	'R3-2': plate(24, 24, 2.45), 'R3-2 36': plate(36, 36, 2.6), 'R3-27': plate(24, 24, 2.45), 'R3-27 36': plate(36, 36, 2.6),
 	'R4-7': plate(24, 30, 2.53), 'R4-7c': plate(18, 30, 2.53), 'R6-1': plate(36, 12, 2.3), 'R6-1 48': plate(48, 18, 2.38),
@@ -28,7 +30,7 @@ export const SIGNS = {
 /** Table 2C-3, for a place where one may have to stop: feet of warning by speed. */
 export const AHEAD = { 20: 115, 25: 155, 30: 200, 35: 250, 40: 305, 45: 360, 50: 425, 55: 495 };
 /** From the middle of the track to the stop line, the gate, and the nearest rail. */
-export const TRACK = { stop: 7.7, gate: 4.8, rail: 0.72 };
+export const TRACK = { stop: 7.7, gate: 4.8, rail: 0.72, buck: 5.4 };
 /** The X and its letters on the pavement: half its length, and half that of the lines round it. */
 export const RXR = { x: 3, lines: 7.6 };
 
@@ -47,7 +49,7 @@ export const marked = (e, chance) => !(e.cls === 'local' || e.cls === 'alley' ||
  * Where each sign goes. `taken(p, r)` says whether a post stands there already, `keep(p)` takes the place.
  * Each is { code, e, s, side, p, f, y, up, w, h, off, text }, `f` the way its face looks, `up` its middle.
  */
-export function plan({ net, crossings, roadY, isBridge, taken, keep, KERB, log = () => {} }) {
+export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep, KERB, log = () => {} }) {
 	const signs = [];
 	/** Two feet clear of the kerb, one where the sidewalk begins at it; 12 ft from the lane where there is none. */
 	const offset = (e, s, side, w) => {
@@ -122,6 +124,16 @@ export function plan({ net, crossings, roadY, isBridge, taken, keep, KERB, log =
 			}
 		}
 	}
+	// Without lights or gates a crossbuck stands on the right on both sides of the track, with YIELD on the same post (8B.04).
+	for (const x of crossings) if (x.passive) for (const dir of [1, -1]) {
+		const code = x.e.sec.n > 1 ? 'R1-2 36' : 'R1-2', q = put('R15-1', x.e, x.s - dir * TRACK.buck, dir, -dir, { fixed: true, rail: x, buck: dir });
+		if (q) signs.push({ ...q, code, up: SIGNS[code].up, w: SIGNS[code].w, h: SIGNS[code].h, post: false });
+	}
+	// A street that goes down through a wash is under water when it rains in the hills (2C.34).
+	for (const x of waters) if (x.how === 'dip') for (const dir of [1, -1]) {
+		const from = x.w.top + AHEAD[x.e.sec.mph] * FT, room = (dir > 0 ? x.s : x.e.len - x.s) - 12;
+		put('W8-18', x.e, x.s - dir * Math.min(from, Math.max(room, x.w.half + 4)), dir, -dir, { flood: x });
+	}
 	const count = {};
 	for (const q of signs) count[q.code] = (count[q.code] || 0) + 1;
 	log(`signs: ${Object.entries(count).map(([k, v]) => `${v} ${k}`).join(', ')}`);
@@ -129,7 +141,7 @@ export function plan({ net, crossings, roadY, isBridge, taken, keep, KERB, log =
 }
 
 /** Everything the plan, the paint and the lettering put beside the streets, against the manual. */
-export function check({ net, crossings, signs, line = LINE, words = [], busLanes = [], unmarked = [], hung = [], pack = packOf() }) {
+export function check({ net, crossings, waters = [], signs, line = LINE, words = [], busLanes = [], unmarked = [], hung = [], pack = packOf() }) {
 	const out = [], at = (e) => `${e.name || 'a street'}${e.district ? ` (${e.district})` : ''}`;
 	const say = (level, rule, where, text) => out.push({ level, rule, text: `${where}: ${text}` });
 	const ft = (v) => (v / FT).toFixed(1);
@@ -197,11 +209,33 @@ export function check({ net, crossings, signs, line = LINE, words = [], busLanes
 			if (!m) say('must', '8C.02', w, 'no X and RR on the pavement');
 			else if (m.half < RXR.lines - 0.01) say('should', '8C.02', w, `the lines round the X are ${ft(m.half * 2)} ft apart in a short block`);
 		}
+		if (x.passive) for (const dir of [1, -1]) {
+			const mine = signs.filter((k) => k.rail === x && k.buck === dir), buck = mine.find((k) => k.code === 'R15-1'), give = mine.find((k) => k.code.startsWith('R1-2'));
+			if (!buck) { say('must', '8B.03', w, 'no crossbuck on an approach'); continue; }
+			if (buck.side !== dir) say('must', '8B.04', w, 'crossbuck not on the right');
+			if (!give || give.p !== buck.p) say('must', '8B.04', w, 'no YIELD sign on the post of the crossbuck');
+			else if (give.w < (x.e.sec.n > 1 ? 36 : 30) * IN - 1e-6) say('must', '2B.03', w, 'YIELD sign too small for its approach');
+			if (Math.abs(buck.s - x.s) < TRACK.rail + 1.5) say('should', '8B.03', w, 'crossbuck too near the track');
+		}
 		if (TRACK.stop - TRACK.rail < 15 * FT) say('should', '8C.03', w, 'stop line under 15 ft from the rail');
-		if (Math.abs(TRACK.stop - TRACK.gate - 8 * FT) > 0.65) say('should', '8C.03', w, 'stop line not about 8 ft before the gate');
+		if (!x.passive && Math.abs(TRACK.stop - TRACK.gate - 8 * FT) > 0.65) say('should', '8C.03', w, 'stop line not about 8 ft before the gate');
 	}
 
+	// ------------------------------------------------ signals for people in the middle of a block
+	for (const n of net.nodes) if (n.crossing && n.legs.length === 2) for (const o of net.nodes) {
+		if (o === n || (o.ctl !== 'signal' && !(o.ctl === 'stop' && o.legs.some((l) => l.stops)))) continue;
+		const far = Math.hypot(o.p[0] - n.p[0], o.p[1] - n.p[1]) / FT;
+		if (o.ctl === 'signal' ? far < 300 : far < 100) say('should', '4D.01', n.crossing, `a signal for people on foot ${far.toFixed(0)} ft from ${place(o)}`);
+	}
+
+	// ------------------------------------------------ washes
+	for (const x of waters) if (x.how === 'dip') for (const dir of [1, -1]) if (!signs.some((q) => q.flood === x && q.side === dir)) say('should', '2C.34', at(x.e), `nothing warns of water in ${x.w.name}`);
+
 	// ------------------------------------------------ lines and words
+	if (line.yield) {
+		const { base, gap } = line.yield;
+		if (base < 12 * IN - 1e-6 || base > 24 * IN + 1e-6 || gap < 3 * IN - 1e-6 || gap > 12 * IN + 1e-6) say('should', '3B.19', 'every street', 'the triangles of a yield line are not 12 to 24 in wide and 3 to 12 in apart');
+	}
 	if (line.normal < 4 * IN || line.normal > 6 * IN) say('must', '3A.04', 'every street', `normal lines ${(line.normal / IN).toFixed(1)} in wide`);
 	if (line.wide < line.normal * 2 - 1e-6) say('must', '3A.04', 'every street', 'wide lines under twice the normal ones');
 	if (line.dash[0] / line.dash[1] < 0.22 || line.dash[0] / line.dash[1] > 0.28) say('should', '3A.04', 'every street', 'broken lines are not one part line to three of gap');
