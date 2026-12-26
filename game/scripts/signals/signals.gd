@@ -214,6 +214,8 @@ func refresh(all := false) -> void:
 			if cabs.has(s.id):
 				cabs[s.id].queue_free()
 				cabs.erase(s.id)
+		if views.has(s.id) and not views[s.id].loose.is_empty():
+			views[s.id].set_down()
 
 
 ## Draws a site again after something on it has been changed.
