@@ -52,6 +52,7 @@ class Car:
 	var route := {}                 # lane -> which of its ways, for one that has been told how to go
 	var calls: Array = []           # stops of a bus on a route: [lane, metres along], the next one first
 	var grip := 1.0                 # of its tyres: less on snow and ice
+	var back := 0.0                 # how far it still means to back up, from nose to nose with somebody
 	var looked := false            # a bus that has stopped, looked and listened
 
 	func _init() -> void:
@@ -1106,7 +1107,9 @@ func _think(c: Car) -> void:
 			if still and not street and ahead > 0.0 and absf(across) < 0.95 + obstacle_r:
 				bump = minf(bump, ahead - obstacle_r - c.length * 0.5)
 			if ahead > 0.0 and off < 1.1 + obstacle_r:
-				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + (GAP - (3.0 if street else 4.5) if still else 0.0)
+				# In a junction it stops well short of a truck, a player's too, or it could not steer round it any more.
+				var short := (3.0 if street else 4.5) if still else (GAP if street or obstacle_r < 1.0 else 4.5)
+				var g := maxf(0.4, ahead - obstacle_r - c.length * 0.5) + GAP - short
 				if g < gap:
 					c.held = still
 					gap = g
@@ -1164,8 +1167,87 @@ func _think(c: Car) -> void:
 	hold *= hold
 	c.acc = clampf(c.a_max * (free - hold), -7.5 * maxf(c.grip, 0.3), c.a_max * maxf(c.grip, 0.4))
 	# Room was left to swing out. It takes a slow roll forward to do it.
+	if c.held and not street and c.stopped > 3.0 and bump < 3.0 and c.back <= 0.0:
+		_back_up(c, ROOM - bump)
 	if c.held and bump > 0.3 and by.x > gap + 1.0 and c.v < 1.2 and (absf(c.lat - c.dodge) > 0.1 or absf((_nose(c) - c.pos).dot(Vector3(-c.course.z, 0, c.course.x))) > 0.3) and (c.dodge != 0.0 or street and _in_the_way(c, stays, _mid(c)).is_empty()):
 		c.acc = maxf(c.acc, 0.8)
+
+
+const ROOM := 7.5                    # what a car needs in front of it to steer round something: its middle comes over long after its nose
+
+## Stopped with its nose right against something in a junction, a car cannot get round it, and whoever drives that may not get
+## by the car. It backs up a little, and so do those close behind it.
+func _back_up(c: Car, far: float) -> void:
+	var row: Array[Car] = [c]
+	var need: Array[float] = [far]
+	while row.size() < 5:
+		var last: Car = row[-1]
+		var tail := last.pos - last.dir * last.length * 0.5
+		var next: Car = null
+		var room := 99.0
+		for a: Car in cars:
+			if a in row or a.trouble > 0.0 or a.pos.distance_squared_to(tail) > 200.0 or a.dir.dot(last.dir) < 0.8:
+				continue
+			var to := a.pos + a.dir * a.length * 0.5 - tail
+			if absf(to.dot(Vector3(-last.dir.z, 0, last.dir.x))) < 1.9 and to.dot(last.dir) < 0.5 and -to.dot(last.dir) < room:
+				next = a
+				room = -to.dot(last.dir)
+		if next == null or room - 1.0 > need[-1]:
+			break
+		if next.v > 0.3:
+			return
+		row.append(next)
+		need.append(need[-1] - maxf(0.0, room - 1.0))
+	# The last one first: when that one cannot, nobody does.
+	for i in range(row.size() - 1, -1, -1):
+		if not _free_behind(row[i], row):
+			return
+	for i in row.size():
+		row[i].back = need[i]
+
+
+## Whether there is nothing close behind a car but those that back up with it.
+func _free_behind(c: Car, row: Array[Car]) -> bool:
+	var at := c.pos - c.dir * (c.length * 0.5 + 0.9)
+	for a: Car in cars:
+		if a not in row and a.pos.distance_squared_to(at) < 100.0:
+			var on := Geometry3D.get_closest_point_to_segment(at, a.pos - a.dir * a.length * 0.4, a.pos + a.dir * a.length * 0.4)
+			if on.distance_squared_to(at) < 3.6:
+				return false
+	for o: Array in obstacles:
+		if not (o.size() > 3 and o[3] == c) and (o[0] as Vector3).distance_to(at) < 1.1 + float(o[1]):
+			return false
+	return not riders.at(at, 2.2)
+
+
+## A step backwards, straight, as it stands. False when it is done or somebody has come up behind it.
+func _reverse(c: Car) -> bool:
+	var row: Array[Car] = []
+	for a: Car in cars:
+		if a.back > 0.0:
+			row.append(a)
+	if c.link.is_empty() and c.s < c.length or not _free_behind(c, row):
+		return false
+	var far := minf(STEP * 0.9, c.back)
+	var nose := _nose(c) - c.dir * far
+	c.back -= far
+	c.s -= far
+	for p: StringName in [&"pos", &"steer", &"rear"]:
+		c.set(p, c.get(p) - c.dir * far)
+	if c.s < 0.0:
+		# Back over the line, into the lane it came by.
+		var l := lane(c.lane)
+		c.link.cars.erase(c)
+		_on_node[c.link.node].erase(c)
+		c.link = {}
+		c.goes = false
+		c.s += l.length
+		l.cars.push_front(c)
+	_hold(c, nose)
+	c.v = 0.0
+	c.stopped = 0.0
+	c.placed = c.s
+	return true
 
 
 ## Whether the whole of a car stands far enough to the right to be passed: its tail comes over after its nose.
@@ -1396,6 +1478,8 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 		for e: Car in _on_node.get(_begins(o), []):
 			if e.link.to == o.id and e.link.length - e.s + float(q[1]) < _stops_in(e, mine.asked < Pass.ASK):
 				return no
+		if _player_on(o, float(q[1]), float(q[2])):
+			return no
 	mine.a = minf(mine.a, a)
 	mine.b = maxf(mine.b, b)
 	for q: Array in over:
@@ -1406,6 +1490,22 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 	if c not in mine.cars:
 		mine.cars.append(c)
 	return true
+
+
+## Whether a player drives in this part of a lane, or comes up to it too fast to stop with ease.
+func _player_on(o: Lane, a: float, b: float) -> bool:
+	for i in range(0, driven.size(), 3):
+		var at := driven[i]
+		var v := driven[i + 1].length()
+		var half := driven[i + 2].length()
+		var here: Array = along(o.pts, o.cum, FlagZone.along(o, at))
+		var to: Vector3 = at - here[0]
+		if driven[i + 2].dot(here[1]) < half * 0.7 or absf(to.y) > 4.0 or absf(to.dot(Vector3(-here[1].z, 0, here[1].x))) > 2.5:
+			continue
+		var s := FlagZone.along(o, at) + to.dot(here[1])
+		if s - half < b and s + half + v * v / 5.0 + v * 3.0 + 3.0 > a:
+			return true
+	return false
 
 
 ## The junction a lane comes out of.
@@ -1931,6 +2031,10 @@ func _cross(a: Dictionary, b: Dictionary, wide := false) -> bool:
 func _move(c: Car, index: int) -> void:
 	c.old_pos = c.pos
 	c.old_dir = c.dir
+	if c.back > 0.0:
+		if _reverse(c):
+			return
+		c.back = 0.0
 	c.v = maxf(0.0, c.v + c.acc * STEP)
 	# A police car easing up to a wreck gets ever slower and never quite stops: a crawl counts.
 	# So does one in a queue that closes the last inch: it stands, and how long it has is what lets it go at last.
