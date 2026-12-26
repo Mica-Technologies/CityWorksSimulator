@@ -464,8 +464,8 @@ export default {
 	},
 	voice: '', climate: { low: 66, high: 101 }, middle: [-1800, 1700],
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
-	// No snow and no metro. MARK: 'sweep' (flood and sweep) goes in here when its trade is in the game.
-	trades: ['signal', 'fire', 'power', 'water', 'paving', 'sanitation', 'bus', 'road', 'tow', 'radio', 'cell', 'dispatch', 'engine', 'medic', 'police', 'zone'],
+	// No snow and no metro.
+	trades: ['signal', 'fire', 'power', 'water', 'paving', 'sanitation', 'bus', 'road', 'sweep', 'tow', 'radio', 'cell', 'dispatch', 'engine', 'medic', 'police', 'zone'],
 	agency: {
 		state: 'State Highway Department', city: 'City of Mesa Quieta', hospital: 'Tinaja General',
 		power: 'Calderita Power', paving: 'Slatewren Paving', tow: 'Burrowgate Towing', cell: 'Palefinch Wireless', fire: 'Emberlatch Life Safety', radio: 'Skywicket Radio Works', bus: 'Tumblewheel Transit',
@@ -474,7 +474,7 @@ export default {
 	units: {
 		'Unit 12': '', 'Unit 14': '', 'Unit 17': '', 'Unit 21': '', 'Unit 23': '', 'Unit 31': '',
 		'Engine 1': 'headquarters', 'Engine 2': 'station_2', 'Engine 3': 'station_3', 'Engine 4': 'station_4', 'Engine 5': 'station_5', 'Engine 6': 'station_6', 'Ladder 2': 'headquarters', 'Ladder 3': 'station_3',
-		'Signal 1': 'signals', 'Signal 2': 'signals', 'Line 5': 'power', 'Line 7': 'power', 'Water 1': 'water', 'Water 2': 'water', 'Road 1': 'dpw', 'Road 2': 'dpw', 'Paving 1': 'paving', 'Sanitation 1': 'dpw', 'Sanitation 2': 'dpw',
+		'Signal 1': 'signals', 'Signal 2': 'signals', 'Line 5': 'power', 'Line 7': 'power', 'Water 1': 'water', 'Water 2': 'water', 'Road 1': 'dpw', 'Road 2': 'dpw', 'Paving 1': 'paving', 'Sanitation 1': 'dpw', 'Sanitation 2': 'dpw', 'Sweeper 1': 'dpw', 'Sweeper 2': 'dpw',
 		'Radio 1': 'headquarters', 'Cell 1': 'cell', 'Cell 2': 'cell', 'Tow 1': 'tow', 'Tow 2': 'tow', 'Safety 1': 'life', 'Safety 2': 'life', 'Medic 1': 'station_4', 'Medic 2': 'hospital', 'Medic 3': 'station_3',
 	},
 	// Carts in the alleys of the old city, a third one for yard waste, and dumpsters behind the shops.

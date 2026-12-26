@@ -6,11 +6,21 @@ import { hash2, add, mul, dist, right, clamp, lerp } from './util.mjs';
 const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 const SIZE = { main: 16, major: 12, core: 12, minor: 10, industrial: 12, collector: 8, side: 8, local: 6 };
 
+/** `water.trunk` of a map: streets that keep their main out in the country, where others have none, so that a town and what
+ * feeds it are joined. Only the stretches that lead from one main to another: none ends in the desert. */
+function trunks(MAP, net) {
+	const names = MAP?.water?.trunk || [], on = new Set(net.edges.filter((e) => e.rural && names.includes(e.name)).map((e) => e.id));
+	const wet = (id) => { const e = net.edges[id]; return on.has(id) || e.cls !== 'ramp' && e.cls !== 'alley' && !e.rural && e.len >= 12; };
+	const loose = (n, id) => !net.nodes[n].legs.some((l) => l.e.id !== id && wet(l.e.id));
+	for (let more = true; more;) { more = false; for (const id of on) { const e = net.edges[id]; if (loose(e.a, id) || loose(e.b, id)) { on.delete(id); more = true; } } }
+	return on;
+}
+
 export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, chunkAt, isBridge, hydrants, manholes, KERB, HALF, log, MAP, spot }) {
-	const pipes = [], valves = [], hyds = [], covers = [], of = new Map();
+	const pipes = [], valves = [], hyds = [], covers = [], of = new Map(), long = trunks(MAP, net);
 	for (const e of net.edges) {
-		if (e.cls === 'ramp' || e.cls === 'alley' || e.rural || e.len < 12) continue;
-		const old = hash2(e.id, 3, 7), d = SIZE[e.cls] || 8, i = pipes.length;
+		if (e.cls === 'ramp' || e.cls === 'alley' || e.rural && !long.has(e.id) || e.len < 12) continue;
+		const old = hash2(e.id, 3, 7), d = long.has(e.id) ? SIZE.main : SIZE[e.cls] || 8, i = pipes.length;
 		const o = Math.min(1.1, width(e, e.len / 2, 1) * 0.4), a = (e.ends[0].xw ? e.ends[0].xw[1] : e.ends[0].cut || 0) + 1.6, b = e.len - (e.ends[1].xw ? e.ends[1].xw[1] : e.ends[1].cut || 0) - 1.6;
 		// Cast iron from before the war, asbestos cement after it, ductile iron since.
 		pipes.push({ e: e.id, a: e.a, b: e.b, d, m: old < 0.45 ? 'cast iron' : old < 0.6 ? 'asbestos cement' : 'ductile iron', yr: Math.round(old < 0.45 ? 1890 + old * 100 : old < 0.6 ? 1948 + (old - 0.45) * 130 : 1972 + (old - 0.6) * 110), o: r2(o), lo: r2(a), hi: r2(b), v: [-1, -1] });
@@ -43,7 +53,7 @@ export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, 
 	};
 	for (const h of hydrants) add1(h.e, h.s, h.side, h.p, h.y, h.f);
 	for (const e of net.edges) {
-		if (!of.has(e.id) || e.len < 45) continue;
+		if (!of.has(e.id) || e.len < 45 || long.has(e.id)) continue;
 		const P = pipes[of.get(e.id)], n = Math.max(1, Math.round(e.len / 140));
 		for (let k = 0; k < n; k++) for (const t of [0, 7, -7, 13]) {
 			const s = lerp(P.lo, P.hi, (k + 0.5) / n) + t, side = hash2(e.id, k, 5) < 0.5 ? 1 : -1, w = width(e, s, side) + 0.75;
@@ -57,7 +67,7 @@ export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, 
 	}
 	for (const m of manholes) if (of.has(m.e.id)) covers.push([...m.q.map(r2), of.get(m.e.id), r2(m.s)]);
 	// Where a map has pressure zones, a wide tank on the ground of the highest one stands in for the tower.
-	const sorted = zoned(MAP) ? sortZones(MAP, net, pipes, (e) => roadY(e.path.at(e.len / 2))) : null, R = sorted ? 15 : 9;
+	const sorted = zoned(MAP) ? sortZones(MAP, net, pipes, (e) => roadY(e.path.at(e.len / 2)), (e) => long.has(e.id)) : null, R = sorted ? 15 : 9;
 	// The tower: high ground, room for its legs, near a main.
 	let best = null;
 	for (const e of net.edges) {
