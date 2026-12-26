@@ -417,13 +417,16 @@ func _words() -> void:
 	var pl := TrashModels.places(p)
 	var number: String = {"rearhog": "314", "sidekick": "327", "overlord": "341", "packmule": "209"}[kind]
 	var by: Array = (p.name as String).split(" ")
+	# The older cab with a hood has a door only as long as itself.
+	var low: bool = p.cab == "low"
+	Fleet.wear(self, float(pl.w) + 0.004, float(pl.belt) - (0.64 if low else 0.55), float(pl.front) + (0.98 if low else 0.56), 1.70 if low else 0.92, 0.0 if low else -0.20)
 	for e: float in [-1.0, 1.0]:
 		var turn := PI / 2.0 * e
 		_word(self, "CITY OF " + Maps.city().to_upper(), Vector3(e * w, y + 0.42, mid), turn, 0.20, ink)
 		_word(self, "SOLID WASTE", Vector3(e * w, y + 0.12, mid), turn, 0.15, ink)
 		_word(self, (by[0] as String).to_upper(), Vector3(e * w, float(p.floor) + 0.38, float(p.body[1]) - 0.75), turn, 0.11, ink, 2)
 		_word(self, " ".join(by.slice(1)), Vector3(e * w, float(p.floor) + 0.22, float(p.body[1]) - 0.75), turn, 0.075, ink, 2)
-		_word(self, number, Vector3(e * (float(pl.w) + 0.006), float(pl.belt) - 0.22, float(pl.front) + 0.45), turn, 0.13, Color(0.08, 0.10, 0.12))
+		_word(self, number, Vector3(e * (float(pl.w) + 0.006), float(pl.belt) - 0.22, float(pl.front) + (0.45 if low else 0.84)), turn, 0.13, Color(0.08, 0.10, 0.12), 1)
 	var f: float = pl.front
 	if p.cab == "low":
 		_word(self, "HOLLENROOK", Vector3(0, 1.555, f - 0.020), PI, 0.075, Color(0.10, 0.10, 0.11), 2)

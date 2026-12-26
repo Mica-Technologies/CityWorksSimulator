@@ -4,7 +4,7 @@ extends RefCounted
 ## wheel arches cut into it and a glasshouse on top. Nose along -Z, wheels on y = 0. The paint takes
 ## the colour of the instance it is drawn as; everything else has its own.
 
-const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2, "ambulance": 7.2, "tow": 9.4}
+const LENGTH := {"sedan": 4.75, "suv": 4.7, "pickup": 5.6, "van": 5.6, "bucket": 7.6, "crew": 5.9, "service": 5.95, "bus": 11.8, "truck": 8.4, "police": 4.85, "engine": 9.8, "ladder": 12.2, "ambulance": 7.2, "tow": 9.4}
 ## Whites, blacks and greys are most of what is on the road.
 const PAINT := [Color(0.72, 0.72, 0.7), Color(0.78, 0.78, 0.76), Color(0.7, 0.7, 0.69), Color(0.018, 0.018, 0.021), Color(0.022, 0.023, 0.026), Color(0.014, 0.014, 0.016), Color(0.12, 0.125, 0.13), Color(0.07, 0.075, 0.08), Color(0.17, 0.175, 0.18), Color(0.4, 0.41, 0.42), Color(0.46, 0.47, 0.48), Color(0.2, 0.012, 0.014), Color(0.13, 0.01, 0.012), Color(0.018, 0.04, 0.115), Color(0.03, 0.075, 0.17), Color(0.014, 0.034, 0.024), Color(0.25, 0.21, 0.155), Color(0.1, 0.045, 0.022)]
 
@@ -48,6 +48,7 @@ static func mat(key: String) -> Material:
 		"yellow": m.albedo_color = Color(0.92, 0.60, 0.05); m.roughness = 0.4
 		"engine_red": m.albedo_color = Color(0.50, 0.018, 0.022); m.roughness = 0.24; m.clearcoat_enabled = true; m.clearcoat_roughness = 0.1
 		"hose_white": m.albedo_color = Color(0.74, 0.71, 0.60); m.roughness = 0.95
+		"livery": m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = false; m.roughness = 0.38
 		"cloth": m.albedo_color = Color(0.09, 0.095, 0.10); m.roughness = 0.95
 	_mats[key] = m
 	return m
@@ -55,9 +56,11 @@ static func mat(key: String) -> Material:
 
 static func mesh(kind: String) -> ArrayMesh:
 	if not _meshes.has(kind):
+		if Fleet.has(kind):
+			_meshes[kind] = Fleet.mesh(kind)
+			return _meshes[kind]
 		var kit := {}
 		match kind:
-			"bucket": Coachwork.bucket(kit)
 			"service": _service(kit)
 			"bus": Coachwork.bus(kit)
 			"truck": Coachwork.box_truck(kit)
@@ -90,6 +93,8 @@ static func whole(kind: String) -> ArrayMesh:
 	if not _whole.has(kind):
 		var v := PackedVector3Array()
 		for q: Array in surfaces(kind):
+			if q[0] == "livery":
+				continue             # flat on the rest
 			var at: PackedVector3Array = q[1][Mesh.ARRAY_VERTEX]
 			if q[1][Mesh.ARRAY_INDEX] == null:
 				v.append_array(at)
@@ -530,7 +535,7 @@ static func _face(kit: Dictionary, p: Dictionary, rings: Array) -> void:
 	var belt := _curve(p.belt, float(p.screen[0]) + 0.40)
 	for s: float in [-1.0, 1.0]:
 		var at := Vector3(s * (float(p.w) + 0.065), belt + 0.07, float(p.screen[0]) + 0.42)
-		block(kit, "paint", at - Vector3(0.085, 0.065, 0.055), at + Vector3(0.085, 0.065, 0.04), 0.03, 0.0, 0.02)
+		block(kit, p.get("mirrors", "paint"), at - Vector3(0.085, 0.065, 0.055), at + Vector3(0.085, 0.065, 0.04), 0.03, 0.0, 0.02)
 		block(kit, "glass", at + Vector3(-0.07, -0.05, 0.04), at + Vector3(0.07, 0.05, 0.046))
 		block(kit, "trim", at + Vector3(-s * 0.13 - 0.05, -0.075, -0.03), at + Vector3(-s * 0.13 + 0.05, -0.045, 0.03))
 		# Wipers, asleep at the foot of the windscreen.
@@ -538,11 +543,13 @@ static func _face(kit: Dictionary, p: Dictionary, rings: Array) -> void:
 		block(kit, "trim", Vector3(s * 0.34 - 0.27, belt + 0.035, z), Vector3(s * 0.34 + 0.27, belt + 0.052, z + 0.025))
 
 
-## The shapes of the bodies, by kind. "truck_cab" is the cab the bucket truck and the ambulance share.
+## The shapes of the bodies, by kind. "truck_cab" is the ambulance's, "fleet_cab" the bucket truck's.
 static func shape(kind: String) -> Dictionary:
 	var l: float = LENGTH.get(kind, 0.0) / 2.0
 	var p := {}
 	match kind:
+		"fleet_cab": return Fleet.shape(false)
+		"crew": return Fleet.shape(true)
 		"truck_cab":
 			p = {"l": 1.45, "w": 1.04, "sill": 0.44, "r": 0.42, "axles": [-0.35], "lean": 0.12, "taper": 0.10, "solid": true, "cab": true,
 				"belt": [[-1.45, 1.06], [-1.32, 1.17], [-0.50, 1.32], [1.45, 1.36]],

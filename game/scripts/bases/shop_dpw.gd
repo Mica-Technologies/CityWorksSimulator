@@ -71,6 +71,6 @@ func fit(s: Stage) -> void:
 		s.stand("jersey:3.0", 27.0 + i * 3.1, 25.0, 0.0, Vector3(3.0, 0.8, 0.6))
 	s.stand("sweeper_broom", 28.0, 21.6, 200.0, Vector3(1.6, 0.9, 1.4))
 	s.stand("dump_truck:yard_orange", 24.6, 19.4, 180.0, Vector3(2.6, 2.7, 7.5))
-	s.stand("vehicle:pickup:#d8742a", 28.6, 4.2, 180.0, Vector3(2.0, 1.7, 5.6))
+	s.stand("vehicle:crew:#ebebe9", 28.6, 4.2, 180.0, Vector3(2.0, 2.0, 5.9))
 	for q: float in [40.4, 45.6]:
 		s.stand("bollard", q, 25.3, 0.0, Vector3(0.2, 1.05, 0.2))

@@ -389,10 +389,10 @@ func _word(text: String, at: Vector3, turn: float, high: float, col := Color(0.9
 func _words() -> void:
 	var pl := TrashModels.places(P)
 	var ink := Color(0.10, 0.12, 0.14)
+	Fleet.wear(self, 1.027, 1.0, float(pl.front) + 0.56, 0.92, -0.20)
 	for e: float in [-1.0, 1.0]:
-		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
-		_word("HIGHWAY DIVISION", Vector3(e * 1.028, 1.30, float(pl.front) + 0.56), PI / 2.0 * e, 0.048, ink)
-		_word(str(number), Vector3(e * 1.028, 1.10, float(pl.front) + 0.56), PI / 2.0 * e, 0.12, ink)
+		_word(str(number), Vector3(e * 1.028, 1.32, float(pl.front) + 0.82), PI / 2.0 * e, 0.12, ink, 1)
+		_word("STREETS", Vector3(e * 1.028, 1.20, float(pl.front) + 0.82), PI / 2.0 * e, 0.036, ink, 1)
 	_word("DRUMHOLLIN  RoadHand", Vector3(0.94, 1.62, 2.45), PI / 2.0, 0.075, Color(0.96, 0.95, 0.92), 2)
 	_word("KEEP BACK 200 FEET", Vector3(0, 0.735, 3.104), 0.0, 0.055)
 

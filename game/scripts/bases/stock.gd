@@ -1001,29 +1001,10 @@ static func _vehicle(k: StockKit, a: PackedStringArray) -> void:
 	k.vehicle(word(a, 1, "sedan"), c)
 
 
-## A second bucket truck, its boom laid along its back.
-static func _bucket_truck(k: StockKit, _a: PackedStringArray) -> void:
-	k.vehicle("bucket", Color(0.86, 0.86, 0.84))
-	var t := v3(0, 2.02, -0.10)
-	k.turn("yard_white", v3(0, 1.80, -0.10), [[0.0, 0.0], [0.30, 0.0], [0.30, 0.12], [0.22, 0.20], [0.0, 0.20]], 18)
-	for s: float in [-1.0, 1.0]:
-		k.box("v:white", v3(s * 0.17 - 0.02, 1.98, -0.32), v3(s * 0.17 + 0.02, 2.38, 0.14), 0.01)
-	k.bar("v:white", v3(0, 2.26, -0.35), v3(0, 2.30, 3.30), 0.20, 0.24)
-	k.rod("dark", v3(0.0, 2.05, 0.1), v3(0, 2.20, 1.3), 0.045, 10)
-	k.rod("worn", v3(0.0, 2.17, 1.1), v3(0, 2.24, 1.9), 0.026, 8)
-	k.rod("v:white", v3(-0.26, 2.30, 3.22), v3(0.14, 2.30, 3.22), 0.15, 14)
-	k.bar("v:white", v3(-0.24, 2.36, 3.30), v3(-0.24, 2.52, -1.7), 0.16, 0.18)
-	k.bar("hw:face", v3(-0.24, 2.44, 1.0), v3(-0.24, 2.525, -1.75), 0.13, 0.15)
-	# The bucket, over the cab.
-	k.box("v:white", v3(-0.60, 1.0 + 1.42, -2.62), v3(0.06, 1.0 + 2.42, -1.86), 0.05)
-	k.box("dark", v3(-0.56, 3.40, -2.58), v3(0.02, 3.425, -1.90), 0.03)
-	k.box("dark", v3(-0.34, 2.40, -1.88), v3(-0.14, 2.75, -1.74), 0.01)
-	k.lathe("cone", v3(0.45, 0.70, 3.86), v3(0.45, 1.5, 3.86), [[0.15, 0.0], [0.03, 0.66], [0.0, 0.67]], 12)
-	for s: float in [-1.0, 1.0]:
-		var keep := k.at
-		k.at = k.at * Transform3D(Basis(Vector3.UP, -s * PI / 2), v3(s * 1.178, 1.52, 1.1))
-		k.text("ink", "TRAFFIC SIGNALS", 0.13, v3(0, 0, 0), 2.6)
-		k.at = keep
+## A bucket truck in its bay, its boom at rest. "bucket_truck:power": the power company's.
+static func _bucket_truck(k: StockKit, a: PackedStringArray) -> void:
+	var kind := "bucket:plain" if word(a, 1, "") == "power" else "bucket"
+	k.vehicle(kind, Fleet.colour(kind).linear_to_srgb())
 
 
 # ---------------------------------------------------------------- the fire department
