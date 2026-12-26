@@ -2,10 +2,36 @@
 
 What changed for players, newest first.
 
+## Second pre-release, on the way to 0.1.0
+
+Nothing new to do in this one: it fixes trouble found in the first.
+
+### Fixed
+
+- The game could crash while the city was loading. That was rare, and should be much rarer now, but it can still happen
+- When you play together and somebody's truck stops on top of you while you're on foot, it no longer shoves you into the
+  street. If you ever fall through the ground, you're put back on it
+- Your truck, bus or bicycle stays where you left it when a car touches it. Before, a car squeezing past could push it along,
+  and nudge a bus on from its stop
+- Drivers no longer pull out around a stopped vehicle at a corner while somebody is coming the other way. They used to meet
+  nose to nose and wait for each other for good
+- **Police traffic detail:** the ring where a skid began could lie over the curb or against a wall, where the measuring wheel
+  couldn't get at it, and the call couldn't be finished. It's down the car's own lane now. Tire marks no longer have pieces
+  missing when the game runs slowly
+
+### Still wrong
+
+- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
+  and block the corner. Backing up a little should let the car go on
+- At some signals, the wireless sensors in the road and the pull boxes can lie under the pavement, where you can't get at them
+- What the first pre-release says under [good to know](#good-to-know) still goes for this one
+
 ## First pre-release, on the way to 0.1.0
 
-The first version anybody can install: get it from the [releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases). Expect rough edges: [where things stand](docs/roadmap.md) lists the known ones. Please
-don't get too attached to your career, although a newer version is meant to keep it.
+The first version anybody could install, from the
+[releases page](https://github.com/Mica-Technologies/CityWorksSimulator/releases). Expect rough edges:
+[where things stand](docs/roadmap.md) lists the known ones. Please don't get too attached to your career, although a newer
+version is meant to keep it.
 
 ### The city
 
@@ -66,6 +92,7 @@ don't get too attached to your career, although a newer version is meant to keep
 - Leave a call half done and you pick it up where you left it, in nearly every trade. The firefighter's calls start over, and
   the dispatcher comes back to a quiet desk. When you play together, only the host picks theirs up halfway
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car
-- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose and block the corner. Backing up a little should let the car go on
+- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
+  and block the corner. Backing up a little should let the car go on
 - The Mac version is made for Intel Macs too, but it hasn't been tried on one
 - It hasn't been tried on a computer with 8 GB of memory, and may be too much for one
