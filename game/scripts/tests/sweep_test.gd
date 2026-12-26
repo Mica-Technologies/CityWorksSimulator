@@ -28,6 +28,7 @@ func _ready() -> void:
 	_dirt()
 	_brooms()
 	_line()
+	_racks()
 	_plans()
 	_shift()
 	_kept()
@@ -187,6 +188,19 @@ func _line() -> void:
 func _home() -> Vector2:
 	var yard: Dictionary = net.premises.filter(func(p: Dictionary) -> bool: return p.id == "dpw")[0]
 	return Vector2(yard.origin[0], yard.origin[2])
+
+
+## Whoever stands beside the truck, on the street or up on a curb, points at each tool without another one in the way.
+func _racks() -> void:
+	for k: String in StormWork.RACK:
+		var at: Vector3 = StormWork.RACK[k][0]
+		for eye: float in [1.3, 1.5, 1.7, 1.9]:
+			for off: float in [-0.6, 0.0, 0.6]:
+				var from := Vector3(2.5, eye, at.z + off)
+				for o: String in StormWork.RACK:
+					if o != k:
+						var big: Vector3 = StormWork.RACK[o][1]
+						check(AABB(StormWork.RACK[o][0] - big / 2.0, big).intersects_segment(from, at) == null, "the %s is not behind the %s for an eye at %.1f m" % [k, o, eye])
 
 
 func _plans() -> void:

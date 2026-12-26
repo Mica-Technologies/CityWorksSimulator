@@ -310,7 +310,7 @@ func leave(id: String) -> void:
 		back += 1
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
-		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck", "in the car", "Pump off"].any(func(q: String) -> bool: return q in now[i][0]))
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck", "on the sweeper", "in the car", "Pump off"].any(func(q: String) -> bool: return q in now[i][0]))
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]

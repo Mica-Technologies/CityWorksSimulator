@@ -15,7 +15,7 @@ const FALLS := 12.0                 # seconds for a puddle to run off
 const DRAINS := 30.0                # and for a street
 const DEEP := 0.26                  # how high it stands over the middle of the road where that is lowest
 const LONGEST := 22.0               # as far as it reaches, up either way
-const RACK := {"rake": [Vector3(1.225, 1.36, 1.45), Vector3(0.20, 0.26, 1.7), "Rake"], "hose": [Vector3(1.05, 1.52, -0.26), Vector3(0.30, 0.66, 0.56), "Hand hose"], "sack": [Vector3(0.86, 1.055, -0.25), Vector3(0.44, 0.30, 0.52), "Spill granules"]}
+const RACK := {"rake": [Vector3(1.225, 1.36, 1.45), Vector3(0.20, 0.26, 1.7), "Rake"], "hose": [Vector3(1.05, 1.57, -0.26), Vector3(0.30, 0.56, 0.56), "Hand hose"], "sack": [Vector3(0.90, 1.055, -0.25), Vector3(0.44, 0.28, 0.52), "Spill granules"]}
 
 var crew: SweepCrew
 var game: Game

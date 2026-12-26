@@ -171,6 +171,13 @@ func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
 	await t.get_tree().physics_frame
 	p._find()
 	if p.target == null:
+		if Vector2(p.global_position.x - from.x, p.global_position.z - from.z).length() > 0.2:
+			var by := PhysicsShapeQueryParameters3D.new()
+			by.shape = SphereShape3D.new()
+			(by.shape as SphereShape3D).radius = 1.2
+			by.transform.origin = from + Vector3(0, 0.9, 0)
+			by.exclude = [p.get_rid()]
+			print("      pushed off %s by one of %s, truck at %.1f m/s" % [from, p.get_world_3d().direct_space_state.intersect_shape(by, 8).map(func(q: Dictionary) -> String: return "%s %s" % [q.collider, q.collider.get_parent().name]), c.truck.speed])
 		# What stands at the far end of a street finds its place once the ground there has come.
 		await wait(0.5)
 		p._find()
