@@ -220,6 +220,8 @@ static func fixed() -> ArrayMesh:
 					s.box(Vector3(x, 0.29 - i * 0.02, z), Vector3(0.028, 0.008, 0.30 - i * 0.10), "frame", 0.002)
 		for z: float in [-0.62, 0.42, 1.30]:
 			s.span(Vector3(-0.28, 0.36, z - 0.03), Vector3(0.28, 0.42, z + 0.03), "frame", 0.006)
+		# Diesel, on the right behind the wheel.
+		s.span(Vector3(0.38, 0.43, 1.27), Vector3(0.635, 0.71, 1.57), "black", 0.03)
 		# The engine lies low behind, with its radiator between the wheels.
 		s.box(Vector3(0, 0.55, 0.86), Vector3(0.24, 0.16, 0.30), "#3a3d40:0.6:0.3", 0.03)
 		s.box(Vector3(0.05, 0.71, 0.86), Vector3(0.12, 0.03, 0.22), "worn", 0.015)
@@ -389,6 +391,7 @@ static func far() -> ArrayMesh:
 		s.span(Vector3(-W + 0.01, 0.38, -0.40), Vector3(W - 0.01, 0.74, 0.34), "#c4c8c6:0.5", 0.0)
 		s.span(Vector3(-0.33, 0.34, NOSE + 0.1), Vector3(0.33, 0.70, 1.58), "frame", 0.0)
 		s.span(Vector3(-W + 0.01, 0.42, 1.60), Vector3(W - 0.01, 0.62, 1.665), "white", 0.0)
+		s.span(Vector3(0.33, 0.43, 1.27), Vector3(0.635, 0.71, 1.57), "black", 0.0)
 		SweepBody.chevrons(s, -0.55, 0.55, 0.90, 1.34, 1.652, 0.26)
 		s.span(Vector3(-0.55, 0.02, HEAD_Z - 0.19), Vector3(0.55, 0.20, HEAD_Z + 0.19), "black", 0.0)
 		for k: float in [-1.0, 1.0]:

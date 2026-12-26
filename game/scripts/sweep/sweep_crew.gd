@@ -96,21 +96,25 @@ func _wire() -> void:
 			blame(4 if float(info) < 6.0 else 8, "Hit something with the %s" % vehicle))
 
 
-var _real := {}                      # the kinds there is a place for in this city
-
 func kinds() -> Dictionary:
-	if _real.is_empty():
+	return KINDS
+
+
+var _nowhere: Variant = null         # kinds this city has no place for
+
+func planned() -> Array:
+	if _nowhere == null:
 		if game == null or game.main == null or game.main.world == null:
-			return KINDS
-		_real = KINDS.duplicate()
+			return []
 		var net: Dictionary = game.main.world.net
+		_nowhere = []
 		if not net.edges.any(func(d: Dictionary) -> bool: return d.cls == "alley"):
-			_real.erase("alley")
+			_nowhere.append("alley")
 		if not net.edges.any(func(d: Dictionary) -> bool: return d.get("bike") and DirtField.LANES.has(d.bike.k)):
-			_real.erase("bikes")
+			_nowhere.append("bikes")
 		if not net.get("premises", []).any(func(d: Dictionary) -> bool: return DirtField.court(d).size != Vector2.ZERO):
-			_real.erase("plaza")
-	return _real
+			_nowhere.append("plaza")
+	return _nowhere
 
 
 func alike(_kind: String) -> Array:

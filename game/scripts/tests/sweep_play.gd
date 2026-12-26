@@ -50,7 +50,7 @@ func sweep_small() -> void:
 ## What the small sweeper is for: a lane for bicycles, and a plaza.
 func sweep_tight() -> void:
 	for k: String in ["bikes", "plaza", "alley"]:
-		if c.kinds().has(k) and (not GameState.args.has("only") or k in str(GameState.args.only)):
+		if k not in c.planned() and (not GameState.args.has("only") or k in str(GameState.args.only)):
 			await job(k)
 			t.ok(c.truck is CompactTruck, "%s: the small sweeper was brought out" % k)
 
@@ -419,7 +419,7 @@ func sweep_day() -> void:
 	c._bring_back(kept)
 	t.ok(is_equal_approx(c.miles, 12.5) and is_equal_approx(c.yards, 90.0), "the career comes back")
 	c.practice = true
-	for k: String in SweepCrew.KINDS:
+	for k: String in SweepCrew.KINDS.keys().filter(func(q: String) -> bool: return q not in c.planned()):
 		var got := 0
 		for i in 6:
 			if c.spot(c.make(k)).name != "":
@@ -456,8 +456,8 @@ func curbs_() -> void:
 	var stay := 0
 	var solid := 0
 	var drives := 0
-	for n in 5:
-		c.take(c.make("route"))
+	for n in 8:
+		c.take(c.make("route" if n < 5 else "bikes"))
 		await c.go_to(c.active)
 		await wait(0.5)
 		var f := c.work.field
