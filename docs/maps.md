@@ -34,12 +34,21 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `style` | how the region looks: `newengland` (without it) or `southwest`. See [Styles](#styles) |
 | `middle` | where the signal technician's district is, x and z in meters |
 | `signStreets` | four street names for the signs in the sign shop |
+| `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
 | `fuel` | the fuel brands' colors, by the first word of a station's name |
 | `signs` of one of the `premises` | the words on its signs, in the order they have in its plan |
 | `radio`, `cell` | where the radio sites and the phone carrier's towers are wanted |
 
 A trade that is not offered is on no list: not on the front page, not at the dispatcher's desk, and no call needs it.
 Its vehicles may still pass by.
+
+`trash` is `{ alleys: true, carts: ['trash', 'recycling', 'green'], malls: true }`, any part of which may be left out:
+
+| | |
+|---|---|
+| `alleys` | a house that backs onto an `alley` within 44 m has its carts there; the others keep them at the curb |
+| `carts` | with `green` every house has a third cart, for yard waste, with a route of its own. The trash cart is then gray |
+| `malls` | the build lays a lane beside a row of shops, with a walled dumpster at its end (`tools/world/backlots.mjs`), and lists the places under `dumpsters` in `world.json`. The dumpster route goes there when there are enough of them within 2.6 km of the yard |
 
 ## Saved careers
 

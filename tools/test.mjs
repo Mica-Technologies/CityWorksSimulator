@@ -141,11 +141,11 @@ const packs = (text) => {
 const resumes = (t) => scripts.some(([f, text]) => (new RegExp(`^\\tid = "${t}"$`, 'm').test(text) || (t === 'signal' && path.basename(f) === 'jobs.gd')) && packs(text));
 const later = [];
 for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the trades of --auto=resume')) {
-	// A whole bus trip meets too much traffic to go twice alike, and on the usual trash round one cart is hard to get at.
-	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...({ bus: ['--stops=3'], sanitation: ['--seed=3'] }[t] ?? [])]]);
+	// A whole bus trip meets too much traffic to go twice alike.
+	if (resumes(t)) jobs.push(['resume-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=' + t, ...(t === 'bus' ? ['--stops=3'] : [])]]);
 	else later.push(t);
 	// Two jobs in one day, the second taken where the first one ended.
-	jobs.push(['again-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=' + t, ...({ bus: ['--stops=3'], sanitation: ['--seed=3'] }[t] ?? [])]]);
+	jobs.push(['again-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=' + t, ...(t === 'bus' ? ['--stops=3'] : [])]]);
 }
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);

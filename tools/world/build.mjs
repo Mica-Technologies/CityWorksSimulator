@@ -30,6 +30,7 @@ import { line } from './line.mjs';
 import { drawMedians } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
 import { planWaters } from './channels.mjs';
+import { backLot, LANE } from './backlots.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -376,7 +377,7 @@ const lot = (m, f, hw, hd, take = false, v = 2) => {
 };
 for (const p of premises) lot([p.origin[0] + p.size[0] / 2, p.origin[2] + p.size[1] / 2], [0, 1], p.size[0] / 2 + 1.5, p.size[1] / 2 + 1.5, true);
 // The transfer station is built by the game on a lot found by tools/dpw/lots.mjs: nothing else may stand there.
-const DPW = path.join(PLANS, '../../dpw', `${path.basename(OUT)}.json`);
+const DPW = path.join(PLANS, '../../dpw', `${MAP.id}.json`);
 if (fs.existsSync(DPW)) {
 	const { at, out } = JSON.parse(fs.readFileSync(DPW, 'utf8')).transfer, m = add([at[0], at[2]], mul(out, 8.5 + 32)), f = mul(out, -1);
 	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
@@ -504,7 +505,7 @@ const tree = (p, kinds, y = landY(p[0], p[1])) => { const s = R.range(0.72, 1.18
 
 if (MAP.resorts || MAP.footbridges || net.nodes.some((n) => n.portal)) landmarks({ MAP, net, width, roadY, chunkAt, stamp, lot, building, driveway, solid, car, R, log, KERB, landY, walls: LOOK.resort });
 
-const houses = [];
+const houses = [], dumpsters = [];
 const order = { main: 0, core: 1, major: 2, minor: 3, side: 4, industrial: 5, collector: 6, local: 7, alley: 8, ramp: 9 };
 /**
  * Whether a drive `hw` to each side of `s` leaves `room` at both ends of the street, past the line where cars stop: the STOP and
@@ -516,6 +517,12 @@ const lend = {
 	R, lot, put, building, carPark, patch, clearOfSigns,
 	/** No drive is laid where a sign has to stand. A lot asks `clearOfSigns` first, so that it does not end up without one. */
 	driveway: (e, s, side, hw, ...more) => clearOfSigns(e, s, hw, 1) && driveway(e, s, side, hw, ...more),
+	/** The lane to the dumpster behind a row of shops, where the map asks for one: `x` is the lane's middle along the lot, `deep` the back of the shops. */
+	backLot: ({ e, s, side, at, out, walk }, x, deep, name) => {
+		const lane = MAP.trash?.malls && clearOfSigns(e, s + x, LANE + 0.2, 6) && backLot({ lot, patch, driveway, chunkAt, roadY, stamp }, { e, s, side, at, out, x, deep, walk, name });
+		if (lane) dumpsters.push(lane);
+		return !!lane;
+	},
 	car, stamp, chunkAt, roadY, landY, houses, width, KERB, damp, land: landAt,
 	/** How far off the water is; under 0 in it. */
 	water: (p) => (waters ? waters.gap(p) : Math.abs(p[0] - riverX(p[1])) - RIVER_HALF),
@@ -560,8 +567,11 @@ for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 				if (lot(m, f, hw, hd) && s + hw * 2 < stop) {
 					lot(m, f, hw, hd, true);
 					const style = D === 'office' ? 2 : D === 'industrial' ? 5 : large ? 6 : 4;
-					building(m, f, hw, hd, style === 2 ? R.int(2, 5) * 3.8 : large ? R.range(7, 9.5) : 4.8, style, { name: style === 5 ? null : large ? (style === 2 ? null : R.pick(BIG)) : R.pick(SHOPS), sign: large ? 5.6 : 3.75 });
+					const high = style === 2 ? R.int(2, 5) * 3.8 : large ? R.range(7, 9.5) : 4.8, shop = style === 5 ? null : large ? (style === 2 ? null : R.pick(BIG)) : R.pick(SHOPS);
+					building(m, f, hw, hd, high, style, { name: shop, sign: large ? 5.6 : 3.75 });
 					if (carPark(at(front / 2 - 0.4, hw), f, hw + 2, front / 2 - 1.6)) driveway(e, s + hw, side, 3.6, back(0) + 2.4, 'asphalt');
+					const lane = MAP.trash?.malls && shop && backLot({ lot, patch, driveway, chunkAt, roadY, stamp }, { e, s, side, at, out, x: hw * 2 + 5.4, deep: front + hd * 2, walk: back(0), name: shop });
+					if (lane) { dumpsters.push(lane); s += 9; }
 					s += hw * 2 + R.range(8, 18);
 				} else s += 6;
 			} else if (D === 'industrial' || D === 'office' || D === 'retail') {
@@ -1368,10 +1378,11 @@ const ahead = (x) => x.signs.map((q) => ({ k: q.code, p: [r2(q.p[0]), r2(q.y), r
 const world = {
 	water, seed, half: HALF, chunk: CHUNK, far: farIndex, prefabs: pf,
 	nodes: net.nodes.map((n) => ({ p: [r2(n.p[0]), r2(roadY(n.p)), r2(n.p[1])], ctl: n.ctl, sig: n.sig ?? -1, d: n.district, legs: n.legs.map((l) => ({ e: l.e.id, end: l.end, stops: !!l.stops, d: l.d.map(r3), cut: r2(l.cut) })) })),
-	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, bike: bikes.tracks(bikeCtx, e), ...(e.sec.median ? { median: r2(e.sec.c * 2), w: e.sec.w } : {}), pts: e.path.stations(0, e.len, 30).flatMap((s) => e.path.at(s).map(r2)) })),
+	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, bike: bikes.tracks(bikeCtx, e), ...(e.sec.median ? { median: r2(e.sec.c * 2), w: e.sec.w } : {}), drives: (e.drives || []).filter((d) => !d.ramp).flatMap((d) => [d.side, r2(d.s), r2(d.hw)]), pts: e.path.stations(0, e.len, 30).flatMap((s) => e.path.at(s).map(r2)) })),
 	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]), m = x.pts.length - 1, my = net.nodes[x.node].my ?? end; return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: x.pts.flatMap((p, i) => { const t = i / m; return [r2(p[0]), r2(lerp(lerp(end, y1, t), Math.max(my, end, y1), 4 * t * (1 - t) * 0.5)), r2(p[1])]; }) }; }) }; }),
 	signals,
 	premises: premises.map((p) => ({ id: p.id, plan: p.plan, name: p.name, trade: p.trade, address: p.address, origin: p.origin.map(r2), size: p.size, e: p.e.id, s: r2(p.drives[0]?.[0] ?? 0), side: p.side })),
+	...(dumpsters.length ? { dumpsters: dumpsters.map((q) => ({ ...q, p: q.p.map(r2), t: q.t.map(r3), s: r2(q.s) })) } : {}),
 	rail: rail ? {
 		name: MAP.rail.name,
 		pts: Array.from({ length: (rail.b - rail.a) / 10 + 1 }, (_, k) => rail.a + k * 10).flatMap((z) => { const q = rail.at(z); return [r2(q[0]), r2(railY(z)), rail.path ? r2(q[1]) : z]; }),

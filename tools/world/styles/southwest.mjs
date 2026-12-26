@@ -149,13 +149,14 @@ function strip(q, wide) {
 	const m = canDrive(q, hw, 3.8) && clearOf(q, hw, front, hd);
 	if (!m) return 6;
 	H.lot(m, f, hw, hd, true);
-	const h = large ? R.range(7.5, 9.5) : 6.1, top = H.building(m, f, hw, hd, h, large ? 10 : 8, large ? { name: R.pick(BIG), sign: h - 1.5 } : {}), tiles = R() < 0.6;
+	const h = large ? R.range(7.5, 9.5) : 6.1, shop = R.pick(large ? BIG : SHOPS), top = H.building(m, f, hw, hd, h, large ? 10 : 8, large ? { name: shop, sign: h - 1.5 } : {}), tiles = R() < 0.6;
 	H.dress(m, f, top, (k) => { if (large) { coping(k, hw, hd, h); for (const x of [-7.5, 7.5]) k.b(x - 0.7, 0, -hd - 0.8, x + 0.7, h + 0.5, -hd, CAP, 0.9, 'u'); k.b(-8.2, 4.0, -hd - 3.2, 8.2, 4.5, -hd, CREAM, 0.9, ''); } else { arcade(k, hw, hd, tiles); coping(k, hw, hd, h); turret(k, R() < 0.5 ? -hw + 3.2 : 0, hd, 7.4); if (hw > 20) turret(k, hw - 3.2, hd, 7.4); } }, true);
-	if (!large) for (let x = -hw + 4; x < hw - 3; x += 7.6) H.sign(R.pick(SHOPS), m, f, x + 1, top + 5.62, hd + 0.62, 6.4, { ink: 1 });
+	if (!large) for (let x = -hw + 4; x < hw - 3; x += 7.6) H.sign(x === -hw + 4 ? shop : R.pick(SHOPS), m, f, x + 1, top + 5.62, hd + 0.62, 6.4, { ink: 1 });
 	// It begins where the ground has come down to the level of the lots.
 	if (H.carPark(at((front + 3.6) / 2, hw), f, hw + 2, (front - 6) / 2)) H.driveway(e, s + hw, side, 3.8, walk + 5.2, 'asphalt');
 	yard(q, at(1.15, hw), hw, 1.05, 0, 0.2);
 	for (let x = 4; x < hw * 2 - 2; x += R.range(7, 11)) if (Math.abs(x - hw) > 6) { if (R() < 0.55) H.tree(at(1.2, x), PALMS); else planting(H, q, 1.1, x); }
+	if (H.backLot(q, hw * 2 + 5.4, front + hd * 2, shop)) return hw * 2 + 9 + R.range(6, 14);
 	if (R() < 0.5) H.put('dumpster', at(front + hd * 2 + 1.1, hw * 1.6), H.roadY(at(front + hd * 2 + 1.1, hw * 1.6)), mul(f, -1), 1, [0.10, 0.16, 0.12]);
 	return hw * 2 + R.range(6, 14);
 }
