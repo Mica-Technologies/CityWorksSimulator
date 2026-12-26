@@ -62,7 +62,7 @@ func _ready() -> void:
 				check(k.check_plan(1) == "", "%s: the plan for %s runs: %s" % [c.title(), c.sites[i].d.name, k.check_plan(1)])
 		var bad := CorridorSim.new(c, period, was, vols)
 		var sims := plans.map(func(p: Array) -> CorridorSim: return CorridorSim.new(c, period, p, vols))
-		var work := (sims + [bad]).map(func(s: CorridorSim) -> int: return WorkerThreadPool.add_task(s.run))
+		var work := (sims + [bad]).map(func(s: CorridorSim) -> int: return WorkerThreadPool.add_task(First.of("study", s.run)))
 		for id: int in work:
 			WorkerThreadPool.wait_for_task_completion(id)
 		var pick := 0

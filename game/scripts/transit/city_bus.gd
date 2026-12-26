@@ -376,7 +376,8 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	velocity = -global_basis.z * speed - global_basis.x * slip
 	velocity.y = 0.0
 	var was := global_position
-	move_and_slide()
+	if speed != 0.0:
+		move_and_slide()             # while it stands, a car that touches it would push it along
 	global_position.y = _y
 	var went := Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001)
 	if went < velocity.length() * 0.6 and absf(speed) > 1.2:
