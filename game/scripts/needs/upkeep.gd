@@ -235,7 +235,7 @@ func nearest() -> Premises.Place:
 
 
 func home() -> Premises.Place:
-	return game.crew.base() if game.crew else game.main.premises.find("signals")
+	return game.crew.base() if game.crew else game.main.premises.find(Maps.at("signals"))
 
 
 ## The nearest store and the shop, ringed on the map.

@@ -36,21 +36,32 @@ function makePlan(seed) {
 export default {
 	id: 'testflat', name: 'Tarrowby Flats', city: 'Tarrowby', region: 'the test bench', about: 'A few level blocks for the tests.',
 	seed: 7, half: HALF, makePlan, districtAt, hill: () => 60,
-	trades: ['signal', 'power', 'water', 'road', 'zone', 'dispatch'],
+	trades: ['signal', 'fire', 'power', 'water', 'road', 'tow', 'zone', 'dispatch', 'engine', 'police'],
 	// No recorded street names: the dispatcher's own words are all there is.
 	voice: '',
 	middle: [400, 0], climate: { low: 75, high: 108 },
 	premises: [
 		{ id: 'headquarters', plan: 'public_safety', name: 'Tarrowby Public Safety', near: [-200, 200], districts: ['urban', 'downtown', 'industrial', 'suburb'], number: 10 },
 		{ id: 'signals', plan: 'base_signals', name: 'Tarrowby Signal Shop', near: [200, 400], districts: ['urban', 'downtown', 'industrial', 'suburb'], number: 20 },
-		{ id: 'dpw', plan: 'base_dpw', name: 'Tarrowby Street Yard', near: [-600, 600], districts: ['urban', 'industrial', 'suburb'], number: 30 },
+		{ id: 'street_yard', plan: 'base_dpw', name: 'Tarrowby Street Yard', near: [-600, 600], districts: ['urban', 'industrial', 'suburb'], number: 30 },
 		{ id: 'power', plan: 'base_power', name: 'Skerrin Electric Yard', near: [600, 600], districts: ['urban', 'industrial', 'suburb'], number: 40, signs: ['SKERRIN ELECTRIC', 'LINE CREWS'] },
 		{ id: 'water', plan: 'base_water', name: 'Tarrowby Water', near: [-600, -400], districts: ['urban', 'industrial', 'suburb'], number: 50 },
+		{ id: 'tow', plan: 'base_tow', name: 'Quennelby Towing', near: [-600, 400], districts: ['urban', 'industrial', 'suburb'], number: 70, signs: ['QUENNELBY', 'TOWING'] },
+		{ id: 'life', plan: 'life_shop', name: 'Ampleforge Life Safety', near: [200, -600], districts: ['urban', 'downtown', 'industrial', 'suburb'], number: 80 },
+		{ id: 'firehouse', plan: 'fire_station', name: 'Tarrowby Fire Station 7', near: [600, 0], districts: ['urban', 'downtown', 'industrial', 'suburb'], number: 90 },
+		{ id: 'office', plan: 'small_office', name: 'Pettibrook Associates', near: [-200, -200], districts: ['urban', 'downtown', 'industrial', 'suburb'], number: 100 },
 		{ id: 'fuel_1', plan: 'fuel_station', name: 'Wicklebrook Fuel', near: [600, -400], districts: ['urban', 'industrial', 'suburb', 'downtown'], number: 60, optional: true },
 	],
+	// The public works yard has another id than the game knows it by.
+	bases: { dpw: 'street_yard' },
+	units: {
+		'Unit 3': '', 'Unit 5': '', 'Engine 71': 'firehouse', 'Engine 70': 'headquarters', 'Ladder 7': 'firehouse', 'Signal 1': 'signals', 'Signal 8': 'signals', 'Line 40': 'power',
+		'Water 3': 'water', 'Road 6': 'dpw', 'Tow 9': 'tow', 'Safety 4': 'life',
+	},
+	livery: { bus: ['#e8e0d0', '#7a2f1d', '#e0b040'], fleet: { forty: 310, thirty: 95 }, police: ['#1f4d2b', '#d0d0c8', '#1f4d2b'], ambulance: ['#7a2f1d', '#e0b040'], engine: '#b88a12', medical: 'TARROWBY MEDICAL', police_clothes: ['#5a5038', '#3a3428'], fire_clothes: ['#20242a', '#20242a'], medic_clothes: ['#7a2f1d', '#2a2a2a'] },
 	substations: [{ id: 'T', name: 'Skerrin Substation', near: [600, 700] }],
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
-	agency: { state: 'State Roads', city: 'Tarrowby Traffic', hospital: 'Tarrowby Clinic', power: 'Skerrin Electric' },
+	agency: { state: 'State Roads', city: 'Tarrowby Traffic', hospital: 'Tarrowby Clinic', power: 'Skerrin Electric', tow: 'Quennelby Towing', fire: 'Ampleforge Life Safety' },
 	signStreets: ['Marker St', 'Oxbow St', 'Level Ave', 'Harrow St'],
 	fuel: { Wicklebrook: ['#6b3f1d', '#d9c08a', '#fff4dc'] },
 };

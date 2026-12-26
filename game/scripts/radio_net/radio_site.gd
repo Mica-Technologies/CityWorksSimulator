@@ -33,7 +33,7 @@ var locked := {}                    # channels a technician has taken out: numbe
 var air_temp := 18.0                # outdoors
 
 
-static func make(d: Dictionary, n: int) -> RadioSite:
+static func make(d: Dictionary, n: int, dish := false) -> RadioSite:
 	var s := RadioSite.new()
 	s.id = d.id
 	s.title = d.name
@@ -45,7 +45,7 @@ static func make(d: Dictionary, n: int) -> RadioSite:
 	s.turn = d.get("turn", 0.0)
 	if d.has("half"):
 		s.half = Vector2(d.half[0], d.half[1])
-	s.rec = _record(s)
+	s.rec = _record(s, dish)
 	if d.has("road"):
 		s.rec.yard.road = Vector2(float(d.road[0]) - s.pos.x, float(d.road[1]) - s.pos.z).length()
 	s.good = s.rec.duplicate(true)
@@ -71,7 +71,7 @@ static func _line(run: float, receive: bool) -> Dictionary:
 	return d
 
 
-static func _record(s: RadioSite) -> Dictionary:
+static func _record(s: RadioSite, dish := false) -> Dictionary:
 	var run := s.tower + (8.0 if s.kind != "roof" else 5.0)
 	var stations := {}
 	var cans := {}
@@ -83,7 +83,7 @@ static func _record(s: RadioSite) -> Dictionary:
 		"stations": stations, "cans": cans,
 		"amp": {"ma": 150.0, "gain": 12.0},
 		"splitter": {"loss": 0.0},
-		"link": {"kind": "microwave" if s.id in ["northwest", "northeast", "southwest"] else "fibre", "break_m": 0.0, "splice": 0.05, "aim": 0.0, "bolts": true, "length_m": 2600.0 + 410.0 * s.number},
+		"link": {"kind": "microwave" if dish else "fibre", "break_m": 0.0, "splice": 0.05, "aim": 0.0, "bolts": true, "length_m": 2600.0 + 410.0 * s.number},
 		"clock": {"sats": 8, "ma": 40.0, "delay": 0.0, "hours": 0.0, "wet": false},
 		"control": {"on": true},
 		"power": {

@@ -13,7 +13,7 @@ const SOON := 20.0                  # after something small has changed
 const OVER := "You were in the middle of a call: %s. It's back on your list, ready to start over."
 ## What a save holds that belongs to the map the player was on. The rest goes along: money, days, parts, trucks.
 const HERE := ["city", "calls", "where", "signals", "held", "half", "left", "plans", "study"]
-const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot"]
+const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot", "log"]
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game
@@ -418,7 +418,7 @@ func rest(yes: bool) -> void:
 func go_back() -> bool:
 	var w := _where
 	var t := _spot(w.get("truck"))
-	var p: Premises.Place = game.crew.base() if game.crew else game.main.premises.find(ShopDay.HOME)
+	var p: Premises.Place = game.crew.base() if game.crew else game.main.premises.find(Maps.at("signals"))
 	if not _mine() or p == null:
 		return false
 	var out := not t.is_empty() and p.gap(t[0]) >= OUT

@@ -6,6 +6,17 @@ extends RefCounted
 const FORMAT := 1
 const FIRST := "merrimack"          # where a new player starts, and where every career was before there were more maps
 
+## Who is on the radio and on the dispatch floor's screens, and where each works out of. The first word says what it is; police
+## units patrol. A map with units of its own lists all of them. See docs/maps.md.
+const UNITS := {
+	"Unit 12": "", "Unit 14": "", "Unit 17": "", "Unit 21": "", "Unit 23": "", "Unit 31": "",
+	"Engine 1": "headquarters", "Engine 2": "station_2", "Engine 4": "station_4", "Engine 6": "station_3", "Ladder 2": "headquarters", "Ladder 3": "station_3",
+	"Signal 1": "signals", "Signal 2": "signals", "Line 5": "power", "Line 7": "power",
+	"Water 1": "water", "Water 2": "water", "Road 1": "dpw", "Road 2": "dpw", "Paving 1": "paving", "Sanitation 1": "dpw", "Sanitation 2": "dpw",
+	"Radio 1": "headquarters", "Cell 1": "cell", "Cell 2": "cell", "Tow 1": "tow", "Tow 2": "tow", "Safety 1": "life", "Safety 2": "life", "Medic 1": "station_4", "Medic 2": "hospital",
+}
+const YOURS := {"Engine": "Engine 4", "Medic": "Medic 1", "Signal": "Signal 1"}    # those a player goes out as
+
 static var playing := FIRST          # the id of the one that is played: GameState.map_id, which is saved with the settings
 static var _open := {}               # what it says about itself
 static var _of := ""                 # and whose that is
@@ -64,6 +75,39 @@ static func agency(what: String, plain: String) -> String:
 ## The first word of a company's name in capitals, as it is on the side of a truck.
 static func short(what: String, plain: String) -> String:
 	return agency(what, plain).get_slice(" ", 0).to_upper()
+
+
+## The colors and words an agency has on its vehicles and clothes, or `plain`.
+## bus: [body, skirt, stripe]; police: [stripe, line, letters]; ambulance: [band, line]; engine: the paint;
+## police_clothes, fire_clothes and medic_clothes: [top, bottom]; medical: the words on an ambulance; fleet: the buses' numbers.
+static func livery(what: String, plain: Variant) -> Variant:
+	return here().get("livery", {}).get(what, plain)
+
+
+static func units() -> Dictionary:
+	return here().get("units", UNITS)
+
+
+## The unit a player goes out as: an "Engine", a "Medic" or a "Signal".
+static func yours(kind: String) -> String:
+	return str(here().get("yours", YOURS).get(kind, YOURS[kind]))
+
+
+## The building that has a part in the game ("dpw", "headquarters"): it has that name for an id, unless the map gives the part
+## to another.
+static func at(part: String) -> String:
+	return str(here().get("bases", {}).get(part, part))
+
+
+## The building a unit works out of.
+static func home_of(unit: String) -> String:
+	return at(str(units().get(unit, "headquarters")))
+
+
+## The number at the end of a name: "4" of "Fire Station 4".
+static func number(name_: String, plain := "") -> String:
+	var n := name_.get_slice(" ", name_.get_slice_count(" ") - 1)
+	return n if n.is_valid_int() else plain
 
 
 ## A street of the city, for the signs in the sign shops.

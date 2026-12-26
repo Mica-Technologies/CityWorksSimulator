@@ -317,13 +317,15 @@ static func bus(kit: Dictionary) -> void:
 	for d: Array in doors:
 		var m: float = (d[0] + d[1]) / 2.0
 		stops.append_array([d[0], d[0] + 0.05, m - 0.03, m + 0.03, d[1] - 0.05, d[1]])
+	var own: Array = Maps.livery("bus", [])
+	var band: String = "col:" + str(own[1]).trim_prefix("#") if own else "stripe"
 	var what := func(at: Vector3, n: Vector3) -> String:
 		if at.y < 0.40:
 			return "trim"
 		if n.z < -0.3:
 			return "glass" if (at.y > 1.06 and at.y < 2.42) or (at.y > 2.50 and at.y < 2.74 and absf(at.x) < 0.90) else "paint"
 		if n.z > 0.3:
-			return "glass" if at.y > 1.40 and at.y < 2.42 and absf(at.x) < 0.95 else ("stripe" if at.y > 0.97 and at.y < 1.06 else "paint")
+			return "glass" if at.y > 1.40 and at.y < 2.42 and absf(at.x) < 0.95 else (band if at.y > 0.97 and at.y < 1.06 else "paint")
 		if at.x > 0.0 and at.y < 2.42:
 			for d: Array in doors:
 				if at.z > d[0] and at.z < d[1]:
@@ -334,7 +336,7 @@ static func bus(kit: Dictionary) -> void:
 				if absf(at.z - q) < 0.035:
 					return "trim"
 			return "glass"
-		return "stripe" if at.y > 0.97 and at.y < 1.06 else "paint"
+		return band if at.y > 0.97 and at.y < 1.06 else "paint"
 	hull(kit, {"w": 1.27, "z0": -l, "z1": l, "rf": 0.22, "rb": 0.15, "axles": ax, "r": 0.48, "stops": stops, "fronts": [0.0, 0.90, 0.95, 1.05],
 		"rake": [[0.30, 0.0], [1.0, 0.0], [2.42, 0.13], [3.02, 0.20]],
 		"levels": [[0.30, 0.03], [0.40, 0.0], [0.70, 0.0], [0.97, 0.0], [1.06, 0.0], [1.16, 0.004], [1.40, 0.008], [2.42, 0.035], [2.50, 0.038], [2.74, 0.05], [2.88, 0.10], [2.97, 0.22], [3.02, 0.45]]}, what)

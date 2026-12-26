@@ -56,13 +56,13 @@ func _ready() -> void:
 		n.add_child(mi)
 		add_child(n)
 		_doors.append(n)
-		for q: Array in [["AMBULANCE", 2.62, 0.18], ["CITY MEDICAL 1", 1.35, 0.13]]:
+		for q: Array in [["AMBULANCE", 2.62, 0.18], ["%s %s" % [Maps.livery("medical", "CITY MEDICAL"), Maps.number(Maps.yours("Medic"), "1")], 1.35, 0.13]]:
 			var l := Label3D.new()
 			l.text = q[0]
 			l.font = UI.display_font()
 			l.font_size = 64
 			l.pixel_size = q[2] / 64.0
-			l.modulate = Color("0f6f78") if q[1] > 2.0 else Color.WHITE
+			l.modulate = Color.html(Maps.livery("ambulance", Ambulance.COLORS)[0]) if q[1] > 2.0 else Color.WHITE
 			l.outline_size = 0
 			l.position = Vector3(s * (Ambulance.W + 0.012), q[1], 1.2 if q[1] > 2.0 else 2.9)
 			l.rotation.y = s * PI / 2.0

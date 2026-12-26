@@ -26,7 +26,7 @@ The guided lessons on the front page cover one kind of problem at a time."""],
 - SUPERVISORY, orange: the fire protection wouldn't work the way things are now. A sprinkler valve isn't open.
 - TROUBLE, yellow: the system itself has a fault. A loose wire, a missing device, no power, a worn battery, a zone turned off.
 ACK only stops the buzzer. SILENCE stops the horns, but the strobes keep going. RESET only works once nothing is in alarm."""],
-	["The monitoring station", """- In service, every alarm brings Engine 4 through the city with its lights on. The operator needs about half a minute before the call goes out. Until then you can still tell them it's a false alarm.
+	["The monitoring station", """- In service, every alarm brings {engine} through the city with its lights on. The operator needs about half a minute before the call goes out. Until then you can still tell them it's a false alarm.
 - On test they just log it and call nobody. That also proves the line to them works.
 - A drill from the panel isn't reported.
 - A false alarm costs you points. One that brings the engine costs a lot more, plus a bill."""],

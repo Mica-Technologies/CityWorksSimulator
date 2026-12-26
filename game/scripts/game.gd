@@ -385,7 +385,7 @@ func _lot(p: Premises.Place) -> Array:
 		return pump
 	if crew and p.id == crew.home and not crew.berth().is_empty():
 		return crew.berth()
-	if crew == null and shop_day.from_shop and p.id == ShopDay.HOME:
+	if crew == null and shop_day.from_shop and p.id == Maps.at("signals"):
 		var bay := shop_day.berth(p)
 		if not bay.is_empty():
 			return bay
@@ -437,7 +437,7 @@ func _lot(p: Premises.Place) -> Array:
 func go_to_base(driven := false) -> void:
 	if crew and await crew.turn_up(driven):
 		return
-	var p: Premises.Place = crew.base() if crew else main.premises.find("signals")
+	var p: Premises.Place = crew.base() if crew else main.premises.find(Maps.at("signals"))
 	if p == null and not main.premises.places.is_empty():
 		p = main.premises.places[0]
 	if p:

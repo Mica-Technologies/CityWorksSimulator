@@ -1,10 +1,9 @@
 class_name EngineCompany
 extends StreetCrew
-## The fire department's Engine 4, out of Station 4. The alarm comes in, the crew gears up and drives, and what
+## The fire department's engine, out of its station. The alarm comes in, the crew gears up and drives, and what
 ## is there is worked with the tools of the engine: the fire is the building's own (FireSim), the water comes
 ## through the city's mains (WaterNet), and the people inside are the ones who were there that day (Crowd).
 
-const UNIT := 4
 const CARRY := 2.0                   # seconds to pick somebody up
 const NEAR := 75.0
 const SLIM := Vector3(3.4, 1.5, 11.0)  # the least room it needs, where there is no better
@@ -37,6 +36,7 @@ var _fumes: GPUParticles3D
 var _glow: OmniLight3D
 var _burn: AudioStreamPlayer3D
 var _fan: Node3D
+var unit := Maps.yours("Engine")     # who we are on the radio
 var _last_reset := Callable()
 var _trail := Vector3.INF
 var _wrong := []
@@ -48,11 +48,11 @@ func _init() -> void:
 	title = "Firefighter"
 	icon = "flame"
 	group = "Emergency services"
-	company = "Fire Department, Engine %d" % UNIT
-	home = "station_%d" % UNIT
+	company = "Fire Department, " + unit
+	home = Maps.home_of(unit)
 	channel = "Fire"
 	blurb = "Drive the engine, run the pump, and take the hose in."
-	pitch = "You drive and run Engine %d, out of Station %d. When the tones go, gear up and roll: the signals ahead turn green for you. Read the panel, find a hydrant that works, pull a line and put the fire out. Most calls aren't fires, and you have to get to the bottom of those too." % [UNIT, UNIT]
+	pitch = "You drive and run {unit}, out of {station}. When the tones go, gear up and roll: the signals ahead turn green for you. Read the panel, find a hydrant that works, pull a line and put the fire out. Most calls aren't fires, and you have to get to the bottom of those too."
 	levels = ["Recruit", "Firefighter", "Driver-operator", "Lieutenant", "Captain"]
 	tools = ["Hands", "Irons", "Voltage detector", "Thermal camera"]
 	vehicle = "engine"
@@ -66,6 +66,7 @@ func _init() -> void:
 
 
 func _wire() -> void:
+	pitch = pitch.format({"unit": unit, "station": base().d.name.trim_prefix("Fire ") if base() else "the fire station"})
 	# A building that is ours to answer gets no other engine.
 	var was := game.watch.held
 	game.watch.held = func(p: Premises.Place) -> bool: return mine() and not active.is_empty() and active.get("place") == p or _answered.has(p.id) or was.is_valid() and was.call(p)
@@ -91,7 +92,7 @@ func burden() -> float:
 
 func outfit() -> void:
 	var old := game.truck
-	truck = EngineTruck.make(UNIT)
+	truck = EngineTruck.make(int(Maps.number(unit, "4")))
 	truck.traffic = game.main.traffic
 	truck.world = game.main.world
 	truck.signals = game.signals
@@ -187,7 +188,7 @@ func in_the_way() -> Array:
 	return [-1.4, 1.4].map(func(z: float) -> Array: return [wreck.global_transform * Vector3(0, 0, z), 1.4, true]) if is_instance_valid(wreck) else []
 
 
-## Somebody else has taken Engine 4 out of its bay.
+## Somebody else has taken the engine out of its bay.
 func look_on(_delta: float) -> void:
 	if Engine.get_process_frames() % 30 == 0:
 		_rig_out(Party.who.values().any(func(w: Dictionary) -> bool: return w.trade == id))
@@ -249,7 +250,7 @@ func ring(j: Dictionary) -> void:
 	_tones.stream = EngineSounds.tones()
 	if not GameState.automated:
 		_tones.play()
-	GameState.toast.emit("Engine %d: %s, %s." % [UNIT, j.title.to_lower(), spot(j).name], "danger")
+	GameState.toast.emit("%s: %s, %s." % [unit, j.title.to_lower(), spot(j).name], "danger")
 
 
 # ---------------------------------------------------------------- what is on the engine
@@ -483,7 +484,7 @@ func net() -> WaterNet:
 
 func _near_places() -> Array:
 	var me := game.player.global_position if game.started else (base().at(30, 0, 40) if base() else Vector3.ZERO)
-	var l: Array = game.main.premises.places.filter(func(p: Premises.Place) -> bool: return p.id != home and p.d.plan != "fire_station" and p.id != "headquarters" and FileAccess.file_exists("res://data/life/sites/%s.json" % p.d.plan))
+	var l: Array = game.main.premises.places.filter(func(p: Premises.Place) -> bool: return p.id != home and p.d.plan != "fire_station" and p.id != Maps.at("headquarters") and FileAccess.file_exists("res://data/life/sites/%s.json" % p.d.plan))
 	l.sort_custom(func(a: Premises.Place, b: Premises.Place) -> bool: return a.gap(me) < b.gap(me))
 	return l
 
@@ -709,7 +710,7 @@ func _announce() -> void:
 		return
 	var kind: String = {"room_fire": "fire", "false_alarm": "alarm", "pipe": "alarm", "wires": "wires", "car_fire": "run", "medical": "run"}[active.kind]
 	var where: String = "%s, %s." % [active.place.d.address, active.place.d.name] if active.has("place") else active.spot
-	game.air.desk.say({"talkgroup": "Fire", "unit": "Engine %d" % UNIT, "kind": kind, "place": where, "reply": true, "priority": Dispatcher.URGENT, "alert": true})
+	game.air.desk.say({"talkgroup": "Fire", "unit": unit, "kind": kind, "place": where, "reply": true, "priority": Dispatcher.URGENT, "alert": true})
 
 
 ## The building stands: what is wrong with it begins.
@@ -925,7 +926,7 @@ func _scene() -> void:
 	i.told = true
 	i.scene_at = i.t
 	deed("scene")
-	GameState.toast.emit("Engine %d is on the scene." % UNIT, "good")
+	GameState.toast.emit("%s is on the scene." % unit, "good")
 	var l := range(net().hydrants.size())
 	var at := truck.global_position
 	l = l.filter(func(h: int) -> bool: return net().hydrant_at(h).distance_to(at) < 230.0)
@@ -1384,7 +1385,7 @@ func _work(delta: float) -> void:
 	if i.has("called") and i.get("live", false) and i.t - float(i.called) > (6.0 if GameState.automated else 45.0):
 		i.live = false
 		deed("dead")
-		GameState.toast.emit("%s: \"The line is open and grounded. It is dead. Thank you, Engine %d.\"" % [Maps.agency("power", "The power company"), UNIT], "good")
+		GameState.toast.emit("%s: \"The line is open and grounded. It is dead. Thank you, %s.\"" % [Maps.agency("power", "The power company"), unit], "good")
 	if things.has("arc") and is_instance_valid(things.arc):
 		var spit: bool = i.get("live", false) and (fmod(i.t, 2.3) < 0.18)
 		(things.arc as OmniLight3D).light_energy = (0.8 if i.get("live", false) else 0.0) if GameState.reduce_flashing else (4.0 if spit else 0.0)

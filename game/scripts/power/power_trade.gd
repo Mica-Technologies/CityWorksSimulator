@@ -36,7 +36,7 @@ func _init() -> void:
 	company = Maps.agency("power", "The power company")
 	blurb = "Lines, transformers and street lights, overhead and under the street."
 	pitch = "You're a line technician at %s. Figure out how much is dark and why, open it, tag it, test it and ground it before you touch it, then bring the lights back. The street lights are yours too." % company
-	home = "power"
+	home = Maps.at("power")
 	levels = ["Groundhand", "Apprentice", "Line technician", "Lead technician", "Troubleshooter"]
 	steps = [0, 4, 10, 18, 30]
 	parts = PowerKit.PARTS

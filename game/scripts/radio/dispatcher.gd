@@ -214,7 +214,9 @@ func signal_call(kind: String, place: String, unit := "Signal shop", answers := 
 
 
 ## A signal crew has finished, and the signal really runs.
-func signal_done(place: String, unit := "Signal 1") -> void:
+func signal_done(place: String, unit := "") -> void:
+	if unit == "":
+		unit = Maps.yours("Signal")
 	var x := _exchange("City works", ROUTINE)
 	_say(x, unit, [talk.crew("City works", unit, "fixed")])
 	_say(x, "", [talk.desk("City works", "copy_clear", {"unit": unit})] + _time(), 0.8)
@@ -454,7 +456,7 @@ func _chat(c: String) -> void:
 	var it: Array = can[_rng.randi() % can.size()]
 	_told[c + it[0]] = _clock
 	var x := _exchange(c, CHAT)
-	var some := units(c).filter(func(u: String) -> bool: return u != "Signal 1")    # that one is the player
+	var some := units(c).filter(func(u: String) -> bool: return u != Maps.yours("Signal"))    # that one is the player
 	var unit: String = some[_rng.randi() % some.size()]
 	match it[0]:
 		"check":

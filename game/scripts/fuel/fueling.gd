@@ -311,7 +311,7 @@ func nearest() -> Premises.Place:
 
 
 func home() -> Premises.Place:
-	return game.crew.base() if game.crew else game.main.premises.find("signals")
+	return game.crew.base() if game.crew else game.main.premises.find(Maps.at("signals"))
 
 
 ## The nearest station ringed on the map, with its price, and every other one as a dot.

@@ -22,6 +22,7 @@ var lights := "off"
 var board := ""
 var open_ := false
 var stock := {}
+const COLORS := ["#15306b", "#d9a010", "#15306b"]      # stripe, line and letters, unless the map says otherwise
 var _half := 2.35
 var _bar: Array = []                 # [material, lamp, which half of the beat]
 var _text: Label3D
@@ -100,10 +101,12 @@ func _solid(parent: Node3D, make_: Callable) -> void:
 
 
 func _marks() -> void:
+	var col: Array = Maps.livery("police", COLORS)
+	var ink := Color.html(col[2]) if col != COLORS else Color(0.08, 0.19, 0.42)
 	_solid(self, func(s: Solid) -> void:
 		for e: float in [-1.0, 1.0]:
-			s.box(Vector3(e * 0.937, 0.74, 0.10), Vector3(0.006, 0.055, 1.45), "#15306b:0.4", 0.002)
-			s.box(Vector3(e * 0.937, 0.66, 0.10), Vector3(0.006, 0.012, 1.45), "#d9a010:0.4", 0.002)
+			s.box(Vector3(e * 0.937, 0.74, 0.10), Vector3(0.006, 0.055, 1.45), col[0] + ":0.4", 0.002)
+			s.box(Vector3(e * 0.937, 0.66, 0.10), Vector3(0.006, 0.012, 1.45), col[1] + ":0.4", 0.002)
 		# The push bar.
 		for x: float in [-0.34, 0.34]:
 			s.box(Vector3(x, 0.62, -_half - 0.07), Vector3(0.03, 0.24, 0.03), "black", 0.01)
@@ -115,8 +118,8 @@ func _marks() -> void:
 		for x: float in [-0.40, 0.40]:
 			s.rod(Vector3(x, 1.66, 1.55), Vector3(x, 1.76, 1.55), 0.016, "steel", 8))
 	for e: float in [-1.0, 1.0]:
-		_word("POLICE", Vector3(e * 0.945, 0.90, 0.35), PI / 2.0 * e, 0.17, Color(0.08, 0.19, 0.42))
-		_word("TRAFFIC UNIT", Vector3(e * 0.945, 0.58, 0.35), PI / 2.0 * e, 0.055, Color(0.08, 0.19, 0.42))
+		_word("POLICE", Vector3(e * 0.945, 0.90, 0.35), PI / 2.0 * e, 0.17, ink)
+		_word("TRAFFIC UNIT", Vector3(e * 0.945, 0.58, 0.35), PI / 2.0 * e, 0.055, ink)
 		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 0.945, 0.51, 0.35), PI / 2.0 * e, 0.036, Color(0.12, 0.12, 0.14))
 		_word("T4", Vector3(e * 0.945, 0.92, -1.60), PI / 2.0 * e, 0.085, Color(0.12, 0.12, 0.14))
 	_text = Label3D.new()

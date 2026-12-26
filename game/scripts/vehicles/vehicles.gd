@@ -16,6 +16,19 @@ static var _mats := {}
 static var _surfaces := {}
 
 
+static var _worn := {}               # the liveries they are painted in
+
+## A map with other liveries than the last one's gets its vehicles built afresh. Whether it was so.
+static func repaint() -> bool:
+	var now: Dictionary = Maps.here().get("livery", {})
+	if now == _worn:
+		return false
+	_worn = now
+	for d: Dictionary in [_meshes, _mats, _surfaces, _plain, _whole]:
+		d.clear()
+	return true
+
+
 static func mat(key: String) -> Material:
 	if _mats.has(key):
 		return _mats[key]
@@ -46,7 +59,7 @@ static func mat(key: String) -> Material:
 		"white": m.albedo_color = Color(0.84, 0.84, 0.82); m.roughness = 0.32
 		"stripe": m.albedo_color = Color(0.93, 0.42, 0.03); m.roughness = 0.4
 		"yellow": m.albedo_color = Color(0.92, 0.60, 0.05); m.roughness = 0.4
-		"engine_red": m.albedo_color = Color(0.50, 0.018, 0.022); m.roughness = 0.24; m.clearcoat_enabled = true; m.clearcoat_roughness = 0.1
+		"engine_red", "engine_paint": m.albedo_color = Color.html(Maps.livery("engine", "")) if key == "engine_paint" and Maps.livery("engine", "") else Color(0.50, 0.018, 0.022); m.roughness = 0.24; m.clearcoat_enabled = true; m.clearcoat_roughness = 0.1
 		"hose_white": m.albedo_color = Color(0.74, 0.71, 0.60); m.roughness = 0.95
 		"cloth": m.albedo_color = Color(0.09, 0.095, 0.10); m.roughness = 0.95
 	_mats[key] = m

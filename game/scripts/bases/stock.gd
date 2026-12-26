@@ -1066,12 +1066,13 @@ static func _kit_marks(k: StockKit) -> void:
 
 
 static func _police(k: StockKit, a: PackedStringArray) -> void:
+	var col: Array = Maps.livery("police", PoliceCar.COLORS)
 	k.vehicle("police", Color(0.90, 0.90, 0.89))
 	k.box("v:tail", v3(-0.56, 1.50, -0.29), v3(-0.06, 1.594, -0.01), 0.012)
 	k.box("#0f2f8a", v3(0.06, 1.50, -0.29), v3(0.56, 1.594, -0.01), 0.012)
 	for s: float in [-1.0, 1.0]:
-		k.box("#15306b", v3(s * 0.914 - 0.008, 0.60, -0.92), v3(s * 0.914 + 0.008, 0.70, 1.20), 0.0)
-	_sides(k, "#15306b", "POLICE", 0.17, 0.926, 0.80, 0.02, 1.0)
+		k.box(col[0], v3(s * 0.914 - 0.008, 0.60, -0.92), v3(s * 0.914 + 0.008, 0.70, 1.20), 0.0)
+	_sides(k, col[2], "POLICE", 0.17, 0.926, 0.80, 0.02, 1.0)
 	_sides(k, "ink", word(a, 1, "12"), 0.09, 0.925, 0.80, -1.75)
 
 

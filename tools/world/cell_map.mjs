@@ -30,6 +30,7 @@ export function writeCell(dir, MAP, map = survey(dir)) {
 		for (const e of W.edges) if (e.name) for (let i = 0; i < e.pts.length; i += 2) { const d = Math.hypot(e.pts[i] - l.p[0], e.pts[i + 1] - l.p[2]); if (d < near) { near = d; street = e.name; } }
 		small.push({ id: `s${small.length + 1}`, street, p: l.p.map((v) => +v.toFixed(3)), f: l.f.map((v) => +v.toFixed(4)), pole: l.name });
 	}
+	if (small.length < 3) throw new Error(`${MAP.id}: ${small.length} small cells, and the cell trade needs three`);
 	fs.writeFileSync(path.join(dir, 'cell.json'), JSON.stringify({ format: 1, sites, small }));
 	return { sites, small };
 }
