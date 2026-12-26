@@ -16,6 +16,9 @@ const LITTER := 30.0                 # how far from its stop loose trash still b
 ## in the air. A tree is its trunk.
 const ROUND := {"tree": 0.32, "pole": 0.24, "light": 0.22, "sign": 0.12, "hydrant": 0.25, "mailbox": 0.32, "bin": 0.38, "bench": 0.95, "shelter": 2.2, "pad": 1.1, "car": 1.0, "bush": 0.5}
 const WAY := 2                       # how places are found: a round that was saved with another way starts over
+## Where a dumpster goes on its way over the cab, and how high its top is there: [meters back from its place, height].
+const SWING := [[0.0, 5.0], [1.5, 7.2], [3.0, 8.0], [4.5, 8.0], [5.8, 7.8]]
+const RUN_UP := 19.0                 # a truck at its dumpster, from the pockets to its tail and a bit
 const WRONG := ["propane", "battery", "paint", "tv"]
 
 var world: Node3D
@@ -280,6 +283,11 @@ func in_the_way(s: Dictionary, truck_type: String) -> String:
 		var y: float = e.across
 		if from_start + x - h.x < 8.0 or float(ed.len) - from_start - x - h.x < 8.0:
 			return "the corner"
+		if e.what == "dumpster":
+			if from_start + x < RUN_UP + 5.0:
+				return "the corner"
+			if world.get("grid") and _under_wires(s, x, y):
+				return "a wire over %s" % e.what
 		var room: Array[Rect2] = [Rect2(x - h.x, y - h.y, h.x * 2.0, h.y * 2.0).grow(0.15)]
 		var works: bool = e.want != "leave"
 		if works and e.what != "dumpster":
@@ -300,6 +308,17 @@ func in_the_way(s: Dictionary, truck_type: String) -> String:
 			if (float(drives[i]) > 0.0) == bool(s.ahead) and absf(float(drives[i + 1]) - (float(s.along) + x * way)) < float(drives[i + 2]) + h.x + 0.3:
 				return "a drive at %s" % e.what
 	return ""
+
+
+## Would a dumpster, or the arms that lift it, come near a wire?
+func _under_wires(s: Dictionary, x: float, y: float) -> bool:
+	for q: Array in SWING:
+		var at: Vector3 = s.at + s.t * (x - float(q[0])) + s.r * y
+		# The house's own ground: what is loaded of the street must not change the round.
+		at.y = (s.house as Vector3).y
+		if world.grid.low_wire(at, 1.4) < at.y + float(q[1]) + 0.3:
+			return true
+	return false
 
 
 ## Moves a stop along its street to the nearest place where nothing is in the way. False when there is none before the

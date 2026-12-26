@@ -692,6 +692,12 @@ func _forks() -> void:
 				break
 	elif dumpster:
 		dumpster.ride(rig.forks.global_transform)
+		if packer.arms < 0.2:
+			_warned.wires = false
+		elif not _warned.get("wires", false) and Engine.get_physics_frames() % 10 == 0 and is_instance_valid(route_node) and route_node.world and route_node.world.get("grid"):
+			var at := dumpster.global_position
+			if route_node.world.grid.low_wire(at, 1.1) < maxf(at.y, at.y + dumpster.global_basis.y.y * float(TrashDumpster.YARDS[dumpster.yards][2])):
+				_once("wires")
 		if packer.arms > 0.9 and packer.forks > 0.72 and not dumpster.things.is_empty() and packer.cycle == "" and _falling.is_empty() and not packer.no_room(packer.coming):
 			# As much as comes to lie below the edge. The rest hangs there until the packer has made room.
 			_falling = dumpster.let_go(maxf(0.0, 0.95 - heaped()) * HEAPS)

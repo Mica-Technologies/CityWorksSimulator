@@ -360,6 +360,9 @@ func _curbs() -> void:
 				r._raise(s)
 				await get_tree().physics_frame
 				await get_tree().physics_frame
+				if kind == "dumpsters" and game.main.world.grid:
+					var under: float = game.main.world.grid.low_wire(s.elems[0].node.global_position - s.t * 3.0, 1.2) - s.at.y
+					ok(under > 8.0, "nothing hangs over the dumpster at %s: a wire at %.1f m" % [s.address, under])
 				var road: float = game.main.world.ground(s.at - s.r * 2.5, -99.0)
 				for e: Dictionary in s.elems:
 					var n: Node3D = e.node
