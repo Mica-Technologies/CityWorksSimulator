@@ -135,7 +135,8 @@ curb('a van stall that does not say so', 'must', '2B.53', (P) => { for (const q 
 curb('street cleaning without its hours', 'must', '2B.53', (P) => { repaint(hung(zoneOf(P, 'clean'), 'clean')[0], (f) => f.lines.splice(2, 1)); });
 curb('street cleaning without its day', 'must', '2B.53', (P) => { repaint(hung(zoneOf(P, 'clean'), 'clean')[0], (f) => f.lines.splice(3, 1)); });
 curb('a meter sign without the limit', 'must', '2B.53', (P) => { repaint(hung(zoneOf(P, 'meter'), 'meter')[0], (f) => f.lines.shift()); });
-curb('a pay station that does not say the limit', 'must', '2B.53', (P) => { repaint(P.blocks.flatMap((b) => b.zones).find((z) => z.pay).pay[0].hung[0], (f) => { f.lines[1][0] = 'ALL DAY'; }); });
+curb('a pay station that does not say the limit', 'must', '2B.53', (P) => { repaint(P.blocks.flatMap((b) => b.zones).find((z) => z.pay).pay[0].hung[0], (f) => { f.lines.splice(1, 1); }); });
+curb('a pay station sign in words alone', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-20').lines.shift(); });
 curb('a green sign over a red one', 'should', '2B.53', (P) => { zoneOf(P, 'meter').posts[0].hung.reverse(); });
 curb('a parking sign 6 ft up', 'must', '2A.15', (P) => { P.posts[0].hung.at(-1).up -= 0.3; });
 curb('a parking sign over the curb', 'should', '2A.16', (P) => { P.posts[0].off = 0.3; });

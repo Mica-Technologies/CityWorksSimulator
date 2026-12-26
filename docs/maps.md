@@ -174,11 +174,10 @@ the two have in common is taken for the federal text.
 
 | Rules | How far they are verified |
 | --- | --- |
-| 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2C.04, 2G.03, 2G.07, 3A.04, 3B.02, 3B.19 to 3B.21, 3C.03, 3E.03, 4A.07, 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
-| 2B.53, 2B.54, 3B.18, 3B.27 (parking signs, curb paint, stalls) | From Indiana's adoption only |
+| 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2B.53, 2B.54, 2C.04, 2G.03, 2G.07, 3A.04, 3B.02, 3B.18 to 3B.21, 3B.27, 3C.03, 3E.03, 4A.07, 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
 | The clear distances of a stall from a crosswalk and a stop line | Figure 3B-23, which gives them from the Uniform Vehicle Code |
 | 10 ft from a hydrant, 50 ft from a railroad | Common state law, not the manual |
-| The hand and coin of the R7-20 sign | Left out: the sign reads PAY HERE instead |
+| The color of the accessible parking sign | Green, as in Indiana and by the general rule for permissive signs. Minnesota has it in blue and marks that as its own |
 | MA 4D.05, MA 4D.07, MA 4H.01 (what Massachusetts adds) | Unverified: the state's text was not read |
 | No through face centered on a right-turn lane; two pedestrian heads at every crosswalk | Unverified: no section was found that says it |
 | 4F.17, how long yellow and red must be | The manual leaves it to engineering practice; the kinematic equation is this project's choice |
