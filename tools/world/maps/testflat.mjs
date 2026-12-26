@@ -58,7 +58,7 @@ export default {
 		'Unit 3': '', 'Unit 5': '', 'Engine 71': 'firehouse', 'Engine 70': 'headquarters', 'Ladder 7': 'firehouse', 'Signal 1': 'signals', 'Signal 8': 'signals', 'Line 40': 'power',
 		'Water 3': 'water', 'Road 6': 'dpw', 'Tow 9': 'tow', 'Safety 4': 'life',
 	},
-	livery: { bus: ['#e8e0d0', '#7a2f1d', '#e0b040'], fleet: { forty: 310, thirty: 95 }, police: ['#1f4d2b', '#d0d0c8', '#1f4d2b'], ambulance: ['#7a2f1d', '#e0b040'], engine: '#b88a12', medical: 'TARROWBY MEDICAL', police_clothes: ['#5a5038', '#3a3428'], fire_clothes: ['#20242a', '#20242a'], medic_clothes: ['#7a2f1d', '#2a2a2a'] },
+	livery: { bus: ['#e8e0d0', '#7a2f1d', '#e0b040'], fleet: { forty: 310, thirty: 95 }, police: ['#1f4d2b', '#d0d0c8', '#1f4d2b'], ambulance: ['#7a2f1d', '#e0b040'], engine: '#b88a12', medical: 'TARROWBY MEDICAL', police_clothes: ['#5a5038', '#3a3428'], fire_clothes: ['#20242a', '#20242a'], medic_clothes: ['#7a2f1d', '#2a2a2a'], works: ['#2f6f73', '#3a2a1a', '#f0e6cc', '#b5562e'], works_words: ['TOWN OF {CITY}', 'STREETS'], works_seal: 'mesa' },
 	substations: [{ id: 'T', name: 'Skerrin Substation', near: [600, 700] }],
 	rules: { drive: 'right', yellow: 'ite', dark_signal: 'all_way_stop', ped_buffer: 2 },
 	agency: { state: 'State Roads', city: 'Tarrowby Traffic', hospital: 'Tarrowby Clinic', power: 'Skerrin Electric', tow: 'Quennelby Towing', fire: 'Ampleforge Life Safety' },
