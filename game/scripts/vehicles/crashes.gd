@@ -363,6 +363,44 @@ func _stage_at(s: SignalSite, rng: RandomNumberGenerator, where: Dictionary) -> 
 	return e
 
 
+## A crash that has come to rest, as plain values that can be written down: the cars as they lie, their marks on the road
+## and who stands beside them.
+func kept_as(e: Dictionary) -> Dictionary:
+	return {"how": e.how, "why": e.why, "at": e.at, "lifted": e.lifted,
+		"wrecks": e.wrecks.filter(is_instance_valid).map(func(w: Wreck) -> Dictionary: return {"kind": w.kind, "paint": w.view.get_instance_color(0), "at": w.global_transform, "bends": w.bends(), "marks": w.marks.map(func(m: PackedVector3Array) -> Array: return Array(m))}),
+		"people": e.people.filter(is_instance_valid).map(func(n: Node3D) -> Array: return [n.global_transform, n.visible])}
+
+
+## The same crash again, at rest, for somebody who has it in hand.
+func put_back(d: Dictionary, s: SignalSite) -> Dictionary:
+	_make_room(d.at)
+	var e := _open(s, d.how)
+	e.merge({"why": d.why, "at": d.at, "lifted": d.lifted, "kept": true, "told": true, "grazed": true, "settled": true, "t": 10.0}, true)
+	for q: Dictionary in d.wrecks:
+		var c := Traffic.Car.new()
+		c.lane = -1
+		c.kind = q.kind
+		c.length = Vehicles.LENGTH[c.kind]
+		c.paint = q.paint
+		c.pos = q.at.origin
+		c.dir = -q.at.basis.z
+		var w := _throw(e, c)
+		w.global_transform = q.at
+		w.let_go()
+		w.bend(q.bends)
+		for i in w.marks.size():
+			w.marks[i] = PackedVector3Array(q.marks[i])
+	_settle(e)
+	e.at = d.at
+	for q: Array in d.people:
+		var n := peds.stander(q[0].origin, -q[0].basis.z)
+		n.transform = q[0]
+		n.visible = q[1]
+		add_child(n)
+		e.people.append(n)
+	return e
+
+
 ## The tow truck has taken one wreck, or all that was left when none is named: then the street is as it was.
 func haul(e: Dictionary, w: Wreck = null) -> void:
 	if w:

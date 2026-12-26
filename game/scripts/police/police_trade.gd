@@ -354,11 +354,14 @@ func built() -> bool:
 	return active.kind in ["dark", "school", "letout", "radar", "gates"] or _staged or bool(active.info.get("hauled", false))
 
 
-## Two cars that met lie as they fell, and that is not written down: until they are towed, a crash starts over.
+## Two cars that met are written down as they lie. Only while they still slide does a crash start over.
 func pack_job() -> Dictionary:
-	if active.kind == "crash" and _staged and not active.info.hauled:
+	var here: bool = active.kind == "crash" and _staged and not active.info.hauled
+	if here and (event.is_empty() or not event.settled or event.wrecks.is_empty()):
 		return {}
 	var d := {"job": Unfinished.slim(active), "city": {}, "vest": vest, "gear": [], "lights": car.lights, "board": car.board}
+	if here:
+		d.crash = game.crashes.kept_as(event)
 	d.car = car.stock.duplicate()
 	if hands.held != "":
 		d.car[hands.held] = int(d.car[hands.held]) + 1
@@ -403,6 +406,13 @@ func unpack_job(d: Dictionary) -> bool:
 				things.erase("root")
 		else:
 			post.says[1] = Officer.STOP
+	elif d.has("crash"):
+		# In place of the one that has just been set up.
+		_clear_the_cars()
+		if not event.is_empty():
+			game.crashes.haul(event)
+		event = game.crashes.put_back(d.crash, active.site)
+		event.medic = true
 	elif active.kind == "dark" and i.over and not _saved.is_empty():
 		lighten(active.site, _saved)
 		active.site.cab.utility = true
@@ -1456,7 +1466,7 @@ func request_tow(at: Vector3) -> void:
 	active.info.tow = 0.0
 	if active.kind == "crash" and not game.main.traffic.led:
 		game.tow_service.request_tow(at)
-	GameState.toast.emit("Harborside Towing: we're on the way.", "info")
+	GameState.toast.emit("Tidewrack Towing: we're on the way.", "info")
 
 
 func _timers(delta: float) -> void:
@@ -1499,6 +1509,10 @@ func _let_go_of_the_cars() -> void:
 	if not event.is_empty():
 		active.info.why = event.why
 		active.info.sketch = sketch()
+	_clear_the_cars()
+
+
+func _clear_the_cars() -> void:
 	for k: String in things.keys():
 		if k.begins_with("car") or k.begins_with("who") or k.begins_with("chalk") or k.begins_with("start") or k in ["talk", "driver"]:
 			if is_instance_valid(things[k]):
@@ -1704,11 +1718,11 @@ func actions(_j: Dictionary) -> Array:
 
 
 func people() -> Array:
-	return [["Harborside Towing", "Tows whatever cannot drive away", func() -> void:
+	return [["Tidewrack Towing", "Tows whatever cannot drive away", func() -> void:
 		if active.get("kind", "") in ["crash", "disabled"] and _staged:
 			request_tow(scene_at())
 		else:
-			GameState.toast.emit("\"Harborside Towing. Call us when you have something to haul.\"", "info")],
+			GameState.toast.emit("\"Tidewrack Towing. Call us when you have something to haul.\"", "info")],
 		["Dispatch, ambulance desk", "For anybody who is hurt", func() -> void:
 		if active.get("kind", "") == "crash" and active.info.hurt >= 0 and active.info.talked.has(active.info.hurt):
 			request_ambulance(scene_at(), "neck pain after a crash")

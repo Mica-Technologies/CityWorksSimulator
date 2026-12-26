@@ -266,9 +266,19 @@ func _find_signal(j: Dictionary) -> void:
 			continue
 		var a: Dictionary = s.approaches[_rng.randi() % s.approaches.size()]
 		var l := t.lane(int(a.lanes[-1].id))
+		# On a street with a median, some meet in the lane beside that.
+		var inner: bool = game.main.world.net.edges[l.edge].has("median") and _rng.randf() < 0.4
+		if inner:
+			for x: Dictionary in a.lanes:
+				if not game.main.world.net.lanes[int(x.id)].turn:
+					l = t.lane(int(x.id))
+					break
 		if l.length < 105.0:
 			continue
 		var e: Dictionary = game.main.world.net.edges[l.edge]
+		# Where people drive fast, whoever comes round the last corner has to have room to stop before the scene.
+		if int(e.mph) >= 40 and l.length < 63.0 + ZonePlan.sight(int(e.mph)):
+			continue
 		var p: Vector3 = Traffic.along(l.pts, l.cum, l.length - 48.0)[0]
 		var d: Vector3 = l.pts[-1] - Traffic.along(l.pts, l.cum, l.length - 60.0)[0]
 		var q := along(e, p)
@@ -278,6 +288,7 @@ func _find_signal(j: Dictionary) -> void:
 		_put(j, l.edge, side, q.x)
 		j.site = s.id
 		j.lane_x = absf(q.y)
+		j.inner = inner
 		j.spot = "%s at %s" % [e.name, s.d.name] if not str(e.name) in str(s.d.name) else s.d.name
 		return
 
@@ -763,7 +774,7 @@ func _zone() -> void:
 
 
 func _lay(a: float, b: float) -> void:
-	zone = TowZone.lay(_scene, game.main.world, game.main.traffic, edge(), active.side, a, b, int(edge().n) > 1)
+	zone = TowZone.lay(_scene, game.main.world, game.main.traffic, edge(), active.side, a, b, int(edge().n) > 1, NAN, active.get("inner", false))
 	zone.index = active.edge
 	zone.placed.connect(func(_k: String, _left: int) -> void:
 		if zone.complete() and not active.info.has("warned"):
@@ -794,6 +805,7 @@ func _adopt() -> void:
 		var w: Wreck = cars.pop_front()
 		game.crashes.haul(event, w)
 		w.queue_free()
+	_apart(cars)
 	mess = TowMess.new()
 	_scene.add_child(mess)
 	for i in cars.size():
@@ -805,6 +817,20 @@ func _adopt() -> void:
 		event.wrecks.erase(w)
 	_zone()
 	mess.gather(event.bits)
+
+
+const BETWEEN := 1.4                  # meters: room to stand between two cars and read a plate
+
+## Two that came to rest nose to tail: whoever ran into the other has rolled back a little.
+func _apart(cars: Array) -> void:
+	for i in range(1, cars.size()):
+		var a: Wreck = cars[i - 1]
+		var b: Wreck = cars[i]
+		var gap := place_of(a.global_position).x - place_of(b.global_position).x - (a.length + b.length) / 2.0
+		if gap < BETWEEN:
+			var to := b.global_position - ahead_() * (BETWEEN - gap)
+			to.y = game.main.world.ground(to, to.y, to.y + 1.0) + 0.05
+			b.global_position = to
 
 
 func _drop_scene() -> void:
@@ -1335,7 +1361,7 @@ func _work(delta: float) -> void:
 		if not truck.lights and truck.lifted():
 			blame(3, "Towed with the light bar off")
 	for c in cases:
-		if is_instance_valid(c) and c.dragged > 3.0:
+		if is_instance_valid(c) and c.dragged > 3.0 and not at_yard(c.car.global_position):
 			_poor("dragged", 8, "Dragged a car on locked tires")
 		if is_instance_valid(c) and c.scraped:
 			_poor("scraped", 6, "Scraped a bumper on a ramp that was too steep")
@@ -1399,7 +1425,8 @@ func _look() -> void:
 	for c in cases:
 		if not is_instance_valid(c) or papers[c].stored or papers[c].goal != "tow":
 			continue
-		if c.where == "road" and at_yard(c.car.global_position) and c.still() and truck.winch.on != c and c.wheels.all(func(w: Dictionary) -> bool: return not Casualty.decked(w)):
+		# Even while the bed slides back into it: the yard crew take it out of the way.
+		if c.where == "road" and at_yard(c.car.global_position) and truck.winch.on != c and c.wheels.all(func(w: Dictionary) -> bool: return not Casualty.decked(w)):
 			_wait += 0.15
 			if _wait > 2.5:
 				_wait = 0.0
