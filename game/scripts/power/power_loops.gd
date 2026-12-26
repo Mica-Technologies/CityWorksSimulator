@@ -13,6 +13,7 @@ const KINDS := {
 	"elbow": ["Crackling from a green cabinet", ["The green box in front of my house is crackling. It smells like something's burning.", "That metal box by the sidewalk is buzzing, and my lights keep flickering."], 90, 1080, 2, "An elbow in the cabinet had burned"],
 	"pad_tx": ["A few houses out in the heat", ["The power quit right when the AC was working hardest. Four or five of us are out.", "It's an oven in here and we've got no power. The green box is too hot to touch."], 95, 1350, 2, "The transformer had burned out in the heat"],
 	"dig_in": ["Digger hit a cable", ["Fire dispatch: a contractor put a digger through a power cable. The operator's still in his seat, and the street's dark."], 110, 1650, 3, "A digger had torn the cable apart"],
+	"car_pad": ["Car into a green cabinet", ["Police dispatch: a car ran up the curb and into one of those green power boxes. The driver's awake and still inside.", "A car just hit the power box on our lawn. It's humming, and the whole street went dark."], 120, 2900, 3, "A car had pushed a transformer off its pad"],
 }
 const PARTS := {
 	"elbow": ["200 amp elbow", 165, 2], "gear_fuse": ["Switchgear fuse", 128, 2], "cable_splice": ["Buried cable splice", 240, 2], "pad_can": ["Pad-mount transformer", 3900, 1],
@@ -21,6 +22,7 @@ const TELLS := {
 	"loop": "the last red indicator and the first white one were in cabinets next to each other: the fault was in the cable between them.",
 	"elbow": "the elbow was black, with thin burned lines running down to the metal.",
 	"pad_tx": "the gauge had been past 140 °C, and the winding measured 0.2 ohms.",
+	"car_pad": "the car stood where the cabinet belongs.",
 	"dig_in": "the bucket of the digger was still hooked under it.",
 }
 const GUIDE := ["Loops and green cabinets", """In the newer streets the lines are buried. Each green cabinet feeds a handful of houses, and the cable goes on from one to the next. There's switchgear with a fuse at either end, and one spot in the middle where the loop is left open.
@@ -53,7 +55,8 @@ static func here() -> bool:
 func place(j: Dictionary) -> void:
 	if g.loops.is_empty():
 		return
-	var i := jobs._pick(g.loops.size(), func(q: int) -> bool: return jobs._calm(_street(q)) and not _side(q).any(g.is_out) and _side(q).any(func(c: int) -> bool: return g.customers(c) > 2), func(q: int) -> Vector3: return g.tx_at(int(g.loops[q].tx[0])))
+	var least := 3 if j.kind == "car_pad" else 1
+	var i := jobs._pick(g.loops.size(), func(q: int) -> bool: return _side(q).size() >= least and jobs._calm(_street(q)) and not _side(q).any(g.is_out) and _side(q).any(func(c: int) -> bool: return g.customers(c) > 2), func(q: int) -> Vector3: return g.tx_at(int(g.loops[q].tx[0])))
 	if i < 0:
 		return
 	var n := _side(i).size()
@@ -62,6 +65,8 @@ func place(j: Dictionary) -> void:
 		"loop", "dig_in": j.bad = 1 + t._rng.randi() % (n - 1)
 		"elbow": j.bad = 1 + t._rng.randi() % maxi(1, n - 2)
 		"pad_tx": j.bad = t._rng.randi() % n
+		# One with a cabinet on either side of it, before the open point.
+		"car_pad": j.bad = 1 + t._rng.randi() % (n - 2)
 	if j.kind in ["elbow", "pad_tx"]:
 		# At a cabinet that somebody hangs on, where there is a choice.
 		var some := range(1 if j.kind == "elbow" else 0, maxi(2, n - 1) if j.kind == "elbow" else n).filter(func(q: int) -> bool: return g.customers(_side(i)[q]) > 2)
@@ -119,6 +124,8 @@ func build(j: Dictionary) -> void:
 		t.thing("can%d" % n, "Transformer", PowerJobs._by(at, Vector3(-q.w * 0.3, 0.1 + q.h * 0.84, q.z - 0.05)), Vector3(q.w * 1.0, q.h * 0.24, 0.14))
 	if j.kind == "dig_in":
 		_build_pit(j)
+	elif j.kind == "car_pad":
+		_build_crash(j)
 
 
 ## Whoever sits in the digger, that far back from the hole.
@@ -187,7 +194,7 @@ func _unlock(j: Dictionary, n: int, needs: Array, do := "", more := {}) -> Dicti
 
 ## Whether the fault current went through a cabinet.
 func _red(j: Dictionary, n: int) -> bool:
-	return j.kind in ["loop", "dig_in"] and n < int(j.bad)
+	return j.kind in ["loop", "dig_in", "car_pad"] and n < int(j.bad)
 
 
 func _lock(j: Dictionary, n: int, needs: Array, more := {}) -> Dictionary:
@@ -263,7 +270,7 @@ func _open_loop(j: Dictionary, needs: Array) -> Array:
 
 func _ground(j: Dictionary, n: int, which: String, needs: Array, more := {}) -> Dictionary:
 	return PowerJobs._a("ground_%s%d" % [which, n], "%s%d" % [which, n], "stick", "Ground it", "Ground the cable here: the clamp to the cabinet's ground first, then the elbow.", {"needs": needs, "safe": ["ppe"], "harm": PowerJobs.BARE, "place": _name(j.ring[n]),
-		"why": "If anybody makes it live by mistake, it goes to ground and not through a person.", "fx": func() -> void: _ground_piece(j, n, which)}.merged(more, true))
+		"why": "If anybody makes it live by mistake, it goes to ground and not through a person.", "fx": func() -> void: _ground_piece(j, n, which)}).merged(more, true)
 
 
 func _ground_piece(j: Dictionary, n: int, which: String) -> void:
@@ -273,7 +280,7 @@ func _ground_piece(j: Dictionary, n: int, which: String) -> void:
 
 func _dead(j: Dictionary, n: int, on: String, needs: Array, what: String, more := {}) -> Dictionary:
 	return PowerJobs._a("test", on, "meter", "Test that it's dead", "Test %s. Is it dead?" % what, {"needs": needs, "safe": ["ppe"], "harm": PowerJobs.BARE, "place": _name(j.ring[n]), "read": "The tester finds its own test source, and nothing here. It's dead", "check": "It was tested dead",
-		"why": "Try the tester on its test source, then here, then on the source again. Now you know it's the cable that's dead, and not the tester."}.merged(more, true))
+		"why": "Try the tester on its test source, then here, then on the source again. Now you know it's the cable that's dead, and not the tester."}).merged(more, true)
 
 
 # ================================================================ a cable that failed
@@ -445,3 +452,66 @@ func _build_pit(j: Dictionary) -> void:
 	_driver(j, 0.0)
 	t.thing("digger", "Digger", PowerJobs._by(j.dig, Vector3(0, 1.4, 2.6)), Vector3(1.6, 1.6, 1.8), false, {"far": true, "arm": 6.0})
 	t.thing("cable", "Torn cable", PowerJobs._by(j.dig, Vector3(0, 0.15, 0)), Vector3(1.5, 0.5, 0.9), false, {"arm": 3.0})
+
+
+# ================================================================ a car in a cabinet
+
+## The cabinet in the middle is taken out of the loop from the ones on either side: nobody touches it before it is dead.
+func _begin_car_pad(j: Dictionary) -> void:
+	var b: int = j.bad
+	var far: int = j.ring.size() - 1
+	var a := _name(j.ring[b - 1])
+	var c := _name(j.ring[b + 1])
+	var nm := _name(j.ring[b])
+	var off := ["pull_out%d" % (b - 1), "pull_in%d" % (b + 1)]
+	var hurt := ["ground_out%d" % (b - 1), "ground_in%d" % (b + 1)]
+	_dark(j, j.ring.slice(0, far))
+	j.where.car = g.tx_at(j.ring[b])
+	j.where.people = g.tx_at(j.ring[b])
+	j.acts = [PowerJobs.GEAR,
+		PowerJobs._a("see", "car", "look", "Look, and keep away", "Look at the car from here. Don't go near it.", {"place": nm, "say": "The driver nods. Hands in the lap, feet on the mat.", "know": "The driver is OK, and has to stay in the car", "why": "The car may be live, and so may the ground around it. Inside, nothing happens to anybody."}),
+		PowerJobs._a("back", "people", "hands", "Set up the barrier", "Set up the barrier, and keep everybody behind it.", {"needs": ["see"], "place": nm, "check": "People kept back", "fx": func() -> void: t.piece("barrier", PowerModels.barrier, j.barrier)}),
+		_gear_open(j, ["see"])] + _fuse_out() + [
+		jobs._call("ask", "Call operations: a car in a cabinet", "Tell operations which cabinet was hit, and ask for the clearance on both cables to it.", "Operations: agreed, everything between %s and %s. The clearance is yours." % [a, c], {"needs": ["fuse_out"], "check": "Operations gave you the clearance"}),
+		_unlock(j, b - 1, ["ask"], "Leave the broken one alone, and work from the cabinets on either side. First %s." % a),
+		_pull(j, b - 1, "out", ["ask"], "Pull the elbow of the cable that goes on to the broken one. Park it and tag it."),
+		_dead(j, b - 1, "out%d" % (b - 1), [off[0]], "the cable to the broken cabinet"),
+		_ground(j, b - 1, "out", ["test"]),
+		_unlock(j, b + 1, ["ask"], "Now the other side, %s." % c),
+		_pull(j, b + 1, "in", ["ask"], "Pull the elbow of the cable that comes in. Park it and tag it.", {"check": "Off at both sides and tagged"}),
+		_dead(j, b + 1, "in%d" % (b + 1), [off[1]], "this one too", {"id": "test2"}),
+		_ground(j, b + 1, "in", ["test2"], {"check": "Grounded on both sides"}),
+		jobs._call("free", "Tell the firefighters: it's dead", "Tell the firefighters they can get the driver out.", "Engine 4: thank you. He's out, and walking.", {"needs": ["see"], "safe": hurt + ["test", "test2"], "harm": [PowerTrade.SHOCK, "Sent firefighters to a cabinet that wasn't proven dead"], "who": "Engine 4, on the scene", "check": "The driver is out", "why": "A blown fuse isn't proof. A cable can still be fed from the other end.", "fx": func() -> void: t.gone("car")}),
+	] + _close_loop(j, ["free"], off, j.ring.slice(b + 1, far), {"say": "The houses past the broken cabinet come back on."}) + [
+		_fuse_in(j, ["fuse_out", "free"], off, j.ring.slice(0, b)),
+		PowerJobs._a("swap", "wreck", "hold", "Change the transformer", "Lift the wreck off with the truck's winch, soak up the oil, and set a new transformer on the pad.", {"needs": ["free"], "safe": hurt + ["ppe"], "harm": PowerJobs.LIVE, "bare": PowerJobs.BARE, "place": nm, "part": "pad_can", "check": "New transformer on the pad", "why": "Its cables are long enough to reach. Look them over before they go back on.", "fx": func() -> void:
+			t.gone("wreck")
+			t.game.main.world.set_shown("pad_one", g.tx_at(j.ring[b]), true)}),
+		PowerJobs._a("join", "wreck", "hold", "Connect it", "Put its own two elbows and the house cables on, the neutral first, and lock it.", {"needs": ["swap"], "safe": hurt + ["ppe"], "harm": PowerJobs.LIVE, "bare": PowerJobs.BARE, "place": nm, "check": "New one connected and locked"}),
+		PowerJobs._a("off_a", "out%d" % (b - 1), "stick", "Take the ground off", "Take the ground off at %s: the elbow first, the cabinet's end last." % a, {"needs": ["join"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": a, "fx": func() -> void: t.gone("ground_out%d" % (b - 1))}),
+		PowerJobs._a("off_b", "in%d" % (b + 1), "stick", "Take the ground off", "And at %s." % c, {"needs": ["join"], "safe": ["ppe"], "harm": PowerJobs.BARE, "place": c, "check": "Grounds off", "fx": func() -> void: t.gone("ground_in%d" % (b + 1))}),
+		_clear(["off_a", "off_b"], "the new one's on its pad", "Operations: all clear at %s. Go ahead and bring it back." % nm),
+		_plug(j, b + 1, "in", [off[1]], ["join", "off_a", "off_b", "clear_off"], "Put the elbow at %s back on." % c, {"check": "Everybody has power", "say": "A hum from the new one, and the last houses come on.", "fx": func() -> void:
+			_elbow(j, b + 1, "in", "on")
+			_light(j, [j.ring[b]])}),
+		_plug(j, b - 1, "out", [off[0]], ["join", "off_a", "off_b", "clear_off"], "Then the one at %s." % a, {"check": "The cabinet is back in the loop"}),
+	] + _open_loop(j, ["plug_in%d" % (b + 1), "plug_out%d" % (b - 1), "fuse_in"])
+	j.acts += [_lock(j, b + 1, ["plug_in%d" % (b + 1)]), _lock(j, b - 1, ["plug_out%d" % (b - 1)]), _gear_lock(["fuse_in"]),
+		jobs._call("tell", "Call operations: the loop is back to normal", "Tell operations the loop is whole, and that there's a new cabinet in it.", "Operations: thanks. I'll ask for a steel post in front of that one.", {"needs": ["reopen"], "skip": [4, "Never told operations"]})]
+
+
+func _build_crash(j: Dictionary) -> void:
+	var b: int = j.bad
+	var f := jobs._at_tx(j.ring[b])
+	t.hide_("pad_one", f.origin)
+	# Shoved back and tipped, with its doors sprung.
+	t.piece("wreck", PowerModels.pad_open.bind(false), f * Transform3D(Basis(Vector3.UP, 0.4) * Basis(Vector3.RIGHT, -0.22), Vector3(0.1, 0.02, 0.55)))
+	var car := MeshInstance3D.new()
+	car.mesh = Vehicles.mesh("sedan")
+	t.root.add_child(car)
+	car.global_transform = Transform3D(f.basis * Basis(Vector3.UP, PI + 0.5), t.ground(f * Vector3(-0.9, 0.5, -2.6)))
+	t.pieces.car = car
+	j.barrier = Transform3D(Basis.looking_at(f.basis.x, Vector3.UP), t.ground(f * Vector3(6.0, 0.5, -0.4)))
+	t.thing("car", "Car in the cabinet", PowerJobs._by(car.global_transform, Vector3(0, 0.8, 0)), Vector3(1.9, 1.5, 4.4), false, {"far": true})
+	t.thing("people", "Sidewalk", PowerJobs._by(j.barrier, Vector3(0, 0.7, 0)), Vector3(1.0, 1.2, 0.8), false, {"arm": 3.2})
+	t.thing("wreck", "%s, off its pad" % _name(j.ring[b]).capitalize(), PowerJobs._by(f, Vector3(0, 0.45, 0.2)), Vector3(1.0, 0.8, 0.9), false, {"arm": 3.4})

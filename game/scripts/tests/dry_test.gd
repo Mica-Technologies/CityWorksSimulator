@@ -37,7 +37,7 @@ func _ready() -> void:
 		_grid()
 		await _begin(game.power)
 		_calls()
-		for k: String in PowerLoops.KINDS:
+		for k: String in PowerLoops.KINDS.keys() + DesertFaults.KINDS.keys():
 			for i in 4:
 				await _in_order(k)
 			await _taken_up(k)
@@ -100,7 +100,10 @@ func _calls() -> void:
 	for k: String in PowerLoops.KINDS:
 		ok(Incidents.call_for("power", k) != "", "%s comes in as a call" % k)
 		ok(game.power.kinds().has(k), "%s is work here" % k)
-	for part: String in PowerLoops.PARTS:
+	for k: String in DesertFaults.KINDS:
+		ok(Incidents.call_for("power", k) != "" and game.power.kinds().has(k) and game.power.helper.tells.has(k), "%s is work here, and comes in as a call" % k)
+	ok(game.power.kinds().tx_over[0] == DesertFaults.TOLD.tx_over[0] and game.power.make("tx_over").title == "Low voltage in the heat", "a small transformer is told as the heat's doing")
+	for part: String in PowerLoops.PARTS.keys() + DesertFaults.PARTS.keys():
 		ok(game.power.parts.has(part), "the truck carries %s" % part)
 
 
@@ -127,17 +130,24 @@ func _in_order(k: String) -> void:
 	var j := w.make(k)
 	ok(w.spot(j).name != "", "%s has a place" % k)
 	ok(Fit.unknown(j, "power", game).is_empty() and Fit._in_city(j, "power", game), "%s: another player's game takes it" % k)
-	for q: Array in [["loop", w.grid().loops.size()], ["loop", -1], ["bad", 99], ["bad", 1.5]]:
+	var buried := PowerLoops.KINDS.has(k)
+	for q: Array in [["loop", w.grid().loops.size()], ["loop", -1], ["bad", 99], ["bad", 1.5]] if buried else [["pole", w.grid().n_poles], ["pole", -1]]:
 		var wrong := j.duplicate()
 		wrong[q[0]] = q[1]
 		ok(not Fit._in_city(wrong, "power", game), "%s: but not with %s %s" % [k, q[0], q[1]])
+	if k == "car_pad":
+		var last := j.duplicate()
+		last.bad = int(w.grid().loops[int(j.loop)].open) - 1
+		ok(not Fit._in_city(last, "power", game), "car_pad: but not at the last cabinet before the open point")
 	w.take(j)
 	await _stand(w)
-	ok(w.things.has("gear_door"), "%s: the scene is there" % k)
+	if k == "pole_fire":
+		ok(w.pieces.smoke.emitting and not Show.new()._state(w.pieces.smoke).is_empty(), "pole_fire: it smokes, for other players too")
+	ok(w.things.has("gear_door" if buried else "cutout"), "%s: the scene is there" % k)
 	ok(not w.ready_to_close(), "%s: not done before it is begun" % k)
 	var dark := func() -> int: return range(w.grid().n_tx).filter(w.grid().is_out).size()
 	var before: int = dark.call()
-	ok((before > 0) == (k != "elbow"), "%s: %d cabinets are dark" % [k, before])
+	ok((before > 0) == (k not in ["elbow", "pole_fire"]), "%s: %d cabinets are dark" % [k, before])
 	for i in 60:
 		var a := _step(w)
 		if a.is_empty():
@@ -217,6 +227,16 @@ func _astray() -> void:
 		var plug: String = w.acts().filter(func(a: Dictionary) -> bool: return a.id.begins_with("plug"))[0].id
 		w.do(w.act_of(plug))
 		ok(not w.did_act(plug) and w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "%s: nothing goes live before that" % k)
+		game.player._stun = 0.0
+		w.give_up()
+	# Firefighters sent to a cabinet that was only thought to be dead, and an extinguisher on a live pole.
+	for q: Array in [["car_pad", "free", "fuse_out"], ["pole_fire", "douse", "people"], ["balloon", "cut", "limb"]]:
+		w.take(w.make(q[0]))
+		await _stand(w)
+		while not w.did_act(q[2]) and not w.next().is_empty():
+			_step(w)
+		w.do(w.act_of(q[1]))
+		ok(not w.did_act(q[1]) and w.active.deeds.any(func(d: Array) -> bool: return d[0] == "blame"), "%s: %s has to wait until it is proven dead" % [q[0], q[1]])
 		game.player._stun = 0.0
 		w.give_up()
 	# A digger's cable, cut into before it was grounded.

@@ -285,7 +285,7 @@ report. It also needs a `CrewCoach` for the walk-through, `shared()` and `scener
 `mended`. In `job_test.gd`: how it shows and how it is mended. In `coach.gd`: a line in `TELLS` and a
 function named after it with the steps. The `walk_` tests fail until those steps lead to a finished job.
 
-## Sources for buried lines, wet hydrants, pressure zones and purple pipe
+## Sources for buried lines, desert faults, wet hydrants, pressure zones and purple pipe
 
 Facts and sizes only; no text or drawing was taken over.
 
@@ -317,6 +317,14 @@ Facts and sizes only; no text or drawing was taken over.
   Every four years, and "do not drink" signs: [San Diego County's manual](https://www.sandiegocounty.gov/content/dam/sdc/deh/lwqd/recycled%20water%20manual-all.pdf).
   Purple pipe: California Health and Safety Code 116815. The 10 ft between the mains: [San Jose's notes](https://sanjoseca.gov/home/showpublisheddocument/107573/638373665858100000).
   In the game one person does the check; there it takes a certified specialist. The pressures and the flushing afterwards are ours.
+- Pole-top fires: [Western Power](https://www.westernpower.com.au/safety/pole-top-fires/). Dust on the insulators, wet from
+  mist or drizzle, carries current that lights the pole; a heavy rain washes it off. That the line is still live while
+  it burns is our choice; there the fire can put it out as well.
+- Foil balloons: [SDG&E](https://sdgetoday.com/news/mylar-balloons-cause-another-power-outage). The skin conducts, and one
+  in the wires can black out a neighborhood. Only the utility takes it down.
+- A car in a cabinet: [Duke Energy's sheet for first responders](https://safety.duke-energy.com/firstresponders/wp-content/uploads/2025/01/14974_duke_fr_email).
+  People in the car stay in it unless they can drive off, and nobody goes near until the utility gives the all clear.
+  The sheet asks for 100 ft; our barrier stands closer, so that it fits on the sidewalk. The order of the switching is ours.
 - Not from a source: how far the pressure of a zone falls with one of its stations shut (`WaterNet.LOST_FEED`), the turns of
   the valves in a vault, and backing the pilot off before the water comes back.
 - Not from a source, but from general knowledge of the trade: looking into the middle cabinet first, pulling the far

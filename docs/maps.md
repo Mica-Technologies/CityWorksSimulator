@@ -75,8 +75,12 @@ knows its transformer. With no list there is one substation.
 (`tools/world/ugrid.mjs`). `overhead`, a list of street names, keeps the older ones among them on poles. Each such street gets loops of four to seven green cabinets behind the sidewalk, about 60 m
 apart, with a switchgear cabinet at both ends, pull boxes half way and an open point in the middle. The street has steel
 light poles and no wires. `volts` is what one of those cables carries to ground, and is only for the words. A map with
-such loops has four more kinds of power job, in `game/scripts/power/power_loops.gd`; one without them has none, and its
+such loops has five more kinds of power job, in `game/scripts/power/power_loops.gd`; one without them has none, and its
 files don't change.
+
+`power: { desert: true }` is for places where months go by without rain: a pole top that burns when the first drizzle wets
+the dust on its insulator, and a foil balloon in the wires (`game/scripts/power/desert_faults.gd`). An overloaded
+transformer is told as the heat's doing there. Squirrels and limbs still happen.
 
 `water: { hydrants: 'wet' }` is for places where it never freezes: the hydrants stand full of water, with a valve at each
 outlet, and the work on them differs (`game/scripts/water/wet_hydrants.gd`). Left out, they are the dry kind.

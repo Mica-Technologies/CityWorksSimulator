@@ -30,12 +30,13 @@ func run(part: String) -> void:
 		"dry_look":
 			await _look()
 			await _open()
+			await _poles()
 			await _water()
 		_:
 			GameState.trade = "power"
 			await g.begin("practice")
 			var w := PowerTest.new(t)
-			for k: String in PowerLoops.KINDS:
+			for k: String in PowerLoops.KINDS.keys() + DesertFaults.KINDS.keys():
 				if GameState.args.get("only", k) == k:
 					await w.follow(k)
 
@@ -70,7 +71,7 @@ func _look() -> void:
 ## The work itself, seen from in front of the open cabinets.
 func _open() -> void:
 	var w := g.power
-	for q: Array in [["loop", ["gear_open"], "gear_fuse", 1.7], ["loop", ["ground_in", "ground_out"], "out", 1.6], ["elbow", ["see"], "in", 1.5], ["elbow", ["ground_in"], "in", 1.5], ["pad_tx", ["hot"], "can", 1.6], ["dig_in", ["ppe"], "digger", 6.0], ["dig_in", ["splice"], "cable", 2.4]]:
+	for q: Array in [["loop", ["gear_open"], "gear_fuse", 1.7], ["loop", ["ground_in", "ground_out"], "out", 1.6], ["elbow", ["see"], "in", 1.5], ["elbow", ["ground_in"], "in", 1.5], ["pad_tx", ["hot"], "can", 1.6], ["dig_in", ["ppe"], "digger", 6.0], ["dig_in", ["splice"], "cable", 2.4], ["car_pad", ["ppe"], "car", 6.5]]:
 		var j := w.make(q[0])
 		w.take(j)
 		await w.go_to(j)
@@ -96,6 +97,30 @@ func _open() -> void:
 		g.player.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
 		await t.get_tree().create_timer(4.0).timeout
 		await t.pic("dry_%s_%s" % [q[0], q[2]] + ("_g" if q[1][0].begins_with("ground") else ""))
+		w.give_up()
+		await t.frames(10)
+
+
+## A pole that burns and a balloon in the wires, from the street and from the bucket's height.
+func _poles() -> void:
+	var w := g.power
+	for q: Array in [["pole_fire", "top"], ["balloon", "limb"]]:
+		var j := w.make(q[0])
+		w.take(j)
+		await w.go_to(j)
+		await t.frames(20)
+		w.helper.turn(false)
+		var u: Usable = w.things[q[1]]
+		var out: Vector3 = u.info.out
+		await _see("dry_%s_street" % q[0], u.global_position - Vector3(0, 11.0, 0), out * 9.0, 9.0)
+		var p := g.player
+		p.frozen = true
+		p.global_position = u.global_position + out * 2.6 - Vector3(0, 1.6, 0)
+		await t.frames(4)
+		var d := u.global_position - p.cam.global_position
+		p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+		await t.pic("dry_%s_near" % q[0])
+		p.frozen = false
 		w.give_up()
 		await t.frames(10)
 

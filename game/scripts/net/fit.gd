@@ -367,7 +367,7 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 	match trade:
 		"power":
 			# The cable that comes to a cabinet has one before it, but for the first.
-			return not PowerLoops.KINDS.has(j.get("kind")) or j.has("loop") and num(j.get("bad"), 0 if j.kind == "pad_tx" else 1) or _no("Fit._in_city: a job on a buried loop without its cabinet")
+			return not PowerLoops.KINDS.has(j.get("kind")) or j.has("loop") and num(j.get("bad"), 0 if j.kind == "pad_tx" else 1) and (j.kind != "car_pad" or int(j.bad) < int(g.power.grid().loops[int(j.loop)].open) - 1) or _no("Fit._in_city: a job on a buried loop without its cabinet")
 		"bus":
 			for k: String in ["legs", "round", "shut"]:
 				var l: Variant = [j[k]] if k == "shut" and j.has(k) else j.get(k, [])

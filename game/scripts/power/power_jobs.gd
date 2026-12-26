@@ -111,7 +111,7 @@ func place(j: Dictionary) -> void:
 		"squirrel", "tx_dead", "tx_over":
 			i = _pole(func(q: int) -> bool: return _roles(q) == PowerGrid.R_TX and g.customers(g.tx_of_pole(q)) in range(4, 16) and g.tx_kva(g.tx_of_pole(q)) <= 60.0)
 		"neutral": i = _pick(g.drops.size() / 4, func(d: int) -> bool: return _calm(int(g.poles[int(g.drops[d * 4]) * PowerGrid.POLE + 5])) and g.pole_at(int(g.drops[d * 4])).distance_to(Vector3(g.drops[d * 4 + 1], g.pole_at(int(g.drops[d * 4])).y, g.drops[d * 4 + 3])) < 26.0 and _pole_curb(int(g.drops[d * 4])), func(d: int) -> Vector3: return g.pole_at(int(g.drops[d * 4])))
-		"tree", "wire_down": i = _tap_pole()
+		"tree", "wire_down", "balloon", "pole_fire": i = _tap_pole()
 		"recloser", "pole_hit": i = _recloser_pole(j.kind == "pole_hit")
 		"cable": i = _pads()
 		"vault": i = _pick(g.n_tx, func(q: int) -> bool: return g.tx_kind(q) == 2, g.tx_at)
@@ -331,6 +331,9 @@ func begin(j: Dictionary) -> void:
 	if j.has("loop"):
 		loops.begin(j)
 		return
+	if DesertFaults.KINDS.has(j.kind):
+		DesertFaults.begin(self, j)
+		return
 	call("_begin_" + str(j.kind), j)
 
 
@@ -340,6 +343,9 @@ func build(j: Dictionary) -> void:
 		return
 	if j.has("loop"):
 		loops.build(j)
+		return
+	if DesertFaults.KINDS.has(j.kind):
+		DesertFaults.build(self, j)
 		return
 	call("_build_" + str(j.kind), j)
 

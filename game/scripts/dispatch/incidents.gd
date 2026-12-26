@@ -122,7 +122,7 @@ const NEVER := {
 }
 ## Work that only some maps have, and the calls it comes in as: {type of call: {kind of unit: kinds of its work}}.
 const SOME := {
-	"feeder": {"Line": ["loop", "pad_tx"]}, "voltage": {"Line": ["elbow"]}, "wires": {"Line": ["dig_in"]},
+	"feeder": {"Line": ["loop", "pad_tx", "balloon"]}, "voltage": {"Line": ["elbow"]}, "wires": {"Line": ["dig_in", "car_pad", "pole_fire"]},
 	"tap": {"Water": ["prv_high", "prv_low"]},
 }
 ## Types that are as good as each other for a call: what it is can only be told on the spot.

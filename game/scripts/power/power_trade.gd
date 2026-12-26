@@ -54,6 +54,10 @@ func _init() -> void:
 		parts = PowerKit.PARTS.merged(PowerLoops.PARTS)
 		guide = PowerKit.GUIDE + [PowerLoops.GUIDE]
 		helper.tells = PowerKit.TELLS.merged(PowerLoops.TELLS)
+	if DesertFaults.here():
+		parts = parts.merged(DesertFaults.PARTS)
+		guide = guide + [DesertFaults.GUIDE]
+		helper.tells = helper.tells.merged(DesertFaults.TELLS)
 
 
 func grid() -> PowerGrid:
@@ -67,7 +71,8 @@ func _wire() -> void:
 
 
 func kinds() -> Dictionary:
-	return PowerKit.KINDS.merged(PowerLoops.KINDS) if PowerLoops.here() else PowerKit.KINDS
+	var all: Dictionary = PowerKit.KINDS.merged(PowerLoops.KINDS) if PowerLoops.here() else PowerKit.KINDS
+	return all.merged(DesertFaults.KINDS).merged(DesertFaults.TOLD, true) if DesertFaults.here() else all
 
 
 func alike(kind: String) -> Array:
@@ -80,7 +85,7 @@ func alike(kind: String) -> Array:
 
 
 func urgent() -> Array:
-	return ["squirrel", "tree"] + (["wire_down", "pole_hit"] if level() >= 3 else []) + ((["loop"] if level() >= 1 else []) if PowerLoops.here() else [])
+	return ["squirrel", "tree"] + (["wire_down", "pole_hit"] if level() >= 3 else []) + ((["loop"] if level() >= 1 else []) + (["car_pad"] if level() >= 3 else []) if PowerLoops.here() else []) + (["balloon"] + (["pole_fire"] if level() >= 2 else []) if DesertFaults.here() else [])
 
 
 func outfit() -> void:
