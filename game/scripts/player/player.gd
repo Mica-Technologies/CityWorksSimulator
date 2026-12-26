@@ -43,6 +43,10 @@ var _thing: Usable                  # stands for a door or a device while it is 
 var _thing_of: Node
 var _stun := 0.0
 var _mop_t := 0.0
+var _through: Array[RID] = []   # what came to stand where the player already was, until they are clear of it
+var _chest := PhysicsPointQueryParameters3D.new()
+var _around := PhysicsShapeQueryParameters3D.new()
+var _stood := Vector3.INF           # where there was last something under their feet
 
 
 func _ready() -> void:
@@ -53,6 +57,12 @@ func _ready() -> void:
 	cs.shape = c
 	cs.position.y = 0.90
 	add_child(cs)
+	_chest.collision_mask = 2
+	_chest.exclude = [get_rid()]
+	_around.shape = c
+	_around.margin = 0.04
+	_around.collision_mask = 2
+	_around.exclude = [get_rid()]
 	collision_layer = 4
 	collision_mask = 3
 	floor_max_angle = deg_to_rad(52.0)
@@ -265,8 +275,13 @@ func _physics_process(delta: float) -> void:
 			velocity.y = 3.6
 	else:
 		velocity.y -= 9.8 * delta
+	_let_through()
 	_climb(want, delta)
 	move_and_slide()
+	if is_on_floor():
+		_stood = global_position
+	elif velocity.y < -6.0:
+		_catch()
 	var pace := Vector2(velocity.x, velocity.z).length()
 	_step_t += pace * delta
 	if _step_t > (1.5 if not fast else 2.1) and is_on_floor():
@@ -275,6 +290,43 @@ func _physics_process(delta: float) -> void:
 		_feet.volume_db = -17.0
 		_feet.pitch_scale = randf_range(0.88, 1.12)
 		_feet.play()
+
+
+## Another player's truck, a car or a wreck may come to stand right where the player is. The shortest way out of it
+## can be down through the street, so it does not push them at all until they are clear of it. One question a tick.
+func _let_through() -> void:
+	var space := get_world_3d().direct_space_state
+	_chest.position = global_position + Vector3(0, 0.9, 0)
+	for hit in space.intersect_point(_chest, 4):
+		var b := hit.collider as PhysicsBody3D
+		if (b is AnimatableBody3D or b is CharacterBody3D) and not b.get_rid() in _through:
+			_through.append(b.get_rid())
+			add_collision_exception_with(b)
+	if _through.is_empty():
+		return
+	_around.transform = global_transform.translated(Vector3(0, 0.9, 0))
+	var still := space.intersect_shape(_around, 16).map(func(h: Dictionary) -> RID: return h.rid)
+	for i in range(_through.size() - 1, -1, -1):
+		if not _through[i] in still:
+			# By its number: it may be gone altogether by now.
+			PhysicsServer3D.body_remove_collision_exception(get_rid(), _through[i])
+			_through.remove_at(i)
+
+
+## Falling with nothing at all below: they are under the ground, or it is not there yet. Back onto it.
+func _catch() -> void:
+	var space := get_world_3d().direct_space_state
+	var p := global_position
+	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.5, 0), p + Vector3(0, -200, 0), 3, [get_rid()])).is_empty():
+		return
+	velocity = Vector3.ZERO
+	var near := _stood != Vector3.INF and Vector2(p.x - _stood.x, p.z - _stood.z).length() < 30.0
+	var top := _stood.y + 3.0 if near else 300.0
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z), p, 1))
+	if not hit.is_empty():
+		global_position = hit.position + Vector3(0, 0.05, 0)
+	elif near:
+		global_position = _stood + Vector3(0, 0.05, 0)
 
 
 ## Kerbs and pads: if something low is in the way and there is room above it, step up.

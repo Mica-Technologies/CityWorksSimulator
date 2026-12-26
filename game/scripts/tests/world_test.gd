@@ -53,9 +53,69 @@ func _ready() -> void:
 	_waits_too()
 	_flow()
 	_closed_block()
+	await _set_down()
 	await _others()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## A signal is drawn from further off than its street. What lies in the pavement or stands on it is at its height all the
+## same once the street has come: wireless sensors, and the folding stop signs of a dark signal.
+func _set_down() -> void:
+	var t := Truck.new()
+	t.world = world
+	GameState.truck = t
+	world.process_mode = Node.PROCESS_MODE_INHERIT     # or nothing here is solid
+	var list := signals.sites.filter(func(s: SignalSite) -> bool: return s.sees == "puck")
+	list.append_array(signals.sites.filter(func(s: SignalSite) -> bool: return s.sees != "puck"))
+	var tried := 0
+	var early := 0
+	var worst := 0.0
+	var off: Array = []
+	for s: SignalSite in list:
+		if tried >= 5 or signals.views.has(s.id) or world.near_square(world.key_at(s.at)) != null:
+			continue
+		tried += 1
+		signals.focus = s.at
+		signals.refresh(true)
+		var v: SiteView = signals.views[s.id]
+		v._stop_boards()
+		var was := _heights(v)
+		world.focus = s.at
+		await _settle()
+		for look in 3:
+			for i in 3:
+				await get_tree().physics_frame
+			signals.refresh()
+		var now := _heights(v)
+		for i in now.size():
+			early += int(absf(was[i][1] - was[i][2]) > 0.02 or absf(was[i][1] - now[i][2]) > 0.02)
+			worst = maxf(worst, now[i][2] - was[i][1])
+			if absf(now[i][1] - now[i][2]) > 0.02:
+				off.append("%s, %s by %.2f m" % [s.d.name, now[i][0], now[i][1] - now[i][2]])
+	print("  drawn before the street: %d of what is on the pavement at %d signals was not at its height, the lowest %.2f m under it" % [early, tried, worst])
+	check(tried > 0 and off.is_empty(), "sensors and stop signs are at the height of the street once it is there: %d are not: %s" % [off.size(), off.slice(0, 8)])
+	for id: int in signals.views.keys():
+		signals.views[id].queue_free()
+		if signals.cabs.has(id):
+			signals.cabs[id].queue_free()
+	signals.views.clear()
+	signals.cabs.clear()
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	GameState.truck = null
+	t.free()
+
+
+## What is on the pavement of a signal: its name, the height it is at, and the height of what is under it.
+func _heights(v: SiteView) -> Array:
+	var out: Array = []
+	for i: int in v.puck_at:
+		var det: Dictionary = v.site.ctl.detectors[i]
+		out.append(["sensor %d" % (i + 1), v.uses["puck:%d" % i].position.y, v.det_point(det, 0.0, 0.5 if det.mode == "pulse" else 0.55).y])
+	for i in v._boards.size():
+		var n: Node3D = v._boards[i][0].get_parent()
+		out.append(["stop sign %d" % (i + 1), n.position.y, world.ground(n.position, v.site.at.y, v.site.at.y + 3.0)])
+	return out
 
 
 ## Lets the threads finish, without taking anything over from them.

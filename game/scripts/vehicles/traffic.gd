@@ -1377,8 +1377,19 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 		return false
 	for q: Array in over:
 		var o := lane(q[0])
+		# When it takes the street from the corner on, nobody can wait before it but at their own line across: whoever is in the
+		# junction, or too near to stop, comes first, and so does one who stands where that street begins.
+		var corner: bool = float(q[1]) < CORNER
+		if corner and c not in mine.cars:
+			for e: Car in _on_node.get(_begins(o), []):
+				if e.link.to == o.id:
+					return false
+			for id: int in _into[_begins(o)]:
+				var f := lane(id)
+				if not f.cars.is_empty() and f.cars[0].v > 1.0 and f.cars[0].want >= 0 and f.cars[0].want < f.next.size() and f.next[f.cars[0].want].to == o.id and f.length - f.cars[0].s < _stops_in(f.cars[0], false):
+					return false
 		for e: Car in o.cars:
-			if e.v < 0.5 and e.s < float(q[1]) + 1.5:
+			if not corner and e.v < 0.5 and e.s < float(q[1]) + 1.5:
 				continue         # it waits already
 			if e.s - e.length < float(q[2]) and e.s > float(q[1]) - 0.3 - _stops_in(e, mine.asked < Pass.ASK):
 				return no
@@ -1456,6 +1467,7 @@ func _passes() -> void:
 
 
 var _tail_v := 0.0
+const CORNER := 6.0                  # so near the corner a stretch leaves no room for anybody to wait before it
 
 ## Room from the start of a way across to whatever is last on it, or just beyond.
 func _tail(w: Dictionary) -> float:
@@ -1662,6 +1674,10 @@ func turning_into(id: int) -> int:
 
 
 func _full(w: Dictionary, c: Car) -> bool:
+	# Somebody has all of that street from the corner on, on the wrong side of it.
+	for p in passes:
+		if not p.cars.is_empty() and p.over.any(func(o: Array) -> bool: return o[0] == w.to and float(o[1]) < CORNER):
+			return true
 	var q := lane(w.to)
 	# The last one that stands, and those behind it who are rolling up to it.
 	var room := 0.0
