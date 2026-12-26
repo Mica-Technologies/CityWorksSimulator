@@ -125,8 +125,9 @@ jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
 const sharing = 'tests/share_city_test.gd', shared = listed(sharing, 'const TRADES := {');
 if (!shared.length) shared.push(...listed(sharing, 'for t: Array in ['));
 for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['fire'], ['far']]) jobs.push(['share-city-' + p[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
-// Only the first of its two parts: how bus_b goes depends on the cars that happen to be in the way, so it fails now and then.
+// Of its second part only the trip round a closed street: the longest, through the busiest corners of the city.
 jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
+jobs.push(['bus-city-detour', ['--fixed-fps', '30', 'res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus_b', '--only=detour']]);
 for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {'), 'the kinds of medical call'), 'others'], 4)) jobs.push(['medic-city-' + p[0], ['res://scenes/medic_city_test.tscn', '--', '--test', `--only=${p}`]]);
 jobs.push(['building-count', ['res://scenes/building_count.tscn', '--', '--test']]);
 // A trade that puts its own job away when the game is saved says so with pack_job. The others start the job over, and

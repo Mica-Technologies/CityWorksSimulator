@@ -1788,7 +1788,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 				continue
 			var way: Dictionary = o.next[a.want]
 			if way.mv == "L" and w.mv == "L" and a.v < 0.8:
-				continue    # each waits for the other for ever
+				break       # each waits for the other for ever, and who stands behind that one cannot come either
 			var t := (o.length - a.s) / maxf(a.v, 1.5)
 			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way, c.length > 7.0 or a.length > 7.0):
 				return true
@@ -1917,7 +1917,8 @@ func _move(c: Car, index: int) -> void:
 	c.old_dir = c.dir
 	c.v = maxf(0.0, c.v + c.acc * STEP)
 	# A police car easing up to a wreck gets ever slower and never quite stops: a crawl counts.
-	if c.v < 0.05 and c.acc <= (0.05 if c.beacon else 0.0):
+	# So does one in a queue that closes the last inch: it stands, and how long it has is what lets it go at last.
+	if c.v < 0.05 and c.acc <= 0.05:
 		c.v = 0.0
 		c.stopped += STEP
 	else:

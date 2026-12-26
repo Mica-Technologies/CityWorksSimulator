@@ -479,7 +479,8 @@ func _ahead() -> float:
 	for a: Traffic.Car in game.main.traffic.cars:
 		var by := b.global_basis.inverse() * (a.pos - b.global_position)
 		if absf(over) > 0.7 and by.x * over > 0.0 and absf(by.x) < 5.0 and by.z > -b.half() - 3.0 and by.z < b.half() + 3.0 + a.v * gap and (a.v > 0.5 or by.z < 2.0):
-			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + (0.0 if stands else 1.0)
+			# Under way it slows down for that gently: whoever stands in the aisle should not fall over.
+			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + (0.0 if stands else maxf(1.0, b.speed * b.speed / 3.0))
 			beside = true
 	_let = _let + 1.0 / 60.0 if beside and stands else (_let if stands else 0.0)
 	for a: Traffic.Car in game.main.traffic.cars:
