@@ -9,6 +9,7 @@ const RAKES := 5                    # pulls to clear a grate
 const SUCKS := 3                    # and as many times with the hose for what was raked off
 const MUCK := 4                     # what a basin that is full of sand takes
 const SPREADS := 4                  # sacks shaken out over a spill
+const JETS := 3                      # pushes up a pipe that is blocked
 const SOAK := 20.0                  # seconds the granules need
 const BITE := 0.06                  # cubic metres
 const FALLS := 12.0                 # seconds for a puddle to run off
@@ -19,7 +20,7 @@ const RACK := {"rake": [Vector3(1.225, 1.36, 1.45), Vector3(0.20, 0.26, 1.7), "R
 
 var crew: SweepCrew
 var game: Game
-var held := ""                      # "rake", "hose", "sack", or the kind of a thing for a closure
+var held := ""                      # "rake", "hose", "jet", "sack", or the kind of a thing for a closure
 var item := -1                      # and which of those
 var _n := {}                        # what stands there, by name
 var _up := false
@@ -263,6 +264,9 @@ func begin() -> void:
 	if a.has("drains"):
 		var flood: bool = a.kind == "flood"
 		i.drains = a.drains.map(func(d: Dictionary) -> Dictionary: return {"rake": RAKES, "muck": int(d.muck), "pile": SUCKS, "low": 0.0, "deep": (DEEP + 0.24) if flood else 0.16})
+		# The last one of a row has its pipe blocked too, if there is a truck that can wash it out.
+		if a.kind == "drains" and crew.truck.hooks().has("jet"):
+			i.drains[-1].pipe = JETS
 	if a.has("items"):
 		i.up = a.items.map(func(_q: Dictionary) -> bool: return false)
 	if a.kind == "spill":
@@ -348,7 +352,7 @@ func at_drain() -> int:
 
 
 func _done(d: Dictionary) -> bool:
-	return int(d.rake) <= 0 and int(d.muck) <= 0 and int(d.pile) <= 0 and float(d.low) >= float(d.deep)
+	return int(d.rake) <= 0 and int(d.muck) <= 0 and int(d.pile) <= 0 and int(d.get("pipe", 0)) <= 0 and float(d.low) >= float(d.deep)
 
 
 ## Where the work is.
@@ -558,7 +562,7 @@ func _drain(i: int) -> bool:
 	pile.mesh = SweepModels.pile((i + 1) % 3, "#5b3f22")
 	_put("pile%d" % i, pile, _drop(at + out * 0.95 - f * 0.5))
 	_use("drain%d" % i, self, Vector3.ZERO, Vector3(1.3, 0.5, 1.3), _drain_name.bind(i), Callable(), "", _at_drain.bind(i), _drain_hint.bind(i), 0.6).global_position = at + Vector3(0, 0.25, 0)
-	_use("suck%d" % i, self, Vector3.ZERO, Vector3(1.1, 0.6, 1.1), func() -> String: return "Wet leaves and trash" if _pile_there(i) else "", Callable(), "", _suck.bind(i), func() -> String: return "" if not _pile_there(i) else ("Vacuum it up" if held == "hose" else "You need the hand hose from the sweeper"), 0.7).global_position = pile.global_position + Vector3(0, 0.25, 0)
+	_use("suck%d" % i, self, Vector3.ZERO, Vector3(1.1, 0.6, 1.1), func() -> String: return "Wet leaves and trash" if _pile_there(i) else "", Callable(), "", _suck.bind(i), func() -> String: return "" if not _pile_there(i) else ("Vacuum it up" if held == "hose" else _need("hose")), 0.7).global_position = pile.global_position + Vector3(0, 0.25, 0)
 	return true
 
 
@@ -571,15 +575,21 @@ func _pile_there(i: int) -> bool:
 
 func _drain_name(i: int) -> String:
 	var d: Dictionary = info().drains[i]
-	return "Storm drain, blocked with leaves" if int(d.rake) > 0 else ("Storm drain, full of sand" if int(d.muck) > 0 else "Storm drain")
+	return "Storm drain, blocked with leaves" if int(d.rake) > 0 else ("Storm drain, full of sand" if int(d.muck) > 0 else ("Storm drain, pipe blocked" if int(d.get("pipe", 0)) > 0 else "Storm drain"))
+
+
+func _need(k: String) -> String:
+	return "You need the %s from the %s" % [crew.truck.tool_name(k), crew.truck.called()]
 
 
 func _drain_hint(i: int) -> String:
 	var d: Dictionary = info().drains[i]
 	if int(d.rake) > 0:
-		return "Rake it clear" if held == "rake" else "You need the rake from the sweeper"
+		return "Rake it clear" if held == "rake" else "You need the rake from the %s" % crew.truck.called()
 	if int(d.muck) > 0:
-		return "Vacuum it out" if held == "hose" else "You need the hand hose from the sweeper"
+		return "Vacuum it out" if held == "hose" else _need("hose")
+	if int(d.get("pipe", 0)) > 0:
+		return "Feed the hose up the pipe" if held == "jet" else _need("jet")
 	return ""
 
 
@@ -589,7 +599,7 @@ func _at_drain(i: int) -> void:
 	var d: Dictionary = info().drains[i]
 	if int(d.rake) > 0:
 		if held != "rake":
-			GameState.toast.emit("The rake hangs on the right side of the sweeper.", "warn")
+			GameState.toast.emit("The rake hangs on the right side of the %s." % crew.truck.called(), "warn")
 			return
 		if crew.active.kind == "flood" and not info().get("closed", false):
 			crew.blame(10, "Went into the water before the street was closed")
@@ -597,13 +607,35 @@ func _at_drain(i: int) -> void:
 		_swing()
 		crew._noise(_n["drain%d" % i].global_position, "rattle")
 		if int(d.rake) <= 0:
-			GameState.toast.emit("That did it. The water is going down." if int(d.muck) <= 0 else "The grate is clear, but the water isn't going down. The basin must be full of sand.", "good" if int(d.muck) <= 0 else "warn")
+			if int(d.muck) > 0:
+				GameState.toast.emit("The grate is clear, but the water isn't going down. The basin must be full of sand.", "warn")
+			elif int(d.get("pipe", 0)) > 0:
+				GameState.toast.emit("The grate is clear, but the water isn't going down. The pipe must be blocked.", "warn")
+			else:
+				GameState.toast.emit("That did it. The water is going down.", "good")
 	elif int(d.muck) > 0:
 		if not _pull(_n["drain%d" % i].global_position, BITE):
 			return
 		d.muck = int(d.muck) - 1
 		if int(d.muck) <= 0:
-			GameState.toast.emit("The basin is open. The water is going down.", "good")
+			GameState.toast.emit("The basin is empty, but the water isn't going down. The pipe must be blocked." if int(d.get("pipe", 0)) > 0 else "The basin is open. The water is going down.", "warn" if int(d.get("pipe", 0)) > 0 else "good")
+	elif int(d.get("pipe", 0)) > 0:
+		var at: Vector3 = _n["drain%d" % i].global_position
+		if held != "jet":
+			GameState.toast.emit("The jetting hose is on the reel at the front bumper.", "warn")
+			return
+		if not _reaches(at):
+			return
+		if not (crew.truck as VacTruck).jet(at):
+			GameState.toast.emit("The water tanks are empty. Fill up at the yard.", "warn")
+			return
+		crew._noise(at, "rattle")
+		_swing()
+		d.pipe = int(d.pipe) - 1
+		if int(d.pipe) <= 0:
+			# Whatever sat in the pipe comes back with the water.
+			d.muck = 1
+			GameState.toast.emit("The pipe is open, and it washed a load of sand back into the basin. Vacuum that out.", "good")
 	_show(i)
 
 
@@ -618,22 +650,32 @@ func _suck(i: int) -> void:
 func _pull(at: Vector3, m3: float) -> bool:
 	var t := crew.truck
 	if held != "hose":
-		GameState.toast.emit("The hand hose hangs on the right, behind the tall cabinet.", "warn")
+		GameState.toast.emit("The hand hose hangs on the right, behind the tall cabinet." if not t is VacTruck else "Take the suction tube at the panel on the right side.", "warn")
 		return false
 	if not t.fan:
 		GameState.toast.emit("The fan is off. Hang the hose up and take it again to start it.", "warn")
 		return false
-	if t.load_ + m3 > SweeperTruck.HOPPER:
-		GameState.toast.emit("The hopper is full. Tip it out in the yard first.", "warn")
+	if t.load_ + m3 > t.room:
+		GameState.toast.emit("The %s is full. Tip it out in the yard first." % ("tank" if t is VacTruck else "hopper"), "warn")
 		return false
-	if Vector2(t.global_position.x - at.x, t.global_position.z - at.z).length() > REACH + 1.5:
-		GameState.toast.emit("The hose doesn't reach. Move the sweeper closer.", "warn")
+	if not _reaches(at):
+		return false
+	if t is VacTruck and (t as VacTruck).boom_end().distance_to(game.player.global_position) > 5.0:
+		GameState.toast.emit("Give the boom a moment to swing over to you.", "warn")
 		return false
 	t.load_ += m3
 	t.picked += m3
 	crew._noise(at, "rattle")
 	_swing()
 	return true
+
+
+func _reaches(at: Vector3) -> bool:
+	var t := crew.truck
+	if Vector2(t.global_position.x - at.x, t.global_position.z - at.z).length() <= REACH + 1.5:
+		return true
+	GameState.toast.emit("The %s doesn't reach. Move the %s closer." % ["hose" if held == "jet" or not t is VacTruck else "tube", t.called()], "warn")
+	return false
 
 
 func _show(i: int) -> void:
@@ -664,7 +706,7 @@ func _spill_hint() -> String:
 	match stage():
 		"spread": return "Shake out some granules" if held == "sack" else "You need a sack of granules from the sweeper"
 		"soak": return "Vacuum it up" if held == "hose" else "Give it a minute"
-		"suck": return "Vacuum it up" if held == "hose" else "You need the hand hose from the sweeper"
+		"suck": return "Vacuum it up" if held == "hose" else _need("hose")
 	return ""
 
 
@@ -859,20 +901,21 @@ func depth(at: Vector3) -> float:
 
 ## The hooks on the truck.
 func fit(truck: SweeperTruck) -> void:
-	for k: String in RACK:
+	var hooks := truck.hooks()
+	for k: String in hooks:
 		var n := MeshInstance3D.new()
-		n.mesh = {"rake": StormModels.rake, "hose": StormModels.coil, "sack": StormModels.sack}[k].call()
+		n.mesh = {"rake": StormModels.rake, "hose": StormModels.remote if truck is VacTruck else StormModels.coil, "sack": StormModels.sack, "jet": StormModels.jet}[k].call()
 		n.set_instance_shader_parameter("dirt", 0.3)
 		truck.add_child(n)
-		n.position = RACK[k][0]
+		n.position = hooks[k][0] + (Vector3(0, 0.40, -0.30) if k == "jet" else Vector3.ZERO)
 		truck._parts[k] = n
 		if k == "sack":
 			for i in 2:
 				var m := n.duplicate() as MeshInstance3D
 				n.add_child(m)
 				m.position = Vector3(0, -0.13 * (i + 1) + 0.13, 0) if i else Vector3(0.0, 0.135, 0.02)
-		var name_: String = RACK[k][2]
-		Usable.make(truck, RACK[k][0], RACK[k][1], name_, func() -> void: grab(k), func() -> String: return "Put it back" if held == k else "Take it").reach = 3.0
+		var name_: String = hooks[k][2]
+		Usable.make(truck, hooks[k][0], hooks[k][1], name_, func() -> void: grab(k), func() -> String: return "Put it back" if held == k else "Take it").reach = 3.0
 
 
 func grab(k: String) -> void:
@@ -886,10 +929,12 @@ func grab(k: String) -> void:
 
 func _take(k: String) -> void:
 	var t := crew.truck
-	if held in ["rake", "hose"] and is_instance_valid(t):
+	if held in ["rake", "hose", "jet"] and is_instance_valid(t):
 		t._parts[held].visible = true
 	if held == "hose" and is_instance_valid(t):
 		t.fan = false
+	if t is VacTruck:
+		(t as VacTruck).aim(Vector3.INF)
 	held = k
 	if is_instance_valid(_in_hand):
 		_in_hand.queue_free()
@@ -899,21 +944,23 @@ func _take(k: String) -> void:
 	_line = null
 	if k == "":
 		return
-	if k in ["rake", "hose"]:
+	if k in ["rake", "hose", "jet"]:
 		t._parts[k].visible = false
 	if k == "hose":
 		# Its switch is on the hook.
 		t.fan = true
+	if k in ["hose", "jet"]:
 		_line = MeshInstance3D.new()
 		_line.mesh = ImmediateMesh.new()
-		_line.material_override = HoseLine.paint(Color(0.05, 0.05, 0.055))
+		_line.material_override = HoseLine.paint(_hue())
 		_line.top_level = true
 		add_child(_line)
 		_line_t = 0.0
 	var n := MeshInstance3D.new()
 	match k:
 		"rake": n.mesh = StormModels.rake()
-		"hose": n.mesh = StormModels.nozzle()
+		"hose": n.mesh = StormModels.tube() if t is VacTruck else StormModels.nozzle()
+		"jet": n.mesh = StormModels.jet()
 		"sack": n.mesh = StormModels.sack()
 		_:
 			n.free()
@@ -922,8 +969,8 @@ func _take(k: String) -> void:
 			_in_hand.rotation.y = PI
 	if _in_hand == null:
 		_in_hand = n
-		n.position = {"rake": Vector3(0.26, -0.40, -0.75), "hose": Vector3(0.26, -0.36, -0.50), "sack": Vector3(0.12, -0.42, -0.62)}[k]
-		n.rotation = {"rake": Vector3(-0.55, 0.16, 0.0), "hose": Vector3(-0.12, 0.10, 0.0), "sack": Vector3(-0.5, 0.2, 0.0)}[k]
+		n.position = {"rake": Vector3(0.26, -0.40, -0.75), "hose": Vector3(0.0, -0.62, -0.86) if t is VacTruck else Vector3(0.26, -0.36, -0.50), "jet": Vector3(0.24, -0.34, -0.55), "sack": Vector3(0.12, -0.42, -0.62)}[k]
+		n.rotation = {"rake": Vector3(-0.55, 0.16, 0.0), "hose": Vector3.ZERO if t is VacTruck else Vector3(-0.12, 0.10, 0.0), "jet": Vector3(-0.5, 0.12, 0.0), "sack": Vector3(-0.5, 0.2, 0.0)}[k]
 	_in_hand.set_meta("rest", _in_hand.transform)
 	game.player.cam.add_child(_in_hand)
 
@@ -963,7 +1010,7 @@ func work_on(delta: float) -> void:
 	# The storm lasts as long as the job needs it to.
 	if _was_sky >= 0:
 		game._weather_t = maxf(game._weather_t, 300.0)
-	if held == "hose":
+	if held in ["hose", "jet"]:
 		_line_t -= delta
 		if _line_t <= 0.0:
 			_line_t = 0.08
@@ -972,7 +1019,7 @@ func work_on(delta: float) -> void:
 		return
 	for k in i.get("drains", []).size():
 		var d: Dictionary = i.drains[k]
-		if int(d.rake) <= 0 and int(d.muck) <= 0 and float(d.low) < float(d.deep):
+		if int(d.rake) <= 0 and int(d.muck) <= 0 and int(d.get("pipe", 0)) <= 0 and float(d.low) < float(d.deep):
 			d.low = minf(float(d.deep), float(d.low) + delta * float(d.deep) / (DRAINS if crew.active.kind == "flood" else FALLS))
 			_show(k)
 	if crew.active.kind == "spill" and int(i.spread) >= SPREADS and float(i.soak) < SOAK:
@@ -1002,6 +1049,21 @@ func work_on(delta: float) -> void:
 ## The hose lies on the road between the truck and the hand, and holds whoever walks too far with it.
 func _reel() -> void:
 	var from := crew.truck.to_global(Vector3(1.05, 1.30, -0.26))
+	var t := crew.truck as VacTruck
+	if t:
+		var eye := game.player.cam.global_transform
+		if held == "hose":
+			# From the boom to the top of the tube in the hands.
+			t.aim(eye * Vector3(0, -0.1, -0.9))
+			var top: Vector3 = _in_hand.global_transform * Vector3(0, 0.62, 0) if is_instance_valid(_in_hand) else eye.origin
+			var line := PackedVector3Array()
+			var end := t.boom_end()
+			for i in 11:
+				var u := i / 10.0
+				line.append(end.bezier_interpolate(end + Vector3.DOWN * 0.7, top + Vector3.UP * 0.7, top, u))
+			_draw_hose(line, 0.10)
+			return
+		from = t.to_global(VacBody.REEL + Vector3(0, 0.40, -0.32))
 	var to: Vector3 = game.player.cam.global_transform * Vector3(0.26, -0.40, 0.10)
 	var pts := PackedVector3Array()
 	var low := minf(game.player.global_position.y, crew.truck.global_position.y) + 0.07
@@ -1010,8 +1072,16 @@ func _reel() -> void:
 		var p := from.lerp(to, u)
 		p.y = maxf(low, lerpf(from.y, to.y, u) - 1.6 * sin(PI * clampf(u, 0.0, 1.0)))
 		pts.append(p)
-	HoseLine.draw(_line.mesh as ImmediateMesh, pts, 0.07)
-	_line.set_meta("hose", [pts, Color(0.05, 0.05, 0.055), 0.07])
+	_draw_hose(pts, 0.07 if held == "hose" else 0.020)
+
+
+func _draw_hose(pts: PackedVector3Array, thick: float) -> void:
+	HoseLine.draw(_line.mesh as ImmediateMesh, pts, thick)
+	_line.set_meta("hose", [pts, _hue(), thick])
+
+
+func _hue() -> Color:
+	return Color(0.05, 0.05, 0.055) if held == "hose" else Color(0.62, 0.24, 0.04)
 
 
 ## What cars keep clear of: whoever works in the lane, and what is on it.
@@ -1033,9 +1103,9 @@ func checks() -> Array:
 	match crew.active.kind:
 		"drains":
 			var done: int = i.drains.filter(_done).size()
-			return [["Storm drains running: %d of %d" % [done, i.drains.size()], done == i.drains.size()], ["Tools back on the sweeper", tools_back()], ["Fan off", crew.truck.stowed()]]
+			return [["Storm drains running: %d of %d" % [done, i.drains.size()], done == i.drains.size()], ["Tools back on the %s" % crew.truck.called(), tools_back()], ["Boom in its rest, blower off" if crew.truck is VacTruck else "Fan off", crew.truck.stowed()]]
 		"spill":
-			return [["Oil covered with granules", int(i.spread) >= SPREADS], ["Granules picked up", int(i.left) <= 0], ["Tools back on the sweeper", tools_back()], ["Fan off", crew.truck.stowed()]]
+			return [["Oil covered with granules", int(i.spread) >= SPREADS], ["Granules picked up", int(i.left) <= 0], ["Tools back on the %s" % crew.truck.called(), tools_back()], ["Boom in its rest, blower off" if crew.truck is VacTruck else "Fan off", crew.truck.stowed()]]
 	var clean: bool = i.get("mud", false) and not crew.route.jobs.any(func(j: Dictionary) -> bool: return crew.route.left(j))
 	return [["Both ends of the street closed", i.get("closed", false)], ["Water gone", at_drain() < 0], ["Mud cleaned up: %d%%" % (int(crew.route.progress() * 100.0) if i.get("mud", false) else 0), clean],
 		["Street open again", clean and i.up.all(func(u: bool) -> bool: return not u)]]

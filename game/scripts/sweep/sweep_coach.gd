@@ -40,7 +40,7 @@ func _lever(what: String, ready: bool, do: String, why := "") -> bool:
 func _seated() -> bool:
 	if sweep().truck.driver:
 		return true
-	_add("in", false, ["use"], "Get in the sweeper.", "", "", sweep().truck.to_global(Vector3(-1.10, 1.55, -2.02)))
+	_add("in", false, ["use"], "Get in the %s." % sweep().truck.called(), "", "", sweep().truck.to_global(Vector3(-1.10, 1.55, -2.02)))
 	return false
 
 
@@ -71,7 +71,7 @@ func _make() -> void:
 	if q[0] == "tip" or c.in_yard() and t.load_ > 2.0:
 		_tip()
 		return
-	if q[0] == "water" or c.in_yard() and not j.is_empty() and t.tank < minf(_need(), SweeperTruck.TANK - 1.0):
+	if q[0] == "water" or c.in_yard() and not j.is_empty() and t.tank < minf(_need(), t.cask - 1.0):
 		_water()
 		return
 	if q[0] == "":
@@ -151,30 +151,47 @@ func _beside(c: SweepCrew, s: StormWork, at: Vector3, do: String, why := "") -> 
 func _fetch_tool(s: StormWork, k: String, do: String, why := "") -> bool:
 	if s.held == k:
 		return true
-	_add("get_" + k, false, ["use"], do, why, "", s.crew.truck.to_global(StormWork.RACK[k][0]))
+	_add("get_" + k, false, ["use"], do, why, "", s.crew.truck.to_global(s.crew.truck.hooks()[k][0]))
 	return false
 
 
+func _back_words(s: StormWork) -> String:
+	if s.held == "hose":
+		return "Send the boom back at the panel." if s.crew.truck is VacTruck else "Hang the hose up."
+	return "Put the %s back on the %s." % [s.crew.truck.tool_name(s.held), s.crew.truck.called()]
+
+
 func _hang_up(s: StormWork) -> void:
-	_add("back_" + s.held, false, ["use"], "Hang the hose up." if s.held == "hose" else "Put the %s back on the sweeper." % s.held, "The fan stops when it's on its hook." if s.held == "hose" else "", "", s.crew.truck.to_global(StormWork.RACK[s.held][0]))
+	_add("back_" + s.held, false, ["use"], _back_words(s), "The fan stops when it's on its hook." if s.held == "hose" and not s.crew.truck is VacTruck else "", "", s.crew.truck.to_global(s.crew.truck.hooks()[s.held][0]))
 
 
 func _drain(c: SweepCrew, s: StormWork) -> void:
 	var i := s.at_drain()
 	var d: Dictionary = s.info().drains[i]
 	var flood: bool = c.active.kind == "flood"
-	if not _beside(c, s, c.active.drains[i].at, "Pull up just short of the drain.", "Water is standing over it." if flood else "The sweeper keeps traffic off you while you're out there."):
+	var vac := c.truck as VacTruck
+	if c.truck.load_ + StormWork.BITE > c.truck.room or c.truck.tip or c.truck._lean > 0.02:
+		_tip()
+		return
+	if vac and int(d.get("pipe", 0)) > 0 and (vac.tank < VacTruck.JET or c.filling):
+		_water()
+		return
+	if not _beside(c, s, c.active.drains[i].at, "Pull up just short of the drain.", "Water is standing over it." if flood else "The truck keeps traffic off you while you're out there."):
 		return
 	if int(d.rake) > 0:
 		if _fetch_tool(s, "rake", "Take the rake.", "It hangs on the right side, away from traffic."):
 			_add("rake", false, ["hold"], "Rake the leaves off the grate.", "The drain is fine. It just can't breathe.", "", s._n.get("drain%d" % i))
 		return
 	if int(d.muck) > 0:
-		if _fetch_tool(s, "hose", "Take the hand hose.", "The grate is clear and the water still stands, so the basin is full of sand."):
-			_add("muck", false, ["hold"], "Hold the hose in the basin until it's empty.", "", "", s._n.get("drain%d" % i))
+		if _fetch_tool(s, "hose", "Take the suction tube at the panel on the right side." if vac else "Take the hand hose.", "The boom swings out and follows you, and the blower starts." if vac else "The grate is clear and the water still stands, so the basin is full of sand."):
+			_add("muck", false, ["hold"], "Hold the %s in the basin until it's empty." % ("tube" if vac else "hose"), "", "", s._n.get("drain%d" % i))
+		return
+	if int(d.get("pipe", 0)) > 0:
+		if _fetch_tool(s, "jet", "Take the jetting hose off the reel at the front bumper.", "The water still stands, so the pipe behind the basin is blocked."):
+			_add("jet", false, ["hold"], "Feed the hose up the pipe until it breaks through.", "The nozzle pulls itself along, and the water washes the sand back to you.", "", s._n.get("drain%d" % i))
 		return
 	if int(d.pile) > 0:
-		if _fetch_tool(s, "hose", "Take the hand hose.", "What you raked off would wash right back."):
+		if _fetch_tool(s, "hose", "Take the suction tube at the panel on the right side." if vac else "Take the hand hose.", "What you raked off would wash right back."):
 			_add("pile", false, ["hold"], "Vacuum up the leaves.", "", "", s._n.get("suck%d" % i))
 		return
 	_add("falls", false, ["wait", "Wait"], "Wait while the water runs off.")
@@ -220,6 +237,8 @@ func _need() -> float:
 
 func _levers_off(why := "") -> bool:
 	var t := sweep().truck
+	if t is VacTruck:
+		return _lever("fan", not t.fan, "Turn off the blower.")
 	return _lever("water", not t.water, "Turn off the water.") and _lever("fan", not t.fan, "Turn off the fan.") and _lever("brooms", not t.brooms, "Lift the brooms.", why) and _lever("head", not t.head, "Lift the pickup head.")
 
 
@@ -232,9 +251,9 @@ func _tip() -> void:
 			return
 		if not _seated():
 			return
-		if not _lever("tip", not t.tip, "Lower the hopper."):
+		if not _lever("tip", not t.tip, "Lower the tank." if t is VacTruck else "Lower the hopper."):
 			return
-		_add("lowering", false, ["wait", "Wait"], "Wait until the hopper is all the way down.", "Never drive with it up. It catches wires and tips the truck over.")
+		_add("lowering", false, ["wait", "Wait"], "Wait until the %s is all the way down." % ("tank" if t is VacTruck else "hopper"), "Never drive with it up. It catches wires and tips the truck over.")
 		return
 	if not _seated():
 		return
@@ -243,7 +262,7 @@ func _tip() -> void:
 	if not c.in_yard():
 		_add("yard", false, ["follow"], "Drive back to the yard and stop beside the water pipe.", "\"Back to the yard\" on the job page takes you there.", "", c.dock()[0])
 		return
-	_lever("tip", false, "Raise the hopper.", "The door at the back opens by itself. Check your mirrors first.")
+	_lever("tip", false, "Raise the tank." if t is VacTruck else "Raise the hopper.", "The door at the back opens by itself. Check your mirrors first.")
 
 
 func _water() -> void:
@@ -253,12 +272,15 @@ func _water() -> void:
 		return
 	if not _on_foot():
 		return
-	_add("tap", c.filling, ["use"], "Turn on the water at the pipe.", "This street takes about %d gallons." % roundi(_need()), "", c._pipe.to_global(Vector3(0, 1.1, 0.15)))
+	_add("tap", c.filling, ["use"], "Turn on the water at the pipe.", "This street takes about %d gallons." % roundi(_need()) if not c.truck is VacTruck else "The jetting hose uses about a hundred gallons on a pipe.", "", c._pipe.to_global(Vector3(0, 1.1, 0.15)))
 	_add("pour", false, ["wait", "Wait"], "Wait while the tank fills.")
 
 
 func _finish() -> void:
 	var c := sweep()
+	if c.truck is VacTruck and not (c.truck as VacTruck).rested() and not c.truck.tip:
+		_add("boom", false, ["wait", "Wait"], "Wait until the boom is back in its rest.", "Never drive with it out. It's twelve feet up and wider than the lane.")
+		return
 	if not sweep().truck.stowed():
 		if not _seated() or not _levers_off():
 			return

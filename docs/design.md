@@ -165,6 +165,7 @@ hour three times, Realistic six times: a full bucket truck goes 107 miles or 53.
 | Traffic control truck | diesel | 50 | 8 | 0.9 | 1.2 | right |
 | Plow | diesel | 70 | 5 | 1 | 1.6 | left |
 | Street sweeper | diesel | 50 | 5 | 1 | 2.4 | right |
+| Vacuum truck | diesel | 50 | 5 | 1 | 2.6 | right |
 | Garbage truck | diesel | 70 | 3.8 | 1 | 2.6 | right |
 | Fire engine | diesel | 65 | 4.5 | 1.2 | 7 | left |
 | Bus | diesel | 120 | 4.5 | 1.1 | 1.1 | right |
@@ -227,6 +228,11 @@ player needs nothing else. The drains are the ones the map has. A street floods 
 two junctions. An end counts as closed with both its barricades up; its lanes then go into `Traffic.closed`, and drivers
 choose another way. `flood_pond.gd` lays the water on the ground there is, at one level, and it falls by being lowered. The mud
 it leaves is dirt like any other, on a part of the street. A flooded street and a blocked drain also ring in at the dispatch desk while it is wet, and go to Sweeper 1 or 2.
+
+Blocked drains are done with the vacuum truck (`vac_truck.gd`, a sweeper by its class and `vac_body.gd` by its looks). It takes
+the place of the sweeper when such a job is taken, each keeps what is in its tanks, and the sweeper comes back with the next job.
+Its boom follows the tube in the player's hands, always round over the curb, and it does not drive until the boom is back in its
+rest. The last drain of a row has its pipe blocked as well, which takes the jetting hose and water.
 
 **Fire.** The fire is the building's own (`life/fire_sim.gd`), whoever fights it: each room has its burning square metres,
 a hot layer of smoke that comes down from the ceiling, and doors that hold it or let it by. `engine_company.gd` only lights
@@ -291,12 +297,12 @@ How it is kept cheap:
 | | |
 |---|---|
 | Near | one mesh for each part that moves and one for all that does not, with one material. Lamps that burn together are one mesh. At most 90,000 triangles and 60 meshes |
-| Shadow | near by the plain shape throws it, a little smaller than the truck. The real parts do only while the hopper is up |
+| Shadow | near by the plain shape throws it, a little smaller than the truck. The real parts do only while the hopper is up or the boom is out |
 | Far, from 65 m | one plain mesh of under 1,000 triangles in the same colours |
 | Inside | switches and small print stop at 3 to 4 m. The camera behind draws ten small pictures a second, and only while backing up |
 | Seen whole at Low | at most 70 draws and 90,000 triangles, shadow and all, and 0.1 ms of script |
 
-`--auto=sweep_look` takes its picture from every side, at work, tipping and at night, and prints the counts.
+`--auto=sweep_look` takes its picture from every side, at work, tipping and at night, and prints the counts, and `--auto=sweep_vac_look` does it for the vacuum truck.
 
 ## Playing together
 

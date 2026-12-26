@@ -29,7 +29,8 @@ const GUIDE := [
 	["Keep to the curb", "Drive with traffic, with the curb on your right. Stay about a foot and a half off it: closer and you scrub the tires, farther and the broom misses the gutter, which is where most of the dirt is."],
 	["Speed", "Sweep at 5 to 10 mph. Faster and the broom skips and the head leaves a trail behind you. A second pass takes longer than going slowly once."],
 	["Water", "Keep the water on whenever it's dry out. Without it you leave the sand behind but blow the fine dust into everybody's windows. A full tank does about a mile of curb."],
-	["Blocked drains", "In a storm the leaves wash onto the grates and the street fills up. Park just short of the drain so the sweeper is between you and traffic. Take the rake off the right side, pull the leaves off, and vacuum them up with the hand hose. If the grate is clear and the water still stands, the basin under it is full of sand: hold the hose in it.\nThe fan starts when you take the hose off its hook and stops when you hang it up."],
+	["Blocked drains", "In a storm the leaves wash onto the grates and the street fills up. Park just short of the drain so the truck is between you and traffic. Take the rake off the right side, pull the leaves off, and vacuum them up. If the grate is clear and the water still stands, the basin under it is full of sand, or the pipe behind it is blocked."],
+	["The vacuum truck", "Somebody brings it out for blocked drains and takes the sweeper home, so there's nothing to fetch. Take the suction tube at the panel on the right side: the boom swings out over the curb and follows you, and the blower starts. Hold the tube in the basin until it's empty.\nFor a blocked pipe, take the jetting hose off the reel at the front bumper and feed it in. It washes the sand back into the basin, so go over that once more with the tube.\nPut everything back and let the boom come to rest before you drive. It only takes clean water from the pipe in the yard, and it's tipped out there like the sweeper."],
 	["Flooded streets", "Close it before you do anything else. Six inches of water can take the steering away, and a foot can float a car. Set up the barricades from the side of the road at both ends, with the sign ahead of them, so nobody turns in. Then rake the drain clear. When the water is gone, sweep up the mud, and only then take the barricades down."],
 	["Spills", "Shake granules over all of it, starting at the edges, and give them a minute. They turn dark when they're full. Then vacuum them up. Never wash oil down a drain."],
 	["Posted days", "Signs go up a few days ahead, and most people move their car. Go around the ones who didn't: ease out early, come back in once you're past. Nobody expects you to sweep under a parked car."],
@@ -44,6 +45,7 @@ var storm: StormWork
 var miles := 0.0                     # of curb swept since the first day
 var yards := 0.0                     # cubic yards picked up
 var filling := false
+var _kept := {"sweeper": [0.0, SweeperTruck.TANK], "vacuum": [0.0, VacTruck.CLEAN]}      # what was in each truck when it was last out
 var _pipe: Node3D
 var _piles: Array = []               # [the pile, how much is in it]
 var _next := {}
@@ -83,7 +85,7 @@ func _wire() -> void:
 	add_child(panel)
 	GameState.deed.connect(func(what: String, _s: Variant, info: Variant) -> void:
 		if mine() and what == "bump":
-			blame(4 if float(info) < 6.0 else 8, "Hit something with the sweeper"))
+			blame(4 if float(info) < 6.0 else 8, "Hit something with the %s" % vehicle))
 
 
 func kinds() -> Dictionary:
@@ -99,8 +101,26 @@ func tabs() -> Array:
 
 
 func outfit() -> void:
+	_bring_out("sweeper")
+	_yard()
+
+
+## The truck for a job: only the vacuum truck has a tube that goes down a basin and water to wash a pipe out.
+static func rig(kind: String) -> String:
+	return "vacuum" if kind == "drains" else "sweeper"
+
+
+## The truck that is out goes, and the other one stands there instead. What is in their tanks stays in each of them.
+func _bring_out(which: String) -> void:
 	var old := game.truck
-	truck = SweeperTruck.make() as SweeperTruck
+	var who: Player = old.driver
+	if is_instance_valid(truck) and truck == old:
+		if truck.kind == which:
+			return
+		storm.put_away()
+		_kept[truck.kind] = [truck.load_, truck.tank]
+	truck = (VacTruck.make() if which == "vacuum" else SweeperTruck.make()) as SweeperTruck
+	vehicle = truck.called()
 	truck.traffic = game.main.traffic
 	truck.world = game.main.world
 	truck.may_tip = _may_tip
@@ -109,13 +129,17 @@ func outfit() -> void:
 	truck._basis_y = old.global_rotation.y
 	game.truck = truck
 	GameState.truck = truck
+	truck.load_ = _kept[which][0]
+	truck.tank = _kept[which][1]
 	old.set_cones(false)
+	if who:
+		old.driver = null
+		truck.get_in(who)
 	old.queue_free()
-	truck.full.connect(func() -> void: GameState.toast.emit("The hopper is full. Head back to the yard and tip it out.", "warn"))
+	truck.full.connect(func() -> void: GameState.toast.emit("It's full. Head back to the yard and tip it out.", "warn"))
 	truck.dry_.connect(func() -> void: GameState.toast.emit("Out of water. Fill up at the yard.", "warn"))
 	truck.poured.connect(_pour)
 	storm.fit(truck)
-	_yard()
 
 
 func berth() -> Array:
@@ -184,10 +208,10 @@ func _yard() -> void:
 	_pipe.global_position = _on_lot(PIPE_AT)
 	var to := base().at(PIPE_AT.x, 0, PIPE_AT.z + 1.0) - base().at(PIPE_AT.x, 0, PIPE_AT.z)
 	_pipe.global_basis = Basis.looking_at(-Vector3(to.x, 0, to.z).normalized())
-	Usable.make(_pipe, Vector3(0, 1.1, 0.15), Vector3(0.8, 1.3, 0.8), "Water for the sweeper", _fill, func() -> String:
+	Usable.make(_pipe, Vector3(0, 1.1, 0.15), Vector3(0.8, 1.3, 0.8), func() -> String: return "Water for the " + vehicle, _fill, func() -> String:
 		if not mine():
 			return ""
-		return "Shut it off" if filling else ("Fill the tank" if in_yard() else "Park the sweeper beside it first")).reach = 3.2
+		return "Shut it off" if filling else ("Fill the tank" if in_yard() else "Park the %s beside it first" % vehicle)).reach = 3.2
 
 
 func _on_lot(p: Vector3) -> Vector3:
@@ -207,7 +231,7 @@ func in_yard() -> bool:
 
 func _may_tip() -> String:
 	if truck.load_ < 0.05:
-		return "There's nothing in the hopper."
+		return "There's nothing in the tank." if truck is VacTruck else "There's nothing in the hopper."
 	if not in_yard():
 		return "Tip it out in the yard, in the open space by the water pipe."
 	var a := base().at(0, 0, 0)
@@ -286,6 +310,11 @@ func _find_place(j: Dictionary) -> void:
 
 func _set_the_scene() -> void:
 	active.info = {}
+	var which := rig(active.kind)
+	if truck.kind != which:
+		_bring_out(which)
+		if game.started:
+			GameState.toast.emit("This one needs the vacuum truck. Somebody from the yard swapped it for the sweeper." if which == "vacuum" else "The sweeper is back. Somebody took the vacuum truck to the yard.", "info")
 	truck.reset()
 	_clear_piles()
 	filling = false
@@ -371,15 +400,22 @@ func _clear_the_scene() -> void:
 
 
 func _more() -> Dictionary:
-	return {"miles": miles, "yards": yards, "hopper": truck.load_ if truck else 0.0, "tank": truck.tank if truck else SweeperTruck.TANK}
+	return {"miles": miles, "yards": yards, "hopper": _inside("sweeper")[0], "tank": _inside("sweeper")[1], "vacuum": _inside("vacuum")}
+
+
+func _inside(which: String) -> Array:
+	return [truck.load_, truck.tank] if truck and truck.kind == which else _kept[which]
 
 
 func _bring_back(d: Dictionary) -> void:
 	miles = float(d.get("miles", 0.0))
 	yards = float(d.get("yards", 0.0))
+	var v: Array = d.get("vacuum", [0.0, VacTruck.CLEAN])
+	_kept = {"sweeper": [clampf(float(d.get("hopper", 0.0)), 0.0, SweeperTruck.HOPPER), clampf(float(d.get("tank", SweeperTruck.TANK)), 0.0, SweeperTruck.TANK)],
+		"vacuum": [clampf(float(v[0]), 0.0, VacTruck.DEBRIS), clampf(float(v[1]), 0.0, VacTruck.CLEAN)]}
 	if truck:
-		truck.load_ = clampf(float(d.get("hopper", 0.0)), 0.0, SweeperTruck.HOPPER)
-		truck.tank = clampf(float(d.get("tank", SweeperTruck.TANK)), 0.0, SweeperTruck.TANK)
+		truck.load_ = _kept[truck.kind][0]
+		truck.tank = _kept[truck.kind][1]
 
 
 # ---------------------------------------------------------------- getting there
@@ -396,7 +432,7 @@ func todo() -> Array:
 	var j := route.next(truck.global_position, -truck.global_basis.z)
 	if j.is_empty():
 		return ["tip" if truck.load_ > 0.05 else "", {}]
-	if truck.load_ > SweeperTruck.HOPPER - 0.25:
+	if truck.load_ > truck.room - 0.25:
 		return ["tip", j]
 	if truck.tank < 6.0 and not raining():
 		return ["water", j]
@@ -485,10 +521,10 @@ func actions(_j: Dictionary) -> Array:
 
 func _work(delta: float) -> void:
 	if filling:
-		truck.tank = minf(SweeperTruck.TANK, truck.tank + delta * FILLS)
-		if truck.tank >= SweeperTruck.TANK or not in_yard():
+		truck.tank = minf(truck.cask, truck.tank + delta * FILLS)
+		if truck.tank >= truck.cask or not in_yard():
 			filling = false
-			GameState.toast.emit("The water tank is full." if truck.tank >= SweeperTruck.TANK else "The hose came off when the truck moved.", "good" if truck.tank >= SweeperTruck.TANK else "warn")
+			GameState.toast.emit("The water tank is full." if truck.tank >= truck.cask else "The hose came off when the truck moved.", "good" if truck.tank >= truck.cask else "warn")
 	storm.work_on(delta)
 	if active.is_empty() or route == null:
 		return
@@ -532,7 +568,7 @@ func checks() -> Array:
 func card_line(_j: Dictionary) -> String:
 	if storm.on() and storm.card() != "":
 		return storm.card()
-	return "Hopper %d%%. Water %d gal" % [roundi(truck.load_ / SweeperTruck.HOPPER * 100.0), int(truck.tank)]
+	return "%s %d%%. Water %d gal" % ["Tank" if truck is VacTruck else "Hopper", roundi(truck.load_ / truck.room * 100.0), int(truck.tank)]
 
 
 func hints() -> Array:

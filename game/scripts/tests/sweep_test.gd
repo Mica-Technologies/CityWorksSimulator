@@ -29,6 +29,7 @@ func _ready() -> void:
 	_brooms()
 	_line()
 	_racks()
+	_vac()
 	_plans()
 	_shift()
 	_kept()
@@ -192,15 +193,81 @@ func _home() -> Vector2:
 
 ## Whoever stands beside the truck, on the street or up on a curb, points at each tool without another one in the way.
 func _racks() -> void:
-	for k: String in StormWork.RACK:
-		var at: Vector3 = StormWork.RACK[k][0]
+	for hooks: Dictionary in [StormWork.RACK, VacTruck.HOOKS]:
+		_rack(hooks)
+
+
+func _rack(hooks: Dictionary) -> void:
+	for k: String in hooks:
+		var at: Vector3 = hooks[k][0]
 		for eye: float in [1.3, 1.5, 1.7, 1.9]:
 			for off: float in [-0.6, 0.0, 0.6]:
 				var from := Vector3(2.5, eye, at.z + off)
-				for o: String in StormWork.RACK:
+				for o: String in hooks:
 					if o != k:
-						var big: Vector3 = StormWork.RACK[o][1]
-						check(AABB(StormWork.RACK[o][0] - big / 2.0, big).intersects_segment(from, at) == null, "the %s is not behind the %s for an eye at %.1f m" % [k, o, eye])
+						var big: Vector3 = hooks[o][1]
+						check(AABB(hooks[o][0] - big / 2.0, big).intersects_segment(from, at) == null, "the %s is not behind the %s for an eye at %.1f m" % [k, o, eye])
+
+
+## The vacuum truck by itself: what it weighs on a computer, how its boom goes, and that it only moves with everything in.
+func _vac() -> void:
+	var y := VacTruck.new()
+	y.set_physics_process(false)
+	add_child(y)
+	y.set_process(false)
+	var tris := 0
+	var meshes := 0
+	for n: MeshInstance3D in y.find_children("*", "MeshInstance3D", true, false):
+		if n.mesh and n.visibility_range_begin <= 0.0 and n != y._shade:
+			meshes += 1
+			for i in n.mesh.get_surface_count():
+				var a := n.mesh.surface_get_arrays(i)
+				tris += (a[Mesh.ARRAY_INDEX].size() if a[Mesh.ARRAY_INDEX] != null else a[Mesh.ARRAY_VERTEX].size()) / 3
+	print("  vacuum truck: %d triangles in %d meshes" % [tris, meshes])
+	check(tris < 90000 and meshes <= 60, "the vacuum truck keeps to what a vehicle may cost: %d triangles, %d meshes" % [tris, meshes])
+	check(VacBody.far().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3 < 1100, "and is plain from far away: %d" % (VacBody.far().surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() / 3))
+	check(y.rested() and y.stowed() and y.tank == VacTruck.CLEAN, "it comes out with the boom in its rest and full of water")
+	# Whoever holds the tube stands ahead at the curb, behind it, or on the other side of the street.
+	for at: Vector3 in [Vector3(1.6, 1.4, -7.2), Vector3(3.5, 1.4, 1.0), Vector3(1.8, 1.4, 6.0), Vector3(-3.0, 1.4, -6.0)]:
+		y.aim(at)
+		var least := 0.0
+		for i in 60 * 12:
+			y._move(1.0 / 60.0)
+			least = minf(least, y._yaw)
+		var end := y.boom_end()
+		check(Vector2(end.x - at.x, end.z - at.z).length() < 2.6 and end.y > 2.4, "the boom ends near %s: %s" % [at, end])
+		check(least > -0.61, "and does not go round over the traffic")
+		check(not y.stowed(), "it is not put away like that")
+		y.push("tip")
+		check(not y.tip, "nor is the tank tipped with the boom out")
+		y.aim(Vector3.INF)
+		for i in 60 * 14:
+			y._move(1.0 / 60.0)
+		check(y.rested(), "and it goes back to its rest")
+	var was := y.tank
+	check(y.jet(Vector3.ZERO) and y.tank == was - VacTruck.JET, "a push up the pipe takes water")
+	var turn: float = y._parts.reel.rotation.x
+	y._move(0.1)
+	check(y._parts.reel.rotation.x != turn, "and turns the reel")
+	y.tank = 1.0
+	check(not y.jet(Vector3.ZERO), "there is none without water")
+	# The rams never come apart, and the boom is out of the way before the door swings up.
+	y.push("tip")
+	var far := 0.0
+	var near := 9.0
+	for i in 60 * 14:
+		y._move(1.0 / 60.0)
+		var d: float = (y._parts.barrel.position as Vector3).distance_to(y._parts.ram.position)
+		far = maxf(far, d)
+		near = minf(near, d)
+		if y._lean > 0.02:
+			check(y._lift > 0.15, "the boom is up while the tank is")
+	check(y._lean == 1.0 and near > 0.88 and far < 0.88 + 0.76, "the rams reach: %.2f to %.2f" % [near, far])
+	y.push("tip")
+	for i in 60 * 14:
+		y._move(1.0 / 60.0)
+	check(y.stowed(), "and all of it comes down again")
+	y.queue_free()
 
 
 func _plans() -> void:

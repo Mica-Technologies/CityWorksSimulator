@@ -24,7 +24,7 @@ func _route(v: VBoxContainer) -> void:
 		if stays > 0:
 			text += ", %d parked car%s to go around" % [stays, "" if stays == 1 else "s"]
 		b.add_child(UI.check(text, not c.route.left(j)))
-	b.add_child(w._words("The hopper has %.1f of %.0f cubic yards in it, and there is water for about %.1f miles." % [c.truck.load_ * 1.308, SweeperTruck.HOPPER * 1.308, c.truck.tank / SweeperTruck.DRINKS / 1609.0], 17, UI.MUTED))
+	b.add_child(w._words("The hopper has %.1f of %.0f cubic yards in it, and there is water for about %.1f miles." % [c.truck.load_ * 1.308, c.truck.room * 1.308, c.truck.tank / SweeperTruck.DRINKS / 1609.0], 17, UI.MUTED))
 
 
 ## Which side of the street a curb is on, by the compass.

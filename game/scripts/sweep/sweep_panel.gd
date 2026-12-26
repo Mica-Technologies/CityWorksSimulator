@@ -7,6 +7,7 @@ var _rows := VBoxContainer.new()
 var _bars := {}
 var _caps := {}
 var _grid := GridContainer.new()
+var _of := "sweeper"                 # the truck they are written for
 var _set := 0                       # the keys as they were when they were written here
 var _line: Label
 var _t := 0.0
@@ -59,7 +60,8 @@ func _name_keys() -> void:
 	_set = Keys.times
 	for c in _grid.get_children():
 		c.free()
-	for k: Array in SweeperTruck.KEYS:
+	_caps.clear()
+	for k: Array in (crew.truck.keys() if crew.truck else SweeperTruck.KEYS):
 		var c := Hud.cap(Keys.title(k[0]), k[2], 15)
 		_grid.add_child(c)
 		_caps[k[1]] = c
@@ -72,12 +74,16 @@ func _process(delta: float) -> void:
 	if not visible or _t > 0.0:
 		return
 	_t = 0.1
-	if _set != Keys.times:
+	if _set != Keys.times or _of != t.kind:
+		_of = t.kind
 		_name_keys()
 	var v := absf(t.speed)
 	var far := t.curb_feet()
-	_line.text = "Brooms up" if not t.brooms else ("Brooms down" if v < 0.5 else "%d mph. %s" % [roundi(v * 2.237), "Too fast, you're leaving a trail" if v > SweeperTruck.GOOD + 1.0 else ("Good speed" if far > 12.0 else ("%.1f ft off the curb" % far))])
-	for q: Array in [["hopper", t.load_ / SweeperTruck.HOPPER], ["tank", t.tank / SweeperTruck.TANK]]:
+	if t is VacTruck:
+		_line.text = "Boom in its rest" if (t as VacTruck).rested() else "Wait for the boom"
+	else:
+		_line.text = "Brooms up" if not t.brooms else ("Brooms down" if v < 0.5 else "%d mph. %s" % [roundi(v * 2.237), "Too fast, you're leaving a trail" if v > SweeperTruck.GOOD + 1.0 else ("Good speed" if far > 12.0 else ("%.1f ft off the curb" % far))])
+	for q: Array in [["hopper", t.load_ / t.room], ["tank", t.tank / t.cask]]:
 		_bars[q[0]].value = clampf(q[1], 0.0, 1.0)
 		# One is bad when it is full, the other when it is empty.
 		var low: bool = q[1] > 0.92 if q[0] == "hopper" else q[1] < 0.08

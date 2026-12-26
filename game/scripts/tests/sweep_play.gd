@@ -226,7 +226,7 @@ func obey(st: Dictionary) -> void:
 				await _turned_away()
 		return
 	match id:
-		"rake", "muck", "pile", "spread", "suck":
+		"rake", "muck", "pile", "jet", "spread", "suck":
 			var e: int = c.active.edge if c.active.has("edge") else c.active.drains[s.at_drain()].e
 			var side: int = c.active.side if c.active.has("side") else c.active.drains[maxi(s.at_drain(), 0)].side
 			var f := s.way(e, side, c.active.s if c.active.has("s") else c.active.drains[s.at_drain()].s)
@@ -236,7 +236,7 @@ func obey(st: Dictionary) -> void:
 			if not seen.has(kind + "scene" + id):
 				seen[kind + "scene" + id] = true
 				await view("sw_%s_scene_%s" % [kind, id], at + Vector3(f.z, 0, -f.x) * 5.0 + f * 6.0 + Vector3(0, 2.6, 0), at)
-		"falls", "soak":
+		"falls", "soak", "boom":
 			await wait(3.0)
 			await once(id)
 		"end": await c.go_stand(1 - s.near_end())
@@ -356,6 +356,7 @@ func follow() -> void:
 # ---------------------------------------------------------------- what goes wrong, and the day
 
 func sweep_day() -> void:
+	await _swap()
 	kind = "day"
 	var y := c.truck
 	y.get_in(p)
@@ -507,6 +508,66 @@ func sweep_places() -> void:
 						t.ok(absf(g - w.y) < 0.8, "flood %d: %s %d stands on the ground: %.2f" % [n, q.k, i, g - w.y])
 			c.give_up()
 			t.ok(game.main.traffic.closed.is_empty(), "%s %d: nothing is left of it" % [k, n])
+
+
+## A drain brings the vacuum truck out under the driver, the next route brings the sweeper back, and each keeps what is in it.
+func _swap() -> void:
+	c.truck.get_in(p)
+	c.truck.load_ = 1.5
+	c.truck.tank = 100.0
+	var at := c.truck.global_position
+	c.take(c.make("drains"))
+	await t.frames(4)
+	var y := c.truck
+	t.ok(y is VacTruck and game.truck == y and GameState.truck == y and p.truck == y and y.driver == p, "the vacuum truck is there and the player sits in it")
+	t.ok(y.global_position.distance_to(at) < 0.5 and y.load_ == 0.0 and y.tank == VacTruck.CLEAN and c.vehicle == "vacuum truck", "where the sweeper was, empty and full of water")
+	t.ok(c.active.info.drains.filter(func(d: Dictionary) -> bool: return int(d.get("pipe", 0)) > 0).size() == 1, "one pipe is blocked")
+	y.load_ = 0.7
+	y.tank = 400.0
+	var kept := c._more()
+	t.ok(kept.hopper == 1.5 and kept.tank == 100.0 and kept.vacuum == [0.7, 400.0], "both are written down: %s" % kept)
+	c.give_up()
+	c.take(c.make("route"))
+	await t.frames(4)
+	y = c.truck
+	t.ok(not y is VacTruck and y.driver == p and y.load_ == 1.5 and y.tank == 100.0, "the sweeper comes back as it was")
+	c.give_up()
+	c._bring_back(kept)
+	t.ok(c._inside("vacuum") == [0.7, 400.0] and c.truck.load_ == 1.5, "and both come back out of a save")
+	c._bring_back({"hopper": 0.5, "tank": 50.0})
+	t.ok(c._inside("vacuum") == [0.0, VacTruck.CLEAN] and c.truck.load_ == 0.5, "a save from before there was one gives a full vacuum truck")
+	c._bring_back({})
+	c.truck.get_out()
+	await t.frames(2)
+
+
+## The vacuum truck from all sides, with the boom out over a drain, and tipping. For the eye: `sweep_vac_look`.
+func sweep_vac_look() -> void:
+	c._rng.seed = 5
+	c.take(c.make("drains"))
+	await c.go_to(c.active)
+	var y := c.truck as VacTruck
+	if y.driver:
+		y.get_out()
+	await wait(0.5)
+	var eye := func(name_: String, from: Vector3, to: Vector3, fov := 42.0) -> void: await view("vac_look_" + name_, y.to_global(from), y.to_global(to), fov)
+	await eye.call("front", Vector3(3.9, 1.9, -9.4), Vector3(0, 1.35, -2.6))
+	await eye.call("left", Vector3(-10.4, 1.9, -0.8), Vector3(0, 1.5, -0.8))
+	await eye.call("right", Vector3(10.4, 2.2, -0.8), Vector3(0, 1.5, -0.8))
+	await eye.call("rear", Vector3(-2.8, 2.0, 8.6), Vector3(0, 1.6, 2.6))
+	await eye.call("above", Vector3(5.5, 6.4, 6.5), Vector3(0, 1.6, 0.0))
+	await eye.call("panel", Vector3(3.2, 1.8, -1.0), Vector3(1.0, 1.7, -0.6), 55.0)
+	await eye.call("reel", Vector3(2.0, 1.7, -6.6), Vector3(0, 1.0, -4.6), 55.0)
+	y.aim(y.to_global(Vector3(1.6, 1.4, -7.2)))
+	await wait(7.0)
+	await eye.call("boom", Vector3(9.0, 3.0, -9.0), Vector3(0.4, 1.8, -3.0), 50.0)
+	y.aim(Vector3.INF)
+	await wait(8.0)
+	y.may_tip = Callable()
+	y.push("tip")
+	await wait(9.0)
+	await eye.call("tip", Vector3(7.0, 2.8, 9.0), Vector3(0, 2.0, 2.2), 50.0)
+	c.give_up()
 
 
 ## The truck from all sides: standing, at work, tipping, at night. For the eye: `sweep_look`.

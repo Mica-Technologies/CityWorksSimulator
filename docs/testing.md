@@ -180,7 +180,7 @@ each time.
 | Traffic and people | `flow_a` to `flow_c`, `cars_a` to `cars_d`, `crash_a`, `crash_a2`, `crash_a3`, `crash_r`, `crash_p`, `crash_auto`, `pole_a` to `pole_c`, `parking`, `walkers`, `bikes`, `bikes_cost`, `cabs`, `bases` |
 | Paving, roads and work zones | `paving` to `paving_c`, `road`, `road_sign`, `road_paint`, `road_cut`, `road_more`, `road_day`, `zone`, `zone_b` |
 | Utilities | `power` to `power_e`, `power_look`, `water` to `water_d`, `radio_a` to `radio_e`, `radio_look`, `cell` to `cell_e`, `cell_look` |
-| Public works | `trash`, `trash_arm`, `trash_front`, `trash_bulky`, `trash_fire`, `trash_fix`, `trash_day`, `trash_crush`, `sweep`, `sweep_b`, `sweep_day`, `sweep_storm`, `sweep_small`, `sweep_places`, `sweep_look` (pictures of the truck), `plow`, `plow_b`, `plow_storm`, `plow_day`, `tow` to `tow_c`, `tow_ai` |
+| Public works | `trash`, `trash_arm`, `trash_front`, `trash_bulky`, `trash_fire`, `trash_fix`, `trash_day`, `trash_crush`, `sweep`, `sweep_b`, `sweep_day`, `sweep_storm`, `sweep_small`, `sweep_places`, `sweep_look`, `sweep_vac_look` (pictures of the trucks), `plow`, `plow_b`, `plow_storm`, `plow_day`, `tow` to `tow_c`, `tow_ai` |
 | Emergency services | `alarm` to `alarm_e`, `alarm_prof`, `engine` to `engine_c`, `medic` to `medic_c`, `police` to `police_c`, `dispatch`, `dispatch_b`, `air` |
 | Transit | `bus`, `bus_b`, `metro`, `metro_b`, `metro_ride`, and `metro_` with the name of one trip, as in the table above |
 | Playing together | `net_host` with `net_join` |

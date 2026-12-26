@@ -142,7 +142,7 @@ static func doing(t: Truck) -> Array:
 		var p := (t as TrashTruck).packer
 		return [p.pto, p.gross() / float((t as TrashTruck).p.kg)]
 	if t is SweeperTruck:
-		return [(t as SweeperTruck).fan or (t as SweeperTruck).tip, 1.0 + 0.25 * (t as SweeperTruck).load_ / SweeperTruck.HOPPER]
+		return [(t as SweeperTruck).fan or (t as SweeperTruck).tip, 1.0 + 0.25 * (t as SweeperTruck).load_ / (t as SweeperTruck).room]
 	if t is PlowTruck:
 		var w := t as PlowTruck
 		var down := w.blade != "up"
@@ -160,6 +160,8 @@ static func running(t: Truck) -> String:
 		return ""
 	if t is TrashTruck:
 		return "Switch the packer's pump off first."
+	if t is VacTruck:
+		return "Turn the blower off and lower the tank first."
 	if t is SweeperTruck:
 		return "Turn the fan off and lower the hopper first."
 	if t is PlowTruck:

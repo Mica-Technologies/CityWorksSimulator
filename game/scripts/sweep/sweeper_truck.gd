@@ -25,6 +25,8 @@ var water := false
 var tip := false                     # the hopper goes up, or down again
 var load_ := 0.0                     # cubic metres in the hopper
 var tank := TANK
+var room := HOPPER                   # what the hopper holds
+var cask := TANK                     # and the water tank
 var may_tip := Callable()            # why it cannot be tipped out here, or ""
 var guard := false                   # somebody works in the street beside it, on foot
 var raining := false                 # and so there is no dust
@@ -80,11 +82,54 @@ func _bed() -> Mesh:
 	return SweepBody.fixed()
 
 
-func _ready() -> void:
+## Its levers and switches in the cab.
+func keys() -> Array:
+	return KEYS
+
+
+## What hangs on it for the work on foot: [place, how large to point at, name].
+func hooks() -> Dictionary:
+	return StormWork.RACK
+
+
+## What people call it.
+func called() -> String:
+	return "sweeper"
+
+
+## How a tool is called on this truck.
+func tool_name(k: String) -> String:
+	return "hand hose" if k == "hose" else k
+
+
+## As plain as it is from far away.
+func _plain() -> ArrayMesh:
+	return SweepBody.far()
+
+
+func _name_it() -> void:
 	kind = "sweeper"
 	burns = "sweeper"
 	number = 438
+
+
+func _ready() -> void:
+	_name_it()
 	super()
+	_fit_out()
+	_far_off()
+	_camera()
+	_panel()
+	_roar.stream = TrashSounds.pump()
+	_roar.unit_size = 5.0
+	_roar.max_distance = 70.0
+	_roar.position = Vector3(0, 1.8, -1.0)
+	add_child(_roar)
+	_pose()
+
+
+## The parts that move.
+func _fit_out() -> void:
 	_parts.barrel = _mesh(_parts.hopper, SweepBody.barrel(), 0.4)
 	_parts.ram = _mesh(_parts.hopper, SweepBody.ram(), 0.1)
 	for e: float in [-1.0, 1.0]:
@@ -107,14 +152,6 @@ func _ready() -> void:
 	_parts.head = q
 	_parts.hoses = _mesh(self, SweepBody.hoses(), 0.6)
 	_parts.hoses.position.y = SweepBody.HOSE_TOP
-	_far_off()
-	_camera()
-	_panel()
-	_roar.stream = TrashSounds.pump()
-	_roar.unit_size = 5.0
-	_roar.max_distance = 70.0
-	_roar.position = Vector3(0, 1.8, -1.0)
-	add_child(_roar)
 	_brush.stream = TrashSounds.roll()
 	_brush.unit_size = 4.0
 	_brush.max_distance = 50.0
@@ -122,7 +159,6 @@ func _ready() -> void:
 	_spray = SweepModels.stream(self, Vector3(0, 0.35, -4.27), "spray", Vector3(0.95, 0.01, 0.02))
 	_dust = SweepModels.stream(self, Vector3(0.2, 0.15, 0.7), "dust", Vector3(1.1, 0.08, 0.5))
 	_pour = SweepModels.stream(self, Vector3(0, 0.95, 3.10), "pour", Vector3(0.8, 0.15, 0.1))
-	_pose()
 
 
 func _solids() -> void:
@@ -206,6 +242,29 @@ func _spot(parent: Node3D, at: Vector3, turn: Vector3, reach: float, wide: float
 
 
 func _lights() -> void:
+	_shell()
+	var pl := TrashModels.places(P)
+	_cab_light.position = Vector3(0, 2.50, float(pl.front) + 0.9)
+	_cab_light.omni_range = 2.4
+	_cab_light.light_specular = 0.0
+	_cab_light.light_color = Color(0.93, 0.96, 1.0)
+	_cab_light.visible = false
+	add_child(_cab_light)
+	eyes = pl.eye
+	DashDials.put(self, self, pl.dash + Vector3(0, 0.003, 0.007), 0.5)
+	_dash = Label3D.new()
+	_dash.font = UI.mono_font()
+	_dash.font_size = 40
+	_dash.pixel_size = 0.00092
+	_dash.outline_size = 0
+	_dash.modulate = Color(0.55, 0.92, 1.0)
+	_dash.transform = TrashModels.readout(P).translated_local(Vector3(0, 0, 0.020))
+	_dash.visibility_range_end = 3.0
+	add_child(_dash)
+
+
+## The parts that carry the lamps, and the lamps.
+func _shell() -> void:
 	# The hopper and its door come first: most of the lamps are on them.
 	var h := Node3D.new()
 	h.position = SweepBody.HINGE
@@ -249,24 +308,6 @@ func _lights() -> void:
 	bar.material_override = _bar
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	h.add_child(bar)
-	var pl := TrashModels.places(P)
-	_cab_light.position = Vector3(0, 2.50, float(pl.front) + 0.9)
-	_cab_light.omni_range = 2.4
-	_cab_light.light_specular = 0.0
-	_cab_light.light_color = Color(0.93, 0.96, 1.0)
-	_cab_light.visible = false
-	add_child(_cab_light)
-	eyes = pl.eye
-	DashDials.put(self, self, pl.dash + Vector3(0, 0.003, 0.007), 0.5)
-	_dash = Label3D.new()
-	_dash.font = UI.mono_font()
-	_dash.font_size = 40
-	_dash.pixel_size = 0.00092
-	_dash.outline_size = 0
-	_dash.modulate = Color(0.55, 0.92, 1.0)
-	_dash.transform = TrashModels.readout(P).translated_local(Vector3(0, 0, 0.020))
-	_dash.visibility_range_end = 3.0
-	add_child(_dash)
 
 
 ## Near by it is some thirty meshes, from far away one of a few hundred triangles.
@@ -275,11 +316,11 @@ func _far_off() -> void:
 		if (n as MeshInstance3D).visibility_range_end <= 0.0:
 			n.visibility_range_end = SHAPE
 			n.visibility_range_end_margin = 4.0
-	var mi := _mesh(self, SweepBody.far(), 0.35)
+	var mi := _mesh(self, _plain(), 0.35)
 	mi.visibility_range_begin = SHAPE
 	mi.visibility_range_begin_margin = 4.0
 	# Close by, the plain shape throws the shadow too, a little smaller so that it stays under the skin.
-	_shade = _mesh(self, SweepBody.far(), 0.35)
+	_shade = _mesh(self, _plain(), 0.35)
 	_shade.visibility_range_end = SHAPE
 	_shade.scale = Vector3(0.96, 0.97, 0.98)
 	_shade.position = Vector3(0, 0.01, 0)
@@ -290,9 +331,13 @@ func _far_off() -> void:
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+func _odd() -> bool:
+	return _lean > 0.01
+
+
 ## With the hopper up it has another shape: then every part throws its own shadow.
 func _shadows() -> void:
-	var up := _lean > 0.01
+	var up := _odd()
 	if up == (_shade.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF):
 		return
 	_shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if up else GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -304,18 +349,19 @@ func _shadows() -> void:
 ## The switches of the sweeper on the box beside the driver, in the order of their keys, each with a lamp that says it is on.
 ## And a second wheel at the right, for whoever would rather look down at the curb.
 func _panel() -> void:
+	var list := keys()
 	var pl := TrashModels.places(P)
 	var box := Node3D.new()
 	box.transform = Transform3D(Basis(Vector3.RIGHT, 0.25), pl.box)
 	add_child(box)
 	var plate := Solid.new()
 	plate.box(Vector3(0, 0.006, -0.05), Vector3(0.125, 0.004, 0.085), "#17181a:0.6", 0.003)
-	for i in KEYS.size():
+	for i in list.size():
 		plate.box(Vector3(-0.096 + i * 0.048, 0.011, -0.03), Vector3(0.016, 0.003, 0.028), "black", 0.002)
 	var pn := plate.node(box, 0.0)
 	pn.visibility_range_end = 4.0
 	pn.set_instance_shader_parameter("indoors", 1.0)
-	for i in KEYS.size():
+	for i in list.size():
 		var n := MeshInstance3D.new()
 		if not _keep_lamps.has("rocker"):
 			var r := Solid.new()
@@ -334,7 +380,7 @@ func _panel() -> void:
 		box.add_child(n)
 		var d := MeshInstance3D.new()
 		d.mesh = _keep_lamps.dot
-		d.material_override = _glow("key" + str(KEYS[i][1]), Color(0.2, 1.0, 0.35) if KEYS[i][1] != "tip" else Color(1.0, 0.5, 0.05), Color(0.10, 0.14, 0.11))
+		d.material_override = _glow("key" + str(list[i][1]), Color(0.2, 1.0, 0.35) if list[i][1] != "tip" else Color(1.0, 0.5, 0.05), Color(0.10, 0.14, 0.11))
 		d.position = Vector3(-0.096 + i * 0.048, 0.012, -0.085)
 		d.visibility_range_end = 4.0
 		box.add_child(d)
@@ -419,7 +465,7 @@ func push(what: String) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if driver == null or driver.frozen or not e is InputEventKey or e.echo or not e.pressed:
 		return
-	for k: Array in KEYS:
+	for k: Array in keys():
 		if e.is_action(k[0]):
 			push(k[1])
 
@@ -483,7 +529,7 @@ func work() -> void:
 	var got := 0.0
 	var k := from
 	while true:
-		got += dirt.sweep(c, k, x0, x1, pull if brooms and head else (0.10 if brooms else 0.0), pull if head else 0.0, spray, HOPPER - load_ - got)
+		got += dirt.sweep(c, k, x0, x1, pull if brooms and head else (0.10 if brooms else 0.0), pull if head else 0.0, spray, room - load_ - got)
 		swept += c.long()
 		if spray:
 			tank = maxf(0.0, tank - DRINKS * c.long())
@@ -503,8 +549,8 @@ func work() -> void:
 	if got > 0.0:
 		load_ += got
 		picked += got
-		if load_ >= HOPPER - 0.02:
-			load_ = HOPPER
+		if load_ >= room - 0.02:
+			load_ = room
 			full.emit()
 
 
@@ -517,6 +563,18 @@ func _process(delta: float) -> void:
 	_shine(delta)
 	# It stands in the street for hours: its beacon is for the drivers behind, not for the one in the cab.
 	_beacon.light_energy *= 0.3
+	_move(delta)
+	_empty(delta)
+	_hum(_roar, fan and (driver != null or guard), 0.9 + 0.1 * absf(speed) / GOOD, -7.0)
+	if driver:
+		_dash.text = _readout()
+
+
+func _readout() -> String:
+	return "HOPPER %d%%\nWATER %d gal\nCURB %s" % [roundi(load_ / room * 100.0), int(tank), "%.1f ft" % curb_feet() if curb_feet() < 12.0 else "--"]
+
+
+func _move(delta: float) -> void:
 	var moved := _drop_ != (1.0 if brooms else 0.0) or _low != (1.0 if head else 0.0) or _lean != (1.0 if tip else 0.0)
 	if moved:
 		_drop_ = move_toward(_drop_, 1.0 if brooms else 0.0, delta * 1.1)
@@ -530,6 +588,11 @@ func _process(delta: float) -> void:
 	_busy = maxf(0.0, _busy - delta)
 	_spray.emitting = water and driver != null and (brooms or head)
 	_dust.emitting = _busy > 0.0 and not water and not raining and absf(speed) > 0.5
+	_hum(_brush, turning and absf(speed) > 0.3, 1.3, -10.0)
+
+
+## What is in it runs out behind once it is up.
+func _empty(delta: float) -> void:
 	var out := _lean > 0.55 and load_ > 0.0
 	_pour.emitting = out
 	if out:
@@ -539,10 +602,6 @@ func _process(delta: float) -> void:
 			m3 += load_
 			load_ = 0.0
 		poured.emit(m3, to_global(Vector3(0, 0, 4.8)))
-	_hum(_roar, fan and driver != null, 0.9 + 0.1 * absf(speed) / GOOD, -7.0)
-	_hum(_brush, turning and absf(speed) > 0.3, 1.3, -10.0)
-	if driver:
-		_dash.text = "HOPPER %d%%\nWATER %d gal\nCURB %s" % [roundi(load_ / HOPPER * 100.0), int(tank), "%.1f ft" % curb_feet() if curb_feet() < 12.0 else "--"]
 
 
 ## From its side to the curb, in feet. 99 where there is none to sweep.
@@ -573,13 +632,16 @@ func _shine(delta: float) -> void:
 	if on != _was_on:
 		_was_on = on
 		_bar.set_shader_parameter("on", on)
-	var set_ := int(brooms) | int(head) << 1 | int(fan) << 2 | int(water) << 3 | int(tip) << 4
+	var list := keys()
+	var set_ := 0
+	for i in list.size():
+		set_ |= int(get(list[i][1])) << i
 	if set_ != _set:
 		_set = set_
 		for i in _rockers.size():
 			var yes := set_ >> i & 1 == 1
 			_rockers[i].rotation.x = -0.22 if yes else 0.22
-			(_lamps["key" + str(KEYS[i][1])] as StandardMaterial3D).emission_energy_multiplier = 3.0 if yes else 0.0
+			(_lamps["key" + str(list[i][1])] as StandardMaterial3D).emission_energy_multiplier = 3.0 if yes else 0.0
 	var dark := GameState.night > 0.1
 	var busy := dark and (guard or driver != null and (brooms or head or _backing or _lean > 0.02))
 	if _work[0].visible != busy:
@@ -594,8 +656,13 @@ func _shine(delta: float) -> void:
 		_rear_t -= delta
 		if _rear_t <= 0.0:
 			_rear_t = 0.1
-			_eye.global_transform = (_parts.hopper as Node3D).global_transform * Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.60), Vector3(0, 2.06, 3.22) - SweepBody.HINGE)
+			_eye.global_transform = _behind()
 			_port.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Where the camera behind looks from.
+func _behind() -> Transform3D:
+	return (_parts.hopper as Node3D).global_transform * Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.60), Vector3(0, 2.06, 3.22) - SweepBody.HINGE)
 
 
 func _pose() -> void:

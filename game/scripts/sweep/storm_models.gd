@@ -116,3 +116,33 @@ static func sack() -> ArrayMesh:
 	return _of("sack", func(s: Solid) -> void:
 		s.box(Vector3(0, 0, 0), Vector3(0.17, 0.07, 0.27), "#c9b48c:0.9", 0.06, 3)
 		s.box(Vector3(0, 0.0705, 0), Vector3(0.11, 0.001, 0.15), "blue", 0.0))
+
+
+## The end of the suction tube of the vacuum truck, about its middle, with a ring to hold it by.
+static func tube() -> ArrayMesh:
+	return _of("tube", func(s: Solid) -> void:
+		s.tube([Vector3(0, -0.72, 0), Vector3(0, 0.62, 0)], 0.100, "steel", 20, false)
+		s.turned(Vector3(0, 0.50, 0), Vector3.UP, [Vector2(0.101, -0.04), Vector2(0.125, -0.03), Vector2(0.125, 0.03), Vector2(0.101, 0.04)], "worn", 20)
+		var ring := []
+		for i in 25:
+			ring.append(Vector3(cos(TAU * i / 24.0) * 0.235, 0.24, sin(TAU * i / 24.0) * 0.235))
+		s.tube(ring, 0.015, "black", 7, false)
+		for i in 4:
+			var a := TAU * (i + 0.5) / 4.0
+			s.rod(Vector3(cos(a) * 0.10, 0.24, sin(a) * 0.10), Vector3(cos(a) * 0.23, 0.24, sin(a) * 0.23), 0.010, "black", 6))
+
+
+## The remote of the boom, as it hangs on its hook.
+static func remote() -> ArrayMesh:
+	return _of("remote", func(s: Solid) -> void:
+		s.box(Vector3(0, -0.02, 0), Vector3(0.026, 0.085, 0.055), "yellow", 0.012)
+		for i in 6:
+			s.box(Vector3(0.028, 0.03 - (i / 2) * 0.04, -0.022 + (i % 2) * 0.044), Vector3(0.005, 0.011, 0.013), "black" if i else "red", 0.003))
+
+
+## The nozzle of the jetting hose along -Z, on a length of the hose with a guide to hold.
+static func jet() -> ArrayMesh:
+	return _of("jet", func(s: Solid) -> void:
+		s.tube([Vector3(0, 0, 0.42), Vector3(0, 0, -0.34)], 0.021, "#d9651a:0.55", 10)
+		s.turned(Vector3(0, 0, -0.34), Vector3.FORWARD, [Vector2(0.024, 0.0), Vector2(0.040, 0.03), Vector2(0.040, 0.10), Vector2(0.022, 0.155), Vector2(0.0, 0.165)], "steel", 16)
+		s.rod(Vector3(0, 0, -0.02), Vector3(0, 0, 0.24), 0.034, "black", 12))
