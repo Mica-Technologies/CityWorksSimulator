@@ -141,6 +141,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 |---|---|
 | The map against the MUTCD, without writing it | `node tools/world/build.mjs merrimack 603 --check` (about half a minute; `--all` lists every place) |
 | The MUTCD checks themselves | `node tools/world/mutcd_test.mjs`: a good intersection and good streets pass, and each rule broken on purpose is found at its own level |
+| Parking signs and stalls | `godot --headless --path game res://scenes/parking_test.tscn -- --test`: what `parking.json` says of each curb hangs together, and every sign it lists hangs in its square, on a post, 7 ft up, facing the street and reading the right way round. A few seconds. In a window, `--look` saves pictures of one of each kind to `.tmp/parking` |
 
 ## Adding a trade
 

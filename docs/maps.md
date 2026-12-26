@@ -124,6 +124,27 @@ people wait) and `routes` (the way as streets and directions, and the stops with
 `TransitNet` reads it and knows nothing of buses, so rail could use the same file. The garage is a building in `premises`
 named by the agency. A map without `transit` has no bus work.
 
+## Parking
+
+`tools/world/parking.mjs` decides what holds along each curb, once hydrants, lamps and trees stand. It needs nothing from
+the map's own file: any street whose section has a parking strip gets stalls and signs.
+
+- **Rules.** Streets are alike from end to end. The main street is metered with pay stations, some downtown streets with a
+  meter at each stall, others have one or two hours by sign. Every street with stalls has a street cleaning sign: one
+  weekday and two hours for each side, never the same day on both, and always within the crews' shift.
+- **Places kept.** Some downtown blocks end in a loading zone or an accessible stall for vans. Its access aisle lies at the
+  end of the stall and not beside it, because the sidewalks are too narrow to give up 8 ft.
+- **Clear curbs.** No stall within 10 ft of a hydrant, 20 ft of a crosswalk, 30 ft of a stop line or 50 ft of the railroad.
+  Those stretches by a corner or a hydrant have a yellow curb, which needs no sign. Bus stops do have signs, at both ends.
+- **Streets without room to park** say so downtown, in the mill quarter and in the older parts of town.
+- **Signs.** `LEGEND` says what each one reads. The build draws all faces into `parking.png` with the game's own font, and
+  the plates of a square are one mesh. Whoever stands before a sign has the way ahead for traffic on their left, on either
+  side of the street: that is why `L` points ahead.
+
+`parking.json` holds `regs` (the rules, days counted from Monday, times in minutes from midnight), `faces`, `posts` with what
+hangs on them, `meters`, `stations`, and `blocks`: for each street and direction its `zones` and `stalls`, from `s` to `s`
+along the street.
+
 ## What the folder holds
 
 | File | |
@@ -132,6 +153,7 @@ named by the agency. A map without `transit` has no bus work.
 | `world.json` | street network, what each lane leads to and the full design of each signal. Read whole when the game opens |
 | `regions.bin` | how every lane and turn runs, the lines of bicycle ways and the walks at crosswalks, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
 | `transit.json` | bus stops, routes and running times. A map without it has no bus work |
+| `parking.json`, `parking.png` | the rules along each curb, stalls and signs, and the picture of the sign faces. See [parking](#parking) |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |
 | `cell.json` | where the phone carrier's sites and small cells stand. It needs `radio.json`. `node tools/world/cell_map.mjs <map>` writes it alone. A map without it has no cell trade |
 | `metro.json` | the metro: tracks, blocks, signals, stations and the yard |
@@ -144,7 +166,8 @@ named by the agency. A map without `transit` has no bus work.
 
 ## What the MUTCD check rests on
 
-The checks are in `tools/world/mutcd.mjs` (signals) and `tools/world/signs.mjs` (signs and markings). A `must`
+The checks are in `tools/world/mutcd.mjs` (signals), `tools/world/signs.mjs` (signs and markings) and
+`tools/world/parking.mjs` (parking signs and stalls). A `must`
 stops the build; a `should` is listed. The federal text could not be reached when they were checked. They were
 read in two states' adoptions of the 11th Edition, Indiana's (December 2025) and Minnesota's (June 2026); what
 the two have in common is taken for the federal text.
@@ -152,6 +175,10 @@ the two have in common is taken for the federal text.
 | Rules | How far they are verified |
 | --- | --- |
 | 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2C.04, 2G.03, 2G.07, 3A.04, 3B.02, 3B.19 to 3B.21, 3C.03, 3E.03, 4A.07, 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
+| 2B.53, 2B.54, 3B.18, 3B.27 (parking signs, curb paint, stalls) | From Indiana's adoption only |
+| The clear distances of a stall from a crosswalk and a stop line | Figure 3B-23, which gives them from the Uniform Vehicle Code |
+| 10 ft from a hydrant, 50 ft from a railroad | Common state law, not the manual |
+| The hand and coin of the R7-20 sign | Left out: the sign reads PAY HERE instead |
 | MA 4D.05, MA 4D.07, MA 4H.01 (what Massachusetts adds) | Unverified: the state's text was not read |
 | No through face centered on a right-turn lane; two pedestrian heads at every crosswalk | Unverified: no section was found that says it |
 | 4F.17, how long yellow and red must be | The manual leaves it to engineering practice; the kinematic equation is this project's choice |
@@ -163,6 +190,10 @@ Guidance in the 11th Edition, held as a must here. The build stops on these too,
 | 4D.09 | The bottom of a face on a post no more than 19 ft up |
 | 4F.17 | Yellow from 3 to 6 s, red clearance no more than 6 s |
 | 4H.11 | Bicycle yellow of at least 3 s |
+| 2B.53 | Arrows that show where a parking rule begins and ends, and a sign for every rule |
+| 2B.54 | Parking signs at 30 to 45 degrees to the traffic, inside the stretch they speak of |
+| 3B.18 | No stall within 10 ft of a hydrant |
+| 3B.27 | No stall within 20 ft of a crosswalk or 30 ft of a stop line |
 | 4I.06 | Time to clear a crosswalk at 3.5 ft/s |
 | 4I.06 | A walk of at least 7 s |
 | 9E.09 | A shared-lane mark well clear of the curb, and none at 40 mph or more |

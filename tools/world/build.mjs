@@ -25,6 +25,7 @@ import * as buses from './transit.mjs';
 import { Spill } from './spill.mjs';
 import { writeRegions } from './regions.mjs';
 import * as signing from './signs.mjs';
+import * as parking from './parking.mjs';
 
 const t0 = Date.now(), log = (m) => console.log(`${((Date.now() - t0) / 1000).toFixed(1)}s  ${m}`);
 const MAP = (await import(`./maps/${process.argv[2] || 'merrimack'}.mjs`)).default;
@@ -863,14 +864,12 @@ for (const e of net.edges) {
 			for (const d of [E.stop + 5, E.cut + E.L - 5]) arrow(e, at(d), c(at(d)) + e.sec.n * e.sec.w + E.rw / 2, dir, 'R');
 		}
 		if (e.sec.strip === 'park') {
-			// Parking bays with parked cars in them.
+			// The stalls and the cars in them come with parking.mjs, once the hydrants stand. The dice fall here as they did
+			// when they were drawn here, or every tree and house after this would move.
 			const a = (e.ends[0].cut || 0) + (e.ends[0].L || 6) + (e.ends[0].T || 0) + 4, b = e.len - (e.ends[1].cut || 0) - (e.ends[1].L || 6) - (e.ends[1].T || 0) - 4;
 			for (let s = a; s + 6.7 < b; s += 6.7) {
-				if ((e.drives || []).some((d) => (d.side > 0) === (dir === 0) && Math.abs(d.s - s - 3.3) < d.hw + 4)) continue;
-				if (transit?.zone(e, s - 0.5, s + 7.2, dir)) continue;
-				const o = c(s) + e.sec.n * e.sec.w, w = e.bike?.kind === 'protected' ? bikes.PARK : e.sec.os;
-				for (const q of [s, s + 6.7]) band(e, q - 0.05, q + 0.05, sgn > 0 ? o + 0.3 : -o - w + 0.1, sgn > 0 ? o + w - 0.1 : -o - 0.3);
-				if (R() < (e.district === 'downtown' ? 0.62 : 0.35)) { const p = e.path.offset(s + 3.35, sgn * (o + w / 2)); const q = onRoad(e, s + 3.35, sgn * (o + w / 2)); put('car_' + R.pick(CARS), p, q[1], mul(e.path.dir(s), sgn), 1, R.pick(PAINT)); }
+				if ((e.drives || []).some((d) => (d.side > 0) === (dir === 0) && Math.abs(d.s - s - 3.3) < d.hw + 4) || transit?.zone(e, s - 0.5, s + 7.2, dir)) continue;
+				if (R() < (e.district === 'downtown' ? 0.62 : 0.35)) { R(); R(); }
 			}
 		}
 	}
@@ -967,7 +966,6 @@ put_by();
 	log(`MUTCD: ${signs.length + hung.length} signs and the lines checked ${JSON.stringify(count)}`);
 	for (const f of found) if (f.level === 'must' || (shown[f.rule] = (shown[f.rule] || 0) + 1) <= 6 || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
 	if (found.some((f) => f.level === 'must')) process.exit(2);
-	if (process.argv.includes('--check')) process.exit();
 }
 const chains = [], lamps = [];
 for (const e of net.edges) {
@@ -1145,6 +1143,29 @@ log('ground and woods');
 
 const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, chunkAt, isBridge, hydrants, manholes, KERB, HALF, log });
 
+// ================================================================ parking along the curb
+// Last of all, among everything that stands on the sidewalk by now; its check is the last one before anything is written.
+const UPRIGHT = /^(light_|pole_|tree_|line_|pad_|vault|hydrant|bench|bin|shelter|sign_|mailbox|bike_)/;
+const near2 = (l, p, r) => { for (let i = 0; i < l.length; i += 16) if (Math.hypot(l[i + 3] - p[0], l[i + 11] - p[1]) < r) return true; return false; };
+const stands = (p, r = 0.6) => {
+	for (const c of new Set([[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].map((d) => chunkAt(add(p, d))))) {
+		for (const s of c.sigs || []) if (dist(s, p) < r) return true;
+		for (const k of Object.keys(c.inst)) if (UPRIGHT.test(k) && near2(c.inst[k], p, k.startsWith('tree_') ? Math.max(r, 1.6) : r)) return true;
+	}
+	return false;
+};
+const parkCtx = { net, width, centre, isBridge, transit, water, roadY, KERB, band, put, onRoad, chunkAt, cars: CARS, paint: PAINT, taken: stands, keep: (p) => (chunkAt(p).sigs ||= []).push(p) };
+const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.font());
+{
+	const found = parking.check(curbs), count = {}, shown = {};
+	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
+	log(`MUTCD: ${curbs.posts.length} posts with parking signs checked ${JSON.stringify(count)}`);
+	for (const f of found) if ((shown[f.level + f.rule] = (shown[f.level + f.rule] || 0) + 1) <= (f.level === 'must' ? 40 : 6) || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
+	if (found.some((f) => f.level === 'must')) process.exit(2);
+	if (process.argv.includes('--check')) process.exit();
+}
+log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
+
 // ================================================================ write it all
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(path.join(OUT, 'chunks'), { recursive: true });
@@ -1207,6 +1228,7 @@ const seen = MAP.radio ? survey(OUT) : null;
 if (seen) writeRadio(OUT, MAP, seen);
 if (seen && MAP.cell) writeCell(OUT, MAP, seen);
 if (transit) buses.write(OUT, transitCtx, transit);
+if (curbs.blocks.length) parking.write(OUT, curbs, picture);
 // The map the phone shows.
 const M = 2048, img = new Uint8Array(M * M * 3), mk = M / (HALF * 2);
 for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
