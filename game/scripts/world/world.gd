@@ -162,6 +162,17 @@ func near_square(k: Vector2i) -> Node3D:
 	return _near[k] if _near.get(k) is Node3D else null
 
 
+## Whether all the squares within `r` meters of a place are there. The pavement of a whole junction belongs to one square,
+## so what stands on it may be over the border of the next.
+func in_place(at: Vector3, r: float) -> bool:
+	for x: float in [-r, r]:
+		for z: float in [-r, r]:
+			var k := key_at(at + Vector3(x, 0, z))
+			if _far_index.has(k) and not (_near.get(k) is Node3D):
+				return false
+	return true
+
+
 ## Something about the street lights or the lines of a square has changed: they are made again.
 func relight(k: Vector2i, lines := false) -> void:
 	var root: Variant = _near.get(k)
