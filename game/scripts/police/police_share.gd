@@ -258,6 +258,13 @@ func _run(q: Dictionary, delta: float) -> void:
 		q.scene = d.scene
 		if not d.scene.is_empty():
 			clear(traffic, d.scene[0], d.scene[1])
+	# The work zone comes by another table, before this or after it. Cars that are let past its line may not be stopped
+	# again in the middle of the work: nobody at either end could go on then.
+	if q.post is HandPost and not q.has("lined"):
+		for f: FlagZone in traffic.flags.values():
+			if q.post.line_up(f):
+				q.lined = true
+				break
 	if q.post and q.up != d.on:
 		q.up = d.on
 		if d.on:

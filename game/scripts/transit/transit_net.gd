@@ -74,6 +74,14 @@ func route(number: String) -> Dictionary:
 	return {}
 
 
+## The route for small buses, where a new driver starts: the first of them, as a map may have more.
+func small() -> Dictionary:
+	for r: Dictionary in routes:
+		if r.bus == "thirty":
+			return r
+	return {}
+
+
 static func key(leg: Array) -> int:
 	return int(leg[0]) * 2 + int(leg[1])
 

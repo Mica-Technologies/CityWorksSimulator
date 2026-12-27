@@ -461,6 +461,29 @@ func _together() -> void:
 	told[0] = {}
 	go.call(1.0)
 	check(traffic.officers.is_empty() and host.rows.is_empty() and s.cab.utility and not traffic.cars.any(func(c: Traffic.Car) -> bool: return c.trouble > 0.0), "and when the job is done nothing of it is left")
+	# Road work: where cars stop comes with the work zone, and is farther out than the place of the job says.
+	var best := -1
+	for i in net.edges.size():
+		if int(net.edges[i].n) == 1 and float(net.edges[i].len) > 240.0 and not net.edges[i].get("oneway", false) and (best < 0 or net.edges[i].vol > net.edges[best].vol):
+			best = i
+	var mid := float(net.edges[best].len) / 2.0
+	var zone := FlagZone.new()
+	var plain_ := HandPost.make(traffic, best, mid - 22.0, mid + 22.0, 7.0)
+	for i in 2:
+		var id: int = plain_.ways[i].lanes.keys()[0]
+		zone.rules[i].lane = id
+		zone.rules[i].hold = plain_.ways[i].lanes[id] - 30.0
+		zone.rules[i].out = plain_.ways[i].clear[id] + 30.0
+		zone.rules[i].flagged = true
+	row.merge({"post": ["edge", best, mid - 22.0, mid + 22.0, 7.0], "says": [Officer.STOP, Officer.STOP], "car": [], "dark": -1, "waves": {}}, true)
+	told[0] = row.duplicate(true)
+	go.call(1.0)
+	FlagZone.join(traffic, "work", zone)
+	go.call(1.0)
+	check(zone.rules.all(func(r: FlagZone.Rule) -> bool: return traffic.paddles.get(r.lane) == r.hold), "a paddle at road work stops the cars at the line of the work zone, wherever the streets are run: %s" % [zone.rules.map(func(r: FlagZone.Rule) -> Array: return [r.hold, traffic.paddles.get(r.lane)])])
+	FlagZone.part(traffic, "work")
+	told[0] = {}
+	go.call(1.0)
 	for p: PoliceShare in [host, guest]:
 		p.details.free()
 		p.free()
