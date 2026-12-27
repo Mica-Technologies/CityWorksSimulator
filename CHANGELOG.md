@@ -4,6 +4,17 @@ What changed for players, newest first.
 
 ## Next, on the way to 0.1.0
 
+What has landed since the third pre-release.
+
+### New
+
+- **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
+  the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
+- **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
+  zero while the hand still flashes
+
+### Better
+
 - Furniture, shop goods and trucks take less of the computer's time when they first appear
 
 ## Third pre-release, on the way to 0.1.0

@@ -57,6 +57,7 @@ func _tables() -> void:
 		var type := Incidents.call_for("signal", k)
 		var line := Incidents.words(type, {"kind": k, "text": Jobs.KINDS[k][1][0]}, rng) if type != "" else ""
 		ok(line != "" and not line in Incidents.CALLS.flash.says["*"], "%s has a caller with words of its own: %s" % [k, line])
+	ok(not Incidents.words("button", {"kind": "button_stuck"}, rng) in Incidents.CALLS.button.says["*"], "nobody says a stuck button does nothing")
 	for u: String in Incidents.UNITS:
 		ok(Incidents.agency_of(u) != "", "%s has an agency" % u)
 		ok(Incidents.unit_of(Incidents.trade_of(u)) in ["", u], "%s and its trade" % u)

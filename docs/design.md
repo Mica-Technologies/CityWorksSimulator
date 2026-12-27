@@ -119,6 +119,26 @@ Where the game departs from them:
 - **Not everywhere.** PROWAG asks for one that speaks wherever a signal is new or rebuilt. Here some new ones still have a
   plain button, so that there is something left to put in.
 
+**What the meter says about a button.** The cabinet puts a small DC voltage on the wire and a press pulls it down.
+
+| | At the button, at rest and pressed | At the terminal in the cabinet |
+| --- | --- | --- |
+| Good | up, down | up, down |
+| Bad contact | up, up | up, up |
+| Broken wire | none, none | up, up |
+| Stuck in | down, down | down, down |
+
+"Up" is 20 volts in a rack cabinet and 24 in a shelf cabinet, and below 8 is a press. The rack's figures are those of the DC
+isolator in Caltrans' equipment specification of 2020 (TEES 5.4: 20 volts, give or take 4, a call below 8 and none above 12). Those
+of the shelf cabinet are what is usual in the United States and not read in the NEMA standard itself. In the game the buttons of a
+phase share one circuit, and a broken wire is always broken at the button, where the splice kit mends it.
+
+**What fails in a walk signal.** Hand, walking person and numbers are one module. One half can go dark, the numbers can go dark, or
+the numbers can reach zero while the hand still flashes. The numbers are meant to tell the seconds left until the hand stops
+flashing (MUTCD 4I.04). The same section knows of countdowns that time themselves apart from the controller, and in the game all
+of them do. So a countdown that runs out early is either the controller's time to cross, which DATABASE CHECK lists when it is too
+short, or the module. The game's bad one runs out two fifths of the time to cross too early, and at least 3 seconds.
+
 **What fails in flash.** Flash goes round the load switches: the flasher feeds red or yellow over the same field wires. So a
 green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
 a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of
