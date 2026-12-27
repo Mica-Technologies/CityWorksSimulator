@@ -200,6 +200,7 @@ func _go() -> void:
 	await _real()
 	_books()
 	await _on_top()
+	_halves()
 	await _hostile()
 	await _flood()
 	_end()
@@ -1075,7 +1076,8 @@ func _on_top() -> void:
 		ok(absf(p.global_position.y - at.y) < 0.3, "a player %.0f m under the ground is put back on it: %.2f m off" % [deep, p.global_position.y - at.y])
 		p.global_position = at
 		p.velocity = Vector3.ZERO
-	# The same over a tunnel: there is a floor to land on down there, and no way up from it.
+	# The same over a tunnel: there is a floor to land on down there, and no way up from it. All of them is under the street,
+	# for what still sticks out of it is pushed up by itself.
 	var floor_ := StaticBody3D.new()
 	var box := CollisionShape3D.new()
 	box.shape = BoxShape3D.new()
@@ -1085,7 +1087,7 @@ func _on_top() -> void:
 	floor_.global_position = at - Vector3(0, 7.0, 0)
 	for i in 20:
 		await get_tree().physics_frame
-	p.global_position = at - Vector3(0, 1.0, 0)
+	p.global_position = at - Vector3(0, 2.4, 0)
 	p.velocity = Vector3(0, -2.0, 0)
 	await get_tree().create_timer(2.5).timeout
 	ok(absf(p.global_position.y - at.y) < 0.3, "nor do they end up in a tunnel under the street: %.2f m off" % (p.global_position.y - at.y))
@@ -1099,13 +1101,27 @@ func _on_top() -> void:
 	var ends := PhysicsRayQueryParameters3D.create(bus * Vector3(0, 1.4, -9.0), bus * Vector3(0, 1.4, 0), 2, [g.truck.get_rid()])
 	var nose := g.get_world_3d().direct_space_state.intersect_ray(ends)
 	ok(not nose.is_empty() and absf((bus.affine_inverse() * nose.position).z + 6.1) < 0.4, "a mate's bus is solid all the way to its nose: %s" % [nose.get("position")])
-	await g.join_mate(7777)
+	# The free place that is found is 14 m before it.
+	await g._travel("a mate", bus.origin, true, func() -> Array: return [bus * Vector3(0, 0, -14.0), spot[1]])
 	var off := bus.affine_inverse() * g.truck.global_position
 	ok(off.length() > 9.0 and not (off.z < 0.0 and off.z > -40.0 and absf(off.x) < 3.2), "whoever comes to a bus at its stop is not put in its way: %s from it" % off)
 	p.global_position = at
 	p.velocity = Vector3.ZERO
 	Party._went(7777)
 	await get_tree().physics_frame
+
+
+## The save of somebody who keeps the books of the signals, on another computer than the host's, is let in with a job half done.
+func _halves() -> void:
+	var s: SignalSite = g.signals.awake[0] if not g.signals.awake.is_empty() else g.signals.sites[0]
+	for kind: String in ["flasher", "walk_led", "ls_open"]:
+		g.jobs.practice = true
+		g.jobs.take(g.jobs.make(kind, s))
+		var d: Dictionary = g.keeper.half(g.jobs)
+		ok(not d.is_empty(), "%s can be written down half done" % kind)
+		Fit.why = ""
+		ok(Fit.career("career.json", JSON.stringify({"money": 10.0, "half": d})), "and the host lets it in: %s" % Fit.why)
+		g.jobs.give_up()
 
 
 ## Every kind of message, spoiled, both ways: to the host from a player, and to a player from the host. The city goes on
