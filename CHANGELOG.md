@@ -9,6 +9,8 @@ What changed for players, newest first.
 - **Traffic signals:** two more kinds of call. One street stays dark when the signal goes to flash, and a walk signal is dark
 - **Traffic signals:** ADV WALK in the controller gives people on foot a head start on the cars, and EXTEND on the detector
   page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
+- **Timing studies:** drive the street before you retime it and your later run is told beside it, minutes and stops. If a run
+  doesn't count, it says why
 - HELP on the signal monitor also lists the last faults it stored
 
 ### Fixed
