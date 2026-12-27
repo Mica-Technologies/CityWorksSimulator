@@ -1345,7 +1345,10 @@ func _cards(list: VBoxContainer, view: ScrollContainer, title: Label, of: Array,
 			if is_instance_valid(p) and p.is_inside_tree():
 				if p.get_index() < row.columns:
 					view.ensure_control_visible(title)
-				view.ensure_control_visible(p))
+					# What has just been scrolled stands in its new place a frame later, and the card is measured there.
+					await get_tree().process_frame
+				if is_instance_valid(p) and p.is_inside_tree():
+					view.ensure_control_visible(p))
 	# A kind with one or two trades keeps its cards as wide as the rest.
 	for i in maxi(0, row.columns - of.size()):
 		var room := Control.new()
