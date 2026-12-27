@@ -381,7 +381,7 @@ func _tablet() -> void:
 		"Map": _map_page(v)
 		"Guide":
 			var b := _scroll(v)
-			for p: Array in (game.crew.guide if game.crew else GuideDetectors.with(Guide.PAGES)) + Guide.shared(game):
+			for p: Array in (game.crew.guide if game.crew else SignalGear.pages(GuideDetectors.with(Guide.PAGES))) + Guide.shared(game):
 				b.add_child(UI.label(p[0], 24, UI.TEXT, true))
 				b.add_child(_words(Keys.fill(p[1])))
 
@@ -779,8 +779,8 @@ func _calls(v: VBoxContainer) -> void:
 		learn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_child(learn)
 		var grid := HFlowContainer.new()
-		for k: String in Jobs.KINDS:
-			grid.add_child(_button(Jobs.CAUSES[k], func() -> void:
+		for k: String in Jobs.kinds():
+			grid.add_child(_button(Jobs.cause(k), func() -> void:
 				game.practise(k)
 				show_("tablet")))
 		b.add_child(grid)
@@ -833,8 +833,8 @@ func _result(r: Dictionary) -> void:
 	v = _scroll_if_long(v)
 	for n: Array in r.notes:
 		v.add_child(_words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
-	if Coach.TELLS.has(r.kind):
-		v.add_child(_words("What gave it away: " + Coach.TELLS[r.kind], 17))
+	if SignalGear.tell(r.kind) != "":
+		v.add_child(_words("What gave it away: " + SignalGear.tell(r.kind), 17))
 	v.add_child(UI.label("Invoice $%s    Parts $%s    %d minutes" % [Hud.money(r.pay), Hud.money(r.parts), int(r.minutes)], 18))
 	if r.level > r.was:
 		v.add_child(UI.label("Promoted to %s. You'll get new kinds of calls." % Jobs.LEVELS[r.level], 19, UI.GREEN))
@@ -904,7 +904,7 @@ func _map_page(v: VBoxContainer) -> void:
 	go.visible = s != null
 	row.add_child(go)
 	_map.picked.connect(func(q: SignalSite) -> void:
-		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"]
+		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"]
 		go.visible = true)
 
 
@@ -1155,7 +1155,7 @@ func _trades() -> Dictionary:
 
 
 func _lessons_of(t: String) -> Dictionary:
-	return game.crews[t].lessons() if game.crews.has(t) else Coach.LESSONS
+	return game.crews[t].lessons() if game.crews.has(t) else Coach.here(game.signals.sites)
 
 
 func _title() -> void:
