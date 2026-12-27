@@ -77,6 +77,9 @@ func build() -> void:
 		var rides: bool = site.lamps[i].head >= 0 and SignalSite.is_bike(d.heads[site.lamps[i].head])
 		_bulb[i] = 1.0 if old and not rides and not site.leds.has(i) else 0.0
 	_mat.set_shader_parameter("bulb", _bulb)
+	# Dark until something says otherwise: a list that was never sent is full of noughts, and they would be shown.
+	_mat.set_shader_parameter("lit", _lit)
+	_mat.set_shader_parameter("digits", _digits)
 	_todo = d.poles.size()
 
 

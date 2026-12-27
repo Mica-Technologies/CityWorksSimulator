@@ -108,7 +108,7 @@ vec2 digit(vec2 p, int n) {
 }
 // How much of a row of thin slats lies between two places, a and b, on its way across them.
 float slats(float a, float b, float px) {
-	float every = 0.027, thick = 0.0022;
+	float every = 0.022, thick = 0.0008;
 	float w = abs(b - a) + thick;
 	float off = abs(fract((a + b) * 0.5 / every - 0.5) - 0.5) * every;
 	return mix(clamp(0.5 + (w * 0.5 - off) / px, 0.0, 1.0), min(w / every, 1.0), smoothstep(0.25, 0.7, px / every));
@@ -130,10 +130,10 @@ void fragment() {
 	bool ped = shape == 3 || shape == 5;
 	if (ped) {
 		if (shape == 5) {
-			// The slats stand out from just before the face, on the slant both ways. What is seen of the face is
-			// what no slat is in front of.
+			// The slats stand out before the face, on the slant both ways, each thin and as deep as they are apart.
+			// So they hide next to nothing from straight ahead, and nearly all from well to the side.
 			vec2 to = eye.xy / max(eye.z, 0.001);
-			vec2 a = p * FACE + to * 0.016, b = p * FACE + to * 0.056;
+			vec2 a = p * FACE + to * 0.026, b = p * FACE + to * 0.048;
 			float w = px * FACE;
 			behind = 1.0 - (1.0 - slats((a.x + a.y) * 0.7071, (b.x + b.y) * 0.7071, w)) * (1.0 - slats((a.x - a.y) * 0.7071, (b.x - b.y) * 0.7071, w));
 		}

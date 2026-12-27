@@ -51,7 +51,13 @@ func _at(s: SignalSite, hour: float) -> void:
 	sky.weather = 0
 	sky.settle()
 	await game.arrive(s, false)
+	# The sky goes by the clock of the signals.
+	game.signals.set_clock(hour * 3600.0)
+	sky.hour = hour
+	sky.settle()
 	eye.make_current()
+	await t.frames(3)
+	t.ok((GameState.night > 0.5) == (hour > 20.0) and absf(sky.hour - hour) < 0.2, "it is %.0f o'clock, and as light as that: %.1f, night %.2f" % [hour, sky.hour, GameState.night])
 
 
 ## Runs it until the head is in a state, and for a countdown until its hand is lit with some seconds left.
@@ -93,7 +99,11 @@ func _close(s: SignalSite, style: String) -> void:
 	var mid := _middle(s, pj)
 	var f := _way(s, pj)
 	eye.fov = 30.0
-	eye.look_at_from_position(mid + f * 1.7 + f.cross(Vector3.UP) * 0.45 - Vector3(0, 0.35, 0), mid)
+	eye.look_at_from_position(mid + f * 1.8 - Vector3(0, 0.12, 0), mid)
+	await t.frames(20)
+	t.ok(_shown(v, hand) == v._digits[hand], "%s: what is drawn is what is meant from the start" % style)
+	_front(s, pj, style)
+	eye.look_at_from_position(mid + (f * cos(PI / 6.0) + f.cross(Vector3.UP) * 0.5) * 1.8 - Vector3(0, 0.12, 0), mid)
 	await t.frames(20)
 	for want: Array in STATES:
 		t.ok(until(s, pj, want[0]), "%s: it comes to %s" % [s.d.name, want[1]])
@@ -101,7 +111,7 @@ func _close(s: SignalSite, style: String) -> void:
 		var n := s.count_shown(pj)
 		var clear: bool = want[1] == "clear"
 		t.ok(s.lit(hand) == (want[1] != "walk") and s.lit(hand + 1) == (want[1] == "walk"), "%s, %s: one symbol is lit" % [style, want[1]])
-		t.ok((n >= 0) == clear and v._digits[hand] == float(n), "%s, %s: the number is %d, drawn %.0f" % [style, want[1], n, v._digits[hand]])
+		t.ok((n >= 0) == clear and v._digits[hand] == float(n) and _shown(v, hand) == float(n), "%s, %s: the number is %d, drawn %.0f" % [style, want[1], n, v._digits[hand]])
 		_shot("%s_%s" % [style, want[1]])
 	# Down to nothing, a second at a time, and dark with the steady hand.
 	t.ok(until(s, pj, Controller.CLEAR), "it clears again")
@@ -145,6 +155,20 @@ func _ask(s: SignalSite, ph: int) -> void:
 	for q in range(1, 9):
 		if s.ctl.prog.in_use[q]:
 			s.ctl.place_call(q)
+
+
+## The number that the material has been given, which is what is on the screen. One that was given none shows a nought.
+static func _shown(v: SiteView, hand: int) -> float:
+	var l: Variant = v._mat.get_shader_parameter("digits")
+	return l[hand] if l != null else 0.0
+
+
+## From straight ahead: the walk and the flashing hand.
+func _front(s: SignalSite, pj: int, style: String) -> void:
+	for want: Array in STATES.slice(0, 2):
+		t.ok(until(s, pj, want[0]), "%s: %s, for the front" % [style, want[1]])
+		game.signals.views[s.id].update()
+		_shot("%s_front_%s" % [style, want[1]])
 
 
 func _run_to(s: SignalSite, ph: int, want: int) -> void:
