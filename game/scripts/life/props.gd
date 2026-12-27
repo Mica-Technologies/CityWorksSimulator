@@ -250,7 +250,7 @@ class Parts:
 			parts.append([(surfaces[m] as SurfaceTool).commit_to_arrays(), Props.material(m, builder), m])
 		for w: Array in _words:
 			parts.append([w[0], Props.material(w[1], builder), w[1]])
-		return Plain.mesh(parts)
+		return Plain.mesh(parts, true)
 
 
 static func build(model: String, s: Vector3, o: Dictionary, builder: MapBuilder) -> ArrayMesh:
