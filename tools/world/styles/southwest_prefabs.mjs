@@ -7,6 +7,7 @@ import { faceNormal } from '../mesh.mjs';
 import { rng } from '../util.mjs';
 
 const OWN = null, TRIM = [0.80, 0.76, 0.68], GLASS = [0.055, 0.07, 0.085], FRAME = [0.12, 0.105, 0.09], CONC = [0.47, 0.44, 0.39];
+const CHAR = [0.105, 0.10, 0.098], ZINC = [0.60, 0.61, 0.60], GREEN = [0.17, 0.27, 0.21], GRAVEL = [0.40, 0.385, 0.345];   // roofs of the old city and of the desert town
 const TILE = [0.40, 0.165, 0.085], TILE_B = [0.30, 0.17, 0.115], SHINGLE = [0.27, 0.225, 0.18], FOAM = [0.62, 0.59, 0.53];
 const METAL = [0.42, 0.42, 0.41], DARK = [0.075, 0.07, 0.066], BARK = [0.21, 0.165, 0.125], SKIRT = [0.30, 0.22, 0.125];
 
@@ -69,15 +70,15 @@ const cooler = (kit, x, y, z) => { if (simple) return; kit.b(x - 0.55, y, z - 0.
 const solar = (kit, x, y, z, k) => { if (simple) return; for (let i = 0; i < 3; i++) face(kit, [[x + i * 1.08, y, z], [x + i * 1.08 + 1.02, y, z], [x + i * 1.08 + 1.02, y + 1.6 * k, z + 1.6], [x + i * 1.08, y + 1.6 * k, z + 1.6]], [0.02, 0.028, 0.06], 0.16, [0, 1, -0.2]); };
 
 /** A bungalow of the old grid: one storey, a porch with heavy posts, a low roof. */
-function bungalow(kit, k) {
+function bungalow(kit, k, col = k ? TILE : SHINGLE, rough = k ? 4.85 : 0.95) {
 	const w = 4.4, d = 5.4, y = 0.35, h = 2.75;
 	walls(kit, -w, w, -d, d, h, y);
 	if (k) { parapet(kit, -w, w, y + h, -d, d, 0.55); cooler(kit, 1.6, y + h, 1.5); for (let i = 0; i < 5; i++) kit.tube([[-3.4 + i * 1.7, y + h - 0.25, -d - 0.35], [-3.4 + i * 1.7, y + h - 0.25, -d]], 0.075, BARK, 0.9, 6); }
-	else roof(kit, -w, w, y + h, -d, d, 0.32, { hip: 0, col: SHINGLE, rough: 0.95 });
+	else roof(kit, -w, w, y + h, -d, d, 0.32, { hip: 0, col, rough });
 	// The porch across half of the front.
 	kit.b(-w + 0.2, -0.8, -d - 2.2, 0.4, y - 0.04, -d, CONC, 0.9);
 	kit.b(-w + 0.1, y + 2.3, -d - 2.3, 0.5, y + 2.62, -d, OWN, 0.9, '');
-	kit.b(-w, y + 2.62, -d - 2.4, 0.6, y + 2.74, -d, k ? TILE : SHINGLE, k ? 4.85 : 0.95);
+	kit.b(-w, y + 2.62, -d - 2.4, 0.6, y + 2.74, -d, col, rough);
 	for (const x of [-w + 0.4, 0.15]) kit.b(x - 0.24, y - 0.04, -d - 2.15, x + 0.24, y + 2.3, -d - 1.7, OWN, 0.9);
 	door(kit, -0.7, y, -d, DOORS[k * 2]);
 	pane(kit, -2.7, y + 0.75, -d, 1.7, 1.35, 'f', true);
@@ -86,11 +87,11 @@ function bungalow(kit, k) {
 	for (const x of [-2.4, 1.8]) pane(kit, x, y + 1, d, 1.2, 1.1, 'b');
 }
 /** Long and low, with a carport at one end. */
-function ranch(kit, k) {
+function ranch(kit, k, col = k ? TILE_B : SHINGLE, rough = k ? 4.85 : 0.95) {
 	const x0 = -7.6, x1 = 4.0, d = 4.2, y = 0.25, h = 2.6;
 	walls(kit, x0, x1, -d, d, h, y);
 	if (k === 2) { parapet(kit, x0, x1, y + h, -d, d, 0.38); cooler(kit, -2, y + h, 1); kit.b(x1, y + h - 0.32, -d + 0.2, x1 + 4, y + h, d - 1, TRIM, 0.85, ''); }
-	else roof(kit, x0, x1 + 4.0, y + h, -d, d, 0.24, { hip: k, col: k ? TILE_B : SHINGLE, rough: k ? 4.85 : 0.95, over: 0.7 });
+	else roof(kit, x0, x1 + 4.0, y + h, -d, d, 0.24, { hip: k, col, rough, over: 0.7 });
 	for (const z of [-d + 0.4, d - 1.3]) kit.b(x1 + 3.6, -0.3, z - 0.1, x1 + 3.8, y + h, z + 0.1, TRIM, 0.8);
 	kit.b(x1, -0.5, -d - 0.2, x1 + 4.1, 0.1, d, CONC, 0.92);
 	kit.b(x1 + 0.6, 0.1, d - 1.1, x1 + 3.4, y + h - 0.1, d - 1, OWN, 0.9, '');
@@ -273,16 +274,21 @@ function rocks(kit, seed, list) {
 }
 
 const PALOVERDE = { H: 5.6, R: 3.0, bark: [0.22, 0.24, 0.10], col: [0.23, 0.26, 0.08], cards: 40, size: 0.95, t: 0.13 };
+/** The dense round tree that an old city puts along its sidewalks. */
+const FIG = { H: 7.4, R: 2.9, bark: [0.24, 0.22, 0.19], col: [0.10, 0.15, 0.05], cards: 46, size: 1.2, t: 0.2 };
 const MESQUITE = { H: 5.0, R: 3.5, bark: [0.13, 0.10, 0.08], col: [0.14, 0.19, 0.06], cards: 44, size: 1.15, t: 0.17 };
 
 export const PREFABS = {
 	house_bungalow_a: (k) => bungalow(k, 0), house_bungalow_b: (k) => bungalow(k, 1),
+	house_bungalow_c: (k) => bungalow(k, 0, CHAR), house_bungalow_d: (k) => bungalow(k, 0, TILE, 4.85),
+	// Under sheets of metal, as they are out in the desert.
+	house_desert_d: (k) => ranch(k, 0, ZINC, 0.45), house_desert_e: (k) => ranch(k, 0, GREEN, 0.5),
 	house_desert_a: (k) => ranch(k, 0), house_desert_b: (k) => ranch(k, 1), house_desert_c: (k) => ranch(k, 2),
 	house_tile_a: (k) => tiled(k, 0), house_tile_b: (k) => tiled(k, 1), house_tile_c: (k) => tiled(k, 2),
 	house_flats_a: (k) => boxflats(k, 0), house_flats_b: (k) => boxflats(k, 1), house_mobile: (k) => mobile(k),
 	tree_palm_tall_a: (k) => palmTall(k, 3, 17), tree_palm_tall_b: (k) => palmTall(k, 8, 13), tree_palm_date: (k) => palmDate(k, 5, 8.4), tree_palm_small: (k) => palmSmall(k, 6),
 	tree_paloverde: (k) => desertTree(k, 4, PALOVERDE),
-	tree_mesquite: (k) => desertTree(k, 9, MESQUITE),
+	tree_mesquite: (k) => desertTree(k, 9, MESQUITE), tree_fig: (k) => desertTree(k, 15, FIG),
 	tree_cottonwood: (k) => tree(k, 'oak', 21), tree_yucca_a: (k) => yuccaTree(k, 2, 5.2), tree_yucca_b: (k) => yuccaTree(k, 11, 3.8),
 	scrub_creosote_a: (k) => creosote(k, 3, 6, 4.2), scrub_creosote_b: (k) => creosote(k, 7, 4, 3.0), scrub_grass: (k) => drygrass(k, 5, 11, 3.6),
 	scrub_yucca: (k) => rosette(k, 4, 22, 0.75), scrub_pads: (k) => pads(k, 6), scrub_rocks: (k) => rocks(k, 9, [[0, 0, 0.75], [1.1, 0.5, 0.45], [-0.7, 0.9, 0.34], [0.5, -0.95, 0.26]]),
@@ -349,7 +355,7 @@ export const PREFABS = {
  */
 Object.assign(PREFABS, {
 	'tree_palm_tall_a~far': (k) => palmTall(k, 3, 17, true), 'tree_palm_tall_b~far': (k) => palmTall(k, 8, 13, true), 'tree_palm_date~far': (k) => palmDate(k, 5, 8.4, true), 'tree_palm_small~far': (k) => palmSmall(k, 6, true),
-	'tree_paloverde~far': (k) => desertTree(k, 4, PALOVERDE, true), 'tree_mesquite~far': (k) => desertTree(k, 9, MESQUITE, true),
+	'tree_paloverde~far': (k) => desertTree(k, 4, PALOVERDE, true), 'tree_mesquite~far': (k) => desertTree(k, 9, MESQUITE, true), 'tree_fig~far': (k) => desertTree(k, 15, FIG, true), 'tree_cottonwood~far': (k) => desertTree(k, 21, { H: 12, R: 4.3, bark: [0.24, 0.21, 0.17], col: [0.16, 0.22, 0.07], cards: 60, size: 1.5, t: 0.3 }, true),
 	'tree_yucca_a~far': (k) => yuccaTree(k, 2, 5.2, true), 'tree_yucca_b~far': (k) => yuccaTree(k, 11, 3.8, true),
 	'agave~far': (k) => rosette(k, 14, 9, 0.62, true), 'scrub_yucca~far': (k) => rosette(k, 4, 11, 0.75, true), 'scrub_rocks~far': (k) => rocks(k, 9, [[0, 0, 0.75], [1.1, 0.5, 0.45]]),
 	'scrub_grass~far': (k) => drygrass(k, 5, 11, 3.6, 2, 1.5),
@@ -359,8 +365,9 @@ Object.assign(PREFABS, {
 
 /** Footprints of the houses, as HOUSES in prefabs.mjs: half width and half depth in meters, and the shift of the middle; then what is seen of them from far off: height of the walls, rise of the roof, and its color. */
 export const HOMES = {
-	house_bungalow_a: [5.0, 7.0, 0, 3.1, 1.7, SHINGLE], house_bungalow_b: [5.0, 7.0, 0, 3.6, 0, [0.55, 0.53, 0.48]],
+	house_bungalow_a: [5.0, 7.0, 0, 3.1, 1.7, SHINGLE], house_bungalow_b: [5.0, 7.0, 0, 3.6, 0, GRAVEL], house_bungalow_c: [5.0, 7.0, 0, 3.1, 1.7, CHAR], house_bungalow_d: [5.0, 7.0, 0, 3.1, 1.7, TILE],
+	house_desert_d: [8.3, 5.0, 0.2, 2.9, 1.2, ZINC], house_desert_e: [8.3, 5.0, 0.2, 2.9, 1.2, GREEN],
 	house_desert_a: [8.3, 5.0, 0.2, 2.9, 1.2, SHINGLE], house_desert_b: [8.3, 5.0, 0.2, 2.9, 1.2, TILE_B], house_desert_c: [8.0, 4.6, 0.2, 3.3, 0, [0.55, 0.53, 0.48]],
 	house_tile_a: [5.8, 7.2, 0, 5.8, 1.8, TILE], house_tile_b: [5.8, 7.2, 0, 5.8, 1.8, TILE], house_tile_c: [5.8, 7.2, 0, 5.8, 1.8, TILE_B],
-	house_flats_a: [7.4, 8.8, 0.5, 8.8, 0, [0.55, 0.53, 0.48]], house_flats_b: [7.4, 8.8, 0.5, 8.8, 0, [0.55, 0.53, 0.48]], house_mobile: [7.5, 4.0, 0, 3.2, 0.35, [0.52, 0.51, 0.48]],
+	house_flats_a: [7.4, 8.8, 0.5, 8.8, 0, GRAVEL], house_flats_b: [7.4, 8.8, 0.5, 8.8, 0, GRAVEL], house_mobile: [7.5, 4.0, 0, 3.2, 0.35, [0.52, 0.51, 0.48]],
 };

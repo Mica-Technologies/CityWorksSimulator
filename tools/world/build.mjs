@@ -526,7 +526,10 @@ const order = { main: 0, core: 1, major: 2, minor: 3, side: 4, industrial: 5, co
  */
 const clearOfSigns = (e, s, hw, room) => [0, 1].every((end) => (end ? e.len - s : s) - hw > (e.ends[end].stop || e.ends[end].cut || 0) + room);
 // What a style of its own has to work with: see styles/southwest.mjs.
+let streets;                // the streets without their junctions, which are not laid out yet while the lots are
 const lend = {
+	/** Whether a place is on a street, which may be wider there than where the lot began, or another one that passes. */
+	paved: (p) => (streets ||= pavement({ edges: net.edges, nodes: [] }))(p).in > 0,
 	R, lot, put, building, carPark, patch, clearOfSigns,
 	/** No drive is laid where a sign has to stand. A lot asks `clearOfSigns` first, so that it does not end up without one. */
 	driveway: (e, s, side, hw, ...more) => clearOfSigns(e, s, hw, 1) && driveway(e, s, side, hw, ...more),
