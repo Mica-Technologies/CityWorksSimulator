@@ -211,6 +211,11 @@ with how worn each is, orders, overtime and nights on call. A worn signal grows 
 reports. An inspection (`Jobs.active.kind == "inspect"`) puts it there to be found; missed, it comes back as a call.
 It is saved with the rest in `career.json`, and does nothing in practice.
 
+**Free roam.** `RoamCrew` (`roam/roam_crew.gd`) stands where a trade would, with no calls and with `practice` always on, so
+every rule for practice and for "another trade is at work" holds: nothing is saved, and there is no fuel, food, storm duty or
+end of the day. `game.crews` leaves it out, `game.roaming` asks for it, and `GameState.trade` keeps the career the front page
+goes on with. It is for one player.
+
 **The signal shop.** A working day of the signal trade starts and ends there (`shop_day.gd`); practice, lessons and tests
 start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own, `shelf`, apart from the truck's
 `Kit.stock`: morning deliveries go there and a courier's go to the truck. The test bench (`test_bench.gd`) is a real

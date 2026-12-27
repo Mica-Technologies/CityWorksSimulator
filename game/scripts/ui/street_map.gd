@@ -4,11 +4,14 @@ extends Control
 ## with the arrows, plus, minus and Enter.
 
 signal picked(site: SignalSite)
+signal placed(at: Vector3)       # in free roam: any spot at all
 
 var game: Game
 var mid := Vector2.ZERO        # metres
 var scale_ := 0.12             # pixels to a metre
 var chosen: SignalSite
+var free := false              # any spot can be picked, not only a signal
+var spot := Vector3.INF        # the one that is
 var _img: Texture2D
 static var _sheet: Texture2D   # the picture is read from disk once, for every page that has a map
 static var _path := ""
@@ -61,6 +64,10 @@ func _typed(e: InputEventKey) -> bool:
 
 
 func _pick_at(p: Vector2, near: float) -> void:
+	if free:
+		var at := (p - size / 2.0) / scale_ + mid
+		placed.emit(Vector3(at.x, 0.0, at.y))
+		return
 	var best: SignalSite = null
 	for s in game.signals.sites:
 		var d := _to(s.at).distance_to(p)
@@ -160,6 +167,8 @@ func _draw() -> void:
 		draw_string(font, at + Vector2(11, 5), m.name_, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.1, 0.12))
 	if game.asked_at != Vector3.INF:
 		_flag(_to(game.asked_at), UI.GREEN, false, "?")
+	if spot != Vector3.INF:
+		_flag(_to(spot), UI.GREEN, true, "+")
 	# The truck is square and you are round, so nobody has to tell them by colour.
 	_mark(_to(game.truck.global_position), -game.truck.global_basis.z, UI.DARK.BG, true)
 	# The bicycle is a ring, like a wheel.

@@ -40,14 +40,17 @@ var snow := SnowCrew.new()
 var sweep := SweepCrew.new()
 var zone := ZoneCrew.new()
 var enforcement := ParkingTrade.new()
+var roam := RoamCrew.new()          # free roam: no trade at all
 var winter := Winter.new()
 var shop_day := ShopDay.new()
 var fire_coach: FireCoach:
 	get: return alarm.helper as FireCoach
-var trade := "signal"               # the work of this game: "signal", or the id of a crew
+var trade := "signal"               # the work of this game: "signal", the id of a crew, or RoamCrew.ID
 var crews := {}                     # the other trades, by id
 var crew: Crew:
-	get: return crews.get(trade)
+	get: return roam if roaming else crews.get(trade)
+var roaming: bool:
+	get: return trade == RoamCrew.ID
 ## What the tablet and the job card show: the calls, the days and the walk-through of the trade in hand.
 var work: Node:
 	get: return crew if crew else jobs
@@ -145,6 +148,9 @@ func _ready() -> void:
 		c.name = c.id.to_pascal_case()
 		add_child(c)
 		c.setup(self)
+	roam.name = "Roam"
+	add_child(roam)
+	roam.setup(self)
 	if not crews.has(GameState.trade):
 		GameState.trade = "signal"
 	add_child(tow_service)
@@ -272,7 +278,16 @@ func _begin_crew(c: Crew, how: String) -> void:
 	if not GameState.automated and c.tabs()[0] == "Jobs":
 		windows.show_("tablet")
 	keeper.began(how)
-	first.begin()
+	if not roaming:
+		first.begin()
+
+
+## The city with no work in it. `GameState.trade` stays what it was, so the front page still goes on with that career.
+func free_roam() -> void:
+	if started or Party.on:
+		return
+	await _begin_crew(roam, "practice")
+	GameState.toast.emit(Keys.fill("The city is yours. {map} opens the map, and you can go anywhere on it."), "info")
 
 
 ## Where a call is, for the tablet and the card: {name, at}.

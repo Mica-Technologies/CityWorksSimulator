@@ -129,7 +129,8 @@ func _watch(p: Premises.Place, dt: float) -> void:
 				c.st = "known" if yes else "calling"
 				c.t = 0.0
 				_note("Fire alarm from %s.%s" % [p.d.name, " On test: logged, nobody called." if yes else ""])
-				GameState.toast.emit("Monitoring station: alarm received from %s. %s" % [p.d.name, "You're on test, so nobody gets called." if yes else "Calling the fire department."], "good" if yes else "danger")
+				if not game.roaming:
+					GameState.toast.emit("Monitoring station: alarm received from %s. %s" % [p.d.name, "You're on test, so nobody gets called." if yes else "Calling the fire department."], "good" if yes else "danger")
 				received.emit(p, yes)
 		"known":
 			if not alarm:
@@ -170,7 +171,7 @@ func _watch(p: Premises.Place, dt: float) -> void:
 
 func _send(p: Premises.Place) -> void:
 	_note("Fire department sent to %s." % p.d.address)
-	if GameState.radio == 0 or GameState.captions == 0 or GameState.automated:
+	if not game.roaming and (GameState.radio == 0 or GameState.captions == 0 or GameState.automated):
 		GameState.toast.emit("Dispatch: fire alarm, %s." % p.d.address, "danger")
 	var far: float = p.gap(game.main.premises.focus)
 	_calls[p.id] = {"st": "coming", "t": 0.0, "engine": far < 220.0 and game.fire.to_address(p.gate(-3.0))}

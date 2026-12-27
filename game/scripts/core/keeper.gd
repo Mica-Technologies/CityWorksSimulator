@@ -68,6 +68,8 @@ func _process(delta: float) -> void:
 
 ## When the career was last saved, for the pause page. Nothing where nothing is kept.
 func ago() -> String:
+	if game.roaming:
+		return "Nothing is saved in free roam."
 	if game.work.practice:
 		return "Practice isn't saved."
 	if _last < 0:
