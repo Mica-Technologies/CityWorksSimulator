@@ -149,6 +149,9 @@ func _go() -> void:
 	elif part == "fleet":
 		await game.begin("practice")
 		await FleetPlay.new(self).call_()
+	elif part == "parking_look":
+		await game.begin("practice")
+		await ParkingLook.new(self).call_()
 	elif part == "cabs":
 		await game.begin("practice")
 		await CabsPlay.new(self).call_()

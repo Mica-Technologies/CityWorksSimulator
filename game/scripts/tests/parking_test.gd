@@ -3,7 +3,7 @@ extends Node3D
 ##   godot --headless --path game res://scenes/parking_test.tscn -- --test [--map=merrimack]
 ## Every sign that parking.json lists hangs in its square, on a post, with its own piece of the picture the right way up and
 ## its face to the street; stalls, cars, meters and hydrants keep out of each other's way; and what the signs cost.
-## In a window, --look saves pictures of one of each kind to .tmp/parking instead.
+## Pictures of them are taken by --auto=parking_look: see parking_look.gd.
 
 var fails := 0
 var checks := 0
@@ -25,14 +25,14 @@ func _ready() -> void:
 		if a.begins_with("--map="):
 			id = a.trim_prefix("--map=")
 	var map := Maps.find(id)
+	if map.is_empty() or not FileAccess.file_exists(map.dir.path_join("parking.json")):
+		print("FAIL  there is no map \"%s\" with parking.json in game/maps: build it first, or wait until its build is done" % id)
+		get_tree().quit(1)
+		return
 	add_child(world)
 	world.setup(map)
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	data = JSON.parse_string(FileAccess.get_file_as_string(map.dir.path_join("parking.json")))
-	if "--look" in OS.get_cmdline_user_args():
-		await _look()
-		get_tree().quit()
-		return
 	_picture()
 	_rules()
 	_squares()
@@ -147,38 +147,3 @@ func _squares() -> void:
 				check((v[ix[found / 4 * 6 + 1]] - v[ix[found / 4 * 6]]).cross(v[ix[found / 4 * 6 + 2]] - v[ix[found / 4 * 6]]).dot(face) < 0.0, "and it is seen from the street")
 	check(tried > 100, "enough signs looked at: %d" % tried)
 	print("%d signs in the squares tried; at most %d triangles of plates in one, read in %.2f ms at worst" % [tried, most, slow / 1000.0])
-
-
-## One picture of each kind of zone, from where a driver or an officer would stand.
-func _look() -> void:
-	var out := ProjectSettings.globalize_path("res://").path_join("../.tmp/parking").simplify_path()
-	DirAccess.make_dir_recursive_absolute(out)
-	var cam := Camera3D.new()
-	add_child(cam)
-	cam.current = true
-	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color(0.6, 0.7, 0.8)
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color(0.7, 0.75, 0.85)
-	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, 30, 0)
-	sun.shadow_enabled = true
-	add_child(sun)
-	world.process_mode = Node.PROCESS_MODE_INHERIT
-	for kind in ["access", "meter", "limit", "clean", "load", "bus", "corner", "none"]:
-		for b: Dictionary in data.blocks:
-			var hit: Array = b.zones.filter(func(z: Dictionary) -> bool: return not z.posts.is_empty() and z.regs.any(func(r: float) -> bool: return data.regs[int(r)].kind == kind))
-			if hit.is_empty():
-				continue
-			var q: Dictionary = data.posts[int(hit[0].posts[0])]
-			var at := Vector3(q.p[0], q.p[1], q.p[2])
-			var f := Vector3(q.f[0], 0, q.f[1])
-			for shot: Array in [["near", f * 2.6 + Vector3.UP * 1.7, 2.4], ["far", f * 11.0 + Vector3.UP * 3.2, 1.2]]:
-				cam.look_at_from_position(at + shot[1], at + Vector3.UP * float(shot[2]))
-				for i in 90:
-					await get_tree().process_frame
-				get_viewport().get_texture().get_image().save_png(out.path_join("%s_%s.png" % [kind, shot[0]]))
-			break
