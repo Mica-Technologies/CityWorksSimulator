@@ -12,6 +12,7 @@ What has landed since the second pre-release.
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+- **Recovery operator:** the driver at the roadside gets the bill from you, and tips you if you were quick
 - **Traffic signals:** two more kinds of call. One street stays dark when the signal goes to flash, and a walk signal is dark
 - **Traffic signals:** ADV WALK in the controller gives people on foot a head start on the cars, and EXTEND on the detector
   page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
@@ -43,6 +44,13 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
+  or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
+  truck
+- **Recovery operator:** the bed no longer goes through a car that's too close, and a towed car no longer swings through the
+  truck when you back up
+- **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
+  auction
 - **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
   which tells you where to look. Before, it tripped on the first red
 - **Traffic signals:** detection zones you moved but didn't save looked fixed the next time you plugged in. Now they go back to
@@ -57,6 +65,14 @@ What has landed since the second pre-release.
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+- A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
+  room to steer, or backs up a little, and then goes around you
+- Drivers no longer swing out over the middle of the street right in front of you to get around something
+- Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
+  stop in the middle of the junction when the street ahead was full
+- When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting
+  for minutes
+- A driver who turns left as the light goes yellow lets those by who can't stop anymore. They used to drive through each other
 - **City bus:** a hard stop for somebody who cut you off, a traffic jam or a detour no longer costs you points. If you're too
   close to the car ahead or you brake late, it still does
 - **City bus:** a rider in a wheelchair asks for the ramp again to get off, where they used to sit and wait without a word
