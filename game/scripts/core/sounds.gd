@@ -240,6 +240,20 @@ static func small(what: String) -> AudioStreamWAV:
 	return chirp()
 
 
+## A push button at a crosswalk that speaks, looped: "here" is one short tick a second, and "walk" nine a second with most
+## of their sound at 880 Hz. MUTCD 4K.03 and 4K.04.
+static func crossing(what: String) -> AudioStreamWAV:
+	var key := "crossing_" + what
+	if not _cache.has(key):
+		var s: AudioStreamWAV
+		if what == "walk":
+			s = _shot(key, 1.0 / 9.0, func(t: float) -> float: return (sin(TAU * 880.0 * t) * 0.62 + sin(TAU * 1760.0 * t) * 0.18 + sin(TAU * 2640.0 * t) * 0.10) * minf(1.0, t / 0.0008) * exp(-t * 62.0))
+		else:
+			s = _shot(key, 1.0, func(t: float) -> float: return (sin(TAU * 880.0 * t) * 0.45 + sin(TAU * 1320.0 * t) * 0.12) * minf(1.0, t / 0.002) * exp(-t * 45.0) if t < 0.12 else 0.0)
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	return _cache[key]
+
+
 ## A locomotive's horn: five notes at once. Loops.
 static func train_horn() -> AudioStreamWAV:
 	if not _cache.has("train_horn"):
