@@ -697,7 +697,7 @@ func beside(c: Casualty) -> bool:
 	if sort != "flatbed" or c.where != "road" or c.over():
 		return false
 	var up := -INF
-	var low := INF
+	var low := Vector3.INF
 	for w in c.wheels:
 		if not w.front:
 			continue
@@ -705,8 +705,11 @@ func beside(c: Casualty) -> bool:
 		if Casualty.decked(w):
 			up = maxf(up, p.y)
 		elif absf(p.x) > 1.0:
-			low = minf(low, p.y)
-	return up - low > 0.32 and is_finite(up) and is_finite(low)
+			low = p
+	if not is_finite(up) or not low.is_finite():
+		return false
+	# Measured: one that gets up over the edge hangs 23 cm at most, and is up before it is a meter and a half in.
+	return up - low.y > 0.26 or up - low.y > 0.15 and low.z < TowModels.LONG - 1.7
 
 
 ## The car right behind the tail that the bed would be pushed into, or null.
