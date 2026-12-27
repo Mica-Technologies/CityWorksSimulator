@@ -16,7 +16,7 @@ var _mat := ShaderMaterial.new()
 var _lit := PackedFloat32Array()
 var _bulb := PackedFloat32Array()      # which lamps are bulbs still
 var _digits := PackedFloat32Array()
-var _count_of := []                     # [lamp slot, phase]
+var _count_of: Array[int] = []          # the pedestrian heads that are up
 var _key := "galv"
 var _look := {}
 var _rng := RandomNumberGenerator.new()
@@ -59,6 +59,7 @@ func build() -> void:
 	_count_of.clear()
 	_sway.clear()
 	_boards.clear()
+	_count_of.clear()
 	head_at.resize(site.d.heads.size())
 	button_at.resize(site.d.peds.size())
 	var d := site.d
@@ -69,7 +70,8 @@ func build() -> void:
 	_look = {
 		"body": "black" if d.style in ["black", "ornamental"] or (d.style == "galvanized" and _rng.randf() < 0.45) else "yellow",
 		"plate": "none" if d.style == "post" or (old and site.id % 5 < 2) else ("border" if made == 2 else "plain"),
-		"visor": "cut" if old or d.style == "post" else "tunnel"}
+		"visor": "cut" if old or d.style == "post" else "tunnel",
+		"walk": walk_style(site.id)}
 	_dots = 1.0 if made < 2 else 0.25
 	for i in site.lamps.size():
 		var rides: bool = site.lamps[i].head >= 0 and SignalSite.is_bike(d.heads[site.lamps[i].head])
@@ -262,11 +264,10 @@ func _pole(pi: int, dots: float) -> void:
 		await _breath()
 		var fwd := Vector3(q.face[0], 0, q.face[1])
 		var frame := Transform3D(Basis.looking_at(fwd, Vector3.UP), Vector3(0, 2.72, 0) + fwd * (r + 0.24))
-		var slot: int = site.lamps.size() + pj
-		plan.append(Hardware.ped_head.bind(lens, frame, _look.body, site.ped_lamps[pj][0], slot))
-		_count_of.append([slot, int(q.phase), pj])
+		plan.append(Hardware.ped_head.bind(lens, frame, _look.body, site.ped_lamps[pj][0], _look.walk))
+		_count_of.append(pj)
 		for y: float in [0.16, -0.16]:
-			plan.append(Hardware.tube.bind(_look.body, [Vector3(0, 2.72 + y, 0), Vector3(0, 2.72 + y, 0) + fwd * (r + 0.08)], [0.02, 0.02], 8))
+			plan.append(Hardware.tube.bind(_look.body, [Vector3(0, 2.72 + y, 0), Vector3(0, 2.72 + y, 0) + fwd * (r + 0.13)], [0.02, 0.02], 8))
 		lenses += 1
 		_ped_use(root, pj, frame)
 		if q.get("button", false):
@@ -409,6 +410,13 @@ static func generation(id: int, d: Dictionary) -> int:
 				return 0 if h < 55 else 1
 		"ornamental": return 1 if h < 60 else 2
 	return 1 if h < 45 else 2
+
+
+## What is in front of the pedestrian heads of a signal: nothing on most, a short hood on nearly as many, and on one in
+## six a lattice of slats. All the heads of one signal were bought together.
+static func walk_style(id: int) -> String:
+	var h := hash("%d walk" % id) % 100
+	return "crate" if h < 16 else ("hood" if h < 56 else "bare")
 
 
 ## Whether an arm was given a damper: about one in fourteen, always long ones, which are those that gallop.
@@ -608,18 +616,17 @@ func update() -> void:
 		if _lit[i] != v:
 			_lit[i] = v
 			changed = true
-	for c: Array in _count_of:
-		var v := -1.0
-		if site.cab.mode == Cabinet.NORMAL:
-			v = float(site.ctl.countdown(c[1]))
-			# The numbers are in the same module as the hand.
-			if site.lamps[site.ped_lamps[c[2]][0]].bad in ["dead", "out"]:
-				v = -1.0
-		if c[0] < MAX and _digits[c[0]] != v:
-			_digits[c[0]] = v
-			changed = true
 	if changed:
 		_mat.set_shader_parameter("lit", _lit)
+	changed = false
+	for pj in _count_of:
+		# The numbers are in the same module as the hand, and have its place.
+		var i: int = site.ped_lamps[pj][0]
+		var v := float(site.count_shown(pj))
+		if i < MAX and _digits[i] != v:
+			_digits[i] = v
+			changed = true
+	if changed:
 		_mat.set_shader_parameter("digits", _digits)
 
 

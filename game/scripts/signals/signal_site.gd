@@ -319,6 +319,15 @@ func lit(i: int) -> bool:
 	return cab.lamp[l.circuit] == 1 and l.bad != "dead" and l.bad != "out"
 
 
+## The number beside the hand of a pedestrian head, or -1 while it is dark. The module counts on the hand's own wire: it
+## starts with the first flash, and is dark when nothing comes down that wire.
+func count_shown(pj: int) -> int:
+	var l: Dictionary = lamps[ped_lamps[pj][0]]
+	if cab.mode != Cabinet.NORMAL or l.bad in ["dead", "out"] or cab.t - cab.last_lit[l.circuit] > 0.75:
+		return -1
+	return ctl.countdown(int(d.peds[pj].phase))
+
+
 ## How many through lanes its widest approach has.
 func phases_main() -> int:
 	return approaches.reduce(func(n: int, a: Dictionary) -> int: return maxi(n, a.lanes.size()), 0)

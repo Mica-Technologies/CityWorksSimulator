@@ -32,6 +32,7 @@ func _ready() -> void:
 		_fleet()
 		_duty_cab()
 		_lights()
+		_walk_heads()
 		_limb()
 		await _walls()
 		_title()
@@ -237,6 +238,31 @@ func _lights() -> void:
 		check(b.size.x < 0.62 and b.size.y < 1.1 and b.size.z < 0.95, "light %d is not larger than a light: %s" % [h, b.size])
 	for i in 2:
 		sound("clamp %d" % i, LightCloseup.clamps(i))
+
+
+## A pedestrian head in every style: whole faces, few of them, one face for all that lights, and no draw beyond what the
+## signal beside it has. Most signals have nothing or a hood before theirs, and the same one always has the same.
+func _walk_heads() -> void:
+	for body: String in ["black", "yellow"]:
+		for style: String in ["bare", "hood", "crate"]:
+			var kit := {}
+			var lens := SurfaceTool.new()
+			lens.begin(Mesh.PRIMITIVE_TRIANGLES)
+			lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+			Hardware.ped_head(kit, lens, Transform3D.IDENTITY, body, 0, style)
+			check(kit.keys().all(func(k: String) -> bool: return k in [body, "dull"]), "%s %s: only what a signal has already: %s" % [body, style, kit.keys()])
+			check(lens.commit().get_faces().size() == 6, "%s: one plain face for all that lights" % style)
+			var n := 0
+			for key: String in kit.keys():
+				n += sound("%s %s head, %s" % [body, style, key], Hardware.commit({key: kit[key]}), true)
+			print("pedestrian head, %s %s: %d triangles" % [body, style, n])
+			check(n < 280, "%s %s head: %d triangles" % [body, style, n])
+	var of := {}
+	for id in 1000:
+		var style := SiteView.walk_style(id)
+		of[style] = of.get(style, 0) + 1
+		check(style == SiteView.walk_style(id), "signal %d keeps its style" % id)
+	check(of.size() == 3 and of.crate > 80 and of.crate < 250 and of.bare > 300 and of.hood > 300, "a lattice on the fewest: %s" % of)
 
 
 func _limb() -> void:

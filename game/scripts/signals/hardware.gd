@@ -9,7 +9,10 @@ const LENS := 0.149
 const RED := Color(1.0, 0.045, 0.02)
 const YELLOW := Color(1.0, 0.50, 0.0)
 const GREEN := Color(0.0, 1.0, 0.42)
-const HAND := Color(1.0, 0.27, 0.03)
+## Portland orange as light. With more green in it, it looks yellow once the picture is toned.
+const HAND := Color(1.0, 0.135, 0.008)
+## Half as wide as the face of a pedestrian head. The lens shader has it as well.
+const PED := 0.205
 
 static var _mats := {}
 
@@ -184,14 +187,14 @@ static func head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, type: St
 	tube(kit, body, [at * Vector3(0, spots[0].y + SECTION * 0.5, 0.075), at * Vector3(0, spots[0].y + SECTION * 0.5 + 0.03, 0.075)], [0.04, 0.035], 10)
 
 
-static func _lens(st: SurfaceTool, at: Transform3D, r: float, col: Color, shape: float, n: int, dots: float, square := Vector2.ONE, count := 0) -> void:
-	var c := Color(shape, n, dots, count)
+static func _lens(st: SurfaceTool, at: Transform3D, r: float, col: Color, shape: float, n: int, dots: float) -> void:
+	var c := Color(shape, n, dots, 0.0)
 	for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		st.set_color(col)
 		st.set_custom(0, c)
 		st.set_uv(Vector2(-q.x, q.y))
 		st.set_normal((at.basis * Vector3(0, 0, -1)).normalized())
-		st.add_vertex(at * Vector3(q.x * r * square.x, q.y * r * square.y, -0.0215))
+		st.add_vertex(at * Vector3(q.x * r, q.y * r, -0.0215))
 
 
 ## A bicycle face: 8 inch sections, or the small one on the near side for whoever waits at the line.
@@ -274,13 +277,65 @@ static func _plate(kit: Dictionary, at: Transform3D, type: String, border: bool)
 			box(kit, "dull", at * Transform3D(Basis(Vector3.UP, 0.5 * side), Vector3(side * (s * 0.5 + b * 0.42), y, 0.030)), Vector3(0.030, 0.004, 0.004))
 
 
-## A pedestrian head: the hand and the walking person on one face, with the countdown beside.
-static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body: String, first: int, count: int) -> void:
-	box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.09)), Vector3(0.235, 0.24, 0.09))
-	box(kit, "dull", at * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.004)), Vector3(0.222, 0.227, 0.006))
-	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.010)), 0.222, HAND, 3.0, first, 1.0, Vector2.ONE, count)
-	for e: Array in [[0.0, 0.234, 0.235, 0.005], [0.232, 0.0, 0.005, 0.235], [-0.232, 0.0, 0.005, 0.235]]:
-		box(kit, body, at * Transform3D(Basis.IDENTITY, Vector3(e[0], e[1], -0.075)), Vector3(e[2], e[3], 0.075))
+## The outline of an upright plate with round corners, from the lower right round over the top to the lower left.
+static func _plate_ring(at: Transform3D, h: Vector2, r: float, z: float) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for k in 4:
+		var c: Vector2 = [Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1)][k]
+		for i in 3:
+			var a := (k - 1 + i / 2.0) * PI / 2.0
+			out.append(at * Vector3(c.x * (h.x - r) + cos(a) * r, c.y * (h.y - r) + sin(a) * r, z))
+	return out
+
+
+## The skin from one outline to the next, seen from outside while they come toward the front or draw in.
+static func _band(kit: Dictionary, key: String, a: Array[Vector3], b: Array[Vector3], smooth := -1, from := 0, to := -1) -> void:
+	for i in range(from, a.size() if to < 0 else to):
+		var j := (i + 1) % a.size()
+		Vehicles.quad(kit, key, a[i], a[j], b[j], b[i], smooth)
+
+
+## A pedestrian head: the hand and the walking person on one face, with the countdown beside. A shallow box with round
+## corners and a raised door frame. `style`: "bare", "hood" for a short sheet over the top and down the sides, or "crate"
+## for a lattice of slats, which the lens draws, in a rim.
+static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body: String, first: int, style := "bare") -> void:
+	# A yellow box has a black door where it has something in front of it.
+	var door := "dull" if body == "yellow" and style != "bare" else body
+	var back := _plate_ring(at, Vector2(0.205, 0.210), 0.02, 0.125)
+	var side := _plate_ring(at, Vector2(0.232, 0.237), 0.03, 0.098)
+	var step := _plate_ring(at, Vector2(0.232, 0.237), 0.03, -0.004)
+	var rim := _plate_ring(at, Vector2(0.225, 0.230), 0.027, -0.026)
+	var edge := _plate_ring(at, Vector2(0.203, 0.203), 0.016, -0.026)
+	for i in range(1, back.size() - 1):
+		Vehicles.quad(kit, body, back[0], back[i + 1], back[i], back[0])
+	_band(kit, body, back, side)
+	_band(kit, body, side, step, 1)
+	_band(kit, door, step, rim, 2)
+	_band(kit, door, rim, edge)
+	_band(kit, door, edge, _plate_ring(at, Vector2(0.199, 0.199), 0.014, -0.010), 3)
+	match style:
+		"hood":
+			var outer := _plate_ring(at, Vector2(0.214, 0.219), 0.022, -0.024)
+			var inner := _plate_ring(at, Vector2(0.211, 0.216), 0.020, -0.024)
+			var ends: Array[Vector3] = []
+			var lip: Array[Vector3] = []
+			var flat := _plate_ring(Transform3D.IDENTITY, Vector2(0.214, 0.219), 0.022, 0.0)
+			for i in outer.size():
+				# Short at the foot of the sides and longest over the top.
+				var far := at.basis * Vector3(0, 0, -lerpf(0.030, 0.140, smoothstep(-0.20, 0.20, flat[i].y)))
+				ends.append(outer[i] + far)
+				lip.append(inner[i] + far)
+			_band(kit, door, outer, ends, 4, 2, 9)
+			_band(kit, door, ends, lip, -1, 2, 9)
+			_band(kit, "dull", lip, inner, 5, 2, 9)
+		"crate":
+			var a := _plate_ring(at, Vector2(0.214, 0.214), 0.022, -0.024)
+			var b := _plate_ring(at, Vector2(0.214, 0.214), 0.022, -0.068)
+			var c := _plate_ring(at, Vector2(0.207, 0.207), 0.016, -0.068)
+			_band(kit, door, a, b, 4)
+			_band(kit, door, b, c)
+			_band(kit, "dull", c, _plate_ring(at, Vector2(0.207, 0.207), 0.016, -0.024), 5)
+	_lens(lenses, at * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.010)), PED, HAND, 5.0 if style == "crate" else 3.0, first, 1.0)
 
 
 # ---------------------------------------------------------------- supports

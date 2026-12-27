@@ -30,7 +30,7 @@ func setup(s: Stage, face: Transform3D, ped: Transform3D) -> BenchSignal:
 	lens.begin(Mesh.PRIMITIVE_TRIANGLES)
 	lens.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	Hardware.head(spare, lens, face, "ball3", {"body": "black", "plate": "none", "visor": "tunnel"}, 0, 1.0)
-	Hardware.ped_head(spare, lens, ped, "black", 3, 0)
+	Hardware.ped_head(spare, lens, ped, "black", 3)
 	var mi := MeshInstance3D.new()
 	mi.mesh = lens.commit()
 	mi.material_override = _mat
@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 			_lit[4] = 1.0
 		elif w >= 4.0:
 			_lit[3] = 1.0 if fmod(w, 1.0) < 0.5 else 0.0
-			_digits[0] = ceilf(RED - w)
+			_digits[3] = roundf(RED - w)
 		else:
 			_lit[3] = 1.0
 	_mat.set_shader_parameter("lit", _lit)
@@ -74,10 +74,11 @@ func _follow() -> void:
 	for i in 5:
 		_lit[i] = 1.0 if on and c.lamp[[6, 7, 8, 27, 29][i]] == 1 else 0.0
 		now |= int(_lit[i]) << i
-	var left := float(bench.site.ctl.countdown(2)) if on and c.mode == Cabinet.NORMAL and c.used[9] else -1.0
-	if now == _last and _digits[0] == left:
+	var hand: bool = on and c.mode == Cabinet.NORMAL and c.used[9] and c.t - c.last_lit[27] < 0.75
+	var left := float(bench.site.ctl.countdown(2)) if hand else -1.0
+	if now == _last and _digits[3] == left:
 		return
 	_last = now
-	_digits[0] = left
+	_digits[3] = left
 	_mat.set_shader_parameter("lit", _lit)
 	_mat.set_shader_parameter("digits", _digits)

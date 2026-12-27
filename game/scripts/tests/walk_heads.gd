@@ -1,0 +1,190 @@
+class_name WalkHeads
+extends RefCounted
+## The pedestrian heads: each style close up in its three states, one from across the street by day and by night, and one
+## from a driver's seat. Run with --auto=walk_heads. The checks need no window; the pictures p_heads_* do.
+
+const STATES := [[Controller.WALK, "walk"], [Controller.CLEAR, "clear"], [Controller.DONT_WALK, "hand"]]
+
+var t: Node
+var game: Game
+var eye := Camera3D.new()
+
+
+func _init(play: Node) -> void:
+	t = play
+	game = play.game
+
+
+func call_() -> void:
+	game.main.add_child(eye)
+	var sky: SkyDome = game.main.sky
+	eye.attributes = sky.lens
+	eye.near = 0.05
+	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return _pj(s) >= 0)
+	t.ok(not list.is_empty(), "there are signals with pedestrian heads")
+	var far := false
+	for style: String in ["bare", "hood", "crate"]:
+		var of := list.filter(func(s: SignalSite) -> bool: return SiteView.walk_style(s.id) == style)
+		t.ok(not of.is_empty(), "some signal has its heads %s" % style)
+		if of.is_empty():
+			continue
+		var s: SignalSite = of[0]
+		await _at(s, 13.0)
+		await _close(s, style)
+		if not far:
+			far = true
+			await _across(s)
+	eye.queue_free()
+
+
+## A pedestrian head whose phase is used and that is still up.
+static func _pj(s: SignalSite) -> int:
+	for i in s.d.peds.size():
+		if s.ctl.prog.ped_use[int(s.d.peds[i].phase)] and not s.fallen.has(int(s.d.peds[i].pole)):
+			return i
+	return -1
+
+
+func _at(s: SignalSite, hour: float) -> void:
+	var sky: SkyDome = game.main.sky
+	sky.hour = hour
+	sky.weather = 0
+	sky.settle()
+	await game.arrive(s, false)
+	eye.make_current()
+
+
+## Runs it until the head is in a state, and for a countdown until its hand is lit with some seconds left.
+func until(s: SignalSite, pj: int, want: int) -> bool:
+	var ph := int(s.d.peds[pj].phase)
+	for i in 6000:
+		if i % 50 == 0:
+			_ask(s, ph)
+		game.signals.step()
+		if s.ctl.ped[ph] != want or (want == Controller.CLEAR and (s.ctl.ped_t[ph] < 2.0 or not s.lit(s.ped_lamps[pj][0]))):
+			continue
+		if want != Controller.WALK or s.lit(s.ped_lamps[pj][1]):
+			return true
+	return false
+
+
+func _shot(name_: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	RenderingServer.force_draw()
+	RenderingServer.force_draw()
+	t.get_viewport().get_texture().get_image().save_jpg("res://../.tmp/a/p_heads_%s.jpg" % name_, 0.92)
+
+
+static func _middle(s: SignalSite, pj: int) -> Vector3:
+	var pole: Array = s.d.poles[int(s.d.peds[pj].pole)].p
+	return Vector3(pole[0], pole[1] + 2.72, pole[2]) + _way(s, pj) * 0.3
+
+
+static func _way(s: SignalSite, pj: int) -> Vector3:
+	return Vector3(s.d.peds[pj].face[0], 0, s.d.peds[pj].face[1])
+
+
+func _close(s: SignalSite, style: String) -> void:
+	var pj := _pj(s)
+	var v: SiteView = game.signals.views[s.id]
+	var ph := int(s.d.peds[pj].phase)
+	var hand: int = s.ped_lamps[pj][0]
+	var mid := _middle(s, pj)
+	var f := _way(s, pj)
+	eye.fov = 30.0
+	eye.look_at_from_position(mid + f * 1.7 + f.cross(Vector3.UP) * 0.45 - Vector3(0, 0.35, 0), mid)
+	await t.frames(20)
+	for want: Array in STATES:
+		t.ok(until(s, pj, want[0]), "%s: it comes to %s" % [s.d.name, want[1]])
+		v.update()
+		var n := s.count_shown(pj)
+		var clear: bool = want[1] == "clear"
+		t.ok(s.lit(hand) == (want[1] != "walk") and s.lit(hand + 1) == (want[1] == "walk"), "%s, %s: one symbol is lit" % [style, want[1]])
+		t.ok((n >= 0) == clear and v._digits[hand] == float(n), "%s, %s: the number is %d, drawn %.0f" % [style, want[1], n, v._digits[hand]])
+		_shot("%s_%s" % [style, want[1]])
+	# Down to nothing, a second at a time, and dark with the steady hand.
+	t.ok(until(s, pj, Controller.CLEAR), "it clears again")
+	var seen: Array[int] = []
+	for i in 600:
+		var n := s.count_shown(pj)
+		if s.ctl.ped[ph] != Controller.CLEAR:
+			t.ok(n == -1, "the number is dark once the hand is steady, not %d" % n)
+			break
+		if seen.is_empty() or seen[-1] != n:
+			seen.append(n)
+		game.signals.step()
+	t.ok(seen.size() > 2 and seen[-1] == 0 and range(1, seen.size()).all(func(i: int) -> bool: return seen[i] == seen[i - 1] - 1), "it counts down to zero: %s" % [seen])
+	# A wire that is off leaves the whole module dark, the number too.
+	t.ok(until(s, pj, Controller.CLEAR), "and again")
+	var ch: int = s.lamps[hand].circuit / 3
+	s.cab.lifted[ch] = true
+	for i in 12:
+		game.signals.step()
+	v.update()
+	t.ok(s.ctl.ped[ph] == Controller.CLEAR and s.count_shown(pj) == -1 and v._digits[hand] == -1.0, "with its wires off a module counts nothing: %d" % s.count_shown(pj))
+	s.cab.lifted.erase(ch)
+	# A dead module: dark in all three, and lit again once it has been changed.
+	for k: int in [hand, hand + 1]:
+		s.lamps[k].bad = "dead"
+	for want: Array in STATES:
+		_run_to(s, ph, want[0])
+		v.update()
+		t.ok(v._lit[hand] == 0.0 and v._lit[hand + 1] == 0.0 and v._digits[hand] == -1.0, "a dead module is dark at %s" % want[1])
+	_shot("%s_dead" % style)
+	for k: int in [hand, hand + 1]:
+		s.lamps[k].bad = ""
+	t.ok(until(s, pj, Controller.WALK), "a new one walks")
+	v.update()
+	t.ok(v._lit[hand + 1] == 1.0, "and is lit")
+
+
+## Somebody at the button, and somebody on every other street: a walk that nobody waits for may rest as it is.
+func _ask(s: SignalSite, ph: int) -> void:
+	s.ctl.ped_button[ph] = 1
+	for q in range(1, 9):
+		if s.ctl.prog.in_use[q]:
+			s.ctl.place_call(q)
+
+
+func _run_to(s: SignalSite, ph: int, want: int) -> void:
+	for i in 6000:
+		if i % 50 == 0:
+			_ask(s, ph)
+		game.signals.step()
+		if s.ctl.ped[ph] == want:
+			return
+
+
+## From the far kerb, and from the seat of a car at the line of the street beside the crosswalk.
+func _across(s: SignalSite) -> void:
+	var pj := _pj(s)
+	var mid := _middle(s, pj)
+	var f := _way(s, pj)
+	var length := 14.0
+	for c: Dictionary in s.d.crosswalks:
+		if int(c.phase) == int(s.d.peds[pj].phase):
+			length = c.len
+	var kerb := mid + f * (length + 1.5) - Vector3(0, 1.1, 0)
+	var seat := Transform3D.IDENTITY
+	for a: Dictionary in s.approaches:
+		if Vector3(a.heading[0], 0, a.heading[1]).dot(f) < -0.8:
+			var h := Vector3(a.heading[0], 0, a.heading[1])
+			seat = Transform3D(Basis.looking_at(h, Vector3.UP), Vector3(a.stop[0], a.stop[1] + 1.25, a.stop[2]) + h.cross(Vector3.UP) * 1.8 - h * 2.0)
+	for hour: float in [13.0, 22.0]:
+		var say := "day" if hour < 20.0 else "night"
+		await _at(s, hour)
+		eye.fov = 45.0
+		eye.look_at_from_position(kerb, mid - Vector3(0, 0.5, 0))
+		await t.frames(30)
+		for want: Array in STATES:
+			t.ok(until(s, pj, want[0]), "%s: %s" % [say, want[1]])
+			game.signals.views[s.id].update()
+			_shot("across_%s_%s" % [say, want[1]])
+		if seat != Transform3D.IDENTITY:
+			eye.fov = 60.0
+			eye.global_transform = seat
+			await t.frames(30)
+			t.ok(until(s, pj, Controller.CLEAR), "%s: clear" % say)
+			game.signals.views[s.id].update()
+			_shot("driver_%s" % say)

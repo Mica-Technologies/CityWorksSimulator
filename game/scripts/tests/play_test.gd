@@ -160,6 +160,9 @@ func _go() -> void:
 		await CabsPlay.new(self).call_()
 	elif part == "shop":
 		await ShopPlay.new(self).call_()
+	elif part == "walk_heads":
+		await game.begin("practice")
+		await WalkHeads.new(self).call_()
 	elif part == "bases":
 		await game.begin("practice")
 		await BaseTest.new(self).call_()
