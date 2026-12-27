@@ -85,6 +85,7 @@ func job(kind: String, short := false) -> void:
 				await desk(kind)
 		if GameState.args.has("only") and w.seated() and w.train().v > 5.0:
 			await _portal(w.train(), shots)
+		Engine.time_scale = speed
 		await _do(c)
 	_let_go()
 	Engine.time_scale = 1.0
@@ -260,6 +261,8 @@ func _toward(to: Vector3) -> void:
 func _through(e: int) -> void:
 	if m.ride.is_empty():
 		return
+	# At six times the pace one step is wider than the way from car to car, and they would never get through.
+	Engine.time_scale = 1.0
 	var c: MetroCars = m.ride.cars
 	var to := 0 if e == 0 else MetroTrain.CARS - 1
 	var way := -1.0 if e == 0 else 1.0
@@ -284,6 +287,7 @@ func _reach(what: Variant) -> bool:
 	if not is_instance_valid(what):
 		return false
 	var u := what as Usable
+	Engine.time_scale = 1.0
 	for k in 3000:
 		if m.ride.is_empty() or not is_instance_valid(u):
 			break

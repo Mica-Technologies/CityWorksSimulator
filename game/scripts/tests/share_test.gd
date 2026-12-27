@@ -474,6 +474,25 @@ func _signals(dir: String) -> void:
 			if k % 25 == 0:
 				Share.into_site(b, good)
 	ok(whole == 12, "every signal as it really is is let in: %d of 12" % whole)
+	# What is there only at times: a car over a loop, a loop that is broken, a late bus. It comes, and it goes again.
+	var busy := SignalSite.new(world.signals[0], 36000.0)
+	var calm := SignalSite.new(world.signals[0], 36000.0)
+	for k in 300:
+		busy.tick()
+		calm.tick()
+	busy.ctl.detectors[0].seen = true
+	busy.ctl.detectors[1].flat = true
+	busy.ctl.detectors[2].open_loop = true
+	busy.tsp_seen[2] = 1.5
+	var calm_: Dictionary = _wire(Share.site(calm))
+	Fit.why = ""
+	ok(Fit.site(calm, _wire(Share.site(busy))), "a signal with cars over its loops and a late bus is let in: %s" % Fit.why)
+	ok(Fit.site(busy, calm_), "and so is one without, where there were some: %s" % Fit.why)
+	busy.filed[1] = {"cycle": 90.0, "splits": [0.0, 10.0, 20.0, 15.0, 10.0, 10.0, 20.0, 15.0, 10.0], "offset": 0.0}
+	var half_ := JSON.stringify({"money": 10.0, "half": JSON.from_native({"own": Share.site(busy)})})
+	ok(Fit.career("career.json", half_), "the save of a signal technician with a job half done is let in")
+	Share.into_site(busy, calm_)
+	ok(["seen", "flat", "open_loop"].all(func(k: String) -> bool: return not busy.ctl.detectors.any(func(q: Dictionary) -> bool: return q.has(k))) and busy.tsp_seen.is_empty(), "which are gone then")
 	_calm(watch, "three thousand spoiled ones do no harm, %d of them let in" % let)
 	print("  looking through a signal takes %.2f ms, of %.1f KB packed" % [us / 12000.0, bytes / 12288.0])
 	OS.remove_logger(watch)
