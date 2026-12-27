@@ -39,7 +39,14 @@ func _ready() -> void:
 		_blocked()
 	if only in ["", "corner"]:
 		_corner()
-		_nose_to_nose()
+		_nose_to_nose(3, 5.6, 0.28)
+		_nose_to_nose(9, 6.8, 0.28)
+		_nose_to_nose(9, 6.8, 0.68)
+		_nose_to_nose(9, 6.8, 0.68, 10.0)
+		_nose_to_nose(14, 6.8, 0.28)
+		_nose_to_nose(14, 6.8, 0.28, 10.0)
+		_across_the_lane(15.0)
+		_across_the_lane(10.0)
 		_coming()
 		_dark()
 		_last_left()
@@ -68,6 +75,19 @@ func run(secs: float, each := Callable()) -> void:
 		if each.is_valid():
 			each.call(i * Traffic.STEP)
 		traffic._step()
+		watch.look()
+		watch.everywhere()
+
+
+## The same by way of drawn frames, so few a second that the cars take one step or two in each, and what is in their way is
+## only as new as the last frame.
+func run_slow(secs: float, fps: float, each: Callable) -> void:
+	for i in int(secs * fps):
+		if int(i * 10.0 / fps) != int((i - 1) * 10.0 / fps) or i == 0:
+			signals.step()
+		traffic.obstacles = []
+		each.call(i / fps)
+		traffic._process(1.0 / fps)
 		watch.look()
 		watch.everywhere()
 
@@ -232,13 +252,13 @@ func _corner() -> void:
 
 
 ## The corners of _corner, each as [the lane one comes in by, which of its ways goes straight on].
-func _corners(most: int) -> Array:
+func _corners(most: int, long := 80.0) -> Array:
 	var out := []
 	for i in net.lanes.size():
 		var l := traffic.lane(i)
 		if out.size() >= most:
 			break
-		if l.site != null or l.stops or l.length < 80.0 or int(net.edges[l.edge].n) > 1 or l.left >= 0 or l.right >= 0 or net.edges[l.edge].get("oneway", false) or net.nodes[l.to].legs.size() != 4:
+		if l.site != null or l.stops or l.length < long or int(net.edges[l.edge].n) > 1 or l.left >= 0 or l.right >= 0 or net.edges[l.edge].get("oneway", false) or net.nodes[l.to].legs.size() != 4:
 			continue
 		for k in l.next.size():
 			if l.next[k].mv == "T":
@@ -246,13 +266,13 @@ func _corners(most: int) -> Array:
 	return out
 
 
-## A bus that turns left has stopped with its nose in the way of a car that comes straight on, and two more stand behind that.
+## A bus that turns left has stopped with its nose in the way of a car that comes straight on, and more stand behind that.
 ## Nobody has room to steer until the car backs up, and then it goes by.
-func _nose_to_nose() -> void:
+func _nose_to_nose(line: int, apart: float, turned: float, fps := 0.0) -> void:
 	var gone := 0
 	var slow := 0.0
 	var touched := []
-	var all := _corners(12)
+	var all := _corners(12, maxf(80.0, line * apart + 5.0))
 	for q: Array in all:
 		var l: Traffic.Lane = q[0]
 		var w: Dictionary = l.next[q[1]]
@@ -261,42 +281,104 @@ func _nose_to_nose() -> void:
 		traffic.clear()
 		watch.again()
 		var at: Array = Traffic.along(w.pts, w.cum, w.length * 0.62)
-		var way: Vector3 = (at[1] as Vector3).rotated(Vector3.UP, 0.28)
+		var way: Vector3 = (at[1] as Vector3).rotated(Vector3.UP, turned)
 		var there := []
 		for j in 5:
 			there.append([at[0] + way * 2.45 * j, 1.35, true])
-		var row: Array[Traffic.Car] = []
-		for k in 3:
-			var c := traffic.add_car(l.id, l.length - 0.2, q[1], 1.0)
-			c.length = 4.6
-			c.s = l.length + 0.1
-			traffic._move(c, traffic.cars.find(c))
-			c.s = w.length * 0.62 - 1.35 - 0.4 - k * 5.6
-			if c.s < 0.5:
-				# Behind the line still.
-				traffic._remove(traffic.cars.find(c))
-				c = traffic.add_car(l.id, l.length + w.length * 0.62 - 1.75 - k * 5.6, q[1], 0.0)
-				c.length = 4.6
-			c.v = 0.0
-			c.pos = Vector3.ZERO
-			traffic._place(c)
-			c.old_pos = c.pos
-			c.old_dir = c.dir
-			row.append(c)
-		var first := row[0]
+		var first := _line_up(l, q[1], w.length * 0.62 - 1.35 - 0.4, line, apart)
 		var secs := [0.0]
-		run(90.0, func(t_: float) -> void:
+		var each := func(t_: float) -> void:
 			traffic.obstacles = there.duplicate()
 			if first.link == w and first.s < w.length * 0.62 + 9.0:
-				secs[0] = t_)
+				secs[0] = t_
+		if fps > 0.0:
+			run_slow(90.0, fps, each)
+		else:
+			run(90.0, each)
 		gone += int(secs[0] < 60.0)
 		slow = maxf(slow, secs[0])
 		touched.append_array(watch.bad)
 	traffic.obstacles = []
 	traffic.clear()
-	print("  nose to nose with a bus: %d of %d cars got by, the slowest after %.0f s" % [gone, all.size(), slow])
-	check(gone == all.size() and all.size() > 5, "a car that meets a bus nose to nose backs up and goes by: %d of %d" % [gone, all.size()])
-	check(touched.is_empty(), "and touches nobody: %s" % [touched.slice(0, 3)])
+	var what := "%d in line, turned by %.0f degrees%s" % [line, rad_to_deg(turned), ", %.0f frames a second" % fps if fps > 0.0 else ""]
+	print("  nose to nose with a bus, %s: %d of %d cars got by, the slowest after %.0f s" % [what, gone, all.size(), slow])
+	check(gone == all.size() and all.size() > 5, "a car that meets a bus nose to nose backs up and goes by, %s: %d of %d" % [what, gone, all.size()])
+	check(touched.is_empty(), "and touches nobody, %s: %s" % [what, touched.slice(0, 3)])
+
+
+## So many cars that stand one behind the other, the first with its nose this far along its way across. Gives the first.
+func _line_up(l: Traffic.Lane, k_: int, nose: float, line: int, apart: float) -> Traffic.Car:
+	var first: Traffic.Car = null
+	for k in line:
+		var c := traffic.add_car(l.id, l.length - 0.2, k_, 1.0)
+		c.length = 4.6
+		c.s = l.length + 0.1
+		traffic._move(c, traffic.cars.find(c))
+		c.s = nose - k * apart
+		if c.s < 0.5:
+			# Behind the line still.
+			traffic._remove(traffic.cars.find(c))
+			c = traffic.add_car(l.id, l.length + nose - k * apart, k_, 0.0)
+			c.length = 4.6
+		c.v = 0.0
+		c.pos = Vector3.ZERO
+		traffic._place(c)
+		c.old_pos = c.pos
+		c.old_dir = c.dir
+		if first == null:
+			first = c
+	return first
+
+
+## Where a bus on a detour once stood for good: at a corner without a light, turned a little out of its lane, with a car right
+## in front of it. Here nobody says that the bus stands. The cars have to work that out, as they do in the game.
+func _across_the_lane(fps: float) -> void:
+	var bus := Vector3(240.85, 54.42, 398.62)
+	var head := Vector3(0.1097, 0.0, 0.994).normalized()
+	var car := Vector3(243.3, 54.4, 407.0)
+	var found := []
+	for i in net.lanes.size():
+		var l := traffic.lane(i)
+		if l.pts[-1].distance_squared_to(car) > 2500.0:
+			continue
+		for k in l.next.size():
+			var w: Dictionary = l.next[k]
+			if w.mv != "T":
+				continue
+			for n in int(w.length * 2.0):
+				var at: Array = Traffic.along(w.pts, w.cum, n * 0.5)
+				var off: float = (at[0] as Vector3).distance_to(car)
+				if (at[1] as Vector3).z < -0.95 and off < 1.5 and (found.is_empty() or off < found[3]):
+					found = [l, k, n * 0.5, off]
+	check(not found.is_empty(), "the corner where the bus stood is still there")
+	if found.is_empty():
+		return
+	var l: Traffic.Lane = found[0]
+	var w: Dictionary = l.next[found[1]]
+	traffic.focus = car
+	traffic.hour = 3.0
+	traffic.clear()
+	traffic.moved(0)
+	traffic._find_near()
+	watch.again()
+	check(traffic._where(bus, head * 6.1)[0] != null, "the bus is known to be at that corner")
+	var at: Array = Traffic.along(w.pts, w.cum, found[2])
+	var first := _line_up(l, found[1], found[2] + 2.3, 9, 6.8)
+	var secs := [0.0]
+	var stood := [0]
+	run_slow(120.0, fps, func(t_: float) -> void:
+		var waits := traffic.in_line(0, bus, head * 6.1, 0.0, 1.0 / fps)
+		stood[0] += int(not waits)
+		for z: float in Traffic.spread(6.1):
+			traffic.obstacles.append([bus - head * z, 1.35, not waits])
+		if first.pos.distance_to(at[0]) < 20.0 or first.pos.z > bus.z:
+			secs[0] = t_)
+	print("  a bus across the lane at a corner, %.0f frames a second: the first car got by after %.0f s, the bus counted as standing for %.0f of 120 s" % [fps, secs[0], stood[0] / fps])
+	check(secs[0] < 60.0, "a car gets by a bus that stands out of its lane at a corner, %.0f frames a second: %.0f s" % [fps, secs[0]])
+	check(watch.bad.is_empty(), "and touches nobody there: %s" % [watch.bad.slice(0, 3)])
+	traffic.moved(0)
+	traffic.obstacles = []
+	traffic.clear()
 
 
 ## Nobody pulls out over the middle in front of a player who comes the other way.
