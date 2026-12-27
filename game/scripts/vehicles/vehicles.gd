@@ -122,17 +122,21 @@ static func whole(kind: String) -> ArrayMesh:
 
 
 ## The same vehicle for a distance, and for its shadow: one piece with a few hundred faces, where the real one
-## has nine and some thousands. Corners that share a cube a hand wide become one.
-static func plain(kind: String) -> ArrayMesh:
-	if not _plain.has(kind):
+## has nine and some thousands. Corners that share a cube a hand wide become one; `far` takes larger ones, for a
+## car a few streets off.
+static func plain(kind: String, far := false) -> ArrayMesh:
+	var as_ := kind + ("~far" if far else "")
+	if not _plain.has(as_):
 		# Those with many small parts need larger cubes to stay below what one from afar may cost.
 		var cell := Vector3(0.24, 0.17, 0.30) if not Fleet.has(kind) or kind.begins_with("parking") else Vector3(0.38, 0.28, 0.48)
+		if far:
+			cell = Vector3(0.62, 0.36, 0.72)
 		var m := _coarse(kind, cell)
 		while m.surface_get_array_index_len(0) >= FAR * 3 and cell.x < 0.8:
 			cell *= 1.18
 			m = _coarse(kind, cell)
-		_plain[kind] = m
-	return _plain[kind]
+		_plain[as_] = m
+	return _plain[as_]
 
 
 const FAR := 1000                    # faces
