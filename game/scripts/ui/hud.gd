@@ -35,6 +35,7 @@ var _low := false
 var _wide := 0.0                     # the room beside an open page that the messages have, or 0 for the whole width
 var _strip := Rect2(0, 22, 0, 0)     # where the messages stand over the city: how far right of the middle, how far down, how wide
 var lift := 0.0                      # how much higher than usual what is over the row of keys stands: the keys take more than one row
+var _brief := false                  # the walk-through leaves out the reasons while a message needs its room
 var aside := 0.0                     # and how far to the right of the middle, clear of what is in the corner
 var _coach := PanelContainer.new()
 var _coach_top: Label
@@ -123,6 +124,7 @@ func _ready() -> void:
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(left)
 	_bag = _line(18, UI.DARK.TEXT)
+	_bag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(_bag)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
@@ -248,7 +250,7 @@ func _show_coach() -> void:
 		_coach_top.text = "GETTING STARTED"
 		_coach_do.text = Keys.fill(s.do)
 		_coach_why.text = Keys.fill(s.why)
-		_coach_why.visible = s.why != ""
+		_coach_why.visible = s.why != "" and not _brief
 		_coach_how.text = Keys.fill(s.how)
 		_coach_how.visible = true
 		_coach_known.visible = false
@@ -265,11 +267,11 @@ func _show_coach() -> void:
 	_coach_do.text = Keys.fill(s.do)
 	_coach_why.text = Keys.fill(s.why)
 	_coach_foot.text = Keys.fill("{coach}  hides this")
-	_coach_why.visible = s.why != ""
+	_coach_why.visible = s.why != "" and not _brief
 	_coach_how.text = Keys.fill(c.how())
 	_coach_how.visible = _coach_how.text != ""
 	_coach_known.text = "\n".join(c.known.slice(-4).map(func(t: String) -> String: return "·  " + t))
-	_coach_known.visible = not c.known.is_empty()
+	_coach_known.visible = not c.known.is_empty() and not _brief
 	_coach.reset_size()
 
 
@@ -419,9 +421,25 @@ func _between() -> Rect2:
 	return Rect2(_coach.position.x + _coach.size.x / 2.0 - half_, _coach.position.y + _coach.size.y + 10.0, _coach.size.x, 0)
 
 
+## With large words in a small window the messages can come down as far as the crosshair. What is looked at is then told
+## below them.
+func _clear(spot: Vector2) -> float:
+	var y := spot.y
+	for p: Control in _toasts.get_children():
+		var r := p.get_global_rect()
+		if p.visible and r.end.y > spot.y - 8.0 and r.position.y < spot.y + _prompt.size.y and r.position.x < spot.x + _prompt.size.x and r.end.x > spot.x:
+			y = maxf(y, r.end.y + 8.0)
+	return y
+
+
 ## Finds room for everything along the bottom, whatever the size of the window and of the words. A few times a second.
 func _arrange() -> void:
 	var room := _root.size
+	var brief := _coach.visible and _toasts.get_child_count() > 0 and _strip.position.y > 40.0
+	if brief != _brief:
+		_brief = brief
+		_show_coach()
+		_place_toasts()
 	var corner := Rect2(SIDE, room.y - 22.0, 0, 0)
 	for c: Control in [_left] + get_tree().get_nodes_in_group("hud_corner"):
 		if c.is_visible_in_tree() and c.size.y > 4.0:
@@ -451,9 +469,20 @@ func _arrange() -> void:
 			low.append(c.get_global_rect())
 	var high: Array[Rect2] = [Rect2(28, 18, 330, 27)]
 	# What the body asks for, at the right: over the keys, and over whatever reaches as far as that.
+	var riding := game.player.truck != null or game.player.bike != null
+	var middle := Rect2(room / 2.0 + Vector2(10, -6), Vector2(300, 126))      # where what is looked at is told
 	for c: Control in get_tree().get_nodes_in_group("hud_marks"):
 		if not c.is_visible_in_tree() or c.get_child_count() == 0:
 			continue
+		# In a small window they stand on top of each other at the edge, and not in the middle of the view.
+		if c is BoxContainer:
+			var across := -8.0
+			for p: Control in c.get_children():
+				across += p.get_combined_minimum_size().x + 8.0
+			var tight := room.x - SIDE - across < middle.end.x and room.y < 640.0
+			if tight != c.vertical:
+				c.vertical = tight
+				c.add_theme_constant_override("separation", 3 if tight else 8)
 		var wants := c.get_combined_minimum_size()
 		var from := room.x - SIDE - wants.x - 12.0
 		var y := room.y - 66.0 - lift
@@ -480,7 +509,7 @@ func _arrange() -> void:
 	if best.size.y < game.air.tall(best.size.x) + 60.0:
 		var x := maxf(corner.end.x, _job.get_rect().end.x if _job.visible else 0.0) + 16.0
 		if room.x - x - SIDE > 300.0:
-			var other := _slot(x, minf(544.0, room.x - x - SIDE), low, high)
+			var other := _slot(x, minf(544.0, room.x - x - SIDE), low if riding else low + ([middle] as Array[Rect2]), high)
 			if other.size.y > best.size.y:
 				best = other
 	game.air.stand(Vector2(best.position.x, best.end.y), best.size.x)
@@ -523,7 +552,10 @@ func _process(delta: float) -> void:
 	var u := pl.target
 	var show_u := u != null and not pl.frozen
 	_prompt.visible = show_u or pl.target_far != null
-	_prompt.position = (at + Vector2(22, 14)).min(_root.size - Vector2(360, 120))
+	var spot := (at + Vector2(22, 14)).min(_root.size - Vector2(360, 120))
+	if _prompt.visible:
+		spot.y = _clear(spot)
+	_prompt.position = spot
 	if show_u:
 		var hint := Usable.say(u.hint)
 		var second := Usable.say(u.second_hint)
