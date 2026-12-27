@@ -21,6 +21,6 @@ func fit(s: Stage) -> void:
 		s.stamp("barrel", 5.0 + i * 0.8, 31.8, i * 31.0)
 	s.solid(4.6, 31.4, 9.4, 32.2, 1.0)
 	s.stand("aframes:9", 11.6, 31.8, 0.0, Vector3(0.7, 1.1, 0.8))
-	s.stand("vehicle:pickup:#0d5560", 6.0, 24.0, 0.0, Vector3(2.0, 1.7, 5.6))
+	s.stand("vehicle:pickup:" + str(Maps.livery("bus", BusRig.COLORS)[1]), 6.0, 24.0, 0.0, Vector3(2.0, 1.7, 5.6))
 	for i in 3:
 		s.stand("bollard", 41.4, 36.0 + i * 8.0, 0.0, Vector3(0.2, 1.05, 0.2))

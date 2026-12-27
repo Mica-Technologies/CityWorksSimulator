@@ -46,7 +46,7 @@ func _init() -> void:
 	company = "City Highway Division"
 	blurb = "Potholes, paint, saw cuts and signs, behind your own cones."
 	pitch = "You take care of the city's streets. Close a lane with signs and cones, then fill potholes with hot asphalt, seal cracks, push the line striper, spray crosswalks through a template, saw a loop into the road, or put a stop sign back up. Then open the lane again."
-	home = "dpw"
+	home = Maps.at("dpw")
 	levels = ["Laborer", "Equipment operator", "Skilled operator", "Working foreman", "Road superintendent"]
 	parts = PARTS
 	tools = ["Hands", "Keys", "Level"]

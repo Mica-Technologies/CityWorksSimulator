@@ -73,8 +73,8 @@ func _board() -> DispatchBoard:
 	heard = []
 	for q: Array in [["Unit 12", "Police"], ["Unit 14", "Police"], ["Engine 1", "Engine"], ["Engine 2", "Engine"], ["Ladder 2", "Ladder"], ["Signal 1", "Signal"], ["Signal 2", "Signal"], ["Line 5", "Line"], ["Line 7", "Line"]]:
 		b.add_unit(q[0], q[1], "Police", Vector3(100, 0, 0))
-	for k: String in Incidents.CREWS:
-		b.add_unit(k, Incidents.CREWS[k][0], "", Vector3(-200, 0, 300))
+	for k: String in Incidents.crews():
+		b.add_unit(k, k.get_slice(" ", 0), "", Vector3(-200, 0, 300))
 	b.news.connect(func(what: String, _c: Dictionary, u: DispatchBoard.Unit) -> void: heard.append(what + (" " + u.name if u else "")))
 	return b
 
@@ -299,7 +299,7 @@ func _city() -> void:
 	var t := game.dispatch
 	t.practice = true
 	t._muster()
-	ok(t.units.size() == 16 + Incidents.CREWS.size(), "units: %d" % t.units.size())
+	ok(t.units.size() == 16 + Incidents.crews().size(), "units: %d" % t.units.size())
 	ok(t.units.all(func(u: DispatchBoard.Unit) -> bool: return u.home != Vector3.ZERO), "each has a station")
 	var far := {}
 	for k: String in Incidents.CALLS:

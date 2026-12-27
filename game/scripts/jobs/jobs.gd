@@ -54,7 +54,7 @@ const KINDS := {
 	"puck_hub": ["Every street gets a full green", ["Everybody gets a long green, whether they need it or not. It started all at once."], 60, 2200, 2],
 	"split": ["Left arrow too short", ["Three cars get through on the arrow, then it's red. The queue is out into the road."], 45, 320, 2],
 	"surge": ["Signals dark", ["Lightning hit close by. The street has power again, but the signal doesn't.", "The lights came back on after the storm. The traffic signal didn't."], 45, 520, 1],
-	"evp_dead": ["Engine 4 got no green", ["Fire department: we came through there last night with everything on and sat at a red. It used to change for us.", "Our driver says that signal doesn't see us anymore."], 40, 780, 1],
+	"evp_dead": ["{engine} got no green", ["Fire department: we came through there last night with everything on and sat at a red. It used to change for us.", "Our driver says that signal doesn't see us anymore."], 40, 780, 1],
 	"evp_stuck": ["One street gets all the green", ["It goes green for one street and stays there for two minutes, over and over, with nobody on it."], 50, 620, 2],
 	"rail_stuck": ["Side street never gets a green", ["No green on the street that crosses the track. Not once. And there's no train.", "We're stuck behind the crossing. The main road just goes and goes."], 45, 420, 2],
 	"rail_short": ["Cars left on the track", ["The gates came down behind a car and in front of another. It was sitting on the rails with nowhere to go.", "The railroad reports a near miss: a car stopped on the crossing at a red light with a train due."], 40, 520, 2],
@@ -201,7 +201,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 
 func make(kind: String, s: SignalSite) -> Dictionary:
 	var k: Array = KINDS[kind]
-	return {"kind": kind, "site": s, "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
+	return {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
 
 
 ## Something has really happened at a signal, and there is a call about it. The damage is already done.

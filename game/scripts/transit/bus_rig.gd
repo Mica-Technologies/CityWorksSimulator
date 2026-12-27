@@ -13,9 +13,7 @@ const FLOOR := 0.40
 const HIGH := 0.84
 const BELT := 1.15
 const TOP := 2.40
-const PAINT := "#e4e2da:0.34:0.0:0.8"
-const TEAL := "#0d5560:0.34:0.0:0.9"
-const GOLD := "#d99a2b:0.4:0.0:0.7"
+const COLORS := ["#e4e2da", "#0d5560", "#d99a2b"]    # body, skirt and stripe, unless the map says otherwise
 
 var kind := "forty"
 var q: Dictionary
@@ -111,15 +109,19 @@ func _build() -> void:
 	var d2: Array = q.door2
 	var ax := [float(q.front), float(q.rear)]
 	var step: float = q.step
+	var col: Array = Maps.livery("bus", COLORS)
+	var body: String = col[0] + ":0.34:0.0:0.8"
+	var skirt: String = col[1] + ":0.34:0.0:0.9"
+	var stripe: String = col[2] + ":0.4:0.0:0.7"
 	var s := Solid.new()
 	var g := Solid.new()
 	# Sides: the skirt, the panel under the windows, the posts, the header.
 	for k: float in [-1.0, 1.0]:
 		var gaps: Array = [[n + 0.06, l - 0.04]] if k < 0.0 else [[n + 0.06, d1[0]], [d1[1], d2[0]], [d2[1], l - 0.04]]
 		for z: Array in gaps:
-			_side(s, k, z[0], z[1], ax, TEAL, 0.30, 0.86)
-			_side(s, k, z[0], z[1], ax, PAINT, 0.86, BELT)
-			s.span(Vector3(k * (W + 0.001), 0.80, z[0]), Vector3(k * (W + 0.008), 0.87, z[1]), GOLD, 0.0)
+			_side(s, k, z[0], z[1], ax, skirt, 0.30, 0.86)
+			_side(s, k, z[0], z[1], ax, body, 0.86, BELT)
+			s.span(Vector3(k * (W + 0.001), 0.80, z[0]), Vector3(k * (W + 0.008), 0.87, z[1]), stripe, 0.0)
 			var a: float = maxf(z[0], n + 0.30)
 			var b: float = minf(z[1], l - 1.25)
 			if b - a > 0.3:
@@ -130,15 +132,15 @@ func _build() -> void:
 					s.span(Vector3(k * (W - 0.06), BELT, x - 0.035), Vector3(k * (W - 0.005), TOP, x + 0.035), "trim", 0.008)
 				s.span(Vector3(k * (W - 0.05), 2.02, a), Vector3(k * (W - 0.008), 2.05, b), "trim", 0.0)
 			if z[1] > l - 1.0:
-				s.span(Vector3(k * (W - 0.045), BELT, maxf(b, z[0])), Vector3(k * W, TOP, z[1]), PAINT, 0.0)
-		s.span(Vector3(k * (W - 0.05), TOP - 0.03, n + 0.10), Vector3(k * W, TOP + 0.10, l - 0.05), PAINT, 0.0)
+				s.span(Vector3(k * (W - 0.045), BELT, maxf(b, z[0])), Vector3(k * W, TOP, z[1]), body, 0.0)
+		s.span(Vector3(k * (W - 0.05), TOP - 0.03, n + 0.10), Vector3(k * W, TOP + 0.10, l - 0.05), body, 0.0)
 	# Roof, with the air conditioning on it.
-	s.box(Vector3(0, 2.72, 0), Vector3(W, 0.31, l - 0.03), PAINT, 0.13, 1)
+	s.box(Vector3(0, 2.72, 0), Vector3(W, 0.31, l - 0.03), body, 0.13, 1)
 	s.box(Vector3(0, 3.10, 0.6), Vector3(0.82, 0.13, 1.35), "#cfcfca:0.5", 0.08)
 	s.box(Vector3(0, 3.06, -l * 0.55), Vector3(0.30, 0.05, 0.30), "trim", 0.03)
 	# The front: bumper, panel, windshield posts, the box for the sign.
 	s.box(Vector3(0, 0.50, n + 0.02), Vector3(W, 0.17, 0.10), "trim", 0.07)
-	s.box(Vector3(0, 0.90, n + 0.06), Vector3(W - 0.01, 0.27, 0.06), PAINT, 0.05)
+	s.box(Vector3(0, 0.90, n + 0.06), Vector3(W - 0.01, 0.27, 0.06), body, 0.05)
 	s.span(Vector3(-W + 0.05, 1.10, n + 0.02), Vector3(W - 0.05, 1.17, n + 0.10), "trim", 0.02)
 	s.box(Vector3(0, 2.62, n + 0.10), Vector3(W - 0.02, 0.24, 0.10), "trim", 0.06)
 	for x: float in [-W + 0.06, 0.0, W - 0.06]:
@@ -161,7 +163,7 @@ func _build() -> void:
 		t.rod(Vector3(-0.72, y, -0.01 - y * 0.12), Vector3(0.72, y, -0.01 - y * 0.12), 0.012, "steel", 8)
 	t.node(rack, 0.1)
 	# The back: engine doors and grille.
-	s.box(Vector3(0, 1.45, l - 0.05), Vector3(W - 0.01, 1.15, 0.05), PAINT, 0.04)
+	s.box(Vector3(0, 1.45, l - 0.05), Vector3(W - 0.01, 1.15, 0.05), body, 0.04)
 	s.box(Vector3(0, 0.45, l + 0.01), Vector3(W, 0.15, 0.09), "trim", 0.06)
 	s.span(Vector3(-0.95, 0.72, l - 0.01), Vector3(0.95, 1.30, l + 0.008), "trim", 0.0)
 	for i in 8:
@@ -455,7 +457,7 @@ func _letters(n: float, l: float) -> void:
 	var led := Color(1.0, 0.62, 0.12)
 	_signs = [_text(Vector3(0, 2.62, n - 0.006), PI, 0.20, led, UI.mono_font()), _text(Vector3(W + 0.004, 2.45, n + 2.15), PI / 2.0, 0.10, led, UI.mono_font()), _text(Vector3(0, 2.14, l + 0.016), 0.0, 0.20, led, UI.mono_font())]
 	for k: float in [-1.0, 1.0]:
-		var t := _text(Vector3(k * (W + 0.004), 2.62, 0.4), k * PI / 2.0, 0.17, Color(0.05, 0.32, 0.36), UI.sign_font(0))
+		var t := _text(Vector3(k * (W + 0.004), 2.62, 0.4), k * PI / 2.0, 0.17, Color.html(Maps.livery("bus", ["", "0d525c"])[1]), UI.sign_font(0))
 		t.text = Maps.short("bus", "City Transit")
 		t.shaded = true
 	_next = _text(Vector3(0.28, 2.56, n + 0.215), 0.0, 0.055, led, UI.mono_font())
