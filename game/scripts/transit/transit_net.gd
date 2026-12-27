@@ -16,6 +16,9 @@ var lane_edges := {}                # edges whose curb lane is for buses
 var narrow := {}                    # keys of legs on streets where a long bus cannot get round the corners
 var tight := {}                     # (leg, next leg) as keys: corners a long bus cannot get round in its own lane
 var net: Dictionary
+## What a street of each kind counts in a search, by its length, and one of any other kind: a long bus keeps to the wide ones.
+var slow := {"main": 1.0, "major": 1.0, "minor": 1.05, "collector": 1.15, "core": 1.9, "side": 2.6, "industrial": 2.4}
+var slowest := 9.0
 var _lanes_of := {}                 # edge * 2 + direction -> lane ids, from the middle out
 
 
@@ -28,6 +31,14 @@ static func at(dir: String, world: Dictionary) -> TransitNet:
 		return null
 	var t := TransitNet.new()
 	t._read(d, world)
+	return t
+
+
+## The streets alone, without an agency: for whoever only wants to know the way.
+static func streets(world: Dictionary) -> TransitNet:
+	var t := TransitNet.new()
+	t.net = world
+	t._index()
 	return t
 
 
@@ -59,6 +70,10 @@ func _read(d: Dictionary, world: Dictionary) -> void:
 		if net.edges[i].cls == "local":
 			narrow[i * 2] = true
 			narrow[i * 2 + 1] = true
+	_index()
+
+
+func _index() -> void:
 	for i in net.lanes.size():
 		var l: Dictionary = net.lanes[i]
 		var k := int(l.e) * 2 + int(l.dir)
@@ -198,8 +213,9 @@ func line(way: Array) -> PackedVector3Array:
 
 
 ## The quickest way from one leg to another over whole streets, both included. `shut` holds keys of legs that are
-## closed, and so are pairs of them, as in `tight`. Empty when there is none.
-func way(from: Array, to: Array, shut := {}) -> Array:
+## closed, and so are pairs of them, as in `tight`. With `either` the last street may be come into from either end. Empty when
+## there is none.
+func way(from: Array, to: Array, shut := {}, either := false) -> Array:
 	var goal := key(to)
 	var cost := {key(from): 0.0}
 	var back := {}
@@ -210,7 +226,8 @@ func way(from: Array, to: Array, shut := {}) -> Array:
 			if open[i][0] < open[m][0]:
 				m = i
 		var q: Array = open.pop_at(m)
-		if q[1] == goal and (back.has(goal) or key(from) != goal):
+		if (q[1] == goal or either and q[1] == (goal ^ 1)) and (back.has(q[1]) or key(from) != q[1]):
+			goal = q[1]
 			break
 		if q[0] > cost[q[1]]:
 			continue
@@ -223,7 +240,7 @@ func way(from: Array, to: Array, shut := {}) -> Array:
 				var e: Dictionary = net.edges[int(l.e)]
 				if e.cls == "ramp":
 					continue
-				var c: float = q[0] + float(e.len) * {"main": 1.0, "major": 1.0, "minor": 1.05, "collector": 1.15, "core": 1.9, "side": 2.6, "industrial": 2.4}.get(e.cls, 9.0) + {"L": 90.0, "R": 60.0}.get(x.mv, 0.0) + (500.0 if tight.has(Vector2i(q[1], k)) else 0.0)
+				var c: float = q[0] + float(e.len) * slow.get(e.cls, slowest) + {"L": 90.0, "R": 60.0}.get(x.mv, 0.0) + (500.0 if tight.has(Vector2i(q[1], k)) else 0.0)
 				if c < cost.get(k, INF):
 					cost[k] = c
 					back[k] = q[1]

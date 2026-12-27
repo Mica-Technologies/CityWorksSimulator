@@ -53,6 +53,7 @@ var _hints := []
 var _flash := ColorRect.new()
 var _hands: Label                   # what is in the hands: an extinguisher, a hose
 var _debug: Label
+var map := Minimap.new()
 
 
 ## What the buildings and their devices have to say comes in through the group "hud".
@@ -211,6 +212,8 @@ func _ready() -> void:
 	_debug = _line(17, UI.DARK.MUTED)
 	_debug.position = Vector2(400, 90)
 	_root.add_child(_debug)
+	map.game = game
+	_root.add_child(map)
 	_coach_card()
 
 
@@ -523,6 +526,8 @@ func _arrange() -> void:
 		c.offset_bottom = y - room.y
 		c.offset_top = c.offset_bottom
 		low.append(Rect2(from + 12.0, y - wants.y, wants.x, wants.y))
+	if map.wanted:
+		_place_map(low, middle)
 	# As many of the messages as there is room for, the newest first.
 	var wide := maxf(_strip.size.x, 320.0)
 	var left := _slot(room.x / 2.0 + _strip.position.x - wide / 2.0, wide, low, []).end.y - _strip.position.y
@@ -546,6 +551,26 @@ func _arrange() -> void:
 	game.air.stand(Vector2(best.position.x, best.end.y), best.size.x)
 	best.size.y -= game.air.tall(best.size.x)
 	game.together.stand(Vector2(best.position.x + 6.0, best.end.y), minf(best.size.x - 6.0, 460.0), best.size.y)
+
+
+## The small map: at the right, over all that stands along the bottom there, and below the walk-through.
+func _place_map(low: Array[Rect2], middle: Rect2) -> void:
+	var room := _root.size
+	var from := room.x - SIDE - map.size.x - 12.0
+	var y := room.y - 66.0 - lift
+	for r in low:
+		if r.end.x > from and r.position.y < y + 4.0 and r.position.y > room.y / 2.0:
+			y = r.position.y - 8.0
+	var others: Array[Rect2] = []
+	for c: Control in [_job, _coach] + _toasts.get_children() + get_tree().get_nodes_in_group("hud_over"):
+		if c.is_visible_in_tree() and c.size.y > 4.0:
+			others.append(c.get_global_rect().grow(6.0))
+	if game.player.truck == null and game.player.bike == null:
+		others.append(middle)
+	others.append_array(low)
+	map.stand(Vector2(room.x - SIDE, y), 18.0, others)
+	if map.visible:
+		low.append(map.get_global_rect())
 
 
 ## The free part of a column of the view, between what hangs from the top and what stands along the bottom.
@@ -717,6 +742,7 @@ func _slow() -> void:
 		for q: Array in s:
 			_keys.add_child(cap(q[0], q[1]))
 	game.first.tick(0.2)
+	map.tick(0.2)
 	_arrange()
 	_job.reset_size()
 

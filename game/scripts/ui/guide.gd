@@ -83,6 +83,9 @@ const FOOD := ["Food, drink and breaks", """You get hungry, thirsty and tired. I
 - Take a break in the truck or in a break room, from the You page on your phone ({phone})."""]
 const BICYCLE := ["The bicycle", """There's a work bicycle at your shop, for calls that fit in its bag. The call says whether it does.
 Pack the bag at the shop or beside your truck. {forward} pedals, {back} brakes, {left} and {right} steer, {run} pedals hard and {jump} brakes hard. {work} rings the bell and {use} gets off."""]
+const SMALL_MAP := ["Finding your way", """The corner of the screen says where you are: the nearest address or the two streets that meet there. So does the map on your tablet.
+When you're on a call and not there yet, a small map in the corner shows the way, with your next turn under it. Miss a turn and it finds another way.
+{minimap} hides it and brings it back. In Settings you can make it larger, or keep north at the top. {map} opens the big map."""]
 const TOGETHER := ["Playing together", """Up to eight people on one home network can share the city. Choose Play together in the main menu, or press Esc during a game. The host's computer keeps the company.
 In one trade you share the calls. In different ones each has their own work in the same city, and somebody at the dispatch desk can send a job to your phone and tablet."""]
 
@@ -95,6 +98,8 @@ static func shared(game: Game) -> Array:
 	if game.trade != "dispatch":
 		if game.fueling.on():
 			out.append(FUEL)
+		if game.trade not in Minimap.NONE:
+			out.append(SMALL_MAP)
 		out.append(BICYCLE)
 	if game.upkeep.on():
 		out.append(FOOD)

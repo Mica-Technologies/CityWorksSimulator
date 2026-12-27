@@ -216,6 +216,13 @@ every rule for practice and for "another trade is at work" holds: nothing is sav
 end of the day. `game.crews` leaves it out, `game.roaming` asks for it, and `GameState.trade` keeps the career the front page
 goes on with. It is for one player.
 
+**The small map.** `Minimap` (`ui/minimap.gd`) shows the way to `game.spot` of the job in hand. `Wayfinder` finds it with
+`TransitNet.way`, the search the buses use, on another thread, when a call is taken and when the player leaves the way. At the
+wheel of a bus it shows `BusTrade.path` and says `next_turn`, so it can't differ from the run sheet. The streets are one mesh
+that is made again every few blocks. `Hud._place_map` finds room for it over the keys at the right.
+The line above it says where the player is (`Whereabouts`): a junction, the nearest address or the street and the next one that
+crosses it. A house has the number that `TrashRoute.number_` gives it, so the garbage rounds and this line agree.
+
 **The signal shop.** A working day of the signal trade starts and ends there (`shop_day.gd`); practice, lessons and tests
 start at a signal (`ShopDay.from_shop` is false). The shop has stock of its own, `shelf`, apart from the truck's
 `Kit.stock`: morning deliveries go there and a courier's go to the truck. The test bench (`test_bench.gd`) is a real
