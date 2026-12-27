@@ -419,7 +419,7 @@ func _shift() -> void:
 			check(passes <= r.jobs.size() + 3 and r.progress() > 0.93, "%s %d: %d sides take %d passes, and %.0f%% is swept" % [kind, n, r.jobs.size(), passes, r.progress() * 100.0])
 			check(y.trail == 0.0 and y.against == 0.0 and y.dusty == 0.0, "%s %d: done right" % [kind, n])
 			y.free()
-		if kind == "leaves":
+		if kind in ["leaves", "thaw"]:
 			check(trips >= 3, "leaves take more than one hopper more often than not: %d of 6" % trips)
 		else:
 			check(trips == 0, "a posted street fits in one hopper")

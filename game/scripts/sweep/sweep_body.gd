@@ -153,9 +153,10 @@ static func _cabinet(s: Solid) -> void:
 			var a := TAU * i / 16.0
 			hole.append(Vector2(-0.81 + cos(a) * 0.045 + (0.06 if cos(a) > 0.0 else -0.06), 2.44 + sin(a) * 0.045))
 		s.plate(hole, x - k * 0.002, x + k * 0.002, "#08080a:0.95")
-	# Where the water goes in, on the driver's side.
-	s.tube([Vector3(-1.12, 1.16, -0.80), Vector3(-1.17, 1.13, -0.80), Vector3(-1.18, 1.02, -0.80)], 0.032, "steel", 10)
-	s.turned(Vector3(-1.18, 0.97, -0.80), Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.045, 0.0), Vector2(0.050, 0.02), Vector2(0.045, 0.06)], "red", 14)
+	# Where the water goes in, on either side.
+	for k: float in [-1.0, 1.0]:
+		s.tube([Vector3(k * 1.12, 1.16, -0.80), Vector3(k * 1.17, 1.13, -0.80), Vector3(k * 1.18, 1.02, -0.80)], 0.032, "steel", 10)
+		s.turned(Vector3(k * 1.18, 0.97, -0.80), Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.045, 0.0), Vector2(0.050, 0.02), Vector2(0.045, 0.06)], "red", 14)
 
 
 static func _machine(s: Solid) -> void:

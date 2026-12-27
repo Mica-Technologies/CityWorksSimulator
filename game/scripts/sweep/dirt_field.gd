@@ -18,6 +18,9 @@ const WIDE := 5.4                   # half a truck and all its room, from the mi
 const ROUND := 9.0
 const BASE := 1.60                  # the middle of the truck from the curb, when its broom is in the gutter
 const NARROW := 0.95                 # the same for the small sweeper
+const TURNS := {"core": 1.5, "minor": 1.6, "collector": 1.6, "industrial": 1.6, "ramp": 1.6}      # how far the lanes swing out for a turn lane
+const BIKES := {"lane": [1.6, 1.6], "buffered": [2.3, 2.3], "protected": [4.9, 2.7]}      # the strip with a lane for bicycles, and at a turn lane
+const STRIP := 0.6                 # what is left beside them there
 const ROW := 1.65                   # how much of a plaza it takes at a time: its brooms go a little past that
 const OUT := 4.15                   # and when it goes round a parked car
 
@@ -48,6 +51,8 @@ class Curb:
 	var free := PackedByteArray()   # 1 where a parked car is in the way: nobody expects that swept
 	var stays := PackedFloat32Array()      # where cars are still parked, along the street
 	var work := PackedInt32Array()
+	var last := 0                   # the cell that was swept last, and when, in milliseconds
+	var when := 0
 	var mine := true                # of the job in hand, and not of somebody else's
 	var damp := false
 	var dirty := true
@@ -139,9 +144,8 @@ func lay(e: int, side: int, kind: String, stays := PackedFloat32Array(), part :=
 	c.at.resize(c.n)
 	c.free.resize(c.n)
 	c.work.resize(ceili(float(c.n) / BLOCK))
-	var half := SnowField.half(d.cls) if t else ROW
 	for i in c.n:
-		c.at[i] = half + t.shift[side][t.cell(c.mid(i))] if t else half
+		c.at[i] = curb_of(index, e, side, c.mid(i)) if t else ROW
 		if not ride.is_empty():
 			c.at[i] = _between(ride, c.mid(i))
 		c.free[i] = 1 if off(c, c.mid(i)) > c.base + 0.25 else 0
@@ -149,6 +153,33 @@ func lay(e: int, side: int, kind: String, stays := PackedFloat32Array(), part :=
 			c.cells[(i * M + k) * 2] = fresh(c, i, k)
 	curbs[Vector2i(e, side)] = c
 	return c
+
+
+## How far the curb is from the middle of a street. Where the lanes swing out for a turn lane, parking and shoulder end, and
+## most of the room for it comes from there: the curb hardly moves, and on a street with parking it even comes in.
+static func curb_of(field: SnowField, e: int, side: int, s: float) -> float:
+	var d: Dictionary = field.net.edges[e]
+	var t := field.street(e)
+	var strip: float = SnowField.SECTION.get(d.cls, SnowField.SECTION.local)[3]
+	var out: float = t.shift[side][t.cell(s)]
+	var x := SnowField.half(d.cls) + out
+	var bike: String = d.bike.k if d.get("bike") else ""
+	if bike == "path":
+		return x - strip + STRIP
+	if BIKES.has(bike):
+		x += float(BIKES[bike][0]) - strip
+		strip = BIKES[bike][0]
+	elif not TURNS.has(d.cls):
+		return x
+	var parks: bool = d.cls == "core" and not BIKES.has(bike)
+	var part := clampf(out / float(TURNS.get(d.cls, 1.6)), 0.0, 1.0)
+	if parks and part < 0.01:
+		# Without a turn lane the parking still ends before a signal.
+		for end in 2:
+			var n: Dictionary = field.net.nodes[int(d.a if end == 0 else d.b)]
+			if n.ctl == "signal":
+				part = maxf(part, 1.0 - clampf(((s - t.s0 if end == 0 else t.s1 - s) - 14.0) / 5.0, 0.0, 1.0))
+	return x - maxf(0.0, strip - (0.5 if parks else (float(BIKES[bike][1]) if BIKES.has(bike) else STRIP))) * part
 
 
 ## A street of the city by its number, or one row of a plaza: those are counted on from where the streets end, 64 to a place.
@@ -337,6 +368,8 @@ func sweep(c: Curb, i: int, x0: float, x1: float, gutter: float, rest: float, sp
 			c.cells[o + 1] = maxi(c.cells[o + 1], int(255.0 * share))
 			c.damp = true
 	c.touch(i)
+	c.last = i
+	c.when = Time.get_ticks_msec()
 	return got
 
 
@@ -390,6 +423,9 @@ func put_block(c: Curb, b: int, work: int, d: PackedByteArray) -> void:
 		c.cells[from + i] = d[i]
 		if i % 2 and d[i]:
 			c.damp = true
+	if work != c.work[b]:
+		c.last = mini(b * BLOCK, c.n - 1)
+		c.when = Time.get_ticks_msec()
 	c.work[b] = work
 	c.dirty = true
 

@@ -146,3 +146,28 @@ static func jet() -> ArrayMesh:
 		s.tube([Vector3(0, 0, 0.42), Vector3(0, 0, -0.34)], 0.021, "#d9651a:0.55", 10)
 		s.turned(Vector3(0, 0, -0.34), Vector3.FORWARD, [Vector2(0.024, 0.0), Vector2(0.040, 0.03), Vector2(0.040, 0.10), Vector2(0.022, 0.155), Vector2(0.0, 0.165)], "steel", 16)
 		s.rod(Vector3(0, 0, -0.02), Vector3(0, 0, 0.24), 0.034, "black", 12))
+
+
+## What a water crew puts on a hydrant before anybody fills a truck there: a gate, a meter and a backflow preventer in one
+## run on a leg. The hydrant is at the origin, and it sticks out toward -Z.
+static func meter() -> ArrayMesh:
+	return _of("meter", func(s: Solid) -> void:
+		s.rod(Vector3(0, 0.50, -0.14), Vector3(0, 0.50, -0.96), 0.036, "#8a6a2c:0.35:0.8", 14)
+		s.turned(Vector3(0, 0.50, -0.14), Vector3.FORWARD, [Vector2(0.0, 0.0), Vector2(0.062, 0.0), Vector2(0.062, 0.05), Vector2(0.036, 0.06)], "steel", 18)
+		s.box(Vector3(0, 0.52, -0.36), Vector3(0.075, 0.075, 0.075), "#1f5c8c:0.45", 0.02)
+		s.turned(Vector3(0, 0.595, -0.36), Vector3.UP, [Vector2(0.060, 0.0), Vector2(0.060, 0.03), Vector2(0.0, 0.034)], "white", 18)
+		s.box(Vector3(0, 0.50, -0.64), Vector3(0.060, 0.080, 0.135), "#7c6428:0.4:0.7", 0.02)
+		for z: float in [-0.72, -0.56]:
+			s.rod(Vector3(0, 0.58, z), Vector3(0, 0.63, z), 0.014, "steel", 8)
+			s.box(Vector3(0, 0.638, z), Vector3(0.034, 0.005, 0.010), "red", 0.003)
+		s.turned(Vector3(0, 0.50, -0.93), Vector3.FORWARD, [Vector2(0.036, 0.0), Vector2(0.056, 0.01), Vector2(0.056, 0.06), Vector2(0.0, 0.06)], "red", 18)
+		for e: float in [-1.0, 1.0]:
+			s.rod(Vector3(0, 0.45, -0.64), Vector3(e * 0.16, 0.0, -0.70), 0.012, "steel", 8))
+
+
+## The bar that keeps a raised hopper up while somebody works behind it, from its foot.
+static func prop() -> ArrayMesh:
+	return _of("prop", func(s: Solid) -> void:
+		s.box(Vector3(0, 0.40, 0), Vector3(0.028, 0.40, 0.028), "yellow", 0.005)
+		for y: float in [0.03, 0.77]:
+			s.box(Vector3(0, y, 0), Vector3(0.05, 0.03, 0.05), "red", 0.006))

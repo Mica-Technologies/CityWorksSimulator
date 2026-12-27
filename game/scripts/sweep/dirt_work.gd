@@ -141,7 +141,7 @@ func parked(e: int, side: int) -> Array:
 	for v: Vector3 in things_by(d, World.PARKED.map(func(q: String) -> String: return "car_" + q)):
 		var q := TrashRoute.beside(d, Vector2(v.x, v.z))
 		var x := absf(q[1])
-		var curb: float = SnowField.half(d.cls) + t.shift[side][t.cell(q[0])]
+		var curb: float = DirtField.curb_of(field.index, e, side, q[0])
 		if (0 if q[1] >= 0.0 else 1) == side and q[0] > t.s0 + 16.0 and q[0] < t.s1 - 16.0 and x > curb - 2.6 and x < curb + 0.3:
 			out.append(q[0])
 	out.sort()

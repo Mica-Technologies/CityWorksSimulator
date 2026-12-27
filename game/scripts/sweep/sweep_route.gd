@@ -52,8 +52,31 @@ static func plan_plaza(net_: Dictionary, rng: RandomNumberGenerator) -> Array:
 	return [] if list.is_empty() else DirtField.rows(net_, list[rng.randi() % list.size()]).map(func(q: Dictionary) -> int: return q.id)
 
 
-func add(e: int) -> void:
+## The sides of streets whose signs say so, for a job near a place: [Vector2i(street, side)], or nothing. `sides` gives those
+## of a street that may be swept. The two sides have different days as a rule, so a job is one side of a longer way.
+static func plan_signs(index: SnowField, home: Vector2, rng: RandomNumberGenerator, most: float, sides: Callable) -> Array:
+	var r := SnowRoute.new(index)
+	var fits := func(e: int) -> bool:
+		var d: Dictionary = index.net.edges[e]
+		return int(d.n) == 1 and not _posts(d) and r._plain(e) and index.hill(e) < SnowRoute.HILL and not sides.call(e).is_empty()
+	var list := range(index.net.edges.size()).filter(func(e: int) -> bool: return fits.call(e) and float(index.net.edges[e].len) > 90.0 and SnowRoute._mid(index.net.edges[e]).distance_to(home) < 2600.0)
+	if list.is_empty():
+		return []
+	var out := []
+	var long := 0.0
+	for e: int in r.stretch(list[rng.randi() % list.size()], most * 2.0).filter(fits):
+		for side: int in sides.call(e):
+			if long < most * 1.7:
+				out.append(Vector2i(e, side))
+				long += float(index.net.edges[e].len)
+	return out
+
+
+## Both sides of a street, or one of them.
+func add(e: int, one := -1) -> void:
 	for side in 2:
+		if one >= 0 and side != one:
+			continue
 		if e >= net.edges.size() or field.index.lane_of(e, side, 0) >= 0:
 			jobs.append({"e": e, "side": side, "name": field.called(e)})
 

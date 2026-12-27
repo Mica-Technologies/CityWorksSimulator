@@ -453,13 +453,13 @@ export default {
 		{ id: 'F', name: 'Foothill Substation', near: [5000, 1500] },
 		{ id: 'B', name: 'Borax Wells Substation', near: [-200, -4300] },
 	],
-	// The walled neighborhoods have their lines in the ground. The old streets of the highway town keep theirs on poles.
-	power: { desert: true, underground: ['suburb'], overhead: ['Main Street', 'Assay Street', 'Tramway Street', 'Headgate Street', ...MINING.flatMap((n) => [`${n} Street`, `${n} Avenue`])], volts: 7200 },
+	// The walled neighborhoods, and the shops and offices, have their lines in the ground. The old streets of the highway town keep theirs on poles.
+	power: { desert: true, high: { kv: 69 }, underground: ['suburb', 'retail', 'office'], overhead: ['Main Street', 'Assay Street', 'Tramway Street', 'Headgate Street', ...MINING.flatMap((n) => [`${n} Street`, `${n} Avenue`])], volts: 7200 },
 	// The city's water comes down from the high desert in a main along the Old Grade, which is what `trunk` says: the streets
 	// out in the country that have one all the same. It loses its pressure in steps on the way. The big planted streets,
 	// which have the most to water, get reclaimed water for it.
 	water: {
-		hydrants: 'wet', trunk: ['Old Grade Road', 'State Highway', 'Main Street'],
+		hydrants: 'wet', mains: { major: 24, main: 16 }, trunk: ['Old Grade Road', 'State Highway', 'Main Street'],
 		zones: [{ name: 'Harbor', upTo: 72 }, { name: 'Mesa', upTo: 108 }, { name: 'Lower Grade', upTo: 140 }, { name: 'Upper Grade', upTo: 175 }, { name: 'High Desert' }],
 		reclaimed: ['Candela Mile', 'Moonrise Drive', 'Smoketree Road', 'Foothill Edge Road'],
 	},

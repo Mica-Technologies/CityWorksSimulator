@@ -94,6 +94,16 @@ func planned() -> Array:
 	return []
 
 
+## Whether calls of this kind come in now, as the weather is.
+func suits(_kind: String) -> bool:
+	return true
+
+
+## What the list of calls says first: why there is less to do today, say.
+func notice() -> String:
+	return ""
+
+
 ## Finds where a job of this kind can be and puts it in: {at: Vector3, spot: String} and what the trade
 ## itself needs. Leave `spot` out when there is no place for it.
 func _find_place(_j: Dictionary) -> void:
@@ -434,7 +444,7 @@ func fill(_near := Vector3.ZERO, count := 3) -> void:
 	var tries := 0
 	while open.size() < count and tries < 60:
 		tries += 1
-		var ids := kinds().keys().filter(func(k: String) -> bool: return k not in planned() and int(kinds()[k][4]) <= level() and k != _last and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		var ids := kinds().keys().filter(func(k: String) -> bool: return k not in planned() and suits(k) and int(kinds()[k][4]) <= level() and k != _last and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
 		if ids.is_empty():
 			break
 		var j := make(ids[_rng.randi() % ids.size()])

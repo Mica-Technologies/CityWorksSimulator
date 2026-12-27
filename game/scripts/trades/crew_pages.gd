@@ -46,6 +46,8 @@ func _calls(v: VBoxContainer) -> void:
 		return
 	if not crew.practice:
 		b.add_child(w._words("%s. %d jobs done%s." % [crew.levels[crew.level()], crew.done_count, ", %.1f stars on average" % (float(crew.stars_sum) / crew.done_count) if crew.done_count else ""], 17, UI.MUTED))
+	if crew.notice() != "":
+		b.add_child(w._words(crew.notice(), 18, UI.AMBER))
 	if crew.open.is_empty():
 		b.add_child(w._words("No calls. The phone will ring."))
 	for j: Dictionary in crew.open.duplicate():

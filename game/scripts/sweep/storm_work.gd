@@ -52,9 +52,8 @@ func _index() -> SnowField:
 ## A place beside a curb: `side` 0 is on the right of the way the street is drawn, `x` metres out from the curb.
 func by_curb(e: int, side: int, s: float, x: float) -> Vector3:
 	var d: Dictionary = _index().net.edges[e]
-	var t := _index().street(e)
 	var q := TrashRoute.on(d, s)
-	var half: float = SnowField.half(d.cls) + t.shift[side][t.cell(s)]
+	var half := DirtField.curb_of(_index(), e, side, s)
 	var p: Vector2 = q[0] + Vector2(-q[1].y, q[1].x) * (half - x) * (1.0 if side == 0 else -1.0)
 	return Vector3(p.x, road(e, s), p.y)
 
@@ -167,7 +166,7 @@ func plan(j: Dictionary, home: Vector2, rng: RandomNumberGenerator) -> void:
 			var side := rng.randi() % 2
 			j.drains = [{"e": q[0], "side": side, "s": q[1], "at": by_curb(q[0], side, q[1], 0.36), "muck": 0, "made": true}]
 			_name(j, q[0], q[1])
-		"drains":
+		"drains", "inlets":
 			for i in 12:
 				var l := SweepRoute.plan(_index(), home, rng, [["local", "collector"], ["side", "local"]], 560.0)
 				var got := []
@@ -179,6 +178,10 @@ func plan(j: Dictionary, home: Vector2, rng: RandomNumberGenerator) -> void:
 					return
 				j.drains = got.slice(0, 3)
 				j.drains[mini(1, got.size() - 1)].muck = MUCK
+				if j.kind == "inlets":
+					# Before a storm some of them are fine, and nobody knows which until they have looked.
+					for k in j.drains.size():
+						j.drains[k].leaves = k != rng.randi() % j.drains.size()
 				_name(j, j.drains[0].e, j.drains[0].s)
 				break
 		"spill":
@@ -211,7 +214,7 @@ func _basins(e: int) -> Array:
 	for at: Vector3 in crew.work.things_by(d, ["basin"]):
 		var q := TrashRoute.beside(d, Vector2(at.x, at.z))
 		var side := 0 if q[1] >= 0.0 else 1
-		var gap: float = SnowField.half(d.cls) + t.shift[side][t.cell(q[0])] - absf(q[1])
+		var gap: float = DirtField.curb_of(_index(), e, side, q[0]) - absf(q[1])
 		if q[0] > t.s0 + 1.0 and q[0] < t.s1 - 1.0 and gap > 0.1 and gap < 0.8 and steep(e, q[0]) < 0.03:
 			out.append({"e": e, "side": side, "s": q[0], "at": at, "muck": 0})
 	return out
@@ -263,7 +266,8 @@ func begin() -> void:
 	var i := info()
 	if a.has("drains"):
 		var flood: bool = a.kind == "flood"
-		i.drains = a.drains.map(func(d: Dictionary) -> Dictionary: return {"rake": RAKES, "muck": int(d.muck), "pile": SUCKS, "low": 0.0, "deep": (DEEP + 0.24) if flood else 0.16})
+		var dry: bool = a.kind == "inlets"
+		i.drains = a.drains.map(func(d: Dictionary) -> Dictionary: return {"rake": RAKES if d.get("leaves", true) else 0, "look": 1, "muck": int(d.muck), "pile": SUCKS if d.get("leaves", true) else 0, "low": 0.0, "deep": 0.0} if dry else {"rake": RAKES, "muck": int(d.muck), "pile": SUCKS, "low": 0.0, "deep": (DEEP + 0.24) if flood else 0.16})
 		# The last one of a row has its pipe blocked too, if there is a truck that can wash it out.
 		if a.kind == "drains" and crew.truck.hooks().has("jet"):
 			i.drains[-1].pipe = JETS
@@ -273,8 +277,9 @@ func begin() -> void:
 		i.merge({"spread": 0, "soak": 0.0, "left": SUCKS + 1})
 	_dry = 0.0
 	if a.kind in ["drains", "flood"]:
-		_weather(SkyDome.RAIN)
-	else:
+		_weather(maxi(game.main.sky.weather, SkyDome.RAIN))
+	elif a.kind in SweepCrew.DRY and SweepDays.off(game) in ["rain", "storm"]:
+		# Somebody who practices it may do that on any day.
 		_weather(SkyDome.CLOUDY)
 
 
@@ -329,7 +334,7 @@ func stage() -> String:
 	match crew.active.kind:
 		"spill":
 			return "spread" if int(i.spread) < SPREADS else ("soak" if float(i.soak) < SOAK and int(i.left) > SUCKS else ("suck" if int(i.left) > 0 else ""))
-		"drains":
+		"drains", "inlets":
 			return "drains" if at_drain() >= 0 else ""
 		"flood":
 			if not i.get("closed", false):
@@ -352,7 +357,7 @@ func at_drain() -> int:
 
 
 func _done(d: Dictionary) -> bool:
-	return int(d.rake) <= 0 and int(d.muck) <= 0 and int(d.pile) <= 0 and int(d.get("pipe", 0)) <= 0 and float(d.low) >= float(d.deep)
+	return int(d.rake) <= 0 and int(d.get("look", 0)) <= 0 and int(d.muck) <= 0 and int(d.pile) <= 0 and int(d.get("pipe", 0)) <= 0 and float(d.low) >= float(d.deep)
 
 
 ## Where the work is.
@@ -533,20 +538,9 @@ func _drain(i: int) -> bool:
 		from -= 6.0
 		to += 6.0
 		crew.active.info.reach = Vector2(from, to)
-	var rows := ceili((to - from) / (2.0 if flood else 1.0))
-	var cols := 14 if flood else 8
-	var grid: Array[PackedVector2Array] = []
-	for r in rows + 1:
-		var line := PackedVector2Array()
-		for k in cols + 1:
-			var p := by_curb(d.e, d.side, lerpf(from, to, float(r) / rows), lerpf(across[0], across[1], float(k) / cols))
-			line.append(Vector2(p.x, p.z))
-		grid.append(line)
-	var pond := FloodPond.water(world, grid, level)
-	if pond == null:
-		return false
-	add_child(pond)
-	_n["pond%d" % i] = pond
+	if a.kind != "inlets":
+		if not _pond(i, level, from, to, across, flood):
+			return false
 	var at := Vector3(d.at.x, y, d.at.z)
 	var f := way(d.e, d.side, d.s)
 	if d.get("made", false):
@@ -566,6 +560,26 @@ func _drain(i: int) -> bool:
 	return true
 
 
+## The water that stands over a drain.
+func _pond(i: int, level: float, from: float, to: float, across: Array, flood: bool) -> bool:
+	var d: Dictionary = crew.active.drains[i]
+	var rows := ceili((to - from) / (2.0 if flood else 1.0))
+	var cols := 14 if flood else 8
+	var grid: Array[PackedVector2Array] = []
+	for r in rows + 1:
+		var line := PackedVector2Array()
+		for k in cols + 1:
+			var p := by_curb(d.e, d.side, lerpf(from, to, float(r) / rows), lerpf(across[0], across[1], float(k) / cols))
+			line.append(Vector2(p.x, p.z))
+		grid.append(line)
+	var pond := FloodPond.water(game.main.world, grid, level)
+	if pond == null:
+		return false
+	add_child(pond)
+	_n["pond%d" % i] = pond
+	return true
+
+
 # ---------------------------------------------------------------- the drains
 
 func _pile_there(i: int) -> bool:
@@ -575,6 +589,8 @@ func _pile_there(i: int) -> bool:
 
 func _drain_name(i: int) -> String:
 	var d: Dictionary = info().drains[i]
+	if int(d.rake) <= 0 and int(d.get("look", 0)) > 0:
+		return "Storm drain"
 	return "Storm drain, blocked with leaves" if int(d.rake) > 0 else ("Storm drain, full of sand" if int(d.muck) > 0 else ("Storm drain, pipe blocked" if int(d.get("pipe", 0)) > 0 else "Storm drain"))
 
 
@@ -586,6 +602,8 @@ func _drain_hint(i: int) -> String:
 	var d: Dictionary = info().drains[i]
 	if int(d.rake) > 0:
 		return "Rake it clear" if held == "rake" else "You need the rake from the %s" % crew.truck.called()
+	if int(d.get("look", 0)) > 0:
+		return "Look down into it"
 	if int(d.muck) > 0:
 		return "Vacuum it out" if held == "hose" else _need("hose")
 	if int(d.get("pipe", 0)) > 0:
@@ -607,18 +625,23 @@ func _at_drain(i: int) -> void:
 		_swing()
 		crew._noise(_n["drain%d" % i].global_position, "rattle")
 		if int(d.rake) <= 0:
-			if int(d.muck) > 0:
+			if int(d.get("look", 0)) > 0:
+				GameState.toast.emit("The grate is clear. Now look down into the basin.", "good")
+			elif int(d.muck) > 0:
 				GameState.toast.emit("The grate is clear, but the water isn't going down. The basin must be full of sand.", "warn")
 			elif int(d.get("pipe", 0)) > 0:
 				GameState.toast.emit("The grate is clear, but the water isn't going down. The pipe must be blocked.", "warn")
 			else:
 				GameState.toast.emit("That did it. The water is going down.", "good")
+	elif int(d.get("look", 0)) > 0:
+		d.look = 0
+		GameState.toast.emit("It's half full of sand. Vacuum it out, or the first hard rain will back up." if int(d.muck) > 0 else "Clean all the way down. This one is ready.", "warn" if int(d.muck) > 0 else "good")
 	elif int(d.muck) > 0:
 		if not _pull(_n["drain%d" % i].global_position, BITE):
 			return
 		d.muck = int(d.muck) - 1
 		if int(d.muck) <= 0:
-			GameState.toast.emit("The basin is empty, but the water isn't going down. The pipe must be blocked." if int(d.get("pipe", 0)) > 0 else "The basin is open. The water is going down.", "warn" if int(d.get("pipe", 0)) > 0 else "good")
+			GameState.toast.emit("The basin is empty. It's ready for the rain." if crew.active.kind == "inlets" else "The basin is empty, but the water isn't going down. The pipe must be blocked." if int(d.get("pipe", 0)) > 0 else "The basin is open. The water is going down.", "warn" if int(d.get("pipe", 0)) > 0 else "good")
 	elif int(d.get("pipe", 0)) > 0:
 		var at: Vector3 = _n["drain%d" % i].global_position
 		if held != "jet":
@@ -691,8 +714,9 @@ func _show(i: int) -> void:
 	var much := (1.0 - left) * float(d.pile) / SUCKS
 	pile.visible = much > 0.0
 	pile.scale = Vector3(0.22 + 0.22 * much, 0.05 + 0.27 * much, 0.22 + 0.22 * much) * big
-	(_n["pond%d" % i] as Node3D).position.y = -float(d.low)
-	(_n["pond%d" % i] as Node3D).visible = float(d.low) < float(d.deep)
+	if _n.has("pond%d" % i):
+		(_n["pond%d" % i] as Node3D).position.y = -float(d.low)
+		(_n["pond%d" % i] as Node3D).visible = float(d.low) < float(d.deep)
 
 
 # ---------------------------------------------------------------- the spill
@@ -1090,7 +1114,7 @@ func obstacles() -> Array:
 		return []
 	match crew.active.kind:
 		"spill": return [[crew.active.at, 1.4, true]] if stage() != "" else []
-		"drains":
+		"drains", "inlets":
 			var i := at_drain()
 			return [[crew.active.drains[i].at, 1.0, true]] if i >= 0 and game.player.global_position.distance_to(crew.active.drains[i].at) < 6.0 else []
 	return []
@@ -1101,9 +1125,9 @@ func obstacles() -> Array:
 func checks() -> Array:
 	var i := info()
 	match crew.active.kind:
-		"drains":
+		"drains", "inlets":
 			var done: int = i.drains.filter(_done).size()
-			return [["Storm drains running: %d of %d" % [done, i.drains.size()], done == i.drains.size()], ["Tools back on the %s" % crew.truck.called(), tools_back()], ["Boom in its rest, blower off" if crew.truck is VacTruck else "Fan off", crew.truck.stowed()]]
+			return [[("Storm drains running: %d of %d" if crew.active.kind == "drains" else "Storm drains ready for the rain: %d of %d") % [done, i.drains.size()], done == i.drains.size()], ["Tools back on the %s" % crew.truck.called(), tools_back()], ["Boom in its rest, blower off" if crew.truck is VacTruck else "Fan off", crew.truck.stowed()]]
 		"spill":
 			return [["Oil covered with granules", int(i.spread) >= SPREADS], ["Granules picked up", int(i.left) <= 0], ["Tools back on the %s" % crew.truck.called(), tools_back()], ["Boom in its rest, blower off" if crew.truck is VacTruck else "Fan off", crew.truck.stowed()]]
 	var clean: bool = i.get("mud", false) and not crew.route.jobs.any(func(j: Dictionary) -> bool: return crew.route.left(j))
@@ -1135,6 +1159,6 @@ func _left(k: String) -> int:
 func craft() -> float:
 	var i := info()
 	match crew.active.kind:
-		"drains": return 40.0 * i.drains.filter(_done).size() / i.drains.size()
+		"drains", "inlets": return 40.0 * i.drains.filter(_done).size() / i.drains.size()
 		"spill": return 40.0 if int(i.left) <= 0 else 0.0
 	return 10.0 + 30.0 * clampf(crew.route.progress() / 0.94, 0.0, 1.0)
