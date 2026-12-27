@@ -1147,7 +1147,7 @@ func _ticketed(game: Game) -> void:
 	var s := game.tow_service
 	var street := game.enforcement.street
 	var dice := RandomNumberGenerator.new()
-	for kind: String in ["double", "hydrant", "bus", "clean"]:
+	for kind: String in (["double", "hydrant", "bus", "clean"] if not GameState.args.has("kind") else [str(GameState.args.kind)]):
 		dice.seed = int(GameState.args.get("seed", "5"))
 		var deal := CurbDeal.make(game.main.world, dice)
 		var t := 10.0 * 60.0
@@ -1223,8 +1223,8 @@ func _ticketed(game: Game) -> void:
 		c.take(j)
 		await c.go_to(j)
 		await steps(60)
-		check(c.ready_() and street.beats.is_empty() and not game.enforcement.warden.set_out(deal.key), "the city's officer has left the block, and keeps off it")
-		check(c.ready_() and not c.boxed_in(c.cases[0]) and c.truck.global_basis.y.y > 0.97, "and the truck stands in line with the car as ever")
+		check(c.ready_() and street.beats.is_empty() and not game.enforcement.warden.set_out(deal.key), "the city's officer has left the block, and keeps off it: set up %s, blocks %s" % [c.ready_(), street.beats.keys()])
+		check(c.ready_() and not c.boxed_in(c.cases[0]) and c.truck.global_basis.y.y > 0.97, "and the truck stands in line with the car as ever: %s" % [[c._officers_in(c.cases[0].car.global_transform, 0.0, 20.0, 2.1).size(), c.truck.global_basis.y.y] if c.ready_() else "no scene"])
 		c.give_up()
 	s.said = Callable()
 

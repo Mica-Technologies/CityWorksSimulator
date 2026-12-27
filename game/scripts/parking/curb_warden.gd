@@ -75,9 +75,7 @@ func set_out(only := Vector2i(-1, -1)) -> bool:
 	if _at.is_empty():
 		for k: Vector2i in rules.curbs:
 			if rules.curbs[k].stalls.size() > 4:
-				var l := float(game.main.world.net.edges[k.x].len) / 2.0
-				var c := rules.curb(k, l)
-				_at[k] = CurbRules.at(game.main.world.net.edges[k.x], k, l, c.x, c.y)
+				_at[k] = _middle(k)
 	var here := game.where()
 	var l: Array = [only] if only.x >= 0 else _at.keys().filter(func(k: Vector2i) -> bool: return here.distance_squared_to(_at[k]) < NEAR[1] * NEAR[1])
 	# Where somebody sweeps they come first.
@@ -94,13 +92,17 @@ func set_out(only := Vector2i(-1, -1)) -> bool:
 	return false
 
 
+## The middle of a block, at the curb.
+func _middle(k: Vector2i) -> Vector3:
+	var e: Dictionary = game.main.world.net.edges[k.x]
+	var c := game.enforcement.rules.curb(k, float(e.len) / 2.0)
+	return CurbRules.at(e, k, float(e.len) / 2.0, c.x, c.y)
+
+
 ## Whether somebody tows a car on a block, or is about to. The officer's cars would stand where the truck has to be.
 func _towed(k: Vector2i) -> bool:
-	var rules := game.enforcement.rules
 	var far := float(game.main.world.net.edges[k.x].len) / 2.0 + 45.0
-	var l := float(game.main.world.net.edges[k.x].len) / 2.0
-	var c := rules.curb(k, l)
-	var mid := CurbRules.at(game.main.world.net.edges[k.x], k, l, c.x, c.y)
+	var mid := _middle(k)
 	if game.crew == game.tow and not game.tow.active.is_empty() and game.tow.spot(game.tow.active).at.distance_to(mid) < far:
 		return true
 	return Party.on and Party.mates.keys().any(func(id: int) -> bool: return Party.who.get(id, {}).get("trade", "") == "tow" and Party.mates[id].place().distance_to(mid) < far)
@@ -279,7 +281,7 @@ func _lead(beat: Dictionary, t: float) -> void:
 	var k: Vector2i = beat.curbs[0]
 	var here := game.where()
 	var end := _spot(k, place(plan, t)[0], 1.5)
-	if t > takes(plan) + 600.0 or here.distance_to(_at[k]) > CurbStreet.FAR or t > takes(plan) and end.distance_to(here) > GONE or not _sole():
+	if t > takes(plan) + 600.0 or here.distance_to(_middle(k)) > CurbStreet.FAR or t > takes(plan) and end.distance_to(here) > GONE or not _sole():
 		leave()
 		return
 	if _every_second() and _towed(k):
