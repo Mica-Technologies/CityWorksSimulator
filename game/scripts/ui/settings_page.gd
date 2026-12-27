@@ -201,6 +201,7 @@ func _game() -> void:
 	_pick("Crashes", "How often drivers make mistakes.", "crashes", ["None", "Rare", "Now and then", "Often"])
 	_pick("Food, drink and rest", "You get hungry, thirsty and tired as you work. Running low slows you down but never stops you. Realistic wears you out twice as fast as Relaxed, and you notice it more.", "needs", ["Off", "Relaxed", "Realistic"])
 	_pick("Fuel", "Your truck uses fuel, and you fill it up at a station or in your own yard. If it runs out, you can have some brought to you. Realistic uses it twice as fast as Relaxed, and fuel costs the company more.", "fuel", ["Off", "Relaxed", "Realistic"])
+	_pick("Discord status", "If Discord is running, your friends there can see your trade and the job you're on, or just that you're playing. It never shows your name or anything you've typed.", "discord", ["Off", "Just the game", "What I'm doing"])
 
 
 func _controls() -> void:
