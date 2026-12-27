@@ -56,13 +56,14 @@ func _make() -> void:
 			_cones()
 			var kettle: Vector3 = (t.things.kettle_use as Node3D).global_position
 			var n: int = i.cracks.filter(func(c: Dictionary) -> bool: return c.sealed).size()
+			_fetch("crack_seal", i.get("melted", false) or n == 5, "One block does all five cracks.")
+			_add("melt", i.get("melted", false) or n == 5, ["second"], "Put the block in the kettle.", "It has to melt before it can go in a crack.", "", kettle)
 			_add("light", i.lit or n == 5, ["hands"], "Light the burner of the sealer kettle.", "It takes a while to heat. Blow the cracks out while you wait.", "", kettle)
 			for k in 5:
 				_add("blow%d" % k, i.cracks[k].blown, ["hold"], "Blow the crack out.", "Sealer only sticks to clean, dry stone.", "", i.cracks[k].at + Vector3(0, 0.1, 0))
 			_add("hot", n == 5 or float(i.kettle) >= 370.0, ["wait", "Watch the kettle"], "Wait until it's at 380°F.", "", "", kettle)
 			for k in 5:
-				_fetch("crack_seal", i.cracks[k].sealed)
-				_add("fill%d" % k, i.cracks[k].sealed, ["hold"], "Fill the crack.", "", "", i.cracks[k].at + Vector3(0, 0.1, 0))
+				_add("fill%d" % k, i.cracks[k].sealed, ["hold"], "Fill the crack.", "The wand feeds the hot sealer from the kettle." if k == 0 else "", "", i.cracks[k].at + Vector3(0, 0.1, 0))
 			_add("off", not i.lit, ["hands"], "Shut the burner off.", "", "", kettle)
 		"manhole":
 			var s: Dictionary = i.step
