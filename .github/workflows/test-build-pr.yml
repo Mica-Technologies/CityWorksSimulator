@@ -25,9 +25,13 @@ permissions:
 
 jobs:
   map:
-    name: Map
+    name: Map (${{ matrix.map }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [merrimack, mesaquieta]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -40,6 +44,7 @@ jobs:
       - name: Make sure there is a map
         uses: ./.github/actions/build-map
         with:
+          map: ${{ matrix.map }}
           needed: 'false'
 
   tests:
@@ -100,6 +105,11 @@ jobs:
 
       - name: Get the map
         uses: ./.github/actions/build-map
+
+      - name: Get the second map
+        uses: ./.github/actions/build-map
+        with:
+          map: mesaquieta
 
       - name: Export the Linux game
         run: node tools/export.mjs linux-x64 godot

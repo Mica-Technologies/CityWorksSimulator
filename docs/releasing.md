@@ -114,7 +114,7 @@ the game or in itself, and a second try would hide it. When a runner breaks down
 - **A test:** open the run and read the table. The whole log of each part is in the `test-logs-` files below it.
 - **Not enough memory for the map:** building it takes about 1.5 GB. The runners of a public repository have 16 GB,
   those of a private one 7 or 8.
-- **An old map in the game:** the cache is named after what the map is made of. If `tools/world` has begun to read
+- **An old map in the game:** the cache is named after what the map is made of. Each map has one of its own. If `tools/world` has begun to read
   another folder, add it to the key in `.github/actions/build-map/action.yml`.
 
 ### Keep the shares even
@@ -136,6 +136,7 @@ Export Templates. Any of the three systems can export for all of them. Installer
 
 ```
 node tools/world/build.mjs merrimack
+node tools/world/build.mjs mesaquieta
 node tools/test.mjs
 node tools/export.mjs <target>
 node tools/smoke.mjs export/<target>
