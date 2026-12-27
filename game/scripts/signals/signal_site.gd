@@ -29,6 +29,7 @@ var evp_bad := {}                   # through phase -> "stuck" or "out"
 var sees := "loop"                  # how it sees traffic: see Sensors
 var sensors: Array[Dictionary] = [] # the devices that do it, where it is not wire in the road
 var rail := {}                      # the level crossing it is tied to: {call, down, ...}
+var by_phase: Array[int] = []       # loops brought in by phase, a card to each: the phases in the order of their cards
 var card_lights: Array = []         # the detectors behind each light of the detector rack
 var cars_waiting := 0
 var visited := false
@@ -49,10 +50,15 @@ func _init(design: Dictionary, now: float) -> void:
 	at = Vector3(d.p[0], d.p[1], d.p[2])
 	approaches = d.approaches
 	cab = Cabinet.new(ctl)
-	cab.family = "332" if d.cabinet.kind == "rack_332" else "nema"
+	cab.family = "332" if d.cabinet.kind in ["rack_332", "rack_west"] else "nema"
 	# Every rack cabinet takes the rack unit, and so do some large shelf cabinets that have been changed over.
 	cab.unit_kind = "rack" if cab.family == "332" or (d.cabinet.kind == "nema_p" and id % 5 == 2) else "shelf"
-	if id % 3 == 1:
+	if d.cabinet.has("bbs"):
+		if d.cabinet.bbs:
+			# Batteries that carry it for two hours at the least when they are good.
+			var cap := 60.0 * (120 + (id * 17) % 61)
+			cab.battery = {"cap": cap, "left": cap}
+	elif id % 3 == 1:
 		# One in three has a battery cabinet. The batteries are of every age.
 		var cap := 60.0 * (14 + (id * 13) % 32)
 		cab.battery = {"cap": cap, "left": cap}
@@ -166,9 +172,17 @@ func _sort_cards() -> void:
 	card_lights = []
 	for i in 16:
 		card_lights.append([])
+	by_phase.clear()
+	if sees == "loop" and d.cabinet.kind == "rack_west":
+		for q: Dictionary in ctl.detectors:
+			if q.phase not in by_phase:
+				by_phase.append(q.phase)
+		by_phase.sort()
 	for i in ctl.detectors.size():
 		var q: Dictionary = ctl.detectors[i]
-		if sees == "loop":
+		if not by_phase.is_empty():
+			card_lights[light_of(i) - 1].append(i)
+		elif sees == "loop":
 			if i < 16:
 				card_lights[i].append(i)
 		elif sees in ["fisheye", "puck"]:
@@ -177,13 +191,31 @@ func _sort_cards() -> void:
 			card_lights[(sensors[q.sensor].card - 1) * 2 + (0 if q.phase == sensors[q.sensor].phase else 1)].append(i)
 
 
+## How many of its detectors come in through the cards. A card has two lights: with sixteen loops they are all used, unless
+## the loops of a phase are tied together.
+func carded() -> int:
+	return ctl.detectors.size() if sees != "loop" or not by_phase.is_empty() else mini(16, ctl.detectors.size())
+
+
+## Which light of the input file a loop works, from 1. Tied together by phase, those at the stop line have the upper light
+## of its card and those up the road the lower.
+func light_of(i: int) -> int:
+	if by_phase.is_empty():
+		return i + 1
+	return by_phase.find(int(ctl.detectors[i].phase)) * 2 + (2 if ctl.detectors[i].mode == "pulse" else 1)
+
+
 ## The card a detector comes in through.
 func card_of(i: int) -> int:
 	var q: Dictionary = ctl.detectors[i]
+	if not by_phase.is_empty():
+		return by_phase.find(int(q.phase)) + 1
 	return mini(8, i / 2 + 1) if q.sensor < 0 else int(sensors[q.sensor].card)
 
 
 func cards_n() -> int:
+	if not by_phase.is_empty():
+		return by_phase.size()
 	return clampi(ceili(ctl.detectors.size() / 2.0), 0, 8) if sees == "loop" else mini(8, sensors.size())
 
 
