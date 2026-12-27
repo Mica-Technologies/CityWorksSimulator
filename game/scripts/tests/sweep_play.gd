@@ -663,7 +663,7 @@ func follow() -> void:
 		for k in range(game.main.traffic.cars.size() - 1, -1, -1):
 			var car: Traffic.Car = game.main.traffic.cars[k]
 			var v := y.to_local(car.pos)
-			if v.z < -2.0 and v.z > -11.0 - y.speed * 1.5 and absf(v.x) < 2.4:
+			if v.z < -2.0 and v.z > -8.7 - car.length * 0.5 - y.speed * 1.5 and absf(v.x) < 2.4:
 				ahead = true
 				held += 1
 				if held > 60 * 4:
