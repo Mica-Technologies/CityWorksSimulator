@@ -1,9 +1,11 @@
 class_name Winter
 extends Node3D
-## Winter weather while a job asks for it: falling snow, what lies on the streets (SnowField), how it is drawn near the
+## Winter weather, while a job asks for it or the forecast has it: falling snow, what lies on the streets (SnowField), how it is drawn near the
 ## player (SnowSheet), and what it does to drivers. With no winter on, nothing of this exists and nothing runs.
 
 const FAR := 230.0                  # streets are drawn with their snow this near
+const LIVES := ["snow", "sweep"]     # the trades that a snowy day changes
+const ENOUGH := 5.0                 # inches, and it stops, when nobody asked for a storm
 const FULL := 3.0                   # inches that hide the grass
 
 var game: Game
@@ -13,6 +15,7 @@ var fall := 0.0                     # inches an hour, now
 var sleet := 0.0                    # freezing rain
 var temp := 27.0
 var whole := 0.0                    # how white the city is, 0 to 1
+var from_sky := false               # the forecast brought it, and takes it away again
 var heard := false                  # another player's winter: only the weather of it is known here
 var _sheets := {}                   # [street or -1 - junction, piece] -> SnowSheet
 var _late := {}                     # pieces whose ground was not there: when to try again
@@ -56,12 +59,27 @@ func begin(d: Dictionary) -> void:
 	_white()
 
 
+## Whether the forecast may have snow in it: where it snows at all, and while somebody has a trade that lives by it. For
+## everybody else it stays with the plow jobs, which bring their own.
+func may() -> bool:
+	if on or not Maps.offers("snow"):
+		return false
+	return game.trade in LIVES or Party.on and LIVES.any(func(t: String) -> bool: return Party.first(t) > 0)
+
+
+## A snowy spell of the forecast. It began a while ago, and it ends with the next change in the weather.
+func come(d := {}) -> void:
+	begin(d if not d.is_empty() else {"deep": randf_range(1.0, 2.5), "hours": 2.0, "fall": randf_range(0.2, 0.7), "temp": randf_range(23.0, 30.0)})
+	from_sky = true
+
+
 ## The snow is gone from one moment to the next: it was only there for the job.
 func end() -> void:
 	if not on:
 		return
 	on = false
 	heard = false
+	from_sky = false
 	set_process(false)
 	for s: SnowSheet in _sheets.values():
 		s.queue_free()
@@ -85,6 +103,8 @@ func end() -> void:
 
 
 func _tell() -> void:
+	if from_sky and field.fell > ENOUGH:
+		fall = 0.0
 	field.fall = fall
 	field.glaze = sleet
 	field.temp = temp
@@ -96,7 +116,8 @@ func _process(delta: float) -> void:
 	_tell()
 	field.step(delta, 2)
 	# It is winter until the job is over, whatever the forecast had in mind.
-	game._weather_t = maxf(game._weather_t, 300.0)
+	if not from_sky:
+		game._weather_t = maxf(game._weather_t, 300.0)
 	game.main.sky.weather = SkyDome.RAIN if sleet > 0.0 else SkyDome.CLOUDY
 	game.main.sky.snowing = clampf(fall / 1.5, 0.0, 1.0)
 	_snowfall()
@@ -127,7 +148,8 @@ func _under(here: Vector3) -> void:
 func pass_(seconds: float) -> void:
 	if on:
 		_tell()
-		field.step(seconds)
+		# A storm runs ten times as fast as the clock. The forecast's does not bury the city in a night.
+		field.step(minf(seconds, 1800.0) if from_sky else seconds)
 
 
 func _white() -> void:

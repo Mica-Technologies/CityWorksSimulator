@@ -276,6 +276,9 @@ func begin() -> void:
 	if a.kind == "spill":
 		i.merge({"spread": 0, "soak": 0.0, "left": SUCKS + 1})
 	_dry = 0.0
+	if game.winter.from_sky and a.kind not in YardWork.KINDS:
+		# Practiced on a snowy day, it gets the weather it needs.
+		game.winter.end()
 	if a.kind in ["drains", "flood"]:
 		_weather(maxi(game.main.sky.weather, SkyDome.RAIN))
 	elif a.kind in SweepCrew.DRY and SweepDays.off(game) in ["rain", "storm"]:

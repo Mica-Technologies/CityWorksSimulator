@@ -162,14 +162,31 @@ func sweep_rain() -> void:
 	t.ok(game.windows.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return c.notice() in l.text), "on the page")
 	await pic("sw_rain_jobs")
 	game.windows.close()
-	# In snow there is only the yard.
-	game.winter.begin({"fall": 1.0, "deep": 3.0, "temp": 25.0})
+	# In snow there is only the yard. The forecast brings it, with nobody plowing.
+	sky.weather = SkyDome.CLEAR
+	var rolls := 0
+	while not game.winter.on and rolls < 200:
+		rolls += 1
+		game._weather_t = -1.0
+		await t.frames(1)
+	t.ok(game.winter.on and game.winter.from_sky and game.snow.active.is_empty(), "the forecast has snow in it, after %d changes of the weather" % rolls)
 	await t.frames(4)
+	t.ok(sky.snowing > 0.0 and game._weather_t > 1000.0, "it snows, and that has its end: %.0f s" % game._weather_t)
+	game.winter.pass_(20.0 * 3600.0)
+	t.ok(game.winter.field.fell < 15.0, "a night of it does not bury the city: %.1f inches" % game.winter.field.fell)
 	c._off_t = 0.0
 	c._watch_sky(0.1)
 	t.ok(SweepDays.off(game) == "snow" and c.open.size() >= 1 and ids.call().all(func(k: String) -> bool: return k in YardWork.KINDS), "in snow the sweeper stays in the yard: %s" % [ids.call()])
-	game.winter.end()
+	game._weather_t = -1.0
 	await t.frames(2)
+	t.ok(not game.winter.on and SweepDays.off(game) == "", "and with the next change it is over")
+	game._weather_t = 1.0e6
+	c._off_t = 0.0
+	c._watch_sky(0.1)
+	t.ok("thaw" in ids.call(), "then the sand has to come up: %s" % [ids.call()])
+	game.trade = "signal"
+	t.ok(not game.winter.may(), "nobody else gets snow from the forecast")
+	game.trade = "sweep"
 	# A drizzle stops nobody, and wets the street enough.
 	sky.weather = SkyDome.CLOUDY
 	sky.drizzle = true
