@@ -108,7 +108,15 @@ func _look_on() -> void:
 			if pid != 0 and not OS.is_process_running(pid) or not Party.on:
 				break
 			continue
-		if "list this" in heard:
+		if "lamps on" in heard or "lamps off" in heard:
+			var on := "lamps on" in heard
+			heard.erase("lamps on" if on else "lamps off")
+			var m: Mate = Party.mates.values()[0]
+			var see := func() -> bool: return (m._strobes != null and m._strobes.visible and m._strobes.mesh != null) == on
+			t.ok(await until(see, 15.0), "the lamps of the other's truck are %s here too: %s" % ["on" if on else "off", m._kind])
+			print("  together: the lamps of the other's %s are %s here" % [m._kind, "on" if m._strobes and m._strobes.visible else "off"])
+			Party.say("lamps seen")
+		elif "list this" in heard:
 			heard.erase("list this")
 			game.work.open.push_front(game.keeper.unpack_job(game.work, _read("other").call))
 		elif "compare" in heard:
@@ -276,9 +284,22 @@ func _other() -> void:
 	GameState.trade = trade
 	await game.begin("new")
 	t.ok(await until(func() -> bool: return Party.mates.size() == 1, 30.0), "the host is seen")
+	await _lamps()
 	await _whole(trade)
 	Party.say("all done")
 	await t.get_tree().create_timer(1.0).timeout
+
+
+## The cones come off the truck, so its lamps flash, and go back on: the host has to see both.
+func _lamps() -> void:
+	var v := game.truck
+	if v == null or not Fleet.has(v.kind) or v.kind.begins_with("parking"):
+		return
+	for on: bool in [true, false]:
+		v.set_cones(on)
+		t.ok(Fleet.flashes(v.shown()) == on, "lamps: %s here" % v.shown())
+		Party.say("lamps on" if on else "lamps off")
+		t.ok(await told("lamps seen", 40.0), "lamps: the host has looked")
 
 
 func _whole(trade: String) -> void:

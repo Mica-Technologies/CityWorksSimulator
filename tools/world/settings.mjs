@@ -1,6 +1,8 @@
 // What the game reads of a map besides its streets, all of it in map.json: its names, the trades it offers, its weather.
 // The build writes it. After a change to these settings alone, this is enough, and takes no time:
 //   node tools/world/settings.mjs [map] [--out=folder]
+// And after a change to a map that is a download of its own (`apart`), for the list of those in the game:
+//   node tools/world/settings.mjs --list
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,12 +60,23 @@ export function settings(MAP, { seed, chunk, signals }) {
 	const signs = Object.fromEntries((MAP.premises || []).filter((p) => p.signs).map((p) => [p.id, p.signs]));
 	return {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
-		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
+		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
 		...(units ? { units, yours } : {}), ...(MAP.bases ? { bases } : {}), ...(MAP.livery ? { livery: MAP.livery } : {}),
-		...(MAP.playable === false && { playable: false }),
+		...(MAP.playable === false && { playable: false }), ...(MAP.apart && { apart: true }),
 		// Only where a map gives them: how its power and its water are laid.
 		power: MAP.power, water: MAP.water,
 	};
+}
+
+/** The maps that are a download of their own, for the game to name when they are not there: game/data/maps.json. */
+export const LIST = path.join(import.meta.dirname, '../../game/data/maps.json');
+export async function apart() {
+	const out = [];
+	for (const f of fs.readdirSync(path.join(import.meta.dirname, 'maps')).sort()) {
+		const MAP = (await import(`./maps/${f}`)).default;
+		if (MAP?.apart) out.push({ id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about });
+	}
+	return JSON.stringify(out, null, '\t') + '\n';
 }
 
 export const writeSettings = (dir, MAP, built) => fs.writeFileSync(path.join(dir, 'map.json'), JSON.stringify(settings(MAP, built), null, '\t'));
@@ -75,7 +88,10 @@ export function outOf(id) {
 	return dir;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes('--list')) {
+	fs.writeFileSync(LIST, await apart());
+	console.log(`${LIST} written`);
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const id = process.argv.slice(2).find((a) => !a.startsWith('--')) || 'merrimack', dir = outOf(id);
 	const was = JSON.parse(fs.readFileSync(path.join(dir, 'map.json'), 'utf8'));
 	writeSettings(dir, (await import(`./maps/${id}.mjs`)).default, was);

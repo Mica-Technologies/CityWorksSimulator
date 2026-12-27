@@ -410,6 +410,56 @@ func _hopper() -> void:
 	c.always = false
 
 
+## Two on one garbage truck: the other loads, tags and brings the carts back, and the host's truck does the rest.
+func _on_the_crew(c: Sanitation) -> void:
+	var t := c.truck
+	var list := func() -> Array: return guest.facts.get("trash.round", {}).get("1", [])
+	ok(await until(func() -> bool: return not list.call().is_empty()), "crew: the other knows what stands at the stop")
+	ok(TrashMate.sound(bytes_to_var(var_to_bytes(list.call()))), "crew: and their game takes it: %s" % [list.call()])
+	for bad: Variant in [3, [3], [[1, "sofa", "", "", Vector3.ZERO]], [[1, "cart", "", "", Vector3(NAN, 0, 0)]], [["1", "cart", "", "", Vector3.ZERO]]]:
+		ok(not TrashMate.sound(bad), "crew: %s is no list of trash" % [bad])
+	# A cart of trash that anybody may take, behind the truck.
+	var s := c.route.stops[0]
+	var e := {}
+	for q: Dictionary in s.elems:
+		if q.what == "cart" and q.want == "take":
+			e = q
+	if e.is_empty():
+		ok(false, "crew: there is a cart at the first stop")
+		return
+	var cart: TrashCart = e.node
+	var k := "1:%d" % cart.get_instance_id()
+	var told := func() -> Variant: return guest.facts.get("trash.ask", {}).get(k)
+	guest.say("facts", Party._pack([["trash.ask", k, ["load", id, ""]]]))
+	ok(await until(func() -> bool: return told.call() is Array and told.call()[0] == "no"), "crew: with the pump off they are told why not")
+	guest.say("facts", Party._pack([["trash.ask", k, null]]))
+	await until(func() -> bool: return not c.mate.asks.has(k))
+	t.packer.press("pto")
+	guest.say("facts", Party._pack([["trash.ask", k, ["load", id, ""]]]))
+	ok(await until(func() -> bool: return e.got == "take" and cart.empty), "crew: they tip a cart into the truck")
+	ok(await until(func() -> bool: return list.call().any(func(q: Array) -> bool: return q[0] == cart.get_instance_id() and q[1] == "empty")), "crew: and see that it is empty")
+	guest.say("facts", Party._pack([["trash.ask", k, ["back", id, ""]]]))
+	ok(await until(func() -> bool: return not cart.hung and c.route.put_back(s, cart)), "crew: they take it back to the curb")
+	guest.say("facts", Party._pack([["trash.ask", "1:77", ["load", id, ""]]]))
+	ok(await until(func() -> bool: return guest.facts.get("trash.ask", {}).get("1:77", [""])[0] == "no"), "crew: what is not there cannot be loaded")
+	guest.say("facts", Party._pack([["trash.ask", "1:77", null]]))
+	# The same the other way round: this player walks up to somebody else's truck.
+	var n := c.mate
+	n.rows[str(id)] = [[5, "cart", "Trash cart 0005", "propane tank", g.player.global_position + Vector3(2, 0, 0)]]
+	k = "%d:5" % id
+	ok(await until(func() -> bool: return n._spots.has(k)), "crew: there is something to point at on a mate's round")
+	if n._spots.has(k):
+		var u: Usable = n._spots[k]
+		u.second.call()
+		ok("propane" in Usable.say(u.label), "crew: a look under the lid says what is in it")
+		u.second.call()
+		ok(n.asks.get(k, [""])[0] == "tag", "crew: then it is tagged")
+	n.asks.erase(k)
+	n.rows.erase(str(id))
+	ok(await until(func() -> bool: return n._spots.is_empty()), "crew: and it goes when the round goes on")
+	t.packer.press("pto")
+
+
 ## A train that the other drives, and what the host says of any.
 func _trains() -> void:
 	var m: Metro = g.main.metro
@@ -462,6 +512,7 @@ func _trade(trade: String, which: Array) -> void:
 		if trade == "metro" and kind == which[0]:
 			await _trains()
 		if trade == "sanitation" and kind == which[0]:
+			await _on_the_crew(c)
 			await _hopper()
 		var odd := _refused()
 		ok(odd.is_empty(), "%s: another player's game takes all of it: %s" % [name_, odd])

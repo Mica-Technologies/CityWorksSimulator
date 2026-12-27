@@ -19,7 +19,8 @@ import { buildWater } from './water.mjs';
 import { layPurple } from './purple.mjs';
 import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
-import { prefabs, HOUSES } from './prefabs.mjs';
+import { prefabs, P as Shape } from './prefabs.mjs';
+import { styleOf, strays } from './styles.mjs';
 import { outOf, writeSettings } from './settings.mjs';
 import { survey, writeRadio } from './radio_map.mjs';
 import { writeCell } from './cell_map.mjs';
@@ -40,6 +41,8 @@ const seed = Number(process.argv.slice(3).find((a) => /^\d+$/.test(a)) || MAP.se
 const NONE = () => 1e6, HALF = MAP.half, districtAt = MAP.districtAt, hill = MAP.hill;
 const riverX = MAP.river?.x || NONE, RIVER_HALF = MAP.river?.half || 0, fwy = line(MAP.freeway, HALF), rail = MAP.rail ? line(MAP.rail, HALF) : null, FWY_HALF = MAP.freeway?.half || 0;
 const OUT = outOf(MAP.id);
+// How things look, and what is built on the land: `landAt` may say more than `districtAt`, which the game knows (docs/maps.md).
+const LOOK = styleOf(MAP.style), HOUSES = LOOK.homes, landAt = MAP.landAt || districtAt, damp = MAP.damp || (() => 0);
 const CHUNK = 200, NC = (HALF * 2) / CHUNK, KERB = 0.15, WATER = MAP.river?.water;
 
 const plan = MAP.makePlan(seed);
@@ -398,7 +401,7 @@ bikes.ramps(net, drops);
 for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
 const metro = MAP.metro ? planMetro({ M: MAP.metro, net, roadY, landY, HT, NG, HALF, lot, mark, width, railY, KERB, log }) : null;
 
-const SIDING = [[0.8, 0.8, 0.77], [0.78, 0.74, 0.62], [0.42, 0.5, 0.56], [0.32, 0.38, 0.34], [0.55, 0.52, 0.46], [0.62, 0.57, 0.36], [0.3, 0.34, 0.4], [0.5, 0.18, 0.13], [0.7, 0.72, 0.72], [0.45, 0.4, 0.33]];
+const SIDING = LOOK.siding;
 const buildings = [];
 /**
  * The middle of a tall roof, and the way to it from the stairs at the front, is where a radio or phone site may stand
@@ -417,14 +420,15 @@ const beside = (at, w, hw, hd, others) => {
 };
 /**
  * A building as walls for the facade shader. Wall uv: metres along and up; uv2: style and height.
- * Styles: 0 brick downtown, 1 stone, 2 glass office, 3 mill, 4 shop strip, 5 warehouse, 6 big store.
+ * Styles: 0 brick downtown, 1 stone, 2 glass office, 3 mill, 4 shop strip, 5 warehouse, 6 big store. Of the Southwest: 7 plaster
+ * with shops below, 8 strip mall, 9 concrete panels, 10 large plastered store, 11 plaster with balconies, 12 hotel tower, 13 parking decks, 14 motel.
  */
 const building = (m, f, hw, hd, h, style, opts = {}) => {
 	const r = right(f), c = chunkAt(m);
 	const corner = (a, b) => add(add(m, mul(r, a)), mul(f, b));
 	const pts = [corner(-hw, hd), corner(hw, hd), corner(hw, -hd), corner(-hw, -hd)];
 	const ys = pts.map((p) => landY(p[0], p[1])), top = Math.max(...pts.map(roadY)) + 0.12, low = Math.min(...ys) - 0.6;
-	const key = Math.floor(R() * 97) / 100, st = style + key;
+	const key = opts.key !== undefined ? Math.floor(opts.key * 97) / 100 : Math.floor(R() * 97) / 100, st = style + key;
 	for (const [kit, far] of [[c.kit, false], [c.far, true]]) {
 		const S = kit.get('facade');
 		for (let i = 0; i < 4; i++) {
@@ -433,7 +437,7 @@ const building = (m, f, hw, hd, h, style, opts = {}) => {
 			const off = i === 0 ? 0 : 1000 * i;
 			S.quad(V3(a, top + h), V3(b, top + h), V3(b, low), V3(a, low), [[off, h], [off + L, h], [off + L, low - top], [off, low - top]], [st, h], n);
 		}
-		const roof = kit.get('flat'), col = style === 5 || style === 6 ? [0.52, 0.52, 0.5] : [0.17, 0.165, 0.16];
+		const roof = kit.get('flat'), col = LOOK.roof(style);
 		roof.quad(V3(pts[0], top + h - 0.5), V3(pts[1], top + h - 0.5), V3(pts[2], top + h - 0.5), V3(pts[3], top + h - 0.5), Array(4).fill([col[0], col[1]]), [col[2], 0.95], UPN);
 		if (!far) for (let i = 0; i < 4; i++) {
 			const a = pts[i], b = pts[(i + 1) % 4], n = [[-f[0], 0, -f[1]], [-r[0], 0, -r[1]], [f[0], 0, f[1]], [r[0], 0, r[1]]][i];
@@ -471,12 +475,12 @@ function stamp(kit, from, p, y, front) {
 	}
 }
 /** A paved patch on the ground (a car park or a driveway), as a grid that follows the land. */
-const patch = (m, f, hw, hd, mat, up, age = 0.5, y = roadY) => {
+const patch = (m, f, hw, hd, mat, up, age = 0.5, y = roadY, more = 1) => {
 	const r = right(f), na = Math.ceil(hw * 2 / 6), nb = Math.ceil(hd * 2 / 6), c = chunkAt(m), S = c.kit.get(mat);
 	const at = (i, j) => { const p = add(add(m, mul(r, (i / na * 2 - 1) * hw)), mul(f, (1 - j / nb * 2) * hd)); return V3(p, y(p) + up); };
 	for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) {
 		const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
-		S.quad(q[0], q[1], q[2], q[3], q.map((v) => [v[0], v[2]]), [age, 1], UPN);
+		S.quad(q[0], q[1], q[2], q[3], q.map((v) => [v[0], v[2]]), [age, more], UPN);
 		solid(c, q[0], q[1], q[2]); solid(c, q[0], q[2], q[3]);
 	}
 };
@@ -498,20 +502,41 @@ const carPark = (m, f, hw, hd) => {
 	return true;
 };
 
-const SHOPS = ['Granite State Pizza', 'Elm City Bakery', 'Quillfeather Books', 'Mill Yard Cafe', 'Mortar Row Pharmacy', 'Latchpin Hardware', 'Treadwick Tire', 'Lucky Noodle', 'Harbor Fish Fry', 'Corner Laundromat', 'Incisory Dental', 'Summit Insurance', 'Tandoor House', 'Olde Town Barber', 'Quick Lube', 'Union Credit', 'Sprinklewick Donuts', 'Pine Tree Realty', 'Stone Arch Tavern', 'Stitch & Sew', 'Squintwell Eye Care', 'Puffinmoor Vapor', 'Paws & Claws', 'Seven Stars Market', 'Cedar Florist', 'Kettlemoor Kitchen', 'City Music', 'Falcon Gym', 'Pho Palace', 'Groovemoor Records'];
-const BIG = ['Homethistle', 'ValueBarn', 'Fair Basket', 'Gluepot Crafts', 'Big Lake Sports', 'Market Square', 'Sofamoor', 'Voltwhistle'];
-const trees = { street: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_maple_a'], wood: ['tree_maple_a', 'tree_maple_b', 'tree_oak', 'tree_pine', 'tree_birch', 'tree_pine', 'tree_oak'] };
-const tree = (p, kinds, y = landY(p[0], p[1])) => { const s = R.range(0.72, 1.18), g = R.range(0.8, 1.15), a = R() * 6.28; put(R.pick(kinds), p, y - 0.05, [Math.cos(a), Math.sin(a)], [s, s * R.range(0.9, 1.12), s], [g * R.range(0.9, 1.15), g, g * 0.9]); (chunkAt(p).far.trees ||= []).push([...p, y, s]); };
+const SHOPS = MAP.shops || LOOK.shops, BIG = MAP.big || LOOK.big, trees = LOOK.trees;
+const tree = (p, kinds, y = landY(p[0], p[1])) => { const s = R.range(0.72, 1.18), g = R.range(0.8, 1.15), a = R() * 6.28, kind = R.pick(kinds); put(kind, p, y - 0.05, [Math.cos(a), Math.sin(a)], [s, s * R.range(0.9, 1.12), s], [g * R.range(0.9, 1.15), g, g * 0.9]); (chunkAt(p).far.trees ||= []).push([...p, y, s, kind]); };
 
-if (MAP.resorts || MAP.footbridges || net.nodes.some((n) => n.portal)) landmarks({ MAP, net, width, roadY, chunkAt, stamp, lot, building, driveway, solid, car, R, log, KERB, landY });
+if (MAP.resorts || MAP.footbridges || net.nodes.some((n) => n.portal)) landmarks({ MAP, net, width, roadY, chunkAt, stamp, lot, building, driveway, solid, car, R, log, KERB, landY, walls: LOOK.resort });
 
 const houses = [];
 const order = { main: 0, core: 1, major: 2, minor: 3, side: 4, industrial: 5, collector: 6, local: 7, alley: 8, ramp: 9 };
+/**
+ * Whether a drive `hw` to each side of `s` leaves `room` at both ends of the street, past the line where cars stop: the STOP and
+ * ONE WAY signs stand there, and they come before any drive.
+ */
+const clearOfSigns = (e, s, hw, room) => [0, 1].every((end) => (end ? e.len - s : s) - hw > (e.ends[end].stop || e.ends[end].cut || 0) + room);
+// What a style of its own has to work with: see styles/southwest.mjs.
+const lend = {
+	R, lot, put, building, carPark, patch, clearOfSigns,
+	/** No drive is laid where a sign has to stand. A lot asks `clearOfSigns` first, so that it does not end up without one. */
+	driveway: (e, s, side, hw, ...more) => clearOfSigns(e, s, hw, 1) && driveway(e, s, side, hw, ...more),
+	car, stamp, chunkAt, roadY, landY, houses, width, KERB, damp, land: landAt,
+	/** How far off the water is; under 0 in it. */
+	water: (p) => (waters ? waters.gap(p) : Math.abs(p[0] - riverX(p[1])) - RIVER_HALF),
+	/** `level` is how much the size may vary: rows of palms are planted alike. */
+	tree: (p, kinds, y, level = 0.2) => { const s = R.range(1 - level, 1 + level), g = R.range(0.85, 1.12), a = R() * 6.28, kind = R.pick(kinds), at = y ?? landY(...p), tone = LOOK.tones[kind] || [1, 1, 1]; put(kind, p, at - 0.05, [Math.cos(a), Math.sin(a)], s, tone.map((v) => v * g)); (chunkAt(p).far.trees ||= []).push([...p, at, s, kind]); },
+	/** Something solid, `f` along its front. */
+	box: (m, y, f, hw, hh, hd) => chunkAt(m).boxes.push(m[0], y, m[1], hw, hh, hd, Math.atan2(-f[0], -f[1])),
+	/** Shapes added to a building, about the middle of its foot; `far` for those that also show from far away. */
+	dress: (m, f, y, shape, far = false) => { const kit = new Shape(), c = chunkAt(m); shape(kit); stamp(c.kit, kit, m, y, f); if (far) stamp(c.far, kit, m, y, f); },
+	/** Words on a wall: x to the right of its middle, y above the sea, z before it. `h` makes them large, and lit by themselves. */
+	sign: (t, m, f, x, y, z, w, more = {}) => { const q = add(add(m, mul(right(f), x)), mul(f, z)); chunkAt(m).labels.push({ k: 'shop', t, p: [q[0], y, q[1]].map(r2), f: f.map(r3), w: r2(w), c: R.int(0, 7), ...more }); },
+};
 for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 	if (e.cls === 'ramp' || e.cls === 'alley') continue;
 	const D = e.district;
 	for (const side of [1, -1]) {
 		const start = (e.ends[0].cut || 0) + 5, stop = e.len - (e.ends[1].cut || 0) - 5;
+		if (LOOK.lots) { LOOK.lots(lend, e, side, start, stop); continue; }
 		let s = start + 1;
 		while (s < stop) {
 			const p = e.path.at(clamp(s, 0, e.len)), d = e.path.dir(s), out = mul(right(d), side), f = mul(out, -1);
@@ -583,6 +608,7 @@ for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 		}
 	}
 }
+if (LOOK.inside) LOOK.inside(lend, net.edges, HALF);
 // Downtown fills up: smaller buildings in the gaps along the street, then parking behind them.
 for (const e of net.edges) {
 	if (!['downtown', 'mill'].includes(e.district) || e.cls === 'ramp') continue;
@@ -592,7 +618,7 @@ for (const e of net.edges) {
 			const m = add(add(p, mul(out, back + hd + 0.6)), mul(d, hw));
 			if (s + hw * 2 > e.len - (e.ends[1].cut || 0) + 4 || !lot(m, f, hw - 0.3, hd - 0.4)) continue;
 			lot(m, f, hw, hd, true);
-			building(m, f, hw, hd, R.int(1, 4) * 3.5 + 1.2, R.pick([0, 0, 1]), { name: R() < 0.7 ? R.pick(SHOPS) : null });
+			building(m, f, hw, hd, Math.min(R.int(1, 4), landAt(m) === 'highway' ? 1 : 4) * 3.5 + 1.2, R.pick(LOOK.fill), { name: R() < 0.7 ? R.pick(SHOPS) : null });
 			s += hw * 2;
 			break;
 		}
@@ -643,8 +669,8 @@ for (const q of yards) {
 	void L;
 }
 function houseBox(kit, m, hw, hd, y, h) {
-	const S = kit.get('flat'), uv = Array(4).fill([0.45, 0.25]), rf = Array(4).fill([0.17, 0.165]), q = (a, b, u) => V3([m[0] + a * hw, m[1] + b * hd], y + u);
-	for (const [a, b, n] of [[[1, 1], [-1, 1], [0, 0, 1]], [[-1, -1], [1, -1], [0, 0, -1]], [[1, -1], [1, 1], [1, 0, 0]], [[-1, 1], [-1, -1], [-1, 0, 0]]]) S.quad(q(...b, h), q(...a, h), q(...a, -1), q(...b, -1), uv, [0.18, 0.9], n);
+	const S = kit.get('flat'), uv = Array(4).fill([LOOK.site[0], LOOK.site[1]]), rf = Array(4).fill([0.17, 0.165]), q = (a, b, u) => V3([m[0] + a * hw, m[1] + b * hd], y + u);
+	for (const [a, b, n] of [[[1, 1], [-1, 1], [0, 0, 1]], [[-1, -1], [1, -1], [0, 0, -1]], [[1, -1], [1, 1], [1, 0, 0]], [[-1, 1], [-1, -1], [-1, 0, 0]]]) S.quad(q(...b, h), q(...a, h), q(...a, -1), q(...b, -1), uv, [LOOK.site[2], 0.9], n);
 	S.quad(q(-1, -1, h - 0.6), q(1, -1, h - 0.6), q(1, 1, h - 0.6), q(-1, 1, h - 0.6), rf, [0.16, 0.95], UPN);
 }
 function driveway(e, s, side, hw, len, mat) {
@@ -712,7 +738,7 @@ function sideStrips(e, a, b, side, c, kerbed) {
 		return { g: at(0, 0), k0: at(0.01, h), k1: at(0.15, h), v: at(W, kerbed ? Math.max(h, 0.1 * lift) * 0.4 + back * 0.6 : back), x: at(X, back), f: V3(far, deck ? y0 + back - 0.3 : Math.min(landY(far[0], far[1]) - 0.03, y0 + 3)) };
 	};
 	const P = col(a), Q = col(b);
-	const uvw = (v) => [v[0], v[2]];
+	const uvw = (v) => [v[0], v[2]], bed = LOOK.verge(e, landAt(e.path.at(mid)));
 	const face = (S, p0, p1, q1, q0, u2, n = UPN, hard = true) => {
 		const k = side > 0 ? [p0, q0, q1, p1] : [p1, q1, q0, p0];
 		S.quad(k[0], k[1], k[2], k[3], k.map(uvw), u2, n);
@@ -729,13 +755,13 @@ function sideStrips(e, a, b, side, c, kerbed) {
 		const p0 = kerbed ? P.k1 : P.g, q0 = Q.k1, along = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
 		for (let i = 0; i < cut.length - 1; i++) {
 			const s = a.s + (b.s - a.s) * (cut[i] + cut[i + 1]) / 2, firm = pad && s > pad[0] && s < pad[1];
-			face(c.kit.get((paved && walk) || firm ? 'concrete' : 'grass'), along(p0, q0, cut[i]), along(P.v, Q.v, cut[i]), along(P.v, Q.v, cut[i + 1]), along(p0, q0, cut[i + 1]), [0, 0]);
+			face(c.kit.get((paved && walk) || firm ? 'concrete' : 'grass'), along(p0, q0, cut[i]), along(P.v, Q.v, cut[i]), along(P.v, Q.v, cut[i + 1]), along(p0, q0, cut[i + 1]), (paved && walk) || firm ? [0, 0] : bed);
 		}
 	}
-	if (e.sec.walk > 0) face(c.kit.get(walk ? 'concrete' : 'grass'), P.v, P.x, Q.x, Q.v, [0, 0]);
+	if (e.sec.walk > 0) face(c.kit.get(walk ? 'concrete' : 'grass'), P.v, P.x, Q.x, Q.v, walk ? [0, 0] : bed);
 	// Downtown the paving carries on to the building line.
 	const town = e.district === 'downtown' || e.district === 'mill';
-	if (!isBridge(a.p) && !isBridge(b.p)) face(c.kit.get(town ? 'concrete' : 'grass'), P.x, P.f, Q.f, Q.x, [town ? 0.4 : 0, 0]);
+	if (!isBridge(a.p) && !isBridge(b.p)) face(c.kit.get(town ? 'concrete' : 'grass'), P.x, P.f, Q.f, Q.x, town ? [0.4, 0] : bed);
 }
 function nearXw(e, s) { return (e.ends[0].xw && s < e.ends[0].xw[1] + 1.4) || (e.ends[1].xw && s > e.len - e.ends[1].xw[1] - 1.4); }
 function isBridge(p) { return roadY(p) - landY(p[0], p[1]) > 1.4; }
@@ -838,7 +864,7 @@ for (const n of net.nodes) {
 	for (const [line, l, m] of sides) {
 		const kerbed = !(l.e.rural || m.e.rural) && !(l.e.cls === 'ramp' && m.e.cls === 'ramp') && l.e.cls !== 'alley' && m.e.cls !== 'alley';
 		const Wl = l.e.sec.verge + l.e.sec.walk, Wm = m.e.sec.verge + m.e.sec.walk, walks = l.e.sec.walk > 0 && m.e.sec.walk > 0;
-		const town = n.district === 'downtown' || n.district === 'mill';
+		const town = n.district === 'downtown' || n.district === 'mill', bed = LOOK.verge(l.e, landAt(n.p));
 		const cols = line.map((v, j) => {
 			const u = j / (line.length - 1), W = 0.15 + lerp(Wl, Wm, u), at = (o, y) => V3(add(v.p, mul(v.n, o)), v.y + y), h = kerbed ? KERB : 0;
 			const far = add(v.p, mul(v.n, W + 5.5));
@@ -850,9 +876,9 @@ for (const n of net.nodes) {
 			const a = cols[j], b = cols[j + 1];
 			const q = (S2, p0, p1, q1, q0, nn, uu, hard = true) => { S2.quad(p0, p1, q1, q0, [p0, p1, q1, q0].map((v) => [v[0], v[2]]), uu, nn); if (hard) { solid(c, p0, p1, q1); solid(c, p0, q1, q0); } };
 			if (kerbed) { q(c.kit.get('kerb'), a.g, a.k0, b.k0, b.g, [-a.n[0], 0.05, -a.n[1]], [0, 0]); q(c.kit.get('kerb'), a.k0, a.k1, b.k1, b.k0, UPN, [1, 0]); }
-			q(c.kit.get(walks ? 'concrete' : 'grass'), kerbed ? a.k1 : a.g, a.x, b.x, kerbed ? b.k1 : b.g, UPN, [0, 0]);
+			q(c.kit.get(walks ? 'concrete' : 'grass'), kerbed ? a.k1 : a.g, a.x, b.x, kerbed ? b.k1 : b.g, UPN, walks ? [0, 0] : bed);
 			const turn = dot(sub([b.f[0], b.f[2]], [a.f[0], a.f[2]]), sub([b.g[0], b.g[2]], [a.g[0], a.g[2]]));
-			if (turn > 0) q(c.kit.get(town ? 'concrete' : 'grass'), a.x, a.f, b.f, b.x, UPN, [town ? 0.4 : 0, 0]);
+			if (turn > 0) q(c.kit.get(town ? 'concrete' : 'grass'), a.x, a.f, b.f, b.x, UPN, town ? [0.4, 0] : bed);
 		}
 	}
 	put_by(n.id + 1, 500);
@@ -1110,7 +1136,7 @@ function alleyThings(e) {
 		ps.push([p, y, f(s, 1), lit]);
 	}
 	if (ps.length) chains.push({ e, ps });
-	for (const side of [1, -1]) for (let s = a + 5; s < b; s += R.range(9, 26)) { const p = spot(s, side, 0.7); if (!ps.some((q) => dist(q[0], p) < 1.5)) put('bin', p, roadY(p), f(s, side)); }
+	for (const side of [1, -1]) for (let s = a + 5; s < b; s += R.range(9, 26)) { const p = spot(s, side, 0.7); if (!ps.some((q) => dist(q[0], p) < 1.5)) put(LOOK.alley[0], p, roadY(p), f(s, side), 1, ...LOOK.alley.slice(1)); }
 }
 for (const e of net.edges) {
 	if (e.cls === 'ramp' || e.cls === 'alley') { if (e.cls === 'alley') alleyThings(e); continue; }
@@ -1122,7 +1148,7 @@ for (const e of net.edges) {
 	const topY = (p) => roadY(p) + (e.rural ? 0 : KERB);
 	if (town) {
 		for (const side of [1, -1]) for (let s = a + (side > 0 ? 2 : 14); s < b; s += 26) if (clear(spot(s, side, 0.6), 2.5)) { put('light_acorn', spot(s, side, 0.6), topY(spot(s, side, 0.6)), facing(s, side)); lamps.push({ t: 'acorn', p: spot(s, side, 0.6), y: topY(spot(s, side, 0.6)), f: facing(s, side), e: e.id, reach: 0, up: 3.5 }); }
-		for (const side of [1, -1]) for (let s = a + 9; s < b; s += 21) if (e.sec.walk >= 3 && R() < 0.6 && clear(spot(s, side, 0.8), 3)) tree(spot(s, side, 0.85), ['tree_maple_a', 'tree_maple_b'], topY(spot(s, side, 0.8)));
+		for (const side of [1, -1]) for (let s = a + 9; s < b; s += 21) if (e.sec.walk >= 3 && R() < 0.6 && clear(spot(s, side, 0.8), 3)) tree(spot(s, side, 0.85), trees.town, topY(spot(s, side, 0.8)));
 		if (R() < 0.5 && b > a + 8) put('bin', spot(a + 3, 1, 0.7), topY(spot(a + 3, 1, 0.7)), facing(a, 1));
 		if (R() < 0.4 && b > a + 16) put('bench', spot(a + 12, -1, 1.4), topY(spot(a + 12, -1, 1.4)), mul(facing(a, -1), 1));
 	} else if (e.cls === 'major' && !e.rural) {
@@ -1147,7 +1173,8 @@ for (const e of net.edges) {
 		}
 		if (ps.length) chains.push({ e, ps });
 	}
-	if (!e.rural && !town && e.sec.verge > 0.9) for (const side of [1, -1]) for (let s = a + 12; s < b - 4; s += R.range(16, 34)) if (free(s, side, 2.5) && R() < (D === 'suburb' ? 0.4 : 0.3)) { const p = spot(s, side, e.sec.verge / 2 + 0.15); if (clear(p, 6) && !(chunkAt(p).poles || []).some((q) => dist(q, p) < 5)) tree(p, trees.street, topY(p)); }
+	if (LOOK.avenue) { if (!e.rural && !town) LOOK.avenue(lend, e, a, b, { spot, free, clear, topY }); }
+	else if (!e.rural && !town && e.sec.verge > 0.9) for (const side of [1, -1]) for (let s = a + 12; s < b - 4; s += R.range(16, 34)) if (free(s, side, 2.5) && R() < (D === 'suburb' ? 0.4 : 0.3)) { const p = spot(s, side, e.sec.verge / 2 + 0.15); if (clear(p, 6) && !(chunkAt(p).poles || []).some((q) => dist(q, p) < 5)) tree(p, trees.street, topY(p)); }
 	if (!e.rural && R() < 0.35 && b > a) { const s = lerp(a, b, 0.5), side = R() < 0.5 ? 1 : -1; if (free(s, side, 1) && !transit?.zone(e, s - 1, s + 1, side > 0 ? 0 : 1)) { put('hydrant', spot(s, side, 0.75), topY(spot(s, side, 0.75)), facing(s, side)); hydrants.push({ e, s, side, p: spot(s, side, 0.75), y: topY(spot(s, side, 0.75)), f: facing(s, side) }); } }
 	if (!e.rural) for (const [s, side] of [[a - 0.5, 1], [b + 0.5, -1]]) if (s > e.st[0].s && s < e.st[e.st.length - 1].s) { const o = side * (width(e, s, side) - 0.36), q = onRoad(e, s, o); put('basin', [q[0], q[2]], q[1], facing(s, side)); }
 	if (R() < 0.55 && e.len > 50) { const s = lerp(a, b, R()), q = onRoad(e, clamp(s, e.st[0].s, e.st[e.st.length - 1].s), R.range(-0.4, 0.4) * e.sec.w + e.sec.w / 2); put('manhole', [q[0], q[2]], q[1], [1, 0]); manholes.push({ e, s: clamp(s, e.st[0].s, e.st[e.st.length - 1].s), q }); }
@@ -1264,6 +1291,7 @@ put_by();
 for (let j = 0; j < NC * 20; j++) for (let i = 0; i < NC * 20; i++) {
 	const x = -HALF + (i + 0.5) * 10 + (hash2(i, j, 1) - 0.5) * 8, z = -HALF + (j + 0.5) * 10 + (hash2(i, j, 2) - 0.5) * 8;
 	const D = districtAt([x, z]), wood = noise(x / 210, z / 210, 33);
+	if (LOOK.wild) { LOOK.wild(lend, [x, z], i, j, landAt([x, z])); continue; }
 	const p = MAP.trees !== undefined ? MAP.trees : D === 'rural' ? (wood > 0.3 ? 0.62 : 0.03) : D === 'suburb' ? (wood > 0.45 ? 0.5 : 0.1) : ['retail', 'office', 'industrial'].includes(D) ? (wood > 0.56 ? 0.4 : 0.02) : D === 'urban' ? 0.09 : 0.015;
 	if (hash2(i, j, 3) < p && lot([x, z], [1, 0], 1.6, 1.6)) tree([x, z], trees.wood);
 }
@@ -1275,9 +1303,8 @@ function ground(c) {
 	const x0 = c.i * CHUNK - HALF, z0 = c.j * CHUNK - HALF, S = c.kit.get('ground'), F = c.far.get('ground');
 	const n = CHUNK / STEP, ids = [];
 	const nrm = (x, z) => { const h = 5, a = landY(x - h, z), b = landY(x + h, z), p = landY(x, z - h), q = landY(x, z + h); return norm3([a - b, 2 * h, p - q]); };
-	const wood = (x, z) => { const D = districtAt([x, z]); return D === 'rural' ? smooth(0.26, 0.36, noise(x / 210, z / 210, 33)) : D === 'suburb' ? smooth(0.42, 0.5, noise(x / 210, z / 210, 33)) * 0.8 : 0; };
-	const town = (x, z) => { const D = districtAt([x, z]); return D === 'downtown' ? 1 : D === 'mill' ? 0.7 : 0; };
-	for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = x0 + a * STEP, z = z0 + b * STEP; ids.push(S.vert([x, landY(x, z), z], nrm(x, z), [x, z], [wood(x, z), town(x, z)])); }
+	const soil = (x, z) => LOOK.soil([x, z], districtAt([x, z]), landAt([x, z]), lend);
+	for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const x = x0 + a * STEP, z = z0 + b * STEP; ids.push(S.vert([x, landY(x, z), z], nrm(x, z), [x, z], soil(x, z))); }
 	for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
 		const k = b * (n + 1) + a, q = [k, k + 1, k + n + 2, k + n + 1].map((v) => ids[v]);
 		S.tri(q[0], q[1], q[2]); S.tri(q[0], q[2], q[3]);
@@ -1286,7 +1313,7 @@ function ground(c) {
 	}
 	// The distance: a coarser grid, sunk a little so near ground always covers it.
 	const m = 8, fi = [];
-	for (let b = 0; b <= m; b++) for (let a = 0; a <= m; a++) { const x = x0 + a * CHUNK / m, z = z0 + b * CHUNK / m, r = Math.max(landY(x, z), Math.abs(landY(x, z) - roadY([x, z])) < 0.6 ? roadY([x, z]) - 0.1 : -99); fi.push(F.vert([x, r, z], nrm(x, z), [x, z], [wood(x, z), town(x, z)])); }
+	for (let b = 0; b <= m; b++) for (let a = 0; a <= m; a++) { const x = x0 + a * CHUNK / m, z = z0 + b * CHUNK / m, r = Math.max(landY(x, z), Math.abs(landY(x, z) - roadY([x, z])) < 0.6 ? roadY([x, z]) - 0.1 : -99); fi.push(F.vert([x, r, z], nrm(x, z), [x, z], soil(x, z))); }
 	for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) { const k = b * (m + 1) + a; F.tri(fi[k], fi[k + 1], fi[k + m + 2]); F.tri(fi[k], fi[k + m + 2], fi[k + m + 1]); }
 	if (wet(c)) for (const kit of [c.kit, c.far]) kit.get('water').quad([x0, WATER, z0], [x0 + CHUNK, WATER, z0], [x0 + CHUNK, WATER, z0 + CHUNK], [x0, WATER, z0 + CHUNK], null, [0, 0], UPN);
 	// Far trees are lumps: enough of them to keep the woods full.
@@ -1295,6 +1322,7 @@ function ground(c) {
 	const L = c.far.get('canopy'), step = Math.max(1, Math.round(T.length / 70));
 	for (let k = 0; k < T.length; k += step) {
 		const [x, z, y, s] = T[k], g = Math.min(1.7, Math.sqrt(step)), w = 3.4 * s * g, h = 10.5 * s, sh = 0.7 + hash2(k, c.i, c.j) * 0.5;
+		if (LOOK.far) { LOOK.far(L, T[k], k, g, sh); continue; }
 		const top = L.vert([x, y + h * 1.03, z], [0, 1, 0], [sh, 0]), bot = L.vert([x, y + h * 0.16, z], [0, -1, 0], [sh * 0.6, 0]);
 		const ring = [0, 1, 2, 3, 4].map((q) => { const a = q * 1.2566 + k; return L.vert([x + Math.cos(a) * w, y + h * 0.58, z + Math.sin(a) * w], [Math.cos(a) * 0.9, 0.4, Math.sin(a) * 0.9], [sh, 0]); });
 		for (let q = 0; q < 5; q++) { L.tri(top, ring[q], ring[(q + 1) % 5]); L.tri(bot, ring[(q + 1) % 5], ring[q]); }
@@ -1313,6 +1341,12 @@ log('ground and woods');
 const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, chunkAt, isBridge, hydrants, manholes, KERB, HALF, log, MAP, spot: byWalk });
 const purple = layPurple({ MAP, net, pipes: water.pipes, width, onRoad, isBridge, spot: byWalk, put, log, solid: (p, y, w, h, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, w, Math.atan2(-f[0], -f[1])) });
 if (purple) water.purple = purple;
+
+// Everything that was put up has to be this style's, or belong anywhere.
+const models = new Set();
+for (const c of chunks.values()) for (const k of Object.keys(c.inst)) models.add(k);
+const wrong = strays(LOOK, models, new Set(buildings.map((b) => b.style)), new Set([...Object.keys(prefabs(LOOK.prefabs, MAP)), ...CARS.map((k) => `car_${k}`)]));
+if (wrong.length) throw new Error(`the style ${LOOK.id}: ${wrong.join(', ')}`);
 
 // ================================================================ write it all
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -1349,7 +1383,8 @@ spill.close();
 save(path.join(OUT, 'far.bin'), Buffer.concat(farParts));
 const pf = {}, pfParts = [];
 let pfOff = 0;
-for (const [name, s] of Object.entries(prefabs(MAP))) { const b = await pack({ surfaces: s }); pf[name] = [pfOff, b.length]; pfOff += b.length; pfParts.push(b); }
+const past = LOOK.backdrop?.({ HALF, landY, seed, ridge: MAP.ridge, sea: MAP.sea });
+for (const [name, s] of Object.entries({ ...prefabs(LOOK.prefabs, MAP), ...(past ? { backdrop: past } : {}) })) { const b = await pack({ surfaces: s }); pf[name] = [pfOff, b.length]; pfOff += b.length; pfParts.push(b); }
 save(path.join(OUT, 'prefabs.bin'), Buffer.concat(pfParts));
 
 const flat = (pts, y) => pts.flatMap((p) => [r2(p[0]), r2(y(p)), r2(p[1])]);
@@ -1381,10 +1416,10 @@ if (seen) writeRadio(OUT, MAP, seen);
 if (seen && MAP.cell) writeCell(OUT, MAP, seen);
 if (transit) buses.write(OUT, transitCtx, transit);
 // The map the phone shows.
-const M = 2048, img = new Uint8Array(M * M * 3), mk = M / (HALF * 2);
+const M = 2048, img = new Uint8Array(M * M * 3), mk = M / (HALF * 2), tint = LOOK.overview;
 for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
 	const x = i / mk - HALF, z = j / mk - HALF, h = roadY([x, z]) - roadY([x - 12, z - 12]), D = districtAt([x, z]), w = Math.abs(x - riverX(z)) < RIVER_HALF, wd = noise(x / 210, z / 210, 33);
-	const c = w ? [92, 128, 158] : D === 'downtown' || D === 'mill' ? [205, 198, 188] : D === 'rural' ? (wd > 0.3 ? [150, 173, 140] : [186, 199, 165]) : D === 'suburb' ? [204, 212, 190] : [208, 206, 198];
+	const c = w ? [92, 128, 158] : D === 'downtown' || D === 'mill' ? tint.town : D === 'rural' ? (wd > 0.3 ? tint.wood : tint.field) : D === 'suburb' ? tint.suburb : tint.rest;
 	for (let k = 0; k < 3; k++) img[(j * M + i) * 3 + k] = clamp(c[k] + (w ? 0 : h * 9), 0, 255);
 }
 const stroke = (p, w, c) => { const r = Math.max(0.5, w * mk / 2), X = (p[0] + HALF) * mk, Y = (p[1] + HALF) * mk; for (let j = Math.floor(Y - r); j <= Y + r; j++) for (let i = Math.floor(X - r); i <= X + r; i++) if (i >= 0 && j >= 0 && i < M && j < M && Math.hypot(i - X, j - Y) <= r + 0.3) img.set(c, (j * M + i) * 3); };

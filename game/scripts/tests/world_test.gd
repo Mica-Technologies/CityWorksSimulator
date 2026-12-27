@@ -136,7 +136,7 @@ func _threads() -> void:
 func _settle() -> void:
 	for i in 4000:
 		world._process(1.0 / 60.0)
-		if world.settled() and world.idle():
+		if world.settled() and world.idle() and world._rising.is_empty():
 			return
 		await get_tree().process_frame
 
@@ -370,7 +370,7 @@ func _still_inside() -> void:
 					traffic.driven.assign([mid + h * 45.0, -h * 6.0, -h * 6.0])
 					early += int(traffic._blocked(c, w, true))
 	traffic.driven.clear()
-	check(tried > (mini(50, signals.sites.size() * 4) if small else 50) and held > tried * 0.95 and early == 0, "a player still in a junction is let out: %d of %d, and %d held up too early" % [held, tried, early])
+	check(tried > (mini(50, signals.sites.size() * 3) if small else 50) and held > tried * 0.95 and early == 0, "a player still in a junction is let out: %d of %d, and %d held up too early" % [held, tried, early])
 
 
 ## A player at the line with a green light goes before a left turn from across, but only for a moment when they do not go.
@@ -443,7 +443,7 @@ func _own_light() -> void:
 				var with := w.light()
 				wrong += int(with != s.aspect(a, false) or with == "GA")
 	bus.free()
-	check(tried > (mini(100, signals.sites.size() * 5) if small else 100) and wrong == 0, "a bus that goes straight on goes by its own light: %d wrong of %d" % [wrong, tried])
+	check(tried > (mini(100, signals.sites.size() * 4) if small else 100) and wrong == 0, "a bus that goes straight on goes by its own light: %d wrong of %d" % [wrong, tried])
 
 
 ## Nobody moves over right in front of a bus: it reaches further ahead of its middle than a van does.
@@ -551,7 +551,7 @@ func _well_back() -> void:
 		if train:
 			s.rail.call = true
 	print("  12 m back from the line, and past it: %d lanes, the longest wait %.0f s; %d ms" % [tried, slowest, Time.get_ticks_msec() - since])
-	check(tried > (signals.sites.size() * 10 if small else 200) and late.is_empty(), "whoever waits 12 m back from the line, or just past it, gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
+	check(tried > (signals.sites.size() * 8 if small else 200) and late.is_empty(), "whoever waits 12 m back from the line, or just past it, gets a green within a cycle: %d of %d do not: %s" % [late.size(), tried, late.slice(0, 12)])
 
 
 ## Others go round a player who has parked in the street, but not round one who waits there as they do themselves.

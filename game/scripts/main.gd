@@ -28,6 +28,15 @@ func _ready() -> void:
 	if GameState.args.has("gear"):
 		add_child(load("res://scripts/tests/gear_shots.gd").new())
 		return
+	if GameState.args.has("smoke") and GameState.args.has("pack"):
+		# The check of a map that is a download of its own: tools/smoke.mjs --pack.
+		Maps.home = GameState.args.own
+		var why := MapPacks.install(GameState.args.pack, func(_far: float) -> bool: return true)
+		if why != "":
+			print("The pack was refused: ", why)
+			get_tree().quit(1)
+			return
+		GameState.map_id = MapPacks.look(GameState.args.pack).id
 	map = Maps.find(GameState.map_id)
 	if map.is_empty():
 		push_error("No maps found. Build one with: node tools/world/build.mjs")
@@ -102,3 +111,4 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	Human.settle()
+	Plain.settle()

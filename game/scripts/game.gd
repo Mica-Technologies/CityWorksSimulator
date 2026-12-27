@@ -781,7 +781,7 @@ func _process(delta: float) -> void:
 	_weather_t -= delta
 	if _weather_t < 0.0 and (Party.host or not Party.on):
 		_weather_t = randf_range(1500.0, 5000.0)
-		main.sky.weather = [0, 0, 0, 1, 1, 2, 2, 3][randi() % 8]
+		main.sky.weather = Scenery.roll()
 		if main.sky.weather == SkyDome.STORM and not jobs.practice and jobs.done_count >= 3 and jobs.active.is_empty() and not GameState.automated:
 			storms.start(p)
 	if not jobs.active.is_empty() and jobs.active.kind == "splice" and main.sky.weather < 2:
