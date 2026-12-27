@@ -16,13 +16,46 @@ var _clips := {}                    # voice -> text -> [bank, from, size, second
 ## Opens the phrases that every map shares, and the street names of this one. A map without any has "" for a voice: then
 ## the dispatcher leaves the places out.
 func open(voice: String) -> bool:
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("phrases.json")))
-	if not d is Dictionary:
+	phrases = read()
+	if phrases.is_empty():
 		push_warning("The dispatcher has no phrases.")
 		return false
-	phrases = d
 	places = voice != ""
 	return _bank("general") and (voice == "" or _bank(voice))
+
+
+## What can be said, with the units of the map that is played.
+static func read() -> Dictionary:
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR.path_join("phrases.json")))
+	if not d is Dictionary:
+		return {}
+	man(d, Maps.units())
+	return d
+
+
+## The units of a map in the place of the first one's. A unit the phrases know keeps its voice, the others take turns with
+## theirs. tools/voice/build.mjs does the same.
+static func man(p: Dictionary, units: Dictionary) -> void:
+	var of := {}                    # Engine: ["Engine 1", "Engine 2"]
+	for u: String in units:
+		of.get_or_add(u.get_slice(" ", 0), []).append(u)
+	for c: String in p.channels:
+		var was: Dictionary = p.channels[c].units
+		var words := {}
+		for u: String in was:
+			words[u.get_slice(" ", 0)] = true
+		var mine := {}
+		for k: String in words:
+			for u: String in of.get(k, []):
+				mine[u] = was.get(u, was.values()[mine.size() % was.size()])
+		p.channels[c].units = mine
+	var pairs: Array = p.lists.company
+	if not pairs.all(func(t: String) -> bool: return Array(t.split(", ")).all(func(u: String) -> bool: return units.has(u))):
+		var ladders: Array = of.get("Ladder", [])
+		pairs = range(of.Engine.size()).map(func(i: int) -> String: return of.Engine[i] + (", " + ladders[i % ladders.size()] if not ladders.is_empty() else ""))
+	p.lists.company = pairs
+	p.lists.signal_unit = ["Signal shop"] + of.Signal
+	p.lists.line_unit = of.Line
 
 
 func _bank(id: String) -> bool:

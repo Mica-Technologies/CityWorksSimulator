@@ -26,7 +26,7 @@ const SIGNAL_CALLS := {
 	"button_dead": "button", "police_off": "dark", "ls_short": "flash", "controller_dead": "flash", "supply": "flash", "button_stuck": "walk",
 	"clock": "timing", "yellow": "yellow", "ped": "ped", "turned": "turned", "det_card": "no_green", "loop": "long_green", "split": "arrow",
 	"surge": "dark", "evp_dead": "evp", "evp_stuck": "long_green", "rail_stuck": "no_green", "rail_short": "rail", "monitor": "flash",
-	"contactor": "flash", "splice": "flash", "ground": "dark", "pole": "pole", "flasher": "lamp", "walk_led": "lamp",
+	"contactor": "flash", "splice": "flash", "ground": "dark", "pole": "pole", "flasher": "lamp", "walk_led": "lamp", "relay_flash": "lamp", "relay_open": "flash", "supply_weak": "flash",
 	"cam_dirty": "long_green", "cam_dead": "long_green", "radar_dead": "long_green", "cam_aim": "no_green", "zones": "no_green",
 	"radar_aim": "no_green", "puck_flat": "one_lane", "fish_dead": "all_long", "puck_hub": "all_long", "bike_min": "timing", "bbs": "service",
 }
@@ -214,7 +214,9 @@ func signal_call(kind: String, place: String, unit := "Signal shop", answers := 
 
 
 ## A signal crew has finished, and the signal really runs.
-func signal_done(place: String, unit := "Signal 1") -> void:
+func signal_done(place: String, unit := "") -> void:
+	if unit == "":
+		unit = Maps.yours("Signal")
 	var x := _exchange("City works", ROUTINE)
 	_say(x, unit, [talk.crew("City works", unit, "fixed")])
 	_say(x, "", [talk.desk("City works", "copy_clear", {"unit": unit})] + _time(), 0.8)
@@ -454,7 +456,7 @@ func _chat(c: String) -> void:
 	var it: Array = can[_rng.randi() % can.size()]
 	_told[c + it[0]] = _clock
 	var x := _exchange(c, CHAT)
-	var some := units(c).filter(func(u: String) -> bool: return u != "Signal 1")    # that one is the player
+	var some := units(c).filter(func(u: String) -> bool: return u != Maps.yours("Signal"))    # that one is the player
 	var unit: String = some[_rng.randi() % some.size()]
 	match it[0]:
 		"check":

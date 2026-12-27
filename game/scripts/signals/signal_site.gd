@@ -368,8 +368,9 @@ func aspect(ap: Dictionary, left := false) -> String:
 	if cab.mode == Cabinet.DARK:
 		return ""
 	if cab.mode == Cabinet.FLASH or ctl.state == Controller.FLASHING:
-		var c := cab.flash_prog[lp if lp > 0 and ap.left != "doghouse" else ph]
-		if cab.flasher.bad.has("1") and cab.flasher.bad.has("2") or not cab.flasher.in:
+		var ch: int = lp if lp > 0 and ap.left != "doghouse" else ph
+		var c := cab.flash_prog[ch]
+		if cab.mode == Cabinet.FLASH and c > 0 and not cab.flashes(ch):
 			return ""
 		return "FYB" if c == 2 else "FR"
 	if ap.get("stem", "") == "arrows":

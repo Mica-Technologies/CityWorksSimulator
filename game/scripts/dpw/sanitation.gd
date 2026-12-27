@@ -57,7 +57,7 @@ func _init() -> void:
 	company = "City Sanitation"
 	blurb = "Garbage trucks, carts, sofas, and a packer that crushes it all."
 	pitch = "You drive a garbage truck for the city. Pick one of four at the yard, work your route, load what can go in and tag what can't, run the packer, and tip the load at the transfer station. It breaks down like any machine, and then you fix it."
-	home = "dpw"
+	home = Maps.at("dpw")
 	levels = ["Helper", "Loader", "Driver", "Senior driver", "Route foreman"]
 	parts = PARTS
 	tools = ["Hands", "Soap bottle", "Gauge"]
@@ -427,9 +427,8 @@ func _part_load() -> void:
 
 # ---------------------------------------------------------------- a job half done
 
-## A load that burns starts over: fire engine, flames and all are not put back halfway.
 func pack_job() -> Dictionary:
-	if active.info.has("fire") and not active.info.has("fire_out") or active.has("closing"):
+	if active.has("closing"):
 		return {}
 	var k := truck.packer
 	var d := _as_it_stands()
@@ -441,6 +440,7 @@ func pack_job() -> Dictionary:
 	d.hopper = k.hopper.map(func(i: Dictionary) -> Array: return [i.kind, i.get("seed", 0), i.kg, i.need, i.s])
 	d.repair = repair.kept()
 	d.strain = TrashHands.of(game.player).strain
+	d.pile = truck.pile_kept()
 	if route:
 		d.route = route.kept()
 	if station:
@@ -475,8 +475,14 @@ func unpack_job(d: Dictionary) -> bool:
 	TrashHands.of(game.player).strain = d.strain
 	if station and d.has("scale"):
 		Unfinished.set_props(station, d.scale)
+	truck.put_pile(d.get("pile", []))
 	# Last, for the loading was not done twice.
-	return super(d)
+	if not super(d):
+		return false
+	# The fire engine that was called sets out again.
+	if active.info.get("burning", false) and active.info.has("called"):
+		active.info.sent = game.fire.to_address(active.info.get("dump", truck.global_position))
+	return true
 
 
 func scenery() -> Array:
@@ -598,7 +604,7 @@ func call_911() -> void:
 	active.info.called = minutes
 	var at: Vector3 = active.info.get("dump", truck.global_position)
 	active.info.sent = game.fire.to_address(at)
-	GameState.toast.emit("Engine 4 is on its way. Get the truck well clear of the pile.", "good")
+	GameState.toast.emit(Maps.yours("Engine") + " is on its way. Get the truck well clear of the pile.", "good")
 
 
 func _ticket(t: Dictionary) -> void:

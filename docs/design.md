@@ -78,7 +78,12 @@ reached the stop line. It holds a green and never calls for one, as NTCIP 1202 h
 
 **What fails in flash.** Flash goes round the load switches: the flasher feeds red or yellow over the same field wires. So a
 green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
-a dead flasher shows only in flash.
+a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of
+both at once (RED FAIL on a pair), burned on its flash side the pair is dark only in flash, and pulled out it does both.
+
+**A tired supply** (`supply.bad.tired`) sags while the signal runs and recovers in flash. The monitor trips under 20 V and lets
+go over 22 V, so it goes in and out of flash with nobody touching it, and only the monitor's stored faults and a patient meter
+show why. The meter also reads a load switch's inputs, where near 0 V is a call, and the controller voltage monitor's line.
 
 **A call that is done** is one with the fault mended and nothing harmful left behind. `Jobs.left_wrong()` looks at the
 controller once the fault itself is gone: timing under the minimums, a phase on OMIT, or a mode that ignores the day plan.
@@ -152,11 +157,15 @@ in a socket, so the bench shows what the street did.
 **Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
 place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
 up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
+`VERSION` counts the format and goes up when an older game could not read a new save, or a new game an old one as it is;
+a key that is only added needs neither. `by` beside it is the version of the game that wrote the save, which the front page
+names when it refuses one. When calls can't be brought back, because the city was built anew or a call no longer exists,
+the player is told once they are back at work (`Keeper.CHANGED`, `Keeper.LOST`).
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got in every trade. A few things nobody can put back start the call over, such as a building or a
-car that burns, or a load that is on fire.
+is saved as far as it has got in every trade, and the dispatcher's board with every open call on it
+(`DispatchBoard.resume`). Only a crash whose cars are still sliding starts the call over.
 In a company, whoever keeps the books of a trade goes on with their call, on any computer: the host has the save. A call that
 a helper leaves goes back on the keeper's list and starts over (`Keeper.back_on_list`), and so does the keeper's own when
 they leave and a helper takes the books over (`Keeper.take_over`). The
