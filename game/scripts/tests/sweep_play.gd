@@ -72,6 +72,14 @@ func sweep_water() -> void:
 	t.ok(not y.water, "an empty tank sprays nothing")
 	t.ok(c.people().size() == 1 and c.actions(c.active).any(func(a: Array) -> bool: return a[0] == "Call for a hydrant"), "it can be asked for on the phone and on the job page")
 	c.people()[0][2].call()
+	var by: Array = c.hydrant.stand()
+	var kerb := 9.0
+	for q: Vector2 in [Vector2(1.15, -4.55), Vector2(1.15, 0.0), Vector2(1.15, 3.35)]:
+		var at: Vector3 = by[0] + (by[1] as Vector3).cross(Vector3.UP).normalized() * q.x - by[1] * q.y
+		var o := c.hydrant._place(int(c.active.info.hydrant))
+		var b := TrashRoute.beside(c.work.open().net.edges[o[0]], Vector2(at.x, at.z))
+		kerb = minf(kerb, DirtField.curb_of(c.work.field.index, o[0], o[1], b[0]) - absf(b[1]))
+	t.ok(kerb > 0.2, "at the hydrant no corner of the truck comes over the curb: %.2f m to spare" % kerb)
 	t.ok(c.hydrant.step() == "called" and c.todo()[0] == "hydrant" and c.spot(c.active).name == c.hydrant.street(), "a crew is on the way to %s" % c.hydrant.street())
 	t.ok(not c.hydrant.call_(), "and is asked for once")
 	var i := c.hydrant.info()
@@ -150,6 +158,9 @@ func sweep_rain() -> void:
 	c.fill()
 	t.ok(c.open.size() == 3 and ids.call().all(func(k: String) -> bool: return k in SweepCrew.DRY) and c.notice() == "", "a dry day has routes and the like: %s" % [ids.call()])
 	t.ok(SweepDays.sweeping(game) and SweepDays.today(game).size() > 20, "%d curbs are due" % SweepDays.today(game).size())
+	var said := [0]
+	var count := func(text: String, _k := "") -> void: said[0] += int(text.begins_with("Sweeping is off"))
+	GameState.toast.connect(count)
 	for w: int in [SkyDome.RAIN, SkyDome.STORM]:
 		sky.weather = w
 		c._off_t = 0.0
@@ -160,6 +171,8 @@ func sweep_rain() -> void:
 	game.windows.show_("tablet")
 	await t.frames(6)
 	t.ok(game.windows.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return c.notice() in l.text), "on the page")
+	GameState.toast.disconnect(count)
+	t.ok(said[0] == 1 and not game.hud._toasts.get_children().any(func(q: Node) -> bool: return (q.get_child(0) as Label).text.begins_with("Sweeping is ")), "it is said once, although the rain turns into a storm, and doesn't lie over the page: %d" % said[0])
 	await pic("sw_rain_jobs")
 	game.windows.close()
 	# In snow there is only the yard. The forecast brings it, with nobody plowing.
@@ -1169,7 +1182,10 @@ func sweep_look() -> void:
 		else:
 			print("    from far away: %d triangles" % some)
 	print("  the sweeper: %d meshes, %d triangles near by" % [n, tris])
-	var eye := func(name_: String, from: Vector3, to: Vector3, fov := 42.0) -> void: await view("sw_look_" + name_, y.to_global(from), y.to_global(to), fov)
+	var eye := func(name_: String, from: Vector3, to: Vector3, fov := 42.0) -> void:
+		# Nobody drives up between the camera and the truck.
+		c._make_room(y.global_position)
+		await view("sw_look_" + name_, y.to_global(from), y.to_global(to), fov)
 	await eye.call("front", Vector3(3.6, 1.9, -8.6), Vector3(0, 1.35, -2.6))
 	await eye.call("left", Vector3(-9.6, 1.9, -0.6), Vector3(0, 1.45, -0.4))
 	await eye.call("right", Vector3(9.6, 2.2, -0.6), Vector3(0, 1.45, -0.4))
@@ -1198,7 +1214,7 @@ func sweep_look() -> void:
 	await wait(4.5)
 	await eye.call("tip", Vector3(5.6, 2.6, 7.4), Vector3(0, 2.0, 1.4), 50.0)
 	await wait(1.5)
-	await eye.call("tip_side", Vector3(9.0, 2.4, 1.0), Vector3(0, 2.0, 0.6), 50.0)
+	await eye.call("tip_side", Vector3(8.2, 3.0, 2.4), Vector3(0, 2.0, 0.6), 50.0)
 	y.tip = false
 	await wait(7.0)
 	await eye.call("far", Vector3(0.4, 3.0, -72.0), Vector3(0, 1.4, 0.0), 10.0)
