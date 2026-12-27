@@ -24,7 +24,7 @@ const RAM_A := Vector3(0.42, 0.62, 0.42)
 const RAM_B := Vector3(0.42, 0.82, -0.12)
 ## Where the driver has everything.
 const SEAT := {"eye": Vector3(0, 1.56, -0.78), "rim": Vector3(0, 1.045, -1.22), "box": Vector3(0.40, 0.94, -0.92), "screen": Vector3(0.40, 1.18, -1.36), "side": 0.0, "front": -1.62, "belt": 1.12, "w": W, "dash": Vector3(0, 1.043, -1.3735)}
-static var _c := {}
+static var _c: Dictionary = Vehicles.also({})
 
 
 static func _keep(key: String, make: Callable) -> ArrayMesh:
