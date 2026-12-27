@@ -5,6 +5,7 @@ extends RefCounted
 
 const OFTEN := 0.25                  # seconds between two looks at which lane that is
 const WIDE := 4.0                    # metres from the middle of a lane that still count as in it
+const IN := 1.6                      # and that leave no doubt about it
 
 static var sounding := ""            # what this player drives with its siren on just now, "" for nothing: the others hear of it
 
@@ -12,6 +13,7 @@ var flag := Traffic.Car.new()
 var own := true                      # this player's, not another's whose streets are run from here
 var _t := 0.0
 var _on := false
+var _far := 0.0
 
 
 func _init(kind := "police", length := 4.7) -> void:
@@ -36,17 +38,13 @@ func step(delta: float, on: bool, t: Traffic, at: Transform3D, speed: float) -> 
 	flag.pos = at.origin
 	flag.dir = -at.basis.z
 	flag.v = speed
-	var best := WIDE
-	flag.lane = -1
-	for q: Array in t._near:
-		var l := t.lane(q[0])
-		for i in l.pts.size() - 1:
-			var p := Geometry3D.get_closest_point_to_segment(at.origin, l.pts[i], l.pts[i + 1])
-			var far := Vector2(p.x - at.origin.x, p.z - at.origin.z).length()
-			if far < best and (l.pts[i + 1] - l.pts[i]).normalized().dot(flag.dir) > 0.65:
-				best = far
-				flag.lane = l.id
-				flag.s = l.cum[i] + l.pts[i].distance_to(p)
+	# Most often it is the lane of the last look, and then the others need no look at all.
+	if flag.lane < 0 or not _fits(t.lane(flag.lane), at.origin, IN):
+		flag.lane = -1
+		var best := WIDE
+		for q: Array in t._near:
+			if _fits(t.lane(q[0]), at.origin, best):
+				best = _far
 	if flag.lane < 0:
 		t.beacons.erase(flag)
 	elif flag not in t.beacons:
@@ -60,3 +58,18 @@ func off(t: Traffic) -> void:
 	_on = false
 	if t:
 		t.beacons.erase(flag)
+
+
+## Puts the flag in this lane when it runs the same way less than `than` metres off.
+func _fits(l: Traffic.Lane, at: Vector3, than: float) -> bool:
+	var found := false
+	for i in l.pts.size() - 1:
+		var p := Geometry3D.get_closest_point_to_segment(at, l.pts[i], l.pts[i + 1])
+		var far := Vector2(p.x - at.x, p.z - at.z).length()
+		if far < than and (l.pts[i + 1] - l.pts[i]).normalized().dot(flag.dir) > 0.65:
+			than = far
+			_far = far
+			flag.lane = l.id
+			flag.s = l.cum[i] + l.pts[i].distance_to(p)
+			found = true
+	return found

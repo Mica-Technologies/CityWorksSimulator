@@ -17,6 +17,13 @@ Nothing new to do in this one: it fixes trouble found in the first.
   and nudge a bus on from its stop
 - Drivers no longer pull out around a stopped vehicle at a corner while somebody is coming the other way. They used to meet
   nose to nose and wait for each other for good
+- **Police traffic detail:** drivers pull over for your siren now, as they do for the engine and the ambulance. If the cars
+  were towed before you had done everything at a crash, you can still finish the call. It only costs you marks. The road work
+  detail can be finished in somebody else's city, and the crash report works out how fast each car was going at least
+- **Paramedic:** dark signals on the way no longer cost you marks, the walk-through stops heavy bleeding before it asks any
+  questions, and it tells you how to put back a stretcher you didn't need
+- **Firefighter:** you can flush a hydrant before the hose goes on, so you find out right away if it's dead. You don't lose
+  marks for tank water when the sprinklers put the fire out or there's no hydrant that works
 - **Police traffic detail:** the ring where a skid began could lie over the curb or against a wall, where the measuring wheel
   couldn't get at it, and the call couldn't be finished. It's down the car's own lane now. Tire marks no longer have pieces
   missing when the game runs slowly
