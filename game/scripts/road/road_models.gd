@@ -36,7 +36,8 @@ static func lamp_mat(group: String) -> StandardMaterial3D:
 
 ## Puts them on a truck, whose materials by group are `mats`. `head`: the group its headlamps go by, for one that drives
 ## by other lamps.
-static func light_up(on: Node3D, mats: Dictionary, head := "head") -> void:
+static func light_up(on: Node3D, mats: Dictionary, head := "head") -> Dictionary:
+	var out := {}
 	for group: String in cab_lamps():
 		var k := head if group == "head" else group
 		if not mats.has(k):
@@ -46,6 +47,87 @@ static func light_up(on: Node3D, mats: Dictionary, head := "head") -> void:
 		mi.material_override = mats[k]
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		on.add_child(mi)
+		out[k] = mi
+	return out
+
+
+## The lamps on the body of a road truck, one mesh for all that burn together.
+static func body_lamps() -> Dictionary:
+	if not _c.has("body_lamps"):
+		var by := {}
+		var put := func(group: String, at: Vector3, o: Vector3, r: float) -> void:
+			if not by.has(group):
+				by[group] = Solid.new()
+			(by[group] as Solid).turned(at, o, [Vector2(r, 0.0), Vector2(r * 0.96, 0.012), Vector2(r * 0.6, 0.022), Vector2(0.0, 0.026)], "white", 20)
+		for e: float in [-1.0, 1.0]:
+			put.call("brake", Vector3(e * 1.02, 0.72, 3.10), Vector3.BACK, 0.055)
+			put.call("left" if e < 0.0 else "right", Vector3(e * 0.88, 0.72, 3.10), Vector3.BACK, 0.055)
+			put.call("back", Vector3(e * 0.74, 0.72, 3.10), Vector3.BACK, 0.055)
+			put.call("tail", Vector3(e * 0.60, 0.72, 3.10), Vector3.BACK, 0.055)
+			put.call("amber", Vector3(e * 1.165, 1.02, -0.8), Vector3.RIGHT * e, 0.03)
+			put.call("tail", Vector3(e * 1.165, 1.02, 2.8), Vector3.RIGHT * e, 0.03)
+		by.beacon = Solid.new()
+		for e: float in [-1.0, 1.0]:
+			by.beacon.turned(Vector3(e * 0.95, 2.42, -0.99), Vector3.UP, [Vector2(0.075, 0.0), Vector2(0.075, 0.02), Vector2(0.068, 0.025), Vector2(0.066, 0.12), Vector2(0.045, 0.145), Vector2(0.0, 0.15)], "white", 22)
+		var out := {}
+		for group: String in by:
+			out[group] = (by[group] as Solid).mesh()
+		_c.body_lamps = out
+	return _c.body_lamps
+
+
+## The bulbs of the arrow board, one mesh for all that burn in the same signs: [mesh, those signs, whether at a corner].
+static func bulbs() -> Array:
+	if not _c.has("bulbs"):
+		var by := {}
+		for q: Array in lamps():
+			var corner: bool = absf(q[0].y - 0.53) > 0.3
+			var k := ",".join(q[1]) + ("+" if corner else "")
+			if not by.has(k):
+				by[k] = [Solid.new(), q[1], corner]
+			(by[k][0] as Solid).turned(Vector3(q[0].x, q[0].y, 0), Vector3.BACK, [Vector2(0.062, 0.0), Vector2(0.058, 0.018), Vector2(0.035, 0.030), Vector2(0.0, 0.034)], "white", 18)
+		var out := []
+		for k: String in by:
+			out.append([(by[k][0] as Solid).mesh(), by[k][1], by[k][2]])
+		_c.bulbs = out
+	return _c.bulbs
+
+
+## The whole truck as it looks from far away, under a thousand triangles: "road" or "zone". Its lamps and what hangs
+## behind a zone truck are not in it.
+static func far(kind: String) -> ArrayMesh:
+	var name_ := "far_" + kind
+	if _c.has(name_):
+		return _c[name_]
+	var s := Solid.new()
+	DutyCab.far(s, P.axles[1], 1.0)
+	var w := 1.16
+	s.span(Vector3(-w, 0.94, -0.98), Vector3(w, 1.09, 3.08), "orange", 0.0)
+	s.span(Vector3(-w, 1.09, -1.02), Vector3(w, 2.05, -0.96), "orange", 0.0)
+	s.span(Vector3(-w, 2.37, -1.02), Vector3(w, 2.42, -0.96), "steel", 0.0)
+	s.span(Vector3(-w, 0.62, 3.02), Vector3(w, 0.92, 3.10), "black", 0.0)
+	s.span(Vector3(0.58, 0.46, -1.31), Vector3(1.13, 1.0, -0.20), "worn", 0.0)
+	s.span(Vector3(-1.13, 0.50, -1.31), Vector3(-0.60, 0.98, -0.65), "trim", 0.0)
+	for e: float in [-1.0, 1.0]:
+		s.span(Vector3(minf(e * 0.62, e * 1.13), 0.96, 0.92), Vector3(maxf(e * 0.62, e * 1.13), 1.0, 1.98), "black", 0.0)
+	if kind == "road":
+		s.span(Vector3(0.62, 1.09, -0.94), Vector3(w, 2.36, 1.30), "#6d6d69:0.6", 0.0)
+		s.span(Vector3(0.60, 2.33, -0.96), Vector3(w + 0.03, 2.37, 1.34), "white", 0.0)
+		s.span(Vector3(-0.92, 1.12, 1.90), Vector3(0.92, 2.14, 3.02), "orange", 0.0)
+		s.rod(Vector3(-1.02, 1.48, 2.55), Vector3(-1.02, 2.52, 2.55), 0.045, "worn", 6)
+		s.span(Vector3(-0.75, 1.09, -0.75), Vector3(0.42, 1.72, 1.10), "#7a5a1c:0.6", 0.0)
+		s.span(Vector3(-1.02, 1.09, 1.43), Vector3(-0.78, 2.0, 1.67), "#e8500a:0.5", 0.0)
+	else:
+		s.span(Vector3(0.66, 1.13, -0.88), Vector3(1.0, 1.98, 2.98), "#d8620e:0.6", 0.0)
+		for z: float in [-0.28, 0.28]:
+			s.turned(Vector3(-0.80, 1.09, z), Vector3.UP, [Vector2(0.16, 0.0), Vector2(0.10, 0.75), Vector2(0.0, 0.76)], "#e8500a:0.5", 8, true)
+		for z: float in [1.02, 1.68]:
+			s.turned(Vector3(-0.80, 1.09, z), Vector3.UP, [Vector2(0.29, 0.0), Vector2(0.24, 1.15), Vector2(0.0, 1.16)], "#e8500a:0.5", 8, true)
+	s.span(Vector3(-1.10, 2.32, 2.95), Vector3(1.10, 3.38, 3.0), "black", 0.0)
+	for x: float in [-0.75, 0.75]:
+		s.span(Vector3(x - 0.03, 1.54, 2.91), Vector3(x + 0.03, 2.32, 2.95), "steel", 0.0)
+	_c[name_] = s.mesh()
+	return _c[name_]
 
 
 ## What another player's game makes for itself: the parts of the cab, by their names.
@@ -55,11 +137,20 @@ static func names() -> Dictionary:
 		out[cab()[i]] = "cab%d" % i
 	for k: String in cab_lamps():
 		out[cab_lamps()[k]] = k
+	for k: String in body_lamps():
+		out[body_lamps()[k]] = "on_" + k
+	for i in bulbs().size():
+		out[bulbs()[i][0]] = "bulb%d" % i
+	for k: String in ["road", "zone"]:
+		out[far(k)] = "far_" + k
 	return out
 
 
 static func named(k: String) -> ArrayMesh:
-	return cab()[int(k.right(1))] if k in ["cab0", "cab1", "cab2"] else cab_lamps().get(k)
+	for m: ArrayMesh in names():
+		if names()[m] == k:
+			return m
+	return null
 
 
 ## What is under a truck on this cab: the frame, and behind its steps a tank on the curb side and the batteries on the

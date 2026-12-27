@@ -823,7 +823,7 @@ func _spoiled_scenes() -> void:
 	to.move([[1, Transform3D.IDENTITY], [2, Transform3D(Basis(Vector3.ZERO, Vector3.UP, Vector3.BACK), Vector3.ONE)]])
 	await get_tree().process_frame
 	# Materials that are made of each other.
-	to.put([[50, 0, Transform3D.IDENTITY, ["mesh", "a", "b", {}, {}, 1, 0.0]]])
+	to.put([[50, 0, Transform3D.IDENTITY, ["mesh", "a", "b", {}, {}, 1, 0.0, 0.0]]])
 	to.ask()
 	to.got("a", {"class": "BoxMesh", "props": {"material": ["@k", "b"]}})
 	to.got("b", {"class": "StandardMaterial3D", "props": {"albedo_texture": ["@k", "a"], "next_pass": ["@k", "b"]}})

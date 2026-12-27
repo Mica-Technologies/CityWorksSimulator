@@ -381,3 +381,46 @@ func _duty_cab() -> void:
 	DutyCab.frame(f, 3.4, 2.75)
 	check(n.call(f.mesh()) > 50, "duty cab: a frame to put a body on")
 	print("  duty cab: %d triangles near, %d far, %s" % [n.call(c[0]) + n.call(c[1]) + n.call(c[2]), n.call(far), all.size])
+	# The trucks with the most on them: what they cost by the eye and down the street, and that a lit board is seen there.
+	var had := GameState.truck
+	for t: RoadTruck in [RoadTruck.make(), ZoneTruck.make()]:
+		add_child(t)
+		t.set_process(false)
+		t._process(0.0)
+		check(n.call(RoadModels.far(t.kind)) < 1000, "%s truck: %d triangles in its plain shape" % [t.kind, n.call(RoadModels.far(t.kind))])
+		var close := _drawn(t, 5.0)
+		var away := _drawn(t, 80.0)
+		check(close <= 70, "%s truck: %d draws near by" % [t.kind, close])
+		check(away <= 3, "%s truck: %d draws far away" % [t.kind, away])
+		t.mode = "left"
+		t._blink = 0.0
+		t._process(0.0)
+		var lit := _drawn(t, 80.0)
+		check(lit > away, "%s truck: its arrow is seen from far away: %d draws" % [t.kind, lit])
+		t.mode = "off"
+		t._process(0.0)
+		check(_drawn(t, 80.0) == away, "%s truck: and is not drawn there when it is off" % t.kind)
+		for k: String in t.holds():
+			t.out(k, true, 1)
+		check(_drawn(t, 80.0) == away, "%s truck: nor what is put back in its racks" % t.kind)
+		print("  %s truck: %d draws near, %d far, %d with its arrow lit" % [t.kind, close, away, lit])
+		t.free()
+	GameState.truck = had
+
+
+## How many draws a thing takes for an eye this far from it.
+static func _drawn(on: Node, away: float) -> int:
+	var sum := 0
+	for c in on.get_children():
+		if c is Node3D and not c.visible:
+			continue
+		sum += _drawn(c, away)
+		if not c is GeometryInstance3D or c is GPUParticles3D or away < c.visibility_range_begin or c.visibility_range_end > 0.0 and away > c.visibility_range_end:
+			continue
+		if c is MeshInstance3D and c.mesh:
+			sum += c.mesh.get_surface_count()
+		elif c is MultiMeshInstance3D:
+			sum += c.multimesh.mesh.get_surface_count()
+		elif c is Label3D:
+			sum += 1
+	return sum

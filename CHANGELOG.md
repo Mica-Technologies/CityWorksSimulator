@@ -39,6 +39,7 @@ What has landed since the second pre-release.
 
 ### Better
 
+- The road work and traffic control trucks take less out of the computer, near by and down the street
 - The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood
 - The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
   its siren box, a radar and a laptop, the other the screen of its plate reader
