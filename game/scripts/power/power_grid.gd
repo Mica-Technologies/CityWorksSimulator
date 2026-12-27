@@ -28,7 +28,7 @@ var feeders: Array
 var secs: Array
 var ties: Array
 var loops: Array = []               # of buried lines, where a map has them: {name, tx: its cabinets in a row, open: which is left open, gear: a place at either end}
-var high := {}                      # the line to the substations, where a map has one: {kv, at: places of 6 numbers, spans: two and two}
+var high := {}                      # the line to the substations, where a map has one: {kv, at: places of 6 numbers, of: their streets, spans: two and two}
 var poles := PackedFloat32Array()
 var tx := PackedFloat32Array()
 var lights := PackedFloat32Array()
@@ -158,7 +158,12 @@ func high_hooks(i: int) -> Array:
 	var t := high_at(i)
 	if int(high.at[i * 6 + 5]) == 2:
 		return [t * Vector3(-0.4, 13.3, 0), t * Vector3(0.4, 15.5, 0), t * Vector3(-0.4, 17.7, 0)]
-	return [t * Vector3(0, 14.3, -0.86), t * Vector3(0, 16.1, 0.86), t * Vector3(0, 17.9, -0.86)]
+	return [t * Vector3(0, 14.3, -1.5), t * Vector3(0, 16.1, 1.5), t * Vector3(0, 17.9, -1.5)]
+
+
+## The wire on top of all, which takes the lightning.
+func high_peak(i: int) -> Vector3:
+	return high_at(i) * [Vector3(0, 19.7, 0), Vector3(0, 20.3, 0), Vector3(0, 20.95, 1.7)][int(high.at[i * 6 + 5])]
 
 
 func tx_of_pole(i: int) -> int:
@@ -578,7 +583,8 @@ func wires(k: Vector2i) -> ArrayMesh:
 		var p := high_hooks(int(high.spans[s * 2]))
 		var q := high_hooks(int(high.spans[s * 2 + 1]))
 		for n in 3:
-			_wire(v, uv, p[n], q[n], 0.018, 0.015, 8)
+			_wire(v, uv, p[n], q[n], 0.018, 0.028, 8)
+		_wire(v, uv, high_peak(int(high.spans[s * 2])), high_peak(int(high.spans[s * 2 + 1])), 0.012, 0.009, 6)
 	for d: int in _drops_in.get(k, PackedInt32Array()):
 		var i := int(drops[d * 4])
 		if not down.has("drop%d" % d):

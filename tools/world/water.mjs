@@ -11,7 +11,7 @@ export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, 
 	const size = { ...SIZE, ...MAP.water?.mains };
 	const pipes = [], valves = [], hyds = [], covers = [], of = new Map();
 	for (const e of net.edges) {
-		if (e.cls === 'ramp' || e.rural || e.len < 12) continue;
+		if (e.cls === 'ramp' || e.cls === 'alley' || e.rural || e.len < 12) continue;
 		const old = hash2(e.id, 3, 7), d = size[e.cls] || 8, i = pipes.length;
 		const o = Math.min(1.1, width(e, e.len / 2, 1) * 0.4), a = (e.ends[0].xw ? e.ends[0].xw[1] : e.ends[0].cut || 0) + 1.6, b = e.len - (e.ends[1].xw ? e.ends[1].xw[1] : e.ends[1].cut || 0) - 1.6;
 		// Cast iron from before the war, asbestos cement after it, ductile iron since.

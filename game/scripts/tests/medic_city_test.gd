@@ -212,6 +212,9 @@ func _do(st: Dictionary) -> void:
 	elif id in ["cpr_wait", "wait"]:
 		w._spend(15.0)
 	elif id == "release":
+		if w.active.kind == "sugar":
+			# The stretcher was brought for nothing. It has to go back in, and the walk-through says so.
+			w.unload()
 		w.release()
 	elif id == "pack":
 		# At the rear doors it can be done as well as beside the patient.
@@ -224,7 +227,7 @@ func _do(st: Dictionary) -> void:
 	elif id.begins_with("go_"):
 		await w.transport(id == "go_hot")
 		await _frames(30)
-	elif id in ["cot_out", "cot_out2", "cot_load", "cot_load2"]:
+	elif id in ["cot_out", "cot_out2", "cot_load", "cot_load2", "cot_load3"]:
 		await _go(rear + game.truck.global_basis.z * 1.4)
 		w._rear()
 	elif id == "cot_there":
@@ -237,7 +240,7 @@ func _do(st: Dictionary) -> void:
 		await _go(w.nurse.global_position + to.normalized() * 3.2 + Vector3(0, 0.1, 0))
 		game.player.face(atan2(to.x, to.z))
 		await _frames(4)
-	elif id in ["cot_back", "cot_back2"]:
+	elif id in ["cot_back", "cot_back2", "cot_back3"]:
 		await _go(rear + game.truck.global_basis.z * 1.6)
 		game.player.face(game.truck.rotation.y)
 		await _frames(4)
