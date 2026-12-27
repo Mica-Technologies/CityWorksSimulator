@@ -63,7 +63,6 @@ export function settings(MAP, { seed, chunk, signals }) {
 	}
 	const unknown = [...Object.keys(MAP.trash || {}).filter((k) => !['alleys', 'carts', 'malls'].includes(k)), ...(MAP.trash?.carts || []).filter((k) => !['trash', 'recycling', 'green'].includes(k))];
 	if (unknown.length) throw new Error(`${MAP.id}: trash knows no ${unknown.join(', ')}`);
-	if (MAP.equipment && !EQUIPMENT[MAP.equipment]) throw new Error(`${MAP.id}: there is no signal equipment called ${MAP.equipment}`);
 	const signs = Object.fromEntries((MAP.premises || []).filter((p) => p.signs).map((p) => [p.id, p.signs]));
 	return {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
