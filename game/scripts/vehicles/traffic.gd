@@ -9,7 +9,6 @@ const DROP := 470.0
 const STEP := 1.0 / 15.0
 const GAP := 2.2
 const LAWFUL := 60
-const WATCHED := 170.0                      # metres from somebody within which every driver thinks in every step
 const MOST := 240                           # cars round the player here
 const OTHERS := 240                         # and round all the others together, where theirs are not the same streets
 const OTHER := 140                          # but no more than this for one of them
@@ -55,7 +54,6 @@ class Car:
 	var grip := 1.0                 # of its tyres: less on snow and ice
 	var lit := -1                  # the step in which its lamps were last seen to
 	var lamps := Color(0, 0, 0, 0)  # headlights, brake lights, left and right blinker
-	var skipped := false            # it did not think in the last step
 	var looked := false            # a bus that has stopped, looked and listened
 
 	func _init() -> void:
@@ -82,8 +80,6 @@ class Lane:
 	var is_left := false
 	var dets: Array = []
 	var rail: Dictionary = {}      # {x: the level crossing on it, at: where along it the track is}
-	var seen: Array[String] = ["", ""]     # what its signal showed when somebody last looked, and for a left turn
-	var seen_at: Array[float] = [-1.0, -1.0]     # and what the clock of its cabinet said then
 
 ## A stretch where one way has the lane of the other, to get round what stands in its own. Those who come wait before it.
 class Pass:
@@ -137,14 +133,11 @@ var driven: Array[Vector3] = []             # what players drive that moves, thr
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
 var _beat := 0
-var _thinking := false                      # the drivers are at it: nobody changes anything meanwhile
 var _standing := {}                         # square of CELL metres -> those of the obstacles that can be near a car in it
 var _part := 1.0                            # how far the picture is from one step to the next
 var _planned := false                       # the drivers have begun to think of the next step
 var _steps := 0                             # how many there have been, or pictures from another player's computer
 var _next := 0                              # and this one has the next turn
-var _turn := 0                              # which half of those far off may leave it this time
-var _since := STEP                          # seconds since the one who thinks now did so before
 var _ways := 0
 var _seen := 0.0
 var _look := 0.0
@@ -671,17 +664,6 @@ func _sort_out() -> void:
 					_standing[q] = [o]
 
 
-## What the signal of a lane shows. Many ask in the same step, and it changes only as the clock of its cabinet goes on.
-func _aspect(l: Lane, left: bool) -> String:
-	if not _thinking:
-		return l.site.aspect(l.ap, left)
-	var i := int(left)
-	if l.seen_at[i] != l.site.cab.t:
-		l.seen_at[i] = l.site.cab.t
-		l.seen[i] = l.site.aspect(l.ap, left)
-	return l.seen[i]
-
-
 ## The first half of a step: who comes and goes, and what each driver wants.
 func _plan() -> void:
 	_think_on(1.0)
@@ -692,28 +674,15 @@ func _think_on(part: float) -> void:
 	if not _planned:
 		_begin()
 	var upto := ceili(cars.size() * part)
-	_thinking = true
 	while _next < upto:
 		var c := cars[_next]
 		_next += 1
-		# Far from everybody each thinks every other time, half of them in one step and half in the next.
-		_since = STEP
-		if c.beacon or c.run >= 0.0 or c.trouble > 0.0 or rules.has(c.lane) or foci.gap(c.pos, focus) < WATCHED:
-			c.skipped = false
-		elif c.uid & 1 == _turn and not c.skipped:
-			c.skipped = true
-			continue
-		elif c.skipped:
-			c.skipped = false
-			_since = STEP * 2.0
 		_think(c)
-	_thinking = false
 
 
 func _begin() -> void:
 	_planned = true
 	_next = 0
-	_turn ^= 1
 	_leave()
 	if _count() < wanted():
 		for i in 2:
@@ -1003,7 +972,7 @@ func _think(c: Car) -> void:
 				elif left + 2.0 < gap:
 					gap = left + 2.0
 					lead_v = 0.0
-		if c.beacon and l.site != null and l.length - c.s < 60.0 and _aspect(l, false) not in ["G", "GA"]:
+		if c.beacon and l.site != null and l.length - c.s < 60.0 and l.site.aspect(l.ap) not in ["G", "GA"]:
 			# Through a red with care: slow enough to stop for whoever has not heard.
 			top = minf(top, sqrt(16.0 + 2.0 * 1.6 * (l.length - c.s)))
 		if not c.calls.is_empty():
@@ -1602,7 +1571,7 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 		if said != "":
 			return _directed(c, l, w, left, brake, off, said)
 	if l.site != null and not l.ap.is_empty():
-		var see := _aspect(l, w.mv == "L" and l.is_left)
+		var see := l.site.aspect(l.ap, w.mv == "L" and l.is_left)
 		if see in ["G", "FY", "Y"] and w.mv == "L" and left < 3.0 and c.stopped > 2.0:
 			c.owed = 2.0
 		match see:
@@ -1628,15 +1597,15 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 				# Caught ahead of the cones, with the lane closed behind: waved on when there is a gap.
 				if closed.has(l.id) and c.s > closed[l.id] + 20.0 and left < 40.0:
 					if c.v < 0.3:
-						c.waited += _since
+						c.waited += STEP
 					return c.waited < 2.0 or _anyone(l, w) or _blocked(c, w, false)
 				if c.owed > 0.0:
-					c.owed -= _since
+					c.owed -= STEP
 					return _coming(c, l, w)
 				# Right on red after a stop, through a gap.
 				if w.mv == "R" and left < 2.5 and not l.ap.get("ntor", false) and l.site.ctl.prog.in_use[int(l.ap.phase)]:
 					if c.v < 0.3:
-						c.waited += _since
+						c.waited += STEP
 					return c.waited < 1.5 or _yield(c, l, w, left)
 				return true
 			"FYB":
@@ -1651,7 +1620,7 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 		if left > 3.0 and c.waited == 0.0:
 			return true
 		if c.v < 0.3:
-			c.waited += _since
+			c.waited += STEP
 		return c.waited < 1.0 or _full(w, c) or _yield(c, l, w, left)
 	# Nobody stops across a corner that others want to turn at.
 	if left < 25.0 and net.nodes[l.to].legs.size() > 2 and _full(w, c):
@@ -1677,7 +1646,7 @@ func _started(c: Car, l: Lane, w: Dictionary) -> bool:
 func _directed(c: Car, l: Lane, w: Dictionary, left: float, brake: float, off: Officer, said: String) -> bool:
 	if said == Officer.STOP or said == Officer.HOLD and w.mv == "L":
 		if c.owed > 0.0:
-			c.owed -= _since
+			c.owed -= STEP
 			return _coming(c, l, w)
 		return left >= brake or c.v <= 3.0
 	if w.mv == "L" and left < 3.0 and c.stopped > 2.0:
@@ -1697,7 +1666,7 @@ func _shown(o: Lane) -> String:
 		var said: String = officers[o.to].word(o)
 		if said != "":
 			return "R" if said == Officer.STOP or said == Officer.HOLD and o.is_left else "G"
-	return _aspect(o, o.is_left)
+	return o.site.aspect(o.ap, o.is_left)
 
 
 ## On the yellow, for the left turn that has waited at the line all through the green: anybody still in its
@@ -1812,7 +1781,7 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 	if left > 3.0 and c.waited == 0.0:
 		return true
 	if c.v < 0.3:
-		c.waited += _since
+		c.waited += STEP
 	if c.waited < 1.2 or _blocked(c, w, false):
 		return true
 	for id: int in _into[l.to]:
@@ -1833,7 +1802,7 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if a.waited > c.waited and c.waited < 12.0 and a.want >= 0 and _cross(w, o.next[a.want]):
 			return true
 		# One street may be flashing yellow and need not stop.
-		if o.site and _aspect(o, false) == "FYB" and a.stopped < 8.0 and o.length - a.s < a.v * 5.0 + 6.0 and a.want >= 0 and _cross(w, o.next[a.want]):
+		if o.site and o.site.aspect(o.ap, false) == "FYB" and a.stopped < 8.0 and o.length - a.s < a.v * 5.0 + 6.0 and a.want >= 0 and _cross(w, o.next[a.want]):
 			return true
 	return false
 
@@ -1848,7 +1817,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		if not _player_sets_off(l, w):
 			c.polite = 0.0
 		elif c.polite < 5.0:
-			c.polite += _since
+			c.polite += STEP
 			return true
 	for id: int in _into[l.to]:
 		if id == c.lane:
