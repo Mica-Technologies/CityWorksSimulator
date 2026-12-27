@@ -39,7 +39,7 @@ func _init(corridor: Corridor, period: int, with: Array, volumes: Array, seed_ :
 	c = corridor
 	plans = with
 	vols = volumes
-	hour = Corridor.PERIODS[period][2] * 60.0
+	hour = float(Corridor.PERIODS[period][2]) * 60.0
 	_rng.seed = seed_
 	# Each source of cars has its own dice, so that two plans meet the same traffic.
 	for i in c.sites.size() + 2:
@@ -54,7 +54,8 @@ func _init(corridor: Corridor, period: int, with: Array, volumes: Array, seed_ :
 		k.prog.day_plan = [[0, 1]]
 		k.prog.mode = "TOD"
 		for d in s.ctl.detectors:
-			if d.mode == "presence":
+			var mode: String = d.mode
+			if mode == "presence":
 				k.detectors.append({"phase": d.phase, "delay": 0.0, "extend": 0.0, "mode": "presence", "on": false, "failed": false, "t_on": 0.0, "t_off": 9.0, "holding": false})
 		ctls.append(k)
 		_queue.append({})
@@ -86,6 +87,10 @@ func run() -> void:
 			_serve(i, t, ways)
 		t += DT
 	var r := {}
+	# By way: cars, seconds lost by each and stops of each.
+	var cars := PackedFloat64Array()
+	var lost := PackedFloat64Array()
+	var halts := PackedFloat64Array()
 	for way in 2:
 		var time := 0.0
 		var free := 0.0
@@ -95,14 +100,21 @@ func run() -> void:
 			time += q.born
 			free += q.free
 			stops += q.stops
-		r["up" if way == 0 else "down"] = {"n": finished[way].size(), "time": time / n, "delay": maxf(0.0, time - free) / n, "stops": stops / n}
-	r.side = {"n": _side_n, "delay": _side_delay / maxf(1.0, _side_n)}
-	var all: float = r.up.n + r.down.n + _side_n
-	r.delay = (r.up.delay * r.up.n + r.down.delay * r.down.n + _side_delay) / maxf(all, 1.0)
-	r.street = (r.up.delay * r.up.n + r.down.delay * r.down.n) / maxf(r.up.n + r.down.n, 1.0)
-	r.stops = (r.up.stops * r.up.n + r.down.stops * r.down.n) / maxf(r.up.n + r.down.n, 1.0)
+		cars.append(finished[way].size())
+		lost.append(maxf(0.0, time - free) / n)
+		halts.append(stops / n)
+		r["up" if way == 0 else "down"] = {"n": finished[way].size(), "time": time / n, "delay": lost[way], "stops": halts[way]}
+	var side := _side_delay / maxf(1.0, _side_n)
+	r.side = {"n": _side_n, "delay": side}
+	var on_street := cars[0] + cars[1]
+	var all := lost[0] * cars[0] + lost[1] * cars[1]
+	var street := all / maxf(on_street, 1.0)
+	var halted := (halts[0] * cars[0] + halts[1] * cars[1]) / maxf(on_street, 1.0)
+	r.delay = (all + _side_delay) / maxf(on_street + _side_n, 1.0)
+	r.street = street
+	r.stops = halted
 	# What a plan is judged by: seconds lost by everyone, and a stop on the street counts for eight more.
-	r.index = r.street * 0.6 + r.side.delay * 0.4 + r.stops * 8.0
+	r.index = street * 0.6 + side * 0.4 + halted * 8.0
 	r.phases = _by_phase
 	r.traces = traces
 	r.start = hour
@@ -117,7 +129,9 @@ func _green(i: int, phase: int) -> bool:
 
 func _sense(i: int) -> void:
 	for d in ctls[i].detectors:
-		d.on = _queue[i].get(d.phase, 0.0) >= 1.0 or d.phase in [c.up[i], c.down[i]]
+		var phase: int = d.phase
+		var waits: float = _queue[i].get(phase, 0.0)
+		d.on = waits >= 1.0 or phase == c.up[i] or phase == c.down[i]
 	if _rng.randf() < 0.012:
 		for q: int in Controller.PEDS:
 			if ctls[i].prog.ped_use[q] and _rng.randf() < 0.4:
@@ -139,7 +153,7 @@ func _arrive(way: int, ways: Array, t: float) -> void:
 	var each: float = v / ways.size() / 3600.0 * DT
 	var bunch := 1.6 if fposmod(t + way * 37.0, 90.0) < 40.0 else 0.52
 	for lane: Array in ways:
-		if _dice[way].randf() < each * bunch and (lane.is_empty() or lane[-1].x > -130.0):
+		if _dice[way].randf() < each * bunch and (lane.is_empty() or (lane[-1] as Car).x > -130.0):
 			lane.append(_car(way, -150.0, t))
 
 
@@ -232,12 +246,12 @@ func _go(i: int, phase: int, left: float, v: float) -> bool:
 func _serve(i: int, t: float, ways: Array) -> void:
 	var p := ctls[i].prog
 	for phase: int in vols[i]:
-		if phase in [c.up[i], c.down[i]] or not p.in_use[phase]:
+		if phase == c.up[i] or phase == c.down[i] or not bool(p.in_use[phase]):
 			continue
 		var n := c.lanes(i, phase)
 		var q: float = _queue[i].get(phase, 0.0)
 		var come := 0
-		var rate: float = vols[i][phase] / 3600.0 * DT
+		var rate := float(vols[i][phase]) / 3600.0 * DT
 		while _dice[i + 2].randf() < rate:
 			come += 1
 			rate -= 1.0
@@ -247,7 +261,8 @@ func _serve(i: int, t: float, ways: Array) -> void:
 			go = n * DT / 2.0
 		elif p.fya[phase] and _green(i, phase + 1 if phase % 2 == 1 else phase):
 			# Through gaps in the traffic coming the other way.
-			go = DT / 2.0 * maxf(0.05, 0.75 - vols[i].get(phase + 1, 0.0) / (1800.0 * c.lanes(i, phase + 1)))
+			var facing: float = vols[i].get(phase + 1, 0.0)
+			go = DT / 2.0 * maxf(0.05, 0.75 - facing / (1800.0 * c.lanes(i, phase + 1)))
 		var left := minf(q, go)
 		q -= left
 		_queue[i][phase] = q
@@ -255,8 +270,8 @@ func _serve(i: int, t: float, ways: Array) -> void:
 			_side_n += come
 			_side_delay += q * DT
 			var b: Dictionary = _by_phase[i].get(phase, {"n": 0.0, "delay": 0.0, "most": 0.0})
-			b.n += come
-			b.delay += q * DT
+			b.n = float(b.n) + come
+			b.delay = float(b.delay) + q * DT
 			b.most = maxf(b.most, q)
 			_by_phase[i][phase] = b
 		# Some of a side street's cars turn on to the street.
@@ -271,9 +286,9 @@ func _serve(i: int, t: float, ways: Array) -> void:
 func _join(ways: Array, way: int, x: float, t: float) -> void:
 	for lane: Array in ways:
 		var at_ := 0
-		while at_ < lane.size() and lane[at_].x > x:
+		while at_ < lane.size() and (lane[at_] as Car).x > x:
 			at_ += 1
-		if (at_ == 0 or lane[at_ - 1].x > x + 9.0) and (at_ == lane.size() or lane[at_].x < x - 12.0):
+		if (at_ == 0 or (lane[at_ - 1] as Car).x > x + 9.0) and (at_ == lane.size() or (lane[at_] as Car).x < x - 12.0):
 			var q := _car(way, x, t)
 			q.v = 5.0
 			q.trace.append(Vector2(t - DT, x - 5.0))
