@@ -220,9 +220,9 @@ static func _uncover(w: WaterTrade) -> void:
 		c.radial_segments = 14
 		heap.mesh = c
 		heap.material_override = _paint(Color(0.62, 0.47, 0.27))
-		w._stand("heap", heap, i.at + Vector3(-0.42, 0.05, 0.1))
+		w._stand("heap", heap, i.at + Vector3(0.1, 0.05, -0.42))
 	# The lid lies beside it, blue for drinking water, with its raised rim and the bar to lift it by.
-	var lid: Vector3 = i.at + Vector3(0.40, 0.02, 0.12)
+	var lid: Vector3 = i.at + Vector3(-0.05, 0.02, 0.42)
 	_disc(w, "off", lid, 0.15, 0.035, Color(0.10, 0.30, 0.62))
 	_disc(w, "off_in", lid + Vector3(0, 0.016, 0), 0.118, 0.006, Color(0.06, 0.19, 0.42))
 	var bar := MeshInstance3D.new()
