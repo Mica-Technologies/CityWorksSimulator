@@ -12,6 +12,11 @@ What has landed since the second pre-release.
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+- **Recovery operator:** the driver at the roadside gets the bill from you, and tips you if you were quick
+- **City bus:** the bus calls out its stops. Riders pay by card, phone, coins or pass, put up umbrellas in the rain, and now
+  and then somebody comes running: wait for them and they'll thank you. A closed street has detour signs, and the stops you
+  skip are covered
+- **City bus:** the wipers run in the rain. At night the shelter ahead is lit, and the lamp by your seat dims on the road
 - You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
   hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
@@ -29,10 +34,23 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
+  or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
+  truck
+- **Recovery operator:** the bed no longer goes through a car that's too close, and a towed car no longer swings through the
+  truck when you back up
+- **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
+  auction
 - **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+- **City bus:** a hard stop for somebody who cut you off, a traffic jam or a detour no longer costs you points. If you're too
+  close to the car ahead or you brake late, it still does
+- **City bus:** a rider in a wheelchair asks for the ramp again to get off, where they used to sit and wait without a word
+- **City bus:** nobody is parked right in front of a stop any more, so you have room to pull out
+- On a slow computer, the traffic signal ahead of you could stay dark for minutes after a long drive. The nearest one comes
+  on first now
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
 
@@ -43,6 +61,8 @@ What has landed since the second pre-release.
 - Hints name the keys you've set, not the ones the game comes with
 - Pounds, feet and Fahrenheit everywhere, except on test instruments
 - The guide on the tablet covers more calls, and every trade's guide has pages on fuel, food, the bicycle and playing together
+- **City bus:** when nobody can reach the doors, you're told how to stand better. The key for what a rider asks for lights up,
+  and the walk-through says when you can drive on by an empty stop
 
 ## Second pre-release, on the way to 0.1.0
 
