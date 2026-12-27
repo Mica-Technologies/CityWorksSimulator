@@ -281,6 +281,8 @@ static func _counts(c: Node) -> Array:
 		return [c.post.passed, roundi(c.post.delay), c.post.longest, float(c.active.info.run), c.placed.size(), c.vest]
 	if c is PoliceTrade and not c.active.is_empty():
 		return [c.placed.size(), c.vest]
+	if c is ParkingTrade and not c.active.is_empty():
+		return [c.chosen, c.active.info.read.size(), c.active.info.pics.size(), c.active.info.tickets.size(), c.active.info.towed.size()]
 	if c is BusTrade and c.sheet:
 		return [c.sheet.kept(), c.riders.kept().people.size(), c.active.deeds.size()]
 	if c is EngineCompany and not c.active.is_empty():
