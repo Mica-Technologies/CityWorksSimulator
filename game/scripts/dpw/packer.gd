@@ -487,10 +487,11 @@ func _resistance() -> float:
 		push = 0.10 + ram * 0.40 * minf(1.5, hopper_full()) + kn / 120.0 * ram + ram * 0.42 * smoothstep(0.2, 1.0, full())
 		if full() > 0.97 and hopper.size() > 0 and ram > 0.45:
 			push = 1.2
-	if faults.get("jam", "") == "tight" and ((type == "rear" and step == 2 and sweep < 0.5) or (type == "rear" and step == 3) or (type != "rear" and ram > 0.5)):
+	# What is wedged holds the plate from going on, never from backing off.
+	if faults.get("jam", "") == "tight" and ((type == "rear" and step == 2 and sweep < 0.5) or (type == "rear" and step == 3) or (type != "rear" and cycle == "pack" and ram > 0.5)):
 		push = 1.3
 	# Too much at once will not go under.
-	if hopper_full() > 1.45 and ((type == "rear" and step == 2 and sweep < 0.4) or (type != "rear" and ram > 0.6)):
+	if hopper_full() > 1.45 and ((type == "rear" and step == 2 and sweep < 0.4) or (type != "rear" and cycle == "pack" and ram > 0.6)):
 		push = 1.25
 	return push / most
 
