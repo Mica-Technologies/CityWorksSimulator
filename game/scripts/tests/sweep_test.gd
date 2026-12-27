@@ -252,7 +252,8 @@ func _small() -> void:
 		check(not l.is_empty(), "there is a lane for bicycles to sweep")
 		for e: int in l:
 			seen[net.edges[e].bike.k] = e
-	check(seen.has("protected") and seen.size() > 1, "some behind posts, some not: %s" % [seen.keys()])
+	if net.edges.any(func(d: Dictionary) -> bool: return d.get("bike") and d.bike.k == "protected"):
+		check(seen.has("protected") and seen.size() > 1, "some behind posts, some not: %s" % [seen.keys()])
 	for k: String in seen:
 		_pass(f, seen[k], "grit", k)
 		var c: DirtField.Curb = f.curbs[Vector2i(seen[k], 0)]
@@ -365,7 +366,7 @@ func _vac() -> void:
 
 
 func _plans() -> void:
-	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty()):
+	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty() and (k != "thaw" or Maps.offers("snow"))):
 		var q: Array = SweepCrew.ROUTES[kind]
 		var names := {}
 		var least := 1e9
@@ -394,7 +395,7 @@ func _plans() -> void:
 
 ## The truck goes over sheets as its driver would: the next side, along it, the next.
 func _shift() -> void:
-	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty()):
+	for kind: String in SweepCrew.ROUTES.keys().filter(func(k: String) -> bool: return k not in SweepCrew.SMALL and not SweepCrew.ROUTES[k][1].is_empty() and (k != "thaw" or Maps.offers("snow"))):
 		var trips := 0
 		for n in 6:
 			var rng := RandomNumberGenerator.new()

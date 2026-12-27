@@ -287,8 +287,9 @@ export function makePlan(seed) {
 		const kind = EAST[j][i], x0 = EAST_X[i], z0 = EAST_Z[j], w = EAST_X[i + 1] - x0, xm = x0 + w / 2, r = rng(seed * 31 + j * 57 + i);
 		if (kind === 'open') continue;
 		if (kind !== 'walled') {
-			// Superblocks: one street through the middle each way, and nothing inside them.
-			ns(xm, z0, z0 + 800, 'collector', ['Encore Lamp Drive', 'Starlit Drive', 'Marquee Drive', 'Gilded Fern Drive'][i]);
+			// Superblocks: one street through the middle each way, and nothing inside them. The one that goes north is wide
+			// enough for both directions to move over past road work.
+			ns(xm, z0, z0 + 800, 'minor', ['Encore Lamp Drive', 'Starlit Drive', 'Marquee Drive', 'Gilded Fern Drive'][i], { set: { vol: 6000 } });
 			ew(z0 + 400, x0, x0 + w, 'collector', showy[(j * 2) % 8 === 2 ? 1 : (j * 2) % 8 === 0 ? 0 : (j * 2) % 8 === 4 ? 4 : 6]);
 			continue;
 		}

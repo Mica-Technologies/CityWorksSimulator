@@ -77,6 +77,37 @@ func _water() -> void:
 			await w.go_to(j)
 			var d := _flat(game.truck.global_position, w.spot(j).at)
 			ok(d < 40.0, "%s at %s: the truck stands %.0f m from the work" % [k, w.spot(j).at, d])
+	# Watered strips stand along the big streets of some maps: the truck gets to each of them.
+	for k in w.net.strips.size():
+		var q: Array = w.net.strips[k].p
+		var at := Vector3(q[0], q[1], q[2])
+		await game.reach("strip", at, true)
+		var d := _flat(game.truck.global_position, at)
+		ok(d < 40.0, "strip %d at %s: the truck stands %.0f m from it" % [k, at, d])
+		if d >= 40.0:
+			_in_the_way(at)
+
+
+## What stands at the curbs around a place.
+func _in_the_way(to: Vector3) -> void:
+	var t: Traffic = game.main.traffic
+	var b := BoxShape3D.new()
+	b.size = Vector3(2.5, 1.4, 8.6)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = b
+	q.collision_mask = 3
+	q.exclude = [game.truck.get_rid()]
+	for e: Array in t._near:
+		var l := t.lane(e[0])
+		for i in l.pts.size() - 1:
+			var p := Geometry3D.get_closest_point_to_segment(to, l.pts[i], l.pts[i + 1])
+			if _flat(p, to) > 30.0:
+				continue
+			var h := ((l.pts[i + 1] - l.pts[i]) * Vector3(1, 0, 1)).normalized()
+			var at := p + h.cross(Vector3.UP) * 1.5
+			at.y = game.main.world.ground(at, at.y, at.y + 2.0)
+			q.transform = Transform3D(Basis.looking_at(h, Vector3.UP), at + Vector3(0, 1.3, 0))
+			print("    lane %s, right %d, %.0f m long, %.1f m off: %s" % [e[0], l.right, l.length, _flat(p, to), game.get_world_3d().direct_space_state.intersect_shape(q, 4).map(func(x: Dictionary) -> String: return str(x.collider.get_path()).right(60))])
 
 
 func _cell() -> void:

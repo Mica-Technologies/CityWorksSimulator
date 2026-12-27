@@ -882,7 +882,9 @@ func _officers(game: Game, site: SignalSite, at: Vector3, f: Vector3) -> void:
 			break
 	await steps(60)
 	check(not game.tow_service.coming(ev), "nobody is sent to a crash that an officer has in hand")
-	check(game.tow_service.request_tow(at) and game.tow_service.coming(ev), "until the officer asks")
+	for w in ev.wrecks:
+		print("  wreck %s, %s off" % [w.global_position, w.global_position - at])
+	check(game.tow_service.request_tow(at) and game.tow_service.coming(ev), "until the officer asks (%d cars, %.0f m away, %d crashes)" % [ev.wrecks.size(), game.crashes.middle(ev).distance_to(at), game.crashes.events.size()])
 	for i in 60 * 90:
 		await get_tree().physics_frame
 		if ev.wrecks.is_empty():
