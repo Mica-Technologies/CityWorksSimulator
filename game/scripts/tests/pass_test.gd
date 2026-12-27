@@ -37,6 +37,10 @@ func _ready() -> void:
 		_downtown()
 	if only in ["", "blocked"]:
 		_blocked()
+	if only == "tow":
+		_past_the_tow()
+	if only in ["", "corner", "boxes"]:
+		await _boxes_wait()
 	if only in ["", "corner"]:
 		_corner()
 		_nose_to_nose(3, 5.6, 0.28)
@@ -48,6 +52,7 @@ func _ready() -> void:
 		_across_the_lane(15.0)
 		_across_the_lane(10.0)
 		_coming()
+		_past_the_tow()
 		_dark()
 		_last_left()
 	print("%d checks, %d failed" % [checks, fails])
@@ -379,6 +384,151 @@ func _across_the_lane(fps: float) -> void:
 	traffic.moved(0)
 	traffic.obstacles = []
 	traffic.clear()
+
+
+## A tow truck stands near the end of a block, and drivers take turns to get by. A long one that has to stop beside it stays
+## over until its tail is by, also when somebody waits to come the other way.
+func _past_the_tow() -> void:
+	var n := 0
+	var by := 0
+	var hit := []
+	var met := []
+	for q: Array in _corners(6, 110.0):
+		var l: Traffic.Lane = q[0]
+		var o: Traffic.Lane = null
+		for id: int in traffic._of_edge.get(l.edge * 2, []) + traffic._of_edge.get(l.edge * 2 + 1, []):
+			if traffic.lane(id).pts[0].distance_to(l.pts[-1]) < 12.0:
+				o = traffic.lane(id)
+		if o == null or o.next.is_empty():
+			continue
+		for long: float in [8.4, 12.2]:
+			for beyond: float in [-4.0, -1.0, 0.5, 2.0, 4.0]:
+				for waits: bool in [false, true]:
+					if waits and long > 9.0:
+						continue         # no room for a bus as long as somebody waits right at the corner
+					traffic.focus = l.pts[-1]
+					traffic.hour = 3.0
+					traffic.clear()
+					watch.again()
+					# As TowZone does it, for a truck whose nose is 13 m before the line.
+					var end := l.length - 13.0
+					var f := FlagZone.new()
+					var r := f.rules[0]
+					var w := f.rules[1]
+					r.lane = l.id
+					w.lane = o.id
+					for x in f.rules:
+						x.flagged = true
+						x.turns = true
+						x.stop = false
+					w.hold = 3.4
+					w.out = o.length - (end - 30.0)
+					r.hold = end - 30.0
+					r.a = r.hold + 0.5
+					r.out = end + 14.0
+					r.b = maxf(end + 1.0, minf(end + 6.0, l.length - w.hold - 7.0))
+					r.lat = -1.25 - 1.2
+					var tow := Traffic.Car.new()
+					var at: Array = Traffic.along(l.pts, l.cum, end - 4.3)
+					tow.length = 9.2
+					tow.dir = at[1]
+					tow.pos = at[0]
+					# It seldom stands quite straight, so nobody may come within 20 cm of it.
+					var near := Traffic.Car.new()
+					near.length = tow.length
+					near.dir = tow.dir
+					near.pos = tow.pos - Vector3(-tow.dir.z, 0, tow.dir.x) * 0.2
+					var there := []
+					for z: float in [-3.4, -1.0, 1.4, 3.05]:
+						there.append([tow.pos + tow.dir * z, 1.25, true])
+					var c := traffic.add_car(l.id, r.hold - 12.0, q[1], 6.0)
+					c.length = long
+					FlagZone.join(traffic, "tow", f)
+					if waits:
+						traffic.add_car(o.id, 3.2, 0, 0.0).length = 4.7
+						w.queue = 1
+					r.own = true
+					r.let[c.uid] = true
+					var stops := [0.0]
+					var name_ := "%.1f m long, stopped at %.1f, %s, lane %d" % [long, beyond, "somebody waits" if waits else "nobody waits", l.id]
+					var touched := [false]
+					run(60.0, func(_t: float) -> void:
+						traffic.obstacles = there.duplicate()
+						if c not in traffic.cars:
+							return
+						if c.s > r.b + beyond and c.link.is_empty() and stops[0] < 14.0:
+							stops[0] += Traffic.STEP
+							traffic.obstacles.append([c.pos + c.dir * (c.length * 0.5 + 1.2), 0.5])
+						if stops[0] > 1.0 and (not c.link.is_empty() or c.lane != l.id):
+							stops[0] = 99.0
+						touched[0] = touched[0] or LaneWatch.touch(c, near))
+					n += 1
+					by += int(stops[0] == 99.0)
+					if touched[0]:
+						hit.append(name_)
+					if not watch.bad.is_empty():
+						met.append("%s: %s" % [name_, watch.bad[0]])
+					FlagZone.part(traffic, "tow")
+	traffic.obstacles = []
+	traffic.clear()
+	print("  a long one past a tow truck near a corner: %d of %d got by, %d came too near the tow truck, %d met another car" % [by, n, hit.size(), met.size()])
+	check(by == n and n > 40, "a long truck and a bus get by a tow truck near a corner: %d of %d" % [by, n])
+	check(hit.is_empty(), "and their tails are by before they come back: %d times: %s" % [hit.size(), hit.slice(0, 3)])
+	check(met.is_empty(), "nor do they meet whoever waits there: %d times: %s" % [met.size(), met.slice(0, 3)])
+
+
+## The solid boxes go from car to car. One that has just been given to another car must not be swept there, however many
+## pictures there are to a step of the physics, or it throws whatever stands close to the car it comes from.
+func _boxes_wait() -> void:
+	traffic.clear()
+	traffic.obstacles = []
+	var l: Traffic.Lane = _corners(1, 110.0)[0][0]
+	var a := traffic.add_car(l.id, 90.0, -1, 0.0)
+	var b := traffic.add_car(l.id, 40.0, -1, 0.0)
+	# Of one length: a box that also gets a new size is not swept every time.
+	a.length = 4.6
+	b.length = 4.6
+	var way := (b.pos - a.pos).normalized()
+	var thrown := 0
+	var tried := 0
+	var solid := true
+	var here := false
+	for pictures: int in [1, 2, 5]:
+		for gap: float in [0.1, 0.01, -0.1]:
+			for i in 4:
+				var wreck := RigidBody3D.new()
+				wreck.mass = 1500.0
+				wreck.gravity_scale = 0.0
+				wreck.collision_layer = 1
+				wreck.collision_mask = 2
+				var shape := CollisionShape3D.new()
+				shape.shape = BoxShape3D.new()
+				(shape.shape as BoxShape3D).size = Vector3(1.8, 1.4, 1.8)
+				wreck.add_child(shape)
+				add_child(wreck)
+				var stood := a.pos + way * (a.length / 2.0 + 0.9 + gap) + Vector3(0, 0.95, 0)
+				wreck.global_position = stood
+				here = not here
+				traffic.focus = (a if here else b).pos
+				for k in pictures:
+					traffic._draw(1.0)
+				for k in 3:
+					await get_tree().physics_frame
+				tried += 1
+				thrown += int(wreck.global_position.distance_to(stood) > 1.0)
+				traffic._draw(1.0)
+				solid = solid and _solid() == 2
+				wreck.free()
+	print("  the solid boxes of two cars that change places: %d of %d wrecks at a bumper thrown" % [thrown, tried])
+	check(tried == 36 and thrown == 0, "a box that goes to another car throws no wreck down the street: %d of %d" % [thrown, tried])
+	check(solid, "and each of the two cars is solid again a moment later")
+	traffic._remove(traffic.cars.find(a))
+	check(_solid() == 1, "a car that leaves the traffic is not solid any more, before the next picture")
+	traffic.clear()
+
+
+func _solid() -> int:
+	return traffic._boxes.filter(func(x: AnimatableBody3D) -> bool: return x.collision_layer == 2).size()
 
 
 ## Nobody pulls out over the middle in front of a player who comes the other way.

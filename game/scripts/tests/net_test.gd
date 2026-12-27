@@ -349,6 +349,11 @@ func tow_join() -> void:
 	await t.get_tree().create_timer(8.0).timeout
 	_ok(call_.state == "called", "nobody takes the next one")
 	call_.t = TowService.ANSWER
+	_ok(await until(func() -> bool: return call_.get("ours", false), 20.0), "the city's truck is sent for")
+	# It gets longer than a player does to answer, or it would be called off on its way.
+	call_.t = TowService.ANSWER
+	await t.get_tree().create_timer(1.0).timeout
+	_ok(call_.t > TowService.ANSWER, "and is left to get on with it")
 	_ok(await until(func() -> bool: return call_.state == "done", 170.0) and gone[0] == 2, "so the truck that comes by itself does: %s, %d" % [call_.state, gone[0]])
 	Party.say("towed")
 	# Long enough for it to get there. Whoever leaves a company starts over at the title, and this test with it.

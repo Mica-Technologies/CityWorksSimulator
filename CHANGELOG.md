@@ -11,6 +11,12 @@ What has landed since the second pre-release.
 - **Traffic signals:** the bucket truck is redrawn, and there's a pickup with a work cap beside it. Pick one at the key board
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
+- **Parking enforcement**, a new trade: walk your blocks, read signs and plates, mark tires and come back when the time is up,
+  and write the ticket that will stand. Dispatch sends you to cars at hydrants, bus stops and driveways, and you can call a tow
+  truck. Stay ahead of the street sweeper on cleaning days. In rain and snow there is no sweeping, and no cleaning tickets.
+  When nobody plays the role, the city's own officer walks a block near you now and then
+- Parking has its signs now: time limits, meters and pay stations, street cleaning, loading zones, accessible spaces and bus
+  stops, with yellow curbs at hydrants and corners
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
 - **Recovery operator:** the driver at the roadside gets the bill from you, and tips you if you were quick
 - **Traffic signals:** two more kinds of call. One street stays dark when the signal goes to flash, and a walk signal is dark
@@ -43,6 +49,9 @@ What has landed since the second pre-release.
 
 - **Paving:** the machines have a real seat, a desk with switches and levers, and a screen that says how fast you go and
   whether the drum, broom, spray bar, augers or water are on. The tack truck has a proper cab
+- **Paving:** the milling machine, sweeper, paver and roller look like the real machines, with a straight loading belt,
+  wheels and a brush that turn, and mix in the hopper that goes down as you lay it. The truck that brings the mix has a
+  proper cab and tips its bed slowly, then leaves early enough that you can see the road ahead of the paver
 - **Parking enforcement:** the floor of the car no longer covers the cup and the papers beside you
 - **City bus:** a school class gets on in one go, each on the heels of the one before, so the bus doesn't stand there as long
 - The road work and traffic control trucks take less out of the computer, near by and down the street
@@ -65,6 +74,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Playing together:** when no player took a tow call, the city's own tow truck could be called off on its way, again and
+  again, so whoever had sent for it kept waiting
 - About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
 - Drivers no longer go on at a yellow light when they would reach the line after it turns red
 - **City bus:** a driver who stopped close before railroad tracks could still lose points for not stopping. How far along its
@@ -127,6 +138,9 @@ What has landed since the second pre-release.
 - A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
   room to steer, or backs up a little, and then goes around you. The cars waiting behind it back up too
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
+- A long truck or a bus that goes around your tow truck stays over until its tail is past. It could cut back in too early and
+  clip you, or get stuck beside you
+- A wrecked car no longer shoots down the street when traffic passes close to it
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
   stop in the middle of the junction when the street ahead was full
 - When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting

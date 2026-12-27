@@ -5,7 +5,7 @@ extends RefCounted
 ## `--label=` names the file, `--quality=` picks the preset, `--seconds=` how long each is watched. `--who=1`
 ## adds what each script takes and `--draws=1` what each part of the picture takes. tools/perf.mjs compares two files.
 
-const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "room_fire", "crush", "work_zone", "metro_desk"]
+const SCENES := ["downtown_evening", "arterial_drive", "hospital", "mall", "school", "shop", "tablet", "phone", "storm", "bucket_night", "paving", "radio_site", "console", "yard", "downtown_drive", "bus_cab", "metro_station", "metro_ride", "snow_storm", "room_fire", "crush", "work_zone", "metro_desk", "parking"]
 const QUICK := ["downtown_evening", "arterial_drive", "hospital"]
 const WARM := 3.0
 const DRIVE_SPEED := 25.0           # metres a second along the arterial
@@ -563,6 +563,27 @@ func _work_zone() -> bool:
 	var from := c.at_(-14.0, float(c.zone.g.kerb) + 1.6)
 	var to := c.at_(20.0, 0.0) - from
 	from.y = game.main.world.ground(from) + 0.1
+	_stand(from, atan2(-to.x, -to.z), -0.03)
+	return true
+
+
+## On the sidewalk of a block that is being ticketed, cars along both curbs.
+func _parking() -> bool:
+	await _trade("parking")
+	_set_time(10.4)
+	var c := game.enforcement
+	var j := c.make("meters")
+	if not j.has("edge"):
+		return false
+	c.take(j)
+	await c.go_to(j)
+	var q := c.present()
+	if q.is_empty() or not await _until(func() -> bool: return not c.street.bodies.is_empty(), 20.0):
+		return false
+	var of := c.stands(q[0])
+	var from: Vector3 = of * Vector3(float(q[0].face) * 2.6, 0.5, 5.0)
+	var to: Vector3 = of * Vector3(0, 0.5, -20.0) - from
+	from.y = game.main.world.ground(from, from.y, from.y + 2.0) + 0.1
 	_stand(from, atan2(-to.x, -to.z), -0.03)
 	return true
 
