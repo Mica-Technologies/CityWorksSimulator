@@ -124,6 +124,11 @@ static func has(type: String) -> bool:
 	return false
 
 
+## The sort of part in the hand, or "".
+static func in_hand() -> String:
+	return str(carried[chosen].type) if chosen < carried.size() else ""
+
+
 ## The part to fit: the one in the hand if it is the right sort, else a new one, else any.
 static func draw(type: String) -> Dictionary:
 	var i := -1

@@ -68,6 +68,7 @@ func call_() -> void:
 	await t.frames(20)
 	await t.pic("saving_calls")
 	game.windows.close()
+	await _by_the_curb()
 	# A newer game saved it.
 	game.keeper.forced = false
 	Saves.finish()
@@ -80,6 +81,49 @@ func call_() -> void:
 	t.ok(Keeper.about("user://" + FILE) != "", "the page of the trade says that a newer game saved it")
 	game.windows.close()
 	done()
+
+
+## The truck is left where a parked car had made way for it. When the game is opened again that car is parked there as ever.
+func _by_the_curb() -> void:
+	var w: World = game.main.world
+	var tr := game.truck
+	var best: Array = []
+	for k: Vector2i in w._near:
+		for kind: String in World.PARKED:
+			var mmi: MultiMeshInstance3D = w._near[k].get_node_or_null("car_" + kind) if w._near[k] is Node3D else null
+			if mmi == null:
+				continue
+			var data: PackedFloat32Array = mmi.get_meta("data")
+			for i in data.size() / 16:
+				var q := World._placed(data, i * 16)
+				var far := q.origin.distance_to(tr.global_position)
+				if absf(q.origin.y - tr.global_position.y) < 20.0 and (best.is_empty() or far < best[0]):
+					best = [far, q]
+	t.ok(not best.is_empty(), "there is a parked car nearby")
+	if best.is_empty():
+		return
+	var car: Transform3D = best[1]
+	var way := (-car.basis.z * Vector3(1, 0, 1)).normalized()
+	t.ok(w.clear_parked(Transform3D(Basis.looking_at(way), car.origin), Vector2(4.2, 14.0)) > 0, "it makes way for the truck")
+	await t.frames(5)
+	tr.put(car.origin, way)
+	var stood := tr.global_transform
+	t.ok(game.save_now(), "saved at the curb")
+	Saves.finish()
+	game.keeper.forced = false
+	game.crew.give_up()
+	game.crew.open.clear()
+	Kit.reset()
+	# Far away for a moment, so that this part of the city is loaded anew.
+	await game.settle(stood.origin + Vector3(-2500, 0, 0))
+	await t.frames(30)
+	game.started = false
+	await game.begin("continue")
+	await t.frames(60)
+	game.keeper.forced = true
+	var now := tr.global_transform
+	var lean := rad_to_deg(now.basis.y.angle_to(stood.basis.y))
+	t.ok(now.origin.distance_to(stood.origin) < 0.3 and lean < 3.0, "the truck stands on the road again, not on a car: %.2f m and %.1f degrees off" % [now.origin.distance_to(stood.origin), lean])
 
 
 func _put(text: String) -> void:

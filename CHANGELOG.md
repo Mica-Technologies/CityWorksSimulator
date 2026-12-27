@@ -6,8 +6,27 @@ What changed for players, newest first.
 
 What has landed since the third pre-release.
 
+### New
+
+- **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
+  the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
+- **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
+  zero while the hand still flashes
+
+### Better
+
+- Furniture, shop goods and trucks take less of the computer's time when they first appear
+
 ### Fixed
 
+- When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
+  parked car, or down in the paving of a building's lot
+- **Metro:** a train you left between two stations is back at its last platform. It could come back in the tunnel with its
+  doors open
+- **Metro:** when you save while control holds you at a red signal, the signal is still red when you come back, and you can
+  finish the run
+- **Sweeping and storm work:** after a flood, a full hopper is still full when you come back to the yard
+- **Sweeping and storm work:** the guide points at the fill hose as soon as you're back at the hydrant
 - On a slow computer, a wrecked car no longer shoots down the street when another car runs into it
 - **Police:** the two chalk rings where the cars began to skid no longer lie on top of each other when a third car is in the
   crash. You couldn't start the measuring wheel at one of them

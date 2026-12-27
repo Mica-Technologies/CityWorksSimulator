@@ -720,9 +720,11 @@ func _module(m: Usable, i: int) -> void:
 	m.part = type
 	m.hold = 1.2
 	uses["mod:%d" % i] = m
-	if site.lamps[i].head < 0:
-		uses["mod:%d" % (i + 1)] = m
-	m.label = func() -> String: return (name_ if _bulb[i] < 0.5 else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, ""))
+	# The hand and the walking person are one module: either can fail, and both are changed.
+	var twin: int = i + 1 if site.lamps[i].head < 0 else -1
+	if twin >= 0:
+		uses["mod:%d" % twin] = m
+	m.label = func() -> String: return (name_ if _bulb[i] < 0.5 else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, "") if twin < 0 or site.lamps[i].bad == site.lamps[twin].bad else "")
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
 			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
@@ -735,22 +737,25 @@ func _module(m: Usable, i: int) -> void:
 				GameState.toast.emit("You need %s from the truck." % Kit.a(type), "warn")
 				return
 			l.bad = str(got.bad.get("lamp", ""))
+			if twin >= 0:
+				site.lamps[twin].bad = str(got.bad.get("person", l.bad))
 			# What comes from the truck is an LED, also where a bulb was.
-			for k: int in [i, i + 1] if l.head < 0 else [i]:
+			for k: int in [i, twin] if twin >= 0 else [i]:
 				site.leds[k] = true
 				_bulb[k] = 0.0
 			_mat.set_shader_parameter("bulb", _bulb)
 			GameState.deed.emit("fitted", site, [type, name_, got])
 		else:
 			var bad := {} if l.bad == "" else {"lamp": l.bad}
+			if twin >= 0 and site.lamps[twin].bad != l.bad:
+				bad = {"lamp": l.bad, "person": site.lamps[twin].bad}
 			if not Kit.take_out(type, bad):
 				GameState.toast.emit("Your hands are full. Put something back in the truck first.", "warn")
 				return
 			l.bad = "out"
+			if twin >= 0:
+				site.lamps[twin].bad = "out"
 			GameState.deed.emit("pulled", site, [type, name_, bad])
-		var twin: int = i + 1 if l.head < 0 else -1
-		if twin >= 0:
-			site.lamps[twin].bad = l.bad
 		_noise("drill", m.global_position)
 		update()
 
@@ -932,17 +937,58 @@ func _button_use(root: Node3D, pj: int, b: Transform3D, kind: Dictionary) -> voi
 	u.basis = b.basis
 	u.reach = 1.9
 	u.hold = 1.5
-	u.second_hint = func() -> String: return "Replace the button" if Kit.has("push_button") else ("Needs a push button from the truck" if site.stuck_button.has(pj) and GameState.help >= 2 else "")
+	u.info.point = "button:%d" % pj
+	u.info.reading = func() -> String: return SignalSite.dc(site.button_volts(pj))
+	# What the hands would do: with the meter out, take its wire off or put it back; else mend the wire or change the button.
+	var work := func() -> String:
+		var broken: bool = site.stuck_button.get(pj, "") == "wire"
+		if Kit.tool == "meter":
+			return "on" if site.unhooked.has(pj) else "off"
+		if broken and Kit.has("splice") and (Kit.in_hand() == "splice" or not Kit.has("push_button")):
+			return "splice"
+		if Kit.has("push_button"):
+			return "change"
+		return "on" if site.unhooked.has(pj) else ""
+	u.second_hint = func() -> String:
+		match work.call():
+			"on": return "Hook its wire back up"
+			"off": return "Take its wire off"
+			"splice": return "Mend the wire"
+			"change": return "Replace the button"
+		if not site.stuck_button.has(pj) or GameState.help < 2:
+			return ""
+		return "Needs a splice kit from the truck" if site.stuck_button[pj] == "wire" else "Needs a push button from the truck"
 	u.second = func() -> void:
-		var got := Kit.draw("push_button")
-		if got.is_empty():
-			GameState.toast.emit("You need a push button from the truck.", "warn")
-			return
-		GameState.deed.emit("pulled", site, ["push_button", "Push button", {"button": site.stuck_button[pj]} if site.stuck_button.has(pj) else {}])
-		site.stuck_button.erase(pj)
-		GameState.deed.emit("fitted", site, ["push_button", "Push button", got])
-		GameState.toast.emit("New button installed. Press it and look for the call at the controller.", "good")
-		_noise("drill", button_at[pj])
+		match work.call():
+			"on":
+				site.unhooked.erase(pj)
+				GameState.deed.emit("hooked", site, pj)
+				GameState.toast.emit("The button's wire is back on.", "info")
+				_noise("click", button_at[pj])
+			"off":
+				site.unhooked[pj] = true
+				GameState.deed.emit("unhooked", site, pj)
+				GameState.toast.emit("The wire is off this button. The meter now reads what the rest of the circuit does.", "info")
+				_noise("click", button_at[pj])
+			"splice":
+				Kit.draw("splice")
+				site.stuck_button.erase(pj)
+				site.unhooked.erase(pj)
+				GameState.deed.emit("spliced", site, pj)
+				GameState.toast.emit("Wire mended and sealed. Press the button and look for the call at the controller.", "good")
+				_noise("drill", button_at[pj])
+			"change":
+				var was: String = site.stuck_button.get(pj, "")
+				var got := Kit.draw("push_button")
+				GameState.deed.emit("pulled", site, ["push_button", "Push button", {"button": was} if was in ["dead", "stuck"] else {}])
+				if was != "wire":
+					site.stuck_button.erase(pj)
+				site.unhooked.erase(pj)
+				GameState.deed.emit("fitted", site, ["push_button", "Push button", got])
+				GameState.toast.emit("New button installed. Press it and look for the call at the controller.", "good")
+				_noise("drill", button_at[pj])
+			_:
+				GameState.toast.emit("You need a push button from the truck.", "warn")
 
 
 static var _lid: ArrayMesh

@@ -66,10 +66,14 @@ const TELLS := {
 	"relay_open": "RED FAIL on two channels at once, and the controller had asked for both reds. Two load switches don't fail in the same second. What those two channels share is one flash transfer relay.",
 	"supply_weak": "The monitor had stored one 24 volt fault after another, and each cleared itself. The supply gave its 24 volts cold and sank below 20 as it warmed up.",
 	"walk_led": "The rest of the walk signals on that phase worked, so the load switch and the wires were good and one module was dead.",
+	"walk_half": "One half of it still lit, so the signal had power and its own module was bad. The hand and the walking person are two lights in one module.",
+	"count_dark": "The hand flashed and the numbers beside it stayed dark. Nothing in the cabinet runs the numbers: they come from the module itself.",
+	"count_wrong": "The controller's time to cross was right, and the numbers ran out before it. The module counts by itself, and this one counted wrong.",
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
-	"button_dead": "Pressing the button never brought up a call on the controller's PED CALL row.",
-	"button_stuck": "The PED CALL row showed a call all the time, with nobody at the button.",
+	"button_dead": "Pressing it brought no call. The voltage was there at the button and didn't drop when it was pressed, so the wire was good and the contact wasn't.",
+	"button_wire": "The cabinet sent out its voltage for the buttons, and none of it got to this one. The button itself was fine.",
+	"button_stuck": "The PED CALL row showed a call all the time, with nobody at the button. The voltage only came back with that button's wire off.",
 	"clock": "The plan for each time of day was right. The controller's clock was wrong, so it ran them at the wrong hours.",
 	"yellow": "The controller's own database check showed a yellow and red shorter than the speed and the width of the crossing need.",
 	"ped": "The database check showed less clearance time than the crossing's length divided by 3.5 feet a second.",
@@ -199,6 +203,11 @@ func _watch() -> void:
 		_seen["v:" + p] = true
 		if p.begins_with("field:") and c.filtered_v() < 80.0:
 			_seen["ohm:" + p] = true
+	if pl.reading != "" and pl.target and pl.target.info.has("point"):
+		var at := Usable.say(pl.target.info.point)
+		_seen["v:" + at] = true
+		if at.begins_with("button:") and s.unhooked.has(int(at)):
+			_seen["loose:" + at] = true
 	var cab := _cab()
 	if cab and _near_ctl():
 		_seen["page:" + cab.panel.path] = true
@@ -276,6 +285,7 @@ func how() -> String:
 		"use": return "Point at it, {use}" if pl.close_up == null else "Click it"
 		"look": return "Point at it, {use} to look closely"
 		"hold": return "Point at it, hold {work}"
+		"unhook": return "{meter} for the meter, then point at it and hold {work}"
 		"meter": return "{meter} for the meter, then point at it"
 		"key": return "Click the key, or use the keyboard"
 		"fetch" when id == "truck:bag": return "Point at the bike, hold {work}"
@@ -315,6 +325,8 @@ func _make() -> void:
 			_finish(s, s.cab)
 		return
 	if game.jobs.mended(_job) and s.dead_lamps().is_empty() and s.fallen.is_empty() and Jobs._parts_in(s.cab):
+		for pj: int in s.unhooked:
+			_add("hook", false, ["unhook", "view:button:%d" % pj], "Hook this button's wire back up.", "Until then nobody can call the walk with it.")
 		_finish(s, s.cab)
 		return
 	if lesson == "cabinet":
@@ -663,6 +675,35 @@ func _walk_led(s: SignalSite, c: Cabinet) -> void:
 	_led(s, c)
 
 
+func _walk_half(s: SignalSite, _c: Cabinet) -> void:
+	_walk_module(s, "Find the walk signal that goes blank, and watch it through a full cycle.", "One half never lights: the hand or the walking person. The other half does, so it has power. Both are in one module, so you change the whole thing.")
+
+
+func _count_dark(s: SignalSite, _c: Cabinet) -> void:
+	_walk_module(s, "Find the walk signal with no numbers, and watch it while the hand flashes.", "The hand flashes, so it has power. The cabinet sends no numbers. The module makes them itself, so it's the module.")
+
+
+func _count_wrong(s: SignalSite, _c: Cabinet) -> void:
+	_read("early", "view:mod:%d" % _bad_walk(s), "Find the walk signal whose numbers run out first, and watch it while the hand flashes.", "It gets to zero and the hand goes on flashing. Either the time to cross is set wrong, or this one counts wrong. The controller can tell you which.", "The numbers get to zero before the hand stops flashing.")
+	_open()
+	_page("check", "check", "Open the controller's DATABASE CHECK.", "If the time to cross were too short, it would be listed here.")
+	_read("good", "cab:ctl", "Nothing is listed.", "The timing is right, and the other end counts right with the same timing. The numbers are made in the module itself, so the module is bad.", "The time to cross is right in the controller.")
+	_walk_module(s)
+
+
+func _bad_walk(s: SignalSite) -> int:
+	return s.dead_lamps()[0] if not s.dead_lamps().is_empty() else 0
+
+
+func _walk_module(s: SignalSite, see := "", why := "") -> void:
+	var i := _bad_walk(s)
+	if see != "":
+		_read("see", "view:mod:%d" % i, see, why)
+	_fetch(s.part_of(i), false)
+	_add("pull", s.lamps[i].bad == "out", ["hold", "view:mod:%d" % i], "Take the bad module out.")
+	_add("fit", false, ["hold", "view:mod:%d" % i], "Put in the new one.")
+
+
 func _contactor(_s: SignalSite, _c: Cabinet) -> void:
 	_read("see", "view:near", "Look at the signal.", "All flash. The caller saw it try to start, go dark for a blink, and drop back to flash.")
 	_open()
@@ -798,14 +839,32 @@ func _turned(s: SignalSite, _c: Cabinet) -> void:
 
 
 func _button_dead(s: SignalSite, _c: Cabinet) -> void:
+	var pj := _no_call(s)
+	_add("volts", _seen.has("v:button:%d" % pj), ["meter", "view:button:%d" % pj], "Hold the meter on the button's wire.", "The cabinet sends a small voltage out to every button. If it gets here, the wire is good.")
+	_read("so", "view:button:%d" % pj, "About %d volts, and it stays there when you press." % s.rest_volts(), "A good button pulls it down to almost nothing for as long as it's pressed. This one's contact never closes.", "The wire is good. The button's contact doesn't close.")
+	_fetch("push_button", false)
+	_add("fix", false, ["hold", "view:button:%d" % pj], "Change the button.")
+
+
+## The press that brings no call. Returns the button.
+func _no_call(s: SignalSite) -> int:
 	var pj: int = s.stuck_button.keys()[0]
 	var ph := int(s.d.peds[pj].phase)
 	_add("press", _seen.has("pressed"), ["use", "view:button:%d" % pj], "Press the button the caller reported.", "The controller should get a call for the walk on phase %d." % ph)
 	_open()
 	_page("status", "status", "Open the controller's status page.", "Pedestrian calls show here as they come in.")
 	_read("none", "cab:ctl", "There's no P under phase %d." % ph, "A good button leaves a call here until the walk is served. This one left nothing, so the press never got through.", "Pressing the button brings no call for phase %d." % ph)
-	_fetch("push_button", false)
-	_add("fix", false, ["hold", "view:button:%d" % pj], "Change the button.")
+	return pj
+
+
+func _button_wire(s: SignalSite, _c: Cabinet) -> void:
+	var pj := _no_call(s)
+	var ph := int(s.d.peds[pj].phase)
+	_add("out", _seen.has("v:walk:%d" % ph), ["meter", "cab:walks/%d" % ph], "Meter the button terminal for phase %d." % ph, "The buttons' wires come in here. The cabinet puts about %d volts on them, and a press pulls that down." % s.rest_volts(), "The cabinet sends out its voltage for the buttons.")
+	_add("volts", _seen.has("v:button:%d" % pj), ["meter", "view:button:%d" % pj], "Now meter the wire at the button.", "If the same voltage gets here, the button is bad. If not, it's the way here.")
+	_read("so", "view:button:%d" % pj, "Nothing gets here.", "It leaves the cabinet and never arrives. The other buttons still work, so the break is in this one's own wire, where it's joined behind the button. A new button wouldn't help.", "The voltage never gets to the button: its wire is broken.")
+	_fetch("splice", false)
+	_add("fix", false, ["hold", "view:button:%d" % pj], "Mend the wire.")
 
 
 func _button_stuck(s: SignalSite, _c: Cabinet) -> void:
@@ -814,6 +873,10 @@ func _button_stuck(s: SignalSite, _c: Cabinet) -> void:
 	_open()
 	_page("status", "status", "Open the controller's status page.", "Somebody, or something, is calling for the walk. See which.")
 	_read("p", "cab:ctl", "There's always a P under phase %d." % ph, "It comes straight back after every walk, with nobody at the curb. A button on that crossing is stuck in.", "Phase %d has a walk call that never clears." % ph)
+	_add("out", _seen.has("v:walk:%d" % ph), ["meter", "cab:walks/%d" % ph], "Meter the button terminal for phase %d." % ph, "At rest it has about %d volts, and a press pulls it down to almost nothing. It's down now, with nobody there." % s.rest_volts(), "Something holds the button wires of phase %d down." % ph)
+	_add("off", s.unhooked.has(pj) or _seen.has("loose:button:%d" % pj), ["unhook", "view:button:%d" % pj], "Take the wire off the button that looks pushed in.", "All the buttons for phase %d share one circuit, so they all read the same. Take them off one at a time." % ph)
+	_add("up", _seen.has("loose:button:%d" % pj), ["meter", "view:button:%d" % pj], "Meter the wire you took off.", "If the voltage comes back, this was the one. If it stays down, hook it up again and try the next.")
+	_read("so", "view:button:%d" % pj, "It's back up to about %d volts." % s.rest_volts(), "With this button off the circuit, nothing holds it down anymore.", "With this button's wire off, the voltage comes back.")
 	_fetch("push_button", false)
 	_add("fix", false, ["hold", "view:button:%d" % pj], "Change the button that's stuck.")
 
