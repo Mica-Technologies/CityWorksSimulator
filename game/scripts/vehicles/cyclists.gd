@@ -294,10 +294,17 @@ func _finish(way: Dictionary, node: int) -> void:
 	for id: int in traffic._into.get(node, []):
 		for w: Dictionary in traffic.lane(id).next:
 			road.append(w.pts)
+	# Before and after the junction a rider is on the street, where the lanes are.
+	for id: int in traffic._into.get(node, []):
+		road.append(traffic.lane(id).pts.slice(-4))
 	var ends := [p[0], p[-1]]
 	var up := [0.0, 0.0]
 	var ys := PackedFloat32Array()
 	for q in p:
+		var drawn := Streets.road(traffic.net, node, q)
+		if not is_nan(drawn):
+			ys.append(drawn)
+			continue
 		var near := 1e9
 		var y := q.y
 		for r: PackedVector3Array in road:

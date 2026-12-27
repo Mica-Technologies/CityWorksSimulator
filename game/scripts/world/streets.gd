@@ -17,6 +17,7 @@ var _size := 1000.0
 var _half := 5000.0
 var _lines := {}                    # lane -> how it runs
 var _ways := {}                     # lane -> how each way on from it runs
+var _roads := {}                    # junction -> the middle of its pavement and then its edge, all the way round
 var _has := {}                      # region -> true, or the number of its task
 var _got := {}                      # region -> what a thread has read of it
 var _lock := Mutex.new()
@@ -73,6 +74,36 @@ static func bike(n: Dictionary, e: int, back: int) -> PackedVector3Array:
 	if not b.has("t"):
 		(n.lines as Streets)._need((n.lines as Streets)._of_edge(e))
 	return _points(b.t[back]) if b.t[back] is Array else b.t[back].duplicate()
+
+
+## The height of the pavement of a junction at a place, as it is drawn; NAN beside it, and on a map built before it was written down.
+static func road(n: Dictionary, node: int, at: Vector3) -> float:
+	var s: Streets = n.get("lines")
+	if s == null:
+		return NAN
+	if not s._roads.has(node):
+		var key := s._key(n.nodes[node].p[0], n.nodes[node].p[2])
+		if s.net.at.has(key) and not (s._has.get(key) is bool):
+			s._need(key)
+		if not s._roads.has(node):
+			s._roads[node] = PackedVector3Array()
+	var r: PackedVector3Array = s._roads[node]
+	var to := Vector2(at.x, at.z)
+	for i in range(1, r.size()):
+		var a := r[0]
+		var b := r[i]
+		var c := r[i + 1] if i + 1 < r.size() else r[1]
+		var u := Vector2(b.x - a.x, b.z - a.z)
+		var v := Vector2(c.x - a.x, c.z - a.z)
+		var d := u.cross(v)
+		if absf(d) < 0.000001:
+			continue
+		var q := to - Vector2(a.x, a.z)
+		var f := q.cross(v) / d
+		var g := u.cross(q) / d
+		if f > -0.001 and g > -0.001 and f + g < 1.001:
+			return a.y + (b.y - a.y) * f + (c.y - a.y) * g
+	return NAN
 
 
 ## The ways people come along to each end of a signal's crosswalks are there.
@@ -146,6 +177,7 @@ func _take() -> void:
 func _put(got: Array) -> void:
 	_lines.merge(got[0])
 	_ways.merge(got[1])
+	_roads.merge(got[4])
 	for b: Array in got[2]:
 		net.edges[b[0]].bike.t = [b[1], b[2]]
 	for q: Array in got[3]:
@@ -178,6 +210,11 @@ func _read(r: String) -> void:
 			both.append(f._part(at, n).to_vector3_array())
 			at += n
 		bikes.append(both)
+	var roads := {}
+	for q: Array in f.head.get("roads", []):
+		var n := int(q[1]) * 12
+		roads[int(q[0])] = f._part(at, n).to_vector3_array()
+		at += n
 	_lock.lock()
-	_got[r] = [lines, ways, bikes, f.head.on]
+	_got[r] = [lines, ways, bikes, f.head.on, roads]
 	_lock.unlock()
