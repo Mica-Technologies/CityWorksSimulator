@@ -69,14 +69,16 @@ func tri(a: Vector3, b: Vector3, d: Vector3, na: Vector3, nb: Vector3, nd: Vecto
 	var x := (b - a).cross(d - a)
 	if x.length_squared() < 1e-14:
 		return
-	if x.dot(na + nb + nd) > 0.0:
-		v.append_array([a, d, b])
-		n.append_array([na, nd, nb])
-	else:
-		v.append_array([a, b, d])
-		n.append_array([na, nb, nd])
-	c.append_array([_c, _c, _c])
-	u.append_array([_u, _u, _u])
+	var flip := x.dot(na + nb + nd) > 0.0
+	v.append(a)
+	v.append(d if flip else b)
+	v.append(b if flip else d)
+	n.append(na)
+	n.append(nd if flip else nb)
+	n.append(nb if flip else nd)
+	for i in 3:
+		c.append(_c)
+		u.append(_u)
 
 
 func quad(a: Vector3, b: Vector3, d: Vector3, e: Vector3, out: Vector3) -> void:
@@ -118,10 +120,11 @@ func box(mid: Variant, half: Vector3, what: String, r := 0.012, div := 1, warp :
 		for s: float in [-1.0, 1.0]:
 			var la: PackedFloat32Array = lines[a]
 			var lb: PackedFloat32Array = lines[b]
-			var pts := []
+			var across := lb.size()
+			var ps := PackedVector3Array()
+			var ms := PackedVector3Array()
 			for i in la.size():
-				var row := []
-				for j in lb.size():
+				for j in across:
 					var p := Vector3.ZERO
 					p[k] = s * half[k]
 					p[a] = la[i]
@@ -141,12 +144,14 @@ func box(mid: Variant, half: Vector3, what: String, r := 0.012, div := 1, warp :
 						var nn := wt.cross(wo)
 						m = (nn if nn.dot(m) > 0.0 else -nn).normalized() if nn.length_squared() > 1e-16 else m
 						p = w
-					row.append([p, m])
-				pts.append(row)
+					ps.append(p)
+					ms.append(m)
 			for i in la.size() - 1:
-				for j in lb.size() - 1:
-					var q: Array = [pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1]]
-					quad4([q[0][0], q[1][0], q[2][0], q[3][0]], [q[0][1], q[1][1], q[2][1], q[3][1]])
+				for j in across - 1:
+					var e := i * across + j
+					var f := e + across
+					tri(ps[e], ps[f], ps[f + 1], ms[e], ms[f], ms[f + 1])
+					tri(ps[e], ps[f + 1], ps[e + 1], ms[e], ms[f + 1], ms[e + 1])
 	at = was
 
 
@@ -158,8 +163,8 @@ func span(lo: Vector3, hi: Vector3, what: String, r := 0.012, div := 1) -> void:
 ## A round tube through points, with a radius at each (or one for all).
 func tube(pts: Array, rs: Variant, what: String, sides := 12, caps := true) -> void:
 	use(what)
-	var rings := []
-	var norms := []
+	var rings: Array[PackedVector3Array] = []
+	var norms: Array[PackedVector3Array] = []
 	var before := Vector3.ZERO
 	for i in pts.size():
 		var d: Vector3 = ((pts[mini(i + 1, pts.size() - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
@@ -171,12 +176,13 @@ func tube(pts: Array, rs: Variant, what: String, sides := 12, caps := true) -> v
 		before = side
 		var up := side.cross(d)
 		var r: float = rs[i] if rs is Array else rs
-		var ring := []
-		var nn := []
+		var ring := PackedVector3Array()
+		var nn := PackedVector3Array()
+		var mid: Vector3 = pts[i]
 		for k in sides:
 			var a := TAU * k / sides
 			var o := side * cos(a) + up * sin(a)
-			ring.append((pts[i] as Vector3) + o * r)
+			ring.append(mid + o * r)
 			nn.append(o)
 		rings.append(ring)
 		norms.append(nn)
@@ -185,9 +191,14 @@ func tube(pts: Array, rs: Variant, what: String, sides := 12, caps := true) -> v
 			for k in range(1, sides - 1):
 				tri(ring[0], ring[k], ring[k + 1], e, e, e)
 	for i in rings.size() - 1:
+		var p := rings[i]
+		var q := rings[i + 1]
+		var np := norms[i]
+		var nq := norms[i + 1]
 		for k in sides:
 			var m := (k + 1) % sides
-			quad4([rings[i][k], rings[i][m], rings[i + 1][m], rings[i + 1][k]], [norms[i][k], norms[i][m], norms[i + 1][m], norms[i + 1][k]])
+			tri(p[k], p[m], q[m], np[k], np[m], nq[m])
+			tri(p[k], q[m], q[k], np[k], nq[m], nq[k])
 
 
 func rod(a: Vector3, b: Vector3, r: float, what: String, sides := 12) -> void:
@@ -216,8 +227,12 @@ func turned(mid: Vector3, axis: Vector3, line: Array, what: String, sides := 24,
 		for k in sides:
 			var d0 := s * cos(TAU * k / sides) + o * sin(TAU * k / sides)
 			var d1 := s * cos(TAU * (k + 1) / sides) + o * sin(TAU * (k + 1) / sides)
-			quad4([mid + d0 * a.x + axis * a.y, mid + d1 * a.x + axis * a.y, mid + d1 * b.x + axis * b.y, mid + d0 * b.x + axis * b.y],
-				[d0 * pa.x + axis * pa.y, d1 * pa.x + axis * pa.y, d1 * pb.x + axis * pb.y, d0 * pb.x + axis * pb.y])
+			var p := mid + d0 * a.x + axis * a.y
+			var q := mid + d1 * b.x + axis * b.y
+			var np := d0 * pa.x + axis * pa.y
+			var nq := d1 * pb.x + axis * pb.y
+			tri(p, mid + d1 * a.x + axis * a.y, q, np, d1 * pa.x + axis * pa.y, nq)
+			tri(p, q, mid + d0 * b.x + axis * b.y, np, nq, d0 * pb.x + axis * pb.y)
 
 
 ## A plate cut to an outline in the (z, y) plane, from x0 to x1.

@@ -94,26 +94,31 @@ static func _of(m: Material) -> Array:
 
 
 ## Every shape of the kit comes down to this.
-func tri(mat: String, p: Array, nn: Array) -> void:
+func face(mat: String, a: Vector3, b: Vector3, d: Vector3, na: Vector3, nb: Vector3, nd: Vector3) -> void:
 	var l := look(mat)
-	var a: Vector3 = p[0]
-	var b: Vector3 = p[1]
-	var d: Vector3 = p[2]
 	var made: Vector2 = l[2]
-	var q := [at * a, at * b, at * d]
+	var qa := at * a
+	var qb := at * b
+	var qd := at * d
 	if made.y == 1.0:
 		# The grain runs along a plank.
 		var far := Vector3.ZERO
-		for e: Vector3 in [q[1] - q[0], q[2] - q[1], q[0] - q[2]]:
+		for e: Vector3 in [qb - qa, qd - qb, qa - qd]:
 			if e.length_squared() > far.length_squared():
 				far = e
 		made.y += far.abs().max_axis_index()
-	var flip: bool = (b - a).cross(d - a).dot(nn[0] + nn[1] + nn[2]) > 0.0
-	for i: int in ([0, 2, 1] if flip else [0, 1, 2]):
-		v.append(q[i])
-		n.append((at.basis * (nn[i] as Vector3)).normalized())
-		c.append(l[0])
-		uv.append(l[1])
+	var flip := (b - a).cross(d - a).dot(na + nb + nd) > 0.0
+	v.append(qa)
+	n.append((at.basis * na).normalized())
+	v.append(qd if flip else qb)
+	n.append((at.basis * (nd if flip else nb)).normalized())
+	v.append(qb if flip else qd)
+	n.append((at.basis * (nb if flip else nd)).normalized())
+	var paint: Color = l[0]
+	var finish: Vector2 = l[1]
+	for i in 3:
+		c.append(paint)
+		uv.append(finish)
 		uv2.append(made)
 
 

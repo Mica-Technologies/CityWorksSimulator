@@ -111,33 +111,47 @@ static func set_power(on: bool) -> void:
 # ---------------------------------------------------------------- the geometry kit
 
 ## Collects shapes by material into one mesh.
+## The corners of one material, three to a triangle.
+class Faces:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+
+	func arrays() -> Array:
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = v
+		a[Mesh.ARRAY_NORMAL] = n
+		return a
+
+
 class Parts:
+	const SIDES: Array[float] = [-1.0, 1.0]
 	var surfaces := {}
 	var rng := RandomNumberGenerator.new()
 	## Moves everything added after it (to turn or repeat a part).
 	var at := Transform3D.IDENTITY
 	var _words := []      # lettering: [arrays, material]
 
-	func _st(mat: String) -> SurfaceTool:
-		if not surfaces.has(mat):
-			var st := SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			surfaces[mat] = st
-		return surfaces[mat]
+	## Every shape of the kit comes down to this: a triangle, wound so it is seen from the side its normals point to.
+	func face(mat: String, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3) -> void:
+		var f: Faces = surfaces.get(mat)
+		if f == null:
+			f = Faces.new()
+			surfaces[mat] = f
+		var flip := (b - a).cross(c - a).dot(na + nb + nc) > 0.0
+		f.v.append(at * a)
+		f.n.append((at.basis * na).normalized())
+		f.v.append(at * (c if flip else b))
+		f.n.append((at.basis * (nc if flip else nb)).normalized())
+		f.v.append(at * (b if flip else c))
+		f.n.append((at.basis * (nb if flip else nc)).normalized())
 
-	## A triangle, wound so it is seen from the side its normals point to.
 	func tri(mat: String, p: Array, n: Array) -> void:
-		var st := _st(mat)
-		var order := [0, 1, 2]
-		if (p[1] - p[0]).cross(p[2] - p[0]).dot(n[0] + n[1] + n[2]) > 0.0:
-			order = [0, 2, 1]
-		for i in order:
-			st.set_normal((at.basis * n[i]).normalized())
-			st.add_vertex(at * p[i])
+		face(mat, p[0], p[1], p[2], n[0], n[1], n[2])
 
 	func quad(mat: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3) -> void:
-		tri(mat, [a, b, c], [n, n, n])
-		tri(mat, [a, c, d], [n, n, n])
+		face(mat, a, b, c, n, n, n)
+		face(mat, a, c, d, n, n, n)
 
 	## A box with its edges eased by `e` metres, so they catch the light.
 	func box(mat: String, lo: Vector3, hi: Vector3, e := 0.004) -> void:
@@ -148,21 +162,24 @@ class Parts:
 		for ax in 3:
 			var u := (ax + 1) % 3
 			var v := (ax + 2) % 3
-			for s in [-1.0, 1.0]:
+			for s: float in SIDES:
 				var n := Vector3.ZERO
 				n[ax] = s
-				var pts := []
-				for k in [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]:
-					var p := Vector3.ZERO
-					p[ax] = s * h[ax]
-					p[u] = k[0] * i[u]
-					p[v] = k[1] * i[v]
-					pts.append(c + p)
-				quad(mat, pts[0], pts[1], pts[2], pts[3], n)
+				var p0 := Vector3.ZERO
+				p0[ax] = s * h[ax]
+				p0[u] = -i[u]
+				p0[v] = -i[v]
+				var p1 := p0
+				p1[u] = i[u]
+				var p2 := p1
+				p2[v] = i[v]
+				var p3 := p0
+				p3[v] = i[v]
+				quad(mat, c + p0, c + p1, c + p2, c + p3, n)
 				if e < 0.001:
 					continue
 				# The eased edges between this face and the next axis's.
-				for t in [-1.0, 1.0]:
+				for t: float in SIDES:
 					var m := Vector3.ZERO
 					m[u] = t
 					var a := Vector3.ZERO
@@ -175,15 +192,18 @@ class Parts:
 					w[v] = i[v]
 					quad(mat, c + a - w, c + a + w, c + b + w, c + b - w, (n + m).normalized())
 		if e >= 0.001:
-			for sx in [-1.0, 1.0]:
-				for sy in [-1.0, 1.0]:
-					for sz in [-1.0, 1.0]:
+			for sx: float in SIDES:
+				for sy: float in SIDES:
+					for sz: float in SIDES:
 						var g := Vector3(sx, sy, sz)
 						var n := g.normalized()
-						tri(mat, [c + g * Vector3(h.x, i.y, i.z), c + g * Vector3(i.x, h.y, i.z), c + g * Vector3(i.x, i.y, h.z)], [n, n, n])
+						face(mat, c + g * Vector3(h.x, i.y, i.z), c + g * Vector3(i.x, h.y, i.z), c + g * Vector3(i.x, i.y, h.z), n, n, n)
 
 	## A shape turned about the y axis at `foot`: `line` is [radius, height] pairs, bottom to top.
 	func turn(mat: String, foot: Vector3, line: Array, segs := 16) -> void:
+		var round := PackedVector2Array()
+		for i in segs + 1:
+			round.append(Vector2.from_angle(TAU * i / segs))
 		for j in line.size() - 1:
 			var r0: float = line[j][0]
 			var y0: float = line[j][1]
@@ -191,16 +211,16 @@ class Parts:
 			var y1: float = line[j + 1][1]
 			var slope := Vector2(y1 - y0, r0 - r1).normalized()
 			for i in segs:
-				var a := Vector2.from_angle(TAU * i / segs)
-				var b := Vector2.from_angle(TAU * (i + 1) / segs)
+				var a := round[i]
+				var b := round[i + 1]
 				var na := Vector3(a.x * slope.x, slope.y, a.y * slope.x)
 				var nb := Vector3(b.x * slope.x, slope.y, b.y * slope.x)
-				var p := [foot + Vector3(a.x * r0, y0, a.y * r0), foot + Vector3(b.x * r0, y0, b.y * r0),
-					foot + Vector3(b.x * r1, y1, b.y * r1), foot + Vector3(a.x * r1, y1, a.y * r1)]
+				var p0 := foot + Vector3(a.x * r0, y0, a.y * r0)
+				var p2 := foot + Vector3(b.x * r1, y1, b.y * r1)
 				if r0 > 0.0:
-					tri(mat, [p[0], p[1], p[2]], [na, nb, nb])
+					face(mat, p0, foot + Vector3(b.x * r0, y0, b.y * r0), p2, na, nb, nb)
 				if r1 > 0.0:
-					tri(mat, [p[0], p[2], p[3]], [na, nb, na])
+					face(mat, p0, p2, foot + Vector3(a.x * r1, y1, a.y * r1), na, nb, na)
 
 	## A closed upright cylinder.
 	func cyl(mat: String, foot: Vector3, r: float, h: float, segs := 16) -> void:
@@ -247,7 +267,7 @@ class Parts:
 	func mesh(builder: MapBuilder) -> ArrayMesh:
 		var parts := []
 		for m in surfaces:
-			parts.append([(surfaces[m] as SurfaceTool).commit_to_arrays(), Props.material(m, builder), m])
+			parts.append([(surfaces[m] as Faces).arrays(), Props.material(m, builder), m])
 		for w: Array in _words:
 			parts.append([w[0], Props.material(w[1], builder), w[1]])
 		return Plain.mesh(parts, true)
