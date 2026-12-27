@@ -627,8 +627,9 @@ func _near_node(k: Vector2i) -> Node3D:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		if REACH.has(name):
-			mmi.visibility_range_end = REACH[name] + 140.0
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if REACH[name] < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			var far: float = REACH[name]
+			mmi.visibility_range_end = far + 140.0
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if far < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if name.begins_with("car_"):
 			mmi.name = name
 			mmi.set_meta("data", data)
@@ -636,7 +637,8 @@ func _near_node(k: Vector2i) -> Node3D:
 			mmi.name = name
 			mmi.set_meta("data", data)
 			for h: Array in (grid.hidden_things() if grid else []):
-				if h[0] == name:
+				var what: String = h[0]
+				if what == name:
 					_hide(mmi, h[1], false)
 		if name.begins_with("light_") or name == "line_arm":
 			mmi.layers = LAMP_LAYER
@@ -659,7 +661,9 @@ func _near_node(k: Vector2i) -> Node3D:
 		for i in data.size() / 16:
 			var o := i * 16
 			var l := OmniLight3D.new()
-			l.position = Vector3(data[o + 3] - data[o + 2] * spec[1], data[o + 7] + spec[2] - 0.25, data[o + 11] - data[o + 10] * spec[1])
+			var out: float = spec[1]
+			var up: float = spec[2]
+			l.position = Vector3(data[o + 3] - data[o + 2] * out, data[o + 7] + up - 0.25, data[o + 11] - data[o + 10] * out)
 			l.omni_range = spec[3]
 			l.omni_attenuation = 1.1
 			l.light_energy = spec[4]

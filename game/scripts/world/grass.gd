@@ -74,7 +74,8 @@ static func tile_at(p: Vector3) -> Vector2i:
 static func lawns(f: PackFile) -> Dictionary:
 	var out := {}
 	for s: Dictionary in f.head.surfaces:
-		if not s.mat in ["ground", "grass"]:
+		var mat: String = s.mat
+		if mat != "ground" and mat != "grass":
 			continue
 		var a := f.arrays(s)
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
@@ -84,7 +85,7 @@ static func lawns(f: PackFile) -> Dictionary:
 			var p := v[ix[i]]
 			var q := v[ix[i + 1]]
 			var r := v[ix[i + 2]]
-			if s.mat == "ground":
+			if mat == "ground":
 				# Not the woods' floor, nor the yards that are paved or gravel.
 				var k := uv[ix[i]] + uv[ix[i + 1]] + uv[ix[i + 2]]
 				if k.x > 1.0 or k.y > 0.6:
