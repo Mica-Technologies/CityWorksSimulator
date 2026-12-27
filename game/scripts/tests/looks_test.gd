@@ -32,6 +32,7 @@ func _ready() -> void:
 		_fleet()
 		_duty_cab()
 		_floors()
+		_desks()
 		_lights()
 		_limb()
 		await _walls()
@@ -452,6 +453,28 @@ func _floors() -> void:
 					if hit != null and (hit as Vector3).y > float(q.floor):
 						over.append("%s at %.2f" % [part[0], hit.y])
 		check(over.is_empty(), "%s: nothing of its outside covers the floor of its cab: %s" % [kind, over])
+
+
+## On the machines with a steering wheel its rim must not hide the screen from whoever sits there, and from the paver's
+## seat there must be road to see beside the truck that feeds it.
+func _desks() -> void:
+	for kind: String in ["broom", "roller", "mill", "paver"]:
+		var eye: Vector3 = (Rig.SPEC[kind][6] as Vector3) + Vector3(0, 1.66, 0)
+		var on := RigStation.screen(kind)
+		var hid := 0
+		if RigStation.AT[kind][4]:
+			for x: float in [-0.09, 0.0, 0.09]:
+				for y: float in [-0.06, 0.0, 0.06]:
+					var to := on * Vector3(x, y, 0)
+					for k in 48:
+						var p := RigStation.rim(kind) * Vector3(cos(TAU * k / 48.0) * 0.19, sin(TAU * k / 48.0) * 0.19, 0)
+						if Geometry3D.get_closest_point_to_segment(p, eye, to).distance_to(p) < 0.016:
+							hid += 1
+		var see := (eye - on.origin).normalized().dot(on.basis.z)
+		check(hid == 0 and see > 0.7, "%s: its screen is in plain view from the seat (%d in the way, %.2f)" % [kind, hid, see])
+	var side := RigModels.mesh("dump_bed").get_aabb().end.x
+	var at: Vector3 = Rig.SPEC.paver[6]
+	check(at.x > side - 0.3 and at.y + 1.66 > 3.0, "the paver's driver looks along the side of the truck: %.2f of %.2f" % [at.x, side])
 
 
 ## How many draws a thing takes for an eye this far from it.

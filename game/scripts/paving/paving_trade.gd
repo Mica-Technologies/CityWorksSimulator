@@ -15,7 +15,7 @@ var lay: Lay
 var rigs := {}                       # kind -> Rig
 var riding: Rig = null
 var lane := -1
-var _dump: MeshInstance3D
+var _dump: LoadTruck
 var _dump_s := 0.0
 var _dump_to := 0.0
 const BEHIND := 25.0                          # the closed lane begins this far before the strip: the truck stands there
@@ -478,12 +478,11 @@ func call_load() -> void:
 
 func _load_comes(from: float) -> void:
 	var i: Dictionary = active.info
-	_dump = MeshInstance3D.new()
-	_dump.mesh = RigModels.mesh("dump")
+	_dump = LoadTruck.new()
 	add_child(_dump)
 	_dump_s = from
 	_dump_to = rigs.paver.s + 10.0
-	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), "Dump truck, 16 tons", func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
+	var u := Usable.make(_dump, Vector3(0, 1.6, 2.6), Vector3(2.6, 2.4, 3.4), func() -> String: return "" if riding else ("Dump truck, 16 tons" if i.has("load_heat") else "Dump truck, tipping"), func() -> void: _take_load(), func() -> String: return "Wave it back to the paver" if absf(_dump_s - _dump_to) < 0.1 and i.has("load_heat") else "")
 	u.second = _send_back
 	u.second_hint = func() -> String: return "Send it back to the plant" if i.has("load_heat") else ""
 	u.reach = 4.0
@@ -502,8 +501,8 @@ func _take_load() -> void:
 	i.laid_heat = i.load_heat
 	i.erase("load_heat")
 	r.mix = 15.0
-	_dump.mesh = RigModels.mesh("dump_up")
-	_dump_to = r.s + 7.4
+	_dump.up = true
+	_dump_to = r.s + 6.7
 	_noise(_dump.global_position, "clunk")
 
 
@@ -522,13 +521,16 @@ func _feed(delta: float) -> void:
 		return
 	var r: Rig = rigs.get("paver")
 	if r and r.mix > 0.0 and not active.info.has("load_heat"):
-		_dump_to = r.s + 7.4
-		if r.mix < 4.5:
-			_dump.mesh = RigModels.mesh("dump")
+		_dump_to = r.s + 6.7
+		# The hopper has it all by now: it lets its bed down and drives off, and the road ahead is clear to see again.
+		if r.mix < 10.0:
+			_dump.up = false
 			_dump_to = Lay.LONG + AWAY
 	elif r == null:
 		_dump_to = Lay.LONG + AWAY
+	var was := _dump_s
 	_dump_s = move_toward(_dump_s, _dump_to, delta * 3.4)
+	_dump.roll(_dump_s - was)
 	_dump.global_transform = Transform3D(Basis.looking_at(lay.heading(_dump_s), Vector3.UP), lay.spot(_dump_s, 0.0) + Vector3(0, 0.02, 0))
 	if _dump_s > Lay.LONG + AWAY - 1.0 and _dump_to > Lay.LONG + AWAY - 1.0:
 		_dump.queue_free()
