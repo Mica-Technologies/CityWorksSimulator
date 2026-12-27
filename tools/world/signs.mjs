@@ -113,7 +113,9 @@ export function plan({ net, crossings, waters = [], roadY, isBridge, taken, keep
 			if (half > RXR.x + 0.8) {
 				const q = put('W10-1', e, at(d), dir, -dir, { rail: x, want: d, short: d < want - 1 });
 				if (q) x.signs.push(q);
-				x.marks.push({ dir, s: at(mark), half });
+				// Where a drive or a pole has pushed the sign along, the X goes with it.
+				const off = q && Math.abs(q.s - at(mark)) > RXR.x + 0.5;
+				x.marks.push({ dir, s: at(off ? clamp(dir * (x.s - q.s), lo + half, hi - half) : mark), half });
 			}
 			x.near = (x.near || []).concat([{ dir, gap, near }]);
 			if (near) for (const o of others) {

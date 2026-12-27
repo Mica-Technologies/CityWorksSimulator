@@ -422,8 +422,9 @@ export default {
 	waters: [HARBOR, ...WASHES],
 	// The height of the water past the edge of the map, south of the harbor.
 	sea: SEA,
-	// No shop drives at two places beside the railroad, where the warning signs stand.
-	clear: [{ at: [-736, 802], r: 14 }, { at: add(warp([-767, 4560]), [0, -17]), r: 14 }],
+	// No shop drives at two places beside the railroad, where the warning signs stand, and no house at the end of the school's
+	// court, where the small sweeper turns round.
+	clear: [{ at: [-3504, 2138], r: 7 }, { at: [-736, 802], r: 14 }, { at: add(warp([-767, 4560]), [0, -17]), r: 14 }],
 	freeway: { path: FREEWAY, half: FWY_HALF, name: 'Smoketree Freeway' },
 	rail: { path: RAIL, name: 'Saltpan & Harbor' },
 	spurs: [{ path: SPUR, name: 'Wharf spur', cars: [[700, 'flat', 'flat', 'flat', 'flat', 'boxcar'], [1300, 'tank', 'tank', 'hopper', 'hopper'], [2100, 'flat', 'flat', 'flat', 'boxcar', 'boxcar'], [2900, 'hopper', 'hopper', 'flat', 'flat']] }],
