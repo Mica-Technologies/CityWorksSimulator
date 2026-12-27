@@ -178,8 +178,7 @@ static func paddle() -> Node3D:
 # ---------------------------------------------------------------- the truck
 
 static func _bed(s: Solid) -> void:
-	var p: Dictionary = RoadModels.P
-	TrashModels._chassis(s, p, 3.05)
+	RoadModels.under(s, RoadModels.P.axles[1], 3.05, -0.20)
 	var w := 1.16
 	s.span(Vector3(-w, 1.02, -0.98), Vector3(w, 1.09, 3.08), "worn", 0.01)
 	for e: float in [-1.0, 1.0]:

@@ -10,16 +10,78 @@ static var _c := {}
 
 
 static func cab() -> Array[ArrayMesh]:
-	if not _c.has("cab"):
-		_c.cab = TrashModels.cab(P)
-	return _c.cab
+	return DutyCab.cab(true)
+
+
+## The lamps of that cab by what lights them, one mesh each for all trucks.
+static func cab_lamps() -> Dictionary:
+	if not _c.has("cab_lamps"):
+		var out := {}
+		var made := DutyCab.lamps()
+		for q: Array in [["head", "head"], ["turnl", "left"], ["turnr", "right"], ["marker", "amber"]]:
+			out[q[1]] = (made[q[0]] as Solid).mesh()
+		_c.cab_lamps = out
+	return _c.cab_lamps
+
+
+static func lamp_mat(group: String) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = TrashRig.LAMP[group][1]
+	m.roughness = 0.12
+	m.emission_enabled = true
+	m.emission = TrashRig.LAMP[group][0]
+	m.emission_energy_multiplier = 0.0
+	return m
+
+
+## Puts them on a truck, whose materials by group are `mats`. `head`: the group its headlamps go by, for one that drives
+## by other lamps.
+static func light_up(on: Node3D, mats: Dictionary, head := "head") -> void:
+	for group: String in cab_lamps():
+		var k := head if group == "head" else group
+		if not mats.has(k):
+			mats[k] = lamp_mat(group)
+		var mi := MeshInstance3D.new()
+		mi.mesh = cab_lamps()[group]
+		mi.material_override = mats[k]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		on.add_child(mi)
+
+
+## What another player's game makes for itself: the parts of the cab, by their names.
+static func names() -> Dictionary:
+	var out := {}
+	for i in 3:
+		out[cab()[i]] = "cab%d" % i
+	for k: String in cab_lamps():
+		out[cab_lamps()[k]] = k
+	return out
+
+
+static func named(k: String) -> ArrayMesh:
+	return cab()[int(k.right(1))] if k in ["cab0", "cab1", "cab2"] else cab_lamps().get(k)
+
+
+## What is under a truck on this cab: the frame, and behind its steps a tank on the curb side and the batteries on the
+## other. `end`: how far back there is room for those. A truck that has its own there gives none.
+static func under(s: Solid, rear: float, back: float, end := -INF) -> void:
+	DutyCab.frame(s, rear, back)
+	var z := -1.31
+	if end < z:
+		return
+	s.rod(Vector3(0.86, 0.74, z), Vector3(0.86, 0.74, end), 0.29, "worn", 28)
+	for x: float in [z + 0.10, end - 0.10]:
+		s.turned(Vector3(0.86, 0.74, x), Vector3.BACK, [Vector2(0.293, -0.03), Vector2(0.297, -0.03), Vector2(0.297, 0.03), Vector2(0.293, 0.03)], "frame", 28)
+	s.span(Vector3(-1.13, 0.50, z), Vector3(-0.60, 0.98, minf(end, z + 0.66)), "trim", 0.025)
+	for y: float in [0.60, 0.78]:
+		s.span(Vector3(-1.136, y, z + 0.05), Vector3(-1.128, y + 0.012, minf(end, z + 0.66) - 0.05), "steel", 0.0)
 
 
 static func bed() -> ArrayMesh:
 	if _c.has("bed"):
 		return _c.bed
 	var s := Solid.new()
-	TrashModels._chassis(s, P, 3.05)
+	under(s, P.axles[1], 3.05, -0.20)
 	var w := 1.16
 	s.span(Vector3(-w, 1.02, -0.98), Vector3(w, 1.09, 1.86), "worn", 0.01)
 	for e: float in [-1.0, 1.0]:
