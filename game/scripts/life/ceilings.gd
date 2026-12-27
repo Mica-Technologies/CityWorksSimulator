@@ -232,7 +232,8 @@ static func _key(c: Vector2, y: float) -> String:
 
 
 func _under_light(p: Vector2, y: float, pad: float) -> bool:
-	for lp in builder.light_panels:
+	for i: int in builder.lights_near(p.x, p.y):
+		var lp := builder.light_panels[i]
 		if absf(lp.y - y) < 0.5 and p.x > lp.lo.x - pad and p.x < lp.hi.x + pad and p.y > lp.lo.y - pad and p.y < lp.hi.y + pad:
 			return true
 	return false
