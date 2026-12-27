@@ -241,6 +241,11 @@ func _cards() -> void:
 func _street_side() -> void:
 	for s: SignalSite in signals.sites:
 		ok(s.lamps.size() + s.d.peds.size() <= SiteView.MAX, "%s has %d lights, more than the shader has room for" % [s.d.name, s.lamps.size() + s.d.peds.size()])
+		for pj in s.d.peds.size():
+			if s.d.peds[pj].get("button", false):
+				var b := s.button(pj)
+				ok(b.kind in PushButtons.SPEAKS or PushButtons.crowded(s.d, pj), "%s: button %d speaks" % [s.d.name, pj])
+				ok(is_equal_approx(b.up, 1.02), "%s: button %d is 3 ft 4 in up" % [s.d.name, pj])
 		for a: Dictionary in s.d.approaches:
 			var mine: Array = s.d.heads.filter(func(q: Dictionary) -> bool: return int(q.get("leg", -1)) == int(a.leg))
 			if a.get("left", "") == "protected":

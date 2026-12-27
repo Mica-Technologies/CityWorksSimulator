@@ -44,7 +44,7 @@ func _ready() -> void:
 			for p: Dictionary in signals.sites[i].d.poles:
 				for a: Dictionary in p.arms:
 					arms += 1
-					if SiteView.damped(signals.sites[i].id, signals.sites[i].d, a):
+					if SignalSite.damped(signals.sites[i].id, signals.sites[i].d, a):
 						damped.append(i)
 		print("%d of %d arms have dampers: signals %s" % [damped.size(), arms, damped])
 		check(damped.size() > arms * 0.05 and damped.size() < arms * 0.10, "five to ten arms in a hundred have dampers")
