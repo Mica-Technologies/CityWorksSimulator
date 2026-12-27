@@ -674,7 +674,7 @@ func follow() -> void:
 			# From its nose to its tail, whichever way it stands.
 			if [-0.5, 0.0, 0.5].any(func(f: float) -> bool:
 				var v := y.to_local(car.pos + car.dir * car.length * f)
-				return v.z < -2.0 and v.z > -8.7 - y.speed * 1.5 and absf(v.x) < 2.4) or _crosses(car):
+				return v.z < -2.0 and v.z > -8.7 - y.speed * 1.5 and absf(v.x) < 2.4) or _crosses(car) or _squeezes(car):
 				ahead = true
 				held += 1
 				if held > 60 * 4:
@@ -884,6 +884,16 @@ func curbs_() -> void:
 
 
 ## Where on this map a storm has work, and that all of it can be reached: `sweep_places`, some of each kind.
+## Is this car beside the sweeper and coming closer? Ahead of a signal the parking ends, and the lane swings over to the curb.
+## Then it is let by.
+func _squeezes(car: Traffic.Car) -> bool:
+	if car.v < 0.5 or car.pos.distance_squared_to(c.truck.global_position) > 200.0:
+		return false
+	var at := c.truck.to_local(car.pos)
+	var to: Vector3 = c.truck.global_basis.inverse() * car.dir
+	return to.z < -0.7 and at.x < 0.0 and at.x > -1.15 - 0.5 - (1.2 if car.length > 6.0 else 0.95) and absf(at.z) < 4.0 + car.length / 2.0
+
+
 ## Is this car about to come across the sweeper's nose? One it is in the way of already is not waited for.
 func _crosses(car: Traffic.Car) -> bool:
 	if car.v < 2.0 or car.pos.distance_squared_to(c.truck.global_position) > 1600.0:
