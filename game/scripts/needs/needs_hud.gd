@@ -8,7 +8,7 @@ const WORDS := {"water": ["Thirsty", "Very thirsty", "Parched"], "food": ["Hungr
 
 var up: Upkeep
 var _root := Control.new()
-var _row := HBoxContainer.new()
+var _row := BoxContainer.new()
 var _edge := TextureRect.new()
 var _rest := PanelContainer.new()
 var _rest_text: Label
@@ -91,10 +91,12 @@ func _draw_row() -> void:
 			continue
 		if _key == null:
 			_key = Hud.cap(Keys.title("snack"), "eat or drink")
+			_key.size_flags_horizontal = Control.SIZE_SHRINK_END
 			_row.add_child(_key)
 		var p := PanelContainer.new()
 		p.add_theme_stylebox_override("panel", UI.box(Color(UI.DARK.SURFACE, 0.85), 6, 8))
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.size_flags_horizontal = Control.SIZE_SHRINK_END
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 6)
 		h.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -764,12 +764,12 @@ func hints() -> Array:
 func marks() -> Array:
 	var out := []
 	if base():
-		out.append([base().at(27.0, 0.0, 32.0), "Public Works Yard", Color("3a7a4a")])
+		out.append([base().at(27.0, 0.0, 32.0), "Public Works Yard", Color("3a7a4a"), "Y"])
 	if station:
-		out.append([station.global_position, TransferStation.title(), Color("3a7a4a")])
+		out.append([station.global_position, TransferStation.title(), Color("3a7a4a"), "T"])
 	if route:
 		for s in route.stops:
-			out.append([s.at, "", Color("5a6a60") if s.done else (Color("c04030") if s.missed else Color("e0a020"))])
+			out.append([s.at, "", Color("5a6a60") if s.done else (Color("c04030") if s.missed else Color("e0a020")), "ring" if s.done else ("!" if s.missed else "")])
 	return out
 
 

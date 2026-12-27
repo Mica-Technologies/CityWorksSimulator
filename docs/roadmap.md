@@ -13,7 +13,8 @@ tests have passed.
   paramedics, police traffic detail and the dispatcher; the city bus and the metro.
 - **One city**, Merrimack: 10 km across, 255 signals, 39 buildings to walk into, five bus routes and two metro lines.
 - **Shared systems**: working days, saving, food, drink and rest, fuel, a work bicycle for every crew, a phone, a tablet and
-  a desk computer, weather and storms, crashes, a spoken dispatcher.
+  a desk computer, weather and storms, crashes, a spoken dispatcher,
+  first steps for a new player, and play by keyboard, mouse or controller.
 - **Playing together**: up to eight people on a local network.
 - **Installers** for Windows, macOS and Linux.
 
@@ -31,8 +32,8 @@ tests have passed.
   can get by. `bus-city-detour` plays that trip and stays out of the suite until it is fixed.
 - **Cars drive through some obstacles** other than the ones they are told of. At a busy junction two of them can still brush
   past each other now and then, most often a bus or a truck that turns.
-- **A call left half done starts over** for everybody but the host while playing together. One moment starts over when
-  playing alone too: a crash whose cars are still sliding when the police officer leaves.
+- **A call left half done starts over** for somebody who helps out in a trade that another player keeps the books of. One
+  moment starts over for anybody: a crash whose cars are still sliding when the police officer leaves.
 
 ## Not tried yet
 
@@ -45,6 +46,7 @@ These have tests that nobody has seen pass in a window since the last changes to
 And these have no test that can answer for them:
 
 - two real computers and a real microphone
+- a real controller of any make: the tests send what one would
 - a dispatcher handing jobs to a second real player
 - any computer with 8 GB of memory, or with integrated graphics on Windows or Linux
 

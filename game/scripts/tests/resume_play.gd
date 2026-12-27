@@ -13,7 +13,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire"], "zone": ["onelane"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"],
 }
 
 var t: Node
@@ -266,6 +266,11 @@ static func _counts(c: Node) -> Array:
 		return [c.placed.size(), c.vest]
 	if c is BusTrade and c.sheet:
 		return [c.sheet.kept(), c.riders.kept().people.size(), c.active.deeds.size()]
+	if c is EngineCompany and not c.active.is_empty():
+		var i: Dictionary = c.info()
+		var out: Array = c.lines.keys().filter(func(k: String) -> bool: return c._out(k) and (k == "attack" or not c.lines[k].nozzle_held))
+		return [c.coat, c.pack.worn, snappedf(c.truck.pump.tank, 0.01), snappedf(c.pack.psi, 0.01), out, i.get("tapes", {}).size(), i.get("fan", ""), i.get("hyd", -1), c._open_hydrant() >= 0,
+			i.get("searched", {}).size(), i.get("people", []).map(func(w: Dictionary) -> String: return w.state), c.did("scene")]
 	if c is ZoneCrew and c.watch and (c.post() or c.active.info.has("sent")):
 		var i: Dictionary = c.active.info
 		return [roundi(i.t), i.palms, (i.get("worst", c.watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)) as Array).map(func(w: float) -> int: return roundi(w)), i.get("sent", c.watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through))]

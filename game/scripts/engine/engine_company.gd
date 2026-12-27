@@ -748,6 +748,8 @@ func pack_job() -> Dictionary:
 
 
 func unpack_job(d: Dictionary) -> bool:
+	if not d.has("pump"):
+		return false
 	var planted := info().has("planted")
 	super(d)
 	if planted:
@@ -758,6 +760,8 @@ func unpack_job(d: Dictionary) -> bool:
 
 
 func unpack_far(d: Dictionary) -> bool:
+	if not d.has("pump"):
+		return false
 	super(d)
 	info().get_or_add("people", [])
 	EngineKept.near_to_hand(self, d)
@@ -1366,6 +1370,7 @@ func _tape(q: int, at: Vector3) -> void:
 		deed("taped")
 
 
+## One of the posts.
 func _post(q: int, at: Vector3) -> void:
 	var k := Solid.new()
 	k.rod(Vector3.ZERO, Vector3(0, 1.1, 0), 0.02, "yellow", 8)

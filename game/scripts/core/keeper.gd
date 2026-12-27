@@ -211,6 +211,9 @@ func bring_back(work: Node, d: Dictionary) -> void:
 		if d.has("city") and (had or not calls.is_empty() or d.get("shop") is Dictionary and d.shop.has("board")):
 			_gone = CHANGED
 		return
+	# Somebody else is in this trade already: the call in it is the one that they are on, and the list is theirs.
+	if not _mine(work as Crew):
+		return
 	_where = d.get("where", {})
 	var held := unpack_job(work, d.get("held", {}))
 	var lost := int(had and held.is_empty())
@@ -289,9 +292,34 @@ func _take_up() -> void:
 		_over()
 
 
-## Alone in the city, or the host of a company who keeps this trade's books: the save is this player's own work then.
+## Alone in the city, or the one in the company who keeps this trade's books: the save is this player's own work then.
 func _mine(c: Crew = game.crew) -> bool:
-	return not Party.on or Party.host and Party._keeper(c.id if c else "signal") == Party.me()
+	return not Party.on or Party._keeper(c.id if c else "signal") == Party.me()
+
+
+## Whoever kept the books of this trade has left, and it is this player now. The call they were on goes back on the list.
+func take_over() -> void:
+	var work: Node = game.work
+	var file_ := file_of(game.crew)
+	var d := turn(Party.kept_open(file_) if Party.host else Saves.open(file_), GameState.map_id)
+	if d.get("city", "") == city():
+		back_on_list(unpack_job(work, d.get("held", {})))
+
+
+## A call that somebody else was on, and has left. What they broke or began there is put right, and it starts over.
+func back_on_list(j: Dictionary) -> void:
+	var work: Node = game.work
+	if j.is_empty() or work.practice or work.open.any(_same_call.bind(j)) or not work.active.is_empty() and _same_call(work.active, j):
+		return
+	if work is Jobs:
+		work.heal(j.site)
+	work.open.push_front(j)
+	GameState.toast.emit("Back on your list: %s at %s." % [str(j.title).to_lower(), game.spot(j).name], "info")
+	work.changed.emit()
+
+
+func _same_call(a: Dictionary, b: Dictionary) -> bool:
+	return a.kind == b.kind and game.spot(a).name == game.spot(b).name
 
 
 ## The scene stands: everything that was done at it is done again.
@@ -516,13 +544,12 @@ func began(how: String) -> void:
 	if _gone != "":
 		GameState.toast.emit(_gone, "warn")
 		_gone = ""
-	var halfway := Party.on and not _half.is_empty()
 	_take_up()
 	if game.crew is DispatchTrade and not game.dispatch.calls.is_empty():
 		var n: int = game.dispatch.calls.size()
 		GameState.toast.emit("You're back at the console, with %s still open." % ("one call" if n == 1 else "%d calls" % n), "info")
 	if _resumed != "":
-		GameState.toast.emit(OVER % _resumed.to_lower() + (" Calls aren't picked up halfway while you play together." if halfway else ""), "info")
+		GameState.toast.emit(OVER % _resumed.to_lower(), "info")
 		_resumed = ""
 
 
@@ -534,19 +561,21 @@ func promise() -> String:
 	if work.active.is_empty() or work.practice:
 		return ""
 	var whole := not half(work).is_empty()
-	if work.as_taken.is_empty() and (not whole or not _mine()):
+	var own := _mine()
+	if work.as_taken.is_empty() and (not whole or not own) or not own and Party.host:
 		return "If you leave now, this call won't be kept."
+	if not own:
+		return "If you leave now, this call goes back on the list for %s, and starts over." % Party._name(Party._keeper(game.trade))
 	if not whole:
 		return "If you leave now, this call goes back on your list and starts over."
-	if not _mine():
-		return "If you leave now, this call starts over when you next play together. Only the host can pick one up halfway."
 	return "If you leave now, you can pick this call up right where you left it."
 
 
 ## The same for a career that is about to be opened: the call it was left in, or "".
 func waiting(c: Crew) -> String:
 	var d := open(file_of(c))
-	if d.is_empty() or d.get("city", "") != city():
+	# With somebody else in the trade, the call in it is the one that they are on.
+	if d.is_empty() or d.get("city", "") != city() or not _mine(c):
 		return ""
 	if c is DispatchTrade:
 		var shop: Variant = d.get("shop")
@@ -557,7 +586,7 @@ func waiting(c: Crew) -> String:
 	var whole := not _native(d.get("half")).is_empty()
 	var j: Variant = d.get("held", {})
 	var kept: bool = j is Dictionary and not j.is_empty()
-	if not kept and (not whole or not _mine(c)):
+	if not kept and not whole:
 		return ""
 	if kept and j.has("all"):
 		j = _native(j.all)
@@ -567,9 +596,9 @@ func waiting(c: Crew) -> String:
 	var title: String = str(j.get("title", "")) if j is Dictionary else ""
 	if title == "":
 		return ""
-	if whole and _mine(c):
+	if whole:
 		return "You were in the middle of a call: %s. You'll pick it up right where you left it." % title.to_lower()
-	return "You were in the middle of a call: %s. It starts over%s." % [title.to_lower(), ", because only the host can pick up a call halfway while you play together" if whole else ""]
+	return "You were in the middle of a call: %s. It starts over." % title.to_lower()
 
 
 func file() -> String:
