@@ -903,7 +903,7 @@ func seat() -> Vector3:
 
 func get_in(pl: Player) -> void:
 	if packer.type == "rear" and packer.tip > 0.05:
-		_tell("The tipper is still up.")
+		_tell("The tipper is still up. " + ("Pull the red button out first, so it can come down." if packer.stop else ("Switch the pump on first, so it can come down." if not packer.pto else "Wait for it to come down.")))
 		return
 	GameState.truck = self
 	driver = pl
