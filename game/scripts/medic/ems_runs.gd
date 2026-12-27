@@ -52,6 +52,7 @@ func _process(delta: float) -> void:
 		if engine != null:
 			clear()
 		return
+	trade.calls.wait(delta)
 	_look -= delta
 	if _look <= 0.0:
 		_look = 1.0

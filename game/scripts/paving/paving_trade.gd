@@ -745,7 +745,7 @@ func _cracks(l: Traffic.Lane) -> void:
 		_lines.append(pts)
 		_ribbon(k, pts, 0.018, Color(0.008, 0.008, 0.008), 0.95, 0.014)
 		var n := k
-		var u := _use("crack%d" % k, pts[8] + Vector3(0, 0.1, 0), Vector3(3.2, 0.3, 0.9), func() -> String: return "Crack, sealed" if i.cracks[n].sealed else ("Crack, clean and dry" if i.cracks[n].blown else "Crack, full of sand and seeds"), Callable(), "", func() -> void: _crack_work(n, pts), func() -> String: return "" if i.cracks[n].sealed else ("Blow it out with the hot lance" if not i.cracks[n].blown else ("Fill it" if Kit.has("crack_seal") else "Needs a block of crack sealer from the truck")), 1.3)
+		var u := _use("crack%d" % k, pts[8] + Vector3(0, 0.1, 0), Vector3(3.2, 0.3, 0.9), func() -> String: return "Crack, sealed" if i.cracks[n].sealed else ("Crack, clean and dry" if i.cracks[n].blown else "Crack, full of sand and seeds"), Callable(), "", func() -> void: _crack_work(n, pts), func() -> String: return "" if i.cracks[n].sealed else ("Blow it out with the hot lance" if not i.cracks[n].blown else ("Fill it with the wand" if i.get("melted", false) else "There's no sealer in the kettle yet")), 1.3)
 		u.rotation.y = atan2(-d.x, -d.z)
 	var ke := MeshInstance3D.new()
 	ke.mesh = RigModels.mesh("kettle")
@@ -753,7 +753,24 @@ func _cracks(l: Traffic.Lane) -> void:
 	var at := _drop(i.at + i.dir * away + i.dir.cross(Vector3.UP) * 0.5)
 	_stand("kettle", ke, at)
 	ke.rotation.y = atan2(-i.dir.x, -i.dir.z)
-	_use("kettle_use", at + Vector3(0, 0.9, 0), Vector3(1.5, 1.8, 2.8), func() -> String: return "Sealer kettle, %d°F" % roundi(i.kettle), func() -> void: i.lit = not i.lit, func() -> String: return "Shut the burner off" if i.lit else "Light the burner")
+	_use("kettle_use", at + Vector3(0, 0.9, 0), Vector3(1.5, 1.8, 2.8), func() -> String: return "Sealer kettle, %d°F" % roundi(i.kettle), _burner, func() -> String: return "Shut the burner off" if i.lit else "Light the burner", _melt, func() -> String: return "" if i.get("melted", false) else ("Put the block in" if Kit.has("crack_seal") else "Needs a block of crack sealer from the truck"))
+
+
+func _burner() -> void:
+	var i: Dictionary = active.info
+	if not i.lit and not i.get("melted", false):
+		GameState.toast.emit("The kettle is empty. Put a block of sealer in first.", "warn")
+		return
+	i.lit = not i.lit
+
+
+## One block is enough for all of them: it melts in the kettle and goes on with the wand.
+func _melt() -> void:
+	var i: Dictionary = active.info
+	if i.get("melted", false) or Kit.draw("crack_seal").is_empty():
+		return
+	i.melted = true
+	_noise((things.kettle_use as Node3D).global_position, "clunk")
 
 
 func _ribbon(k: int, pts: Array, w: float, c: Color, rough: float, up: float) -> void:
@@ -796,7 +813,8 @@ func _crack_work(k: int, pts: Array) -> void:
 		GameState.toast.emit("At %d°F it just drags in strings. It needs 380." % roundi(i.kettle), "warn")
 		deed("cold_seal")
 		return
-	if Kit.draw("crack_seal").is_empty():
+	if not i.get("melted", false):
+		GameState.toast.emit("The kettle is empty. Put a block of sealer in first.", "warn")
 		return
 	c.sealed = true
 	_show_crack(k)
