@@ -553,3 +553,29 @@ func dead_lamps() -> Array[int]:
 		if lamps[i].bad in ["dead", "out", "dim"]:
 			out.append(i)
 	return out
+
+
+## How old the heads are: 0 bulbs behind ribbed glass, with a plain black backplate or none; 1 the first LEDs, their
+## points showing, plain black plates; 2 even LEDs and plates with the yellow reflective border. A signal with a
+## damper was built or rebuilt lately, so it is always the last.
+static func generation(id: int, d: Dictionary) -> int:
+	for p: Dictionary in d.poles:
+		for a: Dictionary in p.get("arms", []):
+			if damped(id, d, a):
+				return 2
+	var h := hash("%d heads" % id) % 100
+	match d.style:
+		"span": return 0 if h < 70 else 1
+		"post": return 0 if h < 60 else 1
+		"galvanized":
+			if d.era < 0.25:
+				return 0 if h < 55 else 1
+		"ornamental": return 1 if h < 60 else 2
+	return 1 if h < 45 else 2
+
+
+## Whether an arm was given a damper: about one in fourteen, always long ones, which are those that gallop.
+static func damped(id: int, d: Dictionary, a: Dictionary) -> bool:
+	if d.style in ["ornamental", "span", "post"] or float(a.len) < 9.5:
+		return false
+	return hash("%d %.2f %.2f %.1f" % [id, a.dir[0], a.dir[1], a.len]) % 100 < 15

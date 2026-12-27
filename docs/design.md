@@ -76,14 +76,15 @@ reached the stop line. It holds a green and never calls for one, as NTCIP 1202 h
 the lattice before some of them included. The number has the hand's place in `digits` and comes from
 `SignalSite.count_shown`: dark unless the hand flashes, down to zero, and dark with its module.
 
-**Push buttons.** `PushButtons.at` says which button stands at a head, by the age of the signal, and `SignalSite.button` is
-the one place that asks. Each kind is one shared mesh with its sign, one draw, and a plain one past 13 m. Two kinds speak:
-they tick once a second to be found and fast during the walk, and the player reads "buzzing" where the arrow shakes.
-`ButtonVoices` plays the three nearest within 6 m, and the ticks are in the loop itself. For a job that fits one,
-set `site.aps[head] = true` and emit `GameState.remake`: it is saved and shared like other changes at a signal.
+**Push buttons.** `PushButtons.at` says which button stands at a head, by the age of the signal, and
+`SignalSite.button` is the one place that asks. `ButtonArt` draws them: each kind is one shared mesh with its sign, one
+draw, and a plain one past 13 m. Two kinds speak: they tick once a second to be found and fast during the walk, and the
+player reads "buzzing" where the arrow shakes. `ButtonVoices` plays the three nearest within 6 m, and the ticks are in
+the loop itself. For a job that fits one, set `site.aps[head] = true` and emit `GameState.remake`: it is saved and
+shared like other changes at a signal.
 
 What they go by. MUTCD is the 11th edition, whose chapters 4I and 4K and section 2B.58 were read in a copy that is not the
-government's own; PROWAG is the Access Board's text of 2023.
+government's own; PROWAG is the Access Board's text of 2023, and ADA its 2010 standards.
 
 | | Figure | From |
 | --- | --- | --- |

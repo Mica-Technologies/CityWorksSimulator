@@ -66,7 +66,7 @@ func build() -> void:
 	head_at.resize(site.d.heads.size())
 	button_at.resize(site.d.peds.size())
 	var d := site.d
-	var made := generation(site.id, d)
+	var made := SignalSite.generation(site.id, d)
 	var old := made == 0
 	_rng.seed = site.id * 77 + 5
 	_key = {"galvanized": "galv", "black": "black", "ornamental": "black", "post": "green" if d.era > 0.5 else "alu", "span": "galv"}[d.style]
@@ -280,7 +280,7 @@ func _pole(pi: int, dots: float) -> void:
 			# It stands square to the crosswalk, for whoever waits there, and its arrow points across.
 			var out := PushButtons.looks(d, pj)
 			var kind := site.button(pj)
-			var mesh := PushButtons.hang(root, kind, PushButtons.rightward(d, pj), out, r)
+			var mesh := ButtonArt.hang(root, kind, PushButtons.rightward(d, pj), out, r)
 			_pilots.append([mesh, int(q.phase), pj, false])
 			var b := Transform3D(Basis.looking_at(out, Vector3.UP), Vector3(0, PushButtons.UP, 0) + out * r)
 			button_at[pj] = root.position + b.origin
@@ -396,36 +396,10 @@ func _lamp(root: Node3D, at: Vector3, reach: float, energy: float) -> void:
 	root.add_child(holder)
 
 
-## How old the heads are: 0 bulbs behind ribbed glass, with a plain black backplate or none; 1 the first LEDs, their
-## points showing, plain black plates; 2 even LEDs and plates with the yellow reflective border. A signal with a
-## damper was built or rebuilt lately, so it is always the last.
-static func generation(id: int, d: Dictionary) -> int:
-	for p: Dictionary in d.poles:
-		for a: Dictionary in p.get("arms", []):
-			if damped(id, d, a):
-				return 2
-	var h := hash("%d heads" % id) % 100
-	match d.style:
-		"span": return 0 if h < 70 else 1
-		"post": return 0 if h < 60 else 1
-		"galvanized":
-			if d.era < 0.25:
-				return 0 if h < 55 else 1
-		"ornamental": return 1 if h < 60 else 2
-	return 1 if h < 45 else 2
-
-
 ## What is in front of the pedestrian heads of a signal: nothing on most, a short hood on nearly as many, and on one in
 ## six a lattice of slats. All the heads of one signal were bought together. A map may have other shares.
 static func walk_style(id: int) -> String:
 	return PushButtons.pick("heads", "%d walk" % id)
-
-
-## Whether an arm was given a damper: about one in fourteen, always long ones, which are those that gallop.
-static func damped(id: int, d: Dictionary, a: Dictionary) -> bool:
-	if d.style in ["ornamental", "span", "post"] or float(a.len) < 9.5:
-		return false
-	return hash("%d %.2f %.2f %.1f" % [id, a.dir[0], a.dir[1], a.len]) % 100 < 15
 
 
 func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: float) -> void:
@@ -445,7 +419,7 @@ func _arm(root: Node3D, plan: Array[Callable], p: Dictionary, a: Dictionary, r: 
 	var top := func(u: float) -> Transform3D:
 		var y: float = Hardware.swept_y(u, a.len, a.y) if d.style == "ornamental" else a.y
 		return Transform3D(Basis.looking_at(-fwd, Vector3.UP), dir * u + Vector3(0, y + 0.07, 0))
-	if damped(site.id, d, a):
+	if SignalSite.damped(site.id, d, a):
 		# At the very tip on some, over the last head on others.
 		var u: float = a.len - (0.12 if site.id % 2 else 0.75)
 		plan.append(Hardware.damper.bind(dir * u + Vector3(0, a.y, 0), dir, 0.058))
