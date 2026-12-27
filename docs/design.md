@@ -148,11 +148,15 @@ in a socket, so the bench shows what the street did.
 **Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
 place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
 up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
+`VERSION` counts the format and goes up when an older game could not read a new save, or a new game an old one as it is;
+a key that is only added needs neither. `by` beside it is the version of the game that wrote the save, which the front page
+names when it refuses one. When calls can't be brought back, because the city was built anew or a call no longer exists,
+the player is told once they are back at work (`Keeper.CHANGED`, `Keeper.LOST`).
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got in every trade. A few things nobody can put back start the call over, such as a building or a
-car that burns, or a load that is on fire.
+is saved as far as it has got in every trade, and the dispatcher's board with every open call on it
+(`DispatchBoard.resume`). Only a crash whose cars are still sliding starts the call over.
 In a company, whoever keeps the books of a trade goes on with their call, on any computer: the host has the save. A call that
 a helper leaves goes back on the keeper's list and starts over (`Keeper.back_on_list`), and so does the keeper's own when
 they leave and a helper takes the books over (`Keeper.take_over`). The
@@ -366,7 +370,9 @@ Facts and sizes only; no text or drawing was taken over.
   People in the car stay in it unless they can drive off, and nobody goes near until the utility gives the all clear.
   The sheet asks for 100 ft; our barrier stands closer, so that it fits on the sidewalk. The order of the switching is ours.
 - The high line: [Great River Energy](https://greatriverenergy.com/?p=3106) gives 50 to 70 ft for single poles at 69 kV. Ours
-  are 61 ft. The length of the spans, the three posts over the wires that were there and the way through the streets are ours.
+  are 64 and 66 ft. The length of the spans, the strings of seven discs over the wires that were there and the way through the
+  streets are ours. Not from a source, but from general knowledge of the trade: insulators that were shot at, and grounding all
+  three wires because a live line beside a dead one charges it.
 - Not from a source, but from general knowledge of the trade: working a seized valve back and forth, counting its turns, and
   looking for spiders before reaching into a meter box. The three places where the valve stops are ours.
 - Not from a source: how far the pressure of a zone falls with one of its stations shut (`WaterNet.LOST_FEED`), the turns of

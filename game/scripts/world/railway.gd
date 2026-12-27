@@ -30,6 +30,8 @@ func setup(net: Dictionary, t: Traffic, s: Signals) -> void:
 	traffic = t
 	signals = s
 	_rng.randomize()
+	for q: Dictionary in net.get("spurs", []):
+		_spur(q)
 	if not net.get("rail"):
 		return
 	name_ = net.rail.name
@@ -59,6 +61,40 @@ func _s_of(at: Vector3) -> float:
 			best = p.distance_to(at)
 			s = cum[i] + p.distance_to(pts[i])
 	return s
+
+
+## A spur to a wharf or a mill. No train comes there while anybody looks: the cars that were left on it stand still,
+## and the signs that a map has ahead of its crossings go up like all the others.
+func _spur(q: Dictionary) -> void:
+	var line := PackedVector3Array()
+	var far := PackedFloat32Array()
+	for i in q.pts.size() / 3:
+		line.append(Vector3(q.pts[i * 3], q.pts[i * 3 + 1], q.pts[i * 3 + 2]))
+		far.append(0.0 if i == 0 else far[i - 1] + line[i].distance_to(line[i - 1]))
+	for d: Dictionary in q.crossings:
+		_signs(d)
+	for row: Array in q.get("cars", []):
+		var s: float = row[0]
+		for i in range(1, row.size()):
+			var kind: String = row[i]
+			var long: float = STOCK[kind]
+			var a: Vector3 = Traffic.along(line, far, s + long * 0.84)[0]
+			var b: Vector3 = Traffic.along(line, far, s + long * 0.16)[0]
+			s += long + 0.9
+			var n := MeshInstance3D.new()
+			n.mesh = _mesh(kind, i % 4)
+			n.visibility_range_end = 900.0
+			n.transform = Transform3D(Basis.looking_at(a - b, Vector3.UP), (a + b) * 0.5)
+			add_child(n)
+			var body := StaticBody3D.new()
+			body.collision_layer = 2
+			var cs := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(3.0, 3.6, long)
+			cs.shape = box
+			cs.position.y = 2.2
+			body.add_child(cs)
+			n.add_child(body)
 
 
 # ---------------------------------------------------------------- trains

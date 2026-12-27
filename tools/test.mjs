@@ -177,6 +177,8 @@ for (const p of ['alarm', 'alarm_b', 'alarm_d', 'alarm_e', 'look_people', 'look_
 for (const k of ['dark', 'crash', 'flagger', 'gates', 'school', 'disabled', 'letout', 'radar']) jobs.push(['play-police-' + k, ['--', '--auto=' + ({ dark: 'police', crash: 'police_b', flagger: 'police_b', gates: 'police_b' }[k] ?? 'police_c'), '--only=' + k]]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
+// Careers of the first pre-release, each left in the middle of a job.
+jobs.push(['old-saves-first', ['--fixed-fps', '30', '--', '--auto=resume', '--old']]);
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
 if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
 
