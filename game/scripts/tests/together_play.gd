@@ -149,7 +149,9 @@ func _off_the_list() -> void:
 	var w: Node = game.work
 	_put("other", {"call": w.as_taken})
 	Party.say("list this")
-	var mine := func(j: Dictionary) -> bool: return j.kind == w.active.kind and j.has("uid") and game.spot(j).name == game.spot(w.active).name
+	# On its way a round is where its next stop is: on the list it goes by where it begins.
+	var place: String = game.spot(game.keeper.unpack_job(w, w.as_taken)).name
+	var mine := func(j: Dictionary) -> bool: return j.kind == w.active.kind and j.has("uid") and game.spot(j).name == place
 	t.ok(await until(func() -> bool: return w.open.any(mine), 20.0), "the call is on the list they share")
 	for j: Dictionary in w.open.filter(mine):
 		w.active.uid = j.uid
@@ -214,7 +216,7 @@ func _city() -> Dictionary:
 		var now: Dictionary = l.tables[k].read.call()
 		var h := {}
 		for q: Variant in now:
-			h[str(q)] = [l._like(l.tables[k], q, now[q]), str(now[q]).left(120)]
+			h[str(q)] = [l._like(l.tables[k], q, now[q]), str(now[q]).left(400)]
 		out.tables[k] = h
 	for s: Variant in Party.works._seen.values():
 		if is_instance_valid(s):
@@ -410,6 +412,6 @@ func _comes() -> void:
 	t.ok(await until(func() -> bool: return Party.joined, 60.0), "is let in again: %s" % Party.trouble)
 
 
-func _is_back(title: String) -> void:
+func _is_back(title: String, sort: String) -> void:
 	if game.work.active.is_empty() and Party.helps():
-		await until(func() -> bool: return game.work.open.any(func(j: Dictionary) -> bool: return j.title == title), 20.0)
+		await until(func() -> bool: return game.work.open.any(func(j: Dictionary) -> bool: return j.title == title and j.kind == sort), 20.0)

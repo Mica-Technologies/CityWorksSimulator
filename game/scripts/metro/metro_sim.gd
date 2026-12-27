@@ -568,19 +568,20 @@ func wire(t: MetroTrain, keyed: bool) -> Array:
 	var from: MetroNet.Track = t.path.legs[0][0]
 	var start: float = t.trip.get("start", INF)
 	return [t.line, t.way, from.id if from.kind == "yard" else "", from.k, t.path.legs[-1][0].k, w[0].id, w[1], t.v, t.a,
-			t.state, start if start < 1e9 else -1.0, int(t.trip.get("i", 0)), int(t.open[0]) + 2 * int(t.open[1]), t.load, keyed, t.stuck, t.cut, t.notch]
+			t.state, start if start < 1e9 else -1.0, int(t.trip.get("i", 0)), int(t.open[0]) + 2 * int(t.open[1]), t.load, keyed, t.stuck, t.cut, t.notch, Time.get_ticks_msec() / 500]
 
 
-## What of that is worth telling by itself: where it is only twice a second, and not at all while it stands.
+## What of that is worth telling by itself: where it is only twice a second, and not at all while it stands. The half seconds
+## are those of whoever drives it: by the clock of the one who looks, every train heard of would be news from there.
 static func gist(_k: Variant, v: Array) -> Variant:
 	var moves: bool = v[7] > 0.0
-	return [v[1], v[2], v[9], v[10], v[11], v[12], v[14], v[15], v[16], moves, Time.get_ticks_msec() / 500 if moves else 0]
+	return [v[1], v[2], v[9], v[10], v[11], v[12], v[14], v[15], v[16], moves, v[18] if moves and v.size() > 18 else 0]
 
 
 func _sound(v: Variant) -> bool:
 	if not v is Array or v.size() < 18 or not net.lines.has(v[0]) or not v[9] in ["yard", "run", "stop", "end"]:
 		return false
-	for i: int in [1, 3, 4, 6, 7, 8, 10, 11, 12, 13, 17]:
+	for i: int in [1, 3, 4, 6, 7, 8, 10, 11, 12, 13, 17] + ([18] if v.size() > 18 else []):
 		if not (v[i] is int or v[i] is float) or not is_finite(v[i]):
 			return false
 	if absi(int(v[1])) != 1 or not int(v[3]) in [0, 1] or not int(v[4]) in [0, 1] or not net.tracks.has(v[5]) or absf(v[7]) > 40.0 or absf(v[8]) > 4.0 or not v[14] is bool:
