@@ -63,7 +63,7 @@ func _make() -> void:
 		_mobile()
 		return
 	if not is_instance_valid(c._scene) or t.driver == null and crew.far(_job) > 60.0 and not by_zone(c.zone):
-		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
+		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
 		return
 	if t.driver != null:
 		_add("out", crew.far(_job) > 60.0 and not by_zone(c.zone), ["press", "{use}  get out"], "Stop out of the way of traffic and get out.")
@@ -337,6 +337,11 @@ A 12-foot lane: 125 feet at 25 mph, 180 at 30, 245 at 35, 320 at 40, 540 at 45.
 - Watch the corner past the work. If cars are lined up there, stop yours early. A car with no room to leave would sit in the shared lane and hold up both ends.
 - Send a line, not a trickle. Every change of direction costs the time it takes the last car to drive out.
 - On a quiet street at 25 mph, with a short job and a clear view through it, drivers can take turns without a flagger."""],
+	["Checking a zone", """Walk it the way drivers meet it.
+- Stand up what fell over.
+- Turn every sign to face the drivers.
+- Move a sign that's out of order or too close to the next one.
+- Fill the gaps, then measure the taper against the speed limit."""],
 	["Sidewalks", """- People turn around only if they have to. Tell them at the corner, where they can still cross.
 - With both barricades up, people cross at the corner and take the other side.
 - At the work, a barricade across the whole sidewalk, with a low rail for people who use a cane.
