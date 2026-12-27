@@ -6,7 +6,7 @@ extends Node
 var traffic: Traffic
 var bad := []                        # what went wrong: [text], each pair of cars once
 var most := 0.0                      # the longest any flagged way has stood
-var _was := {}
+var _was := {}                       # where each stood the last time it was looked at, and not before that
 var _long := {}
 var _seen := {}
 
@@ -23,6 +23,9 @@ func _physics_process(_d: float) -> void:
 
 
 func look() -> void:
+	# Who was already past the line when a zone was put up, or before the cars came from another computer, did not drive in.
+	var before := _was
+	_was = {}
 	for f: FlagZone in traffic.flags.values():
 		if not f.rules[0].flagged:
 			continue
@@ -37,8 +40,8 @@ func look() -> void:
 			var r := f.rules[i]
 			var facing := traffic.lane(r.other.lane).cars.filter(func(c: Traffic.Car) -> bool: return c.s > r.other.hold + 1.0 and c.s - c.length < r.other.out)
 			for c: Traffic.Car in traffic.lane(r.lane).cars:
-				if _was.has(c.uid) and float(_was[c.uid]) <= r.hold + 1.0 and c.s > r.hold + 1.0 and not facing.is_empty():
-					_note("%d in" % c.uid, "%s drove in against %s" % [FireKit.an(c.kind), FireKit.an(facing[0].kind)])
+				if before.has(c.uid) and float(before[c.uid]) <= r.hold + 1.0 and c.s > r.hold + 1.0 and not facing.is_empty():
+					_note("%d in" % c.uid, "%s drove in against %s (%s; %s)" % [FireKit.an(c.kind), FireKit.an(facing[0].kind), how(c), how(facing[0])])
 				_was[c.uid] = c.s
 		for i in all.size():
 			for k in i:
