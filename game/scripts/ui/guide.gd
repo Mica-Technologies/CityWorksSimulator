@@ -199,7 +199,7 @@ The timing sheet in the door pouch has the approved values."""],
 - A light that never goes out: a stuck card, or a loop that's gone open. If the light stays on with a good card, the loop is at fault.
 - Until a new loop is cut in: set that detector to FAILED (shelf 6-1, rack 5-1), and give its phase MIN or SOFT recall (shelf 2-3, rack 1-2) so it still gets served.
 - A push button that's stuck brings the walk every cycle. A dead one never does."""],
-	["Bicycles", """- The path by the river has its own signals: a small face beside the stop line, a larger one across the street, and a sign that says who they're for. Their lights show a bicycle.
+	["Bicycles", """- A bike path can have its own signals where it crosses a street: a small face beside the stop line, a larger one across the street, and a sign that says who they're for. Their lights show a bicycle.
 - They have their own output channel, one of 13 to 16. The CHANNELS page says which. They are green with phases 2 and 6, and the monitor watches them like any other face.
 - Change a dead module like one in a car signal, but from the sidewalk: no bucket. Take a bicycle module, not a ball.
 - A rider needs longer than a car to get going and across. BIKE MN on the phase times page is the minimum green once a rider is detected. The database check tells you when it's too short.

@@ -384,7 +384,7 @@ func _repair(what: String) -> void:
 			if hurt:
 				_add("valve", r.shut, ["use"], "Shut the valve at the tank.", "Or the whole tank runs out on the ground.", "", r.valve)
 			_fetch("absorbent", r.soaked)
-			_add("soak", r.soaked, ["use"], "Spread the absorbent on the oil.", "Otherwise it runs to the next drain, and from there into the river.", "", r.pool)
+			_add("soak", r.soaked, ["use"], "Spread the absorbent on the oil.", "Otherwise it runs into the next storm drain, and nothing cleans it after that.", "", r.pool)
 			if hurt:
 				_fetch("hose")
 				_add("fit", false, ["use"], "Put on the new hose.", "", "", r.hose)

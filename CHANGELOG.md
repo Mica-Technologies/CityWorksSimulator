@@ -79,6 +79,7 @@ What has landed since the second pre-release.
 - On a slow computer, the traffic signal ahead of you could stay dark for minutes after a long drive. The nearest one comes
   on first now
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
+- With a controller, the D-pad works on the phone too, not only the stick
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
 
 ### Easier to follow
