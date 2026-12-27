@@ -4,7 +4,9 @@ extends RefCounted
 ## the garage and a short trip with somebody who needs the ramp; `bus_b` is a late trip that asks the signals for help,
 ## a detour round a closed street, and a breakdown. Only what the walk-through says is done, and the bus is driven with
 ## the pedals and the wheel. --steps prints every step, --only=<kind> plays one kind,
-## --stops=<n> plays the shortest trips it can find.
+## --stops=<n> plays the shortest trips it can find, --route=<number> one of that route and --by=<stop> one past that stop.
+## --rain, --night, --mix (a bicycle, a stroller, a late ring) and --school (a class rides) set what a trip meets.
+## `bus_look` is a trip with all of them on a dry day, driven only close to the stops, and takes a picture of each.
 
 const ROUND := 9.0                   # seconds a bus takes from the line until its tail is out of the way of those who come
 const LOOK := 0.25                   # seconds that are driven from one drawn frame to the next, at most
@@ -23,7 +25,12 @@ var _stood := 0.0
 var _rail := false
 var _went := {}
 var _clears := 0.0                   # seconds it has waited on green for the junction to clear
+var _hop := false                     # only the last bit to every stop is driven
+var _cast := false                    # those of bus_look ride, and nobody else
+var _why := ""                        # what it brakes for
 var _stuck := false                   # it did not get to a stop
+var _seen := ""                       # the light ahead, and for how long it has been that
+var _seen_for := 0.0
 var _yellow := 0.0                   # seconds it has seen this yellow
 var _through := false                # it is going on over the line on this yellow
 var _drawn := 0                      # the drawn frame it is in, how many steps that has had, and how long the last one was
@@ -64,6 +71,47 @@ func bus_b() -> void:
 	for k: String in ["late", "detour", "breakdown"]:
 		if not GameState.args.has("only") or GameState.args.only == k:
 			await job(k)
+
+
+## What riders bring, close up.
+func bus_look() -> void:
+	_hop = true
+	_cast = true
+	await job("run")
+	for k: String in ["class_waits", "class_rides", "rack_load", "rack_full", "rack_take", "stroller_in", "stroller_rides", "stroller_out"]:
+		t.ok(_went.has("look_" + k), "look: %s was seen" % k)
+
+
+## Takes the picture of whatever of that is to be seen now.
+func _look() -> void:
+	if not _cast or c.riders == null or c.sheet.finished():
+		return
+	var b := c.bus
+	var n := -b.half()
+	var at := func(x: float, y: float, z: float) -> Vector3: return b.to_global(Vector3(x, y, z))
+	var there := c.riders.at_stop(c.sheet.next) and b.speed == 0.0
+	var class_: Array = c.riders.people.filter(func(r: Passenger) -> bool: return r.brings == "school")
+	if there and class_.size() == BusRiders.RUSH and class_.all(func(r: Passenger) -> bool: return r.state == Passenger.WAITING) and once("look_class_waits"):
+		var mid: Vector3 = class_[4].global_position
+		await view("bu_look_class_waits", mid + b.global_basis * Vector3(1.0, 1.7, -5.5), mid + Vector3.UP * 0.9, 55.0)
+	if class_.size() == BusRiders.RUSH and class_.all(func(r: Passenger) -> bool: return r.state == Passenger.RIDING) and once("look_class_rides"):
+		await view("bu_look_class_rides", at.call(0.0, 2.15, n + 1.6), at.call(0.0, 1.2, 1.5), 75.0)
+	for r: Passenger in c.riders.people.duplicate():
+		if r.brings == "bike":
+			if r.state == Passenger.LOADING and r.path.is_empty() and once("look_rack_load"):
+				await view("bu_look_rack_load", at.call(4.2, 2.0, n - 4.2), at.call(0.2, 0.9, n - 0.6), 50.0)
+			elif r.racked and r.state == Passenger.RIDING and once("look_rack_full"):
+				await view("bu_look_rack_full", at.call(-2.6, 1.5, n - 3.4), at.call(0.0, 0.9, n), 50.0)
+				await shot("bu_look_rack_cab")
+			elif r.state == Passenger.UNLOADING and r.path.is_empty() and once("look_rack_take"):
+				await view("bu_look_rack_take", at.call(4.2, 2.0, n - 4.2), at.call(0.2, 0.9, n - 0.6), 50.0)
+		elif r.brings == "stroller":
+			if r.state == Passenger.BOARDING and once("look_stroller_in"):
+				await view("bu_look_stroller_in", at.call(4.6, 1.7, n - 0.8), at.call(1.2, 0.8, n + 1.0), 50.0)
+			elif r.state == Passenger.RIDING and once("look_stroller_rides"):
+				await view("bu_look_stroller_rides", at.call(0.55, 1.9, n + 1.9), b.rig.to_global(b.rig.bay.at) + Vector3.UP * 0.7, 70.0)
+			elif r.state == Passenger.LEAVING and once("look_stroller_out"):
+				await view("bu_look_stroller_out", at.call(4.6, 1.7, n - 0.8), at.call(1.2, 0.8, n + 1.0), 50.0)
 
 
 func shot(name_: String) -> void:
@@ -124,7 +172,17 @@ func job(kind: String) -> void:
 	j.sure = true
 	if GameState.args.has("mix"):
 		j.mix = true
+	if GameState.args.has("school") and j.has("legs"):
+		var open: Array = range(1, int(j.b) - int(j.a) + 1).filter(func(i: int) -> bool: return not i in j.get("skips", []))
+		j.school = [open[0], open[mini(3, open.size() - 1)]]
 	c.take(j)
+	if _cast:
+		var nobody := {"seed": 0, "dest": 3, "need": "", "ask": {}}
+		c.riders.plan = c.sheet.list.map(func(_x: Dictionary) -> Array: return [])
+		c.riders.plan[1] = [nobody.merged({"seed": 4242, "brings": "bike"}, true), nobody.merged({"seed": 731, "need": "kneel", "brings": "stroller"}, true)]
+		for k in BusRiders.RUSH:
+			c.riders.plan[2].append(nobody.merged({"seed": 90 + k * 13, "dest": 4, "brings": "school"}, true))
+		c.riders._runner = -1
 	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % kind)
 	if c.sheet:
 		print("  %s: route %s, %d stops, %d minutes%s" % [j.title, j.route, c.sheet.list.size(), roundi(c.sheet.list[-1].t / 60.0), ", closed at " + str(c.net.net.edges[int(j.shut[0])].name) if j.has("shut") else ""])
@@ -151,6 +209,7 @@ func job(kind: String) -> void:
 			await shot("bu_stuck_" + kind)
 			break
 		await obey(st, kind)
+		await _look()
 		if _stuck:
 			# It has said where. Trying again only takes as long again.
 			c.give_up()
@@ -199,7 +258,8 @@ func _tell() -> void:
 			return
 		told[text] = Time.get_ticks_msec()
 		print("      ! ", text, " ", here.call(), ", wheels at ", [Vector2(1.1, b.rig.q.front), Vector2(-1.1, b.rig.q.front), Vector2(1.1, b.rig.q.rear), Vector2(-1.1, b.rig.q.rear)].map(func(v: Vector2) -> String: return "%.2f" % (b._g(b.to_global(Vector3(v.x, 0, v.y)), b.global_position.y + 1.4) - b.global_position.y)), ", heading ", -b.global_basis.z))
-	b.jolted.connect(func(what: String, how: float) -> void: print("      ! jolt, ", what, " %.1f " % how, here.call()))
+	b.jolted.connect(func(what: String, how: float) -> void:
+		print("      ! jolt, ", what, " %.1f " % how, here.call(), ", %.1f m to go for %s" % [pilot.stop_at - pilot.at - float(b.rig.q.front) + b.rig.nose(), _brakes_for()] if pilot else ""))
 	b.hit.connect(func(v: float) -> void:
 		var hit := b.get_last_slide_collision()
 		var n: Node = hit.get_collider() if hit else null
@@ -212,7 +272,7 @@ func _near(reach: float) -> void:
 	var b := c.bus
 	for a: Traffic.Car in game.main.traffic.cars:
 		if a.pos.distance_to(b.to_global(Vector3(0, 0, b.rig.nose()))) < reach:
-			print("          near: ", a.kind, " %.1f m/s, across %.2f, " % [a.v, a.dir.dot(-b.global_basis.z)], b.to_local(a.pos), " in a turn" if not a.link.is_empty() else "", " stopped %.0f s, dodge %.1f, held %s, trouble %.0f, lane %d, calls %d" % [a.stopped, a.dodge, a.held, a.trouble, a.lane, a.calls.size()], ", my light ", c.watch._showed)
+			print("          near: ", a.kind, " %.1f m/s, across %.2f, " % [a.v, a.dir.dot(-b.global_basis.z)], b.to_local(a.pos), " in a turn" if not a.link.is_empty() else "", " stopped %.0f s, dodge %.1f, held %s, trouble %.0f, lane %d at %.0f, %.1f beside it, turns %s of %.1f m at %s from %s, backs up %.1f, calls %d" % [a.stopped, a.dodge, a.held, a.trouble, a.lane, a.s, a.lat, a.link.get("mv", "-"), a.link.get("length", 0.0), a.link.get("node", -1), a.link.get("from", "?"), a.back, a.calls.size()], ", my light ", c.watch._showed)
 
 
 func once(name_: String) -> bool:
@@ -341,6 +401,16 @@ func drive_to(i: int, kind: String) -> void:
 		secs += 1.0 / 60.0
 		if c.trouble() != "" and secs > 1.0 and (b.speed == 0.0 or c.clear_of_corner()) or c.riders.asking != null:
 			break
+		if _hop and not c.sheet.here() and c.far(c.active) > 160.0:
+			for a: String in ["forward", "back", "left", "right", "jump"]:
+				Input.action_release(a)
+			fast(false)
+			await c.go_to(c.active)
+			await t.frames(6)
+			fast(true)
+			pilot = null
+			_way = []
+			continue
 		if c.path.is_empty() or c.watch.lane == null:
 			# In the middle of a junction it goes on along its line.
 			if pilot == null:
@@ -360,7 +430,11 @@ func drive_to(i: int, kind: String) -> void:
 		var stop := INF
 		if not pilot.pull.is_empty():
 			stop = float(pilot.pull[3]) - 0.6 + absf(b.rig.nose() - b.rig.front_door().z)
-		pilot.stop_at = minf(stop, minf(_light(), _ahead()))
+		# Tracks close behind a junction: it eases off for them before it is on that street.
+		var light := minf(_light(), pilot.at + float(b.rig.q.front) - b.rig.nose() + c.tracks() - 7.0)
+		var ahead := _ahead()
+		pilot.stop_at = minf(stop, minf(light, ahead))
+		_why = "the stop" if pilot.stop_at == stop else "the light (%s)" % c.watch.light() if light < ahead else "somebody"
 		var q := pilot.steer()
 		_give("forward", "back", q[0])
 		_give("left", "right", q[1])
@@ -435,6 +509,8 @@ func _light() -> float:
 		_stood = 0.0
 		return INF
 	var see := w.light()
+	_seen_for = _seen_for + 1.0 / 60.0 if see == _seen else 0.0
+	_seen = see
 	var line := nose + w.left - 0.9
 	var q := c.next_turn()
 	var left: bool = not q.is_empty() and q[0] == "Left" and q[2] < 90.0
@@ -518,6 +594,22 @@ var _faced := 0.0
 var _for := -1                       # the stop it is on its way to
 var _let := 0.0                      # seconds it has stood waiting for a gap to pull out into
 
+var _rule := ""                      # and who that is
+var _who: Traffic.Car
+
+func _is(rule: String, a: Traffic.Car) -> void:
+	_rule = rule
+	_who = a
+
+
+func _brakes_for() -> String:
+	var a := _who
+	if _why != "somebody" or a == null:
+		return _why
+	var to := c.bus.global_basis.inverse() * (a.pos - c.bus.global_position)
+	return "a %s %s: %.1f across, %.1f ahead, %.1f m/s, %.1f of our way%s%s, my light \"%s\" for %.1f s" % [a.kind, _rule, to.x, -to.z + c.bus.rig.nose(), a.v, a.dir.dot(-c.bus.global_basis.z), ", %.0f of %.0f m through a turn %s" % [a.s, a.link.length, a.link.mv] if not a.link.is_empty() else "", ", backing up" if a.back > 0.0 else "", _seen, _seen_for]
+
+
 ## The back of whoever is in front.
 func _ahead() -> float:
 	var met := false
@@ -535,6 +627,7 @@ func _ahead() -> float:
 			# Under way it slows down for that gently: whoever stands in the aisle should not fall over.
 			out = pilot.at + float(b.rig.q.front) - b.rig.nose() + (0.0 if stands else maxf(1.0, b.speed * b.speed / 3.0))
 			beside = true
+			_is("beside", a)
 	_let = _let + 1.0 / 60.0 if beside and stands else (_let if stands else 0.0)
 	for a: Traffic.Car in game.main.traffic.cars:
 		var to := b.global_basis.inverse() * (a.pos - b.global_position)
@@ -542,17 +635,26 @@ func _ahead() -> float:
 		if far > 0.0 and far < 70.0 and absf(to.x) < 2.5 + (0.4 if a.kind in ["bus", "truck"] else 0.0) and a.dir.dot(-b.global_basis.z) > -0.3:
 			# Somebody driving on leaves more room than somebody who has stopped.
 			# Cars are moved on once a drawn frame: it keeps far enough behind not to run into one before that.
-			out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 3.6 + a.v * a.v / 8.0 - b.speed * _late)
+			var back := pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 3.6 + a.v * a.v / 8.0 - b.speed * _late
+			if back < out:
+				out = back
+				_is("in front", a)
 		elif far > -2.0 and far < 32.0 and absf(to.x) < 32.0 and a.dir.dot(-b.global_basis.z) > -0.7:
 			# Round the corner, where the line goes.
 			var s := pilot.find(a.pos, pilot.at + 3.0, 32.0)
 			var there: Vector3 = pilot.place(s)[0]
 			if Vector2(there.x - a.pos.x, there.z - a.pos.z).length() < 2.4 and s > pilot.at + 3.2:
-				out = minf(out, s - a.length * 0.5 - 3.0)
+				# Somebody who drives on the same way leaves room behind them here too.
+				var back := s - a.length * 0.5 - 3.0 + (a.v * a.v / 8.0 if a.dir.dot(-b.global_basis.z) > 0.8 else 0.0)
+				if back < out:
+					out = back
+					_is("round the corner", a)
 		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0:
 			# Nose to nose while it swings round a corner, or somebody who turns across and is not out of the way yet: it
 			# stops, and lets the other go first.
-			out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5)
+			if pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5 < out:
+				out = pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5
+				_is("nose to nose", a)
 			_faced += 1.0 / 60.0 if b.speed == 0.0 else 0.0
 			met = true
 		# Somebody on a way across who will be in front in a moment.
@@ -561,7 +663,9 @@ func _ahead() -> float:
 				var p := b.global_basis.inverse() * (a.pos + a.dir * a.v * t_ - b.global_position)
 				var f := -p.z + b.rig.nose()
 				if absf(p.x) < 2.6 and f > 0.0 and f < 22.0:
-					out = minf(out, pilot.at + float(b.rig.q.front) - b.rig.nose() + maxf(0.0, f - 4.0))
+					if pilot.at + float(b.rig.q.front) - b.rig.nose() + maxf(0.0, f - 4.0) < out:
+						out = pilot.at + float(b.rig.q.front) - b.rig.nose() + maxf(0.0, f - 4.0)
+						_is("coming across", a)
 	if not met:
 		_faced = maxf(0.0, _faced - 1.0 / 60.0)
 	return out

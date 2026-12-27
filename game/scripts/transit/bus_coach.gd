@@ -162,6 +162,8 @@ func _road() -> void:
 	var why := ""
 	if watch_dark():
 		why = "The signal ahead is dark. Stop at the line, then take your turn."
+	elif c.tracks() < minf(far, BusTrade.TRACKS):
+		why = "Railroad tracks ahead. A bus always stops before them, even with nothing coming. Look, listen, then go."
 	elif not at and far < 90.0 and c.may_pass():
 		why = "Nobody's waiting and nobody rang, so you can drive on by."
 	elif not q.is_empty() and q[2] < 260.0:
