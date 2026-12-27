@@ -77,6 +77,7 @@ func _water() -> void:
 			await w.go_to(j)
 			var d := _flat(game.truck.global_position, w.spot(j).at)
 			ok(d < 40.0, "%s at %s: the truck stands %.0f m from the work" % [k, w.spot(j).at, d])
+	await _bays()
 	# Watered strips stand along the big streets of some maps: the truck gets to each of them.
 	for k in w.net.strips.size():
 		var q: Array = w.net.strips[k].p
@@ -85,6 +86,27 @@ func _water() -> void:
 		var d := _flat(game.truck.global_position, at)
 		ok(d < 40.0, "strip %d at %s: the truck stands %.0f m from it" % [k, at, d])
 		if d >= 40.0:
+			_in_the_way(at)
+
+
+## Streets with a lane of its own for right turns at their end: the truck stands on the side of the street
+## where the work is, not across from it.
+func _bays() -> void:
+	var t: Traffic = game.main.traffic
+	var net: Dictionary = game.main.world.net
+	var ids := range(net.lanes.size()).filter(func(i: int) -> bool: return net.lanes[i].turn and net.lanes[i].mv == "R" and float(net.lanes[i].split) > 150.0)
+	ok(not ids.is_empty() or Maps.here().get("id", "") != "merrimack", "there are lanes for right turns")
+	for k in mini(ids.size(), 8):
+		var bay := t.lane(ids[k * ids.size() / mini(ids.size(), 8)])
+		if bay.left < 0 or bay.right >= 0:
+			continue
+		var l := t.lane(bay.left)
+		var q: Array = Traffic.along(l.pts, l.cum, bay.starts * 0.5)
+		var at: Vector3 = q[0] + (q[1] as Vector3).cross(Vector3.UP) * 6.0
+		await game.reach("bay", at, true)
+		var d := _flat(game.truck.global_position, at)
+		ok(d < 18.0, "beside lane %d at %s: the truck stands %.0f m from the work" % [l.id, at, d])
+		if d >= 18.0:
 			_in_the_way(at)
 
 
