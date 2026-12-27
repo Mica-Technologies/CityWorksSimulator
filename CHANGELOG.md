@@ -20,6 +20,8 @@ What has landed since the third pre-release.
 
 ### Better
 
+- **Power:** the walk-through's mark no longer flips back and forth as you get near the job. If you walked there and left the truck behind, it shows you the light or pole and says to bring the truck, which the tablet can do for you
+- **Fire alarm technician:** the detector tester reaches a detector on an office ceiling from a few steps away, and you no longer have to put the dot exactly on it
 - Tap crouch twice and you stay down, so you can work in a cabinet without holding the key. Tap it again or jump to stand up
 - Furniture, shop goods and trucks take less of the computer's time when they first appear
 

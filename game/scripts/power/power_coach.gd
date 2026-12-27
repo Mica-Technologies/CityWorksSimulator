@@ -4,6 +4,9 @@ extends CrewCoach
 ## parts and the bucket put in where they are needed.
 
 
+var _near := false   # at the job: stays so until you are a good way off again, so the mark doesn't flip at the line
+
+
 func _init() -> void:
 	lessons = PowerKit.LESSONS
 	tells = PowerKit.TELLS
@@ -28,7 +31,9 @@ func _make() -> void:
 	if a.tool == "call":
 		_add(a.id, false, ["phone", "{tablet}, then \"%s\"" % a.hint], a.do, a.get("why", ""))
 		return
-	if t.far(_job) > (60.0 if t.things.has(a.on) and t.things[a.on].info.high else 120.0):
+	var line := 60.0 if t.things.has(a.on) and t.things[a.on].info.high else 120.0
+	_near = t.far(_job) <= line * (1.35 if _near else 1.0)
+	if not _near:
 		_add("drive_" + a.on, false, ["drive"], "Drive to %s." % (a.get("place", crew.spot(_job).name)), "{map} shows the way. \"Skip the drive\" on the Jobs page takes you straight there.", "", at)
 		return
 	if a.on == "locker":
@@ -42,6 +47,11 @@ func _make() -> void:
 		return
 	var u: Usable = t.things[a.on]
 	var high: bool = u.info.high and a.tool != "look"
+	# The truck first, when it was left a long way off: the parts and the cones are on it, and the mark would point
+	# back the way you came.
+	if high and pl.perch.is_empty() and pl.truck == null and not tr.moving() and not tr.can_reach(u.global_position) and tr.global_position.distance_to(pl.global_position) > 45.0:
+		_add("park", false, ["park", "{tablet}, then \"Move the truck there\", or drive it"], "Bring the truck to within 40 feet of it.", "The boom doesn't reach any farther than that, and your parts are on the truck.", "", u)
+		return
 	if a.get("part", "") != "" and not Kit.has(a.part):
 		if not pl.perch.is_empty():
 			_come_down("The part is in the truck's bins.")
