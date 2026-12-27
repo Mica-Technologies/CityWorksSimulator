@@ -149,11 +149,20 @@ func stand_by(at: Vector3, from: Vector3) -> void:
 ## Presses use at something, as a player would.
 func press(at: Vector3, from: Vector3, what: String) -> void:
 	var hit := false
+	# The tools on the truck hang close together, and only the one that is wanted counts. A step to the side does where a
+	# pole or a tree by the kerb is in the way.
+	var rack := what.begins_with("get_") or what.begins_with("put_")
+	var sides: Array[float] = [0.0]
+	if rack:
+		sides = [0.0, 0.3, -0.3, 0.6, -0.6]
 	# Somebody may be driving by just there.
 	for i in 8:
-		await stand_by(at, from)
-		p._find()
-		hit = p.target != null and p.target.act.is_valid()
+		for a in sides:
+			await stand_by(at, at + (from - at).rotated(Vector3.UP, a))
+			p._find()
+			hit = p.target != null and p.target.act.is_valid() and (not rack or p.target.global_position.distance_to(at) < 0.1)
+			if hit:
+				break
 		if hit:
 			break
 		await wait(2.0)

@@ -434,7 +434,7 @@ func _press(u: Usable, on_: String) -> void:
 		if game.truck.can_reach(u.global_position):
 			game.truck.bring(u.global_position - Vector3(0, u.info.get("under", 0.0), 0), u.info.out)
 		else:
-			GameState.toast.emit("The boom reaches 13 meters. Bring the truck closer.", "warn")
+			GameState.toast.emit("The boom reaches 40 feet. Drive the truck closer, or have it moved from the Jobs page.", "warn")
 		return
 	var a := _act_at(on_, [in_hand()])
 	if in_hand() == "meter" or a.is_empty():
@@ -447,7 +447,7 @@ func _work_at(u: Usable, on_: String) -> void:
 	if a.is_empty():
 		return
 	if not _close(u, "hold"):
-		GameState.toast.emit("Get closer.", "warn")
+		GameState.toast.emit("You're too far away. Get closer first.", "warn")
 		return
 	do(a)
 
