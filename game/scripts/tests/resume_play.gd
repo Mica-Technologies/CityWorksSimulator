@@ -588,8 +588,15 @@ class BusHalf extends BusPlay:
 class MetroHalf extends MetroPlay:
 	var half: ResumePlay
 	func _do(c: MetroCoach) -> void:
+		var sat: bool = w.seated()
 		if not await half.between(c.step.id):
 			await super(c)
+		elif sat:
+			# Nobody presses anything before they are back in the seat.
+			for k in 300:
+				if w.seated():
+					break
+				await t.frames(1)
 
 
 class EngineHalf extends EnginePlay:
