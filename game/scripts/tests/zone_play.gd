@@ -140,16 +140,21 @@ func stand_by(at: Vector3, from: Vector3) -> void:
 	await t.get_tree().physics_frame
 
 
-## Presses use at something, as a player would, from whichever side it can be reached.
+## Presses use at something, as a player would, from whichever side it can be reached: a step to the side where a pole or
+## a tree by the kerb is in the way, and then all the way round.
+const SIDES := [0.0, 0.3, -0.3, 0.6, -0.6, PI / 3.0, 2.0 * PI / 3.0, PI, 4.0 * PI / 3.0, 5.0 * PI / 3.0]
+
+
 func press(at: Vector3, from: Vector3, what: String, second := false) -> void:
 	var hit := false
-	for i in 6:
-		await stand_by(at, from)
+	# The racks on the truck stand close together: from the side the next one is met first.
+	var rack := what.begins_with("get_") or what.begins_with("put_")
+	for a: float in SIDES:
+		await stand_by(at, at + (from - at).rotated(Vector3.UP, a))
 		p._find()
-		hit = p.target != null and (p.target.second if second else p.target.act).is_valid()
+		hit = p.target != null and (p.target.second if second else p.target.act).is_valid() and (not rack or p.target.global_position.distance_to(at) < 0.1)
 		if hit:
 			break
-		from = at + (from - at).rotated(Vector3.UP, PI / 3.0)
 		await wait(0.3)
 	t.ok(hit, "%s: something to press at %s: %s" % [kind, what, Usable.say(p.target.label) if p.target else "nothing"])
 	if hit:
