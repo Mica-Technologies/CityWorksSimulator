@@ -302,6 +302,11 @@ func stamp(o: StockKit, by := Transform3D.IDENTITY) -> void:
 
 
 ## A piece made once: `make` fills an empty kit.
+static func forget() -> void:
+	_looks.clear()
+	_pieces.clear()
+
+
 static func piece(name: String, make: Callable) -> StockKit:
 	if not _pieces.has(name):
 		var k := StockKit.new()

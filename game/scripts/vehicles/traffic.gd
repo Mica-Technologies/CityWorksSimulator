@@ -52,6 +52,8 @@ class Car:
 	var route := {}                 # lane -> which of its ways, for one that has been told how to go
 	var calls: Array = []           # stops of a bus on a route: [lane, metres along], the next one first
 	var grip := 1.0                 # of its tyres: less on snow and ice
+	var lit := -1                  # the step in which its lamps were last seen to
+	var lamps := Color(0, 0, 0, 0)  # headlights, brake lights, left and right blinker
 	var back := 0.0                 # how far it still means to back up, from nose to nose with somebody
 	var looked := false            # a bus that has stopped, looked and listened
 
@@ -133,8 +135,11 @@ var driven: Array[Vector3] = []             # what players drive that moves, thr
 var led := false                            # another player's computer runs these cars, and this one shows them
 var _acc := 0.0
 var _beat := 0
+var _standing := {}                         # square of CELL metres -> those of the obstacles that can be near a car in it
 var _part := 1.0                            # how far the picture is from one step to the next
-var _planned := false
+var _planned := false                       # the drivers have begun to think of the next step
+var _steps := 0                             # how many there have been, or pictures from another player's computer
+var _next := 0                              # and this one has the next turn
 var _ways := 0
 var _seen := 0.0
 var _look := 0.0
@@ -589,9 +594,9 @@ func _process(delta: float) -> void:
 	while _acc >= STEP:
 		_acc -= STEP
 		_step()
-	# Half a step ahead of the move, so that the work of one step is spread over two frames.
-	if _acc > STEP * 0.5 and not _planned:
-		_plan()
+	# Between two steps the drivers think, some in each frame, so that no frame has all the work of a step in it.
+	if _acc > 0.0:
+		_think_on(minf(1.0, _acc / maxf(STEP - delta, 0.001)))
 	_draw(_acc / STEP)
 	riders.draw(_acc / STEP, delta)
 
@@ -610,6 +615,7 @@ func _follow(delta: float) -> void:
 
 ## New places for them have come.
 func shown() -> void:
+	_steps += 1
 	_acc = 0.0
 
 
@@ -641,14 +647,47 @@ func settle_in() -> void:
 
 
 func _step() -> void:
-	if not _planned:
-		_plan()
+	_plan()
 	_go()
+
+
+const CELL := 40.0                           # metres, as far as a driver looks for what stands in the street
+const NOTHING: Array = []
+
+## Every obstacle in its square and in those round it, so that a driver need not look at all there are.
+func _sort_out() -> void:
+	_standing.clear()
+	for o: Array in obstacles:
+		var at: Vector3 = o[0]
+		var k := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+		for x in range(k.x - 1, k.x + 2):
+			for z in range(k.y - 1, k.y + 2):
+				var q := Vector2i(x, z)
+				if _standing.has(q):
+					_standing[q].append(o)
+				else:
+					_standing[q] = [o]
 
 
 ## The first half of a step: who comes and goes, and what each driver wants.
 func _plan() -> void:
+	_think_on(1.0)
+
+
+## So much of it, from 0 to 1.
+func _think_on(part: float) -> void:
+	if not _planned:
+		_begin()
+	var upto := ceili(cars.size() * part)
+	while _next < upto:
+		var c := cars[_next]
+		_next += 1
+		_think(c)
+
+
+func _begin() -> void:
 	_planned = true
+	_next = 0
 	_leave()
 	if _count() < wanted():
 		for i in 2:
@@ -658,8 +697,7 @@ func _plan() -> void:
 			for i in 8 if o.fresh > 0.0 else 2:
 				_spawn(0.0 if o.fresh > 0.0 else 150.0, o)
 		o.fresh -= STEP
-	for c in cars:
-		_think(c)
+	_sort_out()
 
 
 ## Those that are far from everybody go. Three times a second is soon enough to see it.
@@ -675,6 +713,7 @@ func _leave() -> void:
 ## The second half: everybody moves.
 func _go() -> void:
 	_planned = false
+	_steps += 1
 	if not passes.is_empty():
 		_passes()
 	if not _tails.is_empty():
@@ -1083,7 +1122,7 @@ func _think(c: Car) -> void:
 	c.held = false
 	var bump := 99.0                     # to what it would drive into if it rolled on straight
 	var stays := PackedVector3Array()    # how far to the side each is, its radius, and how far ahead
-	for o: Array in obstacles:
+	for o: Array in _standing.get(Vector2i(floori(c.pos.x / CELL), floori(c.pos.z / CELL)), NOTHING):
 		var to: Vector3 = o[0] - c.pos
 		var obstacle_r: float = o[1]
 		if o.size() > 3 and o[3] == c:
@@ -2503,50 +2542,71 @@ const IDLE := 120.0         # seconds of free road that a player at a line may l
 const FORGOTTEN := 120.0    # seconds at a red light after which a player is given a green in any case
 const SHOWN := DROP + 60.0
 
+## Its brake lights and blinkers, which change with what its driver does and not from one picture to the next.
+func _light(c: Car) -> void:
+	var turn := ""
+	var off := false
+	if not c.link.is_empty():
+		off = c.link.has("off")
+		turn = c.link.mv if not off else ""
+	elif c.want >= 0:
+		var l := lane(c.lane)
+		if l.length - c.s < 55.0 and c.want < l.next.size():
+			turn = l.next[c.want].mv
+	c.lamps.g = 1.0 if (c.acc < -0.6 or c.v < 0.2) and not off else 0.0
+	c.lamps.b = 1.0 if turn == "L" or c.trouble > 0.0 else 0.0
+	c.lamps.a = 1.0 if turn == "R" or c.trouble > 0.0 else 0.0
+
+
 func _draw(f: float) -> void:
 	_part = f
 	_view.begin(focus)
 	var dark := GameState.night > 0.3 or (signals and GameState.night > 0.05)
-	var close: Array = []
+	# Those within 90 metres: how far, so that they can be put in order, and then where each stands.
+	var order := PackedVector2Array()
+	var near: Array[Car] = []
+	var stand: Array[Transform3D] = []
 	for c in cars:
 		var p := c.old_pos.lerp(c.pos, f)
 		var far := p.distance_squared_to(focus)
 		# Round somebody else, or where nobody here could see it.
-		if far > SHOWN * SHOWN or far > 8100.0 and not _view.seen(p):
+		if far > 8100.0 and (far > SHOWN * SHOWN or not _view.seen(p)):
 			continue
-		var b := Basis.looking_at(c.old_dir.lerp(c.dir, f), Vector3.UP)
-		var turn := ""
-		if not c.link.is_empty():
-			turn = c.link.mv if not c.link.has("off") else ""
-		elif c.want >= 0:
-			var l := lane(c.lane)
-			if l.length - c.s < 55.0 and c.want < l.next.size():
-				turn = l.next[c.want].mv
-		_view.add(c.kind, Transform3D(b, p), c.paint, Color(1.0 if dark else 0.0, 1.0 if (c.acc < -0.6 or c.v < 0.2) and not c.link.has("off") else 0.0, 1.0 if turn == "L" or c.trouble > 0.0 else 0.0, 1.0 if turn == "R" or c.trouble > 0.0 else 0.0))
+		var at := Transform3D(Basis.looking_at(c.old_dir.lerp(c.dir, f), Vector3.UP), p)
+		if c.lit != _steps:
+			c.lit = _steps
+			_light(c)
+		c.lamps.r = 1.0 if dark else 0.0
+		_view.add(c.kind, at, c.paint, c.lamps)
 		if far < 8100.0:
-			close.append([far, c, p, b])
+			order.append(Vector2(far, near.size()))
+			near.append(c)
+			stand.append(at)
 	_view.finish()
-	close.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	order.sort()
 	for i in _boxes.size():
 		var bx := _boxes[i]
-		if i < close.size() and close[i][0] < 2500.0:
-			var c: Car = close[i][1]
+		if i < order.size() and order[i].x < 2500.0:
+			var c := near[int(order[i].y)]
+			var at := stand[int(order[i].y)]
 			# Its size only when that changes: the physics makes the box anew each time.
 			var size := Vector3(1.9 if c.length < 6.5 else 2.4, 1.5 if c.length < 6.5 else 2.8, c.length)
 			var box: BoxShape3D = _shapes[i]
 			if box.size != size:
 				box.size = size
-			bx.transform = Transform3D(close[i][3], close[i][2] + Vector3(0, 0.95, 0))
+			bx.transform = Transform3D(at.basis, at.origin + Vector3(0, 0.95, 0))
 			# One that has just come from another car waits a moment, for the same reason.
 			bx.collision_layer = 2 if bx.has_meta("car") and bx.get_meta("car") == c else 0
 			bx.set_meta("car", c)
 		else:
-			bx.collision_layer = 0
-			bx.set_meta("car", null)
-			bx.position = Vector3(0, -500.0 - i * 5.0, 0)
+			if bx.collision_layer != 0 or bx.has_meta("car"):
+				bx.collision_layer = 0
+				bx.set_meta("car", null)
+				bx.position = Vector3(0, -500.0 - i * 5.0, 0)
 	for i in _beams.size():
 		var l := _beams[i]
-		l.visible = dark and i < close.size()
+		l.visible = dark and i < order.size()
 		if l.visible:
-			var c: Car = close[i][1]
-			l.transform = Transform3D(close[i][3] * Basis(Vector3.RIGHT, -0.05), close[i][2] + Vector3(0, 0.7, 0) + c.dir * (c.length * 0.5 + 0.1))
+			var c := near[int(order[i].y)]
+			var at := stand[int(order[i].y)]
+			l.transform = Transform3D(at.basis * Basis(Vector3.RIGHT, -0.05), at.origin + Vector3(0, 0.7, 0) + c.dir * (c.length * 0.5 + 0.1))
