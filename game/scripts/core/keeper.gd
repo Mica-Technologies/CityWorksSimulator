@@ -401,6 +401,8 @@ func where() -> Dictionary:
 	if _resting or not game.started or game._moving or not game.truck.is_inside_tree():
 		return _where
 	_where = {"truck": _stand(game.truck), "cones": game.truck.get("cones") == true}
+	if game.truck.kind == "crew":
+		_where.pickup = true
 	var b := game.bikes.bike
 	if not b.stowed:
 		_where.bike = _stand(b)
@@ -435,6 +437,8 @@ func go_back() -> bool:
 		return false
 	var out := not t.is_empty() and p.gap(t[0]) >= OUT
 	if out:
+		if w.get("pickup", false) == true:
+			game.truck.be_pickup()
 		await game._travel("Back where you left off", t[0], false, func() -> Array: return t)
 	# Off on the bicycle, with the truck left standing where it was.
 	var b := _rode()
