@@ -158,12 +158,13 @@ func door(e: float) -> Vector3:
 
 func _words() -> void:
 	var ink := Color(0.10, 0.12, 0.14)
-	var blue := Color(0.09, 0.21, 0.36)
+	var blue := DutyCab.letters()
+	var says := DutyCab.words()
 	for e: float in [-1.0, 1.0]:
 		var turn := PI / 2.0 * e
 		var x := e * (CompactBody.W - 0.006)
-		_word_on(_parts.hopper, "CITY OF " + Maps.city().to_upper(), Vector3(x, 1.185, 0.24) - CompactBody.HINGE, turn, 0.044, blue)
-		_word_on(_parts.hopper, "PUBLIC WORKS", Vector3(x, 1.115, 0.24) - CompactBody.HINGE, turn, 0.036, ink)
+		_word_on(_parts.hopper, says[0], Vector3(x, 1.185, 0.24) - CompactBody.HINGE, turn, 0.044, blue)
+		_word_on(_parts.hopper, says[1], Vector3(x, 1.115, 0.24) - CompactBody.HINGE, turn, 0.036, ink)
 		_word_on(_parts.hopper, str(number), Vector3(x, 1.40, 1.45) - CompactBody.HINGE, turn, 0.12, ink)
 		_word_on(_parts.hopper, "DRUMMOCK  LaneWren", Vector3(x, 1.725, 0.72) - CompactBody.HINGE, turn, 0.042, blue)
 	_word_on(_parts.door, "SW %d" % number, Vector3(0, 1.44, 1.654) - CompactBody.LID, 0.0, 0.070, ink)

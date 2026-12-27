@@ -191,12 +191,13 @@ func door(e: float) -> Vector3:
 
 func _words() -> void:
 	var ink := Color(0.10, 0.12, 0.14)
-	var blue := Color(0.09, 0.21, 0.36)
+	var blue := DutyCab.letters()
+	var says := DutyCab.words()
 	for e: float in [-1.0, 1.0]:
 		var turn := PI / 2.0 * e
 		var x := e * (DutyCab.WIDE + 0.004)
-		_word("CITY OF " + Maps.city().to_upper(), Vector3(x, 1.500, -1.98), turn, 0.040, blue, 1)
-		_word("PUBLIC WORKS", Vector3(x, 1.145, -1.98), turn, 0.044, ink, 1)
+		_word(says[0], Vector3(x, 1.500, -1.98), turn, 0.040, blue, 1)
+		_word(says[1], Vector3(x, 1.145, -1.98), turn, 0.044, ink, 1)
 		_word("STREET MAINTENANCE", Vector3(x, 1.080, -1.98), turn, 0.030, ink, 1)
 		_word_on(_parts.hopper, str(number), Vector3(e * 1.154, 2.40, 2.74) - SweepBody.HINGE, turn, 0.16, ink).visibility_range_end = 70.0
 		_word_on(_parts.hopper, "DRUMMOCK  CurbHound", Vector3(e * 1.154, 2.41, 2.00) - SweepBody.HINGE, turn, 0.062, blue)

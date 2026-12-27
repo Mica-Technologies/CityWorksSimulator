@@ -62,7 +62,9 @@ func call_() -> void:
 		out.pictures = await _pictures()
 	if a.get("only") == "back":
 		out.back = await _back()
-	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back"] else []:
+	if a.get("only") == "trades":
+		await _trades()
+	for s: String in list if not a.get("only") in ["chunks", "visit", "pictures", "back", "trades"] else []:
 		t.ok(has_method("_" + s), "there is a scene called " + s)
 		if not has_method("_" + s):
 			continue
@@ -1129,7 +1131,7 @@ func _who() -> void:
 			fixed.append(n)
 	for n in list:
 		n.set_process(false)
-	var took := {}
+	var took := {}               # name: [microseconds in each frame, how many calls]
 	const FRAMES := 240
 	for i in FRAMES:
 		await t.get_tree().process_frame
@@ -1137,41 +1139,72 @@ func _who() -> void:
 			if not is_instance_valid(n) or not n.is_inside_tree():
 				continue
 			var k: String = _name_of(n)
+			if not took.has(k):
+				took[k] = [PackedInt32Array(), 0]
+				took[k][0].resize(FRAMES)
 			var t0 := Time.get_ticks_usec()
 			n._process(1.0 / 60.0)
-			var d := Time.get_ticks_usec() - t0
-			if not took.has(k):
-				took[k] = [0, 0, 0]
-			took[k][0] += d
-			took[k][1] = maxi(took[k][1], d)
-			took[k][2] += 1
+			took[k][0][i] += Time.get_ticks_usec() - t0
+			took[k][1] += 1
 	for n in list:
 		if is_instance_valid(n):
 			n.set_process(true)
 	for n in fixed:
 		if is_instance_valid(n):
 			n.set_physics_process(false)
-	for i in FRAMES / 2:
+	for i in FRAMES:
 		await t.get_tree().physics_frame
 		for n in fixed:
 			if not is_instance_valid(n) or not n.is_inside_tree():
 				continue
 			var k: String = _name_of(n) + " (60 a second)"
+			if not took.has(k):
+				took[k] = [PackedInt32Array(), 0]
+				took[k][0].resize(FRAMES)
 			var t0 := Time.get_ticks_usec()
 			n._physics_process(1.0 / 60.0)
-			var d := Time.get_ticks_usec() - t0
-			if not took.has(k):
-				took[k] = [0, 0, 0]
-			took[k][0] += d * 2
-			took[k][1] = maxi(took[k][1], d)
-			took[k][2] += 2
+			took[k][0][i] += Time.get_ticks_usec() - t0
+			took[k][1] += 1
 	for n in fixed:
 		if is_instance_valid(n):
 			n.set_physics_process(true)
+	# Without the slowest three in a hundred: on a busy computer those are what else it was doing.
+	var mean := {}
+	for k: String in took:
+		var us: PackedInt32Array = took[k][0]
+		us.sort()
+		var sum := 0
+		for i in int(FRAMES * 0.97):
+			sum += us[i]
+		mean[k] = sum / 1000.0 / int(FRAMES * 0.97)
 	var names := took.keys()
-	names.sort_custom(func(a: String, b: String) -> bool: return took[a][0] > took[b][0])
+	names.sort_custom(func(a: String, b: String) -> bool: return mean[a] > mean[b])
 	for k: String in names.slice(0, 16):
-		print("  WHO %s  %.3f ms a frame, at most %.2f, %d of them" % [k.rpad(34), took[k][0] / 1000.0 / FRAMES, took[k][1] / 1000.0, roundi(took[k][2] / float(FRAMES))])
+		print("  WHO %s  %.3f ms a frame, one in twenty over %.2f, at most %.2f, %d of them" % [k.rpad(34), mean[k], took[k][0][int(FRAMES * 0.95)] / 1000.0, took[k][0][-1] / 1000.0, roundi(took[k][1] / float(FRAMES))])
+
+
+## What each trade's scripts take at a job of each of its kinds, the truck there and the tools out. `--places=` picks trades.
+func _trades() -> void:
+	var want := str(GameState.args.get("places", ",".join(game.crews.keys()))).split(",")
+	for id: String in want:
+		await _trade(id)
+		_set_time(14.0)
+		var c: Crew = game.crews[id]
+		var kinds: Array = c.kinds().keys()
+		for i in mini(int(GameState.args.get("kinds", 2)), kinds.size()):
+			Kit.reset()
+			var j := c.make(kinds[i])
+			if j.is_empty():
+				continue
+			c.take(j)
+			await c.go_to(j)
+			await _loaded()
+			await _wait(2.0)
+			var r := await _watch(float(GameState.args.get("seconds", 5.0)))
+			out["%s_%s" % [id, kinds[i]]] = r
+			_say("%s %s" % [id, kinds[i]], r)
+			await _who()
+			c.give_up()
 
 
 static func _name_of(n: Node) -> String:

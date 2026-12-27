@@ -129,12 +129,13 @@ func _solids() -> void:
 
 func _words() -> void:
 	var ink := Color(0.10, 0.12, 0.14)
-	var blue := Color(0.09, 0.21, 0.36)
+	var blue := DutyCab.letters()
+	var says := DutyCab.words()
 	for e: float in [-1.0, 1.0]:
 		var turn := PI / 2.0 * e
 		var x := e * (DutyCab.WIDE + 0.004)
-		_word("CITY OF " + Maps.city().to_upper(), Vector3(x, 1.500, -1.98), turn, 0.040, blue, 1)
-		_word("PUBLIC WORKS", Vector3(x, 1.145, -1.98), turn, 0.044, ink, 1)
+		_word(says[0], Vector3(x, 1.500, -1.98), turn, 0.040, blue, 1)
+		_word(says[1], Vector3(x, 1.145, -1.98), turn, 0.044, ink, 1)
 		_word("STORM DRAINS", Vector3(x, 1.080, -1.98), turn, 0.030, ink, 1)
 		_word(str(number), Vector3(e * 1.154, 1.62, 2.34), turn, 0.15, ink, 1)
 		_word("OSTREL  BasinHeron", Vector3(e * 1.154, 1.75, 0.60), turn, 0.055, blue, 1)

@@ -38,7 +38,7 @@ func _init() -> void:
 	company = "City Dispatch"
 	blurb = "Take the city's calls and send the right crew, from police to paving."
 	pitch = "You sit at the console on the dispatch floor at headquarters. Answer the phones, find out what happened and where, and get the right crews on the road. You choose, and the desk says it on the air. You never have to speak."
-	home = "headquarters"
+	home = Maps.at("headquarters")
 	levels = ["Trainee", "Dispatcher I", "Dispatcher II", "Senior dispatcher", "Shift supervisor"]
 	steps = [0, 10, 25, 50, 90]
 	tools = ["Hands", "Keys", "Flashlight"]
@@ -164,7 +164,6 @@ func _muster() -> void:
 	var at := func(id_: String) -> Vector3:
 		var p: Premises.Place = game.main.premises.find(id_)
 		return p.at(p.d.size[0] / 2.0, 0, p.d.size[1]) if p else Vector3.ZERO
-	var homes := {"Engine 1": "headquarters", "Ladder 2": "headquarters", "Engine 2": "station_2", "Ladder 3": "station_3", "Engine 4": "station_4", "Engine 6": "station_3", "Signal": "signals", "Line": "power"}
 	var beat := 0
 	for c: String in Air.CHANNELS:
 		for n: String in game.air.desk.units(c):
@@ -175,11 +174,11 @@ func _muster() -> void:
 				beat += 1
 				board.add_unit(n, kind, c, s.at)
 			elif Incidents.serves(kind):
-				board.add_unit(n, kind, c, at.call(homes.get(n, homes.get(kind, "headquarters"))))
-	for n: String in Incidents.CREWS:
-		if not Incidents.serves(Incidents.CREWS[n][0]):
-			continue
-		board.add_unit(n, Incidents.CREWS[n][0], "", at.call(Incidents.CREWS[n][1]))
+				board.add_unit(n, kind, c, at.call(Maps.home_of(n)))
+	for n: String in Incidents.crews():
+		var kind := n.get_slice(" ", 0)
+		if Incidents.serves(kind):
+			board.add_unit(n, kind, "", at.call(Maps.home_of(n)))
 
 
 # ---------------------------------------------------------------- calls come in

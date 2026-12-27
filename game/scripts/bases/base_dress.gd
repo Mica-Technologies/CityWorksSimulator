@@ -33,7 +33,12 @@ func before(p: Premises.Place) -> void:
 	if p.d.plan == "fire_station":
 		for q: Dictionary in p.map.props:
 			if str(q.get("opts", {}).get("text", "")).begins_with("STATION "):
-				q.opts.text = "STATION " + p.id.get_slice("_", 1)
+				q.opts.text = "STATION " + station(p)
+
+
+## The number of a fire station, by its name or its id.
+static func station(p: Premises.Place) -> String:
+	return Maps.number(p.d.name, p.id.get_slice("_", 1) if p.id.contains("_") else "2")
 
 
 ## Called by Premises once a building stands, before people are let in: what is put down here is in their way too.

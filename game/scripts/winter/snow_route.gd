@@ -6,8 +6,6 @@ extends RefCounted
 
 const WORD := ["", "Emergency route", "Main street or hill", "Side street"]
 const HILL := 0.035                  # steeper than this is a hill
-const NEEDS := ["station_2", "station_3", "station_4", "hospital", "headquarters"]
-const SCHOOLS := ["school", "city_school"]
 
 var field: SnowField
 var net: Dictionary
@@ -20,14 +18,19 @@ func _init(f: SnowField) -> void:
 	net = f.net
 
 
+## Whether a building's street has to be open at all hours.
+static func needs(p: Dictionary) -> bool:
+	return p.plan == "fire_station" or p.id in [Maps.at("hospital"), Maps.at("headquarters")]
+
+
 ## How soon a street is plowed: [1 to 3, why].
 static func priority(n: Dictionary, e: int, steep := 0.0) -> Array:
 	var d: Dictionary = n.edges[e]
 	for p: Dictionary in n.get("premises", []):
 		if int(p.e) == e:
-			if p.id in NEEDS:
+			if needs(p):
 				return [1, "%s is on it" % p.name]
-			if p.id in SCHOOLS:
+			if p.plan in ["school", "city_school"]:
 				return [2, "school zone"]
 	if d.cls in ["major", "main"]:
 		return [1, "arterial"]
@@ -157,7 +160,7 @@ func plan_street(home: Vector2, rng: RandomNumberGenerator, steep: bool, most :=
 func plan_storm(yard: int, home: Vector2, rng: RandomNumberGenerator, long := 1900.0) -> bool:
 	var near := []
 	for p: Dictionary in net.get("premises", []):
-		if p.id in NEEDS:
+		if needs(p):
 			near.append([Vector2(p.origin[0], p.origin[2]).distance_to(home), int(p.e), p.name])
 	near.sort()
 	if near.is_empty():

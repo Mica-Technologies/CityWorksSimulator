@@ -146,7 +146,7 @@ static func _side(s: Solid, g: Solid, k: float) -> void:
 	s.box(Vector3(k * (W + 0.12), 1.44, NOSE + 0.06), Vector3(0.070, 0.135, 0.032), "trim", 0.028)
 	s.box(Vector3(k * (W + 0.12), 1.44, NOSE + 0.093), Vector3(0.060, 0.123, 0.003), "mirror", 0.002)
 	# The stripe with its two thin lines, under the glass.
-	for q: Array in [[0.825, 0.895, "#e2580a:0.32:0:0.5"], [0.815, 0.821, "#c9ccce:0.2:0.5:0.4"], [0.899, 0.905, "#c9ccce:0.2:0.5:0.4"]]:
+	for q: Array in [[0.825, 0.895, DutyCab.paint()], [0.815, 0.821, "#c9ccce:0.2:0.5:0.4"], [0.899, 0.905, "#c9ccce:0.2:0.5:0.4"]]:
 		_span(s, k, W, W + 0.002, Vector2(q[0], NOSE + 0.07), Vector2(q[1], BACK - 0.01), q[2], 0.0)
 
 
