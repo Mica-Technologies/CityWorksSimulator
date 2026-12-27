@@ -368,7 +368,7 @@ func _key_fits(which: int) -> bool:
 		Kit.key = which
 	if Kit.key == which:
 		return true
-	GameState.toast.emit("The %s doesn't fit this lock. Q changes the key." % Kit.KEYS[Kit.key], "warn")
+	GameState.toast.emit("The %s doesn't fit this lock. Press %s for the next key." % [Kit.KEYS[Kit.key], Keys.title("next_key")], "warn")
 	play("rattle")
 	return false
 
@@ -538,7 +538,7 @@ func _part(key: String, item: Dictionary, type: String, build: Callable, at: Arr
 func _swap(item: Dictionary, type: String, n: Node3D, name_: String) -> void:
 	if item.in:
 		if not Kit.take_out(type, item.bad.duplicate()):
-			GameState.toast.emit("Your hands are full. Put something back in the truck.", "warn")
+			GameState.toast.emit("Your hands are full. Put something back in the truck first.", "warn")
 			return
 		item.in = false
 		GameState.deed.emit("pulled", site, [type, name_, item.bad.duplicate()])
