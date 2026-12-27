@@ -143,6 +143,8 @@ for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['
 // Two games at once, one of them the host's: a call done by the second, who leaves on the way and comes back to it.
 jobs.push(['together', ['--', '--auto=together', '--trade=water', '--leave=8']]);
 jobs.push(['together-same', ['--', '--auto=together', '--trade=water', '--same', '--leave=8']]);
+// What stands in the street there takes longest to build: whoever joined was once taken for gone meanwhile.
+jobs.push(['together-cell', ['--', '--auto=together', '--trade=cell', '--only=radio', '--every=6']]);
 jobs.push(['together-signal', ['--', '--auto=together', '--trade=signal']]);
 jobs.push(['together-late', ['--', '--auto=together', '--trade=water', '--late=8']]);
 jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
