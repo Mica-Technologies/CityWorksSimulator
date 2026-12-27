@@ -133,6 +133,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 |---|---|
 | Playing together | `--auto=net_host` and `--auto=net_join`, started at the same time on one computer: the second finds the first, joins it, shares its calls, money, traffic, signals, doors and voices, mends what the first breaks in the other trades, watches an engine leave its house, and leaves |
 | A whole call with somebody else in the city | `godot --headless --path game -- --auto=together --trade=water --only=leak`: starts a second game that joins the first over the network and does the call by its walk-through, while the two cities are compared every few steps: every shared table, what stands in the street, and messages that were turned away. `--host=tow` gives the first a trade of its own choice, `--same` puts both in one trade, `--leave=8` has the second leave at that step and come back, `--late=5` has the first do the work and the second come at that step, `--stall=8` has the second stand still for so many seconds as a slow computer does, `--every=` sets how often they are compared, `--steps` prints the steps, and `--keep=<file>` keeps what the second game printed |
+| Two games at a battery cabinet | `node tools/test.mjs godot 2 --only=district-together`: the second game changes the batteries of a signal in the Southwest, leaves with the shelves empty and comes back. At each step the door, the batteries, the switch and the screen have to be the same in both games, as they are and as they are drawn, and the first has to have seen each of them change |
 | What comes in from other players | `godot --headless --path game res://scenes/net_wire_test.tscn -- --test`: every real message passes, broken and spiteful ones do nothing, how much each player may send, two voices at once, a goodbye that is lost on the way, who keeps the books and leads the streets, and that the host has everybody's pay when the keeper leaves |
 | What players share, with no window | `godot --headless --path game res://scenes/share_test.tscn -- --test`: every trade's tables between three copies of the city, a late joiner, two who change one thing at once, the scene of a job put up on the other side, and thousands of spoiled tables, signals, scenes and shapes that must do no harm. `share_city_test.tscn`: the real city as the host and a second player on the same computer, a job in most trades (`--only=power,road` some of them, `--only=fire` only the joining and the fire engine, `--only=far` the other on the far side of the city, whose traffic, signal and people the host runs). At the end it is sent spoiled messages of every kind, as the host and as a player (`--seed=5 --many=20000` for others and more), and somebody who sends without end is put out |
 
@@ -207,6 +208,9 @@ Two more take pictures and test nothing: `--gear=<file>` for vehicles, people an
 within some percent of what the renderer counts; `--most=<thousands>` fails a view that has more. The scenes `radio_net_shots` and `trash_shots` do the same for the radio gear and the garbage trucks.
 `--gear=<full path>/tools/world/liveries.json --map=<id>` shows everything a map can paint, with its lettering on.
 
+The parts whose names begin with `district-` run on `southwest_test`, which the tool builds for them in `.tmp/district`:
+`node tools/test.mjs godot 2 --only=district` does all of them and needs no other map.
+
 **Not in `tools/test.mjs`**, so nothing runs them unless you do:
 
 | | |
@@ -214,8 +218,8 @@ within some percent of what the renderer counts; `--most=<thousands>` fails a vi
 | `utility_test` with `--places` | the whole sweep, needed after a change to the map: the suite looks at one square in forty |
 | `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then. The tool runs only its trip round a closed street, as `bus-city-detour` |
 | `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
+| `lanes_test` | seven minutes of one processor's work, and with less time at each signal some lanes see no cars. After a run of the district parts: `--map=southwest_test --maps=<this folder>/.tmp/district` |
 | `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
-| `lanes_test` and `swsignal_test` | they need `southwest_test`, which has to be built first |
 | everything else started with `--auto=` | needs a screen, apart from the few that say otherwise |
 
 ## Good to know
