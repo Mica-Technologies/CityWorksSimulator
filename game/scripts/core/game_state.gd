@@ -16,6 +16,8 @@ signal open_bag                      # the supply bag on the bicycle
 ## A portable stop sign is wanted, or wanted back, at an approach; and the generator at a cabinet.
 signal stop_sign(site: SignalSite, approach: int, at: Vector3)
 signal plug_in(cab: Cabinet3D)
+## The bucket truck is wanted where its boom gets to a place.
+signal bucket_wanted(name_: String, to: Vector3)
 ## A site has changed shape and has to be drawn again.
 signal remake(site: SignalSite)
 ## The menus have other colours now.

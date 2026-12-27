@@ -13,8 +13,12 @@ const from = fs.realpathSync(path.resolve(said('from') || path.join(root, 'game'
 const info = JSON.parse(fs.readFileSync(path.join(from, 'map.json'), 'utf8'));
 if (info.id !== id) { console.error(`${from} holds the map ${info.id}, not ${id}`); process.exit(1); }
 
+// The street names that the dispatcher says there go along, and not with the game. A map without them says voice: ''.
+const bank = path.join(root, 'game', 'sounds', 'maps', id), voice = info.voice === '' ? {} : { 'voice.bin': bank + '.bank', 'voice.json': bank + '.json' };
+for (const f of Object.values(voice)) if (!fs.existsSync(f)) { console.error(`The dispatcher's recordings for ${id} are not there: ${path.relative(root, f)}. Record them (tools/voice/README.md), or say voice: '' in the map's settings.`); process.exit(1); }
+
 // map.json comes first: the game reads it to say what is in the pack.
-const files = fs.readdirSync(from, { recursive: true }).map((f) => f.split(path.sep).join('/')).filter((f) => f !== 'map.json' && !path.posix.basename(f).startsWith('.') && fs.statSync(path.join(from, f)).isFile()).sort();
+const files = fs.readdirSync(from, { recursive: true }).map((f) => f.split(path.sep).join('/')).filter((f) => f !== 'map.json' && !/^voice\.(bin|json)$/.test(f) && !path.posix.basename(f).startsWith('.') && fs.statSync(path.join(from, f)).isFile()).concat(Object.keys(voice)).sort();
 fs.mkdirSync(path.dirname(to), { recursive: true });
 const out = fs.openSync(to + '.part', 'w'), index = [];
 let at = 0;
@@ -23,7 +27,7 @@ const put = (b) => { fs.writeSync(out, b); at += b.length; };
 const fields = (e) => { const b = Buffer.alloc(26); b.writeUInt16LE(20, 0); b.writeUInt16LE(0x800, 2); b.writeUInt16LE(e.how, 4); b.writeUInt16LE(0x21, 8); b.writeUInt32LE(e.crc, 10); b.writeUInt32LE(e.packed, 14); b.writeUInt32LE(e.size, 18); b.writeUInt16LE(e.name.length, 22); return b; };
 const sign = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
 for (const f of ['map.json', ...files]) {
-	const raw = f === 'map.json' ? Buffer.from(JSON.stringify({ ...info, made: version }, null, '\t')) : fs.readFileSync(path.join(from, f)), small = zlib.deflateRawSync(raw, { level: 9 }), how = small.length < raw.length ? 8 : 0, data = how ? small : raw;
+	const raw = f === 'map.json' ? Buffer.from(JSON.stringify({ ...info, made: version }, null, '\t')) : fs.readFileSync(voice[f] || path.join(from, f)), small = zlib.deflateRawSync(raw, { level: 9 }), how = small.length < raw.length ? 8 : 0, data = how ? small : raw;
 	const e = { name: Buffer.from(`${id}/${f}`), how, crc: zlib.crc32(raw), packed: data.length, size: raw.length, at };
 	put(sign(0x04034b50)); put(fields(e)); put(e.name); put(data);
 	index.push(e);
@@ -41,4 +45,5 @@ fs.closeSync(out);
 // Past these a plain zip cannot count.
 if (index.length > 65535 || at > 0xffffffff) { fs.rmSync(to + '.part'); console.error('The map is too large for one pack.'); process.exit(1); }
 fs.renameSync(to + '.part', to);
-console.log(`${path.basename(to)}: ${index.length} files, ${(at / 1e6).toFixed(0)} MB`);
+const spoken = index.filter((e) => /\/voice\.\w+$/.test(e.name)).reduce((n, e) => n + e.packed, 0);
+console.log(`${path.basename(to)}: ${index.length} files, ${(at / 1e6).toFixed(0)} MB, ${spoken ? `${(spoken / 1e6).toFixed(1)} MB of it recordings` : 'without recordings'}`);

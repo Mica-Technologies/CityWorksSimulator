@@ -427,7 +427,7 @@ func _hint(u: Usable, on_: String) -> String:
 	if a.is_empty() or not _close(u, in_hand()):
 		if u.info.high and not _act_at(on_, ["hands", "hold", "stick", "meter"]).is_empty() and not _close(u, in_hand()):
 			if game.player.perch.is_empty():
-				return "Go up in the bucket" if game.truck.can_reach(u.global_position) else "Bring the truck closer to go up"
+				return "Go up in the bucket" if game.truck.can_reach(u.global_position) else "The truck is too far away for the boom"
 			return "Take the bucket there"
 	if not a.is_empty() and a.get("needs", []).all(did_act):
 		return a.hint if in_hand() != "meter" else ""

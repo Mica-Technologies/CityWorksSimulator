@@ -767,12 +767,14 @@ func obstacles() -> Array:
 	for e in events:
 		for w: Wreck in e.wrecks:
 			out.append_array(w.circles())
-	if not events.is_empty():
-		# The police car, and anybody caught in the junction behind it all.
-		for c in traffic.cars:
-			if c.trouble > 0.0 or not c.link.is_empty() and c.stopped > 15.0:
-				for k: float in [-0.3, 0.0, 0.3]:
-					out.append([c.pos + c.dir * c.length * k, 0.95, true, c])
+	# Whatever stands in its lane to stay: a police car, a tow truck that is loading, one that has broken down. The drivers
+	# behind take it for something in the street and not for a queue, so it has to be here. With a crash, also anybody
+	# caught in the junction behind it all.
+	var crash := not events.is_empty()
+	for c in traffic.cars:
+		if c.trouble > 0.0 or crash and not c.link.is_empty() and c.stopped > 15.0:
+			for k: float in [-0.3, 0.0, 0.3]:
+				out.append([c.pos + c.dir * c.length * k, 0.95, true, c])
 	for s in signals.awake:
 		for pi: int in s.fallen:
 			if s.fallen[pi].stage != 1:
