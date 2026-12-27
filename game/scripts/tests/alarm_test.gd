@@ -273,12 +273,15 @@ func obey(st: Dictionary, kind: String) -> void:
 				if p.target.second.is_valid():
 					p.target.second.call()
 			elif verb == "meter":
-				# The needle settles while the player looks, which takes a few frames more on a busy machine.
+				# People leave the building meanwhile: one who walks past is in the way for a moment, or pushes the player aside.
+				var spot: Vector3 = c.where()
 				for i in 60:
 					await t.frames(1)
 					if i > 1 and p.reading != "":
 						break
-				t.ok(p.reading != "", "the meter reads something at: %s" % st.do)
+					if i % 20 == 19:
+						await aim(st.do, spot)
+				t.ok(p.reading != "", "the meter reads something at: %s (%s)" % [st.do, before()])
 			else:
 				if p.target == null:
 					return
@@ -391,6 +394,15 @@ func aim(what: String, at: Vector3) -> Usable:
 					return p.target
 	t.ok(false, "cannot point at it: %s" % what)
 	return null
+
+
+## What the crosshair meets, for when something is in the way: a door, or somebody walking out.
+func before() -> String:
+	var eye := p.cam.global_position
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye - p.cam.global_basis.z * 30.0, 3 | Usable.LAYER, [p.get_rid()]))
+	if hit.is_empty():
+		return "nothing is there, in hand: %s" % Kit.tool
+	return "%s under %s, %.1f m off, in hand: %s" % [(hit.collider as Node).name, (hit.collider as Node).get_parent().name, eye.distance_to(hit.position), Kit.tool]
 
 
 ## The crosshair is on what the walk-through means.

@@ -53,6 +53,7 @@ func _ready() -> void:
 	_own_light()
 	_cuts_in()
 	_facing_lefts()
+	_on_yellow()
 	_seen_by_loops()
 	_well_back()
 	_waits_too()
@@ -692,9 +693,69 @@ func _facing_lefts() -> void:
 	traffic.hour = hour
 	print("  facing each other to turn left: %d of %d pairs away, the slowest after %.0f s" % [gone, tried, slow])
 	if small and tried == 0:
-		print("  a small map without a light where two lanes face each other: this is not checked")
+		print("  a small map without two streets of one lane that face each other at a light: left out")
 		return
 	check(tried > 0 and gone == tried, "two who face each other to turn left do not wait for ever: %d of %d" % [gone, tried])
+
+
+## Whoever comes up to a light that turns yellow stops, or is over the line before the others get their green: one alone,
+## from every distance and at every speed.
+func _on_yellow() -> void:
+	var tried := 0
+	var stopped := 0
+	var sites := 0
+	var late: Array = []
+	var hour := traffic.hour
+	traffic.hour = 3.0
+	for s: SignalSite in signals.sites:
+		if sites >= 4:
+			break
+		var l: Traffic.Lane = null
+		for a: Dictionary in s.approaches:
+			for x: Dictionary in a.lanes:
+				var q := traffic.lane(int(x.id))
+				if q.length > 180.0 and q.next.any(func(w: Dictionary) -> bool: return w.mv == "T") and (l == null or q.speed > l.speed):
+					l = q
+		if l == null or l.speed < 15.0:
+			continue
+		sites += 1
+		var way := l.next.find_custom(func(w: Dictionary) -> bool: return w.mv == "T")
+		signals.focus = s.at
+		signals.refresh()
+		traffic.focus = s.at
+		for v: float in [5.0, 12.0, l.speed, l.speed * 1.13]:
+			for left: float in [4.0, 12.0, 25.0, 40.0, 60.0, 80.0, 90.0, 110.0, 130.0, 140.0, 150.0]:
+				# Until its light turns yellow, with somebody who waits on the other street.
+				traffic.clear()
+				var was := ""
+				for i in 10 * 300:
+					for p in range(1, 9):
+						if s.ctl.prog.in_use[p]:
+							s.ctl.place_call(p)
+					s.tick()
+					var now := s.aspect(l.ap, false)
+					if was == "G" and now == "Y":
+						break
+					was = now
+				if s.aspect(l.ap, false) != "Y":
+					continue
+				tried += 1
+				var c := traffic.add_car(l.id, l.length - left, way, v)
+				c.length = 4.6
+				c.pace = maxf(1.0, v / l.speed)
+				var red := 0.0
+				while c.link.is_empty() and red < 3.0:
+					signals._process(Traffic.STEP)
+					traffic._step()
+					red = red + Traffic.STEP if s.aspect(l.ap, false) == "R" else 0.0
+				if c.link.is_empty():
+					stopped += 1
+				elif red > 1.0:
+					late.append("%s, %.0f m off at %.1f m/s: %.1f s into the red" % [s.d.name, left, v, red])
+	traffic.clear()
+	traffic.hour = hour
+	print("  on the yellow: %d drivers, %d of them stopped" % [tried, stopped])
+	check(tried > 60 and stopped > tried / 4 and stopped < tried and late.is_empty(), "nobody goes on into the red: %d of %d do: %s" % [late.size(), tried, late.slice(0, 6)])
 
 
 ## What an officer says to a bus goes before the signal.

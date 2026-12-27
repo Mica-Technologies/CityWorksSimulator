@@ -1672,8 +1672,8 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 			"FY":
 				return _full(w, c) or _yield(c, l, w, left)
 			"Y":
-				# Too late to stop, or already waiting to finish a turn.
-				if left < brake and c.v > 3.0:
+				# Too late to stop, or already waiting to finish a turn. One who would come to the line after the red brakes harder.
+				if c.v > 0.5 and left < _hard(c) + 0.3 or c.v > 3.0 and left < brake and left < c.v * (_yellow_left(l, w) + 0.2):
 					# But a left turn that is slowing down for somebody goes on doing that.
 					return w.mv == "L" and left > c.v * c.v / 13.0 + c.v * 0.1 and _too_late(c, l, w)
 				return not (w.mv == "L" and left < 3.0 and c.stopped > 2.0) or _coming(c, l, w)
@@ -1686,6 +1686,9 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 				if c.owed > 0.0:
 					c.owed -= STEP
 					return _coming(c, l, w)
+				# It has only just turned, and nobody stops in that.
+				if c.v > 3.0 and left < _hard(c) and _just_red(l, w):
+					return false
 				# Right on red after a stop, through a gap.
 				if w.mv == "R" and left < 2.5 and not l.ap.get("ntor", false) and l.site.ctl.prog.in_use[int(l.ap.phase)]:
 					if c.v < 0.3:
@@ -1715,6 +1718,26 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 	if w.mv == "L" and (l.next.size() > 1 or net.lanes[l.id].turn):
 		return _yield(c, l, w, left)
 	return left < 20.0 and _blocked(c, w, false)
+
+
+## In how many metres somebody stops who brakes hard.
+func _hard(c: Car) -> float:
+	return c.v * c.v / (11.0 * maxf(c.grip, 0.3)) + c.v * 0.1
+
+
+## Seconds until the yellow over this lane is red.
+func _yellow_left(l: Lane, w: Dictionary) -> float:
+	var ctl := l.site.ctl
+	var p := int(l.ap.leftPhase) if w.mv == "L" and l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase)
+	return ctl.left_of(ctl.RING[p]) if ctl._is_yellow(p) else 9.0
+
+
+## Whether the yellow over this lane has only just ended: everybody has red then.
+func _just_red(l: Lane, w: Dictionary) -> bool:
+	var ctl := l.site.ctl
+	var p := int(l.ap.leftPhase) if w.mv == "L" and l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase)
+	var r: int = ctl.RING[p]
+	return ctl.phase[r] == p and ctl.iv[r] == Controller.RED_CLR
 
 
 ## Somebody first in another line who is on the way over already, though not yet past it.
