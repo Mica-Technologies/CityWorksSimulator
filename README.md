@@ -199,7 +199,10 @@ On the bicycle the walking keys pedal, brake and steer, Shift pedals hard, Space
 A game controller works too, in the menus as well. The left stick walks and steers, the right one looks. A uses things, X does
 the longer job, B puts down or goes back, Y jumps or brakes hard, and the shoulder buttons change tools. The triggers are the
 mouse buttons on foot and the pedals at the wheel. View opens the tablet and Menu pauses. D-pad down opens a list of everything
-else you can do in your trade. Settings, Controls changes what the buttons do and what they're called.
+else you can do in your trade. Settings, Controls changes what the buttons do and what they're called. In a field for
+words, A brings up keys on the screen.
+
+The middle mouse button and the two side ones can be set to any of the keys, on the same page.
 
 Up close to a signal controller, the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR, Home for MAIN, End
 for BACK and Page Down for PAGE. On the rack unit A to F, Y and N work too.
