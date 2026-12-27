@@ -526,8 +526,6 @@ func _arrange() -> void:
 		c.offset_bottom = y - room.y
 		c.offset_top = c.offset_bottom
 		low.append(Rect2(from + 12.0, y - wants.y, wants.x, wants.y))
-	if map.wanted:
-		_place_map(low, middle)
 	# As many of the messages as there is room for, the newest first.
 	var wide := maxf(_strip.size.x, 320.0)
 	var left := _slot(room.x / 2.0 + _strip.position.x - wide / 2.0, wide, low, []).end.y - _strip.position.y
@@ -549,12 +547,18 @@ func _arrange() -> void:
 			if other.size.y > best.size.y:
 				best = other
 	game.air.stand(Vector2(best.position.x, best.end.y), best.size.x)
-	best.size.y -= game.air.tall(best.size.x)
+	var said := Rect2(best.position.x, best.end.y - game.air.tall(best.size.x), best.size.x, game.air.tall(best.size.x))
+	best.size.y -= said.size.y
 	game.together.stand(Vector2(best.position.x + 6.0, best.end.y), minf(best.size.x - 6.0, 460.0), best.size.y)
+	if map.wanted:
+		var written := game.together._box.get_combined_minimum_size()
+		if written.y > 4.0:
+			said = said.expand(best.end - Vector2(0, written.y)).expand(best.end)
+		_place_map(low, middle, said)
 
 
-## The small map: at the right, over all that stands along the bottom there, and below the walk-through.
-func _place_map(low: Array[Rect2], middle: Rect2) -> void:
+## The small map: at the right, over all that stands along the bottom there, below the walk-through, and beside what is said.
+func _place_map(low: Array[Rect2], middle: Rect2, said: Rect2) -> void:
 	var room := _root.size
 	var from := room.x - SIDE - map.size.x - 12.0
 	var y := room.y - 66.0 - lift
@@ -567,10 +571,10 @@ func _place_map(low: Array[Rect2], middle: Rect2) -> void:
 			others.append(c.get_global_rect().grow(6.0))
 	if game.player.truck == null and game.player.bike == null:
 		others.append(middle)
+	if said.size.y > 4.0:
+		others.append(said.grow(4.0))
 	others.append_array(low)
 	map.stand(Vector2(room.x - SIDE, y), 18.0, others)
-	if map.visible:
-		low.append(map.get_global_rect())
 
 
 ## The free part of a column of the view, between what hangs from the top and what stands along the bottom.

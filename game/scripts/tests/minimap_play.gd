@@ -264,7 +264,13 @@ func _room() -> void:
 	var small := m.size
 	GameState.minimap_large = true
 	await soon()
+	ok(m.fits == 2 and m.face.visible, "there is room for the larger one in a usual window, on foot: %d" % m.fits)
 	ok(m.size.x > small.x + 50.0, "the larger one is larger: %s, %s" % [small, m.size])
+	game.truck.get_in(p)
+	await soon()
+	ok(m.fits == 2 and m.face.visible, "and at the wheel: %d, %s" % [m.fits, m.get_global_rect()])
+	game.truck.get_out()
+	await t.frames(3)
 	GameState.minimap_large = false
 	await soon()
 	var up := m._city.transform.get_rotation()
@@ -290,7 +296,18 @@ func _cost() -> void:
 	var ticks := _time(m.tick.bind(0.0))
 	var here := _time(func() -> void: m.here.say(Vector2(p.global_position.x, p.global_position.z)))
 	print("  MINIMAP where they are: %.3f ms, no more than five times a second and only once they have moved" % here)
+	var fresh := _time(func() -> void:
+		m.here._middle = Vector2.INF
+		m.here.say(Vector2(p.global_position.x, p.global_position.z)))
+	print("  MINIMAP a few blocks on: %.3f ms once" % fresh)
+	ok(fresh < 8.0, "nor is there a hitch a few blocks on: %.3f ms" % fresh)
 	ok(here < 3.0, "and so does where they are: %.3f ms" % here)
+	var with := _time(game.hud._arrange)
+	m.wanted = false
+	var without := _time(game.hud._arrange)
+	m.wanted = true
+	print("  MINIMAP finding room for it: %.3f ms five times a second" % (with - without))
+	ok(with - without < 2.0, "and so does its place: %.3f ms" % (with - without))
 	print("  MINIMAP cost: %.4f ms a frame, %.3f ms five times a second; %d triangles of streets, %d of the way" % [each, ticks, m._mesh[1].size() / 3, m._route[1].size() / 3])
 	ok(each < 0.1 and ticks < 2.0, "it costs next to nothing: %.4f ms a frame, %.3f ms five times a second" % [each, ticks])
 

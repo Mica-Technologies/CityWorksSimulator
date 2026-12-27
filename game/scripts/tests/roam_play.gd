@@ -232,6 +232,21 @@ func _jumps() -> void:
 		ok(game.truck.global_position.distance_to(p.global_position) < 8.0 and game.bikes.bike.global_position.distance_to(p.global_position) < 8.0, "with the pickup %.1f m and the bicycle %.1f m away" % [game.truck.global_position.distance_to(p.global_position), game.bikes.bike.global_position.distance_to(p.global_position)])
 		ok(game.signals.clock - clock < 60.0, "and no time has gone by: %.0f s" % (game.signals.clock - clock))
 		await t.frames(20)
+	# Or they go there themselves, and are shown the way.
+	var there: SignalSite = game.signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_to(p.global_position) > 800.0)[0]
+	var map := game.hud.map
+	await pick(there.at)
+	await press("Show the way")
+	var from := Time.get_ticks_msec()
+	while map.way == null and Time.get_ticks_msec() - from < 10000:
+		await t.get_tree().process_frame
+	await t.frames(30)
+	ok(w.open_ == "" and p.global_position.distance_to(there.at) > 700.0, "they stay where they are")
+	ok(map.is_visible_in_tree() and map.routed and map.way != null and map.words.text != "", "and the small map shows the way: %s" % map.words.text)
+	await game.arrive(there, true)
+	game.hud._t = 0.0
+	await t.frames(30)
+	ok(c.goal.is_empty() and not map.routed and map.place.text != "", "until they are there: %s" % map.place.text)
 	await pick(Vector3(0, 0, 1e6))
 	ok(button("Go there").disabled, "where there is no street there is no going")
 	w.close()
