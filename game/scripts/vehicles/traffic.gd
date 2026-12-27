@@ -83,7 +83,7 @@ class Lane:
 ## A stretch where one way has the lane of the other, to get round what stands in its own. Those who come wait before it.
 class Pass:
 	const ASK := 8.0                 # after so long somebody lets them go
-	const GIVE_UP := 30.0            # when they still have not gone by then, the others drive on
+	const GIVE_UP := 22.0            # when the others have let them go for so long and they still have not gone, the others drive on
 	const TURN := 22.0               # and after so long it is the others' turn
 	var lane := 0                    # of those who go round
 	var a := 0.0                     # from here to there, along it
@@ -91,6 +91,7 @@ class Pass:
 	var over: Array = []             # the lanes they use: [lane, where those who come in it stop, where they are past]
 	var cars: Array = []             # who is over there, or on the way
 	var asked := 0.0                 # how long somebody has wanted to
+	var free := 0.0                  # how long they could have gone, for all that those who come do
 	var seen := 0.0                  # since they last did
 	var had := 0.0                   # how long it has been theirs
 	var others := false              # somebody waits to come through
@@ -1451,6 +1452,12 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 				room = minf(room, e.s - e.length - c.s - far)
 		if room < c.length + GAP + 1.0:
 			return false
+		# Nor to stand, in the line before a light, just where those who come have waited long enough to swing out.
+		for p in passes:
+			if p.cars.is_empty() and p.asked > Pass.TURN:
+				for q: Array in p.over:
+					if q[0] == l.id and q[2] > c.s + far and c.s + far + room - c.length - GAP < float(q[2]):
+						return false
 	if mine.cars.is_empty():
 		mine.a = a
 		mine.b = b
@@ -1546,6 +1553,8 @@ func _passes() -> void:
 		var p := passes[i]
 		p.seen += STEP
 		p.asked += STEP
+		# Only once it is theirs to take: whoever waits while the others are out there has not had a chance yet.
+		p.free = p.free + STEP if p.cars.is_empty() and p.asked > Pass.ASK and _open_to(p) else 0.0
 		p.cars = p.cars.filter(func(c: Car) -> bool: return c.lane == p.lane and c.link.is_empty() and (c.lat < -0.3 or c.dodge < -0.3))
 		if p.cars.is_empty():
 			if p.rest > 0.0:
@@ -1556,14 +1565,27 @@ func _passes() -> void:
 				p.rest = 6.0 if p.others else 0.1
 				p.had = 0.0
 				p.others = false
-			elif p.asked > Pass.GIVE_UP:
+			elif p.free > Pass.GIVE_UP:
 				# They were let go and could not, for want of room to swing out or to come back: the street is not kept for them.
 				p.asked = 0.0
+				p.free = 0.0
 				p.rest = 6.0
 			if p.seen > 1.0 and p.rest <= 0.0:
 				passes.remove_at(i)
 		else:
 			p.had += STEP
+
+
+## Whether nobody drives or stands where they want to go round.
+func _open_to(p: Pass) -> bool:
+	for o in passes:
+		if not o.cars.is_empty() and o.over.any(func(q: Array) -> bool: return q[0] == p.lane):
+			return false
+	for q: Array in p.over:
+		for e: Car in lane(q[0]).cars:
+			if e.s > float(q[1]) + 1.5 and e.s - e.length < float(q[2]):
+				return false
+	return true
 
 
 var _tail_v := 0.0
@@ -1652,7 +1674,8 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 			"Y":
 				# Too late to stop, or already waiting to finish a turn.
 				if left < brake and c.v > 3.0:
-					return false
+					# But a left turn that is slowing down for somebody goes on doing that.
+					return w.mv == "L" and left > c.v * c.v / 13.0 + c.v * 0.1 and _too_late(c, l, w)
 				return not (w.mv == "L" and left < 3.0 and c.stopped > 2.0) or _coming(c, l, w)
 			"R":
 				# Caught ahead of the cones, with the lane closed behind: waved on when there is a gap.
@@ -1746,6 +1769,24 @@ func _coming(c: Car, l: Lane, w: Dictionary) -> bool:
 		if a.want >= 0 and a.want < o.next.size() and o.site != null and o.length - a.s < 8.0 + a.v * 4.0 and _shown(o) in ["G", "GA"] and _cross(w, o.next[a.want]):
 			return true              # theirs has just turned green
 		if a.want >= 0 and a.v > 3.0 and (a.run >= 0.0 or o.length - a.s < a.v * a.v / 6.0 + a.v * 0.5 + 3.0) and _cross(w, o.next[a.want]):
+			return true
+	return false
+
+
+## Whether somebody comes the other way at a yellow light who cannot stop any more, or a player.
+func _too_late(c: Car, l: Lane, w: Dictionary) -> bool:
+	if _player_comes(c, l, w):
+		return true
+	for id: int in _into[l.to]:
+		var o := lane(id)
+		if o.edge == l.edge or o.site == null or _shown(o) not in ["G", "Y", "GA"]:
+			continue
+		for i in mini(o.cars.size(), 2):
+			var a: Car = o.cars[i]
+			if a.want >= 0 and a.want < o.next.size() and a.v > 3.0 and o.length - a.s < a.v * a.v / 6.0 + a.v * 0.5 + 3.0 and _cross(w, o.next[a.want], c.length > 7.0 or a.length > 7.0):
+				return true
+	for a: Car in _on_node.get(w.node, []):
+		if a != c and a.v > 3.0 and a.s < a.link.length * 0.6 and _cross(w, a.link, c.length > 7.0 or a.length > 7.0):
 			return true
 	return false
 

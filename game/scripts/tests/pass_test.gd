@@ -42,6 +42,7 @@ func _ready() -> void:
 		_nose_to_nose()
 		_coming()
 		_dark()
+		_last_left()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -395,3 +396,61 @@ func _dark() -> void:
 	print("  dark signals with a full street past them: %d, %d of %d who cross got over, %d stood in the middle" % [tried, over, due, stood.size()])
 	check(tried > 5 and stood.is_empty(), "nobody stands in the middle of a dark junction: %s" % [stood.slice(0, 4)])
 	check(over == due, "and those who cross it take their turns: %d of %d" % [over, due])
+
+
+## Somebody slows down to turn left behind a car that comes the other way, and then the light turns yellow for both. The one
+## who comes is too near to stop, so the one who turns still has to let it by.
+func _last_left() -> void:
+	var tried := 0
+	var hit := []
+	for i in net.lanes.size():
+		var l := traffic.lane(i)
+		if tried >= 15:
+			break
+		if l.site == null or l.is_left or l.length < 80.0 or l.speed < 11.0:
+			continue
+		var k := -1
+		for j in l.next.size():
+			if l.next[j].mv == "L":
+				k = j
+		var o: Traffic.Lane = null
+		for id: int in traffic._into[l.to]:
+			var p := traffic.lane(id)
+			if p.site == l.site and not p.is_left and p.length > 80.0 and (p.pts[-1] - p.pts[-2]).normalized().dot((l.pts[-1] - l.pts[-2]).normalized()) < -0.97 and p.next.any(func(w: Dictionary) -> bool: return w.mv == "T"):
+				o = p
+		if k < 0 or o == null:
+			continue
+		var t := 0
+		while o.next[t].mv != "T":
+			t += 1
+		tried += 1
+		traffic.focus = l.pts[-1]
+		traffic.hour = 3.0
+		var cab: Cabinet = l.site.cab
+		var volts := cab.volts.duplicate()
+		var lamps := cab.lamp.duplicate()
+		for v: float in [5.0, 6.5, 8.0]:
+			for far: float in [18.0, 26.0, 34.0]:
+				traffic.clear()
+				signals.awake.clear()
+				watch.again()
+				var c := traffic.add_car(l.id, l.length - v * v / 6.0 - v * 0.2 + 0.2, k, v)
+				var a := traffic.add_car(o.id, o.length - far, t, 14.0)
+				c.length = 4.7
+				a.length = 4.7
+				# Yellow for the two of them, and then red.
+				run(8.0, func(at: float) -> void:
+					cab.volts.fill(0.0)
+					for p: Traffic.Lane in [l, o]:
+						var q := int(p.ap.phase) * 3 + (1 if at < 4.0 else 0)
+						cab.volts[q] = 120.0
+						cab.lamp[q] = 1)
+				if not watch.bad.is_empty():
+					hit.append("%s, %.1f m/s with the other %.0f m off: %s" % [l.site.d.name, v, far, watch.bad[0]])
+		for q in volts.size():
+			cab.volts[q] = volts[q]
+		for q in lamps.size():
+			cab.lamp[q] = lamps[q]
+	traffic.clear()
+	print("  a left turn as the light turns yellow: %d signals, %d of %d touched" % [tried, hit.size(), tried * 9])
+	check(tried > 9 and hit.is_empty(), "whoever turns left at a yellow light lets those by who cannot stop: %s" % [hit.slice(0, 3)])
