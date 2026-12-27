@@ -34,17 +34,23 @@ func map(v: VBoxContainer, say: Callable, press: Callable, away: Callable) -> vo
 	v.add_child(m)
 	var row := HBoxContainer.new()
 	v.add_child(row)
-	var line: Label = say.call(row, "Pick any spot to go there. You're the round marker, and the pickup is the square one. Drag to move, scroll to zoom.")
+	var line: Label = say.call(row, "Pick any spot, and go there at once or follow the way. You're the round marker, and the pickup is the square one. Drag to move, scroll to zoom.")
 	var to := {}
 	var go: Button = press.call(row, "Go there", func() -> void:
 		away.call()
 		(crew as RoamCrew).jump(to), true)
 	go.size_flags_horizontal = Control.SIZE_SHRINK_END
 	go.disabled = true
+	var show: Button = press.call(row, "Show the way", func() -> void:
+		away.call()
+		(crew as RoamCrew).lead(to))
+	show.size_flags_horizontal = Control.SIZE_SHRINK_END
+	show.disabled = true
 	m.placed.connect(func(at: Vector3) -> void:
 		to.clear()
 		to.merge((crew as RoamCrew).place(at, 16.0 / m.scale_))
 		go.disabled = to.is_empty()
+		show.disabled = to.is_empty()
 		m.spot = to.get("at", Vector3.INF)
 		var a := game.player.global_position
 		line.text = "There's no street near there. Try another spot." if to.is_empty() else "%s, %s from here." % [to.name, Hud.distance(Vector2(to.at.x - a.x, to.at.z - a.z).length())])

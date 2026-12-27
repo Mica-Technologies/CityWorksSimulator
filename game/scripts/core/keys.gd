@@ -25,6 +25,7 @@ const LIST := [
 	["tablet", "Tablet", "Tablet and help", KEY_TAB, 0],
 	["phone", "Phone", "Tablet and help", KEY_P, 0],
 	["map", "Map", "Tablet and help", KEY_M, 0],
+	["minimap", "Show or hide the small map", "Tablet and help", KEY_0, 0],
 	["coach", "Walk me through it", "Tablet and help", KEY_H, 0],
 	["go_on", "Next walk-through step", "Tablet and help", KEY_G, 0],
 	["chat", "Message other players", "Playing together", KEY_ENTER, 0],

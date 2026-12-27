@@ -286,6 +286,9 @@ func _comfort() -> void:
 	_tick("Hold the phone and tablet", "The phone, truck tablet and desk computer appear as real objects in your hands and on the desk. Turn this off to have their pages fill the screen, with larger text.", "held_devices")
 	_slide("Message time", "How long messages stay on the screen, and radio captions after the voice.", "toast_time", 0.5, 4.0, 0.25, "x")
 	_tick("Hopper camera in the corner", "While you pack in a garbage truck's cab, shows the hopper on the right of the screen. The low graphics preset leaves it out.", "hopper_cam")
+	_tick("Small map in the corner", "Tells you where you are, and shows the way and your next turn when you have somewhere to go. {minimap} turns it on or off while you play.", "minimap")
+	_tick("Larger small map", "Takes more of the corner, and shows more of the streets around you.", "minimap_large")
+	_tick("Small map with north up", "Otherwise it turns with you, and what is ahead of you is at the top.", "minimap_north")
 	_pick("Pointer", "The dot in the middle of the screen.", "dot", ["Small", "Large", "Cross"])
 
 

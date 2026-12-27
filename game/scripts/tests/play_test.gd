@@ -31,6 +31,8 @@ func _go() -> void:
 		await HourPlay.new(self).call_()
 	elif part == "free-roam":
 		await RoamPlay.new(self).call_()
+	elif part == "minimap":
+		await MinimapPlay.new(self).call_()
 	elif part == "title":
 		await game.title()
 		await pic("title")
