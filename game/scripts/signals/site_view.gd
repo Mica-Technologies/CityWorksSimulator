@@ -756,7 +756,7 @@ func _module(m: Usable, i: int) -> void:
 			if twin >= 0:
 				site.lamps[twin].bad = "out"
 			GameState.deed.emit("pulled", site, [type, name_, bad])
-		_noise("drill", m.global_position)
+		_noise("unplug" if site.lamps[i].bad == "out" else "wrench", m.global_position)
 		update()
 
 
@@ -829,7 +829,7 @@ func _sensor_use(root: Node3D, i: int, at: Vector3) -> void:
 				q.bad = ""
 			GameState.deed.emit("aimed", site, "sensor:%d" % i)
 			GameState.toast.emit("Plug and bolts are tight." if q.type == "puck" else "Aim set and bolts tight." if not glass else "Glass wiped, aim set, bolts tight.", "good" if was != "dead" else "info")
-		_noise("drill", u.global_position)
+		_noise("wrench", u.global_position)
 		GameState.remake.emit(site)
 
 
@@ -858,7 +858,7 @@ func _pucks() -> void:
 			det.flat = false
 			GameState.deed.emit("fitted", site, ["det_puck", "Wireless sensor", got])
 			GameState.toast.emit("New sensor set in epoxy. It's connected to the hub.", "good")
-			_noise("drill", u.global_position)
+			_noise("wrench", u.global_position)
 
 
 ## A point of a detector's zone on the road: across the lane from its middle, and along it from the stop line's end.
@@ -899,7 +899,7 @@ func _evp_use(root: Node3D, q: int, at: Transform3D) -> void:
 		site.evp_bad.erase(q)
 		site.evp_seen.erase(q)
 		GameState.deed.emit("fitted", site, ["evp_detector", "Preemption detector", got])
-		_noise("drill", u.global_position)
+		_noise("wrench", u.global_position)
 
 
 ## The head on an arm that is closest to its detector: where the bucket goes for it.
@@ -969,14 +969,14 @@ func _button_use(root: Node3D, pj: int, b: Transform3D, kind: Dictionary) -> voi
 				site.unhooked[pj] = true
 				GameState.deed.emit("unhooked", site, pj)
 				GameState.toast.emit("The wire is off this button. The meter now reads what the rest of the circuit does.", "info")
-				_noise("click", button_at[pj])
+				_noise("unplug", button_at[pj])
 			"splice":
 				Kit.draw("splice")
 				site.stuck_button.erase(pj)
 				site.unhooked.erase(pj)
 				GameState.deed.emit("spliced", site, pj)
 				GameState.toast.emit("Wire mended and sealed. Press the button and look for the call at the controller.", "good")
-				_noise("drill", button_at[pj])
+				_noise("wrench", button_at[pj])
 			"change":
 				var was: String = site.stuck_button.get(pj, "")
 				var got := Kit.draw("push_button")
@@ -986,7 +986,7 @@ func _button_use(root: Node3D, pj: int, b: Transform3D, kind: Dictionary) -> voi
 				site.unhooked.erase(pj)
 				GameState.deed.emit("fitted", site, ["push_button", "Push button", got])
 				GameState.toast.emit("New button installed. Press it and look for the call at the controller.", "good")
-				_noise("drill", button_at[pj])
+				_noise("wrench", button_at[pj])
 			_:
 				GameState.toast.emit("You need a push button from the truck.", "warn")
 
