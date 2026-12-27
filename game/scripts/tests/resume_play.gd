@@ -38,9 +38,9 @@ func _init(test: Node) -> void:
 func call_() -> void:
 	SavePlay.aside()
 	if GameState.args.has("old"):
-		for f in DirAccess.get_files_at(OLD):
-			if f.ends_with(".json"):
-				await _old(f.get_basename())
+		# Those with a truck of their own come last: it takes the place of the van.
+		for f: String in ["signal", "fire", "water", "paving", "radio", "cell", "power", "metro", "medic", "road", "snow", "sanitation", "tow", "police", "bus", "zone"]:
+			await _old(f)
 		SavePlay.done()
 		return
 	var id: String = GameState.args.get("trade", "water")
@@ -317,8 +317,9 @@ func leave(id: String) -> void:
 	if part != "":
 		parts[0] = parts[0].duplicate()
 		parts[0][part] = int(parts[0].get(part, 0)) + 1
-	# Some of what a trade does cannot be written down: then the call is back on the list, whole.
+	# Only while wrecked cars still slide does a call start over: then it is back on the list, whole.
 	var over: bool = GameState.args.has("over") or c.pack_job().is_empty()
+	t.ok(not over or GameState.args.has("over") or c is PoliceTrade and not c.event.is_empty() and not c.event.settled, "%s at %s: the job can be written down" % [kind, id])
 	c.practice = false
 	game.keeper.forced = true
 	t.ok(game.save_now(), "%s at %s: saved" % [kind, id])
