@@ -233,8 +233,6 @@ If others can't find the host, let the game through the host's firewall on priva
 - A call you leave half done starts over for anybody who joins somebody else's game. When you play alone or host, you pick up
   where you left off, and your career is always kept.
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car.
-- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
-  and block the corner. Backing up a little should let the car go on.
 - Once in a while the game crashes while the city is loading. If it does, start it again.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
 

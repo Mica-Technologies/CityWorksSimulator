@@ -250,7 +250,7 @@ func _follow() -> void:
 		return
 	var now := game.signals.clock
 	if _run.is_empty():
-		_run = {"from": x, "t0": now, "last": now, "stops": 0, "still": false, "trace": PackedVector2Array(), "ready": all_in() and in_period()}
+		_run = {"from": x, "t0": now, "last": now, "stops": 0, "still": false, "trace": PackedVector2Array(), "ready": counts()}
 	if now - _run.last < 0.5 and not _run.trace.is_empty():
 		return
 	_run.last = now
@@ -263,14 +263,44 @@ func _follow() -> void:
 		_run.still = false
 	if absf(x - _run.from) > c.length() * 0.86:
 		# Timed from where it was up to speed near one end to the other.
-		active.runs.append({"up": x > _run.from, "secs": now - _run.t0, "metres": absf(x - _run.from), "stops": _run.stops, "trace": _run.trace, "good": _run.ready and all_in() and in_period()})
-		GameState.toast.emit("Run recorded: %d:%02d with %d stop%s." % [int(now - _run.t0) / 60, int(now - _run.t0) % 60, _run.stops, "" if _run.stops == 1 else "s"], "good")
+		active.runs.append({"up": x > _run.from, "secs": now - _run.t0, "metres": absf(x - _run.from), "stops": _run.stops, "trace": _run.trace, "good": _run.ready and counts(),
+			"was": as_it_was() and in_period()})
+		var why := "" if active.runs[-1].good or active.runs[-1].was else ("It isn't the %s, so it doesn't count as the check." % Corridor.PERIODS[active.period][0].to_lower() if not in_period() else "Not every signal had the plan, so it doesn't count as the check.")
+		GameState.toast.emit("Run recorded: %s. %s" % [run_says(active.runs[-1]), why if why != "" else against(active.runs)], "good" if why == "" else "warn")
 		_run = {}
 		changed.emit()
 
 
+## Whether the street runs as it did before the study: nothing has been put into a signal yet.
+func as_it_was() -> bool:
+	var now: Array = active.street.current(active.period)
+	return range(now.size()).all(func(i: int) -> bool: return now[i] == active.was[i])
+
+
+## Whether a drive now would show the new plan at work.
+func counts() -> bool:
+	return in_period() and at_work()
+
+
+func at_work() -> bool:
+	return active.plans != active.was and all_in()
+
+
+static func run_says(r: Dictionary) -> String:
+	return "%d:%02d with %s" % [int(r.secs) / 60, int(r.secs) % 60, "no stops" if r.stops == 0 else ("1 stop" if r.stops == 1 else "%d stops" % r.stops)]
+
+
+## The last run with the new plan beside the last one the same way with the old: what the work did, as a driver feels it.
+static func against(runs: Array) -> String:
+	var now: Array = runs.filter(func(r: Dictionary) -> bool: return r.good)
+	if now.is_empty():
+		return "That's the street as it was. Drive it again with your plan to compare." if not runs.is_empty() and runs[-1].get("was", false) else ""
+	var was: Array = runs.filter(func(r: Dictionary) -> bool: return r.get("was", false) and r.up == now[-1].up)
+	return "With the old plan it took %s." % run_says(was[-1]) if not was.is_empty() else ""
+
+
 func driven() -> bool:
-	return active.runs.any(func(r: Dictionary) -> bool: return r.good)
+	return active.plans != active.was and active.runs.any(func(r: Dictionary) -> bool: return r.good)
 
 
 # ---------------------------------------------------------------- the end of it
@@ -280,12 +310,12 @@ func steps() -> Array:
 	var o := active
 	var c: Corridor = o.street
 	return [
-		["Count the traffic at %s" % c._cross(o.busy), o.counted.has(o.busy), "Last year's counts are on file, but traffic has changed. Go to the corner and set up the counter for an hour."],
+		["Count the traffic at %s" % c._cross(o.busy), o.counted.has(o.busy), "Last year's counts are on file, but traffic has changed. Go to the corner and set up the counter for an hour. Drive the street once first in the %s, and you'll have a run to compare yours with." % Corridor.PERIODS[o.period][0].to_lower()],
 		["Make a plan", o.plans != o.was and valid() == "", "Give every signal the same cycle, split the green to match the traffic, then line up the greens with the offsets."],
 		["Try it on paper", not o.test.is_empty(), "The simulation runs the real controllers for fifteen minutes. Compare it with how the street ran before."],
 		["Send it to the signals", range(o.plans.size()).all(func(i: int) -> bool: return i == o.mute or current_in(i)) and o.plans != o.was, "It goes out over the city's network. Each signal takes a cycle or two to get in step."],
 		["Load %s by hand" % c._cross(o.mute), current_in(o.mute) and o.plans != o.was, "Its radio is dead. Open its cabinet and load the plan from the laptop, or type it in at the panel."],
-		["Drive it in the %s" % Corridor.PERIODS[o.period][0].to_lower(), driven(), "Drive the truck from one end to the other. Your run gets drawn on the diagram."],
+		["Drive it in the %s" % Corridor.PERIODS[o.period][0].to_lower(), driven(), "Drive the truck from one end to the other. Your run gets drawn on the diagram. %s" % against(o.runs)],
 	]
 
 
@@ -344,7 +374,7 @@ func mark() -> Dictionary:
 	var loaded: int = MARKS.load if all_in() else 0
 	notes.append([loaded, "Every signal has the plan" if loaded else "Not every signal has the plan"])
 	var drove: int = MARKS.drive if driven() else 0
-	notes.append([drove, "Drove the street to check it" if drove else "Never drove the street to check it"])
+	notes.append([drove, ("Drove the street to check it: %s. %s" % [run_says(o.runs.filter(func(q: Dictionary) -> bool: return q.good)[-1]), against(o.runs)]).strip_edges() if drove else "Never drove the street to check it"])
 	# Nobody on a side street should pay for it with more than a cycle and a half.
 	var worst := 0.0
 	for s: Dictionary in o.after.phases:
