@@ -360,9 +360,20 @@ func _finish() -> void:
 
 
 func _back() -> void:
+	_stand_truck()
 	if _resumed != "":
 		GameState.toast.emit("You're back on your call: %s. It's just as you left it." % _resumed.to_lower(), "info")
 	_resumed = ""
+
+
+## The paving around a building comes with its scene, after the truck: it is set down once more, on what lies there now.
+func _stand_truck() -> void:
+	var tr := game.truck
+	var at := tr.global_position
+	await game.get_tree().physics_frame
+	await game.get_tree().physics_frame
+	if game.truck == tr and is_instance_valid(tr) and tr.is_inside_tree() and tr.driver == null and tr.global_position.distance_to(at) < 0.05:
+		tr._settle(1.0)
 
 
 ## It cannot be put back as it was: the call is on the list again, and the parts are in the truck.
