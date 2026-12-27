@@ -191,8 +191,6 @@ func settle(at: Vector3) -> void:
 		await get_tree().process_frame
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	for i in 40:
-		signals.refresh()
 	signals.finish()
 
 
