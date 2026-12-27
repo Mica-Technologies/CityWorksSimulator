@@ -38,6 +38,7 @@ func _ready() -> void:
 		await _full()
 		await _astray()
 		await _bill()
+		await _hanging()
 	Saves.away = null
 	print("round: %d checks, %d failed" % [n, bad])
 	get_tree().quit(1 if bad else 0)
@@ -90,6 +91,7 @@ func weigh() -> void:
 
 
 func coached() -> String:
+	c.helper.step = {}                 # not what it said the last time
 	c.helper.on = true
 	await until(func() -> bool: return not c.helper.step.is_empty(), 3.0)
 	c.helper.on = false
@@ -176,4 +178,33 @@ func _bill() -> void:
 	TrashHands.of(game.player).strain = 9
 	await start("trash")
 	ok(TrashHands.of(game.player).strain == 0, "a sore back is over with the job it came from")
+	c.give_up()
+
+
+## Fire in the hopper while a cart hangs on the tipper, and the red button is pressed. The truck cannot be driven off like
+## that, so the walk-through has to bring the tipper down first.
+func _hanging() -> void:
+	c.drive_("rearhog", c.slot("rearhog"))
+	await start("trash")
+	var k := c.truck.packer
+	if c.truck.driver:
+		c.truck.get_out()
+	k.pto = true
+	k.tip = 0.5
+	k.press("stop")
+	c.active.info.burning = true
+	var step := await coached()
+	ok(step == "tip_stop", "a cart in the air: first the red button comes out: %s" % step)
+	c.truck.get_in(game.player)
+	ok(c.truck.driver == null, "a cart in the air: nobody drives off with it")
+	k.press("release")
+	k.pto = false
+	step = await coached()
+	ok(step == "tip_pump", "a cart in the air: then the pump goes on: %s" % step)
+	k.press("pto")
+	ok(await until(func() -> bool: return k.tip <= 0.05, 10.0), "a cart in the air: the tipper comes down")
+	step = await coached()
+	ok(step == "in", "a cart in the air: and then the way leads into the cab: %s" % step)
+	c.truck.get_in(game.player)
+	ok(c.truck.driver == game.player, "a cart in the air: they get in")
 	c.give_up()

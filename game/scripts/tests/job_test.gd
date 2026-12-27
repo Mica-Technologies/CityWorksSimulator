@@ -234,12 +234,18 @@ func _relay_out(signals: Signals) -> void:
 
 ## A relay that burns always shows itself on both its channels, also when one of them has green while the other is at red.
 func _relay_burns(jobs: Jobs, signals: Signals) -> void:
+	seed(11)
 	var one := []
 	var n := 0
 	for s: SignalSite in signals.sites:
 		var pairs := s.cab.red_pairs()
-		if n >= 8 or pairs.is_empty() or not s.cab.healthy():
+		if n >= 8:
+			break
+		# Only where a left arrow can hold one side of the street back.
+		if pairs.is_empty() or not (s.ctl.prog.in_use[1] or s.ctl.prog.in_use[5]):
 			continue
+		if not s.cab.healthy():
+			_run(s, 900)
 		# Somebody waits at every phase, so that the turns of the left arrows come up too.
 		for q in range(1, 9):
 			s.ctl.prog.recall[q] = s.ctl.prog.in_use[q]
@@ -255,14 +261,16 @@ func _relay_burns(jobs: Jobs, signals: Signals) -> void:
 		if not split:
 			continue
 		n += 1
-		s.awake = true
+		# Most signals sleep when the call comes in, and run on when somebody gets near.
+		s.awake = n % 2 == 0
 		jobs.inject(jobs.make("relay_open", s))
+		_run(s, 900)
 		if s.cab.fault != "RED FAIL" or s.cab.fault_ch.size() != 2:
 			one.append("%s %s %s" % [s.d.name, s.cab.fault, s.cab.fault_ch])
 		for q: Dictionary in s.cab.ftr:
 			q.bad = {}
 		s.awake = false
-	ok(n > 0 and one.is_empty(), "a burned relay is told by both its channels at %d signals: %s" % [n, one])
+	ok(n >= 6 and one.is_empty(), "a burned relay is told by both its channels at %d signals: %s" % [n, one])
 
 
 ## What the report offers could have happened at that signal, and its notes read as sentences.

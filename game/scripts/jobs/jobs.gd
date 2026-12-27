@@ -396,9 +396,11 @@ func inject(j: Dictionary) -> void:
 			var pairs := c.red_pairs()
 			j.info.relay = pairs[_rng.randi() % pairs.size()]
 			j.info.phase = c.on_relay(j.info.relay)[1]
-			if s.awake:
-				_to_red(s, c.on_relay(j.info.relay))
+			# Also at a signal that is asleep, as most are when the call comes in: it trips now, and stays tripped.
+			_to_red(s, c.on_relay(j.info.relay))
 			c.ftr[j.info.relay].bad = {"normal": true}
+			for i in 20:
+				s.tick()
 		"supply_weak":
 			c.supply.bad = {"tired": true}
 			c.warm = 0.5
@@ -520,13 +522,19 @@ func inject(j: Dictionary) -> void:
 ## then is told by all of them: a moment earlier, one of them can still have green and the monitor misses only the other.
 static func _to_red(s: SignalSite, chs: Array) -> void:
 	var was := true
+	var clock := s.ctl.clock
 	for i in 3000:
+		if i % 7 == 0:
+			# Cars that nobody sees, or one street could rest in green for good.
+			for d: Dictionary in s.ctl.detectors:
+				d.on = i % 70 < 21
 		var others := range(1, 9).any(func(ch: int) -> bool: return not ch in chs and s.ctl.out[ch] & 4 != 0)
 		var now: bool = s.cab.mode == Cabinet.NORMAL and others and chs.all(func(ch: int) -> bool: return s.ctl.out[ch] & 1 != 0)
 		if now and not was:
-			return
+			break
 		was = now
 		s.tick()
+	s.ctl.clock = clock
 
 
 static func Controller_need(p: Dictionary, q: int) -> float:
