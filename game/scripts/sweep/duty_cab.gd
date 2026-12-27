@@ -112,10 +112,11 @@ static func _pane(u: float, v: float, out := 0.0) -> Vector3:
 	return Vector3(x * lerpf(WIDE - 0.045, WIDE - 0.115, v), y, GLASS + 0.03 + 0.27 * v - (0.13 - 0.04 * v) * (1.0 - x * x) - out)
 
 
-## The paint, the glass, the room behind it.
-static func cab() -> Array[ArrayMesh]:
-	if _c.has("cab"):
-		return _c.cab
+## The paint, the glass, the room behind it. `plain` is without the stripe and the badge, for a truck that brings its own.
+static func cab(plain := false) -> Array[ArrayMesh]:
+	var key := "plain" if plain else "cab"
+	if _c.has(key):
+		return _c[key]
 	var s := Solid.new()
 	var g := Solid.new()
 	var mid := func(p: Vector3) -> Vector3: return Vector3(p.x * 0.55, 0.55, clampf(p.z, -3.5, -3.0))
@@ -125,14 +126,14 @@ static func cab() -> Array[ArrayMesh]:
 			var q := _curve(_section(NOSE), v)
 			return _face(q.x * k, lerpf(q.y, 0.66, u), q.y), func(p: Vector3) -> Vector3: return Vector3(p.x * 0.8, 1.0, p.z + 0.6))
 		_fender(s, k)
-		_side(s, g, k)
+		_side(s, g, k, plain)
 	_front(s)
 	_roof(s, g)
 	for k: float in [-1.0, 1.0]:
 		_mirror(s, k)
 	var room := TrashModels.cab(RoadModels.P)[2]
-	_c.cab = [s.mesh(), g.mesh(Solid.glass()), room] as Array[ArrayMesh]
-	return _c.cab
+	_c[key] = [s.mesh(), g.mesh(Solid.glass()), room] as Array[ArrayMesh]
+	return _c[key]
 
 
 static func _fender(s: Solid, k: float) -> void:
@@ -161,7 +162,7 @@ static func _fender(s: Solid, k: float) -> void:
 	s.turned(head, Vector3(0, 0.05, 1).normalized(), [Vector2(0.112, 0.009), Vector2(0.06, 0.020), Vector2(0.0, 0.024)], "mirror", 20)
 
 
-static func _side(s: Solid, g: Solid, k: float) -> void:
+static func _side(s: Solid, g: Solid, k: float, plain: bool) -> void:
 	var x0 := minf(k * (WIDE - 0.05), k * WIDE)
 	var x1 := maxf(k * (WIDE - 0.05), k * WIDE)
 	var lo := [Vector2(GLASS - 0.02, 1.16), Vector2(GLASS - 0.02, BELT), Vector2(BACK - 0.05, BELT), Vector2(BACK - 0.05, SILL - 0.13), Vector2(GLASS + 0.30, SILL - 0.13), Vector2(GLASS + 0.10, SILL + 0.02)]
@@ -212,8 +213,9 @@ static func _side(s: Solid, g: Solid, k: float) -> void:
 		for m in 3:
 			s.turned(Vector3(k * (0.83 + m * 0.09), 0.621, GLASS + 0.25 + i * 0.082), Vector3.UP, [Vector2(0.024, 0.0), Vector2(0.020, 0.006), Vector2(0.013, 0.006), Vector2(0.012, 0.0)], "worn", 7)
 	s.tube([Vector3(k * 0.98, 0.60, GLASS + 0.24), Vector3(k * 1.00, 0.36, GLASS + 0.27), Vector3(k * 1.00, 0.36, GLASS + 0.56), Vector3(k * 0.98, 0.60, GLASS + 0.59)], 0.016, "black", 8)
-	stripe(s, k)
-	badge(s, Vector3(k * (WIDE + 0.0022), 1.32, -1.98), k, 0.115)
+	if not plain:
+		stripe(s, k)
+		badge(s, Vector3(k * (WIDE + 0.0022), 1.32, -1.98), k, 0.115)
 	# The lining of the pillar, for whoever sits inside.
 	s.tube([Vector3(k * (WIDE - 0.058), BELT, GLASS + 0.085), Vector3(k * (top - 0.040), ROOF - 0.14, GLASS + 0.350)], 0.046, "liner", 10)
 
@@ -355,8 +357,8 @@ static func frame(s: Solid, rear: float, back: float) -> void:
 		s.turned(Vector3(x, 0.60, rear + 0.24), Vector3.BACK, [Vector2(0.0, -0.09), Vector2(0.085, -0.08), Vector2(0.09, 0.07), Vector2(0.03, 0.09), Vector2(0.0, 0.10)], "frame", 14)
 
 
-## The cab and the wheels as they look from far away.
-static func far(s: Solid, rear: float) -> void:
+## The cab and the wheels as they look from far away. `low`: where the stripe on the door begins.
+static func far(s: Solid, rear: float, low := 1.255) -> void:
 	var mid := func(p: Vector3) -> Vector3: return Vector3(p.x * 0.55, 0.55, clampf(p.z, -3.5, -3.0))
 	for k: float in [-1.0, 1.0]:
 		grid(s, "white", 6, 8, func(u: float, v: float) -> Vector3: return _skin(k, u, v), mid)
@@ -365,13 +367,13 @@ static func far(s: Solid, rear: float) -> void:
 			return _face(q.x * k, lerpf(q.y, 0.66, u), q.y), func(p: Vector3) -> Vector3: return Vector3(p.x * 0.8, 1.0, p.z + 0.6))
 		s.span(Vector3(minf(k * 0.72, k * 1.06), 0.82, NOSE + 0.02), Vector3(maxf(k * 0.72, k * 1.06), 0.94, NOSE + 0.12), "lens", 0.0)
 	s.span(Vector3(-0.56, 0.74, NOSE - 0.09), Vector3(0.56, 1.34, NOSE - 0.05), "#4a4d50:0.6", 0.0)
-	s.span(Vector3(-1.15, 0.40, NOSE - 0.18), Vector3(1.15, 0.67, NOSE + 0.1), GREY, 0.0)
+	s.span(Vector3(-1.09, 0.42, NOSE - 0.12), Vector3(1.09, 0.67, NOSE + 0.1), GREY, 0.0)
 	s.span(Vector3(-WIDE, SILL - 0.13, GLASS), Vector3(WIDE, BELT, BACK), "white", 0.0)
 	s.span(Vector3(-WIDE + 0.05, BELT, GLASS + 0.12), Vector3(WIDE - 0.05, ROOF - 0.13, GLASS + 1.12), "#14181c:0.2", 0.0)
 	s.span(Vector3(-WIDE + 0.05, BELT, GLASS + 1.12), Vector3(WIDE - 0.05, ROOF - 0.13, BACK), "white", 0.0)
 	s.span(Vector3(-WIDE + 0.07, ROOF - 0.13, GLASS + 0.2), Vector3(WIDE - 0.07, ROOF, BACK), "white", 0.0)
 	for k: float in [-1.0, 1.0]:
-		s.span(Vector3(minf(k * WIDE, k * (WIDE + 0.01)), 1.255, GLASS), Vector3(maxf(k * WIDE, k * (WIDE + 0.01)), 1.385, BACK), "#e2580a:0.35", 0.0)
+		s.span(Vector3(minf(k * WIDE, k * (WIDE + 0.01)), low, GLASS), Vector3(maxf(k * WIDE, k * (WIDE + 0.01)), low + 0.13, BACK), paint().get_slice(":", 0) + ":0.35", 0.0)
 		s.span(Vector3(minf(k * 1.19, k * 1.39), BELT, GLASS + 0.05), Vector3(maxf(k * 1.19, k * 1.39), BELT + 0.66, GLASS + 0.15), "trim", 0.0)
 		for z: float in [AXLE, rear]:
 			var w := 0.28 if z == AXLE else 0.60

@@ -26,10 +26,6 @@ tests have passed.
 - **The game can crash while the city loads.** It is rare, and rarer since the first pre-release, but not ruled out: the engine
   can trip over itself when two threads run the same untyped line for the first time.
   [testing.md](testing.md#good-to-know) says how to keep new work clear of it.
-- **A left turn across an oncoming car can lock a corner.** Seen on the long detour trip, at corners without a signal: the bus
-  turns, a car that comes the other way stops right at its nose, too close to steer round it, and the street behind each fills
-  up. Backing up a little should let the car go on. Cars should stop further back from a player in a junction, so that they
-  can get by. `bus-city-detour` plays that trip and stays out of the suite until it is fixed.
 - **Cars drive through some obstacles** other than the ones they are told of. At a busy junction two of them can still brush
   past each other now and then, most often a bus or a truck that turns.
 - **A call left half done starts over** for somebody who helps out in a trade that another player keeps the books of. One
@@ -58,13 +54,13 @@ And these have no test that can answer for them:
 - **Fuel:** drivers at the pumps stay in their cars, other players don't see a hose, and in a shared company cars visit
   only the stations near the host.
 - **Playing together:** you see another player's work but can't share every step of it. You can fix their valve or their radio
-  site, not roll their asphalt.
+  site and load their garbage truck, not roll their asphalt.
 
 ## Next
 
 1. **See the runs above pass in a window**, and try playing together on two real computers.
 2. **A larger map.** It waits for the memory to come down.
 
-**Recordings.** Every line the dispatcher can say is recorded, street and building names too, and the `radio` test fails when
-one is missing. So whoever adds a line, a street or a building lists the new lines, and they are recorded together with
+**Recordings.** Every line the dispatcher and the bus can say is recorded, with street, building and stop names, and the `voices` test
+fails when one is missing. So whoever adds a line, a street or a building lists the new lines, and they are recorded together with
 `node tools/voice/build.mjs` ([how](../tools/voice/README.md)) before the work goes to `main`.

@@ -60,6 +60,7 @@ func _clock(hour: float) -> void:
 func _shot(v: Node3D, name_: String, from: Vector3, to: Vector3) -> void:
 	cam.current = true
 	cam.look_at_from_position(v.to_global(from), v.to_global(to))
+	_cabs.empty()
 	await t.pic(name_)
 
 

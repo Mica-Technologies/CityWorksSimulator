@@ -501,10 +501,7 @@ func clear_jam() -> String:
 		return "Press STOP before you reach in."
 	if packer.faults.jam != "free":
 		return "It's wedged. Run REVERSE first, then STOP, then use the hook."
-	packer.faults.erase("jam")
-	for i in packer.hopper:
-		i.c = minf(float(i.c), 0.5)
-		i.s = 0.0 if p.type == "rear" else 0.5
+	packer.unjam()
 	GameState.deed.emit("jam_cleared", null, null)
 	return ""
 
@@ -931,7 +928,7 @@ func seat() -> Vector3:
 
 func get_in(pl: Player) -> void:
 	if packer.type == "rear" and packer.tip > 0.05:
-		_tell("The tipper is still up.")
+		_tell("The tipper is still up. " + ("Pull the red button out first, so it can come down." if packer.stop else ("Switch the pump on first, so it can come down." if not packer.pto else "Wait for it to come down.")))
 		return
 	GameState.truck = self
 	driver = pl

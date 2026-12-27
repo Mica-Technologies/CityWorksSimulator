@@ -124,9 +124,9 @@ static func filler_at(t: Truck, sort: String) -> Vector3:
 	if t is SweeperTruck:
 		return Vector3(side * 1.055, 0.70, -0.50)      # on the round tank before the pickup head
 	if t is RoadTruck:
-		return Vector3(side * 1.162, 0.75, float(RoadTruck.P.axles[0]) + 1.55)
+		return Vector3(side * 1.162, 0.75, -0.75)
 	if t is TowTruck:
-		return Vector3(side * 1.162, 0.75, float(TowTruck.P.axles[0]) + 1.55)
+		return Vector3(side * 1.162, 0.75, -1.03)
 	if t is EngineTruck:
 		return Vector3(side * 1.24, 0.80, 3.5)
 	if t is CityBus:

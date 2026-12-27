@@ -11,9 +11,7 @@ static var _c := {}
 
 
 static func cab() -> Array[ArrayMesh]:
-	if not _c.has("cab"):
-		_c.cab = TrashModels.cab(P)
-	return _c.cab
+	return RoadModels.cab()
 
 
 ## What another player's game asks for by its name, or null.
@@ -39,7 +37,7 @@ static func frame(kind: String) -> ArrayMesh:
 	if _c.has(kind):
 		return _c[kind]
 	var s := Solid.new()
-	TrashModels._chassis(s, P, 4.35)
+	RoadModels.under(s, P.axles[1], 4.35, -0.75)
 	for e: float in [-1.0, 1.0]:
 		var arc := []
 		for i in 11:

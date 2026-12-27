@@ -85,24 +85,24 @@ func _shell() -> void:
 	_mesh(d, VacBody.door(), 0.40)
 	_parts = {"hopper": h, "door": d}
 	var front := DutyCab.lamps()
-	_lit(self, front.head, "head", "chead")
-	_lit(self, front.turnl, "left", "cleft")
-	_lit(self, front.turnr, "right", "cright")
-	_lit(self, front.marker, "amber", "cmark")
+	_lens(self, front.head, "head", "chead")
+	_lens(self, front.turnl, "left", "cleft")
+	_lens(self, front.turnr, "right", "cright")
+	_lens(self, front.marker, "amber", "cmark")
 	var back := VacBody.lamps()
 	for k: String in back:
-		_lit(self, back[k], k, "v" + k)
+		_lens(self, back[k], k, "v" + k)
 	var b := SweepBody.beacon()
-	_lit(h, b, "beacon", "beacon")
+	_lens(h, b, "beacon", "beacon")
 	h.get_child(-1).position = Vector3(-0.60, 2.935, 2.80) - VacBody.HINGE
 	for e: float in [-1.0, 1.0]:
-		_lit(self, b, "beacon", "beacon")
+		_lens(self, b, "beacon", "beacon")
 		get_child(-1).position = Vector3(e * 0.62, DutyCab.ROOF - 0.02, -1.45)
 		_heads.append(_spot(self, Vector3(e * 0.86, 0.92, -4.3), Vector3(-4, 0, 0), 60.0, 32.0, 12.0))
 	# Work lamps: one looks down at the ground before the truck, one at the end of the boom, one behind.
 	_work.append(_spot(self, Vector3(0.7, 2.60, -1.5), Vector3(-24, -8, 0), 14.0, 46.0, 4.0))
 	_work.append(_spot(h, Vector3(0, 2.50, 3.2) - VacBody.HINGE, Vector3(-38, 180, 0), 11.0, 52.0, 4.0))
-	_glow("work", Color(1.0, 0.98, 0.92), Color(0.75, 0.78, 0.80))
+	_hue("work", Color(1.0, 0.98, 0.92), Color(0.75, 0.78, 0.80))
 	_beacon.position = Vector3(0, 3.05, 2.60)
 	_beacon.omni_range = 16.0
 	_beacon.light_color = Color(1.0, 0.55, 0.08)

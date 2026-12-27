@@ -785,7 +785,7 @@ func _process(delta: float) -> void:
 		var snowed := winter.from_sky
 		if snowed:
 			winter.end()
-		main.sky.weather = [0, 0, 0, 1, 1, 2, 2, 3][randi() % 8]
+		main.sky.weather = Scenery.roll()
 		main.sky.drizzle = randf() < 0.35
 		if snowed:
 			main.sky.weather = mini(main.sky.weather, SkyDome.CLOUDY)

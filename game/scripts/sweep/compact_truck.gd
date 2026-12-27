@@ -109,18 +109,18 @@ func _shell() -> void:
 	_parts = {"hopper": h, "door": d}
 	var front := CompactBody.lamps()
 	for k: String in front:
-		_lit(self, front[k], k, "sc" + k)
+		_lens(self, front[k], k, "sc" + k)
 	var back := CompactBody.back_lamps()
 	for k: String in back:
-		_lit(self, back[k], k, "sb" + k)
-	_lit(h, SweepBody.beacon(), "beacon", "beacon")
+		_lens(self, back[k], k, "sb" + k)
+	_lens(h, SweepBody.beacon(), "beacon", "beacon")
 	h.get_child(-1).position = CompactBody.beacon_at() - CompactBody.HINGE
 	for e: float in [-1.0, 1.0]:
 		_heads.append(_spot(self, Vector3(e * 0.41, 0.56, -1.90), Vector3(-4, 0, 0), 45.0, 34.0, 9.0))
 	# Work lamps: one looks down at both brooms, one at the ground behind.
 	_work.append(_spot(self, Vector3(0, 1.88, -1.60), Vector3(-66, 0, 0), 5.0, 50.0, 3.0))
 	_work.append(_spot(h, Vector3(0, 1.72, 1.70) - CompactBody.HINGE, Vector3(-38, 180, 0), 8.0, 52.0, 3.0))
-	_glow("work", Color(1.0, 0.98, 0.92), Color(0.75, 0.78, 0.80))
+	_hue("work", Color(1.0, 0.98, 0.92), Color(0.75, 0.78, 0.80))
 	_beacon.position = Vector3(0, 2.05, 1.18)
 	_beacon.omni_range = 12.0
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
