@@ -86,7 +86,7 @@ func _make() -> void:
 		return
 	if t.wrong_truck():
 		if t.at_yard(tr.global_position):
-			_add("swap", false, ["press", "{tablet}, then Take the flatbed instead"], "Take the flatbed.", "One car rides on the bed and the other on the wheel-lift.", "", tr.to_global(Vector3(-1.1, 1.55, -2.6)))
+			_add("flatbed", false, ["press", "{tablet}, then Take the flatbed instead"], "Take the flatbed.", "One car rides on the bed and the other on the wheel-lift.", "", tr.to_global(Vector3(-1.1, 1.55, -2.6)))
 		else:
 			_add("fetch", false, ["press", "{tablet}, then Go back for the flatbed"], "Go back to the yard for the flatbed.", "The wrecker takes one car at a time, and these two have to come in together.", "", tr.to_global(Vector3(-1.1, 1.55, -2.6)))
 		return

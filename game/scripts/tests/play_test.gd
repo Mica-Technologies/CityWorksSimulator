@@ -865,7 +865,13 @@ func _obey(st: Dictionary) -> void:
 				h = Vector3(ap.heading[0], 0, ap.heading[1])
 				at = v.puck_at[j.info.det] * Vector3(1, 0, 1) + h * -7.0
 			elif j.kind == "pole":
-				at = v.poles[j.info.pole].global_position + Vector3(4.5, 0, 4.5)
+				# Beside it, and not in front of the cabinet, where the job goes on.
+				var cab: Vector3 = game.signals.cabs[j.site.id].global_position
+				var pole: Vector3 = v.poles[j.info.pole].global_position
+				for d: Vector3 in [Vector3(4.5, 0, 4.5), Vector3(-4.5, 0, 4.5), Vector3(4.5, 0, -4.5), Vector3(-4.5, 0, -4.5)]:
+					at = pole + d
+					if at.distance_to(cab) > 6.0:
+						break
 			else:
 				var hi: int = v.evp_head(j.info.phase) if j.kind == "evp_stuck" else (j.site.turned.keys()[0] if j.kind == "turned" else j.site.lamps[j.site.dead_lamps()[0]].head)
 				var q: Array = j.site.d.heads[hi].h
@@ -937,7 +943,12 @@ func _aim_at(id: String) -> Usable:
 			p._find()
 			if p.target == u:
 				return u
-	print("could not point at %s this time" % id)
+	# What is in the way, from where one would stand first.
+	var from: Vector3 = stands[0] + Vector3(0, Player.EYE, 0)
+	var ray := PhysicsRayQueryParameters3D.create(from, at + (at - from).normalized() * 0.3, 3 | Usable.LAYER, [p.get_rid()])
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(ray)
+	var what: Variant = null if hit.is_empty() else (hit.collider.name + " " + (Usable.say(hit.collider.label) if hit.collider is Usable else "") + " of " + str(hit.collider.get_parent().name))
+	print("could not point at %s this time: %s, %.1f m from it, which is at %s in the cabinet" % [id, what, hit.position.distance_to(at) if hit else 0.0, box.to_local(at)])
 	return null
 
 
