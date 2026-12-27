@@ -4,6 +4,8 @@
 // `house` is Guidance that stops the build all the same, and says that it is.
 import { check, kinematic, HOUSE } from './mutcd.mjs';
 import * as signs from './signs.mjs';
+import * as parking from './parking.mjs';
+import { width, centre } from './network.mjs';
 import { packOf } from './rules.mjs';
 import { Path } from './util.mjs';
 
@@ -108,6 +110,49 @@ street('a busy street without a center line', 'must', '3B.02', (t) => { t.unmark
 street('a bus lane without its sign', 'must', '2G.03', (t) => { t.busLanes[0].sign = false; });
 street('a bus lane without its words', 'must', '3E.03', (t) => { t.busLanes[0].word = false; });
 street('a bus lane that just stops', 'must', '2G.07', (t) => { t.busLanes[0].ends = false; });
+// ---------------------------------------------------------------- parking
+/** Two blocks downtown with a hydrant and a bus stop, laid out as the build does it, and one without room to park. */
+const curbs = () => {
+	const E = (id, name, cls, strip, os) => ({ id, name, cls, district: 'downtown', a: 0, b: 1, len: 220, path: new Path([[0, id * 100], [220, id * 100]]), sec: { n: 1, w: 3.3, c: 0, os, strip, verge: 0, walk: 3.2, mph: 25 }, ends: [0, 1].map(() => ({ cut: 7, xw: [8, 11], stop: 12.3, L: 0, T: 0, lanes: [{}] })) });
+	const edges = [E(0, 'Test Street', 'core', 'park', 2.4), E(1, 'Trial Street', 'main', 'park', 2.4), E(2, 'Proof Street', 'minor', 'bike', 1.5), ...[3, 4, 5, 6].map((i) => E(i, 'Sample Street', 'core', 'park', 2.4))], taken = [];
+	const net = { edges, nodes: [{ ctl: 'signal' }, { ctl: 'signal' }] };
+	const P = parking.plan({ net, width, centre, isBridge: () => false, roadY: () => 0, KERB: 0.15, transit: { stops: [{ e: 0, dir: 0, zone: [40, 67] }] }, water: { pipes: [{ e: 0 }, { e: 1 }], hydrants: [[100, 0, 6.5, 0, -1, 0, 0, 0, 0, 100], [110, 0, 106.5, 0, -1, 1, 0, 0, 0, 110]] }, taken: (p, r = 0.6) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) });
+	parking.draw(P, parking.font());
+	return P;
+};
+const zoneOf = (P, kind, long = false) => P.blocks.flatMap((b) => b.zones).find((z) => z.kinds.includes(kind) && (!long || z.b - z.a > 16));
+const hung = (z, kind) => z.posts.flatMap((q) => q.hung).filter((k) => k.face.kind === kind);
+/** A change to the face of one sign alone, not to all that look like it. */
+const repaint = (k, change) => { k.face = { ...k.face, lines: k.face.lines.map((l) => [...l]) }; change(k.face); return k.face; };
+const curb = (what, level, rule, change) => { const P = curbs(); change(P); expect(what, parking.check(P), level, rule); };
+{ const P = curbs(), have = new Set(P.blocks.flatMap((b) => b.zones.flatMap((z) => z.kinds))); expect('good curbs', parking.check(P)); for (const k of ['none', 'corner', 'load', 'bus', 'clean', 'meter', 'access']) { n++; if (!have.has(k)) { bad++; console.log(`FAIL  the blocks of this test have no ${k} zone`); } } }
+curb('a prohibition in green', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-1').ink = 'green'; });
+curb('a time limit in red', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-21').ink = 'red'; });
+curb('letters 1.5 in tall', 'should', '2B.53', (P) => { for (const l of P.faces[0].lines) l[1] = 1.5; });
+curb('the days above the hours', 'should', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-2a').lines.reverse(); });
+curb('an accessible stall without the symbol', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-8').lines.pop(); });
+curb('an accessible stall without its sign', 'must', '2B.53', (P) => { zoneOf(P, 'access').posts = []; });
+curb('a van stall that does not say so', 'must', '2B.53', (P) => { for (const q of zoneOf(P, 'access').posts) q.hung.pop(); });
+curb('street cleaning without its hours', 'must', '2B.53', (P) => { repaint(hung(zoneOf(P, 'clean'), 'clean')[0], (f) => f.lines.splice(2, 1)); });
+curb('street cleaning without its day', 'must', '2B.53', (P) => { repaint(hung(zoneOf(P, 'clean'), 'clean')[0], (f) => f.lines.splice(3, 1)); });
+curb('a meter sign without the limit', 'must', '2B.53', (P) => { repaint(hung(zoneOf(P, 'meter'), 'meter')[0], (f) => f.lines.shift()); });
+curb('a pay station that does not say the limit', 'must', '2B.53', (P) => { repaint(P.blocks.flatMap((b) => b.zones).find((z) => z.pay).pay[0].hung[0], (f) => { f.lines.splice(1, 1); }); });
+curb('a pay station sign in words alone', 'must', '2B.53', (P) => { P.faces.find((f) => f.code === 'R7-20').lines.shift(); });
+curb('a green sign over a red one', 'should', '2B.53', (P) => { zoneOf(P, 'meter').posts[0].hung.reverse(); });
+curb('a parking sign 6 ft up', 'must', '2A.15', (P) => { P.posts[0].hung.at(-1).up -= 0.3; });
+curb('a parking sign over the curb', 'should', '2A.16', (P) => { P.posts[0].off = 0.3; });
+curb('a parking sign square to the traffic', 'house', '2B.54', (P) => { const q = P.posts[0]; q.f = q.h.map((v) => -v); });
+curb('a parking sign turned to traffic from behind', 'house', '2B.54', (P) => { const q = P.posts[0]; q.f = q.f.map((v, i) => v - 2 * q.h[i] * (q.f[0] * q.h[0] + q.f[1] * q.h[1])); });
+curb('a bus stop nobody has posted', 'house', '2B.53', (P) => { zoneOf(P, 'bus').posts = []; });
+curb('an arrow out of its zone', 'house', '2B.53', (P) => { repaint(hung(zoneOf(P, 'bus'), 'bus')[0], (f) => { f.arrow = 'R'; }); });
+curb('a zone that seems to end halfway', 'house', '2B.53', (P) => { const z = P.blocks.flatMap((b) => b.zones).find((v) => v.posts.length > 2 && v.kinds.includes('none')); repaint(z.posts.sort((a, b) => a.d - b.d)[1].hung[0], (f) => { f.arrow = 'R'; }); });
+curb('a long zone with nothing in it', 'should', '2B.54', (P) => { const z = P.blocks.flatMap((b) => b.zones).find((v) => v.posts.length > 2 && v.kinds.includes('none')); z.posts = z.posts.filter((q) => q.hung[0].face.arrow !== 'B'); });
+curb('a stall at the crosswalk', 'house', '3B.27', (P) => { P.blocks[0].stalls[0].a = 14; });
+curb('a stall at the stop line', 'house', '3B.27', (P) => { P.blocks[0].stalls.at(-1).b = 220 - 12.3 - 8; });
+curb('a stall at a hydrant', 'house', '3B.18', (P) => { P.blocks[0].hydrants.push((P.blocks[0].stalls[0].a + P.blocks[0].stalls[0].b) / 2); });
+curb('a stall of 30 ft', 'should', '3B.27', (P) => { const q = P.blocks[0].stalls[2]; q.a = q.b - 30 * FT; });
+curb('stall lines in yellow', 'must', '3B.27', (P) => { P.paint = 'yellow'; });
+curb('stall lines 2 in wide', 'should', '3B.27', (P) => { P.line = 0.05; });
 
 // What California adds, on the same signal and streets. Merrimack's pack must not ask for any of it.
 const CA = packOf('ca');
