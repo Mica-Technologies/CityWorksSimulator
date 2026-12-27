@@ -46,6 +46,7 @@ func _ready() -> void:
 	await _grass()
 	_trains()
 	_cleared()
+	_own_points()
 	_gives_way()
 	_by_hand()
 	_still_inside()
@@ -303,6 +304,18 @@ func _long_lane() -> Traffic.Lane:
 		if traffic.lane(i).length > 150.0 and not traffic.lane(i).next.is_empty():
 			return traffic.lane(i)
 	return null
+
+
+## Whoever asks how a lane runs may do with the points what it likes: nobody else drives by those.
+func _own_points() -> void:
+	var l := _long_lane()
+	var n := l.pts.size()
+	var pts := Streets.lane(world.net, l.id)
+	pts.remove_at(0)
+	var way := Streets.way(world.net, l.id, 0)
+	var ways := way.size()
+	way.remove_at(0)
+	check(l.pts.size() == n and Streets.lane(world.net, l.id).size() == n and Streets.way(world.net, l.id, 0).size() == ways, "a point taken out of a lane by one is still there for everybody else")
 
 
 # ---------------------------------------------------------------- traffic
