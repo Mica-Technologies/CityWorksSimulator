@@ -90,6 +90,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Snow and ice:** the snow over a buried hydrant lies on the ground. It hung in the air, and at some hydrants it was too high
+  to dig
 - **Fire alarms:** with two of you in the trade, the second one had no calls, and a dispatcher you play with couldn't send you
   one. Now you share one list, and the calls from dispatch arrive
 - **Playing together:** when no player took a tow call, the city's own tow truck could be called off on its way, again and
@@ -111,6 +113,12 @@ What has landed since the second pre-release.
 - **Recovery operator:** skipping the drive no longer puts your truck on top of a parked car
 - The city's tow truck comes to a crash even when one of the cars was thrown far down the street, and fetches that one too
 - A crash you called a tow truck for can always be closed, even where no truck finds a way into the street
+- **Recovery operator:** a ticketed car with other cars parked close ahead of it can be towed. Stop in the lane next to it and
+  call the yard: two people roll it out behind your truck, and it costs you no marks
+- **Recovery operator:** when you came back to a saved call, your truck could stand tilted on a parked car, and its bed never
+  reached the road. The city's parking officer also keeps away from a block where you tow
+- **Playing together:** when the city's tow truck can't come for a car right away, you're told, and it comes later. One that gets
+  lost on its way is sent again
 - **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
   auction
 - **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
@@ -146,7 +154,10 @@ What has landed since the second pre-release.
 - **Police traffic detail:** a car hit by a train at the next crossing down the line no longer counts against you, and your
   hand signals reach the line of cars you look at when you stand beside it
 - **Paramedic:** when you stand by at a fire, you're sent to the fire that's burning
-- **Firefighter:** you can see the water when you flush a hydrant
+- **Firefighter:** when you flush a hydrant, the water comes out in one stream that lands on the street, with no fog in your face
+- **Police traffic detail:** cars that pull over for your siren leave you room to get by, where the street is wide enough. The
+  names of the two cars in a crash report no longer lie on top of each other
+- Messages no longer cover the last lines of a page that fills the screen. They stand in one line below it
 - People walking around in a building step around you where there's room. They used to walk right through you
 - **Fire alarms:** people on their way out of a building no longer push you off your spot or get between your meter and what
   you hold it on. A meter that isn't on anything shows "-- V" and not "0 V", which looked like a dead wire

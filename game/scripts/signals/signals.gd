@@ -159,23 +159,31 @@ func set_clock(to: float) -> void:
 		s.ctl.clock = fposmod(to - s.catch_up * 0.1 + (0.1 if early.has(s) else 0.0), 86400.0)
 
 
-func run_ahead(s: SignalSite, ticks: int) -> void:
+## `luck` where another thread does it: the game's own dice are the main one's.
+func run_ahead(s: SignalSite, ticks: int, luck: RandomNumberGenerator = null) -> void:
 	for i in mini(ticks, s.catch_up):
 		# Cars that nobody sees: a call now and then on each detector.
 		if i % 7 == 0:
 			for q in s.ctl.detectors:
-				q.on = randf() < 0.25
+				q.on = (luck.randf() if luck else randf()) < 0.25
 				q.erase("seen")
 		s.tick()
 		s.catch_up -= 1
 	s.cab.events.clear()
 
 
-## Ready now, for a jump across the map.
+## Ready now, for a jump across the map. A signal has nothing in common with the next one, so they run forward side by
+## side, and this waits for them.
 func finish() -> void:
 	refresh(true)
+	var tasks: Array[int] = []
 	for s in _pending:
-		run_ahead(s, 5000)
+		var luck := RandomNumberGenerator.new()
+		luck.seed = randi()
+		tasks.append(WorkerThreadPool.add_task(First.of("ahead", run_ahead.bind(s, 5000, luck)), true))
+	for t in tasks:
+		WorkerThreadPool.wait_for_task_completion(t)
+	for s in _pending:
 		if views.has(s.id):
 			views[s.id].update()
 	_pending.clear()
@@ -188,6 +196,7 @@ func _gap(s: SignalSite) -> float:
 
 func refresh(all := false) -> void:
 	var busy := false
+	var going_up: Array[SiteView] = []
 	for s in sites:
 		var far := Vector2(s.at.x - focus.x, s.at.z - focus.z).length()
 		var gap := _gap(s)
@@ -216,10 +225,12 @@ func refresh(all := false) -> void:
 				if is_instance_valid(_rising):
 					_rising.complete()
 				var slowly := not all and far > SOON
-				var v := SiteView.new(s, slowly)
+				var v := SiteView.new(s, slowly or all)
 				add_child(v)
 				views[s.id] = v
 				_rising = v if slowly else null
+				if all:
+					going_up.append(v)
 				if slowly:
 					continue   # its cabinet comes with the next look
 			elif views[s.id] == _rising:
@@ -236,6 +247,14 @@ func refresh(all := false) -> void:
 				cabs.erase(s.id)
 		if views.has(s.id) and not views[s.id].loose.is_empty():
 			views[s.id].set_down()
+	# All of them at once, each drawn on a thread of its own, and none left half done.
+	while not going_up.is_empty():
+		var before := going_up.size()
+		for i in range(before - 1, -1, -1):
+			if going_up[i].more():
+				going_up.remove_at(i)
+		if going_up.size() == before:
+			OS.delay_usec(200)
 
 
 var _anew := {}                          # sites to draw again when this frame is done
