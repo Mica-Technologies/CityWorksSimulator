@@ -12,7 +12,7 @@ export const ROLE = { tx: 1, light: 2, fuse: 4, recloser: 8, tie: 16, riser: 32,
 export const YARD = [23, 31];
 
 /** Finds a level lot beside a street for each substation, near where it was asked for. Before the kerbs are laid. */
-export function findYards({ net, want, lot, width, roadY, HT, HR, NG, STEP, HALF, log }) {
+export function findYards({ net, want, lot, width, roadY, HT, HR, NG, STEP, HALF, log, apart = 900 }) {
 	const yards = [];
 	for (const w of want) {
 		let best = null;
@@ -24,7 +24,7 @@ export function findYards({ net, want, lot, width, roadY, HT, HR, NG, STEP, HALF
 				const out = mul(right(e.path.dir(s)), side), back = width(e, s, side) + e.sec.verge + e.sec.walk, m = add(p, mul(out, back + 5 + YARD[1])), f = mul(out, -1);
 				const h = [[-1, -1], [1, 1], [1, -1], [-1, 1], [0, 1]].map(([a, b]) => roadY(add(add(m, mul(right(f), a * YARD[0])), mul(f, b * YARD[1]))));
 				const fall = Math.max(...h, roadY(p)) - Math.min(...h, roadY(p)), cost = far + fall * 1.3 + (e.district === 'suburb' ? 1.5 : 0);
-				if (fall > 3.4 || (best && cost > best.cost) || yards.some((y) => dist(y.m, m) < 900) || !lot(m, f, YARD[0] + 1, YARD[1] + 1)) continue;
+				if (fall > 3.4 || (best && cost > best.cost) || yards.some((y) => dist(y.m, m) < apart) || !lot(m, f, YARD[0] + 1, YARD[1] + 1)) continue;
 				best = { ...w, cost, e, s, side, m, f, back, y: (Math.min(...h) + Math.max(...h)) / 2 };
 			}
 		}
@@ -90,6 +90,7 @@ export function buildGrid({ net, yards, chains, lamps, houses, buildings, premis
 		b.tx = t;
 		if (t >= 0) { tx[t].n++; tx[t].load += kva; }
 	}
+	for (const t of tx) if (t.street) t.load = Math.max(t.load, 160);
 	for (const t of tx) t.kva = t.home ? HOME_KVA.find((k) => k * 0.8 >= t.load) || 100 : (t.kind === 0 ? [25, 50, 75, 100, 167] : t.kind === 1 ? [75, 150, 300, 500, 750, 1000] : [500, 1000, 1500, 2500]).find((k) => k * 0.8 >= t.load) || 2500;
 
 	// ------------------------------------------------ which way the power goes: outwards along the streets

@@ -17,10 +17,12 @@ function trunks(MAP, net) {
 }
 
 export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, chunkAt, isBridge, hydrants, manholes, KERB, HALF, log, MAP, spot }) {
+	// A map may ask for other sizes, by class of street: a city laid out in square miles has its big mains under the big streets.
+	const size = { ...SIZE, ...MAP.water?.mains };
 	const pipes = [], valves = [], hyds = [], covers = [], of = new Map(), long = trunks(MAP, net);
 	for (const e of net.edges) {
 		if (e.cls === 'ramp' || e.cls === 'alley' || e.rural && !long.has(e.id) || e.len < 12) continue;
-		const old = hash2(e.id, 3, 7), d = long.has(e.id) ? SIZE.main : SIZE[e.cls] || 8, i = pipes.length;
+		const old = hash2(e.id, 3, 7), d = long.has(e.id) ? size.main : size[e.cls] || 8, i = pipes.length;
 		const o = Math.min(1.1, width(e, e.len / 2, 1) * 0.4), a = (e.ends[0].xw ? e.ends[0].xw[1] : e.ends[0].cut || 0) + 1.6, b = e.len - (e.ends[1].xw ? e.ends[1].xw[1] : e.ends[1].cut || 0) - 1.6;
 		// Cast iron from before the war, asbestos cement after it, ductile iron since.
 		pipes.push({ e: e.id, a: e.a, b: e.b, d, m: old < 0.45 ? 'cast iron' : old < 0.6 ? 'asbestos cement' : 'ductile iron', yr: Math.round(old < 0.45 ? 1890 + old * 100 : old < 0.6 ? 1948 + (old - 0.45) * 130 : 1972 + (old - 0.6) * 110), o: r2(o), lo: r2(a), hi: r2(b), v: [-1, -1] });
@@ -97,7 +99,7 @@ export function buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, 
 		tower = { p: [r2(best.p[0]), r2(best.y), r2(best.p[1])], pipe: best.i, top: r2(best.y + 36) };
 		}
 	}
-	const stations = sorted && best ? joinZones({ net, pipes, sorted, from: pipes[best.i].c, spot, put, log }) : null;
+	const stations = sorted && best ? joinZones({ net, pipes, sorted, from: pipes[best.i].c, spot, put, log, solid: (p, y, w, h, d, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, d, Math.atan2(-f[0], -f[1])) }) : null;
 	log(`water: ${pipes.length} mains, ${valves.length} valves, ${hyds.length} hydrants, ${covers.length} manholes, tower at ${tower ? tower.p.map(Math.round) : 'none'}`);
 	return { pipes, valves, hydrants: hyds, manholes: covers, tower, ...(stations ? { zones: sorted.zones, stations } : {}) };
 }

@@ -2,7 +2,7 @@
 // Each is modelled about its foot with its front to -Z. A colour of null takes the instance's own.
 import { Kit } from './mesh.mjs';
 import { rng } from './util.mjs';
-import { LINE, BURIED } from './line_prefabs.mjs';
+import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
@@ -235,6 +235,17 @@ function prvVault(k) {
 	for (const s of [-1, 1]) { k.b(Math.min(s * 0.02, s * 0.86), 0.06, -0.58, Math.max(s * 0.02, s * 0.86), 0.075, 0.58, [0.42, 0.43, 0.43], 0.5); k.b(s * 0.3 - 0.06, 0.075, -0.5, s * 0.3 + 0.06, 0.085, -0.47, [0.2, 0.2, 0.2], 0.5); }
 	k.tube([[1.12, 0.05, 0.8], [1.12, 0.95, 0.8], [1.12, 1.08, 0.72], [1.12, 1.08, 0.58], [1.12, 0.98, 0.5]], 0.055, [0.13, 0.27, 0.45], 0.5, 10);
 }
+/** Pumps that lift water to a higher zone: a low steel housing with louvers and its panel, and the pipe going in and out. */
+function pumpStation(k) {
+	const c = [0.52, 0.47, 0.38], dark = [0.3, 0.27, 0.22], blue = [0.13, 0.27, 0.45];
+	k.b(-2.2, -0.3, -1.0, 2.2, 0.08, 1.0, CONC, 0.9);
+	k.b(-1.5, 0.08, -0.65, 1.5, 1.62, 0.65, c, 0.55); k.b(-1.58, 1.62, -0.73, 1.58, 1.7, 0.73, dark, 0.6);
+	for (const x of [-1.05, 0.15]) for (let y = 0.45; y < 1.4; y += 0.12) k.b(x, y, -0.668, x + 0.85, y + 0.05, -0.65, dark, 0.6);
+	k.b(-0.02, 0.12, -0.66, 0.02, 1.58, -0.65, dark, 0.6); k.b(0.06, 0.8, -0.69, 0.1, 1.0, -0.65, GALV, 0.4);
+	// The panel at one end, with a lamp that says they run.
+	k.b(1.5, 0.45, -0.42, 1.78, 1.5, 0.42, [0.55, 0.56, 0.56], 0.45); k.tube([[1.64, 1.5, 0], [1.64, 1.6, 0]], 0.04, [0.1, 0.45, 0.15], 0.4, 8);
+	for (const x of [-1.85, 1.98]) k.tube([[x, -0.2, 0.35], [x, 0.42, 0.35], [x + (x < 0 ? 0.12 : -0.12), 0.55, 0.35], [x < 0 ? -1.5 : 1.5, 0.55, 0.35]], 0.12, blue, 0.5, 10);
+}
 const PURPLE = [0.27, 0.10, 0.36];
 function purpleBox(k) {
 	k.b(-0.13, -0.05, -0.13, 0.13, 0.014, 0.13, PURPLE, 0.6);
@@ -326,7 +337,8 @@ const COMMON = {
 const only = (MAP) => ({
 	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
 	...(MAP?.power?.underground ? BURIED : {}),
-	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault } : {}),
+	...(MAP?.power?.high ? HIGH_LINE : {}),
+	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault, pump_station: pumpStation } : {}),
 	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
 });
 

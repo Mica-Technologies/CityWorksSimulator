@@ -28,6 +28,7 @@ func how() -> String:
 		match step.act[0]:
 			"turn": return "{keys} for the valve key, point at it, hold {work}"
 			"gauge": return "{meter} for the gauge, point at it, {use}"
+			"hook": return "{keys} for the valve key, point at it, {use}"
 			"hands": return "{hands} for your hands, point at it, {use}"
 			"hold": return "{hands} for your hands, point at it, hold {work}"
 			"mark": return "{meter} for the listening stick, stand there, press {work}"
@@ -94,6 +95,7 @@ func _make() -> void:
 			_gauge("after", h, t._all_open() and t._proved(), "Put the gauge on the hydrant again.")
 		"prv_high", "prv_low": ZoneValves.steps(self)
 		"cross_check": PurplePipe.steps(self)
+		"valve_frozen", "meter_box": StreetBoxes.steps(self)
 		"rusty":
 			_flush(i.hyd[0], t._clean(), "Fast water carries the rust out.")
 			_shut_hydrant(i.hyd[0], false)
@@ -151,7 +153,7 @@ func _house(i: Dictionary, s: Dictionary, kind: String) -> void:
 	var curb: Vector3 = (t.things.curb_box as Node3D).global_position
 	var end: bool = s.has("good")
 	_gauge("street", h, t._gauged(), "Put the gauge on the hydrant.", "If the street has no pressure, it's not the house.")
-	_add("lid", s.has("lid") or end, ["hands"], "Lift the lid of the meter pit.", "", "", pit)
+	_add("lid", s.has("lid") or end, ["hands"], "Lift the lid of the meter %s." % ("box" if t.wet else "pit"), "", "", pit)
 	_add("read", crew.did("read") > 0, ["gauge"], "Check the pressure on both sides of the meter.", tells[kind], "", pit)
 	if kind == "curb_shut":
 		_add("curb", i.curb >= 1.0, ["turn"], "Open the curb valve.", "Somebody shut it when the house was empty.", "", curb)

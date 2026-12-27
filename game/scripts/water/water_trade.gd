@@ -51,11 +51,16 @@ func _init() -> void:
 		["No water in one house", "Check the street first: a hydrant with no pressure means the main is off, and it isn't the house at all. Then check the meter pit. Pressure before the meter but none after it means the meter. None before it means the curb valve."],
 		["Sewers", "A sewer runs by gravity and is never quite full. When it backs up, open the manholes one by one going downhill. The blockage is between the last full one and the first dry one. Work from the dry one, up the pipe. Test the air before you lean over: sewer gas kills."],
 	]
+	# Mains of a size that only this map has.
+	for d: Variant in Maps.here().get("water", {}).get("mains", {}).values():
+		if not parts.has("clamp_%d" % int(d)):
+			parts["clamp_%d" % int(d)] = ["Repair clamp, %d inch" % int(d), int(d) * 34, 1]
 	idle_reading = "0 psi"
 	remembers = "the neighbors remember"
 	helper = WaterCoach.new()
 	if wet:
 		WetHydrants.fit(self)
+		StreetBoxes.fit(self)
 	if zoned:
 		ZoneValves.fit(self)
 	if purple:
@@ -90,6 +95,7 @@ func kinds() -> Dictionary:
 	}
 	if wet:
 		all.merge(WetHydrants.KINDS, true)
+		all.merge(StreetBoxes.KINDS)
 	if zoned:
 		all.merge(ZoneValves.KINDS)
 	if purple:
@@ -171,7 +177,7 @@ func _find_place(j: Dictionary) -> void:
 		var room := float(q.hi) - float(q.lo)
 		if room < (105.0 if kind == "sewer" else 58.0) or int(q.v[0]) < 0 or int(q.v[1]) < 0 or p == int(net.tower.get("pipe", -1)):
 			continue
-		if kind in ["curb_shut", "meter_stuck", "rusty", "valve_shut", "valve_part", "leak"] and e.cls not in ["local", "collector", "side"]:
+		if kind in ["curb_shut", "meter_stuck", "rusty", "valve_shut", "valve_part", "leak", "valve_frozen", "meter_box"] and e.cls not in ["local", "collector", "side"]:
 			continue
 		if kind == "leak" and (room > 220.0 or q.m != "cast iron") or kind == "break" and (q.m == "ductile iron" or e.cls in ["main", "ramp"]):
 			continue
@@ -185,8 +191,10 @@ func _find_place(j: Dictionary) -> void:
 				continue
 			s = c[0][4]
 			j.info.cover = Vector3(c[0][0], c[0][1], c[0][2])
-		if kind.begins_with("hydrant") or kind == "flow_test" or kind == "rusty":
+		if kind.begins_with("hydrant") or kind == "flow_test" or kind in ["rusty", "meter_box"]:
 			s = net.hydrants[hy[0]][9]
+		elif kind == "valve_frozen":
+			s = q.lo
 		var at := _on(p, s)
 		if kind != "sewer" and not net.serves(p, at.y):
 			continue
@@ -231,6 +239,7 @@ func _set_the_scene() -> void:
 		"hydrant_seat": net.hyd_open[i.hyd[0]] = 0.12
 		"prv_high", "prv_low": ZoneValves.scene(self)
 		"cross_check": PurplePipe.scene(self)
+		"valve_frozen", "meter_box": StreetBoxes.scene(self)
 
 
 func _clear_the_scene() -> void:
@@ -274,6 +283,7 @@ func _build() -> void:
 		"sewer": _sewer()
 		"prv_high", "prv_low": ZoneValves.build(self)
 		"cross_check": PurplePipe.build(self)
+		"valve_frozen", "meter_box": StreetBoxes.build(self)
 		"flow_test":
 			var ring := MeshInstance3D.new()
 			var m := TorusMesh.new()
@@ -461,6 +471,12 @@ func _service() -> void:
 		c.bottom_radius = t[2]
 		c.height = 0.03
 		m.mesh = c
+		if wet and t[0] == "lid":
+			# Where it never freezes it is a shallow box with a lid as long as an arm.
+			var b := BoxMesh.new()
+			b.size = Vector3(0.52, 0.03, 0.36)
+			m.mesh = b
+			m.basis = Basis.looking_at(r, Vector3.UP)
 		var a := StandardMaterial3D.new()
 		a.albedo_color = t[3]
 		a.roughness = 0.55
@@ -482,7 +498,7 @@ func _in() -> float:
 func _meter_label() -> String:
 	var i: Dictionary = active.info
 	if not i.step.has("lid"):
-		return "Meter pit"
+		return "Meter box" if wet else "Meter pit"
 	if Kit.tool == "meter":
 		return "Before the meter %d psi, after it %d psi" % [roundi(_in()), roundi(_in() if i.meter == "good" else 0.0)]
 	return "Water meter" + (", the dial doesn't move" if i.meter == "stuck" or _in() <= 0.0 else ", the dial turns")
@@ -521,14 +537,17 @@ func _lift_lid() -> void:
 	m.mesh = pl
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/pit.gdshader")
-	mat.set_shader_parameter("half_size", Vector2(0.24, 0.24))
-	mat.set_shader_parameter("depth", 0.7)
+	mat.set_shader_parameter("half_size", Vector2(0.24, 0.16) if wet else Vector2(0.24, 0.24))
+	mat.set_shader_parameter("depth", 0.42 if wet else 0.7)
 	mat.set_shader_parameter("pipe_r", 0.05)
-	mat.set_shader_parameter("pipe_y", 0.42)
+	mat.set_shader_parameter("pipe_y", 0.2 if wet else 0.42)
 	mat.set_shader_parameter("pipe_color", Color(0.45, 0.24, 0.07))
 	mat.set_shader_parameter("crack", 0.0)
 	m.material_override = mat
 	_stand("hole", m, active.info.at + Vector3(0, 0.018, 0))
+	if wet:
+		pl.size = Vector2(0.5, 0.34)
+		m.global_basis = things.lid.global_basis
 
 
 func _meter_swap() -> void:
@@ -708,6 +727,8 @@ func _hold_handles() -> void:
 	var at := game.player.global_position
 	var want := {}
 	for v: int in net.valves_near(at, NEAR):
+		if things.has("frozen") and v == StreetBoxes.valve(self):
+			continue
 		if absf(net.valves[v][0] - at.x) < NEAR and absf(net.valves[v][2] - at.z) < NEAR:
 			want["v%d" % v] = [net.valve_at(v), 0, v]
 	for h: int in net.hydrants_near(at, NEAR):
@@ -845,6 +866,9 @@ func _work(delta: float) -> void:
 	if Kit.tool != "keys":
 		return
 	var quick := Input.is_action_pressed("run")
+	if key[0] == "x":
+		StreetBoxes.turning(self, key, delta, quick)
+		return
 	var n := int(key.substr(1)) if key != "curb" else 0
 	var now := 0.0
 	var turns := 8
@@ -1054,6 +1078,8 @@ func unpack_job(d: Dictionary) -> bool:
 		_paint(i["class"])
 	if i.has("prv") and s.has("open"):
 		ZoneValves._lift(self)
+	if StreetBoxes.KINDS.has(active.kind):
+		StreetBoxes.again(self)
 	return true
 
 
@@ -1136,6 +1162,7 @@ func checks() -> Array:
 		"valve_shut", "valve_part": return [["Every valve fully open", _all_open()], ["Pressure checked after", _all_open() and _proved()], ["Hydrants shut", _all_shut()]]
 		"prv_high", "prv_low": return ZoneValves.checks(self)
 		"cross_check": return PurplePipe.checks(self)
+		"valve_frozen", "meter_box": return StreetBoxes.checks(self)
 		"rusty": return [["Water running clear", _clean()], ["Hydrants shut", _all_shut()]]
 		"flow_test": return [["Static pressure", _gauged(i.hyd[0], false)], ["Residual, with the next one running", _gauged(i.hyd[0], true)], ["The flow of the next one", active.deeds.any(func(d: Array) -> bool: return d[0] == "gauge" and d[1][2] > 300.0)], ["Hydrants shut", _all_shut()], ["Top painted the right color", i.has("class")]]
 		"sewer": return [["Line running", s.has("clear")], ["Every cover back on", s.has("clear") and not s.has("open0") and not s.has("open1") and not s.has("open2")]]

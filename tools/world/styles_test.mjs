@@ -67,7 +67,7 @@ for (const dir of process.argv.slice(2)) {
 	for (const k of Object.keys(found)) ok(have.has(k) || k.startsWith('car_'), `${dir}: ${k} stands there and is not of ${own.id}`);
 	for (const k of walls) ok(own.facades.includes(k), `${dir}: a wall of style ${k}`);
 	// What the style has is also used: a piece that never finds room is as good as missing.
-	if (path.basename(dir) === 'testdry') {
+	if (path.basename(dir) === 'testlook') {
 		const unused = Object.keys(own.prefabs).filter((k) => !found[k] && !k.endsWith('~far') && !['shelter', 'crane_quay'].includes(k));
 		ok(unused.length === 0, `never put up: ${unused.join(', ')}`);
 		ok(own.facades.every((k) => walls.has(k)), `walls never built: ${own.facades.filter((k) => !walls.has(k)).join(', ')}`);

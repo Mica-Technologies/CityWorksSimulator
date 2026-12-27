@@ -24,7 +24,7 @@ func run(part: String) -> void:
 			GameState.trade = "water"
 			await g.begin("practice")
 			var w := WaterTest.new(t)
-			for k: String in ["hydrant_hit", "hydrant_seat", "flow_test", "prv_high", "prv_low", "cross_check"]:
+			for k: String in ["hydrant_hit", "hydrant_seat", "flow_test", "prv_high", "prv_low", "cross_check", "valve_frozen", "meter_box", "curb_shut", "meter_stuck"]:
 				if GameState.args.get("only", k) == k:
 					await w._job(k)
 		"dry_look":
@@ -32,6 +32,8 @@ func run(part: String) -> void:
 			await _open()
 			await _poles()
 			await _water()
+			await _boxes()
+			await _high()
 		_:
 			GameState.trade = "power"
 			await g.begin("practice")
@@ -157,6 +159,62 @@ func _water() -> void:
 	r = Vector3(-f.z, 0, f.x)
 	await _see("dry_purple", Vector3(s.p[0], s.p[1], s.p[2]), f * 3.6 - r * 1.2, 0.4)
 	await _see("dry_purple_near", Vector3(s.p[0], s.p[1], s.p[2]) - r * 0.6, f * 1.6, 0.6)
+
+
+## The valve that sticks and the meter box, as they are found, open, and put right. And the pumps, which this town has no
+## hill for, stood on the sidewalk for the picture.
+func _boxes() -> void:
+	var w := g.water
+	for k: String in StreetBoxes.KINDS:
+		var j := w.make(k)
+		w.take(j)
+		await w.go_to(j)
+		await t.frames(20)
+		w.helper.turn(false)
+		g.truck.set_cones(true)
+		var out: Vector3 = j.info.get("out", Vector3(0.7, 0, 0.7))
+		await _see("dry_%s_found" % k, j.info.at, out * 1.5, 0.0)
+		var s: Dictionary = j.info.step
+		s.off = true
+		StreetBoxes.again(w)
+		await _see("dry_%s_open" % k, j.info.at, out * 1.2, 0.0)
+		for q: String in ["sand", "bailed", "sealed"]:
+			s[q] = true
+		StreetBoxes.again(w)
+		await _see("dry_%s_clear" % k, j.info.at, out * 1.2, 0.0)
+		if k == "meter_box":
+			s.boxed = true
+			s.erase("off")
+			StreetBoxes.again(w)
+			await _see("dry_meter_box_new", j.info.at, out * 1.5, 0.0)
+		w.give_up()
+	var h := w.net.hydrant_at(w.net.hydrants_near(g.player.global_position, 300.0)[0])
+	var m := MeshInstance3D.new()
+	m.mesh = g.main.world._prefabs.get("pump_station")
+	t.ok(m.mesh != null, "there is a pump house to look at")
+	g.add_child(m)
+	m.global_position = h + Vector3(4, 0, 0)
+	await _see("dry_pump_house", m.global_position, Vector3(-2.5, 0, -5.0), 0.8)
+	m.queue_free()
+
+
+## The high line: over the wooden poles, on poles of its own, and where it leaves the substation. And the cabinets of the works.
+func _high() -> void:
+	var grid := g.power.grid()
+	var seen := {}
+	for i in grid.high.at.size() / 6:
+		var kind := int(grid.high.at[i * 6 + 5])
+		if seen.get(kind, 0) >= (2 if kind < 2 else 1):
+			continue
+		seen[kind] = seen.get(kind, 0) + 1
+		var at := grid.high_at(i)
+		var f := -at.basis.z
+		var r := at.basis.x
+		await _see("dry_high_%s%d" % [["wood", "steel", "yard"][kind], seen[kind]], at.origin, f * (16.0 if kind < 2 else 62.0) + r * 20.0, 10.0)
+	for i in grid.n_tx:
+		if grid.tx_kind(i) == 1 and not grid.in_loop(i) and grid.customers(i) > 1 and g.main.world.net.edges[int(grid.tx[i * PowerGrid.TX + 9])].d == "industrial":
+			await _see("dry_works_cabinet", grid.tx_at(i), grid.tx_front(i) * 6.0 + grid.tx_front(i).cross(Vector3.UP) * 3.0, 0.8)
+			break
 
 
 ## A picture of a place from beside it, standing on whatever ground is there.

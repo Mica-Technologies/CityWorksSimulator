@@ -94,8 +94,8 @@ new of that kind adds its name there. The `maps` test fails on a name that is ne
 `tools/world/maps/testflat.mjs` is a small town with other names, units, colors and stations, and fewer trades. `tools/test.mjs` builds it into
 `.tmp/maps`, never into `game/maps`, so it is in no release. `--maps=<folder>` makes the game look there too.
 
-`tools/world/maps/testdry.mjs` is the same town in the desert, with one of every kind of land the style `southwest` can
-fill. It is for looking at (`--shot=`, `--map=testdry`) and for `tools/world/styles_test.mjs`.
+`tools/world/maps/testlook.mjs` is the same town in the desert, with one of every kind of land the style `southwest` can
+fill. It is for looking at (`--shot=`, `--map=testlook`) and for `tools/world/styles_test.mjs`.
 
 ## Styles
 
@@ -257,12 +257,21 @@ is left out if no lot fits. `trade` names the crew that works out of it.
 `substations`, a list of `{ id, name, near }`, says where the power company takes its power. The build finds a lot
 for each and lays the grid from there: feeders along the main streets on poles, or under them in the center, a fuse
 where each street leaves the line, transformers, and a wire to each house. Every window, signal and street light
-knows its transformer. With no list there is one substation.
+knows its transformer. With no list there is one substation. Instead of the list, `{ apart: 1300, names: [...] }` spreads
+them over the streets, about that many metres from each other, and the build stops if there are too few names. Around
+1,000 to 1,500 m suits a city and 2,500 m a suburb. Where no lot is free, one is left out, and the build says so.
+
+`power: { high: { kv: 69 } }` brings the power to the substations on a line of its own (`tools/world/highline.mjs`): from the
+edge of the map to the nearest, and from each to the next, along the big streets. Where a street has wooden poles, taller
+ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart. The
+build prints the poles and the longest span. Nobody works on it, and a pole that carries it is never the one that burns or gets hit.
 
 `power: { underground: ['suburb'], volts: 7200 }` buries the lines of the streets in those districts
 (`tools/world/ugrid.mjs`). `overhead`, a list of street names, keeps the older ones among them on poles. Each such street gets loops of four to seven green cabinets behind the sidewalk, about 60 m
 apart, with a switchgear cabinet at both ends, pull boxes half way and an open point in the middle. The street has steel
-light poles and no wires. `volts` is what one of those cables carries to ground, and is only for the words. A map with
+light poles and no wires. In `office`, `retail` and `industrial` districts there are no loops of houses: bigger cabinets, for three
+phases, stand along the street wherever there is a building to feed, and the job of the failed cable between two of them
+(`cable`) finds its places there. `volts` is what one of those cables carries to ground, and is only for the words. A map with
 such loops has five more kinds of power job, in `game/scripts/power/power_loops.gd`; one without them has none, and its
 files don't change.
 
@@ -271,14 +280,19 @@ the dust on its insulator, and a foil balloon in the wires (`game/scripts/power/
 transformer is told as the heat's doing there. Squirrels and limbs still happen.
 
 `water: { hydrants: 'wet' }` is for places where it never freezes: the hydrants stand full of water, with a valve at each
-outlet, and the work on them differs (`game/scripts/water/wet_hydrants.gd`). Left out, they are the dry kind.
+outlet, and the work on them differs (`game/scripts/water/wet_hydrants.gd`). Left out, they are the dry kind. The meters lie
+in shallow boxes behind the curb there, and two more jobs come with it: a valve that sand has seized, and a meter box that a
+truck has crushed (`game/scripts/water/street_boxes.gd`).
+
+`water: { mains: { major: 24, main: 20 } }` sets the size of the mains in inches by class of street, where it isn't to be the
+usual one. The crew can get a clamp for each of those sizes.
 
 `water: { zones: [{ name: 'Lower', upTo: 70 }, { name: 'Upper' }] }` cuts the water into pressure zones, from the lowest up
 (`tools/world/wzones.mjs`). `upTo` is the height in metres of the highest ground a zone serves; the last one needs none. A
 main belongs to the zone that the middle of its street lies in. Keep the steps to about 30 m, or the bottom of a zone gets
 more than 100 psi. A wide steel tank on high ground in the top zone takes the place of the water tower. Where two zones meet,
 their mains are not joined, except at a few vaults with a reducing valve, on the largest mains; high ground that has no
-higher zone beside it gets a pump station. The build prints the mains and the pressures of each. A map with zones has two more water jobs
+higher zone beside it gets a pump station (`node tools/world/wzones_test.mjs` tries that on a made-up town). The build prints the mains and the pressures of each. A map with zones has two more water jobs
 (`game/scripts/water/zone_valves.gd`); one without them has one tower and one zone, and its files don't change.
 `trunk` in the same setting lists streets that have a main out in the country too, where others have none, for a town that lies
 apart from the rest: without one, whatever has no way to the tank is dry. Only the stretches that lead from one main to
