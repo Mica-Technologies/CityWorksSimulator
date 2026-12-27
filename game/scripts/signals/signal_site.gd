@@ -26,8 +26,8 @@ var evp := {}                       # through phase -> the pole whose arm carrie
 var evp_seen := {}                  # through phase -> seconds a detector goes on seeing an emitter
 var tsp_seen := {}                  # through phase -> seconds a late bus goes on asking for priority
 var aps := {}                       # pedestrian head index -> true where a button that speaks has been put in since
-var _buttons := {}                  # which button stands where, once somebody has asked
-var _again := {}                    # phase -> when somebody last pressed while its walk was on
+# By phase, when somebody last pressed while its walk was on. As long from the start as it ever gets: this is sent to the others.
+var _again: Array[float] = [-99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0, -99.0]
 var evp_bad := {}                   # through phase -> "stuck" or "out"
 var sees := "loop"                  # how it sees traffic: see Sensors
 var sensors: Array[Dictionary] = [] # the devices that do it, where it is not wire in the road
@@ -478,9 +478,7 @@ func press_button(pi: int) -> void:
 
 ## Which button stands at a pedestrian head: see PushButtons.at. This is the one place that says so.
 func button(pj: int) -> Dictionary:
-	if not _buttons.has(pj) or _buttons[pj][0] != aps.has(pj):
-		_buttons[pj] = [aps.has(pj), PushButtons.at(id, d, pj, aps.has(pj))]
-	return _buttons[pj][1]
+	return PushButtons.at(id, d, pj, aps.has(pj))
 
 
 ## The small lamp on a button: from the press until the walk. The oldest buttons have none, and a dead one stays dark.
@@ -495,7 +493,7 @@ func button_says(pj: int) -> String:
 	if cab.mode != Cabinet.NORMAL or ctl.state != Controller.RUN or catch_up > 0 or stuck_button.get(pj, "") == "dead" or fallen.has(int(d.peds[pj].pole)):
 		return ""
 	var p := int(d.peds[pj].phase)
-	if may_walk(p) and (ctl.ped_t[p] < maxf(7.0, ctl.prog.walk[p]) or cab.t - _again.get(p, -99.0) < 7.0):
+	if may_walk(p) and (ctl.ped_t[p] < maxf(7.0, ctl.prog.walk[p]) or cab.t - _again[p] < 7.0):
 		return "walk"
 	return "here"
 
