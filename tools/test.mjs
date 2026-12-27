@@ -148,9 +148,8 @@ jobs.push(['together-cell', ['--', '--auto=together', '--trade=cell', '--only=ra
 jobs.push(['together-signal', ['--', '--auto=together', '--trade=signal']]);
 jobs.push(['together-late', ['--', '--auto=together', '--trade=water', '--late=8']]);
 jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
-// A trip round a closed street, the longest there is. It does not come through every time yet, so it has to be asked for.
-const BY_NAME = ['bus-city-detour'];
-jobs.push(['bus-city-detour', ['--fixed-fps', '30', 'res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus_b', '--only=detour']]);
+// A trip round a closed street, the longest there is: a slow computer needs more than the usual time for it.
+jobs.push(['bus-city-detour', ['--fixed-fps', '30', 'res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus_b', '--only=detour'], { minutes: 20 }]);
 for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {'), 'the kinds of medical call'), 'others'], 4)) jobs.push(['medic-city-' + p[0], ['res://scenes/medic_city_test.tscn', '--', '--test', `--only=${p}`]]);
 // What the least computer has to draw, counted without a screen: the budget is 1.5 million, and a tenth more is for the traffic
 // that happens to be about.
@@ -185,7 +184,7 @@ if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', [
 const times = fs.existsSync(TIMES) ? JSON.parse(fs.readFileSync(TIMES, 'utf8')) : {};
 const wanted = flags.only ? flags.only.split(',').filter(Boolean) : null;
 if (wanted) for (const w of wanted) if (!jobs.some(([n]) => n.startsWith(w))) { console.error(`No part begins with "${w}". --list names them all.`); process.exit(1); }
-const every = jobs.filter(([n]) => BY_NAME.includes(n) ? wanted?.includes(n) : !wanted || wanted.some((w) => n.startsWith(w)));
+const every = jobs.filter(([n]) => !wanted || wanted.some((w) => n.startsWith(w)));
 // The longest first, each to the share with the least to do so far: every computer works this out alike, and the
 // shares end together. One that nobody has timed counts as a minute.
 const lots = Array.from({ length: shares }, () => ({ jobs: [], seconds: 0 })), long = ([n]) => times[n] ?? 60;
@@ -221,7 +220,6 @@ if ('report' in flags || 'learn' in flags) {
 }
 if ('list' in flags) {
 	lots.forEach((l, i) => { if (shares === 1 || i === share - 1) console.log(`${l.jobs.map(([n]) => n).join('\n')}\n${l.jobs.length} parts, about ${Math.round(l.seconds / 60)} minutes of one processor's work`); });
-	console.log(`Only when asked for by its whole name: ${BY_NAME.join(', ')}.`);
 	if (later.length) console.log(`Not among them: --auto=resume for ${later.join(', ')}, whose jobs start over after a save.`);
 	process.exit(0);
 }

@@ -205,7 +205,7 @@ within some percent of what the renderer counts; `--most=<thousands>` fails a vi
 | | |
 |---|---|
 | `utility_test` with `--places` | the whole sweep, needed after a change to the map: the suite looks at one square in forty |
-| `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then. The tool runs its trip round a closed street with `--only=bus-city-detour`, by that whole name only |
+| `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then. The tool runs only its trip round a closed street, as `bus-city-detour` |
 | `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
 | `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
 | everything else started with `--auto=` | needs a screen, apart from the few that say otherwise |
