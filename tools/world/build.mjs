@@ -519,8 +519,12 @@ const flank = (chunk, mat, u2, a, b, c, d, out) => {
 const bank = (chunk, a, b, out) => { const foot = (v) => [v[0] + out[0] * 0.8, Math.min(v[1] - 0.05, landY(v[0] + out[0] * 0.8, v[2] + out[1] * 0.8) - 0.05), v[2] + out[1] * 0.8]; flank(chunk, 'grass', LOOK.verge({ name: 'way in' }, landAt([a[0], a[2]])), a, b, foot(b), foot(a), out); };
 /** A paved patch on the ground (a car park or a driveway), as a grid that follows the land. */
 const patch = (m, f, hw, hd, mat, up, age = 0.5, y = lieY, more = 1) => {
-	const r = right(f), na = Math.ceil(hw * 2 / 6), nb = Math.ceil(hd * 2 / 6), c = chunkAt(m), S = c.kit.get(mat);
-	const at = (i, j) => { const p = add(add(m, mul(r, (i / na * 2 - 1) * hw)), mul(f, (1 - j / nb * 2) * hd)); return V3(p, y(p) + up); };
+	const r = right(f), c = chunkAt(m), S = c.kit.get(mat), spot = (u, v) => add(add(m, mul(r, (u * 2 - 1) * hw)), mul(f, (1 - v * 2) * hd));
+	let na = Math.ceil(hw * 2 / 6), nb = Math.ceil(hd * 2 / 6);
+	// Where the land bends it is laid in smaller pieces, or what is parked on it is sunk.
+	const bent = () => { for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) if (Math.abs(y(spot((i + 0.5) / na, (j + 0.5) / nb)) - (y(spot(i / na, j / nb)) + y(spot((i + 1) / na, (j + 1) / nb))) / 2) > 0.05) return true; return false; };
+	if (bent()) { na *= 2; nb *= 2; }
+	const at = (i, j) => { const p = spot(i / na, j / nb); return V3(p, y(p) + up); };
 	for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) {
 		const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
 		S.quad(q[0], q[1], q[2], q[3], q.map((v) => [v[0], v[2]]), [age, more], UPN);
@@ -786,7 +790,7 @@ for (const e of net.edges) {
 		for (const side of [1, -1]) sideStrips(e, a, b, side, c, kerbed);
 		// Where a bridge begins the slope beside the street ends at a wall.
 		const last = e.st[i + 2], over = isBridge(a.p) || isBridge(b.p);
-		if (e.cls !== 'ramp' && last && over !== (isBridge(b.p) || isBridge(last.p))) for (const side of [1, -1]) {
+		if (last && over !== (isBridge(b.p) || isBridge(last.p))) for (const side of [1, -1]) {
 			const P = profile(e, b, side, kerbed), f = V3([P.f[0], P.f[2]], landY(P.f[0], P.f[2]) - 0.03), low = (v) => [v[0], v[1] - 1.7, v[2]];
 			flank(c, 'concrete', [0.5, 0], P.x, P.f, low(f), low(P.x), mul(e.path.dir(b.s), over ? -1 : 1));
 		}
@@ -1317,7 +1321,8 @@ if (MAP.freeway) for (let z = fwy.a; z < fwy.b; z += 10) {
 		quad('asphalt', ...A(2.5, FWY_HALF), [0.35, 0], 0, true);
 		{
 			// The bank beside it begins lower than the pavement.
-			const [a, b] = A(FWY_HALF, FWY_HALF + 1.2), h = (o) => Math.abs(o) > FWY_HALF + 0.1 ? -0.36 : 0, k = [row(z, a, h(a)), row(z, b, h(b)), row(z + 10, b, h(b)), row(z + 10, a, h(a))];
+			const [a, b] = A(FWY_HALF, FWY_HALF + 1.2), foot = (zz, o) => { const v = row(zz, o, -0.36), low = landY(v[0], v[2]) - 0.05; return Math.abs(o) < FWY_HALF + 0.1 ? row(zz, o) : low < v[1] && low > v[1] - 3.5 ? [v[0], low, v[2]] : v; };
+			const k = [foot(z, a), foot(z, b), foot(z + 10, b), foot(z + 10, a)];
 			c.kit.get('grass').quad(k[0], k[1], k[2], k[3], k.map((v) => [v[0], v[2]]), LOOK.verge({ name: 'freeway' }, landAt(fwy.mid(z, 5))), UPN);
 			solid(c, k[0], k[1], k[2]); solid(c, k[0], k[2], k[3]);
 		}

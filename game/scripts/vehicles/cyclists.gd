@@ -250,6 +250,8 @@ func _ways(t: Track) -> Array:
 				way.pts.append(from.lerp(o.pts[0], k / 12.0))
 		else:
 			way.pts = _curve(from, f, o.pts[0], g)
+		if t.kind != "path" and t.cross < 0:
+			Streets.off_kerb(traffic.net, t.node, way.pts, 0.35)
 		_finish(way, t.node)
 		if w > 0.0:
 			t.next.append(way)
@@ -300,9 +302,13 @@ func _finish(way: Dictionary, node: int) -> void:
 	var ends := [p[0], p[-1]]
 	var up := [0.0, 0.0]
 	var ys := PackedFloat32Array()
+	var first := p.size()               # the points from the first to the last that are in the junction itself
+	var last := -1
 	for q in p:
 		var drawn := Streets.road(traffic.net, node, q)
 		if not is_nan(drawn):
+			first = mini(first, ys.size())
+			last = ys.size()
 			ys.append(drawn)
 			continue
 		var near := 1e9
@@ -318,8 +324,9 @@ func _finish(way: Dictionary, node: int) -> void:
 	for e in 2:
 		up[e] = ends[e].y - ys[0 if e == 0 else -1]
 	for i in p.size():
-		var a := 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[0]))
-		var b := 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[1]))
+		# Out in the street the rider is beside the cars all the way, and the edge of a street is lower than its middle.
+		var a := 1.0 if last >= 0 and i < first else 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[0]))
+		var b := 1.0 if last >= 0 and i > last else 1.0 - smoothstep(0.4, 2.4, p[i].distance_to(ends[1]))
 		p[i].y = ys[i] + up[0] * a + up[1] * b
 	var cum := PackedFloat32Array([0.0])
 	var tight := 99.0

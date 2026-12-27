@@ -76,7 +76,10 @@ static func bike(n: Dictionary, e: int, back: int) -> PackedVector3Array:
 	return _points(b.t[back]) if b.t[back] is Array else b.t[back].duplicate()
 
 
-## The height of the pavement of a junction at a place, as it is drawn; NAN beside it, and on a map built before it was written down.
+## The height of a junction at a place, as it is drawn: its pavement, and the sidewalk at its corners. NAN out in a street that
+## comes to it, and on a map built before it was written down.
+const WALK := 0.18                   # how far a sidewalk is over the edge of the pavement
+
 static func road(n: Dictionary, node: int, at: Vector3) -> float:
 	var s: Streets = n.get("lines")
 	if s == null:
@@ -103,7 +106,53 @@ static func road(n: Dictionary, node: int, at: Vector3) -> float:
 		var g := u.cross(q) / d
 		if f > -0.001 and g > -0.001 and f + g < 1.001:
 			return a.y + (b.y - a.y) * f + (c.y - a.y) * g
-	return NAN
+	# Beside it: over the kerb, unless the nearest edge is where a street begins.
+	var e := _edge(n, node, r, to)
+	return e[0].y + WALK * smoothstep(0.0, 0.5, e[1]) if not e.is_empty() else NAN
+
+
+## The nearest place on the kerb round a junction and how far off it is; empty far off, and by the way into a street.
+static func _edge(n: Dictionary, node: int, r: PackedVector3Array, to: Vector2) -> Array:
+	var near := 12.0
+	var edge := Vector3.INF
+	for i in range(1, r.size()):
+		var a := r[i]
+		var b := r[i % (r.size() - 1) + 1]
+		var q := Geometry2D.get_closest_point_to_segment(to, Vector2(a.x, a.z), Vector2(b.x, b.z))
+		var d := q.distance_to(to)
+		if d < near:
+			near = d
+			edge = a.lerp(b, Vector2(a.x, a.z).distance_to(q) / maxf(Vector2(b.x - a.x, b.z - a.z).length(), 0.001))
+	if edge == Vector3.INF:
+		return []
+	var from := Vector2(edge.x - r[0].x, edge.z - r[0].z)
+	for l: Dictionary in n.nodes[node].legs:
+		if from.dot(Vector2(l.d[0], l.d[1])) > float(l.cut) - 0.7:
+			return []
+	return [edge, near]
+
+
+## Moves a line through a junction off its corners, but for the first and the last point: `by` meters stay clear of the kerb.
+static func off_kerb(n: Dictionary, node: int, pts: PackedVector3Array, by: float) -> void:
+	road(n, node, pts[0])                  # it is read by now, if there is one
+	var s: Streets = n.get("lines")
+	if s == null or s._roads[node].is_empty():
+		return
+	var r: PackedVector3Array = s._roads[node]
+	var ring := PackedVector2Array()
+	for i in range(1, r.size()):
+		ring.append(Vector2(r[i].x, r[i].z))
+	for i in range(1, pts.size() - 1):
+		var at := Vector2(pts[i].x, pts[i].z)
+		var e := _edge(n, node, r, at)
+		if e.is_empty():
+			continue
+		var inside := Geometry2D.is_point_in_polygon(at, ring)
+		if (inside and e[1] >= by) or e[1] < 0.001:
+			continue
+		var to_edge := (Vector2(e[0].x, e[0].z) - at) / float(e[1])
+		at += to_edge * (float(e[1]) - by if inside else float(e[1]) + by)
+		pts[i] = Vector3(at.x, pts[i].y, at.y)
 
 
 ## The ways people come along to each end of a signal's crosswalks are there.

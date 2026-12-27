@@ -14,6 +14,12 @@ var seed_ := 0                       # what the look was made from
 var role := ""
 var skel := Skeleton3D.new()
 var ready_ := false
+var shade := true:                   # whether they throw a shadow
+	set(on):
+		shade = on
+		if _body:
+			_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+var _body: MeshInstance3D
 var _order: Order
 var _mesh: ArrayMesh
 var _at: Array[Vector3] = []
@@ -151,6 +157,8 @@ func _show() -> void:
 	mi.set_instance_shader_parameter("odd", fmod(look.tall * 97.3 + look.age * 13.1, 1.0))
 	mi.custom_aabb = AABB(Vector3(-1, -0.2, -1), Vector3(2, 2.6, 2))
 	skel.add_child(mi)
+	_body = mi
+	shade = shade
 	mi.skeleton = NodePath("..")
 	mi.skin = skel.create_skin_from_rest_transforms()
 

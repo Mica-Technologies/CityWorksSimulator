@@ -61,6 +61,7 @@ func _ready() -> void:
 	_flow()
 	_closed_block()
 	await _set_down()
+	await _level()
 	if small:
 		print("  a small map: two and four players far apart are left out, as no four places are far enough from each other")
 	else:
@@ -114,6 +115,62 @@ func _set_down() -> void:
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	GameState.truck = null
 	t.free()
+
+
+## Cars and riders go through a junction on the pavement: neither over it nor under it, on a slope too. The steepest
+## junctions of the map are looked at, and the steepest that riders have a lane or a path of their own to.
+func _level() -> void:
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+	var steep: Array = []
+	for i in world.net.nodes.size():
+		var n: Dictionary = world.net.nodes[i]
+		if n.ctl in ["gate", "bulb"] or n.legs.size() < 3:
+			continue
+		var lo := 1e9
+		var hi := -1e9
+		for l: Dictionary in n.legs:
+			var e: Dictionary = world.net.edges[int(l.e)]
+			var up: float = (world.net.nodes[int(e.b if int(l.end) == 0 else e.a)].p[1] - n.p[1]) / float(e.len)
+			lo = minf(lo, up)
+			hi = maxf(hi, up)
+		var bikes: bool = n.legs.any(func(l: Dictionary) -> bool: return world.net.edges[int(l.e)].get("bike") != null)
+		if hi > lo:
+			steep.append([hi - lo, i, bikes])
+	steep.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var list: Array = steep.slice(0, 4)
+	list.append_array(steep.filter(func(q: Array) -> bool: return q[2] and not list.has(q)).slice(0, 4))
+	var off := {"cars": [0, 0, 0.0, ""], "riders": [0, 0, 0.0, ""]}
+	var look := func(kind: String, pts: PackedVector3Array, node: int) -> void:
+		var o: Array = off[kind]
+		for i in pts.size() - 1:
+			for k in 3:
+				var p := pts[i].lerp(pts[i + 1], k / 3.0)
+				var d := p.y - world.ground(p, -99.0, p.y + 2.5)
+				o[0] += 1
+				o[1] += int(absf(d) > 0.06)
+				if absf(d) > absf(o[2]):
+					o[2] = d
+					o[3] = "%s near %s" % [" at ".join(world.net.nodes[node].legs.map(func(l: Dictionary) -> String: return world.net.edges[int(l.e)].name)), p.round()]
+	for q: Array in list:
+		var n: Dictionary = world.net.nodes[q[1]]
+		world.focus = Vector3(n.p[0], n.p[1], n.p[2])
+		await _settle()
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for id: int in traffic._into[q[1]]:
+			for w: Dictionary in traffic.lane(id).next:
+				look.call("cars", w.pts, q[1])
+		for l: Dictionary in n.legs:
+			var t := traffic.riders.track(int(l.e) * 2 + 1 - int(l.end))
+			if t == null:
+				continue
+			for w: Dictionary in traffic.riders._ways(t):
+				look.call("riders", w.pts, q[1])
+	for kind: String in off:
+		var o: Array = off[kind]
+		print("  %s through %d junctions, %d places: %d off the pavement, the worst %.2f m, %s" % [kind, list.size(), o[0], o[1], o[2], o[3]])
+		check(o[0] > 100 and o[1] == 0, "%s keep to the pavement in a junction: %d of %d places are off it by more than 6 cm" % [kind, o[1], o[0]])
+	world.process_mode = Node.PROCESS_MODE_DISABLED
 
 
 ## What is on the pavement of a signal: its name, the height it is at, and the height of what is under it.

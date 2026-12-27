@@ -16,6 +16,8 @@ choice. It looks beside the project, beside the program, and in the player's own
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
    It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
    (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
+   `node tools/world/ground_check.mjs game/maps/merrimack` then looks at the built map: no gap under the edge of a sidewalk or a lawn, no
+   foundation in the air, parked cars on their wheels, and every way of the traffic on the pavement as it is drawn.
 5. Run the `map` part of the engine test. It covers every map it finds.
 
 No game code changes: what differs from map to map is in its settings, below.
@@ -456,7 +458,7 @@ a car anywhere along it.
 |---|---|
 | `map.json` | name, region, size, number of signals, and [what the game reads of a map](#what-the-game-reads-of-a-map) |
 | `world.json` | street network, what each lane leads to and the full design of each signal. The line of a street, `pts`, keeps within 5 cm of the street. Read whole when the game opens |
-| `regions.bin` | how every lane and turn runs, the lines of bicycle ways and the walks at crosswalks, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
+| `regions.bin` | how every lane and turn runs, the lines of bicycle ways, the walks at crosswalks and the pavement of the junctions, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
 | `transit.json` | bus stops, routes and running times. A map without it has no bus work |
 | `parking.json`, `parking.png` | the rules along each curb, stalls and signs, and the picture of the sign faces. See [parking](#parking) |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |

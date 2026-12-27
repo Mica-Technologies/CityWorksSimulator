@@ -19,6 +19,10 @@ What has landed since the third pre-release.
 
 ### Fixed
 
+- You can no longer see under the sidewalk at street corners: the lawn now comes right up to its edge
+- Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it
+- Parked cars stand on all four wheels on a slope
+- People on bikes no longer cut across the curb when they turn right
 - When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
   parked car, or down in the paving of a building's lot
 - **Metro:** a train you left between two stations is back at its last platform. It could come back in the tunnel with its

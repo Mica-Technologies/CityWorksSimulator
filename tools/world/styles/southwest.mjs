@@ -114,7 +114,7 @@ function home(q, kinds, set, walled) {
 		H.patch(dm, f, wide, long / 2, flats ? 'asphalt' : 'concrete', 0.05, R.range(0.3, 0.9), q.over);
 		lot(dm, f, wide, long / 2, true);
 		H.driveway(e, ds, side, wide + 0.3, walk + 0.3, 'concrete');
-		for (const o of flats ? [-4, -1.3, 1.4, 4.1] : garage ? [-1.3, 1.3] : [0]) if (R() < 0.45) H.car(add(add(dm, mul(d, o)), mul(f, R.range(-0.8, 0.2))), R() < 0.7 ? mul(f, -1) : f);
+		for (const o of flats ? [-4, -1.3, 1.4, 4.1] : garage ? [-1.3, 1.3] : [0]) if (R() < 0.45) H.car(add(add(dm, mul(d, o)), mul(f, R.range(-0.8, 0.2))), R() < 0.7 ? mul(f, -1) : f, q.over);
 	}
 	// Gravel in one color to a lot; here and there somebody still waters a lawn.
 	if (set < 12) {
@@ -221,7 +221,7 @@ function shed(q, port) {
 		H.patch(pm, f, hw, front / 2 - 1.2, 'concrete', 0.04, 0.3, q.over);
 		H.driveway(e, s + hw * 0.6, side, 5, walk + 1.2, 'concrete');
 		for (let x = 5; x < hw * 1.3; x += 5.4) if (R() < 0.35) { const c = at(front - 7.2, x); H.put('container', c, H.roadY(c) + 0.05, right(f), 1, R.pick(BOXES)); H.box(c, H.roadY(c) + 1.3, right(f), 6.1, 1.3, 1.22); }
-		for (let k = 0; k < 4; k++) if (R() < 0.6) H.car(at(front - 5, hw * 1.45 + k * 3), f);
+		for (let k = 0; k < 4; k++) if (R() < 0.6) H.car(at(front - 5, hw * 1.45 + k * 3), f, q.over);
 	}
 	for (let x = 3; x < hw * 2; x += R.range(9, 18)) if (Math.abs(x - hw * 0.6) > 8) planting(H, q, 0.7, x);
 	return hw * 2 + R.range(9, 18);
@@ -271,7 +271,7 @@ function resort(q) {
 		for (const x of [-1, 1]) { const w = (hw - 25) / 2; if (w > 3) { H.patch(at(12.5, hw + 1 + x * (24.5 + w)), f, w, 11.5, 'grass', 0.045, -1, q.over, 0); for (let k = 0; k < 9; k++) planting(H, q, R.range(24.5, 31), hw + 1 + x * R.range(20, hw - 5)); } }
 		H.patch(at(5, hw + 1), f, 15.8, 4.6, 'grass', 0.045, -1, q.over, 0);
 		for (let x = 5; x < hw * 2; x += 12) for (const o of [2.6, 23]) if (Math.abs(Math.abs(x - hw - 1) - 20) > 5 && (o < 10 || Math.abs(x - hw - 1) > 26)) H.tree(at(o, x), ['tree_palm_date'], undefined, 0.12);
-		for (let k = 0; k < 7; k++) if (R() < 0.6) H.car(at(15 + R.pick([-3.6, 3.6]), hw - 17 + k * 6), mul(d, R() < 0.5 ? 1 : -1));
+		for (let k = 0; k < 7; k++) if (R() < 0.6) H.car(at(15 + R.pick([-3.6, 3.6]), hw - 17 + k * 6), mul(d, R() < 0.5 ? 1 : -1), q.over);
 		return hw * 2 + 6;
 	}
 	return strip(q, true);
