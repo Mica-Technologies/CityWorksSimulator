@@ -73,6 +73,7 @@ var green_t := PackedFloat32Array([0, 0])
 var gap_t := PackedFloat32Array([0, 0])
 var max_t := PackedFloat32Array([0, 0])
 var red_t := PackedFloat32Array([0, 0])
+var lead_t := PackedFloat32Array([0, 0])     # left of the walk's head start, while the cars beside it still have red
 var next := PackedInt32Array([0, 0])
 var ended := PackedInt32Array([0, 0])
 var prev := PackedInt32Array([0, 0])
@@ -208,6 +209,7 @@ func _begin() -> void:
 		phase[r] = 0
 		next[r] = 0
 		prev[r] = 0
+		lead_t[r] = 0.0
 		at_barrier[r] = false
 	ped.fill(DONT_WALK)
 	bike_show = R
@@ -307,7 +309,10 @@ func _detect() -> void:
 			d.t_on = 0.0
 		var green := _is_green(p)
 		if green:
-			if raw:
+			# Its extension carries a car on from the detector to the stop line.
+			var off: float = d.t_off
+			var extend: float = d.extend
+			if raw or extend > 0.0 and off <= extend and not d.get("failed", false):
 				extending[p] = 1
 		elif raw and d.t_on >= d.delay:
 			if not call[p] or d.mode == "pulse":
@@ -413,7 +418,7 @@ func _initial(p: int) -> float:
 
 ## The least green a plan has to leave room for.
 func _least(p: int) -> float:
-	return maxf(_initial(p), prog.bike_min[p])
+	return maxf(_initial(p), prog.bike_min[p]) + _head_start(p)
 
 
 ## The bicycle overlap: green with any of its phases, and once it starts to clear it clears all the way.
@@ -440,7 +445,7 @@ func _of_bike(key: String) -> float:
 
 
 func _bike_goes() -> bool:
-	return prog.bike.any(func(p: int) -> bool: return _is_green(p))
+	return prog.bike.any(func(p: int) -> bool: return _is_green(p) and lead_t[RING[p]] <= 0.0)
 
 
 func _is_yellow(p: int) -> bool:
@@ -556,7 +561,7 @@ func _lay_out() -> void:
 func _permitted(p: int) -> bool:
 	if p in prog.coordinated:
 		return true
-	var need: float = maxf(_initial(p), prog.walk[p] + prog.ped_clear[p] if ped_call[p] else 0.0)
+	var need := _needs(p)
 	var lead := 0.0
 	for r in 2:
 		if phase[r] > 0 and iv[r] == GREEN and not compatible(phase[r], p):
@@ -591,6 +596,13 @@ func _forced(p: int) -> bool:
 
 func _time(r: int) -> void:
 	var p := phase[r]
+	if lead_t[r] > 0.0:
+		if pre == 0 and rail_st == NO_TRAIN:
+			# The walk is on and the cars wait: none of their green has been used yet.
+			_time_ped(r, p)
+			lead_t[r] = maxf(0.0, lead_t[r] - TICK)
+			return
+		lead_t[r] = 0.0          # an engine or a train does not wait for it
 	t[r] += TICK
 	match iv[r]:
 		GREEN:
@@ -654,6 +666,24 @@ func _walk(p: int) -> void:
 	ped_call[p] = 0
 
 
+## How long the walk comes on ahead of the green beside it: never longer than the walk itself.
+func _head_start(p: int) -> float:
+	if not prog.ped_use[p]:
+		return 0.0
+	var ahead: float = prog.adv_walk[p]
+	var walk: float = prog.walk[p]
+	return clampf(ahead, 0.0, walk)
+
+
+## The least a phase takes before its yellow, with somebody waiting to cross or without.
+func _needs(p: int) -> float:
+	if not ped_call[p]:
+		return _initial(p)
+	var walk: float = prog.walk[p]
+	var clear: float = prog.ped_clear[p]
+	return maxf(_initial(p) + _head_start(p), walk + clear)
+
+
 ## Why the phase in a ring may end now, or 0 if it may not.
 func _ready(r: int) -> int:
 	if iv[r] == IDLE:
@@ -702,7 +732,7 @@ func _lapses(p: int) -> bool:
 		return false
 	for q in range(1, 9):
 		if q != p and not compatible(p, q) and q not in prog.coordinated and _serviceable(q):
-			var need: float = maxf(_initial(q), prog.walk[q] + prog.ped_clear[q] if ped_call[q] else 0.0)
+			var need := _needs(q)
 			if lc + 0.5 > fo[q] - need - _clear_time(p):
 				return true
 	return false
@@ -881,10 +911,12 @@ func _start(r: int, p: int) -> void:
 	gapped[r] = false
 	at_barrier[r] = false
 	next[r] = 0
+	lead_t[r] = 0.0
 	call[p] = 0
 	ped[p] = DONT_WALK
 	if prog.ped_use[p] and (ped_call[p] or prog.ped_recall[p]) and pre == 0:
 		_walk(p)
+		lead_t[r] = _head_start(p)
 
 
 # ---------------------------------------------------------------- priority
@@ -915,6 +947,10 @@ func _priority() -> void:
 
 func _preempt() -> void:
 	_rail()
+	# A test call from the front panel that nobody ended: the technician has driven off.
+	if preempt > 0 and pre == preempt and _pre_t > EVP_MAX:
+		_note("PREEMPT %d TEST ENDED" % preempt)
+		preempt = 0
 	var want := preempt if preempt > 0 else evp_in
 	if want > 0 and not prog.in_use[want]:
 		want = 0
@@ -1017,7 +1053,7 @@ func _output() -> void:
 		if p == 0:
 			continue
 		if iv[r] == GREEN:
-			out[p] = G
+			out[p] = G if lead_t[r] <= 0.0 else R
 		elif iv[r] == YELLOW:
 			out[p] = Y
 	for i in 4:
@@ -1078,6 +1114,7 @@ func left_of(r: int) -> float:
 		YELLOW: return maxf(0.0, prog.yellow[p] - t[r])
 		RED_CLR: return maxf(0.0, prog.red[p] - t[r])
 		GREEN:
+			if lead_t[r] > 0.0: return lead_t[r]
 			if ped[p] == WALK: return maxf(0.0, prog.walk[p] - ped_t[p])
 			if ped[p] == CLEAR: return maxf(0.0, prog.ped_clear[p] - ped_t[p])
 			if green_t[r] < _initial(p): return _initial(p) - green_t[r]
@@ -1093,6 +1130,7 @@ func interval_name(r: int) -> String:
 		YELLOW: return "YELLOW"
 		RED_CLR: return "RED CLR"
 		GREEN:
+			if lead_t[r] > 0.0: return "ADV WLK"
 			if ped[p] == WALK: return "WALK"
 			if ped[p] == CLEAR: return "PED CLR"
 			if green_t[r] < _initial(p): return "MIN GRN"
