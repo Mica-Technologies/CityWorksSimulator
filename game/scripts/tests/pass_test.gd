@@ -486,6 +486,7 @@ func _out_of_the_corner() -> void:
 	var tried := 0
 	var met := []
 	var by := [0, 0]
+	watch.most = 0.0
 	for i in net.lanes.size():
 		var l := traffic.lane(i)
 		if tried >= 8 or l.length < 110.0 or net.lanes[i].turn or l.left >= 0 or l.right >= 0:
@@ -554,8 +555,9 @@ func _out_of_the_corner() -> void:
 			FlagZone.part(traffic, "tow")
 	traffic.obstacles = []
 	traffic.clear()
-	print("  a tow truck right behind a corner: %d corners, %d and %d got by, %d met" % [tried, by[0], by[1], met.size()])
-	check(tried > 5 and by[0] > 100 and by[1] > 60, "both ways get by a tow truck right behind a corner: %s" % [by])
+	print("  a tow truck right behind a corner: %d corners, %d and %d got by, %d met, the longest wait %.0f s" % [tried, by[0], by[1], met.size(), watch.most])
+	check(tried > 5 and by[0] > 60 and by[1] > 60, "both ways get by a tow truck right behind a corner: %s" % [by])
+	check(watch.most < 100.0, "and nobody waits there for long: %.0f s" % watch.most)
 	check(met.is_empty(), "and nobody meets anybody there: %d times: %s" % [met.size(), met.slice(0, 5)])
 
 

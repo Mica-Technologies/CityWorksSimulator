@@ -27,6 +27,7 @@ class Rule:
 	var let := {}                    # who has been let into it (by uid) and is not out yet. A car gets past `hold` only by `enter`.
 	var early := {}                  # who was in there already when it was closed to the others, and stands until they are out
 	var held_ := 0.0                 # for how long
+	var gave := 0.0                  # it has just let go of it, and leaves it to the others for so long
 	var rate := 0.0                  # extra cars a minute
 	var other: Rule
 	var pocket := -1                 # a turn lane in the middle beside this one, which the others drive over as well
@@ -127,9 +128,10 @@ class Rule:
 			return maxf(left, 0.0)
 		if other.own or other.inside > 0 or not other.let.is_empty() or full and not late(c, s) and not c.beacon:
 			return maxf(left, 0.0)
+		if not own and gave > 0.0 and other.queue > 0 and not late(c, s):
+			return maxf(left, 0.0)
 		if not own and left < 45.0:
-			own = true
-			held_ = 0.0
+			_take()
 		if c.v < 0.5 and not turns and t < (0.5 if waved else 2.0):
 			return maxf(left, 0.0)
 		return 999.0
@@ -147,6 +149,7 @@ class Rule:
 	func look(l: Traffic.Lane, dt: float, beside_: Array = [], coming := 0) -> void:
 		t += dt
 		held_ += dt
+		gave = maxf(0.0, gave - dt)
 		queue = 0
 		near = 0
 		inside = 0
@@ -189,6 +192,8 @@ class Rule:
 			_take()
 		elif own and inside == 0 and (stop or queue + near == 0 or full and other.queue > 0 or held_ > 30.0 and other.queue > 0 or other.siren and not siren):       # those on their way have had time to brake
 			own = false
+			if turns and other.queue > 0:
+				gave = 6.0
 		if newest and newest.uid != last and newest.s - hold < 30.0:
 			last = newest.uid
 			last_name = FlagZone.describe(newest)
