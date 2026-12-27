@@ -70,7 +70,7 @@ const TELLS := {
 	"tx_over": "145 amps on a can rated for 104, and 105 volts at the houses.",
 	"light_down": "it was lying right there on the sidewalk.",
 	"recloser": "the panel read 9.1 volts on a 24 volt battery: there was nothing left to close it with.",
-	"station_fan": "one fan had stopped while the winding was at 108 degrees.",
+	"station_fan": "one fan had stopped while the winding was at 226 °F.",
 	"wire_down": "a burned end on both halves, where the splice had been.",
 	"pole_hit": "the car was still there.",
 	"cable": "the fault indicator at the first cabinet had tripped and the one at the second hadn't: the fault was between them.",

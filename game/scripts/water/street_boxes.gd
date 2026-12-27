@@ -179,10 +179,7 @@ static func _valve_use(w: WaterTrade) -> void:
 			return
 		"Put the lid back":
 			s.erase("off")
-			for k: String in ["hole", "off"]:
-				if w.things.has(k):
-					w.things[k].queue_free()
-					w.things.erase(k)
+			_covered(w)
 		_: return
 	if Kit.tool == "hands":
 		w._noise(i.at, "clunk")
@@ -202,12 +199,45 @@ static func _scoop(w: WaterTrade) -> void:
 ## The lid beside its box, and the box open: sand to the top, or the dark with the nut at the bottom.
 static func _uncover(w: WaterTrade) -> void:
 	var i: Dictionary = w.active.info
-	for k: String in ["hole", "off"]:
+	_covered(w)
+	_disc(w, "hole", i.at + Vector3(0, 0.024, 0), 0.105, 0.006, Color(0.012, 0.012, 0.012) if i.step.has("sand") else Color(0.62, 0.47, 0.27))
+	# The cast collar of the box, and the sand that was in it in a heap beside it.
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.10
+	t.outer_radius = 0.165
+	t.rings = 24
+	t.ring_segments = 8
+	ring.mesh = t
+	ring.material_override = _paint(Color(0.16, 0.155, 0.15))
+	w._stand("ring", ring, i.at + Vector3(0, 0.014, 0))
+	if i.step.has("sand"):
+		var heap := MeshInstance3D.new()
+		var c := CylinderMesh.new()
+		c.top_radius = 0.02
+		c.bottom_radius = 0.2
+		c.height = 0.09
+		c.radial_segments = 14
+		heap.mesh = c
+		heap.material_override = _paint(Color(0.62, 0.47, 0.27))
+		w._stand("heap", heap, i.at + Vector3(-0.42, 0.05, 0.1))
+	# The lid lies beside it, blue for drinking water, with its raised rim and the bar to lift it by.
+	var lid: Vector3 = i.at + Vector3(0.40, 0.02, 0.12)
+	_disc(w, "off", lid, 0.15, 0.035, Color(0.10, 0.30, 0.62))
+	_disc(w, "off_in", lid + Vector3(0, 0.016, 0), 0.118, 0.006, Color(0.06, 0.19, 0.42))
+	var bar := MeshInstance3D.new()
+	var x := BoxMesh.new()
+	x.size = Vector3(0.17, 0.014, 0.03)
+	bar.mesh = x
+	bar.material_override = _paint(Color(0.55, 0.57, 0.60))
+	w._stand("off_bar", bar, lid + Vector3(0, 0.024, 0))
+
+
+static func _covered(w: WaterTrade) -> void:
+	for k: String in ["hole", "off", "off_in", "off_bar", "ring", "heap"]:
 		if w.things.has(k):
 			w.things[k].queue_free()
 			w.things.erase(k)
-	_disc(w, "hole", i.at + Vector3(0, 0.024, 0), 0.082, 0.004, Color(0.012, 0.012, 0.012) if i.step.has("sand") else Color(0.42, 0.33, 0.22))
-	_disc(w, "off", i.at + Vector3(0.32, 0.03, 0.12), 0.08, 0.03, Color(0.07, 0.14, 0.24))
 
 
 static func _disc(w: WaterTrade, name_: String, at: Vector3, r: float, h: float, c: Color) -> void:
@@ -357,7 +387,14 @@ static func _draw_box(w: WaterTrade) -> void:
 		else:
 			put.call("l", Vector3(0.52, 0.025, 0.36), Vector3(0, 0.032, 0), Basis.IDENTITY, lid)
 		return
-	put.call("l", Vector3(0.52, 0.025, 0.36), Vector3(0.1, 0.03, 0.52), Basis(Vector3.UP, 0.3), lid)
+	# Flat on the ground beside it, upside up, with the hole for the hook and the ribs that say it is a lid.
+	var by: float = w.game.main.world.ground(i.at + b * Vector3(0.1, 0, 0.52), i.at.y, i.at.y + 0.6) - i.at.y
+	var turn := Basis(Vector3.UP, 0.3)
+	put.call("l", Vector3(0.52, 0.025, 0.36), Vector3(0.1, by + 0.012, 0.52), turn, lid)
+	var rib := _paint(Color(0.24, 0.30, 0.25))
+	for x: float in [-0.19, -0.095, 0.095, 0.19]:
+		put.call("r%d" % roundi(x * 100.0), Vector3(0.02, 0.006, 0.30), Vector3(0.1, by + 0.027, 0.52) + turn * Vector3(x, 0, 0), turn, rib)
+	put.call("h", Vector3(0.07, 0.004, 0.03), Vector3(0.1, by + 0.026, 0.52) + turn * Vector3(0, 0, -0.12), turn, _paint(Color(0.01, 0.01, 0.01)))
 	var m := MeshInstance3D.new()
 	var pl := PlaneMesh.new()
 	pl.size = Vector2(0.52, 0.36)

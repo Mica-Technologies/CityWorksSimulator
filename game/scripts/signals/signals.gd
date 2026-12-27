@@ -218,9 +218,23 @@ func refresh(all := false) -> void:
 			views[s.id].set_down()
 
 
-## Draws a site again after something on it has been changed.
+var _anew := {}                          # sites to draw again when this frame is done
+
+
+## Draws a site again after something on it has been changed: once, however much was changed in this frame. The old one is
+## gone only at the end of the frame, and hundreds of them at a time are more bodies than the physics has room for.
 func rebuild(s: SignalSite) -> void:
-	if views.has(s.id):
+	if _anew.is_empty():
+		_rebuild.call_deferred()
+	_anew[s.id] = s
+
+
+func _rebuild() -> void:
+	var l := _anew.values()
+	_anew.clear()
+	for s: SignalSite in l:
+		if not views.has(s.id):
+			continue
 		views[s.id].queue_free()
 		var v := SiteView.new(s)
 		add_child(v)

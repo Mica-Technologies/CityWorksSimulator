@@ -76,7 +76,9 @@ them over the streets, about that many metres from each other, and the build sto
 `power: { high: { kv: 69 } }` brings the power to the substations on a line of its own (`tools/world/highline.mjs`): from the
 edge of the map to the nearest, and from each to the next, along the big streets. Where a street has wooden poles, taller
 ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart. The
-build prints the poles and the longest span. Nobody works on it, and a pole that carries it is never the one that burns or gets hit.
+build prints the poles and the longest span. A wooden pole that carries it is never the one that burns or gets hit. One more
+kind of power job, a string of insulators that was shot at, happens on the steel ones (`game/scripts/power/high_line.gd`), so
+a map whose high line has only wooden poles doesn't get it.
 
 `power: { underground: ['suburb'], volts: 7200 }` buries the lines of the streets in those districts
 (`tools/world/ugrid.mjs`). `overhead`, a list of street names, keeps the older ones among them on poles. Each such street gets loops of four to seven green cabinets behind the sidewalk, about 60 m
@@ -110,7 +112,8 @@ The phone carrier hangs its antennas on the water tower. Beside a tank, `tools/w
 for them, so the map has nothing to add; it needs a free lot of about 20 m within 700 m of the tank.
 
 `water: { reclaimed: ['Harrow Street'] }` lays a purple main under those streets (`tools/world/purple.mjs`): on the other
-side from the drinking water and at least 10 ft from it, with purple valve boxes. Streets too narrow for that are left out,
+side from the drinking water and at least 10 ft from it, with purple valve boxes. Purple stands for reclaimed water
+and blue for drinking water, on the lids, the signs and in the words of the job. Streets too narrow for that are left out,
 and the build says how many. Along each stands a strip of planting with a sign, where the sprinklers have the one kind of
 water and a drinking fountain the other. The crew's check that the two don't meet is in `game/scripts/water/purple_pipe.gd`.
 

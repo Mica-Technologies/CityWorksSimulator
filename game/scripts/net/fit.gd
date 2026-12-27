@@ -327,6 +327,7 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 		"power.sub": return grid.subs.size()
 		"power.tie": return grid.ties.size()
 		"power.loop": return grid.loops.size()
+		"power.high": return grid.high.get("at", []).size() / 6
 		"power.bad": return int(grid.loops[j.loop].open) if _nth(j.get("loop"), grid.loops.size()) else 0
 		"water.pipe": return water.pipes.size()
 		"water.hyd": return water.hydrants.size()
@@ -372,6 +373,8 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 				return _no("\"%s\" of a job is %s" % [k, _brief(v)])
 	match trade:
 		"power":
+			if j.get("kind") == "high_line" and not (j.has("high") and HighLine.steel(g.power.grid(), int(j.high))):
+				return _no("Fit._in_city: work on the high line without its steel pole")
 			# The cable that comes to a cabinet has one before it, but for the first.
 			return not PowerLoops.KINDS.has(j.get("kind")) or j.has("loop") and num(j.get("bad"), 0 if j.kind == "pad_tx" else 1) and (j.kind != "car_pad" or int(j.bad) < int(g.power.grid().loops[int(j.loop)].open) - 1) or _no("Fit._in_city: a job on a buried loop without its cabinet")
 		"bus":
