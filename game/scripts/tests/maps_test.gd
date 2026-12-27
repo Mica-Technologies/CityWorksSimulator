@@ -263,7 +263,7 @@ func _colors() -> void:
 const TRAVELS := ["map", "maps", "money", "done", "stars", "stock", "bag", "hands", "shop"]
 const TRAVELS_SHOP := ["now", "standing", "orders", "on_call", "today", "week", "last", "record", "night", "turned_in", "shelf",
 	"towed", "released", "helped", "zones", "flagged", "holes", "painted", "signs", "trips", "carried", "directed", "scenes", "shift", "shift_day",
-	"miles", "salted", "hopper", "tank", "load", "air", "driving", "trucks", "carts", "tons", "rounds"]
+	"miles", "salted", "hopper", "tank", "load", "air", "driving", "trucks", "carts", "tons", "rounds", "written", "fair"]
 const PLANS := ["map", "maps"]
 
 
