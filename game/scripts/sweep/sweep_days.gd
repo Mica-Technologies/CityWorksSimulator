@@ -185,6 +185,12 @@ static func stayers(g: Game, e: int, side: int) -> PackedFloat32Array:
 	return g.sweep.work.stayed(e, side)
 
 
+## The same for a curb that a sweeper has on its sheet: those are the cars its route goes around. null for any other curb.
+static func left_on_route(g: Game, k: Vector2i) -> Variant:
+	var c: DirtField.Curb = _curbs(g).get(k)
+	return c.stays if c != null and DirtField.KINDS[c.kind].posted else null
+
+
 static func _curbs(g: Game) -> Dictionary:
 	return g.sweep.work.field.curbs if g.sweep.work.field else {}
 

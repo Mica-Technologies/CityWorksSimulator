@@ -133,6 +133,7 @@ jobs.push(['district-world', ['res://scenes/world_test.tscn', '--', '--test', ..
 for (let p = 0; p < 3; p++) jobs.push(['district-walk-' + p, ['--fixed-fps', '30', '--', `--auto=west_${p}`, ...west]]);
 jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
 for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+jobs.push(['sweep_officer', ['--', '--auto=sweep_officer']]);
 jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
 const DRY = path.join(root, '.tmp', 'dry');
@@ -173,6 +174,8 @@ jobs.push(['together-cell', ['--', '--auto=together', '--trade=cell', '--only=ra
 jobs.push(['together-signal', ['--', '--auto=together', '--trade=signal']]);
 // One changes the batteries of a signal's backup, leaves in the middle and comes back. The other stands by and sees each step.
 jobs.push(['district-together', ['--', '--auto=together', '--trade=signal', '--host=road', '--only=bbs', '--every=1', '--leave=8', ...west]]);
+// One sweeps, and the other goes ahead as the parking officer.
+jobs.push(['together-officer', ['--', '--auto=together', '--trade=sweep', '--only=route', '--host=parking', '--seed=2']]);
 jobs.push(['together-late', ['--', '--auto=together', '--trade=water', '--late=8']]);
 jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
 // A trip round a closed street, the longest there is: a slow computer needs more than the usual time for it.
