@@ -18,6 +18,20 @@ What has landed since the second pre-release.
 - **Timing studies:** drive the street before you retime it and your later run is told beside it, minutes and stops. If a run
   doesn't count, it says why
 - HELP on the signal monitor also lists the last faults it stored
+- You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
+  hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
+- The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
+  don't need
+- The map can be worked from the keyboard: arrows to move, plus and minus to zoom, Enter to pick a signal
+
+### Better
+
+- With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
+  top of each other
+- The end-of-call report and the Play together page scroll when they don't fit on the screen
+- The pause page says when your career was last saved. If saving fails when you quit, the game stays open and tells you, and a host
+  is asked first when leaving would close the company for others
+- Your own call has a white ring round it on the map, and signals hit by a storm have a letter, so color isn't all there is to go by
 
 ### Fixed
 
@@ -32,6 +46,8 @@ What has landed since the second pre-release.
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+- In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
+- After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
 
 ### Easier to follow
 

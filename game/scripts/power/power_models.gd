@@ -252,8 +252,10 @@ static func light_cabinet(k: Dictionary, open: bool) -> void:
 
 
 ## The doors of a green cabinet, open, with the elbows on their bushings. `off` elbows stand parked beside.
-static func pad_open(k: Dictionary, three: bool) -> void:
+## `lines_left`: the high side is on the left as one stands before it, and the house side on the right.
+static func pad_open(k: Dictionary, three: bool, lines_left := false) -> void:
 	var w := 0.88 if three else 0.44
+	var sg := -1.0 if lines_left else 1.0
 	var h := 1.2 if three else 0.72
 	var z := -0.80 if three else -0.40
 	for s: float in [-1.0, 1.0]:
@@ -261,8 +263,8 @@ static func pad_open(k: Dictionary, three: bool) -> void:
 	_box(k, "inner", Vector3(0, 0.1 + h / 2.0, z - 0.004), Vector3(w * 0.98, h / 2.0 - 0.01, 0.003))
 	_box(k, "charcoal", Vector3(0, 0.1 + h / 2.0, z - 0.008), Vector3(0.006, h / 2.0 - 0.01, 0.003))
 	for i in 3:
-		_box(k, "copper", Vector3(w * (0.25 + 0.25 * i), 0.1 + h * 0.62, z - 0.03), Vector3(0.035, 0.05, 0.03))
-		Hardware.tube(k, "black", [Vector3(w * (0.25 + 0.25 * i), 0.1 + h * 0.55, z - 0.05), Vector3(w * (0.25 + 0.25 * i), 0.12, z - 0.04)], [0.018, 0.018], 8)
+		_box(k, "copper", Vector3(sg * w * (0.25 + 0.25 * i), 0.1 + h * 0.62, z - 0.03), Vector3(0.035, 0.05, 0.03))
+		Hardware.tube(k, "black", [Vector3(sg * w * (0.25 + 0.25 * i), 0.1 + h * 0.55, z - 0.05), Vector3(sg * w * (0.25 + 0.25 * i), 0.12, z - 0.04)], [0.018, 0.018], 8)
 
 
 static func elbow(k: Dictionary, on: bool, down: float) -> void:

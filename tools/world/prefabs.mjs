@@ -2,7 +2,7 @@
 // Each is modelled about its foot with its front to -Z. A colour of null takes the instance's own.
 import { Kit } from './mesh.mjs';
 import { rng } from './util.mjs';
-import { LINE } from './line_prefabs.mjs';
+import { LINE, BURIED, HIGH_LINE } from './line_prefabs.mjs';
 
 const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
@@ -200,6 +200,75 @@ function stopSign(k, R, up) {
 	for (let i = 0; i < n; i++) s.tri(m, ring[i], ring[(i + 1) % n]);
 	k.tube([[0, up, -0.008], [0, up, 0.0]], R * 0.98, [0.45, 0.46, 0.46], 0.5, 8);
 }
+/** Water stands right up to the outlets, and each has a valve of its own on the far side of the barrel. */
+function wetHydrant(k) {
+	const c = [0.78, 0.58, 0.05], cap = [0.75, 0.74, 0.7], stem = [0.35, 0.33, 0.3];
+	// The flange with the bolts that are made to break, the barrel, and a low round top with nothing to turn on it.
+	k.tube([[0, 0, 0], [0, 0.05, 0]], 0.17, stem, 0.6, 12);
+	for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; k.tube([[Math.cos(a) * 0.145, 0.05, Math.sin(a) * 0.145], [Math.cos(a) * 0.145, 0.085, Math.sin(a) * 0.145]], 0.016, GALV, 0.4, 6); }
+	k.tube([[0, 0.05, 0], [0, 0.09, 0], [0, 0.10, 0], [0, 0.72, 0], [0, 0.79, 0], [0, 0.82, 0]], [0.16, 0.16, 0.105, 0.105, 0.085, 0.03], c, 0.5, 14);
+	// A 4 inch outlet toward the street and a 2 1/2 inch one above it, each with its stem behind.
+	for (const [y, r] of [[0.42, 0.072], [0.62, 0.05]]) {
+		k.tube([[0, y, 0], [0, y, -0.17]], r, c, 0.5, 12);
+		k.tube([[0, y, -0.17], [0, y, -0.225]], r * 1.12, cap, 0.5, 12);
+		k.tube([[0, y, 0], [0, y, 0.15]], r * 0.8, c, 0.5, 10);
+		k.b(-0.017, y - 0.017, 0.15, 0.017, y + 0.017, 0.20, stem, 0.5);
+	}
+}
+/** A wide steel tank on the ground, 22 m across, with a ladder in its cage and a vent on top. */
+function waterTank(k) {
+	const c = [0.62, 0.52, 0.39], rim = [0.5, 0.42, 0.31];
+	k.tube([[0, -1.2, 0], [0, 0.15, 0]], 11.5, CONC, 0.9, 40);
+	k.tube([[0, 0.15, 0], [0, 9.6, 0]], 11, c, 0.55, 40);
+	k.tube([[0, 9.6, 0], [0, 9.8, 0], [0, 11.2, 0]], [11.1, 11.1, 0.4], c, 0.6, 40);
+	for (const y of [2.5, 4.9, 7.3]) k.tube([[0, y, 0], [0, y + 0.05, 0]], 11.03, rim, 0.6, 40);
+	k.tube([[0, 11.1, 0], [0, 11.7, 0], [0, 11.75, 0]], [0.35, 0.35, 0.6], rim, 0.5, 12);
+	for (const x of [-0.22, 0.22]) k.tube([[x, 0.4, -11.2], [x, 10.6, -11.2]], 0.025, GALV, 0.4, 5);
+	for (let y = 0.6; y < 10.4; y += 0.6) k.b(-0.22, y, -11.22, 0.22, y + 0.03, -11.18, GALV, 0.4, '');
+	// The way in, and the pipe that fills it.
+	k.tube([[2.6, 1.1, -10.9], [2.6, 1.1, -11.25]], 0.42, rim, 0.5, 16);
+	k.tube([[-2.6, -0.2, -12.3], [-2.6, 0.9, -12.3], [-2.6, 1.1, -12.1], [-2.6, 1.1, -10.9]], 0.2, [0.13, 0.27, 0.45], 0.5, 10);
+}
+/** The lid of a valve vault: a slab with two steel leaves, and the pipe it breathes through. */
+function prvVault(k) {
+	k.b(-1.3, -0.3, -1.0, 1.3, 0.06, 1.0, CONC, 0.9);
+	for (const s of [-1, 1]) { k.b(Math.min(s * 0.02, s * 0.86), 0.06, -0.58, Math.max(s * 0.02, s * 0.86), 0.075, 0.58, [0.42, 0.43, 0.43], 0.5); k.b(s * 0.3 - 0.06, 0.075, -0.5, s * 0.3 + 0.06, 0.085, -0.47, [0.2, 0.2, 0.2], 0.5); }
+	k.tube([[1.12, 0.05, 0.8], [1.12, 0.95, 0.8], [1.12, 1.08, 0.72], [1.12, 1.08, 0.58], [1.12, 0.98, 0.5]], 0.055, [0.13, 0.27, 0.45], 0.5, 10);
+}
+/** Pumps that lift water to a higher zone: a low steel housing with louvers and its panel, and the pipe going in and out. */
+function pumpStation(k) {
+	const c = [0.52, 0.47, 0.38], dark = [0.3, 0.27, 0.22], blue = [0.13, 0.27, 0.45];
+	k.b(-2.2, -0.3, -1.0, 2.2, 0.08, 1.0, CONC, 0.9);
+	k.b(-1.5, 0.08, -0.65, 1.5, 1.62, 0.65, c, 0.55); k.b(-1.58, 1.62, -0.73, 1.58, 1.7, 0.73, dark, 0.6);
+	for (const x of [-1.05, 0.15]) for (let y = 0.45; y < 1.4; y += 0.12) k.b(x, y, -0.668, x + 0.85, y + 0.05, -0.65, dark, 0.6);
+	k.b(-0.02, 0.12, -0.66, 0.02, 1.58, -0.65, dark, 0.6); k.b(0.06, 0.8, -0.69, 0.1, 1.0, -0.65, GALV, 0.4);
+	// The panel at one end, with a lamp that says they run.
+	k.b(1.5, 0.45, -0.42, 1.78, 1.5, 0.42, [0.55, 0.56, 0.56], 0.45); k.tube([[1.64, 1.5, 0], [1.64, 1.6, 0]], 0.04, [0.1, 0.45, 0.15], 0.4, 8);
+	for (const x of [-1.85, 1.98]) k.tube([[x, -0.2, 0.35], [x, 0.42, 0.35], [x + (x < 0 ? 0.12 : -0.12), 0.55, 0.35], [x < 0 ? -1.5 : 1.5, 0.55, 0.35]], 0.12, blue, 0.5, 10);
+}
+const PURPLE = [0.27, 0.10, 0.36];
+function purpleBox(k) {
+	k.b(-0.13, -0.05, -0.13, 0.13, 0.014, 0.13, PURPLE, 0.6);
+	k.b(-0.05, 0.014, -0.008, 0.05, 0.024, 0.008, [0.12, 0.05, 0.16], 0.6, '');
+}
+/** Planting with both kinds of water: purple boxes, a sign, a plain lid, a blue box and a drinking fountain, left to right. */
+function purpleStrip(k) {
+	const lid = (x, c) => { k.b(x - 0.21, -0.1, -0.16, x + 0.21, 0.025, 0.16, c, 0.6); k.b(x - 0.05, 0.025, -0.12, x + 0.05, 0.033, -0.09, [0.05, 0.05, 0.05], 0.6); };
+	k.b(-2.1, -0.2, -0.32, 2.1, 0.012, 1.0, [0.52, 0.43, 0.32], 1);
+	lid(-1.5, PURPLE); lid(-0.75, PURPLE); lid(0.35, [0.13, 0.2, 0.13]); lid(0.95, [0.07, 0.16, 0.34]);
+	// The sign: a glass with a bar across it, white on purple.
+	k.b(-0.22, -0.3, 0.35, -0.18, 1.5, 0.39, GALV, 0.5);
+	k.b(-0.38, 1.02, 0.325, -0.02, 1.5, 0.35, PURPLE, 0.5);
+	const W = [0.8, 0.8, 0.8];
+	k.b(-0.28, 1.16, 0.319, -0.12, 1.18, 0.326, W, 0.5); k.b(-0.29, 1.16, 0.319, -0.27, 1.38, 0.326, W, 0.5); k.b(-0.13, 1.16, 0.319, -0.11, 1.38, 0.326, W, 0.5);
+	k.tube([[-0.34, 1.12, 0.316], [-0.06, 1.44, 0.316]], 0.012, [0.7, 0.05, 0.04], 0.5, 5);
+	// The fountain.
+	k.tube([[1.6, 0, 0], [1.6, 0.78, 0]], 0.13, [0.5, 0.49, 0.47], 0.8, 14);
+	k.tube([[1.6, 0.74, 0], [1.6, 0.8, 0], [1.6, 0.9, 0], [1.6, 0.87, 0]], [0.14, 0.2, 0.23, 0.1], [0.6, 0.61, 0.62], 0.3, 16);
+	k.tube([[1.6, 0.86, 0.12], [1.6, 0.95, 0.12], [1.6, 0.97, 0.08]], 0.014, GALV, 0.3, 6);
+	// Plants that need little.
+	for (const [x, z, r] of [[-1.7, 0.7, 0.24], [-1.1, 0.62, 0.17], [-0.55, 0.78, 0.2], [0.3, 0.7, 0.26], [0.9, 0.8, 0.18]]) k.tube([[x, 0, z], [x, r * 0.5, z], [x, r * 1.2, z], [x, r * 1.6, z]], [r * 0.5, r, r * 0.8, r * 0.1], [0.2, 0.25, 0.15], 1, 9);
+}
 const G = {
 	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
 	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
@@ -258,11 +327,21 @@ class Rough extends Kit {
 		super.tube(keep.map((i) => pts[i]), keep.map((i) => line && end > 2 ? mean : r[i]), c, rough, most > 0.2 ? 6 : 4, most > 0.1, mat);
 	}
 }
-Object.assign(G, Object.fromEntries(['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm'].map((k) => [`${k}~far`, (kit) => { const t = new Rough(); LINE[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }])));
+const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, (kit) => { const t = new Rough(); from[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
+Object.assign(G, rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']));
 
-export function prefabs() {
+/** What only some maps have, by their settings. A wet-barrel hydrant goes by the name of the other kind: a map has one or the other. */
+const only = (MAP) => ({
+	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
+	...(MAP?.power?.underground ? BURIED : {}),
+	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, Object.keys(HIGH_LINE)) } : {}),
+	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault, pump_station: pumpStation } : {}),
+	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
+});
+
+export function prefabs(MAP) {
 	const out = {};
-	for (const [name, f] of Object.entries(G)) { const k = new P(); f(k); out[name] = k.s; }
+	for (const [name, f] of Object.entries({ ...G, ...only(MAP) })) { const k = new P(); f(k); out[name] = k.s; }
 	return out;
 }
 /** Footprints of the houses, for placing them: half width and half depth in metres, and centre shift. */
