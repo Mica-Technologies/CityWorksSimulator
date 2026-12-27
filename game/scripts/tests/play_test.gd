@@ -611,6 +611,36 @@ func _west_look() -> void:
 	await WestLook.new(self).run()
 
 
+## The railroad lesson, started as a player starts it. On the way ENTER is pressed on something else of the PREEMPT page: a test
+## call for a fire engine that stays on, or the RAIL TEST before there is anything to test. It is asked for once afterwards.
+func _walk_rail() -> void:
+	if not game.signals.sites.any(func(q: SignalSite) -> bool: return Jobs.suits("rail_stuck", q)):
+		print("no railroad crossing on this map")
+		return
+	for field: String in ["", "PH", "RAIL TEST"]:
+		await game.lesson("preempt")
+		ok(not game.jobs.active.is_empty() and game.jobs.active.kind == "rail_stuck" and game.jobs.practice, "the railroad lesson is on")
+		var s: SignalSite = game.jobs.active.site
+		var state := {"pressed": false, "asked": 0, "test": 0.0}
+		between = func(step: String) -> bool:
+			if field != "" and not state.pressed and step == "INPUT says TRAIN.":
+				state.pressed = true
+				var pan: FrontPanel = game.signals.cabs[s.id].panel
+				pan.cursor = pan._f.find_custom(func(f: Dictionary) -> bool: return f.name.begins_with(field))
+				pan.key("ENTER")
+				ok(s.ctl.preempt > 0 if field == "PH" else s.ctl.rail_test > 0.0, "%s: the key starts it" % field)
+			if s.ctl.rail_test > 0.0 and state.test <= 0.0 and game.jobs.mended(game.jobs.active):
+				state.asked += 1
+			state.test = s.ctl.rail_test
+			return false
+		await _follow("rail_stuck", "")
+		between = Callable()
+		ok(state.pressed or field == "", "%s was pressed on the way" % field)
+		ok(state.asked == 1, "%s: one rail test after the repair is enough: %d" % [field, state.asked])
+		s.ctl.preempt = 0
+		s.ctl.rail_test = 0.0
+
+
 ## What somebody changed in the controller on the way is put back by the walk-through as well, before it lets the call go.
 func _walk_left() -> void:
 	var marked := [false]
@@ -1385,6 +1415,89 @@ func _pole() -> void:
 	await shut(s)
 	game.truck.set_cones(false)
 	await finish("pole")
+
+
+## The truck stands too far off, and the key held at the foundation brings it, as the words there say. Only a second hold sets
+## the pole.
+func _pole_far() -> void:
+	for kind: String in ["bucket", "crew"]:
+		var s := await call_out("pole")
+		var pi: int = game.jobs.active.info.pole
+		await frames(5)
+		s.cab.breaker.signal = false
+		s.cut_loose(pi)
+		s.fallen[pi].stage = 2
+		GameState.remake.emit(s)
+		await frames(5)
+		var at: Vector3 = game.signals.views[s.id].poles[pi].global_position
+		if kind == "crew":
+			game.truck.be_pickup()
+		# Farther than 60 m, or the truck still counts as at hand for somebody who rode here.
+		for d: Vector3 in [Vector3(80, 0, 0), Vector3(-80, 0, 0), Vector3(0, 0, 80), Vector3(0, 0, -80), Vector3(100, 0, 0), Vector3(-100, 0, 0)]:
+			var a := game.kerbside(at + d)
+			game.truck.put(a[0], a[1])
+			if a[0].distance_to(at) > 66.0:
+				break
+		game.truck.set_cones(true)
+		await frames(5)
+		ok(not game.truck.can_reach(at), "%s: the truck stands too far off" % kind)
+		var u := await _to_stump(s, pi)
+		var says := Usable.say(u.second_hint)
+		ok(says == ("Bring the truck closer" if kind == "bucket" else "Have the bucket truck brought"), "%s: it says %s" % [kind, says])
+		if kind == "bucket":
+			# Somebody who came by bicycle has no truck here to move, and nothing offers it.
+			var stood := p.global_position
+			game.bikes.leave_at(stood + Vector3(1.5, 0, 1.5), Vector3.FORWARD)
+			ok(game.bikes.by_bike() and Usable.say(u.second_hint) == "", "by bicycle nothing promises the truck: %s" % Usable.say(u.second_hint))
+			await _hold_work(u)
+			ok(not game.truck.can_reach(at) and p.global_position.distance_to(stood) < 1.0, "nor does it come")
+			game.bikes.bike.stow()
+			u = await _to_stump(s, pi)
+		await _hold_work(u)
+		ok(game.truck.can_reach(at), "%s: held, and the truck is there, %.1f m away" % [kind, game.truck.global_position.distance_to(at)])
+		ok(s.fallen.has(pi), "%s: the pole is not up yet" % kind)
+		ok(not game.truck.cones and not p.frozen and p.truck == null, "%s: cones in the truck, and on foot beside it" % kind)
+		u = await _to_stump(s, pi)
+		ok(Usable.say(u.second_hint) == "Set the new pole with the boom", "%s: now it says: %s" % [kind, Usable.say(u.second_hint)])
+		await _hold_work(u)
+		ok(s.fallen.is_empty(), "%s: the second hold sets the pole" % kind)
+		game.jobs.give_up()
+		await frames(5)
+
+
+## Stands at the foundation, wherever there is room, and points at it.
+func _to_stump(s: SignalSite, pi: int) -> Usable:
+	var u: Usable = game.signals.views[s.id].uses["stump:%d" % pi]
+	for i in 12:
+		var q := u.global_position + Vector3(cos(i * TAU / 12.0), 0, sin(i * TAU / 12.0)) * 1.5
+		q.y = game.main.world.ground(q, s.at.y, s.at.y + 3.0) + 0.03
+		p.global_position = q
+		p.velocity = Vector3.ZERO
+		p.low = false
+		await frames(12)
+		var d := u.global_position - p.cam.global_position
+		p.face(atan2(-d.x, -d.z), atan2(d.y, Vector2(d.x, d.z).length()))
+		await frames(4)
+		if p.target == u:
+			return u
+	ok(false, "points at the foundation")
+	return u
+
+
+## Holds the work key as a hand does, a second longer than the thing takes, and waits out a trip that comes of it.
+func _hold_work(u: Usable) -> void:
+	GameState.automated = false
+	Input.action_press("work")
+	var left := int((u.hold + 1.0) * 30.0)
+	while left > 0:
+		left -= 1
+		await get_tree().process_frame
+	while game._moving:
+		await get_tree().process_frame
+	await frames(20)
+	Input.action_release("work")
+	GameState.automated = true
+	await frames(3)
 
 
 func key(k: Key, down := true, up := true) -> void:

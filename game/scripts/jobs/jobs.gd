@@ -741,10 +741,12 @@ func _process(delta: float) -> void:
 				active.info.erase("flash_from")
 			elif s.cab.t - float(active.info.get_or_add("flash_from", s.cab.t)) >= 3.0:
 				active.info.flashed = true
-		# Seen to begin after the repair: a call left over from the fault proves nothing.
-		if s.ctl.pre == 0 and s.ctl.rail_st == Controller.NO_TRAIN:
+		# Seen to begin after the repair: a call left over from the fault proves nothing. A railroad signal is asked about trains
+		# only. A call for a fire engine, or a test call for one that is still on, says nothing about its relay.
+		var trains: bool = active.kind.begins_with("rail")
+		if s.ctl.rail_st == Controller.NO_TRAIN and (trains or s.ctl.pre == 0):
 			active.info.calm = true
-		elif active.info.has("calm"):
+		elif active.info.has("calm") and (trains or s.ctl.rail_st == Controller.NO_TRAIN):
 			active.info.tested = true
 	_ok_t = _ok_t + delta if s.awake and s.cab.healthy() and s.ctl.state == Controller.RUN and not s.ctl.stop_time else 0.0
 
