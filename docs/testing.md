@@ -145,7 +145,7 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 | What | Command |
 |---|---|
 | The map against the MUTCD, without writing it | `node tools/world/build.mjs merrimack 603 --check` (about half a minute; `--all` lists every place) |
-| Careers of released versions | `godot --headless --path game res://scenes/old_saves_test.tscn -- --test`: every trade's career from each release in `game/scripts/tests/saves` opens, goes on and is saved again with nothing lost. How to add those of the next release is at the top of `old_saves_test.gd` |
+| Careers of released versions | `godot --headless --path game res://scenes/old_saves_test.tscn -- --test`: every trade's career from each release in `game/scripts/tests/saves` opens, goes on and is saved again with nothing lost. How to add those of the next release is at the top of `old_saves_test.gd`. Those in the folder `midjob` were each left in the middle of a job, and `godot --headless --path game --fixed-fps 30 -- --auto=resume --old` takes every job up where it was left (`--only=water+tow`) |
 | What a map may say | `node tools/world/settings_test.mjs`: too few sites or stations, units with no building, a livery nobody wears: the build refuses each and says why |
 | The MUTCD checks themselves | `node tools/world/mutcd_test.mjs`: a good intersection and good streets pass, and each rule broken on purpose is found at its own level |
 
@@ -206,7 +206,6 @@ within some percent of what the renderer counts; `--most=<thousands>` fails a vi
 | `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then. The tool runs its trip round a closed street with `--only=bus-city-detour`, by that whole name only |
 | `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
 | `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
-| `--auto=resume` for a trade whose job starts over after a save | it joins by itself once the trade has a `pack_job`. `--list` names those that are waiting |
 | everything else started with `--auto=` | needs a screen, apart from the few that say otherwise |
 
 ## Good to know

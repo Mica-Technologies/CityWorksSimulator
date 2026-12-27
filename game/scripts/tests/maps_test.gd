@@ -188,9 +188,10 @@ func _listed(names: Dictionary, here: Array, travels: Array, list: String) -> vo
 		ok((k in here) != (k in travels), "%s saves \"%s\". If it is about a place it belongs in Keeper.%s, and if not in this test's list of what travels" % [names[k].get_file(), k, list])
 
 
-## The names a function puts into what it saves: "name": or out.name =
+## The names a function puts into what it saves: "name": or out.name =. What is packed under one of them goes where that goes.
 func _names(text: String, what: String) -> Array:
 	var body := text.get_slice("func %s(" % what, 1).get_slice("\nfunc ", 0).get_slice("\nstatic func ", 0)
+	body = RegEx.create_from_string("from_native\\(\\{.*\\}\\)").sub(body, "", true)
 	var r := RegEx.create_from_string("\"(\\w+)\": |\\b(?:out|d)\\.(\\w+) = ")
 	return r.search_all(body).map(func(m: RegExMatch) -> String: return m.get_string(1) + m.get_string(2))
 
@@ -333,7 +334,15 @@ func _there_and_back() -> void:
 	ok(game.snow != null and game.snow.is_inside_tree(), "a trade it lacks is still there for the others to call on")
 	ok(game.radio.world.ready_ == false and not Maps.offers("radio"), "with no radio sites the radio trade is not offered")
 	ok(_warmest() > 95.0, "it is hot there: %.0f" % _warmest())
+	var told := []
+	var hear := func(what: String, _how: String) -> void: told.append(what)
+	GameState.toast.connect(hear)
 	await _carry_on("signal")
+	GameState.toast.disconnect(hear)
+	ok(Keeper.CHANGED not in told, "nobody is told that a city has changed when they only went to another: %s" % [told])
+	var old := {"city": "somewhere 1 2 3", "calls": [{"all": 5}]}
+	ok(game.keeper._rebuilt(old) and not game.keeper._rebuilt({"city": game.keeper.city(), "calls": [{"all": 5}]}) and not game.keeper._rebuilt({"city": "somewhere 1 2 3"}), "one that was built anew is another matter, if there were calls in it")
+	ok(not game.keeper._rebuilt(Keeper.turn(old.merged({"map": "somewhere"}), OTHER)), "and calls on another map are not lost")
 	jobs = game.jobs
 	ok(jobs.money == 4321.0 and jobs.done_count == 12, "the career goes along")
 	ok(jobs.active.is_empty() and jobs.open.all(func(j: Dictionary) -> bool: return j.site in game.signals.sites) and not jobs.open.is_empty(), "with calls of this town")

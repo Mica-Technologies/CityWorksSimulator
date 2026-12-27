@@ -148,9 +148,20 @@ func _open(release: String, trade: String) -> void:
 		ok(game.signals.sites[5].leds.has(0) and game.signals.sites[5].filed.has(2), who + ": the light is an LED, and the plans that were filed are in use")
 
 
+## The engine writes a dictionary as one row of keys and values. A key that is new may stand anywhere in it.
+func _pairs(row: Array) -> Dictionary:
+	var out := {}
+	for i in range(0, row.size(), 2):
+		out[str(row[i]).trim_prefix("sn:").trim_prefix("s:")] = row[i + 1]
+	return out
+
+
 ## Everything in `was` is in `now`. There may be more.
 func _same(at: String, was: Variant, now: Variant, near: float) -> void:
 	if was is Dictionary and now is Dictionary:
+		if was.get("type", "") == "Dictionary" and now.get("type", "") == "Dictionary":
+			was = _pairs(was.args)
+			now = _pairs(now.args)
 		for k: String in was:
 			if not now.has(k):
 				ok(false, "%s: %s is lost: %s" % [at, k, str(was[k]).left(200)])

@@ -350,6 +350,9 @@ func _fire() -> void:
 		_add("gate", k.gate > 0.88, ["key", "gate", 1], "Raise the tailgate.")
 		_add("eject", false, ["key", "eject", 1], "Push the load out.")
 		return
+	if k.kg >= Sanitation.EMPTY:
+		_add("in", t.driver != null, ["use"], "Get in.", "", "", _at(Vector3(float(TrashModels.places(t.p).side) * 1.4, 1.5, -float(t.p.l) + 1.2)))
+		_pump(true)
 	_add("rest", k.kg < Sanitation.EMPTY, ["key", "eject", 1], "Push the rest out.", "Whatever stays in the body keeps burning in there.")
 	_add("call", i.has("called"), ["report"], "Call 911 from the Jobs page.")
 	_add("away", t.global_position.distance_to(i.dump) > 16.0, ["drive_on", "{forward}, and slowly: the tailgate is up"], "Pull the truck well away from the pile.")
