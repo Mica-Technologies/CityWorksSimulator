@@ -54,6 +54,11 @@ var toast_time := 1.0
 var dot := 0                  # the mark in the middle of the view
 var city_db := 0.0
 var hush_behind := false
+var first_told := false         # the first steps have been gone through, or skipped
+var pad_look := 1.0           # how fast the sticks of a controller turn the view
+var pad_dead := 0.18          # how far a stick moves before it counts
+var pad_names := 0            # which names its buttons go by
+var pad_binds := {}           # its buttons the player has changed: button to action
 var binds := {}               # keys the player has changed: action to key
 var trade := "signal"         # the work last chosen: "signal" or "fire"
 var gfx := 0                  # the settings are of this kind; older files knew only a quality
@@ -98,13 +103,14 @@ var night := 0.0              # 0 by day to 1 after dark, kept by the sky
 ## Every setting as it is before anybody changes one.
 var fresh := {}
 
-const KEPT := ["net_name", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
+const KEPT := ["net_name", "voice", "voice_db", "held_devices", "radio", "radio_db", "captions", "hopper_cam", "needs", "fuel", "colours", "ui_scale", "press_once", "toast_time", "dot", "city_db", "hush_behind", "binds", "first_told", "pad_look", "pad_dead", "pad_names", "pad_binds", "trade", "gfx", "quality", "g_shadows", "g_lamp_shadows", "g_ao", "g_bounce", "g_reflections", "g_haze", "g_grass", "g_clouds", "g_detail", "g_eye", "g_bloom", "g_aa", "upscaler", "render_scale", "sharpness", "window_mode", "monitor", "vsync_mode", "fps_cap", "rest_behind", "view_chunks", "overlay", "fov", "brightness", "mouse_sensitivity", "invert_y", "reduce_flashing", "master_db", "alarm_db", "traffic_density", "crashes", "help", "map_id", "walk", "learned"]
 
 
 func _ready() -> void:
 	for k in KEPT:
 		fresh[k] = get(k)
 	fresh.binds = {}
+	fresh.pad_binds = {}
 	_buses()
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)

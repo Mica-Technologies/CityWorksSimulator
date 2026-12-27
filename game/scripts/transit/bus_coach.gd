@@ -112,6 +112,9 @@ func _road() -> void:
 		if not s.kneel_want and line.any(func(r: Passenger) -> bool: return r.need == "kneel" and r.state == Passenger.WAITING):
 			_press("kneel", "kneel", "Lower the front step.", "It saves somebody a high step up.")
 			return
+		if line.any(func(r: Passenger) -> bool: return r.runs):
+			_add("wait", false, ["wait", "Wait"], "Somebody's running for the bus. Give them a moment.", "It costs you a few seconds, and saves them the wait for the next one.")
+			return
 		_add("wait", false, ["wait", "Wait"], "Let everybody on and off.")
 		return
 	var last := i == c.sheet.list.size() - 1
@@ -156,6 +159,8 @@ func _road() -> void:
 	var why := ""
 	if watch_dark():
 		why = "The signal ahead is dark. Stop at the line, then take your turn."
+	elif not at and far < 90.0 and c.may_pass():
+		why = "Nobody's waiting and nobody rang, so you can drive on by."
 	elif not q.is_empty() and q[2] < 260.0:
 		why = "%s on %s next. Signal for it." % [q[0], q[1]]
 	elif far < 90.0:
