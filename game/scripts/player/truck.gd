@@ -20,6 +20,9 @@ var driver: Player = null:
 			cab.seat(v != null)
 		if dials:
 			dials.set_process(v != null)
+		if siren_on:
+			siren_on.max_db = Sounds.SIREN_CAB if v else Sounds.SIREN_NEAR
+var siren_on: AudioStreamPlayer3D = null      # its siren, when it has one: quieter from the driver's seat
 var dials: DashDials = null          # its speedometer and fuel gauge
 var cab: CabKit = null               # its inside, while somebody sits there
 var smooth := Smooth.make(self)       # between the steps of the physics
