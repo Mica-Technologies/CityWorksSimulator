@@ -52,10 +52,7 @@ func build(msg: Dictionary) -> Dictionary:
 		parts.append(time(float(msg.hour) * 60.0))
 	if not parts.all(func(p: String) -> bool: return bank.has(voice, p)):
 		return {}
-	var secs := 0.0
-	for p: String in parts:
-		secs += bank.seconds(voice, p)
-	return {"talkgroup": c, "unit": from, "who": name_of(c, from), "voice": voice, "parts": parts, "text": caption(parts), "seconds": secs}
+	return {"talkgroup": c, "unit": from, "who": name_of(c, from), "voice": voice, "parts": parts, "text": caption(parts), "seconds": bank.lasts(voice, parts)}
 
 
 ## What the desk, or a unit, can say on a talkgroup, for a menu: {kind: {text, needs}}, where needs lists
