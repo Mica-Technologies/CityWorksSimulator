@@ -351,7 +351,7 @@ func _draw_people(delta: float) -> void:
 				wait = 0.25 if to.dot(ahead) < 0.0 else (0.1 if far > 1600.0 else 0.066)
 			n.late += delta
 			if n.late >= wait:
-				n.sync(n.late)
+				n.sync(n.late, eye if far < 9.0 else Vector3.INF)
 				n.late = 0.0
 	if live == _npcs.size():
 		return

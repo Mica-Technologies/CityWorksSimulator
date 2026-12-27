@@ -221,11 +221,11 @@ func _city() -> void:
 	if only.is_empty() or only.has("when"):
 		await _when()
 	# Those with a truck of their own come last: it takes the place of the van, which the metro has standing by.
-	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "metro", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone"]:
+	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "metro", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone", "parking"]:
 		if game.crews.has(id) and (only.is_empty() or only.has(id)):
 			await _trade(game.crews[id])
 	for id: String in game.crews:
-		ok(id in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone", "metro"], "%s is in this test" % id)
+		ok(id in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone", "parking", "metro"], "%s is in this test" % id)
 
 
 func _cost(id: String) -> void:
@@ -382,15 +382,24 @@ func _left_changed(id: int) -> void:
 	s.cab.ls[2].in = false
 	s.ctl.prog.min_green[2] = 23.0
 	s.ctl.detectors[0].delay = 7.0
+	s.ctl.detectors[0].failed = true
 	var d: Variant = JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native(jobs.left()))))
 	ok(d.has(s.id) and str(d).length() < 40000, "signal: one that was changed is")
 	jobs.heal(s)
 	s.ctl.detectors[0].delay = 0.0
+	s.ctl.detectors[0].failed = false
+	var older: Dictionary = d.duplicate(true)
+	for row: Array in older[s.id].loops:
+		row.resize(6)
+	jobs.put_left(older)
+	ok(s.ctl.detectors[0].delay == 7.0 and not s.ctl.detectors[0].failed, "signal: a save that says nothing of detectors marked FAILED opens too")
 	jobs.put_left(d)
+	ok(s.ctl.detectors[0].failed, "signal: a detector marked FAILED is still passed over")
 	ok(s.cab.sw.flash and not s.cab.ls[2].in and s.ctl.prog.min_green[2] == 23.0 and s.ctl.detectors[0].delay == 7.0, "signal: and comes back changed")
 	var n := SignalSite.new(s.d, 0.0)
 	jobs.heal(s)
 	s.ctl.detectors[0].delay = n.ctl.detectors[0].delay
+	s.ctl.detectors[0].failed = false
 	ok(not jobs.left().has(s.id), "signal: put right again, it is forgotten")
 
 

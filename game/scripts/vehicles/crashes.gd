@@ -531,7 +531,18 @@ func _fell(e: Dictionary, body: Node3D, w: Wreck, was: Vector3) -> void:
 
 ## Where it happened.
 func middle(e: Dictionary) -> Vector3:
-	return e.wrecks[0].global_position if not e.wrecks.is_empty() else e.get("at", e.site.at)
+	return nearest(e, e.get("at", e.site.at))
+
+
+## The wreck of a crash that lies nearest to a place, or the scene itself when none is left. One may have ended up far off.
+func nearest(e: Dictionary, to: Vector3) -> Vector3:
+	var out: Vector3 = e.get("at", e.site.at)
+	var near := INF
+	for w: Wreck in e.wrecks:
+		if is_instance_valid(w) and w.global_position.distance_squared_to(to) < near:
+			near = w.global_position.distance_squared_to(to)
+			out = w.global_position
+	return out
 
 
 # ---------------------------------------------------------------- afterwards

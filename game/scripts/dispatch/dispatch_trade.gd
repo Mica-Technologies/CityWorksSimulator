@@ -292,7 +292,7 @@ func _address(p: Premises.Place) -> String:
 func job(trade: String, of: Array, near := Vector3.INF, p: Premises.Place = null) -> Dictionary:
 	if not Maps.offers(trade):
 		return {}
-	var table: Dictionary = Jobs.KINDS if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
+	var table: Dictionary = Jobs.kinds() if trade == "signal" else (FireFaults.KINDS if trade == "fire" else game.crews[trade].kinds())
 	of = of.filter(func(k: String) -> bool: return table.has(k))
 	of.shuffle()
 	for kind: String in of:
@@ -481,7 +481,10 @@ func send(c: Dictionary, type: String, who: Array, prio := 0) -> void:
 		if u.channel == "":
 			_write("City works", "Dispatch", "%s, %s, %s." % [u.name, c.jobs.get(u.kind, {}).get("title", c.title if type == "assist" else Incidents.title(type)).to_lower(), c.place.trim_suffix(".")])
 	# An ambulance is seen in the street too: on its own calls, and wherever somebody is hurt or there is a fire.
-	if type == "fire" or c.facts.has("hurt") or gone.any(func(u: Unit) -> bool: return u.kind == "Medic"):
+	# A player who is the medic has the call from the board already when they are one of those who go.
+	if gone.any(func(u: Unit) -> bool: return u.kind == "Medic" and u.player != 0):
+		pass
+	elif type == "fire" or c.facts.has("hurt") or gone.any(func(u: Unit) -> bool: return u.kind == "Medic"):
 		game.medic.request_ambulance(c.at, "fire" if type == "fire" else "crash")
 	helper.saw("send")
 

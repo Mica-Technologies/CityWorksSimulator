@@ -52,12 +52,14 @@ func _shapes() -> void:
 		"wrecks": [[7, "sedan", 4.7, Color.RED, at]], "train": [0, "freight", 40.0, 1, 77], "site": [3, Party._pack({}), null],
 		"place": ["p1", Party._pack({})], "books": books, "add": ["road", 7, {"money": 10.0, "done_count": 1}], "took": 5,
 		"save": ["road_career.json", "{}"], "task": ["Help", "Elm Street", Vector3.ONE], "desk": ["at", 4, "there"],
-		"facts": Party._pack([]), "scene": Party._pack({"all": []}), "want": ["a"], "way": [[Vector3.ONE, 1.2, true]], "engine": ["to", Vector3.ONE]}
+		"facts": Party._pack([]), "scene": Party._pack({"all": []}), "want": ["a"], "way": [[Vector3.ONE, 1.2, true]], "engine": ["to", Vector3.ONE],
+		"ems": ["call", 7, {"at": Vector3.ONE, "nature": "crash", "place": "Elm Street", "scene": true}]}
 	for k: String in good:
 		ok(Wire.sane(k, good[k]), "a real %s passes" % k)
 		for junk: Variant in [null, 5.5, {}, [], [null], [[]], Vector3.INF]:
 			var nobody: bool = k in ["folk", "wrecks", "way"] and junk is Array and junk.is_empty() or k == "who" and junk is Dictionary or k == "want" and junk is Array
 			ok(nobody or not Wire.sane(k, junk), "%s made of %s is dropped" % [k, junk])
+	ok(Wire.sane("ems", ["off", 7]) and Wire.sane("ems", ["say", 7, "there"]) and not Wire.sane("ems", ["say", 7, "maybe"]) and not Wire.sane("ems", ["call", 7]), "what is said about an ambulance is one of the things there are")
 	ok(Wire.sane("something new", 1), "a kind it does not know is left to its reader")
 	var pose: Array = good.pose.duplicate()
 	pose[0] = Vector3(NAN, 0, 0)

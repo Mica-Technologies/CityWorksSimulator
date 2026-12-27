@@ -14,6 +14,7 @@ import * as bikes from './bikes.mjs';
 import { drawLoops } from './loops.mjs';
 import { findYards, buildGrid, YARD } from './grid.mjs';
 import { buried, layLoops } from './ugrid.mjs';
+import { pavement, solidKind } from './kerbs.mjs';
 import { layHigh, spreadYards } from './highline.mjs';
 import { buildWater } from './water.mjs';
 import { layPurple } from './purple.mjs';
@@ -21,7 +22,7 @@ import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, r
 import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, P as Shape } from './prefabs.mjs';
 import { styleOf, strays } from './styles.mjs';
-import { outOf, writeSettings } from './settings.mjs';
+import { EQUIPMENT, outOf, writeSettings } from './settings.mjs';
 import { survey, writeRadio } from './radio_map.mjs';
 import { writeCell } from './cell_map.mjs';
 import { planMetro } from './metro.mjs';
@@ -29,8 +30,9 @@ import * as buses from './transit.mjs';
 import { Spill } from './spill.mjs';
 import { writeRegions } from './regions.mjs';
 import * as signing from './signs.mjs';
+import * as parking from './parking.mjs';
 import { line } from './line.mjs';
-import { drawMedians } from './medians.mjs';
+import { drawMedians, across } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
 import { planWaters } from './channels.mjs';
 import { backLot, LANE } from './backlots.mjs';
@@ -273,7 +275,10 @@ const chunkAt = (p) => {
 for (let j = 0; j < NC; j++) for (let i = 0; i < NC; i++) chunkAt([i * CHUNK - HALF + 1, j * CHUNK - HALF + 1]);
 const solid = (c, a, b, d) => c.faces.push(...a, ...b, ...d);
 /** An instance facing along `front` (its -Z). */
+/** What stands somewhere for good, for the check against the kerb lines. */
+const stood = [];
 const put = (name, p, y, front, scale = 1, color = [1, 1, 1], alpha = 1) => {
+	if (solidKind(name)) stood.push([name, p]);
 	const c = chunkAt(p), [fx, fz2] = front, s = Array.isArray(scale) ? scale : [scale, scale, scale];
 	// Columns: x = right of the front, y up, z = back.
 	const rx = -fz2, rz = fx;
@@ -386,7 +391,13 @@ if (fs.existsSync(DPW)) {
 	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
 	lot(m, f, 24, 32, true);
 }
-const signals = net.signals.map((n) => designSignal(n, net, roadY, R));
+const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
+// A mast in a median stands on it: that is as high as the higher edge of the road beside it, and a kerb more.
+for (const s of signals) for (const p of s.poles) if (p.median) {
+	const { e, s: at } = p.median;
+	p.p[1] = Math.round((Math.max(...across(e, at).map((o) => onRoad(e, at, o)[1])) + KERB) * 100) / 100;
+	delete p.median;
+}
 bikes.ramps(net, drops);
 {
 	// Every approach is checked against the MUTCD. A broken Standard stops the build.
@@ -399,7 +410,7 @@ bikes.ramps(net, drops);
 	// Before anything is written: the map that is there stays as it was.
 	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
-for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
+for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); if (s.cabinet.service) mark([s.cabinet.service[0], s.cabinet.service[2]], 1.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
 const metro = MAP.metro ? planMetro({ M: MAP.metro, net, roadY, landY, HT, NG, HALF, lot, mark, width, railY, KERB, log }) : null;
 
 const SIDING = LOOK.siding;
@@ -608,7 +619,14 @@ for (const e of net.edges.slice().sort((a, b) => order[a.cls] - order[b.cls])) {
 					}
 					if (!urban) {
 						for (let k = 0; k < 5; k++) { const q = add(add(m, mul(right(f), R.range(-0.85, 0.85) * hw)), mul(f, hd + 0.3)); put('bush', q, roadY(q) - 0.05, [1, 0], R.range(0.6, 1.1), [0.8, 0.9, 0.75]); }
-						if (R() < 0.5) put('mailbox', at(-e.sec.walk - 0.5, hw * 2 + 0.3), roadY(at(0)) + KERB, f);
+						if (R() < 0.5) {
+							// Behind the kerb, also where there is no verge, and round the end of a dead end.
+							// By the street itself, which may have bent by the far end of the house.
+							const ms = clamp(Math.min(s + hw * 2 + 0.3, stop), 0, e.len);
+							let q = e.path.offset(ms, side * (width(e, ms, side) + Math.max(0.35, e.sec.verge - 0.5)));
+							for (const n of [net.nodes[e.a], net.nodes[e.b]]) if (n.ctl === 'bulb' && dist(q, n.p) < 11.8) q = add(n.p, mul(norm(sub(q, n.p)), 11.8));
+							put('mailbox', q, roadY(at(0)) + KERB, f);
+						}
 						for (let k = 0; k < 4; k++) { const q = add(add(m, mul(right(f), R.range(-1.2, 1.2) * hw)), mul(f, -hd - R.range(5, 17))); if (lot(q, f, 1.5, 1.5)) tree(q, trees.wood); }
 						if (R() < 0.6) { const q = add(add(m, mul(right(f), R.range(-1, 1) * hw)), mul(f, hd + R.range(3, 6))); if (lot(q, f, 1.2, 1.2)) tree(q, trees.street); }
 					}
@@ -858,6 +876,8 @@ for (const n of net.nodes) {
 		for (const v of clean.slice(1, -1)) ring.push(V3(v.p, v.y));
 		sides.push([clean, l, m]);
 	});
+	n.ring = ring.map((v) => [v[0], v[2]]);
+	n.kerbs = sides.flatMap(([line]) => line.slice(1).map((v, i) => [line[i].p, v.p]));
 	// Rings shrinking to the middle, so the pavement follows the ground.
 	const S = c.kit.get('asphalt'), cy = legs.reduce((s, l) => s + (l.end === 0 ? l.e.st[0].yc : l.e.st[l.e.st.length - 1].yc), 0) / legs.length;
 	const mid = V3(n.p, n.ctl === 'bulb' ? roadY(n.p) + 0.05 : Math.max(cy * 0.5 + (roadY(n.p) + 0.1) * 0.5, roadY(n.p)));
@@ -960,16 +980,13 @@ for (const e of net.edges) {
 		}
 		if (e.sec.strip === 'angle') anglePark(e, dir, sgn);
 		if (e.sec.strip === 'park') {
-			// Parking bays with parked cars in them.
+			// The stalls and the cars in them come with parking.mjs, once the hydrants stand. The dice fall here as they did
+			// when they were drawn here, or every tree and house after this would move.
 			let a = (e.ends[0].cut || 0) + (e.ends[0].L || 6) + (e.ends[0].T || 0) + 4, b = e.len - (e.ends[1].cut || 0) - (e.ends[1].L || 6) - (e.ends[1].T || 0) - 4;
-			// On a main street of short blocks (`close`) cars stand up to 20 ft from the crosswalk, wherever the curb is not drawn in.
 			if (e.sec.close) [a, b] = e.ends.map((E, i) => { const d = E.os < e.sec.os ? (E.cut || 0) + E.L + E.T + 1 : (E.xw ? E.xw[1] : E.cut || 0) + 6.6; return i ? e.len - d : d; });
 			for (let s = a; s + 6.7 < b; s += 6.7) {
-				if ((e.drives || []).some((d) => (d.side > 0) === (dir === 0) && Math.abs(d.s - s - 3.3) < d.hw + 4)) continue;
-				if (transit?.zone(e, s - 0.5, s + 7.2, dir)) continue;
-				const o = c(s) + e.sec.n * e.sec.w, w = e.bike?.kind === 'protected' ? bikes.PARK : e.sec.os;
-				for (const q of [s, s + 6.7]) band(e, q - 0.05, q + 0.05, sgn > 0 ? o + 0.3 : -o - w + 0.1, sgn > 0 ? o + w - 0.1 : -o - 0.3);
-				if (R() < (e.district === 'downtown' ? 0.62 : 0.35)) { const p = e.path.offset(s + 3.35, sgn * (o + w / 2)); const q = onRoad(e, s + 3.35, sgn * (o + w / 2)), car = 'car_' + R.pick(CARS), paint = R.pick(PAINT); if (!transit?.ahead(e, s - 0.5, s + 7.2, dir)) put(car, p, q[1], mul(e.path.dir(s), sgn), 1, paint); }
+				if ((e.drives || []).some((d) => (d.side > 0) === (dir === 0) && Math.abs(d.s - s - 3.3) < d.hw + 4) || transit?.zone(e, s - 0.5, s + 7.2, dir)) continue;
+				if (R() < (e.district === 'downtown' ? 0.62 : 0.35)) { R(); R(); }
 			}
 		}
 	}
@@ -1129,7 +1146,6 @@ put_by();
 	log(`MUTCD: ${signs.length + hung.length} signs and the lines checked ${JSON.stringify(count)}`);
 	for (const f of found) if (f.level === 'must' || (shown[f.rule] = (shown[f.rule] || 0) + 1) <= 6 || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
 	if (found.some((f) => f.level === 'must')) process.exit(2);
-	if (process.argv.includes('--check')) process.exit();
 }
 const chains = [], lamps = [];
 /** Behind the lots: poles and wires along one side, bins along both. */
@@ -1352,11 +1368,43 @@ const water = buildWater({ net, width, onRoad, roadY, landY, put, lot, clear, ch
 const purple = layPurple({ MAP, net, pipes: water.pipes, width, onRoad, isBridge, spot: byWalk, put, log, solid: (p, y, w, h, f) => chunkAt(p).boxes.push(p[0], y, p[1], w, h, w, Math.atan2(-f[0], -f[1])) });
 if (purple) water.purple = purple;
 
+// ================================================================ parking along the curb
+// Last of all, among everything that stands on the sidewalk by now; its check is the last one before anything is written.
+const UPRIGHT = /^(light_|pole_|tree_|line_|pad_|vault|hydrant|bench|bin|shelter|sign_|mailbox|bike_)/;
+const near2 = (l, p, r) => { for (let i = 0; i < l.length; i += 16) if (Math.hypot(l[i + 3] - p[0], l[i + 11] - p[1]) < r) return true; return false; };
+const stands = (p, r = 0.6) => {
+	for (const c of new Set([[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].map((d) => chunkAt(add(p, d))))) {
+		for (const s of c.sigs || []) if (dist(s, p) < r) return true;
+		for (const k of Object.keys(c.inst)) if (UPRIGHT.test(k) && near2(c.inst[k], p, k.startsWith('tree_') ? Math.max(r, 1.6) : r)) return true;
+	}
+	return false;
+};
+const parkCtx = { net, width, centre, isBridge, transit, water, roadY, KERB, band, put, onRoad, chunkAt, cars: CARS, paint: PAINT, taken: stands, keep: (p) => (chunkAt(p).sigs ||= []).push(p) };
+const curbs = parking.plan(parkCtx), picture = parking.draw(curbs, parking.font());
+{
+	const found = parking.check(curbs), count = {}, shown = {};
+	for (const f of found) count[`${f.level} ${f.rule}`] = (count[`${f.level} ${f.rule}`] || 0) + 1;
+	log(`MUTCD: ${curbs.posts.length} posts with parking signs checked ${JSON.stringify(count)}`);
+	for (const f of found) if ((shown[f.level + f.rule] = (shown[f.level + f.rule] || 0) + 1) <= (f.level === 'must' ? 40 : 6) || process.argv.includes('--all')) console.log('   ', f.level, f.rule, f.text);
+	if (found.some((f) => f.level === 'must')) process.exit(2);
+}
+log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => `${k} ${v}`).join(', '));
+{
+	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
+	const on = pavement(net, medians.islands);
+	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
+	const bad = stood.map(([name, p]) => ({ name, p, ...on(p) })).filter((q) => q.in > 0.02).sort((a, b) => b.in - a.in);
+	log(`kerbs: ${stood.length} things that stand, ${bad.length} of them on the pavement`);
+	for (const q of bad.slice(0, 40)) console.log(`    ${q.name} ${q.in.toFixed(2)} m inside the kerb of ${q.street} at ${q.p.map((v) => v.toFixed(1)).join(', ')}`);
+	if (bad.length) process.exit(2);
+	if (process.argv.includes('--kerbs')) process.exit();
+}
 // Everything that was put up has to be this style's, or belong anywhere.
 const models = new Set();
 for (const c of chunks.values()) for (const k of Object.keys(c.inst)) models.add(k);
 const wrong = strays(LOOK, models, new Set(buildings.map((b) => b.style)), new Set([...Object.keys(prefabs(LOOK.prefabs, MAP)), ...CARS.map((k) => `car_${k}`)]));
 if (wrong.length) throw new Error(`the style ${LOOK.id}: ${wrong.join(', ')}`);
+if (process.argv.includes('--check')) process.exit();
 
 // ================================================================ write it all
 fs.rmSync(OUT, { recursive: true, force: true });
@@ -1404,7 +1452,7 @@ const ahead = (x) => x.signs.map((q) => ({ k: q.code, p: [r2(q.p[0]), r2(q.y), r
 const world = {
 	water, seed, half: HALF, chunk: CHUNK, far: farIndex, prefabs: pf,
 	nodes: net.nodes.map((n) => ({ p: [r2(n.p[0]), r2(roadY(n.p)), r2(n.p[1])], ctl: n.ctl, sig: n.sig ?? -1, d: n.district, legs: n.legs.map((l) => ({ e: l.e.id, end: l.end, stops: !!l.stops, d: l.d.map(r3), cut: r2(l.cut) })) })),
-	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, bike: bikes.tracks(bikeCtx, e), drives: (e.drives || []).filter((d) => !d.ramp).flatMap((d) => [d.side, r2(d.s), r2(d.hw)]), ...(e.sec.median ? { median: r2(e.sec.c * 2), w: e.sec.w } : {}), pts: e.path.stations(0, e.len, 30).flatMap((s) => e.path.at(s).map(r2)) })),
+	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, bike: bikes.tracks(bikeCtx, e), drives: (e.drives || []).filter((d) => !d.ramp).flatMap((d) => [d.side, r2(d.s), r2(d.hw)]), ...(e.sec.median ? { median: r2(e.sec.c * 2), w: e.sec.w } : {}), pts: e.path.trace(30, 0.05).flatMap((p) => p.map(r2)) })),
 	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]), m = x.pts.length - 1, my = net.nodes[x.node].my ?? end; return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: x.pts.flatMap((p, i) => { const t = i / m; return [r2(p[0]), r2(lerp(lerp(end, y1, t), Math.max(my, end, y1), 4 * t * (1 - t) * 0.5)), r2(p[1])]; }) }; }) }; }),
 	signals,
 	premises: premises.map((p) => ({ id: p.id, plan: p.plan, name: p.name, trade: p.trade, address: p.address, origin: p.origin.map(r2), size: p.size, e: p.e.id, s: r2(p.drives[0]?.[0] ?? 0), side: p.side })),
@@ -1426,6 +1474,7 @@ const seen = MAP.radio ? survey(OUT) : null;
 if (seen) writeRadio(OUT, MAP, seen);
 if (seen && MAP.cell) writeCell(OUT, MAP, seen);
 if (transit) buses.write(OUT, transitCtx, transit);
+if (curbs.blocks.length) parking.write(OUT, curbs, picture);
 // The map the phone shows.
 const M = 2048, img = new Uint8Array(M * M * 3), mk = M / (HALF * 2), tint = LOOK.overview;
 for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {

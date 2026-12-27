@@ -446,6 +446,28 @@ func passer_by() -> void:
 			await t.frames(1)
 			blank += int(p.reading == "")
 			off = maxf(off, (p.global_position - at).length())
+	# Drawn as in the game, on a way that leads right through the player: they go round, where nothing stands beside.
+	var near := INF
+	# Room for it on one side or the other, all along the piece of the way that is near the player.
+	var clear_ := [-1.1, 1.1].any(func(x: float) -> bool:
+		return range(-4, 5).all(func(k: int) -> bool:
+			var from := at + side * k * 0.45 + Vector3(0, 0.9, 0)
+			return n.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + to.normalized() * x, 1, [p.get_rid()])).is_empty()))
+	who.merge({"act": Crowd.Act.LEAVING_ALARM, "sitting": false, "ext": "", "spraying": false}, true)
+	who.pos = at + side * 2.4
+	n.global_position = who.pos
+	for i in 110:
+		who.pos = at + side * lerpf(2.4, -2.4, i / 109.0)
+		n.sync(1.0 / 30.0, p.cam.global_position)
+		near = minf(near, ((n.global_position - at) * Vector3(1, 0, 1)).length())
+	var again_: float = (n.global_position - who.pos).length()
+	print("  somebody whose way leads through the player keeps %.2f m off%s" % [near, "" if clear_ else ", with little room"])
+	t.ok(near > 0.5 or not clear_, "they step round the player: %.2f m" % near)
+	t.ok(again_ < 0.35, "and are back on their way after it: %.2f m" % again_)
+	var us := Time.get_ticks_usec()
+	for i in 2000:
+		n._step_aside(0.016, p.cam.global_position + side * 0.3, who.pos + side)
+	print("  stepping aside: %.1f us for each person that near" % ((Time.get_ticks_usec() - us) / 2000.0))
 	n.queue_free()
 	t.ok(blank == 0, "somebody who walks by does not come between: nothing on the meter for %d of 120 frames" % blank)
 	t.ok(off < 0.02, "nor push anybody off their spot: %.2f m" % off)

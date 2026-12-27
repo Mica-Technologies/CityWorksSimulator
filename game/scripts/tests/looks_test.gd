@@ -31,6 +31,8 @@ func _ready() -> void:
 		_vehicles()
 		_fleet()
 		_duty_cab()
+		_floors()
+		_desks()
 		_lights()
 		_limb()
 		await _walls()
@@ -431,7 +433,72 @@ func _duty_cab() -> void:
 		check(_drawn(t, 80.0) == away, "%s truck: nor what is put back in its racks" % t.kind)
 		print("  %s truck: %d draws near, %d far, %d with its arrow lit" % [t.kind, close, away, lit])
 		t.free()
+	# The plow and the two tow trucks have parts that move, so a few shapes each.
+	for t: Truck in [PlowTruck.make(), TowTruck.make("flatbed"), TowTruck.make("wrecker")]:
+		add_child(t)
+		t.set_process(false)
+		t._process(0.0)
+		var what: String = t.sort if t is TowTruck else t.kind
+		var plain: Array = [PlowModels.far(), PlowModels.far("far_blade"), PlowModels.far("far_wing")] if t is PlowTruck else [TowModels.far(what), TowModels.far("bed" if what == "flatbed" else "boom")]
+		var sum := 0
+		for m: Mesh in plain:
+			sum += n.call(m)
+		check(sum < 1000, "%s truck: %d triangles in its plain shapes" % [what, sum])
+		var close := _drawn(t, 5.0)
+		var away := _drawn(t, 80.0)
+		check(close <= 80 and away <= plain.size(), "%s truck: %d draws near by, %d far away" % [what, close, away])
+		t._glow("left", 4.5)
+		check(_drawn(t, 80.0) == away + t._burns.left.size(), "%s truck: a lamp that burns is seen from far away" % what)
+		t._glow("left", 0.0)
+		check(_drawn(t, 80.0) == away, "%s truck: and one that is off is not" % what)
+		print("  %s truck: %d draws near, %d far, %d triangles there" % [what, close, away, sum])
+		t.free()
 	GameState.truck = had
+
+
+## Nothing of a vehicle's outside may lie over the floor and the console inside it.
+func _floors() -> void:
+	for kind: String in CabKit.KINDS:
+		var q: Dictionary = CabKit.KINDS[kind]
+		if not q.has("floor"):
+			continue
+		var e: Vector3 = q.eye
+		var over := PackedStringArray()
+		for part: Array in Vehicles.surfaces(kind):
+			var v: PackedVector3Array = part[1][Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = part[1][Mesh.ARRAY_INDEX] if part[1][Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+			for i in range(0, ix.size(), 3):
+				for x: float in [e.x, 0.05, -e.x]:
+					var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(x, e.y - 0.35, e.z - 0.37), Vector3.DOWN, v[ix[i]], v[ix[i + 1]], v[ix[i + 2]])
+					if hit != null and (hit as Vector3).y > float(q.floor):
+						over.append("%s at %.2f" % [part[0], hit.y])
+		check(over.is_empty(), "%s: nothing of its outside covers the floor of its cab: %s" % [kind, over])
+
+
+## On the machines with a steering wheel its rim must not hide the screen from whoever sits there, and from the paver's
+## seat there must be road to see beside the truck that feeds it.
+func _desks() -> void:
+	for kind: String in ["broom", "roller", "mill", "paver"]:
+		var eye: Vector3 = (Rig.SPEC[kind][6] as Vector3) + Vector3(0, 1.66, 0)
+		var on := RigStation.screen(kind)
+		var hid := 0
+		if RigStation.AT[kind][4]:
+			for x: float in [-0.09, 0.0, 0.09]:
+				for y: float in [-0.06, 0.0, 0.06]:
+					var to := on * Vector3(x, y, 0)
+					for k in 48:
+						var p := RigStation.rim(kind) * Vector3(cos(TAU * k / 48.0) * 0.19, sin(TAU * k / 48.0) * 0.19, 0)
+						if Geometry3D.get_closest_point_to_segment(p, eye, to).distance_to(p) < 0.016:
+							hid += 1
+		var see := (eye - on.origin).normalized().dot(on.basis.z)
+		check(hid == 0 and see > 0.7, "%s: its screen is in plain view from the seat (%d in the way, %.2f)" % [kind, hid, see])
+	# The crack sealer's kettle stays within what somebody points at, but for its tongue and its flue.
+	var k := RigModels.mesh("kettle").get_aabb()
+	check(k.end.z < 1.4 and k.size.x < 2.0 and k.position.y > -0.03 and k.position.y < 0.03, "the kettle stands on its wheels: %s" % k)
+	check(RigBodies.hand(70.0) > RigBodies.hand(388.0) and absf(RigBodies.hand(900.0) - RigBodies.hand(500.0)) < 0.001, "and its thermometer goes round with the heat")
+	var side := RigModels.mesh("dump_bed").get_aabb().end.x
+	var at: Vector3 = Rig.SPEC.paver[6]
+	check(at.x > side - 0.3 and at.y + 1.66 > 3.0, "the paver's driver looks along the side of the truck: %.2f of %.2f" % [at.x, side])
 
 
 ## How many draws a thing takes for an eye this far from it.

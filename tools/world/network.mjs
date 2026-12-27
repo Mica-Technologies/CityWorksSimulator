@@ -469,6 +469,7 @@ export function designSignal(n, net, ground, R, force = null) {
 	if (force) style = force;
 	// Between corners there is nothing to stretch a wire from.
 	if (n.crossing && ['span', 'post'].includes(style)) style = 'galvanized';
+	const west = style === 'west';                      // the hardware of the Southwest: a map's `equipment` asks for it
 	const old = style === 'span' || style === 'post' || (style === 'galvanized' && era < 0.25);
 
 	const crossing = (p, d) => {
@@ -599,6 +600,16 @@ export function designSignal(n, net, ground, R, force = null) {
 		const q = sub(p, c.centre), out = norm(sub(c.apex, c.centre));
 		return dot(q, out) < c.r * 0.7 || len(q) < c.r - by || len(sub(p, c.apex)) > len(sub(c.centre, c.apex));
 	});
+	/** Beside the pavement where a street that bends has come under it. */
+	const aside = (p) => {
+		for (const l of legs) {
+			let s = 0, bd = 1e9;
+			for (let d = 0; d < Math.min(40, l.e.len); d += 0.25) { const at = l.end === 0 ? d : l.e.len - d, D = dist(l.e.path.at(at), p); if (D < bd) { bd = D; s = at; } }
+			const r = right(l.e.path.dir(s)), o = dot(sub(p, l.e.path.at(s)), r), w = width(l.e, s, o > 0 ? 1 : -1);
+			if (Math.abs(dot(sub(p, l.e.path.at(s)), l.e.path.dir(s))) < 0.3 && Math.abs(o) < w + 0.1) p = add(l.e.path.at(s), mul(r, Math.sign(o) * (w + 0.35)));
+		}
+		return p;
+	};
 	const settle = (p, s2 = null, h = null, least = 0) => {
 		if (!inPath(p)) return p;
 		for (let r = 0.3; r < 4.6; r += 0.3) for (let k = 0; k < 16; k++) {
@@ -731,7 +742,7 @@ export function designSignal(n, net, ground, R, force = null) {
 			const beyond = ap.thru ? legs[legs[ap.leg].moves.T] : null, lefts = f.filter((x) => x.type === 'arrow3');
 			if (lefts.length && beyond.e.sec.median && dot(q, rgt) - Math.min(...f.map((x) => x.o)) + 0.6 > 19.8) {
 				const E = beyond.e.ends[beyond.end], a = E.stop + 1.4, s = beyond.end === 0 ? a : beyond.e.len - a;
-				beside = { at: add(add(n.p, mul(beyond.d, a)), mul(right(beyond.d), pocket(beyond.e, s, beyond.dirIn) / 2)), faces: lefts };
+				beside = { at: add(add(n.p, mul(beyond.d, a)), mul(right(beyond.d), pocket(beyond.e, s, beyond.dirIn) / 2)), faces: lefts, on: { e: beyond.e, s } };
 				f = f.filter((x) => x.type !== 'arrow3');
 			}
 			const reach = dot(q, rgt) - Math.min(...f.map((x) => x.o)) + 0.6;
@@ -759,8 +770,11 @@ export function designSignal(n, net, ground, R, force = null) {
 				let other = lb !== null ? sidePole(lb) : null;
 				if (!other) {
 					// No corner on the left: a post of its own across from the approach.
-					const far = crossing(s2, h) + 1.8;
-					other = { p: P3(settle(add(add(s2, mul(h, far)), mul(rgt, Math.min(...ap.lanes.map((L) => L.o)) - 3.4))), 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
+					const far = crossing(s2, h) + 1.8, over = (o) => add(add(s2, mul(h, far)), mul(rgt, o));
+					let o = Math.min(...ap.lanes.map((L) => L.o)) - 3.4;
+					// Where the street goes on over there, it stands across the lanes that come the other way.
+					for (let k = 0; k < 60 && !offRoad(over(o), 0.9); k++) o -= 0.3;
+					other = { p: P3(settle(over(o)), 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 					poles.push(other);
 				}
 				if (other) heads.push({ type: ap.leftPhase ? 'doghouse' : 'ball3', phase: ap.leftPhase || ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.indexOf(other), y: 3.6 });
@@ -774,15 +788,15 @@ export function designSignal(n, net, ground, R, force = null) {
 			const ai = pole.arms.length - 1;
 			for (const x of f) heads.push({ ...x, thru: ap.phase, leg: ap.leg, h, mount: 'arm', pole: pi, arm: ai, u: round(lat - x.o) });
 			if (beside) {
-				const mast = { p: P3(beside.at, 0.15), kind: 'mast', corner: null, arms: [], extras: [], h: 7.4 }, o = dot(sub([mast.p[0], mast.p[2]], s2), rgt);
+				const mast = { p: P3(beside.at, 0.15), median: beside.on, kind: 'mast', corner: null, arms: [], extras: [], h: 7.4 }, o = dot(sub([mast.p[0], mast.p[2]], s2), rgt);
 				mast.arms.push({ dir: arm.dir, len: round(Math.max(3, o - Math.min(...beside.faces.map((x) => x.o)) + 0.6)), y: armH, phase: ap.phase, street: '' });
 				poles.push(mast);
 				for (const x of beside.faces) heads.push({ ...x, thru: ap.phase, leg: ap.leg, h, mount: 'arm', pole: poles.length - 1, arm: 0, u: round(o - x.o) });
 			}
 			// A supplemental head low on the pole for wide or fast approaches.
-			if (ap.thru && (ap.mph >= 40 || ap.lanes.length > 3)) heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: pi, y: 3.7, extra: true });
-			// Farther than 180 ft: another face on the near side, by the stop line.
-			if (dot(q, h) > 54) {
+			if (ap.thru && (west || ap.mph >= 40 || ap.lanes.length > 3)) heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: pi, y: 3.7, extra: true });
+			// Farther than 180 ft, on the arm or in the median beyond: another face on the near side, by the stop line.
+			if (Math.max(dot(q, h), beside ? dot(sub(beside.at, s2), h) : 0) > 54) {
 				const near = { p: P3(settle(add(add(s2, mul(h, 1.5)), mul(rgt, Math.max(...ap.lanes.map((L) => L.o)) + 4))), 0.15), kind: 'post', corner: null, arms: [], extras: [], h: 4.4 };
 				poles.push(near);
 				heads.push({ type: 'ball3', phase: ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.length - 1, y: 3.6, extra: true });
@@ -790,7 +804,20 @@ export function designSignal(n, net, ground, R, force = null) {
 			if (!old) pole.extras.push('evp');
 		}
 		// Luminaires on the taller poles outside the core.
-		if (style === 'galvanized') for (const p of poles) if (p.kind === 'mast' && p.corner !== null) p.lum = true;
+		if (style === 'galvanized' || west) for (const p of poles) if (p.kind === 'mast' && p.corner !== null) p.lum = true;
+		// Where left turns have a green of their own, one more arrow low on the far left, for whoever waits behind a truck.
+		if (west) for (const ap of approaches) if (ap.left === 'protected') {
+			const h = ap.heading, s2 = [ap.stop[0], ap.stop[2]];
+			let lb = null, ld = 1e9;
+			n.corners.forEach((c, k) => {
+				const p = cornerPoint(k, 1.5);
+				if (!p) return;
+				const w = sub(p, s2), al = dot(w, h), ac = dot(w, right(h));
+				if (al > 12 && ac < 0 && -ac < ld) { ld = -ac; lb = k; }
+			});
+			const other = lb !== null ? sidePole(lb) : null;
+			if (other) heads.push({ type: 'arrow3', phase: ap.leftPhase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.indexOf(other), y: 3.7, extra: true });
+		}
 	}
 
 	// Pedestrian heads and buttons at both ends of each crosswalk.
@@ -803,7 +830,7 @@ export function designSignal(n, net, ground, R, force = null) {
 			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p); if (D < bd && (!button || buttonOk(...buttonAt(q.p, c, { face }), c))) { bd = D; pole = q; } }
 			if (!pole) {
 				// Beside the ramp, on the side away from the junction, so that nobody has to walk round it.
-				const at = settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25)));
+				const at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
 				pole = { p: P3(at, 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 				poles.push(pole);
 			}
@@ -826,7 +853,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		const at = minorSide.cut + 6.5;
 		const st = minorSide.end === 0 ? at : minorSide.e.len - at;
 		const w = width(minorSide.e, st, minorSide.end === 0 ? s : -s);
-		const p = add(add(n.p, mul(minorSide.d, at)), mul(right(minorSide.d), s * (w + walk + 0.75)));
+		const p = aside(add(add(n.p, mul(minorSide.d, at)), mul(right(minorSide.d), s * (w + walk + 0.75))));
 		// The door opens away from the traffic: the technician sees the intersection over the cabinet.
 		const face = mul(right(minorSide.d), s);
 		const score = R() + (['downtown'].includes(district) ? 0 : 0.2);
@@ -834,6 +861,14 @@ export function designSignal(n, net, ground, R, force = null) {
 	});
 	if (!cab) cab = { p: P3(add(n.p, mul(right(legs[0].d), width(legs[0].e, 0, 1) + 4)), 0.1), face: right(legs[0].d).map(round4), corner: 0 };
 	cab.kind = old ? (style === 'post' ? 'nema_m' : R() < 0.5 ? 'nema_m' : 'nema_p') : major ? (R() < 0.8 ? 'nema_p' : 'rack_332') : 'nema_p';
+	if (west) {
+		// Every cabinet is the tall one with a rack. The meter stands in a pedestal of its own a few steps along the walk,
+		// and two in three have batteries in a cabinet at the side.
+		const away = right(cab.face), out = dot(away, sub([cab.p[0], cab.p[2]], n.p)) > 0 ? 1 : -1;
+		cab.kind = 'rack_west';
+		cab.service = P3(add([cab.p[0], cab.p[2]], mul(away, out * 2.6)), 0.1);
+		cab.bbs = hash2(n.id, 23, 41) < 0.67;
+	}
 	const names = [legs[first].e.name, n.crossing || (legs[rest[0]] || legs[second]).e.name];
 	const bad = check({ ...ride, legs, name: `${names[0]} at ${names[1]}`, approaches, heads, poles, spans, crosswalks, peds, phases, slow: n.slow }, net.pack);
 	// Where posts at the corners or a box of wire cannot hold the heads properly, arms can.

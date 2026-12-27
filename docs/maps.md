@@ -14,6 +14,8 @@ choice. It looks beside the project, beside the program, and in the player's own
 4. The build checks every signal, sign and pavement marking against the MUTCD and stops, before it
    writes anything, on any Standard that is broken. Guidance that is not met is listed. See
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
+   It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
+   (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
 5. Run the `map` part of the engine test. It covers every map it finds.
 
 No game code changes: what differs from map to map is in its settings, below.
@@ -65,6 +67,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `trades` | the trades the map offers. Without it, all of them. A trade also needs what it works on: `radio`, `cell`, `transit` or `metro` |
 | `agency` | who does what: `state`, `city`, `hospital`, and the company of a trade by the trade's id |
 | `playable` | `false` for a map that only the tools and tests use: it is not in the list of maps, nor in a release |
+| `equipment` | the signal hardware: `southwest`, or left out for the first map's. The build needs it too, so build the map again after a change. See [Signal hardware by region](#signal-hardware-by-region) |
 | `apart` | `true` for a map that is a download of its own and does not come with the game: see [below](#a-map-that-is-a-download-of-its-own) |
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
 | `climate` | the coolest and the warmest of a clear day, in °F |
@@ -402,14 +405,38 @@ people wait) and `routes` (the way as streets and directions, and the stops with
 `TransitNet` reads it and knows nothing of buses, so rail could use the same file. The garage is a building in `premises`
 named by the agency. A map without `transit` has no bus work.
 
+## Parking
+
+`tools/world/parking.mjs` decides what holds along each curb, once hydrants, lamps and trees stand. It needs nothing from
+the map's own file: any street whose section has a parking strip gets stalls and signs.
+
+- **Rules.** Streets are alike from end to end. The main street is metered with pay stations, some downtown streets with a
+  meter at each stall, others have one or two hours by sign. Every street with stalls has a street cleaning sign: one
+  weekday and two hours for each side, never the same day on both, and always within the crews' shift.
+- **Places kept.** Some downtown blocks end in a loading zone or an accessible stall for vans. Its access aisle lies at the
+  end of the stall and not beside it, because the sidewalks are too narrow to give up 8 ft.
+- **Clear curbs.** No stall within 10 ft of a hydrant, 20 ft of a crosswalk, 30 ft of a stop line or 50 ft of the railroad.
+  Those stretches by a corner or a hydrant have a yellow curb, which needs no sign. Bus stops do have signs, at both ends.
+- **Streets without room to park** say so downtown, in the mill quarter and in the older parts of town.
+- **Signs.** `LEGEND` says what each one reads. The build draws all faces into `parking.png` with the game's own font, and
+  the plates of a square are one mesh. Whoever stands before a sign has the way ahead for traffic on their left, on either
+  side of the street: that is why `L` points ahead.
+
+`parking.json` holds `regs` (the rules, days counted from Monday, times in minutes from midnight), `faces`, `posts` with what
+hangs on them, `meters`, `stations`, and `blocks`: for each street and direction its `zones` and `stalls`, from `s` to `s`
+along the street. A stall also has `x`, how far its middle is from the middle of the street, and `y`, how high the road is. `curb` has the
+same two for the curb every `step` meters, and `walks` and `drives` are the crosswalks and driveways, so that the game can put
+a car anywhere along it.
+
 ## What the folder holds
 
 | File | |
 |---|---|
 | `map.json` | name, region, size, number of signals, and [what the game reads of a map](#what-the-game-reads-of-a-map) |
-| `world.json` | street network, what each lane leads to and the full design of each signal. Read whole when the game opens |
+| `world.json` | street network, what each lane leads to and the full design of each signal. The line of a street, `pts`, keeps within 5 cm of the street. Read whole when the game opens |
 | `regions.bin` | how every lane and turn runs, the lines of bicycle ways and the walks at crosswalks, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
 | `transit.json` | bus stops, routes and running times. A map without it has no bus work |
+| `parking.json`, `parking.png` | the rules along each curb, stalls and signs, and the picture of the sign faces. See [parking](#parking) |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |
 | `cell.json` | where the phone carrier's sites and small cells stand. It needs `radio.json`. `node tools/world/cell_map.mjs <map>` writes it alone. A map without it has no cell trade |
 | `metro.json` | the metro: tracks, blocks, signals, stations and the yard |
@@ -441,14 +468,23 @@ the federal rules and the house rules run on every map. Without a `pack` it is `
 
 ## What the MUTCD check rests on
 
-The checks are in `tools/world/mutcd.mjs` (signals) and `tools/world/signs.mjs` (signs and markings). A `must`
+The checks are in `tools/world/mutcd.mjs` (signals), `tools/world/signs.mjs` (signs and markings) and
+`tools/world/parking.mjs` (parking signs and stalls). A `must`
 stops the build; a `should` is listed. The federal text could not be reached when they were checked. They were
 read in two states' adoptions of the 11th Edition, Indiana's (December 2025) and Minnesota's (June 2026); what
 the two have in common is taken for the federal text.
 
+Merrimack is in New England, so the parking sections (2B.52 to 2B.55, 3B.18, 3B.27) were also read in the manual as
+Massachusetts has it since March 2026. That was the searchable copy at mutcd.fyi, which has the state's amendments of
+January 2026 worked in. It is unofficial; the state's own document was not read. By that copy the state changes nothing in
+these sections, and the signs, stalls and curbs here meet them as they stand.
+
 | Rules | How far they are verified |
 | --- | --- |
-| 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2C.04, 2G.03, 2G.07, 3A.04, 3B.02, 3B.19 to 3B.21, 3C.03, 3E.03, 4A.07, 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4D.01 (crosswalks between corners), 4I.03, 4I.05, 4I.06, 2C.34, 8B.03, 8B.04, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
+| 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2B.53, 2B.54, 2C.04, 2C.34, 2G.03, 2G.07, 3A.04, 3B.02, 3B.18 to 3B.21, 3B.27, 3C.03, 3E.03, 4A.07, 4D.01 (crosswalks between corners), 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.03, 8B.04, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
+| The clear distances of a stall from a crosswalk and a stop line | Figure 3B-23, which gives them from the Uniform Vehicle Code |
+| 10 ft from a hydrant, 50 ft from a railroad | State law, not the manual. Massachusetts has 10 ft for hydrants (700 CMR 5.502); its railroad distance was not looked up |
+| The color of the accessible parking sign | Green, as in Indiana and Massachusetts and by the general rule for permissive signs. Minnesota has it in blue and marks that as its own |
 | MA 4D.05, MA 4D.07, MA 4H.01 (what Massachusetts adds) | Unverified: the state's text was not read |
 | No through face centered on a right-turn lane; two pedestrian heads at every crosswalk | Unverified: no section was found that says it |
 | 4F.17, how long yellow and red must be | The manual leaves it to engineering practice; the kinematic equation is this project's choice |
@@ -460,9 +496,35 @@ Guidance in the 11th Edition, held as a must here. The build stops on these too,
 | 4D.09 | The bottom of a face on a post no more than 19 ft up |
 | 4F.17 | Yellow from 3 to 6 s, red clearance no more than 6 s |
 | 4H.11 | Bicycle yellow of at least 3 s |
+| 2B.53 | Arrows that show where a parking rule begins and ends, and a sign for every rule |
+| 2B.54 | Parking signs at 30 to 45 degrees to the traffic, inside the stretch they speak of |
+| 3B.18 | No stall within 10 ft of a hydrant |
+| 3B.27 | No stall within 20 ft of a crosswalk or 30 ft of a stop line |
 | 4I.06 | Time to clear a crosswalk at 3.5 ft/s |
 | 4I.06 | A walk of at least 7 s |
 | 9E.09 | A shared-lane mark well clear of the curb, and none at 40 mph or more |
+
+## Signal hardware by region
+
+`equipment: 'southwest'` in a map's settings gives it the hardware usual in California and Nevada. Without it a map has the first
+city's. There is one signal trade: the parts have the same keys on both, and `signals/signal_gear.gd` holds what is different about
+the names, the walk-through, the guide and the calls. `EQUIPMENT` in `settings.mjs` says which style `designSignal` draws.
+All makers and models are invented.
+
+What was looked up, and where:
+
+| What the game has | What it rests on |
+| --- | --- |
+| Poles of 10.7 m with a street light, straight arms, lit street-name signs of 6 ft and longer, heads at 17 ft or more, low faces at the side, a push button at 3 ft 4 in | The state's Revised Standard Plan RSP ES-7F, signal and lighting standards with 25 to 45 ft arms, as a city's public works department hands it out |
+| Backplates in dull black with a yellow reflective border, at least two arrows for two left lanes, more faces at the far left, far right and near side | California MUTCD, Part 4. The border is an option there, not a rule |
+| A 24 by 67 by 30 in cabinet: controller, input file, output file with the monitor beside it, power assembly with the flashers, the 24 volt supply, the signal bus relay and the breakers, a police panel | The state's Transportation Electrical Equipment Specifications (TEES) 2020 with its errata, chapter 7, and a cabinet maker's public data sheet for the size |
+| Batteries that run the signal for two hours or more, an inverter, a bypass switch of its own, a cabinet of its own on the side | TEES 2020, chapter 4 |
+
+What is this project's own choice: how many signals have batteries (two in three), the mix of loops, video, radar and wireless sensors, four batteries
+in a row, where the meter pedestal stands, and dampers on no arm. Nothing was found that is particular to Nevada.
+
+Made simpler than it is: the relays and the field terminals are at the back of a real one, behind a second door. Here everything is
+reached from the front. An arm may be longer than the 45 ft of that sheet; the state has other sheets for those, which were not read.
 
 ## A larger map
 

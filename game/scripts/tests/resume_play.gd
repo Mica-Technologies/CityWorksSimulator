@@ -13,7 +13,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"], "parking": ["limit", "hydrant"],
 }
 
 var t: Node
@@ -206,10 +206,11 @@ func _play(id: String, k: String) -> void:
 			await a.job(k)
 		"sanitation":
 			# In practice the truck changes by itself when the job is taken; in a career the call was planned for it.
+			var lesson: bool = game.work.practice
 			game.work.practice = false
 			if Sanitation.SHAPE.has(k):
 				game.work.drive_(Sanitation.SHAPE[k][2])
-			game.work.practice = true
+			game.work.practice = lesson
 			var a := TrashHalf.new(t)
 			a.half = self
 			await a.job(k)
@@ -235,6 +236,10 @@ func _play(id: String, k: String) -> void:
 			await a.job(k, true)
 		"zone":
 			var a := ZoneHalf.new(t)
+			a.half = self
+			await a.job(k)
+		"parking":
+			var a := ParkingHalf.new(t)
 			a.half = self
 			await a.job(k)
 		"engine":
@@ -315,6 +320,7 @@ func leave(id: String) -> void:
 		game.windows.close()
 	var c: Node = game.work
 	var title: String = c.active.title
+	var sort: String = c.active.kind
 	var was: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
 	# A work zone nobody has driven to yet has no count of what is left to put out.
 	var bare: bool = c is ZoneCrew and c.zone == null
@@ -363,7 +369,7 @@ func leave(id: String) -> void:
 	await game.begin("continue")
 	game.shop_day.from_shop = false
 	c.practice = lesson
-	await _is_back(title)
+	await _is_back(title, sort)
 	if game.windows.busy():
 		game.windows.close()
 	var drove := false
@@ -375,7 +381,8 @@ func leave(id: String) -> void:
 			await c.go_to(c.active)
 		await t.frames(1)
 	if c.active.is_empty():
-		var again: Array = c.open.filter(func(j: Dictionary) -> bool: return j.title == title)
+		# Two faults can go by one title: a few houses out is a squirrel, or a dead transformer.
+		var again: Array = c.open.filter(func(j: Dictionary) -> bool: return j.title == title and j.kind == sort)
 		print("  %s at %s: starts over" % [kind, id])
 		t.ok(over and not again.is_empty(), "%s at %s: taken up where it was left" % [kind, id])
 		if not again.is_empty():
@@ -437,7 +444,7 @@ func _comes() -> void:
 	pass
 
 
-func _is_back(_title: String) -> void:
+func _is_back(_title: String, _sort: String) -> void:
 	pass
 
 
@@ -526,6 +533,13 @@ class TowHalf extends TowPlay:
 
 
 class ZoneHalf extends ZonePlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class ParkingHalf extends ParkingPlay:
 	var half: ResumePlay
 	func obey(st: Dictionary) -> void:
 		if not await half.between(st.id):
