@@ -86,15 +86,20 @@ func facing() -> Vector3:
 
 ## From the middle of what they drive to either end.
 func half() -> float:
-	return 6.1 if _kind == "city_bus" else maxf(3.6, float(Vehicles.LENGTH.get(_kind, 0.0)) / 2.0)
+	return long(_kind)
 
 
-## Whether a truck that is put there, facing `dir`, would stand in theirs or in its way: it is about to pull out.
-func wants_room(at: Vector3, dir: Vector3) -> bool:
-	if truck_at.origin.distance_to(at) < half() + 4.9:
+static func long(kind: String) -> float:
+	return 6.1 if kind == "city_bus" else maxf(3.6, float(Vehicles.LENGTH.get(kind.get_slice(":", 0), 0.0)) / 2.0)
+
+
+## Whether a truck that is put `at`, facing `dir`, would stand in this one or in its way: it is about to pull out.
+static func wants_room(truck: Transform3D, kind: String, driven: bool, at: Vector3, dir: Vector3) -> bool:
+	var to := truck.affine_inverse() * at
+	# Side by side there is room, as in a yard.
+	if truck.origin.distance_to(at) < long(kind) + 4.9 and (absf(to.x) < 4.5 or absf(dir.dot(truck.basis.z)) < 0.95):
 		return true
-	var to := truck_at.affine_inverse() * at
-	return driving and to.z < 0.0 and to.z > -40.0 and absf(to.x) < 3.2 and absf(to.y) < 4.0 and dir.dot(-truck_at.basis.z) > 0.7
+	return driven and to.z < 0.0 and to.z > -40.0 and absf(to.x) < 3.2 and absf(to.y) < 4.0 and dir.dot(-truck.basis.z) > 0.7
 
 
 func pose(p: Array) -> void:

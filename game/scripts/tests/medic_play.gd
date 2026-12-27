@@ -71,9 +71,10 @@ func follow(kind: String) -> void:
 		if st.id in ["walk", "cot_move", "cpr", "cot_out2", "handover", "gloves"] and not _shot.has(kind + st.id):
 			_shot[kind + st.id] = true
 			await t.pic("md_%s_%s" % [kind, st.id])
-			if st.id == "walk":
+			# Whoever has just left the call and come back stands before it again.
+			if st.id == "walk" and is_instance_valid(w.body):
 				await view("md_%s_side" % kind, w.body.global_transform * Vector3(1.9, 1.6, -1.6), w.body.global_position + Vector3(0, 0.5, 0))
-			elif st.id == "cot_move":
+			elif st.id == "cot_move" and is_instance_valid(w.cot):
 				await view("md_%s_cot" % kind, w.cot.global_transform * Vector3(1.6, 1.3, -0.3), w.cot.global_transform * Vector3(0, 0.5, 0.2))
 		if st.id.begins_with("team_") and kind in ["chest", "crash"] and not _shot.has(kind + "in"):
 			_shot[kind + "in"] = true
