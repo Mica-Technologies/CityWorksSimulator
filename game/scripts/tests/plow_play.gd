@@ -117,6 +117,11 @@ func job(k: String) -> void:
 			t.ok(false, "%s: stuck at %s: %s (%s, %s)" % [k, st.id, st.do, c.card_line(c.active), c.checks()])
 			await pic("sn_stuck_%s" % k)
 			break
+		if st.id == "dig0" and not seen.has(kind + "heaps"):
+			seen[kind + "heaps"] = true
+			for n_: String in ["heap0", "heap1"]:
+				var up: float = c.things[n_].global_position.y - c.active.at.y
+				t.ok(absf(up) < 1.0, "%s: %s lies on the ground by the hydrant, %.2f m from its foot" % [k, n_, up])
 		await obey(st)
 	await wait(0.4)
 	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [k, c.checks()])

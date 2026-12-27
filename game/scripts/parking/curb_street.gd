@@ -160,6 +160,9 @@ func _bag(post: Dictionary) -> Node3D:
 
 func _again() -> void:
 	_bring_back()
+	# Those that had moved for a sweeper stay gone.
+	if game.sweep.work.on():
+		game.sweep.work.begin()
 	_stalls.clear()
 	var w: World = game.main.world
 	var rules := CurbRules.of(w.info.dir)
@@ -220,6 +223,8 @@ func _bring_back() -> void:
 		if not is_instance_valid(q[0]):
 			continue
 		for c: Array in q[1]:
+			if not is_instance_valid(c[0]):
+				continue          # its square is being taken away, one piece after the other
 			var mmi: MultiMeshInstance3D = c[0]
 			var data: PackedFloat32Array = mmi.get_meta("data")
 			data[int(c[1]) * 16 + 7] = (c[2] as Transform3D).origin.y

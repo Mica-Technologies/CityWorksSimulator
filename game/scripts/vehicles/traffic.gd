@@ -100,6 +100,9 @@ class Pass:
 	var rest := 0.0                  # left of the time in which it is theirs
 
 
+## How far over a car can go by the kind of street, with its wheels still on it. Elsewhere 1.7 m is all there is.
+const ASIDE := {"main": 2.4, "core": 2.4, "side": 2.3, "ramp": 2.4, "minor": 2.1, "collector": 1.8}
+
 var net: Dictionary
 var signals: Signals
 var focus := Vector3.ZERO
@@ -1195,7 +1198,7 @@ func _think(c: Car) -> void:
 		else:
 			_make_way(c, stays)
 		if c.dodge != 0.0:
-			top = minf(top, 3.6)
+			top = minf(top, 5.0 if c.dodge >= 1.7 and _passed_by(c) < 60.0 else 3.6)
 		elif by.z != 0.0:
 			c.dodge = by.z
 			# From a stop close behind them it creeps out first.
@@ -1204,8 +1207,11 @@ func _think(c: Car) -> void:
 			c.dodge = 1.8 if lane(c.link.from).right < 0 else 0.6        # wide, so that its tail does not cut the corner over whoever waits there
 		elif not c.calls.is_empty() and street and rule == null and c.calls[0][0] == c.lane and float(c.calls[0][1]) - c.s < 22.0:
 			c.dodge = 0.7       # in to the kerb
-	if c.dodge == 1.7 and _passed_by(c) < 30.0:
-		top = minf(top, 1.5)         # over to the side, and all but standing until it is by
+	if c.dodge >= 1.7 and _passed_by(c) < 30.0:
+		# Over to the side, tail and all, and all but standing until it is by. A tail only comes over while the car rolls.
+		var across := Vector3(-c.course.z, 0, c.course.x)
+		var over := c.lat > c.dodge - 0.2 and (c.steer - c.rear).dot(across) < 0.2
+		top = minf(top, 1.5 if over else 5.0)
 	if c.lat < -1.0 and c.dodge == 0.0 and not c.beacon and (not street or c.s < 15.0 or rule and rule.beside(c.s)):
 		top = minf(top, 3.0)
 	var full := c.v / maxf(top, 0.1)
@@ -1326,10 +1332,22 @@ func _passed_by(c: Car) -> float:
 	return out
 
 
+## How far over somebody goes for a siren: so far that the vehicle with it gets by where it drives in the lane, if there
+## is that much room before the curb.
+func _aside(c: Car) -> float:
+	var need := 1.7
+	for b in beacons:
+		if b != c and b.lane == c.lane and b.link.is_empty():
+			need = maxf(need, b.lat + (1.15 if b.length > 7.0 else 0.95) + (1.15 if c.length > 7.0 else 0.95) + 0.3)
+	# Near a junction the parking stops and the curb comes in.
+	var room: float = ASIDE.get(net.edges[net.lanes[c.lane].e].cls, 1.7) if c.s < float(net.lanes[c.lane].split) - 10.0 and c.s > 15.0 else 1.7
+	return minf(need, room)
+
+
 ## Moves over within the road: round a wreck, or out of the way of a siren.
 func _make_way(c: Car, stays: PackedVector3Array) -> void:
 	if _passed_by(c) < 60.0:
-		c.dodge = 1.7
+		c.dodge = _aside(c)
 		return
 	if stays.is_empty():
 		c.dodge = 0.0

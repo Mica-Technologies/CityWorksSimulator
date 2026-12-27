@@ -25,6 +25,8 @@ var _at := {}                        # curb -> its middle, for all that have car
 var _rows := []                      # the cars, with their tickets once they are written
 var _bad := {}                       # id of a car -> what is wrong with it
 var _done := 0
+var _ahead := false                  # whether a sweeper had the block on its sheet when the officer set out
+var _look_t := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -87,6 +89,7 @@ func set_out(only := Vector2i(-1, -1)) -> bool:
 		l[n] = q
 	l.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return p in swept and q not in swept)
 	for k: Vector2i in l.slice(0, 6):
+		_ahead = k in swept
 		if _begin(k):
 			return true
 	return false
@@ -125,7 +128,8 @@ func _begin(k: Vector2i) -> bool:
 	d.key = k
 	d.now = t
 	_park(d, k)
-	if d.cars.size() < 3:
+	# Most have moved for the sweeper. The one or two left are who the officer comes for.
+	if d.cars.size() < (1 if _ahead else 3):
 		return false
 	var swept := ParkingTrade.off(game) == ""
 	var held := false
@@ -280,6 +284,14 @@ func _lead(beat: Dictionary, t: float) -> void:
 	var plan: Array = beat.man.plan
 	var k: Vector2i = beat.curbs[0]
 	var here := game.where()
+	_look_t -= get_process_delta_time()
+	if _look_t <= 0.0:
+		_look_t = 1.0
+		if not _ahead and ResourceLoader.exists(ParkingTrade.SWEEP) and k in load(ParkingTrade.SWEEP).on_route(game):
+			# A sweeper has taken up this street, and most of these cars move. The officer looks again at who is left.
+			street.drop(KEY)
+			wait = 3.0
+			return
 	var end := _spot(k, place(plan, t)[0], 1.5)
 	if t > takes(plan) + 600.0 or here.distance_to(_middle(k)) > CurbStreet.FAR or t > takes(plan) and end.distance_to(here) > GONE or not _sole():
 		leave()

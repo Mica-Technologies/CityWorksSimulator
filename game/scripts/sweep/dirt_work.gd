@@ -149,8 +149,18 @@ func parked(e: int, side: int) -> Array:
 
 
 ## The one or two of them that did not move for the sweeper. The same ones every time, for everybody.
+## Where a player is out writing tickets, those are the cars that they found there.
 func stayed(e: int, side: int) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
+	var beats: Dictionary = game.enforcement.street.beats
+	for whose: String in beats:
+		if whose != CurbWarden.KEY and Vector2i(e, side) in beats[whose].curbs:
+			for row: Array in beats[whose].cars:
+				var q := TrashRoute.beside(field.net.edges[e], Vector2(row[CurbStreet.AT].x, row[CurbStreet.AT].z))
+				if (0 if q[1] >= 0.0 else 1) == side:
+					out.append(q[0])
+			out.sort()
+			return out
 	var last := -1e9
 	for s: float in parked(e, side):
 		if hash(Vector3i(e, side, int(s))) % 9 == 0 and s - last > 45.0:
@@ -241,7 +251,8 @@ func _send_cars_off() -> void:
 			for i in was.size() / 16:
 				var o := i * 16
 				var at := Vector3(was[o + 3], was[o + 7], was[o + 11])
-				if not _should_go(at):
+				# One that an officer's block has already taken away is theirs to bring back.
+				if at.y < -400.0 or not _should_go(at):
 					continue
 				data[o + 7] = -500.0
 				var close: Dictionary = w._close_up
@@ -270,12 +281,14 @@ func _bring_cars_back() -> void:
 		if not is_instance_valid(q[0]):
 			continue
 		for c: Array in q[1]:
+			if not is_instance_valid(c[0]):
+				continue          # its square is being taken away, one piece after the other
 			var mmi: MultiMeshInstance3D = c[0]
 			var data: PackedFloat32Array = mmi.get_meta("data")
 			data[int(c[1]) * 16 + 7] = (c[2] as Transform3D).origin.y
 			mmi.set_meta("data", data)
 			World._move(mmi, c[1], c[2])
-			if not c[3].is_empty():
+			if not c[3].is_empty() and is_instance_valid(c[3][0]):
 				(c[3][0] as StaticBody3D).shape_owner_set_disabled(c[3][1], false)
 	_away.clear()
 	# They are looked for again even if the player has not moved.

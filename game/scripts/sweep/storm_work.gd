@@ -343,7 +343,10 @@ func end() -> void:
 	put_away()
 	for n: Variant in _n.values():
 		if is_instance_valid(n):
-			n.queue_free()
+			if n is Usable:
+				(n as Usable).retire()
+			else:
+				n.queue_free()
 	_n.clear()
 	_up = false
 	if _was_sky >= 0:
@@ -535,7 +538,10 @@ func _more_drains(i: int) -> bool:
 func _undo() -> bool:
 	for n: Variant in _n.values():
 		if is_instance_valid(n):
-			n.queue_free()
+			if n is Usable:
+				(n as Usable).retire()
+			else:
+				n.queue_free()
 	_n.clear()
 	return false
 
