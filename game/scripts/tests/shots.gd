@@ -58,6 +58,8 @@ func _ready() -> void:
 				break
 		while not main.premises.settled() and Time.get_ticks_msec() - t < wait:
 			await get_tree().process_frame
+		while GameState.args.has("tally") and Plain.busy() and Time.get_ticks_msec() - t < wait:
+			await get_tree().process_frame
 		if GameState.args.has("most") and Time.get_ticks_msec() - t > wait:
 			print("FAIL %s: not all of it was there" % s.name)
 			over += 1

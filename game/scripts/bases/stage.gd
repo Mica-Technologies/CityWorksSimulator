@@ -187,6 +187,8 @@ func finish() -> void:
 		points += kit.v.size()
 		var from := Time.get_ticks_usec()
 		var made := add(kit.whole(), z[2], z[3], z[0])
+		# From across the street all of a shop is one piece: it gets simpler versions as well, when there is time.
+		Plain.lighten(made.mesh, [kit.arrays()])
 		if z[0] == HighWalls.ZONE:
 			made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_note(from, z[0])

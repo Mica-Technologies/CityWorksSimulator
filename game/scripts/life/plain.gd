@@ -136,6 +136,14 @@ static func lighten(m: ArrayMesh, arrays: Array) -> void:
 		_task = WorkerThreadPool.add_task(_lighten_all)
 
 
+## Whether some of them are still on their way: for a count of what is drawn.
+static func busy() -> bool:
+	_due_lock.lock()
+	var yes := _at_it
+	_due_lock.unlock()
+	return yes
+
+
 static func _lighten_all() -> void:
 	while true:
 		_due_lock.lock()
