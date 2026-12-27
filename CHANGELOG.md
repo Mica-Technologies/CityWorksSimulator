@@ -38,7 +38,7 @@ What has landed since the second pre-release.
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
 - A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
-  room to steer, or backs up a little, and then goes around you
+  room to steer, or backs up a little, and then goes around you. The cars waiting behind it back up too
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
   stop in the middle of the junction when the street ahead was full
