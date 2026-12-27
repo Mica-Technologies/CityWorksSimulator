@@ -280,6 +280,7 @@ func _next_loop(jobs: Jobs, signals: Signals) -> void:
 	var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("loop", q))[0]
 	var before: Array = s.ctl.detectors.duplicate(true)
 	var recall: Variant = s.ctl.prog.recall.duplicate()
+	var dice := jobs._rng.state
 	var calls := 0
 	while Jobs.suits("loop", s) and calls < 20:
 		calls += 1
@@ -294,6 +295,7 @@ func _next_loop(jobs: Jobs, signals: Signals) -> void:
 	jobs.heal(s)
 	ok(not s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.failed), "with the loops whole again, no detector is passed over")
 	s.ctl.detectors.assign(before)
+	jobs._rng.state = dice
 	s.ctl.prog.recall = recall
 
 
