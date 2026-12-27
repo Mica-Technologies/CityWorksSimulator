@@ -69,6 +69,7 @@ var _orbit := 0.0
 var _show: SignalSite
 var _view: TitleView
 var _weather_t := 900.0
+static var first_parts := {}        # as Kit had them, before a map or a trade put in its own
 static var signal_parts := {}
 
 
@@ -160,8 +161,9 @@ func _ready() -> void:
 	jobs.keeper = keeper
 	add_child(keeper)
 	Party.game = self
-	if signal_parts.is_empty():
-		signal_parts = Kit.PARTS
+	if first_parts.is_empty():
+		first_parts = Kit.PARTS
+	signal_parts = SignalGear.parts(first_parts)
 	Kit.PARTS = signal_parts
 	Kit.sorts = []
 	Kit.reset()
@@ -200,10 +202,12 @@ func lesson(id: String) -> void:
 		if c.lessons().has(id):
 			await _crew_lesson(c, id)
 			return
-	var kind: String = Coach.LESSONS[id][2]
-	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
+	var kind: String = Coach.all()[id][2]
+	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and (s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" or s.d.cabinet.kind == "rack_west") and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
 	if list.is_empty():
 		list = signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
+	if list.is_empty():
+		return                           # no signal here to learn it on
 	var s: SignalSite = list[0 if GameState.automated else randi() % list.size()]
 	if not started:
 		await begin("practice", s)
@@ -293,7 +297,7 @@ func begin(how: String, at: SignalSite = null) -> void:
 		jobs.money = 2500.0
 		jobs.done_count = 0
 		jobs.stars_sum = 0
-	var home := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized"] and s.cab.used[2])
+	var home := signals.sites.filter(func(s: SignalSite) -> bool: return s.d.district == "urban" and s.d.style in ["black", "galvanized", "west"] and s.cab.used[2])
 	if home.is_empty():
 		home = signals.sites
 	var s: SignalSite = home[0 if GameState.automated else randi() % home.size()]
@@ -590,7 +594,7 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	var at: Array = await park.call()
 	# Behind whoever has parked there already, and never right before somebody who is driving.
 	for i in 7:
-		if Party.mates.values().any(func(m: Mate) -> bool: return m.wants_room(at[0], at[1])):
+		if Party.taken(at[0], at[1]):
 			at[0] -= at[1] * 9.0
 	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
 	if not by_bike:

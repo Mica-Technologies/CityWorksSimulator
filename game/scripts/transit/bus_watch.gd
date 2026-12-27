@@ -108,9 +108,11 @@ func _measure() -> void:
 	left = straight
 	# On a bend the distance is along the lane.
 	if straight > 25.0:
+		var near := 7.0
 		for i in lane.pts.size() - 1:
 			var p := Geometry3D.get_closest_point_to_segment(n, lane.pts[i], lane.pts[i + 1])
-			if p.distance_to(n) < 7.0:
+			if p.distance_to(n) < near:
+				near = p.distance_to(n)
 				left = lane.length - lane.cum[i] - lane.pts[i].distance_to(p)
 	s = lane.length - left
 

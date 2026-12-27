@@ -128,8 +128,12 @@ func outfit() -> void:
 	drive_(size)
 
 
-## Out front, pointing at the street.
+## Out front, pointing at the street: beside the bus of another driver when one stands there, with room to walk round both.
 func berth() -> Array:
+	for x: float in [31.0, 25.6, 36.4, 20.2]:
+		var at := base().at(x, 0.0, 66.5)
+		if not Party.taken(at, Vector3.BACK):
+			return [at, Vector3.BACK]
 	return [base().at(31.0, 0.0, 66.5), Vector3.BACK]
 
 
@@ -882,7 +886,7 @@ func next_turn() -> Array:
 ## Metres from the nose to railroad tracks on the way at which the bus has yet to stop, or INF. Tracks may lie close behind a
 ## junction, where they come into view late.
 func tracks() -> float:
-	if bus == null or watch.lane == null or path.is_empty():
+	if bus == null or path.is_empty():
 		return INF
 	var nose := bus.to_global(Vector3(0, 0, bus.rig.nose()))
 	for i in mini(path.size(), 3):
@@ -890,8 +894,9 @@ func tracks() -> float:
 		if not game.main.traffic.rails.has(e) or i == 0 and watch.halted_rail:
 			continue
 		var to: Vector3 = game.main.traffic.rails[e].at - nose
-		var far := Vector2(to.x, to.z).length()
-		if far < TRACKS and to.dot(-bus.global_basis.z) > 0.0:
+		# Straight on: they are measured in the middle of the street, and the bus drives beside that.
+		var far := to.dot(-bus.global_basis.z)
+		if far > 0.0 and to.length() < TRACKS:
 			return far
 	return INF
 

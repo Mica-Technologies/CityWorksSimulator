@@ -19,6 +19,8 @@ const CREW_OF = { water: 'Water', road: 'Road', paving: 'Paving', sanitation: 'S
 /** Trades that a company with a name of its own does: `agency` has to give it. */
 const COMPANIES = ['power', 'paving', 'tow', 'cell', 'fire', 'radio', 'bus', 'metro'];
 
+/** The signal hardware a map can ask for, and the style it is built in. Without `equipment` each signal has its own, by its street. */
+export const EQUIPMENT = { southwest: 'west' };
 /** What a map can paint its own way, and how many colors each takes: see Maps.livery. 0 is for words, numbers and names. */
 const LIVERY = { bus: 3, police: 3, ambulance: 2, engine: 1, police_clothes: 2, fire_clothes: 2, medic_clothes: 2, medical: 0, fleet: 0, works: 4, works_words: 0, works_seal: 0 };
 
@@ -29,6 +31,7 @@ export function settings(MAP, { seed, chunk, signals }) {
 	if (!trades.includes('signal')) throw new Error(`${MAP.id}: every map has the signal trade`);
 	const nameless = COMPANIES.filter((t) => trades.includes(t) && !agency[t]);
 	if (nameless.length) throw new Error(`${MAP.id}: agency gives no name for ${nameless.join(', ')}`);
+	if (MAP.equipment && !EQUIPMENT[MAP.equipment]) throw new Error(`${MAP.id}: there is no signal equipment called ${MAP.equipment}`);
 	const few = (what, l) => { if (l.length < FEWEST) throw new Error(`${MAP.id}: ${what} needs at least ${FEWEST}, and there ${l.length === 1 ? 'is' : 'are'} ${l.length}`); };
 	if (trades.includes('radio')) few('radio (sites)', MAP.radio);
 	if (trades.includes('cell')) few('cell (sites)', MAP.cell.sites);
@@ -57,11 +60,15 @@ export function settings(MAP, { seed, chunk, signals }) {
 		if (n === undefined) throw new Error(`${MAP.id}: there is no livery called ${k}`);
 		if (n && ([v].flat().length !== n || [v].flat().some((c) => !/^#[0-9a-f]{6}$/i.test(c)))) throw new Error(`${MAP.id}: the livery ${k} takes ${n} color${n > 1 ? 's' : ''} such as #15306b`);
 	}
+	const unknown = [...Object.keys(MAP.trash || {}).filter((k) => !['alleys', 'carts', 'malls'].includes(k)), ...(MAP.trash?.carts || []).filter((k) => !['trash', 'recycling', 'green'].includes(k))];
+	if (unknown.length) throw new Error(`${MAP.id}: trash knows no ${unknown.join(', ')}`);
 	const signs = Object.fromEntries((MAP.premises || []).filter((p) => p.signs).map((p) => [p.id, p.signs]));
 	return {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
 		...(units ? { units, yours } : {}), ...(MAP.bases ? { bases } : {}), ...(MAP.livery ? { livery: MAP.livery } : {}),
+		...(MAP.equipment && { equipment: MAP.equipment }),
+		...(MAP.trash && { trash: MAP.trash }),
 		...(MAP.playable === false && { playable: false }), ...(MAP.apart && { apart: true }),
 		// Only where a map gives them: how its power and its water are laid.
 		power: MAP.power, water: MAP.water,
