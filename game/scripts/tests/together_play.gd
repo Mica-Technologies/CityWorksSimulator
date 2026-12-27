@@ -14,6 +14,8 @@ var me_first := false                # this game does the work
 var marks := []                      # when the two were compared
 var leave_at := int(GameState.args.get("leave", "0"))
 var _busy := false
+var _boxes := {}                    # what the other saw at the battery cabinet, state by state
+var _box := -1                      # and at which signal
 
 
 func _init(test: Node) -> void:
@@ -209,7 +211,7 @@ func _read(who: String) -> Dictionary:
 ## What both should have alike.
 func _city() -> Dictionary:
 	var l := Party.works.facts
-	var out := {"tables": {}, "shown": 0, "wants": 0, "roots": Party.works._show._was.size(), "money": game.work.money, "done": game.work.done_count, "trade": game.trade, "open": game.work.open.map(func(j: Dictionary) -> int: return j.get("uid", 0)), "refused": Party.refused, "away": Party.turned_away.duplicate(), "dropped": Party.rates.dropped.duplicate(true)}
+	var out := {"tables": {}, "shown": 0, "wants": 0, "roots": Party.works._show._was.size(), "money": game.work.money, "done": game.work.done_count, "trade": game.trade, "open": game.work.open.map(func(j: Dictionary) -> int: return j.get("uid", 0)), "refused": Party.refused, "away": Party.turned_away.duplicate(), "dropped": Party.rates.dropped.duplicate(true), "batteries": _batteries()}
 	for k: String in l.tables:
 		var now: Dictionary = l.tables[k].read.call()
 		var h := {}
@@ -222,6 +224,21 @@ func _city() -> Dictionary:
 			out.wants += s.wants.size()
 	if game.crew == null or not game.jobs.active.is_empty():
 		pass
+	return out
+
+
+## The battery cabinets near here, where the signals have any: how each is, and how it looks to whoever stands there.
+func _batteries() -> Dictionary:
+	var out := {}
+	for id: int in game.signals.cabs:
+		var box: Cabinet3D = game.signals.cabs[id]
+		if box._b_door == null:
+			continue
+		var c := box.site.cab
+		out[id] = {"door": c.bbs_open, "in": c.bbs.in, "dead": not c.bbs.bad.is_empty(), "bypass": c.bypass, "door drawn": box._b_shown}
+		if box._b_in and c.bbs_open:
+			out[id]["set drawn"] = box._b_in.get_meta("batteries").visible
+			out[id]["screen"] = str(box._batt.text).get_slice(" ", 0)
 	return out
 
 
@@ -254,6 +271,15 @@ func _apart(a: Dictionary, b: Dictionary, scene: bool) -> Array:
 				out.append("%s %s: none here, %s there" % [k, q, y[q][1]])
 	if scene and near_() and (b.shown != a.roots or b.wants > 0):
 		out.append("%d things stand here, %d are seen there and %d wanted" % [a.roots, b.shown, b.wants])
+	if kind == "bbs" and not game.jobs.active.is_empty():
+		_box = game.jobs.active.site.id
+	if _box >= 0 and near_():
+		var x: Dictionary = a.batteries.get(_box, {})
+		var y: Dictionary = b.batteries.get(_box, {})
+		if x.is_empty() or x != y:
+			out.append("the battery cabinet: %s here, %s there" % [x, y])
+		else:
+			_boxes[str(y)] = y
 	if b.refused + a.refused > 0:
 		out.append("%d refused there, %d here: %s" % [b.refused, a.refused, b.away + a.away])
 	for d: Dictionary in [a.dropped, b.dropped]:
@@ -314,6 +340,11 @@ func _whole(trade: String) -> void:
 	t.ok(got.get("kind", "") == kind and int(got.get("total", 0)) > 0, "together: %s is finished: %s" % [kind, got.get("notes", "nothing")])
 	print("  together: %s %s: %s marks, %d steps" % [trade, kind, got.get("total"), n])
 	await _compare("after")
+	if kind == "bbs":
+		var l := _boxes.values()
+		for what: Array in [["the door open", func(q: Dictionary) -> bool: return q["door drawn"]], ["dead batteries", func(q: Dictionary) -> bool: return q.dead and q.get("screen") == "BATTERY"], ["BYPASS", func(q: Dictionary) -> bool: return q.bypass and q.get("screen") == "BYPASS"],
+			["the shelves empty", func(q: Dictionary) -> bool: return not q.in and q.get("set drawn") == false], ["the new set in", func(q: Dictionary) -> bool: return q.in and not q.dead and q.get("set drawn") == true], ["the backup ready again", func(q: Dictionary) -> bool: return not q.dead and q.in and not q.bypass], ["the door shut", func(q: Dictionary) -> bool: return not q["door drawn"]]]:
+			t.ok(l.any(what[1]), "together: the host saw %s: %s" % [what[0], l])
 	var b := _read("host")
 	if b.trade == trade:
 		t.ok(absf(b.money - c.money) < 0.6 and b.done == c.done_count and c.done_count == had[1] + 1, "together: the pay and the call are in the one set of books: %.2f, %d here and %.2f, %d there" % [c.money, c.done_count, b.money, b.done])
@@ -368,6 +399,8 @@ func between(step: String) -> bool:
 ## The game would load its scene anew here, and this play with it: it is told that there is none.
 func _goes() -> void:
 	var g := game
+	# With the scene the host's cars would go. Here those half way across a junction have to be let go of.
+	Party._let_go()
 	Party.game = null
 	Party.leave()
 	Party.game = g
