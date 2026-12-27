@@ -874,7 +874,8 @@ func _follow(kind: String, want: String) -> void:
 		if line != was and (path.is_empty() or path[-1] != st.do):
 			path.append(st.do)
 		was = line
-		if same > {"wait": 60, "key": 20}.get(st.act[0], 6):
+		# Two seconds a turn. A street of a coordinated signal that just got its power back can wait into the second cycle.
+		if same > {"wait": 130, "key": 20}.get(st.act[0], 6):
 			ok(false, "%s: stuck at: %s %s" % [kind, st.do, st.act])
 			print("      points at %s (%s), monitor %d %s, mode %d, close %s, at %s" % [Usable.say(p.target.label) if p.target else "nothing", Usable.say(p.target.hint) if p.target else "", s.cab.m_state, s.cab.fault, s.cab.mode, p.close_up != null, p.global_position - cab(s).global_position])
 			break
