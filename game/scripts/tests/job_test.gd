@@ -54,7 +54,7 @@ func _ready() -> void:
 			ok(jobs.mended(j) and s.cab.healthy() and s.dead_lamps().is_empty() and _switches(s), "%s mended at %s: %s %s" % [kind, s.d.name, s.cab.fault, s.ctl.audit()])
 			jobs.heal(s)
 			_run(s, 900)
-			ok(s.cab.healthy(), "%s healed at %s" % [kind, s.d.name])
+			ok(s.cab.healthy() and Jobs.left_wrong(s).is_empty(), "%s healed at %s: %s" % [kind, s.d.name, Jobs.left_wrong(s)])
 	if part == 0:
 		_pages(signals)
 		_two_faults(signals)
@@ -294,6 +294,18 @@ func _left(jobs: Jobs, signals: Signals) -> void:
 		ok(jobs.checks().size() == n + 1 and not jobs.ready_to_close(), "it isn't done with that left: %s" % [Jobs.left_wrong(s)])
 		s.reload_program()
 	ok(jobs.checks().size() == n, "and is once it's put right")
+	# A detector the controller is told not to hear, with nothing to give its street a green: the next call.
+	s = signals.sites.filter(func(q: SignalSite) -> bool: return q.ctl.detectors.any(func(d: Dictionary) -> bool: return d.phase in [4, 8] and not q.ctl.prog.recall[d.phase] and not q.ctl.prog.soft_recall[d.phase] and not q.ctl.prog.max_recall[d.phase]))[0]
+	jobs.active = jobs.make("police_off", s)
+	n = jobs.checks().size()
+	var det: Dictionary = s.ctl.detectors.filter(func(d: Dictionary) -> bool: return d.phase in [4, 8] and not s.ctl.prog.recall[d.phase])[0]
+	det.failed = true
+	ok(jobs.checks().size() == n + 1 and not jobs.ready_to_close(), "a detector left marked FAILED without recall isn't done: %s" % [Jobs.left_wrong(s)])
+	s.ctl.prog.recall[det.phase] = true
+	ok(Jobs.left_wrong(s).is_empty(), "with recall it may stay: %s" % [Jobs.left_wrong(s)])
+	s.ctl.prog.recall[det.phase] = false
+	det.failed = false
+	ok(jobs.checks().size() == n, "and heard again it is done")
 	jobs.active = {}
 
 

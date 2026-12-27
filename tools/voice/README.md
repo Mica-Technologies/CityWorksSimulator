@@ -6,6 +6,7 @@ text-to-speech program and shipped as recordings. The game needs none of what is
 ```
 node tools/voice/build.mjs <folder with piper and the voices> [map, merrimack] [--maps=<folder>] [--list] [--retake] [--again]
 node tools/voice/build.mjs --count [map] [--maps=<folder>]
+node tools/voice/build.mjs --check [map] [--maps=<folder>]
 ```
 
 It needs ffmpeg on the path, and the map built first. It writes to `game/sounds/dispatch/`:
@@ -14,11 +15,14 @@ It needs ffmpeg on the path, and the map built first. It writes to `game/sounds/
 |---|---|
 | `phrases.json` | Written by hand: the phrases, the units, and which voice each has. The game reads it too |
 | `general.bank`, `general.json` | The phrases every map shares |
-| `<map>.bank`, `<map>.json` | One map's own: every signal by name, every street, crossing and building, and units the first map has not |
+| `<map>.bank`, `<map>.json` | One map's own: every signal by name, every street, crossing, building and bus stop, and units the first map has not |
 
 A bank holds many Ogg files. All begin with the same 4 kB, so that is kept once, at the front; the `.json`
 says where each clip is and how long. These are not resources to Godot: an export has to include
 `sounds/dispatch/*` by its filter.
+
+`--check` names every line that has no clip, and every phrase that the code asks for by name and `phrases.json` does not
+have. It needs only the map. It is the `voices` part of the tests, and fails when there is one.
 
 After a change to `phrases.json`, or to the street names, run it again: only what is new is recorded. On a computer
 that has never recorded, the clips already in the banks are kept as they are and only the missing ones are said.

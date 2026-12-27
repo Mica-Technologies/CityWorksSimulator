@@ -114,7 +114,29 @@ func _paving_zones() -> void:
 
 func _paving() -> void:
 	var c := game.paving
+	for q: Array in [["hot_mix", "a load of hot mix"], ["tack_can", "a can of tack coat"], ["crack_seal", "a block of crack sealer"], ["riser_20", "a 2-inch manhole riser"], ["riser_15", "a 1 1/2-inch manhole riser"], ["screed_fuse", "a 30-amp fuse"], ["igniter", "a screed burner igniter"]]:
+		ok(Kit.a(q[0]) == q[1], "%s, not %s" % [q[1], Kit.a(q[0])])
 	await _paving_zones()
+	# A load that is sent back is not waited for.
+	c.take(c.make("overlay"))
+	await c.go_to(c.active)
+	await wait(0.5)
+	c.lay.fill(c.lay.dust, 0.0)
+	c.lay.fill(c.lay.tack, 1.0)
+	await wait(0.3)
+	game.truck.set_cones(true)
+	c.helper.on = true
+	if c.rigs.has("paver"):
+		c.rigs.paver.burner = true
+		c.call_load()
+		c._send_back()
+		c.helper.refresh()
+		ok(c.helper.step.get("id", "") == "gone", "it is told to pull away, not waited for: %s" % c.helper.step.get("do", ""))
+	else:
+		ok(false, "the paver is there: %s" % [c.rigs.keys()])
+	c.helper.on = false
+	c.give_up()
+	await wait(0.2)
 	c.take(c.make("overlay"))
 	await c.go_to(c.active)
 	await wait(0.5)

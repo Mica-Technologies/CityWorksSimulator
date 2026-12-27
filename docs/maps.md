@@ -38,6 +38,16 @@ is cut short or made for another `Maps.FORMAT`. **An installed map stays when th
 writes in a way that an older map cannot be played with has to raise `FORMAT` in `maps.gd` and `format` in `settings.mjs`: then the game asks
 for a new download, and does not open half a city.
 
+The `map-shape` test sees to it that somebody decides. `tools/world/shape.json` lists every file and field of a built map, and the
+test fails when a new build has others. Build both maps (`node tools/world/build.mjs merrimack`, and `testflat` with
+`--out=.tmp/maps/testflat`), and then:
+
+- Old maps still play, because the game does without the new field: `node tools/world/shape.mjs --old-maps-play="why they do"`.
+- They don't: raise the two numbers, build again, and `node tools/world/shape.mjs --new-format`.
+
+It does not see a number that means something else than before, or bytes that are packed in another way. Raise the format for those
+yourself. On your own computer the test looks at the small town only, and on GitHub at Merrimack as well.
+
 A career whose map is not installed opens on another map with its money, grade and parts. What it left on the missing one stays
 in the save until that map is back.
 
