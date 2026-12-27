@@ -253,6 +253,35 @@ func _do(st: Dictionary) -> void:
 	assert(i != null)
 
 
+## A call that another player made from where they stand: the patient is there, and no second crash is set up.
+func _asked() -> void:
+	var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return q.rail.is_empty())[6]
+	var at: Vector3 = s.at + Vector3(4, 0, 3)
+	var many := game.crashes.events.size()
+	check(w.called({"at": at, "nature": "crash", "place": "Elm Street", "scene": true}, [9, 7]) and w.open.size() == 1, "another player's call is on the list")
+	check(w.called({"at": at, "nature": "crash", "place": "Elm Street", "scene": true}, [9, 7]) and w.open.size() == 1, "once")
+	w.take(w.open[0])
+	check(w.active.info.get("told", "") == "coming", "they hear that the medic is coming")
+	await w.go_to(w.active)
+	var t := 0.0
+	while w.body == null and t < 40.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	check(w.body != null and w.body.global_position.distance_to(at) < 9.0, "the patient is where they called from")
+	check(game.crashes.events.size() == many, "and nothing else is set up there")
+	if w.body:
+		await _go(w.body.global_position + Vector3(3.0, 0.2, 0))
+		for i in 600:
+			await get_tree().process_frame
+			if w.active.info.told == "there":
+				break
+		check(w.active.info.told == "there", "they hear that the medic is there: %s" % w.active.info.told)
+	w.give_up()
+	var fire: Premises.Place = game.main.premises.places[3]
+	var j := w._job_at(fire.gate(-3.0), "fire", "", false)
+	check(j.kind == "standby" and j.place == fire, "to stand by at a fire is at that fire")
+
+
 ## Other ambulances, a call passed on by a dispatcher, and a crash that the traffic made.
 func _others() -> void:
 	var at: Vector3 = game.player.global_position
@@ -260,6 +289,7 @@ func _others() -> void:
 	check(w.request_ambulance(at + Vector3(300, 0, 0), "crash") and w.open.size() == 1 and w.open[0].kind == "crash", "the medic gets the call that is passed on")
 	check(not w.request_ambulance(at + Vector3(300, 0, 0), "crash"), "once")
 	w.open.clear()
+	await _asked()
 	var s: SignalSite = game.signals.sites.filter(func(q: SignalSite) -> bool: return q.rail.is_empty())[4]
 	await game.reach(s.d.name, s.at, false)
 	var e := w._stage_crash(s, 3)
