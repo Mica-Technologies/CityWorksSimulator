@@ -90,6 +90,7 @@ const FOUND := {
 const LEVELS := ["Trainee", "Technician I", "Technician II", "Senior technician", "Signal engineer"]
 const STEPS := [0, 4, 10, 18, 30]
 
+static var _more := {}               # KINDS and those of this map
 var signals: Signals
 var open: Array[Dictionary] = []
 var active := {}
@@ -153,7 +154,7 @@ func fill(near: Vector3, count := 4) -> void:
 	var tries := 0
 	while open.size() < count and tries < 80:
 		tries += 1
-		var ids := KINDS.keys().filter(func(k: String) -> bool: return KINDS[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
+		var ids := kinds().keys().filter(func(k: String) -> bool: return kinds()[k][4] <= level() and not open.any(func(j: Dictionary) -> bool: return j.kind == k))
 		if ids.is_empty():
 			return
 		var kind: String = ids[_rng.randi() % ids.size()]
@@ -174,8 +175,22 @@ func _busy(s: SignalSite) -> bool:
 	return s.cab.m_state == Cabinet.M_FAULT or not s.cab.utility or open.any(func(j: Dictionary) -> bool: return j.site == s) or active.get("site") == s
 
 
+## The kinds of call there can be on this map: some hardware has faults of its own.
+static func kinds() -> Dictionary:
+	if not SignalGear.west():
+		return KINDS
+	if _more.is_empty():
+		_more = KINDS.merged(SignalGear.KINDS)
+	return _more
+
+
+static func causes() -> Dictionary:
+	return CAUSES.merged(SignalGear.CAUSES) if SignalGear.west() else CAUSES
+
+
 static func suits(kind: String, s: SignalSite) -> bool:
 	match kind:
+		"bbs": return s.d.cabinet.get("bbs", false)
 		"button_dead", "button_stuck": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
 		"ped": return s.d.crosswalks.any(func(c: Dictionary) -> bool: return c.len > 14.0)
 		"walk_led": return s.lamps.any(func(q: Dictionary) -> bool: return q.head < 0)
@@ -200,7 +215,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 
 
 func make(kind: String, s: SignalSite) -> Dictionary:
-	var k: Array = KINDS[kind]
+	var k: Array = kinds()[kind]
 	return {"kind": kind, "site": s, "title": k[0].format({"engine": Maps.yours("Engine")}), "text": k[1][_rng.randi() % k[1].size()], "limit": int(k[2] * 0.6), "pay": k[3], "deeds": [], "started": false, "info": {}}
 
 
@@ -273,7 +288,7 @@ func _get_ready() -> void:
 # What somebody can have left changed at a signal without a job there: parts, switches, wires and the program.
 const LEFT := {
 	"site": ["fallen", "turned", "stuck_button", "bad_splice", "evp_bad", "leds", "sensors", "filed", "lamps"],
-	"cab": ["generator", "inlet", "breaker", "sw", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
+	"cab": ["generator", "inlet", "breaker", "sw", "bbs", "bypass", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
 	"ctl": ["prog", "clock_error"],
 }
 const DETECTOR := ["phase", "delay", "extend", "mode", "flat", "open_loop"]
@@ -369,7 +384,7 @@ func inject(j: Dictionary) -> void:
 					n[_rng.randi() % n.size()].bad = "dim"
 				"drift": s.ctl.clock_error = [-430.0, -260.0, 260.0, 430.0][_rng.randi() % 4]
 				"det":
-					for i in mini(16, s.ctl.detectors.size()):
+					for i in s.carded():
 						if s.ctl.detectors[i].phase in [3, 4, 7, 8]:
 							c.cards[s.card_of(i)].bad = {"dead": true}
 							j.info.card = s.card_of(i)
@@ -410,6 +425,7 @@ func inject(j: Dictionary) -> void:
 		"supply": c.supply.bad = {"dead": true}
 		"contactor": c.contactor.bad = {"open": true}
 		"monitor": c.mmu.bad = {"dead": true}
+		"bbs": c.bbs.bad = {"dead": true}
 		"evp_dead": c.evp.bad = {"dead": true}
 		"evp_stuck":
 			var q: Array = s.evp.keys()
@@ -459,7 +475,7 @@ func inject(j: Dictionary) -> void:
 					p.min_green[q] = 4.0
 		"det_card":
 			for i in s.ctl.detectors.size():
-				if s.ctl.detectors[i].phase in [3, 4, 7, 8] and (i < 16 or s.sees != "loop"):
+				if s.ctl.detectors[i].phase in [3, 4, 7, 8] and i < s.carded():
 					c.cards[s.card_of(i)].bad = {"dead": true}
 					j.info.card = s.card_of(i)
 					break
@@ -478,7 +494,7 @@ func inject(j: Dictionary) -> void:
 					j.info.det = i
 					break
 		"loop":
-			for i in mini(16, s.ctl.detectors.size()):
+			for i in s.carded():
 				if s.ctl.detectors[i].phase in [3, 4, 7, 8]:
 					s.ctl.detectors[i].open_loop = true
 					j.info.det = i
@@ -594,7 +610,7 @@ func checks() -> Array:
 		list.append(["Controller clock checked", seen.has("clock"), true])
 		list.append(["Air filter changed", not s.dusty, true])
 		list.append(["All parts in, switches normal, no wires lifted", c.lifted.is_empty() and _parts_in(c) and c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and s.cab.healthy() and not s.lamps.any(func(l: Dictionary) -> bool: return l.bad == "out")])
-		list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open)])
+		list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open and not c.bbs_open)])
 		return list
 	list.append(["Fault fixed", mended(active) and s.dead_lamps().is_empty() and s.fallen.is_empty() and c.lifted.is_empty() and _parts_in(c)])
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
@@ -606,7 +622,7 @@ func checks() -> Array:
 	for left: String in left_wrong(s) if mended(active) else []:
 		list.append([left, false])
 	list.append(["Signal runs normally for 45 seconds", _ok_t >= 45.0])
-	list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open)])
+	list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open and not c.bbs_open)])
 	return list
 
 
@@ -641,7 +657,7 @@ static func unheard(s: SignalSite) -> Array[int]:
 
 ## No part in place has anything wrong with it.
 static func _parts_good(c: Cabinet) -> bool:
-	for list: Array in [c.ls, c.ftr, c.cards, [c.flasher, c.supply, c.unit, c.contactor, c.surge, c.mmu, c.evp, c.link]]:
+	for list: Array in [c.ls, c.ftr, c.cards, [c.flasher, c.supply, c.unit, c.contactor, c.surge, c.mmu, c.evp, c.link, c.bbs]]:
 		for q: Dictionary in list:
 			if not q.is_empty() and not q.bad.is_empty():
 				return false
@@ -658,7 +674,7 @@ static func _parts_in(c: Cabinet) -> bool:
 	for i in range(1, 9):
 		if not c.cards[i].in:
 			return false
-	return c.evp.in and c.link.in and c.flasher.in and c.supply.in and c.unit.in and c.contactor.in and c.mmu.in and c.mmu.card
+	return c.bbs.in and not c.bypass and c.evp.in and c.link.in and c.flasher.in and c.supply.in and c.unit.in and c.contactor.in and c.mmu.in and c.mmu.card
 
 
 func ready_to_close() -> bool:
@@ -729,7 +745,7 @@ func choices() -> Array:
 	var right: String = active.kind
 	var out := [right]
 	# Only what this signal has can have failed. Those that look the same come first, then anything else.
-	var rest := CAUSES.keys().filter(func(k: String) -> bool: return k != right and suits(k, active.site))
+	var rest := causes().keys().filter(func(k: String) -> bool: return k != right and suits(k, active.site))
 	var near := rest.filter(func(k: String) -> bool: return ALIKE.any(func(l: Array) -> bool: return right in l and k in l))
 	for from: Array in [near, rest]:
 		while out.size() < 4 and not from.is_empty():
@@ -746,7 +762,7 @@ static func within(text: String) -> String:
 
 
 static func cause(k: String) -> String:
-	return FOUND[k] if FOUND.has(k) else CAUSES[k]
+	return SignalGear.say(FOUND[k] if FOUND.has(k) else causes()[k])
 
 
 ## An inspection: what was looked at, and whether the small fault was found and put right.
@@ -770,15 +786,15 @@ func _close_inspection(said: String) -> Dictionary:
 	var fixed := mended(active)
 	if said == flaw and fixed:
 		total += 25
-		notes.append([25, "Found it early: %s" % Jobs.within(FOUND[flaw]) if flaw != "none" else "Nothing wrong with the signal, and you said so"])
+		notes.append([25, "Found it early: %s" % within(cause(flaw)) if flaw != "none" else "Nothing wrong with the signal, and you said so"])
 	elif fixed:
 		total += 15
-		notes.append([15, "All fixed now, but the report should say: %s" % Jobs.within(FOUND[flaw])])
+		notes.append([15, "All fixed now, but the report should say: %s" % within(cause(flaw))])
 	elif said == flaw:
 		total += 8
-		notes.append([8, "Found but not fixed: %s" % Jobs.within(FOUND[flaw])])
+		notes.append([8, "Found but not fixed: %s" % within(cause(flaw))])
 	else:
-		notes.append([0, "Missed: %s. Expect a call about it soon" % Jobs.within(FOUND[flaw])])
+		notes.append([0, "Missed: %s. Expect a call about it soon" % within(cause(flaw))])
 	if not fixed:
 		_settle(active.site)
 	return {"total": total, "notes": notes, "fixed": fixed}
@@ -848,9 +864,9 @@ func close(cause: String) -> Dictionary:
 	var known := 0
 	if cause == active.kind:
 		known = 20
-		notes.append([20, "Found the real cause: %s" % Jobs.within(CAUSES[active.kind])])
+		notes.append([20, "Found the real cause: %s" % within(cause(active.kind))])
 	else:
-		notes.append([0, "The real cause was: %s" % Jobs.within(CAUSES[active.kind])])
+		notes.append([0, "The real cause was: %s" % within(cause(active.kind))])
 	var late := maxf(0.0, minutes / active.limit - 1.0)
 	var time := maxi(0, 15 - int(late * 20.0))
 	if time < 15:
@@ -890,11 +906,12 @@ func heal(s: SignalSite) -> void:
 	c.sw = {"controller": true, "stop_time": "AUTO", "flash": false, "police_flash": false, "police_signals": true, "police_manual": false}
 	for k: String in c.breaker:
 		c.breaker[k] = true
-	for list: Array in [c.ls, c.ftr, c.cards, [c.flasher, c.supply, c.unit, c.contactor, c.surge, c.mmu, c.evp, c.link]]:
+	for list: Array in [c.ls, c.ftr, c.cards, [c.flasher, c.supply, c.unit, c.contactor, c.surge, c.mmu, c.evp, c.link, c.bbs]]:
 		for q: Dictionary in list:
 			q.in = true
 			q.bad = {}
 	c.mmu.card = true
+	c.bypass = false
 	c.shorts.clear()
 	c.grounded.clear()
 	c.lifted.clear()
