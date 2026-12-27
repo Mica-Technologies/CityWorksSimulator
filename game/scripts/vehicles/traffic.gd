@@ -1670,12 +1670,15 @@ func _told(c: Car, l: Lane, left: float) -> bool:
 					return c.waited < 1.5 or _yield(c, l, w, left)
 				return true
 			"FYB":
+				if left < 25.0 and _full(w, c):
+					return true
 				if w.mv == "L":
 					return _yield(c, l, w, left)
 				return left < 25.0 and _blocked(c, w, true)
 		# With nothing lit and no stop sign, three drivers in ten do not know to stop. They roll through a gap.
-		if see == "" and fmod(c.pace * 1000.0, 1.0) < 0.3 and not l.ap.get("signed", false):
-			return left < 25.0 and (_blocked(c, w, false) or _anyone(l, w))
+		# Once one of them has had to stop it takes its turn like the rest: who waits for whoever stands there waits for good.
+		if see == "" and c.waited == 0.0 and c.stopped < 1.0 and fmod(c.pace * 1000.0, 1.0) < 0.3 and not l.ap.get("signed", false):
+			return left < 25.0 and (_full(w, c) or _blocked(c, w, false) or _anyone(l, w))
 		return _all_way(c, l, w, left)
 	if l.stops:
 		if left > 3.0 and c.waited == 0.0:
@@ -1843,7 +1846,7 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 		return true
 	if c.v < 0.3:
 		c.waited += STEP
-	if c.waited < 1.2 or _blocked(c, w, false):
+	if c.waited < 1.2 or _full(w, c) or _blocked(c, w, false):
 		return true
 	for id: int in _into[l.to]:
 		if not _lanes.has(id) or id == c.lane:
@@ -1860,7 +1863,7 @@ func _all_way(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 			if see == "G" and a.want >= 0 and o.length - a.s < a.v * 5.0 + 8.0 and _cross(w, o.next[a.want]):
 				return true
 		# The turn passes on when the one whose turn it is cannot use it, for a wreck or a full street.
-		if a.waited > c.waited and c.waited < 12.0 and a.want >= 0 and _cross(w, o.next[a.want]):
+		if a.waited > c.waited and c.waited < 12.0 and a.want >= 0 and _cross(w, o.next[a.want]) and not _full(o.next[a.want], a):
 			return true
 		# One street may be flashing yellow and need not stop.
 		if o.site and o.site.aspect(o.ap, false) == "FYB" and a.stopped < 8.0 and o.length - a.s < a.v * 5.0 + 6.0 and a.want >= 0 and _cross(w, o.next[a.want]):

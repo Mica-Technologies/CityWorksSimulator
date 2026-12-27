@@ -41,6 +41,7 @@ func _ready() -> void:
 		_corner()
 		_nose_to_nose()
 		_coming()
+		_dark()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -327,3 +328,70 @@ func _coming() -> void:
 	traffic.clear()
 	print("  a player who comes the other way: %d streets" % tried)
 	check(tried > 5 and wrong.is_empty(), "nobody pulls out in front of a player: %d times: %s" % [wrong.size(), wrong.slice(0, 3)])
+
+
+## A signal without power, and the street past it full: nobody drives into the middle and stands there, and those who cross
+## take their turns.
+func _dark() -> void:
+	var tried := 0
+	var stood := []
+	var over := 0
+	var due := 0
+	for site in signals.sites:
+		if tried >= 12:
+			break
+		var l: Traffic.Lane = null
+		var x: Traffic.Lane = null
+		for i in net.lanes.size():
+			var p := traffic.lane(i)
+			if p.site != site or p.is_left or p.length < 70.0 or not p.next.any(func(w: Dictionary) -> bool: return w.mv == "T" and traffic.lane(w.to).length > 70.0):
+				continue
+			if l == null:
+				l = p
+			elif x == null and absf((p.pts[-1] - p.pts[-2]).normalized().dot((l.pts[-1] - l.pts[-2]).normalized())) < 0.4 and p.to == l.to:
+				x = p
+		if l == null or x == null:
+			continue
+		tried += 1
+		traffic.focus = l.pts[-1]
+		traffic.hour = 3.0
+		traffic.clear()
+		signals.awake.clear()
+		var mode: int = site.cab.mode
+		site.cab.mode = Cabinet.DARK
+		var ways := []
+		for p: Traffic.Lane in [l, x]:
+			for k in p.next.size():
+				if p.next[k].mv == "T" and traffic.lane(p.next[k].to).length > 70.0:
+					ways.append(k)
+					break
+		# One that has broken down, with its tail just past the corner.
+		var out: Dictionary = l.next[ways[0]]
+		var dead := traffic.add_car(out.to, float(out.get("enter", 0.0)) + 6.5, 0, 0.0)
+		dead.length = 4.6
+		dead.trouble = 999.0
+		var mine := []
+		var theirs := []
+		for k in 4:
+			var a := traffic.add_car(l.id, l.length - 12.0 - k * 9.0, ways[0], 4.0)
+			var b := traffic.add_car(x.id, x.length - 20.0 - k * 9.0, ways[1], 4.0)
+			a.length = 4.6
+			b.length = 4.6
+			mine.append(a)
+			theirs.append(b)
+		var still := {}
+		run(75.0, func(_t: float) -> void:
+			for a: Traffic.Car in mine:
+				if a.link == out and a.v < 0.1:
+					still[a.uid] = float(still.get(a.uid, 0.0)) + Traffic.STEP)
+		for s: float in still.values():
+			if s > 6.0:
+				stood.append("%s, %.0f s" % [site.d.name, s])
+		due += theirs.size()
+		for b: Traffic.Car in theirs:
+			over += int(b.lane != x.id or not b.link.is_empty() or b not in traffic.cars)
+		site.cab.mode = mode
+	traffic.clear()
+	print("  dark signals with a full street past them: %d, %d of %d who cross got over, %d stood in the middle" % [tried, over, due, stood.size()])
+	check(tried > 5 and stood.is_empty(), "nobody stands in the middle of a dark junction: %s" % [stood.slice(0, 4)])
+	check(over == due, "and those who cross it take their turns: %d of %d" % [over, due])
