@@ -81,6 +81,8 @@ What has landed since the second pre-release.
 - **Recovery operator:** the winch stops and tells you when the car is caught on something or about to tip over beside the bed.
   If you can't get it any farther, call the yard for a hand from the Jobs page. That costs you a few points
 - **Recovery operator:** skipping the drive no longer puts your truck on top of a parked car
+- The city's tow truck comes to a crash even when one of the cars was thrown far down the street, and fetches that one too
+- A crash you called a tow truck for can always be closed, even where no truck finds a way into the street
 - **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
   auction
 - **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
@@ -95,6 +97,7 @@ What has landed since the second pre-release.
 - **Road crew:** with the wrong color in the striper, the walk-through sends you back to change it. A line painted in the wrong
   color no longer counts as finished, and you can paint it again
 - Parts are named the way people say them: a can of tack coat, an 8-inch repair clamp, a 30-amp fuse
+- **Paving:** one block of crack sealer, melted in the kettle, fills all five cracks. You no longer fetch a new one for each
 - **Paving:** after you send a cold load back, the walk-through no longer tells you to wait for that truck
 - A signal call isn't finished either while a detector is marked FAILED and nothing gives its street a green.
   The walk-through leads you to that mark, and key by key to a MODE that was left off TOD
