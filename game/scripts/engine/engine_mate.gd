@@ -37,6 +37,15 @@ func send(to: Vector3) -> void:
 	_t = 0.0
 
 
+## Comes up behind the player, whatever was in the way.
+func catch_up() -> void:
+	var p := game.player
+	var at := p.global_position + p.global_basis.z * 1.2
+	var q := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP, at + Vector3.UP, 1, [p.get_rid()])
+	global_position = p.global_position if not p.get_world_3d().direct_space_state.intersect_ray(q).is_empty() else at
+	_t = 0.0
+
+
 ## The building whose floor plan covers a place, or null.
 func _in(at: Vector3) -> Premises.Place:
 	for p: Premises.Place in game.main.premises.places:

@@ -1,14 +1,17 @@
 class_name Fleet
 extends RefCounted
-## The city's own trucks: a crew-cab pickup with a work cap over its bed, and the signal technicians' bucket truck. Both
-## have one family of cab, white paint, a reflective stripe, the city's seal on the doors and a number on the fender.
+## The city's own: a crew-cab pickup with a work cap over its bed, the signal technicians' bucket truck, and the small
+## car of parking enforcement. They have one family of front, white paint, a reflective stripe, the city's seal on the
+## doors and a number on the fender.
 ##
-## They are drawn by the name of their kind, "crew" or "bucket", and what is different about one just now after a colon:
+## They are drawn by the name of their kind, "crew", "bucket" or "parking", and what is different about one just now after
+## a colon:
 ##   up       the boom is off its rest and the legs are down: the arms are drawn by themselves then, see Truck
 ##   bare     its cones are out in the street
 ##   left     the doors on that side are open: the parts behind them show, and the doors are drawn by themselves
 ##   right    the same on the other side
 ##   plain    somebody else's: no seal and no lettering
+##   lit      its lamps flash; it is drawn as it was
 ## A part is built once, and a truck is put together from the parts, so that a change costs next to nothing.
 ##
 ## A map gives its own paint in `livery` of its settings:
@@ -16,12 +19,12 @@ extends RefCounted
 ##   works_words  [over the seal, under it]; {CITY} is the city's name
 ##   works_seal   "mill" or "mesa"
 
-const KINDS := ["bucket", "crew"]
-const SAYS := ["up", "bare", "left", "right", "plain"]
+const KINDS := ["bucket", "crew", "parking"]
+const SAYS := ["up", "bare", "left", "right", "plain", "lit"]
 const PAINT := ["#dd4708", "#1d2b4a", "#efe8d2", "#9c4326"]
 const WORDS := ["CITY OF {CITY}", "PUBLIC WORKS"]
 const SHEETING := 0.5                # the alpha of what throws light back: see livery.gdshader
-const NUMBER := {"bucket": "151", "crew": "118"}
+const NUMBER := {"bucket": "151", "crew": "118", "parking": "142"}
 
 const FOOT := Vector3(0, 2.2, -0.30)            # where the boom turns
 const SHORT := Vector2(2.6, 3.4)                # its two arms slid together
@@ -32,6 +35,7 @@ const REST := [Vector3(0, 2.66, 2.27), Vector3(0, 2.76, -1.12), Vector3(0, 2.26,
 const DOORS := {
 	"bucket": [[-0.555, 0.435, 0.69, 1.635, "front"], [0.485, 1.475, 0.69, 1.635, "back"], [1.545, 2.615, 1.065, 1.635, "bottom"], [2.685, 3.395, 0.69, 1.635, "back"]],
 	"crew": [[1.27, 2.66, 1.33, 1.82, "top"]],
+	"parking": [],
 }
 
 
@@ -51,6 +55,20 @@ static func shape(crew: bool) -> Dictionary:
 		"mirrors": "trim", "masked": true, "screen": [-l + 1.36, -l + 2.22], "back": [0.80, 0.96], "glass": [-l + 1.74, 0.78], "posts": [0.06], "seams": [[-l + 1.62, 0.0], [0.06, -0.14], [0.90, -0.14], [1.02, 0.0]]}
 
 
+## Parking enforcement's: short, upright and easy to leave at a curb.
+static func small() -> Dictionary:
+	var l: float = Vehicles.LENGTH.parking / 2.0
+	return {"l": l, "w": 0.845, "sill": 0.21, "r": 0.31, "axles": [-l + 0.72, l - 0.66], "lean": 0.17, "taper": 0.07, "mirrors": "trim", "masked": true, "tone": ["tone:" + paint(0).linear_to_srgb().to_html(false), -l, l, false],
+		"belt": [[-l, 0.775], [-l + 0.10, 0.872], [-l + 0.50, 0.925], [-l + 1.05, 0.975], [l - 0.6, 1.02], [l, 1.0]],
+		"roof": [[-l + 0.90, 0.955], [-l + 1.28, 1.26], [-l + 1.66, 1.50], [-l + 2.15, 1.575], [l - 0.62, 1.55], [l - 0.34, 1.42], [l - 0.03, 0.99]],
+		"screen": [-l + 0.90, -l + 1.62], "back": [l - 0.44, l - 0.03], "glass": [-l + 1.28, l - 0.42], "posts": [0.24, l - 0.93], "seams": [[-l + 1.17, 0.0], [0.235, -0.14], [l - 0.935, -0.14]]}
+
+
+## Whether the lamps of one by that name flash.
+static func flashes(name_: String) -> bool:
+	return has(name_) and ["up", "bare", "lit"].any(func(s: String) -> bool: return s in name_.get_slice(":", 1).split(","))
+
+
 # ---------------------------------------------------------------- putting one together
 
 static func has(kind: String) -> bool:
@@ -60,17 +78,21 @@ static func has(kind: String) -> bool:
 ## The name of a kind with only what is known said about it, always in the same order. Another player's comes over the network.
 static func tidy(kind: String) -> String:
 	var said := kind.get_slice(":", 1).split(",") if kind.contains(":") else PackedStringArray()
-	var l := SAYS.filter(func(s: String) -> bool: return s in said)
+	var car := kind.begins_with("parking")
+	var l := SAYS.filter(func(s: String) -> bool: return s in said and (not car or s in ["plain", "lit"]))
 	return kind.get_slice(":", 0) + (":" + ",".join(l) if not l.is_empty() else "")
 
 
 static func mesh(name_: String) -> ArrayMesh:
+	name_ = tidy(name_)
 	var kind := name_.get_slice(":", 0)
 	var said := name_.get_slice(":", 1).split(",") if name_.contains(":") else PackedStringArray()
+	if "lit" in said:
+		return Vehicles.mesh(tidy(name_.replace("lit", "")))
 	var parts := ["base"]
 	if "plain" not in said:
 		parts.append("city")
-	if "bare" not in said:
+	if "bare" not in said and kind != "parking":
 		parts.append("cones")
 	if kind == "bucket":
 		parts.append_array(["down"] if "up" in said else ["rest", "legs"])
@@ -119,10 +141,10 @@ static func part(kind: String, name_: String) -> Dictionary:
 		var side := -1.0 if name_.contains("left") else 1.0
 		match name_:
 			"base":
-				if kind == "crew":
-					_crew(kit)
-				else:
-					_bucket(kit)
+				match kind:
+					"crew": _crew(kit)
+					"parking": _parking(kit)
+					_: _bucket(kit)
 			"city": _city(kit, kind)
 			"cones": _cones(kit, kind)
 			"rest": _rest(kit)
@@ -342,7 +364,13 @@ static func wear(on: Node3D, x: float, y: float, z: float, long: float, aside :=
 static func far_stripe(kind: String) -> Array:
 	var out_ := []
 	for s: float in [-1.0, 1.0]:
-		if kind.begins_with("crew"):
+		if kind == "police":
+			out_.append([s, 0.985, 0.545, -1.03, 0.94])
+		elif not has(kind):
+			continue
+		elif kind.begins_with("parking"):
+			out_.append([s, 0.855, 0.345, -0.80, 0.93, 0.355])
+		elif kind.begins_with("crew"):
 			out_.append_array([[s, 1.01, 0.655, -1.52, 1.21], [s, 1.01, 0.885, 1.17, 2.63]])
 		else:
 			out_.append_array([[s, 1.03, 0.80, -2.18, -0.83], [s, 1.18, 0.80, -0.55, 1.47], [s, 1.18, 1.10, 1.55, 2.61], [s, 1.18, 0.80, 2.69, 3.39]])
@@ -352,7 +380,20 @@ static func far_stripe(kind: String) -> Array:
 static func _city(kit: Dictionary, kind: String) -> void:
 	var ink := paint(1)
 	for s: float in [-1.0, 1.0]:
-		if kind == "crew":
+		if kind == "parking":
+			# Half the side in the works' color with one large word in it, to be known from across the street.
+			var col := Color(paint(0), SHEETING)
+			for z: Array in [[-0.795, 0.232], [0.247, 0.93]]:
+				for y: Array in [[0.345, 0.655], [0.672, 0.700]]:
+					var c := [Vector3(s * 0.848, y[0], z[0]), Vector3(s * 0.848, y[0], z[1]), Vector3(s * 0.848, y[1], z[1]), Vector3(s * 0.848, y[1], z[0])]
+					if s < 0.0:
+						c.reverse()
+					_tint(kit, col, c[0], c[1], c[2], c[3])
+			_text(kit, "PARKING", 0.215, out(s, 0.8505, 0.500, 0.07), Color(0.92, 0.92, 0.89), 1.45)
+			seal(kit, out(s, 0.848, 0.842, -0.27), 0.070)
+			_text(kit, NUMBER.parking, 0.07, out(s, 0.846, 0.79, -1.25), ink)
+			_text(kit, "ENFORCEMENT", 0.075, out(s, 0.848, 0.785, 0.60), ink, 0.62)
+		elif kind == "crew":
 			stripe(kit, s, 1.003, 0.655, -1.52, 1.21)
 			stripe(kit, s, 1.003, 0.885, 1.17, Vehicles.LENGTH.crew / 2.0 - 0.32)
 			seal(kit, out(s, 1.003, 0.972, -0.63), 0.098)
@@ -363,6 +404,9 @@ static func _city(kit: Dictionary, kind: String) -> void:
 			seal(kit, out(s, 1.023, 1.115, -1.60), 0.105)
 			_text(kit, NUMBER.bucket, 0.09, out(s, 1.023, 1.13, -2.42), ink)
 			_text(kit, NUMBER.bucket, 0.10, Transform3D(Basis.IDENTITY, Vector3(s * 0.92, 1.44, 3.455)), ink)
+	if kind == "parking":
+		var l: float = Vehicles.LENGTH.parking / 2.0
+		_text(kit, "PARKING ENFORCEMENT", 0.066, Transform3D(Basis.IDENTITY, Vector3(0, 0.865, l + 0.004)), ink, 0.80)
 	if kind == "crew":
 		_text(kit, NUMBER.crew, 0.085, Transform3D(Basis.IDENTITY, Vector3(0.60, 0.80, 2.953)), ink)
 
@@ -392,6 +436,40 @@ static func _crew(kit: Dictionary) -> void:
 	_text(kit, "HOLLENROOK", 0.065, Transform3D(Basis.IDENTITY, Vector3(0, 0.94, l + 0.003)), Color(0.05, 0.05, 0.055))
 	_text(kit, "HL 15", 0.045, Transform3D(Basis.IDENTITY, Vector3(-0.62, 0.80, l + 0.003)), Color(0.05, 0.05, 0.055))
 	_cap(kit)
+
+
+# ---------------------------------------------------------------- the small car
+
+static func _parking(kit: Dictionary) -> void:
+	var p := small()
+	var l: float = p.l
+	Vehicles.body(kit, p)
+	_nose(kit, l, 0.83, 0.50, 0.80, 0.36, false, "paint")
+	Vehicles._wheels(kit, 0.735, p.r, p.axles, 0.20)
+	for s: float in [-1.0, 1.0]:
+		for z: float in p.axles:
+			Coachwork._flare(kit, s * 0.836, 0.31, z, 0.362)
+		# A strip along the sill, and the rails of the roof.
+		Coachwork.pillow(kit, "trim", Vector3(s * 0.838 - 0.02, 0.24, -0.86), Vector3(s * 0.838 + 0.02, 0.33, 0.90), 0.012, 0.01, 2)
+		Hardware.tube(kit, "trim", [Vector3(s * 0.555, 1.555, -0.22), Vector3(s * 0.555, 1.605, -0.12), Vector3(s * 0.555, 1.605, 0.98), Vector3(s * 0.555, 1.545, 1.10)], [0.013, 0.013, 0.013, 0.013], 6)
+		# What reads the plates of parked cars: one eye ahead and one behind on each side, in a hood on the rail.
+		Coachwork.pillow(kit, "trim", Vector3(s * 0.60 - 0.050, 1.600, 0.46), Vector3(s * 0.60 + 0.050, 1.700, 0.72), 0.025, 0.018)
+		for q: Array in [[0.475, -1.0], [0.705, 1.0]]:
+			Coachwork.lathe(kit, "glass", Vector3(s * 0.625, 1.650, q[0]), Vector3(s * 0.75, 0.0, q[1]), [[0.033, 0.0], [0.031, 0.022], [0.0, 0.026]], 12)
+		Coachwork.lathe(kit, "tail", Vector3(s * 0.62, 0.42, l + 0.062), Vector3.BACK, [[0.032, 0.0], [0.030, 0.008], [0.0, 0.010]], 10)
+	# The bumper behind, a dark valance under it, the handle of the hatch and its wiper.
+	Coachwork.pillow(kit, "paint", Vector3(-0.79, 0.34, l - 0.10), Vector3(0.79, 0.54, l + 0.065), 0.06, 0.025)
+	Coachwork.pillow(kit, "trim", Vector3(-0.72, 0.22, l - 0.10), Vector3(0.72, 0.35, l + 0.045), 0.05, 0.02)
+	Coachwork.pillow(kit, "trim", Vector3(-0.11, 0.745, l - 0.01), Vector3(0.11, 0.780, l + 0.020), 0.01, 0.008, 2)
+	Hardware.tube(kit, "trim", [Vector3(0.0, 1.03, l - 0.035), Vector3(-0.32, 1.06, l - 0.062)], [0.009, 0.006], 5)
+	Vehicles.block(kit, "trim", Vector3(-0.19, 0.53, l - 0.002), Vector3(0.19, 0.705, l + 0.003))
+	_text(kit, "HOLLENROOK", 0.034, Transform3D(Basis.IDENTITY, Vector3(-0.36, 0.655, l + 0.004)), Color(0.05, 0.05, 0.055))
+	_text(kit, "WRENLET", 0.034, Transform3D(Basis.IDENTITY, Vector3(0.36, 0.655, l + 0.004)), Color(0.05, 0.05, 0.055))
+	# The bar on its roof: two amber lenses on a dark base, on feet.
+	for s: float in [-1.0, 1.0]:
+		Vehicles.block(kit, "trim", Vector3(s * 0.36 - 0.03, 1.565, 0.02), Vector3(s * 0.36 + 0.03, 1.62, 0.16))
+		Coachwork.pillow(kit, "amber", Vector3(s * 0.25 - 0.19, 1.640, 0.0), Vector3(s * 0.25 + 0.19, 1.705, 0.18), 0.03, 0.02)
+	Coachwork.pillow(kit, "trim", Vector3(-0.45, 1.612, -0.01), Vector3(0.45, 1.645, 0.19), 0.03, 0.01, 2)
 
 
 # ---------------------------------------------------------------- the front they have in common
@@ -441,8 +519,8 @@ static func _patch(kit: Dictionary, key: String, l: float, w: float, x0: float, 
 
 ## The nose from bumper to hood: a rounded clip in the truck's paint, a dark grille of level bars with an upright each side
 ## of a plain round badge, and lamps that go round the corner. `x` is half the grille, `steel` the bumper of the big one.
-static func _nose(kit: Dictionary, l: float, w: float, y0: float, y1: float, x: float, steel: bool) -> void:
-	_skin(kit, "paint", l, w, -w, w, [[y0 - 0.10, -0.03], [y0 - 0.06, 0.0], [y1, 0.0], [y1 + 0.030, -0.012], [y1 + 0.050, -0.045], [y1 + 0.058, -0.10], [y1 + 0.030, -0.24]], 20)
+static func _nose(kit: Dictionary, l: float, w: float, y0: float, y1: float, x: float, steel: bool, bumper := "", coat := "paint") -> void:
+	_skin(kit, coat, l, w, -w, w, [[y0 - 0.10, -0.03], [y0 - 0.06, 0.0], [y1, 0.0], [y1 + 0.030, -0.012], [y1 + 0.050, -0.045], [y1 + 0.058, -0.10], [y1 + 0.030, -0.24]], 20)
 	_patch(kit, "trim", l, w, -x, x, y0, y1, 0.020, 10)
 	_patch(kit, "col:08090a", l, w, -x + 0.035, x - 0.035, y0 + 0.035, y1 - 0.035, 0.022, 10)
 	var bars := 5 if steel else 4
@@ -464,8 +542,8 @@ static func _nose(kit: Dictionary, l: float, w: float, y0: float, y1: float, x: 
 	var c := _on(l, w, 0.0, (y0 + y1) / 2.0, 0.030)
 	Coachwork.lathe(kit, "steel", c, Vector3(0, 0, -1), [[0.066, 0.0], [0.062, 0.016], [0.0, 0.021]], 16)
 	# The bumper is bent round the same way, with a dark apron under it.
-	_skin(kit, "steel" if steel else "trim", l, w, -w, w, [[y0 - 0.30, 0.02], [y0 - 0.275, 0.062], [y0 - 0.25, 0.076], [y0 - 0.11, 0.076], [y0 - 0.085, 0.062], [y0 - 0.070, 0.0]], 16)
-	_skin(kit, "trim", l, w, -w * 0.97, w * 0.97, [[y0 - 0.40, -0.06], [y0 - 0.29, 0.03]], 12)
+	_skin(kit, bumper if bumper != "" else ("steel" if steel else "trim"), l, w, -w, w, [[y0 - 0.30, 0.02], [y0 - 0.275, 0.062], [y0 - 0.25, 0.076], [y0 - 0.11, 0.076], [y0 - 0.085, 0.062], [y0 - 0.070, 0.0]], 16)
+	_skin(kit, "trim", l, w, -w * 0.86, w * 0.86, [[y0 - 0.40, -0.06], [y0 - 0.29, 0.03]], 12)
 	var p := _on(l, w, 0.0, y0 - 0.18, 0.078)
 	Vehicles.block(kit, "white", p - Vector3(0.152, 0.076, 0.010), p + Vector3(0.152, 0.076, 0.004))
 
@@ -702,22 +780,38 @@ static func _stock(kit: Dictionary, kind: String, s: float) -> void:
 
 static func _cones(kit: Dictionary, kind: String) -> void:
 	if kind == "crew":
-		_stack(kit, Vector3(-0.66, 0.62, -3.25), 5)
+		_holder(kit, Vehicles.LENGTH.crew / 2.0, 0.985, 0.725, 3)
 		return
-	_stack(kit, Vector3(-0.68, 0.69, -4.09), 3)
+	_holder(kit, Vehicles.LENGTH.bucket / 2.0, 1.005, 0.80, 3)
 	_stack(kit, Vector3(-0.86, 0.66, 3.66), 6)
 
 
-## Cones one over another on a small shelf.
-static func _stack(kit: Dictionary, at: Vector3, n: int) -> void:
-	Vehicles.block(kit, "trim", at + Vector3(-0.17, -0.03, -0.17), at + Vector3(0.17, 0.0, 0.19))
+## Short cones at the curb end of the front bumper, on a tray and in a hoop bolted to it: low enough to leave the grille,
+## the lamp and the driver's view free. `l`, `w` and `y0` are those of the nose.
+static func _holder(kit: Dictionary, l: float, w: float, y0: float, n: int) -> void:
+	var on := _on(l, w, w * 0.815, y0 - 0.18, 0.07)
+	var at := Vector3(on.x, y0 - 0.39, on.z - 0.150)
+	_stack(kit, at, n, 0.78)
+	for s: float in [-1.0, 1.0]:
+		Vehicles.block(kit, "steel", Vector3(at.x + s * 0.10 - 0.02, at.y - 0.03, on.z - 0.015), Vector3(at.x + s * 0.10 + 0.02, y0 - 0.12, on.z + 0.03))
+	var hoop := []
+	for i in 13:
+		var a := TAU * i / 12.0
+		hoop.append(Vector3(at.x + sin(a) * 0.105, at.y + 0.20, at.z + cos(a) * 0.105))
+	Hardware.tube(kit, "steel", hoop, hoop.map(func(_p: Vector3) -> float: return 0.008), 6)
+	Vehicles.block(kit, "steel", Vector3(at.x - 0.03, at.y + 0.188, at.z + 0.10), Vector3(at.x + 0.03, at.y + 0.212, on.z + 0.02))
+
+
+## Cones one over another on a small shelf. `k` is their size: 1 for the tall ones.
+static func _stack(kit: Dictionary, at: Vector3, n: int, k := 1.0) -> void:
+	Vehicles.block(kit, "trim", at + Vector3(-0.17, -0.03, -0.17) * k, at + Vector3(0.17, 0.0, 0.19) * k)
 	for i in n:
-		var y := at.y + i * 0.045
-		Vehicles.block(kit, "rubber", Vector3(at.x - 0.15, y, at.z - 0.15), Vector3(at.x + 0.15, y + 0.018, at.z + 0.15))
-		Coachwork.lathe(kit, "stripe", Vector3(at.x, y + 0.018, at.z), Vector3.UP, [[0.115, 0.0], [0.103, 0.05]] if i < n - 1 else [[0.115, 0.0], [0.075, 0.24]], 12)
-	var top := at + Vector3(0, (n - 1) * 0.045 + 0.258, 0)
-	Coachwork.lathe(kit, "white", top, Vector3.UP, [[0.075, 0.0], [0.055, 0.12]], 12)
-	Coachwork.lathe(kit, "stripe", top + Vector3(0, 0.12, 0), Vector3.UP, [[0.055, 0.0], [0.024, 0.20], [0.0, 0.205]], 12)
+		var y := at.y + i * 0.045 * k
+		Vehicles.block(kit, "rubber", Vector3(at.x - 0.15 * k, y, at.z - 0.15 * k), Vector3(at.x + 0.15 * k, y + 0.018 * k, at.z + 0.15 * k))
+		Coachwork.lathe(kit, "stripe", Vector3(at.x, y + 0.018 * k, at.z), Vector3.UP, [[0.115 * k, 0.0], [0.103 * k, 0.05 * k]] if i < n - 1 else [[0.115 * k, 0.0], [0.075 * k, 0.24 * k]], 12)
+	var top := at + Vector3(0, ((n - 1) * 0.045 + 0.258) * k, 0)
+	Coachwork.lathe(kit, "white", top, Vector3.UP, [[0.075 * k, 0.0], [0.055 * k, 0.12 * k]], 12)
+	Coachwork.lathe(kit, "stripe", top + Vector3(0, 0.12 * k, 0), Vector3.UP, [[0.055 * k, 0.0], [0.024 * k, 0.20 * k], [0.0, 0.205 * k]], 12)
 
 
 # ---------------------------------------------------------------- lamps
@@ -748,17 +842,20 @@ static func lamps(kind: String) -> ArrayMesh:
 				for v: Vector3 in a[Mesh.ARRAY_VERTEX]:
 					st.set_uv(uv)
 					st.add_vertex(v)
-		var q: Array = ROW[kind]
-		for i in 8:
+		var q: Array = ROW.get(kind, [])
+		for i in 8 if not q.is_empty() else 0:
 			var one := {}
 			var x: float = lerpf(q[2], -q[2], i / 7.0)
 			Vehicles.block(one, "x", Vector3(x - 0.048, q[0] - 0.024, float(q[1]) + 0.03), Vector3(x + 0.048, q[0] + 0.024, float(q[1]) + 0.040))
 			put.call(one, Vector2(i / 8.0, 1.0))
+		if kind == "parking":
+			_car_lamps(put)
 		var dome := {}
 		var at := Vector3(-0.62, 2.112, -1.10) if kind == "bucket" else Vector3(-0.30, 2.065, 1.20)
 		Coachwork.lathe(dome, "x", at, Vector3.UP, [[0.076, 0.0], [0.072, 0.085], [0.05, 0.128], [0.0, 0.143]], 12)
-		put.call(dome, Vector2(0.0, 0.0))
-		for s: float in [-1.0, 1.0]:
+		if kind != "parking":
+			put.call(dome, Vector2(0.0, 0.0))
+		for s: float in [-1.0, 1.0] if kind != "parking" else []:
 			var pair := {}
 			var nose: float = _on(Vehicles.LENGTH[kind] / 2.0, 1.0, 0.45, 0.0, 0.052).z
 			var y := 1.15 if kind == "bucket" else 1.02
@@ -768,11 +865,35 @@ static func lamps(kind: String) -> ArrayMesh:
 			put.call(pair, Vector2(0.25 if s < 0.0 else 0.75, 0.0))
 		st.generate_normals()
 		var m := st.commit()
-		var mat := ShaderMaterial.new()
-		mat.shader = load("res://shaders/strobe.gdshader")
-		m.surface_set_material(0, mat)
+		m.surface_set_material(0, strobe())
 		Vehicles._meshes[key] = m
 	return Vehicles._meshes[key]
+
+
+## The two halves of the bar on the small car, and a pair low in its grille.
+static func _car_lamps(put: Callable) -> void:
+	for s: float in [-1.0, 1.0]:
+		var one := {}
+		Coachwork.pillow(one, "x", Vector3(s * 0.25 - 0.192, 1.643, -0.004), Vector3(s * 0.25 + 0.192, 1.708, 0.184), 0.03, 0.02)
+		var nose: float = _on(Vehicles.LENGTH.parking / 2.0, 0.83, 0.23, 0.0, 0.052).z
+		Vehicles.block(one, "x", Vector3(s * 0.23 - 0.045, 0.692, nose), Vector3(s * 0.23 + 0.045, 0.722, nose + 0.02))
+		put.call(one, Vector2(0.0 if s < 0.0 else 0.5, 0.0))
+
+
+static var _strobe: ShaderMaterial
+
+## What all such lamps are made of.
+static func strobe() -> ShaderMaterial:
+	if _strobe == null:
+		_strobe = ShaderMaterial.new()
+		_strobe.shader = load("res://shaders/strobe.gdshader")
+	return _strobe
+
+
+## With "Less flashing" on they glow instead.
+static func calm(yes: bool) -> void:
+	if strobe().get_shader_parameter("calm") != yes:
+		strobe().set_shader_parameter("calm", yes)
 
 
 # ---------------------------------------------------------------- the boom

@@ -169,6 +169,8 @@ for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the tr
 	// Two jobs in one day, the second taken where the first one ended.
 	jobs.push(['again-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=' + t, ...(t === 'bus' ? ['--stops=3'] : [])]]);
 }
+// Fire calls, each played through by the walk-through: the engine's day above has false alarms only.
+for (const [a, b] of [['room_fire', 'pipe'], ['car_fire', 'wires'], ['medical', 'room_fire']]) jobs.push(['engine-' + a, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=engine', `--only=${a}+${b}`]]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
