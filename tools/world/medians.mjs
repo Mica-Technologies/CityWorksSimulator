@@ -12,7 +12,7 @@ export const nose = (e, end) => { const E = e.ends[end]; return E.stop ? E.stop 
 export const across = (e, s) => { const c = centre(e, s); return [pocket(e, s, 1) - c + SHY, c - pocket(e, s, 0) - SHY]; };
 
 export function drawMedians({ net, onRoad, chunkAt, solid, KERB, UPN }) {
-	const out = { count: 0, length: 0 };
+	const out = { count: 0, length: 0, islands: [] };
 	/** One piece from a row of cross-sections: {p, q} its left and right foot on the road. */
 	const piece = (rows) => {
 		if (rows.length < 2) return;
@@ -26,6 +26,7 @@ export function drawMedians({ net, onRoad, chunkAt, solid, KERB, UPN }) {
 		});
 		for (let i = 0; i < col.length - 1; i++) {
 			const A = col[i], B = col[i + 1], c = chunkAt(mix(flat(A.p), flat(B.q), 0.5)), n = [A.r[0], 0.05, A.r[1]];
+			out.islands.push([A.p, B.p, B.q, A.q].map(flat));
 			out.length += Math.hypot(B.p[0] - A.p[0], B.p[2] - A.p[2]);
 			quad(c, 'kerb', [B.d, A.d, up(A.q, -0.05), up(B.q, -0.05)], n, [0, 0]);
 			quad(c, 'kerb', [A.a, B.a, up(B.p, -0.05), up(A.p, -0.05)], [-n[0], 0.05, -n[2]], [0, 0]);
