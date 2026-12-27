@@ -35,6 +35,7 @@ func _ready() -> void:
 		await _walls()
 		_title()
 		await _people()
+		await _lighter()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -79,6 +80,31 @@ func _people() -> void:
 	for id: int in ids:
 		WorkerThreadPool.wait_for_task_completion(id)
 	check(log_.size() == 24 and log_[0][0] == log_[1][0] and not log_[1][1], "the first of a kind is through before another begins: %s" % [log_.slice(0, 4)])
+
+
+## Furniture gets simpler versions of itself while it is in use already: the same to look at, with fewer faces far off.
+func _lighter() -> void:
+	var root := Node3D.new()
+	var b := MapBuilder.new(root, FireSystem.new())
+	var small := 0
+	for model: String in ["hospital_bed", "gurney", "gondola", "treadmill"]:
+		var m := Props.build(model, Vector3(2.0, 1.2, 0.7), {}, b)
+		var was := [m.get_surface_count(), m.get_aabb(), m.get_faces().size(), range(m.get_surface_count()).map(func(i: int) -> Material: return m.surface_get_material(i))]
+		if was[2] / 3 < Plain.FEW:
+			small += 1
+			continue
+		var by := Time.get_ticks_msec() + 30000
+		while not m.has_meta("lods") and Time.get_ticks_msec() < by:
+			await get_tree().process_frame
+		check(m.has_meta("lods"), "%s: simpler versions came" % model)
+		check(was[0] == m.get_surface_count() and was[1].is_equal_approx(m.get_aabb()) and was[2] == m.get_faces().size(), "%s: near by it is what it was: %s" % [model, was.slice(0, 3)])
+		check(was[3] == range(m.get_surface_count()).map(func(i: int) -> Material: return m.surface_get_material(i)), "%s: with its own materials" % model)
+		if m.has_meta("lods"):
+			check(m.get_meta("lods").any(func(l: Array) -> bool: return not l.is_empty() and l[-1][1] * 2 < was[2] / 3), "%s: far off it has less than half of its %d faces" % [model, was[2] / 3])
+	check(small < 3, "most of them have faces enough for it")
+	Plain.settle()
+	b.let_go()
+	root.free()
 
 
 ## Faces of a mesh: finite, with unit normals that agree with their winding, and more out than in. Returns how many.
