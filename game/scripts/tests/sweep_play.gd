@@ -158,8 +158,8 @@ func sweep_rain() -> void:
 	c.fill()
 	t.ok(c.open.size() == 3 and ids.call().all(func(k: String) -> bool: return k in SweepCrew.DRY) and c.notice() == "", "a dry day has routes and the like: %s" % [ids.call()])
 	t.ok(SweepDays.sweeping(game) and SweepDays.today(game).size() > 20, "%d curbs are due" % SweepDays.today(game).size())
-	var said := [0]
-	var count := func(text: String, _k := "") -> void: said[0] += int(text.begins_with("Sweeping is off"))
+	var times := [0]
+	var count := func(text: String, _k := "") -> void: times[0] += int(text.begins_with("Sweeping is off"))
 	GameState.toast.connect(count)
 	for w: int in [SkyDome.RAIN, SkyDome.STORM]:
 		sky.weather = w
@@ -172,7 +172,7 @@ func sweep_rain() -> void:
 	await t.frames(6)
 	t.ok(game.windows.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return c.notice() in l.text), "on the page")
 	GameState.toast.disconnect(count)
-	t.ok(said[0] == 1 and not game.hud._toasts.get_children().any(func(q: Node) -> bool: return (q.get_child(0) as Label).text.begins_with("Sweeping is ")), "it is said once, although the rain turns into a storm, and doesn't lie over the page: %d" % said[0])
+	t.ok(times[0] == 1 and not game.hud._toasts.get_children().any(func(q: Node) -> bool: return (q.get_child(0) as Label).text.begins_with("Sweeping is ")), "it is said once, although the rain turns into a storm, and doesn't lie over the page: %d" % times[0])
 	await pic("sw_rain_jobs")
 	game.windows.close()
 	# In snow there is only the yard. The forecast brings it, with nobody plowing.
