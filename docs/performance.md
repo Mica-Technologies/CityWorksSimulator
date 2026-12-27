@@ -213,6 +213,7 @@ ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `
 | `--only=visit` | twenty-two buildings in turn, and what is held after each; `--held=1` says whose shapes they are, `--places=hotel,street` picks some |
 | `--only=back` | the frames while a building goes up the first time and again; `--places=` says which |
 | `--only=pictures` | how much video memory each graphics setting takes, by turning it off |
+| `--only=trades` | goes to a job of each trade and watches there; `--places=tow,snow` picks trades, `--kinds=3` how many kinds of job each |
 | `--only=chunks` | how long the pieces of a map square and of a signal take |
 | `--pics=1` | a picture of each place in `.tmp/a/` |
 

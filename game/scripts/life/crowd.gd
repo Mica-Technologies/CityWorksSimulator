@@ -471,15 +471,27 @@ func inside(p: Dictionary) -> bool:
 ## One step of fire time: the clock, the day's comings and goings, the alarm, smoke and moving.
 ## Works out one more room's ways out while nothing is happening, so an alarm finds them ready.
 func _plan_ahead() -> void:
-	while _planned < sim.rooms.size():
-		var r: Dictionary = sim.rooms[_planned]
+	while _planned < sim.rooms.size() and _ways.has(_planned):
 		_planned += 1
-		if not _ways.has(_planned - 1):
-			_ways_out(_planned - 1, Vector3((r.rect[0] + r.rect[2]) / 2.0, r.floor_y, (r.rect[1] + r.rect[3]) / 2.0))
-			return
+		_found.clear()
+		_next_exit = 0
+	if _planned >= sim.rooms.size():
+		return
+	var r: Dictionary = sim.rooms[_planned]
+	var at := Vector3((r.rect[0] + r.rect[2]) / 2.0, r.floor_y, (r.rect[1] + r.rect[3]) / 2.0)
+	if _next_exit < exits.size():
+		_way_to(_next_exit, at, _found)
+		_next_exit += 1
+	if _next_exit >= exits.size():
+		_keep_ways(_planned, at, _found)
+		_found = []
+		_next_exit = 0
+		_planned += 1
 
 
 var _planned := 0
+var _next_exit := 0              # of the room whose turn it is
+var _found := []                 # the ways out of it so far
 
 
 func step(alarm: bool, fd_on_site: bool) -> void:
@@ -497,8 +509,8 @@ func step(alarm: bool, fd_on_site: bool) -> void:
 	if _signal_timer <= 0.0:
 		_signal_timer = 1.0
 		_read_signals()
-		if alarm_time < 0.0:
-			_plan_ahead()
+	elif alarm_time < 0.0:
+		_plan_ahead()
 	if enabled and not occupancy.is_empty() and not exits.is_empty() and alarm_time < 0.0:
 		_arrivals()
 	# Who is on their way out, by room, for the others to see (built once a step).
@@ -1054,10 +1066,18 @@ func _ways_out(ri: int, at: Vector3) -> Dictionary:
 		return _ways[ri]
 	var list := []
 	for i in exits.size():
-		var pts := path(at, exits[i].outside)
-		if pts.size() >= 2:
-			list.append([path_length(pts), i])
-	list.sort_custom(func(m, n): return m[0] < n[0])
+		_way_to(i, at, list)
+	return _keep_ways(ri, at, list)
+
+
+func _way_to(i: int, at: Vector3, list: Array) -> void:
+	var pts := path(at, exits[i].outside)
+	if pts.size() >= 2:
+		list.append([path_length(pts), i])
+
+
+func _keep_ways(ri: int, at: Vector3, list: Array) -> Dictionary:
+	list.sort_custom(func(m: Array, n: Array) -> bool: return m[0] < n[0])
 	_ways[ri] = {"from": at, "exits": list}
 	return _ways[ri]
 
