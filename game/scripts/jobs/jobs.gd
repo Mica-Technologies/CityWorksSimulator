@@ -13,7 +13,7 @@ const CAUSES := {
 	"controller_off": "The controller's switch had been left off", "supply": "The 24 volt supply had failed", "contactor": "The signal contactor wouldn't close",
 	"monitor": "The monitor itself had failed", "card": "The monitor's program card was not seated", "splice": "A bad splice in a handhole joined two wires",
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
-	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "turned": "A signal head had been knocked out of line",
+	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "walk_led": "A walk signal's module had failed", "turned": "A signal head had been knocked out of line",
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
 	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "surge": "Lightning had burned out the surge protector",
 	"evp_dead": "The preemption card had failed", "evp_stuck": "A preemption detector was calling with no engine there",
@@ -63,7 +63,19 @@ const KINDS := {
 	"splice": ["Flash in wet weather", ["It flashes when it rains. It's raining now."], 70, 620, 2],
 	"ground": ["Signals dark", ["Dark. No flash, nothing. The shop on the corner has power."], 70, 660, 2],
 	"pole": ["Pole down", ["Police dispatch: a car has taken down a signal pole. The road is open but there are wires on the ground."], 120, 9200, 3],
+	"flasher": ["One street dark in flash", ["When it went to flash last night, one street had nothing at all. People drove straight through.", "Our officer put it in flash for a crash. Some of the lights flashed and the rest were dark. It looks fine now."], 45, 340, 1],
+	"walk_led": ["Walk signal dark", ["One of the walk signals is dark. You wait for the walk and can't tell when to go.", "The hand never lights up across from the bus stop. Half the people guess."], 40, 300, 0],
 }
+## Causes that look alike from the street. The report offers these beside the true one.
+const ALIKE := [
+	["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "monitor", "contactor", "splice"],
+	["police_off", "ground", "surge", "contactor"],
+	["button_stuck", "loop", "cam_dirty", "cam_dead", "radar_dead", "fish_dead", "puck_hub", "evp_stuck"],
+	["det_card", "cam_aim", "zones", "radar_aim", "puck_flat", "button_dead", "split", "rail_stuck", "stop_time"],
+	["clock", "yellow", "ped", "split", "bike_min", "rail_short"],
+	["led", "walk_led", "turned", "flasher"],
+	["evp_dead", "evp_stuck"], ["rail_stuck", "rail_short"],
+]
 ## What an inspection may turn up.
 const FOUND := {
 	"none": "Nothing was wrong", "weak": "A load switch output was low: it is failing", "dim": "An LED module had gone dim",
@@ -160,6 +172,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 	match kind:
 		"button_dead", "button_stuck": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
 		"ped": return s.d.crosswalks.any(func(c: Dictionary) -> bool: return c.len > 14.0)
+		"walk_led": return s.lamps.any(func(q: Dictionary) -> bool: return q.head < 0)
 		"turned": return s.d.heads.any(func(q: Dictionary) -> bool: return q.mount == "arm")
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
 		"pole": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind in ["mast", "post", "pedestal"])
@@ -366,6 +379,9 @@ func inject(j: Dictionary) -> void:
 			# Green stuck on while the other street has its turn.
 			c.ls[ph].bad = {"G": "short"}
 		"controller_dead": c.unit.bad = {"dead": true}
+		"flasher":
+			var sides := range(1, 17).filter(func(ch: int) -> bool: return c.used[ch] and c.flash_prog[ch] > 0).map(c.flash_side)
+			c.flasher.bad = {sides[_rng.randi() % sides.size()]: true}
 		"supply": c.supply.bad = {"dead": true}
 		"contactor": c.contactor.bad = {"open": true}
 		"monitor": c.mmu.bad = {"dead": true}
@@ -386,6 +402,10 @@ func inject(j: Dictionary) -> void:
 			n[_rng.randi() % n.size()].bad = "dead"
 			if rides:
 				j.text = "One of the lights on the bicycle signal by the path is out. The riders are guessing."
+		"walk_led":
+			# The hand and the walking person are one module, and go together.
+			for i: int in s.ped_lamps[_rng.randi() % s.ped_lamps.size()]:
+				s.lamps[i].bad = "dead"
 		"turned":
 			var arms := range(s.d.heads.size()).filter(func(i: int) -> bool: return s.d.heads[i].mount == "arm")
 			s.turned[arms[_rng.randi() % arms.size()]] = 0.75 * (1.0 if _rng.randf() < 0.5 else -1.0)
@@ -456,7 +476,8 @@ func inject(j: Dictionary) -> void:
 			if j.kind == "splice":
 				c.shorts.append([ph * 3, ph * 3 + 2])
 			else:
-				c.grounded[ph * 3] = true
+				# The green: flash never feeds it, so the breaker holds until that street has its turn.
+				c.grounded[ph * 3 + 2] = true
 		"pole":
 			var m := range(s.d.poles.size()).filter(func(i: int) -> bool: return s.d.poles[i].kind in ["mast", "post", "pedestal"])
 			var pi: int = m[_rng.randi() % m.size()]
@@ -535,9 +556,29 @@ func checks() -> Array:
 	list.append(["Switches back to normal", c.sw.controller and c.sw.stop_time == "AUTO" and not c.sw.flash and not c.sw.police_flash and c.sw.police_signals and not c.sw.police_manual and c.breaker.main and c.breaker.signal and c.breaker.aux and not s.ctl.flash_input])
 	if active.kind.begins_with("evp") or active.kind.begins_with("rail"):
 		list.append(["Preemption tested or seen working", active.info.has("tested")])
+	if active.kind == "flasher":
+		list.append(["Flash tried again, and all of it flashes", active.info.has("flashed")])
+	# Only once the fault itself is mended, or the list would name a timing fault before it's found.
+	for left: String in left_wrong(s) if mended(active) else []:
+		list.append([left, false])
 	list.append(["Signal runs normally for 45 seconds", _ok_t >= 45.0])
 	list.append(["Cabinet and police door locked", cab == null or (not cab.open and cab.locked and not cab.police_open)])
 	return list
+
+
+## What was changed in the controller and would do harm after the truck has gone. Empty on almost every call.
+static func left_wrong(s: SignalSite) -> Array[String]:
+	var out: Array[String] = []
+	var p := s.ctl.prog
+	if not s.ctl.loaded():
+		return out
+	if not s.ctl.audit().is_empty():
+		out.append("Timing passes the database check")
+	if p.omit.any(func(v: bool) -> bool: return v):
+		out.append("No phase left on OMIT")
+	if p.mode != "TOD":
+		out.append("Controller back on its day plan")
+	return out
 
 
 ## No part in place has anything wrong with it.
@@ -601,6 +642,12 @@ func _process(delta: float) -> void:
 	if active.kind == "inspect":
 		_look()
 	elif mended(active):
+		# Long enough in flash to see both halves of it.
+		if active.kind == "flasher" and not active.info.has("flashed"):
+			if s.cab.mode != Cabinet.FLASH or float(active.info.get("flash_from", 0.0)) > s.cab.t:
+				active.info.erase("flash_from")
+			elif s.cab.t - float(active.info.get_or_add("flash_from", s.cab.t)) >= 3.0:
+				active.info.flashed = true
 		# Seen to begin after the repair: a call left over from the fault proves nothing.
 		if s.ctl.pre == 0 and s.ctl.rail_st == Controller.NO_TRAIN:
 			active.info.calm = true
@@ -623,13 +670,21 @@ func choices() -> Array:
 		return FOUND.keys()
 	var right: String = active.kind
 	var out := [right]
-	var rest := CAUSES.keys().filter(func(k: String) -> bool: return k != right)
-	while out.size() < 4:
-		var k: String = rest[_rng.randi() % rest.size()]
-		if k not in out:
-			out.append(k)
+	# Only what this signal has can have failed. Those that look the same come first, then anything else.
+	var rest := CAUSES.keys().filter(func(k: String) -> bool: return k != right and suits(k, active.site))
+	var near := rest.filter(func(k: String) -> bool: return ALIKE.any(func(l: Array) -> bool: return right in l and k in l))
+	for from: Array in [near, rest]:
+		while out.size() < 4 and not from.is_empty():
+			var k: String = from.pop_at(_rng.randi() % from.size())
+			if k not in out:
+				out.append(k)
 	out.sort()
 	return out
+
+
+## A sentence as it stands inside another: its first letter small, unless it begins with a name in capitals.
+static func within(text: String) -> String:
+	return text if text.length() > 1 and text[1] != " " and text[1] == text[1].to_upper() and text[1] != text[1].to_lower() else text.left(1).to_lower() + text.substr(1)
 
 
 static func cause(k: String) -> String:
@@ -652,20 +707,20 @@ func _close_inspection(said: String) -> Dictionary:
 		if l[i][1]:
 			total += worth[i]
 		else:
-			notes.append([-worth[i], "Not done: %s" % str(l[i][0]).to_lower()])
+			notes.append([-worth[i], "Not done: %s" % Jobs.within(str(l[i][0]))])
 	var flaw: String = active.info.flaw if active.info.flaw != "" else "none"
 	var fixed := mended(active)
 	if said == flaw and fixed:
 		total += 25
-		notes.append([25, "Found it early: %s" % FOUND[flaw].to_lower() if flaw != "none" else "Nothing wrong with the signal, and you said so"])
+		notes.append([25, "Found it early: %s" % Jobs.within(FOUND[flaw]) if flaw != "none" else "Nothing wrong with the signal, and you said so"])
 	elif fixed:
 		total += 15
-		notes.append([15, "All fixed now, but the report should say: %s" % FOUND[flaw].to_lower()])
+		notes.append([15, "All fixed now, but the report should say: %s" % Jobs.within(FOUND[flaw])])
 	elif said == flaw:
 		total += 8
-		notes.append([8, "Found but not fixed: %s" % FOUND[flaw].to_lower()])
+		notes.append([8, "Found but not fixed: %s" % Jobs.within(FOUND[flaw])])
 	else:
-		notes.append([0, "Missed: %s. Expect a call about it soon" % FOUND[flaw].to_lower()])
+		notes.append([0, "Missed: %s. Expect a call about it soon" % Jobs.within(FOUND[flaw])])
 	if not fixed:
 		_settle(active.site)
 	return {"total": total, "notes": notes, "fixed": fixed}
@@ -735,9 +790,9 @@ func close(cause: String) -> Dictionary:
 	var known := 0
 	if cause == active.kind:
 		known = 20
-		notes.append([20, "Found the real cause: %s" % CAUSES[active.kind].to_lower()])
+		notes.append([20, "Found the real cause: %s" % Jobs.within(CAUSES[active.kind])])
 	else:
-		notes.append([0, "The real cause was: %s" % CAUSES[active.kind].to_lower()])
+		notes.append([0, "The real cause was: %s" % Jobs.within(CAUSES[active.kind])])
 	var late := maxf(0.0, minutes / active.limit - 1.0)
 	var time := maxi(0, 15 - int(late * 20.0))
 	if time < 15:

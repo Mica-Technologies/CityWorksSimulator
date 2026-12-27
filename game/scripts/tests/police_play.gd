@@ -91,8 +91,10 @@ func _one(k: String) -> void:
 
 
 func wait(seconds: float) -> void:
-	Engine.time_scale = SPEED
-	Engine.physics_ticks_per_second = int(60 * SPEED)
+	# Cars that another player's computer drives go no faster for it.
+	var speed := 1.0 if game.main.traffic.led else SPEED
+	Engine.time_scale = speed
+	Engine.physics_ticks_per_second = int(60 * speed)
 	Engine.max_physics_steps_per_frame = 32
 	for i in int(seconds * 60.0):
 		await t.get_tree().physics_frame
@@ -160,6 +162,10 @@ func job(k: String) -> void:
 		last = key
 		if same > (int(PoliceTrade.TOW_WAIT + PoliceTrade.TOW) + 10 if st.act[0] == "wait" else (90 if st.act[0] == "clock" else 12)):
 			t.ok(false, "%s: stuck at %s: %s (in hand %s, %s)" % [k, st.id, st.do, c.hands.held, c.checks()])
+			if c.post is HandPost:
+				for m: Mate in Party.mates.values():
+					print("  a mate's truck: %s" % [c.post.ways.map(func(w: Dictionary) -> Array: return w.lanes.keys().map(func(id: int) -> Array: return [id, HandPost.along(game.main.traffic.lane(id), m.truck_at.origin), Vector2(m.truck_at.origin.x, m.truck_at.origin.z).distance_to(Vector2(Traffic.along(game.main.traffic.lane(id).pts, game.main.traffic.lane(id).cum, HandPost.along(game.main.traffic.lane(id), m.truck_at.origin))[0].x, Traffic.along(game.main.traffic.lane(id).pts, game.main.traffic.lane(id).cum, HandPost.along(game.main.traffic.lane(id), m.truck_at.origin))[0].z))]))])
+				print("  the lane: %s for %.0f s, staged %s, led %s, told %s, in it %s, waiting %s, %s" % [c._turn, c._turn_t, c._staged, game.main.traffic.led, c.post.says, [c.post.inside(0), c.post.inside(1)], c.post.queue, c.post.ways.map(func(w: Dictionary) -> Array: return w.lanes.keys().map(func(id: int) -> Array: return [id, w.lanes[id], w.clear[id], game.main.traffic.lane(id).cars.map(func(q: Traffic.Car) -> String: return "%.0f %.1f %s" % [q.s, q.v, q.trouble])]))])
 			await pic("po_stuck_%s" % k)
 			break
 		await obey(st)
