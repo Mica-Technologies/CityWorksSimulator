@@ -50,7 +50,10 @@ func _make() -> void:
 		"pipe": _pipe(i)
 		"medical":
 			_add("bag", i.get("bag", false), ["use"], "Take the medical bag.", "", "", _on("bag"))
-			if not i.people.is_empty():
+			if i.people.is_empty():
+				# The building is still being put up.
+				_add("door", false, ["wait"], "Take the bag to the front door.", "He's inside, on the ground floor.", "", crew.active.place.door())
+			else:
 				_add("care", c.did("care") >= 3, ["hold"], "Help him: ask, check, then lift.", "Ask first. Lifting somebody with a broken hip makes it worse.", "", i.people[0].node.global_position + Vector3(0, 0.45, 0))
 		"car_fire": _car(i)
 		"wires": _wires(i)

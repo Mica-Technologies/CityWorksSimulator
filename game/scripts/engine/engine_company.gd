@@ -713,6 +713,57 @@ func _announce() -> void:
 	game.air.desk.say({"talkgroup": "Fire", "unit": unit, "kind": kind, "place": where, "reply": true, "priority": Dispatcher.URGENT, "alert": true})
 
 
+# ---------------------------------------------------------------- a run that is half done when the game is closed
+
+func built() -> bool:
+	return set_up()
+
+
+## A fire goes on by itself, and so does the water of a broken pipe: once they have begun, such a run starts over.
+func _keeps() -> bool:
+	match active.kind:
+		"room_fire", "pipe": return not info().get("planted", false)
+		"car_fire": return not info().has("told")
+	return true
+
+
+## The hose is back on the engine, and the hydrant is shut.
+func pack_job() -> Dictionary:
+	if not _keeps():
+		return {}
+	var d := _as_it_stands()
+	for k: String in ["hyd", "fan", "fan_t", "fdc", "dry"]:
+		d.job.info.erase(k)
+	d.merge({"heard": heard, "coat": coat, "air": pack.psi, "worn": pack.worn, "tank": truck.pump.tank, "people": info().get("people", []).map(func(w: Dictionary) -> String: return w.state)})
+	return d
+
+
+func unpack_job(d: Dictionary) -> bool:
+	var i := info()
+	if d.job.info.has("told"):
+		i.scene = true
+		_scene(true)
+	super(d)
+	heard = d.heard
+	coat = d.coat
+	pack.psi = d.air
+	pack.worn = d.worn
+	truck.pump.tank = d.tank
+	var l: Array = i.get("people", [])
+	for k in mini(l.size(), d.people.size()):
+		l[k].state = d.people[k]
+	for q: int in i.get("tapes", {}):
+		_post(q, i.tapes[q])
+	if i.get("scene", false) and truck.driver == null:
+		_crew_out()
+	return true
+
+
+## Nothing of it is known before the building stands.
+func unpack_far(_d: Dictionary) -> bool:
+	return true
+
+
 ## The building stands: what is wrong with it begins.
 func _plant() -> void:
 	var p := place()
@@ -722,6 +773,7 @@ func _plant() -> void:
 		return
 	fw.held = true
 	i.planted = true
+	same_dice("plant")
 	fw._bind()
 	_last_reset = func(text: String) -> void:
 		if text.begins_with("RESET") and not active.is_empty():
@@ -919,14 +971,15 @@ func _overcome() -> void:
 
 # ---------------------------------------------------------------- hydrants and the sprinkler connection
 
-func _scene() -> void:
+func _scene(again := false) -> void:
 	var i := info()
 	if i.has("told"):
 		return
 	i.told = true
 	i.scene_at = i.t
-	deed("scene")
-	GameState.toast.emit("%s is on the scene." % unit, "good")
+	if not again:
+		deed("scene")
+		GameState.toast.emit("%s is on the scene." % unit, "good")
 	var l := range(net().hydrants.size())
 	var at := truck.global_position
 	l = l.filter(func(h: int) -> bool: return net().hydrant_at(h).distance_to(at) < 230.0)
@@ -1308,13 +1361,21 @@ func _tape(q: int, at: Vector3) -> void:
 	if not i.get("tape", false) or i.get_or_add("tapes", {}).has(q):
 		return
 	i.tapes[q] = at
+	_post(q, at)
+	if i.tapes.size() == 3:
+		deed("taped")
+
+
+## One of the posts, and the tape round all three when it is the last.
+func _post(q: int, at: Vector3) -> void:
+	var i := info()
 	var k := Solid.new()
 	k.rod(Vector3.ZERO, Vector3(0, 1.1, 0), 0.02, "yellow", 8)
 	k.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.16, 0.0), Vector2(0.14, 0.05), Vector2(0.0, 0.06)], "black", 16)
 	var n := Node3D.new()
 	k.node(n, 0.1)
 	_stand("post%d" % q, n, at)
-	if i.tapes.size() == 3:
+	if i.tapes.size() == 3 and not things.has("tape"):
 		var s := Solid.new()
 		for a in 3:
 			var from: Vector3 = i.tapes[a] - i.wire + Vector3(0, 1.0, 0)
@@ -1330,7 +1391,6 @@ func _tape(q: int, at: Vector3) -> void:
 		var m := Node3D.new()
 		s.node(m, 0.0)
 		_stand("tape", m, i.wire)
-		deed("taped")
 
 
 func call_power() -> void:
