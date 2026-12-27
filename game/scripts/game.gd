@@ -596,7 +596,7 @@ func _travel(name_: String, to: Vector3, driven: bool, park: Callable) -> void:
 	var at: Array = await park.call()
 	# Behind whoever has parked there already, and never right before somebody who is driving.
 	for i in 7:
-		if Party.mates.values().any(func(m: Mate) -> bool: return m.wants_room(at[0], at[1])):
+		if Party.taken(at[0], at[1]):
 			at[0] -= at[1] * 9.0
 	at[0].y = main.world.ground(at[0], at[0].y, at[0].y + 3.0)
 	if not by_bike:

@@ -6,11 +6,11 @@ extends Crew
 const YARD := ["packmule", "rearhog", "sidekick", "overlord"]
 const NUMBER := {"packmule": 209, "rearhog": 314, "sidekick": 327, "overlord": 341}
 const FROM := {"packmule": 0, "rearhog": 0, "sidekick": 1, "overlord": 2}      # the level each is given at
-const ROUNDS := ["trash", "recycling", "bulky", "dumpsters", "hot"]
+const ROUNDS := ["trash", "recycling", "bulky", "dumpsters", "hot", "green"]
 const REPAIRS := ["jam", "latch", "slow", "hose", "stow", "air"]
-const FIT := {"trash": ["rear", "side"], "recycling": ["rear", "side"], "bulky": ["rear"], "dumpsters": ["front"], "hot": ["rear"], "stow": ["side"]}
+const FIT := {"trash": ["rear", "side"], "recycling": ["rear", "side"], "green": ["rear", "side"], "bulky": ["rear"], "dumpsters": ["front"], "hot": ["rear"], "stow": ["side"]}
 ## What a round starts with in the truck, how many stops, and which truck a lesson is given with.
-const SHAPE := {"trash": [0.45, 9, "rearhog"], "recycling": [0.35, 9, "sidekick"], "bulky": [0.30, 6, "rearhog"], "dumpsters": [0.40, 5, "overlord"], "hot": [0.35, 6, "rearhog"], "haul": [0.88, 0, "rearhog"]}
+const SHAPE := {"trash": [0.45, 9, "rearhog"], "recycling": [0.35, 9, "sidekick"], "green": [0.40, 9, "sidekick"], "bulky": [0.30, 6, "rearhog"], "dumpsters": [0.40, 5, "overlord"], "hot": [0.35, 6, "rearhog"], "haul": [0.88, 0, "rearhog"]}
 const KINDS := {
 	"trash": ["Trash route", ["There are nine houses left on this route. The first half is already in the truck.", "The early truck went home sick. Finish its street and bring the load in."], 24, 290, 0, "Trash route"],
 	"haul": ["Full truck to the transfer station", ["This one got left full overnight. Weigh it in, tip it, and bring it back empty.", "The body is full and tomorrow's crew needs it. Take it to West School Street."], 14, 170, 0, "Tip a full load"],
@@ -25,6 +25,8 @@ const KINDS := {
 	"air": ["No air, no brakes", ["The brakes are locked on and the air needle keeps falling."], 14, 240, 2, "A leaking air fitting"],
 	"hot": ["Hot ashes on the route", ["It's a short route. Somebody on it has been emptying a wood stove."], 26, 380, 3, "Fire in the hopper"],
 }
+## Only where the map gives every house a third cart.
+const GREEN := {"green": ["Yard waste route", ["Green carts only: leaves, branches and clippings. A trash bag in one spoils the load.", "The yard waste still has to go out. Green carts only, and look under the lids."], 24, 300, 1, "Yard waste route"]}
 const COST := {"near": [15, "Reached in while the plates were moving"], "under": [15, "Stood under the open tailgate"], "gate_drive": [8, "Drove with the tailgate up"], "wires": [10, "Raised the arms under wires"],
 	"propane": [15, "A gas cylinder went through the packer"], "battery": [10, "A car battery went through the packer"], "paint": [8, "Paint went through the packer and onto the street"], "over": [5, "Drove over weight"], "burnt": [10, "The body burned out"], "spill": [0, ""], "jam": [0, ""], "fire": [0, ""]}
 const FIRE_BILL := 350.0
@@ -94,7 +96,7 @@ func _wire() -> void:
 
 
 func kinds() -> Dictionary:
-	return KINDS
+	return KINDS if not (Maps.here().get("trash", {}).get("carts", []) as Array).has("green") else KINDS.merged(GREEN)
 
 
 ## A fire is not on the list of work. It comes by itself on somebody's round.

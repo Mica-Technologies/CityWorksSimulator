@@ -14,6 +14,8 @@ choice. It looks beside the project, beside the program, and in the player's own
 4. The build checks every signal, sign and pavement marking against the MUTCD and stops, before it
    writes anything, on any Standard that is broken. Guidance that is not met is listed. See
    [What the MUTCD check rests on](#what-the-mutcd-check-rests-on).
+   It stops too when something solid stands inside a kerb line, by the pavement as it is drawn
+   (`tools/world/kerbs.mjs`; `--kerbs` ends the build after that check). `node tools/world/kerbs_test.mjs` tries it on a bend.
 5. Run the `map` part of the engine test. It covers every map it finds.
 
 No game code changes: what differs from map to map is in its settings, below.
@@ -72,6 +74,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `style` | how the region looks: `newengland` (without it) or `southwest`. See [Styles](#styles) |
 | `middle` | where the signal technician's district is, x and z in meters |
 | `signStreets` | four street names for the signs in the sign shop |
+| `trash` | how the city collects, below. Without it, carts and dumpsters at the curb |
 | `fuel` | the fuel brands' colors, by the first word of a station's name |
 | `signs` of one of the `premises` | the words on its signs, in the order they have in its plan |
 | `radio`, `cell` | where the radio sites and the phone carrier's towers are wanted: three of each at least, for their trades |
@@ -107,6 +110,14 @@ says how many clips that is.
 
 A trade that is not offered is on no list: not on the front page, not at the dispatcher's desk, and no call needs it.
 Its vehicles may still pass by.
+
+`trash` is `{ alleys: true, carts: ['trash', 'recycling', 'green'], malls: true }`, any part of which may be left out:
+
+| | |
+|---|---|
+| `alleys` | a house that backs onto an `alley` within 44 m has its carts there; the others keep them at the curb |
+| `carts` | with `green` every house has a third cart, for yard waste, with a route of its own. The trash cart is then gray |
+| `malls` | the build lays a lane beside a row of shops, with a walled dumpster at its end (`tools/world/backlots.mjs`), and lists the places under `dumpsters` in `world.json`. The dumpster route goes there when there are enough of them within 2.6 km of the yard |
 
 ## Saved careers
 
@@ -399,7 +410,7 @@ named by the agency. A map without `transit` has no bus work.
 | File | |
 |---|---|
 | `map.json` | name, region, size, number of signals, and [what the game reads of a map](#what-the-game-reads-of-a-map) |
-| `world.json` | street network, what each lane leads to and the full design of each signal. Read whole when the game opens |
+| `world.json` | street network, what each lane leads to and the full design of each signal. The line of a street, `pts`, keeps within 5 cm of the street. Read whole when the game opens |
 | `regions.bin` | how every lane and turn runs, the lines of bicycle ways and the walks at crosswalks, by the square kilometer. Read near players only: `tools/world/regions.mjs` writes it, `Streets` reads it. A map without it has all of this in `world.json` and still opens |
 | `transit.json` | bus stops, routes and running times. A map without it has no bus work |
 | `radio.json` | where the radio sites stand, how high the ground is, and what is built on it. `node tools/world/radio_map.mjs <map>` writes it alone. A map without it has no radio trade |

@@ -4,10 +4,14 @@ class_name RigModels
 const BODY := "col:d9a514"
 const DARK := "col:26282b"
 const GREY := "col:8b8f91"
+## All that Show may ask for by name; "at_" is where somebody sits on it.
+const KINDS := ["mill", "broom", "tack", "paver", "roller", "dump", "dump_up", "kettle", "plate", "at_mill", "at_broom", "at_tack", "at_paver", "at_roller"]
 static var _done := {}
 
 
 static func mesh(kind: String) -> ArrayMesh:
+	if not _done.has(kind) and kind.begins_with("at_"):
+		_done[kind] = RigStation.mesh(kind.trim_prefix("at_"))
 	if not _done.has(kind):
 		var k := {}
 		match kind:
@@ -75,12 +79,6 @@ static func _canopy(k: Dictionary, z: float, l: float, w: float, floor_: float, 
 	Vehicles.drum(k, "amber", Vector3(0, floor_ + h + 0.17, z), 0.07, 0.16, true)
 
 
-static func _seat(k: Dictionary, x: float, y: float, z: float) -> void:
-	_b(k, "cloth", x, y, z, 0.46, 0.14, 0.46)
-	_b(k, "cloth", x, y + 0.12, z + 0.2, 0.46, 0.56, 0.1, 0.04)
-	_b(k, DARK, x, y - 0.35, z, 0.2, 0.36, 0.2)
-
-
 static func _console(k: Dictionary, x: float, y: float, z: float) -> void:
 	_b(k, DARK, x, y, z, 0.62, 0.85, 0.24, 0.1)
 	for i in 6:
@@ -110,7 +108,6 @@ static func _mill(k: Dictionary) -> void:
 		_b(k, DARK, 0, 0.75 + t * 2.5, -2.3 - t * 4.4, 0.86, 0.36, 0.34)
 	_b(k, BODY, 0, 3.05, -6.75, 0.98, 0.5, 0.6)
 	_b(k, GREY, 0, 2.18, 0.6, 2.2, 0.05, 1.1)
-	_console(k, 0.55, 2.2, 0.15)
 	_canopy(k, 0.6, 1.3, 2.1, 2.2)
 	_rail(k, Vector3(-1.05, 2.2, 0.1), Vector3(-1.05, 2.2, 1.1))
 	_rail(k, Vector3(1.05, 2.2, 0.1), Vector3(1.05, 2.2, 1.1))
@@ -124,8 +121,6 @@ static func _broom(k: Dictionary) -> void:
 		Vehicles.wheel(k, Vector3(x, 0.44, -0.95), 0.44, 0.3)
 	_b(k, BODY, 0, 0.5, 1.2, 1.45, 0.85, 1.5, 0.2, 0.1, 0.08)
 	_b(k, DARK, 0, 0.42, 0, 0.9, 0.28, 3.4)
-	_seat(k, 0, 0.95, 0.35)
-	_console(k, 0, 0.7, -0.45)
 	_canopy(k, 0.2, 1.5, 1.4, 0.75, 1.75)
 	# The broom, straight across.
 	Vehicles.drum(k, "col:2f3b22", Vector3(0, 0.40, -2.2), 0.38, 3.4, false, -1.0, 28)
@@ -137,17 +132,11 @@ static func _broom(k: Dictionary) -> void:
 
 
 static func _tack(k: Dictionary) -> void:
-	_b(k, "trim", 0, 0.55, 0.2, 0.9, 0.3, 6.4)
-	_b(k, "white", 0, 0.55, -2.6, 2.1, 0.95, 1.8, 0.12, 0.0, 0.03)
-	_b(k, "glass", 0, 1.5, -2.5, 2.0, 0.8, 1.55, 0.35, 0.0, 0.1)
-	_b(k, "white", 0, 2.28, -2.36, 1.8, 0.12, 1.15, 0.1, 0.05, 0.05)
+	# The cab, the frame and the wheels are the road trucks': see RigStation.
 	for x: float in [-0.95, 0.95]:
-		Vehicles.wheel(k, Vector3(x, 0.46, -2.6), 0.46, 0.28)
-		Vehicles.wheel(k, Vector3(x, 0.46, 1.9), 0.46, 0.34)
-		Vehicles.drum(k, "head", Vector3(x * 0.8, 0.98, -3.51), 0.1, 0.04)
-		_b(k, "tail", x * 0.9, 0.75, 3.36, 0.16, 0.12, 0.04)
-	_tank(k, 1.6, -1.4, 3.0, 0.76)
-	_b(k, DARK, 0, 2.32, 0.8, 0.5, 0.12, 0.5)
+		_b(k, "tail", x * 0.9, 0.75, 3.20, 0.16, 0.12, 0.04)
+	_tank(k, 1.72, -0.15, 2.75, 0.72)
+	_b(k, DARK, 0, 2.40, 1.2, 0.5, 0.12, 0.5)
 	# The spray bar behind, with its nozzles.
 	_b(k, "steel", 0, 0.34, 3.4, 3.4, 0.08, 0.08)
 	for i in 14:
@@ -198,9 +187,6 @@ static func _paver(k: Dictionary) -> void:
 		_console(k, x, 0.42, 2.9)
 	Vehicles.drum(k, "col:b3261e", Vector3(-0.6, 0.65, 2.75), 0.13, 0.5, true)
 	_b(k, GREY, 0, 1.7, 0.95, 2.3, 0.05, 1.2)
-	_seat(k, 0.75, 2.02, 1.2)
-	_seat(k, -0.75, 2.02, 1.2)
-	_console(k, 0, 1.72, 0.45)
 	_canopy(k, 0.95, 1.5, 2.3, 1.75)
 
 
@@ -216,9 +202,6 @@ static func _roller(k: Dictionary) -> void:
 			Vehicles.drum(k, "head" if q < 0 else "tail", Vector3(x, 1.2, q * 2.2), 0.075, 0.05)
 	_b(k, DARK, 0, 0.6, 0, 1.3, 0.7, 1.7)
 	_b(k, GREY, 0, 1.28, 0.1, 1.7, 0.05, 1.7)
-	_seat(k, 0, 1.62, 0.55)
-	_console(k, 0, 1.3, -0.4)
-	Vehicles.drum(k, DARK, Vector3(0, 2.2, -0.22), 0.2, 0.03, true)
 	_canopy(k, 0.1, 1.7, 1.7, 1.3, 1.95)
 	_rail(k, Vector3(-0.85, 1.3, -0.6), Vector3(-0.85, 1.3, 0.8))
 	_rail(k, Vector3(0.85, 1.3, -0.6), Vector3(0.85, 1.3, 0.8))
