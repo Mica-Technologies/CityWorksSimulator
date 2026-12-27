@@ -176,7 +176,7 @@ For Mesa Quieta that is `style: 'southwest'` and `landAt, damp, ridge, sea: SEA`
 `sea` the gap in its mountains shows bare plain where the open water should be.
 
 A building that can be gone into is the same inside on every map. Outside, `outside` and `edge` in `game/scripts/world/scenery.gd` say
-what takes the place of the brick in its plan. The signal styles in the tools are still New England's.
+what takes the place of the brick in its plan. The signals and what is in their cabinets come from `equipment`: see [Signal hardware by region](#signal-hardware-by-region).
 
 A model called `name~far` in a style's list is drawn in place of `name` in the squares that are not close by, sooner with less surface
 detail in the settings. Give one to what stands about in hundreds and costs the most triangles. The houses of both styles have them,

@@ -33,8 +33,6 @@ func check(ok: bool, what: String) -> void:
 func _ready() -> void:
 	map_id = GameState.args.get("map", map_id)
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--map="):
-			map_id = a.trim_prefix("--map=")
 		if a in ["--only=tips", "--only=full", "--only=rounds", "--only=faults", "--only=piles"]:
 			if a == "--only=rounds":
 				_rounds()
