@@ -29,6 +29,8 @@ var _hop := false                     # only the last bit to every stop is drive
 var _cast := false                    # those of bus_look ride, and nobody else
 var _why := ""                        # what it brakes for
 var _stuck := false                   # it did not get to a stop
+var _seen := ""                       # the light ahead, and for how long it has been that
+var _seen_for := 0.0
 var _yellow := 0.0                   # seconds it has seen this yellow
 var _through := false                # it is going on over the line on this yellow
 var _drawn := 0                      # the drawn frame it is in, how many steps that has had, and how long the last one was
@@ -270,7 +272,7 @@ func _near(reach: float) -> void:
 	var b := c.bus
 	for a: Traffic.Car in game.main.traffic.cars:
 		if a.pos.distance_to(b.to_global(Vector3(0, 0, b.rig.nose()))) < reach:
-			print("          near: ", a.kind, " %.1f m/s, across %.2f, " % [a.v, a.dir.dot(-b.global_basis.z)], b.to_local(a.pos), " in a turn" if not a.link.is_empty() else "", " stopped %.0f s, dodge %.1f, held %s, trouble %.0f, lane %d, calls %d" % [a.stopped, a.dodge, a.held, a.trouble, a.lane, a.calls.size()], ", my light ", c.watch._showed)
+			print("          near: ", a.kind, " %.1f m/s, across %.2f, " % [a.v, a.dir.dot(-b.global_basis.z)], b.to_local(a.pos), " in a turn" if not a.link.is_empty() else "", " stopped %.0f s, dodge %.1f, held %s, trouble %.0f, lane %d at %.0f, %.1f beside it, turns %s of %.1f m at %s from %s, backs up %.1f, calls %d" % [a.stopped, a.dodge, a.held, a.trouble, a.lane, a.s, a.lat, a.link.get("mv", "-"), a.link.get("length", 0.0), a.link.get("node", -1), a.link.get("from", "?"), a.back, a.calls.size()], ", my light ", c.watch._showed)
 
 
 func once(name_: String) -> bool:
@@ -428,7 +430,8 @@ func drive_to(i: int, kind: String) -> void:
 		var stop := INF
 		if not pilot.pull.is_empty():
 			stop = float(pilot.pull[3]) - 0.6 + absf(b.rig.nose() - b.rig.front_door().z)
-		var light := _light()
+		# Tracks close behind a junction: it eases off for them before it is on that street.
+		var light := minf(_light(), pilot.at + float(b.rig.q.front) - b.rig.nose() + c.tracks() - 7.0)
 		var ahead := _ahead()
 		pilot.stop_at = minf(stop, minf(light, ahead))
 		_why = "the stop" if pilot.stop_at == stop else "the light (%s)" % c.watch.light() if light < ahead else "somebody"
@@ -495,7 +498,7 @@ func _light() -> float:
 	var nose := pilot.at + float(b.rig.q.front) - b.rig.nose()
 	if not w.lane.rail.is_empty():
 		var to: float = float(w.lane.rail.at) - w.s
-		if to > 110.0 or to < 0.0:
+		if to > 60.0 or to < 0.0:
 			_rail = false
 		elif w.lane.rail.x.closed or not _rail:
 			if b.speed == 0.0 and to < 14.0 and not w.lane.rail.x.closed:
@@ -506,6 +509,8 @@ func _light() -> float:
 		_stood = 0.0
 		return INF
 	var see := w.light()
+	_seen_for = _seen_for + 1.0 / 60.0 if see == _seen else 0.0
+	_seen = see
 	var line := nose + w.left - 0.9
 	var q := c.next_turn()
 	var left: bool = not q.is_empty() and q[0] == "Left" and q[2] < 90.0
@@ -602,7 +607,7 @@ func _brakes_for() -> String:
 	if _why != "somebody" or a == null:
 		return _why
 	var to := c.bus.global_basis.inverse() * (a.pos - c.bus.global_position)
-	return "a %s %s: %.1f across, %.1f ahead, %.1f m/s, %.1f of our way%s%s" % [a.kind, _rule, to.x, -to.z + c.bus.rig.nose(), a.v, a.dir.dot(-c.bus.global_basis.z), ", in a turn" if not a.link.is_empty() else "", ", backing up" if a.back > 0.0 else ""]
+	return "a %s %s: %.1f across, %.1f ahead, %.1f m/s, %.1f of our way%s%s, my light \"%s\" for %.1f s" % [a.kind, _rule, to.x, -to.z + c.bus.rig.nose(), a.v, a.dir.dot(-c.bus.global_basis.z), ", %.0f of %.0f m through a turn %s" % [a.s, a.link.length, a.link.mv] if not a.link.is_empty() else "", ", backing up" if a.back > 0.0 else "", _seen, _seen_for]
 
 
 ## The back of whoever is in front.
@@ -639,8 +644,10 @@ func _ahead() -> float:
 			var s := pilot.find(a.pos, pilot.at + 3.0, 32.0)
 			var there: Vector3 = pilot.place(s)[0]
 			if Vector2(there.x - a.pos.x, there.z - a.pos.z).length() < 2.4 and s > pilot.at + 3.2:
-				if s - a.length * 0.5 - 3.0 < out:
-					out = s - a.length * 0.5 - 3.0
+				# Somebody who drives on the same way leaves room behind them here too.
+				var back := s - a.length * 0.5 - 3.0 + (a.v * a.v / 8.0 if a.dir.dot(-b.global_basis.z) > 0.8 else 0.0)
+				if back < out:
+					out = back
 					_is("round the corner", a)
 		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0:
 			# Nose to nose while it swings round a corner, or somebody who turns across and is not out of the way yet: it

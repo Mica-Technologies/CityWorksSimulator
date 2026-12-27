@@ -123,6 +123,20 @@ func _stops() -> void:
 
 
 func _routes() -> void:
+	# Everybody drives by the same points: working out a bus's line takes nothing away from them.
+	var ends := {}
+	for r: Dictionary in net.routes:
+		for q: Dictionary in r.dirs:
+			for h: Array in net.hops(q.legs):
+				var pts := Streets.lane(net.net, h[0])
+				if not ends.has(h[0]):
+					ends[h[0]] = [pts.size(), pts[0]]
+			net.line(q.legs)
+	var bent := 0
+	for id: int in ends:
+		var pts := Streets.lane(net.net, id)
+		bent += int(pts.size() != ends[id][0] or pts[0] != ends[id][1])
+	check(bent == 0, "the lanes of the city are as they were after a bus's line is worked out: %d of %d are not" % [bent, ends.size()])
 	check(net.routes.size() >= 4 and net.routes.size() <= 6, "four to six routes: %d" % net.routes.size())
 	var used := {}
 	for r: Dictionary in net.routes:

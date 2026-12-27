@@ -35,6 +35,8 @@ What has landed since the second pre-release.
 
 ### Better
 
+- **City bus:** the display by the wheel and the walk-through tell you about railroad tracks ahead, also when they're right behind
+  a junction. A bus always stops there
 - With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
   top of each other
 - The end-of-call report and the Play together page scroll when they don't fit on the screen
