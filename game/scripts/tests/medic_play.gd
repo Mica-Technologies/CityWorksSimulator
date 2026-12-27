@@ -30,11 +30,13 @@ func call_(part: String) -> void:
 		await follow(k)
 
 
+## Seconds of the game's own time: a busy machine gets through fewer of them than the clock on the wall says.
 func fast(seconds: float) -> void:
 	Engine.time_scale = 6.0
-	var end := Time.get_ticks_msec() + int(seconds / 6.0 * 1000.0)
-	while Time.get_ticks_msec() < end:
+	var gone := 0.0
+	while gone < seconds:
 		await t.get_tree().process_frame
+		gone += t.get_process_delta_time()
 	Engine.time_scale = 1.0
 
 

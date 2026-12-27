@@ -273,7 +273,11 @@ func obey(st: Dictionary, kind: String) -> void:
 				if p.target.second.is_valid():
 					p.target.second.call()
 			elif verb == "meter":
-				await t.frames(3)
+				# The needle settles while the player looks, which takes a few frames more on a busy machine.
+				for i in 60:
+					await t.frames(1)
+					if i > 1 and p.reading != "":
+						break
 				t.ok(p.reading != "", "the meter reads something at: %s (%s)" % [st.do, "" if p.reading != "" else _in_the_way(u)])
 			else:
 				if p.target == null:
