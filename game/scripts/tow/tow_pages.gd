@@ -33,7 +33,7 @@ func _impound(v: VBoxContainer) -> void:
 		row.add_child(c)
 		c.add_child(UI.label("%s wants a car back" % q.visit.name, 21, UI.TEXT, true))
 		c.add_child(w._words("Their papers: plate %s, %s." % [q.visit.plate, "insurance is current" if q.visit.insured else "insurance has run out"], 17))
-		c.add_child(w._words("Our file: plate %s, owner %s, %s %s. %s. They owe $%d." % [q.plate, q.owner, q.colour, q.kind, "The police have a hold on it" if q.hold else "No police hold", t.fee(q)], 17, UI.MUTED))
+		c.add_child(w._words("Our file: plate %s, owner %s, %s %s. %s. They owe %s." % [q.plate, q.owner, q.colour, q.kind, "The police have a hold on it" if q.hold else "No police hold", t.fee_words(q)], 17, UI.MUTED))
 		row.add_child(w._button("Hand it over", func() -> void: _answer(q, true)))
 		row.add_child(w._button("Send them away", func() -> void: _answer(q, false)))
 	b.add_child(UI.label("In the lot: %d of %d stalls" % [t.lot.size(), TowTrade.LOT], 20, UI.TEXT, true))
