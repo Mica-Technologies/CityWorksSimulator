@@ -185,6 +185,8 @@ func again() -> void:
 			info().mate = 0
 		if info().hose:
 			_hooked = crew.truck.global_position
+		# What comes next points at the hose and at the hydrant, so they stand from the first moment.
+		_build()
 	set_process(on() or not asks.is_empty())
 
 

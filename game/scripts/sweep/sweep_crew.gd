@@ -460,9 +460,10 @@ func lay_sheet(what: String) -> void:
 
 # ---------------------------------------------------------------- a job half done
 
-## The curbs are there from the start. What is done on foot stands once the player is near.
+## The curbs are there from the start. What is done on foot stands once the player is near. When all of that is done and
+## only the hopper is left to empty, far away in the yard, there is nothing to wait for.
 func built() -> bool:
-	return not ON_FOOT.has(active.get("kind", "")) or storm.build()
+	return not ON_FOOT.has(active.get("kind", "")) or storm.build() or storm.stage() == ""
 
 
 func pack_job() -> Dictionary:
