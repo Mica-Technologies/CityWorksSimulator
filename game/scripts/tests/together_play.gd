@@ -212,7 +212,7 @@ func _city() -> Dictionary:
 		var now: Dictionary = l.tables[k].read.call()
 		var h := {}
 		for q: Variant in now:
-			h[str(q)] = [l._like(l.tables[k], q, now[q]), str(now[q]).left(120)]
+			h[str(q)] = [l._like(l.tables[k], q, now[q]), str(now[q]).left(400)]
 		out.tables[k] = h
 	for s: Variant in Party.works._seen.values():
 		if is_instance_valid(s):
