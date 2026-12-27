@@ -204,10 +204,12 @@ func lesson(id: String) -> void:
 		if c.lessons().has(id):
 			await _crew_lesson(c, id)
 			return
-	var kind: String = Coach.LESSONS[id][2]
+	var kind: String = Coach.all()[id][2]
 	var list := signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s) and (s.d.cabinet.kind == "nema_p" and s.cab.unit_kind == "shelf" or s.d.cabinet.kind == "rack_west") and s.d.style not in ["span", "post"] and s.d.district in ["urban", "suburban", "downtown"])
 	if list.is_empty():
 		list = signals.sites.filter(func(s: SignalSite) -> bool: return Jobs.suits(kind, s))
+	if list.is_empty():
+		return                           # no signal here to learn it on
 	var s: SignalSite = list[0 if GameState.automated else randi() % list.size()]
 	if not started:
 		await begin("practice", s)

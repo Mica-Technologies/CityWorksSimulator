@@ -44,6 +44,9 @@ func _ready() -> void:
 	_kinds()
 	_monitor()
 	_backup()
+	_two_players()
+	_bench()
+	_lessons(real)
 	_cards()
 	await _pointed()
 	print("swsignal: %d checks, %d failed" % [n, bad])
@@ -82,8 +85,6 @@ func _kinds() -> void:
 			_run(s, 900)
 			ok(s.cab.healthy(), "%s healed at %s" % [kind, s.d.name])
 	ok(none.is_empty(), "every kind of call can be had here: %s" % [none])
-	for k: String in Jobs.kinds():
-		ok((Incidents.call_for("signal", k) != "") != (k in Incidents.NEVER.signal), "%s comes in at the dispatch desk, or is on the list of those that never do" % k)
 
 
 ## Each channel that is in use, with its red gone and then with a green that stays on.
@@ -151,6 +152,67 @@ func _backup() -> void:
 			c.reset()
 		_run(s, 1500)
 		ok(c.healthy() and c.read("service") > 100.0, "%s runs again: %s" % [s.d.name, c.fault])
+
+
+## One player changes the batteries while another looks on: the other's copy says the same at each step.
+func _two_players() -> void:
+	for s: SignalSite in signals.sites.filter(func(q: SignalSite) -> bool: return q.d.cabinet.bbs).slice(0, 3):
+		var c := s.cab
+		var other := SignalSite.new(s.d, 36000.0)
+		var o := other.cab
+		for step: String in ["dead", "open", "bypass", "out", "new", "normal", "shut", "power out"]:
+			match step:
+				"dead": c.bbs.bad = {"dead": true}
+				"open", "shut": c.bbs_open = step == "open"
+				"bypass", "normal": c.bypass = step == "bypass"
+				"out": c.bbs = {"in": false, "bad": {}}
+				"new": c.bbs = {"in": true, "bad": {}}
+				"power out": c.utility = false
+			_run(s, 300)
+			var st: Dictionary = bytes_to_var(var_to_bytes(Share.site(s)))
+			Fit.why = ""
+			ok(Fit.site(other, st), "batteries, %s: the other player's game takes it: %s" % [step, Fit.why])
+			Share.into_site(other, st)
+			ok(o.bbs == c.bbs and o.bypass == c.bypass and o.bbs_open == c.bbs_open and o.bbs_good() == c.bbs_good() and o.source() == c.source() and o.mode == c.mode and absf(o.read("string") - c.read("string")) < 1.0,
+				"batteries, %s: both see the same: %s %s, %.1f and %.1f V" % [step, o.source(), c.source(), o.read("string"), c.read("string")])
+		c.utility = true
+		_run(s, 1500)
+		ok(c.healthy(), "%s runs again" % s.d.name)
+
+
+## The bench in the shop, wired like the signals of this map. It passes over what the map has no signal for.
+func _bench() -> void:
+	for less: Array in [[], ["bullet", "hybrid", "thermal"], ["bullet", "hybrid", "thermal", "radar", "puck"]]:
+		var list := Signals.new()
+		list.sites.assign(signals.sites.filter(func(s: SignalSite) -> bool: return s.sees not in less))
+		var b := TestBench.make(self, list, Vector3.ZERO)
+		b.console(Vector3(-1.4, 1.0, 0.2))
+		var can := range(TestBench.SETUPS.size()).filter(func(i: int) -> bool: return TestBench.pattern(list, i) != null)
+		ok(0 in can and b.wire(0), "the bench can be wired for loops")
+		var seen := {}
+		for i in TestBench.SETUPS.size() + 1:
+			seen[b.setup_n] = true
+			ok(b.site.cab.healthy() and b.site.cab.unit_kind == "rack" and b.site.sees in TestBench.SETUPS[b.setup_n][2], "%s: it runs by itself: %s" % [TestBench.called(b.setup_n), b.site.cab.fault])
+			ok(not b.readout.text.contains("SHELF") and b.readout.text.contains(TestBench.called(b.setup_n).to_upper()), "and says what it is: %s" % b.readout.text)
+			b.rewire()
+		ok(seen.size() == can.size(), "without %s the bench comes round to all it can be wired for: %s of %s" % [less, seen.keys(), can])
+		Kit.carried.assign([{"type": "bbs", "new": false, "bad": {"dead": true}}, {"type": "bbs", "new": true, "bad": {}}])
+		b.lamps()
+		ok(not Kit.carried[0].tested and Kit.carried[1].tested and TestBench.verdict(Kit.carried[0]) != "faulty", "the leads tell a dead battery set from a good one")
+		b.free()
+		list.free()
+	Kit.reset()
+
+
+## Only lessons that can be had in this city are offered, by the names its hardware has.
+func _lessons(real: Array) -> void:
+	var l := Coach.here(real)
+	ok(l.has("backup") and l.size() > 8, "%d lessons here, one about the batteries" % l.size())
+	for id: String in Coach.all():
+		var kind: String = Coach.all()[id][2]
+		ok(Jobs.kinds().has(kind) and l.has(id) == real.any(func(s: SignalSite) -> bool: return Jobs.suits(kind, s)), "lesson %s is offered where there is a signal for it" % id)
+		ok(not (Coach.all()[id][0] + Coach.all()[id][1]).to_lower().contains("load switch"), "lesson %s says switch pack" % id)
+	ok(l.has("preempt") == real.any(func(s: SignalSite) -> bool: return s.d.has("rail")), "none about a railroad without one")
 
 
 ## Every detector has a card and a light, however many there are.

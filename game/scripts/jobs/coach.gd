@@ -23,6 +23,28 @@ const LESSONS := {
 	"pole": ["Pole down", "Making it safe, clearing it and setting a new one.", "pole"],
 }
 
+
+## The lessons by the names their parts have here, and those about hardware only this map has.
+static func all() -> Dictionary:
+	if not SignalGear.west():
+		return LESSONS
+	var out := {}
+	var l := LESSONS.merged(SignalGear.LESSONS)
+	for id: String in l:
+		out[id] = [SignalGear.say(l[id][0]), SignalGear.say(l[id][1]), l[id][2]]
+	return out
+
+
+## Those that can be had at one of these signals: a city without a railroad beside a signal has none about it.
+static func here(sites: Array) -> Dictionary:
+	var out := {}
+	var l := all()
+	for id: String in l:
+		if sites.is_empty() or sites.any(func(s: SignalSite) -> bool: return Jobs.suits(l[id][2], s)):
+			out[id] = l[id]
+	return out
+
+
 ## What gave each fault away, in a sentence or two.
 const TELLS := {
 	"stop_time": "The monitor was happy and the signal was not in flash, but the controller's status page said STOP TIME: its timers were being held. The switch on the door does that.",

@@ -263,7 +263,7 @@ func _show_coach() -> void:
 	_mark.visible = _coach.visible
 	if s.is_empty():
 		return
-	_coach_top.text = "LESSON: " + str((game.crew.lessons() if game.crew else Coach.LESSONS).get(c.lesson, [""])[0]).to_upper() if c.lesson != "" else "WALK-THROUGH"
+	_coach_top.text = "LESSON: " + str((game.crew.lessons() if game.crew else Coach.all()).get(c.lesson, [""])[0]).to_upper() if c.lesson != "" else "WALK-THROUGH"
 	_coach_do.text = Keys.fill(s.do)
 	_coach_why.text = Keys.fill(s.why)
 	_coach_foot.text = Keys.fill("{coach}  hides this")

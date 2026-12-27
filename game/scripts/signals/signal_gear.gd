@@ -37,6 +37,7 @@ const WORDS := [
 const KINDS := {
 	"bbs": ["Battery backup alarm", ["The signal is running fine. The alarm came in from its battery cabinet overnight.", "The battery backup there failed its own test. The next time the power goes out, that corner goes dark."], 45, 1420, 1],
 }
+const LESSONS := {"backup": ["The battery backup", "The signal runs fine, but its batteries won't. Metering them, and changing them with the lights still on.", "bbs"]}
 const CAUSES := {"bbs": "The backup batteries were worn out"}
 const TELLS := {
 	"bbs": "The signal ran as if nothing was wrong, because the power was on. The backup said BATTERY FAULT, and the meter read 31 volts on a string that should have 54.",
