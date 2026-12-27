@@ -82,6 +82,8 @@ func _kinds() -> void:
 			_run(s, 900)
 			ok(s.cab.healthy(), "%s healed at %s" % [kind, s.d.name])
 	ok(none.is_empty(), "every kind of call can be had here: %s" % [none])
+	for k: String in Jobs.kinds():
+		ok((Incidents.call_for("signal", k) != "") != (k in Incidents.NEVER.signal), "%s comes in at the dispatch desk, or is on the list of those that never do" % k)
 
 
 ## Each channel that is in use, with its red gone and then with a green that stays on.
