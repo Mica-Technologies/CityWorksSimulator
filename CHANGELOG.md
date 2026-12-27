@@ -2,6 +2,19 @@
 
 What changed for players, newest first.
 
+## Next, on the way to 0.1.0
+
+### Saving
+
+- When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
+  parked car, or down in the paving of a building's lot
+- **Metro:** a train you left between two stations is back at its last platform. It could come back in the tunnel with its
+  doors open
+- **Metro:** when you save while control holds you at a red signal, the signal is still red when you come back, and you can
+  finish the run
+- **Sweeping and storm work:** after a flood, a full hopper is still full when you come back to the yard
+- **Sweeping and storm work:** the guide points at the fill hose as soon as you're back at the hydrant
+
 ## Third pre-release, on the way to 0.1.0
 
 Two new trades, new crosswalk signals, and a long list of fixes since the second pre-release.
