@@ -50,8 +50,12 @@ the group `hud_corner`, `hud_low` or `hud_marks`, and `--auto=hour --only=hud` c
 **Signals.** Mast arms are the rule. Span wire is for older signals and the outskirts, posts for small
 downtown corners. Lefts are protected, flashing-arrow or doghouse by the road and its age.
 
-**Cabinets.** Three kinds: a large and a small NEMA cabinet and a 332 rack. One set of parts serves all;
-a table says where each goes. Makers' names are invented.
+**Cabinets.** Four kinds: a large and a small NEMA cabinet, a 332 rack, and the tall rack of the Southwest. One set of parts
+serves all; a table says where each goes. Makers' names are invented.
+
+**Equipment.** A map picks its set (`equipment`, see [maps.md](maps.md#signal-hardware-by-region)). `SignalGear` puts the words of
+the set in place where they are shown, so jobs, coach and guide are written once. A call that only one set can have is in
+`SignalGear.KINDS`; ask `Jobs.kinds()`, not `Jobs.KINDS`, for all there are on this map.
 
 **Wiring.** `wiring.gd` draws every wire in a cabinet as one mesh: square bends, each job's wires side by side,
 bundles tied at even steps. The runs follow the layout table, so a new cabinet gets its wiring from its row there.

@@ -12,9 +12,14 @@ const LAYOUT := {
 		"det": [40, 978, 60], "ls": [[60, 505, 51, 8], [60, 345, 51, 8]], "fl": [490, 505, 53], "ftr": [490, 412, 62], "k1": [614, 345], "terms": [55, 150, 560], "jumpers": [70, 200, 400], "power": [655, 300, 150], "panel": [50, 124, 590, 540], "pouch": [53, 850], "drawer": [0, 0]},
 	"rack_332": {"w": 610.0, "h": 1676.0, "d": 762.0, "key": 0, "shelves": [[1262, 560], [1068, 560], [838, 560]], "ctl": [90, 1296, 300], "mmu": [445, 871, 330], "supply": [280, 871, 330],
 		"det": [96, 1100, 330], "ls": [[96, 660, 53, 8], [96, 500, 53, 8]], "fl": [90, 875, 53], "ftr": [100, 400, 66], "k1": [500, 400], "terms": [70, 180, 470], "jumpers": [90, 330, 420], "power": [200, 871, 440], "panel": [64, 150, 483, 690], "pouch": [40, 1000], "drawer": [0, 0]},
+	# The rack of the Southwest: files across the whole width, their faces in one plane. What the others have on the back wall
+	# stands `front` nearer. The output file has two rows of eight, in `order`: each walk beside the phase it goes with.
+	"rack_west": {"w": 610.0, "h": 1676.0, "d": 762.0, "key": 0, "front": 260.0, "shelves": [[1262, 500]], "ctl": [63.5, 1330, 300], "mmu": [430, 556, 310], "supply": [70, 780, 315],
+		"det": [70, 1115, 317], "ls": [[74, 655, 43, 8], [74, 515, 43, 8]], "order": [1, 2, 9, 3, 4, 10, 13, 14, 5, 6, 11, 7, 8, 12, 15, 16], "fl": [224, 795, 43], "ftr": [90, 412, 72], "k1": [0, 0],
+		"terms": [70, 285, 470], "jumpers": [90, 366, 420], "power": [314, 776, 440], "panel": [64, 230, 483, 560], "pouch": [40, 1000], "drawer": [0, 0], "rail": [182, 985]},
 }
 const PINS := 93.0                  # from here down on a load switch's face are its input pins
-const LED := {"flasher": 48, "supply": 52, "det": 56, "mmu": 72, "icons": 80, "ctl": 128, "surge": 132, "contactor": 134, "ftr": 135, "lamp": 141, "evp": 145, "link": 154}
+const LED := {"flasher": 48, "supply": 52, "det": 56, "mmu": 72, "icons": 80, "ctl": 128, "surge": 132, "contactor": 134, "ftr": 135, "lamp": 141, "evp": 145, "link": 154, "ped": 155}
 
 var site: SignalSite
 var panel: FrontPanel
@@ -28,6 +33,8 @@ var _door: Node3D
 var _police: Node3D
 var _in: Node3D
 var _parts := {}
+var _z := 0.0                       # while something of a front panel is built: how far it stands before the back wall
+var _west := false
 var uses := {}                       # the things to point at, by name, for the walk-through
 var _screen: Label3D
 var _cursor: Label3D
@@ -54,6 +61,7 @@ func _init(s: SignalSite) -> void:
 	site = s
 	kind = s.d.cabinet.kind if LAYOUT.has(s.d.cabinet.kind) else "nema_p"
 	_l = LAYOUT[kind]
+	_west = kind == "rack_west"
 	panel = FrontPanel.make(s)
 	_leds.shader = load("res://shaders/led.gdshader")
 	_on.resize(160)
@@ -67,7 +75,7 @@ func _init(s: SignalSite) -> void:
 
 ## Millimetres from the front view to this node's space.
 func _p(x: float, y: float, z: float) -> Vector3:
-	return Vector3(_l.w / 2.0 - x, y, _l.d / 2.0 - z) / 1000.0
+	return Vector3(_l.w / 2.0 - x, y, _l.d / 2.0 - z - _z) / 1000.0
 
 
 func _b(kit: Dictionary, key: String, x: float, y: float, z: float, w: float, h: float, d: float) -> void:
@@ -167,6 +175,8 @@ func _shell() -> void:
 	_speaker.position = _p(w / 2, h / 2, d / 2)
 	add_child(_speaker)
 	_side_boxes(skin)
+	if site.d.cabinet.has("service"):
+		_service()
 
 
 ## Bolted to the sides: the generator inlet with its transfer switch, and a battery cabinet where there is one.
@@ -200,6 +210,9 @@ func _side_boxes(skin: String) -> void:
 		GameState.deed.emit("transfer", site, site.cab.inlet), "Throw the switch")
 	if site.cab.battery.is_empty():
 		return
+	if site.d.cabinet.get("bbs", false):
+		_backup(skin)
+		return
 	var b := {}
 	_b(b, skin, w, 150, 120, 300, 720, d - 240)
 	_b(b, "dull", w + 60, 700, d - 120, 180, 70, 2)
@@ -214,6 +227,8 @@ func _side_boxes(skin: String) -> void:
 
 func _batt_words() -> String:
 	var b := site.cab.battery
+	if not site.cab.bbs_good():
+		return "no batteries in it" if not site.cab.bbs.in else ("BYPASS" if site.cab.bypass else "BATTERY FAULT")
 	var full := roundi(b.left / b.cap * 100.0)
 	return "%s, %d%%%s" % ["on battery" if site.cab.source() == "battery" else ("flat" if full == 0 else "standing by"), full, ", about %d min" % ceili(b.left / 60.0) if site.cab.source() == "battery" else ""]
 
@@ -465,6 +480,7 @@ func _build_inside() -> void:
 	for s: Array in _l.shelves:
 		_b(kit, "alu", 6, s[0] + 26, 40, w - 12, 4, s[1])
 		_b(kit, "alu", 6, s[0] + 2, 38 + s[1], w - 12, 28, 3)
+	_z = _l.get("front", 0.0)
 	var pn: Array = _l.panel
 	_b(kit, "bare", pn[0], pn[1], 36, pn[2], pn[3], 5)
 	# Conduits through the floor, with the field cables coming up out of them.
@@ -473,7 +489,10 @@ func _build_inside() -> void:
 		Hardware.tube(kit, "conduit", [_p(x, 0, 200), _p(x, 62, 200)], [0.042, 0.042], 18)
 		Hardware.tube(kit, "dull", [_p(x, 62, 200), _p(x, 64, 200)], [0.038, 0.038], 14)
 	var wires := MeshInstance3D.new()
+	var out := _z
+	_z = 0.0      # the wiring knows of the front panel itself
 	wires.mesh = Wiring.build(self)
+	_z = out
 	_in.add_child(wires)
 	# Terminal rows above the load switches.
 	if kind == "nema_p":
@@ -485,6 +504,9 @@ func _build_inside() -> void:
 				_b(kit, "alu", 106 + i * 15.1, y + 8, 53, 9, 10, 2)
 	_b(kit, "copper", w - 32, 137, 368 if d > 500 else 250, 10, 170, 12)
 	_b(kit, "copper", w - 32, 137, 420 if d > 500 else 300, 10, 120, 12)
+	_z = 0.0
+	if _west:
+		_rack(kit)
 	_mesh(_in, kit)
 	_light = OmniLight3D.new()
 	_light.position = _p(w / 2, h - 150, d - 60)
@@ -492,12 +514,19 @@ func _build_inside() -> void:
 	_light.light_energy = 0.7
 	_light.light_color = Color(0.92, 0.96, 1.0)
 	_in.add_child(_light)
+	_z = _l.get("front", 0.0)
 	_load_bay()
+	_z = 0.0
 	_controller()
 	_monitor()
 	_shelf_units()
-	_power()
+	if _west:
+		_power_assembly()
+	else:
+		_power()
+	_z = _l.get("front", 0.0)
 	_terminals()
+	_z = 0.0
 	_door_inside()
 	_hum = AudioStreamPlayer3D.new()
 	_hum.stream = Sounds.hum()
@@ -511,7 +540,8 @@ func _build_inside() -> void:
 
 
 ## A part in a socket: its own node, which goes when it is pulled.
-func _part(key: String, item: Dictionary, type: String, build: Callable, at: Array, name_: String, extra := Callable()) -> void:
+func _part(key: String, item: Dictionary, type: String, build: Callable, at: Array, called: String, extra := Callable()) -> void:
+	var name_ := SignalGear.say(called)
 	var n := Node3D.new()
 	_in.add_child(n)
 	_parts[key] = [n, item]
@@ -564,12 +594,13 @@ func _swap(item: Dictionary, type: String, n: Node3D, name_: String) -> void:
 
 func _load_bay() -> void:
 	var rows: Array = _l.ls
-	var ch := 1
+	var order: Array = _l.get("order", range(1, 17))
+	var slot := 0
 	for row: Array in rows:
 		for i in int(row[3]):
 			var x: float = row[0] + i * row[2]
 			var y: float = row[1]
-			var c := ch
+			var c: int = order[slot]
 			var kit := {}
 			_b(kit, "dull", x - 2, y - 24, 41, 42, 132, 8)
 			for k in 3:
@@ -594,11 +625,11 @@ func _load_bay() -> void:
 					if Kit.tool != "meter" or not site.cab.ls[c].in:
 						return plain.call()
 					var q: Array = held.call()
-					return "Load switch %d %sput, %s%s" % [c, q[0], ["red", "yellow", "green"][q[1]], "  (near 0 V is a call, 24 V is none)" if q[0] == "in" and site.cab.dc_v() > 5.0 else ""]
+					return SignalGear.say("Load switch %d %sput, %s%s") % [c, q[0], ["red", "yellow", "green"][q[1]], "  (near 0 V is a call, 24 V is none)" if q[0] == "in" and site.cab.dc_v() > 5.0 else ""]
 				u.info.probe = func() -> String:
 					var q: Array = held.call()
 					return "%s:%d:%d" % [q[0], c, q[1]])
-			ch += 1
+			slot += 1
 	for i in 2:
 		var x: float = _l.fl[0] + i * _l.fl[2]
 		var y: float = _l.fl[1]
@@ -709,7 +740,7 @@ func _rack_controller() -> void:
 	var o: Array = _l.ctl
 	var wide := 483.0
 	var high := 178.0
-	var x0: float = _l.w / 2.0 - wide / 2.0 if kind == "rack_332" else o[0]
+	var x0: float = _l.w / 2.0 - wide / 2.0 if kind in ["rack_332", "rack_west"] else o[0]
 	var z: float = o[2] + 230.0
 	var fx := func(x: float) -> float: return x0 + x
 	var fy := func(y: float) -> float: return o[1] + high - y
@@ -734,7 +765,7 @@ func _rack_controller() -> void:
 			_b(kit, "inner" if str(k[0]).length() == 1 and str(k[0]) in "0123456789" else "alu", x - k[4] / 2.0, y - k[5] / 2.0, z + 1.0, k[4], k[5], 3.0)
 			_text(n, k[0], x, y, z + 4.2, 4.2 if str(k[0]).length() > 1 else 7.5, ink, k[4] - 3.0)
 		_text(n, "BRELLOW", fx.call(92), fy.call(112), z, 11, Color(0.10, 0.22, 0.16))
-		_text(n, "2070-L", fx.call(152), fy.call(112.5), z, 8, ink)
+		_text(n, "2070-L" if not _west else "RC-8", fx.call(152), fy.call(112.5), z, 8, ink)
 		_text(n, "WAYFLINT 6.2", fx.call(216), fy.call(113), z, 4.5, ink)
 		# Below: status lights, the auxiliary switch, ports and fuses.
 		_led(st, fx.call(60), fy.call(136), z + 0.9, 2.4, Hardware.GREEN, LED.ctl)
@@ -917,7 +948,7 @@ func _monitor() -> void:
 	_part("mmu", item, "monitor", func(n: Node3D, kit: Dictionary, st: SurfaceTool) -> void:
 		_b(kit, "charcoal", o[0], o[1], o[2], 114, h, 198)
 		_b(kit, "bare", o[0] + 1, o[1] + 1, z - 2, 112, h - 2, 2)
-		_text(n, "HOLVANE MM-16", o[0] + 57, top - 9, z + 0.6, 7)
+		_text(n, "HOLVANE MM-16" if not _west else "HOLVANE CM-16", o[0] + 57, top - 9, z + 0.6, 7)
 		for i in 5:
 			var x: float = o[0] + 13.0 + i * 22.0
 			_led(st, x, top - 66, z + 0.8, 2.4, [Hardware.GREEN, Hardware.RED, Hardware.RED, Hardware.YELLOW, Hardware.YELLOW][i], LED.mmu + i)
@@ -987,6 +1018,10 @@ func _monitor() -> void:
 
 
 func monitor_help() -> String:
+	return SignalGear.say(_help())
+
+
+func _help() -> String:
 	var b := site.cab
 	match b.fault:
 		"RED FAIL": return "RED FAIL: channel %s had no light on. Compare what the controller sent with what's at the terminals: check the load switch first, then the flash relay, then the wires." % b.channels_text(b.fault_ch)
@@ -1012,7 +1047,7 @@ func _shelf_units() -> void:
 	_part("supply", site.cab.supply, "supply", func(n: Node3D, kit: Dictionary, st: SurfaceTool) -> void:
 		_b(kit, "bare", o[0], o[1], o[2], 147, 147, 180)
 		_b(kit, "charcoal", o[0] + 4, o[1] + 4, o[2] + 180, 139, 139, 2)
-		_text(n, "CABINET POWER SUPPLY", o[0] + 73, o[1] + 132, o[2] + 182.6, 6, Color(0.9, 0.9, 0.9))
+		_text(n, "CABINET POWER SUPPLY" if not _west else "24 VOLT SUPPLY", o[0] + 73, o[1] + 132, o[2] + 182.6, 6, Color(0.9, 0.9, 0.9))
 		for i in 4:
 			_led(st, o[0] + 30 + i * 28, o[1] + 104, o[2] + 182.8, 2.6, Hardware.GREEN, LED.supply + i)
 			_text(n, ["24V DC", "12V DC", "12V AC", "LINE"][i], o[0] + 30 + i * 28, o[1] + 94, o[2] + 182.6, 4.2, Color(0.9, 0.9, 0.9))
@@ -1024,19 +1059,23 @@ func _shelf_units() -> void:
 	uses.tp24 = tp
 	var d: Array = _l.det
 	var kit := {}
-	var slots := 8 if kind != "rack_332" else 9
-	_b(kit, "bare", d[0], d[1], d[2], 401, 6, 210)
-	_b(kit, "bare", d[0], d[1] + 136, d[2], 401, 6, 210)
+	var wide := 401.0 if not _west else 470.0
+	var first := 44.0 if not _west else 8.0
+	_b(kit, "bare", d[0], d[1], d[2], wide, 6, 210)
+	_b(kit, "bare", d[0], d[1] + 136, d[2], wide, 6, 210)
 	_b(kit, "bare", d[0], d[1], d[2], 3, 142, 210)
-	_b(kit, "bare", d[0] + 398, d[1], d[2], 3, 142, 210)
-	_b(kit, "blue", d[0] + 6, d[1] + 8, d[2] + 10, 30, 125, 198)
+	_b(kit, "bare", d[0] + wide - 3, d[1], d[2], 3, 142, 210)
+	if not _west:
+		_b(kit, "blue", d[0] + 6, d[1] + 8, d[2] + 10, 30, 125, 198)
+		_text(_in, "BIU", d[0] + 21, d[1] + 120, d[2] + 209, 7, Color(0.9, 0.9, 0.95))
+	else:
+		_input_file(kit, first)
 	_mesh(_in, kit)
-	_text(_in, "BIU", d[0] + 21, d[1] + 120, d[2] + 209, 7, Color(0.9, 0.9, 0.95))
 	var part := site.card_part()
 	var whole: bool = site.sees in ["fisheye", "puck"]
 	for i in site.cards_n():
-		var x: float = d[0] + 44 + i * 40.0
-		var names := "loops %d and %d" % [i * 2 + 1, i * 2 + 2] if site.sees == "loop" else str(site.sensors[i].name)
+		var x: float = d[0] + first + i * 40.0
+		var names := ("loops %d and %d" % [i * 2 + 1, i * 2 + 2] if site.by_phase.is_empty() else "phase %d: stop line and advance" % site.by_phase[i]) if site.sees == "loop" else str(site.sensors[i].name)
 		var title: String = "Detector card" if site.sees == "loop" else Sensors.TYPES[site.sensors[i].type][3]
 		_part("det%d" % (i + 1), site.cab.cards[i + 1], part, func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
 			_b(k2, "pcb", x + 12, d[1] + 10, d[2] + 10, 3, 118, 180)
@@ -1054,7 +1093,7 @@ func _shelf_units() -> void:
 				return
 			for c in 2:
 				_led(st, x + 15, d[1] + 112 - c * 50, d[2] + 193.6, 2.6, Hardware.RED, LED.det + i * 2 + c)
-				_text(n, str(i * 2 + 1 + c), x + 15, d[1] + 103 - c * 50, d[2] + 193.4, 6)
+				_text(n, str(i * 2 + 1 + c) if site.by_phase.is_empty() else "%d %s" % [site.by_phase[i], ["STOP", "ADV"][c]], x + 15, d[1] + 103 - c * 50, d[2] + 193.4, 6)
 				_b(k2, "dull", x + 10, d[1] + 78 - c * 50, d[2] + 193, 10, 16, 3), [x, d[1] + 8, d[2] + 10, 30, 125, 190], "%s %d, %s" % [title, i + 1, names], func(u: Usable) -> void:
 				u.hint = func() -> String: return "" if not site.cab.cards[i + 1].in else ("Plug in the monitor and see its picture" if part == "video_card" else "Plug in the laptop and see what it sees")
 				u.act = func() -> void:
@@ -1063,7 +1102,7 @@ func _shelf_units() -> void:
 						GameState.deed.emit("looked", site, "card%d" % (i + 1))
 						GameState.detector.emit(site, i + 1))
 	if not site.evp.is_empty():
-		var x: float = d[0] + 44 + 8 * 40.0
+		var x: float = d[0] + first + 8 * 40.0
 		_part("evp", site.cab.evp, "evp_card", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
 			_b(k2, "pcb", x + 12, d[1] + 10, d[2] + 10, 3, 118, 180)
 			_b(k2, "blue", x, d[1] + 8, d[2] + 190, 30, 125, 3)
@@ -1101,8 +1140,9 @@ func _test_phase() -> int:
 
 ## The relay that the railroad's circuit holds in, with its terminals.
 func _railroad() -> void:
-	var x := 742.0
-	var y := 253.0
+	var x: float = _l.get("rail", [742.0, 253.0])[0]
+	var y: float = _l.get("rail", [742.0, 253.0])[1]
+	_z = _l.get("front", 0.0)
 	var kit := {}
 	_b(kit, "dull", x - 6, y - 6, 41, 246, 84, 6)
 	_b(kit, "dull", x + 78, y + 4, 47, 150, 36, 22)
@@ -1121,6 +1161,7 @@ func _railroad() -> void:
 	var u := _use(_in, x + 78, y, 60, 150, 46, 26, "Railroad circuit, from the crossing's signal house")
 	u.info.probe = func() -> String: return "rail"
 	uses.rail = u
+	_z = 0.0
 
 
 func _power() -> void:
@@ -1129,9 +1170,15 @@ func _power() -> void:
 	var kit := {}
 	_b(kit, "white", o[0], o[1], o[2], 90, 290 if side else 160, 30)
 	_mesh(_in, kit)
+	_breakers(o, 232.0 if side else 118.0, 52.0 if side else 44.0)
+	if side:
+		_bus_parts(o, Vector2(o[0], o[1]), Vector2(o[0], o[1]), Vector2(o[0], o[1]))
+
+
+func _breakers(o: Array, top: float, step: float) -> void:
 	var rows := [["MAIN", "main", "40A"], ["SIGNAL", "signal", "30A"], ["AUX", "aux", "15A"]]
 	for i in 3:
-		var y: float = o[1] + (232 if side else 118) - i * (52 if side else 44)
+		var y: float = o[1] + top - i * step
 		var k: String = rows[i][1]
 		_text(_in, "%s %s" % [rows[i][0], rows[i][2]], o[0] + 45, y + 33, o[2] + 30.6, 7)
 		var bk := {}
@@ -1146,20 +1193,294 @@ func _power() -> void:
 			play("clunk"), "Throw the breaker")
 		u.info.probe = func() -> String: return "main" if k == "main" else "filtered"
 		uses["breaker:" + k] = u
-	if not side:
-		return
-	var lug := _use(_in, o[0] + 20, o[1] + 270, o[2] + 26, 50, 18, 16, "Line in from the meter")
+
+
+## The incoming line, the relay that feeds the load switches and the surge protector, each from a corner of its own.
+func _bus_parts(o: Array, l: Vector2, c: Vector2, s: Vector2) -> void:
+	var lug := _use(_in, l.x + 20, l.y + 270, o[2] + 26, 50, 18, 16, "Line in from the meter")
 	uses.line = lug
 	lug.info.probe = func() -> String: return "line"
 	_part("contactor", site.cab.contactor, "contactor", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
-		_b(k2, "charcoal", o[0] + 6, o[1] + 58, o[2] + 30, 78, 44, 50)
-		_led(st, o[0] + 45, o[1] + 92, o[2] + 80.6, 2.6, Hardware.GREEN, LED.contactor)
-		_text(n, "SIGNAL BUS", o[0] + 45, o[1] + 78, o[2] + 80.4, 6, Color(0.9, 0.9, 0.9)), [o[0] + 6, o[1] + 58, o[2] + 30, 78, 44, 52], "Signal bus contactor", func(u: Usable) -> void: u.info.probe = func() -> String: return "bus")
+		_b(k2, "charcoal", c.x + 6, c.y + 58, o[2] + 30, 78, 44, 50)
+		_led(st, c.x + 45, c.y + 92, o[2] + 80.6, 2.6, Hardware.GREEN, LED.contactor)
+		_text(n, "SIGNAL BUS", c.x + 45, c.y + 78, o[2] + 80.4, 6, Color(0.9, 0.9, 0.9)), [c.x + 6, c.y + 58, o[2] + 30, 78, 44, 52], "Signal bus contactor", func(u: Usable) -> void: u.info.probe = func() -> String: return "bus")
 	_part("surge", site.cab.surge, "surge", func(n: Node3D, k2: Dictionary, st: SurfaceTool) -> void:
-		_b(k2, "dull", o[0] + 6, o[1] + 6, o[2] + 30, 78, 46, 60)
-		_led(st, o[0] + 30, o[1] + 42, o[2] + 90.6, 2.6, Hardware.GREEN, LED.surge)
-		_led(st, o[0] + 60, o[1] + 42, o[2] + 90.6, 2.6, Hardware.RED, LED.surge + 1)
-		_text(n, "SURGE", o[0] + 45, o[1] + 24, o[2] + 90.4, 7, Color(0.9, 0.9, 0.9)), [o[0] + 6, o[1] + 6, o[2] + 30, 78, 46, 62], "Surge protector")
+		_b(k2, "dull", s.x + 6, s.y + 6, o[2] + 30, 78, 46, 60)
+		_led(st, s.x + 30, s.y + 42, o[2] + 90.6, 2.6, Hardware.GREEN, LED.surge)
+		_led(st, s.x + 60, s.y + 42, o[2] + 90.6, 2.6, Hardware.RED, LED.surge + 1)
+		_text(n, "SURGE", s.x + 45, s.y + 24, o[2] + 90.4, 7, Color(0.9, 0.9, 0.9)), [s.x + 6, s.y + 6, o[2] + 30, 78, 46, 62], "Surge protector")
+
+
+# ---------------------------------------------------------------- the rack cabinet of the Southwest
+
+## The frame, the trays of the output file and the blank panels: what does not come out.
+func _rack(kit: Dictionary) -> void:
+	for x: float in [54.0, 548.0]:
+		_b(kit, "bare", x, 110, 494, 8, 1500, 14)
+		_b(kit, "bare", x, 110, 60, 8, 1500, 14)
+	var f: float = _l.front
+	for row: Array in _l.ls:
+		_b(kit, "bare", 64, row[1] + 110, 46 + f, 360, 4, 190)
+		_b(kit, "bare", 64, row[1] - 30, 46 + f, 360, 4, 190)
+	_b(kit, "bare", 422, _l.ls[1][1] - 30, 46 + f, 3, 254, 190)
+	# The assembly with the power in it: a face for all that is let into it.
+	_b(kit, "bare", 63.5, 770, 470, 483, 176, 6)
+	for x: float in [70.0, 540.0]:
+		for y: float in [778.0, 938.0, 1122.0, 1250.0]:
+			Hardware.tube(kit, "galv", [_p(x, y, 508), _p(x, y, 511)], [0.0045, 0.004], 8)
+	# Where a second input file would go. A signal beside a railroad has that relay here.
+	if site.rail.is_empty():
+		_b(kit, "bare", 63.5, 955, 500, 483, 148, 4)
+		for i in 11:
+			_b(kit, "dull", 74 + i * 42.5, 975, 504, 1.2, 108, 0.6)
+	else:
+		_b(kit, "bare", 63.5, 955, 41 + f, 483, 148, 4)
+	_b(kit, "bare", 63.5, 1520, 500, 483, 88, 4)
+	for i in 5:
+		_b(kit, "dull", 200, 1534 + i * 14, 504, 210, 6, 1)
+
+
+## The slots that are not used, and at the end the card that keeps the walk buttons' wires apart from the rest, with a
+## light for each.
+func _input_file(kit: Dictionary, first: float) -> void:
+	var d: Array = _l.det
+	for i in 11:
+		if i >= site.cards_n() and i != 9 and not (i == 8 and not site.evp.is_empty()):
+			_b(kit, "bare", d[0] + first + i * 40, d[1] + 8, d[2] + 188, 34, 125, 3)
+	var x: float = d[0] + first + 9 * 40.0
+	_b(kit, "pcb", x + 12, d[1] + 10, d[2] + 10, 3, 118, 180)
+	_b(kit, "ivory", x, d[1] + 8, d[2] + 190, 30, 125, 3)
+	var st := _new_leds()
+	var ink := Color(0.05, 0.05, 0.06)
+	_text(_in, "WALK", x + 15, d[1] + 125, d[2] + 193.4, 5, ink)
+	for i in 4:
+		_led(st, x + 8, d[1] + 108 - i * 22, d[2] + 193.6, 2.6, Hardware.RED, LED.ped + i)
+		_text(_in, "PH %d" % Controller.PEDS[i], x + 20, d[1] + 108 - i * 22, d[2] + 193.4, 4.5, ink)
+	_led_mesh(_in, st)
+	uses.walks = _use(_in, x, d[1] + 8, d[2] + 10, 30, 125, 190, "Walk button card: a light for each crossing")
+
+
+## One tray with everything that has to do with power, from left to right: the supply (see _shelf_units) and the flashers,
+## the breakers, the relay and the surge protector, and the switches for testing.
+func _power_assembly() -> void:
+	var o: Array = _l.power
+	var kit := {}
+	_b(kit, "white", o[0], o[1], o[2], 90, 164, 30)
+	_b(kit, "dull", o[0] + 20, o[1] + 148, o[2] + 26, 50, 14, 10)
+	for i in 3:
+		_b(kit, "copper", o[0] + 25 + i * 15, o[1] + 151, o[2] + 36, 9, 8, 3)
+	_breakers(o, 104.0, 46.0)
+	var x: float = o[0] + 90.0
+	_bus_parts(o, Vector2(o[0], o[1] - 122.0), Vector2(x - 2.0, o[1] + 40.0), Vector2(x - 2.0, o[1] + 14.0))
+	var c := Color(0.07, 0.07, 0.07)
+	for s: Array in _switches():
+		var y: float = o[1] + 136.0 - 50.0 * _switches().find_custom(func(q: Array) -> bool: return q[0] == s[0])
+		var at := Vector2(o[0] + 204.0, y)
+		_text(_in, s[0], at.x, at.y + 17, 476, 6.5, c)
+		_text(_in, s[1], at.x - 17, at.y, 476, 5, c)
+		_text(_in, s[2], at.x + 17, at.y, 476, 5, c)
+		_toggle(_in, _p(at.x, at.y, 476), s[3])
+		_toggles[-1][0].set_meta("inside", true)
+		uses["sw:" + s[0]] = _use(_in, at.x - 26, at.y - 16, 476, 52, 40, 24, func() -> String: return "%s switch: %s" % [str(s[0]).capitalize(), s[1] if s[3].call() else s[2]], func() -> void:
+			s[4].call()
+			_click()
+			GameState.deed.emit("switch", site, [s[0], s[3].call()]), "Throw the switch")
+	_mesh(_in, kit)
+
+
+## The batteries' own cabinet on the side. Its door opens without a key; what is inside is built when it does.
+var _b_door: Node3D
+var _b_in: Node3D
+var _b_shown := false              # open, as it stands here: another player may have moved it
+
+const B := {"x": 612.0, "y": 60.0, "z": 330.0, "w": 330.0, "h": 900.0, "d": 330.0}
+
+
+func _backup(skin: String) -> void:
+	var kit := {}
+	var front: float = B.z + B.d
+	_b(kit, "concrete", B.x - 2, -420, B.z - 60, B.w + 60, 478, B.d + 120)
+	_b(kit, skin, B.x, B.y, B.z, 3, B.h, B.d)
+	_b(kit, skin, B.x + B.w - 3, B.y, B.z, 3, B.h, B.d)
+	_b(kit, skin, B.x, B.y, B.z, B.w, B.h, 3)
+	_b(kit, skin, B.x, B.y, B.z, B.w, 3, B.d)
+	_b(kit, skin, B.x, B.y + B.h - 3, B.z, B.w + 10, 16, B.d + 20)
+	_mesh(self, kit, 300.0)
+	var ink := Color(0.1, 0.1, 0.1)
+	_b_door = Node3D.new()
+	_b_door.position = _p(B.x + B.w, 0, front)
+	add_child(_b_door)
+	var on := func(x: float, y: float, out: float) -> Vector3: return _p(x, y, front + out) - _b_door.position
+	var dk := {}
+	var plate := func(key: String, x: float, y: float, out: float, w: float, h: float, d: float) -> void: Hardware.box(dk, key, Transform3D(Basis.IDENTITY, on.call(x + w / 2.0, y + h / 2.0, out + d / 2.0)), Vector3(w, h, d) / 2000.0)
+	plate.call(skin, B.x, B.y, 0.0, B.w, B.h - 4.0, 4.0)
+	for i in 6:
+		plate.call("dull", B.x + 80, B.y + 90 + i * 26, 4.0, 170, 8, 2)
+	plate.call("galv", B.x + 24, B.y + 470, 4.0, 22, 80, 22)
+	_mesh(_b_door, dk, 200.0)
+	var l := SignArt.text(_b_door, "BATTERY BACKUP", 0.020, ink, on.call(B.x + B.w / 2.0, B.y + 760, 4.0 + LIFT), 0.26)
+	l.rotation.y = PI
+	l.visibility_range_end = 6.0
+	# A small window, so that it can be read without opening it.
+	_batt = SignArt.text(_b_door, "", 0.017, Color(0.45, 1.0, 0.5), on.call(B.x + B.w / 2.0, B.y + 700, 6.0 + LIFT), 0.20)
+	_batt.rotation.y = PI
+	_batt.shaded = false
+	_batt.visibility_range_end = 6.0
+	var wk := {}
+	Hardware.box(wk, "dull", Transform3D(Basis.IDENTITY, on.call(B.x + B.w / 2.0, B.y + 700, 5.0)), Vector3(0.115, 0.026, 0.001))
+	_mesh(_b_door, wk, 60.0)
+	var u := Usable.make(_b_door, on.call(B.x + B.w / 2.0, B.y + B.h / 2.0, 14.0), Vector3(B.w, B.h, 24.0) / 1000.0, func() -> String: return "Battery cabinet: " + _batt_words(), func() -> void: open_backup(not site.cab.bbs_open), func() -> String: return "Close it" if site.cab.bbs_open else "Open it")
+	uses.battery = u
+	uses.bbs_door = u
+	if site.cab.bbs_open:
+		open_backup(true, true)
+
+
+func open_backup(on: bool, now := false) -> void:
+	if _b_door == null:
+		return
+	site.cab.bbs_open = on
+	_b_shown = on
+	if on and _b_in == null:
+		_backup_inside()
+	var to := deg_to_rad(112.0) if on else 0.0
+	if now:
+		_b_door.rotation.y = to
+		return
+	play("door")
+	var t := create_tween()
+	t.tween_property(_b_door, "rotation:y", to, 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if not on:
+		t.tween_callback(func() -> void:
+			if _b_in and not site.cab.bbs_open:
+				_toggles = _toggles.filter(func(q: Array) -> bool: return is_instance_valid(q[0]) and not _b_in.is_ancestor_of(q[0]))
+				_b_in.queue_free()
+				_b_in = null
+				for k: String in ["bbs", "bbs_unit", "bypass"]:
+					uses.erase(k))
+
+
+func _backup_inside() -> void:
+	_b_in = Node3D.new()
+	add_child(_b_in)
+	var c := site.cab
+	var pale := Color(0.88, 0.88, 0.88)
+	var kit := {}
+	var x: float = B.x + 14.0
+	var top: float = B.y + 640.0
+	var z: float = B.z + 20.0
+	_b(kit, "bare", x, B.y + 300, z, B.w - 28, 4, 290)
+	_b(kit, "bare", x, B.y + 40, z, B.w - 28, 4, 290)
+	# The inverter, and beside it the switch that takes it out of the way.
+	_b(kit, "charcoal", x, top, z, 200, 170, 250)
+	for i in 7:
+		_b(kit, "dull", x + 14 + i * 9, top + 18, z + 250, 4, 60, 1)
+	_b(kit, "bare", x + 212, top, z, 88, 170, 250)
+	_mesh(_b_in, kit)
+	_text(_b_in, "DUSKHOLD 1100", x + 100, top + 156, z + 250, 9, pale)
+	_text(_b_in, "BYPASS", x + 256, top + 150, z + 250, 9, Color(0.05, 0.05, 0.05))
+	_text(_b_in, "NORMAL", x + 234, top + 60, z + 250, 6.5, Color(0.05, 0.05, 0.05))
+	_text(_b_in, "BYPASS", x + 279, top + 60, z + 250, 6.5, Color(0.05, 0.05, 0.05))
+	var screen := _text(_b_in, "", x + 100, top + 112, z + 251, 11, Color(0.55, 0.9, 1.0), 176)
+	screen.shaded = false
+	var glass := {}
+	_b(glass, "dull", x + 10, top + 86, z + 250, 180, 52, 1)
+	_mesh(_b_in, glass)
+	screen.set_meta("lines", true)
+	_b_in.set_meta("screen", screen)
+	uses.bbs_unit = _use(_b_in, x, top, z, 200, 170, 256, func() -> String: return "Backup inverter: " + _batt_words())
+	_toggle(_b_in, _p(x + 256, top + 90, z + 250), func() -> bool: return not c.bypass)
+	uses.bypass = _use(_b_in, x + 214, top + 4, z + 250, 84, 160, 30, func() -> String: return "Backup switch: %s" % ("BYPASS" if c.bypass else "NORMAL"), func() -> void:
+		c.bypass = not c.bypass
+		play("clunk")
+		GameState.deed.emit("bypass", site, c.bypass), "Turn the switch")
+	# Four batteries in two layers. They go in and out as one set.
+	var n := Node3D.new()
+	_b_in.add_child(n)
+	var bk := {}
+	for i in 4:
+		var bx := x + 6 + (i % 2) * 148
+		var by: float = B.y + (46 if i < 2 else 306)
+		_b(bk, "charcoal", bx, by, z + 40, 138, 200, 220)
+		_b(bk, "dull", bx + 2, by + 200, z + 44, 134, 8, 212)
+		for t in 2:
+			_b(bk, "red" if t == 0 else "w_black", bx + 18 + t * 78, by + 206, z + 226, 24, 14, 24)
+	for by: float in [B.y + 262.0, B.y + 522.0]:
+		Hardware.tube(bk, "w_black", [_p(x + 114, by, z + 240), _p(x + 134, by + 14, z + 244), _p(x + 176, by + 14, z + 244), _p(x + 184, by, z + 240)], [0.006, 0.006, 0.006, 0.006], 8)
+	Hardware.tube(bk, "w_red", [_p(x + 36, B.y + 526, z + 240), _p(x + 20, B.y + 580, z + 244), _p(x + 30, top + 4, z + 246)], [0.006, 0.006, 0.006], 8)
+	_mesh(n, bk)
+	for i in 4:
+		_text(n, "12 V", x + 75 + (i % 2) * 148, B.y + (150 if i < 2 else 410), z + 260, 15, pale)
+	n.visible = c.bbs.in
+	_b_in.set_meta("batteries", n)
+	var name_ := "Backup batteries"
+	var u := _use(_b_in, x, B.y + 40, z + 30, B.w - 28, 500, 250, func() -> String: return name_ if c.bbs.in else "Battery shelves, empty")
+	u.part = "bbs"
+	uses.bbs = u
+	u.info.probe = func() -> String: return "string"
+	u.hold = 2.0
+	u.second_hint = func() -> String:
+		if not c.bypass:
+			return "Turn the switch to BYPASS first"
+		if c.bbs.in:
+			return "Take the batteries out"
+		return "Put in the new batteries" if Kit.has("bbs") else "Needs %s from the truck" % Kit.a("bbs")
+	u.second = func() -> void:
+		if not c.bypass:
+			GameState.toast.emit("The inverter is still on these batteries. Turn the switch to BYPASS first.", "warn")
+			return
+		_swap(c.bbs, "bbs", n, name_)
+		if c.bbs.in and c.bbs.bad.is_empty() and not c.battery.is_empty():
+			c.battery.left = c.battery.cap
+
+
+## The meter in a pedestal of its own, a few steps along the walk.
+func _service() -> void:
+	var s: Array = site.d.cabinet.service
+	var n := Node3D.new()
+	add_child(n)
+	n.transform = transform.affine_inverse() * Transform3D(basis, Vector3(s[0], s[1], s[2]))
+	var kit := {}
+	var put := func(key: String, at: Vector3, half: Vector3) -> void: Hardware.box(kit, key, Transform3D(Basis.IDENTITY, at), half)
+	put.call("concrete", Vector3(0, -0.17, 0), Vector3(0.31, 0.28, 0.31))
+	put.call("alu", Vector3(0, 0.65, 0), Vector3(0.205, 0.60, 0.21))
+	put.call("alu", Vector3(0, 1.262, -0.01), Vector3(0.22, 0.012, 0.235))
+	# The door of the breakers below, the meter behind its window above. The front is -Z, as on the cabinet.
+	put.call("dull", Vector3(0, 0.845, -0.2105), Vector3(0.196, 0.002, 0.001))
+	put.call("galv", Vector3(0.155, 0.55, -0.222), Vector3(0.012, 0.035, 0.012))
+	put.call("dull", Vector3(0, 1.04, -0.2105), Vector3(0.125, 0.125, 0.001))
+	Hardware.tube(kit, "galv", [Vector3(0, 1.04, -0.205), Vector3(0, 1.04, -0.235)], [0.092, 0.092], 20)
+	Hardware.tube(kit, "white", [Vector3(0, 1.04, -0.235), Vector3(0, 1.04, -0.262)], [0.080, 0.078], 20)
+	put.call("dull", Vector3(0, 1.065, -0.2625), Vector3(0.045, 0.016, 0.001))
+	_mesh(n, kit, 300.0)
+	var text := func(t: String, at: Vector3, high: float, c: Color) -> void:
+		var l := SignArt.text(n, t, high, c, at)
+		l.rotation.y = PI
+		l.visibility_range_end = 6.0
+	text.call("%05d" % (10000 + (site.id * 7717) % 89999), Vector3(0, 1.065, -0.2655), 0.022, Color(0.75, 0.85, 0.75))
+	text.call("SIGNAL SERVICE", Vector3(0, 0.79, -0.2135), 0.020, Color(0.1, 0.1, 0.1))
+	text.call("120 / 240 VOLTS", Vector3(0, 0.755, -0.2135), 0.014, Color(0.1, 0.1, 0.1))
+	var u := Usable.make(n, Vector3(0, 0.95, -0.22), Vector3(0.42, 0.62, 0.10), func() -> String: return "Meter pedestal: %s" % ("the power company's side is live" if site.cab.utility else "no power from the street"))
+	u.info.probe = func() -> String: return "service"
+	uses.service = u
+	var body := StaticBody3D.new()
+	body.collision_layer = 2
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(0.40, 1.25, 0.40)
+	cs.shape = bx
+	cs.position.y = 0.63
+	body.add_child(cs)
+	n.add_child(body)
+
+
+## The technician's own switches: [name, what it says on the left, on the right, whether it is to the left, throw it].
+func _switches() -> Array:
+	var stops := ["AUTO", "STOP", "RUN"]
+	return [
+		["CONTROLLER", "ON", "OFF", func() -> bool: return site.cab.sw.controller, func() -> void: site.cab.sw.controller = not site.cab.sw.controller],
+		["STOP TIME", "AUTO", "STOP", func() -> bool: return site.cab.sw.stop_time == "AUTO", func() -> void: site.cab.sw.stop_time = stops[(stops.find(site.cab.sw.stop_time) + 1) % 2]],
+		["SIGNALS", "AUTO", "FLASH", func() -> bool: return not site.cab.sw.flash, func() -> void: site.cab.sw.flash = not site.cab.sw.flash]]
 
 
 func _door_inside() -> void:
@@ -1168,22 +1489,20 @@ func _door_inside() -> void:
 	var toggles_before := _toggles.size()
 	var kit := {}
 	var sx := w * 0.5 - 200.0
-	_db(kit, "alu", sx, 892, -70, 170, 145, 68)
+	if not _west:
+		_db(kit, "alu", sx, 892, -70, 170, 145, 68)
 	_db(kit, "alu", w * 0.5 - 20, 892, -70, 165, 145, 68)
 	_db(kit, "alu", 60, 653, -26, w - 200, 90, 24)
 	_db(kit, "filter", w * 0.5 - 200, 239, -40, 400, 290, 38)
 	_db(kit, "white", _l.pouch[0], _l.pouch[1], -10, 200 if w < 1000 else 260, 216, 6)
 	_mesh(_door, kit)
-	var loom := MeshInstance3D.new()
-	loom.mesh = Wiring.door(self)
-	_door.add_child(loom)
+	if not _west:
+		var loom := MeshInstance3D.new()
+		loom.mesh = Wiring.door(self)
+		_door.add_child(loom)
 	var c := Color(0.07, 0.07, 0.07)
 	var y := 1012.0
-	var stops := ["AUTO", "STOP", "RUN"]
-	for s: Array in [
-		["CONTROLLER", "ON", "OFF", func() -> bool: return site.cab.sw.controller, func() -> void: site.cab.sw.controller = not site.cab.sw.controller],
-		["STOP TIME", "AUTO", "STOP", func() -> bool: return site.cab.sw.stop_time == "AUTO", func() -> void: site.cab.sw.stop_time = stops[(stops.find(site.cab.sw.stop_time) + 1) % 2]],
-		["SIGNALS", "AUTO", "FLASH", func() -> bool: return not site.cab.sw.flash, func() -> void: site.cab.sw.flash = not site.cab.sw.flash]]:
+	for s: Array in _switches() if not _west else []:
 		# Seen from inside, left and right are the other way round.
 		_door_text(s[0], sx + 128, y, -70.6, 8, c, true)
 		_door_text(s[1], sx + 72, y, -70.6, 7, c, true)
@@ -1257,7 +1576,14 @@ func _process(delta: float) -> void:
 		if _batt:
 			var c := site.cab
 			var full := roundi(c.battery.left / c.battery.cap * 100.0)
-			_batt.text = "ON BATT %d%%" % full if c.source() == "battery" else ("" if full == 0 and not c.utility else "READY %d%%" % full)
+			_batt.modulate = Color(0.45, 1.0, 0.5) if c.bbs_good() else Color(1.0, 0.45, 0.25)
+			_batt.text = ("BYPASS" if c.bypass else "BATTERY FAULT") if not c.bbs_good() else "ON BATT %d%%" % full if c.source() == "battery" else ("" if full == 0 and not c.utility else "READY %d%%" % full)
+		# Another player may have been at the batteries.
+		if _b_door and _b_shown != site.cab.bbs_open:
+			open_backup(site.cab.bbs_open)
+		if _b_in:
+			_b_in.get_meta("batteries").visible = site.cab.bbs.in
+			_b_in.get_meta("screen").text = _batt.text + "\n%s V" % ("%.1f" % site.cab.read("string"))
 	if _in == null:
 		return
 	_t -= delta
@@ -1308,6 +1634,9 @@ func _refresh(all := false) -> void:
 		ei += 1
 		_on[LED.evp + ei] = 1.0 if live and not b.evp.bad.has("dead") and site.evp_calls(q) else 0.0
 	_on[LED.link] = 1.0 if live and not site.rail.is_empty() and not site.rail.call and not b.link.bad.has("open") else 0.0
+	if _west:
+		for i in 4:
+			_on[LED.ped + i] = 1.0 if live and site.d.peds.size() > 0 and site.ctl.ped_button[Controller.PEDS[i]] else 0.0
 	for i in 6:
 		_on[LED.ftr + i] = 1.0 if b.mode == Cabinet.NORMAL else 0.0
 	_leds.set_shader_parameter("on", _on)

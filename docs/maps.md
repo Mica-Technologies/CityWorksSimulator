@@ -67,6 +67,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `trades` | the trades the map offers. Without it, all of them. A trade also needs what it works on: `radio`, `cell`, `transit` or `metro` |
 | `agency` | who does what: `state`, `city`, `hospital`, and the company of a trade by the trade's id |
 | `playable` | `false` for a map that only the tools and tests use: it is not in the list of maps, nor in a release |
+| `equipment` | the signal hardware: `southwest`, or left out for the first map's. The build needs it too, so build the map again after a change. See [Signal hardware by region](#signal-hardware-by-region) |
 | `apart` | `true` for a map that is a download of its own and does not come with the game: see [below](#a-map-that-is-a-download-of-its-own) |
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
 | `climate` | the coolest and the warmest of a clear day, in °F |
@@ -502,6 +503,28 @@ Guidance in the 11th Edition, held as a must here. The build stops on these too,
 | 4I.06 | Time to clear a crosswalk at 3.5 ft/s |
 | 4I.06 | A walk of at least 7 s |
 | 9E.09 | A shared-lane mark well clear of the curb, and none at 40 mph or more |
+
+## Signal hardware by region
+
+`equipment: 'southwest'` in a map's settings gives it the hardware usual in California and Nevada. Without it a map has the first
+city's. There is one signal trade: the parts have the same keys on both, and `signals/signal_gear.gd` holds what is different about
+the names, the walk-through, the guide and the calls. `EQUIPMENT` in `settings.mjs` says which style `designSignal` draws.
+All makers and models are invented.
+
+What was looked up, and where:
+
+| What the game has | What it rests on |
+| --- | --- |
+| Poles of 10.7 m with a street light, straight arms, lit street-name signs of 6 ft and longer, heads at 17 ft or more, low faces at the side, a push button at 3 ft 4 in | The state's Revised Standard Plan RSP ES-7F, signal and lighting standards with 25 to 45 ft arms, as a city's public works department hands it out |
+| Backplates in dull black with a yellow reflective border, at least two arrows for two left lanes, more faces at the far left, far right and near side | California MUTCD, Part 4. The border is an option there, not a rule |
+| A 24 by 67 by 30 in cabinet: controller, input file, output file with the monitor beside it, power assembly with the flashers, the 24 volt supply, the signal bus relay and the breakers, a police panel | The state's Transportation Electrical Equipment Specifications (TEES) 2020 with its errata, chapter 7, and a cabinet maker's public data sheet for the size |
+| Batteries that run the signal for two hours or more, an inverter, a bypass switch of its own, a cabinet of its own on the side | TEES 2020, chapter 4 |
+
+What is this project's own choice: how many signals have batteries (two in three), the mix of loops, video, radar and wireless sensors, four batteries
+in a row, where the meter pedestal stands, and dampers on no arm. Nothing was found that is particular to Nevada.
+
+Made simpler than it is: the relays and the field terminals are at the back of a real one, behind a second door. Here everything is
+reached from the front. An arm may be longer than the 45 ft of that sheet; the state has other sheets for those, which were not read.
 
 ## A larger map
 

@@ -22,7 +22,7 @@ import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, r
 import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, P as Shape } from './prefabs.mjs';
 import { styleOf, strays } from './styles.mjs';
-import { outOf, writeSettings } from './settings.mjs';
+import { EQUIPMENT, outOf, writeSettings } from './settings.mjs';
 import { survey, writeRadio } from './radio_map.mjs';
 import { writeCell } from './cell_map.mjs';
 import { planMetro } from './metro.mjs';
@@ -32,7 +32,7 @@ import { writeRegions } from './regions.mjs';
 import * as signing from './signs.mjs';
 import * as parking from './parking.mjs';
 import { line } from './line.mjs';
-import { drawMedians } from './medians.mjs';
+import { drawMedians, across } from './medians.mjs';
 import { landmarks } from './landmarks.mjs';
 import { planWaters } from './channels.mjs';
 import { backLot, LANE } from './backlots.mjs';
@@ -391,7 +391,13 @@ if (fs.existsSync(DPW)) {
 	if (!lot(m, f, 21, 30)) throw new Error('something stands on the lot of the transfer station: find another with tools/dpw/lots.mjs');
 	lot(m, f, 24, 32, true);
 }
-const signals = net.signals.map((n) => designSignal(n, net, roadY, R));
+const signals = net.signals.map((n) => designSignal(n, net, roadY, R, EQUIPMENT[MAP.equipment]));
+// A mast in a median stands on it: that is as high as the higher edge of the road beside it, and a kerb more.
+for (const s of signals) for (const p of s.poles) if (p.median) {
+	const { e, s: at } = p.median;
+	p.p[1] = Math.round((Math.max(...across(e, at).map((o) => onRoad(e, at, o)[1])) + KERB) * 100) / 100;
+	delete p.median;
+}
 bikes.ramps(net, drops);
 {
 	// Every approach is checked against the MUTCD. A broken Standard stops the build.
@@ -404,7 +410,7 @@ bikes.ramps(net, drops);
 	// Before anything is written: the map that is there stays as it was.
 	if (found.some((f) => f.level === 'must')) process.exit(2);
 }
-for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
+for (const s of signals) { mark([s.cabinet.p[0], s.cabinet.p[2]], 2.2); if (s.cabinet.service) mark([s.cabinet.service[0], s.cabinet.service[2]], 1.2); for (const p of s.poles) mark([p.p[0], p.p[2]], 1.5); }
 const metro = MAP.metro ? planMetro({ M: MAP.metro, net, roadY, landY, HT, NG, HALF, lot, mark, width, railY, KERB, log }) : null;
 
 const SIDING = LOOK.siding;
@@ -1386,7 +1392,7 @@ log('parking: ' + Object.entries(parking.build(parkCtx, curbs)).map(([k, v]) => 
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
 	const on = pavement(net, medians.islands);
-	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
+	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
 	const bad = stood.map(([name, p]) => ({ name, p, ...on(p) })).filter((q) => q.in > 0.02).sort((a, b) => b.in - a.in);
 	log(`kerbs: ${stood.length} things that stand, ${bad.length} of them on the pavement`);
 	for (const q of bad.slice(0, 40)) console.log(`    ${q.name} ${q.in.toFixed(2)} m inside the kerb of ${q.street} at ${q.p.map((v) => v.toFixed(1)).join(', ')}`);
