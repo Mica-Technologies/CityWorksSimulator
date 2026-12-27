@@ -61,8 +61,13 @@ func _ours(c: Dictionary) -> void:
 
 func _news(from: int, nr: int, state: String) -> void:
 	var c: Dictionary = calls.get(nr, {})
-	if c.is_empty() or c.to != from:
+	if c.is_empty():
 		return
+	if c.to != from:
+		# Two medics share their list, and it need not be the one who was asked that takes the call.
+		if not (state == "coming" and c.state == "called" and Party.who.get(from, {}).get("trade", "") == "medic"):
+			return
+		c.to = from
 	match state:
 		"coming":
 			if c.state == "called":

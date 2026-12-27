@@ -100,6 +100,8 @@ What has landed since the second pre-release.
   questions, and it tells you how to put back a stretcher you didn't need
 - **Firefighter:** you can flush a hydrant before the hose goes on, so you find out right away if it's dead. You don't lose
   marks for tank water when the sprinklers put the fire out or there's no hydrant that works
+- **Recovery operator:** with two of you in the trade, a tow that another player asked for could be missing from one of your
+  lists
 - **Police traffic detail:** a car hit by a train at the next crossing down the line no longer counts against you, and your
   hand signals reach the line of cars you look at when you stand beside it
 - **Paramedic:** when you stand by at a fire, you're sent to the fire that's burning

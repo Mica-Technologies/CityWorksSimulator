@@ -556,6 +556,11 @@ func _aid(c: Crew) -> void:
 		w.request_ambulance(at, "crash", "", true)
 		q = w.calls.near(at)
 		await until(func() -> bool: return guest.got.ems[1] == q.nr)
+		q.to = -1
+		w.calls._news(Party.me(), q.nr, "coming")
+		ok(q.state == "called", "somebody who is no medic cannot take it")
+		w.calls._news(id, q.nr, "coming")
+		ok(q.state == "coming" and q.to == id, "a second medic can, though it was not them who was asked")
 		guest.say("ems", ["say", q.nr, "no"])
 		ok(await until(func() -> bool: return q.state == "city") and w.ems.waiting.size() == 1, "when they give it back, one of the city's own goes")
 		w.ems.waiting.clear()
@@ -577,7 +582,16 @@ func _aid(c: Crew) -> void:
 		guest.say("ems", ["call", 7, {"at": at, "nature": "crash", "place": "Elm Street", "scene": true}])
 	ok(await until(func() -> bool: return not mine.call().is_empty()), "somebody else's call for an ambulance is on the medic's list")
 	await get_tree().create_timer(0.5).timeout
-	ok(mine.call().size() == 1 and Fit.job(mine.call()[0], "medic", g) and mine.call()[0].at == at and mine.call()[0].spot == "Elm Street", "once, and it is where they are")
+	var l: Array = mine.call()
+	ok(l.size() == 1, "once: %d, with %d on the list" % [l.size(), w.open.size()])
+	if not l.is_empty():
+		ok(l[0].at == at and l[0].spot == "Elm Street", "and it is where they are: %s, %s and not %s" % [l[0].spot, l[0].at, at])
+		ok(Fit.job(l[0], "medic", g), "and another player's game takes it: %s" % [l[0]])
+	for trade: String in ["medic", "tow"]:
+		for who: int in [1, 0x7FFFFFFF]:
+			ok(Fit._in_city({"info": {}, "caller": [who, 7]}, trade, g), "%s: a call from player %d is taken" % [trade, who])
+		for bad: Variant in [3, [7], ["1", 7], [0, 7], [1, NAN], [1, -1]]:
+			ok(not Fit._in_city({"info": {}, "caller": bad}, trade, g), "%s: and none from %s" % [trade, bad])
 	guest.say("ems", ["off", 7])
 	ok(await until(func() -> bool: return mine.call().is_empty()), "called off, it is gone")
 	w.practice = stood
