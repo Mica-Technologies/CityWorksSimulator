@@ -846,6 +846,9 @@ func get_out() -> void:
 	if absf(speed) > 1.0:
 		GameState.toast.emit("Stop first.", "warn")
 		return
+	var at := foot_at(Vector3(-1.75, 0, float(TrashModels.places(P).front) + 0.6))
+	if at == Vector3.INF:
+		return
 	var pl := driver
 	driver = null
 	speed = 0.0
@@ -853,8 +856,6 @@ func get_out() -> void:
 	pl.truck = null
 	pl.collision_layer = 4
 	pl.collision_mask = 3
-	var at := to_global(Vector3(-1.75, 0, float(TrashModels.places(P).front) + 0.6))
-	at.y = _g(at, global_position.y + 3.0) + 0.05
 	pl.global_position = at
 	var look := -global_basis.z
 	pl.face(atan2(-look.x, -look.z))

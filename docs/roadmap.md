@@ -8,8 +8,8 @@ tests have passed.
 
 ## What is in
 
-- **Eighteen trades**, each with its own career, truck, guide, lessons and walk-through: traffic signals, paving, road crew
-  and work zones; power, water, radio and cell; sanitation, snow and ice, and recovery; life safety, firefighting,
+- **Nineteen trades**, each with its own career, truck, guide, lessons and walk-through: traffic signals, paving, road crew
+  and work zones; power, water, radio and cell; sanitation, street sweeping, snow and ice, and recovery; life safety, firefighting,
   paramedics, police traffic detail and the dispatcher; the city bus and the metro.
 - **One city**, Merrimack: 10 km across, 255 signals, 39 buildings to walk into, five bus routes and two metro lines.
 - **Shared systems**: working days, saving, food, drink and rest, fuel, a work bicycle for every crew, a phone, a tablet and

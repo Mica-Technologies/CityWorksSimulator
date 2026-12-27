@@ -364,6 +364,7 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 		"water.pipe": return water.pipes.size()
 		"water.hyd": return water.hydrants.size()
 		"water.shut": return water.valves.size()
+		"sweep.hydrant": return water.hydrants.size()
 		"water.prv": return water.stations.size()
 		"water.strip": return water.strips.size()
 		"paving.lane", "engine.lane": return g.main.traffic.net.lanes.size()
@@ -375,7 +376,7 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 		"bus.a", "bus.b":
 			var r: Dictionary = g.bus.net.route(j.route if j.get("route") is String else "")
 			return r.dirs[j.dir].stops.size() if not r.is_empty() and _nth(j.get("dir"), r.dirs.size()) else 0
-		"bus.dir", "zone.end", "parking.side": return 2
+		"bus.dir", "zone.end", "sweep.side", "parking.side": return 2
 		"signal.card", "signal.det", "signal.sensor", "signal.pole", "signal.phase":
 			var s: SignalSite = j.site
 			return {"card": s.cab.cards.size(), "det": s.ctl.detectors.size(), "sensor": s.sensors.size(), "pole": s.d.poles.size(), "phase": 9}[what.get_slice(".", 1)]
@@ -416,7 +417,18 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 					return _no("Fit._in_city: the streets of a bus trip, \"%s\"" % k)
 			return not j.has("route") or j.route is String and num(j.get("a")) and num(j.get("b")) and j.get("legs") is Array and _all(j.get("skips", []), 100, func(i: Variant) -> bool: return _nth(i, 1000)) and j.b >= j.a and j.get("bus") is String and j.bus == g.bus.net.route(j.route).get("bus") or _no("Fit._in_city: a bus trip that no route has")
 		"snow":
-			return _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)) or _no("Fit._in_city: the sheet of a storm")
+			return _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)) or _no("Fit._in_city: the sheet of a street job")
+		"sweep":
+			if j.info.has("fill") and not (HydrantFill.fits(j.info.fill) and j.info.has("hydrant")):
+				return _no("Fit._in_city: water from a hydrant")
+			if not _all(j.get("bad", []), 9, func(q: Variant) -> bool: return q is String and YardWork.ROUND.has(q)):
+				return _no("Fit._in_city: what is wrong with a sweeper")
+			var there := func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), g.main.world.net.edges.size()) and plain(q)
+			if not _all(j.get("sheet", []), 200, func(q: Variant) -> bool: return q is Dictionary and _nth(q.get("e"), 1 << 30) and g.sweep.real(int(q.e)) and plain(q)):
+				return _no("Fit._in_city: the sheet of a street job")
+			if not _all(j.get("drains", []), 20, func(q: Variant) -> bool: return there.call(q) and _nth(q.get("side"), 2) and num(q.get("s"), 0.0, MAP) and q.get("at") is Vector3 and spot(q.at) and num(q.get("muck"), 0, 100)):
+				return _no("Fit._in_city: a storm drain")
+			return not j.has("items") or j.has("edge") and num(j.get("s")) and _all(j.items, 20, func(q: Variant) -> bool: return q is Dictionary and q.get("k") in ["ahead", "closed", "barricade"] and _nth(q.get("end"), 2) and ["at", "face", "home", "home_face"].all(func(k: String) -> bool: return q.get(k) is Vector3 and spot(q[k]))) or _no("Fit._in_city: what closes a street")
 		"metro":
 			var m: MetroNet = g.main.metro.net
 			return m.lines.has(j.get("line")) and num(j.get("way"), -1, 1) and m.stations.has(j.get("from")) and m.stations.has(j.get("to")) or _no("Fit._in_city: a trip of the metro from %s to %s" % [_brief(j.get("from")), _brief(j.get("to"))])
