@@ -184,6 +184,13 @@ func sweep_rain() -> void:
 	c._off_t = 0.0
 	c._watch_sky(0.1)
 	t.ok("thaw" in ids.call(), "then the sand has to come up: %s" % [ids.call()])
+	game.winter.come()
+	game.winter.hear([])
+	t.ok(game.winter.from_sky, "the forecast's snow stays while nobody plows")
+	game.winter.hear([3.0, 0.0, 20.0, 6.0, 0.0, 6.0])
+	t.ok(game.winter.heard and not game.winter.from_sky and game.winter.fall == 3.0, "somebody else's storm takes its place")
+	game.winter.hear([])
+	t.ok(not game.winter.on, "and is over with their job")
 	game.trade = "signal"
 	t.ok(not game.winter.may(), "nobody else gets snow from the forecast")
 	game.trade = "sweep"
