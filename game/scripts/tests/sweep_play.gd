@@ -205,6 +205,24 @@ func sweep_rain() -> void:
 	sky.settle()
 	t.ok(c.todo()[0] == "water", "dry again, it does")
 	c.truck.tank = c.truck.cask
+	# It dries up under the brooms, and whoever sweeps without water is told.
+	var said := []
+	var hear := func(m: String, _k: String) -> void: said.append(m)
+	GameState.toast.connect(hear)
+	c.truck.get_in(p)
+	c.truck.brooms = true
+	c.truck.water = false
+	sky.drizzle = true
+	sky.settle()
+	await t.frames(3)
+	t.ok(said.is_empty(), "no word while it drizzles: %s" % [said])
+	sky.drizzle = false
+	sky.settle()
+	await t.frames(3)
+	t.ok(said.any(func(m: String) -> bool: return "dried up" in m and "{" not in m), "it is said that the street has dried up: %s" % [said])
+	GameState.toast.disconnect(hear)
+	c.truck.brooms = false
+	c.truck.get_out()
 	await _parked()
 	# The rain catches it halfway.
 	t.ok(not c.can_call_off(), "in the dry nothing is called off")
@@ -623,7 +641,7 @@ func follow() -> void:
 	for i in 60 * 200:
 		var q := c.route.nearest(j, y.global_position)
 		var past := (y.global_position - (c.route.along(j, l)[0] as Vector3)).dot(c.route.along(j, l)[1])
-		if q[0] > l - 0.5 and past > 5.0 or c.todo()[0] != "sweep":
+		if q[0] > l - 0.5 and past > 5.0 or c.todo()[0] != "sweep" or not y.water and not c.damp():
 			break
 		# A look ahead along the line, or straight on past its end.
 		var look := 4.5 + y.speed * 0.45

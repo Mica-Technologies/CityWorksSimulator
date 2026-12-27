@@ -540,6 +540,7 @@ func _fit(c: Crew) -> void:
 			c.truck.tank = 55.0
 			c.truck.load_ = "sand"
 		"sweep":
+			c._bring_out("sweeper")
 			c.truck.load_ = 3.25
 			c.truck.tank = 60.0
 		"dispatch":
@@ -596,6 +597,6 @@ func _same(c: Crew) -> void:
 			c.drive_("sidekick")
 			ok(is_equal_approx(c.truck.packer.kg, 500.0) and is_equal_approx(c.truck.fuel, 0.7), "sanitation: which is there when it is taken")
 		"snow": ok(c.truck.hopper == 3100.0 and c.truck.tank == 55.0 and c.truck.load_ == "sand", "snow: what is in the hopper and the tanks")
-		"sweep": ok(c.truck.load_ == 3.25 and c.truck.tank == 60.0, "sweep: what is in the hopper and the tank")
+		"sweep": ok(c._inside("sweeper") == [3.25, 60.0], "sweep: what is in the hopper and the tank, also when the call needs another truck: %s, %s" % [c._inside("sweeper"), c.truck.kind])
 		"dispatch": ok(c.shift.calls == 3 and c.shift.stars == 12 and c.log_.size() == 1, "dispatch: how the day has gone")
 		"power": ok(c.swapped.get(3) == 1, "power: the lights that were changed")

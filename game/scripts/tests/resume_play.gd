@@ -155,6 +155,11 @@ func _play(id: String, k: String) -> void:
 		"sweep":
 			var a := SweepHalf.new(t)
 			a.half = self
+			# The same weather for both, or one of them needs no water.
+			game.main.sky.weather = SkyDome.CLEAR
+			game.main.sky.drizzle = false
+			game.main.sky.settle()
+			game._weather_t = 1.0e6
 			# "thirst": the same street, with a tank that runs out on it.
 			game.work.truck.tank = 9.0 if k == "thirst" else game.work.truck.cask
 			await a.job("route" if k == "thirst" else k)
