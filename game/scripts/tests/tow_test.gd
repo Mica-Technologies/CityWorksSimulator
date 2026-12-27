@@ -789,7 +789,7 @@ func _step(game: Game, st: Dictionary) -> void:
 		await steps(30)
 	elif id == "fetch":
 		await c.to_yard()
-	elif id == "swap":
+	elif id == "flatbed":
 		c.swap()
 	elif id in ["ahead", "line_up", "crooked"]:
 		# What somebody at the wheel makes of it: past the car, its tail toward the nose.
