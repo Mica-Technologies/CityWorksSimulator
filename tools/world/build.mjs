@@ -1374,7 +1374,7 @@ if (purple) water.purple = purple;
 {
 	// Nothing solid stands inside a kerb line, by the pavement as it is drawn. The map that is there stays as it was.
 	const on = pavement(net, medians.islands);
-	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
+	for (const s of signals) { stood.push(['cabinet', [s.cabinet.p[0], s.cabinet.p[2]]]); if (s.cabinet.service) stood.push(['meter pedestal', [s.cabinet.service[0], s.cabinet.service[2]]]); for (const q of s.poles) stood.push([`signal ${q.kind}`, [q.p[0], q.p[2]]]); }
 	const bad = stood.map(([name, p]) => ({ name, p, ...on(p) })).filter((q) => q.in > 0.02).sort((a, b) => b.in - a.in);
 	log(`kerbs: ${stood.length} things that stand, ${bad.length} of them on the pavement`);
 	for (const q of bad.slice(0, 40)) console.log(`    ${q.name} ${q.in.toFixed(2)} m inside the kerb of ${q.street} at ${q.p.map((v) => v.toFixed(1)).join(', ')}`);
