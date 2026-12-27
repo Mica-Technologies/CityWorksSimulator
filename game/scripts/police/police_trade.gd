@@ -583,11 +583,7 @@ func _road_work() -> void:
 	_zone.leave_be()
 	_zone.empty_lane(true)
 	if post and _zone.flags:
-		# The lines where they stop are the ones the paddles hold.
-		for i in 2:
-			var r := _zone.flags.rules[i]
-			post.ways[i].lanes = {r.lane: r.hold}
-			post.ways[i].clear = {r.lane: r.out}
+		post.line_up(_zone.flags)
 	# Their truck, and two people at work.
 	var mi := MultiMeshInstance3D.new()
 	var mm := MultiMesh.new()
