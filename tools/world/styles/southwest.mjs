@@ -23,8 +23,8 @@ const BOXES = [[0.36, 0.10, 0.07], [0.09, 0.19, 0.33], [0.45, 0.24, 0.07], [0.12
 
 // -------------------------------------------------------------- what is added to the plain walls of a building
 const face = (kit, pts, c, rough, out) => { const n = faceNormal(...pts), q = n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0 ? [pts[0], pts[3], pts[2], pts[1]] : pts; kit.get('flat').quad(q[0], q[1], q[2], q[3], Array(4).fill([c[0], c[1]]), [c[2], rough]); };
-/** A band along the top of the walls. */
-const coping = (kit, hw, hd, h, c = CAP, t = 0.12, high = 0.28) => { for (const [a, b, x, z] of [[-hw - t, -hd - t, hw + t, -hd + 0.3], [-hw - t, hd - 0.3, hw + t, hd + t], [-hw - t, -hd, -hw + 0.3, hd], [hw - 0.3, -hd, hw + t, hd]]) kit.b(a, h - high, b, x, h + 0.06, z, c, 0.85, ''); };
+/** A band along the top of the walls. A narrow one is not seen from far off. */
+const coping = (kit, hw, hd, h, c = CAP, t = 0.12, high = 0.28) => { if (kit.far && high < 0.3) return; for (const [a, b, x, z] of [[-hw - t, -hd - t, hw + t, -hd + 0.3], [-hw - t, hd - 0.3, hw + t, hd + t], [-hw - t, -hd, -hw + 0.3, hd], [hw - 0.3, -hd, hw + t, hd]]) kit.b(a, h - high, b, x, h + 0.06, z, c, 0.85, ''); };
 /** The covered walk along a strip of shops: posts, a deep edge and a lean-to of tiles over it. */
 const arcade = (kit, hw, hd, tiles) => {
 	const z = -hd - 2.7, n = Math.max(2, Math.round(hw * 2 / 6.8));
@@ -39,8 +39,8 @@ const arcade = (kit, hw, hd, tiles) => {
 const turret = (kit, x, hd, h, w = 3, c = CREAM) => { kit.b(x - w, 0, -hd - 0.55, x + w, h, -hd + 2.2, c, 0.9, 'u'); const e = 0.45, t = h + w * 0.42, A = [x - w - e, h, -hd - 0.55 - e], B = [x + w + e, h, -hd - 0.55 - e], C = [x + w + e, h, -hd + 2.2 + e], D = [x - w - e, h, -hd + 2.2 + e], z = -hd + 0.82, L = [x - w * 0.55, t, z], M = [x + w * 0.55, t, z]; face(kit, [A, B, M, L], TILE, 4.85, [0, 1, -1]); face(kit, [C, D, L, M], TILE, 4.85, [0, 1, 1]); face(kit, [B, C, M, M], TILE, 4.85, [1, 1, 0]); face(kit, [D, A, L, L], TILE, 4.85, [-1, 1, 0]); face(kit, [A, B, C, D], CREAM, 0.9, [0, -1, 0]); };
 /** Cloth over the windows of a front. */
 const awnings = (kit, hw, hd, c, every = 3) => { const n = Math.floor(hw * 2 / every); for (let i = 0; i < n; i++) { const x = -hw + (hw * 2 / n) * (i + 0.5), w = every * 0.42; face(kit, [[x - w, 2.75, -hd - 1.1], [x + w, 2.75, -hd - 1.1], [x + w, 3.35, -hd], [x - w, 3.35, -hd]], c, 0.95, [0, 1, -1]); face(kit, [[x - w, 2.74, -hd - 1.1], [x + w, 2.74, -hd - 1.1], [x + w, 3.34, -hd], [x - w, 3.34, -hd]], c.map((v) => v * 0.6), 0.95, [0, -1, 1]); kit.b(x - w, 2.55, -hd - 1.12, x + w, 2.76, -hd - 1.09, c, 0.95, ''); } };
-/** The open walk past the rooms of a motel's upper floor. */
-const gallery = (kit, hw, hd, h) => { const z = -hd - 1.7; for (const y of [2.95, h - 0.05]) kit.b(-hw, y - 0.16, z, hw, y, -hd, y > 4 ? [0.55, 0.5, 0.42] : CONC, 0.9, ''); kit.b(-hw, 3.9, z, hw, 3.97, z + 0.05, DARK, 0.5, ''); for (let x = -hw + 0.1; x <= hw; x += 4.2) kit.b(x - 0.06, 0, z, x + 0.06, h - 0.2, z + 0.12, DARK, 0.5); for (let x = -hw + 0.3; x < hw; x += 0.7) kit.b(x, 2.95, z + 0.01, x + 0.03, 3.9, z + 0.04, DARK, 0.5, 'tu'); for (const s of [-1, 1]) for (let i = 0; i < 7; i++) kit.b(s * (hw + 0.6) - 0.6, i * 0.42, z + 0.2 + (6 - i) * 0.5 - 2.6, s * (hw + 0.6) + 0.6, i * 0.42 + 0.1, z + 0.75 + (6 - i) * 0.5 - 2.6, CONC, 0.9, ''); };
+/** The open walk past the rooms of a motel's upper floor: from far off only its two decks. */
+const gallery = (kit, hw, hd, h) => { const z = -hd - 1.7; for (const y of [2.95, h - 0.05]) kit.b(-hw, y - 0.16, z, hw, y, -hd, y > 4 ? [0.55, 0.5, 0.42] : CONC, 0.9, ''); if (kit.far) return; kit.b(-hw, 3.9, z, hw, 3.97, z + 0.05, DARK, 0.5, ''); for (let x = -hw + 0.1; x <= hw; x += 4.2) kit.b(x - 0.06, 0, z, x + 0.06, h - 0.2, z + 0.12, DARK, 0.5); for (let x = -hw + 0.3; x < hw; x += 0.7) kit.b(x, 2.95, z + 0.01, x + 0.03, 3.9, z + 0.04, DARK, 0.5, 'tu'); for (const s of [-1, 1]) for (let i = 0; i < 7; i++) kit.b(s * (hw + 0.6) - 0.6, i * 0.42, z + 0.2 + (6 - i) * 0.5 - 2.6, s * (hw + 0.6) + 0.6, i * 0.42 + 0.1, z + 0.75 + (6 - i) * 0.5 - 2.6, CONC, 0.9, ''); };
 /** The deep roof before the doors of a large hotel. */
 const porte = (kit, hd, w, c) => { kit.b(-w, 6.2, -hd - 17, w, 7.4, -hd + 0.5, c, 0.7, ''); kit.b(-w - 0.3, 7.4, -hd - 17.3, w + 0.3, 7.65, -hd + 0.5, [0.60, 0.44, 0.20], 0.4, ''); for (const x of [-w + 1.2, w - 1.2]) for (const z of [-hd - 15.6, -hd - 8]) kit.b(x - 0.7, 0, z - 0.7, x + 0.7, 6.2, z + 0.7, [0.52, 0.45, 0.36], 0.8); };
 
@@ -163,7 +163,9 @@ function strip(q, wide) {
 	if (!m) return 6;
 	H.lot(m, f, hw, hd, true);
 	const h = large ? R.range(7.5, 9.5) : 6.1, shop = R.pick(large ? BIG : SHOPS), top = H.building(m, f, hw, hd, h, large ? 10 : 8, large ? { name: shop, sign: h - 1.5 } : {}), tiles = R() < 0.6;
-	H.dress(m, f, top, (k) => { if (large) { coping(k, hw, hd, h); for (const x of [-7.5, 7.5]) k.b(x - 0.7, 0, -hd - 0.8, x + 0.7, h + 0.5, -hd, CAP, 0.9, 'u'); k.b(-8.2, 4.0, -hd - 3.2, 8.2, 4.5, -hd, CREAM, 0.9, ''); } else { arcade(k, hw, hd, tiles); coping(k, hw, hd, h); turret(k, R() < 0.5 ? -hw + 3.2 : 0, hd, 7.4); if (hw > 20) turret(k, hw - 3.2, hd, 7.4); } }, true);
+	// Said once: the shape is made twice, near and for far off.
+	const corner = !large && R() < 0.5;
+	H.dress(m, f, top, (k) => { if (large) { coping(k, hw, hd, h); for (const x of [-7.5, 7.5]) k.b(x - 0.7, 0, -hd - 0.8, x + 0.7, h + 0.5, -hd, CAP, 0.9, 'u'); k.b(-8.2, 4.0, -hd - 3.2, 8.2, 4.5, -hd, CREAM, 0.9, ''); } else { arcade(k, hw, hd, tiles); coping(k, hw, hd, h); turret(k, corner ? -hw + 3.2 : 0, hd, 7.4); if (hw > 20) turret(k, hw - 3.2, hd, 7.4); } }, true);
 	if (!large) for (let x = -hw + 4; x < hw - 3; x += 7.6) H.sign(x === -hw + 4 ? shop : R.pick(SHOPS), m, f, x + 1, top + 5.62, hd + 0.62, 6.4, { ink: 1 });
 	// It begins where the ground has come down to the level of the lots.
 	if (H.carPark(at((front + 3.6) / 2, hw), f, hw + 2, (front - 6) / 2)) H.driveway(e, s + hw, side, 3.8, walk + 5.2, 'asphalt');
@@ -174,7 +176,9 @@ function strip(q, wide) {
 		if (R() < 0.55) H.tree(at(1.2 + more, x), PALMS); else planting(H, q, 1.1 + more, x);
 	}
 	if (H.backLot(q, hw * 2 + 5.4, front + hd * 2, shop)) return hw * 2 + 9 + R.range(6, 14);
-	if (R() < 0.5) H.put('dumpster', at(front + hd * 2 + 1.1, hw * 1.6), H.roadY(at(front + hd * 2 + 1.1, hw * 1.6)), mul(f, -1), 1, [0.10, 0.16, 0.12]);
+	// Behind the shops, unless an alley runs there.
+	const bin = at(front + hd * 2 + 1.1, hw * 1.6);
+	if (R() < 0.5 && !H.paved(bin)) H.put('dumpster', bin, H.roadY(bin), mul(f, -1), 1, [0.10, 0.16, 0.12]);
 	return hw * 2 + R.range(6, 14);
 }
 /** Buildings wall to wall at the sidewalk: a city's middle, or the few blocks that a highway town calls downtown. */

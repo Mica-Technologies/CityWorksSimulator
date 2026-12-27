@@ -275,7 +275,7 @@ function rocks(kit, seed, list) {
 
 const PALOVERDE = { H: 5.6, R: 3.0, bark: [0.22, 0.24, 0.10], col: [0.23, 0.26, 0.08], cards: 40, size: 0.95, t: 0.13 };
 /** The dense round tree that an old city puts along its sidewalks. */
-const FIG = { H: 7.4, R: 2.9, bark: [0.24, 0.22, 0.19], col: [0.10, 0.15, 0.05], cards: 46, size: 1.2, t: 0.2 };
+const FIG = { H: 7.4, R: 2.9, bark: [0.24, 0.22, 0.19], col: [0.10, 0.15, 0.05], cards: 40, size: 1.28, t: 0.2 };
 const MESQUITE = { H: 5.0, R: 3.5, bark: [0.13, 0.10, 0.08], col: [0.14, 0.19, 0.06], cards: 44, size: 1.15, t: 0.17 };
 
 export const PREFABS = {
