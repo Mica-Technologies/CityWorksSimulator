@@ -1,6 +1,8 @@
 # Maps
 
-The game opens any folder in `maps/` that has a `map.json`. With more than one, the front page offers a
+The game opens any folder in `maps/` that has a `map.json`, the files it cannot do without (`Maps.FILES`) and the format it knows.
+Any other map is named on the front page with the reason, and cannot be chosen. If the map a player was last on is gone, the first map
+opens instead and the front page says so. With more than one, the front page offers a
 choice. It looks beside the project, beside the program, and in the player's own data folder.
 
 ## Adding one

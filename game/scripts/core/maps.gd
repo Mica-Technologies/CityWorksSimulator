@@ -4,6 +4,7 @@ extends RefCounted
 ## files the world builder wrote beside it; adding a map means adding a folder. See docs/maps.md.
 
 const FORMAT := 1
+const FILES := ["world.json", "regions.bin", "prefabs.bin", "far.bin", "chunks"]     # what no map can do without
 const FIRST := "merrimack"          # where a new player starts, and where every career was before there were more maps
 
 ## Who is on the radio and on the dispatch floor's screens, and where each works out of. The first word says what it is; police
@@ -18,13 +19,14 @@ const UNITS := {
 const YOURS := {"Engine": "Engine 4", "Medic": "Medic 1", "Signal": "Signal 1"}    # those a player goes out as
 
 static var playing := FIRST          # the id of the one that is played: GameState.map_id, which is saved with the settings
+static var also := []                # folders of maps that a test has made
 static var _open := {}               # what it says about itself
 static var _of := ""                 # and whose that is
 
 
 ## `--maps=<folder>`: one more place to look, for the tests.
 static func _asked() -> Array:
-	return Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return a.begins_with("--maps=")).map(func(a: String) -> String: return a.trim_prefix("--maps="))
+	return Array(OS.get_cmdline_user_args()).filter(func(a: String) -> bool: return a.begins_with("--maps=")).map(func(a: String) -> String: return a.trim_prefix("--maps=")) + also
 
 
 ## Where map folders may be: beside the project while developing, beside the program when installed
@@ -34,8 +36,8 @@ static func roots() -> PackedStringArray:
 	return _asked() + [ProjectSettings.globalize_path("res://maps"), here.path_join("maps"), here.path_join("../Resources/maps").simplify_path(), ProjectSettings.globalize_path("user://maps")]
 
 
-## The maps a player may choose from. One that is only there to test the tools with says `playable: false`, and is left
-## out unless `hidden` asks for it as well.
+## The maps a player may choose from. One that is made for another version of the game, or not all there, is left out: see
+## `shut`. So is one that is only there to test the tools with and says `playable: false`, unless `hidden` asks for it as well.
 static func all(hidden := false) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for root in roots():
@@ -43,18 +45,70 @@ static func all(hidden := false) -> Array[Dictionary]:
 			continue
 		for d in DirAccess.get_directories_at(root):
 			var info := read(root.path_join(d))
-			if not info.is_empty() and (hidden or info.get("playable", true)) and not out.any(func(m: Dictionary) -> bool: return m.id == info.id):
+			if not info.is_empty() and (hidden or info.get("playable", true)) and why_shut(info) == "" and not out.any(func(m: Dictionary) -> bool: return m.id == info.id):
 				out.append(info)
 	return out
 
 
+## The maps that are here and cannot be played: [name, why, id].
+static func shut() -> Array:
+	var out := []
+	var good := all().map(func(m: Dictionary) -> String: return m.id)
+	for root in roots():
+		for d in (DirAccess.get_directories_at(root) if DirAccess.dir_exists_absolute(root) else PackedStringArray()):
+			var info := _look(root.path_join(d))
+			if info.is_empty() or info.get("playable", true) == false or str(info.id) in good:
+				continue
+			var why := why_shut(info)
+			if why != "" and not out.any(func(q: Array) -> bool: return q[2] == str(info.id)):
+				out.append([str(info.name), why, str(info.id)])
+	return out
+
+
+## Why a map cannot be played, for the player to read, or "".
+static func why_shut(info: Dictionary) -> String:
+	if info.has("torn"):
+		return "is damaged. Install it again to play there"
+	var made := int(info.get("format", 0))
+	if made != FORMAT:
+		return "needs a newer version of the game" if made > FORMAT else "was made for an older version of the game"
+	if FILES.any(func(f: String) -> bool: return not FileAccess.file_exists(info.dir.path_join(f)) and not DirAccess.dir_exists_absolute(info.dir.path_join(f))):
+		return "is missing some of its files. Install it again to play there"
+	return ""
+
+
+## "Merrimack Valley, New England"
+static func titled(info: Dictionary) -> String:
+	return ", ".join([str(info.get("name", "")), str(info.get("region", ""))].filter(func(t: String) -> bool: return t != ""))
+
+
+## What a map is called, also one that cannot be opened now; "another city" when nobody knows.
+static func name_of(id: String) -> String:
+	for m in all():
+		if m.id == id:
+			return m.name
+	for q: Array in shut():
+		if q[2] == id:
+			return q[0]
+	return "another city"
+
+
 static func read(dir: String) -> Dictionary:
-	var text := FileAccess.get_file_as_string(dir.path_join("map.json")) if FileAccess.file_exists(dir.path_join("map.json")) else ""
-	var info: Variant = JSON.parse_string(text) if text != "" else null
-	if info is Dictionary and int(info.get("format", 0)) == FORMAT:
-		info.dir = dir
-		return info
-	return {}
+	var info := _look(dir)
+	return info if int(info.get("format", 0)) == FORMAT else {}
+
+
+## What a folder says of itself, whatever version wrote it, or {}.
+static func _look(dir: String) -> Dictionary:
+	var f := dir.path_join("map.json")
+	if not FileAccess.file_exists(f):
+		return {}
+	var j := JSON.new()
+	var info: Dictionary = j.data if j.parse(FileAccess.get_file_as_string(f)) == OK and j.data is Dictionary else {"torn": true}
+	info.dir = dir
+	info.get_or_add("id", dir.get_file())
+	info.get_or_add("name", info.id)
+	return info
 
 
 ## The map that is played, with what it says about itself: its names, trades, weather and colors. See docs/maps.md.
@@ -129,5 +183,9 @@ static func find(id: String) -> Dictionary:
 	for m in all(true):
 		if m.id == id:
 			return m
+	# That one is not here, or not all of it: the first map if it is, or else any.
 	var list := all()
+	for m in list:
+		if m.id == FIRST:
+			return m
 	return list[0] if not list.is_empty() else {}
