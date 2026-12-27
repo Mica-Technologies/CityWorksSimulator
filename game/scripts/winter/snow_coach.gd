@@ -85,7 +85,7 @@ func _make() -> void:
 	var here: bool = (at[1] < 4.0 or to.z < 0.0 and to.z > -16.0 and absf(to.x) < 2.5) and (-t.global_basis.z).dot(at[2]) > 0.7
 	if not here:
 		if t.driver == null and t.global_position.distance_to(from) > 60.0:
-			_add("drive", false, ["drive"], "Drive to %s." % j.name, "{map} shows your streets. \"%s\" on the job page puts you at the start of the lane." % game.bikes.skip(), "", from)
+			_add("drive", false, ["drive"], "Drive to %s." % j.name, "{map} shows your streets. \"%s\" on the Jobs page puts you at the start of the lane." % game.bikes.skip(), "", from)
 			return
 		if not _seated():
 			return
@@ -130,7 +130,7 @@ func _need() -> float:
 func _fill(brine: bool) -> void:
 	var c := snow()
 	if not c.truck_in_place():
-		_add("shed", false, ["follow"], "Drive to the salt shed and stop beside the loader.", "\"Back to the salt shed\" on the job page takes you there.", "", c.dock()[0])
+		_add("shed", false, ["follow"], "Drive to the salt shed and stop beside the loader.", "\"Back to the salt shed\" on the Jobs page takes you there.", "", c.dock()[0])
 		return
 	if not _on_foot():
 		return

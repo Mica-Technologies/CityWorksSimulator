@@ -76,7 +76,7 @@ func laptop(a: CellArt) -> void:
 	var v := w._panel("%s, on the laptop" % s.title, 940, 0)
 	var on := s.alarms()
 	v.add_child(w._words("No alarms" if on.is_empty() else ", ".join(on.map(func(k: String) -> String: return CellSite.words(k))), 19, UI.GREEN if on.is_empty() else UI.AMBER))
-	v.add_child(w._words("Light in %.1f dBm. Direct current %.1f V. %d satellites. %.0f °C inside." % [s.link_level(), s.rec.power.dc, s.rec.clock.sats, s.rec.air.temp], 17, UI.MUTED))
+	v.add_child(w._words("Light in %.1f dBm. Direct current %.1f V. %d satellites. %.0f °F inside." % [s.link_level(), s.rec.power.dc, s.rec.clock.sats, s.rec.air.temp * 1.8 + 32.0], 17, UI.MUTED))
 	for k: String in CellSite.SECTORS:
 		var r: Dictionary = s.rec.sectors[k]
 		var row := w._card(v)
