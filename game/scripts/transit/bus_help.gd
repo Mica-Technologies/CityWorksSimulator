@@ -76,13 +76,13 @@ static func _on(s: BusSystems, what: String) -> bool:
 ## The bus itself says something.
 func tell(text: String) -> void:
 	_said.text = text
-	_left = 4.0
+	_left = 4.0 * GameState.toast_time
 
 
 ## Somebody aboard says something.
 func say(text: String) -> void:
 	_said.text = "\"%s\"" % text
-	_left = 5.0
+	_left = 5.0 * GameState.toast_time
 
 
 func _process(delta: float) -> void:
@@ -106,10 +106,13 @@ func _process(delta: float) -> void:
 		return
 	if _set != Keys.times:
 		_build()
-	var asked := crew.riders.wanted() if crew.riders and is_instance_valid(crew.riders) else ""
+	_show(b.sys, crew.riders.wanted() if crew.riders and is_instance_valid(crew.riders) else "")
+
+
+## The keys in their colors: green for what is on, amber for what somebody waits for.
+func _show(s: BusSystems, asked: String) -> void:
 	for i in _caps.size():
-		# Amber: somebody waits for it.
-		var on := 2 if CityBus.KEYS[i][1] == asked else int(_on(b.sys, CityBus.KEYS[i][1]))
+		var on := 2 if CityBus.KEYS[i][1] == asked else int(_on(s, CityBus.KEYS[i][1]))
 		if on != _lit[i]:
 			_lit[i] = on
 			_caps[i].modulate = [Color.WHITE, UI.DARK.GREEN.lightened(0.35), UI.DARK.AMBER][on]
