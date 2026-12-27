@@ -78,9 +78,12 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Fire alarms:** with two of you in the trade, the second one had no calls, and a dispatcher you play with couldn't send you
+  one. Now you share one list, and the calls from dispatch arrive
 - **Playing together:** when no player took a tow call, the city's own tow truck could be called off on its way, again and
   again, so whoever had sent for it kept waiting
 - About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
+- Mailboxes on a hill stand at the right height. Many were sunk into the lawn or floated above it
 - Drivers no longer go on at a yellow light when they would reach the line after it turns red
 - **City bus:** a driver who stopped close before railroad tracks could still lose points for not stopping. How far along its
   street the bus is was up to 6 meters off
