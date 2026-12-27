@@ -274,7 +274,7 @@ func sleep() -> Dictionary:
 	var ring := on_call and _rng.randf() < 0.6
 	if not ring:
 		return {}
-	var kinds := ["ls_open", "supply", "ground", "monitor", "controller_dead", "police_off", "ls_short"].filter(func(k: String) -> bool: return Jobs.KINDS[k][4] <= game.jobs.level())
+	var kinds := ["ls_open", "supply", "ground", "monitor", "controller_dead", "police_off", "ls_short"].filter(func(k: String) -> bool: return Jobs.kinds()[k][4] <= game.jobs.level())
 	var list := game.signals.sites.filter(func(s: SignalSite) -> bool: return s.at.distance_to(game.player.global_position) < 3000.0 and not game.jobs._busy(s))
 	list.sort_custom(func(a: SignalSite, b: SignalSite) -> bool: return wear(a) > wear(b))
 	if list.is_empty() or kinds.is_empty():
@@ -289,7 +289,7 @@ func sleep() -> Dictionary:
 
 
 func _any(s: SignalSite) -> String:
-	var ids := Jobs.KINDS.keys().filter(func(k: String) -> bool: return Jobs.KINDS[k][4] <= game.jobs.level() and Jobs.KINDS[k][4] < 3 and Jobs.suits(k, s))
+	var ids := Jobs.kinds().keys().filter(func(k: String) -> bool: return Jobs.kinds()[k][4] <= game.jobs.level() and Jobs.kinds()[k][4] < 3 and Jobs.suits(k, s))
 	return ids[_rng.randi() % ids.size()]
 
 

@@ -104,6 +104,31 @@ static func blade(root: Node3D, name: String, height := 0.2, letter := 0.105) ->
 	return w
 
 
+static var _boxes := {}
+
+## A street name in a box with a lamp in it, six feet long or as long as the name needs, that hangs under a mast arm.
+static func lit_blade(root: Node3D, name: String) -> float:
+	var w := clampf(UI.road_font().get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 72).x * 0.26 / 51.0 + 0.30, 1.83, 2.75)
+	w = ceilf(w * 5.0) / 5.0
+	if not _boxes.has(w):
+		var kit := {}
+		Hardware.box(kit, "lit_green", Transform3D.IDENTITY, Vector3(w / 2.0 - 0.02, 0.26, 0.060))
+		for y: float in [-0.27, 0.27]:
+			Hardware.box(kit, "bare", Transform3D(Basis.IDENTITY, Vector3(0, y, 0)), Vector3(w / 2.0, 0.012, 0.068))
+		for x: float in [-1.0, 1.0]:
+			Hardware.box(kit, "bare", Transform3D(Basis.IDENTITY, Vector3(x * (w / 2.0 - 0.012), 0, 0)), Vector3(0.012, 0.27, 0.068))
+			Hardware.box(kit, "galv", Transform3D(Basis.IDENTITY, Vector3(x * w * 0.32, 0.33, 0)), Vector3(0.02, 0.06, 0.02))
+		_boxes[w] = Hardware.commit(kit)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _boxes[w]
+	mi.visibility_range_end = 260.0
+	root.add_child(mi)
+	for back: bool in [false, true]:
+		var l := text(root, name, 0.26, Color(0.95, 0.96, 0.95), Vector3(0, 0, -0.062 if back else 0.062), w - 0.16, back)
+		l.shaded = false
+	return w
+
+
 static func speed(root: Node3D, mph: String) -> void:
 	plate(root, 0.61, 0.76, Color(0.93, 0.93, 0.91), Color(0.03, 0.03, 0.03))
 	text(root, "SPEED", 0.095, Color(0.03, 0.03, 0.03), Vector3(0, 0.27, 0.005))
