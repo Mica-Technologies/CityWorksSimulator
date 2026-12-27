@@ -153,6 +153,7 @@ func _askew() -> void:
 ## A spill that is still spreading, right after the crash, is soaked up and swept like any other.
 func _spill() -> void:
 	var k := Crashes.new()
+	k.traffic = Traffic.new()
 	k.process_mode = Node.PROCESS_MODE_DISABLED
 	add_child(k)
 	var e := {"bits": []}
@@ -170,6 +171,7 @@ func _spill() -> void:
 		await get_tree().physics_frame
 	check(m.dry(), "a fresh spill can be cleaned up while it would still spread")
 	m.queue_free()
+	k.traffic.free()
 	k.queue_free()
 	await steps(2)
 
