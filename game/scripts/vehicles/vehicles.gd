@@ -224,7 +224,8 @@ static func crumpled(from: Array, at: Vector3, d: Vector3, deep: float, seed_: i
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		# Tyres and wheels are pushed, not bent.
-		var soft: bool = q[0] not in ["rubber", "rim"]
+		var made_of: String = q[0]
+		var soft := made_of != "rubber" and made_of != "rim"
 		for k in v.size():
 			var p := v[k]
 			var far := Vector3(p.x - at.x, (p.y - at.y) * 0.75, p.z - at.z).length()
@@ -297,10 +298,12 @@ static func quad(kit: Dictionary, key: String, a: Vector3, b: Vector3, c: Vector
 	var st := _st(kit, key)
 	var by: Vector3 = kit.get(SHIFT, Vector3.ZERO)
 	# At the tip of a cone or a cap one of the two has no area.
-	for t: Array in [[a, b, c], [a, c, d]]:
-		if ((t[1] - t[0]) as Vector3).cross(t[2] - t[0]).length_squared() < 1.0e-17:
+	for k in 2:
+		var p := b if k == 0 else c
+		var q := c if k == 0 else d
+		if (p - a).cross(q - a).length_squared() < 1.0e-17:
 			continue
-		for v: Vector3 in t:
+		for v: Vector3 in [a, p, q]:
 			st.set_smooth_group(smooth)
 			st.set_color(Color.WHITE)
 			st.add_vertex(v + by)
