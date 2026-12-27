@@ -488,7 +488,12 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 				var at: Vector3 = h[3] + Vector3(-0.004, -0.055, 0)
 				block(kit, "paint", Vector3(at.x * s - 0.016, at.y - 0.014, at.z - 0.085), Vector3(at.x * s + 0.016, at.y + 0.012, at.z + 0.085), 0.02, 0.02, 0.004)
 	# The dark underside and the wells behind the wheels.
-	block(kit, "trim", Vector3(-w + 0.24, p.sill - 0.03, -l + 0.14), Vector3(w - 0.24, minf(0.66, r * 2.0 + 0.04), l - 0.14))
+	var high := minf(0.66, r * 2.0 + 0.04)
+	var parts: Array = [[-l + 0.14, l - 0.14, high]]
+	if p.has("under"):           # a low car: it stays under the floor between the wheels, see CabKit
+		parts = [[-l + 0.14, p.under[1], high], [p.under[1], p.under[2], p.under[0]], [p.under[2], l - 0.14, high]]
+	for q: Array in parts:
+		block(kit, "trim", Vector3(-w + 0.24, p.sill - 0.03, q[0]), Vector3(w - 0.24, q[2], q[1]))
 	for s: float in [1.0, -1.0]:
 		block(kit, "trim", Vector3(s * (w - 0.10) - 0.05, p.sill - 0.015, p.axles[0] + r + 0.05), Vector3(s * (w - 0.10) + 0.05, p.sill + 0.05, l if cab else p.axles[1] - r - 0.05))
 	_face(kit, p, rings)

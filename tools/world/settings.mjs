@@ -57,11 +57,14 @@ export function settings(MAP, { seed, chunk, signals }) {
 		if (n === undefined) throw new Error(`${MAP.id}: there is no livery called ${k}`);
 		if (n && ([v].flat().length !== n || [v].flat().some((c) => !/^#[0-9a-f]{6}$/i.test(c)))) throw new Error(`${MAP.id}: the livery ${k} takes ${n} color${n > 1 ? 's' : ''} such as #15306b`);
 	}
+	const unknown = [...Object.keys(MAP.trash || {}).filter((k) => !['alleys', 'carts', 'malls'].includes(k)), ...(MAP.trash?.carts || []).filter((k) => !['trash', 'recycling', 'green'].includes(k))];
+	if (unknown.length) throw new Error(`${MAP.id}: trash knows no ${unknown.join(', ')}`);
 	const signs = Object.fromEntries((MAP.premises || []).filter((p) => p.signs).map((p) => [p.id, p.signs]));
 	return {
 		format: 1, id: MAP.id, name: MAP.name, city: MAP.city || MAP.name, region: MAP.region, about: MAP.about, seed, half: MAP.half, chunk, signals, trades,
 		voice: MAP.voice ?? MAP.id, middle: MAP.middle || [0, 0], climate: MAP.climate || { low: 58, high: 84 }, style: MAP.style, rules: MAP.rules, agency, signs, streets: MAP.signStreets || [], fuel: MAP.fuel || {}, freeway: MAP.freeway?.name || '', metro: MAP.metro?.texts || {},
 		...(units ? { units, yours } : {}), ...(MAP.bases ? { bases } : {}), ...(MAP.livery ? { livery: MAP.livery } : {}),
+		...(MAP.trash && { trash: MAP.trash }),
 		...(MAP.playable === false && { playable: false }), ...(MAP.apart && { apart: true }),
 		// Only where a map gives them: how its power and its water are laid.
 		power: MAP.power, water: MAP.water,
