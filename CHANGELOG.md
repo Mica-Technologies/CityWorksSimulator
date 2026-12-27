@@ -40,6 +40,8 @@ What has landed since the third pre-release.
   for a fire engine that was still on kept it from counting. If something is in the way, you're told what it is
 - **Traffic signals:** at the foundation of a knocked-down pole, holding the key under "Bring the truck closer" now brings the
   truck. It did nothing before. Things that are too high for the truck where it stands say so, and no longer sound like a button
+- Cyclists no longer pile up at a crosswalk when the signal is flashing or dark, and no longer shuffle from side to side while they
+  wait. They stop, and drivers let them over in turn. People on foot look for a gap there before they step out
 - When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
   parked car, or down in the paving of a building's lot
 - **Metro:** a train you left between two stations is back at its last platform. It could come back in the tunnel with its

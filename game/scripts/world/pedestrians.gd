@@ -314,7 +314,7 @@ func _go(w: Walker, delta: float) -> bool:
 			if best >= 0:
 				w.site.press_button(best)
 		var walk: bool = c.ped[p] == Controller.WALK if c.prog.ped_use[p] else (c.out[p] == Controller.G and w.t > 3.0)
-		if (normal and walk) or (not normal and w.t > 6.0) or w.t > 150.0:
+		if (normal and walk) or (not normal and w.t > 3.0 and (w.t > 10.0 or not _coming(w))) or w.t > 150.0:
 			w.stage = 2
 			w.k = w.cross + 1
 		w.node.stand(delta)
@@ -349,6 +349,22 @@ func _go(w: Walker, delta: float) -> bool:
 	if w.node.visible:
 		w.node.walk(v, delta)
 	return true
+
+
+## Whether a car is about to be on the crosswalk they stand at.
+func _coming(w: Walker) -> bool:
+	if traffic == null:
+		return false
+	var a := Vector2(w.pts[w.cross].x, w.pts[w.cross].z)
+	var b := Vector2(w.pts[w.cross + 1].x, w.pts[w.cross + 1].z)
+	for c in traffic.cars:
+		if c.v < 1.5 or c.pos.distance_squared_to(w.node.position) > 3600.0:
+			continue
+		var p := Vector2(c.pos.x, c.pos.z)
+		var q := Geometry2D.get_closest_points_between_segments(a, b, p, p + Vector2(c.dir.x, c.dir.z) * c.v * 3.5)
+		if q[0].distance_squared_to(q[1]) < 4.0:
+			return true
+	return false
 
 
 ## Somebody standing about, most of them on the telephone.
