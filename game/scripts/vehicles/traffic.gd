@@ -150,6 +150,7 @@ var _rng := RandomNumberGenerator.new()
 var _view := CarView.new()
 var _conflicts := {}
 var _boxes: Array[AnimatableBody3D] = []
+var _box_to: Array[Transform3D] = []            # where each of them is on its way to
 var _shapes: Array[BoxShape3D] = []
 var _beams: Array[SpotLight3D] = []
 
@@ -197,6 +198,7 @@ func setup(n: Dictionary, s: Signals) -> void:
 		b.position.y = -500.0 - i * 5.0
 		add_child(b)
 		_boxes.append(b)
+		_box_to.append(b.transform)
 	for i in 10:
 		var l := SpotLight3D.new()
 		l.spot_range = 45.0
@@ -2581,6 +2583,19 @@ func _light(c: Car) -> void:
 	c.lamps.a = 1.0 if turn == "R" or c.trouble > 0.0 else 0.0
 
 
+## The solid boxes go along with their cars here, in the steps of the physics, and no faster than a car drives. A slow
+## picture has several steps to it. Moved all that way in one of them, a box strikes at many times the car's speed.
+func _physics_process(delta: float) -> void:
+	for i in _boxes.size():
+		var bx := _boxes[i]
+		var c: Car = bx.get_meta("car") if bx.has_meta("car") else null
+		if c == null or bx.transform == _box_to[i]:
+			continue
+		var gap := bx.position.distance_to(_box_to[i].origin)
+		var most := (c.v * 1.3 + 2.0) * delta
+		bx.transform = _box_to[i] if gap <= most else bx.transform.interpolate_with(_box_to[i], most / gap)
+
+
 func _draw(f: float) -> void:
 	_part = f
 	_view.begin(focus)
@@ -2617,12 +2632,14 @@ func _draw(f: float) -> void:
 			var box: BoxShape3D = _shapes[i]
 			if box.size != size:
 				box.size = size
-			bx.transform = Transform3D(at.basis, at.origin + Vector3(0, 0.95, 0))
+			var to := Transform3D(at.basis, at.origin + Vector3(0, 0.95, 0))
 			# One that has just come from another car waits a moment, for the same reason.
 			# There may be several pictures to one step of the physics: it waits for a step, not for a picture.
-			if not bx.has_meta("car") or bx.get_meta("car") != c:
+			if not bx.has_meta("car") or bx.get_meta("car") != c or bx.position.distance_squared_to(to.origin) > 36.0:
 				bx.set_meta("car", c)
 				bx.set_meta("since", Engine.get_physics_frames())
+				bx.transform = to
+			_box_to[i] = to
 			bx.collision_layer = 2 if Engine.get_physics_frames() > int(bx.get_meta("since", 0)) else 0
 		else:
 			if bx.collision_layer != 0 or bx.has_meta("car"):

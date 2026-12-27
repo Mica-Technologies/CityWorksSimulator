@@ -43,6 +43,7 @@ func _ready() -> void:
 		_out_of_the_corner()
 	if only in ["", "corner", "boxes"]:
 		await _boxes_wait()
+		await _boxes_slow()
 	if only in ["", "corner"]:
 		_corner()
 		_nose_to_nose(3, 5.6, 0.28)
@@ -608,6 +609,58 @@ func _boxes_wait() -> void:
 	check(solid, "and each of the two cars is solid again a moment later")
 	traffic._remove(traffic.cars.find(a))
 	check(_solid() == 1, "a car that leaves the traffic is not solid any more, before the next picture")
+	traffic.clear()
+
+
+## On a slow computer there are many steps of the physics to one picture. A car that drives up to a wreck strikes it at the
+## speed it drives, and not with the whole way of a picture in a single step.
+func _boxes_slow() -> void:
+	traffic.clear()
+	traffic.obstacles = []
+	var l: Traffic.Lane = _corners(1, 110.0)[0][0]
+	var a := traffic.add_car(l.id, 60.0, -1, 0.0)
+	a.length = 4.6
+	var start := a.pos
+	var worst := 0.0
+	var behind := 0.0
+	for steps: int in [1, 4, 8]:
+		a.v = 13.0
+		a.pos = start
+		a.old_pos = start
+		traffic.focus = start
+		# Its box has to be back there as well before the wreck is.
+		for k in 30:
+			traffic._draw(1.0)
+			await get_tree().physics_frame
+		var wreck := RigidBody3D.new()
+		wreck.mass = 1500.0
+		wreck.gravity_scale = 0.0
+		wreck.collision_layer = 1
+		wreck.collision_mask = 2
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		(shape.shape as BoxShape3D).size = Vector3(1.8, 1.4, 1.8)
+		wreck.add_child(shape)
+		add_child(wreck)
+		wreck.global_position = start + a.dir * (a.length / 2.0 + 0.9 + 0.3) + Vector3(0, 0.95, 0)
+		var most := 0.0
+		for picture in 4:
+			a.pos += a.dir * a.v * steps / 60.0
+			a.old_pos = a.pos
+			traffic._draw(1.0)
+			for k in steps:
+				await get_tree().physics_frame
+				most = maxf(most, wreck.linear_velocity.length())
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for b in traffic._boxes:
+			if b.has_meta("car") and b.get_meta("car") == a:
+				behind = maxf(behind, ((b.global_position - a.pos) * Vector3(1, 0, 1)).length())
+		print("  a car at 13 m/s drives up to a wreck, %d steps to a picture: the wreck goes off at %.1f m/s at most" % [steps, most])
+		worst = maxf(worst, most)
+		wreck.free()
+	check(worst > 3.0 and worst < 30.0, "a wreck is not shot off by a car that drives up to it in slow pictures: %.1f m/s" % worst)
+	check(behind < 0.3, "and the solid box keeps up with its car: %.2f m behind" % behind)
 	traffic.clear()
 
 

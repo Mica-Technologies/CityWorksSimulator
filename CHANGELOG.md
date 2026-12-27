@@ -167,7 +167,7 @@ What has landed since the second pre-release.
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
 - A long truck or a bus that goes around your tow truck stays over until its tail is past. It could cut back in too early and
   clip you, or get stuck beside you
-- A wrecked car no longer shoots down the street when traffic passes close to it
+- A wrecked car no longer shoots down the street when traffic passes close to it, or when a car runs into it on a slow computer
 - When your tow truck stands right behind a corner, drivers take turns there too. They came out of the corner on the wrong
   side of the road, drove into those coming the other way, and could block the street for good
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
