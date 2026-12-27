@@ -3,7 +3,7 @@ extends RefCounted
 ## What goes with a sweeper, built in code at real sizes: the pile it leaves in the yard, the pipe it takes water at, its
 ## spray and its dust. The truck itself is SweepBody on a DutyCab.
 
-static var _c := {}
+static var _c: Dictionary = Vehicles.also({})
 
 
 # ---------------------------------------------------------------- the yard
