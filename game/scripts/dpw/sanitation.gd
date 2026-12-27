@@ -29,6 +29,8 @@ const KINDS := {
 const GREEN := {"green": ["Yard waste route", ["Green carts only: leaves, branches and clippings. A trash bag in one spoils the load.", "The yard waste still has to go out. Green carts only, and look under the lids."], 24, 300, 1, "Yard waste route"]}
 const COST := {"near": [15, "Reached in while the plates were moving"], "under": [15, "Stood under the open tailgate"], "gate_drive": [8, "Drove with the tailgate up"], "wires": [10, "Raised the arms under wires"],
 	"propane": [15, "A gas cylinder went through the packer"], "battery": [10, "A car battery went through the packer"], "paint": [8, "Paint went through the packer and onto the street"], "over": [5, "Drove over weight"], "burnt": [10, "The body burned out"], "spill": [0, ""], "jam": [0, ""], "fire": [0, ""]}
+const FIRE_BILL := 350.0
+const EMPTY := 60.0                  # kilograms: what sticks to the walls is no load
 const PARTS := {"hose": ["Packer hose", 145, 1], "oil": ["Can of hydraulic oil", 62, 2], "oil_filter": ["Oil filter", 48, 1], "absorbent": ["Bag of absorbent", 14, 2], "air_fitting": ["Air fitting", 11, 3]}
 
 var driving := "rearhog"             # the truck in use
@@ -152,6 +154,9 @@ func drive_(kind: String, at: Array = []) -> void:
 	if is_instance_valid(old) and old != truck:
 		old.set_cones(false)
 		old.queue_free()
+	if is_instance_valid(route):
+		route.truck = truck
+		truck.route_node = route
 	if state[kind].has("rig"):
 		truck.unpack(state[kind].rig)
 	truck.wear = float(state[kind].wear)
@@ -333,10 +338,15 @@ func phase() -> String:
 	if active.info.has("fire") and not active.info.has("fire_out"):
 		return "fire"
 	if route and not route.finished() and not active.info.has("fire"):
-		return "route"
+		return "station" if _on_the_way() else "route"
 	if active.info.has("ticket") or active.info.has("fire"):
 		return "end"
 	return "station"
+
+
+## The body is full before the round is over, or has been tipped and not been weighed out yet.
+func _on_the_way() -> bool:
+	return station != null and (truck.packer.full() > 0.96 or station.gross > 0.0 and station.on_floor >= 1.0)
 
 
 func go_to(j: Dictionary) -> void:
@@ -366,6 +376,7 @@ func _set_the_scene() -> void:
 	active.info = {}
 	_before = truck.pack()
 	_sink = 0.0
+	TrashHands.of(game.player).strain = 0
 	if practice and (not suited() or (not picked and SHAPE.has(active.kind) and SHAPE[active.kind][2] != driving)):
 		var k: String = SHAPE[active.kind][2] if SHAPE.has(active.kind) else "sidekick"
 		drive_(k, slot(k) if base() and base().gap(truck.global_position) < 15.0 else [])
@@ -391,7 +402,7 @@ func _set_the_scene() -> void:
 		return
 	route.stop_done.connect(func(s: Dictionary) -> void:
 		var left := route.stops.size() - route.count("done") - route.count("missed")
-		GameState.toast.emit("%s is done. %s" % [s.address, "%d to go." % left if left > 0 else "That was the last one. On to the transfer station."], "good"))
+		GameState.toast.emit("%s is done. %s" % [s.address, "%d to go." % left if left > 0 else _last_one()], "good"))
 	if active.kind == "hot":
 		active.info.hot = 2
 	elif not practice:
@@ -400,6 +411,10 @@ func _set_the_scene() -> void:
 			active.info.breaks = [_rng.randi_range(2, 6), (["stow", "slow"] if truck.p.type == "side" else ["slow", "slow", "hose"])[_rng.randi() % (2 if truck.p.type == "side" else 3)]]
 		if level() > 1 and active.kind == "trash" and truck.p.type == "rear" and _rng.randf() < 0.12:
 			active.info.hot = _rng.randi_range(2, 5)
+
+
+func _last_one() -> String:
+	return "That was the last one." + ("" if phase() != "station" else " On to the transfer station.")
 
 
 ## What the round before has left in the body.
@@ -484,11 +499,16 @@ func _listen() -> void:
 	station.ticket.connect(_ticket)
 	station.weighed.connect(func(which: String, kg: float) -> void:
 		if which == "in":
-			GameState.toast.emit("Weighed in at %s kg. Go to a door, back in and tip." % Hud.money(kg), "good")
+			GameState.toast.emit("Weighed in at %s lb. %s" % [Hud.money(TransferStation.pounds(kg)), "Go to a door, back in and tip." if truck.packer.load_kg() > EMPTY else "There's nothing in it to tip."], "good")
 			deed("weighed"))
 	station.spilled.connect(func(kg: float) -> void:
 		if not active.is_empty() and kg > 0.0 and not active.info.get("burning", false):
+			_gone()
 			blame(8, "Tipped outside the building"))
+	station.tipped.connect(func(_kg: float) -> void:
+		if not active.is_empty() and station.gross == 0.0 and not active.info.get("burning", false) and not active.info.has("gone"):
+			_gone()
+			blame(6, "Tipped without weighing in"))
 
 
 func _clear_the_scene() -> void:
@@ -544,6 +564,7 @@ func _loaded(_kind: String, _kg: float, from: Node) -> void:
 func _dumped(kg: float, at: Vector3) -> void:
 	if active.is_empty() or not active.info.get("burning", false):
 		if not active.is_empty() and kg > 0.0 and (station == null or not station.over_floor(at)) and station and station.to_local(at).length() > 90.0:
+			_gone()
 			blame(20, "Dumped the load in the street")
 		return
 	if active.info.has("dump"):
@@ -551,6 +572,11 @@ func _dumped(kg: float, at: Vector3) -> void:
 	active.info.dump = at
 	if not clear_place(at):
 		blame(10, "Dumped a burning load too close to a house, a tree or wires")
+
+
+## The load went where nobody can weigh it any more. The job goes on without a ticket for it.
+func _gone() -> void:
+	active.info.gone = true
 
 
 ## Nothing within reach of the flames: no house, no tree, nothing overhead.
@@ -581,7 +607,10 @@ func _ticket(t: Dictionary) -> void:
 	tons += t.ton
 	state[driving].loads += 1
 	GameState.toast.emit("Ticket: %.1f tons. The city pays the station $%s." % [t.ton, Hud.money(t.ton * TransferStation.PER_TON)], "good")
-	if not active.is_empty() and active.kind in ROUNDS + ["haul"] and (route == null or route.finished()):
+	if active.is_empty() or not active.kind in ROUNDS + ["haul"]:
+		return
+	active.info.tons = active.info.get("tons", 0.0) + t.ton
+	if route == null or route.finished():
 		active.info.ticket = t
 
 
@@ -641,6 +670,10 @@ func _burn(delta: float) -> void:
 
 
 func _look() -> void:
+	# With nothing left in the truck there is nothing to weigh: it was all tipped on the way, or it lies in a street.
+	var info: Dictionary = active.info
+	if (info.has("tons") or info.has("gone")) and not info.has("ticket") and not info.has("fire") and (route == null or route.finished()) and truck.packer.load_kg() < EMPTY and not _on_the_way():
+		info.ticket = {"ton": 0.0}
 	if route == null:
 		return
 	# Loose rubbish that the truck has driven away from.
@@ -656,7 +689,7 @@ func skip() -> void:
 	if s.is_empty():
 		return
 	s.missed = true
-	GameState.toast.emit("%s is marked as missed." % s.address, "warn")
+	GameState.toast.emit("%s is marked as missed. %s" % [s.address, "You can still go back for it." if not route.finished() else _last_one()], "warn")
 
 
 # ---------------------------------------------------------------- the job page and the card
@@ -701,14 +734,14 @@ func checks() -> Array:
 		out.append(["A truck that can do this: %s" % " or ".join(YARD.filter(func(q: String) -> bool: return fits(active.kind, q)).map(func(q: String) -> String: return str(TrashModels.SPEC[q].name).get_slice(" ", 1))), false])
 	if route:
 		out.append(["Stops worked: %d of %d" % [route.count("done") + route.count("missed"), route.stops.size()], route.finished()])
-	out.append(["Load weighed and tipped", i.has("ticket")])
+	out.append(["Load weighed and tipped" if not i.has("gone") else "Truck empty", i.has("ticket")])
 	out.append(["Tailgate down and locked", closed_up()])
 	return out
 
 
 func card_line(_j: Dictionary) -> String:
 	var k := truck.packer
-	return "Truck %d: %d%% full, %.1f t on board%s" % [NUMBER[driving], int(minf(1.0, k.full()) * 100.0), k.load_kg() / 1000.0, ", OVER WEIGHT" if k.overweight() else ""]
+	return "Truck %d: %d%% full, %.1f tons on board%s" % [NUMBER[driving], int(minf(1.0, k.full()) * 100.0), k.load_kg() / 907.0, ", OVER WEIGHT" if k.overweight() else ""]
 
 
 func hints() -> Array:
@@ -773,7 +806,7 @@ func _craft(notes: Array) -> int:
 		notes.append([-4, "Lifted too much alone. Drag it, or use the tipper"])
 	h.strain = 0
 	if active.info.has("ticket"):
-		notes.append([0, "%.1f tons weighed in, %d carts and items loaded" % [active.info.ticket.ton, did("cart") + did("load")]])
+		notes.append([0, "%.1f tons weighed in, %d carts and items loaded" % [active.info.get("tons", 0.0), did("cart") + did("load")]])
 	if active.info.has("broke") and did("mended") > 0:
 		notes.append([0, "Fixed the truck on the road"])
 	return maxi(0, n)
@@ -781,11 +814,14 @@ func _craft(notes: Array) -> int:
 
 func close(said: String) -> Dictionary:
 	active.closing = true
-	var bill := 350.0 if active.info.has("fire") else 0.0
-	if bill > 0.0 and not practice:
-		money -= bill
-		today.money -= bill
 	return super(said)
+
+
+func _book(said: String, total: int, stars: int, notes: Array, _bill := 0.0) -> Dictionary:
+	var burned: bool = active.info.has("fire")
+	if burned:
+		notes.append([0, "The city bills you $%d for the engine and the cleanup" % int(FIRE_BILL)])
+	return super(said, total, stars, notes, FIRE_BILL if burned else 0.0)
 
 
 func save() -> void:
@@ -840,7 +876,7 @@ const GUIDE := [
 	["Carts and hands", """- {use} takes a cart by its handle. {use} again lets go.
 - {mop} opens the lid. Look before you tip.
 - Point at the tipper with the cart in your hands and press {use}: it hooks on, goes up, and comes back down on its own. Take the cart back to the curb.
-- Bags and boxes: {use} picks up, {use} again throws. {next_key} puts down. Over 26 kg you drag it.
+- Bags and boxes: {use} picks up, {use} again throws. {next_key} puts down. Over 57 lb you drag it.
 - Hold {work} on a cart or an item to tie a tag on it."""],
 	["What can't go in", """- Propane tanks burst when they're crushed. Car batteries burn. Wet paint runs out all over the street. Screens go to the city's electronics day.
 - Bags in a recycling cart spoil the load.
@@ -851,7 +887,7 @@ Tag it, leave it, go on. A blue cart on a trash day belongs to the next truck.""
 - Want to see it crush? Press {trash_watch} by the truck to watch from a safe spot. In the cab, the hopper camera comes up while you pack.
 - Sofas, fridges and tires spring back. Give them a second cycle.
 - If the needle is at the top and nothing moves, something is wedged. REVERSE, then STOP, then clear it with your hands from the sill."""],
-	["Arm and forks", """- The arm works on the curb side. Stop with the cart level with it, a good meter away. Out, close the belts, in a little, up. Down again, open, in. The truck won't drive with the arm out.
+	["Arm and forks", """- The arm works on the curb side. Stop with the cart level with it, a good three feet away. Out, close the belts, in a little, up. Down again, open, in. The truck won't drive with the arm out.
 - Front loader: forks level at the pockets, creep in straight, arms up. Look for wires first. Don't shake it: at the top, tip the forks back and it empties."""],
 	["Transfer station", """- Stop on the scale, all wheels on it, until it beeps and the light is green.
 - Drive around and back in at a free door. The spotter waves you in.

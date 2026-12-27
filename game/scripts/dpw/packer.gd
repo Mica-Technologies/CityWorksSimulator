@@ -188,7 +188,7 @@ func press(b: String) -> String:
 			return ""
 		"pto":
 			if speed > 4.0 and not pto:
-				return "The pump won't engage above 15 km/h."
+				return "The pump won't switch on at this speed. Slow down first."
 			pto = not pto
 			if not pto:
 				cycle = ""
