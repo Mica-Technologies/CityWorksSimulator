@@ -117,10 +117,25 @@ func begin(how: String) -> void:
 	game.air.manned = true
 
 
-## How the day has gone and what was closed. The calls that were ringing are not kept: they are half told and half
-## answered, with crews on the way, and a new day at the console begins quiet.
+## How the day has gone and what was closed, and the board: every open call with what has been said and who is on it.
 func _more() -> Dictionary:
-	return {"shift": shift, "shift_day": day(), "log": log_}
+	var d := {"shift": shift, "shift_day": day(), "log": log_}
+	if not calls.is_empty() and not link.follows():
+		var b := board.pack(Party._wrap)
+		for c: Dictionary in b.calls:
+			# Of a job that holds more than can be written down, the call itself stays, and its crew does the rest.
+			c.jobs = _plain_jobs(c.jobs)
+		if Share.plain(b):
+			d.board = JSON.from_native({"city": game.keeper.city(), "all": b, "chosen": int(chosen.get("n", 0)), "next": _next})
+	return d
+
+
+static func _plain_jobs(jobs: Dictionary) -> Dictionary:
+	var out := {}
+	for k: String in jobs:
+		if Share.plain(jobs[k]):
+			out[k] = jobs[k]
+	return out
 
 
 func _bring_back(d: Dictionary) -> void:
@@ -128,6 +143,20 @@ func _bring_back(d: Dictionary) -> void:
 	if d.has("shift") and int(d.get("shift_day", -1)) == day() and not turned_in:
 		for k: String in shift:
 			shift[k] = int(d.shift.get(k, 0))
+	var b := Keeper._native(d.get("board"))
+	if turned_in or b.get("city", "") != game.keeper.city() or not Fit.board(b.get("all")):
+		return
+	board.resume(b.all, Party._unwrap)
+	chosen = board.find(int(b.get("chosen", 0)))
+	_next = maxf(float(b.get("next", 12.0)), 12.0)
+	for c: Dictionary in calls:
+		# A pole that really came down stands again in a street that has been set up anew: the job knocks it over itself.
+		var j: Dictionary = c.jobs.get("Signal", {})
+		if j.erase("live"):
+			j.info = {}
+		# Somebody directs traffic there again until the signal works.
+		if c.units.any(func(u: Unit) -> bool: return u.kind == "Police" and u.state == "there") and c.kind in ["dark", "dark_feeder", "crash_pole"]:
+			game.police.details.send_to(c.at)
 
 
 ## Every unit the radio knows and every crew that is only on the screen, each at its own station.

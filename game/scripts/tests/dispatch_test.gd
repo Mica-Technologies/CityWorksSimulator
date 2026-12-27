@@ -51,6 +51,12 @@ func _tables() -> void:
 			ok(Incidents.trade_of(u) == d.jobs[u][0], "%s: the job is one of %s" % [k, u])
 			for j: String in d.jobs[u][1]:
 				ok(trades[d.jobs[u][0]].has(j), "%s: %s has a job called %s" % [k, d.jobs[u][0], j])
+	# A signal that is dark in flash or comes and goes is told as that, and not as any other signal in flash.
+	var rng := RandomNumberGenerator.new()
+	for k: String in ["walk_led", "flasher", "relay_flash", "relay_open", "supply_weak"]:
+		var type := Incidents.call_for("signal", k)
+		var line := Incidents.words(type, {"kind": k, "text": Jobs.KINDS[k][1][0]}, rng) if type != "" else ""
+		ok(line != "" and not line in Incidents.CALLS.flash.says["*"], "%s has a caller with words of its own: %s" % [k, line])
 	for u: String in Incidents.UNITS:
 		ok(Incidents.agency_of(u) != "", "%s has an agency" % u)
 		ok(Incidents.unit_of(Incidents.trade_of(u)) in ["", u], "%s and its trade" % u)

@@ -218,7 +218,7 @@ func _log(r: Rect2, clock: float, g: Game) -> void:
 	if g:
 		for q: Array in g.watch.log.slice(0, 3):
 			rows.append("%s  %s" % [Hud.clock(q[0]), q[1]])
-	rows.append_array(["Hydrants out of service: 3. See the map layer.", "Bridge work on the river crossing, one lane, nights.", "Ladder 1 at training until 1500 hours.", "Signal crew working on the corridor: expect flashing operation.", "Radio test on the hour, all stations answer.", "Shelter open at the high school gymnasium.", "Shift change at 0700 and 1900 hours."])
+	rows.append_array(["Hydrants out of service: 3. See the map layer.", "Overnight paving, one lane open. Allow extra time.", "Ladder 1 at training until 1500 hours.", "Signal crew working on the corridor: expect flashing operation.", "Radio test on the hour, all stations answer.", "Shelter open at the high school gymnasium.", "Shift change at 0700 and 1900 hours."])
 	for i in mini(rows.size(), 8):
 		draw_circle(r.position + Vector2(24, 60 + i * 41), 5, AMBER if i < 3 else DIM)
 		_t(r.position + Vector2(42, 67 + i * 41), rows[i], 22, TEXT if i < 4 else DIM, r.size.x - 60)

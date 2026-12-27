@@ -60,7 +60,7 @@ func _init() -> void:
 	vehicle = "truck"
 	opinion = "What the police and drivers think of you"
 	grant = "From the police rotation for next week"
-	idle_reading = "0.0 V"
+	idle_reading = "-- V"
 	guide = GUIDE
 	pages = TowPages.new()
 	helper = TowCoach.new()

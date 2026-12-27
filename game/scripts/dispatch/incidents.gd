@@ -51,11 +51,14 @@ const CALLS := {
 	"lift": {"title": "Lift assist", "says": ["My coworker slid off a chair and can't get up. He says he isn't hurt."], "steps": [{"Engine": 1}], "minutes": [12.0], "urgent": 2, "level": 0, "jobs": {"Engine": ["engine", ["medical"]]}},
 
 	"dark": {"title": "Signal dark", "says": ["The traffic light is completely out. People are flying through.", "No lights at all at this corner. Somebody is going to get killed."], "steps": [{"Signal": 1, "Police": 1}], "minutes": [20.0], "urgent": 2, "level": 1, "jobs": {"Signal": ["signal", ["police_off", "surge", "ground"]]}},
-	"flash": {"title": "Signal in flash", "says": ["The lights here are just flashing red. Nobody knows whose turn it is.", "Your traffic light has been blinking all morning."], "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 0,
-		"jobs": {"Signal": ["signal", ["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "monitor", "contactor", "splice"]]}},
+	"flash": {"title": "Signal in flash", "says": {
+		"*": ["The lights here are just flashing red. Nobody knows whose turn it is.", "Your traffic light has been blinking all morning."],
+		"relay_open": ["Our light went dark for a second, and now it's flashing red on every side.", "It's flashing red. It tries to start up again, and it goes right back to flashing."],
+		"supply_weak": ["The traffic light keeps changing its mind. It works, then it flashes red, then it works again.", "It's flashing red again. That's the third time today, and nobody has touched it."]}, "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 0,
+		"jobs": {"Signal": ["signal", ["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "supply_weak", "relay_open", "monitor", "contactor", "splice"]]}},
 	"button": {"title": "Walk button trouble", "says": ["I've pushed the walk button ten times. It does nothing.", "The button at the crosswalk is dead. I'm in a wheelchair and I can't get across."], "steps": [{"Signal": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Signal": ["signal", ["button_dead", "button_stuck"]]}},
 	"timing": {"title": "Signal timing or a light out", "steps": [{"Signal": 1}], "minutes": [16.0], "urgent": 3, "level": 0,
-		"jobs": {"Signal": ["signal", ["stop_time", "led", "clock", "yellow", "ped", "turned", "det_card", "loop", "cam_dirty", "cam_dead", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub", "split", "evp_dead", "evp_stuck", "bike_min"]]}},
+		"jobs": {"Signal": ["signal", ["stop_time", "led", "walk_led", "flasher", "relay_flash", "clock", "yellow", "ped", "turned", "det_card", "loop", "cam_dirty", "cam_dead", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub", "split", "evp_dead", "evp_stuck", "bike_min"]]}},
 	"rail": {"title": "Signal at a railroad crossing", "steps": [{"Signal": 1}], "minutes": [18.0], "urgent": 2, "level": 2, "jobs": {"Signal": ["signal", ["rail_stuck", "rail_short"]]}},
 	"dark_feeder": {"title": "Signal and street both dark", "says": ["The traffic light is out, and every shop on the street with it.", "Everything is dark here. The houses, the street lights, the traffic light, all of it."], "steps": [{"Line": 1, "Police": 1}, {"Signal": 1}], "minutes": [22.0, 10.0], "urgent": 2, "level": 1, "jobs": {"Line": ["power", ["recloser", "tree"]], "Signal": ["signal", ["surge"]]}},
 

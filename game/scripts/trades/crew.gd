@@ -29,7 +29,7 @@ var vehicle := "truck"              # what they call it
 var works_within: Array[float] = []  # how far from its truck the work can be, over the ground: what is best first
 var opinion := "The city's opinion"
 var grant := "From the city for next week"
-var idle_reading := "0 V"           # what the meter shows when it is on nothing
+var idle_reading := "-- V"          # what the meter shows when it is on nothing: 0 V would say that a wire is dead
 var remembers := "the city remembers"
 var guide: Array = []               # pages of the field guide: [title, text]
 var helper: CrewCoach
@@ -455,7 +455,7 @@ func fill(_near := Vector3.ZERO, count := 3) -> void:
 
 func make(kind: String) -> Dictionary:
 	var k: Array = kinds()[kind]
-	var j := {"kind": kind, "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": k[2], "pay": float(k[3]), "deeds": [], "info": {}}
+	var j := {"kind": kind, "title": k[0], "text": k[1][_rng.randi() % k[1].size()].replace("{engine}", Maps.yours("Engine")), "limit": k[2], "pay": float(k[3]), "deeds": [], "info": {}}
 	_find_place(j)
 	return j
 

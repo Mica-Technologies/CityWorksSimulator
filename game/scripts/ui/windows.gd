@@ -1303,7 +1303,7 @@ func _cards(list: VBoxContainer, view: ScrollContainer, title: Label, of: Array,
 		text.visible = not small
 		c.add_child(text)
 		var story := _story(t)
-		c.add_child(UI.label(story[0] if not story.is_empty() else "Not started", 18))
+		c.add_child(UI.label(story[0] if not story.is_empty() else ("Not started" if Keeper.about(Keeper.file_of(game.crews.get(t))) == "" else "Can't be opened"), 18))
 		var open := _button("Open", func() -> void:
 			_asked = t
 			show_("title"), fresh and t == "signal")

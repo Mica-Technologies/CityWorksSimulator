@@ -38,7 +38,7 @@ func _ready() -> void:
 		_high()
 		await _begin(game.power)
 		_calls()
-		for k: String in PowerLoops.KINDS.keys() + DesertFaults.KINDS.keys():
+		for k: String in PowerLoops.KINDS.keys() + DesertFaults.KINDS.keys() + HighLine.KINDS.keys():
 			for i in 4:
 				await _in_order(k)
 			await _taken_up(k)
@@ -54,6 +54,7 @@ func _ready() -> void:
 		await _purple()
 		await _boxes()
 		await _big_mains()
+		await _drawn_once()
 	print("dry: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -64,6 +65,25 @@ func _begin(c: Crew) -> void:
 	c.set_process(false)
 	c.open.clear()
 	c._rng.seed = int(GameState.args.get("seed", "3"))
+
+
+## A signal that is changed many times in a frame is drawn again once: every one of them has a body for each pole and head.
+func _drawn_once() -> void:
+	var l := game.signals
+	var s: SignalSite = l.sites[0]
+	await game.settle(s.at + Vector3(6, 0.5, 6))
+	l.focus = s.at
+	l.finish()
+	ok(l.views.has(s.id), "there is a signal to look at")
+	var made := [0]
+	var count := func(n_: Node) -> void: made[0] += 1 if n_ is SiteView else 0
+	l.child_entered_tree.connect(count)
+	for i in 40:
+		GameState.remake.emit(s)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	l.child_entered_tree.disconnect(count)
+	ok(made[0] == 1, "changed 40 times, it is drawn again once, not %d times" % made[0])
 
 
 # ---------------------------------------------------------------- buried lines
@@ -107,7 +127,8 @@ func _calls() -> void:
 	for k: String in DesertFaults.KINDS:
 		ok(Incidents.call_for("power", k) != "" and game.power.kinds().has(k) and game.power.helper.tells.has(k), "%s is work here, and comes in as a call" % k)
 	ok(game.power.kinds().tx_over[0] == DesertFaults.TOLD.tx_over[0] and game.power.make("tx_over").title == "Low voltage in the heat", "a small transformer is told as the heat's doing")
-	for part: String in PowerLoops.PARTS.keys() + DesertFaults.PARTS.keys():
+	ok(game.power.kinds().has("high_line") and "high_line" in Incidents.NEVER.power and game.power.helper.tells.has("high_line"), "the high line is work here")
+	for part: String in PowerLoops.PARTS.keys() + DesertFaults.PARTS.keys() + HighLine.PARTS.keys():
 		ok(game.power.parts.has(part), "the truck carries %s" % part)
 
 
@@ -135,7 +156,7 @@ func _in_order(k: String) -> void:
 	ok(w.spot(j).name != "", "%s has a place" % k)
 	ok(Fit.unknown(j, "power", game).is_empty() and Fit._in_city(j, "power", game), "%s: another player's game takes it" % k)
 	var buried := PowerLoops.KINDS.has(k)
-	for q: Array in [["loop", w.grid().loops.size()], ["loop", -1], ["bad", 99], ["bad", 1.5]] if buried else [["pole", w.grid().n_poles], ["pole", -1]]:
+	for q: Array in [["loop", w.grid().loops.size()], ["loop", -1], ["bad", 99], ["bad", 1.5]] if buried else ([["high", w.grid().high.at.size() / 6], ["high", -1], ["high", range(w.grid().high.of.size()).filter(func(i: int) -> bool: return not HighLine.steel(w.grid(), i))[0]]] if k == "high_line" else [["pole", w.grid().n_poles], ["pole", -1]]):
 		var wrong := j.duplicate()
 		wrong[q[0]] = q[1]
 		ok(not Fit._in_city(wrong, "power", game), "%s: but not with %s %s" % [k, q[0], q[1]])
@@ -146,12 +167,14 @@ func _in_order(k: String) -> void:
 	w.take(j)
 	await _stand(w)
 	if k == "pole_fire":
-		ok(w.pieces.smoke.emitting and not Show.new()._state(w.pieces.smoke).is_empty(), "pole_fire: it smokes, for other players too")
-	ok(w.things.has("gear_door" if buried else "cutout"), "%s: the scene is there" % k)
+		for q: String in ["smoke", "flame", "glow"]:
+			ok(w.pieces.has(q) and not Show.new()._state(w.pieces[q]).is_empty() and (q == "glow" or w.pieces[q].emitting and w.pieces[q].amount_ratio > 0.9), "pole_fire: the %s can be seen from far off, by other players too" % q)
+		ok(w.pieces.glow.light_energy >= 3.0 and w.pieces.glow.omni_range >= 12.0, "pole_fire: it lights the street at night")
+	ok(w.things.has("gear_door" if buried else ("string" if k == "high_line" else "cutout")), "%s: the scene is there" % k)
 	ok(not w.ready_to_close(), "%s: not done before it is begun" % k)
 	var dark := func() -> int: return range(w.grid().n_tx).filter(w.grid().is_out).size()
 	var before: int = dark.call()
-	ok((before > 0) == (k not in ["elbow", "pole_fire"]), "%s: %d cabinets are dark" % [k, before])
+	ok((before > 0) == (k not in ["elbow", "pole_fire", "high_line"]), "%s: %d cabinets are dark" % [k, before])
 	for i in 60:
 		var a := _step(w)
 		if a.is_empty():
@@ -234,7 +257,7 @@ func _astray() -> void:
 		game.player._stun = 0.0
 		w.give_up()
 	# Firefighters sent to a cabinet that was only thought to be dead, and an extinguisher on a live pole.
-	for q: Array in [["car_pad", "free", "fuse_out"], ["pole_fire", "douse", "people"], ["balloon", "cut", "limb"]]:
+	for q: Array in [["car_pad", "free", "fuse_out"], ["pole_fire", "douse", "people"], ["high_line", "off", "see"], ["balloon", "cut", "limb"]]:
 		w.take(w.make(q[0]))
 		await _stand(w)
 		while not w.did_act(q[2]) and not w.next().is_empty():
@@ -719,6 +742,15 @@ func _high() -> void:
 		var long: float = p[0].distance_to(q[0])
 		if long > 140.0:
 			ok(false, "span %d is %.0f m long" % [s, long])
+	ok(h.of.size() == h.at.size() / 6 and range(h.of.size()).all(func(i: int) -> bool: return (int(h.of[i]) < 0) == (int(h.at[i * 6 + 5]) == 2)), "it is known which street each of its poles stands in")
+	var other: PackedVector3Array = g.wires(g.key(g.pole_at(tall[0]))).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if not tall.is_empty() else PackedVector3Array()
+	ok(not other.is_empty(), "there are wires on them")
+	for i in h.at.size() / 6:
+		var p := g.high_hooks(i)
+		if int(h.at[i * 6 + 5]) < 2:
+			ok(p.all(func(q: Vector3) -> bool: return Vector2(q.x - g.high_at(i).origin.x, q.z - g.high_at(i).origin.z).length() > 1.4) and g.high_peak(i).y > p[2].y + 1.0, "pole %d holds its wires well out, on long strings" % i)
+	for q: String in ["pole_high", "pole_steel", "pole_steel_open"]:
+		ok(game.main.world._prefabs.has(q), "there is a %s" % q)
 	var k := g.key(g.high_at(int(h.spans[0])).origin)
 	var with := g.wires(k)
 	var kept := g._high_in
@@ -759,7 +791,12 @@ func _shops() -> void:
 		ok(w.ready_to_close(), "cable: done: %s" % [w.checks()])
 		ok(not JSON.stringify(w.acts().map(func(a: Dictionary) -> String: return str(a.get("why", "")))).contains("7,970"), "cable: it says the voltage they have here")
 		w.close("cable")
-	ok(works > 0, "one of them was in a street of works: %d" % works)
+	# Eight may all be elsewhere by chance: a few more are only looked at.
+	for i in 40:
+		if works == 0:
+			var j := w.make("cable")
+			works += 1 if j.has("tx") and game.main.world.net.edges[int(g.tx[int(j.tx) * PowerGrid.TX + 9])].d == "industrial" else 0
+	ok(works > 0, "some of them are in streets of works")
 
 
 ## What stands there, by name.

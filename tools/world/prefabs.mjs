@@ -246,22 +246,25 @@ function pumpStation(k) {
 	k.b(1.5, 0.45, -0.42, 1.78, 1.5, 0.42, [0.55, 0.56, 0.56], 0.45); k.tube([[1.64, 1.5, 0], [1.64, 1.6, 0]], 0.04, [0.1, 0.45, 0.15], 0.4, 8);
 	for (const x of [-1.85, 1.98]) k.tube([[x, -0.2, 0.35], [x, 0.42, 0.35], [x + (x < 0 ? 0.12 : -0.12), 0.55, 0.35], [x < 0 ? -1.5 : 1.5, 0.55, 0.35]], 0.12, blue, 0.5, 10);
 }
-const PURPLE = [0.27, 0.10, 0.36];
+const PURPLE = [0.11, 0.022, 0.19], BLUE = [0.02, 0.085, 0.33];
 function purpleBox(k) {
 	k.b(-0.13, -0.05, -0.13, 0.13, 0.014, 0.13, PURPLE, 0.6);
 	k.b(-0.05, 0.014, -0.008, 0.05, 0.024, 0.008, [0.12, 0.05, 0.16], 0.6, '');
 }
-/** Planting with both kinds of water: purple boxes, a sign, a plain lid, a blue box and a drinking fountain, left to right. */
+/** Planting with both kinds of water, each in its own color: purple boxes with a sign that says not to drink it, a plain gray lid, and
+ *  a blue box and a drinking fountain, with a sign that says it may be drunk; left to right. */
 function purpleStrip(k) {
 	const lid = (x, c) => { k.b(x - 0.21, -0.1, -0.16, x + 0.21, 0.025, 0.16, c, 0.6); k.b(x - 0.05, 0.025, -0.12, x + 0.05, 0.033, -0.09, [0.05, 0.05, 0.05], 0.6); };
 	k.b(-2.1, -0.2, -0.32, 2.1, 0.012, 1.0, [0.52, 0.43, 0.32], 1);
-	lid(-1.5, PURPLE); lid(-0.75, PURPLE); lid(0.35, [0.13, 0.2, 0.13]); lid(0.95, [0.07, 0.16, 0.34]);
+	lid(-1.5, PURPLE); lid(-0.75, PURPLE); lid(0.35, [0.2, 0.2, 0.19]); lid(0.95, BLUE);
 	// The sign: a glass with a bar across it, white on purple.
 	k.b(-0.22, -0.3, 0.35, -0.18, 1.5, 0.39, GALV, 0.5);
 	k.b(-0.38, 1.02, 0.325, -0.02, 1.5, 0.35, PURPLE, 0.5);
 	const W = [0.8, 0.8, 0.8];
 	k.b(-0.28, 1.16, 0.319, -0.12, 1.18, 0.326, W, 0.5); k.b(-0.29, 1.16, 0.319, -0.27, 1.38, 0.326, W, 0.5); k.b(-0.13, 1.16, 0.319, -0.11, 1.38, 0.326, W, 0.5);
 	k.tube([[-0.34, 1.12, 0.316], [-0.06, 1.44, 0.316]], 0.012, [0.7, 0.05, 0.04], 0.5, 5);
+	k.b(0.93, -0.3, 0.35, 0.97, 1.5, 0.39, GALV, 0.5); k.b(0.77, 1.02, 0.325, 1.13, 1.5, 0.35, BLUE, 0.5);
+	k.b(0.87, 1.16, 0.319, 1.03, 1.18, 0.326, W, 0.5); k.b(0.86, 1.16, 0.319, 0.88, 1.38, 0.326, W, 0.5); k.b(1.02, 1.16, 0.319, 1.04, 1.38, 0.326, W, 0.5); k.b(0.88, 1.18, 0.321, 1.02, 1.3, 0.326, [0.25, 0.5, 0.8], 0.5);
 	// The fountain.
 	k.tube([[1.6, 0, 0], [1.6, 0.78, 0]], 0.13, [0.5, 0.49, 0.47], 0.8, 14);
 	k.tube([[1.6, 0.74, 0], [1.6, 0.8, 0], [1.6, 0.9, 0], [1.6, 0.87, 0]], [0.14, 0.2, 0.23, 0.1], [0.6, 0.61, 0.62], 0.3, 16);
@@ -338,7 +341,7 @@ const COMMON = {
 const only = (MAP) => ({
 	...(MAP?.water?.hydrants === 'wet' ? { hydrant: wetHydrant } : {}),
 	...(MAP?.power?.underground ? BURIED : {}),
-	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, Object.keys(HIGH_LINE)) } : {}),
+	...(MAP?.power?.high ? { ...HIGH_LINE, ...rough(HIGH_LINE, ['pole_high', 'pole_steel']) } : {}),
 	...(MAP?.water?.zones?.length > 1 ? { water_tank: waterTank, prv_vault: prvVault, pump_station: pumpStation } : {}),
 	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
 });

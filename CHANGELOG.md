@@ -25,11 +25,17 @@ What has landed since the second pre-release.
   page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
 - **Timing studies:** drive the street before you retime it and your later run is told beside it, minutes and stops. If a run
   doesn't count, it says why
+- **Traffic signals:** three more calls. Two streets go dark at once, a pair stays dark in flash, or the signal goes in and out
+  of flash all day with nobody touching it
+- **Traffic signals:** the meter reads what the controller asks a load switch for, on the three pins at its foot, and whether the
+  controller reports healthy, at the foot of the monitor
 - HELP on the signal monitor also lists the last faults it stored
 - **City bus:** the bus calls out its stops. Riders pay by card, phone, coins or pass, put up umbrellas in the rain, and now
   and then somebody comes running: wait for them and they'll thank you. A closed street has detour signs, and the stops you
   skip are covered
 - **City bus:** the wipers run in the rain. At night the shelter ahead is lit, and the lamp by your seat dims on the road
+- **City bus:** some riders bring a bike for the rack in front, or a stroller for the wheelchair space. School classes ride
+  before and after school, somebody may ring late, and when the bus is full the rest wait for the next one
 - You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
   hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
@@ -53,6 +59,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
+  report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
   or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
   truck
@@ -66,13 +74,28 @@ What has landed since the second pre-release.
   where they were unless you save them
 - **Traffic signals:** a preemption test left running at the controller ends by itself after two minutes
 - The signal report only offers causes that could happen at that signal, and names the ones that look alike from the street
+- **Traffic signals:** a flash transfer relay pulled out of a running cabinet takes its two reds with it, as it should, and drivers
+  treat a street that has no light in flash as dark
+- **Traffic signals:** the radio hub no longer asks you to set its aim
+- **Road crew:** with the wrong color in the striper, the walk-through sends you back to change it. A line painted in the wrong
+  color no longer counts as finished, and you can paint it again
 - A signal call isn't finished while the controller has a phase on OMIT, ignores its day plan or fails its database check
 - **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+- **Police traffic detail:** drivers pull over for your siren now, as they do for the engine and the ambulance. If the cars
+  were towed before you had done everything at a crash, you can still finish the call. It only costs you marks. The road work
+  detail can be finished in somebody else's city, and the crash report works out how fast each car was going at least
+- **Paramedic:** dark signals on the way no longer cost you marks, the walk-through stops heavy bleeding before it asks any
+  questions, and it tells you how to put back a stretcher you didn't need
+- **Firefighter:** you can flush a hydrant before the hose goes on, so you find out right away if it's dead. You don't lose
+  marks for tank water when the sprinklers put the fire out or there's no hydrant that works
+- **Fire alarms:** people on their way out of a building no longer push you off your spot or get between your meter and what
+  you hold it on. A meter that isn't on anything shows "-- V" and not "0 V", which looked like a dead wire
+- **Fire alarms:** the walk-through no longer points you at a breaker in the building next door
 - A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
-  room to steer, or backs up a little, and then goes around you
+  room to steer, or backs up a little, and then goes around you. The cars waiting behind it back up too
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
   stop in the middle of the junction when the street ahead was full
@@ -86,7 +109,16 @@ What has landed since the second pre-release.
 - On a slow computer, the traffic signal ahead of you could stay dark for minutes after a long drive. The nearest one comes
   on first now
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
+- With a controller, the D-pad works on the phone too, not only the stick
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
+
+### Saving
+
+- **Firefighter:** leave in the middle of a call and you pick it up where you left it: the hose lines, the crew, the fire
+  itself and who is already out of the building
+- **Dispatcher:** your open calls are there when you come back, with what the callers said and who is on the way
+- **Garbage:** a load that caught fire is still burning where you dumped it, and the fire engine is on its way again
+- If something in your save can't be brought back in a newer version, the game tells you what
 
 ### Easier to follow
 

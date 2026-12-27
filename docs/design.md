@@ -78,7 +78,12 @@ reached the stop line. It holds a green and never calls for one, as NTCIP 1202 h
 
 **What fails in flash.** Flash goes round the load switches: the flasher feeds red or yellow over the same field wires. So a
 green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
-a dead flasher shows only in flash.
+a dead flasher shows only in flash. A flash transfer relay carries two channels: burned on its normal side it takes the red of
+both at once (RED FAIL on a pair), burned on its flash side the pair is dark only in flash, and pulled out it does both.
+
+**A tired supply** (`supply.bad.tired`) sags while the signal runs and recovers in flash. The monitor trips under 20 V and lets
+go over 22 V, so it goes in and out of flash with nobody touching it, and only the monitor's stored faults and a patient meter
+show why. The meter also reads a load switch's inputs, where near 0 V is a call, and the controller voltage monitor's line.
 
 **A call that is done** is one with the fault mended and nothing harmful left behind. `Jobs.left_wrong()` looks at the
 controller once the fault itself is gone: timing under the minimums, a phase on OMIT, or a mode that ignores the day plan.
@@ -152,11 +157,15 @@ in a socket, so the bench shows what the street did.
 **Saving.** `Saves` keeps the files: each is written beside the old one on another thread, read back, and then takes its
 place, and the one before stays as `.old`. `Saves.open` finds the newest copy that can be read, brings an older version
 up to date (`VERSION`, one step per version in `migrate`) and refuses a newer one, which is then never written over.
+`VERSION` counts the format and goes up when an older game could not read a new save, or a new game an old one as it is;
+a key that is only added needs neither. `by` beside it is the version of the game that wrote the save, which the front page
+names when it refuses one. When calls can't be brought back, because the city was built anew or a call no longer exists,
+the player is told once they are back at work (`Keeper.CHANGED`, `Keeper.LOST`).
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got in every trade. A few things nobody can put back start the call over, such as a building or a
-car that burns, or a load that is on fire.
+is saved as far as it has got in every trade, and the dispatcher's board with every open call on it
+(`DispatchBoard.resume`). Only a crash whose cars are still sliding starts the call over.
 In a company, whoever keeps the books of a trade goes on with their call, on any computer: the host has the save. A call that
 a helper leaves goes back on the keeper's list and starts over (`Keeper.back_on_list`), and so does the keeper's own when
 they leave and a helper takes the books over (`Keeper.take_over`). The
@@ -243,6 +252,14 @@ After a while it is their turn. With nobody over the line there is nothing to lo
 flat or stand on skates, and `TowWinch` is a stiff rope to a hook point: what it takes to move a car follows from the
 wheels, the slope and the mud. On the bed only tires, rope and tight straps hold it. `TowService` sends the city's own
 truck to a crash a minute or two after the police, and the lanes open as each car goes; `request_tow(at)` sends it now.
+
+**Fire, police and medic.** `RightOfWay` is a siren to the other drivers: a car that is not there, in the lane the
+engine, ambulance or patrol car is in, so whoever is ahead pulls over. The siren of another player goes over the network
+and does the same where their streets are run. What can only be done while wrecked cars are there costs marks when it was
+left out, but never keeps a report from being filed after the tow. The crash report works out from each skid the least
+speed it takes, `S = sqrt(30 d f)` in mph and feet, as crash investigators do; `f` is the game's own round number for a
+dry, wet or snowy road. A medic's marks leave out the time lost to dark signals, and ask for what cannot wait
+(`MedicKit.AT_ONCE`) before the questions. A hydrant can be flushed before the line goes on, which shows a dead one.
 
 **Winter.** Only a snow job brings it: `Winter` is idle otherwise, its hooks in traffic, crashes and the shaders unset.
 `snow_field.gd` keeps loose snow, packed snow, ice, melt water and salt for each strip and five metres of a street.
@@ -440,7 +457,9 @@ Facts and sizes only; no text or drawing was taken over.
   People in the car stay in it unless they can drive off, and nobody goes near until the utility gives the all clear.
   The sheet asks for 100 ft; our barrier stands closer, so that it fits on the sidewalk. The order of the switching is ours.
 - The high line: [Great River Energy](https://greatriverenergy.com/?p=3106) gives 50 to 70 ft for single poles at 69 kV. Ours
-  are 61 ft. The length of the spans, the three posts over the wires that were there and the way through the streets are ours.
+  are 64 and 66 ft. The length of the spans, the strings of seven discs over the wires that were there and the way through the
+  streets are ours. Not from a source, but from general knowledge of the trade: insulators that were shot at, and grounding all
+  three wires because a live line beside a dead one charges it.
 - Not from a source, but from general knowledge of the trade: working a seized valve back and forth, counting its turns, and
   looking for spiders before reaching into a meter box. The three places where the valve stops are ours.
 - Not from a source: how far the pressure of a zone falls with one of its stations shut (`WaterNet.LOST_FEED`), the turns of

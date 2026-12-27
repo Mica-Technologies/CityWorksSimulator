@@ -40,6 +40,9 @@ const TELLS := {
 	"splice": "The monitor saw two colors joined. With that channel's field wires lifted the signal ran, so the problem was out in the street: a wet splice in the handhole.",
 	"ground": "The breaker held in flash and tripped when one street got its green. With it open, the meter found that street's green wire at almost no ohms to ground.",
 	"flasher": "Everything ran, and in flash half the lights were dark. One lamp on the flasher never blinked. Each of its two circuits feeds half of the signal, so half the flasher was dead.",
+	"relay_flash": "Both lamps on the flasher blinked, so it was good, and yet two channels were dark in flash. Those two share one flash transfer relay, and nothing else.",
+	"relay_open": "RED FAIL on two channels at once, and the controller had asked for both reds. Two load switches don't fail in the same second. What those two channels share is one flash transfer relay.",
+	"supply_weak": "The monitor had stored one 24 volt fault after another, and each cleared itself. The supply gave its 24 volts cold and sank below 20 as it warmed up.",
 	"walk_led": "The rest of the walk signals on that phase worked, so the load switch and the wires were good and one module was dead.",
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
@@ -591,6 +594,49 @@ func _flasher(_s: SignalSite, c: Cabinet) -> void:
 	_change("fl0", "flasher", "Its contacts switch the lamps once a second for as long as it flashes.", "The signal runs without it, so nothing on the street changes.")
 
 
+## "2 and 6"
+func _pair(n: int) -> String:
+	return " and ".join(_job.site.cab.on_relay(n).map(func(ch: int) -> String: return str(ch)))
+
+
+func _relay_flash(_s: SignalSite, c: Cabinet) -> void:
+	var n: int = _job.info.relay
+	_read("see", "view:near", "Watch the signal for a cycle.", "It runs fine. The trouble only shows in flash, so you'll have to put it there to see it.")
+	_open()
+	_look_mmu("Read the monitor.", "Always first. It has nothing to say here: it watches the lights while the signal runs, not in flash.")
+	_add("try", c.sw.flash or _seen.has("half"), ["use", "cab:sw:SIGNALS"], "Put SIGNALS on FLASH, and look at the street.", "This is the switch to test flash with. A signal should be able to flash at any moment: it's what everything falls back on.")
+	_read("half", "view:near", "Channel %s doesn't flash. Everything else does." % _pair(n), "Write down which ones are dark. It's what they have in common that you're after.", "In flash, channel %s is dark." % _pair(n))
+	_read("lamp", "cab:fl0", "Look at the two lamps on the flasher.", "Both blink, one after the other. So the flasher is good, and power for the flashing lights is leaving it.", "The flasher works on both sides.")
+	_read("so", "cab:ftr%d" % n, "Relay K%d is the one for channel %s." % [n, _pair(n)], "The flash transfer relays switch the lamps between the load switches and the flasher, two channels to a relay. This one lets go of the load switches and never touches the flasher.", "Relay K%d makes no contact on its flash side." % n)
+	_add("on", c.sw.flash or _item("ftr%d" % n).bad.is_empty() and _item("ftr%d" % n).in, ["use", "cab:sw:SIGNALS"], "Leave SIGNALS on FLASH while you change it.", "While the signal runs, the lamps get their power through this relay. Pull it then and the monitor trips.")
+	_change("ftr%d" % n, "relay", "It's a small plug-in part. Its contacts burn a little every time it switches.", "Those lights are dark in flash already, so nothing gets worse.")
+
+
+func _relay_open(_s: SignalSite, _c: Cabinet) -> void:
+	var n: int = _job.info.relay
+	_read("see", "view:near", "Look at the signal.", "All flash. The caller saw their own street go dark first.")
+	_open()
+	_look_mmu()
+	_read("means", "cab:mmu", "It says RED FAIL on channel%s." % (" " + str(_fault_ch[0]) if _fault_ch.size() == 1 else "s " + _pair(n)),
+		"The other channel on that relay had green just then, so only one was missed. A relay takes the red of both." if _fault_ch.size() == 1 else "Neither had any light at all. One channel would point to its load switch. Two in the same second means looking for something they share.",
+		"RED FAIL on channels %s, together." % _pair(n) if _fault_ch.size() != 1 else "RED FAIL on channel %s." % _fault_ch[0])
+	_page("sent", "monitor", "Compare what was sent with what arrived. Open the controller's MONITOR page.", "SENT is what the controller asked for. FIELD is what the monitor measured.")
+	_read("cmp", "cab:ctl", "Both have an X in SENT RED and none in FIELD.", "So the controller asked for both reds, and they got lost on the way to the street.", "The controller asked for both reds, and neither came out.")
+	_read("so", "cab:ftr%d" % n, "Relay K%d carries channels %s." % [n, _pair(n)], "Between the load switches and the field wires sit the flash transfer relays, two channels to a relay. In flash those two streets do light up, so its flash side is good. The contacts for normal running are burned.", "Channels %s go through one relay, K%d." % [_pair(n), n])
+	_change("ftr%d" % n, "relay", "It's a small plug-in part. Its contacts burn a little every time it switches.", "Its two streets are dark until the new one is in, so have it ready in your hand.")
+
+
+func _supply_weak(_s: SignalSite, _c: Cabinet) -> void:
+	_read("see", "view:near", "Watch the signal for a few minutes.", "It runs for a while, drops to flash, and comes back by itself. Most faults stay put until somebody resets them. This one clears itself.")
+	_open()
+	_look_mmu("Read the monitor.", "If it's running right now, press HELP on the monitor: it lists the last faults it stored.")
+	_read("means", "cab:mmu", "It has stored +24V faults, one after another.", "The monitor drops the signal to flash when the 24 volts gets too low, and lets it run again when they're back. No RESET needed, so nobody ever finds it tripped.", "The 24 volts keeps dropping out and coming back.")
+	_add("dc", _seen.has("v:24v"), ["meter", "cab:tp24"], "Hold the meter on the supply's test point while the signal runs.", "Give it a minute. One quick reading of 23 volts would tell you it's fine.")
+	_read("sag", "cab:tp24", "The voltage sinks as the supply warms up, and climbs again in flash.", "Below 20 volts the monitor trips. In flash the supply has less to do, so it cools and recovers. A healthy one stays near 24 all day.", "The supply sags as it warms up.")
+	_power("120 volts goes in, steady. So it's the supply, and not what feeds it.")
+	_change("supply", "supply", "It works until it's warm. That's as bad as dead, only harder to find.", "The signal goes to flash the moment it's out, and starts by itself with the new one in.")
+
+
 func _walk_led(s: SignalSite, c: Cabinet) -> void:
 	_led(s, c)
 
@@ -1016,7 +1062,7 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 		_add("brk", c.breaker[k], ["use", "cab:breaker:" + k], "Turn the %s breaker on." % k.to_upper())
 	_add("sw", c.sw.controller, ["use", "cab:sw:CONTROLLER"], "Turn the CONTROLLER switch on.")
 	_add("sw", c.sw.stop_time == "AUTO", ["use", "cab:sw:STOP TIME"], "Switch STOP TIME to AUTO.")
-	if _job.kind != "flasher" or _job.info.has("flashed"):
+	if _job.kind not in Jobs.IN_FLASH or _job.info.has("flashed"):
 		_add("sw", not c.sw.flash, ["use", "cab:sw:SIGNALS"], "Put SIGNALS on AUTO.")
 	var pol: Array = [["SIGNALS", c.sw.police_signals], ["FLASH", not c.sw.police_flash], ["CONTROL", not c.sw.police_manual]].filter(func(q: Array) -> bool: return not q[1])
 	for q: Array in pol:
@@ -1034,7 +1080,7 @@ func _finish(s: SignalSite, c: Cabinet) -> void:
 			_add("test", false, ["wait"], "Watch the test: first the green toward the main road, to clear the track. Then the main road alone.", "Never leave a railroad preempt without seeing it run.")
 		else:
 			_enter("test", "preempt", "RAIL TEST", "", false, "Start a RAIL TEST from the PREEMPT page.", "Never leave a railroad preempt without seeing it run.")
-	if _job.kind == "flasher" and not _job.info.has("flashed"):
+	if _job.kind in Jobs.IN_FLASH and not _job.info.has("flashed"):
 		_add("open", cab.open, ["use", "cab:door"], "Go back to the cabinet and open it.")
 		_add("test", false, ["use", "cab:sw:SIGNALS"] if not c.sw.flash else ["wait"], "Put SIGNALS on FLASH again and watch every light.", "Both lamps on the flasher should blink in turn, and every street should have a flashing light.")
 	_left_wrong(s, cab)

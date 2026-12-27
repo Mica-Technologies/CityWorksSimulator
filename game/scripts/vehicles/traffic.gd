@@ -494,6 +494,9 @@ func _spawn(nearest_allowed: float, o: Foci.Other = null) -> bool:
 	for c in cars:
 		if c.pos.distance_squared_to(at) < 144.0:
 			return false             # in the lane beside, still half in this one, or just coming into it
+	for q: Array in obstacles:
+		if at.distance_squared_to(q[0]) < 100.0:
+			return false             # the player's truck, a wreck, or somebody on foot
 	for c: Car in _on_node.get(_begins(l), []):
 		if c.link.to == id and c.link.length - c.s + s < 14.0 + c.v:
 			return false
@@ -1181,7 +1184,7 @@ const ROOM := 7.5                    # what a car needs in front of it to steer 
 func _back_up(c: Car, far: float) -> void:
 	var row: Array[Car] = [c]
 	var need: Array[float] = [far]
-	while row.size() < 5:
+	while row.size() < 12:       # with the usual room between them seven are enough
 		var last: Car = row[-1]
 		var tail := last.pos - last.dir * last.length * 0.5
 		var next: Car = null
@@ -1201,17 +1204,25 @@ func _back_up(c: Car, far: float) -> void:
 		need.append(need[-1] - maxf(0.0, room - 1.0))
 	# The last one first: when that one cannot, nobody does.
 	for i in range(row.size() - 1, -1, -1):
-		if not _free_behind(row[i], row):
+		if not _free_behind(row[i], row, need[i]):
 			return
 	for i in row.size():
 		row[i].back = need[i]
 
 
-## Whether there is nothing close behind a car but those that back up with it.
-func _free_behind(c: Car, row: Array[Car]) -> bool:
+## Whether a car can go back so far, for all but those that back up with it.
+func _free_behind(c: Car, row: Array[Car], far: float) -> bool:
 	var at := c.pos - c.dir * (c.length * 0.5 + 0.9)
 	for a: Car in cars:
 		if a not in row and a.pos.distance_squared_to(at) < 100.0:
+			if a.dir.dot(c.dir) > 0.8:
+				# In the line behind it, or beside that: nowhere along the way it backs up.
+				if (at - a.pos - a.dir * a.length * 0.5).dot(c.dir) > far:
+					continue
+				var p := Geometry3D.get_closest_points_between_segments(at, at - c.dir * far, a.pos - a.dir * a.length * 0.5, a.pos + a.dir * a.length * 0.5)
+				if p[0].distance_squared_to(p[1]) < 4.4:
+					return false
+				continue
 			var on := Geometry3D.get_closest_point_to_segment(at, a.pos - a.dir * a.length * 0.4, a.pos + a.dir * a.length * 0.4)
 			if on.distance_squared_to(at) < 3.6:
 				return false
@@ -1227,7 +1238,7 @@ func _reverse(c: Car) -> bool:
 	for a: Car in cars:
 		if a.back > 0.0:
 			row.append(a)
-	if c.link.is_empty() and c.s < c.length or not _free_behind(c, row):
+	if c.link.is_empty() and c.s < c.length or not _free_behind(c, row, c.back):
 		return false
 	var far := minf(STEP * 0.9, c.back)
 	var nose := _nose(c) - c.dir * far

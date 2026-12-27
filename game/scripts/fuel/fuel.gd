@@ -27,6 +27,7 @@ const TANKS := {
 	"electric": ["electric van", "electric", 105.0, 1.9, 1.5, 1.5, 1],
 	"pickup": ["pickup", "gas", 28.0, 15.0, 0.5, 0.5, -1],
 	"cruiser": ["cruiser", "gas", 19.0, 15.0, 0.5, 0.5, -1],
+	"parking": ["parking car", "gas", 11.0, 30.0, 0.3, 0.3, 1],
 	"ambulance": ["ambulance", "diesel", 40.0, 9.0, 0.8, 0.8, -1],
 	"bucket": ["bucket truck", "diesel", 40.0, 8.0, 0.8, 1.8, -1],
 	"tow": ["tow truck", "diesel", 50.0, 8.0, 0.8, 1.6, 1],

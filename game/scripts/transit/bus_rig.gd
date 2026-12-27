@@ -22,6 +22,8 @@ var seats: Array[Dictionary] = []    # {at, yaw, seat, who}
 var stands: Array[Dictionary] = []   # {at, yaw, who}
 var bay := {}                        # where a wheelchair rides: {at, yaw, who}
 var ramp: Node3D
+var rack := Node3D.new()
+var rack_out := 0.0                  # 1 when the bicycle rack is folded down
 var lamps := {}
 var entry := OmniLight3D.new()
 var _leaves := []                    # [node, which door, which way it swings]
@@ -144,11 +146,22 @@ func _build() -> void:
 	for x: float in [-W + 0.06, 0.0, W - 0.06]:
 		s.span(Vector3(x - (0.05 if x != 0.0 else 0.018), 1.15, n + 0.02), Vector3(x + (0.05 if x != 0.0 else 0.018), TOP, n + 0.10), "trim", 0.015)
 	g.span(Vector3(-W + 0.09, 1.16, n + 0.05), Vector3(W - 0.09, TOP, n + 0.062), "screen", 0.0)
-	# A rack for two bicycles, folded up.
+	# The lamps sit in dark frames. A plate at each end.
+	for k: float in [-1.0, 1.0]:
+		s.box(Vector3(k * 0.975, 0.835, n - 0.001), Vector3(0.175, 0.090, 0.006), "black", 0.005)
+		s.box(Vector3(k * 1.12, 1.44, l + 0.002), Vector3(0.085, 0.275, 0.005), "black", 0.004)
+	s.box(Vector3(0, 0.50, n - 0.083), Vector3(0.152, 0.076, 0.004), "white", 0.002)
+	s.box(Vector3(-0.60, 1.42, l + 0.004), Vector3(0.170, 0.094, 0.006), "black", 0.002)
+	s.box(Vector3(-0.60, 1.42, l + 0.010), Vector3(0.152, 0.076, 0.004), "white", 0.002)
+	# A rack for bicycles, folded up against the front until somebody brings one.
+	rack.position = Vector3(0, 0.55, n - 0.10)
+	add_child(rack)
+	var t := Solid.new()
 	for x: float in [-0.7, 0.7]:
-		s.rod(Vector3(x, 0.55, n - 0.10), Vector3(x, 1.02, n - 0.16), 0.018, "steel", 8)
-	for y: float in [0.62, 0.80, 0.98]:
-		s.rod(Vector3(-0.72, y, n - 0.11 - (y - 0.62) * 0.12), Vector3(0.72, y, n - 0.11 - (y - 0.62) * 0.12), 0.012, "steel", 8)
+		t.rod(Vector3(x, 0.0, 0.0), Vector3(x, 0.47, -0.06), 0.018, "steel", 8)
+	for y: float in [0.07, 0.25, 0.43]:
+		t.rod(Vector3(-0.72, y, -0.01 - y * 0.12), Vector3(0.72, y, -0.01 - y * 0.12), 0.012, "steel", 8)
+	t.node(rack, 0.1)
 	# The back: engine doors and grille.
 	s.box(Vector3(0, 1.45, l - 0.05), Vector3(W - 0.01, 1.15, 0.05), body, 0.04)
 	s.box(Vector3(0, 0.45, l + 0.01), Vector3(W, 0.15, 0.09), "trim", 0.06)
@@ -364,11 +377,23 @@ func wipe(delta: float, rain: float, seen: bool) -> void:
 		m.set_shader_parameter("amount", rain)
 
 
-func _lamp(name_: String, at: Vector3, half: Vector3, col: Color) -> void:
+static var _lens: SphereMesh          # one for every round lamp
+
+func _lamp(name_: String, at: Vector3, half: Vector3, col: Color, round_ := false) -> void:
 	var mi := MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = half * 2.0
-	mi.mesh = b
+	if round_:
+		if _lens == null:
+			_lens = SphereMesh.new()
+			_lens.radial_segments = 18
+			_lens.rings = 6
+			_lens.radius = 1.0
+			_lens.height = 2.0
+		mi.mesh = _lens
+		mi.scale = half
+	else:
+		var b := BoxMesh.new()
+		b.size = half * 2.0
+		mi.mesh = b
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not lamps.has(name_):
@@ -388,12 +413,13 @@ func _lamps(n: float, l: float) -> void:
 	var red := Color(1.0, 0.06, 0.03)
 	for k: float in [-1.0, 1.0]:
 		var side := "left" if k < 0.0 else "right"
-		_lamp("head", Vector3(k * 0.98, 0.84, n - 0.005), Vector3(0.14, 0.065, 0.012), Color(1.0, 0.96, 0.88))
+		for x: float in [0.89, 1.06]:
+			_lamp("head", Vector3(k * x, 0.835, n - 0.012), Vector3(0.070, 0.070, 0.022), Color(1.0, 0.96, 0.88), true)
 		_lamp(side, Vector3(k * 1.16, 0.98, n - 0.002), Vector3(0.07, 0.04, 0.012), amber)
 		_lamp(side, Vector3(k * (W + 0.006), 0.95, float(q.front) + 0.85), Vector3(0.008, 0.03, 0.06), amber)
-		_lamp(side, Vector3(k * 1.12, 1.44, l + 0.004), Vector3(0.075, 0.075, 0.012), amber)
-		_lamp("brake_" + side, Vector3(k * 1.12, 1.62, l + 0.004), Vector3(0.075, 0.075, 0.012), red)
-		_lamp("back", Vector3(k * 1.12, 1.26, l + 0.004), Vector3(0.075, 0.05, 0.012), Color.WHITE)
+		_lamp(side, Vector3(k * 1.12, 1.44, l + 0.010), Vector3(0.068, 0.068, 0.020), amber, true)
+		_lamp("brake_" + side, Vector3(k * 1.12, 1.62, l + 0.010), Vector3(0.068, 0.068, 0.020), red, true)
+		_lamp("back", Vector3(k * 1.12, 1.26, l + 0.010), Vector3(0.068, 0.068, 0.020), Color.WHITE, true)
 		_lamp("marker", Vector3(k * 1.10, 2.94, n + 0.02), Vector3(0.05, 0.02, 0.012), amber)
 		_lamp("tail", Vector3(k * 1.10, 2.90, l + 0.0), Vector3(0.05, 0.02, 0.012), red)
 	entry.position = Vector3(W + 0.1, 2.2, front_door().z)
@@ -480,6 +506,19 @@ func night(dark: bool, on: bool, door := 0.0) -> void:
 	for i in _inside.size():
 		_inside[i].visible = dark and on
 		_inside[i].light_energy = lerpf(0.30, 1.1, door) if i == 0 else 1.1
+
+
+## Folds the bicycle rack down or up.
+func fold(delta: float, down: bool) -> void:
+	var to := 1.0 if down else 0.0
+	if rack_out != to:
+		rack_out = move_toward(rack_out, to, delta / 1.2)
+		rack.rotation.x = -PI / 2.0 * smoothstep(0.0, 1.0, rack_out)
+
+
+## Where a bicycle stands on it, crosswise, in the bus's own space.
+func on_rack() -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, 0.60, nose() - 0.44))
 
 
 ## A seat for somebody: the front ones for those who need them. {} when it is full.
