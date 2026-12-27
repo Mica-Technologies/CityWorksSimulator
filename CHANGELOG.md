@@ -58,6 +58,14 @@ What has landed since the second pre-release.
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+- A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
+  room to steer, or backs up a little, and then goes around you
+- Drivers no longer swing out over the middle of the street right in front of you to get around something
+- Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
+  stop in the middle of the junction when the street ahead was full
+- When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting
+  for minutes
+- A driver who turns left as the light goes yellow lets those by who can't stop anymore. They used to drive through each other
 - **City bus:** a hard stop for somebody who cut you off, a traffic jam or a detour no longer costs you points. If you're too
   close to the car ahead or you brake late, it still does
 - **City bus:** a rider in a wheelchair asks for the ramp again to get off, where they used to sit and wait without a word
