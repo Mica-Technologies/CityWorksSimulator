@@ -17,6 +17,7 @@ var awake: Array[SignalSite] = []
 var clock := 0.0
 var focus := Vector3.ZERO
 var foci := Foci.new()               # others: the signals near them run as well, and are not drawn
+var voices := ButtonVoices.new()     # the push buttons within earshot
 var _acc := 0.0
 var _look := 0.0
 var _pending: Array[SignalSite] = []
@@ -30,6 +31,7 @@ var ahead := 1000
 
 func setup(net: Dictionary, now: float) -> void:
 	clock = now
+	add_child(voices)
 	if net.get("rail"):
 		for i in net.rail.crossings.size():
 			_tie(net, i)
@@ -79,6 +81,7 @@ func _process(delta: float) -> void:
 	if _look <= 0.0:
 		_look = 0.5
 		refresh()
+		voices.look(views, focus)
 	elif is_instance_valid(_rising) and _rising.more():
 		_rising = null
 		_look = minf(_look, 0.1)
@@ -106,6 +109,8 @@ func _process(delta: float) -> void:
 			if not _round.has(s):
 				_run(s)              # woken since the round began
 		clock = fposmod(clock + 0.1, 86400.0)
+		if not voices.on.is_empty():
+			voices.follow()
 		_round.assign(awake)
 		_turn = 0
 	_take_turns(int(_round.size() * _acc / 0.1))
