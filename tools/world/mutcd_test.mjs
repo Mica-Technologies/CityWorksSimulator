@@ -4,6 +4,7 @@
 // `house` is Guidance that stops the build all the same, and says that it is.
 import { check, kinematic, HOUSE } from './mutcd.mjs';
 import * as signs from './signs.mjs';
+import { packOf } from './rules.mjs';
 import { Path } from './util.mjs';
 
 let bad = 0, n = 0;
@@ -107,5 +108,75 @@ street('a busy street without a center line', 'must', '3B.02', (t) => { t.unmark
 street('a bus lane without its sign', 'must', '2G.03', (t) => { t.busLanes[0].sign = false; });
 street('a bus lane without its words', 'must', '3E.03', (t) => { t.busLanes[0].word = false; });
 street('a bus lane that just stops', 'must', '2G.07', (t) => { t.busLanes[0].ends = false; });
+
+// What California adds, on the same signal and streets. Merrimack's pack must not ask for any of it.
+const CA = packOf('ca');
+const onCa = (what, level, rule, change) => { const s = signal(); change(s); expect(what, check(s, CA), level, rule); expect(`${what}, elsewhere`, check(s).filter((f) => f.rule.startsWith('CA'))); };
+expect('a good signal in California', check(signal(), CA));
+onCa('a 25 mph street timed for 32', 'must', 'CA 4F.17', (s) => { s.approaches[0].mph = 25; const [y] = kinematic(32, 80); s.phases[2].v85 = 32; s.phases[2].yellow = Math.ceil(y * 10) / 10; });
+onCa('a U-turn into those with a green arrow', 'must', 'CA 4F.01', (s) => { s.approaches[0].rightArrow = true; s.approaches.push({ ...s.approaches[0], heading: [-1, 0], rightArrow: false, uturn: true }); });
+onCa('an arm 16 ft up', 'should', 'CA 4D.09', (s) => { s.poles[0].arms[0].y = 16 * FT + 0.55; });
+onCa('no more time where people walk slowly', 'should', 'CA 4I.06', (s) => { s.slow = true; s.crosswalks[0].len = 3.4 * FT * (10 + s.phases[4].yellow + s.phases[4].red); });
+{
+	const s = signal();
+	s.poles[0].arms = [{ dir: [-1, 0], y: 6 }];
+	expect('the rules of Massachusetts stay there', check(s, CA).filter((f) => f.rule.startsWith('MA')));
+}
+const streetCa = (what, level, rule, change) => { const t = { ...town(), pack: { ...CA } }; change(t); expect(what, signs.check(t), level, rule); };
+expect('good streets in California', signs.check({ ...town(), pack: CA }));
+const walked = (t, k, paint) => { const l = t.net.nodes[0].legs[k]; l.e.ends[0].xw = [6.7, 9.8]; l.e.ends[0].stop = 11.05; l.e.ends[0].paint = paint; return l; };
+streetCa('a white crosswalk beside a school', 'must', 'CA 7C.01', (t) => { t.net.nodes[0].school = true; walked(t, 0, undefined); });
+streetCa('a yellow one that nothing stops traffic for', 'must', 'CA 7B.03', (t) => { t.net.nodes[0].school = true; walked(t, 1, 'paint_yellow').stops = false; });
+streetCa('lines of a crosswalk 11.8 in wide', 'must', 'CA 7C.01', (t) => { t.pack.walkLine = 0.3; });
+streetCa('a stop line at the track 23.6 in wide', 'must', 'CA 8C.03', (t) => { t.pack.railStop = 0.6; });
+streetCa('a STOP sign at gates', 'must', 'CA 8B.04', (t) => { t.crossings[0].e = t.net.edges[0]; t.signs.push({ ...t.signs.find((q) => q.code === 'R1-1'), e: t.net.edges[0], s: 192 }); });
+{
+	// The signs of so fast a street are another matter.
+	const t = { ...town(), pack: CA }, l = walked(t, 1, undefined);
+	l.stops = false; l.e.vol = 20000; l.e.sec.mph = 45; l.e.sec.n = 3;
+	expect('a crosswalk across a fast, wide, busy street', signs.check(t).filter((f) => f.rule.startsWith('CA')), 'should', 'CA 3C.02');
+}
+
+// The signs of streets with a median, on the test district's own streets.
+const { buildNetwork } = await import('./network.mjs');
+const { default: SW } = await import('./maps/southwest_test.mjs');
+const wide = () => {
+	const net = buildNetwork({ ...SW.makePlan(SW.seed), bikes: SW.bikes, pack: SW.pack }), taken = [];
+	return { net, crossings: [], signs: signs.plan({ net, crossings: [], roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) }) };
+};
+const median = (what, level, rule, change) => { const t = wide(); change(t); expect(what, signs.check(t).filter((f) => /^2[ABC]/.test(f.rule)), level, rule); };
+const first = (t, test) => { const q = t.signs.find(test); if (!q) throw new Error('the test district has no such sign'); return q; };
+const without = (t, test) => { t.signs.splice(t.signs.indexOf(first(t, test)), 1); };
+expect('good streets with a median', signs.check(wide()).filter((f) => f.level === 'must'));
+median('a crossing that tells nobody which way', 'must', '2B.49', (t) => without(t, (q) => q.code.startsWith('R6-1') && q.corner === 'near'));
+median('a one-way sign that points the wrong way', 'must', '2B.49', (t) => { first(t, (q) => q.code.startsWith('R6-1') && q.corner === 'far').dir *= -1; });
+median('a one-way sign for one lane before two', 'must', '2B.03', (t) => { first(t, (q) => q.code === 'R6-1 48').w = 36 * 0.0254; });
+median('a left turn that is not allowed and does not say so', 'must', '2B.26', (t) => without(t, (q) => q.code.startsWith('R3-2') && !q.code.startsWith('R3-27') && q.node.opening === 'left_in'));
+median('a way straight on that is not there', 'must', '2B.26', (t) => without(t, (q) => q.code.startsWith('R3-27')));
+median('a Keep Right sign 60 ft back', 'must', '2B.39', (t) => { const q = first(t, (k) => k.code === 'R4-7'); q.s += (q.nose.end === 0 ? 1 : -1) * 18; });
+median('a narrow Keep Right sign on a wide median', 'must', '2B.39', (t) => { first(t, (q) => q.code === 'R4-7c').median = 3.8; });
+median('a Keep Right sign that looks away', 'must', '2B.39', (t) => { const q = first(t, (k) => k.code === 'R4-7'); q.f = q.f.map((v) => -v); });
+median('a marker 8 in wide', 'must', '2C.70', (t) => { first(t, (q) => q.code === 'OM3-L').w = 0.2; });
+median('a marker 2 ft up', 'should', '2C.70', (t) => { first(t, (q) => q.code === 'OM3-L').up = 1.07; });
+
+// A track that only signs guard, a street through a wash and a signal between two corners.
+const guarded = () => {
+	const net = buildNetwork({ ...SW.makePlan(SW.seed), bikes: SW.bikes, pack: SW.pack }), taken = [], [one, two] = ['Berth One', 'Drayage Road'].map((name) => net.edges.find((e) => e.name === name));
+	const crossings = [one, two].map((e) => { const s = e.len * 0.6; return (e.rail = { e, s, p: e.path.at(s), passive: true }); }), dip = net.edges.find((e) => e.name === 'Yucca Flat Drive');
+	const waters = [{ how: 'dip', e: dip, s: dip.len * 0.4, w: { name: 'Test Wash', top: 32, half: 12 } }];
+	return { net, crossings, waters, signs: signs.plan({ net, crossings, waters, roadY: () => 0, isBridge: () => false, KERB: 0.15, taken: (p, r) => taken.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < r), keep: (p) => taken.push(p) }) };
+};
+const track = (what, level, rule, change) => { const t = guarded(); change(t); expect(what, signs.check(t).filter((f) => /^(8|2B.03|2C.34|3B.19|4D)/.test(f.rule)), level, rule); };
+expect('a good crossing without lights', signs.check(guarded()).filter((f) => f.level === 'must' || /^(8B|2C.34|4D|3B.19)/.test(f.rule)));
+track('an approach without its crossbuck', 'must', '8B.03', (t) => without(t, (q) => q.code === 'R15-1'));
+track('a crossbuck without YIELD', 'must', '8B.04', (t) => without(t, (q) => q.code === 'R1-2'));
+track('YIELD on a post of its own, away from the crossbuck', 'must', '8B.04', (t) => { const q = first(t, (k) => k.code === 'R1-2'); q.p = [q.p[0] + 9, q.p[1]]; });
+track('a crossbuck on the left', 'must', '8B.04', (t) => { first(t, (q) => q.code === 'R15-1').side *= -1; });
+track('YIELD for one lane before two', 'must', '2B.03', (t) => { first(t, (q) => q.code === 'R1-2 36').w = 30 * 0.0254; });
+track('a crossing without lights and without a warning', 'must', '8B.06', (t) => { t.crossings[0].signs = []; });
+track('a wash that nothing warns of', 'should', '2C.34', (t) => without(t, (q) => q.code === 'W8-18'));
+track('a yield line of small triangles', 'should', '3B.19', (t) => { t.line = { ...signs.LINE, yield: { base: 0.2, gap: 0.2 } }; });
+track('a crosswalk signal 200 ft from another', 'should', '4D.01', (t) => { const a = t.net.nodes.find((k) => k.crossing), b = t.net.nodes.find((k) => k.ctl === 'signal' && k !== a); a.p = [b.p[0] + 60, b.p[1]]; });
+
 console.log(`mutcd ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

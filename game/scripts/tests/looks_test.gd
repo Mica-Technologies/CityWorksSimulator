@@ -8,8 +8,8 @@ extends Node
 ## What the vehicles measured before they got their present bodies, and the most triangles they may have.
 const SIZES := {
 	"sedan": [Vector3(2.13, 1.49, 4.78), 6000], "suv": [Vector3(2.17, 1.77, 4.73), 6000], "pickup": [Vector3(2.23, 1.88, 5.63), 6000], "van": [Vector3(2.25, 2.16, 5.63), 6000],
-	"service": [Vector3(2.30, 2.74, 6.12), 6000], "police": [Vector3(2.13, 1.59, 4.88), 6000],
-	"bucket": [Vector3(2.42, 3.30, 8.10), 15000], "crew": [Vector3(2.32, 2.18, 6.36), 11000], "bus": [Vector3(2.76, 3.02, 11.83), 12000], "truck": [Vector3(2.44, 3.35, 8.43), 10000], "ambulance": [Vector3(2.45, 3.08, 7.35), 12000]}
+	"service": [Vector3(2.30, 2.74, 6.12), 6000], "police": [Vector3(2.23, 2.26, 5.10), 13000],
+	"bucket": [Vector3(2.42, 3.30, 8.10), 15000], "crew": [Vector3(2.32, 2.18, 6.36), 11000], "parking": [Vector3(1.99, 1.70, 4.16), 11000], "bus": [Vector3(2.76, 3.02, 11.83), 12000], "truck": [Vector3(2.44, 3.35, 8.43), 10000], "ambulance": [Vector3(2.47, 3.08, 7.50), 14000]}
 
 var fails := 0
 var checks := 0
@@ -30,6 +30,7 @@ func _ready() -> void:
 		Mats.setup()
 		_vehicles()
 		_fleet()
+		_duty_cab()
 		_lights()
 		_limb()
 		await _walls()
@@ -127,7 +128,7 @@ func sound(name_: String, m: Mesh, both := false) -> int:
 ## The city's own trucks: every way they can look, what is drawn by itself, and somebody else's without the lettering.
 func _fleet() -> void:
 	for kind: String in Fleet.KINDS:
-		for say: String in ["", ":up", ":bare", ":left", ":right", ":plain", ":up,bare,left,right"]:
+		for say: String in ["", ":plain", ":lit"] if kind == "parking" else ["", ":up", ":bare", ":left", ":right", ":plain", ":up,bare,left,right"]:
 			var before := Time.get_ticks_usec()
 			var m := Vehicles.mesh(kind + say)
 			var ms := (Time.get_ticks_usec() - before) / 1000.0
@@ -147,7 +148,9 @@ func _fleet() -> void:
 			check(few < 1000, "%s%s: %d triangles far off" % [kind, say, few])
 	for i in Fleet.PIECES:
 		sound("boom %d" % i, Fleet.boom(i))
-	check(Fleet.tidy("bucket:right,up,nonsense,up") == "bucket:up,right", "what is not known of a truck is left out")
+	check(Fleet.tidy("bucket:right,up,nonsense,up") == "bucket:up,right" and Vehicles.mesh("parking:lit") == Vehicles.mesh("parking"), "what is not known of a truck is left out")
+	check(Fleet.flashes("bucket:up") and Fleet.flashes("crew:bare,left") and Fleet.flashes("parking:lit") and not Fleet.flashes("bucket:left,plain") and not Fleet.flashes("police"), "whose lamps flash")
+	_parking()
 	# The arms are as long as they have to be, and the knuckle lies between them.
 	for d: float in [1.5, 4.0, 8.0, 12.0, 14.0]:
 		var hand := Fleet.FOOT + Vector3(0, 0.6, -0.8).normalized() * d
@@ -156,7 +159,36 @@ func _fleet() -> void:
 		check(absf(k.distance_to(Fleet.FOOT) - l.x) < 0.02 and absf(k.distance_to(hand) - l.y) < 0.02, "at %.1f m the arms meet: %.2f and %.2f for %s" % [d, k.distance_to(Fleet.FOOT), k.distance_to(hand), l])
 
 
+## Parking enforcement's car: its lamps, what others are told of them, and what is behind its hatch.
+func _parking() -> void:
+	var v := ParkingCar.make()
+	add_child(v)
+	var u := Usable.make(v.tray, ParkingCar.PLACES.boot[0], ParkingCar.PLACES.boot[1], "Wheel boot", func() -> void: pass, "Take one")
+	v.set_open(false)
+	check(v.shown() == "parking" and not v.tray.visible and u.collision_layer == 0, "it stands closed and dark")
+	v.bins[0].act.call()
+	check(v.tray.visible and u.collision_layer == Usable.LAYER, "the hatch goes up, and what is behind it is within reach")
+	v.bins[0].act.call()
+	check(not v.open_ and u.collision_layer == 0, "and comes down again")
+	v._cab_doors[0].second.call()
+	check(v.shown() == "parking:lit" and Fleet.flashes(v.shown()) and v._strobes.visible, "its amber lamps flash, and others are told")
+	GameState.reduce_flashing = true
+	v._process(0.0)
+	check(Fleet.strobe().get_shader_parameter("calm") == true, "with less flashing they glow")
+	GameState.reduce_flashing = false
+	v._process(0.0)
+	check(Fleet.strobe().get_shader_parameter("calm") == false, "and flash again")
+	v.switch_lights()
+	check(v.shown() == "parking" and not v._strobes.visible and Fleet.tidy("parking:up,left") == "parking", "dark again")
+	check(Fueling.sort_of(v, "signal") == "parking" and not v.can_reach(Vector3.ZERO), "it has a tank of its own, and no bucket")
+	GameState.truck = null
+	v.free()
+
+
 func _vehicles() -> void:
+	for kind: String in Vehicles.LENGTH:
+		var few := sound(kind + " far off", Vehicles.plain(kind), true)
+		check(few < 1000, "%s: %d triangles far off" % [kind, few])
 	for kind: String in SIZES:
 		var m := Vehicles.mesh(kind)
 		var n := sound(kind, m)
@@ -323,3 +355,23 @@ func _city() -> void:
 		check(close._on.is_empty(), "nothing is left in detail far away")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## The medium-duty cab that several of the city's trucks can stand on: its size, its cost, and that a road truck takes it.
+func _duty_cab() -> void:
+	var c := DutyCab.cab()
+	var n := func(m: Mesh) -> int: return m.get_faces().size() / 3
+	var all := c[0].get_aabb().merge(c[1].get_aabb())
+	check(c.size() == 3 and n.call(c[0]) > 500 and n.call(c[1]) > 10 and n.call(c[2]) > 50, "duty cab: a skin, its glass and a room inside")
+	check(absf(all.position.z - DutyCab.NOSE) < 0.25 and all.end.y > DutyCab.ROOF - 0.05 and all.end.y < DutyCab.ROOF + 0.6 and all.size.x > 2.0 and all.size.x < 3.1, "duty cab: a real size: %s" % all)
+	check(n.call(c[0]) + n.call(c[1]) + n.call(c[2]) < 30000, "duty cab: %d triangles near by" % (n.call(c[0]) + n.call(c[1]) + n.call(c[2])))
+	check(DutyCab.cab()[0] == c[0], "duty cab: made once for all trucks")
+	check(DutyCab.lamps().size() >= 3, "duty cab: lamps by their kind: %s" % [DutyCab.lamps().keys()])
+	var s := Solid.new()
+	DutyCab.far(s, 3.4)
+	var far: Mesh = s.mesh()
+	check(n.call(far) < 1000, "duty cab: %d triangles far away" % n.call(far))
+	var f := Solid.new()
+	DutyCab.frame(f, 3.4, 2.75)
+	check(n.call(f.mesh()) > 50, "duty cab: a frame to put a body on")
+	print("  duty cab: %d triangles near, %d far, %s" % [n.call(c[0]) + n.call(c[1]) + n.call(c[2]), n.call(far), all.size])

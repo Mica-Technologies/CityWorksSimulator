@@ -364,7 +364,8 @@ func _worked(what: String) -> void:
 		for m in mates:
 			m.visible = false
 		if not active.is_empty() and not info().has("rolled"):
-			info().rolled = minutes
+			# A run that comes in while they are out somewhere does not start from the station.
+			info().rolled = minutes if info().get("at_home", false) else 0.0
 	elif what == "off":
 		_crew_out()
 
@@ -699,6 +700,7 @@ func _set_the_scene() -> void:
 	truck._asked.clear()
 	truck.pump = EnginePump.new()
 	active.info.merge({"searched": {}, "tic": {}, "people": [], "t": 0.0})
+	active.info.at_home = base() != null and base().gap(game.player.global_position) < 40.0
 	active.info.lead = 60.0 if active.has("place") and active.place.ready else 150.0
 	_announce()
 
@@ -712,6 +714,57 @@ func _announce() -> void:
 	game.air.desk.say({"talkgroup": "Fire", "unit": "Engine %d" % UNIT, "kind": kind, "place": where, "reply": true, "priority": Dispatcher.URGENT, "alert": true})
 
 
+# ---------------------------------------------------------------- a run that is half done when the game is closed
+
+func built() -> bool:
+	return set_up()
+
+
+## A fire goes on by itself, and so does the water of a broken pipe: once they have begun, such a run starts over.
+func _keeps() -> bool:
+	match active.kind:
+		"room_fire", "pipe": return not info().get("planted", false)
+		"car_fire": return not info().has("told")
+	return true
+
+
+## The hose is back on the engine, and the hydrant is shut.
+func pack_job() -> Dictionary:
+	if not _keeps():
+		return {}
+	var d := _as_it_stands()
+	for k: String in ["hyd", "fan", "fan_t", "fdc", "dry"]:
+		d.job.info.erase(k)
+	d.merge({"heard": heard, "coat": coat, "air": pack.psi, "worn": pack.worn, "tank": truck.pump.tank, "people": info().get("people", []).map(func(w: Dictionary) -> String: return w.state)})
+	return d
+
+
+func unpack_job(d: Dictionary) -> bool:
+	var i := info()
+	if d.job.info.has("told"):
+		i.scene = true
+		_scene(true)
+	super(d)
+	heard = d.heard
+	coat = d.coat
+	pack.psi = d.air
+	pack.worn = d.worn
+	truck.pump.tank = d.tank
+	var l: Array = i.get("people", [])
+	for k in mini(l.size(), d.people.size()):
+		l[k].state = d.people[k]
+	for q: int in i.get("tapes", {}):
+		_post(q, i.tapes[q])
+	if i.get("scene", false) and truck.driver == null:
+		_crew_out()
+	return true
+
+
+## Nothing of it is known before the building stands.
+func unpack_far(_d: Dictionary) -> bool:
+	return true
+
+
 ## The building stands: what is wrong with it begins.
 func _plant() -> void:
 	var p := place()
@@ -721,6 +774,7 @@ func _plant() -> void:
 		return
 	fw.held = true
 	i.planted = true
+	same_dice("plant")
 	fw._bind()
 	_last_reset = func(text: String) -> void:
 		if text.begins_with("RESET") and not active.is_empty():
@@ -757,7 +811,7 @@ func _light(p: Premises.Place) -> void:
 	# Somebody may have shut the sprinklers, or a life safety technician may have left them so.
 	var valves := FireFaults.of_kind(p, ["valve"])
 	i.left_shut = valves.any(func(d: Device) -> bool: return not d.valve_open)
-	i.impaired = i.left_shut or practice or _rng.randf() < 0.6
+	i.impaired = (i.left_shut or practice or _rng.randf() < 0.6) and not valves.is_empty()
 	if i.impaired and not i.left_shut:
 		valves[0].interact(null)
 	# A door between it and the way in, jammed by the heat.
@@ -918,14 +972,15 @@ func _overcome() -> void:
 
 # ---------------------------------------------------------------- hydrants and the sprinkler connection
 
-func _scene() -> void:
+func _scene(again := false) -> void:
 	var i := info()
 	if i.has("told"):
 		return
 	i.told = true
 	i.scene_at = i.t
-	deed("scene")
-	GameState.toast.emit("Engine %d is on the scene." % UNIT, "good")
+	if not again:
+		deed("scene")
+		GameState.toast.emit("Engine %d is on the scene." % UNIT, "good")
 	var l := range(net().hydrants.size())
 	var at := truck.global_position
 	l = l.filter(func(h: int) -> bool: return net().hydrant_at(h).distance_to(at) < 230.0)
@@ -938,7 +993,7 @@ func _scene() -> void:
 	for k in l.size():
 		var h: int = l[k]
 		_hydrants["hyd%d" % k] = h
-		_use("hyd%d" % k, net().hydrant_at(h) + Vector3(0, 0.55, 0), Vector3(0.6, 1.1, 0.6), "Fire hydrant", _couple.bind(h), _hyd_says.bind(h), _wrench.bind(h), func() -> String: return "" if info().get("hyd", -1) != h else ("Shut it" if net().hyd_open.has(h) else "Open it all the way"), 2.0)
+		_use("hyd%d" % k, net().hydrant_at(h) + Vector3(0, 0.55, 0), Vector3(0.6, 1.1, 0.6), "Fire hydrant", _couple.bind(h), _hyd_says.bind(h), _wrench.bind(h), _wrench_says.bind(h), 2.0)
 	if active.kind == "car_fire":
 		_burn_car()
 	elif active.kind == "wires":
@@ -969,8 +1024,42 @@ func _couple(h: int) -> void:
 	_noise(net().hydrant_at(h), "clunk")
 
 
+func _wrench_says(h: int) -> String:
+	if info().get("hyd", -1) != h:
+		return "" if _known(h) or info().has("hyd") else "Flush it"
+	return "Shut it" if net().hyd_open.has(h) else "Open it all the way"
+
+
+## Whether it has shown yet if there is water in it.
+func _known(h: int) -> bool:
+	return info().get("flushed", {}).has(h) or info().get("dry", {}).has(h)
+
+
+## A moment of water before the line goes on: it clears out grit, and shows a dead hydrant while there is nothing to undo.
+func _flush(h: int) -> void:
+	var was := net().hyd_open.has(h)
+	net().hyd_open[h] = 1.0
+	var gives := net().flow(h) > 5.0
+	if not was:
+		net().hyd_open.erase(h)
+	if gives:
+		info().get_or_add("flushed", {})[h] = true
+		_noise(net().hydrant_at(h), "clunk")
+		GameState.toast.emit("Water, and it runs clear. Shut again, ready for the line.", "good")
+	else:
+		_is_dead(h)
+		GameState.toast.emit("Nothing comes. This hydrant is dead. Go to the next one.", "warn")
+
+
+func _is_dead(h: int) -> void:
+	info().get_or_add("dry", {})[h] = true
+	deed("dead_hydrant")
+
+
 func _wrench(h: int) -> void:
 	if info().get("hyd", -1) != h:
+		if _wrench_says(h) != "":
+			_flush(h)
 		return
 	if net().hyd_open.has(h):
 		net().hyd_open.erase(h)
@@ -985,8 +1074,7 @@ func _open(h: int) -> void:
 	_feed_pump()
 	if truck.pump.main_gpm <= 5.0:
 		net().hyd_open.erase(h)
-		info().get_or_add("dry", {})[h] = true
-		deed("dead_hydrant")
+		_is_dead(h)
 		GameState.toast.emit("Nothing comes. This hydrant is dead. Take the line to the next one.", "warn")
 	else:
 		deed("hydrant", h)
@@ -1307,13 +1395,21 @@ func _tape(q: int, at: Vector3) -> void:
 	if not i.get("tape", false) or i.get_or_add("tapes", {}).has(q):
 		return
 	i.tapes[q] = at
+	_post(q, at)
+	if i.tapes.size() == 3:
+		deed("taped")
+
+
+## One of the posts, and the tape round all three when it is the last.
+func _post(q: int, at: Vector3) -> void:
+	var i := info()
 	var k := Solid.new()
 	k.rod(Vector3.ZERO, Vector3(0, 1.1, 0), 0.02, "yellow", 8)
 	k.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.16, 0.0), Vector2(0.14, 0.05), Vector2(0.0, 0.06)], "black", 16)
 	var n := Node3D.new()
 	k.node(n, 0.1)
 	_stand("post%d" % q, n, at)
-	if i.tapes.size() == 3:
+	if i.tapes.size() == 3 and not things.has("tape"):
 		var s := Solid.new()
 		for a in 3:
 			var from: Vector3 = i.tapes[a] - i.wire + Vector3(0, 1.0, 0)
@@ -1329,7 +1425,6 @@ func _tape(q: int, at: Vector3) -> void:
 		var m := Node3D.new()
 		s.node(m, 0.0)
 		_stand("tape", m, i.wire)
-		deed("taped")
 
 
 func call_power() -> void:
@@ -1513,7 +1608,12 @@ func _rules(delta: float, spraying: bool) -> void:
 		var m := mates[0]
 		_alone_t = _alone_t + delta if not m.visible or m.global_position.distance_to(p.global_position) > 9.0 else 0.0
 		if _alone_t > 12.0:
-			blame(15, "Worked alone inside")
+			if m.visible and m.order == "follow":
+				# Told to come along and held up on the way: that is nobody's fault, and they find another way round.
+				m.catch_up()
+				_alone_t = 0.0
+			else:
+				blame(15, "Worked alone inside")
 	if s.burning() and ri == int(i.get("room", -1)) and not i.has("water_at") and not (_out("attack") and lines.attack.nozzle_held and lines.attack.charged()):
 		blame(8, "Went into the burning room without water")
 	if heat > 190.0 and not p.low:
@@ -1640,7 +1740,8 @@ func wrongs() -> Array:
 	var i := info()
 	var l := []
 	if active.kind in ["room_fire", "car_fire"]:
-		if did("hydrant") == 0 and active.kind == "room_fire":
+		# Not where the sprinklers had it out before the line was in, nor where there is no hydrant to go to.
+		if did("hydrant") == 0 and active.kind == "room_fire" and i.has("water_at") and _good_hydrant() >= 0:
 			l.append([6, "Fought it on tank water alone"])
 		if i.has("water_at") and i.has("scene_at") and float(i.water_at) - float(i.scene_at) > 360.0:
 			l.append([5, "It took %d minutes to get water on the fire" % int((float(i.water_at) - float(i.scene_at)) / 60.0)])

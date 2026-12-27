@@ -13,7 +13,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm"], "zone": ["onelane"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "wires", "medical"], "zone": ["onelane"],
 }
 
 var t: Node
@@ -193,7 +193,7 @@ func _play(id: String, k: String) -> void:
 
 ## The marks without those that go by what others happened to do: how much fell out of a cart, and how long the drivers of
 ## that day waited. The streets fill anew when a career is opened, so those are never twice the same.
-const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited", "Stepped into a lane", "without the vest"]
+const LUCK := ["left lying in the street", "Drivers waited", "Drivers lost", "Somebody waited", "Stepped into a lane", "Stepped out in front", "without the vest"]
 ## And a bus is out in it the whole way: what it meets there is never the same twice.
 const BUS_LUCK := ["Hit something", "Braked hard", "Ran the wheels over", "A rough ride", " late at ", "Took "]
 
