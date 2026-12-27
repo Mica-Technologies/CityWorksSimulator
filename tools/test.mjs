@@ -134,6 +134,8 @@ for (let p = 0; p < 6; p++) jobs.push(['jobs-' + p, ['res://scenes/job_test.tscn
 for (let p = 0; p < 6; p++) jobs.push(['walk-signal-' + p, ['--fixed-fps', '30', '--', `--auto=walk_${p}`]]);
 jobs.push(['walk-signal-bike', ['--fixed-fps', '30', '--', '--auto=walk_bike']]);
 jobs.push(['walk-signal-left', ['--fixed-fps', '30', '--', '--auto=walk_left']]);
+// The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.
+for (const [n, p] of [['small', 'paving'], ['overlay', 'paving_b'], ['mill', 'paving_c']]) jobs.push(['walk-paving-' + n, ['--fixed-fps', '30', '--', `--auto=${p}`]]);
 // And every point of a cabinet that the meter has to get at.
 jobs.push(['signal-points', ['--fixed-fps', '30', '--', '--auto=probes']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);

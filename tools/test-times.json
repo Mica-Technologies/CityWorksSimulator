@@ -139,6 +139,9 @@
 	"tow-stuck": 27,
 	"trash": 157,
 	"utilities": 110,
+	"walk-paving-mill": 40,
+	"walk-paving-overlay": 40,
+	"walk-paving-small": 40,
 	"walk-signal-0": 57,
 	"walk-signal-1": 44,
 	"walk-signal-2": 53,
@@ -146,6 +149,7 @@
 	"walk-signal-4": 46,
 	"walk-signal-5": 37,
 	"walk-signal-bike": 23,
+	"walk-signal-left": 25,
 	"world": 167,
 	"yards": 53,
 	"zone": 52
