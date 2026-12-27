@@ -3,20 +3,27 @@ extends Node
 ## The city's own tow truck. When a crash has happened and the police are there, one drives up some time later, takes
 ## the wrecks away one at a time and leaves, and the lanes open again. `request_tow` sends it at once, also
 ## to a crash that an officer has in hand; what the player clears with a tow truck of their own is left to them.
+##
+## Any trade can have a single car towed with `request_car`. A player who drives a tow truck gets it on their job list;
+## when nobody takes it, or nobody drives one, this truck comes.
 
 const LATE := [60.0, 120.0]          # seconds after the police have come
 const EACH := 25.0                   # and to load one car
 const EACH_ASKED := 15.0             # while somebody who sent for it stands and waits
+const ANSWER := 100.0                # how long a player with a tow truck has to take a call before this one goes
 const PATIENCE := 480.0              # after that the wrecks go the way they used to
 
 var game: Game
 var _runs := {}                      # crash -> {t, truck, tries, work, cargo, done}
 var _rng := RandomNumberGenerator.new()
+var calls := {}                      # number -> a car this player has sent for, see request_car
+var _nr := 0
 
 
 func setup(g: Game) -> void:
 	game = g
 	_rng.randomize()
+	_nr = _rng.randi() % 1000000 * 1000      # what a player still has from another evening is not taken for one of these
 	g.crashes.towing = busy
 
 
@@ -35,6 +42,139 @@ func request_tow(at: Vector3) -> bool:
 	r.t = minf(r.t, 4.0)
 	r.asked = true
 	return true
+
+
+# ---------------------------------------------------------------- a car for another trade
+
+## Has one car taken away. `at` is its middle on the ground and `way` where its nose points. `what` may hold
+##   kind    "sedan", "suv", "pickup" or "van"
+##   paint   its Color
+##   plate   as it reads on the car
+##   why     a few words for the job page and the impound lot: "Blocking the street sweeper"
+##   gone    a Callable, called once: the car is on a hook now, take yours off the street
+## Returns the call. Its `state` is "called", "coming" (somebody is on the way), "hooked" (your car is gone from the
+## street) or "done" (it has been taken away). A call can be asked for again after a save: it is not kept.
+func request_car(at: Vector3, way: Vector3, what := {}) -> Dictionary:
+	_nr += 1
+	var c := {"nr": _nr, "at": at, "way": (way * Vector3(1, 0, 1)).normalized(), "kind": what.get("kind", "sedan"), "paint": what.get("paint", Color(0.7, 0.71, 0.73)), "plate": str(what.get("plate", "")).left(12), "why": str(what.get("why", "Parked where it can't stay")).left(60), "gone": what.get("gone", Callable()), "state": "called", "to": 0, "t": 0.0}
+	if not Casualty.SORTS.has(c.kind):
+		c.kind = "sedan"
+	calls[c.nr] = c
+	c.to = Party.first("tow", true) if Party.ready_() else 0
+	if c.to in [0, Party.me()]:
+		c.to = 0
+		_send_ours(c)
+	else:
+		Party._tell(c.to, "tow", ["call", c.nr, _told(c)])
+	return c
+
+
+## Calls it off, as long as nobody has the car on a hook.
+func cancel_car(c: Dictionary) -> void:
+	if c.state in ["hooked", "done"]:
+		return
+	calls.erase(c.nr)
+	c.state = "off"
+	if c.to:
+		Party._tell(c.to, "tow", ["off", c.nr])
+	for r: Dictionary in _runs.values():
+		if r.get("car", {}).get("nr", 0) == c.nr and r.from == 0:
+			_leave(r)
+
+
+static func _told(c: Dictionary) -> Dictionary:
+	return {"at": c.at, "way": c.way, "kind": c.kind, "paint": c.paint, "plate": c.plate, "why": c.why}
+
+
+## The truck that comes by itself: from here, or from the player who runs the streets where I am.
+func _send_ours(c: Dictionary) -> void:
+	if Party.ready_() and Party.led and Party.led != Party.me():
+		c.to = Party.led
+		Party._tell(c.to, "tow", ["truck", c.nr, _told(c)])
+		return
+	c.to = 0
+	_run_for(_told(c).merged({"nr": c.nr}), 0)
+
+
+func _run_for(car: Dictionary, from: int) -> void:
+	_runs["%d car %d" % [from, car.nr]] = {"event": {}, "car": car, "from": from, "t": _rng.randf_range(12.0, 25.0), "truck": null, "tries": 0, "work": 0.0, "cargo": [], "done": false, "asked": true, "lamp": null, "after": 0.0}
+
+
+## How a call is getting on, from whoever has it.
+func news(nr: int, state: String) -> void:
+	if not calls.has(nr):
+		return
+	var c: Dictionary = calls[nr]
+	match state:
+		"coming":
+			if c.state == "called":
+				c.state = state
+		"no":
+			# They gave it back. What has already been hooked up is taken care of, and nothing of it is left here.
+			if c.state == "hooked":
+				news(nr, "done")
+			else:
+				c.state = "called"
+				_send_ours(c)
+		"hooked", "done":
+			if c.state != "hooked" and (c.gone as Callable).is_valid():
+				(c.gone as Callable).call()
+			c.state = state
+			if state == "done":
+				calls.erase(nr)
+
+
+func _say(from: int, nr: int, state: String) -> void:
+	if from == 0:
+		news(nr, state)
+	else:
+		Party._tell(from, "tow", ["say", nr, state])
+
+
+## What other players say about cars to be towed.
+func heard(from: int, d: Array) -> void:
+	match str(d[0]):
+		"call":
+			if game.trade != "tow" or game.tow.practice:
+				_say(from, d[1], "no")
+			else:
+				game.tow.called(d[2], [from, d[1]])
+		"off":
+			if game.tow.mine():
+				game.tow.called_off([from, d[1]])
+			var r: Dictionary = _runs.get("%d car %d" % [from, d[1]], {})
+			if not r.is_empty() and not r.done:
+				_leave(r)
+		"truck":
+			if game.main.traffic.led:
+				_say(from, d[1], "done")          # nobody here runs those streets any more: do not keep them waiting
+			elif not _runs.has("%d car %d" % [from, d[1]]) and _runs.size() < 12:
+				_run_for((d[2] as Dictionary).merged({"nr": d[1]}), from)
+		"say":
+			if calls.has(d[1]):
+				news(d[1], d[2])
+
+
+## A player who does not answer, or who has gone, does not keep anybody waiting.
+func _wait(delta: float) -> void:
+	for c: Dictionary in calls.values():
+		if c.to == 0:
+			continue
+		var here: bool = Party.ready_() and Party.who.has(c.to)
+		c.t += delta
+		if not here:
+			news(c.nr, "no")
+		elif c.state == "called" and c.t > ANSWER:
+			Party._tell(c.to, "tow", ["off", c.nr])
+			c.t = 0.0
+			_send_ours(c)
+
+
+# ---------------------------------------------------------------- the runs
+
+## Where the truck is wanted.
+func _mid(r: Dictionary) -> Vector3:
+	return r.car.at if r.has("car") else game.crashes.middle(r.event)
 
 
 ## Whether the wrecks of a crash will be fetched, so that nobody else clears them.
@@ -60,7 +200,10 @@ func _run(e: Dictionary) -> Dictionary:
 
 
 func _process(delta: float) -> void:
-	if game == null or not game.started or game.main.traffic.led:
+	if game == null or not game.started:
+		return
+	_wait(delta)
+	if game.main.traffic.led:
 		return
 	for e in game.crashes.events:
 		if not e.kept and e.settled and (e.came > 0.0 or _runs.has(e.nr)) and not e.wrecks.is_empty():
@@ -80,7 +223,7 @@ func _go(r: Dictionary, delta: float) -> void:
 		r.truck = null
 		if not r.done:
 			r.t = 20.0
-	if e not in game.crashes.events and not r.done:
+	if not r.has("car") and e not in game.crashes.events and not r.done:
 		_leave(r)
 		return
 	if r.truck == null:
@@ -90,17 +233,21 @@ func _go(r: Dictionary, delta: float) -> void:
 		if r.t <= 0.0:
 			r.tries += 1
 			r.t = 6.0
-			r.truck = _send(game.crashes.middle(e))
+			r.truck = _send(_mid(r))
+			if r.truck and r.has("car"):
+				_say(r.from, r.car.nr, "coming")
 			if r.truck == null and r.tries > 12:
 				r.done = true
+				if r.has("car"):
+					_say(r.from, r.car.nr, "done")   # no street leads there: it is gone the way cars used to go
 		return
 	_follow(r, delta)
 	if r.done:
 		return
 	var c: Traffic.Car = r.truck
 	# Nobody hooks up a car while the medics are still at it.
-	var kept: bool = game.crashes.kept.is_valid() and game.crashes.kept.call(e)
-	if not kept and c.stopped > 2.0 and c.pos.distance_to(game.crashes.middle(e)) < (60.0 if c.stopped < 15.0 else 160.0):
+	var kept: bool = not r.has("car") and game.crashes.kept.is_valid() and game.crashes.kept.call(e)
+	if not kept and c.stopped > 2.0 and c.pos.distance_to(_mid(r)) < (60.0 if c.stopped < 15.0 else 160.0):
 		c.trouble = 1.0
 		r.work += delta
 		if r.work > (EACH_ASKED if r.asked else EACH):
@@ -110,6 +257,22 @@ func _go(r: Dictionary, delta: float) -> void:
 
 ## Takes the nearest wreck. The first rides on the bed, the next behind on the wheel-lift.
 func _load(r: Dictionary) -> void:
+	if r.has("car"):
+		var one := MultiMesh.new()
+		one.transform_format = MultiMesh.TRANSFORM_3D
+		one.use_colors = true
+		one.use_custom_data = true
+		one.mesh = Vehicles.mesh(r.car.kind)
+		one.instance_count = 1
+		one.set_instance_color(0, r.car.paint)
+		one.set_instance_transform(0, Transform3D.IDENTITY)
+		var mi := MultiMeshInstance3D.new()
+		mi.multimesh = one
+		add_child(mi)
+		r.cargo.append([mi, float(Vehicles.LENGTH[r.car.kind])])
+		_leave(r)
+		_say(r.from, r.car.nr, "done")
+		return
 	var e: Dictionary = r.event
 	var best: Wreck = null
 	for w: Wreck in e.wrecks:

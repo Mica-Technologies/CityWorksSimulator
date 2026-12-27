@@ -10,7 +10,8 @@ const LAYER := 1 << 13               # its own, so that the lights on the roof d
 ## its height. `wall`: how far behind the eyes the cab ends, 0 for a car with a back seat. `mirror`: [x, y, z] of the
 ## tall mirrors on arms, for those that have them.
 const KINDS := {
-	"bucket": {"shape": "truck_cab", "at": -2.35, "eye": Vector3(-0.48, 1.76, -1.72), "floor": 0.90, "wall": 0.74, "mirror": [1.02, 1.66, -2.46]},
+	"bucket": {"shape": "fleet_cab", "at": -2.3, "eye": Vector3(-0.47, 1.74, -1.45), "floor": 0.90, "wall": 0.60, "mirror": [1.0, 1.68, -2.02]},
+	"crew": {"shape": "crew", "at": 0.0, "eye": Vector3(-0.45, 1.58, -0.62), "floor": 0.72, "wall": 0.0},
 	"ambulance": {"shape": "truck_cab", "at": -2.15, "eye": Vector3(-0.48, 1.76, -1.52), "floor": 0.90, "wall": 0.74, "mirror": [1.02, 1.66, -2.26]},
 	"service": {"shape": "service", "at": 0.0, "eye": Vector3(-0.46, 1.76, -1.06), "floor": 0.80, "wall": 0.62},
 	"police": {"shape": "suv", "at": 0.0, "eye": Vector3(-0.38, 1.40, -0.08), "floor": 0.67, "wall": 0.0},
@@ -142,7 +143,7 @@ static func _build(q: Dictionary) -> Dictionary:
 		TrashModels._seat(s, e.x * m, e.y - 0.72, e.z + 0.07)
 	s.span(Vector3(-0.13, fl, e.z - 0.45), Vector3(0.13, e.y - 0.66, e.z + 0.32), "trim", 0.03)
 	if walled:
-		_wall(s, Vehicles._ring_at(rings, zs, zb - 0.02), zb - 0.02, fl, q.shape == "truck_cab")
+		_wall(s, Vehicles._ring_at(rings, zs, zb - 0.02), zb - 0.02, fl, q.shape in ["truck_cab", "fleet_cab"])
 	else:
 		# The back seat, and the shelf from it to the back glass.
 		var y := e.y - 0.66

@@ -67,6 +67,13 @@ func call_() -> void:
 	await at(17.1, 27.05)
 	await t.act(t.find(day._rack, "Truck keys"), "the key board")
 	ok(day.signed and day.no_keys() == "", "the keys are in the pocket")
+	# The other one of the two trucks, and back again.
+	var board: Usable = t.find(day._rack, "Hook for Truck 1")
+	board.second.call()
+	ok(game.truck.kind == "crew" and day.truck_in() and "bucket" in Usable.say(board.second_hint), "the pickup stands in the bay")
+	await pic("pickup")
+	board.second.call()
+	ok(game.truck.kind == "bucket" and day.signed, "and the bucket truck again")
 	await pic("keys")
 	await _out()
 	await _home()
