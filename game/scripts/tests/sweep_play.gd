@@ -437,6 +437,8 @@ func job(k: String) -> void:
 		last = key
 		if same > 30:
 			t.ok(false, "%s: stuck at %s: %s (%s, %s)" % [k, st.id, st.do, c.card_line(c.active), c.checks()])
+			if c.storm.on():
+				print("    the truck is at %s, wanted at %s, for %s; the job is at %s" % [c.truck.global_position.round(), c.storm.stand(), c.storm.focus().round(), c.active.at])
 			await pic("sw_stuck_%s" % k)
 			break
 		await obey(st)
@@ -957,6 +959,26 @@ func sweep_places() -> void:
 			c.give_up()
 			t.ok(game.main.traffic.closed.is_empty(), "%s %d: nothing is left of it" % [k, n])
 	print("  %d signs ahead of a closure too far from it to walk to" % far)
+	# Drains that are blocks apart: the street of the last one isn't there yet when the first is looked at.
+	for k: String in ["drains", "inlets"]:
+		var j := {}
+		var most := 0.0
+		for n in 40:
+			var q := c.make(k)
+			var l: Array = q.get("drains", [])
+			if l.size() > 1 and l[0].at.distance_to(l[-1].at) > most:
+				j = q
+				most = l[0].at.distance_to(l[-1].at)
+		c.take(j)
+		for i in c.active.drains.size():
+			await c.go_to(c.active)
+			var by: float = c.truck.global_position.distance_to(c.storm.focus())
+			t.ok(c.storm.at_drain() == i and c.storm.build() and c.storm._n.has("drain%d" % i) and by < StormWork.REACH, "%s over %.0f m: the truck gets to drain %d, and it is there" % [k, most, i + 1])
+			var d: Dictionary = c.active.info.drains[i]
+			d.merge({"rake": 0, "look": 0, "muck": 0, "pile": 0, "pipe": 0, "low": d.deep}, true)
+		c.storm.again()
+		t.ok(c.storm.build(), "%s: taken up again with all of them done" % k)
+		c.give_up()
 
 
 ## A drain brings the vacuum truck out under the driver, the next route brings the sweeper back, and each keeps what is in it.
