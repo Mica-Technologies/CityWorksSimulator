@@ -174,7 +174,7 @@ func _by_hand(s: Dictionary, far: float, h: TrashHands) -> void:
 			if e.what == "cart" and n.lid_at < 0.4:
 				_add("lid", false, ["press", "Point at it, {mop}"], "Look under the lid.", "Once it's in the hopper, it's too late.", "", n)
 			else:
-				var why: String = "There's a trash bag in with the recycling, and it spoils the load." if e.what == "cart" and n.stream == "recycling" and TrashItem.KINDS[n.wrong()].get("no", "") == "" else str(TrashItem.KINDS[n.wrong() if e.what == "cart" else e.what].get("no", "It has no sticker, and bulky items need one."))
+				var why: String = "There's a trash bag in with the %s, and it spoils the load." % ("recycling" if n.stream == "recycling" else "yard waste") if e.what == "cart" and n.stream != "trash" and TrashItem.KINDS[n.wrong()].get("no", "") == "" else str(TrashItem.KINDS[n.wrong() if e.what == "cart" else e.what].get("no", "It has no sticker, and bulky items need one."))
 				_add("tag", false, ["hold"], "Tie a tag on it and leave it.", why, "", n)
 			return
 		if e.want == "take" and e.got == "":
