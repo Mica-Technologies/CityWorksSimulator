@@ -650,7 +650,8 @@ func _real() -> void:
 		var c: Crew = g.crews[t]
 		if t == "dispatch":
 			continue
-		for kind: String in c.kinds():
+		ok(not _kinds(c).is_empty(), "%s has kinds of calls" % t)
+		for kind: String in _kinds(c):
 			for i in 3:
 				var j: Dictionary = c.make(kind)
 				if j.has("no_place"):
@@ -705,6 +706,11 @@ func _real() -> void:
 	print("  %d jobs, %d signals and %d buildings, as another player gets them" % [made, i, stood])
 
 
+## The kinds of call a trade has. The fire trade keeps its own in other tables.
+static func _kinds(c: Crew) -> Array:
+	return FireFaults.KINDS.keys() + FireTrade.EVERY.keys() if c is FireTrade else c.kinds().keys()
+
+
 ## Calls with something wrong in them: they are turned away, or the crew can say where they are.
 func _spoiled_calls() -> void:
 	var r := RandomNumberGenerator.new()
@@ -714,7 +720,7 @@ func _spoiled_calls() -> void:
 	var most := 0
 	for t: String in g.crews:
 		var c: Crew = g.crews[t]
-		var kinds := c.kinds().keys()
+		var kinds := _kinds(c)
 		if t == "dispatch" or kinds.is_empty():
 			continue
 		var made: Array[Dictionary] = []

@@ -308,7 +308,7 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 	var c: Crew = g.crews.get(trade)
 	if c == null:
 		return trade == "signal" and Jobs.kinds().has(j.kind) and j.get("site") is SignalSite and _in_city(j, trade, g)
-	if not c.kinds().has(j.kind) or trade == "fire" and not j.get("place") is Premises.Place:
+	if not (_fire(j) if trade == "fire" else c.kinds().has(j.kind)):
 		return false
 	if not _in_city(j, trade, g):
 		return false
@@ -318,6 +318,16 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 			return trade == "radio" or j.has("no_place")
 		return where is String and j.has("spot") and (c.world.sites.has(where) or trade == "cell" and c.world.cells.has(where))
 	return where == null or not where is Dictionary or where.values().all(spot)
+
+
+## A call to a building: a fault that it can have, or a round and what there is to find on it. The fire trade has its
+## kinds in tables of its own.
+static func _fire(j: Dictionary) -> bool:
+	if not (j.get("place") is Premises.Place and j.get("tried") is Dictionary and j.get("proved") is Dictionary):
+		return _no("Fit._fire: a call without its building, or without what was tried there")
+	if FireTrade.round_(j.kind):
+		return j.info.get("flaw") is String and j.info.flaw in FireTrade.flaws(j.place, j.kind) or _no("Fit._fire: %s does not find %s there" % [j.kind, _brief(j.info.get("flaw"))])
+	return FireFaults.KINDS.has(j.kind) and FireFaults.can(j.place, j.kind) or _no("Fit._fire: that building cannot have %s" % _brief(j.kind))
 
 
 ## A car that somebody wants towed: where it stands, which way it points and how it looks.
