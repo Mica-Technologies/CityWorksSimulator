@@ -179,13 +179,13 @@ mill, urban, suburb, retail, office, industrial, rural). `landAt`, for the build
 | `landAt` | What stands there |
 |---|---|
 | `downtown` | plastered buildings wall to wall, taller toward the middle of the map |
-| `urban` | bungalows and flats over their parking; strips of shops on the large streets |
+| `urban` | bungalows and flats under tile, dark shingle and gravel, with lawns and fig trees; strips of shops on the large streets |
 | `suburb` | tiled houses behind block walls; on the large streets only the sound wall and its planting |
 | `retail` | strips and large stores behind their parking |
 | `office` | offices of a few floors on lawns |
 | `industrial`, `port` | warehouses of concrete panels; at the port also stacked containers and gantries |
 | `resort` | hotel towers over a low hall, with lawns, palms and parking decks |
-| `highway` | motels, a main street of low fronts, homes on open lots |
+| `highway` | motels, a main street of low fronts, homes under metal roofs on gravel lots, with cottonwoods |
 | `rural` | open desert, a home here and there |
 
 Also for the build alone: `damp`, 0 to 1 at a place, for cottonwoods and green along a ditch or river (mesquite at 0.3 to 0.6, as
@@ -205,7 +205,10 @@ what takes the place of the brick in its plan. The signals and what is in their 
 A model called `name~far` in a style's list is drawn in place of `name` in the squares that are not close by, sooner with less surface
 detail in the settings. Give one to what stands about in hundreds and costs the most triangles. The houses of both styles have them,
 and the poles and transformers, made from the same drawing with less in it (`simple`, `Rough` in `prefabs.mjs`). The game makes its own
-for parked cars.
+for parked cars. The trees have them as well. A shape gets `kit.far` when it is made for far off, and leaves out what nobody sees from there.
+
+A plant or any other thing that stands goes nowhere near a street without asking `H.paved(p)`: the build stops when something is left on
+the pavement. Yards near by are pieces of ground of their own (`YARDS`, `FRONTS`); `farYard` lays the flat ones that are seen from the air.
 
 A drive never takes the place of a STOP or ONE WAY sign: `H.driveway` lays none there, and a lot asks `H.clearOfSigns` first, so that it
 is built where its drive has room.
