@@ -926,6 +926,17 @@ func seat() -> Vector3:
 	return TrashModels.places(p).eye
 
 
+## With a cart on it, or something up in the air, it stays where it is.
+func stays() -> String:
+	if packer.tip > 0.05 or packer.tipping or packer.out > 0.05 or packer.on_forks > 0.0:
+		return "Set the cart down first, and bring everything back in."
+	return "The tailgate is open. Close it first." if packer.gate > 0.05 else ""
+
+
+func held_still() -> bool:
+	return dry or packer.air < 60.0
+
+
 func get_in(pl: Player) -> void:
 	if packer.type == "rear" and packer.tip > 0.05:
 		_tell("The tipper is still up. " + ("Pull the red button out first, so it can come down." if packer.stop else ("Switch the pump on first, so it can come down." if not packer.pto else "Wait for it to come down.")))

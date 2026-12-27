@@ -906,6 +906,9 @@ func _map_page(v: VBoxContainer) -> void:
 		game.arrive(to, true))
 	go.visible = s != null
 	row.add_child(go)
+	row.add_child(_button(game.rescue.title(), func() -> void:
+		close()
+		game.rescue.go()))
 	_map.picked.connect(func(q: SignalSite) -> void:
 		what.text = "%s. %s signal, %s cabinet, %s." % [q.d.name, {"span": "Span wire", "post": "Post-mounted"}.get(q.d.style, "Mast arm"), {"nema_p": "large NEMA", "nema_m": "small NEMA", "rack_332": "332 rack", "rack_west": "tall rack"}[q.d.cabinet.kind], Hud.distance(_far(q)) + " away"]
 		go.visible = true)
@@ -1061,6 +1064,9 @@ func _pause() -> void:
 	a.add_child(_button("Put me back by the " + (game.crew.vehicle if game.crew else "truck"), func() -> void:
 		close()
 		game.unstick(), false, "undo"))
+	a.add_child(_button(game.rescue.title(), func() -> void:
+		close()
+		game.rescue.go(), false, "road"))
 	var kept: bool = not game.work.practice
 	a.add_child(_button("Save and exit to main menu" if kept else "Exit to main menu", _leave.bind(false), false, "save" if kept else "undo"))
 	a.add_child(_button("Save and quit" if kept else "Quit", _leave.bind(true), false, "quit"))
