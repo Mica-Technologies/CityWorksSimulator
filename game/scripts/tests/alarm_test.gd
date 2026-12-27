@@ -448,9 +448,11 @@ func passer_by() -> void:
 			off = maxf(off, (p.global_position - at).length())
 	# Drawn as in the game, on a way that leads right through the player: they go round, where nothing stands beside.
 	var near := INF
-	var clear_ := true
-	for x: float in [-0.9, 0.9]:
-		clear_ = clear_ and n.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.9, 0), at + Vector3(0, 0.9, 0) + to.normalized() * x * 1.2, 1, [p.get_rid()])).is_empty()
+	# Room for it on one side or the other, all along the piece of the way that is near the player.
+	var clear_ := [-1.1, 1.1].any(func(x: float) -> bool:
+		return range(-4, 5).all(func(k: int) -> bool:
+			var from := at + side * k * 0.45 + Vector3(0, 0.9, 0)
+			return n.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + to.normalized() * x, 1, [p.get_rid()])).is_empty()))
 	who.merge({"act": Crowd.Act.LEAVING_ALARM, "sitting": false, "ext": "", "spraying": false}, true)
 	who.pos = at + side * 2.4
 	n.global_position = who.pos

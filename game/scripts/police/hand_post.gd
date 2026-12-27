@@ -129,9 +129,6 @@ func name_of(i: int) -> String:
 
 ## Which direction's traffic somebody looks at: it comes towards them.
 func facing(from: Vector3, look: Vector3) -> int:
-	for i in ways.size():
-		if look.dot(-(ways[i].heading as Vector3)) > 0.3:
-			return i
 	# From beside a line of cars the way to its front is across the street and not along it. Looking right at it counts.
 	var flat := Vector2(look.x, look.z).normalized()
 	var best := -1
@@ -139,10 +136,15 @@ func facing(from: Vector3, look: Vector3) -> int:
 	for i in ways.size():
 		var to := line(i) - from
 		var d := flat.dot(Vector2(to.x, to.z).normalized())
-		if d > most:
+		if d > most and to.length() < 30.0:
 			most = d
 			best = i
-	return best
+	if best >= 0:
+		return best
+	for i in ways.size():
+		if look.dot(-(ways[i].heading as Vector3)) > 0.3:
+			return i
+	return -1
 
 
 ## Cars a train has hit at this crossing, not at the next one down the track.

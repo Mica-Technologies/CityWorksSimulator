@@ -486,7 +486,7 @@ func _together() -> void:
 	go.call(1.0)
 	# A crossing with dead gates: a car hit by a train there counts, one hit at another crossing does not.
 	var here := {"at": HandPost.spot_(net.edges[best], mid), "hits": 2}
-	var had: Variant = traffic.rails.get(best)
+	var rail_was: Variant = traffic.rails.get(best)
 	traffic.rails[best] = here
 	host.rail = Railway.new()
 	host.rail.hits = 5
@@ -503,10 +503,10 @@ func _together() -> void:
 	go.call(1.0)
 	host.rail.free()
 	host.rail = null
-	if had == null:
+	if rail_was == null:
 		traffic.rails.erase(best)
 	else:
-		traffic.rails[best] = had
+		traffic.rails[best] = rail_was
 	# Beside the street, somebody looks at the front of a line of cars from wherever they stand near by.
 	for i in 2:
 		var to := plain_.line(i)

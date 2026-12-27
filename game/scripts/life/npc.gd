@@ -108,22 +108,22 @@ func _step_aside(delta: float, eye: Vector3, target: Vector3) -> void:
 		if way.length() < 0.01:
 			# Somebody who stands there makes room when the player comes right up to them.
 			if d.length() < BERTH and d.length() > 0.01:
-				want = d.normalized() * (BERTH - d.length())
-				if not _room(want):
-					want = Vector3.ZERO
+				want = _as_far(d.normalized() * (BERTH - d.length()))
 		else:
 			way = way.normalized()
 			var right := way.cross(Vector3.UP)
 			var off := d.dot(right)
 			if absf(off) < BERTH or _side != 0.0:
 				if _side == 0.0:
-					# Whichever side has room right beside the player, where they will pass.
+					# Whichever side has more room right beside the player, where they will pass.
 					_side = 1.0 if off >= 0.0 else -1.0
-					if not _room(right * (_side * BERTH - off), way * -d.dot(way)):
+					var by := way * -d.dot(way)
+					var full := right * (_side * BERTH - off)
+					var there := _as_far(full, by).length()
+					if there < full.length() - 0.05 and _as_far(right * (-_side * BERTH - off), by).length() > there:
 						_side = -_side
-				want = right * (_side * maxf(BERTH, off * _side) - off) * smoothstep(AHEAD, BERTH, absf(d.dot(way)))
-				if not _room(want):
-					want = Vector3.ZERO     # no room on either side: right through, as a figure can
+				# With too little room they go as far aside as they can, and the rest of the way right through.
+				want = _as_far(right * (_side * maxf(BERTH, off * _side) - off) * smoothstep(AHEAD, BERTH, absf(d.dot(way))))
 	else:
 		_side = 0.0
 	_aside = _aside.lerp(want, 1.0 - exp(-delta * 9.0))
@@ -131,12 +131,15 @@ func _step_aside(delta: float, eye: Vector3, target: Vector3) -> void:
 		_aside = Vector3.ZERO
 
 
-## Whether no wall or shelf is in the way of a step to there.
-func _room(step: Vector3, along := Vector3.ZERO) -> bool:
-	if step.length() < 0.05:
-		return true
+## As much of a step aside as there is room for before a wall or a shelf.
+func _as_far(step: Vector3, along := Vector3.ZERO) -> Vector3:
+	var far := step.length()
+	if far < 0.05:
+		return step
+	var way := step / far
 	var from := _at + along + Vector3(0, 0.9, 0)
-	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + step + step.normalized() * 0.25, 1)).is_empty()
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * (far + 0.25), 1))
+	return step if hit.is_empty() else way * clampf(from.distance_to(hit.position) - 0.25, 0.0, far)
 
 
 func _pose(delta: float) -> void:
