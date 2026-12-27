@@ -5,13 +5,14 @@ extends RefCounted
 ## are this one. What flashes, and the number of a car, are put on by whoever has it.
 
 const BLUE := "#15306b"
+const NAVY := "tone:0d1a3a"                  # in front of the doors and behind them; the doors and the roof are white
 const GOLD := "#d9a010"
 const BAR := Vector3(0, 1.805, 0.10)         # the middle of the light bar's foot
 
 
 static func shape() -> Dictionary:
 	var l: float = Vehicles.LENGTH.police / 2.0
-	return {"l": l, "w": 0.965, "sill": 0.30, "r": 0.385, "axles": [-l + 0.92, l - 1.00], "lean": 0.17, "taper": 0.08, "mirrors": "trim", "masked": true,
+	return {"l": l, "w": 0.965, "sill": 0.30, "r": 0.385, "axles": [-l + 0.92, l - 1.00], "lean": 0.17, "taper": 0.08, "mirrors": "trim", "masked": true, "tone": [NAVY, -l + 1.39, l - 1.385, true],
 		"belt": [[-l, 0.945], [-l + 0.10, 1.045], [-l + 0.50, 1.09], [-l + 1.10, 1.12], [l - 0.9, 1.15], [l, 1.12]],
 		"roof": [[-l + 1.08, 1.10], [-l + 1.50, 1.43], [-l + 1.92, 1.69], [-l + 2.45, 1.765], [l - 0.62, 1.745], [l - 0.30, 1.56], [l - 0.03, 1.11]],
 		"screen": [-l + 1.08, -l + 1.87], "back": [l - 0.42, l - 0.03], "glass": [-l + 1.50, l - 0.42], "posts": [0.075, l - 1.30], "seams": [[-l + 1.39, 0.0], [0.07, -0.14], [l - 1.385, -0.14]]}
@@ -27,7 +28,7 @@ static func build(kit: Dictionary) -> void:
 	var p := shape()
 	var l: float = p.l
 	Vehicles.body(kit, p)
-	Fleet._nose(kit, l, 0.95, 0.62, 0.97, 0.43, false)
+	Fleet._nose(kit, l, 0.95, 0.62, 0.97, 0.43, false, "", NAVY)
 	for s: float in [-1.0, 1.0]:
 		for z: float in p.axles:
 			steel_wheel(kit, Vector3(s * 0.835, p.r, z), p.r, 0.235)
@@ -50,7 +51,7 @@ static func build(kit: Dictionary) -> void:
 	for s: float in [-1.0, 1.0]:
 		Hardware.tube(kit, "trim", [Vector3(s * 0.33, 0.90, f), Vector3(s * 0.62, 0.88, f + 0.03), Vector3(s * 0.70, 0.80, f + 0.055), Vector3(s * 0.70, 0.58, f + 0.055), Vector3(s * 0.62, 0.50, f + 0.03), Vector3(s * 0.33, 0.50, f)], [0.018, 0.018, 0.018, 0.018, 0.018, 0.018], 8)
 	# Behind: the bumper, the valance, the handle and the wiper of the door, its plate in a frame.
-	Coachwork.pillow(kit, "paint", Vector3(-0.90, 0.42, l - 0.12), Vector3(0.90, 0.62, l + 0.075), 0.06, 0.025)
+	Coachwork.pillow(kit, NAVY, Vector3(-0.90, 0.42, l - 0.12), Vector3(0.90, 0.62, l + 0.075), 0.06, 0.025)
 	Coachwork.pillow(kit, "trim", Vector3(-0.90, 0.62, l - 0.10), Vector3(0.90, 0.640, l + 0.060), 0.05, 0.006, 2)
 	Coachwork.pillow(kit, "trim", Vector3(-0.82, 0.29, l - 0.12), Vector3(0.82, 0.43, l + 0.05), 0.05, 0.02)
 	Vehicles.block(kit, "trim", Vector3(-0.20, 0.645, l - 0.002), Vector3(0.20, 0.83, l + 0.003))
@@ -97,9 +98,9 @@ static func _paint(kit: Dictionary, l: float) -> void:
 		Fleet._text(kit, "POLICE", 0.215, Fleet.out(s, 0.968, 0.835, 0.42), blue, 1.05)
 		Fleet._text(kit, "CITY OF " + Maps.city().to_upper(), 0.050, Fleet.out(s, 0.9705, 0.597, 0.0), Color(0.9, 0.9, 0.86), 1.5)
 		badge(kit, Fleet.out(s, 0.968, 0.875, -0.60), 0.125)
-	Fleet._text(kit, "POLICE", 0.105, Transform3D(Basis.IDENTITY, Vector3(0, 0.965, l + 0.004)), blue, 0.70)
-	Fleet._text(kit, "HOLLENROOK", 0.036, Transform3D(Basis.IDENTITY, Vector3(-0.42, 0.735, l + 0.004)), Color(0.05, 0.05, 0.055))
-	Fleet._text(kit, "HL 9", 0.036, Transform3D(Basis.IDENTITY, Vector3(0.42, 0.735, l + 0.004)), Color(0.05, 0.05, 0.055))
+	Fleet._text(kit, "POLICE", 0.105, Transform3D(Basis.IDENTITY, Vector3(0, 0.965, l + 0.004)), Color(0.9, 0.9, 0.86), 0.70)
+	Fleet._text(kit, "HOLLENROOK", 0.036, Transform3D(Basis.IDENTITY, Vector3(-0.42, 0.735, l + 0.004)), Color(0.62, 0.64, 0.66))
+	Fleet._text(kit, "HL 9", 0.036, Transform3D(Basis.IDENTITY, Vector3(0.42, 0.735, l + 0.004)), Color(0.62, 0.64, 0.66))
 
 
 ## A shield with a star in it, nobody's in particular.

@@ -157,18 +157,33 @@ func _one(name_: String, line: Vector3, h: Vector3, dark: bool, own: Truck) -> v
 	var see := v.global_transform * Vector3(0, 1.8, -2.0) - p.global_position
 	p.face(atan2(-see.x, -see.z), 0.0)
 	await t.frames(12)
+	alone(name_, v, nose)
+	await t.frames(2)
 	await t.pic("%s_outside" % tag)
-	var in_it := v.traffic.cars.filter(func(c: Traffic.Car) -> bool:
-		var d := v.global_basis.inverse() * (c.pos - v.global_position)
-		return absf(d.z) < nose + c.length / 2.0 - 0.7 and absf(d.x) < 1.7 and absf(d.y) < 3.0)
-	for c: Traffic.Car in in_it:
-		print("    a %s at %s, %.1f m/s, stopped for %.0f s" % [c.kind, v.global_basis.inverse() * (c.pos - v.global_position), c.v, c.stopped])
-	t.ok(in_it.is_empty(), "%s: nobody in the traffic stands in the same place" % name_)
 	t.ok(p.truck == null, "%s: out again" % name_)
 	game.truck = own
 	GameState.truck = own
 	v.queue_free()
 	await t.frames(3)
+
+
+## No car in the traffic is in the same place as `v`, side by side counted by their real widths. Those that wait in the
+## next lane are then taken off the street: in a picture they look as if they touched it.
+func alone(name_: String, v: Truck, nose: float) -> void:
+	var wide := 2.0 if name_.get_slice(" ", 0) in ["police", "parking", "crew", "van"] else 2.25
+	var near := INF
+	var said := "nobody near"
+	for c: Traffic.Car in v.traffic.cars.duplicate():
+		var d := v.global_basis.inverse() * (c.pos - v.global_position)
+		if absf(d.z) > nose + c.length / 2.0 + 9.0 or absf(d.x) > 9.0 or absf(d.y) > 3.0:
+			continue
+		var gap := maxf(absf(d.x) - wide - (0.35 if c.length > 7.0 else 0.0), absf(d.z) - nose - c.length / 2.0)
+		if gap < near:
+			near = gap
+			said = "a %s, %.1f m to the side and %.1f m along" % [c.kind, d.x, d.z]
+		v.traffic.pull(c)
+	t.ok(near > 0.0, "%s: nobody in the traffic stands in the same place (%s)" % [name_, said])
+	print("    beside %s: %s, %.2f m clear" % [name_, said, near])
 
 
 static func _rim(v: Truck) -> Node3D:

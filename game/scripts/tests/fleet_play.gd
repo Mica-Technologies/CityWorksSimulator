@@ -71,6 +71,8 @@ func _truck(v: Truck, kind: String, line: Vector3, h: Vector3) -> void:
 	v.put(line - h * 5.5, h)
 	game.player.global_position = v.to_global(Vector3(-3.2, 0.3, 9.0))
 	await t.frames(20)
+	_cabs.alone(kind, v, 4.2 if kind == "bucket" else 3.1)
+	await t.frames(2)
 	t.ok(v.kind == kind and v.shown() == kind, "%s: stands closed, with its cones on it: %s" % [kind, v.shown()])
 	for q: Array in ROUND:
 		await _shot(v, "fleet_%s_%s" % [kind, q[0]], q[1], q[2])
@@ -126,8 +128,14 @@ func _other(name_: String, line: Vector3, h: Vector3) -> void:
 	t.add_child(v)
 	if name_ == "ambulance":
 		AmbulanceRig.fit(v)
+	# The game has to know of it, or the traffic would drive through it.
+	var own := game.truck
+	game.truck = v
+	GameState.truck = v
 	v.put(line - h * 7.0, h)
 	await t.frames(20)
+	var nose: float = {"parking": 2.0, "police": 2.6, "engine": 5.1}.get(name_, 4.6)
+	_cabs.alone(name_, v, nose)
 	await _shot(v, "fleet_%s" % name_, Vector3(-7.4, 2.2, -8.0), Vector3(0, 1.5, -0.5))
 	await _shot(v, "fleet_%s_door" % name_, Vector3(-4.2, 1.6, -3.4), Vector3(-1.0, 1.25, -2.6))
 	if name_ in EMERGENCY:
@@ -136,6 +144,7 @@ func _other(name_: String, line: Vector3, h: Vector3) -> void:
 		await _shot(v, "fleet_%s_back" % name_, Vector3(3.0, 1.9, 5.6) * far, Vector3(0, 0.9 * far, 0.4))
 		if name_ == "parking":
 			(v as ParkingCar).set_open(true)
+			t.ok((v as ParkingCar)._gate.visible, "parking: its hatch is up")
 			await _shot(v, "fleet_parking_open", Vector3(1.5, 1.8, 4.6), Vector3(0, 0.95, 1.9))
 			(v as ParkingCar).set_open(false)
 		_clock(22.5)
@@ -147,7 +156,13 @@ func _other(name_: String, line: Vector3, h: Vector3) -> void:
 			if c is AmbulanceRig:
 				(c as AmbulanceRig).set_mode(1)
 		await t.frames(40)
+		if name_ == "parking":
+			t.ok(v.working() and v.shown() == "parking:lit", "parking: its bar is on: %s" % v.shown())
+		_cabs.alone(name_ + " after dark", v, nose)
+		await t.frames(2)
 		await _shot(v, "fleet_%s_night" % name_, Vector3(-4.0, 1.8, -5.6) * far, Vector3(0, 0.9 * far, -0.4))
 		_clock(13.0)
+	game.truck = own
+	GameState.truck = own
 	v.queue_free()
 	await t.frames(3)

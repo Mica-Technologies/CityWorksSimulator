@@ -58,7 +58,7 @@ static func shape(crew: bool) -> Dictionary:
 ## Parking enforcement's: short, upright and easy to leave at a curb.
 static func small() -> Dictionary:
 	var l: float = Vehicles.LENGTH.parking / 2.0
-	return {"l": l, "w": 0.845, "sill": 0.21, "r": 0.31, "axles": [-l + 0.72, l - 0.66], "lean": 0.17, "taper": 0.07, "mirrors": "trim", "masked": true,
+	return {"l": l, "w": 0.845, "sill": 0.21, "r": 0.31, "axles": [-l + 0.72, l - 0.66], "lean": 0.17, "taper": 0.07, "mirrors": "trim", "masked": true, "tone": ["tone:" + paint(0).linear_to_srgb().to_html(false), -l, l, false],
 		"belt": [[-l, 0.775], [-l + 0.10, 0.872], [-l + 0.50, 0.925], [-l + 1.05, 0.975], [l - 0.6, 1.02], [l, 1.0]],
 		"roof": [[-l + 0.90, 0.955], [-l + 1.28, 1.26], [-l + 1.66, 1.50], [-l + 2.15, 1.575], [l - 0.62, 1.55], [l - 0.34, 1.42], [l - 0.03, 0.99]],
 		"screen": [-l + 0.90, -l + 1.62], "back": [l - 0.44, l - 0.03], "glass": [-l + 1.28, l - 0.42], "posts": [0.24, l - 0.93], "seams": [[-l + 1.17, 0.0], [0.235, -0.14], [l - 0.935, -0.14]]}
@@ -369,7 +369,7 @@ static func far_stripe(kind: String) -> Array:
 		elif not has(kind):
 			continue
 		elif kind.begins_with("parking"):
-			out_.append([s, 0.855, 0.50, -0.88, 0.93])
+			out_.append([s, 0.855, 0.345, -0.80, 0.93, 0.355])
 		elif kind.begins_with("crew"):
 			out_.append_array([[s, 1.01, 0.655, -1.52, 1.21], [s, 1.01, 0.885, 1.17, 2.63]])
 		else:
@@ -381,11 +381,18 @@ static func _city(kit: Dictionary, kind: String) -> void:
 	var ink := paint(1)
 	for s: float in [-1.0, 1.0]:
 		if kind == "parking":
-			stripe(kit, s, 0.848, 0.50, -0.88, 0.93)
-			seal(kit, out(s, 0.848, 0.792, -0.27), 0.074)
+			# Half the side in the works' color with one large word in it, to be known from across the street.
+			var col := Color(paint(0), SHEETING)
+			for z: Array in [[-0.795, 0.232], [0.247, 0.93]]:
+				for y: Array in [[0.345, 0.655], [0.672, 0.700]]:
+					var c := [Vector3(s * 0.848, y[0], z[0]), Vector3(s * 0.848, y[0], z[1]), Vector3(s * 0.848, y[1], z[1]), Vector3(s * 0.848, y[1], z[0])]
+					if s < 0.0:
+						c.reverse()
+					_tint(kit, col, c[0], c[1], c[2], c[3])
+			_text(kit, "PARKING", 0.215, out(s, 0.8505, 0.500, 0.07), Color(0.92, 0.92, 0.89), 1.45)
+			seal(kit, out(s, 0.848, 0.842, -0.27), 0.070)
 			_text(kit, NUMBER.parking, 0.07, out(s, 0.846, 0.79, -1.25), ink)
-			_text(kit, "PARKING", 0.078, out(s, 0.848, 0.838, 0.60), ink, 0.62)
-			_text(kit, "ENFORCEMENT", 0.058, out(s, 0.848, 0.738, 0.60), ink, 0.62)
+			_text(kit, "ENFORCEMENT", 0.075, out(s, 0.848, 0.785, 0.60), ink, 0.62)
 		elif kind == "crew":
 			stripe(kit, s, 1.003, 0.655, -1.52, 1.21)
 			stripe(kit, s, 1.003, 0.885, 1.17, Vehicles.LENGTH.crew / 2.0 - 0.32)
@@ -512,8 +519,8 @@ static func _patch(kit: Dictionary, key: String, l: float, w: float, x0: float, 
 
 ## The nose from bumper to hood: a rounded clip in the truck's paint, a dark grille of level bars with an upright each side
 ## of a plain round badge, and lamps that go round the corner. `x` is half the grille, `steel` the bumper of the big one.
-static func _nose(kit: Dictionary, l: float, w: float, y0: float, y1: float, x: float, steel: bool, bumper := "") -> void:
-	_skin(kit, "paint", l, w, -w, w, [[y0 - 0.10, -0.03], [y0 - 0.06, 0.0], [y1, 0.0], [y1 + 0.030, -0.012], [y1 + 0.050, -0.045], [y1 + 0.058, -0.10], [y1 + 0.030, -0.24]], 20)
+static func _nose(kit: Dictionary, l: float, w: float, y0: float, y1: float, x: float, steel: bool, bumper := "", coat := "paint") -> void:
+	_skin(kit, coat, l, w, -w, w, [[y0 - 0.10, -0.03], [y0 - 0.06, 0.0], [y1, 0.0], [y1 + 0.030, -0.012], [y1 + 0.050, -0.045], [y1 + 0.058, -0.10], [y1 + 0.030, -0.24]], 20)
 	_patch(kit, "trim", l, w, -x, x, y0, y1, 0.020, 10)
 	_patch(kit, "col:08090a", l, w, -x + 0.035, x - 0.035, y0 + 0.035, y1 - 0.035, 0.022, 10)
 	var bars := 5 if steel else 4

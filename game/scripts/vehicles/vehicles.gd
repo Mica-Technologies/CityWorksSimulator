@@ -23,6 +23,12 @@ static func mat(key: String) -> Material:
 	if key.begins_with("col:"):
 		m.albedo_color = Color.html(key.substr(4))
 		m.roughness = 0.45
+	elif key.begins_with("tone:"):
+		# A second color of the same paint, for bodies that have two.
+		m.albedo_color = Color.html(key.substr(5))
+		m.roughness = 0.28
+		m.clearcoat_enabled = true
+		m.clearcoat_roughness = 0.08
 	match key:
 		"paint":
 			m.vertex_color_use_as_albedo = true
@@ -191,7 +197,8 @@ static func _coarse(kind: String, cell: Vector3) -> ArrayMesh:
 		var col := Fleet.paint(0) if Fleet.has(kind) else Color.html(Cruiser.BLUE).srgb_to_linear()
 		for q: Array in Fleet.far_stripe(kind):
 			var first := at.size()
-			for c: Vector2 in [Vector2(q[2], q[3]), Vector2(q[2], q[4]), Vector2(float(q[2]) + 0.12, q[4]), Vector2(float(q[2]) + 0.12, q[3])]:
+			var high: float = q[5] if q.size() > 5 else 0.12
+			for c: Vector2 in [Vector2(q[2], q[3]), Vector2(q[2], q[4]), Vector2(float(q[2]) + high, q[4]), Vector2(float(q[2]) + high, q[3])]:
 				at.append(Vector3(float(q[0]) * float(q[1]), c.x, c.y))
 				normals.append(Vector3(q[0], 0, 0))
 				uv.append(Vector2(col.r, col.g))
@@ -425,10 +432,16 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 				g = 5
 				if z < 0.0 and z < -l + 0.015:
 					key = "paint"
+				if key == "paint":
+					key = _tone(p, k, z)
 			elif k >= 4:
 				key = pane(p, k, z)
 				if key == "glass":
 					g = 6 if k == 4 else (7 if z < p.screen[1] else 8)
+				elif key == "paint":
+					key = _tone(p, k, z)
+			else:
+				key = _tone(p, k, z)
 			quad(kit, key, a[k], b[k], b[k + 1], a[k + 1], g)
 			quad(kit, key, _mirror(a[k + 1]), _mirror(b[k + 1]), _mirror(b[k]), _mirror(a[k]), g)
 	# The two ends, their outer corners lamps.
@@ -439,7 +452,7 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 			var b: Vector3 = q[k + 1]
 			var cuts := [1.0, 0.60, 0.0] if k == 2 else [1.0, 0.0]
 			for j in cuts.size() - 1:
-				var key: String = ("head" if e == 0 else "tail") if k == 2 and j == 0 and not (cab and e > 0) and not (e == 0 and p.get("masked", false)) else "paint"
+				var key: String = ("head" if e == 0 else "tail") if k == 2 and j == 0 and not (cab and e > 0) and not (e == 0 and p.get("masked", false)) else _tone(p, 0, -l if e == 0 else l)
 				for s: float in [1.0, -1.0]:
 					var c := [Vector3(a.x * cuts[j] * s, a.y, a.z), Vector3(a.x * cuts[j + 1] * s, a.y, a.z), Vector3(b.x * cuts[j + 1] * s, b.y, b.z), Vector3(b.x * cuts[j] * s, b.y, b.z)]
 					if (e == 0) == (s > 0.0):
@@ -468,6 +481,17 @@ static func body(kit: Dictionary, p: Dictionary) -> void:
 	_face(kit, p, rings)
 
 
+## Which of its two paints a part of the skin has. `tone`: the second one, up to where it reaches from the front, from
+## where it goes on to the back, and whether it is on the sides too or on the hood alone. The roof keeps the first.
+static func _tone(p: Dictionary, k: int, z: float) -> String:
+	if not p.has("tone"):
+		return "paint"
+	var q: Array = p.tone
+	if k >= 3 and z < p.screen[0] or q[3] and k < 4 and (z < q[1] or z > q[2]):
+		return q[0]
+	return "paint"
+
+
 ## The outline of a body at each place along it, from the sill to the middle of the roof: [places, outlines]. The
 ## inside of a cab is made from the same ones, see CabKit.
 static func rings_of(p: Dictionary) -> Array:
@@ -486,6 +510,8 @@ static func rings_of(p: Dictionary) -> Array:
 		zs.append(q)
 	for q: float in p.posts:
 		zs.append_array([q - 0.035, q + 0.035])
+	if p.has("tone"):
+		zs.append_array([p.tone[1], p.tone[2]])
 	zs.sort()
 	for i in range(zs.size() - 1, 0, -1):
 		if zs[i] - zs[i - 1] < 0.006:
