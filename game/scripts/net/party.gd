@@ -585,6 +585,9 @@ func _welcome(d: Dictionary) -> void:
 			Saves.away[f] = d.saves[f]
 	Saves.sent = func(f: String, text: String) -> void:
 		if _keeper(game.trade) == me():
+			# A new career is written before anybody has heard that I am in the trade, and the host takes it from no one else.
+			if who.has(me()) and who[me()].trade != game.trade:
+				_say_trade()
 			_tell(1, "save", [f, text])
 		else:
 			_say_books()
