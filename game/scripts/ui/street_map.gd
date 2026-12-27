@@ -105,7 +105,11 @@ func _draw() -> void:
 		for v: Vector3 in q[0]:
 			line.append(_to(v))
 		draw_polyline(line, Color(0.1, 0.1, 0.12), clampf(scale_ * 16.0, 6.0, 14.0))
-		draw_polyline(line, q[1], clampf(scale_ * 11.0, 3.5, 10.0))
+		var wide := clampf(scale_ * 11.0, 3.5, 10.0)
+		match str(q[2]) if q.size() > 2 else "":
+			"dashes": draw_multiline(dashes(line, wide * 2.2), q[1], wide)
+			"thin": draw_polyline(line, q[1], wide * 0.4)
+			_: draw_polyline(line, q[1], wide)
 	var hit := {}
 	for r: Dictionary in game.storms.active.get("sites", []):
 		hit[r.site] = Storms.state(r.site)
@@ -143,8 +147,7 @@ func _draw() -> void:
 	game.fueling.mark(self)
 	if game.crew:
 		for m: Array in game.crew.marks():
-			draw_circle(_to(m[0]), 5.5, Color(0.1, 0.1, 0.12))
-			draw_circle(_to(m[0]), 4.0, m[2])
+			_spot(_to(m[0]), m[2], str(m[3]) if m.size() > 3 else "")
 		for j: Dictionary in game.crew.open:
 			_flag(_to(game.crew.spot(j).at), UI.AMBER)
 		if not game.crew.active.is_empty():
@@ -172,6 +175,45 @@ func _draw() -> void:
 		for d: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
 			draw_line(c - d * 14.0, c + d * 14.0, Color(0.1, 0.1, 0.12), 5.0)
 			draw_line(c - d * 13.0, c + d * 13.0, Color.WHITE, 2.0)
+
+
+## A line cut into dashes, as pairs of points. The dashes run on round its bends.
+static func dashes(line: PackedVector2Array, long: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var left := long
+	var on := true
+	for i in range(1, line.size()):
+		var a := line[i - 1]
+		var far := a.distance_to(line[i])
+		var way := a.direction_to(line[i])
+		while far > 0.0:
+			var by := minf(left, far)
+			if on:
+				out.append(a)
+				out.append(a + way * by)
+			a += way * by
+			far -= by
+			left -= by
+			if left <= 0.0:
+				left = long
+				on = not on
+	return out
+
+
+## A place of the trade. `shape` tells it from others where its color does: a letter, or "ring" for one that is done with.
+func _spot(p: Vector2, c: Color, shape: String) -> void:
+	if shape.length() == 1:
+		draw_circle(p, 8.0, Color(0.1, 0.1, 0.12))
+		draw_circle(p, 6.5, c)
+		var f := UI.display_font()
+		var at := p + Vector2(-f.get_string_size(shape, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x / 2.0, 4.0)
+		draw_string_outline(f, at, shape, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0.1, 0.1, 0.12))
+		draw_string(f, at, shape, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		return
+	draw_circle(p, 5.5, Color(0.1, 0.1, 0.12))
+	draw_circle(p, 4.0, c)
+	if shape == "ring":
+		draw_circle(p, 2.0, Color(0.1, 0.1, 0.12))
 
 
 ## A call. Yours has a white ring round it as well, so the color isn't all there is to tell it by.

@@ -172,6 +172,9 @@ func _rules() -> void:
 		n += 1 if c.out[2] == Controller.R else 0
 	check(absf(n / 10.0 - 3.5) < 0.25, "red revert holds the red when a green comes back: %.1f" % (n / 10.0))
 
+	_extend()
+	_head_start()
+	_left_testing()
 	_priority()
 	_stop()
 	_trains()
@@ -322,6 +325,8 @@ func _fuzz(style: int) -> void:
 			c.prog.patterns = [{"cycle": 120.0, "splits": [0, 20.0, 40.0, 20.0, 40.0, 20.0, 40.0, 20.0, 40.0], "offset": 17.0}]
 			c.prog.day_plan = [[0, 1], [720, 0], [900, 1]]
 			check(c.check_plan(1) == "", "plan valid: " + c.check_plan(1))
+		if style > 0:
+			c.prog.adv_walk = [0, 0, 4.0, 0, 5.0, 0, 0, 0, 3.0]     # on some, so that the rings start apart
 		var ds := []
 		for p in range(1, 9):
 			ds.append(det(c, p))
@@ -408,6 +413,81 @@ func _fuzz(style: int) -> void:
 		check(worst < 4000, "nobody waits for ever (style %d)" % style)
 		if style == 2:
 			check(in_step > ticks / 2, "stays in step with the plan")
+
+
+## A detector's extension holds the green for a car between the loop and the stop line, and brings no green by itself.
+func _extend() -> void:
+	var greens := []
+	for more: float in [0.0, 3.0]:
+		var c := unit([2, 4, 6, 8])
+		var d := det(c, 4)
+		d.extend = more
+		run(c, 20.0)
+		d.on = true
+		while c.out[4] != 4:
+			c.tick()
+		c.call[2] = 1
+		run(c, 9.0)
+		d.on = false
+		var n := 0
+		while c.out[4] == 4 and n < 600:
+			c.tick()
+			n += 1
+		greens.append(n / 10.0)
+		run(c, 60.0)
+		check(c.out[4] == 1, "nobody is called back by an extension")
+	check(absf(greens[1] - greens[0] - 3.0) < 0.25, "EXTEND holds the green that much longer: %s" % [greens])
+
+
+## The walk ahead of the green: people are on the road before the cars turn, and the green is as long as ever.
+func _head_start() -> void:
+	for plan: bool in [false, true]:
+		var c := unit([2, 4, 6, 8], [4])
+		c.prog.adv_walk[4] = 4.0
+		if plan:
+			c.prog.patterns = [{"cycle": 90.0, "offset": 0.0, "splits": [0, 0, 50.0, 0, 40.0, 0, 50.0, 0, 40.0]}]
+			c.prog.mode = "MANUAL"
+			c.prog.manual_pattern = 1
+		run(c, 40.0)
+		c.ped_button[4] = 1
+		var lead := 0
+		var green := 0
+		var bad := 0
+		for i in 1500:
+			c.tick()
+			lead += 1 if c.out[10] == 4 and c.out[4] == 1 else 0
+			green += 1 if c.out[4] == 4 else 0
+			bad += 1 if c.out[4] & 6 and c.out[2] & 6 else 0
+		check(absf(lead / 10.0 - 4.0) < 0.15 and bad == 0, "ADV WALK gives the walk its head start: %.1f" % (lead / 10.0))
+		check(green / 10.0 >= 17.9, "and the green still lasts until they are across: %.1f" % (green / 10.0))
+	# With nobody at the button the green comes at once, and an engine never waits for a head start.
+	var c := unit([2, 4, 6, 8], [4])
+	c.prog.adv_walk[4] = 9.0
+	run(c, 40.0)
+	c.call[4] = 1
+	var held := 0
+	for i in 300:
+		c.tick()
+		held += 1 if c.phase[0] == 4 and c.iv[0] == Controller.GREEN and c.out[4] == 1 else 0
+	check(held == 0, "no head start with nobody crossing")
+	run(c, 40.0)
+	c.ped_button[4] = 1
+	while c.out[10] != 4:
+		c.tick()
+	c.evp_in = 4
+	run(c, 0.3)
+	check(c.out[4] == 4, "an engine on that street has its green at once")
+
+
+## A preemption test started at the front panel and forgotten.
+func _left_testing() -> void:
+	var c := unit([2, 4, 6, 8])
+	run(c, 20.0)
+	c.preempt = 4
+	run(c, 60.0)
+	check(c.pre == 4 and c.out[4] == 4, "a test call holds its street")
+	run(c, 90.0)
+	check(c.pre == 0 and c.preempt == 0, "and lets go by itself when nobody ends it")
 
 
 func _stop() -> void:
@@ -500,6 +580,17 @@ func _cabinet() -> void:
 	b.breaker.signal = true
 	go(b, 100.0)
 	check(b.breaker.signal and b.mode == Cabinet.NORMAL, "lifting its wires lets the rest run")
+	# Flash goes out over the same wires: a red on ground trips there too, a green only when its turn comes.
+	for colour in [0, 2]:
+		b = site()
+		go(b, 60.0)
+		b.sw.flash = true
+		b.grounded[4 * 3 + colour] = true
+		go(b, 30.0)
+		check(b.breaker.signal == (colour == 2), "in flash a grounded %s wire %s" % (["red", "trips the breaker"] if colour == 0 else ["green", "does no harm"]))
+		b.sw.flash = false
+		go(b, 100.0)
+		check(not b.breaker.signal, "and running it trips")
 
 
 ## Every signal on every map, a quarter of an hour each at a different time of day.
@@ -534,9 +625,25 @@ func _every_cycle(s: SignalSite) -> void:
 		if c.prog.in_use[p] and c.detectors.any(func(q: Dictionary) -> bool: return q.phase == p):
 			check(served.get(p, 0) >= 5, "%s: phase %d is served in every cycle, not %d of 6" % [s.d.name, p, served.get(p, 0)])
 
+	# And while it finds its way back into step, from 40 s behind: nobody who waits is passed by, cycle after cycle.
+	c.lc = fposmod(c.lc - 40.0, c.cycle)
+	var last := {}
+	var worst := {}
+	for i in int(secs * 10.0):
+		for q in c.detectors:
+			q.on = true
+		c.tick()
+		for p in [3, 4, 7, 8]:
+			if c._is_green(p):
+				last[p] = i * 0.1
+			worst[p] = maxf(worst.get(p, 0.0), i * 0.1 - last.get(p, 0.0))
+	for p in [3, 4, 7, 8]:
+		if c.prog.in_use[p] and c.detectors.any(func(q: Dictionary) -> bool: return q.phase == p):
+			check(worst[p] < c.cycle * 2.2, "%s: phase %d waits %.0f s of a %.0f s cycle while it gets back into step" % [s.d.name, p, worst[p], c.cycle])
+
 
 func _map() -> void:
-	for m: Dictionary in Maps.all():
+	for m: Dictionary in Maps.all(true):
 		var w: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(m.dir + "/world.json"))
 		var bad := 0
 		var bikes := 0
@@ -579,7 +686,10 @@ func _map() -> void:
 			if not s.cab.healthy():
 				bad += 1
 				print("   ", d.name, ": ", s.cab.fault, " ", s.cab.fault_ch)
-		check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
+		if not m.get("playable", true) and not w.edges.any(func(e: Dictionary) -> bool: return e.get("bike") is Dictionary and e.bike.k == "path"):
+			print("%s: a test map without a bicycle path, so bicycle signals are not looked for" % m.name)
+		else:
+			check(bikes >= 10, "%s: %d bicycle signals" % [m.name, bikes])
 		check(traps.is_empty(), "%s: no yellow trap (%d: %s)" % [m.name, traps.size(), traps])
 		check(bad == 0, "%s: every signal runs without a fault (%d bad)" % [m.name, bad])
 		print("%s: %d signals, %.0f us a tick with cabinet" % [m.name, w.signals.size(), float(us) / n])

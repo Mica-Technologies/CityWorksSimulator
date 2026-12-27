@@ -36,7 +36,7 @@ func _ready() -> void:
 		get_tree().quit(1 if fails > 0 else 0)
 		return
 	var only: String = GameState.args.get("only", "")
-	for q: Array in [["load", _loading], ["askew", _askew], ["drag", _dragging], ["slide", _sliding], ["lift", _lifting], ["roll", _rolling], ["mud", _mud], ["tables", _tables]]:
+	for q: Array in [["load", _loading], ["askew", _askew], ["close", _too_close], ["drag", _dragging], ["slide", _sliding], ["lift", _lifting], ["roll", _rolling], ["mud", _mud], ["spill", _spill], ["tables", _tables]]:
 		if only in ["", q[0]]:
 			await q[1].call()
 	print("%d checks, %d failed" % [checks, fails])
@@ -148,6 +148,46 @@ func _askew() -> void:
 				var ok := await hold(t, "winch", 1.0, func() -> bool: return c.where == "bed" and c.u - c.half() < 0.82, 70.0)
 				check(ok and lost[0] == "", "%s, %.1f m to the side and %d degrees off, skates %s: up on the bed (%s, u %.2f, x %.2f, yaw %.0f, rope %.1f) %s" % [kind, q[0], q[1], skates, c.where, c.u - c.half(), c.x, rad_to_deg(c.yaw), t.winch.out, lost[0]])
 				await done(t, [c])
+
+
+## A spill that is still spreading, right after the crash, is soaked up and swept like any other.
+func _spill() -> void:
+	var k := Crashes.new()
+	k.traffic = Traffic.new()
+	k.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(k)
+	var e := {"bits": []}
+	k._puddle(e, Vector3(0, 0.02, 0))
+	(e.bits[0] as Node).process_mode = Node.PROCESS_MODE_ALWAYS
+	await steps(60)
+	var m := TowMess.new()
+	add_child(m)
+	m.gather(e.bits)
+	for i in 240:
+		m.soak(Vector3.ZERO, 1.0 / 60.0)
+		await get_tree().physics_frame
+	for i in 240:
+		m.sweep(Vector3.ZERO, 1.0 / 60.0)
+		await get_tree().physics_frame
+	check(m.dry(), "a fresh spill can be cleaned up while it would still spread")
+	m.queue_free()
+	k.traffic.free()
+	k.queue_free()
+	await steps(2)
+
+
+## The bed does not go through a car that stands too close behind it.
+func _too_close() -> void:
+	var t := truck()
+	var c := car("sedan", Vector3(0.1, 0.05, 9.0))
+	t.know(c)
+	await steps(40)
+	var said := [""]
+	t.held_up.connect(func(text: String) -> void: said[0] = text)
+	await hold(t, "slide", 1.0, func() -> bool: return t.slide >= TowTruck.FAR - 0.01, 14.0)
+	var tail := t.to_local(t.bed.to_global(Vector3(0, 0, TowModels.LONG))).z
+	check(tail < 9.0 - c.half() + 0.05 and said[0] != "", "the bed stops short of the car behind it: %.2f, its nose at %.2f, %s" % [tail, 9.0 - c.half(), said[0]])
+	await done(t, [c])
 
 
 func _pulled(bad: int, skates: bool, flat := false) -> float:
@@ -268,6 +308,17 @@ func _lifting() -> void:
 	var a := c.car.to_global(Vector3(0, 0, c.wheels[0].at.z))
 	check(Vector2(a.x - t.bar().origin.x, a.z - t.bar().origin.z).length() < 0.25, "it follows, %.2f m off" % Vector2(a.x - t.bar().origin.x, a.z - t.bar().origin.z).length())
 	check((-c.car.global_basis.z).dot(-t.global_basis.z) > 0.9, "in line behind the truck")
+	# Backed up a little crooked: it folds up against the truck, and no farther than that.
+	var most := 0.0
+	for i in 600:
+		t.global_transform = t.global_transform * Transform3D(Basis(Vector3.UP, 0.0008), Vector3(0, 0, 0.03))
+		await get_tree().physics_frame
+		most = maxf(most, rad_to_deg((c.car.global_basis.z * Vector3(1, 0, 1)).angle_to(t.global_basis.z * Vector3(1, 0, 1))))
+	check(most > 45.0 and most < 64.0, "backing up, the car folds up against the truck and does not go through it, %.0f degrees" % most)
+	for i in 600:
+		t.global_transform = t.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.05))
+		await get_tree().physics_frame
+	check((-c.car.global_basis.z).dot(-t.global_basis.z) > 0.9, "pulling ahead straightens it out")
 	await hold(t, "lift", -1.0, func() -> bool: return c.where == "road")
 	await steps(90)
 	check(c.where == "road" and c.car.global_basis.y.y > 0.999, "let down, it stands on its wheels")
@@ -346,6 +397,12 @@ func _tables() -> void:
 			t.release(q, not fine)
 			check(t.standing < was or was == 0.0, "the wrong one does")
 			t.standing = 60.0
+	# A full lot: the oldest car that nobody has a claim to goes.
+	t.lot = []
+	for i in TowTrade.LOT:
+		t.lot.append({"plate": str(i), "colour": "red", "kind": "sedan", "open": i == 0, "hold": i == 7, "visit": {"name": "x"} if i == 6 else {}})
+	t._make_a_stall()
+	check(t.lot.map(func(q: Dictionary) -> String: return q.plate) == ["0", "1", "2", "3", "4", "6", "7"], "a full lot keeps what the police hold and what somebody waits for: %s" % [t.lot.map(func(q: Dictionary) -> String: return q.plate)])
 	check(right > 60 and right < 160, "most who come may have it, and many may not (%d)" % right)
 	t.free()
 
@@ -397,8 +454,12 @@ func _city(which: String) -> void:
 			continue
 		c.take(j)
 		c.helper.turn(true)
+		if GameState.args.has("sort"):
+			c._take_truck(GameState.args.sort)
 		await c.go_to(j)
 		await steps(60)
+		if GameState.args.has("stop") and c.ready_():
+			await _stopped(c, GameState.args.stop)
 		check(c.ready_(), "%s: it is set up at %s" % [k, c.spot(j).name])
 		if not c.ready_():
 			c.give_up()
@@ -417,7 +478,7 @@ func _city(which: String) -> void:
 		var tr := c.truck
 		var f: Casualty = c.first()
 		print("  %s: truck %s, cars %s" % [k, c.place_of(tr.global_position), c.cases.map(func(q: Casualty) -> Vector2: return c.place_of(q.car.global_position))])
-		if k not in ["flat", "lockout"]:
+		if k not in ["flat", "lockout"] and GameState.args.get("stop", "edge") == "edge":
 			var d := f.car.global_position.distance_to(tr.global_position)
 			var rel := tr.to_local(f.car.global_position)
 			check(rel.z > 9.0 and rel.z < 27.0 and absf(rel.x) < 5.0, "%s: the car is behind the tail, %s, %.1f m" % [k, rel, d])
@@ -646,6 +707,10 @@ func _by_steps(game: Game, k: String) -> void:
 	var c := game.tow
 	var last := ""
 	var same := 0
+	if k in ["crash", "fuel"]:
+		# Nothing left on the truck: that costs more, and the job is finished all the same.
+		Kit.stock.absorb = 0
+		Kit.stock.gas = 0
 	for n in 400:
 		c.helper.refresh()
 		var st: Dictionary = c.helper.step
@@ -658,6 +723,8 @@ func _by_steps(game: Game, k: String) -> void:
 		last = key
 		if same > (90 if st.id.begins_with("mess") else 12):
 			check(false, "%s: stuck at %s: %s. %s, in hand %s" % [k, st.id, st.do, c.card_line(c.active), c.hands.held])
+			if c.mess and is_instance_valid(c.mess):
+				print("      road: %d of %d pieces left, %d wet spots" % [c.mess.left, c.mess.total, c.mess.spots.size()])
 			for q in c.cases:
 				if is_instance_valid(q) and is_instance_valid(q.car):
 					print("      car %s %s tilt %.2f bog %.2f u %.2f drag %d" % [q.where, c.place_of(q.car.global_position), q.car.global_basis.y.y, q.bog, q.u, q.dragging()])
@@ -668,10 +735,28 @@ func _by_steps(game: Game, k: String) -> void:
 	if not c.ready_to_close():
 		c.give_up()
 		return
+	check(not c.active.info.has("used_absorb") and not c.active.info.has("used_gas") or Kit.spent > 0.0, "%s: what was used is on the bill" % k)
+	check(k not in TowTrade.BILL or c.active.info.has("settled"), "%s: the driver got the bill" % k)
 	var r := c.close(k)
 	print("  %s: %d of 100, %.1f minutes %s" % [k, r.total, r.minutes, r.notes])
 	check(r.total >= 80, "%s: by the walk-through it is good work" % k)
 	check(c.active.is_empty() and c.zone == null and c.cases.is_empty() and game.crashes.events.all(func(e: Dictionary) -> bool: return not e.kept), "%s: filed, and nothing is left" % k)
+
+
+## The truck stands the way somebody left it who does not know better: --stop=behind, close, askew or far.
+func _stopped(c: TowTrade, how: String) -> void:
+	var f := c.first()
+	var tr := c.truck
+	var q := c.place_of(f.car.global_position)
+	var to := tr.global_transform
+	match how:
+		"behind": to = Transform3D(Basis.looking_at(c.ahead_()), c.at_(q.x - f.half() - 9.0, minf(q.y, c.zone.kerb - 1.45)))
+		"close": to.origin -= (-to.basis.z) * 3.2
+		"askew": to = to.translated_local(Vector3(0.7, 0, -1.5)) * Transform3D(Basis(Vector3.UP, deg_to_rad(9.0)), Vector3.ZERO)
+		"far": to = to.translated_local(Vector3(-0.8, 0, -7.0))
+	to.origin.y = c.game.main.world.ground(to.origin, to.origin.y - 1.0, to.origin.y + 2.0)
+	tr.put(to.origin, -to.basis.z)
+	await steps(20)
 
 
 func _step(game: Game, st: Dictionary) -> void:
@@ -693,6 +778,30 @@ func _step(game: Game, st: Dictionary) -> void:
 		await steps(2)
 	if id == "yard":
 		await c.to_yard()
+		if GameState.args.get("stop", "") == "edge":
+			# In at the gate, and no farther: the tail is still over the street.
+			var in_ := c.base().at(33.0, 0.0, 61.0)
+			in_.y = game.main.world.ground(in_, in_.y - 1.0, in_.y + 2.0)
+			c.truck.put(in_, Vector3.FORWARD)
+			await steps(30)
+	elif id == "drive":
+		await c.go_to(c.active)
+		await steps(30)
+	elif id == "fetch":
+		await c.to_yard()
+	elif id == "flatbed":
+		c.swap()
+	elif id in ["ahead", "line_up", "crooked"]:
+		# What somebody at the wheel makes of it: past the car, its tail toward the nose.
+		var q: Casualty = st.at
+		var f := -q.car.global_basis.z
+		var to: Vector3 = q.car.to_global(Vector3(0, 0, -q.half())) + f * 11.0
+		if q.over() or q.bog > 0.0:
+			await c.game._travel("", c.spot(c.active).at, true, func() -> Array: return c.parking())
+			return
+		to.y = game.main.world.ground(to, to.y - 1.0, to.y + 2.0)
+		c.truck.put(to, f)
+		await steps(30)
 	elif id == "out":
 		c.truck.get_out()
 	elif id == "ring":
@@ -718,7 +827,7 @@ func _step(game: Game, st: Dictionary) -> void:
 		c.grab("arms")
 	elif id == "form":
 		c.check_in()
-	elif id == "ask":
+	elif id in ["ask", "settle"]:
 		(c.person.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Usable)[0] as Usable).act.call()
 	elif id.begins_with("mess_"):
 		for i in 40:

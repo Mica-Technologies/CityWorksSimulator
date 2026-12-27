@@ -26,8 +26,7 @@ var _horn := AudioStreamPlayer3D.new()
 var _hum := AudioStreamPlayer3D.new()
 var _click := AudioStreamPlayer3D.new()
 var _needles: Array[Node3D] = []
-var _flag := Traffic.Car.new()       # stands for the engine in the eyes of the other drivers
-var _look := 0.0
+var _clear_way := RightOfWay.new("engine", 9.9)
 var _lit := false
 
 
@@ -271,10 +270,7 @@ func _process(delta: float) -> void:
 	_hum.volume_db = -14.0 + pump.psi * 0.05
 	for i in _needles.size():
 		_needles[i].rotation.x = deg_to_rad(-135.0 + 270.0 * clampf((pump.psi if i else pump.intake) / 300.0, 0.0, 1.0))
-	_look -= delta
-	if _look <= 0.0:
-		_look = 0.25
-		_make_way(lights and driver != null)
+	_clear_way.step(delta, lights and driver != null, traffic, global_transform, speed)
 	if lights and driver != null:
 		emit()
 
@@ -309,31 +305,5 @@ func emit() -> void:
 					greens += int(s.aspect(a) in ["G", "GA"])
 
 
-## Drivers ahead in the same lane pull over for it.
-func _make_way(on: bool) -> void:
-	if traffic == null:
-		return
-	if not on:
-		traffic.beacons.erase(_flag)
-		return
-	var best := 3.0
-	_flag.lane = -1
-	for q: Array in traffic._near:
-		var l := traffic.lane(q[0])
-		for i in l.pts.size() - 1:
-			var p := Geometry3D.get_closest_point_to_segment(global_position, l.pts[i], l.pts[i + 1])
-			var far := Vector2(p.x - global_position.x, p.z - global_position.z).length()
-			if far < best and (l.pts[i + 1] - l.pts[i]).normalized().dot(-global_basis.z) > 0.6:
-				best = far
-				_flag.lane = l.id
-				_flag.s = l.cum[i] + l.pts[i].distance_to(p)
-	_flag.v = speed
-	_flag.pos = global_position
-	_flag.dir = -global_basis.z
-	if _flag not in traffic.beacons:
-		traffic.beacons.append(_flag)
-
-
 func _exit_tree() -> void:
-	if traffic:
-		traffic.beacons.erase(_flag)
+	_clear_way.off(traffic)

@@ -3,7 +3,7 @@ extends Truck
 ## A transit bus that is driven: how it goes, stops and swings round a corner, what the driver sees and presses, and
 ## what everybody aboard feels of it. Its machinery is a BusSystems and its looks a BusRig.
 
-signal jolted(what: String, how: float)      # "brake", "corner", "start": enough to throw somebody who stands
+signal jolted(what: String, how: float)      # "brake", "corner", "hit": enough to throw somebody who stands
 signal inspected(point: String)              # looked at on the walk-around
 signal called                                # the handset was picked up
 signal hit(speed: float)
@@ -18,11 +18,13 @@ var sys := BusSystems.new()
 var rig: BusRig
 var fleet := 0
 var pedal := 0.0
+var hard := false                   # the brake is floored
 var load_kg := 0.0
 var felt := 0.0                     # how hard it is pulling or braking now, smoothed, m/s2
 var swing := 0.0                    # and how hard it goes round, m/s2
 var backing := false
 var on_curb := false
+var rain := 0.0                     # how hard it rains: 0, 0.6 or 1
 var at_wheel := 0.0                 # seconds since the driver sat down
 var _base := 7.0
 var _box := {}
@@ -73,6 +75,10 @@ func half() -> float:
 	return float(rig.q.l)
 
 
+func _needs() -> float:
+	return half() + 0.5
+
+
 func _solid(at: Vector3, size: Vector3) -> void:
 	var cs := CollisionShape3D.new()
 	var b := BoxShape3D.new()
@@ -98,6 +104,24 @@ static func chime() -> AudioStreamWAV:
 	return TrashSounds._one("stop_bell", 0.9, func(t: float) -> float: return (sin(TAU * 1318.0 * t) * exp(-t * 5.0) + 0.7 * sin(TAU * 1046.0 * maxf(0.0, t - 0.16)) * (exp(-(t - 0.16) * 5.0) if t > 0.16 else 0.0)) * minf(1.0, t * 200.0) * 0.55)
 
 
+## Before a stop is called out: two soft notes, lower than the bell of those who want to get off.
+static func gong() -> AudioStreamWAV:
+	return TrashSounds._one("stop_gong", 0.75, func(t: float) -> float: return (sin(TAU * 784.0 * t) * exp(-t * 6.0) + (0.9 * sin(TAU * 622.0 * (t - 0.24)) * exp(-(t - 0.24) * 6.0) if t > 0.24 else 0.0)) * minf(1.0, t * 120.0) * 0.4)
+
+
+## The farebox takes a card, or coins fall into it.
+static func paid(coins: bool) -> AudioStreamWAV:
+	if not coins:
+		return TrashSounds._one("fare_card", 0.22, func(t: float) -> float: return sin(TAU * (1760.0 if t < 0.09 else 2349.0) * t) * (0.35 if fmod(t, 0.11) < 0.085 else 0.0) * minf(1.0, t * 300.0))
+	return TrashSounds._one("fare_coins", 1.1, func(t: float) -> float:
+		var out := 0.0
+		for k in 5:
+			var u := t - 0.17 * k - 0.03 * (k % 2)
+			if u > 0.0:
+				out += (sin(TAU * (4100.0 + 370.0 * k) * u) + 0.6 * sin(TAU * (6300.0 - 240.0 * k) * u)) * exp(-u * 26.0)
+		return out * 0.3)
+
+
 func _sounds() -> void:
 	_engine.stream = Sounds.motor()
 	_engine.unit_size = 5.0
@@ -112,6 +136,8 @@ func _sounds() -> void:
 	_sound("ramp", TrashSounds.reverse(), rig.front_door(), 3.0, 40.0)
 	_sound("beep", TrashSounds.reverse(), Vector3(0, 1.0, half()), 6.0, 80.0)
 	_sound("horn", Sounds.horn(0.7), Vector3(0, 1.0, -half()), 14.0, 220.0)
+	_sound("card", paid(false), rig.farebox() + Vector3(0, 1.1, -0.28), 1.5, 12.0)
+	_sound("coins", paid(true), rig.farebox() + Vector3(0, 1.0, -0.28), 1.5, 12.0)
 	_sound("click", Sounds.small("clunk"), rig.eye() + Vector3(0, -0.6, -0.5), 1.5, 10.0)
 
 
@@ -336,6 +362,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 		swing = 0.0
 		return
 	var before := speed
+	hard = brake
 	var heavy := 1.0 + load_kg / float(rig.q.kg)
 	var no := sys.held()
 	_stopped = _stopped + delta if absf(speed) < 0.05 else 0.0
@@ -386,7 +413,7 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 			GameState.deed.emit("bump", null, speed)
 			hit.emit(absf(speed))
 			play("thud", 2.0, 0.8)
-			jolted.emit("brake", 8.0)
+			jolted.emit("hit", 8.0)
 		speed *= 0.2
 		before = speed
 	_feel(delta, (speed - before) / maxf(delta, 0.001), speed * yaw)
@@ -481,7 +508,8 @@ func _process(delta: float) -> void:
 	rig.light("brake_left", 0.0 if sys.defects.has("lamp") else (5.0 if braking else (1.2 if dark and on else 0.0)))
 	rig.light("back", 4.0 if backing else 0.0)
 	rig.entry.visible = dark and sys.front > 0.2
-	rig.night(dark, on)
+	rig.night(dark, on, sys.front)
+	rig.wipe(delta, rain if on else 0.0, on)
 	_run("beep", backing, -3.0)
 	_run("ramp", sys.ramp > 0.01 and sys.ramp < 0.99, -10.0)
 	_run("buzzer", on and sys.air < BusSystems.LOW_AIR, -8.0)

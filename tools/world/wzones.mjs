@@ -87,6 +87,9 @@ export function joinZones({ net, pipes, sorted, from, spot, put, solid, log }) {
 			done.add(to);
 		}
 	}
+	// What no main joins to the tank gets no station and no water: the map has to lead one there.
+	const dry = patches.filter((l, c) => l.length && !done.has(c)), short = dry.reduce((n, l) => n + l.length, 0);
+	if (short) log(`pressure zones: WARNING: ${short} mains are cut off from the tank and get no water and no stations, the largest group on ${net.edges[pipes[dry.sort((a, b) => b.length - a.length)[0][0]].e].name || 'a street without a name'}`);
 	const psi = (z, y) => Math.round((zones[z].head - LOST - y) * PSI);
 	log(`pressure zones: ${zones.map((z, k) => { const l = pipes.filter((p) => p.z === k); return `${z.name} ${l.length} mains at ${r2(z.head)} m`; }).join(', ')}; ${stations.filter((s) => s.k === 'prv').length} reducing stations (${stations.filter((s) => s.k === 'prv').map((s) => `${psi(pipes[s.a].z, s.p[1])} to ${psi(pipes[s.b].z, s.p[1])}`).join(', ')} psi), ${stations.filter((s) => s.k === 'pump').length} pump stations`);
 	return stations;

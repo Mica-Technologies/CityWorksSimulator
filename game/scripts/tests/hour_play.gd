@@ -18,7 +18,7 @@ func _init(test: Node) -> void:
 
 func call_() -> void:
 	await game.title()
-	for part: String in ["settings", "career", "pages", "leaving", "pad", "map", "first", "words", "cost", "hud"]:
+	for part: String in ["settings", "career", "pages", "leaving", "pad", "letters", "glass", "mouse", "map", "cues", "captions", "first", "words", "cost", "hud"]:
 		if not GameState.args.has("only") or part in GameState.args.only.split(","):
 			print("-- ", part)
 			await call("_" + part)
@@ -349,6 +349,320 @@ func _pad() -> void:
 	ok(not Pad.on and Keys.title("use") == "E", "a key on the keyboard brings back the names of the keys")
 
 
+# ---------------------------------------------------------------- writing with a controller
+
+## Types with the keys on the screen: goes to each letter by the D-pad and presses A.
+func write(text: String) -> void:
+	var b := game.pad.board
+	for c in text:
+		var want := "Space" if c == " " else c
+		for y in b._keys.size():
+			for i in b._keys[y].size():
+				if (b._keys[y][i][3] as Label).text.to_lower() == want.to_lower():
+					for n in 12:
+						if b.at.y == y:
+							break
+						await push(JOY_BUTTON_DPAD_DOWN)
+					for n in 12:
+						if b._key_at(b.at.x, y) == i:
+							break
+						await push(JOY_BUTTON_DPAD_RIGHT)
+		await push(JOY_BUTTON_A)
+
+
+func _letters() -> void:
+	sized(1002, 564, 1.0)
+	game.started = false
+	w._asked = ""
+	w.show_("title")
+	var was := [Party.name_, GameState.net_name, Party.on]
+	w.show_("together")
+	await t.frames(4)
+	Pad.on = false
+	await push(JOY_BUTTON_DPAD_DOWN)
+	var b := game.pad.board
+	var field := w._root.find_children("*", "LineEdit", true, false)[0] as LineEdit
+	field.text = ""
+	field.grab_focus()
+	await t.frames(2)
+	ok(not b.visible, "going past a field with the D-pad doesn't open the keys")
+	await push(JOY_BUTTON_A)
+	ok(b.visible and b.edit == field, "A on a field brings up the keys")
+	ok(t.get_viewport().get_visible_rect().encloses(b._panel.get_global_rect()), "all of them are on the screen at 1002 x 564: %s" % b._panel.get_global_rect())
+	await write("bo 7")
+	ok(field.text == "Bo 7" and Party.name_ == "Bo 7", "a name can be written, and is taken: %s, %s" % [field.text, Party.name_])
+	await push(JOY_BUTTON_X)
+	ok(field.text == "Bo ", "X takes the last letter away: '%s'" % field.text)
+	await push(JOY_BUTTON_B)
+	await t.frames(2)
+	ok(not b.visible and w.open_ == "together" and focus() == field, "B closes the keys and nothing else")
+	# Whatever else is on the page can still be reached.
+	await push(JOY_BUTTON_DPAD_DOWN)
+	ok(focus() != field, "and the D-pad goes on to the rest of the page")
+	# The address, which starts with a figure.
+	var other := w._root.find_children("*", "LineEdit", true, false)[1] as LineEdit
+	other.grab_focus()
+	await push(JOY_BUTTON_A)
+	await write("10.0")
+	ok(other.text == "10.0", "an address can be written: %s" % other.text)
+	# A key on the keyboard: whoever has one doesn't need these.
+	await t.key(KEY_SHIFT)
+	ok(not b.visible and other.text == "10.0", "a real keyboard puts them away and keeps what is written")
+	Party.name_ = was[0]
+	GameState.net_name = was[1]
+	GameState.save_settings()
+	# A message to the others, from the street.
+	sized(1600, 900, 1.0)
+	GameState.trade = "signal"
+	await game.begin("practice")
+	w.close()
+	Party.on = true
+	var sent := []
+	var hear := func(_from: String, text: String, kind: String) -> void: if kind == "chat": sent.append(text)
+	Party.said.connect(hear)
+	await push(JOY_BUTTON_DPAD_DOWN)
+	game.pad._row = game.pad._rows.map(func(a: Array) -> String: return a[0]).find("chat")
+	await push(JOY_BUTTON_A)
+	await t.frames(2)
+	ok(b.visible and not game.pad._panel.visible, "a message to the others opens the keys")
+	var at := game.player.global_position
+	await tilt(JOY_AXIS_LEFT_Y, -1.0)
+	ok(not Input.is_action_pressed("forward"), "nobody walks while writing")
+	await tilt(JOY_AXIS_LEFT_Y, 0.0)
+	await write("ok")
+	var line: LineEdit = game.together._line
+	ok(line.text == "Ok", "it is written into the line: %s" % line.text)
+	await push(JOY_BUTTON_B)
+	await t.frames(2)
+	ok(not line.visible and not b.visible and not game.player.frozen, "B gives it up, and the player can move again")
+	ok(game.player.global_position.distance_to(at) < 0.5, "and nobody has gone anywhere")
+	# Once more, and off it goes.
+	await push(JOY_BUTTON_DPAD_DOWN)
+	await push(JOY_BUTTON_A)
+	await t.frames(2)
+	await write("hi")
+	await push(JOY_BUTTON_START)
+	await t.frames(2)
+	ok(not line.visible and not b.visible and not game.player.frozen, "Menu sends it and closes")
+	ok("Hi" in sent, "and the others get it: %s" % [sent])
+	Party.said.disconnect(hear)
+	Party.on = was[2]
+	Pad.on = false
+
+
+# ---------------------------------------------------------------- a screen in the hand
+
+## Where something on a screen in the hand is in the view.
+func seen_at(s: TouchScreen, c: Control) -> Vector2:
+	var p := c.get_global_rect().get_center() / Vector2(s.logical)
+	return game.player.cam.unproject_position(s.global_transform * Vector3((p.x - 0.5) * s.size_m.x, (0.5 - p.y) * s.size_m.y, 0.0))
+
+
+## Steers the pointer to a place with the left stick, as somebody would: fast from afar, slowly close by.
+func steer(to: Vector2) -> bool:
+	for i in 900:
+		var off: Vector2 = to - (game.pad._at if game.pad._at != Vector2.INF else t.get_viewport().get_visible_rect().size / 2.0)
+		if off.length() < 5.0 and game.pad._at != Vector2.INF:
+			break
+		var v := off.normalized() * clampf(off.length() / 220.0, 0.38, 1.0)
+		for k: Array in [[JOY_AXIS_LEFT_X, v.x], [JOY_AXIS_LEFT_Y, v.y]]:
+			var e := InputEventJoypadMotion.new()
+			e.axis = k[0]
+			e.axis_value = k[1]
+			Input.parse_input_event(e)
+		await t.get_tree().process_frame
+	await tilt(JOY_AXIS_LEFT_X, 0.0)
+	await tilt(JOY_AXIS_LEFT_Y, 0.0)
+	return game.pad._at != Vector2.INF and game.pad._at.distance_to(to) < 12.0
+
+
+func on_glass(s: TouchScreen, text := "") -> Button:
+	for b: Button in s.port.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and not b.is_queued_for_deletion() and Rect2(Vector2.ZERO, s.logical).encloses(b.get_global_rect()) and (text == "" or b.text == text):
+			return b
+	return null
+
+
+## The pointer goes over the screen that is held up, and presses what is under it.
+func _glass() -> void:
+	sized(1600, 900, 1.0)
+	w.show_("title")
+	game.started = false
+	GameState.trade = "signal"
+	await game.begin("practice")
+	w.close()
+	var had: Variant = GameState.args.get("devices")
+	GameState.args["devices"] = "1"
+	var d := game.devices
+	for what: String in ["tablet", "phone"]:
+		if what == "phone":
+			game.player.global_position = game.truck.global_position + Vector3(14, 0.2, 0)
+		else:
+			game.truck.get_in(game.player)
+		await t.frames(5)
+		await push(JOY_BUTTON_BACK)
+		await t.frames(20)
+		var s := d.screen()
+		ok(s != null and (d.slate.up if what == "tablet" else d.phone.up), "View brings out the %s" % what)
+		if s == null:
+			continue
+		# By the D-pad: something is marked on the glass, and it moves.
+		await push(JOY_BUTTON_DPAD_DOWN)
+		var was: Control = s.port.gui_get_focus_owner()
+		ok(was != null, "%s: the D-pad marks something on it" % what)
+		await push(JOY_BUTTON_DPAD_RIGHT)
+		await push(JOY_BUTTON_DPAD_DOWN)
+		ok(s.port.gui_get_focus_owner() != was, "%s: and goes on from there" % what)
+		# By the stick.
+		var b := on_glass(s, "Guide" if what == "tablet" else "")
+		ok(b != null, "%s: there is a button on it" % what)
+		if b:
+			var hit := [false]
+			b.pressed.connect(func() -> void: hit[0] = true)
+			ok(await steer(seen_at(s, b)), "%s: the stick takes the pointer to a button" % what)
+			await push(JOY_BUTTON_A)
+			await t.frames(3)
+			ok(hit[0], "%s: and A presses what is under it" % what)
+		for i in 6:
+			if not game.windows.busy():
+				break
+			await push(JOY_BUTTON_B)
+			await t.frames(20)
+		ok(not game.windows.busy(), "%s: B puts it away" % what)
+		if game.player.truck:
+			game.truck.speed = 0.0
+			game.truck.get_out()
+	if had == null:
+		GameState.args.erase("devices")
+	Pad.on = false
+
+
+# ---------------------------------------------------------------- the buttons of the mouse
+
+func _click(b: MouseButton, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = b
+	e.pressed = down
+	Input.parse_input_event(e)
+	await t.frames(3)
+
+
+func _mouse() -> void:
+	sized(1600, 900, 1.0)
+	game.started = false
+	Pad.on = false
+	w._was = "title"
+	SettingsPage.page = "Controls"
+	w.show_("settings")
+	await t.frames(3)
+	await press("L")
+	await _click(MOUSE_BUTTON_XBUTTON1, true)
+	await _click(MOUSE_BUTTON_XBUTTON1, false)
+	ok(Keys.title("torch") == "Mouse 4", "a side button of the mouse can be the flashlight: %s" % Keys.title("torch"))
+	w.show_("title")
+	GameState.trade = "signal"
+	await game.begin("practice")
+	w.close()
+	await t.frames(3)
+	await _click(MOUSE_BUTTON_XBUTTON1, true)
+	ok(Input.is_action_pressed("torch"), "and works for as long as it is held")
+	await _click(MOUSE_BUTTON_XBUTTON1, false)
+	ok(not Input.is_action_pressed("torch"), "and lets go")
+	ok(Keys.taken(Keys.of("torch"), "siren") == "torch", "a second use of it is pointed out")
+	GameState.binds = {}
+	GameState.save_settings()
+	ok(Keys.title("torch") == "L", "and it can be put back")
+
+
+# ---------------------------------------------------------------- what is told by color
+
+## Whatever a color says is said by a shape or a letter too.
+func _cues() -> void:
+	ok(TimeSpace.GREEN_TALL > TimeSpace.RED_TALL * 2.0, "on the timing page green is a thick line and red a thin one")
+	var bent := StreetMap.dashes(PackedVector2Array([Vector2.ZERO, Vector2(10, 0), Vector2(10, 30)]), 8.0)
+	ok(bent.size() == 6 and bent[2] == Vector2(10, 6), "a line is cut into dashes that run on round a bend: %s" % bent)
+	for id: String in ["snow", "sanitation", "water"]:
+		if not game.crews.has(id):
+			continue
+		w.show_("title")
+		game.started = false
+		GameState.trade = id
+		await game.begin("practice")
+		w.close()
+		var work: Crew = game.crews[id]
+		work.take(work.make({"snow": "storm", "sanitation": "trash", "water": work.kinds().keys()[0]}[id]))
+		await t.frames(5)
+		var looks := {}              # color -> how it is drawn
+		if id == "snow":
+			# One street plowed, one plowed and salted, and the rest as they were.
+			for i in 2:
+				var street: Variant = work.route.field.street(work.route.streets[i].e)
+				street.loose.fill(0.0)
+				street.pack.fill(0.0)
+				street.dose.fill(120.0 * i)
+			for q: Array in work.ribbons():
+				looks.get_or_add(q[1], {})[str(q[2]) if q.size() > 2 else ""] = true
+			ok(looks.size() == 3, "to plow, to salt and done are three colors: %s" % looks)
+		if id == "sanitation":
+			var n := 0
+			for s: Variant in work.route.stops if work.route else []:
+				match n:
+					0: s.done = true
+					1: s.missed = true
+				n += 1
+			for m: Array in work.marks():
+				looks.get_or_add(m[2], {})[str(m[3]) if m.size() > 3 else ""] = true
+			ok(n < 3 or looks.size() >= 3, "done, missed and still to do are three colors: %s" % looks)
+		if id == "water":
+			# Beside a valve, which the call may be a long way from.
+			game.player.global_position = game.crew.spot(work.active).at
+			var v: int = work.net.valves_near(game.player.global_position, 2000.0)[0]
+			game.player.global_position = work.net.valve_at(v)
+			var before: float = work.net.opening(v)
+			for to: float in [0.0, 0.5, 1.0]:
+				work.net.turn(v, to)
+				for m: Array in work.marks():
+					looks.get_or_add(m[2], {})[str(m[3]) if m.size() > 3 else ""] = true
+			work.net.turn(v, before)
+			ok(looks.size() >= 3, "open, partly open and shut are three colors: %s" % looks)
+		var seen := {}
+		for c: Color in looks:
+			for how: String in looks[c]:
+				if how != "":
+					ok(not seen.has(how) or seen[how] == c, "%s: one shape, one meaning: %s" % [id, how])
+				elif seen.has(""):
+					ok(false, "%s: %s and %s are told apart by nothing but color" % [id, seen[""], c])
+				seen[how] = c
+		ok(not seen.is_empty(), "%s: there is something to tell apart" % id)
+		work.give_up()
+
+
+# ---------------------------------------------------------------- what is said, in words
+
+func _captions() -> void:
+	w.show_("title")
+	game.started = false
+	GameState.trade = "signal"
+	await game.begin("practice")
+	w.close()
+	var air := game.air
+	var others: Array = [air, air.desk, air.radio].filter(func(n: Node) -> bool: return n.is_processing())
+	for n: Node in others:
+		n.set_process(false)             # nobody else speaks meanwhile
+	air._caption("City works", "Dispatch", "Signal 4, there's a light out at Main and Elm.", 1.0)
+	air.radio.finished.emit()
+	await t.get_tree().create_timer(0.3).timeout
+	ok(air._box.modulate.a > 0.95, "the words stay a moment after the voice: %.2f" % air._box.modulate.a)
+	air._caption("City works", "Signal 4", "On my way.", 1.0)
+	await t.get_tree().create_timer(1.2 * GameState.toast_time + 1.2).timeout
+	ok(air._box.modulate.a > 0.95 and "way" in air._text.text, "an answer that follows at once isn't faded out with the question: %.2f, %s" % [air._box.modulate.a, air._text.text])
+	air.radio.finished.emit()
+	await t.get_tree().create_timer(1.2 * GameState.toast_time + 1.2).timeout
+	ok(air._box.modulate.a < 0.05, "and when all is said they go")
+	for n: Node in others:
+		n.set_process(true)
+
+
 # ---------------------------------------------------------------- the map
 
 func _map() -> void:
@@ -485,6 +799,16 @@ func _words() -> void:
 				if m:
 					ok(false, "%s names a key that can be changed: %s" % [f, l.strip_edges().left(110)])
 	ok(n > 1000, "the scripts were read: %d lines" % n)
+	# Nor a place that only one of the maps has. Snow and the metro are only where a map has them.
+	var there := RegEx.create_from_string("\\b([Tt]he river|[Mm]illyard|Merrimack|first plow)\\b")
+	for dir: String in DirAccess.get_directories_at("res://scripts"):
+		if dir in ["tests", "winter", "metro"]:
+			continue
+		for f: String in DirAccess.get_files_at("res://scripts/" + dir):
+			if f.ends_with(".gd"):
+				for l: String in FileAccess.get_file_as_string("res://scripts/%s/%s" % [dir, f]).split("\n"):
+					if not l.strip_edges().begins_with("#"):
+						ok(there.search(l.get_slice("\t# ", 0)) == null, "%s speaks of a place that not every map has: %s" % [f, l.strip_edges().left(110)])
 	for word: String in Keys.WAYS:
 		Pad.on = false
 		ok(Keys.fill("{%s}" % word) != "" and not "{" in Keys.fill("{%s}" % word), "{%s} has a name on the keyboard" % word)
@@ -540,6 +864,9 @@ func _hud() -> void:
 			game.upkeep.needs.set(k, 12.0)
 		for k: String in Kit.stock.keys().slice(0, 3):
 			Kit.load_up(k)
+		var thing := Usable.make(game, Vector3(0, -50, 0), Vector3.ONE * 0.1, "Signal cabinet", func() -> void: pass, "Open the door")
+		thing.second = func() -> void: pass
+		thing.second_hint = "Turn the key"
 		for size: Array in SIZES:
 			sized(size[0], size[1], size[2])
 			game.air._caption("City works", "Dispatch", "Signal 4, there's a report of a light out at the corner of Main and Elm. Whenever you're free, please have a look at it.", 1.0)
@@ -551,23 +878,36 @@ func _hud() -> void:
 						continue
 					game.truck.get_in(game.player)
 				game.helper.turn(how == "on foot")
+				# Something under the crosshair, so that what it is is told as well.
+				game.player.set_process(how == "driving")
+				game.player.target = null if how == "driving" else thing
 				await t.frames(6)
+				if how == "driving":
+					# The gauge comes on by itself a little later, and what is beside it makes room at once.
+					for i in 200:
+						if game.fueling.view._gauge.visible:
+							break
+						await t.frames(1)
+					await t.frames(6)
 				# Until nothing new has been said meanwhile.
 				for again in 8:
-					var before: int = game.hud._toasts.get_child_count()
+					var before: Array = game.hud._toasts.get_children()
 					game.hud._t = 0.0
 					await t.frames(4)
 					game.hud._t = 0.0
 					await t.frames(4)
-					if game.hud._toasts.get_child_count() == before:
+					if game.hud._toasts.get_children() == before:
 						break
 				apart("%s, %s, %d x %d, words %d%%" % [id, how, size[0], size[1], roundi(size[2] * 100.0)])
+			game.player.set_process(true)
 			if game.player.truck:
 				game.truck.speed = 0.0
 				game.truck.get_out()
 			for c in game.hud._toasts.get_children():
 				c.queue_free()
 			await t.frames(3)
+		game.player.target = null
+		thing.queue_free()
 		work.give_up()
 
 

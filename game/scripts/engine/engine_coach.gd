@@ -50,7 +50,10 @@ func _make() -> void:
 		"pipe": _pipe(i)
 		"medical":
 			_add("bag", i.get("bag", false), ["use"], "Take the medical bag.", "", "", _on("bag"))
-			if not i.people.is_empty():
+			if i.people.is_empty():
+				# The building is still being put up.
+				_add("door", false, ["wait"], "Take the bag to the front door.", "He's inside, on the ground floor.", "", crew.active.place.door())
+			else:
 				_add("care", c.did("care") >= 3, ["hold"], "Help him: ask, check, then lift.", "Ask first. Lifting somebody with a broken hip makes it worse.", "", i.people[0].node.global_position + Vector3(0, 0.45, 0))
 		"car_fire": _car(i)
 		"wires": _wires(i)
@@ -102,6 +105,7 @@ func _water(gone: bool) -> void:
 	if h >= 0:
 		_add("dry", gone or not dry, ["use"], "This hydrant is dead. Take the line off it.", "It has to go on the city's list, too.", "", c.net().hydrant_at(maxi(hyd, 0)) + Vector3(0, 0.55, 0))
 		_add("supply", gone or on or hyd >= 0 or c._out("supply"), ["use"], "Take the supply line from the back.", "The tank lasts five minutes. Or send %s to the hydrant from the Jobs page." % c.mates[1].name_ if c.mates.size() > 1 else "", "", _on("bed"))
+		_add("flush", gone or on or hyd >= 0 or c._known(h), ["hold"], "Flush the hydrant for a moment.", "It clears out the grit, and you find out if it's dead before the line is on.", "", at)
 		_add("couple", gone or on or hyd >= 0, ["use"], "Screw the line on to the hydrant.", "", "", at)
 		_add("wrench", gone or on, ["hold"], "Open the hydrant all the way.", "Half open it washes away the ground under itself.", "", at)
 		_add("intake", gone or c.truck.pump.intake_open, ["use"], "Open the main intake.", "", "", _on("intake"))
