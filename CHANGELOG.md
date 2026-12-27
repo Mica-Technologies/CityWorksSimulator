@@ -36,6 +36,8 @@ What has landed since the second pre-release.
   of flash all day with nobody touching it
 - **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
   the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
+- **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
+  zero while the hand still flashes
 - **Traffic signals:** the meter reads what the controller asks a load switch for, on the three pins at its foot, and whether the
   controller reports healthy, at the foot of the monitor
 - HELP on the signal monitor also lists the last faults it stored

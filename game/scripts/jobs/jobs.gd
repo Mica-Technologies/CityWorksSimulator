@@ -13,7 +13,7 @@ const CAUSES := {
 	"controller_off": "The controller's switch had been left off", "supply": "The 24 volt supply had failed", "contactor": "The signal contactor wouldn't close",
 	"monitor": "The monitor itself had failed", "card": "The monitor's program card was not seated", "splice": "A bad splice in a handhole joined two wires",
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
-	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "walk_led": "A walk signal's module had failed", "turned": "A signal head had been knocked out of line",
+	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "walk_led": "A walk signal's module had failed", "walk_half": "Half of a walk signal's module had failed", "count_dark": "The countdown in a walk signal had gone dark", "count_wrong": "The countdown in a walk signal counted wrong", "turned": "A signal head had been knocked out of line",
 	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "button_wire": "The wire to a push button had broken", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
 	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "relay_flash": "A flash transfer relay made no contact in flash", "relay_open": "A flash transfer relay had burned contacts",
 	"supply_weak": "The 24 volt supply sagged as it warmed up", "surge": "Lightning had burned out the surge protector",
@@ -67,6 +67,9 @@ const KINDS := {
 	"pole": ["Pole down", ["Police dispatch: a car has taken down a signal pole. The road is open but there are wires on the ground."], 120, 9200, 3],
 	"flasher": ["One street dark in flash", ["When it went to flash last night, one street had nothing at all. People drove straight through.", "Our officer put it in flash for a crash. Some of the lights flashed and the rest were dark. It looks fine now."], 45, 340, 1],
 	"walk_led": ["Walk signal dark", ["One of the walk signals is dark. You wait for the walk and can't tell when to go.", "The hand never lights up across from the bus stop. Half the people guess."], 40, 300, 0],
+	"walk_half": ["Walk signal half dark", ["At one end of the crossing you only ever see half of the walk signal. The rest of the time it's blank.", "The walk signal on the far side goes blank for part of the time, every time around."], 40, 300, 0],
+	"count_dark": ["Countdown dark", ["The hand flashes, but the numbers next to it are gone. I walk slowly and I need to know if I have time.", "The countdown at the crosswalk doesn't come on anymore. The one on the other side does."], 40, 300, 0],
+	"count_wrong": ["Countdown runs out too soon", ["The countdown gets to zero, and the hand keeps flashing for a while. Which one is right?", "The numbers at this end of the crosswalk don't match the ones at the other end."], 45, 320, 1],
 	"relay_flash": ["One street dark in flash", ["It was in flash this morning, and one street had no lights at all. The other one was flashing.", "We put it in flash to work a crash. Two of the signals never lit up. It's running fine again now."], 45, 320, 2],
 	"relay_open": ["All flash", ["It went dark for our street for a second, and now it's flashing all around.", "Flashing red. It tries to start, and it's right back in flash."], 50, 340, 2],
 	"supply_weak": ["In and out of flash", ["It runs, then it flashes, then it runs again. All day long, all by itself.", "Your other tech came by and it was working. He left, and ten minutes later it was flashing."], 60, 880, 2],
@@ -80,7 +83,8 @@ const ALIKE := [
 	["button_stuck", "loop", "cam_dirty", "cam_dead", "radar_dead", "fish_dead", "puck_hub", "evp_stuck"],
 	["det_card", "cam_aim", "zones", "radar_aim", "puck_flat", "button_dead", "button_wire", "split", "rail_stuck", "stop_time"],
 	["clock", "yellow", "ped", "split", "bike_min", "rail_short"],
-	["led", "walk_led", "turned", "flasher", "relay_flash"],
+	["led", "walk_led", "walk_half", "turned", "flasher", "relay_flash"],
+	["walk_half", "count_dark", "count_wrong", "ped"],
 	["evp_dead", "evp_stuck"], ["rail_stuck", "rail_short"],
 ]
 ## What an inspection may turn up.
@@ -194,7 +198,7 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"bbs": return s.d.cabinet.get("bbs", false)
 		"button_dead", "button_stuck", "button_wire": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
 		"ped": return s.d.crosswalks.any(func(c: Dictionary) -> bool: return c.len > 14.0)
-		"walk_led": return s.lamps.any(func(q: Dictionary) -> bool: return q.head < 0)
+		"walk_led", "walk_half", "count_dark", "count_wrong": return s.lamps.any(func(q: Dictionary) -> bool: return q.head < 0)
 		"relay_open": return not s.cab.red_pairs().is_empty()
 		"turned": return s.d.heads.any(func(q: Dictionary) -> bool: return q.mount == "arm")
 		"splice", "ground": return s.d.poles.any(func(q: Dictionary) -> bool: return q.kind == "mast")
@@ -458,6 +462,10 @@ func inject(j: Dictionary) -> void:
 			# The hand and the walking person are one module, and go together.
 			for i: int in s.ped_lamps[_rng.randi() % s.ped_lamps.size()]:
 				s.lamps[i].bad = "dead"
+		"walk_half": s.lamps[s.ped_lamps[_rng.randi() % s.ped_lamps.size()][_rng.randi() % 2]].bad = "dead"
+		"count_dark", "count_wrong":
+			# The numbers have their place in the module with the hand.
+			s.lamps[s.ped_lamps[_rng.randi() % s.ped_lamps.size()][0]].bad = "nocount" if j.kind == "count_dark" else "count"
 		"turned":
 			var arms := range(s.d.heads.size()).filter(func(i: int) -> bool: return s.d.heads[i].mount == "arm")
 			s.turned[arms[_rng.randi() % arms.size()]] = 0.75 * (1.0 if _rng.randf() < 0.5 else -1.0)

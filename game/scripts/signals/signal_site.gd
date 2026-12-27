@@ -362,7 +362,12 @@ func count_shown(pj: int) -> int:
 	var l: Dictionary = lamps[ped_lamps[pj][0]]
 	if cab.mode != Cabinet.NORMAL or l.bad in ["dead", "out"] or cab.t - cab.last_lit[l.circuit] > 0.75:
 		return -1
-	return ctl.countdown(int(d.peds[pj].phase))
+	if l.bad == "nocount":
+		return -1
+	var p := int(d.peds[pj].phase)
+	var left := ctl.countdown(p)
+	# One that counts wrong starts too low, and stands at zero while the hand goes on flashing.
+	return maxi(0, left - maxi(3, roundi(float(ctl.prog.ped_clear[p]) * 0.4))) if l.bad == "count" and left >= 0 else left
 
 
 ## How many through lanes its widest approach has.
@@ -620,10 +625,11 @@ func part_of(i: int) -> String:
 	return "led_%s_%s" % [{"R": "red", "Y": "yellow", "G": "green"}[s[0]], "arrow" if s[1] else "ball"]
 
 
+## The modules that have to be changed: dark, dim, taken out, or with numbers that are dark or wrong.
 func dead_lamps() -> Array[int]:
 	var out: Array[int] = []
 	for i in lamps.size():
-		if lamps[i].bad in ["dead", "out", "dim"]:
+		if lamps[i].bad in ["dead", "out", "dim", "nocount", "count"]:
 			out.append(i)
 	return out
 

@@ -208,6 +208,10 @@ The timing sheet in the door pouch has the approved values."""],
 - At the button: voltage that stays up when you press means a bad button. None at all, while the cabinet has it, means a broken wire. Mend it with a splice kit.
 - The buttons for one phase share a circuit, so they all read the same. To find a stuck one, take the wire off one button at a time, with the meter in your hand, until the voltage comes back.
 - Hook every wire back up before you leave."""],
+	["Walk signals", """The hand, the walking person and the numbers are all in one module. If one of them fails, you change the module.
+- One half never lights and the other does: the module has power, so it's bad.
+- The numbers count the seconds until the hand stops flashing. The cabinet doesn't send them. The module times them itself.
+- If the numbers run out too soon, look at DATABASE CHECK first. If the time to cross is listed there, set it right. If nothing is listed, the module counts wrong."""],
 	["Bicycles", """- A bike path can have its own signals where it crosses a street: a small face beside the stop line, a larger one across the street, and a sign that says who they're for. Their lights show a bicycle.
 - They have their own output channel, one of 13 to 16. The CHANNELS page says which. They are green with phases 2 and 6, and the monitor watches them like any other face.
 - Change a dead module like one in a car signal, but from the sidewalk: no bucket. Take a bicycle module, not a ball.

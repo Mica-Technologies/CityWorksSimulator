@@ -446,7 +446,7 @@ func _faults_shared(dir: String) -> void:
 	signals.setup(world, 36000.0)
 	var jobs := Jobs.new()
 	jobs.setup(signals)
-	for kind: String in ["flasher", "walk_led", "ground", "relay_flash", "relay_open", "supply_weak", "button_wire", "button_stuck"]:
+	for kind: String in ["flasher", "walk_led", "walk_half", "count_wrong", "ground", "relay_flash", "relay_open", "supply_weak", "button_wire", "button_stuck"]:
 		var a: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))[3]
 		var b := SignalSite.new(a.d, 36000.0)
 		var j := jobs.make(kind, a)

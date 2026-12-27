@@ -27,7 +27,7 @@ const SIZES := {
 }
 ## The calls that need nothing but tools and small parts, by trade. A trade that is not here says nothing about it.
 const LIGHT := {
-	"signal": ["flasher", "relay_flash", "relay_open", "supply_weak", "walk_led", "stop_time", "police_flash", "controller_off", "card", "ls_open", "ls_short", "button_dead", "button_stuck", "button_wire", "police_off", "clock", "yellow", "ped",
+	"signal": ["flasher", "relay_flash", "relay_open", "supply_weak", "walk_led", "walk_half", "count_dark", "count_wrong", "stop_time", "police_flash", "controller_off", "card", "ls_open", "ls_short", "button_dead", "button_stuck", "button_wire", "police_off", "clock", "yellow", "ped",
 		"det_card", "loop", "zones", "split", "surge", "supply", "contactor", "monitor", "splice", "ground", "evp_dead", "rail_stuck", "rail_short", "bike_min", "inspect"],
 	"fire": ["pull_latched", "ac_power", "elight_battery", "valve_closed", "device_missing", "zone_disabled", "head_fused", "nac_dead", "nac_open", "detector_dusty",
 		"ground", "el_breaker", "ex_blocked", "el_lamp", "ex_dark", "ex_missing", "el_charger", "el_aim", "ex_arrow", "el_90", "el_switched"],

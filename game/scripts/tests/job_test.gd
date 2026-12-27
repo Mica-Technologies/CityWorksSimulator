@@ -280,7 +280,10 @@ func _relay_burns(jobs: Jobs, signals: Signals) -> void:
 func _button_wires(jobs: Jobs, signals: Signals) -> void:
 	for kind: String in ["nema_p", "nema_m", "rack_332"]:
 		var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return q.d.cabinet.kind == kind and Jobs.suits("button_dead", q))[0]
+		# Whatever another check has left at this signal is not what is asked here.
+		jobs.heal(s)
 		_run(s, 300)
+		ok(s.cab.healthy(), "%s is healthy to begin with" % s.d.name)
 		var pj: int = range(s.d.peds.size()).filter(func(i: int) -> bool: return s.d.peds[i].get("button", false))[0]
 		var p := int(s.d.peds[pj].phase)
 		var others := range(s.d.peds.size()).filter(func(i: int) -> bool: return i != pj and s.d.peds[i].get("button", false) and int(s.d.peds[i].phase) == p)
@@ -405,6 +408,25 @@ func _switches(s: SignalSite) -> bool:
 	return w.controller and w.stop_time == "AUTO" and not w.flash and not w.police_flash and w.police_signals
 
 
+## Watches a whole time to cross at the bad head: no numbers at all, or numbers at zero with seconds left and the hand still
+## flashing. The hand itself is lit now and then either way.
+func _counts(kind: String, s: SignalSite) -> bool:
+	var pj: int = -1 - s.lamps[s.dead_lamps()[0]].head
+	var p := int(s.d.peds[pj].phase)
+	var hand := 0
+	var numbers := 0
+	var early := 0
+	for k in 6000:
+		if s.d.peds[pj].get("button", false) and k % 50 == 0:
+			s.press_button(pj)
+		s.tick()
+		if s.ctl.ped[p] == Controller.CLEAR:
+			hand += int(s.lit(s.ped_lamps[pj][0]))
+			numbers += int(s.count_shown(pj) >= 0)
+			early += int(s.count_shown(pj) == 0 and s.ctl.countdown(p) >= 2)
+	return s.dead_lamps().size() == 1 and hand > 0 and (numbers == 0 if kind == "count_dark" else early > 5)
+
+
 ## What the caller complains of must be there to see.
 func _shows(kind: String, s: SignalSite) -> bool:
 	match kind:
@@ -413,6 +435,19 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
+		"walk_half":
+			# One half of it dark, and the other half has to light still.
+			var i := s.dead_lamps()[0]
+			var pair: Array = s.ped_lamps[-1 - s.lamps[i].head]
+			var lit := [0, 0]
+			for k in 6000:
+				if k % 50 == 0:
+					s.press_button(-1 - s.lamps[i].head)
+				s.tick()
+				for n_ in 2:
+					lit[n_] += int(s.lit(pair[n_]))
+			return s.dead_lamps().size() == 1 and lit[pair.find(i)] == 0 and lit[1 - pair.find(i)] > 0
+		"count_dark", "count_wrong": return _counts(kind, s)
 		"walk_led": return s.dead_lamps().size() == 2 and s.dead_lamps().all(func(i: int) -> bool: return s.lamps[i].head < 0)
 		"relay_open": return s.cab.fault == "RED FAIL" and s.cab.fault_ch == s.cab.on_relay(s.cab.ftr.find_custom(func(q: Dictionary) -> bool: return not q.bad.is_empty()))
 		"supply_weak":
@@ -477,7 +512,7 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			ok(not c.breaker.main, "MAIN will not hold on a burnt surge protector")
 			c.surge.bad = {}
 			c.breaker.main = true
-		"led", "walk_led":
+		"led", "walk_led", "walk_half", "count_dark", "count_wrong":
 			for i in s.dead_lamps():
 				s.lamps[i].bad = ""
 		"flasher": c.flasher.bad = {}

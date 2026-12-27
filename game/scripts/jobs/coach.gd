@@ -66,6 +66,9 @@ const TELLS := {
 	"relay_open": "RED FAIL on two channels at once, and the controller had asked for both reds. Two load switches don't fail in the same second. What those two channels share is one flash transfer relay.",
 	"supply_weak": "The monitor had stored one 24 volt fault after another, and each cleared itself. The supply gave its 24 volts cold and sank below 20 as it warmed up.",
 	"walk_led": "The rest of the walk signals on that phase worked, so the load switch and the wires were good and one module was dead.",
+	"walk_half": "One half of it still lit, so the signal had power and its own module was bad. The hand and the walking person are two lights in one module.",
+	"count_dark": "The hand flashed and the numbers beside it stayed dark. Nothing in the cabinet runs the numbers: they come from the module itself.",
+	"count_wrong": "The controller's time to cross was right, and the numbers ran out before it. The module counts by itself, and this one counted wrong.",
 	"led": "The other lights on the same circuit still worked, so the circuit was good and one module was dead.",
 	"turned": "The timing and the lights were right. The head was pointing at the wrong street.",
 	"button_dead": "Pressing it brought no call. The voltage was there at the button and didn't drop when it was pressed, so the wire was good and the contact wasn't.",
@@ -670,6 +673,35 @@ func _supply_weak(_s: SignalSite, _c: Cabinet) -> void:
 
 func _walk_led(s: SignalSite, c: Cabinet) -> void:
 	_led(s, c)
+
+
+func _walk_half(s: SignalSite, _c: Cabinet) -> void:
+	_walk_module(s, "Find the walk signal that goes blank, and watch it through a full cycle.", "One half never lights: the hand or the walking person. The other half does, so it has power. Both are in one module, so you change the whole thing.")
+
+
+func _count_dark(s: SignalSite, _c: Cabinet) -> void:
+	_walk_module(s, "Find the walk signal with no numbers, and watch it while the hand flashes.", "The hand flashes, so it has power. The cabinet sends no numbers. The module makes them itself, so it's the module.")
+
+
+func _count_wrong(s: SignalSite, _c: Cabinet) -> void:
+	_read("early", "view:mod:%d" % _bad_walk(s), "Find the walk signal whose numbers run out first, and watch it while the hand flashes.", "It gets to zero and the hand goes on flashing. Either the time to cross is set wrong, or this one counts wrong. The controller can tell you which.", "The numbers get to zero before the hand stops flashing.")
+	_open()
+	_page("check", "check", "Open the controller's DATABASE CHECK.", "If the time to cross were too short, it would be listed here.")
+	_read("good", "cab:ctl", "Nothing is listed.", "The timing is right, and the other end counts right with the same timing. The numbers are made in the module itself, so the module is bad.", "The time to cross is right in the controller.")
+	_walk_module(s)
+
+
+func _bad_walk(s: SignalSite) -> int:
+	return s.dead_lamps()[0] if not s.dead_lamps().is_empty() else 0
+
+
+func _walk_module(s: SignalSite, see := "", why := "") -> void:
+	var i := _bad_walk(s)
+	if see != "":
+		_read("see", "view:mod:%d" % i, see, why)
+	_fetch(s.part_of(i), false)
+	_add("pull", s.lamps[i].bad == "out", ["hold", "view:mod:%d" % i], "Take the bad module out.")
+	_add("fit", false, ["hold", "view:mod:%d" % i], "Put in the new one.")
 
 
 func _contactor(_s: SignalSite, _c: Cabinet) -> void:

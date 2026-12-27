@@ -720,9 +720,11 @@ func _module(m: Usable, i: int) -> void:
 	m.part = type
 	m.hold = 1.2
 	uses["mod:%d" % i] = m
-	if site.lamps[i].head < 0:
-		uses["mod:%d" % (i + 1)] = m
-	m.label = func() -> String: return (name_ if _bulb[i] < 0.5 else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, ""))
+	# The hand and the walking person are one module: either can fail, and both are changed.
+	var twin: int = i + 1 if site.lamps[i].head < 0 else -1
+	if twin >= 0:
+		uses["mod:%d" % twin] = m
+	m.label = func() -> String: return (name_ if _bulb[i] < 0.5 else name_.replace("LED module", "bulb and lens").replace("LED", "bulb")) + ({"out": ", removed", "dead": ", dark" if GameState.help >= 2 else "", "dim": ", dim"}.get(site.lamps[i].bad, "") if twin < 0 or site.lamps[i].bad == site.lamps[twin].bad else "")
 	m.second_hint = func() -> String:
 		if site.lamps[i].bad == "out":
 			return "Fit the %s" % Kit.low(type) if Kit.has(type) else "Needs %s from the truck" % Kit.a(type)
@@ -735,22 +737,25 @@ func _module(m: Usable, i: int) -> void:
 				GameState.toast.emit("You need %s from the truck." % Kit.a(type), "warn")
 				return
 			l.bad = str(got.bad.get("lamp", ""))
+			if twin >= 0:
+				site.lamps[twin].bad = str(got.bad.get("person", l.bad))
 			# What comes from the truck is an LED, also where a bulb was.
-			for k: int in [i, i + 1] if l.head < 0 else [i]:
+			for k: int in [i, twin] if twin >= 0 else [i]:
 				site.leds[k] = true
 				_bulb[k] = 0.0
 			_mat.set_shader_parameter("bulb", _bulb)
 			GameState.deed.emit("fitted", site, [type, name_, got])
 		else:
 			var bad := {} if l.bad == "" else {"lamp": l.bad}
+			if twin >= 0 and site.lamps[twin].bad != l.bad:
+				bad = {"lamp": l.bad, "person": site.lamps[twin].bad}
 			if not Kit.take_out(type, bad):
 				GameState.toast.emit("Your hands are full. Put something back in the truck first.", "warn")
 				return
 			l.bad = "out"
+			if twin >= 0:
+				site.lamps[twin].bad = "out"
 			GameState.deed.emit("pulled", site, [type, name_, bad])
-		var twin: int = i + 1 if l.head < 0 else -1
-		if twin >= 0:
-			site.lamps[twin].bad = l.bad
 		_noise("drill", m.global_position)
 		update()
 
