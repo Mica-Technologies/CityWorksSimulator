@@ -54,7 +54,7 @@ And these have no test that can answer for them:
 - **Fuel:** drivers at the pumps stay in their cars, other players don't see a hose, and in a shared company cars visit
   only the stations near the host.
 - **Playing together:** you see another player's work but can't share every step of it. You can fix their valve or their radio
-  site, not roll their asphalt.
+  site and load their garbage truck, not roll their asphalt.
 
 ## Next
 

@@ -329,8 +329,12 @@ func model(name: String, s: Vector3, o := {}) -> void:
 
 func whole() -> ArrayMesh:
 	var m := ArrayMesh.new()
-	if v.is_empty():
-		return m
+	if not v.is_empty():
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays())
+	return m
+
+
+func arrays() -> Array:
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = v
@@ -338,5 +342,4 @@ func whole() -> ArrayMesh:
 	a[Mesh.ARRAY_COLOR] = c
 	a[Mesh.ARRAY_TEX_UV] = uv
 	a[Mesh.ARRAY_TEX_UV2] = uv2
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-	return m
+	return a

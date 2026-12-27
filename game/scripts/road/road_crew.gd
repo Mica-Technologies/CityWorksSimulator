@@ -545,7 +545,7 @@ func grab(what: String) -> void:
 		var used: Array = active.info.get_or_add("used", [])
 		if not part in used or what in ["post", "face"]:
 			if int(Kit.stock.get(part, 0)) <= 0:
-				say.call("No %s left. Order some at the yard." % str(PARTS[part][0]).to_lower())
+				say.call("No %s left. Order some at the yard." % Kit.low(part))
 				return
 			used.append(part)
 			_spend(part)
