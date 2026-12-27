@@ -5,6 +5,7 @@ extends WorkZone
 ## that stand change what the cars do: they close the lane, share it or move over.
 
 const NOWHERE := -99.0               # the ground is not there: too far from the player
+const SETTLE := 1.0                  # with the walk-through on, a thing set down this near to its mark goes there
 const KEY := "zone"                  # begins the name of its rule in the traffic
 
 var g := {}                          # the closure, as ZonePlan.shape gives it
@@ -163,7 +164,7 @@ func knock(n: Node3D) -> void:
 
 func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 	var sign__ := not kind in ["cone", "drum"]
-	var m := nearest(kind, at, SNAP if exact else (ZonePlan.apart(g.mph, g.rural) * 0.6 if sign__ else 9.0))
+	var m := nearest(kind, at, SETTLE if exact else (ZonePlan.apart(g.mph, g.rural) * 0.6 if sign__ else 9.0))
 	if not sign__ and not missing("sign").is_empty():
 		_wrong("%ss before signs: nobody was warned yet" % ZoneModels.short(kind))
 	var n: Node3D
@@ -174,6 +175,51 @@ func put(kind: String, at: Vector3, face: Vector3) -> Node3D:
 	_shut()
 	placed.emit(kind, missing().size())
 	return n
+
+
+func settles() -> float:
+	return SETTLE
+
+
+func _thing(kind: String) -> Node3D:
+	return ZoneModels.thing(kind)
+
+
+func _called(kind: String) -> String:
+	return ZoneModels.short(kind)
+
+
+## By hand it stays where it was put, and a little off is good work: only what the measuring would not pass is spoken of.
+func advice(n: Node3D) -> String:
+	if exact or n in loose:
+		return super(n)
+	var kind: String = n.get_meta("kind")
+	var m: Dictionary = marks.filter(func(q: Dictionary) -> bool: return is_same(q.node, n))[0]
+	var out := PackedStringArray()
+	var off := by_hand(kind)
+	var d := measure(n.global_position)
+	if absf(float(d[0]) - float(m.u)) > off.x or absf(float(d[1]) - float(m.x)) > off.y:
+		var way := toward(m, n.global_position)
+		if way != "":
+			out.append("The sheet has it %s" % way)
+	if not kind in ["cone", "drum"] and turned(n, m) > ZonePlan.TURNED:
+		out.append("Turn it to face %s: stand where they come from and hold {work}" % ("the people walking up to it" if kind in ["walk", "cross"] else "the drivers"))
+	return ". ".join(out)
+
+
+## How far it is turned from those it is for, in radians.
+static func turned(n: Node3D, m: Dictionary) -> float:
+	var f := -n.global_basis.z
+	return absf(Vector2(f.x, f.z).angle_to(Vector2(m.face.x, m.face.z)))
+
+
+## How far off its place a thing may stand and still pass, along the street and across it. What `ZonePlan.judge` allows.
+func by_hand(kind: String) -> Vector2:
+	match kind:
+		"walk": return Vector2(ZonePlan.GATE_NEAR, maxf(0.15, ZonePlan.OPEN - float(g.wide) / 2.0 + ZonePlan.GATE / 2.0) if ZonePlan.gates(g) == 1 else 0.35)
+		"cross": return Vector2(ZonePlan.CORNER, 0.4)
+		"cone", "drum": return Vector2(maxf(0.6, float(ZonePlan.gaps(g)[0]) * 0.12), 0.4)
+	return Vector2(ZonePlan.apart(g.mph, g.rural) * (1.0 - ZonePlan.NEAR), 1.0)
 
 
 ## Everything that is out, for the save: [kind, where, whether it lies on its side, the mark it stands for].

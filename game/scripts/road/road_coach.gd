@@ -25,7 +25,7 @@ func road() -> RoadCrew:
 func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
-			"put": return "Look at the ring, {use}"
+			"put": return "Look at the outline, {use} when it turns green" if step.id.begins_with("set") else "Look at the ring, {use}"
 			"work": return "Hold {work}"
 			"push": return "Push it along, hold {work}"
 			"hang": return "Look at it, {use}"
@@ -114,7 +114,7 @@ func _set_out() -> void:
 		return
 	# Something stands where it should not.
 	if not z.loose.is_empty():
-		_add("loose", false, ["use"], "This one is off its mark. Pick it up.", "", "", z.loose[0].global_position + Vector3(0, 0.4, 0))
+		_add("loose", false, ["use"], "Pick this one up. It isn't where it belongs.", z.advice(z.loose[0]) + ".", "", z.loose[0].global_position + Vector3(0, 0.4, 0))
 
 
 func _tidy() -> void:

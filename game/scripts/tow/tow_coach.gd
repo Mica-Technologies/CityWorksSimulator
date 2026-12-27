@@ -30,7 +30,7 @@ func tow() -> TowTrade:
 func how() -> String:
 	if not step.is_empty():
 		match step.act[0]:
-			"put": return "Look at the ring, {use}"
+			"put": return "Look at the outline, {use} when it turns green" if step.id.begins_with("set") else "Look at the ring, {use}"
 			"work": return "Hold {work}"
 			"lever": return "Hold {use} on the lever, or hold {%s} beside it" % TowTruck.key(step.act[1], step.act[2]) if step.act.size() > 2 else "Hold {use} on the lever"
 	return super()
