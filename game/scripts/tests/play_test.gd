@@ -47,6 +47,8 @@ func _go() -> void:
 		await SavePlay.new(self).call_()
 	elif part == "resume":
 		await ResumePlay.new(self).call_()
+	elif part == "together":
+		await TogetherPlay.new(self).call_()
 	elif part.begins_with("radio"):
 		GameState.trade = "radio"
 		await game.begin("practice")

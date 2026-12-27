@@ -270,7 +270,8 @@ func leave(id: String) -> void:
 		parts[0] = parts[0].duplicate()
 		parts[0][part] = int(parts[0].get(part, 0)) + 1
 	# Some of what a trade does cannot be written down: then the call is back on the list, whole.
-	var over: bool = GameState.args.has("over") or c.pack_job().is_empty()
+	var over: bool = GameState.args.has("over") or c.pack_job().is_empty() or not game.keeper._mine()
+	var lesson: bool = c.practice
 	c.practice = false
 	game.keeper.forced = true
 	t.ok(game.save_now(), "%s at %s: saved" % [kind, id])
@@ -278,6 +279,7 @@ func leave(id: String) -> void:
 	Saves.finish()
 	if GameState.args.has("steps"):
 		print("  -- left at %s, %.1f ms, %d kB" % [id, Saves.cost, FileAccess.get_file_as_string(Saves.at(game.keeper.file())).length() / 1024])
+	await _goes()
 	_out()
 	c.give_up()
 	c.open.clear()
@@ -287,9 +289,11 @@ func leave(id: String) -> void:
 	await t.frames(3)
 	game.started = false
 	game.shop_day.from_shop = c is Jobs
+	await _comes()
 	await game.begin("continue")
 	game.shop_day.from_shop = false
-	c.practice = true
+	c.practice = lesson
+	await _is_back(title)
 	if game.windows.busy():
 		game.windows.close()
 	var drove := false
@@ -310,7 +314,7 @@ func leave(id: String) -> void:
 		back += 1
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
-		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck", "in the car", "Pump off"].any(func(q: String) -> bool: return q in now[i][0]))
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and (["shut", "lock", "on the truck", "in the car", "Pump off"] + (["On the scene"] if drove else [])).any(func(q: String) -> bool: return q in now[i][0]))
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
@@ -324,6 +328,19 @@ func leave(id: String) -> void:
 	else:
 		game.coach.turn(true)
 	await t.frames(4)
+
+
+## For a play that has others in it: see TogetherPlay.
+func _goes() -> void:
+	pass
+
+
+func _comes() -> void:
+	pass
+
+
+func _is_back(_title: String) -> void:
+	pass
 
 
 class FireHalf extends AlarmTest:
