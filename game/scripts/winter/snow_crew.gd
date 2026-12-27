@@ -772,7 +772,8 @@ func marks() -> Array:
 	return [[base().at(17.7, 0.0, 9.2), "Salt shed", Color("dfe6ee")]] if base() else []
 
 
-## The sheet on the map: [the line, its color]. White is still to plow, orange still to salt, green is done.
+## The sheet on the map: [the line, its color, how it is drawn]. White is still to plow, orange dashes are still to salt,
+## and a thin green line is done.
 func ribbons() -> Array:
 	var out := []
 	if route == null:
@@ -788,7 +789,7 @@ func ribbons() -> Array:
 		var p: Array = route.net.edges[s.e].pts
 		for i in p.size() / 2:
 			pts.append(Vector3(p[i * 2], 0, p[i * 2 + 1]))
-		out.append([pts, Color.WHITE if plow else (Color("ff7a1a") if treat else UI.GREEN)])
+		out.append([pts, Color.WHITE if plow else (Color("ff7a1a") if treat else UI.GREEN), "" if plow else ("dashes" if treat else "thin")])
 	return out
 
 

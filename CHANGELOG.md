@@ -12,6 +12,13 @@ What has landed since the second pre-release.
   in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
   same paint
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+- **Recovery operator:** the driver at the roadside gets the bill from you, and tips you if you were quick
+- **Traffic signals:** two more kinds of call. One street stays dark when the signal goes to flash, and a walk signal is dark
+- **Traffic signals:** ADV WALK in the controller gives people on foot a head start on the cars, and EXTEND on the detector
+  page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
+- **Timing studies:** drive the street before you retime it and your later run is told beside it, minutes and stops. If a run
+  doesn't count, it says why
+- HELP on the signal monitor also lists the last faults it stored
 - **City bus:** the bus calls out its stops. Riders pay by card, phone, coins or pass, put up umbrellas in the rain, and now
   and then somebody comes running: wait for them and they'll thank you. A closed street has detour signs, and the stops you
   skip are covered
@@ -21,6 +28,8 @@ What has landed since the second pre-release.
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
   don't need
 - The map can be worked from the keyboard: arrows to move, plus and minus to zoom, Enter to pick a signal
+- With a controller, keys come up on the screen to write your name, an address or a message to the others
+- The middle mouse button and the two side ones can be set to do anything a key does
 
 ### Better
 
@@ -30,9 +39,27 @@ What has landed since the second pre-release.
 - The pause page says when your career was last saved. If saving fails when you quit, the game stays open and tells you, and a host
   is asked first when leaving would close the company for others
 - Your own call has a white ring round it on the map, and signals hit by a storm have a letter, so color isn't all there is to go by
+- More on the map has its own shape: valves that are shut or partly open, hydrants, carts you missed and stops you've done, and
+  streets that still need salt. On the timing page red is a thin line and green a thick one
+- In a small window with large text, messages, radio captions and the reminders to eat and drink stay clear of what you're looking at
+- Radio captions stay a moment after the voice, and an answer that comes right away no longer fades out with the question
 
 ### Fixed
 
+- **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
+  or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
+  truck
+- **Recovery operator:** the bed no longer goes through a car that's too close, and a towed car no longer swings through the
+  truck when you back up
+- **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
+  auction
+- **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
+  which tells you where to look. Before, it tripped on the first red
+- **Traffic signals:** detection zones you moved but didn't save looked fixed the next time you plugged in. Now they go back to
+  where they were unless you save them
+- **Traffic signals:** a preemption test left running at the controller ends by itself after two minutes
+- The signal report only offers causes that could happen at that signal, and names the ones that look alike from the street
+- A signal call isn't finished while the controller has a phase on OMIT, ignores its day plan or fails its database check
 - **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
@@ -156,8 +183,9 @@ version is meant to keep it.
 ### Good to know
 
 - Windows and macOS warn you the first time you start it, because the builds aren't signed with a paid certificate
-- Leave a call half done and you pick it up where you left it, in nearly every trade. The firefighter's calls start over, and
-  the dispatcher comes back to a quiet desk. When you play together, only the host picks theirs up halfway
+- Leave a call half done and you pick it up where you left it, in nearly every trade. The firefighter's fires start over, and
+  the dispatcher comes back to a quiet desk. When you play together, whoever has been in a trade longest picks theirs up
+  halfway. A call that anybody else leaves goes back on the list
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car
 - If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
   and block the corner. Backing up a little should let the car go on

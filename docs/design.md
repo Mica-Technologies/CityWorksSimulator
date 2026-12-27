@@ -29,6 +29,22 @@ chosen, the walk-through and the ring around the next thing to touch. Amber is a
 red for danger and green for what is right, so none of the three is ever decoration. Real things keep their real
 colors: signs, lamps and vehicles, and blue for the police.
 
+**Never by color alone.** What a color says is said by a letter, a shape or a word too. `Crew.marks()` takes a letter or
+"ring" as its fourth value and `ribbons()` "dashes" or "thin" as its third, and the street map draws them.
+
+**First steps.** `first_steps.gd` tells somebody new how to look, walk, find the calls, take one and drive there, on the card
+of the walk-through. Each step ends when the player has done it, and any of it can be skipped. It is told once.
+
+**Keys, mouse and controller.** Everything listens for the actions of `Keys`, and what the player reads names them as
+`{use}` or `{move}`, which `Keys.fill()` turns into the key that is set, or the button while a controller is in hand. `Pad`
+hands a controller on as the keys and mouse moves it stands for, so a page or a machine needs nothing of its own for one.
+What has no button is on the list the D-pad opens: a trade with its own group of keys is added to `Pad.OWN`. The extra
+buttons of a mouse are keys that no keyboard has (`Keys.MICE`). `Letters` is the keyboard on the screen.
+
+**Room in the view.** `Hud._arrange()` places what lies over the view, five times a second: the corner, the row of keys,
+messages, captions and chat, clear of each other and of the middle, where what is looked at is told. A new card joins
+the group `hud_corner`, `hud_low` or `hud_marks`, and `--auto=hour --only=hud` checks that nothing overlaps at any size.
+
 ## Signals
 
 **Signals.** Mast arms are the rule. Span wire is for older signals and the outskirts, posts for small
@@ -50,9 +66,23 @@ controller: a dead or dirty camera calls all the time, one that is knocked round
 does. Traffic writes what is really there to `seen`, and only `Sensors.filter()` turns that into the call in `on`.
 `detector_page.gd` is the screen on a card: the live picture, the radar plan, or the table of loops.
 
+**A head start for the walk.** `ADV WALK` on the pedestrian page is a leading pedestrian interval: the walk comes on and the
+cars beside it keep their red for that long (`Controller.lead_t`). None of the green is used up meanwhile, the time a plan has
+to leave for the phase grows with it, and an engine or a train ends it at once. MUTCD, 11th edition, section 4I.06, has at
+least 3 seconds for one. `EXTEND` on the detector page keeps a green alive for a car that has left the detector and not yet
+reached the stop line. It holds a green and never calls for one, as NTCIP 1202 has it.
+
+**What fails in flash.** Flash goes round the load switches: the flasher feeds red or yellow over the same field wires. So a
+green wire on ground holds in flash and trips the breaker when its street has its turn, a red one trips in flash too, and half
+a dead flasher shows only in flash.
+
+**A call that is done** is one with the fault mended and nothing harmful left behind. `Jobs.left_wrong()` looks at the
+controller once the fault itself is gone: timing under the minimums, a phase on OMIT, or a mode that ignores the day plan.
+The report offers causes that look alike from the street and could happen at that signal (`Jobs.ALIKE`, `Jobs.suits`).
+
 **Preemption.** `Controller.pre` is the through phase held now, whoever asked. A fire engine (`fire.gd`) lights the
 detector on a mast arm (`SignalSite.evp_seen`); the call passes through the card in the cabinet. A walk may be cut for
-it, the time to finish crossing may not, and a call over two minutes is dropped. A train outranks it: `_rail()` goes
+it, the time to finish crossing may not, and a call over two minutes is dropped, a test call from the front panel too. A train outranks it: `_rail()` goes
 from CLEAR_TRACK (a green off the track for `rail_green` seconds) to TRAIN_DWELL (only what does not cross the track)
 and back. If the other direction went first and the left turn off the track was passed by, everything is cleared and
 that side starts again, or its queue would be left on the rails.
@@ -121,9 +151,11 @@ up to date (`VERSION`, one step per version in `migrate`) and refuses a newer on
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got in every trade but the firefighter's and the tow truck's. A few things nobody can put back
-start the call over there too, such as a crash that is being cleared or a load that is on fire.
-The host of a company goes on with theirs; the others start over. The
+is saved as far as it has got in every trade. A few things nobody can put back start the call over, such as a building or a
+car that burns, or a load that is on fire.
+In a company, whoever keeps the books of a trade goes on with their call, on any computer: the host has the save. A call that
+a helper leaves goes back on the keeper's list and starts over (`Keeper.back_on_list`), and so does the keeper's own when
+they leave and a helper takes the books over (`Keeper.take_over`). The
 trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
 was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
 `pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
