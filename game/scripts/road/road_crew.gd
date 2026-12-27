@@ -298,7 +298,7 @@ func raise_() -> void:
 		sign_.hide_old()
 		sign_.fallen.act = func() -> void:
 			if hands.held != "":
-				GameState.toast.emit("Your hands are full.", "warn")
+				GameState.toast.emit("Your hands are full. Put it back first.", "warn")
 				return
 			_begun(false)
 			hands.take("scrap")
@@ -569,7 +569,7 @@ func _refund(part: String) -> void:
 func _reach(n: Node3D) -> void:
 	var k: String = n.get_meta("kind")
 	if hands.held != "" and hands.held != k:
-		GameState.toast.emit("Your hands are full.", "warn")
+		GameState.toast.emit("Your hands are full. Put it back first.", "warn")
 		return
 	if hands.held == k and hands.count >= hands.most(k):
 		GameState.toast.emit("That's as many as you can carry.", "warn")
@@ -736,7 +736,7 @@ func _clicked(tool: String, at: Vector3) -> void:
 				sign_.stand_post()
 				hands.hit("heap")
 			elif _by_sign(2.4):
-				GameState.toast.emit("The old stub is still in the hole.", "warn")
+				GameState.toast.emit("The old stub is still in the hole. Pull it out first.", "warn")
 		"face":
 			if _by_sign(2.4) and sign_.driven() and sign_.plate == null:
 				hands.give()
@@ -744,7 +744,7 @@ func _clicked(tool: String, at: Vector3) -> void:
 				if sign_.turned > 0.0:
 					_poor("turned", 12, "The sign isn't facing the drivers")
 			elif _by_sign(2.4):
-				GameState.toast.emit("The post isn't down to its mark yet.", "warn")
+				GameState.toast.emit("The post isn't down to its mark yet. Drive it in further.", "warn")
 
 
 func _work(delta: float) -> void:
@@ -822,7 +822,7 @@ func card_line(_j: Dictionary) -> String:
 		return "To set out: %d signs, %d cones" % [zone.missing("sign").size(), zone.missing("cone").size()]
 	for p in patches:
 		if p.total() > 0.0 and not p.done():
-			return "Patch: %d F, %d%% pressed, %+d mm" % [int(p.heat * 1.8 + 32.0), int(p.pressed() * 100.0), roundi(p.level()[0])]
+			return "Patch: %d F, %d%% pressed, %+.1f in" % [int(p.heat * 1.8 + 32.0), int(p.pressed() * 100.0), p.level()[0] / 25.4]
 	return "Arrow board: %s" % truck.mode
 
 
@@ -864,14 +864,14 @@ func _craft(notes: Array) -> int:
 	for p in patches:
 		var l := p.level()
 		if l[0] > 9.0:
-			off.call(clampi(int((l[0] - 6.0) / 2.0), 2, 12), "A patch sticks up %d mm above the road" % int(l[0]))
+			off.call(clampi(int((l[0] - 6.0) / 2.0), 2, 12), "A patch sticks up %.1f in above the road" % (l[0] / 25.4))
 		elif l[0] < -5.0:
-			off.call(4, "A patch sits %d mm low" % int(-l[0]))
+			off.call(4, "A patch sits %.1f in low" % (-l[0] / 25.4))
 		if p.pressed() < 0.93:
 			off.call(8, "A patch isn't pressed tight")
 	for s in strips:
 		if s.wander() > 28.0:
-			off.call(clampi(int((s.wander() - 20.0) / 6.0), 2, 12), "The line wanders off by %d mm" % int(s.wander()))
+			off.call(clampi(int((s.wander() - 20.0) / 6.0), 2, 12), "The line wanders off by %.1f in" % (s.wander() / 25.4))
 		if s.uneven() > 0.2:
 			off.call(clampi(int(s.uneven() * 20.0), 3, 10), "Thin and thick paint: keep an even walk")
 		if s.stray > 1.5:
@@ -894,7 +894,7 @@ func _craft(notes: Array) -> int:
 			sum += int(q[0])
 	n = maxi(0, 40 + sum)
 	if strips.size() > 0:
-		notes.append([0, "%d m of line, %d mm off on average" % [int(strips[0].length), int(strips[0].wander())]])
+		notes.append([0, "%d ft of line, %.1f in off on average" % [int(strips[0].length * 3.281), strips[0].wander() / 25.4]])
 	return n
 
 
