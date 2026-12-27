@@ -3,6 +3,8 @@ extends RefCounted
 ## Drives a CityBus down a line the way a careful operator would, for the tests: how much pedal and how much wheel.
 
 const DEEP := 2.5                    # metres outside its line that it goes into a right turn
+const IN := 1.0                      # and inside it that it comes out of a left turn, less and less over the next metres
+const STRAIGHT := 30.0
 
 var bus: CityBus
 var line := PackedVector3Array()
@@ -11,6 +13,8 @@ var at := 0.0                        # how far along the line the front axle is
 var stop_at := INF                   # come to a halt with the nose here
 var pull := []                       # [from, to, metres to the right]: in to the kerb over this stretch
 var most := 12.5
+var free := true                     # nobody drives beside it on the left, where it holds in out of a left turn
+var _left_at := -INF                 # where along the line it was last in a left turn
 var off := 0.0                       # how far the front axle is from where it should be
 
 
@@ -27,6 +31,7 @@ func set_line(l: PackedVector3Array) -> void:
 			cum.append(0.0 if line.is_empty() else cum[-1] + line[-1].distance_to(p))
 			line.append(p)
 	at = 0.0
+	_left_at = -INF
 
 
 func find(p: Vector3, from := 0.0, reach := INF) -> float:
@@ -78,7 +83,12 @@ func steer() -> Array:
 		more = 2.0
 	if bend_ < -0.08:
 		more = 1.0
-	goal -= right * (DEEP * deep + clampf((front - (here[0] as Vector3)).dot(right) + DEEP * deep, -1.5, 1.5) * more)
+	# Out of a left turn its nose points off to the right for a while yet, where cars are parked.
+	if bend_ > 0.15:
+		_left_at = at
+	var in_ := IN * clampf(1.0 - (at - _left_at) / STRAIGHT, 0.0, 1.0) if free and bend_ <= 0.15 and bend_ > -0.08 else 0.0
+	var aside := DEEP * deep + in_
+	goal -= right * (aside + clampf((front - (here[0] as Vector3)).dot(right) + aside, -1.5, 1.5) * more)
 	var to := bus.global_basis.inverse() * (goal - rear)
 	var far := Vector2(to.x, to.z).length()
 	var want := atan(2.0 * bus._base * (-to.x / far) / far)
