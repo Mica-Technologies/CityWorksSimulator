@@ -11,6 +11,7 @@ const LATE := [60.0, 120.0]          # seconds after the police have come
 const EACH := 25.0                   # and to load one car
 const EACH_ASKED := 15.0             # while somebody who sent for it stands and waits
 const ANSWER := 100.0                # how long a player with a tow truck has to take a call before this one goes
+const LOST := 400.0                  # and how long this one may take to set out, in somebody else's streets, before it is asked for again
 const PATIENCE := 480.0              # after that the wrecks go the way they used to
 
 var game: Game
@@ -90,6 +91,8 @@ static func _told(c: Dictionary) -> Dictionary:
 func _send_ours(c: Dictionary) -> void:
 	if Party.ready_() and Party.led and Party.led != Party.me():
 		c.to = Party.led
+		c.t = 0.0
+		c.ours = true
 		Party._tell(c.to, "tow", ["truck", c.nr, _told(c)])
 		return
 	c.to = 0
@@ -148,7 +151,13 @@ func heard(from: int, d: Array) -> void:
 		"truck":
 			if game.main.traffic.led:
 				_say(from, d[1], "done")          # nobody here runs those streets any more: do not keep them waiting
-			elif not _runs.has("%d car %d" % [from, d[1]]) and _runs.size() < 12:
+				return
+			# One that was called off and has not left the list yet does not stand in the way of a new one.
+			var key := "%d car %d" % [from, d[1]]
+			if _runs.has(key) and _runs[key].done and _runs[key].truck == null:
+				_drop(_runs[key])
+				_runs.erase(key)
+			if not _runs.has(key) and _runs.size() < 12:
 				_run_for((d[2] as Dictionary).merged({"nr": d[1]}), from)
 		"say":
 			if calls.has(d[1]):
@@ -164,7 +173,7 @@ func _wait(delta: float) -> void:
 		c.t += delta
 		if not here:
 			news(c.nr, "no")
-		elif c.state == "called" and c.t > ANSWER:
+		elif c.state == "called" and c.t > (LOST if c.get("ours", false) else ANSWER):
 			Party._tell(c.to, "tow", ["off", c.nr])
 			c.t = 0.0
 			_send_ours(c)

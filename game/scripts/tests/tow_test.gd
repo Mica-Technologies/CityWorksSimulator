@@ -947,6 +947,11 @@ func _called(game: Game) -> void:
 	check(s.calls.is_empty() and s._runs.values().all(func(r: Dictionary) -> bool: return r.done) and gone[0] == 1, "a call can be taken back")
 	# From another player, as it comes over the wire.
 	var told := TowService._told(q)
+	# Called off and sent for again in one breath, as a slow connection delivers it.
+	for m: Array in [["truck", 7, told], ["off", 7], ["truck", 7, told]]:
+		s.heard(9, m)
+	check(s._runs.has("9 car 7") and not s._runs["9 car 7"].done, "a truck that is sent for again does come")
+	s.heard(9, ["off", 7])
 	for m: Array in [["call", 7, told], ["truck", 7, told], ["off", 7], ["say", 7, "hooked"]]:
 		check(Wire.sane("tow", m), "%s is a message there is" % [m[0]])
 	for m: Array in [["call", 7], ["call", 7, {}], ["say", 7, "maybe"], ["call", "7", told], ["call", 7, told.merged({"kind": "tank"}, true)], ["call", 7, told.merged({"way": Vector3(0, 0, NAN)}, true)]]:

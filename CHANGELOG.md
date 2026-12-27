@@ -46,6 +46,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Playing together:** when no player took a tow call, the city's own tow truck could be called off on its way, again and
+  again, so whoever had sent for it kept waiting
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
   or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
   truck
