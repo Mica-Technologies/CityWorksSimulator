@@ -7,11 +7,11 @@ extends Node3D
 
 const LAYOUT := {
 	"nema_p": {"w": 1118.0, "h": 1397.0, "d": 660.0, "key": 0, "shelves": [[734, 356], [1034, 356]], "ctl": [366, 767, 86], "mmu": [859, 767, 90], "supply": [851, 1067, 80],
-		"det": [53, 1067, 80], "ls": [[103, 353, 51, 16]], "fl": [914, 353, 53], "ftr": [252, 259, 62], "k1": [643, 259], "terms": [102, 147, 914], "jumpers": [229, 205, 686], "power": [1012, 356, 328], "panel": [94, 124, 925, 483], "pouch": [53, 950], "drawer": [254, 691]},
+		"det": [53, 1067, 80], "ls": [[103, 353, 51, 16]], "fl": [914, 353, 53], "ftr": [252, 259, 62], "k1": [643, 259], "terms": [102, 147, 914], "walks": [96, 208, 128], "jumpers": [229, 205, 686], "power": [1012, 356, 328], "panel": [94, 124, 925, 483], "pouch": [53, 950], "drawer": [254, 691]},
 	"nema_m": {"w": 762.0, "h": 1240.0, "d": 480.0, "key": 2, "shelves": [[700, 340], [945, 340]], "ctl": [40, 733, 60], "mmu": [470, 733, 90], "supply": [560, 978, 60],
-		"det": [40, 978, 60], "ls": [[60, 505, 51, 8], [60, 345, 51, 8]], "fl": [490, 505, 53], "ftr": [490, 412, 62], "k1": [614, 345], "terms": [55, 150, 560], "jumpers": [70, 200, 400], "power": [655, 300, 150], "panel": [50, 124, 590, 540], "pouch": [53, 850], "drawer": [0, 0]},
+		"det": [40, 978, 60], "ls": [[60, 505, 51, 8], [60, 345, 51, 8]], "fl": [490, 505, 53], "ftr": [490, 412, 62], "k1": [614, 345], "terms": [55, 150, 560], "walks": [480, 196, 140], "jumpers": [70, 200, 400], "power": [655, 300, 150], "panel": [50, 124, 590, 540], "pouch": [53, 850], "drawer": [0, 0]},
 	"rack_332": {"w": 610.0, "h": 1676.0, "d": 762.0, "key": 0, "shelves": [[1262, 560], [1068, 560], [838, 560]], "ctl": [90, 1296, 300], "mmu": [445, 871, 330], "supply": [280, 871, 330],
-		"det": [96, 1100, 330], "ls": [[96, 660, 53, 8], [96, 500, 53, 8]], "fl": [90, 875, 53], "ftr": [100, 400, 66], "k1": [500, 400], "terms": [70, 180, 470], "jumpers": [90, 330, 420], "power": [200, 871, 440], "panel": [64, 150, 483, 690], "pouch": [40, 1000], "drawer": [0, 0]},
+		"det": [96, 1100, 330], "ls": [[96, 660, 53, 8], [96, 500, 53, 8]], "fl": [90, 875, 53], "ftr": [100, 400, 66], "k1": [500, 400], "terms": [70, 180, 470], "walks": [76, 250, 130], "jumpers": [90, 330, 420], "power": [200, 871, 440], "panel": [64, 150, 483, 690], "pouch": [40, 1000], "drawer": [0, 0]},
 	# The rack of the Southwest: files across the whole width, their faces in one plane. What the others have on the back wall
 	# stands `front` nearer. The output file has two rows of eight, in `order`: each walk beside the phase it goes with.
 	"rack_west": {"w": 610.0, "h": 1676.0, "d": 762.0, "key": 0, "front": 260.0, "shelves": [[1262, 500]], "ctl": [63.5, 1330, 300], "mmu": [430, 556, 310], "supply": [70, 780, 315],
@@ -391,7 +391,8 @@ func _key_fits(which: int) -> bool:
 
 func _try_door() -> void:
 	if not open and locked:
-		if GameState.trade == "police":
+		var who: Crew = GameState.player.life if GameState.player else null
+		if who and who.id == "police":
 			GameState.toast.emit("Your key only fits the small police panel. This door is the signal crew's.", "warn")
 			play("rattle")
 			return
@@ -527,6 +528,8 @@ func _build_inside() -> void:
 	_z = _l.get("front", 0.0)
 	_terminals()
 	_z = 0.0
+	if not _west:
+		_button_strip()
 	_door_inside()
 	_hum = AudioStreamPlayer3D.new()
 	_hum.stream = Sounds.hum()
@@ -838,6 +841,9 @@ func point(id: String) -> Variant:
 		elif b[0] == "terms":
 			var cw: float = _l.terms[2] / 16.0
 			at = Vector2((int(b[1]) - 1) * cw + ((int(b[2]) + 0.5) * cw / 3.0 if b.size() > 2 else cw / 2.0), 22)
+		elif b[0] == "walks":
+			var i := Controller.PEDS.find(int(b[1]))
+			at = Vector2(15, 25 + i * 22) if _west else Vector2((i + 0.5) * _l.walks[2] / 4.0, 17)
 		else:
 			for k: Array in _keys:
 				if k[1] == b[1]:
@@ -1257,7 +1263,38 @@ func _input_file(kit: Dictionary, first: float) -> void:
 		_led(st, x + 8, d[1] + 108 - i * 22, d[2] + 193.6, 2.6, Hardware.RED, LED.ped + i)
 		_text(_in, "PH %d" % Controller.PEDS[i], x + 20, d[1] + 108 - i * 22, d[2] + 193.4, 4.5, ink)
 	_led_mesh(_in, st)
-	uses.walks = _use(_in, x, d[1] + 8, d[2] + 10, 30, 125, 190, "Walk button card: a light for each crossing")
+	uses.walks = _use(_in, x, d[1] + 8, d[2] + 10, 30, 125, 190, "")
+	_button_points(uses.walks, "Walk button card", func(at: Vector2) -> int: return int((at.y - 14.0) / 22.0))
+
+
+## Where the wires of the push buttons come in: a terminal for each phase that people walk with. It stands off the panel
+## like the field terminals, with the lamp wires behind it.
+func _button_strip() -> void:
+	var q: Array = _l.walks
+	var kit := {}
+	_b(kit, "dull", q[0] - 3, q[1], 52, q[2] + 6, 30, 26)
+	var wide: float = q[2] / 4.0
+	for i in 4:
+		var x: float = q[0] + i * wide
+		for k in 2:
+			_b(kit, "alu", x + wide * (0.18 + k * 0.4), q[1] + 9, 78, wide * 0.26, 10, 3)
+			_b(kit, ["white", "charcoal"][k], x + wide * (0.18 + k * 0.4) + 2, q[1] + 1, 78, 4, 8, 3)
+		_text(_in, "PB %d" % Controller.PEDS[i], x + wide / 2.0, q[1] + 24, 78.4, 5, Color(0.9, 0.9, 0.9))
+	_mesh(_in, kit)
+	uses.walks = _use(_in, q[0], q[1] - 2, 53, q[2], 34, 28, "")
+	_button_points(uses.walks, "Button terminal", func(at: Vector2) -> int: return int(at.x / wide))
+
+
+## Names the terminal under the crosshair and gives the meter its reading. `which` tells the place from the spot.
+func _button_points(u: Usable, name_: String, which: Callable) -> void:
+	var phase := func() -> int: return Controller.PEDS[clampi(which.call(spot(u)), 0, 3)]
+	u.label = func() -> String:
+		var p: int = phase.call()
+		if not site.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false) and int(q.phase) == p):
+			return "%s, phase %d, no buttons" % [name_, p]
+		return "%s, phase %d%s" % [name_, p, "  (about %d V at rest, near 0 V is a press)" % site.rest_volts() if Kit.tool == "meter" and GameState.help >= 1 else ""]
+	u.info.point = func() -> String: return "walk:%d" % phase.call()
+	u.info.reading = func() -> String: return SignalSite.dc(site.call_volts(phase.call()))
 
 
 ## One tray with everything that has to do with power, from left to right: the supply (see _shelf_units) and the flashers,
@@ -1636,7 +1673,7 @@ func _refresh(all := false) -> void:
 	_on[LED.link] = 1.0 if live and not site.rail.is_empty() and not site.rail.call and not b.link.bad.has("open") else 0.0
 	if _west:
 		for i in 4:
-			_on[LED.ped + i] = 1.0 if live and site.d.peds.size() > 0 and site.ctl.ped_button[Controller.PEDS[i]] else 0.0
+			_on[LED.ped + i] = 1.0 if live and b.dc_v() > 5.0 and site.call_volts(Controller.PEDS[i]) < 8.0 else 0.0
 	for i in 6:
 		_on[LED.ftr + i] = 1.0 if b.mode == Cabinet.NORMAL else 0.0
 	_leds.set_shader_parameter("on", _on)

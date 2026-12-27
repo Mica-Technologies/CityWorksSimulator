@@ -83,6 +83,9 @@ const FOOD := ["Food, drink and breaks", """You get hungry, thirsty and tired. I
 - Take a break in the truck or in a break room, from the You page on your phone ({phone})."""]
 const BICYCLE := ["The bicycle", """There's a work bicycle at your shop, for calls that fit in its bag. The call says whether it does.
 Pack the bag at the shop or beside your truck. {forward} pedals, {back} brakes, {left} and {right} steer, {run} pedals hard and {jump} brakes hard. {work} rings the bell and {use} gets off."""]
+const SMALL_MAP := ["Finding your way", """The corner of the screen says where you are: the nearest address or the two streets that meet there. So does the map on your tablet.
+When you're on a call and not there yet, a small map in the corner shows the way, with your next turn under it. Miss a turn and it finds another way.
+{minimap} hides it and brings it back. In Settings you can make it larger, or keep north at the top. {map} opens the big map."""]
 const TOGETHER := ["Playing together", """Up to eight people on one home network can share the city. Choose Play together in the main menu, or press Esc during a game. The host's computer keeps the company.
 In one trade you share the calls. In different ones each has their own work in the same city, and somebody at the dispatch desk can send a job to your phone and tablet."""]
 
@@ -90,9 +93,13 @@ In one trade you share the calls. In different ones each has their own work in t
 ## The pages every trade has at the end of its guide. A dispatcher has no truck.
 static func shared(game: Game) -> Array:
 	var out := []
+	if game.roaming:
+		return out                   # it has all that applies in its own
 	if game.trade != "dispatch":
 		if game.fueling.on():
 			out.append(FUEL)
+		if game.trade not in Minimap.NONE:
+			out.append(SMALL_MAP)
 		out.append(BICYCLE)
 	if game.upkeep.on():
 		out.append(FOOD)
@@ -201,7 +208,17 @@ The timing sheet in the door pouch has the approved values."""],
 - A card with no lights is dead. Change the card.
 - A light that never goes out: a stuck card, or a loop that's gone open. If the light stays on with a good card, the loop is at fault.
 - Until a new loop is cut in: set that detector to FAILED (shelf 6-1, rack 5-1), and give its phase MIN or SOFT recall (shelf 2-3, rack 1-2) so it still gets served.
-- A push button that's stuck brings the walk every cycle. A dead one never does."""],
+"""],
+	["Push buttons", """The cabinet sends a small DC voltage out to the walk buttons, about 24 volts, or 20 from a rack cabinet. A press pulls it down to almost nothing, and that is the call.
+- A stuck button brings the walk every cycle. A dead one, or one with a broken wire, never does.
+- In the cabinet, meter the button terminal for the phase. Near 0 with nobody there: a button is stuck in.
+- At the button: voltage that stays up when you press means a bad button. None at all, while the cabinet has it, means a broken wire. Mend it with a splice kit.
+- The buttons for one phase share a circuit, so they all read the same. To find a stuck one, take the wire off one button at a time, with the meter in your hand, until the voltage comes back.
+- Hook every wire back up before you leave."""],
+	["Walk signals", """The hand, the walking person and the numbers are all in one module. If one of them fails, you change the module.
+- One half never lights and the other does: the module has power, so it's bad.
+- The numbers count the seconds until the hand stops flashing. The cabinet doesn't send them. The module times them itself.
+- If the numbers run out too soon, look at DATABASE CHECK first. If the time to cross is listed there, set it right. If nothing is listed, the module counts wrong."""],
 	["Bicycles", """- A bike path can have its own signals where it crosses a street: a small face beside the stop line, a larger one across the street, and a sign that says who they're for. Their lights show a bicycle.
 - They have their own output channel, one of 13 to 16. The CHANNELS page says which. They are green with phases 2 and 6, and the monitor watches them like any other face.
 - Change a dead module like one in a car signal, but from the sidewalk: no bucket. Take a bicycle module, not a ball.

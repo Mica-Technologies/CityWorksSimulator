@@ -82,6 +82,9 @@ func _words() -> void:
 	ok(d.words(f.merged({"at": "job", "job": "x".repeat(300)}, true)).details.length() == 128, "no longer than Discord takes")
 	ok(d.words(f, true) == {"assets": {"large_image": "logo", "large_text": "City Works Simulator"}}, "just the game")
 	ok(d.words({"at": "menu"}).details == "In the menus" and d.words({"at": "career"}).details == "Choosing a career", "the menus")
+	var roam: Dictionary = d.words({"at": "roam", "city": "Merrimack", "since": 5})
+	ok(roam.details == "Exploring Merrimack" and roam.state == "Free roam" and roam.timestamps.start == 5 and not roam.assets.has("small_image"), "free roam: %s" % roam)
+	ok(d.words({"at": "roam", "city": "Merrimack", "since": 5}, true) == d.words(f, true), "and just the game there too")
 	var other: Dictionary = d.words(f.merged({"trade": "unheard_of", "title": "Bridges"}, true))
 	ok(other.state == "Bridges in Merrimack" and not other.assets.has("small_image"), "a trade that is not in the table: %s" % other)
 	for t: String in d.ROLES:

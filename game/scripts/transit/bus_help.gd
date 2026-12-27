@@ -45,6 +45,7 @@ func _ready() -> void:
 	v.add_child(_said)
 	v.add_child(_answers)
 	_talk.visible = false
+	_talk.add_to_group("hud_over")
 
 
 func _build() -> void:

@@ -4,7 +4,47 @@ What changed for players, newest first.
 
 ## Next, on the way to 0.1.0
 
-What has landed since the second pre-release.
+What has landed since the third pre-release.
+
+### New
+
+- **Small map:** when you have somewhere to go, a small map in the corner shows the way and tells you the next turn. It also
+  says where you are, by address or by the nearest corner, and so does the map on your tablet. 0 hides it
+  and brings it back. In Settings you can make it larger or keep north at the top
+- **Free roam:** a new button in the main menu. Explore the city on foot, by bike or in a pickup, with no calls, no bills and
+  nothing to save. Pick any spot on the map to go there at once or be shown the way, and choose the time of day and the weather
+- **Traffic signals:** a new call, the broken wire of a walk button. The meter now works on the buttons and on their terminals in
+  the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
+- **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
+  zero while the hand still flashes
+
+### Better
+
+- **Power:** the walk-through's mark no longer flips back and forth as you get near the job. If you walked there and left the truck behind, it shows you the light or pole and says to bring the truck, which the tablet can do for you
+- **Fire alarm technician:** the detector tester reaches a detector on an office ceiling from a few steps away, and you no longer have to put the dot exactly on it
+- Tap crouch twice and you stay down, so you can work in a cabinet without holding the key. Tap it again or jump to stand up
+- Furniture, shop goods and trucks take less of the computer's time when they first appear
+
+### Fixed
+
+- When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
+  parked car, or down in the paving of a building's lot
+- **Metro:** a train you left between two stations is back at its last platform. It could come back in the tunnel with its
+  doors open
+- **Metro:** when you save while control holds you at a red signal, the signal is still red when you come back, and you can
+  finish the run
+- **Sweeping and storm work:** after a flood, a full hopper is still full when you come back to the yard
+- **Sweeping and storm work:** the guide points at the fill hose as soon as you're back at the hydrant
+- On a slow computer, a wrecked car no longer shoots down the street when another car runs into it
+- **Police:** the two chalk rings where the cars began to skid no longer lie on top of each other when a third car is in the
+  crash. You couldn't start the measuring wheel at one of them
+- Sirens are a good deal quieter when they go by, and quieter still when you sit at the wheel. You no longer hear one from
+  many streets off
+- A siren no longer keeps wailing after its patrol car or fire engine is gone, or while it's stuck in traffic
+
+## Third pre-release, on the way to 0.1.0
+
+Two new trades, new crosswalk signals, and a long list of fixes since the second pre-release.
 
 ### New
 
@@ -202,6 +242,18 @@ What has landed since the second pre-release.
 - The guide on the tablet covers more calls, and every trade's guide has pages on fuel, food, the bicycle and playing together
 - **City bus:** when nobody can reach the doors, you're told how to stand better. The key for what a rider asks for lights up,
   and the walk-through says when you can drive on by an empty stop
+
+### Still wrong
+
+- Now and then a car or bus turns left right in front of you while your light is green. If you bump it, the corner can stay
+  blocked
+- When the game runs slowly, a car that's touched from behind can be thrown far down the street. You're most likely to notice
+  at a crash, where a wreck can lie a long way from where its skid began
+- If you leave your truck at the curb where a parked car had made way for it, the truck can come back standing on that car
+  when you load the career. The tow truck doesn't
+- Left turns in a city bus are tight where cars park close to the corner. Hold left until the bus is straight
+- The second map, Mesa Quieta, isn't in this one yet
+- What the first pre-release says under [good to know](#good-to-know) still goes for this one
 
 ## Second pre-release, on the way to 0.1.0
 

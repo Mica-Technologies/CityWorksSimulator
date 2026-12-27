@@ -111,7 +111,7 @@ func tick(ms: int) -> void:
 # ---------------------------------------------------------------- what is shown
 
 ## What the player is doing, in facts of the game: {at} is "menu", "career", "off", "desk", "way", "job", "storm",
-## "driving", "bike", "base" or "between".
+## "driving", "bike", "base", "between" or "roam".
 func look() -> Dictionary:
 	var game: Game = Party.game if is_instance_valid(Party.game) else null
 	if game == null or not game.started:
@@ -120,6 +120,8 @@ func look() -> Dictionary:
 		return {"at": "career" if game and game.windows.open_ == "title" else "menu"}
 	if _since == 0:
 		_since = _stamp()
+	if game.roaming:
+		return {"at": "roam", "city": Maps.city(), "since": _since}
 	var out := {"at": "between", "trade": game.trade, "practice": game.work.practice, "city": Maps.city(), "since": _since}
 	if game.crew:
 		out.title = game.crew.title
@@ -172,6 +174,11 @@ static func _stamp() -> int:
 static func words(f: Dictionary, bare := false) -> Dictionary:
 	var out := {"assets": {"large_image": LOGO, "large_text": GAME}}
 	if bare:
+		return out
+	if f.at == "roam":
+		out.details = _short("Exploring %s" % f.city)
+		out.state = "Free roam"
+		out.timestamps = {"start": f.since}
 		return out
 	if not f.has("trade"):
 		out.details = "Choosing a career" if f.at == "career" else "In the menus"

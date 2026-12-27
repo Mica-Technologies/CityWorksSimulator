@@ -8,7 +8,10 @@ const MODES := ["Lights off", "Lights on", "Lights and siren"]
 var truck: Truck
 var mode := 0
 var doors := false                   # the rear doors are to be open
-var lit := false                     # somebody is in the back
+var lit := false:                    # somebody is in the back
+	set(v):
+		lit = v
+		_siren.max_db = Sounds.SIREN_CAB if v or truck and truck.driver else Sounds.SIREN_NEAR
 var _doors: Array[Node3D] = []
 var _open := 0.0
 var _lights: Array = []
@@ -71,9 +74,9 @@ func _ready() -> void:
 	for q: Array in Ambulance.lamps():
 		_lights.append(Ambulance.lamp(self, q))
 	_siren.stream = Sounds.siren()
-	_siren.unit_size = 12.0
-	_siren.max_distance = 500.0
+	Sounds.out_loud(_siren)
 	add_child(_siren)
+	truck.siren_on = _siren
 	_lamp.position = Vector3(0, Ambulance.TOP - 0.25, 1.2)
 	_lamp.omni_range = 3.4
 	_lamp.light_energy = 1.4

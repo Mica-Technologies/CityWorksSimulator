@@ -842,6 +842,8 @@ func _back() -> Dictionary:
 	for what: String in ["first", "again"]:
 		p.global_position = mid + out_ * 900.0 + Vector3(0, 40, 0)
 		p.velocity = Vector3.ZERO
+		# To the building, so that every run draws the same.
+		p.face(atan2(out_.x, out_.z), -0.05)
 		p.process_mode = Node.PROCESS_MODE_DISABLED
 		await _wait(1.0)
 		await _loaded()

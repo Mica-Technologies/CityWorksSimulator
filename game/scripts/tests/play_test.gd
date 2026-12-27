@@ -29,6 +29,10 @@ func _go() -> void:
 		await _menus()
 	elif part == "hour":
 		await HourPlay.new(self).call_()
+	elif part == "free-roam":
+		await RoamPlay.new(self).call_()
+	elif part == "minimap":
+		await MinimapPlay.new(self).call_()
 	elif part == "title":
 		await game.title()
 		await pic("title")
@@ -950,7 +954,7 @@ func _obey(st: Dictionary) -> void:
 	var id: String = st.act[1] if st.act.size() > 1 else ""
 	if p.close_up and verb != "key" and not (verb == "read" and id == "cab:ctl"):
 		p.step_back()
-	Kit.tool = "meter" if verb == "meter" else "hands"
+	Kit.tool = "meter" if verb in ["meter", "unhook"] else "hands"
 	match verb:
 		"read": c.go_on()
 		# A call that was left and starts over begins at the shop.
@@ -1004,14 +1008,14 @@ func _obey(st: Dictionary) -> void:
 				at = v.head_at[hi] * Vector3(1, 0, 1) + h * -5.0
 			at.y = j.site.at.y + 0.2
 			game.truck.put(at, h)
-		"use", "look", "hold", "meter":
+		"use", "look", "hold", "meter", "unhook":
 			if id.begins_with("view:puck:"):
 				await _road_clear(game.signals.views[game.jobs.active.site.id].puck_at[int(id.get_slice(":", 2))])
 			var u := await _aim_at(id)
 			if u == null:
 				return
 			match verb:
-				"hold":
+				"hold", "unhook":
 					u.second.call()
 					if id.begins_with("view:evp:"):
 						# A hand is seconds over this. A controller that had given up on the old detector hears TEST only after
@@ -1128,6 +1132,8 @@ func _probes() -> void:
 		for ch in range(1, 17):
 			for c in 3:
 				want["cab:ls%d/in/%d" % [ch, c]] = "in:%d:%d" % [ch, c]
+		for ph: int in Controller.PEDS:
+			want["cab:walks/%d" % ph] = "walk:%d" % ph
 		var missed := []
 		for id: String in want:
 			var at: Vector3 = box.point(id.trim_prefix("cab:"))
@@ -1144,7 +1150,7 @@ func _probes() -> void:
 						p.target = null
 						p.reading = ""
 						p.aim(eye, (at - eye).normalized())
-						hit = p.target != null and p.target.info.has("probe") and p.target.info.probe.call() == want[id] and p.reading.ends_with("V DC")
+						hit = p.target != null and (p.target.info.get("probe", p.target.info.get("point", func() -> String: return "")) as Callable).call() == want[id] and p.reading.ends_with("V DC")
 			if not hit:
 				missed.append(id)
 		ok(missed.is_empty(), "%s: the meter reaches %d points; not %s" % [s.d.cabinet.kind, want.size(), missed])

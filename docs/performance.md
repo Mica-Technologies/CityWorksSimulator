@@ -239,6 +239,10 @@ hides in a long piece is mostly a search through all the walls or lamps of the b
 at what is near. What is left is furniture and devices that are drawn for the first time, up to 90 milliseconds each at
 that load.
 
+The shapes of furniture, doors, shop goods and trucks are worked out in script, corner by corner (`Props.Parts`, `StockKit`,
+`Solid`). Give each corner to the packed arrays by itself, with its type written down: a list made for every triangle costs
+a quarter to two fifths of the time again.
+
 Automated runs build a whole building in one frame; add `--patient` to measure what a player gets.
 
 ## Measuring

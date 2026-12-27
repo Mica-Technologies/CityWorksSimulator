@@ -9,7 +9,7 @@ While Discord is running on the same computer, it shows what the player is doing
 
 The first line is the job in hand, or where the player is between jobs. The second is the trade and the city, or "Practicing
 as a..." without a career. Playing together, it also says how many are there, as in 2 of 8. The time is that of the job, or of
-the day's work between jobs.
+the day's work between jobs. In free roam the lines are "Exploring Merrimack" and "Free roam", with no picture of a trade.
 
 **Settings, Game, Discord status** has three choices: *Off*, *Just the game*, and *What I'm doing*, which is how it starts.
 

@@ -23,7 +23,7 @@ const FAULTS := {
 	"relay": {"normal": "no contact in normal", "flash": "no contact in flash", "weld": "contacts are welded"},
 	"contactor": {"open": "doesn't pull in"}, "surge": {"short": "burned through, trips the breaker", "dead": "used up"},
 	"detector_card": {"dead": "doesn't see the car", "stuck": "calls with no car"}, "evp_card": {"dead": "no answer to TEST"}, "bbs": {"dead": "31 volts, one battery is dead"}, "rail_relay": {"open": "doesn't close"},
-	"led": {"dead": "no light", "dim": "less than half the light"},
+	"led": {"dead": "no light", "dim": "less than half the light", "nocount": "no numbers", "count": "countdown ends too soon"},
 }
 
 var signals: Signals
@@ -288,6 +288,8 @@ static func verdict(item: Dictionary) -> String:
 			return "output is low, 74 volts"
 		return "no %s output" % color if item.bad[c] == "open" else "%s output is stuck on" % color
 	if _is_lamp(item):
+		if item.bad.get("person", item.bad.get("lamp", "")) != item.bad.get("lamp", "") and "dead" in item.bad.values():
+			return "no hand" if item.bad.lamp == "dead" else "no walking person"
 		return FAULTS.led.get(item.bad.get("lamp", ""), "faulty")
 	var row: Dictionary = FAULTS.get({"controller_rack": "controller", "video_card": "detector_card", "radar_card": "detector_card", "hub_card": "detector_card"}.get(type, type), {})
 	return row.get(item.bad.keys()[0], "faulty")

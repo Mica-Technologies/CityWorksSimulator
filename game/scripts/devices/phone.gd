@@ -11,6 +11,7 @@ extends Handheld
 
 const SCREEN := Vector2(0.0665, 0.144)
 const PIXELS := Vector2i(430, 932)
+const WORK := ["Jobs", "Messages", "Calls", "Money"]      # nobody is after somebody who is only out for a stroll
 const APPS := [["Jobs", "report"], ["Map", "map"], ["Messages", "message"], ["Calls", "phone"], ["Weather", "cloud"], ["Money", "wallet"], ["You", "person"], ["Fuel", "fuel"], ["Camera", "camera"], ["Light", "lightbulb"]]
 
 ## Newest first: {from, text, at, unread}.
@@ -302,7 +303,7 @@ func _home(v: VBoxContainer) -> void:
 	g.add_theme_constant_override("v_separation", 18)
 	v.add_child(g)
 	for q: Array in APPS:
-		if q[0] == "You" and not game.upkeep.on() or q[0] == "Fuel" and not game.fueling.on():
+		if q[0] == "You" and not game.upkeep.on() or q[0] == "Fuel" and not game.fueling.on() or game.roaming and q[0] in WORK:
 			continue
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -393,6 +394,9 @@ func _jobs(v: VBoxContainer) -> void:
 
 
 func _map(v: VBoxContainer) -> void:
+	if game.roaming:
+		(game.crew.pages as RoamPages).map(v, _roam_say, _roam_press, put_away)
+		return
 	var m := StreetMap.new(game)
 	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(m)
@@ -403,6 +407,17 @@ func _map(v: VBoxContainer) -> void:
 		m.centre((here + a.at) / 2.0, clampf(360.0 / maxf(300.0, here.distance_to(a.at)), 0.05, 0.5))
 	else:
 		m.centre(here)
+
+
+func _roam_say(v: Control, text: String) -> Label:
+	return _say(v, text, 17, UI.MUTED)
+
+
+## As wide as its words, for several in a row.
+func _roam_press(v: Control, text: String, act: Callable, main := false) -> Button:
+	var b := _button(v, text, act, main)
+	b.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return b
 
 
 func _messages(v: VBoxContainer) -> void:
@@ -443,6 +458,9 @@ func _weather(v: VBoxContainer) -> void:
 	var c := _card(v)
 	c.add_child(UI.label("Snow" if sky.snowing > 0.0 else "Drizzle" if sky.drizzling() else ["Clear", "Cloudy", "Rain", "Thunderstorm"][sky.weather], 34, UI.TEXT, true))
 	_say(c, "%s, now" % game.main.map.name, 17, UI.MUTED)
+	if game.roaming:
+		(game.crew.pages as RoamPages).sky(_scroll(v), _roam_say, _roam_press)
+		return
 	_say(v, "Sunrise and sunset change what drivers see. Low sun blinds cameras that face it.", 16, UI.MUTED)
 
 
