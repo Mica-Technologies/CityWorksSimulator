@@ -132,7 +132,7 @@ func _site() -> void:
 			_measure("p", "breaker_" + q, "Meter sector %s's breaker, in the power cabinet." % up, "A radio head that doesn't answer is either dead or has no power. This tells you which.", "54 V in and nothing out: it's tripped")
 			_at("p", "fit", ok, "use", "breaker_" + q, "Push the breaker back in.", "Just once. If it pops out again, leave it out.", "Sector %s has power" % up)
 		"filter", "fan":
-			_measure("r", "fan", "Meter the air at the fans.", "The radios' brain shuts itself off at around 70 °C.", "The fans turn, but hardly any air moves" if k == "filter" else "The fans have stopped")
+			_measure("r", "fan", "Meter the air at the fans.", "The radios' brain shuts itself off at around 160 °F.", "The fans turn, but hardly any air moves" if k == "filter" else "The fans have stopped")
 			_need("c_filter" if k == "filter" else "c_fans", ok)
 			_at("r", "fit", ok, "use", k, "Slide in a clean filter." if k == "filter" else "Push in the new fan tray.", "It's behind the grille at the foot of the cabinet." if k == "filter" else "You can swap it live.", "Air moves again")
 		"gps":
@@ -209,7 +209,7 @@ func _audit() -> void:
 func _aloft(k: String, q: String, up: String, s: Dictionary, ok: bool) -> void:
 	if k == "radio":
 		_measure("p", "breaker_" + q, "Meter sector %s's breaker, in the power cabinet." % up, "Is it dead, or just missing power? Find out before you climb.", "54 V in and out: the head itself is dead")
-		_need("c_radio", ok, "18 kg. It goes up on the rope, not on your back.")
+		_need("c_radio", ok, "It weighs 40 pounds. It goes up on the rope, not on your back.")
 	elif k == "vswr":
 		_need("c_jumper", ok, "It's a long way back down for a jumper.")
 	elif k == "pim":
