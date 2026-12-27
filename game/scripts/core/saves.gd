@@ -7,8 +7,10 @@ class_name Saves
 ## done on another thread, the newest text of each file only.
 
 const HOME := "user://"
-## What this game writes. Add 1 when an older save needs changing before it can be read, and a step to STEPS.
-const VERSION := 3
+## What this game writes. Add 1, and a step to `migrate`, when an older save needs changing before it can be read, and also
+## when an older game could not make sense of a new one. A key that is only added needs neither: readers do without.
+## Beside it a save says in `by` which version of the game wrote it, to be told to the player and to whoever looks into it.
+const VERSION := 4
 
 static var away: Variant = null           # {file name: text} while in another's company, else null
 static var sent := Callable()             # tells them: (file name, text)
@@ -107,6 +109,11 @@ static func newer(path: String, here := false) -> bool:
 	return _seen[p]
 
 
+## The version of the game that wrote a career, or "" when it does not say.
+static func writer(path: String) -> String:
+	return str(_parse(read(path)).get("by", "")).left(40)
+
+
 ## There is a career, and no copy of it can be read.
 static func lost(path: String) -> bool:
 	return not away is Dictionary and has(path) and not newer(path) and open(path).is_empty()
@@ -121,7 +128,7 @@ static func _parse(text: String) -> Dictionary:
 static func migrate(d: Dictionary) -> Dictionary:
 	if d.is_empty():
 		return d
-	var steps: Array[Callable] = [_from_1, _from_2]
+	var steps: Array[Callable] = [_from_1, _from_2, _from_3]
 	for v in range(maxi(1, int(d.get("v", 1))), VERSION):
 		steps[v - 1].call(d)
 	d.v = VERSION
@@ -144,10 +151,16 @@ static func _from_2(d: Dictionary) -> void:
 		d.map = str(d.get("city", Maps.FIRST)).get_slice(" ", 0)
 
 
+## The first pre-release. The rooms of a building with a job in it are written shorter now; whoever reads them takes both.
+static func _from_3(_d: Dictionary) -> void:
+	pass
+
+
 # ---------------------------------------------------------------- writing
 
 static func save(path: String, d: Dictionary, here := false) -> void:
 	d.v = VERSION
+	d.by = str(ProjectSettings.get_setting("application/config/version"))
 	write(path, JSON.stringify(d), here)
 
 

@@ -122,6 +122,11 @@ func _versions() -> void:
 	_put("d_career.json", future)
 	ok(Saves.newer("user://d_career.json") and Saves.open("user://d_career.json").is_empty(), "a save from a newer game is not opened")
 	ok("newer version" in Keeper.about("user://d_career.json"), "and the player is told why")
+	_put("f_career.json", JSON.stringify({"v": Saves.VERSION + 1, "by": "7.5.0"}))
+	ok("7.5.0" in Keeper.about("user://f_career.json"), "with the version that wrote it, when it says so")
+	Saves.save("user://g_career.json", {"money": 1.0})
+	Saves.finish()
+	ok(Saves.writer("user://g_career.json") == str(ProjectSettings.get_setting("application/config/version")), "a save says which version wrote it")
 	Saves.save("user://d_career.json", {"money": 1.0})
 	Saves.finish()
 	ok(_text("d_career.json") == future and _text("d_career.json.old") == "", "and nothing is written over it")
@@ -513,6 +518,8 @@ func _trade(c: Crew) -> void:
 		c.give_up()
 	if c.id == "water":
 		_left_open(c)
+	if c.id == "water":
+		_told_why(c, saved)
 	# A save from before there were versions.
 	var old: Dictionary = JSON.parse_string(saved)
 	for k: String in ["v", "calls", "held", "bag", "hands", "where", "city"]:
@@ -525,6 +532,23 @@ func _trade(c: Crew) -> void:
 	ok(is_equal_approx(c.money, money) and c.done_count == 7 and (c.id == "dispatch" or not c.open.is_empty()), "%s: an older save opens, with new calls" % c.id)
 	c.open.clear()
 	c.set_process(true)
+
+
+## The city was built anew since, or a call is of a kind there is no more: the career opens, and the player hears what went.
+func _told_why(c: Crew, saved: String) -> void:
+	for how: String in ["same", "city", "call", "calls"]:
+		var d: Dictionary = JSON.parse_string(saved)
+		if how == "city":
+			d.city = "somewhere 1 2 3"
+		elif how != "same":
+			for i in (1 if how == "call" else 2):
+				d.calls[i] = {"all": 5}
+		_put(c.file().get_file(), JSON.stringify(d))
+		c.begin("continue")
+		var told: String = game.keeper._gone
+		ok(told == {"same": "", "city": Keeper.CHANGED, "call": Keeper.LOST[0], "calls": Keeper.LOST[1] % 2}[how] and not c.open.is_empty(), "%s: what the player is told: %s, %d calls" % [how, told, c.open.size()])
+	game.keeper._gone = ""
+	game.keeper._half = {}
 
 
 ## What only some trades have.
@@ -546,7 +570,82 @@ func _fit(c: Crew) -> void:
 		"dispatch":
 			c.shift = {"calls": 3, "stars": 12, "late": 1}
 			c.log_ = [{"n": 4, "title": "Alarm", "place": "Mill Street", "stars": 4, "why": "Quick"}]
+			_calls(c)
 		"power": c.swapped = {3: 1}
+
+
+var _board := {}
+
+
+## A phone that rings, a call that is half asked, crews on the way, a job whose second step has begun, one that another player
+## was sent to, and two calls about one crash.
+func _calls(t: DispatchTrade) -> void:
+	var crew := func(c: Dictionary) -> Array:
+		var out := []
+		for k: String in c.need:
+			out.append_array(t.units.filter(func(u: DispatchBoard.Unit) -> bool: return u.kind == k and u.ready()).slice(0, int(c.need[k]) - t.board.have(c, k)))
+		return out
+	t.board.clear()
+	t._muster()
+	t.ring_in("water_main")
+	var on: Dictionary = t.calls[-1]
+	t.answer(on)
+	t.board.send(on, "water_main", crew.call(on))
+	for i in 4000:
+		if on.step > 0:
+			break
+		t.board.step(0.5)
+	ok(on.step == 1 and on.more != "", "dispatch: a call at its second step: %s" % on.more)
+	t.ring_in("crash_angle")
+	var crash: Dictionary = t.calls[-1]
+	t.answer(crash)
+	t.ask(crash, "hurt")
+	t.board.send(crash, "crash_angle", crew.call(crash))
+	t.board.step(3.0)
+	var again := t._new("crash_angle", crash.at, crash.place, false)
+	again.twin = crash
+	t.answer(again)
+	var mate := t.board.add_unit("Somebody", "Signal", "", Vector3.ZERO)
+	mate.player = 7
+	t.ring_in("flash")
+	t.answer(t.calls[-1])
+	t.board.send(t.calls[-1], "flash", [mate])
+	t.ring_in("pothole")
+	t.board.step(40.0)
+	t.chosen = crash
+	_board = {"calls": t.calls.map(_told), "at": crash.units.map(func(u: DispatchBoard.Unit) -> Vector3: return u.at)}
+
+
+static func _told(c: Dictionary) -> Array:
+	return [c.n, c.kind, c.place, c.state, c.said, c.asked, c.step, c.need, snappedf(c.answered, 0.01), c.units.filter(func(u: DispatchBoard.Unit) -> bool: return u.player == 0).map(func(u: DispatchBoard.Unit) -> String: return u.name + " " + u.state), c.jobs.keys(), c.twin.n if c.twin is Dictionary else 0]
+
+
+func _calls_back(t: DispatchTrade) -> void:
+	ok(t.calls.map(_told) == _board.calls, "dispatch: every open call is there, with what was said and who is on it:\n  %s\n  %s" % [_board.calls, t.calls.map(_told)])
+	if t.calls.size() != 5:
+		return
+	ok(t.chosen.get("kind", "") == "crash_angle" and t.chosen.units.map(func(u: DispatchBoard.Unit) -> Vector3: return u.at) == _board.at, "dispatch: the same call is open, and its crews are as far as they were")
+	ok(t.calls[4].rang == 0.0 and t.calls[3].more != "" and t.board.unit("Somebody") == null, "dispatch: the phone starts to ring again, and the call another player had asks for a crew")
+	ok(is_same(t.calls[2].twin, t.calls[1]), "dispatch: two calls about one crash still belong together")
+	ok(t.units.size() == 16 + Incidents.CREWS.size(), "dispatch: every unit is there once: %d" % t.units.size())
+	ok("open calls" in game.keeper.promise() and "5 calls" in game.keeper.waiting(t), "dispatch: the player is told so: %s %s" % [game.keeper.promise(), game.keeper.waiting(t)])
+	# And all of it can be brought to an end.
+	t.practice = true
+	var was := int(t.shift.calls)
+	t.join(t.calls[2], t.calls[1])
+	for i in 6000:
+		for c: Dictionary in t.calls.duplicate():
+			t.answer(c)
+			if c.more != "" or not c.sent:
+				var who := []
+				for k: String in c.need:
+					who.append_array(t.units.filter(func(u: DispatchBoard.Unit) -> bool: return u.kind == k and u.ready()).slice(0, maxi(0, int(c.need[k]) - t.board.have(c, k))))
+				t.board.send(c, c.kind, who)
+		if t.calls.is_empty():
+			break
+		t.board.step(0.5)
+	ok(t.calls.is_empty() and int(t.shift.calls) == was + 5, "dispatch: and every one of them can be closed: %s" % [t.calls.map(_told)])
+	t.practice = false
 
 
 ## A valve and a hydrant that were left open or shut with no job in hand.
@@ -586,6 +685,7 @@ func _unset(c: Crew) -> void:
 		"dispatch":
 			c.shift = {"calls": 0, "stars": 0, "late": 0}
 			c.log_ = []
+			c.board.clear()
 		"power": c.swapped = {}
 
 
@@ -598,5 +698,7 @@ func _same(c: Crew) -> void:
 			ok(is_equal_approx(c.truck.packer.kg, 500.0) and is_equal_approx(c.truck.fuel, 0.7), "sanitation: which is there when it is taken")
 		"snow": ok(c.truck.hopper == 3100.0 and c.truck.tank == 55.0 and c.truck.load_ == "sand", "snow: what is in the hopper and the tanks")
 		"sweep": ok(c._inside("sweeper") == [3.25, 60.0], "sweep: what is in the hopper and the tank, also when the call needs another truck: %s, %s" % [c._inside("sweeper"), c.truck.kind])
-		"dispatch": ok(c.shift.calls == 3 and c.shift.stars == 12 and c.log_.size() == 1, "dispatch: how the day has gone")
+		"dispatch":
+			ok(c.shift.calls == 3 and c.shift.stars == 12 and c.log_.size() == 1, "dispatch: how the day has gone")
+			_calls_back(c)
 		"power": ok(c.swapped.get(3) == 1, "power: the lights that were changed")

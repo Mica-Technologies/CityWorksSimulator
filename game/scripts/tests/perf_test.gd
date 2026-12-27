@@ -214,6 +214,57 @@ func _bus_blind() -> bool:
 	return ok
 
 
+## At night in a storm, with the wipers going and a lit shelter by the road.
+func _bus_storm() -> bool:
+	var ok: bool = await _bus_cab()
+	_set_time(21.5, SkyDome.STORM)
+	if ok:
+		_shelter_lamp()
+	return ok
+
+
+## The same without the drops on the glass and that lamp, to see what they take.
+func _bus_storm_bare() -> bool:
+	var ok: bool = await _bus_cab()
+	_set_time(21.5, SkyDome.STORM)
+	if ok:
+		var rig: BusRig = (game.truck as CityBus).rig
+		rig._wet.layers = 0
+		_after = func() -> void: rig._wet.layers = 1
+	return ok
+
+
+## The lamp of BusRiders, that goes along ahead of the bus: here it is always the one stop that is near.
+func _shelter_lamp() -> void:
+	var o := OmniLight3D.new()
+	o.omni_range = 5.5
+	o.light_energy = 1.6
+	o.light_specular = 0.1
+	o.position = Vector3(4.0, 2.3, -16.0)
+	game.truck.add_child(o)
+	_after = o.queue_free
+
+
+## By day with every place aboard taken.
+func _bus_full() -> bool:
+	var ok: bool = await _bus_cab()
+	if ok:
+		var b := game.truck as CityBus
+		var net: TransitNet = game.bus.net
+		var q := BusRiders.new()
+		q.bus = b
+		q.net = net
+		q.sheet = RunSheet.of(net, net.routes[0], 0)
+		q.plan = q.sheet.list.map(func(_x: Dictionary) -> Array: return [])
+		game.add_child(q)
+		var all := []
+		for i in BusRiders.CROWD:
+			all.append([i * 37 + 5, "", 0, 9, i, true, 0.0, {}, false, false, "", false])
+		q.keep({"people": all, "shown": range(q.plan.size())})
+		_after = q.queue_free
+	return ok
+
+
 func _rails(way: Array, speed: float) -> bool:
 	if way.is_empty():
 		return false

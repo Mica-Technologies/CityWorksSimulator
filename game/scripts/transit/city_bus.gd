@@ -422,12 +422,13 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	for w in rig.wheels:
 		w.rotation.y = steer if w.get_meta("front") else 0.0
 		(w.get_node("Spin") as Node3D).rotation.x = _spin
-	# A signal cancels itself when the wheel comes back from a turn.
+	# A signal cancels itself when the wheel comes back from a turn, but not on a bus that stands and waits for a gap.
 	if absf(steer) > 0.25 and signf(steer) == -signf(float(sys.turn)):
 		_was_turn = 1.0
 	elif _was_turn > 0.0 and absf(steer) < 0.08:
 		_was_turn = 0.0
-		sys.turn = 0
+		if absf(speed) > 1.0:
+			sys.turn = 0
 
 
 func _feel(delta: float, along: float, across: float) -> void:

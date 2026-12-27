@@ -412,3 +412,32 @@ func unpack(d: Dictionary, unwrap: Callable) -> void:
 		if c.twin is Dictionary and c.twin.is_empty():
 			c.twin = null
 	changed.emit()
+
+
+## The board as it was when the game was left, on units that have just reported in at their stations. Other players and
+## what they asked for are not on it any more, and a phone that was ringing starts to ring again.
+func resume(d: Dictionary, unwrap: Callable) -> void:
+	var here := units.duplicate()
+	var homes := {}
+	for u: Unit in here:
+		homes[u.name] = [u.kind, u.channel, u.home]
+	var q := d.duplicate(true)
+	q.calls = q.calls.filter(func(c: Dictionary) -> bool: return c.asker == 0)
+	q.units = q.units.filter(func(u: Array) -> bool: return u[7] == 0 and homes.has(u[0]) and homes[u[0]][0] == u[1])
+	unpack(q, unwrap)
+	for u: Unit in here:
+		if u not in units:
+			units.append(u)
+		u.channel = homes[u.name][1]
+		u.home = homes[u.name][2]
+		if u.call.is_empty() and u.state in ["told", "going", "there"]:
+			u.state = "back"
+			u.done = false
+			u.waited = 0.0
+			u.left = far(u, u.home) / float(SPEED[3])
+	for c in calls:
+		if c.state == "ringing":
+			c.rang = 0.0
+			c.since = 0.0
+		elif c.sent:
+			c.more = lacks(c)

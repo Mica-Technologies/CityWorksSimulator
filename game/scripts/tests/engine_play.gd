@@ -104,7 +104,9 @@ func _job(kind: String) -> void:
 			n += 1
 			if GameState.args.has("steps"):
 				print("  %s: %s" % [last, c.step.do])
-		same += 1
+		# The floor plan is made on another thread, which on a busy computer may not get its turn for minutes.
+		if not (last == "ready" and e.place() and not (e.place().ready and e.place().fire.nav_ready())):
+			same += 1
 		# Tries and seconds: on a fast machine many frames pass before the game has had time for anything.
 		if same > (400 if c.step.act[0] in ["spray", "wait"] else 24) and Time.get_ticks_msec() - since > 12000:
 			break
@@ -134,6 +136,9 @@ func _where(c: EngineCoach) -> String:
 	var l := ["STUCK at %s after %s" % [c.step.get("id", "nothing"), c.step.get("act", [])], "at %s" % e.spot(e.active).name,
 		"player %s, pointing at %s" % [p.global_position.snappedf(0.01), p.target.name_ if p.target and "name_" in p.target else p.target],
 		"engine %s, %.1f m off" % [e.truck.global_position.snappedf(0.01), e.truck.global_position.distance_to(p.global_position)]]
+	var b := e.place()
+	if b:
+		l.append("the building is up: %s, its floor plan is ready: %s, the trouble has begun: %s, %s s before the call" % [b.ready, b.ready and b.fire.nav_ready(), e.info().get("planted", false), e.info().get("lead")])
 	if to is Vector3:
 		var eye := p.cam.global_position
 		l.append("goes to %s, %.1f m from the player, %.1f m from the engine" % [(to as Vector3).snappedf(0.01), eye.distance_to(to), e.truck.global_position.distance_to(to)])

@@ -873,6 +873,7 @@ func sweep_places() -> void:
 	var tight := c.storm.bends().filter(func(q: Array) -> bool: return not c.work.clear(q[0], q[1] - 24.0, q[1] + 24.0))
 	print("  %d curves with something in the way: %s" % [tight.size(), tight.map(func(q: Array) -> String: return game.main.world.net.edges[q[0]].name)])
 	t.ok(c.storm.bends().size() - tight.size() > 20, "there are curves enough with a clear curb: %d" % (c.storm.bends().size() - tight.size()))
+	var far := 0                     # signs that are too far from the closure to walk to
 	for k: String in ["flood", "drains", "spill", "curve"]:
 		for n in int(GameState.args.get("many", 6)):
 			c._rng.seed = n * 31 + 5
@@ -880,6 +881,19 @@ func sweep_places() -> void:
 			if c.spot(c.active).name == "":
 				t.ok(false, "%s %d: a place" % [k, n])
 				continue
+			if k == "flood":
+				# The job page has to put the truck where the walk-through can go on, also for the sign up the other street.
+				var i_ := c.storm.info()
+				var was: Array = i_.up.duplicate()
+				i_.up = i_.up.map(func(_u: bool) -> bool: return true)
+				for q in c.active.items.size():
+					var it: Dictionary = c.active.items[q]
+					far += int((c.storm.stand(it.end)[0] as Vector3).distance_to(it.at) > 75.0)
+					var by: Vector3 = c.storm.stand_for(q)[0]
+					t.ok(by.distance_to(it.at) < 70.0, "flood %d: the truck gets to the %s, %.0f m" % [n, it.k, by.distance_to(it.at)])
+					var lane := c.storm._index().find(Vector2(by.x, by.z))
+					t.ok(not lane.is_empty(), "flood %d: and stands on a street there" % n)
+				i_.up = was
 			if k == "curve":
 				var part: Dictionary = c.active.sheet[0]
 				t.ok(c.work.clear(part.e, part.from, part.to), "curve %d: nothing stands in the street" % n)
@@ -908,6 +922,7 @@ func sweep_places() -> void:
 						t.ok(absf(g - w.y) < 0.8, "flood %d: %s %d stands on the ground: %.2f" % [n, q.k, i, g - w.y])
 			c.give_up()
 			t.ok(game.main.traffic.closed.is_empty(), "%s %d: nothing is left of it" % [k, n])
+	print("  %d signs ahead of a closure too far from it to walk to" % far)
 
 
 ## A drain brings the vacuum truck out under the driver, the next route brings the sweeper back, and each keeps what is in it.

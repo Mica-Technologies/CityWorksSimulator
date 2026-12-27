@@ -30,6 +30,8 @@ What has landed since the second pre-release.
   and then somebody comes running: wait for them and they'll thank you. A closed street has detour signs, and the stops you
   skip are covered
 - **City bus:** the wipers run in the rain. At night the shelter ahead is lit, and the lamp by your seat dims on the road
+- **City bus:** some riders bring a bike for the rack in front, or a stroller for the wheelchair space. School classes ride
+  before and after school, somebody may ring late, and when the bus is full the rest wait for the next one
 - You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
   hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
@@ -53,6 +55,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
+  report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
   or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
   truck
@@ -82,7 +86,7 @@ What has landed since the second pre-release.
   you hold it on. A meter that isn't on anything shows "-- V" and not "0 V", which looked like a dead wire
 - **Fire alarms:** the walk-through no longer points you at a breaker in the building next door
 - A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
-  room to steer, or backs up a little, and then goes around you
+  room to steer, or backs up a little, and then goes around you. The cars waiting behind it back up too
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
   stop in the middle of the junction when the street ahead was full
@@ -96,7 +100,16 @@ What has landed since the second pre-release.
 - On a slow computer, the traffic signal ahead of you could stay dark for minutes after a long drive. The nearest one comes
   on first now
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
+- With a controller, the D-pad works on the phone too, not only the stick
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
+
+### Saving
+
+- **Firefighter:** leave in the middle of a call and you pick it up where you left it: the hose lines, the crew, the fire
+  itself and who is already out of the building
+- **Dispatcher:** your open calls are there when you come back, with what the callers said and who is on the way
+- **Garbage:** a load that caught fire is still burning where you dumped it, and the fire engine is on its way again
+- If something in your save can't be brought back in a newer version, the game tells you what
 
 ### Easier to follow
 

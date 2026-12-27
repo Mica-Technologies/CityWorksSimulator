@@ -409,6 +409,18 @@ func stand(end := -1) -> Array:
 	return [by_curb(e, side, s, x), way(e, side, clampf(s, 0.5, float(_index().net.edges[e].len) - 0.5))]
 
 
+## The same for one of the barricades and signs. The sign ahead of a closure can be a long way up another street, and then the
+## truck stops short of it there.
+func stand_for(i: int) -> Array:
+	var q: Dictionary = crew.active.items[i]
+	var p := stand(q.end)
+	if not info().up[i] or (p[0] as Vector3).distance_to(q.at) < 60.0:
+		return p
+	var on_: Vector3 = -q.face
+	var right := on_.cross(Vector3.UP).normalized()
+	return [q.at - right * (0.75 + DirtField.BASE) - on_ * 9.0, on_]
+
+
 # ---------------------------------------------------------------- what stands there
 
 func _use(name_: String, parent: Node3D, at: Vector3, size: Vector3, label: Variant, act: Callable, hint: Variant, second := Callable(), second_hint: Variant = "", hold := 0.0) -> Usable:

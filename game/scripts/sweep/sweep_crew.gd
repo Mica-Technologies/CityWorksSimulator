@@ -587,10 +587,9 @@ func go_to(j: Dictionary) -> void:
 
 ## To where the truck stands for work on foot. `end` is one end of a street that is to be closed.
 func go_stand(end: int) -> void:
-	if end < 0 and storm.stage() in ["close", "open"] and storm.next_item() >= 0:
-		end = active.items[storm.next_item()].end
+	var i := storm.next_item() if end < 0 and storm.stage() in ["close", "open"] else -1
 	storm.put_away()
-	var p := storm.stand(end)
+	var p := storm.stand_for(i) if i >= 0 else storm.stand(end)
 	await game._travel(active.spot, p[0], true, func() -> Array:
 		_make_room(p[0])
 		return p)

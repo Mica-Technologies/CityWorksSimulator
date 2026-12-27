@@ -898,6 +898,31 @@ func pile() -> MeshInstance3D:
 	return _pile if is_instance_valid(_pile) else null
 
 
+## The heap that came out of it, for the save: kilograms, where it lies and how hot it is.
+func pile_kept() -> Array:
+	return [_pile_kg, _pile.global_transform, float(_pile.get_meta("heat", 0.0))] if pile() else []
+
+
+func put_pile(d: Array) -> void:
+	if pile():
+		_pile.queue_free()
+	leave_pile()
+	if d.is_empty():
+		return
+	_pile_kg = d[0]
+	var m3 := _pile_kg / 230.0
+	_pile = MeshInstance3D.new()
+	_pile.add_to_group("trash_piles")
+	_loose().add_child(_pile)
+	_pile.mesh = TrashFx.heap(maxf(0.05, m3), 3 + fleet)
+	TrashFx.dress(_pile, m3, 3 + fleet)
+	_pile.global_transform = d[1]
+	_pile.set_meta("m3", m3)
+	_pile.set_meta("kg", _pile_kg)
+	_pile.set_meta("heat", d[2])
+	_pile.set_instance_shader_parameter("burn", clampf((float(d[2]) - 0.2) * 1.3, 0.0, 1.0))
+
+
 # ---------------------------------------------------------------- driving
 
 func seat() -> Vector3:
