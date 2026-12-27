@@ -24,6 +24,7 @@ var felt := 0.0                     # how hard it is pulling or braking now, smo
 var swing := 0.0                    # and how hard it goes round, m/s2
 var backing := false
 var on_curb := false
+var wants_out := false              # it stands at a stop, shut and with the left signal on: drivers may let it out
 var rain := 0.0                     # how hard it rains: 0, 0.6 or 1
 var at_wheel := 0.0                 # seconds since the driver sat down
 var _base := 7.0

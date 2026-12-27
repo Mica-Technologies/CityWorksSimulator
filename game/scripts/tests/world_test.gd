@@ -210,6 +210,8 @@ func _squares() -> void:
 	check(had > 0 and seen.call() == had, "and come back with the new sign")
 	await get_tree().process_frame
 	var known := (world._near.values() + world._far.values()).filter(func(n: Variant) -> bool: return n is Node).size()
+	# Further out some may be in the tree already while what is solid in them is still being put in.
+	known += world._rising.size()
 	check(world.get_child_count() == others + known, "squares left behind are let go: %d known, %d there" % [known, world.get_child_count() - others])
 	GameState.night = 0.0
 

@@ -103,7 +103,7 @@ func _init() -> void:
 
 func _wire() -> void:
 	_open_sites()
-	if world.ready_:
+	if world.ready_ and not world.net.repeaters.is_empty():      # a map can do without radio sites
 		var l: Array = world.net.repeaters.keys().map(func(k: String) -> String: return RadioNet.SERVES[k])
 		var w := {"Sites": RadioNet.count(world.net.sites.size()).capitalize(), "sites": RadioNet.count(world.net.sites.size()), "others": RadioNet.count(world.net.sites.size() - 1),
 			"Repeaters": RadioNet.count(l.size()).capitalize(), "served": ", ".join(l.slice(0, -1)) + " and " + l[-1]}

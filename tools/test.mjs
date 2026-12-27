@@ -141,6 +141,8 @@ jobs.push(['walk-signal-bike', ['--fixed-fps', '30', '--', '--auto=walk_bike']])
 jobs.push(['walk-signal-left', ['--fixed-fps', '30', '--', '--auto=walk_left']]);
 // The paving company's jobs in the same way: the small ones, a lane laid over, and one milled and laid again.
 for (const [n, p] of [['small', 'paving'], ['overlay', 'paving_b'], ['mill', 'paving_c']]) jobs.push(['walk-paving-' + n, ['--fixed-fps', '30', '--', `--auto=${p}`]]);
+// The road crew and the plow, each kind of job from the yard to the report.
+for (const p of ['road', 'road_sign', 'road_paint', 'road_cut', 'road_more', 'road_day', 'plow', 'plow_b', 'plow_storm', 'plow_day']) jobs.push(['walk-' + p.replace('_', '-'), ['--fixed-fps', '60', '--', `--auto=${p}`]]);
 // And every point of a cabinet that the meter has to get at.
 jobs.push(['signal-points', ['--fixed-fps', '30', '--', '--auto=probes']]);
 jobs.push(['premises', ['res://scenes/premises_test.tscn', '--', '--test']]);
@@ -187,6 +189,10 @@ for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the tr
 }
 // Fire calls, each played through by the walk-through: the engine's day above has false alarms only.
 for (const [a, b] of [['room_fire', 'pipe'], ['car_fire', 'wires'], ['medical', 'room_fire']]) jobs.push(['engine-' + a, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=engine', `--only=${a}+${b}`]]);
+// The life safety trade and the police detail by the walk-through alone, and what their players see from close by. Without
+// a screen they take no pictures.
+for (const p of ['alarm', 'alarm_b', 'alarm_d', 'alarm_e', 'look_people', 'look_siren', 'look_flush']) jobs.push(['play-' + p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+for (const k of ['dark', 'crash', 'flagger', 'gates', 'school', 'disabled', 'letout', 'radar']) jobs.push(['play-police-' + k, ['--', '--auto=' + ({ dark: 'police', crash: 'police_b', flagger: 'police_b', gates: 'police_b' }[k] ?? 'police_c'), '--only=' + k]]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
 // Careers of the first pre-release, each left in the middle of a job.
@@ -251,6 +257,7 @@ if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mut
 // With the small desert town, which has one of everything the style of the Southwest can put up.
 if (share === 1 && !wanted && await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] })) await run('styles', [path.join(root, 'tools/world/styles_test.mjs'), path.join(TOWN, 'testlook')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted) await run('kerbs', [path.join(root, 'tools/world/kerbs_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('voices', [path.join(root, 'tools/voice/build.mjs'), '--check'], { program: process.execPath, before: [] });
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.

@@ -307,7 +307,7 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 		return false
 	var c: Crew = g.crews.get(trade)
 	if c == null:
-		return trade == "signal" and Jobs.KINDS.has(j.kind) and j.get("site") is SignalSite and _in_city(j, trade, g)
+		return trade == "signal" and Jobs.kinds().has(j.kind) and j.get("site") is SignalSite and _in_city(j, trade, g)
 	if not c.kinds().has(j.kind) or trade == "fire" and not j.get("place") is Premises.Place:
 		return false
 	if not _in_city(j, trade, g):
@@ -324,6 +324,16 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 static func car(d: Variant) -> bool:
 	return d is Dictionary and d.size() <= 8 and d.get("at") is Vector3 and spot(d.at) and d.get("way") is Vector3 and d.way.is_finite() and absf(d.way.length() - 1.0) < 0.05 and d.get("kind") is String and Casualty.SORTS.has(d.kind) \
 		and d.get("paint") is Color and is_finite(d.paint.r + d.paint.g + d.paint.b) and word(d.get("plate", ""), 12) and word(d.get("why", ""), 60)
+
+
+## Who asked for a truck or an ambulance, and their number for it. Players have numbers up to 2^31.
+static func caller(v: Variant) -> bool:
+	return v is Array and v.size() == 2 and num(v[0], 1, 0x7FFFFFFF) and num(v[1], 0, 1 << 30)
+
+
+## Somebody who needs an ambulance: where, and what for.
+static func aid(d: Variant) -> bool:
+	return d is Dictionary and d.size() <= 6 and d.get("at") is Vector3 and spot(d.at) and word(d.get("nature")) and word(d.get("place"), 60) and d.get("scene") is bool
 
 
 ## What the whole numbers in a job are, by the trade and their name: how many of those there are here. A job is looked
@@ -416,8 +426,10 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 		"radio":
 			var r: RadioNet = g.radio.world.net
 			return not j.has("target") or j.target is int and r.radios.has(j.target) or j.target is String and (r.repeaters.has(j.target) or g.radio.world.sites.has(j.target)) or _no("Fit._in_city: there is no radio %s" % _brief(j.target))
-		"tow": return (not j.has("car") or car(j.car)) and (not j.has("caller") or j.caller is Array and j.caller.size() == 2 and num(j.caller[0]) and num(j.caller[1])) and (not j.has("site") or num(j.site) and Party._site(int(j.site)) != null) or _no("Fit._in_city: a signal that is not here")
+		"tow": return (not j.has("car") or car(j.car)) and (not j.has("caller") or caller(j.caller)) and (not j.has("site") or num(j.site) and Party._site(int(j.site)) != null) or _no("Fit._in_city: a signal that is not here")
 		"medic", "road":
+			if j.has("caller") and not caller(j.caller):
+				return _no("Fit._in_city: who called an ambulance")
 			for k: String in ["house", "out"]:
 				if j.has(k) and not (j[k] is Array and j[k].size() == 2 and num(j[k][0], -MAP, MAP) and num(j[k][1], -MAP, MAP)):
 					return _no("Fit._in_city: \"%s\" of a job" % k)
