@@ -955,16 +955,9 @@ func _obey(st: Dictionary) -> void:
 ## Waits until no car stands over a place in the road, as anybody would: those who were at the light when the cones went
 ## out leave with the next green. One that is there for good is a fault.
 func _road_clear(at: Vector3) -> void:
-	var over := PhysicsShapeQueryParameters3D.new()
-	var b := BoxShape3D.new()
-	b.size = Vector3(1.6, 1.0, 1.6)
-	over.shape = b
-	over.transform.origin = at + Vector3(0, 0.9, 0)
-	over.collision_mask = 2
 	for i in 240:
-		await get_tree().physics_frame
-		await get_tree().physics_frame
-		if not p.get_world_3d().direct_space_state.intersect_shape(over).any(func(h: Dictionary) -> bool: return h.collider.has_meta("car")):
+		# Asked of the traffic: a car is solid only near the player, who may still be at the cabinet.
+		if not game.main.traffic.cars.any(func(c: Traffic.Car) -> bool: return Vector2(c.pos.x - at.x, c.pos.z - at.z).length() < c.length / 2.0 + 1.0):
 			if i > 0:
 				print("  waited %d s for the car over the sensor" % i)
 			return
@@ -974,6 +967,7 @@ func _road_clear(at: Vector3) -> void:
 				game.signals.step()
 			for q in 3:
 				game.main.traffic._step()
+		await frames(1)
 	ok(false, "the car over %s leaves within a few minutes" % at)
 
 
