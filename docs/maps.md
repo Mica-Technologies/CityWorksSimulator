@@ -28,6 +28,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `city` | the city's name, on trucks, signs and in the credits. Without it, `name` |
 | `trades` | the trades the map offers. Without it, all of them. A trade also needs what it works on: `radio`, `cell`, `transit` or `metro` |
 | `agency` | who does what: `state`, `city`, `hospital`, and the company of a trade by the trade's id |
+| `playable` | `false` for a map that only the tools and tests use: it is not in the list of maps, nor in a release |
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
 | `climate` | the coolest and the warmest of a clear day, in °F |
 | `middle` | where the signal technician's district is, x and z in meters |
@@ -69,6 +70,102 @@ in the tools. A map in another region would want its own there.
 A railroad is optional: export `rail: { x, name }`, where `x(z)` is the track. The build finds the streets it
 crosses, levels them, and marks them; the game adds the gates and ties in the nearest signal.
 
+A railroad or a freeway may also be `path`, a list of points in any direction, in place of `x(z)`. It is best drawn on past
+the edges of the map. The build refuses a track that crosses a street more than about 25 degrees off square. The freeway
+is always in a cut, and every street goes over it.
+
+`radio` and `cell` list where those sites are wanted, as in `radio_map.mjs` and `cell_map.mjs`. `trees` is the chance of a tree on
+each 10 m of open ground, for a dry place. `schools` and `slow` are lists of places: beside a school crosswalks may have to be
+yellow, and near the others people are given longer to cross. What they do depends on the rule pack, below.
+
+## Wide streets and alleys
+
+A street of the plan can change its class with `set`, for example
+`{ median: true, n: 3, w: 3.3, c: 2.15, mph: 35, vol: 30000, lefts: 2 }`:
+
+| | |
+|---|---|
+| `n`, `w` | lanes each way, and the width of one |
+| `median`, `c` | a raised median, and half its width. The game finds the whole width in the street's `median` in `world.json` |
+| `lefts` | how many left-turn lanes it wants at a signal. A second one is laid only where the street turned into has two lanes for it, and widens the median there to 7.6 m |
+| `mph`, `vol` | its speed limit, and cars a day |
+
+Keep the class `major` for them: much of the game goes by the class. Left turns across three lanes or more, and from two
+lanes at once, get a green arrow of their own. Where the arm for them would be over 65 ft long, their faces hang from a short
+one in the median beyond.
+
+Where such a street ends at a T, as many of its lanes turn right as the other street has lanes to take them, and the rest turn left. The
+build refuses one with more lanes than that street has room for, both ways together.
+
+Where a smaller street meets a median without a signal, nobody crosses it. A node of the plan says how with `opening`: `closed` (the
+median runs on, right turns only) or `left_in` (a lane to turn left in from the big street). Put cross streets at signals.
+
+The build puts up the signs of such a street (`tools/world/divided.mjs`) and stops when one is missing: Keep Right with a striped
+marker under it at each end of a median that is 1.07 m wide or more; on two corners of a crossing with a narrower one, ONE WAY; and
+where the median has no way out, a sign against turning left and, with a street opposite, one against going straight on.
+There is no RIGHT TURN ONLY sign: that one may only hang over the road (2B.28).
+
+`alley` is a class of its own: 6 m wide, no walk, no curb and no lines, with poles and bins along it. No house faces it.
+
+`tools/world/maps/southwest_test.mjs` is a small district with all of this, turned 25 degrees. It is there to test the tools and is
+not part of the game: `playable: false` in its settings keeps it out of the list of maps and out of releases. Build it with `node tools/world/build.mjs southwest_test`. `node tools/world/lanes_test.mjs <id>` checks the
+lanes of any plan in a few seconds, without a build.
+
+## Channels, washes, ditches and harbors
+
+`waters` is a list of `{ kind, name, path, how, ... }`, each along a line of points (`tools/world/channels.mjs`):
+
+| `kind` | |
+|---|---|
+| `channel` | a flood channel lined with concrete, with a trickle in it and a paved service road on both rims. `mouth` names the harbor it runs into |
+| `ditch` | a small earth ditch with water in it, for irrigation |
+| `wash` | a dry river of sand, cut into the ground |
+| `harbor` | water on the right of `path`. `quay: [from, to]`, in meters along the path, is the part with a wharf; the rest is a bank. `out` is how far the water reaches, `drop` how far it lies under the wharf, `y` the height of the wharf, which otherwise follows the land |
+
+`half` (half the bed), `depth` and `side` (the width of a slope) change the shape. The bed always falls along the path, so draw it
+the way the water runs. `how` says by street name, or `'*'` for the others, how a street gets over: `bridge` (when nothing is said),
+`culvert`, or `dip`, in a wash only: the street goes down through the bed, with ROAD MAY FLOOD signs. A culvert has to be
+about square to the water. The build refuses a street that crosses at a sharp angle and a track that runs into water. `world.json` lists them
+under `waters`: the line and height of the bed, the shape, and `crossings` with the street, the place along it and `how`.
+
+## Ports and spurs
+
+`spurs` is a list of `{ path, name, cars }`: tracks that no train uses while anybody looks. One that begins on the railroad comes away from it at its height.
+`cars` is a list of rows of freight cars left standing, `[meters along, kind, kind, ...]`, with `flat`, `boxcar`, `hopper` and `tank`. Streets cross a
+spur as passive crossings: a crossbuck with YIELD on the same post, a yield line, and the warnings ahead (8B.03, 8B.04). `world.json` has them under
+`spurs`, apart from `rail`. A street may cross one track between two corners; put a node between two tracks.
+
+A truck road is class `industrial` with `set: { n: 2, w: 3.7, r: 18, ... }`. `r` is the radius of the corners between two streets that both ask for one.
+A node with `gate: true, portal: 'terminal'` is where the public street ends at a yard: a canopy, two booths and a fence.
+
+## Resort streets
+
+A long block is a street of class `major` with no nodes in it. A node with two legs and `crossing: 'Some name'` puts a signal for people on foot
+there. It has phases 2 and 6 for the street and 4 for the crosswalk, which only the button calls. Keep it 100 m or more from the
+next signal; one that is nearer loses its signal at 136 m.
+
+`resorts` is a list of `{ street, near, name, wide, rooms }`: a hotel of `rooms` floors on a podium, with a loop drive, a canopy and a pool in
+front. It wants `wide` (130) meters of curb and 120 m of depth. `footbridges` is a list of `{ street, near }`: a bridge 5.5 m clear over the street, with stairs
+beside both sidewalks. `near` picks the place and, for a resort, the side. The build stops when there is no room.
+
+## The main street of a highway town
+
+Class `main` with `set: { mph: 25, close: true }`: two lanes each way, a lane to turn left in the middle and parking at the curb. `close` lets cars
+park up to 20 ft from the crosswalks where blocks are short. Out of town give the same street `strip: 'shoulder'` and a higher `mph`, in steps, with a
+node where the number changes: the build puts the signs there. `strip: 'angle', os: 5.2` is parking at 45 degrees with the nose to the
+curb; use it on streets of one lane each way. A side street with little traffic (`vol`) gets a STOP sign and not a signal.
+
+## Ramps
+
+A ramp is an edge of class `ramp` with `oneway: true`, `ramp: 'on'` or `'off'` and any `pts`, from or to a node `{ merge, gate: true }` at the
+edge of the freeway. So a loop needs no more than its points; the build gives it its slope and its bank. Give the two ramps of a loop side
+different nodes on the street. A node where a ramp only leads away gets no signal. `clear`, a list of `{ at, r }`, keeps buildings and trees off a
+round of land, such as the middle of a loop. There is no single-point interchange.
+
+`southwest_test` has one of each of these forms.
+
+## Lots with a plan of their own
+
 Buildings the player can go into are optional too: `premises`, a list of `{ id, plan, name, near, districts, size,
 door, number }`. The build finds each a level lot beside a street that runs east and west, levels it, keeps other
 buildings and trees off it and makes the drives. `plan` is a file in `game/data/life/sites`, which also says how
@@ -85,7 +182,9 @@ them over the streets, about that many metres from each other, and the build sto
 `power: { high: { kv: 69 } }` brings the power to the substations on a line of its own (`tools/world/highline.mjs`): from the
 edge of the map to the nearest, and from each to the next, along the big streets. Where a street has wooden poles, taller
 ones carry it over the wires that are there; elsewhere it stands on steel poles behind the sidewalk, about 80 m apart. The
-build prints the poles and the longest span. Nobody works on it, and a pole that carries it is never the one that burns or gets hit.
+build prints the poles and the longest span. A wooden pole that carries it is never the one that burns or gets hit. One more
+kind of power job, a string of insulators that was shot at, happens on the steel ones (`game/scripts/power/high_line.gd`), so
+a map whose high line has only wooden poles doesn't get it.
 
 `power: { underground: ['suburb'], volts: 7200 }` buries the lines of the streets in those districts
 (`tools/world/ugrid.mjs`). `overhead`, a list of street names, keeps the older ones among them on poles. Each such street gets loops of four to seven green cabinets behind the sidewalk, about 60 m
@@ -113,13 +212,16 @@ usual one. The crew can get a clamp for each of those sizes.
 main belongs to the zone that the middle of its street lies in. Keep the steps to about 30 m, or the bottom of a zone gets
 more than 100 psi. A wide steel tank on high ground in the top zone takes the place of the water tower. Where two zones meet,
 their mains are not joined, except at a few vaults with a reducing valve, on the largest mains; high ground that has no
-higher zone beside it gets a pump station (`node tools/world/wzones_test.mjs` tries that on a made-up town). The build prints the mains and the pressures of each. A map with zones has two more water jobs
+higher zone beside it gets a pump station (`node tools/world/wzones_test.mjs` tries that on a made-up town). The build prints the mains and the pressures of each,
+and a warning when some have no way to the tank: streets out in the country get no main, so two towns with open land between
+them are not joined. A map with zones has two more water jobs
 (`game/scripts/water/zone_valves.gd`); one without them has one tower and one zone, and its files don't change.
 The phone carrier hangs its antennas on the water tower. Beside a tank, `tools/world/cell_map.mjs` puts up a pole of its own
 for them, so the map has nothing to add; it needs a free lot of about 20 m within 700 m of the tank.
 
 `water: { reclaimed: ['Harrow Street'] }` lays a purple main under those streets (`tools/world/purple.mjs`): on the other
-side from the drinking water and at least 10 ft from it, with purple valve boxes. Streets too narrow for that are left out,
+side from the drinking water and at least 10 ft from it, with purple valve boxes. Purple stands for reclaimed water
+and blue for drinking water, on the lids, the signs and in the words of the job. Streets too narrow for that are left out,
 and the build says how many. Along each stands a strip of planting with a sign, where the sprinklers have the one kind of
 water and a drinking fountain the other. The crew's check that the two don't meet is in `game/scripts/water/purple_pipe.gd`.
 
@@ -196,6 +298,25 @@ named by the agency. A map without `transit` has no bus work.
 | `grid.json`, `grid.png` | the power grid: poles, transformers and street lights, and which transformer feeds each spot |
 | `map.png` | the drawn map for the tablet |
 
+## Rules by region
+
+`pack` in a map's settings picks what is added to the federal manual, from `tools/world/rules.mjs`. A pack only ever adds:
+the federal rules and the house rules run on every map. Without a `pack` it is `ma`, which is Merrimack's.
+
+| Pack `ca` | |
+|---|---|
+| CA 4F.17, must | yellow for the limit and 7 mph, and 10 at 25 mph and below. Left turns are timed as 25 mph |
+| CA 4F.01, must | no U-turn against a green arrow to the right |
+| CA 7C.01, must | yellow crosswalks beside a school, and lines at least 12 in wide |
+| CA 7B.03, must | no yellow crosswalk without a STOP sign or a signal, as its signs are not drawn |
+| CA 8B.04, must | no STOP sign at a crossing with gates |
+| CA 8C.03, must | stop lines 24 in wide at a railroad |
+| CA 4D.09, should | signal housings 17 ft over the road |
+| CA 4I.06, should | 2.8 ft/s where many who cross are slow (`slow`) |
+| CA 3C.02, should | no plain crosswalk across a fast, wide and busy street |
+
+`unread` in the same file lists what was found in drafts only, or not read, and is not checked.
+
 ## What the MUTCD check rests on
 
 The checks are in `tools/world/mutcd.mjs` (signals) and `tools/world/signs.mjs` (signs and markings). A `must`
@@ -205,7 +326,7 @@ the two have in common is taken for the federal text.
 
 | Rules | How far they are verified |
 | --- | --- |
-| 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2C.04, 2G.03, 2G.07, 3A.04, 3B.02, 3B.19 to 3B.21, 3C.03, 3E.03, 4A.07, 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4I.03, 4I.05, 4I.06, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
+| 2A.15, 2A.16, 2B.03, 2B.04, 2B.18, 2B.21, 2C.04, 2G.03, 2G.07, 3A.04, 3B.02, 3B.19 to 3B.21, 3C.03, 3E.03, 4A.07, 4D.05, 4D.07 to 4D.09, 4F.04, 4F.16, 4F.17, 4H.02, 4H.03, 4H.07 to 4H.09, 4H.11, 4D.01 (crosswalks between corners), 4I.03, 4I.05, 4I.06, 2C.34, 8B.03, 8B.04, 8B.06, 8C.02, 8C.03, 9E.02, 9E.07, 9E.09, 9E.11, 9E.12 | From the state adoptions only |
 | MA 4D.05, MA 4D.07, MA 4H.01 (what Massachusetts adds) | Unverified: the state's text was not read |
 | No through face centered on a right-turn lane; two pedestrian heads at every crosswalk | Unverified: no section was found that says it |
 | 4F.17, how long yellow and red must be | The manual leaves it to engineering practice; the kinematic equation is this project's choice |

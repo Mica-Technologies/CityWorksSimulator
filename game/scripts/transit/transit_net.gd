@@ -10,7 +10,7 @@ const FILE := "transit.json"
 var agency := ""
 var short := ""
 var garage := ""
-var stops: Array = []               # {id, name, e, dir, s, p, h, zone, kerb, wait, sign, shelter, bench, timepoint, routes}
+var stops: Array = []               # {id, name, e, dir, s, p, h, zone, kerb, wait, sign, shade, shelter, bench, timepoint, routes}
 var routes: Array = []              # {number, name, color, bus, dirs: [{to, length, legs, turn, stops: [{stop, d, t, timepoint}]}]}
 var lane_edges := {}                # edges whose curb lane is for buses
 var narrow := {}                    # keys of legs on streets where a long bus cannot get round the corners
@@ -42,7 +42,7 @@ func _read(d: Dictionary, world: Dictionary) -> void:
 		s.id = int(s.id)
 		s.e = int(s.e)
 		s.dir = int(s.dir)
-		for k: String in ["p", "wait", "sign"]:
+		for k: String in ["p", "wait", "sign"] + (["shade"] if s.has("shade") else []):
 			s[k] = Vector3(s[k][0], s[k][1], s[k][2])
 		s.h = Vector3(s.h[0], 0, s.h[1])
 		stops.append(s)
@@ -70,6 +70,14 @@ func _read(d: Dictionary, world: Dictionary) -> void:
 func route(number: String) -> Dictionary:
 	for r: Dictionary in routes:
 		if r.number == number:
+			return r
+	return {}
+
+
+## The route for small buses, where a new driver starts: the first of them, as a map may have more.
+func small() -> Dictionary:
+	for r: Dictionary in routes:
+		if r.bus == "thirty":
 			return r
 	return {}
 

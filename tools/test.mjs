@@ -100,6 +100,11 @@ for (const t of ['signal', 'engine', 'water', 'cell', 'radio']) jobs.push(['reac
 jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
 jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
 jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);
+jobs.push(['tow-called', ['res://scenes/tow_test.tscn', '--', '--test', '--city=called']]);
+for (const [how, k] of [['behind', 'illegal'], ['askew', 'crash2'], ['edge', 'illegal']]) jobs.push(['tow-stop-' + how, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work', `--stop=${how}`]]);
+jobs.push(['tow-wrecker', ['res://scenes/tow_test.tscn', '--', '--test', '--city=illegal', '--work', '--sort=wrecker']]);
+jobs.push(['tow-wrecker-crash', ['res://scenes/tow_test.tscn', '--', '--test', '--city=crash', '--work', '--sort=wrecker']]);
+jobs.push(['tow-wrecker-two', ['res://scenes/tow_test.tscn', '--', '--test', '--city=crash2', '--work', '--sort=wrecker']]);
 jobs.push(['tow-layout', ['--fixed-fps', '30', 'res://scenes/tow_test.tscn', '--', '--test', '--city=all', '--layout', '--seeds=3']]);
 for (const k of some(listed('tow/tow_trade.gd', 'const KINDS := {'), 'the kinds of tow call')) jobs.push(['tow-' + k, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work']]);
 jobs.push(['metro', ['res://scenes/metro_test.tscn', '--', '--test']]);
@@ -133,6 +138,11 @@ jobs.push(['share', ['res://scenes/share_test.tscn', '--', '--test']]);
 const sharing = 'tests/share_city_test.gd', shared = listed(sharing, 'const TRADES := {');
 if (!shared.length) shared.push(...listed(sharing, 'for t: Array in ['));
 for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['fire'], ['far']]) jobs.push(['share-city-' + p[0], ['res://scenes/share_city_test.tscn', '--', '--test', `--only=${p}`]]);
+// Two games at once, one of them the host's: a call done by the second, who leaves on the way and comes back to it.
+jobs.push(['together', ['--', '--auto=together', '--trade=water', '--leave=8']]);
+jobs.push(['together-same', ['--', '--auto=together', '--trade=water', '--same', '--leave=8']]);
+jobs.push(['together-signal', ['--', '--auto=together', '--trade=signal']]);
+jobs.push(['together-late', ['--', '--auto=together', '--trade=water', '--late=8']]);
 jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
 // A trip round a closed street, the longest there is. It does not come through every time yet, so it has to be asked for.
 const BY_NAME = ['bus-city-detour'];
@@ -159,8 +169,12 @@ for (const t of some(listed('tests/resume_play.gd', 'const KINDS := {'), 'the tr
 	// Two jobs in one day, the second taken where the first one ended.
 	jobs.push(['again-' + t, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=' + t, ...(t === 'bus' ? ['--stops=3'] : [])]]);
 }
+// Fire calls, each played through by the walk-through: the engine's day above has false alarms only.
+for (const [a, b] of [['room_fire', 'pipe'], ['car_fire', 'wires'], ['medical', 'room_fire']]) jobs.push(['engine-' + a, ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=engine', `--only=${a}+${b}`]]);
 // And a run on the metro the morning after one that was left in the yard and taken up again.
 jobs.push(['again-metro-resumed', ['--fixed-fps', '30', '--', '--auto=resume', '--again', '--trade=metro', '--at=cars', '--night']]);
+// Careers of the first pre-release, each left in the middle of a job.
+jobs.push(['old-saves-first', ['--fixed-fps', '30', '--', '--auto=resume', '--old']]);
 // The whole sweep takes too long to do each time. Without --sample the test would do just that.
 if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', ['res://scenes/utility_test.tscn', '--', '--test', '--places', '--sample=40']]);
 

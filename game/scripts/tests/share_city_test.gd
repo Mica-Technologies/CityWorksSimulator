@@ -1075,6 +1075,35 @@ func _on_top() -> void:
 		ok(absf(p.global_position.y - at.y) < 0.3, "a player %.0f m under the ground is put back on it: %.2f m off" % [deep, p.global_position.y - at.y])
 		p.global_position = at
 		p.velocity = Vector3.ZERO
+	# The same over a tunnel: there is a floor to land on down there, and no way up from it.
+	var floor_ := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(20, 0.5, 20)
+	floor_.add_child(box)
+	g.add_child(floor_)
+	floor_.global_position = at - Vector3(0, 7.0, 0)
+	for i in 20:
+		await get_tree().physics_frame
+	p.global_position = at - Vector3(0, 1.0, 0)
+	p.velocity = Vector3(0, -2.0, 0)
+	await get_tree().create_timer(2.5).timeout
+	ok(absf(p.global_position.y - at.y) < 0.3, "nor do they end up in a tunnel under the street: %.2f m off" % (p.global_position.y - at.y))
+	floor_.queue_free()
+	# Whoever goes to somebody at the wheel comes to stand behind them, or they could not drive on.
+	var spot := g.kerbside(at)
+	var bus := Transform3D(Basis.looking_at(spot[1]), spot[0])
+	Party._take(7777, "pose", [spot[0], 0.0, 0.0, false, true, bus, "city_bus", 0.0, false, []])
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var ends := PhysicsRayQueryParameters3D.create(bus * Vector3(0, 1.4, -9.0), bus * Vector3(0, 1.4, 0), 2, [g.truck.get_rid()])
+	var nose := g.get_world_3d().direct_space_state.intersect_ray(ends)
+	ok(not nose.is_empty() and absf((bus.affine_inverse() * nose.position).z + 6.1) < 0.4, "a mate's bus is solid all the way to its nose: %s" % [nose.get("position")])
+	await g.join_mate(7777)
+	var off := bus.affine_inverse() * g.truck.global_position
+	ok(off.length() > 9.0 and not (off.z < 0.0 and off.z > -40.0 and absf(off.x) < 3.2), "whoever comes to a bus at its stop is not put in its way: %s from it" % off)
+	p.global_position = at
+	p.velocity = Vector3.ZERO
 	Party._went(7777)
 	await get_tree().physics_frame
 
