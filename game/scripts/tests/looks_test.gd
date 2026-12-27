@@ -518,6 +518,10 @@ func _desks() -> void:
 							hid += 1
 		var see := (eye - on.origin).normalized().dot(on.basis.z)
 		check(hid == 0 and see > 0.7, "%s: its screen is in plain view from the seat (%d in the way, %.2f)" % [kind, hid, see])
+	# The crack sealer's kettle stays within what somebody points at, but for its tongue and its flue.
+	var k := RigModels.mesh("kettle").get_aabb()
+	check(k.end.z < 1.4 and k.size.x < 2.0 and k.position.y > -0.03 and k.position.y < 0.03, "the kettle stands on its wheels: %s" % k)
+	check(RigBodies.hand(70.0) > RigBodies.hand(388.0) and absf(RigBodies.hand(900.0) - RigBodies.hand(500.0)) < 0.001, "and its thermometer goes round with the heat")
 	var side := RigModels.mesh("dump_bed").get_aabb().end.x
 	var at: Vector3 = Rig.SPEC.paver[6]
 	check(at.x > side - 0.3 and at.y + 1.66 > 3.0, "the paver's driver looks along the side of the truck: %.2f of %.2f" % [at.x, side])

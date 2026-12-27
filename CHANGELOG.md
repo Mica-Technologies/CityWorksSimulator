@@ -52,6 +52,8 @@ What has landed since the second pre-release.
 - **Paving:** the milling machine, sweeper, paver and roller look like the real machines, with a straight loading belt,
   wheels and a brush that turn, and mix in the hopper that goes down as you lay it. The truck that brings the mix has a
   proper cab and tips its bed slowly, then leaves early enough that you can see the road ahead of the paver
+- **Paving:** the crack sealer's kettle is a real trailer now, with a round tank, a burner, a hose on its reel, and a
+  thermometer that shows how hot the sealer is
 - **Parking enforcement:** the floor of the car no longer covers the cup and the papers beside you
 - **Walk signals:** the crosswalk signals look like real ones, some with a short hood or slats in front, and the countdown
   goes all the way to zero
@@ -78,9 +80,12 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Fire alarms:** with two of you in the trade, the second one had no calls, and a dispatcher you play with couldn't send you
+  one. Now you share one list, and the calls from dispatch arrive
 - **Playing together:** when no player took a tow call, the city's own tow truck could be called off on its way, again and
   again, so whoever had sent for it kept waiting
 - About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
+- Mailboxes on a hill stand at the right height. Many were sunk into the lawn or floated above it
 - Drivers no longer go on at a yellow light when they would reach the line after it turns red
 - **City bus:** a driver who stopped close before railroad tracks could still lose points for not stopping. How far along its
   street the bus is was up to 6 meters off

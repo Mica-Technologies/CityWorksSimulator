@@ -204,14 +204,23 @@ static func suits(kind: String, s: SignalSite) -> bool:
 		"rail_stuck", "rail_short": return s.d.has("rail")
 		"surge", "contactor": return s.d.cabinet.kind != "rack_332"     # the rack cabinet has no contactor on its panel
 		"split": return s.ctl.prog.in_use[5] or s.ctl.prog.in_use[1]
-		"loop" when s.sees != "loop": return false
+		"loop": return s.sees == "loop" and _loop_of(s) >= 0
 		"cam_dead", "cam_dirty", "cam_aim": return s.sees in ["bullet", "thermal", "hybrid"]
 		"zones": return s.sees in Sensors.PICTURE
 		"fish_dead": return s.sees == "fisheye"
 		"radar_aim", "radar_dead": return s.sees == "radar"
 		"puck_flat", "puck_hub": return s.sees == "puck"
-		"det_card", "loop": return not s.ctl.detectors.is_empty() and s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.phase in [4, 8, 3, 7])
+		"det_card": return not s.ctl.detectors.is_empty() and s.ctl.detectors.any(func(q: Dictionary) -> bool: return q.phase in [4, 8, 3, 7])
 	return true
+
+
+## The loop that breaks next. One that is broken already stays so until the road is cut, and the controller passes it over.
+static func _loop_of(s: SignalSite) -> int:
+	for i in s.carded():
+		var d: Dictionary = s.ctl.detectors[i]
+		if d.phase in [3, 4, 7, 8] and not d.get("open_loop", false) and not d.get("failed", false):
+			return i
+	return -1
 
 
 func make(kind: String, s: SignalSite) -> Dictionary:
@@ -291,7 +300,7 @@ const LEFT := {
 	"cab": ["generator", "inlet", "breaker", "sw", "bbs", "bypass", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
 	"ctl": ["prog", "clock_error"],
 }
-const DETECTOR := ["phase", "delay", "extend", "mode", "flat", "open_loop"]
+const DETECTOR := ["phase", "delay", "extend", "mode", "flat", "open_loop", "failed"]
 
 
 static func _parts(s: SignalSite) -> Dictionary:
@@ -337,7 +346,8 @@ func put_left(all: Dictionary) -> void:
 			Share.pour(to[k], d.get(k, {}).duplicate(true))
 		var l: Array = d.get("loops", [])
 		for i in mini(l.size(), s.ctl.detectors.size()):
-			for k in DETECTOR.size():
+			# An older save has fewer of them.
+			for k in mini(l[i].size(), DETECTOR.size()):
 				if l[i][k] != null:
 					s.ctl.detectors[i][DETECTOR[k]] = l[i][k]
 		if s.visited:
@@ -494,11 +504,9 @@ func inject(j: Dictionary) -> void:
 					j.info.det = i
 					break
 		"loop":
-			for i in s.carded():
-				if s.ctl.detectors[i].phase in [3, 4, 7, 8]:
-					s.ctl.detectors[i].open_loop = true
-					j.info.det = i
-					break
+			j.info.det = _loop_of(s)
+			if j.info.det >= 0:
+				s.ctl.detectors[j.info.det].open_loop = true
 		"splice", "ground":
 			var m := range(s.d.poles.size()).filter(func(i: int) -> bool: return s.d.poles[i].kind == "mast")
 			# The wires are joined at the foot of a pole that carries heads of that phase.
