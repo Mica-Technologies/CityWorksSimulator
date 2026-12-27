@@ -130,6 +130,9 @@ func _ready() -> void:
 	_snow = PlowModels.stream(self, Vector3(0, 0.6, NOSE - 0.3), "snow")
 	_salt = PlowModels.stream(self, Vector3(0, 0.53, 3.10), "salt")
 	_wet = PlowModels.stream(self, Vector3(0, 0.50, 2.62), "brine")
+	_near(self)
+	for q: Array in [[self, "far"], [b, "far_blade"], [w, "far_wing"]]:
+		_mesh(q[0], PlowModels.far(q[1]), 0.5).visibility_range_begin = AWAY
 
 
 func _solids() -> void:
@@ -144,7 +147,9 @@ func _solids() -> void:
 
 func _lights() -> void:
 	# The blade stands before those of the cab: it drives by the pair over it.
-	RoadModels.light_up(self, _lamps, "low")
+	var on := RoadModels.light_up(self, _lamps, "low")
+	for g: String in on:
+		_burns[g] = [on[g]]
 	for e: float in [-1.0, 1.0]:
 		var side := "left" if e < 0.0 else "right"
 		_lamp("head", Vector3(e * 0.62, 1.70, -4.335), Vector3.FORWARD, 0.085)
@@ -163,19 +168,16 @@ func _lights() -> void:
 		l.visible = false
 		add_child(l)
 		_heads.append(l)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.62, 0.24, 0.02)
-	m.roughness = 0.1
-	m.emission_enabled = true
-	m.emission = Color(1.0, 0.45, 0.03)
-	_lamps.beacon = m
+	_lamps.beacon = _beacon_mat()
+	_burns.beacon = []
 	for e: float in [-1.0, 1.0]:
 		var s := Solid.new()
 		s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.075, 0.0), Vector2(0.075, 0.02), Vector2(0.066, 0.12), Vector2(0.045, 0.145), Vector2(0.0, 0.15)], "white", 22)
 		var mi := MeshInstance3D.new()
-		mi.mesh = s.mesh(m)
+		mi.mesh = s.mesh(_lamps.beacon)
 		mi.position = Vector3(e * 0.70, 2.68, -1.55)
 		add_child(mi)
+		_burns.beacon.append(mi)
 	_beacon.position = Vector3(0, 3.0, -1.5)
 	_beacon.omni_range = 16.0
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
@@ -493,20 +495,19 @@ func _process(delta: float) -> void:
 		l.visible = dark and driver != null
 	_blink = fmod(_blink + delta, 1.2)
 	var on := fmod(_blink, 0.6) < 0.3
-	var set_ := func(g: String, v: float) -> void: (_lamps[g] as StandardMaterial3D).emission_energy_multiplier = v
 	var live := driver != null
-	set_.call("head", 5.0 if dark and driver else 0.0)
-	set_.call("tail", 1.6 if dark and live else 0.0)
-	set_.call("amber", 1.8 if live else 0.0)
-	set_.call("brake", 5.0 if driver and _braking else 0.0)
-	set_.call("back", 4.0 if _backing else 0.0)
-	set_.call("left", 4.5 if on and _turning == 1 else 0.0)
-	set_.call("right", 4.5 if on and _turning == 2 else 0.0)
+	_glow("head", 5.0 if dark and driver else 0.0)
+	_glow("tail", 1.6 if dark and live else 0.0)
+	_glow("amber", 1.8 if live else 0.0)
+	_glow("brake", 5.0 if driver and _braking else 0.0)
+	_glow("back", 4.0 if _backing else 0.0)
+	_glow("left", 4.5 if on and _turning == 1 else 0.0)
+	_glow("right", 4.5 if on and _turning == 2 else 0.0)
 	var busy := live and not stowed()
 	var flash := busy and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.18
 	_beacon.visible = busy
 	_beacon.light_energy = 7.0 if flash else 0.0
-	set_.call("beacon", 8.0 if flash else 0.0)
+	_glow("beacon", 8.0 if flash else 0.0)
 	if live and not _engine.playing:
 		_engine.play()
 	elif not live and _engine.playing:

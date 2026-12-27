@@ -54,6 +54,8 @@ var _bar := Node3D.new()
 var _arms: MeshInstance3D
 var _show := {}
 var _lamps := {}
+var _burns := {}                     # group of lamps -> its meshes
+var _lit := {}
 var _wheels: Array[Node3D] = []
 var _rim := Node3D.new()
 var _dash: Label3D
@@ -135,7 +137,11 @@ func _ready() -> void:
 		q[0].max_distance = 70.0
 		q[0].position = q[2]
 		add_child(q[0])
+	RoadTruck._near(self)
+	_mesh(self, TowModels.far(sort), 0.4).visibility_range_begin = RoadTruck.AWAY
+	_mesh(bed if sort == "flatbed" else _pivot, TowModels.far("bed" if sort == "flatbed" else "boom"), 0.4).visibility_range_begin = RoadTruck.AWAY
 	add_child(winch)
+	RoadTruck._near(winch)
 	winch.drum = drum
 	winch.roller = func() -> Array: return [bed.global_transform, TowModels.LONG - 0.02, 0.03] if sort == "flatbed" else []
 	_pose()
@@ -202,10 +208,23 @@ func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 	mi.position = at
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+	_burns.get_or_add(group, []).append(mi)
+
+
+## Sets how bright a group of lamps is. As on the road trucks, only those that burn are drawn far away.
+func _glow(group: String, v: float) -> void:
+	if _lit.get(group, -1.0) == v:
+		return
+	_lit[group] = v
+	(_lamps[group] as StandardMaterial3D).emission_energy_multiplier = v
+	for mi: MeshInstance3D in _burns[group]:
+		mi.visibility_range_end = 0.0 if v > 0.0 else RoadTruck.AWAY + 3.0
 
 
 func _lights() -> void:
-	RoadModels.light_up(self, _lamps)
+	var lit := RoadModels.light_up(self, _lamps)
+	for g: String in lit:
+		_burns[g] = [lit[g]]
 	for e: float in [-1.0, 1.0]:
 		var side := "left" if e < 0.0 else "right"
 		for q: Array in [["brake", 1.02], [side, 0.88], ["back", 0.74], ["tail", 0.60]]:
@@ -247,6 +266,7 @@ func _lights() -> void:
 		mi.mesh = s.mesh(m)
 		mi.position = Vector3(0, 2.80, -1.55)
 		add_child(mi)
+		_burns["bar%d" % i] = [mi]
 		var l := OmniLight3D.new()
 		l.position = Vector3(e * 0.6, 3.0, -1.55)
 		l.omni_range = 16.0
@@ -428,6 +448,7 @@ func _fill(k: String) -> void:
 	else:
 		for i in int(stock.get(k, 1)):
 			_mesh(n, TowModels.tool(k), 0.3).position.z = i * 0.06
+	RoadTruck._near(n)
 
 
 func _name(k: String) -> String:
@@ -913,22 +934,21 @@ func _process(delta: float) -> void:
 		l.visible = dark and driver != null
 	_blink = fmod(_blink + delta, 1.2)
 	var half := fmod(_blink, 0.6) < 0.3
-	var set_ := func(g: String, v: float) -> void: (_lamps[g] as StandardMaterial3D).emission_energy_multiplier = v
 	var live := driver != null or lights or not levers.is_empty()
-	set_.call("head", 5.0 if dark and driver else 0.0)
-	set_.call("tail", 1.6 if dark and live else 0.0)
-	set_.call("amber", 1.8 if dark and live else 0.0)
-	set_.call("brake", 5.0 if driver and _braking else 0.0)
-	set_.call("back", 4.0 if _backing else 0.0)
-	set_.call("left", 4.5 if half and (_turning == 1 or lights) else 0.0)
-	set_.call("right", 4.5 if half and (_turning == 2 or lights) else 0.0)
-	set_.call("work", 6.0 if work else 0.0)
+	_glow("head", 5.0 if dark and driver else 0.0)
+	_glow("tail", 1.6 if dark and live else 0.0)
+	_glow("amber", 1.8 if dark and live else 0.0)
+	_glow("brake", 5.0 if driver and _braking else 0.0)
+	_glow("back", 4.0 if _backing else 0.0)
+	_glow("left", 4.5 if half and (_turning == 1 or lights) else 0.0)
+	_glow("right", 4.5 if half and (_turning == 2 or lights) else 0.0)
+	_glow("work", 6.0 if work else 0.0)
 	for l in _spots:
 		l.visible = work
 	var t := Time.get_ticks_msec() / 1000.0
 	for i in 2:
 		var on := lights and (fmod(t + i * 0.4, 0.8) < 0.34 if GameState.reduce_flashing else fmod(t + i * 0.4, 0.8) < 0.30 and fmod(t * 8.0, 1.0) < 0.6)
-		set_.call("bar%d" % i, 8.0 if on else 0.0)
+		_glow("bar%d" % i, 8.0 if on else 0.0)
 		_amber[i].visible = lights
 		_amber[i].light_energy = (6.0 if GameState.night > 0.2 else 2.0) if on else 0.0
 	if live and not _engine.playing:
