@@ -64,6 +64,16 @@ What has landed since the second pre-release.
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+- **Police traffic detail:** drivers pull over for your siren now, as they do for the engine and the ambulance. If the cars
+  were towed before you had done everything at a crash, you can still finish the call. It only costs you marks. The road work
+  detail can be finished in somebody else's city, and the crash report works out how fast each car was going at least
+- **Paramedic:** dark signals on the way no longer cost you marks, the walk-through stops heavy bleeding before it asks any
+  questions, and it tells you how to put back a stretcher you didn't need
+- **Firefighter:** you can flush a hydrant before the hose goes on, so you find out right away if it's dead. You don't lose
+  marks for tank water when the sprinklers put the fire out or there's no hydrant that works
+- **Fire alarms:** people on their way out of a building no longer push you off your spot or get between your meter and what
+  you hold it on. A meter that isn't on anything shows "-- V" and not "0 V", which looked like a dead wire
+- **Fire alarms:** the walk-through no longer points you at a breaker in the building next door
 - A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
   room to steer, or backs up a little, and then goes around you. The cars waiting behind it back up too
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
@@ -79,7 +89,16 @@ What has landed since the second pre-release.
 - On a slow computer, the traffic signal ahead of you could stay dark for minutes after a long drive. The nearest one comes
   on first now
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
+- With a controller, the D-pad works on the phone too, not only the stick
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
+
+### Saving
+
+- **Firefighter:** leave in the middle of a call and you pick it up where you left it: the hose lines, the crew, the fire
+  itself and who is already out of the building
+- **Dispatcher:** your open calls are there when you come back, with what the callers said and who is on the way
+- **Garbage:** a load that caught fire is still burning where you dumped it, and the fire engine is on its way again
+- If something in your save can't be brought back in a newer version, the game tells you what
 
 ### Easier to follow
 

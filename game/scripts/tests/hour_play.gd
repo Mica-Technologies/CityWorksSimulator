@@ -18,7 +18,7 @@ func _init(test: Node) -> void:
 
 func call_() -> void:
 	await game.title()
-	for part: String in ["settings", "career", "pages", "leaving", "pad", "letters", "mouse", "map", "cues", "captions", "first", "words", "cost", "hud"]:
+	for part: String in ["settings", "career", "pages", "leaving", "pad", "letters", "glass", "mouse", "map", "cues", "captions", "first", "words", "cost", "hud"]:
 		if not GameState.args.has("only") or part in GameState.args.only.split(","):
 			print("-- ", part)
 			await call("_" + part)
@@ -450,6 +450,93 @@ func _letters() -> void:
 	Pad.on = false
 
 
+# ---------------------------------------------------------------- a screen in the hand
+
+## Where something on a screen in the hand is in the view.
+func seen_at(s: TouchScreen, c: Control) -> Vector2:
+	var p := c.get_global_rect().get_center() / Vector2(s.logical)
+	return game.player.cam.unproject_position(s.global_transform * Vector3((p.x - 0.5) * s.size_m.x, (0.5 - p.y) * s.size_m.y, 0.0))
+
+
+## Steers the pointer to a place with the left stick, as somebody would: fast from afar, slowly close by.
+func steer(to: Vector2) -> bool:
+	for i in 900:
+		var off: Vector2 = to - (game.pad._at if game.pad._at != Vector2.INF else t.get_viewport().get_visible_rect().size / 2.0)
+		if off.length() < 5.0 and game.pad._at != Vector2.INF:
+			break
+		var v := off.normalized() * clampf(off.length() / 220.0, 0.38, 1.0)
+		for k: Array in [[JOY_AXIS_LEFT_X, v.x], [JOY_AXIS_LEFT_Y, v.y]]:
+			var e := InputEventJoypadMotion.new()
+			e.axis = k[0]
+			e.axis_value = k[1]
+			Input.parse_input_event(e)
+		await t.get_tree().process_frame
+	await tilt(JOY_AXIS_LEFT_X, 0.0)
+	await tilt(JOY_AXIS_LEFT_Y, 0.0)
+	return game.pad._at != Vector2.INF and game.pad._at.distance_to(to) < 12.0
+
+
+func on_glass(s: TouchScreen, text := "") -> Button:
+	for b: Button in s.port.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and not b.is_queued_for_deletion() and Rect2(Vector2.ZERO, s.logical).encloses(b.get_global_rect()) and (text == "" or b.text == text):
+			return b
+	return null
+
+
+## The pointer goes over the screen that is held up, and presses what is under it.
+func _glass() -> void:
+	sized(1600, 900, 1.0)
+	w.show_("title")
+	game.started = false
+	GameState.trade = "signal"
+	await game.begin("practice")
+	w.close()
+	var had: Variant = GameState.args.get("devices")
+	GameState.args["devices"] = "1"
+	var d := game.devices
+	for what: String in ["tablet", "phone"]:
+		if what == "phone":
+			game.player.global_position = game.truck.global_position + Vector3(14, 0.2, 0)
+		else:
+			game.truck.get_in(game.player)
+		await t.frames(5)
+		await push(JOY_BUTTON_BACK)
+		await t.frames(20)
+		var s := d.screen()
+		ok(s != null and (d.slate.up if what == "tablet" else d.phone.up), "View brings out the %s" % what)
+		if s == null:
+			continue
+		# By the D-pad: something is marked on the glass, and it moves.
+		await push(JOY_BUTTON_DPAD_DOWN)
+		var was: Control = s.port.gui_get_focus_owner()
+		ok(was != null, "%s: the D-pad marks something on it" % what)
+		await push(JOY_BUTTON_DPAD_RIGHT)
+		await push(JOY_BUTTON_DPAD_DOWN)
+		ok(s.port.gui_get_focus_owner() != was, "%s: and goes on from there" % what)
+		# By the stick.
+		var b := on_glass(s, "Guide" if what == "tablet" else "")
+		ok(b != null, "%s: there is a button on it" % what)
+		if b:
+			var hit := [false]
+			b.pressed.connect(func() -> void: hit[0] = true)
+			ok(await steer(seen_at(s, b)), "%s: the stick takes the pointer to a button" % what)
+			await push(JOY_BUTTON_A)
+			await t.frames(3)
+			ok(hit[0], "%s: and A presses what is under it" % what)
+		for i in 6:
+			if not game.windows.busy():
+				break
+			await push(JOY_BUTTON_B)
+			await t.frames(20)
+		ok(not game.windows.busy(), "%s: B puts it away" % what)
+		if game.player.truck:
+			game.truck.speed = 0.0
+			game.truck.get_out()
+	if had == null:
+		GameState.args.erase("devices")
+	Pad.on = false
+
+
 # ---------------------------------------------------------------- the buttons of the mouse
 
 func _click(b: MouseButton, down: bool) -> void:
@@ -712,6 +799,16 @@ func _words() -> void:
 				if m:
 					ok(false, "%s names a key that can be changed: %s" % [f, l.strip_edges().left(110)])
 	ok(n > 1000, "the scripts were read: %d lines" % n)
+	# Nor a place that only one of the maps has. Snow and the metro are only where a map has them.
+	var there := RegEx.create_from_string("\\b([Tt]he river|[Mm]illyard|Merrimack|first plow)\\b")
+	for dir: String in DirAccess.get_directories_at("res://scripts"):
+		if dir in ["tests", "winter", "metro"]:
+			continue
+		for f: String in DirAccess.get_files_at("res://scripts/" + dir):
+			if f.ends_with(".gd"):
+				for l: String in FileAccess.get_file_as_string("res://scripts/%s/%s" % [dir, f]).split("\n"):
+					if not l.strip_edges().begins_with("#"):
+						ok(there.search(l.get_slice("\t# ", 0)) == null, "%s speaks of a place that not every map has: %s" % [f, l.strip_edges().left(110)])
 	for word: String in Keys.WAYS:
 		Pad.on = false
 		ok(Keys.fill("{%s}" % word) != "" and not "{" in Keys.fill("{%s}" % word), "{%s} has a name on the keyboard" % word)
@@ -785,6 +882,13 @@ func _hud() -> void:
 				game.player.set_process(how == "driving")
 				game.player.target = null if how == "driving" else thing
 				await t.frames(6)
+				if how == "driving":
+					# The gauge comes on by itself a little later, and what is beside it makes room at once.
+					for i in 200:
+						if game.fueling.view._gauge.visible:
+							break
+						await t.frames(1)
+					await t.frames(6)
 				# Until nothing new has been said meanwhile.
 				for again in 8:
 					var before: Array = game.hud._toasts.get_children()
