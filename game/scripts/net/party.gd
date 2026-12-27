@@ -488,6 +488,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			_see_save(from, data[0], data[1])
 		"task": game.sent_task(_name(from), data)
 		"desk": game.dispatch.link.heard(from, data)
+		"tow": game.tow_service.heard(from, data)
 		_: works.take(from, kind, data)
 
 
