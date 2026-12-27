@@ -52,6 +52,7 @@ var _batt: Label3D
 var _light: OmniLight3D
 var _t := 0.0
 var _out_t := 0.0
+var _close := true                   # somebody is near enough to see a switch move
 var _speaker: AudioStreamPlayer3D
 var _hum: AudioStreamPlayer3D
 
@@ -1553,14 +1554,21 @@ func _click() -> void:
 
 
 func _process(delta: float) -> void:
+	_out_t -= delta
+	# Shut and with nobody at it, a look four times a second is enough.
+	if _in == null and not _close and _out_t > 0.0:
+		return
 	for t: Array in _toggles:
 		if not is_instance_valid(t[0]):
 			continue
 		var to: float = (-0.6 if t[1].call() else 0.6) * t[2]
-		t[0].rotation = Vector3(0, lerp_angle(t[0].rotation.y, to, minf(1.0, delta * 22.0)), 0)
-	_out_t -= delta
+		var now: float = t[0].rotation.y
+		if absf(now - to) > 0.001:
+			t[0].rotation = Vector3(0, lerp_angle(now, to, minf(1.0, delta * 22.0)), 0)
 	if _out_t <= 0.0:
-		_out_t = 0.25
+		_out_t = randf_range(0.2, 0.3)     # not all of them in one frame
+		var cam := get_viewport().get_camera_3d()
+		_close = cam == null or cam.global_position.distance_squared_to(global_position) < 400.0
 		for q: Array in _lamps:
 			var on: bool = q[1].call()
 			q[0].emission_enabled = on
@@ -1570,11 +1578,12 @@ func _process(delta: float) -> void:
 			var full := roundi(c.battery.left / c.battery.cap * 100.0)
 			_batt.modulate = Color(0.45, 1.0, 0.5) if c.bbs_good() else Color(1.0, 0.45, 0.25)
 			_batt.text = ("BYPASS" if c.bypass else "BATTERY FAULT") if not c.bbs_good() else "ON BATT %d%%" % full if c.source() == "battery" else ("" if full == 0 and not c.utility else "READY %d%%" % full)
-	if _b_door and _out_t == 0.25 and _b_shown != site.cab.bbs_open:
-		open_backup(site.cab.bbs_open)
-	if _b_in and _out_t == 0.25:
-		_b_in.get_meta("batteries").visible = site.cab.bbs.in
-		_b_in.get_meta("screen").text = _batt.text + "\n%s V" % ("%.1f" % site.cab.read("string"))
+		# Another player may have been at the batteries.
+		if _b_door and _b_shown != site.cab.bbs_open:
+			open_backup(site.cab.bbs_open)
+		if _b_in:
+			_b_in.get_meta("batteries").visible = site.cab.bbs.in
+			_b_in.get_meta("screen").text = _batt.text + "\n%s V" % ("%.1f" % site.cab.read("string"))
 	if _in == null:
 		return
 	_t -= delta

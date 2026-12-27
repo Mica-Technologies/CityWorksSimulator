@@ -1,6 +1,7 @@
 // What a map's settings may not say: the build has to stop, with words that say why.
 //   node tools/world/settings_test.mjs
-import { settings } from './settings.mjs';
+import fs from 'node:fs';
+import { apart, LIST, settings } from './settings.mjs';
 import first from './maps/merrimack.mjs';
 import town from './maps/testflat.mjs';
 
@@ -42,5 +43,8 @@ refused({ ...town, livery: { police: ['#112233'] } }, /takes 3 colors/, 'one col
 ok(settings({ ...town, livery: { works: ['#112233', '#112233', '#112233', '#112233'], works_words: ['TOWN OF {CITY}', 'STREETS'], works_seal: 'mesa' } }, built).livery.works_seal === 'mesa', 'the paint of the city\'s own trucks');
 refused({ ...town, livery: { works: ['#112233'] } }, /takes 4 colors/, 'one color for the city\'s trucks');
 refused({ ...town, livery: { trains: '#112233' } }, /no livery called/, 'a livery nobody wears');
+ok(settings({ ...town, apart: true }, built).apart && !('apart' in b), 'a map that is a download of its own says so');
+ok(!first.apart, 'the first map always comes with the game');
+ok(fs.readFileSync(LIST, 'utf8').replaceAll('\r', '') === await apart(), 'the game knows which maps are a download of their own: run node tools/world/settings.mjs --list');
 console.log(`map settings: ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);

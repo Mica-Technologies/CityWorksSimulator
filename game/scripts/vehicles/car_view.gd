@@ -16,6 +16,9 @@ var _eye := Vector3.ZERO
 var _ahead := Vector3.FORWARD
 var _near := 0.0
 var _shaded := 0.0
+var _laid: Array = []                        # the parked cars that are in the rows, and for whose eye
+var _laid_near := -1.0
+var _laid_shaded := -1.0
 
 
 class Row:
@@ -24,6 +27,10 @@ class Row:
 	var n := 0
 	var lo := Vector3.ZERO
 	var hi := Vector3.ZERO
+	# The parked ones come first, and stay from one frame to the next.
+	var base := 0
+	var base_lo := Vector3.ZERO
+	var base_hi := Vector3.ZERO
 
 
 ## Room for so many of each kind.
@@ -60,9 +67,30 @@ func begin(focus: Vector3) -> void:
 	_ahead = -cam.global_basis.z if cam else Vector3.ZERO
 	_near = reach(cam)
 	_shaded = SkyDome.SHADED[GameState.g_shadows] + 12.0
+	# The world puts them together anew whenever the eye has moved by two metres.
+	if not is_same(parked, _laid) or absf(_near - _laid_near) > 0.5 or _shaded != _laid_shaded:
+		_lay()
+	for rows: Array[Row] in _kinds.values():
+		for r in rows:
+			r.n = r.base
+			r.lo = r.base_lo
+			r.hi = r.base_hi
+
+
+func _lay() -> void:
+	_laid = parked
+	_laid_near = _near
+	_laid_shaded = _shaded
 	for rows: Array[Row] in _kinds.values():
 		for r in rows:
 			r.n = 0
+	for q: Array in parked:
+		add(q[0], q[1], q[2], Color(0, 0, 0, 0))
+	for rows: Array[Row] in _kinds.values():
+		for r in rows:
+			r.base = r.n
+			r.base_lo = r.lo
+			r.base_hi = r.hi
 
 
 ## Whether anybody could see one here.
@@ -92,8 +120,6 @@ func _put(r: Row, at: Transform3D, paint: Color, lamps: Color) -> void:
 
 
 func finish() -> void:
-	for q: Array in parked:
-		add(q[0], q[1], q[2], Color(0, 0, 0, 0))
 	for rows: Array[Row] in _kinds.values():
 		for r in rows:
 			r.node.visible = r.n > 0

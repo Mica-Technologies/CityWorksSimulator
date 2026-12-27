@@ -160,6 +160,8 @@ func _two_players() -> void:
 		var c := s.cab
 		var other := SignalSite.new(s.d, 36000.0)
 		var o := other.cab
+		var seen := Cabinet3D.new(other)
+		add_child(seen)
 		for step: String in ["dead", "open", "bypass", "out", "new", "normal", "shut", "power out"]:
 			match step:
 				"dead": c.bbs.bad = {"dead": true}
@@ -175,6 +177,9 @@ func _two_players() -> void:
 			Share.into_site(other, st)
 			ok(o.bbs == c.bbs and o.bypass == c.bypass and o.bbs_open == c.bbs_open and o.bbs_good() == c.bbs_good() and o.source() == c.source() and o.mode == c.mode and absf(o.read("string") - c.read("string")) < 1.0,
 				"batteries, %s: both see the same: %s %s, %.1f and %.1f V" % [step, o.source(), c.source(), o.read("string"), c.read("string")])
+			seen._process(1.0)
+			ok((seen._b_in != null or not o.bbs_open) and seen._b_shown == o.bbs_open and (seen._b_in == null or seen._b_in.get_meta("batteries").visible == o.bbs.in), "batteries, %s: and the other player sees it" % step)
+		seen.free()
 		c.utility = true
 		_run(s, 1500)
 		ok(c.healthy(), "%s runs again" % s.d.name)

@@ -20,6 +20,7 @@ var _tab := "Jobs"
 var _paper_tab := "Signal plan"
 var _was := ""
 var _panel_of: FireSystem       # the fire alarm panel that is open
+var adder := MapAdder.new(self)
 var _asked := ""              # the trade whose page is open at the front
 var _asking := false          # whether a new career is meant to take the place of the old one is being asked
 
@@ -35,6 +36,10 @@ func _ready() -> void:
 	_hold.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(_hold)
 	visible = false
+	add_child(adder)
+	adder.changed.connect(func() -> void:
+		if open_ == "title" and not _asking:
+			show_("title"))
 	GameState.paper.connect(func(s: SignalSite) -> void:
 		_site = s
 		show_("paper"))
@@ -1246,6 +1251,8 @@ func _front(v: VBoxContainer) -> void:
 	else:
 		v.add_child(_words("Choose your trade. They all work in the same city, and each has its own career.", 20))
 	_map_picker(v)
+	if not Party.on:
+		adder.show_on(v)
 	var trades := _trades()
 	if Party.on:
 		v.add_child(_words(game.together.line(), 18, UI.GREEN))
@@ -1339,8 +1346,9 @@ func _map_picker(v: VBoxContainer) -> bool:
 		v.add_child(_words("%s %s.%s" % [q[0], q[1], _instead() if q[2] == lost else ""], 18, UI.AMBER))
 		if q[2] == lost:
 			lost = ""
-	if lost != "":
-		v.add_child(_words("The map you last played on isn't on this computer any more." + _instead(), 18, UI.AMBER))
+	if lost != "" and not Maps.has(lost):
+		var name_ := Maps.name_of(lost)
+		v.add_child(_words((name_ if name_ != "another city" else "The map you last played on") + " isn't installed on this computer any more." + _instead(), 18, UI.AMBER))
 	if maps.size() < 2 or Party.on:
 		return false
 	var row := HBoxContainer.new()
