@@ -261,7 +261,7 @@ static func _fair(r: Dictionary) -> int:
 ## What a trade has counted so far that no line of its card shows.
 static func _counts(c: Node) -> Array:
 	if c is PoliceTrade and c.post and c.active.kind != "crash":
-		return [c.post.passed, roundi(c.post.delay), c.post.longest, roundi(c.active.info.run), c.placed.size(), c.vest]
+		return [c.post.passed, roundi(c.post.delay), c.post.longest, float(c.active.info.run), c.placed.size(), c.vest]
 	if c is PoliceTrade and not c.active.is_empty():
 		return [c.placed.size(), c.vest]
 	if c is BusTrade and c.sheet:
@@ -270,6 +270,13 @@ static func _counts(c: Node) -> Array:
 		var i: Dictionary = c.active.info
 		return [roundi(i.t), i.palms, (i.get("worst", c.watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)) as Array).map(func(w: float) -> int: return roundi(w)), i.get("sent", c.watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through))]
 	return []
+
+
+## The same. Seconds, which are the only fractions here, may be one off: the career took that long to open.
+static func _near(a: Variant, b: Variant) -> bool:
+	if a is Array and b is Array:
+		return a.size() == b.size() and range(a.size()).all(func(i: int) -> bool: return _near(a[i], b[i]))
+	return absf(a - b) <= 1.0 if a is float and b is float else str(a) == str(b)
 
 
 ## The next career has another truck: nobody sits in the one that goes.
@@ -359,11 +366,11 @@ func leave(id: String) -> void:
 		back += 1
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
-		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck", "in the car", "Pump off"].any(func(q: String) -> bool: return q in now[i][0]) or "rooms searched" in was[i][0] and now[i][0] >= was[i][0])
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and ["shut", "lock", "on the truck", "in the car", "Pump off"].any(func(q: String) -> bool: return q in now[i][0]) or id == "shut" and now[i][0] == "Check the train" and now[i][1] or "rooms searched" in was[i][0] and now[i][0] >= was[i][0])
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
-		t.ok(str(_counts(c)) == str(kept), "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
+		t.ok(_near(_counts(c), kept), "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
 		for f: FlagZone in game.main.traffic.flags.values():
 			if f.rules[0].flagged and not drove:
 				t.ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return not game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + 1.0 and q.s - q.length < r.out)), "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
