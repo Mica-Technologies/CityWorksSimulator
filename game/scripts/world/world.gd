@@ -934,7 +934,7 @@ func _label(l: Dictionary) -> Node3D:
 	var f := Vector3(l.f[0], 0, l.f[1])
 	var root := Node3D.new()
 	root.transform = Transform3D(Basis.looking_at(-f, Vector3.UP), at)
-	if l.k in ["speed", "bike", "buslane", "busend"]:
+	if l.k in ["speed", "bike", "buslane", "busend", "allway"]:
 		root.position += f * SignArt.BEFORE
 	match l.k:
 		"shop":

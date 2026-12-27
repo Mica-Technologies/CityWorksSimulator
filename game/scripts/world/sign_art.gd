@@ -3,7 +3,7 @@ extends RefCounted
 ## Road signs: flat aluminium plates with their legends, sized in inches as the manual gives them.
 
 const INCH := 0.0254
-const BEFORE := 0.02           # from the middle of a post to the plate on the front of it
+const BEFORE := 0.024          # from the middle of a post to the plate on the front of it, which is placed to the centimeter
 const GREEN := Color(0.0, 0.29, 0.16)
 const BARE := Color(0.60, 0.62, 0.63)       # the aluminium of the back
 static var _mats := {}
