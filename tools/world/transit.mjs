@@ -9,6 +9,7 @@ import { LINE, SIGNS } from './signs.mjs';
 
 /** Metres: the kerb kept free for a 40 ft bus on the far side of a junction, and where the parts of it go. */
 export const ZONE = 27, FRONT = 2.5;
+const OUT = 6;                                    // and nobody is parked this far ahead of it, so that a bus can swing out
 const SWING = 16;                                  // more of it after a left turn, which comes out in the inner lane
 const padOf = (q) => { const g = q.dir === 0 ? 1 : -1; return [q.s - g * 10.5, q.s + g * 2.2].sort((a, b) => a - b); };
 const APART = 290, FAR = 640, KEEP = 12;          // from stop to stop, the most there should be, and from a stop line
@@ -170,6 +171,8 @@ export function plan(ctx) {
 		stops: stops.filter((s) => s.used), routes, lanes, words: [], laneSigns: [],
 		/** Whether the kerb from s0 to s1 is kept free for buses going in `dir`. */
 		zone: (e, s0, s1, dir) => { const q = at.get(e.id * 2 + dir); return !!q && q.used && q.zone[0] < s1 && q.zone[1] > s0; },
+		/** Whether a car parked from s0 to s1 would stand in the way of a bus pulling out of its stop. */
+		ahead: (e, s0, s1, dir) => { const q = at.get(e.id * 2 + dir); return !!q && q.used && q.zone[0] - (dir === 1 ? OUT : 0) < s1 && q.zone[1] + (dir === 0 ? OUT : 0) > s0; },
 		/** The firm ground by the sign, from s0 to s1 along the edge, on one side of it; or undefined. */
 		pad: (e, side) => { const q = at.get(e.id * 2 + (side > 0 ? 0 : 1)); return q && q.used ? padOf(q) : undefined; },
 		lane: (e, k) => lanes.has(e.id) && k === e.sec.n - 1,
@@ -318,7 +321,7 @@ export function write(dir, ctx, transit) {
 	const ids = new Map(transit.stops.map((s, i) => [s.id, i]));
 	const data = {
 		format: 1, agency: cfg.agency, short: cfg.short, garage: cfg.garage, lane: { street: cfg.lane?.street || '', edges: [...transit.lanes] }, tight: [...ctx.net.swept.tight].map((t) => t.split('>').map(Number)),
-		stops: transit.stops.map((s, i) => ({ id: i, name: s.name, e: s.e, dir: s.dir, s: r2(s.s), p: P(s.p, KERB), h: s.h.map(r4), zone: s.zone.map(r2), kerb: r2(s.kerb), wait: P(s.wait, KERB), sign: P(s.sign, KERB), shelter: s.shelter, bench: s.bench, timepoint: s.timepoint, district: s.district, routes: s.routes })),
+		stops: transit.stops.map((s, i) => ({ id: i, name: s.name, e: s.e, dir: s.dir, s: r2(s.s), p: P(s.p, KERB), h: s.h.map(r4), zone: s.zone.map(r2), kerb: r2(s.kerb), wait: P(s.wait, KERB), sign: P(s.sign, KERB), ...(s.shade ? { shade: P(s.shade, KERB) } : {}), shelter: s.shelter, bench: s.bench, timepoint: s.timepoint, district: s.district, routes: s.routes })),
 		routes: transit.routes.map((r) => ({ ...r, dirs: r.dirs.map((d) => ({ to: d.to, length: d.length, legs: d.legs.map(pair), turn: d.turn.map(pair), stops: d.stops.map((x) => ({ ...x, stop: ids.get(x.stop) })) })) })),
 	};
 	fs.writeFileSync(path.join(dir, 'transit.json'), JSON.stringify(data));
