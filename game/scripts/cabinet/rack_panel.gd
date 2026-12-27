@@ -146,7 +146,7 @@ func _paint() -> void:
 		return
 	var c := site.ctl
 	if c.state == Controller.BOOT:
-		_put(2, 10, "BRELLOW 2070-L")
+		_put(2, 10, "BRELLOW " + ("2070-L" if not SignalGear.west() else "RC-8"))
 		_put(3, 10, "WAYFLINT 6.2 LOADING")
 		_put(5, 10, "#".repeat(mini(20, int(c.state_t * 10.0))))
 		return
@@ -398,7 +398,7 @@ func _log(list: Array, title: String) -> void:
 
 func _unit() -> void:
 	_head("UNIT ID")
-	_put(2, 1, "BRELLOW 2070-L   WAYFLINT 6.2")
+	_put(2, 1, "BRELLOW %s   WAYFLINT 6.2" % ("2070-L" if not SignalGear.west() else "RC-8"))
 	_put(3, 1, "SERIAL  K%05d    SIGNAL  %04d" % [40210 + site.id * 13, site.id + 1])
 	_put(4, 1, str(site.ctl.prog.name).to_upper().left(38))
 	_put(6, 1, "DATA KEY  PRESENT")
