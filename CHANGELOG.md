@@ -29,6 +29,8 @@ What has landed since the second pre-release.
 - **City bus:** the wipers run in the rain. At night the shelter ahead is lit, and the lamp by your seat dims on the road
 - **City bus:** some riders bring a bike for the rack in front, or a stroller for the wheelchair space. School classes ride
   before and after school, somebody may ring late, and when the bus is full the rest wait for the next one
+- **Paramedic:** when somebody you play with needs an ambulance, at a fire or a crash, the call comes to you. If you can't take
+  it, one of the city's own ambulances goes
 - You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
   hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
@@ -42,6 +44,7 @@ What has landed since the second pre-release.
 - **Paving:** the machines have a real seat, a desk with switches and levers, and a screen that says how fast you go and
   whether the drum, broom, spray bar, augers or water are on. The tack truck has a proper cab
 - **Parking enforcement:** the floor of the car no longer covers the cup and the papers beside you
+- **City bus:** a school class gets on in one go, each on the heels of the one before, so the bus doesn't stand there as long
 - The road work and traffic control trucks take less out of the computer, near by and down the street
 - The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood
 - The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
@@ -65,6 +68,8 @@ What has landed since the second pre-release.
 - About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
 - Mailboxes on a hill stand at the right height. Many were sunk into the lawn or floated above it
 - Drivers no longer go on at a yellow light when they would reach the line after it turns red
+- **City bus:** a driver who stopped close before railroad tracks could still lose points for not stopping. How far along its
+  street the bus is was up to 6 meters off
 - **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
   report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
@@ -75,6 +80,8 @@ What has landed since the second pre-release.
 - **Recovery operator:** the winch stops and tells you when the car is caught on something or about to tip over beside the bed.
   If you can't get it any farther, call the yard for a hand from the Jobs page. That costs you a few points
 - **Recovery operator:** skipping the drive no longer puts your truck on top of a parked car
+- The city's tow truck comes to a crash even when one of the cars was thrown far down the street, and fetches that one too
+- A crash you called a tow truck for can always be closed, even where no truck finds a way into the street
 - **Recovery operator:** when the lot is full, a car the police hold or somebody has come for is the last to go to
   auction
 - **Traffic signals:** when a field wire is on ground, the breaker holds in flash and trips when that street gets its green,
@@ -89,6 +96,7 @@ What has landed since the second pre-release.
 - **Road crew:** with the wrong color in the striper, the walk-through sends you back to change it. A line painted in the wrong
   color no longer counts as finished, and you can paint it again
 - Parts are named the way people say them: a can of tack coat, an 8-inch repair clamp, a 30-amp fuse
+- **Paving:** one block of crack sealer, melted in the kettle, fills all five cracks. You no longer fetch a new one for each
 - **Paving:** after you send a cold load back, the walk-through no longer tells you to wait for that truck
 - A signal call isn't finished either while a detector is marked FAILED and nothing gives its street a green.
   The walk-through leads you to that mark, and key by key to a MODE that was left off TOD
@@ -104,12 +112,22 @@ What has landed since the second pre-release.
   questions, and it tells you how to put back a stretcher you didn't need
 - **Firefighter:** you can flush a hydrant before the hose goes on, so you find out right away if it's dead. You don't lose
   marks for tank water when the sprinklers put the fire out or there's no hydrant that works
+- **Recovery operator:** with two of you in the trade, a tow that another player asked for could be missing from one of your
+  lists
+- **Police traffic detail:** a car hit by a train at the next crossing down the line no longer counts against you, and your
+  hand signals reach the line of cars you look at when you stand beside it
+- **Paramedic:** when you stand by at a fire, you're sent to the fire that's burning
+- **Firefighter:** you can see the water when you flush a hydrant
+- People walking around in a building step around you where there's room. They used to walk right through you
 - **Fire alarms:** people on their way out of a building no longer push you off your spot or get between your meter and what
   you hold it on. A meter that isn't on anything shows "-- V" and not "0 V", which looked like a dead wire
 - **Fire alarms:** the walk-through no longer points you at a breaker in the building next door
 - A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
   room to steer, or backs up a little, and then goes around you. The cars waiting behind it back up too
 - Drivers no longer swing out over the middle of the street right in front of you to get around something
+- A long truck or a bus that goes around your tow truck stays over until its tail is past. It could cut back in too early and
+  clip you, or get stuck beside you
+- A wrecked car no longer shoots down the street when traffic passes close to it
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
   stop in the middle of the junction when the street ahead was full
 - When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting

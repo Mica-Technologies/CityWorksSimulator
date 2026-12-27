@@ -461,6 +461,8 @@ func hear(id: int, v: Variant) -> void:
 			else:
 				sim.give_back(t)
 		return
+	if id == Party.me():
+		return                      # my own train is where I drive it
 	heard_[id] = v
 	if sim.trains.is_empty():
 		sim.populate(game.signals.clock)

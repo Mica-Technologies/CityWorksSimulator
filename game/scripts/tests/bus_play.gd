@@ -199,7 +199,8 @@ func job(kind: String) -> void:
 		var st: Dictionary = c.helper.step
 		if st.is_empty() or st.id == "report":
 			break
-		var key: String = st.id + str(st.do)
+		# As long as people come and go there is something to wait for.
+		var key: String = st.id + str(st.do) + (str(c.riders.aboard().size()) if c.riders and st.id == "wait" else "")
 		if key != last and GameState.args.has("steps"):
 			print("    %5.0f  %s: %s | %s" % [float(c.active.info.t), st.id, Keys.fill(st.do), Keys.fill(c.helper.how())])
 		same = same + 1 if key == last else 0
@@ -435,7 +436,7 @@ func drive_to(i: int, kind: String) -> void:
 		if not pilot.pull.is_empty():
 			stop = float(pilot.pull[3]) - 0.6 + absf(b.rig.nose() - b.rig.front_door().z)
 		# Tracks close behind a junction: it eases off for them before it is on that street.
-		var light := minf(_light(), pilot.at + float(b.rig.q.front) - b.rig.nose() + c.tracks() - 7.0)
+		var light := minf(_light(), pilot.at + float(b.rig.q.front) - b.rig.nose() + c.tracks() - 10.0)
 		var ahead := _ahead()
 		pilot.stop_at = minf(stop, minf(light, ahead))
 		_why = "the stop" if pilot.stop_at == stop else "the light (%s)" % c.watch.light() if light < ahead else "somebody"
@@ -615,6 +616,12 @@ func _brakes_for() -> String:
 
 
 ## The back of whoever is in front.
+## Whether somebody who comes the other way keeps to the lane beside, and will pass clear of the bus.
+func _goes_by(a: Traffic.Car, across: float, far: float) -> bool:
+	var way := c.bus.global_basis.inverse() * a.dir
+	return a.link.is_empty() and way.z > 0.97 and absf(across + way.x / way.z * far) > 2.35
+
+
 func _ahead() -> float:
 	var met := false
 	var b := c.bus
@@ -653,7 +660,7 @@ func _ahead() -> float:
 				if back < out:
 					out = back
 					_is("round the corner", a)
-		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0:
+		elif far > 0.0 and far < (9.0 + b.speed * b.speed / 4.0 if not a.link.is_empty() else 9.0) and absf(to.x) < 2.6 and _faced < 8.0 and not _goes_by(a, to.x, far):
 			# Nose to nose while it swings round a corner, or somebody who turns across and is not out of the way yet: it
 			# stops, and lets the other go first.
 			if pilot.at + float(b.rig.q.front) - b.rig.nose() + far - a.length * 0.5 - 1.5 < out:
@@ -664,7 +671,9 @@ func _ahead() -> float:
 		# Somebody on a way across who will be in front in a moment.
 		if not a.link.is_empty() and a.v > 1.0 and far > -2.0 and far < 26.0 and absf(a.dir.dot(-b.global_basis.z)) < 0.8:
 			for t_: float in [0.5, 1.0, 1.6]:
-				var p := b.global_basis.inverse() * (a.pos + a.dir * a.v * t_ - b.global_position)
+				# By the way it takes: whoever turns into the lane beside the bus's is not in its way.
+				var on: Array = Traffic.along(a.link.pts, a.link.cum, a.s + a.v * t_)
+				var p: Vector3 = b.global_basis.inverse() * (on[0] - on[1] * a.length * 0.5 - b.global_position)
 				var f := -p.z + b.rig.nose()
 				if absf(p.x) < 2.6 and f > 0.0 and f < 22.0:
 					if pilot.at + float(b.rig.q.front) - b.rig.nose() + maxf(0.0, f - 4.0) < out:

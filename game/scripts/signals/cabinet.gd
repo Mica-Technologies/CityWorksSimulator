@@ -27,6 +27,9 @@ var bike_ch := 0                    # the channel its bicycle faces hang on, or 
 # --- power and switches
 var utility := true
 var battery := {}                   # empty where there is none: {cap, left} in seconds
+var bbs := {"in": true, "bad": {}}         # the batteries of it: bad = {"dead": true}
+var bypass := false                 # the backup is switched out, so that its batteries can be changed
+var bbs_open := false               # the door of its cabinet, where that is one to open
 var generator := false              # one stands beside the cabinet, plugged in and running
 var inlet := "LINE"                 # the transfer switch: "LINE" or "GEN", never both
 var breaker := {"main": true, "signal": true, "aux": true}
@@ -163,7 +166,12 @@ func source() -> String:
 		return "utility"
 	if inlet == "GEN" and generator:
 		return "generator"
-	return "battery" if battery.get("left", 0.0) > 0.0 else ""
+	return "battery" if battery.get("left", 0.0) > 0.0 and bbs_good() else ""
+
+
+## Whether the batteries could carry the signal if they had to.
+func bbs_good() -> bool:
+	return bbs.in and bbs.bad.is_empty() and not bypass
 
 
 func weak_battery() -> bool:
@@ -171,7 +179,7 @@ func weak_battery() -> bool:
 
 
 func run_battery(secs: float) -> void:
-	if battery.is_empty():
+	if battery.is_empty() or not bbs_good():
 		return
 	battery.left = maxf(0.0, battery.left - secs) if source() == "battery" else minf(battery.cap, battery.left + secs * 0.3)
 
@@ -216,6 +224,8 @@ func read(name: String) -> float:
 		"filtered": return maxf(0.0, filtered_v() + n * 2.0) if filtered_v() > 0 else absf(n) * 0.4
 		"bus": return bus_v() + n * 2.0 if bus_v() > 0 else absf(n) * 0.4
 		"24v": return maxf(0.0, dc_v() + n * 0.2)
+		"service": return maxf(0.0, LINE + n * 2.0) if utility else absf(n) * 0.4
+		"string": return absf(n) * 0.1 if not bbs.in else ((31.2 if not bbs.bad.is_empty() else (54.2 if source() != "battery" else 46.0 + 5.0 * battery.left / battery.cap)) + n * 0.3)
 		"rail": return absf(n) * 0.2 if rail_call else 24.3 + n
 		"link": return dc_v() + n * 0.3 if link.in and not link.bad.has("open") and not rail_call and dc_v() > 5.0 else absf(n) * 0.2
 		"cvm": return 0.4 + absf(n) if controller_on() and ctl.cvm else 24.1 + n
@@ -240,7 +250,7 @@ func reading(name: String) -> String:
 	if name.begins_with("field:") and filtered_v() < 80.0:
 		var b := name.split(":")
 		return "0 V  %s" % ("0.4 \u03a9" if grounded.has(int(b[1]) * 3 + int(b[2])) else "OL")
-	return ("%.1f V DC" if name in ["24v", "cvm", "rail", "link"] or name.begins_with("in:") else "%.0f V AC") % read(name)
+	return ("%.1f V DC" if name in ["24v", "cvm", "rail", "link", "string"] or name.begins_with("in:") else "%.0f V AC") % read(name)
 
 
 # ---------------------------------------------------------------- one tenth of a second
