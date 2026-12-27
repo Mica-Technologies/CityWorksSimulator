@@ -5,7 +5,7 @@ class_name RigModels
 const BODY := "col:d9a514"
 const DARK := "col:26282b"
 ## All that Show may ask for by name; "at_" is where somebody sits on it.
-const KINDS := ["mill", "broom", "tack", "paver", "roller", "dump", "dump_bed", "dump_load", "dump_gate", "heap", "roll_drum", "roll_wheel", "roll_brush", "kettle", "plate", "at_mill", "at_broom", "at_tack", "at_paver", "at_roller"]
+const KINDS := ["mill", "broom", "tack", "paver", "roller", "dump", "dump_bed", "dump_load", "dump_gate", "heap", "roll_drum", "roll_wheel", "roll_brush", "kettle", "kettle_hand", "plate", "at_mill", "at_broom", "at_tack", "at_paver", "at_roller"]
 static var _done := {}
 
 
@@ -14,13 +14,12 @@ static func mesh(kind: String) -> ArrayMesh:
 		_done[kind] = RigStation.mesh(kind.trim_prefix("at_"))
 	if not _done.has(kind) and kind.begins_with("roll_"):
 		_done[kind] = RigBodies.roll(kind)
-	if not _done.has(kind) and kind not in ["tack", "kettle", "plate"]:
+	if not _done.has(kind) and kind not in ["tack", "plate"]:
 		_done[kind] = RigBodies.mesh(kind)
 	if not _done.has(kind):
 		var k := {}
 		match kind:
 			"tack": _tack(k)
-			"kettle": _kettle(k)
 			"plate": _plate(k)
 		_done[kind] = Vehicles.commit(k)
 	return _done[kind]
@@ -69,18 +68,6 @@ static func _tank(k: Dictionary, y: float, z0: float, z1: float, r: float) -> vo
 		Vehicles.quad(k, "steel", p.call(a, z0, 1.0), p.call(b, z0, 1.0), p.call(b, z0 - 0.14, 0.7), p.call(a, z0 - 0.14, 0.7), 1)
 		Vehicles.quad(k, "steel", p.call(a, z1 + 0.14, 0.0), p.call(b, z1 + 0.14, 0.0), p.call(b, z1 + 0.14, 0.7), p.call(a, z1 + 0.14, 0.7))
 		Vehicles.quad(k, "steel", p.call(a, z0 - 0.14, 0.7), p.call(b, z0 - 0.14, 0.7), p.call(b, z0 - 0.14, 0.0), p.call(a, z0 - 0.14, 0.0))
-
-
-static func _kettle(k: Dictionary) -> void:
-	for x: float in [-0.7, 0.7]:
-		Vehicles.wheel(k, Vector3(x, 0.34, 0.3), 0.34, 0.2)
-	_b(k, DARK, 0, 0.4, 0, 1.1, 0.12, 2.6)
-	_b(k, DARK, 0, 0.42, -1.7, 0.1, 0.08, 1.1)
-	_b(k, "col:b3261e", 0, 0.52, 0.2, 1.15, 0.95, 1.7, 0.08, 0.08, 0.08)
-	_b(k, DARK, 0, 1.47, 0.2, 0.5, 0.06, 0.5)
-	Vehicles.drum(k, "steel", Vector3(0.4, 1.8, 0.8), 0.06, 0.8, true)
-	_b(k, "steel", 0.3, 0.52, -0.95, 0.4, 0.6, 0.45)
-	Vehicles.drum(k, "white", Vector3(-0.3, 1.0, -0.67), 0.09, 0.04)
 
 
 static func _plate(k: Dictionary) -> void:

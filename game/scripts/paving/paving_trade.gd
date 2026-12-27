@@ -751,6 +751,13 @@ func _cracks(l: Traffic.Lane) -> void:
 	ke.mesh = RigModels.mesh("kettle")
 	var away := 7.6 if (game.truck.global_position - i.at).dot(i.dir) < 0.0 else -7.6
 	var at := _drop(i.at + i.dir * away + i.dir.cross(Vector3.UP) * 0.5)
+	ke.set_instance_shader_parameter("dirt", 0.4)
+	var hand := MeshInstance3D.new()
+	hand.name = "Hand"
+	hand.mesh = RigModels.mesh("kettle_hand")
+	hand.position = RigBodies.DIAL
+	hand.rotation.z = RigBodies.hand(70.0)
+	ke.add_child(hand)
 	_stand("kettle", ke, at)
 	ke.rotation.y = atan2(-i.dir.x, -i.dir.z)
 	_use("kettle_use", at + Vector3(0, 0.9, 0), Vector3(1.5, 1.8, 2.8), func() -> String: return "Sealer kettle, %d°F" % roundi(i.kettle), _burner, func() -> String: return "Shut the burner off" if i.lit else "Light the burner", _melt, func() -> String: return "" if i.get("melted", false) else ("Put the block in" if Kit.has("crack_seal") else "Needs a block of crack sealer from the truck"))
@@ -1006,6 +1013,8 @@ func _work(delta: float) -> void:
 		_gauge()
 	elif i.has("kettle"):
 		i.kettle = move_toward(float(i.kettle), 388.0 if i.lit else 70.0, delta * (24.0 if i.lit else 1.0))
+		if things.get("kettle"):
+			(things.kettle.get_node("Hand") as Node3D).rotation.z = RigBodies.hand(i.kettle)
 	elif active.kind in HOLES:
 		i.heat = 58.0 + (float(i.heat) - 58.0) * exp(-0.0045 * delta) if float(i.heat) > 0.0 else 0.0
 		if Kit.tool == "meter" and game.player.target == things.hole and float(i.heat) > 0.0:
