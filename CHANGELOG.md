@@ -28,6 +28,8 @@ What has landed since the second pre-release.
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
   don't need
 - The map can be worked from the keyboard: arrows to move, plus and minus to zoom, Enter to pick a signal
+- With a controller, keys come up on the screen to write your name, an address or a message to the others
+- The middle mouse button and the two side ones can be set to do anything a key does
 
 ### Better
 
@@ -37,6 +39,10 @@ What has landed since the second pre-release.
 - The pause page says when your career was last saved. If saving fails when you quit, the game stays open and tells you, and a host
   is asked first when leaving would close the company for others
 - Your own call has a white ring round it on the map, and signals hit by a storm have a letter, so color isn't all there is to go by
+- More on the map has its own shape: valves that are shut or partly open, hydrants, carts you missed and stops you've done, and
+  streets that still need salt. On the timing page red is a thin line and green a thick one
+- In a small window with large text, messages, radio captions and the reminders to eat and drink stay clear of what you're looking at
+- Radio captions stay a moment after the voice, and an answer that comes right away no longer fades out with the question
 
 ### Fixed
 
@@ -58,6 +64,14 @@ What has landed since the second pre-release.
   tipped in the wrong place. A round you saved in an older version carries on
 - **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
   fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+- A car that comes nose to nose with your bus or truck in the middle of a turn no longer blocks the corner. It stops with
+  room to steer, or backs up a little, and then goes around you
+- Drivers no longer swing out over the middle of the street right in front of you to get around something
+- Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
+  stop in the middle of the junction when the street ahead was full
+- When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting
+  for minutes
+- A driver who turns left as the light goes yellow lets those by who can't stop anymore. They used to drive through each other
 - **City bus:** a hard stop for somebody who cut you off, a traffic jam or a detour no longer costs you points. If you're too
   close to the car ahead or you brake late, it still does
 - **City bus:** a rider in a wheelchair asks for the ramp again to get off, where they used to sit and wait without a word
