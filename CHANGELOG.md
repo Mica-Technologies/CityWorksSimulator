@@ -76,6 +76,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Fire alarms:** with two of you in the trade, the second one had no calls, and a dispatcher you play with couldn't send you
+  one. Now you share one list, and the calls from dispatch arrive
 - **Playing together:** when no player took a tow call, the city's own tow truck could be called off on its way, again and
   again, so whoever had sent for it kept waiting
 - About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
