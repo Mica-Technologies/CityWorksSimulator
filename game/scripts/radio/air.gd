@@ -26,6 +26,8 @@ var _t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _box := PanelContainer.new()
 var _who := Label.new()
+var _measured := []                 # what the height was last worked out for
+var _height := 0.0
 var _text := Label.new()
 
 
@@ -117,6 +119,30 @@ func _caption(c: String, who: String, text: String, quality: float) -> void:
 	_text.text = text
 	_box.reset_size()
 	_box.modulate.a = 1.0
+
+
+## The words stand with their lower left corner at a place in the view, and are no wider than that.
+func stand(at: Vector2, wide: float) -> void:
+	var view := _box.get_viewport_rect().size
+	_box.offset_left = at.x
+	_box.offset_bottom = at.y - view.y
+	_box.offset_right = _box.offset_left
+	_box.offset_top = _box.offset_bottom
+	_text.custom_minimum_size.x = wide - 24.0
+
+
+## How much room the words take when they are this wide, with the space over them. Measured only when either changed.
+func tall(wide: float) -> float:
+	if _box.modulate.a < 0.01:
+		return 0.0
+	var now := [_text.text, wide, UI.body_font()]
+	if now != _measured:
+		_measured = now
+		var font := _text.get_theme_font("font")
+		var size_ := _text.get_theme_font_size("font_size")
+		var words := font.get_multiline_string_size(_text.text, HORIZONTAL_ALIGNMENT_LEFT, wide - 24.0, size_).y
+		_height = _who.get_minimum_size().y + 28.0 + words * (1.0 + _text.get_theme_constant("line_spacing") / font.get_height(size_))
+	return _height
 
 
 func _why(p: Premises.Place) -> String:

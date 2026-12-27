@@ -1014,7 +1014,13 @@ func _help() -> String:
 		"CVM": return "CONTROLLER VOLTAGE MONITOR: the controller isn't running or isn't healthy. Check its power and its switch."
 		"24V-1": return "24 VOLTS LOW: check the cabinet power supply."
 		"PROGRAM CARD": return "The program card isn't seated."
-	return "No fault is stored." if b.m_state == Cabinet.M_MONITOR else "Wait for the start-up to finish."
+	if b.m_state != Cabinet.M_MONITOR:
+		return "Wait for the start-up to finish."
+	if b.m_log.is_empty():
+		return "No fault now, and none stored."
+	var past := b.m_log.slice(-3).map(func(e: Array) -> String: return "%02d:%02d %s%s" % [int(e[0] / 3600.0), int(e[0] / 60.0) % 60, e[1], " on " + b.channels_text(e[2]) if not e[2].is_empty() else ""])
+	past.reverse()
+	return "No fault now. The last ones it stored: %s." % ", ".join(past)
 
 
 # ---------------------------------------------------------------- shelves and power

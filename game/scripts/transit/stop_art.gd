@@ -3,6 +3,8 @@ extends RefCounted
 ## The signs of the bus company: the flag at a stop with its routes, and the one that says a lane is for buses.
 
 const WHITE := Color(0.95, 0.96, 0.95)
+const ORANGE := Color(0.93, 0.42, 0.08)
+const UP := 2.48                     # metres from the sidewalk to the middle of the flag, as tools/world/signs.mjs has it
 const BLACK := Color(0.05, 0.05, 0.05)
 
 
@@ -57,3 +59,38 @@ static func lane_ends(root: Node3D) -> void:
 	SignArt.plate(root, 0.762, 1.067, Color(0.93, 0.94, 0.93), BLACK)
 	for q: Array in [["BUS", 0.30, 0.16], ["LANE", 0.02, 0.16], ["ENDS", -0.28, 0.16]]:
 		SignArt.text(root, q[0], q[2], BLACK, Vector3(0, q[1], 0.005), 0.68)
+
+
+## The cover over the flag of a stop that is left out today: read from both ways, as the flag is.
+static func covered(root: Node3D) -> void:
+	for back: bool in [false, true]:
+		var side := Node3D.new()
+		side.rotation.y = PI if back else 0.0
+		root.add_child(side)
+		SignArt.plate(side, 0.50, 0.70, ORANGE, BLACK, 0.012)
+		for q: Array in [["STOP", 0.23, 0.085], ["CLOSED", 0.11, 0.085], ["PLEASE USE", -0.06, 0.050], ["THE NEXT STOP", -0.14, 0.050]]:
+			SignArt.text(side, q[0], q[2], BLACK, Vector3(0, q[1], 0.017), 0.42)
+
+
+## DETOUR with an arrow (M4-9, 30 x 24 in) on its post, or END DETOUR (M4-8a, 24 x 18 in); its lower edge 7 ft up.
+static func detour(root: Node3D, way: String) -> void:
+	var tall := 0.610 if way != "" else 0.457
+	var post := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(0.05, 2.13 + tall, 0.03)
+	post.mesh = b
+	post.position = Vector3(0, b.size.y * 0.5, -0.022)
+	post.material_override = SignArt.paint(SignArt.BARE)
+	post.visibility_range_end = 220.0
+	root.add_child(post)
+	var face := Node3D.new()
+	face.position.y = 2.13 + tall * 0.5
+	root.add_child(face)
+	if way == "":
+		SignArt.plate(face, 0.610, 0.457, ORANGE, BLACK)
+		SignArt.text(face, "END", 0.125, BLACK, Vector3(0, 0.095, 0.005), 0.5)
+		SignArt.text(face, "DETOUR", 0.125, BLACK, Vector3(0, -0.095, 0.005), 0.53)
+		return
+	SignArt.plate(face, 0.762, 0.610, ORANGE, BLACK)
+	SignArt.text(face, "DETOUR", 0.150, BLACK, Vector3(0, 0.155, 0.005), 0.66)
+	SignArt._arrow(face, Vector3(0, -0.11, 0.005), 0.42, PI / 2.0 if way == "L" else -PI / 2.0)

@@ -117,6 +117,12 @@ func greet() -> void:
 	GameState.toast.emit(("Good morning. " if game.career.minute() < 720.0 else "Welcome back. ") + "Today's calls are on the computer at your desk.", "info")
 
 
+## Where the board with the truck's keys hangs.
+func keys_at() -> Vector3:
+	var k := ShopSignals.KEYS
+	return place().at(k.x + 0.03, k.y, k.z)
+
+
 func take_keys() -> void:
 	signed = not signed
 	GameState.toast.emit("You have the keys to Truck 1." if signed else "The keys are back on the board.", "good" if signed else "info")

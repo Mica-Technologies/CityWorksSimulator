@@ -969,7 +969,7 @@ for (const e of net.edges) {
 				if (transit?.zone(e, s - 0.5, s + 7.2, dir)) continue;
 				const o = c(s) + e.sec.n * e.sec.w, w = e.bike?.kind === 'protected' ? bikes.PARK : e.sec.os;
 				for (const q of [s, s + 6.7]) band(e, q - 0.05, q + 0.05, sgn > 0 ? o + 0.3 : -o - w + 0.1, sgn > 0 ? o + w - 0.1 : -o - 0.3);
-				if (R() < (e.district === 'downtown' ? 0.62 : 0.35)) { const p = e.path.offset(s + 3.35, sgn * (o + w / 2)); const q = onRoad(e, s + 3.35, sgn * (o + w / 2)); put('car_' + R.pick(CARS), p, q[1], mul(e.path.dir(s), sgn), 1, R.pick(PAINT)); }
+				if (R() < (e.district === 'downtown' ? 0.62 : 0.35)) { const p = e.path.offset(s + 3.35, sgn * (o + w / 2)); const q = onRoad(e, s + 3.35, sgn * (o + w / 2)), car = 'car_' + R.pick(CARS), paint = R.pick(PAINT); if (!transit?.ahead(e, s - 0.5, s + 7.2, dir)) put(car, p, q[1], mul(e.path.dir(s), sgn), 1, paint); }
 			}
 		}
 	}

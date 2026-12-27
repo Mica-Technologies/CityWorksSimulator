@@ -109,7 +109,7 @@ func due_at(d: float) -> float:
 
 ## "2 min late", "on time", "1 min early".
 static func words(behind: float) -> String:
-	if behind > 59.0:
+	if behind >= 60.0:
 		return "%d min late" % int(behind / 60.0)
 	if behind < -EARLY:
 		return "%d min early" % ceili(-behind / 60.0)
@@ -136,6 +136,8 @@ func mark(notes: Array, defects := {}) -> int:
 	var wide := 0
 	var stops_ := 0
 	var gaps := 0.0
+	var points := 0
+	var held_up := 0
 	for s in list:
 		left += int(s.missed)
 		carried += int(s.carried)
@@ -146,13 +148,21 @@ func mark(notes: Array, defects := {}) -> int:
 				wide += 1
 		if s.timepoint and s.state in ["served", "passed"] and not is_same(s, list[-1]) and s.went < s.t - EARLY:
 			early += 1
-		if s.timepoint and s.state in ["served", "here"] and s.came - excused > s.t + LATE:
-			behind += 1
+		if s.timepoint and s.state in ["served", "here"]:
+			points += 1
+			if s.came - excused > s.t + LATE:
+				behind += 1
+			elif s.came > s.t + LATE:
+				held_up += 1
 	add.call(left * 5, 15, "Left %d %s waiting at the stop" % [left, "person" if left == 1 else "people"])
 	add.call(carried * 4, 8, "Drove past the stop %d %s had rung for" % [carried, "rider" if carried == 1 else "riders"])
 	add.call(early * 6, 12, "Left %d %s early" % [early, "timepoint" if early == 1 else "timepoints"])
 	add.call(behind * 3, 6, "More than 5 minutes late at %d %s" % [behind, "timepoint" if behind == 1 else "timepoints"])
 	add.call(wide * 2, 8, "Stopped too far from the curb %d %s" % [wide, "time" if wide == 1 else "times"])
+	if behind == 0 and held_up > 0:
+		notes.append([0, "Behind at %d %s, and that wasn't your doing" % [held_up, "timepoint" if held_up == 1 else "timepoints"]])
+	elif behind + early == 0 and points > 1:
+		notes.append([0, "On time at %s" % ("both timepoints" if points == 2 else "all %d timepoints" % points)])
 	if stops_ > 0 and wide == 0 and gaps / stops_ < 0.3:
 		notes.append([0, "Close to the curb every time"])
 	add.call(int(defects.get("missed", 0)) * 4, 8, "Missed %d %s on the walk-around" % [defects.get("missed", 0), "defect" if int(defects.get("missed", 0)) == 1 else "defects"])

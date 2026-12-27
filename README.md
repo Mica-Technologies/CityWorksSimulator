@@ -202,6 +202,11 @@ You begin with these. Settings, Controls has all of them, with those of each tru
 
 On the bicycle the walking keys pedal, brake and steer, Shift pedals hard, Space brakes hard, F rings the bell and E gets off.
 
+A game controller works too, in the menus as well. The left stick walks and steers, the right one looks. A uses things, X does
+the longer job, B puts down or goes back, Y jumps or brakes hard, and the shoulder buttons change tools. The triggers are the
+mouse buttons on foot and the pedals at the wheel. View opens the tablet and Menu pauses. D-pad down opens a list of everything
+else you can do in your trade. Settings, Controls changes what the buttons do and what they're called.
+
 Up close to a signal controller, the keyboard works its keys: digits, arrows, Enter, Backspace for CLEAR, Home for MAIN, End
 for BACK and Page Down for PAGE. On the rack unit A to F, Y and N work too.
 
@@ -234,8 +239,6 @@ If others can't find the host, let the game through the host's firewall on priva
 - A call you leave half done starts over for the firefighter, and for anybody who joins somebody else's game. The dispatcher's
   open calls are gone when you come back. In the other trades you pick up where you left off, and your career is always kept.
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car.
-- If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
-  and block the corner. Backing up a little should let the car go on.
 - Once in a while the game crashes while the city is loading. If it does, start it again.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.
 
