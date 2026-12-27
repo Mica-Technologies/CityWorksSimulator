@@ -128,6 +128,10 @@ func sweep(at: Vector3, delta: float) -> int:
 func soak(at: Vector3, delta: float) -> bool:
 	for s in spots:
 		if s.soak < 1.0 and _over(s, at):
+			# It spreads for a while after the crash, until there is something on it.
+			var spreads: Tween = s.node.get_meta("spreads", null)
+			if spreads and spreads.is_valid():
+				spreads.kill()
 			s.soak = minf(1.0, float(s.soak) + delta / 3.0)
 			(s.node as Decal).modulate = _wet(s.soak)
 			return true
