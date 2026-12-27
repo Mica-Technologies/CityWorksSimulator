@@ -53,6 +53,17 @@ func sweep_yard() -> void:
 	for k: String in ["service", "pretrip", "inlets", "thaw"]:
 		if k not in c.planned() and (not GameState.args.has("only") or k in str(GameState.args.only)):
 			await job(k)
+	# What was in view when a job ended is asked once more before the player looks again, and the next job may have begun.
+	if not GameState.args.has("only"):
+		c.take(c.make("service"))
+		await wait(0.5)
+		var u: Usable = c.yard._n.get("filter")
+		t.ok(u != null and Usable.say(u.label) == "Dust filter", "the filter can be looked at")
+		c.give_up()
+		c.take(c.make("pretrip"))
+		if is_instance_valid(u):
+			t.ok(Usable.say(u.label) + Usable.say(u.hint) + Usable.say(u.second_hint) == "" and not u.act.is_valid() and not u.second.is_valid(), "it says nothing about the next job")
+		c.give_up()
 
 
 ## The tank runs out on a street, and a water crew opens a hydrant. Then what goes wrong with that: `sweep_water`.
