@@ -196,7 +196,7 @@ func bring_back(work: Node, d: Dictionary) -> void:
 	var had: bool = d.get("held") is Dictionary and not d.held.is_empty()
 	# Another city, or this one built again: the same numbers are other streets now.
 	if d.get("city", "") != city():
-		if d.has("city") and (had or not calls.is_empty()):
+		if d.has("city") and (had or not calls.is_empty() or d.get("shop") is Dictionary and d.shop.has("board")):
 			_gone = CHANGED
 		return
 	_where = d.get("where", {})
@@ -516,6 +516,8 @@ func began(how: String) -> void:
 ## What becomes of the call in hand when the player leaves now, or "" when there is none or nothing is kept.
 func promise() -> String:
 	var work: Node = game.work
+	if work is DispatchTrade and not work.practice and not work.calls.is_empty() and not work.link.follows():
+		return "If you leave now, your open calls will be here when you come back."
 	if work.active.is_empty() or work.practice:
 		return ""
 	var whole := not half(work).is_empty()
@@ -533,6 +535,12 @@ func waiting(c: Crew) -> String:
 	var d := open(file_of(c))
 	if d.is_empty() or d.get("city", "") != city():
 		return ""
+	if c is DispatchTrade:
+		var shop: Variant = d.get("shop")
+		var b := _native(shop.get("board")) if shop is Dictionary else {}
+		var all: Variant = b.get("all")
+		var count: int = all.calls.size() if all is Dictionary and all.get("calls") is Array else 0
+		return "" if count == 0 else "You left with %s still open. You'll pick up right there." % ("one call" if count == 1 else "%d calls" % count)
 	var whole := not _native(d.get("half")).is_empty()
 	var j: Variant = d.get("held", {})
 	var kept: bool = j is Dictionary and not j.is_empty()

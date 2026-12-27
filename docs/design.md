@@ -126,8 +126,7 @@ the player is told once they are back at work (`Keeper.CHANGED`, `Keeper.LOST`).
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
 is saved as far as it has got in every trade, and the dispatcher's board with every open call on it
-(`DispatchBoard.resume`). A few things nobody can put back still start the call over: a crash whose cars are sliding, or a
-garbage load that is on fire.
+(`DispatchBoard.resume`). Only a crash whose cars are still sliding starts the call over.
 The host of a company goes on with theirs; the others start over. The
 trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
 was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no

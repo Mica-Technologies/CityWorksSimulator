@@ -518,6 +518,8 @@ func _trade(c: Crew) -> void:
 		c.give_up()
 	if c.id == "water":
 		_left_open(c)
+	if c.id == "water":
+		_told_why(c, saved)
 	# A save from before there were versions.
 	var old: Dictionary = JSON.parse_string(saved)
 	for k: String in ["v", "calls", "held", "bag", "hands", "where", "city"]:
@@ -530,6 +532,23 @@ func _trade(c: Crew) -> void:
 	ok(is_equal_approx(c.money, money) and c.done_count == 7 and (c.id == "dispatch" or not c.open.is_empty()), "%s: an older save opens, with new calls" % c.id)
 	c.open.clear()
 	c.set_process(true)
+
+
+## The city was built anew since, or a call is of a kind there is no more: the career opens, and the player hears what went.
+func _told_why(c: Crew, saved: String) -> void:
+	for how: String in ["same", "city", "call", "calls"]:
+		var d: Dictionary = JSON.parse_string(saved)
+		if how == "city":
+			d.city = "somewhere 1 2 3"
+		elif how != "same":
+			for i in (1 if how == "call" else 2):
+				d.calls[i] = {"all": 5}
+		_put(c.file().get_file(), JSON.stringify(d))
+		c.begin("continue")
+		var told: String = game.keeper._gone
+		ok(told == {"same": "", "city": Keeper.CHANGED, "call": Keeper.LOST[0], "calls": Keeper.LOST[1] % 2}[how] and not c.open.is_empty(), "%s: what the player is told: %s, %d calls" % [how, told, c.open.size()])
+	game.keeper._gone = ""
+	game.keeper._half = {}
 
 
 ## What only some trades have.
@@ -605,6 +624,7 @@ func _calls_back(t: DispatchTrade) -> void:
 	ok(t.calls[4].rang == 0.0 and t.calls[3].more != "" and t.board.unit("Somebody") == null, "dispatch: the phone starts to ring again, and the call another player had asks for a crew")
 	ok(is_same(t.calls[2].twin, t.calls[1]), "dispatch: two calls about one crash still belong together")
 	ok(t.units.size() == 16 + Incidents.CREWS.size(), "dispatch: every unit is there once: %d" % t.units.size())
+	ok("open calls" in game.keeper.promise() and "5 calls" in game.keeper.waiting(t), "dispatch: the player is told so: %s %s" % [game.keeper.promise(), game.keeper.waiting(t)])
 	# And all of it can be brought to an end.
 	t.practice = true
 	var was := int(t.shift.calls)
