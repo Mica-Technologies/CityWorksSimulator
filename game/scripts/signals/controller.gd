@@ -309,7 +309,9 @@ func _detect() -> void:
 		var green := _is_green(p)
 		if green:
 			# Its extension carries a car on from the detector to the stop line.
-			if raw or d.t_off <= d.extend and d.extend > 0.0 and not d.get("failed", false):
+			var off: float = d.t_off
+			var extend: float = d.extend
+			if raw or extend > 0.0 and off <= extend and not d.get("failed", false):
 				extending[p] = 1
 		elif raw and d.t_on >= d.delay:
 			if not call[p] or d.mode == "pulse":
@@ -657,12 +659,20 @@ func _walk(p: int) -> void:
 
 ## How long the walk comes on ahead of the green beside it: never longer than the walk itself.
 func _head_start(p: int) -> float:
-	return clampf(prog.adv_walk[p], 0.0, prog.walk[p]) if prog.ped_use[p] else 0.0
+	if not prog.ped_use[p]:
+		return 0.0
+	var ahead: float = prog.adv_walk[p]
+	var walk: float = prog.walk[p]
+	return clampf(ahead, 0.0, walk)
 
 
 ## The least a phase takes before its yellow, with somebody waiting to cross or without.
 func _needs(p: int) -> float:
-	return maxf(_initial(p) + _head_start(p), prog.walk[p] + prog.ped_clear[p]) if ped_call[p] else _initial(p)
+	if not ped_call[p]:
+		return _initial(p)
+	var walk: float = prog.walk[p]
+	var clear: float = prog.ped_clear[p]
+	return maxf(_initial(p) + _head_start(p), walk + clear)
 
 
 ## Why the phase in a ring may end now, or 0 if it may not.

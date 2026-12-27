@@ -188,7 +188,11 @@ func demand(i: int, period: int, known := false) -> Dictionary:
 func lanes(i: int, phase: int) -> int:
 	var n := 0
 	for a: Dictionary in sites[i].approaches:
-		n = maxi(n, a.lanes.filter(func(l: Dictionary) -> bool: return int(l.phase) == phase).size())
+		var has := 0
+		for l: Dictionary in a.lanes:
+			if int(l.phase) == phase:
+				has += 1
+		n = maxi(n, has)
 	return maxi(1, n)
 
 

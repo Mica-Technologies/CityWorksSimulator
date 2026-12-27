@@ -189,7 +189,8 @@ each time.
 
 Two more take pictures and test nothing: `--gear=<file>` for vehicles, people and devices in a plain studio, and
 `--shot=<file>` for places in the city. Each file is a list, described at the top of `gear_shots.gd` and `shots.gd` in
-`game/scripts/tests`. The scenes `radio_net_shots` and `trash_shots` do the same for the radio gear and the garbage trucks.
+`game/scripts/tests`. With `--tally=1` and `--headless`, `--shot=<file>` takes no pictures and says what the triangles of each view belong to,
+within some percent of what the renderer counts; `--most=<thousands>` fails a view that has more. The scenes `radio_net_shots` and `trash_shots` do the same for the radio gear and the garbage trucks.
 
 **Not in `tools/test.mjs`**, so nothing runs them unless you do:
 

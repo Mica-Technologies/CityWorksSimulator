@@ -116,12 +116,14 @@ static func whole(kind: String) -> ArrayMesh:
 
 
 ## The same vehicle for a distance, and for its shadow: one piece with a few hundred faces, where the real one
-## has nine and some thousands. Corners that share a cube a hand wide become one.
-static func plain(kind: String) -> ArrayMesh:
-	if _plain.has(kind):
-		return _plain[kind]
+## has nine and some thousands. Corners that share a cube a hand wide become one; `far` takes larger ones, for a
+## car a few streets off.
+static func plain(kind: String, far := false) -> ArrayMesh:
+	var as_ := kind + ("~far" if far else "")
+	if _plain.has(as_):
+		return _plain[as_]
 	# The city's own have more small parts than the others.
-	var cell := Vector3(0.24, 0.17, 0.30) if not Fleet.has(kind) else Vector3(0.38, 0.28, 0.48)
+	var cell := Vector3(0.62, 0.36, 0.72) if far else (Vector3(0.38, 0.28, 0.48) if Fleet.has(kind) else Vector3(0.24, 0.17, 0.30))
 	var sum := {}               # cube -> [middle of the corners in it, how many]
 	for q: Array in surfaces(kind):
 		if q[0] == "livery":
@@ -192,7 +194,7 @@ static func plain(kind: String) -> ArrayMesh:
 		s.shader = load("res://shaders/car_far.gdshader")
 		_mats.plain = s
 	out.surface_set_material(0, _mats.plain)
-	_plain[kind] = out
+	_plain[as_] = out
 	return out
 
 
@@ -209,7 +211,8 @@ static func crumpled(from: Array, at: Vector3, d: Vector3, deep: float, seed_: i
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		# Tyres and wheels are pushed, not bent.
-		var soft: bool = q[0] not in ["rubber", "rim"]
+		var made_of: String = q[0]
+		var soft := made_of != "rubber" and made_of != "rim"
 		for k in v.size():
 			var p := v[k]
 			var far := Vector3(p.x - at.x, (p.y - at.y) * 0.75, p.z - at.z).length()
@@ -282,10 +285,12 @@ static func quad(kit: Dictionary, key: String, a: Vector3, b: Vector3, c: Vector
 	var st := _st(kit, key)
 	var by: Vector3 = kit.get(SHIFT, Vector3.ZERO)
 	# At the tip of a cone or a cap one of the two has no area.
-	for t: Array in [[a, b, c], [a, c, d]]:
-		if ((t[1] - t[0]) as Vector3).cross(t[2] - t[0]).length_squared() < 1.0e-17:
+	for k in 2:
+		var p := b if k == 0 else c
+		var q := c if k == 0 else d
+		if (p - a).cross(q - a).length_squared() < 1.0e-17:
 			continue
-		for v: Vector3 in t:
+		for v: Vector3 in [a, p, q]:
 			st.set_smooth_group(smooth)
 			st.set_color(Color.WHITE)
 			st.add_vertex(v + by)

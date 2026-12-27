@@ -2,10 +2,16 @@
 
 What changed for players, newest first.
 
-## Not released yet
+## Next, on the way to 0.1.0
+
+What has landed since the second pre-release.
 
 ### New
 
+- **Traffic signals:** the bucket truck is redrawn, and there's a pickup with a work cap beside it. Pick one at the key board
+  in the shop. The pickup has no bucket, so take it on a day when nothing is high up. The city's other work trucks have the
+  same paint
+- **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
 - **Traffic signals:** two more kinds of call. One street stays dark when the signal goes to flash, and a walk signal is dark
 - **Traffic signals:** ADV WALK in the controller gives people on foot a head start on the cars, and EXTEND on the detector
   page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
@@ -22,6 +28,18 @@ What changed for players, newest first.
 - **Traffic signals:** a preemption test left running at the controller ends by itself after two minutes
 - The signal report only offers causes that could happen at that signal, and names the ones that look alike from the street
 - A signal call isn't finished while the controller has a phase on OMIT, ignores its day plan or fails its database check
+- **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
+  tipped in the wrong place. A round you saved in an older version carries on
+- **Sanitation:** carts and dumpsters stand where a crew can get at them, clear of poles, driveways and wires. What doesn't
+  fit in the hopper stays in the dumpster until you've packed, and the arm truck sweeps its own hopper
+
+### Easier to follow
+
+- When something won't work, the message says what to do about it: put something back first, lower the tailgate, drive the
+  truck closer
+- Hints name the keys you've set, not the ones the game comes with
+- Pounds, feet and Fahrenheit everywhere, except on test instruments
+- The guide on the tablet covers more calls, and every trade's guide has pages on fuel, food, the bicycle and playing together
 
 ## Second pre-release, on the way to 0.1.0
 
@@ -43,6 +61,8 @@ Nothing new to do in this one: it fixes trouble found in the first.
   missing when the game runs slowly
 - **Signal work:** the wireless sensors in the road could lie under the pavement, where you couldn't get at them, and a
   folding stop sign could stand too low. It happened when you drove up to a signal from far off. They sit at road height now
+- **On modest computers:** with graphics on Low the game has a third to a half less to draw in most streets, because houses, poles,
+  parked cars and people farther off are drawn more simply
 
 ### Still wrong
 
