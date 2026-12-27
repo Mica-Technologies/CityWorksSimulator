@@ -429,7 +429,9 @@ export default {
 	sea: SEA,
 	// No shop drives at two places beside the railroad, where the warning signs stand, and no house at the end of the school's
 	// court, where the small sweeper turns round.
-	clear: [{ at: [-3504, 2138], r: 7 }, { at: [-736, 802], r: 14 }, { at: add(warp([-767, 4560]), [0, -17]), r: 14 }],
+	// The last ones are room for poles of the high line, where buildings would stand right behind the sidewalk.
+	clear: [{ at: [-3504, 2138], r: 7 }, { at: [-736, 802], r: 14 }, { at: add(warp([-767, 4560]), [0, -17]), r: 14 },
+		...[[-465, 3711], [-465, 3775], [-465.2, 3840], [-462.5, 3262], [-723.5, 834.8], [-912, 834.8], [-978, 834.8]].map((at) => ({ at, r: 2.5 }))],
 	freeway: { path: FREEWAY, half: FWY_HALF, name: 'Smoketree Freeway' },
 	rail: { path: RAIL, name: 'Saltpan & Harbor' },
 	spurs: [{ path: SPUR, name: 'Wharf spur', cars: [[700, 'flat', 'flat', 'flat', 'flat', 'boxcar'], [1300, 'tank', 'tank', 'hopper', 'hopper'], [2100, 'flat', 'flat', 'flat', 'boxcar', 'boxcar'], [2900, 'hopper', 'hopper', 'flat', 'flat']] }],
