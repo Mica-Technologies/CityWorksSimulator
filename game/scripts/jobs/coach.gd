@@ -608,7 +608,9 @@ func _relay_open(_s: SignalSite, _c: Cabinet) -> void:
 	_read("see", "view:near", "Look at the signal.", "All flash. The caller saw their own street go dark first.")
 	_open()
 	_look_mmu()
-	_read("means", "cab:mmu", "It says RED FAIL on channels %s." % _pair(n), "Neither had any light at all. One channel would point to its load switch. Two in the same second means looking for something they share.", "RED FAIL on channels %s, together." % _pair(n))
+	_read("means", "cab:mmu", "It says RED FAIL on channel%s." % (" " + str(_fault_ch[0]) if _fault_ch.size() == 1 else "s " + _pair(n)),
+		"The other channel on that relay had green just then, so only one was missed. A relay takes the red of both." if _fault_ch.size() == 1 else "Neither had any light at all. One channel would point to its load switch. Two in the same second means looking for something they share.",
+		"RED FAIL on channels %s, together." % _pair(n) if _fault_ch.size() != 1 else "RED FAIL on channel %s." % _fault_ch[0])
 	_page("sent", "monitor", "Compare what was sent with what arrived. Open the controller's MONITOR page.", "SENT is what the controller asked for. FIELD is what the monitor measured.")
 	_read("cmp", "cab:ctl", "Both have an X in SENT RED and none in FIELD.", "So the controller asked for both reds, and they got lost on the way to the street.", "The controller asked for both reds, and neither came out.")
 	_read("so", "cab:ftr%d" % n, "Relay K%d carries channels %s." % [n, _pair(n)], "Between the load switches and the field wires sit the flash transfer relays, two channels to a relay. In flash those two streets do light up, so its flash side is good. The contacts for normal running are burned.", "Channels %s go through one relay, K%d." % [_pair(n), n])

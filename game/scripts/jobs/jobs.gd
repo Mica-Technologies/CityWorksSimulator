@@ -396,6 +396,8 @@ func inject(j: Dictionary) -> void:
 			var pairs := c.red_pairs()
 			j.info.relay = pairs[_rng.randi() % pairs.size()]
 			j.info.phase = c.on_relay(j.info.relay)[1]
+			if s.awake:
+				_to_red(s, c.on_relay(j.info.relay))
 			c.ftr[j.info.relay].bad = {"normal": true}
 		"supply_weak":
 			c.supply.bad = {"tired": true}
@@ -512,6 +514,19 @@ func inject(j: Dictionary) -> void:
 			s.tick()
 		s.cab.events.clear()
 	GameState.remake.emit(s)
+
+
+## Runs a signal on to where another street has just got its green and these channels are all at red. A relay that goes
+## then is told by all of them: a moment earlier, one of them can still have green and the monitor misses only the other.
+static func _to_red(s: SignalSite, chs: Array) -> void:
+	var was := true
+	for i in 3000:
+		var others := range(1, 9).any(func(ch: int) -> bool: return not ch in chs and s.ctl.out[ch] & 4 != 0)
+		var now: bool = s.cab.mode == Cabinet.NORMAL and others and chs.all(func(ch: int) -> bool: return s.ctl.out[ch] & 1 != 0)
+		if now and not was:
+			return
+		was = now
+		s.tick()
 
 
 static func Controller_need(p: Dictionary, q: int) -> float:

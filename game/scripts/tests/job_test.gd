@@ -63,6 +63,7 @@ func _ready() -> void:
 		_every_signal(jobs, signals)
 		_ground(signals)
 		_relay_out(signals)
+		_relay_burns(jobs, signals)
 		_reports(jobs, signals)
 		_left(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
@@ -229,6 +230,39 @@ func _relay_out(signals: Signals) -> void:
 	c.ftr[Cabinet.relay_of(int(ap.phase))].bad = {}
 	c.sw.flash = false
 	_run(s, 200)
+
+
+## A relay that burns always shows itself on both its channels, also when one of them has green while the other is at red.
+func _relay_burns(jobs: Jobs, signals: Signals) -> void:
+	var one := []
+	var n := 0
+	for s: SignalSite in signals.sites:
+		var pairs := s.cab.red_pairs()
+		if n >= 8 or pairs.is_empty() or not s.cab.healthy():
+			continue
+		# Somebody waits at every phase, so that the turns of the left arrows come up too.
+		for q in range(1, 9):
+			s.ctl.prog.recall[q] = s.ctl.prog.in_use[q]
+			s.ctl.prog.max_recall[q] = q in [1, 6] and s.ctl.prog.in_use[q]
+		var split := false
+		for i in 2400:
+			_run(s, 1)
+			split = pairs.any(func(r: int) -> bool:
+				var o: Array = s.cab.on_relay(r).map(func(ch: int) -> int: return s.ctl.out[ch] & 5)
+				return 1 in o and 4 in o)
+			if split:
+				break
+		if not split:
+			continue
+		n += 1
+		s.awake = true
+		jobs.inject(jobs.make("relay_open", s))
+		if s.cab.fault != "RED FAIL" or s.cab.fault_ch.size() != 2:
+			one.append("%s %s %s" % [s.d.name, s.cab.fault, s.cab.fault_ch])
+		for q: Dictionary in s.cab.ftr:
+			q.bad = {}
+		s.awake = false
+	ok(n > 0 and one.is_empty(), "a burned relay is told by both its channels at %d signals: %s" % [n, one])
 
 
 ## What the report offers could have happened at that signal, and its notes read as sentences.
