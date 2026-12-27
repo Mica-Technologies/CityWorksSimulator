@@ -17,7 +17,7 @@ func _route(v: VBoxContainer) -> void:
 		b.add_child(w._words("No route yet. Take a job and its streets are listed here in the order to do them."))
 		return
 	b.add_child(UI.label("Route sheet", 24, UI.TEXT, true))
-	b.add_child(w._words("%.1f lane miles. Start at the top. On the map, white streets need plowing, orange ones need salt, green ones are done." % c.route.miles(), 17, UI.MUTED))
+	b.add_child(w._words("%.1f lane miles. Start at the top. On the map, white streets need plowing, orange dashes need salt, and thin green lines are done." % c.route.miles(), 17, UI.MUTED))
 	var brine: bool = c.active.kind == "brine"
 	var last := 0
 	for s: Dictionary in c.route.streets:

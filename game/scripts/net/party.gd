@@ -63,6 +63,7 @@ var _walkers := {}
 var _hulks := {}
 var _wreck_box: Node3D
 var _books := {}                     # what the trade's numbers were when last agreed
+var _lent := {}                      # who -> the call off my list that they are on
 var _day := -1
 var _finder: PacketPeerUDP
 var _door: PacketPeerUDP
@@ -90,6 +91,8 @@ func _ready() -> void:
 	GameState.remake.connect(func(s: SignalSite) -> void:
 		if _applying != Engine.get_process_frames():
 			touch(s))
+	# What has been done there stands, however it was done. The host's copy would put the old part back.
+	GameState.deed.connect(func(_what: String, s: SignalSite, _info: Variant) -> void: touch(s))
 
 
 func now() -> float:
@@ -191,7 +194,7 @@ func leave(why := "") -> void:
 	_no_mates()
 	talk.open(false)
 	talk.on = false
-	for d: Dictionary in [_mine, _sent, _utility, _late, _parts, _t, _out]:
+	for d: Dictionary in [_mine, _lent, _sent, _utility, _late, _parts, _t, _out]:
 		d.clear()
 	rates.clear()
 	till = Till.new()
@@ -349,6 +352,7 @@ func _went(id: int) -> void:
 		said.emit("", "%s left." % who[id].name, "info")
 	if host and who.has(id):
 		till.write()             # what they kept is safe
+	_give_back(id)
 	who.erase(id)
 	doing.erase(id)
 	_radio_held.erase(id)
@@ -362,6 +366,14 @@ func _went(id: int) -> void:
 	if host:
 		_tell(0, "who", who)
 	changed.emit()
+
+
+## They were on a call off my list, and have left it.
+func _give_back(id: int) -> void:
+	var j: Dictionary = _lent.get(id, {})
+	_lent.erase(id)
+	if not j.is_empty() and ready_() and not helps():
+		game.keeper.back_on_list(j)
 
 
 func turn_out(id: int, why := "The host removed you from the company.") -> void:
@@ -442,6 +454,8 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			var t: String = data if data is String else data[0]
 			# The name goes into that of a file: only trades that there are.
 			if who.has(from) and (t in ["", "signal"] or game.crews.has(t)):
+				if t != who[from].trade:
+					_give_back(from)
 				_takes_up(from, t, data is Array and data[1])
 				works.again(from)
 				if host:
@@ -450,6 +464,8 @@ func _take(from: int, kind: String, data: Variant) -> void:
 		"pose": _pose(from, data)
 		"doing":
 			doing[from] = data
+			if data[0] == "":
+				_lent.erase(from)    # finished, or given up
 			changed.emit()
 		"chat": said.emit(_name(from), str(data).left(240), "chat")
 		"clock":
@@ -484,6 +500,9 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			for j: Dictionary in game.work.open.duplicate() if who.has(from) and who[from].trade == game.trade else []:
 				if j.get("uid", 0) == data:
 					game.work.open.erase(j)
+					# They say what they are on before they say this. A call that only fell off their list is not on that.
+					if doing.get(from, [""])[0] == j.title:
+						_lent[from] = j
 					game.work.changed.emit()
 		"save":
 			_see_save(from, data[0], data[1])
@@ -585,6 +604,9 @@ func _welcome(d: Dictionary) -> void:
 			Saves.away[f] = d.saves[f]
 	Saves.sent = func(f: String, text: String) -> void:
 		if _keeper(game.trade) == me():
+			# A new career is written before anybody has heard that I am in the trade, and the host takes it from no one else.
+			if who.has(me()) and who[me()].trade != game.trade:
+				_say_trade()
 			_tell(1, "save", [f, text])
 		else:
 			_say_books()
@@ -788,6 +810,7 @@ func _say_doing() -> void:
 
 
 func began() -> void:
+	_lent.clear()
 	if on:
 		_say_trade()
 		_books = {}
@@ -1301,6 +1324,7 @@ func _say_books() -> void:
 			# The keeper has gone, and it is me now: what I earned is in the numbers I have.
 			_books = {}
 			earned.start()
+			game.keeper.take_over()
 		var open := []
 		for j: Dictionary in game.work.open:
 			if j.has("desk"):

@@ -29,6 +29,22 @@ chosen, the walk-through and the ring around the next thing to touch. Amber is a
 red for danger and green for what is right, so none of the three is ever decoration. Real things keep their real
 colors: signs, lamps and vehicles, and blue for the police.
 
+**Never by color alone.** What a color says is said by a letter, a shape or a word too. `Crew.marks()` takes a letter or
+"ring" as its fourth value and `ribbons()` "dashes" or "thin" as its third, and the street map draws them.
+
+**First steps.** `first_steps.gd` tells somebody new how to look, walk, find the calls, take one and drive there, on the card
+of the walk-through. Each step ends when the player has done it, and any of it can be skipped. It is told once.
+
+**Keys, mouse and controller.** Everything listens for the actions of `Keys`, and what the player reads names them as
+`{use}` or `{move}`, which `Keys.fill()` turns into the key that is set, or the button while a controller is in hand. `Pad`
+hands a controller on as the keys and mouse moves it stands for, so a page or a machine needs nothing of its own for one.
+What has no button is on the list the D-pad opens: a trade with its own group of keys is added to `Pad.OWN`. The extra
+buttons of a mouse are keys that no keyboard has (`Keys.MICE`). `Letters` is the keyboard on the screen.
+
+**Room in the view.** `Hud._arrange()` places what lies over the view, five times a second: the corner, the row of keys,
+messages, captions and chat, clear of each other and of the middle, where what is looked at is told. A new card joins
+the group `hud_corner`, `hud_low` or `hud_marks`, and `--auto=hour --only=hud` checks that nothing overlaps at any size.
+
 ## Signals
 
 **Signals.** Mast arms are the rule. Span wire is for older signals and the outskirts, posts for small
@@ -135,9 +151,11 @@ up to date (`VERSION`, one step per version in `migrate`) and refuses a newer on
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got in every trade but the firefighter's and the tow truck's. A few things nobody can put back
-start the call over there too, such as a crash that is being cleared or a load that is on fire.
-The host of a company goes on with theirs; the others start over. The
+is saved as far as it has got in every trade. A few things nobody can put back start the call over, such as a building or a
+car that burns, or a load that is on fire.
+In a company, whoever keeps the books of a trade goes on with their call, on any computer: the host has the save. A call that
+a helper leaves goes back on the keeper's list and starts over (`Keeper.back_on_list`), and so does the keeper's own when
+they leave and a helper takes the books over (`Keeper.take_over`). The
 trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
 was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
 `pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
