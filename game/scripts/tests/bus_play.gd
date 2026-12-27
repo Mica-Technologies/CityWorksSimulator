@@ -23,6 +23,7 @@ var _stood := 0.0
 var _rail := false
 var _went := {}
 var _clears := 0.0                   # seconds it has waited on green for the junction to clear
+var _stuck := false                   # it did not get to a stop
 var _yellow := 0.0                   # seconds it has seen this yellow
 var _through := false                # it is going on over the line on this yellow
 var _drawn := 0                      # the drawn frame it is in, how many steps that has had, and how long the last one was
@@ -94,7 +95,25 @@ func view(name_: String, from: Vector3, to: Vector3, fov := 55.0) -> void:
 func job(kind: String) -> void:
 	c._rng.seed = int(GameState.args.get("seed", 5))
 	c.most = int(GameState.args.get("stops", 99))
+	if GameState.args.has("night") or GameState.args.has("rain"):
+		# It stays like this.
+		game._weather_t = 1.0e9
+		if GameState.args.has("night"):
+			game.signals.clock = floorf(game.signals.clock / 86400.0) * 86400.0 + 21.5 * 3600.0
+			game.main.sky.hour = 21.5
+			game.main.traffic.hour = 21.5
+		if GameState.args.has("rain"):
+			game.main.sky.weather = SkyDome.STORM
+		game.main.sky.settle()
 	var j := c.make(kind)
+	if GameState.args.has("route"):
+		# A trip of that route, by way of that stop when one is named.
+		var by := int(GameState.args.get("by", -1))
+		for i in 3000:
+			var other := c.make(kind)
+			if other.get("route", "") == GameState.args.route and (by < 0 or range(int(other.a) + 1, int(other.b) + 1).any(func(k: int) -> bool: return int(c.net.route(other.route).dirs[int(other.dir)].stops[k].stop) == by)):
+				j = other
+				break
 	if GameState.args.has("stops") and j.has("legs"):
 		# The quickest of a good many.
 		for i in 40:
@@ -103,11 +122,14 @@ func job(kind: String) -> void:
 				j = other
 	t.ok(c.spot(j).name != "", "%s: there is a trip" % kind)
 	j.sure = true
+	if GameState.args.has("mix"):
+		j.mix = true
 	c.take(j)
 	t.ok(not c.ready_to_close(), "%s: not finished before it is begun" % kind)
 	if c.sheet:
 		print("  %s: route %s, %d stops, %d minutes%s" % [j.title, j.route, c.sheet.list.size(), roundi(c.sheet.list[-1].t / 60.0), ", closed at " + str(c.net.net.edges[int(j.shut[0])].name) if j.has("shut") else ""])
 	_went = {}
+	_stuck = false
 	if GameState.args.has("steps"):
 		_tell()
 	c.helper.turn(true)
@@ -129,6 +151,10 @@ func job(kind: String) -> void:
 			await shot("bu_stuck_" + kind)
 			break
 		await obey(st, kind)
+		if _stuck:
+			# It has said where. Trying again only takes as long again.
+			c.give_up()
+			return
 	await wait(0.5)
 	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [kind, c.checks()])
 	if not c.ready_to_close():
@@ -143,6 +169,7 @@ func job(kind: String) -> void:
 	var r := c.close("")
 	print("  %s: %d of 100, %d stars, %.1f of %d minutes %s" % [kind, r.total, r.stars, r.minutes, j.limit, r.notes])
 	t.ok(r.total >= least, "%s: by the walk-through it is good work (%d)" % [kind, r.total])
+	t.ok(not r.notes.any(func(q: Array) -> bool: return "over the curb" in str(q[1])), "%s: the back wheels stay off the curb" % kind)
 	t.ok(c.active.is_empty() and c.sheet == null and c.riders == null, "%s: it is filed and put away" % kind)
 	t.ok(game.main.traffic.closed.is_empty(), "%s: the street is open again" % kind)
 
@@ -367,7 +394,8 @@ func drive_to(i: int, kind: String) -> void:
 	for a: String in ["forward", "back", "left", "right", "jump"]:
 		Input.action_release(a)
 	fast(false)
-	t.ok(secs < limit, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left])
+	_stuck = secs >= limit
+	t.ok(not _stuck, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left])
 
 
 func _give(plus: String, minus: String, k: float) -> void:

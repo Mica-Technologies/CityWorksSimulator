@@ -23,6 +23,8 @@ What has landed since the second pre-release.
   and then somebody comes running: wait for them and they'll thank you. A closed street has detour signs, and the stops you
   skip are covered
 - **City bus:** the wipers run in the rain. At night the shelter ahead is lit, and the lamp by your seat dims on the road
+- **City bus:** some riders bring a bike for the rack in front, or a stroller for the wheelchair space. School classes ride
+  before and after school, somebody may ring late, and when the bus is full the rest wait for the next one
 - You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
   hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
@@ -46,6 +48,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **City bus:** the left signal stays on while you wait at a stop for a gap in traffic. It could go out by itself, and the
+  report then said you hadn't signaled
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
   or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
   truck

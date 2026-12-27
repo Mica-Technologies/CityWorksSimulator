@@ -22,6 +22,8 @@ var seats: Array[Dictionary] = []    # {at, yaw, seat, who}
 var stands: Array[Dictionary] = []   # {at, yaw, who}
 var bay := {}                        # where a wheelchair rides: {at, yaw, who}
 var ramp: Node3D
+var rack := Node3D.new()
+var rack_out := 0.0                  # 1 when the bicycle rack is folded down
 var lamps := {}
 var entry := OmniLight3D.new()
 var _leaves := []                    # [node, which door, which way it swings]
@@ -151,11 +153,15 @@ func _build() -> void:
 	s.box(Vector3(0, 0.50, n - 0.083), Vector3(0.152, 0.076, 0.004), "white", 0.002)
 	s.box(Vector3(-0.60, 1.42, l + 0.004), Vector3(0.170, 0.094, 0.006), "black", 0.002)
 	s.box(Vector3(-0.60, 1.42, l + 0.010), Vector3(0.152, 0.076, 0.004), "white", 0.002)
-	# A rack for two bicycles, folded up.
+	# A rack for bicycles, folded up against the front until somebody brings one.
+	rack.position = Vector3(0, 0.55, n - 0.10)
+	add_child(rack)
+	var t := Solid.new()
 	for x: float in [-0.7, 0.7]:
-		s.rod(Vector3(x, 0.55, n - 0.10), Vector3(x, 1.02, n - 0.16), 0.018, "steel", 8)
-	for y: float in [0.62, 0.80, 0.98]:
-		s.rod(Vector3(-0.72, y, n - 0.11 - (y - 0.62) * 0.12), Vector3(0.72, y, n - 0.11 - (y - 0.62) * 0.12), 0.012, "steel", 8)
+		t.rod(Vector3(x, 0.0, 0.0), Vector3(x, 0.47, -0.06), 0.018, "steel", 8)
+	for y: float in [0.07, 0.25, 0.43]:
+		t.rod(Vector3(-0.72, y, -0.01 - y * 0.12), Vector3(0.72, y, -0.01 - y * 0.12), 0.012, "steel", 8)
+	t.node(rack, 0.1)
 	# The back: engine doors and grille.
 	s.box(Vector3(0, 1.45, l - 0.05), Vector3(W - 0.01, 1.15, 0.05), body, 0.04)
 	s.box(Vector3(0, 0.45, l + 0.01), Vector3(W, 0.15, 0.09), "trim", 0.06)
@@ -500,6 +506,19 @@ func night(dark: bool, on: bool, door := 0.0) -> void:
 	for i in _inside.size():
 		_inside[i].visible = dark and on
 		_inside[i].light_energy = lerpf(0.30, 1.1, door) if i == 0 else 1.1
+
+
+## Folds the bicycle rack down or up.
+func fold(delta: float, down: bool) -> void:
+	var to := 1.0 if down else 0.0
+	if rack_out != to:
+		rack_out = move_toward(rack_out, to, delta / 1.2)
+		rack.rotation.x = -PI / 2.0 * smoothstep(0.0, 1.0, rack_out)
+
+
+## Where a bicycle stands on it, crosswise, in the bus's own space.
+func on_rack() -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0, 0.60, nose() - 0.44))
 
 
 ## A seat for somebody: the front ones for those who need them. {} when it is full.
