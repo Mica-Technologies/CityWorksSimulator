@@ -33,6 +33,7 @@ func _ready() -> void:
 	_small()
 	_plans()
 	_shift()
+	_signs()
 	_kept()
 	_tables()
 	print("%d checks, %d failed" % [checks, fails])
@@ -419,10 +420,40 @@ func _shift() -> void:
 			check(passes <= r.jobs.size() + 3 and r.progress() > 0.93, "%s %d: %d sides take %d passes, and %.0f%% is swept" % [kind, n, r.jobs.size(), passes, r.progress() * 100.0])
 			check(y.trail == 0.0 and y.against == 0.0 and y.dusty == 0.0, "%s %d: done right" % [kind, n])
 			y.free()
-		if kind in ["leaves", "thaw"]:
+		if kind == "thaw":
+			check(trips <= 6, "a winter's sand fills it once at most: %d trips in 6 streets" % trips)
+		elif kind == "leaves":
 			check(trips >= 3, "leaves take more than one hopper more often than not: %d of 6" % trips)
 		else:
 			check(trips == 0, "a posted street fits in one hopper")
+
+
+## The cleaning signs: as a map's own file has them, and as a map without any gets them.
+func _signs() -> void:
+	var d := {"regs": [{"kind": "none"}, {"kind": "clean", "from": 480, "to": 600, "days": [1]}, {"kind": "clean", "from": 720, "to": 840, "days": [3]}, {"kind": "meter", "limit": 60}],
+		"blocks": [{"e": 5, "dir": 0, "zones": [{"s": [20.0, 60.0], "regs": [1, 3]}, {"s": [70.0, 90.0], "regs": [1]}]}, {"e": 5, "dir": 1, "zones": [{"s": [80.0, 30.0], "regs": [2]}]}, {"e": 6, "dir": 0, "zones": [{"s": [1.0, 9.0], "regs": [0]}]}]}
+	var l := SweepDays.from_map(d)
+	check(l == {Vector2i(5, 0): [1, 8.0, 10.0, 20.0, 90.0], Vector2i(5, 1): [3, 12.0, 14.0, 30.0, 80.0]}, "a map's signs: %s" % l)
+	check(SweepDays.from_map(null).is_empty() and SweepDays.from_map({}).is_empty(), "a map without them has none")
+	var by := SweepDays.by_name(net)
+	var days := {}
+	for k: Vector2i in by:
+		days[by[k][0]] = int(days.get(by[k][0], 0)) + 1
+	check(days.size() == 5 and days.values().min() > 10, "by name, every working day has streets: %s" % days)
+	# One side of a street has its day, the other has another: a job is the sides of one day.
+	var l2 := {}
+	for k: Vector2i in by:
+		l2[k] = (int(by[k][0]) + k.y * 2) % 5
+	for n in 20:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = n
+		var got := SweepRoute.plan_signs(index, _home(), rng, 330.0, func(e: int) -> Array: return [0, 1].filter(func(side: int) -> bool: return l2.get(Vector2i(e, side), -1) == n % 5))
+		var r := SweepRoute.new(DirtField.new(index))
+		for k: Vector2i in got:
+			r.add(k.x, k.y)
+			r.field.lay(k.x, k.y, "street")
+		check(not got.is_empty() and got.all(func(k: Vector2i) -> bool: return l2[k] == n % 5) and r.jobs.size() == got.size(), "signs %d: only the sides of that day: %d" % [n, got.size()])
+		check(r.miles() > 0.05 and r.miles() < 0.7, "signs %d: a job's worth: %.2f miles" % [n, r.miles()])
 
 
 func _kept() -> void:

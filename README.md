@@ -55,7 +55,9 @@ Drive a round of real houses, throw bags and sofas into the hopper and work the 
 
 **Sweeping and storm work.** Sweep a posted street with the brooms, the head, the fan and the water on, go round the cars that never moved,
 and tip the hopper out in the yard. In the fall, do it with leaves up to
-the curb. In a storm, rake out the drains, close a street that is under water, and clean up the mud it leaves.
+the curb. When the water runs out, have a water crew open a hydrant for you, or go back to the yard. In a storm, rake out the
+drains, close a street that is under water, and clean up the mud it leaves. Nobody sweeps in the rain, so that's also the day to
+wash out the hopper and put new brooms on.
 
 **Snow and ice.** Load salt at the yard, then plow a street from the middle out. Lay brine before a storm, take the ice off a
 hill, dig out a hydrant, or work a whole storm from a route sheet. Cars slide until you've been there.

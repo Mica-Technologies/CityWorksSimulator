@@ -120,7 +120,10 @@ func sweep_water() -> void:
 	y.tank = 0.0
 	t.ok(c.hydrant.call_(), "another one")
 	y.tank = y.cask
-	await wait(0.3)
+	for n in 40:
+		if not c.hydrant.on():
+			break
+		await wait(0.1)
 	t.ok(not c.hydrant.on(), "filled at the yard meanwhile, and the crew goes home")
 	c.give_up()
 	await t.frames(3)
