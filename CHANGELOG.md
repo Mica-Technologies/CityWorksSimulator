@@ -20,6 +20,7 @@ What has landed since the third pre-release.
 
 ### Better
 
+- Blowing out a smoke detector shows what comes out: a grey cloud from a dusty one, barely a wisp from a clean one.
 - **Power:** the walk-through's mark no longer flips back and forth as you get near the job. If you walked there and left the truck behind, it shows you the light or pole and says to bring the truck, which the tablet can do for you
 - **Fire alarm technician:** the detector tester reaches a detector on an office ceiling from a few steps away, and you no longer have to put the dot exactly on it
 - Tap crouch twice and you stay down, so you can work in a cabinet without holding the key. Tap it again or jump to stand up
@@ -27,6 +28,11 @@ What has landed since the third pre-release.
 
 ### Fixed
 
+- The lawn at street corners now comes right up to the sidewalk. You could see under the edge, and a truck that drove over it got
+  stuck behind the sidewalk
+- Cars, buses and bikes stay on the road when they go through a junction on a hill. Some floated up to a meter above it
+- Parked cars stand on all four wheels on a slope
+- People on bikes no longer cut across the curb when they turn right
 - When you come back to a saved game, your truck stands on the road where you left it. It could come back on the roof of a
   parked car, or down in the paving of a building's lot
 - **Metro:** a train you left between two stations is back at its last platform. It could come back in the tunnel with its

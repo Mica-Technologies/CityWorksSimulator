@@ -15,10 +15,11 @@ import { drawLoops } from './loops.mjs';
 import { findYards, buildGrid, YARD } from './grid.mjs';
 import { buried, layLoops } from './ugrid.mjs';
 import { pavement, solidKind } from './kerbs.mjs';
+import { wayOver } from './drawn.mjs';
 import { layHigh, spreadYards } from './highline.mjs';
 import { buildWater } from './water.mjs';
 import { layPurple } from './purple.mjs';
-import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, png } from './util.mjs';
+import { rng, noise, hash2, Path, add, sub, mul, dist, dot, lerp, clamp, norm, right, mix, smooth, cross, png } from './util.mjs';
 import { Kit, Surface, pack, save } from './mesh.mjs';
 import { prefabs, P as Shape } from './prefabs.mjs';
 import { styleOf, strays } from './styles.mjs';
@@ -245,14 +246,20 @@ for (const e of net.edges) for (const s of e.path.stations(0, e.len, 3)) {
 	if (e.cls === 'ramp' && Math.abs(fwy.off(p)) < FWY_HALF) continue;
 	splat(p, 0, Math.max(1, (e.oneway ? 5 : reach(e, s)) - 0.6), 0.01, (k, w) => { if (w > 0.5) cover[k] = 1; });
 }
-for (const n of net.nodes) if (n.ctl !== 'gate') splat(n.p, 0, n.ctl === 'bulb' ? 12.5 : Math.max(3, ...n.legs.map((l) => l.cut * 0.8)), 0.01, (k, w) => { if (w > 0.5) cover[k] = 1; });
-// And under the sidewalk round each corner, which lies outside that circle.
-for (const n of net.nodes) for (const c of n.corners || []) {
-	if (!c.centre) continue;
+for (const n of net.nodes) if (n.ctl === 'bulb') splat(n.p, 0, 12.5, 0.01, (k, w) => { if (w > 0.5) cover[k] = 1; });
+// And in the corners between two streets, up to the walk's far edge and no farther: what is sunk beyond it is a hole in the lawn.
+for (const n of net.nodes) if (n.ctl !== 'gate') for (const c of n.corners || []) {
+	if (!c.centre) { splat(n.p, 0, 3, 0.01, (k, w) => { if (w > 0.5) cover[k] = 1; }); continue; }
 	const l = n.legs[c.i], m = n.legs[c.j], W = 0.15 + (l.e.sec.verge + l.e.sec.walk + m.e.sec.verge + m.e.sec.walk) / 2;
-	const p = mul(right(l.d), -1), q = right(m.d);
-	for (let t = 0; t <= 6; t++) { const d = norm(mix(p, q, t / 6)); for (let o = c.r - W + 1.1; o < c.r + 7; o += 1.2) splat(add(c.centre, mul(d, o)), 0, 1.7, 0.01, (k, w) => { if (w > 0.5) cover[k] = 1; }); }
+	const quad = [n.p, add(c.centre, mul(right(l.d), -c.r)), c.centre, add(c.centre, mul(right(m.d), c.r))], turn = quad.map((q, i) => cross(sub(quad[(i + 1) % 4], q), sub(quad[(i + 2) % 4], q)));
+	if (!turn.every((v) => v > 0) && !turn.every((v) => v < 0)) continue;
+	splat(mul(add(n.p, c.centre), 0.5), 0, dist(n.p, c.centre) / 2 + 1, 0.01, (k) => {
+		const p = [k % NG * STEP - HALF, Math.floor(k / NG) * STEP - HALF];
+		if (dist(p, c.centre) > c.r - W + 0.4 && quad.every((q, i) => cross(sub(quad[(i + 1) % 4], q), sub(p, q)) * turn[0] > 0)) cover[k] = 1;
+	});
 }
+// What is laid or put on a lot lies on the land as it is, which by the railroad or a large building is not that of the street.
+const land0 = HT.slice(), lieY = (p) => sample(land0, p[0], p[1]);
 for (let k = 0; k < HT.length; k++) if (cover[k] && Math.abs(HT[k] - HR[k]) < 0.6) HT[k] -= 0.45;
 const landY = (x, z) => sample(HT, x, z);
 log('terrain');
@@ -277,12 +284,21 @@ const solid = (c, a, b, d) => c.faces.push(...a, ...b, ...d);
 /** An instance facing along `front` (its -Z). */
 /** What stands somewhere for good, for the check against the kerb lines. */
 const stood = [];
-const put = (name, p, y, front, scale = 1, color = [1, 1, 1], alpha = 1) => {
+/** A parked car stands on its four wheels: `lie` is the height of what is under it. Its columns are put in place of the level ones. */
+const onWheels = (m, p, f, lie) => {
+	const r = right(f), up = (d, l) => clamp((lie(add(p, mul(d, l))) - lie(add(p, mul(d, -l)))) / (2 * l), -0.3, 0.3);
+	const F = norm3([f[0], up(f, 1.35), f[1]]), a = up(r, 0.8), k = r[0] * F[0] + a * F[1] + r[1] * F[2], X = norm3([r[0] - k * F[0], a - k * F[1], r[1] - k * F[2]]);
+	const Y = [X[1] * F[2] - X[2] * F[1], X[2] * F[0] - X[0] * F[2], X[0] * F[1] - X[1] * F[0]];
+	for (let i = 0; i < 3; i++) [m[i * 4], m[i * 4 + 1], m[i * 4 + 2]] = [X[i], Y[i], -F[i]];
+	return m;
+};
+const put = (name, p, y, front, scale = 1, color = [1, 1, 1], alpha = 1, lie = roadY) => {
 	if (solidKind(name)) stood.push([name, p]);
 	const c = chunkAt(p), [fx, fz2] = front, s = Array.isArray(scale) ? scale : [scale, scale, scale];
 	// Columns: x = right of the front, y up, z = back.
 	const rx = -fz2, rz = fx;
-	(c.inst[name] ||= []).push(rx * s[0], 0, -fx * s[2], p[0], 0, s[1], 0, y, rz * s[0], 0, -fz2 * s[2], p[1], color[0], color[1], color[2], alpha);
+	const m = [rx * s[0], 0, -fx * s[2], p[0], 0, s[1], 0, y, rz * s[0], 0, -fz2 * s[2], p[1], color[0], color[1], color[2], alpha];
+	(c.inst[name] ||= []).push(...(name.startsWith('car_') ? onWheels(m, p, front, lie) : m));
 };
 
 // ================================================================ road surfaces
@@ -398,6 +414,13 @@ for (const s of signals) for (const p of s.poles) if (p.median) {
 	p.p[1] = Math.round((Math.max(...across(e, at).map((o) => onRoad(e, at, o)[1])) + KERB) * 100) / 100;
 	delete p.median;
 }
+// By a bank, the ground under a mast or a cabinet comes up to its foot, or its foundation stands in the air.
+for (const s of signals) for (const p of [...s.poles.filter((q) => q.kind === 'mast').map((q) => q.p), s.cabinet.p, ...(s.cabinet.service ? [s.cabinet.service] : [])]) {
+	const foot = p[1] - 0.2, at = [p[0], p[2]];
+	if (landY(...at) > foot - 0.1 || roadY(at) - lieY(at) > 1.4) continue;
+	splat(at, 0, 4, 3, (k, w) => { if (!cover[k] && HT[k] < foot) HT[k] = lerp(HT[k], foot, w); });
+}
+for (const [e, s, , over] of onRamps()) if (over > 0) throw new Error(`${e.name}: the bank under a signal is ${over.toFixed(2)} m over the ramp, ${s.toFixed(0)} m along it`);
 bikes.ramps(net, drops);
 {
 	// Every approach is checked against the MUTCD. A broken Standard stops the build.
@@ -486,10 +509,22 @@ function stamp(kit, from, p, y, front) {
 		for (const i of s.i) S.i.push(i + b);
 	}
 }
+/** A side of a way or of a bank, from its edge `a`-`b` down to `c`, `d` below; seen from where `out` points. */
+const flank = (chunk, mat, u2, a, b, c, d, out) => {
+	const w = cross(sub([b[0], b[2]], [a[0], a[2]]), out) > 0 ? [a, b, c, d] : [b, a, d, c];
+	chunk.kit.get(mat).quad(w[0], w[1], w[2], w[3], w.map((v) => [v[0] + v[2], v[1]]), u2, norm3([out[0], 0.4, out[1]]));
+	solid(chunk, w[0], w[1], w[2]); solid(chunk, w[0], w[2], w[3]);
+};
+/** Grass beside a way that climbs above the ground: from its edge down and outward. */
+const bank = (chunk, a, b, out) => { const foot = (v) => [v[0] + out[0] * 0.8, Math.min(v[1] - 0.05, landY(v[0] + out[0] * 0.8, v[2] + out[1] * 0.8) - 0.05), v[2] + out[1] * 0.8]; flank(chunk, 'grass', LOOK.verge({ name: 'way in' }, landAt([a[0], a[2]])), a, b, foot(b), foot(a), out); };
 /** A paved patch on the ground (a car park or a driveway), as a grid that follows the land. */
-const patch = (m, f, hw, hd, mat, up, age = 0.5, y = roadY, more = 1) => {
-	const r = right(f), na = Math.ceil(hw * 2 / 6), nb = Math.ceil(hd * 2 / 6), c = chunkAt(m), S = c.kit.get(mat);
-	const at = (i, j) => { const p = add(add(m, mul(r, (i / na * 2 - 1) * hw)), mul(f, (1 - j / nb * 2) * hd)); return V3(p, y(p) + up); };
+const patch = (m, f, hw, hd, mat, up, age = 0.5, y = lieY, more = 1) => {
+	const r = right(f), c = chunkAt(m), S = c.kit.get(mat), spot = (u, v) => add(add(m, mul(r, (u * 2 - 1) * hw)), mul(f, (1 - v * 2) * hd));
+	let na = Math.ceil(hw * 2 / 6), nb = Math.ceil(hd * 2 / 6);
+	// Where the land bends it is laid in smaller pieces, or what is parked on it is sunk.
+	const bent = () => { for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) if (Math.abs(y(spot((i + 0.5) / na, (j + 0.5) / nb)) - (y(spot(i / na, j / nb)) + y(spot((i + 1) / na, (j + 1) / nb))) / 2) > 0.05) return true; return false; };
+	if (bent()) { na *= 2; nb *= 2; }
+	const at = (i, j) => { const p = spot(i / na, j / nb); return V3(p, y(p) + up); };
 	for (let i = 0; i < na; i++) for (let j = 0; j < nb; j++) {
 		const q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
 		S.quad(q[0], q[1], q[2], q[3], q.map((v) => [v[0], v[2]]), [age, more], UPN);
@@ -498,7 +533,7 @@ const patch = (m, f, hw, hd, mat, up, age = 0.5, y = roadY, more = 1) => {
 };
 const CARS = ['sedan', 'suv', 'pickup', 'sedan', 'suv', 'van'];
 const PAINT = [[0.72, 0.72, 0.7], [0.78, 0.78, 0.76], [0.7, 0.7, 0.69], [0.018, 0.018, 0.021], [0.022, 0.023, 0.026], [0.014, 0.014, 0.016], [0.12, 0.125, 0.13], [0.07, 0.075, 0.08], [0.17, 0.175, 0.18], [0.4, 0.41, 0.42], [0.46, 0.47, 0.48], [0.2, 0.012, 0.014], [0.13, 0.01, 0.012], [0.018, 0.04, 0.115], [0.03, 0.075, 0.17], [0.014, 0.034, 0.024], [0.25, 0.21, 0.155], [0.1, 0.045, 0.022]];
-const car = (p, f, y = roadY) => put('car_' + R.pick(CARS), p, y(p) + 0.03, f, 1, R.pick(PAINT));
+const car = (p, f, y = lieY) => put('car_' + R.pick(CARS), p, y(p) + 0.03, f, 1, R.pick(PAINT), 1, y);
 const carPark = (m, f, hw, hd) => {
 	// Rows of stalls across the depth with aisles between; bays 2.7 m, rows 5.4 m, aisles 7 m.
 	if (!lot(m, f, hw, hd)) return false;
@@ -507,7 +542,7 @@ const carPark = (m, f, hw, hd) => {
 	const r = right(f), S = chunkAt(m).kit.get('paint_white');
 	for (let b = hd - 6; b - 5.4 > -hd; b -= 12.4) for (let a = -hw + 2; a <= hw - 2; a += 2.7) {
 		const p = add(add(m, mul(r, a)), mul(f, b)), q = add(p, mul(f, -5.2));
-		const k = [add(p, mul(r, -0.05)), add(p, mul(r, 0.05)), add(q, mul(r, 0.05)), add(q, mul(r, -0.05))].map((w) => V3(w, roadY(w) + 0.05));
+		const k = [add(p, mul(r, -0.05)), add(p, mul(r, 0.05)), add(q, mul(r, 0.05)), add(q, mul(r, -0.05))].map((w) => V3(w, lieY(w) + 0.05));
 		S.quad(k[0], k[1], k[2], k[3], null, [0.6, 0], UPN);
 		if (a + 2.7 <= hw - 2 && R() < 0.42) car(add(add(p, mul(r, 1.35)), mul(f, -2.7)), R() < 0.8 ? mul(f, -1) : f);
 	}
@@ -671,6 +706,8 @@ for (const q of premises) {
 		const a = q.north ? [at(x0, z1 - 0.6, low), at(x1, z1 - 0.6, low), at(x1, z1 + 3, up), at(x0, z1 + 3, up)] : [at(x0, z1 - 3, up), at(x1, z1 - 3, up), at(x1, z1 + 0.6, low), at(x0, z1 + 0.6, low)];
 		c.kit.get('asphalt').quad(a[0], a[1], a[2], a[3], a.map((v) => [v[0], v[2]]), [0.6, 0], UPN);
 		solid(c, a[0], a[1], a[2]); solid(c, a[0], a[2], a[3]);
+		bank(c, a[0], a[3], [-1, 0]);
+		bank(c, a[1], a[2], [1, 0]);
 	}
 	const [x0, z0, x1, z1, h] = q.box, m = [q.origin[0] + (x0 + x1) / 2, q.origin[2] + (z0 + z1) / 2];
 	houseBox(chunkAt(m).far, m, (x1 - x0) / 2 + 0.15, (z1 - z0) / 2 + 0.15, q.origin[1], h + 0.7);
@@ -686,6 +723,8 @@ for (const q of yards) {
 	const way = [k[1], k[0], g[1], g[0]];
 	S.quad(way[0], way[1], way[2], way[3], way.map((v) => [v[0], v[2]]), [0.6, 0], UPN);
 	solid(c, way[0], way[1], way[2]); solid(c, way[0], way[2], way[3]);
+	bank(c, way[0], way[3], mul(r, -1));
+	bank(c, way[1], way[2], r);
 	// Crushed stone, level, with a low curb of earth round it.
 	const T = c.kit.get('flat'), stone = [0.19, 0.187, 0.18], a = YARD[0], b = YARD[1];
 	for (let i = -a; i < a; i += a / 4) for (let j = -b; j < b; j += b / 6) { const t = 0.94 + 0.12 * hash2(Math.round(i * 7), Math.round(j * 7), 5), n = [at(i, j + b / 6), at(i + a / 4, j + b / 6), at(i + a / 4, j), at(i, j)]; T.quad(n[0], n[1], n[2], n[3], Array(4).fill([stone[0] * t, stone[1] * t]), [stone[2] * t, 0.97], UPN); }
@@ -752,23 +791,30 @@ for (const e of net.edges) {
 		const ka = A.map((v, k) => S.vert(v, UPN, [v[0], v[2]], tone(e))), kb = B.map((v) => S.vert(v, UPN, [v[0], v[2]], tone(e)));
 		for (const k of [0, 1]) { S.tri(ka[k], kb[k], kb[k + 1]); S.tri(ka[k], kb[k + 1], ka[k + 1]); solid(c, A[k], B[k], B[k + 1]); solid(c, A[k], B[k + 1], A[k + 1]); }
 		for (const side of [1, -1]) sideStrips(e, a, b, side, c, kerbed);
+		// Where a bridge begins the slope beside the street ends at a wall.
+		const last = e.st[i + 2], over = isBridge(a.p) || isBridge(b.p);
+		if (last && over !== (isBridge(b.p) || isBridge(last.p))) for (const side of [1, -1]) {
+			const P = profile(e, b, side, kerbed), f = V3([P.f[0], P.f[2]], landY(P.f[0], P.f[2]) - 0.03), low = (v) => [v[0], v[1] - 1.7, v[2]];
+			flank(c, 'concrete', [0.5, 0], P.x, P.f, low(f), low(P.x), mul(e.path.dir(b.s), over ? -1 : 1));
+		}
 	}
 	bridgeDeck(e);
 	put_by(e.id + 1, 300);
 }
+/** One station's line from the edge of the pavement outward: foot and top of the kerb, both edges of the sidewalk, the foot of the slope. */
+function profile(e, q, side, kerbed) {
+	const o0 = side > 0 ? q.hr : q.hl, y0 = side > 0 ? q.yr : q.yl, h = kerbed ? kerbH(e, q.s, side) : 0;
+	const at = (o, y) => V3(add(q.p, mul(q.r, side * (o0 + o))), y0 + y);
+	const W = 0.15 + e.sec.verge, X = W + e.sec.walk;
+	const lift = nearRail(e, q.s, 3, 8), back = (kerbed ? KERB + 0.03 : -0.02) * lift, slope = 5.5;
+	const far = add(q.p, mul(q.r, side * (o0 + X + slope)));
+	const deck = isBridge(q.p);
+	return { g: at(0, 0), k0: at(0.01, h), k1: at(0.15, h), v: at(W, !kerbed ? back : e.sec.verge > 0 ? Math.max(h, 0.1 * lift) * 0.4 + back * 0.6 : h), x: at(X, back), out: at(X + 0.12, back), f: V3(far, deck ? y0 + back - 0.3 : Math.min(landY(far[0], far[1]) - 0.03, y0 + 3)) };
+}
 /** From the edge of the pavement outward: kerb, verge, sidewalk, and the slope to the ground. */
 function sideStrips(e, a, b, side, c, kerbed) {
 	const mid = (a.s + b.s) / 2, walk = e.sec.walk > 0 && !(e.oneWalk && side < 0 && !nearXw(e, mid)), paved = !vergeAt(e, mid);
-	const col = (q) => {
-		const o0 = side > 0 ? q.hr : q.hl, y0 = side > 0 ? q.yr : q.yl, h = kerbed ? kerbH(e, q.s, side) : 0;
-		const at = (o, y) => V3(add(q.p, mul(q.r, side * (o0 + o))), y0 + y);
-		const W = 0.15 + e.sec.verge, X = W + e.sec.walk;
-		const lift = nearRail(e, q.s, 3, 8), back = (kerbed ? KERB + 0.03 : -0.02) * lift, slope = 5.5;
-		const far = add(q.p, mul(q.r, side * (o0 + X + slope)));
-		const deck = isBridge(q.p);
-		return { g: at(0, 0), k0: at(0.01, h), k1: at(0.15, h), v: at(W, kerbed ? Math.max(h, 0.1 * lift) * 0.4 + back * 0.6 : back), x: at(X, back), f: V3(far, deck ? y0 + back - 0.3 : Math.min(landY(far[0], far[1]) - 0.03, y0 + 3)) };
-	};
-	const P = col(a), Q = col(b);
+	const P = profile(e, a, side, kerbed), Q = profile(e, b, side, kerbed);
 	const uvw = (v) => [v[0], v[2]], bed = LOOK.verge(e, landAt(e.path.at(mid)));
 	const face = (S, p0, p1, q1, q0, u2, n = UPN, hard = true) => {
 		const k = side > 0 ? [p0, q0, q1, p1] : [p1, q1, q0, p0];
@@ -780,10 +826,11 @@ function sideStrips(e, a, b, side, c, kerbed) {
 		face(c.kit.get('kerb'), P.g, P.k0, Q.k0, Q.g, [0, 0], [r[0], 0.05, r[1]]);
 		face(c.kit.get('kerb'), P.k0, P.k1, Q.k1, Q.k0, [1, 0], UPN);
 	}
-	if (e.sec.verge > 0) {
+	const town = e.district === 'downtown' || e.district === 'mill';
+	if (e.sec.verge > 0 || !kerbed) {
 		// Grass, but not under the pad at a bus stop, where it would grow through.
 		const pad = transit?.pad(e, side), t = (s) => Math.min(1, Math.max(0, (s - a.s) / (b.s - a.s || 1))), cut = pad ? [...new Set([0, t(pad[0]), t(pad[1]), 1])].sort((x, y) => x - y) : [0, 1];
-		const p0 = kerbed ? P.k1 : P.g, q0 = Q.k1, along = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
+		const p0 = kerbed ? P.k1 : P.g, q0 = kerbed ? Q.k1 : Q.g, along = (p, q, k) => p.map((v, i) => v + (q[i] - v) * k);
 		for (let i = 0; i < cut.length - 1; i++) {
 			const s = a.s + (b.s - a.s) * (cut[i] + cut[i + 1]) / 2, firm = pad && s > pad[0] && s < pad[1];
 			face(c.kit.get((paved && walk) || firm ? 'concrete' : 'grass'), along(p0, q0, cut[i]), along(P.v, Q.v, cut[i]), along(P.v, Q.v, cut[i + 1]), along(p0, q0, cut[i + 1]), (paved && walk) || firm ? [0, 0] : bed);
@@ -791,8 +838,9 @@ function sideStrips(e, a, b, side, c, kerbed) {
 	}
 	if (e.sec.walk > 0) face(c.kit.get(walk ? 'concrete' : 'grass'), P.v, P.x, Q.x, Q.v, walk ? [0, 0] : bed);
 	// Downtown the paving carries on to the building line.
-	const town = e.district === 'downtown' || e.district === 'mill';
-	if (!isBridge(a.p) && !isBridge(b.p)) face(c.kit.get(town ? 'concrete' : 'grass'), P.x, P.f, Q.f, Q.x, town ? [0.4, 0] : bed);
+	// On a bridge it closes up to the parapet.
+	if (isBridge(a.p) || isBridge(b.p)) face(c.kit.get('concrete'), P.x, P.out, Q.out, Q.x, [0.5, 0]);
+	else face(c.kit.get(town ? 'concrete' : 'grass'), P.x, P.f, Q.f, Q.x, town ? [0.4, 0] : bed);
 }
 function nearXw(e, s) { return (e.ends[0].xw && s < e.ends[0].xw[1] + 1.4) || (e.ends[1].xw && s > e.len - e.ends[1].xw[1] - 1.4); }
 function isBridge(p) { return roadY(p) - landY(p[0], p[1]) > 1.4; }
@@ -868,7 +916,7 @@ for (const n of net.nodes) {
 				let a1 = Math.atan2(b[1] - k.centre[1], b[0] - k.centre[0]);
 				while (a1 > a0) a1 -= Math.PI * 2;
 				while (a1 < a0 - Math.PI * 2) a1 += Math.PI * 2;
-				for (let j = 0; j <= 9; j++) { const g = lerp(a0, a1, j / 9), d = [Math.cos(g), Math.sin(g)], q = add(k.centre, mul(d, k.r)); line.push({ p: q, n: mul(d, -1), y: roadY(q) }); }
+				for (let j = 0; j <= 9; j++) { const g = lerp(a0, a1, j / 9), d = [Math.cos(g), Math.sin(g)], q = add(k.centre, mul(d, k.r)); line.push({ p: q, n: mul(d, -1), y: roadY(q), r: k.r }); }
 			} else {
 				const D = dist(Q.p, N.p), h = Math.max(1, Math.floor(D / 6));
 				for (let j = 1; j < h; j++) { const u = j / h, q = mix(Q.p, N.p, u); line.push({ p: q, n: norm(mix(Q.n, N.n, u)), y: roadY(q) }); }
@@ -880,6 +928,7 @@ for (const n of net.nodes) {
 		sides.push([clean, l, m]);
 	});
 	n.ring = ring.map((v) => [v[0], v[2]]);
+	n.outline = ring;
 	n.kerbs = sides.flatMap(([line]) => line.slice(1).map((v, i) => [line[i].p, v.p]));
 	// Rings shrinking to the middle, so the pavement follows the ground.
 	const S = c.kit.get('asphalt'), cy = legs.reduce((s, l) => s + (l.end === 0 ? l.e.st[0].yc : l.e.st[l.e.st.length - 1].yc), 0) / legs.length;
@@ -892,26 +941,37 @@ for (const n of net.nodes) {
 		S.tri(ids[2][j], ids[2][j2], mi); solid(c, rings[2][j], rings[2][j2], mid);
 	}
 	n.my = mid[1];
-	if (legs.some((l) => l.e.bike)) { n.fan = []; for (let j = 0; j < K; j++) { const j2 = (j + 1) % K; for (let g = 0; g < 2; g++) n.fan.push([rings[g][j], rings[g][j2], rings[g + 1][j2]], [rings[g][j], rings[g + 1][j2], rings[g + 1][j]]); n.fan.push([rings[2][j], rings[2][j2], mid]); } }
+	{ n.fan = []; for (let j = 0; j < K; j++) { const j2 = (j + 1) % K; for (let g = 0; g < 2; g++) n.fan.push([rings[g][j], rings[g][j2], rings[g + 1][j2]], [rings[g][j], rings[g + 1][j2], rings[g + 1][j]]); n.fan.push([rings[2][j], rings[2][j2], mid]); } }
 	if (legs.some((l) => l.e.cls === 'ramp') && rural) continue;
 	for (const [line, l, m] of sides) {
+		const curbed = (e) => !e.rural && e.cls !== 'ramp' && e.cls !== 'alley';
 		const kerbed = !(l.e.rural || m.e.rural) && !(l.e.cls === 'ramp' && m.e.cls === 'ramp') && l.e.cls !== 'alley' && m.e.cls !== 'alley';
+		// A sidewalk that ends here, at a corner without a curb, is closed at its end.
+		if (!kerbed) for (const [q, sd] of [[l, 1], [m, -1]]) if (curbed(q.e)) {
+			const st = q.end === 0 ? q.e.st[0] : q.e.st[q.e.st.length - 1], p = profile(q.e, st, q.end === 0 ? sd : -sd, true), top = [p.k0, p.k1, p.v, p.x], S = c.kit.get('concrete');
+			const low = top.map((v) => [v[0] - q.d[0] * 0.08, p.g[1] - 0.05, v[2] - q.d[1] * 0.08]);
+			for (let k = 0; k < 3; k++) {
+				const f = [top[k], top[k + 1], low[k + 1], low[k]], u = sub([f[1][0], f[1][2]], [f[0][0], f[0][2]]);
+				if (Math.hypot(...u) < 0.02) continue;
+				const w = cross(u, q.d) < 0 ? f : [f[1], f[0], f[3], f[2]];
+				S.quad(w[0], w[1], w[2], w[3], w.map((v) => [v[0] + v[2], v[1]]), [0, 0], [-q.d[0], 0.05, -q.d[1]]); solid(c, w[0], w[1], w[2]); solid(c, w[0], w[2], w[3]);
+			}
+		}
 		const Wl = l.e.sec.verge + l.e.sec.walk, Wm = m.e.sec.verge + m.e.sec.walk, walks = l.e.sec.walk > 0 && m.e.sec.walk > 0;
 		const town = n.district === 'downtown' || n.district === 'mill', bed = LOOK.verge(l.e, landAt(n.p));
 		const cols = line.map((v, j) => {
-			const u = j / (line.length - 1), W = 0.15 + lerp(Wl, Wm, u), at = (o, y) => V3(add(v.p, mul(v.n, o)), v.y + y), h = kerbed ? KERB : 0;
-			const far = add(v.p, mul(v.n, W + 5.5));
-			const inner = 0.15 + lerp(l.e.sec.verge, m.e.sec.verge, u);
-			return { g: at(0, 0), k0: at(0.01, h), k1: at(0.15, h), v: at(inner, h + 0.012), x: at(W, kerbed ? KERB + 0.03 : -0.02), f: V3(far, Math.min(landY(far[0], far[1]) - 0.03, v.y + 3)), n: v.n, tight: false };
+			// On a tight corner the lines behind the kerb would cross: they end at the corner's middle.
+			const u = j / (line.length - 1), most = v.r ? v.r - 0.02 : 99, W = Math.min(0.15 + lerp(Wl, Wm, u), most), at = (o, y) => V3(add(v.p, mul(v.n, o)), v.y + y), h = kerbed ? KERB : 0;
+			const out = Math.min(W + 5.5, most), far = add(v.p, mul(v.n, out)), back = kerbed ? KERB + 0.03 : -0.02;
+			const inner = Math.min(0.15 + lerp(l.e.sec.verge, m.e.sec.verge, u), W);
+			return { g: at(0, 0), k0: at(0.01, h), k1: at(0.15, h), v: at(inner, h + 0.012), x: at(W, back), f: V3(far, lerp(v.y + back, Math.min(landY(far[0], far[1]) - 0.03, v.y + 3), (out - W) / 5.5)), n: v.n };
 		});
-		// On a tight corner the lines behind the kerb would cross: hold them at the corner's middle.
 		for (let j = 0; j < cols.length - 1; j++) {
 			const a = cols[j], b = cols[j + 1];
 			const q = (S2, p0, p1, q1, q0, nn, uu, hard = true) => { S2.quad(p0, p1, q1, q0, [p0, p1, q1, q0].map((v) => [v[0], v[2]]), uu, nn); if (hard) { solid(c, p0, p1, q1); solid(c, p0, q1, q0); } };
 			if (kerbed) { q(c.kit.get('kerb'), a.g, a.k0, b.k0, b.g, [-a.n[0], 0.05, -a.n[1]], [0, 0]); q(c.kit.get('kerb'), a.k0, a.k1, b.k1, b.k0, UPN, [1, 0]); }
 			q(c.kit.get(walks ? 'concrete' : 'grass'), kerbed ? a.k1 : a.g, a.x, b.x, kerbed ? b.k1 : b.g, UPN, walks ? [0, 0] : bed);
-			const turn = dot(sub([b.f[0], b.f[2]], [a.f[0], a.f[2]]), sub([b.g[0], b.g[2]], [a.g[0], a.g[2]]));
-			if (turn > 0) q(c.kit.get(town ? 'concrete' : 'grass'), a.x, a.f, b.f, b.x, UPN, town ? [0.4, 0] : bed);
+			if (dist([a.x[0], a.x[2]], [a.f[0], a.f[2]]) + dist([b.x[0], b.x[2]], [b.f[0], b.f[2]]) > 0.05) q(c.kit.get(town ? 'concrete' : 'grass'), a.x, a.f, b.f, b.x, UPN, town ? [0.4, 0] : bed);
 		}
 	}
 	put_by(n.id + 1, 500);
@@ -1262,6 +1322,13 @@ if (MAP.freeway) for (let z = fwy.a; z < fwy.b; z += 10) {
 	for (const m of [1, -1]) {
 		const A = (a, b) => m > 0 ? [a, b] : [-b, -a];
 		quad('asphalt', ...A(2.5, FWY_HALF), [0.35, 0], 0, true);
+		{
+			// The bank beside it begins lower than the pavement.
+			const [a, b] = A(FWY_HALF, FWY_HALF + 1.2), foot = (zz, o) => { const v = row(zz, o, -0.36), low = landY(v[0], v[2]) - 0.05; return Math.abs(o) < FWY_HALF + 0.1 ? row(zz, o) : low < v[1] && low > v[1] - 3.5 ? [v[0], low, v[2]] : v; };
+			const k = [foot(z, a), foot(z, b), foot(z + 10, b), foot(z + 10, a)];
+			c.kit.get('grass').quad(k[0], k[1], k[2], k[3], k.map((v) => [v[0], v[2]]), LOOK.verge({ name: 'freeway' }, landAt(fwy.mid(z, 5))), UPN);
+			solid(c, k[0], k[1], k[2]); solid(c, k[0], k[2], k[3]);
+		}
 		quad('paint_yellow', ...A(4.3, 4.45), [0.3, 0], 0.012);
 		quad('paint_white', ...A(4.4 + 11.1, 4.55 + 11.1), [0.3, 0], 0.012);
 		if ((z / 10) % 1 === 0) { const L = (q, w) => { const k = [row(z, q, 0.012), row(z, q + 0.12, 0.012), row(z + 3, q + 0.12, 0.012), row(z + 3, q, 0.012)]; c.kit.get('paint_white').quad(k[0], k[1], k[2], k[3], null, [0.3, 0], UPN); void w; }; for (const q of [4.4 + 3.7, 4.4 + 7.4]) L(m * q); }
@@ -1454,9 +1521,9 @@ const laneY = (L) => { const e = net.edges[L.edge]; return (p) => { const s = cl
 const ahead = (x) => x.signs.map((q) => ({ k: q.code, p: [r2(q.p[0]), r2(q.y), r2(q.p[1])], h: mul(q.f, -1).map(r3), up: q.up, to: q.to || 0 }));
 const world = {
 	water, seed, half: HALF, chunk: CHUNK, far: farIndex, prefabs: pf,
-	nodes: net.nodes.map((n) => ({ p: [r2(n.p[0]), r2(roadY(n.p)), r2(n.p[1])], ctl: n.ctl, sig: n.sig ?? -1, d: n.district, legs: n.legs.map((l) => ({ e: l.e.id, end: l.end, stops: !!l.stops, d: l.d.map(r3), cut: r2(l.cut) })) })),
+	nodes: net.nodes.map((n) => ({ p: [r2(n.p[0]), r2(roadY(n.p)), r2(n.p[1])], ctl: n.ctl, sig: n.sig ?? -1, d: n.district, legs: n.legs.map((l) => ({ e: l.e.id, end: l.end, stops: !!l.stops, d: l.d.map(r3), cut: r2(l.cut) })), ...(n.outline ? { road: [[n.p[0], n.my, n.p[1]], ...n.outline].flat().map(r2) } : {}) })),
 	edges: net.edges.map((e) => ({ a: e.a, b: e.b, cls: e.cls, name: e.name, mph: e.sec.mph, vol: Math.round(e.vol), len: r2(e.len), d: e.district, n: e.sec.n, bike: bikes.tracks(bikeCtx, e), drives: (e.drives || []).filter((d) => !d.ramp).flatMap((d) => [d.side, r2(d.s), r2(d.hw)]), ...(e.sec.median ? { median: r2(e.sec.c * 2), w: e.sec.w } : {}), pts: e.path.trace(30, 0.05).flatMap((p) => p.map(r2)) })),
-	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]), m = x.pts.length - 1, my = net.nodes[x.node].my ?? end; return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: x.pts.flatMap((p, i) => { const t = i / m; return [r2(p[0]), r2(lerp(lerp(end, y1, t), Math.max(my, end, y1), 4 * t * (1 - t) * 0.5)), r2(p[1])]; }) }; }) }; }),
+	lanes: net.lanes.map((L) => { const y = laneY(L), end = y(L.pts[L.pts.length - 1]); return { e: L.edge, dir: L.dir, k: L.k, b: L.base, mv: L.mv, to: L.to, split: r2(Math.max(0, L.split)), turn: L.turnLane, p: flat(L.pts, y), next: L.next.map((x) => { const q = net.lanes[x.to[0]], y1 = laneY(q)(q.pts[0]); return { mv: x.mv, leg: x.leg, out: x.out, to: x.to, p: wayOver(net.nodes[x.node], x.pts, [net.edges[L.edge], net.edges[q.edge]], (t) => lerp(end, y1, t)).flatMap((p) => p.map(r2)) }; }) }; }),
 	signals,
 	premises: premises.map((p) => ({ id: p.id, plan: p.plan, name: p.name, trade: p.trade, address: p.address, origin: p.origin.map(r2), size: p.size, e: p.e.id, s: r2(p.drives[0]?.[0] ?? 0), side: p.side })),
 	...(dumpsters.length ? { dumpsters: dumpsters.map((q) => ({ ...q, p: q.p.map(r2), t: q.t.map(r3), s: r2(q.s) })) } : {}),

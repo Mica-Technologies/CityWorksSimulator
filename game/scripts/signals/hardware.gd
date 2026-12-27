@@ -355,7 +355,7 @@ static func ped_head(kit: Dictionary, lenses: SurfaceTool, at: Transform3D, body
 static func pole(kit: Dictionary, key: String, h: float, r0: float, r1: float, plate := true) -> void:
 	tube(kit, key, [Vector3(0, 0.05, 0), Vector3(0, h * 0.5, 0), Vector3(0, h, 0), Vector3(0, h + 0.04, 0)], [r0, (r0 + r1) / 2.0, r1, r1 * 0.6], 18)
 	if plate:
-		tube(kit, "concrete", [Vector3(0, -0.5, 0), Vector3(0, 0.035, 0)], [0.47, 0.47], 20)
+		tube(kit, "concrete", [Vector3(0, -0.8, 0), Vector3(0, 0.035, 0)], [0.47, 0.47], 20)
 		box(kit, key, Transform3D(Basis.IDENTITY, Vector3(0, 0.075, 0)), Vector3(r0 + 0.12, 0.022, r0 + 0.12))
 		for s: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			var p := Vector3(s.x * (r0 + 0.07), 0.0, s.y * (r0 + 0.07))

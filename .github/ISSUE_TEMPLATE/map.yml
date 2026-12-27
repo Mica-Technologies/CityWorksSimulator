@@ -1,0 +1,109 @@
+name: Map or scenery problem
+description: Something in the city looks or sits wrong - floating, sunk, see-through, facing the wrong way, in the way.
+title: "Map: "
+labels: ["bug", "map"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For these, where it is and a picture are nearly everything. The line beside the small map says where you are; in older versions, the tablet's map does.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown at the bottom right of the title screen and on the loading screen. Please copy all of it.
+      placeholder: 0.1.0-pre.202612271941.g4113b795
+    validations:
+      required: true
+  - type: dropdown
+    id: release
+    attributes:
+      label: Which kind of build
+      options:
+        - Pre-release
+        - Release
+        - Built from source
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Computer
+      options:
+        - Windows, x64
+        - Windows, ARM
+        - Linux, x64
+        - Linux, ARM
+        - Mac, Apple silicon
+        - Something else (say which below)
+    validations:
+      required: true
+  - type: dropdown
+    id: map
+    attributes:
+      label: Map
+      options:
+        - Merrimack
+        - Mesa Quieta
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Where
+      description: The street corner or address the game shows, as exactly as you can.
+      placeholder: Mast Road at North Putnam Road, the north-east corner
+    validations:
+      required: true
+  - type: dropdown
+    id: what
+    attributes:
+      label: What is wrong
+      multiple: true
+      options:
+        - Something floats or is sunk into the ground
+        - A gap or hole you can see through
+        - You, a vehicle or traffic got stuck or fell through
+        - You can walk or drive through something solid
+        - A sign, signal or marking is wrong or faces the wrong way
+        - A building, tree or pole is in the road or on the walk
+        - Flickering or the wrong colour
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What you saw
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: Drag them in. One from where you stood and one close up is ideal.
+    validations:
+      required: true
+  - type: dropdown
+    id: preset
+    attributes:
+      label: Graphics preset
+      options:
+        - Low
+        - Medium
+        - High
+        - Changed by hand
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: hardware
+    attributes:
+      label: Processor, graphics card and memory
+      placeholder: Ryzen 5 5600, RTX 3060 12 GB, 16 GB
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Time of day and weather in the game, on foot or in which vehicle.

@@ -250,6 +250,9 @@
 			"regions.bin.on[][][][][]: list",
 			"regions.bin.on[][][][][][]: list",
 			"regions.bin.on[][][][][][][]: number",
+			"regions.bin.roads: list",
+			"regions.bin.roads[]: list",
+			"regions.bin.roads[][]: number",
 			"regions.bin: table",
 			"world.json.chunk: number",
 			"world.json.edges: list",
@@ -1109,6 +1112,9 @@
 			"regions.bin.on[][][][][]: list",
 			"regions.bin.on[][][][][][]: list",
 			"regions.bin.on[][][][][][][]: number",
+			"regions.bin.roads: list",
+			"regions.bin.roads[]: list",
+			"regions.bin.roads[][]: number",
 			"regions.bin: table",
 			"transit.json.agency: string",
 			"transit.json.format: number",
@@ -2361,5 +2367,5 @@
 			"world.json: table"
 		]
 	},
-	"why": "a map without parking.json has no parking officers and no curb signs, and everything else in it works: the small town built without them passes the maps test; a map without the newer houses and trees of the Southwest has none of them standing either: the game draws only the models that a map's own list has, and asks for none of these by name"
+	"why": "a map without parking.json has no parking officers and no curb signs, and everything else in it works: the small town built without them passes the maps test; a map without the newer houses and trees of the Southwest has none of them standing either: the game draws only the models that a map's own list has, and asks for none of these by name; where the pavement of a junction is not written down, riders take their height from the nearest lane, as before"
 }

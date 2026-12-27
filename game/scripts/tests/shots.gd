@@ -1,6 +1,7 @@
 extends Node
 ## Takes pictures for checking the look of things: --shot=<file.json>, a list of
 ## {name, at: [x, up, z] (up above the ground), look: [x, up, z], hour, weather, fov}.
+## "through": "car" or "bike" has one on its way through the junction it looks at.
 ## With --tally=1 it takes none, needs no screen, and says what the triangles of each view belong to. A view with more
 ## than --most=<thousands> of them fails.
 
@@ -76,6 +77,11 @@ func _ready() -> void:
 			for i in 30:
 				await get_tree().process_frame
 			at = pl.at(s.at[0], s.at[1], s.at[2])
+			if GameState.args.has("tally"):
+				await _all_in(pl, t + wait)
+				if not pl.fire.peopled():
+					print("FAIL %s: not everybody was there" % s.name)
+					over += 1
 		await get_tree().physics_frame
 		await get_tree().physics_frame
 		for i in 40:
@@ -144,12 +150,19 @@ func _ready() -> void:
 					main.signals.step()
 			print("walkers ", pd.list.size())
 			folk.append(pd)
+		if s.has("through"):
+			_through(to, s.through == "bike", int(s.get("way", 0)))
 		var gpu := 0.0
 		for i in 60:
 			await get_tree().process_frame
 			if i > 40 and main.world.grass.settled():
 				gpu = maxf(gpu, 0.0) + RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()) / 19.0
 		if GameState.args.has("tally"):
+			# What has come since the city was there gets its simpler versions too, or it would count in full.
+			while Plain.busy() and Time.get_ticks_msec() - t < wait:
+				await get_tree().process_frame
+			for i in 3:
+				await get_tree().process_frame
 			var n := _tally(s.name, cam)
 			if n > int(GameState.args.get("most", 1000000000)):
 				print("FAIL %s: %d thousand triangles, and %s are the most there may be" % [s.name, n, GameState.args.most])
@@ -160,6 +173,71 @@ func _ready() -> void:
 		im.save_jpg("res://../.tmp/a/%s.jpg" % s.name, 0.9)
 		print("shot ", s.name, "  load ", Time.get_ticks_msec() - t, " ms  draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "  tris ", int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0), "k  gpu ", snappedf(gpu, 0.1), " ms  video ", int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), " MB")
 	get_tree().quit(1 if over else 0)
+
+
+## Puts a car or a rider a little way into the junction nearest a place, on the `n`th of the ways through it.
+func _through(at: Vector3, bike: bool, n: int) -> void:
+	var tr: Traffic = main.traffic
+	var node := 0
+	for i in tr.net.nodes.size():
+		var p: Array = tr.net.nodes[i].p
+		var q: Array = tr.net.nodes[node].p
+		if Vector2(p[0] - at.x, p[2] - at.z).length() < Vector2(q[0] - at.x, q[2] - at.z).length():
+			node = i
+	var ways := []
+	if bike:
+		for l: Dictionary in tr.net.nodes[node].legs:
+			var t := tr.riders.track(int(l.e) * 2 + 1 - int(l.end))
+			for w: Dictionary in (tr.riders._ways(t) if t else []):
+				ways.append([t, w])
+	else:
+		for id: int in tr._into[node]:
+			for w: Dictionary in tr.lane(id).next:
+				ways.append([id, w])
+	if ways.is_empty():
+		print("nothing goes through there")
+		return
+	for c: Traffic.Car in tr.cars.duplicate():
+		if c.pos.distance_to(at) < 45.0:
+			tr._remove(tr.cars.find(c))
+	var way: Array = ways[n % ways.size()]
+	var w: Dictionary = way[1]
+	if bike:
+		tr.riders.list.clear()
+		var r := tr.riders.add(way[0], way[0].length - 1.0)
+		r.link = w
+		r.s = w.length * 0.35
+		r.v = 3.0
+		tr.riders._place(r)
+		r.old_pos = r.pos
+		r.old_dir = r.dir
+	else:
+		var c := tr.add_car(way[0], tr.lane(way[0]).length - 1.0)
+		tr.lane(way[0]).cars.erase(c)
+		c.link = w
+		c.s = w.length * 0.35
+		c.v = 4.0
+		w.cars.append(c)
+		tr._on_node.get_or_add(w.node, []).append(c)
+		tr._place(c)
+		c.old_pos = c.pos
+		c.old_dir = c.dir
+	print("through: ", "bike" if bike else "car", " ", w.mv)
+
+
+## The same people in a building each time, and all of them in their places before anything is counted.
+func _all_in(pl: Premises.Place, until: int) -> void:
+	var f := pl.fire
+	if f.crowd == null or not f.crowd.has_people():
+		return
+	while not f.crowd.started and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	f.crowd.rng.seed = 7
+	f.crowd.start(f.crowd.clock)
+	for i in 3:
+		await get_tree().process_frame
+	while not f.peopled() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
 
 
 ## What is in front of the camera and near enough to be drawn, with its shadows, the most first. Of a square's many

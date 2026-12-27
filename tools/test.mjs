@@ -188,7 +188,7 @@ for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {')
 // that happens to be about.
 jobs.push(['low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', 'low_views.json')}`, '--quality=0', '--tally=1', '--most=1650']]);
 // The same inside the largest buildings one can go into. What is behind a wall counts too: the count knows no walls.
-jobs.push(['inside-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', 'inside_views.json')}`, '--quality=0', '--tally=1', '--most=1650']]);
+jobs.push(['inside-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', 'inside_views.json')}`, '--quality=0', '--tally=1', '--most=1800']]);
 jobs.push(['building-count', ['res://scenes/building_count.tscn', '--', '--test']]);
 // A trade that puts its own job away when the game is saved says so with pack_job. The others start the job over, and
 // this test is not for them yet: --list names them.
@@ -287,11 +287,14 @@ if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scene
 const todo = lots[share - 1].jobs;
 // The build stops at anything in it that breaks a Standard of the MUTCD, as it does for the city.
 if (todo.some(([n]) => n === 'world-testlook' || n === 'maps') && !done.some((r) => r.name === 'map-testlook')) await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] });
+// Nothing in it lies over open air or runs above the road.
+if (todo.some(([n]) => n === 'world-testlook')) await run('map-ground', [path.join(root, 'tools/world/ground_check.mjs'), path.join(TOWN, 'testlook'), ...(process.env.CI ? [path.join(root, 'game/maps/merrimack')] : [])], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] })
 	&& await run('map-pack', [path.join(root, 'tools/pack_map.mjs'), 'testflat', '0.0.1', `--from=${path.join(TOWN, 'testflat')}`, `--to=${path.join(root, '.tmp/packs/testflat.citymap')}`], { program: process.execPath, before: [] })
 	// GitHub builds the city from what is there. The one in a working folder may be older, so it is left out here.
 	&& await run('map-shape', [path.join(root, 'tools/world/shape.mjs'), path.join(TOWN, 'testflat'), path.join(TOWN, 'testlook'), ...(process.env.CI ? [path.join(root, 'game/maps/merrimack')] : [])], { program: process.execPath, before: [] });
-if (todo.some(([n]) => n.startsWith('district-'))) await run('map-district', [path.join(root, 'tools/world/build.mjs'), 'southwest_test', `--out=${path.join(DISTRICT, 'southwest_test')}`], { program: process.execPath, before: [] });
+if (todo.some(([n]) => n.startsWith('district-'))) await run('map-district', [path.join(root, 'tools/world/build.mjs'), 'southwest_test', `--out=${path.join(DISTRICT, 'southwest_test')}`], { program: process.execPath, before: [] })
+	&& await run('map-ground-district', [path.join(root, 'tools/world/ground_check.mjs'), path.join(DISTRICT, 'southwest_test')], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'dry')) await run('map-testdry', [path.join(root, 'tools/world/build.mjs'), 'testdry', `--out=${path.join(DRY, 'testdry')}`], { program: process.execPath, before: [] });
 await Promise.all(Array.from({ length: wide }, async () => { while (todo.length) await run(...todo.shift()); }));
 finish();

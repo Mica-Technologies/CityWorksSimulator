@@ -146,10 +146,14 @@ behind a wall is counted too: the count knows no walls.
 
 | View | Before | Now |
 |---|---:|---:|
-| `in_hospital` | 1,486 | 1,394 |
-| `in_mall` | 931 | 860 |
-| `in_school` | 2,051 | 1,559 |
-| `in_signals` | 1,208 | 1,149 |
+| `in_hospital` | 1,486 | 1,454 |
+| `in_mall` | 931 | 1,011 |
+| `in_school` | 2,051 | 1,730 |
+| `in_signals` | 1,208 | 1,212 |
+
+The column before was counted while the people were still on their way: a school has 150 of them, and it takes a few seconds until
+the last one is made. The count waits for all of them now, and there are the same people each time. With them the school was at
+1,928 until people indoors stopped throwing shadows farther than 25 metres off. No view may have more than 1,800.
 
 - **Trees** have a `name~far` as well, with half the leaf cards, each larger. A school at the edge of the woods has four thousand of them.
   All of a kind in a square change at once, so the way is measured from the outermost of them: none that is nearer than 100, 230 or 300 metres

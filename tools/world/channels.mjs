@@ -212,7 +212,7 @@ export function planWaters(defs, { grid, sample, HR, net, reach, log }) {
 				const cuts = [...new Set([...Array.from({ length: Math.round((w.L.b - w.L.a) / 10) + 1 }, (_, k) => w.L.a + k * 10), ...[...shut, ...under].flat()])].filter((s) => s >= w.L.a && s <= w.L.b).sort((a, b) => a - b).filter((s, i, l) => i === 0 || s - l[i - 1] > 0.02);
 				const mat = w.kind === 'channel' ? 'concrete' : 'grass', wear = [0.75, 0];
 				for (let i = 0; i < cuts.length - 1; i++) {
-					const a = cuts[i], b = cuts[i + 1], m = (a + b) / 2, inside = (l) => l.some(([u, v]) => m > u && m < v);
+					const a = cuts[i], b = cuts[i + 1], m = (a + b) / 2, inside = (l, x = m) => l.some(([u, v]) => x > u && x < v);
 					if (inside(shut)) continue;
 					const A = w.bedY(a), B = w.bedY(b), H = w.half, T = w.top, rim = (s, o) => sample(HR, ...w.L.across(s, o));
 					face(mat, [at(a, -H, A), at(b, -H, B), at(b, H, B), at(a, H, A)], wear, UPN);
@@ -226,6 +226,12 @@ export function planWaters(defs, { grid, sample, HR, net, reach, log }) {
 						const L = T + w.lane, F = L + w.apron, la = rim(a, m2 * L), lb = rim(b, m2 * L), far = (s) => { const p = w.L.across(s, m2 * F); return landY(p[0], p[1]) - 0.04; };
 						f([at(a, m2 * T, ra), at(b, m2 * T, rb), at(b, m2 * L, lb), at(a, m2 * L, la)], w.kind === 'channel' ? 'asphalt' : 'grass', UPN, [w.kind === 'channel' ? 0.95 : 0, 0]);
 						f([at(a, m2 * L, la), at(b, m2 * L, lb), at(b, m2 * F, far(b)), at(a, m2 * F, far(a))], 'grass', UPN, [0, 0]);
+						// The bank ends at a wall where a street goes over.
+						for (const [s2, d, next] of [[a, -1, cuts[i - 1]], [b, 1, cuts[i + 2]]]) {
+							if (next !== undefined && !inside(under.concat(shut), (s2 + next) / 2)) continue;
+							const top = [at(s2, m2 * T, rim(s2, m2 * T)), at(s2, m2 * L, rim(s2, m2 * L)), at(s2, m2 * F, far(s2))], n = mul(w.L.way(s2), d);
+							for (let k = 0; k < 2; k++) { const q = [top[k], top[k + 1], ...[top[k + 1], top[k]].map((v) => [v[0], v[1] - 1.7, v[2]])]; face('concrete', d * m2 > 0 ? [q[1], q[0], q[3], q[2]] : q, [0.8, 0], [n[0], 0, n[1]]); }
+						}
 					}
 				}
 			}
