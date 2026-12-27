@@ -89,6 +89,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- **Snow and ice:** the snow over a buried hydrant lies on the ground. It hung in the air, and at some hydrants it was too high
+  to dig
 - **Fire alarms:** with two of you in the trade, the second one had no calls, and a dispatcher you play with couldn't send you
   one. Now you share one list, and the calls from dispatch arrive
 - **Playing together:** when no player took a tow call, the city's own tow truck could be called off on its way, again and
