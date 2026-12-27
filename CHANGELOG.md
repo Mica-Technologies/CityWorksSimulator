@@ -46,6 +46,8 @@ What has landed since the second pre-release.
 
 ### Fixed
 
+- About 400 mailboxes and a signal post in the middle of Lowell Street stood on the pavement. They're beside the street now
+- Drivers no longer go on at a yellow light when they would reach the line after it turns red
 - **Recovery operator:** no call gets stuck any more because the truck is parked in the wrong place, you're out of absorbent
   or gas, you brought the wrecker for two cars, or you set the car down at the gate. The guide tells you how to move the
   truck
