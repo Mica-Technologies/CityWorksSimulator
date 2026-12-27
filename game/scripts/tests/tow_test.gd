@@ -459,6 +459,8 @@ func _city(which: String) -> void:
 		await _service(game)
 	if which in ["all", "called"]:
 		await _called(game)
+	if which == "ticketed":
+		await _ticketed(game)
 	if which in ["all", "parked"]:
 		await _parked(game)
 	if which in ["all", "hand"]:
@@ -938,6 +940,11 @@ func _step(game: Game, st: Dictionary) -> void:
 		await c.to_yard()
 	elif id == "flatbed":
 		c.swap()
+	elif id == "beside":
+		var way := c.parking()
+		way[0].y = game.main.world.ground(way[0], way[0].y - 1.0, way[0].y + 2.0)
+		c.truck.put(way[0], way[1])
+		await steps(30)
 	elif id in ["ahead", "line_up", "crooked"]:
 		# What somebody at the wheel makes of it: past the car, its tail toward the nose.
 		var q: Casualty = st.at
@@ -1103,6 +1110,7 @@ func _called(game: Game) -> void:
 		check(Wire.sane("tow", m), "%s is a message there is" % [m[0]])
 	for m: Array in [["call", 7], ["call", 7, {}], ["say", 7, "maybe"], ["call", "7", told], ["call", 7, told.merged({"kind": "tank"}, true)], ["call", 7, told.merged({"way": Vector3(0, 0, NAN)}, true)]]:
 		check(not Wire.sane("tow", m), "%s is not" % [m])
+	_many(game, told)
 	for way: Vector3 in [f, -f]:
 		var name_ := "with the traffic" if way == f else "against the traffic"
 		c.open.clear()
@@ -1130,6 +1138,172 @@ func _called(game: Game) -> void:
 		check(j.info.get("told", "") == "hooked", "%s: whoever called takes theirs away" % name_)
 		await _by_steps(game, "blocking")
 		check(not c.lot.is_empty() and c.lot[0].plate == "KT 4471" and c.lot[0].why == "Blocking the street sweeper", "%s: and it is in the lot, with the reason" % name_)
+
+
+## A car with a ticket on it, sent for by another player who is a parking officer. It stands between that officer's cars,
+## which nobody asks to move: they have their own plates and tickets, and are where they are for everybody.
+func _ticketed(game: Game) -> void:
+	var c := game.tow
+	var s := game.tow_service
+	var street := game.enforcement.street
+	var dice := RandomNumberGenerator.new()
+	for kind: String in (["double", "hydrant", "bus", "clean"] if not GameState.args.has("kind") else [str(GameState.args.kind)]):
+		dice.seed = int(GameState.args.get("seed", "5"))
+		var deal := CurbDeal.make(game.main.world, dice)
+		var t := 10.0 * 60.0
+		var blocks: Array = deal.places(kind, t)
+		check(not blocks.is_empty(), "ticketed, %s: there is a block for it" % kind)
+		if blocks.is_empty():
+			continue
+		# One with somebody close ahead of the car.
+		var of := {}
+		var room := 0.0
+		for i in 60:
+			deal = CurbDeal.make(game.main.world, dice)
+			var k: Vector2i = blocks[dice.randi() % blocks.size()]
+			of = deal.deal(kind, k, t)
+			if of.is_empty():
+				of = deal.cars[deal.cars.size() / 2]
+			var ahead := deal.cars.filter(func(q: Dictionary) -> bool: return not is_same(q, of) and (q.s - of.s) * (1.0 if k.y == 0 else -1.0) > 0.0).map(func(q: Dictionary) -> float: return absf(q.s - of.s))
+			room = ahead.min() if not ahead.is_empty() else 99.0
+			if room < 9.0:
+				break
+		var e: Dictionary = game.main.world.net.edges[deal.key.x]
+		var at := CurbRules.stands(e, of)
+		var rows := func(without: String) -> Array:
+			var l := []
+			for q: Dictionary in deal.cars:
+				if q.id != without:
+					var w := CurbRules.stands(e, q)
+					l.append([q.id, q.kind, int(q.paint), w.origin, w.basis.get_euler().y, CurbStreet.TICKET if is_same(q, of) else 0, q.plate])
+			return l
+		var beat := {"curbs": [deal.key], "cars": rows.call(""), "bags": []}
+		check(CurbStreet.fits(beat, game.main.world), "ticketed, %s: a block that can be shown" % kind)
+		street.put("9", beat)
+		var gone := [0]
+		var told: Array = []
+		s.said = func(_to: int, _nr_: int, state: String) -> void:
+			told.append(state)
+			if state == "hooked":
+				gone[0] += 1
+				# The officer hears of it, and we hear of that, a little later.
+				await get_tree().create_timer(0.4).timeout
+				street.put("9", {"curbs": [deal.key], "cars": rows.call(of.id), "bags": []})
+		c.open.clear()
+		c.called({"at": at.origin, "way": -at.basis.z, "kind": of.kind, "paint": Vehicles.PAINT[int(of.paint)], "plate": of.plate, "why": "Blocking the street sweeper"}, [9, 7])
+		check(c.open.size() == 1, "ticketed, %s: it is on the list" % kind)
+		if c.open.is_empty():
+			street.drop("9")
+			continue
+		var j: Dictionary = c.open[0]
+		c.take(j)
+		c.helper.turn(true)
+		await c.go_to(j)
+		await steps(60)
+		check(c.ready_() and c.cases.size() == 1, "ticketed, %s: it is set up, %.1f m to the next car ahead" % [kind, room])
+		if not c.ready_():
+			c.give_up()
+			street.drop("9")
+			continue
+		var car_ := c.cases[0].car
+		check(car_.global_position.distance_to(at.origin) < 0.5 and car_.global_basis.y.y > 0.98, "ticketed, %s: it stands where it stood, %.2f m off, tilt %.2f" % [kind, car_.global_position.distance_to(at.origin), car_.global_basis.y.y])
+		check(gone[0] == 1 and not street.bodies.keys().any(func(q: Array) -> bool: return q[1] == of.id), "ticketed, %s: the officer's own is gone, once" % kind)
+		check(_curbed(c).is_empty(), "ticketed, %s: the truck stands in no other car: %s" % [kind, _curbed(c)])
+		await _by_steps(game, "blocking")
+		check(told[-1] == "done" and gone[0] == 1, "ticketed, %s: the officer hears how it went: %s" % [kind, told])
+		check(street.beats["9"].cars.size() == deal.cars.size() - 1, "ticketed, %s: the others are still there" % kind)
+		street.drop("9")
+		if kind != "clean":
+			continue
+		# The city's own officer makes room: they are only there to be seen.
+		s.said = func(_to: int, _nr_: int, _state: String) -> void: pass
+		var plan := [[20.0, 1.5, 0.0, ""], [float(e.len) - 20.0, 1.5, 0.0, ""]]
+		street.put(CurbWarden.KEY, {"curbs": [deal.key], "cars": rows.call(of.id), "bags": [], "man": {"from": game.signals.clock, "who": 5, "plan": plan}})
+		c.called({"at": at.origin, "way": -at.basis.z, "kind": of.kind, "paint": Vehicles.PAINT[int(of.paint)], "plate": of.plate, "why": ""}, [9, 8])
+		j = c.open[0]
+		c.take(j)
+		await c.go_to(j)
+		await steps(60)
+		check(c.ready_() and street.beats.is_empty() and not game.enforcement.warden.set_out(deal.key), "the city's officer has left the block, and keeps off it: set up %s, blocks %s" % [c.ready_(), street.beats.keys()])
+		check(c.ready_() and not c.boxed_in(c.cases[0]) and c.truck.global_basis.y.y > 0.97, "and the truck stands in line with the car as ever: %s" % [[c._officers_in(c.cases[0].car.global_transform, 0.0, 20.0, 2.1).size(), c.truck.global_basis.y.y] if c.ready_() else "no scene"])
+		c.give_up()
+	s.said = Callable()
+
+
+## The cars of an officer's block that the truck stands in.
+func _curbed(c: TowTrade) -> Array:
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.2, 0.8, 8.6)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = 1
+	q.exclude = [c.truck.get_rid()]
+	q.transform = c.truck.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 1.3, 0.6))
+	return c.game.get_world_3d().direct_space_state.intersect_shape(q, 8).filter(func(h: Dictionary) -> bool: return h.collider.has_meta("row")).map(func(h: Dictionary) -> String: return h.collider.get_meta("row")[0])
+
+
+## The city's truck in the streets that another player runs: what it says when it cannot come, and what whoever asked makes
+## of that. Nobody waits for ever, and nobody is told that a car is gone that nobody has fetched.
+func _many(game: Game, told: Dictionary) -> void:
+	var s := game.tow_service
+	s.set_process(false)
+	s._runs.clear()
+	s.calls.clear()
+	check(Wire.sane("tow", ["say", 7, "wait"]), "held up is a message there is")
+	var heard: Array = []
+	s.said = func(to: int, nr: int, state: String) -> void: heard.append([to, nr, state])
+	for i in 13:
+		s.heard(9, ["truck", 100 + i, told])
+	check(s._runs.size() == 12 and heard == [[9, 112, "wait"]], "the thirteenth car at a time is told to wait: %d, %s" % [s._runs.size(), heard])
+	s.heard(9, ["off", 100])
+	s.heard(9, ["truck", 112, told])
+	check(s._runs.has("9 car 112") and heard.size() == 1, "and has its place as soon as one is off the list")
+	# Somebody else begins to run these streets in the middle of it.
+	heard.clear()
+	game.main.traffic.led = true
+	s._process(0.1)
+	game.main.traffic.led = false
+	check(s._runs.is_empty() and heard.size() == 12 and heard.all(func(q: Array) -> bool: return q[2] == "wait"), "when somebody else runs the streets, all that wait hear of it: %d left, %s" % [s._runs.size(), heard])
+	s.said = Callable()
+	# The other side of it, with a truck that somebody else has sent.
+	var gone := [0]
+	var c := {"nr": 5, "at": told.at, "way": told.way, "kind": "sedan", "paint": Color.WHITE, "plate": "KT 4471", "why": "", "gone": func() -> void: gone[0] += 1, "state": "called", "to": 9, "t": 90.0, "ours": true}
+	var ask := func() -> void:
+		s._runs.clear()
+		s.calls[5] = c
+		c.state = "called"
+		c.to = 9
+	ask.call()
+	s.news(5, "wait")
+	s._wait(1.0)
+	check(c.state == "called" and s._runs.is_empty() and gone[0] == 0, "held up: it is not asked for again at once")
+	s._wait(TowService.AGAIN)
+	check(s._runs.has("0 car 5"), "but in a while")
+	var was := Party.who
+	var on := Party.on
+	Party.on = true
+	Party.who = {1: {}, 9: {}}
+	ask.call()
+	s.news(5, "coming")
+	check(c.state == "coming" and c.t == 0.0, "a truck has set out")
+	s._wait(TowService.LOST - 1.0)
+	check(c.state == "coming" and s._runs.is_empty(), "it has its time")
+	s._wait(2.0)
+	check(c.state == "called" and s._runs.has("0 car 5") and gone[0] == 0, "one that never arrives is asked for again: %s" % c.state)
+	ask.call()
+	c.ours = false
+	s.news(5, "coming")
+	s._wait(TowService.LOST * 3.0)
+	check(c.state == "coming" and s._runs.is_empty(), "a player who has taken it is not hurried")
+	Party.who = was
+	Party.on = on
+	c.ours = true
+	ask.call()
+	for i in TowService.HELD_UP + 1:
+		s.news(5, "wait")
+	check(gone[0] == 1 and s.calls.is_empty(), "and nobody waits for ever: %d" % gone[0])
+	s._runs.clear()
+	s.set_process(true)
 
 
 ## A crash an officer has in hand is left alone until the officer asks, and then the same truck comes.
