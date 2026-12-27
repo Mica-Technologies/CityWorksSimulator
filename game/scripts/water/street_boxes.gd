@@ -25,8 +25,7 @@ static func here() -> bool:
 static func fit(w: WaterTrade) -> void:
 	w.parts = w.parts.merged(PARTS)
 	w.guide.append_array(GUIDE)
-	for q: Array in w.guide:
-		q[1] = q[1].replace("the meter pit", "the meter box")
+	w.guide = w.guide.map(func(q: Array) -> Array: return [q[0], q[1].replace("the meter pit", "the meter box")])
 
 
 static func scene(w: WaterTrade) -> void:

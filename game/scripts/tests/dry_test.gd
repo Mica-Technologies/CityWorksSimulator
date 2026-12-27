@@ -586,6 +586,7 @@ func _step_purple(w: WaterTrade) -> String:
 
 func _boxes() -> void:
 	var w := game.water
+	ok(w.guide.any(func(q: Array) -> bool: return "check the meter box" in q[1]) and not w.guide.any(func(q: Array) -> bool: return "meter pit" in q[1]), "the handbook speaks of the boxes they have here")
 	ok("valve_frozen" in Incidents.NEVER.water and Incidents.call_for("water", "meter_box") == "tap", "one is on the yearly round, and the other is phoned in")
 	for k: String in StreetBoxes.KINDS:
 		Kit.reset()
