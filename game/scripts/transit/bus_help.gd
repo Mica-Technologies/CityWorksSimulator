@@ -30,6 +30,7 @@ func _ready() -> void:
 	_keys.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_keys.offset_left = 24
 	_keys.offset_bottom = -22
+	_keys.add_to_group("hud_corner")
 	_grid.columns = 2
 	_grid.add_theme_constant_override("h_separation", 14)
 	_grid.add_theme_constant_override("v_separation", 3)
