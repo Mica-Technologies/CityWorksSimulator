@@ -409,6 +409,11 @@ func job(k: String) -> void:
 		c._rng.seed = int(GameState.args.seed)
 	var from := Time.get_ticks_msec()
 	var j := c.make(k)
+	# --street=Lowell looks for one on a street of that name.
+	for n in 200:
+		if not GameState.args.has("street") or str(GameState.args.street) in str(c.spot(j).name):
+			break
+		j = c.make(k)
 	t.ok(c.spot(j).name != "", "%s: there is a place for it" % k)
 	if c.spot(j).name == "":
 		return
@@ -817,6 +822,7 @@ func curbs_() -> void:
 	probe.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0, -7, 0)))
 	var reads := probe.get_instance_transform(0).origin.y == -7.0
 	var plain := 0
+	var wrong := {}
 	var left_ := 0
 	var back := 0
 	for n in 8:
@@ -833,13 +839,20 @@ func curbs_() -> void:
 				if y0 < -90.0:
 					continue
 				var at := 9.0
+				# A curb is a step up. Where a driveway comes out, the ground only rises slowly.
+				var last := y0
 				for x in 24:
 					var u := f.place(q, q.mid(i), 0.8 - x * 0.1)
-					if game.main.world.ground(Vector3(u.x, 0, u.y), y0, y0 + 1.0) > y0 + 0.07:
+					var y_: float = game.main.world.ground(Vector3(u.x, 0, u.y), y0 - 0.5, y0 + 1.0)
+					if y_ > last + 0.055:
 						at = 0.8 - x * 0.1
 						break
+					last = y_
 				if at < 9.0:
 					off.append(at)
+					if absf(at) > 0.25:
+						var where_ := "%s side %d" % [j.name, j.side]
+						wrong[where_] = wrong.get(where_, []) + ["%.0f m: %.1f" % [q.mid(i), at]]
 				else:
 					drives += 1          # no step up: somebody's driveway, or a ramp
 		for sq: Array in c.work._away.values():
@@ -857,6 +870,8 @@ func curbs_() -> void:
 			if is_instance_valid(x[0]):
 				back += int((x[0].get_meta("far") as MultiMesh).get_instance_transform(x[1]).origin.y < -400.0)
 	off.sort()
+	if not wrong.is_empty():
+		print("  the curb is elsewhere: %s" % wrong)
 	print("  curbs: %d places and %d driveways, off by %.2f to %.2f m, half within %.2f; %d parked cars gone, %d of them solid, %d stayed" % [off.size(), drives, off[0], off[-1], absf(off[off.size() / 2]), gone, solid, stay])
 	t.ok(off.size() > 60 and drives < off.size() / 5 and off.filter(func(x: float) -> bool: return absf(x) < 0.25).size() > off.size() * 0.95, "the curb is where the dirt is")
 	t.ok(gone > 0 and solid == gone, "parked cars that should have moved are gone, and nobody runs into them")
@@ -1176,6 +1191,8 @@ func _turned_away() -> void:
 		for q: Traffic.Car in tr.cars:
 			if q.lane in here:
 				in_ += 1
+				if in_ < 12:
+					print("    in the closed street: car %d%s%s, %.1f of %.1f m at %.1f m/s, closed from %s, %s" % [q.uid, " with its lights on" if q.beacon else "", " sent by the test" if sent.any(func(x: Array) -> bool: return x[0] == q) else "", q.s, tr.lane(q.lane).length, q.v, tr.closed.get(q.lane), "in a junction to %s" % q.link.get("to") if not q.link.is_empty() else "in its lane"])
 		for q: Array in sent:
 			if not q[0] in tr.cars or q[0].lane != q[1]:
 				went[q[0].uid] = true
