@@ -666,7 +666,7 @@ func _same(from: Show, to: Shown) -> bool:
 
 ## The vehicles that are not in the traffic, whole.
 func _trucks() -> void:
-	for kind: String in TrashModels.KINDS + ["paver", "roller"]:
+	for kind: String in TrashModels.KINDS + ["paver", "roller", "at_paver", "at_tack"]:
 		var n: Node3D
 		if kind in TrashModels.KINDS:
 			n = TrashRig.make(kind)

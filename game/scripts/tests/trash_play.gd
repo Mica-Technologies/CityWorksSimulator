@@ -3,7 +3,7 @@ extends RefCounted
 ## The sanitation trade, played through in the city by its own walk-through: `trash` is a round with a rear loader and
 ## the station, `trash_arm` one with the side loader, `trash_front` the dumpsters, `trash_bulky` the sofas,
 ## `trash_fire` hot ashes, `trash_fix` every repair, and `trash_day` the yard, the trucks, saving, the working day and
-## the pages. `trash_crush` packs a household load and big furniture at the yard, for the pictures. Only what the walk-through says is done. --steps prints every step.
+## the pages. `trash_places` is a look at the stops of any map. `trash_crush` packs a household load and big furniture at the yard, for the pictures. Only what the walk-through says is done. --steps prints every step.
 
 const SPEED := 8.0
 
@@ -54,6 +54,96 @@ func trash_bulky() -> void:
 
 func trash_fire() -> void:
 	await job("hot")
+
+
+## Where this map has its trash: a cart on the arm and a dumpster over the cab, each at a stop of a real round, in the
+## alley or behind the shops where the map has those. It needs neither a yard nor a job.
+func trash_places() -> void:
+	var w: World = game.main.world
+	var home := c.base().at(27.0, 0.0, 60.0) if c.base() else Vector3(600, 0, 600)
+	var rules: Dictionary = w.info.get("trash", {})
+	for q: Array in [["sidekick", "green" if c.kinds().has("green") else "recycling"], ["rearhog", "trash"], ["overlord", "dumpsters"]]:
+		var tr := TrashTruck.make(q[0], 1)
+		game.main.add_child(tr)
+		var r := TrashRoute.new()
+		r.truck = tr
+		tr.route_node = r
+		game.main.add_child(r)
+		r.set_process(false)
+		var s := {}
+		for go in 40:
+			t.ok(r.plan(w, home, q[1], Sanitation.SHAPE[q[1]][1], go + 3, tr.p.type), "%s: a round" % q[1])
+			for one in r.stops:
+				if one.elems[0].want == "take" and one.blocked == "" and (one.has("yard") or w.net.edges[one.edge].cls == "alley" or rules.is_empty()):
+					s = one
+					break
+			if not s.is_empty():
+				break
+		t.ok(not s.is_empty(), "%s: a stop to look at" % q[1])
+		p.frozen = true
+		p.global_position = s.at + s.r * 3.0 + Vector3(0, 40, 0)
+		for i in 900:
+			await t.get_tree().process_frame
+			w.focus = s.at
+			if i > 4 and w.settled(1):
+				break
+		r._raise(s)
+		await wait(0.5)
+		var go := r.stand(s, tr)
+		go.at.y = w.ground(go.at, s.at.y)
+		tr.put(go.at, go.heading)
+		await wait(0.5)
+		var k := tr.packer
+		var side: Vector3 = tr.global_basis.x
+		var fwd: Vector3 = -tr.global_basis.z
+		var n: Node3D = s.elems[0].node
+		print("  %s at %s: %s" % [q[1], s.address, r.in_the_way(s, tr.p.type) if not s.has("yard") else ""])
+		t.ok(n.global_position.y > w.ground(s.at, -99.0) - 0.4 and n.global_position.y < w.ground(s.at, -99.0) + 0.6, "%s: on the ground" % q[1])
+		var eye := func(from: Vector3) -> Vector3: return Vector3(from.x, w.ground(from, s.at.y) + 2.6, from.z)
+		await view("sa_place_%s" % q[1], eye.call(n.global_position - fwd * 13.0 - side * 4.5), n.global_position + Vector3(0, 1.6, 0), 62.0)
+		k.pto = true
+		k.throttle = true
+		k.auto_pack = false
+		if q[0] == "sidekick":
+			k.held["out"] = 1.0
+			for i in 900:
+				await t.get_tree().physics_frame
+				var gap := (n.global_position - tr.rig.lift.global_transform * Vector3(0.45, -0.1, 0)).dot(side)
+				if gap < 0.12 or k.out > 0.98:
+					break
+			k.held.clear()
+			k.held["grip"] = 1.0
+			await wait(3.0)
+			t.ok(tr.cart == n, "the belts have the cart")
+			k.held.clear()
+			k.held["out"] = -1.0
+			await wait(0.8)
+			k.held.clear()
+			k.hold("up", 1.0)
+			await wait(2.2)
+			await view("sa_place_arm", eye.call(n.global_position + fwd * 10.0 - side * 3.0), tr.global_position + Vector3(0, 2.8, 0), 62.0)
+			await wait(6.0)
+			t.ok(n.things.is_empty(), "the cart is empty")
+		elif q[0] == "overlord":
+			for i in 80:
+				if (n as TrashDumpster).fits(tr.rig.forks.global_transform):
+					break
+				tr.put(tr.global_position + fwd * 0.12, go.heading)
+				await t.get_tree().physics_frame
+			t.ok(n.fits(tr.rig.forks.global_transform), "the forks go into the pockets")
+			k.hold("arms", 1.0)
+			await wait(12.0)
+			t.ok(tr.dumpster == n, "the arms have the dumpster")
+			t.ok(w.grid == null or w.grid.low_wire(n.global_position, 1.2) > n.global_position.y + 1.6, "no wire where it goes up")
+			await view("sa_place_front", eye.call(tr.global_position - fwd * 15.0 - side * 9.0), tr.global_position + Vector3(0, 3.0, 0), 62.0)
+			k.held.clear()
+			k.hold("forks", 1.0)
+			await wait(10.0)
+			t.ok(n.things.is_empty(), "the dumpster is empty")
+		tr.queue_free()
+		r.clear()
+		await t.frames(3)
+	p.frozen = false
 
 
 func trash_fix() -> void:

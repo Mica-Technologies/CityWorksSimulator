@@ -31,6 +31,7 @@ func _ready() -> void:
 		_vehicles()
 		_fleet()
 		_duty_cab()
+		_floors()
 		_lights()
 		_walk_heads()
 		_limb()
@@ -458,6 +459,25 @@ func _duty_cab() -> void:
 		print("  %s truck: %d draws near, %d far, %d with its arrow lit" % [t.kind, close, away, lit])
 		t.free()
 	GameState.truck = had
+
+
+## Nothing of a vehicle's outside may lie over the floor and the console inside it.
+func _floors() -> void:
+	for kind: String in CabKit.KINDS:
+		var q: Dictionary = CabKit.KINDS[kind]
+		if not q.has("floor"):
+			continue
+		var e: Vector3 = q.eye
+		var over := PackedStringArray()
+		for part: Array in Vehicles.surfaces(kind):
+			var v: PackedVector3Array = part[1][Mesh.ARRAY_VERTEX]
+			var ix: PackedInt32Array = part[1][Mesh.ARRAY_INDEX] if part[1][Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+			for i in range(0, ix.size(), 3):
+				for x: float in [e.x, 0.05, -e.x]:
+					var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(x, e.y - 0.35, e.z - 0.37), Vector3.DOWN, v[ix[i]], v[ix[i + 1]], v[ix[i + 2]])
+					if hit != null and (hit as Vector3).y > float(q.floor):
+						over.append("%s at %.2f" % [part[0], hit.y])
+		check(over.is_empty(), "%s: nothing of its outside covers the floor of its cab: %s" % [kind, over])
 
 
 ## How many draws a thing takes for an eye this far from it.
