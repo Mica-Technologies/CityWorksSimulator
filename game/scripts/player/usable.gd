@@ -36,5 +36,16 @@ static func make(parent: Node3D, at: Vector3, size: Vector3, name_: Variant, act
 	return u
 
 
+## Takes it away. It is still what the player points at until the next look, and by then it may belong to a job that is over,
+## so it has nothing more to say and does nothing.
+func retire() -> void:
+	label = ""
+	hint = ""
+	second_hint = ""
+	act = Callable()
+	second = Callable()
+	queue_free()
+
+
 static func say(v: Variant) -> String:
 	return str(v.call()) if v is Callable else str(v)

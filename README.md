@@ -1,7 +1,7 @@
 # City Works Simulator
 
 Pick a trade and keep a New England city working. Merrimack is about six miles across, with 255 traffic signals, two metro
-lines and 39 buildings you can walk into, and somebody has to look after all of it. There are eighteen trades to choose from.
+lines and 39 buildings you can walk into, and somebody has to look after all of it. There are nineteen trades to choose from.
 Each has its own truck, tools and career, and they all share one city: when the power company has a line down, the signals are
 dark.
 
@@ -58,6 +58,12 @@ lights. Lock the sector, put on the harness, climb, and fix what the storm turne
 **Sanitation.** Four garbage trucks: a rear loader, a small old one for tight streets, one with an arm and one with forks.
 Drive a round of real houses, throw bags and sofas into the hopper and work the levers while it crushes them. Then weigh in,
 tip the load at the transfer station, and mend the truck when it breaks down.
+
+**Sweeping and storm work.** Sweep a posted street with the brooms, the head, the fan and the water on, go round the cars that never moved,
+and tip the hopper out in the yard. In the fall, do it with leaves up to
+the curb. When the water runs out, have a water crew open a hydrant for you, or go back to the yard. In a storm, rake out the
+drains, close a street that is under water, and clean up the mud it leaves. Nobody sweeps in the rain, so that's also the day to
+wash out the hopper and put new brooms on.
 
 **Snow and ice.** Load salt at the yard, then plow a street from the middle out. Lay brine before a storm, take the ice off a
 hill, dig out a hydrant, or work a whole storm from a route sheet. Cars slide until you've been there.
@@ -255,7 +261,7 @@ If others can't find the host, let the game through the host's firewall on priva
 | `game/scripts/paving`, `road`, `zone` | paving, the road crew and the work zone crew |
 | `game/scripts/parking` | parking enforcement: the rules at the curb, the parked cars, the job |
 | `game/scripts/power`, `water`, `radio_net`, `cell` | the utilities |
-| `game/scripts/dpw`, `winter`, `tow` | sanitation, snow and ice, and recovery |
+| `game/scripts/dpw`, `winter`, `sweep`, `tow` | sanitation, snow and ice, street sweeping, and recovery |
 | `game/scripts/fire`, `life` | life safety, and the buildings with their fire alarm systems |
 | `game/scripts/engine`, `medic`, `police`, `dispatch` | the firefighter, paramedic, police detail and dispatcher |
 | `game/scripts/transit`, `metro` | the bus and the metro |

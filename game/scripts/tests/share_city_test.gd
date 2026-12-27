@@ -11,7 +11,7 @@ extends Node
 ## The trades that are gone through, and what of each when nothing more is asked for. A new trade belongs in here: see
 ## "Adding a trade" in docs/testing.md. Those with a truck of their own come last: nobody goes back to
 ## the van from one, and the ambulance is made of it.
-const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "parking": ["meters", "hydrant"], "police": ["dark", "disabled"], "tow": ["rollover", "crash"], "bus": ["short", "detour"]}
+const TRADES := {"radio": [], "cell": [], "paving": [], "metro": [], "water": ["break"], "power": ["squirrel", "pole_hit"], "medic": ["chest", "stroke"], "snow": ["priority"], "sweep": ["route", "flood"], "engine": ["car_fire", "wires"], "sanitation": ["trash"], "road": ["pothole", "crosswalk"], "zone": ["inspect", "flag"], "parking": ["meters", "hydrant"], "police": ["dark", "disabled"], "tow": ["rollover", "crash"], "bus": ["short", "detour"]}
 ## Those that put nothing in the street and have no tables, and those that are still to come.
 const WITHOUT := ["fire", "dispatch"]
 const TO_COME := []
@@ -513,6 +513,8 @@ func _trade(trade: String, which: Array) -> void:
 		ok(_told(), "%s: what is changed in the city is known to them" % name_)
 		if trade == "snow" and (kind == which[0] or not g.snow.route.jobs.is_empty()):    # some calls have no streets to plow
 			await _plows()
+		if trade == "sweep" and kind == which[0]:
+			await _sweeps()
 		if trade == "bus" and kind == "short":
 			await _riders(c)
 		if trade == "metro" and kind == which[0]:
@@ -617,6 +619,88 @@ func _plows() -> void:
 	guest.say("facts", Party._pack([["snow.streets", Vector2i(e, 0), [7, d]]]))
 	ok(await until(func() -> bool: return t.work[0] == 7), "what they plow is plowed here")
 	ok(absf(t.loose[0] - 0.125) < 0.1 and absf(t.bank[0][0] - 0.125) < 0.01, "and as deep as they left it: %.2f" % t.loose[0])
+
+
+## The dirt lies the same for both, and either may sweep it.
+func _sweeps() -> void:
+	var f := g.sweep.work.field
+	var c := g.sweep.route.curb(g.sweep.route.jobs[0])
+	f.sweep(c, 0, -0.2, 2.8, 0.97, 0.97, true)
+	ok(await until(func() -> bool: return guest.facts.get("sweep.streets", {}).get(c.key(0), [0])[0] == c.work[0]), "the other sees what was swept")
+	ok(guest.facts["sweep.streets"][c.key(0)][3] == f.block(c, 0), "and how clean it is")
+	var d := f.block(c, 0)
+	d.fill(0)
+	guest.say("facts", Party._pack([["sweep.streets", c.key(0), [70, c.kind, Array(c.stays), d, c.part]]]))
+	ok(await until(func() -> bool: return c.work[0] == 70), "what they sweep is swept here")
+	ok(c.cells[0] == 0 and c.cells[2] == 0, "and as clean as they left it")
+	# Somebody else's street, which this player has no job in.
+	var e := int(g.main.world.net.edges.find_custom(func(q: Dictionary) -> bool: return q.cls == "local" and float(q.len) > 150.0 and float(q.len) < 160.0))
+	var o := DirtField.new(f.index).lay(e, 0, "leaves")
+	guest.say("facts", Party._pack([["sweep.streets", Vector2i(e * 2, 0), [3, "leaves", [], o.cells.slice(0, DirtField.BLOCK * DirtField.M * 2), Vector2.ZERO]]]))
+	ok(await until(func() -> bool: return f.curbs.has(Vector2i(e, 0))), "their street is dirty here too")
+	ok(not f.curbs[Vector2i(e, 0)].mine and g.sweep.route.jobs.size() < f.curbs.size(), "and is theirs")
+	guest.say("facts", Party._pack([["sweep.streets", Vector2i(e * 2, 0), null]]))
+	ok(await until(func() -> bool: return not f.curbs.has(Vector2i(e, 0))), "until they are done")
+	await _hydrants()
+
+
+## A sweeper is out of water, and somebody in the water trade opens a hydrant for it: first the other, then this player.
+func _hydrants() -> void:
+	var h := g.sweep.hydrant
+	var y := g.sweep.truck
+	var was: Array = [Party.who[id].trade, g.trade, y.tank]
+	Party.who[id].trade = "water"
+	y.tank = 0.0
+	ok(h.call_() and int(h.info().mate) == id and h.step() == "fitting", "whoever is the water crew is asked")
+	var at := int(g.sweep.active.info.hydrant)
+	ok(await until(func() -> bool: return guest.facts.get("sweep.asks", {}).get(Party.me(), []) == [at, id, false, false]), "and told which hydrant")
+	guest.say("facts", Party._pack([["sweep.helps", Party.me(), [1.0, 0.0]]]))
+	ok(await until(func() -> bool: return h.step() == "hook"), "they put the fittings on")
+	h.info().hose = true
+	h._hooked = y.global_position
+	ok(await until(func() -> bool: return guest.facts["sweep.asks"][Party.me()][2]), "they know that the hose is on")
+	guest.say("facts", Party._pack([["sweep.helps", Party.me(), [1.0, 1.0]]]))
+	ok(await until(func() -> bool: return y.tank > 3.0), "and the water runs when they open it: %.0f gallons" % y.tank)
+	h.enough()
+	ok(await until(func() -> bool: return guest.facts["sweep.asks"][Party.me()][3]), "they are told that it's enough")
+	guest.say("facts", Party._pack([["sweep.helps", Party.me(), [1.0, 0.0]]]))
+	ok(await until(func() -> bool: return h.step() == "unhook"), "and close it")
+	h._done()
+	ok(await until(func() -> bool: return not guest.facts.get("sweep.asks", {}).has(Party.me())), "then it is over for both")
+	# They go home in the middle of it.
+	y.tank = 0.0
+	ok(h.call_() and int(h.info().mate) == id, "asked again")
+	h.send_another()
+	ok(int(h.info().mate) == 0 and h.step() == "called", "somebody else can be sent instead")
+	h.call_off()
+	Party.who[id].trade = was[0]
+	# The other way round.
+	if g.crews.water.today.is_empty():
+		g.crews.water.today = Career._blank()
+	g.trade = "water"
+	guest.say("facts", Party._pack([["sweep.asks", id, [at, Party.me(), false, false]]]))
+	ok(await until(func() -> bool: return h.asks.has(id)), "their sweeper asks here")
+	ok(g.asked_at.distance_to(g.water.net.hydrant_at(at)) < 0.1, "and it is on the map")
+	h.help(id)
+	h.help(id)
+	h.help(id)
+	ok(await until(func() -> bool: return guest.facts.get("sweep.helps", {}).get(id, []) == [1.0, 0.0]), "it stays closed until their hose is on")
+	guest.say("facts", Party._pack([["sweep.asks", id, [at, Party.me(), true, false]]]))
+	ok(await until(func() -> bool: return h.asks[id][2]), "their hose is on")
+	h.help(id)
+	ok(await until(func() -> bool: return guest.facts["sweep.helps"][id][1] == 0.25), "it is opened a quarter at a time")
+	guest.say("facts", Party._pack([["sweep.asks", id, [at, 77777777, "yes", false]]]))
+	guest.say("facts", Party._pack([["sweep.asks", id, [9999999, 1, false, false]]]))
+	guest.say("facts", Party._pack([["sweep.asks", id, null]]))
+	ok(await until(func() -> bool: return not h.asks.has(id) and not h.helps.has(id)), "nonsense is not taken, and then they are done")
+	g.trade = was[1]
+	y.tank = was[2]
+	await get_tree().create_timer(0.3).timeout
+	# A drizzle is the same for both.
+	var kept: bool = g.main.sky.drizzle
+	g.main.sky.drizzle = true
+	ok(Party._clock_now().size() == 6 and Party._clock_now()[5] == true, "the clock says whether it drizzles")
+	g.main.sky.drizzle = kept
 
 
 ## The bus others see is the one that is driven, with whoever sits in it.

@@ -301,6 +301,36 @@ func _shared() -> void:
 	check(not LaneWatch.touch(a, b), "nor is side by side")
 	b.pos = Vector3(3.0, 0, 0.8)
 	check(LaneWatch.touch(a, b), "but through each other is")
+	# One who drives in while somebody comes the other way, and one who was in there when the zone went up again.
+	for again: bool in [false, true]:
+		var street := _city()
+		var zone := _site(street, "flag")
+		var watch := LaneWatch.on(street)
+		var r := zone.flags.rules[0]
+		var c := Traffic.Car.new()
+		var facing := Traffic.Car.new()
+		c.uid = 7
+		facing.uid = 8
+		c.length = 4.7
+		facing.length = 4.7
+		facing.pos = Vector3(500.0, 0, 0)
+		street.lane(r.lane).cars.assign([c])
+		street.lane(r.other.lane).cars.assign([facing])
+		c.s = r.hold - 5.0
+		facing.s = r.other.hold + 5.0
+		watch.look()
+		if again:
+			var flags := street.flags.duplicate()
+			street.flags.clear()
+			watch.look()
+			street.flags.merge(flags)
+		c.s = r.hold + 5.0
+		watch.look()
+		check(watch.bad.size() == (0 if again else 1), "%s: %s" % ["who was in there already did nothing wrong" if again else "who drives in against somebody is seen", watch.bad])
+		street.lane(r.lane).cars.clear()
+		street.lane(r.other.lane).cars.clear()
+		zone.clear()
+		street.queue_free()
 	for how: String in ["paddles", "turns", "both slow", "nobody there"]:
 		for seed_ in [1, 2, 3, 4]:
 			var t := _city()

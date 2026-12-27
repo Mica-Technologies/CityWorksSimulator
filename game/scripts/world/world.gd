@@ -56,6 +56,8 @@ const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 16
 	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
 ## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
 const PLAINER: Array[float] = [170.0, 230.0, 300.0]
+## Trees change all at once in a square as well, but one of them would be seen to: none does that is nearer than this.
+const TREES_PLAINER: Array[float] = [100.0, 230.0, 300.0]
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
 ## What the power company and the other crews can take down or put up.
 const POSTS: Array[String] = ["pole_utility", "pole_single", "line_tx", "line_tx_big", "line_arm", "line_fuse", "line_recloser", "line_tie", "line_riser", "line_cap", "light_cobra", "light_acorn", "pad_one", "pad_three", "vault_grate", "substation",
@@ -667,6 +669,20 @@ static func _many(mesh: Mesh, data: PackedFloat32Array) -> MultiMesh:
 	return mm
 
 
+## How far from the middle of all of them the outermost of some things stands. What the engine measures is the way to the middle.
+static func spread(data: PackedFloat32Array) -> float:
+	if data.size() < 16:
+		return 0.0
+	var box := AABB(Vector3(data[3], data[7], data[11]), Vector3.ZERO)
+	for i in range(16, data.size(), 16):
+		box = box.expand(Vector3(data[i + 3], data[i + 7], data[i + 11]))
+	var middle := box.get_center()
+	var most := 0.0
+	for i in range(0, data.size(), 16):
+		most = maxf(most, middle.distance_to(Vector3(data[i + 3], data[i + 7], data[i + 11])))
+	return most
+
+
 static func _light_mesh(m: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
@@ -719,8 +735,12 @@ func _near_node(k: Vector2i) -> Node3D:
 			var off := MultiMeshInstance3D.new()
 			off.multimesh = mm2
 			mmi.set_meta("far", mm2)
-			off.visibility_range_begin = PLAINER[clampi(GameState.g_detail, 0, PLAINER.size() - 1)]
-			mmi.visibility_range_end = off.visibility_range_begin
+			mmi.visibility_range_end = PLAINER[clampi(GameState.g_detail, 0, PLAINER.size() - 1)]
+			off.visibility_range_begin = mmi.visibility_range_end
+			if name.begins_with("tree_"):
+				mmi.visibility_range_end = TREES_PLAINER[clampi(GameState.g_detail, 0, TREES_PLAINER.size() - 1)] + spread(data)
+				# The middles of the two are not quite the same: for a step both are there, and never neither.
+				off.visibility_range_begin = mmi.visibility_range_end - 2.0
 			if far > 0.0:
 				off.visibility_range_end = far + 140.0
 			root.add_child(off)
