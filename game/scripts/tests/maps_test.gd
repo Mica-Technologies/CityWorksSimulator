@@ -29,6 +29,10 @@ func _ready() -> void:
 	_settings()
 	_turning()
 	_old_save()
+	_whose()
+	_colors()
+	_unfit()
+	_nothing()
 	if GameState.args.get("only", "") != "files":
 		await _there_and_back()
 	Saves.finish()
@@ -56,17 +60,141 @@ func _settings() -> void:
 	ok(Incidents.CALLS.keys().all(Incidents.fits), "and every type of call")
 	_on(OTHER)
 	ok(Maps.city() == TOWN and MedicTrade.hospital() == "Tarrowby Clinic" and Maps.agency("power", "") == "Skerrin Electric" and TransferStation.title() == "Tarrowby Transfer Station", "the other map has others")
-	ok(Maps.agency("tow", "Towing company") == "Towing company", "a name that a map lacks is a plain one")
+	ok(Maps.agency("cell", "Phone company") == "Phone company", "a name that a map lacks is a plain one")
 	ok(not Maps.offers("snow") and not Maps.offers("metro") and Maps.offers("road"), "and fewer trades")
-	ok(Incidents.fits("pothole") and Incidents.fits("crash_angle") and Incidents.fits("flash") and not Incidents.fits("sick") and not Incidents.fits("tow_away") and not Incidents.fits("water_main"), "and only the calls that somebody there can answer")
+	ok(Incidents.fits("pothole") and Incidents.fits("crash_angle") and Incidents.fits("flash") and Incidents.fits("tow_away") and not Incidents.fits("sick") and not Incidents.fits("water_main"), "and only the calls that somebody there can answer")
 	ok(Maps.here().climate.high > 100.0 and FuelStation.brand("Wicklebrook Fuel")[0] == "#6b3f1d" and FuelStation.brand("Nobody")[0] == FuelStation.PLAIN[0], "and its own weather and colors")
-	var was := Maps._open
+	ok(Maps.yours("Engine") == "Engine 71" and Maps.home_of("Engine 71") == "firehouse" and Maps.at("dpw") == "street_yard" and Maps.home_of("Road 6") == "street_yard", "and its own units and stations")
+	_on(Maps.FIRST)
+	ok(Maps.yours("Engine") == "Engine 4" and Maps.home_of("Engine 4") == "station_4" and Maps.home_of("Medic 1") == "station_4" and Maps.at("dpw") == "dpw", "the first map has those it always had")
+	_on(OTHER)
+	var was := Maps.here()
 	Maps._open = {"id": OTHER, "name": "Old Town"}
 	ok(Maps.offers("snow") and Maps.city() == "Old Town", "a map built before there were such settings has every trade")
 	Maps._open = was
 
 
+## A map that another version made, or that is not all there, is named and never opened.
+func _unfit() -> void:
+	_on(Maps.FIRST)
+	var good := Maps.all().size()
+	ok(Maps.shut().is_empty(), "every map here can be opened: %s" % [Maps.shut()])
+	var made := func(id: String, text: String, files: Array) -> void:
+		DirAccess.make_dir_recursive_absolute(dir.path_join("maps").path_join(id))
+		for f: String in ["map.json"] + files:
+			var w := FileAccess.open(dir.path_join("maps").path_join(id).path_join(f), FileAccess.WRITE)
+			w.store_string(text if f == "map.json" else "x")
+			w.close()
+	made.call("later", '{"format": 9, "id": "later", "name": "Later Town"}', Maps.FILES)
+	made.call("early", '{"format": 0, "id": "early", "name": "Early Town"}', Maps.FILES)
+	made.call("half", '{"format": 1, "id": "half", "name": "Half Town", "region": "Nowhere"}', ["world.json"])
+	made.call("torn", '{"format": 1, "id": "to', [])
+	made.call("plain", '{"format": 1}', Maps.FILES)
+	Maps.also = [dir.path_join("maps")]
+	ok(Maps.all().size() == good + 1 and Maps.titled(Maps.find("plain")) == "plain", "a map that says little of itself is still a map, and the others are not offered: %s" % [Maps.all().map(func(m: Dictionary) -> String: return m.id)])
+	var why := {}
+	for q: Array in Maps.shut():
+		why[q[0]] = q[1]
+	ok(why.size() == 4 and "damaged" in why["torn"] and "newer" in why["Later Town"] and "older" in why["Early Town"] and "missing" in why["Half Town"], "each with the reason: %s" % [why])
+	ok(Maps.find("later").id == Maps.FIRST and Maps.find("gone").id == Maps.FIRST, "the first map is opened in its place")
+	ok(Maps.name_of("half") == "Half Town" and Maps.name_of(OTHER) == "Tarrowby Flats" and Maps.name_of("gone") == "another city", "and it can still be spoken of")
+	Maps.also = []
+	for id: String in ["later", "early", "half", "torn", "plain"]:
+		for f in DirAccess.get_files_at(dir.path_join("maps").path_join(id)):
+			DirAccess.remove_absolute(dir.path_join("maps").path_join(id).path_join(f))
+		DirAccess.remove_absolute(dir.path_join("maps").path_join(id))
+	DirAccess.remove_absolute(dir.path_join("maps"))
+
+
+## With no map at all there is a page that says so, and a way out.
+func _nothing() -> void:
+	var l := LoadingScreen.new()
+	add_child(l)
+	l.stop("There is nothing.")
+	ok(l.find_children("*", "Button", true, false).size() == 1 and l._what.text == "There is nothing." and not l._bar.visible, "without a map the player is told, and can quit")
+	l.free()
+
+
+## A map paints its vehicles its own way, and the first one's come back as they were.
+func _colors() -> void:
+	_on(Maps.FIRST)
+	Vehicles.repaint()
+	var red: Color = Vehicles.mat("engine_paint").albedo_color
+	ok(red == Vehicles.mat("engine_red").albedo_color and not Vehicles.repaint(), "the first map's engines are red, and nothing is painted twice")
+	_on(OTHER)
+	ok(Vehicles.repaint() and Vehicles.mat("engine_paint").albedo_color == Color.html("b88a12") and Vehicles.mat("engine_red").albedo_color == red, "the other town's are not")
+	ok(MedicKit.crew(1) != null and Maps.livery("bus", BusRig.COLORS)[1] == "#7a2f1d", "it has buses and uniforms of its own")
+	var works: Array = Maps.livery("works", [])
+	ok(works.size() == 4 and works.all(func(c: String) -> bool: return Color.html_is_valid(c)) and Maps.livery("works_words", []) == ["TOWN OF {CITY}", "STREETS"] and Maps.livery("works_seal", "mill") == "mesa", "and paint, words and a seal for its own trucks: %s" % [works])
+	_on(Maps.FIRST)
+	ok(Vehicles.repaint() and Vehicles.mat("engine_paint").albedo_color == red and Maps.livery("bus", BusRig.COLORS) == BusRig.COLORS and Maps.livery("works", []).is_empty(), "and back again")
+
+
 # ---------------------------------------------------------------- saves
+
+## What goes along with a career to any map. Something new that is saved has to be here, or in Keeper.HERE or
+## Keeper.HERE_SHOP if it is about a place: a street, a building, a light, a car on the lot.
+const TRAVELS := ["map", "maps", "money", "done", "stars", "stock", "bag", "hands", "shop"]
+const TRAVELS_SHOP := ["now", "standing", "orders", "on_call", "today", "week", "last", "record", "night", "turned_in", "shelf",
+	"towed", "released", "helped", "zones", "flagged", "holes", "painted", "signs", "trips", "carried", "directed", "scenes", "shift", "shift_day",
+	"miles", "salted", "hopper", "tank", "load", "air", "driving", "trucks", "carts", "tons", "rounds"]
+const PLANS := ["map", "maps"]
+
+
+## Every name that a trade saves is on one list and no more, or a career would take one town's streets to another.
+func _whose() -> void:
+	var files := {}
+	var walk := func(dir_: String, me: Callable) -> void:
+		for f in DirAccess.get_files_at(dir_):
+			if f.ends_with(".gd"):
+				files[dir_.path_join(f)] = FileAccess.get_file_as_string(dir_.path_join(f))
+		for d in DirAccess.get_directories_at(dir_):
+			if d != "tests":
+				me.call(dir_.path_join(d), me)
+	walk.call("res://scripts", walk)
+	var shop := {}
+	for f: String in files:
+		# A trade begins with one of these; `_more` elsewhere is something else.
+		if "func _bring_back(" in files[f]:
+			for k in _names(files[f], "_more"):
+				shop[k] = f
+	ok(shop.has("swapped") and shop.has("lot") and shop.has("visits") and shop.has("hopper"), "what the trades save is found: %s" % [shop.keys()])
+	for k in _names(files["res://scripts/jobs/career.gd"], "pack"):
+		shop[k] = "career.gd"
+	var top := {}
+	for f: String in ["res://scripts/trades/crew.gd", "res://scripts/jobs/jobs.gd"]:
+		var all := _names(files[f], "save")
+		for k in all:
+			if k in ["money", "done", "stars", "shop"]:
+				top[k] = f
+			else:
+				shop[k] = f
+	for k in _names(files["res://scripts/core/keeper.gd"], "common"):
+		top[k] = "keeper.gd"
+	ok(shop.size() > 40 and top.has("calls") and top.has("half") and top.has("left"), "and what they all save: %s" % [top.keys()])
+	_listed(shop, Keeper.HERE_SHOP, TRAVELS_SHOP, "HERE_SHOP")
+	_listed(top, Keeper.HERE, TRAVELS, "HERE")
+	var plans := {}
+	for k in _names(files["res://scripts/timing/projects.gd"], "save"):
+		plans[k] = "projects.gd"
+	ok(plans.has("plans") and plans.has("study"), "so are the plans")
+	_listed(plans, Keeper.HERE, PLANS, "HERE")
+	for k: String in Keeper.HERE_SHOP + TRAVELS_SHOP:
+		ok(shop.has(k), "%s is still saved" % k)
+
+
+func _listed(names: Dictionary, here: Array, travels: Array, list: String) -> void:
+	for k: String in names:
+		ok((k in here) != (k in travels), "%s saves \"%s\". If it is about a place it belongs in Keeper.%s, and if not in this test's list of what travels" % [names[k].get_file(), k, list])
+
+
+## The names a function puts into what it saves: "name": or out.name =. What is packed under one of them goes where that goes.
+func _names(text: String, what: String) -> Array:
+	var body := text.get_slice("func %s(" % what, 1).get_slice("\nfunc ", 0).get_slice("\nstatic func ", 0)
+	body = RegEx.create_from_string("from_native\\(\\{.*\\}\\)").sub(body, "", true)
+	var r := RegEx.create_from_string("\"(\\w+)\": |\\b(?:out|d)\\.(\\w+) = ")
+	return r.search_all(body).map(func(m: RegExMatch) -> String: return m.get_string(1) + m.get_string(2))
+
 
 ## Made up, as the game before this one wrote it.
 func _made_up() -> Dictionary:
@@ -191,16 +319,30 @@ func _there_and_back() -> void:
 	game.keeper.forced = true
 	ok(game.save_now(), "and the water crew")
 
+	await _changes_at_home()
 	await _same_map()
 	if game == null:
 		return
 	if not await _open_city(OTHER):
 		return
-	ok(not game.crews.has("snow") and not game.crews.has("tow") and game.windows._trades().keys() == ["signal", "power", "water", "road", "dispatch", "zone"], "the other map has its own trades: %s" % [game.windows._trades().keys()])
+	var line := game.keeper.waiting(null)
+	ok(line.begins_with("You were last in Merrimack Valley.") and not "middle of a call" in line, "the front page says where the career was, and that its calls wait there: %s" % line)
+	game.windows._asked = "signal"
+	game.windows.show_("title")
+	ok(not game.windows.find_children("Maps*", "OptionButton", true, false).is_empty(), "and the page of the trade opens in the other town")
+	ok(not game.crews.has("snow") and not game.crews.has("bus") and game.windows._trades().keys() == ["signal", "fire", "power", "water", "road", "tow", "dispatch", "engine", "police", "zone"], "the other map has its own trades: %s" % [game.windows._trades().keys()])
 	ok(game.snow != null and game.snow.is_inside_tree(), "a trade it lacks is still there for the others to call on")
 	ok(game.radio.world.ready_ == false and not Maps.offers("radio"), "with no radio sites the radio trade is not offered")
 	ok(_warmest() > 95.0, "it is hot there: %.0f" % _warmest())
+	var told := []
+	var hear := func(what: String, _how: String) -> void: told.append(what)
+	GameState.toast.connect(hear)
 	await _carry_on("signal")
+	GameState.toast.disconnect(hear)
+	ok(Keeper.CHANGED not in told, "nobody is told that a city has changed when they only went to another: %s" % [told])
+	var old := {"city": "somewhere 1 2 3", "calls": [{"all": 5}]}
+	ok(game.keeper._rebuilt(old) and not game.keeper._rebuilt({"city": game.keeper.city(), "calls": [{"all": 5}]}) and not game.keeper._rebuilt({"city": "somewhere 1 2 3"}), "one that was built anew is another matter, if there were calls in it")
+	ok(not game.keeper._rebuilt(Keeper.turn(old.merged({"map": "somewhere"}), OTHER)), "and calls on another map are not lost")
 	jobs = game.jobs
 	ok(jobs.money == 4321.0 and jobs.done_count == 12, "the career goes along")
 	ok(jobs.active.is_empty() and jobs.open.all(func(j: Dictionary) -> bool: return j.site in game.signals.sites) and not jobs.open.is_empty(), "with calls of this town")
@@ -211,11 +353,17 @@ func _there_and_back() -> void:
 	ok(game.save_now(), "saved in the other town")
 	game.projects.save()
 	game.keeper.forced = false
+	await _changes_abroad()
 	await _dispatch()
 	ok(_refusals(), "a player on another map is told which one to choose")
 
 	if not await _open_city(Maps.FIRST):
 		return
+	line = game.keeper.waiting(null)
+	ok(line.begins_with("You were last in Tarrowby Flats.") and "You were in the middle of a call" in line and "right where you left it" in line, "at home it speaks of the job in hand too: %s" % line)
+	game.windows._asked = "signal"
+	game.windows._confirm_new()
+	ok(game.windows.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return "calls you left in other cities" in l.text), "who starts over is told that it goes for other cities too")
 	await _carry_on("signal")
 	jobs = game.jobs
 	ok(jobs.money == 5000.0, "back home with the money made elsewhere")
@@ -234,10 +382,85 @@ func _there_and_back() -> void:
 	game.keeper.forced = false
 	await _carry_on("water")
 	ok(_calls().slice(0, water.size()) == water, "the water crew, who never left, have their own calls")
+	await _changes_back()
 	await _carry_on("signal", "new")
 	Saves.finish()
 	d = Saves.open(Jobs.FILE)
 	ok(not d.has("maps"), "a new career begins with nothing on any map")
+
+
+# What the power crew, the tow operator and the life safety technician have changed in a town stays there.
+
+const PLATE := "ZZZ 0000"           # made up, and not of the kind that the lot makes for itself
+var _light := [-1, 0, -1, -1]       # a light with another lamp, and which; one that hangs on another pole, and which
+var _cars := 0
+var _round := ""
+
+
+func _saved(trade: String, change: Callable, how := "new") -> void:
+	await _carry_on(trade, how)
+	change.call()
+	game.keeper.forced = true
+	ok(game.save_now(), "the %s crew is saved" % trade)
+	game.keeper.forced = false
+
+
+func _changes_at_home() -> void:
+	var t := game.power
+	var g := t.grid()
+	await _saved("power", func() -> void:
+		t.money = 1111.0
+		_light[0] = 4
+		_light[1] = 6 if g.head(4) != 6 else 5
+		t.swapped[4] = _light[1]
+		_light[2] = 10
+		_light[3] = 20
+		t.moved[_light[2]] = 20
+		t._lay_changes())
+	ok(g.head(4) == _light[1] and g.light_foot(_light[2]).distance_to(g.pole_at(20)) < 1.0, "a lamp is changed and a light hangs on another pole")
+	await _saved("tow", func() -> void:
+		game.tow.money = 2222.0
+		game.tow.towed = 7
+		game.tow.lot[0].plate = PLATE
+		_cars = game.tow.lot.size())
+	await _saved("fire", func() -> void:
+		game.alarm.money = 3333.0
+		_round = Maps.at("headquarters") + " inspect"
+		game.alarm.visits[_round] = game.alarm.day())
+
+
+func _changes_abroad() -> void:
+	var g := game.power.grid()
+	var heads := range(12).map(g.head)
+	await _saved("power", func() -> void:
+		ok(game.power.money == 1111.0 and game.power.swapped.is_empty() and game.power.moved.is_empty() and range(12).map(g.head) == heads, "no street light here is changed by what was done at home")
+		game.power.swapped[1] = 5
+		game.power._lay_changes()
+		game.power.money = 1200.0, "continue")
+	await _saved("tow", func() -> void:
+		ok(game.tow.money == 2222.0 and game.tow.towed == 7, "the tow operator comes along with what they have done")
+		ok(not game.tow.lot.is_empty() and not game.tow.lot.any(func(c: Dictionary) -> bool: return c.plate == PLATE), "but the lot here has cars of its own")
+		game.tow.towed = 8
+		game.tow.lot.resize(1), "continue")
+	await _saved("fire", func() -> void:
+		ok(game.alarm.money == 3333.0 and game.alarm.visits.is_empty(), "no building here has had its round")
+		game.alarm.visits["office inspect"] = 1, "continue")
+	ok(game.engine.base().id == "firehouse" and game.engine.unit == "Engine 71" and game.road.base().id == "street_yard" and game.zone.base() != null, "the engine and the street crew have the stations this town gave them")
+
+
+func _changes_back() -> void:
+	var g := game.power.grid()
+	await _saved("power", func() -> void:
+		ok(game.power.money == 1200.0 and game.power.swapped == {_light[0]: _light[1]} and g.head(_light[0]) == _light[1] and not game.power.swapped.has(1), "at home the lamp is the one that was put up")
+		ok(game.power.moved == {_light[2]: _light[3]} and g.light_foot(_light[2]).distance_to(g.pole_at(_light[3])) < 1.0, "and the light hangs where it was moved to"), "continue")
+	await _saved("tow", func() -> void:
+		ok(game.tow.towed == 8 and game.tow.lot.size() == _cars and game.tow.lot[0].plate == PLATE, "the car is still on the lot"), "continue")
+	await _saved("fire", func() -> void:
+		ok(game.alarm.visits.keys() == [_round], "and the round is known: %s" % [game.alarm.visits]), "continue")
+	Saves.finish()
+	for q: Array in [["power", "swapped", "1"], ["tow", "lot", ""], ["fire", "visits", "office inspect"]]:
+		var there: Dictionary = Saves.open(game.crews[q[0]].file()).maps[OTHER].shop
+		ok(there.has(q[1]) and (q[2] == "" and there.lot.size() == 1 or q[2] != "" and there[q[1]].has(q[2])), "what the %s crew left in the other town is kept" % q[0])
 
 
 ## Out to the title page and back in on the same map, as a player does: once with a save of this game, and once with the
@@ -303,6 +526,14 @@ func _chooser() -> void:
 	w.show_("title")
 	ok(lists.call().is_empty(), "but nobody goes elsewhere while they play with others")
 	Party.on = false
+	var said := func() -> String: return " ".join(w.find_children("*", "Label", true, false).filter(func(l_: Node) -> bool: return not l_.is_queued_for_deletion()).map(func(l_: Label) -> String: return l_.text))
+	w._asked = ""
+	w.show_("title")
+	ok(Maps.here().about in said.call() and not "for now" in said.call(), "it says what the city is like")
+	game.main.missed = "gone"
+	w.show_("title")
+	ok("isn't on this computer any more. You're in Merrimack Valley for now" in said.call(), "and that the last map is gone, when it is")
+	game.main.missed = ""
 	w._asked = ""
 	w.show_("title")
 
@@ -319,7 +550,7 @@ func _words_on(root: Node) -> Array:
 func _dispatch() -> void:
 	await _carry_on("dispatch", "practice")
 	var c := game.dispatch
-	ok(c.units.all(func(u: DispatchTrade.Unit) -> bool: return u.kind in ["Police", "Engine", "Ladder", "Signal", "Line", "Water", "Road"]), "only the crews of this town are on the board: %s" % [c.units.map(func(u: DispatchTrade.Unit) -> String: return u.name)])
+	ok(c.units.map(func(u: DispatchTrade.Unit) -> String: return u.name).all(func(u: String) -> bool: return Maps.units().has(u)) and c.units.size() == Maps.units().size(), "only the crews of this town are on the board: %s" % [c.units.map(func(u: DispatchTrade.Unit) -> String: return u.name)])
 	var seen := {}
 	for i in 60:
 		var q := c.ring_in()
@@ -330,7 +561,7 @@ func _dispatch() -> void:
 			ok(Incidents.serves(u), "%s: %s works here" % [q.kind, u])
 		c.calls.clear()
 	ok(seen.keys().all(Incidents.fits) and seen.size() > 5, "calls that can be answered here: %s" % [seen.keys()])
-	ok(c.job("tow", ["stuck"]).is_empty() and c.job("medic", ["chest"]).is_empty(), "and no work for a trade there is not")
+	ok(c.job("medic", ["chest"]).is_empty(), "and no work for a trade there is not")
 
 
 func _refusals() -> bool:

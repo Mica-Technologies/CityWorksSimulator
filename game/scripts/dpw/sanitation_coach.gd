@@ -370,7 +370,7 @@ func _fire() -> void:
 	_add("rest", k.kg < Sanitation.EMPTY, ["key", "eject", 1], "Push the rest out.", "Whatever stays in the body keeps burning in there.")
 	_add("call", i.has("called"), ["report"], "Call 911 from the Jobs page.")
 	_add("away", t.global_position.distance_to(i.dump) > 16.0, ["drive_on", "{forward}, and slowly: the tailgate is up"], "Pull the truck well away from the pile.")
-	_add("engine", i.has("fire_out"), ["wait", ""], "Wait for Engine 4 to put it out.", "", "", i.dump)
+	_add("engine", i.has("fire_out"), ["wait", ""], "Wait for %s to put it out." % Maps.yours("Engine"), "", "", i.dump)
 
 
 func _repair(what: String) -> void:

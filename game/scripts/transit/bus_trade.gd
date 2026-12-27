@@ -59,7 +59,7 @@ func _init() -> void:
 	group = "Transit"
 	blurb = "Forty feet of bus, a timetable, and people who need to get to work."
 	pitch = "You drive for the city's bus company. Walk around your bus at the garage and write up what's wrong with it, then take it out on a real route. Pull in close to the curb, let people on and off, put the ramp down when somebody needs it, and leave each timepoint on time, never early."
-	home = "bus"
+	home = Maps.at("bus")
 	levels = ["Student operator", "Operator", "Regular operator", "Senior operator", "Line instructor"]
 	tools = ["Hands", "Flashlight", "Tire gauge"]
 	vehicle = "bus"
@@ -140,7 +140,7 @@ func drive_(kind: String, at: Array = []) -> void:
 		riders.queue_free()
 		riders = null
 	size = kind
-	bus = CityBus.make(kind, FLEET[kind])
+	bus = CityBus.make(kind, int(Maps.livery("fleet", FLEET)[kind]))
 	bus.traffic = game.main.traffic
 	bus.world = game.main.world
 	game.add_child(bus)

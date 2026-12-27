@@ -118,6 +118,8 @@ jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 // A small town of its own beside the city, built below: see tools/world/maps/testflat.mjs.
 const TOWN = path.join(root, '.tmp', 'maps');
 jobs.push(['world-testlook', ['res://scenes/world_test.tscn', '--', '--test', '--map=testlook', `--maps=${TOWN}`]]);
+// Careers that released versions saved: see tests/saves.
+jobs.push(['old-saves', ['res://scenes/old_saves_test.tscn', '--', '--test']]);
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
 const DRY = path.join(root, '.tmp', 'dry');
@@ -237,6 +239,7 @@ if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mut
 // With the small desert town, which has one of everything the style of the Southwest can put up.
 if (share === 1 && !wanted && await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] })) await run('styles', [path.join(root, 'tools/world/styles_test.mjs'), path.join(TOWN, 'testlook')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();

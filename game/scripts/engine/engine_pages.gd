@@ -30,5 +30,5 @@ func _run(b: VBoxContainer) -> void:
 		rows.append(["Sprinklers", "Valve found shut" if i.get("impaired", false) else ("Operated" if i.get("flowed", false) else "In service, did not operate")])
 		if i.has("dry"):
 			rows.append(["Dead hydrants", "%d, sent to the water department" % i.dry.size()])
-	b.add_child(UI.label("Run report, Engine %d" % EngineCompany.UNIT, 20, UI.TEXT, true))
+	b.add_child(UI.label("Run report, " + Maps.yours("Engine"), 20, UI.TEXT, true))
 	w._facts(b, rows)

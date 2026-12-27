@@ -113,7 +113,7 @@ func _shelves() -> void:
 
 func _bench() -> void:
 	await at(26.3, 20.3)
-	var list := game.main.premises.find(ShopDay.HOME).root.find_children("TestBench", "", true, false) as Array
+	var list := game.main.premises.find(Maps.at("signals")).root.find_children("TestBench", "", true, false) as Array
 	ok(list.size() == 1, "there is a bench")
 	if list.is_empty():
 		return

@@ -216,10 +216,13 @@ func _panels() -> void:
 func _strips() -> void:
 	var c := road()
 	for s in c.strips:
-		var at := s.next_bare()
+		var at := s.next_bare() if RoadCrew.right_paint(s) else 0.0
 		if at < 0.0:
 			continue
-		if c.hands.held == "" and c.hands.paint != s.wants:
+		if c.hands.paint != s.wants:
+			if c.hands.held != "":
+				_back()
+				return
 			_add("fill", false, ["press", "Point at the striper, hold {work}"], "Fill the striper with %s." % s.wants, "Yellow separates the two directions. White separates lanes going the same way.", "", _place("striper"))
 			return
 		if _hold("striper"):

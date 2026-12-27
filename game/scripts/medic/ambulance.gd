@@ -9,8 +9,7 @@ const W := 1.2                      # half the width of the box
 const FRONT := -0.62                # the box begins here
 const FLOOR := 0.80
 const TOP := 2.96
-const TEAL := "col:0f6f78"
-const LIME := "col:b7cf1c"
+const COLORS := ["#0f6f78", "#b7cf1c"]     # band and line, unless the map says otherwise
 const INSIDE := "col:d7dcd8"
 const PAD := "col:27434c"
 const COT := Vector3(-0.12, 0.84, 1.95)      # where the stretcher stands inside
@@ -44,8 +43,8 @@ static func build(kit: Dictionary, shut := true) -> void:
 		var x := s * W
 		Vehicles.block(kit, "white", Vector3(minf(x, x - s * 0.05), 0.62, FRONT), Vector3(maxf(x, x - s * 0.05), TOP - 0.06, L - 0.05))
 		var e := func(key: String, z0: float, z1: float, y0: float, y1: float, out := 0.004) -> void: Vehicles.block(kit, key, Vector3(x - (out if s < 0.0 else 0.0), y0, z0), Vector3(x + (out if s > 0.0 else 0.0), y1, z1))
-		e.call(TEAL, FRONT + 0.01, L - 0.06, 1.18, 1.52)
-		e.call(LIME, FRONT + 0.01, L - 0.06, 1.10, 1.17)
+		e.call(_col(0), FRONT + 0.01, L - 0.06, 1.18, 1.52)
+		e.call(_col(1), FRONT + 0.01, L - 0.06, 1.10, 1.17)
 		# Lockers low down, a window high up, and handles.
 		for z: float in [-0.5, 2.62]:
 			e.call("trim", z, z + 0.80, 0.86, 0.875, 0.006)
@@ -77,12 +76,12 @@ static func build(kit: Dictionary, shut := true) -> void:
 			Coachwork.pillow(kit, "steel", Vector3(s * (W + 0.010) - 0.014, 0.615, q[0]), Vector3(s * (W + 0.010) + 0.014, 0.700, q[1]), 0.010, 0.008, 2)
 		Coachwork.pillow(kit, "col:c9ced2", Vector3(s * (W + 0.02) - 0.03, 2.56, 1.75), Vector3(s * (W + 0.02) + 0.03, 2.66, 2.05), 0.02, 0.012, 2)
 		Vehicles.block(kit, "rubber", Vector3(s * 0.96 - 0.17, 0.20, ax[1] + 0.52), Vector3(s * 0.96 + 0.17, 0.66, ax[1] + 0.535))
-		var teal := Color.html(TEAL.substr(4)).srgb_to_linear()
+		var teal := Color.html(_col(0).substr(4)).srgb_to_linear()
 		Fleet._text(kit, "AMBULANCE", 0.16, Fleet.out(s, W + 0.0045, 2.30, 2.16), teal, 0.84)
-		Fleet._text(kit, "CITY MEDICAL", 0.13, Fleet.out(s, W + 0.0045, 1.66, 1.2), teal, 1.30)
+		Fleet._text(kit, str(Maps.livery("medical", "CITY MEDICAL")), 0.13, Fleet.out(s, W + 0.0045, 1.66, 1.2), teal, 1.30)
 	Coachwork.pillow(kit, "trim", Vector3(-0.50, 0.38, L - 0.04), Vector3(0.50, 0.50, L + 0.20), 0.03, 0.015, 2)
 	Vehicles.block(kit, "steel", Vector3(-0.47, 0.50, L), Vector3(0.47, 0.506, L + 0.17))
-	Fleet._text(kit, "AMBULANCE", 0.19, Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.33), Vector3(0, 2.50, FRONT - 0.268)), Color.html(TEAL.substr(4)).srgb_to_linear(), 1.5)
+	Fleet._text(kit, "AMBULANCE", 0.19, Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.33), Vector3(0, 2.50, FRONT - 0.268)), Color.html(_col(0).substr(4)).srgb_to_linear(), 1.5)
 	Vehicles.block(kit, "white", Vector3(-W, 2.72, L - 0.10), Vector3(W, TOP, L - 0.03))
 	# The bar on the cab and the emitter on the box.
 	Vehicles.block(kit, "trim", Vector3(-0.62, 2.10, -L + 1.86), Vector3(0.62, 2.18, -L + 2.16))
@@ -93,6 +92,10 @@ static func build(kit: Dictionary, shut := true) -> void:
 	if shut:
 		for s: float in [-1.0, 1.0]:
 			door(kit, s, Vector3(s * W, 0, L - 0.05))
+
+
+static func _col(i: int) -> String:
+	return "col:" + str(Maps.livery("ambulance", COLORS)[i]).trim_prefix("#")
 
 
 ## The opening in the skirt of the box for a rear wheel: dark behind the tire, a bright rim round it.
@@ -119,7 +122,7 @@ static func door(kit: Dictionary, s: float, at: Vector3) -> void:
 	b.call("glass", 0.22, W - 0.20, 1.78, 2.42, 0.045, 0.052)
 	b.call("steel", W - 0.12, W - 0.06, 1.35, 1.55, 0.045, 0.085)
 	for i in 5:
-		b.call(LIME if i % 2 == 0 else "engine_red", 0.03, W - 0.03, FLOOR - 0.06 + i * 0.16, FLOOR + 0.10 + i * 0.16, 0.045, 0.050)
+		b.call(_col(1) if i % 2 == 0 else "engine_red", 0.03, W - 0.03, FLOOR - 0.06 + i * 0.16, FLOOR + 0.10 + i * 0.16, 0.045, 0.050)
 
 
 static func inside(kit: Dictionary) -> void:

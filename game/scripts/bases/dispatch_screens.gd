@@ -113,7 +113,7 @@ func _map(r: Rect2, across: float, names: bool) -> void:
 	var net: Dictionary = main.traffic.net
 	var mid := Vector2(500, 100)
 	for p: Premises.Place in main.premises.places:
-		if p.id == "headquarters":
+		if p.id == Maps.at("headquarters"):
 			mid = Vector2(p.d.origin[0], p.d.origin[2])
 	var s := r.size.x / across
 	var c := r.get_center()
@@ -130,10 +130,10 @@ func _map(r: Rect2, across: float, names: bool) -> void:
 		if not box.grow(-14).has_point(q):
 			continue
 		var fire: bool = p.d.plan == "fire_station"
-		var hq := p.id == "headquarters"
+		var hq := p.id == Maps.at("headquarters")
 		draw_circle(q, 9 if hq or fire else 5, RED if fire else BLUE if hq else DIM)
 		if fire or hq:
-			_t(q + Vector2(13, 7), "HQ" if hq else "STA " + p.id.get_slice("_", 1), 17)
+			_t(q + Vector2(13, 7), "HQ" if hq else "STA " + BaseDress.station(p), 17)
 		n += 1
 	# Units under way.
 	for i in 7:
