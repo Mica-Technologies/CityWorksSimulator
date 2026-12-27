@@ -471,6 +471,12 @@ func _trains() -> void:
 	var t: MetroTrain = m.sim.trains[0]
 	guest.say("facts", Party._pack([["metro.trains", id, m.sim.wire(t, true)]]))
 	ok(await until(func() -> bool: return m.heard_.has(id) and m._away.has(id) and m._away[id].away), "the other drives a train, and here it runs as they drive it")
+	# Under way it is told where it is again and again. It stays theirs, or it would be left on the line when they go.
+	var on_: Array = m.sim.wire(t, true)
+	on_[7] = 3.0
+	guest.say("facts", Party._pack([["metro.trains", id, on_]]))
+	await get_tree().create_timer(2.0).timeout
+	ok(l.known["metro.trains"].get(id, [null, 0])[1] == id, "a train on its way is the one's who drives it, and not the host's: %s" % [l.known["metro.trains"].get(id, [null, 0])[1]])
 	guest.say("facts", Party._pack([["metro.trains", id, ["nowhere", 1]]]))
 	await get_tree().create_timer(0.5).timeout
 	ok(m.heard_.get(id, [""])[0] == t.line, "one that no line has is not")
@@ -518,11 +524,84 @@ func _trade(trade: String, which: Array) -> void:
 		ok(odd.is_empty(), "%s: another player's game takes all of it: %s" % [name_, odd])
 		if trade == "tow" and kind == "crash":
 			await _loaded(c)
+		if trade in ["police", "medic"] and kind == which[0]:
+			await _aid(c)
 		if trade == "police" and kind == "dark":
 			await _by_hand(j.site)
 		c.give_up()
 		await get_tree().create_timer(0.8).timeout
 		ok(_told(), "%s: and that it is over" % name_)
+
+
+## An ambulance that one trade asks for goes to a player who is the medic, and they say how it is getting on.
+func _aid(c: Crew) -> void:
+	var w := g.medic
+	var at := c.spot(c.active).at as Vector3 + Vector3(400, 0, 0)
+	if c != w:
+		# The guest is the medic.
+		guest.say("trade", ["medic", false])
+		await until(func() -> bool: return Party.who[id].trade == "medic")
+		w.ems.clear()
+		w.ems.waiting.clear()
+		guest.got.erase("ems")
+		ok(w.request_ambulance(at, "crash", "Elm Street", true), "an ambulance is asked for")
+		var q := w.calls.near(at)
+		ok(await until(func() -> bool: return guest.got.get("ems", [""])[0] == "call") and guest.got.ems[2].at == at and guest.got.ems[2].nature == "crash", "the other player, who is the medic, gets the call")
+		ok(w.ems.waiting.is_empty() and MedicCalls.waited_for(q), "and none of the city's own is sent")
+		ok(not w.request_ambulance(at, "crash"), "it is asked for once")
+		if q.is_empty() or not guest.got.has("ems"):
+			guest.say("trade", ["", false])
+			return
+		var nr: int = guest.got.ems[1]
+		guest.say("ems", ["say", nr, "coming"])
+		ok(await until(func() -> bool: return q.state == "coming"), "they say that they are coming")
+		guest.say("ems", ["say", nr, "there"])
+		ok(await until(func() -> bool: return q.state == "there"), "and that they are there")
+		guest.say("ems", ["say", nr, "done"])
+		ok(await until(func() -> bool: return w.calls.calls.is_empty()) and w.ems.waiting.is_empty(), "then the call is over, and nobody else goes")
+		w.request_ambulance(at, "crash", "", true)
+		q = w.calls.near(at)
+		await until(func() -> bool: return guest.got.ems[1] == q.nr)
+		q.to = -1
+		w.calls._news(Party.me(), q.nr, "coming")
+		ok(q.state == "called", "somebody who is no medic cannot take it")
+		w.calls._news(id, q.nr, "coming")
+		ok(q.state == "coming" and q.to == id, "a second medic can, though it was not them who was asked")
+		guest.say("ems", ["say", q.nr, "no"])
+		ok(await until(func() -> bool: return q.state == "city") and w.ems.waiting.size() == 1, "when they give it back, one of the city's own goes")
+		w.ems.waiting.clear()
+		w.request_ambulance(at, "crash", "", true)
+		q = w.calls.near(at)
+		q.t = MedicCalls.ANSWER + 1.0
+		ok(await until(func() -> bool: return q.state == "city") and w.ems.waiting.size() == 1, "and when they do not answer")
+		ok(await until(func() -> bool: return guest.got.ems == ["off", q.nr]), "and they are told")
+		w.ems.waiting.clear()
+		guest.say("trade", ["", false])
+		await until(func() -> bool: return Party.who[id].trade == "")
+		return
+	# The host is the medic, and the guest asks.
+	var mine := func() -> Array: return w.open.filter(func(j: Dictionary) -> bool: return j.has("caller"))
+	var had := w.active
+	var stood := w.practice
+	w.practice = false
+	for n in 2:
+		guest.say("ems", ["call", 7, {"at": at, "nature": "crash", "place": "Elm Street", "scene": true}])
+	ok(await until(func() -> bool: return not mine.call().is_empty()), "somebody else's call for an ambulance is on the medic's list")
+	await get_tree().create_timer(0.5).timeout
+	var l: Array = mine.call()
+	ok(l.size() == 1, "once: %d, with %d on the list" % [l.size(), w.open.size()])
+	if not l.is_empty():
+		ok(l[0].at == at and l[0].spot == "Elm Street", "and it is where they are: %s, %s and not %s" % [l[0].spot, l[0].at, at])
+		ok(Fit.job(l[0], "medic", g), "and another player's game takes it: %s" % [l[0]])
+	for trade: String in ["medic", "tow"]:
+		for who: int in [1, 0x7FFFFFFF]:
+			ok(Fit._in_city({"info": {}, "caller": [who, 7]}, trade, g), "%s: a call from player %d is taken" % [trade, who])
+		for bad: Variant in [3, [7], ["1", 7], [0, 7], [1, NAN], [1, -1]]:
+			ok(not Fit._in_city({"info": {}, "caller": bad}, trade, g), "%s: and none from %s" % [trade, bad])
+	guest.say("ems", ["off", 7])
+	ok(await until(func() -> bool: return mine.call().is_empty()), "called off, it is gone")
+	w.practice = stood
+	ok(is_same(w.active, had), "and the call in hand goes on")
 
 
 ## The snow lies the same for both, and either may plow it.
