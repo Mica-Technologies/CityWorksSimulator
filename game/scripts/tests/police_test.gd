@@ -413,8 +413,12 @@ func _together() -> void:
 		var a: Ledger = lists[0]
 		var b: Ledger = lists[1]
 		b.hear(Party._unpack(Party._pack(a.host_takes(2, Party._unpack(Party._pack(b.changes(true)))))))
+	var had := []            # what the one who runs the streets has counted, step by step
 	var go := func(secs: float) -> void:
 		for i in int(secs / DT):
+			var there: Officer = traffic.officers.get(int(s.d.node))
+			if there:
+				had.append([there.passed, there.delay])
 			if i % 4 == 0:
 				pass_on.call()
 			host._process(DT)
@@ -431,16 +435,15 @@ func _together() -> void:
 		theirs.tell(i, Officer.GO)
 	tell.call()
 	go.call(25.0)
-	# The count comes a few times a second, and grows by every car that waits in between: looked at just after it has come.
+	# The count comes a few times a second, and cars go on crossing while it is on its way: what has just come is what the
+	# others had counted at some step of the last half second.
 	var told_of := theirs.delay
 	for i in 60:
+		go.call(DT)
 		if theirs.delay != told_of:
 			break
-		go.call(DT)
-	# With thirty cars waiting the total grows by seconds in one step, so what came back is held against what was sent.
-	var sent: Array = host.tallies["2"]
-	check(theirs.passed > was and theirs.passed == sent[1] and is_equal_approx(theirs.delay, sent[2]), "waved on they go, and the count comes back (%d of %d, %.1f s of %.1f s)" % [theirs.passed, sent[1], theirs.delay, sent[2]])
-	check(o.passed - theirs.passed in [0, 1, 2] and o.delay - theirs.delay < 15.0, "and it is a fresh one (%d of %d, %.0f s of %.0f s)" % [theirs.passed, o.passed, theirs.delay, o.delay])
+	var sent := had.slice(-8).filter(func(q: Array) -> bool: return q[0] == theirs.passed and absf(q[1] - theirs.delay) < 0.2)
+	check(theirs.delay != told_of and theirs.passed > was and not sent.is_empty(), "waved on they go, and the count comes back (%d and %.1f s, sent as one of %s)" % [theirs.passed, theirs.delay, had.slice(-8)])
 	row.waves = {0: 1}
 	tell.call()
 	go.call(1.0)
