@@ -84,7 +84,7 @@ static func bed() -> ArrayMesh:
 	if _c.has("bed"):
 		return _c.bed
 	var s := Solid.new()
-	TrashModels._chassis(s, P, 3.05)
+	RoadModels.under(s, P.axles[1], 3.05)
 	for e: float in [-1.0, 1.0]:
 		var arc := []
 		for i in 11:

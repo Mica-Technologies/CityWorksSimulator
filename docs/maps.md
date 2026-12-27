@@ -18,6 +18,41 @@ choice. It looks beside the project, beside the program, and in the player's own
 
 No game code changes: what differs from map to map is in its settings, below.
 
+## A map that is a download of its own
+
+Merrimack comes with the game. A further map takes some 300 MB, so it is a file of its own that players add if they want it.
+
+1. Put `apart: true` in the map's settings, and run `node tools/world/settings.mjs --list`. That writes `game/data/maps.json`, the
+   names the game knows when a map is not there. The `map-settings` test fails while the two differ.
+2. `tools/export.mjs` leaves the map out of the game. `node tools/pack_map.mjs <id> <version>` packs it into
+   `export/packages/CityWorksSimulator-<version>-map-<id>.citymap`: a zip with the map's folder in it.
+3. `node tools/smoke.mjs export/<target> <version> --pack=<that file>` starts a finished build, adds the pack and opens the map.
+
+The front page names each such map that is not installed, opens the page of the downloads, and has **Add a map** to choose the file.
+Dropping the file on the game's window does the same. A pack that lies in a maps folder or beside the program is offered there
+too. `MapPacks` (`core/map_packs.gd`) unpacks it into `maps/` in the player's own data folder, on another thread. After that it
+is a map like any other, and the file can be deleted. The game never goes online by itself.
+
+A pack holds a map's `.json`, `.bin` and `.png` files and nothing else: one with anything more is refused, and so is one that
+is cut short or made for another `Maps.FORMAT`. **An installed map stays when the game is upgraded.** So whoever changes what the build
+writes in a way that an older map cannot be played with has to raise `FORMAT` in `maps.gd` and `format` in `settings.mjs`: then the game asks
+for a new download, and does not open half a city.
+
+The `map-shape` test sees to it that somebody decides. `tools/world/shape.json` lists every file and field of a built map, and the
+test fails when a new build has others. Build both maps (`node tools/world/build.mjs merrimack`, and `testflat` with
+`--out=.tmp/maps/testflat`), and then:
+
+- Old maps still play, because the game does without the new field: `node tools/world/shape.mjs --old-maps-play="why they do"`.
+- They don't: raise the two numbers, build again, and `node tools/world/shape.mjs --new-format`.
+
+It does not see a number that means something else than before, or bytes that are packed in another way. Raise the format for those
+yourself. On your own computer the test looks at the small town only, and on GitHub at Merrimack as well.
+
+A career whose map is not installed opens on another map with its money, grade and parts. What it left on the missing one stays
+in the save until that map is back.
+
+The recorded street names of every map stay in the game, about 13 MB each.
+
 ## What the game reads of a map
 
 These settings go into `map.json`, and the game reads them through `Maps` (`core/maps.gd`). After a change to them alone,
@@ -30,6 +65,7 @@ These settings go into `map.json`, and the game reads them through `Maps` (`core
 | `trades` | the trades the map offers. Without it, all of them. A trade also needs what it works on: `radio`, `cell`, `transit` or `metro` |
 | `agency` | who does what: `state`, `city`, `hospital`, and the company of a trade by the trade's id |
 | `playable` | `false` for a map that only the tools and tests use: it is not in the list of maps, nor in a release |
+| `apart` | `true` for a map that is a download of its own and does not come with the game: see [below](#a-map-that-is-a-download-of-its-own) |
 | `voice` | the bank of recorded street names in `game/sounds/dispatch`. Without it, the map's id; `''` for none, and then the dispatcher leaves places out |
 | `climate` | the coolest and the warmest of a clear day, in °F |
 | `middle` | where the signal technician's district is, x and z in meters |

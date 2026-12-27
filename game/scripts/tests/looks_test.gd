@@ -367,6 +367,12 @@ func _duty_cab() -> void:
 	check(n.call(c[0]) + n.call(c[1]) + n.call(c[2]) < 30000, "duty cab: %d triangles near by" % (n.call(c[0]) + n.call(c[1]) + n.call(c[2])))
 	check(DutyCab.cab()[0] == c[0], "duty cab: made once for all trucks")
 	check(DutyCab.lamps().size() >= 3, "duty cab: lamps by their kind: %s" % [DutyCab.lamps().keys()])
+	# The trucks that stand on it share the one cab, and another player's game makes the parts of it for itself.
+	check(RoadModels.cab()[0] == TowModels.cab()[0] and RoadModels.cab()[0] != c[0], "duty cab: one for all that bring their own paint")
+	var show := Show.new()
+	for m: Mesh in RoadModels.names():
+		var name_ := show.key(m)
+		check(name_.begins_with("@duty:") and Show.by_name(name_) == m, "duty cab: %s goes by its name, and is not sent" % name_)
 	var s := Solid.new()
 	DutyCab.far(s, 3.4)
 	var far: Mesh = s.mesh()
