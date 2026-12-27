@@ -484,6 +484,37 @@ func _together() -> void:
 	FlagZone.part(traffic, "work")
 	told[0] = {}
 	go.call(1.0)
+	# A crossing with dead gates: a car hit by a train there counts, one hit at another crossing does not.
+	var here := {"at": HandPost.spot_(net.edges[best], mid), "hits": 2}
+	var rail_was: Variant = traffic.rails.get(best)
+	traffic.rails[best] = here
+	host.rail = Railway.new()
+	host.rail.hits = 5
+	told[0] = row.merged({"post": ["edge", best, mid, mid, 7.0], "gates": -1}, true)
+	go.call(1.0)
+	host.rail.hits += 1
+	go.call(1.0)
+	var tally: Array = host._tally(host.rows["2"])
+	check(tally[8] == 0, "a car hit at the next crossing is not the officer's: %d" % tally[8])
+	here.hits += 1
+	tally = host._tally(host.rows["2"])
+	check(tally[8] == 1, "one that is hit at this crossing is: %d" % tally[8])
+	told[0] = {}
+	go.call(1.0)
+	host.rail.free()
+	host.rail = null
+	if rail_was == null:
+		traffic.rails.erase(best)
+	else:
+		traffic.rails[best] = rail_was
+	# Beside the street, somebody looks at the front of a line of cars from wherever they stand near by.
+	for i in 2:
+		var to := plain_.line(i)
+		var way: Vector3 = plain_.ways[i].heading
+		for on: float in [-3.0, 0.0, 3.0, 12.0]:
+			var from: Vector3 = to + way * on + way.cross(Vector3.UP) * 5.0
+			var look := (to - from).normalized()
+			check(plain_.facing(from, look) == i, "looking at %s from %.0f m past its line means that one: %d" % [plain_.name_of(i), on, plain_.facing(from, look)])
 	for p: PoliceShare in [host, guest]:
 		p.details.free()
 		p.free()

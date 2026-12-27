@@ -11,6 +11,8 @@ var field: SnowField
 var net: Dictionary
 var streets: Array = []              # {e, name, pri, why, miles}, in the order of the sheet
 var jobs: Array = []                 # {e, side, k, pri, lane, name}: one lane of one street
+var _runs := {}                      # lane -> how it runs
+var _long := {}                      # lane -> how long it is
 
 
 func _init(f: SnowField) -> void:
@@ -241,15 +243,22 @@ func next(at: Vector3, facing: Vector3, what: String) -> Dictionary:
 	return best
 
 
+## How a lane runs. The walk-through and the miles ask for all of the sheet in every frame, so it is looked up once.
+func _run(j: Dictionary) -> PackedVector3Array:
+	if not _runs.has(j.lane):
+		_runs[j.lane] = Streets.lane(net, j.lane)
+	return _runs[j.lane]
+
+
 ## Where a lane begins and the way it runs.
 func start(j: Dictionary) -> Array:
-	var p := Streets.lane(net, j.lane)
+	var p := _run(j)
 	return [p[0], (p[1] - p[0]).normalized()]
 
 
 ## The place on a lane nearest to a point: [how far along, how far off, the way it runs there].
 func nearest(j: Dictionary, at: Vector3) -> Array:
-	var p := Streets.lane(net, j.lane)
+	var p := _run(j)
 	var best := [0.0, 1e9, Vector3.FORWARD]
 	var s := 0.0
 	for i in p.size() - 1:
@@ -273,7 +282,7 @@ func run_up(j: Dictionary) -> Array:
 
 ## A place so far along a lane: [where, the way it runs].
 func along(j: Dictionary, s: float) -> Array:
-	var p := Streets.lane(net, j.lane)
+	var p := _run(j)
 	for i in p.size() - 1:
 		var a := p[i]
 		var b := p[i + 1]
@@ -285,11 +294,13 @@ func along(j: Dictionary, s: float) -> Array:
 
 
 func length(j: Dictionary) -> float:
-	var p := Streets.lane(net, j.lane)
-	var s := 0.0
-	for i in p.size() - 1:
-		s += Vector2(p[i].x - p[i + 1].x, p[i].z - p[i + 1].z).length()
-	return s
+	if not _long.has(j.lane):
+		var p := _run(j)
+		var s := 0.0
+		for i in p.size() - 1:
+			s += Vector2(p[i].x - p[i + 1].x, p[i].z - p[i + 1].z).length()
+		_long[j.lane] = s
+	return _long[j.lane]
 
 
 ## How far the sheet has come, for one priority or for all: {plowed, treated, bare, brined}, by length.

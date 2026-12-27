@@ -53,7 +53,9 @@ static func use_up(type: String, n := 1) -> void:
 
 ## What comes by the can or the pair, inside a sentence.
 const BY := {"tack_can": "can of tack coat", "hot_mix": "load of hot mix", "joint_seal": "can of joint sealer", "crack_seal": "block of crack sealer",
-	"r_cable": "reel of main antenna cable", "panel_battery": "pair of panel batteries"}
+	"r_cable": "reel of main antenna cable", "panel_battery": "pair of panel batteries",
+	"chlorine": "jug of chlorine and swabs", "patch": "bag of cold patch", "meter_gaskets": "set of meter gaskets",
+	"connector": "set of service connectors", "r_wire": "roll of alarm wire and mesh"}
 
 
 ## A part's name inside a sentence. A size comes before it, and what else the list says of it is left out.

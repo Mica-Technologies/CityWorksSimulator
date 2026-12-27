@@ -7,12 +7,12 @@ extends RefCounted
 ## Agencies in the order the console shows them, each with its kinds of unit.
 const AGENCIES := {
 	"Police": ["Police"], "Fire": ["Engine", "Ladder"], "Signals": ["Signal"], "Power": ["Line"], "Water": ["Water"], "Road crew": ["Road"],
-	"Paving": ["Paving"], "Sanitation": ["Sanitation"], "Towing": ["Tow"], "City radio": ["Radio"], "Cell carrier": ["Cell"], "Life safety": ["Safety"], "Ambulance": ["Medic"],
+	"Paving": ["Paving"], "Sanitation": ["Sanitation"], "Towing": ["Tow"], "Parking": ["Parking"], "City radio": ["Radio"], "Cell carrier": ["Cell"], "Life safety": ["Safety"], "Ambulance": ["Medic"],
 }
 ## kind of unit: [the trade that is, a one, with "a", what it is called on the console]
 const UNITS := {
 	"Police": ["", "a police unit"], "Engine": ["engine", "an engine"], "Ladder": ["", "a ladder"], "Signal": ["signal", "a signal crew"], "Line": ["power", "a line crew"],
-	"Water": ["water", "a water crew"], "Road": ["road", "a road crew"], "Paving": ["paving", "a paving crew"], "Sanitation": ["sanitation", "a sanitation crew"], "Tow": ["tow", "a tow truck"],
+	"Water": ["water", "a water crew"], "Road": ["road", "a road crew"], "Paving": ["paving", "a paving crew"], "Sanitation": ["sanitation", "a sanitation crew"], "Tow": ["tow", "a tow truck"], "Parking": ["parking", "a parking officer"],
 	"Radio": ["radio", "a radio technician"], "Cell": ["cell", "a cell technician"], "Safety": ["fire", "a life safety technician"], "Medic": ["medic", "an ambulance"],
 }
 const PRIORITY := {1: "Emergency", 2: "Urgent", 3: "Routine"}
@@ -27,7 +27,7 @@ const GROUPS := {
 	"Signals": ["dark", "flash", "button", "timing", "rail", "dark_feeder"],
 	"Power": ["feeder", "voltage", "street_light", "station"],
 	"Water": ["water_main", "hydrant", "tap", "sewer"],
-	"Streets": ["pothole", "sign_down", "worn", "sunk", "blocked", "pickup", "truck_down", "stranded", "tow_away", "wreck"],
+	"Streets": ["pothole", "sign_down", "worn", "sunk", "blocked", "pickup", "truck_down", "stranded", "parked", "tow_away", "wreck"],
 	"Radio, phones": ["radio_site", "radio_set", "cell_down", "cell_weak"],
 	"Buildings": ["false_alarm", "sprinkler", "panel", "exits"],
 	"Medical": ["sick", "injury"],
@@ -81,6 +81,7 @@ const CALLS := {
 	"truck_down": {"title": "Garbage truck broken down", "from": "radio", "steps": [{"Sanitation": 1}], "minutes": [14.0], "urgent": 3, "level": 1, "jobs": {"Sanitation": ["sanitation", ["jam", "latch", "slow", "hose", "stow", "air"]]}},
 
 	"stranded": {"title": "Car broken down", "steps": [{"Tow": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Tow": ["tow", ["battery", "fuel", "starter", "flat", "lockout", "stuck"]]}},
+	"parked": {"title": "Car parked in the way", "steps": [{"Parking": 1}], "minutes": [14.0], "urgent": 3, "level": 0, "jobs": {"Parking": ["parking", ["hydrant", "driveway", "bus", "double"]]}},
 	"tow_away": {"title": "Car to tow away", "steps": [{"Tow": 1}], "minutes": [16.0], "urgent": 3, "level": 0, "jobs": {"Tow": ["tow", ["illegal", "bike", "blocking"]]}},
 	"wreck": {"title": "Wreck to clear", "from": "radio", "steps": [{"Tow": 1}], "minutes": [20.0], "urgent": 2, "level": 1, "jobs": {"Tow": ["tow", ["crash", "crash2", "rollover", "pole"]]}},
 
@@ -109,6 +110,7 @@ const NEVER := {
 	"signal": [], "fire": [], "water": ["flow_test", "cross_check", "valve_frozen"], "road": ["stencil", "loopcut"], "paving": ["pothole", "crack", "screed_fuse", "screed_igniter", "overlay", "mill_fill"], "sanitation": ["haul", "hot"],
 	"radio": [], "cell": ["audit"], "engine": ["wires"], "power": ["light_led", "light_move", "tie", "high_line"],
 	"tow": [],
+	"parking": ["meters", "limit", "clean", "marks", "access", "round"],
 	"snow": ["priority", "hydrant", "brine", "hill", "storm"],
 	"metro": ["first", "relief", "trip", "door", "held", "round", "weft", "alarm", "slow", "brake", "power"],
 	"medic": ["rig", "crash", "standby"],
