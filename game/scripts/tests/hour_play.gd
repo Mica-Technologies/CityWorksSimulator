@@ -18,7 +18,7 @@ func _init(test: Node) -> void:
 
 func call_() -> void:
 	await game.title()
-	for part: String in ["settings", "career", "pages", "leaving", "pad", "map", "first", "words", "cost", "hud"]:
+	for part: String in ["settings", "career", "pages", "leaving", "pad", "letters", "mouse", "map", "cues", "captions", "first", "words", "cost", "hud"]:
 		if not GameState.args.has("only") or part in GameState.args.only.split(","):
 			print("-- ", part)
 			await call("_" + part)
@@ -349,6 +349,233 @@ func _pad() -> void:
 	ok(not Pad.on and Keys.title("use") == "E", "a key on the keyboard brings back the names of the keys")
 
 
+# ---------------------------------------------------------------- writing with a controller
+
+## Types with the keys on the screen: goes to each letter by the D-pad and presses A.
+func write(text: String) -> void:
+	var b := game.pad.board
+	for c in text:
+		var want := "Space" if c == " " else c
+		for y in b._keys.size():
+			for i in b._keys[y].size():
+				if (b._keys[y][i][3] as Label).text.to_lower() == want.to_lower():
+					for n in 12:
+						if b.at.y == y:
+							break
+						await push(JOY_BUTTON_DPAD_DOWN)
+					for n in 12:
+						if b._key_at(b.at.x, y) == i:
+							break
+						await push(JOY_BUTTON_DPAD_RIGHT)
+		await push(JOY_BUTTON_A)
+
+
+func _letters() -> void:
+	sized(1002, 564, 1.0)
+	game.started = false
+	w._asked = ""
+	w.show_("title")
+	var was := [Party.name_, GameState.net_name, Party.on]
+	w.show_("together")
+	await t.frames(4)
+	Pad.on = false
+	await push(JOY_BUTTON_DPAD_DOWN)
+	var b := game.pad.board
+	var field := w._root.find_children("*", "LineEdit", true, false)[0] as LineEdit
+	field.text = ""
+	field.grab_focus()
+	await t.frames(2)
+	ok(not b.visible, "going past a field with the D-pad doesn't open the keys")
+	await push(JOY_BUTTON_A)
+	ok(b.visible and b.edit == field, "A on a field brings up the keys")
+	ok(t.get_viewport().get_visible_rect().encloses(b._panel.get_global_rect()), "all of them are on the screen at 1002 x 564: %s" % b._panel.get_global_rect())
+	await write("bo 7")
+	ok(field.text == "Bo 7" and Party.name_ == "Bo 7", "a name can be written, and is taken: %s, %s" % [field.text, Party.name_])
+	await push(JOY_BUTTON_X)
+	ok(field.text == "Bo ", "X takes the last letter away: '%s'" % field.text)
+	await push(JOY_BUTTON_B)
+	await t.frames(2)
+	ok(not b.visible and w.open_ == "together" and focus() == field, "B closes the keys and nothing else")
+	# Whatever else is on the page can still be reached.
+	await push(JOY_BUTTON_DPAD_DOWN)
+	ok(focus() != field, "and the D-pad goes on to the rest of the page")
+	# The address, which starts with a figure.
+	var other := w._root.find_children("*", "LineEdit", true, false)[1] as LineEdit
+	other.grab_focus()
+	await push(JOY_BUTTON_A)
+	await write("10.0")
+	ok(other.text == "10.0", "an address can be written: %s" % other.text)
+	# A key on the keyboard: whoever has one doesn't need these.
+	await t.key(KEY_SHIFT)
+	ok(not b.visible and other.text == "10.0", "a real keyboard puts them away and keeps what is written")
+	Party.name_ = was[0]
+	GameState.net_name = was[1]
+	GameState.save_settings()
+	# A message to the others, from the street.
+	sized(1600, 900, 1.0)
+	GameState.trade = "signal"
+	await game.begin("practice")
+	w.close()
+	Party.on = true
+	var sent := []
+	var hear := func(_from: String, text: String, kind: String) -> void: if kind == "chat": sent.append(text)
+	Party.said.connect(hear)
+	await push(JOY_BUTTON_DPAD_DOWN)
+	game.pad._row = game.pad._rows.map(func(a: Array) -> String: return a[0]).find("chat")
+	await push(JOY_BUTTON_A)
+	await t.frames(2)
+	ok(b.visible and not game.pad._panel.visible, "a message to the others opens the keys")
+	var at := game.player.global_position
+	await tilt(JOY_AXIS_LEFT_Y, -1.0)
+	ok(not Input.is_action_pressed("forward"), "nobody walks while writing")
+	await tilt(JOY_AXIS_LEFT_Y, 0.0)
+	await write("ok")
+	var line: LineEdit = game.together._line
+	ok(line.text == "Ok", "it is written into the line: %s" % line.text)
+	await push(JOY_BUTTON_B)
+	await t.frames(2)
+	ok(not line.visible and not b.visible and not game.player.frozen, "B gives it up, and the player can move again")
+	ok(game.player.global_position.distance_to(at) < 0.5, "and nobody has gone anywhere")
+	# Once more, and off it goes.
+	await push(JOY_BUTTON_DPAD_DOWN)
+	await push(JOY_BUTTON_A)
+	await t.frames(2)
+	await write("hi")
+	await push(JOY_BUTTON_START)
+	await t.frames(2)
+	ok(not line.visible and not b.visible and not game.player.frozen, "Menu sends it and closes")
+	ok("Hi" in sent, "and the others get it: %s" % [sent])
+	Party.said.disconnect(hear)
+	Party.on = was[2]
+	Pad.on = false
+
+
+# ---------------------------------------------------------------- the buttons of the mouse
+
+func _click(b: MouseButton, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = b
+	e.pressed = down
+	Input.parse_input_event(e)
+	await t.frames(3)
+
+
+func _mouse() -> void:
+	sized(1600, 900, 1.0)
+	game.started = false
+	Pad.on = false
+	w._was = "title"
+	SettingsPage.page = "Controls"
+	w.show_("settings")
+	await t.frames(3)
+	await press("L")
+	await _click(MOUSE_BUTTON_XBUTTON1, true)
+	await _click(MOUSE_BUTTON_XBUTTON1, false)
+	ok(Keys.title("torch") == "Mouse 4", "a side button of the mouse can be the flashlight: %s" % Keys.title("torch"))
+	w.show_("title")
+	GameState.trade = "signal"
+	await game.begin("practice")
+	w.close()
+	await t.frames(3)
+	await _click(MOUSE_BUTTON_XBUTTON1, true)
+	ok(Input.is_action_pressed("torch"), "and works for as long as it is held")
+	await _click(MOUSE_BUTTON_XBUTTON1, false)
+	ok(not Input.is_action_pressed("torch"), "and lets go")
+	ok(Keys.taken(Keys.of("torch"), "siren") == "torch", "a second use of it is pointed out")
+	GameState.binds = {}
+	GameState.save_settings()
+	ok(Keys.title("torch") == "L", "and it can be put back")
+
+
+# ---------------------------------------------------------------- what is told by color
+
+## Whatever a color says is said by a shape or a letter too.
+func _cues() -> void:
+	ok(TimeSpace.GREEN_TALL > TimeSpace.RED_TALL * 2.0, "on the timing page green is a thick line and red a thin one")
+	var bent := StreetMap.dashes(PackedVector2Array([Vector2.ZERO, Vector2(10, 0), Vector2(10, 30)]), 8.0)
+	ok(bent.size() == 6 and bent[2] == Vector2(10, 6), "a line is cut into dashes that run on round a bend: %s" % bent)
+	for id: String in ["snow", "sanitation", "water"]:
+		if not game.crews.has(id):
+			continue
+		w.show_("title")
+		game.started = false
+		GameState.trade = id
+		await game.begin("practice")
+		w.close()
+		var work: Crew = game.crews[id]
+		work.take(work.make({"snow": "storm", "sanitation": "trash", "water": work.kinds().keys()[0]}[id]))
+		await t.frames(5)
+		var looks := {}              # color -> how it is drawn
+		if id == "snow":
+			# One street plowed, one plowed and salted, and the rest as they were.
+			for i in 2:
+				var street: Variant = work.route.field.street(work.route.streets[i].e)
+				street.loose.fill(0.0)
+				street.pack.fill(0.0)
+				street.dose.fill(120.0 * i)
+			for q: Array in work.ribbons():
+				looks.get_or_add(q[1], {})[str(q[2]) if q.size() > 2 else ""] = true
+			ok(looks.size() == 3, "to plow, to salt and done are three colors: %s" % looks)
+		if id == "sanitation":
+			var n := 0
+			for s: Variant in work.route.stops if work.route else []:
+				match n:
+					0: s.done = true
+					1: s.missed = true
+				n += 1
+			for m: Array in work.marks():
+				looks.get_or_add(m[2], {})[str(m[3]) if m.size() > 3 else ""] = true
+			ok(n < 3 or looks.size() >= 3, "done, missed and still to do are three colors: %s" % looks)
+		if id == "water":
+			# Beside a valve, which the call may be a long way from.
+			game.player.global_position = game.crew.spot(work.active).at
+			var v: int = work.net.valves_near(game.player.global_position, 2000.0)[0]
+			game.player.global_position = work.net.valve_at(v)
+			var before: float = work.net.opening(v)
+			for to: float in [0.0, 0.5, 1.0]:
+				work.net.turn(v, to)
+				for m: Array in work.marks():
+					looks.get_or_add(m[2], {})[str(m[3]) if m.size() > 3 else ""] = true
+			work.net.turn(v, before)
+			ok(looks.size() >= 3, "open, partly open and shut are three colors: %s" % looks)
+		var seen := {}
+		for c: Color in looks:
+			for how: String in looks[c]:
+				if how != "":
+					ok(not seen.has(how) or seen[how] == c, "%s: one shape, one meaning: %s" % [id, how])
+				elif seen.has(""):
+					ok(false, "%s: %s and %s are told apart by nothing but color" % [id, seen[""], c])
+				seen[how] = c
+		ok(not seen.is_empty(), "%s: there is something to tell apart" % id)
+		work.give_up()
+
+
+# ---------------------------------------------------------------- what is said, in words
+
+func _captions() -> void:
+	w.show_("title")
+	game.started = false
+	GameState.trade = "signal"
+	await game.begin("practice")
+	w.close()
+	var air := game.air
+	var others: Array = [air, air.desk, air.radio].filter(func(n: Node) -> bool: return n.is_processing())
+	for n: Node in others:
+		n.set_process(false)             # nobody else speaks meanwhile
+	air._caption("City works", "Dispatch", "Signal 4, there's a light out at Main and Elm.", 1.0)
+	air.radio.finished.emit()
+	await t.get_tree().create_timer(0.3).timeout
+	ok(air._box.modulate.a > 0.95, "the words stay a moment after the voice: %.2f" % air._box.modulate.a)
+	air._caption("City works", "Signal 4", "On my way.", 1.0)
+	await t.get_tree().create_timer(1.2 * GameState.toast_time + 1.2).timeout
+	ok(air._box.modulate.a > 0.95 and "way" in air._text.text, "an answer that follows at once isn't faded out with the question: %.2f, %s" % [air._box.modulate.a, air._text.text])
+	air.radio.finished.emit()
+	await t.get_tree().create_timer(1.2 * GameState.toast_time + 1.2).timeout
+	ok(air._box.modulate.a < 0.05, "and when all is said they go")
+	for n: Node in others:
+		n.set_process(true)
+
+
 # ---------------------------------------------------------------- the map
 
 func _map() -> void:
@@ -540,6 +767,9 @@ func _hud() -> void:
 			game.upkeep.needs.set(k, 12.0)
 		for k: String in Kit.stock.keys().slice(0, 3):
 			Kit.load_up(k)
+		var thing := Usable.make(game, Vector3(0, -50, 0), Vector3.ONE * 0.1, "Signal cabinet", func() -> void: pass, "Open the door")
+		thing.second = func() -> void: pass
+		thing.second_hint = "Turn the key"
 		for size: Array in SIZES:
 			sized(size[0], size[1], size[2])
 			game.air._caption("City works", "Dispatch", "Signal 4, there's a report of a light out at the corner of Main and Elm. Whenever you're free, please have a look at it.", 1.0)
@@ -551,23 +781,29 @@ func _hud() -> void:
 						continue
 					game.truck.get_in(game.player)
 				game.helper.turn(how == "on foot")
+				# Something under the crosshair, so that what it is is told as well.
+				game.player.set_process(how == "driving")
+				game.player.target = null if how == "driving" else thing
 				await t.frames(6)
 				# Until nothing new has been said meanwhile.
 				for again in 8:
-					var before: int = game.hud._toasts.get_child_count()
+					var before: Array = game.hud._toasts.get_children()
 					game.hud._t = 0.0
 					await t.frames(4)
 					game.hud._t = 0.0
 					await t.frames(4)
-					if game.hud._toasts.get_child_count() == before:
+					if game.hud._toasts.get_children() == before:
 						break
 				apart("%s, %s, %d x %d, words %d%%" % [id, how, size[0], size[1], roundi(size[2] * 100.0)])
+			game.player.set_process(true)
 			if game.player.truck:
 				game.truck.speed = 0.0
 				game.truck.get_out()
 			for c in game.hud._toasts.get_children():
 				c.queue_free()
 			await t.frames(3)
+		game.player.target = null
+		thing.queue_free()
 		work.give_up()
 
 
