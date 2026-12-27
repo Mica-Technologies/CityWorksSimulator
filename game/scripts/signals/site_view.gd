@@ -1109,9 +1109,10 @@ func _stump(root: Node3D, pi: int) -> void:
 	uses["stump:%d" % pi] = u
 	u.reach = 3.2
 	u.hold = 5.0
-	u.second_hint = func() -> String: return "Set the new pole with the boom" if GameState.truck.can_reach(root.global_position) else ("This takes the bucket truck" if GameState.truck.kind == "crew" else "Bring the truck closer")
+	u.second_hint = func() -> String: return GameState.truck.boom_hint(root.global_position, "Set the new pole with the boom")
 	u.second = func() -> void:
 		if not GameState.truck.can_reach(root.global_position):
+			GameState.bucket_wanted.emit(site.d.name, root.global_position)
 			return
 		if site.cab.mode != Cabinet.DARK and site.cab.breaker.signal and not GameState.truck.cones:
 			GameState.deed.emit("no_cones", site, null)

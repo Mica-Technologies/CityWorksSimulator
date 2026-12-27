@@ -29,6 +29,7 @@ var smooth := Smooth.make(self)       # between the steps of the physics
 var cones := false
 var tread := 1.0                     # of its tyres: less on snow and ice, see Winter
 var raised := false
+var left_behind := Callable()          # whether the crew came here by bicycle, without the truck
 var too_high := Vector3.INF            # what somebody last wanted to go up to and could not
 var traffic: Traffic
 var world: World
@@ -516,7 +517,16 @@ func _cone(kit: Dictionary, p: Vector3) -> void:
 func up_hint(p: Vector3) -> String:
 	if kind == "crew":
 		return "The pickup has no bucket"
-	return "Go up in the bucket" if can_reach(p) else "Bring the truck closer to go up"
+	return "Go up in the bucket" if can_reach(p) else "The truck is too far away for the boom"
+
+
+## What is said of a thing the boom sets down, where holding the key has the truck brought first.
+func boom_hint(p: Vector3, does: String) -> String:
+	if can_reach(p):
+		return does
+	if left_behind.is_valid() and left_behind.call():
+		return ""
+	return "Have the bucket truck brought" if kind == "crew" else "Bring the truck closer"
 
 
 func can_reach(p: Vector3) -> bool:

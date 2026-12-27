@@ -484,13 +484,13 @@ func _booting(act: Array, why: String) -> String:
 
 # ---------------------------------------------------------------- truck and bucket
 
-func _reach(at: Vector3, what: String) -> void:
+func _reach(at: Vector3, what: String, else_ := "") -> void:
 	var tr := game.truck
 	if tr.kind == "crew":
 		tr.too_high = at
 		_add("reach", false, ["drive", "truck:bins"], "Get the bucket truck.", "The pickup doesn't have a bucket. On the Jobs page you can have the bucket truck brought, or swap at the shop.")
 		return
-	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it.")
+	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it." + else_)
 	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.")
 
 
@@ -890,7 +890,7 @@ func _pole(s: SignalSite, _c: Cabinet) -> void:
 		_open()
 	_add("dead", not s.pole_live(pi) or not down, ["use", "cab:breaker:signal"], "Open the SIGNAL breaker.", "Now the wires on the ground are dead. The intersection is dark, which is better than a live wire on the ground.", "The field wires are dead.")
 	_add("cut", not down, ["hold", "view:fallen:%d" % pi], "Cut the wires and clear away the pole.")
-	_reach(at, "foundation")
+	_reach(at, "foundation", "" if game.bikes.by_bike() else " Or point at the foundation and hold {work}, and the truck is brought there.")
 	_add("fix", false, ["hold", "view:stump:%d" % pi], "Set the new pole on the old foundation.", "The bolts are still good. The poles are made to break away and leave them behind.")
 
 
