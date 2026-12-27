@@ -51,6 +51,8 @@ What has landed since the second pre-release.
 - The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
   its siren box, a radar and a laptop, the other the screen of its plate reader
 - The bus has gauges for air and heat, lamps for its doors, brake and signals, and switches you can see at night
+- **City bus:** the display by the wheel and the walk-through tell you about railroad tracks ahead, also when they're right behind
+  a junction. A bus always stops there
 - With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
   top of each other
 - The end-of-call report and the Play together page scroll when they don't fit on the screen
