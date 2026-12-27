@@ -722,6 +722,18 @@ func _signs() -> void:
 	p.tick(STEP)
 	check(p.people.slice(0, 3).all(func(r: Passenger) -> bool: return r.dry and not r.human.umbrella and r.home.distance_to(stop.shade) < 1.3), "the first three stand under the roof, without umbrellas")
 	check(p.people.slice(3).all(func(r: Passenger) -> bool: return r.human.umbrella), "the others put theirs up")
+	var was := GameState.night
+	GameState.night = 1.0
+	p.tick(STEP)
+	check(p._roof != null and p._roof.visible and p._roof.position.distance_to(stop.shade) < 3.0, "the shelter ahead is lit at night")
+	GameState.night = 0.0
+	p.tick(STEP)
+	check(not p._roof.visible, "and not by day")
+	GameState.night = was
+	b.rig.night(true, true, 0.0)
+	var low: float = b.rig._inside[0].light_energy
+	b.rig.night(true, true, 1.0)
+	check(low < 0.5 and b.rig._inside[0].light_energy > 1.0, "the lamp by the driver is low on the road, and up with the door open")
 	p.raining = false
 	p.tick(STEP)
 	check(not p.people.any(func(r: Passenger) -> bool: return r.human.umbrella), "and shut them when it stops")

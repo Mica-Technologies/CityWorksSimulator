@@ -32,6 +32,7 @@ var _rng := RandomNumberGenerator.new()
 var _shown := {}
 var _gap := 0.0
 var _open_for := 0.0
+var _roof: OmniLight3D                       # under the shelter of the stop ahead, at night
 var _runner := -1                            # the stop where somebody comes running, or -1
 
 
@@ -120,6 +121,7 @@ func tick(delta: float) -> void:
 	if bus == null or sheet == null or not is_instance_valid(bus):
 		return
 	_appear()
+	_light_up()
 	_ring()
 	_serve(delta)
 	bus.sys.in_front = false
@@ -148,6 +150,25 @@ func tick(delta: float) -> void:
 
 func _far(stop: Dictionary) -> float:
 	return Vector2(stop.p.x - bus.global_position.x, stop.p.z - bus.global_position.z).length()
+
+
+## The shelter ahead is lit at night, so the driver sees who waits in it. One lamp does for all of them.
+func _light_up() -> void:
+	var on := false
+	if GameState.night > 0.1 and not sheet.finished():
+		var stop: Dictionary = net.stops[sheet.current().stop]
+		if stop.has("shade") and not sheet.current().skip and _far(stop) < NEAR:
+			on = true
+			if _roof == null:
+				_roof = OmniLight3D.new()
+				_roof.omni_range = 5.5
+				_roof.light_color = Color(0.92, 0.96, 1.0)
+				_roof.light_energy = 1.6
+				_roof.light_specular = 0.1
+				add_child(_roof)
+			_roof.position = stop.shade + Vector3.UP * 2.3
+	if _roof:
+		_roof.visible = on
 
 
 func _appear() -> void:

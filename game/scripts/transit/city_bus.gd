@@ -504,7 +504,7 @@ func _process(delta: float) -> void:
 	rig.light("brake_left", 0.0 if sys.defects.has("lamp") else (5.0 if braking else (1.2 if dark and on else 0.0)))
 	rig.light("back", 4.0 if backing else 0.0)
 	rig.entry.visible = dark and sys.front > 0.2
-	rig.night(dark, on)
+	rig.night(dark, on, sys.front)
 	rig.wipe(delta, rain if on else 0.0, on)
 	_run("beep", backing, -3.0)
 	_run("ramp", sys.ramp > 0.01 and sys.ramp < 0.99, -10.0)

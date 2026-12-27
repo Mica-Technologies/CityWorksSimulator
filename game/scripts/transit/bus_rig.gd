@@ -472,10 +472,12 @@ func pose(b: BusSystems) -> void:
 	_bell.visible = b.bell
 
 
-func night(dark: bool, on: bool) -> void:
-	for o in _inside:
-		o.visible = dark and on
-		o.light_energy = 1.1
+## The lamps over the seats. The one by the driver is turned down on the road, as drivers do to see out, and up again with
+## the front door open.
+func night(dark: bool, on: bool, door := 0.0) -> void:
+	for i in _inside.size():
+		_inside[i].visible = dark and on
+		_inside[i].light_energy = lerpf(0.30, 1.1, door) if i == 0 else 1.1
 
 
 ## A seat for somebody: the front ones for those who need them. {} when it is full.
