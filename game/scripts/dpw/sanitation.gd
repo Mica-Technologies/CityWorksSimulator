@@ -255,7 +255,7 @@ func choose(kind: String) -> String:
 	elif not active.is_empty() and active.kind in REPAIRS:
 		no = "Fix this one first."
 	elif TrashHands.of(game.player).busy():
-		no = "Your hands are full."
+		no = "Your hands are full. Put down what you hold first."
 	if no != "":
 		GameState.toast.emit(no, "warn")
 		return no
@@ -874,8 +874,8 @@ const GUIDE := [
 	["The route", """1. Take a job, and a truck that can do it. The trucks are parked behind the shop.
 2. Drive to the first stop. {map} shows them all. Stop with the hopper just past the cart.
 3. Load what can go in. Put the cart back by the curb, on its wheels, clear of the driveway.
-4. Pack before the hopper overflows.
-5. After the last stop: transfer station. Weigh in, tip inside, close up, weigh out.
+4. Pack before the hopper overflows. The truck with the arm sweeps its own hopper.
+5. After the last stop, or when the body is full: transfer station. Weigh in, tip inside, close up, weigh out.
 6. File the report."""],
 	["Carts and hands", """- {use} takes a cart by its handle. {use} again lets go.
 - {mop} opens the lid. Look before you tip.

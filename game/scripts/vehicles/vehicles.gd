@@ -116,12 +116,14 @@ static func whole(kind: String) -> ArrayMesh:
 
 
 ## The same vehicle for a distance, and for its shadow: one piece with a few hundred faces, where the real one
-## has nine and some thousands. Corners that share a cube a hand wide become one.
-static func plain(kind: String) -> ArrayMesh:
-	if _plain.has(kind):
-		return _plain[kind]
+## has nine and some thousands. Corners that share a cube a hand wide become one; `far` takes larger ones, for a
+## car a few streets off.
+static func plain(kind: String, far := false) -> ArrayMesh:
+	var as_ := kind + ("~far" if far else "")
+	if _plain.has(as_):
+		return _plain[as_]
 	# The city's own have more small parts than the others.
-	var cell := Vector3(0.24, 0.17, 0.30) if not Fleet.has(kind) else Vector3(0.38, 0.28, 0.48)
+	var cell := Vector3(0.62, 0.36, 0.72) if far else (Vector3(0.38, 0.28, 0.48) if Fleet.has(kind) else Vector3(0.24, 0.17, 0.30))
 	var sum := {}               # cube -> [middle of the corners in it, how many]
 	for q: Array in surfaces(kind):
 		if q[0] == "livery":
@@ -192,7 +194,7 @@ static func plain(kind: String) -> ArrayMesh:
 		s.shader = load("res://shaders/car_far.gdshader")
 		_mats.plain = s
 	out.surface_set_material(0, _mats.plain)
-	_plain[kind] = out
+	_plain[as_] = out
 	return out
 
 

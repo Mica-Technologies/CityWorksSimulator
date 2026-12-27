@@ -317,9 +317,12 @@ func _build(p: Place) -> void:
 
 
 ## A small thing is not drawn from far off, and the sun gives it no shadow indoors: a hospital has thousands
-## of them, most behind walls.
+## of them, most behind walls. With sun shadows on Low nothing under a roof throws one, not even a fire engine: the
+## roof's own lies there already.
 static func _far_away(b: MapBuilder) -> void:
 	for g: GeometryInstance3D in b.root.find_children("*", "GeometryInstance3D", true, false):
+		if GameState.g_shadows == 0 and g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and (b.indoors.is_ancestor_of(g) or b._well_inside(g.global_position + Vector3.UP * 0.2)):
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if g is MultiMeshInstance3D:
 			continue
 		var s := (g.global_basis * g.get_aabb().size).abs()

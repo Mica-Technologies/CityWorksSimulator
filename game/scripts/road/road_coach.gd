@@ -71,7 +71,7 @@ func _make() -> void:
 		_add("out", false, ["press", "{use}  get out"], "Stop by the next mark, off to the side, and get out.")
 		return
 	if t.driver == null and crew.far(_job) > 45.0 and not by_zone(c.zone) or t.driver != null and crew.far(_job) > 16.0 or not is_instance_valid(c._scene):
-		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the job page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
+		_add("drive", false, ["drive"], "Drive to %s." % crew.spot(_job).name, "{map} shows the way. \"Skip the drive\" on the Jobs page takes you there and parks you in a good spot.", "", crew.spot(_job).at)
 		return
 	if t.driver != null:
 		_add("out", false, ["press", "{use}  get out"], "Stop just past the work and get out.")

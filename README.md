@@ -1,8 +1,9 @@
 # City Works Simulator
 
-Pick a trade and keep a New England city working. Merrimack is 10 km across, with 255 traffic signals, two metro lines and
-39 buildings you can walk into, and somebody has to look after all of it. There are eighteen trades to choose from. Each has
-its own truck, tools and career, and they all share one city: when the power company has a line down, the signals are dark.
+Pick a trade and keep a New England city working. Merrimack is about six miles across, with 255 traffic signals, two metro
+lines and 39 buildings you can walk into, and somebody has to look after all of it. There are eighteen trades to choose from.
+Each has its own truck, tools and career, and they all share one city: when the power company has a line down, the signals are
+dark.
 
 Nothing is a quick-time event. A signal cabinet is a circuit you can put a meter on, a fire spreads through real rooms, and a
 patient gets better or worse by what you do. New to a trade, or stuck? Press H on any job and you'll be walked through it:
@@ -51,7 +52,8 @@ lights. Lock the sector, put on the harness, climb, and fix what the storm turne
 ### Public works
 
 **Sanitation.** Four garbage trucks: a rear loader, a small old one for tight streets, one with an arm and one with forks.
-Drive a round of real houses, throw bags and sofas into the hopper and work the levers while it crushes them.
+Drive a round of real houses, throw bags and sofas into the hopper and work the levers while it crushes them. Then weigh in,
+tip the load at the transfer station, and mend the truck when it breaks down.
 
 **Snow and ice.** Load salt at the yard, then plow a street from the middle out. Lay brine before a storm, take the ice off a
 hill, dig out a hydrant, or work a whole storm from a route sheet. Cars slide until you've been there.
@@ -71,7 +73,8 @@ put the fire out before your air runs low. Most calls aren't fires, and you have
 goes to the hospital and who can stay home.
 
 **Police traffic detail.** When a signal goes dark, stand in the middle and run it with your hands and a whistle. Cover crash
-scenes, measure the skids, share one lane past road work, and see the kids across. No chases, no arrests, no force.
+scenes, measure the skids, clock cars for the traffic engineer, share one lane past road work, and see the kids across. No
+chases, no arrests, no force.
 
 **Dispatcher.** Sit at the console and take the city's calls. Find out what happened and how bad it is, then send the right
 crew. You choose, and the desk does the talking.
@@ -79,9 +82,9 @@ crew. You choose, and the desk does the talking.
 ### Transit
 
 **City bus driver.** Check your bus over and take it out on one of five routes. Roll in close to the curb, put the ramp down for
-a wheelchair, and leave each timepoint on time and never early.
+a wheelchair, and leave each timepoint on time and never early. Some days a street is closed and you follow the detour.
 
-**Metro train operator.** Two lines run under the city, about ten kilometers each, with 23 stations. Watch the signals, stop at
+**Metro train operator.** Two lines run under the city, about six miles each, with 23 stations. Watch the signals, stop at
 the mark, open the right doors and leave on time. In any other trade you can walk down the stairs and ride.
 
 ## Also in the city
@@ -198,8 +201,8 @@ for BACK and Page Down for PAGE. On the rack unit A to F, Y and N work too.
 
 ## Play together
 
-Up to eight people on one home network can share a city, in one trade or each in their own: choose **Play together** on the
-front page. The host's computer keeps the company, and nothing ever leaves the local network.
+Up to eight people on one home network can share a city, in one trade or each in their own: choose **Play together** in the
+main menu. The host's computer keeps the company, and nothing ever leaves the local network.
 
 If others can't find the host, let the game through the host's firewall on private networks (UDP ports 24850 and 24851).
 

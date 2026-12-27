@@ -36,6 +36,7 @@ func _ready() -> void:
 		await _radio()
 		for c: Crew in [game.water, game.power, game.cell, game.radio]:
 			_career(c)
+		_guides()
 	print("utilities: %d checks, %d bad" % [n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -44,6 +45,20 @@ func _begin(c: Crew) -> void:
 	await game._begin_crew(c, "practice")
 	c.set_process(false)
 	c.open.clear()
+
+
+## The guide of every trade, with the pages they share: each key in it has a name, and no page comes twice.
+func _guides() -> void:
+	var was := game.trade
+	for c: Crew in game.crews.values():
+		game.trade = c.id
+		var pages: Array = c.guide + Guide.shared(game)
+		var titles := pages.map(func(p: Array) -> String: return p[0])
+		ok(Guide.TOGETHER[0] in titles and (Guide.BICYCLE[0] in titles) == (c.id != "dispatch"), "%s: the guide has the shared pages" % c.id)
+		ok(titles.all(func(t: String) -> bool: return titles.count(t) == 1), "%s: no page comes twice" % c.id)
+		for p: Array in pages + [Guide.FUEL, Guide.FOOD]:
+			ok("{" not in Keys.fill(p[1]), "%s, %s: every key has a name" % [c.id, p[0]])
+	game.trade = was
 
 
 ## A career is kept and comes back as it was. In memory: nothing is written where a player's careers are.

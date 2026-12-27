@@ -295,7 +295,7 @@ func _attack() -> void:
 		_line("attack").roll_up(true)
 		return
 	if game.player.hands.held != Hands.Held.NONE:
-		GameState.toast.emit("Your hands are full.", "warn")
+		GameState.toast.emit("Your hands are full. Put down what you hold first.", "warn")
 		return
 	_line("attack").pull()
 	deed("line")
