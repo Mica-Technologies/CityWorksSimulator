@@ -862,6 +862,9 @@ func curbs_() -> void:
 func sweep_places() -> void:
 	print("  %d streets with a low point, %d with a curve" % [c.storm.lows().size(), c.storm.bends().size()])
 	t.ok(c.storm.lows().size() > 5 and c.storm.bends().size() > 5, "there are places enough")
+	var tight := c.storm.bends().filter(func(q: Array) -> bool: return not c.work.clear(q[0], q[1] - 24.0, q[1] + 24.0))
+	print("  %d curves with something in the way: %s" % [tight.size(), tight.map(func(q: Array) -> String: return game.main.world.net.edges[q[0]].name)])
+	t.ok(c.storm.bends().size() - tight.size() > 20, "there are curves enough with a clear curb: %d" % (c.storm.bends().size() - tight.size()))
 	for k: String in ["flood", "drains", "spill", "curve"]:
 		for n in int(GameState.args.get("many", 6)):
 			c._rng.seed = n * 31 + 5
@@ -869,6 +872,9 @@ func sweep_places() -> void:
 			if c.spot(c.active).name == "":
 				t.ok(false, "%s %d: a place" % [k, n])
 				continue
+			if k == "curve":
+				var part: Dictionary = c.active.sheet[0]
+				t.ok(c.work.clear(part.e, part.from, part.to), "curve %d: nothing stands in the street" % n)
 			await c.go_to(c.active)
 			var world: World = game.main.world
 			if k == "curve":

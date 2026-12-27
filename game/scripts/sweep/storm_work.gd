@@ -151,7 +151,11 @@ func plan(j: Dictionary, home: Vector2, rng: RandomNumberGenerator) -> void:
 	var net := _index().net
 	match j.kind:
 		"curve":
-			var q := _pick(bends(), home, rng)
+			var q := []
+			for n in 12:
+				q = _pick(bends(), home, rng)
+				if q.is_empty() or crew.work.clear(q[0], float(q[1]) - 24.0, float(q[1]) + 24.0):
+					break
 			if q.is_empty():
 				return
 			j.sheet = [{"e": q[0], "from": float(q[1]) - 24.0, "to": float(q[1]) + 24.0}]

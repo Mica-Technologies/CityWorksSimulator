@@ -159,6 +159,8 @@ func stayed(e: int, side: int) -> PackedFloat32Array:
 	return out
 
 
+const STANDS := ["tree_maple_a", "tree_maple_b", "tree_oak", "tree_birch", "tree_pine", "hydrant", "light_cobra", "light_acorn"]
+
 var _where := {}                     # map square -> where the map put its parked cars and its storm drains
 
 func _there(k: Vector2i) -> Dictionary:
@@ -167,7 +169,7 @@ func _there(k: Vector2i) -> Dictionary:
 		var path: String = str(game.main.world.info.dir).path_join("chunks/%d_%d.bin" % [k.x, k.y])
 		if FileAccess.file_exists(path):
 			var inst := PackFile.open(FileAccess.get_file_as_bytes(path)).instances()
-			for kind: String in World.PARKED.map(func(q: String) -> String: return "car_" + q) + ["basin"]:
+			for kind: String in World.PARKED.map(func(q: String) -> String: return "car_" + q) + ["basin"] + STANDS:
 				var data: PackedFloat32Array = inst.get(kind, PackedFloat32Array())
 				var l := []
 				for i in data.size() / 16:
@@ -184,6 +186,16 @@ func things_by(d: Dictionary, kinds: Array) -> Array:
 		for kind: String in kinds:
 			out.append_array(_there(k).get(kind, []))
 	return out
+
+
+## Whether nothing that stands beside a street reaches over the curb there. On the inside of a tight bend a tree may.
+func clear(e: int, from: float, to: float) -> bool:
+	var d: Dictionary = field.net.edges[e]
+	for v: Vector3 in things_by(d, STANDS):
+		var q := TrashRoute.beside(d, Vector2(v.x, v.z))
+		if q[0] > from - 3.0 and q[0] < to + 3.0 and absf(q[1]) < DirtField.curb_of(field.index, e, 0 if q[1] >= 0.0 else 1, q[0]) + 0.15:
+			return false
+	return true
 
 
 func _squares(d: Dictionary) -> Array:
