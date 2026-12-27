@@ -11,6 +11,8 @@ const LEFT := 190.0
 const RIGHT := 14.0
 const TOP := 14.0
 const FOOT := 26.0
+const RED_TALL := 1.5
+const GREEN_TALL := 5.0
 var UP := UI.ACCENT
 var DOWN := Color("1f5f99") if UI.light else Color("7cc4f2")        # blue: far from the orange, for every eye
 
@@ -87,14 +89,15 @@ func _draw() -> void:
 		draw_string(font, Vector2(12, y + 5), name_, HORIZONTAL_ALIGNMENT_LEFT, LEFT - 22, 15, UI.TEXT if i != _grab else UI.ACCENT)
 		for way in 2:
 			var top := y - 6.0 if way == 0 else y + 1.0
-			draw_rect(Rect2(LEFT, top, size.x - LEFT - RIGHT, 5.0), UI.RED.darkened(0.25))
+			# Red is a thin line and green a thick one, for whoever can't tell the two colors apart.
+			draw_rect(Rect2(LEFT, top + 1.75, size.x - LEFT - RIGHT, RED_TALL), UI.RED.darkened(0.25))
 			var w := street.window(i, plans[i], street.up[i] if way == 0 else street.down[i])
 			var own: float = maxf(plans[i].cycle, 30.0)
 			for k in range(-1, int(_span() / own) + 1):
 				var a := clampf(w[0] + k * own, 0.0, _span())
 				var b := clampf(w[0] + w[1] + k * own, 0.0, _span())
 				if b > a:
-					draw_rect(Rect2(_x(a), top, _x(b) - _x(a), 5.0), UI.GREEN)
+					draw_rect(Rect2(_x(a), top, _x(b) - _x(a), GREEN_TALL), UI.GREEN)
 	_runs()
 
 

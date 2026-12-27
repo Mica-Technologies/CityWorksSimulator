@@ -26,6 +26,7 @@ var _t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _box := PanelContainer.new()
 var _who := Label.new()
+var _away: Tween = null              # the words are going
 var _measured := []                 # what the height was last worked out for
 var _height := 0.0
 var _text := Label.new()
@@ -37,7 +38,7 @@ func _ready() -> void:
 	desk.setup(str(Maps.here().get("voice", GameState.map_id)), facts)
 	radio.listen(desk)
 	radio.heard.connect(_caption)
-	radio.finished.connect(func() -> void: create_tween().tween_property(_box, "modulate:a", 0.0, 0.8))
+	radio.finished.connect(_fade)
 	desk.said.connect(func(c: String, who: String, text: String) -> void:
 		log.push_front({"t": game.signals.clock, "talkgroup": c, "who": who, "text": text})
 		if log.size() > 40:
@@ -117,8 +118,20 @@ func _caption(c: String, who: String, text: String, quality: float) -> void:
 	_who.text = "%s   %s" % [c.to_upper(), who]
 	_who.add_theme_color_override("font_color", COLOURS.get(c, UI.DARK.ACCENT))
 	_text.text = text
+	if _away:
+		_away.kill()                  # or the last words would take these with them
+		_away = null
 	_box.reset_size()
 	_box.modulate.a = 1.0
+
+
+## The words stay a little after the voice, longer for whoever has messages stay longer.
+func _fade() -> void:
+	if _away:
+		_away.kill()
+	_away = create_tween()
+	_away.tween_interval(1.2 * GameState.toast_time)
+	_away.tween_property(_box, "modulate:a", 0.0, 0.8)
 
 
 ## The words stand with their lower left corner at a place in the view, and are no wider than that.

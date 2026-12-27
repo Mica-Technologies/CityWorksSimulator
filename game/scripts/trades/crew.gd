@@ -182,12 +182,12 @@ func people() -> Array:
 	return []
 
 
-## Marks on the street map: [Vector3, name, color].
+## Marks on the street map: [Vector3, name, color] and, where the color says something, a letter or "ring" that says it too.
 func marks() -> Array:
 	return []
 
 
-## Streets to color on the map: [PackedVector3Array, color].
+## Streets to color on the map: [PackedVector3Array, color] and, to tell the colors apart, "dashes" or "thin".
 func ribbons() -> Array:
 	return []
 

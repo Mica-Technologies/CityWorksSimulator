@@ -28,6 +28,8 @@ What has landed since the second pre-release.
 - The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
   don't need
 - The map can be worked from the keyboard: arrows to move, plus and minus to zoom, Enter to pick a signal
+- With a controller, keys come up on the screen to write your name, an address or a message to the others
+- The middle mouse button and the two side ones can be set to do anything a key does
 
 ### Better
 
@@ -37,6 +39,10 @@ What has landed since the second pre-release.
 - The pause page says when your career was last saved. If saving fails when you quit, the game stays open and tells you, and a host
   is asked first when leaving would close the company for others
 - Your own call has a white ring round it on the map, and signals hit by a storm have a letter, so color isn't all there is to go by
+- More on the map has its own shape: valves that are shut or partly open, hydrants, carts you missed and stops you've done, and
+  streets that still need salt. On the timing page red is a thin line and green a thick one
+- In a small window with large text, messages, radio captions and the reminders to eat and drink stay clear of what you're looking at
+- Radio captions stay a moment after the voice, and an answer that comes right away no longer fades out with the question
 
 ### Fixed
 
