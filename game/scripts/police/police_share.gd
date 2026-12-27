@@ -110,7 +110,9 @@ func hear(key: Variant, v: Variant) -> void:
 			_end(rows[key])
 			rows.erase(key)
 		if not rows.has(key):
-			rows[key] = {"d": v, "post": _make(v.post), "up": false, "run": false, "waves": v.waves.duplicate(), "kids": v.kids, "train": v.train, "scene": [], "car": null, "gates": -1, "dark": {}, "pour": 0.0, "hits": rail.hits if rail else 0}
+			rows[key] = {"d": v, "post": _make(v.post), "up": false, "run": false, "waves": v.waves.duplicate(), "kids": v.kids, "train": v.train, "scene": [], "car": null, "gates": -1, "dark": {}, "pour": 0.0, "hits": 0}
+			if rows[key].post is HandPost:
+				rows[key].hits = rows[key].post.struck()
 		_say(rows[key], v)
 	_rest()
 
@@ -297,15 +299,14 @@ func _run(q: Dictionary, delta: float) -> void:
 ## [who counted, cars through, seconds lost, close calls, those from waving on two streets, crashes, people across,
 ## seconds two streets went together, cars hit by a train, longest line, longest wait, waiting to cross, crossing, lines]
 func _tally(q: Dictionary) -> Array:
-	var struck: int = (rail.hits if rail else 0) - int(q.hits)
 	if q.post is HandPost:
 		# Its own computer sees all of the rest in the cars it is shown.
-		return [me.call(), 0, 0.0, 0, 0, 0, 0, 0.0, struck, 0, 0.0, 0, 0, []]
+		return [me.call(), 0, 0.0, 0, 0, 0, 0, 0.0, q.post.struck() - int(q.hits), 0, 0.0, 0, 0, []]
 	var o: Officer = q.post
 	var by := [0, 0]
 	if peds and not q.d.kids.is_empty() and q.d.kids[1] >= 0 and q.d.kids[1] < o.site.d.crosswalks.size():
 		by = on_foot(peds, o.site, o.site.d.crosswalks[q.d.kids[1]])
-	return [me.call(), o.passed, snappedf(o.delay, 0.1), o.near, o.scares, o.hits, o.walked, snappedf(o.clash, 0.1), struck, o.longest, snappedf(o.most_wait, 1.0), by[0], by[1], Array(o.queue)]
+	return [me.call(), o.passed, snappedf(o.delay, 0.1), o.near, o.scares, o.hits, o.walked, snappedf(o.clash, 0.1), 0, o.longest, snappedf(o.most_wait, 1.0), by[0], by[1], Array(o.queue)]
 
 
 static func tally(v: Variant) -> bool:

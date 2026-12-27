@@ -117,6 +117,27 @@ func _paving() -> void:
 	for q: Array in [["hot_mix", "a load of hot mix"], ["tack_can", "a can of tack coat"], ["crack_seal", "a block of crack sealer"], ["riser_20", "a 2-inch manhole riser"], ["riser_15", "a 1 1/2-inch manhole riser"], ["screed_fuse", "a 30-amp fuse"], ["igniter", "a screed burner igniter"]]:
 		ok(Kit.a(q[0]) == q[1], "%s, not %s" % [q[1], Kit.a(q[0])])
 	await _paving_zones()
+	# One block of sealer, melted in the kettle, fills every crack.
+	c.take(c.make("crack"))
+	await c.go_to(c.active)
+	await wait(0.5)
+	game.truck.set_cones(true)
+	var i: Dictionary = c.active.info
+	Kit.reset()
+	c.things.kettle_use.act.call()
+	ok(not i.lit, "the burner stays off under an empty kettle")
+	Kit.load_up("crack_seal")
+	c.things.kettle_use.second.call()
+	ok(i.get("melted", false) and not Kit.has("crack_seal"), "the block goes in the kettle")
+	c.things.kettle_use.act.call()
+	ok(i.lit, "and the burner lights")
+	i.kettle = 380.0
+	for turn in 2:
+		for k in 5:
+			c.things["crack%d" % k].second.call()
+	ok(i.cracks.all(func(q: Dictionary) -> bool: return q.sealed) and int(Kit.used.get("crack_seal", 0)) == 1, "five cracks are filled from one block: %s" % [Kit.used])
+	c.give_up()
+	await wait(0.2)
 	# A load that is sent back is not waited for.
 	c.take(c.make("overlay"))
 	await c.go_to(c.active)

@@ -19,6 +19,7 @@ var bystander: PatientBody.Partner
 var nurse: PatientBody.Partner
 var ambulance: AmbulanceRig
 var ems := EmsRuns.new()
+var calls := MedicCalls.new()          # those that go to another player who is a medic, and theirs to this one
 var cot: Node3D
 var cot_use: Usable
 var helping := false                 # the partner does compressions
@@ -59,6 +60,7 @@ func _init() -> void:
 
 
 func _wire() -> void:
+	calls.trade = self
 	pitch = pitch.format({"station": base().d.name if base() else "the fire station"})
 	ems.trade = self
 	ems.game = game
@@ -449,6 +451,7 @@ func _set_the_scene() -> void:
 			_run_short()
 		return
 	patient = Patient.make(active.kind, active.seed)
+	_tell_caller("coming")
 	_shape_cot(true)
 	partner = PatientBody.Partner.make(MedicKit.crew(4242))
 	partner.ground = _under
@@ -512,6 +515,7 @@ func unpack_job(d: Dictionary) -> bool:
 
 
 func _clear_the_scene() -> void:
+	_tell_caller("done" if active.info.get("told", "") == "there" else "no")
 	_tidy()
 	for n: Variant in [body, partner, bystander, nurse]:
 		if is_instance_valid(n):
@@ -549,6 +553,7 @@ func _look() -> void:
 	if i.stage == "scene":
 		if d < 25.0 and not i.has("t_there") and game.player.truck == null:
 			i.t_there = minutes
+			_tell_caller("there")
 			# The siren has done its work; the lights stay on to warn whoever drives by.
 			if ambulance.mode == 2:
 				ambulance.set_mode(1)
@@ -612,6 +617,13 @@ func _build() -> void:
 			for x: float in [2.1, 2.6, -2.1, 3.2, -2.8]:
 				for z: float in [0.3, -1.2, 1.6]:
 					tries.append(w.global_position + w.global_basis.x * x + w.global_basis.z * z)
+		"there":
+			# Whoever asked is here already, and so is what happened: only room for the patient is looked for.
+			_face = (game.player.global_position - active.at) * Vector3(1, 0, 1)
+			_face = _face.normalized() if _face.length() > 1.0 else Vector3.BACK
+			for r: float in [0.0, 1.2, 2.2, 3.4, 5.0, 7.0]:
+				for k in 8 if r > 0.0 else 1:
+					tries.append(active.at + Vector3.BACK.rotated(Vector3.UP, k * TAU / 8.0) * r)
 		"inside":
 			var ex: Dictionary = {}
 			for e: Dictionary in p.fire.crowd.exits:
@@ -760,24 +772,80 @@ func _real_calls() -> void:
 ## An ambulance is wanted at a place: a dispatcher, or another trade, asks for it. `nature` is a kind of call, "fire",
 ## or anything that begins with "crash". The player gets the call when they are the medic; otherwise another ambulance
 ## goes. False when none can.
-func request_ambulance(at: Vector3, nature: String, place := "") -> bool:
+## Another player who is a medic comes before the city's own. `scene`: whoever asks stands there with the hurt, so
+## nothing is set up around them.
+func request_ambulance(at: Vector3, nature: String, place := "", scene := false) -> bool:
 	if not (mine() and game.started):
-		return ems.ask(at)
-	var kind := "crash" if nature.begins_with("crash") else ("standby" if nature in ["fire", "alarm"] else (nature if MedicKit.CONDITIONS.has(nature) else "chest"))
+		if not calls.near(at).is_empty():
+			return false
+		return not calls.ask(at, nature, place, scene).is_empty() or ems.ask(at)
 	if open.any(func(j: Dictionary) -> bool: return (j.get("asked_at", j.get("at", Vector3.INF)) as Vector3).distance_to(at) < 60.0):
 		return false
+	open.push_front(_job_at(at, nature, place, scene))
+	ring(open[0])
+	changed.emit()
+	return true
+
+
+static func kind_of(nature: String) -> String:
+	return "crash" if nature.begins_with("crash") else ("standby" if nature in ["fire", "alarm"] else (nature if MedicKit.CONDITIONS.has(nature) else "chest"))
+
+
+func _job_at(at: Vector3, nature: String, place: String, scene: bool) -> Dictionary:
+	var kind := kind_of(nature)
 	var j := make(kind)
 	j.asked_at = at
 	var near: SignalSite = null
 	for s in game.signals.sites:
 		if near == null or s.at.distance_squared_to(at) < near.at.distance_squared_to(at):
 			near = s
-	if near and (kind == "crash" or not MedicKit.CONDITIONS[kind].where.has("lot")):
+	if scene:
+		for k: String in ["place", "house", "site"]:
+			j.erase(k)
+		j.merge({"at": at, "spot": place if place != "" else (near.d.name if near else "the street"), "where": "there"}, true)
+	elif kind == "standby":
+		# At the fire, and not at some other building.
+		var by: Premises.Place = null
+		for p: Premises.Place in game.main.premises.places:
+			if p.gap(at) < (by.gap(at) if by else 60.0):
+				by = p
+		j.erase("place")
+		j.merge({"place": by, "at": by.gate(8.0), "spot": "%s, %s" % [by.d.name, by.d.address]} if by else {"at": at, "spot": place if place != "" else "the fire", "where": "there"}, true)
+	elif near and (kind == "crash" or not MedicKit.CONDITIONS[kind].where.has("lot")):
 		j.merge({"site": near, "at": near.at, "spot": place if place != "" else near.d.name, "where": "crash" if kind == "crash" else "street"}, true)
+	return j
+
+
+## Another player asks for an ambulance. `caller` is [who, their number for it].
+func called(d: Dictionary, caller: Array) -> bool:
+	if active.get("caller", []) == caller or open.any(func(j: Dictionary) -> bool: return j.get("caller", []) == caller):
+		return true
+	if open.size() > 11:
+		return false
+	var j := _job_at(d.at, d.nature, d.place, d.scene)
+	if not j.has("at"):
+		return false
+	j.caller = caller
 	open.push_front(j)
 	ring(j)
 	changed.emit()
 	return true
+
+
+## They do not need it any more, or have waited too long. A call already in hand is finished all the same.
+func called_off(caller: Array) -> void:
+	var was := open.size()
+	open.assign(open.filter(func(j: Dictionary) -> bool: return j.get("caller", []) != caller))
+	if open.size() < was:
+		GameState.toast.emit("Another ambulance took that call.", "info")
+		changed.emit()
+
+
+## How the call is getting on, for whoever made it.
+func _tell_caller(state: String) -> void:
+	if active.has("caller") and active.info.get("told", "") != state:
+		active.info.told = state
+		calls.say(active.caller, state)
 
 
 # ---------------------------------------------------------------- what is pointed at
@@ -868,7 +936,7 @@ func scene_safe() -> void:
 	active.info.scene = true
 	if things.has("scene"):
 		(things.scene as Usable).collision_layer = 0
-	GameState.toast.emit({"crash": "Cars are going by. The wrecks have stopped, nothing leaks, no wires are down. Your partner waves traffic over. Safe to go in.", "yard": "The machines are off and the steel is back on its stack. Safe to go in.", "lot": "The fire is out and the crew is on a break. Safe to go in.", "street": "On the sidewalk, away from the cars. Safe to go in.", "inside": "Nothing smells wrong, and somebody waves you over. Safe to go in."}.get(active.where, "The door is open, no dog, nothing wrong here. Safe to go in."), "good")
+	GameState.toast.emit({"crash": "Cars are going by. The wrecks have stopped, nothing leaks, no wires are down. Your partner waves traffic over. Safe to go in.", "yard": "The machines are off and the steel is back on its stack. Safe to go in.", "lot": "The fire is out and the crew is on a break. Safe to go in.", "there": "The road is held and nothing is burning near them. Safe to go in.", "street": "On the sidewalk, away from the cars. Safe to go in.", "inside": "Nothing smells wrong, and somebody waves you over. Safe to go in."}.get(active.where, "The door is open, no dog, nothing wrong here. Safe to go in."), "good")
 	changed.emit()
 
 
