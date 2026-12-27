@@ -183,8 +183,9 @@ version is meant to keep it.
 ### Good to know
 
 - Windows and macOS warn you the first time you start it, because the builds aren't signed with a paid certificate
-- Leave a call half done and you pick it up where you left it, in nearly every trade. The firefighter's calls start over, and
-  the dispatcher comes back to a quiet desk. When you play together, only the host picks theirs up halfway
+- Leave a call half done and you pick it up where you left it, in nearly every trade. The firefighter's fires start over, and
+  the dispatcher comes back to a quiet desk. When you play together, whoever has been in a trade longest picks theirs up
+  halfway. A call that anybody else leaves goes back on the list
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car
 - If you turn left in a big vehicle at a corner without a signal and a car comes the other way, you can end up nose to nose
   and block the corner. Backing up a little should let the car go on
