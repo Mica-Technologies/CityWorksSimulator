@@ -488,6 +488,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 			_see_save(from, data[0], data[1])
 		"task": game.sent_task(_name(from), data)
 		"desk": game.dispatch.link.heard(from, data)
+		"tow": game.tow_service.heard(from, data)
 		_: works.take(from, kind, data)
 
 
@@ -750,7 +751,7 @@ func _let_go() -> void:
 func _say_pose() -> void:
 	var p := game.player
 	var t := game.truck
-	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.kind if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
+	_toss(0, "pose", [p.global_position, p.rotation.y, p.cam.rotation.x, p.low, p.truck != null, t.global_transform, t.shown() if not t.whole else "parts", t.steer, not p.perch.is_empty(), game.bikes.pose(), game.main.metro.seat_of()])
 
 
 func _pose(from: int, d: Array) -> void:
@@ -1192,7 +1193,9 @@ func obstacles(delta := 0.0) -> Array:
 			out.append([m.global_position, 0.5])
 		if not m.driving:
 			game.main.traffic.moved(m.id)
-		var stands: bool = not m.driving or m.speed < 0.3 and not game.main.traffic.in_line(m.id, m.ride.global_position, -m.ride.global_basis.z.normalized() * m.half(), m.speed, delta)
+		# Asked while they drive too, or where they stood last would count for the next place.
+		var waits: bool = m.driving and game.main.traffic.in_line(m.id, m.ride.global_position, -m.ride.global_basis.z.normalized() * m.half(), m.speed, delta)
+		var stands: bool = not m.driving or m.speed < 0.3 and not waits
 		for z: float in Traffic.spread(m.half()):
 			out.append([m.ride.global_transform * Vector3(0, 0, z), 1.25, stands])
 	out.append_array(works.obstacles())

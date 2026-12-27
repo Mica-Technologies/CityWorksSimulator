@@ -439,6 +439,10 @@ func _booting(act: Array, why: String) -> String:
 
 func _reach(at: Vector3, what: String) -> void:
 	var tr := game.truck
+	if tr.kind == "crew":
+		tr.too_high = at
+		_add("reach", false, ["drive", "truck:bins"], "Get the bucket truck.", "The pickup doesn't have a bucket. On the Jobs page you can have the bucket truck brought, or swap at the shop.")
+		return
 	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. W and S drive and brake, Space stops. The boom has to reach it.")
 	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.")
 

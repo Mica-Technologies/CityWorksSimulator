@@ -217,10 +217,10 @@ func _handles() -> void:
 func _words() -> void:
 	var pl := TrashModels.places(P)
 	var ink := Color(0.10, 0.12, 0.14)
+	Fleet.wear(self, 1.027, 1.0, float(pl.front) + 0.56, 0.92, -0.20)
 	for e: float in [-1.0, 1.0]:
-		_word("CITY OF " + Maps.city().to_upper(), Vector3(e * 1.028, 1.42, float(pl.front) + 0.56), PI / 2.0 * e, 0.058, ink)
-		_word("SNOW & ICE", Vector3(e * 1.028, 1.30, float(pl.front) + 0.56), PI / 2.0 * e, 0.052, ink)
-		_word(str(number), Vector3(e * 1.028, 1.10, float(pl.front) + 0.56), PI / 2.0 * e, 0.12, ink)
+		_word(str(number), Vector3(e * 1.028, 1.32, float(pl.front) + 0.82), PI / 2.0 * e, 0.12, ink, 1)
+		_word("SNOW & ICE", Vector3(e * 1.028, 1.20, float(pl.front) + 0.82), PI / 2.0 * e, 0.036, ink, 1)
 	_word("KEEP BACK 200 FEET", Vector3(0, 0.735, 3.104), 0.0, 0.055)
 
 
@@ -337,7 +337,8 @@ func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	velocity = -global_basis.z * speed - global_basis.x * slip
 	velocity.y = 0.0
 	var was := global_position
-	move_and_slide()
+	if speed != 0.0:
+		move_and_slide()             # while it stands, a car that touches it would push it along
 	global_position.y = _y
 	var went := Vector2(global_position.x - was.x, global_position.z - was.z).length() / maxf(delta, 0.001)
 	if went < velocity.length() * 0.6 and absf(speed) > 1.5:

@@ -125,7 +125,7 @@ var _into := {}                             # node -> lanes that end there
 var _edges_at := {}                         # map square -> edges
 var _tails: Array[Car] = []                  # long ones that are out of a junction but for their tail
 var _on_node := {}                          # node -> cars on a way across it
-var _stood := {}                            # who drives -> [seconds at a red light, seconds with nothing to wait for, their lane or null, how far to its line]
+var _stood := {}                            # who drives -> [seconds at a red light, seconds with nothing to wait for, their lane or null, how far to its line, where that is]
 var wheels: Array[Vector3] = []             # and all they sit in, moving or not, two for each: middle, and way, half its length ahead
 var driven: Array[Vector3] = []             # what players drive that moves, three for each: middle, speed and way, half its length ahead
 var led := false                            # another player's computer runs these cars, and this one shows them
@@ -143,7 +143,7 @@ var _boxes: Array[AnimatableBody3D] = []
 var _shapes: Array[BoxShape3D] = []
 var _beams: Array[SpotLight3D] = []
 
-const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.16], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["engine", 0.0], ["tow", 0.0], ["ambulance", 0.0]]
+const MIX := [["sedan", 0.36], ["suv", 0.30], ["pickup", 0.15], ["van", 0.09], ["truck", 0.05], ["bus", 0.015], ["police", 0.01], ["bucket", 0.015], ["crew", 0.01], ["engine", 0.0], ["tow", 0.0], ["ambulance", 0.0]]
 const DEMAND := [0.10, 0.06, 0.05, 0.05, 0.08, 0.22, 0.55, 0.95, 1.0, 0.75, 0.68, 0.72, 0.80, 0.78, 0.84, 0.98, 1.08, 1.10, 0.85, 0.62, 0.48, 0.38, 0.27, 0.17]
 
 
@@ -528,7 +528,7 @@ func add_car(id: int, s: float, want := -1, v := -1.0) -> Car:
 			break
 	c.length = Vehicles.LENGTH[c.kind]
 	c.paint = Vehicles.PAINT[_rng.randi() % Vehicles.PAINT.size()]
-	if c.kind in ["bus", "bucket", "police"]:
+	if c.kind in ["bus", "bucket", "crew", "police"]:
 		c.paint = Color(0.82, 0.82, 0.80)
 	c.a_max = _rng.randf_range(1.5, 2.3) * (0.6 if c.length > 7.0 else 1.0)
 	c.pace = _rng.randf_range(0.94, 1.14)
@@ -1377,8 +1377,19 @@ func take(c: Car, l: Lane, x: float, far: float, stands := true) -> bool:
 		return false
 	for q: Array in over:
 		var o := lane(q[0])
+		# When it takes the street from the corner on, nobody can wait before it but at their own line across: whoever is in the
+		# junction, or too near to stop, comes first, and so does one who stands where that street begins.
+		var corner: bool = float(q[1]) < CORNER
+		if corner and c not in mine.cars:
+			for e: Car in _on_node.get(_begins(o), []):
+				if e.link.to == o.id:
+					return false
+			for id: int in _into[_begins(o)]:
+				var f := lane(id)
+				if not f.cars.is_empty() and f.cars[0].v > 1.0 and f.cars[0].want >= 0 and f.cars[0].want < f.next.size() and f.next[f.cars[0].want].to == o.id and f.length - f.cars[0].s < _stops_in(f.cars[0], false):
+					return false
 		for e: Car in o.cars:
-			if e.v < 0.5 and e.s < float(q[1]) + 1.5:
+			if not corner and e.v < 0.5 and e.s < float(q[1]) + 1.5:
 				continue         # it waits already
 			if e.s - e.length < float(q[2]) and e.s > float(q[1]) - 0.3 - _stops_in(e, mine.asked < Pass.ASK):
 				return no
@@ -1456,6 +1467,7 @@ func _passes() -> void:
 
 
 var _tail_v := 0.0
+const CORNER := 6.0                  # so near the corner a stretch leaves no room for anybody to wait before it
 
 ## Room from the start of a way across to whatever is last on it, or just beyond.
 func _tail(w: Dictionary) -> float:
@@ -1662,6 +1674,10 @@ func turning_into(id: int) -> int:
 
 
 func _full(w: Dictionary, c: Car) -> bool:
+	# Somebody has all of that street from the corner on, on the wrong side of it.
+	for p in passes:
+		if not p.cars.is_empty() and p.over.any(func(o: Array) -> bool: return o[0] == w.to and float(o[1]) < CORNER):
+			return true
 	var q := lane(w.to)
 	# The last one that stands, and those behind it who are rolling up to it.
 	var room := 0.0
@@ -1788,7 +1804,7 @@ func _yield(c: Car, l: Lane, w: Dictionary, left: float) -> bool:
 				continue
 			var way: Dictionary = o.next[a.want]
 			if way.mv == "L" and w.mv == "L" and a.v < 0.8:
-				continue    # each waits for the other for ever
+				break       # each waits for the other for ever, and who stands behind that one cannot come either
 			var t := (o.length - a.s) / maxf(a.v, 1.5)
 			if t < (5.0 if w.mv == "L" else 4.2) and (a.v > 0.8 or o.site != null) and _cross(w, way, c.length > 7.0 or a.length > 7.0):
 				return true
@@ -1917,7 +1933,8 @@ func _move(c: Car, index: int) -> void:
 	c.old_dir = c.dir
 	c.v = maxf(0.0, c.v + c.acc * STEP)
 	# A police car easing up to a wreck gets ever slower and never quite stops: a crawl counts.
-	if c.v < 0.05 and c.acc <= (0.05 if c.beacon else 0.0):
+	# So does one in a queue that closes the last inch: it stands, and how long it has is what lets it go at last.
+	if c.v < 0.05 and c.acc <= 0.05:
 		c.v = 0.0
 		c.stopped += STEP
 	else:
@@ -2180,8 +2197,8 @@ func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -
 	if absf(speed) >= 0.3:
 		_stood.erase(who)
 		return false
-	if not _stood.has(who):
-		_stood[who] = [0.0, 0.0] + _where(at, half)
+	if not _stood.has(who) or (_stood[who][4] as Vector3).distance_squared_to(at) > 4.0:
+		_stood[who] = [0.0, 0.0] + _where(at, half) + [at]
 	var q: Array = _stood[who]
 	var l: Lane = q[2]
 	if l == null:
@@ -2189,7 +2206,6 @@ func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -
 	var left: float = q[3]
 	if l.site != null and left < 30.0 and _shown(l) in ["R", "Y"]:
 		q[0] += delta
-		q[1] = 0.0
 		# Whatever is wrong with the detectors, nobody is forgotten for good.
 		if q[0] > FORGOTTEN and left > -1.0 and not led and l.site.ctl.prog.in_use[int(l.ap.phase)]:
 			l.site.ctl.place_call(int(l.ap.leftPhase) if l.is_left and int(l.ap.leftPhase) > 0 else int(l.ap.phase))
@@ -2200,11 +2216,35 @@ func in_line(who: int, at: Vector3, half: Vector3, speed: float, delta: float) -
 		if c.v < 1.0 and c.s - c.length > mine - 1.0 and c.s - c.length < mine + 12.0:
 			q[1] = 0.0
 			return true
-	# A left turn waits for a gap longer than others need to set off.
-	q[1] += delta
+	if left < -half.length() * 0.5 and q[1] >= 15.0:
+		return false                 # out in the junction, and those it waits for cannot get by it: they go round
 	if left < 30.0 and (l.site != null or l.stops):
-		return q[1] < (45.0 if l.is_left else 20.0)
+		# Whoever waits for a gap, or for a junction to clear, has something to wait for, however long it takes. Those behind
+		# go round only one who lets a whole cycle's worth of free road go by: out there beside it they lock the junction.
+		if left < -half.length() * 0.5 or not _held_up(l):
+			q[1] += delta
+		return q[1] < IDLE
+	q[1] += delta
 	return q[1] < 6.0            # those in front have only just moved off
+
+
+## Whether somebody at the line of this lane has others to wait for: on a way across, or about to be on one. Going straight
+## or right on green, only somebody who stands in the junction counts.
+func _held_up(l: Lane) -> bool:
+	var gives_way := l.is_left or l.site == null
+	for c: Car in _on_node.get(l.to, []):
+		if c.stopped < 15.0 and (gives_way or c.v < 1.0):
+			return true              # who has stood there longer than that waits for somebody too
+	if not gives_way:
+		return false
+	for id: int in _into.get(l.to, []):
+		var o: Lane = _lanes.get(id)
+		if o == null or o == l or o.edge == l.edge or o.cars.is_empty():
+			continue
+		var a: Car = o.cars[0]
+		if a.v > 1.0 and o.length - a.s < 20.0 + a.v * 5.0 and (o.site == null or _shown(o) not in ["R", "FR", ""]):
+			return true
+	return false
 
 
 ## Whoever it was has got out, or gone.
@@ -2277,6 +2317,7 @@ const SPREAD: Array[float] = [-2.4, 0.0, 2.4]
 const SPREAD_30: Array[float] = [-3.5, -1.2, 1.2, 3.5]
 const SPREAD_40: Array[float] = [-4.9, -2.4, 0.0, 2.4, 4.9]
 const SHORT := 8.0          # how much further back than the detectors at a line reach a player is seen
+const IDLE := 120.0         # seconds of free road that a player at a line may let go by before others go round
 const FORGOTTEN := 120.0    # seconds at a red light after which a player is given a green in any case
 const SHOWN := DROP + 60.0
 

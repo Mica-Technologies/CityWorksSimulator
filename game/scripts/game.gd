@@ -511,6 +511,10 @@ func kerbside(to: Vector3, within := 0.0, room := Vector3(2.5, 1.4, 8.6), over_i
 
 ## Brings the truck to where its bucket gets to `to`: at the curb, or in the lane right under it.
 func bring_bucket(name_: String, to: Vector3) -> void:
+	if player.truck:
+		truck.speed = 0.0
+		truck.get_out()
+	truck.be_bucket()
 	await _travel(name_, to, true, func() -> Array:
 		for q: Array in [[Truck.REACH - 2.5, false], [Truck.REACH - 0.5, false], [Truck.REACH - 0.5, true]]:
 			var at := kerbside(to, q[0], Vector3(2.5, 1.4, 8.6), q[1])
@@ -734,7 +738,9 @@ func _process(delta: float) -> void:
 	list.append_array(bikes.obstacles())
 	var long: float = truck.half() if truck is CityBus else 3.6
 	var working: bool = truck.cones or truck is CityBus and truck.sys.hazards
-	var stands: bool = absf(truck.speed) < 0.3 and not (player.truck and not working and main.traffic.in_line(0, truck.global_position, -truck.global_basis.z * long, truck.speed, delta))
+	# Asked while it drives too, or where it stood last would count for the next place.
+	var waits: bool = player.truck != null and main.traffic.in_line(0, truck.global_position, -truck.global_basis.z * long, truck.speed, delta)
+	var stands: bool = absf(truck.speed) < 0.3 and (working or not waits)
 	if not player.truck:
 		main.traffic.moved(0)
 	for z: float in Traffic.spread(long):

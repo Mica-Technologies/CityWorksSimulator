@@ -9,7 +9,7 @@ extends Node
 const SIZES := {
 	"sedan": [Vector3(2.13, 1.49, 4.78), 6000], "suv": [Vector3(2.17, 1.77, 4.73), 6000], "pickup": [Vector3(2.23, 1.88, 5.63), 6000], "van": [Vector3(2.25, 2.16, 5.63), 6000],
 	"service": [Vector3(2.30, 2.74, 6.12), 6000], "police": [Vector3(2.13, 1.59, 4.88), 6000],
-	"bucket": [Vector3(2.36, 2.30, 7.67), 15000], "bus": [Vector3(2.76, 3.02, 11.83), 12000], "truck": [Vector3(2.44, 3.35, 8.43), 10000], "ambulance": [Vector3(2.45, 3.08, 7.35), 12000]}
+	"bucket": [Vector3(2.42, 3.30, 8.10), 15000], "crew": [Vector3(2.32, 2.18, 6.36), 11000], "bus": [Vector3(2.76, 3.02, 11.83), 12000], "truck": [Vector3(2.44, 3.35, 8.43), 10000], "ambulance": [Vector3(2.45, 3.08, 7.35), 12000]}
 
 var fails := 0
 var checks := 0
@@ -29,12 +29,56 @@ func _ready() -> void:
 	else:
 		Mats.setup()
 		_vehicles()
+		_fleet()
 		_lights()
 		_limb()
 		await _walls()
 		_title()
+		await _people()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+## People are made beside the game by one thread, never two at once, whoever comes and goes meanwhile. Of other work for
+## threads the first of its kind goes by itself. The engine can come down when two threads begin the same lines together.
+func _people() -> void:
+	var all: Array[Human] = []
+	for i in 40:
+		var h := Human.make(i * 31, ["", "worker", "police", "office"][i % 4])
+		all.append(h)
+		add_child(h)
+		if i % 5 == 0:
+			await get_tree().process_frame
+	for i in range(0, 40, 4):
+		remove_child(all[i])            # gone before they were made, and back later
+	for i in range(1, 40, 8):
+		all[i].free()
+	await get_tree().process_frame
+	for i in range(0, 40, 4):
+		add_child(all[i])
+	var left := all.filter(func(h: Variant) -> bool: return is_instance_valid(h))
+	var by := Time.get_ticks_msec() + 30000
+	while not left.all(func(h: Human) -> bool: return h.ready_) and Time.get_ticks_msec() < by:
+		await get_tree().process_frame
+	check(left.size() == 35 and left.all(func(h: Human) -> bool: return h.ready_), "everybody who is there has been made")
+	check(Human.alone, "and by one thread at a time")
+	for h: Human in left:
+		h.free()
+	Human.settle()
+	var lock := Mutex.new()
+	var log_ := []
+	var work := func(i: int) -> void:
+		lock.lock()
+		log_.append([i, true])
+		lock.unlock()
+		OS.delay_msec(20)
+		lock.lock()
+		log_.append([i, false])
+		lock.unlock()
+	var ids := range(12).map(func(i: int) -> int: return WorkerThreadPool.add_task(First.of("test", work.bind(i)), true))
+	for id: int in ids:
+		WorkerThreadPool.wait_for_task_completion(id)
+	check(log_.size() == 24 and log_[0][0] == log_[1][0] and not log_[1][1], "the first of a kind is through before another begins: %s" % [log_.slice(0, 4)])
 
 
 ## Faces of a mesh: finite, with unit normals that agree with their winding, and more out than in. Returns how many.
@@ -80,6 +124,38 @@ func sound(name_: String, m: Mesh, both := false) -> int:
 	return tris
 
 
+## The city's own trucks: every way they can look, what is drawn by itself, and somebody else's without the lettering.
+func _fleet() -> void:
+	for kind: String in Fleet.KINDS:
+		for say: String in ["", ":up", ":bare", ":left", ":right", ":plain", ":up,bare,left,right"]:
+			var before := Time.get_ticks_usec()
+			var m := Vehicles.mesh(kind + say)
+			var ms := (Time.get_ticks_usec() - before) / 1000.0
+			var n := sound(kind + say, m)
+			print("%-26s %6d triangles, %d draws, %.1f ms" % [kind + say, n, m.get_surface_count(), ms])
+			check(n < 17000, "%s%s: %d triangles" % [kind, say, n])
+		for s: float in [-1.0, 1.0]:
+			for i in Fleet.DOORS[kind].size():
+				sound("a door", Fleet.leaf(kind, i, s))
+			var flat := Fleet.badge(s, 0.9)
+			sound("a badge", flat, true)
+			check(Array(flat.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]).all(func(n: Vector3) -> bool: return n.x * s > 0.9), "a badge looks out from its side of the truck")
+		sound("lamps", Fleet.lamps(kind))
+		for say: String in ["", ":up,bare", ":left,right", ":plain"]:
+			var few := sound(kind + say + " far off", Vehicles.plain(kind + say), true)
+			print("%s%s: %d triangles far off" % [kind, say, few])
+			check(few < 1000, "%s%s: %d triangles far off" % [kind, say, few])
+	for i in Fleet.PIECES:
+		sound("boom %d" % i, Fleet.boom(i))
+	check(Fleet.tidy("bucket:right,up,nonsense,up") == "bucket:up,right", "what is not known of a truck is left out")
+	# The arms are as long as they have to be, and the knuckle lies between them.
+	for d: float in [1.5, 4.0, 8.0, 12.0, 14.0]:
+		var hand := Fleet.FOOT + Vector3(0, 0.6, -0.8).normalized() * d
+		var k := Fleet.knuckle(Fleet.FOOT, hand, Vector3.RIGHT)
+		var l := Fleet.arms(d)
+		check(absf(k.distance_to(Fleet.FOOT) - l.x) < 0.02 and absf(k.distance_to(hand) - l.y) < 0.02, "at %.1f m the arms meet: %.2f and %.2f for %s" % [d, k.distance_to(Fleet.FOOT), k.distance_to(hand), l])
+
+
 func _vehicles() -> void:
 	for kind: String in SIZES:
 		var m := Vehicles.mesh(kind)
@@ -90,7 +166,7 @@ func _vehicles() -> void:
 		check(b.position.y > -0.03 and b.position.y < 0.05, "%s stands on the road, not at %.2f" % [kind, b.position.y])
 		var d: Vector3 = b.size - SIZES[kind][0]
 		check(absf(d.x) < 0.30 and absf(d.y) < 0.20 and absf(d.z) < 0.25, "%s is as large as it was, not %s more" % [kind, d])
-		check(absf(b.get_center().x) < 0.02 and absf(b.get_center().z) < 0.12, "%s stands on its middle, not at %s" % [kind, b.get_center()])
+		check(absf(b.get_center().x) < 0.02 and absf(b.get_center().z) < (0.20 if Fleet.has(kind) else 0.12), "%s stands on its middle, not at %s" % [kind, b.get_center()])
 
 
 func _lights() -> void:

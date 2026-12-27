@@ -141,7 +141,8 @@ func drive(delta: float, push: float, turn: float, brake := false, hard := false
 		_stopped_by()
 	velocity = way * absf(speed)
 	var was := global_position
-	move_and_slide()
+	if speed != 0.0:
+		move_and_slide()             # while it stands, a car that touches it would push it along
 	var went := Vector2(global_position.x - was.x, global_position.z - was.z).dot(Vector2(way.x, way.z)) / maxf(delta, 0.001)
 	if absf(speed) > 0.6 and went < absf(speed) * 0.55:
 		_stopped_by()
