@@ -136,7 +136,20 @@ with them, counted without a screen (`tools/low_views.json`):
 
 The part `low-budget` of `tools/test.mjs` counts these views again, and fails where one is more than a tenth over the 1.5 million.
 
-Over the budget still, at Low: triangles inside the hospital, the mall and the school and in many places outdoors, shadow
+Inside the largest buildings one can go into (`tools/inside_views.json`, the part `inside-budget`), counted the same way. What stands
+behind a wall is counted too: the count knows no walls.
+
+| View | Before | Now |
+|---|---:|---:|
+| `in_hospital` | 1,486 | 1,394 |
+| `in_mall` | 931 | 860 |
+| `in_school` | 2,051 | 1,559 |
+| `in_signals` | 1,208 | 1,149 |
+
+- **Trees** have a `name~far` as well, with half the leaf cards, each larger. A school at the edge of the woods has four thousand of them.
+- **Chairs** at desks and tables are one MultiMesh to a room, no longer one to a building, and are drawn to 36 metres and half the room.
+
+Over the budget still, at Low, by the tables above: triangles in many places outdoors, shadow
 draws in the hospital, the game's own memory from `bus_cab` on in a run that has been everywhere, and video
 memory at the end of that run. The first sight of a new kind of
 material can stop the picture for a third of a second or more while its shader is made.
