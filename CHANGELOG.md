@@ -18,6 +18,10 @@ What has landed since the second pre-release.
   page holds the green for a car that has just left the detector. Both could be typed in before and did nothing
 - **Timing studies:** drive the street before you retime it and your later run is told beside it, minutes and stops. If a run
   doesn't count, it says why
+- **Traffic signals:** three more calls. Two streets go dark at once, a pair stays dark in flash, or the signal goes in and out
+  of flash all day with nobody touching it
+- **Traffic signals:** the meter reads what the controller asks a load switch for, on the three pins at its foot, and whether the
+  controller reports healthy, at the foot of the monitor
 - HELP on the signal monitor also lists the last faults it stored
 - **City bus:** the bus calls out its stops. Riders pay by card, phone, coins or pass, put up umbrellas in the rain, and now
   and then somebody comes running: wait for them and they'll thank you. A closed street has detour signs, and the stops you
@@ -35,6 +39,10 @@ What has landed since the second pre-release.
 
 ### Better
 
+- The patch truck, the traffic control truck, the snow plow and both tow trucks have a new cab with a sloped hood
+- The patrol car is blue and white, and the parking car has an orange hood and PARKING along its doors. From the seat, one has
+  its siren box, a radar and a laptop, the other the screen of its plate reader
+- The bus has gauges for air and heat, lamps for its doors, brake and signals, and switches you can see at night
 - With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
   top of each other
 - The end-of-call report and the Play together page scroll when they don't fit on the screen
@@ -63,6 +71,11 @@ What has landed since the second pre-release.
   where they were unless you save them
 - **Traffic signals:** a preemption test left running at the controller ends by itself after two minutes
 - The signal report only offers causes that could happen at that signal, and names the ones that look alike from the street
+- **Traffic signals:** a flash transfer relay pulled out of a running cabinet takes its two reds with it, as it should, and drivers
+  treat a street that has no light in flash as dark
+- **Traffic signals:** the radio hub no longer asks you to set its aim
+- **Road crew:** with the wrong color in the striper, the walk-through sends you back to change it. A line painted in the wrong
+  color no longer counts as finished, and you can paint it again
 - A signal call isn't finished while the controller has a phase on OMIT, ignores its day plan or fails its database check
 - **Sanitation:** every round can be finished now, also when you change trucks halfway, the body fills up early, or a load is
   tipped in the wrong place. A round you saved in an older version carries on

@@ -26,10 +26,6 @@ tests have passed.
 - **The game can crash while the city loads.** It is rare, and rarer since the first pre-release, but not ruled out: the engine
   can trip over itself when two threads run the same untyped line for the first time.
   [testing.md](testing.md#good-to-know) says how to keep new work clear of it.
-- **A left turn across an oncoming car can lock a corner.** Seen on the long detour trip, at corners without a signal: the bus
-  turns, a car that comes the other way stops right at its nose, too close to steer round it, and the street behind each fills
-  up. Backing up a little should let the car go on. Cars should stop further back from a player in a junction, so that they
-  can get by. `bus-city-detour` plays that trip and stays out of the suite until it is fixed.
 - **Cars drive through some obstacles** other than the ones they are told of. At a busy junction two of them can still brush
   past each other now and then, most often a bus or a truck that turns.
 - **A call left half done starts over** for somebody who helps out in a trade that another player keeps the books of. One

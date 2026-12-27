@@ -14,9 +14,9 @@ const target = process.argv[2] || 'windows-x64', godot = findGodot(process.argv[
 if (!TARGETS[target]) { console.error(`No such target: ${target}. There are ${Object.keys(TARGETS).join(', ')}.`); process.exit(1); }
 const [preset, file] = TARGETS[target], root = path.resolve(import.meta.dirname, '..'), out = path.join(root, 'export', target), made = path.join(out, file);
 const maps = path.join(root, 'game', 'maps');
-const playable = (id) => { try { return JSON.parse(fs.readFileSync(path.join(maps, id, 'map.json'), 'utf8')).playable !== false; } catch { return false; } };
-// Maps that are only there to test the tools with stay here.
-const ship = fs.existsSync(maps) ? fs.readdirSync(maps).filter(playable) : [];
+const comes = (id) => { try { const m = JSON.parse(fs.readFileSync(path.join(maps, id, 'map.json'), 'utf8')); return m.playable !== false && !m.apart; } catch { return false; } };
+// Maps that are only there to test the tools with stay here, and those that are a download of their own: see tools/pack_map.mjs.
+const ship = fs.existsSync(maps) ? fs.readdirSync(maps).filter(comes) : [];
 if (!ship.length) { console.error('No maps. Build one with: node tools/world/build.mjs'); process.exit(1); }
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });

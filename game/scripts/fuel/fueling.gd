@@ -120,9 +120,9 @@ static func filler_at(t: Truck, sort: String) -> Vector3:
 	if t is PlowTruck:
 		return Vector3(side * 1.162, 0.75, -0.55)
 	if t is RoadTruck:
-		return Vector3(side * 1.162, 0.75, float(RoadTruck.P.axles[0]) + 1.55)
+		return Vector3(side * 1.162, 0.75, -0.75)
 	if t is TowTruck:
-		return Vector3(side * 1.162, 0.75, float(TowTruck.P.axles[0]) + 1.55)
+		return Vector3(side * 1.162, 0.75, -1.03)
 	if t is EngineTruck:
 		return Vector3(side * 1.24, 0.80, 3.5)
 	if t is CityBus:
@@ -317,7 +317,7 @@ func nearest() -> Premises.Place:
 
 
 func home() -> Premises.Place:
-	return game.crew.base() if game.crew else game.main.premises.find("signals")
+	return game.crew.base() if game.crew else game.main.premises.find(Maps.at("signals"))
 
 
 ## The nearest station ringed on the map, with its price, and every other one as a dot.

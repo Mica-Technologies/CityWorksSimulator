@@ -639,7 +639,7 @@ func _calls_back(t: DispatchTrade) -> void:
 	ok(t.chosen.get("kind", "") == "crash_angle" and t.chosen.units.map(func(u: DispatchBoard.Unit) -> Vector3: return u.at) == _board.at, "dispatch: the same call is open, and its crews are as far as they were")
 	ok(t.calls[4].rang == 0.0 and t.calls[3].more != "" and t.board.unit("Somebody") == null, "dispatch: the phone starts to ring again, and the call another player had asks for a crew")
 	ok(is_same(t.calls[2].twin, t.calls[1]), "dispatch: two calls about one crash still belong together")
-	ok(t.units.size() == 16 + Incidents.CREWS.size(), "dispatch: every unit is there once: %d" % t.units.size())
+	ok(t.units.size() == 16 + Incidents.crews().size(), "dispatch: every unit is there once: %d" % t.units.size())
 	ok("open calls" in game.keeper.promise() and "5 calls" in game.keeper.waiting(t), "dispatch: the player is told so: %s %s" % [game.keeper.promise(), game.keeper.waiting(t)])
 	# And all of it can be brought to an end.
 	t.practice = true

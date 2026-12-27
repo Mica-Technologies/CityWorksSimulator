@@ -117,6 +117,8 @@ jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--te
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 // A small town of its own beside the city, built below: see tools/world/maps/testflat.mjs.
 const TOWN = path.join(root, '.tmp', 'maps');
+// Careers that released versions saved: see tests/saves.
+jobs.push(['old-saves', ['res://scenes/old_saves_test.tscn', '--', '--test']]);
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
 const DRY = path.join(root, '.tmp', 'dry');
@@ -141,12 +143,13 @@ for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['
 // Two games at once, one of them the host's: a call done by the second, who leaves on the way and comes back to it.
 jobs.push(['together', ['--', '--auto=together', '--trade=water', '--leave=8']]);
 jobs.push(['together-same', ['--', '--auto=together', '--trade=water', '--same', '--leave=8']]);
+// What stands in the street there takes longest to build: whoever joined was once taken for gone meanwhile.
+jobs.push(['together-cell', ['--', '--auto=together', '--trade=cell', '--only=radio', '--every=6']]);
 jobs.push(['together-signal', ['--', '--auto=together', '--trade=signal']]);
 jobs.push(['together-late', ['--', '--auto=together', '--trade=water', '--late=8']]);
 jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
-// A trip round a closed street, the longest there is. It does not come through every time yet, so it has to be asked for.
-const BY_NAME = ['bus-city-detour'];
-jobs.push(['bus-city-detour', ['--fixed-fps', '30', 'res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus_b', '--only=detour']]);
+// A trip round a closed street, the longest there is: a slow computer needs more than the usual time for it.
+jobs.push(['bus-city-detour', ['--fixed-fps', '30', 'res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus_b', '--only=detour'], { minutes: 20 }]);
 for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {'), 'the kinds of medical call'), 'others'], 4)) jobs.push(['medic-city-' + p[0], ['res://scenes/medic_city_test.tscn', '--', '--test', `--only=${p}`]]);
 // What the least computer has to draw, counted without a screen: the budget is 1.5 million, and a tenth more is for the traffic
 // that happens to be about.
@@ -181,7 +184,7 @@ if (source('tests/utility_test.gd').includes('"sample"')) jobs.push(['places', [
 const times = fs.existsSync(TIMES) ? JSON.parse(fs.readFileSync(TIMES, 'utf8')) : {};
 const wanted = flags.only ? flags.only.split(',').filter(Boolean) : null;
 if (wanted) for (const w of wanted) if (!jobs.some(([n]) => n.startsWith(w))) { console.error(`No part begins with "${w}". --list names them all.`); process.exit(1); }
-const every = jobs.filter(([n]) => BY_NAME.includes(n) ? wanted?.includes(n) : !wanted || wanted.some((w) => n.startsWith(w)));
+const every = jobs.filter(([n]) => !wanted || wanted.some((w) => n.startsWith(w)));
 // The longest first, each to the share with the least to do so far: every computer works this out alike, and the
 // shares end together. One that nobody has timed counts as a minute.
 const lots = Array.from({ length: shares }, () => ({ jobs: [], seconds: 0 })), long = ([n]) => times[n] ?? 60;
@@ -217,7 +220,6 @@ if ('report' in flags || 'learn' in flags) {
 }
 if ('list' in flags) {
 	lots.forEach((l, i) => { if (shares === 1 || i === share - 1) console.log(`${l.jobs.map(([n]) => n).join('\n')}\n${l.jobs.length} parts, about ${Math.round(l.seconds / 60)} minutes of one processor's work`); });
-	console.log(`Only when asked for by its whole name: ${BY_NAME.join(', ')}.`);
 	if (later.length) console.log(`Not among them: --auto=resume for ${later.join(', ')}, whose jobs start over after a save.`);
 	process.exit(0);
 }
@@ -234,12 +236,14 @@ const finish = () => {
 // Plain Node, with nothing of the game's: quick, so it goes first. One share does it for all.
 if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mutcd_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();
 const todo = lots[share - 1].jobs;
 // The build stops at anything in it that breaks a Standard of the MUTCD, as it does for the city.
-if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] });
+if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] })
+	&& await run('map-pack', [path.join(root, 'tools/pack_map.mjs'), 'testflat', '0.0.1', `--from=${path.join(TOWN, 'testflat')}`, `--to=${path.join(root, '.tmp/packs/testflat.citymap')}`], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'dry')) await run('map-testdry', [path.join(root, 'tools/world/build.mjs'), 'testdry', `--out=${path.join(DRY, 'testdry')}`], { program: process.execPath, before: [] });
 await Promise.all(Array.from({ length: wide }, async () => { while (todo.length) await run(...todo.shift()); }));
 finish();

@@ -5,6 +5,7 @@
 | `node tools/test.mjs` | imports the project, loads every script and runs the tests that need no screen |
 | `node tools/export.mjs <target>` | builds the game into `export/<target>` |
 | `node tools/smoke.mjs export/<target> [version]` | starts that build with no window and checks that the map opens |
+| `node tools/pack_map.mjs <id> <version>` | packs a map that is a download of its own: see [maps](maps.md#a-map-that-is-a-download-of-its-own) |
 | `node tools/package.mjs <target> <version>` | makes its installers in `export/packages`, on a machine of that kind |
 
 Targets are `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64` and `macos-universal`. The last is for
