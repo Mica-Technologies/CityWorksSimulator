@@ -32,6 +32,7 @@ export function settings(MAP, { seed, chunk, signals }) {
 	const few = (what, l) => { if (l.length < FEWEST) throw new Error(`${MAP.id}: ${what} needs at least ${FEWEST}, and there ${l.length === 1 ? 'is' : 'are'} ${l.length}`); };
 	if (trades.includes('radio')) few('radio (sites)', MAP.radio);
 	if (trades.includes('cell')) few('cell (sites)', MAP.cell.sites);
+	if (trades.includes('bus') && !MAP.transit?.routes.some((r) => r.bus === 'thirty')) throw new Error(`${MAP.id}: one bus route needs bus: 'thirty', for the first trip of a new driver`);
 	if (trades.includes('metro')) {
 		for (const l of MAP.metro.lines) few(`metro ${l.id} (stations)`, l.stations);
 		if (MAP.metro.lines.filter((l) => l.stations.at(-1).yard).length !== 1) throw new Error(`${MAP.id}: metro needs one yard, at the last station of a line`);

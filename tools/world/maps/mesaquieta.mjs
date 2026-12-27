@@ -516,7 +516,7 @@ export default {
 		...STORE_NAMES.map(([name, x, z], k) => ({ id: `store_${k + 1}`, plan: 'corner_store', name, near: [x, z], districts: STORES, number: 12 + k * 47, apart: 900, optional: true })),
 		...FUEL_NAMES.map(([name, x, z], k) => ({ id: `fuel_${k + 1}`, plan: 'fuel_station', name, near: [x, z], districts: STORES, number: 305 + k * 90, apart: 1300, optional: true })),
 	],
-	// Five routes on the big streets. None goes up to the highway town yet: it is an hour there and back.
+	// Five routes on the big streets, and one for the small buses, where a new driver starts. None goes up to the highway town yet: it is an hour there and back.
 	transit: {
 		agency: 'Tumblewheel Transit', short: 'TUMBLEWHEEL', garage: 'bus',
 		lane: { street: 'Candela Mile', near: [2700, 1600], reach: 700 },
@@ -526,6 +526,7 @@ export default {
 			{ number: '5', name: 'Tejado', color: '#3c8d5a', ends: ['Acequia Road', 'The Docks'], via: [[-2040, 0], [-2040, 1600], [-2040, 4000]] },
 			{ number: '8', name: 'Ocotillo', color: '#8a4f9e', ends: ['Pedernal', 'Moonrise'], via: [[-4480, 800], [-1240, 800], [1700, 800], [3700, 800]] },
 			{ number: '14', name: 'Harborside', color: '#c2912b', ends: ['Salina', 'Candela Mile'], via: [[-3660, 4000], [-1240, 4000], [2700, 4000]] },
+			{ number: '22', name: 'Golondrina', color: '#5b7a2e', bus: 'thirty', ends: ['Acequia Road', 'Yunque'], via: [[-2860, 0], [-2860, 1600], [-1240, 1600]] },
 		],
 	},
 	// One mast in each part of the region, and one in the foothills that sees most of it.

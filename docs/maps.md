@@ -355,7 +355,7 @@ Without a second line there is no relief on it.
 ## Buses
 
 A map may have a bus network: `transit` in its settings gives the agency, the street with the bus lane and the routes,
-each with the places it goes by. `tools/world/transit.mjs` finds the way over real lanes, there and back, and puts a stop
+each with the places it goes by. At least one needs `bus: 'thirty'`: it is where a new driver takes the first trip. `tools/world/transit.mjs` finds the way over real lanes, there and back, and puts a stop
 every few hundred meters. A stop is on the far side of its junction where it can be, with 27 m of curb kept clear, off
 driveways, hydrants, crosswalks and tracks. It gets a flag with its routes, and a bench or a shelter where there is room
 and enough people. Timepoints and running times come from the speed limits, the turns and the stops on the way.
