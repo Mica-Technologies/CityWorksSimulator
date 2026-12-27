@@ -106,7 +106,9 @@ usual one. The crew can get a clamp for each of those sizes.
 main belongs to the zone that the middle of its street lies in. Keep the steps to about 30 m, or the bottom of a zone gets
 more than 100 psi. A wide steel tank on high ground in the top zone takes the place of the water tower. Where two zones meet,
 their mains are not joined, except at a few vaults with a reducing valve, on the largest mains; high ground that has no
-higher zone beside it gets a pump station (`node tools/world/wzones_test.mjs` tries that on a made-up town). The build prints the mains and the pressures of each. A map with zones has two more water jobs
+higher zone beside it gets a pump station (`node tools/world/wzones_test.mjs` tries that on a made-up town). The build prints the mains and the pressures of each,
+and a warning when some have no way to the tank: streets out in the country get no main, so two towns with open land between
+them are not joined. A map with zones has two more water jobs
 (`game/scripts/water/zone_valves.gd`); one without them has one tower and one zone, and its files don't change.
 The phone carrier hangs its antennas on the water tower. Beside a tank, `tools/world/cell_map.mjs` puts up a pole of its own
 for them, so the map has nothing to add; it needs a free lot of about 20 m within 700 m of the tank.
