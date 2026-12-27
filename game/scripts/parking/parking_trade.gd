@@ -484,9 +484,11 @@ func sign_(n: int) -> void:
 			i.reported.append(n)
 			GameState.toast.emit("Reported. The sign shop will take the bag off. Until then, nobody here gets a ticket for what that sign says.", "good")
 	else:
-		if n not in i.signs:
-			i.signs.append(n)
-		GameState.toast.emit(rules.reads(n), "info")
+		var all := rules.beside(Vector2i(int(active.edge), int(active.side)), n).filter(func(q: int) -> bool: return q not in i.bags)
+		for q: int in all:
+			if q not in i.signs:
+				i.signs.append(q)
+		GameState.toast.emit(" ".join(all.map(rules.reads)), "info")
 	changed.emit()
 
 
@@ -788,8 +790,12 @@ func pack_job() -> Dictionary:
 
 
 func unpack_job(d: Dictionary) -> bool:
-	var ok := super(d)
-	# The city's officer of that day has gone home.
+	# How the curbs looked is not taken from the save: this block is laid out below, under the name I go by today. The
+	# officers of that day have gone home, and those of today stay where they are.
+	var mine_ := d.duplicate()
+	mine_.city = d.city.duplicate()
+	mine_.city["parking.beats"] = street.beats.duplicate()
+	var ok := super(mine_)
 	street.drop(CurbWarden.KEY)
 	_off = active.info.off
 	_beat = {}

@@ -41,11 +41,17 @@ func call_() -> void:
 
 ## The first zone of a kind that has a sign.
 func _post(kind: String) -> Dictionary:
+	if kind == "station":
+		# The sign at the machine itself, with the hand and the coin.
+		for q: Dictionary in data.posts:
+			if q.hung.any(func(h: Array) -> bool: return data.faces[int(h[0])].code == "R7-20"):
+				return q
+		return {}
 	for b: Dictionary in data.blocks:
 		for z: Dictionary in b.zones:
 			for r: float in z.regs:
 				var q: Dictionary = data.regs[int(r)]
-				if not z.posts.is_empty() and (q.kind == kind and q.get("by", "post") == "post" or kind == "station" and q.get("by", "") == "station"):
+				if not z.posts.is_empty() and q.kind == kind and q.get("by", "post") == "post":
 					return data.posts[int(z.posts[0])]
 	return {}
 

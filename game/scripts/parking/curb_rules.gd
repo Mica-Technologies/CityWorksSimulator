@@ -96,9 +96,36 @@ func sign_for(k: Vector2i, z: Dictionary, s: float) -> int:
 	return best
 
 
-## What a post says, from the top down.
+const DAY := {"mon": "Monday", "tue": "Tuesday", "wed": "Wednesday", "thu": "Thursday", "fri": "Friday", "sat": "Saturday", "sun": "Sunday"}
+
+## What a post says, from the top down, the way somebody would read it out.
 func reads(i: int) -> String:
-	return ". ".join(posts[i].hung.map(func(h: Array) -> String: return " ".join(faces[int(h[0])].says.map(func(w: String) -> String: return w.capitalize() if w.length() > 3 and not w[0].is_valid_int() else w))))
+	return " ".join(posts[i].hung.map(func(h: Array) -> String: return aloud(faces[int(h[0])].says)))
+
+
+static func aloud(says: Array) -> String:
+	var out := []
+	for w: String in " ".join(says).to_lower().split(" "):
+		out.append(" to ".join(Array(w.split("-")).map(func(q: String) -> String:
+			if q.left(3) in DAY and (q.length() == 3 or q.ends_with("day")):
+				return DAY[q.left(3)]
+			return q.trim_suffix(q.right(2)) + " " + q.right(2).to_upper() if q.right(2) in ["am", "pm"] and q[0].is_valid_int() else q)))
+	var s := " ".join(out)
+	for q: Array in [["1 hr", "1-hour"], ["2 hr", "2-hour"], ["parking bus stop", "parking, bus stop"], ["parking loading zone", "parking, loading zone"], [" street cleaning", ", street cleaning"]]:
+		s = s.replace(q[0], q[1])
+	return s.left(1).to_upper() + s.substr(1) + "."
+
+
+## The posts of a curb that somebody at this one sees at the same time: where one zone ends and the next begins, they stand
+## a step apart, one behind the other.
+func beside(k: Vector2i, i: int) -> Array[int]:
+	var out: Array[int] = [i]
+	var at := Vector3(posts[i].p[0], posts[i].p[1], posts[i].p[2])
+	for z: Dictionary in curbs[k].zones if curbs.has(k) else []:
+		for n: float in z.posts:
+			if int(n) not in out and at.distance_to(Vector3(posts[int(n)].p[0], posts[int(n)].p[1], posts[int(n)].p[2])) < 2.0:
+				out.append(int(n))
+	return out
 
 
 # ---------------------------------------------------------------- times

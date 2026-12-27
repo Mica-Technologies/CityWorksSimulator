@@ -23,6 +23,7 @@ func check(ok: bool, what: String) -> void:
 func _ready() -> void:
 	_each()
 	_when()
+	_aloud()
 	var id := GameState.map_id
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
@@ -99,6 +100,14 @@ func _each() -> void:
 		check(CurbRules.WRONGS.has(k), "%s has a name" % k)
 
 
+## What a sign says when somebody reads it out.
+func _aloud() -> void:
+	for q: Array in [["NO STOPPING ANY TIME", "No stopping any time."], ["2 HR METERED PARKING 8AM-6PM MON-SAT", "2-hour metered parking 8 AM to 6 PM Monday to Saturday."],
+			["NO PARKING 10AM-NOON TUESDAY STREET CLEANING", "No parking 10 AM to noon Tuesday, street cleaning."], ["NO PARKING BUS STOP", "No parking, bus stop."],
+			["1 HR PARKING 8AM-6PM MON-FRI", "1-hour parking 8 AM to 6 PM Monday to Friday."], ["RESERVED PARKING", "Reserved parking."]]:
+		check(CurbRules.aloud(q[0].split(" ")) == q[1], "%s is read as: %s" % [q[0], CurbRules.aloud(q[0].split(" "))])
+
+
 func _when() -> void:
 	for q: Array in [[TUE + 599.9, false], [TUE + 600.0, true], [TUE + 719.9, true], [TUE + 720.0, false], [MON + 650.0, false], [TUE + 7 * 1440.0 + 650.0, true], [SUN + 650.0, false]]:
 		check(CurbRules.holds(REGS[4], q[0]) == q[1], "Tuesday 10 to noon at %s: %s" % q)
@@ -112,6 +121,16 @@ func _when() -> void:
 const TIMES := {"hydrant": [430.0], "bus": [430.0], "driveway": [430.0], "double": [430.0], "access": [430.0, 900.0], "meters": [490.0, 700.0, 880.0], "limit": [640.0, 880.0], "marks": [490.0, 700.0], "clean": [480.0, 590.0, 780.0], "round": [540.0, 860.0]}
 
 func _blocks(world: World) -> void:
+	# Where two posts stand a step apart, one hides the other: whoever reads one has read both.
+	var rules := CurbRules.of(world.info.dir)
+	var pairs := 0
+	for k: Vector2i in rules.curbs:
+		for z: Dictionary in rules.curbs[k].zones:
+			for n: float in z.posts:
+				var l := rules.beside(k, int(n))
+				pairs += int(l.size() > 1)
+				check(l[0] == int(n) and l.size() < 4 and l.all(func(i: int) -> bool: return int(n) in rules.beside(k, i)), "posts beside each other: %s" % [l])
+	check(pairs > 0, "%d posts have another beside them" % pairs)
 	var dice := RandomNumberGenerator.new()
 	var worst := 0
 	var fair := {}

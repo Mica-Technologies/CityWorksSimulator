@@ -85,14 +85,41 @@ func job(k: String) -> void:
 	if not c.ready_to_close():
 		c.give_up()
 		return
-	await t.pic("pk_%s_done" % k)
+	await _block(k)
 	var n: int = c.active.info.tickets.size()
 	var r := c.close("")
 	print("  %s: %d of 100, %d stars, %.1f minutes, %d tickets %s" % [k, r.total, r.stars, r.minutes, n, r.notes])
 	t.ok(r.total >= 85, "%s: by the walk-through it is good work (%d) %s" % [k, r.total, r.notes])
-	t.ok(c.active.is_empty() and c.street.beats.is_empty() and not c.street.is_processing(), "%s: it is filed, and the street is as it was" % k)
+	t.ok(c.active.is_empty() and c.street.beats.is_empty() and not c.street.is_processing(), "%s: it is filed, and the street is as it was: %s, %s" % [k, c.active.is_empty(), c.street.beats.keys()])
 	await t.frames(3)
 	t.ok(CarView.curb.is_empty() and c.street.bodies.is_empty(), "%s: with none of its cars left" % k)
+
+
+## A picture along the block, from the sidewalk where no pole is in the way.
+func _block(k: String) -> void:
+	if not c.present().is_empty():
+		var q: Dictionary = c.present()[0]
+		for i: Dictionary in c.present():
+			if c.active.info.tickets.has(i.id):
+				q = i
+		var e := c.edge()
+		var to := c._middle(q)
+		var key := Vector2i(int(c.active.edge), int(c.active.side))
+		var space := p.get_world_3d().direct_space_state
+		for q2: Array in [[8.0, 1.6], [-8.0, 1.6], [6.5, 1.2], [-6.5, 1.2], [9.5, 2.2], [-9.5, 2.2]]:
+			var s := clampf(float(q.s) + q2[0], 1.0, float(e.len) - 1.0)
+			var x := c.rules.curb(key, s)
+			var eye := CurbRules.at(e, key, s, x.x + q2[1], x.y) + Vector3(0, 1.7, 0)
+			var free := true
+			for up: float in [-0.5, 0.0, 0.8]:
+				for out: float in [-0.7, 0.7]:
+					var way := (to - eye).normalized()
+					var aim := eye + way * 4.0 + way.cross(Vector3.UP) * out + Vector3(0, up, 0)
+					free = free and space.intersect_ray(PhysicsRayQueryParameters3D.create(eye, aim, 1)).is_empty()
+			if free:
+				p.cam.look_at_from_position(eye, to + Vector3(0, 0.3, 0))
+				break
+	await t.pic("pk_%s_done" % k)
 
 
 func obey(st: Dictionary) -> void:
@@ -136,6 +163,8 @@ func hand(at: Vector3, second := false) -> void:
 		for i in 24:
 			await t.get_tree().physics_frame
 		eye = p.global_position + Vector3(0, 1.62, 0)
+		if not _clear(stand):
+			continue
 		p.target = null
 		p.aim(eye, (at - eye).normalized())
 		if p.target and _meant(p.target):
@@ -152,6 +181,19 @@ func hand(at: Vector3, second := false) -> void:
 		p.target.second.call()
 	else:
 		p.target.act.call()
+
+
+## Whether somebody can stand there at all, with no pole or tree in them.
+func _clear(at: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var body := CylinderShape3D.new()
+	body.radius = 0.24
+	body.height = 1.0
+	q.shape = body
+	q.transform.origin = at + Vector3(0, 1.0, 0)
+	q.collision_mask = 1
+	q.exclude = [p.get_rid()]
+	return p.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
 ## Whether it is the thing that the step is about, and not the car behind it.
@@ -204,6 +246,24 @@ func tickets_wrong() -> void:
 		var r := c.close("")
 		t.ok(r.total <= 62 and r.stars <= 2, "meters: a ticket for everybody is bad work: %d, %s" % [r.total, r.notes])
 		t.ok(r.notes.filter(func(q: Array) -> bool: return "canceled" in q[1]).size() == n - right, "meters: every wrong one is named")
+	# A job from a save of another evening, when the player went by another number, while somebody else is at work today.
+	if begin("hydrant"):
+		await c.go_to(c.active)
+		await t.frames(10)
+		var own: String = c._whose()
+		var d := c.pack_job()
+		d.city["parking.beats"]["4711"] = c.street.beats[own].duplicate(true)
+		var other: Dictionary = c.street.beats[own].duplicate(true)
+		other.curbs = [Vector2i(other.curbs[0].x, 1 - other.curbs[0].y)]
+		other.cars = []
+		c.street.put("12", other)
+		t.ok(c.unpack_job(d), "hydrant: taken up from a save")
+		var l := c.street.beats.keys()
+		l.sort()
+		t.ok(l == ["12", own] or l == [own, "12"], "hydrant: my block and today's other one, and none of that evening: %s" % [l])
+		c.street.drop("12")
+		c.give_up()
+		t.ok(c.street.beats.is_empty(), "hydrant: and nothing is left of it")
 	# What it costs: a look at the block four times a second, and the crew's own turn.
 	if begin("round"):
 		await c.go_to(c.active)

@@ -282,7 +282,7 @@ func _lead(beat: Dictionary, t: float) -> void:
 
 ## A player who takes up the work has the street to themselves.
 func _sole() -> bool:
-	return street.beats.size() == 1 and game.crew != game.enforcement
+	return street.beats.size() == 1 and game.crew != game.enforcement and not (Party.on and Party.first("parking", true) > 0)
 
 
 func _nobody() -> void:
