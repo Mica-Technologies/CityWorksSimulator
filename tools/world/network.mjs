@@ -600,6 +600,16 @@ export function designSignal(n, net, ground, R, force = null) {
 		const q = sub(p, c.centre), out = norm(sub(c.apex, c.centre));
 		return dot(q, out) < c.r * 0.7 || len(q) < c.r - by || len(sub(p, c.apex)) > len(sub(c.centre, c.apex));
 	});
+	/** Beside the pavement where a street that bends has come under it. */
+	const aside = (p) => {
+		for (const l of legs) {
+			let s = 0, bd = 1e9;
+			for (let d = 0; d < Math.min(40, l.e.len); d += 0.25) { const at = l.end === 0 ? d : l.e.len - d, D = dist(l.e.path.at(at), p); if (D < bd) { bd = D; s = at; } }
+			const r = right(l.e.path.dir(s)), o = dot(sub(p, l.e.path.at(s)), r), w = width(l.e, s, o > 0 ? 1 : -1);
+			if (Math.abs(dot(sub(p, l.e.path.at(s)), l.e.path.dir(s))) < 0.3 && Math.abs(o) < w + 0.1) p = add(l.e.path.at(s), mul(r, Math.sign(o) * (w + 0.35)));
+		}
+		return p;
+	};
 	const settle = (p, s2 = null, h = null, least = 0) => {
 		if (!inPath(p)) return p;
 		for (let r = 0.3; r < 4.6; r += 0.3) for (let k = 0; k < 16; k++) {
@@ -760,8 +770,11 @@ export function designSignal(n, net, ground, R, force = null) {
 				let other = lb !== null ? sidePole(lb) : null;
 				if (!other) {
 					// No corner on the left: a post of its own across from the approach.
-					const far = crossing(s2, h) + 1.8;
-					other = { p: P3(settle(add(add(s2, mul(h, far)), mul(rgt, Math.min(...ap.lanes.map((L) => L.o)) - 3.4))), 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
+					const far = crossing(s2, h) + 1.8, over = (o) => add(add(s2, mul(h, far)), mul(rgt, o));
+					let o = Math.min(...ap.lanes.map((L) => L.o)) - 3.4;
+					// Where the street goes on over there, it stands across the lanes that come the other way.
+					for (let k = 0; k < 60 && !offRoad(over(o), 0.9); k++) o -= 0.3;
+					other = { p: P3(settle(over(o)), 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 					poles.push(other);
 				}
 				if (other) heads.push({ type: ap.leftPhase ? 'doghouse' : 'ball3', phase: ap.leftPhase || ap.phase, thru: ap.phase, leg: ap.leg, h, mount: 'post', pole: poles.indexOf(other), y: 3.6 });
@@ -817,7 +830,7 @@ export function designSignal(n, net, ground, R, force = null) {
 			for (const q of poles) { const D = dist([q.p[0], q.p[2]], p); if (D < bd && (!button || buttonOk(...buttonAt(q.p, c, { face }), c))) { bd = D; pole = q; } }
 			if (!pole) {
 				// Beside the ramp, on the side away from the junction, so that nobody has to walk round it.
-				const at = settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25)));
+				const at = aside(settle(add(add(p, mul(face, -1.3)), mul(legs[c.leg].d, c.w / 2 + 0.25))));
 				pole = { p: P3(at, 0.15), kind: 'pedestal', corner: null, arms: [], extras: [] };
 				poles.push(pole);
 			}
@@ -840,7 +853,7 @@ export function designSignal(n, net, ground, R, force = null) {
 		const at = minorSide.cut + 6.5;
 		const st = minorSide.end === 0 ? at : minorSide.e.len - at;
 		const w = width(minorSide.e, st, minorSide.end === 0 ? s : -s);
-		const p = add(add(n.p, mul(minorSide.d, at)), mul(right(minorSide.d), s * (w + walk + 0.75)));
+		const p = aside(add(add(n.p, mul(minorSide.d, at)), mul(right(minorSide.d), s * (w + walk + 0.75))));
 		// The door opens away from the traffic: the technician sees the intersection over the cabinet.
 		const face = mul(right(minorSide.d), s);
 		const score = R() + (['downtown'].includes(district) ? 0 : 0.2);

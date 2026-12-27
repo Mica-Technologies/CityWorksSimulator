@@ -251,6 +251,7 @@ if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mut
 // With the small desert town, which has one of everything the style of the Southwest can put up.
 if (share === 1 && !wanted && await run('map-testlook', [path.join(root, 'tools/world/build.mjs'), 'testlook', `--out=${path.join(TOWN, 'testlook')}`], { program: process.execPath, before: [] })) await run('styles', [path.join(root, 'tools/world/styles_test.mjs'), path.join(TOWN, 'testlook')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted) await run('kerbs', [path.join(root, 'tools/world/kerbs_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('voices', [path.join(root, 'tools/voice/build.mjs'), '--check'], { program: process.execPath, before: [] });
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.

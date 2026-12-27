@@ -6,6 +6,7 @@ extends RefCounted
 ##   --auto=cabs             all of them
 ##   --only=van,bike         some
 ##   --quick=1               by day only, and only the view ahead
+##   --eye=0                 the camera does not adjust to the dark: how bright the street is by its own lamps
 
 const ALL := ["bucket", "crew", "line", "van", "police", "parking", "ambulance", "engine", "road", "zone", "plow", "sweeper", "vacuum", "compact", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
 ## Name, turn of the head, and how far up or down. The driver sits on the left, or on the right in a side loader.
@@ -51,6 +52,8 @@ func call_() -> void:
 	await game._travel("the signal", line, false, func() -> Array: return [line - h * 16.0, h])
 	await t.frames(30)
 	game.crashes.by_chance = false
+	if str(GameState.args.get("eye", "1")) == "0":
+		game.main.sky.lens.auto_exposure_enabled = false
 	var own: Truck = game.truck
 	own.global_position += Vector3(0, -40, 0)
 	own.set_physics_process(false)
