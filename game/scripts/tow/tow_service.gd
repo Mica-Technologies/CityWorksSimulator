@@ -11,6 +11,7 @@ const LATE := [60.0, 120.0]          # seconds after the police have come
 const EACH := 25.0                   # and to load one car
 const EACH_ASKED := 15.0             # while somebody who sent for it stands and waits
 const ANSWER := 100.0                # how long a player with a tow truck has to take a call before this one goes
+const TRIES := 12                    # to find room for the truck in the street, one every few seconds
 const PATIENCE := 480.0              # after that the wrecks go the way they used to
 
 var game: Game
@@ -236,10 +237,16 @@ func _go(r: Dictionary, delta: float) -> void:
 			r.truck = _send(_mid(r))
 			if r.truck and r.has("car"):
 				_say(r.from, r.car.nr, "coming")
-			if r.truck == null and r.tries > 12:
+			# Somebody who asked for it stands there and waits, so it looks longer for a gap in the traffic.
+			if r.truck == null and r.tries > (TRIES * 2 if r.asked and not r.has("car") else TRIES):
 				r.done = true
+				# No street leads there. What was asked for is gone the way cars used to go, or they would wait for ever.
 				if r.has("car"):
-					_say(r.from, r.car.nr, "done")   # no street leads there: it is gone the way cars used to go
+					_say(r.from, r.car.nr, "done")
+				elif r.asked:
+					for w: Wreck in e.wrecks.duplicate():
+						game.crashes.haul(e, w)
+						w.queue_free()
 		return
 	_follow(r, delta)
 	if r.done:

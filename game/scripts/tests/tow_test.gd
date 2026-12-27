@@ -1147,9 +1147,36 @@ func _officers(game: Game, site: SignalSite, at: Vector3, f: Vector3) -> void:
 		if ev.wrecks.is_empty():
 			break
 	Engine.time_scale = 1.0
-	check(ev.wrecks.is_empty() and ev.lifted and ev in game.crashes.events, "the cars are gone, and the officer closes the scene")
+	check(ev.wrecks.is_empty() and ev.lifted and ev in game.crashes.events, "the cars are gone, and the officer closes the scene (%s)" % _tow_state(game, ev, at))
 	game.crashes.haul(ev)
 	check(ev not in game.crashes.events and game.main.traffic.closed.is_empty(), "then the street is as it was")
+	# Where no truck can get into the street, the officer does not wait for ever.
+	ev = game.crashes.stage(site, "too_close", 3, {"at": at, "way": f, "kinds": ["sedan", "sedan"]})
+	Engine.time_scale = 4.0
+	for i in 900:
+		await get_tree().physics_frame
+		if ev.settled:
+			break
+	check(game.tow_service.request_tow(at), "one more is asked for")
+	for w: Wreck in ev.wrecks:
+		w.global_position += Vector3(0, 0, 3000)         # no street here that is open now
+	for i in 60 * 60:
+		await get_tree().physics_frame
+		if ev.wrecks.is_empty():
+			break
+	Engine.time_scale = 1.0
+	check(ev.wrecks.is_empty() and ev in game.crashes.events, "with no way there for a truck, the officer can still close the scene (%s)" % _tow_state(game, ev, at))
+	game.crashes.haul(ev)
+
+
+## How far the city's truck has got with a crash, for when a check fails.
+func _tow_state(game: Game, ev: Dictionary, at: Vector3) -> String:
+	var r: Dictionary = game.tow_service._runs.get(ev.nr, {})
+	var left: Array = ev.wrecks.map(func(w: Wreck) -> float: return snappedf(w.global_position.distance_to(at), 0.1))
+	if r.is_empty():
+		return "cars left at %s m, no truck on the list, over %s" % [left, ev.get("over", false)]
+	var c: Traffic.Car = r.truck
+	return "cars left at %s m, %d tries, %d aboard, done %s, %s" % [left, r.tries, r.cargo.size(), r.done, "no truck on the street" if c == null else "the truck %.0f m off at %.1f m/s, stood %.0f s" % [c.pos.distance_to(at), c.v, c.stopped]]
 
 
 ## The levers have keys, for whoever stands beside them.
