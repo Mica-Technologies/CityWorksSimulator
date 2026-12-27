@@ -33,6 +33,10 @@ func _ready() -> void:
 	traffic.set_process(false)
 	if GameState.args.has("sweep"):
 		_sweep()
+	elif GameState.args.has("beside"):
+		_beside()
+	elif GameState.args.has("trains"):
+		_trains(int(GameState.args.trains))
 	else:
 		_words()
 		_obey()
@@ -44,7 +48,9 @@ func _ready() -> void:
 		_keys()
 		_radar()
 		_together()
+		_beside()
 		_siren()
+		_names()
 		_speed()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -306,6 +312,23 @@ func _radar() -> void:
 		print("  %s: %d cars in %d s" % [e.name, by.size(), int(secs)])
 
 
+## In the drawing of a crash two names never lie on each other, on a car or on a skid.
+func _names() -> void:
+	var bad := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for n in 300:
+		var ats := []
+		var froms := []
+		for k in 2:
+			ats.append(Vector2(616, 150) + Vector2(rng.randf_range(-35, 35), rng.randf_range(-35, 35)))
+			froms.append(ats[k] + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(15, 90))
+		var r := PolicePages.Diagram.names(ats, froms, [92.0, 78.0], Vector2(1232, 300))
+		if r[0].intersects(r[1]) or not Rect2(0, 0, 1232, 300).encloses(r[0]) or not Rect2(0, 0, 1232, 300).encloses(r[1]) or r.any(func(q: Rect2) -> bool: return ats.any(func(a: Vector2) -> bool: return q.grow(6.0).has_point(a))):
+			bad.append(n)
+	check(bad.is_empty(), "the names of the two cars can be read in 300 drawings of a crash: %d not" % bad.size())
+
+
 ## Drivers pull over for the patrol car's siren, for the light bar alone they do not, and for the siren of another player
 ## whose streets are run from here they do as well.
 func _siren() -> void:
@@ -342,6 +365,32 @@ func _siren() -> void:
 			most = maxf(most, c.lat)
 		over[how] = most
 	check(over.scene < 0.5 and over.run > 1.2, "a driver pulls over for the siren behind them, not for the lights alone: %.1f and %.1f m" % [over.run, over.scene])
+	# And there is room to go by: the car drives on in the middle of its lane, past one that has pulled over.
+	var first := l
+	for cls: String in ["core", "side", "main"]:
+		l = null
+		for i in net.lanes.size():
+			if l == null and net.edges[net.lanes[i].e].cls == cls and traffic.lane(i).length > 170.0 and not net.lanes[i].turn and traffic.lane(i).right < 0 and float(net.lanes[i].split) > 150.0:
+				l = traffic.lane(i)
+		if l == null:
+			continue
+		traffic.focus = l.pts[0]
+		var c: Traffic.Car = ahead.call()
+		car.set_lights("run")
+		var s_ := 34.0
+		var gap := INF
+		for i in int(14.0 / DT):
+			s_ = minf(s_ + 6.0 * DT, l.length - 1.0)
+			var q := Traffic.along(l.pts, l.cum, s_)
+			car.global_transform = Transform3D(Basis.looking_at(q[1], Vector3.UP), q[0])
+			car._process(DT)
+			traffic._step()
+			if c.lane == l.id and c.link.is_empty() and s_ > c.s - c.length and s_ < c.s + 4.7:
+				var side := Vector3(-q[1].z, 0, q[1].x)
+				gap = minf(gap, minf((c.steer - q[0]).dot(side), (c.rear - q[0]).dot(side)) - 1.9)
+		check(gap > 0.15 and gap < 5.0, "%s: there is room between the patrol car and a car that has pulled over: %.2f m" % [cls, gap])
+	l = first
+	traffic.focus = l.pts[0]
 	car.set_lights("off")
 	car._process(DT)
 	check(traffic.beacons.is_empty() and RightOfWay.sounding == "", "and nobody does once it is off")
@@ -518,6 +567,91 @@ func _together() -> void:
 	for p: PoliceShare in [host, guest]:
 		p.details.free()
 		p.free()
+
+
+## At every railroad crossing the walk-through has the officer look from its own spot at the front of each line. The keys
+## have to mean that line, whatever the street is like: how wide it is, and a step to one side or another.
+func _beside() -> void:
+	var rail := _railway()
+	var bad := []
+	for edge: int in traffic.rails:
+		var e: Dictionary = net.edges[edge]
+		var s := PoliceTrade._along_edge(e, traffic.rails[edge].at)
+		var o := HandPost.make(traffic, edge, s, s, Railway.STOP + 1.0)
+		for on: float in [-1.5, 0.0, 1.5]:
+			for out: float in [-1.0, 0.0, 1.0]:
+				var h := WorkZone.heading(e, s)
+				var from := HandPost.spot_(e, s - Railway.STOP + 1.0 + on) + Vector3(-h.z, 0, h.x) * (WorkZone.about_(e) - 0.4 + out)
+				from.y = o.line(0).y
+				for i in o.ways.size():
+					var look := (o.line(i) + Vector3(0, 1.2, 0) - from - Vector3(0, 1.62, 0)).normalized()
+					if o.facing(from, look) != i:
+						bad.append([traffic.rails[edge].street, i, on, out, o.facing(from, look)])
+	check(traffic.rails.size() > 2, "there are crossings to look at: %d" % traffic.rails.size())
+	check(bad.is_empty(), "looking at a line from beside the crossing means that line; %d times it did not: %s" % [bad.size(), bad.slice(0, 12)])
+	_away(rail)
+
+
+func _railway() -> Railway:
+	var r := Railway.new()
+	add_child(r)
+	r.set_process(false)
+	r.setup(net, traffic, signals)
+	return r
+
+
+func _away(r: Railway) -> void:
+	r.clear()
+	r.free()
+	traffic.rails.clear()
+
+
+## Dead gates and an officer who stops both ways in time: whom does a train hit, and where? --trains=<how many at each>.
+func _trains(many: int) -> void:
+	var r := _railway()
+	for x: Dictionary in r.crossings:
+		var edge: int = traffic.rails.keys().filter(func(k: int) -> bool: return is_same(traffic.rails[k], x))[0]
+		var e: Dictionary = net.edges[edge]
+		traffic.officers.clear()
+		traffic.focus = x.at
+		traffic.hour = float(GameState.args.get("hour", "17"))
+		signals.awake.clear()
+		for q in signals.sites:
+			if q.at.distance_to(x.at) < 600.0:
+				signals.awake.append(q)
+		for q in r.crossings:
+			q.hits = 0
+			q.erase("failed")
+		x.failed = true
+		traffic._rng.seed = 7
+		traffic.populate()
+		var s := PoliceTrade._along_edge(e, x.at)
+		var o := HandPost.make(traffic, edge, s, s, Railway.STOP + 1.0)
+		o.start()
+		for n in many:
+			for i in 2:
+				o.tell(i, Officer.GO)
+			_roll(r, o, 30.0)
+			r.send(x.i, "passenger" if n % 3 else "freight", 42.0, 1 if n % 2 else -1)
+			for k in 200:
+				if r.due(x) < 20.0:
+					o.all_stop()
+				_roll(r, o, 1.0)
+				if r.due(x) > 900.0:
+					break
+			r.clear()
+		o.stop()
+		print("  %s: %d trains, struck at each crossing %s, %d cars through" % [x.street, many, r.crossings.map(func(q: Dictionary) -> int: return q.hits), o.passed])
+		check(x.hits == 0, "%s: nobody is struck where the officer stops both ways in time: %d" % [x.street, x.hits])
+
+
+func _roll(r: Railway, o: HandPost, seconds: float) -> void:
+	for i in int(seconds / DT):
+		if i % 2 == 0:
+			signals.step()
+		o.step(DT)
+		traffic._step()
+		r._run(DT)
 
 
 func _sweep() -> void:

@@ -116,7 +116,10 @@ What has landed since the second pre-release.
 - **Police traffic detail:** a car hit by a train at the next crossing down the line no longer counts against you, and your
   hand signals reach the line of cars you look at when you stand beside it
 - **Paramedic:** when you stand by at a fire, you're sent to the fire that's burning
-- **Firefighter:** you can see the water when you flush a hydrant
+- **Firefighter:** when you flush a hydrant, the water comes out in one stream that lands on the street, with no fog in your face
+- **Police traffic detail:** cars that pull over for your siren leave you room to get by, where the street is wide enough. The
+  names of the two cars in a crash report no longer lie on top of each other
+- Messages no longer cover the last lines of a page that fills the screen. They stand in one line below it
 - People walking around in a building step around you where there's room. They used to walk right through you
 - **Fire alarms:** people on their way out of a building no longer push you off your spot or get between your meter and what
   you hold it on. A meter that isn't on anything shows "-- V" and not "0 V", which looked like a dead wire

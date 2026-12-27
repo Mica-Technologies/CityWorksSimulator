@@ -84,6 +84,11 @@ class Flush:
 		took = true
 		var h: int = e.info().flushed.keys()[-1]
 		t.ok(e.things.has("flush%d" % h), "water comes out of it")
+		var g: Gush = e.things["flush%d" % h]
+		await t.frames(2)
+		var ends := (g._arc.mesh as ArrayMesh).get_aabb()
+		t.ok(g._arc.visible and absf(ends.position.y + Gush.DROP) < 0.2 and ends.size.z > 1.5, "in one stream that comes down on the street %.1f m out" % ends.size.z)
+		t.ok(g._mist.position.z < -1.5, "with the spray out there, and not in the face of whoever opened it")
 		await t.get_tree().create_timer(0.8).timeout
 		await t.pic("look_flush_player")
 		var at := e.net().hydrant_at(h)

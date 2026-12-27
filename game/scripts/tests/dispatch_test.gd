@@ -356,6 +356,19 @@ func _messages(game: Game) -> void:
 		var box := hud._toasts.get_global_rect()
 		ok(page.has_area() and hud._toasts.get_child_count() == 3 and not page.intersects(box) and hud._root.get_global_rect().encloses(box), "%s: messages are beside the page: %s and %s" % [what, page, box])
 		game.windows.close()
+	# A page with no room beside it: they are in one line below it.
+	for c in hud._toasts.get_children():
+		c.free()
+	game.windows.show_("tablet")
+	for text: String in ["The tow truck has hauled everything away. Pick up your gear and open the road.", "Report written."]:
+		GameState.toast.emit(text, "good")
+	for i in 4:
+		await get_tree().process_frame
+	var page := game.windows.page()
+	for c: Control in hud._toasts.get_children():
+		var box := c.get_global_rect()
+		ok(c.visible and not page.intersects(box) and hud._root.get_global_rect().encloses(box), "the tablet: \"%s\" is below the page: %s and %s" % [(c.get_child(0) as Label).text, page, box])
+	game.windows.close()
 	await get_tree().process_frame
 	await get_tree().process_frame
 	ok(hud._toasts.get_global_rect().position.y < 60.0 and absf(hud._toasts.get_global_rect().get_center().x - hud._root.size.x / 2.0) < 2.0, "and at the top again once it is closed: %s" % hud._toasts.get_global_rect())

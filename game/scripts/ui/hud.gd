@@ -30,7 +30,8 @@ var _checks: Array[HBoxContainer] = []
 var _keys := HFlowContainer.new()
 var _left := VBoxContainer.new()     # the tools and what is carried
 var _speed: Label
-var _toasts := VBoxContainer.new()
+var _toasts := BoxContainer.new()
+var _thin := false                   # they stand in one line, in the margin below an open page
 var _low := false
 var _wide := 0.0                     # the room beside an open page that the messages have, or 0 for the whole width
 var _strip := Rect2(0, 22, 0, 0)     # where the messages stand over the city: how far right of the middle, how far down, how wide
@@ -182,6 +183,7 @@ func _ready() -> void:
 	_toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_toasts.offset_top = 22
 	_toasts.add_theme_constant_override("separation", 6)
+	_toasts.vertical = true
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Over the tablet too: what was said there would be missed otherwise.
 	var over := CanvasLayer.new()
@@ -351,16 +353,13 @@ func _line(size: int, color: Color, heading := false) -> Label:
 func toast(text: String, kind := "info") -> void:
 	var p := PanelContainer.new()
 	var edge: Color = {"warn": UI.DARK.AMBER, "danger": UI.DARK.RED, "good": UI.DARK.GREEN}.get(kind, UI.DARK.ACCENT)
-	var b := UI.box(Color(UI.DARK.SURFACE, 0.94), 6, 12)
-	b.border_color = edge
-	b.border_width_left = 4
-	p.add_theme_stylebox_override("panel", b)
+	p.set_meta("edge", edge)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := UI.label(text, 18, UI.DARK.TEXT)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.set_meta("wide", minf(620.0, 12.0 + UI.theme().default_font_size + text.length() * 9.4))
-	_fit(l)
 	p.add_child(l)
+	_fit(p)
 	_toasts.add_child(p)
 	_t = minf(_t, 0.03)                # room is found for it at once
 	if _toasts.get_child_count() > 3:
@@ -371,7 +370,19 @@ func toast(text: String, kind := "info") -> void:
 	tw.tween_callback(p.queue_free)
 
 
-func _fit(l: Label) -> void:
+func _fit(p: Control) -> void:
+	var b := UI.box(Color(UI.DARK.SURFACE, 0.94), 6, 12)
+	b.border_color = p.get_meta("edge")
+	b.border_width_left = 4
+	if _thin:
+		b.content_margin_top = 3
+		b.content_margin_bottom = 3
+	p.add_theme_stylebox_override("panel", b)
+	var l := p.get_child(0) as Label
+	if _thin:
+		var line := l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x + 4.0
+		l.custom_minimum_size.x = minf(line, _root.size.x - 68.0)
+		return
 	var most := _wide if _wide > 0.0 else _strip.size.x
 	l.custom_minimum_size.x = l.get_meta("wide") if most <= 0.0 else minf(l.get_meta("wide"), most - 28.0)
 
@@ -383,23 +394,26 @@ static func beside(page: Rect2, view: Vector2) -> float:
 
 
 ## Messages come in at the top. With a page open they stand beside it, so that they never cover its buttons, or at the
-## bottom, clear of its tabs, when it leaves no room.
+## in one line in the margin below it, when it leaves no room.
 func _place_toasts() -> void:
 	var low := not visible
 	var wide := beside(game.windows.page(), _root.size) if low and _toasts.get_child_count() > 0 else (_wide if low else 0.0)
 	var strip := Rect2(0, 22, 0, 0) if low else _between()
-	if low == _low and is_equal_approx(wide, _wide) and strip.is_equal_approx(_strip):
+	var thin := low and wide <= 0.0 and game.windows.over_all()
+	if thin == _thin and low == _low and is_equal_approx(wide, _wide) and strip.is_equal_approx(_strip):
 		return
 	_low = low
 	_wide = wide
 	_strip = strip
+	_thin = thin
+	_toasts.vertical = not thin
 	_toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN if low else Control.GROW_DIRECTION_END
 	_toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN if wide > 0.0 else Control.GROW_DIRECTION_BOTH
 	_toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT if wide > 0.0 else (Control.PRESET_CENTER_BOTTOM if low else Control.PRESET_CENTER_TOP))
 	for p in _toasts.get_children():
 		p.visible = true
-		_fit(p.get_child(0))
-	_toasts.offset_top = -14.0 if low else strip.position.y
+		_fit(p)
+	_toasts.offset_top = (-4.0 if thin else -14.0) if low else strip.position.y
 	_toasts.offset_bottom = _toasts.offset_top
 	if not low:
 		_toasts.offset_left = strip.position.x
@@ -407,6 +421,15 @@ func _place_toasts() -> void:
 	if wide > 0.0:
 		_toasts.offset_right = -GAP
 		_toasts.offset_left = -GAP - wide
+
+
+## As many of the messages as there is room for in the one line, the newest first.
+func _line_up() -> void:
+	var left := _root.size.x - 24.0
+	for i in range(_toasts.get_child_count() - 1, -1, -1):
+		var p := _toasts.get_child(i) as Control
+		left -= p.get_combined_minimum_size().x + 6.0
+		p.visible = left >= 0.0 or i == _toasts.get_child_count() - 1
 
 
 ## Over the city the messages stand in the middle, or as near to it as the job and the walk-through leave room. With
@@ -540,6 +563,8 @@ func _process(delta: float) -> void:
 	visible = not game.windows.busy()
 	_place_toasts()
 	_toasts.visible = game.windows.open_ != "title"
+	if _thin:
+		_line_up()
 	if not visible:
 		return
 	var free_mouse := pl.close_up != null
