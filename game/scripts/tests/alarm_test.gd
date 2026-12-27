@@ -273,12 +273,13 @@ func obey(st: Dictionary, kind: String) -> void:
 				if p.target.second.is_valid():
 					p.target.second.call()
 			elif verb == "meter":
-				# The needle settles while the player looks, which takes a few frames more on a busy machine.
-				for i in 60:
+				# Somebody who stands still and holds it there sees it all the time.
+				await t.frames(3)
+				var blank := 0
+				for i in 30:
+					blank += int(p.reading == "")
 					await t.frames(1)
-					if i > 1 and p.reading != "":
-						break
-				t.ok(p.reading != "", "the meter reads something at: %s (%s)" % [st.do, "" if p.reading != "" else _in_the_way(u)])
+				t.ok(blank == 0, "the meter reads something at: %s (nothing for %d of 30 frames: %s)" % [st.do, blank, _in_the_way(u)])
 			else:
 				if p.target == null:
 					return
@@ -323,14 +324,7 @@ func floor_(at: Vector3) -> float:
 
 func clear(q: Vector3) -> bool:
 	q.y = floor_(q)
-	var s := PhysicsShapeQueryParameters3D.new()
-	var c := CapsuleShape3D.new()
-	c.radius = 0.26
-	c.height = 1.7
-	s.shape = c
-	s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 0.98, 0))
-	s.collision_mask = 3
-	if not p.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty():
+	if not fits(q):
 		return false
 	p.global_position = q
 	p.velocity = Vector3.ZERO
@@ -345,18 +339,25 @@ func stand(at: Vector3, r: float) -> bool:
 		q.y = floor_(at)
 		if room >= 0 and fw.sim.room_at(q + Vector3.UP) != room:
 			continue
-		var s := PhysicsShapeQueryParameters3D.new()
-		var c := CapsuleShape3D.new()
-		c.radius = 0.26
-		c.height = 1.7
-		s.shape = c
-		s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 0.98, 0))
-		s.collision_mask = 3
-		if p.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty():
+		if fits(q):
 			p.global_position = q
 			p.velocity = Vector3.ZERO
 			return true
 	return false
+
+
+## Whether a person has room there. In a gap that is too narrow for one, what stands on both sides of it goes on shoving the
+## player to and fro, and the crosshair with them.
+func fits(q: Vector3) -> bool:
+	var s := PhysicsShapeQueryParameters3D.new()
+	var c := CapsuleShape3D.new()
+	c.radius = 0.26
+	c.height = 1.7
+	s.shape = c
+	s.transform = Transform3D(Basis.IDENTITY, q + Vector3(0, 0.98, 0))
+	s.collision_mask = 3
+	s.exclude = [p.get_rid()]
+	return p.get_world_3d().direct_space_state.intersect_shape(s, 1).is_empty()
 
 
 ## Stands somewhere a person could, and points at it.
@@ -370,6 +371,8 @@ func aim(what: String, at: Vector3) -> Usable:
 			q.y = home.y
 			var room := at_().fire.sim.room_at(q + Vector3.UP)
 			if room < 0 or room != at_().fire.sim.room_at(home + Vector3.UP):
+				continue
+			if not fits(q):
 				continue
 			for low: bool in [false, true]:
 				p.global_position = q
