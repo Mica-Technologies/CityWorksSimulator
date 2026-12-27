@@ -445,7 +445,7 @@ func fill(_near := Vector3.ZERO, count := 3) -> void:
 
 func make(kind: String) -> Dictionary:
 	var k: Array = kinds()[kind]
-	var j := {"kind": kind, "title": k[0], "text": k[1][_rng.randi() % k[1].size()], "limit": k[2], "pay": float(k[3]), "deeds": [], "info": {}}
+	var j := {"kind": kind, "title": k[0], "text": k[1][_rng.randi() % k[1].size()].replace("{engine}", Maps.yours("Engine")), "limit": k[2], "pay": float(k[3]), "deeds": [], "info": {}}
 	_find_place(j)
 	return j
 
