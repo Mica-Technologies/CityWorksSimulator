@@ -47,11 +47,11 @@ function way(net, legs, from, there) {
 export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 	const kv = MAP.power?.high?.kv;
 	if (!kv || !yards.length) return null;
-	const legs = net.nodes.map(() => []), at = [], spans = [], taken = new Map(), byEdge = new Map();
+	const legs = net.nodes.map(() => []), at = [], of = [], spans = [], taken = new Map(), byEdge = new Map();
 	for (const e of net.edges) if (e.cls !== 'ramp') { legs[e.a].push([e, e.b]); legs[e.b].push([e, e.a]); }
 	for (let i = 0; i < poles.length; i += 10) (byEdge.get(poles[i + 5]) || byEdge.set(poles[i + 5], []).get(poles[i + 5])).push(i);
 	let wood = 0, steel = 0, longest = 0;
-	const point = (p, y, f, kind) => at.push([r2(p[0]), r2(y), r2(p[1]), r3(f[0]), r3(f[1]), kind]) - 1;
+	const point = (p, y, f, kind, e = -1) => of.push(e) && at.push([r2(p[0]), r2(y), r2(p[1]), r3(f[0]), r3(f[1]), kind]) - 1;
 	const join = (a, b) => { if (a !== b && !spans.some(([c, d]) => (c === a && d === b) || (c === b && d === a))) { spans.push([a, b]); longest = Math.max(longest, dist([at[a][0], at[a][2]], [at[b][0], at[b][2]])); } };
 	/** The poles of a street, from its first corner to its second. */
 	const along = (e) => {
@@ -61,7 +61,7 @@ export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 			const p = [poles[i], poles[i + 2]], f = [poles[i + 3], poles[i + 4]];
 			poles[i + 7] |= HIGH;
 			put('pole_high', p, poles[i + 1], f);
-			out.push(point(p, poles[i + 1], f, 0)); wood++;
+			out.push(point(p, poles[i + 1], f, 0, e.id)); wood++;
 		}
 		if (!out.length) {
 			const side = hash2(e.name.length, e.name.charCodeAt(0), 21) < 0.5 ? 1 : -1, lo = (e.ends[0].cut || 0) + 8, hi = e.len - (e.ends[1].cut || 0) - 8, n = Math.max(1, Math.round((hi - lo) / APART));
@@ -72,7 +72,7 @@ export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 				if (!q) continue;
 				put('pole_steel', q.p, q.y, q.f);
 				solid(q.p, q.y + 3, 0.3, 3, 0.3, q.f);
-				out.push(point(q.p, q.y, q.f, 1)); steel++;
+				out.push(point(q.p, q.y, q.f, 1, e.id)); steel++;
 			}
 		}
 		for (let k = 1; k < out.length; k++) join(out[k - 1], out[k]);
@@ -109,5 +109,6 @@ export function layHigh({ MAP, net, yards, poles, spot, put, solid, log }) {
 		if (a < 0) join(own[i], own[j]); else { near(i, a); near(j, b); }
 	}
 	log(`high line: ${kv} kV, ${wood} wooden poles made taller, ${steel} of steel, ${spans.length} spans, the longest ${Math.round(longest)} m`);
-	return { kv, at: at.flat(), spans: spans.flat() };
+	// `of`: the street each stands in, -1 for the frames in the yards.
+	return { kv, at: at.flat(), of, spans: spans.flat() };
 }
