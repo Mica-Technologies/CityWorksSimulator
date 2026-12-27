@@ -161,6 +161,10 @@ func tabs() -> Array:
 	return ["Jobs", "Route", "Map", "Guide"] if practice else ["Jobs", "Route", "Map", "Office", "Guide"]
 
 
+func truck_tied() -> String:
+	return "The fill hose is still on. Take it off first." if not active.is_empty() and hydrant and hydrant.on() and hydrant.info().hose else ""
+
+
 func outfit() -> void:
 	_bring_out("sweeper")
 	_yard()

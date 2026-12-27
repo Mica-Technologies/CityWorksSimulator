@@ -149,6 +149,10 @@ func _fold(k: float) -> void:
 	_tail.rotation.x = PI * k
 
 
+func stays() -> String:
+	return "The attenuator is down. Fold it up first." if tma else ""
+
+
 func drive(delta: float, gas: float, turn: float, brake: bool) -> void:
 	super(delta, gas, turn, brake)
 	if tma and absf(speed) > 6.0:

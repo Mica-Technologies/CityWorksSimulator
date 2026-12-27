@@ -17,6 +17,8 @@ What has landed since the third pre-release.
   the cabinet, and tells a bad button from a bad wire. A stuck button is found by taking the wires off one at a time
 - **Traffic signals:** three more calls about walk signals. One is half dark, a countdown has gone dark, or a countdown gets to
   zero while the hand still flashes
+- **A way out when you're stuck:** the pause menu and the tablet's map can put your truck, bus, patrol car or bike back on the
+  nearest free road, with you in the seat. It costs nothing. If you're on the pedal and going nowhere, a hint tells you about it
 
 ### Better
 

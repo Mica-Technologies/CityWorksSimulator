@@ -805,6 +805,27 @@ func _pose() -> void:
 		(get_node("Bar") as Node3D).position = _bar.position
 
 
+## A car half way onto it stays where it is. One that is all the way on the bed, or in the wheel-lift, comes along.
+func stays() -> String:
+	if winch.state == "hand":
+		return "The winch rope is still out. Put the hook back first."
+	if winch.state == "on" and winch.on.where == "road":
+		return "The hook is still on the car. Take it off first."
+	return "" if stowed() else ("Bring the bed home first." if sort == "flatbed" and not flat() else "Bring the wheel-lift home first.")
+
+
+func needs_behind() -> float:
+	return _needs() + (5.0 if lifted() else 0.0)
+
+
+func goes_along() -> Array[RID]:
+	var out: Array[RID] = []
+	for c in cargo:
+		if is_instance_valid(c) and is_instance_valid(c.car):
+			out.append(c.car.get_rid())
+	return out
+
+
 ## After it was set down somewhere else.
 func put(at: Vector3, heading: Vector3) -> void:
 	super(at, heading)

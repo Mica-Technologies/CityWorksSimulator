@@ -182,6 +182,14 @@ func stowed() -> bool:
 	return super() and rested()
 
 
+func stays() -> String:
+	return super() if rested() else "The boom is out. Bring it back to its rest first."
+
+
+func held_still() -> bool:
+	return super() or not rested()
+
+
 func reset() -> void:
 	super()
 	_to = Vector3.INF
