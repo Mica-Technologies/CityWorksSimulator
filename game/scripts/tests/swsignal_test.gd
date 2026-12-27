@@ -68,7 +68,10 @@ func _kinds() -> void:
 			ok(s.cab.healthy(), "%s: %s healthy before" % [kind, s.d.name])
 			Kit.reset()
 			jobs.active = {}
+			# In sight, a relay goes when both its channels have red. Elsewhere it may be one of them that is missed.
+			s.awake = kind == "relay_open"
 			jobs.take(jobs.make(kind, s))
+			s.awake = false
 			_run(s, 2400)
 			var j := jobs.active
 			ok(_shows(kind, s) and (kind != "bbs" or not s.cab.bbs_good() and s.cab.healthy()), "%s shows at %s (%s %s)" % [kind, s.d.name, s.cab.fault, s.cab.mode])
