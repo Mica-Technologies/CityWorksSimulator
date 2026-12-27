@@ -293,11 +293,13 @@ func _city() -> void:
 	var t := game.dispatch
 	t.practice = true
 	t._muster()
-	ok(t.units.size() == 16 + Incidents.crews().size(), "units: %d" % t.units.size())
+	var there := t.units.map(func(u: DispatchBoard.Unit) -> String: return u.name)
+	var missing := Maps.units().keys().filter(func(n_: String) -> bool: return Incidents.serves(n_.get_slice(" ", 0)) and n_ not in there)
+	ok(missing.is_empty() and there.size() > 16, "units: %d, without %s" % [there.size(), missing])
 	ok(t.units.all(func(u: DispatchBoard.Unit) -> bool: return u.home != Vector3.ZERO), "each has a station")
 	var far := {}
 	for k: String in Incidents.CALLS:
-		if k == "assist":
+		if k == "assist" or not t.can_be(k):
 			continue
 		for i in 3:
 			var c := t.ring_in(k)

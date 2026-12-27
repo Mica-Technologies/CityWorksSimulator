@@ -154,8 +154,11 @@ function land(x, z) {
 }
 /** The height of the land along each wash, made to fall all the way: water does not run uphill. */
 const RUNS = WASHES.map((w) => { let low = 1e9; return w.path.map(([x, z], i) => { low = Math.min(low - (i ? 0.1 : 0), land(x, z)); return low; }); });
+/** Flat blocks that sag in the middle, some 50 cm: water stands there after a hard rain, and the street is closed. */
+const DIPS = [[-3993, 377], [-4302, 1178], [-3890, 1178], [-4227, 1977], [-4250, 2777], [-4146, 3578], [-2709, 1980], [-2588, 1715], [-2616, 2115], [-997, -5008], [-1003, -4656], [-1004, -4305]];
 function hill(x, z) {
 	let y = land(x, z);
+	for (const [a, b] of DIPS) if (Math.abs(x - a) < 38 && Math.abs(z - b) < 38) y -= 0.55 * (1 - smooth(4, 38, Math.hypot(x - a, z - b)));
 	for (const [k, w] of WASHES.entries()) {
 		const b = WASH_BOX[k];
 		if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) continue;
