@@ -285,6 +285,15 @@ func too_far() -> bool:
 	return not game.truck.can_reach(things[a.on].global_position)
 
 
+## A map can have a kind of work and still no place for it, and there is nothing to begin then.
+func take(j: Dictionary) -> void:
+	if spot(j).name == "":
+		open.erase(j)
+		GameState.toast.emit("There's nowhere to do that right now. Pick another job.", "warn")
+		return
+	super(j)
+
+
 # ---------------------------------------------------------------- things in the street
 
 func _set_the_scene() -> void:

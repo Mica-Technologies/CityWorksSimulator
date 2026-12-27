@@ -23,9 +23,15 @@ static func steel(g: PowerGrid, i: int) -> bool:
 	return int(g.high.at[i * 6 + 5]) == 1
 
 
+## Whether the work can be done on this one: a steel pole on a calm street, with room at the curb for the truck.
+static func fits(p: PowerJobs, i: int) -> bool:
+	var e := int(p.g.high.of[i])
+	return steel(p.g, i) and p._calm(e) and p._curb(p.g.high_at(i).origin, e)
+
+
 static func place(p: PowerJobs, j: Dictionary) -> void:
 	var of: Array = p.g.high.get("of", [])
-	var i := p._pick(of.size(), func(q: int) -> bool: return steel(p.g, q) and p._calm(int(of[q])) and p._curb(p.g.high_at(q).origin, int(of[q])), func(q: int) -> Vector3: return p.g.high_at(q).origin) if not of.is_empty() else -1
+	var i := p._pick(of.size(), func(q: int) -> bool: return fits(p, q), func(q: int) -> Vector3: return p.g.high_at(q).origin) if not of.is_empty() else -1
 	if i < 0:
 		return
 	j.high = i

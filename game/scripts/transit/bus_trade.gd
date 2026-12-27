@@ -21,6 +21,7 @@ const FLEET := {"forty": 2114, "thirty": 1406}
 const SCHOOLS := ["school", "city_school"]
 const JAM := 45.0                    # seconds of standing in a line of cars that belong to any trip
 const LONG_FAULT := 480.0            # seconds a mechanic takes to come out and fix it
+const TRACKS := 160.0                # metres from which the driver is told about railroad tracks
 const TROUBLE := {
 	"door": ["The front door won't shut all the way.", "a door that won't shut"],
 	"air": ["The buzzer sounds and the air is dropping.", "low air"],
@@ -882,6 +883,23 @@ func next_turn() -> Array:
 	return []
 
 
+## Metres from the nose to railroad tracks on the way at which the bus has yet to stop, or INF. Tracks may lie close behind a
+## junction, where they come into view late.
+func tracks() -> float:
+	if bus == null or watch.lane == null or path.is_empty():
+		return INF
+	var nose := bus.to_global(Vector3(0, 0, bus.rig.nose()))
+	for i in mini(path.size(), 3):
+		var e := int(path[i][0])
+		if not game.main.traffic.rails.has(e) or i == 0 and watch.halted_rail:
+			continue
+		var to: Vector3 = game.main.traffic.rails[e].at - nose
+		var far := Vector2(to.x, to.z).length()
+		if far < TRACKS and to.dot(-bus.global_basis.z) > 0.0:
+			return far
+	return INF
+
+
 ## How far along the trip the bus is, metres.
 func progress() -> float:
 	if sheet == null or sheet.finished():
@@ -989,7 +1007,9 @@ func _show() -> void:
 		else:
 			out.append(RunSheet.words(late).to_upper() + ("  PRIORITY" if active.info.get("asking", false) else ""))
 		var q := next_turn()
-		if not q.is_empty() and q[2] < 500.0:
+		if tracks() < INF:
+			out.append("STOP AT TRACKS")
+		elif not q.is_empty() and q[2] < 500.0:
 			out.append("%s: %s" % [q[0], q[1]])
 		if bus.sys.bell:
 			out.append("STOP REQUESTED")
