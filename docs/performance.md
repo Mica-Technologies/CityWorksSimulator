@@ -230,6 +230,20 @@ pipelines were being made. Settings, Graphics has a readout of the same numbers 
 
 `--headless` works too, for script times and node counts alone.
 
+The cars, their drivers and the signals by themselves, without a window:
+
+```
+godot --headless --path game res://scenes/flow_bench.tscn -- --test --minutes=1
+```
+
+It plays the same five minutes of traffic every time and prints microseconds for a step of each part, with a number at
+the end of each line made of where every car went. Work that is only meant to be faster leaves that number as it was, so
+compare it before anything else. Compare with the commit that yours is really based on: one more kind of car on the
+road makes every number another one.
+
+Times mean little on a busy computer. Look at the load first, run before and after in turn more than once, and believe a
+difference only when it is larger than the one between two runs of the same code.
+
 ## Rules
 
 - Nothing that is out of sight or idle does anything each frame. Turn `_process` off until it is needed.
