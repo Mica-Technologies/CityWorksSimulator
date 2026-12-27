@@ -87,6 +87,22 @@ func kinds(list: Array) -> void:
 			await follow(k, flaws[i if GameState.args.has("all") else (3 if flaws.size() > 3 else 0)])
 
 
+## A building that is put up nearby during a call has breakers too. The walk-through still means the ones in this building.
+func another_goes_up() -> void:
+	var boards: Array = at_().map.get("props", []).filter(func(q: Dictionary) -> bool: return q.get("model", "") == "panelboard")
+	if shots.has("another") or boards.is_empty():
+		return
+	shots.another = true
+	var was: Array = [game.alarm._six, game.alarm._breaker, game.alarm._switch]
+	var other := Premises.Place.new()
+	other.root = Node3D.new()
+	other.fire = at_().fire
+	game.add_child(other.root)
+	game.alarm._handles(other, boards[0])
+	t.ok(was[0] != null and was == [game.alarm._six, game.alarm._breaker, game.alarm._switch], "the breakers are the ones in this building")
+	other.root.free()
+
+
 ## One call, from taking it to the report, by the walk-through alone.
 func follow(kind: String, flaw := "") -> void:
 	var j := game.alarm.make(kind, at_())
@@ -97,6 +113,7 @@ func follow(kind: String, flaw := "") -> void:
 	game.alarm.take(j)
 	t.ok(not game.alarm.set_up() or not FireFaults.fixed(at_(), game.alarm.wiring(), j.fault) or flaw == "none", "%s: something is wrong" % kind)
 	t.ok(not game.alarm.ready_to_close(), "%s: not finished before it is begun" % kind)
+	another_goes_up()
 	game.fire_coach.turn(true)
 	await t.frames(4)
 	var last := ""
@@ -280,6 +297,9 @@ func obey(st: Dictionary, kind: String) -> void:
 					blank += int(p.reading == "")
 					await t.frames(1)
 				t.ok(blank == 0, "the meter reads something at: %s (nothing for %d of 30 frames: %s)" % [st.do, blank, _in_the_way(u)])
+				if kind == "nac_dead" and not shots.has("passer_by"):
+					shots.passer_by = true
+					await passer_by()
 			else:
 				if p.target == null:
 					return
@@ -361,7 +381,7 @@ func fits(q: Vector3) -> bool:
 
 
 ## Stands somewhere a person could, and points at it.
-func aim(what: String, at: Vector3) -> Usable:
+func aim(what: String, at: Vector3, must := true) -> Usable:
 	for r: float in [1.2, 0.8, 1.6, 0.5, 2.0, 2.4]:
 		if not stand(at, r):
 			continue
@@ -392,8 +412,47 @@ func aim(what: String, at: Vector3) -> Usable:
 				p._find()
 				if p.target != null and right(p.target):
 					return p.target
-	t.ok(false, "cannot point at it: %s" % what)
+	t.ok(not must, "cannot point at it: %s" % what)
 	return null
+
+
+## Somebody hurries by between the player and what the meter is held on, and then right through where the player stands.
+## The meter goes on reading, and the player stays put.
+func passer_by() -> void:
+	var low := FireFaults.of_kind(at_(), ["pull"])
+	low.sort_custom(func(a: Device, b: Device) -> bool: return a.global_position.distance_squared_to(p.global_position) < b.global_position.distance_squared_to(p.global_position))
+	var d: Device = null
+	for q: Device in low:
+		_step = {"act": ["meter", "dev"], "at": q}
+		if d == null and await aim("the %s" % q.label(), q.global_position, false):
+			d = q
+	t.ok(d != null, "a pull station can be metered")
+	if d == null:
+		return
+	await t.frames(3)
+	t.ok(p.reading != "", "the meter reads a pull station")
+	var at := p.global_position
+	var to := (d.global_position - at) * Vector3(1, 0, 1)
+	var side := to.normalized().cross(Vector3.UP)
+	var who: Dictionary = {"id": 9999, "look": {"seed": 5, "role": "office"}, "pos": at + to * 0.5 + side * 1.2, "yaw": 0.0}
+	var n := Npc.new().setup(who)
+	n.set_process(false)
+	at_().root.add_child(n)
+	var blank := 0
+	var off := 0.0
+	for from: float in [0.5, 0.0]:
+		for i in 60:
+			n.global_position = at + to * from + side * lerpf(1.2, -1.2, i / 59.0)
+			await t.frames(1)
+			blank += int(p.reading == "")
+			off = maxf(off, (p.global_position - at).length())
+	n.queue_free()
+	t.ok(blank == 0, "somebody who walks by does not come between: nothing on the meter for %d of 120 frames" % blank)
+	t.ok(off < 0.02, "nor push anybody off their spot: %.2f m" % off)
+	p.face(p.rotation.y + PI, 0.6)
+	await t.frames(3)
+	if p.reading == "":
+		t.ok(game.hud._volts.text == "-- V", "on nothing it does not say that a wire is dead: %s" % game.hud._volts.text)
 
 
 ## What the crosshair is on instead.
