@@ -119,6 +119,10 @@ static func filler_at(t: Truck, sort: String) -> Vector3:
 		return Vector3(side * 1.162, 0.75, float(p.axles[0]) + (1.02 if (t as TrashTruck).kind == "sidekick" else 1.50))
 	if t is PlowTruck:
 		return Vector3(side * 1.162, 0.75, -0.55)
+	if t is CompactTruck:
+		return Vector3(side * 0.642, 0.57, 1.42)       # on the tank behind the rear wheel
+	if t is SweeperTruck:
+		return Vector3(side * 1.055, 0.70, -0.50)      # on the round tank before the pickup head
 	if t is RoadTruck:
 		return Vector3(side * 1.162, 0.75, -0.75)
 	if t is TowTruck:
@@ -145,6 +149,8 @@ static func doing(t: Truck) -> Array:
 	if t is TrashTruck:
 		var p := (t as TrashTruck).packer
 		return [p.pto, p.gross() / float((t as TrashTruck).p.kg)]
+	if t is SweeperTruck:
+		return [(t as SweeperTruck).fan or (t as SweeperTruck).tip, 1.0 + 0.25 * (t as SweeperTruck).load_ / (t as SweeperTruck).room]
 	if t is PlowTruck:
 		var w := t as PlowTruck
 		var down := w.blade != "up"
@@ -162,6 +168,10 @@ static func running(t: Truck) -> String:
 		return ""
 	if t is TrashTruck:
 		return "Switch the packer's pump off first."
+	if t is VacTruck:
+		return "Turn the blower off and lower the tank first."
+	if t is SweeperTruck:
+		return "Turn the fan off and lower the hopper first."
 	if t is PlowTruck:
 		return "Lift the blade and stop the spreader first."
 	if t is TowTruck:

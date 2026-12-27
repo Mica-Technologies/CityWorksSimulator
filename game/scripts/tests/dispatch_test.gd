@@ -32,7 +32,7 @@ func _ready() -> void:
 # ---------------------------------------------------------------- the tables
 
 func _tables() -> void:
-	var trades := {"signal": Jobs.KINDS.merged(SignalGear.KINDS), "fire": FireFaults.KINDS, "road": RoadCrew.KINDS, "sanitation": Sanitation.KINDS, "radio": RadioTrade.KINDS, "cell": CellTrade.KINDS, "power": PowerKit.KINDS, "medic": MedicKit.KINDS, "metro": MetroTrade.KINDS, "parking": ParkingTrade.KINDS, "tow": TowTrade.KINDS}
+	var trades := {"signal": Jobs.KINDS.merged(SignalGear.KINDS), "fire": FireFaults.KINDS, "road": RoadCrew.KINDS, "sanitation": Sanitation.KINDS, "radio": RadioTrade.KINDS, "cell": CellTrade.KINDS, "power": PowerKit.KINDS, "medic": MedicKit.KINDS, "metro": MetroTrade.KINDS, "parking": ParkingTrade.KINDS, "tow": TowTrade.KINDS, "sweep": SweepCrew.KINDS}
 	for c: Crew in [WaterTrade.new(), PavingTrade.new(), EngineCompany.new(), ZoneCrew.new()]:
 		trades[c.id] = c.kinds()
 		if c.helper:
