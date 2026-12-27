@@ -23,7 +23,7 @@ const ALL := ["Police", "Fire", "City works"]
 ## What the city's desk says for each kind of call in Jobs.KINDS.
 const SIGNAL_CALLS := {
 	"stop_time": "stuck", "police_flash": "flash", "controller_off": "flash", "card": "flash", "ls_open": "flash", "led": "lamp",
-	"button_dead": "button", "police_off": "dark", "ls_short": "flash", "controller_dead": "flash", "supply": "flash", "button_stuck": "walk",
+	"button_dead": "button", "button_wire": "button", "police_off": "dark", "ls_short": "flash", "controller_dead": "flash", "supply": "flash", "button_stuck": "walk",
 	"clock": "timing", "yellow": "yellow", "ped": "ped", "turned": "turned", "det_card": "no_green", "loop": "long_green", "split": "arrow",
 	"surge": "dark", "evp_dead": "evp", "evp_stuck": "long_green", "rail_stuck": "no_green", "rail_short": "rail", "monitor": "flash",
 	"contactor": "flash", "splice": "flash", "ground": "dark", "pole": "pole", "flasher": "lamp", "walk_led": "lamp", "relay_flash": "lamp", "relay_open": "flash", "supply_weak": "flash",

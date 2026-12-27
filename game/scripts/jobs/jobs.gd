@@ -14,7 +14,7 @@ const CAUSES := {
 	"monitor": "The monitor itself had failed", "card": "The monitor's program card was not seated", "splice": "A bad splice in a handhole joined two wires",
 	"ground": "A field wire was shorted to ground", "stop_time": "STOP TIME had been left on", "police_flash": "The police panel had been left on FLASH",
 	"police_off": "The police panel had the signals switched off", "clock": "The controller's clock was wrong", "led": "An LED module had failed", "walk_led": "A walk signal's module had failed", "turned": "A signal head had been knocked out of line",
-	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
+	"button_dead": "A push button was dead", "button_stuck": "A push button was stuck in", "button_wire": "The wire to a push button had broken", "det_card": "A detector card had failed", "loop": "A loop in the road was broken",
 	"pole": "A vehicle had knocked a pole down", "yellow": "The yellow or red clearance was too short", "ped": "The walk or clearance time was too short", "split": "The maximum green was set too low", "flasher": "One circuit of the flasher was dead", "relay_flash": "A flash transfer relay made no contact in flash", "relay_open": "A flash transfer relay had burned contacts",
 	"supply_weak": "The 24 volt supply sagged as it warmed up", "surge": "Lightning had burned out the surge protector",
 	"evp_dead": "The preemption card had failed", "evp_stuck": "A preemption detector was calling with no engine there",
@@ -37,6 +37,7 @@ const KINDS := {
 	"controller_dead": ["All flash", ["Flashing red in every direction since the thunderstorm."], 60, 3400, 1],
 	"supply": ["All flash", ["Flashing red. It looks the same from every side."], 50, 880, 1],
 	"button_stuck": ["Walk comes on every time", ["The walk sign comes up every cycle with nobody there. We all sit and wait for a ghost."], 40, 260, 1],
+	"button_wire": ["Walk button does nothing", ["The button at our corner stopped working after all that rain. I press it and nothing happens.", "No walk sign when I push it. The button across the street still works."], 45, 240, 1],
 	"clock": ["Wrong pattern", ["The green wave is gone. I hit every red now.", "The rush-hour timing is running at the wrong time of day."], 40, 240, 1],
 	"yellow": ["Yellow too short", ["That yellow is over before you can hit the brake. I got a ticket.", "Two rear-end crashes this month, and everyone says the yellow is quick."], 45, 320, 1],
 	"ped": ["Not enough time to cross", ["My mother can't get across before the hand stops flashing."], 45, 320, 1],
@@ -77,7 +78,7 @@ const ALIKE := [
 	["police_flash", "controller_off", "card", "ls_open", "ls_short", "controller_dead", "supply", "supply_weak", "relay_open", "monitor", "contactor", "splice"],
 	["police_off", "ground", "surge", "contactor"],
 	["button_stuck", "loop", "cam_dirty", "cam_dead", "radar_dead", "fish_dead", "puck_hub", "evp_stuck"],
-	["det_card", "cam_aim", "zones", "radar_aim", "puck_flat", "button_dead", "split", "rail_stuck", "stop_time"],
+	["det_card", "cam_aim", "zones", "radar_aim", "puck_flat", "button_dead", "button_wire", "split", "rail_stuck", "stop_time"],
 	["clock", "yellow", "ped", "split", "bike_min", "rail_short"],
 	["led", "walk_led", "turned", "flasher", "relay_flash"],
 	["evp_dead", "evp_stuck"], ["rail_stuck", "rail_short"],
@@ -191,7 +192,7 @@ static func causes() -> Dictionary:
 static func suits(kind: String, s: SignalSite) -> bool:
 	match kind:
 		"bbs": return s.d.cabinet.get("bbs", false)
-		"button_dead", "button_stuck": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
+		"button_dead", "button_stuck", "button_wire": return s.d.peds.any(func(q: Dictionary) -> bool: return q.get("button", false)) and s.d.district != "downtown"
 		"ped": return s.d.crosswalks.any(func(c: Dictionary) -> bool: return c.len > 14.0)
 		"walk_led": return s.lamps.any(func(q: Dictionary) -> bool: return q.head < 0)
 		"relay_open": return not s.cab.red_pairs().is_empty()
@@ -296,7 +297,7 @@ func _get_ready() -> void:
 
 # What somebody can have left changed at a signal without a job there: parts, switches, wires and the program.
 const LEFT := {
-	"site": ["fallen", "turned", "stuck_button", "aps", "bad_splice", "evp_bad", "leds", "sensors", "filed", "lamps"],
+	"site": ["fallen", "turned", "stuck_button", "unhooked", "aps", "bad_splice", "evp_bad", "leds", "sensors", "filed", "lamps"],
 	"cab": ["generator", "inlet", "breaker", "sw", "bbs", "bypass", "ls", "ftr", "flasher", "supply", "unit", "contactor", "surge", "evp", "link", "cards", "mmu", "permit", "open_wire", "lifted", "shorts", "grounded"],
 	"ctl": ["prog", "clock_error"],
 }
@@ -460,9 +461,9 @@ func inject(j: Dictionary) -> void:
 		"turned":
 			var arms := range(s.d.heads.size()).filter(func(i: int) -> bool: return s.d.heads[i].mount == "arm")
 			s.turned[arms[_rng.randi() % arms.size()]] = 0.75 * (1.0 if _rng.randf() < 0.5 else -1.0)
-		"button_dead", "button_stuck":
+		"button_dead", "button_stuck", "button_wire":
 			var b := range(s.d.peds.size()).filter(func(i: int) -> bool: return s.d.peds[i].get("button", false))
-			s.stuck_button[b[_rng.randi() % b.size()]] = "dead" if j.kind == "button_dead" else "stuck"
+			s.stuck_button[b[_rng.randi() % b.size()]] = j.kind.trim_prefix("button_")
 		"clock": s.ctl.clock_error = [-25200.0, 18000.0, 25200.0, -18000.0][_rng.randi() % 4]
 		"yellow":
 			for q: int in ([2, 6] if ph in [2, 6] else [4, 8]):
@@ -594,7 +595,7 @@ func mended(j: Dictionary) -> bool:
 			return d.failed and (p.recall[d.phase] or p.soft_recall[d.phase])
 		"cam_dead", "cam_dirty", "cam_aim", "zones", "fish_dead", "radar_aim", "radar_dead", "puck_flat", "puck_hub": return not s.blind()
 		"turned": return s.turned.is_empty()
-		"button_dead", "button_stuck": return s.stuck_button.is_empty()
+		"button_dead", "button_stuck", "button_wire": return s.stuck_button.is_empty()
 		"splice", "ground": return s.bad_splice < 0
 		"pole": return s.fallen.is_empty()
 	return true
@@ -638,6 +639,8 @@ func checks() -> Array:
 static func left_wrong(s: SignalSite) -> Array[String]:
 	var out: Array[String] = []
 	var p := s.ctl.prog
+	if not s.unhooked.is_empty():
+		out.append("Every push button wired up again")
 	if not s.ctl.loaded():
 		return out
 	if not s.ctl.audit().is_empty():
@@ -929,6 +932,8 @@ func heal(s: SignalSite) -> void:
 	s.fallen.clear()
 	s.turned.clear()
 	s.stuck_button.clear()
+	s.unhooked.clear()
+	s.pressed.clear()
 	s.evp_bad.clear()
 	s.evp_seen.clear()
 	for q in s.sensors:

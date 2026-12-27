@@ -446,7 +446,7 @@ func _faults_shared(dir: String) -> void:
 	signals.setup(world, 36000.0)
 	var jobs := Jobs.new()
 	jobs.setup(signals)
-	for kind: String in ["flasher", "walk_led", "ground", "relay_flash", "relay_open", "supply_weak"]:
+	for kind: String in ["flasher", "walk_led", "ground", "relay_flash", "relay_open", "supply_weak", "button_wire", "button_stuck"]:
 		var a: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))[3]
 		var b := SignalSite.new(a.d, 36000.0)
 		var j := jobs.make(kind, a)
@@ -469,6 +469,10 @@ func _faults_shared(dir: String) -> void:
 			q.bad = {}
 		for i in b.dead_lamps():
 			b.lamps[i].bad = ""
+		if not b.stuck_button.is_empty():
+			var pj: int = b.stuck_button.keys()[0]
+			ok(b.stuck_button == a.stuck_button and b.button_volts(pj) < 1.0, "%s: the other one's meter finds it too" % kind)
+			b.stuck_button.clear()
 		if b.bad_splice >= 0:
 			b.splice()
 		b.cab.sw.flash = false
@@ -500,6 +504,8 @@ func _signals(dir: String) -> void:
 		a.cab.lifted[2] = true
 		a.stuck_button[0] = "dead"
 		a.aps[1] = true
+		a.unhooked[1] = true
+		a.pressed[2] = 1.0
 		# Somebody has asked for every button, and pressed one, before this is sent.
 		for pj in a.d.peds.size():
 			a.button(pj)

@@ -20,7 +20,9 @@ var head_lamps: Array = []          # by head: indices into lamps
 var ped_lamps: Array = []           # by pedestrian head: [hand, walk]
 var fallen := {}                    # pole index -> {way, stage, torn: the two wires that touch}
 var turned := {}                    # head index -> radians it has been knocked round
-var stuck_button := {}              # pedestrian head index -> "dead" or "stuck"
+var stuck_button := {}              # pedestrian head index -> "dead", "stuck" or "wire", where the wire to it has come apart
+var unhooked := {}                  # pedestrian head index -> true where somebody has taken the wire off its button
+var pressed := {}                   # pedestrian head index -> seconds its contact stays closed yet
 var bad_splice := -1                # a pole whose handhole holds a splice gone bad
 var evp := {}                       # through phase -> the pole whose arm carries its emergency vehicle detector
 var evp_seen := {}                  # through phase -> seconds a detector goes on seeing an emitter
@@ -456,8 +458,13 @@ func tick() -> void:
 	cab.rail_call = not rail.is_empty() and rail.call
 	ctl.rail_in = not rail.is_empty() and (rail.call or not cab.link.in or cab.link.bad.has("open"))
 	for pi: int in stuck_button:
-		if stuck_button[pi] == "stuck":
+		if stuck_button[pi] == "stuck" and not unhooked.has(pi):
 			ctl.ped_button[int(d.peds[pi].phase)] = 1
+	if not pressed.is_empty():
+		for pi: int in pressed.keys():
+			pressed[pi] -= 0.1
+			if pressed[pi] <= 0.0:
+				pressed.erase(pi)
 	cab.tick()
 
 
@@ -469,8 +476,9 @@ func evp_calls(q: int) -> bool:
 
 
 func press_button(pi: int) -> void:
-	if not stuck_button.has(pi):
+	if not stuck_button.has(pi) and not unhooked.has(pi):
 		var p := int(d.peds[pi].phase)
+		pressed[pi] = 1.5
 		ctl.ped_button[p] = 1
 		if ctl.ped[p] == Controller.WALK:
 			_again[p] = cab.t
@@ -481,16 +489,51 @@ func button(pj: int) -> Dictionary:
 	return PushButtons.at(id, d, pj, aps.has(pj))
 
 
-## The small lamp on a button: from the press until the walk. The oldest buttons have none, and a dead one stays dark.
+## Whether the contact of a button is closed, with its wire on: that is a call.
+func button_closed(pj: int) -> bool:
+	return not unhooked.has(pj) and (pressed.has(pj) and not stuck_button.has(pj) or stuck_button.get(pj, "") == "stuck")
+
+
+## Volts on the terminal in the cabinet where all buttons of a phase come in. The cabinet puts them there, and a button
+## that closes pulls them down: below 8 it is a call. A rack's isolator has 20 volts of its own, a shelf cabinet uses its 24.
+func call_volts(p: int) -> float:
+	if cab.dc_v() < 5.0:
+		return 0.0
+	for pj in d.peds.size():
+		if int(d.peds[pj].phase) == p and button_closed(pj):
+			return 0.4
+	return rest_volts()
+
+
+func rest_volts() -> float:
+	return 20.0 if str(d.cabinet.kind).begins_with("rack") else 24.0
+
+
+## And on the wire where it gets to a button.
+func button_volts(pj: int) -> float:
+	return 0.0 if stuck_button.get(pj, "") == "wire" else call_volts(int(d.peds[pj].phase))
+
+
+## The meter's face for either of them.
+static func dc(volts: float) -> String:
+	return "%.1f V DC" % maxf(0.0, volts + randf_range(-0.2, 0.2) if volts > 0.0 else 0.0)
+
+
+## The small lamp on a button: from the press until the walk. The oldest buttons have none. It stays dark on a dead one and
+## on one whose wire is off or broken.
 func button_lit(pj: int) -> bool:
-	return ctl.ped_call[int(d.peds[pj].phase)] == 1 and cab.mode == Cabinet.NORMAL and stuck_button.get(pj, "") != "dead"
+	return ctl.ped_call[int(d.peds[pj].phase)] == 1 and cab.mode == Cabinet.NORMAL and not _cut_off(pj)
+
+
+func _cut_off(pj: int) -> bool:
+	return unhooked.has(pj) or stuck_button.get(pj, "") in ["dead", "wire"]
 
 
 ## What a button that speaks lets one hear: "walk" while the walk is on, "here" to find it by, or "" when it says nothing,
-## because it is dead or the signal flashes or is dark. Where a walk goes on because nobody wants the green, it is only
+## because it is dead or cut off, or the signal flashes or is dark. Where a walk goes on because nobody wants the green, it is only
 ## heard for its first seven seconds, and for seven more when somebody presses. MUTCD 4K.03 and 4K.04.
 func button_says(pj: int) -> String:
-	if cab.mode != Cabinet.NORMAL or ctl.state != Controller.RUN or catch_up > 0 or stuck_button.get(pj, "") == "dead" or fallen.has(int(d.peds[pj].pole)):
+	if cab.mode != Cabinet.NORMAL or ctl.state != Controller.RUN or catch_up > 0 or _cut_off(pj) or fallen.has(int(d.peds[pj].pole)):
 		return ""
 	var p := int(d.peds[pj].phase)
 	if may_walk(p) and (ctl.ped_t[p] < maxf(7.0, ctl.prog.walk[p]) or cab.t - _again[p] < 7.0):
@@ -500,7 +543,7 @@ func button_says(pj: int) -> String:
 
 ## True while there is something wrong a caller would notice or a technician should find.
 func faulty() -> bool:
-	return not cab.healthy() or not dead_lamps().is_empty() or not fallen.is_empty() or not stuck_button.is_empty() or not evp_bad.is_empty() or blind()
+	return not cab.healthy() or not dead_lamps().is_empty() or not fallen.is_empty() or not stuck_button.is_empty() or not unhooked.is_empty() or not evp_bad.is_empty() or blind()
 
 
 ## Whether something that watches the traffic is broken, dirty or looking the wrong way.

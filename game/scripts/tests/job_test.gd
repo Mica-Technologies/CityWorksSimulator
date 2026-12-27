@@ -67,6 +67,7 @@ func _ready() -> void:
 		_relay_burns(jobs, signals)
 		_reports(jobs, signals)
 		_left(jobs, signals)
+		_button_wires(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -274,6 +275,54 @@ func _relay_burns(jobs: Jobs, signals: Signals) -> void:
 	ok(n >= 6 and one.is_empty(), "a burned relay is told by both its channels at %d signals: %s" % [n, one])
 
 
+## What the meter says about a push button: at its own wire and at the terminal in the cabinet, at rest and pressed. The
+## three faults differ in these four readings, and only in them.
+func _button_wires(jobs: Jobs, signals: Signals) -> void:
+	for kind: String in ["nema_p", "nema_m", "rack_332"]:
+		var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return q.d.cabinet.kind == kind and Jobs.suits("button_dead", q))[0]
+		_run(s, 300)
+		var pj: int = range(s.d.peds.size()).filter(func(i: int) -> bool: return s.d.peds[i].get("button", false))[0]
+		var p := int(s.d.peds[pj].phase)
+		var others := range(s.d.peds.size()).filter(func(i: int) -> bool: return i != pj and s.d.peds[i].get("button", false) and int(s.d.peds[i].phase) == p)
+		var up := 20.0 if kind == "rack_332" else 24.0
+		for q: Array in [["", [up, up, 0.0, 0.0]], ["dead", [up, up, up, up]], ["wire", [0.0, up, 0.0, up]], ["stuck", [0.0, 0.0, 0.0, 0.0]]]:
+			s.stuck_button.clear()
+			s.pressed.clear()
+			if q[0] != "":
+				s.stuck_button[pj] = q[0]
+			var got := [s.button_volts(pj), s.call_volts(p)]
+			s.press_button(pj)
+			got.append_array([s.button_volts(pj), s.call_volts(p)])
+			ok(range(4).all(func(i: int) -> bool: return absf(got[i] - q[1][i]) < 1.0), "%s, a button that is %s reads %s" % [kind, q[0] if q[0] != "" else "good", got])
+			_run(s, 20)
+			ok(s.pressed.is_empty(), "and nobody holds it down for good")
+		# All on one circuit: taken off one at a time, the stuck one is the one that lets the voltage back.
+		if not others.is_empty():
+			ok(s.button_volts(others[0]) < 1.0, "a stuck button holds the others down as well")
+			s.unhooked[others[0]] = true
+			ok(s.call_volts(p) < 1.0, "with another one off it stays down")
+			s.unhooked.clear()
+		s.unhooked[pj] = true
+		ok(s.button_volts(pj) > 15.0, "with its own wire off the voltage is back")
+		s.ctl.ped_button[p] = 0
+		s.tick()
+		s.press_button(pj)
+		ok(s.ctl.ped_button[p] == 0, "a button whose wire is off calls nobody")
+		jobs.active = jobs.make("police_off", s)
+		s.stuck_button.clear()
+		var off_ := s.faulty()
+		s.unhooked.clear()
+		ok(off_ and not s.faulty(), "a good button with its wire off is a fault, and hooked up it is none")
+		s.unhooked[pj] = true
+		ok(jobs.checks().any(func(l: Array) -> bool: return "push button" in l[0] and not l[1]), "and the call isn't done until it is hooked up: %s" % [Jobs.left_wrong(s)])
+		jobs.heal(s)
+		ok(s.unhooked.is_empty() and Jobs.left_wrong(s).is_empty(), "given up, it is as it was")
+		s.cab.supply.bad = {"dead": true}
+		ok(s.call_volts(p) < 1.0, "no volts for the buttons without the cabinet's supply")
+		s.cab.supply.bad = {}
+		jobs.active = {}
+
+
 ## A broken loop stays in the road, marked FAILED, until the road is cut. The next call there is about another one, and
 ## with none left there is no such call.
 func _next_loop(jobs: Jobs, signals: Signals) -> void:
@@ -384,7 +433,7 @@ func _shows(kind: String, s: SignalSite) -> bool:
 			s.cab.sw.flash = false
 			return ran and told and not dark.is_empty() and (kind == "flasher" or dark.size() <= 2)
 		"turned": return not s.turned.is_empty()
-		"button_dead", "button_stuck": return not s.stuck_button.is_empty()
+		"button_dead", "button_stuck", "button_wire": return not s.stuck_button.is_empty()
 		"clock": return absf(s.ctl.clock_error) > 3600.0
 		"evp_stuck": return s.ctl.pre > 0 or s.ctl.log.any(func(e: Variant) -> bool: return "PREEMPT" in str(e))
 		"rail_stuck": return s.ctl.rail_st == Controller.TRAIN_DWELL
@@ -433,7 +482,7 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 				s.lamps[i].bad = ""
 		"flasher": c.flasher.bad = {}
 		"turned": s.turned.clear()
-		"button_dead", "button_stuck": s.stuck_button.clear()
+		"button_dead", "button_stuck", "button_wire": s.stuck_button.clear()
 		"clock":
 			_page(p, "clock")
 			_type(p, "SYNC NOW", "")
