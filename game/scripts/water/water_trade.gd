@@ -1233,11 +1233,11 @@ func marks() -> Array:
 	for v: int in net.valves_near(at, 260.0):
 		var q := net.valve_at(v)
 		if Vector2(q.x - at.x, q.z - at.z).length() < 260.0:
-			out.append([q, "valve", Color(0.85, 0.15, 0.1) if net.opening(v) <= 0.0 else (Color(0.95, 0.65, 0.1) if net.opening(v) < 1.0 else Color(0.2, 0.55, 0.9))])
+			out.append([q, "valve", Color(0.85, 0.15, 0.1) if net.opening(v) <= 0.0 else (Color(0.95, 0.65, 0.1) if net.opening(v) < 1.0 else Color(0.2, 0.55, 0.9)), "X" if net.opening(v) <= 0.0 else ("/" if net.opening(v) < 1.0 else "")])
 	for h: int in net.hydrants_near(at, 260.0):
 		var q := net.hydrant_at(h)
 		if Vector2(q.x - at.x, q.z - at.z).length() < 260.0:
-			out.append([q, "hydrant", Color(0.9, 0.2, 0.15)])
+			out.append([q, "hydrant", Color(0.9, 0.2, 0.15), "H"])
 	return out
 
 

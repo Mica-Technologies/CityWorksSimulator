@@ -137,7 +137,10 @@ const USES := {
 }
 
 ## Keys whose own names are long or odd.
-const SHORT := {KEY_COMMA: ",", KEY_PERIOD: ".", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn", KEY_KP_0: "Num 0", KEY_KP_1: "Num 1", KEY_KP_2: "Num 2", KEY_KP_3: "Num 3", KEY_KP_4: "Num 4", KEY_KP_5: "Num 5", KEY_KP_6: "Num 6", KEY_KP_7: "Num 7", KEY_KP_8: "Num 8", KEY_KP_9: "Num 9", KEY_KP_PERIOD: "Num ."}
+const SHORT := {KEY_COMMA: ",", KEY_PERIOD: ".", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn", KEY_KP_0: "Num 0", KEY_KP_1: "Num 1", KEY_KP_2: "Num 2", KEY_KP_3: "Num 3", KEY_KP_4: "Num 4", KEY_KP_5: "Num 5", KEY_KP_6: "Num 6", KEY_KP_7: "Num 7", KEY_KP_8: "Num 8", KEY_KP_9: "Num 9", KEY_KP_PERIOD: "Num .", KEY_F33: "Middle mouse", KEY_F34: "Mouse 4", KEY_F35: "Mouse 5"}
+## The buttons of a mouse that mean nothing by themselves. Each counts as a key no keyboard has, so that it can be chosen
+## like any other: `Pad` hands it on as that.
+const MICE := {MOUSE_BUTTON_MIDDLE: KEY_F33, MOUSE_BUTTON_XBUTTON1: KEY_F34, MOUSE_BUTTON_XBUTTON2: KEY_F35}
 
 const WAYS := ["move", "drive", "steer", "look_with", "left_mouse", "zoom", "click", "step_back", "wheel"]
 
