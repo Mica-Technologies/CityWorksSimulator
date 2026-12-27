@@ -62,6 +62,7 @@ func _ready() -> void:
 		_pockets()
 		_every_signal(jobs, signals)
 		_ground(signals)
+		_relay_out(signals)
 		_reports(jobs, signals)
 		_left(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
@@ -194,6 +195,42 @@ func _ground(signals: Signals) -> void:
 	jobs.free()
 
 
+## The lamps get their power through the flash transfer relay: pulled out of a running cabinet, it takes a red with it.
+## Drivers see a street that has no light in flash as dark.
+func _relay_out(signals: Signals) -> void:
+	var s: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return not q.cab.red_pairs().is_empty() and q.approaches.any(func(ap: Dictionary) -> bool: return int(ap.phase) in [4, 8]))[0]
+	var c := s.cab
+	var n: int = c.red_pairs()[0]
+	_run(s, 900)
+	ok(c.healthy(), "it runs")
+	var told := range(1, 9).filter(func(ch: int) -> bool: return c.used[ch]).all(func(ch: int) -> bool:
+		return range(3).all(func(k: int) -> bool: return (c.read("in:%d:%d" % [ch, k]) < 2.0) == (s.ctl.out[ch] & (1 << k) != 0)))
+	ok(told, "the meter on a load switch's inputs reads what the controller asks for")
+	# Under 20 volts it trips, and it lets go by itself over 22.
+	for q: Array in [[19.0, true], [21.0, true], [24.0, false]]:
+		c.supply.bad = {"low": q[0]}
+		_run(s, 150)
+		ok((c.fault == "24V-1") == q[1], "at %d volts it is %s" % [q[0], c.fault])
+	c.supply.bad = {}
+	_run(s, 200)
+	c.ftr[n].in = false
+	_run(s, 900)
+	ok(c.fault == "RED FAIL" and c.mode == Cabinet.FLASH, "with relay K%d out it trips: %s" % [n, c.fault])
+	c.ftr[n].in = true
+	c.reset()
+	_run(s, 300)
+	ok(c.healthy(), "and runs again with it in")
+	c.sw.flash = true
+	_run(s, 20)
+	var ap: Dictionary = s.approaches.filter(func(q: Dictionary) -> bool: return int(q.phase) in [4, 8])[0]
+	ok(s.aspect(ap) in ["FR", "FYB"], "that street flashes")
+	c.ftr[Cabinet.relay_of(int(ap.phase))].bad = {"flash": true}
+	ok(s.aspect(ap) == "", "and is dark to its drivers when its relay makes no contact")
+	c.ftr[Cabinet.relay_of(int(ap.phase))].bad = {}
+	c.sw.flash = false
+	_run(s, 200)
+
+
 ## What the report offers could have happened at that signal, and its notes read as sentences.
 func _reports(jobs: Jobs, signals: Signals) -> void:
 	var odd := {}
@@ -248,14 +285,24 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
 		"walk_led": return s.dead_lamps().size() == 2 and s.dead_lamps().all(func(i: int) -> bool: return s.lamps[i].head < 0)
-		"flasher":
+		"relay_open": return s.cab.fault == "RED FAIL" and s.cab.fault_ch == s.cab.on_relay(s.cab.ftr.find_custom(func(q: Dictionary) -> bool: return not q.bad.is_empty()))
+		"supply_weak":
+			# It goes out and comes back with nobody touching it.
+			var was := s.cab.m_log.size()
+			var modes := {}
+			for i in 1800:
+				s.tick()
+				modes[s.cab.mode] = true
+			return s.cab.m_log.size() >= was + 2 and s.cab.m_log.slice(was).all(func(e: Array) -> bool: return e[1] == "24V-1") and modes.has(Cabinet.NORMAL) and modes.has(Cabinet.FLASH)
+		"flasher", "relay_flash":
 			# It runs, and in flash some street has no light at all.
 			var ran := s.cab.healthy()
 			s.cab.sw.flash = true
 			_run(s, 30)
 			var dark := range(1, 17).filter(func(ch: int) -> bool: return s.cab.used[ch] and s.cab.flash_prog[ch] > 0 and s.cab.t - s.cab.last_lit[ch * 3 + s.cab.flash_prog[ch] - 1] > 2.0)
+			var told := dark.all(func(ch: int) -> bool: return not s.cab.flashes(ch))
 			s.cab.sw.flash = false
-			return ran and not dark.is_empty()
+			return ran and told and not dark.is_empty() and (kind == "flasher" or dark.size() <= 2)
 		"turned": return not s.turned.is_empty()
 		"button_dead", "button_stuck": return not s.stuck_button.is_empty()
 		"clock": return absf(s.ctl.clock_error) > 3600.0
@@ -291,7 +338,8 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			_page(p, "load")
 			_type(p, "LOAD NOW", "")
 			s.ctl.power_up()
-		"supply": c.supply.bad = {}
+		"supply", "supply_weak": c.supply.bad = {}
+		"relay_open", "relay_flash": c.ftr[j.info.relay].bad = {}
 		"contactor": c.contactor.bad = {}
 		"monitor": c.mmu.bad = {}
 		"surge":
