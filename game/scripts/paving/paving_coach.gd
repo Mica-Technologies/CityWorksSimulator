@@ -30,7 +30,7 @@ func how() -> String:
 			"second": return "Point at it, {work}"
 			"switch": return "{work}"
 			"off": return "{down}"
-			"go", "roll": return "Hold {forward}" if step.act[0] == "go" else "{forward} and {back} to drive, {left} and {right} to change sides"
+			"go", "roll": return "Hold {forward}" if step.act[0] == "go" else "{drive} to drive, {steer} to change sides"
 	return super()
 
 

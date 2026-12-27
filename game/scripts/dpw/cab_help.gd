@@ -28,6 +28,7 @@ func _ready() -> void:
 	p.offset_left = 24
 	p.offset_bottom = -22
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_to_group("hud_corner")
 	_root.add_child(p)
 	_rows.add_theme_constant_override("separation", 4)
 	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
