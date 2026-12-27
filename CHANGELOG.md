@@ -93,6 +93,14 @@ What has landed since the second pre-release.
 - In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
 - After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
 
+### Saving
+
+- **Firefighter:** leave in the middle of a call and you pick it up where you left it: the hose lines, the crew, the fire
+  itself and who is already out of the building
+- **Dispatcher:** your open calls are there when you come back, with what the callers said and who is on the way
+- **Garbage:** a load that caught fire is still burning where you dumped it, and the fire engine is on its way again
+- If something in your save can't be brought back in a newer version, the game tells you what
+
 ### Easier to follow
 
 - When something won't work, the message says what to do about it: put something back first, lower the tailgate, drive the
