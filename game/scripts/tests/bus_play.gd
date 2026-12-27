@@ -23,6 +23,7 @@ var _stood := 0.0
 var _rail := false
 var _went := {}
 var _clears := 0.0                   # seconds it has waited on green for the junction to clear
+var _stuck := false                   # it did not get to a stop
 var _yellow := 0.0                   # seconds it has seen this yellow
 var _through := false                # it is going on over the line on this yellow
 var _drawn := 0                      # the drawn frame it is in, how many steps that has had, and how long the last one was
@@ -108,6 +109,7 @@ func job(kind: String) -> void:
 	if c.sheet:
 		print("  %s: route %s, %d stops, %d minutes%s" % [j.title, j.route, c.sheet.list.size(), roundi(c.sheet.list[-1].t / 60.0), ", closed at " + str(c.net.net.edges[int(j.shut[0])].name) if j.has("shut") else ""])
 	_went = {}
+	_stuck = false
 	if GameState.args.has("steps"):
 		_tell()
 	c.helper.turn(true)
@@ -129,6 +131,10 @@ func job(kind: String) -> void:
 			await shot("bu_stuck_" + kind)
 			break
 		await obey(st, kind)
+		if _stuck:
+			# It has said where. Trying again only takes as long again.
+			c.give_up()
+			return
 	await wait(0.5)
 	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [kind, c.checks()])
 	if not c.ready_to_close():
@@ -367,7 +373,8 @@ func drive_to(i: int, kind: String) -> void:
 	for a: String in ["forward", "back", "left", "right", "jump"]:
 		Input.action_release(a)
 	fast(false)
-	t.ok(secs < limit, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left])
+	_stuck = secs >= limit
+	t.ok(not _stuck, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left])
 
 
 func _give(plus: String, minus: String, k: float) -> void:
