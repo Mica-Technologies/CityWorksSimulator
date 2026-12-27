@@ -115,6 +115,9 @@ jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 // A small town of its own beside the city, built below: see tools/world/maps/testflat.mjs.
 const TOWN = path.join(root, '.tmp', 'maps');
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
+// The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
+const DRY = path.join(root, '.tmp', 'dry');
+jobs.push(['dry', ['res://scenes/dry_test.tscn', '--', '--test', '--map=testdry', `--maps=${DRY}`]]);
 jobs.push(['smooth', ['res://scenes/smooth_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
@@ -137,6 +140,9 @@ jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--pa
 const BY_NAME = ['bus-city-detour'];
 jobs.push(['bus-city-detour', ['--fixed-fps', '30', 'res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus_b', '--only=detour']]);
 for (const p of groups([...some(listed('medic/medic_kit.gd', 'const KINDS := {'), 'the kinds of medical call'), 'others'], 4)) jobs.push(['medic-city-' + p[0], ['res://scenes/medic_city_test.tscn', '--', '--test', `--only=${p}`]]);
+// What the least computer has to draw, counted without a screen: the budget is 1.5 million, and a tenth more is for the traffic
+// that happens to be about.
+jobs.push(['low-budget', ['--', '--auto=shots', `--shot=${path.join(root, 'tools', 'low_views.json')}`, '--quality=0', '--tally=1', '--most=1650']]);
 jobs.push(['building-count', ['res://scenes/building_count.tscn', '--', '--test']]);
 // A trade that puts its own job away when the game is saved says so with pack_job. The others start the job over, and
 // this test is not for them yet: --list names them.
@@ -215,11 +221,13 @@ const finish = () => {
 };
 // Plain Node, with nothing of the game's: quick, so it goes first. One share does it for all.
 if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mutcd_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();
 const todo = lots[share - 1].jobs;
 // The build stops at anything in it that breaks a Standard of the MUTCD, as it does for the city.
 if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] });
+if (todo.some(([n]) => n === 'dry')) await run('map-testdry', [path.join(root, 'tools/world/build.mjs'), 'testdry', `--out=${path.join(DRY, 'testdry')}`], { program: process.execPath, before: [] });
 await Promise.all(Array.from({ length: wide }, async () => { while (todo.length) await run(...todo.shift()); }));
 finish();

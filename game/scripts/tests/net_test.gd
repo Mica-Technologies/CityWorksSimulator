@@ -79,7 +79,10 @@ func host() -> void:
 	await g.visit(p, false)
 	t.ok(await until(func() -> bool: return Share._doors(p).any(func(d: Door) -> bool: return d.is_open), 15.0), "it is open for whoever comes later")
 	Party.say("bye")
-	await until(func() -> bool: return Party.who.size() == 1, 20.0)
+	# They have to hear it and close their game first: on a busy computer that alone can take longer than any fair clock.
+	t.ok(await told("goodbye", 120.0), "they say goodbye")
+	# From the moment their game is gone: at once, or within the half minute it takes to notice when the goodbye is lost.
+	await until(func() -> bool: return Party.who.size() == 1, 90.0)
 	t.ok(Party.who.size() == 1 and Party.mates.is_empty(), "when they leave they are gone")
 
 
@@ -173,6 +176,7 @@ func join() -> void:
 	await t.get_tree().create_timer(1.5).timeout
 	Party.say("door open")
 	t.ok(await told("bye", 90.0), "the host came")
+	Party.say("goodbye")
 
 
 # ---------------------------------------------------------------- what the trades do to the city
