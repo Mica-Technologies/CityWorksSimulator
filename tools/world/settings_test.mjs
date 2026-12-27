@@ -2,6 +2,7 @@
 //   node tools/world/settings_test.mjs
 import fs from 'node:fs';
 import { apart, LIST, settings } from './settings.mjs';
+import { changes, format } from './shape.mjs';
 import first from './maps/merrimack.mjs';
 import town from './maps/testflat.mjs';
 
@@ -46,5 +47,8 @@ refused({ ...town, livery: { trains: '#112233' } }, /no livery called/, 'a liver
 ok(settings({ ...town, apart: true }, built).apart && !('apart' in b), 'a map that is a download of its own says so');
 ok(!first.apart, 'the first map always comes with the game');
 ok(fs.readFileSync(LIST, 'utf8').replaceAll('\r', '') === await apart(), 'the game knows which maps are a download of their own: run node tools/world/settings.mjs --list');
+ok(format() === b.format, 'the game and the build agree on the format of a map');
+ok(!changes(['a: number', 'b: list'], ['a: number', 'b: list']).length, 'the same fields are no change');
+ok(changes(['a: number', 'b: list'], ['a: string', 'c: list']).length === 4, 'a field that is gone, one that is new and one of another kind are');
 console.log(`map settings: ${n} checks, ${bad} failed`);
 process.exit(bad ? 1 : 0);
