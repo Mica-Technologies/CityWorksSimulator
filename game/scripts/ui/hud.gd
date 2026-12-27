@@ -243,7 +243,7 @@ func _coach_card() -> void:
 func _show_coach() -> void:
 	var c: Node = game.helper
 	var s: Dictionary = c.step
-	if s.is_empty() and game.first.on:
+	if game.first.leads():
 		s = game.first.step
 		_coach_top.text = "GETTING STARTED"
 		_coach_do.text = Keys.fill(s.do)
@@ -573,7 +573,7 @@ func _process(delta: float) -> void:
 	elif pl.perch.has("metro"):
 		_speed.text = game.metro.dial()
 		_speed.visible = _speed.text != ""
-	var w: Variant = game.first.where() if game.first.on and game.helper.step.is_empty() else game.helper.where()
+	var w: Variant = game.first.where() if game.first.leads() else game.helper.where()
 	_mark_at = w if w != null else Vector3.INF
 	_mark.queue_redraw()
 	_t -= delta

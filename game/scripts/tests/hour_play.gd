@@ -432,6 +432,29 @@ func _first() -> void:
 		game.work.give_up()
 		f.begin()
 		ok(not f.on, "%s: not a second time" % id)
+	# Whoever begins with a lesson learns to walk first, and hears nothing twice afterwards.
+	for id: String in ["signal", "water"]:
+		w.show_("title")
+		game.started = false
+		GameState.trade = id
+		GameState.first_told = false
+		await game.lesson((game.crews[id].lessons() if game.crews.has(id) else Coach.LESSONS).keys()[0])
+		await t.frames(3)
+		for i in 5:
+			game.hud._t = 0.0
+			await t.frames(2)
+		ok(f.leads() == (id != "signal"), "%s: a lesson begins with walking: %s" % [id, f.step])
+		if id != "signal":
+			game.player.face(game.player._yaw + 1.2, 0.0)
+			await said(f, "walk")
+			game.player.global_position += Vector3(2.5, 0.2, 0)
+			for i in 5:
+				game.hud._t = 0.0
+				await t.frames(2)
+		ok(not f.on and GameState.first_told and not game.helper.step.is_empty(), "%s: then the lesson goes on by itself" % id)
+		game.helper.turn(false)
+		game.helper.lesson = ""
+		game.work.give_up()
 	f.forced = false
 
 

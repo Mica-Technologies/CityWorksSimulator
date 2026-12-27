@@ -99,7 +99,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				show_("pause")
 		elif e.is_action("coach") and not game.work.active.is_empty():
 			game.helper.turn(not game.helper.on)
-		elif e.is_action("go_on") and game.first.on and game.helper.step.is_empty():
+		elif e.is_action("go_on") and game.first.leads():
 			game.first.skip()
 			game.hud._t = 0.0
 		elif e.is_action("go_on") and game.helper.on:

@@ -1,7 +1,7 @@
 class_name FirstSteps
 extends RefCounted
 ## What a brand-new player is told, once: to look, to walk, where the calls are, how to take one and how to get there.
-## Each step goes away when it has been done. A walk-through that is on has the card to itself.
+## Each step goes away when it has been done. A walk-through that is on has the card to itself, once the player can walk.
 ## The view asks for it a few times a second while it runs, and never again after that.
 
 const NO_TRUCK := ["metro", "dispatch"]
@@ -32,6 +32,11 @@ func begin() -> void:
 	_at = 0
 	on = true
 	_enter()
+
+
+## Whether the card is this one's rather than the walk-through's.
+func leads() -> bool:
+	return on and (game.helper.step.is_empty() or step.id in ["look", "walk"])
 
 
 func skip() -> void:
@@ -71,6 +76,12 @@ func tick(seconds: float) -> void:
 	if not on:
 		return
 	_t += seconds
+	# A lesson shows the rest by itself. The first one of the signal trade begins with walking, too.
+	if game.helper.lesson != "":
+		_list = ["look", "walk"] if game.crew else []
+		if _at >= _list.size():
+			_enter()
+			return
 	var p := game.player
 	var gone := false
 	match step.id:
