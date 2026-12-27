@@ -499,6 +499,11 @@ func _signals(dir: String) -> void:
 		a.cab.shorts.append([3, 5])
 		a.cab.lifted[2] = true
 		a.stuck_button[0] = "dead"
+		a.aps[1] = true
+		# Somebody has asked for every button, and pressed one, before this is sent.
+		for pj in a.d.peds.size():
+			a.button(pj)
+			a.press_button(pj)
 		a.fallen[0] = {"way": 1.0, "stage": 1}
 		a.leds[4] = true
 		a.notes.append("Changed a lamp.")
@@ -518,6 +523,11 @@ func _signals(dir: String) -> void:
 					b.tick()
 			if k % 25 == 0:
 				Share.into_site(b, good)
+	var old := SignalSite.new(world.signals[0], 36000.0)
+	var other := SignalSite.new(world.signals[0], 36000.0)
+	old.aps[1] = true
+	var fitted: Dictionary = _wire(Share.site(old))
+	ok(Fit.site(other, fitted) and Share.into_site(other, fitted) and other.aps.has(1), "a button that speaks and was put in later is there for the others, and drawn")
 	ok(whole == 12, "every signal as it really is is let in: %d of 12" % whole)
 	# What is there only at times: a car over a loop, a loop that is broken, a late bus. It comes, and it goes again.
 	var busy := SignalSite.new(world.signals[0], 36000.0)
