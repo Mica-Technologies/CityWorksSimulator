@@ -474,7 +474,10 @@ func drive_to(i: int, kind: String) -> void:
 		Input.action_release(a)
 	fast(false)
 	_stuck = secs >= limit
-	t.ok(not _stuck, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line, at %.0f, %.0f for %s)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left, b.global_position.x, b.global_position.z, _brakes_for() if pilot else "nothing"])
+	if _stuck and pilot:
+		print("      stuck %.1f m beside its line, waiting for %s; %s" % [pilot.off, _why, _brakes_for()])
+		_near(24.0)
+	t.ok(not _stuck, "%s: from stop %d it gets to %s (%.0f s; at %.0f of %.0f, light \"%s\", %.0f m to the line)" % [kind, from, s.name, secs, pilot.at if pilot else 0.0, pilot.stop_at if pilot else 0.0, c.watch.light(), c.watch.left])
 
 
 func _give(plus: String, minus: String, k: float) -> void:

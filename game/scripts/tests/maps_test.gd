@@ -56,7 +56,7 @@ func _settings() -> void:
 	ok(Maps.FIRST in ids and OTHER in ids, "both maps are found: %s" % [ids])
 	_on(Maps.FIRST)
 	ok(Maps.city() == "Merrimack" and MedicTrade.hospital() == "Millyard General" and Maps.agency("power", "") == "Millrace Power", "the first map has its own names")
-	ok(Maps.offers("snow") and Maps.here().trades.size() == 19, "and every trade")
+	ok(Maps.offers("snow") and Maps.here().trades.size() == 20, "and every trade")
 	ok(["Duskmere", "Quillgate", "Fernhollow"].all(func(q: String) -> bool: return Maps.here().fuel.has(q)), "and its fuel brands")
 	ok(Incidents.CALLS.keys().all(Incidents.fits), "and every type of call")
 	_on(OTHER)
@@ -252,8 +252,9 @@ func _colors() -> void:
 	ok(MedicKit.crew(1) != null and Maps.livery("bus", BusRig.COLORS)[1] == "#7a2f1d", "it has buses and uniforms of its own")
 	var works: Array = Maps.livery("works", [])
 	ok(works.size() == 4 and works.all(func(c: String) -> bool: return Color.html_is_valid(c)) and Maps.livery("works_words", []) == ["TOWN OF {CITY}", "STREETS"] and Maps.livery("works_seal", "mill") == "mesa", "and paint, words and a seal for its own trucks: %s" % [works])
+	ok(DutyCab.paint().begins_with("#2f6f73") and DutyCab.words() == ["TOWN OF %s" % Maps.city().to_upper(), "STREETS"] and DutyCab._c.is_empty(), "which its sweepers wear too: %s, %s" % [DutyCab.paint(), DutyCab.words()])
 	_on(Maps.FIRST)
-	ok(Vehicles.repaint() and Vehicles.mat("engine_paint").albedo_color == red and Maps.livery("bus", BusRig.COLORS) == BusRig.COLORS and Maps.livery("works", []).is_empty(), "and back again")
+	ok(Vehicles.repaint() and Vehicles.mat("engine_paint").albedo_color == red and Maps.livery("bus", BusRig.COLORS) == BusRig.COLORS and Maps.livery("works", []).is_empty() and DutyCab.words()[1] == "PUBLIC WORKS" and DutyCab.paint().begins_with("#e2580a"), "and back again")
 
 
 # ---------------------------------------------------------------- saves
@@ -263,7 +264,7 @@ func _colors() -> void:
 const TRAVELS := ["map", "maps", "money", "done", "stars", "stock", "bag", "hands", "shop"]
 const TRAVELS_SHOP := ["now", "standing", "orders", "on_call", "today", "week", "last", "record", "night", "turned_in", "shelf",
 	"towed", "released", "helped", "zones", "flagged", "holes", "painted", "signs", "trips", "carried", "directed", "scenes", "shift", "shift_day",
-	"miles", "salted", "hopper", "tank", "load", "air", "driving", "trucks", "carts", "tons", "rounds", "written", "fair"]
+	"miles", "salted", "hopper", "tank", "load", "air", "driving", "trucks", "carts", "tons", "rounds", "yards", "vacuum", "compact", "written", "fair"]
 const PLANS := ["map", "maps"]
 
 
@@ -414,7 +415,7 @@ func _there_and_back() -> void:
 	GameState.trade = "signal"
 	if not await _open_city(Maps.FIRST):
 		return
-	ok(game.crews.has("snow") and game.windows._trades().size() == 19, "the first map has all the trades: %d" % game.windows._trades().size())
+	ok(game.crews.has("snow") and game.windows._trades().size() == 20, "the first map has all the trades: %d" % game.windows._trades().size())
 	ok(_words_on(game.road.truck).any(func(t: String) -> bool: return t == "CITY OF MERRIMACK") if game.road.truck else true, "and its name on the trucks")
 	_chooser()
 	await _front_page()

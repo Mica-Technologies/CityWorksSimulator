@@ -4,7 +4,7 @@ extends RefCounted
 
 const DEEP := 2.5                    # metres outside its line that it goes into a right turn
 const IN := 1.0                      # and inside it that it comes out of a left turn, less and less over the next metres
-const STRAIGHT := 30.0
+const STRAIGHT := 26.0
 
 var bus: CityBus
 var line := PackedVector3Array()
@@ -84,7 +84,8 @@ func steer() -> Array:
 	if bend_ < -0.08:
 		more = 1.0
 	# Out of a left turn its nose points off to the right for a while yet, where cars are parked.
-	if bend_ > 0.15:
+	# To another lane is no turn: the tail would go over the curb.
+	if (place(maxf(0.0, at - 12.0))[1] as Vector3).signed_angle_to(here[1], Vector3.UP) > 0.8:
 		_left_at = at
 	var in_ := IN * clampf(1.0 - (at - _left_at) / STRAIGHT, 0.0, 1.0) if free and bend_ <= 0.15 and bend_ > -0.08 else 0.0
 	var aside := DEEP * deep + in_

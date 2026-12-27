@@ -8,7 +8,7 @@ extends RefCounted
 ##   --quick=1               by day only, and only the view ahead
 ##   --eye=0                 the camera does not adjust to the dark: how bright the street is by its own lamps
 
-const ALL := ["bucket", "crew", "line", "van", "police", "parking", "ambulance", "engine", "road", "zone", "plow", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
+const ALL := ["bucket", "crew", "line", "van", "police", "parking", "ambulance", "engine", "road", "zone", "plow", "sweeper", "vacuum", "compact", "flatbed", "wrecker", "rearhog", "sidekick", "overlord", "packmule", "forty", "thirty"]
 ## Name, turn of the head, and how far up or down. The driver sits on the left, or on the right in a side loader.
 const LOOKS := [["ahead", 0.0, -0.06], ["left", 1.15, -0.12], ["right", -1.15, -0.12], ["dash", 0.0, -0.48]]
 const CLOSE := 0.14                  # metres round the eyes that stay empty
@@ -33,6 +33,9 @@ static func make(name_: String) -> Truck:
 		"road": return RoadTruck.make()
 		"zone": return ZoneTruck.new()
 		"plow": return PlowTruck.make()
+		"sweeper": return SweeperTruck.make()
+		"vacuum": return VacTruck.make()
+		"compact": return CompactTruck.make()
 		"flatbed", "wrecker": return TowTruck.make(name_)
 		"rearhog", "sidekick", "overlord", "packmule": return TrashTruck.make(name_)
 		"forty", "thirty": return CityBus.make(name_)

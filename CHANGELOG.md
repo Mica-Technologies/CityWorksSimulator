@@ -18,6 +18,13 @@ What has landed since the second pre-release.
 - Parking has its signs now: time limits, meters and pay stations, street cleaning, loading zones, accessible spaces and bus
   stops, with yellow curbs at hydrants and corners
 - **Recovery operator:** a new call, a car that's parked in the way of the street sweeper
+- **Sweeping and storm work:** a new trade. Sweep posted streets, leaves, bike lanes, alleys and plazas, open blocked drains
+  with the vacuum truck, and close a street that floods
+- When the sweeper runs out of water, a water crew can open a hydrant for it. If somebody plays the water trade, that's them.
+  Or you fill up at the yard
+- Nobody sweeps in the rain or in snow. On those days you open drains, wash out the sweeper, put new brooms on and look it over.
+  A drizzle doesn't stop you, and you don't need water in it
+- It can snow for sweepers and plows on any day now, not only during a plow job
 - **Recovery operator:** the driver at the roadside gets the bill from you, and tips you if you were quick
 - **Traffic signals:** two more kinds of call. One street stays dark when the signal goes to flash, and a walk signal is dark
 - **Traffic signals:** ADV WALK in the controller gives people on foot a head start on the cars, and EXTEND on the detector
@@ -149,6 +156,8 @@ What has landed since the second pre-release.
 - A long truck or a bus that goes around your tow truck stays over until its tail is past. It could cut back in too early and
   clip you, or get stuck beside you
 - A wrecked car no longer shoots down the street when traffic passes close to it
+- When your tow truck stands right behind a corner, drivers take turns there too. They came out of the corner on the wrong
+  side of the road, drove into those coming the other way, and could block the street for good
 - Where the power is out and the signals are dark, traffic keeps moving. Drivers could wait for each other for good, or
   stop in the middle of the junction when the street ahead was full
 - When something blocks each side of a street, drivers from both ends take fair turns to get by. One side could be left waiting

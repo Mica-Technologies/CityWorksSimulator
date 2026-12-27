@@ -24,7 +24,7 @@ static func repaint() -> bool:
 	if now == _worn:
 		return false
 	_worn = now
-	for d: Dictionary in [_meshes, _mats, _surfaces, _plain, _whole]:
+	for d: Dictionary in [_meshes, _mats, _surfaces, _plain, _whole, DutyCab._c, SweepBody._c, CompactBody._c, VacBody._c, SweepModels._c]:
 		d.clear()
 	return true
 
