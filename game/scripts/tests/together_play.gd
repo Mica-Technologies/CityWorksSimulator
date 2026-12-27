@@ -111,6 +111,7 @@ func _look_on() -> void:
 			var m: Mate = Party.mates.values()[0]
 			var see := func() -> bool: return (m._strobes != null and m._strobes.visible and m._strobes.mesh != null) == on
 			t.ok(await until(see, 15.0), "the lamps of the other's truck are %s here too: %s" % ["on" if on else "off", m._kind])
+			print("  together: the lamps of the other's %s are %s here" % [m._kind, "on" if m._strobes and m._strobes.visible else "off"])
 			Party.say("lamps seen")
 		elif "list this" in heard:
 			heard.erase("list this")
