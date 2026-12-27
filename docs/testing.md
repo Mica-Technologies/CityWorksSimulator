@@ -155,6 +155,8 @@ No test touches a saved career. Most played runs take `--only=<kind>` for one ki
 | Every spoken line has its recording | `node tools/voice/build.mjs --check`: the dispatcher's phrases, the places of the map and the stops the bus calls out, and every phrase the code asks for by name |
 | What a map may say | `node tools/world/settings_test.mjs`: too few sites or stations, units with no building, a livery nobody wears: the build refuses each and says why |
 | The MUTCD checks themselves | `node tools/world/mutcd_test.mjs`: a good intersection and good streets pass, and each rule broken on purpose is found at its own level |
+| Parking signs and stalls | `godot --headless --path game res://scenes/parking_test.tscn -- --test`: what `parking.json` says of each curb hangs together, and every sign it lists hangs in its square, on a post, 7 ft up, facing the street and reading the right way round. A few seconds. `--auto=parking_look` saves pictures of one place of each kind and of a block with cars along both curbs, and says what that block costs to draw. |
+| Parked cars and tickets | `godot --headless --path game res://scenes/curb_test.tscn -- --test`: each rule by itself, right and wrong by a little, and many blocks of the map as each kind of job fills them. `--auto=tickets` and `tickets_b` play every job by its walk-through, `tickets_wrong` tickets everybody, nobody, without a picture and in the rain. `--auto=warden` follows the officer that the city sends when no player is one |
 
 ## Adding a trade
 
@@ -192,6 +194,7 @@ each time.
 | Menus and the game itself | `menus`, `title`, `devices`, `needs`, `fuel`, `saving`, `resume`, `ride`, `perf` |
 | Signals | `ls`, `input_`, `rack`, `led`, `pole`, `reach`, `board`, `drive`, `night`, `walk_0` to `walk_5`, `walk_bike`, `lesson`, `heads`, `detect`, `shop`, `shift`, `storm`, `study`, `fire`, `rail_0` to `rail_3`, and with `--map=southwest_test` `west_0` to `west_2` and `west_look` |
 | Traffic and people | `flow_a` to `flow_c`, `cars_a` to `cars_d`, `crash_a`, `crash_a2`, `crash_a3`, `crash_r`, `crash_p`, `crash_auto`, `pole_a` to `pole_c`, `parking`, `walkers`, `bikes`, `bikes_cost`, `cabs`, `fleet`, `bases` |
+| Parking enforcement | `tickets`, `tickets_b`, `tickets_wrong`, `parking_look`, `warden` |
 | Paving, roads and work zones | `paving` to `paving_c`, `road`, `road_sign`, `road_paint`, `road_cut`, `road_more`, `road_day`, `zone`, `zone_b` |
 | Utilities | `power` to `power_e`, `power_look`, `water` to `water_d`, `radio_a` to `radio_e`, `radio_look`, `cell` to `cell_e`, `cell_look` |
 | Public works | `trash`, `trash_arm`, `trash_front`, `trash_bulky`, `trash_fire`, `trash_fix`, `trash_day`, `trash_crush`, `plow`, `plow_b`, `plow_storm`, `plow_day`, `tow` to `tow_c`, `tow_ai` |
