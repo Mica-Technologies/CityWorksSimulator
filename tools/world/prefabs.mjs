@@ -8,7 +8,7 @@ const OWN = null;
 const WHITE = [0.84, 0.84, 0.81], ROOF = [0.115, 0.115, 0.125], GLASS = [0.055, 0.07, 0.085], CONC = [0.5, 0.49, 0.47];
 const WOOD = [0.235, 0.185, 0.14], GALV = [0.56, 0.58, 0.59], BLACK = [0.022, 0.022, 0.024];
 
-class P extends Kit {
+export class P extends Kit {
 	/** For a model that is only seen from far off: windows, doors and railings are then flat or left out. */
 	simple = false;
 	b(x0, y0, z0, x1, y1, z1, c, rough = 0.8, skip = 'u') { this.box([x0, y0, z0], [x1, y1, z1], c || [1, 1, 1], c ? rough : 2 + rough, skip); }
@@ -146,7 +146,7 @@ function triple(kit, k) {
 
 const LEAF = { maple: [0.13, 0.235, 0.055], oak: [0.115, 0.195, 0.05], birch: [0.2, 0.29, 0.085], bush: [0.075, 0.15, 0.045] };
 /** A broadleaf tree: a forked trunk under a cloud of leaf cards whose light falls as on a ball. */
-function tree(kit, kind, seed) {
+export function tree(kit, kind, seed) {
 	const r = rng(seed), bark = kind === 'birch' ? [0.62, 0.6, 0.56] : [0.16, 0.125, 0.095];
 	const H = { maple: 10.5, oak: 13, birch: 9.5 }[kind], R = { maple: 3.6, oak: 5, birch: 2.5 }[kind], t = { maple: 0.2, oak: 0.3, birch: 0.12 }[kind];
 	const fork = H * 0.3;
@@ -157,7 +157,7 @@ function tree(kit, kind, seed) {
 	}
 	leaves(kit, r, [0, H * 0.66, 0], [R, H * 0.37, R], kind === 'oak' ? 62 : 48, R * 0.52, LEAF[kind]);
 }
-function leaves(kit, r, c, e, n, size, col) {
+export function leaves(kit, r, c, e, n, size, col) {
 	const s = kit.get('leaf');
 	for (let i = 0; i < n; i++) {
 		// Even points on a ball, pulled in at random so the crown has depth and gaps.
@@ -272,14 +272,32 @@ function purpleStrip(k) {
 	// Plants that need little.
 	for (const [x, z, r] of [[-1.7, 0.7, 0.24], [-1.1, 0.62, 0.17], [-0.55, 0.78, 0.2], [0.3, 0.7, 0.26], [0.9, 0.8, 0.18]]) k.tube([[x, 0, z], [x, r * 0.5, z], [x, r * 1.2, z], [x, r * 1.6, z]], [r * 0.5, r, r * 0.8, r * 0.1], [0.2, 0.25, 0.15], 1, 9);
 }
-const G = {
+/** What belongs to New England: the houses, the trees and the bush beside the door. */
+export const NEWENGLAND = {
 	house_cape_a: (k) => cape(k, 0), house_cape_b: (k) => cape(k, 1),
 	house_colonial_a: (k) => colonial(k, 0), house_colonial_b: (k) => colonial(k, 1), house_colonial_c: (k) => colonial(k, 2),
 	house_ranch_a: (k) => ranch(k, 0), house_ranch_b: (k) => ranch(k, 1),
 	house_triple_a: (k) => triple(k, 0), house_triple_b: (k) => triple(k, 2),
 	tree_maple_a: (k) => tree(k, 'maple', 3), tree_maple_b: (k) => tree(k, 'maple', 8), tree_oak: (k) => tree(k, 'oak', 5), tree_birch: (k) => tree(k, 'birch', 9), tree_pine: (k) => pine(k, 4),
 	bush: (k) => leaves(k, rng(12), [0, 0.55, 0], [0.75, 0.62, 0.75], 14, 0.55, LEAF.bush),
-	...LINE,
+};
+/** The houses once more for squares farther off: `name~far` is drawn there in place of `name` (world.gd). */
+Object.assign(NEWENGLAND, Object.fromEntries(Object.entries(NEWENGLAND).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [`${k}~far`, (kit) => { kit.simple = true; make(kit); }])));
+/** Draws what it is asked to for somebody far off: four sides to a pole, no bolts, no wires as thin as a finger. */
+class Rough extends Kit {
+	box(lo, hi, ...how) { if (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 0.25) super.box(lo, hi, ...how); }
+	tube(pts, radii, c, rough, sides, cap, mat) {
+		const r = pts.map((_, i) => Array.isArray(radii) ? radii[i] : radii), most = Math.max(...r), end = pts.length - 1;
+		if (most < 0.02) return;
+		// Rings in one line become a plain post as wide as they are on average; a bend keeps every third.
+		const line = pts.every((p) => Math.hypot(p[0] - pts[0][0], p[2] - pts[0][2]) < 0.01), keep = line && end > 2 ? [0, end] : pts.map((_, i) => i).filter((i) => i === end || end < 4 || i % 3 === 0), mean = r.reduce((a, b) => a + b) / r.length;
+		super.tube(keep.map((i) => pts[i]), keep.map((i) => line && end > 2 ? mean : r[i]), c, rough, most > 0.2 ? 6 : 4, most > 0.1, mat);
+	}
+}
+const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, (kit) => { const t = new Rough(); from[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
+/** What stands in any region, unless a style has its own by the same name. */
+const COMMON = {
+	...LINE, ...rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']),
 	hydrant: (k) => {
 		const c = [0.62, 0.05, 0.035];
 		k.tube([[0, 0, 0], [0, 0.07, 0], [0, 0.09, 0], [0, 0.55, 0], [0, 0.57, 0], [0, 0.61, 0], [0, 0.72, 0], [0, 0.76, 0]], [0.16, 0.16, 0.1, 0.1, 0.145, 0.145, 0.09, 0.03], c, 0.5, 10);
@@ -331,21 +349,6 @@ const G = {
 		k.b(-1.76, 0.25, 0.59, 1.76, 2.3, 0.61, [0.2, 0.25, 0.27], 0.08, '');
 	},
 };
-/** The houses once more for squares farther off: `name~far` is drawn there in place of `name` (world.gd). */
-Object.assign(G, Object.fromEntries(Object.entries(G).filter(([k]) => k.startsWith('house_')).map(([k, make]) => [`${k}~far`, (kit) => { kit.simple = true; make(kit); }])));
-/** Draws what it is asked to for somebody far off: four sides to a pole, no bolts, no wires as thin as a finger. */
-class Rough extends Kit {
-	box(lo, hi, ...how) { if (Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) > 0.25) super.box(lo, hi, ...how); }
-	tube(pts, radii, c, rough, sides, cap, mat) {
-		const r = pts.map((_, i) => Array.isArray(radii) ? radii[i] : radii), most = Math.max(...r), end = pts.length - 1;
-		if (most < 0.02) return;
-		// Rings in one line become a plain post as wide as they are on average; a bend keeps every third.
-		const line = pts.every((p) => Math.hypot(p[0] - pts[0][0], p[2] - pts[0][2]) < 0.01), keep = line && end > 2 ? [0, end] : pts.map((_, i) => i).filter((i) => i === end || end < 4 || i % 3 === 0), mean = r.reduce((a, b) => a + b) / r.length;
-		super.tube(keep.map((i) => pts[i]), keep.map((i) => line && end > 2 ? mean : r[i]), c, rough, most > 0.2 ? 6 : 4, most > 0.1, mat);
-	}
-}
-const rough = (from, names) => Object.fromEntries(names.map((k) => [`${k}~far`, (kit) => { const t = new Rough(); from[k](t); for (const m in t.s) Object.assign(kit.get(m), t.s[m]); }]));
-Object.assign(G, rough(LINE, ['pole_utility', 'pole_single', 'line_tx', 'line_tx_big', 'line_arm']));
 
 /** What only some maps have, by their settings. A wet-barrel hydrant goes by the name of the other kind: a map has one or the other. */
 const only = (MAP) => ({
@@ -356,9 +359,10 @@ const only = (MAP) => ({
 	...(MAP?.water?.reclaimed?.length ? { valve_box_purple: purpleBox, purple_strip: purpleStrip } : {}),
 });
 
-export function prefabs(MAP) {
+/** All that a map of a style may put up. `own` is the style's (styles.mjs); its settings may ask for more. */
+export function prefabs(own, MAP) {
 	const out = {};
-	for (const [name, f] of Object.entries({ ...G, ...only(MAP) })) { const k = new P(); f(k); out[name] = k.s; }
+	for (const [name, f] of Object.entries({ ...own, ...COMMON, ...own, ...only(MAP) })) { const k = new P(); f(k); out[name] = k.s; }
 	return out;
 }
 /** Footprints of the houses, for placing them: half width and half depth in metres, and centre shift. */

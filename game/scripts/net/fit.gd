@@ -536,7 +536,7 @@ static func state(st: Array) -> bool:
 	if not st[0] is String:
 		return false
 	match st[0]:
-		"mesh": return st.size() == 7 and _name(st[1]) and _name(st[2]) and _over(st[3]) and _paint(st[4]) and whole(st[5], 0, 3) and num(st[6], 0.0, 1e5)
+		"mesh": return st.size() == 8 and _name(st[1]) and _name(st[2]) and _over(st[3]) and _paint(st[4]) and whole(st[5], 0, 3) and num(st[6], 0.0, 1e5) and num(st[7], 0.0, 1e5)
 		"many":
 			if not (st.size() == 10 and _name(st[1]) and _name(st[2]) and whole(st[3], 0, 1) and st[4] is bool and st[5] is bool and whole(st[6], 0, 5000) and whole(st[7], -1, st[6]) and st[8] is PackedFloat32Array and whole(st[9], 0, 3)):
 				return false

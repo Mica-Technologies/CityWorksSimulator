@@ -8,6 +8,7 @@ signal wanted(what: String)          # somebody reaches for a tool, or puts one 
 const P := RoadModels.P
 const MODES := ["off", "caution", "left", "right"]
 const HOT_AT := 150.0
+const AWAY := 65.0                   # from here on it is one plain shape, and the lamps that burn
 ## What hangs where: [place, turn, size to point at, name].
 const RACK := {
 	"striper": [Vector3(-0.16, 1.09, -0.50), -PI / 2.0, Vector3(1.1, 0.9, 0.78), "Line striper"],
@@ -53,7 +54,9 @@ var spin := 0.0
 var number := 412
 var _show := {}
 var _lamps := {}
-var _bulbs := []
+var _bulbs := []                     # of the arrow board: [group of lamps, the signs they burn in, whether at a corner]
+var _burns := {}                     # group of lamps -> its meshes
+var _lit := {}                       # and how bright it is
 var _wheels: Array[Node3D] = []
 var _rim := Node3D.new()
 var _dash: Label3D
@@ -156,6 +159,7 @@ func _ready() -> void:
 	_steam = TrashFx.stream(self, Vector3(0, 1.35, 3.30), "steam", Vector3(0.3, 0.05, 0.1))
 	_steam.amount_ratio = 0.25
 	_steam.emitting = false
+	_far()
 
 
 ## The paint, the glass and the room of its cab.
@@ -195,16 +199,80 @@ func _lamp(group: String, at: Vector3, out: Vector3, r: float) -> void:
 	add_child(mi)
 
 
+static func _beacon_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.62, 0.24, 0.02)
+	m.roughness = 0.1
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.45, 0.03)
+	m.emission_energy_multiplier = 0.0
+	return m
+
+
+func _burning(group: String, m: Mesh, mat: Material, at: Vector3) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.material_override = mat
+	mi.position = at
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	if not _burns.has(group):
+		_burns[group] = []
+	_burns[group].append(mi)
+
+
+## Sets how bright a group of lamps is. Those that burn are seen from far away too, the others are not drawn there.
+func _glow(group: String, v: float) -> void:
+	if _lit.get(group, -1.0) == v:
+		return
+	_lit[group] = v
+	(_lamps[group] as StandardMaterial3D).emission_energy_multiplier = v
+	for mi: MeshInstance3D in _burns[group]:
+		mi.visibility_range_end = 0.0 if v > 0.0 else AWAY + 3.0
+
+
+## All that hangs on `on` is for near by. The parts have their middles in different places, so they stay a little
+## longer than the plain shape needs.
+func _near(on: Node) -> void:
+	for c in on.get_children():
+		if c is GeometryInstance3D and not c is GPUParticles3D and (c.visibility_range_end <= 0.0 or c.visibility_range_end > AWAY + 3.0):
+			c.visibility_range_end = AWAY + 3.0
+		_near(c)
+
+
+## The truck in one piece, for whoever is far from it.
+func _far() -> void:
+	_near(self)
+	var mi := _mesh(self, RoadModels.far(kind), 0.4)
+	mi.visibility_range_begin = AWAY
+
+
+## Several of the same thing, drawn at once.
+func _many(parent: Node3D, m: Mesh, at: Array[Transform3D], dirt: float) -> void:
+	if at.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = m
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, at[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.set_instance_shader_parameter("dirt", dirt)
+	mi.visibility_range_end = AWAY + 3.0
+	parent.add_child(mi)
+
+
 func _lights() -> void:
-	RoadModels.light_up(self, _lamps)
+	var on := RoadModels.light_up(self, _lamps)
+	for g: String in on:
+		_burns[g] = [on[g]]
+	for g: String in RoadModels.body_lamps():
+		if not _lamps.has(g):
+			_lamps[g] = _beacon_mat() if g == "beacon" else RoadModels.lamp_mat(g)
+		_burning(g, RoadModels.body_lamps()[g], _lamps[g], Vector3.ZERO)
 	for e: float in [-1.0, 1.0]:
-		var side := "left" if e < 0.0 else "right"
-		_lamp("brake", Vector3(e * 1.02, 0.72, 3.10), Vector3.BACK, 0.055)
-		_lamp(side, Vector3(e * 0.88, 0.72, 3.10), Vector3.BACK, 0.055)
-		_lamp("back", Vector3(e * 0.74, 0.72, 3.10), Vector3.BACK, 0.055)
-		_lamp("tail", Vector3(e * 0.60, 0.72, 3.10), Vector3.BACK, 0.055)
-		_lamp("amber", Vector3(e * 1.165, 1.02, -0.8), Vector3.RIGHT * e, 0.03)
-		_lamp("tail", Vector3(e * 1.165, 1.02, 2.8), Vector3.RIGHT * e, 0.03)
 		var l := SpotLight3D.new()
 		l.position = Vector3(e * 0.86, 0.92, -4.36)
 		l.rotation_degrees.x = -4.0
@@ -215,20 +283,6 @@ func _lights() -> void:
 		l.visible = false
 		add_child(l)
 		_heads.append(l)
-	# Two beacons on the headboard.
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.62, 0.24, 0.02)
-	m.roughness = 0.1
-	m.emission_enabled = true
-	m.emission = Color(1.0, 0.45, 0.03)
-	_lamps.beacon = m
-	for e: float in [-1.0, 1.0]:
-		var s := Solid.new()
-		s.turned(Vector3.ZERO, Vector3.UP, [Vector2(0.075, 0.0), Vector2(0.075, 0.02), Vector2(0.068, 0.025), Vector2(0.066, 0.12), Vector2(0.045, 0.145), Vector2(0.0, 0.15)], "white", 22)
-		var mi := MeshInstance3D.new()
-		mi.mesh = s.mesh(m)
-		mi.position = Vector3(e * 0.95, 2.42, -0.99)
-		add_child(mi)
 	_beacon.position = Vector3(0, 2.75, -0.99)
 	_beacon.omni_range = 16.0
 	_beacon.light_color = Color(1.0, 0.55, 0.08)
@@ -237,21 +291,17 @@ func _lights() -> void:
 	# The arrow board.
 	var b := _mesh(self, RoadModels.board(), 0.3)
 	b.position = Vector3(0, 2.32, 3.0)
-	for q: Array in RoadModels.lamps():
+	for q: Array in RoadModels.bulbs():
+		var g := "bulb%d" % _bulbs.size()
 		var bulb := StandardMaterial3D.new()
 		bulb.albedo_color = Color(0.20, 0.12, 0.03)
 		bulb.roughness = 0.25
 		bulb.emission_enabled = true
 		bulb.emission = Color(1.0, 0.60, 0.10)
 		bulb.emission_energy_multiplier = 0.0
-		var s := Solid.new()
-		s.turned(Vector3.ZERO, Vector3.BACK, [Vector2(0.062, 0.0), Vector2(0.058, 0.018), Vector2(0.035, 0.030), Vector2(0.0, 0.034)], "white", 18)
-		var mi := MeshInstance3D.new()
-		mi.mesh = s.mesh(bulb)
-		mi.position = Vector3(q[0].x, 2.32 + float(q[0].y), 3.0)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-		_bulbs.append([bulb, q[1], absf(q[0].y - 0.53) > 0.3])
+		_lamps[g] = bulb
+		_burning(g, q[0], bulb, Vector3(0, 2.32, 3.0))
+		_bulbs.append([g, q[1], q[2]])
 	var pl := TrashModels.places(P)
 	_cab_light.position = Vector3(0, 2.55, float(pl.front) + 0.9)
 	_cab_light.omni_range = 2.4
@@ -309,20 +359,17 @@ func _fill(k: String) -> void:
 		c.free()
 	match k:
 		"cone":
+			var at: Array[Transform3D] = []
 			for i in mini(9, ceili(int(stock.cone) / 2.0)):
-				var c := WorkZone.cone()
-				c.position = Vector3(0, i * 0.055, 0)
-				n.add_child(c)
+				at.append(Transform3D(Basis.IDENTITY, Vector3(0, i * 0.055, 0)))
+			_many(n, WorkZone.cone_mesh(), at, 0.4)
 		"ahead", "right", "onelane", "flagger", "merge":
-			for i in int(stock[k]):
-				var s := Solid.new()
-				s.tube([Vector3(-0.09 + i * 0.17, -0.42, 0), Vector3(-0.09 + i * 0.17, 0.42, 0)], 0.055, "#ef6a0c:0.5", 12)
-				s.rod(Vector3(-0.09 + i * 0.17, -0.46, 0.03), Vector3(-0.09 + i * 0.17, 0.46, 0.03), 0.012, "steel", 6)
-				s.node(n, 0.3)
+			_rolls(n, "roll", int(stock[k]))
 		"post":
+			var at: Array[Transform3D] = []
 			for i in 5:
-				var mi := _mesh(n, RoadModels.tool("post"), 0.3)
-				mi.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(-0.14 + i * 0.07, 0.02, 0))
+				at.append(Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(-0.14 + i * 0.07, 0.02, 0)))
+			_many(n, RoadModels.tool("post"), at, 0.3)
 		"face":
 			for i in 2:
 				var f := RoadSign.face()
@@ -331,10 +378,21 @@ func _fill(k: String) -> void:
 		"wire":
 			_mesh(n, RoadModels.tool("wire"), 0.3)
 		"template":
+			var at: Array[Transform3D] = []
 			for i in 3:
-				_mesh(n, RoadModels.tool("template"), 0.3).transform = Transform3D(Basis(Vector3.UP, PI / 2.0).scaled(Vector3(0.95, 1, 0.8)), Vector3(0, -0.04 + i * 0.03, 0))
+				at.append(Transform3D(Basis(Vector3.UP, PI / 2.0).scaled(Vector3(0.95, 1, 0.8)), Vector3(0, -0.04 + i * 0.03, 0)))
+			_many(n, RoadModels.tool("template"), at, 0.3)
 		_:
 			_mesh(n, RoadModels.tool(k), 0.35)
+	_near(n)
+
+
+## Signs that are rolled up, side by side.
+func _rolls(n: Node3D, what: String, count: int) -> void:
+	var at: Array[Transform3D] = []
+	for i in count:
+		at.append(Transform3D(Basis.IDENTITY, Vector3(-0.09 + i * 0.17, 0, 0)))
+	_many(n, ZoneModels.mesh(what), at, 0.3)
 
 
 func _name(k: String) -> String:
@@ -521,19 +579,18 @@ func _process(delta: float) -> void:
 		l.visible = dark and driver != null
 	_blink = fmod(_blink + delta, 1.2)
 	var on := fmod(_blink, 0.6) < 0.3
-	var set_ := func(g: String, v: float) -> void: (_lamps[g] as StandardMaterial3D).emission_energy_multiplier = v
 	var live := driver != null or mode != "off"
-	set_.call("head", 5.0 if dark and driver else 0.0)
-	set_.call("tail", 1.6 if dark and live else 0.0)
-	set_.call("amber", 1.8 if dark and live else 0.0)
-	set_.call("brake", 5.0 if driver and _braking else 0.0)
-	set_.call("back", 4.0 if _backing else 0.0)
-	set_.call("left", 4.5 if on and (_turning == 1 or mode != "off") else 0.0)
-	set_.call("right", 4.5 if on and (_turning == 2 or mode != "off") else 0.0)
+	_glow("head", 5.0 if dark and driver else 0.0)
+	_glow("tail", 1.6 if dark and live else 0.0)
+	_glow("amber", 1.8 if dark and live else 0.0)
+	_glow("brake", 5.0 if driver and _braking else 0.0)
+	_glow("back", 4.0 if _backing else 0.0)
+	_glow("left", 4.5 if on and (_turning == 1 or mode != "off") else 0.0)
+	_glow("right", 4.5 if on and (_turning == 2 or mode != "off") else 0.0)
 	var flash := mode != "off" and fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.18
 	_beacon.visible = mode != "off"
 	_beacon.light_energy = 7.0 if flash else 0.0
-	set_.call("beacon", 8.0 if flash else 0.0)
+	_glow("beacon", 8.0 if flash else 0.0)
 	# Caution is the bar's two ends and the four corners; an arrow is a bar with a head.
 	for i in _bulbs.size():
 		var u: Array = _bulbs[i][1]
@@ -542,7 +599,7 @@ func _process(delta: float) -> void:
 			"left": lit = "left" in u
 			"right": lit = "right" in u
 			"caution": lit = _bulbs[i][2]
-		(_bulbs[i][0] as StandardMaterial3D).emission_energy_multiplier = (7.0 if dark else 11.0) if lit and _blink < 0.6 else 0.0
+		_glow(_bulbs[i][0], (7.0 if dark else 11.0) if lit and _blink < 0.6 else 0.0)
 	if live and not _engine.playing:
 		_engine.play()
 	elif not live and _engine.playing:
