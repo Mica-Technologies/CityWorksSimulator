@@ -217,6 +217,27 @@ itself, so that 3.2 to 3.6 GB on Low fits, with nothing else large open, is an e
 Coming back to a building that was taken down is no worse than going there the first time (`--only=back`): for the hotel at Low
 three frames over 33 ms the first time and one the second, the longest 49 and 52 ms.
 
+## Starting and arriving
+
+From the start of the program to the title it takes 11 to 15 seconds without a window on a computer with a load of about
+100, and 8 to 9 with a load of 10. The largest parts at the high load:
+
+- 5 to 7 seconds pass before the first line of ours runs. The engine reads every script in that time.
+- 2 seconds for the map, its streets, its traffic and its trains.
+- 2 seconds to add the game, nearly all of it for the radio and cell sites, which are built in full.
+- 2 seconds until the city stands ready around the player. This was 4 to 4.7 seconds. The signals now run forward side by
+  side and are drawn side by side, and all the squares go in at once while somebody stands waiting for them. A jump
+  across the map gains from it in the same way.
+
+The squares themselves are read in a few hundredths of a second, so there is nothing to gain by asking for them earlier.
+A large building goes up in pieces of 3.5 milliseconds, and each piece has to be small for that to help. The longest frame
+while the hospital goes up was 127 to 178 milliseconds and is now 54 to 94, without a window at a load of about 100. What
+hides in a long piece is mostly a search through all the walls or lamps of the building for each thing in it: look only
+at what is near. What is left is furniture and devices that are drawn for the first time, up to 90 milliseconds each at
+that load.
+
+Automated runs build a whole building in one frame; add `--patient` to measure what a player gets.
+
 ## Measuring
 
 ```
@@ -283,5 +304,7 @@ difference only when it is larger than the one between two runs of the same code
 - Lamps fade with distance and only the nearest few cast shadows.
 - Big things are built on a thread or a piece in each frame. Never ask a mesh for its arrays while playing, least of all
   from a thread: it waits for the renderer. Keep the arrays instead.
+- A thing that sleeps while nobody is near must still show what another player does to it. Put a new line of a signal
+  cabinet with the lamps, which are looked at four times a second; `smooth` checks this from across the street.
 - Free what you make. The benchmark counts nodes that belong to nobody.
 - Say what a feature costs when you propose it: run the benchmark before and after.

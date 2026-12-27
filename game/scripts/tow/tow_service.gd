@@ -12,6 +12,9 @@ const EACH := 25.0                   # and to load one car
 const EACH_ASKED := 15.0             # while somebody who sent for it stands and waits
 const ANSWER := 100.0                # how long a player with a tow truck has to take a call before this one goes
 const LOST := 400.0                  # and how long this one may take to set out, in somebody else's streets, before it is asked for again
+const AGAIN := 30.0                  # it cannot come now: how long until it is asked for once more
+const HELD_UP := 20                  # and how often, before the car is gone the way cars used to go
+const MOST := 12                     # cars it has on its list for other players at a time
 const TRIES := 12                    # to find room for the truck in the street, one every few seconds
 const PATIENCE := 480.0              # after that the wrecks go the way they used to
 
@@ -20,6 +23,7 @@ var _runs := {}                      # crash -> {t, truck, tries, work, cargo, d
 var _rng := RandomNumberGenerator.new()
 var calls := {}                      # number -> a car this player has sent for, see request_car
 var _nr := 0
+var said := Callable()               # a test that listens to what other players are told
 
 
 func setup(g: Game) -> void:
@@ -111,8 +115,22 @@ func news(nr: int, state: String) -> void:
 	var c: Dictionary = calls[nr]
 	match state:
 		"coming":
-			if c.state == "called":
+			if c.state != "hooked":
 				c.state = state
+				c.t = 0.0
+				c.again = 0.0
+		"wait":
+			# The city's truck cannot come now. It stays a call that nobody has taken, and is made again in a while.
+			if c.state == "hooked" or not c.get("ours", false):
+				return
+			c.state = "called"
+			c.t = 0.0
+			c.held = int(c.get("held", 0)) + 1
+			c.again = AGAIN
+			if c.held == 1:
+				GameState.toast.emit("The tow truck is held up. It will come for the %s as soon as it can." % {"suv": "SUV"}.get(c.kind, c.kind), "info")
+			elif c.held > HELD_UP:
+				news(nr, "done")
 		"no":
 			# They gave it back. What has already been hooked up is taken care of, and nothing of it is left here.
 			if c.state == "hooked":
@@ -131,6 +149,8 @@ func news(nr: int, state: String) -> void:
 func _say(from: int, nr: int, state: String) -> void:
 	if from == 0:
 		news(nr, state)
+	elif said.is_valid():
+		said.call(from, nr, state)
 	else:
 		Party._tell(from, "tow", ["say", nr, state])
 
@@ -151,14 +171,18 @@ func heard(from: int, d: Array) -> void:
 				_leave(r)
 		"truck":
 			if game.main.traffic.led:
-				_say(from, d[1], "done")          # nobody here runs those streets any more: do not keep them waiting
+				_say(from, d[1], "wait")          # somebody else runs those streets now, and they will know in a moment who
 				return
 			# One that was called off and has not left the list yet does not stand in the way of a new one.
 			var key := "%d car %d" % [from, d[1]]
 			if _runs.has(key) and _runs[key].done and _runs[key].truck == null:
 				_drop(_runs[key])
 				_runs.erase(key)
-			if not _runs.has(key) and _runs.size() < 12:
+			if _runs.has(key):
+				return
+			if _runs.values().filter(func(q: Dictionary) -> bool: return q.has("car") and not q.done).size() >= MOST:
+				_say(from, d[1], "wait")
+			else:
 				_run_for((d[2] as Dictionary).merged({"nr": d[1]}), from)
 		"say":
 			if calls.has(d[1]):
@@ -168,15 +192,22 @@ func heard(from: int, d: Array) -> void:
 ## A player who does not answer, or who has gone, does not keep anybody waiting.
 func _wait(delta: float) -> void:
 	for c: Dictionary in calls.values():
+		if c.get("again", 0.0) > 0.0:
+			c.again -= delta
+			if c.again <= 0.0:
+				_send_ours(c)
+			continue
 		if c.to == 0:
 			continue
 		var here: bool = Party.ready_() and Party.who.has(c.to)
 		c.t += delta
 		if not here:
 			news(c.nr, "no")
-		elif c.state == "called" and c.t > (LOST if c.get("ours", false) else ANSWER):
+		elif c.get("ours", false) and c.state in ["called", "coming"] and c.t > LOST or not c.get("ours", false) and c.state == "called" and c.t > ANSWER:
+			# A player who has taken it may be as long about it as they like. The city's truck has been lost on its way.
 			Party._tell(c.to, "tow", ["off", c.nr])
 			c.t = 0.0
+			c.state = "called"
 			_send_ours(c)
 
 
@@ -214,6 +245,7 @@ func _process(delta: float) -> void:
 		return
 	_wait(delta)
 	if game.main.traffic.led:
+		_hand_over()
 		return
 	for e in game.crashes.events:
 		if not e.kept and e.settled and (e.came > 0.0 or _runs.has(e.nr)) and not e.wrecks.is_empty():
@@ -224,6 +256,25 @@ func _process(delta: float) -> void:
 		if r.done and (r.truck == null or r.truck not in game.main.traffic.cars):
 			_drop(r)
 			_runs.erase(k)
+
+
+## Somebody else runs these streets from now on. The cars that were to be fetched here are fetched by the truck there.
+func _hand_over() -> void:
+	for k: Variant in _runs.keys():
+		var r: Dictionary = _runs[k]
+		if not r.has("car") or r.from == 0 and Party.led in [0, Party.me()]:
+			continue
+		var over: bool = r.done
+		_leave(r)
+		_drop(r)
+		_runs.erase(k)
+		if over:
+			continue
+		if r.from:
+			_say(r.from, r.car.nr, "wait")
+		elif calls.has(r.car.nr):
+			calls[r.car.nr].state = "called"
+			_send_ours(calls[r.car.nr])
 
 
 func _go(r: Dictionary, delta: float) -> void:

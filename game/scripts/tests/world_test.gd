@@ -196,6 +196,7 @@ func _squares() -> void:
 	check(had > 0 and seen.call() == 0, "the names go with the sign")
 	# Gone and come back to: nothing is left behind.
 	world.focus = at + Vector3(1600, 0, 0)
+	world.refresh()
 	await _settle()
 	world.focus = at
 	world.refresh()

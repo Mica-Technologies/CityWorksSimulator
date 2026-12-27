@@ -61,6 +61,7 @@ static func build(b: MapBuilder, s: Dictionary) -> void:
 			var into := 1.0 if first else -1.0
 			solid.call(u0 + 0.03, u1 - 0.03, top - rise, top - 0.05, edge, edge + into * 0.012, "steel_paint", false)
 			block.call("iron", Vector3(u0 + 0.05, top, edge + into * 0.006), Vector3(u1 - 0.05, top + 0.003, edge + into * 0.05), 0.0)
+		await b._breathe()
 		var last := run if first else 0.0
 		var dirn := 1.0 if first else -1.0
 		solid.call(u0 + 0.03, u1 - 0.03, ya + rise * (steps - 1), ya + (mid - y0) - 0.05, last, last + dirn * 0.012, "steel_paint", false)
@@ -103,6 +104,7 @@ static func build(b: MapBuilder, s: Dictionary) -> void:
 			var y: float = y_at.call(v)
 			var wu := u0 if first == low else u1
 			bar.call("stringer", Vector3(wall_u, y + RAIL - 0.02, v), Vector3(wu, y + RAIL - 0.07, v), 0.008)
+		await b._breathe()
 	# The half landing, and the rails that turn the corner on it.
 	solid.call(0.0, wide, mid - 0.16, mid, run, deep, "concrete", true)
 	block.call("stringer", Vector3(0.0, mid - 0.22, run), Vector3(wide, mid + 0.004, run + 0.02), 0.0)
@@ -127,6 +129,7 @@ static func build(b: MapBuilder, s: Dictionary) -> void:
 		var a: Vector3 = at.call(g0, y1, -0.06)
 		var c: Vector3 = at.call(g1, y1 + GUARD, 0.0)
 		_wall(b, a.min(c), a.max(c))
+	await b._breathe()
 	var mi := MeshInstance3D.new()
 	mi.mesh = k.mesh(b)
 	b.root.add_child(mi)
