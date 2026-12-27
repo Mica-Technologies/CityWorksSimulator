@@ -162,6 +162,7 @@ func job(k: String) -> void:
 		last = key
 		if same > (int(PoliceTrade.TOW_WAIT + PoliceTrade.TOW) + 10 if st.act[0] == "wait" else (90 if st.act[0] == "clock" else 12)):
 			t.ok(false, "%s: stuck at %s: %s (in hand %s, %s)" % [k, st.id, st.do, c.hands.held, c.checks()])
+			print("  the officer: directing %s, on post %s, looking at %s, %.1f m from the spot, at %s moving %s, window %s, frozen %s, in the car %s, on the ground %s" % [c.directing, c.in_post(), c.looking, p.global_position.distance_to(c.active.at), p.global_position, p.velocity, game.windows.open_ if game.windows.busy() else "none", p.frozen, p.truck != null, p.is_on_floor()])
 			if c.post is HandPost:
 				for m: Mate in Party.mates.values():
 					print("  a mate's truck: %s" % [c.post.ways.map(func(w: Dictionary) -> Array: return w.lanes.keys().map(func(id: int) -> Array: return [id, HandPost.along(game.main.traffic.lane(id), m.truck_at.origin), Vector2(m.truck_at.origin.x, m.truck_at.origin.z).distance_to(Vector2(Traffic.along(game.main.traffic.lane(id).pts, game.main.traffic.lane(id).cum, HandPost.along(game.main.traffic.lane(id), m.truck_at.origin))[0].x, Traffic.along(game.main.traffic.lane(id).pts, game.main.traffic.lane(id).cum, HandPost.along(game.main.traffic.lane(id), m.truck_at.origin))[0].z))]))])
@@ -169,11 +170,16 @@ func job(k: String) -> void:
 			await pic("po_stuck_%s" % k)
 			break
 		await obey(st)
+	if k == "gates":
+		print("  struck by a train at each crossing: %s, the officer is at %d" % [game.main.railway.crossings.map(func(x: Dictionary) -> int: return x.hits), c.active.x])
 	await wait(0.3)
 	t.ok(c.ready_to_close(), "%s: ready for the report: %s" % [k, c.checks()])
 	if not c.ready_to_close():
 		c.give_up()
 		return
+	if k == "crash":
+		t.ok(c.active.info.get("at_least", {}).size() > 0, "crash: the report has a speed from the skid marks")
+		await _page("Report", "crash_report")
 	var said: String = c.active.get("truth", "") if k == "crash" else ""
 	if k == "crash":
 		t.ok(said in c.choices(), "crash: the cause can be picked")
