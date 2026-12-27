@@ -264,6 +264,7 @@ const ISA = (() => {
 		...wheel.slice(1).map((p, i) => stroke(wheel[i], p, 0.06))];
 })();
 
+const STEP = 10;                        // metres along a street between two measures of its curb
 /** Paint and instances. */
 export function build(ctx, P) {
 	const { band, put, centre, width, onRoad, chunkAt, cars, paint, KERB } = ctx, R = rng(977), n = { signs: 0, stalls: 0, cars: 0 };
@@ -272,12 +273,18 @@ export function build(ctx, P) {
 		const span = (d0, d1, i, o, mat = 'paint_white', up) => { const u = Math.min(S(d0), S(d1)), v = Math.max(S(d0), S(d1)); band(e, u, v, side > 0 ? i : (s) => -o(s), side > 0 ? o : (s) => -i(s), mat, up); };
 		const curb = (d0, d1, mat) => { if (d1 - d0 > 0.3) span(d0, d1, (s) => K(s) + 0.02, (s) => K(s) + 0.14, mat, KERB + 0.013); };
 		const inner = (s) => centre(e, s) + e.sec.n * e.sec.w, deep = e.bike?.kind === 'protected' ? PARK : e.sec.os;
+		// How far the curb and the middle of each stall lie from the middle of the street, and how high the road is there, for
+		// whoever puts a car there later.
+		b.curb = [];
+		for (let u = 0; u < e.len + STEP; u += STEP) { const s = Math.min(u, e.len); b.curb.push([K(s), onRoad(e, s, side * (K(s) - 1))[1]]); }
 		for (const [p, q] of b.yellow) curb(p, q, 'paint_yellow');
 		const ticks = new Set();
 		for (const q of b.stalls) {
 			n.stalls++;
 			for (const d of [q.a, q.b]) { const key = d.toFixed(1); if (ticks.has(key)) continue; ticks.add(key); span(d - P.line / 2, d + P.line / 2, (s) => inner(s) + 0.3, (s) => inner(s) + deep - 0.1); }
 			const mid = S((q.a + q.b) / 2), o = side * (inner(mid) + deep / 2);
+			q.x = Math.abs(o);
+			q.y = onRoad(e, mid, o)[1];
 			if (q.kind === 'access') {
 				curb(q.a, q.b, 'paint_blue');
 				const at = (x, y) => onRoad(e, S((q.a + q.b) / 2 - (y - 0.5) * 1.4), o + side * (x - 0.5) * 1.4, 0.013), draw = (mat, l, up) => {
@@ -391,12 +398,14 @@ export function write(out, P, picture) {
 	const names = P.faces.map((f) => f.name), sorted = (b, p, q) => [b.S(p), b.S(q)].sort((u, v) => u - v).map(r2), at = (q) => [r2(q.p[0]), r2(q.y), r2(q.p[1])];
 	const index = new Map(P.posts.map((q, i) => [q, i]));
 	const data = {
-		regs: P.regs, faces: P.faces.map((f) => ({ name: f.name, code: f.code, kind: f.kind, arrow: f.arrow, says: f.lines.filter((l) => l[2] !== 'symbol').map((l) => l[0]) })),
+		step: STEP, regs: P.regs, faces: P.faces.map((f) => ({ name: f.name, code: f.code, kind: f.kind, arrow: f.arrow, says: f.lines.filter((l) => l[2] !== 'symbol').map((l) => l[0]) })),
 		posts: P.posts.map((q) => ({ e: q.e.id, dir: q.dir, s: r2(q.s), p: at(q), f: q.f.map(r3), hung: q.hung.map((k) => [names.indexOf(k.face.name), r2(k.up)]) })),
 		meters: P.meters.map(at), stations: P.stations.map(at),
 		blocks: P.blocks.map((b) => ({
 			e: b.e.id, dir: b.dir, zones: b.zones.map((z) => ({ s: sorted(b, z.a, z.b), regs: z.regs, posts: (z.posts || []).map((q) => index.get(q)) })),
-			stalls: b.stalls.map((q) => { const v = { s: sorted(b, q.a, q.b), z: b.zones.indexOf(q.z) }; if (q.meter !== undefined) v.m = q.meter; if (q.car) v.car = 1; return v; }),
+			stalls: b.stalls.map((q) => { const v = { s: sorted(b, q.a, q.b), z: b.zones.indexOf(q.z), x: r2(q.x), y: r2(q.y) }; if (q.meter !== undefined) v.m = q.meter; if (q.car) v.car = 1; return v; }),
+			curb: b.curb.map((q) => q.map(r2)), walks: [0, 1].filter((k) => b.e.ends[k].xw).map((k) => b.e.ends[k].xw.map((d) => r2(k ? b.e.len - d : d)).sort((u, v) => u - v)),
+			drives: (b.e.drives || []).filter((q) => q.side === b.side).map((q) => [r2(q.s - q.hw), r2(q.s + q.hw)]),
 			hydrants: b.hydrants.map((d) => r2(b.S(d))), yellow: b.yellow.filter(([p, q]) => q > p).map(([p, q]) => sorted(b, p, q)),
 		})),
 	};

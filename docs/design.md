@@ -186,6 +186,22 @@ no more than that (`LIGHT`): a new small part or call goes in there.
 
 ## The other trades
 
+**Parking enforcement.** `curb_rules.gd` reads `parking.json` and says what a car does wrong at a moment: it is plain data and
+is tested without a city. `curb_deal.gd` fills a block for a job. It takes the cars the map has there, gives each a plate and
+a story, and puts in the ones to find: a meter that ran out, a car that stayed past the limit, one on a hydrant. It also puts in
+some that only look wrong: paid by phone, driven away and back, a hair outside the hydrant's 10 ft. `curb_street.gd` hides the
+map's cars on that block and has `CarView` draw the others with the traffic, so they cost what parked cars cost. They have a
+body only within 60 m. With no officer at work it does nothing.
+
+A ticket stands when it is true and can be proved: the plate, a picture, the sign for that spot (read, or in the picture), and
+what the case needs. For a time limit that is a mark on the tire, seen again when the time is up. The plate alone does not
+prove that a car stayed. A ticket on a car that was in the right costs more than one that was missed. Where a sign cannot be
+read, its rule does not hold.
+
+Rain, storm or snow calls sweeping off, by the same rule for the sweeper and the officer (`ParkingTrade.off`). Then the cleaning
+sign gives no tickets, the head of the Jobs page says so, and a cleaning round can be filed as it is. All other rules hold. This
+way nobody pays for being in the way of a sweeper that does not come. The fines are made up.
+
 **Work zones.** `zone_plan.gd` is the manual as numbers: for a street's class and speed it gives every sign and cone of a
 closure, and `judge` measures what really stands against the same numbers. `ZoneSite` puts it in the street. A lane that both
 ways share, or a shift, is a `FlagZone`: one rule for each of the two lanes says where cars stop, where they swing over

@@ -143,7 +143,9 @@ the map's own file: any street whose section has a parking strip gets stalls and
 
 `parking.json` holds `regs` (the rules, days counted from Monday, times in minutes from midnight), `faces`, `posts` with what
 hangs on them, `meters`, `stations`, and `blocks`: for each street and direction its `zones` and `stalls`, from `s` to `s`
-along the street.
+along the street. A stall also has `x`, how far its middle is from the middle of the street, and `y`, how high the road is. `curb` has the
+same two for the curb every `step` meters, and `walks` and `drives` are the crosswalks and driveways, so that the game can put
+a car anywhere along it.
 
 ## What the folder holds
 

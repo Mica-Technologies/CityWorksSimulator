@@ -10,6 +10,7 @@ const MOST := 400                            # of one kind
 enum { REAL, SHADE, PLAIN, FAINT }
 
 static var parked: Array = []                # [kind, where, paint]
+static var curb: Array = []                  # the same for those that somebody at work knows by their plates: CurbStreet
 
 var _kinds := {}                             # kind -> its four Rows
 var _eye := Vector3.ZERO
@@ -94,6 +95,9 @@ func _put(r: Row, at: Transform3D, paint: Color, lamps: Color) -> void:
 func finish() -> void:
 	for q: Array in parked:
 		add(q[0], q[1], q[2], Color(0, 0, 0, 0))
+	for q: Array in curb:
+		if seen((q[1] as Transform3D).origin):
+			add(q[0], q[1], q[2], Color(0, 0, 0, 0))
 	for rows: Array[Row] in _kinds.values():
 		for r in rows:
 			r.node.visible = r.n > 0

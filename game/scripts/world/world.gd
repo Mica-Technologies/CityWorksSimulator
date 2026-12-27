@@ -108,6 +108,7 @@ func _exit_tree() -> void:
 	_done.clear()
 	_busy = 0
 	CarView.parked = []
+	CarView.curb = []
 
 
 func key_at(p: Vector3) -> Vector2i:

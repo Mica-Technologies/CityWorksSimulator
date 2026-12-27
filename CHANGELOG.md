@@ -2,6 +2,19 @@
 
 What changed for players, newest first.
 
+## Not released yet
+
+### Public works
+
+- **Parking enforcement**, a new trade: walk your blocks, read signs and plates, mark tires and come back when the time is up,
+  and write the ticket that will stand. Dispatch sends you to cars at hydrants, bus stops and driveways, and you can call a tow
+  truck. Stay ahead of the street sweeper on cleaning days. In rain and snow there is no sweeping, and no cleaning tickets
+
+### The city
+
+- Parking has its signs now: time limits, meters and pay stations, street cleaning, loading zones, accessible spaces and bus
+  stops, with yellow curbs at hydrants and corners
+
 ## Second pre-release, on the way to 0.1.0
 
 Nothing new to do in this one: it fixes trouble found in the first.

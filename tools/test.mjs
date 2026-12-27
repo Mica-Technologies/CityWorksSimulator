@@ -111,6 +111,8 @@ jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 const TOWN = path.join(root, '.tmp', 'maps');
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
 jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
+for (const p of ['tickets', 'tickets_b', 'tickets_wrong']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
 jobs.push(['smooth', ['res://scenes/smooth_test.tscn', '--', '--test']]);
 jobs.push(['bike', ['res://scenes/bike_test.tscn', '--', '--test']]);
 jobs.push(['bike-racks', ['res://scenes/bike_test.tscn', '--', '--test', '--racks']]);
