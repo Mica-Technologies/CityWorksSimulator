@@ -410,7 +410,7 @@ func leave(id: String) -> void:
 		var stands: Transform3D = game.truck.global_transform
 		# The paving of a place comes a little later, and the truck with it.
 		for i in 20:
-			if absf(stands.origin.y - stood.origin.y) < 0.1 or game.truck.driver != null:
+			if absf(stands.origin.y - stood.origin.y) < 0.1 or game.truck.driver != null or ((stands.origin - stood.origin) * Vector3(1, 0, 1)).length() >= 1.0:
 				break
 			await t.get_tree().create_timer(0.5).timeout
 			stands = game.truck.global_transform
