@@ -26,6 +26,11 @@ const SURFACES := {
 	"brick": [4, Color(0.55, 0.27, 0.2), Color(0.72, 0.7, 0.66), 1.0, 0.9],
 	"brick_tan": [4, Color(0.74, 0.62, 0.47), Color(0.78, 0.76, 0.72), 1.0, 0.9],
 	"brick_brown": [4, Color(0.40, 0.23, 0.17), Color(0.56, 0.52, 0.47), 1.0, 0.9],
+	# Plaster over block, with a darker band at the foot of the wall: the alt color.
+	"stucco_sand": [10, Color(0.74, 0.62, 0.45), Color(0.47, 0.35, 0.24), 1.0, 0.95],
+	"stucco_cream": [10, Color(0.80, 0.74, 0.62), Color(0.58, 0.44, 0.31), 1.0, 0.95],
+	"stucco_clay": [10, Color(0.60, 0.41, 0.28), Color(0.40, 0.25, 0.17), 1.0, 0.95],
+	"stucco_trim": [0, Color(0.52, 0.36, 0.24), Color(0.5, 0.5, 0.5), 1.0, 0.95],
 	"precast": [5, Color(0.76, 0.73, 0.67), Color(0.5, 0.5, 0.5), 40.0, 0.9],
 	"concrete": [5, Color(0.62, 0.62, 0.6), Color(0.5, 0.5, 0.5), 1.5, 0.9],
 	"wood": [6, Color(0.55, 0.38, 0.22), Color(0.3, 0.2, 0.12), 1.0, 0.6],
@@ -652,6 +657,8 @@ func _wall(w: Dictionary, y: float, h: float) -> void:
 	var dir := (b - a) / length
 	var inside: String = w.get("surface", "paint")
 	var outside: String = w.get("outside", "brick" if ext else inside)
+	if ext and in_town:
+		outside = Scenery.look().outside.get(outside, outside)
 	var openings: Array = w.get("openings", []).duplicate()
 	openings.sort_custom(func(p, q): return p.at < q.at)
 	var cursor := 0.0
@@ -913,6 +920,8 @@ func _roof(r: Dictionary) -> void:
 	var par: float = r.get("parapet", 0.6)
 	if par > 0.0:
 		var s: String = r.get("edge", "brick")
+		if in_town:
+			s = Scenery.look().edge.get(s, s)
 		# A little proud of the roof slab it stands on, so their faces never coincide.
 		var lo := Vector2(rect[0] - 0.212, rect[1] - 0.212)
 		var hi := Vector2(rect[2] + 0.212, rect[3] + 0.212)

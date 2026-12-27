@@ -1,7 +1,8 @@
 shader_type spatial;
 // World-space procedural surfaces for the buildings, so walls and floors need no UVs:
 // 0 plain paint, 1 floor tile, 2 acoustic ceiling tile, 3 carpet, 4 brick, 5 concrete,
-// 6 wood planks, 7 asphalt, 8 grass, 9 joinery (fine grain that moves with the object).
+// 6 wood planks, 7 asphalt, 8 grass, 9 joinery (fine grain that moves with the object),
+// 10 plaster on an outside wall, darker at its foot.
 
 uniform int pattern = 0;
 uniform vec3 base_color : source_color = vec3(0.85);
@@ -129,6 +130,12 @@ void fragment() {
 		float ring = 0.5 + 0.5 * sin((g.x + wave) * 95.0);
 		float pores = fbm(vec2(g.x * 260.0, g.y * 7.0));
 		col = mix(alt_color, base_color, clamp(0.52 + 0.14 * ring + 0.55 * (pores - 0.35), 0.0, 1.0));
+	} else if (pattern == 10) {
+		float fine = clamp(0.02 / max(max(fwidth(uv.x), fwidth(uv.y)), 0.0001), 0.0, 1.0);
+		col = mix(alt_color, base_color, smoothstep(-0.01, 0.01, world_pos.y - 0.95));
+		// Uneven where the trowel went, sandy from close by, and dusty where rain splashes it.
+		col *= 0.93 + 0.12 * fbm(uv * vec2(0.55, 0.9)) + (noise(uv * 90.0) - 0.5) * 0.10 * fine;
+		col = mix(col, vec3(0.42, 0.33, 0.23), 0.35 * (1.0 - smoothstep(0.0, 0.45 + 0.25 * noise(uv * 2.0), world_pos.y)));
 	}
 	if (wet > 0.0) {
 		float pool = smoothstep(0.45, 0.6, fbm(uv * 0.35));

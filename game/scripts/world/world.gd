@@ -52,7 +52,8 @@ var _tasks: Array[int] = []
 var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
-const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0}
+const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0,
+	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
 ## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
 const PLAINER: Array[float] = [170.0, 230.0, 300.0]
 const PARKED: Array[String] = ["sedan", "suv", "pickup", "van"]
@@ -66,6 +67,7 @@ func setup(map: Dictionary) -> void:
 	chunk = map.chunk
 	half = map.half
 	Mats.setup()
+	Mats.dress()
 	add_child(grass)
 	UI.warm()
 	net = Streets.read(map.dir)
@@ -84,9 +86,19 @@ func setup(map: Dictionary) -> void:
 		pf.seek(int(at[0]))
 		var m := PackFile.open(pf.get_buffer(int(at[1]))).mesh([], {"flat": "house"} if name.begins_with("house") else {})
 		_prefabs[name] = m
+	if _prefabs.has("backdrop"):
+		_beyond(_prefabs.backdrop)
 	for kind in PARKED:
 		_prefabs["car_" + kind] = Vehicles.plain(kind)
 		_prefabs["car_%s~far" % kind] = Vehicles.plain(kind, true)
+
+
+## The land past the edge of the map. Its shader draws it nearer than it is, so it is never to be left out for being far away.
+func _beyond(m: Mesh) -> void:
+	var mi := _light_mesh(m)
+	mi.name = "Beyond"
+	mi.custom_aabb = AABB(Vector3(-half, -500.0, -half) * 4.0, Vector3(half, 1000.0, half) * 8.0)
+	add_child(mi)
 
 
 func _exit_tree() -> void:
@@ -701,7 +713,11 @@ func _near_node(k: Vector2i) -> Node3D:
 			if far > 0.0:
 				off.visibility_range_end = far + 140.0
 			root.add_child(off)
-			if GameState.g_detail < 2:
+			if far > 0.0 and far < 115.0:
+				# Low things throw no shadow, near by or far off.
+				off.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif GameState.g_detail < 2:
 				# The simple one throws the shadow of the other too: there it is hard to tell them apart.
 				var shade := MultiMeshInstance3D.new()
 				shade.multimesh = mm2
@@ -711,7 +727,7 @@ func _near_node(k: Vector2i) -> Node3D:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif far > 0.0:
 			mmi.visibility_range_end = far + 140.0
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if far < 100.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if far < 115.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		if name.begins_with("car_"):
 			mmi.name = name
 			mmi.set_meta("data", data)
@@ -768,15 +784,17 @@ func _near_node(k: Vector2i) -> Node3D:
 	return root
 
 
-## All of a square that can be walked on or run into.
+const SOLID: Array[String] = ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "pad_one", "shelter", "pylon"]
+
+## All of a square that can be walked on or run into: these, every tree, and what the builder put boxes round.
 func _solids(k: Vector2i, f: PackFile, inst: Dictionary) -> Array[StaticBody3D]:
 	var solids: Array[StaticBody3D] = _ground(f.faces(), Vector2(k) * chunk - Vector2(half, half))
 	var b := f.boxes()
 	for i in b.size() / 7:
 		var o := i * 7
 		_solid(solids, Vector3(b[o], b[o + 1], b[o + 2]), Vector3(b[o + 3], b[o + 4], b[o + 5]) * 2.0, b[o + 6])
-	for name in ["car_sedan", "car_suv", "car_pickup", "car_van", "light_cobra", "light_acorn", "hydrant", "pad_one", "tree_maple_a", "tree_maple_b", "tree_oak", "tree_birch", "tree_pine", "shelter"]:
-		if not inst.has(name):
+	for name: String in inst:
+		if not name in SOLID and not name.begins_with("tree_"):
 			continue
 		var data: PackedFloat32Array = inst[name]
 		var parked: bool = name.begins_with("car_")
@@ -843,6 +861,14 @@ func _label(l: Dictionary) -> Node3D:
 			var width := UI.sign_font(int(l.c) % 3).get_string_size(l.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x * t.pixel_size
 			if width > float(l.w):
 				t.pixel_size *= float(l.w) / width
+			if l.has("ink"):
+				# Letters fixed to a pale wall.
+				t.modulate = [Color(0.30, 0.09, 0.05), Color(0.05, 0.19, 0.21), Color(0.13, 0.10, 0.08)][int(l.c) % 3]
+			if l.has("h"):
+				# The name of a hotel, lit by itself and read from far off.
+				t.pixel_size = minf(float(l.h) / 46.0, float(l.w) / t.font.get_string_size(l.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x)
+				t.visibility_range_end = 190.0 + float(l.h) * 260.0
+				t.shaded = false
 			root.add_child(t)
 		"street":
 			SignArt.blade(root, l.t)
