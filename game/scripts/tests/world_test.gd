@@ -372,13 +372,13 @@ func _sign_posts() -> void:
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 
 
-## The upright part of a sign's own mesh, which for a STOP sign has its face in it.
+## The upright part of a sign's own mesh, by its corners: a STOP sign has its face in there too.
 func _post_of(mesh: Mesh) -> AABB:
 	var out := AABB()
 	var first := true
 	for s in mesh.get_surface_count():
 		for v: Vector3 in mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]:
-			if absf(v.x) < 0.0305 and v.z > -0.021 and v.z < 0.031:
+			if absf(absf(v.x) - 0.03) < 0.001 and v.z > -0.021 and v.z < 0.031:
 				out = AABB(v, Vector3.ZERO) if first else out.expand(v)
 				first = false
 	return out
