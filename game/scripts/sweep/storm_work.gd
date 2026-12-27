@@ -120,6 +120,9 @@ func bends() -> Array:
 	if not _bends.has(id):
 		var out := []
 		for e: int in _streets(["local", "collector", "minor"], 70.0, 600.0):
+			# Most streets are nearly straight all the way, and need no closer look.
+			if _turns(_index().net.edges[e].pts) < 0.34:
+				continue
 			var t := _index().street(e)
 			var most := 0.34
 			var at := -1.0
@@ -137,6 +140,20 @@ func bends() -> Array:
 	return _bends[id]
 
 
+## How much a line turns in all, to either side.
+static func _turns(pts: Array) -> float:
+	var sum := 0.0
+	var was := Vector2.ZERO
+	for i in range(2, pts.size(), 2):
+		var d := Vector2(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1])
+		if d.length_squared() < 0.0001:
+			continue
+		if was != Vector2.ZERO:
+			sum += absf(was.angle_to(d))
+		was = d
+	return sum
+
+
 func _pick(list: Array, home: Vector2, rng: RandomNumberGenerator) -> Array:
 	var net := _index().net
 	for far: float in [2600.0, 4500.0, 20000.0]:
@@ -151,7 +168,11 @@ func plan(j: Dictionary, home: Vector2, rng: RandomNumberGenerator) -> void:
 	var net := _index().net
 	match j.kind:
 		"curve":
-			var q := _pick(bends(), home, rng)
+			var q := []
+			for n in 12:
+				q = _pick(bends(), home, rng)
+				if q.is_empty() or crew.work.clear(q[0], float(q[1]) - 24.0, float(q[1]) + 24.0):
+					break
 			if q.is_empty():
 				return
 			j.sheet = [{"e": q[0], "from": float(q[1]) - 24.0, "to": float(q[1]) + 24.0}]
@@ -403,6 +424,18 @@ func stand(end := -1) -> Array:
 	var t := _index().street(e)
 	s = clampf(s, t.s0 - 6.0, t.s1 + 6.0)
 	return [by_curb(e, side, s, x), way(e, side, clampf(s, 0.5, float(_index().net.edges[e].len) - 0.5))]
+
+
+## The same for one of the barricades and signs. The sign ahead of a closure can be a long way up another street, and then the
+## truck stops short of it there.
+func stand_for(i: int) -> Array:
+	var q: Dictionary = crew.active.items[i]
+	var p := stand(q.end)
+	if not info().up[i] or (p[0] as Vector3).distance_to(q.at) < 60.0:
+		return p
+	var on_: Vector3 = -q.face
+	var right := on_.cross(Vector3.UP).normalized()
+	return [q.at - right * (0.75 + DirtField.BASE) - on_ * 9.0, on_]
 
 
 # ---------------------------------------------------------------- what stands there

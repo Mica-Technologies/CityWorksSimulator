@@ -327,6 +327,8 @@ func hear(d: Array) -> void:
 		if heard:
 			end()
 		return
+	if from_sky:
+		end()                       # the storm that somebody plows in takes the place of the forecast's
 	if on and not heard:
 		return
 	if not on:

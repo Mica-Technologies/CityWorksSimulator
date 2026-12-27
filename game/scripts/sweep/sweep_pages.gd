@@ -17,7 +17,7 @@ func _route(v: VBoxContainer) -> void:
 		b.add_child(w._words(SweepDays.why(game) if SweepDays.off(game) != "" and c.active.is_empty() else ("There are no curbs to sweep on this job." if not c.active.is_empty() else "No route yet. Take a job and its curbs are listed here.")))
 		return
 	b.add_child(UI.label("Route sheet", 24, UI.TEXT, true))
-	b.add_child(w._words(("%.1f miles to sweep. On" if c.active.get("kind", "") in SweepCrew.SMALL else "%.1f miles of curb. On the map, orange still needs sweeping and green is done.") % c.route.miles(), 17, UI.MUTED))
+	b.add_child(w._words(("%.1f miles to sweep." if c.active.get("kind", "") in SweepCrew.SMALL else "%.1f miles of curb.") % c.route.miles() + " On the map, a wide orange line still needs sweeping, and a thin green one is done.", 17, UI.MUTED))
 	for j: Dictionary in c.route.jobs:
 		var stays := c.route.curb(j).stays.size()
 		var text := ("%s, %s half of a row: %d%% swept" if c.active.kind == "plaza" else "%s, %s side: %d%% swept") % [j.name, _side(c, j), int(c.route.share(j) * 100.0)]

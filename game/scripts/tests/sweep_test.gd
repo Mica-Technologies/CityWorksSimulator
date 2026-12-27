@@ -252,8 +252,9 @@ func _small() -> void:
 		check(not l.is_empty(), "there is a lane for bicycles to sweep")
 		for e: int in l:
 			seen[net.edges[e].bike.k] = e
-	if net.edges.any(func(d: Dictionary) -> bool: return d.get("bike") and d.bike.k == "protected"):
-		check(seen.has("protected") and seen.size() > 1, "some behind posts, some not: %s" % [seen.keys()])
+	# Not every city has lanes behind posts.
+	var posts: bool = net.edges.any(func(d: Dictionary) -> bool: return SweepRoute._posts(d))
+	check(seen.has("protected") == posts and seen.keys().any(func(q: String) -> bool: return q != "protected"), "some behind posts where there are any, some not: %s" % [seen.keys()])
 	for k: String in seen:
 		_pass(f, seen[k], "grit", k)
 		var c: DirtField.Curb = f.curbs[Vector2i(seen[k], 0)]
@@ -407,6 +408,8 @@ func _shift() -> void:
 				r.add(e)
 			for j: Dictionary in r.jobs:
 				f.lay(j.e, j.side, q[0])
+			if kind == "leaves" and "--steps" in OS.get_cmdline_user_args():
+				print("    %s: %d sides, %.0f m, blocks %s" % [r.jobs[0].name, r.jobs.size(), r.jobs.reduce(func(q_: float, j: Dictionary) -> float: return q_ + float(index.net.edges[j.e].len), 0.0), r.jobs.map(func(j: Dictionary) -> int: return int(index.net.edges[j.e].len))])
 			var y := _truck(f, ["brooms", "head", "fan", "water"])
 			var passes := 0
 			while passes < 40:
@@ -418,6 +421,8 @@ func _shift() -> void:
 					trips += 1
 				passes += 1
 				_along(y, f, j, 4.0)
+			if kind == "leaves" and "--steps" in OS.get_cmdline_user_args():
+				print("      picked %.2f m3" % y.picked)
 			check(passes <= r.jobs.size() + 3 and r.progress() > 0.93, "%s %d: %d sides take %d passes, and %.0f%% is swept" % [kind, n, r.jobs.size(), passes, r.progress() * 100.0])
 			check(y.trail == 0.0 and y.against == 0.0 and y.dusty == 0.0, "%s %d: done right" % [kind, n])
 			y.free()
@@ -425,6 +430,7 @@ func _shift() -> void:
 			check(trips <= 6, "a winter's sand fills it once at most: %d trips in 6 streets" % trips)
 		elif kind == "leaves":
 			check(trips >= 3, "leaves take more than one hopper more often than not: %d of 6" % trips)
+			print("  leaves: %d trips to the yard in 6 jobs" % trips)
 		else:
 			check(trips == 0, "a posted street fits in one hopper")
 

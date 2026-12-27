@@ -254,8 +254,9 @@ func _colors() -> void:
 	ok(MedicKit.crew(1) != null and Maps.livery("bus", BusRig.COLORS)[1] == "#7a2f1d", "it has buses and uniforms of its own")
 	var works: Array = Maps.livery("works", [])
 	ok(works.size() == 4 and works.all(func(c: String) -> bool: return Color.html_is_valid(c)) and Maps.livery("works_words", []) == ["TOWN OF {CITY}", "STREETS"] and Maps.livery("works_seal", "mill") == "mesa", "and paint, words and a seal for its own trucks: %s" % [works])
+	ok(DutyCab.paint().begins_with("#2f6f73") and DutyCab.words() == ["TOWN OF %s" % Maps.city().to_upper(), "STREETS"] and DutyCab._c.is_empty(), "which its sweepers wear too: %s, %s" % [DutyCab.paint(), DutyCab.words()])
 	_on(Maps.FIRST)
-	ok(Vehicles.repaint() and Vehicles.mat("engine_paint").albedo_color == red and Maps.livery("bus", BusRig.COLORS) == BusRig.COLORS and Maps.livery("works", []).is_empty(), "and back again")
+	ok(Vehicles.repaint() and Vehicles.mat("engine_paint").albedo_color == red and Maps.livery("bus", BusRig.COLORS) == BusRig.COLORS and Maps.livery("works", []).is_empty() and DutyCab.words()[1] == "PUBLIC WORKS" and DutyCab.paint().begins_with("#e2580a"), "and back again")
 
 
 # ---------------------------------------------------------------- saves

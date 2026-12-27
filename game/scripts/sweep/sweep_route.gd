@@ -24,10 +24,10 @@ static func plan(index: SnowField, home: Vector2, rng: RandomNumberGenerator, cl
 			list.append(e)
 	if list.is_empty():
 		return []
-	# Where streets are short, a few are looked at, and the first that is worth the drive is it, or else the longest.
+	# Where blocks are short, a street can end long before there is a day's work in it. Then another one is looked at.
 	var best := []
-	var least := 0.0
-	for t in 8:
+	var most_yet := 0.0
+	for n in 8:
 		var out := []
 		var long := 0.0
 		for e: int in r.stretch(list[rng.randi() % list.size()], most):
@@ -36,10 +36,10 @@ static func plan(index: SnowField, home: Vector2, rng: RandomNumberGenerator, cl
 			if int(d.n) == 1 and not _posts(d) and index.hill(e) < SnowRoute.HILL and (out.is_empty() or long + float(d.len) < most * 1.5):
 				out.append(e)
 				long += float(d.len)
-		if long > least:
+		if long > most_yet:
 			best = out
-			least = long
-		if least > most * 0.85:
+			most_yet = long
+		if long > most * 0.75:
 			break
 	return best
 

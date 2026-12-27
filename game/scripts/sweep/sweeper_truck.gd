@@ -191,12 +191,13 @@ func door(e: float) -> Vector3:
 
 func _words() -> void:
 	var ink := Color(0.10, 0.12, 0.14)
-	var blue := Color(0.09, 0.21, 0.36)
+	var blue := DutyCab.letters()
+	var says := DutyCab.words()
 	for e: float in [-1.0, 1.0]:
 		var turn := PI / 2.0 * e
 		var x := e * (DutyCab.WIDE + 0.004)
-		_word("CITY OF " + Maps.city().to_upper(), Vector3(x, 1.500, -1.98), turn, 0.040, blue, 1)
-		_word("PUBLIC WORKS", Vector3(x, 1.145, -1.98), turn, 0.044, ink, 1)
+		_word(says[0], Vector3(x, 1.500, -1.98), turn, 0.040, blue, 1)
+		_word(says[1], Vector3(x, 1.145, -1.98), turn, 0.044, ink, 1)
 		_word("STREET MAINTENANCE", Vector3(x, 1.080, -1.98), turn, 0.030, ink, 1)
 		_word_on(_parts.hopper, str(number), Vector3(e * 1.154, 2.40, 2.74) - SweepBody.HINGE, turn, 0.16, ink).visibility_range_end = 70.0
 		_word_on(_parts.hopper, "DRUMMOCK  CurbHound", Vector3(e * 1.154, 2.41, 2.00) - SweepBody.HINGE, turn, 0.062, blue)
@@ -214,7 +215,7 @@ func _word_on(parent: Node3D, text: String, at: Vector3, turn: float, high: floa
 
 # ---------------------------------------------------------------- the lamps, and how it looks from far away
 
-func _glow(what: String, col: Color, own: Color) -> StandardMaterial3D:
+func _hue(what: String, col: Color, own: Color) -> StandardMaterial3D:
 	if not _lamps.has(what):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = own
@@ -227,7 +228,7 @@ func _glow(what: String, col: Color, own: Color) -> StandardMaterial3D:
 
 
 ## One mesh for all the lamps that burn together.
-func _lit(parent: Node3D, s: Solid, what: String, key := "") -> void:
+func _lens(parent: Node3D, s: Solid, what: String, key := "") -> void:
 	const HUES := {"head": [Color(1.0, 0.95, 0.86), Color(0.80, 0.83, 0.86)], "left": [Color(1.0, 0.45, 0.03), Color(0.78, 0.36, 0.04)], "right": [Color(1.0, 0.45, 0.03), Color(0.78, 0.36, 0.04)], "amber": [Color(1.0, 0.45, 0.03), Color(0.78, 0.36, 0.04)],
 		"tail": [Color(1.0, 0.05, 0.02), Color(0.42, 0.02, 0.02)], "brake": [Color(1.0, 0.05, 0.02), Color(0.50, 0.02, 0.02)], "back": [Color(1.0, 0.97, 0.9), Color(0.82, 0.84, 0.86)], "work": [Color(1.0, 0.98, 0.92), Color(0.75, 0.78, 0.80)], "beacon": [Color(1.0, 0.45, 0.03), Color(0.80, 0.34, 0.03)]}
 	key = what if key == "" else key
@@ -235,9 +236,10 @@ func _lit(parent: Node3D, s: Solid, what: String, key := "") -> void:
 		_keep_lamps[key] = s.mesh(StandardMaterial3D.new())
 	var mi := MeshInstance3D.new()
 	mi.mesh = _keep_lamps[key]
-	mi.material_override = _glow(what, HUES[what][0], HUES[what][1])
+	mi.material_override = _hue(what, HUES[what][0], HUES[what][1])
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+	_burns[what] = _burns.get(what, []) + [mi]
 
 
 func _spot(parent: Node3D, at: Vector3, turn: Vector3, reach: float, wide: float, power: float) -> SpotLight3D:
@@ -288,21 +290,21 @@ func _shell() -> void:
 	_mesh(d, SweepBody.door(), 0.22)
 	_parts = {"hopper": h, "door": d}
 	var front := DutyCab.lamps()
-	_lit(self, front.head, "head", "chead")
-	_lit(self, front.turnl, "left", "cleft")
-	_lit(self, front.turnr, "right", "cright")
-	_lit(self, front.marker, "amber", "cmark")
+	_lens(self, front.head, "head", "chead")
+	_lens(self, front.turnl, "left", "cleft")
+	_lens(self, front.turnr, "right", "cright")
+	_lens(self, front.marker, "amber", "cmark")
 	var back := SweepBody.lamps()
 	for k: String in back:
-		_lit(h, back[k], k, "h" + k)
+		_lens(h, back[k], k, "h" + k)
 	back = SweepBody.door_lamps()
 	for k: String in back:
-		_lit(d, back[k], k, "d" + k)
+		_lens(d, back[k], k, "d" + k)
 	var b := SweepBody.beacon()
-	_lit(h, b, "beacon", "beacon")
+	_lens(h, b, "beacon", "beacon")
 	h.get_child(-1).position = Vector3(0, 2.865, 2.93) - SweepBody.HINGE
 	for e: float in [-1.0, 1.0]:
-		_lit(self, b, "beacon", "beacon")
+		_lens(self, b, "beacon", "beacon")
 		get_child(-1).position = Vector3(e * 0.62, DutyCab.ROOF - 0.02, -1.45)
 		_heads.append(_spot(self, Vector3(e * 0.86, 0.92, -4.3), Vector3(-4, 0, 0), 60.0, 32.0, 12.0))
 	# Work lamps: one on each broom, and one that looks at the street behind.
@@ -320,6 +322,11 @@ func _shell() -> void:
 	bar.material_override = _bar
 	bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	h.add_child(bar)
+
+
+## Not the shape of a road truck: `_far_off` gives it its own, once all its parts are there.
+func _far() -> void:
+	pass
 
 
 ## Near by it is some thirty meshes, from far away one of a few hundred triangles.
@@ -392,7 +399,7 @@ func _panel() -> void:
 		box.add_child(n)
 		var d := MeshInstance3D.new()
 		d.mesh = _keep_lamps.dot
-		d.material_override = _glow("key" + str(list[i][1]), Color(0.2, 1.0, 0.35) if list[i][1] != "tip" else Color(1.0, 0.5, 0.05), Color(0.10, 0.14, 0.11))
+		d.material_override = _hue("key" + str(list[i][1]), Color(0.2, 1.0, 0.35) if list[i][1] != "tip" else Color(1.0, 0.5, 0.05), Color(0.10, 0.14, 0.11))
 		d.position = Vector3(-0.096 + i * 0.048, 0.012, -0.085)
 		d.visibility_range_end = 4.0
 		box.add_child(d)

@@ -26,7 +26,7 @@ const ON_FOOT := {"spill": true, "drains": true, "flood": true, "inlets": true} 
 ## What each is swept from: [what lies there, the streets it can be, those with parked cars first, how many metres of them].
 const ROUTES := {
 	"route": ["street", [["side", "core"], ["collector", "minor", "local"]], 330.0],
-	"leaves": ["leaves", [["local", "collector"]], 260.0],
+	"leaves": ["leaves", [["local", "collector"]], 280.0],
 	"curve": ["sand", [], 0.0],
 	"bikes": ["grit", [], 300.0],
 	"plaza": ["party", [], 0.0],
@@ -138,7 +138,19 @@ func planned() -> Array:
 			_nowhere.append("plaza")
 		if not Maps.offers("snow"):
 			_nowhere.append("thaw")
+		if storm.bends().is_empty():
+			_nowhere.append("curve")
 	return _nowhere
+
+
+## Only what this city has a place for.
+func lessons() -> Dictionary:
+	var all := super()
+	var out := {}
+	for l: String in all:
+		if all[l][2] not in planned():
+			out[l] = all[l]
+	return out
 
 
 func alike(_kind: String) -> Array:
@@ -587,10 +599,9 @@ func go_to(j: Dictionary) -> void:
 
 ## To where the truck stands for work on foot. `end` is one end of a street that is to be closed.
 func go_stand(end: int) -> void:
-	if end < 0 and storm.stage() in ["close", "open"] and storm.next_item() >= 0:
-		end = active.items[storm.next_item()].end
+	var i := storm.next_item() if end < 0 and storm.stage() in ["close", "open"] else -1
 	storm.put_away()
-	var p := storm.stand(end)
+	var p := storm.stand_for(i) if i >= 0 else storm.stand(end)
 	await game._travel(active.spot, p[0], true, func() -> Array:
 		_make_room(p[0])
 		return p)
@@ -821,7 +832,7 @@ func marks() -> Array:
 	return [[base().at(DOCK.x, 0.0, DOCK.z), "Sweeper yard", Color("dfe6ee")]] if base() else []
 
 
-## The curbs on the map: orange is still to sweep, green is done.
+## The curbs on the map: orange is still to sweep, a thin green line is done.
 func ribbons() -> Array:
 	var out := []
 	if route == null:
@@ -831,7 +842,7 @@ func ribbons() -> Array:
 		var l := route.length(j)
 		for i in maxi(2, ceili(l / 20.0)):
 			pts.append(route.along(j, l * i / maxi(1, ceili(l / 20.0) - 1))[0])
-		out.append([pts, Color("ff7a1a") if route.left(j) else UI.GREEN])
+		out.append([pts, Color("ff7a1a")] if route.left(j) else [pts, UI.GREEN, "thin"])
 	return out
 
 

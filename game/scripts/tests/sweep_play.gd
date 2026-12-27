@@ -184,6 +184,13 @@ func sweep_rain() -> void:
 	c._off_t = 0.0
 	c._watch_sky(0.1)
 	t.ok("thaw" in ids.call(), "then the sand has to come up: %s" % [ids.call()])
+	game.winter.come()
+	game.winter.hear([])
+	t.ok(game.winter.from_sky, "the forecast's snow stays while nobody plows")
+	game.winter.hear([3.0, 0.0, 20.0, 6.0, 0.0, 6.0])
+	t.ok(game.winter.heard and not game.winter.from_sky and game.winter.fall == 3.0, "somebody else's storm takes its place")
+	game.winter.hear([])
+	t.ok(not game.winter.on, "and is over with their job")
 	game.trade = "signal"
 	t.ok(not game.winter.may(), "nobody else gets snow from the forecast")
 	game.trade = "sweep"
@@ -319,8 +326,10 @@ func _parked() -> void:
 	game.signals.clock = (q.from + 0.5) * 3600.0
 	t.ok(SweepDays.now(game).is_empty() and Vector2i(e, side) in SweepDays.on_route(game), "it is on the sheet, and nobody is sweeping yet")
 	var curb := c.route.curb(c.route.jobs[0])
+	# Only as far as past that car, or a sheet with one side on it would be finished.
 	for i in curb.n:
-		w.field.sweep(curb, i, -0.2, 2.8, 0.9, 0.9, true)
+		if curb.mid(i) < half + 12.0:
+			w.field.sweep(curb, i, -0.2, 2.8, 0.9, 0.9, true)
 	var here := SweepDays.now(game)
 	t.ok(here.size() == 1 and here[0].e == e and here[0].side == side and here[0].mine, "then it says where the broom is: %s" % [here])
 	t.ok(not SweepDays.in_the_way(game, at), "and behind it a car is not in the way any more")
@@ -400,6 +409,11 @@ func job(k: String) -> void:
 		c._rng.seed = int(GameState.args.seed)
 	var from := Time.get_ticks_msec()
 	var j := c.make(k)
+	# --street=Lowell looks for one on a street of that name.
+	for n in 200:
+		if not GameState.args.has("street") or str(GameState.args.street) in str(c.spot(j).name):
+			break
+		j = c.make(k)
 	t.ok(c.spot(j).name != "", "%s: there is a place for it" % k)
 	if c.spot(j).name == "":
 		return
@@ -655,8 +669,10 @@ func follow() -> void:
 		var ahead := false
 		for k in range(game.main.traffic.cars.size() - 1, -1, -1):
 			var car: Traffic.Car = game.main.traffic.cars[k]
-			var v := y.to_local(car.pos)
-			if v.z < -2.0 and v.z > -11.0 - y.speed * 1.5 and absf(v.x) < 2.4:
+			# From its nose to its tail, whichever way it stands.
+			if [-0.5, 0.0, 0.5].any(func(f: float) -> bool:
+				var v := y.to_local(car.pos + car.dir * car.length * f)
+				return v.z < -2.0 and v.z > -8.7 - y.speed * 1.5 and absf(v.x) < 2.4) or _crosses(car):
 				ahead = true
 				held += 1
 				if held > 60 * 4:
@@ -690,6 +706,10 @@ func follow() -> void:
 			bumps += 1
 			if bumps == 1:
 				print("      touched %s at %.0f of %.0f m, %.1f m off the line, it stands at %s" % [_what(y.get_last_slide_collision()), q[0], l, q[1], y.to_local(y.get_last_slide_collision().get_position()).snappedf(0.1)])
+				# Who was moving, the sweeper or the other one?
+				for car: Traffic.Car in game.main.traffic.cars:
+					if car.pos.distance_to(y.global_position) < 12.0:
+						print("        the sweeper at %.1f m/s, a car of %.1f m at %.1f m/s, at %s, %s, %s" % [y.speed, car.length, car.v, y.to_local(car.pos).snappedf(0.1), (y.global_basis.inverse() * car.dir).snappedf(0.1), "in a junction" if not car.link.is_empty() else "in a lane"])
 		if GameState.args.has("trace") and i % 120 == 0:
 			print("        %.0f of %.0f m, %.1f m off, %.1f m/s, wheel %.2f, held %s" % [q[0], l, q[1], y.speed, turn, ahead])
 		if i == 60 * 9 and not seen.has(kind + "driving"):
@@ -795,10 +815,21 @@ func curbs_() -> void:
 	var stay := 0
 	var solid := 0
 	var drives := 0
+	# Without a window some renderers forget where they put each one of many. Then there is nothing to read back.
+	var probe := MultiMesh.new()
+	probe.transform_format = MultiMesh.TRANSFORM_3D
+	probe.instance_count = 1
+	probe.set_instance_transform(0, Transform3D(Basis.IDENTITY, Vector3(0, -7, 0)))
+	var reads := probe.get_instance_transform(0).origin.y == -7.0
+	var plain := 0
+	var wrong := {}
+	var left_ := 0
+	var back := 0
 	for n in 8:
 		c.take(c.make("route" if n < 5 else "bikes"))
 		await c.go_to(c.active)
 		await wait(0.5)
+		var sent := []
 		var f := c.work.field
 		for j: Dictionary in c.route.jobs:
 			var q := c.route.curb(j)
@@ -808,37 +839,98 @@ func curbs_() -> void:
 				if y0 < -90.0:
 					continue
 				var at := 9.0
+				# A curb is a step up. Where a driveway comes out, the ground only rises slowly.
+				var last := y0
 				for x in 24:
 					var u := f.place(q, q.mid(i), 0.8 - x * 0.1)
-					if game.main.world.ground(Vector3(u.x, 0, u.y), y0, y0 + 1.0) > y0 + 0.07:
+					var y_: float = game.main.world.ground(Vector3(u.x, 0, u.y), y0 - 0.5, y0 + 1.0)
+					if y_ > last + 0.055:
 						at = 0.8 - x * 0.1
 						break
+					last = y_
 				if at < 9.0:
 					off.append(at)
+					if absf(at) > 0.25:
+						var where_ := "%s side %d" % [j.name, j.side]
+						wrong[where_] = wrong.get(where_, []) + ["%.0f m: %.1f" % [q.mid(i), at]]
 				else:
 					drives += 1          # no step up: somebody's driveway, or a ramp
 		for sq: Array in c.work._away.values():
 			gone += sq[1].size()
 			solid += sq[1].filter(func(x: Array) -> bool: return not x[3].is_empty()).size()
+			for x: Array in sq[1]:
+				if x[0].has_meta("far"):
+					plain += 1
+					left_ += int((x[0].get_meta("far") as MultiMesh).get_instance_transform(x[1]).origin.y > -400.0)
+					sent.append(x)
+		# The simple version of each, for far off, is gone too, and comes back with it.
 		stay += c.route.jobs.reduce(func(a: int, x: Dictionary) -> int: return a + c.route.curb(x).stays.size(), 0)
 		c.give_up()
+		for x: Array in sent:
+			if is_instance_valid(x[0]):
+				back += int((x[0].get_meta("far") as MultiMesh).get_instance_transform(x[1]).origin.y < -400.0)
 	off.sort()
+	if not wrong.is_empty():
+		print("  the curb is elsewhere: %s" % wrong)
 	print("  curbs: %d places and %d driveways, off by %.2f to %.2f m, half within %.2f; %d parked cars gone, %d of them solid, %d stayed" % [off.size(), drives, off[0], off[-1], absf(off[off.size() / 2]), gone, solid, stay])
 	t.ok(off.size() > 60 and drives < off.size() / 5 and off.filter(func(x: float) -> bool: return absf(x) < 0.25).size() > off.size() * 0.95, "the curb is where the dirt is")
 	t.ok(gone > 0 and solid == gone, "parked cars that should have moved are gone, and nobody runs into them")
+	if reads:
+		t.ok(plain > 0 and left_ == 0 and back == 0, "so are their simple versions for far off, until the job is over: %d, %d still there, %d not back" % [plain, left_, back])
+	else:
+		print("  the simple versions of the cars can only be looked at with a window: %d of them" % plain)
 
 
 ## Where on this map a storm has work, and that all of it can be reached: `sweep_places`, some of each kind.
+## Is this car about to come across the sweeper's nose? One it is in the way of already is not waited for.
+func _crosses(car: Traffic.Car) -> bool:
+	if car.v < 2.0 or car.pos.distance_squared_to(c.truck.global_position) > 1600.0:
+		return false
+	var at := c.truck.to_local(car.pos)
+	var to: Vector3 = c.truck.global_basis.inverse() * car.dir
+	if absf(to.x) < 0.5 or at.x * to.x > 0.0:
+		return false
+	var soon := -at.x / to.x / car.v        # seconds until it is in front of the sweeper
+	var z := at.z + to.z * car.v * soon
+	return soon < 2.5 and z < -3.6 and z > -9.0 - c.truck.speed * 1.5
+
+
 func sweep_places() -> void:
-	print("  %d streets with a low point, %d with a curve" % [c.storm.lows().size(), c.storm.bends().size()])
-	t.ok(c.storm.lows().size() > 5 and c.storm.bends().size() > 5, "there are places enough")
-	for k: String in ["flood", "drains", "spill", "curve"]:
+	StormWork._bends.clear()
+	var t0 := Time.get_ticks_usec()
+	var curves := not c.storm.bends().is_empty()
+	t0 = Time.get_ticks_usec() - t0
+	print("  %d streets with a low point, %d with a curve, those found in %.0f ms" % [c.storm.lows().size(), c.storm.bends().size(), t0 / 1000.0])
+	t.ok(c.storm.lows().size() > 5, "there are places enough")
+	# A city of straight streets has no such job, and no lesson about it.
+	t.ok(("curve" in c.planned()) != curves and c.lessons().has("sw_curve") == curves, "there is work on curves where there are curves")
+	var tight := c.storm.bends().filter(func(q: Array) -> bool: return not c.work.clear(q[0], q[1] - 24.0, q[1] + 24.0))
+	print("  %d curves with something in the way: %s" % [tight.size(), tight.map(func(q: Array) -> String: return game.main.world.net.edges[q[0]].name)])
+	t.ok(not curves or c.storm.bends().size() - tight.size() > 20, "there are curves enough with a clear curb: %d" % (c.storm.bends().size() - tight.size()))
+	var far := 0                     # signs that are too far from the closure to walk to
+	for k: String in ["flood", "drains", "spill"] + (["curve"] if curves else []):
 		for n in int(GameState.args.get("many", 6)):
 			c._rng.seed = n * 31 + 5
 			c.take(c.make(k))
 			if c.spot(c.active).name == "":
 				t.ok(false, "%s %d: a place" % [k, n])
 				continue
+			if k == "flood":
+				# The job page has to put the truck where the walk-through can go on, also for the sign up the other street.
+				var i_ := c.storm.info()
+				var was: Array = i_.up.duplicate()
+				i_.up = i_.up.map(func(_u: bool) -> bool: return true)
+				for q in c.active.items.size():
+					var it: Dictionary = c.active.items[q]
+					far += int((c.storm.stand(it.end)[0] as Vector3).distance_to(it.at) > 75.0)
+					var by: Vector3 = c.storm.stand_for(q)[0]
+					t.ok(by.distance_to(it.at) < 70.0, "flood %d: the truck gets to the %s, %.0f m" % [n, it.k, by.distance_to(it.at)])
+					var lane := c.storm._index().find(Vector2(by.x, by.z))
+					t.ok(not lane.is_empty(), "flood %d: and stands on a street there" % n)
+				i_.up = was
+			if k == "curve":
+				var part: Dictionary = c.active.sheet[0]
+				t.ok(c.work.clear(part.e, part.from, part.to), "curve %d: nothing stands in the street" % n)
 			await c.go_to(c.active)
 			var world: World = game.main.world
 			if k == "curve":
@@ -864,6 +956,7 @@ func sweep_places() -> void:
 						t.ok(absf(g - w.y) < 0.8, "flood %d: %s %d stands on the ground: %.2f" % [n, q.k, i, g - w.y])
 			c.give_up()
 			t.ok(game.main.traffic.closed.is_empty(), "%s %d: nothing is left of it" % [k, n])
+	print("  %d signs ahead of a closure too far from it to walk to" % far)
 
 
 ## A drain brings the vacuum truck out under the driver, the next route brings the sweeper back, and each keeps what is in it.
@@ -1117,6 +1210,8 @@ func _turned_away() -> void:
 		for q: Traffic.Car in tr.cars:
 			if q.lane in here:
 				in_ += 1
+				if in_ < 12:
+					print("    in the closed street: car %d%s%s, %.1f of %.1f m at %.1f m/s, closed from %s, %s" % [q.uid, " with its lights on" if q.beacon else "", " sent by the test" if sent.any(func(x: Array) -> bool: return x[0] == q) else "", q.s, tr.lane(q.lane).length, q.v, tr.closed.get(q.lane), "in a junction to %s" % q.link.get("to") if not q.link.is_empty() else "in its lane"])
 		for q: Array in sent:
 			if not q[0] in tr.cars or q[0].lane != q[1]:
 				went[q[0].uid] = true

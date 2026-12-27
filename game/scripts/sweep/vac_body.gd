@@ -106,7 +106,7 @@ static func _flank(s: Solid, k: float) -> void:
 		for z: float in [q.x + 0.24, q.y - 0.24]:
 			_span(s, k, W - 0.004, W + 0.006, Vector2(1.18, z - 0.025), Vector2(1.86, z + 0.025), ALU, 0.003)
 			_span(s, k, 0.88, W + 0.004, Vector2(1.876, z - 0.025), Vector2(1.886, z + 0.025), ALU, 0.003)
-	_span(s, k, W, W + 0.0035, Vector2(1.255, -0.08), Vector2(1.385, 2.56), SweepBody.ORANGE, 0.0)
+	_span(s, k, W, W + 0.0035, Vector2(1.255, -0.08), Vector2(1.385, 2.56), DutyCab.paint(), 0.0)
 	_span(s, k, W, W + 0.0028, Vector2(1.225, -0.08), Vector2(1.415, 2.56), "decal", 0.0)
 	s.rod(Vector3(x + k * 0.012, 1.46, 0.05), Vector3(x + k * 0.012, 1.80, 0.05), 0.010, "#9fc4d6:0.15", 8)
 	# Where hydrant water goes in, on the driver's side; a drain cock on the other.
@@ -308,7 +308,7 @@ static func far() -> ArrayMesh:
 		s.turned(Vector3(0, MID, 0), Vector3.BACK, [Vector2(0.0, -0.10), Vector2(0.62, 0.02), Vector2(R, 0.24), Vector2(R, 3.06), Vector2(0.0, 3.22)], "white", 12)
 		for k: float in [-1.0, 1.0]:
 			_span(s, k, 0.60, W, Vector2(1.13, -0.08), Vector2(1.88, 2.56), "white", 0.0)
-			_span(s, k, W, W + 0.004, Vector2(1.255, -0.08), Vector2(1.385, 2.56), SweepBody.ORANGE, 0.0)
+			_span(s, k, W, W + 0.004, Vector2(1.255, -0.08), Vector2(1.385, 2.56), DutyCab.paint(), 0.0)
 			_span(s, k, 0.56, 1.13 if k < 0.0 else 1.04, Vector2(0.58, -0.96), Vector2(1.10, 0.70), "black", 0.0)
 			_span(s, k, 0.56, 1.13, Vector2(0.72, 2.22), Vector2(1.10, 2.88), "white", 0.0)
 		SweepBody.chevrons(s, -1.12, 1.12, 0.67, 0.89, 3.08, 0.40)
