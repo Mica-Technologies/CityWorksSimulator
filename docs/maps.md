@@ -24,6 +24,7 @@ Merrimack comes with the game. A further map takes some 300 MB, so it is a file 
 
 1. Put `apart: true` in the map's settings, and run `node tools/world/settings.mjs --list`. That writes `game/data/maps.json`, the
    names the game knows when a map is not there. The `map-settings` test fails while the two differ.
+   A map with `playable: false` stays out of that list, so it is not offered and no release packs it.
 2. `tools/export.mjs` leaves the map out of the game. `node tools/pack_map.mjs <id> <version>` packs it into
    `export/packages/CityWorksSimulator-<version>-map-<id>.citymap`: a zip with the map's folder in it.
 3. `node tools/smoke.mjs export/<target> <version> --pack=<that file>` starts a finished build, adds the pack and opens the map.
@@ -39,8 +40,8 @@ writes in a way that an older map cannot be played with has to raise `FORMAT` in
 for a new download, and does not open half a city.
 
 The `map-shape` test sees to it that somebody decides. `tools/world/shape.json` lists every file and field of a built map, and the
-test fails when a new build has others. Build both maps (`node tools/world/build.mjs merrimack`, and `testflat` with
-`--out=.tmp/maps/testflat`), and then:
+test fails when a new build has others. Build all three maps (`node tools/world/build.mjs merrimack`, and
+`testflat` and `testlook`, each with `--out=.tmp/maps/<id>`), name their folders, and then:
 
 - Old maps still play, because the game does without the new field: `node tools/world/shape.mjs --old-maps-play="why they do"`.
 - They don't: raise the two numbers, build again, and `node tools/world/shape.mjs --new-format`.

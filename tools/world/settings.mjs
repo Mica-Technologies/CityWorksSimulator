@@ -82,7 +82,8 @@ export async function apart() {
 	const out = [];
 	for (const f of fs.readdirSync(path.join(import.meta.dirname, 'maps')).sort()) {
 		const MAP = (await import(`./maps/${f}`)).default;
-		if (MAP?.apart) out.push({ id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about });
+		// One that is not ready is not offered, and no release packs it.
+		if (MAP?.apart && MAP.playable !== false) out.push({ id: MAP.id, name: MAP.name, region: MAP.region, about: MAP.about });
 	}
 	return JSON.stringify(out, null, '\t') + '\n';
 }
