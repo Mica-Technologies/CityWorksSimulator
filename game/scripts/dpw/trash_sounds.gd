@@ -4,11 +4,20 @@ extends RefCounted
 
 const RATE := 22050
 static var _c := {}
+static var _lock := Mutex.new()       # `warm` puts sounds in from its own thread while the game takes others out
+
+
+static func _of(key: String) -> AudioStreamWAV:
+	_lock.lock()
+	var s: AudioStreamWAV = _c.get(key)
+	_lock.unlock()
+	return s
 
 
 static func _one(key: String, seconds: float, f: Callable, loop := false) -> AudioStreamWAV:
-	if _c.has(key):
-		return _c[key]
+	var made := _of(key)
+	if made:
+		return made
 	var fade := int(RATE * 0.08) if loop else 0
 	var n := int(RATE * seconds)
 	var x := PackedFloat32Array()
@@ -32,7 +41,9 @@ static func _one(key: String, seconds: float, f: Callable, loop := false) -> Aud
 	if loop:
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		s.loop_end = n
+	_lock.lock()
 	_c[key] = s
+	_lock.unlock()
 	return s
 
 
@@ -41,6 +52,7 @@ class Hiss:
 	var r := RandomNumberGenerator.new()
 	var a := 0.0
 	var b := 0.0
+	var kept := 0.0             # what a sound carries over from one moment to the next
 
 	func _init(s: int) -> void:
 		r.seed = s
@@ -97,10 +109,9 @@ static func fire() -> AudioStreamWAV:
 	var h := Hiss.new(12)
 	var g := RandomNumberGenerator.new()
 	g.seed = 3
-	var pop := [0.0]
 	return _one("fire", 3.0, func(_t: float) -> float:
-		pop[0] = pop[0] * 0.990 + (g.randf_range(0.4, 1.0) if g.randf() < 0.0009 else 0.0)
-		return h.low(0.05) * 1.2 + h.r.randf_range(-1.0, 1.0) * pop[0], true)
+		h.kept = h.kept * 0.990 + (g.randf_range(0.4, 1.0) if g.randf() < 0.0009 else 0.0)
+		return h.low(0.05) * 1.2 + h.r.randf_range(-1.0, 1.0) * h.kept, true)
 
 
 static func thud() -> AudioStreamWAV:
@@ -112,26 +123,28 @@ static func clang() -> AudioStreamWAV:
 	var h := Hiss.new(7)
 	return _one("clang", 1.0, func(t: float) -> float:
 		var v := 0.0
-		for q: Array in [[143.0, 5.0, 0.7], [331.0, 6.0, 0.5], [527.0, 7.5, 0.4], [893.0, 9.0, 0.3], [1410.0, 14.0, 0.2]]:
-			v += sin(TAU * q[0] * t) * exp(-t * q[1]) * q[2]
+		for q: Vector3 in [Vector3(143.0, 5.0, 0.7), Vector3(331.0, 6.0, 0.5), Vector3(527.0, 7.5, 0.4), Vector3(893.0, 9.0, 0.3), Vector3(1410.0, 14.0, 0.2)]:
+			v += sin(TAU * q.x * t) * exp(-t * q.y) * q.z
 		return v + h.low(0.5) * exp(-t * 40.0))
 
 
 ## A grain of noises scattered in time: `each` makes one, given its age and a number of its own.
 static func _many(key: String, seconds: float, count: int, seed_: int, each: Callable) -> AudioStreamWAV:
-	if _c.has(key):
-		return _c[key]
+	var made := _of(key)
+	if made:
+		return made
 	var r := RandomNumberGenerator.new()
 	r.seed = seed_
-	var at := []
+	var at := PackedVector2Array()
 	for i in count:
-		at.append([pow(r.randf(), 1.6) * seconds * 0.75, r.randf()])
+		at.append(Vector2(pow(r.randf(), 1.6) * seconds * 0.75, r.randf()))
 	return _one(key, seconds, func(t: float) -> float:
 		var v := 0.0
-		for q: Array in at:
-			var age: float = t - q[0]
+		for q in at:
+			var age := t - q.x
 			if age > 0.0 and age < 0.4:
-				v += each.call(age, q[1])
+				var one: float = each.call(age, q.y)
+				v += one
 		return v)
 
 
@@ -153,10 +166,9 @@ static func smash(how: String, turn := 0) -> AudioStreamWAV:
 			return _one("wet" + n, 0.7, func(t: float) -> float: return h.low(0.10 + 0.06 * sin(TAU * (7.0 + turn) * t)) * exp(-t * 5.0) * 2.0 + sin(TAU * (95.0 * t - 40.0 * t * t)) * exp(-t * 16.0) + h.band(0.5) * exp(-t * 34.0) * 1.4)
 		"creak":
 			# Wood or steel giving slowly: a rubbing that sticks and slips, rising.
-			var up := [0.0]
 			return _one("creak" + n, 0.9, func(t: float) -> float:
-				up[0] += (34.0 + 50.0 * t + 16.0 * sin(TAU * (2.0 + turn) * t)) / RATE
-				var a := fmod(up[0], 1.0) / (34.0 + 50.0 * t)
+				h.kept += (34.0 + 50.0 * t + 16.0 * sin(TAU * (2.0 + turn) * t)) / RATE
+				var a := fmod(h.kept, 1.0) / (34.0 + 50.0 * t)
 				return (sin(TAU * (480.0 + 90.0 * turn) * a) + 0.5 * sin(TAU * 1130.0 * a)) * exp(-a * 210.0) * sin(PI * minf(1.0, t / 0.9)))
 		"crack":
 			return _many("crack" + n, 0.35, 3, 130 + turn, func(a: float, q: float) -> float: return (h.low(0.85) * 2.2 * exp(-a * 130.0) + sin(TAU * (340.0 + 300.0 * q) * a) * exp(-a * 46.0)) * (0.6 + q))
