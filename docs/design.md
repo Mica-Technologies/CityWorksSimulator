@@ -155,9 +155,11 @@ up to date (`VERSION`, one step per version in `migrate`) and refuses a newer on
 `Keeper` decides when: after an order, a purchase, a call taken or given up, every two and a half minutes, and when the
 player leaves the window or closes the game; `Game.save_now()` does it at once. It also saves what all trades share: the
 calls on the list, the parts in the bag and the hands, and where the truck and the bicycle stand. A call in hand
-is saved as far as it has got in every trade but the firefighter's and the tow truck's. A few things nobody can put back
-start the call over there too, such as a crash that is being cleared or a load that is on fire.
-The host of a company goes on with theirs; the others start over. The
+is saved as far as it has got in every trade. A few things nobody can put back start the call over, such as a building or a
+car that burns, or a load that is on fire.
+In a company, whoever keeps the books of a trade goes on with their call, on any computer: the host has the save. A call that
+a helper leaves goes back on the keeper's list and starts over (`Keeper.back_on_list`), and so does the keeper's own when
+they leave and a helper takes the books over (`Keeper.take_over`). The
 trade writes it down with `pack_job` and, once `built` says the scene stands, does it again with `unpack_job`; whatever
 was moving or in the hands comes back at rest. When something that was done is not done afterwards, or the trade has no
 `pack_job` of its own, the call goes back on top of the list with its parts back in the truck, and starts over.
