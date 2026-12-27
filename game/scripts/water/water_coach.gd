@@ -28,6 +28,7 @@ func how() -> String:
 		match step.act[0]:
 			"turn": return "{keys} for the valve key, point at it, hold {work}"
 			"gauge": return "{meter} for the gauge, point at it, {use}"
+			"hook": return "{keys} for the valve key, point at it, {use}"
 			"hands": return "{hands} for your hands, point at it, {use}"
 			"hold": return "{hands} for your hands, point at it, hold {work}"
 			"mark": return "{meter} for the listening stick, stand there, press {work}"
@@ -51,7 +52,7 @@ func _own(h: int, shut: bool, done: bool, why: String) -> void:
 func _flush(h: int, clear: bool, why: String) -> void:
 	var at := n.hydrant_at(h) + Vector3(0, 0.45, 0)
 	_add("diffuser", clear or t.diffuser.has(h), ["hands"], "Put the diffuser on the hydrant.", "Without it the jet digs up the lawn across the street.", "", at)
-	_add("run", clear or float(n.hyd_open.get(h, 0.0)) >= 1.0, ["turn"], "Open the hydrant all the way, slowly.", why, "", at)
+	_add("run", clear or float(n.hyd_open.get(h, 0.0)) >= 1.0, ["turn"], "Open the valve of its big outlet all the way, slowly." if t.wet else "Open the hydrant all the way, slowly.", why, "", at)
 	_add("clear", clear, ["wait", "Watch the color"], "Let it run until it's clear.", "", "", at)
 
 
@@ -77,9 +78,11 @@ func _make() -> void:
 			var h: int = i.hyd[0]
 			var hit: bool = j.kind == "hydrant_hit"
 			var mended := s.has("up") or s.has("seat")
-			_own(h, true, mended, "It's the small lid in the road in front of the hydrant. Only the hydrant loses water, nobody else does.")
+			_own(h, true, mended, "It's the small lid in the road in front of the hydrant. " + ("Nothing else stops it: this kind has water right up to its outlets." if t.wet else "Only the hydrant loses water, nobody else does."))
+			if not hit and t.wet:
+				_add("bleed", mended or s.has("bled"), ["hands"], "Take a cap off and let the hydrant drain.", "It's still full, and a full one under pressure throws the valve at you.", "", n.hydrant_at(h) + Vector3(0, 0.45, 0))
 			_fetch("flange_kit" if hit else "hydrant_valve", mended)
-			_add("mend", mended, ["hold"], "Install the breakaway kit and stand the hydrant up." if hit else "Change the hydrant's main valve.", "The flange is made to break, so the parts below stay whole." if hit else "A pebble or a worn rubber seal is keeping it from closing.", "", n.hydrant_at(h) + Vector3(0, 0.3 if hit else 0.45, 0))
+			_add("mend", mended, ["hold"], ("Put in new bolts and a gasket, and stand the hydrant up." if t.wet else "Install the breakaway kit and stand the hydrant up.") if hit else ("Change the valve of the outlet that drips." if t.wet else "Change the hydrant's main valve."), ("The bolts are hollow and made to snap, so the pipe below stays whole." if t.wet else "The flange is made to break, so the parts below stay whole.") if hit else ("Its rubber seal is worn. The other outlet keeps its own valve." if t.wet else "A pebble or a worn rubber seal is keeping it from closing."), "", n.hydrant_at(h) + Vector3(0, 0.3 if hit else 0.45, 0))
 			_own(h, false, false, "A hydrant with its valve shut looks fine, but gives nothing on the day of a fire.")
 			if hit:
 				_gauge("after", h, t._proved(h), "Put the gauge on it.")
@@ -90,6 +93,9 @@ func _make() -> void:
 			for v: int in i.shut:
 				_valve(v, false, false, "Its turn count shows it was left closed." if n.opening(v) <= 0.0 else "It's nearly shut. You can't tell until water runs.")
 			_gauge("after", h, t._all_open() and t._proved(), "Put the gauge on the hydrant again.")
+		"prv_high", "prv_low": ZoneValves.steps(self)
+		"cross_check": PurplePipe.steps(self)
+		"valve_frozen", "meter_box": StreetBoxes.steps(self)
 		"rusty":
 			_flush(i.hyd[0], t._clean(), "Fast water carries the rust out.")
 			_shut_hydrant(i.hyd[0], false)
@@ -147,7 +153,7 @@ func _house(i: Dictionary, s: Dictionary, kind: String) -> void:
 	var curb: Vector3 = (t.things.curb_box as Node3D).global_position
 	var end: bool = s.has("good")
 	_gauge("street", h, t._gauged(), "Put the gauge on the hydrant.", "If the street has no pressure, it's not the house.")
-	_add("lid", s.has("lid") or end, ["hands"], "Lift the lid of the meter pit.", "", "", pit)
+	_add("lid", s.has("lid") or end, ["hands"], "Lift the lid of the meter %s." % ("box" if t.wet else "pit"), "", "", pit)
 	_add("read", crew.did("read") > 0, ["gauge"], "Check the pressure on both sides of the meter.", tells[kind], "", pit)
 	if kind == "curb_shut":
 		_add("curb", i.curb >= 1.0, ["turn"], "Open the curb valve.", "Somebody shut it when the house was empty.", "", curb)

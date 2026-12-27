@@ -65,7 +65,7 @@ func _make() -> void:
 			_add("cones", false, ["cones", "At the back of the truck, {use}"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.", "", tr._rear)
 			return
 		if not t._close(u, "stick" if a.tool == "stick" else "hands"):
-			_add("up_" + a.on, false, ["bucket", "Point at it, {use}"], "Take the bucket up to it.", "Or work the levers yourself: {forward} {left} {back} {right}, and {jump} and {crouch} for up and down.", "", u)
+			_add("up_" + a.on, false, ["bucket", "Point at it, {use}"], "Take the bucket up to it.", "Or work the levers yourself: {move}, and {jump} and {crouch} for up and down.", "", u)
 			return
 	elif not pl.perch.is_empty() and a.tool != "look":
 		_come_down()
