@@ -124,6 +124,8 @@ with them, counted without a screen (`tools/low_views.json`):
 
 - **The road crew's and the traffic control truck** are one plain shape from 65 m on (`RoadModels.far`), with the lamps that
   burn: an arrow board is seen from down the street. `_glow` lets go of the lamps that are off. Near by they take under 70 draws
+- **The snow plow and the two tow trucks** do the same with two or three shapes, because the blade, the wing, the bed and the boom
+  move (`PlowModels.far`, `TowModels.far`): 43, 67 and 68 draws near by, 3, 2 and 2 far away.
 - **Houses, poles, transformers and street light arms** have a second model in `prefabs.mjs`, called `name~far`, for the squares farther
   off: 170, 230 or 300 metres from the middle of the square, by the setting for detail. Give one to what stands about in hundreds.
   Below High the simple one also throws the shadow of the other.
