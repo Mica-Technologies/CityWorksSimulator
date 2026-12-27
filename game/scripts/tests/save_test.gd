@@ -29,6 +29,7 @@ func _ready() -> void:
 	Saves.folder = dir
 	_files()
 	_versions()
+	_bare()
 	_old_names()
 	_settings()
 	if not only.has("files"):
@@ -111,6 +112,21 @@ func _files() -> void:
 	ok(told.size() == 1 and _text("needs.json") != "" and _text("b_career.json") == "", "and what is the player's own stays here")
 	Saves.away = null
 	Saves.sent = Callable()
+
+
+## A job that was left before its scene stood says so in the save, and never after that: what is taken away once the scene
+## stands is gone, however often the job is left.
+func _bare() -> void:
+	var d := {"job": Unfinished.slim({"kind": "x", "info": {"on": 1}})}
+	d.job.bare = true
+	var j := {"kind": "x", "info": {"on": 1, "cone": true}}
+	Unfinished.lay_over(j, JSON.to_native(JSON.from_native(d.job)))
+	ok(not j.has("bare"), "the job itself does not say that its scene is missing")
+	ok(j.info.has("cone"), "what its scene brought stays")
+	j.info.erase("cone")
+	var again := {"kind": "x", "info": {"on": 1, "cone": true}}
+	Unfinished.lay_over(again, JSON.to_native(JSON.from_native(Unfinished.slim(j))))
+	ok(not again.info.has("cone"), "what was taken away since is gone")
 
 
 func _versions() -> void:

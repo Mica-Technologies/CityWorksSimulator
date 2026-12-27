@@ -585,6 +585,8 @@ func waiting(c: Crew) -> String:
 	var was := str(d.get("map", GameState.map_id))
 	if was != GameState.map_id:
 		var here := _in_hand(turn(d, GameState.map_id), c)
+		if not Maps.has(was):
+			return "You were last in %s, which isn't installed here. Your money, grade and parts come along, and your calls there wait until you install it again.%s" % [Maps.name_of(was), " " + here if here != "" else ""]
 		return "You were last in %s. Your money, grade and parts come along, and your calls there wait until you're back.%s" % [Maps.name_of(was), " " + here if here != "" else ""]
 	if _rebuilt(d):
 		return "The city has changed since you last played. Your career is all here, but you'll have new calls."
