@@ -214,6 +214,7 @@ The parts whose names begin with `district-` run on `southwest_test`, which the 
 | `utility_test` with `--places` | the whole sweep, needed after a change to the map: the suite looks at one square in forty |
 | `bus_city_test` with `--part=bus_b` | how it goes depends on the cars in the way, so it fails now and then. The tool runs only its trip round a closed street, as `bus-city-detour` |
 | `share_city_test` with `--every` | every kind of job of a trade. The tool runs the ones named in the test |
+| `lanes_test` | seven minutes of one processor's work, and with less time at each signal some lanes see no cars. After a run of the district parts: `--map=southwest_test --maps=<this folder>/.tmp/district` |
 | `tow_test --city=<kind> --work` with another `--seed=` | the tool does each kind once |
 | everything else started with `--auto=` | needs a screen, apart from the few that say otherwise |
 

@@ -127,7 +127,6 @@ jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOW
 // The test district of the wide streets, where the signals have the hardware of the Southwest: see tools/world/maps/southwest_test.mjs.
 const DISTRICT = path.join(root, '.tmp', 'district'), west = ['--map=southwest_test', `--maps=${DISTRICT}`];
 jobs.push(['district-signals', ['res://scenes/swsignal_test.tscn', '--', '--test', ...west]]);
-jobs.push(['district-lanes', ['res://scenes/lanes_test.tscn', '--', '--test', ...west]]);
 jobs.push(['district-world', ['res://scenes/world_test.tscn', '--', '--test', ...west]]);
 for (let p = 0; p < 3; p++) jobs.push(['district-walk-' + p, ['--fixed-fps', '30', '--', `--auto=west_${p}`, ...west]]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
