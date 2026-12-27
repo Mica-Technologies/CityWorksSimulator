@@ -326,8 +326,10 @@ func _parked() -> void:
 	game.signals.clock = (q.from + 0.5) * 3600.0
 	t.ok(SweepDays.now(game).is_empty() and Vector2i(e, side) in SweepDays.on_route(game), "it is on the sheet, and nobody is sweeping yet")
 	var curb := c.route.curb(c.route.jobs[0])
+	# Only as far as past that car, or a sheet with one side on it would be finished.
 	for i in curb.n:
-		w.field.sweep(curb, i, -0.2, 2.8, 0.9, 0.9, true)
+		if curb.mid(i) < half + 12.0:
+			w.field.sweep(curb, i, -0.2, 2.8, 0.9, 0.9, true)
 	var here := SweepDays.now(game)
 	t.ok(here.size() == 1 and here[0].e == e and here[0].side == side and here[0].mine, "then it says where the broom is: %s" % [here])
 	t.ok(not SweepDays.in_the_way(game, at), "and behind it a car is not in the way any more")
