@@ -163,7 +163,7 @@ func _state(n: Node3D) -> Array:
 				var v: Variant = n.get_instance_shader_parameter(p)
 				if v is Vector4 and v != Vector4.ZERO or v is float:
 					paint[p] = v.snappedf(0.01) if v is Vector4 else v
-		return ["mesh", key(n.mesh), key(n.material_override), over, paint, n.cast_shadow, n.visibility_range_end]
+		return ["mesh", key(n.mesh), key(n.material_override), over, paint, n.cast_shadow, n.visibility_range_end, n.visibility_range_begin]
 	if n is MultiMeshInstance3D:
 		var m: MultiMesh = n.multimesh
 		if m == null or m.mesh == null or m.instance_count == 0:
