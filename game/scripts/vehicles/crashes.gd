@@ -865,6 +865,7 @@ func _puddle(e: Dictionary, at: Vector3) -> void:
 	e.bits.append(d)
 	var t := d.create_tween()
 	t.tween_property(d, "size", Vector3(_rng.randf_range(1.6, 2.4), 1.0, _rng.randf_range(1.2, 1.7)), 25.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	d.set_meta("spreads", t)
 
 
 func _marks(e: Dictionary, w: Wreck) -> void:

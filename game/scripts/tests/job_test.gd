@@ -61,6 +61,9 @@ func _ready() -> void:
 		_near_by(jobs, signals)
 		_pockets()
 		_every_signal(jobs, signals)
+		_ground(signals)
+		_reports(jobs, signals)
+		_left(jobs, signals)
 	print("jobs %d/%d: %d checks, %d failed" % [part + 1, parts, n, bad])
 	get_tree().quit(1 if bad else 0)
 
@@ -159,6 +162,70 @@ func _every_signal(jobs: Jobs, signals: Signals) -> void:
 	ok(wrong.is_empty(), "%d faults that are none: %s" % [wrong.size(), wrong.keys().slice(0, 12)])
 
 
+## A wire on ground lets the signal flash. The breaker goes when the street it feeds has its turn, with or without cars.
+func _ground(signals: Signals) -> void:
+	var jobs := Jobs.new()
+	jobs.setup(signals)
+	var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits("ground", q))
+	for i in 12:
+		var s: SignalSite = list[i * 17 % list.size()]
+		_run(s, 900)
+		jobs.inject(jobs.make("ground", s))
+		var c := s.cab
+		c.sw.flash = true
+		c.breaker.signal = true
+		for k in 600:
+			s.tick()
+		ok(c.breaker.signal and c.mode == Cabinet.FLASH, "%s: the breaker holds in flash" % s.d.name)
+		c.sw.flash = false
+		var green := -1
+		for k in 1500:
+			for ch in range(1, 9):
+				if c.volts[ch * 3 + 2] > 60.0 and c.grounded.has(ch * 3 + 2):
+					green = ch
+			if not c.breaker.signal:
+				break
+			for q in s.ctl.detectors:
+				q.on = false
+			s.tick()
+		ok(not c.breaker.signal and green > 0, "%s: it trips on the green of the street with the bad wire, on an empty road" % s.d.name)
+		ok(green > 0 and "\u03a9" in c.reading("field:%d:2" % green), "%s: and the meter finds it there" % s.d.name)
+		jobs.heal(s)
+	jobs.free()
+
+
+## What the report offers could have happened at that signal, and its notes read as sentences.
+func _reports(jobs: Jobs, signals: Signals) -> void:
+	var odd := {}
+	for kind: String in Jobs.KINDS:
+		var list := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))
+		for i in 6:
+			var s: SignalSite = list[i * 29 % list.size()]
+			jobs.active = jobs.make(kind, s)
+			var c := jobs.choices()
+			if c.size() != 4 or kind not in c or c.any(func(k: String) -> bool: return not Jobs.suits(k, s)):
+				odd["%s at %s: %s" % [kind, s.d.name, c]] = true
+	jobs.active = {}
+	ok(odd.is_empty(), "%d reports offer what can't be: %s" % [odd.size(), odd.keys().slice(0, 4)])
+	for q: Array in [["An LED module had failed", "an LED module had failed"], ["STOP TIME had been left on", "STOP TIME had been left on"], ["The controller had failed", "the controller had failed"], ["Lit output", "lit output"]]:
+		ok(Jobs.within(q[0]) == q[1], "\"%s\" inside a sentence: %s" % [q[0], Jobs.within(q[0])])
+
+
+## A mended signal with something else left wrong in its controller is not a finished call.
+func _left(jobs: Jobs, signals: Signals) -> void:
+	var sound := signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.left_wrong(q).is_empty()).size()
+	ok(sound == signals.sites.size(), "%d of %d signals are sound as they stand" % [sound, signals.sites.size()])
+	var s := signals.sites[0]
+	jobs.active = jobs.make("police_off", s)
+	var n := jobs.checks().size()
+	for q: Callable in [func(p: Dictionary) -> void: p.omit[2] = true, func(p: Dictionary) -> void: p.mode = "FREE", func(p: Dictionary) -> void: p.yellow[2] = 3.0]:
+		q.call(s.ctl.prog)
+		ok(jobs.checks().size() == n + 1 and not jobs.ready_to_close(), "it isn't done with that left: %s" % [Jobs.left_wrong(s)])
+		s.reload_program()
+	ok(jobs.checks().size() == n, "and is once it's put right")
+	jobs.active = {}
+
+
 func _run(s: SignalSite, ticks: int) -> void:
 	for i in ticks:
 		if i % 9 == 0:
@@ -180,6 +247,15 @@ func _shows(kind: String, s: SignalSite) -> bool:
 		"contactor": return s.cab.mode == Cabinet.FLASH or s.cab.fault == "RED FAIL"
 		"police_off", "ground", "surge": return s.cab.mode == Cabinet.DARK
 		"led": return s.dead_lamps().size() == 1
+		"walk_led": return s.dead_lamps().size() == 2 and s.dead_lamps().all(func(i: int) -> bool: return s.lamps[i].head < 0)
+		"flasher":
+			# It runs, and in flash some street has no light at all.
+			var ran := s.cab.healthy()
+			s.cab.sw.flash = true
+			_run(s, 30)
+			var dark := range(1, 17).filter(func(ch: int) -> bool: return s.cab.used[ch] and s.cab.flash_prog[ch] > 0 and s.cab.t - s.cab.last_lit[ch * 3 + s.cab.flash_prog[ch] - 1] > 2.0)
+			s.cab.sw.flash = false
+			return ran and not dark.is_empty()
 		"turned": return not s.turned.is_empty()
 		"button_dead", "button_stuck": return not s.stuck_button.is_empty()
 		"clock": return absf(s.ctl.clock_error) > 3600.0
@@ -224,7 +300,10 @@ func _mend(kind: String, s: SignalSite, j: Dictionary) -> void:
 			ok(not c.breaker.main, "MAIN will not hold on a burnt surge protector")
 			c.surge.bad = {}
 			c.breaker.main = true
-		"led": s.lamps[s.dead_lamps()[0]].bad = ""
+		"led", "walk_led":
+			for i in s.dead_lamps():
+				s.lamps[i].bad = ""
+		"flasher": c.flasher.bad = {}
 		"turned": s.turned.clear()
 		"button_dead", "button_stuck": s.stuck_button.clear()
 		"clock":
