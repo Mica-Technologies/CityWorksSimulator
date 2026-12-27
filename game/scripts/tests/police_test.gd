@@ -369,19 +369,21 @@ func _siren() -> void:
 	check(over.scene < 0.5 and over.run > 1.2, "a driver pulls over for the siren behind them, not for the lights alone: %.1f and %.1f m" % [over.run, over.scene])
 	# And there is room to go by: the car drives on in the middle of its lane, past one that has pulled over.
 	var first := l
-	for cls: String in ["core", "side", "main"]:
+	for cls: String in ["core", "side", "minor"]:
 		l = null
 		for i in net.lanes.size():
-			if l == null and net.edges[net.lanes[i].e].cls == cls and traffic.lane(i).length > 170.0 and not net.lanes[i].turn and traffic.lane(i).right < 0 and float(net.lanes[i].split) > 150.0:
+			if l == null and net.edges[net.lanes[i].e].cls == cls and traffic.lane(i).length > 120.0 and not net.lanes[i].turn and traffic.lane(i).right < 0 and float(net.lanes[i].split) > 105.0:
 				l = traffic.lane(i)
+		check(l != null, "%s: there is a street of that kind to try" % cls)
 		if l == null:
 			continue
 		traffic.focus = l.pts[0]
+		traffic.populate()
 		for i in range(traffic.cars.size() - 1, -1, -1):
 			traffic._remove(i)
-		var c := traffic.pour(l.id, 60.0, true)
+		var c := traffic.pour(l.id, 40.0, true)
 		car.set_lights("run")
-		var s_ := 34.0
+		var s_ := 20.0
 		var gap := INF
 		for i in int(14.0 / DT):
 			s_ = minf(s_ + 6.0 * DT, l.length - 1.0)
@@ -392,8 +394,10 @@ func _siren() -> void:
 			if c.lane == l.id and c.link.is_empty() and s_ > c.s - c.length and s_ < c.s + 4.7:
 				var side := Vector3(-q[1].z, 0, q[1].x)
 				gap = minf(gap, minf((c.steer - q[0]).dot(side), (c.rear - q[0]).dot(side)) - 1.9)
+		print("  %s: %.2f m between the patrol car and a car that has pulled over" % [cls, gap])
 		check(gap > 0.15 and gap < 5.0, "%s: there is room between the patrol car and a car that has pulled over: %.2f m" % [cls, gap])
 	traffic.focus = first.pts[0]
+	traffic.populate()
 	car.set_lights("off")
 	car._process(DT)
 	check(traffic.beacons.is_empty() and RightOfWay.sounding == "", "and nobody does once it is off")

@@ -1198,7 +1198,7 @@ func _think(c: Car) -> void:
 		else:
 			_make_way(c, stays)
 		if c.dodge != 0.0:
-			top = minf(top, 3.6)
+			top = minf(top, 5.0 if c.dodge >= 1.7 and _passed_by(c) < 60.0 else 3.6)
 		elif by.z != 0.0:
 			c.dodge = by.z
 			# From a stop close behind them it creeps out first.
@@ -1208,7 +1208,10 @@ func _think(c: Car) -> void:
 		elif not c.calls.is_empty() and street and rule == null and c.calls[0][0] == c.lane and float(c.calls[0][1]) - c.s < 22.0:
 			c.dodge = 0.7       # in to the kerb
 	if c.dodge >= 1.7 and _passed_by(c) < 30.0:
-		top = minf(top, 1.5)         # over to the side, and all but standing until it is by
+		# Over to the side, tail and all, and all but standing until it is by. A tail only comes over while the car rolls.
+		var across := Vector3(-c.course.z, 0, c.course.x)
+		var over := c.lat > c.dodge - 0.2 and (c.steer - c.rear).dot(across) < 0.2
+		top = minf(top, 1.5 if over else 5.0)
 	if c.lat < -1.0 and c.dodge == 0.0 and not c.beacon and (not street or c.s < 15.0 or rule and rule.beside(c.s)):
 		top = minf(top, 3.0)
 	var full := c.v / maxf(top, 0.1)
