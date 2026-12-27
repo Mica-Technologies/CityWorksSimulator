@@ -239,8 +239,9 @@ If others can't find the host, let the game through the host's firewall on priva
 - There are only pre-releases to download, and they have rough edges.
 - Nobody has tried it on an Intel Mac.
 - Some of the newest work has only been tested without a window, and playing together hasn't been tried on two real computers.
-- A call you leave half done starts over for the firefighter, and for anybody who joins somebody else's game. The dispatcher's
-  open calls are gone when you come back. In the other trades you pick up where you left off, and your career is always kept.
+- A call you leave half done starts over for the firefighter once something is burning or a pipe has burst, and when you help
+  out in a trade that somebody else in your game was in first. The dispatcher's open calls are gone when you come back.
+  Otherwise you pick up where you left off, and your career is always kept.
 - Cars still drive through some things, and a bus or a truck that turns can brush past another car.
 - Once in a while the game crashes while the city is loading. If it does, start it again.
 - Nobody has tried it on a computer with 8 GB of memory or integrated graphics.

@@ -45,6 +45,22 @@ static func make(t: Traffic, edge: int, from: float, to: float, before: float) -
 	return o
 
 
+## Past road work the lines where they stop are those of the work zone. False when it is another street.
+func line_up(f: FlagZone) -> bool:
+	if ways.size() != 2 or not range(2).all(func(i: int) -> bool: return ways[i].lanes.has(f.rules[i].lane)):
+		return false
+	for w in ways:
+		for id: int in w.lanes:
+			if _on:
+				traffic.paddles.erase(id)
+	for i in 2:
+		var r := f.rules[i]
+		ways[i].lanes = {r.lane: r.hold}
+		ways[i].clear = {r.lane: r.out}
+	_apply()
+	return true
+
+
 static func spot_(e: Dictionary, s: float) -> Vector3:
 	var p: Array = TrashRoute.on(e, clampf(s, 0.0, float(e.len)))
 	return Vector3(p[0].x, 0, p[0].y)
