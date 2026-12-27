@@ -263,7 +263,6 @@ func _set_the_scene() -> void:
 	_rail_hits = 0
 	_pour_t = 0.0
 	idle_reading = "-- mph"
-	_hits = game.main.railway.hits
 	var t: Traffic = game.main.traffic
 	if active.has("site"):
 		var s: SignalSite = active.site
@@ -285,6 +284,7 @@ func _set_the_scene() -> void:
 		var e: Dictionary = t.net.edges[active.edge]
 		var s := _along_edge(e, x.at)
 		post = HandPost.make(t, active.edge, s, s, Railway.STOP + 1.0)
+		_hits = post.struck()
 		active.info.alone = 60.0
 	elif active.kind == "flagger":
 		post = PoliceShare.hand_post(t, _ends())
@@ -1065,8 +1065,8 @@ func _trains(delta: float) -> void:
 			active.info.met_ = false
 			GameState.toast.emit("Dispatch: a train will be at your crossing in about 40 seconds.", "warn")
 		return
-	if r.hits > _hits:
-		_hits = r.hits
+	if not game.main.traffic.led and post.struck() > _hits:
+		_hits = post.struck()
 		blame(30, "A train hit a car at the crossing")
 	if due < 11.0 and due > 0.0 and post.says.any(func(w: String) -> bool: return w != Officer.STOP):
 		blame(15, "Traffic was not stopped both ways with a train close")
