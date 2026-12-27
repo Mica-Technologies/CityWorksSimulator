@@ -138,7 +138,19 @@ func planned() -> Array:
 			_nowhere.append("plaza")
 		if not Maps.offers("snow"):
 			_nowhere.append("thaw")
+		if storm.bends().is_empty():
+			_nowhere.append("curve")
 	return _nowhere
+
+
+## Only what this city has a place for.
+func lessons() -> Dictionary:
+	var all := super()
+	var out := {}
+	for l: String in all:
+		if all[l][2] not in planned():
+			out[l] = all[l]
+	return out
 
 
 func alike(_kind: String) -> Array:

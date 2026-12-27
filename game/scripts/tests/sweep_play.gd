@@ -883,13 +883,18 @@ func curbs_() -> void:
 
 ## Where on this map a storm has work, and that all of it can be reached: `sweep_places`, some of each kind.
 func sweep_places() -> void:
-	print("  %d streets with a low point, %d with a curve" % [c.storm.lows().size(), c.storm.bends().size()])
-	t.ok(c.storm.lows().size() > 5 and c.storm.bends().size() > 5, "there are places enough")
+	StormWork._bends.clear()
+	var t0 := Time.get_ticks_usec()
+	var curves := not c.storm.bends().is_empty()
+	print("  %d streets with a low point, %d with a curve, found in %.0f ms" % [c.storm.lows().size(), c.storm.bends().size(), (Time.get_ticks_usec() - t0) / 1000.0])
+	t.ok(c.storm.lows().size() > 5, "there are places enough")
+	# A city of straight streets has no such job, and no lesson about it.
+	t.ok(("curve" in c.planned()) != curves and c.lessons().has("sw_curve") == curves, "there is work on curves where there are curves")
 	var tight := c.storm.bends().filter(func(q: Array) -> bool: return not c.work.clear(q[0], q[1] - 24.0, q[1] + 24.0))
 	print("  %d curves with something in the way: %s" % [tight.size(), tight.map(func(q: Array) -> String: return game.main.world.net.edges[q[0]].name)])
-	t.ok(c.storm.bends().size() - tight.size() > 20, "there are curves enough with a clear curb: %d" % (c.storm.bends().size() - tight.size()))
+	t.ok(not curves or c.storm.bends().size() - tight.size() > 20, "there are curves enough with a clear curb: %d" % (c.storm.bends().size() - tight.size()))
 	var far := 0                     # signs that are too far from the closure to walk to
-	for k: String in ["flood", "drains", "spill", "curve"]:
+	for k: String in ["flood", "drains", "spill"] + (["curve"] if curves else []):
 		for n in int(GameState.args.get("many", 6)):
 			c._rng.seed = n * 31 + 5
 			c.take(c.make(k))

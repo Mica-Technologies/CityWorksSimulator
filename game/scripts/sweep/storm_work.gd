@@ -120,6 +120,9 @@ func bends() -> Array:
 	if not _bends.has(id):
 		var out := []
 		for e: int in _streets(["local", "collector", "minor"], 70.0, 600.0):
+			# Most streets are nearly straight all the way, and need no closer look.
+			if _turns(_index().net.edges[e].pts) < 0.34:
+				continue
 			var t := _index().street(e)
 			var most := 0.34
 			var at := -1.0
@@ -135,6 +138,20 @@ func bends() -> Array:
 				out.append([e, at])
 		_bends[id] = out
 	return _bends[id]
+
+
+## How much a line turns in all, to either side.
+static func _turns(pts: Array) -> float:
+	var sum := 0.0
+	var was := Vector2.ZERO
+	for i in range(2, pts.size(), 2):
+		var d := Vector2(pts[i] - pts[i - 2], pts[i + 1] - pts[i - 1])
+		if d.length_squared() < 0.0001:
+			continue
+		if was != Vector2.ZERO:
+			sum += absf(was.angle_to(d))
+		was = d
+	return sum
 
 
 func _pick(list: Array, home: Vector2, rng: RandomNumberGenerator) -> Array:
