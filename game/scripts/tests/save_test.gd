@@ -221,11 +221,11 @@ func _city() -> void:
 	if only.is_empty() or only.has("when"):
 		await _when()
 	# Those with a truck of their own come last: it takes the place of the van, which the metro has standing by.
-	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "metro", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone", "parking"]:
+	for id: String in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "metro", "medic", "road", "snow", "sweep", "sanitation", "tow", "engine", "police", "bus", "zone", "parking"]:
 		if game.crews.has(id) and (only.is_empty() or only.has(id)):
 			await _trade(game.crews[id])
 	for id: String in game.crews:
-		ok(id in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sanitation", "tow", "engine", "police", "bus", "zone", "parking", "metro"], "%s is in this test" % id)
+		ok(id in ["fire", "water", "paving", "radio", "cell", "power", "dispatch", "medic", "road", "snow", "sweep", "sanitation", "tow", "engine", "police", "bus", "zone", "parking", "metro"], "%s is in this test" % id)
 
 
 func _cost(id: String) -> void:
@@ -588,6 +588,10 @@ func _fit(c: Crew) -> void:
 			c.truck.hopper = 3100.0
 			c.truck.tank = 55.0
 			c.truck.load_ = "sand"
+		"sweep":
+			c._bring_out("sweeper")
+			c.truck.load_ = 3.25
+			c.truck.tank = 60.0
 		"dispatch":
 			c.shift = {"calls": 3, "stars": 12, "late": 1}
 			c.log_ = [{"n": 4, "title": "Alarm", "place": "Mill Street", "stars": 4, "why": "Quick"}]
@@ -700,6 +704,9 @@ func _unset(c: Crew) -> void:
 			c.truck.hopper = 0.0
 			c.truck.tank = 0.0
 			c.truck.load_ = "salt"
+		"sweep":
+			c.truck.load_ = 0.0
+			c.truck.tank = SweeperTruck.TANK
 		"dispatch":
 			c.shift = {"calls": 0, "stars": 0, "late": 0}
 			c.log_ = []
@@ -715,6 +722,7 @@ func _same(c: Crew) -> void:
 			c.drive_("sidekick")
 			ok(is_equal_approx(c.truck.packer.kg, 500.0) and is_equal_approx(c.truck.fuel, 0.7), "sanitation: which is there when it is taken")
 		"snow": ok(c.truck.hopper == 3100.0 and c.truck.tank == 55.0 and c.truck.load_ == "sand", "snow: what is in the hopper and the tanks")
+		"sweep": ok(c._inside("sweeper") == [3.25, 60.0], "sweep: what is in the hopper and the tank, also when the call needs another truck: %s, %s" % [c._inside("sweeper"), c.truck.kind])
 		"dispatch":
 			ok(c.shift.calls == 3 and c.shift.stars == 12 and c.log_.size() == 1, "dispatch: how the day has gone")
 			_calls_back(c)

@@ -1,0 +1,6 @@
+[
+	{"name": "in_hospital", "place": "hospital", "at": [26, 1.7, 37], "look": [74, 1.6, 27], "hour": 11},
+	{"name": "in_mall", "place": "mall", "at": [33, 1.7, 35], "look": [110, 1.6, 35], "hour": 11},
+	{"name": "in_school", "place": "school", "at": [78, 1.7, 28], "look": [86, 1.6, 60], "hour": 11},
+	{"name": "in_signals", "place": "signals", "at": [17, 1.7, 35], "look": [31, 1.5, 20], "hour": 11}
+]

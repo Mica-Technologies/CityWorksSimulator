@@ -385,6 +385,7 @@ func _city() -> void:
 		print("%-34s score %6.2f, truck %.1f m off at %.2f, %.2f above the eye" % [s.d.name, v.score, c.length(), c.x / -c.z, c.y / -c.z])
 		clear += 1 if v.score < 30.0 else 0
 	check(clear >= 4, "the front page has a clear view at most signals: %d of 6" % clear)
+	_far_trees(main.world)
 	var space := game.truck.get_world_3d().direct_space_state
 	check(not space.intersect_ray(PhysicsRayQueryParameters3D.create(eye_at, eye_at + Vector3.DOWN * 30.0, 3)).is_empty(), "what is in the way can be felt: the road is")
 	# The lights round the last of them. (What a MultiMesh holds cannot be read back without a window.)
@@ -409,6 +410,36 @@ func _city() -> void:
 		check(close._on.is_empty(), "nothing is left in detail far away")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## The trees of a square take their simpler look all at once, and never while one of them is close by. The engine measures to the
+## middle of them all.
+func _far_trees(world: World) -> void:
+	var row := PackedFloat32Array()
+	for x: float in [-90.0, -80.0, 90.0]:
+		var one := PackedFloat32Array()
+		one.resize(16)
+		one[3] = x
+		row.append_array(one)
+	check(is_equal_approx(World.spread(row), 90.0) and World.spread(PackedFloat32Array()) == 0.0, "how far a square's trees reach from their middle")
+	var least: float = World.TREES_PLAINER[clampi(GameState.g_detail, 0, 2)]
+	var seen := 0
+	var wide := 0
+	var early := 0
+	var gaps := 0
+	for m: MultiMeshInstance3D in world.find_children("*", "MultiMeshInstance3D", true, false):
+		var name_: Variant = world._prefabs.find_key(m.multimesh.mesh)
+		if not (name_ is String and name_.begins_with("tree_") and m.has_meta("far")):
+			continue
+		seen += 1
+		early += int(m.visibility_range_end < least)
+		wide += int(m.visibility_range_end > least + 40.0)
+		var off: MultiMeshInstance3D = null
+		for o: MultiMeshInstance3D in m.get_parent().find_children("*", "MultiMeshInstance3D", false, false):
+			if o != m and o.multimesh == m.get_meta("far") and o.visibility_range_begin > 0.0:
+				off = o
+		gaps += int(off == null or off.visibility_range_begin >= m.visibility_range_end)
+	check(seen > 20 and early == 0 and wide > seen / 2 and gaps == 0, "no tree near by loses its leaves: %d groups, %d too early, %d reach out, %d with a gap" % [seen, early, wide, gaps])
 
 
 ## The medium-duty cab that several of the city's trucks can stand on: its size, its cost, and that a road truck takes it.

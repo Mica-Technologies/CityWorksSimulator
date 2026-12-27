@@ -484,9 +484,11 @@ func _cooler() -> void:
 	if t.kind == "parking":
 		at = Vector3(0.88, 0.95, 0.62)
 	if t is RoadTruck or t is TrashTruck:
-		var q := TrashModels.places(RoadTruck.P if t is RoadTruck else (t as TrashTruck).p)
+		var q := (t as RoadTruck).seat() if t is RoadTruck else TrashModels.places((t as TrashTruck).p)
 		at = Vector3(1.12 if t is RoadTruck else -float(q.side) * (float((t as TrashTruck).p.w) + 0.05), 0.55, float(q.front) + 0.56)
 		size = Vector3(0.14, 0.4, 0.6)
+		if t is CompactTruck:
+			at = Vector3(0.60, 0.56, -0.03)      # on the water tank
 	_box = Usable.make(t, at, size, "Your cooler", func() -> void: open(""), "Food, drink and breaks")
 	_box.second = func() -> void: have_something()
 	_box.second_hint = func() -> String:

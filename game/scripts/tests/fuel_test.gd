@@ -75,7 +75,7 @@ func _burns() -> void:
 		var f := _new(s, Fuel.RELAXED)
 		check(f.range_() > 25.0, "%s: a relaxed tank lasts for more than a day (%.0f miles)" % [s, f.range_()])
 		check(_new(s).range_() > 12.0, "%s: a realistic one for a good part of a day (%.0f miles)" % [s, _new(s).range_()])
-	for s: String in ["bucket", "trash", "engine", "plow", "road"]:
+	for s: String in ["bucket", "trash", "engine", "plow", "sweeper", "vacuum", "compact", "road"]:
 		check(_took(_new(s), 0.0, 1.0, true) > 1.4 * _took(_new(s), 0.0, 1.0), "%s: its machinery takes a good deal" % s)
 	# One long step is as good as many short ones.
 	var a := _new()
