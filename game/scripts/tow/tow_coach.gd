@@ -116,6 +116,9 @@ func _make() -> void:
 		return
 	if t.cases.is_empty():
 		return
+	if t.hopeless() != null:
+		_add("hand", false, ["press", "{tablet}, then Call the yard for a hand"], "Call the yard for a hand.", "You can't get this car any farther with what's on the truck. They'll set it on its wheels behind you.", "", tr.to_global(Vector3(-1.1, 1.55, -2.6)))
+		return
 	match t.papers[t.cases[0]].goal:
 		"fix": _fix()
 		"free": _free()
@@ -198,7 +201,7 @@ func _load(c: Casualty) -> bool:
 		_add("ahead", false, ["press", "{use} at the driver's door"], "Pull ahead a few feet. The bed needs room to come down." if ahead else "Pull past the car, so your tail points at its nose.", "Leave about a car length between the two." if ahead else "The bed is at the back, so the car has to be behind you.", "", c)
 		return false
 	# The more road there is between them, the farther off to the side it may stand: it is steered in on the way.
-	if tr.slide < 0.05 and w.state == "home" and absf(nose.x) > 0.42 * maxf(nose.z - 8.5, 1.5):
+	if tr.slide < 0.05 and w.state == "home" and absf(nose.x) > (1.0 if c.stiff() else 0.42 * maxf(nose.z - 8.5, 1.5)):
 		_add("line_up", false, ["press", "{use} at the driver's door"], "Move the truck so its tail points straight at the car.", "From off to the side it comes up crooked and slips off the bed.", "", c)
 		return false
 	if tr.slide < TowTruck.FAR - 0.02:

@@ -694,4 +694,14 @@ func _dispatch() -> void:
 func _refusals() -> bool:
 	var a := Party._other_map({"map": "merrimack 1 2 3", "city": "Merrimack Valley"})
 	var b := Party._other_map({"map": OTHER + " 9 9 9", "city": "Tarrowby Flats"})
+	ok("If it isn't on your list" in a and "main menu" in a, "one whose game does not say which maps it has hears both")
+	var has := Party._other_map({"map": "merrimack 1 2 3", "city": "Merrimack Valley", "maps": ["merrimack", OTHER]})
+	ok("Choose Tarrowby Flats in the main menu" in has and not "separate download" in has and not "isn't on your list" in has, "one who has the map only has to choose it: %s" % has)
+	MapPacks.also_known = [{"id": OTHER, "name": "Tarrowby Flats", "region": "Nowhere"}]
+	var lacks := Party._other_map({"map": "merrimack 1 2 3", "city": "Merrimack Valley", "maps": ["merrimack"]})
+	ok("You don't have Tarrowby Flats yet: it's a separate download" in lacks and "how to add it" in lacks, "one who lacks it hears that it is a download: %s" % lacks)
+	ok("separate download" in Party._other_map({"map": "merrimack 1 2 3", "maps": 7}), "and nonsense for a list is no list")
+	var old := Party._other_map({"map": OTHER + " 9 9 9", "maps": [OTHER]})
+	ok("same download" in old and not "version of the game" in old, "two different downloads of a map are told apart from two games: %s" % old)
+	MapPacks.also_known = []
 	return "Tarrowby Flats" in a and "Merrimack Valley" in a and "different" in b and "Tarrowby Flats" in b

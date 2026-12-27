@@ -143,6 +143,8 @@ func _solids() -> void:
 
 
 func _lights() -> void:
+	# The blade stands before those of the cab: it drives by the pair over it.
+	RoadModels.light_up(self, _lamps, "low")
 	for e: float in [-1.0, 1.0]:
 		var side := "left" if e < 0.0 else "right"
 		_lamp("head", Vector3(e * 0.62, 1.70, -4.335), Vector3.FORWARD, 0.085)

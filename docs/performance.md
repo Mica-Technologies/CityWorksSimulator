@@ -122,6 +122,8 @@ with them, counted without a screen (`tools/low_views.json`):
 | `front_restaurant` | 2,148 | 954 |
 | `front_fuel_1` | 1,641 | 901 |
 
+- **The road crew's and the traffic control truck** are one plain shape from 65 m on (`RoadModels.far`), with the lamps that
+  burn: an arrow board is seen from down the street. `_glow` lets go of the lamps that are off. Near by they take under 70 draws
 - **Houses, poles, transformers and street light arms** have a second model in `prefabs.mjs`, called `name~far`, for the squares farther
   off: 170, 230 or 300 metres from the middle of the square, by the setting for detail. Give one to what stands about in hundreds.
   Below High the simple one also throws the shadow of the other.
