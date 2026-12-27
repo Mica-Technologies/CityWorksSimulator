@@ -68,7 +68,7 @@ static func by_name(n: String) -> Resource:
 		"@vehicles": return Vehicles.mat(k)
 		"@hardware": return Hardware.mat(k)
 		"@radio": return RadioArt.mat(k)
-		"@rig": return RigModels.mesh(k) if k in ["mill", "broom", "tack", "paver", "roller", "dump", "dump_up", "kettle", "plate"] else null
+		"@rig": return RigModels.mesh(k) if k in RigModels.KINDS else null
 		"@trash": return TrashRig.parts(k.get_slice(":", 0)).get(k.get_slice(":", 1)) if TrashModels.SPEC.has(k.get_slice(":", 0)) else null
 		"@tow": return TowModels.named(k)
 		"@duty": return RoadModels.named(k)
