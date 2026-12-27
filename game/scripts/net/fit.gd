@@ -308,6 +308,12 @@ static func job(j: Variant, trade: String, g: Game) -> bool:
 	return where == null or not where is Dictionary or where.values().all(spot)
 
 
+## A car that somebody wants towed: where it stands, which way it points and how it looks.
+static func car(d: Variant) -> bool:
+	return d is Dictionary and d.size() <= 8 and d.get("at") is Vector3 and spot(d.at) and d.get("way") is Vector3 and d.way.is_finite() and absf(d.way.length() - 1.0) < 0.05 and d.get("kind") is String and Casualty.SORTS.has(d.kind) \
+		and d.get("paint") is Color and is_finite(d.paint.r + d.paint.g + d.paint.b) and word(d.get("plate", ""), 12) and word(d.get("why", ""), 60)
+
+
 ## What the whole numbers in a job are, by the trade and their name: how many of those there are here. A job is looked
 ## at with these before a crew takes it over, for it is looked up by them. `null` is a number that nothing is looked up by.
 static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
@@ -376,7 +382,7 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 		"radio":
 			var r: RadioNet = g.radio.world.net
 			return not j.has("target") or j.target is int and r.radios.has(j.target) or j.target is String and (r.repeaters.has(j.target) or g.radio.world.sites.has(j.target)) or _no("Fit._in_city: there is no radio %s" % _brief(j.target))
-		"tow": return not j.has("site") or num(j.site) and Party._site(int(j.site)) != null or _no("Fit._in_city: a signal that is not here")
+		"tow": return (not j.has("car") or car(j.car)) and (not j.has("caller") or j.caller is Array and j.caller.size() == 2 and num(j.caller[0]) and num(j.caller[1])) and (not j.has("site") or num(j.site) and Party._site(int(j.site)) != null) or _no("Fit._in_city: a signal that is not here")
 		"medic", "road":
 			for k: String in ["house", "out"]:
 				if j.has(k) and not (j[k] is Array and j[k].size() == 2 and num(j[k][0], -MAP, MAP) and num(j[k][1], -MAP, MAP)):

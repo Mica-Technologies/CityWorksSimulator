@@ -473,12 +473,14 @@ func buy(type: String, now: bool) -> bool:
 ## The cooler stands behind the passenger's seat, or hangs under the cab of a big truck, of whatever they drive now.
 func _cooler() -> void:
 	var t := game.truck
-	if is_instance_valid(_box) and _box.get_parent() == t:
+	if is_instance_valid(_box) and _box.get_parent() == t and _box.info.get("kind", "") == t.kind:
 		return
 	if is_instance_valid(_box):
 		_box.queue_free()
 	var at := Vector3(1.05 if t.kind == "service" else 1.14, 1.35, -0.85)
 	var size := Vector3(0.14, 0.9, 0.5)
+	if t.kind == "crew":
+		at = Vector3(1.0, 1.35, 0.42)
 	if t is RoadTruck or t is TrashTruck:
 		var q := TrashModels.places(RoadTruck.P if t is RoadTruck else (t as TrashTruck).p)
 		at = Vector3(1.12 if t is RoadTruck else -float(q.side) * (float((t as TrashTruck).p.w) + 0.05), 0.55, float(q.front) + 0.56)
@@ -489,6 +491,7 @@ func _cooler() -> void:
 		var it := needs.best(needs.at_hand(true))
 		return "" if it.is_empty() else "Have your " + str(Needs.ITEMS[it.type][0]).to_lower()
 	_box.hold = 0.3
+	_box.info.kind = t.kind
 	_box.collision_layer = Usable.LAYER if _live else 0
 
 
