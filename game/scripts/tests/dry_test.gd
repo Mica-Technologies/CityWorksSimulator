@@ -762,7 +762,8 @@ func _high() -> void:
 		var p := g.high_hooks(int(h.spans[s * 2]))
 		var q := g.high_hooks(int(h.spans[s * 2 + 1]))
 		var long: float = p[0].distance_to(q[0])
-		if long > 140.0:
+		# Also the first one out of a yard: poles along the yard's own street lead to the corner.
+		if long > 110.0:
 			ok(false, "span %d is %.0f m long" % [s, long])
 	ok(h.of.size() == h.at.size() / 6 and range(h.of.size()).all(func(i: int) -> bool: return (int(h.of[i]) < 0) == (int(h.at[i * 6 + 5]) == 2)), "it is known which street each of its poles stands in")
 	var other: PackedVector3Array = g.wires(g.key(g.pole_at(tall[0]))).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if not tall.is_empty() else PackedVector3Array()
