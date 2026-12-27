@@ -213,6 +213,7 @@ ten seconds. The numbers go to the log and to `.tmp/perf/<label>.json`; `low`, `
 | `--only=visit` | twenty-two buildings in turn, and what is held after each; `--held=1` says whose shapes they are, `--places=hotel,street` picks some |
 | `--only=back` | the frames while a building goes up the first time and again; `--places=` says which |
 | `--only=pictures` | how much video memory each graphics setting takes, by turning it off |
+| `--only=trades` | goes to a job of each trade and watches there; `--places=tow,snow` picks trades, `--kinds=3` how many kinds of job each |
 | `--only=chunks` | how long the pieces of a map square and of a signal take |
 | `--pics=1` | a picture of each place in `.tmp/a/` |
 
@@ -229,6 +230,20 @@ Lines that begin with `LATE` are frames over 33 ms: when, which nodes had just b
 pipelines were being made. Settings, Graphics has a readout of the same numbers for use while playing.
 
 `--headless` works too, for script times and node counts alone.
+
+The cars, their drivers and the signals by themselves, without a window:
+
+```
+godot --headless --path game res://scenes/flow_bench.tscn -- --test --minutes=1
+```
+
+It plays the same five minutes of traffic every time and prints microseconds for a step of each part, with a number at
+the end of each line made of where every car went. Work that is only meant to be faster leaves that number as it was, so
+compare it before anything else. Compare with the commit that yours is really based on: one more kind of car on the
+road makes every number another one.
+
+Times mean little on a busy computer. Look at the load first, run before and after in turn more than once, and believe a
+difference only when it is larger than the one between two runs of the same code.
 
 ## Rules
 

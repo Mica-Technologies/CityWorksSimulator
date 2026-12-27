@@ -45,6 +45,7 @@ var _batt: Label3D
 var _light: OmniLight3D
 var _t := 0.0
 var _out_t := 0.0
+var _close := true                   # somebody is near enough to see a switch move
 var _speaker: AudioStreamPlayer3D
 var _hum: AudioStreamPlayer3D
 
@@ -1234,14 +1235,21 @@ func _click() -> void:
 
 
 func _process(delta: float) -> void:
+	_out_t -= delta
+	# Shut and with nobody at it, a look four times a second is enough.
+	if _in == null and not _close and _out_t > 0.0:
+		return
 	for t: Array in _toggles:
 		if not is_instance_valid(t[0]):
 			continue
 		var to: float = (-0.6 if t[1].call() else 0.6) * t[2]
-		t[0].rotation = Vector3(0, lerp_angle(t[0].rotation.y, to, minf(1.0, delta * 22.0)), 0)
-	_out_t -= delta
+		var now: float = t[0].rotation.y
+		if absf(now - to) > 0.001:
+			t[0].rotation = Vector3(0, lerp_angle(now, to, minf(1.0, delta * 22.0)), 0)
 	if _out_t <= 0.0:
-		_out_t = 0.25
+		_out_t = randf_range(0.2, 0.3)     # not all of them in one frame
+		var cam := get_viewport().get_camera_3d()
+		_close = cam == null or cam.global_position.distance_squared_to(global_position) < 400.0
 		for q: Array in _lamps:
 			var on: bool = q[1].call()
 			q[0].emission_enabled = on
