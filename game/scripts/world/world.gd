@@ -52,7 +52,7 @@ var _tasks: Array[int] = []
 var _alive := true
 
 ## How far each kind of thing is drawn, where it is less than the near squares.
-const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0,
+const REACH := {"basin": 90.0, "manhole": 90.0, "valve_box": 60.0, "hydrant": 160.0, "mailbox": 140.0, "bench": 160.0, "bin": 160.0, "bush": 200.0, "sign_stop": 260.0, "sign_post": 220.0, "bike_post": 130.0, "park_post": 130.0, "park_meter": 90.0, "park_station": 160.0, "light_acorn": 420.0, "vault_grate": 90.0, "pad_one": 260.0, "pull_box": 80.0, "prv_vault": 160.0, "valve_box_purple": 60.0, "purple_strip": 200.0,
 	"cart": 110.0, "agave": 90.0, "dumpster": 180.0, "scrub_creosote_a": 170.0, "scrub_creosote_b": 170.0, "scrub_grass": 110.0, "scrub_yucca": 150.0, "scrub_pads": 114.0, "scrub_rocks": 114.0}
 ## How far off the middle of a square is where its `~far` things begin, by the setting for detail.
 const PLAINER: Array[float] = [170.0, 230.0, 300.0]
@@ -67,6 +67,7 @@ func setup(map: Dictionary) -> void:
 	chunk = map.chunk
 	half = map.half
 	Mats.setup()
+	Mats.parking_signs(map.dir)
 	Mats.dress()
 	add_child(grass)
 	UI.warm()
@@ -122,6 +123,7 @@ func _exit_tree() -> void:
 	_done.clear()
 	_busy = 0
 	CarView.parked = []
+	CarView.curb = []
 
 
 func key_at(p: Vector3) -> Vector2i:
@@ -681,7 +683,7 @@ func _near_node(k: Vector2i) -> Node3D:
 	var root := Node3D.new()
 	# What lies flat takes shadows but need not cast them.
 	var flat := MeshInstance3D.new()
-	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "paint_green", "sealant", "wire"]
+	const FLAT: Array[String] = ["ground", "asphalt", "concrete", "kerb", "grass", "tactile", "water", "paint_white", "paint_yellow", "paint_green", "paint_blue", "sealant", "wire"]
 	flat.mesh = f.mesh(FLAT)
 	root.set_meta("lawns", Grass.lawns(f))
 	flat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -692,6 +694,15 @@ func _near_node(k: Vector2i) -> Node3D:
 		root.add_child(built)
 	else:
 		built.free()
+	# The plates of the parking signs: too small to see from the next street but one, or to throw a shadow worth drawing.
+	var plates := f.mesh(["parking"])
+	if plates.get_surface_count() > 0:
+		var signs := MeshInstance3D.new()
+		signs.name = "parking_signs"
+		signs.mesh = plates
+		signs.visibility_range_end = REACH.park_post + 140.0
+		signs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(signs)
 	var inst := f.instances()
 	for name: String in inst:
 		if not _prefabs.has(name):

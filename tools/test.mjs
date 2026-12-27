@@ -102,7 +102,7 @@ jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
 jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);
 jobs.push(['tow-called', ['res://scenes/tow_test.tscn', '--', '--test', '--city=called']]);
 for (const what of ['hand', 'parked']) jobs.push(['tow-' + what, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${what}`]]);
-// ['bike', 561] belongs here too, once a long truck that has to stop beside ours no longer comes back into its lane there (traffic.gd).
+// ['bike', 561] belongs here too, once nobody comes out of the corner into the shared lane there while it is the others' turn: about 1 run in 13.
 for (const [k, seed] of [['illegal', 803]]) jobs.push([`tow-seed-${k}`, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=tow', `--only=${k}`, `--seed=${seed}`, '--at=lever_winch_a']]);
 for (const [how, k] of [['behind', 'illegal'], ['askew', 'crash2'], ['edge', 'illegal']]) jobs.push(['tow-stop-' + how, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work', `--stop=${how}`]]);
 jobs.push(['tow-wrecker', ['res://scenes/tow_test.tscn', '--', '--test', '--city=illegal', '--work', '--sort=wrecker']]);
@@ -124,6 +124,9 @@ jobs.push(['world-testlook', ['res://scenes/world_test.tscn', '--', '--test', '-
 // Careers that released versions saved: see tests/saves.
 jobs.push(['old-saves', ['res://scenes/old_saves_test.tscn', '--', '--test']]);
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
+jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
+for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
+jobs.push(['curb', ['res://scenes/curb_test.tscn', '--', '--test']]);
 // The same town with buried power lines and wet hydrants: see tools/world/maps/testdry.mjs.
 const DRY = path.join(root, '.tmp', 'dry');
 jobs.push(['dry', ['res://scenes/dry_test.tscn', '--', '--test', '--map=testdry', `--maps=${DRY}`]]);
