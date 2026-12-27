@@ -62,7 +62,7 @@ func _put(tr: Traffic) -> void:
 			continue
 		var l := tr.lane(list[-1])
 		var s := _rng.randf_range(0.2, 0.7) * l.length
-		if l.length < 50.0:
+		if l.length < 50.0 or tr.closed.has(l.id):
 			continue
 		var at: Vector3 = Traffic.along(l.pts, l.cum, s)[0]
 		if Vector2(at.x - here[0].x, at.z - here[0].z).length() > TO or not tr.foci.unseen(at, tr.focus, tr.facing, FROM, 300.0, 0.3):

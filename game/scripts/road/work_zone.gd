@@ -6,7 +6,7 @@ extends Node3D
 signal placed(kind: String, left: int)
 signal reached(node: Node3D)         # somebody takes one up
 
-const FACES := {"ahead": ["ROAD", "WORK", "AHEAD"], "right": ["RIGHT LANE", "CLOSED", "AHEAD"], "end": ["END", "ROAD WORK"], "shoulder": ["SHOULDER", "WORK"], "onelane": ["ONE LANE", "ROAD", "AHEAD"]}
+const FACES := {"ahead": ["ROAD", "WORK", "AHEAD"], "right": ["RIGHT LANE", "CLOSED", "AHEAD"], "end": ["END", "ROAD WORK"], "shoulder": ["SHOULDER", "WORK"], "onelane": ["ONE LANE", "ROAD", "AHEAD"], "closed": ["ROAD", "CLOSED", "AHEAD"]}
 const SNAP := 1.6
 
 var world: Node3D
