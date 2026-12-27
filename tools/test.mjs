@@ -101,7 +101,7 @@ jobs.push(['road', ['res://scenes/road_test.tscn', '--', '--test']]);
 jobs.push(['tow', ['res://scenes/tow_test.tscn', '--', '--test']]);
 jobs.push(['tow-city', ['res://scenes/tow_test.tscn', '--', '--test', '--city=all']]);
 jobs.push(['tow-called', ['res://scenes/tow_test.tscn', '--', '--test', '--city=called']]);
-for (const what of ['hand', 'parked']) jobs.push(['tow-' + what, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${what}`]]);
+for (const what of ['hand', 'parked', 'ticketed']) jobs.push(['tow-' + what, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${what}`]]);
 // ['bike', 561] belongs here too, once nobody comes out of the corner into the shared lane there while it is the others' turn: about 1 run in 13.
 for (const [k, seed] of [['illegal', 803]]) jobs.push([`tow-seed-${k}`, ['--fixed-fps', '30', '--', '--auto=resume', '--trade=tow', `--only=${k}`, `--seed=${seed}`, '--at=lever_winch_a']]);
 for (const [how, k] of [['behind', 'illegal'], ['askew', 'crash2'], ['edge', 'illegal']]) jobs.push(['tow-stop-' + how, ['res://scenes/tow_test.tscn', '--', '--test', `--city=${k}`, '--work', `--stop=${how}`]]);

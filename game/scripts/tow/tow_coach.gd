@@ -143,6 +143,13 @@ func _tow() -> void:
 				if not c.over() or c.to_global(c.get_node(k).position).y - c.car.global_position.y > -0.3:
 					_add("note_" + k, false, ["use"], {"plate": "Write down the plate.", "vin": "Write down the VIN.", "front": "Write down the damage in front.", "rear": "Look over the back.", "left": "Look over the left side.", "right": "Look over the right side."}[k], "Before you hook up. Then nobody can say you did it." if k == "front" else "", "", _on(c, k))
 					return
+	for c in t.cases:
+		if c == t.first() and t.boxed_in(c):
+			if t.room_behind(c):
+				_add("hand", false, ["press", "{tablet}, then Call the yard for a hand"], "Call the yard for a hand.", "Cars are parked too close for your winch. Two people will roll it out on dollies, to right behind your truck.", "", tr.to_global(Vector3(-1.1, 1.55, -2.6)))
+			else:
+				_add("beside", false, ["press", "{use} at the driver's door"], "Stop in the lane next to it, a little ahead.", "Cars are parked too close for your winch. It gets rolled out behind your truck, and needs room there.", "", c)
+			return
 	var bed := tr.aboard()
 	for c in t.cases:
 		if c == bed or c.where == "road" and bed == null and c == t.first():

@@ -42,7 +42,7 @@ static func sane(kind: String, d: Variant) -> bool:
 		"way": return _list(d, 0, 400) and d.all(func(q: Variant) -> bool: return q is Array and q.size() in [2, 3] and spot(q[0]) and Fit.num(q[1], 0.0, 40.0) and (q.size() < 3 or q[2] is bool))
 		"station": return _list(d, 0, 12) and (d.is_empty() or d.size() >= 6 and d[0] is String and d[1] is int and d[2] in ["muster", "out", "away"] and stand(d[3]) and d[4] is bool and d[5] is bool)
 		"engine": return _list(d, 2, 4) and d[0] is String and (d[0] in ["to", "leave"] and spot(d[1]) or d[0] == "pass" and d.size() > 2 and d[1] is int and num(d[2]))
-		"tow": return _list(d, 2, 3) and d[0] is String and Fit.whole(d[1], 0, 1 << 30) and (d[0] == "off" or d.size() == 3 and (d[0] == "say" and d[2] is String and d[2] in ["coming", "hooked", "done", "no"] or d[0] in ["call", "truck"] and Fit.car(d[2])))
+		"tow": return _list(d, 2, 3) and d[0] is String and Fit.whole(d[1], 0, 1 << 30) and (d[0] == "off" or d.size() == 3 and (d[0] == "say" and d[2] is String and d[2] in ["coming", "hooked", "done", "no", "wait"] or d[0] in ["call", "truck"] and Fit.car(d[2])))
 		"ems": return _list(d, 2, 3) and d[0] is String and Fit.whole(d[1], 0, 1 << 30) and (d[0] == "off" or d.size() == 3 and (d[0] == "say" and d[2] is String and d[2] in MedicCalls.STATES or d[0] == "call" and Fit.aid(d[2])))
 		"desk": return _list(d, 1, 12) and d[0] is String and _desk(d)
 	return true
