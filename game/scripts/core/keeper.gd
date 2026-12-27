@@ -17,6 +17,7 @@ const HERE_SHOP := ["care", "leds", "swapped", "moved", "visits", "lot"]
 const OUT := 25.0                   # metres from the shop: nearer than this the truck is home
 
 var game: Game
+var _last := -1                     # when it was last saved, in milliseconds since the game was opened
 var elsewhere := {}                 # what this career left on other maps: id -> what `turn` put aside
 var forced := false                 # a test has turned it on
 var _due := EVERY
@@ -62,6 +63,16 @@ func _process(delta: float) -> void:
 		GameState.toast.emit(why, "danger")
 
 
+## When the career was last saved, for the pause page. Nothing where nothing is kept.
+func ago() -> String:
+	if game.work.practice:
+		return "Practice isn't saved."
+	if _last < 0:
+		return ""
+	var m := (Time.get_ticks_msec() - _last) / 60000
+	return "Last saved %s." % ("just now" if m < 1 else "a minute ago" if m == 1 else "%d minutes ago" % m)
+
+
 ## True when it was saved: false when there is nothing to save, in practice and in tests.
 func save_now() -> bool:
 	_due = EVERY
@@ -74,6 +85,7 @@ func save_now() -> bool:
 	if _studies and game.crew == null:
 		_studies = false
 		game.projects.save()
+	_last = Time.get_ticks_msec()
 	Saves.cost = (Time.get_ticks_usec() - t) / 1000.0
 	return true
 
@@ -470,6 +482,7 @@ static func _spot(v: Variant) -> Array:
 func began(how: String) -> void:
 	_guest = Saves.away is Dictionary
 	_due = EVERY
+	_last = -1
 	if how == "practice":
 		return
 	if how == "new":

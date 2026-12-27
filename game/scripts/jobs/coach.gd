@@ -243,7 +243,7 @@ func how() -> String:
 	if pl.close_up and is_instance_valid(pl.close_up):
 		var mine := id.begins_with("cab:ctl") and _near_ctl() or id.begins_with("cab:mmu") and pl.close_up.part == "monitor"
 		if not mine and verb != "wait":
-			return "Right click to step back first"
+			return "{step_back} to step back first"
 	if not pl.perch.is_empty() and verb in ["fetch", "cones", "drive"]:
 		return "{down} to come down first"
 	match verb:
@@ -287,7 +287,7 @@ func _make() -> void:
 		_finish(s, s.cab)
 		return
 	if lesson == "cabinet":
-		_read("walk", "", "Walk with {forward} {left} {back} {right}, look with the mouse, {run} to run.", "The orange ring shows where to go or what to touch. {coach} hides and shows this help. The checklist on the left shows what's needed before you can close the call.")
+		_read("walk", "", "Walk with {move}, look with {look_with}, {run} to run.", "The orange ring shows where to go or what to touch. {coach} hides and shows this help. The checklist on the left shows what's needed before you can close the call.")
 	call("_" + _job.kind, s, s.cab)
 	_put_back(s.cab)
 
@@ -439,7 +439,7 @@ func _booting(act: Array, why: String) -> String:
 
 func _reach(at: Vector3, what: String) -> void:
 	var tr := game.truck
-	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. W and S drive and brake, Space stops. The boom has to reach it.")
+	_add("reach", tr.can_reach(at), ["drive", "truck:bins"], "Bring the truck within 40 feet of the %s." % what, "Get in at the cab door. {drive} to drive and brake, {jump} to stop. The boom has to reach it.")
 	_add("cones", tr.cones, ["cones", "truck:cones"], "Set out the cones.", "They are at the back of the truck. Working over traffic without cones is how people get hurt, and it costs you points.")
 
 

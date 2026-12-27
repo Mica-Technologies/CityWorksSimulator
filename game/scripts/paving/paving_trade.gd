@@ -1149,7 +1149,7 @@ func card_line(j: Dictionary) -> String:
 
 func hints() -> Array:
 	if riding:
-		return [[Keys.title("forward") + " " + Keys.title("back"), "drive"], [Keys.title("left") + " " + Keys.title("right"), "steer"], [Keys.title("work"), (riding.spec(7)[1 if riding.on else 0] as String).to_lower()], [Keys.title("down"), "climb down"]]
+		return [[Keys.both("forward", "back"), "drive"], [Keys.both("left", "right"), "steer"], [Keys.title("work"), (riding.spec(7)[1 if riding.on else 0] as String).to_lower()], [Keys.title("down"), "climb down"]]
 	if Kit.tool == "meter" and big():
 		return [[Keys.title("work"), "keep the reading"]]
 	return []

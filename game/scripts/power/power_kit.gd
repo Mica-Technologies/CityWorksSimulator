@@ -85,7 +85,7 @@ The guided lessons on the front page cover one kind of problem at a time."""],
 4. Fix it. Parts are in the truck's bins.
 5. Grounds off, tag off, close, and measure at the customer's end.
 6. Tell operations. File the report."""],
-	["The bucket", """Point at anything up on a pole and press {use}: the bucket takes you there. {forward} {left} {back} {right} move it by hand, {jump} goes up and {crouch} goes down. {down} brings it down.
+	["The bucket", """Point at anything up on a pole and press {use}: the bucket takes you there. {move} move it by hand, {jump} goes up and {crouch} goes down. {down} brings it down.
 It reaches 13 meters from the truck. If it stops short, bring the truck closer.
 The last arm is fiberglass and doesn't carry current to the ground. Your own body does, if you touch a line and the pole at the same time."""],
 	["How much is dark?", """- One house: the service to it.

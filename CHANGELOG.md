@@ -2,6 +2,31 @@
 
 What changed for players, newest first.
 
+## Next
+
+### New
+
+- You can play with a game controller: walking, driving, the menus, the tablet and the phone. Prompts show its buttons while you
+  hold it, and a list on the D-pad has every key that doesn't have a button. If it comes loose, the game pauses
+- The first time you play, a few short steps show you how to look, walk, find the calls, take one and drive to it. Skip any you
+  don't need
+- The map can be worked from the keyboard: arrows to move, plus and minus to zoom, Enter to pick a signal
+
+### Better
+
+- With larger text or in a small window, messages, the job card, the walk-through, radio captions and key hints no longer lie on
+  top of each other
+- The end-of-call report and the Play together page scroll when they don't fit on the screen
+- The pause page says when your career was last saved. If saving fails when you quit, the game stays open and tells you, and a host
+  is asked first when leaving would close the company for others
+- Help always names the keys you've set, also for driving
+- Your own call has a white ring round it on the map, and signals hit by a storm have a letter, so color isn't all there is to go by
+
+### Fixed
+
+- In the settings, a key you pressed after going to another page could still become the new key of the last one you clicked
+- After changing a setting, the keyboard stays on it. It used to jump back to the top of the page
+
 ## Second pre-release, on the way to 0.1.0
 
 Nothing new to do in this one: it fixes trouble found in the first.

@@ -116,7 +116,7 @@ func device_interact(player: Node) -> void:
 		_toast("Nozzle in hand. Open the valve here (E) to charge the line, then take it to the fire.")
 	elif nozzle_held:
 		valve_open = true
-		_toast("Line charged. Hold the left mouse button to open the nozzle.")
+		_toast(Keys.fill("Line charged. Hold {left_mouse} to open the nozzle."))
 	else:
 		roll_up()
 

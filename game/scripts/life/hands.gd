@@ -134,7 +134,7 @@ func take_from(mount: Device) -> void:
 	effects_seen.clear()
 	_show()
 	var spec: Dictionary = EXTINGUISHERS[ext_id]
-	_say("%s extinguisher. Pull the pin with %s, aim at the base of the fire, squeeze with the left mouse button and sweep." % [spec.name, Keys.title("use")] if pin_in
+	_say("%s extinguisher. Pull the pin with %s, aim at the base of the fire, squeeze with %s and sweep." % [spec.name, Keys.title("use"), Keys.fill("{left_mouse}")] if pin_in
 		else "%s extinguisher, %d%% left" % [spec.name, int(charge * 100.0)])
 
 
@@ -162,7 +162,7 @@ func on_interact(t: Node) -> bool:
 			return true
 		if pin_in:
 			pin_in = false
-			_say("Pin pulled, tamper seal broken. Aim at the base of the fire and squeeze (hold the left mouse button).")
+			_say(Keys.fill("Pin pulled, tamper seal broken. Aim at the base of the fire and squeeze (hold {left_mouse})."))
 			_show()
 			return true
 		if t is ExtinguisherPickup or (t is Device and is_extinguisher_mount(t) and t.ext_present):
@@ -374,7 +374,7 @@ func status_text() -> String:
 			var s: Dictionary = EXTINGUISHERS[ext_id]
 			var bars := int(round(charge * 10.0))
 			var gauge := "#".repeat(bars) + "-".repeat(10 - bars)
-			var pin := "PIN IN: press %s to pull it" % Keys.title("use") if pin_in else ("EMPTY: %s to put it down" % Keys.title("next_key") if charge <= 0.0 else "Hold the left mouse button to squeeze, sweep at the base")
+			var pin := "PIN IN: press %s to pull it" % Keys.title("use") if pin_in else ("EMPTY: %s to put it down" % Keys.title("next_key") if charge <= 0.0 else Keys.fill("Hold {left_mouse} to squeeze, sweep at the base"))
 			return "%s  [%s] %d%%\n%s   %s put down" % [s.name, gauge, int(charge * 100.0), pin, Keys.title("next_key")]
 		Held.NOZZLE:
 			return hose.status_text() if hose else ""

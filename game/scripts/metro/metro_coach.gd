@@ -28,8 +28,8 @@ func how() -> String:
 	match step.act[0]:
 		"notch": return "{train_power}  more power    {train_brake}  more brake"
 		"doors": return "Hold %s" % ("{train_left}" if step.act[1] == "left" else "{train_right}")
-		"walk": return "{forward} {left} {back} {right}  walk"
-		"ride": return "{forward} {left} {back} {right}  walk through the train"
+		"walk": return "{move}  walk"
+		"ride": return "{move}  walk through the train"
 		"stand": return "{train_stand}  stand up"
 		"wait": return ""
 	return super.how()

@@ -153,6 +153,8 @@ func file(said: String) -> void:
 	v.add_child(UI.label("Report filed", 34, UI.TEXT, true))
 	v.add_child(UI.label("%s, %s" % [r.title, r.spot], 17, UI.MUTED))
 	v.add_child(UI.stars(r.stars, r.total))
+	var foot := v
+	v = w._scroll_if_long(v)
 	for n: Array in r.notes:
 		v.add_child(w._words("%s%s" % ["%+d   " % n[0] if n[0] != 0 else "", n[1]], 17, UI.GREEN if n[0] > 0 else (UI.TEXT if n[0] < 0 else UI.MUTED)))
 	if crew.helper.tells.has(r.kind):
@@ -164,8 +166,8 @@ func file(said: String) -> void:
 		if lesson not in GameState.learned:
 			GameState.learned.append(lesson)
 			GameState.save_settings()
-		v.add_child(w._button("On to the next lesson", func() -> void: w.show_("lessons"), true))
-	v.add_child(w._button("Continue" if lesson == "" else "Practice on my own", func() -> void:
+		foot.add_child(w._button("On to the next lesson", func() -> void: w.show_("lessons"), true))
+	foot.add_child(w._button("Continue" if lesson == "" else "Practice on my own", func() -> void:
 		crew.fill(game.player.global_position)
 		go("Jobs"), lesson == ""))
 	w._focus.call_deferred()
