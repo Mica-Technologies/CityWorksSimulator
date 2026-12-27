@@ -14,8 +14,7 @@ const UNITS := {
 	"Engine 1": "headquarters", "Engine 2": "station_2", "Engine 4": "station_4", "Engine 6": "station_3", "Ladder 2": "headquarters", "Ladder 3": "station_3",
 	"Signal 1": "signals", "Signal 2": "signals", "Line 5": "power", "Line 7": "power",
 	"Water 1": "water", "Water 2": "water", "Road 1": "dpw", "Road 2": "dpw", "Paving 1": "paving", "Sanitation 1": "dpw", "Sanitation 2": "dpw",
-	"Sweeper 1": "dpw", "Sweeper 2": "dpw",
-	"Radio 1": "headquarters", "Cell 1": "cell", "Cell 2": "cell", "Tow 1": "tow", "Tow 2": "tow", "Safety 1": "life", "Safety 2": "life", "Medic 1": "station_4", "Medic 2": "hospital",
+	"Radio 1": "headquarters", "Cell 1": "cell", "Cell 2": "cell", "Tow 1": "tow", "Tow 2": "tow", "Sweeper 1": "dpw", "Sweeper 2": "dpw", "Parking 1": "dpw", "Parking 2": "dpw", "Safety 1": "life", "Safety 2": "life", "Medic 1": "station_4", "Medic 2": "hospital",
 }
 const YOURS := {"Engine": "Engine 4", "Medic": "Medic 1", "Signal": "Signal 1"}    # those a player goes out as
 

@@ -449,6 +449,8 @@ function farYard(H, m, f, hw, hd, c) {
 	const r = right(f), y = Math.max(...[[-1, -1], [1, 1], [1, -1], [-1, 1]].map(([a, b]) => H.roadY(add(add(m, mul(r, a * hw)), mul(f, b * hd))))) + 0.2, q = (a, b) => { const p = add(add(m, mul(r, a * hw)), mul(f, b * hd)); return [p[0], y, p[1]]; };
 	H.chunkAt(m).far.get('flat').quad(q(-1, 1), q(1, 1), q(1, -1), q(-1, -1), Array(4).fill([c[0], c[1]]), [c[2], 1], UP);
 }
+/** The ground of the hotels, and as far past their district as one of them can reach. */
+const byHotels = (H, [x, z], L) => L === 'resort' || (L !== 'rural' && [[-90, 0], [90, 0], [0, -90], [0, 90]].some(([a, b]) => H.land([x + a, z + b]) === 'resort'));
 function farBox(kit, m, f, hw, hd, y, h, c, roof = c, open = false) {
 	const S = kit.get('flat'), r = right(f), q = (a, b, u) => { const p = add(add(m, mul(r, a * hw)), mul(f, b * hd)); return [p[0], y + u, p[1]]; }, uv = (k) => Array(4).fill([k[0], k[1]]);
 	S.quad(q(1, 1, h), q(-1, 1, h), q(-1, 1, -1), q(1, 1, -1), uv(c), [c[2], 0.9], [f[0], 0, f[1]]);
@@ -494,7 +496,7 @@ export default {
 	/** One spot of ten meters where nothing was built. Low plants come several to a piece, and stop where they are too small to see. */
 	wild(H, [x, z], i, j, L) {
 		// The ground of the hotels is lawn, all that is not paved.
-		if (L === 'resort') return;
+		if (byHotels(H, [x, z], L)) return;
 		const { R } = H, k = hash2(i, j, 3), t = hash2(i, j, 9), open = L === 'rural', damp = H.damp([x, z]), y = H.landY(x, z), turn = [Math.cos(t * 6.28), Math.sin(t * 6.28)], free = (r) => H.lot([x, z], [1, 0], r, r);
 		const low = (name, tint, r = 1.6, size = R.range(0.8, 1.25)) => { if (free(r)) H.put(name, [x, z], y, turn, size, tint); };
 		if (damp > 0.3 && k < damp * 0.5) { if (free(2.5)) H.tree([x, z], t < 0.6 && damp > 0.6 ? ['tree_cottonwood'] : ['tree_mesquite']); return; }
@@ -512,7 +514,7 @@ export default {
 	/** First how wild the ground is, or -1 where it is watered lawn; then how much of it is packed bare. */
 	soil: ([x, z], D, L, H) => L === 'rural' ? [lerp(0.55 + 0.45 * smooth(0.3, 0.6, noise(x / 130, z / 130, 41)), -1, smooth(0.65, 0.9, H.damp([x, z]))), 0] : ['port', 'industrial', 'downtown'].includes(L) ? [0, 0.85]
 		// Half green: at the hotels and the shops everywhere, in the old city more or less of it. Never below -0.5, or blades of grass come up through the paving.
-		: L === 'resort' ? [-0.49, 0] : L === 'office' || L === 'retail' ? [-0.45, 0.05] : L === 'urban' ? [lerp(-0.33, -0.49, smooth(0.35, 0.6, noise(x / 70, z / 70, 31))), 0.1]
+		: byHotels(H, [x, z], L) ? [-0.49, 0] : L === 'office' || L === 'retail' ? [-0.45, 0.05] : L === 'urban' ? [lerp(-0.33, -0.49, smooth(0.35, 0.6, noise(x / 70, z / 70, 31))), 0.1]
 		: L === 'highway' ? [0.1, 0.55 * smooth(0.4, 0.65, noise(x / 90, z / 90, 33))] : [0.1, 0.15],
 	/** The strip beside a street is one kind of gravel along its whole length; at the hotels it is lawn. */
 	verge: (e, L) => L === 'resort' || L === 'office' ? [-1, 0] : L === 'rural' ? [0.05, 0] : [hash2(e.name.length, e.name.charCodeAt(0), 8), 0],

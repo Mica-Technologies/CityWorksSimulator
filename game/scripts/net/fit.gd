@@ -366,7 +366,7 @@ static func _how_many(what: String, j: Dictionary, g: Game) -> Variant:
 		"bus.a", "bus.b":
 			var r: Dictionary = g.bus.net.route(j.route if j.get("route") is String else "")
 			return r.dirs[j.dir].stops.size() if not r.is_empty() and _nth(j.get("dir"), r.dirs.size()) else 0
-		"bus.dir", "zone.end", "sweep.side": return 2
+		"bus.dir", "zone.end", "sweep.side", "parking.side": return 2
 		"signal.card", "signal.det", "signal.sensor", "signal.pole", "signal.phase":
 			var s: SignalSite = j.site
 			return {"card": s.cab.cards.size(), "det": s.ctl.detectors.size(), "sensor": s.sensors.size(), "pole": s.d.poles.size(), "phase": 9}[what.get_slice(".", 1)]
@@ -434,6 +434,7 @@ static func _in_city(j: Dictionary, trade: String, g: Game) -> bool:
 				if j.has(k) and not (j[k] is Array and j[k].size() == 2 and num(j[k][0], -MAP, MAP) and num(j[k][1], -MAP, MAP)):
 					return _no("Fit._in_city: \"%s\" of a job" % k)
 		"zone": return not j.has("app") or j.app is String and ZoneCrew.APPS.values().any(func(l: Array) -> bool: return j.app in l) or _no("Fit._in_city: there is no closure %s" % _brief(j.app))
+		"parking": return not j.has("edge") or _nth(j.get("side"), 2) and num(j.get("start")) and g.enforcement.rules.curbs.has(Vector2i(int(j.edge), int(j.side))) or _no("Fit._in_city: nobody parks along that curb")
 		"sanitation": return not j.has("type") or TrashModels.SPEC.values().any(func(q: Dictionary) -> bool: return j.type is String and j.type == q.type) or _no("Fit._in_city: there is no garbage truck %s" % _brief(j.type))
 	return true
 

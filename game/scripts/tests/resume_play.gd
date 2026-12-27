@@ -13,7 +13,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sweep": ["route", "drains", "flood", "bikes", "plaza", "inlets", "service", "pretrip", "thirst"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"], "parking": ["limit", "hydrant"],
 }
 
 var t: Node
@@ -248,6 +248,10 @@ func _play(id: String, k: String) -> void:
 			await a.job(k, true)
 		"zone":
 			var a := ZoneHalf.new(t)
+			a.half = self
+			await a.job(k)
+		"parking":
+			var a := ParkingHalf.new(t)
 			a.half = self
 			await a.job(k)
 		"engine":
@@ -548,6 +552,13 @@ class TowHalf extends TowPlay:
 
 
 class ZoneHalf extends ZonePlay:
+	var half: ResumePlay
+	func obey(st: Dictionary) -> void:
+		if not await half.between(st.id):
+			await super(st)
+
+
+class ParkingHalf extends ParkingPlay:
 	var half: ResumePlay
 	func obey(st: Dictionary) -> void:
 		if not await half.between(st.id):

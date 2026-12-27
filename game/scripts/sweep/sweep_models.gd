@@ -8,8 +8,9 @@ static var _c := {}
 
 # ---------------------------------------------------------------- the yard
 
-## A pile of sweepings, one metre high and two and a half across at full size.
-static func pile(n: int, color := "#4b3c28") -> ArrayMesh:
+## A pile of sweepings, one metre high and two and a half across at full size. It comes out of the hopper wet, and wet dirt
+## is dark.
+static func pile(n: int, color := "#2e261b") -> ArrayMesh:
 	var key := "pile%d%s" % [n, color]
 	if _c.has(key):
 		return _c[key]
