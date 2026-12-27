@@ -30,6 +30,7 @@ func _ready() -> void:
 		Mats.setup()
 		_vehicles()
 		_fleet()
+		_duty_cab()
 		_lights()
 		_limb()
 		await _walls()
@@ -354,3 +355,23 @@ func _city() -> void:
 		check(close._on.is_empty(), "nothing is left in detail far away")
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## The medium-duty cab that several of the city's trucks can stand on: its size, its cost, and that a road truck takes it.
+func _duty_cab() -> void:
+	var c := DutyCab.cab()
+	var n := func(m: Mesh) -> int: return m.get_faces().size() / 3
+	var all := c[0].get_aabb().merge(c[1].get_aabb())
+	check(c.size() == 3 and n.call(c[0]) > 500 and n.call(c[1]) > 10 and n.call(c[2]) > 50, "duty cab: a skin, its glass and a room inside")
+	check(absf(all.position.z - DutyCab.NOSE) < 0.25 and all.end.y > DutyCab.ROOF - 0.05 and all.end.y < DutyCab.ROOF + 0.6 and all.size.x > 2.0 and all.size.x < 3.1, "duty cab: a real size: %s" % all)
+	check(n.call(c[0]) + n.call(c[1]) + n.call(c[2]) < 30000, "duty cab: %d triangles near by" % (n.call(c[0]) + n.call(c[1]) + n.call(c[2])))
+	check(DutyCab.cab()[0] == c[0], "duty cab: made once for all trucks")
+	check(DutyCab.lamps().size() >= 3, "duty cab: lamps by their kind: %s" % [DutyCab.lamps().keys()])
+	var s := Solid.new()
+	DutyCab.far(s, 3.4)
+	var far: Mesh = s.mesh()
+	check(n.call(far) < 1000, "duty cab: %d triangles far away" % n.call(far))
+	var f := Solid.new()
+	DutyCab.frame(f, 3.4, 2.75)
+	check(n.call(f.mesh()) > 50, "duty cab: a frame to put a body on")
+	print("  duty cab: %d triangles near, %d far, %s" % [n.call(c[0]) + n.call(c[1]) + n.call(c[2]), n.call(far), all.size])

@@ -303,19 +303,67 @@ func get_out() -> void:
 	if absf(speed) > 1.0:
 		GameState.toast.emit("Stop first.", "warn")
 		return
+	var at := foot_at(Vector3(-1.65, 0, -1.8))
+	if at == Vector3.INF:
+		return
 	var p := driver
 	driver = null
 	speed = 0.0
 	p.truck = null
 	p.collision_layer = 4
 	p.collision_mask = 3
-	var side := -global_basis.x
-	var at := global_position + side * 1.65 - global_basis.z * 1.8
-	at.y = _g(at, global_position.y + 3.0) + 0.05
 	p.global_position = at
 	var look := -global_basis.z
 	p.face(atan2(-look.x, -look.z))
 	_engine.stop()
+
+
+## Where the driver comes to stand: at the door, or the nearest place that is free further back, or the same on the other
+## side. `door` is where that is, seen from the truck. Vector3.INF, and a word about it, when there is no room anywhere.
+func foot_at(door: Vector3) -> Vector3:
+	for side: float in [1.0, -1.0]:
+		for back: float in [0.0, 1.2, 2.4, 3.6, 4.8, -1.4]:
+			var at := to_global(Vector3(door.x * side, 0, door.z + back))
+			at.y = _g(at, global_position.y + 3.0) + 0.05
+			if _free(at):
+				return at
+	# Taken somewhere else, nobody has to stand here first.
+	if driver and driver.frozen:
+		var at := to_global(door)
+		at.y = _g(at, global_position.y + 3.0) + 0.05
+		return at
+	GameState.toast.emit("There's no room to get out here.", "warn")
+	return Vector3.INF
+
+
+## Whether a person can stand there: nothing is in the way, no wall is between that and the truck, no drop, and no car is
+## there or will be in the next moment.
+func _free(at: Vector3) -> bool:
+	if absf(at.y - global_position.y) > 1.2:
+		return false
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var body := CapsuleShape3D.new()
+	body.radius = 0.27
+	body.height = 1.4
+	q.shape = body
+	q.transform.origin = at + Vector3(0, 1.05, 0)
+	q.collision_mask = 3
+	if not space.intersect_shape(q, 1).is_empty():
+		return false
+	var from := to_global(Vector3(0, 1.2, to_local(at).z))
+	if not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, at + Vector3(0, 1.2, 0), 1)).is_empty():
+		return false
+	if traffic:
+		for c: Traffic.Car in traffic.cars:
+			var d := at - c.pos
+			if absf(d.y) > 3.0:
+				continue
+			var ahead := d.dot(c.dir) - c.length / 2.0
+			var wide := 1.30 if c.length > 7.0 else 1.0
+			if ahead > -c.length - 0.4 and ahead < 0.6 + c.v * 2.0 and absf(d.dot(c.dir.cross(Vector3.UP))) < wide + 0.35:
+				return false
+	return true
 
 
 func _physics_process(delta: float) -> void:
