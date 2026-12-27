@@ -1,0 +1,13 @@
+[
+	{"name": "bus_side", "ids": ["rig:forty"], "turn": 90, "floor": true, "from": [0, 2.4, 13], "to": [0, 1.4, 0], "fov": 50},
+	{"name": "bus_front", "ids": ["rig:thirty", "rig:forty"], "turn": 180, "gap": 4, "floor": true, "from": [7, 2.6, 13], "to": [0, 1.4, 1], "fov": 45},
+	{"name": "police_side", "ids": ["rig:police"], "turn": 90, "floor": true, "from": [0, 1.5, 6], "to": [0, 0.8, 0], "fov": 50},
+	{"name": "engine_side", "ids": ["rig:engine"], "turn": 90, "floor": true, "from": [0, 2.2, 11], "to": [0, 1.5, 0], "fov": 50},
+	{"name": "engine_front", "ids": ["rig:engine"], "turn": 180, "floor": true, "from": [6, 2.4, 10], "to": [0, 1.4, 0], "fov": 45},
+	{"name": "ambulance_side", "ids": ["rig:ambulance"], "turn": 90, "floor": true, "from": [0, 2.0, 9], "to": [0, 1.4, 0], "fov": 50},
+	{"name": "ambulance_back", "ids": ["rig:ambulance"], "turn": 0, "floor": true, "from": [4, 2.2, 9], "to": [0, 1.4, 0], "fov": 45},
+	{"name": "works_side", "ids": ["car:bucket"], "turn": 90, "floor": true, "from": [0, 2.2, 10], "to": [0, 1.5, 0], "fov": 50},
+	{"name": "works_door", "ids": ["car:crew"], "turn": 90, "floor": true, "from": [0, 1.7, 6], "to": [0, 1.0, 0], "fov": 50},
+	{"name": "clothes", "ids": ["person:3|police", "person:5|police", "person:3|firefighter", "person:5|firefighter", "rig:medic"], "gap": 0.9, "floor": true, "from": [0, 1.4, 5], "to": [0, 0.95, 0], "fov": 45},
+	{"name": "stop", "ids": ["rig:stop"], "from": [0, 0, 1.4], "to": [0, 0, 0], "fov": 40}
+]

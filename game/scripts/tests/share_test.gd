@@ -138,6 +138,7 @@ func _ready() -> void:
 	_leaves()
 	_chance()
 	_spoiled(dir)
+	_faults_shared(dir)
 	_signals(dir)
 	for s: City in sides:
 		s.free_all()
@@ -435,6 +436,50 @@ func _spoiled(dir: String) -> void:
 	h.works.facts.host_takes(2, many)
 	ok(Time.get_ticks_usec() - us < 200000, "a list without end is not read to the end: %d ms" % ((Time.get_ticks_usec() - us) / 1000))
 	OS.remove_logger(watch)
+
+
+## A fault that one player has on their call, seen and mended by the other: the signal does the same on both computers,
+## and what the second one puts right is right for the first.
+func _faults_shared(dir: String) -> void:
+	var world: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("world.json")))
+	var signals := Signals.new()
+	signals.setup(world, 36000.0)
+	var jobs := Jobs.new()
+	jobs.setup(signals)
+	for kind: String in ["flasher", "walk_led", "ground", "relay_flash", "relay_open", "supply_weak"]:
+		var a: SignalSite = signals.sites.filter(func(q: SignalSite) -> bool: return Jobs.suits(kind, q))[3]
+		var b := SignalSite.new(a.d, 36000.0)
+		var j := jobs.make(kind, a)
+		jobs.inject(j)
+		a.cab.sw.flash = kind in Jobs.IN_FLASH
+		for k in 400:
+			a.tick()
+		Share.into_site(b, _wire(Share.site(a)))
+		var apart := 0
+		for k in 1500:
+			a.tick()
+			b.tick()
+			apart += int(a.cab.mode != b.cab.mode or a.cab.fault != b.cab.fault or a.cab.lamp != b.cab.lamp or absf(a.cab.dc_v() - b.cab.dc_v()) > 0.05)
+		ok(apart == 0, "%s looks the same to both: %d ticks differ" % [kind, apart])
+		ok(a.dead_lamps() == b.dead_lamps() and not (jobs.mended(j) and a.dead_lamps().is_empty()), "%s is still broken" % kind)
+		# The other one changes the part.
+		b.cab.flasher.bad = {}
+		b.cab.supply.bad = {}
+		for q: Dictionary in b.cab.ftr:
+			q.bad = {}
+		for i in b.dead_lamps():
+			b.lamps[i].bad = ""
+		if b.bad_splice >= 0:
+			b.splice()
+		b.cab.sw.flash = false
+		b.cab.breaker.signal = true
+		b.cab.reset()
+		Share.into_site(a, _wire(Share.site(b)))
+		for k in 600:
+			a.tick()
+		ok(jobs.mended(j) and a.cab.healthy() and a.dead_lamps().is_empty(), "%s mended by one is mended for the other: %s" % [kind, a.cab.fault])
+	jobs.free()
+	signals.free()
 
 
 ## A signal as somebody else says it stands.

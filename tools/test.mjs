@@ -117,6 +117,8 @@ jobs.push(['firefighting', ['res://scenes/engine_company_test.tscn', '--', '--te
 jobs.push(['plow', ['res://scenes/plow_test.tscn', '--', '--test']]);
 // A small town of its own beside the city, built below: see tools/world/maps/testflat.mjs.
 const TOWN = path.join(root, '.tmp', 'maps');
+// Careers that released versions saved: see tests/saves.
+jobs.push(['old-saves', ['res://scenes/old_saves_test.tscn', '--', '--test']]);
 jobs.push(['maps', ['res://scenes/maps_test.tscn', '--', '--test', `--maps=${TOWN}`]]);
 jobs.push(['parking', ['res://scenes/parking_test.tscn', '--', '--test']]);
 for (const p of ['tickets', 'tickets_b', 'tickets_wrong', 'warden']) jobs.push([p, ['--fixed-fps', '30', '--', '--auto=' + p]]);
@@ -144,6 +146,8 @@ for (const p of [...groups(some(shared, 'the trades of share_city_test'), 3), ['
 // Two games at once, one of them the host's: a call done by the second, who leaves on the way and comes back to it.
 jobs.push(['together', ['--', '--auto=together', '--trade=water', '--leave=8']]);
 jobs.push(['together-same', ['--', '--auto=together', '--trade=water', '--same', '--leave=8']]);
+// What stands in the street there takes longest to build: whoever joined was once taken for gone meanwhile.
+jobs.push(['together-cell', ['--', '--auto=together', '--trade=cell', '--only=radio', '--every=6']]);
 jobs.push(['together-signal', ['--', '--auto=together', '--trade=signal']]);
 jobs.push(['together-late', ['--', '--auto=together', '--trade=water', '--late=8']]);
 jobs.push(['bus-city', ['res://scenes/bus_city_test.tscn', '--', '--test', '--part=bus']]);
@@ -237,12 +241,14 @@ const finish = () => {
 // Plain Node, with nothing of the game's: quick, so it goes first. One share does it for all.
 if (share === 1 && !wanted) await run('mutcd', [path.join(root, 'tools/world/mutcd_test.mjs')], { program: process.execPath, before: [] });
 if (share === 1 && !wanted) await run('wzones', [path.join(root, 'tools/world/wzones_test.mjs')], { program: process.execPath, before: [] });
+if (share === 1 && !wanted) await run('map-settings', [path.join(root, 'tools/world/settings_test.mjs')], { program: process.execPath, before: [] });
 // The first import writes the list of classes, and complains until it has: the second is the one that counts.
 if (!fs.existsSync(path.join(root, 'game', '.godot'))) await new Promise((d) => spawn(godot, ['--headless', '--path', path.join(root, 'game'), '--import'], { stdio: 'ignore' }).on('close', d).on('error', d));
 if (!(await run('import', ['--import'])) || !(await run('scripts', ['res://scenes/check.tscn', '--', '--test']))) finish();
 const todo = lots[share - 1].jobs;
 // The build stops at anything in it that breaks a Standard of the MUTCD, as it does for the city.
-if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] });
+if (todo.some(([n]) => n === 'maps')) await run('map-testflat', [path.join(root, 'tools/world/build.mjs'), 'testflat', `--out=${path.join(TOWN, 'testflat')}`], { program: process.execPath, before: [] })
+	&& await run('map-pack', [path.join(root, 'tools/pack_map.mjs'), 'testflat', '0.0.1', `--from=${path.join(TOWN, 'testflat')}`, `--to=${path.join(root, '.tmp/packs/testflat.citymap')}`], { program: process.execPath, before: [] });
 if (todo.some(([n]) => n === 'dry')) await run('map-testdry', [path.join(root, 'tools/world/build.mjs'), 'testdry', `--out=${path.join(DRY, 'testdry')}`], { program: process.execPath, before: [] });
 await Promise.all(Array.from({ length: wide }, async () => { while (todo.length) await run(...todo.shift()); }));
 finish();

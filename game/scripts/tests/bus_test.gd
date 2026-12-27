@@ -46,6 +46,10 @@ func _ready() -> void:
 		_signs()
 		_runs()
 		_asks_twice()
+		_brings()
+		_rings_late()
+		_no_room()
+		_mixed()
 		_how_far()
 		# A body moves by the length of a physics step only inside one.
 		await get_tree().physics_frame
@@ -652,6 +656,212 @@ func _asks_twice() -> void:
 	b.driver.free()
 	b.driver = null
 	b.queue_free()
+
+
+## Riders of a trip in a bus of their own, and what they say.
+func _crew(size: String) -> Array:
+	var b := _bus(size)
+	var s := RunSheet.of(net, net.route("1"), 0, 0, 6)
+	var p := BusRiders.new()
+	p.bus = b
+	p.net = net
+	p.sheet = s
+	p.plan = s.list.map(func(_x: Dictionary) -> Array: return [])
+	add_child(p)
+	p.set_process(false)
+	var said := []
+	p.spoke.connect(func(text: String) -> void: said.append(text))
+	return [b, s, p, said]
+
+
+func _stand_at(b: CityBus, stop: Dictionary, back := 0.0) -> void:
+	b.put(stop.p - stop.h.cross(Vector3.UP) * (BusRig.W + 0.2) + stop.h * (b.rig.front_door().z - 0.5 - back), stop.h)
+	b.speed = 0.0
+
+
+func _done_with(q: Array) -> void:
+	q[2].queue_free()
+	q[0].driver.free()
+	q[0].driver = null
+	q[0].queue_free()
+
+
+## Somebody puts a bicycle on the rack, rides, and takes it off again. The brakes hold while they are before the bus, also
+## with the doors shut. It is on the rack after a save. A stroller goes where a wheelchair would.
+func _brings() -> void:
+	for what: String in ["bike", "stroller"]:
+		var q := _crew("forty")
+		var b: CityBus = q[0]
+		var s: RunSheet = q[1]
+		var p: BusRiders = q[2]
+		var r := p._come(4242, "kneel" if what == "stroller" else "", 0, 0, what)
+		r.dest = 1
+		for i in 2:
+			_stand_at(b, net.stops[s.list[i].stop])
+			b.sys.press("front")
+			b.sys.press("kneel")
+			var ahead := false
+			var held := true
+			var fold := 0.0
+			for k in 4800:
+				b.sys.tick(STEP)
+				p.tick(STEP)
+				fold = maxf(fold, b.rig.rack_out)
+				if r.state in [Passenger.LOADING, Passenger.UNLOADING]:
+					var at := b.rig.to_local(r.global_position)
+					ahead = ahead or at.z < b.rig.nose() - 0.5 and absf(at.x) < BusRig.W
+					var door := [b.sys.front, b.sys.front_want]
+					b.sys.front = 0.0
+					b.sys.front_want = false
+					held = held and b.sys.at_rack
+					b.sys.front = door[0]
+					b.sys.front_want = door[1]
+				if k > 400 and p.settled(i):
+					break
+			var name_ := "%s, %s" % [what, ["getting on", "getting off"][i]]
+			check(p.settled(i), name_ + ": done")
+			if what == "bike":
+				check(ahead and held and fold == 1.0, name_ + ": at the rack in front, and the brakes hold meanwhile")
+			if i == 0:
+				for k in 900:
+					p.tick(STEP)
+				check(r.state == Passenger.RIDING, name_ + ": rides along")
+				if what == "bike":
+					check(r.racked and r.load_.get_parent() == b.rig and r.load_.position.z < b.rig.nose(), "the bicycle is on the rack")
+				else:
+					check(is_same(r.seat, b.rig.bay), "the stroller is where a wheelchair would be")
+				p.keep(p.kept())
+				r = p.people[0]
+				check(p.people.size() == 1 and r.brings == what and r.state == Passenger.RIDING and (r.racked if what == "bike" else is_same(r.seat, b.rig.bay)), name_ + ": the same after a save")
+			else:
+				check(not r.racked and p.aboard().is_empty(), name_ + ": they have it with them again")
+				for k in 200:
+					p.tick(STEP)
+				check(what == "stroller" or b.rig.rack_out == 0.0, "and the rack is folded up")
+			for w: String in ["kneel", "front"]:
+				b.sys.press(w)
+			for k in 300:
+				b.sys.tick(STEP)
+				p.tick(STEP)
+			check(b.sys.held() == "", name_ + ": the bus can go: " + b.sys.held())
+			p.leave_stop(i)
+			s.arrive(0.0, 0.1)
+			s.depart(0.0)
+		_done_with(q)
+
+
+## Who rings late can only blame the driver when there was room to stop.
+func _rings_late() -> void:
+	for v: float in [13.0, 6.0]:
+		var q := _crew("forty")
+		var b: CityBus = q[0]
+		var s: RunSheet = q[1]
+		var p: BusRiders = q[2]
+		s.next = 2
+		var r := p._come(77, "", 0, 0)
+		r.dest = 2
+		r.late = true
+		r.seat = b.rig.free_seat(false, p._rng)
+		r.seat.who = r
+		p._into(r, b.rig)
+		r.state = Passenger.RIDING
+		var stop: Dictionary = net.stops[s.list[2].stop]
+		_stand_at(b, stop, 120.0)
+		b.speed = v
+		p.tick(STEP)
+		check(not b.sys.bell and p.rung(2).is_empty(), "nobody has rung 120 m before the stop")
+		_stand_at(b, stop, 50.0)
+		b.speed = v
+		p.tick(STEP)
+		check(b.sys.bell and p.rung(2).size() == 1, "they ring close to it")
+		var out := p.leave_stop(2)
+		check(out[1] == (0 if v > 10.0 else 1) and r.dest == 3, "at %.0f m/s, past the stop: %d counted against the driver" % [v, out[1]])
+		check(not q[3].is_empty() == (v > 10.0), "and they say so: %s" % [q[3]])
+		_done_with(q)
+
+
+## A bus with no room left: whoever waits steps back, and the bus can go on without a mark for it.
+func _no_room() -> void:
+	var q := _crew("thirty")
+	var b: CityBus = q[0]
+	var p: BusRiders = q[2]
+	for x: Dictionary in b.rig.seats + b.rig.stands:
+		x.who = b
+	var told := [0]
+	p.full.connect(func() -> void: told[0] += 1)
+	p._come(5, "", 0, 0)
+	p._come(6, "", 0, 1)
+	_stand_at(b, net.stops[q[1].list[0].stop])
+	b.sys.press("front")
+	var secs := 0.0
+	while secs < 20.0 and not (secs > 3.0 and p.settled(0)):
+		secs += STEP
+		b.sys.tick(STEP)
+		p.tick(STEP)
+	check(p.settled(0) and told[0] == 2, "a full bus is not kept waiting (%.0f s, %d turned away)" % [secs, told[0]])
+	check(p.leave_stop(0) == [0, 0], "and whoever does not fit is not left behind by the driver")
+	_done_with(q)
+
+
+## Trips with everything in them, and a class on its way home.
+func _mixed() -> void:
+	var q := _crew("forty")
+	var p: BusRiders = q[2]
+	var bad := 0
+	for i in 200:
+		p.plan_trip(i, 1.0, true, [], true)
+		var got := {}
+		var chairs := 0
+		for list: Array in p.plan:
+			for x: Dictionary in list:
+				if x.has("brings"):
+					got[x.brings] = int(got.get(x.brings, 0)) + 1
+				chairs += int(x.need == "ramp" or x.get("brings", "") == "stroller")
+				if x.get("late", false):
+					got.late = 1
+					bad += int(q[1].list[x.dest].timepoint)
+		bad += int(got.get("bike", 0) != 1 or chairs != 1 or not got.has("late"))
+	check(bad == 0, "one bicycle, one on wheels and one late ring to a trip (%d are not)" % bad)
+	p.plan_trip(3, 1.0, false, [2, 4])
+	var class_: Array = p.plan[2].filter(func(x: Dictionary) -> bool: return x.get("brings", "") == "school")
+	check(class_.size() == BusRiders.RUSH and class_.all(func(x: Dictionary) -> bool: return x.dest == 4), "a class gets on together and off together")
+	p.plan = q[1].list.map(func(_x: Dictionary) -> Array: return [])
+	p.plan[0] = class_
+	_stand_at(q[0], net.stops[q[1].list[0].stop])
+	p.tick(STEP)
+	var near := INF
+	for a in p.people:
+		check(a.human.look.tall < 0.97 and a.pays() == "pass", "they are young and have passes")
+		for c in p.people:
+			if a != c:
+				near = minf(near, a.position.distance_to(c.position))
+	check(near > 0.35, "and stand beside each other, not in each other: %.2f m" % near)
+	_done_with(q)
+	# A signal stays on while the bus waits for a gap, whatever the wheel does, and goes out after a turn.
+	for v: float in [0.0, 5.0]:
+		var b := _bus("forty")
+		b.speed = v
+		b.sys.turn = -1
+		for turn: float in [1.0, 0.0]:
+			for i in 180:
+				b.speed = v
+				b.drive(STEP, 0.0, turn, false)
+		check(b.sys.turn == (-1 if v == 0.0 else 0), "the left signal at %.0f m/s after the wheel came back: %d" % [v, b.sys.turn])
+		b.driver.free()
+		b.driver = null
+		b.queue_free()
+	# The key for what somebody asks for.
+	var h := BusHelp.new()
+	add_child(h)
+	h.set_process(false)
+	h._build()
+	var sys := BusSystems.new()
+	h._show(sys, "ramp")
+	var i := range(CityBus.KEYS.size()).filter(func(k: int) -> bool: return CityBus.KEYS[k][1] == "ramp")[0] as int
+	check(h._caps[i].modulate == UI.DARK.AMBER, "the key for what a rider asks for is amber")
+	h._show(sys, "")
+	check(h._caps[i].modulate == Color.WHITE, "and plain when it is done")
+	h.queue_free()
 
 
 ## Somebody runs for the bus: aboard when it waits, and nobody's fault when it does not.

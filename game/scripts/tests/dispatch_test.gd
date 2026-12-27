@@ -51,6 +51,12 @@ func _tables() -> void:
 			ok(Incidents.trade_of(u) == d.jobs[u][0], "%s: the job is one of %s" % [k, u])
 			for j: String in d.jobs[u][1]:
 				ok(trades[d.jobs[u][0]].has(j), "%s: %s has a job called %s" % [k, d.jobs[u][0], j])
+	# A signal that is dark in flash or comes and goes is told as that, and not as any other signal in flash.
+	var rng := RandomNumberGenerator.new()
+	for k: String in ["walk_led", "flasher", "relay_flash", "relay_open", "supply_weak"]:
+		var type := Incidents.call_for("signal", k)
+		var line := Incidents.words(type, {"kind": k, "text": Jobs.KINDS[k][1][0]}, rng) if type != "" else ""
+		ok(line != "" and not line in Incidents.CALLS.flash.says["*"], "%s has a caller with words of its own: %s" % [k, line])
 	for u: String in Incidents.UNITS:
 		ok(Incidents.agency_of(u) != "", "%s has an agency" % u)
 		ok(Incidents.unit_of(Incidents.trade_of(u)) in ["", u], "%s and its trade" % u)
@@ -67,8 +73,8 @@ func _board() -> DispatchBoard:
 	heard = []
 	for q: Array in [["Unit 12", "Police"], ["Unit 14", "Police"], ["Engine 1", "Engine"], ["Engine 2", "Engine"], ["Ladder 2", "Ladder"], ["Signal 1", "Signal"], ["Signal 2", "Signal"], ["Line 5", "Line"], ["Line 7", "Line"]]:
 		b.add_unit(q[0], q[1], "Police", Vector3(100, 0, 0))
-	for k: String in Incidents.CREWS:
-		b.add_unit(k, Incidents.CREWS[k][0], "", Vector3(-200, 0, 300))
+	for k: String in Incidents.crews():
+		b.add_unit(k, k.get_slice(" ", 0), "", Vector3(-200, 0, 300))
 	b.news.connect(func(what: String, _c: Dictionary, u: DispatchBoard.Unit) -> void: heard.append(what + (" " + u.name if u else "")))
 	return b
 
@@ -293,7 +299,7 @@ func _city() -> void:
 	var t := game.dispatch
 	t.practice = true
 	t._muster()
-	ok(t.units.size() == 16 + Incidents.CREWS.size(), "units: %d" % t.units.size())
+	ok(t.units.size() == 16 + Incidents.crews().size(), "units: %d" % t.units.size())
 	ok(t.units.all(func(u: DispatchBoard.Unit) -> bool: return u.home != Vector3.ZERO), "each has a station")
 	var far := {}
 	for k: String in Incidents.CALLS:

@@ -45,7 +45,7 @@ func _shapes() -> void:
 	var who := {1: {"name": "Alma", "trade": "road"}}
 	var books := {"open": [{"uid": 5, "title": "Pothole"}], "money": 12.5, "done_count": 2, "stars_sum": 9, "standing": 50.0}
 	var good := {
-		"hello": {"version": "1", "map": "m", "name": "Bo", "trade": ""}, "no": "Full", "chat": "Hi", "trade": "road", "who": who,
+		"hello": {"version": "1", "map": "m", "name": "Bo", "trade": ""}, "no": "Full", "chat": "Hi", "trade": "road", "loading": true, "who": who,
 		"welcome": {"who": who, "saves": {}, "sites": Party._pack({}), "clock": [10.0, -1.0, 0, []]},
 		"pose": [Vector3.ONE, 0.1, 0.2, false, true, at, "service", 0.0, false, [at, true, 3.0, 0.1, 0.0]],
 		"doing": ["", ""], "clock": [10.0, 600.0, 1, [Vector4(10, 20, 300, 1)]], "folk": [[7, 3, Vector3.ONE, 0.2, false]],

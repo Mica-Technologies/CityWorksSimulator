@@ -29,6 +29,7 @@ func _ready() -> void:
 	Saves.folder = dir
 	_files()
 	_versions()
+	_bare()
 	_old_names()
 	_settings()
 	if not only.has("files"):
@@ -111,6 +112,21 @@ func _files() -> void:
 	ok(told.size() == 1 and _text("needs.json") != "" and _text("b_career.json") == "", "and what is the player's own stays here")
 	Saves.away = null
 	Saves.sent = Callable()
+
+
+## A job that was left before its scene stood says so in the save, and never after that: what is taken away once the scene
+## stands is gone, however often the job is left.
+func _bare() -> void:
+	var d := {"job": Unfinished.slim({"kind": "x", "info": {"on": 1}})}
+	d.job.bare = true
+	var j := {"kind": "x", "info": {"on": 1, "cone": true}}
+	Unfinished.lay_over(j, JSON.to_native(JSON.from_native(d.job)))
+	ok(not j.has("bare"), "the job itself does not say that its scene is missing")
+	ok(j.info.has("cone"), "what its scene brought stays")
+	j.info.erase("cone")
+	var again := {"kind": "x", "info": {"on": 1, "cone": true}}
+	Unfinished.lay_over(again, JSON.to_native(JSON.from_native(Unfinished.slim(j))))
+	ok(not again.info.has("cone"), "what was taken away since is gone")
 
 
 func _versions() -> void:
@@ -623,7 +639,7 @@ func _calls_back(t: DispatchTrade) -> void:
 	ok(t.chosen.get("kind", "") == "crash_angle" and t.chosen.units.map(func(u: DispatchBoard.Unit) -> Vector3: return u.at) == _board.at, "dispatch: the same call is open, and its crews are as far as they were")
 	ok(t.calls[4].rang == 0.0 and t.calls[3].more != "" and t.board.unit("Somebody") == null, "dispatch: the phone starts to ring again, and the call another player had asks for a crew")
 	ok(is_same(t.calls[2].twin, t.calls[1]), "dispatch: two calls about one crash still belong together")
-	ok(t.units.size() == 16 + Incidents.CREWS.size(), "dispatch: every unit is there once: %d" % t.units.size())
+	ok(t.units.size() == 16 + Incidents.crews().size(), "dispatch: every unit is there once: %d" % t.units.size())
 	ok("open calls" in game.keeper.promise() and "5 calls" in game.keeper.waiting(t), "dispatch: the player is told so: %s %s" % [game.keeper.promise(), game.keeper.waiting(t)])
 	# And all of it can be brought to an end.
 	t.practice = true

@@ -101,6 +101,8 @@ func _solid(parent: Node3D, make_: Callable) -> void:
 
 
 func _marks() -> void:
+	var col: Array = Maps.livery("police", Cruiser.COLORS)
+	var ink := Color.html(col[2]) if col != Cruiser.COLORS else Color(0.08, 0.19, 0.42)
 	_solid(self, func(s: Solid) -> void:
 		# The case of the message board, on two posts from the roof.
 		s.box(Vector3(0, 1.99, 1.55), Vector3(0.58, 0.20, 0.035), "black", 0.012)
@@ -108,7 +110,7 @@ func _marks() -> void:
 			s.rod(Vector3(x, 1.73, 1.55), Vector3(x, 1.81, 1.55), 0.016, "steel", 8)
 			s.rod(Vector3(x, 1.75, 1.20), Vector3(x, 1.96, 1.52), 0.010, "steel", 6))
 	for e: float in [-1.0, 1.0]:
-		_word("TRAFFIC UNIT", Vector3(e * 0.975, 1.005, 0.42), PI / 2.0 * e, 0.042, Color(0.08, 0.19, 0.42))
+		_word("TRAFFIC UNIT", Vector3(e * 0.975, 1.005, 0.42), PI / 2.0 * e, 0.042, ink)
 		_word("T4", Vector3(e * 0.972, 0.965, -1.50), PI / 2.0 * e, 0.085, Color(0.90, 0.90, 0.87))
 	_text = Label3D.new()
 	_text.font = UI.mono_font()

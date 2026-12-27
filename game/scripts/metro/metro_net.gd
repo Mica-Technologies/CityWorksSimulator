@@ -70,9 +70,11 @@ var name := ""
 var tracks := {}
 var lines := {}                     # id: {name, letter, color, stations, zones}
 var stations := {}
+var main := ""                       # the line with the yard
 var blocks: Array = []              # {t, a, b, what}
 var signals: Array = []             # {t, s, way, home, guards, next}
 var _by_track := {}
+var _changes := {}
 
 
 static func open(dir: String) -> MetroNet:
@@ -128,6 +130,10 @@ func _read(d: Dictionary) -> void:
 		for g: Array in q.get("gates", []):
 			s.gates.append(v3(g))
 		stations[s.id] = s
+		if s.below != "":
+			_changes[s.id] = true
+			_changes[s.below] = true
+	main = stations[d.depot.station].line if d.get("depot") else d.lines[0].id
 	blocks = d.blocks
 	for i in blocks.size():
 		var b: Dictionary = blocks[i]
@@ -163,6 +169,47 @@ func stops(line: String, way: int) -> Array:
 
 func last(line: String, way: int) -> Station:
 	return stations[stops(line, way)[-1]]
+
+
+## Where one can change lines: the station itself, or the one it lies below or above.
+func meets(id: String) -> bool:
+	return _changes.has(id)
+
+
+## Which way a line runs on the whole, from its first station to its last: "south".
+func heading(line: String) -> String:
+	var l: Array = lines[line].stations
+	var v: Vector3 = stations[l[-1]].c - stations[l[0]].c
+	return ("east" if v.x > 0.0 else "west") if absf(v.x) > absf(v.z) else ("south" if v.z > 0.0 else "north")
+
+
+## The stations the operator's runs go between, and the words for them. The trains leave the yard at the last station of
+## the main line, and are taken over where the lines meet, or halfway where they do not. A map may choose for itself: `texts`.
+func runs(own := {}) -> Dictionary:
+	var l: Array = lines[main].stations
+	var n := l.size()
+	var i := n / 2
+	for k in range(1, n - 1):
+		if meets(l[k]):
+			i = k
+			break
+	var o := {"line": main, "yard": l[-1], "out": l[0], "first": l[maxi(0, n - 4)], "meet": l[i], "past": l[mini(i + 1, n - 2)], "work": l[clampi(n - 4, i, n - 2)]}
+	o.merge(own, true)
+	var to := heading(main)
+	var w := {"line": lines[main].name, "to": to, "from": {"east": "west", "west": "east", "north": "south", "south": "north"}[to]}
+	for k: String in ["yard", "out", "first", "meet", "past", "work"]:
+		w[k] = stations[o[k]].name
+	w.count = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][clampi(n - l.find(o.first) - 2, 0, 8)]
+	w.power = str(own.get("power", "%s of %s" % [to, w.meet]))
+	# The other line: the one that is met there, or any there is.
+	var also: Array = stations.values().filter(func(s: Station) -> bool: return s.line != main and (s.below == o.meet or s.id == stations[o.meet].below))
+	var other: String = also[0].line if not also.is_empty() else str(lines.keys().filter(func(k: String) -> bool: return k != main).pop_front())
+	if lines.has(other):
+		var m: Array = lines[other].stations
+		o.merge({"other": other, "other_meet": also[0].id if not also.is_empty() and also[0].id != m[-1] else m[m.size() / 2], "other_end": m[-1]})
+		w.merge({"other": lines[other].name, "other_to": heading(other), "other_meet": stations[o.other_meet].name, "other_end": stations[o.other_end].name})
+	o.words = w
+	return o
 
 
 ## The way for a train: from the platform track `from` at one end of a line to platform track `to` at the other; "yard3" ends in the yard.

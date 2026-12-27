@@ -320,6 +320,9 @@ func leave(id: String) -> void:
 	var c: Node = game.work
 	var title: String = c.active.title
 	var was: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
+	# A work zone nobody has driven to yet has no count of what is left to put out.
+	var bare: bool = c is ZoneCrew and c.zone == null
+	var full: bool = c is ZoneCrew and c.hands.held != ""
 	var minutes: float = c.minutes
 	var spent := Kit.spent
 	# A part of the road crew's that was in the hands goes back into the stock.
@@ -329,6 +332,7 @@ func leave(id: String) -> void:
 	var part: String = c.NEEDS.get(held, "") if held in ["post", "face", "wire"] and not laid else ""
 	if part != "":
 		spent -= float(Kit.PARTS[part][1])
+	var wrote: Dictionary = bytes_to_var(var_to_bytes(c.pack_job())) if GameState.args.has("steps") else {}
 	var parts := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
 	if part != "":
 		parts[0] = parts[0].duplicate()
@@ -383,12 +387,17 @@ func leave(id: String) -> void:
 	else:
 		back += 1
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
+		if bare:
+			now = now.map(func(q: Array) -> Array: return [q[0].get_slice(": ", 0) if q[0].ends_with(" left") else q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
-		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and (["shut", "lock", "on the truck", "in the car", "Pump off", "Blade up, spreader off"] + (["On the scene"] if drove else [])).any(func(q: String) -> bool: return q in now[i][0]) or id == "shut" and now[i][0] == "Check the train" and now[i][1] or "rooms searched" in was[i][0] and now[i][0] >= was[i][0])
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and (["shut", "lock", "on the truck", "in the car", "Pump off", "Blade up, spreader off"] + (["On the scene"] if drove else [])).any(func(q: String) -> bool: return q in now[i][0]) or full and now[i][0] == "Nothing left lying around" and was[i][0] == now[i][0] and now[i][1] or id == "shut" and now[i][0] == "Check the train" and now[i][1] or "rooms searched" in was[i][0] and now[i][0] >= was[i][0])
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
 		t.ok(_near(_counts(c), kept), "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
+		if not wrote.is_empty():
+			for line in _changed_in(wrote, c.pack_job(), ""):
+				print("  ~~ %s at %s: %s" % [kind, id, line])
 		for f: FlagZone in game.main.traffic.flags.values():
 			if f.rules[0].flagged and not drove:
 				t.ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return not game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + 1.0 and q.s - q.length < r.out)), "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
@@ -398,6 +407,29 @@ func leave(id: String) -> void:
 	else:
 		game.coach.turn(true)
 	await t.frames(4)
+
+
+## Where what the job writes down now is not what it wrote down before: for whoever looks a trade over with --steps.
+func _changed_in(a: Variant, b: Variant, at: String) -> Array[String]:
+	var out: Array[String] = []
+	if a is Dictionary and b is Dictionary:
+		for k: Variant in a:
+			if b.has(k):
+				out.append_array(_changed_in(a[k], b[k], "%s/%s" % [at, k]))
+			else:
+				out.append("%s/%s: gone, was %s" % [at, k, str(a[k]).left(120)])
+		for k: Variant in b:
+			if not a.has(k):
+				out.append("%s/%s: new, %s" % [at, k, str(b[k]).left(120)])
+	elif a is Array and b is Array and a.size() == b.size():
+		for i in a.size():
+			out.append_array(_changed_in(a[i], b[i], "%s/%d" % [at, i]))
+	elif (a is float or a is int) and (b is float or b is int):
+		if absf(a - b) > maxf(0.05, absf(a) * 0.02):
+			out.append("%s: %s, now %s" % [at, a, b])
+	elif typeof(a) != typeof(b) or str(a) != str(b):
+		out.append("%s: %s, now %s" % [at, str(a).left(120), str(b).left(120)])
+	return out.slice(0, 12)
 
 
 ## For a play that has others in it: see TogetherPlay.

@@ -132,7 +132,7 @@ func _on_test() -> void:
 	var p: Premises.Place = _job.place
 	# Once all is proved the building goes back in service, and these two are over.
 	var over: bool = _fixed() and game.alarm.checks().slice(0, -1).all(func(c: Array) -> bool: return c[1])
-	_add("test", over or game.watch.on_test(p.id), ["phone", "", "test"], "Call the monitoring station. Put the building on test.", "Every alarm goes to them, and they send Engine 4. On test they just log it. Make this call before you do anything that could set the system off.", "Station: on test")
+	_add("test", over or game.watch.on_test(p.id), ["phone", "", "test"], "Call the monitoring station. Put the building on test.", "Every alarm goes to them, and they send %s. On test they just log it. Make this call before you do anything that could set the system off." % Maps.yours("Engine"), "Station: on test")
 	_add("people", over or p.fire.people_told, ["phone", "", "people"], "Tell the front desk you're testing.", "Otherwise everybody walks out to the parking lot, and next time they'll stay in their chairs.", "Front desk: told")
 
 

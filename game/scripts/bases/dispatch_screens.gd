@@ -113,7 +113,7 @@ func _map(r: Rect2, across: float, names: bool) -> void:
 	var net: Dictionary = main.traffic.net
 	var mid := Vector2(500, 100)
 	for p: Premises.Place in main.premises.places:
-		if p.id == "headquarters":
+		if p.id == Maps.at("headquarters"):
 			mid = Vector2(p.d.origin[0], p.d.origin[2])
 	var s := r.size.x / across
 	var c := r.get_center()
@@ -130,10 +130,10 @@ func _map(r: Rect2, across: float, names: bool) -> void:
 		if not box.grow(-14).has_point(q):
 			continue
 		var fire: bool = p.d.plan == "fire_station"
-		var hq := p.id == "headquarters"
+		var hq := p.id == Maps.at("headquarters")
 		draw_circle(q, 9 if hq or fire else 5, RED if fire else BLUE if hq else DIM)
 		if fire or hq:
-			_t(q + Vector2(13, 7), "HQ" if hq else "STA " + p.id.get_slice("_", 1), 17)
+			_t(q + Vector2(13, 7), "HQ" if hq else "STA " + BaseDress.station(p), 17)
 		n += 1
 	# Units under way.
 	for i in 7:
@@ -218,7 +218,7 @@ func _log(r: Rect2, clock: float, g: Game) -> void:
 	if g:
 		for q: Array in g.watch.log.slice(0, 3):
 			rows.append("%s  %s" % [Hud.clock(q[0]), q[1]])
-	rows.append_array(["Hydrants out of service: 3. See the map layer.", "Bridge work on the river crossing, one lane, nights.", "Ladder 1 at training until 1500 hours.", "Signal crew working on the corridor: expect flashing operation.", "Radio test on the hour, all stations answer.", "Shelter open at the high school gymnasium.", "Shift change at 0700 and 1900 hours."])
+	rows.append_array(["Hydrants out of service: 3. See the map layer.", "Overnight paving, one lane open. Allow extra time.", "Ladder 1 at training until 1500 hours.", "Signal crew working on the corridor: expect flashing operation.", "Radio test on the hour, all stations answer.", "Shelter open at the high school gymnasium.", "Shift change at 0700 and 1900 hours."])
 	for i in mini(rows.size(), 8):
 		draw_circle(r.position + Vector2(24, 60 + i * 41), 5, AMBER if i < 3 else DIM)
 		_t(r.position + Vector2(42, 67 + i * 41), rows[i], 22, TEXT if i < 4 else DIM, r.size.x - 60)

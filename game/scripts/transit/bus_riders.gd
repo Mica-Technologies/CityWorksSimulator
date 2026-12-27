@@ -7,11 +7,16 @@ signal alighted(r: Passenger)
 signal spoke(text: String)                   # somebody says something to the driver
 signal asked(r: Passenger)
 signal caught(r: Passenger)                  # somebody who ran for the bus is on it, because it waited
+signal full                                  # there is no room for somebody who waits
 signal unhelped(need: String)                # the ramp or the step was asked for and not given
 
 const NEAR := 230.0                          # they are put at a stop when the bus is this close
 const RING := 190.0                          # and ring this far before theirs
 const MOST := 22
+const CROWD := 32                            # and with a class on its way to school or home
+const RUSH := 9                              # how many of them there are
+const LATE_RING := 60.0                      # somebody who looks up too late rings this far before theirs
+const HARD := 1.2                            # m/s2: more than this to stop there would throw people about
 const OFF := 70.0                            # those who got off are taken away once the bus is this far
 
 const QUESTIONS := [
@@ -24,7 +29,7 @@ var bus: CityBus
 var net: TransitNet
 var sheet: RunSheet
 var people: Array[Passenger] = []
-var plan: Array = []                         # by stop: [{seed, dest, need, ask}]
+var plan: Array = []                         # by stop: [{seed, dest, need, ask, brings, late}]
 var asking: Passenger
 var raining := false
 var served := -1                             # the stop where the doors are open now
@@ -33,11 +38,13 @@ var _shown := {}
 var _gap := 0.0
 var _open_for := 0.0
 var _roof: OmniLight3D                       # under the shelter of the stop ahead, at night
+var _most := MOST
 var _runner := -1                            # the stop where somebody comes running, or -1
 
 
 ## Decides who rides. `busy` scales how many; `sure` puts a wheelchair at one stop and an old lady at another.
-func plan_trip(seed_: int, busy := 1.0, sure := false) -> void:
+## `school` is [from, to] when a class rides, and `mix` puts a bicycle, a stroller and a late ring in every trip.
+func plan_trip(seed_: int, busy := 1.0, sure := false, school := [], mix := false) -> void:
 	_rng.seed = seed_
 	plan = []
 	var n := sheet.list.size()
@@ -67,6 +74,46 @@ func plan_trip(seed_: int, busy := 1.0, sure := false) -> void:
 		if not able.is_empty() and (sure or _rng.randf() < 0.45):
 			able[0].ask = _question(i)
 			break
+	_bring(n, sure and not mix, mix)
+	if school.size() == 2 and school[0] < school[1]:
+		_most = CROWD
+		for k in RUSH:
+			plan[school[0]].append({"seed": _rng.randi() % 100000, "dest": school[1], "need": "", "ask": {}, "brings": "school"})
+
+
+## A bicycle, a stroller, and somebody who rings late: one of each at most, and never two on one person.
+func _bring(n: int, none: bool, all_: bool) -> void:
+	if none or n < 4:
+		return
+	var chair := plan.any(func(l: Array) -> bool: return l.any(func(p: Dictionary) -> bool: return p.need == "ramp"))
+	for what: String in ["bike", "stroller", "late"]:
+		if not all_ and _rng.randf() > 0.25 or what == "stroller" and chair:
+			continue
+		var able := []
+		for i in range(1, n - 2):
+			for p: Dictionary in plan[i]:
+				if p.need == "" and p.ask.is_empty() and not p.has("brings") and not p.has("late"):
+					able.append([i, p])
+		if able.is_empty():
+			if not all_:
+				continue
+			var p := {"seed": _rng.randi() % 100000, "dest": n - 2, "need": "", "ask": {}}
+			var i := _rng.randi_range(1, n - 3)
+			plan[i].append(p)
+			able.append([i, p])
+		var one: Array = able[_rng.randi() % able.size()]
+		match what:
+			"late":
+				# At a stop where the bus need not wait in any case.
+				var ends := range(one[0] + 1, n - 1).filter(func(i: int) -> bool: return not sheet.list[i].timepoint)
+				if not ends.is_empty():
+					one[1].late = true
+					one[1].dest = ends[_rng.randi() % ends.size()]
+			"stroller":
+				one[1].brings = what
+				one[1].need = "kneel"
+			_:
+				one[1].brings = what
 
 
 func _dest(i: int, n: int) -> int:
@@ -90,7 +137,7 @@ func _question(i: int) -> Dictionary:
 # ---------------------------------------------------------------- who is where
 
 func waiting(i: int) -> Array[Passenger]:
-	return people.filter(func(r: Passenger) -> bool: return r.from == i and r.state in [Passenger.WAITING, Passenger.BOARDING])
+	return people.filter(func(r: Passenger) -> bool: return r.from == i and not r.turned and r.state in [Passenger.WAITING, Passenger.BOARDING, Passenger.LOADING])
 
 
 func aboard() -> Array[Passenger]:
@@ -106,9 +153,14 @@ func due_off(i: int) -> Array[Passenger]:
 	return people.filter(func(r: Passenger) -> bool: return r.dest == i and r.state in [Passenger.RIDING, Passenger.FINDING, Passenger.PAYING, Passenger.ASKING])
 
 
+## Those the driver knows of: whoever rings late does not count until they have.
+func rung(i: int) -> Array[Passenger]:
+	return due_off(i).filter(func(r: Passenger) -> bool: return not r.late or served == i)
+
+
 ## Nobody is on the way in or out, and all who can board have.
 func settled(i: int) -> bool:
-	return due_off(i).is_empty() and waiting(i).is_empty() and not people.any(func(r: Passenger) -> bool: return r.state in [Passenger.BOARDING, Passenger.PAYING, Passenger.ASKING] or (r.state == Passenger.LEAVING and r.get_parent() == bus.rig))
+	return due_off(i).is_empty() and waiting(i).is_empty() and not people.any(func(r: Passenger) -> bool: return r.state in [Passenger.BOARDING, Passenger.PAYING, Passenger.ASKING, Passenger.UNLOADING] or (r.state == Passenger.LEAVING and (r.get_parent() == bus.rig or r.racked)))
 
 
 # ---------------------------------------------------------------- every frame
@@ -124,6 +176,8 @@ func tick(delta: float) -> void:
 	_light_up()
 	_ring()
 	_serve(delta)
+	bus.sys.at_rack = people.any(func(r: Passenger) -> bool: return r.state in [Passenger.LOADING, Passenger.UNLOADING] or r.racked and r.state in [Passenger.WAITING, Passenger.LEAVING])
+	bus.rig.fold(delta, people.any(func(r: Passenger) -> bool: return r.racked or r.state == Passenger.LOADING))
 	bus.sys.in_front = false
 	bus.sys.in_rear = false
 	var weight := 0.0
@@ -134,7 +188,7 @@ func tick(delta: float) -> void:
 		if r.state == Passenger.GONE:
 			continue
 		# Umbrellas are up in the rain, but not under a roof, and they are shut on the way in.
-		r.human.umbrella = raining and not r.dry and not r.on_wheels() and r.who % 10 < 7 and (r.get_parent() != bus.rig or r.position.x > BusRig.W + 0.6)
+		r.human.umbrella = raining and not r.dry and not r.on_wheels() and r.load_ == null and r.who % 10 < 7 and (r.get_parent() != bus.rig or r.position.x > BusRig.W + 0.6)
 		r.act(delta)
 		if r.get_parent() != bus.rig:
 			continue
@@ -179,10 +233,11 @@ func _appear() -> void:
 		_shown[i] = true
 		var k := 0
 		for p: Dictionary in plan[i]:
-			if people.size() - people.filter(func(r: Passenger) -> bool: return r.state == Passenger.LEAVING).size() >= MOST:
+			if people.size() - people.filter(func(r: Passenger) -> bool: return r.state == Passenger.LEAVING).size() >= _most:
 				break
-			var r := _come(p.seed, p.need, i, k)
+			var r := _come(p.seed, p.need, i, k, p.get("brings", ""))
 			r.dest = p.dest
+			r.late = p.get("late", false)
 			while r.dest < sheet.list.size() - 1 and sheet.list[r.dest].skip:
 				r.dest += 1
 			r.question = p.ask
@@ -190,16 +245,19 @@ func _appear() -> void:
 
 
 ## Somebody who waits at a stop, `k`th in the line.
-func _come(seed_: int, need: String, i: int, k: int) -> Passenger:
+func _come(seed_: int, need: String, i: int, k: int, brings := "") -> Passenger:
 	var stop: Dictionary = net.stops[sheet.list[i].stop]
-	var r := Passenger.make(seed_, need)
+	var r := Passenger.make(seed_, need, brings)
 	r.from = i
 	add_child(r)
 	var h: Vector3 = stop.h
 	var in_ := h.cross(Vector3.UP)
 	r.home = stop.wait - h * (0.75 * k + 0.2 * sin(k * 5.0)) + in_ * 0.22 * sin(k * 3.1)
+	if brings == "school":
+		# A class stands about in a bunch, not in a line.
+		r.home = stop.wait - h * (1.2 + 0.62 * (k / 2)) + in_ * (0.08 * sin(k * 2.3) - 0.62 * (k % 2))
 	# In the rain the first three stand under the roof of the shelter.
-	if raining and k < 3 and stop.has("shade"):
+	if raining and k < 3 and stop.has("shade") and r.load_ == null:
 		r.dry = true
 		r.home = stop.shade + h * (k - 1) * 1.0 - in_ * 0.15
 	r.global_position = r.home
@@ -231,12 +289,12 @@ func kept() -> Dictionary:
 	var list := []
 	var places: Array = bus.rig.seats + bus.rig.stands + [bus.rig.bay]
 	for r in people:
-		if r.state in [Passenger.LEAVING, Passenger.GONE]:
+		if r.state in [Passenger.LEAVING, Passenger.UNLOADING, Passenger.GONE]:
 			continue
 		var at := -1
 		if r.state in [Passenger.FINDING, Passenger.RIDING]:
 			at = range(places.size()).filter(func(i: int) -> bool: return is_same(places[i], r.seat))[0]
-		list.append([r.who, r.need, r.from, r.dest, at, r.told, r.patience, r.question.duplicate(), r.on_wheels(), r.runs or r.caught])
+		list.append([r.who, r.need, r.from, r.dest, at, r.told, r.patience, r.question.duplicate(), r.on_wheels(), r.runs or r.caught, r.brings, r.late])
 	return {"people": list, "shown": _shown.keys(), "runner": _runner}
 
 
@@ -251,7 +309,8 @@ func keep(d: Dictionary) -> void:
 	for q: Array in d.people:
 		var from := int(q[2])
 		line[from] = int(line.get(from, -1)) + 1
-		var r := _come(q[0], "ramp" if q[8] else q[1], from, line[from])
+		var r := _come(q[0], "ramp" if q[8] else q[1], from, line[from], q[10] if q.size() > 10 else "")
+		r.late = q.size() > 11 and q[11]
 		r.need = q[1]
 		r.dest = q[3]
 		r.told = q[5]
@@ -267,8 +326,11 @@ func keep(d: Dictionary) -> void:
 			r.seat.standing = true
 		_into(r, bus.rig)
 		r.state = Passenger.RIDING
-		r.position = r.seat.at
+		r.position = r.place()
 		r.rotation = Vector3(0, r.seat.yaw, 0)
+		if r.brings == "bike":
+			_rack(r)
+			bus.rig.fold(9.0, true)
 
 
 ## The bell goes for the next stop when somebody aboard wants it.
@@ -276,7 +338,20 @@ func _ring() -> void:
 	if sheet.finished() or bus.sys.bell or served == sheet.next:
 		return
 	var last := sheet.next == sheet.list.size() - 1
-	if _far(net.stops[sheet.current().stop]) < RING and (not due_off(sheet.next).is_empty() or last and not aboard().is_empty()):
+	var due := due_off(sheet.next)
+	if not last and not due.is_empty() and due.all(func(r: Passenger) -> bool: return r.late):
+		var room := _far(net.stops[sheet.current().stop]) - bus.half() + 1.0
+		if room > LATE_RING:
+			return
+		var hard := bus.speed * bus.speed / (2.0 * maxf(room, 1.0)) > HARD
+		for r in due:
+			r.late = false
+			r.excused = hard
+		bus.sys.ring()
+		if hard and waiting(sheet.next).is_empty():
+			spoke.emit("Oh! That's my stop. Sorry, I wasn't looking.")
+		return
+	if _far(net.stops[sheet.current().stop]) < RING and (not due.is_empty() or last and not aboard().is_empty()):
 		bus.sys.ring()
 
 
@@ -309,12 +384,19 @@ func _serve(delta: float) -> void:
 					_gap = 1.1
 					return
 				continue
+			if r.racked:
+				if bus.sys.front > 0.98:
+					spoke.emit("I've got a bike on the front. Hang on a second, please!")
+					_leave(r, true)
+					_gap = 1.1
+					return
+				continue
 			var front: bool = bus.sys.front > 0.98 and (r.position.z < bus.rig.front_door().z + 2.6 or (bus.sys.rear < 0.5 and _open_for > 7.0))
 			if front or bus.sys.rear > 0.98:
 				_leave(r, front)
 				_gap = 1.1
 				return
-		if bus.sys.rear < 0.5 and _open_for > 4.0 and _open_for - delta <= 4.0 and off.any(func(r: Passenger) -> bool: return not r.on_wheels()):
+		if bus.sys.rear < 0.5 and _open_for > 4.0 and _open_for - delta <= 4.0 and off.any(func(r: Passenger) -> bool: return not r.on_wheels() and not r.racked):
 			spoke.emit("Back door, please!")
 	if bus.sys.front < 0.98 or _gap > 0.0:
 		return
@@ -324,9 +406,14 @@ func _serve(delta: float) -> void:
 	var line := waiting(served)
 	line.sort_custom(func(a: Passenger, b: Passenger) -> bool: return a.need == "ramp" and b.need != "ramp")
 	for r in line:
-		if not r.runs and _able(r, delta) and _board(r):
+		if r.state != Passenger.WAITING or r.runs or r.racked and not r.path.is_empty() or not _able(r, delta):
+			continue
+		if _board(r):
 			_gap = 0.4
 			return
+		# No room for them. They step back, and the driver need not wait for them.
+		r.turned = true
+		full.emit()
 
 
 ## Whether somebody can manage the step. They ask, and after a while do without where they can.
@@ -336,7 +423,7 @@ func _able(r: Passenger, delta: float) -> bool:
 	r.patience += delta
 	if r.patience > 1.5 and not r.told:
 		r.told = true
-		spoke.emit("Could you put the ramp down, please?" if r.need == "ramp" else "Could you lower the step for me, please?")
+		spoke.emit("Could you put the ramp down, please?" if r.need == "ramp" else "Could you lower the step for the stroller, please?" if r.brings == "stroller" else "Could you lower the step for me, please?")
 	if r.need == "kneel" and r.patience > 16.0:
 		unhelped.emit("kneel")
 		r.need = ""
@@ -370,10 +457,14 @@ func _into(r: Passenger, parent: Node3D) -> void:
 
 
 func _board(r: Passenger) -> bool:
-	if r.on_wheels():
+	if not r.seat.is_empty():
+		pass                             # they hold one since they put their bicycle on the rack
+	elif r.on_wheels() or r.brings == "stroller":
 		if bus.rig.bay.who != null:
 			return false
 		r.seat = bus.rig.bay
+		if not r.on_wheels():
+			r.seat.standing = true
 	else:
 		r.seat = bus.rig.free_seat(r.need == "kneel", _rng)
 		if r.seat.is_empty():
@@ -382,6 +473,12 @@ func _board(r: Passenger) -> bool:
 				return false
 			r.seat.standing = true
 	r.seat.who = r
+	if r.brings == "bike" and not r.racked:
+		r.state = Passenger.LOADING
+		r.pause = 3.5
+		r.path = _to_rack(r.global_position)
+		spoke.emit("Morning! Let me just put my bike on the rack." if GameState.night < 0.1 and _hour() < 12 else "Hi! Let me just put my bike on the rack.")
+		return true
 	r.state = Passenger.BOARDING
 	r.dry = false
 	# On the way out they ask again.
@@ -396,6 +493,32 @@ func _board(r: Passenger) -> bool:
 	r.path.append(Vector3(d.x - 0.35, d.y, d.z))
 	r.path.append(bus.rig.farebox() + Vector3(0.42, 0, 0))
 	return true
+
+
+func _hour() -> int:
+	return int(fposmod(sheet.leave, 86400.0) / 3600.0)
+
+
+## Along the sidewalk past the nose of the bus, off the curb and round before it.
+func _to_rack(from_: Vector3) -> Array[Vector3]:
+	var n := bus.rig.nose()
+	var side := bus.rig.to_global(Vector3(BusRig.W + 0.7, 0, n - 1.3))
+	var out: Array[Vector3] = [Vector3(side.x, from_.y, side.z), bus.rig.to_global(Vector3(0.45, 0, n - 1.45))]
+	return out
+
+
+## The bicycle stands on the front of the bus.
+func _rack(r: Passenger) -> void:
+	r.racked = true
+	r.load_.get_parent().remove_child(r.load_)
+	bus.rig.add_child(r.load_)
+	r.load_.transform = bus.rig.on_rack()
+
+
+func _unrack(r: Passenger) -> void:
+	r.load_.get_parent().remove_child(r.load_)
+	r.add_child(r.load_)
+	r.hold()
 
 
 func _leave(r: Passenger, front: bool) -> void:
@@ -436,12 +559,32 @@ func _move(r: Passenger, delta: float) -> void:
 			elif r.from < sheet.next:
 				r.runs = false
 				r.path.clear()
+		Passenger.WAITING when r.racked:
+			r.go(delta)
 		Passenger.WAITING:
 			var to := bus.global_position - r.global_position
 			r.turn_to(Vector3(to.x, 0, to.z) if to.length() < 45.0 else r.look_at_, delta * 2.0)
 			# Left behind, they are gone once the bus is.
 			if r.from < sheet.next and to.length() > 160.0:
 				_gone(r)
+		Passenger.LOADING, Passenger.UNLOADING:
+			if not r.go(delta):
+				return
+			r.turn_to(bus.global_basis.z, delta * 6.0)
+			r.pause -= delta
+			if r.pause > 0.0:
+				return
+			var wait: Vector3 = net.stops[sheet.list[clampi(served, 0, sheet.list.size() - 1)].stop].wait
+			var back := _to_rack(wait)
+			if r.state == Passenger.LOADING:
+				_rack(r)
+				r.state = Passenger.WAITING
+				r.path = [back[0], wait]
+			else:
+				_unrack(r)
+				r.state = Passenger.LEAVING
+				var h_ := -bus.global_basis.z
+				r.path = [back[0], back[0] + Vector3(h_.x, 0, h_.z).normalized() * 9.0]
 		Passenger.BOARDING:
 			if r.go(delta):
 				r.state = Passenger.PAYING
@@ -470,7 +613,7 @@ func _move(r: Passenger, delta: float) -> void:
 		Passenger.FINDING:
 			if r.go(delta):
 				r.state = Passenger.RIDING
-				r.position = r.seat.at
+				r.position = r.place()
 		Passenger.RIDING:
 			r.rotation.y = lerp_angle(r.rotation.y, r.seat.yaw, minf(1.0, delta * 5.0))
 		Passenger.LEAVING:
@@ -482,6 +625,12 @@ func _move(r: Passenger, delta: float) -> void:
 					_gone(r)
 				return
 			_into(r, self)
+			if r.racked:
+				r.state = Passenger.UNLOADING
+				r.pause = 3.0
+				r.path = _to_rack(r.global_position)
+				alighted.emit(r)
+				return
 			var h := -bus.global_basis.z
 			h = Vector3(h.x, 0, h.z).normalized()
 			# Each to a place of their own along the sidewalk.
@@ -496,8 +645,8 @@ func _find(r: Passenger) -> void:
 		r.caught = false
 		caught.emit(r)
 	r.path = [Vector3(0.15, BusRig.FLOOR, bus.rig.front_door().z + 0.55)]
-	r.path.append_array(_aisle(r.path[0], r.seat.at.z))
-	r.path.append(r.seat.at)
+	r.path.append_array(_aisle(r.path[0], r.place().z))
+	r.path.append(r.place())
 
 
 ## What the driver says to the one at the farebox. Whether it was right.
@@ -516,6 +665,8 @@ func answer(n: int) -> bool:
 func _gone(r: Passenger) -> void:
 	r.state = Passenger.GONE
 	people.erase(r)
+	if r.racked:
+		r.load_.queue_free()
 	r.queue_free()
 
 
@@ -529,12 +680,19 @@ func leave_stop(i: int) -> Array:
 	for r in on:
 		r.dest = mini(i + 1, sheet.list.size() - 1)
 	bus.sys.bell = false
-	return [left.size(), on.size()]
+	var late := on.filter(func(r: Passenger) -> bool: return r.excused)
+	for r: Passenger in late:
+		r.excused = false
+	if not late.is_empty():
+		spoke.emit("That one's on me, I rang too late. I'll get off at the next stop.")
+	return [left.size(), on.size() - late.size()]
 
 
 func clear() -> void:
 	for r in people:
 		if is_instance_valid(r):
+			if r.racked:
+				r.load_.queue_free()
 			r.queue_free()
 	people.clear()
 	asking = null
@@ -543,6 +701,8 @@ func clear() -> void:
 			x.who = null
 			x.erase("standing")
 		bus.load_kg = 0.0
+		bus.sys.at_rack = false
+		bus.rig.fold(9.0, false)
 
 
 func _exit_tree() -> void:
