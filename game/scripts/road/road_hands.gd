@@ -203,7 +203,7 @@ func lay_down() -> void:
 			lying.erase(n)
 			n.queue_free()
 		else:
-			GameState.toast.emit("Your hands are full.", "warn"), "Pick it up")
+			GameState.toast.emit("Your hands are full. Put down what you hold first.", "warn"), "Pick it up")
 	lying.append(n)
 	give()
 

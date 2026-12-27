@@ -29,7 +29,7 @@ func _make() -> void:
 		_add(a.id, false, ["phone", "{tablet}, then \"%s\"" % a.hint], a.do, a.get("why", ""))
 		return
 	if t.far(_job) > (60.0 if t.things.has(a.on) and t.things[a.on].info.high else 120.0):
-		_add("drive_" + a.on, false, ["drive"], "Drive to %s." % (a.get("place", crew.spot(_job).name)), "{map} shows the way. \"Skip the drive\" on the job page takes you straight there.", "", at)
+		_add("drive_" + a.on, false, ["drive"], "Drive to %s." % (a.get("place", crew.spot(_job).name)), "{map} shows the way. \"Skip the drive\" on the Jobs page takes you straight there.", "", at)
 		return
 	if a.on == "locker":
 		if not pl.perch.is_empty():
@@ -56,7 +56,7 @@ func _make() -> void:
 		return
 	if high:
 		if not tr.can_reach(u.global_position):
-			_add("park", false, ["park", "{tablet}, then \"Move the truck there\", or drive it"], "Bring the truck to within 13 meters of it.", "The boom doesn't reach any farther than that.", "", u)
+			_add("park", false, ["park", "{tablet}, then \"Move the truck there\", or drive it"], "Bring the truck to within 40 feet of it.", "The boom doesn't reach any farther than that.", "", u)
 			return
 		if not tr.cones:
 			if not pl.perch.is_empty():
