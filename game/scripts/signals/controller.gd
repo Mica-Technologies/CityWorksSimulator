@@ -390,7 +390,7 @@ static func _left_beside(p: int) -> int:
 
 func _conflicting_call(p: int) -> bool:
 	for q in range(1, 9):
-		if q != p and not compatible(p, q) and _serviceable(q):
+		if (call[q] or ped_call[q]) and q != p and not compatible(p, q) and _serviceable(q):
 			return true
 	return false
 

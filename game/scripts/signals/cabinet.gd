@@ -129,6 +129,18 @@ func key(a: int, b: int) -> String:
 	return "%d-%d" % [mini(a, b), maxi(a, b)]
 
 
+## The same, for the monitor, which asks about every pair that runs ten times a second at every signal.
+static var _keys: Array[String] = []
+
+func _key(a: int, b: int) -> String:
+	if _keys.is_empty():
+		_keys.resize(17 * 17)
+		for x in 17:
+			for y in 17:
+				_keys[x * 17 + y] = key(x, y)
+	return _keys[a * 17 + b]
+
+
 func program_card() -> void:
 	permit.clear()
 	for a in range(1, 17):
@@ -281,7 +293,11 @@ func _drive(on: bool) -> void:
 		if not used[ch]:
 			continue
 		var l := ls[ch]
-		if bus > 0.0 and l.in:
+		if bus > 0.0 and l.in and l.bad.is_empty():
+			var out: int = ctl.out[ch] if on and dc else 0
+			for c in 3:
+				ls_out[ch * 3 + c] = bus if out & (1 << c) else 1.5
+		elif bus > 0.0 and l.in:
 			for c in 3:
 				var bad: String = l.bad.get(COLOURS[c], "")
 				var called: bool = on and dc and (ctl.out[ch] & (1 << c)) != 0
@@ -413,7 +429,7 @@ func _watch(cvm: bool, dc: bool) -> void:
 	var bad := []
 	for i in go.size():
 		for j in range(i + 1, go.size()):
-			if not permit.has(key(go[i], go[j])):
+			if not permit.has(_key(go[i], go[j])):
 				for c: int in [go[i], go[j]]:
 					if c not in bad:
 						bad.append(c)
