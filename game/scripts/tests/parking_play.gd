@@ -69,7 +69,8 @@ func job(k: String) -> void:
 		if st.is_empty():
 			await t.frames(1)
 			continue
-		if st.id == "report":
+		# In the rain nobody sweeps, and there is nothing left but the report.
+		if st.id in ["report", "off"]:
 			break
 		if GameState.args.has("steps") and st.id != last:
 			print("    %s: %s | %s" % [st.id, Keys.fill(st.do), Keys.fill(c.helper.how())])

@@ -1077,26 +1077,37 @@ func _table(lo: Vector3, hi: Vector3) -> void:
 
 
 ## A chair at every seat people use (Crowd's seats, beside tables and desks; booths have their
-## own benches), facing in. One MultiMesh for the lot; no collision, so the floor plan people
-## walk on is unchanged. The map's "chairs" picks the style: "dining" or the stacking kind.
+## own benches), facing in. One MultiMesh to a room, which is left out from far off like the rest of the furniture and
+## gets simpler by itself before that; no collision, so the floor plan people walk on is unchanged. The map's "chairs"
+## picks the style: "dining" or the stacking kind.
 func add_chairs(seats: Dictionary) -> void:
-	var xforms: Array[Transform3D] = []
+	var model: Mesh
 	for ri in seats:
+		var xforms: Array[Transform3D] = []
 		for s in seats[ri]:
 			if not s.get("bench", false) and not s.get("own", false):
 				xforms.append(Transform3D(Basis(Vector3.UP, float(s.yaw)), s.pos))
-	if xforms.is_empty():
-		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = Props.chair(map.get("chairs", ""), self)
-	mm.instance_count = xforms.size()
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Chairs"
-	mmi.multimesh = mm
-	root.add_child(mmi)
+		if xforms.is_empty():
+			continue
+		if model == null:
+			model = Props.chair(map.get("chairs", ""), self)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = model
+		mm.instance_count = xforms.size()
+		var room := AABB(xforms[0].origin, Vector3.ZERO)
+		for i in xforms.size():
+			mm.set_instance_transform(i, xforms[i])
+			room = room.expand(xforms[i].origin)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Chairs"
+		mmi.multimesh = mm
+		mmi.visibility_range_end = CHAIRS_TO + room.size.length() / 2.0
+		mmi.visibility_range_end_margin = 3.0
+		(indoors if indoors and _well_inside(xforms[0].origin + Vector3.UP * 0.2) else root).add_child(mmi, true)
+
+
+const CHAIRS_TO := 36.0              # metres, as Premises has it for things of their size
 
 
 # ---------------------------------------------------------------- devices
