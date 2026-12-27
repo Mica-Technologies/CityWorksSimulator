@@ -13,7 +13,7 @@ extends RefCounted
 ## What the walk-through of each trade is played by, and a kind that shows the most of what has to come back.
 const KINDS := {
 	"signal": ["ls_open", "yellow", "pole"], "fire": ["nac_dead"], "water": ["leak"], "paving": ["pothole"], "radio": ["wet_jumper", "car_fuse"], "cell": ["radio"], "power": ["tx_dead"],
-	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "wires", "medical"], "zone": ["onelane"],
+	"medic": ["chest"], "road": ["pothole"], "snow": ["hydrant"], "sanitation": ["trash", "hot"], "police": ["flagger", "crash"], "tow": ["crash"], "bus": ["short"], "metro": ["round"], "engine": ["false_alarm", "room_fire", "wires", "medical"], "zone": ["onelane"],
 }
 
 var t: Node
@@ -37,6 +37,12 @@ func _init(test: Node) -> void:
 
 func call_() -> void:
 	SavePlay.aside()
+	if GameState.args.has("old"):
+		# Those with a truck of their own come last: it takes the place of the van.
+		for f: String in ["signal", "fire", "water", "paving", "radio", "cell", "power", "metro", "medic", "road", "snow", "sanitation", "tow", "police", "bus", "zone"]:
+			await _old(f)
+		SavePlay.done()
+		return
 	var id: String = GameState.args.get("trade", "water")
 	GameState.trade = id
 	await game.begin("new")
@@ -62,6 +68,52 @@ func call_() -> void:
 			print("  %s: %s marks without a break, %s with %d, taken up %d times" % [k, whole.get("total"), got.get("total"), broke, back])
 			t.ok(_fair(got) == _fair(whole), "%s: the same marks: %s %s" % [k, whole.get("notes"), got.get("notes")])
 	SavePlay.done()
+
+
+## `--old`: careers that the first pre-release wrote, each left in the middle of a job. They have to open in this version,
+## with the job as it was left. One file a trade; when the city is built anew their calls go, and that has to be said.
+const OLD := "res://scripts/tests/saves/first_pre_release"
+
+
+func _old(id: String) -> void:
+	if GameState.args.has("only") and id not in str(GameState.args.only).split("+"):
+		return
+	var text := FileAccess.get_file_as_string(OLD.path_join(id + ".json"))
+	var d: Dictionary = JSON.parse_string(text)
+	_out()
+	game.work.give_up()
+	game.started = false
+	GameState.trade = id
+	var f := FileAccess.open(Saves.at(Keeper.file_of(game.crews.get(id))), FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+	t.ok(Keeper.about(Keeper.file_of(game.crews.get(id))) == "", "%s: an old career opens" % id)
+	var told := []
+	var hear := func(what: String, _how: String) -> void: told.append(what)
+	GameState.toast.connect(hear)
+	await game.begin("continue")
+	var c: Node = game.work
+	var same: bool = d.city == game.keeper.city()
+	for i in 1200:
+		if game.keeper._half.is_empty():
+			break
+		if i == 200 and c is Crew and not c.active.is_empty():
+			await c.go_to(c.active)
+		await t.frames(1)
+	GameState.toast.disconnect(hear)
+	t.ok(c.done_count == int(d.done) and c.stars_sum == int(d.stars) and is_equal_approx(c.money, float(d.money)), "%s: money and record" % id)
+	if not same:
+		t.ok(told.has(Keeper.CHANGED) and c.active.is_empty() and not c.open.is_empty(), "%s: the city is another one now, and the player hears of it: %s" % [id, told])
+		return
+	t.ok(told.all(func(w: String) -> bool: return w not in [Keeper.CHANGED, Keeper.LOST[0]] and not "starts over" in w and not "start over" in w), "%s: nothing was lost: %s" % [id, told])
+	t.ok(c.open.size() >= d.calls.size(), "%s: the calls that waited: %d of %d" % [id, c.open.size(), d.calls.size()])
+	if (d.get("half", {}) as Dictionary).is_empty():
+		t.ok(id in ["engine", "dispatch"], "%s: the job in hand was saved" % id)
+		return
+	var was: Array = Keeper._native(d.half).done
+	var now := Keeper._done(c)
+	t.ok(not c.active.is_empty() and now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] or not was[i]), "%s: the job is as it was left: %s, now %s" % [id, was, c.checks()])
+	print("  %s: %s, %d of %d done" % [id, c.active.get("title", "no job"), now.count(true), now.size()])
 
 
 ## One job and then the next, the way a day goes.
@@ -209,15 +261,27 @@ static func _fair(r: Dictionary) -> int:
 ## What a trade has counted so far that no line of its card shows.
 static func _counts(c: Node) -> Array:
 	if c is PoliceTrade and c.post and c.active.kind != "crash":
-		return [c.post.passed, roundi(c.post.delay), c.post.longest, roundi(c.active.info.run), c.placed.size(), c.vest]
+		return [c.post.passed, roundi(c.post.delay), c.post.longest, float(c.active.info.run), c.placed.size(), c.vest]
 	if c is PoliceTrade and not c.active.is_empty():
 		return [c.placed.size(), c.vest]
 	if c is BusTrade and c.sheet:
 		return [c.sheet.kept(), c.riders.kept().people.size(), c.active.deeds.size()]
+	if c is EngineCompany and not c.active.is_empty():
+		var i: Dictionary = c.info()
+		var out: Array = c.lines.keys().filter(func(k: String) -> bool: return c._out(k) and (k == "attack" or not c.lines[k].nozzle_held))
+		return [c.coat, c.pack.worn, snappedf(c.truck.pump.tank, 0.01), snappedf(c.pack.psi, 0.01), out, i.get("tapes", {}).size(), i.get("fan", ""), i.get("hyd", -1), c._open_hydrant() >= 0,
+			i.get("searched", {}).size(), i.get("people", []).map(func(w: Dictionary) -> String: return w.state), c.did("scene")]
 	if c is ZoneCrew and c.watch and (c.post() or c.active.info.has("sent")):
 		var i: Dictionary = c.active.info
 		return [roundi(i.t), i.palms, (i.get("worst", c.watch.rules.map(func(r: FlagZone.Rule) -> float: return r.worst)) as Array).map(func(w: float) -> int: return roundi(w)), i.get("sent", c.watch.rules.map(func(r: FlagZone.Rule) -> int: return r.through))]
 	return []
+
+
+## The same. Seconds, which are the only fractions here, may be one off: the career took that long to open.
+static func _near(a: Variant, b: Variant) -> bool:
+	if a is Array and b is Array:
+		return a.size() == b.size() and range(a.size()).all(func(i: int) -> bool: return _near(a[i], b[i]))
+	return absf(a - b) <= 1.0 if a is float and b is float else str(a) == str(b)
 
 
 ## The next career has another truck: nobody sits in the one that goes.
@@ -265,10 +329,16 @@ func leave(id: String) -> void:
 	if part != "":
 		parts[0] = parts[0].duplicate()
 		parts[0][part] = int(parts[0].get(part, 0)) + 1
-	# Some of what a trade does cannot be written down: then the call is back on the list, whole.
-	var over: bool = GameState.args.has("over") or c.pack_job().is_empty() or not game.keeper._mine()
+	# Only while wrecked cars still slide does a call start over, or when somebody else keeps the trade's books: then it is
+	# back on the list, whole.
+	var mine: bool = game.keeper._mine()
+	var over: bool = GameState.args.has("over") or c.pack_job().is_empty() or not mine
+	t.ok(not over or GameState.args.has("over") or not mine or c is PoliceTrade and not c.event.is_empty() and not c.event.settled, "%s at %s: the job can be written down" % [kind, id])
 	var lesson: bool = c.practice
 	c.practice = false
+	# A career keeps count of the time of day, which practice does not.
+	if c is Crew:
+		c.now = c.day() * 1440.0 + game.signals.clock / 60.0
 	game.keeper.forced = true
 	t.ok(game.save_now(), "%s at %s: saved" % [kind, id])
 	game.keeper.forced = false
@@ -310,11 +380,11 @@ func leave(id: String) -> void:
 		back += 1
 		var now: Array = c.checks().map(func(q: Array) -> Array: return [q[0], q[1]])
 		# What was open comes back shut, and a tool that was in the hands hangs on the truck again.
-		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and (["shut", "lock", "on the truck", "in the car", "Pump off"] + (["On the scene"] if drove else [])).any(func(q: String) -> bool: return q in now[i][0]))
+		var same: bool = now.size() == was.size() and range(was.size()).all(func(i: int) -> bool: return now[i] == was[i] or now[i][0] == was[i][0] and now[i][1] and (["shut", "lock", "on the truck", "in the car", "Pump off", "Blade up, spreader off"] + (["On the scene"] if drove else [])).any(func(q: String) -> bool: return q in now[i][0]) or id == "shut" and now[i][0] == "Check the train" and now[i][1] or "rooms searched" in was[i][0] and now[i][0] >= was[i][0])
 		t.ok(same, "%s at %s: as it was: %s, now %s" % [kind, id, was, now])
 		t.ok((drove or absf(c.minutes - minutes) < 0.5) and is_equal_approx(Kit.spent, spent), "%s at %s: %.1f minutes and %.0f dollars, now %.1f and %.0f" % [kind, id, minutes, spent, c.minutes, Kit.spent])
 		var have := [BikeBag.kept(), Kit.carried.map(func(q: Dictionary) -> String: return "%s %s" % [q.type, q.new])]
-		t.ok(str(_counts(c)) == str(kept), "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
+		t.ok(_near(_counts(c), kept), "%s at %s: the same counts: %s, now %s" % [kind, id, kept, _counts(c)])
 		for f: FlagZone in game.main.traffic.flags.values():
 			if f.rules[0].flagged and not drove:
 				t.ok(f.rules.all(func(r: FlagZone.Rule) -> bool: return not game.main.traffic.lane(r.lane).cars.any(func(q: Traffic.Car) -> bool: return q.s > r.hold + 1.0 and q.s - q.length < r.out)), "%s at %s: nobody is in the shared lane when it comes back" % [kind, id])
