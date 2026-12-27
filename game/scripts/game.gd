@@ -166,7 +166,7 @@ func _ready() -> void:
 	Kit.PARTS = signal_parts
 	Kit.sorts = []
 	Kit.reset()
-	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild.call_deferred(s))
+	GameState.remake.connect(func(s: SignalSite) -> void: signals.rebuild(s))
 	player.frozen = true
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	hud.visible = false
@@ -488,7 +488,12 @@ func kerbside(to: Vector3, within := 0.0, room := Vector3(2.5, 1.4, 8.6), over_i
 	q.exclude = out
 	for e: Array in t._near:
 		var l := t.lane(e[0])
-		if (l.right >= 0 or l.length < 30.0) and not over_it:
+		# Beside a lane that is only for turning right it is the lane at the curb, up to where that one begins.
+		var last := l.length
+		if l.right >= 0 and not over_it:
+			var bay := t.lane(l.right)
+			last = bay.starts - 6.0 if bay.starts > 0.0 and bay.right < 0 else 0.0
+		if (last < 30.0 or l.length < 30.0) and not over_it:
 			continue
 		for i in l.pts.size() - 1:
 			var p := Geometry3D.get_closest_point_to_segment(to, l.pts[i], l.pts[i + 1])
@@ -501,7 +506,7 @@ func kerbside(to: Vector3, within := 0.0, room := Vector3(2.5, 1.4, 8.6), over_i
 			for along: float in [9.0, -9.0, 11.0, -11.0, 7.0, -7.0, 5.0, -5.0, 3.0, -3.0, 1.0, -1.0, 14.0, -14.0, 18.0, -18.0] if tight else [9.0, -9.0, 11.5, -11.5, 14.0, -14.0, 6.0, -6.0, 0.0, 22.0, -22.0]:
 				var s: float = l.cum[i] + l.pts[i].distance_to(p) + along
 				var ends := -OUT if over_it else (5.0 if tight else 12.0)
-				if s < ends or s > l.length - ends:
+				if s < ends or s > last - ends:
 					continue
 				# At the curb, or in the lane beside a parked car if a bucket cannot reach otherwise.
 				for over: float in [0.0] if over_it else ([1.5, -0.6] if tight else [1.5]):

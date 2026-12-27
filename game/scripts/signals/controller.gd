@@ -97,6 +97,7 @@ var fo := PackedFloat32Array()
 var cycle := 0.0
 var offset := 0.0
 var _coord_ok := false
+var _roomy := false                 # whether the plan's cycle may be run a sixth shorter
 var _plan_key := 0
 var _flash_t := 0.0
 var _pre_t := 0.0
@@ -560,6 +561,11 @@ func _lay_out() -> void:
 					ref = minf(ref, end[p])
 	for p in range(1, 9):
 		fo[p] = fposmod(end[p] - ref, cycle)
+	_roomy = true
+	for p in range(1, 9):
+		if prog.in_use[p]:
+			var ped_: float = prog.walk[p] + prog.ped_clear[p] if prog.ped_use[p] else 0.0
+			_roomy = _roomy and pl.splits[p] / 1.17 >= maxf(_least(p), ped_) + _clear_time(p) + 0.2
 	_coord_ok = true
 
 
@@ -579,7 +585,10 @@ func _coordinate() -> void:
 		coord = 0
 		return
 	var err := fposmod(_master() - offset - lc + cycle * 0.5, cycle) - cycle * 0.5
-	# Out of step: run cycles up to a sixth shorter or longer until it is right again.
+	# Out of step: run cycles up to a sixth shorter or longer until it is right again. Shorter only where every phase
+	# still has time for what it must have, or a left turn planned for its least would lose its turn each cycle.
+	if err > 1.0 and not _roomy:
+		err -= cycle
 	var rate := 1.0
 	coord = 1
 	if absf(err) > 0.25:

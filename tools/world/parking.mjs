@@ -96,7 +96,7 @@ export function plan(ctx) {
 	/** A rule nobody can read does not hold. A bus stop and a stall kept for a placard have to have theirs: the check says so. */
 	const posted = (z) => z.posts.length > 0 || ['bus', 'access'].includes(z.kinds[0]);
 	for (const e of net.edges) {
-		if (e.cls === 'ramp' || e.rural || e.oneway || !(e.sec.walk > 0)) continue;
+		if (e.cls === 'ramp' || e.cls === 'alley' || e.rural || e.oneway || !(e.sec.walk > 0)) continue;
 		const parks = e.sec.strip === 'park', town = ['downtown', 'mill', 'urban'].includes(e.district);
 		for (const dir of [0, 1]) {
 			const side = dir === 0 ? 1 : -1, S = (d) => (dir === 0 ? d : e.len - d), F = e.ends[dir === 0 ? 0 : 1], Z = e.ends[dir === 0 ? 1 : 0], ctl = net.nodes[dir === 0 ? e.b : e.a].ctl;
@@ -111,14 +111,15 @@ export function plan(ctx) {
 				// Streets with no room for parked cars say so where people would try.
 				const lo = corner(F) + 4, hi = e.len - corner(Z) - 4, over = bus ? [bus] : [];
 				for (let d = lo; d < hi; d += 2) if (isBridge(e.path.at(S(d)))) over.push([d - 1, d + 1]);
-				if (town && ['major', 'minor', 'collector'].includes(e.cls)) for (const [p, q] of cut([[lo, hi]], over)) if (q - p > 20) b.zones.push({ a: p, b: q, kinds: ['none'], regs: [none] });
+				if (town && e.sec.strip !== 'angle' && ['major', 'minor', 'collector'].includes(e.cls)) for (const [p, q] of cut([[lo, hi]], over)) if (q - p > 20) b.zones.push({ a: p, b: q, kinds: ['none'], regs: [none] });
 				for (const z of b.zones) signs(b, z);
 				b.zones = b.zones.filter(posted);
 				if (b.zones.length) blocks.push(b);
 				continue;
 			}
 			// Turn lanes narrow the strip; the figure keeps cars back from crosswalks, and further from where drivers stop.
-			const lane = (E) => (E.cut || 0) + (E.L || 6) + (E.T || 0), lo = Math.max(lane(F) + 1, corner(F) + RULE.crosswalk);
+			// On a main street of short blocks (`close`) that holds only where the curb is drawn in.
+			const lane = (E) => (e.sec.close && E.os >= e.sec.os ? 0 : (E.cut || 0) + (E.L || 6) + (E.T || 0)), lo = Math.max(lane(F) + 1, corner(F) + RULE.crosswalk);
 			const hi = e.len - Math.max(lane(Z) + 1, corner(Z) + RULE.crosswalk, ['signal', 'stop'].includes(ctl) && Z.stop ? Z.stop + RULE.stop : 0);
 			b.yellow.push([corner(F) + 0.8, lo], [hi, e.len - corner(Z) - 0.8]);
 			if (hi - lo < RULE.stall) { blocks.push(b); continue; }

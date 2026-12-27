@@ -27,6 +27,7 @@ func _ready() -> void:
 	_air()
 	_car()
 	_marks()
+	_luck()
 	_words()
 	print("%d checks, %d failed" % [checks, fails])
 	get_tree().quit(1 if fails > 0 else 0)
@@ -253,6 +254,21 @@ func _marks() -> void:
 	r = good.duplicate()
 	r.wrong = [[15, "a"], [15, "b"]]
 	check(EngineMarks.sum(r).total == 80, "the work is 20 at most")
+
+
+## Marks are for what the crew did, not for how the place happened to be.
+func _luck() -> void:
+	var e := EngineCompany.new()
+	var tank := func(more: Dictionary) -> bool:
+		e.active = {"kind": "room_fire", "deeds": [], "info": {"near_hydrants": [4], "water_at": 200.0, "scene_at": 60.0}}
+		e.active.info.merge(more, true)
+		return e.wrongs().any(func(q: Array) -> bool: return "tank" in q[1])
+	check(tank.call({}), "a fire fought on the tank with a hydrant close by costs marks")
+	check(not tank.call({"near_hydrants": []}), "not where there is no hydrant")
+	check(not tank.call({"dry": {4: true}}), "nor where the only one is dead")
+	e.active.info.erase("water_at")
+	check(e.wrongs().is_empty(), "nor where the sprinklers had it out first: %s" % [e.wrongs()])
+	e.free()
 
 
 func _words() -> void:

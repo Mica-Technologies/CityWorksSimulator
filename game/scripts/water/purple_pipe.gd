@@ -8,7 +8,7 @@ const KINDS := {
 	"cross_check": ["Reclaimed water check", ["The four-year check is due on this strip. Prove that the purple pipe and the drinking water don't meet.", "The gardeners changed some pipes here last week. The county wants the drinking water checked before the fountain goes back on."], 200, 640, 1, "Routine check of reclaimed and drinking water"],
 }
 const PARTS := {"pipe_caps": ["Pair of pipe caps", 22, 4]}
-const GUIDE := ["Purple pipe", "Purple means reclaimed water: waste water, cleaned well enough for plants, but not for people. It has its own mains, its own valve boxes and signs that say not to drink it, and it's never joined to the drinking water.\nTo prove that, shut the purple side off, let its pressure down and leave it for an hour with the drinking water on. If pressure comes back, water is getting across. Then do it the other way round: drinking water off and drained, purple on, and see if anything comes out of the fountain.\nIf the two are joined, cut the connection out and cap both ends. Flush the drinking side with chlorine, and do both halves of the test again."]
+const GUIDE := ["Purple pipe", "Read the lids by their color. Blue is drinking water. Purple is reclaimed water. A plain gray lid says nothing, so look under it when something is wrong.\nReclaimed water is waste water, cleaned well enough for plants, but not for people. It has its own mains, its own valve boxes and signs that say not to drink it, and it's never joined to the drinking water.\nTo prove that, shut the purple side off, let its pressure down and leave it for an hour with the drinking water on. If pressure comes back, water is getting across. Then do it the other way round: drinking water off and drained, purple on, and see if anything comes out of the fountain.\nIf the two are joined, cut the connection out and cap both ends. Flush the drinking side with chlorine, and do both halves of the test again."]
 const PURPLE := 48.0                 # psi: kept lower than the drinking water, so that a leak goes the harmless way
 const NONE := 4.0                    # psi: less than this is what an air pocket lets go
 const TURNS := 8
@@ -74,7 +74,7 @@ static func build(w: WaterTrade) -> void:
 	var r := Vector3(-f.z, 0, f.x)
 	var at := _at(w.net, i.strip)
 	i.at = at
-	for t: Array in [["purple", -1.5, "Shutoff of the reclaimed water"], ["blue", 0.95, "Shutoff of the drinking water"]]:
+	for t: Array in [["purple", -1.5, "Purple lid: shutoff of the reclaimed water"], ["blue", 0.95, "Blue lid: shutoff of the drinking water"]]:
 		var k: String = t[0]
 		var u := w._use("gate_" + k, at + r * float(t[1]) + Vector3(0, 0.12, 0), Vector3(0.42, 0.3, 0.42), t[2],
 			func() -> void: w.dir["q" + k] = -float(w.dir.get("q" + k, -1.0 if i.gates[k] > 0.5 else 1.0)), func() -> String: return "Turn the other way" if Kit.tool == "keys" else "",
@@ -165,7 +165,7 @@ static func _link_label(w: WaterTrade) -> String:
 	var s: Dictionary = w.active.info.step
 	if s.has("cut"):
 		return "Two capped ends, a purple one and a blue one"
-	return "A length of white pipe between the two" if s.has("found") else "Plain plastic lid"
+	return "A length of white pipe between the two" if s.has("found") else "Plain gray lid, not marked"
 
 
 static func _cut_hint(w: WaterTrade) -> String:
@@ -236,20 +236,20 @@ static func steps(c: WaterCoach) -> void:
 		var o := "blue" if k == "purple" else "purple"
 		var done: bool = s.has("clear_" + k) or s.has("found") and not s.has("cut")
 		var what := "reclaimed" if k == "purple" else "drinking"
-		c._add("on_" + o + k, done or i.gates[o] >= 1.0, ["turn"], "Open the %s water." % ("drinking" if k == "purple" else "reclaimed"), "One is off and one is on. That's how you see if water gets across.", "", at.call("gate_" + o))
-		c._add("off_" + k, done or i.gates[k] <= 0.0, ["turn"], "Shut off the %s water%s." % [what, " again" if again else ""], "", "", at.call("gate_" + k))
+		c._add("on_" + o + k, done or i.gates[o] >= 1.0, ["turn"], "Open the %s." % ("drinking water, the blue lid" if k == "purple" else "reclaimed water, the purple lid"), "One is off and one is on. That's how you see if water gets across.", "", at.call("gate_" + o))
+		c._add("off_" + k, done or i.gates[k] <= 0.0, ["turn"], "Shut off the %s water%s, at the %s lid." % [what, " again" if again else "", k], "", "", at.call("gate_" + k))
 		c._add("down_" + k, done or s.has("down_" + k), ["hands"], "Let the pressure down at the sprinkler valve." if k == "purple" else "Drain the fountain.", "", "", at.call("tap_" + k))
 		c._add("hour_" + k, done or s.has("hour_" + k), ["hands"], "Leave it for an hour.", "A small opening takes its time.", "", at.call("sign"))
 		c._add("read_" + k, done, ["gauge"], "See if any pressure came back.", "", "", at.call("tap_" + k))
 	if s.has("found"):
 		for k: String in ["purple", "blue"]:
-			c._add("shut_" + k, s.has("cut") or i.gates[k] <= 0.0, ["turn"], "Shut off the %s water." % ("reclaimed" if k == "purple" else "drinking"), "Both have to be off before you cut the pipe between them.", "", at.call("gate_" + k))
+			c._add("shut_" + k, s.has("cut") or i.gates[k] <= 0.0, ["turn"], "Shut off the %s water, at the %s lid." % ["reclaimed" if k == "purple" else "drinking", k], "Both have to be off before you cut the pipe between them.", "", at.call("gate_" + k))
 		c._fetch("pipe_caps", s.has("cut"))
-		c._add("cut", s.has("cut"), ["hold"], "Cut out the pipe between the two, and cap both ends.", "Somebody ran short of pressure for the plants and helped himself to the drinking water.", "", at.call("link"))
+		c._add("cut", s.has("cut"), ["hold"], "Cut out the pipe under the plain gray lid, and cap both ends.", "Somebody ran short of pressure for the plants and helped himself to the drinking water.", "", at.call("link"))
 	side.call("purple", s.has("cut"))
 	side.call("blue", s.has("cut"))
-	c._add("on_blue", i.gates.blue >= 1.0, ["turn"], "Open the drinking water again.", "", "", at.call("gate_blue"))
-	c._add("on_purple", i.gates.purple >= 1.0, ["turn"], "Open the reclaimed water again.", "", "", at.call("gate_purple"))
+	c._add("on_blue", i.gates.blue >= 1.0, ["turn"], "Open the drinking water again, at the blue lid.", "", "", at.call("gate_blue"))
+	c._add("on_purple", i.gates.purple >= 1.0, ["turn"], "Open the reclaimed water again, at the purple lid.", "", "", at.call("gate_purple"))
 	if s.has("found"):
 		c._fetch("chlorine", s.has("flushed"))
 		c._add("flush", s.has("flushed"), ["hold"], "Flush the fountain with chlorine.", "The other water has been in there.", "", at.call("tap_blue"))
