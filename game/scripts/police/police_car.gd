@@ -79,9 +79,8 @@ func _ready() -> void:
 	_engine.max_distance = 60.0
 	add_child(_engine)
 	_siren.stream = Sounds.siren()
-	_siren.unit_size = 12.0
-	_siren.max_distance = 380.0
-	_siren.volume_db = -5.0
+	Sounds.out_loud(_siren)
+	siren_on = _siren
 	_siren.position = Vector3(0, 1.6, -1.0)
 	add_child(_siren)
 	_marks()

@@ -27,6 +27,18 @@ static func siren() -> AudioStreamWAV:
 	return _cache.siren
 
 
+const SIREN_NEAR := -10.0            # as loud as a siren gets, right beside you
+const SIREN_CAB := -18.0             # and for those who sit in what it is on
+
+## Lets a siren be heard as every other one is: clear while it goes by, and faint two streets off. In headphones it is
+## loud enough so: it is one steady note, and a real one would hurt.
+static func out_loud(a: AudioStreamPlayer3D) -> void:
+	a.volume_db = 0.0
+	a.max_db = SIREN_NEAR
+	a.unit_size = 6.0
+	a.max_distance = 350.0
+
+
 ## An engine turning over: a low note with its overtones and a little roughness.
 static func motor() -> AudioStreamWAV:
 	if _cache.has("motor"):

@@ -3,6 +3,7 @@ extends Node3D
 ## Fire engines on a call. Each carries an emitter that flashes ahead of it, and a signal with a detector on
 ## its mast arm gives it the green from a quarter of a mile away: if the detector and its card work.
 
+const STUCK := 25.0                 # seconds a siren goes on when what it is on stands still
 const RANGE := 460.0                # how far off a detector picks the emitter up, metres
 
 var traffic: Traffic
@@ -35,8 +36,7 @@ func setup(t: Traffic, s: Signals) -> void:
 	_dress()
 	_siren = AudioStreamPlayer3D.new()
 	_siren.stream = Sounds.siren()
-	_siren.unit_size = 14.0
-	_siren.max_distance = 600.0
+	Sounds.out_loud(_siren)
 	_siren.pitch_scale = 0.82
 	_node.add_child(_siren)
 
@@ -303,11 +303,15 @@ func _process(delta: float) -> void:
 	if rolling != null:
 		_node.visible = true
 		_node.global_transform = rolling.global_transform
-		if wail and not _siren.playing:
-			_siren.play()
+		if wail != _siren.playing:
+			_siren.playing = wail
 		_blink()
 		return
 	if engine == null:
+		if _node.visible:
+			# What was rolling is gone: its station was taken down, or whoever sent it has left.
+			_node.visible = false
+			_siren.stop()
 		if _due < 0.0 and not traffic.led and game != null and game.started and not GameState.automated:
 			_due = _rng.randf_range(50.0, 90.0) if str(game.jobs.active.get("kind", "")).begins_with("evp") else _rng.randf_range(300.0, 700.0)
 			var near: Array = signals.awake.filter(func(s: SignalSite) -> bool: return not s.evp.is_empty() and traffic.foci.gap(s.at, traffic.focus) < 260.0)
@@ -321,10 +325,10 @@ func _process(delta: float) -> void:
 		return
 	_node.visible = true
 	_node.global_transform = traffic.shown_at(engine)
-	if at_door():
-		_siren.stop()
-	elif not _siren.playing:
-		_siren.play()
+	# One that is stuck stops wailing until it gets on.
+	var on := not at_door() and engine.stopped < STUCK
+	if on != _siren.playing:
+		_siren.playing = on
 	_blink()
 	_flash()
 

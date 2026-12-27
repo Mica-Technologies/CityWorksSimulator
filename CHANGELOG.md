@@ -30,6 +30,9 @@ What has landed since the third pre-release.
 - On a slow computer, a wrecked car no longer shoots down the street when another car runs into it
 - **Police:** the two chalk rings where the cars began to skid no longer lie on top of each other when a third car is in the
   crash. You couldn't start the measuring wheel at one of them
+- Sirens are a good deal quieter when they go by, and quieter still when you sit at the wheel. You no longer hear one from
+  many streets off
+- A siren no longer keeps wailing after its patrol car or fire engine is gone, or while it's stuck in traffic
 
 ## Third pre-release, on the way to 0.1.0
 
