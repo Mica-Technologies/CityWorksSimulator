@@ -38,6 +38,7 @@ var works := Works.new()             # what the trades do to the city
 var rates := Rates.new()             # how much each of the others may send
 var till := Till.new()               # the careers, on the host's computer
 var refused := 0                     # messages that were not as they should be
+var turned_away: Array = []            # what the latest of them were, and why: for the tests
 var _out := {}                       # those who are being put out: nothing more is heard from them
 var _going: Array = []               # connections that are being closed: [the peer, until when]
 var earned := Earned.new()             # what I have earned while somebody else keeps the books
@@ -423,7 +424,7 @@ func _take(from: int, kind: String, data: Variant) -> void:
 	if host and not who.has(from) and kind != "hello":
 		return
 	if not Wire.sane(kind, data):
-		refused += 1
+		_refuse(kind)
 		return
 	match kind:
 		"hello": _hello(from, data)
@@ -503,6 +504,13 @@ func _may(from: int, kind: String) -> bool:
 			said.emit("", "%s was disconnected. Their game was sending far too much." % _name(from), "warn")
 		turn_out(from, "You were disconnected because your game was sending too much. You can join again.")
 	return false
+
+
+func _refuse(what: String) -> void:
+	refused += 1
+	turned_away.append("%s: %s" % [what, Fit.why])
+	if turned_away.size() > 8:
+		turned_away.pop_front()
 
 
 func _name(id: int) -> String:
@@ -942,8 +950,9 @@ func _see_site(d: Array) -> void:
 	if s == null:
 		return
 	var st: Variant = _unpack(d[1]) if d[1] is PackedByteArray else d[1]
+	Fit.why = ""
 	if not Fit.site(s, st):
-		refused += 1
+		_refuse("site")
 		return
 	_applying = Engine.get_process_frames()
 	s.visited = true
@@ -988,8 +997,9 @@ func _see_place(d: Array) -> void:
 	if p == null:
 		return
 	var st: Variant = _unpack(d[1]) if d[1] is PackedByteArray else d[1]
+	Fit.why = ""
 	if not Fit.building(p if p.ready else null, st):
-		refused += 1
+		_refuse("place")
 		return
 	if not p.ready:
 		_late[p.id] = st
@@ -1370,7 +1380,7 @@ func _see_books(from: int, b: Dictionary) -> void:
 		elif game.work.active.get("uid", 0) != w.uid:
 			var j: Dictionary = _unwrap(w)
 			if not Fit.job(j, game.trade, game):
-				refused += 1
+				_refuse("call %s" % w.get("kind", ""))
 				continue
 			open.append(j)
 			news.append(j)
@@ -1431,8 +1441,9 @@ func _host_saves(file: String, text: String) -> bool:
 ## A career has come: to the host from whoever keeps the books, or from the host to everybody.
 func _see_save(from: int, file: String, text: String) -> void:
 	var trade: String = who[from].trade if who.has(from) else ""
+	Fit.why = ""
 	if host and (trade == "" or who[from].get("practice", false) or trade != Till.trade_of(file) or file not in [Till.file_of(trade), "studies.json"] or _keeper(trade) != from) or not host and from != 1 or not Fit.career(file, text):
-		refused += 1
+		_refuse("career %s of \"%s\", which %d keeps" % [file, trade, _keeper(trade)])
 		return
 	if host:
 		till.saved(file, text)
